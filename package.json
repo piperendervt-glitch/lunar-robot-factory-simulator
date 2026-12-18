@@ -1,0 +1,16 @@
+{
+  "name": "lunar-robot-factory-simulator",
+  "type": "module",
+  "private": true,
+  "version": "0.9.0-beta.1",
+  "dependencies": {
+    "esbuild": "^0.25.12",
+    "three": "^0.180.0"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node tests/run.mjs",
+    "validate": "node validation/compare.mjs validation/sample.csv"
+  },
+  "license": "MIT"
+}

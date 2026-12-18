@@ -1,0 +1,11 @@
+source,run,split,gap_mm,pitch_mm,dropout
+synthetic,F01,fit,6,4,1
+synthetic,F02,fit,6,6,1
+synthetic,F03,fit,6,7,1
+synthetic,F04,fit,6,8,0
+synthetic,F05,fit,6,12,0
+synthetic,F06,fit,6,20,0
+synthetic,T01,test,5,6,1
+synthetic,T02,test,5,8,0
+synthetic,T03,test,7,6,1
+synthetic,T04,test,7,11,0

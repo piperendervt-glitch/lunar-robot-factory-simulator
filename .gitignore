@@ -1,0 +1,10 @@
+node_modules/
+play/qa.html
+play/*.exe
+play/*.pdb
+play/*.txt
+play/*.md
+play/LICENSE
+*.log
+private/
+validation/measured*.csv
