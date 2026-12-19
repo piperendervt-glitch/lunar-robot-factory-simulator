@@ -7,7 +7,7 @@ import {unroll} from './power.mjs'
 
 const seconds=(joules,kw)=>kw>0?joules/(1000*kw):Infinity
 export const sinterSeconds=kg=>seconds(kg*E_SINTER,PLANT.print)
-export const sieveSeconds=(kg,w)=>seconds(kg*E_SIEVE,PLANT.sieve+count(w,'mill')*specs.mill.kw)
+export const sieveSeconds=(kg,w)=>seconds(kg*E_SIEVE,w.equipment.sieve*PLANT.sieve+count(w,'mill')*specs.mill.kw)
 export const digSeconds=kg=>kg/(ROVER.scoop.w*ROVER.scoop.d*ROVER.scoop.v*SOIL.rho)
 
 // Estimate the current route on level ground, without changing the path.
@@ -114,7 +114,8 @@ export function estimates(w,q){
  if(w.order)add('flight',w.tip?Infinity:w.order.left||Infinity)
  for(const [i,r] of w.rovers.entries()){
   const grid=rovers[i]
-  if(r.loading)add('loading',grid?(1-r.loading.p)*PLANT.grip/grid:Infinity,i)
+  if(r.installing)add('fit',grid?(r.installing.length*PLANT.place-r.fitTime)/grid:Infinity,i)
+  else if(r.loading)add('loading',grid?(1-r.loading.p)*PLANT.grip/grid:Infinity,i)
   else if(r.grade||r.goal)add(r.grade?'grade':'travel',roverSeconds(r,grid),i)
   else if(r.dig){
    const kg=Math.min(ROVER.cap-r.load,w.sites.find(s=>s.id===r.dig)?.m||0)

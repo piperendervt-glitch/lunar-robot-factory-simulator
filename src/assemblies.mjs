@@ -68,8 +68,10 @@ export function model(name,material,i=0){
    const shoe=make(root,()=>H.foot(front),0,s*(front?.276:.23),front?-.785:-.935)
    legs.push({root,shoe,s,front})
   }
-  const garage=make(base,H.garage),bridge=make(base,H.bridge),noseDeck=make(base,H.traverser)
-  const furnace=make(base,H.gantry),hopper=make(base,H.hopper)
+  const garage=make(base,H.garage),bridge=make(base,H.bridge),guides=make(base,H.bridgeGuides)
+  // A starter frame can ride the forward mounts without a traverser.
+  const noseDeck=group3(base),traverser=make(noseDeck,H.traverser)
+  const furnace=make(base,H.gantry),bed=make(base,H.furnaceBed),hopper=make(base,H.hopper)
   const shutter=Array.from({length:16},()=>make(garage,H.shutter))
   // Rigid nested rails below the tray, with slide shoes on its rear wall.
   const slides=[0,1,2].map(k=>make(base,()=>{
@@ -85,7 +87,14 @@ export function model(name,material,i=0){
    for(let x of [-3.07,-2.33])C(x,0,0,.05-.015*k,.281,k?'a3acb8':'586574',8)
   }))
 
-  base.parts={hull,legs,garage,shutter,bridge,noseDeck,furnace,hopper}
+  base.parts={hull,legs,garage,shutter,bridge,noseDeck,furnace,bed,hopper,traverser,guides}
+  base.equip=({rails,furnace:oven,sieve})=>{
+   bridge.visible=guides.visible=traverser.visible=!!rails
+   furnace.visible=bed.visible=!!oven
+   hopper.visible=!!sieve
+   for(const o of intakeRails)o.visible=!!sieve
+   for(const o of intakeJacks)o.visible=!!sieve
+  }
   base.deploy=(t,door,retract=0)=>{
    const ramp=(a,b)=>smooth((t-a)/(b-a))
    const unfold=ramp(1.35,3.37),lateral=ramp(5.08,6.44),lower=ramp(6.44,7.22),align=ramp(7.14,7.65)

@@ -29,11 +29,11 @@ export const rejection=(w,sun=w.sun,temp=w.temp)=>Math.max(0,P.radiator(temp,sun
 export const roverSlots=w=>9-w.rovers.length-(w.order?.items?.rover||0)-
  (w.landers||[]).reduce((n,l)=>n+(l.items.rover||0),0)-Number(!!(w.assembly||w.progress))
 
-export const START_CARGO={film:3,mirror:1}
-// Touchdown mass budget including vehicles before they leave the hull.
+export const START_CARGO={film:3,mirror:0}
+// Reference flight at the tank limit (standard plus one mirror kit).
 export const MANIFEST={reactor:specs.reactor.mass,battery:PLANT.store/.2,rover:ROVER.mass,
  builders:2*PLANT.carriage,starter:frameMass(1),core:60,film:START_CARGO.film*rolledKg,
- mirror:START_CARGO.mirror*mirrorKitKg,hull:550,propulsion:360,doors:210,furnace:350,
+ mirror:mirrorKitKg,hull:550,propulsion:360,doors:210,furnace:350,
  hopper:160,rails:145,services:160,parts:230}
 export const early=k=>kits.includes(k)||k==='block'||!!specs[k]?.imported
 export const unroll=j=>j.k==='film'&&!j.salvage?PLANT.unroll:0
@@ -102,8 +102,11 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
   if(specs[c.k].kw>0)units.push({c,id:'cell'+(c.id??i)})
  }
  const capacity=rejection(w,sun,temp)
- const gen=PLANT.firm+(n.reactor||0)*-specs.reactor.kw+(n.solar||0)*specs.solar.area*P.panel(sun)+film
- const cap=PLANT.store+(n.battery||0)*specs.battery.kwh
+ // The service array stays stowed when the ship has its own fission unit.
+ const e=w.equipment
+ const gen=(e.reactor?PLANT.firm:PLANT.base*sun.vis)+(n.reactor||0)*-specs.reactor.kw+
+  (e.solar+(n.solar||0))*specs.solar.area*P.panel(sun)+film
+ const cap=e.battery*PLANT.store+(n.battery||0)*specs.battery.kwh
  const {blocks,saved,heat}=thermal(w,sun,temp,half)
  const load=(id,kind,kw)=>{
   const enabled=scheduled(w,id,sun)
@@ -113,11 +116,12 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
  }
  const base=load('base','base',PLANT.base)
  load('heater','heater',heat)
- load('sieve','sieve',w.raw>0?PLANT.sieve:0)
+ if(e.sieve)load('sieve','sieve',w.raw>0?PLANT.sieve:0)
+ if(e.science)load('science','science',.05)
  const builder=w.jobs[0],moving=builder?.p>=1
- const car=[0,1].map(i=>load('builder'+i,'builder',moving&&builder.who===i?.3:0))
+ const car=Array.from({length:e.builder},(_,i)=>w.lost.includes(i)?null:load('builder'+i,'builder',moving&&builder.who===i?.3:0))
  const rovers=w.rovers.map((r,i)=>load('rover'+i,'rover',r.watts/1000))
- const ready=!!(n.belt&&n.coil&&n.fab&&(!w.free||w.assembly)&&roverSlots(w)>=0&&w.rovers.length<9)
+ const ready=!!(e.parts&&n.belt&&n.coil&&n.fab&&(!w.free||w.assembly)&&roverSlots(w)>=0&&w.rovers.length<9)
  const making=ready&&w.progress<1&&(w.progress>0||w.feed>=PLANT.kit-1e-6)
  const lineParts=kits.map(k=>units.filter(u=>u.c.k===k).map(({id})=>load(id,k,0)))
  const sets=Math.min(...lineParts.map(group=>group.length)),lines=[]
@@ -146,7 +150,7 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
  for(const l of loads)if(l.kind==='ai'||l.kind==='hotel'||kits.includes(l.kind))l.kw*=cool
  const burning=w.jobs.some(j=>j.p<1)
  const credit=Math.min(PLANT.print,solarHeat)
- const furnace=load('furnace','furnace',burning?PLANT.print-credit:0)
+ const furnace=e.furnace?load('furnace','furnace',burning?PLANT.print-credit:0):{enabled:false,kw:0,fraction:0}
  const available=w.tip?0:gen+Math.min(cap,w.store)*3600*30
  allocate(loads,available)
  // A shed tracker cannot displace the furnace's electrical demand. With
@@ -181,7 +185,7 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
  const cooled=kind=>loads.reduce((sum,l)=>sum+(l.kind===kind?l.kw*Math.min(l.fraction,base.fraction):0),0)
  const ai=cooled('ai'),hotel=cooled('hotel')/specs.hotel.kw
  const income=w.free?ai/3600*PLANT.compute*(w.aiAuto?.37:1)+hotel*3.5+base.fraction*.24:0
- return {rejection:capacity,gen,cap,ready,sieve:used.sieve+(used.mill||0),degas:used.mine||0,
+ return {rejection:capacity,gen,cap,ready,sieve:(used.sieve||0)+(used.mill||0),degas:used.mine||0,
   charge:used.driver||0,lineKw,ai,hotel,cool,draw,grid,income,loads,
   builder:moving?car[builder.who].fraction:1,rovers:rovers.map(l=>l.fraction),
   film,blocks,saved,tracking,received,direct,print:direct+output(furnace)}

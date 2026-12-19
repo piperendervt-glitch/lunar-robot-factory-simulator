@@ -16,7 +16,7 @@ function frame(forward){
 export function flightView(environment){
  const scene=new T.Scene(),sky=spaceSky(),camera=new T.PerspectiveCamera(37,1,.18,1800)
  const vehicle=launcher(),{root,pad,first,upper,halves}=vehicle
- const payload=new T.Group(),origin=mount.seat-mount.shoulder-3.5
+ const payload=new T.Group()
  const axial=new T.Group()
  axial.position.set(-9.6,0,1.61)
  axial.rotation.y=Math.PI/2
@@ -31,7 +31,9 @@ export function flightView(environment){
  scene.add(root,pad,payload,sun,sun.target,fill,ambient,sky.mesh)
  scene.environment=environment
  function pose(f,aspect,lite){
-  const {seconds:s,altitude:h,axis,theta,part:p,time:t,engine}=f
+  const {seconds:s,altitude:h,axis,theta,part:p,time:t,engine,scale}=f
+  vehicle.resize(scale)
+  const shift=(scale-1)*mount.deck,origin=mount.seat-mount.shoulder-3.5+shift
   const up=radial(theta),east=V().crossVectors(north,up)
   const forward=radial(axis),light=radial(f.sun)
   payload.quaternion.setFromRotationMatrix(frame(forward))
@@ -46,7 +48,7 @@ export function flightView(environment){
   first.visible=f.firstGap<400
   upper.position.z=-f.upperGap
   halves.forEach((half,i)=>{
-   half.position.set((2*i-1)*f.fairingGap,0,-f.fairingLag)
+   half.position.set((2*i-1)*f.fairingGap,0,shift-f.fairingLag)
    half.visible=f.fairingLag<300
   })
   vehicle.fire(engine,density(h)/EARTH.rho,t,h)
@@ -75,6 +77,12 @@ export function flightView(environment){
   camera.up.copy(up)
   function track(z,distance,azimuth,elevation,bank=0){
    const a=azimuth*radians,b=elevation*radians
+   // Keep the tower as a fixed ruler in the pad shot. Follow the smaller
+   // stages after liftoff, then the full-size lander after separation.
+   if(s>=8.5&&s<46.5){
+    z+=Math.min(z,mount.deck)*(scale-1)
+    distance*=1+(scale-1)*(s<26.5?.66:s<42.5?.36:0)
+   }
    const portrait=Math.max(1,(s<8.5?.44:s<15.5?.66:1.26)/aspect)
    const length=distance*portrait
    goal.copy(forward).multiplyScalar(z-origin)

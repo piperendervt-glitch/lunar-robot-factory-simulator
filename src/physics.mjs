@@ -224,9 +224,9 @@ const flow=stage=>stage.thrust/(G0*stage.isp)
 const {PI,sin,cos,sqrt,atan2,hypot}=Math
 const tau=2*PI,wrap=x=>x-tau*Math.floor(x/tau)
 const pressure=s=>.5*density(s.r-EARTH.radius)*(s.u**2+(s.v-EARTH.spin*s.r)**2)
-function forces(s,engine,pitch){
+function forces(s,engine,pitch,area){
  const wind=s.v-EARTH.spin*s.r
- const loss=.5*ROCKET.cd*ROCKET.area*density(s.r-EARTH.radius)*hypot(s.u,wind)/s.m
+ const loss=.5*ROCKET.cd*area*density(s.r-EARTH.radius)*hypot(s.u,wind)/s.m
  const a=engine?engine.thrust/s.m:0
  return {r:s.u,theta:s.v/s.r,u:a*sin(pitch)+(s.v**2-EARTH.mu/s.r)/s.r-loss*s.u,
   v:a*cos(pitch)-s.u*s.v/s.r-loss*wind,m:engine?-flow(engine):0}
@@ -235,39 +235,44 @@ function increment(s,d,h){
  return {t:s.t+h,r:s.r+h*d.r,theta:s.theta+h*d.theta,u:s.u+h*d.u,v:s.v+h*d.v,m:s.m+h*d.m}
 }
 // Explicit midpoint integration. Close each step on a staging / cutoff boundary.
-function burn(s,end,engine,guide,trace){
+function burn(s,end,engine,guide,area,trace){
  while(s.t<end){
   const h=Math.min(.25,end-s.t),pitch=guide(s)
   if(trace)trace.push({...s,pitch,q:pressure(s)})
-  const mid=increment(s,forces(s,engine,pitch),h/2)
-  s=increment(s,forces(mid,engine,guide(mid)),h)
+  const mid=increment(s,forces(s,engine,pitch,area),h/2)
+  s=increment(s,forces(mid,engine,guide(mid),area),h)
  }
  return s
 }
-function ascent(payload){
- const trace=[],r=EARTH.radius,m=payload+ROCKET.fairing+first.dry+first.prop+upper.dry+upper.prop
+const referenceTurn=2.74946978662
+function ascent(payload,rocket,bias,trace){
+ const {first,upper,area}=rocket
+ const r=EARTH.radius,m=payload+rocket.fairing+first.dry+first.prop+upper.dry+upper.prop
  const cutoff=first.prop/flow(first),separation=cutoff+1,second=separation+4,fairing=second+26
  const direction=s=>atan2(s.u,s.v-EARTH.spin*s.r)
- // Peak steering bias solved once for u = 0 at circular speed.
- const turn=s=>s.t<12?PI/2:direction(s)-2.74946978662*RAD*sin(PI*clamp((s.t-12)/10))
- let s=burn({t:0,r,theta:0,u:0,v:EARTH.spin*r,m},cutoff,first,turn,trace)
- s=burn(s,separation,null,direction,trace)
+ const turn=s=>s.t<12?PI/2:direction(s)-bias*RAD*sin(PI*clamp((s.t-12)/10))
+ let s=burn({t:0,r,theta:0,u:0,v:EARTH.spin*r,m},cutoff,first,turn,area,trace)
+ s=burn(s,separation,null,direction,area,trace)
  s.m-=first.dry
- s=burn(s,second,null,direction,trace)
+ s=burn(s,second,null,direction,area,trace)
  const start=direction(s)
- const program=s=>start+(-10*RAD-start)*(s.t-second)/255
- s=burn(s,fairing,upper,program,trace)
+ // Lighter loads reach orbit earlier. Pitch the upper stage down more
+ // quickly so the booster need not turn too low for shell jettison.
+ const target=(-10-5*(1-payload/(rocket.tli??ROCKET.payload)))*RAD
+ const program=s=>start+(target-start)*(s.t-second)/255
+ s=burn(s,fairing,upper,program,area,trace)
  const atSplit=s.m
- s.m-=ROCKET.fairing
+ s.m-=rocket.fairing
  while(s.v<circularSpeed(EARTH.mu,s.r)&&s.m>payload+upper.dry){
   const until=(circularSpeed(EARTH.mu,s.r)-s.v)*s.m/upper.thrust
-  s=burn(s,s.t+Math.min(.25,Math.max(.000001,until)),upper,program,trace)
+  s=burn(s,s.t+Math.min(.25,Math.max(.000001,until)),upper,program,area,trace)
  }
+ if(!trace)return s.u
  trace.push({...s,pitch:program(s),q:pressure(s)})
  const maxq=trace.reduce((a,b)=>a.q>b.q?a:b)
  const booster=rocketDV(first.isp,m,m-first.prop)
- const insertion=rocketDV(upper.isp,m-first.prop-first.dry,atSplit)+rocketDV(upper.isp,atSplit-ROCKET.fairing,s.m)
- return {m,cutoff,separation,second,fairing,maxq,park:s,trace,booster,insertion}
+ const insertion=rocketDV(upper.isp,m-first.prop-first.dry,atSplit)+rocketDV(upper.isp,atSplit-rocket.fairing,s.m)
+ return {m,cutoff,separation,second,fairing,maxq,park:s,trace,booster,insertion,bias}
 }
 
 // Standard two-body anomalies. a is the positive magnitude for both conics.
@@ -298,11 +303,11 @@ function solve(lo,hi,residual){
 }
 const lunarRate=sqrt((EARTH.mu+MOON.mu)/MOON.distance**3)
 const capture=MOON.radius+100000
-function transfer(park,trace){
+function transfer(park,trace,{upper,area}){
  // Restart in sunlight after a coast. Target specific energy, not just a speedometer reading.
  const mu=EARTH.mu,a=255e6,tli=park.t+3100
  const start={...park,t:tli,theta:park.theta+3100*park.v/park.r}
- const inject=(duration,out)=>burn(start,tli+duration,upper,s=>atan2(s.u,s.v),out)
+ const inject=(duration,out)=>burn(start,tli+duration,upper,s=>atan2(s.u,s.v),area,out)
  const duration=solve(45,90,d=>{
   const {r,u,v}=inject(d)
   return (u*u+v*v)/2-mu/r+mu/(2*a)
@@ -401,20 +406,24 @@ function lunarFlight(path,landed){
  }
  return {orbit,deorbit,fall,ignition,handoff,touchdown,lunar,vertical,descent,doi,captureBurn}
 }
-export function mission(landed=4200){
- const up=ascent(ROCKET.payload)
- const path=transfer(up.park,up.trace)
+function fly(landed,rocket,wet,bias){
+ const {upper}=rocket
+ const up=ascent(wet,rocket,bias,[])
+ const path=transfer(up.park,up.trace,rocket)
  const down=lunarFlight(path,landed)
  const dv={ascent:up.booster+up.insertion,tli:rocketDV(upper.isp,up.park.m,path.end.m),
-  reserve:rocketDV(upper.isp,path.end.m,ROCKET.payload+upper.dry),
+  reserve:rocketDV(upper.isp,path.end.m,wet+upper.dry),
   capture:down.captureBurn.dv,descent:down.doi.dv+down.descent.dv+down.vertical.dv}
- return {...up,...path,...down,dv}
+ return {...up,...path,...down,dv,rocket,wet,landed}
+}
+export function mission(landed=4200){
+ return fly(landed,ROCKET,ROCKET.payload,referenceTurn)
 }
 
 // Supply launches use the same acceleration history as the reference flight.
 // Scale stage masses, thrust and effective drag area together. Solve for the
 // wet payload that still leaves the reference upper-stage Δv in reserve.
-const {dv:supplyDV,fairing,second,doi,descent,vertical,touchdown,lunar}=mission()
+const {dv:supplyDV,fairing,second,doi,descent,vertical,touchdown,lunar,captureBurn}=mission()
 const launchBudget=supplyDV.ascent+supplyDV.tli+supplyDV.reserve
 const axialFraction=Math.exp(-(supplyDV.capture+doi.dv)/(G0*main.isp))
 const bellyFraction=Math.exp(-(descent.dv+vertical.dv)/(G0*belly.isp))
@@ -437,6 +446,63 @@ function supplyVehicle(booster){
   volume:1.5*ratio,scale:Math.cbrt(ratio),flight:Math.ceil(touchdown*30)/30}
 }
 export const SUPPLY={small:supplyVehicle(70000),medium:supplyVehicle(150000),large:supplyVehicle(320000)}
+
+// The first lander keeps its own tanks, engines and shell envelope.
+// Scale the launch stages as for supply flights. The original launcher
+// remains available for payloads above the large-class limit.
+const heavy={booster:first.dry+first.prop,tli:ROCKET.payload}
+export const FIRST_ROCKETS=Object.fromEntries(Object.entries({...SUPPLY,heavy}).map(([tier,{booster,tli}])=>{
+ const k=booster/heavy.booster
+ const stage=s=>({dry:k*s.dry,prop:k*s.prop,thrust:k*s.thrust,isp:s.isp})
+ return [tier,{booster,tli,first:stage(first),upper:stage(upper),area:k*ROCKET.area,
+  fairing:k*ROCKET.fairing,scale:Math.cbrt(k)}]
+}))
+
+// Solve the gravity turn by secant iteration for zero radial velocity
+// when the upper stage reaches circular speed. Skip recording trial arcs.
+function guidance(wet,rocket,bias){
+ let previous=bias,radial=ascent(wet,rocket,previous)
+ if(Math.abs(radial)<1e-6)return previous
+ bias+=.1
+ for(let i=0;i<8;i++){
+  const v=ascent(wet,rocket,bias)
+  if(Math.abs(v)<1e-6)return bias
+  const next=bias-v*(bias-previous)/(v-radial)
+  previous=bias;radial=v;bias=next
+ }
+ return bias
+}
+const beforeCapture=captureBurn.mass/ROCKET.payload
+export function firstMission(tier,landed){
+ const rocket=Object.hasOwn(FIRST_ROCKETS,tier)&&FIRST_ROCKETS[tier]
+ if(!rocket||!Number.isFinite(landed)||landed<=0)return {valid:false}
+ // The nominal mass ratios also give a useful estimate for an overload
+ // whose ascent would run out of propellant before reaching the Moon.
+ const ratio=landed/4200
+ let wet=ROCKET.payload*ratio,bias=referenceTurn
+ if(wet>rocket.tli){
+  const scaled=b=>({...b,mass:b.mass*ratio,peak:b.peak*ratio})
+  return {tier,landed,wet,trim:wet*(1-beforeCapture),valid:false,
+   captureBurn:scaled(captureBurn),doi:scaled(doi),descent:scaled(descent),vertical:scaled(vertical)}
+ }
+ // The exact lunar arrival speed depends weakly on the parking orbit,
+ // hence on the wet mass itself. Iterate to sub-gram agreement.
+ let f,required
+ for(let i=0;i<4;i++){
+  bias=guidance(wet,rocket,bias)
+  f=fly(landed,rocket,wet,bias)
+  required=f.captureBurn.mass/beforeCapture
+  if(Math.abs(required-wet)<1e-6)break
+  wet=required
+ }
+ const split=flightState(f,f.fairing)
+ const valid=Math.abs(required-f.wet)<1e-6&&f.wet<=rocket.tli&&
+  rocket.first.thrust>f.m*G0&&split.altitude>100000&&split.q<50&&
+  Math.abs(f.park.u)<.01&&Math.abs(f.park.v-circularSpeed(EARTH.mu,f.park.r))<.01&&
+  f.dv.reserve>=supplyDV.reserve-1e-5&&Number.isFinite(f.touchdown)&&
+  Math.max(f.captureBurn.peak,f.doi.peak)<=main.thrust&&Math.max(f.descent.peak,f.vertical.peak)<=belly.thrust
+ return {...f,tier,trim:f.wet-f.captureBurn.mass,valid}
+}
 // Height above the site's local surface during final braking and touchdown.
 export function supplyHeight(left){
  if(left<=TERMINAL.duration)return terminal(TERMINAL.duration-left).altitude
@@ -460,7 +526,7 @@ const slew=(a,b,x)=>a+(wrap(b-a+PI)-PI)*ease(x)
 // Cartesian positions use the launch meridian as +X and the orbit pole as +Z.
 // Track one physical spacecraft, changing reference body at the sphere crossing.
 export function flightState(f,t){
- const {park,tli,end,patch,loi,orbit,deorbit,fall,ignition,handoff}=f
+ const {park,tli,end,patch,loi,orbit,deorbit,fall,ignition,handoff,rocket:{first,upper}}=f
  const lunar=t>=patch.t
  let s,engine=0
  if(t<park.t){
@@ -498,7 +564,7 @@ export function flightState(f,t){
  // stage, opposed fairing pushers. Debris stops being tracked out of shot.
  const dt=clamp(t-f.second,0,10),df=clamp(t-f.fairing,0,10)
  const firstGap=2*Math.max(0,t-f.separation)+.5*upper.thrust/(f.m-first.prop-first.dry)*dt*dt
- const fairingGap=5*df,fairingLag=.5*upper.thrust/(upper.dry+ROCKET.payload+upper.prop-flow(upper)*(f.fairing-f.second))*df*df-5*df
+ const fairingGap=5*df,fairingLag=.5*upper.thrust/(upper.dry+f.wet+upper.prop-flow(upper)*(f.fairing-f.second))*df*df-5*df
  const upperGap=1.2*Math.max(0,t-end.t-2)
  return {time:t,body:lunar?'moon':'earth',altitude,speed:hypot(s.u,s.v-reference),groundSpeed,
   q:s.q||0,axis,engine,theta:s.theta,earth:[-x,-y],moon:[mx-x,my-y],

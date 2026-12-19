@@ -12,7 +12,9 @@ Version 0.10 is built world first: a small physics model of the lunar surface ru
 
 [Download the single-file game](https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/raw/refs/heads/main/play/LunarRobotFactorySimulator.html). Save the HTML and open it locally in Chrome or Edge with WebGL 2. You can also download the repository ZIP, extract it and open `play/LunarRobotFactorySimulator.html`. No server or install is necessary. If the browser displays code, save the file with its .html extension. English is the default. The 日本語 button switches languages.
 
-Your lander folds down into a workshop. One collector and two rail builders need to make a fourth robot before your lunar factory can expand.
+In **Plan your first flight**, choose a launcher and cargo within 1,350 Cr. Check the outlook for mining, sintering, assembly and the lunar night, then select **Launch**. Unspent credits carry over to the Moon. **Standard** starts the tutorial below with one collector, two builders, three roll-out PV kits and no mirror kit.
+
+**Minimum** lands with daytime service power and communications. Plans missing the equipment for training start in free build. Open **Industry → Supply flight** to order missing hardware. If you have no collector, order one first or include it on the same flight. It drives itself off the pod, hauls the crates and installs ship equipment at the dock.
 
 ### First shift
 
@@ -30,7 +32,7 @@ Your lander folds down into a workshop. One collector and two rail builders need
 
 Open **Power plan** with the lightning button. Select **Roll-out PV** and press **Deploy** on starter cell #0. The builder extends one of three cassettes 3 m north. The anchor rail stays open. Generation begins at full extension.
 
-Under **Build → Equipment**, place a **Solar furnace mirror** with clear lines to the Sun and furnace. One imported drive kit is aboard. Its frame costs 12 kg of feed and tracking draws 20 W. A **Heat block** takes 120 kg of feed. Pick a sunny frame next to the equipment you want to keep warm. Extra prints may require additional hauls.
+Under **Build → Equipment**, place a **Solar furnace mirror** with clear lines to the Sun and furnace. Pack a mirror and drive on your first flight or order the kit later. Its frame costs 12 kg of feed and tracking draws 20 W. A **Heat block** takes 120 kg of feed. Pick a sunny frame next to the equipment you want to keep warm. Extra prints may require additional hauls.
 
 **Priorities & shifts** starts with every circuit set to Normal and Always. Use High to keep a load powered during a shortage or Day only to suspend it at night. **Outlook** estimates consumption, generation and charge through the next sunset with the current layout and schedule.
 
@@ -48,7 +50,7 @@ Under **Build → Equipment**, place a **Solar furnace mirror** with clear lines
 
 At 1× everything runs in real time. The elapsed clock and countdowns always show time at 1×. Estimates before a job assume rated power. Countdown estimates change with the available power and cooling. Moving machinery can limit fast-forward speed, and the display shows when this happens. In **Settings**, choose which events return the game to 1×. If a collector gets stuck, open **Industry** to retry.
 
-Rover view shows speed, wheel slip, sinkage and drive power. Switch shadows off for lower GPU cost. The current mission is saved in this browser when local storage is available. Save format 11 ignores missions from the earlier two-clock version. Keep the same path and browser to resume. **Save & pause** before closing the tab. The simulation stops when the tab is hidden. There is no account, analytics, remote hardware connection or automatic upload.
+Rover view shows speed, wheel slip, sinkage and drive power. Switch shadows off for lower GPU cost. The current mission is saved in this browser when local storage is available. Save format 12 records the first flight plan and resumes on the Moon. Earlier saves are ignored. Keep the same path and browser to resume. **Save & pause** before closing the tab. The simulation stops when the tab is hidden. There is no account, analytics, remote hardware connection or automatic upload.
 
 ### Development
 

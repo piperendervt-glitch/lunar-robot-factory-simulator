@@ -56,7 +56,8 @@ function spray(w,body,x,y,z,dose,v,scale=0){
   }
  }
  const a=cloud(w)
- expose(a,'ship',ship);expose(a,'garage',garage);expose(a,'hopper',hopper)
+ expose(a,'ship',ship);expose(a,'garage',garage)
+ if(w.equipment.sieve)expose(a,'hopper',hopper)
  for(const c of w.cells){
   expose(c,'dust',frame(c.h),c.x,c.y,c.z)
   if(c.k)expose(c,'plantDust',c.k==='film'?blanket:plant,c.x+(c.slide?.x||0),c.y+(c.slide?.y||0)+(c.k==='film'?filmOffset(c):0),c.z)

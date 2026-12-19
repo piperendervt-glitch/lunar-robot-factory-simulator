@@ -1,0 +1,209 @@
+import {MANIFEST} from './power.mjs'
+import {BUDGET,BASE,BAY_VOLUME,TANK,rockets,presets,items,firstQuote,outcomes,itemName,tierName} from './manifest.mjs'
+
+const number=(n,places=0)=>Number.isFinite(n)?n.toLocaleString('en-US',{maximumFractionDigits:places}):'—'
+const cr=n=>number(n,2)+' Cr'
+const kg=n=>number(n,1)+' kg'
+const button=(key,label,attrs='')=>`<button type="button" data-key="${key}" ${attrs}>${label}</button>`
+
+// Side elevations share a scale and the same 17.5 m payload enclosure.
+// Use the stage proportions and bands from launcher.mjs.
+function vehicle(key,f){
+ const s=f.scale
+ const ref=id=>'url(#'+key+id+')'
+ return `<svg viewBox="-10 -74 20 76" aria-hidden="true">
+  <defs>
+   <linearGradient id="${key}metal">
+    <stop stop-color="#75879c"/><stop offset=".23" stop-color="#fff"/><stop offset=".58" stop-color="#d6e4ea"/><stop offset="1" stop-color="#50657d"/>
+   </linearGradient>
+   <linearGradient id="${key}shadow">
+    <stop stop-color="#0b152a" stop-opacity=".24"/><stop offset=".22" stop-color="#fff" stop-opacity=".25"/><stop offset="1" stop-color="#081223" stop-opacity=".53"/>
+   </linearGradient>
+  </defs>
+  <g transform="scale(${s})">
+   <path fill="#99aaba" d="M-2.3 0l.4-2h4l.3 2h-1L1-1.5H.3L.5 0h-1l.2-1.5h-.8L-1.3 0Z"/>
+   <path fill="${ref('metal')}" d="M-2.5-53h5v51h-5z"/>
+   <path fill="#1a3347" d="M-2.5-52.7h5v2.4h-5zm0 19.4h5v1.3h-5zm0 5.1h5v2.6h-5zm0 24.6h5v2h-5z"/>
+   <path fill="#243849" d="M-1-32h2v3.8h-2Z"/>
+   <path fill="#c26532" d="M-2.5-40h5v5.6h-5z"/>
+   <path fill="#ff702d" d="M-2.5-4.6h5v.9h-5zm0-24h5v.5h-5zm0-22h5v.5h-5z"/>
+   <path fill="${ref('shadow')}" d="M-2.5-53h5v51h-5z"/>
+   <path stroke="#6c8290" stroke-width=".18" d="M-2.5-21h5m-5 8h5m-5 4h5M1.3-27v23m-3.8-41h5"/>
+   <path stroke="#d7e1ea" stroke-width=".5" d="M-2.7-52v1.4m5.4-1.4v1.4M-2.7-31v2m5.4-2v2"/>
+  </g>
+  <g transform="translate(0 ${-53*s})">
+   <path fill="${ref('metal')}" d="M-2.6 0v-10Q-2.6-14 0-17.5Q2.6-14 2.6-10V0Z"/>
+   <path fill="#f16d24" d="M-2.6-1.35h5.2v1.1h-5.2ZM-.45-16.8L0-17.5l.45.7Z"/>
+   <path stroke="#536677" stroke-width=".19" d="M-2.6-5.7h5.2"/>
+  </g>
+ </svg>`
+}
+
+export function planner(element,ja,handlers){
+ const D=(en,jp)=>ja?jp:en
+ const get=id=>element.querySelector('#'+id)
+ const title=(n,en,jp)=>`<h2><span>${n}</span> ${D(en,jp)}</h2>`
+ let tier=presets.standard.tier
+ function render(values){
+  const choices=Object.entries(rockets).map(([key,f])=>button('rocket:'+key,
+   `${vehicle(key,f)}<b>${tierName(key,ja)}</b><small>${number(f.tli)} kg</small><strong>${cr(f.cost)}</strong>`,
+   `title="${number(17.5+53*f.scale,1)} m · TLI ${number(f.tli,3)} kg"`)).join('')
+  const basic=[
+   ['Hull & legs','船体・脚',MANIFEST.hull],
+   ['Engines & tanks','推進系・タンク',MANIFEST.propulsion],
+   ['Cargo doors & plumbing','貨物扉・配管',MANIFEST.doors],
+   ['Controls, radio & 1 kW PV','制御・通信・昼間電源 1 kW',MANIFEST.services]
+  ].map(([en,jp,m])=>`<div class="spread"><span>${D(en,jp)}</span><b>${kg(m)}</b></div>`).join('')
+  const rows=Object.entries(items).map(([k,item])=>{
+   const name=itemName(k,ja)
+   const max=Number.isFinite(item.max)?`max="${item.max}"`:''
+   return `<div class="planRow">
+    <label for="first-${k}">${name}</label>
+    <span>${number(item.mass,2)}</span><span>${number(item.price,2)}</span>
+    <div class="quantity">
+     ${button('minus:'+k,'−',`aria-label="${name} −"`)}
+     <input type="number" id="first-${k}" name="${k}" min="0" ${max} step="1" inputmode="numeric" required>
+     ${button('plus:'+k,'+',`aria-label="${name} +"`)}
+    </div>
+   </div>`
+  }).join('')
+  element.lang=ja?'ja':'en'
+  element.innerHTML=`<div id="planBody">
+   <div class="planHead">
+    <div>
+     <div class="cap">LR–01 &nbsp; / &nbsp; EARTH → MOON</div>
+     <h1>${D('Plan your first flight','最初の便の計画')}</h1>
+    </div>
+    <div id="presets" class="buttons">
+     <small>${D('Loadout','見本')}</small>
+     ${button('preset:standard',D('Standard','標準'))}
+     ${button('preset:minimum',D('Minimum','最小'))}
+     ${button('preset:power',D('Solar','太陽光重視'))}
+    </div>
+    ${button('lang',D('日本語','English'))}
+   </div>
+   <div id="planGrid">
+    <section>
+     ${title('01','Launch vehicle','打ち上げ機')}
+     <small>${D('Trans-lunar injection limit & launch fee','月遷移軌道への投入上限と打ち上げ費用')}</small>
+     <div id="rockets">${choices}</div>
+     <div id="basic">
+      <h3>${D('Required lander','着陸船の基本構成')}<strong>${cr(BASE.price)}</strong></h3>
+      ${basic}
+      <div class="spread"><b>${D('Base mass','基本質量')}</b><b>${kg(BASE.mass)}</b></div>
+     </div>
+    </section>
+    <section>
+     ${title('02','Cargo','積み荷')}
+     <div class="planRow planUnits"><span>${D('Per unit','1点あたり')}</span><span>kg</span><span>Cr</span><span>${D('Quantity','数量')}</span></div>
+     <div id="loadout">${rows}</div>
+    </section>
+    <section id="briefing">
+     <div>${title('03','Flight profile','飛行計算')}<div id="limits"></div></div>
+     <div>${title('04','Surface outlook','着陸後の見通し')}<div id="outcomes"></div></div>
+    </section>
+   </div>
+  </div>
+  <div id="checkout">
+   <div class="planBill">
+    <div id="planErrors" role="alert"></div>
+    <div id="planCost" aria-live="polite"></div>
+    ${button('launch',D('Launch','打ち上げ')+' <span>→</span>','class="hot"')}
+   </div>
+  </div>`
+  setValues(values)
+ }
+ const inputs=()=>element.querySelectorAll('#loadout input')
+ function setValues(values){
+  for(const input of inputs())input.value=values[input.name]??0
+  update()
+ }
+ const values=()=>Object.fromEntries([...inputs()].map(i=>[i.name,i.valueAsNumber]))
+ function update(){
+  const quantities=values()
+  const q=firstQuote(tier,quantities),f=rockets[tier]
+  for(const b of get('presets').querySelectorAll('button')){
+   const preset=presets[b.dataset.key.split(':')[1]]
+   const selected=preset.tier===tier&&Object.keys(quantities).every(k=>quantities[k]===(preset.items[k]||0))
+   b.classList.toggle('sel',selected)
+   b.setAttribute('aria-pressed',selected)
+  }
+  for(const b of get('rockets').children){
+   const key=b.dataset.key.split(':')[1]
+   b.classList.toggle('sel',key===tier)
+   b.setAttribute('aria-pressed',key===tier)
+   b.querySelector('small').classList.toggle('red',q.wet>rockets[key].tli)
+  }
+  for(const input of inputs()){
+   const n=quantities[input.name]
+   input.previousElementSibling.disabled=n===0
+   input.nextElementSibling.disabled=n>=items[input.name].max
+   input.closest('.planRow').classList.toggle('packed',n>0)
+  }
+  const exceeds=k=>q.errors.includes(k)
+  const meter=(key,label,n,limit,unit,digits)=>`
+   <div class="flightLimit ${exceeds(key)?'red':''}">
+    <div class="spread"><span>${label}</span><b>${number(n,digits)} / ${number(limit,digits)} ${unit}</b></div>
+    <div class="limit"><div style="width:${Math.min(100,100*n/limit)||0}%"></div></div>
+   </div>`
+  const reading=(label,value)=>`<div><small>${label}</small><b>${value}</b></div>`
+  get('limits').innerHTML=`
+   <div class="spread"><span>${D('Cargo','積み荷')}</span><b>${kg(q.mass)}</b></div>
+   <div class="spread"><span>${D('Touchdown mass','接地質量')}</span><b>${kg(q.landed)}</b></div>
+   ${meter('volume',D('Cargo bay','貨物室'),q.volume,BAY_VOLUME,'m³',3)}
+   ${meter('tank',D('Propellant','推進剤'),q.prop,TANK,'kg',1)}
+   <div class="burns">
+    ${reading(D('Orbit burns','月周回・離脱'),kg(q.axial))}
+    ${reading(D('Descent','降下'),kg(q.belly))}
+    ${reading(D('Trim','姿勢制御'),kg(q.trim))}
+   </div>
+   ${meter('mass',D('Wet lander · TLI','発射時の着陸船'),q.wet,f.tli,'kg',1)}`
+  get('outcomes').innerHTML=outcomes(quantities,ja).map(o=>
+   `<div><b class="${o.ok?'aqua':'caution'}">${o.ok?'✓':'△'} ${o.label}</b><span>${o.detail}</span></div>`).join('')
+  get('planCost').innerHTML=[
+   reading(D('Initial budget','初期資金'),cr(BUDGET)),
+   reading(D('Launch fee','打ち上げ費用'),cr(f.cost)),
+   reading(D('Lander','基本構成'),cr(BASE.price)),
+   reading(D('Cargo','積み荷'),cr(q.goods)),
+   reading(D('Total','合計'),cr(q.total)),
+   reading(D('Carryover','月面への持ち越し'),cr(q.remaining))
+  ].join('')
+  get('planCost').lastElementChild.className=exceeds('fund')?'red':'aqua'
+  const warnings={
+   invalid:D('Enter whole numbers of zero or more.','数量は0以上の整数で入力してください'),
+   slots:D('No more mounting slots','取付数の上限超過'),
+   mass:D('TLI overload','投入上限超過')+' +'+kg(q.wet-f.tli),
+   volume:D('Cargo bay overfilled','貨物室の容積超過'),
+   tank:D('Tank capacity exceeded','タンク容量超過'),
+   fund:D('Over budget','予算超過')+' +'+cr(-q.remaining),
+   flight:D('No viable trajectory','飛行が成立しません')
+  }
+  get('planErrors').textContent=q.errors.map(k=>warnings[k]).join('　/　')
+  element.querySelector('[data-key="launch"]').disabled=!!q.errors.length
+ }
+ element.oninput=e=>{e.stopPropagation();update()}
+ element.onclick=e=>{
+  e.stopPropagation()
+  const b=e.target.closest('button')
+  if(!b)return
+  const [cmd,k]=b.dataset.key.split(':')
+  if(cmd==='launch'){
+   const plan={tier,items:values()}
+   if(!firstQuote(tier,plan.items).errors.length)handlers.launch(plan)
+  }else if(cmd==='lang'){
+   ja=!ja;handlers.language(ja)
+   render(values())
+  }else if(cmd==='preset'){
+   tier=presets[k].tier
+   setValues(presets[k].items)
+  }else if(cmd==='rocket'){
+   tier=k
+   update()
+  }else{
+   const input=get('first-'+k)
+   input.value=Math.max(0,Math.trunc(input.valueAsNumber||0)+(cmd==='plus'?1:-1))
+   update()
+  }
+ }
+ render(presets.standard.items)
+}

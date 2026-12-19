@@ -221,16 +221,27 @@ export function ship(){
   }
   B(-1.93,s*.86,.647,.26,.14,.482,S,.03)
   B(-1.93,s*.86,1.085,.237,.216,.37,P,.025)
-  // Guides carry the bridge above the rover launch cradle.
-  B(-1.93,s*.86,1.64,.116,.127,1.083,D,.02)
-  B(-1.93,s*.936,1.667,.075,.028,1.03,Y)
-  B(-1.93,s*.86,2.19,.153,.165,.108,S,.02)
   B(-2.7,s*.415,.302,1.17,.077,.183,S)
   B(-3.295,s*.466,.65,.068,.108,.797,S)
   // Forward guides on the keel capture the starter frame before the
   // bridge comes down. The runner can slide along the bottom of the wing.
   B(-.309,s*.66,.641,.044,.083,.71,S)
   R([-.306,s*.31,.202],[-.306,s*.66,.795],.024,P,8)
+ }
+ B(-1.91,0,.92,.429,1.89,.22,S,.043,.02)
+ // Sockets for the lifting rail. The rams stay engaged at full travel.
+ for(let x of [-7.24,-5.76,-4.22,-3.55])C(x,0,2.846,.145,.48,D,12)
+}
+export function bridgeGuides(){
+ // Guides carry the bridge above the rover launch cradle.
+ for(let s of both){
+  B(-1.93,s*.86,1.64,.116,.127,1.083,D,.02)
+  B(-1.93,s*.936,1.667,.075,.028,1.03,Y)
+  B(-1.93,s*.86,2.19,.153,.165,.108,S,.02)
+ }
+}
+export function furnaceBed(){
+ for(let s of both){
   B(-2.7,s*.78,.947,1.16,.17,.207,D,.023)
   B(-2.7,s*.81,1.454,.94,.304,.916,'f3f1e8',.042,.027)
   B(-2.7,s*.81,1.566,.954,.316,.125,O)
@@ -242,12 +253,9 @@ export function ship(){
    B(x+.044,.584*s,1.86,.012,.042,.97,Y)
   }
  }
- B(-1.91,0,.92,.429,1.89,.22,S,.043,.02)
  B(-2.7,0,.992,1.17,1.896,.213,D,.04)
  B(-2.7,0,1.209,1.075,1.213,.227,P,.05)
  B(-2.7,0,1.338,1.05,1.21,.075,F)
- // Sockets for the lifting rail. The rams stay engaged at full travel.
- for(let x of [-7.24,-5.76,-4.22,-3.55])C(x,0,2.846,.145,.48,D,12)
 }
 export function hingeTrack(){
  B(-5.43,0,-.101,4.271,.27,.096,D,.031)
@@ -278,6 +286,36 @@ export function bridge(){
   for(let i=0;i<9;i++)B(-2.052+.179*i,1.257*s,1.019,.091,.014,.066,i%2?D:A)
   for(let y of [.3755,1.2045])trackBeam(-2.15,-.498,y*s)
  }
+}
+// A shipping bracket can hold a parked builder on the trunnion beam
+// even without a rail kit. There is no running surface along the beam.
+export function builderBracket(){
+ B(-.31,0,-.108,.91,.11,.114,S,.018)
+ B(-.678,0,-.122,.166,.215,.132,O,.022)
+ for(const s of both){
+  B(.22*s,0,-.069,.107,.929,.063,P,.013)
+  for(const t of both)B(.22*s,.409*t,-.035,.176,.091,.055,D,.012)
+ }
+}
+// The positive Y direction is outboard on the ship's north flank.
+export function powerBoom(){
+ B(0,.49,0,.11,1,.108,S,.013)
+ B(0,.73,0,.081,.62,.123,P)
+ B(0,.22,.06,.025,.53,.02,Z)
+ C(0,.05,0,.086,.155,O,12)
+ C(0,.98,0,.109,.177,'edb84d',12)
+}
+export function scienceCamera(){
+ C(0,0,.227,.054,.454,P,12)
+ for(const z of [.05,.28,.455])C(0,0,z,.077,.051,O,12)
+ B(0,0,.515,.261,.131,.118,W,.019)
+ for(const s of both){
+  const x=.071*s
+  R([x,-.058,.522],[x,-.14,.522],.052,S,16)
+  R([x,-.14,.522],[x,-.145,.522],.043,'204968',16)
+  R([x,-.145,.522],[x,-.149,.522],.024,K,12)
+ }
+ B(0,0,.581,.098,.058,.022,U)
 }
 function trackBeam(lo,hi,y){
  B((hi+lo)/2,y,1.126,hi-lo,.081,.091,D)

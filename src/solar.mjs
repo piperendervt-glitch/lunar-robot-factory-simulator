@@ -90,7 +90,10 @@ function sight(w,source,sun,target){
  }
  return (p,d,end=Infinity)=>{
   // All lander components are west of the starter rail.
-  if(p[0]<0||d[0]<0)for(const box of ship)if(hit(p,d,end,box))return false
+  if(p[0]<0||d[0]<0)for(const [i,box] of ship.entries()){
+   if(w.equipment&&((i===3&&!w.equipment.rails)||(i===5&&!w.equipment.sieve)||(i===6&&!w.equipment.furnace)))continue
+   if(hit(p,d,end,box))return false
+  }
   for(const box of boxes)if(hit(p,d,end,box))return false
   for(const {o,n,u,v,half} of plates){
    const cos=dot(n,d)

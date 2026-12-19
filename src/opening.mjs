@@ -1,7 +1,6 @@
 // The edit changes the clock and camera only. Times in the right column are
 // physical event times, including the unpowered intervals between burns.
-import {mission,flightState,terminal} from './physics.mjs'
-import {PLANT} from './power.mjs'
+import {mission,firstMission,flightState,terminal} from './physics.mjs'
 
 export const PRELUDE=76
 function sequence(f){
@@ -18,9 +17,11 @@ function sequence(f){
  ]
 }
 let profile,cuts
-export function flightFrame(seconds,intro=0){
- if(!profile){
-  profile=mission(PLANT.lander)
+export function flightFrame(seconds,intro=0,plan){
+ if(!profile||profile.tier!==plan?.tier||plan&&profile.landed!==plan.landed){
+  const next=plan?firstMission(plan.tier,plan.landed):mission()
+  if(next.valid===false)throw new RangeError('Unflyable first flight')
+  profile=next
   cuts=sequence(profile)
  }
  if(seconds>=PRELUDE)return {...terminal(intro),time:profile.handoff+intro,rate:1,
@@ -34,5 +35,6 @@ export function flightFrame(seconds,intro=0){
  const fraction=phase==='approach'?1-x**power:x**power
  const time=from+(to-from)*fraction
  const rate=(to-from)/(stop-start)*power*x**(power-1)
- return {...flightState(profile,time),phase,part,seconds,rate,local:phase==='descent'}
+ return {...flightState(profile,time),phase,part,seconds,rate,local:phase==='descent',
+  tier:profile.tier??'heavy',scale:profile.rocket.scale??1}
 }

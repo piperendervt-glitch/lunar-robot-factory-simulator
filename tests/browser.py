@@ -25,10 +25,34 @@ with sync_playwright() as sw:
         print('button', name, flush=True)
         button(name).click()
     def wait_state(test, timeout=90000):
-        page.wait_for_function("()=>{let w=JSON.parse(localStorage.getItem('lrfs11.world'));return w&&w.v===11&&(" + test + ")}", timeout=timeout)
+        page.wait_for_function("()=>{let w=JSON.parse(localStorage.getItem('lrfs12.world'));return w&&w.v===12&&(" + test + ")}", timeout=timeout)
     def at_speed(rate):
         page.wait_for_selector(f'#rates .sel[data-key="speed:{rate}"]')
-    # A fresh profile starts on the pad. Changing language leaves the flight running.
+    # Plan before ignition. Warnings are advisory, overload and overspending bind.
+    page.wait_for_selector('#planner')
+    assert button('preset:standard').get_attribute('aria-pressed') == 'true'
+    assert button('launch').is_enabled()
+    click('rocket:large')
+    assert button('launch').is_disabled() and 'TLI' in page.locator('#planErrors').inner_text()
+    click('preset:minimum')
+    assert button('launch').is_enabled()
+    assert page.locator('#outcomes .caution').count() == 4
+    click('rocket:heavy')
+    mirror = page.locator('#loadout [name="mirror"]')
+    mirror.fill('28')
+    assert button('launch').is_disabled() and 'budget' in page.locator('#planErrors').inner_text()
+    click('preset:standard')
+    click('plus:mirror')
+    assert button('launch').is_enabled()
+    click('minus:mirror')
+    assert mirror.input_value() == '0'
+    assert page.locator('#loadout [name="film"]').input_value() == '3'
+    for width,height in [(320,600),(844,390),(1140,665)]:
+        page.set_viewport_size(dict(width=width,height=height))
+        assert page.locator('#planner').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
+    assert not page.evaluate("localStorage.getItem('lrfs12.world')")
+    click('launch')
+    # Changing language leaves the flight running.
     assert page.locator('#phase').inner_text()
     assert 'ELAPSED' in page.locator('#telemetry').inner_text()
     click('lang')
@@ -36,8 +60,9 @@ with sync_playwright() as sw:
     assert '×' in page.locator('#warp').inner_text()
     assert 'm' in page.locator('#altitude').inner_text()
     assert 'm/s' in page.locator('#velocity').inner_text()
-    assert not page.evaluate("localStorage.getItem('lrfs11.world')")
+    assert not page.evaluate("localStorage.getItem('lrfs12.world')")
     click('skip')
+    wait_state("w.plan.tier==='heavy'&&w.plan.landed===4191&&w.cargo.film===3&&!w.cargo.mirror&&w.credits>55&&w.credits<56")
     click('settings')
     click('quality')
     click('close')
@@ -132,7 +157,8 @@ with sync_playwright() as sw:
     page.reload()
     wait_state('w.free&&w.cores===3')
     assert page.locator('#intro').is_hidden()
-    assert page.evaluate("JSON.parse(localStorage.getItem('lrfs11.stopOff')).process")
+    assert page.locator('#planner').count() == 0
+    assert page.evaluate("JSON.parse(localStorage.getItem('lrfs12.stopOff')).process")
     assert '自由建設' in page.locator('#objective').inner_text()
     click('m:drive')
     click('grade')
@@ -172,6 +198,8 @@ with sync_playwright() as sw:
     click('settings')
     click('reset')
     click('restart')
+    click('preset:standard')
+    click('launch')
     button('skip').wait_for(state='visible')
     page.keyboard.press('Space')
     click('power')
@@ -180,6 +208,31 @@ with sync_playwright() as sw:
     click('speed:10')
     wait_state("w.cells[0].k==='film'&&w.gen>10&&w.cargo.film===2")
     assert '薄膜太陽電池' in page.locator('#desk').inner_text()
+    click('settings')
+    click('reset')
+    click('restart')
+    click('preset:minimum')
+    click('launch')
+    assert '中型' in page.locator('#primary').inner_text()
+    click('skip')
+    wait_state("w.plan.tier==='medium'&&w.plan.landed===1280&&!w.cells.length&&!w.rovers.length&&!w.equipment.builder")
+    assert button('m:drive').is_disabled() and button('m:build').is_disabled()
+    assert '回収車がありません' in page.locator('#objective').inner_text()
+    click('power')
+    click('schedule')
+    assert page.locator('[data-circuit="builder0"]').count() == 0
+    click('close')
+    click('supply')
+    click('tier:medium')
+    page.locator('#fittings summary').click()
+    click('plus:rover')
+    click('plus:furnace')
+    click('order')
+    wait_state('w.order?.items.furnace===1&&w.order.items.rover===1')
+    page.reload()
+    page.wait_for_selector('#game')
+    assert page.locator('#intro').is_hidden() and page.locator('#planner').count() == 0
+    wait_state("w.plan.tier==='medium'&&!w.equipment.furnace&&!w.rovers.length&&w.order?.items.rover===1")
     assert not errors, errors
     browser.close()
     print('PASS end-to-end playthrough and small-screen checks')

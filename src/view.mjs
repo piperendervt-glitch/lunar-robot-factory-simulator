@@ -13,7 +13,7 @@ import {SCALE,pressureNodes} from './terrain.mjs'
 import {pack,scoopAt,boomAt} from './assemblies.mjs'
 import {surfaces} from './surface.mjs'
 import {stain,DESCENT_JETS,trailingAxle,onGarageFloor,supplyRing} from './deposition.mjs'
-import {EARTH_DIR,SUN_RADIUS,SOIL,MOON,RAIL,terminal,SUPPLY,supplyHeight} from './physics.mjs'
+import {EARTH_DIR,SUN_RADIUS,SOIL,MOON,RAIL,terminal,SUPPLY,supplyHeight,panel} from './physics.mjs'
 import {flightView,approachCamera} from './flight-view.mjs'
 import {distantEarth} from './planets.mjs'
 import {jets} from './launcher.mjs'
@@ -228,7 +228,7 @@ export function view(canvas){
  const mesh=(p,g,...v)=>{let o=add(p,new T.Mesh(g,metal),...v);o.castShadow=o.receiveShadow=true;return o}
  const make=(p,fn,...v)=>mesh(p,pack(fn),...v)
  const base=add(scene,assembly('lander-open'))
- const {hull,legs,garage,shutter,noseDeck,hopper}=base.parts
+ const {hull,legs,garage,shutter,noseDeck,hopper,bed}=base.parts
  let decal=add(base,label('L U N A R     /     0 1',103),-4.83,-1.492,1.642)
  decal.rotation.x=pi/2;decal.scale.set(.9,1.15,1)
  // Lamps on the lander. Too weak to matter in sunlight, the only local light at night.
@@ -237,7 +237,8 @@ export function view(canvas){
  add(base,flood.target,-1.6,-6.5,0);flood.castShadow=true;flood.shadow.mapSize.set(1024,1024);flood.shadow.bias=-.0004
  Object.assign(flood.shadow.camera,{near:.5,far:26})
  const mast=add(noseDeck,new T.PointLight(0xfff0dc,0,15,2),0,-1.38,1.08)
- add(base,halo(0xfff0dc,.5,.7),-3.45,-1.51,2.8);add(noseDeck,halo(0xfff0dc,.34,.7),0,-1.34,1.02)
+ add(base,halo(0xfff0dc,.5,.7),-3.45,-1.51,2.8)
+ const mastGlow=add(noseDeck,halo(0xfff0dc,.34,.7),0,-1.34,1.02)
  const bellyJets=jets(base,DESCENT_JETS,.16,.176,3.8,true,.16)
  function fire(parent,x,y,z){
   const o=group3(parent,x,y,z)
@@ -274,6 +275,47 @@ export function view(canvas){
    components.set(name,g)
   }
   return components.get(name)
+ }
+ // Folded service array and two optional 6 m² trackers. Their short
+ // edges lie along the north flank even at low Sun elevation.
+ const arrays=[]
+ let science
+ function shipEquipment(e,sun,ramp){
+  if(e.science&&!science)science=mesh(garage,component('scienceCamera'),-1,-2.1,0)
+  if(science){
+   science.visible=!!e.science&&ramp(6.4,7.3)>0
+   science.position.z=1.033+.6*ramp(6.4,7.3)
+  }
+  const arm=ramp(7.25,8.2),unfold=ramp(8.2,9)
+  const y=V(0,1,0),x=y.clone().cross(sun).normalize()
+  const aim=new T.Matrix4().makeBasis(x,sun.clone().cross(x),sun)
+  for(let i=0;i<3;i++){
+   const show=arm>0&&(i===0?!e.reactor:e.solar>=i)
+   let a=arrays[i]
+   if(!a&&show){
+    const root=group3(base,[-1.93,-4.43,-7.55][i],i?1.32:.86,i?1.91:1.13)
+    const boom=mesh(root,component('powerBoom')),hub=group3(root)
+    const riser=mesh(root,component('powerBoom'))
+    riser.rotation.x=pi/2
+    const leaves=[-1,1].map(side=>{
+     const joint=group3(hub)
+     mesh(joint,wingGeom,side*.75,0,0).scale.x=.5
+     return joint
+    })
+    if(!i)hub.scale.setScalar(Math.sqrt(PLANT.base/(6*panel({vis:1}))))
+    a=arrays[i]={root,boom,hub,riser,leaves}
+   }
+   if(!a)continue
+   a.root.visible=show
+   if(!show)continue
+   a.boom.scale.y=(i?1.45:1.21)*arm
+   a.riser.position.y=a.boom.scale.y
+   a.riser.scale.y=(i?.16:1.33)*arm
+   a.hub.visible=arm===1
+   loc(a.hub,0,a.boom.scale.y,a.riser.scale.y)
+   a.hub.quaternion.identity().slerp(new T.Quaternion().setFromRotationMatrix(aim),unfold)
+   a.leaves.forEach((leaf,j)=>leaf.rotation.y=(1-2*j)*(pi/2-.025)*(1-unfold))
+  }
  }
  const reading=add(noseDeck,thermometer())
  const opening=group3(base)
@@ -529,7 +571,7 @@ export function view(canvas){
   reshape(w)
   enable.value.set(__QA__&&u.ao===false?0:1,__QA__&&u.dust===false?0:1,smooth((t-4.01)/1.46))
   const road=(x,y)=>ground(x,y,w)
-  const patch=u.grade||w.rovers[0].grade
+  const patch=u.grade||w.rovers[0]?.grade
   gradeOutline.visible=!!patch&&land
   if(gradeOutline.visible){
    const {x,y,width,height}=patch
@@ -557,8 +599,10 @@ export function view(canvas){
   bounce.intensity=s.vis*up*SOIL.albedo*expo;scatter.intensity=.02*s.vis*(.2+up)*expo
   shine.intensity=1.19e-4*s.earth*expo
   scene.environmentIntensity=Math.min(2.5,(s.vis*up*SOIL.albedo/pi+2e-5*s.earth)*expo+.0004*expo)
-  const lamp=1.6e-3*expo,bus=w.tip?0:lamp;flood.intensity=bus*2;mast.intensity=bus*.5;uGlow.value=clamp(expo*.01,.05,2.4)
-  for(const [h,gain] of halos)h.material.opacity=clamp(expo*.0015*gain,.02,1)
+  const powered=!land||w.gen>0||w.store>0
+  const lamp=powered?1.6e-3*expo:0,bus=w.tip?0:lamp
+  flood.intensity=bus*2;mast.intensity=bus*.5;uGlow.value=powered?clamp(expo*.01,.05,2.4):0
+  for(const [h,gain] of halos)h.material.opacity=powered?clamp(expo*.0015*gain,.02,1):0
   stars.material.opacity=.85*clamp((expo-500)/5000)
   earth.material.uniforms.uSun.value.set(s.x,s.y,s.z);earth.material.uniforms.uGain.value=Math.min(expo,90)*.3
   earth.material.uniforms.uLite.value=Q
@@ -586,11 +630,16 @@ export function view(canvas){
   // Slats follow the curved guide and park under the roof.
   const step0=clamp(clock-(draw.last??clock),0,1);draw.last=clock
   const want=w.rovers.some(r=>Math.hypot(r.x-BAY.x,r.y-BAY.y)<1.5&&(r.hold||0)<PLANT.hoist-.2)
-  if(!land)door=ramp(6.38,7.49)
+  if(!w.rovers.length)door=0
+  else if(!land)door=ramp(6.38,7.49)
   else if(lastT<0)door=want||!clock?1:0
   else if(!w.tip)door=clamp(door+(want?1:-1)*step0/1.5)
   base.deploy(t,door,retract)
+  const e=w.equipment
+  base.equip(e)
+  mast.visible=mastGlow.visible=!!e.rails
   stain(hull.geometry,'ship',w,{intro:t})
+  if(bed.visible)stain(bed.geometry,'ship',w,{intro:t})
   for(const {root,shoe} of legs){
    stain(root.geometry,'leg',w,{...root.position,intro:t})
    stain(shoe.geometry,'foot',w,{...root.position.clone().add(shoe.position),intro:t})
@@ -619,12 +668,11 @@ export function view(canvas){
   deployFilm(j)
   const incident=mirrors(w)
   // Arrays face the Sun while any of the disc is up, then park flat.
-  for(const o of equipment.values())if(o.userData.kind==='solar'){
-   const n=s.vis>0&&!w.tip?V(s.x,s.y,Math.max(s.z,0)).normalize().applyQuaternion(base.quaternion.clone().invert()):V(0,0,1)
-   faceNormal(o.children[0],n)
-  }
+  const n=s.vis>0&&!w.tip?V(s.x,s.y,Math.max(s.z,0)).normalize().applyQuaternion(base.quaternion.clone().invert()):V(0,0,1)
+  for(const o of equipment.values())if(o.userData.kind==='solar')faceNormal(o.children[0],n)
+  shipEquipment(e,n,ramp)
   let sel=cell(w,u.sel)||w.cells[0]
-  highlight.visible=ghost.visible=land&&!w.tip&&u.mode==='build'
+  highlight.visible=ghost.visible=land&&!w.tip&&u.mode==='build'&&!!sel
   reading.visible=highlight.visible&&sel.k==='block'&&Number.isFinite(sel.kelvin)
   if(reading.visible){
    loc(reading,sel.x+(sel.slide?.x||0),sel.y+(sel.slide?.y||0),sel.z+.38)
@@ -671,8 +719,10 @@ export function view(canvas){
   carrier.visible=!!j&&j.p>=1&&(j.salvage!=null?j.fixed:!j.fixed)
   stopped.visible=false
   workers.forEach((o,i)=>{
-   o.visible=!w.lost.includes(i)
+   o.visible=i<e.builder&&!w.lost.includes(i)
    if(!o.visible)return
+   if(!e.rails&&!o.bracket)o.bracket=mesh(o,component('builderBracket'))
+   if(o.bracket)o.bracket.visible=!e.rails
    const side=i===0?-1:1,park=ramp(7.65,9)
    let v=[.24*(1-align)-1.23*park,side*HOME,1.19+.32*(1-align)]
    const job=w.jobs.find(k=>k.who===i)
@@ -758,8 +808,10 @@ export function view(canvas){
   }
   fleet.forEach((f,i)=>{
    const {o,wheels,heap,crate,tool,beam}=f
-   const r=w.rovers[i];o.visible=!!r
-   if(!r)return
+   // Only the lead collector rides the exposed bay. Additional units
+   // leave the hold as part of the cut to the deployed surface world.
+   const r=w.rovers[i];o.visible=!!r&&(land||i===0)
+   if(!o.visible)return
    stain(o.parts.body.geometry,'rover',r)
    for(const wheel of wheels)stain(wheel.geometry,'wheel',r)
    stain(tool.geometry,'scoop',r)
@@ -785,11 +837,11 @@ export function view(canvas){
    loc(o,x,y,z/6+garage.position.z+height-.02-r.sink)
    o.rotation.set(Math.atan(roll/(6*.457**2)),-Math.atan(pitch/(4*.418**2)),a,'ZYX')
    if(!land){f.load=0;f.unload=null}
-   if(r.load===0&&f.load>0&&r.grip>0){
+   if(e.sieve&&r.load===0&&f.load>0&&r.grip>0){
     f.unload={start:clock-1+r.grip,source:o.localToWorld(V(.023,-.19,.76)),load:f.load}
     transfers.push(f.unload)
    }
-   crate.visible=!!r.freight
+   crate.visible=!!(r.freight||r.installing)
    f.load=crate.visible?0:r.load
    const mass=f.load||(f.unload?f.unload.load*clamp(1+f.unload.start-clock):0)
    heap.visible=mass>0
@@ -800,12 +852,17 @@ export function view(canvas){
    }
    if(beam)beam.intensity=lamp*3*rollOut
    const pushing=r.grade?.phase==='push',bladeX=x+hx*.88+hy*.11,bladeY=y+hy*.88-hx*.11
-   if(pushing||(r.grip>0&&r.load>0)||tool.userData.active){
+   if(pushing||r.installing||(r.grip>0&&r.load>0)||tool.userData.active){
     const k=r.load?Math.sin(r.grip*pi):0
-    tool.userData.active=pushing||k>0
+    tool.userData.active=pushing||!!r.installing||k>0
     const stow=[.67,-.11,.55]
     let b=r.dig?mix(stow,[.76,-.11,.115],k):via([stow,[.75,-.11,.89],[.33,-.11,1.19],[-.21,-.11,1.04]],k)
-    if(pushing){
+    if(r.installing){
+     // Engage the final case on the docked collector's rack. As with
+     // loading, stop the arm when its circuit loses power.
+     const p=clamp(r.fitTime/PLANT.place)
+     b=via([stow,[.69,-.13,1.06],[.18,-.13,1.36],[.035,-.13,1.25]],Math.min(1,p*2,(1-p)*3))
+    }else if(pushing){
      // The cutting edge sits 12.5 cm below and 12 cm ahead of the wrist.
      const z=r.grade.edge??Math.max(r.grade.z,road(bladeX,bladeY)-r.grade.cut)
      b=[.76,-.11,Math.min(.55,o.worldToLocal(V(bladeX,bladeY,z)).z+.125)]
@@ -831,8 +888,9 @@ export function view(canvas){
   })
   discharge(clock)
   // Stakes follow the current surface. Excavated sites persist in w.terrain.
-  for(let [id,o] of stakes)if(!w.sites.some(a=>a.id===id)){o.removeFromParent();stakes.delete(id);picks.get(id).removeFromParent();picks.delete(id)}
-  for(let a of w.sites){
+  const surveyed=w.rovers.length?w.sites:[]
+  for(let [id,o] of stakes)if(!surveyed.some(a=>a.id===id)){o.removeFromParent();stakes.delete(id);picks.get(id).removeFromParent();picks.delete(id)}
+  for(let a of surveyed){
    if(!stakes.has(a.id)){
     stakes.set(a.id,mesh(scene,stakeGeom))
     let o=add(scene,new T.Mesh(pickGeom,tileMat));o.userData.id=a.id;picks.set(a.id,o)
@@ -892,18 +950,19 @@ export function view(canvas){
   })
   // The actual closed assembly, including the first frame, builders and
   // collector, rides the adapter. Keep its local coordinates for deployment.
+  const payload=(space||approaching)&&(w.rovers.length?[base,fleet[0].o]:[base])
   if(space){
    flight??=flightView(scene.environment)
    flight.pose(f,aspect,Q)
-   flight.payload.add(base,fleet[0].o)
+   flight.payload.add(...payload)
    expose(flight.scene,flight.camera,dt)
-   scene.add(base,fleet[0].o)
+   scene.add(...payload)
    return
   }
   if(approaching){
    const pivot=V(-3.5,0,height+1.61)
    const pitch=new T.Quaternion().setFromAxisAngle(V(0,1,0),f.axis-f.theta-pi/2)
-   for(const part of [base,fleet[0].o]){
+   for(const part of payload){
     part.position.sub(pivot).applyQuaternion(pitch).add(pivot)
     part.position.x+=f.downrange
     part.quaternion.premultiply(pitch)
@@ -927,8 +986,8 @@ export function view(canvas){
   const r=w.rovers[0],m=u.mode,build=m==='build'
   let a=u.az,b=u.alt,dist=u.dist
   let goal=base.localToWorld(V(-3.44,-1.42,2.48))
-  if(build)goal=base.localToWorld(V(sel.x-.64,sel.y,sel.z-(aspect<.94?1.12:.04)))
-  if(m==='drive')goal=V(r.x,r.y,.5+road(r.x,r.y))
+  if(build&&sel)goal=base.localToWorld(V(sel.x-.64,sel.y,sel.z-(aspect<.94?1.12:.04)))
+  if(m==='drive'&&r)goal=V(r.x,r.y,.5+road(r.x,r.y))
   const pad=m==='base'&&(w.landers[u.supply]||(u.supply===w.landers.length&&w.order))
   if(pad){
    const k=SUPPLY[pad.tier].scale
@@ -971,7 +1030,7 @@ export function view(canvas){
   cam.setViewOffset(W,Ht,offsetX,offsetY,W,Ht)
   cam.updateProjectionMatrix()
   expose(scene,cam,dt)
-  return {project,post,ground:(x,y,h)=>project(V(x,y,road(x,y)+h)),r:project(fleet[0].o.localToWorld(V(0,0,1.44)))}
+  return {project,post,ground:(x,y,h)=>project(V(x,y,road(x,y)+h)),r:r?project(fleet[0].o.localToWorld(V(0,0,1.44))):[0,0,false]}
  }
  return {draw,pick(x,y,build,groundOnly=false){
   ray.setFromCamera(new T.Vector2(2*x/W-1,1-2*y/Ht),cam)

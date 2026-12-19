@@ -15,7 +15,11 @@ import {compare} from '../validation/compare.mjs'
 import {outlook,restorePower,flights,freight,freightBatch,shippingQuote,roverSlots,deposit} from '../src/sim.mjs'
 import {rates,configure,START_CARGO,MANIFEST} from '../src/power.mjs'
 import {mirrorBeam} from '../src/solar.mjs'
+import {presets} from '../src/manifest.mjs'
 await import('./physics.mjs')
+await import('./first-flight.mjs')
+await import('./first-plan.mjs')
+await import('./first-supply.mjs')
 await import('./projection.mjs')
 await import('./timing.mjs')
 await import('./clock.mjs')
@@ -268,7 +272,7 @@ function resume(w,t){
 {
  const w=init()
  assert.equal(order(w,'small',{core:1}),'lock')
- assert.deepEqual(Object.values(freight).map(f=>f.mass),[1,60,180,12,9])
+ assert.deepEqual(Object.values(freight).map(f=>f.mass),[1,60,180,12,9,1500,55,100,160,350,145,30,60,230,20])
  w.free=true;w.credits=125
  assert.equal(rates(w).income,.24)
  const before=structuredClone(w)
@@ -357,7 +361,7 @@ function resume(w,t){
  assert.equal(w.feed,batch.items.feed)
  assert.deepEqual(w.cargo,START_CARGO)
  resume(w,130)
- assert.deepEqual(w.cargo,{film:5,mirror:2})
+ assert.deepEqual(w.cargo,{film:5,mirror:1})
  assert.ok(!r.load&&!r.freight&&w.feed===275&&!w.raw&&!w.fresh&&!w.delivered)
  assert.ok(!Object.values(l.items).some(Boolean)&&w.landers.length===1&&w.order.left>0)
  ok(true,'mixed cargo stays on the lander, then in powered bins until docked, across save, flight, hoist and several trips')
@@ -598,7 +602,7 @@ function coating(kind,owner,points,options){
  resume(w,20)
  const film=rates(w).film,light=w.sun
  ok(film>.042&&film<.044&&route(w,0)&&w.gen>10&&w.feed===0,'starter roll works without feed and leaves the rail open')
- assert.equal(balance(w).mass+ROVER.mass,PLANT.lander)
+ assert.equal(balance(w).mass+ROVER.mass,PLANT.lander-MANIFEST.mirror)
  const c=w.cells[0]
  c.plantDust=Array(8).fill(Math.log(2))
  assert.ok(Math.abs(rates(w).film-film/2)<1e-10)
@@ -618,7 +622,8 @@ function coating(kind,owner,points,options){
  ok(!old.span&&old.cargo.film===3&&!Object.keys(old.policy).length,'single-clock save gets stowed cargo without extra generation')
 }
 {
- const w=init();w.feed=500
+ const w=init({tier:'heavy',items:{...presets.standard.items,mirror:1}});w.feed=500
+ assert.equal(balance(w).mass+ROVER.mass,PLANT.lander)
  const a=build(w,0),b=build(w,a,3)
  build(w,b,0,1,'mirror')
  assert.equal(quote(w,a,0,1,'mirror').err,'cargo')

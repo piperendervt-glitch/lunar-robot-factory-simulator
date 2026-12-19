@@ -100,17 +100,23 @@ function second(){
   [50.53,orange],[51.54,blue],[52.57,dark]
  ])
  for(const z of [35.5,36.5,37.5,38.5,39.5])ring([[z-.02,2.504],[z+.02,2.504]],'9e5639')
- ring([[52.57,2.5],[52.83,2.6],[53,2.6],[53,0]],light)
  separationMotors(51.49)
  repeat(16,i=>{
   B(2.49,0,40.23,.11,.11,.7,light)
   B(2.49,0,51.56,.086,.108,1.77,steel)
-  B(2.026,0,53.08,.36,.24,.16,steel)
-  R([2.04,0,53.14],[1.56,0,55.32],.076,i%2?light:gold,8)
   if(i%4===2){
    B(2.514,0,42.8,.23,.44,19.1,white,.07,.04)
    for(let k=0;k<7;k++)B(2.569,0,33.7+2.98*k,.18,.49,.12,steel)
   }
+ })
+}
+// A flared deck connects the selected stage to the common lander clamp.
+// Measure all joints from z=53 so the lander-to-shell clearances stay fixed.
+function adapter(scale){
+ ring([[53-.43*scale,2.5*scale],[52.83,2.6],[53,2.6],[53,0]],light)
+ repeat(16,i=>{
+  B(2.026,0,53.08,.36,.24,.16,steel)
+  R([2.04,0,53.14],[1.56,0,55.32],.076,i%2?light:gold,8)
  })
  // The split clamp bears against ship()'s 40-sided thrust cone at x=-7.6.
  // The lander's axial bell projects 2 m into this hollow adapter.
@@ -155,17 +161,17 @@ function fairing(sign){
 
 // The water tank supplies the deluge ring. The support posts straddle
 // the exhaust duct and the four launch shoes sit on them at z = 2.
-function stand(){
+function stand(scale){
  lathe([[-2.24,3.8],[-2.24,10.2],[-1.5,10.2],[-1.5,3.8],[-2.24,3.8]],steel,16,pi/16)
  lathe([[-1.69,10.21],[-1.52,10.21],[-1.52,10.14]],gold,16,pi/16)
  lathe([[-2.4,3.65],[-2.4,4.1],[-2.22,4.1],[-2.22,3.65],[-2.4,3.65]],orange,32)
  repeat(4,()=>{
   B(4.72,0,-5,1.27,1.27,5.62,steel)
   B(4.72,0,-.93,1.27,1.31,1.14,steel)
-  R([4.72,0,-.55],[2.85,0,1.75],.4,steel,8)
-  B(2.81,0,1.86,.59,1.03,.28,gold)
+  R([4.72,0,-.55],[2.85*scale,0,1.75*scale],.4,steel,8)
+  B(2.81*scale,0,1.86*scale,.59*scale,1.03*scale,.28*scale,gold)
   B(4.72,0,-.35,1.35,1.35,.31,orange)
-  for(const s of both)R([4.72,s*.46,-.24],[2.79,s*.38,1.79],.112,light,8)
+  for(const s of both)R([4.72,s*.46,-.24],[2.79*scale,s*.38*scale,1.79*scale],.112,light,8)
  },pi/4)
  repeat(8,()=>{
   B(8,0,-5,.84,.84,5.62,steel)
@@ -285,7 +291,6 @@ function range(){
    B(0,19,11,11,7,2,steel)
   })
  }
- stand()
  tower()
 }
 
@@ -428,22 +433,37 @@ export function launcher(){
   body.castShadow=body.receiveShadow=true
   return body
  }
- const pad=piece(range),first=piece(booster),upper=piece(second)
+ const pad=piece(range),first=piece(booster),upper=new T.Group(),barrel=piece(second)
+ const shoes=piece(()=>stand(1)),deck=piece(()=>adapter(1))
+ pad.add(shoes)
+ upper.add(barrel,deck)
+ let size=1
+ function resize(scale){
+  if(size===scale)return
+  first.scale.setScalar(scale)
+  barrel.scale.setScalar(scale)
+  deck.position.z=(scale-1)*mount.deck
+  for(const [mesh,build] of [[shoes,stand],[deck,adapter]]){
+   mesh.geometry.dispose()
+   mesh.geometry=pack(()=>build(scale))
+  }
+  size=scale
+ }
  const halves=both.map(s=>piece(()=>fairing(s)))
  root.add(first,upper,...halves)
  stencil(first,0,17.03,2.5,2.48,10.72,false)
- stencil(upper,0,47.16,2.5,2.73,4.18,true)
+ stencil(barrel,0,47.16,2.5,2.73,4.18,true)
  const lowerFire=jets(first,engines,0,.69,43,false)
- const upperFire=jets(upper,[[0,0]],exit,1.5,30,true)
+ const upperFire=jets(barrel,[[0,0]],exit,1.5,30,true)
  const steam=deluge(pad)
  const glow=new T.PointLight(0xff8134,0,21)
  glow.position.z=-1.3;first.add(glow)
  function fire(stage,air,time,height){
-  lowerFire(stage===1,air,time,height)
+  lowerFire(stage===1,air,time,(height+5.48)/size-5.48)
   upperFire(stage===2,air,time,height)
-  glow.intensity=stage===1?125+12*Math.sin(53*time):0
+  glow.intensity=stage===1?size**2*(125+12*Math.sin(53*time)):0
   steam(time)
  }
  fire(0,1,-1,0)
- return {root,pad,first,upper,halves,fire}
+ return {root,pad,first,upper,halves,fire,resize}
 }
