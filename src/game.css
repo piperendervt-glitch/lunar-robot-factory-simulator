@@ -635,7 +635,8 @@ input:invalid{border-color:#ff9278}
 .crewTable th{font-size:11px;color:#9dabb9}
 .sign28{border-left:3px solid #ebba69;background:#352f26;padding:8px 12px;margin:5px 0;font-size:13px}
 .inquiry .cap{color:#a7bccb;border-bottom:1px solid #465764;padding-bottom:9px}
-#modal .inquiry p{margin:5px 0;font-size:13px;font-variant-numeric:tabular-nums}
+#modal .inquiry p{margin:8px 0;line-height:1.65;font-size:13px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#modal .inquiry p strong{display:inline-block;color:#94dcd7;margin-right:6px}
 #modal .inquiry p:last-child{color:#f0d196}
 #finder:has(.residentActions){gap:8px;max-width:96%;background:#111a21e8}
 #finder .residentActions{margin:0;justify-content:center}
@@ -767,3 +768,5 @@ button.lifeRow.selected{background:#1d4049;color:var(--ice)}
 .driverData .spread{border-bottom:1px solid #253848;padding:3px 0}
 .driverData b,.driverData small{font-size:12px}
 
+.shell30 .deepSection{display:block;stroke:none;stroke-width:1;margin:6px 0}
+.shell30 progress{accent-color:#76e4d2;height:10px}

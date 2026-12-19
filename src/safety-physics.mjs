@@ -6,6 +6,10 @@ import {SOIL} from './physics.mjs'
 
 export const diet={oxygen:.84,co2:1,food:.8,water:3,watts:95}
 export const limits={annual:250,career:600,storm:20}
+export const LONG_DAYS=30,LONG_COVER=2
+// Use the same expected event rate as the annual instrument. This estimate
+// is per person. Multiplying it by the crew size would give a collective dose.
+export const stayDose=(annual,days)=>annual*days/365
 export const residentLoad=recycle=>recycle?.06:.03
 export function metabolism(count,seconds,recovery=0){
  const days=count*seconds/HAB_DAY
@@ -21,7 +25,7 @@ export function partials(h){
 export const leakConstant=(volume,area)=>.021*(area/100)/volume
 export function roomLeak(h){
  const worn=Math.max(0,((h.wear||0)-.7)/.3)
- return leakRate(false,h.outer)+24*worn*leakRate()+leakConstant(h.volume,h.hole?h.areaMM2??100:0)+(h.vent?.12/h.volume:0)
+ return (h.seam??leakRate())+(h.outer?.25:0)+24*worn*leakRate()+leakConstant(h.volume,h.hole?h.areaMM2??100:0)+(h.vent?.12/h.volume:0)
 }
 // Isothermal dP/dt = -kP - r, where r is the respiration rate in
 // kPa/s. Supply and future changes in the valve schedule are omitted.

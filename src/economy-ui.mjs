@@ -69,6 +69,7 @@ export function economy(w,ui,tab){
    (w.driver?.fees?line(D('Catchers and nets','捕集船・制動網'),'−'+credits(w.driver.fees)):'')+
    (p.exports?line(D('Orbital sales after freight','軌道販売・運賃控除後')+' · '+num(p.exports)+' kg',credits(p.exportNet)):'')+
    line(D('Compute','計算提供')+' · '+num(w.computeKwh)+' kWh','+'+w.computeCredits.toFixed(7)+' Cr')+
+   (w.offload?.cpuCost?line(D('Earth compute and data','地球での計算・通信'),'−'+num(w.offload.cpuCost+w.offload.linkCost,7)+' Cr'):'')+
    (w.crew?.paid?line(D('Crew flights','有人便・搭載品'),'−'+credits(w.crew.paid))+line(D('Resident research','有人研究'),'+'+credits(w.crew.research))+
     line(D('Compensation','補償'),'−'+credits(w.crew.compensation||0)):'')+
    line(D('Balance','残高'),credits(w.credits),'aqua')+

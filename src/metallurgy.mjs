@@ -214,7 +214,7 @@ export function metalQuote(w,id){
  const seconds=steps.reduce((s,a)=>s+a.J/(1000*rated(a)),heat?warmup(m):0)
  const kw=Math.max(heat?heater:0,...steps.map(s=>rated(s)+(needsBath(s.stage)?linerLoss(hot):
   s.capacity?glassLoss(Math.max(s.from,s.to)):0)))
- const err=w.tip?'down':m.job?'busy':machines.some(k=>!e[k])?'missing':driveErr?driveErr:
+ const err=w.tip?'down':m.job||w.lineWork?.gun&&machines.includes('ebm')?'busy':machines.some(k=>!e[k])?'missing':driveErr?driveErr:
   output.slag&&output.slag+m.slag>METAL.slag?'slag':r.wear&&m.anode+1e-12<r.wear?'anode':
   r.size&&input.wire&&r.size.some((v,i)=>v>METAL.envelope[i])?'invalid':
   input.tailings>w.tailings+1e-12||input.feed>w.feed-w.packedFeed+1e-12?'feed':
@@ -226,6 +226,7 @@ export function metalQuote(w,id){
   Object.entries(input).some(([k,v])=>v<=0||Object.hasOwn(m.stock,k)&&v>m.stock[k]+1e-12)?'metal':''
  return {err,kw,seconds,input,output,machines,steps,heat,ironFe,...assay}
 }
+import {consumeChip} from './offload.mjs'
 export function metalCommand(w,id){
  const m=w.metal
  if(w.tip)return 'down'
@@ -240,6 +241,7 @@ export function metalCommand(w,id){
   m.job={id,input,output,steps,ironFe,...assay,index:0,stage:heat?'heat':steps[0].stage,p:0,startT:m.T}
   reserveSteel(m,m.job)
   reserveElements(m,m.job)
+   if(input.chip)consumeChip(w,'chip',input.chip)
   if(input.iron){
    // Only uncast metal of known assay can be refined. With an ingot the
    // corresponding dissolved Si goes to the mold and its returns instead.

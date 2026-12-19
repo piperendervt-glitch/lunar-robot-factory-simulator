@@ -1,5 +1,10 @@
 import {driverFootprint} from './driver-physics.mjs'
 import {buildingBlocked} from './building-space.mjs'
+// Excavation and rigid shells close the entire bay to both rovers and EVA.
+export function workBlocked(w,x,y,r){
+ const p=w.lineWork?.plan
+ return !!(p?.method||p?.shell==='iron')&&Math.abs(p.x-x)<1+r&&Math.abs(p.y-y)<1+r
+}
 export function townBlocked(w,x,y,r=.55,inside=false){
  const link=w.port?.bridge
  if(!inside&&link?.open){
@@ -7,6 +12,7 @@ export function townBlocked(w,x,y,r=.55,inside=false){
   const t=Math.min(1,Math.max(0,((x-a.x)*u+(y-a.y)*v)/(u*u+v*v)))
   if(Math.hypot(x-a.x-u*t,y-a.y-v*t)<r+.7)return true
  }
+ if(workBlocked(w,x,y,r))return true
  return !!w.driver&&driverFootprint(w,x,y,r)||buildingBlocked(w,x,y,r)||!!w.habitats?.some(h=>Math.abs(h.x-x)<1+r&&Math.abs(h.y-y)<1+r)
 }
 export function townOccupied(w,p,r){

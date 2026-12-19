@@ -18,7 +18,7 @@ export const machineTabs=[
  ['Triodes','三極管',['insulators','triode',...Object.values(rackIds)]],
  ['Machines','機械組立',machineIds.slice(0,5)],
  ['Replication','工場複製',machineIds.slice(5)],
- ['Sensors & relays','検出・継電器',['lvdtChip','lvdtTube','lvdtMag','relayFe','relayEarth','fitFe','fitEarth']],
+ ['Sensors & relays','検出・継電器',['lvdtChip','lvdtTube','lvdtMag','relayFe','relayEarth','fitFe','fitEarth','fitHeater']],
  ['Core control','コア制御',Object.values(coreIds)],
  ['Magnetic power','磁気増幅',['inverter','rotary','fitInverter','fitRotary']]
 ]
@@ -36,7 +36,7 @@ const kg=x=>x>0&&x<.01?num(x*1000,4)+' g':num(x,3)+' kg'
 const watts=x=>num(x)+' W'
 const hours=x=>num(x,1)+' h'
 const caption=(label,value)=>'<span><small>'+label+'</small><b>'+value+'</b></span>'
-const labels=D=>({
+export const labels=D=>({
  earth:D('Earth rolling bearings','地球製・転がり'),slide:D('Lunar sleeve bearings','月産・すべり'),
  bare:D('Bare Fe / Fe','同種・無処理'),mixed:D('Dissimilar metals','異種材'),
  coated:D('Surface treatment','表面処理'),solid:D('Solid lubricant','固体潤滑'),

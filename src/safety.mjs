@@ -2,7 +2,7 @@ import {record,draw} from './incidents.mjs'
 import {solarStorm} from './radio.mjs'
 import {HAB_DAY,MIN_COVER} from './habitat-physics.mjs'
 import {shelter} from './building-space.mjs'
-import {waterStock,suited} from './habitat.mjs'
+import {waterStock,suited,residential} from './habitat.mjs'
 import {evaHazards,evaStatus} from './eva.mjs'
 import {diet,limits,exposure,dosePerHour,forecastDose,partials,roomLeak,pressureSeconds,fireIndex} from './safety-physics.mjs'
 export {limits,forecastDose} from './safety-physics.mjs'
@@ -77,23 +77,35 @@ const tolerance={depress:90,hypoxia:90,co2:600,temperature:1800,fire:60,water:2*
  storm:0,evaAir:60,evaPower:120,evaWater:300,evaFall:600,evaMachine:60}
 const lowOxygen=key=>key==='depress'||key==='hypoxia'
 export const realisticOutcome=key=>['storm','evaFall','evaMachine','food'].includes(key)?'injured':'dead'
+const precursors={storm:['flare'],depress:['groundMove','seam','test'],fire:['seam'],temperature:['power'],
+ hypoxia:['oxygen','power'],co2:['power','scrubber'],water:['power']}
+function priorSignal(c,p,key,t){
+ const previous=c.warnings.find(a=>a.person===p.id&&a.t<t&&
+  (precursors[key]?.includes(a.key)||key.startsWith('eva')&&a.key==='evaReturn'))
+ return previous&&{t:previous.t,key:previous.key,value:previous.initial}
+}
 function trace(w,p,h,g,warning){
  const c=w.crew,{key,value}=warning
  const factors=[]
+ let source=warning.source
+ if(source)factors.push(source.reason)
  if(h){
   const group=connected(w,h)
   for(const a of group){
    if(a.outer||a.vent)factors.push('vent')
    if(a.hole)factors.push(a.puncture||'hole')
    if(a.fire)factors.push('fire')
+   if(!source&&(key==='fire'?a.fire:key==='depress'&&(a.hole||a.outer||a.vent)))
+    source={room:a.id,reason:key==='fire'?'fire':a.hole?a.puncture||'hole':'vent'}
   }
   if(!h.tested&&!h.wasTested)factors.push('test')
   if(!h.kw||!h.on)factors.push('power')
+  if(h.method&&!h.cooling)factors.push('cooling')
   if(!h.refill)factors.push('valve')
-  if(!h.checkedAt||h.wear>=.7)factors.push('inspect')
+  if(h.checkedAt==null||h.wear>=.7)factors.push('inspect')
   if(h.scrubber>=1)factors.push('scrubber')
   if(!c.backup)factors.push('backup')
-  if(h.mode==='oxygen'&&group.some(a=>a.fire))factors.push('rich')
+  if(group.some(a=>a.fire&&a.mode==='oxygen'))factors.push('rich')
   if(cover(w,h)<MIN_COVER)factors.push('shield')
  }
  if(!c.ship?.available)factors.push('ship')
@@ -115,6 +127,10 @@ function trace(w,p,h,g,warning){
  if(outcome!=='warning'){p.health=outcome;p.needsReturn=true}
  const report={t:w.t,since:warning.t,danger:warning.danger,key,value,initial:warning.initial,room:h?.id||0,
   person:p.id,name:p.name,role:p.role,outcome,metrics,factors:[...new Set(factors)]}
+ if(source)report.source=source
+ // Freeze the signal that was actually present before the threshold. A
+ // later repair or review must not rewrite the original chain of events.
+ if(warning.precursor)report.precursor=warning.precursor
  c.reports.push(report)
  record(w,'crewReport',p.id,key,value)
 }
@@ -122,12 +138,18 @@ function trace(w,p,h,g,warning){
 export function recommendations(w,r){
  const c=w.crew,h=room(w,r.room)
  if(r.key.startsWith('eva'))return !c.eva&&(!c.people.length||c.suits>0||c.suit?.kwh>=1&&!c.suit.damage)
- const sealed=a=>a.kind==='pod'&&a.tested&&a.on&&a.kw&&!a.hole&&!a.broken&&!a.fire&&!a.vent&&partials(a).o2>=17
+ const sealed=a=>residential(a)&&a.tested&&(a.shell!=='iron'||a.proven)&&a.on&&a.kw&&!a.hole&&!a.broken&&!a.fire&&!a.vent&&partials(a).o2>=17
  if(r.key==='storm')return w.habitats.some(a=>(!c.people.length||a.id===c.refuge)&&sealed(a)&&cover(w,a)>=MIN_COVER)&&!solarStorm(w.seed,w.t)
  // A failed foundation is irreparable. Its isolated room cannot be used
  // by subsequent crews, so verify a replacement rather than the rubble.
- if(h?.broken)return !c.people.length&&h.doors.every(d=>!d.open)&&w.habitats.some(sealed)
+ const source=room(w,r.source?.room)
+ if(source?.broken||h?.broken){
+  const failed=source?.broken?source:h
+  return !c.people.length&&failed.doors.every(d=>!d.open)&&w.habitats.some(sealed)
+ }
  if(!h||!h.tested||h.hole||h.broken||h.fire||h.vent||!h.on||!h.kw||h.wear>=.7)return false
+ if(r.key==='temperature'&&r.factors?.includes('cooling')&&!h.cooling)return false
+ if(['weld','brittle'].includes(r.source?.reason)&&source?.shell==='iron'&&!source.proven)return false
  const g=gauge(w,h)
  if(g.o2<17||g.co2>=.5||h.kelvin<280||h.kelvin>304||connected(w,h).some(a=>a.hole||a.outer||a.vent||a.fire))return false
  if(r.key==='fire')return h.checkedAt>r.t
@@ -154,8 +176,10 @@ function symptoms(w,h,g,add){
  const group=connected(w,h)
  const breach=group.find(a=>a.hole||a.vent||a.outer)
  const fire=group.find(a=>a.fire)
+ const movement=group.find(a=>a.method==='adit'&&!a.broken&&a.damage>0)
+ if(movement)add('groundMove',100*movement.damage)
  if(fire)add('fire',fireIndex(fire),true)
- if(breach)add('depress',g.o2,g.o2<12)
+ if(breach)add('depress',g.o2,g.o2<12,{room:breach.id,reason:breach.hole?breach.puncture||'hole':'vent'})
  else if(g.o2<17)add('hypoxia',g.o2,g.o2<12)
  if(g.co2>=.5)add('co2',g.co2,g.co2>=2)
  if(h.kelvin<280||h.kelvin>304)add('temperature',h.kelvin,h.kelvin<268||h.kelvin>320)
@@ -189,11 +213,16 @@ export function safetyStep(w,s,dt,end){
   p.stormDose=s.storm?(p.stormDose||0)+dose:0
   if(eva||!h||h.id!==c.refuge||sand<MIN_COVER||p.health!=='well')sheltered=false
   const g=h?gauge(w,h):null
-  const add=(key,value,danger=false)=>{
+  const add=(key,value,danger=false,source=null)=>{
    // Isolating a leak changes the diagnosis but cannot reset an ongoing
    // oxygen deficit. Only a rise above the threshold clears its clock.
    const prev=c.warnings.find(a=>a.person===p.id&&(a.key===key||danger&&a.danger!=null&&lowOxygen(a.key)&&lowOxygen(key)))
    const a={t:prev?.t??w.t,key,value,initial:prev?.initial??value,room:p.room,person:p.id}
+   if(prev?.source||source)a.source=prev?.source||source
+   // Ground movement ceases to be a separate warning at collapse. Keep
+   // the precursor on the new pressure alert even before an inquiry opens.
+   const prior=prev?prev.precursor:priorSignal(c,p,key,a.t)
+   if(prior)a.precursor=prior
    if(!prev?.notified&&end)record(w,'crewWarning',p.id,key,value)
    a.notified=prev?.notified||end
    if(danger){

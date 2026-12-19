@@ -13,6 +13,7 @@ const prices={
  glassworks:52,coater:74,nozzle:8,crucible:5,dopant:9,controller:5,harness:2
 }
 const contracts={sieve:35,frame:45,robot:125,pad:65,oxygen:60,night:80,survey:18,parcel:5,
+ proof:180,buried:250,deepYear:1400,division:350,
  foundry:55,iron:65,lunarTie:85,rolling:95,transmit:80,
  glass:40,fiber:45,firstWatt:65,lunarKW:125,iceLight:90,
  motor:50,triode:40,control:75,localRover:120,secondMre:160,closure:240,
@@ -31,6 +32,7 @@ const schedules={
   service:scaled(service,1.2),compute:compute*1.2,launch:{...launch,usdPerCr:800000}},
  standard:reference,
  realistic:{...reference,contracts:{...contracts,sense:36,trip:45,align:85,regulate:70,coldDrive:145,
+  proof:225,buried:312.5,deepYear:1750,division:437.5,
   road:93.75,iceLine:181.25,waterLine:125,gridLink:200,autoTon:250,
   hangar:120,stockpile:155,airtight:200,town:230,ready:280,
   firstCrew:300,safeMonth:450,sheltered:325,suitService:400,rotation:1500,

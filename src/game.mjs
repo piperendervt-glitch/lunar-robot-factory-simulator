@@ -1,4 +1,5 @@
 import {localDesk} from './residency.mjs'
+import {divisionHTML} from './compute-ui.mjs'
 import {evaTargets} from './eva.mjs'
 import {hazardText} from './safety.mjs'
 import {residentPanel,crewSummary,settingsHTML,bindPlan,readPlan,evaButtons,flightError} from './resident-ui.mjs'
@@ -31,6 +32,7 @@ import {lineEditor,lineName} from './line-ui.mjs'
 import {townEditor,townDraft,stockHTML} from './town-ui.mjs'
 import {advanceDraft} from './town.mjs'
 import {townCargo} from './town-cargo.mjs'
+import {shaft,outerFace} from './underground-view.mjs'
 import {gridOverview} from './line-grid-ui.mjs'
 import {groundTemperature} from './physics.mjs'
 import {trackingLight} from './solar.mjs'
@@ -123,14 +125,17 @@ function setFlight(launch,intro=0){
  u.flight=u.intro<9?flightFrame(u.launch,u.intro,w.plan):null
 }
 if(manual)setFlight(0)
-else if(!w&&read('migrated26',false)===false){
+else if(!w&&read('migrated27',false)===false){
  try{
-  w=JSON.parse(localStorage.getItem('lrfs26.world'))
-  if(!w&&!localStorage.getItem('lrfs26.migrated25'))w=JSON.parse(localStorage.getItem('lrfs25.world'))
+  w=JSON.parse(localStorage.getItem('lrfs27.world'))
+  if(!w&&!localStorage.getItem('lrfs27.migrated26')){
+   w=JSON.parse(localStorage.getItem('lrfs26.world'))
+   if(!w&&!localStorage.getItem('lrfs26.migrated25'))w=JSON.parse(localStorage.getItem('lrfs25.world'))
+  }
  }catch{}
- if(w?.v===25||w?.v===26){
+ if([25,26,27].includes(w?.v)){
   restorePower(w);setFlight(PRELUDE,9)
-  if(write('world',w))write('migrated26',true)
+  if(write('world',w))write('migrated27',true)
  }
  else w=null
 }
@@ -163,6 +168,10 @@ const name=k=>({
  '':D('Power cell','給電セル'),core:D('Precision cores','精密機器'),feed:D('Sintering feed','焼結材'),rover:D('Collector','回収車')
 })[k]||(specs[k]?.lunar?metalName(k,ja):undefined)
 const txt=k=>({
+ stalePlan:D('Request a route from the current position.','現在地から経路を再計算してください。'),
+ noFrame:D('Power camera 01 and check the local link.','カメラ 01 の給電と月面回線を確認してください。'),
+ noFlow:D('Record ore intake on a line first.','路線で原土の受入実績が必要です。'),
+ noDataLink:D('No available data link. No charge.','通信帯域を確保できず、依頼は未受理です。料金はかかりません。'),
  crewArrived:D('Crew admitted','有人便・居住区に到着'),crewReturn:D('Crew departed','帰還船が離陸'),
  crewBlocked:D('Crew transfer blocked','移送経路が塞がれています'),crewWithdraw:D('Further crew service ended','有人事業から撤退'),
  crewReview:D('Flight suspension lifted','有人便の停止を解除'),evaDone:D('EVA status updated','船外活動の状況を更新'),
@@ -888,8 +897,9 @@ function electricity(tab){
  if(w.tip)return s+'<p>'+txt('down')+'</p>'
  if(tab==='schedule'){
   const label=l=>/^(line|grid)/.test(l.id)?lineName(l.kind,D)+' #'+l.id.slice(4):({
-   habitat:D('Life support','居住区・環境維持'),base:D('Base services','基地基本負荷'),heater:D('Heaters','保温ヒーター'),sieve:D('Sieve','ふるい分け'),
+   site30:D('Excavator / beam','坑内工事・電子ビーム'),habitat:D('Life support','居住区・環境維持'),base:D('Base services','基地基本負荷'),heater:D('Heaters','保温ヒーター'),sieve:D('Sieve','ふるい分け'),
    trip:D('Trip winding','継電器・非常停止巻線'),furnace:D('Sintering','焼結炉'),science:itemName('science',ja),
+   holdCoil:D('Heater relay','保温用継電器'),field:D('Field decision cards','現場制御チップ'),
    rfc:itemName('rfc',ja),sandBath:itemName('sandBath',ja),
    metal:D('Foundry, glass & machine shop','電解・ガラス・蒸着・機械製造'),extractor:itemName('extractor',ja),rack:itemName('rack',ja),radio:D('Earth link','地球通信'),
    guestPower:D('Client power','客機への給電'),guestHeat:D('Client heater','客機の保温'),guestPump:D('Propellant pump','燃料ポンプ'),
@@ -1135,7 +1145,7 @@ function dialog(k,returning=false){
   title=D('Bill of materials','部品表');s=billPanel(w,...billTarget,ui())
  }else if(k==='goals'){
   const [,label,hint]=tip()
-  title=D('Goals & unlocks','目標と解放');s=button('winter:task',D('Open challenges · Winter and mass driver','公開課題・越冬とマスドライバー'),'sel')+goals(w,label,hint,ui())
+  title=D('Goals & unlocks','目標と解放');s=button('winter:task',D('Open challenges · Winter, launches, chips','公開課題・越冬、射出、チップ'),'sel')+goals(w,label,hint,ui())
  }else if(k==='winter'){
   title=D('South pole · Open challenges','南極・公開課題')
   s='<div id="winterDesk"></div>'
@@ -1248,7 +1258,7 @@ function dialog(k,returning=false){
   if(w.radio)commandLinks.push(button('station:radio',D('Links','通信と中継')))
   if(stationEnabled(w))commandLinks.push(button('notices',D('Notices','知らせ')))
   s='<div class="opsSummary">'+D('Credits','予算')+' <em>'+fmt(w.credits)+' Cr</em>　　 ◆ '+w.cores+'　　'+D('Parts ','交換部品 ')+w.spares+' kg'+'<br><small>'+arrival+'</small></div>'+
-   '<div class="opsGroups">'+
+   divisionHTML(w,ui())+'<div class="opsGroups">'+
    group(D('People & safety','人と安全'),crewSummary(w,ui()))+
    group(D('Electronics reserve','チップ・精密部品の備蓄'),stockHTML(w,ui()))+
    group(D('Surface & logistics','地表と物流'),links(
@@ -1591,6 +1601,19 @@ function dispatch(key){
  else if(cmd==='skip'){setFlight(PRELUDE,9);u.snap=true;save()}
  else if(u.intro<9)return
  else if(cmd==='back')back()
+ else if(['offload','mountCard','heatRelay','earthCamera'].includes(cmd)){
+  if(cmd==='mountCard'){
+   const actor=$('cardArm').value
+   err=command(w,'maintain',[{target:'core',action:'decision',actor,part:value}],actor.startsWith('rover')?+actor.slice(5):null)
+  }else if(cmd==='heatRelay')err=command(w,'switch',['heater',value])
+  else if(cmd==='earthCamera')err=command(w,'camera',[w.camera===0?-1:0],0)
+  else{
+   const index=value==='route'?Number($('planRover').value):value==='timetable'?Number($('planLine')?.value):null
+   err=command(w,'offload',[value,index],value==='route'?index:value==='image'?0:null)
+  }
+  dialog('')
+  if(!err)save()
+ }
  else if(crewTabs.includes(cmd))dialog(cmd)
  else if(cmd==='brief'){brief=!brief;write('brief',brief);dialog(modal)}
  else if(['residents','protection','suit','helmet','comfort','watchCrew'].includes(cmd))residentAction(cmd,value,key.split(':')[2])
@@ -1598,7 +1621,8 @@ function dispatch(key){
   const id=+value,h=w.habitats.find(a=>a.id===id)
   const point=h||u.town&&w.habitats.find(a=>a.id===u.town.room)||u.town||w.habitats[0]
   dialog('');mode('base')
-  const draft=townDraft(cmd==='rooms'?'rooms':value,point?.x,point?.y)
+  const draft=townDraft(cmd==='rooms'?'rooms':value==='iron'?'pod':value,point?.x,point?.y)
+  if(value==='iron')draft.shell='iron'
   if(cmd==='rooms')draft.room=id
   if(value==='blueprint')draft.index=+key.split(':')[2]
   Object.assign(u,{town:draft,az:.2,alt:.77,dist:cmd==='rooms'?14:17,snap:true,inspectFocus:{x:draft.x,y:draft.y,z:1}})
@@ -1606,7 +1630,9 @@ function dispatch(key){
  }else if(cmd==='walk'){
   dialog('');mode('base')
   const h=w.habitats.find(a=>a.id===+value),peer=w.habitats.find(a=>a.id===h?.doors.find(d=>d.open)?.to)
-  Object.assign(u,{observe:'walk',walk:{id:+value},az:peer?Math.atan2(h.x-peer.x,peer.y-h.y):0,alt:.08,fov:76,snap:true})
+  const surface=shaft(h)&&key.split(':')[2]==='surface'
+  const az=shaft(h)?(outerFace(h,w.habitats)+(surface?1:-1))*Math.PI/2:peer?Math.atan2(h.x-peer.x,peer.y-h.y):0
+  Object.assign(u,{observe:'walk',walk:{id:+value,surface},az,alt:surface?.59:.08,fov:76,snap:true})
  }else if(u.town&&(cmd==='townTurn'||cmd==='rotate'))u.town.rot=(u.town.rot+1)%4
  else if(u.town&&cmd==='townSave'){
   err=command(w,'blueprint',[{...u.town}])
@@ -1621,13 +1647,13 @@ function dispatch(key){
    }
    save()
   }
- }else if(cmd==='patchDelivery'){
+ }else if(cmd==='patchDelivery'||cmd==='sealDelivery'){
   const h=w.habitats.find(h=>h.id===+value)
-  if(h)err=command(w,'town',[{kind:'resupplyPatch',x:h.x,y:h.y}],0)
+  if(h)err=command(w,'town',[{kind:cmd==='sealDelivery'?'deliverSeals':'resupplyPatch',x:h.x,y:h.y}],0)
   if(!err)save()
  }else if(cmd==='transfer'){
   const get=k=>Number(document.querySelector('.stock27 [name="'+k+'"]').value)
-  const a=w.buildings.find(b=>b.id===get('storeId'))
+  const a=[...w.buildings,...w.habitats].find(b=>b.id===get('storeId'))
   if(a)err=command(w,'town',[{kind:value,x:a.x,y:a.y,processor:get('processor'),precision:get('precision')}],0)
   if(!err){dialog('');save()}
  }else if(cmd==='habControl'){
@@ -1913,7 +1939,7 @@ function dispatch(key){
   // A hidden restart button can retain keyboard focus until the next paint.
   document.activeElement?.blur()
   tier='small';items={};impact=regional=false;point={x:16,y:-4};dialog('');paused=false;speed=1;limited=fraction=0;mode('base');Object.assign(u,{sel:0,k:'',shape:'frame',tie:false,metal:'',dir:0,h:1,who:-1,snap:true})
-  write('migrated26',true);write('world',null);planFlight()
+  write('migrated27',true);write('world',null);planFlight()
  }else if(cmd==='save'){save();paused=true;dialog('');note(stored?D('Mission saved','保存しました'):D('Storage unavailable','保存先にアクセスできません'))}
  else if(cmd==='audio'){audio=!audio;write('audio',audio);dialog(modal)}
  else if(cmd==='graphics')dialog(cmd)
@@ -2053,7 +2079,8 @@ H.addEventListener('change',e=>{
  }
  if(u.town&&e.target.closest('#inspect .townFields')&&e.target.name){
   const {type,checked,name,value}=e.target
-  u.town[name]=type==='checkbox'?checked:type==='number'?(name==='sand'?Number(value)/100:Math.round(Number(value))):value
+  u.town[name]=type==='checkbox'?checked:['mm','depth','outlet'].includes(name)?Number(value):type==='number'?(name==='sand'?Number(value)/100:Math.round(Number(value))):value
+  if(name==='method'&&value==='cut'&&u.town.depth>2)u.town.depth=2
   if(name==='x'||name==='y')u.inspectFocus={x:u.town.x,y:u.town.y,z:1}
   readout();return
  }

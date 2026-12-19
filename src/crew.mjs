@@ -2,7 +2,7 @@
 // approach, surface obstacles and ascent propellant calculation as cargo.
 import {FIRST_ROCKETS,SUPPLY,clamp} from './physics.mjs'
 import {HAB_DAY as DAY} from './habitat-physics.mjs'
-import {readiness} from './habitat.mjs'
+import {readiness,residential,accommodations} from './habitat.mjs'
 import {metabolism,residentLoad} from './safety-physics.mjs'
 import {launchCost} from './economy.mjs'
 import {roundTrip,padSlope,landedGuest} from './services.mjs'
@@ -49,7 +49,7 @@ export function hatchRoute(w,from,to,onlyOpen=false){
 }
 function quarters(w,lock){
  if(!lock)return []
- return w.habitats.filter(h=>h.kind==='pod'&&hatchRoute(w,lock.id,h.id))
+ return w.habitats.filter(h=>residential(h)&&hatchRoute(w,lock.id,h.id))
 }
 function dockingPoint(w,lock){
  const inside=room(w,lock?.doors[0]?.to)
@@ -98,15 +98,14 @@ export function crewQuote(w,plan=w.crew.plan){
  const cost=launchCost(FIRST_ROCKETS.heavy,w.economy)+w.economy.multipliers.price*
   (95+.04*q.cargo+8*plan.count+25*Number(plan.recycle)+18*Number(plan.backup))
  const {airDays,waterDays}=readiness(w,{...plan,...q})
- const volume=pods.reduce((sum,h)=>sum+h.volume,0)
- const escape=Math.max(0,...pods.map(h=>h.volume))
+ const {homes,space,escape}=accommodations(pods)
  const extra=Math.max(0,w.gen-w.draw)
- const cap={volume:Math.floor((volume-escape)/3.5),air:Math.floor(airDays*plan.count/plan.days),
+ const cap={volume:Math.floor(space/3.5),air:Math.floor(airDays*plan.count/plan.days),
   water:Math.floor(waterDays*plan.count/plan.days),food:Math.floor((q.food+c.food)/(.8*plan.days)+1e-9),
   power:Math.floor(extra/(.45+residentLoad(q.recycle||c.recycle))),refuge:Math.floor(escape/1.75)}
  const capacity=Math.max(0,Math.min(4,...Object.values(cap)))
  const err=!c.enabled||c.suspended||c.withdrawn?'suspended':c.flight||c.transfer?'busy':
-  !lock||!pods.length?'missing':c.ship&&lock.id!==c.lock?'state':!dockingPoint(w,lock)?'site':place.err||
+  !lock||!homes.length?'missing':c.ship&&lock.id!==c.lock?'state':!dockingPoint(w,lock)?'site':place.err||
   (w.rovers.some(r=>distance(place,r)<footprint(place.tier)+.8)?'clear':
    q.kg>4200?'mass':w.credits<cost?'fund':'')
  return {...place,...q,cost,capacity,cap,launch,flight,wait:launch-w.t,arrival:tick(launch+flight),
@@ -117,14 +116,14 @@ const given=['凪','澪','律','紬','朔','遥','翠','湊','暁','栞','悠','
 const family=['有峰','水森','真砂','春浦','風谷','筒井','浦坂','相原','藤崎','石野','安西','朝倉']
 const roles=['運用主任','整備技師','環境技師','研究員']
 function manifest(w,plan,lock){
- const pods=quarters(w,lock)
+ const {homes}=accommodations(quarters(w,lock))
  const n=w.crew.missions
  return Array.from({length:plan.count},(_,i)=>{
   const id=4*n+i
   const name=family[id%family.length]+' '+given[(5*id+Math.floor(id/family.length))%given.length]
   // Allocate bunks by installation order. Do not optimise for shelter,
   // leakage or temperature. Keep the last pod available if possible.
-  const home=pods[i%Math.max(1,pods.length-1)].id
+  const home=homes[i%homes.length].id
   return {id:id+1,name,role:roles[i],room:0,home,health:'well',dose:0,annual:0,
    shift:plan.shift,start:Math.floor(24*i/plan.count),fatigue:0}
  })
@@ -163,10 +162,11 @@ function surfaceLeg(w,ship,lock,returning){
  const h=room(w,lock),stop=dockingPoint(w,h)
  if(!stop||returning&&(h.outer||h.motor))return null
  const ramp=pickup(ship),a=returning?stop:ramp,b=returning?ramp:stop
+ const lift=h.method?(h.surface-h.z)/.15:0
  const link=w.port.bridge
  if(ship.port&&link?.armed&&link.lock===lock){
   if(!h.on||h.pressure<30||h.outer||h.motor||w.port.damage)return null
-  const left=tick(40+link.length/.5)
+  const left=tick(40+link.length/.5+lift)
   if(cabinKWh(left)>ship.battery)return null
   return {path:[a,b],bridge:true,length:link.length,left,duration:left,x:a.x,y:a.y}
  }
@@ -175,9 +175,9 @@ function surfaceLeg(w,ship,lock,returning){
  const path=[a,...route,b]
  let length=0
  for(let i=1;i<path.length;i++)length+=distance(path[i-1],path[i])
- const left=tick(120+length/.25)
+ const left=tick(120+length/.25+lift)
  if(cabinKWh(left)>ship.battery)return null
- return {path,length,left,duration:left,x:a.x,y:a.y}
+ return {path,length,left,duration:left-(returning?lift:0),x:a.x,y:a.y}
 }
 function cabinPosition(job,left){
  let metres=Math.max(0,(job.duration-left-(job.bridge?20:60))*(job.bridge?.5:.25))
@@ -320,7 +320,7 @@ export function crewCommand(w,action,value){
  if(action==='plan'){
   const p={...c.plan,...value}
   if(!value||typeof value!=='object'||Array.isArray(value)||!valid(p))return 'invalid'
-  c.plan=p
+  c.plan=p;c.planSaved=true
  }else if(action==='book'){
   const err=book(w)
   if(err)return err
@@ -354,7 +354,7 @@ export function crewCommand(w,action,value){
   if(c.eva&&(c.eva.phase!=='outside'||!['shelter','resume'].includes(action)||
     !c.people.some(p=>p.room&&p.health!=='dead'&&p.id!==c.eva.person)))return 'busy'
   if(action==='shelter'){
-   if(room(w,value)?.kind!=='pod')return 'invalid'
+   if(!residential(room(w,value)))return 'invalid'
    if(!movingParty(w,'shelter',value))return 'blocked'
    c.refuge=value
   }else if(action==='resume'){

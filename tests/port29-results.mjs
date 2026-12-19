@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import {readFileSync,writeFileSync} from 'node:fs'
 import {contractIncome} from '../src/contracts.mjs'
-import {SAVE_VERSION} from '../src/sim.mjs'
+import {SAVE_VERSION,restorePower} from '../src/sim.mjs'
 
 const read=name=>JSON.parse(readFileSync('logs/port29/'+name+'.json','utf8'))
 const text=readFileSync('MODEL.md','utf8').split('## 依頼 29　')[1]
@@ -15,6 +15,7 @@ const routes={direct:[],linked:[]}
 const number=(x,n=2)=>x.toLocaleString('ja-JP',{maximumFractionDigits:n,minimumFractionDigits:n})
 const ids=['cleanPad','hydroReuse','driverTest','ballistic']
 function checkBalance(w){
+ restorePower(w)
  assert.equal(w.v,SAVE_VERSION)
  close(w.credits,w.economy.budget-w.plan.total+contractIncome(w)-w.accounts.freight+
   w.port.earned+(w.port.exportNet||0)+w.computeCredits-(w.driver?.fees||0))

@@ -5,6 +5,7 @@ import {earthVisible} from './solar.mjs'
 import {SERVICE} from './services.mjs'
 import {channelMbps,DIRECT_MBPS} from './radio.mjs'
 import {videoAllocation} from './remote-clock.mjs'
+import {serving,transmitting,packetRate} from './offload.mjs'
 
 import {E_ICE,E_MELT,cryoMass} from './cryo-physics.mjs'
 export {E_ICE,E_MELT,cryoMass}
@@ -42,16 +43,17 @@ export function industryLoads(w,sun,load,base){
  const e=w.equipment,g=w.port?.guest,guest=g?.connected&&!w.port.damage&&w.t<g.arrived+SERVICE.duration
  const input=e.extractor?extraction(w):null
  const extractor=input&&load('extractor','extractor',base.enabled?input.kw:0)
- const channel=w.radio?channelMbps(w):DIRECT_MBPS
+ const orders=serving(w)
+ const channel=w.terrain?.estimated&&w.radio?w.radio.mbps:w.radio||orders?channelMbps(w):DIRECT_MBPS
  const online=(guest||e.rack&&sun.vis>0)&&base.enabled&&(w.radio?channel>0:earthVisible(w,sun))
- const radio=(e.rack||guest)&&load('radio','radio',online?RADIO_KW:0)
+ const radio=(e.rack||guest||orders)&&load('radio','radio',online||orders&&channel&&base.enabled?RADIO_KW:0)
  const cloud=online&&radio.enabled&&sun.vis>0
  const local=w.aiAuto||w.pilot?.kind==='rover'&&w.pilot.reflex.tilt>0||!!w.lines?.some(l=>l.mode==='optimize')
  const rack=e.rack&&load('rack','rack',cloud?RACK_KW:local&&base.enabled?LOCAL_KW:0)
- return {extractor,rack,radio,guest,input,channel,local}
+ return {extractor,rack,radio,guest,input,channel,local,orders}
 }
 export function industryRates(w,base,circuits,cool){
- const {extractor,rack,radio,guest,input,channel,local}=circuits
+ const {extractor,rack,radio,guest,input,channel,local,orders}=circuits
  const full=l=>l?.fraction===1&&l.kw>0&&base.fraction===1
  const link=full(radio)?channel:0
  const guestMbps=guest?Math.min(2,link):0
@@ -60,8 +62,11 @@ export function industryRates(w,base,circuits,cool){
  // needs only a working rack and the surface route to its vehicle.
  const ai=w.radio?.local[0]===false?0:processing
  const video=videoAllocation(w,channel,guestMbps)
- const compute=processing?sellablePower(processing-(local?LOCAL_KW:0),Math.max(0,link-guestMbps-video)):0
+ const free=packetRate(link,guestMbps,video)
+ const packetMbps=orders&&transmitting(w)?free:0
+ const compute=processing?sellablePower(processing-(local?LOCAL_KW:0),free-packetMbps):0
  return {...(w.radio?{channel}:{}),link,guestMbps,ai,compute,income:computeRevenue(compute,w.economy)/3600,
+  ...(orders?{earthMbps:link,carrier:channel,packetMbps,freeMbps:free}:{}),
   extractor:extractor?extractor.kw*Math.min(extractor.fraction,base.fraction):0,input}
 }
 

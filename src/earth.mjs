@@ -14,11 +14,37 @@ const channels=(`t equipment plan lights camera unpacked sites impacts cells job
  computeKwh computeCredits economy accounts port driver spares kitLocal ties batch members store cool temp sun cargo
  policy tracking credits cores order landers made free delivered finish aiAuto progress roll pitch sink debris
  lost broken stress rev assembly history gen draw cap grid rejection health maintenance arrays reactor
- fission dose coreDose rackDose opticsDose aprons freightRoute flights exposure failure haulDay lineWork
+ fission dose coreDose rackDose opticsDose aprons freightRoute flights exposure failure haulDay lineWork bores
  buildings habitats blueprints chipStore habNitrogen habCans habWater habJugs habSource habLink crew`).split(/\s+/)
 function stationPacket(w,previous){
  const body={}
  for(const key of channels)if(w[key]!=null)body[key]=w[key]
+ if(body.habitats?.some(h=>h.shell))body.habitats=body.habitats.map(h=>{
+  if(!h.shell)return h
+  const {bearing,...report}=h
+  if(!h.tested&&!h.hole){
+   delete report.defect
+   delete report.strength
+   delete report.seam
+  }
+  return report
+ })
+ if(body.lineWork?.dig){
+  const {grade,dig,...job}=body.lineWork
+  body.lineWork={...job,dig:{kg:dig.kg,back:dig.back,spoil:dig.spoil}}
+ }
+ if(w.offload){
+  const {job,results,...status}=w.offload
+  body.offload=status
+  if(job)status.job={key:job.key,phase:job.phase,sent:job.sent,left:job.left}
+  if(results){
+   status.results={...results}
+   if(results.route){
+    const {path,...report}=results.route
+    status.results.route=report
+   }
+  }
+ }
  // Planned alignments and the last report of work on them belong to the
  // station ledger. Do not transmit metre samples or span terrain profiles.
  if(w.lines)body.lines=w.lines.map(({corners,points,...line})=>{

@@ -3,15 +3,37 @@ import {quarter,buildingBlocked} from './building-space.mjs'
 import {stick,yaw} from './xr-controls.mjs'
 import {ports} from './habitat-hardware.mjs'
 import {townView} from './town-view.mjs'
+import {shaft,outerFace,rise} from './underground-view.mjs'
 
 const live=h=>h.inflate>=1&&!h.broken
 const floor=p=>!p.broken&&(p.kind==='floor'||p.kind==='base')
 const inside=(p,x,y)=>Math.max(Math.abs(p.x-x),Math.abs(p.y-y))<=1
 const cos=Math.cos,sin=Math.sin
 const seat=(walk,h)=>Object.assign(walk,{id:h.id,x:h.x,y:h.y,z:h.z,room:live(h)})
+
+// Unroll the ladder to a path between the lower and upper landings.
+// Crossing a sill or changing direction mid-climb keeps the same path.
+function shaftStep(w,h,walk,x,y){
+ const face=outerFace(h,w.habitats),H=rise(h)
+ const [a]=quarter(walk.x-h.x,walk.y-h.y,(4-face)%4)
+ const [u,v]=quarter(x-h.x,y-h.y,(4-face)%4)
+ const s=u+walk.z-h.z
+ if(Math.abs(v)>.216)return
+ if(s< -1){
+  const d=h.doors.find(d=>d.open),next=d&&w.habitats.find(p=>p.id===d.to&&live(p)&&inside(p,x,y))
+  if(next)Object.assign(walk,{x,y,id:next.id,z:next.z})
+  return
+ }
+ if(s<-.625&&!h.doors.some(d=>d.open)&&u<=a||s>H+(h.outer?.932:.625))return
+ const height=Math.min(H,Math.max(0,s))
+ const [dx,dy]=quarter(s-height,v,face)
+ Object.assign(walk,{x:h.x+dx,y:h.y+dy,z:h.z+height})
+}
+
 function roomStep(w,walk,x,y){
  const h=w.habitats.find(p=>p.id===walk.id)
  if(!h||!live(h))return
+ if(shaft(h))return shaftStep(w,h,walk,x,y)
  const sides=ports(h,w.habitats)
  const u=x-h.x,v=y-h.y
  for(let i=0;i<4;i++){
@@ -67,8 +89,13 @@ export function walkStep(w,walk,az,dt,across=0,forward=0){
   const start=h||f||w.habitats?.find(live)
   if(!start)return
   seat(walk,start)
+  if(shaft(start)){
+   const [dx,dy]=quarter(walk.surface?.583:-.317,0,outerFace(start,w.habitats))
+   walk.x+=dx;walk.y+=dy
+   if(walk.surface)walk.z+=rise(start)
+  }
   if(start.kind==='pod'&&w.crew?.people.some(p=>p.room===start.id&&p.health!=='dead'))walk.y-=.55
-  if(start.hole){
+  if(!walk.room&&start.hole){
    const [dx,dy]=quarter(0,start.level===1?.73:-.73,start.rot)
    walk.x+=dx;walk.y+=dy
   }

@@ -1,11 +1,13 @@
 import {SOIL,SOLAR,SUPPLY,groundTemperature,terrainLight,sky,clamp} from './physics.mjs'
-import {ground} from './terrain.mjs'
+import {ground,NEAR_ICE,ICE_BASIN} from './terrain.mjs'
 import {dock} from './realism.mjs'
-import {corners,shelter,memberInterference} from './building-space.mjs'
+import {corners,shelter,memberInterference,blocksEntry} from './building-space.mjs'
 import {doseRate,spaceDoseRate,thickness} from './reactor.mjs'
 import {solarStorm} from './radio.mjs'
 import {draw,record} from './incidents.mjs'
 import {hitProbability} from './reliability.mjs'
+import {deepPlan,shellParts,skinArea,weldLot,vessel,seamRate,proofRatio,proofSeconds,rockK,rejection,rock,roofStress,crown,groundReport} from './deep.mjs'
+import {LONG_DAYS,LONG_COVER,stayDose} from './safety-physics.mjs'
 import {metabolism,diet,residentLoad,partials,roomLeak,combustion,fireIndex,sealWear,forecastDose,limits} from './safety-physics.mjs'
 import {atmospheres,shells,HAB_DAY,MIN_COVER,TEST_SECONDS,pressureCase,gasPressure,
  membrane,gasLoss,replenish,humidity,saturation,roomHeat,roomWatts,heatRejection,mixShare} from './habitat-physics.mjs'
@@ -22,6 +24,8 @@ import {driverFootprint} from './driver-physics.mjs'
 function clearance(w,p){
  if(driverFootprint(w,p.x,p.y,1.42,true))return 'site'
  if(distance(p,dock)>(p.extended?95:32))return 'length'
+ if(w.crew?.eva?.phase==='outside'&&overlap(w.crew.eva,p,1.21))return 'site'
+ if(p.entryFace!=null&&(w.habitats?.some(a=>blocksEntry(p,a))||w.buildings?.some(a=>blocksEntry(p,a))))return 'portal'
  if(w.habitats?.some(a=>overlap(a,p,2))||w.buildings?.some(a=>overlap(a,p,2)))return 'site'
  if(p.x>-9&&p.x<2.4&&Math.abs(p.y)<3.9||[...w.cells,...w.jobs.map(j=>j.dest)].some(c=>c&&memberInterference({...p,sand:0},c))||
   w.rovers.some(r=>overlap(r,p,1.58))||w.fission&&distance(p,w.fission)<3||
@@ -30,7 +34,7 @@ function clearance(w,p){
   w.lines.some(l=>l.points.some(a=>overlap(a,p,1.25))))return 'site'
  if(!w.terrain.estimated){
   const feet=cornerHeights(w,p.x,p.y)
-  if(Math.max(...feet)-Math.min(...feet)>.4||ground(p.x,p.y,w)>p.z)return 'grade'
+  if(!p.method&&(Math.max(...feet)-Math.min(...feet)>.4||ground(p.x,p.y,w)>p.z))return 'grade'
   if(w.habitats?.some(a=>mates(a,p)&&Math.abs(p.z-a.z)>.2))return 'grade'
  }
  if(p.kind==='lock'&&w.habitats?.filter(a=>mates(a,p)).length>1||
@@ -50,9 +54,19 @@ export function habitatQuote(w,plan={}){
  if(window)parts.earthWindow=1
  if(patch)parts.earthPatch=1
  if(extended)Object.assign(parts,{plate:2,radiator:1,cable:1})
- const links=w.habitats?.filter(a=>mates(a,p)).length||0
- const seconds=48+8*links+8*Number(window)+12*Number(extended)
- return {...p,parts,seconds,links,err:clearance(w,p),risk:kind==='lock'?0:failure(w),forecast:pressureCase(kind,mode)}
+ const adjacent=w.habitats?.filter(a=>mates(a,p))||[],links=adjacent.length
+ if(w.habitats?.some(a=>blocksEntry(a,p)))return {err:'portal',parts:{},seconds:0}
+ if(plan.shell&&plan.shell!=='cloth'){
+  const d=deepPlan(w,{...plan,...p},adjacent)
+  if(d.err)return {err:d.err,parts:{},seconds:0}
+  delete d.err
+  Object.assign(p,d)
+  shellParts(p,parts)
+ }else if(plan.method)return {err:'lining',parts:{},seconds:0}
+ const seconds=48+8*links+8*Number(window)+12*Number(extended)+(p.shell?36:0)
+ const forecast=pressureCase(kind,mode)
+ if(p.shell)Object.assign(forecast,{mm:p.mm},membrane(forecast.kpa,forecast.radius,p.mm))
+ return {...p,parts,seconds,links,err:clearance(w,p),risk:kind==='lock'||p.shell?0:failure(w),forecast}
 }
 
 export function finishHabitat(w,plan){
@@ -65,6 +79,23 @@ export function finishHabitat(w,plan){
   inflate:kind==='lock'?1:0,volume:shells[kind].volume,pressure:0,kelvin:groundTemperature(w.sun,x,y,w),
   o:0,n:0,co2:0,vapour:0,condensate:0,scrubbed:0,leaked:0,waterUsed:0,oUsed:0,nUsed:0,
   hole:false,repair:0,test:0,tested:false,checking:false,since:w.t,dose:0,energy:0,kw:0,solar:0,radiator:0}
+ if(plan.shell&&plan.shell!=='cloth'){
+  for(const k of ['shell','si','mm','use','method','support','depth','surface','entry','entryFace','insulated'])if(plan[k]!=null)h[k]=plan[k]
+  h.inflate=1
+  if(h.shell==='iron')weldLot(w,h)
+  else h.seam=seamRate(h.shell)
+  if(h.use==='shop')h.blanks=1
+  if(h.method){
+   h.z=plan.z;h.bottom=h.z-.1;h.feet=feet.map(()=>h.bottom)
+   h.meanK=distance(h,NEAR_ICE)<=3||distance(h,ICE_BASIN)<=5?85:145
+   h.kelvin=rockK(h.kelvin,h.depth,h.meanK)
+   h.cooling=true
+   if(h.method==='adit'){
+    h.bearing=rock(w,h).bearing
+    h.roofLoad=roofStress(h.depth)
+   }
+  }
+ }
  for(const a of w.habitats??=[])if(mates(a,h)&&Math.abs(a.z-h.z)<=.2){
   a.doors.push({to:h.id,open:false})
   h.doors.push({to:a.id,open:false})
@@ -101,6 +132,17 @@ export function habitatCommand(w,id,action,value){
  }else if(action==='patch'){
   if(!h.hole||!h.patch||h.repair)return 'state'
   h.patch=false;h.repair=600
+ }else if(action==='proof'){
+  if(h.shell!=='iron'||!h.tested||!h.on||h.proof||h.relief||h.outer||h.doors.some(d=>d.open))return 'state'
+  h.proof=1;h.hold=0;h.proven=false;h.refill=true
+  h.targetO*=proofRatio;h.targetN*=proofRatio
+ }else if(action==='cooling'&&h.method&&typeof value==='boolean'){
+  h.cooling=value
+ }else if(action==='press'&&h.use==='shop'){
+  if(!h.blanks||h.patch||h.pressing)return 'state'
+  h.pressing=900;h.blanks--
+ }else if(action==='heatOnly'&&h.shell){
+  h.on=true;h.refill=false
  }else return 'invalid'
  w.span=null
  return ''
@@ -113,7 +155,8 @@ const filling=h=>h.o+h.n<h.targetO+h.targetN-.0001
 export const suited=(c,p)=>c.eva?.person===p.id&&c.eva.suited
 const occupants=(w,h)=>w.crew?.enabled?w.crew.people.reduce((n,p)=>n+Number(p.health!=='dead'&&p.room===h.id&&!suited(w.crew,p)),0):0
 const kW=(w,h,n=occupants(w,h))=>h.broken?0:(h.motor?.06:0)+(h.repair?.15:0)+(h.inspection?.05:0)+(h.suitKW||0)+
- (h.on?.07+n*residentLoad(w.crew?.recycle)+(h.kelvin<292?.4:h.kelvin>294?.03:0)+
+ (h.on?.07+n*residentLoad(w.crew?.recycle)+(h.kelvin<292?.4:h.kelvin>294?.03:0)+(h.pressing?.35:0)+
+ (h.method&&h.cooling?.045:0)+(h.proof?.05:0)+
  (pumping(h)&&filling(h)?.45:0):0)
 export function habitatLoad(w,load){
  if(!w.habitats?.length)return null
@@ -131,7 +174,7 @@ function environment(w,h){
   const solar=SOLAR*light*(shells[h.kind].area*.02+(h.window?.07:0))*(cover?.thermal??1)
   const terrain=groundTemperature(sun,h.x,h.y,w)
   a={minute,rev:w.rev,terrain:w.terrain,ground:w.terrain.rev,
-   q:{solar,terrain,sand:cover?.sand||0,meteor:cover?.meteor??1}}
+   q:{solar:h.method?0:solar,terrain:h.method?rockK(terrain,h.depth,h.meanK):terrain,skin:terrain,sand:cover?.sand||0,meteor:cover?.meteor??1}}
   weather.set(h,a)
  }
  return a.q
@@ -163,12 +206,16 @@ export function habitatInterval(w,s,until){
   if(a.motor&&f)until(a.motor.left/f)
   if(a.repair&&f)until(a.repair/f)
   if(a.inspection&&f)until(a.inspection/f)
+  if(a.proof||a.relief)until(5)
+  if(a.pressing&&f&&a.on)until(a.pressing/f)
   if(a.fire||a.vent)until(1)
   if(a.checking&&f)until(TEST_SECONDS-a.test)
   if(a.outer||a.hole)until(a.outer?1:10)
  }
 }
 export function puncture(w,h,reason){
+ if(h.proof)releaseProof(h)
+ if(h.proven)h.proven=false
  h.wasTested=h.tested
  h.hole=true;h.tested=h.checking=false;h.test=0
  h.puncture=reason
@@ -277,8 +324,19 @@ function advanceRoom(w,h,a,dt,f,end){
  h.energy=a.energy+h.kw*dt/3600
  h.solar=a.solar
  h.radiator=a.kelvin>294?active*heatRejection(a.kelvin,a.terrain,a.extended?1.35:.9):0
+ if(a.method){
+  h.wall=a.terrain;h.skin=a.skin
+  h.radiator=a.cooling&&a.kelvin>294?active*rejection(a.kelvin,a.skin,a.depth,a.extended?2.7:1.8):0
+ }
+ if(a.pressing){
+  h.pressing=Math.max(0,a.pressing-active*dt)
+  if(end&&h.pressing<1e-7){h.pressing=0;h.patch=true}
+ }
  h.dose=a.dose+a.doseRate*dt/3600
- const loss=gasLoss(1,dt,roomLeak(a))
+ const excess=a.relief?Math.max(0,a.o+a.n-a.targetO-a.targetN):0
+ const bleed=excess?Math.min(excess,.002*dt)/(a.o+a.n):0
+ const normal=gasLoss(1,dt,roomLeak(a)),loss=normal+bleed*(1-normal)
+ if(end&&a.relief&&excess<=.002*dt)h.relief=false
  h.leaked=a.leaked
  for(const k of species){
   h[k]=a[k]*(1-loss)
@@ -294,7 +352,12 @@ function advanceRoom(w,h,a,dt,f,end){
  const steam=h.o+h.n>0?treat(w,h,a,dt*active):0
  // Surplus vaporiser heat is dissipated at the exterior manifold.
  const watts=roomWatts(h.solar,h.kw,h.radiator,pumping(a)&&filling(a)?450*f:0,oxygen,steam,dt)
- h.kelvin=roomHeat(a.kelvin,a.terrain,watts+people+fire-800*(a.suitKW||0)*f,dt)
+ const net=watts+people+fire-800*(a.suitKW||0)*f
+ if(a.shell){
+  const wall=a.method?.55:a.insulated?.6:1.2
+  h.net=net-wall*(a.kelvin-a.terrain)
+  h.kelvin=roomHeat(a.kelvin,a.terrain,net,dt,90000+(a.shell==='iron'?a.mm*skinArea(a.kind)*7.8*450:0),wall)
+ }else h.kelvin=roomHeat(a.kelvin,a.terrain,net,dt)
  if(a.inspection){
   h.inspection=Math.max(0,a.inspection-f*dt)
   if(end&&h.inspection<1e-8){
@@ -305,7 +368,10 @@ function advanceRoom(w,h,a,dt,f,end){
   }
  }
  h.repair=Math.max(0,a.repair-f*dt)
- if(end&&a.repair&&h.repair<1e-8){h.repair=0;h.hole=false;h.wear=0;h.puncture='';h.wasTested=false}
+ if(end&&a.repair&&h.repair<1e-8){
+  h.repair=0;h.hole=false;h.wear=0;h.puncture='';h.wasTested=false
+  if(h.shell)h.seam=seamRate(h.shell)
+ }
  const kpa=gasPressure(h)
  h.inflate=Math.max(a.inflate,clamp(kpa/5))
  if(!end)return
@@ -327,6 +393,13 @@ function finishCycle(w,h,a,dt,f,end){
    }else h.outer=open
    h.motor=null
   }
+ }
+ if(end&&h.method&&h.groundRev!==w.terrain.rev){
+  h.groundRev=w.terrain.rev
+  h.surface=ground(h.x,h.y,w)
+  h.depth=Math.max(0,h.surface-h.z-crown)
+  if(h.method==='adit')h.roofLoad=roofStress(h.depth)
+  if(h.surface<h.z&&!h.broken){h.broken=true;puncture(w,h,'foundation')}
  }
  if(end&&h.groundRev!==w.terrain.rev){
   h.groundRev=w.terrain.rev
@@ -388,6 +461,32 @@ function verify(h,a,dt,f,end){
   }
  }
 }
+function releaseProof(h){
+ h.proof=0;h.relief=true
+ const target=pressureCase(h.kind,h.mode)
+ h.targetO=target.o;h.targetN=target.n
+}
+function pressureStep(w,h,a,dt,f,end){
+ if(!h.hole&&end){
+  const v=vessel(h)
+  if(v.margin<0)puncture(w,h,h.shell==='glass'?'pressure':vessel(h,h.pressure,293).margin>=0?'brittle':'weld')
+  else if(h.seam*HAB_DAY>.01&&h.pressure>5)puncture(w,h,'weld')
+ }
+ if(h.method==='adit'&&!h.broken){
+  const excess=Math.max(0,h.roofLoad/h.bearing-1)
+  h.damage=(a.damage||0)+excess*dt/3600
+  if(end&&h.damage>=1){h.broken=true;puncture(w,h,'collapse');w.rev++}
+ }
+ if(!h.proof)return
+ const good=h.on&&f>0&&!h.hole&&!h.vent&&!h.outer&&!h.doors.some(d=>d.open)&&
+  h.pressure>=atmospheres[h.mode].kpa*proofRatio*.99
+ h.hold=good?a.hold+dt*f:0
+ if(end&&(!h.on||h.hold>=proofSeconds)){
+  h.proven=h.hold>=proofSeconds
+  if(h.proven)h.proofAt=w.t
+  releaseProof(h)
+ }
+}
 export function habitatStep(w,s,dt,end){
  const j=s.habitat
  if(!j)return
@@ -399,36 +498,70 @@ export function habitatStep(w,s,dt,end){
  for(let i=0;i<j.units.length;i++){
   const h=w.habitats[i],shell=shells[h.kind]
   h.pressure=gasPressure(h)/Math.max(h.inflate,.001)
-  if(end&&!h.hole&&membrane(h.pressure,shell.radius,shell.mm).stress>150)puncture(w,h,'pressure')
+  if(h.shell)pressureStep(w,h,j.units[i],dt,j.f,end)
+  else if(end&&!h.hole&&membrane(h.pressure,shell.radius,shell.mm).stress>150)puncture(w,h,'pressure')
   verify(h,j.units[i],dt,j.f,end)
   finishCycle(w,h,j.units[i],dt,j.f,end)
  }
 }
 
+export const residential=h=>h?.kind==='pod'&&!['store','shop'].includes(h.use)
+// Keep explicit refuges free. With no assignment, retain the original
+// installation-order rule (including the one-pod, no-refuge fallback).
+export function accommodations(pods){
+ const chosen=pods.filter(h=>h.use==='refuge')
+ const homes=chosen.length?pods.filter(h=>h.use!=='refuge'):pods.slice(0,Math.max(1,pods.length-1))
+ const refuges=chosen.length?chosen:pods.slice(-1)
+ const space=pods.length<2?0:homes.reduce((sum,h)=>sum+h.volume,0)
+ const escape=Math.max(0,...refuges.map(h=>h.volume))
+ return {homes,refuges,space,escape}
+}
 export function readiness(w,plan){
- const rooms=w.habitats||[],pods=rooms.filter(h=>h.kind==='pod')
+ const buildings=w.habitats||[]
  const c=w.crew
+ let duration=plan?.days
  if(!plan&&c?.enabled&&c.people.length){
   const days=c.ship?.until?Math.max(1,Math.ceil((c.ship.until-w.t)/HAB_DAY)):c.plan?.days||3
-  plan={count:Math.max(1,c.people.filter(p=>p.health!=='dead').length),days}
+  duration=c.ship?.until!=null?Math.ceil((c.ship.until-c.ship.arrived)/HAB_DAY):days
+  plan={count:Math.max(1,c.people.filter(p=>p.health!=='dead').length),days,lock:c.lock}
+ }else if(!plan&&c?.enabled&&(c.flight||c.planSaved)){
+  // Before handover only count supplies and recovery gear on the surface.
+  const {count,days}=c.flight?.plan||c.plan
+  plan={count,days,lock:c.flight?.lock||c.plan.lock}
  }
+ // Check the actual entry route. Before the first lock, the town milestone
+ // still requires all the modules to form one connected building.
+ const groups=components(buildings,false)
+ const entry=buildings.find(h=>h.kind==='lock'&&(!plan?.lock||plan.lock===h.id))
+ const cluster=entry&&new Set(groups.find(group=>group.includes(entry)))
+ const rooms=entry?buildings.filter(h=>cluster.has(h)):plan?.lock?[]:buildings
+ const pods=rooms.filter(residential)
  const days=plan?.days??3,count=plan?.count??1
+ const long=(duration??days)>LONG_DAYS
  const recovery=plan?.recycle||c?.recycle ? .9 : 0
  const tested=pods.some(h=>h.tested)
- const connected=components(rooms,false).length===1
+ const connected=!!entry||groups.length===1
  const town=connected&&pods.length>=3&&rooms.some(h=>h.kind==='tunnel')&&rooms.every(h=>h.inflate===1&&!h.broken)
  const sealed=h=>h.tested&&!h.hole&&pressureGood(h)&&!h.outer&&!h.vent
  const climate=h=>h.on&&h.kw>0&&h.kelvin>=280&&h.kelvin<=304&&humidity(h)>=.25&&humidity(h)<=.75&&
   (plan?partials(h).co2<.5&&!(h.scrubber>=1)&&!h.fire:h.co2<.001)
- const refuge=pods.some(h=>sealed(h)&&h.volume>=1.75*count&&h.doors.every(d=>!d.open))
+ const {refuges,space}=accommodations(pods)
+ const refuge=refuges.some(h=>sealed(h)&&h.volume>=1.75*count&&h.doors.every(d=>!d.open))
  const lock=rooms.some(h=>h.kind==='lock'&&sealed(h))
  const sand=rooms.length?Math.min(...rooms.map(h=>shelter(w,h)?.sand||0)):0
- const annual=plan?Math.max(0,...pods.map(h=>forecastDose(w,h,shelter(w,h)?.sand||0))):0
+ const cover=pods.map(h=>shelter(w,h)?.sand||0)
+ const deep=pods.length>0&&pods.every((h,i)=>cover[i]>=LONG_COVER||h.depth>0&&['cut','adit'].includes(h.method))
+ const annual=plan?Math.max(0,...pods.map((h,i)=>forecastDose(w,h,cover[i]))):0
+ const projected=stayDose(annual,days)
  const demand=metabolism(count,HAB_DAY,recovery)
  let o=plan?demand.oxygen:.8,n=0,water=plan?demand.water:3
- for(const h of rooms){
+ for(const h of buildings){
+  // Separate buildings can still draw on the same oxygen and water stores.
+  const here=rooms.includes(h)
+  if(!here&&(!h.on||h.broken))continue
   const loss=gasLoss(1,HAB_DAY,roomLeak(h))
-  o+=loss*h.o;n+=loss*h.n;water+=loss*h.vapour
+  if(here||h.refill){o+=loss*h.o;n+=loss*h.n}
+  water+=loss*h.vapour
  }
  const oxygen=w.oxygen+(plan?(c?.oxygen||0)+(plan.oxygen||0):0)
  const stock=waterStock(w)+(plan?(c?.water||0)+(plan.water||0):0)
@@ -436,12 +569,24 @@ export function readiness(w,plan){
  const waterDays=stock/water
  const foodDays=((c?.food||0)+(plan?.food||0))/demand.food
  const checks={town,pressure:tested&&rooms.every(sealed),climate:!!rooms.length&&rooms.every(climate),
-  shield:sand>=MIN_COVER&&(days<=30||annual<=limits.annual),air:airDays>=days,water:waterDays>=days,escape:refuge&&lock,
+  shield:sand>=MIN_COVER&&(!long||deep),air:airDays>=days,water:waterDays>=days,escape:refuge&&lock,
   radio:!w.tip&&(w.radio?w.radio.power&&w.radio.mbps>0:w.habLink??w.grid>0)}
+ if(rooms.some(h=>h.shell==='iron'))
+  checks.proof=rooms.every(h=>h.shell!=='iron'||!!h.proven&&!h.proof&&!h.relief)
+ if(rooms.some(h=>h.method))
+  checks.cooling=rooms.every(h=>!h.method||!!h.cooling&&h.on&&h.kw>0)
+ const tunnels=rooms.filter(h=>h.method==='adit')
+ if(tunnels.length)checks.rock=tunnels.every(h=>{
+  // Only the operator's survey is admissible here, never the hidden strength.
+  const {lo,load}=groundReport(w,h)
+  return lo>=load
+ })
  if(plan){
+  checks.space=space>=3.5*count
+  checks.dose=(long?annual:projected)<=limits.annual
   checks.food=foodDays>=days
   checks.supply=!!pods.length&&pods.every(h=>h.refill)
  }
- return {checks,tested,town,ready:Object.values(checks).every(Boolean),sand,airDays,waterDays,
+ return {checks,tested,town,ready:Object.values(checks).every(Boolean),sand,airDays,waterDays,long,deep,projected,space,entry:entry?.id,
   oxygen,nitrogen:nitrogenStock(w),water:stock,foodDays,annual,days,count}
 }

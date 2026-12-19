@@ -13,6 +13,8 @@ const labels={
  test:['Leak test incomplete','気密試験未合格','kPa'],valve:['Supply valve closed','補充弁閉鎖'],
  vent:['Open path to vacuum','外扉または排気弁を開放'],meteor:['Penetrating impact','微小隕石の貫通'],
  driver:['Mass-driver impact','射出貨物の衝突'],hole:['Shell breach','殻の破損'],inflate:['Deployment tear','展開時の破れ'],foundation:['Foundation failure','基礎の破損'],
+ collapse:['Ground collapse','地山の崩落'],weld:['Weld failure','溶接部の破断'],brittle:['Cold fracture','低温脆性による破断'],
+ groundMove:['Ground movement','地山の変状','%'],cooling:['Radiator loop off','放熱経路停止'],
  pressure:['Shell overstress','殻の過大応力'],inspect:['Overhaul absent or overdue','点検整備の未実施・遅れ'],
  backup:['No spare scrubber','予備脱炭酸器なし'],spares:['No seal kit','継ぎ目整備材なし'],rich:['O₂ atmosphere','高濃度酸素'],
  evaAir:['Suit oxygen','宇宙服の酸素','kg'],evaPower:['Suit battery','宇宙服の電池','kWh'],
@@ -20,6 +22,8 @@ const labels={
  evaReturn:['Walking margin','帰路の余裕','s'],evaFall:['Fall','転倒継続','s'],evaMachine:['Machine contact','機械接触後の転倒','s']
 }
 const findings={
+ groundMove:['','','Leave the affected section and isolate the hatches. Review overburden and supports.',
+  '変状のある区画から退避して扉を閉じ、土被りと支保を確認する。'],
  flare:['','','Move into a shielded refuge.','到達前に遮蔽の厚い退避室へ移る。'],
  ship:['','','Check the craft and landing site.','帰還船と接地面を確認する。'],
  serviceShip:['','','Use a servicing kit before expiry.','期限前に整備キットを使用する。'],

@@ -6,6 +6,12 @@ export const corners=[[-1,-1],[1,-1],[1,1],[-1,1]]
 export function quarter(x,y,r){
  return r===1?[-y,x]:r===2?[-x,-y]:r===3?[y,-x]:[x,y]
 }
+// The downhill landing stays open even for neighbours without a mating door.
+export function blocksEntry(lock,p){
+ if(lock.entryFace==null)return false
+ const [dx,dy]=quarter(2,0,lock.entryFace)
+ return Math.abs(lock.x+dx-p.x)<2&&Math.abs(lock.y+dy-p.y)<2
+}
 const maps=new WeakMap()
 function nearby(w,x,y){
  const parts=w.buildings
@@ -68,7 +74,7 @@ export function memberInterference(p,c){
  const k=p.kind
  const low=k==='beam'?p.z+2.84:k==='roof'?p.z+3:k==='floor'?p.z-.06:
   k==='pile'||k==='base'||k==='crane'?p.bottom:p.z
- const high=k==='crane'?p.z+12:k==='pile'||k==='floor'||k==='base'?p.z:p.z+3.06+p.sand
+ const high=p.method?p.surface+3.06:k==='crane'?p.z+12:k==='pile'||k==='floor'||k==='base'?p.z:p.z+3.06+p.sand
  if(top<=low||c.z-c.h>=high)return false
  function hit(x,y,r){
   const [u,v]=quarter(x-p.x,y-p.y,(4-p.rot)%4)
@@ -84,6 +90,8 @@ export function memberInterference(p,c){
  return false
 }
 export function buildingInterference(w,c){
+ const p=w.lineWork?.plan
+ if(p?.method&&memberInterference(p,c))return true
  return w.buildings?.some(p=>memberInterference(p,c))||w.habitats?.some(p=>memberInterference({...p,sand:0},c))||
   w.lineWork?.bays?.some(b=>b.pieces?.some(p=>memberInterference(p,c)))
 }
@@ -94,8 +102,10 @@ export function protection(walls,sand){
  return {dust:.60-.12*walls,thermal:.75-.13*walls,meteor:.20*2**(-sand/.04)}
 }
 export function shelter(w,x,y){
- if(!w.buildings?.length)return null
  if(typeof x==='object')({x,y}=x)
+ const h=w.habitats?.find(a=>a.method&&!a.broken&&x===a.x&&y===a.y)
+ if(h)return {inside:true,sand:h.depth,hangar:h.use==='store',store:h.use==='store',...protection(4,h.depth)}
+ if(!w.buildings?.length)return null
  const list=nearby(w,x,y)
  const roof=list.find(p=>!p.broken&&p.kind==='roof'&&Math.abs(p.x-x)<=1&&Math.abs(p.y-y)<=1)
  if(!roof)return null

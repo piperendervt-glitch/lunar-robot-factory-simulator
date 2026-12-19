@@ -6,6 +6,7 @@ import {relaySpec,magAmp} from './element-physics.mjs'
 const mount=(kind,part,en,ja)=>({en,ja,switchboard:kind,part,machines:['mre'],
  input:{[part]:1},steps:[{stage:'mount',kw:.5,J:30000,heat:0,chemical:0}],output:{}})
 export const switchRecipes={
+ fitHeater:mount('thermostat','relayFe','Wire heater through lunar contacts','保温に接続・月産接点'),
  fitFe:mount('interlock','relayFe','Wire iron contacts','炉に接続・月産接点'),
  fitEarth:mount('interlock','relayEarth','Wire Earth contacts','炉に接続・耐凝着接点'),
  fitInverter:mount('regulator','inverter','Connect inverter','母線に接続・インバータ'),
@@ -23,9 +24,9 @@ export function acceptSwitch(m,j){
  const {part,switchboard:key}=switchRecipes[j.id],old=m[key]
  if(old)m.switchScrap=(m.switchScrap||0)+elementMass[old.part]
  m.serial=(m.serial||0)+1
- m[key]=key==='interlock'?newRelay(part,j.serial):{part,target:'off',current:.08,...(j.pair?{pair:j.pair}:{})}
+ m[key]=key!=='regulator'?newRelay(part,j.serial):{part,target:'off',current:.08,...(j.pair?{pair:j.pair}:{})}
 }
-export const installedLocal=m=>m?.interlock||m?.regulator?[m.interlock,m.regulator].reduce((n,r)=>n+(r?elementMass[r.part]-elementEarth[r.part]:0),0):0
+export const installedLocal=m=>m?.interlock||m?.regulator||m?.thermostat?[m.interlock,m.regulator,m.thermostat].reduce((n,r)=>n+(r?elementMass[r.part]-elementEarth[r.part]:0),0):0
 export const lockedOpen=m=>!!(m?.relay?.failure&&!m.relay.closed)
 export function driveWatts(m,watts){
  const r=m?.relay
@@ -42,6 +43,10 @@ export function relayCommand(r,key){
 }
 export function switchCommand(w,key,value){
  const m=w.metal,a=m.regulator
+ if(key==='heater'){
+  if(m.job?.id==='fitHeater')return 'busy'
+  return ['set','reset'].includes(value)?relayCommand(m.thermostat,value):'invalid'
+ }
  if(switchRecipes[m.job?.id]?.switchboard===(key==='relay'?'interlock':'regulator'))return 'busy'
  if(key==='relay')return relayCommand(m.interlock,value)
  if(!a)return 'missing'
@@ -88,6 +93,10 @@ export function branchAmps(p){
 }
 export function switchInterval(w,s,until){
  const {coil,regulated,hot}=s.rates
+ if(w.metal.thermostat?.pending){
+  const branch=s.rates.loads.find(l=>l.id==='holdCoil')
+  if(branch?.kw&&branch.fraction)until(1/30)
+ }
  if(coil?.kw)s.coilJ=w.metal.interlock.J
  if(coil?.kw?coil.fraction===1:hot>4&&!w.metal.interlock?.pending&&w.metal.interlock?.armed&&!w.metal.interlock.failure)until(1/30)
  if(regulated){
@@ -97,6 +106,13 @@ export function switchInterval(w,s,until){
 }
 export function switchStep(w,s,dt,end){
  const {coil,regulated,hot}=s.rates,m=w.metal
+ if(end&&m.thermostat?.pending){
+  const branch=s.rates.loads.find(l=>l.id==='holdCoil')
+  if(branch?.kw&&branch.fraction){
+   const relay=m.thermostat={...m.thermostat}
+   pulse(relay,branch.fraction,relay.pending)
+  }
+ }
  if(regulated){
   const a=s.converter,k=1000*dt*regulated.fraction
   m.converter={J:a.J+regulated.kw*k,heat:a.heat+regulated.loss*k,work:a.work+regulated.out*k}

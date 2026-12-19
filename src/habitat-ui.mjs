@@ -3,6 +3,9 @@ import {habitatDose,habitatQuote,readiness} from './habitat.mjs'
 import {HAB_DAY,MIN_COVER,TEST_SECONDS,gasLoss,humidity,leakRate,membrane,pressureCase,shells} from './habitat-physics.mjs'
 import {shelter} from './building-space.mjs'
 import {townCargo} from './town-cargo.mjs'
+import {roomTitle,shellMeter} from './deep-ui.mjs'
+import {seamRate} from './deep.mjs'
+import {roomLeak} from './safety-physics.mjs'
 
 const fmt=(x,n=1)=>Number(x||0).toFixed(n)
 const row=(k,v)=>'<div class="spread wrap"><small>'+k+'</small><b class="mono">'+v+'</b></div>'
@@ -25,10 +28,14 @@ export function habitatPreview(w,plan,ja=true){
  const q=habitatQuote(w,plan)
  if(!q.forecast)return ''
  const D=tr(ja),u=q.forecast,crate=townCargo[u.kit]
- const data=['air','mix','oxygen'].map(k=>pressureCase(q.kind,k))
+ const data=['air','mix','oxygen'].map(k=>{
+  const a=pressureCase(q.kind,k)
+  return q.shell?{...a,...membrane(a.kpa,a.radius,q.mm),daily:gasLoss(a.o+a.n,HAB_DAY,seamRate(q.shell))}:a
+ })
  const line=(k,f)=>'<tr><td>'+k+'</td>'+data.map((a,i)=>
   '<td class="mono '+(['air','mix','oxygen'][i]===q.mode?'aqua':'')+'">'+f(a)+'</td>').join('')+'</tr>'
- return row(D('Earth shell','地球製の殻'),crate[0]+' kg · '+litres(crate[1])+' → '+u.volume+' m³')+
+ return (q.shell?row(D('Lunar shell','月産の殻'),(q.shell==='iron'?'Fe–Si':D('Vitrified','焼結ガラス'))+' · '+u.volume+' m³'):
+  row(D('Earth shell','地球製の殻'),crate[0]+' kg · '+litres(crate[1])+' → '+u.volume+' m³'))+
   row(D('Radius / thickness','半径 / 有効厚'),u.radius+' m · '+u.mm+' mm')+
   '<table style="width:100%;font-size:12px;text-align:right;line-height:1.5"><tbody>'+
   line('kPa',a=>fmt(a.kpa,2))+line('O₂ %',a=>fmt(100*a.o2,0))+
@@ -45,10 +52,12 @@ export function habitatPreview(w,plan,ja=true){
   '<small>'+D('Level, anchor, connect. Start the fan and fill to test closed hatches.','整地・固定・連結後に環境維持を起動。ハッチを閉めて充填し、気密試験。')+'</small>'
 }
 function checklist(w,D){
- const r=readiness(w),h=w.habitats?.[0]
+ const r=readiness(w),h=w.habitats?.find(a=>a.id===r.entry)||w.habitats?.[0]
  const labels={
   town:D('3 rooms & passage','3室と通路の連結'),pressure:D('Leak tests & pressure','気密試験と内圧'),
   climate:D('Heat, RH & scrubber','温度・湿度・脱炭酸'),shield:D('Cover ≥ 12.5 cm','遮蔽砂 12.5 cm 以上'),
+  proof:D('Iron proof tests','金属殻の加圧試験'),cooling:D('Radiator loop powered','地表への放熱経路に給電'),
+  rock:D('Weakest forecast ground','地山・支保の予測下限で支持'),
   air:D('Air ≥ 3 days','空気 3 日分'),water:D('Water ≥ 3 days','水 3 日分'),
   escape:D('Sealed refuge & lock','隔離可能な退避室・エアロック'),radio:D('Earth link','地球通信')}
  if(r.checks.food!=null){
@@ -57,7 +66,9 @@ function checklist(w,D){
   labels.supply=D('Pod supply valves','居室の補給弁')
   labels.water=D('Water','水')+need
   labels.air=D('Air','空気')+need
-  labels.shield=D('Cover and dose','遮蔽と線量')
+  labels.shield=r.long?D('Quarters ≥ 2 m or below ground','居室は砂 2 m 以上か地下'):D('Cover ≥ 12.5 cm','遮蔽砂 12.5 cm 以上')
+  labels.dose=r.long?D('Annual dose','年間の予測線量'):D('Stay dose','滞在中の予測線量')
+  labels.space=D('Bunks excluding refuge','退避室を除く寝台容積')
  }
  const list=Object.entries(r.checks)
  const n=list.filter(([,ok])=>ok).length
@@ -66,7 +77,11 @@ function checklist(w,D){
   '<b class="mono '+(r.ready?'aqua':'')+'">'+n+' / '+list.length+'</b></div>'+
   list.map(([k,ok])=>'<div class="spread" style="padding:3px 0"><span class="'+(ok?'aqua':'')+'">'+
     (ok?'✓ ':'○ ')+labels[k]+'</span><small class="mono">'+
-    ({food:days(r.foodDays),air:days(r.airDays),water:days(r.waterDays),shield:fmt(r.sand*100)+' cm'}[k]||'')+'</small></div>').join('')+
+    ({food:days(r.foodDays),air:days(r.airDays),water:days(r.waterDays),shield:fmt(r.sand*100)+' cm',
+      dose:fmt(r.long?r.annual:r.projected)+' / 250 mSv',space:fmt(r.space)+' / '+fmt(3.5*r.count)+' m³'}[k]||'')+'</small></div>').join('')+
+  (r.entry?row(D('Entry lock for this building','点検対象の入域口'),'#'+r.entry):'')+
+  '<small>'+D('All bays ≥ 12.5 cm. For stays over 30 days, plan 2 m of cover or underground quarters and check the annual dose. Check roof loads before filling.',
+   '全区画の最低目安は砂 12.5 cm。30 日を超える滞在では、居室を砂 2 m 級か地下とし、年間線量も確認。盛る前に屋根の耐力を確認してください。')+'</small>'+
   '<hr>'+row('O₂ · N₂',kg(r.oxygen)+' · '+kg(r.nitrogen))+row('H₂O',kg(r.water))+
   (h?reserveControls(w,h,D):'')+
   '<button data-key="people">'+D('Plan crew flight','有人便の計画')+'</button>'+
@@ -99,12 +114,12 @@ function section(w,h,D){
 export function habitatHTML(w,id,ja=true){
  const D=tr(ja),h=w.habitats?.find(a=>a.id===id)
  if(!h)return checklist(w,D)
- const c=pressureCase(h.kind,h.mode),s=membrane(h.pressure,c.radius,c.mm)
- const leak=gasLoss(h.o+h.n,HAB_DAY,leakRate(h.hole,h.outer))
+ const c=pressureCase(h.kind,h.mode),s=membrane(h.pressure,c.radius,h.mm??c.mm)
+ const leak=gasLoss(h.o+h.n,HAB_DAY,roomLeak(h))
  const phase=h.broken?D('Lost foundation','基礎崩壊'):h.hole?D('Puncture','貫通'):!h.on?D('Stopped','停止中'):!h.kw?D('No power','給電待ち'):
   h.inflate<1?D('Inflating','展開中'):h.tested?D('Test passed','気密試験 合格'):
   h.checking?fmt(h.test,0)+' / '+TEST_SECONDS+' s':D('Conditioning','試験準備中')
- let html='<hr>'+title('#'+h.id+' · '+label(ja,h.kind))+
+ let html='<hr>'+title('#'+h.id+' · '+(h.shell?roomTitle(h,D):label(ja,h.kind)))+
   row(phase,fmt(h.inflate*100,0)+'% · '+fmt(h.kw,2)+' kW')+
   row(D('Pressure / dry target','内圧 / 乾燥目標'),fmt(h.pressure,2)+' / '+fmt(c.kpa,2)+' kPa')+
   group(button(h,h.on?'stop':'start',null,h.on?D('Stop','停止'):D('Start & test','展開・気密試験を開始'),h.on?'':'hot')+
@@ -115,6 +130,7 @@ export function habitatHTML(w,id,ja=true){
    D('Deliver patch','補修材を搬入')+' · '+w.equipment.earthPatch+'</button>'):'')+
   group(h.doors.map(d=>button(h,d.open?'close':'open',d.to,'#'+d.to+' '+(d.open?D('Close','閉じる'):D('Open','開く')),d.open?'sel':'')).join('')+
     (h.kind==='lock'?button(h,'outer',!h.outer,h.outer?D('Seal outer','外扉を閉じる'):D('Vent lock','外扉を開く'),h.outer?'hot':''):''))
+ html+=shellMeter(w,h,D,button)
  if(w.crew?.enabled){
   const g=instruments(w,h)
   html+=row('O₂ / CO₂',fmt(g.o2,2)+' / '+fmt(g.co2,3)+' kPa')+
@@ -129,6 +145,6 @@ export function habitatHTML(w,id,ja=true){
   row(D('Leak / day','漏出 / 日'),fmt(leak*1000,2)+' g')+
   row('T · RH · CO₂',fmt(h.kelvin)+' K · '+fmt(100*humidity(h),0)+'% · '+fmt(h.co2*1000,2)+' g')+
   row(D('Solar / radiator','日射 / 放熱'),fmt(h.solar,0)+' W · '+fmt(h.radiator,0)+' W')+
-  section(w,h,D)
+  (h.method?row(D('Integrated dose','積算線量'),fmt(h.dose*1000,3)+' mGy'):section(w,h,D))
  return html
 }

@@ -6,7 +6,7 @@ import {metalMass} from './metallurgy.mjs'
 import {vitaminMass} from './vitamins.mjs'
 import {motor,gearbox} from './drives.mjs'
 import {REGOLITH,LUNAR_IRON,FIBER_TENSION,sectionStress,thermalStress,jointStress,skinTemperature,strengthFactor} from './structure.mjs'
-import {corners,quarter,memberInterference} from './building-space.mjs'
+import {corners,quarter,memberInterference,blocksEntry} from './building-space.mjs'
 import {driverFootprint} from './driver-physics.mjs'
 export {buildingBlocked,shelter} from './building-space.mjs'
 
@@ -122,11 +122,12 @@ export function architectureQuote(w,options){
   let site=sites.get(key)
   if(!site){
    site=survey(w,p.x,p.y);sites.set(key,site)
+   if(w.habitats?.some(h=>blocksEntry(h,p)))return fail('site')
    const hab=w.habitats?.find(h=>overlaps(h,p))
    const root=seen.get(key)?.find(a=>!a.broken)
    if(shield&&!hab)return fail('missing')
    if(hab){
-    if(!sameBay(hab,p))return fail('taken')
+    if(hab.method||!sameBay(hab,p))return fail('taken')
     site.hab=hab;site.z=hab.z
    }else if(root)site.z=(root.datum??root.z)-3*root.level
    // Keep the full area visible (and fully priced) on an ungraded site.

@@ -180,6 +180,7 @@ import {distantRelief,surveyNormals} from './winter-relief.mjs'
 import {winterView} from './winter-view.mjs'
 import {lineView} from './line-view.mjs'
 import {townView} from './town-view.mjs'
+import {openTrench} from './underground-view.mjs'
 import {deckGround} from './building-space.mjs'
 import {townTour} from './town-walk.mjs'
 import {printing,trackShader} from './track-surface.mjs'
@@ -215,6 +216,14 @@ function landscape(s,rnd){
  const prints=printing()
  const padUniform={value:new T.Vector4()}
  const slot=driverSlot()
+ const cut={value:new T.Vector3()}
+ function clipCut(sh){
+  sh.uniforms.uCut=cut
+  sh.fragmentShader='uniform vec3 uCut;\n'+sh.fragmentShader.replace('#include <clipping_planes_fragment>',
+   '$&\nif(uCut.z>0.&&all(lessThan(abs(vWorld.xy-uCut.xy),vec2(.995))))discard;\n')
+ }
+ const depth=slot.depth.onBeforeCompile
+ slot.depth.onBeforeCompile=sh=>{depth(sh);clipCut(sh)}
  const contact=contactField(),basin=basinShadows()
  const nearDetail={value:new T.Vector3()}
  const groundMat=new T.MeshStandardMaterial({map:load('regolith.jpg',true),normalMap:load('relief.jpg'),roughness:1,metalness:0})
@@ -262,7 +271,7 @@ function landscape(s,rnd){
     mapN=normalize(vec3(reliefFade*(.42*mapN.xy+mapD.xy*.24)+.34*grit.xy+tg*.018,mapN.z));`))
    .replace('float disk=','float disk=smoothstep(0.,.018,dot(normalize(vNormal),directLight.direction))*')
   sh.fragmentShader=gravelShader+sh.fragmentShader
-  solarShader(sh);contact.bind(sh);basin.bind(sh);slot.bind(sh)
+  solarShader(sh);contact.bind(sh);basin.bind(sh);slot.bind(sh);clipCut(sh)
  }
  const terrain=put(new T.Mesh(g,groundMat));terrain.receiveShadow=terrain.castShadow=true
  terrain.customDepthMaterial=slot.depth
@@ -278,6 +287,8 @@ function landscape(s,rnd){
   }else if(change)normals()
   distant(wide,ox,oy)
   slot.update(w.driver)
+  const trench=openTrench(w.lineWork)
+  cut.value.set(trench?.x||0,trench?.y||0,trench?1:0)
   const pad=w.port
   padUniform.value.set(pad.x,pad.y,pad.tiles*(pad.damage?-1:1),SERVICE.tile)
   const source=w.terrain.pressure

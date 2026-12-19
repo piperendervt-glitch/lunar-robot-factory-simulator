@@ -17,7 +17,10 @@ import {driverLoads} from './driver-load.mjs'
 import {lineLoads} from './logistics.mjs'
 import {gridRates} from './line-grid.mjs'
 import {habitatLoad} from './habitat.mjs'
+import {sitePower} from './site-work.mjs'
 import {advanced} from './chip-store.mjs'
+import {managed,fieldControl,controllers,cardKW} from './offload.mjs'
+import {relaySpec} from './element-physics.mjs'
 
 // print: sintered mass in kg. kw: electric draw (+) or firm output (-). core: imported precision cores.
 // Earth kits include reel or servo hardware and are packed to whole kg.
@@ -238,8 +241,15 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
  }
  const lamps=w.lights?.base??true
  const base=load('base','base',PLANT.base-(lamps?0:LAMP_WATTS.base/1000))
- const heater=load('heater','heater',heat)
+ const thermostat=w.metal?.thermostat
+ const heater=load('heater','heater',thermostat&&!thermostat.closed?0:heat)
+ if(thermostat){
+  if(!thermostat.closed)heater.enabled=false
+  load('holdCoil','holdCoil',thermostat.pending?relaySpec(thermostat.part,thermostat.serial).joules*.03:0)
+ }
+ const field=managed(w)&&load('field','field',cardKW*controllers(w))
  const habitat=habitatLoad(w,load)
+ sitePower(w,load)
  let feeders
  if(w.lines?.length){
   const tie=gridRates(w,pv,fission,load)
@@ -345,9 +355,9 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
    if(!ice)solarHeat+=reflected*P.MIRROR.useful
   }
  }
- demand+=(industry.extractor?.kw||0)+(industry.rack?.kw||0)
+ demand+=(industry.extractor?.kw||0)+(industry.rack?.kw||0)+(field?.kw||0)
  const cool=demand?P.clamp(capacity/demand):1
- for(const l of loads)if(l.kind==='extractor'||l.kind==='rack'||kits.includes(l.kind)){
+ for(const l of loads)if(l.kind==='extractor'||l.kind==='rack'||l.kind==='field'||kits.includes(l.kind)){
   l.kw*=cool
   if(l.work!=null)l.work*=cool
  }
@@ -409,6 +419,9 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
  const lineKw=lines.reduce((kw,group)=>kw+group.reduce((sum,l)=>sum+specs[l.kind].kw*cool,0)*
   Math.min(base.fraction,...group.map(l=>l.fraction*(l.speed??1))),0)
  const outputRates=industryRates(w,base,industry,cool)
+ const control=fieldControl(w,field,cool,base,outputRates.earthMbps)
+ if(control)outputRates.control=control
+ const procedures=!control||control.running
  // Irradiated control electronics lose useful work at the same draw.
  outputRates.compute*=compute;outputRates.income*=compute
  if(!compute)outputRates.ai=0
@@ -431,11 +444,12 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
  // Spin stand output goes to the skid. The converter has its own sink.
  const skid=regulated?.target==='motor'?{...metal,l:{...branch,kw:metal.jacket+metal.power}}:metal
  return {...(coil?{coil}:{}),...(regulated?{regulated}:{}),hot,rejection:capacity,gen,cap,ready,fission,sieve:(used.sieve||0)*efficiency(w,'sieve')+(used.mill||0),
-  ...outputRates,metal:metalRates(w,skid,base),rackDraw:used.rack||0,lineKw:lineKw*cores,cool,draw,grid,loads,
+  ...outputRates,metal:metalRates(w,skid,base),rackDraw:used.rack||0,lineKw:procedures?lineKw*cores:0,cool,draw,grid,loads,
   ...(habitat?{habitat:output(habitat)}:{}),
   lights,camera:advanced(w)?lights.rovers[w.camera]?.supply||0:0,
-  builder:moving?car[builder.who].fraction*cores*efficiency(w,'builder'+builder.who)*machineSpeed(w.metal?.builders?.[builder.who],temp):1,
-  rovers:lights.rovers.map((a,i)=>a.supply*a.speed*(!i&&w.aiAuto?compute:1)*efficiency(w,'rover'+i)*machineSpeed(w.rovers[i].machine,temp)),
+  builder:moving?!procedures&&w.pilot?.kind!=='builder'?0:car[builder.who].fraction*cores*efficiency(w,'builder'+builder.who)*machineSpeed(w.metal?.builders?.[builder.who],temp):1,
+  rovers:lights.rovers.map((a,i)=>control&&!control.rover&&w.offload.rover===i&&!w.rovers[i].remote&&w.rovers[i].service!=='maintenance'?0:
+   a.supply*a.speed*(!i&&w.aiAuto?compute:1)*efficiency(w,'rover'+i)*machineSpeed(w.rovers[i].machine,temp)),
   ...(winter?{winter}:{}),...(feeders?{feeders}:{}),pv,lunar,optics,iceBeam,iceHeat:iceBeam*(1-P.SOIL.albedo),insulated,
   film,blocks,saved,tracking,received,direct,print:(direct+hot)*efficiency(w,'furnace')}
 }

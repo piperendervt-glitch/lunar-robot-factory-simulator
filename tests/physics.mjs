@@ -1,7 +1,80 @@
 // Hand-calculated reference values for the world layer. Each expected number is derived in the comment.
 import assert from 'node:assert/strict'
+// Initialise the simulation dependency graph in the same order as run.mjs
+// when this collection is invoked directly.
+import '../src/sim.mjs'
 import * as P from '../src/physics.mjs'
 import './driver-physics.mjs'
+import './compute30-physics.mjs'
+import './safety30-physics.mjs'
+import {digging,ductility,plateKg,rejection,roofStress,capacity,rockK,seamRate,vessel,weldLimit,shellParts,proofRatio} from '../src/deep.mjs'
+import {deployTools,siteInterval} from '../src/site-work.mjs'
+import {roomHeat as undergroundHeat} from '../src/habitat-physics.mjs'
+import {spaceDoseRate as skyDose} from '../src/reactor.mjs'
+{
+ const eq=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,a+' != '+b)
+ // 20 m² × 7800 kg/m³ × thickness. pr and pr/t for r=.96 m.
+ for(const [mm,kpa,kg,hoop,stress] of [[1,34.45,156,33.072,33.072],[1.5,70,234,67.2,44.8],[2,101.325,312,97.272,48.636]]){
+  eq(plateKg(20,mm),kg)
+  const v=vessel({kind:'pod',mm,shell:'iron'},kpa,293)
+  eq(v.hoop,hoop);eq(v.stress,stress)
+ }
+ // Lower shelf, midpoint, upper shelf. 0.8 weld efficiency × remaining area.
+ for(const [K,d,f,limit] of [[180,0,.25,24],[230,.1,.625,54],[293,.25,1,72]]){
+  eq(ductility(K),f);eq(weldLimit(120,d,K,7.5),limit)
+ }
+ eq(ductility(230,10),.5)
+ // 24 m seam on a room, 18 m otherwise. 180 kJ per mm per metre.
+ // Test at 125% of the nominal dry pressure.
+ for(const [kind,mm,kpa,MJ,proof] of [['pod',1,34.45,4.32,43.0625],['tunnel',1.5,70,4.86,87.5],['lock',2,101.325,6.48,126.65625]]){
+  const j={}
+  deployTools({},j,{kind,shell:'iron',mm})
+  eq(j.weldJ/1e6,MJ);eq(proofRatio*kpa,proof)
+ }
+ // 0.06 m × 2200 kg/m³ × (20 or 15) m², plus 12 kg base
+ // and a 24 kg collar or 120 kg enclosing support.
+ for(const [kind,method,support,total] of [['pod','cut',false,2772],['tunnel','adit',false,2016],['lock','adit',true,2112]]){
+  const parts={feed:12}
+  shellParts({shell:'glass',mm:60,kind,method,support},parts)
+  eq(parts.feed,total)
+ }
+ // 4000 J/kg at 4 kW gives 1 kg/s. Half wear loses 20% of
+ // the feed, full wear loses 40%. Last case has half the power.
+ for(const [wear,fraction,rate] of [[0,1,1],[.5,1,.8],[1,.5,.3]]){
+  const j={town:true,phase:'excavate',wear,excavated:0,sent:0,builderKg:60,dig:{kg:1000,back:0,Jkg:4000}}
+  const s={rates:{loads:[{id:'site30',kw:4,fraction}]}}
+  siteInterval({lineWork:j,lines:[]},s,()=>{})
+  eq(s.site.rate,rate)
+ }
+ eq(seamRate('iron')*86400,.0005);eq(seamRate('glass')*86400,.001)
+ eq(seamRate('iron',.28)*86400,.0125)
+ // 145+100×exp(0,−1,−5). 13 µGy/h halves every .5 m, storm every .125 m.
+ for(const [z,T] of [[0,245],[.06,181.7879441171],[.3,145.6737946999]])eq(rockK(245,z,145),T)
+ for(const [z,base,storm] of [[0,13,30000],[.5,6.5,1875],[2,.8125,.457763671875]]){
+  eq(1e6*skyDose(false,1500*z),base);eq(1e6*skyDose(true,1500*z),base+storm)
+ }
+ // 4×2.8×1500=16800 kg displaced. Add 6000 kg/m of fill, or
+ // 135 kg/m for a riser, 1500 kg/m for a shaft. Lift costs 3.248 J/kg/m.
+ for(const [method,z,shaft,hard,kg,back,Jkg,kWh,wear] of [
+  ['cut',1,false,1,22800,6000,4007.7952,25.3827029333,.456],
+  ['cut',2,false,1,28800,12000,4011.0432,32.0883456,.576],
+  ['adit',2,false,1,17070,0,12011.0432,56.9523631733,.3414],
+  ['adit',3,true,1.5,21300,0,18014.2912,106.5845562667,.639]]){
+  const q=digging(method,z,hard,shaft)
+  eq(q.kg,kg);eq(q.spoil,kg-back);eq(q.back,back);eq(q.Jkg,Jkg);eq(q.energy,kWh)
+  eq(q.wear,wear);eq(q.seconds/900,kWh)
+ }
+ // 1.5 × rho × g × z / 1000. Fractured, half-jointed and shored rock.
+ eq(roofStress(1),3.654);eq(roofStress(2),7.308);eq(roofStress(4),14.616)
+ eq(capacity(14,1,false),2.4);eq(capacity(15,.5,false),8.6);eq(capacity(16,0,true),30.8)
+ // The riser caps heat flow at 20 ΔT /(1+z/5). No sky sink below 245 K.
+ eq(rejection(240,90,1,1.8),0);eq(rejection(260,90,1,1.8),250);eq(rejection(280,90,5,1.8),350)
+ // One minute in a 90 kJ/K cabin. U=0.55 W/K, 115 W pumps/fans,
+ // +2×(95+60) W occupants, and a third case with net forced rejection.
+ for(const [K,T,P,expected] of [[280,145,115,280.0271616867],[290,145,425,290.2301244746],[300,100,-500,299.5934078798]])
+  eq(undergroundHeat(K,T,P,60,90000,.55),expected)
+ console.log('PASS iron pressure, weld and transition, cover dose and temperature, roof, spoil, wear, energy and heat')
+}
 import './port29-physics.mjs'
 import './radio-physics.mjs'
 import './line-grid-physics.mjs'

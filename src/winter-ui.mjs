@@ -121,6 +121,7 @@ function gridPanel(D){
 }
 
 import {yearlyKg} from './driver.mjs'
+import {chipRecord} from './compute-ui.mjs'
 function challenge(w,D,preview){
  const q=w.trial,off=nuclear(w),busy=q&&!q.done
  return '<div class="winterSplit"><div><h3>'+D('01　Winter without a reactor','01　原子炉なしで冬を越す')+'</h3>'+
@@ -145,7 +146,11 @@ function challenge(w,D,preview){
   '<p>'+D('Escape payload in the last 365 days','直近365日間に脱出軌道へ射出した正味貨物')+'　'+num(yearlyKg(w)/1000,3)+' t　'+
   D('Best','最高')+' '+num((w.driver?.best||0)/1000,3)+' t '+(w.driver?.best>=1e6?'✓':'')+'</p>'+
   (preview?'':btn('jump:driver',D('Launch plan','射出計画')))+
-  '<hr><b>'+D('Future challenges · locked','今後の候補・未開放')+'</b><p>03　'+D('Assembly with a 2.6 s prediction horizon','通信遅れの中での組立（2.6 秒先の予測）')+'<br>04　'+D('Reduce factory doubling time','工場の倍加時間の短縮')+'</p></div></div>'
+  '<hr><h3>'+D('03　How few grams of Earth chips can run the base for a year?','03　地球製チップの年間消費何 g で基地を回せるか')+'</h3>'+
+  '<p>'+chipRecord(w,D)+'</p><small>'+D('Rolling 365 days. Counts 25 g chips and 50 g controllers on issue or loss. No target is set.',
+   '直近365日の計算チップ 25 g と半導体制御器 50 g の使用・劣化を集計。完成品の内蔵分は除外。目標値は未設定です。')+'</small>'+
+  (preview?'':btn('jump:ops',D('Control layers','運営・計算の分業')))+
+  '<hr><b>'+D('Future challenges · locked','今後の候補・未開放')+'</b><p>04　'+D('Assembly with a 2.6 s prediction horizon','通信遅れの中での組立（2.6 秒先の予測）')+'<br>05　'+D('Reduce factory doubling time','工場の倍加時間の短縮')+'</p></div></div>'
 }
 function compare(D){
  if(!variants.length)return ''

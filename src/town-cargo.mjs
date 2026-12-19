@@ -1,6 +1,7 @@
 // Sealed units on the inbound manifest. Counts stay integral from the hold
 // to the unloading arm, including the smaller electronics tins.
 export const townCargo={
+ earthBorer:[92,.22,41,'Excavation head, skip & shaft hoist','掘削ヘッド・ずり箱・立坑巻上機'],
  flightCan:[1,.01,.5,'Sealed flight tank','射出用密閉缶'],
  driverHead:[130,.24,25,'Rail erector, bucket & dock feeder','敷設機・バケット・構内搬送機'],
  coilKit:[99,.12,2,'Coils & guides · 10 m','コイル・案内軌道 10 m'],

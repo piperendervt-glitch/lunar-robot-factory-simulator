@@ -2,10 +2,11 @@ import {crewQuote,onDuty} from './crew.mjs'
 import {operator,localDesk,canReopen} from './residency.mjs'
 import {hazardText,instruments,recommendations,flareNotice,realisticOutcome} from './safety.mjs'
 import {limits,forecastDose} from './safety-physics.mjs'
-import {readiness} from './habitat.mjs'
+import {readiness,residential} from './habitat.mjs'
 import {shelter} from './building-space.mjs'
 import {evaTargets,evaStatus} from './eva.mjs'
 import {SUIT,prebreath} from './eva-physics.mjs'
+import {findings} from './investigation.mjs'
 
 const fmt=(v,k=1)=>Number.isFinite(v)?v.toFixed(k):'—'
 const days=t=>fmt(t/86400,2)
@@ -42,11 +43,17 @@ export function crewSummary(w,{D,button}){
   small(c.enabled?D('Incident-free days ','無事故滞在 ')+days(c.quiet)+D(' d · Trust ',' 日　信頼 ')+fmt(c.trust*100,0)+'%':D('Robots only','ロボット専用'))
 }
 function checklist(w,plan,{D,button}){
- const q=crewQuote(w,plan),a=readiness(w,{...plan,...q}),here=readiness(w,plan)
- const labels={town:D('Connected habitat','連結'),pressure:D('Pressure','気密'),climate:D('Climate','空調'),shield:D('Shielding','遮蔽'),
+ const q=crewQuote(w,plan),a=readiness(w,{...plan,...q}),here=readiness(w,{...plan,recycle:false})
+ const labels={town:D('Connected habitat','連結'),pressure:D('Pressure','気密'),climate:D('Climate','空調'),
+  shield:a.long?D('2 m or underground','砂 2 m 級か地下'):D('Cover ≥ 12.5 cm','遮蔽 12.5 cm 以上'),
+  space:D('Quarters','寝台容積'),dose:a.long?D('Annual dose','年間線量'):D('Stay dose','滞在線量'),
+  proof:D('Proof tests','加圧試験'),cooling:D('Cooling circuit','放熱経路'),rock:D('Ground support forecast','地山・支保の予測下限'),
   air:D('Air','空気'),water:D('Water','水'),escape:D('Refuge','退避先'),radio:D('Link','通信'),food:D('Food','食料'),supply:D('Pod valves','補給弁')}
  return '<div class="residentChecks">'+Object.entries(a.checks).map(([k,v])=>'<span class="'+(v?'aqua':'red')+'">'+(v?'✓ ':'○ ')+(labels[k]||k)+'</span>').join('')+'</div>'+
   item(D('Capacity estimate / requested','推奨人数 / 希望'),q.capacity+' / '+plan.count)+
+  item(D('Stay / year per person','滞在中 / 年間の予測線量（1 人）'),fmt(a.projected)+' / '+fmt(a.annual)+' mSv')+
+  small(D('Use ≥ 12.5 cm everywhere. Over 30 days, check for 2 m over living areas or underground rooms and ≤ 250 mSv/year. Verify roof strength.',
+   '全区画に砂 12.5 cm 以上。30 日超は居室と退避室に砂 2 m 級または地下、年 250 mSv 以下が目安です。盛る前に屋根の強度を確認してください。'))+
   item(D('Current stores · air / water / food (d)','現地備蓄　空気 / 水 / 食料（日）'),[here.airDays,here.waterDays,here.foodDays].map(n=>fmt(n)).join(' / '))+
   item(D('Incoming O₂ / water / food (kg)','到着予定　酸素 / 水 / 食料（kg）'),[q.oxygen,q.water,q.food].map(n=>fmt(n)).join(' / '))+
   item(D('Landing site','着陸地点'),(q.port?D('Port','客機枠'):D('Freight pad','補給枠'))+'　('+fmt(q.x)+', '+fmt(q.y)+') m')+
@@ -113,6 +120,7 @@ function people(w,ui){
  return '<div class="highlights">'+strip(D('Residents','滞在人数'),c.people.length+' / 4',D('4-person days ','4 人常駐 ')+days(c.permanent)+D(' d',' 日'))+
   strip(D('Return craft','帰還船'),ship?.available?D('Ready','待機'):D('Absent','なし'),ship?'T + '+elapsed(ship.arrived):'')+
   strip(D('Research','研究収入'),fmt(c.research,2)+' Cr',D('Flight count ','到着便 ')+c.arrivals)+'</div>'+
+  (w.habitats.some(h=>h.method==='adit')?item(D('Four housed in adits','横穴での4人常駐'),days(c.deepStay||0)+' / 365 '+D('d','日')):'')+
   (c.transfer?item(D('Transfer','移動'),names(D,c.transfer.kind)+' · '+duration(c.transfer.left)):'')+
   (c.transfer?.blocked?group(button('residents:retry',D('Retry transfer','移送を再試行'),'hot'),
     c.transfer.kind==='arrival'&&!c.transfer.path?button('residents:abort',D('Abort from cabin','機内から帰還')):''):'')+
@@ -145,6 +153,7 @@ function safety(w,ui){
    item(D('Leak / time to 12 kPa O₂','漏れ / O₂ 12 kPa まで'),fmt(m.leak,4)+' g/s · '+(Number.isFinite(m.seconds)?duration(m.seconds):'—'))+
    item(D('Seal / scrubber wear','継ぎ目 / 吸着器の消耗'),fmt(m.wear*100)+'% / '+fmt(m.scrubber*100)+'%')+
    item(D('Fire index / annual dose','火災指数 / 年間線量'),(m.fire?D('Fire · ','火災 '):'')+'×'+fmt(m.fireIndex,2)+' / '+fmt(m.annual)+' mSv')+
+   (h.depth>0?item(D('Depth / annual limit used','土被り / 年間限度に占める割合'),fmt(h.depth,2)+' m / '+fmt(100*m.annual/limits.annual)+'%'):'')+
    group(button('rooms:'+h.id,D('Hatches','扉・隔離')),op('inspect',h.inspection?duration(h.inspection):D('Service','点検・整備'),!!h.inspection),
     op('backup',D('Backup','予備へ')),op('extinguish',D('Extinguish','消火'),!!h.agentUsed),op('vent',h.vent?D('Seal','排気停止'):D('Vent','排気')))+
     small(h.checkedAt!=null?D('Last check ','最終点検 ')+duration(w.t-h.checkedAt)+D(' ago','前'):D('No service record','点検記録なし'))+'</div>'
@@ -152,32 +161,29 @@ function safety(w,ui){
  return '<div class="highlights">'+strip(D('Incident-free','無事故滞在'),days(c.quiet)+D(' d',' 日'),D('Trust ','信頼 ')+fmt(c.trust*100,0)+'%')+
   strip(D('Paid compensation','補償支出'),fmt(c.compensation||0,2)+' Cr',D('Investigations ','調査 ')+(c.cases||0))+
   strip(D('Backup / spares','予備吸着器 / 部材'),c.backup+' / '+c.spares,D('Water recovery ','水回収率 ')+fmt(c.recycle*100,0)+'%')+'</div>'+
-  alerts(w,ui)+group(...rooms.filter(h=>h.kind==='pod').map(h=>button('residents:shelter:'+h.id,D('Shelter #','退避 #')+h.id+' · '+fmt(100*(shelter(w,h)?.sand||0))+' cm')),
+  alerts(w,ui)+group(...rooms.filter(residential).sort((a,b)=>Number(b.use==='refuge')-Number(a.use==='refuge')).map(h=>
+   button('residents:shelter:'+h.id,(h.use==='refuge'?D('Refuge #','退避室 #'):D('Shelter #','退避 #'))+h.id+' · '+fmt(100*(shelter(w,h)?.sand||0))+' cm')),
    button('residents:resume',D('Return to quarters','退避を解除')),button('residents:return',D('Emergency return','緊急帰還'),'hot'))+
   small(D('Predictions omit makeup gas. Close connecting hatches to isolate a leak. Service needs a crew member and seal kit or a preloaded patch.','減圧予測は補充なし。隔離は「扉・隔離」で内扉を閉鎖。点検には作業者と部材、または搭載済み補修材が必要。'))+
   '<div class="residentGrid">'+channels+'</div>'+
-  (rooms.length?card(D('Thickness and dose · annual forecast','遮蔽厚と年間線量の予測')+' #'+rooms[0].id,group(...[0,.125,.25,.5].map(s=>small(s*100+' cm　'+fmt(forecastDose(w,rooms[0],s))+' mSv')))+
-  small(D('Includes expected particle events at the same location. Short stays ≥ 12.5 cm.','同じ場所でフレアの期待値を含む。短期滞在の目安は 12.5 cm 以上。'))):'')+
+  (rooms.length?card(D('Thickness and dose · annual forecast','遮蔽厚と年間線量の予測')+' #'+rooms[0].id,group(...[0,.125,.25,.5,1,2,3].map(s=>small(s*100+' cm　'+fmt(forecastDose(w,rooms[0],s))+' mSv')))+
+  small(D('Includes expected particle events. For stays over 30 days, plan 2 m or underground quarters. Annual limit in this model is 250 mSv.',
+   'フレアの期待値を含む。30 日超は砂 2 m 級または地下。職業上の年限度は 250 mSv と仮定。'))):'')+
   group(button('inquiry',D('Corrective actions','勧告の実施状況')),button('stopOptions',D('Playback alerts','早送りの設定')))
 }
+function reportSections(w,r,ui,brief){
+ const {D,ja,elapsed}=ui
+ const headline=(r.room?D('Compartment #','区画 #')+r.room:D('Field','船外'))+'　'+hazardText(r.key,ja).name+
+  '　'+r.name+D(' · ',' さん　')+r.role+'　'+names(D,r.outcome)
+ const status=r.outcome==='warning'?
+  D('Realistic outcome under the same conditions · ','同じ条件で現実設定なら')+names(D,realisticOutcome(r.key))+D('. Intro · no personal harm.','の危険。入門のため人的被害なし。'):
+  (recommendations(w,r)?D('Verified','対策を確認'):D('Action pending','対策未確認'))+'　'+D('Compensation ','補償 ')+fmt(r.compensation,2)+
+  ' Cr　'+D('Hold until ','操業停止期限 ')+'T + '+elapsed(r.until)
+ const body=findings(r,ui)
+ return [['',headline],...(brief?[body[1],body.at(-1)]:body),['',status]]
+}
 export function reportText(w,r,ui,brief=false){
- const {ja,D,elapsed}=ui,d=hazardText(r.key,ja),m=r.metrics
- const time=t=>'T + '+elapsed(t)
- const facts=[time(r.since)+'　'+D('First signal ','兆候 ')+fmt(r.initial,2)+' '+d.unit,time(r.danger)+'　'+D('Threshold exceeded','危険域'),time(r.t)+'　'+names(D,r.outcome)]
- const lines=[
-  r.name+'　'+r.role+'　·　'+names(D,r.outcome)+'　'+(r.room?'#'+r.room:D('Field','船外')),
-  d.name+'　'+fmt(r.value,3)+' '+d.unit+'　'+d.cause,
-  ...brief?[]:[facts.join(' → '),r.factors.length>0&&D('Background and provisions　','背景・備え　')+r.factors.map(k=>hazardText(k,ja).name).join(' ／ '),
-   r.room&&'O₂ '+fmt(m.o2,2)+' kPa　CO₂ '+fmt(m.co2,3)+' kPa　'+fmt(m.pressure,2)+' kPa　'+fmt(m.kelvin)+' K　'+fmt(m.leak,4)+' g/s',
-   r.room&&D('Seal / scrubber ','継ぎ目 / 吸着器 ')+fmt(100*m.wear)+'% / '+fmt(100*m.scrubber)+'%　'+D('Fire index ','火災指数 ')+fmt(m.fireIndex,2),
-   m.suit&&D('Suit O₂ / charge / coolant　','宇宙服の酸素 / 電池 / 冷却水　')+kg(m.suit.oxygen)+' / '+fmt(m.suit.kwh,3)+' kWh / '+kg(m.suit.water),
-   m.suit&&D('Suit damage　','損傷　')+fmt(100*m.suit.damage)+'%　'+D('Reserve / return　','残り / 帰路　')+fmt(m.suit.remaining,0)+' / '+fmt(m.suit.back,0)+' s',
-   D('Exposure ','累積線量 ')+fmt(m.dose,3)+' mSv　'+D('Shift / fatigue ','勤務 / 疲労 ')+m.shift+' h / '+fmt(100*m.fatigue)+'%'],
-  D('Recommendation　','再発防止勧告　')+d.action,
-  r.outcome==='warning'?D('Realistic outcome under the same conditions · ','同じ条件で現実設定なら')+names(D,realisticOutcome(r.key))+D('. Intro · no personal harm.','の危険。入門のため人的被害なし。'):
-  (recommendations(w,r)?D('Verified','対策を確認'):D('Action pending','対策未確認'))+'　'+D('Compensation ','補償 ')+fmt(r.compensation,2)+' Cr　'+D('Hold until ','操業停止期限 ')+time(r.until)
- ]
- return lines.filter(Boolean)
+ return reportSections(w,r,ui,brief).map(([title,body])=>title?title+'　'+body:body)
 }
 function inquiry(w,ui,brief){
  const {D,button}=ui,c=w.crew
@@ -187,7 +193,7 @@ function inquiry(w,ui,brief){
   (c.suspended&&!c.withdrawn?small(D('When the production hold expires, verify every outstanding recommendation. Crew flights remain suspended pending review.',
    '操業停止期限の後、今回の勧告すべての実施を確認して有人便を再開します。')):'')+
   (c.reports.length?c.reports.map((r,i)=>'<article class="inquiry"><div class="cap">'+D('Investigation report ','事故調査報告書 ')+String(i+1).padStart(3,'0')+'　/　'+ui.elapsed(r.t)+'</div>'+
-   reportText(w,r,ui,brief).map((line,j)=>j?'<p>'+line+'</p>':'<h3>'+line+'</h3>').join('')+'</article>').reverse().join(''):
+   reportSections(w,r,ui,brief).map(([title,line],j)=>j?'<p>'+(title?'<strong>'+title+'</strong> ':'')+line+'</p>':'<h3>'+line+'</h3>').join('')+'</article>').reverse().join(''):
   '<p>'+D('No reports on file.','事故の記録はありません。')+'</p>')
 }
 export function evaButtons(w,{D,button},short=false){

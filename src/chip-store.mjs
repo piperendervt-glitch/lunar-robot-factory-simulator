@@ -4,6 +4,7 @@ import {shelter} from './building-space.mjs'
 import {dock} from './realism.mjs'
 import {record} from './incidents.mjs'
 import {solarStorm} from './radio.mjs'
+import {consumeChip} from './offload.mjs'
 
 export const electronicKeys=['processor','precision']
 const limit={processor:10,precision:20}
@@ -23,6 +24,7 @@ export function takeChip(w,key){
 }
 export function useChip(w,p){
  w.chipStore.used[p.key]++
+ if(p.key==='processor')consumeChip(w,p.key)
 }
 export const countChips=(lot,key)=>lot.filter(p=>p.key===key).length
 // The original installed processors can run without spares. Once the
@@ -50,6 +52,7 @@ export function stockStep(w){
    if(p.dose<limit[p.key])continue
    if(key==='dock')w.equipment[p.key]--
    s.lost[p.key]++
+   if(p.key==='processor')consumeChip(w,p.key)
    lot.splice(i,1)
    w.fixedRev=-1
    record(w,'failure',key,p.key,p.dose)

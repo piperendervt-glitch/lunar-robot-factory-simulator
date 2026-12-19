@@ -3,6 +3,9 @@
 // identical per-face latch states, including in the station reconstruction.
 import {box as B,cyl as C,rod as R,group,along,lathe,loft} from './mesh.mjs'
 import {quarter} from './building-space.mjs'
+import {quilt,clothCrown,foldedPod} from './fabric-view.mjs'
+import {rigidCrown} from './rigid-view.mjs'
+import {drawShaft,shaft,fitOut,surfaceFit,below,outerFace} from './underground-view.mjs'
 
 const pi=Math.PI,sides=[-1,1],edge='586574',metal='bdc4c8',light='f2f0e6',dark='242d38',
  ochre='e9ae42',orange='dc602c',sea='327d8c',chalk='ddd7cb',rubber='1b2732'
@@ -25,7 +28,7 @@ export function ports(h,list){
   }
  }
  if(h.kind==='lock'&&h.outer){
-  const face=[h.rot%2,h.rot%2+2].find(i=>!peers[i])
+  const face=shaft(h)?outerFace(h,list):[h.rot%2,h.rot%2+2].find(i=>!peers[i])
   if(face!=null)open[face]=true
  }
  return open
@@ -44,25 +47,6 @@ export function foot(h,near){
   if(!near)continue
   B(.795*i,0,.011,.144,1.874,.066,edge)
   B(0,.835*i,.01,1.673,.078,.04,metal)
- }
-}
-
-function stowed(h,near){
- B(0,0,.073,1.78,1.77,.127,dark,.143,.018)
- C(0,0,.201,.834,.152,metal,24,.017)
- for(let j=0;j<5;j++)C(0,0,.3+j*.045,.811+(j%2)*.017,.048,j%2?chalk:light,24,.018)
- C(0,0,.557,.825,.081,edge,24,.014)
- C(0,0,.604,.64,.034,light,24)
- ring(.734,.052,.59,.019,ochre)
- if(!near)return
- for(const i of sides){
-  B(.244*i,0,.639,.054,1.549,.035,orange)
-  for(const j of sides){
-   B(.244*i,j*.809,.366,.052,.048,.508,orange)
-   B(.244*i,j*.529,.664,.085,.119,.025,dark)
-   B(i*.75,j*.695,.094,.276,.24,.174,ochre,.04)
-   C(i*.75,j*.695,.207,.047,.067,metal,6)
-  }
  }
 }
 
@@ -160,13 +144,23 @@ function podSector(i,h,open,near,glass){
   if(window)arc(.945,1.139,1.658,.61,.96,'417aaa')
   return
  }
- for(const [r,c] of [[.949,light],[.93,chalk]]){
+ const rigid=h.shell==='iron'||h.shell==='glass'
+ const colour=h.shell==='iron'?'8a949d':'b9a894'
+ for(const [r,c] of rigid?[[.949,colour],[.93,h.shell==='iron'?'778894':'cabc9c']]:[[.93,chalk]]){
   if(window){
    arc(r,.072,1.139,a,b,c);arc(r,1.658,2.383,a,b,c)
    arc(r,1.139,1.658,a,.61,c);arc(r,1.139,1.658,.96,b,c)
   }else arc(r,.072,2.383,a,b,c)
   arc(r,1.87,2.383,-a,a,c)
   arc(r,.072,.331,-a,a,c)
+ }
+ if(!rigid){
+  if(window){
+   quilt(.072,1.139,a,b,near);quilt(1.658,2.383,a,b,near)
+   quilt(1.139,1.658,a,.61,near);quilt(1.139,1.658,.96,b,near)
+  }else quilt(.072,2.383,a,b,near)
+  quilt(1.87,2.383,-a,a,near)
+  quilt(.072,.331,-a,a,near)
  }
  if(window){
   for(const z of [1.128,1.668])arc(.963,z-.035,z+.035,.56,1.01,edge)
@@ -175,10 +169,12 @@ function podSector(i,h,open,near,glass){
  hatch(open,near,h)
  if(!near)return
  for(const a of [.467,b-.04]){
-  strap(a,.94,2.208,.056,1.211,edge)
+  strap(a,rigid?.94:.976,2.208,.056,1.211,rigid?edge:'7b6651')
+  if(!rigid)strap(a,.987,2.208,.032,1.211,'cab790')
   strap(a,.954,.115,.062,2.219,orange)
  }
  group([0,0,0],pi/4,()=>{
+  if(!i&&['store','shop'].includes(h.use))return
   // Service bay with an inlet grille, strain reliefs and a valve.
   B(.853,0,.679,.177,.409,.718,dark,.046)
   B(.746,0,.693,.05,.388,.613,chalk,.019)
@@ -194,11 +190,12 @@ function podSector(i,h,open,near,glass){
   }
   for(const s of sides)R([.811,.237*s,.745],[.811,.237*s,2.149],.017,s===1?ochre:metal,8)
  })
- for(let j=0;j<9;j++)arc(.953,.303+j*.224,.311+j*.224,a,window&&j>=4&&j<=6?a+.125:b,'bcae95',12)
- for(const s of sides)group([0,0,0],pi/4+s*.265,()=>{
-  B(.961,0,1.206,.021,.024,1.92,'a3957e')
-  for(const z of [.421,1.987])B(.972,0,z,.009,.064,.141,ochre)
- })
+ if(rigid){
+  for(const z of [.618,1.093,1.717])arc(.951,z,z+.014,a,b,h.shell==='iron'?'b77943':dark)
+ }else if(!window){
+  strap(pi/4,.984,2.067,.074,1.269,'7b6651')
+  strap(pi/4,.99,2.067,.041,1.269,'cab790')
+ }
 }
 
 function pod(h,open,near,glass){
@@ -208,21 +205,12 @@ function pod(h,open,near,glass){
  C(0,0,.281,.944,.091,dark,40)
  flooring(.782,1.996,near)
  for(const s of sides)B(0,.694*s,.311,.762,.612,.045,'89949b')
- lathe([[2.306,.95],[2.427,.958],[2.471,.939],[2.578,.858],[2.704,.665],[2.756,.472],[2.784,0]],light,40)
- ring(.963,.035,2.232,.082,sea,40)
- ring(.958,.024,2.18,.026,ochre,40)
+ fitOut(h)
+ if(h.shell==='iron'||h.shell==='glass')rigidCrown(h,near)
+ else clothCrown(near)
  if(!near)return
  ring(.968,.024,.184,.097,ochre,40)
  ring(.965,.024,.143,.045,metal,40)
- ring(.952,.043,2.396,.036,edge,40)
- ring(.896,.043,2.537,.043,metal,40)
- for(let i=0;i<16;i++)group([0,0,0],pi*i/8,()=>{
-  R([.462,0,2.762],[.853,0,2.581],.014,'b2a892',6)
-  B(.959,0,2.272,.039,.088,.137,metal)
-  B(.938,0,2.394,.064,.055,.169,edge)
- })
- C(0,0,2.767,.438,.046,edge,32)
- C(0,0,2.794,.308,.012,metal,32)
  C(0,0,2.721,.361,.081,edge,32)
  ring(.349,.065,2.655,.03,light)
  ring(.674,.035,2.585,.129,edge)
@@ -235,13 +223,15 @@ function tube(h,open,near){
   const n=near?32:16
   for(let j=0;j<8;j++){
    const x=(j-4)*.232
-   const profile=[[x,.874],[x+.037,.915],[x+.125,.925],[x+.189,.915],[x+.232,.874]]
+   const profile=lock||h.shell?[[x,.916],[x+.232,.916]]:
+    [[x,.874],[x+.037,.915],[x+.049,.909],[x+.125,.945],[x+.189,.915],[x+.232,.874]]
+   const shade=lock?metal:h.shell==='iron'?'8a949d':h.shell==='glass'?'b9a894':light
    if(h.window&&(j===3||j===4)){
     // Local +V is up in the transverse section of an axial cylinder.
-    lathe(profile,lock?metal:light,n,1.08,2*pi-.46)
+    lathe(profile,shade,n,1.08,2*pi-.46)
     for(const a of [.615,1.056])lathe(profile,edge,2,a,.036)
-   }else lathe(profile,lock?metal:light,n)
-   ring(.913,.062,x-.022,.044,lock?orange:edge,n)
+   }else lathe(profile,shade,n)
+   ring(.925,.062,x-.022,.044,lock?orange:h.shell?edge:'7b6651',n)
    if(near)ring(.869,.046,x-.011,.022,ochre,n)
   }
   for(const i of sides)ring(.936,.061,.901*i-.042,.084,metal,n)
@@ -263,8 +253,13 @@ function tube(h,open,near){
 export function drawHabitat(h,open,near,glass=false){
  const fraction=h.inflate??1
  if(glass&&(!h.window||!fraction))return
+ if(!glass&&below(h))group([h.x,h.y,h.z],0,()=>surfaceFit(h,near))
+ if(shaft(h)){
+  if(!glass)group([h.x,h.y,h.z],h.face*pi/2,()=>drawShaft(h,open,near,hatch))
+  return
+ }
  group([h.x,h.y,h.z],h.rot*pi/2,()=>{
-  if(fraction<=0){stowed(h,near);return}
+  if(fraction<=0){foldedPod(near);return}
   if(h.kind==='pod')pod(h,open,near,glass)
   else if(glass)axial(0,0,1.1,()=>arc(.911,-.232,.232,.623,1.08,'417aaa'))
   else tube(h,open,near)

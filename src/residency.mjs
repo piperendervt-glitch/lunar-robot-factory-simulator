@@ -55,6 +55,7 @@ export function residentInterval(w,s,until){
  if(c.people.length){
   if(c.quiet<30*day||c.trust<1&&!c.suspended)until(30*day-c.quiet%(30*day))
   if(c.permanent<365*day&&c.people.length>=4)until(365*day-c.permanent)
+  if(c.deepStay>0&&c.deepStay<365*day&&c.people.length>=4)until(365*day-c.deepStay)
  }
 }
 
@@ -102,6 +103,11 @@ export function residentStep(w,s,dt,end){
  const count=Math.min(aboard(a),aboard(c))
  c.quiet=incident||!count?0:(Math.round(a.quiet*30)+Math.round(dt*30))/30
  c.permanent=count<4?0:(Math.round(a.permanent*30)+Math.round(dt*30))/30
+ if(a.deepStay||count>=4&&w.habitats.some(h=>h.method==='adit')){
+  const housed=group=>group.people.filter(p=>p.health!=='dead'&&p.room&&
+   w.habitats.some(h=>h.id===p.home&&h.method==='adit'&&!h.broken&&h.tested)).length>=4
+  c.deepStay=housed(a)&&housed(c)?(Math.round((a.deepStay||0)*30)+Math.round(dt*30))/30:0
+ }
  if(end&&incident)consequences(w,a.reports.length)
  // A completed month of safe habitation rebuilds trust after review.
  if(end&&!c.suspended&&Math.floor(c.quiet/(30*day))>Math.floor(a.quiet/(30*day)))

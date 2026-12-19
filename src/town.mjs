@@ -13,6 +13,8 @@ import {freight,footprint} from './supply.mjs'
 import {countChips,electronicKeys,takeChip} from './chip-store.mjs'
 import {townBlocked} from './town-space.mjs'
 import {quarter} from './building-space.mjs'
+import {gunKg,siteRunning,deployTools,excavationQuote,beginSite,moveSkip} from './site-work.mjs'
+import {rock} from './deep.mjs'
 
 export const habKinds=['pod','tunnel','lock']
 export function advanceDraft(w,p){
@@ -39,7 +41,8 @@ function packHabitat(parts,capacity){
   if(k==='earthPod'){pack(100,.16,true);pack(50,.08,true)}
   else if(k==='feed'||metalMass[k]){
    const kg=n*(metalMass[k]||1)
-   pack(kg,kg/SOIL.rho,false)
+   const count=Math.ceil(kg/Math.max(1,capacity))
+   for(let i=0;i<count;i++)pack(kg/count,kg/count/SOIL.rho,false)
   }else pack(n*freight[k].mass,n*freight[k].volume,true)
  }
  return loads
@@ -56,7 +59,8 @@ function storageQuote(w,p){
 }
 function patchQuote(w,p){
  const h=w.habitats.find(a=>a.x===p.x&&a.y===p.y)
- return {parts:{earthPatch:1},seconds:4,err:!h||h.broken?'site':h.patch?'stock':''}
+ if(p.kind==='deliverSeals')return {parts:{seal:2},seconds:4,err:!h||h.broken||h.use!=='shop'?'site':h.blanks?'stock':''}
+ return {parts:{earthPatch:1},seconds:4,err:!h||h.broken?'site':h.patch||h.pressing?'stock':''}
 }
 // Stand next to the bay, even when the centre is an uninflated envelope.
 // The crew works from the perimeter. Do not drive through completed bays.
@@ -71,16 +75,20 @@ function stand(w,b){
 export function townQuote(w,p,delivery){
  if(!p||![p.x,p.y].every(Number.isInteger)||p.y> -2)return {err:'range'}
  const {kind,x,y}=p,hab=habKinds.includes(kind),transfer=['stow','retrieve'].includes(kind)
- const patch=kind==='resupplyPatch'
- const q=delivery??(hab?habitatQuote(w,p):patch?patchQuote(w,p):transfer?storageQuote(w,p):architectureQuote(w,p))
+ const patch=kind==='resupplyPatch'||kind==='deliverSeals',probe=kind==='probe'
+ const q=delivery??(probe?{parts:{earthBorer:1},seconds:6,err:townBlocked(w,x,y,1)||dist(dock,p)>95?'site':''}:
+  hab?habitatQuote(w,p):patch?patchQuote(w,p):transfer?storageQuote(w,p):architectureQuote(w,p))
  if(!q.parts)return q
+ if(q.method)excavationQuote(w,q,p)
+ if(q.shell==='iron'&&(!w.equipment.ebm||w.metal.job?.steps.some(s=>s.stage==='print')))q.err||='ebm'
  const who=Array.from({length:w.equipment.builder},(_,i)=>i).find(i=>crewFree(w,i))
  const builderKg=w.metal.builders[who]?.mass||60
  const kg=mass(q.parts),bays=[]
  if(transfer){
-  const door=w.buildings.find(a=>a.kind==='door'&&!a.level&&!a.broken&&a.x===x&&a.y===y)
+  const door=w.buildings.find(a=>a.kind==='door'&&!a.level&&!a.broken&&a.x===x&&a.y===y)||
+   w.habitats.find(a=>a.use==='store'&&a.method&&!a.broken&&a.x===x&&a.y===y)
   if(!door)q.err||='site'
-  bays.push({x,y,seconds:q.seconds,kg,access:door?.rot})
+  bays.push({x,y,seconds:q.seconds+(door?.method?4:0),kg,access:door?.method?undefined:door?.rot})
  }else if(delivery){
   const loads=[]
   for(const [k,n] of Object.entries(q.parts)){
@@ -90,7 +98,11 @@ export function townQuote(w,p,delivery){
    }else for(let i=0;i<n;i++)loads.push({kg:freight[k].mass,volume:freight[k].volume,earth:freight[k].mass})
   }
   bays.push({x,y,seconds:q.seconds,kg,loads})
- }else if(hab||patch)bays.push({x,y,seconds:q.seconds,kg,loads:packHabitat(q.parts,200-builderKg)})
+ }else if(hab||patch||probe){
+  const loads=packHabitat(q.parts,200-builderKg)
+  if(q.shell==='iron')loads.unshift({kg:gunKg,volume:.04,earth:0,gun:true})
+  bays.push({x,y,seconds:q.seconds,kg,loads})
+ }
  else{
   const map=new Map()
   for(const piece of q.pieces||[]){
@@ -118,12 +130,15 @@ export function townQuote(w,p,delivery){
  const missing=Object.entries(q.parts).filter(([k,n])=>!(townStock(w,k)+1e-9>=n)).map(([k])=>k)
  if(kind==='retrieve')missing.length=0
  const joules=(q.parts.feed||0)*E_SINTER
- const eta=joules/8000+(q.seconds+trips*12)*armTime(w)+travel/(w.realism.drive?.18:1.5)
+ const hauls=q.dig&&!p.outlet?Math.ceil(q.dig.spoil/Math.max(1,Math.min(140,200-builderKg))):0
+ const weld=q.shell==='iron'?(q.kind==='pod'?24:18)*q.mm*60:0
+ const eta=joules/8000+(q.seconds+trips*12+hauls*4)*armTime(w)+(travel+2*hauls*dist(p,dock))/(w.realism.drive?.18:1.5)+
+  (q.dig?q.dig.seconds+q.dig.fillSeconds:0)+weld+(probe?900:0)
  q.err||=!w.free?'lock':w.tip?'down':!bays.length?'site':w.lineWork||joules&&
   (w.jobs.some(j=>j.p<1)||w.port.work?.phase==='print'||w.maintenance?.active?.phase==='print')?'busy':
   !w.equipment.rails||who==null||builderKg>=200?'builder':joules&&!w.equipment.furnace?'furnace':
   !collectorFree(w)?'rover':missing.length?'stock':''
- return {...q,bays,who,builderKg,kg,trips,joules,eta,missing,...(hab?{plan:p}:{})}
+ return {...q,bays,who,builderKg,kg,trips,hauls,joules,eta,missing,...(hab?{plan:p}:{})}
 }
 
 export function saveBlueprint(w,p){
@@ -145,11 +160,16 @@ export function startTown(w,p,send,quote){
   onDeck:0,
   local:mass(Object.fromEntries(Object.entries(q.parts).filter(([k])=>Object.hasOwn(w.metal.stock,k)||k==='feed'||k==='tailings'))),
   trip:0,trips:q.trips,q:0,kg:q.kg,stored:q.kg,installed:0,phase:q.joules?'print':'dock',left:q.joules}
+ if(habKinds.includes(p.kind)){
+  const {parts,bays,forecast,report,dig,plan,missing,...site}=q
+  j.plan={...site,outlet:p.outlet||0}
+  deployTools(w,j,q)
+ }
  if(p.kind!=='retrieve')for(const [k,n] of Object.entries(q.parts)){
   if(k==='feed'||k==='tailings')w[k]=Math.max(0,w[k]-n)
   else if(Object.hasOwn(w.metal.stock,k)){
    w.metal.stock[k]=Math.max(0,w.metal.stock[k]-n)
-   if(k==='glass')w.metal.glassStock[k].splice(0,n)
+   if(k==='glass'||k==='darkGlass')w.metal.glassStock[k].splice(0,n)
    if(k==='motor')j.motor=takeCores(w.metal,k,n)
    if(k==='rotary')j.pairs=w.metal.rotaryPairs?.splice(0,n)
   }else{
@@ -178,11 +198,14 @@ export function townArm(w,r,seconds,send,event){
   j.q=0
   return true
  }
- if(!available(w,'builder'+j.who)||j.phase==='print')return
+ if(!available(w,'builder'+j.who)||j.phase==='print'||siteRunning(j))return
+ if(['fillSkip','muck','resumeDig'].includes(j.phase))return moveSkip(w,j,r,arm,go,stand,dock)
  const s=w.chipStore
  if(j.phase==='return'||j.phase==='dock'){
   if(r.lineBuilder!=null){
    if(!arm(4))return
+   if(j.returnGun){delete j.gunAway;delete j.returnGun}
+   if(j.returnProbe){w.equipment.earthBorer++;delete j.returnProbe}
    if(p.kind==='retrieve')for(const tin of j.tins){
     w.equipment[tin.key]++;s.dock.push(tin)
    }
@@ -207,7 +230,8 @@ export function townArm(w,r,seconds,send,event){
   const earthKg=b.pieces?(!b.staged&&b.pieces.some(a=>a.kind==='crane')?freight.driver.mass:0):kg
   j.onDeck=Math.max(0,j.onDeck-(load?.earth??earthKg))
   r.lineBuilder=j.who;r.load=j.builderKg+(p.kind==='retrieve'?0:kg);w.fixedRev=-1
-  j.stored-=kg
+  if(load?.gun){j.gunAway=true;j.carryGun=true}
+  else j.stored-=kg
   return go('unload',stand(w,b))
  }
  if(dist(r,b)>2.12)return go(j.phase,stand(w,b))
@@ -227,19 +251,34 @@ export function townArm(w,r,seconds,send,event){
    j.bays.shift()
    return go('return',dock)
   }
-  b.staged=(b.staged||0)+r.load-j.builderKg
+  b.staged=(b.staged||0)+(j.carryGun?0:r.load-j.builderKg)
+  delete j.carryGun
   r.load=j.builderKg
   if(b.staged<b.kg-1e-8)return go('return',dock)
+  if(j.dig)return beginSite(j,r,'excavate')
+  if(p.kind==='probe')return beginSite(j,r,'sample')
   j.phase='assemble'
  }
  if(j.phase==='assemble'){
   if(!arm(b.seconds))return
-  if(p.kind==='driver'){
+  if(j.gun)return beginSite(j,r,'weld')
+  if(j.dig?.back)return beginSite(j,r,'backfill')
+  j.phase='handover'
+ }
+ if(j.phase==='handover'){
+  if(p.kind==='probe'){
+   const {bearing,hard}=rock(w,{x:p.x,y:p.y,depth:2,support:false})
+   ;(w.bores??=[]).push({x:p.x,y:p.y,bearing,hard,t:w.t})
+   j.returnProbe=true;r.load+=freight.earthBorer.mass
+  }else if(p.kind==='driver'){
    const job=w.driver.job
    job.installed=w.driver.length?0:130
    job.stored=j.kg-job.installed
    loadTrain(w.driver)
    if(j.pairs)job.pairs=j.pairs
+  }else if(p.kind==='deliverSeals'){
+   const h=w.habitats.find(a=>a.x===p.x&&a.y===p.y)
+   h.blanks=1
   }else if(p.kind==='resupplyPatch'){
    const h=w.habitats.find(a=>a.x===p.x&&a.y===p.y)
    h.patch=true
@@ -250,6 +289,12 @@ export function townArm(w,r,seconds,send,event){
   else{
    const h=finishHabitat(w,p)
    h.local=j.local
+   if(j.gun){r.load+=j.gun;j.returnGun=true}
+   if(h.shell)h.siteKWh=j.siteKWh||0
+   if(j.dig){
+    h.borerWear=j.wear;h.excavated=j.excavated;h.muck=j.sent;h.replaced=j.dig.back
+    h.hauls=j.hauls||0;h.outlet=j.outlet
+   }
   }
   serviceTravel(w,'builder'+j.who,2)
   j.installed+=b.kg

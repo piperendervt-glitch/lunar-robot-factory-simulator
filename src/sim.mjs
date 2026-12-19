@@ -12,11 +12,14 @@ import {scheduleMaintenance,cancelMaintenance,dispatchMaintenance,maintenanceInt
  unloadTools,towResistance,pullTow} from './maintenance.mjs'
 import {configure} from './power.mjs'
 import {chipState,receiveChip,stockStep} from './chip-store.mjs'
+import {computeOrder,solveOrder,returnLeg} from './compute-orders.mjs'
+import {offloadInterval,offloadStep} from './offload.mjs'
 import {driverCommand,driverInterval,driverStep} from './driver.mjs'
 import {spaceportCommand,spaceportMass,railPickup,dispatchFlights,registerSlot} from './spaceport.mjs'
 import {townBlocked} from './town-space.mjs'
 import {buildingInterference,deckGround,onDeck} from './building-space.mjs'
 import {townArm,startTown,saveBlueprint} from './town.mjs'
+import {siteRunning,siteInterval,siteStep} from './site-work.mjs'
 import {architectureStep} from './architecture.mjs'
 import {newCrew} from './crew.mjs'
 import {localDesk,crewControl,residentInterval,residentStep} from './residency.mjs'
@@ -43,7 +46,7 @@ import {economy} from './economy.mjs'
 import {filmOffset} from './solar.mjs'
 import {terrainState,ground,terrainDelta,impactGround,inField,stiffness,tread,excavate,strip,push,depthNeeded,SCALE} from './terrain.mjs'
 import {GEO_SEED,cutOre,mixOre} from './geology.mjs'
-import {metalState,metalPayload,metalInterval,metalStep,metalCommand} from './metallurgy.mjs'
+import {metalState,metalPayload,metalInterval,metalStep,metalCommand,metalMass} from './metallurgy.mjs'
 import {lockedOpen,switchStep,switchInterval,switchCommand,relayCommand} from './switchboard.mjs'
 import {inductive,readPosition,options,role} from './machines.mjs'
 import {machineInterval,machineTick,roverActive} from './machine-duty.mjs'
@@ -74,7 +77,7 @@ export const cell=(w,id)=>w.cells.find(c=>c.id===id)
 export const count=(w,k)=>w.cells.filter(c=>c.k===k).length
 const site=(w,x,y)=>({x,y,id:w.uid++,m:PLANT.site})
 const starter=()=>({x:0,y:0,z:1.18,h:1,id:0,k:'',cost:0,feet:0})
-export const SAVE_VERSION=27
+export const SAVE_VERSION=28
 export function init({tier,items,seed=GEO_SEED,realism:settings}=presets.standard){
  const flags=realism(settings?.preset,settings)
  const q=firstQuote(tier,items,flags)
@@ -133,7 +136,7 @@ export function restorePower(w){
    b.economy.contracts={...w.economy.contracts}
   }
  }
- if(w.v===26){
+ if(w.v===26||w.v===27){
   w.v=SAVE_VERSION
   const defaults=economy(w.realism)
   for(const b of [w,w.downlink?.report,...w.downlink?.queue.map(p=>p.body)||[]])if(b){
@@ -248,8 +251,10 @@ function weights(w,extra){
   w.packedFeed-initial.feed+(w.cores-initial.core)*freight.core.mass+(w.ties-initial.tie)*TIE.mass+
   w.spares-w.equipment.parts*freight.parts.mass-initial.spares*freight.spares.mass
  const tools=w.maintenance?.active
+ if(w.offload?.cards)cargoMass+=w.offload.cards.filter(Boolean).length*freight.processor.mass
+ if(w.metal?.thermostat)cargoMass+=metalMass.relayFe
  if(tools?.reserved)cargoMass+=tools.packed+tools.cores*freight.core.mass+tools.spares+(tools.tin?freight[tools.tin.key].mass:0)
- if(w.lineWork?.town)cargoMass+=w.lineWork.onDeck
+ if(w.lineWork?.town)cargoMass+=w.lineWork.onDeck-(w.lineWork.gunAway?w.lineWork.gun:0)
  for(const [id,x] of [['core',-3.29],['rack',-3.44]]){
   const kg=w.health?.[id]?.shield
   if(kg)add(null,kg,x,-1.5,1.35)
@@ -1795,11 +1800,11 @@ function moving(w,keys,sampled){
  if(w.order&&(w.order.left<=7||w.t-w.order.departure<7)||guestMotion(w))return true
  // A scheduled stop or fully shed drive can wait on a weather sample.
  // Retest on the next sample, including the first tick after sunrise.
- const bus=sampled||(w.grid<1||w.aiAuto||w.rovers.some(r=>r.kwh===0)?w.span?.rates||rates(w):null)
+ const bus=sampled||(w.grid<1||w.aiAuto||w.offload?.mode||w.rovers.some(r=>r.kwh===0)?w.span?.rates||rates(w):null)
  const live=id=>!w.health&&!w.metal?.proven?.lBuilder&&!w.metal?.proven?.lRover||available(w,id)
  return !!(j?.p>=1&&!j.stuck&&live('builder'+j.who)&&live('core')&&scheduled(w,'builder'+j.who)&&(!bus||bus.builder)||
   w.rovers.some((r,i)=>!r.serviced&&(r.service!=='maintenance'||r.goal)&&
-   !r.waitDock&&!r.recharging&&!r.unloading&&!(r.service==='line'&&!r.goal&&(w.lineWork?.phase==='print'||!scheduled(w,'builder'+w.lineWork.who)&&r.watts===60))&&
+   !r.waitDock&&!r.recharging&&!r.unloading&&!(r.service==='line'&&!r.goal&&(w.lineWork?.phase==='print'||siteRunning(w.lineWork)||!scheduled(w,'builder'+w.lineWork.who)&&r.watts===60))&&
    (!(r.dig&&r.stroke!=null)||!i&&!r.service&&!w.aiAuto&&(keys[0]||keys[1]))&&
    live('rover'+i)&&scheduled(w,'rover'+i)&&(!bus||bus.rovers[i]&&(i||!w.aiAuto||bus.ai))&&
    (!i&&(keys[0]||keys[1])||r.service&&!r.stalled||r.v||r.w||r.pull||r.hold||r.ramp||r.loading||r.installing||r.goal||r.dig||r.grade||r.grip||
@@ -1858,6 +1863,7 @@ function interval(w,start,fast,forecast=false){
   gridInterval(w,s,until)
   if(!forecast&&w.lines?.length)lineInterval(w,s,until)
   if(!forecast)lineFurnace(w,s,until)
+  if(!forecast)siteInterval(w,s,until)
   if(!forecast&&w.driver)driverInterval(w,s,until)
   if(!forecast){
    habitatInterval(w,s,until)
@@ -1866,6 +1872,7 @@ function interval(w,start,fast,forecast=false){
   if(!forecast&&w.radio)radioInterval(w,s,until,ticks)
   if(!forecast){s.day=w.sun.vis>0;serviceInterval(w,s,until);reactorInterval(w,s);maintenanceInterval(w,s,until)}
   if(!forecast&&w.health)reliabilityInterval(w,s,until)
+  if(!forecast&&w.offload)offloadInterval(w,s,until)
   if(!forecast)machineInterval(w,s,until)
   if(w.realism?.battery||w.realism?.excavate||w.realism?.arm){
    s.mobile=w.rovers.map((a,i)=>stationaryWork(w,a,!i&&w.aiAuto&&!r.ai&&!plugged(a)?0:r.rovers[i],r.lights.rovers[i],until,forecast))
@@ -1884,7 +1891,7 @@ function interval(w,start,fast,forecast=false){
   }
   industryInterval(w,s,until)
   metalInterval(w,s,until)
-  if(w.metal.regulator||w.metal.interlock)switchInterval(w,s,until)
+  if(w.metal.regulator||w.metal.interlock||w.metal.thermostat)switchInterval(w,s,until)
   if(w.order?.left>7)until(w.order.left-7)
   if(!forecast&&((w.progress===1||w.metal.ready?.id==='lRover')&&bayFree(w)||
    w.metal.ready?.id==='lBuilder'&&!w.jobs.length&&!w.lineWork&&!w.maintenance?.active&&w.pilot?.kind!=='builder'&&!w.lost.length))ticks=1
@@ -1920,7 +1927,7 @@ function plant(w,s,dt,end){
   w.feed+=(s.raw-w.raw)*PLANT.yield
  }
  const gas=metalStep(w,s,dt,end)
- if(w.metal.regulator||w.metal.interlock)switchStep(w,s,dt,end)
+ if(w.metal.regulator||w.metal.interlock||w.metal.thermostat)switchStep(w,s,dt,end)
  if(end&&s.metal?.job){
   if(!w.metal.job||abs(metalPayload(w.metal)-w.fixedMetal)>=1)w.fixedRev=-1
   if(!w.metal.job)event(w,'metalDone')
@@ -1930,6 +1937,7 @@ function plant(w,s,dt,end){
  gridStep(w,s,dt,end)
  sinterLine(w,s,dt,end)
  lineStep(w,s,dt,end)
+ siteStep(w,s,dt,end)
  if(end&&abs(w.water+w.oxygen+w.hydrogen+winterMass(w)+spaceportMass(w)-(w.fixedCryo||0))>=1)w.fixedRev=-1
  if(end&&w.realism.structure&&w.cells.length>1&&
   (abs(w.temp-w.fixedTemp)>=1||abs(skinTemperature(w)-w.fixedSkin)>=1))w.fixedRev=-1
@@ -2053,6 +2061,7 @@ export function advanceTicks(w,ticks,controls=[0,0],stop){
  while(used<ticks){
   const keys=w.radio&&!w.tip&&!localDesk(w)?radioSteer(w,controls):controls
   if(!w.tip&&w.maintenance)dispatchMaintenance(w)
+  if(!w.tip&&w.offload?.trip)returnLeg(w,go,event)
   if(!w.tip&&w.port?.timetable)dispatchFlights(w,order)
   if(!w.tip&&w.landers.length)dispatchFreight(w)
   let fast=moving(w,keys)
@@ -2072,6 +2081,7 @@ export function advanceTicks(w,ticks,controls=[0,0],stop){
   if(w.health&&!w.tip)beginReliability(w,s)
   integrate(w,s,tick,keys)
   if(w.health&&!w.tip)finishReliability(w,s)
+  if(!w.tip&&s.offload)offloadStep(w,s,tick,solveOrder,event)
   if(w.chipStore&&tick===s.end&&tick%1800===0)stockStep(w)
   if(tick===s.end&&w.buildings?.length)architectureStep(w,(tick-s.start)/30,event)
   if(w.maintenance?.active&&!w.tip)maintenanceTick(w,s,(tick-s.start)/30,tick===s.end)
@@ -2105,10 +2115,12 @@ export function executeCommand(w,{cmd,args,rover}){
  if(r?.remote&&(['auto','camera','stop','return'].includes(cmd)||cmd==='retry'&&!rover||
     ['grade','target'].includes(cmd)&&!a))return 'busy'
  switch(cmd){
+  case 'offload':return computeOrder(w,a,b,go)
   case 'target':return target(w,...args)?'':'blocked'
   case 'return':return deposit(w,0)||target(w,0,'dock')?'':'blocked'
   case 'stop':
    if(!r||r.service||r.ramp||r.loading||r.installing||r.unloading||r.freight)return 'busy'
+   if(w.offload?.rover===0)delete w.offload.trip
    r.goal=r.path=r.grade=null;r.dig=0;delete r.stroke;break
   case 'grade':return grade(w,...args)
   case 'retry':retry(w,rover);break

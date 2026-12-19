@@ -10,8 +10,11 @@ import {flareNotice} from '../src/safety.mjs'
 import {HAB_DAY as D} from '../src/habitat-physics.mjs'
 
 const preset=process.argv[2]||'intro'
+const seed=Number(process.argv[3]??554),batch=process.argv[3]!=null
+const comparison=process.argv.includes('--compare')?[]:null
+assert.ok(Number.isSafeInteger(seed)&&seed>=0)
 assert.ok(['intro','standard','realistic'].includes(preset))
-const w=init({tier:'heavy',seed:554,items:{reactor:1,battery:1,rover:1,spares:1,earthWater:2,tank:1},realism:{preset}})
+const w=init({tier:'heavy',seed,items:{reactor:1,battery:1,rover:1,spares:1,earthWater:2,tank:1},realism:{preset}})
 // As with the town tests, dispatch is at receipt. No override of radiation,
 // Earth outages, the real seed, stocks or power after pre-commissioning.
 const issue=(cmd,...args)=>{
@@ -44,7 +47,8 @@ const flights=[],operations={storms:0,cartridges:0,inspections:0},before=w.credi
 function launch(){
  const q=crewQuote(w)
  const r=readiness(w,{...q,count:4,days:98})
- console.log(preset,'book',w.t/D,w.credits,q.err,q.capacity,r.checks)
+ if(!batch)console.log(preset,'book',w.t/D,w.credits,q.err,q.capacity,r.checks)
+ else console.log(preset,seed,'book',flights.length+1,Math.round(w.t/D))
  assert.equal(q.err,'')
  flights.push({booked:w.t,arrival:q.arrival,kg:q.kg,cargo:q.cargo,cost:q.cost,x:q.x,y:q.y})
  issue('crew','book')
@@ -59,9 +63,33 @@ const inspection=()=>w.habitats.some(h=>h.wear>=.5)
 const evaDue=()=>w.accounts.paid.sheltered&&!w.crew.replacements
 const due=()=>!w.crew.flight&&!w.crew.transfer&&w.t>=w.crew.ship.arrived+83*D
 const stop=()=>w.crew.permanent>=365*D||notice()||backup()||inspection()||evaDue()||due()
+// Fork a real warning, changing only the operator's decision. Each branch
+// starts with exactly the same inventory, ground, weather and service state.
+function response(delay){
+ const a=structuredClone(w),last=a.history.length
+ const people=a.crew.people
+ const room=a.habitats.find(h=>h.id===refuge)
+ let peak=room.kelvin,arrived=null
+ function monitor(){
+  peak=Math.max(peak,room.kelvin)
+  if(arrived===null&&a.crew.sheltering)arrived=a.t-w.t
+  return !flareNotice(a)
+ }
+ if(delay!==null){
+  advanceTicks(a,delay*30,undefined,monitor)
+  assert.equal(executeCommand(a,{cmd:'crew',args:['shelter',refuge]}),'')
+ }
+ advanceTicks(a,6000*30,undefined,monitor)
+ assert.equal(flareNotice(a),null)
+ assert.equal(a.crew.reports.length,0)
+ const dose=Math.max(...a.crew.people.map((p,i)=>p.dose-people[i].dose))
+ const hot=a.history.slice(last).some(e=>e.type==='crewWarning'&&e.detail==='temperature')
+ return {delay,arrived,peak,dose,hot,throughout:a.crew.refugeSeconds>=3600}
+}
 while(w.crew.permanent<365*D){
  until(stop,target-w.t+60)
  if(notice()){
+  if(comparison)comparison.push({t:w.t,now:response(0),later:response(1500),stay:response(null)})
   issue('crew','shelter',refuge)
   until(()=>!w.crew.transfer,300)
   until(()=>!flareNotice(w),6000)
@@ -100,6 +128,15 @@ const data={preset,seed:w.seed,start,end:w.t,flights,contracts,operations,perman
  before,paid:c.paid,research:c.research,credits:w.credits,trust:c.trust,replacements:c.replacements,
  consumed:{oxygen:c.breathed,food:c.eaten,recovered:c.recovered,wasteWater:c.wasteWater},
  crews:[...c.returned.map(r=>r.people),c.people].map(group=>group.map(({name,dose,health})=>({name,dose,health})))}
-mkdirSync('logs/crew28',{recursive:true})
-writeFileSync('logs/crew28/'+preset+'-year.json',JSON.stringify(data,null,2)+'\n')
-console.log('PASS',preset,'continuous year',w.t,c.permanent,w.credits,c.research,operations,contracts)
+const dir=batch?'logs/crew30':'logs/crew28'
+mkdirSync(dir,{recursive:true})
+if(batch){
+ data.events=w.history.filter(a=>['meteor','upset','failure','wearWarning','crewWarning','crewReport'].includes(a.type))
+ data.contracts=Object.fromEntries(Object.entries(contracts).map(([k,v])=>[k,v?.cr]))
+}
+const name=dir+'/'+preset+'-'+(batch?seed:'year')
+if(comparison){
+ assert.ok(comparison.every(row=>row.now.throughout&&row.later.throughout))
+ writeFileSync(name+'-thermal.json',JSON.stringify(comparison,null,2)+'\n')
+}else writeFileSync(name+'.json',JSON.stringify(data,null,2)+'\n')
+console.log('PASS',preset,seed,'continuous year',w.t,c.permanent,w.credits,c.research,operations)

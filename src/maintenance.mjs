@@ -19,9 +19,10 @@ import {machineSpeed} from './machine-duty.mjs'
 import {record} from './incidents.mjs'
 import {townCargo} from './town-cargo.mjs'
 import {takeChip,useChip} from './chip-store.mjs'
+import {consumeChip,installCard} from './offload.mjs'
 
 // Numbers of standard 2.4 m strokes at the selected handling speed.
-export const actions={inspect:1,clean:2,repair:6,replace:4,cartridge:5,forge:4,local:4,calibrate:3,tow:2,salvage:6,shield:3}
+export const actions={inspect:1,clean:2,repair:6,replace:4,cartridge:5,decision:5,forge:4,local:4,calibrate:3,tow:2,salvage:6,shield:3}
 export const cartridgeFor=part=>part==='board'?'processor':['drive','grip','tracker','joints'].includes(part)?'precision':null
 const mass={wheels:8,bearings:2,drive:6,joints:4,blade:2,seals:1,rail:6,grip:3,
  mesh:4,lining:8,tracker:3,board:2,surface:4}
@@ -121,7 +122,10 @@ function check(w,j){
  const {target,actor,action,part}=j,h=w.health?.[target]
  if(w.tip)return 'down'
  if(w.crew?.eva?.task?.target===target)return 'busy'
- if(action==='calibrate'){
+ if(action==='decision'){
+  if(target!=='core'||!['field','cache'].includes(part))return 'invalid'
+  if(!w.chipStore.dock.some(p=>p.key==='processor'))return 'spares'
+ }else if(action==='calibrate'){
   if(typeof target!=='string'||!canCalibrate(installed(w,target)))return 'invalid'
  }else if(action==='local'){
   if(!localTargets(w,part).includes(target))return 'invalid'
@@ -175,14 +179,14 @@ function check(w,j){
 export function maintenanceQuote(w,job){
  const {action,part,target}=job
  const cores=Number(action==='replace'&&part==='board'&&(target==='rack'||target==='core'))
- const cartridge=action==='cartridge'&&cartridgeFor(part)
- const spares=cartridge?mass[part]-townCargo[cartridge][0]:action==='repair'?1:action==='replace'&&!cores?mass[part]||0:0
+ const cartridge=action==='decision'?'processor':action==='cartridge'&&cartridgeFor(part)
+ const spares=action==='decision'?0:cartridge?mass[part]-townCargo[cartridge][0]:action==='repair'?1:action==='replace'&&!cores?mass[part]||0:0
  const feed=action==='forge'?mass[part]||0:0
  const soil=action==='shield'?SOIL_BAG:0
  const machine=action==='local'&&typeof target==='string'&&installed(w,target)
  const count=machine?exchangeCount(machine,part):1
  const localKg=action==='local'?(metalMass[part]||vitaminMass[part]||0)*count:0
- const strokes=(actions[action]||0)+Number(!!(spares||cores||feed||soil||localKg)||action==='salvage')
+ const strokes=(actions[action]||0)+Number(!!(spares||cores||feed||soil||localKg||cartridge)||action==='salvage')
  const seconds=hand(w)*strokes+feed*E_SINTER/(1000*PLANT.print)
  const quote={spares,cores,feed,soil,seconds,...(machine&&sensorRepair(machine,part)?{sensorRepair:true}:{}),...(localKg?{localKg,count}:{})}
  if(cartridge)quote.cartridge=cartridge
@@ -357,7 +361,7 @@ function finish(w,j){
 }
 function perform(w,j,a){
  const {action,target,part}=j,h=w.health?.[target],b=rover(w,target)
- if((!h&&action!=='local'&&action!=='calibrate')||!access(w,target,a||shoulder(w,j.actor)))return abort(w,j,'unavailable')
+ if((!h&&!['local','calibrate','decision'].includes(action))||!access(w,target,a||shoulder(w,j.actor)))return abort(w,j,'unavailable')
  // A tow physically changes the site. A partly dug bucket cannot continue
  // at a different coordinate. Retain everything already in the bin.
  if(action==='tow'||action==='salvage'){
@@ -379,6 +383,15 @@ function perform(w,j,a){
    return
   }
   w.spares+=RECOVERY;w.maintenance.recovered+=RECOVERY
+ }else if(action==='decision'){
+  const slot=part==='cache'?1:0
+  if(w.offload?.cards?.[slot]){
+   const {x,y}=j.point
+   w.maintenance.scrap.push({x,y,z:ground(x,y,w),kg:massOf(j),target,part,t:w.t})
+  }
+  installCard(w,slot,j.tin)
+  useChip(w,j.tin)
+  if(a){a.load=0;delete a.tools}
  }else if(action==='calibrate'){
   const machine=installed(w,target)
   if(!canCalibrate(machine))return abort(w,j,'unavailable')
@@ -392,6 +405,7 @@ function perform(w,j,a){
  }else if(action==='local'){
   const machine=installed(w,target)
   if(machine){
+   if(part==='chip')consumeChip(w,part,j.count)
    exchange(machine,part,!!j.sensorRepair)
    if(j.motorCores)fitCores(machine,j.motorCores)
    if(j.element)replaceElement(machine,part,j.element)

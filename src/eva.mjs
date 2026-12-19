@@ -129,7 +129,7 @@ export function evaCommand(w,action,value){
   if(!entry||!stepSite(w,entry,entry.x,entry.y))return 'blocked'
   const err=habitatCommand(w,h.id,'outer',true)
   if(err)return err
-  e.phase='exit';e.left=6
+  e.phase='exit';e.left=6+(h.method?(h.surface-h.z)/.15:0)
   return ''
  }
  if(e.phase!=='outside')return 'state'
@@ -247,7 +247,7 @@ function outside(w,e,dt){
   if(!q||metres(e,q)>.21||Math.abs(e.z-q.z)>.25)return stop(w,e,'range')
   const err=habitatCommand(w,h.id,'outer',true)
   if(err)return stop(w,e,err)
-  e.phase='enter';e.auto='';e.left=6;e.backtrack=0
+  e.phase='enter';e.auto='';e.left=6+(h.method?(h.surface-h.z)/.15:0);e.backtrack=0
  }else{
   const action=e.auto==='replace'&&!e.part?'pickup':e.auto
   const err=startWork(w,e,action,e.choice)

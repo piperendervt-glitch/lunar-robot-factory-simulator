@@ -100,7 +100,7 @@ export const contracts=[
  {id:'stockpile',label:['Store chips under regolith','遮蔽つき倉庫に計算チップを備蓄する'],
   done:w=>w.accounts.paid.hangar&&protectedStock(w)},
  {id:'airtight',label:['Pass a room leak test','膨張式モジュールの気密試験に合格する'],
-  done:w=>w.accounts.paid.stockpile&&w.habitats?.some(h=>h.kind==='pod'&&h.tested)},
+  done:w=>w.accounts.paid.stockpile&&w.habitats?.some(h=>h.kind==='pod'&&!h.shell&&h.tested)},
  {id:'town',label:['Link three rooms and a passage','3室と通路を連結する'],
   done:w=>w.accounts.paid.airtight&&w.habitats?.length>=4&&readiness(w).town},
  {id:'ready',label:['Clear the arrival checklist','受け入れ準備の全項目を満たす'],
@@ -118,7 +118,16 @@ export const contracts=[
  {id:'hydroReuse',label:['Refly on lunar hydrogen and oxygen','月産の水素・酸素で着陸機を再使用'],done:w=>w.port?.hydroReused>0},
  {id:'driverTest',label:['Run and recover a bucket on the first 100 m','最初の100 mで試射しバケットを回収'],done:w=>w.driver?.tested},
  {id:'ballistic',label:['Catch a delivery at least 10 km away','弾道輸送で10 km先へ届ける'],done:w=>w.driver?.delivered},
- {id:'orbital',label:['Launch at lunar orbital speed','周回速度で打ち出す'],done:w=>w.driver?.orbital}
+ {id:'orbital',label:['Launch at lunar orbital speed','周回速度で打ち出す'],done:w=>w.driver?.orbital},
+ {id:'proof',label:['Proof-test a lunar iron shell','月産金属殻の加圧試験に合格'],
+  done:w=>w.habitats?.some(h=>h.shell==='iron'&&h.proven)},
+ {id:'buried',label:['Transfer chips to a cut-and-cover store','埋め戻した地下倉庫にチップを搬入'],
+  done:w=>w.accounts.paid.proof&&w.chipStore?.vault.some(p=>p.key==='processor')&&
+   w.habitats.some(h=>h.method==='cut'&&h.use==='store'&&!h.broken&&h.replaced>0&&h.x===w.chipStore.x&&h.y===w.chipStore.y)},
+ {id:'deepYear',label:['House four in an adit for a year','横穴の地下居住区に4人が1年'],
+  done:w=>w.accounts.paid.buried&&w.crew?.deepStay>=365*86400},
+ {id:'division',label:['Ride out a link failure with three control layers','3層の分業で通信障害を乗り切る'],
+  done:w=>w.accounts.paid.deepYear&&w.offload?.survived>=w.accounts.paid.deepYear.t}
 ]
 export const contractIncome=w=>Object.values(w.accounts.paid).reduce((n,p)=>n+p.cr,0)
 

@@ -4,8 +4,12 @@ import {pack} from './assemblies.mjs'
 import {withDetail} from './mesh.mjs'
 import {drawMember,tins,staged,boom,sheave,belt,hook} from './town-hardware.mjs'
 import {drawHabitat,ports,foot} from './habitat-hardware.mjs'
+import {below,shaft,outerFace,openTrench,cutFaces,rise,shaftFrame,cutter} from './underground-view.mjs'
+import {weldAngle,weldHead,weldCart} from './rigid-view.mjs'
+import {glow} from './metal-view.mjs'
 
-const key=p=>[p.kind,p.x,p.y,p.z,p.rot,p.material,p.level,p.sand,p.broken,p.hole,p.bottom,p.window,p.feet,p.outer,p.approach].join(',')
+const key=p=>[p.kind,p.x,p.y,p.z,p.rot,p.material,p.level,p.sand,p.broken,p.hole,p.bottom,p.window,p.feet,p.outer,p.approach,
+ p.shell,p.method,p.depth,p.surface,p.support,p.use,p.proof>0,p.proven,p.entryFace,p.installing].join(',')
 const good=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Number.isFinite(p.z)
 const airlock=h=>['pod','tunnel','lock'].includes(h.kind)
 const clear=o=>{
@@ -32,6 +36,59 @@ const insert=(scene,metal,glass,near,fn)=>{
  else panes.dispose()
 }
 const newPaint=()=>new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
+
+// Sort the work-in-progress mesh once by the lowest vertex of each
+// triangle. Show the base first, then walls, then roof and upper fittings.
+function bottomUp(g){
+ const v=g.attributes.position
+ const order=Array.from({length:v.count/3},(_,i)=>3*i)
+ const lo=i=>Math.min(v.getZ(i),v.getZ(i+1),v.getZ(i+2))
+ order.sort((i,j)=>lo(i)-lo(j))
+ g.setIndex(order.flatMap(i=>[i,i+1,i+2]))
+}
+
+function drill(site,metal){
+ const frame=mesh(site,pack(shaftFrame),metal),bit=mesh(frame,pack(cutter),metal)
+ const line=mesh(frame,new T.CylinderGeometry(.026,.026,1,8),new T.MeshStandardMaterial({color:0x6c7e88}))
+ line.rotation.x=Math.PI/2
+ return {frame,pose(cut,job){
+  frame.visible=true
+  frame.position.set(cut.x,cut.y,cut.top)
+  bit.position.z=cut.bottom-cut.top
+  bit.rotation.z=job.excavated*.027
+  line.scale.y=.981-bit.position.z-.397
+  line.position.z=.981-line.scale.y/2
+ }}
+}
+
+function welding(site,metal){
+ const frame=group(site)
+ const head=mesh(frame,pack(weldHead),metal),cart=mesh(frame,pack(weldCart),metal)
+ const pool=mesh(frame,new T.SphereGeometry(.017,14,8),new T.MeshStandardMaterial(),false)
+ pool.scale.y=1.7
+ return {frame,pose(h,job){
+  const angle=weldAngle(job.q),turn=(h.rot||0)*Math.PI/2
+  frame.visible=true
+  frame.position.set(h.x,h.y,h.z)
+  head.visible=h.kind==='pod'
+  cart.visible=!head.visible
+  if(head.visible){
+   frame.rotation.set(0,0,angle)
+   pool.position.set(.856,-.017,2.569)
+  }else if(shaft(h)){
+   frame.rotation.set(-Math.PI/2,0,(h.entryFace??h.rot??0)*Math.PI/2,'ZXY')
+   frame.position.z+=.465+job.q*(rise(h)+1.331)
+   frame.translateX(.324);frame.translateZ(-.153)
+   pool.position.set(0,.019,.92)
+  }else{
+   frame.position.z+=1.1
+   frame.rotation.set(angle,0,turn,'ZXY')
+   pool.position.set(0,.021,.924)
+  }
+  pool.visible=job.siteKW>0
+  if(pool.visible)glow(pool.material,2150,.38*Math.min(1,job.siteKW/3))
+ }}
+}
 
 function hoist(scene,metal){
  const frame=group(scene),jib=mesh(frame,pack(boom),metal)
@@ -71,9 +128,9 @@ export function townView(scene,metal=newPaint(),gain=1){
  const fringe=new T.LineBasicMaterial({transparent:true,opacity:.57,depthWrite:false})
  const ruler=new T.LineBasicMaterial({color:new T.Color(0x73d5de).multiplyScalar(.64*gain),transparent:true,opacity:.49,depthWrite:false})
  const plots=new Map(),cranes=new Map(),preview=group(scene),vault=group(scene),site=group(scene)
- let last='',boxes='',parcel
+ let last='',boxes='',parcel,pit,welder,borer
  function plan(q,ground){
-  const pieces=q?.pieces||(q?.plan?[{...q.plan,z:q.z??q.plan.z}]:[])
+  const pieces=q?.pieces||(q?.plan?[{...q.plan,z:q.z??q.plan.z,surface:q.surface??q.plan.surface}]:[])
   const list=pieces.filter(good)
   const k=list.map(key).join('|')
   const colour=q?.err?'#ff613f':q?.stress>1||q?.buckling>1?'#ffb74b':'#3cebdd'
@@ -84,7 +141,7 @@ export function townView(scene,metal=newPaint(),gain=1){
   clear(preview)
   if(!list.length)return
   const shape=pack(()=>{
-   for(const p of list)if(airlock(p))drawHabitat({...p,inflate:1,rot:p.rot||0},[],false)
+   for(const p of list)if(airlock(p))drawHabitat({...p,inflate:1,rot:p.rot||0,face:p.entryFace??p.rot??0},[],false)
    else drawMember(p,false,false,true)
   })
   mesh(preview,shape,ghost,false)
@@ -107,6 +164,9 @@ export function townView(scene,metal=newPaint(),gain=1){
   occupants(w,eye,ground,firstPerson)
   plan(q,ground)
   const job=w?.lineWork?.town?w.lineWork:null,bay=job?.bays[0]
+  if(pit)pit.visible=false
+  if(welder)welder.frame.visible=false
+  if(borer)borer.frame.visible=false
   if(!w?.buildings?.length&&!w?.habitats?.length&&!plots.size&&!boxes&&!job&&!parcel)return
   const seen=new Set()
   function plot(tag){
@@ -139,10 +199,27 @@ export function townView(scene,metal=newPaint(),gain=1){
   // At unload, packages stay at the work site. Show only the members
   // whose assembly time has elapsed. Structural acceptance is at handover.
   if(parcel)parcel.visible=false
+  const cut=openTrench(job),build=job?.plan
+  if(cut){
+   pit??=mesh(site,pack(cutFaces),metal)
+   pit.visible=true
+   pit.position.set(cut.x,cut.y,cut.bottom)
+   pit.scale.z=cut.top-cut.bottom+.12
+   if(['excavate','fillSkip','muck','resumeDig'].includes(job.phase)){
+    borer??=drill(site,metal)
+    borer.pose(cut,job)
+   }
+  }
+  const assembling=bay&&build?.shell&&good(build)&&airlock(build)&&['assemble','weld','backfill','handover'].includes(job.phase)
+  if(assembling&&job.phase==='weld'){
+   welder??=welding(site,metal)
+   welder.pose(build,job)
+  }
   if(bay?.staged>0){
    const parts=bay.pieces||[]
    let remaining=bay.staged,seconds=job.phase==='assemble'?bay.seconds*job.q:0
-   let z=ground?.(bay.x,bay.y)??(parts[0]?.bottom||0)
+   let z=cut?.bottom??ground?.(bay.x,bay.y)??(parts[0]?.bottom||0)
+   if(assembling)remaining*=job.phase==='assemble'?1-job.q:0
    for(const p of parts){
     if(seconds<p.seconds)break
     seconds-=p.seconds;remaining-=p.kg
@@ -155,6 +232,10 @@ export function townView(scene,metal=newPaint(),gain=1){
     parcel.visible=true
     parcel.position.set(bay.x,bay.y,z)
     parcel.scale.setScalar(Math.max(.08,Math.min(1,Math.cbrt(remaining/340))))
+    if(cut&&borer?.frame.visible){
+     parcel.position.x+=.551;parcel.position.y+=.551
+     parcel.scale.multiplyScalar(.68)
+    }
    }
   }
   for(const id of seen){
@@ -166,17 +247,33 @@ export function townView(scene,metal=newPaint(),gain=1){
    insert(root,metal,glass,near,g=>{for(const p of list)drawMember(p,near,g)})
    Object.assign(a,{near,k})
   }
-  for(const h of w?.habitats||[]){
+  const visible=w?.habitats||[]
+  const pending=assembling&&!visible.some(h=>h.x===build.x&&h.y===build.y)
+  const frame=pending?{...build,rot:build.rot||0,id:'pending',doors:[],inflate:1,
+   installing:['assemble','weld'].includes(job.phase)}:null
+  for(const h of pending?[...visible,frame]:visible){
    const a=plot('h'+h.id),{root}=a,open=ports(h,w.habitats)
    const near=Math.hypot(h.x-eye.x,h.y-eye.y,h.z-(eye.z??0))<(a.near?30:25)
-   const k=key(h)+'/'+open.join()+'/'+(h.inflate>0)
+   const face=shaft(h)?outerFace(h,visible):h.rot
+   const c=w.chipStore,tins=c?.x===h.x&&c.y===h.y?c.vault?.length:0
+   const dial=h.shell==='iron'?Math.min(16,Math.round((h.pressure||0)/10)):0
+   const k=[key(h),open.join(),h.inflate>0,face,tins,dial].join('/')
    if(k!==a.k||a.near!==near){
     clear(root)
     root.position.set(h.x,h.y,h.z)
-    const part={...h,x:0,y:0,z:0,bottom:(h.bottom??h.z-.5)-h.z,feet:h.feet?.map(z=>z-h.z)}
+    const part={...h,x:0,y:0,z:0,bottom:(h.bottom??h.z-.1)-h.z,feet:h.feet?.map(z=>z-h.z),face,tins,dial,
+     surface:below(h)?h.surface-h.z:0}
     insert(root,metal,glass,near,g=>drawHabitat(part,open,near,g))
+    if(h===frame)for(const node of root.children)bottomUp(node.geometry)
     a.pad=mesh(root,pack(()=>foot(part,near)),metal)
     Object.assign(a,{near,k})
+   }
+   if(h===frame){
+    const f=job.phase==='assemble'?job.q:1
+    for(const node of root.children){
+     const g=node.geometry
+     g.setDrawRange(0,node===a.pad?Infinity:3*Math.floor(g.attributes.position.count*f/3))
+    }
    }
    root.scale.z=h.inflate>0?.267+.733*Math.min(1,h.inflate):1
    a.pad.scale.z=1/root.scale.z

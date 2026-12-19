@@ -360,8 +360,9 @@ function printer(root,{make,add,group3,pack,wirePrint}){
  const pool=add(head,new T.Mesh(new T.SphereGeometry(.0075,14,8),new T.MeshStandardMaterial()),0,0,.002)
  const glowAt=add(head,new T.PointLight(0xffffff,0,.42,2),0,-.01,.019)
  const cover=shield(root,make,0,.74,.792,.674)
- return (m,power)=>{
-  const active=m.job?.stage==='print',p=active?m.job.p:0
+ return (m,power,away)=>{
+  gun.visible=!away
+  const active=!away&&m.job?.stage==='print',p=active?m.job.p:0
   const id=active?m.job.id:'wheel'
   cover(swing(p/.025)*swing((1-p)/.06))
   const [x,y,z]=scan(id,clamp((p-.018)/.957))
@@ -582,7 +583,7 @@ export function metalWorks(api){
    panel?.(root.visible?installed?1:swing((p-.86)/.14):0)
    if(!root.visible)continue
    root.position.set(x,-1.937,1.641)
-   run(m,power)
+   run(m,power,id==='ebm'&&w.lineWork?.gunAway)
   }
  }
 }

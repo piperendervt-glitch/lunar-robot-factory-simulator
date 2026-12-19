@@ -14,7 +14,15 @@ Open **Build menu → Building** to place a hangar on the 1 m grid. Leave room a
 
 Under **Habitat**, place Earth-made rooms, passages and an airlock on 2 m centres. Choose the pressure before building. Close the hatches and start life support to inflate the rooms and test their seals. Add a supported roof over each bay and check the arrival list. Use **Walk in**, WASD and drag to explore, then press Esc to leave.
 
-Save version 26 imports a version 25 world on first use and leaves the original slot intact. Earlier versions do not migrate.
+### Lunar iron, underground rooms and Earth computing
+
+Choose **Lunar shell & underground** to compare imported fabric with a welded iron shell. Make sheet on the Moon and import hatches, seals and any windows. Preheat with the inlet closed, admit gas and check for leaks. A separate proof test uses extra gas at 125% of nominal pressure.
+
+For a buried store choose **Cut and cover**. Transfer chips under **Operations**. For a horizontal gallery, start with an airlock on a slope. Check the roof load, choose whether to drill a pilot bore or install shoring, then extend uphill at the same floor level. Keep the surface radiator supplied. The checklist for stays over 30 days recommends 2 m of cover or underground quarters.
+
+Under **Operations → Three control layers**, fit chips, request a plan and decide whether to cache it on the Moon. One chip saves imports but pauses the procedure during a blackout. Two keep the accepted plan running. [Test records and images](logs/deep30/index.html) are in Japanese.
+
+Save version 28 can import a version 25, 26 or 27 world and leaves the original slot intact.
 
 ### Residents, investigations and spacewalks
 
@@ -149,7 +157,7 @@ To see the Magellanic Clouds, press **V** after landing, select **Cold trap**, t
 
 At 1× everything runs in real time. The elapsed clock and countdowns always show time at 1×. Estimates before a job assume rated power. Countdown estimates change with the available power and cooling. Moving machinery can limit fast-forward speed, and the display shows when this happens. If a collector gets stuck, open **More** to retry.
 
-Drive shows speed, wheel slip, sinkage and drive power. Switch shadows off for lower GPU cost. The current mission is saved in this browser when local storage is available. Save format 24 includes work on each route, loads in transit, transfer bins, pipe contents, temperatures and line faults. It also records core batches, component wear, calibration, connections, slag composition, glass temperature, consumables, panel and mirror wear, generator breakers and aiming. It retains lunar metals, thermal history, work in progress, fitted parts and cable extensions. It preserves control packets, observations, prediction errors, onboard stops, the mission, lights, selected rover camera, part condition, service orders, radio queue and event history. Older saves remain in their original storage and cannot be loaded by this version. Keep the same path and browser to resume on the Moon. Choose **Settings → Save & pause** before closing the tab. The simulation stops when the tab is hidden. There is no account, analytics, remote hardware connection or automatic upload.
+Drive shows speed, wheel slip, sinkage and drive power. Switch shadows off for lower GPU cost. The current mission is saved in this browser when local storage is available. Save format 28 includes work on each route, loads in transit, transfer bins, pipe contents, temperatures and line faults. It also records core batches, component wear, calibration, connections, slag composition, glass temperature, consumables, panel and mirror wear, generator breakers and aiming. It retains lunar metals, thermal history, work in progress, fitted parts and cable extensions. It preserves control packets, observations, prediction errors, onboard stops, the mission, lights, selected rover camera, part condition, service orders, radio queue and event history. Versions before 25 remain in their original slots and cannot be loaded. Keep the same path and browser to resume on the Moon. Choose **Settings → Save & pause** before closing the tab. The simulation stops when the tab is hidden. There is no account, analytics, remote hardware connection or automatic upload.
 
 ### Development
 

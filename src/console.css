@@ -66,11 +66,24 @@ kbd{font:700 12px var(--mono);border:1px solid #526576;border-radius:4px;padding
 .opsSummary{line-height:1.7;background:#152938;border-left:2px solid var(--gold);padding:8px 14px}
 .opsGroups,.opsLinks,.opsGroups .financeNav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:0}
 .opsGroups{gap:16px 24px;margin:16px 0}
+#compute30{border-block:1px solid var(--line);margin:12px 0;padding:4px 0 8px}
+#compute30>summary{font-weight:600;letter-spacing:.03em}
+#compute30 .layer30,#compute30 .split30{display:grid;gap:12px;grid-template-columns:repeat(3,minmax(0,1fr))}
+#compute30 .layer30 span{background:#162b39;border-left:2px solid var(--ice);padding:8px 10px}
+#compute30 .layer30 span>*{display:block;line-height:1.6}
+#compute30 .split30{grid-template-columns:1fr 1fr;gap:22px;margin-bottom:8px}
+#compute30 .flex{gap:5px;margin:6px 0}
+#compute30 button,#compute30 select{font-size:13px;padding:7px 10px;white-space:normal}
+#compute30 .opsLinks button{display:block;text-align:left;margin-bottom:3px}
+#compute30 .opsLinks small{display:block;font-weight:400;margin-top:2px}
+#compute30 p{margin:6px 0;font-size:13px}
+#compute30 .split30 h3{margin:10px 0 4px;font-size:14px}
+@media(max-width:760px){#compute30 .layer30,#compute30 .split30{grid-template-columns:1fr;gap:5px}}
 .opsGroups>section{border-top:1px solid var(--line)}
 #modal .modal .opsGroups h3{font-size:14px;color:var(--ice);margin:10px 0}
 #modal .opsGroups button{white-space:normal;text-align:left;justify-content:flex-start;padding:8px 11px;min-height:42px}
 #modal .opsGroups .grid button:has(small){align-items:flex-start}
-@media(max-width:800px){.opsGroups{grid-template-columns:1fr}}
+@media(max-width:800px){.opsGroups{grid-template-columns:minmax(0,1fr)}}
 #modal .modal h3{font-size:16px;margin:16px 0 8px}
 #modal .modal summary,#inspect summary{padding:8px 0;color:var(--ice);cursor:pointer}
 #modal .modal dt{font-weight:bold;color:var(--ice)}
