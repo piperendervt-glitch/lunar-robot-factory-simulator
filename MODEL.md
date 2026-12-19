@@ -1,6 +1,6 @@
 # World model, rules and evidence
 
-Version 0.10 is built world first. `src/physics.mjs` is a small simulation of the place: where the Sun and Earth are, how warm the ground is, how a wheel grips regolith, what a footing or a joint carries, what it costs in energy to sinter a kilogram. It knows nothing about scores or unlocks. `src/sim.mjs` is the game: it owns the robots, the factory and the tutorial, and wherever it can it asks the world layer instead of using a tuned timer or a unit count. `src/solar.mjs` traces light in deck coordinates. `src/power.mjs` builds the electrical loads and the thermal links. `src/view.mjs` draws the result.
+Version 0.10 is built world first. `src/physics.mjs` is a small simulation of the place: where the Sun and Earth are, how warm the ground is, how a wheel grips regolith, what a footing or a joint carries, what it costs in energy to sinter a kilogram. It knows nothing about scores or unlocks. `src/sim.mjs` is the game: it owns the robots, the factory and the tutorial, and wherever it can it asks the world layer instead of using a tuned timer or a unit count. `src/solar.mjs` traces light in deck coordinates. `src/power.mjs` builds the electrical loads and the thermal links. `src/masonry.mjs` handles section mass, tolerances and assembly work. `src/structure.mjs` resolves forces, moments, temperatures and failure. `src/view.mjs` draws the result.
 
 The world layer uses SI units. Every expected number in `tests/physics.mjs` is worked out by hand in a comment next to the check.
 
@@ -8,7 +8,7 @@ This is still a game. A good score is no evidence that an engineering design wor
 
 ## One clock
 
-After the 85-second opening, `w.t` is elapsed time in seconds on a 30 Hz grid. At 1× a real second advances everything by one second. The Sun, Earth, heat, electricity, factory, cargo and moving bodies all use this time. The display offers 1×, 10×, 100×, 1,000× and 10,000× and pause. A multiplier only requests a number of ticks from `advanceTicks`. Save format 14 adds terrain pressure and graded strips on an expanded grid, cargo routing, ice and water, plume fronts and surface damage, worksites, cable progress and accumulated dose. It also records the original plan, realism settings, the launch-time economy and score adjustments, installed hardware, partially delivered sets, material provenance, inventories, contracts, service history, transactions, the current world and any unfinished integration interval. Loading a v14 world bypasses the planner and opening. The game ignores older saves and resumes at 1×.
+After the 85-second opening, `w.t` is elapsed time in seconds on a 30 Hz grid. At 1× a real second advances everything by one second. The Sun, Earth, heat, electricity, factory, cargo and moving bodies all use this time. The display offers 1×, 10×, 100×, 1,000× and 10,000× and pause. A multiplier only requests a number of ticks from `advanceTicks`. Save format 15 adds sections, keyed faces, firing batches, temperature at installation, fitting progress, tie rods and fracture state. It retains terrain pressure and graded strips on an expanded grid, cargo routing, ice and water, plume fronts and surface damage, worksites, cable progress and accumulated dose. It also records the original plan, realism settings, the launch-time economy and score adjustments, installed hardware, partially delivered sets, material provenance, inventories, contracts, service history, transactions, the current world and any unfinished integration interval. Loading a v15 world bypasses the planner and opening. The game ignores older saves and resumes at 1×.
 
 | Work | Basis | World time at rated power |
 |---|---|---|
@@ -32,7 +32,8 @@ The HUD quotes the selected job at rated power before commitment. During work it
 | Remote sites | Near cargo proposal, onboard reactor | 500 m cargo and fission proposals | Same as Standard | Distances are editable. Intro omits reactor handling, cable losses and dose. All settings use the south pole and model landing damage. |
 | Travel and grading | Rim 1.5 m/s, yaw 1.8 rad/s, blade 0.15 m/s | 0.18 m/s, 0.30 rad/s, 0.03 m/s | Same as Standard | Assumptions within the request's centimetres to decimetres per second range. A 0.6 m effective turning radius approximates the wheel locations. |
 | Excavation | Continuous 20.25 kg/s before traction losses | 5 kg per 100 s | Same as Standard | Assumed wrist speed 0.03 m/s and effective path 3 m, consistent in order of magnitude with the request's several tonnes per day for RASSOR/IPEx. |
-| Handling and builder | Instant unloading, powered grip and installation 4 s each, rail 0.6 m/s, climb 0.15 m/s | Unload, grip and install 80 s each, rail 0.09 m/s, climb 0.03 m/s | Same as Standard | Assumed 2.4 m effective tool stroke, powered rail drive geared to three times wrist speed. |
+| Handling and builder | Instant unloading, powered grip and installation 4 s each, rail 0.6 m/s, climb 0.15 m/s | Unload, grip and position 80 s each, rail 0.09 m/s, climb 0.03 m/s | Same as Standard | Assumed 2.4 m effective tool stroke, powered rail drive geared to three times wrist speed. |
+| Structural members | Open frames, rated joints | Section and joint stresses, 2 s insertion, 22 s per keyed face, 41.89 s for optional ties | Same as Standard, with strength and tolerance scatter | See 依頼14 for the assumed sections, forces and assembly strokes. |
 | Sieve | 30 kJ/kg | 36 kJ/kg | Same as Standard | Assumption that one fifth of the feed passes the screen twice, with the same output fraction. |
 | Rover pack | Continuous bus power | Continuous bus power | 1.2 kWh onboard, 0.5 kW dock charger | Assume 6 kg of cells at the existing 200 Wh/kg inside the 180 kg chassis. Charging efficiency 90% is an assumption. |
 
@@ -54,9 +55,9 @@ These are engineering assumptions (仮定) based on the ranges supplied in the r
 | Collector back at dock after deployment | — | 94,527.03 | 110,930.73 |
 | First complete mining round trip | 20.67 | 98,693.07 | 115,096.77 |
 | First 100 kg feed ready | 4,020.67 | 103,493.07 | 119,896.77 |
-| First frame seated | 9,661.00 | 109,316.57 | 125,720.27 |
-| First local collector | 66,642.97 | 177,571.13 | 195,346.27 |
-| Both imported cores received | 332,107.07 | 449,636.20 | 467,568.43 |
+| First frame seated | 9,661.00 | 109,340.57 | 125,744.27 |
+| First local collector | 66,642.97 | 177,643.13 | 195,418.27 |
+| Both imported cores received | 332,107.07 | 449,708.20 | 467,639.60 |
 | Total soil delivered by 2,551,443 s, kg | 35,170 | 13,510 | 9,890 |
 | Feed still in stock, kg | 17,308 | 6,478 | 4,668 |
 
@@ -84,7 +85,7 @@ All three complete a small resupply and the powered night. The second collector 
 | Wheel on regolith | Bekker sinkage, Janosi-Hanamoto thrust from slip, compaction resistance, weight along the grade, 500 W drive limit. A 380 kg loaded rover sinks 17 mm, needs about 15 % slip on level ground and stalls near 15° of slope. | LRV design soil: n = 1, kc = 1.4 kN/m², kφ = 820 kN/m³, c = 170 Pa, φ = 35°, K = 1.8 cm (Lunar Sourcebook, ch. 9). Rover 180 kg, six rigid wheels 0.32 m × 0.144 m. | All wheels share the load equally. No grousers, lateral slip, tipping or rover-to-rover contact. Slope is sampled at one point. |
 | Excavation | A 0.6 m scoop cutting 0.15 m deep at 0.15 m/s moves 20 kg/s of 1500 kg/m³ soil. A full bin takes 9.9 s with sufficient traction. Mining removes material and grading redistributes it on one saved height field. | The same soil constants give 119 N cutting force. | See the ground model below for the scoop footprint and limits. |
 | Footings | Each loaded pad or integral sole is a compression-only Bekker spring. The rigid deck and lattice settle together. The support polygon governs overturning. | Forward and aft radii 0.254 and 0.29 m from the shoe geometry. Frame radius 0.085 m. Lander 1,280–4,200 kg on contact. | One sample per sole. Ground reactions are vertical. |
-| Joints | Sum signed moments of loads and soil reactions. A failed joint releases the branch if it has no surviving connection to the lander. | Frame mass 14 + 16 h kg. Joint rating 3.6 kN·m is an assumption. | One load path per frame at a time. No fragments. |
+| Intro joints | Sum signed moments of loads and soil reactions. A failed joint releases the branch if it has no surviving connection to the lander. | Frame mass 14 + 16 h kg. Joint rating 3.6 kN·m is an assumption. | One load path per frame at a time. No fragments. |
 | Rail carriage | Adhesion limits acceleration to 0.3 × 1.624 = 0.49 m/s² or the 60 N motor limit. Travel speeds are 0.6 m/s on rail and 0.15 m/s climbing. The leading axle stops at an impassable seam. | Assumed friction and motor. Tread, flange and wheelbase from the rendered carriage. | Graph routing with a separate outside climbing face. See crossing model below. |
 | Power pickup | Two shoes 0.25 m apart bridging a 0.074 m dead zone, checked every step. | Nominal geometry from the earlier concept. See the [bench study](validation/README.md). | No measured resistance, dust, arcing or bounce. |
 
@@ -130,11 +131,11 @@ The camera cuts, deployment sequence and tutorial lock are scripted. The prices 
 
 「詳細設定」の初期資金・収入・価格は現実度の金額を各1倍とし、0.10～3.00倍を0.05刻みで指定する。収入は契約・客機・酸素・計算、価格は基本構成・全品目・初便と補給の運賃および再使用値引きに一度ずつ掛ける。計算途中では丸めない。変更して出発すると得点の収支画面に「調整あり」と記録する。現実度の選び直しは個別設定を戻し、「倍率を戻す」は経済の倍率だけを戻す。質量、容積、推進剤、電力、作業時間、契約条件、月産比率の式には経済設定を使わない。
 
-保存版14に出発時の単価表・倍率と調整の有無を保存する。単価表のない過去の版13のデータを開発用の復元関数に渡す場合に限り、一律だった旧料金（現在の標準）を継続し、「旧料金」と表示する。ブラウザーでは版14だけを読み込む。支払済みの契約・注文は精算し直さない。
+保存版14から出発時の単価表・倍率と調整の有無を保存する。単価表のない過去の版13のデータを開発用の復元関数に渡す場合に限り、一律だった旧料金（現在の標準）を継続し、「旧料金」と表示する。ブラウザーでは版15だけを読み込む。支払済みの契約・注文は精算し直さない。
 
 ## 達成契約と月産比率（全現実度）
 
-段階は推奨順。資金と設備があれば先に後段を試せる。入門も共通で時間給、回収車ごとの反復ボーナス、He-3 採取・射出、地球送電の収入は廃止した。旧設備を電解槽やラックに無償転用せず、それぞれの機器を地球から輸送する。保存版13で資材の原産地、契約履歴、電池の状態を導入した。今回は遠隔地形、噴射、氷、水、炉と電線などを保存するため版14に変更した。旧版の自動変換は行わない。
+段階は推奨順。資金と設備があれば先に後段を試せる。入門も共通で時間給、回収車ごとの反復ボーナス、He-3 採取・射出、地球送電の収入は廃止した。旧設備を電解槽やラックに無償転用せず、それぞれの機器を地球から輸送する。保存版13で資材の原産地、契約履歴、電池の状態を導入した。版14で遠隔地形、噴射、氷、水、炉と電線などを、版15で施工済みの面、焼成ロット、補強材、破断状態などを加えた。旧版の自動変換は行わない。
 
 宇宙機関の月面配送・技術実証を想定する。依頼文にある CLPS 型の一括受注を参考に、実証ごとに数千万米ドル規模、小口案件はその一部と置いた**仮定**。既存の 1 Cr = 70 万米ドルを使い、実契約額との外部照合はしていない。世界が作業を終えた時点で、保存する契約 ID ごとに一度だけ支払う。最初の3件で標準と現実は205 Cr、入門は246 Cr。残額と合わせて下の中型便を手配できる。
 
@@ -193,12 +194,12 @@ The camera cuts, deployment sequence and tutorial lock are scripted. The prices 
 | 到達時刻（秒） | 入門 | 標準 | 現実 |
 |---|---:|---:|---:|
 | 標準構成・最初の契約 | 4020.7 | 103493.1 | 119896.8 |
-| 標準構成・中型便A発注 | 66643.0 | 177571.1 | 195346.3 |
-| 標準構成・中型便A搬入 | 332227.2 | 476335.7 | 499928.2 |
-| 標準構成・酸素50 kg販売 | 1040000.0 | 1180880.0 | 1204400.0 |
+| 標準構成・中型便A発注 | 66643.0 | 177643.1 | 195418.3 |
+| 標準構成・中型便A搬入 | 332227.2 | 476407.7 | 500000.2 |
+| 標準構成・酸素50 kg販売 | 1040000.0 | 1181000.0 | 1204460.0 |
 | 最小構成・大型便搬入 | 265832.3 | 362273.8 | 382045.1 |
 | 最小構成・最初の契約 | 269850.7 | 371196.0 | 390967.4 |
-| 最小構成・中型便A発注 | 357896.1 | 478963.2 | 502298.1 |
+| 最小構成・中型便A発注 | 357896.1 | 479000.1 | 502344.1 |
 | 最小構成・酸素50 kg販売 | 3239180.0 | 2971160.0 | 2964260.0 |
 
 **調整の根拠**。変更前に全モード共通の1,350 Crで同じ手順を試すと、標準構成は中型便Aの発注後14.18 Cr、最小構成は大型便発注後304.43 Crだった。標準構成の中型便発注が最も資金に余裕のない時点となるため、これを基準にした。
@@ -243,6 +244,7 @@ The two flight planners share unit masses and packing volumes in `src/supply.mjs
 | Compute rack | 80 | 0.20 | 65 | 1 | 0 | 1 |
 | Commercial passive dosimeter | 10 | 0.02 | 2 | 1 | 0 | 1 |
 | Replacement parts | 120 | 0.20 | 42 | — | 0 | 1 |
+| Steel tie rods and anchor shoes, pair | 3 | 0.02 | 4 | — | 0 | 1 |
 
 Ship hardware is factory fitted on Earth. Up to five collectors fit the first bay by volume. The first drives down on camera. Any others finish deployment at the cut to the surface. Loose film and mirror kits start stowed. Ship batteries arrive full on the first flight, while replacements add capacity and charge from the bus. The optional camera draws 50 W and reports horizontal irradiance in Industry. Its observation is a model reading. The spares set enables installation and use of the three workshop stages. The spare parts pool is debited in kilograms when a build is committed. The ship-mounted trackers ignore mutual shading and collision with future extensions.
 
@@ -368,7 +370,7 @@ Standard and Realistic keep **1 Cr = USD 700,000** for launches. Intro uses USD 
 | Roll-out PV kit | 12 | 0.08 | 25 | Packed laminate, reel and booms |
 | Mirror kit | 9 | 0.10 | 35 | Packed membrane and drive, 12 kg more sintered locally |
 
-Non-bulk volumes are assumed packing envelopes. Only aggregate volume and mass are tested. Each quantity must be a nonnegative whole number. Empty orders, surplus mass or volume, insufficient budget and insufficient vehicle slots are refused before spending. The nine-collector limit includes assembly reservations, vehicles in flight and those still stowed. One flight may be underway. Once it lands, another may launch while unloading continues. The browser only loads version 14. Legacy lot conversion remains covered at the simulation API level.
+Non-bulk volumes are assumed packing envelopes. Only aggregate volume and mass are tested. Each quantity must be a nonnegative whole number. Empty orders, surplus mass or volume, insufficient budget and insufficient vehicle slots are refused before spending. The nine-collector limit includes assembly reservations, vehicles in flight and those still stowed. One flight may be underway. Once it lands, another may launch while unloading continues. The browser only loads version 15. Legacy lot conversion remains covered at the simulation API level.
 
 ### Landing and collection
 
@@ -446,7 +448,7 @@ The midpoint predictor evaluates each block and saves its origin and K/s slope o
 
 ### Dispatch and outlook
 
-The player sets high, normal or low priority and always, daylight, night or off on each powered circuit. Daylight means any visible part of the disc. Passive collectors and storage have no switchable load. The original defaults are normal priority, always on. Supply is generation plus the charge available this tick. Give each tier its full request before the next one. Within a partially supplied tier, use a common fraction. The HUD's grid fraction is total delivered power divided by total requested power. Dispatch affects process work, revenue, builders and rovers. Stopped drives brake and exclude rest time from the stall timer. The 1 kW base powers the cooling pump. The three stages of each assembly line have individual settings and are paired in cell order. A disabled stage holds the line. Partial power limits useful production to the slowest stage and pump. Surplus input to faster stages is dissipated. Battery depletion, sunrise and sunset split the same saved 30 Hz timeline. The version 14 world preserves circuit choices, reserved kits and delivery progress.
+The player sets high, normal or low priority and always, daylight, night or off on each powered circuit. Daylight means any visible part of the disc. Passive collectors and storage have no switchable load. The original defaults are normal priority, always on. Supply is generation plus the charge available this tick. Give each tier its full request before the next one. Within a partially supplied tier, use a common fraction. The HUD's grid fraction is total delivered power divided by total requested power. Dispatch affects process work, revenue, builders and rovers. Stopped drives brake and exclude rest time from the stall timer. The 1 kW base powers the cooling pump. The three stages of each assembly line have individual settings and are paired in cell order. A disabled stage holds the line. Partial power limits useful production to the slowest stage and pump. Surplus input to faster stages is dissipated. Battery depletion, sunrise and sunset split the same saved 30 Hz timeline. The version 15 world preserves circuit choices, reserved kits and delivery progress.
 
 The outlook runs the thermal and electrical solver on a private copy through the next disappearance of the upper solar limb, crossing dawn first at night. Use 1,800 s weather samples, 30 s during partial visibility and exact work, battery and horizon boundaries. Assume parked vehicles, present geometry and dust, and finish already committed furnace, sieve, extraction and assembly work with available feed. Ignore future installations, new loads and arrivals. Show total available generation, delivered consumption, unmet demand and capacity-limited final charge. Curtailment at a full battery explains why generation minus consumption can exceed the change in storage.
 
@@ -553,7 +555,7 @@ Related research on electrical connections in robotic lattice assembly is availa
 - 最初の上方通過で基地の地表は約168 K、最初の日の出の直前は約120 K。左右の貨物扉の内側31.90 m²を放熱に使います。水平な基地の放熱能力は上方通過で約13.08 kW、下方通過で約13.96 kWです。組立・酸素抽出・計算機の計11.5 kWを放熱できても、発電や地球への見通し次第で計算販売が止まります。
 - 噴射、車輪の滑り、掘削、整地、荷下ろしによる付着量を機体や部品ごとに保存します。付着量は自然に減りません。遮蔽は周囲光と地球照、下半球の可視率は地面の照り返しに使い、太陽の影はその時刻に描きます。正投影画像の作成・検査・取り込みは [tools/texgen の手順](tools/texgen/README.md) にまとめています。
 - 回収車は Bekker の沈下、スリップによる駆動力、転がり抵抗、勾配で運動します。積載時は約17 mm 沈み、約15°で登れなくなります。
-- 継手の曲げモーメント定格 3.6 kN·m、ふるい分けの歩留まり50 %、各種効率、価格は仮定です。上の表に出典と限界を記しています。
+- 入門の継手定格 3.6 kN·m、標準・現実の材料特性と施工条件、ふるい分けの歩留まり50 %、各種効率、価格は仮定です。依頼14の節に断面別の計算と限界を記しています。
 - 焼結した足板の底はフレーム上面から指定高さだけ下にあります。地面に届かない足は支えません。建設パネルの隙間は沈下後の底面標高から直下の地表高を引いた値で、負の値は沈み込みです。高さは 0.30〜1.50 m を 1 cm 刻みで指定します。
 - 地面への干渉、定格超過、転倒のおそれは警告です。台車は通れない段差で停止し、固定されていない機材は傾斜の正接が 0.30 を超えると滑ります。継手が壊れて切り離された部材は月の重力で落ち、結合機のアームが届けば回収できます。転倒は支持辺まわりの回転で、着地しても基地は停止したままです。
 - 回収車は南側でスコップを北に押し、切った土と同じ体積を前方の低い所へ移します。採掘と整地は同じ 10 cm 格子を変更し、車輪の最大接地圧も保存します。再載荷剛性は下記の Senatore の式を参考にした近似です。
@@ -574,9 +576,9 @@ Related research on electrical connections in robotic lattice assembly is availa
 
 ### What the operator decides
 
-The existing furnace prints a rigid frame of height h from 0.30 to 1.50 m in 0.01 m steps. These are the specified range, furnace ceiling and input resolution. The unchanged mass is m = 14 + 16h kg. Energy is 1.5m MJ and time at full power is energy divided by 8 kW on the mission clock. The builder aligns top rails when joining sideways. A different height changes the bottom. **Suggest** can select a face or tutorial machine and preserves h.
+The existing furnace prints a structural member of height h from 0.30 to 1.50 m in 0.01 m steps. These are the specified range, furnace ceiling and input resolution. For the open frame the sintered mass is m = 14 + 16h kg. The other seven masses are listed under 依頼14. Energy is 1.5m MJ and time at full power is energy divided by 8 kW on the mission clock. The builder aligns top rails when joining sideways. A different height changes the bottom. **Suggest** can select a face or tutorial machine and preserves h.
 
-The panel reports ground elevation and signed bottom clearance at four predicted contacts, with the carriage home. Negative clearance means compression. The peak moment forecast samples the loaded approach at the last parking cell, the installed part with the carriage still there and the unloaded structure. Motion between samples, new earthwork and subsequent failure can change the result. The tilt forecast is the intact pose before any break or overturn. There is no static final angle if the base tips.
+The panel reports ground elevation and signed bottom clearance at four predicted contacts, with the carriage home. Negative clearance means compression. In Intro the peak moment forecast samples the loaded approach at the last parking cell, the installed part with the carriage still there and the unloaded structure. Standard and Realistic additionally sample the route and the extended arm, and report the governing section or joint. Motion between samples, new earthwork and subsequent failure can change the result. The tilt forecast is the intact pose before any break or overturn. There is no static final angle if the base tips.
 
 Ground interference (`soil`), excess moment (`load`), loss of support (`tip`), sliding and rail limits are warnings. The player can still order the part. A missing anchor, hull interference, occupancy, headroom, work envelope, furnace dimensions, an absent route or builder, stock, precision cores and the tutorial lock still gate construction. The two-builder reservation and the rule against detaching a bridge remain. An overturned factory cannot accept work.
 
@@ -602,7 +604,7 @@ The builder prefers a level route. If only a stepped route exists it brakes with
 
 The lander mechanisms have structural mountings, frames have dovetail joints and the builder uses flanges, climbing clamps and an arm gripper. Furnace guides constrain a part before pickup. The module base has a seat and the gripper releases it. No tested attachment to the frame is specified, so every installed module uses Coulomb friction. We assume μ_s = μ_k = 0.30, borrowing the existing rail adhesion figure as an uncalibrated contact estimate. Gravity drives sliding when tan θ > μ_s. Per step, add the in-plane gravity impulse to velocity, then reduce speed by at most μ_k g cos θ Δt. At the edge of the 1 m cell the centre transfers to an empty coplanar neighbour or goes into free fall. Electrical service follows the occupied cell. A moving payload can change the next equilibrium.
 
-Following a breadth-first tree from the deck, sum signed vertical forces and their first moments from the leaves. At each shared face, M = |Σ Fᵢ (Xᵢ − Xⱼ, Yᵢ − Yⱼ)|. Feet can relieve a joint or bend it upwards. When M exceeds the existing assumed 3600 N·m, remove the worst joint, reroute surviving paths and repeat. A detached branch, its equipment and any builder it carries fall separately. The model ignores elastic flexure and load sharing in loops.
+In Intro, following a breadth-first tree from the deck, sum signed vertical forces and their first moments from the leaves. At each shared face, M = |Σ Fᵢ (Xᵢ − Xⱼ, Yᵢ − Yⱼ)|. Feet can relieve a joint or bend it upwards. When M exceeds the assumed 3600 N·m, remove the worst joint, reroute surviving paths and repeat. A detached branch, its equipment and any builder it carries fall separately. See 依頼14 below for Standard and Realistic.
 
 Falling parts advance at 30 Hz with ΔZ = v_z Δt − g Δt²/2 and Δv_z = −g Δt. A sliding part keeps its tangential velocity. Released frames start at rest. Contact is inelastic at the first bottom corner or a landed frame beneath the centre. Parts retain their release attitude. There is no debris spin, bounce, fragmentation or general collision solver. A surviving builder can recover a landed item from an empty rail if the tool centre is within its two 1.2 m links. The original plant reclaims print mass and cores only on return. A recovered carriage returns to service. An inaccessible item stays where it fell.
 
@@ -649,7 +651,7 @@ At local (0, 0), the polar approach yields Δv = 154.427 m/s, elapsed time 258,6
 
 ## Impact, ejecta and observation
 
-The ±5,000 m limit on each axis bounds the local tangent-map approximation. Targeting, measurement and damage are separate. The clock ends the coast at the first 30 Hz tick on or after the solved contact time. The impact alert can return playback to 1×. A pending shot lives on the order. Contact transfers it to the permanent survey map, even if no spectrum is obtained. Save format 14 retains the seed, unreleased shot, impact history, damage and dust. No draw calls or wall-clock animation state are needed to resume.
+The ±5,000 m limit on each axis bounds the local tangent-map approximation. Targeting, measurement and damage are separate. The clock ends the coast at the first 30 Hz tick on or after the solved contact time. The impact alert can return playback to 1×. A pending shot lives on the order. Contact transfers it to the permanent survey map, even if no spectrum is obtained. Save format 15 retains the seed, unreleased shot, impact history, damage and dust. No draw calls or wall-clock animation state are needed to resume.
 
 ### Scaling and the LCROSS check
 
@@ -868,3 +870,134 @@ The scoop samples the centre of its patch before and after each cut, weighting a
 標準積み荷で最初に500 m先への設置を指示した走行例。接続と同時に手動起動し、1号車が帰投する。標準で接続87,543.57秒、帰投94,527.03秒。現実で接続103,947.27秒、帰投110,930.73秒。初期20 kWh中、接続時の基地電池残量は標準16.379、現実15.988 kWh。現実の車載電池残量は1.119 kWh。実際の敷設長523.179 m、2 kVで損失73.77 W、受電9.926 kW。初便の料金は従来のまま。入門は時刻0から船内10 kW。
 
 現実の同じ試走で、帰投後に採掘点1から200 kgを2回回収してふるいにかけ、残渣200 kgを用意した。遮蔽を指示して3,563.73秒で炉の保持枠に78.22 mmの盛土が完了。投入口の残渣は0 kg、基地線量率は40から25.92 µGy/hに低下。指示から帰投まで10,547.2秒、回収車の電池残量0.951 kWh。
+
+## 依頼14　焼結部材、ほぞとくさび、タイロッド（保存版15）
+
+標準・現実の建設画面で「部材」を開く。選んだ高さ・取付面・補強条件で各形状を試算し、炉から出す前に必要な材料と危険な部位を比べられる。見本画像は高さ1 mで共通。予測は、今の温度と地盤での運搬・手を伸ばした状態・施工直後・帰還後から最大負荷率を選ぶ。運搬は通過する各セル上で両方の使用可能な結合機の荷位置を試す。実行時には実際に割り当てた機体の移動、電力、地面の変化を使う。運搬中に限界を横切れば、設置前でも落ちる。ゲームの安全率は仮定した限界と荷重の比であり、実機用の許容値ではない。
+
+| 項目 | 入門 | 標準 | 現実 |
+|---|---|---|---|
+| 形状と判定 | 中空セル、旧定格 3.6 kN·m | 8形状、材料・継手・地盤を判定 | 標準と同じ |
+| 結合 | 従来の据付終了時に接続 | 接合面へ差し込み、面ごとにくさび2本、任意の鋼製タイロッド | 標準と同じ。組み付かない場合もある |
+| 材料と公差 | 個体差なし | 基準強度、隙間2 mm | ワイブル強度、隙間 −1〜5 mm |
+| 手先と電力 | 既存の短縮動作 | 手先0.03 m/s、結合機300 W、給電率で速度が変化 | 同左、補給品を運ぶ回収車には既存の車載電池制限も適用 |
+| 事故と復旧 | 継手破断、転倒、落下部品回収 | 部材割れ、目地の開き、継手抜け・滑り、回収・撤去 | 同左、挿入停止時はプレイヤーが引き戻す |
+
+「部材の応力」と「焼き上がりのばらつき」は初便の個別設定。後者は前者を有効にしたときだけ働く。強度超過・目地の開き・転倒・がた・挿入停止の予測は指示を禁止しない。実物の在庫切れ、経路がない、部品が既にある、通過に必要な空間がない場合は施工できない。旧セーブは旧キーに残り、新版では読み込まない。過去の接触面に、施工していないくさびや未知の初期温度を補って継承する処理は行わない。
+
+### 材料値の根拠と幅
+
+この作業で利用できた数値の根拠は、依頼文の「圧縮は数十 MPa 級、曲げは数 MPa 級」という目安と既存の熱・質量収支。作業ツリー内で参照可能な資料に焼結試験表は見当たらず、外部照会、ダウンロード、research/ の参照は行っていない。下表の幅は**仮定した感度検討の範囲**で、実験の最小・最大値と解釈できない。実際にばらつきを計算するのは4強度と継手公差のみ。強度分布の裾はこの範囲で切らない。
+
+| 量 | モデルで想定する幅（仮定） | 幅の決め方 |
+|---|---|---|
+| 圧縮強度 | 21.7〜36.0 MPa | 基準30 MPaのワイブル5〜95百分位 |
+| 曲げ強度 | 2.89〜4.80 MPa | 基準4 MPaに同じ倍率 |
+| 直接引張強度 | 1.44〜2.40 MPa | 曲げの1/2という仮定 |
+| せん断強度 | 2.17〜3.60 MPa | 曲げの3/4という仮定 |
+| 密度 | 1,800〜2,600 kg/m³ | 既存の未固結土1,500 kg/m³より緻密な多孔体を想定 |
+| ヤング率 | 5〜25 GPa | 空隙による変化を見込んだ感度幅 |
+| 破壊靱性 | 0.4〜1.2 MPa√m | 脆性材料とした感度幅 |
+| 線膨張率・熱衝撃 | 6〜10 ppm/K、完全拘束で約13〜22 Kの冷却差 | E=15 GPa、直接引張2 MPaで逆算。衝撃試験の臨界温度ではない |
+
+文献照合先の候補は集光焼結の Meurisse ら *Solar 3D printing of lunar regolith*、レーザー積層の Goulas ら *Mechanical behaviour of additively manufactured lunar regolith simulant components*、マイクロ波焼結の Taylor と Meek *Microwave sintering of lunar soil: Properties, theory, and practice*。本文、試料、測定法、数値は未照合のため、上の定数をこれらの論文の測定値として引用していない。炉は既存の電熱と集光鏡から熱を得る。レーザー設備とマイクロ波設備を別々に追加する扱いは保留した。
+
+### 物流と組立
+
+新たな寸法・運動・料金は全て**仮定**。1 m角の床を基準に、高さ h=0.30〜1.50 m を1 cm刻みで焼く。焼結材量は上面、足板、ほぞ、打込み用の別体くさびを含む一式の部品表。未使用のくさびも一式に含む。焼結材は従来どおり地球から持参した分を先に引き、残りは回収車で運んでふるったもの。エネルギーは従来の1.5 MJ/kg。焼結面が上がり、炉の全作業が済むまで搬出できない。部品冷却待ち、歩留まりと破片再粉砕の費用は省略した。
+
+| 部材 | 焼結材 kg | h=1 m の質量 kg | 定格8 kWでの秒数 |
+|---|---:|---:|---:|
+| 中空フレーム | 14+16h | 30 | 5,625 |
+| 厚肉ブロック | 40+132h | 172 | 32,250 |
+| 柱 | 20+44h | 64 | 12,000 |
+| 短まぐさ | 32+20h | 52 | 9,750 |
+| 迫石アーチ | 40+48h | 88 | 16,500 |
+| 持ち送り | 24+54h | 78 | 14,625 |
+| 舗装板 | 48+16h | 64 | 12,000 |
+| 控え壁 | 28+88h | 116 | 21,750 |
+
+1. 既存の地球製145 kgのレール・昇降機一式に、最大180セルの架設に必要な給電用帯と端子を含むと仮定。焼結した走行面の溝に結合機の治具で敷き込む工程を据付動作に含め、導体の個別質量移動、配線抵抗、再使用時の摩耗は省略する。走路と荷重経路は、初期セルにつながり、施工された面だけを通る。設備の占有、レール段差、傾斜、二つの集電子、地盤沈下は従来の計算を使う。舗装板は路盤を支えるセル部品。客機・補給着陸場の防塵敷板とは別の用途。
+2. 各部品の上面に水平なレールと機器の座を設ける。左右の高さを変えても上面はそろう。水平施工の軸は選択方向、上下施工は X。接合元を最初に、同時にはめる周囲の面を各方向1面まで記録する。横は120 mm以上の掛かりを要し、上下は座面が一致する場合に限る。アームは地球製の把持具で保持し、迫石は仮枠で一組ずつ運ぶ。下段を後付けする場合は空いた隣の区画から降ろし、1.06 m の横送り治具で入れ、60 mm 持ち上げる。上段の透過を避けるため、空き側面がなければ取り付け・撤去できない。
+3. 結合機は既存の300 W回路で握り、走行、位置合わせ、ほぞ差し、くさび圧入、任意の締付、把持解除、復路の順に動く。電力不足や回路停止で作業も遅延・停止する。アームの反力は既存レールを挟む治具が負担。施工中の荷の重心は台車から X に+0.62 m、Y に機体別で±0.58 m、レール上約0.62 mに底面を置く搬送姿勢と、取付位置の間を線形補間する。図の手先は障害物を避ける折れ線を通るので途中の軌道に差がある。
+4. 力の上限800 N。重さと押込み抵抗の和を保守的に挿入力 mg+2,000,000 max(0,−隙間[m]) N とする。くさび1本の締付は750 N、勾配の正接0.1、摩擦0.30。必要押力は750(0.1+0.30)/(1−0.1×0.30) ≈309 N。摩擦が勾配を上回り、押込み後は工具を離せる。速度0.03 m/sで60 mmの差し込みに2秒、工具の行き戻り合計240 mmと半速で45 mmの圧入で1本11秒。2本ずつ施工するので面数 n なら2+22n秒。最大でも800 N×0.03 m/s=24 Wの機械出力。制御・姿勢保持・変換損失を含む300 Wとの差は機上放熱として、炉の熱源には還元しない。
+5. 隙間は現実では 2+3(u−v) mm。一式に共通の寸法誤差とし、地質シードと焼成順から32 bitで再現する。初期値は seed+2,654,435,769×ロット、既存の線形合同法（乗数1,664,525、加数1,013,904,223）を2回進めて各値に0.5を足し2³²で割る。強度は別の整数混合関数で引く。予約でロットを進め、予測や読込で引き直さない。4.5 mmを超えるとくさびが締まらず、がたが残る。腕の上限を超える場合は差し込み途中で停止し、手動で引き戻すまで部材を保持する。打込み完了前の面は走行・支持に使えない。
+6. 鋼製タイロッドは初便か補給便で地球から買う。1組2本、径10 mm、有効長約1 m、上下には伸縮スリーブ、座金・ナット込み3 kg、0.02 m³、標準価格4 Cr。降伏強度210 MPa、2本の総断面積157 mm²。補給では回収車の荷下ろし後に在庫になる。1組を予約し、炉で焼かず、運搬荷重と完成質量にだけ加える。焼結部にねじはない。アームが輸入金具のナットをソケットで各2回転させる。1本1,500 N、ねじリード2 mm、効率25%、腕長50 mmから手先力は 1,500×0.002/(2π×0.05×0.25) ≈38.2 N、所要時間は 4×2π×0.05/0.03 ≈41.89秒。4 mmは座の詰め代を含む。目標力でトルク制限する。ねじ緩みとクリープは未計算。材料自給の次候補は溶融紡糸と巻取りが必要な玄武岩繊維、または既存の電解残渣からの分離・精錬・圧延が必要な金属棒。設備、電力、歩留まりと品質を確定するまで生産しない。
+7. 標準・現実で取り外す際も結合機が出向き、解除と帰路が必要。落下材は月重力で移動し、地面・残存セル・先に着地した部材で止まる。破片は割れた部材と同じ質量・回収単位とし、個々には弾道を持たない。腕の届く着地済み部品は、基地に戻ってから回収分を還付する。材料・金具は全量再使用可能と仮定し、地球由来量は保持する。再施工にはもう一度焼結が必要。工具同士の衝突、破片での通行止め、くさびごとの履歴は未解決。表面の粒と積層縞、破断線や小片は視認用の作図で、等価断面と独立。
+
+### 部材の断面と破壊判定（標準・現実）
+
+以下はゲームに採用した**仮定**。太陽集光、レーザー、マイクロ波の加熱法、模擬土、空隙率、焼成温度、積層方向の違いを一材料にまとめた。現地月土の保証値ではない。外部照合を行っていないため、公表実験の上下限は未確認。
+
+| 材料定数 | 採用値 | 適用 |
+|---|---:|---|
+| かさ密度 ρ | 2,200 kg/m³ | 鉛直材の正味面積 |
+| 一軸圧縮、直接引張、曲げ、せん断強度 | 30、2、4、3 MPa | 直接引張では断面全体、曲げ試験では主に縁が高応力になる差を仮定 |
+| ヤング率 E、線膨張率 α | 15 GPa、8×10⁻⁶/K | 鉱物質の多孔体を想定 |
+| 破壊靱性 KⅠc | 0.8 MPa√m | 形状係数1の開口き裂 KⅠ=σ√(πa) から、危険き裂半長 a=(KⅠc/σ)²/π を診断値にする。σ=4 MPa で約12.7 mm。欠陥の成長は解かない |
+| ワイブル形状係数 | 8 | 現実では焼成ロットごとに一様乱数 u から [−ln(1−u)/ln 2]^(1/8) を4強度に掛ける。中央値1、5〜95百分位は約0.72〜1.20倍。標準は1。種とロット番号を32 bit整数で混合し、公差とは別の系列で固定する |
+
+結合時の温度 T₀、従来の表層熱収支で積分する T、現在の日射と地中熱に対する水平面の放射平衡温度 Tₛ を使う。自由熱ひずみ αΔT のうち継手で拘束される割合を3%、外皮と内部との温度差の有効割合を6%とした**仮定**。軸方向熱応力は 0.03 Eα(T₀−T)、表裏の温度差による縁応力は ±0.06 Eα(T−Tₛ)。冷えた上面に引張が出る。例えば温度差100 Kなら軸応力0.36 MPa、縁応力0.72 MPa。完全拘束ならわずか16.7 Kで直接引張2 MPaに達する。熱衝撃をこの応力差で近似し、加熱速度別の衝撃試験値、部材ごとの熱拡散、蓄熱器との局所伝熱、繰返し疲労は未導入。
+
+高さ h と断面寸法は m。A は正味面積、Z は断面係数。長方形幅 b、せい d なら A=bd、Z=bd²/6。上下の弦材で分担するときは合計面積 A と中心間隔 D から Z=AD/2。足・レール・ほぞを含めた焼結量から主要な荷重経路を等価断面に置き換える**仮定**で、描画メッシュの体積積分は使わない。鉛直材は1 m当たりの増分質量/ρを A とし、柱と厚肉ブロックは同面積の正方形、他は脚の中心間隔 D=0.89 とする。
+
+| 部材 | 横向きの等価断面 | h=1 での Z (m³) |
+|---|---|---:|
+| 中空フレーム | A=0.0025、D=0.8h | 0.001000 |
+| 厚肉ブロック | b=0.060、d=0.8h | 0.006400 |
+| 柱 | b=0.020、d=0.8h | 0.002133 |
+| 短まぐさ | b=0.050 を2本、d=0.10 | 0.000167 |
+| 迫石アーチ | b=0.050 を2列、d=min(0.12,0.30h) | 0.000240 |
+| 持ち送り | A=鉛直材の半分、D=0.8h | 0.004909 |
+| 舗装板 | b=0.9、継ぎ目を差し引いた d=0.018 | 0.0000486 |
+| 控え壁 | A=鉛直材の半分、D=0.8h | 0.008000 |
+
+機材、台車、運搬中の荷、部材の月面重量と足の反力を符号付きで集計する。初期セルは地球製で破壊判定外。ほぞが固定された経路を初期セルから幅優先でたどり、末端から力と一次モーメントを伝える。各面で荷重ベクトルを面法線方向 N（圧縮正）と面内せん断 V に分解し、接合面中心まわりの水平2成分の合成モーメント M を求める。荷重点が外側に下がる向きを上縁引張とした。接地反力についても足の中心まわりで鉛直断面を調べる。支持が偏れば上向き曲げも生じる。各部材について材料と継手を通じ最も利用率が高い検査断面の応力を記録する。下記の両端支持以外のループの弾性荷重分担、ねじりの分離、座屈、走行の衝撃係数は省略。
+
+両側の同高の接合面から対象スパンを経ずに初期セルへ戻れ、途中の部材に別の枝がぶら下がらず、途中の足が接地しない場合、短まぐさの直列または1セル分の迫石アーチを両端支持とする。両端反力は重量と一次モーメントの釣り合いから求め、左右の支点の部材へ戻す。1区間の長さ l、左端の正曲げ M₀、鉛直力 R、自重 W、位置 a の合成集中荷重 P に対し、M(x)=M₀+Rx−Wx²/(2l)−P max(0,x−a)。まぐさは区間中央、荷重点、継ぎ目で評価する。
+
+アーチは3ヒンジ放物線の近似。上面のレール梁2本（各55×62 mm）が P のうち U=P max(0,0.5−|a/l−0.5|) を等分布で渡し、残りを一次モーメントが同じになる位置 (Pa−Ul/2)/(P−U) に載せる**仮定**。レール梁は伝達曲げ Ul/8 を別に検査。ライズ f=min(0.70h,h−0.102−d/2)、水平推力 H=max(0,M(l/2))/f を左右逆向きに加える。1/4、3/4点の残留曲げは M(x)−0.75fH。勾配 s=4f(1−2x/l)/l の接線と法線に沿って (H,V) を分解し、圧縮 (H+sV)/√(1+s²)、せん断 (V−sH)/√(1+s²) とする。等分布自重だけなら残留曲げは0。h=1、88 kgの迫石は自重で25.52 N、頂部にさらに280 N載せると100.52 Nを両側に押し出す。
+
+迫石間は引張を伝えない。代表目地の圧縮 N、曲げ M、幅 b=0.10 m に対し偏心 e=|M|/N。e≤d/6 は全面接触で最大面圧 N(1+6e/d)/(bd)。それ以上では幅 3(d/2−e) の三角形分布に縮み、最大面圧は 2N/[3b(d/2−e)]。圧縮強度を超えると圧壊。N≤0 または e≥d/2 は目地が開いて支えを失い、安全率0として脱落する。保存時の有限な破断信号に利用率2を使い、画面は「目地が開く」と表示。支点を失った片持ちでは、両脚が地面を踏まず上下の受けもないときに根元にもこの条件を課す。全目地の追跡、目地での個別の摩擦すべり、地面に両脚を置いた時の脚の開きは未計算。
+
+タイロッドの締付力 P₀=3,000 N を圧縮に足し、上方の偏心 e による反モーメント P₀e を M から引く。上下積みは対称で e=0。水平材のロッド中心は上面下71 mm、短まぐさは30 mm、舗装板は18 mm。断面中心は h/2、短まぐさは63 mm、舗装板は18 mm、アーチは46 mm+d/2。下面引張を増やす場合もある。上面引張の短まぐさなら e=33 mm。無補強の限界 4 MPa×Z=666.67 N·m に、99 N·m と軸圧縮分 3,000 Z/A=50 N·m が加わる。
+
+軸応力 a=軸熱応力−N/A、曲げ縁応力 b=M/Z+上面熱応力、引張 t=max(0,a+|b|)、圧縮 c=max(0,|b|−a)、せん断 τ=1.5|V|/A。材料利用率は max(max(0,a)/直接引張強度+min(t,|b|)/曲げ強度, c/圧縮強度, τ/せん断強度)。これは直接引張と曲げ引張を線形に組み合わせる**仮定**。安全率は利用率の逆数。利用率が1を超えた部材は割れて全接合を失い、残る構造を再計算する。
+
+継手は接合重なり高さの10%と90%の位置に受けを置き、間隔 D=0.8×重なり高さ。上下積みの D=0.89 m。面に垂直な合力 C=N+くさび締付+P₀、偶力の片側 Q=|M−P₀e|/D。受け側の圧縮 max(0,Q+C/2) を40×50 mmの面積×圧縮強度と比較する。開き側 max(0,Q−C/2) は25×40 mmのくさび1本のせん断耐力に、タイロッドがあれば降伏力から締付力を除いた余力を足して比較する。滑り耐力はくさび2本のせん断耐力+0.30 max(0,C)。がたがある時はくさび締付0、受け面積・せん断面積を半分とする**仮定**。接する二材のうち弱い方の強度を使う。これらのいずれかが超過したらその面だけを切り、別経路で残る部材を再計算する。くさびの曲げ、割裂、摩耗と反復荷重は未計算。
+
+### 断面と継手の限界例
+
+各欄は **自重だけでの連続張出長 m ／ 1セルだけを張り出して中央に追加できる質量 kg**。標準、無補強、温度差0、水平、地面から浮いた同じ高さの部材を同じ高さの剛な支持部に接合した理想化試験で整数切捨て。自重は1セル m kg、nセルなら根元で M=1.624mn²/2、V=1.624mn。1セル＋追加質量 p なら M=1.624(m+p)/2。無補強でがたがなければ、継手と部材合わせ M≤min(4×10⁶ Z,3,750×0.8h)、V≤min(2×10⁶ A,6,450)。この表は基地の転倒、地盤の変位、施工順、アーム・台車、輸送の可否を含まない。
+
+| 部材 | h=0.30 m | h=1.00 m | h=1.50 m |
+|---|---:|---:|---:|
+| 中空フレーム | 7 / 1,089 | 11 / 3,048 | 12 / 3,040 |
+| 厚肉ブロック | 3 / 1,028 | 4 / 3,522 | 4 / 3,733 |
+| 柱 | 5 / 912 | 7 / 3,630 | 8 / 3,885 |
+| 短まぐさ | 4 / 783 | 3 / 769 | 3 / 759 |
+| 迫石アーチ（片持ち時、目地が開く） | 0 / 0 | 0 / 0 | 0 / 0 |
+| 持ち送り | 5 / 1,068 | 6 / 3,616 | 7 / 3,866 |
+| 舗装板 | 2 / 186 | 1 / 175 | 1 / 167 |
+| 控え壁 | 4 / 1,053 | 5 / 3,578 | 5 / 3,811 |
+
+同じ試験で両側を剛な支点にすると、1 mスパンに追加できる中央荷重は h=0.30 / 1.00 / 1.50 m の順に、短まぐさで1,623 / 1,616 / 1,611 kg、迫石アーチで2,777 / 445 / 292 kg。浅いアーチはレール曲げ、高いアーチは目地の偏心による局所圧壊が先に来る。支点側の破壊と転倒は別計算で、特にアーチは水平推力を受け止める構造が要る。h=1 mのまぐさは自重84.448 N、中央に1,000 kgなら M=84.448/8+1,624/4=416.556 N·m、下縁引張2.499 MPa。h=0.50 mのまぐさ4本の片持ちでは、自重のみ545.664 N·mが4本目の据付位置で台車60 kgを含むと789.264 N·m。根元をタイロッド付きにすると金物3 kgが2.436 N·m増やすが、上縁引張の限界も815.667 N·mへ上がる。
+
+### 実際の施工と再現条件
+
+まぐさを両端で支えると、片持ちのときと逆に下縁が引張を受ける。高さ0.50 m、42 kg/mのまぐさを連結し、剛な両端、温度差0、自重だけという条件なら中央で |M|=42×1.624×L²/8。8 mでは545.664 N·m、9 mでは690.606 N·mとなり、8 mまで曲げ強度内。組み立て途中にこの両端支持が得られるかは別に検討する。仮設支保工を自動で置く仕組みはない。
+
+`node tests/masonry-scenes.mjs` で地球製の船上原子炉、焼結材600 kg、結合機2台、初期セル、焼結炉、レールを積んだ試験場を作る。標準ではタイロッド1組も積み、遠隔地への設置だけを解除する。初便の購入から先は通常の建設指示と時計送りで再現できる。保存した場面は `logs/astra14/` にあり、QA版と `tests/shot.py` に渡す各画角と操作は同じ場所の `shots.json` に収録した。
+
+| 高さ0.50 mの短まぐさを4 mまで延ばす試走 | 4本目の設置を仮定した根元上面の引張 | 予測安全率 | 実際の経過 |
+|---|---:|---:|---|
+| 無補強 | 4.73 MPa | 0.84 | 運搬中に667.17 N·m、4.00041 MPaで根元が割れた。4本分168 kgが落ち、残った結合機で手前の42 kgを回収できた |
+| 根元だけ締付 | 3.85 MPa | 1.04 | 4本目の施工と帰投を完了。追加の荷重や温度変化に対する余裕は小さい |
+
+別の試走では高さ1.18 mの控え壁と0.69 mの柱の上面をそろえ、両側に独立した支持経路を残した。間の1 mに高さ0.70 mの迫石を架け、結合機の帰投後に両支点で約30.48 Nずつ外向きの推力が生じた。
+
+定格での作業の増分は、1面なら24秒で7.2 kJ、補強も行えば65.89秒で19.77 kJ。焼結材と金具の加熱を区別し、金具の分は焼結熱に加えない。標準構成の初号回収車が完成するまでの3面では標準・現実とも72秒増えた。無補強の同じ中空フレームなら焼結量・購入額・報酬は据え置き。標準でタイロッドを1組初便に追加すると、同じ便に収まる場合は購入費が4 Cr増える。補給の場合はその便の費用もかかる。
+
+数値計算上の**仮定**として、結合機が動く間は30 Hzで荷重を更新し、静止時も積分区間の終端で部材温度か外皮の平衡温度が前の構造計算から1 K以上変われば再計算を促す。落下と再施工の重なり検査では1 m角の部材に対し、水平2軸の中心間距離がともに0.98 m未満なら接触とする。外形の小さな面取りや傾斜による隣の区画への誤接触を避ける近似で、回転した角同士の接触までは解かない。
+
+残存セルまたはその上の機器に着地した部品は、積み重なった分も下のセルに重量を返す。落下した機器・結合機は既存の設備占有高さ0.75 mと重心高さ0.37 mで代用する。着地した物の上に設備を重ねて設置することはできない。着地でほぞは固定されず、下を撤去・回収すると積んだ部品も落下する。複数の支持点のうち最も高い1点で受ける近似で、衝突時の衝撃荷重や跳ね返りは省略した。

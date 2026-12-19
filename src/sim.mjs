@@ -5,6 +5,8 @@ import {polarRoute,fieldLimit,roadSoil,auxiliaryPower} from './traverse.mjs'
 import {roadFactor,ICE_BASIN,iceGrade} from './terrain.mjs'
 import {startPlume,advancePlumes} from './deposition.mjs'
 import * as P from './physics.mjs'
+import {shapes,memberMass,ceramicMass,TIE,JOINT,clearance,fitting} from './masonry.mjs'
+import {memberLoads,strengthFactor,skinTemperature} from './structure.mjs'
 import {newPort,serviceInterval,serviceTick,startService,serviceArm,guestMotion,landedGuest,portReserved,reuseShip,payOut,roundTrip} from './services.mjs'
 import {realism,dock,PACK,BUCKET,TOOL_WATTS,armTime,driveRates,railRates,scoopRate,sieveWork,assemblyWork,
  packPower,storedEnergy,rimAtSlip,plugged} from './realism.mjs'
@@ -37,7 +39,7 @@ export const cell=(w,id)=>w.cells.find(c=>c.id===id)
 export const count=(w,k)=>w.cells.filter(c=>c.k===k).length
 const site=(w,x,y)=>({x,y,id:w.uid++,m:PLANT.site})
 const starter=()=>({x:0,y:0,z:1.18,h:1,id:0,k:'',cost:0,feet:0})
-export const SAVE_VERSION=14
+export const SAVE_VERSION=15
 export function init({tier,items,seed=GEO_SEED,realism:settings}=presets.standard){
  const flags=realism(settings?.preset,settings)
  const q=firstQuote(tier,items,flags)
@@ -50,6 +52,7 @@ export function init({tier,items,seed=GEO_SEED,realism:settings}=presets.standar
  cells:equipment.starter?[starter()]:[],jobs:[],turn:0,feed:initial.feed,packedFeed:initial.feed,raw:0,...industryState(),
  realism:flags,economy:q.economy,accounts:newAccounts(initial,q.landed,q.economy.adjusted),port:newPort(),
  spares:initial.parts*freight.parts.mass+initial.spares*freight.spares.mass,kitLocal:0,
+ ties:initial.tie,batch:0,members:[],
  store:equipment.battery*PLANT.store,cool:1,temp:0,sun:null,
  cargo:{film:initial.film,mirror:initial.mirror},policy:{},tracking:{},credits:q.remaining,cores:initial.core,order:null,landers:[],
  made:0,free:!canTrain(initial),delivered:0,finish:0,aiAuto:false,progress:0,
@@ -120,7 +123,9 @@ export function foundation(c,w={},body=pose(w)){
  return {points,low:Math.min(...levels),high:Math.max(...levels),feet:levels.filter(d=>d<0).length}
 }
 const jointId=(a,b)=>Math.min(a.id,b.id)+'/'+Math.max(a.id,b.id)
-const joined=(w,a,b)=>touch(a,b)&&!w.broken?.includes(jointId(a,b))
+// A touching face only carries load after the arm has keyed it.
+const joined=(w,a,b)=>touch(a,b)&&!w.broken?.includes(jointId(a,b))&&
+ (!w.realism?.structure||a.links?.includes(b.id)||b.links?.includes(a.id))
 // A vertical chain has an outside climbing rail. Prefer an unbroken level route, but
 // if the only physical route has a step, let the operator send the carriage up to it.
 export const passable=c=>!c.k||c.k==='film'
@@ -158,7 +163,8 @@ function traveller(w,j){
  return {x,y,z,c}
 }
 export const carrying=j=>j.salvage?j.fixed:!j.fixed
-export const payload=j=>j.salvage?j.mass:(specs[j.k]?.mass??j.cost)
+export const payload=j=>j.salvage?j.mass:(specs[j.k]?.mass??j.cost+(j.tie?TIE.mass:0))
+const fallenMass=d=>specs[d.k]?.mass??(d.h?memberMass(d):PLANT.carriage)
 function weights(w,extra){
  const list=[]
  const add=(c,m,x,y,z)=>list.push({c,m,x,y,z})
@@ -168,10 +174,10 @@ function weights(w,extra){
  // Keep imported feed and cores on the hull only up to pickup. Local
  // soil and reclaimed print stock are stored on the ground at the dock.
  let cargoMass=w.plan.landed-initial.rover*ROVER.mass+w.water+w.oxygen+w.hydrogen+
-  w.packedFeed-initial.feed+(w.cores-initial.core)*freight.core.mass+
+  w.packedFeed-initial.feed+(w.cores-initial.core)*freight.core.mass+(w.ties-initial.tie)*TIE.mass+
   w.spares-w.equipment.parts*freight.parts.mass-initial.spares*freight.spares.mass
  for(const [i,j] of w.jobs.entries())if(!j.fixed&&!j.salvage&&(i||j.p<1)){
-  cargoMass+=(j.packedFeed||0)+j.core*freight.core.mass+(j.spares||0)
+  cargoMass+=(j.packedFeed||0)+j.core*freight.core.mass+(j.spares||0)+(j.tie?TIE.mass:0)
  }
  for(const [k,item] of Object.entries(fittings)){
   cargoMass+=(w.equipment[k]+(w.unpacked[k]||0)-initial[k])*item.mass
@@ -187,17 +193,40 @@ function weights(w,extra){
  const active=w.jobs[0]?.p>=1||!!extra
  add(null,cargoMass-PLANT.carriage*(w.lost.length+Number(active)),-4.14,0,1.61)
  for(const c of w.cells){
-  add(c,frameMass(c.h),c.x,c.y,c.z-c.h/2)
+  add(c,memberMass(c),c.x,c.y,c.z-c.h/2)
   if(c.k)add(c,specs[c.k].mass,c.x+(c.slide?.x||0),c.y+(c.slide?.y||0)+(c.k==='film'?filmOffset(c)+1.5:0),c.z+(c.k==='film'?.2:.37))
-  if(extra?.has(c.id))add(c,extra.get(c.id),c.x,c.y,c.z+.37)
+  if(extra?.has(c.id)){
+   add(c,extra.get(c.id),c.x,c.y,c.z+.37)
+   if(extra.reach)add(c,extra.reach.mass,extra.reach.x,extra.reach.y,extra.reach.z)
+  }
+ }
+ // A loose object can still load a surviving member, including through a
+ // pile of other fallen parts. No keyed link or travel route is created.
+ if(w.realism.structure&&w.debris.length){
+  const body=pose(w)
+  for(const d of w.debris)if(d.landed&&d.support!=null){
+   const c=cell(w,d.support)
+   if(!c)continue
+   const p=body.local(d.x,d.y,d.z+(d.h?-d.h/2:.37))
+   add(c,fallenMass(d),p.x,p.y,p.z)
+  }
  }
  const j=w.jobs?.[0]
  if(j?.p>=1&&!extra){
   const {c,x,y,z}=traveller(w,j)
   add(c,PLANT.carriage,x,y,z+.37)
-  if(carrying(j))add(c,payload(j),x,y,z+.62)
+  if(carrying(j))add(c,payload(j),...carriedCentre(w,j,{x,y,z}))
  }
  return list
+}
+// Horizontal travel follows the arm's transport pose. Use the same
+// interpolated load point if a carriage is lost during the reach.
+function carriedCentre(w,j,p){
+ if(!w.realism.structure)return [p.x,p.y,p.z+.62]
+ const h=j.k?.37:j.h/2
+ const x=p.x+.62,y=p.y+(j.who?-.58:.58),z=p.z+.62+h
+ const f=j.phase!=='lock'?0:j.salvage?clamp((PLANT.release+(j.undo||0)-j.q)/(PLANT.release-PLANT.place)):clamp(j.q/PLANT.place)
+ return [x+f*(j.dest.x-x),y+f*(j.dest.y-y),z+f*(j.dest.z+(j.k?h:-h)-z)]
 }
 // Signed force and its two first moments. Start at the leaves and sum towards the
 // ship. A compressing foot relieves its joint, or bends it upwards if pushed too far.
@@ -265,7 +294,7 @@ export function balance(w,extra){
  }
  body=pose({pitch,roll,sink});cg=body.point(...com);springs=contacts(w,body)
  const items=list.map(p=>({...body.point(p.x,p.y,p.z),c:p.c,m:p.m}))
- const L=moments(w,body,items,springs)
+ const L=w.realism?.structure?memberLoads(w,body,items,springs,joined):moments(w,body,items,springs)
  const feet={}
  for(const s of springs)if(s.c&&s.force>0)feet[s.c.id]=(feet[s.c.id]||0)+1
  return {...L,pitch,roll,sink,feet,ok:!pivot,pivot,cg,items,mass,tilt:Math.acos(clamp(body.normal,-1,1))}
@@ -276,8 +305,40 @@ export function loads(w,extra){
  for(const p of items)if(p.c){mass+=p.m;mx+=p.m*p.x;my+=p.m*p.y}
  return {stress,joint,mass,mx,my}
 }
-export function quote(w,id,dir,h=1,k=''){
- const a=cell(w,id),b=specs[k],cost=k?b.print:frameMass(h),core=b?.core||0
+// The new unit carries its own keys. Only actual mating surfaces are
+// included, in fitting order, starting with the selected anchor.
+function interfaces(w,t,a,dir){
+ const links=[],faces=[],overlaps=[]
+ for(const b of [a,...w.cells]){
+  if(!touch(t,b)||links.includes(b.id))continue
+  const face=b.x>t.x?0:b.x<t.x?1:b.y>t.y?2:b.y<t.y?3:b.z>t.z?4:5
+  const top=Math.min(t.z,b.z),height=top-Math.max(t.z-t.h,b.z-b.h)
+  if(face<4&&height<.12-1e-8)continue
+  if(faces.includes(face))continue
+  faces.push(face);links.push(b.id)
+  overlaps.push(face<4?[t.z-top,height]:[0,t.h])
+ }
+ return {links,faces,overlaps,anchor:a.id,axis:dir===2||dir===3?'y':'x'}
+}
+// A unit below an existing deck has to go round the edge, descend in
+// the neighbouring bay and slide back under the deck before lifting.
+function sideAccess(w,t){
+ const body=pose(w),bottom=t.z-t.h-JOINT.stroke
+ return [0,2,3,1].find(dir=>{
+  const [dx,dy]=dirs[dir],x=t.x+1.06*dx,y=t.y+1.06*dy
+  if(x<0&&x>=-9.5&&abs(y)<=2.5&&bottom<3.65)return false
+  if(w.cells.some(c=>abs(c.x-x)<1&&abs(c.y-y)<1&&c.z+(c.k?.75:0)>bottom))return false
+  for(const d of w.debris){
+   const p=body.local(d.x,d.y,d.z)
+   if(abs(p.x-x)<1&&abs(p.y-y)<1&&p.z+(d.h?0:.75)>bottom)return false
+  }
+  return foundation({x,y,z:t.z-JOINT.stroke,h:t.h},w,body).low>=0
+ })
+}
+export function quote(w,id,dir,h=1,k='',shape='frame',tie=false){
+ const structural=w.realism.structure&&!k
+ if(!Number.isInteger(dir)||!dirs[dir]||!Object.hasOwn(shapes,shape)||!k&&!structural&&(tie||shape!=='frame'))return {err:'blocked',warnings:[]}
+ const a=cell(w,id),b=specs[k],cost=k?b.print:ceramicMass(shape,h),core=b?.core||0
  const m={id,dir,h,k,cost,core,err:'',warnings:[]},fail=err=>({...m,err})
  if(k==='reactor'&&w.realism.remote)return fail('remote')
  if(!w.equipment.starter)return fail('starter')
@@ -303,6 +364,13 @@ export function quote(w,id,dir,h=1,k=''){
   if(w.cells.some(c=>t.x===c.x&&t.y===c.y&&Math.min(c.z+(c.k?.75:0),t.z)-Math.max(c.z-c.h,t.z-t.h)>.001))return fail('taken')
   if(w.cells.length>=180)return fail('range')
  }
+ if(w.realism.structure&&w.debris.length){
+  const body=pose(w),top=t.z+(k?.75:0),bottom=t.z-(k?0:h)
+  for(const d of w.debris){
+   const p=body.local(d.x,d.y,d.z)
+   if(abs(p.x-t.x)<.98&&abs(p.y-t.y)<.98&&p.z-d.h<top&&p.z+(d.h?0:.75)>bottom)return fail('taken')
+  }
+ }
  // Keep the full horizontal sweep clear, including other deployed rolls.
  if(w.cells.some(c=>{
   const intersects=(f,s)=>f.x===s.x&&f.y+filmOffset(f)<s.y+.5&&f.y+filmOffset(f)+3>s.y-.5&&
@@ -314,27 +382,65 @@ export function quote(w,id,dir,h=1,k=''){
  m.path=route(w,id)
  if(!m.path)return fail('blocked')
  if(!k&&z===0&&!headroom(w,a))return fail('space')
+ if(structural){
+  if(dir===5){
+   m.access=sideAccess(w,t)
+   if(m.access==null)return fail('space')
+  }
+  const joint=interfaces(w,t,a,dir)
+  if(!joint.links.includes(a.id))return fail('space')
+  const lot=w.batch+1,scatter=w.realism.scatter
+  Object.assign(t,joint,{shape,tie:!!tie,reference:w.temp,factor:scatter?strengthFactor(w.seed,lot):1})
+  m.fit=fitting(memberMass(t),joint.links.length,tie,scatter?clearance(w.seed,lot):undefined,armTime(w))
+  t.loose=m.fit.loose
+  Object.assign(m,joint,{shape,tie:t.tie})
+  if(m.fit.jam)m.warnings.push('jam')
+  if(m.fit.loose)m.warnings.push('loose')
+ }
  // Compare approach, placement and release. Preview without changing the current world.
  const cargo=b?.imported?{...w.cargo,[k]:w.cargo[k]-1}:w.cargo
  m.packedFeed=Math.min(cost,w.packedFeed)
  m.spares=spareMass(k)
- const unloaded={...w,cargo,jobs:[],packedFeed:w.packedFeed-m.packedFeed,
+ const unloaded={...w,cargo,jobs:[],packedFeed:w.packedFeed-m.packedFeed,ties:w.ties-(m.tie?1:0),
   cores:Math.max(0,w.cores-core),spares:Math.max(0,w.spares-m.spares)}
  const next={...unloaded,cells:k?w.cells.map(c=>c===a?t:c):w.cells.concat({...t,id:-1})}
- const park=carriageParking(m).at(-1)??0
+ const path=carriageParking(m),park=path.at(-1)??0
  const approach=balance(unloaded,new Map([[park,PLANT.carriage+payload(m)]]))
  const placed=balance(next,new Map([[park,PLANT.carriage]])),rest=balance(next)
- m.load=Math.max(approach.stress,placed.stress,rest.stress)
+ const cases=[approach,placed,rest]
+ if(w.realism.structure){
+  const reach=new Map([[park,PLANT.carriage]])
+  reach.reach={mass:payload(m),x:t.x,y:t.y,z:t.z+(k?.37:-h/2)}
+  cases.push(balance(unloaded,reach))
+  // Sample the loaded carriage at each transfer, including the route
+  // before the last turn. Check the two builders' transport offsets.
+  for(const id of path){
+   if(!id)continue
+   const c=cell(w,id)
+   for(let who=0;who<w.equipment.builder;who++){
+    if(w.lost.includes(who))continue
+    const [x,y,z]=carriedCentre(w,{...m,who},c)
+    const enRoute=new Map([[id,PLANT.carriage]])
+    enRoute.reach={x,y,z,mass:payload(m)}
+    cases.push(balance(unloaded,enRoute))
+   }
+  }
+  const peak=cases.reduce((worst,test)=>test.stress>worst.stress?test:worst)
+  m.critical=peak.critical
+  m.criticalStage=['approach','placed','rest','reach'][cases.indexOf(peak)]||'approach'
+ }
+ m.load=Math.max(...cases.map(test=>test.stress))
  m.foundation=foundation(t,w,pose(rest))
  m.tilt=rest.tilt
  const mid=pose(w).point(t.x,t.y,t.z-t.h)
  if(!k&&(foundation(t,w).low<0||mid.z<ground(mid.x,mid.y,w)))m.warnings.push('soil')
  if(m.load>1)m.warnings.push('load')
- if(!approach.ok||!placed.ok||!rest.ok)m.warnings.push('tip')
+ if(cases.some(test=>!test.ok))m.warnings.push('tip')
  if(next.cells.some(c=>c.k)&&Math.tan(m.tilt)>FRICTION)m.warnings.push('slide')
  const pts=track(w,m)
  if(pts.some((p,i)=>i>=3&&railBlocked(w,pts[i-1],p,PLANT.carriage+payload(m))))m.warnings.push('rail')
  if(b?.imported&&!w.cargo[k])return fail('cargo')
+ if(m.tie&&!w.ties)return fail('tie')
  if(w.cores<core)return fail('cores')
  if(w.spares<m.spares)return fail('spares')
  if(w.feed<cost-1e-6)return fail('stock')
@@ -353,7 +459,7 @@ function install(w,j){
   if(j.plantDust)c.plantDust=j.plantDust
   if(j.damage)c.damage=j.damage
  }
- else w.cells.push({...j.dest})
+ else w.cells.push(j.fit?{...j.dest,reference:w.temp}:{...j.dest})
 }
 // Rail polyline of a job. The carriage leaves its cradle along the deck rails, crosses on the
 // traverser at the nose, then follows the frame-top rails. It parks one frame short when the work
@@ -381,8 +487,8 @@ function railBlocked(w,a,b,mass){
  const kink=Math.atan2(step,2*P.RAIL.half)
  return traction<0||step>limit.step||kink>limit.kink
 }
-export function request(w,id,dir=0,h=1,k='',who=-1){
- const m=quote(future(w),id,dir,h,k)
+export function request(w,id,dir=0,h=1,k='',who=-1,shape='frame',tie=false){
+ const m=quote(future(w),id,dir,h,k,shape,tie)
  if(m.err)return m.err
  if(w.jobs.length>=w.equipment.builder-w.lost.length||w.jobs[0]?.salvage||w.jobs[0]?.stuck)return 'busy'
  if(who<0)who=w.jobs.length?1-w.jobs[0].who:w.equipment.builder===1?0:w.turn
@@ -390,6 +496,8 @@ export function request(w,id,dir=0,h=1,k='',who=-1){
  if(w.lost.includes(who))who=1-who
  if(w.jobs.some(j=>j.who===who))return 'busy'
  if(!k){m.dest.id=w.uid++;m.dest.packedFeed=m.packedFeed}
+ if(m.fit)w.batch++
+ if(m.tie)w.ties--
  w.spares-=m.spares
  w.span=null;w.feed-=m.cost;w.packedFeed-=m.packedFeed;w.cores-=m.core;w.turn=1-who
  if(specs[k]?.imported)w.cargo[k]--
@@ -405,6 +513,27 @@ export function remove(w,id){
  if(w.jobs.length)return 'busy'
  const c=cell(w,id)
  if(!c||!id&&!c.k)return 'ship'
+ if(w.realism.structure){
+  const rest=w.cells.filter(b=>b!==c),support={...w,cells:rest}
+  if(!c.k&&tree(support).size!==rest.length)return 'bridge'
+  // Park on the remaining structure. Use the side fixture for suspended
+  // pieces which cannot be lifted straight up.
+  const below=!c.k&&rest.find(b=>b.x===c.x&&b.y===c.y&&b.z>c.z&&joined(w,c,b))
+  const access=below?sideAccess(w,c):null
+  if(below?access==null:!headroom(w,c))return 'space'
+  const path=below?route(support,below.id):c.id?rest.filter(b=>joined(w,c,b)).map(b=>route(support,b.id))
+   .filter(Boolean).sort((a,b)=>a.length-b.length)[0]:[0]
+  if(!path)return 'blocked'
+  const who=[w.turn,1-w.turn].find(i=>i<w.equipment.builder&&!w.lost.includes(i))
+  const spec=specs[c.k],part=spec?{}:partInfo(c)
+  const undo=spec?0:fitting(memberMass(c),rest.filter(b=>joined(w,c,b)).length,c.tie,.002,armTime(w)).units
+  w.jobs.push({...part,reclaim:true,salvage:id||-1,undo,who,id:path.at(-1),dir:below?5:0,access,path,
+   dest:{x:c.x,y:c.y,z:c.z},h:spec?0:c.h,k:c.k,mass:spec?.mass??memberMass(c),
+   cost:spec?.print??c.cost,core:spec?.core??0,packedFeed:(spec?c.devicePacked:c.packedFeed)||0,
+   p:1,phase:'out',q:0,s:0,v:0,a:0,len:0,fixed:false})
+  w.span=null
+  return ''
+ }
  if(c.k){
   w.feed+=specs[c.k].print;w.cores+=specs[c.k].core;repack(w,c)
   w.packedFeed+=c.devicePacked||0;w.spares+=spareMass(c.k);delete c.devicePacked
@@ -416,6 +545,7 @@ export function remove(w,id){
   for(let a of seen)for(let b of list)if(joined(w,a,b))seen.add(b)
   if(seen.size!==list.length)return 'bridge'
   w.feed+=c.cost;w.packedFeed+=c.packedFeed||0;w.cells=list
+  if(c.tie)w.ties++
  }
  w.span=null;w.rev++;event(w,'reclaim');return ''
 }
@@ -632,7 +762,8 @@ export function deposit(w,i){
 function emptyBin(w,r,i){
  if(r.freight){
   r.returned=true
-  const {feed=0,core=0,film=0,mirror=0,spares=0,methane=0}=r.freight
+  const {feed=0,core=0,film=0,mirror=0,spares=0,methane=0,tie=0}=r.freight
+  w.ties+=tie
   w.accounts.imported+=r.load-60*methane
   w.spares+=spares*freight.spares.mass
   w.feed+=feed;w.packedFeed+=feed;w.cores+=core;w.cargo.film+=film;w.cargo.mirror+=mirror
@@ -1008,13 +1139,17 @@ function repack(w,part){
  stock.push(part.damage?{plantDust:part.plantDust||null,damage:part.damage}:part.plantDust||null)
 }
 function refund(w,j){
- if(!j.fixed&&!j.salvage){w.feed+=j.cost;w.packedFeed+=j.packedFeed;w.cores+=j.core;w.spares+=j.spares;repack(w,j)}
+ if(!j.fixed&&!j.salvage){
+  w.feed+=j.cost;w.packedFeed+=j.packedFeed;w.cores+=j.core;w.spares+=j.spares;repack(w,j)
+  if(j.tie)w.ties++
+ }
 }
 export function retreat(w){
  const j=w.jobs[0]
- if(w.tip||!j?.stuck||j.phase!=='out')return 'blocked'
+ if(w.tip||!j?.stuck||j.phase!=='out'&&!(j.phase==='lock'&&j.fit?.jam))return 'blocked'
  for(const b of w.jobs.splice(1))refund(w,b)
- j.phase='back';j.stuck=false;j.retreat=true
+ if(j.phase==='out')j.phase='back'
+ j.stuck=false;j.retreat=true;w.span=null
  return ''
 }
 // The same tool-centre offset is used for the arm depiction and pickup range.
@@ -1028,6 +1163,11 @@ export function grasp(q){
 function withinReach(c,d,p){
  const [offset,grip]=grasp(d)
  return Math.hypot(p.x+offset-c.x,p.y-c.y,p.z-d.h+grip-(c.z+.017+.37))<=2*1.2
+}
+function partInfo(c){
+ if(!c?.shape)return {}
+ const {shape,axis,faces,overlaps,tie,cracked=false}=c
+ return {shape,axis,faces,overlaps,tie,cracked}
 }
 // A remaining builder must actually reach the part, pick it up and bring it back.
 export function salvage(w,id){
@@ -1045,8 +1185,8 @@ export function salvage(w,id){
   if(ids&&(!path||ids.length<path.length))path=ids
  }
  if(!path)return 'range'
- w.jobs.push({salvage:id,who,id:path.at(-1),dir:0,path,dest:p,h:d.h,k:d.k,carriage:d.carriage??null,
-  mass:spec?.mass??(d.h?frameMass(d.h):PLANT.carriage),cost:d.cost,core:spec?.core??0,packedFeed:d.packedFeed||0,
+ w.jobs.push({...partInfo(d),salvage:id,who,id:path.at(-1),dir:0,path,dest:p,h:d.h,k:d.k,carriage:d.carriage??null,
+  mass:fallenMass(d),cost:d.cost,core:spec?.core??0,packedFeed:d.packedFeed||0,
   p:1,phase:'out',q:0,s:0,v:0,a:0,len:0,fixed:false})
  return ''
 }
@@ -1056,7 +1196,25 @@ function arrive(w,j){
  if(!j.salvage||!j.fixed)return
  if(j.carriage!=null)w.lost=w.lost.filter(i=>i!==j.carriage)
  else{w.feed+=j.cost;w.cores+=j.core;w.packedFeed+=j.packedFeed||0;w.spares+=spareMass(j.k);repack(w,j)}
- event(w,'salvage')
+ if(j.tie)w.ties++
+ event(w,j.reclaim?'reclaim':'salvage')
+}
+function unseat(w,j){
+ const c=cell(w,j.salvage===-1?0:j.salvage)
+ if(!c||c.k!==j.k)return false
+ if(j.k){
+  if(c.plantDust)j.plantDust=c.plantDust
+  if(c.damage)j.damage=c.damage
+  delete w.policy['cell'+c.id]
+  c.k='';delete c.slide;delete c.plantDust;delete c.damage;delete c.kelvin;delete c.devicePacked
+ }else{
+  const list=w.cells.filter(b=>b!==c)
+  if(tree({...w,cells:list}).size!==list.length)return false
+  if(c.dust)j.dust=c.dust
+  w.cells=list
+ }
+ w.rev++
+ return true
 }
 function build(w,dt){
  const j=w.jobs[0]
@@ -1068,9 +1226,23 @@ function build(w,dt){
  j.len=at.at(-1)
  if(j.phase==='grip'){if((j.q+=dt)>=PLANT.grip){j.phase='out';j.q=0}}
  else if(j.phase==='lock'){
+  if(j.retreat){
+   j.q=Math.max(0,j.q-dt)
+   if(!j.q)j.phase='back'
+   return
+  }
   j.q+=dt
-  if(!j.fixed&&j.q>=PLANT.place+unroll(j)){
-   if(j.salvage){
+  if(j.fit?.jam&&j.q>=PLANT.place+j.fit.seat/2){
+   j.q=PLANT.place+j.fit.seat/2
+   if(!j.stuck)event(w,'jam')
+   j.stuck=true
+   return
+  }
+  const work=unroll(j)+(j.fit?.units||j.undo||0)
+  if(!j.fixed&&j.q>=PLANT.place+work){
+   if(j.reclaim){
+    if(!unseat(w,j)){j.phase='back';j.q=0;event(w,'range');return}
+   }else if(j.salvage){
     const d=w.debris.find(d=>d.id===j.salvage)
     if(!d?.landed||!withinReach(cell(w,j.id),d,pose(w).local(d.x,d.y,d.z))){
      j.phase='back';j.q=0;event(w,'range');return
@@ -1084,7 +1256,7 @@ function build(w,dt){
    else{install(w,j);w.rev++;w.pulse=.48;event(w,j.k?'installed':'joined')}
    j.fixed=true
   }
-  if(j.q>=PLANT.release+unroll(j)){j.phase='back';j.q=0}
+  if(j.q>=PLANT.release+work){j.phase='back';j.q=0}
  }else{
   // Two-shoe pickup: at least one shoe must be on a live rail to drive the motors.
   const u=j.s-at[2];j.contacts=u<0?2:shoes(u-Math.floor(u)-.5,.074,.25)
@@ -1125,7 +1297,7 @@ function build(w,dt){
 function drop(w,p,h,k='',velocity={},carriage=null,part=null){
  const key=k?'plantDust':'dust'
  if(k==='film'&&part?.z!=null)p=pose(w).point(part.x+(part.slide?.x||0),part.y+(part.slide?.y||0)+filmOffset(part),part.z)
- w.debris.push({...p,h,k,carriage,id:w.uid++,cost:k?specs[k].print:h?frameMass(h):0,
+ w.debris.push({...p,...(h?partInfo(part):{}),h,k,carriage,id:w.uid++,cost:k?specs[k].print:h?ceramicMass(part?.shape||'frame',h):0,
   packedFeed:(k&&part?.z!=null?part.devicePacked:part?.packedFeed)||0,
   ...(part?.[key]?{[key]:part[key]}:{}),
   ...(k&&part?.damage?{damage:part.damage}:{}),
@@ -1134,20 +1306,48 @@ function drop(w,p,h,k='',velocity={},carriage=null,part=null){
   vx:velocity.x||0,vy:velocity.y||0,vz:velocity.z||0,roll:w.roll,pitch:w.pitch,landed:false})
 }
 function fall(w){
- for(const d of w.debris){
-  if(d.landed&&d.rev===w.terrain.rev)continue
+ let changed=false
+ const structural=w.realism.structure,deck=structural&&w.debris.length?pose(w):null
+ // Resolve a pile from bottom to top so lifting its base releases the
+ // rest this tick, regardless of the order in which the pieces broke.
+ const pieces=deck&&w.debris.length>1?[...w.debris].sort((a,b)=>(a.z-a.h)-(b.z-b.h)):w.debris
+ for(const d of pieces){
+  if(d.landed&&d.rev===w.terrain.rev&&d.support==null&&d.below==null)continue
+  const prior=d.z-d.h
   d.x+=d.vx*DT;d.y+=d.vy*DT;d.z+=d.vz*DT-G*DT*DT/2;d.vz-=G*DT
   const body=pose(d)
-  let stop=-Infinity
+  let stop=-Infinity,support,below,mount,resting=false
   for(const x of corners)for(const y of corners){
    const p=body.point(x,y,-d.h)
    stop=Math.max(stop,ground(d.x+p.x,d.y+p.y,w)-p.z)
   }
-  for(const f of w.debris)if(f!==d&&f.h&&f.landed&&near(f,d)<.5&&f.z<=d.z-d.h+abs(d.vz)*DT+1e-6)
-   stop=Math.max(stop,f.z+d.h)
-  d.landed=d.z<=stop+1e-9
+  if(deck)for(const c of w.cells){
+   const p=deck.point(c.x,c.y,c.z+(c.k?.75:0))
+   const same=d.landed&&d.below==null&&d.support===c.id&&d.mount===c.k
+   if(Math.max(abs(p.x-d.x),abs(p.y-d.y))<.98&&(same||p.z<=prior+1e-6)&&p.z+d.h>stop){
+    stop=p.z+d.h;support=c.id;mount=c.k;resting=same
+   }
+  }
+  for(const f of pieces)if(f!==d&&f.landed&&(f.h||structural)){
+   if(!structural){
+    if(near(f,d)<.5&&f.z<=d.z-d.h+abs(d.vz)*DT+1e-6)stop=Math.max(stop,f.z+d.h)
+    continue
+   }
+   const top=f.z+(f.h?0:.75),same=d.landed&&d.below===f.id
+   if(Math.max(abs(f.x-d.x),abs(f.y-d.y))<.98&&(same||top<=prior+1e-6)&&top+d.h>stop){
+    stop=top+d.h;support=f.support;below=f.id;mount=undefined;resting=same
+   }
+  }
+  d.landed=resting||d.z<=stop+1e-9
+  if(structural){
+   if(d.support!==(d.landed?support:undefined))changed=true
+   d.support=d.landed?support:undefined
+   d.below=d.landed?below:undefined
+   d.mount=d.landed?mount:undefined
+  }
   if(d.landed){d.z=stop;d.vx=d.vy=d.vz=0;d.rev=w.terrain.rev}
  }
+ return changed
 }
 function slide(w){
  const u=pose(w)
@@ -1178,9 +1378,16 @@ function slide(w){
  }
  return shifted
 }
-function fracture(w,joint){
+function fracture(w,joint,critical){
  const j=w.jobs[0],at=j?.p>=1?traveller(w,j):null,body=pose(w)
- w.broken.push(joint)
+ if(critical){
+  w.failure={...critical,t:w.t}
+  const c=cell(w,critical.id)
+  if(critical.mode!=='joint'&&critical.mode!=='slip'){
+   c.cracked=true
+   for(const other of w.cells)if(other!==c&&joined(w,c,other))w.broken.push(jointId(c,other))
+  }else w.broken.push(joint)
+ }else w.broken.push(joint)
  const attached=tree(w)
  for(const c of w.cells)if(!attached.has(c)){
   drop(w,body.point(c.x,c.y,c.z),c.h,'',{},null,c)
@@ -1193,9 +1400,14 @@ function fracture(w,joint){
   if(lost){
    w.lost.push(j.who)
    drop(w,body.point(at.x,at.y,at.z),0,'',{},j.who)
-   if(carrying(j))drop(w,body.point(at.x+.62,at.y+(j.who?-.58:.58),at.z+.62+(j.k?0:j.h)),j.k?0:j.h,j.k,{},j.carriage??null,j)
+   if(carrying(j)){
+    const [x,y,z]=carriedCentre(w,j,at)
+    const pos=w.realism.structure?body.point(x,y,z+(j.k?-.37:j.h/2)):
+     body.point(at.x+.62,at.y+(j.who?-.58:.58),at.z+.62+(j.k?0:j.h))
+    drop(w,pos,j.k?0:j.h,j.k,{},j.carriage??null,j)
+   }
    w.jobs.shift()
-  }else if(cut||!j.fixed&&!j.salvage&&j.k&&!cell(w,j.id)){
+  }else if(cut||!j.fixed&&!j.salvage&&(j.k&&!cell(w,j.id)||j.links?.some(id=>!cell(w,id)))){
    if(at){
     // Return on the surviving prefix of the route.
     j.path=j.path.slice(0,j.path.indexOf(at.c.id)+1);j.phase='back';j.retreat=true
@@ -1247,10 +1459,11 @@ function structure(w){
   for(;;){
    const b=balance(w)
    w.stress=b.stress;w.pitch=b.pitch;w.roll=b.roll;w.sink=b.sink
+   if(b.members)w.members=b.members
    for(const c of w.cells)c.feet=b.feet[c.id]||0
    if(!b.ok){startTip(w,b);break}
    if(b.stress<=1)break
-   fracture(w,b.joint)
+   fracture(w,b.joint,b.critical)
   }
  }
  if(w.tip){
@@ -1266,8 +1479,8 @@ function settled(w){
 function mechanics(w){
  const j=w.jobs[0],tilt=deckTilt(w)
  structure(w)
- const shifted=slide(w)
- fall(w)
+ const sliding=slide(w)
+ const shifted=fall(w)||sliding
  if(!w.tip){
   const next=deckTilt(w)
   const warned=j?.warnings?.some(x=>x==='tip'||x==='slide')
@@ -1278,6 +1491,7 @@ function mechanics(w){
  }
  w.fixedRev=shifted?-1:w.rev
  w.fixedCryo=w.water+w.oxygen+w.hydrogen
+ if(w.realism.structure){w.fixedTemp=w.temp;w.fixedSkin=skinTemperature(w)}
  w.fixedGround=w.terrain.rev;w.fixedTracks=(w.terrain.footRev||0)
 }
 // Between two strokes a braked collector has no changing wheel contact.
@@ -1443,6 +1657,8 @@ function plant(w,s,dt,end){
  }
  if(industryStep(w,s,dt,(s.raw-w.raw)*(1-PLANT.yield))&&end)event(w,'extracted')
  if(end&&abs(w.water+w.oxygen+w.hydrogen-(w.fixedCryo||0))>=1)w.fixedRev=-1
+ if(end&&w.realism.structure&&w.cells.length>1&&
+  (abs(w.temp-w.fixedTemp)>=1||abs(skinTemperature(w)-w.fixedSkin)>=1))w.fixedRev=-1
  const b=w.jobs.find(j=>j.p<1)
  if(b){
   b.p=s.p+print*joule/(b.cost*P.E_SINTER)

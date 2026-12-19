@@ -82,13 +82,14 @@ function carriageSeconds(w,j){
  const back=j.fixed||j.phase==='back'
  const {rail,spin,climb}=railRates(w,PLANT)
  if(j.stuck||!back&&j.warnings?.includes('rail'))return Infinity
- if(!back&&j.phase==='lock')return (PLANT.place+unroll(j)-j.q)*armTime(w)
+ const work=unroll(j)+(j.fit?.units||j.undo||0)
+ if(!back&&j.phase==='lock')return (j.retreat?j.q:PLANT.place+work-j.q)*armTime(w)
  const pts=track(w,j)
  if(back)pts.reverse()
  const at=distances(pts),mass=PLANT.carriage+(carrying(j)?payload(j):0)
  const accel=Math.min(PLANT.adhesion*G,PLANT.motor/mass)
  const direction=i=>pts[i].map((p,k)=>(p-pts[i-1][k])/(at[i]-at[i-1]))
- let t=back?(j.phase==='lock'?PLANT.release+unroll(j)-j.q:0):PLANT.place+unroll(j)+(j.phase==='out'?0:PLANT.grip-(j.q||0))
+ let t=back?(j.phase==='lock'?PLANT.release+work-j.q:0):PLANT.place+work+(j.phase==='out'?0:PLANT.grip-(j.q||0))
  t*=armTime(w)
  let s=back?at.at(-1)-j.s:j.s||0,v=Math.abs(j.v||0),heading=j.a||0
  for(let i=1;i<pts.length;i++){

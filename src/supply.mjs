@@ -1,4 +1,5 @@
 import {SUPPLY,SOIL} from './physics.mjs'
+import {TIE} from './masonry.mjs'
 import {specs,MANIFEST,ROVER,roverSlots} from './power.mjs'
 import {supplyRing} from './deposition.mjs'
 import {ground} from './terrain.mjs'
@@ -36,7 +37,8 @@ export const freight={
  film:{mass:specs.film.mass-specs.film.print,volume:.08},
  mirror:{mass:specs.mirror.mass-specs.mirror.print,volume:.1},
  ...fittings,
- spares:{mass:120,volume:.2}
+ spares:{mass:120,volume:.2},
+ tie:{mass:TIE.mass,volume:.02}
 }
 export const oldLot=type=>({[type]:type==='feed'?100:type==='core'?2:1})
 
@@ -79,7 +81,7 @@ export function shippingQuote(w,tier,items,point=null){
 export function freightBatch(stock){
  const items={}
  let mass=0,units=0
- for(const key of ['core','film','mirror',...Object.keys(fittings),'spares','feed']){
+ for(const key of ['core','film','mirror',...Object.keys(fittings),'spares','tie','feed']){
   if(!stock[key])continue
   const item=freight[key],parts=item.crates||1
   const n=Math.min(stock[key],Math.floor((ROVER.cap-mass)*parts/item.mass)/parts,

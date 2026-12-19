@@ -51,9 +51,9 @@ export function planner(element,ja,handlers){
   const active=realism(settings.preset)
   const custom=Object.keys(features).some(key=>settings[key]!==active[key])
   const labels={
-   intro:D('Faster handling, continuous rover power','高速作業・回収車は常時給電'),
-   standard:D('Real-time work, continuous rover power','実時間の作業・回収車は常時給電'),
-   realistic:D('Real-time work with battery and charging','実時間の作業・電池と充電を管理')
+   intro:D('Fast handling · frame joints · continuous rover power','高速作業・継手定格・回収車は常時給電'),
+   standard:D('Member stress · tenons and wedges · continuous rover power','部材応力・ほぞとくさび・回収車は常時給電'),
+   realistic:D('Member stress · variable strength and fit · rover charging','部材応力・強度と寸法のばらつき・回収車の充電')
   }
   get('levels').innerHTML=`<b>${D('Realism','現実度')}</b><div class="buttons">`+
    Object.entries(levels).map(([k,label])=>button('level:'+k,D(...label),
@@ -116,7 +116,7 @@ export function planner(element,ja,handlers){
    const name=itemName(k,ja)
    const max=Number.isFinite(item.max)?`max="${item.max}"`:''
    return `<div class="planRow">
-    <label for="first-${k}">${name}</label>
+    <label for="first-${k}">${name}${k==='tie'?'<small id="tieRequirement">'+D(' (requires member stress)','（部材の応力が必要）')+'</small>':''}</label>
     <span>${number(item.mass,2)}</span><span data-price="${k}"></span>
     <div class="quantity">
      ${button('minus:'+k,'−',`aria-label="${name} −"`)}
@@ -181,6 +181,7 @@ export function planner(element,ja,handlers){
  const values=()=>Object.fromEntries([...inputs()].map(i=>[i.name,i.valueAsNumber]))
  function update(){
   const quantities=values()
+  get('tieRequirement').hidden=settings.structure
   const q=firstQuote(tier,quantities,settings),f=rockets[tier],e=q.economy
   for(const b of get('presets').querySelectorAll('button')){
    const preset=presets[b.dataset.key.split(':')[1]]

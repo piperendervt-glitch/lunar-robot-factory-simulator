@@ -22,7 +22,8 @@ const names={
  methane:['Methane canister','メタン容器'],
  rack:['Compute rack','計算機ラック'],
  parcel:['Client dosimeter','請負品・線量計'],
- spares:['Replacement parts','交換部品一式']
+ spares:['Replacement parts','交換部品一式'],
+ tie:['Steel tie rods (pair)','鋼製タイロッド 2本組']
 }
 export const itemName=(key,ja)=>names[key][ja?1:0]
 export const tierName=(key,ja)=>({

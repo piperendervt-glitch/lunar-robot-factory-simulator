@@ -25,7 +25,7 @@ with sync_playwright() as sw:
         print('button', name, flush=True)
         button(name).click()
     def wait_state(test, timeout=90000):
-        page.wait_for_function("()=>{let w=JSON.parse(localStorage.getItem('lrfs14.world'));return w&&w.v===14&&(" + test + ")}", timeout=timeout)
+        page.wait_for_function("()=>{let w=JSON.parse(localStorage.getItem('lrfs15.world'));return w&&w.v===15&&(" + test + ")}", timeout=timeout)
     def at_speed(rate):
         page.wait_for_selector(f'#rates .sel[data-key="speed:{rate}"]')
     # Plan before ignition. Warnings are advisory, overload and overspending bind.
@@ -35,6 +35,9 @@ with sync_playwright() as sw:
     click('level:standard')
     click('details')
     assert page.locator('[data-feature="excavate"]').is_checked()
+    assert page.locator('[data-feature="structure"]').is_checked()
+    assert not page.locator('[data-feature="scatter"]').is_checked()
+    assert page.locator('#first-tie').input_value() == '0'
     assert not page.locator('[data-feature="battery"]').is_checked()
     page.locator('[data-feature="battery"]').check()
     assert page.locator('[data-feature="battery"]').is_checked()
@@ -76,7 +79,7 @@ with sync_playwright() as sw:
     for width,height in [(320,600),(844,390),(1140,665)]:
         page.set_viewport_size(dict(width=width,height=height))
         assert page.locator('#planner').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
-    assert not page.evaluate("localStorage.getItem('lrfs14.world')")
+    assert not page.evaluate("localStorage.getItem('lrfs15.world')")
     click('launch')
     # Changing language leaves the flight running.
     assert page.locator('#phase').inner_text()
@@ -86,7 +89,7 @@ with sync_playwright() as sw:
     assert '×' in page.locator('#warp').inner_text()
     assert 'm' in page.locator('#altitude').inner_text()
     assert 'm/s' in page.locator('#velocity').inner_text()
-    assert not page.evaluate("localStorage.getItem('lrfs14.world')")
+    assert not page.evaluate("localStorage.getItem('lrfs15.world')")
     click('skip')
     wait_state("w.plan.tier==='heavy'&&w.plan.landed===4191&&w.cargo.film===3&&!w.cargo.mirror&&Math.abs(w.credits-238.00625)<1e-7&&!w.accounts.adjusted")
     click('settings')
@@ -121,6 +124,8 @@ with sync_playwright() as sw:
             assert '+42.00 Cr' in page.locator('#toast').inner_text()
         at_speed(10000)
     click('m:build')
+    assert button('shapes').count() == 0
+    assert '最大曲げ' in page.locator('#actual').inner_text()
     height = page.locator('#frameHeight')
     height.fill('1.17')
     click('adjust:1')
@@ -188,7 +193,7 @@ with sync_playwright() as sw:
     wait_state('w.free&&w.cores===3')
     assert page.locator('#intro').is_hidden()
     assert page.locator('#planner').count() == 0
-    assert page.evaluate("JSON.parse(localStorage.getItem('lrfs14.stopOff')).process")
+    assert page.evaluate("JSON.parse(localStorage.getItem('lrfs15.stopOff')).process")
     assert '自由建設' in page.locator('#objective').inner_text()
     click('m:drive')
     click('grade')
@@ -336,6 +341,8 @@ with sync_playwright() as sw:
     click('reset')
     click('restart')
     click('level:realistic')
+    assert page.locator('[data-feature="structure"]').is_checked()
+    assert page.locator('[data-feature="scatter"]').is_checked()
     click('launch')
     click('skip')
     wait_state("w.realism.preset==='realistic'&&w.realism.battery&&w.credits>45&&w.credits<46&&!w.accounts.adjusted")
@@ -360,6 +367,32 @@ with sync_playwright() as sw:
         click('collect')
         wait_state('!w.rovers[0].load&&!w.raw&&!w.rovers[0].goal&&Math.abs(w.feed-'+str((trip+1)*100)+')<1e-6')
     click('m:build')
+    click('pause')
+    click('shapes')
+    assert page.locator('#shapeList img').count() == 8
+    page.wait_for_function("()=>[...document.querySelectorAll('#shapeList img')].every(img=>img.complete&&img.naturalWidth>0)")
+    assert page.locator('#shapeList img').evaluate_all('imgs=>new Set(imgs.map(img=>img.src)).size') == 8
+    assert '安全率' in button('shape:frame').inner_text()
+    assert '目地' in button('shape:arch').inner_text()
+    for width, height in [(320,600),(844,390),(1140,665)]:
+        page.set_viewport_size(dict(width=width,height=height))
+        assert page.locator('#modal .modal').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
+    click('shape:arch')
+    assert '目地' in page.locator('#stress').inner_text()
+    assert button('place').is_enabled(), 'Missing arch support must remain an advisory warning'
+    click('shapes')
+    click('shape:lintel')
+    assert '引張' in page.locator('#stress').inner_text() and '安全率' in page.locator('#stress').inner_text()
+    assert 'くさび' in page.locator('#stress').inner_text()
+    for width, height in [(320,600),(844,390),(1140,665)]:
+        page.set_viewport_size(dict(width=width,height=height))
+        assert page.locator('#desk .panel').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
+    click('tie')
+    assert button('place').is_disabled() and 'タイロッド' in page.locator('#prediction').inner_text()
+    click('tie')
+    click('shapes')
+    click('shape:frame')
+    click('pause')
     for i in range(6):
         page.wait_for_function("()=>{let b=document.querySelector('button[data-key=place]');return b&&!b.disabled}")
         if i == 2:

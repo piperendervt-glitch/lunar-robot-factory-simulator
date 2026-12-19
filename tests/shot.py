@@ -12,6 +12,9 @@ with sync_playwright() as sw:
     page.wait_for_timeout(1500)
     print(page.evaluate("()=>{const c=document.createElement('canvas').getContext('webgl2');const e=c&&c.getExtension('WEBGL_debug_renderer_info');return e?c.getParameter(e.UNMASKED_RENDERER_WEBGL):'no webgl2'}"))
     for i,step in enumerate(json.loads(script) if script else []):
+        if step.get('viewport'):
+            width, height = step['viewport']
+            page.set_viewport_size({'width': width, 'height': height})
         if step.get('world'):
             # Load a state recorded by node tests/economy.mjs --shots.
             state=json.loads((out/(step['world']+'.json')).read_text(encoding='utf8'))

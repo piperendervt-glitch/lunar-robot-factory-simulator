@@ -38,6 +38,10 @@ function solid(rings,tint){
  for(let i=0;i<a.length;i++){let j=(i+1)%a.length;face([a[i],a[j],b[j],b[i]],tint)}
  }
 }
+// Convex sections in matching vertex order, e.g. the two cut faces of a voussoir.
+export function loft(rings,tint){
+ solid(rings.map(r=>r.map(p=>point(...p))),tint)
+}
 export function box(x,y,z,w,l,h,tint,cut=0,bev=0){
  cut=Math.min(w*.45,l*.45,cut);bev=Math.min(h*.42,cut*.75,bev)
  const ring=(a,d=0)=>{let u=w/2-d,v=l/2-d,k=Math.max(.001,cut-d*.55)

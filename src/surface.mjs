@@ -106,6 +106,27 @@ function paintMaterial(glow,enable,sets,key,clip){
   let vary='varying vec3 vSurf;varying vec3 vExposure;',samplers=''
   let bind='vSurf=surf;vExposure=vec3(mix(stowed,visibility,uEnable.z),dust);'
   let paint='vec4 basePaint=vec4(diffuseColor.rgb,vSurf.y);'
+  if(key==='stone'){
+   // Pores and the fine ridges on the edge of each sintered layer stay
+   // in part coordinates through pickup, installation and a fall. Fade
+   // sub-pixel detail at distance. Imported steel has its own finish.
+   vary+='varying vec3 vStone;'
+   bind+='vStone=position;'
+   samplers+=`float pore(vec3 p){
+    p=fract(p*.1031);
+    p+=dot(p,p.yzx+33.33);
+    return fract((p.x+p.y)*p.z);
+   }`
+   paint+=`{
+    float grain=pore(floor(vStone*390.));
+    float nearby=1.-smoothstep(.0015,.009,length(fwidth(vStone)));
+    float layer=sin(880.*vStone.z+.8*grain);
+    if(vSurf.x<.01){
+     basePaint.a=.89;
+     basePaint.rgb*=1.+nearby*(.24*(grain-.5)-.26*pow(grain,12.)+.045*layer);
+    }
+   }`
+  }
   for(const {slot:i,uniforms,paint:code,count} of sets){
    Object.assign(sh.uniforms,uniforms)
    attributes+=`attribute vec3 reference${i},facing${i};`
@@ -142,6 +163,8 @@ export function surfaces(glow,layer){
  if(__QA__)photosReady.then(()=>performance.mark('surface images ready'))
  const metal=paintMaterial(glow,enable,[],'metal',null)
  const print=paintMaterial(glow,enable,[],'metal',[layer])
+ const stone=paintMaterial(glow,enable,[],'stone',null)
+ const sintering=paintMaterial(glow,enable,[],'stone',[layer])
  function visibility(name,meshes){
   if(!baked.has(name)){
    const bytes=__VISIBILITY__[name]
@@ -159,7 +182,7 @@ export function surfaces(glow,layer){
   if(__QA__)performance.measure('hardware visibility',{start,end:performance.now()})
   const names=name==='lander-open'?['lander-open','lander-closed']:name.startsWith('frame')?['frame']:[name]
   const sets=names.map(n=>photos.get(n)).filter(Boolean)
-  let mat=clip?print:metal
+  let mat=name.startsWith('stone:')?(clip?sintering:stone):(clip?print:metal)
   if(sets.length){
    const key=names.join('/')+(clip?'/clip':'')
    const shader=sets.map(s=>s.slot+':'+s.layout).join('/')

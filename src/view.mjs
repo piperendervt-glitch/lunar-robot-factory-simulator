@@ -8,7 +8,7 @@ import {ShaderPass} from 'three/examples/jsm/postprocessing/ShaderPass.js'
 import {OutputPass} from 'three/examples/jsm/postprocessing/OutputPass.js'
 import {geometry,box as B,cyl as C,mix} from './mesh.mjs'
 import * as H from './hardware.mjs'
-import {ground,terrainDelta,terrainNodes,clamp,cell,G,track,HOME,BAY,ROVER,PLANT,freightBatch} from './sim.mjs'
+import {ground,terrainDelta,terrainNodes,clamp,cell,G,track,HOME,BAY,ROVER,PLANT,freightBatch,dirs} from './sim.mjs'
 import {workLight} from './traverse.mjs'
 import {SCALE,pressureNodes,inField} from './terrain.mjs'
 import {ejectaSample} from './impact.mjs'
@@ -25,6 +25,8 @@ import {jets} from './launcher.mjs'
 import {RECEIVER,mirrorBeam,filmOffset} from './solar.mjs'
 import {unroll,rates} from './power.mjs'
 import {armTime} from './realism.mjs'
+import {fitProgress,JOINT} from './masonry.mjs'
+import {member,memberKey,brokenMember,fittingTool,catalog,stays} from './masonry-view.mjs'
 const pi=Math.PI,V=(...p)=>new T.Vector3(...p),smooth=x=>clamp(x)**2*(3-2*clamp(x))
 const loc=(o,x=0,y=0,z=0)=>{o.position.set(x,y,z);return o}
 const tipRotation=({nx,ny,angle})=>new T.Quaternion().setFromAxisAngle(V(-ny,nx,0),angle)
@@ -513,8 +515,9 @@ export function view(canvas){
   opening.sheet.geometry.computeBoundingSphere()
  }
  const equipment=new Map(),fallen=new Map()
- const part=q=>q.carriage!=null?'carriage'+q.carriage:q.k||'frame'+q.h
- const shape=q=>q.carriage!=null?H.carriage(q.carriage):q.k?H.plant(q.k):H.frame(q.h)
+ const part=q=>q.carriage!=null?'carriage'+q.carriage:q.k||(q.shape?memberKey(q):'frame'+q.h)
+ const shape=(q,clip)=>q.carriage!=null?H.carriage(q.carriage):q.k?H.plant(q.k):
+  q.shape?member(q,clip?{drive:0,print:true}:undefined):H.frame(q.h)
  // Keep movable equipment separate from the sintered lattice. Dropped
  // objects use world coordinates and do not inherit further deck motion.
  function coat(o,d){
@@ -523,9 +526,11 @@ export function view(canvas){
  function setup(o,d,clip=false){
   if(o.userData.kind!==part(d)){
    o.geometry.dispose()
-   o.geometry=pack(()=>shape(d))
+   o.geometry=d.cracked&&!d.k?brokenMember(d):pack(()=>shape(d,clip))
    o.userData.kind=part(d)
-   bind(!d.k&&d.h===1?'frame':part(d),[o],clip)
+   delete o.userData.work
+   const name=d.shape&&!d.k?part(d)+(clip?'_bed':''):!d.k&&d.h===1?'frame':part(d)
+   bind(name,[o],clip)
   }
   coat(o,d)
  }
@@ -598,7 +603,30 @@ export function view(canvas){
   return power
  }
  // The part in the furnace is full size from the first layer. A clip plane at the sinter line reveals it.
- const material=make(base,()=>{}),carrier=make(base,()=>{})
+ const material=make(base,()=>{}),carrier=make(base,()=>{}),driver=make(base,()=>{})
+ function actuate(o,d,progress){
+  const key=[progress.drive,progress.tighten].join()
+  if(o.userData.work===key)return
+  o.userData.work=key
+  articulate(o,()=>member(d,progress))
+ }
+ function toolAt(job,p,drive,tighten,release,travel=0,staged=false){
+  driver.visible=true
+  loc(driver,p[0],p[1],p[2]-.069)
+  const kit=staged&&job.tie
+  const kind=['tool',memberKey(job),job.access,kit].join(':'),work=[drive,tighten,release,travel].join()
+  const makeTool=()=>{
+   fittingTool(job,drive,tighten,release,travel)
+   if(kit)stays(job,0)
+  }
+  if(driver.userData.kind!==kind){
+   driver.geometry.dispose()
+   driver.geometry=pack(makeTool)
+   bind(kind,[driver])
+   driver.userData.kind=kind
+  }else if(driver.userData.work!==work)articulate(driver,makeTool)
+  driver.userData.work=work
+ }
  let door=0
  // Point at fraction s of the way along a polyline, by length.
  const via=(pts,s)=>{
@@ -608,6 +636,9 @@ export function view(canvas){
  }
  const highlight=add(base,new T.LineSegments(new T.EdgesGeometry(tileGeom),new T.LineBasicMaterial({color:0xffc554,depthTest:false,transparent:true,opacity:.98})))
  const ghost=add(base,new T.Mesh(tileGeom,new T.MeshBasicMaterial({color:0x51ffd6,opacity:.135,transparent:true,depthWrite:false})))
+ const preview=add(base,new T.Mesh(new T.BufferGeometry(),new T.MeshStandardMaterial({
+  color:0x51ffd6,opacity:.59,transparent:true,side:T.DoubleSide,roughness:.84,emissiveIntensity:.19})))
+ const previewTie=add(preview,new T.Mesh(new T.BufferGeometry(),new T.MeshBasicMaterial({color:0xffb43f})))
  const outline=add(ghost,new T.LineSegments(new T.EdgesGeometry(tileGeom),new T.LineBasicMaterial({color:0x73ffe7,transparent:true,opacity:.92})))
  const fleet=[],stakes=new Map(),picks=new Map(),pickGeom=new T.CircleGeometry(.95,16)
  const boundary=new T.BufferGeometry(),edgePoints=new T.BufferAttribute(new Float32Array(4*64*3),3)
@@ -850,7 +881,8 @@ export function view(canvas){
   stain(garage.geometry,'garage',w)
   shutter.forEach((o,index)=>stain(o.geometry,'shutter',w,{index}))
   stain(hopper.geometry,'hopper',w)
-  const sig=w.cells.map(c=>[c.id,c.x,c.y,c.z,c.h].join(':')).join(',')
+  const frameOf=c=>({...c,k:'',shape:w.realism.structure?c.shape||'frame':null})
+  const sig=w.cells.map(c=>[c.id,c.x,c.y,c.z,part(frameOf(c))].join(':')).join(',')
   if(sig!==prev){
    prev=sig;lattice.clear();boxes.clear()
    for(const [id,o] of frames)if(!cell(w,id)){
@@ -859,7 +891,7 @@ export function view(canvas){
    for(const c of w.cells){
     let f=frames.get(c.id)
     if(!f){f=make(noseDeck,()=>{});frames.set(c.id,f)}
-    setup(f,{h:c.h,dust:c.dust})
+    setup(f,frameOf(c))
     loc(f,c.x,c.y,c.z)
     let o=add(lattice,new T.Mesh(tileGeom,tileMat),c.x,c.y,c.z-c.h/2)
     o.scale.z=c.h;o.userData.id=c.id;boxes.set(c.id,o)
@@ -875,6 +907,7 @@ export function view(canvas){
   for(const o of equipment.values())if(o.wing)faceNormal(o.wing,n)
   shipEquipment(w,n,ramp)
   let sel=cell(w,u.sel)||w.cells[0]
+  preview.visible=false
   highlight.visible=ghost.visible=land&&!w.tip&&u.mode==='build'&&!!sel
   reading.visible=highlight.visible&&sel.k==='block'&&Number.isFinite(sel.kelvin)
   if(reading.visible){
@@ -899,6 +932,24 @@ export function view(canvas){
      faceNormal(ghost,V(...mirrorBeam(w,d).normal))
     }
     ghost.material.color.set(q.err&&q.err!=='stock'?0xff5641:q.warnings?.length?0xffb438:0x28ffcc);outline.material.color.copy(ghost.material.color)
+    preview.visible=!!d.shape&&!q.k
+    ghost.material.opacity=preview.visible?.035:.135
+    outline.material.opacity=preview.visible?.45:.92
+    if(preview.visible){
+     if(preview.userData.kind!==part(d)){
+      preview.geometry.dispose()
+      preview.geometry=pack(()=>member({...d,tie:false}))
+      previewTie.visible=!!d.tie
+      if(d.tie){
+       previewTie.geometry.dispose()
+       previewTie.geometry=pack(()=>stays(d,1))
+      }
+      preview.userData.kind=part(d)
+     }
+     loc(preview,d.x,d.y,d.z)
+     preview.material.color.copy(ghost.material.color)
+     preview.material.emissive.copy(ghost.material.color)
+    }
    }
   }
   const BED=1.376
@@ -913,14 +964,14 @@ export function view(canvas){
   work.intensity=(spark.visible?3+Math.sin(clock*30):1)*bus+incident
   if(print){
    setup(material,print,true)
-   const top=print.k==='solar'?1.94:print.k==='block'?.3:print.k==='mirror'?.25:print.k?.78:print.h+.018
+   const top=print.k==='solar'?1.94:print.k==='block'?.3:print.k==='mirror'?.25:print.k?.78:print.h+(print.shape?.028:.018)
    const z=BED+top*layerFraction
    loc(material,-2.7,0,BED+(print.k?0:print.h))
    layer.setFromNormalAndCoplanarPoint(V(0,0,-1).applyQuaternion(base.quaternion),base.localToWorld(V(0,0,z)))
    loc(spark,-2.7+.42*Math.sin(24*clock),.4*Math.sin(7.3*clock),z+.02)
   }
   carrier.visible=!!j&&j.p>=1&&(j.salvage!=null?j.fixed:!j.fixed)
-  stopped.visible=false
+  stopped.visible=driver.visible=false
   workers.forEach((o,i)=>{
    o.visible=i<e.builder&&!w.lost.includes(i)
    if(!o.visible)return
@@ -953,7 +1004,10 @@ export function view(canvas){
     const high=[v[0]+.62+offset,v[1]-.58*side,v[2]+grip+(j.k?.65:.621)]
     const liftOffset=j.k||j.carriage!=null?0:j.h
     const deploying=unroll(j)
+    const progress=fitProgress(j),work=(j.fit?.units||j.undo||0)+deploying
     const to=[d.x+offset,d.y+(deploying?filmOffset(d):0),d.z+grip-liftOffset]
+    if(j.fit)to[2]+=(j.dir===5?-1:1)*JOINT.stroke*(1-progress.insert)
+    let payloadPoint,travel=0
     if(j.phase==='grip'){
      const lift=Math.min(high[2],3.257)
      p=via([pick,[pick[0],0,lift],[-1.86+offset,0,high[2]],high],j.q/PLANT.grip)
@@ -961,12 +1015,32 @@ export function view(canvas){
     else if(j.phase==='lock'){
      const over=[to[0],to[1],high[2]],reach=[high]
      if((to[1]-v[1])*side>.3)reach.push([v[0]+.72,v[1],high[2]])
-     if(j.salvage!=null){
-      p=j.fixed?via([to,over,high],(j.q-PLANT.place)/(PLANT.release-PLANT.place)):via([rest(),over,to],j.q/PLANT.place)
+     if(j.access!=null){
+      const [dx,dy]=dirs[j.access]
+      const bay=[d.x+1.06*dx,d.y+1.06*dy,d.z+.069-JOINT.stroke]
+      const clear=[bay[0],bay[1],high[2]]
+      const elapsed=j.q-PLANT.place-work
+      if(j.reclaim&&!j.fixed){
+       p=via([rest(),clear,bay,[bay[0],bay[1],to[2]]],j.q/PLANT.place)
+       travel=1.06*smooth((j.q/PLANT.place-.8)*5)
+      }else if(!j.reclaim&&j.fixed){
+       travel=1.06*(1-smooth(elapsed/.35))
+       p=via([[bay[0],bay[1],to[2]],clear,rest()],(elapsed-.35)/(PLANT.release-PLANT.place-.35))
+      }else{
+       // The carriage is above the anchor. Keep the wrist outside the
+       // stack and feed the load in horizontally before lifting it home.
+       payloadPoint=j.reclaim?via([to,[to[0],to[1],bay[2]],bay,clear,high],elapsed/(PLANT.release-PLANT.place)):
+        via([...reach,clear,bay,to],j.q/PLANT.place)
+       if(payloadPoint[2]<=to[2]+1e-6)
+        travel=clamp((bay[0]-payloadPoint[0])*dx+(bay[1]-payloadPoint[1])*dy,0,1.06)
+       p=[payloadPoint[0]+travel*dx,payloadPoint[1]+travel*dy,payloadPoint[2]]
+      }
+     }else if(j.salvage!=null){
+      p=j.fixed?via([to,over,high],(j.q-PLANT.place-work)/(PLANT.release-PLANT.place)):via([rest(),over,to],j.q/PLANT.place)
      }else if(j.q<=PLANT.place)p=via([...reach,over,to],j.q/PLANT.place)
-     else if(deploying&&!j.fixed)p=to
+     else if(work&&!j.fixed)p=to
      else{
-      const leave=smooth((j.q-PLANT.place-deploying)/(PLANT.release-PLANT.place)),dx=to[0]-v[0],dy=to[1]-v[1]
+      const leave=smooth((j.q-PLANT.place-work)/(PLANT.release-PLANT.place)),dx=to[0]-v[0],dy=to[1]-v[1]
       const a=Math.atan2(dy,dx),az=a+((a<0?-pi:pi)-a)*smooth((leave-.25)/.75)
       const radius=.014+(Math.hypot(dx,dy)-.014)*(1-smooth((leave-.25)/.75))
       const clear=to[2]+.25*smooth(leave/.25)
@@ -975,7 +1049,21 @@ export function view(canvas){
     }else p=carrier.visible?high:rest()
     if(carrier.visible){
      setup(carrier,j)
-     loc(carrier,p[0]-offset,p[1],p[2]-grip+liftOffset)
+     if(j.fit)actuate(carrier,j,progress)
+     else if(j.reclaim&&j.shape)actuate(carrier,j,{drive:0,tighten:0})
+     const point=payloadPoint||p
+     loc(carrier,point[0]-offset,point[1],point[2]-grip+liftOffset)
+    }
+    if(j.fit||j.reclaim&&j.shape){
+     const leave=j.fixed?smooth((j.q-PLANT.place-work)/.23):0
+     if(j.reclaim){
+      const undo=j.fixed?1:j.phase==='lock'?clamp((j.q-PLANT.place)/(j.undo||1)):0
+      progress.tighten=clamp(1-2*undo)
+      progress.drive=clamp((1-undo)*(j.tie?2:1))
+      const source=frames.get(j.salvage)
+      if(source)actuate(source,j,progress)
+      toolAt(j,p,progress.drive,progress.tighten,j.phase==='out'?1:j.fixed?0:1-smooth(j.q/PLANT.place),travel)
+     }else if(j.phase!=='back'||!j.fixed)toolAt(j,p,progress.drive,progress.tighten,leave,travel)
     }
     if(j.stuck){
      stopped.visible=true;stopped.rotation.copy(o.rotation)
@@ -984,6 +1072,9 @@ export function view(canvas){
    }else if(job&&(job===j||j.phase==='back')){
     const approach=Math.min((job.p-.76)/.24,job===j?1:1-j.s/.95)
     p=via([rest(),[v[0]-.4,v[1]-.15*side,pick[2]+.185],[pick[0],0,pick[2]+.185],pick],approach)
+    // Imported anchors travel in the tool from the hold to the furnace.
+    // They are never revealed by the ceramic sintering plane.
+    if(job.fit)toolAt(job,p,0,0,1-smooth((approach-.94)/.06),0,true)
    }
    loc(o,...v)
    const {arm}=o.parts
@@ -1283,7 +1374,8 @@ export function view(canvas){
   expose(scene,cam,dt)
   return {project,post,ground:(x,y,h)=>project(V(x,y,road(x,y)+h)),r:r?project(fleet[0].o.localToWorld(V(0,0,1.44))):[0,0,false]}
  }
- return {draw,pick(x,y,build,groundOnly=false){
+ let pictures
+ return {draw,thumbnails:()=>pictures??=catalog(renderer),pick(x,y,build,groundOnly=false){
   ray.setFromCamera(new T.Vector2(2*x/W-1,1-2*y/Ht),cam)
   if(!groundOnly){
    let hits=ray.intersectObjects([...(build?boxes:picks).values()],false)

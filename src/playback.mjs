@@ -2,7 +2,7 @@
 // don't emit the manual pickup / unload prompts for every trip.
 const groups={
  down:['down'],broken:['broken'],tilt:['tilt','slip'],power:['power'],
- blocked:['stalled','blocked','emptyPack','portDamage'],rail:['rail'],arrival:['arrival','hosted'],impact:['impact'],dusk:['dusk'],dawn:['dawn'],
+ blocked:['stalled','blocked','emptyPack','portDamage'],rail:['rail','jam'],arrival:['arrival','hosted'],impact:['impact'],dusk:['dusk'],dawn:['dawn'],
  process:['newbot','paved','portReady','connected','fuelled','departed','unplugged','joined','installed','sintered','refined','extracted','salvage','graded','pickup','unload']
 }
 export function stopReason(events,off){

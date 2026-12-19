@@ -645,6 +645,165 @@ close(plumeSeconds(9)-plumeSeconds(3),.85,1e-12,'terminal plume exposure')
   }
  }
 }
+{
+ const {weibullFactor,section,thermalStress,sectionStress,jointStress,archRise,eccentricity,
+  spanMoment,archSection,dryBed,spreadLoad,memberLoads}=await import('../src/structure.mjs')
+ // F=1-2^(-s^8). For s=1/2,1,sqrt(2), the exponents are 1/256,1,16.
+ for(const [p,s] of [[1-2**(-1/256),.5],[.5,1],[65535/65536,Math.SQRT2]])
+  close(weibullFactor(p),s,1e-12,'Weibull strength quantile')
+ // Rectangles bd and bd²/6. The 0.5 m frame has two 1,250 mm²
+ // chords 0.4 m apart. Column stem = 44 kg/m ÷ 2,200 kg/m³.
+ for(const [shape,area,Z] of [['lintel',.010,1/6000],['slab',.0162,.0000486],
+  ['arch',.012,.00024],['frame',.0025,.00050],['column',.020,.000471404521]])
+ {
+  const s=section({shape,h:.5},shape==='column')
+  close(s.area,area,1e-12,shape+' net m²')
+  close(s.Z,Z,1e-12,shape+' section modulus m³')
+ }
+ // Rise limited by 102 mm of seats and half the rib depth (45, 60,
+ // 60 mm), otherwise 70 % of the cell. P e uses 3,000 N in two rods.
+ for(const [h,rise] of [[.30,.153],[.40,.238],[1,.70]])
+  close(archRise(h),rise,1e-12,'arch rise at '+h+' m')
+ for(const [shape,M] of [['lintel',99],['slab',0],['frame',1287]])
+  close(3000*eccentricity({shape,h:1}),M,1e-9,shape+' prestress couple, N m')
+ // 15 GPa × 8 ppm/K gives 120 kPa/K before restraint. 3 % and 6 %
+ // transfer 3,600 Pa/K and 7,200 Pa/K to axial and surface stresses.
+ for(const [t,skin,axial,shock] of [[150,150,0,0],[100,80,180000,144000],[200,210,-180000,-72000]]){
+  const s=thermalStress(150,t,skin)
+  close(s.thermal,axial,1e-8,'restrained thermal stress')
+  close(s.shock,shock,1e-8,'thermal gradient')
+ }
+ // A=.01, Z=.0002. In MPa, 10 kN compresses by 1, 600 N m
+ // bends by 3. Next case: 0.5 direct + 1 bending, utilisation
+ // 0.5/2+1/4. Last: 24 kN × 1.5 / .01 = 3.6 MPa shear.
+ for(const [N,M,V,T,B,t,c,v,u] of [
+  [10000,600,2000,0,0,2,4,.3,.5],[-5000,-200,4000,0,0,1.5,.5,.6,.5],
+  [0,0,24000,.8e6,.2e6,1,0,3.6,1.2]
+ ]){
+  const s=sectionStress({area:.01,Z:.0002},N,M,V,T,B)
+  close(s.tension,t*1e6,1e-7,'tensile extreme fibre')
+  close(s.compression,c*1e6,1e-7,'compressed extreme fibre')
+  close(s.shear,v*1e6,1e-7,'peak shear')
+  close(s.ratio,u,1e-12,'member utilisation')
+  // K=0.8 MPa sqrt(m) and unit geometry factor, π a = (K/σ)².
+  close(s.criticalFlaw*Math.PI,.64/(t*t),1e-12,'critical flaw size')
+ }
+ // Squeeze 2000, 0, 4000 N. Couples M/0.4 = 1500, 3000,
+ // (1699-99)/0.4 = 4000 N. Bearing face 60 kN, key shear
+ // 3 kN each, halved for slack. Two 10 mm ties yield at 10500π N.
+ for(const [N,M,V,loose,tie,pressure,opening,pull,resistance,slip] of [
+  [500,600,3300,false,false,2500/60000,500,1/6,6600,.5],
+  [0,-1200,6000,true,false,.1,3000,2,3000,2],
+  [-500,1699,1800,false,true,.1,2000,2000/(10500*Math.PI),7200,.25]
+ ]){
+  const j=jointStress(N,M,V,.4,loose,tie,1,.033)
+  close(j.bearing,pressure,1e-12,'bearing pressure ratio')
+  close(j.opening,opening,1e-8,'tension at opening key')
+  close(j.pull,pull,1e-12,'key and rod capacity ratio')
+  close(j.resistance,resistance,1e-8,'friction plus dowel shear')
+  close(j.slip,slip,1e-12,'dry splice sliding ratio')
+ }
+ // A 2 m span, 200 N uniformly plus 400 N at midspan.
+ // M at .5, 1, 1.5 m = 300x - 50x² - 400 max(x-1,0).
+ for(const [x,M] of [[.5,137.5],[1,250],[1.5,137.5]])
+  close(spanMoment(x,2,0,300,200,400,1),M,1e-12,'beam moment at '+x)
+ // Unit tangent (4/5, ±3/5) and its normal. With V=30 N and a
+ // 40 N thrust the force follows the rib exactly on the left.
+ for(const [s,v,N,Q] of [[.75,30,50,0],[-.75,30,14,48],[0,20,40,20]]){
+  const section=archSection(40,v,s)
+  close(section.normal,N,1e-9,'arch compression')
+  close(section.shear,Q,1e-9,'arch transverse force')
+ }
+ const body={point:(x,y,z)=>({x,y,z}),gx:0,gy:0,normal:1}
+ const joined=(w,a,b)=>a.links.includes(b.id)||b.links.includes(a.id)
+ // A return path via the row behind the 1 m arch closes the thrust.
+ const cells=[[0,0],[0,1],[1,1],[2,1],[2,0],[1,0]].map(([x,y],id)=>({
+  x,y,id,z:1,h:1,links:id===5?[0,4]:id?[id-1]:[],anchor:0,shape:id===5?'arch':'frame'
+ }))
+ const c=cells[5]
+ // 100 × 120 mm dry bed under 1200 N. At e=0 full pressure
+ // 0.1 MPa, at 20 mm 0.2 MPa, at 40 mm a 60 mm triangle gives
+ // 0.4 MPa. At 60 mm or with zero compression there is no seat.
+ for(const [M,p] of [[0,1e5],[24,2e5],[48,4e5]])
+  close(dryBed(1200,M,.12).pressure,p,1e-8,'partial voussoir bearing')
+ assert.ok(dryBed(1200,72,.12).open&&dryBed(0,1,.12).open)
+ // Of 120 N at x=0,1/4,1/2 the rails carry 0,30,60 N as UDL.
+ // Preserve moment: (120 × .25 - 30 × .5) / 90 = 1/6.
+ for(const [x,w,a] of [[0,0,0],[.25,30,1/6],[.5,60,.5]]){
+  const r=spreadLoad(120,x,1)
+  close(r.share,w,1e-12,'distributed rail load')
+  close(r.centre,a,1e-12,'point load preserving moment')
+  close(r.railMoment,w/8,1e-12,'rail bending')
+ }
+ // Arch weight = 88×1.624 = 142.912 N. Half of the crown load
+ // is spread, so H = (142.912/8+3P/16)/0.7.
+ for(const [P,H] of [[0,25.52],[280,100.52],[560,175.52]]){
+  const result=memberLoads({cells},body,[{c,x:1,y:0,z:.5,m:88+P/1.624}],[],joined)
+  close(result.members.find(b=>b.id===5).thrust,H,1e-9,'arch thrust with '+P+' N at crown')
+ }
+ // 42 kg lintels. About the first splice, lever arms .5, 1.5, …
+ // sum to n²/2. Reactions on a grounded end can reverse that moment.
+ for(const [length,M] of [[1,34.104],[2,136.416],[4,545.664]]){
+  const row=Array.from({length:length+1},(_,id)=>({id,x:id,y:0,z:1,h:.5,
+   shape:'lintel',links:id?[id-1]:[],anchor:id-1}))
+  const masses=row.map(c=>({c,x:c.x,y:0,z:.75,m:42}))
+  const result=memberLoads({cells:row},body,masses,[],joined)
+  close(result.members.find(b=>b.id===1).moment,M,1e-9,'cantilever root at '+length+' m')
+ }
+ // Between two rigid seats the same load is sagging. At the centre
+ // M = −42 × 1.624 × L² / 8. The 9 m span crosses 666 2/3 N m.
+ for(const [L,M] of [[2,-34.104],[4,-136.416],[6,-306.936],[8,-545.664],[9,-690.606]]){
+  const row=[]
+  const add=(x,y,shape,links)=>row.push({id:row.length,x,y,h:.5,z:1,shape,links,axis:'x',anchor:links[0]})
+  add(0,0,'frame',[])
+  for(let x=0;x<=L+1;x++)add(x,1,'frame',[row.length-1])
+  add(L+1,0,'frame',[row.length-1])
+  for(let x=1;x<=L;x++)add(x,0,'lintel',x===L?[row.length-1,L+3]:[x===1?0:row.length-1])
+  const masses=row.filter(c=>c.shape==='lintel').map(c=>({c,x:c.x,y:0,z:.75,m:42}))
+  const span=memberLoads({cells:row},body,masses,[],joined).members.filter(m=>m.shape==='lintel')
+  const worst=span.sort((a,b)=>b.ratio-a.ratio)[0]
+  close(worst.moment,M,1e-9,'simply supported span of '+L+' m')
+  assert.equal(worst.side,'bottom')
+  assert.equal(worst.ratio>1,L===9)
+ }
+}
+{
+ const {ceramicMass,memberMass,fitting,fitProgress,clearance}=await import('../src/masonry.mjs')
+ // Mass budget m0 + λh, plus two rods and shoes (3 kg).
+ // 40 + 132×.50 = 106, 20 + 44×1 = 64, 32 + 20×1.50 = 62.
+ for(const [shape,h,kg] of [['block',.5,106],['column',1,64],['lintel',1.5,62]]){
+  close(ceramicMass(shape,h),kg,1e-9,shape+' ceramic only')
+  close(memberMass({shape,h,tie:true}),kg+3,1e-9,shape+' with steel pair')
+ }
+ // 30×1.624=48.72 N. 50×1.624+0.1 mm×2000 N/mm=281.2 N.
+ // 100×1.624+0.4 mm×2000 N/mm=962.4 N. Single-key force:
+ // 750×(.1+.3)/(1-.03)=309.27835 N. A 4.6 mm gap exceeds
+ // 45×.1=4.5 mm, leaving no squeeze. The ratchet requires
+ // 1500×.002/(2π×.05×.25)=38.19719 N per rod.
+ const a=fitting(30,1,false),b=fitting(50,2,true,-.0001),c=fitting(100,3,true,-.0004)
+ for(const [f,force] of [[a,48.72],[b,281.2],[c,962.4]]){
+  close(f.insert,force,1e-8,'wrist insertion load')
+  close(f.drive,309.27835051546,1e-8,'self-locking wedge force')
+  close(f.tighten,f===a?0:38.197186342,1e-8,'socket force')
+ }
+ close(fitting(30,1,false,.0046).drive,0,0,'gap exceeds the key taper')
+ // 60 mm / 30 mm/s = 2 s. Each face adds two 240 mm tool
+ // motions and two 45 mm presses at half speed = 22 s. Four
+ // ratchet turns add 4×2π×50/30=41.887902 s per pair.
+ for(const [f,t] of [[a,24],[b,87.887902048],[c,109.887902048]])
+  close(f.seconds,t,1e-8,'powered seating and tightening')
+ // Face one at 1 s, 13 s, 24 s after alignment. q uses 20 s/unit.
+ for(const [q,insert,drive] of [[4.05,.5,0],[4.65,1,.5],[5.2,1,1]]){
+  const p=fitProgress({phase:'lock',q,fit:a})
+  close(p.insert,insert,1e-10,'tenon travel')
+  close(p.drive,drive,1e-10,'key driver travel')
+ }
+ // Uniform error subtraction, millimetres. Seed 554, first three
+ // batches have signed sample differences +.315081, −.292157, +.100605.
+ // Nominal 2 mm plus three times each difference.
+ for(const [i,gap] of [[1,2.945243],[2,1.123529],[3,2.301815]])
+  close(clearance(554,i)*1000,gap,.000002,'reproducible ceramic clearance')
+}
 console.log(n+' physics checks complete')
 await import('./reactor-physics.mjs')
 await import('./landing-physics.mjs')

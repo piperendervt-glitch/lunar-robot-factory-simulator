@@ -24,7 +24,7 @@ for(const [key,kg,goods,booster,wet] of [
 }
 const standard=init()
 assert.deepEqual(standard,init(presets.standard))
-assert.equal(standard.v,14)
+assert.equal(standard.v,15)
 assert.equal(standard.free,false)
 assert.deepEqual(standard.cargo,{film:3,mirror:0})
 assert.equal(standard.equipment.builder,2)
