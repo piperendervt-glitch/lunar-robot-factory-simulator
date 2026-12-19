@@ -12,6 +12,12 @@ with sync_playwright() as sw:
     page.wait_for_timeout(1500)
     print(page.evaluate("()=>{const c=document.createElement('canvas').getContext('webgl2');const e=c&&c.getExtension('WEBGL_debug_renderer_info');return e?c.getParameter(e.UNMASKED_RENDERER_WEBGL):'no webgl2'}"))
     for i,step in enumerate(json.loads(script) if script else []):
+        if step.get('world'):
+            # Load a state recorded by node tests/economy.mjs --shots.
+            state=json.loads((out/(step['world']+'.json')).read_text(encoding='utf8'))
+            page.evaluate("""w=>{lab.cmd('close'); const current=lab.w
+                for(const k of Object.keys(current))delete current[k]
+                Object.assign(current,w); lab.cmd('m:base'); lab.render(9)}""",state)
         if step.get('js'):
             r=page.evaluate(step['js'])
             if r is not None:print('js',i,json.dumps(r)[:1500])

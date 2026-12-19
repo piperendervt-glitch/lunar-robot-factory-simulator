@@ -2,8 +2,8 @@
 // don't emit the manual pickup / unload prompts for every trip.
 const groups={
  down:['down'],broken:['broken'],tilt:['tilt','slip'],power:['power'],
- blocked:['stalled','blocked'],rail:['rail'],arrival:['arrival'],impact:['impact'],dusk:['dusk'],dawn:['dawn'],
- process:['newbot','joined','installed','sintered','refined','degassed','launch','salvage','graded','pickup','unload']
+ blocked:['stalled','blocked','emptyPack','portDamage'],rail:['rail'],arrival:['arrival','hosted'],impact:['impact'],dusk:['dusk'],dawn:['dawn'],
+ process:['newbot','paved','portReady','connected','fuelled','departed','unplugged','joined','installed','sintered','refined','extracted','salvage','graded','pickup','unload']
 }
 export function stopReason(events,off){
  for(const group in groups)if(!off[group]){

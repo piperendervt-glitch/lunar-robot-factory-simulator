@@ -103,8 +103,9 @@ export function surveyUI({D,button,tierName,elapsed,remaining}){
    return '<td>'+fixed(v.value)+' <small>± '+fixed(v.error)+'</small></td>'
   }).join('')+'</tr>'
   const data=o?.layers?'<table><thead><tr><th>'+D('Depth','深さ')+'</th>'+o.layers.map(l=>'<th>'+l.from.toFixed(2)+'–'+l.to.toFixed(2)+' m</th>').join('')+'</tr></thead><tbody>'+
-   row('H₂O · ppm','water')+row('Fe · %','fe')+row('Ti · %','ti')+row('He-3 · ppb','he3')+'</tbody></table>'+
-   '<small>'+D('Estimated ± model error. He-3 inferred indirectly.','推定値 ± モデル誤差。He-3 は間接推定。')+'</small>':
+   row('H₂O · ppm','water')+row('Fe · %','fe')+row('Ti · %','ti')+row('FeTiO₃ · %','ore')+'</tbody></table>'+
+   '<small>'+D('Estimate ± model error. Higher inferred ilmenite (FeTiO₃) raises oxygen yield. H₂O is hydration equivalent.',
+    '推定値 ± モデル誤差。Ti から推定したイルメナイト（FeTiO₃）が多いほど酸素の収率が上がります。H₂O は水相当量です。')+'</small>':
    '<p class="red">'+(o?D('No spectrum · ','観測できませんでした。')+reason(o.reason):D('Exposing…','露光中…'))+'</p>'
   const damage=Object.entries(h.damage).map(([k,v])=>labels[k]+' '+fixed(100*v)+'%').join(' · ')
   const mean=h.ejecta*h.escaped/(Math.PI*(h.reach**2-h.radius**2))

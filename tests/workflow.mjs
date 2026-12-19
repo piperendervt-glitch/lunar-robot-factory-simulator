@@ -1,0 +1,77 @@
+// Reproduce the timing table with actual wheel, soil, dispatch and plant
+// simulation. No inventory edits, injected jobs, clock rewrites or subsidies.
+import assert from 'node:assert/strict'
+import {init,advanceTicks,target,request,order,PLANT,parking} from '../src/sim.mjs'
+import {presets} from '../src/manifest.mjs'
+import {MOON} from '../src/physics.mjs'
+import {levels} from '../src/realism.mjs'
+import {estimates} from '../src/timing.mjs'
+
+export function workflow(preset,cycle=false,campaign=null){
+ const w=init({...presets.standard,realism:{preset}}),r=w.rovers[0]
+ const results={preset}
+ let intervals=0
+ const until=(test,max=18000)=>{
+  if(test())return
+  advanceTicks(w,30*max,undefined,()=>{intervals++;return test()})
+  assert.ok(test(),preset+' timeout '+test+' '+JSON.stringify({t:w.t,rovers:w.rovers,events:w.events}))
+ }
+ function haul(){
+  assert.ok(target(w,0))
+  until(()=>r.dig)
+  const start=w.t,eta=estimates(w).active.find(a=>a.kind==='dig').seconds
+  const count=intervals
+  until(()=>!r.dig)
+  assert.ok(Math.abs(w.t-start-eta)<.1)
+  assert.equal(r.load,200)
+  if(!results.haul){
+   results.dig=w.t-start
+   results.intervals=intervals-count
+  }
+  assert.ok(target(w,0,'dock'))
+  until(()=>!r.load)
+  results.haul??=w.t
+  until(()=>!w.raw)
+  results.sieved??=w.t
+ }
+ function build(id,h=1,k=''){
+  assert.equal(request(w,id,0,h,k),'')
+  const j=w.jobs[0]
+  until(()=>j.fixed)
+  results.firstFrame??=w.t
+  until(()=>!w.jobs.length)
+  return j.dest.id
+ }
+ haul()
+ assert.equal(w.feed,100)
+ const a=build(0)
+ haul();haul()
+ const b=build(a),c=build(b,.5)
+ build(c,1,'belt');build(b,1,'coil');build(a,1,'fab')
+ until(()=>w.made===1)
+ results.collector=w.t
+ assert.equal(w.rovers.length,2)
+ assert.equal(w.accounts.paid.robot.cr,125)
+ if(campaign)return campaign(w,until)
+ assert.equal(order(w,'small',{core:2}),'')
+ assert.ok(target(w,0,'point',null,parking))
+ const from=w.t,start=performance.now()
+ until(()=>!w.order,Math.ceil(PLANT.flight))
+ results.flightSpeed=1000*(w.t-from)/(performance.now()-start)
+ assert.equal(w.landers[0].items.core,2)
+ until(()=>w.cores===3)
+ assert.equal(w.landers[0].items.core,0)
+ results.delivered=w.t
+ if(cycle){
+  advanceTicks(w,30*MOON.synodic-Math.round(w.t*30))
+  assert.equal(w.t,MOON.synodic)
+  results.mined=w.delivered
+  results.feed=w.feed
+  results.credits=w.credits
+  results.stopped=w.rovers[1].stalled?.id??!!w.rovers[1].stalled
+ }
+ return results
+}
+if(process.argv.includes('--cycle')){
+ for(const preset of Object.keys(levels))console.log(workflow(preset,true))
+}

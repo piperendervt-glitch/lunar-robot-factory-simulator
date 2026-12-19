@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {readFileSync as read} from 'node:fs'
-import {init,step,advanceTicks,quote,route,balance,loads,cell,shoes,request,remove,order,target,survey,DT,ground,specs,frameMass,ROVER,PLANT} from '../src/sim.mjs'
+import {parking,chassis,init,step,advanceTicks,quote,route,balance,loads,cell,shoes,request,remove,order,target,survey,DT,ground,specs,frameMass,ROVER,PLANT} from '../src/sim.mjs'
 import * as P from '../src/physics.mjs'
 import {HATCH_AREA,HINGE,LINER,hatchBeam} from '../src/hatch.mjs'
 import {model} from '../src/assemblies.mjs'
@@ -16,6 +16,7 @@ import {outlook,restorePower,flights,freight,freightBatch,shippingQuote,roverSlo
 import {rates,configure,START_CARGO,MANIFEST} from '../src/power.mjs'
 import {mirrorBeam} from '../src/solar.mjs'
 import {presets} from '../src/manifest.mjs'
+import {origin,contractIncome,spareMass} from '../src/contracts.mjs'
 await import('./physics.mjs')
 await import('./first-flight.mjs')
 await import('./first-plan.mjs')
@@ -77,7 +78,7 @@ function build(w,a,d=0,h=1,k=''){
  let msg=request(w,a,d,h,k)
  assert.equal(msg,'',JSON.stringify({msg,a,d,h,k}))
  const {dest,cost}=w.jobs.at(-1)
- // The three-AI test below can demand over twice its available 10 kW.
+ // The concurrent-load test below can demand over twice its available 10 kW.
  until(w,()=>!w.jobs.length,3*printSeconds(cost)+900)
  return dest.id
 }
@@ -123,7 +124,7 @@ ok(quote({...w,feed:0},second,0,1).err==='stock','a terrain warning does not byp
 let third=build(w,second,0,.5)
 ok(w.cells.length===4&&w.cells.every(c=>c.z===1.18),'short frame maintains datum')
 ok(remove(w,first)==='bridge','prevent stranded branch')
-ok(quote(w,first,0,1,'hotel').err==='lock','free-build lock')
+ok(quote(w,first,0,1,'battery').err==='lock','free-build lock')
 stock(w,specs.belt.print+specs.coil.print+specs.fab.print+PLANT.kit)
 build(w,third,0,1,'belt');build(w,second,0,1,'coil')
 // 60 kg × 0.8 MJ/kg / 3.5 kW = 13,714.286 s (formerly 22.9 s).
@@ -133,33 +134,29 @@ until(w,()=>w.progress>0,printSeconds(60)+900)
 let made=DT+until(w,()=>w.free,13715)
 until(w,()=>!w.jobs.length)
 ok(w.made===1&&w.rovers.length===2&&w.credits>=125&&Math.abs(made-48000/3.5)<=DT,'end-to-end tutorial from empty inventory, assembly paced by line power')
+// Move 01 out of the intake before 02 arrives with its first load.
+assert.ok(target(w,0,'point',null,parking))
 let units=w.delivered;run(w,60)
 ok(w.delivered>units,'new collector automatically retrieves material')
 ok(!route(w,second),'equipment blocks transit')
-ok(order(w,'small',{core:2})===''&&order(w,'large',{feed:100})==='busy','budget and supply lane reservations')
+ok(order(w,'small',{core:2,spares:1})===''&&order(w,'large',{feed:100})==='busy','budget and supply lane reservations')
 run(w,PLANT.flight-1);ok(w.cores===1&&w.order&&Math.abs(w.order.left-1)<1e-6,'cargo is still in transit one second before touchdown')
 run(w,1);ok(w.cores===1&&!w.order&&w.landers[0].items.core===2,'touchdown on the first tick after the orbital flight time leaves cores aboard')
 until(w,()=>w.cores===3,180)
 ok(w.landers[0].items.core===0,'a collector returns both cores after the tutorial')
-stock(w,4*30+22+specs.mine.print+specs.driver.print)
+until(w,()=>w.spares>=120,180)
+stock(w,4*30+22+specs.block.print+specs.battery.print)
 let c1=build(w,0,2),c2=build(w,c1,0),c3=build(w,c2,0)
 let c4=build(w,c3,0,.5)
-build(w,c4,0,1,'mine')
-// Only post-installation loads enter the degasser. The automatic rover may
-// have stalled during the three-day wait. At 0.04 kg/s alongside a 0.05 kg/s
-// sieve, 300 kg gives at least 240 kg to degas. The actual grade
-// of these loads must supply enough He-3 to launch one canister.
-while(w.fresh<300){haul(w,true);until(w,()=>!r.v&&!r.w)}
-build(w,c3,0,1,'driver')
-// 0.5 × 5 kg × (2,376 m/s)^2 / 0.5 / 8 kW = 3,528.36 s before throttling.
-until(w,()=>w.sent>=1,2*3528.36)
-// 2 mg of He-3 is 1170 MJ of fusion heat, 162.5 kWh of electricity at 50 %.
-ok(Math.abs(w.energy-162.5*w.sent)<.01&&w.score===50*w.made+163*w.sent&&w.last>0,'He-3 chain: regolith mass to launch energy to delivered kWh')
+build(w,c4,0,1,'block')
+const spareStock=w.spares
+build(w,c3,0,1,'battery')
+ok(w.spares===spareStock-70&&w.cores===2&&rates(w).cap===52,'a new battery uses imported cells, precision core and printed housing')
 stock(w,38+22)
 let c5=build(w,c2,4,1.5),c6=build(w,c5,3,.5)
 ok(route(w,c6)?.includes(c5)&&cell(w,c6).z-cell(w,c6).h-cell(w,first).z>.74,'use a roof over a blocked machine')
 ok(remove(w,c5)==='bridge'&&remove(w,c6)==='','release only a detachable frame')
-let before=w.feed;ok(remove(w,c3)===''&&Math.abs(w.feed-before-specs.driver.print)<1e-9&&w.cores===3,'recover precision cores and print mass')
+let before=w.feed;ok(remove(w,c3)===''&&Math.abs(w.feed-before-specs.battery.print)<1e-9&&w.cores===3&&w.spares===spareStock,'recover precision cores, spares and print mass')
 let s=init();s.feed=5000
 ok(request(s,0,0)===''&&request(s,0,0)==='taken','the second builder cannot double-book a target')
 ok(request(s,0,2)===''&&s.jobs[1].who!==s.jobs[0].who,'staged second job and alternate builder')
@@ -185,11 +182,13 @@ const pick=s.debris[0],feed=s.feed
 ok(salvage(s,pick.id)===''&&s.feed===feed,'recovery dispatches the surviving builder')
 until(s,()=>!s.jobs.length)
 ok(!s.debris.includes(pick)&&s.feed===feed+pick.cost,'only a returned frame yields feed')
-let y=init();y.feed=5000;y.free=true;y.cores=20;y.store=1
+let y=init();y.feed=5000;y.free=true;y.cores=20;y.spares=2000
 let a=build(y,0,3),b=build(y,a,0),c=build(y,0,2),p=build(y,c,0)
-build(y,b,0,1,'ai');build(y,a,0,1,'ai');build(y,p,0,1,'ai')
+build(y,b,0,1,'belt');build(y,a,0,1,'coil');build(y,p,0,1,'fab')
+Object.assign(y.equipment,{extractor:1,tank:1,rack:1})
+Object.assign(y,{tailings:200,assembly:true,store:1,span:null})
 // Keep the former energy integration windows of 20 × 600 and 30 × 600 s.
-run(y,12000);ok(y.store<.001&&y.grid<1&&y.draw>12,'12 kW of compute on a 10 kW supply empties storage and browns out')
+run(y,12000);ok(y.store<.001&&y.grid<1&&y.draw>12&&!rates(y).compute,'over 12 kW of demand on a 10 kW supply empties storage and suspends paid compute')
 build(y,c,0,1,'reactor')
 run(y,18000);ok(y.store>5&&y.grid===1,'a second fission unit restores the bus')
 // Day and night: tracking arrays follow the Sun, the ground follows its radiative balance.
@@ -212,14 +211,16 @@ ok(hot>370&&hot<387&&d.rejection>9.3&&d.rejection<9.45&&d.cool===1,
     'solar altitude changes available rejection at the same ground temperature')
  ok(P.radiator(hot,mid,330,{roll:.3})<q(mid),
     'the cooling calculation follows the deck attitude')
- // Apply the same weather to the three powered AI units and their reactor.
+ // Apply the same weather to the line, extractor and compute rack.
  const busy=structuredClone(y)
- busy.t=d.t;busy.temp=hot;step(busy)
- ok(busy.cool>.77&&busy.cool<.79&&Math.abs(12*busy.cool-busy.rejection)<1e-9&&busy.grid===1,
-    'a 12 kW loop shares its finite heat rejection even with ample electricity')
+ busy.assembly=true;busy.progress=.5;busy.span=null
+ busy.t=d.t;busy.temp=hot;busy.sun=P.sky(busy.t);step(busy)
+ ok(busy.cool>.80&&busy.cool<.83&&Math.abs(11.5*busy.cool-busy.rejection)<1e-9&&busy.grid===1&&!rates(busy).compute,
+    'an 11.5 kW loop shares its finite heat rejection and suspends compute even with ample electricity')
  resume(busy,1)
- busy.t=noon+P.MOON.synodic/2;busy.temp=120;step(busy)
- ok(busy.cool===1&&busy.rejection>13.9,'the same three compute loads can run at full power at night')
+ busy.t=noon+P.MOON.synodic/2;busy.temp=120;busy.sun=P.sky(busy.t);step(busy)
+ ok(busy.cool===1&&busy.rejection>13.9&&!rates(busy).compute&&rates(busy).lineKw===3.5,
+    'the cold night allows a full assembly line but no paid compute')
 }
 run(d,P.MOON.synodic/2);ok(d.gen===PLANT.firm&&d.temp<130&&d.cool===1&&d.sun.vis===0&&d.rejection>13.9&&d.rejection<14,'lunar night: no solar power, cold ground, full radiator capacity')
 ok(d.draw>PLANT.base+.1,'survival heaters draw power in the cold')
@@ -273,9 +274,9 @@ function resume(w,t){
 {
  const w=init()
  assert.equal(order(w,'small',{core:1}),'lock')
- assert.deepEqual(Object.values(freight).map(f=>f.mass),[1,60,180,12,9,1500,55,100,160,350,145,30,60,230,20])
+ assert.deepEqual(Object.values(freight).map(f=>f.mass),[1,60,180,12,9,1500,55,100,160,350,145,30,60,230,20,25,70,180,90,80,10,120])
  w.free=true;w.credits=125
- assert.equal(rates(w).income,.24)
+ assert.equal(rates(w).income,0)
  const before=structuredClone(w)
  for(const [tier,items,error] of [
   ['small',{},'empty'],['small',{film:0},'empty'],['small',{feed:-1},'invalid'],
@@ -287,7 +288,7 @@ function resume(w,t){
  assert.equal(shippingQuote(w,'small',{core:2}).goods,70)
  assert.equal(shippingQuote(w,'small',{feed:100}).goods,45)
  ok(shippingQuote(w,'small',{core:2}).remaining>0&&flights.large.cost>125,
-    'first bonus covers a small launch and two cores, large vehicle needs savings')
+    'local robot contract covers a small launch and two cores, large vehicle needs savings')
  w.credits=5000
  assert.equal(shippingQuote(w,'small',{rover:1,mirror:3}).volume,1.5)
  assert.equal(shippingQuote(w,'small',{rover:1,mirror:3}).err,'')
@@ -363,7 +364,7 @@ function resume(w,t){
  assert.deepEqual(w.cargo,START_CARGO)
  resume(w,130)
  assert.deepEqual(w.cargo,{film:5,mirror:1})
- assert.ok(!r.load&&!r.freight&&w.feed===275&&!w.raw&&!w.fresh&&!w.delivered)
+ assert.ok(!r.load&&!r.freight&&w.feed===275&&!w.raw&&!w.tailings&&!w.delivered)
  assert.ok(!Object.values(l.items).some(Boolean)&&w.landers.length===1&&w.order.left>0)
  ok(true,'mixed cargo stays on the lander, then in powered bins until docked, across save, flight, hoist and several trips')
 }
@@ -386,7 +387,7 @@ function resume(w,t){
  until(w,()=>w.rovers.length===3)
  assert.ok(!r.ramp&&w.rovers[2].ramp&&roverSlots(w)===slots&&!l.items.rover)
  until(w,()=>w.cores===2)
- ok(w.landers[0]===l&&!w.made&&!w.score,'new collectors reserve slots through staging and drive down the ramp in sequence')
+ ok(w.landers[0]===l&&!w.made&&origin(w).share===0,'new collectors reserve slots through staging and drive down the ramp in sequence')
 }
 {
  const w=init()
@@ -542,7 +543,7 @@ function incline(){
  ok(loaded===ROVER.scoop.d&&peak>0&&peak<loaded&&full.rovers[0].load===ROVER.cap,
     'ballast permits a deeper cut without using up the soil in the bin')
  plain.free=true
- plain.cells.push({id:plain.uid++,x:1,y:0,z:1.18,h:1,k:'ai',cost:frameMass(1)})
+ plain.equipment.rack=1
  plain.aiAuto=true
  run(plain,260)
  ok(plain.aiAuto&&plain.delivered>3*PLANT.site&&plain.terrain.spent.length>=3,
@@ -641,7 +642,7 @@ function coating(kind,owner,points,options){
  configure(w,'cell'+b,1,'all')
  const limited=structuredClone(w)
  limited.store=0
- frame(limited,0,1,1,'hotel')
+ limited.equipment.rack=1
  configure(limited,'cell'+b,0,'all')
  configure(limited,'furnace',2,'all')
  const shed=rates(limited)
@@ -650,7 +651,8 @@ function coating(kind,owner,points,options){
  assert.equal(w.jobs.length,0)
  assert.equal(remove(w,b),'')
  assert.equal(w.cargo.mirror,1)
- w.free=true;w.credits=100
+ // Pay for both flights up front. Waiting for delivery earns no subsidy.
+ w.free=true;w.credits=2*flights.small.cost+60+1e-10
  for(const k of ['film','mirror']){
   const before=w.cargo[k]
   assert.equal(order(w,'small',{[k]:1}),'');run(w,PLANT.flight-1)
@@ -679,7 +681,7 @@ function coating(kind,owner,points,options){
 }
 {
  const w=init();w.raw=200;w.feed=100;w.store=0
- const a=frame(w,1,0,1,'ai'),b=frame(w,0,1,1,'ai')
+ const a=frame(w,1,0,1,'mill'),b=frame(w,0,1,1,'mill')
  assert.equal(request(w,0,3),'')
  const allocation=()=>Object.fromEntries(rates(w).loads.map(l=>[l.id,l.fraction]))
  const equal=allocation()
@@ -692,12 +694,14 @@ function coating(kind,owner,points,options){
  run(w,10)
  assert.ok(Math.abs(w.jobs[0].p-10/5625)<1e-10)
  configure(w,'sieve',2,'night')
+ configure(w,'cell'+a.id,0,'night')
+ configure(w,'cell'+b.id,1,'night')
  const left=w.raw
  run(w,100)
  assert.equal(w.raw,left)
  resume(w,75.5)
  assert.equal(rates(w,P.sky(0,Math.PI)).print,0)
- assert.equal(rates(w,P.sky(0,Math.PI)).sieve,1.5)
+ assert.equal(rates(w,P.sky(0,Math.PI)).sieve,3.5)
  ok(true,'a scheduled stop suspends the process itself and survives a reload')
 }
 {
@@ -736,14 +740,20 @@ function coating(kind,owner,points,options){
 }
 {
  const w=init()
- w.t=298680;w.sun=P.sky(w.t);w.temp=340;w.store=0;w.raw=200
+ // With the new 100 W radio the three rolls must supply .6 kW
+ // before the low-priority drive can restart.
+ w.t=458355;w.sun=P.sky(w.t);w.temp=340;w.store=0;w.raw=200
  w.cells[0].k='film'
- for(let x=1;x<=2;x++){frame(w,x,0,1,'film');frame(w,x,-1,1,'ai')}
+ for(let x=1;x<=2;x++)frame(w,x,0,1,'film')
+ Object.assign(w.equipment,{rack:1,extractor:1,tank:1})
+ w.tailings=20
  target(w,0);configure(w,'rover0',0,'all')
+ assert.equal(rates(w).rovers[0],0)
  const bulk=structuredClone(w)
  run(bulk,10)
  for(let i=0;i<300;i++)step(w)
  assert.deepEqual(bulk,w)
+ assert.ok(rates(w).rovers[0]>0&&!w.rovers[0].suspended)
  ok(true,'returning solar power restarts a shed drive identically at all speeds')
 }
 {
@@ -758,22 +768,94 @@ function coating(kind,owner,points,options){
     'forecast stops charging finite work at completion, clips storage and leaves ongoing work untouched')
 }
 {
- const {composition,cutPpb,MIX_DEPTH}=await import('../src/geology.mjs')
+ const w=init({tier:'heavy',items:{reactor:1,rack:1}})
+ const cash=w.credits
+ assert.equal(rates(w).link,10)
+ run(w,3600)
+ assert.ok(Math.abs(w.credits-cash-8/700000)<1e-10&&Math.abs(w.computeCredits-8/700000)<1e-12)
+ assert.ok(Math.abs(w.computeKwh-4)<1e-12)
+ for(const id of ['radio','base','rack']){
+  configure(w,id,1,'off')
+  const paid=w.credits
+  run(w,60)
+  assert.equal(w.credits,paid)
+  configure(w,id,1,'all')
+ }
+ assert.equal(rates(w,P.sky(0,Math.PI)).compute,0)
+ w.earthDir=[0,0,-1]
+ assert.equal(rates(w).link,0)
+ w.earthDir=[-.65,0,.76] // above horizon but masked by a deployed door
+ assert.equal(rates(w).link,0)
+ delete w.earthDir
+ assert.equal(rates(w).compute,4)
+ w.port.guest={connected:true,arrived:w.t}
+ assert.equal(rates(w).guestMbps,2)
+ assert.equal(rates(w).compute,3.2)
+ w.port.guest=null
+ w.aiAuto=true
+ assert.equal(rates(w).compute,3)
+ w.aiAuto=false
+ w.damage=.55
+ assert.ok(rates(w).grid<1&&!rates(w).income)
+ ok(true,'rack earns only for work delivered over a clear powered link with bandwidth left after guest use')
+}
+{
+ const w=init({tier:'heavy',items:{reactor:1,extractor:1,tank:1}})
+ w.feedIce=true
+ run(w,3600)
+ assert.ok(!w.oxygen&&!w.hydrogen&&!w.ice)
+ w.ice=9
+ run(w,56250)
+ assert.ok(w.ice<1e-9&&w.hydrogenBoiled>0&&w.boiled>0)
+ assert.ok(Math.abs(w.oxygen+w.boiled-8)<1e-9&&Math.abs(w.hydrogen+w.hydrogenBoiled-1)<1e-9)
+ const g=init({tier:'heavy',items:{reactor:1,extractor:1}})
+ g.tailings=10
+ run(g,6000)
+ assert.equal(g.tailings,10)
+ assert.equal(g.oxygen,0)
+ g.equipment.tank=1;g.oxygen=250
+ assert.equal(rates(g).extractor,0)
+ run(g,86400)
+ assert.ok(g.oxygen<=250&&g.boiled>0&&g.tailings>0&&g.tailings<10)
+ assert.ok(Math.abs(g.oxygen+g.boiled+g.slag+g.tailings-260)<1e-8)
+ ok(true,'no gas without stock and tanks, independent boil-off, full-tank and ice inlet mass conservation')
+}
+{
+ const w=init({tier:'heavy',items:{reactor:1,rover:1,sieve:1}})
+ collect(w)
+ assert.equal(order(w,'small',{extractor:1,tank:1}),'')
+ run(w,PLANT.flight)
+ until(w,()=>w.unpacked.extractor===.5)
+ assert.ok(!w.equipment.extractor&&w.tailings===100)
+ until(w,()=>w.unpacked.tank===.5)
+ assert.ok(w.equipment.extractor&&!w.equipment.tank&&!w.oxygenMade&&!rates(w).extractor)
+ until(w,()=>w.equipment.tank)
+ assert.equal(rates(w).extractor,4)
+ assert.equal(order(w,'small',{rack:1}),'')
+ run(w,PLANT.flight)
+ assert.ok(!w.tailings&&w.oxygen>10&&w.accounts.paid.oxygen&&!w.computeCredits)
+ until(w,()=>w.equipment.rack)
+ const balance=w.credits
+ assert.ok(!w.computeCredits&&rates(w).compute===4)
+ run(w,900)
+ assert.ok(Math.abs(w.computeKwh-1)<1e-10&&Math.abs(w.credits-balance-2/700000)<1e-10)
+ ok(true,'a collector hauls two extractor crates, two tank crates and a rack from real flights before any service is billed')
+}
+{
+ const {composition,cutOre,MIX_DEPTH}=await import('../src/geology.mjs')
  // At seed 0 and the origin both phases vanish. Equal 5 cm slices
- // yield (11 + .65 × 11) / 2 = 9.075 ppb.
+ // yield (10 + 11) / 2 = 10.5% ilmenite.
  const base=init({...presets.standard,seed:0})
- assert.deepEqual(composition(base,0,0,0),{he3:11,water:70,fe:14,ti:5})
+ assert.deepEqual(composition(base,0,0,0),{ore:10,water:70,fe:14,ti:5})
  const deep=composition(base,0,0,MIX_DEPTH)
- assert.deepEqual(deep,{he3:11*.65,water:35,fe:15,ti:5.5})
- assert.ok(Math.abs(cutPpb(base,0,0,.1,.2)-9.075)<1e-12)
+ assert.deepEqual(deep,{ore:11,water:35,fe:15,ti:5.5})
+ assert.ok(Math.abs(cutOre(base,0,0,.1,.2)-10.5)<1e-12)
  const old=init(),expected=composition(old,0,0,0)
  delete old.seed
  assert.deepEqual(composition(restorePower(old),0,0,0),expected)
- ok(expected.he3!==11,'seeded near-surface and buried grades survive reload, with a default for old saves')
+ ok(expected.ore!==10,'seeded near-surface and buried grades survive reload, with a default for old saves')
 
- const w=init(),r=w.rovers[0],[a,b]=w.sites
- w.free=true
- frame(w,1,0,1,'mine')
+ const w=init({tier:'heavy',items:{rover:1,sieve:1,reactor:1,extractor:1,tank:1}}),r=w.rovers[0],[a,b]=w.sites
  configure(w,'sieve',1,'off')
  // A broad previous cut exposes deeper material at B without
  // closing the route. Split one bin between the two sites.
@@ -781,23 +863,32 @@ function coating(kind,owner,points,options){
  assert.ok(ground(b.x,b.y)-ground(b.x,b.y,w)>MIX_DEPTH)
  assert.ok(target(w,0,'rock',a.id))
  until(w,()=>r.dig&&r.load>=50)
- const first=r.load,shallow=composition(w,a.x,a.y,0).he3,buried=composition(w,b.x,b.y,.2).he3
+ const first=r.load,shallow=composition(w,a.x,a.y,0).ore,buried=composition(w,b.x,b.y,.2).ore
  assert.ok(target(w,0,'rock',b.id))
  until(w,()=>r.load===200&&!r.dig)
  const weighted=first*shallow+(200-first)*buried
- assert.ok(Math.abs(r.ppb-weighted/200)<1e-10)
+ assert.ok(Math.abs(r.ore-weighted/200)<1e-10)
  target(w,0,'dock');until(w,()=>!r.load)
- assert.ok(Math.abs(w.freshPpb-weighted/200)<1e-10)
- // An unlabelled 100 kg legacy load adds 1,000 kg·ppb. At 4 kW
- // the release rate is .04 kg/s × concentration × .85 µg/kg/ppb.
+ assert.ok(Math.abs(w.rawOre-weighted/200)<1e-10)
+ // Mix 100 kg at 10% into the hopper. The 300 kg charge gives 150 kg
+ // of feed and 150 kg of rejects. At 4 kW, 1 kg takes 1500 seconds.
  r.load=100
  assert.ok(deposit(w,0))
- const mg=(weighted+1000)*.85/1000
- w.he=1.99
- const toBatch=advanceTicks(w,60*30,undefined,()=>w.he>=2)
- assert.equal(toBatch,Math.ceil(.01/(.04*mg/300)*30))
- run(w,10.1);resume(w,7500)
- ok(!w.fresh&&Math.abs(w.he-1.99-mg)<1e-10,'mixed-depth excavation sets the batch threshold and recovered He-3 across a save')
+ const ore=(weighted+1000)/300,yieldKg=.1+.001*ore
+ run(w,120)
+ assert.ok(!w.oxygenMade&&!w.tailings&&w.raw===300)
+ configure(w,'extractor',1,'off')
+ configure(w,'sieve',1,'all')
+ run(w,6000)
+ assert.ok(!w.raw&&Math.abs(w.tailings-150)<1e-9&&Math.abs(w.tailingsOre-ore)<1e-9)
+ configure(w,'extractor',1,'all')
+ const toBatch=advanceTicks(w,16000*30,undefined,()=>w.oxygenMade>=1)
+ assert.equal(toBatch,Math.ceil(1500/yieldKg*30))
+ assert.ok(w.accounts.paid.oxygen)
+ run(w,10.1);resume(w,225000)
+ assert.ok(w.boiled>0&&Math.abs(w.slag+w.feed+w.oxygen+w.boiled-300)<1e-8)
+ ok(w.tailings<1e-9&&Math.abs(w.oxygenMade-150*yieldKg)<1e-9,
+    'mixed-depth excavation sets the actual 1 kg milestone, slag mass and liquid oxygen yield across a save')
 }
 {
  const {impactForecast}=await import('../src/sim.mjs')
@@ -869,7 +960,7 @@ function coating(kind,owner,points,options){
  for(const panel of [w.arrays[0],w.arrays[1]])assert.ok(panel.damage>0&&panel.plantDust.every(t=>t>0))
  assert.ok(rates(w).gen<clean)
  assert.deepEqual(w.sites,before.sites)
- ok(!r.load&&!w.feed&&!w.raw&&!w.fresh&&!w.he&&!w.delivered,'ballistic fallout coats and damages equipment without yielding ore, identical across bulk and resumed single ticks')
+ ok(!r.load&&!w.feed&&!w.raw&&!w.tailings&&!w.oxygen&&!w.delivered,'ballistic fallout coats and damages equipment without yielding ore, identical across bulk and resumed single ticks')
  run(w,w.order.left)
  assert.ok(!w.order&&w.landers[0].items.feed===1&&w.impacts.length===1)
  until(w,()=>w.feed===1,180)
@@ -908,10 +999,341 @@ function coating(kind,owner,points,options){
  assert.deepEqual(twice.impacts[0],first)
  assert.equal(second.observation.layers.length,1)
  assert.ok(Math.abs(second.top-first.depth)<1e-10)
- const grade=second.observation.layers[0].he3
- assert.ok(Math.abs(grade.value-original[1].he3)<=grade.error)
+ const grade=second.observation.layers[0].ore
+ assert.ok(Math.abs(grade.value-original[1].ore)<=grade.error)
  for(const p of [aim,...twice.sites,...twice.rovers])
   assert.equal(ground(p.x,p.y,twice),ground(p.x,p.y,copy))
  ok(twice.terrain.impacts.length===2,'repeat impacts preserve the archive and sample the already exposed layer')
+}
+{
+ const {realism,features,PACK,dock}=await import('../src/realism.mjs')
+ const {estimates}=await import('../src/timing.mjs')
+ const {stopReason}=await import('../src/playback.mjs')
+ const world=(preset='realistic',flags)=>init({...presets.standard,realism:realism(preset,flags)})
+ const live=world(),classic=init(),standard=world('standard')
+ for(const key in features){
+  assert.equal(classic.realism[key],false)
+  assert.equal(live.realism[key],true)
+  assert.equal(standard.realism[key],features[key].standard)
+  const custom=world('realistic',{[key]:false})
+  assert.deepEqual(JSON.parse(JSON.stringify(custom)).realism,{...live.realism,[key]:false})
+ }
+ ok(live.plan.total===classic.plan.total&&live.credits===standard.credits,
+  'per-phenomenon settings persist independently and do not change initial costs')
+
+ const r=live.rovers[0]
+ assert.ok(target(live,0))
+ let peak=0
+ until(live,()=>{peak=Math.max(peak,r.w);return r.dig})
+ assert.ok(peak<=.18&&peak>.14&&r.kwh<PACK)
+ const before=r.kwh
+ const copy=w=>JSON.parse(JSON.stringify(w))
+ const individual=copy(live)
+ for(let tick=0;tick<3030;tick++)step(individual)
+ run(live,99)
+ assert.equal(r.load,0)
+ const resumed=copy(live)
+ run(live,2);run(resumed,2)
+ assert.deepEqual(copy(resumed),copy(live))
+ assert.deepEqual(copy(individual),copy(live))
+ assert.equal(r.load,5)
+ assert.ok(Math.abs(estimates(live).active[0].seconds-3899)<1e-8)
+ configure(live,'rover0',1,'off')
+ const partial=r.stroke,energy=r.kwh
+ run(live,8000)
+ assert.equal(r.stroke,partial);assert.equal(r.kwh,energy)
+ configure(live,'rover0',1,'all')
+ const loaded=advanceTicks(live,4000*30,undefined,w=>stopReason(w.events,{}))
+ assert.equal(loaded,3899*30)
+ assert.equal(stopReason(live.events,{}),'pickup')
+ assert.ok(Math.abs(before-r.kwh-160*4000/3.6e6)<1e-10)
+ ok(r.load===200,'real strokes preserve time, material and energy across stops, saves and acceleration')
+ assert.ok(target(live,0,'dock'))
+ until(live,()=>r.unloading)
+ assert.equal(estimates(live).active.find(a=>a.kind==='unload').seconds,80)
+ configure(live,'rover0',1,'off')
+ run(live,90)
+ assert.equal(r.unloading,80)
+ configure(live,'rover0',1,'all')
+ run(live,79)
+ assert.equal(live.raw,0)
+ assert.equal(r.load,200)
+ assert.equal(deposit(live,0),true)
+ assert.equal(r.unloading,1)
+ run(live,1)
+ assert.equal(live.raw,200)
+ assert.equal(r.load,0)
+ const empty=r.kwh
+ assert.equal(rates(live).loads.find(l=>l.id==='rover0').kw,.5)
+ run(live,720)
+ assert.ok(Math.abs(r.kwh-empty-.09)<1e-10)
+ run(live,4080)
+ ok(r.kwh===PACK&&live.raw===0&&live.feed===100,'dock powers the unload and charges the vehicle while sieving')
+ const spent=world(),truck=spent.rovers[0]
+ truck.kwh=1/3.6e6
+ target(spent,0)
+ run(spent,120)
+ assert.equal(truck.kwh,0)
+ assert.equal(stopReason(spent.events,{}),'emptyPack')
+ assert.equal(truck.load,0)
+ assert.equal(truck.v,0)
+ assert.equal(truck.w,0)
+ ok(Math.hypot(truck.x-dock.x,truck.y-dock.y)>1.12,'a stranded vehicle cannot draw power from the distant dock')
+
+ const shifts=world(),driver=shifts.rovers[0],helper=structuredClone(driver)
+ Object.assign(helper,dock,{load:5,kwh:1})
+ shifts.rovers.push(helper)
+ assert.equal(deposit(shifts,1),true)
+ run(shifts,80)
+ assert.ok(helper.recharging&&!helper.load)
+ run(shifts,120)
+ assert.equal(shifts.raw,0)
+ assert.equal(stopReason(shifts.events,{}),undefined)
+ run(shifts,1480)
+ assert.equal(helper.kwh,PACK)
+ assert.equal(helper.recharging,undefined)
+ run(shifts,25)
+ ok(helper.dig&&!helper.recharging&&helper.kwh<PACK,
+  'automatic hopper and charging cycles keep acceleration active before the next trip')
+
+ const yard=world()
+ assert.equal(grade(yard,0,{x:3,y:-2,width:1.2,height:1.2,z:.03}),'')
+ const seconds=estimates(yard).active[0].seconds
+ until(yard,()=>!yard.rovers[0].grade)
+ ok(yard.events.includes('graded')&&yard.t>160&&Math.abs(seconds-yard.t)<10,'low-speed blade feed agrees with the slip controller')
+
+ const {workflow}=await import('./workflow.mjs')
+ const result=workflow('realistic')
+ assert.ok(result.dig===4000&&result.intervals<200&&result.haul>4100)
+ ok(result.firstFrame>14000&&result.collector>84000&&result.delivered>result.collector+PLANT.flight,
+  'realistic haul, sintering, rail installation, assembly, supply flight and dock delivery')
+}
+{
+ const {service}=await import('../src/sim.mjs')
+ const {SERVICE}=await import('../src/services.mjs')
+ const slopeWorld=init(),q=slopeWorld.port
+ const node=Math.round(q.x*10)+1024*Math.round(q.y*10)
+ slopeWorld.terrain.dz[node]=.48
+ assert.equal(service(slopeWorld,'pave'),'steep')
+ const w=init(),p=w.port,r=w.rovers[0]
+ w.free=true;w.credits=500
+ const act=(k,error='')=>assert.equal(service(w,k),error,k)
+ act('book','unpaved')
+ act('pave','feed')
+ w.feed=180;w.packedFeed=18
+ act('pave');act('pave','busy')
+ assert.equal(w.feed,0);assert.equal(w.packedFeed,0)
+ configure(w,'furnace',1,'off');run(w,60)
+ assert.equal(p.work.joules,270e6)
+ configure(w,'furnace',1,'all');run(w,33750)
+ assert.ok(p.ready&&!p.paved&&!p.tiles)
+ act('lay')
+ until(w,()=>r.load===180)
+ assert.ok(!target(w,0)&&!deposit(w,0))
+ until(w,()=>p.tiles===1)
+ assert.equal(r.load,160)
+ resume(w,3)
+ until(w,()=>p.paved&&!p.work)
+ assert.equal(p.localKg,162)
+ assert.ok(!r.load&&p.tiles===9&&origin(w).local===162)
+ const credit=w.credits
+ act('book');act('book','occupied')
+ run(w,PLANT.flight-1)
+ assert.equal(p.guest.left,1);assert.equal(w.credits,credit)
+ resume(w,1)
+ assert.equal(p.visits,1);assert.equal(w.credits,credit+15)
+ assert.ok(p.guest.detector+p.guest.methane+p.guest.reserve<flights.small.cargo)
+ act('connect','cable')
+ w.equipment.cable=1
+ const recall=structuredClone(w)
+ assert.equal(service(recall,'connect'),'')
+ until(recall,()=>recall.port.line?.length>3)
+ assert.equal(service(recall,'recall'),'')
+ until(recall,()=>!recall.port.work)
+ assert.ok(!recall.port.line&&!recall.port.receiver&&!recall.rovers[0].service)
+ act('connect')
+ until(w,()=>p.line?.length>3)
+ configure(w,'rover0',1,'off');run(w,90)
+ assert.ok(!p.guest.connected&&!p.kwh&&!p.gb)
+ configure(w,'rover0',1,'all')
+ until(w,()=>p.guest.connected)
+ assert.ok(p.line.length>30&&p.receiver==='guest')
+ run(w,86400)
+ assert.ok(Math.abs(p.gb-21.6)<1e-7&&Math.abs(p.kwh-24)<1e-7&&Math.abs(p.earned-17.26)<1e-7)
+ configure(w,'radio',1,'off')
+ const gb=p.gb,days=p.days
+ run(w,3600);assert.equal(p.gb,gb);assert.equal(p.days,days)
+ configure(w,'radio',1,'all');configure(w,'guestPower',1,'off')
+ const kwh=p.kwh
+ run(w,3600);assert.equal(p.kwh,kwh);assert.equal(p.gb,gb)
+ configure(w,'guestPower',1,'all')
+ until(w,()=>!w.sun.vis,1300000)
+ const heat=p.heat
+ run(w,3600)
+ assert.ok(Math.abs(p.heat-heat-.5)<1e-8)
+ configure(w,'guestHeat',1,'off')
+ const serviceDays=p.days,paid=p.earned
+ run(w,3600);assert.equal(p.days,serviceDays)
+ assert.ok(Math.abs(p.earned-paid-.03)<1e-8)
+ configure(w,'guestHeat',1,'all')
+ const expired=structuredClone(w)
+ run(expired,Math.ceil(expired.port.guest.arrived+SERVICE.duration-expired.t)+1)
+ const frozen=expired.port.earned
+ run(expired,3600)
+ assert.ok(expired.port.guest.connected&&expired.port.earned===frozen&&!rates(expired).guestMbps)
+ assert.equal(service(expired,'depart'),'notReady')
+ const outage=structuredClone(w)
+ outage.port.damage=true;outage.span=null
+ outage.equipment.tank=1;outage.oxygen=10
+ const unpaid=outage.port.earned
+ assert.equal(service(outage,'sell'),'')
+ run(outage,100)
+ assert.ok(outage.port.earned===unpaid&&!outage.port.sold&&Math.abs(outage.port.donated-1)<1e-8)
+ act('sell','lox')
+ w.equipment.tank=1;w.oxygen=70
+ act('sell');act('sell','busy')
+ configure(w,'guestPump',1,'off');run(w,60)
+ assert.equal(p.sold,0)
+ configure(w,'guestPump',1,'all')
+ run(w,123);resume(w,7)
+ assert.ok(Math.abs(p.sold-1.3)<1e-8)
+ act('pause');const held=p.sold
+ run(w,120);assert.equal(p.sold,held)
+ act('sell');until(w,()=>!p.pumping,5200)
+ assert.ok(Math.abs(p.sold-SERVICE.sale)<1e-8&&p.guest.oxygen===SERVICE.sale)
+ assert.ok(Math.abs(w.oxygen+w.boiled+p.sold-70)<1e-7)
+ act('sell','notReady');act('depart','busy')
+ act('disconnect')
+ until(w,()=>!p.work)
+ assert.ok(!p.receiver&&!p.line&&!p.guest.connected)
+ act('depart');run(w,7)
+ assert.ok(!p.guest&&p.paved)
+ const first=w.accounts.paid.pad
+ p.damage=true
+ act('book','damaged')
+ w.feed=180;act('pave');run(w,33751);act('lay')
+ until(w,()=>!p.work)
+ assert.ok(!p.damage&&p.buried===180&&p.localKg===180&&w.accounts.paid.pad===first)
+ ok(true,'paid physical visit, power, heat and radio outages, transfer, departure, and repair without duplicate awards')
+}
+{
+ const {service}=await import('../src/sim.mjs')
+ const {roundTrip}=await import('../src/services.mjs')
+ const w=init(),p=w.port
+ w.free=true;w.credits=500
+ const cargo={feed:100}
+ const full=shippingQuote(w,'small',cargo)
+ assert.equal(order(w,'small',{cable:1,tank:1,methane:1}),'')
+ until(w,()=>w.equipment.cable&&w.equipment.tank&&w.equipment.methane&&!w.rovers[0].installing,270000)
+ const pod=w.landers[0]
+ assert.equal(service(w,'reuse'),'lox')
+ w.oxygen=240
+ assert.equal(service(w,'reuse'),'')
+ until(w,()=>p.pumping)
+ assert.ok(!w.equipment.methane&&p.empty===1&&!p.own.methane)
+ run(w,350)
+ assert.ok(Math.abs(p.own.methane-1)<1e-8&&Math.abs(p.own.oxygen-3.5)<1e-8)
+ assert.equal(service(w,'fly'),'notReady')
+ until(w,()=>p.own.ready,21000)
+ assert.equal(p.own.oxygen,roundTrip().oxygen)
+ assert.equal(p.own.methane,roundTrip().methane)
+ assert.ok(!p.sold&&!p.earned&&Math.abs(w.oxygen+w.boiled+p.transferred-240)<1e-6)
+ assert.equal(service(w,'disconnect'),'');until(w,()=>!p.work)
+ assert.equal(shippingQuote(w,'small',cargo).discount,0)
+ assert.equal(service(w,'fly'),'')
+ assert.equal(shippingQuote(w,'medium',cargo).discount,0)
+ const q=shippingQuote(w,'small',cargo)
+ assert.ok(Math.abs(q.total-full.total+8.89779845)<1e-7)
+ const before=w.credits
+ assert.equal(order(w,'small',cargo),'')
+ assert.ok(!p.reuse&&!p.own&&!w.landers.length&&w.credits===before-q.total)
+ assert.equal(w.order.x,pod.x);assert.equal(w.order.y,pod.y)
+ resume(w,5)
+ run(w,PLANT.flight-5)
+ assert.ok(!w.order&&w.landers.length===1&&w.landers[0].items.feed===100)
+ assert.equal(shippingQuote(w,'small',cargo).discount,0)
+ ok(true,'one physical ascent, oxidizer and methane consumed, exactly one discounted flight and one returning vehicle')
+}
+{
+ const w=init(),initial=w.credits
+ w.free=true
+ run(w,3*86400)
+ assert.equal(w.credits,initial)
+ assert.equal(w.accounts.online,3*86400*30)
+ assert.equal(contractIncome(w),0)
+ assert.equal(origin(w).share,0)
+ ok(!w.made,'three idle days of full power generate no income or local hardware')
+ collect(w)
+ assert.equal(contractIncome(w),35)
+ const first=build(w,0)
+ assert.equal(contractIncome(w),80)
+ assert.equal(origin(w).local,30)
+ assert.equal(remove(w,first),'')
+ assert.equal(origin(w).local,0)
+ const second=build(w,0)
+ const base=balance(w).mass
+ build(w,second,0,1,'belt')
+ assert.equal(w.spares,230-spareMass('belt'))
+ assert.equal(balance(w).mass,base+30)
+ assert.equal(origin(w).local,60)
+ assert.equal(remove(w,second),'')
+ assert.equal(w.spares,230)
+ assert.equal(origin(w).local,30)
+ const copy=restorePower(JSON.parse(JSON.stringify(w)))
+ run(copy,3600)
+ assert.equal(copy.credits,initial+80)
+ ok(contractIncome(copy)===80,'recovery and reconstruction conserve spare mass and never re-award a milestone')
+}
+{
+ const w=init({tier:'large',items:{starter:1,rails:1,builder:1,furnace:1,feed:90,core:1,solar:2,battery:2}})
+ const id=build(w,0)
+ assert.equal(quote(w,id,0,1,'battery').err,'spares')
+ assert.equal(origin(w).local,0)
+ assert.equal(remove(w,id),'')
+ assert.equal(w.packedFeed,90)
+ const rebuilt=build(w,0)
+ assert.equal(w.packedFeed,60)
+ assert.equal(w.accounts.paid.frame,undefined)
+ assert.equal(origin(w).local,0)
+ assert.equal(remove(w,rebuilt),'')
+ ok(w.packedFeed===90,'Earth feed stays imported through repeated assembly and recovery')
+}
+{
+ const w=init()
+ until(w,()=>!w.sun.vis,1300000)
+ const outage=structuredClone(w)
+ configure(outage,'heater',1,'off')
+ step(outage)
+ configure(outage,'heater',1,'all')
+ until(outage,()=>outage.sun.vis,1400000)
+ assert.equal(contractIncome(outage),0)
+ until(w,()=>w.sun.vis,1400000)
+ assert.equal(contractIncome(w),80)
+ run(w,P.MOON.synodic)
+ ok(contractIncome(w)===80,'night proof spans both crossings, rejects even a one-tick outage and pays only once')
+}
+{
+ const {workflow}=await import('./workflow.mjs')
+ const {campaign}=await import('./economy.mjs')
+ const sequence=workflow('realistic',false,campaign)
+ const result=stage=>sequence.find(a=>a.stage===stage)
+ assert.equal(result('order A').Cr,'14.178571')
+ assert.equal(result('day 1').Cr,'161.438571')
+ assert.equal(result('AI').compute,'3.20')
+ ok(sequence.every(a=>Number(a.Cr)>0),'unsubsidized campaign balances every purchase and payment through AI service')
+}
+{
+ const w=init({tier:'large',items:{rover:2,solar:1}})
+ const [a,b]=w.rovers
+ configure(w,'rover1',1,'off')
+ // Use a gentle strip. Farther west a steep ridge prevents reversing.
+ Object.assign(a,{x:1,y:-6,a:0})
+ Object.assign(b,{x:3,y:-6})
+ const clearance=()=>Math.hypot(a.x-b.x,a.y-b.y)
+ advanceTicks(w,90,[1,0])
+ assert.ok(clearance()>=chassis&&clearance()<chassis+.06)
+ assert.equal(a.v,0)
+ advanceTicks(w,120,[-1,0])
+ ok(clearance()>2,'a parked vehicle stops a manual approach and leaves room to drive away')
 }
 console.log(n+' checks complete')

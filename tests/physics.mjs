@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import * as P from '../src/physics.mjs'
 import {cratering,ejectaSample,fallout} from '../src/impact.mjs'
 import {PLANT} from '../src/power.mjs'
+import {origin,spareMass} from '../src/contracts.mjs'
 import {PRELUDE,flightFrame} from '../src/opening.mjs'
 import {HATCH_AREA,hatchView,hatchBeam,noseDepth} from '../src/hatch.mjs'
 import {coverage,envelope,plumeSeconds,supplyReach} from '../src/deposition.mjs'
@@ -10,6 +11,22 @@ import {mirrorBeam,sunFactor,thermalSight} from '../src/solar.mjs'
 let n=0
 const close=(got,want,tol,title)=>{assert.ok(Math.abs(got-want)<=tol,title+': got '+got+', want '+want+' ± '+tol);console.log('PASS '+(++n)+'  '+title+'  ('+(+got.toPrecision(5))+')')}
 const deg=Math.PI/180
+{
+ // Frame 30 + device 30, of which 10 + 5 kg were imported.
+ // L=45, E=135, share 45/180 = 1/4.
+ const base={accounts:{imported:135},rovers:[],cells:[{cost:30,packedFeed:10,k:'belt',devicePacked:5}]}
+ close(origin(base).share,.25,1e-15,'mixed frame and machine share')
+ // Add 60 local rover kg. 105 / (135+105) = 7/16.
+ base.rovers.push({local:60})
+ close(origin(base).share,.4375,1e-15,'collector only contributes its local kit')
+ // 120 kg of a paved pad are local. 225/360 = 5/8.
+ base.port={paved:true,localKg:120}
+ close(origin(base).share,.625,1e-15,'paving share')
+ // Non-printed Earth stock is machine mass less feed less precision cores.
+ close(spareMass('belt'),46-30,0,'16 kg of conveyor hardware')
+ close(spareMass('battery'),160-30-60,0,'70 kg of cells beyond one core')
+ close(spareMass('reactor'),1500-60-4*60,0,'1200 kg of reactor components')
+}
 {
  // Δv = 9.80665 Isp ln(m0/m1). ln 2 = .693147, ln 1.5 = .405465, ln 4 = 1.386294.
  close(P.rocketDV(300,2000,1000),2039.24,.01,'2:1, 300 s')
@@ -244,9 +261,59 @@ close(P.settle(pads,4200*P.MOON.g,0,0).z*4e5,4200*P.MOON.g,1e-6,'centred load is
 // Rail move. 4 m at 0.6 m/s with 0.487 m/s²: d/v + v/a = 6.667 + 1.232 = 7.90 s.
 let p=0,v=0,t=0;while(p<4&&t<20){[p,v]=P.cruise(p,v,4,.6,.487,1/30);t+=1/30}
 close(t,7.9,.2,'trapezoid travel time');close(v,0,1e-12,'stops at the goal')
-// Launch. 0.5*5*2376² = 14.11 MJ. He-3: 200 kg regolith → 1.7 mg → 994.5 MJ fusion heat.
-close(P.launch(5)/1e6,14.11,.01,'escape energy of a 5 kg canister, MJ')
-close(200*P.HE3_YIELD*P.HE3_FUSION/1e6,994.5,.1,'fusion energy from one rover load, MJ')
+{
+ const {ilmenite,mixOre,cutOre}=await import('../src/geology.mjs')
+ const {extraction,oxygenYield,cryoMass,computeRevenue,sellablePower,E_EXTRACT,E_ICE}=await import('../src/industry.mjs')
+ // 2 × Ti wt% yields 7, 10 and 13% ilmenite. Each percentage point
+ // contributes .001 kg/kg to a base yield of .100 kg/kg.
+ for(const [ti,grade,yieldKg] of [[3.5,7,.107],[5,10,.11],[6.5,13,.113]]){
+  close(ilmenite(ti),grade,1e-12,'ilmenite wt% from Ti '+ti)
+  close(oxygenYield(grade),yieldKg,1e-12,'oxygen recovered per kg of '+grade+'% ore')
+ }
+ // Seed 0 gives 10 and 11% on each side of 15 cm. Mixing equal-density
+ // cuts from 0, 5, 10 cm to 20 cm adds .25, 1/3 or .5 percentage point.
+ for(const [a,y] of [[0,10.25],[.05,10+1/3],[.1,10.5]])
+  close(cutOre({seed:0},0,0,a,.2),y,1e-12,'cross-layer cut from '+a+' m')
+ // 7% and 13% in mass ratios 1:3, 1:1, 3:1 give 11.5, 10, 8.5%.
+ for(const [a,b,y] of [[1,3,11.5],[1,1,10],[3,1,8.5]])
+  close(mixOre(a,7,b,13),y,1e-12,'hopper blend '+a+' to '+b)
+ // 6 MJ/kg × 1, 2, 100 kg ÷ 4000 W.
+ for(const [kg,s] of [[1,1500],[2,3000],[100,150000]])
+  close(E_EXTRACT*kg/4000,s,1e-10,'electrolysis and liquefaction of '+kg+' kg of rejects')
+ // Filled by 1, 10 or 100 kg of 10% ore before 250 kg LOX capacity.
+ for(const [oxygen,kg] of [[249.89,1],[248.9,10],[239,100]]){
+  const input=extraction({equipment:{tank:1},tailings:300,tailingsOre:10,oxygen})
+  close(input.kg,kg,1e-10,'LOX headroom at '+oxygen+' kg')
+ }
+ // .0011 and .0022 kg of LOX room admit .01 and .02 kg/min of ore.
+ // At 6 MJ/kg the valve limits draw to 1 and 2 kW. .055 kg exceeds 4 kW.
+ for(const [oxygen,kw] of [[249.9989,1],[249.9978,2],[249.945,4]])
+  close(extraction({equipment:{tank:1},tailings:100,oxygen}).kw,kw,1e-9,'tank fill valve kW')
+ // 9 kg water splits as 8 kg O2 and 1 kg H2. 25 MJ/kg ÷ 4000 W =
+ // 6250 s/kg. At 0, 2 and 4 kg H2 the 5 kg vessel accepts 5, 3 and 1 kg.
+ for(const [hydrogen,kg,lo,lh,s] of [[0,45,40,5,281250],[2,27,24,3,168750],[4,9,8,1,56250]]){
+  const input=extraction({equipment:{tank:1},feedIce:true,ice:90,oxygen:0,hydrogen})
+  close(input.kg,kg,1e-12,'ice throughput before full hydrogen tank')
+  close(input.kg*input.oxygen,lo,1e-12,'oxygen from ice')
+  close(input.kg*input.hydrogen,lh,1e-12,'hydrogen from ice')
+  close(input.kg*E_ICE/4000,s,1e-10,'ice processing seconds')
+ }
+ // One day keeps .998, two days .998². Two days at 1% lose .0199.
+ close(cryoMass(100,0,86400,.002),99.8,1e-10,'one-day LOX boil-off')
+ close(cryoMass(100,0,172800,.002),99.6004,1e-10,'two-day LOX boil-off')
+ close(cryoMass(5,0,172800,.01),4.9005,1e-10,'two-day hydrogen boil-off')
+ // Uniform inflow for 1 day retains −.002/ln(.998) ≈ .9989996663
+ // or −.01/ln(.99) ≈ .9949916247 of the new stock.
+ close(cryoMass(10,5,86400,.002),14.97499833,1e-7,'incoming and stored oxygen')
+ close(cryoMass(0,10,86400,.002),9.98999666,1e-7,'incoming oxygen only')
+ close(cryoMass(1,2,86400,.01),2.97998325,1e-7,'incoming and stored hydrogen')
+ // 2.5 Mbit/s per kW limits a 4 kW rack to 0, 3.2 or 4 kW.
+ // 1 hour at two dollars per kWh divided by USD 700,000 per Cr.
+ for(const [mbps,kw,usd] of [[0,0,0],[8,3.2,6.4],[10,4,8]]){
+  close(sellablePower(4,mbps),kw,1e-12,'useful rack power over '+mbps+' Mbit/s')
+  close(computeRevenue(kw),usd/700000,1e-15,'paid rack hour over '+mbps+' Mbit/s')
+ }
+}
 // k/b + kφ = 829722 Pa/m. p = 5827 and 9590 Pa for an empty and a
 // loaded rover give 7.02 and 11.56 mm, or 2.19 and 3.61 % of D.
 close(P.reloadFactor(0,.144,.32),1,1e-12,'virgin ground has unit stiffness multiplier')
@@ -371,5 +438,116 @@ close(plumeSeconds(9)-plumeSeconds(3),.85,1e-12,'terminal plume exposure')
  assert.ok(fallout(h,h.fallTime,1/30)(h.reach).kg>0)
  assert.equal(fallout(h,h.fallTime,1/30)(h.reach+.1),null)
  assert.equal(fallout(h,h.fallTime+.1,1/30)(h.reach),null)
+}
+{
+ const {scoopRate,storedEnergy,packPower,roverSupply,rimAtSlip,sieveWork,assemblyWork,armTime,driveRates,realism,dock}=
+  await import('../src/realism.mjs')
+ const live={realism:realism('realistic')},intro={realism:realism()}
+ // 3 m / .03 m/s = 100 s. With 100 N of resistance, 100 N, 50 N
+ // and 0 N of holding force permit 5, 2.5 and 0 kg in that cycle.
+ close(scoopRate(100,100,500,1.624),.05,1e-12,'full bite, kg/s')
+ close(scoopRate(50,100,500,1.624),.025,1e-12,'half traction, kg/s')
+ close(scoopRate(0,100,500,1.624),0,0,'no purchase')
+ // 0.8 × 2 W / (100 + 5×1.624) N = .014799 m/s. 5 × .014799 / 3.
+ close(scoopRate(100,100,2,1.624),.024664,.000002,'power-limited wrist, kg/s')
+ // For rim speeds below .15, add .15 × slip to ground speed.
+ // At .15 and above divide ground speed by 1 − slip.
+ close(rimAtSlip(.03,.2),.06,1e-12,'slow blade, 20% slip')
+ close(rimAtSlip(.09,.4),.15,1e-12,'slip crossover')
+ close(rimAtSlip(.135,.25),.18,1e-12,'cruising at 25% slip')
+ // 1.2 kWh − 160 W × 4,000 s / 3.6 MJ. 500 W × .9 × 720 s = 90 Wh.
+ close(storedEnergy(1.2,-.16,4000),1.02222222,1e-8,'40 strokes on one pack')
+ close(storedEnergy(.8,.45,720),.89,1e-12,'twelve minutes of charging')
+ close(storedEnergy(.02,-.56,180),0,0,'28 Wh requested from 20 Wh')
+ close(storedEnergy(1.1,.45,3600),1.2,0,'full pack')
+ // A 500 W converter at 90% supplies 450 W or 225 W at half allocation.
+ // A 160 W tool uses .16 kW. A parked pack away from dock sleeps.
+ close(packPower({...dock,kwh:.8},1),.45,1e-12,'charger at full allocation')
+ close(packPower({...dock,kwh:.8},.5),.225,1e-12,'charger at half allocation')
+ close(packPower({x:0,y:0,dig:1,watts:160},1),-.16,1e-12,'active tool')
+ close(packPower({x:0,y:0,watts:60},1),0,0,'parked vehicle')
+ // 60 W / 30 = 2 J per tick. 0 J, 1 J and 2 J supply 0%, 50%, 100%.
+ for(const j of [0,1,2])close(roverSupply(live,{x:0,y:0,kwh:j/3.6e6,watts:60},{enabled:true}),
+  j/2,1e-12,j+' J left on the vehicle')
+ // One fifth of the feed needs a second 30 kJ/kg pass. 36 kJ/kg at
+ // 1.5 kW for 200 kg, 100 kg and at 2.5 kW for 200 kg.
+ close(sieveWork(live)*200/1500,4800,0,'one hopper')
+ close(sieveWork(live)*100/1500,2400,0,'half hopper')
+ close(sieveWork(live)*200/2500,2880,0,'one additional mill')
+ // Kit is 60 × .8 MJ. Add 1.2 × 3.6 / .9 = 4.8 MJ for a charged pack.
+ close(assemblyWork(intro,60),48e6,0,'kit without pack charge')
+ close(assemblyWork(live,60),52.8e6,1e-6,'kit and pack')
+ close(assemblyWork(live,60)/3500,15085.714286,1e-6,'assembly seconds with charging')
+ // 2.4 m at .03 m/s. A 0.9 m retraction adds 30 s. Turning a .6 m
+ // radius chassis with wheels at .18 m/s gives .3 rad/s.
+ close(armTime(live)*4,80,0,'grip stroke, s')
+ close(armTime(live)*5.5,110,0,'lock and release, s')
+ close(driveRates(live).yaw,.3,1e-12,'collector yaw rate')
+}
+{
+ const {roundTrip,reusePlan,serviceMeter,tileCentre,padSlope,payOut}=await import('../src/services.mjs')
+ // On the same flat patch two 3-4-5 triangles in metres followed by a
+ // 5-12-13 cm triangle scaled by 5. Reserve 3 m for the ends.
+ const line=[{x:-3,y:0}],trail={port:{line,work:{}}}
+ for(const [x,y,length] of [[-2.7,.4,.5],[-2.4,0,1],[-2.15,.6,1.65]]){
+  payOut(trail,{x,y,service:'connect',goal:{}})
+  close(line.at(-1).length,length,1e-10,'measured cable payout, m')
+ }
+ // The 1.6 m landing checks start inside the analytic flat patch at
+ // (-3,0). Put 16, 32 and 48 cm under the centre node only.
+ for(const [dz,grade] of [[.16,.1],[.32,.2],[.48,.3]]){
+  const w={port:{x:-3,y:0},terrain:{dz:{'-30':dz}}}
+  close(padSlope(w),grade,1e-10,'apron slope over '+dz+' m elevation change')
+ }
+ // Choose delta-v = 300g0 ln(1, 1.5, 2), dry mass 100 kg, 40 kg cargo
+ // coming back and a 3:1 mixture. Burn 0, 1/2 or 1 times the final mass.
+ for(const [ln,up,down,oxygen,methane] of [
+  [0,0,0,0,0],[.405465108108,50,70,37.5,12.5],[.69314718056,100,140,75,25]
+ ]){
+  const trip=roundTrip(40,100,ln*300*9.80665,300,3)
+  for(const [key,kg] of Object.entries({up,down,oxygen,methane}))
+   close(trip[key],kg,1e-8,'reusable vehicle '+key+' kg for '+up+' kg ascent burn')
+ }
+ // M=368.84658, exp(1900/3530.394)-1=.71289266. At TLI compare
+ // (M+C)*2.34601205 with (100+C+descent)*1.32401933. Savings are
+ // 35 Cr * saved/TLI. E.g. 35*(1099.9197-707.3405)/1544.2329.
+ for(const [payload,down,all,tug,saved] of [
+  [0,262.94802,865.31853,480.55020,8.72076],
+  [100,334.23729,1099.91974,707.34050,8.89780],
+  [289,468.97400,1543.31601,1135.97417,9.23239]
+ ]){
+  const q=reusePlan(payload,700000)
+  close(q.down,down,.00001,'descent fuel at '+payload+' kg payload')
+  close(q.newTli,all,.00001,'all-Earth TLI mass')
+  close(q.tugTli,tug,.00001,'tug TLI mass')
+  close(q.discount,saved,.00001,'variable launch price avoided')
+ }
+ // At 1 kW and 2 Mbit/s, 24 h gives 24 kWh and 2*86400/8000 =
+ // 21.6 GB. Bill .72 + .54 + 1 Cr. 12 h in darkness requires 6 kWh
+ // of heat too. With no heat, 6 h only earns .03*6=.18 Cr.
+ for(const [hours,heat,night,gb,days,earned] of [
+  [24,0,false,21.6,1,2.26],[12,.5,true,10.8,.5,1.13],[6,0,true,0,0,.18]
+ ]){
+  const q=serviceMeter(hours*3600,1,heat,2,night)
+  for(const [key,value] of Object.entries({kwh:hours,heat:hours*heat,gb,days,earned}))
+   close(q[key],value,1e-10,'service meter '+key+' over '+hours+' h')
+ }
+ // 3 by 3 apron, 1.2 m pitch, centre (2,3). Reverse the middle row.
+ for(const [i,x,y] of [[0,.8,1.8],[3,3.2,3],[8,3.2,4.2]]){
+  const p=tileCentre({x:2,y:3},i)
+  close(p.x,x,1e-12,'apron tile '+i+' east')
+  close(p.y,y,1e-12,'apron tile '+i+' north')
+ }
+}
+{
+ const {chassis,roverContact}=await import('../src/sim.mjs')
+ // Axle span 0.836 m plus tyre diameter 0.32 m.
+ close(chassis,1.156,1e-12,'wheel envelope')
+ const rover={x:2,y:0},w={rovers:[rover,{x:0,y:0}]}
+ // 3:4:5 triangles scaled by 0.25 and 0.2 give 1.25 m and 1 m.
+ close(+roverContact(w,rover,.75,1),0,0,'1.25 m clears the parked rover')
+ close(+roverContact(w,rover,.6,.8),1,0,'1 m enters the parked rover')
+ rover.x=1
+ close(+roverContact(w,rover,.66,.88),0,0,'separation increasing from 1 m to 1.1 m')
 }
 console.log(n+' physics checks complete')

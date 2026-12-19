@@ -1,5 +1,8 @@
 import * as P from './physics.mjs'
+import {roverDemand,roverSupply} from './realism.mjs'
 import {sunFactor,thermalSight,mirrorBeam} from './solar.mjs'
+import {industryLoads,industryRates} from './industry.mjs'
+import {serviceLoads} from './services.mjs'
 
 // print: sintered mass in kg. kw: electric draw (+) or firm output (-). core: imported precision cores.
 // Earth kits include reel or servo hardware and are packed to whole kg.
@@ -12,8 +15,7 @@ export const specs={
  block:{print:P.BLOCK.mass,kw:0,core:0,mass:P.BLOCK.mass},
  belt:{print:30,kw:.5,core:0,mass:46},coil:{print:45,kw:1,core:0,mass:86},fab:{print:60,kw:2,core:0,mass:110},
  solar:{print:40,kw:0,core:0,mass:55,area:6},battery:{print:30,kw:0,core:1,mass:160,kwh:32},
- ai:{print:50,kw:4,core:1,mass:110},mine:{print:60,kw:4,core:0,mass:140},driver:{print:140,kw:8,core:2,mass:260},
- hotel:{print:180,kw:6,core:3,mass:320},reactor:{print:60,kw:-10,core:4,mass:1500},mill:{print:50,kw:1,core:0,mass:90}
+ reactor:{print:60,kw:-10,core:4,mass:1500},mill:{print:50,kw:1,core:0,mass:90}
 }
 export const kits=['belt','coil','fab']
 export const prices={feed:45,core:70,rover:110,film:25,mirror:35}
@@ -21,7 +23,7 @@ export const frameMass=h=>14+16*h
 // Hardware and plant figures the rules need. Sources and limits are in MODEL.md.
 export const ROVER={mass:180,cap:200,wheels:6,D:.32,b:.144,vmax:1.5,pmax:500,yaw:1.8,scoop:{w:.6,d:.15,v:.15}}
 export const PLANT={lander:4200,firm:10,store:20,base:1,print:8,sieve:1.5,yield:.5,site:570,
- kit:60,batch:2,canister:5,launchEff:.5,fusionEff:.5,tariff:.55,compute:1.7,flight:P.SUPPLY.small.flight,
+ kit:60,flight:P.SUPPLY.small.flight,
  joint:3600,carriage:60,adhesion:.3,motor:60,rail:.6,climb:.15,spin:1,grip:4,place:4,release:5.5,hoist:3,unroll:12}
 export const rejection=(w,sun=w.sun,temp=w.temp)=>Math.max(0,P.radiator(temp,sun,330,w))/1000
 // A collector in transit and a collector in production each need a slot,
@@ -119,13 +121,15 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
  }
  const base=load('base','base',PLANT.base)
  load('heater','heater',heat)
+ const industry=industryLoads(w,sun,load,base)
+ serviceLoads(w,sun,load)
  if(e.sieve)load('sieve','sieve',w.raw>0?PLANT.sieve:0)
  if(e.science)load('science','science',.05)
  const builder=w.jobs[0],moving=builder?.p>=1
  const car=Array.from({length:e.builder},(_,i)=>w.lost.includes(i)?null:load('builder'+i,'builder',moving&&builder.who===i?.3:0))
- const rovers=w.rovers.map((r,i)=>load('rover'+i,'rover',r.watts/1000))
+ const rovers=w.rovers.map((r,i)=>load('rover'+i,'rover',roverDemand(w,r)))
  const ready=!!(e.parts&&n.belt&&n.coil&&n.fab&&(!w.free||w.assembly)&&roverSlots(w)>=0&&w.rovers.length<9)
- const making=ready&&w.progress<1&&(w.progress>0||w.feed>=PLANT.kit-1e-6)
+ const making=ready&&w.progress<1&&(w.progress>0||w.feed>=PLANT.kit-1e-6&&w.spares>=ROVER.mass-PLANT.kit)
  const lineParts=kits.map(k=>units.filter(u=>u.c.k===k).map(({id})=>load(id,k,0)))
  const sets=Math.min(...lineParts.map(group=>group.length)),lines=[]
  let demand=0
@@ -139,19 +143,18 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
  for(const {c,id} of units){
   const k=c.k
   if(kits.includes(k))continue
-  const active=k==='mill'?w.raw>0:k==='mine'?w.free&&w.fresh>0:k==='driver'?w.free&&w.he>=PLANT.batch:
-   k==='mirror'?sun.vis>0:base.enabled
+  const active=k==='mill'?w.raw>0:k==='mirror'?sun.vis>0:base.enabled
   const l=load(id,k,active?specs[k].kw:0)
   if(k==='mirror'&&l.kw){
    const beam=mirrorBeam(w,c,sun)
    mirrors.push({id:c.id,l,kw:beam.kw})
    solarHeat+=beam.kw*P.MIRROR.useful
   }
-  if(k==='hotel'||k==='ai')demand+=l.kw
  }
+ demand+=(industry.extractor?.kw||0)+(industry.rack?.kw||0)
  const cool=demand?P.clamp(capacity/demand):1
- for(const l of loads)if(l.kind==='ai'||l.kind==='hotel'||kits.includes(l.kind))l.kw*=cool
- const burning=w.jobs.some(j=>j.p<1)
+ for(const l of loads)if(l.kind==='extractor'||l.kind==='rack'||kits.includes(l.kind))l.kw*=cool
+ const burning=w.jobs.some(j=>j.p<1)||w.port?.work?.phase==='print'
  const credit=Math.min(PLANT.print,solarHeat)
  const furnace=e.furnace?load('furnace','furnace',burning?PLANT.print-credit:0):{enabled:false,kw:0,fraction:0}
  const available=w.tip?0:gen+Math.min(cap,w.store)*3600*30
@@ -185,11 +188,8 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
  // The radiator pump belongs to the base. Power spent on a stage that
  // outpaces its feed or cooling is still drawn, but does no useful work.
  const lineKw=lines.reduce((kw,group)=>kw+group.reduce((sum,l)=>sum+l.kw,0)*Math.min(base.fraction,...group.map(l=>l.fraction)),0)
- const cooled=kind=>loads.reduce((sum,l)=>sum+(l.kind===kind?l.kw*Math.min(l.fraction,base.fraction):0),0)
- const ai=cooled('ai'),hotel=cooled('hotel')/specs.hotel.kw
- const income=w.free?ai/3600*PLANT.compute*(w.aiAuto?.37:1)+hotel*3.5+base.fraction*.24:0
- return {rejection:capacity,gen,cap,ready,sieve:(used.sieve||0)+(used.mill||0),degas:used.mine||0,
-  charge:used.driver||0,lineKw,ai,hotel,cool,draw,grid,income,loads,
-  builder:moving?car[builder.who].fraction:1,rovers:rovers.map(l=>l.fraction),
+ return {rejection:capacity,gen,cap,ready,sieve:(used.sieve||0)+(used.mill||0),
+  ...industryRates(w,base,industry,cool),rackDraw:used.rack||0,lineKw,cool,draw,grid,loads,
+  builder:moving?car[builder.who].fraction:1,rovers:rovers.map((l,i)=>roverSupply(w,w.rovers[i],l)),
   film,blocks,saved,tracking,received,direct,print:direct+output(furnace)}
 }

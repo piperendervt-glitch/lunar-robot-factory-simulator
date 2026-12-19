@@ -1,4 +1,5 @@
 import {MANIFEST} from './power.mjs'
+import {levels,features,realism} from './realism.mjs'
 import {BUDGET,BASE,BAY_VOLUME,TANK,rockets,presets,items,firstQuote,outcomes,itemName,tierName} from './manifest.mjs'
 
 const number=(n,places=0)=>Number.isFinite(n)?n.toLocaleString('en-US',{maximumFractionDigits:places}):'—'
@@ -44,6 +45,27 @@ export function planner(element,ja,handlers){
  const get=id=>element.querySelector('#'+id)
  const title=(n,en,jp)=>`<h2><span>${n}</span> ${D(en,jp)}</h2>`
  let tier=presets.standard.tier
+ let settings=realism(),details=false
+ function options(){
+  const active=realism(settings.preset)
+  const custom=Object.keys(features).some(key=>settings[key]!==active[key])
+  const labels={
+   intro:D('Faster handling, continuous rover power','高速作業・回収車は常時給電'),
+   standard:D('Real-time work, continuous rover power','実時間の作業・回収車は常時給電'),
+   realistic:D('Real-time work with battery and charging','実時間の作業・電池と充電を管理')
+  }
+  get('levels').innerHTML=`<b>${D('Realism','現実度')}</b><div class="buttons">`+
+   Object.entries(levels).map(([k,label])=>button('level:'+k,D(...label),
+    `aria-pressed="${settings.preset===k}" class="${settings.preset===k?'sel':''}"`)).join('')+
+   '</div><span>'+(custom?D('Custom','個別設定中'):labels[settings.preset])+'</span>'+
+   button('details',D('Details','詳細設定')+(details?' ▴':' ▾'),`aria-expanded="${details}" aria-controls="features"`)
+  const panel=get('features')
+  panel.hidden=!details
+  panel.innerHTML=Object.entries(features).map(([key,f])=>
+   `<label><input type="checkbox" data-feature="${key}" ${settings[key]?'checked':''}>
+   <b>${D(...f.name)}</b><small>${D(...f.detail)}</small></label>`).join('')+
+   '<p>'+D('Check to use the realistic setting. Unchecked items use Intro. The choice is saved at launch.','オンは現実の設定、オフは入門の設定です。出発時の選択を保存します。')+'</p>'
+ }
  function render(values){
   const choices=Object.entries(rockets).map(([key,f])=>button('rocket:'+key,
    `${vehicle(key,f)}<b>${tierName(key,ja)}</b><small>${number(f.tli)} kg</small><strong>${cr(f.cost)}</strong>`,
@@ -82,6 +104,7 @@ export function planner(element,ja,handlers){
     </div>
     ${button('lang',D('日本語','English'))}
    </div>
+   <div id="levels"></div><div id="features" hidden></div>
    <div id="planGrid">
     <section>
      ${title('01','Launch vehicle','打ち上げ機')}
@@ -94,7 +117,7 @@ export function planner(element,ja,handlers){
      </div>
     </section>
     <section>
-     ${title('02','Cargo','積み荷')}
+     <div class="spread">${title('02','Cargo','積み荷')}${button('equipment',D('Service equipment ↓','サービス機器へ ↓'))}</div>
      <div class="planRow planUnits"><span>${D('Per unit','1点あたり')}</span><span>kg</span><span>Cr</span><span>${D('Quantity','数量')}</span></div>
      <div id="loadout">${rows}</div>
     </section>
@@ -111,6 +134,7 @@ export function planner(element,ja,handlers){
     ${button('launch',D('Launch','打ち上げ')+' <span>→</span>','class="hot"')}
    </div>
   </div>`
+  options()
   setValues(values)
  }
  const inputs=()=>element.querySelectorAll('#loadout input')
@@ -181,14 +205,22 @@ export function planner(element,ja,handlers){
   get('planErrors').textContent=q.errors.map(k=>warnings[k]).join('　/　')
   element.querySelector('[data-key="launch"]').disabled=!!q.errors.length
  }
- element.oninput=e=>{e.stopPropagation();update()}
+ element.oninput=e=>{
+  e.stopPropagation()
+  const k=e.target.dataset.feature
+  if(k){settings[k]=e.target.checked;options();get('features').querySelector('[data-feature="'+k+'"]').focus({preventScroll:true})}
+  else update()
+ }
  element.onclick=e=>{
   e.stopPropagation()
   const b=e.target.closest('button')
   if(!b)return
   const [cmd,k]=b.dataset.key.split(':')
-  if(cmd==='launch'){
-   const plan={tier,items:values()}
+  if(cmd==='level'){settings=realism(k);options()}
+  else if(cmd==='details'){details=!details;options()}
+  else if(cmd==='equipment')get('first-science').scrollIntoView({block:'start'})
+  else if(cmd==='launch'){
+   const plan={tier,items:values(),realism:settings}
    if(!firstQuote(tier,plan.items).errors.length)handlers.launch(plan)
   }else if(cmd==='lang'){
    ja=!ja;handlers.language(ja)

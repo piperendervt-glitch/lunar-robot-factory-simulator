@@ -1,6 +1,6 @@
 // Direct sunlight and sight lines in deck coordinates. No camera state or
 // render-time mesh queries enter the heat or electrical balance.
-import {SOLAR,MIRROR,BLOCK,clamp} from './physics.mjs'
+import {SOLAR,MIRROR,BLOCK,clamp,EARTH_DIR,HORIZON} from './physics.mjs'
 import {RADIUS,HINGE,OPEN,NOSE_BASE,NOSE_LENGTH,noseRadius} from './hatch.mjs'
 
 export const RECEIVER=[-2.7,0,2.45]
@@ -109,6 +109,14 @@ function sight(w,source,sun,target){
 export function clearSpectrum(w,eye,column,sun){
  const light=deckSun(w,sun),clear=sight(w,null,light)
  return clear(eye,delta(column,eye),1)&&clear(column,light)
+}
+
+// The high-gain feed is on the outboard side of the garage roof.
+// A site may supply a different local Earth vector and horizon.
+export function earthVisible(w,sun=w.sun){
+ const [x,y,z]=w.earthDir||EARTH_DIR
+ if(w.tip||z<=Math.sin(w.earthHorizon??HORIZON))return false
+ return sight(w,null,deckSun(w,sun))([-.43,-2.7,1.75],deckSun(w,{x,y,z}))
 }
 export function mirrorBeam(w,c,sun=w.sun){
  const points=[]

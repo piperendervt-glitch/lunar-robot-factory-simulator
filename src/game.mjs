@@ -1,4 +1,9 @@
 import {view} from './view.mjs'
+import {economy} from './economy-ui.mjs'
+import {levels,features,PACK,realism,packPower} from './realism.mjs'
+import {origin,contracts,spareMass} from './contracts.mjs'
+import {serviceError} from './services-panel.mjs'
+import {SERVICE,roundTrip} from './services.mjs'
 import {photosReady} from './surface.mjs'
 import {PRELUDE,flightFrame} from './opening.mjs'
 import {planner} from './planner.mjs'
@@ -11,7 +16,7 @@ import {stopReason} from './playback.mjs'
 import {configure,rule,unroll} from './power.mjs'
 import {filmPower,MIRROR,insolation} from './physics.mjs'
 import {mirrorBeam,sunFactor} from './solar.mjs'
-import {SAVE_VERSION,advanceTicks,init,restorePower,early,passable,rates,outlook,dock,cell,count,DT,specs,flights,freight,shippingQuote,quote,request,remove,clamp,ground,route,future,order,target,deposit,nextKit,ROVER,PLANT,grade,salvage,retreat,deckTilt,retry,roverSlots} from './sim.mjs'
+import {parking,service,SAVE_VERSION,advanceTicks,init,restorePower,early,passable,rates,outlook,dock,cell,count,DT,specs,flights,freight,shippingQuote,quote,request,remove,clamp,ground,route,future,order,target,deposit,nextKit,ROVER,PLANT,grade,salvage,retreat,deckTilt,retry,roverSlots} from './sim.mjs'
 import {estimates,sinterSeconds,sieveSeconds,digSeconds} from './timing.mjs'
 const $=s=>document.getElementById(s),H=$('hud')
 const path={
@@ -59,8 +64,8 @@ const name=k=>({
  film:D('Roll-out PV','薄膜太陽電池'),mirror:D('Solar furnace mirror','太陽炉の集光鏡'),block:D('Heat block','蓄熱ブロック'),
  belt:D('Conveyor','搬送ベルト'),coil:D('Coil winder','コイル巻線機'),fab:D('Robot works','ロボット組立機'),
  solar:D('Tracking array','追尾式太陽光パネル'),battery:D('Battery bank','蓄電池'),reactor:D('Fission unit','小型核分裂電源'),
- hotel:D('Habitat','観光居住棟'),ai:D('AI cluster','AI計算施設'),mine:D('He-3 extractor','He-3採取精製機'),
- driver:D('Mass driver','マスドライバー'),mill:D('Extra sieve','追加ふるい分け機'),
+ 
+ mill:D('Extra sieve','追加ふるい分け機'),
  '':D('Power cell','給電セル'),core:D('Precision cores','精密機器'),feed:D('Sintering feed','焼結材'),rover:D('Collector','回収車')
 })[k]
 const txt=k=>({
@@ -110,16 +115,26 @@ const txt=k=>({
  unload:D('Hopper loaded  •  Sieving','投入完了  /  ふるい分け開始'),
  refined:D('Sintering feed ready','焼結材の準備完了'),
  sintered:D('Sintering complete','焼結が完了しました'),
- degassed:D('Degassing complete','脱ガスが完了しました'),
+ extracted:D('Oxygen extraction complete','酸素の抽出が完了しました'),
+ emptyPack:D('Rover battery depleted','回収車の電池切れ'),
+ spares:D('Import replacement parts.','交換部品が足りません。補給便で取り寄せてください。'),
+ paved:D('Landing pad paved','着陸場の舗装が完了しました'),
+ portReady:D('Paving tiles ready','舗装板が完成。着陸場から敷設を指示できます。'),
+ hosted:D('Client landed','客の着陸機が到着しました'),
+ connected:D('Umbilical connected','ケーブルを接続しました'),
+ fuelled:D('Refuelling complete','推進剤の補給が完了しました'),
+ departed:D('Client departing','客の着陸機が出発しました'),
+ unplugged:D('Cable stowed','ケーブルを回収しました'),
+ portDamage:D('Landing pad damaged','着陸場が損傷しました'),
  power:D('Battery depleted. Loads throttled.','蓄電切れで電力不足。稼働率を下げました。'),
  tilt:D('Deck tilt has increased','甲板の傾きが大きくなりました'),
  stalled:D('Rover stuck. Retry from Industry.','回収車が立ち往生。「運営」から再試行できます。'),
  joined:D('Dovetail locked  •  Rail live','継手を固定  /  通電開始'),
  installed:D('Module online','設備の稼働開始'),
  reclaim:D('Lock released  •  Parts recovered','楔を解除  /  部材を回収'),
- newbot:D('Collector online  +50','回収車を生産  +50'),
+ newbot:D('Collector online','回収車を生産'),
  arrival:D('Cargo lander touched down','地球からの補給便が着陸'),
- launch:D('He-3 canister past escape velocity  +163 kWh','He-3 容器が脱出速度に到達  +163 kWh'),
+ 
  missing:D('Pick a frame.','セルを選択してください。')
 })[k]||k
 function note(str){if(modal)return;$('toast').hidden=false;$('toast').textContent=str;message=performance.now()+2550}
@@ -142,7 +157,7 @@ function mode(m,focus=true){
   note(m==='drive'?D('No collector. Order one from Industry.','回収車がありません。運営から発注できます。'):txt('starter'))
   return
  }
- delete u.supply;delete u.truck;delete u.impact
+ delete u.supply;delete u.truck;delete u.impact;delete u.port;delete u.rack
  Object.assign(u,{mode:m,az:m==='build'?.63:.4,alt:m==='build'?.54:m==='drive'?.48:.31,dist:m==='build'?7.65:m==='drive'?7.1:16.5})
  if(m==='build'&&focus)advise()
 }
@@ -171,7 +186,20 @@ function tip(){
   return [6,D('Impact survey','上段衝突探査')+'　'+(age<0?'':'+ '+age.toFixed(1)+' s'),
    status+'　/　'+Math.round(h.speed)+' m/s　'+(h.angle*deg).toFixed(1)+'°　Ø '+(h.radius*2).toFixed(1)+' m']
  }
+ if(u.rack){
+  const bus=rates(w)
+  return [6,itemName('rack',ja),D('Billable ','販売可能な処理 ')+bus.compute.toFixed(2)+' kW　'+bus.link+' Mbps　'+D('Total ','累計 ')+w.computeCredits.toFixed(7)+' Cr']
+ }
  if(w.tip)return [0,D('Factory offline','基地の作業停止'),txt('down')]
+ if(u.port){
+  const p=w.port,g=p.guest
+  const task=p.work?.kind
+  const action=p.pumping?D('Transferring oxygen','酸素を補給中'):task?serviceTask(task):
+   g?.left?D('Arrival in ','客の到着まで ')+remaining(g.left):g?.connected?D('Client connected','客機に接続中'):
+   g?D('Visiting lander','客の着陸機'):p.paved?D('Paved pad','舗装済み着陸場'):D('Landing site','着陸予定地')
+  return [6,action,p.pumping?'O₂ '+(p.receiver==='own'?p.own:g).oxygen.toFixed(2)+' kg　'+D('Tank ','タンク ')+w.oxygen.toFixed(2)+' kg':
+   p.kwh.toFixed(2)+' kWh　'+p.gb.toFixed(3)+' GB　+'+credits(p.earned)]
+ }
  if(u.supply!=null||u.truck!=null){
   const i=u.supply,ship=w.landers[i]||w.order,truck=w.rovers[u.truck]
   const title=truck?name('rover')+' '+two(u.truck+1):tierName(ship.tier)+D(' lander ','着陸機 ')+two(i+1)
@@ -191,11 +219,13 @@ function tip(){
    D('. Order from Industry. Collectors install deck equipment.','。「運営」から補給できます。船上設備の据え付けは回収車が行います。')]
   return [6,D('Open construction','自由建設'),w.rovers.some(r=>r.stalled)?txt('stalled'):D('Plan fission power for the lunar night. Use fast-forward while your rovers work. You can choose when to return to 1× in Settings.','月の夜には核分裂電源を。自動回収中も早送りできます。1× に戻す条件は設定で変更できます。')]
  }
+ if(!a&&!w.progress&&w.spares<ROVER.mass-PLANT.kit)return [5,D('Parts required','交換部品が必要'),D('Detach duplicate equipment to recover spare parts.','重複する設備を取り外すと交換部品を回収できます。')]
  if(!a)return [5,D('Commission the works','回収車を生産'),w.progress?D('Use 10,000× to fast-forward through assembly.','組み立ては 10,000× で早送りできます。'):D('Keep 60 kg of feed in stock. The line starts by itself.','焼結材を 60 kg 残すと、ラインが自動で動き出します。')]
  if(w.jobs.some(j=>j.p<1))return [c<3?2:a==='belt'?3:4,D('Sintering','焼結中'),D('Select 1,000× above or press ] to fast-forward. Settings lets you return to 1× on completion.','上の 1,000× ボタンか ] キーで早送り。完了時に 1× に戻すかどうかは設定で選べます。')]
+ if(r.dig)return [0,D('Excavating','レゴリスを掘削中'),D('Use fast-forward. Pickup can return to 1×.','早送りできます。積載完了時に 1× に戻す設定があります。')]
  if(r.load||!w.delivered&&r.goal?.id===-1)return [1,D('Load the sieve','ふるい分け機に投入'),D('Drive to the cyan intake. A full bin yields 100 kg of feed in ','水色の投入口へ。満載で焼結材 100 kg、ふるい分けに約 ')+duration(sieveSeconds(ROVER.cap,w))+D('.','。')]
  if(w.raw>0)return [1,D('Sieving','ふるい分け中'),D('Try 1,000× above to fast-forward. The timer shows the remaining time at 1×.','上の 1,000× ボタンで早送り。残り時間は 1× での目安です。')]
- if(!w.delivered||!w.feed&&!w.jobs.length)return [0,D('Dig regolith','レゴリスを掘る'),D('Click a gold marker or drive to a surveyed patch. A 200 kg scoop cycle takes about ','金色のマーカーを押すか、調査済みの採掘点へ。200 kg の掘削に約 ')+duration(digSeconds(ROVER.cap))+D('.','。')]
+ if(!w.delivered||!w.feed&&!w.jobs.length)return [0,D('Dig regolith','レゴリスを掘る'),D('Click a gold marker or drive to a surveyed patch. A 200 kg scoop cycle takes about ','金色のマーカーを押すか、調査済みの採掘点へ。200 kg の掘削に約 ')+duration(digSeconds(ROVER.cap,w))+D('.','。')]
  if(c<3)return [2,D('Extend the rail','給電レールを延ばす')+'  '+c+'/3',c===2?D('Check all four gaps and the predicted tilt. Try 0.50 m for clearance over the eastern mound.','4点の隙間と傾きの予測を確認しよう。東の盛り上がりを避けるには高さ 0.50 m を試せます。'):D('Sinter three frames. Each 1 m frame uses 30 kg at 1.5 MJ/kg. Select a face and set the height.','セルを3個焼結。高さ 1 m なら1個 30 kg、1.5 MJ/kg。向きと高さを選ぼう。')]
  return [a==='belt'?3:4,D('Install ','設置する設備　')+name(a),D('Install from the far end first. Builders cannot cross machinery.','設備上は通行できません。奥のセルから順に取り付けよう。')]
 }
@@ -221,11 +251,19 @@ function duration(x){
 }
 function timeline(active){
  const labels={travel:D('Route','走行'),grade:D('Grade','整地'),print:D('Sinter','焼結'),place:D('Install','設置'),return:D('Return','帰還'),sieve:D('Sieve','ふるい'),
-  assembly:D('Assembly','組立'),degas:D('Degas','脱ガス'),launch:D('Launch','射出'),flight:D('Flight','補給便'),dig:D('Dig','掘削'),loading:D('Loading','積込'),fit:D('Fit','据付')}
+  assembly:D('Assembly','組立'),extractor:D('Oxygen','酸素抽出'),chargeRover:D('Charge','充電'),unload:D('Unload','荷下ろし'),flight:D('Flight','補給便'),dig:D('Dig','掘削'),loading:D('Loading','積込'),fit:D('Fit','据付')}
  html('elapsed','<span class="cap">'+(paused?D('PAUSED','一時停止'):D('ELAPSED','経過時間'))+'</span><b>'+elapsed(w.t)+'</b>')
  html('rates',button('pause',ico(paused?'play':'pause'),paused?'sel':'',false,D('Play / Pause','再生・一時停止')+' (Space)')+
   SPEEDS.map(v=>button('speed:'+v,fmt(v)+'×',attr(v,speed),false,D('Speed ','倍率 ')+fmt(v)+'×')).join(''))
  let s=limited&&!paused?'<em>'+D('Limited to ','計算上限 ')+Number(limited.toFixed(1))+'×</em>':''
+ const p=w.port,g=p.guest
+ if(g?.left)s+='<em>'+D('Guest ','客機 ')+remaining(g.left)+'</em>'
+ if(p.work?.phase==='print')s+='<em>'+D('Tiles ','舗装板 ')+remaining(p.work.joules/(1000*rates(w).print))+'</em>'
+ if(p.pumping){
+  const l=rates(w).loads.find(l=>l.id==='guestPump')
+  const kg=p.receiver==='own'?roundTrip().oxygen-p.own.oxygen:SERVICE.sale-g.oxygen
+  s+='<em>'+D('Fuel ','給油 ')+remaining(kg/(SERVICE.flow*l.kw*l.fraction/SERVICE.pump))+'</em>'
+ }
  if(w.order?.stage)s+='<em>'+D('Impact ','衝突 ')+remaining(w.order.stage.t-w.t)+'</em>'
  if(active.length){
   s+='<strong>'+D('EST. LEFT','残り目安')+'</strong>'
@@ -352,17 +390,18 @@ function readout(){
  }
  $('intro').hidden=true;$('game').hidden=false
  if(!cell(w,u.sel))u.sel=0
+ const score=origin(w)
  let r=w.rovers[0],build=u.mode==='build',drive=u.mode==='drive',c=cell(w,u.sel),b=future(w),j=w.jobs[0]
  let q=u.preview=quote(b,u.sel,u.dir,u.h,u.k)
  let [ix,title,hint]=tip()
- html('stats', stat('ore',D('REGOLITH','レゴリス'),kg((r&&!r.freight?r.load:0)+w.raw),'kg')+stat('feed',D('FEED','焼結材'),kg(w.feed),'kg')+stat('cell',D('CELLS','セル'),Math.max(0,w.cells.length-1))+stat('power',D('GRID','電力'),w.draw.toFixed(1)+'/'+w.gen.toFixed(w.gen>10&&w.gen<10.1?2:1),'kW')+stat('bot',D('UNITS','機体'),w.equipment.builder-w.lost.length+w.rovers.length)+stat('cr',D('CREDITS','予算'),fmt(w.credits)))
+ html('stats', stat('ore',D('REGOLITH','レゴリス'),kg((r&&!r.freight&&!r.service?r.load:0)+w.raw),'kg')+stat('feed',D('FEED','焼結材'),kg(w.feed),'kg')+button('ledger','<small>'+D('LUNAR','月産比率')+'</small><b>'+(score.share*100).toFixed(2)+'%</b>','stat moonScore')+stat('power',D('GRID','電力'),w.draw.toFixed(1)+'/'+w.gen.toFixed(w.gen>10&&w.gen<10.1?2:1),'kW')+stat('cell',D('CELLS','セル'),Math.max(0,w.cells.length-1))+stat('cr',D('CREDITS','予算'),fmt(w.credits)))
  html('tools',button('power',ico('power'),'',false,D('Power plan','電力計画'))+button('lang',ja?'EN':'日本語')+button('settings',ico('settings'),'',false,D('Settings','設定')))
  const eta=estimates(w,build?q:null)
  timeline(eta.active)
- html('objective','<div class="cap"><em>'+(w.free?D('FREE BUILD','自由建設'):D('TRAINING','初期任務')+'　0'+(ix+1)+' / 06')+'</em></div><h2>'+title+'</h2><p>'+hint+'</p>'+(w.free?'':'<div id="steps">'+Array.from({length:6},(_,i)=>'<i class="'+(i<=ix?'on':'')+'"></i>').join('')+'</div>'))
+ html('objective','<div class="cap"><em>'+(w.free?D('FREE BUILD','自由建設'):D('FIRST CONTRACTS','初期契約')+(ix<6?'　0'+(ix+1)+' / 06':''))+' ・ '+profileName()+'</em></div><h2>'+title+'</h2><p>'+hint+'</p>'+(w.free||ix>=6?'':'<div id="steps">'+Array.from({length:6},(_,i)=>'<i class="'+(i<=ix?'on':'')+'"></i>').join('')+'</div>'))
  $('rail').hidden=build
  const el=w.sun.el*deg
- html('rail',D('Sun','太陽高度')+'　<b>'+(el<0?'−':'')+Math.abs(el).toFixed(1)+'°</b>　'+D('Ground','地表')+'　<b>'+Math.round(w.temp-273.15)+' °C</b><br>'+(drive?D('Speed','速度')+'　<b>'+Math.abs(r.v).toFixed(2)+' m/s</b>　'+D('Slip','スリップ')+'　<b>'+Math.round(Math.abs(r.slip)*100)+'%</b><br>'+D('Sinkage','沈下')+'　<b>'+(r.sink*1000).toFixed(1)+' mm</b>　'+D('Drive','駆動')+'　<b>'+Math.round(r.watts)+' W</b><br>':'')+D('Score','スコア')+'　<b>'+fmt(w.score)+'</b><br><small>'+D('Delivered to Earth','地球へ届けた電力量')+'　<em>'+fmt(w.energy)+' kWh</em></small>')
+ html('rail',D('Sun','太陽高度')+'　<b>'+(el<0?'−':'')+Math.abs(el).toFixed(1)+'°</b>　'+D('Ground','地表')+'　<b>'+Math.round(w.temp-273.15)+' °C</b><br>'+(drive?D('Speed','速度')+'　<b>'+Math.abs(r.v).toFixed(2)+' m/s</b>　'+D('Slip','スリップ')+'　<b>'+Math.round(Math.abs(r.slip)*100)+'%</b><br>'+D('Sinkage','沈下')+'　<b>'+(r.sink*1000).toFixed(1)+' mm</b>　'+D('Drive','駆動')+'　<b>'+Math.round(r.watts)+' W</b><br>':'')+(drive&&w.realism.battery?D('Battery ','回収車電池 ')+'<b>'+(r.kwh??PACK).toFixed(3)+' / '+PACK+' kWh</b><br>':'')+D('Contracts ','契約達成 ')+'<b>'+Object.keys(w.accounts.paid).length+' / '+contracts.length+'</b><br><small>'+D('Lunar material ','月産材 ')+'<em>'+rounded(score.local)+' kg</em></small>')
  html('tabs',button('m:drive',ico('drive')+D('Rover','回収車'),attr('drive',u.mode),!r)+
   button('m:base',ico('base')+D('Base','基地'),attr('base',u.mode))+
   button('m:build',ico('build')+D('Build','建設'),attr('build',u.mode),!c)+button('ops',ico('lab')+D('Industry','運営')))
@@ -373,6 +412,10 @@ function readout(){
  if(u.impact){
   const i=w.impacts.indexOf(u.impact)
   action=button('m:base',ico('home')+D('Return','基地へ'))+(i<0?'':button('survey:'+i,ico('goal')+D('Survey map','探査地図'),'hot'))
+ }else if(u.rack){
+  action=button('m:base',ico('home')+D('Base','基地へ'))+button('industry',D('Production','酸素・計算'),'hot')
+ }else if(u.port){
+  action=button('m:base',ico('home')+D('Base','基地へ'))+button('port',D('Manage pad','着陸場の運用'),'hot')
  }else if(u.gradePick){
   action=button('grade:resume',D('Click the ground or go back','地面をクリック / 設定に戻る'),'hot')
  }else if(build){
@@ -385,6 +428,8 @@ function readout(){
   action=button('settings',D('Factory offline · Settings','作業停止・設定'),'main')
  }else if(!r){
   action=button('supply',ico('go')+D('Supply flight','補給便'),'hot')
+ }else if(r.unloading){
+  action=meter(D('ROVER 01','回収車 01'),D('Unloading','荷下ろし中'))
  }else if(onSupplyRun(r)){
   action=meter(D('ROVER 01','回収車 01'),cargoTask(r))+button('ops',D('Industry','運営'),'main')
   if(!drive&&c)action+=button('m:build',D('Build','建設へ'),'hot')
@@ -395,13 +440,14 @@ function readout(){
   if(r.grade)action+=button('stop',(r.grade.phase==='push'?D('Grading ','整地中 ')+Math.round(1000*r.grade.cut)+' mm':D('To site','整地へ移動中'))+' ×','main')
   else if(w.aiAuto)action+=button('auto',D('Take control','手動へ'),'main')
   else action+=button(r.goal||r.dig?'stop':'collect',r.goal||r.dig?cmd+' ×':cmd+ico('go'),enough&&!r.load?'main':'hot')
+  if(drive&&w.realism.battery&&!r.load&&!r.goal&&!r.grade&&!r.dig&&!w.aiAuto)action+=button('dock',D('Charge','充電へ'))
   if(drive&&!r.grade)action+=button('grade',D('Grade','整地'))
   else if(!drive&&c&&enough&&!r.load)action+=button('m:build',D('Build','建設へ'),'hot')
  }
  html('action',action)
  html('trail',paused?D('Paused  /  Space to resume','一時停止  /  Space で再開'):w.grid<.995?(w.sun.vis>0?D('Low power • Add arrays or a fission unit. Plant running at ','電力不足。太陽光パネルか核分裂電源を追加。稼働率 '):D('Lunar night • Arrays are dark. Plant running at ','月の夜。太陽光パネルは発電しません。稼働率 '))+Math.round(w.grid*100)+'%':build?D('Select a frame　•　Drag to orbit　•　Wheel to zoom　•　B to sinter','セルを選択　・　ドラッグで回転　・　ホイールでズーム　・　B で焼結'):D('WASD  Drive　　E  Dig / unload　　Drag  Orbit　　Wheel  Zoom','WASD  移動　　E  掘削・投入　　ドラッグ  回転　　ホイール  拡大'))
- $('trail').hidden=!r||!!w.tip||!build&&(onSupplyRun(r)||u.supply!=null||u.truck!=null||!!u.impact)
- $('joy').hidden=!drive||!!w.tip||onSupplyRun(r);$('mini').hidden=!r||build||drive||!!w.tip||u.supply!=null||u.truck!=null||!!u.impact
+ $('trail').hidden=!r||!!w.tip||!build&&(onSupplyRun(r)||u.supply!=null||u.truck!=null||!!u.impact||u.port||u.rack)
+ $('joy').hidden=!drive||!!w.tip||onSupplyRun(r);$('mini').hidden=!r||u.rack||build||drive||!!w.tip||u.supply!=null||u.truck!=null||!!u.impact||u.port
 }
 function markers(cam){
  if(u.intro<9)return
@@ -410,7 +456,7 @@ function markers(cam){
   if(!show||x<42||x>innerWidth-42||y<87||y>innerHeight-68)return
   list+='<div data-key="'+id+'" class="mark '+col+'" style="left:'+x.toFixed(1)+'px;top:'+y.toFixed(1)+'px"><span>'+s+'</span></div>'
  }
- if(r&&u.mode!=='build'&&!u.gradePick&&!w.tip&&u.supply==null&&u.truck==null&&!u.impact){
+ if(r&&u.mode!=='build'&&!u.gradePick&&!w.tip&&u.supply==null&&u.truck==null&&!u.impact&&!u.port&&!u.rack){
   const hauling=onSupplyRun(r)
   if(!hauling&&r.load&&!r.grade)tag(cam.post(-2.7,-1.48,1.67),D('UNLOAD','投入'),'collect','dock')
   if(!hauling&&r.load<ROVER.cap-.5&&!r.dig&&!r.grade&&!w.aiAuto)for(let a of w.sites.filter(a=>a.m>0).sort((a,b)=>Math.hypot(r.x-a.x,r.y-a.y)-Math.hypot(r.x-b.x,r.y-b.y))){
@@ -442,7 +488,7 @@ function gradePreview(){
 function stopSettings(){
  const options={
   impact:D('Stage impact','上段の衝突'),
-  process:D('Job complete','工程の完了'),arrival:D('Cargo arrival','補給便の到着'),power:D('Low power','電力不足'),
+  process:D('Job complete','工程の完了'),arrival:D('Cargo or visitor arrival','補給便・客機の到着'),power:D('Low power','電力不足'),
   dusk:D('Sunset','日没'),dawn:D('Sunrise','日の出'),tilt:D('Increasing tilt','傾きの進行'),
   broken:D('Joint break','継手の破断'),down:D('Base tipping','転倒の開始'),blocked:D('Rover stuck','回収車の立ち往生'),rail:D('Carriage stuck','台車の停止')
  }
@@ -460,6 +506,8 @@ function electricity(tab){
   const label=l=>({
    base:D('Base services','基地基本負荷'),heater:D('Heaters','保温ヒーター'),sieve:D('Sieve','ふるい分け'),
    furnace:D('Sintering','焼結炉'),science:itemName('science',ja),
+   extractor:itemName('extractor',ja),rack:itemName('rack',ja),radio:D('Earth link','地球通信'),
+   guestPower:D('Client power','客機への給電'),guestHeat:D('Client heater','客機の保温'),guestPump:D('Propellant pump','燃料ポンプ'),
    builder:D('Builder ','結合機 ')+(l.id==='builder0'?'A':'B'),rover:name('rover')+' '+two(1+Number(l.id.slice(5)))
   })[l.kind]||name(l.kind)+' #'+l.id.slice(4)
   const ranks=D(['Low','Normal','High'],['低','標準','高'])
@@ -470,7 +518,9 @@ function electricity(tab){
   for(const l of r.loads){
    const select=(field,caption,items)=>'<select data-circuit="'+l.id+'" data-field="'+field+'" aria-label="'+label(l)+' '+caption+'">'+
     Object.entries(items).map(([key,value])=>'<option value="'+key+'" '+(key===String(rule(w,l.id)[field])?'selected':'')+'>'+value+'</option>').join('')+'</select>'
-   const state=!l.enabled?shifts.off:l.kw?(l.kw*l.fraction).toFixed(3)+' kW'+(l.fraction<1?' · '+Math.round(100*l.fraction)+'%':''):D('Idle','待機中')
+   const vehicle=w.realism.battery&&l.kind==='rover'&&w.rovers[Number(l.id.slice(5))]
+   const mobile=vehicle&&packPower(vehicle,1)<0
+   const state=!l.enabled?shifts.off:l.kw?(l.kw*l.fraction).toFixed(3)+' kW'+(l.fraction<1?' · '+Math.round(100*l.fraction)+'%':''):mobile?D('On battery','車載電池')+' '+(vehicle.kwh??PACK).toFixed(2)+' kWh':D('Idle','待機中')
    s+='<div>'+label(l)+'<small class="'+(l.fraction<1?'red':'aqua')+'">'+state+'</small></div>'+select('rank',rank,ranks)+select('when',shift,shifts)
   }
   return s+'</div>'
@@ -491,8 +541,9 @@ function electricity(tab){
 const tierName=k=>classLabel(k,ja)
 const credits=x=>x.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+' Cr'
 const litres=m3=>Number((1000*m3).toFixed(3))
-const onSupplyRun=r=>!!(r&&(r.freight||r.loading||r.installing||r.ramp||r.goal?.id===-4||r.stalled?.id===-4))
-const cargoTask=r=>r.stalled?D('Stopped','立ち往生'):r.ramp?D('Disembarking','降車中'):r.loading?D('Loading','積み込み中'):
+const serviceTask=k=>({pave:D('Firing tiles','舗装板を焼結中'),lay:D('Paving','舗装中'),connect:D('Connecting cable','ケーブル接続中'),disconnect:D('Recovering cable','ケーブル回収中'),reuse:D('Refuelling setup','給油の準備中')})[k]
+const onSupplyRun=r=>!!(r&&(r.service||r.freight||r.loading||r.installing||r.ramp||r.goal?.id===-4||r.stalled?.id===-4))
+const cargoTask=r=>r.service?serviceTask(r.service):r.waitDock?D('Waiting for the intake','投入口の空き待ち'):r.stalled?D('Stopped','立ち往生'):r.ramp?D('Disembarking','降車中'):r.loading?D('Loading','積み込み中'):
  r.installing?D('Fitting ','据付中 ')+itemName(r.installing[0],ja):r.freight?D('Hauling ','運搬中 ')+kg(r.load)+' kg':D('To lander','着陸機へ移動中')
 const cargoName=k=>k==='feed'?name(k):itemName(k,ja)
 const cargoList=items=>Object.keys(freight).filter(k=>items[k]).map(k=>cargoName(k)+(k==='feed'?' '+items[k]+' kg':' × '+items[k])).join('　')
@@ -568,11 +619,13 @@ function updateShipping(problem=''){
  const gauge=(label,value,max,format,unit)=>'<div class="'+(value>max?'red':'')+'">'+label+' <b>'+format(value)+' / '+format(max)+' '+unit+
   '</b><div class="limit"><div style="width:'+clamp(value/max)*100+'%"></div></div></div>'
  $('shipping').innerHTML='<div class="capacity">'+gauge(D('Cargo','積載質量'),q.mass,f.cargo,rounded,'kg')+gauge(D('Volume','容積'),q.volume,f.volume,litres,'L')+'</div>'+
-  '<div class="spread wrap"><small>'+D('Launch ','打ち上げ ')+credits(f.cost)+D(' + goods ',' ＋ 貨物 ')+credits(q.goods)+'</small>'+
+  '<div class="spread wrap"><small>'+D('Launch ','打ち上げ ')+credits(f.cost)+(q.discount?D(' − reuse ',' − 再使用 ')+credits(q.discount):'')+D(' + goods ',' ＋ 貨物 ')+credits(q.goods)+'</small>'+
   '<b class="'+(q.remaining<0?'red':'aqua')+'">'+D('Left ','残予算 ')+credits(q.remaining)+'</b></div>'+
   '<div class="spread wrap"><span class="'+(err&&err!=='empty'?'red':'')+'">'+(err?txt(err):'')+'</span>'+
   button('order',D('Book flight · ','補給便を発注　')+credits(q.total),'hot',!!err)+'</div>'
 }
+const profileName=()=>D(...levels[w.realism.preset])+(Object.keys(features).some(k=>w.realism[k]!==realism(w.realism.preset)[k])?' *':'')
+const business=tab=>economy(w,{D,button,credits,remaining,ja,elapsed},tab)
 function dialog(k){
  if(k!==modal)$('modal').firstElementChild?.scrollTo(0,0)
  if(k)$('toast').hidden=true
@@ -582,20 +635,23 @@ function dialog(k){
  u.gradePick=false
  if(!k){then=performance.now();cache.modal='';return}
  let title='',s=''
- if(k==='power'||k==='schedule'){
+ if(['contracts','port','industry','ledger'].includes(k)){
+  ;({title,s}=business(k))
+ }else if(k==='power'||k==='schedule'){
   title=D('Power plan','電力計画')
   s=electricity(k)
  }else if(k==='settings'){
   title=D('Mission settings','ミッション設定')
   const training=canTrain({...w.equipment,rover:w.rovers.length})
-  s='<p>'+D('1× runs in real time. Press [ or ] to change speed. Space pauses. Motion may limit the speed.','1× では現実と同じ速さで進みます。[ と ] で倍率を切り替え、Space で一時停止。機体が動く間は倍率に上限があります。')+'</p>'+stopSettings()+'<div class="grid">'+button('lang',D('Language · 日本語','言語 · English'))+button('quality',D('Shadows','影')+' '+(u.lite?'OFF':'ON'))+button('audio',D('Sound','効果音')+' '+(audio?'ON':'OFF'))+button('resetCam',D('Reset camera','視点を戻す'))+'</div><p>'+(training?D('Click a gold dig site, then return to the cyan hopper. Use 1 / 2 / 3 for rover, base and build. Pick a frame, select a face and sinter. Install from the far end. Use +Z next to a machine, then bridge a level above it with 0.5 m frames.','金のマーカーで掘削、水色の投入口へ帰投。1 / 2 / 3 で回収車・基地・建設を切替。セルと方向を選んで焼結。設備は奥から設置。設備の隣で +Z に積み上げ、上段から横へ低いセルを渡すと屋根になります。'):D('Open Industry to order missing equipment. Collectors bring it to the dock and install it. Construction needs rails, a starter frame and a builder.','「運営」から足りない装置を取り寄せられます。回収車が運んで据え付けます。建設にはレール・初期セル・結合機が必要です。'))+'</p><small>'+D('Drag to orbit, pinch or scroll to zoom. The game auto-saves in this browser.','ドラッグで回転、ピンチやホイールで拡大。このブラウザーに自動保存します。')+'</small><hr><div class="row">'+button('save',D('Save & pause','保存して停止'))+button('reset',D('Restart…','最初から…'))+'</div><p class="hint">'+D('Physics in SI units. Prices, the joint rating and plant efficiencies are stated assumptions. No live equipment link.','物理量は SI 単位。価格・継手定格・設備効率は明示した仮定です。実機接続はありません。')+'</p>'
+  s='<details><summary>'+D('Realism · ','現実度　')+profileName()+'</summary>'+Object.entries(features).map(([k,f])=>'<p>'+(w.realism[k]?'✓ ':'○ ')+D(...f.name)+'<br><small>'+D(...f.detail)+'</small></p>').join('')+'</details>'
+  s+='<p>'+D('1× runs in real time. Press [ or ] to change speed. Space pauses. Motion may limit the speed.','1× では現実と同じ速さで進みます。[ と ] で倍率を切り替え、Space で一時停止。機体が動く間は倍率に上限があります。')+'</p>'+stopSettings()+'<div class="grid">'+button('lang',D('Language · 日本語','言語 · English'))+button('quality',D('Shadows','影')+' '+(u.lite?'OFF':'ON'))+button('audio',D('Sound','効果音')+' '+(audio?'ON':'OFF'))+button('resetCam',D('Reset camera','視点を戻す'))+'</div><p>'+(training?D('Click a gold dig site, then return to the cyan hopper. Use 1 / 2 / 3 for rover, base and build. Pick a frame, select a face and sinter. Install from the far end. Use +Z next to a machine, then bridge a level above it with 0.5 m frames.','金のマーカーで掘削、水色の投入口へ帰投。1 / 2 / 3 で回収車・基地・建設を切替。セルと方向を選んで焼結。設備は奥から設置。設備の隣で +Z に積み上げ、上段から横へ低いセルを渡すと屋根になります。'):D('Open Industry to order missing equipment. Collectors bring it to the dock and install it. Construction needs rails, a starter frame and a builder.','「運営」から足りない装置を取り寄せられます。回収車が運んで据え付けます。建設にはレール・初期セル・結合機が必要です。'))+'</p><small>'+D('Drag to orbit, pinch or scroll to zoom. The game auto-saves in this browser.','ドラッグで回転、ピンチやホイールで拡大。このブラウザーに自動保存します。')+'</small><hr><div class="row">'+button('save',D('Save & pause','保存して停止'))+button('reset',D('Restart…','最初から…'))+'</div><p class="hint">'+D('Physics in SI units. Prices, the joint rating and plant efficiencies are stated assumptions. No live equipment link.','物理量は SI 単位。価格・継手定格・設備効率は明示した仮定です。実機接続はありません。')+'</p>'
  }else if(k==='reset'){
   title=D('Plan a new launch?','最初の便の計画からやり直しますか？')
   s='<p>'+D('This replaces the local mission save.','このブラウザーの現在の進行状況を置き換えます。')+'</p>'+button('restart',D('Start over','やり直す'),'hot')
  }else if(k==='catalog'){
   title=D('Equipment','設備の設置')
-  let desc={film:D('2.4 m² · mounts on #0 too · extends north','2.4 m²・初期セルも可・北へ展開'),mirror:D('4 m² · direct heat for sintering','4 m²・追尾して炉を直接加熱'),block:D('Place in sunlight near a cold frame','保温したいセルの隣の日なたに設置'),belt:D('Move parts','部品搬送'),coil:D('Make motor windings','巻線を作る'),fab:D('Assemble collectors','回収車を組み立てる'),solar:D('6 m², 2.45 kW in sunlight','6 m²、日照時 2.45 kW'),battery:D('+32 kWh storage','蓄電 +32 kWh'),ai:D('Auto-haul / compute income','自動化・計算収入'),mine:D('Degas regolith for He-3','レゴリスを加熱し He-3 を抽出'),driver:D('Launch He-3 at 2.38 km/s','He-3 を 2.38 km/s で射出'),hotel:D('Tourism credits','観光収入'),reactor:D('+10 kW day and night, 1.5 t','昼夜 +10 kW、質量 1.5 t'),mill:D('+67% sieve throughput','ふるい分け能力 +67%')}
-  s='<p>'+D('Feed ','焼結材 ')+kg(w.feed)+' kg　◆ '+name('core')+' '+w.cores+'</p><div class="grid">'+Object.entries(specs).map(([key,{print,kw,core,mass}])=>button('kit:'+key,name(key)+' <em>×'+count(w,key)+'</em><small>'+desc[key]+'</small><small>'+print+' kg'+(core?'　◆ '+core:'')+(kw>0?'　'+kw+' kW':'')+'　'+D('installed ','設置後 ')+mass+' kg</small><small class="aqua">'+(specs[key].imported?D('Kits ','船内 ')+w.cargo[key]+'　':'')+(print?D('Sinter ','焼結 ')+duration(sinterSeconds(print)):D('Deploy from hold','焼結不要'))+'</small>',attr(key,u.k),!w.cells.length||!w.free&&!early(key))).join('')+'</div><p>'+D('A workshop needs spares, a conveyor, a winder and robot works.','工場・回収車予備品、ベルト、巻線機、組立機で1組です。')+(w.free?'':D(' Other modules unlock after your first collector.','最初の回収車を生産すると他の設備が解放されます。'))+'</p>'
+  let desc={film:D('2.4 m² · mounts on #0 too · extends north','2.4 m²・初期セルも可・北へ展開'),mirror:D('4 m² · direct heat for sintering','4 m²・追尾して炉を直接加熱'),block:D('Place in sunlight near a cold frame','保温したいセルの隣の日なたに設置'),belt:D('Move parts','部品搬送'),coil:D('Make motor windings','巻線を作る'),fab:D('Assemble collectors','回収車を組み立てる'),solar:D('6 m², 2.45 kW in sunlight','6 m²、日照時 2.45 kW'),battery:D('+32 kWh storage','蓄電 +32 kWh'),reactor:D('+10 kW day and night, 1.5 t','昼夜 +10 kW、質量 1.5 t'),mill:D('+67% sieve throughput','ふるい分け能力 +67%')}
+  s='<p>'+D('Feed ','焼結材 ')+kg(w.feed)+' kg　◆ '+name('core')+' '+w.cores+'　'+D('Parts ','交換部品 ')+w.spares+' kg</p><div class="grid">'+Object.entries(specs).map(([key,{print,kw,core,mass}])=>button('kit:'+key,name(key)+' <em>×'+count(w,key)+'</em><small>'+desc[key]+'</small><small>'+print+' kg'+(spareMass(key)?D(' + parts ',' + 部品 ')+spareMass(key)+' kg':'')+(core?'　◆ '+core:'')+(kw>0?'　'+kw+' kW':'')+'　'+D('installed ','設置後 ')+mass+' kg</small><small class="aqua">'+(specs[key].imported?D('Kits ','船内 ')+w.cargo[key]+'　':'')+(print?D('Sinter ','焼結 ')+duration(sinterSeconds(print)):D('Deploy from hold','焼結不要'))+'</small>',attr(key,u.k),!w.cells.length||!w.free&&!early(key))).join('')+'</div><p>'+D('A workshop needs spares, a conveyor, a winder and robot works.','工場・回収車予備品、ベルト、巻線機、組立機で1組です。')+(w.free?'':D(' Other modules unlock after your first collector.','最初の回収車を生産すると他の設備が解放されます。'))+'</p>'
  }else if(k==='grade'){
   title=D('Grade with rover 01','回収車 01 で整地')
   const field=(key,label,min,max)=>'<label>'+label+'<input type="number" name="'+key+'" required step="0.01" value="'+area[key]+'"'+(min==null?'':' min="'+min+'" max="'+max+'"')+'></label>'
@@ -616,8 +672,9 @@ function dialog(k){
   title=D('Factory operations','工場運営')
   const arrival=w.order?tierName(w.order.tier)+D(' · Lands in ','・着陸まで ')+remaining(w.order.left):
    w.free?D('Earth to surface in ','地球から着陸まで ')+duration(eta.flight)+D(' · Use 10,000× to fast-forward.','・10,000× で早送りできます。'):txt('lock')
-  s='<div class="row powerTabs">'+button('power',ico('power')+D('Power plan & forecast','電力の優先順位・見通し'),'sel')+
-   button('supply',D('Supply flight','補給便')+ico('go'),w.order?'sel':'hot',!w.free)+'</div><p>'+D('Credits','予算')+' <em>'+fmt(w.credits)+' Cr</em>　　 ◆ '+w.cores+'　　'+D('Score','スコア')+' '+w.score+'<br><small>'+arrival+'</small></p><div class="grid">'+button('catalog',ico('lab')+name('fab')+' ＋')+button('assemble',(w.assembly?'✓ ':'')+D('Build rover · 60 kg','増車予約・焼結材 60 kg')+'<small>'+D('Rated time ','定格での目安 ')+duration(eta.assembly)+'</small>','',!w.free||!w.assembly&&roverSlots(w)<=0||!!w.progress||!!nextKit(w))+button('auto',D('AI auto-haul','AI自動回収')+' '+(w.aiAuto?'ON':'OFF'),attr(true,w.aiAuto),!count(w,'ai'))+button('m:build',ico('cell')+D('Extend grid','給電網を延長'),'',!w.cells.length)+'</div>'
+  s=business('ops')+'<div class="row powerTabs">'+button('power',ico('power')+D('Power plan & forecast','電力の優先順位・見通し'),'sel')+
+   button('supply',D('Supply flight','補給便')+ico('go'),w.order?'sel':'hot',!w.free)+'</div><p>'+D('Credits','予算')+' <em>'+fmt(w.credits)+' Cr</em>　　 ◆ '+w.cores+'　　'+D('Parts ','交換部品 ')+w.spares+' kg'+'<br><small>'+arrival+'</small></p><div class="grid">'+button('catalog',ico('lab')+name('fab')+' ＋')+button('assemble',(w.assembly?'✓ ':'')+D('Rover · 60 kg + 120 kg parts','増車・焼結材60 + 部品120 kg')+'<small>'+D('Rated time ','定格での目安 ')+duration(eta.assembly)+'</small>','',!w.free||!w.assembly&&roverSlots(w)<=0||!!w.progress||!!nextKit(w))+button('auto',D('AI auto-haul','AI自動回収')+' '+(w.aiAuto?'ON':'OFF'),attr(true,w.aiAuto),!w.equipment.rack)+button('m:build',ico('cell')+D('Extend grid','給電網を延長'),'',!w.cells.length)+'</div>'
+  if(w.free&&!w.progress&&w.spares<ROVER.mass-PLANT.kit)s+='<p class="hint">'+(w.assembly?D('Queued · ','増車予約中・'):'')+D('Need another ','増車には交換部品があと ')+(ROVER.mass-PLANT.kit-w.spares)+D(' kg of parts to build. Order a replacement set.',' kg 必要です。補給便の「交換部品一式」で補充できます。')+'</p>'
   s+=surveyLink()+'<p><b>'+D('Deck equipment','船上設備')+'</b><br>'+ (cargoList(w.equipment)||D('Basic lander only','基本構成のみ'))+'</p>'
   s+='<details><summary>'+D('First flight','最初の便')+' · '+tierName(w.plan.tier)+' · '+credits(w.plan.total)+'</summary>'+
    '<p>'+D('Wet lander','発射時の着陸船')+' '+rounded(w.plan.wet)+' kg　'+D('Landed','接地時')+' '+w.plan.landed+' kg<br>'+
@@ -627,17 +684,19 @@ function dialog(k){
    s+='<p>'+D('Surface camera · Horizontal irradiance','観測カメラ・水平面日射量')+'　'+
     (camera.enabled&&camera.fraction&&!w.tip?insolation(w.sun).toFixed(1)+' W/m²':D('Offline','停止中'))+'</p>'
   }
+  if(w.rovers.length>1&&!w.tip&&!w.aiAuto&&!onSupplyRun(w.rovers[0])&&!w.rovers[0].load)s+=button('park',D('Move 01 west of the intake','回収車 01 を投入口の西へ退避'))
   if(!w.tip&&w.rovers.some(r=>r.stalled))s+='<p>'+button('retry',D('Retry stalled rovers','立ち往生した回収車を再始動'),'hot')+'</p>'
   const landed=w.debris.filter(d=>d.landed)
   if(landed.length){
    s+='<h3>'+D('Recover fallen parts','落下部材の回収')+'</h3><small>'+D('Requires a free rail within arm reach.','結合機のアームが届く空きレールが必要です。')+'</small><div class="grid">'+landed.map(d=>
     button('salvage:'+d.id,(d.carriage!=null?D('Builder ','結合機 ')+(d.carriage?'B':'A'):name(d.k||''))+'<small>X '+d.x.toFixed(2)+'　Y '+d.y.toFixed(2)+'</small>','',!!w.tip||!!w.jobs.length)).join('')+'</div>'
   }
-  s+='<p>'+D('Supply / demand','供給 / 需要')+'　'+w.gen.toFixed(1)+' / '+w.draw.toFixed(1)+' kW　　'+D('Battery','蓄電')+' '+w.store.toFixed(1)+' / '+w.cap+' kWh<br>'+D('Hatch radiators','放熱能力')+'　'+(w.rejection?.toFixed(2)??'—')+' kW　'+D('Thermal limit','熱による稼働上限')+' '+Math.round(w.cool*100)+'%　　'+D('Ground','地表')+' '+Math.round(w.temp)+' K<br>He-3　'+w.he.toFixed(2)+' mg　　'+D('Canisters launched','射出した容器')+'　'+w.sent+'　　'+fmt(w.energy)+' kWh<br>'+D('Income','収入')+'　'+rates(w).income.toFixed(2)+' Cr/s</p>'
-  s+='<small>'+D('Mare regolith holds about 10 ppb He-3. Each 2 mg canister is 325 kWh of D-He-3 fusion heat, counted as 163 kWh of electricity and 89 Cr. Launching 5 kg at escape velocity costs 28 MJ. AI auto-haul uses part of your compute income.','海のレゴリスは約 10 ppb の He-3 を含みます。容器1本 2 mg は D-He-3 核融合で熱 325 kWh、電力 163 kWh・89 Cr として計上。5 kg を脱出速度で射出するには 28 MJ。AI自動回収中は計算収入が低下します。')+'</small>'+surfaceFreight()
+  s+='<p>'+D('Supply / demand','供給 / 需要')+'　'+w.gen.toFixed(1)+' / '+w.draw.toFixed(1)+' kW　　'+D('Battery','蓄電')+' '+w.store.toFixed(1)+' / '+w.cap+' kWh<br>'+D('Hatch radiators','放熱能力')+'　'+(w.rejection?.toFixed(2)??'—')+' kW　'+D('Thermal limit','熱による稼働上限')+' '+Math.round(w.cool*100)+'%　　'+D('Ground','地表')+' '+Math.round(w.temp)+' K</p>'+surfaceFreight()
+
  }else if(k==='complete'){
   title=D('Your first robot is online','最初の回収車が完成')
-  s='<p><em>+125 Cr　　+50 pts　　T + '+elapsed(w.finish)+'</em></p><p>'+D('Your new rover digs and unloads automatically. All modules are unlocked. Sunset comes about 14 mission days after landing, so secure power for the night, then return helium-3 to Earth.','新しい回収車は掘削と投入を自動で繰り返します。全設備が解放されました。着陸から約14日で日没です。夜の電力を確保し、He-3 の地球輸送に挑戦しよう。')+'</p>'+button('m:build',D('Free construction','自由建設へ'),'hot')
+  const reward=w.accounts.paid.robot
+  s='<p><em>'+(reward?'+'+reward.cr+' Cr　':'')+'T + '+elapsed(w.finish)+'</em></p><p>'+D('The second collector hauls automatically. Move 01 away from the intake to leave room for unloading. Next, import a cable and pave a landing pad.','2号車は自動で掘削・運搬します。荷下ろしできるよう、1号車を投入口から移動してください。次は給電ケーブルを取り寄せて着陸場を舗装しましょう。')+'</p><div class="row">'+button('park',D('Move 01 west','1号車を西へ退避'),'',w.aiAuto||onSupplyRun(w.rovers[0])||!!w.rovers[0].load)+button('contracts',D('Contracts','達成契約'))+button('m:build',D('Free construction','自由建設へ'),'hot')+'</div>'
  }
  const heading='<h2>'+title+'</h2>',supply=k==='supply'||k==='survey'
  html('modal','<section class="modal"><div class="'+(supply?'shippingTitle':'spread')+'"><span class="cap">LUNAR　 /　 01</span>'+(supply?heading:'')+
@@ -674,7 +733,14 @@ function dispatch(key){
  else if(cmd==='skip'){setFlight(PRELUDE,9);u.snap=true;save()}
  else if(u.intro<9)return
  else if(w.tip&&['collect','gather','rock','grade','gradeStart','auto','assemble','order'].includes(cmd)){dialog('');note(txt('down'))}
- else if(['settings','ops','catalog','reset','power','schedule','supply'].includes(cmd)){dialog(cmd)}
+ else if(cmd==='watchRack'){dialog('');mode('base');Object.assign(u,{rack:true,az:.15,alt:.1,dist:2.6,snap:true})}
+ else if(cmd==='watchPort'){dialog('');mode('base');Object.assign(u,{port:true,az:2.55,alt:.42,dist:10,snap:true})}
+ else if(cmd==='service'){
+  const issue=service(w,value)
+  if(issue){dialog('');note(serviceError(issue,D))}
+  else{save();dialog('');mode('base');Object.assign(u,{port:true,az:2.55,alt:.42,dist:10,snap:true})}
+ }
+ else if(['settings','ops','catalog','reset','power','schedule','supply','contracts','port','ledger','industry'].includes(cmd)){dialog(cmd)}
  else if(cmd==='stage'){
   impact=value==='moon'
   updateShipping()
@@ -717,16 +783,19 @@ function dispatch(key){
  else if(cmd==='speed'&&SPEEDS.includes(+value)){speed=+value;limited=0;paused=false;then=performance.now()}
  else if(cmd==='stop'&&value){stopOff[value]=!stopOff[value];write('stopOff',stopOff);dialog('settings')}
  else if(cmd==='retry'){retry(w);dialog('');save()}
+ else if(cmd==='park'&&r&&!w.aiAuto&&!onSupplyRun(r)&&!r.load){target(w,0,'point',null,parking);dialog('');mode('base');save()}
  else if(cmd==='m'){dialog('');mode(value);joy=[0,0]}
  else if(!r&&['collect','gather','rock','stop','grade','gradeStart'].includes(cmd)){note(D('No collector','回収車がありません'))}
  else if(onSupplyRun(r)&&['collect','gather','rock','stop','grade','gradeStart'].includes(cmd)){note(cargoTask(r))}
+ else if(r?.unloading&&['collect','gather','rock','dock','stop','grade','gradeStart'].includes(cmd))note(txt('busy'))
+ else if(cmd==='dock'&&!onSupplyRun(r)&&!w.aiAuto)target(w,0,'dock')
  else if(cmd==='collect'||cmd==='gather'||cmd==='rock'){
   if(cmd==='gather')mode('base')
   if(!w.aiAuto){
    if(r.load){if(!deposit(w,0))target(w,0,'dock')}
    else if(!target(w,0,'rock',value?+value:null))note(D('No free dig site in range.','空いている採掘点がありません。'))
   }
- }else if(cmd==='stop'){r.goal=r.path=r.grade=null;r.dig=0}
+ }else if(cmd==='stop'){r.goal=r.path=r.grade=null;r.dig=0;delete r.stroke;w.span=null}
  else if(cmd==='grade'){
   if(value==='frame'){
    const {x,y}=u.preview.dest
@@ -768,8 +837,8 @@ function dispatch(key){
   if(err)return updateShipping(err)
   items={};impact=regional=false;save()
   dialog('')
- }else if(cmd==='auto'){if(count(w,'ai'))w.aiAuto=!w.aiAuto;dialog('')}
- else if(cmd==='assemble'&&(w.assembly||roverSlots(w)>0)){w.assembly=!w.assembly;dialog('')}
+ }else if(cmd==='auto'){if(w.equipment.rack){w.aiAuto=!w.aiAuto;w.span=null;save()};dialog('')}
+ else if(cmd==='assemble'&&(w.assembly||roverSlots(w)>0)){w.assembly=!w.assembly;w.span=null;save();dialog('ops')}
  else if(cmd==='advise'){advise()}
  else if(cmd==='d')u.dir=+value
  else if(cmd==='adjust'||cmd==='h'){
@@ -863,7 +932,7 @@ canvas.onpointermove=e=>{
 }
 canvas.onpointercancel=e=>touch.delete(e.pointerId)
 canvas.onpointerup=e=>{
- touch.delete(e.pointerId);if(moved||touch.size||u.intro<9||modal||u.impact)return
+ touch.delete(e.pointerId);if(moved||touch.size||u.intro<9||modal||u.impact||u.port||u.rack)return
  const build=u.mode==='build',p=stage.pick(e.clientX,e.clientY,build,u.gradePick)
  if(!p)return
  if(u.gradePick){
@@ -872,7 +941,7 @@ canvas.onpointerup=e=>{
  }
  else if(build&&p.place)dispatch('place')
  else if(build&&p.id!=null){u.sel=p.id;readout()}
- else if(!build&&p.id!=null)dispatch('rock:'+p.id)
+ else if(!build&&!u.port&&p.id!=null)dispatch('rock:'+p.id)
  else if(!build&&p.y< -1.5&&w.rovers.length&&!w.aiAuto&&!w.tip&&!onSupplyRun(w.rovers[0])){
   if(w.rovers[0].load&&Math.hypot(p.x-dock.x,p.y-dock.y)<1.8)dispatch('collect')
   else target(w,0,'point',null,{x:clamp(p.x,-10,11),y:clamp(p.y,-11,-2.04)})
@@ -893,7 +962,7 @@ function advance(ticks=1,deadline=Infinity){
  const y=joy[1]+Number(!!(keys.KeyW||keys.ArrowUp))-Number(!!(keys.KeyS||keys.ArrowDown))
  const h=Math.max(1,Math.hypot(x,y)),a=Math.cos(u.az)/h,b=Math.sin(u.az)/h
  const steer=u.mode==='build'||onSupplyRun(w.rovers[0])?[0,0]:[x*a-y*b,y*a+x*b]
- let old=w.rev,free=w.free,reason,last
+ let old=w.rev,free=w.free,reason,last,paid=w.accounts.latest
  function interrupt(){
   if(w.rev!==old&&u.mode==='build'){
    const j=w.jobs[0]
@@ -919,12 +988,13 @@ function advance(ticks=1,deadline=Infinity){
   if(u.mode==='build')mode('base')
   dialog('complete')
   if(reason)$('modal').querySelector('h2').textContent+='  ·  1×'
- }else if(last){
+ }else if(last||paid!==w.accounts.latest){
   const label=last==='blocked'?D('No rover route to this site.','整地場所への走行経路がありません。'):txt(last)
-  note(label+(reason?D('  ·  Back to 1×','  ·  1× に戻しました'):''))
+  const receipt=paid!==w.accounts.latest&&contracts.find(c=>c.id===w.accounts.latest)
+  note((receipt?D('Contract paid ','契約達成・入金 ')+'+'+receipt.cr+' Cr　':'')+(label||'')+(reason?D('  ·  Back to 1×','  ·  1× に戻しました'):''))
   tone(last==='dusk'?78:last==='pickup'?680:537,.19)
  }
- if(reason||last||modal||performance.now()-saveTime>3000)save()
+ if(reason||last||paid!==w.accounts.latest||modal||performance.now()-saveTime>3000)save()
  return used
 }
 function play(dt){

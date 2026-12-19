@@ -1,0 +1,67 @@
+// A preset is a set of defaults. Saves carry every effective flag so that
+// extending the table never changes a player's existing choices.
+import {E_SIEVE,E_ASSEMBLE,clamp} from './physics.mjs'
+
+export const levels={intro:['Intro','入門'],standard:['Standard','標準'],realistic:['Realistic','現実']}
+export const features={
+ drive:{name:['Travel & grading','走行・整地'],standard:true,
+  detail:['Wheel rim 0.18 m/s, blade 0.03 m/s. Intro speeds these up to 1.5 and 0.15 m/s.',
+   '車輪周速 0.18 m/s、整地 0.03 m/s。入門では 1.5、0.15 m/s に加速。']},
+ excavate:{name:['Excavation','掘削'],standard:true,
+  detail:['A 5 kg scoop takes 100 s. Intro omits the arm cycle and cuts continuously at 20.25 kg/s.',
+   '5 kg ごとにアームが往復、約100秒。入門では往復を省き 20.25 kg/s で連続掘削。']},
+ arm:{name:['Handling & rail','荷役・結合機'],standard:true,
+  detail:['80 s to unload, rail 0.09 m/s. Intro unloads immediately and runs at 0.6 m/s.',
+   '荷下ろし80秒、レール走行 0.09 m/s。入門では荷下ろしは即時、走行 0.6 m/s。']},
+ sieve:{name:['Beneficiation','ふるい分け'],standard:true,
+  detail:['36 kJ/kg including recirculation. Intro skips the second pass and uses 30 kJ/kg.',
+   '再処理込みで 36 kJ/kg。入門では再処理を省き 30 kJ/kg。']},
+ battery:{name:['Collector battery','回収車の電池'],standard:false,
+  detail:['1.2 kWh, charged when parked at the intake. Empty vehicles stop. Intro assumes continuous bus power.',
+   '1.2 kWh、投入口に停車すると充電。電池切れで停止。入門では常に基地から給電。']}
+}
+export function realism(preset='intro',overrides={}){
+ if(!Object.hasOwn(levels,preset))preset='intro'
+ const flags={preset}
+ for(const [id,f] of Object.entries(features))flags[id]=typeof overrides?.[id]==='boolean'?
+  overrides[id]:preset==='realistic'||preset==='standard'&&f.standard
+ return flags
+}
+
+export const ARM_SPEED=.03,BUCKET=5,TOOL_WATTS=100,PACK=1.2,CHARGER=.5,EFF=.9
+export const dock={x:-2.7,y:-2.38}
+export const sieveWork=w=>E_SIEVE*(w.realism?.sieve?1.2:1)
+export const assemblyWork=(w,kg)=>E_ASSEMBLE*kg+(w.realism?.battery?PACK*3.6e6/EFF:0)
+// The animations use the original phase coordinates. One 4-unit grip
+// represents 2.4 m of wrist travel at the rated end-effector speed.
+export const armTime=w=>w.realism?.arm?2.4/ARM_SPEED/4:1
+export const driveRates=(w,r)=>w.realism?.drive?{vmax:.18,yaw:.18/.6,blade:ARM_SPEED}:
+ {vmax:r.vmax,yaw:r.yaw,blade:r.scoop.v}
+export const railRates=(w,p)=>w.realism?.arm?{rail:.09,climb:ARM_SPEED,spin:ARM_SPEED/.3}:p
+// Invert the wheel controller's slip=(rim-ground)/max(rim,0.15).
+export const rimAtSlip=(speed,slip)=>Math.max(speed+slip*.15,speed/(1-slip))
+// SI units. Hold is maximum available traction. Reduce the bite when the
+// wheels cannot resist the cut. The wrist also lifts the bucket contents.
+export function scoopRate(hold,force,watts,g){
+ const payload=BUCKET*clamp(hold/force)
+ const speed=Math.min(ARM_SPEED,.8*watts/(force+payload*g))
+ return payload*speed/3
+}
+
+// A parked rover sleeps away from the base. At the intake a stationary
+// arm runs on the dock supply. Charging uses the same scheduled circuit.
+export const docked=r=>!r.goal&&!r.dig&&!r.grade&&!r.ramp&&!r.service&&!r.v&&!r.w&&
+ Math.hypot(r.x-dock.x,r.y-dock.y)<=1.12
+export const plugged=r=>docked(r)&&!r.installing&&!r.unloading
+export const roverDemand=(w,r)=>!w.realism?.battery?r.watts/1000:!docked(r)?0:
+ plugged(r)?(r.kwh??PACK)<PACK?CHARGER:0:r.watts/1000
+export function roverSupply(w,r,circuit){
+ if(!w.realism?.battery||docked(r))return circuit.fraction
+ return circuit.enabled?clamp((r.kwh??PACK)*3.6e6*30/r.watts):0
+}
+export function packPower(r,grid){
+ if(docked(r))return plugged(r)&&(r.kwh??PACK)<PACK?CHARGER*EFF*grid:0
+ const awake=r.goal||r.dig||r.grade||r.service||r.loading||r.waitDock||r.ramp||r.v||r.w||r.hold
+ return awake?-r.watts*grid/1000:0
+}
+export const storedEnergy=(initial,kw,seconds)=>clamp(initial+kw*seconds/3600,0,PACK)

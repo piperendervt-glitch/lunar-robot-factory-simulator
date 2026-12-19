@@ -78,10 +78,15 @@ until(()=>w.equipment.starter)
 assert.ok(cell(w,0)&&w.cells.length===1)
 assert.equal(request(w,0),'builder')
 until(()=>w.equipment.parts)
-assert.deepEqual(w.equipment,{...equipment,reactor:0})
+assert.deepEqual(w.equipment,{...equipment,reactor:0,cable:0,methane:0,extractor:0,tank:0,rack:0,parcel:0})
 assert.ok(w.feed===300&&!w.raw&&!w.delivered&&!w.made)
 console.log('PASS a later collector transfers, installs and resumes powered work on split shipments')
 
+// A minimum launch followed by two dedicated flights can no longer buy a
+// third heavy shipment just by waiting. Keep the split-crate mechanics test
+// separate from mission solvency, which tests/workflow.mjs checks end to end.
+assert.equal(order(w,'large',{reactor:1}),'fund')
+w.credits=375 // Fixed purchasing-power fixture only for the reactor shipment.
 receive('large',{reactor:1})
 until(()=>w.unpacked.reactor===7/8)
 checkPower(1)

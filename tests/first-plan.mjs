@@ -24,7 +24,7 @@ for(const [key,kg,goods,booster,wet] of [
 }
 const standard=init()
 assert.deepEqual(standard,init(presets.standard))
-assert.equal(standard.v,12)
+assert.equal(standard.v,13)
 assert.equal(standard.free,false)
 assert.deepEqual(standard.cargo,{film:3,mirror:0})
 assert.equal(standard.equipment.builder,2)
@@ -88,12 +88,12 @@ step(one)
 assert.equal(one.jobs[0].who,0)
 console.log('PASS missing plant circuits, one builder reservation and PV deployment without a furnace')
 
-// 30 kg of frame and 50 kg of housing plus a 60 kg core transfer from
+// 30 kg of frame and 30 kg of housing, 70 kg spares and a 60 kg core transfer from
 // the hold to the lattice, with no second copy left on the lander.
-const payload={feed:80,core:1,builder:1,starter:1,rails:1,furnace:1,reactor:1}
+const payload={feed:60,core:1,spares:1,builder:1,starter:1,rails:1,furnace:1,reactor:1}
 const remote=init({tier:'heavy',items:payload})
 const total=remote.plan.landed
-for(const key of ['','ai']){
+for(const key of ['','battery']){
  assert.equal(request(remote,remote.cells.at(-1).id,0,1,key),'')
  assert.equal(balance(remote).mass,total)
  advanceTicks(remote,30*11000)
@@ -101,6 +101,7 @@ for(const key of ['','ai']){
  assert.equal(balance(remote).mass,total)
 }
 assert.ok(!remote.packedFeed&&!remote.feed&&!remote.cores&&!remote.rovers.length)
-assert.equal(remote.cells[1].k,'ai')
+assert.equal(remote.cells[1].k,'battery')
+assert.equal(remote.spares,50)
 assert.equal(outcomes({...payload,builder:0},true)[1].ok,false)
 console.log('PASS imported feed and core move off the deck once even without a collector')

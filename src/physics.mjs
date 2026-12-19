@@ -15,9 +15,6 @@ export const SOIL={n:1,kc:1400,kphi:820000,c:170,phi:35*RAD,K:.018,rho:1500,albe
 export const E_SIEVE=3e4      // size and magnetic beneficiation
 export const E_SINTER=1.5e6   // 250 K → 1370 K at 0.9 kJ/kgK, 66 % furnace efficiency
 export const E_ASSEMBLE=8e5   // winding, machining and assembly of a printed rover kit
-export const E_DEGAS=1e5      // 970 K volatile release with 85 % heat recuperation
-export const HE3_YIELD=8.5e-9 // kg He-3 per kg mare regolith: 10 ppb, 85 % released
-export const HE3_FUSION=5.85e14 // J/kg from D + He-3 → 18.3 MeV
 export const START_HOUR=-Math.acos(Math.sin(12*RAD)/Math.cos(MOON.lat)) // morning, Sun 12° up
 
 // Sun and Earth in local east-north-up axes, tm seconds after landing.
@@ -190,8 +187,6 @@ export function cruise(s,v,goal,vmax,amax,dt){
  if((goal-next)*dir<=0||Math.abs(goal-next)<.004&&Math.abs(v)<=2*amax*dt)return [goal,0]
  return [next,v]
 }
-// Kinetic energy to throw a mass off the Moon, J.
-export const launch=m=>.5*m*MOON.vEscape**2
 
 // Invert blade(d,w) = A d² + B d using its coefficients at unit depth.
 export function cutDepth(force,width,soil=SOIL){

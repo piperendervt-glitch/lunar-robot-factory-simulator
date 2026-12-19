@@ -1,6 +1,6 @@
 import {MOON,clamp} from './physics.mjs'
 import {ground} from './terrain.mjs'
-import {composition,MIX_DEPTH} from './geology.mjs'
+import {composition,MIX_DEPTH,ilmenite} from './geology.mjs'
 import {clearSpectrum} from './solar.mjs'
 import {ejectaSample} from './impact.mjs'
 
@@ -54,14 +54,8 @@ export function observe(w,body,hit,powered){
    const error=floor*factor
    layer[key]={value:Math.max(0,rock[key]+noise()*error),error}
   }
-  // The remote spectrum cannot count He-3 atoms. Invert the game's
-  // basalt and exposure proxies with the measured values and propagate
-  // worst-case error, including a residual for the proxy calibration.
-  const B=(layer.fe.value+layer.ti.value-(deep?20.5:19))/3
-  const E=(layer.water.value*(deep?2:1)-50)/20
-  const scale=deep?.65:1,residual=.4*factor
-  const error=scale*(2*(layer.fe.error+layer.ti.error)/3+layer.water.error*(deep?2:1)/20)+residual
-  layer.he3={value:Math.max(0,(10+2*B+E)*scale+noise()*residual),error}
+  // Apply the same Ti proxy to the estimate and to its absolute bound.
+  layer.ore={value:ilmenite(layer.ti.value),error:ilmenite(layer.ti.error)}
   layers.push(layer)
  }
  return {layers}

@@ -14,12 +14,15 @@ import {ejectaSample} from './impact.mjs'
 import {pack,scoopAt,boomAt} from './assemblies.mjs'
 import {surfaces} from './surface.mjs'
 import {stain,DESCENT_JETS,trailingAxle,onGarageFloor,supplyRing} from './deposition.mjs'
-import {EARTH_DIR,SUN_RADIUS,SOIL,MOON,RAIL,terminal,SUPPLY,supplyHeight,panel} from './physics.mjs'
+import {EARTH_DIR,SUN_RADIUS,SOIL,RAIL,terminal,SUPPLY,supplyHeight,panel} from './physics.mjs'
+import {SERVICE} from './services.mjs'
+import {portView} from './service-view.mjs'
 import {flightView,approachCamera} from './flight-view.mjs'
 import {distantEarth} from './planets.mjs'
 import {jets} from './launcher.mjs'
 import {RECEIVER,mirrorBeam,filmOffset} from './solar.mjs'
-import {unroll} from './power.mjs'
+import {unroll,rates} from './power.mjs'
+import {armTime} from './realism.mjs'
 const pi=Math.PI,V=(...p)=>new T.Vector3(...p),smooth=x=>clamp(x)**2*(3-2*clamp(x))
 const loc=(o,x=0,y=0,z=0)=>{o.position.set(x,y,z);return o}
 const tipRotation=({nx,ny,angle})=>new T.Quaternion().setFromAxisAngle(V(-ny,nx,0),angle)
@@ -175,17 +178,34 @@ function landscape(s,rnd){
  const pressure=new Uint8Array(N*N)
  const marks=new T.DataTexture(pressure,N,N,T.RedFormat)
  marks.minFilter=marks.magFilter=T.LinearFilter
+ const padUniform={value:new T.Vector4()}
  const groundMat=new T.MeshStandardMaterial({map:load('regolith.jpg',true),normalMap:load('relief.jpg'),roughness:1,metalness:0})
  groundMat.color.setRGB(.238,.228,.214) // times the 0.58 mean of the map: normal albedo 0.13
  groundMat.onBeforeCompile=sh=>{
   sh.uniforms.uTrack={value:marks};sh.uniforms.uGrid={value:new T.Vector2(SCALE/N,1/N)}
   sh.vertexShader='attribute float disturbed;varying float moved;varying vec3 vWorld;\n'+sh.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nmoved=disturbed;vWorld=(modelMatrix*vec4(transformed,1.)).xyz;')
-  sh.fragmentShader='varying float moved;varying vec3 vWorld;uniform sampler2D uTrack;uniform vec2 uGrid;\n'+lunar(sh.fragmentShader)
+  sh.uniforms.uPad=padUniform
+  sh.fragmentShader='uniform vec4 uPad;varying float moved;varying vec3 vWorld;uniform sampler2D uTrack;uniform vec2 uGrid;\n'+lunar(sh.fragmentShader)
    .replace('#include <map_fragment>',`vec4 sampledDiffuseColor=texture2D(map,vMapUv);
     float fine=texture2D(map,vMapUv*9.7+.37).g;
     vec2 tuv=.5+vWorld.xy*uGrid.x;
     float tr=texture2D(uTrack,tuv).r;
-    diffuseColor.rgb*=sampledDiffuseColor.rgb*mix(1.,fine/.58,.55)*(1.-.3*tr)*(1.-.22*moved);`)
+    diffuseColor.rgb*=sampledDiffuseColor.rgb*mix(1.,fine/.58,.55)*(1.-.3*tr)*(1.-.22*moved);
+    // Thin sintered mosaics lie on the actual terrain triangles. Unroll
+    // each section in the same serpentine order the arm installs it.
+    vec2 pad=(vWorld.xy-uPad.xy)/uPad.w+1.5;
+    if(min(pad.x,pad.y)>=0. && max(pad.x,pad.y)<3.){
+     vec2 tile=floor(pad),q=abs(fract(pad)-.5);
+     float idx=3.*tile.y+(tile.y==1.?2.-tile.x:tile.x);
+     if(idx<abs(uPad.z)){
+      float gap=max(q.x,q.y);
+      vec2 seam=abs(fract(pad*5.)-.5);
+      float value=gap>.49?.22:gap>.46?1.95:max(seam.x,seam.y)>.469?.53:1.;
+      vec2 offset=abs(pad-1.5);
+      if(abs(length(offset)-1.26)<.025)value=2.4;
+      diffuseColor.rgb=vec3(.22,.24,.26)*value*(.7+.5*fine)*(uPad.z<0.?.24:1.);
+     }
+    }`)
    .replace('#include <normal_fragment_maps>',T.ShaderChunk.normal_fragment_maps.replace('vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
     `vec3 mapN=texture2D(normalMap,vNormalMapUv).xyz*2.-1.;
     vec3 mapD=texture2D(normalMap,vNormalMapUv*9.7+.37).xyz*2.-1.;
@@ -198,6 +218,8 @@ function landscape(s,rnd){
  const terrain=put(new T.Mesh(g,groundMat));terrain.receiveShadow=terrain.castShadow=true
  let field=null,version,trackVersion,edited=new Set(),craters=0
  function reshape(w){
+  const pad=w.port
+  padUniform.value.set(pad.x,pad.y,pad.tiles*(pad.damage?-1:1),SERVICE.tile)
   if(field!==w.terrain||trackVersion!==w.terrain.trackRev){
    pressure.fill(0)
    for(const [x,y,pa] of pressureNodes(w))
@@ -249,6 +271,10 @@ function landscape(s,rnd){
  for(let j=0;j<rocks.count;j++){
   let x=noise()*21-1,y=noise()*19,d=Math.hypot(x,y),r=.011+Math.pow(rnd(),5)*(.046+clamp((d-5)/10)*.51)
   if(y>-3&&y<2&&x<2&&x>-9)r*=.23
+  // The surveyed apron is free of decorative boulders before the first
+  // tile is laid. Keep the whole cargo ramp corridor to small gravel.
+  if(y< -9&&x>=-13&&x<=14)r=Math.min(r,.036)
+  if(Math.abs(x-SERVICE.x)<1.9&&Math.abs(y-SERVICE.y)<1.9)y-=4
   let a=loc(new T.Object3D(),x,y,ground(x,y)-r*.195)
   rockZ[j]=a.position.z
   a.rotation.set(noise()*.45,noise()*.3,j*1.63);a.scale.set(r*(.7+rnd()),r,r*(.45+rnd()*.7));a.updateMatrix()
@@ -358,8 +384,54 @@ export function view(canvas){
  // edges lie along the north flank even at low Sun elevation.
  const arrays=[]
  let science
+ // Recessed bays in the cylindrical hull. Only the service faces project
+ // through the skin. Doors, bridge and collector lane stay unobstructed.
+ const bays={}
+ const sockets={rack:-3.87,extractor:-4.66,tank:-5.45,methane:-6.19,parcel:-6.66}
+ function socket(kind,x){
+  const dark='242d38',steel='a3acb8',white='e4e7e9',gold='edb84d'
+  const width=kind==='parcel'?.18:kind==='methane'?.58:.74
+  const panel=make(base,()=>{
+   B(0,0,0,width,.16,.46,steel,.014)
+   B(0,-.088,0,width-.03,.02,.434,dark)
+   if(kind==='rack'){
+    for(let i=0;i<6;i++){
+     const z=.17-i*.068
+     B(0,-.11,z,.64,.037,.056,white)
+     for(let j=-6;j<=6;j++)B(j*.035,-.133,z,.017,.01,.044,'111922')
+     B(-.28,-.135,z,.042,.012,.02,'de511b')
+    }
+   }else if(kind==='tank'||kind==='methane'){
+    for(const sign of [-1,1]){
+     const x=sign*width*.21
+     C(x,-.105,0,.098,.375,white,16,.024)
+     C(x,-.105,0,.1,.047,kind==='tank'?'377c94':gold,16)
+     for(const z of [-.136,.136])C(x,-.105,z,.1,.02,steel,16)
+    }
+   }else if(kind==='extractor'){
+    for(const sign of [-1,1]){
+     B(.22*sign,-.12,0,.192,.07,.36,white,.012)
+     for(let j=0;j<5;j++)B(.22*sign,-.165,.12-j*.06,.16,.03,.022,'586574')
+    }
+    C(0,-.14,0,.09,.36,gold,14)
+    for(let i=-1;i<=1;i++)C(0,-.14,i*.128,.101,.024,steel,14)
+   }else B(0,-.11,0,.102,.04,.128,gold)
+  },x,-1.43,1.295)
+  bind('socket-'+kind,[panel])
+  const status=add(panel,new T.Mesh(new T.BoxGeometry(width*.74,.015,.014),
+   new T.MeshBasicMaterial({color:0x69ffdb})),0,-.106,.204)
+  return {panel,status}
+ }
  function shipEquipment(w,sun,ramp){
   const e=w.equipment
+  const bus=!w.tip&&(e.rack||e.extractor)?rates(w):null
+  for(const [k,x] of Object.entries(sockets)){
+   const fitted=e[k]||k==='methane'&&w.port.empty
+   if(!fitted&&!bays[k])continue
+   const {panel,status}=bays[k]??=socket(k,x)
+   panel.visible=!!fitted
+   status.visible=!!(k==='rack'?bus?.rackDraw:k==='extractor'&&bus?.extractor)
+  }
   if(e.science&&!science)science=mesh(garage,component('scienceCamera'),-1,-2.1,0)
   if(science){
    science.visible=!!e.science&&ramp(6.4,7.3)>0
@@ -601,8 +673,7 @@ export function view(canvas){
   line.rotation.z=box.rotation.z
   line.scale.z=jib.position.z-v.z-.54/k
  }
- let streak=add(scene,new T.Mesh(new T.CylinderGeometry(.03,.03,1,6),new T.MeshBasicMaterial({color:new T.Color(6,7,9),transparent:true,blending:T.AdditiveBlending,depthWrite:false})))
- add(streak,halo(0x8cddff,2.4,4))
+ const {visitor,umbilical}=portView({scene,garage,add,make,group3,label,shipLevel})
  let beltBoxes=[],pulse=add(base,halo(0xffc25c,1,2))
  // Dust is thrown, not blown: with no air each grain flies a parabola under 1.62 m/s² and stops where it lands.
  const DUST=1600,dustG=new T.BufferGeometry(),pt=new Float32Array(DUST*3).fill(-99),vel=new Float32Array(DUST*3)
@@ -924,7 +995,7 @@ export function view(canvas){
     f.unload={start:clock-1+r.grip,source:o.localToWorld(V(.023,-.19,.76)),load:f.load}
     transfers.push(f.unload)
    }
-   crate.visible=!!(r.freight||r.installing)
+   crate.visible=!!(r.freight||r.installing||r.service==='lay'&&r.load)
    f.load=crate.visible?0:r.load
    const mass=f.load||(f.unload?f.unload.load*clamp(1+f.unload.start-clock):0)
    heap.visible=mass>0
@@ -935,12 +1006,20 @@ export function view(canvas){
    }
    if(beam)beam.intensity=lamp*3*rollOut
    const pushing=r.grade?.phase==='push',bladeX=x+hx*.88+hy*.11,bladeY=y+hy*.88-hx*.11
-   if(pushing||r.installing||(r.grip>0&&r.load>0)||tool.userData.active){
-    const k=r.load?Math.sin(r.grip*pi):0
-    tool.userData.active=pushing||!!r.installing||k>0
+   const stroke=r.dig&&r.stroke!=null
+   const serving=r.service&&w.port.work?.phase==='arm'
+   if(pushing||r.installing||serving||stroke||r.unloading||(r.grip>0&&r.load>0)||tool.userData.active){
+    const k=r.unloading?Math.sin(pi*r.unloading/(PLANT.place*armTime(w))):r.load?Math.sin(r.grip*pi):0
+    tool.userData.active=pushing||!!r.installing||serving||stroke||k>0
     const stow=[.67,-.11,.55]
     let b=r.dig?mix(stow,[.76,-.11,.115],k):via([stow,[.75,-.11,.89],[.33,-.11,1.19],[-.21,-.11,1.04]],k)
-    if(r.installing){
+    if(stroke){
+     const z=clamp(o.worldToLocal(V(bladeX,bladeY,road(bladeX,bladeY))).z+.125,.01,.55)
+     b=via([stow,[.76,-.11,z],[.75,-.11,.89],[.33,-.11,1.19],[-.21,-.11,1.04],[.33,-.11,1.19],stow],r.grip)
+    }else if(serving){
+     const p=w.port.work.progress
+     b=via([stow,[.73,-.11,.83],[.74,-.1,.29]],Math.min(1,p*2,(1-p)*3))
+    }else if(r.installing){
      // Engage the final case on the docked collector's rack. As with
      // loading, stop the arm when its circuit loses power.
      const p=clamp(r.fitTime/PLANT.place)
@@ -961,7 +1040,7 @@ export function view(canvas){
     if(onGarageFloor(X,Y))continue
     throwDust(X,Y,road(X,Y)+.04,hx*(back+r.v)-hy*out,hy*(back+r.v)+hx*out,(.25+rnd()*.75)*Math.abs(r.w))
    }
-   if(r.dig||pushing&&r.grade.cut>0&&r.v>0){
+   if(r.dig&&(!stroke||r.grip>.08&&r.grip<.18)||pushing&&r.grade.cut>0&&r.v>0){
     for(let n=Math.floor(6*step*30+rnd());n>0;n--){
      const q=rnd()*pi*2,sp=.3+rnd()*.9,cross=(rnd()-.5)*ROVER.scoop.w
      const X=bladeX-hy*cross,Y=bladeY+hx*cross
@@ -985,13 +1064,19 @@ export function view(canvas){
   // even when acceleration skips the entire visible part of the descent.
   const sites=land?[...w.landers]:[]
   if(land&&w.order?.left<=7)sites.push(w.order)
+  if(land&&w.t-w.order?.departure<7)sites.push({...w.order,left:w.t-w.order.departure,items:{}})
+  const guest=w.port.guest
+  visitor.visible=!!(land&&guest&&guest.left<=7)
+  if(visitor.visible)sites.push(guest)
   while(landers.length<sites.length)landers.push(supplyRig())
   landers.forEach((rig,i)=>{
    const {o,pods,jacks,plume,ramp}=rig,ship=sites[i]
    o.visible=!!ship
    if(!ship)return
-   const {x,y,tier,left=0}=ship,k=SUPPLY[tier].scale,z=shipLevel(ship,k,road),h=supplyHeight(left)
+   const {x,y,tier}=ship,left=ship===guest&&ship.departure?w.t-ship.departure:ship.left||0
+   const k=SUPPLY[tier].scale,z=shipLevel(ship,k,road),h=supplyHeight(left)
    loc(o,x,y,z+h);o.scale.setScalar(k)
+   if(ship===guest)loc(visitor,x,y,z+h)
    const drop=.6+(z-road(x,y+2.75*k))/k
    ramp.rotation.x=pi/2-(pi/2+Math.atan2(drop,2))*smooth(1-left/2.5)
    ramp.scale.y=Math.hypot(2,drop)/2
@@ -1014,15 +1099,7 @@ export function view(canvas){
     throwDust(x+Math.cos(q)*d,y+Math.sin(q)*d,road(x,y)+.05,Math.cos(q)*sp,Math.sin(q)*sp,sp*(.05+rnd()*.2))
    }
   })
-  // A canister leaving at 2.4 km/s is gone within a frame or two. Only the flash is visible.
-  let port=w.cells.find(c=>c.k==='driver'),age=w.t-w.last
-  streak.visible=!!port&&!!w.last&&age<.22
-  if(streak.visible){
-   const d=V(.866,0,.5).applyQuaternion(base.quaternion),len=Math.min(60,age*MOON.vEscape)
-   streak.position.copy(base.localToWorld(V(port.x+.4+(port.slide?.x||0),port.y+(port.slide?.y||0),port.z+.7))).addScaledVector(d,len/2)
-   streak.scale.set(1,len,1)
-   streak.quaternion.setFromUnitVectors(V(0,1,0),d);streak.material.opacity=1-age/.22
-  }
+  umbilical(w,land,road)
   pulse.visible=w.pulse>.01&&!!j
   if(pulse.visible){loc(pulse,j.dest.x-.44,j.dest.y-.44,j.dest.z+.06);pulse.scale.setScalar(w.pulse*2)}
   const belts=w.cells.filter(a=>a.k==='belt')
@@ -1073,7 +1150,9 @@ export function view(canvas){
   let goal=base.localToWorld(V(-3.44,-1.42,2.48))
   if(build&&sel)goal=base.localToWorld(V(sel.x-.64,sel.y,sel.z-(aspect<.94?1.12:.04)))
   if(m==='drive'&&r)goal=V(r.x,r.y,.5+road(r.x,r.y))
-  const pad=m==='base'&&(w.landers[u.supply]||(u.supply===w.landers.length&&w.order))
+  if(m==='base'&&u.rack)goal=base.localToWorld(V(sockets.rack-.43,-1.5,1.32))
+  const serviceSite=w.port.receiver==='own'||w.port.work?.kind==='reuse'?w.port.own:w.port
+  const pad=m==='base'&&(u.port?serviceSite:w.landers[u.supply]||(u.supply===w.landers.length&&w.order))
   if(pad){
    const k=SUPPLY[pad.tier].scale
    goal=V(pad.x,pad.y+.75*k,road(pad.x,pad.y)+1.36*k)

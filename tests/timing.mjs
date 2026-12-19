@@ -29,14 +29,17 @@ const left=(w,kind)=>estimates(w).active.find(a=>a.kind===kind).seconds
 {
  // Concurrent work at full power, then with a depleted battery.
  const w=init()
- for(const k of ['belt','coil','fab','mine','driver'])w.cells.push({k})
- Object.assign(w,{free:true,assembly:true,progress:.75,raw:200,fresh:40,he:2,order:{tier:'small',items:{core:2},left:54321}})
+ for(const k of ['belt','coil','fab'])w.cells.push({k})
+ Object.assign(w.equipment,{extractor:1,tank:1})
+ Object.assign(w,{free:true,assembly:true,progress:.75,raw:200,tailings:40,order:{tier:'small',items:{core:2},left:54321}})
  assert.equal(left(w,'assembly'),12e6/3500)
  assert.equal(left(w,'sieve'),4000)
- assert.equal(left(w,'degas'),4e6/4000)
- assert.equal(left(w,'launch'),5*2376**2/8000)
+ assert.equal(left(w,'extractor'),40*6e6/4000)
+ w.feedIce=true;w.ice=2
+ assert.equal(left(w,'extractor'),2*25e6/4000)
  w.store=0
  assert.ok(left(w,'assembly')>12e6/3500)
+ assert.ok(left(w,'extractor')>2*25e6/4000)
  assert.equal(left(w,'flight'),54321)
 }
 {

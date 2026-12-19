@@ -48,7 +48,7 @@ function compare(start,seconds){
 }
 {
  const w=init()
- w.cells.push({id:w.uid++,x:1,y:0,z:1.18,h:1,k:'ai',cost:30})
+ w.equipment.rack=1
  w.aiAuto=true;w.free=true
  const b=compare(w,120)
  assert.ok(b.delivered>=600&&b.terrain.rev>0)
@@ -62,12 +62,15 @@ function compare(start,seconds){
  compare(w,4)
 }
 {
- // 1 kg takes 25 s at 4 kW. After degassing, the sieve keeps working.
+ // 1 kg of tailings at 6 MJ/kg and 4 kW takes 1,500 s. Track losses
+ // during the same interval while the rack shares the cooling system.
  const w=init()
- w.cells.push({id:w.uid++,x:1,y:0,z:1.18,h:1,k:'mine',cost:30})
- Object.assign(w,{raw:100,fresh:1,free:true})
- const b=compare(w,25)
- assert.ok(Math.abs(b.he-.0085)<1e-12&&b.events.includes('degassed'))
+ Object.assign(w.equipment,{extractor:1,tank:1,rack:1})
+ Object.assign(w,{tailings:1,free:true})
+ const b=compare(w,1500)
+ assert.ok(Math.abs(b.oxygenMade-.11)<1e-12&&b.events.includes('extracted'))
+ assert.ok(b.boiled>0&&Math.abs(b.oxygen+b.boiled-.11)<1e-12)
+ assert.ok(Math.abs(b.computeKwh-4*1500/3600)<1e-12)
 }
 {
  const w=init()

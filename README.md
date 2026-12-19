@@ -12,19 +12,25 @@ Version 0.10 is built world first: a small physics model of the lunar surface ru
 
 [Download the single-file game](https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/raw/refs/heads/main/play/LunarRobotFactorySimulator.html). Save the HTML and open it locally in Chrome or Edge with WebGL 2. You can also download the repository ZIP, extract it and open `play/LunarRobotFactorySimulator.html`. No server or install is necessary. If the browser displays code, save the file with its .html extension. English is the default. The 日本語 button switches languages.
 
-In **Plan your first flight**, choose a launcher and cargo within 1,350 Cr. Check the outlook for mining, sintering, assembly and the lunar night, then select **Launch**. Unspent credits carry over to the Moon. **Standard** starts the tutorial below with one collector, two builders, three roll-out PV kits and no mirror kit.
+In **Plan your first flight**, choose a launcher and cargo within 1,350 Cr. Check the outlook for mining, sintering, assembly and the lunar night, then select **Launch**. Unspent credits carry over to the Moon. The **Standard** loadout starts the tutorial below with one collector, two builders, three roll-out PV kits and no mirror kit.
+
+Choose **Realism** separately. **Intro** speeds up handling and travel. **Standard** uses slower robots and a second sieve pass. **Realistic** also models the 1.2 kWh collector battery. Stop at the intake to charge it. You can change individual settings before launch.
 
 **Minimum** lands with daytime service power and communications. Plans missing the equipment for training start in free build. Open **Industry → Supply flight** to order missing hardware. If you have no collector, order one first or include it on the same flight. It drives itself off the pod, hauls the crates and installs ship equipment at the dock.
 
 ### First shift
 
-1. Select a gold marker or **Dig nearest**. The scoop fills the 200 kg bin in about 10 seconds. Press **Return & unload** to deliver to the blue intake. At full power the sieve produces 100 kg of feed in 1 h 6 min 40 s. Try **1,000×** to watch this in about four seconds. Three hauls cover the tutorial.
+1. Select a gold marker or **Dig nearest**. The 200 kg bin fills in about 10 s in Intro or 1 h 6 min 40 s in Standard and Realistic. Press **Return & unload** to deliver to the blue intake. At full power the sieve produces 100 kg of feed in 1 h 6 min 40 s in Intro or 1 h 20 min otherwise. Use fast-forward for long tasks. Three hauls cover the tutorial.
 2. Open **Build**. Pick a frame, select a face and enter a height from 0.30 to 1.50 m in 1 cm steps. A 1 m frame is 30 kg and takes 1 h 33 min 45 s to sinter at 8 kW (45 MJ). Try +X at 1 m, 1 m and 0.50 m. Set that last height yourself to clear the mound. **Suggest** keeps the selected height. Check the four gaps and forecast tilt before **Sinter & join**.
 3. Place the conveyor, coil winder and robot works on three free cells. Start at the far end. A module blocks passage. You can detach equipment, reclaim the mass and go around it.
-4. Keep 60 kg of feed for your first automatic collector. Assembly takes about 3 h 49 min on one line at full power. That unlocks the full module catalogue and cargo flights from Earth.
-   Open **Industry → Supply flight** to choose a class and mix cargo. The initial 125 Cr award covers a small launch with two precision cores. All classes take about three days and 24 minutes to land. You can book again at touchdown. New collectors drive off, and other goods enter stock when a collector brings them back. Use **View** in **Industry** to watch unloading and delivery.
+4. Keep 60 kg of feed and 120 kg of workshop spares for your first automatic collector. Assembly takes about 3 h 49 min on one line at full power, or 4 h 11 min including the initial charge in Realistic. This unlocks the full module catalogue and cargo flights from Earth. Select **Move 01 west** to clear the intake for 02. If another vehicle blocks a route, move it before retrying from Industry.
+   Open **Industry → Contracts** to review milestone payments. Using 60 kg of lunar feed for the collector earns 125 Cr once. Time alone earns nothing. In **Supply flight**, a medium launcher can bring the service cable, oxygen extractor, cryogenic tanks and commercial parcel together. All classes take about three days and 24 minutes to land. New collectors drive off, and other goods enter stock when a collector brings them back.
+
+   Use **Industry → Landing pad** to sinter 180 kg of feed and send the empty first collector to lay the tiles. Accept a visitor. After landing, dispatch 01 to connect power and data. Billable service needs electricity, bandwidth and heat at night. Supply 50 kg of oxygen, disconnect and clear the visitor for launch before accepting another.
+
+   **Production** shows oxygen stocks and sales of compute capacity. Import the rack from Earth and monitor the power, radiators and Earth link. Select the **Lunar** percentage at the top of the screen for the mass breakdown and accounts.
 5. Watch the Sun. It sets about 13.7 days after landing and stays down for 14.9 days. Tracking arrays give 2.45 kW each in sunlight and nothing at night, and a battery cannot carry a plant through two weeks. Fission units can, at 1.5 t each.
-6. Add a He-3 extractor and a mass driver. Each 200 kg load of regolith holds 1.7 mg of helium-3. A 2 mg canister launched at escape velocity counts as 163 kWh delivered to Earth.
+6. Pave a **Landing pad** with 180 kg of feed, invite a client and dispatch the collector to connect the cable and hoses. Sell oxygen produced from sieve rejects. A later flight can deliver a compute rack. It earns only for daytime work delivered over the Earth link, with sufficient power and cooling. Check **Accounts** before investing. Compute revenue alone is too low to recoup delivery costs over a useful hardware lifetime.
 7. Experiment with a roof. Build a 1.5 m column with +Z and extend 0.5 m frames over a machine. A warning lets you proceed at your own risk. A joint above 3.6 kN·m breaks. A wheel can stop at a rail step, loose equipment can slide and an overturned base stops working. Use **Industry** to recover fallen parts within a builder’s reach.
 8. In **Rover → Grade**, set a rectangle and a target elevation in the southern work area. The collector pushes soil north. A loaded bin can help on a hard cut. Check the result before building. A single pass may leave a ridge ahead or low spots behind.
 
@@ -50,7 +56,7 @@ Under **Build → Equipment**, place a **Solar furnace mirror** with clear lines
 
 At 1× everything runs in real time. The elapsed clock and countdowns always show time at 1×. Estimates before a job assume rated power. Countdown estimates change with the available power and cooling. Moving machinery can limit fast-forward speed, and the display shows when this happens. In **Settings**, choose which events return the game to 1×. If a collector gets stuck, open **Industry** to retry.
 
-Rover view shows speed, wheel slip, sinkage and drive power. Switch shadows off for lower GPU cost. The current mission is saved in this browser when local storage is available. Save format 12 records the first flight plan and resumes on the Moon. Earlier saves are ignored. Keep the same path and browser to resume. **Save & pause** before closing the tab. The simulation stops when the tab is hidden. There is no account, analytics, remote hardware connection or automatic upload.
+Rover view shows speed, wheel slip, sinkage and drive power. Switch shadows off for lower GPU cost. The current mission is saved in this browser when local storage is available. Save format 13 records the first flight plan, realism choices and accounts and resumes on the Moon. Earlier saves are ignored. Keep the same path and browser to resume. **Save & pause** before closing the tab. The simulation stops when the tab is hidden. There is no account, analytics, remote hardware connection or automatic upload.
 
 ### Development
 
@@ -67,7 +73,7 @@ npm run build
 
 ### What the score means
 
-A completed robot earns 50 points. Each kWh of electricity delivered to Earth as helium-3 earns one point and 0.55 credits. The physics is real within the limits listed in [MODEL.md](MODEL.md). Prices, plant efficiencies, the joint rating and the existence of commercial D-³He fusion are assumptions. Read the model boundaries before interpreting a result.
+Your score is the lunar material in commissioned frames, machines, collectors and paving divided by that material plus all dry mass imported for the base. Propellant, loose soil, unused lunar stock and visitors are excluded. The credit balance is separate. [MODEL.md](MODEL.md) explains the assumptions about prices, process efficiencies, joint strength and the limits of the physical model.
 
 Forks and improvements are welcome. Please include a repeatable test for changes to the simulation, with the expected number derived by hand, and explain any new assumption. Original code and generated assets are provided under MIT. See [third-party notices](THIRD-PARTY.txt) for Three.js.
 
