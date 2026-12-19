@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>月で作る計算素子：Astra が足した案</title>
+<style>
+@page { size: A4; margin: 16mm 15mm; }
+* { box-sizing: border-box; }
+body { font-family: "Yu Gothic", "Meiryo", sans-serif; color: #1c2430; font-size: 10.5pt; line-height: 1.7; margin: 0; }
+section { page-break-after: always; }
+section:last-child { page-break-after: auto; }
+h1 { font-size: 26pt; line-height: 1.3; margin: 0 0 4mm; }
+h2 { font-size: 17pt; margin: 0 0 1mm; line-height: 1.35; }
+h3 { font-size: 11pt; margin: 4mm 0 1mm; color: #a8540a; }
+p { margin: 0 0 2.5mm; }
+.no { font-size: 9pt; letter-spacing: .15em; color: #a8540a; font-weight: 700; }
+.lead { font-size: 12pt; font-weight: 700; margin: 1mm 0 3mm; }
+.fig { border: 1px solid #c9d0d8; border-radius: 3mm; padding: 3mm; margin: 3mm 0; background: #f7f8fa; }
+.fig svg { display: block; width: 100%; height: auto; }
+.cap { font-size: 8.5pt; color: #55606e; margin-top: 1.5mm; }
+.two { display: flex; gap: 5mm; }
+.two > div { flex: 1; }
+.good { border-left: 1.2mm solid #2c7a4b; padding-left: 3mm; }
+.hard { border-left: 1.2mm solid #b23a2e; padding-left: 3mm; }
+ul { margin: 0 0 2mm; padding-left: 5mm; }
+li { margin-bottom: .8mm; }
+table { border-collapse: collapse; width: 100%; font-size: 9.5pt; margin: 2mm 0; }
+th, td { border-bottom: 1px solid #c9d0d8; padding: 1.4mm 2mm; text-align: left; vertical-align: top; }
+th { background: #eef1f4; }
+td.n { text-align: right; white-space: nowrap; }
+.note { font-size: 8.5pt; color: #55606e; }
+.cover { padding-top: 40mm; }
+.cover .tag { font-size: 11pt; color: #a8540a; font-weight: 700; letter-spacing: .1em; }
+.box { background: #fff6ea; border: 1px solid #e6c9a3; border-radius: 3mm; padding: 3mm 4mm; margin: 4mm 0; }
+svg text { font-family: "Yu Gothic", "Meiryo", sans-serif; }
+</style>
+</head>
+<body>
+
+<section class="cover">
+<div class="tag">LUNAR ROBOT FACTORY SIMULATOR　設計メモ</div>
+<h1>月で作る計算素子<br>Astra が足した 7 つの案</h1>
+<p class="lead">三極管の次に、月の材料で「考える部品」をどう作るか</p>
+<div class="box">
+<p><b>出発点</b>　ゲームの中の月面工場は、月の金属とガラスで三極管を作り、475 素子の制御器でモーターを動かしています。けれども三極管は、陰極を赤く熱し続ける電力と、陰極の消耗による故障のせいで、数百から数千素子の仕事にしか使えません。</p>
+<p style="margin:0"><b>問い</b>　この壁に突破口はあるか。Astra 6.3 に問い合わせたところ、こちらが挙げた 4 案の評価に加えて、新しい案がいくつも返ってきました。この資料は、その追加の案を図で説明するものです。</p>
+</div>
+<div class="fig">
+<svg viewBox="0 0 680 150">
+  <rect x="10" y="30" width="150" height="90" rx="8" fill="#fff" stroke="#b23a2e" stroke-width="2"/>
+  <text x="85" y="60" text-anchor="middle" font-size="14" font-weight="700">いまの三極管</text>
+  <text x="85" y="82" text-anchor="middle" font-size="12">95〜3,056 W</text>
+  <text x="85" y="100" text-anchor="middle" font-size="12">8〜26 kg</text>
+  <path d="M170 75 H250" stroke="#1c2430" stroke-width="2" marker-end="url(#a)"/>
+  <text x="210" y="66" text-anchor="middle" font-size="11">熱さずに</text>
+  <text x="210" y="94" text-anchor="middle" font-size="11">作れないか</text>
+  <rect x="260" y="30" width="170" height="90" rx="8" fill="#fff" stroke="#2c7a4b" stroke-width="2"/>
+  <text x="345" y="60" text-anchor="middle" font-size="14" font-weight="700">次の目標</text>
+  <text x="345" y="82" text-anchor="middle" font-size="12">1 W 以下、1 kg 以下</text>
+  <text x="345" y="100" text-anchor="middle" font-size="12">予熱なし</text>
+  <path d="M440 75 H510" stroke="#1c2430" stroke-width="2" marker-end="url(#a)"/>
+  <rect x="520" y="30" width="150" height="90" rx="8" fill="#fff" stroke="#55606e" stroke-width="2"/>
+  <text x="595" y="60" text-anchor="middle" font-size="14" font-weight="700">地球製の半導体</text>
+  <text x="595" y="82" text-anchor="middle" font-size="12">0.5 W、50 g</text>
+  <text x="595" y="100" text-anchor="middle" font-size="12">ただし月では作れない</text>
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1c2430"/></marker></defs>
+</svg>
+<div class="cap">数値はゲームの世界の中の試算と、Astra が掲げた研究目標です。実物で測った値ではありません。</div>
+</div>
+<p class="note">この資料の数値は、Astra 6.3 がゲーム内の設計研究と物理の式から出した概算です。外部の文献との照合や実験はしていません。人名や過去の研究は記憶に基づくもので、未確認です。作成日 2026 年 12 月 19 日。</p>
+</section>
+
+<section>
+<div class="no">案 1　ASTRA の一押し</div>
+<h2>差動変圧器：計算せずに「ずれ」を直接取り出す</h2>
+<p class="lead">位置を数字に直してから引き算するのをやめ、ずれそのものを電気信号として出します。</p>
+<div class="fig">
+<svg viewBox="0 0 680 250">
+  <defs><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1c2430"/></marker></defs>
+  <!-- left: centred -->
+  <text x="170" y="20" text-anchor="middle" font-size="13" font-weight="700">まん中にあるとき</text>
+  <rect x="110" y="95" width="120" height="22" rx="4" fill="#8a929c"/>
+  <text x="170" y="111" text-anchor="middle" font-size="11" fill="#fff">鉄の棒（動く）</text>
+  <g fill="none" stroke="#c8731a" stroke-width="3">
+    <rect x="50" y="85" width="50" height="42" rx="6"/><rect x="240" y="85" width="50" height="42" rx="6"/>
+  </g>
+  <rect x="145" y="80" width="50" height="52" rx="6" fill="none" stroke="#2a62b5" stroke-width="3"/>
+  <text x="170" y="70" text-anchor="middle" font-size="11" fill="#2a62b5">交流を流すコイル</text>
+  <text x="75" y="145" text-anchor="middle" font-size="11" fill="#a8540a">左の検出</text>
+  <text x="265" y="145" text-anchor="middle" font-size="11" fill="#a8540a">右の検出</text>
+  <path d="M40 200 h40 q7 -22 14 0 t14 0 h20" fill="none" stroke="#a8540a" stroke-width="2"/>
+  <text x="150" y="204" font-size="13">−</text>
+  <path d="M170 200 h10 q7 -22 14 0 t14 0 h10" fill="none" stroke="#a8540a" stroke-width="2"/>
+  <text x="232" y="204" font-size="13">=</text>
+  <path d="M250 200 h60" fill="none" stroke="#1c2430" stroke-width="2"/>
+  <text x="170" y="232" text-anchor="middle" font-size="11">左右が同じなので、打ち消して 0</text>
+  <line x1="340" y1="10" x2="340" y2="240" stroke="#c9d0d8"/>
+  <!-- right: shifted -->
+  <text x="510" y="20" text-anchor="middle" font-size="13" font-weight="700">右にずれたとき</text>
+  <rect x="480" y="95" width="120" height="22" rx="4" fill="#8a929c"/>
+  <path d="M455 106 H475" stroke="#1c2430" stroke-width="2" marker-end="url(#b)"/>
+  <g fill="none" stroke="#c8731a" stroke-width="3">
+    <rect x="390" y="85" width="50" height="42" rx="6"/><rect x="580" y="85" width="50" height="42" rx="6"/>
+  </g>
+  <rect x="485" y="80" width="50" height="52" rx="6" fill="none" stroke="#2a62b5" stroke-width="3"/>
+  <path d="M380 200 h40 q7 -8 14 0 t14 0 h20" fill="none" stroke="#a8540a" stroke-width="2"/>
+  <text x="490" y="204" font-size="13">−</text>
+  <path d="M510 200 h10 q7 -34 14 0 t14 0 h10" fill="none" stroke="#a8540a" stroke-width="2"/>
+  <text x="572" y="204" font-size="13">=</text>
+  <path d="M590 200 h10 q7 26 14 0 t14 0 h10" fill="none" stroke="#b23a2e" stroke-width="2.5"/>
+  <text x="510" y="232" text-anchor="middle" font-size="11">差が残る。大きさがずれの量、向きがずれの方向</text>
+</svg>
+<div class="cap">まん中のコイルに交流を流すと、鉄の棒を通じて左右のコイルに電圧が生まれます。左右を逆向きにつないでおくと、棒の位置のずれだけが信号として残ります。</div>
+</div>
+<div class="two">
+<div class="good"><h3>なぜ月に向くか</h3>
+<ul><li>材料は鉄、アルミ線、ガラスの絶縁、焼結材だけ。すべてゲームでは月産です。</li>
+<li>触れずに測るので、真空での摩耗や固着がありません。</li>
+<li>倍率は巻き数の比で決まり、複数の信号を巻線で足し合わせられます。</li>
+<li>記憶素子ほど厳しい磁気の性質を鉄に求めません。</li></ul></div>
+<div class="hard"><h3>残る課題</h3>
+<ul><li>交流を作る電源、信号の向きを見分ける回路、増幅器は別に要ります。</li>
+<li>月産モーターの位置センサーをそのまま月産にする研究にもなります。</li></ul>
+<h3>地上で試すなら</h3>
+<p>コイル 3 つと鉄の棒、低い電圧の交流で、棒を動かすと信号が変わる様子を測れます。</p></div>
+</div>
+</section>
+
+<section>
+<div class="no">案 2</div>
+<h2>必要なときだけ動かす継電器（リレー）</h2>
+<p class="lead">切り替える一瞬だけ電気を使い、あとは電気なしで状態を保ちます。</p>
+<div class="fig">
+<svg viewBox="0 0 680 210">
+  <text x="170" y="20" text-anchor="middle" font-size="13" font-weight="700">しくみ（双安定リレー）</text>
+  <rect x="40" y="60" width="70" height="90" rx="6" fill="none" stroke="#c8731a" stroke-width="3"/>
+  <g stroke="#c8731a" stroke-width="2"><line x1="40" y1="78" x2="110" y2="78"/><line x1="40" y1="96" x2="110" y2="96"/><line x1="40" y1="114" x2="110" y2="114"/><line x1="40" y1="132" x2="110" y2="132"/></g>
+  <text x="75" y="168" text-anchor="middle" font-size="11">コイル</text>
+  <rect x="120" y="92" width="24" height="26" fill="#8a929c"/>
+  <line x1="150" y1="105" x2="270" y2="80" stroke="#1c2430" stroke-width="4"/>
+  <circle cx="150" cy="105" r="5" fill="#1c2430"/>
+  <circle cx="275" cy="72" r="7" fill="#2c7a4b"/><circle cx="275" cy="138" r="7" fill="#c9d0d8" stroke="#55606e"/>
+  <text x="290" y="76" font-size="11">入</text><text x="290" y="142" font-size="11">切</text>
+  <rect x="205" y="60" width="22" height="12" fill="#b23a2e"/><text x="216" y="54" text-anchor="middle" font-size="10">磁石や掛け金で保持</text>
+  <text x="170" y="195" text-anchor="middle" font-size="11">短い電流で接点を倒す。倒れたまま電気なしで止まる</text>
+  <line x1="340" y1="10" x2="340" y2="200" stroke="#c9d0d8"/>
+  <text x="510" y="20" text-anchor="middle" font-size="13" font-weight="700">接点が 100 万回もつとすると</text>
+  <g font-size="12">
+    <text x="370" y="62">毎秒 5 回</text><rect x="460" y="50" width="6" height="16" fill="#b23a2e"/><text x="474" y="62">約 56 時間</text>
+    <text x="370" y="102">毎分 1 回</text><rect x="460" y="90" width="60" height="16" fill="#c8731a"/><text x="528" y="102">約 1.9 年</text>
+    <text x="370" y="142">毎時 1 回</text><rect x="460" y="130" width="190" height="16" fill="#2c7a4b"/><text x="560" y="166" text-anchor="middle">約 114 年（回数だけの換算）</text>
+  </g>
+  <text x="510" y="195" text-anchor="middle" font-size="11">たまにしか切り替えない仕事なら、とても長もちする</text>
+</svg>
+<div class="cap">ゲーム内の試算では、切り替え 1 回が約 2 ミリジュール、応答は約 5.7 ミリ秒です。毎秒 5 回動かしても平均は約 10 ミリワットです。</div>
+</div>
+<div class="two">
+<div class="good"><h3>向いている仕事</h3>
+<ul><li>起動の順序、電源の切り替え、運転モードの保持</li><li>故障した部分の切り離し</li><li>通信が切れている間も状態を覚えておくこと</li></ul></div>
+<div class="hard"><h3>向かない仕事と課題</h3>
+<ul><li>毎回の計算で切り替える使い方は、接点がすぐに減ります。</li><li>真空では接点がくっつきやすく、摩耗と火花の問題も残ります。</li></ul></div>
+</div>
+</section>
+
+<section>
+<div class="no">案 3</div>
+<h2>磁気増幅器：考える側ではなく、力を出す側に使う</h2>
+<p class="lead">小さな電流で鉄心の「通しやすさ」を変え、大きな交流電力の流れを絞ります。</p>
+<div class="fig">
+<svg viewBox="0 0 680 200">
+  <defs><marker id="c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1c2430"/></marker></defs>
+  <rect x="250" y="50" width="180" height="100" rx="10" fill="none" stroke="#8a929c" stroke-width="16"/>
+  <text x="340" y="105" text-anchor="middle" font-size="12">鉄心</text>
+  <g stroke="#2a62b5" stroke-width="3"><line x1="236" y1="75" x2="264" y2="70"/><line x1="236" y1="90" x2="264" y2="85"/><line x1="236" y1="105" x2="264" y2="100"/><line x1="236" y1="120" x2="264" y2="115"/></g>
+  <g stroke="#b23a2e" stroke-width="5"><line x1="416" y1="72" x2="444" y2="66"/><line x1="416" y1="90" x2="444" y2="84"/><line x1="416" y1="108" x2="444" y2="102"/><line x1="416" y1="126" x2="444" y2="120"/></g>
+  <text x="120" y="88" text-anchor="middle" font-size="12" fill="#2a62b5" font-weight="700">制御の巻線</text>
+  <text x="120" y="106" text-anchor="middle" font-size="11">小さな直流</text>
+  <path d="M175 95 H228" stroke="#2a62b5" stroke-width="2" marker-end="url(#c)"/>
+  <text x="560" y="70" text-anchor="middle" font-size="12" fill="#b23a2e" font-weight="700">電力の巻線</text>
+  <text x="560" y="88" text-anchor="middle" font-size="11">炉、充電、モーターへ行く</text>
+  <text x="560" y="104" text-anchor="middle" font-size="11">大きな交流</text>
+  <path d="M452 120 H520" stroke="#b23a2e" stroke-width="3" marker-end="url(#c)"/>
+  <text x="340" y="185" text-anchor="middle" font-size="11">鉄心が磁気でいっぱい（飽和）になると、電力の巻線は電気を通しやすくなる</text>
+</svg>
+<div class="cap">蛇口のハンドルを小さな力で回して、太い水流を調節するのに似ています。動く部品も、熱い陰極もありません。</div>
+</div>
+<div class="two">
+<div class="good"><h3>Astra の見立て</h3>
+<p>論理回路を何百個も置き換えるより、次の仕事に使うほうが有望です。</p>
+<ul><li>炉の加熱電力の調節</li><li>電池の充電電流の制限</li><li>モーターの電流の制限</li><li>制御の信号と電力の回路を電気的に切り離すこと</li></ul></div>
+<div class="hard"><h3>課題</h3>
+<ul><li>交流の電源と整流器をどう作るかが残ります。いまの基地は直流なので、変換の負担も数える必要があります。</li>
+<li>論理に使うと 1 ゲートあたり約 0.43 W（上限の見積もり）で、3,000 ゲートなら約 1.3 kW になります。</li></ul></div>
+</div>
+</section>
+
+<section>
+<div class="no">案 4</div>
+<h2>月の石から作る陰極材（電子化物）</h2>
+<p class="lead">陰極を熱する電力を減らすには、電子が飛び出しやすい材料が要ります。その材料を月の元素で作れないか、という案です。</p>
+<div class="fig">
+<svg viewBox="0 0 680 220">
+  <text x="170" y="20" text-anchor="middle" font-size="13" font-weight="700">電子が出るための「壁」の高さ</text>
+  <line x1="40" y1="180" x2="310" y2="180" stroke="#1c2430" stroke-width="2"/>
+  <g font-size="11" text-anchor="middle">
+    <rect x="60" y="60" width="50" height="120" fill="#8a929c"/><text x="85" y="52">約 4.3 eV</text><text x="85" y="196">チタン</text>
+    <rect x="145" y="113" width="50" height="67" fill="#c8731a"/><text x="170" y="105">約 2.4 eV</text><text x="170" y="196">電子化物</text>
+    <rect x="230" y="121" width="50" height="59" fill="#2c7a4b"/><text x="255" y="113">2.1 eV</text><text x="255" y="196">省電力版の仮定</text>
+  </g>
+  <text x="170" y="214" text-anchor="middle" font-size="10" fill="#55606e">壁が低いほど、低い温度で電子が出る</text>
+  <line x1="340" y1="10" x2="340" y2="210" stroke="#c9d0d8"/>
+  <text x="510" y="20" text-anchor="middle" font-size="13" font-weight="700">材料の正体</text>
+  <g>
+    <circle cx="430" cy="90" r="34" fill="#fff" stroke="#55606e" stroke-width="2"/><text x="430" y="86" text-anchor="middle" font-size="13" font-weight="700">CaO</text><text x="430" y="103" text-anchor="middle" font-size="10">酸化カルシウム</text>
+    <text x="482" y="95" font-size="18">＋</text>
+    <circle cx="545" cy="90" r="34" fill="#fff" stroke="#55606e" stroke-width="2"/><text x="545" y="86" text-anchor="middle" font-size="13" font-weight="700">Al₂O₃</text><text x="545" y="103" text-anchor="middle" font-size="10">酸化アルミ</text>
+    <text x="596" y="95" font-size="18">→</text>
+    <rect x="615" y="62" width="55" height="56" rx="6" fill="#fff6ea" stroke="#c8731a" stroke-width="2"/><text x="642" y="88" text-anchor="middle" font-size="11" font-weight="700">かご状</text><text x="642" y="103" text-anchor="middle" font-size="10">の結晶</text>
+  </g>
+  <text x="510" y="150" text-anchor="middle" font-size="11">結晶のすき間に電子を閉じ込めた材料（C12A7 電子化物）</text>
+  <text x="510" y="170" text-anchor="middle" font-size="11">カルシウム、アルミ、酸素はどれも月の砂にある</text>
+</svg>
+<div class="cap">壁の高さ（仕事関数）の値は記憶に基づく概数で、未確認です。電子化物は日本の細野秀雄氏らの研究で知られる材料です。</div>
+</div>
+<div class="two">
+<div class="good"><h3>面白い点</h3>
+<ul><li>元素が月でそろうので、陰極材まで月産にできる可能性があります。</li><li>いまの省電力版が仮定している酸化物陰極も、実は未実証です。候補を広げる意味があります。</li></ul></div>
+<div class="hard"><h3>Astra の正直な試算</h3>
+<ul><li>壁の高さ 2.4 eV は、省電力版の仮定 2.1 eV より高く、そのままでは有利になりません。</li><li>同じ条件で計算すると、放出は約 0.4 µA で、必要な 4.7 µA に届きません。</li><li>表面を保てるか、安定して作れるかまで含めて調べる必要があります。</li></ul></div>
+</div>
+</section>
+
+<section>
+<div class="no">案 5</div>
+<h2>太陽の熱で陰極を温める</h2>
+<p class="lead">電気で熱する代わりに、月産の鏡で日光を集めて陰極を赤くします。</p>
+<div class="fig">
+<svg viewBox="0 0 680 220">
+  <defs><marker id="d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#c8731a"/></marker></defs>
+  <circle cx="60" cy="50" r="26" fill="#f4b942"/>
+  <text x="60" y="96" text-anchor="middle" font-size="11">太陽　1,361 W/m²</text>
+  <g stroke="#c8731a" stroke-width="2"><path d="M92 58 L250 120" marker-end="url(#d)"/><path d="M92 68 L250 150" marker-end="url(#d)"/><path d="M92 48 L250 90" marker-end="url(#d)"/></g>
+  <path d="M262 70 Q300 120 262 170" fill="none" stroke="#55606e" stroke-width="6"/>
+  <text x="290" y="196" text-anchor="middle" font-size="11">月産の鏡</text>
+  <text x="290" y="212" text-anchor="middle" font-size="10" fill="#55606e">0.14〜0.28 m²</text>
+  <g stroke="#c8731a" stroke-width="2"><path d="M270 90 L440 118" marker-end="url(#d)"/><path d="M276 120 L440 120" marker-end="url(#d)"/><path d="M270 150 L440 122" marker-end="url(#d)"/></g>
+  <rect x="446" y="80" width="16" height="80" fill="#e2572b"/>
+  <text x="454" y="72" text-anchor="middle" font-size="11" fill="#b23a2e">熱い板（陰極）</text>
+  <g stroke="#1c2430" stroke-width="1.5" stroke-dasharray="3 3"><line x1="490" y1="84" x2="490" y2="156"/><line x1="560" y1="84" x2="560" y2="156"/></g>
+  <text x="490" y="174" text-anchor="middle" font-size="10">格子</text>
+  <g fill="#8a929c"><rect x="520" y="84" width="8" height="20"/><rect x="520" y="110" width="8" height="20"/><rect x="520" y="136" width="8" height="20"/><rect x="590" y="84" width="8" height="20"/><rect x="590" y="110" width="8" height="20"/><rect x="590" y="136" width="8" height="20"/></g>
+  <text x="558" y="174" text-anchor="middle" font-size="10">陽極</text>
+  <text x="560" y="200" text-anchor="middle" font-size="11">1 枚の熱い板の前に、たくさんの素子を並べる</text>
+</svg>
+<div class="cap">省電力版のヒーター電力 約 190 W を日光で届けるには、理想的な条件で約 0.14 m²、効率 50 % なら約 0.28 m² の鏡で足ります。</div>
+</div>
+<div class="two">
+<div class="good"><h3>面白い点</h3>
+<ul><li>鏡はすでにゲームで月産です。電力の大半を占めるヒーターが要らなくなります。</li><li>素子ごとに照らすのではなく、共通の熱い板を使う形に Astra は可能性を見ています。</li></ul></div>
+<div class="hard"><h3>課題</h3>
+<ul><li>約 850 ℃まで上げる集光、焦点を保つ追尾、熱によるゆがみ。</li><li>日が当たる固定の設備に限られます。夜と、陰極の消耗の問題は残ります。</li><li>永久影の低温は、陰極を熱するには不利です（100 K の環境では電力が増えます）。</li></ul></div>
+</div>
+</section>
+
+<section>
+<div class="no">案 6</div>
+<h2>パラメトロン、そのほかの方式</h2>
+<p class="lead">日本で生まれた、半導体を使わない計算素子も検討しましたが、いまの月の材料では成り立ちませんでした。</p>
+<div class="fig">
+<svg viewBox="0 0 680 170">
+  <text x="170" y="18" text-anchor="middle" font-size="13" font-weight="700">パラメトロンの考え方</text>
+  <path d="M30 70 q14 -36 28 0 t28 0 t28 0 t28 0 t28 0 t28 0 t28 0 t28 0 t28 0 t28 0" fill="none" stroke="#2c7a4b" stroke-width="2.5"/>
+  <text x="325" y="74" font-size="11" fill="#2c7a4b">「0」</text>
+  <path d="M30 125 q14 36 28 0 t28 0 t28 0 t28 0 t28 0 t28 0 t28 0 t28 0 t28 0 t28 0" fill="none" stroke="#b23a2e" stroke-width="2.5"/>
+  <text x="325" y="129" font-size="11" fill="#b23a2e">「1」</text>
+  <text x="170" y="160" text-anchor="middle" font-size="11">同じ振動でも、山と谷の順番（位相）が逆。これで 0 と 1 を表す</text>
+  <line x1="370" y1="10" x2="370" y2="160" stroke="#c9d0d8"/>
+  <text x="525" y="18" text-anchor="middle" font-size="13" font-weight="700">月の材料で試算すると</text>
+  <g font-size="12">
+    <text x="390" y="55">振動を保つのに必要な強さ</text><rect x="390" y="62" width="192" height="14" fill="#b23a2e"/><text x="590" y="74">0.64</text>
+    <text x="390" y="100">作れそうな強さ</text><rect x="390" y="107" width="120" height="14" fill="#8a929c"/><text x="518" y="119">0.40</text>
+  </g>
+  <text x="525" y="150" text-anchor="middle" font-size="11">足りないので、振動が続かない</text>
+</svg>
+<div class="cap">パラメトロンは後藤英一氏が考案した素子です。ゲーム内の試算では、ガラスのコンデンサが 1 個あたり約 3.35 m² の電極を必要とすることも問題でした。薄い絶縁膜と損失の小さい磁性材料が作れるようになったら、再評価する価値があります。</div>
+</div>
+<h3>そのほかの方式への Astra の評価</h3>
+<table>
+<tr><th style="width:26%">方式</th><th>評価</th></tr>
+<tr><td>機械式の論理</td><td>カム、歯車、差動の機構による、決まった手順と位置の計算に有望。摩耗と砂ぼこりが課題。</td></tr>
+<tr><td>光を使う方式</td><td>鏡、遮光板、目盛り板による測定と信号の分配に有望。光の信号を増幅するのが難しい。</td></tr>
+<tr><td>熱を使う方式</td><td>炉の温度の制御や保護装置には使える。反応が遅く、操舵には厳しい。</td></tr>
+<tr><td>酸化物の抵抗変化素子</td><td>チタンの酸化物などは材料として興味深い。書き込みの再現性と読み出しが未解決。</td></tr>
+<tr><td>冷陰極の放電管</td><td>気体を封じ込める必要があり、月の真空をそのまま使えない。電極も消耗する。</td></tr>
+<tr><td>流体の論理</td><td>流体を閉じ込めて回す仕組みが重い。与圧した施設と兼用するなら候補。</td></tr>
+</table>
+</section>
+
+<section>
+<div class="no">案 7　実際の月面開発ではこれが最優先</div>
+<h2>地球製チップを「種」にして分業する</h2>
+<p class="lead">軽くて月では作れない物だけを運び、重い物はすべて月で作ります。</p>
+<div class="fig">
+<svg viewBox="0 0 680 230">
+  <rect x="20" y="30" width="290" height="180" rx="10" fill="#fff" stroke="#2a62b5" stroke-width="2"/>
+  <text x="165" y="54" text-anchor="middle" font-size="13" font-weight="700" fill="#2a62b5">地球から運ぶ（グラム単位）</text>
+  <g font-size="11.5"><text x="40" y="82">・CPU とメモリー</text><text x="40" y="104">・高性能なカメラの素子</text><text x="40" y="126">・精密な基準電圧と変換器</text><text x="40" y="148">・高速な電力用の半導体</text><text x="40" y="170">・通信と計算のチップ</text><text x="40" y="192">・最小限の予備</text></g>
+  <rect x="370" y="30" width="290" height="180" rx="10" fill="#fff" stroke="#2c7a4b" stroke-width="2"/>
+  <text x="515" y="54" text-anchor="middle" font-size="13" font-weight="700" fill="#2c7a4b">月で作る（キログラム単位）</text>
+  <g font-size="11.5"><text x="390" y="82">・構造体と筐体</text><text x="390" y="104">・鏡、支持台、遮光の部品</text><text x="390" y="126">・コイル、変圧器、位置を測る機構</text><text x="390" y="148">・モーター、放熱板、太い配線</text><text x="390" y="170">・電極、アンテナ、絶縁体</text><text x="390" y="192">・月で直せる機械と受動部品</text></g>
+  <text x="340" y="112" text-anchor="middle" font-size="22">＋</text>
+  <text x="340" y="134" text-anchor="middle" font-size="9.5" fill="#55606e">個体差は</text><text x="340" y="147" text-anchor="middle" font-size="9.5" fill="#55606e">測って補正</text>
+</svg>
+<div class="cap">ゲームの仮定では、地球製の制御基板は 1 枚 50 g です。回収車 100 台分でも 5 kg にしかなりません。</div>
+</div>
+<div class="two">
+<div class="good"><h3>なぜこれが最優先か</h3>
+<ul><li>テレイグジステンスには、映像の圧縮、通信、予測表示、障害物の回避など、大量の計算が要ります。これは半導体にしかできません。</li><li>チップを交換できる共通の規格にそろえ、月産の装置の個体差は測定してソフトウェアで補います。</li></ul></div>
+<div class="good"><h3>月産の素子の出番</h3>
+<ul><li>通信が切れても働く、低速の位置合わせ。</li><li>独立した非常停止。</li><li>地球からの補給が途絶えても、工場を動かし続けること。</li></ul></div>
+</div>
+<div class="box"><b>新しい物差し</b>　「地球から運ぶ精密部品 1 kg で、月に何 kg の自律した機械を増やせるか」。これはゲームの得点（月産比率）を、より現実に近づける問いです。</div>
+</section>
+
+<section>
+<h2>まとめ：Astra の順位と、次の一歩</h2>
+<table>
+<tr><th style="width:8%">順位</th><th>短期（ゲームと地上の工作）</th><th>長期（実際の月面開発）</th></tr>
+<tr><td>1</td><td>少ない素子で賢く使う専用回路</td><td>地球製チップと月産の装置の分業</td></tr>
+<tr><td>2</td><td>磁気論理と磁気記憶</td><td>半導体の製造を段階的に月へ移す</td></tr>
+<tr><td>3</td><td>電界放出（熱しない陰極）</td><td>磁気素子</td></tr>
+<tr><td>4</td><td>月産の半導体</td><td>電界放出</td></tr>
+</table>
+<p class="note">地球からの補給が途絶えても作り続けられることを最優先にするなら、長期でも磁気方式が 1 位になる、と Astra は述べています。</p>
+
+<h3>Astra が次に 1 つだけ深掘りするなら</h3>
+<p class="lead">モーター用に作った厚い鉄板とアルミ線で、加熱の電力がゼロの位置合わせ装置を作れるか。</p>
+<div class="fig">
+<svg viewBox="0 0 680 120">
+  <defs><marker id="e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1c2430"/></marker></defs>
+  <g font-size="11.5" text-anchor="middle">
+    <rect x="10" y="35" width="110" height="50" rx="6" fill="#fff" stroke="#55606e" stroke-width="1.5"/><text x="65" y="57">ずれの入力</text><text x="65" y="73">（−4〜3）</text>
+    <rect x="150" y="35" width="110" height="50" rx="6" fill="#fff" stroke="#55606e" stroke-width="1.5"/><text x="205" y="57">範囲の検査</text><text x="205" y="73">異常なら停止</text>
+    <rect x="290" y="35" width="110" height="50" rx="6" fill="#fff6ea" stroke="#c8731a" stroke-width="2"/><text x="345" y="57" font-weight="700">磁気コアの記憶</text><text x="345" y="73">3 ビット</text>
+    <rect x="430" y="35" width="110" height="50" rx="6" fill="#fff" stroke="#55606e" stroke-width="1.5"/><text x="485" y="57">配線を 1 つ</text><text x="485" y="73">ずらす（2 倍）</text>
+    <rect x="570" y="35" width="100" height="50" rx="6" fill="#fff" stroke="#55606e" stroke-width="1.5"/><text x="620" y="57">モーターへ</text><text x="620" y="73">指令</text>
+  </g>
+  <g stroke="#1c2430" stroke-width="2"><path d="M122 60 H146" marker-end="url(#e)"/><path d="M262 60 H286" marker-end="url(#e)"/><path d="M402 60 H426" marker-end="url(#e)"/><path d="M542 60 H566" marker-end="url(#e)"/></g>
+  <text x="340" y="110" text-anchor="middle" font-size="11">「2 倍する」計算は、配線を 1 本ずらすだけで済む。素子は記憶のためのコアだけになる</text>
+</svg>
+</div>
+<div class="two">
+<div><h3>鍵になる仮説</h3>
+<p>電圧の高さで読むのではなく、動いた磁束の総量（電圧を時間で足し合わせた量）で読めば、粗くて厚い鉄でも記憶素子になるのではないか。制御は毎秒 5 回で足りるので、ゆっくり反転させる余裕があります。</p>
+<h3>目標</h3>
+<p>制御器全体で 1 W 以下、1 kg 以下、予熱なし。これは目標であって、達成の予測ではありません。</p></div>
+<div><h3>失敗しても残るもの</h3>
+<p>月産の鉄の磁気の性質の測定結果は、モーター、変圧器、磁気センサーの設計にそのまま使えます。</p>
+<h3>地上で安全に試せる最初の実験</h3>
+<ul><li>市販のフェライトの輪に線を巻き、低い電圧で磁気の記憶を確かめる。</li><li>コイル 3 つと鉄の棒で、差動変圧器の位置の検出を確かめる。</li></ul>
+<p class="note">どちらも、高電圧、真空、高温の陰極を使いません。</p></div>
+</div>
+</section>
+
+</body>
+</html>
