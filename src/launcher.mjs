@@ -1,6 +1,7 @@
 // Launcher coordinates in metres. +Z runs from the first-stage exit plane
 // towards the payload. Each rigid piece has one mesh and its own joint.
 import * as T from 'three'
+import {SENSOR} from './exposure.mjs'
 import {box as B,cyl as C,rod as R,group,along,lathe} from './mesh.mjs'
 import {pack} from './assemblies.mjs'
 import {clamp} from './physics.mjs'
@@ -365,7 +366,7 @@ export function jets(parent,nozzles,z,r,length,cool,cutoff=z+5.48){
    float shock=air*.32*pow(abs(cos(26.*d+.08*clock)),6.);
    vec3 c=mix(edge,core,hot+shock);
    float a=smoothstep(.02,.94,center)*pow(max(0.,1.-d),1.9)*mix(.39,1.,air)*shear;
-   gl_FragColor=vec4(c,a);
+   gl_FragColor=vec4(${SENSOR/6}.*c,a);
    #include <tonemapping_fragment>
    #include <colorspace_fragment>
   }`})
@@ -415,7 +416,7 @@ function deluge(pad){
    float n=.53*noise(q*3.)+.31*noise(q*8.)+.16*noise(q*19.);
    float a=1.-smoothstep(.09,.95,length(p)+.41*(n-.5));
    vec3 c=vec3(.56,.57,.59)*(.57+.68*n+.39*p.y)+heat*vec3(2.4,.58,.09);
-   gl_FragColor=vec4(c,a*fade*.83);
+   gl_FragColor=vec4(${SENSOR/6}.*c,a*fade*.83);
    #include <tonemapping_fragment>
    #include <colorspace_fragment>
   }`})
@@ -461,7 +462,7 @@ export function launcher(){
  function fire(stage,air,time,height){
   lowerFire(stage===1,air,time,(height+5.48)/size-5.48)
   upperFire(stage===2,air,time,height)
-  glow.intensity=stage===1?size**2*(125+12*Math.sin(53*time)):0
+  glow.intensity=stage===1?SENSOR/6*size**2*(125+12*Math.sin(53*time)):0
   steam(time)
  }
  fire(0,1,-1,0)

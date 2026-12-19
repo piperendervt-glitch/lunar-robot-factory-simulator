@@ -1,6 +1,8 @@
 // The background is a ray per pixel. Keep the air, sea, stars and lunar
 // horizon on the same rays, even when the camera clips at a few hundred m.
 import * as T from 'three'
+import {galaxyShader} from './galaxy.mjs'
+import {SENSOR} from './exposure.mjs'
 import {EARTH,MOON,SUN_RADIUS} from './physics.mjs'
 
 function generator(seed){
@@ -179,29 +181,58 @@ export function distantEarth(radius){
  return new T.Mesh(new T.SphereGeometry(radius,64,48),material)
 }
 
-const sky=planet+`
+// Shared, airless background in solar units. The solar core saturates the
+// detector. Its off-axis glare is applied by the optics after occultation.
+const heavens=planet+galaxyShader+`
+uniform sampler2D uStars;
+uniform float uVisible;
+uniform vec2 uSize;
+uniform mat3 uEquator;
+varying vec3 vRay;
+vec3 space(vec3 d,float pixel){
+ vec3 c=galaxy(uEquator*d)+texture2D(uStars,gl_FragCoord.xy/uSize).rgb/${SENSOR}.;
+ float angle=length(d-uSun);
+ float disc=1.-smoothstep(${SUN_RADIUS}-pixel*.5,${SUN_RADIUS}+pixel*.5,angle);
+ return c+vec3(1.,.955,.83)*(10.*disc*uVisible);
+}`
+
+function background(uniforms,fragmentShader){
+ const mesh=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
+  uniforms,depthWrite:false,
+  vertexShader:`uniform mat4 uInverse;varying vec3 vRay;
+   void main(){
+    gl_Position=vec4(position.xy,1.,1.);
+    vRay=(uInverse*gl_Position).xyz;
+   }`,
+  fragmentShader
+ }))
+ mesh.frustumCulled=false
+ mesh.renderOrder=1000
+ return mesh
+}
+
+export function surfaceSky(stars){
+ const uniforms={...stars,uVisible:{value:1},uSun:{value:new T.Vector3()},uInverse:{value:new T.Matrix4()},
+  uNoise:{value:noise()},uLite:{value:false}}
+ const mesh=background(uniforms,heavens+`
+ void main(){
+  vec3 d=normalize(vRay);
+  gl_FragColor=vec4(${SENSOR}.*space(d,length(dFdy(d))),1.);
+ `+finish)
+ function update(camera,sun,lite,sight){
+  uniforms.uVisible.value=sight
+  camera.updateMatrixWorld()
+  uniforms.uInverse.value.extractRotation(camera.matrixWorld).multiply(camera.projectionMatrixInverse)
+  uniforms.uSun.value.copy(sun)
+  uniforms.uLite.value=lite
+ }
+ return {mesh,update}
+}
+
+const sky=heavens+`
 uniform vec3 uEarth,uMoon;
 uniform mat3 uSpin,uLunar;
 uniform sampler2D uCraters;
-varying vec3 vRay;
-
-// Fixed star directions on the six sky faces, with a sensor-width PSF.
-vec3 space(vec3 d,float pixel){
- vec3 a=abs(d);
- vec2 q=a.x>max(a.y,a.z)?d.yz/d.x+8.:a.y>a.z?d.zx/d.y+17.:d.xy/d.z;
- q+=dot(sign(d),step(vec3(max(max(a.x,a.y),a.z)),a))*4.;
- q*=39.;
- vec3 h=fract(floor(q).xyx*vec3(.1031,.11369,.13787));
- h+=dot(h,h.yzx+33.33);
- h=fract((h.xxy+h.yxx)*h.zyx);
- vec2 s=(fract(q)-.16-.68*h.xy)/max(.0001,39.*pixel);
- float star=exp(-dot(s,s)*1.8)*pow(h.z,7.)*smoothstep(1.004,1.013,length(uEarth));
- float gain=smoothstep(1.0001,1.003,length(uMoon));
- vec3 c=gain*(vec3(.00085,.0013,.0029)+star*vec3(.65,.74,.90));
- float angle=length(d-uSun);
- float disc=1.-smoothstep(${SUN_RADIUS}-pixel*.5,${SUN_RADIUS}+pixel*.5,angle);
- return c+vec3(1.,.955,.83)*(55.*disc+.48*exp(-angle*31.)+.065*exp(-angle*8.));
-}
 
 // Dot products of a ray with the planet centre, and closest approach
 // measured perpendicular to that ray. Units are radii of the body.
@@ -270,7 +301,7 @@ void main(){
  float pixel=length(dFdy(d));
  float e=dot(d,uEarth),m=dot(d,uMoon);
  float eb=length(cross(d,uEarth)),mb=length(cross(d,uMoon));
- vec3 c=space(d,pixel);
+ vec3 c=6.*space(d,pixel);
  float edge=.5*pixel*length(uMoon);
  bool moon=m>0.&&mb<1.+edge;
  bool earth=(e>0.&&eb<1.04)||length(uEarth)<1.04;
@@ -279,26 +310,16 @@ void main(){
  vec3 lunar=moon?moonSky(d,m,mb):c;
  if(earth)c=earthSky(d,e,eb,front?c:mix(c,lunar,cover));
  if(front||!earth)c=mix(c,lunar,cover);
- gl_FragColor=vec4(c,1.);
+ gl_FragColor=vec4(${SENSOR/6}.*c,1.);
 `+finish
 
-export function spaceSky(){
+export function spaceSky(stars){
  const uniforms={
   uNoise:{value:noise()},uWisps:{value:billows()},uCraters:{value:craters()},uLite:{value:false},
-  uEarth:{value:new T.Vector3()},uMoon:{value:new T.Vector3()},uSun:{value:new T.Vector3()},
+  uVisible:{value:1},uEarth:{value:new T.Vector3()},uMoon:{value:new T.Vector3()},uSun:{value:new T.Vector3()},
   uSpin:{value:new T.Matrix3()},uLunar:{value:new T.Matrix3()},uInverse:{value:new T.Matrix4()}
  }
- const mesh=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
-  uniforms,depthWrite:false,
-  vertexShader:`uniform mat4 uInverse;varying vec3 vRay;
-   void main(){
-    gl_Position=vec4(position.xy,1.,1.);
-    vRay=(uInverse*gl_Position).xyz;
-   }`,
-  fragmentShader:sky
- }))
- mesh.frustumCulled=false
- mesh.renderOrder=1000
+ const mesh=background({...uniforms,...stars},sky)
  function update(camera,earth,moon,sun,rotation,lite,axis){
   camera.updateMatrixWorld()
   uniforms.uInverse.value.extractRotation(camera.matrixWorld).multiply(camera.projectionMatrixInverse)

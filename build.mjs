@@ -6,8 +6,10 @@ import {model} from './src/assemblies.mjs'
 import {models,directions,cameras,rasterize} from './src/projection.mjs'
 import {encodeDepth,photoSize} from './src/depth.mjs'
 import {bakeVisibility} from './src/visibility.mjs'
+import {packCatalogue} from './src/stars.mjs'
 const load=p=>read(p,'utf8')
 const qa=process.argv.includes('--qa')
+const stars=Buffer.from(packCatalogue(load('tools/stars/bsc5.dat'))).toString('base64')
 const visibility={},textures={}
 let total=0,depthBytes=0
 for(const name of models){
@@ -31,7 +33,7 @@ for(const name of models){
  }
 }
 console.log('Surface images (embedded):',Math.ceil(total/3)*4,'base64 bytes, depth:',depthBytes)
-const define={__QA__:String(qa),__VISIBILITY__:JSON.stringify(visibility),__TEXTURES__:JSON.stringify(textures)}
+const define={__QA__:String(qa),__STARS__:JSON.stringify(stars),__VISIBILITY__:JSON.stringify(visibility),__TEXTURES__:JSON.stringify(textures)}
 let out=await build({entryPoints:['src/game.mjs'],bundle:true,format:'iife',target:'es2021',write:false,minify:true,define})
 let code=out.outputFiles[0].text.replaceAll('regolith.jpg','data:image/jpeg;base64,'+read('src/regolith.jpg').toString('base64')).replaceAll('relief.jpg','data:image/jpeg;base64,'+read('src/relief.jpg').toString('base64')).replace(/<\/script/gi,'<\\/script')
 let page='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>Lunar Robot Factory Simulator</title><style>'+load('src/game.css')+'</style><body><canvas id="surface"></canvas><div id="hud"></div><script>'+code+'</script><template id="licenses">'+load('LICENSE')+load('THIRD-PARTY.txt')+'</template></body></html>'

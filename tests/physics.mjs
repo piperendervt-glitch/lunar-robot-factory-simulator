@@ -804,6 +804,143 @@ close(plumeSeconds(9)-plumeSeconds(3),.85,1e-12,'terminal plume exposure')
  for(const [i,gap] of [[1,2.945243],[2,1.123529],[3,2.301815]])
   close(clearance(554,i)*1000,gap,.000002,'reproducible ceramic clearance')
 }
+{
+ const {SIDEREAL_MONTH,skyMatrix,equatorial,starFlux,ZERO_FLUX,starTemperature,starRGB}=await import('../src/stars.mjs')
+ // 1/(1/2551443 + 1/31557600) s. A quarter turn changes hour angle
+ // by 90°, while the Sun advances only 83.27° in the observer's frame.
+ close(SIDEREAL_MONTH,2360588.58693,.00001,'lunar sidereal period')
+ // Independent spherical reduction (intermediates in MODEL.md). Rotate
+ // (cos δ cos α, cos δ sin α, sin δ) by −21.9393° about X. For Sirius,
+ // lunar RA=103.79030°, δ=−38.14940°, H=−223.79030°, so ENU is
+ // (−.544207,−.573055,+.612737). Az=atan2(E,N), elevation=asin(U).
+ // Angular separation is acos(E·Ex+N·Ny+U·Uz) for each unit direction.
+ for(const [name,t,ra,dec,az,el,solar,earth] of [
+  ['Sirius',0,101.28708333,-16.71611111,223.52093,37.78765,138.35727,135.06482],
+  ['Canopus',0,95.98791667,-52.69583333,222.36813,74.00433,103.68590,99.11184],
+  ['Acrux A',0,186.64958333,-63.09916667,340.11604,54.33582,66.24648,72.84608],
+  ['Alpha Cen A',0,219.89958333,-60.83527778,358.74390,44.38325,50.64351,58.21562],
+  ['Sirius after 90°',590147.14673,101.28708333,-16.71611111,134.07139,37.80250,139.82888,79.20389]
+ ]){
+  const m=skyMatrix(t),d=equatorial(ra*deg,dec*deg),s=P.sky(t)
+  const [e,n,u]=[0,3,6].map(i=>d[0]*m[i]+d[1]*m[i+1]+d[2]*m[i+2])
+  const separation=([x,y,z])=>Math.acos(e*x+n*y+u*z)/deg
+  close((Math.atan2(e,n)/deg+360)%360,az,1e-5,name+' azimuth from north through east')
+  close(Math.asin(u)/deg,el,1e-5,name+' altitude')
+  close(separation([s.x,s.y,s.z]),solar,1e-5,name+' separation from Sun')
+  close(separation(s.earthDir),earth,1e-5,name+' separation from Earth with parallax')
+ }
+ // Pogson ratio 10^(-0.4 V). For the Sun, 10^(-0.4 × 26.74)
+ // gives the irradiance of a zero-magnitude star in solar units.
+ for(const [v,f] of [[-1.46,3.83707245],[0,1],[5,.01],[6,.0039810717]])
+  close(starFlux(v),f,1e-8,'relative V irradiance at magnitude '+v)
+ close(ZERO_FLUX,2.01372425e-11,1e-19,'zero point in solar units')
+ // 4600(1/(1.7+x)+1/(.62+x)) K, x = 0, .598, 1.656.
+ for(const [bv,t] of [[0,10125.237],[.65,5778.424],[1.8,3391.769]])
+  close(starTemperature(bv),t,.001,'B−V '+bv+' colour temperature')
+ // Bλ(T)/Bλ(6500) at λ=640,545,445 nm, divided by weighted mean
+ // .2126R+.7152G+.0722B. At the reference all three ratios are 1.
+ for(const [t,rgb] of [[10125.237,[.834942,1.011791,1.369231]],
+  [6500,[1,1,1]],[3391.769,[1.542429,.899947,.393875]]])
+  starRGB(t).forEach((v,i)=>close(v,rgb[i],1e-6,t+' K linear '+'RGB'[i]))
+}
+{
+ const {surfaceBrightness,cloudProfile,LMC,SMC}=await import('../src/galaxy.mjs')
+ // 1 square arcsecond = (π/648000)² = 2.35044e-11 sr.
+ // At μ=21 divide 10^(-.4×47.74) by this angle. Each step loses a factor 2.51189.
+ for(const [mu,b] of [[21,3.41075],[22,1.35785],[23,.54057]])
+  close(surfaceBrightness(mu),b*1e-9,6e-15,'solar units per sr at V='+mu+' per square arcsecond')
+ // 2πab × 3600² in square arcseconds: 187.371, 53.744 and 81.430 million.
+ // Add 2.5 log10(area) to V=0.91, 2.70 and 1.00 respectively.
+ const round=cloudProfile(0,0,0,1,1,1)
+ close(LMC.mu,21.59175,.00001,'large cloud reference surface brightness')
+ close(SMC.mu,22.02582,.00001,'small cloud reference surface brightness')
+ close(round.mu,20.77696,.00001,'one degree reference cloud')
+ // At (0,0) north is +Z and east is +Y. A degree spans π/180 rad.
+ close(round.major[2],57.29578,.00001,'north axis at zero position angle')
+ close(round.minor[1],57.29578,.00001,'east axis at zero position angle')
+ close(cloudProfile(0,0,90,2,1,1).major[1],28.64789,.00001,'two degree east axis after rotation')
+}
+{
+ const {lampRequest,lightingBudget,lampIntensity,cameraRate}=await import('../src/lighting.mjs')
+ const {packPower,roverDemand,dock}=await import('../src/realism.mjs')
+ // A linked 15 W lamp supplies only the shaded share, 1 − V.
+ for(const [vis,watts] of [[0,15],[.25,11.25],[1,0]])
+  close(15*lampRequest('linked',true,vis),watts,0,'linked lamp input W')
+ // 12 W / 4π for a point light. 4.5 W spread over 2π and π sr
+ // for 90° and 60° half angles respectively.
+ close(lampIntensity('base'),.954929659,1e-9,'isotropic lamp W/sr')
+ close(lampIntensity('head',Math.PI/2),.716197244,1e-9,'forward hemisphere W/sr')
+ close(lampIntensity('work',Math.PI/3),1.432394488,1e-9,'60 degree cone W/sr')
+ // 40 B + 15 H + 15 W, 70% conducted to the lamp housing.
+ for(const [b,h,w,watts,heat] of [[0,0,1,15,10.5],[.5,1,0,35,24.5],[1,1,1,70,49]]){
+  const a=lightingBudget(b,[{head:h,work:w}])
+  close(a.watts,watts,0,'electrical lamp power')
+  close(a.heat,heat,1e-12,'housing heat W')
+ }
+ // Half speed at zero signal, half the lit fraction added up to 1.
+ for(const [vis,lamp,f] of [[0,0,.5],[.25,.25,.75],[0,.75,.875],[.75,1,1]])
+  close(cameraRate(vis,lamp),f,0,'stereo controller sampling rate')
+ // At rest, forced lamps each draw 15 W. The camera wakes the
+ // existing 60 W controller. The shore connection also draws 500 W
+ // to recharge a partly discharged pack, independently of auxiliaries.
+ const live={realism:{battery:true}}
+ for(const [aux,camera,offboard,docked] of [[15,false,-.015,.515],[0,true,-.06,.56],[30,true,-.09,.59]]){
+  const r={x:0,y:0,watts:60,kwh:.9,aux}
+  close(packPower(r,1,camera),offboard,1e-12,'stationary battery kW')
+  close(roverDemand(live,{...r,...dock},aux,camera),docked,1e-12,'charger and accessories kW')
+ }
+}
+{
+ const {optics,sensorBin,histogram,exposureTarget,adapt,mapLuminance,response}=await import('../src/exposure.mjs')
+ // 90° field: f = H/2.  Variance is .51² + (.00031f)², and a centred
+ // zero-magnitude image has Y = 2.01372e-11 f² / (2π variance).
+ for(const [h,v,y] of [[1000,.284125,2.82001e-6],[2000,.3562,8.99759e-6],[4000,.6445,1.98910e-5]]){
+  const lens=optics(h,90)
+  close(lens.f,h/2,1e-10,'pinhole focal length, pixels')
+  close(lens.sigma**2,v,1e-12,'sampled point image variance')
+  close(lens.peak,y,5e-11,'V=0 central luminance per steradian')
+ }
+ // 8 bins per stop, offset 30 stops. For a 3 by 1 image, x=−2/3,
+ // 0, 2/3: outer pixels weigh 1/(1+4/3)=3/7 each, centre weighs 1.
+ for(const [y,bin] of [[0,0],[2**-20,80],[1/64,192],[1,240]])
+  close(sensorBin(y),bin,0,'logarithmic meter bin')
+ const bins=histogram([80,0,0,0,192,0,0,0,240,0,0,0],3,1)
+ for(const [i,w] of [[80,3/7],[192,1],[240,3/7]])close(bins[i],w,1e-14,'centre weight')
+ // Y=1 is clipped to unit response. Bright area 3/4, 3/8, 3/16:
+ // log₂(.75/area) = 0,1,2 and 2.25 stops per doubling.
+ for(const [area,ev] of [[.75,0],[.375,2.25],[.1875,4.5],[0,21]]){
+  const b=new Float64Array(256)
+  b[0]=1-area;b[240]=area
+  close(exposureTarget(b),ev,1e-12,'area of bright surfaces controls exposure')
+ }
+ // A visible fraction 1, 1/2, 1/4 of the solar disc contributes
+ // 3/32, 3/64, 3/128. The ratios to 3/4 are 8, 16, 32.
+ const night=new Float64Array(256)
+ night[0]=1
+ for(const [disc,ev] of [[1,6.75],[.5,9],[.25,11.25],[0,21]])
+  close(exposureTarget(night,disc),ev,1e-12,'veiling glare in an otherwise black field')
+ // One time constant leaves 1/e of the initial distance to target.
+ close(adapt(0,10,2.6),6.32120559,1e-8,'dark adaptation')
+ close(adapt(10,0,.16),3.67879441,1e-8,'light adaptation')
+ close(adapt(0,10,2.6,2),8.64664717,1e-8,'twice the rate leaves e^-2')
+ // 6·2^EV, threshold factor = 10^(-.4m)·2^(-EV/3).
+ for(const [ev,limit,g,k] of [[0,0,6,1],[3,5,48,.005],[6,2.5,384,.025]]){
+  const a=response(ev,{limit,photo:false},1)
+  close(a.gain,g,0,'sensor gain')
+  close(a.knee,k,1e-14,'common shadow threshold')
+ }
+ // Photo at gain 6, x/(.78+x) at x=0,.39,.78,1.56.
+ for(const [y,out] of [[0,0],[.065,1/3],[.13,.5],[.26,2/3]])
+  close(mapLuminance(y,y,{gain:6,knee:1,eye:0}),out,1e-12,'photographic shoulder')
+ // In a uniform field the extra gain 6 is divided by 1+100Y. At
+ // Y=.01,.02,.03 we get x=.09,.16,.225. Threshold=1 => zero toe.
+ for(const [y,out] of [[.01,9/87],[.02,16/94],[.03,225/1005]])
+  close(mapLuminance(y,y,{gain:12,knee:1,eye:1}),out,1e-12,'local adaptation')
+ // At Y=.001 the shoulder contributes 6/786 and 1+100x=1.6.
+ // With Y/knee=.24, .74 and 1.24 the cubic weights are 0, 1/2, 1.
+ for(const [r,extra] of [[.24,0],[.74,.0075*37/174],[1.24,.0075*31/56]])
+  close(mapLuminance(.001,0,{gain:6,knee:.001/r,eye:1}),6/786+extra,1e-12,'common shadow toe')
+}
 console.log(n+' physics checks complete')
 await import('./reactor-physics.mjs')
 await import('./landing-physics.mjs')

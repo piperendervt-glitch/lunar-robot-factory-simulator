@@ -1,5 +1,7 @@
 import * as P from './physics.mjs'
-import {roverDemand,roverSupply} from './realism.mjs'
+import {docked,roverDemand,roverSupply} from './realism.mjs'
+import {auxiliaries} from './traverse.mjs'
+import {LAMP_WATTS,cameraRate,lightingBudget} from './lighting.mjs'
 import {sunFactor,thermalSight,mirrorBeam,trackingLight} from './solar.mjs'
 import {industryLoads,industryRates} from './industry.mjs'
 import {serviceLoads} from './services.mjs'
@@ -123,7 +125,8 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
   loads.push(l)
   return l
  }
- const base=load('base','base',PLANT.base)
+ const lamps=w.lights?.base??true
+ const base=load('base','base',PLANT.base-(lamps?0:LAMP_WATTS.base/1000))
  load('heater','heater',heat)
  const industry=industryLoads(w,sun,load,base)
  serviceLoads(w,sun,load)
@@ -131,7 +134,8 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
  if(e.science)load('science','science',.05)
  const builder=w.jobs[0],moving=builder?.p>=1
  const car=Array.from({length:e.builder},(_,i)=>w.lost.includes(i)?null:load('builder'+i,'builder',moving&&builder.who===i?.3:0))
- const rovers=w.rovers.map((r,i)=>load('rover'+i,'rover',roverDemand(w,r)))
+ const accessories=w.rovers.map(r=>auxiliaries(w,r))
+ const rovers=w.rovers.map((r,i)=>load('rover'+i,'rover',roverDemand(w,r,accessories[i].aux,i===w.camera)))
  const ready=!!(e.parts&&n.belt&&n.coil&&n.fab&&(!w.free||w.assembly)&&roverSlots(w)>=0&&w.rovers.length<9)
  const making=ready&&w.progress<1&&(w.progress>0||w.feed>=PLANT.kit-1e-6&&w.spares>=ROVER.mass-PLANT.kit)
  const lineParts=kits.map(k=>units.filter(u=>u.c.k===k).map(({id})=>load(id,k,0)))
@@ -195,8 +199,22 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
  const outputRates=industryRates(w,base,industry,cool)
  // Irradiated control electronics lose useful work at the same draw.
  outputRates.compute*=compute;outputRates.income*=compute
+ // The circuit runs lamps and camera in the same powered part of each
+ // tick. Average optical power includes duty cycle, sampling rate within
+ // that window sees the instantaneous light. Count shedding only once.
+ const lights=lightingBudget(lamps?base.fraction:0,rovers.map((l,i)=>{
+  // An off-grid collector without commands retains its job, but only
+  // explicitly selected lamps and an observing camera draw from its pack.
+  const r=w.rovers[i]
+  const standby=!!(w.realism?.battery&&!i&&w.aiAuto&&!outputRates.ai&&!docked(r))
+  const a=standby?auxiliaries(w,{lights:r.lights}):accessories[i]
+  const supply=w.tip?0:roverSupply(w,r,l,a.aux,i===w.camera,standby)
+  const head=a.head*supply,work=a.work*supply
+  return {head,work,supply,standby,aux:a.aux,speed:cameraRate(a.vis,a.tool?a.work:a.head)}
+ }))
  return {rejection:capacity,gen,cap,ready,fission,sieve:(used.sieve||0)+(used.mill||0),
   ...outputRates,rackDraw:used.rack||0,lineKw:lineKw*cores,cool,draw,grid,loads,
-  builder:moving?car[builder.who].fraction*cores:1,rovers:rovers.map((l,i)=>roverSupply(w,w.rovers[i],l)*(!i&&w.aiAuto?compute:1)),
+  lights,camera:lights.rovers[w.camera]?.supply||0,
+  builder:moving?car[builder.who].fraction*cores:1,rovers:lights.rovers.map((a,i)=>a.supply*a.speed*(!i&&w.aiAuto?compute:1)),
   film,blocks,saved,tracking,received,direct,print:direct+output(furnace)}
 }

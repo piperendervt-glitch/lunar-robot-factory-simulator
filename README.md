@@ -50,15 +50,21 @@ Under **Build → Equipment**, place a **Solar furnace mirror** with clear lines
 | Dig or return | E or the highlighted action |
 | Switch view | 1 Rover, 2 Base, 3 Build |
 | Orbit / range | Drag / wheel or pinch |
+| Sky & lights | V or the star button |
+| Hide the HUD for a photo | H or **Hide HUD**. Press H again or tap the view to restore it. |
 | Pick frame / sinter | Click a cell or browse with ‹ ›, then B |
 | Suggest / industry | R / F |
 | Slower / faster | `[` / `]` or select 1×, 10×, 100×, 1,000× or 10,000× |
 | Pause / settings | Space / Esc |
 | Language | J or the language button |
 
+To see the Magellanic Clouds, press **V** after landing, select **Cold trap**, then reopen **V** and choose **Zenith**. Give your eyes a few seconds to adapt. Choose **Earth** for a view toward the horizon, where terrain may block the sight line. Press **2** to return to Base.
+
+**Sky & lights** also controls adaptation speed, daylight limiting magnitude, bloom and photographic exposure. The base lights, headlights and work lamps draw real power. In shade, switching off a headlight slows driving and switching off a work lamp slows digging. With the battery setting enabled, a parked collector away from the dock draws 60 W while you use its camera and another 15 W for each lighting circuit held on. Select **Linked** to run a lamp only when its drive or tool operates in shade.
+
 At 1× everything runs in real time. The elapsed clock and countdowns always show time at 1×. Estimates before a job assume rated power. Countdown estimates change with the available power and cooling. Moving machinery can limit fast-forward speed, and the display shows when this happens. In **Settings**, choose which events return the game to 1×. If a collector gets stuck, open **Industry** to retry.
 
-Rover view shows speed, wheel slip, sinkage and drive power. Switch shadows off for lower GPU cost. The current mission is saved in this browser when local storage is available. Save format 13 records the first flight plan, realism settings, economic terms and accounts and resumes on the Moon. Existing format 13 missions keep their original rates. Saves before version 13 are ignored. Keep the same path and browser to resume. **Save & pause** before closing the tab. The simulation stops when the tab is hidden. There is no account, analytics, remote hardware connection or automatic upload.
+Rover view shows speed, wheel slip, sinkage and drive power. Switch shadows off for lower GPU cost. The current mission is saved in this browser when local storage is available. Save format 16 preserves the mission, lighting switches and selected rover camera. Older saves remain in their original storage and cannot be loaded by this version. Keep the same path and browser to resume on the Moon. **Save & pause** before closing the tab. The simulation stops when the tab is hidden. There is no account, analytics, remote hardware connection or automatic upload.
 
 ### Development
 

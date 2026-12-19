@@ -1,5 +1,6 @@
 import {SOIL,sky,terrainLight,groundTemperature} from './physics.mjs'
 import {ground,roadFactor} from './terrain.mjs'
+import {LAMP_WATTS,lampRequest,roverLampWatts} from './lighting.mjs'
 
 export const fieldLimit=620
 // A blade pass preloads the running surface. Apply the changed modulus
@@ -7,7 +8,7 @@ export const fieldLimit=620
 export function roadSoil(f){
  return f?{...SOIL,kc:SOIL.kc*(1+f),kphi:SOIL.kphi*(1+f)}:SOIL
 }
-export const coldLoad=(kelvin,vis)=>.45*Math.max(0,140-kelvin)+15*(1-vis)
+export const coldLoad=(kelvin,vis,watts=LAMP_WATTS.work*(1-vis))=>.45*Math.max(0,140-kelvin)+watts
 // The vehicle samples its thermal surroundings in 0.5 m bins, once
 // per minute when stationary. This cache is independent of frame size.
 const samples=new WeakMap()
@@ -17,16 +18,24 @@ function fieldSample(w,r){
  if(!s||s.x!==x||s.y!==y||s.time!==time||s.rev!==rev){
   const sun=skyAtMinute(time,w)
   const vis=terrainLight(sun,x,y,ground(x,y,w)+.5,w)
-  s={x,y,rev,time,vis,watts:coldLoad(groundTemperature(sun,x,y,w),vis)}
+  s={x,y,rev,time,vis,kelvin:groundTemperature(sun,x,y,w)}
   samples.set(r,s)
  }
  return s
 }
-const active=r=>r.goal||r.v||r.w||r.dig||r.grade||r.service||r.ramp||r.loading||r.waitDock
-export const auxiliaryPower=(w,r)=>active(r)?fieldSample(w,r).watts:0
-// The rendered work light uses the powered part of the lighting circuit.
-// A heater load alone must not turn on the lamp.
-export const workLight=(w,r,supply)=>active(r)&&supply>0?supply*(1-fieldSample(w,r).vis):0
+export function auxiliaries(w,r){
+ // Unloading and fitting at the intake use the fixed mechanical guides.
+ // During recharge the motors are disconnected from the field harness.
+ const tool=!!(r.dig||r.loading||r.waitDock||!r.goal&&(r.grade||r.service&&!r.recharging))
+ const drive=!tool&&!!(r.goal||r.v||r.w||r.ramp)
+ const {vis,kelvin}=tool||drive?fieldSample(w,r):{vis:1}
+ const head=lampRequest(r.lights?.head??'linked',drive,vis)
+ const work=lampRequest(r.lights?.work??'linked',tool,vis)
+ const watts=roverLampWatts(head,work)
+ return {head,work,vis,tool,aux:tool||drive?coldLoad(kelvin,vis,watts):watts}
+}
+export const auxiliaryPower=(w,r)=>auxiliaries(w,r).aux
+export const workLight=(w,r,supply)=>auxiliaries(w,r).work*supply
 const skyAtMinute=(t,w)=>sky(t*60,undefined,w)
 
 // Sparse half-metre grid. Octile distance to the destination avoids

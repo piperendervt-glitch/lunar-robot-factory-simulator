@@ -1,26 +1,26 @@
 // Renderer. Draws the simulation state and decides nothing. Light comes from where the world layer
 // puts the Sun and Earth: one hard directional source, sunlit ground as the only fill, a black sky.
 import * as T from 'three'
-import {EffectComposer} from 'three/examples/jsm/postprocessing/EffectComposer.js'
-import {RenderPass} from 'three/examples/jsm/postprocessing/RenderPass.js'
-import {UnrealBloomPass} from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
-import {ShaderPass} from 'three/examples/jsm/postprocessing/ShaderPass.js'
-import {OutputPass} from 'three/examples/jsm/postprocessing/OutputPass.js'
+import {SENSOR} from './exposure.mjs'
+import {sensor} from './sensor.mjs'
+import {starField,flightMatrix} from './star-view.mjs'
+import {skyMatrix} from './stars.mjs'
+import {ICE_BASIN} from './terrain.mjs'
 import {geometry,box as B,cyl as C,mix} from './mesh.mjs'
 import * as H from './hardware.mjs'
 import {ground,terrainDelta,terrainNodes,clamp,cell,G,track,HOME,BAY,ROVER,PLANT,freightBatch,dirs} from './sim.mjs'
-import {workLight} from './traverse.mjs'
+import {lampIntensity} from './lighting.mjs'
 import {SCALE,pressureNodes,inField} from './terrain.mjs'
 import {ejectaSample} from './impact.mjs'
 import {pack,scoopAt,boomAt} from './assemblies.mjs'
 import {surfaces} from './surface.mjs'
 import {stain,DESCENT_JETS,trailingAxle,onGarageFloor,supplyRing,scour,EJECTA} from './deposition.mjs'
-import {terrainLight,EARTH_DIR,SUN_RADIUS,SOIL,RAIL,terminal,SUPPLY,supplyHeight,panel} from './physics.mjs'
+import {terrainLight,horizon,EARTH_DIR,SOLAR,SOIL,RAIL,terminal,SUPPLY,supplyHeight,panel} from './physics.mjs'
 import {SERVICE} from './services.mjs'
 import {reactorView} from './reactor-view.mjs'
 import {portView} from './service-view.mjs'
 import {flightView,approachCamera} from './flight-view.mjs'
-import {distantEarth} from './planets.mjs'
+import {distantEarth,surfaceSky} from './planets.mjs'
 import {jets} from './launcher.mjs'
 import {RECEIVER,mirrorBeam,filmOffset} from './solar.mjs'
 import {unroll,rates} from './power.mjs'
@@ -57,7 +57,7 @@ function glowTexture(){
 // keeps wheels, terrain and the camera from changing the grain trajectories.
 function impactView(scene,map){
  const light=new T.PointLight(0xffbd76,0)
- const flare=(r,g,b)=>new T.Sprite(new T.SpriteMaterial({map,color:new T.Color(r,g,b),
+ const flare=(r,g,b)=>new T.Sprite(new T.SpriteMaterial({map,color:new T.Color(r,g,b).multiplyScalar(SENSOR/6),
   transparent:true,depthWrite:false,blending:T.AdditiveBlending}))
  const core=flare(16,12,8),glare=flare(1.8,.87,.34)
  scene.add(light,core,glare)
@@ -107,9 +107,9 @@ function impactView(scene,map){
   // actual bowl and rim. No wind, buoyancy or wall-clock fading.
   age.value=dt;curtain.visible=dt>0
   const flash=h.mass/2300*(h.speed/2500)**2*Math.exp(-dt/.055)
-  material.color.setScalar(illumination+flash*3)
+  material.color.setScalar(illumination+flash*3*SENSOR/6)
   if(flash<.002)return
-  light.intensity=1700*flash;light.distance=3*h.radius
+  light.intensity=1700*flash*SENSOR/6;light.distance=3*h.radius
   loc(light,h.x,h.y,h.z+.2*h.radius)
   for(const o of [core,glare]){
    o.visible=true;o.material.opacity=flash
@@ -298,29 +298,21 @@ function landscape(s,rnd){
   a.rotation.set(noise()*.45,noise()*.3,j*1.63);a.scale.set(r*(.7+rnd()),r,r*(.45+rnd()*.7));a.updateMatrix()
   rocks.setMatrixAt(j,a.matrix);let c=.1+rnd()*.12;rocks.setColorAt(j,new T.Color(c*1.02,c,c*.95))
  }
- let pos=[]
- for(let i=0;i<2500;i++){let a=rnd()*pi*2,t=Math.asin(rnd());pos.push(160*Math.sin(a)*Math.cos(t),160*Math.cos(a)*Math.cos(t),160*Math.sin(t))}
- const stars=put(new T.Points(new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(pos,3)),new T.PointsMaterial({color:0xb9c4d0,opacity:0,transparent:true,size:1.1,sizeAttenuation:false,depthWrite:false})))
- // Apparent direction is updated with libration at each draw.
- const earth=distantEarth(150*Math.tan(.95*pi/180))
- put(earth,EARTH_DIR[0]*150,EARTH_DIR[1]*150,EARTH_DIR[2]*150)
- return {terrain,earth,rocks,stars,reshape}
+ // Behind the terrain. Its centre follows the camera without parallax.
+ const earth=distantEarth(1000*Math.tan(.95*pi/180))
+ put(earth)
+ return {terrain,earth,rocks,reshape}
 }
-// Grain that grows with sensor gain, and a little lens falloff.
-const Film={uniforms:{tDiffuse:{value:null},uTime:{value:0},uGrain:{value:.012}},
- vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
- fragmentShader:`uniform sampler2D tDiffuse;uniform float uTime,uGrain;varying vec2 vUv;
- float h(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
- void main(){vec4 c=texture2D(tDiffuse,vUv);vec2 d=vUv-.5;
- c.rgb*=1.-.34*dot(d,d);c.rgb+=(h(gl_FragCoord.xy+fract(uTime)*311.)-.5)*uGrain;gl_FragColor=c;}`}
 export function view(canvas){
  let seed=554;const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
  let renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false})
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
  renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1
- const scene=new T.Scene(),cam=new T.PerspectiveCamera(37,1,.047,264)
+ const scene=new T.Scene(),cam=new T.PerspectiveCamera(37,1,.047,1400)
  cam.up.set(0,0,1);scene.background=new T.Color(0)
- const {terrain,earth,rocks,stars,reshape}=landscape(scene,rnd)
+ const {terrain,earth,rocks,reshape}=landscape(scene,rnd)
+ const stars=starField(),sky=surfaceSky(stars.sky),detector=sensor(renderer)
+ scene.add(sky.mesh)
  // What polished metal sees: bright ground below, nothing above.
  {const env=new T.Scene();env.add(new T.Mesh(new T.SphereGeometry(5,32,16),new T.ShaderMaterial({side:T.BackSide,
   vertexShader:'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
@@ -337,9 +329,6 @@ export function view(canvas){
  const glowMap=glowTexture(),halos=[]
  const impact=impactView(scene,glowMap)
  const halo=(color,size,gain=1)=>{let s=new T.Sprite(new T.SpriteMaterial({map:glowMap,color,transparent:true,blending:T.AdditiveBlending,depthWrite:false}));s.scale.setScalar(size);halos.push([s,gain]);return s}
- const disc=new T.Mesh(new T.CircleGeometry(150*Math.tan(SUN_RADIUS),40),new T.MeshBasicMaterial({color:new T.Color(60,57,50),fog:false}))
- const glare=new T.Sprite(new T.SpriteMaterial({map:glowMap,color:0xfff2dc,transparent:true,blending:T.AdditiveBlending,depthWrite:false,opacity:.5}));glare.scale.setScalar(26)
- scene.add(disc,glare)
  const uGlow={value:1}
  const layer=new T.Plane(V(0,0,-1),0)
  renderer.localClippingEnabled=true
@@ -353,13 +342,14 @@ export function view(canvas){
  const {hull,legs,garage,shutter,noseDeck,hopper,bed}=base.parts
  let decal=add(base,label('L U N A R     /     0 1',103),-4.83,-1.492,1.642)
  decal.rotation.x=pi/2;decal.scale.set(.9,1.15,1)
- // Lamps on the lander. Too weak to matter in sunlight, the only local light at night.
+ // 30% radiant efficiency, a circular cone per beam and inverse-square falloff.
+ const output=(key,angle)=>SENSOR*lampIntensity(key,angle)/SOLAR
  const work=add(base,new T.PointLight(0x7ceeff,0,4,2),-2.31,-.1,2.05)
  const flood=add(base,new T.SpotLight(0xfff0dc,0,26,.95,.55,2),-3.45,-1.51,2.8)
  add(base,flood.target,-1.6,-6.5,0);flood.castShadow=true;flood.shadow.mapSize.set(1024,1024);flood.shadow.bias=-.0004
  Object.assign(flood.shadow.camera,{near:.5,far:26})
  const mast=add(noseDeck,new T.PointLight(0xfff0dc,0,15,2),0,-1.38,1.08)
- add(base,halo(0xfff0dc,.5,.7),-3.45,-1.51,2.8)
+ const floodGlow=add(base,halo(0xfff0dc,.5,.7),-3.45,-1.51,2.8)
  const mastGlow=add(noseDeck,halo(0xfff0dc,.34,.7),0,-1.34,1.02)
  const bellyJets=jets(base,DESCENT_JETS,.16,.176,3.8,true,.16)
  function fire(parent,x,y,z){
@@ -567,7 +557,7 @@ export function view(canvas){
    discard(cache.get(id));cache.delete(id)
   }
  }
- add(hopper,halo(0x46edff,.6),-2.7,-1.84,1.08)
+ const intakeGlow=add(hopper,halo(0x46edff,.16),-2.7,-1.84,1.08)
  const workers=[0,1].map(i=>add(base,assembly('builder',i)))
  const stopped=add(base,new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(.69,.93,.3)),new T.LineBasicMaterial({color:0xff581f,depthTest:false,transparent:true,opacity:.95})))
  const spark=add(base,halo(0xfff0c8,.9,4))
@@ -637,7 +627,7 @@ export function view(canvas){
  const highlight=add(base,new T.LineSegments(new T.EdgesGeometry(tileGeom),new T.LineBasicMaterial({color:0xffc554,depthTest:false,transparent:true,opacity:.98})))
  const ghost=add(base,new T.Mesh(tileGeom,new T.MeshBasicMaterial({color:0x51ffd6,opacity:.135,transparent:true,depthWrite:false})))
  const preview=add(base,new T.Mesh(new T.BufferGeometry(),new T.MeshStandardMaterial({
-  color:0x51ffd6,opacity:.59,transparent:true,side:T.DoubleSide,roughness:.84,emissiveIntensity:.19})))
+  color:0x51ffd6,opacity:.59,transparent:true,side:T.DoubleSide,roughness:.84,emissiveIntensity:.19*SENSOR/6})))
  const previewTie=add(preview,new T.Mesh(new T.BufferGeometry(),new T.MeshBasicMaterial({color:0xffb43f})))
  const outline=add(ghost,new T.LineSegments(new T.EdgesGeometry(tileGeom),new T.LineBasicMaterial({color:0x73ffe7,transparent:true,opacity:.92})))
  const fleet=[],stakes=new Map(),picks=new Map(),pickGeom=new T.CircleGeometry(.95,16)
@@ -645,6 +635,8 @@ export function view(canvas){
  boundary.setAttribute('position',edgePoints)
  const gradeOutline=add(scene,new T.LineLoop(boundary,new T.LineBasicMaterial({color:0x67f6fc})))
  gradeOutline.frustumCulled=false
+ // Unlit guides and overlays were authored at the reference daylight gain.
+ for(const guide of [stopped,highlight,reading,previewTie,gradeOutline,rays])guide.material.color.multiplyScalar(SENSOR/6)
  // Keep one rig per landing site. The original painted supply pods sit
  // outboard of the pallet, leaving the northbound egress lane unobstructed.
  const landers=[]
@@ -786,16 +778,13 @@ export function view(canvas){
   grains.visible=!!grains.count
   if(grains.visible)grains.instanceMatrix.needsUpdate=true
  }
- const composer=new EffectComposer(renderer,new T.WebGLRenderTarget(4,4,{type:T.HalfFloatType,samples:4}))
- const bloom=new UnrealBloomPass(new T.Vector2(4,4),.18,.5,1.4),film=new ShaderPass(Film)
- const pass=new RenderPass(scene,cam)
- composer.addPass(pass);composer.addPass(bloom);composer.addPass(new OutputPass());composer.addPass(film)
  let flight
- function expose(world,camera,dt){
-  if(Q)renderer.render(world,camera)
-  else{pass.scene=world;pass.camera=camera;composer.render(dt)}
+ function expose(world,camera,light,rotation,dt,u){
+  const peak=stars.draw(renderer,camera,rotation)
+  const result=detector.draw(world,camera,light,peak,dt,u,__QA__&&u.manual)
+  if(__QA__)u.exposure=result
  }
- let prev='',W=0,Ht=0,Q,cameraPos=null,aim=null,expo=10,lastT=-1,lastIntro=0,clockT=0
+ let prev='',W=0,Ht=0,Q,cameraPos=null,aim=null,lastT=-1,lastIntro=0
  let ray=new T.Raycaster()
  const project=vec=>{let v=vec.clone().project(cam);return [(v.x+1)*W/2,(1-v.y)*Ht/2,v.z<1&&v.z>-1]}
  const post=(x,y,z)=>project(base.localToWorld(V(x,y,z)))
@@ -805,7 +794,7 @@ export function view(canvas){
   enable.value.set(__QA__&&u.ao===false?0:1,__QA__&&u.dust===false?0:1,smooth((t-4.01)/1.46))
   const road=(x,y)=>ground(x,y,w)
   const patch=u.grade||w.rovers[0]?.grade
-  gradeOutline.visible=!!patch&&land
+  gradeOutline.visible=!!patch&&land&&!u.clean
   if(gradeOutline.visible){
    const {x,y,width,height}=patch
    const corners=[[-1,-1],[1,-1],[1,1],[-1,1]]
@@ -818,33 +807,27 @@ export function view(canvas){
   if(W!==innerWidth||Ht!==innerHeight||Q!==u.lite){
    W=innerWidth;Ht=innerHeight;Q=u.lite
    const ratio=Q?.73:Math.min(1.8,devicePixelRatio,Math.sqrt(2800000/(W*Ht)))
-   renderer.setPixelRatio(ratio);renderer.setSize(W,Ht,false);composer.setPixelRatio(ratio);composer.setSize(W,Ht)
+   renderer.setPixelRatio(ratio);renderer.setSize(W,Ht,false)
    cam.aspect=aspect;renderer.shadowMap.enabled=!Q
    rocks.visible=!Q;metal.needsUpdate=soil.needsUpdate=true;terrain.material.needsUpdate=rocks.material.needsUpdate=true
   }
-  // Direct light keeps the Sun / Earth ratio. Fill approximates camera shadow recovery.
-  const s=w.sun,up=clamp(s.z),day=s.vis*(.5+.5*up)
-  const exposure=3.15/(day+1.19e-4*s.earth+4e-4)
-  if(lastT<0||clock<lastT||u.snap)expo=exposure
-  else expo+=(exposure-expo)*(1-Math.exp(-dt*1.6))
+  // Fixed units throughout the HDR scene. The meter never controls a source.
+  const s=w.sun,up=clamp(s.z),direction=V(s.x,s.y,s.z)
   sun.target.position.set(-1,-2-(approaching?f.downrange:0),approaching?f.altitude-terminal(0).altitude:0)
-  sun.intensity=s.vis*expo;sun.position.set(s.x*60,s.y*60,s.z*60).add(sun.target.position);sun.castShadow=s.vis>0
-  bounce.intensity=s.vis*up*SOIL.albedo*expo;scatter.intensity=.088*s.vis*expo
-  shine.position.set(...s.earthDir)
-  shine.intensity=s.earthVis?1.19e-4*s.earth*expo:0
-  scene.environmentIntensity=Math.min(2.5,(s.vis*(up+.12)*SOIL.albedo/pi+2e-5*s.earth)*expo+.0004*expo)
-  const powered=!land||w.gen>0||w.store>0
-  const lamp=powered?1.6e-3*expo:0,bus=w.tip?0:lamp
-  flood.intensity=bus*2;mast.intensity=bus*.5;uGlow.value=powered?clamp(expo*.01,.05,2.4):0
-  for(const [h,gain] of halos)h.material.opacity=powered?clamp(expo*.0015*gain,.02,1):0
-  stars.material.opacity=.85*clamp((expo-500)/5000)
-  earth.material.uniforms.uSun.value.set(s.x,s.y,s.z);earth.material.uniforms.uGain.value=Math.min(expo,90)*.3
+  sun.position.copy(direction).multiplyScalar(60).add(sun.target.position)
+  const busState=rates(w),lights=busState.lights
+  const basePower=land?lights.base:0
+  const bus=output('base',flood.angle)*basePower
+  flood.intensity=bus*(w.equipment.rails?.8:1)
+  mast.intensity=output('base')*basePower*.2
+  uGlow.value=0
+  for(const [h,gain] of halos)h.material.opacity=gain*SENSOR*.01
+  intakeGlow.material.opacity=basePower*SENSOR*.001
+  floodGlow.material.opacity=mastGlow.material.opacity=basePower*SENSOR*.012
+  earth.material.uniforms.uSun.value.copy(direction)
+  earth.material.uniforms.uGain.value=SENSOR*.3
   earth.material.uniforms.uLite.value=Q
   earth.rotation.y=w.t/86164*2*pi
-  disc.visible=glare.visible=s.vis>0&&s.z>-.03
-  disc.position.set(s.x,s.y,s.z).multiplyScalar(150).add(cam.position);disc.lookAt(cam.position)
-  glare.position.copy(disc.position);glare.material.opacity=.42*s.vis
-  film.uniforms.uTime.value=f?.time??(clockT+=dt);film.uniforms.uGrain.value=.01+.035*clamp(expo/9000)
   // Horizontal terminal descent. The four belly bells stay parallel to Z.
   // Each ramp moves a rigid assembly, including when scrubbing the film in QA.
   const ramp=(a,b)=>smooth((t-a)/(b-a)),height=space?0:f?.altitude??terminal(t).altitude
@@ -902,13 +885,14 @@ export function view(canvas){
   syncParts(fallen,scene,w.debris,false)
   deployFilm(j)
   const incident=mirrors(w)
+  if(u.clean)rays.visible=false
   // Arrays face the Sun while any of the disc is up, then park flat.
   const n=!w.tip?V(s.x,s.y,s.z).normalize().applyQuaternion(base.quaternion.clone().invert()):V(0,0,1)
   for(const o of equipment.values())if(o.wing)faceNormal(o.wing,n)
   shipEquipment(w,n,ramp)
   let sel=cell(w,u.sel)||w.cells[0]
   preview.visible=false
-  highlight.visible=ghost.visible=land&&!w.tip&&u.mode==='build'&&!!sel
+  highlight.visible=ghost.visible=land&&!u.clean&&!w.tip&&u.mode==='build'&&!!sel
   reading.visible=highlight.visible&&sel.k==='block'&&Number.isFinite(sel.kelvin)
   if(reading.visible){
    loc(reading,sel.x+(sel.slide?.x||0),sel.y+(sel.slide?.y||0),sel.z+.38)
@@ -950,6 +934,8 @@ export function view(canvas){
      preview.material.color.copy(ghost.material.color)
      preview.material.emissive.copy(ghost.material.color)
     }
+    ghost.material.color.multiplyScalar(SENSOR/6)
+    outline.material.color.multiplyScalar(SENSOR/6)
    }
   }
   const BED=1.376
@@ -961,7 +947,7 @@ export function view(canvas){
   material.visible=layerFraction>0
   work.color.setHex(incident?0xffbe65:0x7ceeff)
   work.position.set(...(incident?RECEIVER:[-2.31,-.1,2.05]))
-  work.intensity=(spark.visible?3+Math.sin(clock*30):1)*bus+incident
+  work.intensity=SENSOR*((spark.visible?(3+Math.sin(clock*30))*.0016:0)+incident/6)
   if(print){
    setup(material,print,true)
    const top=print.k==='solar'?1.94:print.k==='block'?.3:print.k==='mirror'?.25:print.k?.78:print.h+(print.shape?.028:.018)
@@ -1066,7 +1052,7 @@ export function view(canvas){
      }else if(j.phase!=='back'||!j.fixed)toolAt(j,p,progress.drive,progress.tighten,leave,travel)
     }
     if(j.stuck){
-     stopped.visible=true;stopped.rotation.copy(o.rotation)
+     stopped.visible=!u.clean;stopped.rotation.copy(o.rotation)
      loc(stopped,v[0],v[1],v[2]+.15)
     }
    }else if(job&&(job===j||j.phase==='back')){
@@ -1095,10 +1081,14 @@ export function view(canvas){
    let heap=add(o,new T.Mesh(heapGeom,soil),-.25,0,.6);heap.castShadow=heap.receiveShadow=true
    const crate=mesh(o,cargo,-.25,0,.7)
    caseScale(crate)
-   add(o,halo(0xdff3ff,.5,.8),.613,-.23,.42)
-   let beam=null
-   if(!fleet.length){beam=add(o,new T.SpotLight(0xeaf4ff,0,12,.6,.7,2),.6,0,.48);add(o,beam.target,3.2,0,-.1)}
-   fleet.push({o,wheels,heap,crate,tool,beam})
+   const lenses=[-1,1].map(sign=>add(o,halo(0xdff3ff,.16),.615,.23*sign,.42))
+   const beam=add(o,new T.SpotLight(0xeaf4ff,0,15,.57,.48,2),.615,0,.42)
+   add(o,beam.target,3.2,0,-.1)
+   const task=add(o,new T.SpotLight(0xffefce,0,8,.79,.48,2),.38,.35,1.18)
+   add(o,task.target,1.35,0,0)
+   add(o,new T.Mesh(new T.BoxGeometry(.035,.076,.042),soil),.362,.35,1.16)
+   const taskGlow=add(o,halo(0xffefce,.13),.38,.35,1.16)
+   fleet.push({o,wheels,heap,crate,tool,beam,lenses,task,taskGlow})
   }
   fleet.forEach((f,i)=>{
    const {o,wheels,heap,crate,tool,beam}=f
@@ -1144,7 +1134,11 @@ export function view(canvas){
     heap.scale.set(.75+.25*k,.9,k)
     heap.position.x=-.25+.066*(1-k)
    }
-   if(beam)beam.intensity=land&&r.aux&&!w.tip?5.2*workLight(w,r,rates(w).rovers[i]):0
+   const {head,work}=land?lights.rovers[i]:{head:0,work:0}
+   beam.intensity=output('head',beam.angle)*head
+   f.task.intensity=output('work',f.task.angle)*work
+   for(const lens of f.lenses)lens.material.opacity=head*SENSOR*.02
+   f.taskGlow.material.opacity=work*SENSOR*.02
    const pushing=r.grade?.phase==='push',bladeX=x+hx*.88+hy*.11,bladeY=y+hy*.88-hx*.11
    const stroke=r.dig&&r.stroke!=null
    const serving=r.service==='reactor'?!r.goal&&w.fission?.work?.progress>0:r.service&&w.port.work?.phase==='arm'
@@ -1256,10 +1250,11 @@ export function view(canvas){
   // collector, rides the adapter. Keep its local coordinates for deployment.
   const payload=(space||approaching)&&(w.rovers.length?[base,fleet[0].o]:[base])
   if(space){
-   flight??=flightView(scene.environment)
+   flight??=flightView(scene.environment,stars.sky)
    flight.pose(f,aspect,Q)
    flight.payload.add(...payload)
-   expose(flight.scene,flight.camera,dt)
+   const ray=V(...f.sunlight)
+   expose(flight.scene,flight.camera,ray,flightMatrix(ray,V(...f.lunarAxis)),dt,u)
    scene.add(...payload)
    return
   }
@@ -1286,9 +1281,7 @@ export function view(canvas){
    }
    dustG.attributes.position.needsUpdate=true
   }
-  dust.material.color.setScalar(clamp(.08+sun.intensity*.05+lamp*8))
   const latest=land&&w.impacts?.at(-1)
-  impact(latest,w.t,.015+sun.intensity*.115+shine.intensity*.16)
   const r=w.rovers[0],m=u.mode,build=m==='build'
   let a=u.az,b=u.alt,dist=u.dist
   let goal=base.localToWorld(V(-3.44,-1.42,2.48))
@@ -1311,6 +1304,10 @@ export function view(canvas){
   if(u.outpost)goal=V(u.outpost.x,u.outpost.y,road(u.outpost.x,u.outpost.y)+.75)
   if(__QA__&&u.focus)goal=V(...u.focus)
   if(land){
+   if(u.observe==='ice')goal=V(ICE_BASIN.x,ICE_BASIN.y,road(ICE_BASIN.x,ICE_BASIN.y)+.65)
+   if(u.observe==='rim')goal=V(8,-7,road(8,-7)+1.4)
+   if(u.observe==='rover'&&fleet[w.camera])goal=fleet[w.camera].o.localToWorld(V(.243,.35,1.125))
+   if(u.observe==='mast'&&science)goal=science.localToWorld(V(0,0,.522))
    sun.position.sub(sun.target.position).add(goal)
    sun.target.position.copy(goal)
   }
@@ -1337,41 +1334,60 @@ export function view(canvas){
   }
   // Keep both ends of the horizontal ship in frame on a narrow screen.
   if(!land)dist=Math.max(dist,(7.56-1.36*ramp(5.45,9))/(aspect*Math.tan(cam.fov*pi/360)))
-  let eye=goal.clone().addScaledVector(V(Math.sin(a)*Math.cos(b),-Math.cos(a)*Math.cos(b),Math.sin(b)),dist)
+  // At the horizon stop lowering the orbit. Pitch about the eye from
+  // there on, so even the zenith never requires a camera underground.
+  const fixed=land&&u.observe
+  const forward=V(-Math.sin(a)*Math.cos(b),Math.cos(a)*Math.cos(b),-Math.sin(b))
+  const orbit=land?Math.max(0,b):b
+  let eye=goal.clone().addScaledVector(V(Math.sin(a)*Math.cos(orbit),-Math.cos(a)*Math.cos(orbit),Math.sin(orbit)),dist)
+  if(fixed){
+   eye.copy(goal)
+   if(u.observe==='rover'||u.observe==='mast')eye.addScaledVector(forward,.17)
+   cam.fov=u.fov
+   offsetX=offsetY=0
+  }
   eye.z=Math.max(eye.z,road(eye.x,eye.y)+.5)
-  if(!cameraPos||u.snap){cameraPos=eye;aim=goal;u.snap=false}
-  else{let amt=land?1-Math.exp(-dt*6.5):1;cameraPos.lerp(eye,amt);aim.lerp(goal,amt)}
-  cam.position.copy(cameraPos);cam.lookAt(aim)
+  const target=fixed||land&&b<0?eye.clone().addScaledVector(forward,dist):goal
+  if(!cameraPos||u.snap||fixed){cameraPos=eye;aim=target;u.snap=false}
+  else{let amt=land?1-Math.exp(-dt*6.5):1;cameraPos.lerp(eye,amt);aim.lerp(target,amt)}
+  cam.position.copy(cameraPos)
+  if(land)cam.position.z=Math.max(cam.position.z,road(cam.position.x,cam.position.y)+.5)
+  cam.up.set(0,0,1)
+  if(land&&b<0)cam.up.set(-Math.sin(a)*Math.sin(b),Math.cos(a)*Math.sin(b),Math.cos(b))
+  cam.lookAt(aim)
   reshape(w,land?goal:{x:0,y:0})
+  let light=s.vis,high=s.vis,earthlit=s.earthVis
   if(land){
-   const far=Math.hypot(goal.x,goal.y)>24
-   const light=terrainLight(s,goal.x,goal.y,Math.max(road(goal.x,goal.y)+.5,goal.z),w)
-   // A shadowed floor need not black out the rim or an elevated mast.
-   // Trace the upper horizon for incoming light and let the local shadow
-   // map mask the bowl, frames and vehicles at their actual heights.
-   const high=light===1?1:terrainLight(s,goal.x,goal.y,road(goal.x,goal.y)+5,w)
-   const field=far?34:17,camSun=sun.shadow.camera
+   const z=road(goal.x,goal.y)+.5
+   light=terrainLight(s,goal.x,goal.y,z,w)
+   high=light===1?1:terrainLight(s,goal.x,goal.y,z+4.5,w)
+   earthlit=s.earthEl>horizon(goal.x,goal.y,z,Math.atan2(s.earthDir[0],s.earthDir[1]),w)
+   const field=Math.hypot(goal.x,goal.y)>24?34:17,camSun=sun.shadow.camera
    if(field!==camSun.right){
     Object.assign(camSun,{left:-field,right:field,bottom:-field,top:field})
     camSun.updateProjectionMatrix()
    }
-   sun.intensity=Math.min(7,expo)*high
-   sun.castShadow=high>0
-   scatter.color.setHex(light?0xfff3e6:0xa6c6e5)
-   if(far||high>light){
-    scatter.intensity=light?.47:1.08
-    scene.environmentIntensity=light?.085:.29
-   }
-   const sight=terrainLight(s,cam.position.x,cam.position.y,cam.position.z,w)
-   disc.visible=glare.visible=sight>0
-   disc.position.set(s.x,s.y,s.z).multiplyScalar(150).add(cam.position);disc.lookAt(cam.position)
-   glare.position.copy(disc.position);glare.material.opacity=.28*sight
-   earth.position.set(...s.earthDir).multiplyScalar(150).add(cam.position)
-   stars.position.copy(cam.position)
   }
+  sun.intensity=SENSOR*(Q?light:high)
+  sun.castShadow=high>0
+  bounce.intensity=SENSOR*light*up*SOIL.albedo
+  const earthshine=earthlit?1.19e-4*s.earth:0
+  shine.position.set(...s.earthDir)
+  shine.intensity=SENSOR*earthshine
+  // No constant fill in the cold trap. Only reflected light and powered lamps.
+  scatter.intensity=SENSOR*(.088*light+.055*earthshine)
+  scene.environmentIntensity=SENSOR*(light*(up+.12)*SOIL.albedo/pi+.17*earthshine)
+  dust.material.color.setScalar(.05*sun.intensity+.16*shine.intensity+bus*.04)
+  impact(latest,w.t,.115*sun.intensity+.16*shine.intensity)
+  earth.position.set(...s.earthDir).multiplyScalar(1000).add(cam.position)
   cam.setViewOffset(W,Ht,offsetX,offsetY,W,Ht)
   cam.updateProjectionMatrix()
-  expose(scene,cam,dt)
+  const sight=terrainLight(s,cam.position.x,cam.position.y,cam.position.z,w)
+  sky.update(cam,direction,Q,sight)
+  u.offline=!!fixed&&(u.observe==='rover'?!busState.camera:u.observe==='mast'&&
+   (w.tip||w.opticsDamage>=1||!busState.loads.some(l=>l.id==='science'&&l.fraction===1)))
+  if(u.offline)renderer.clear()
+  else expose(scene,cam,direction,new T.Matrix3().set(...skyMatrix(clock)),dt,u)
   return {project,post,ground:(x,y,h)=>project(V(x,y,road(x,y)+h)),r:r?project(fleet[0].o.localToWorld(V(0,0,1.44))):[0,0,false]}
  }
  let pictures

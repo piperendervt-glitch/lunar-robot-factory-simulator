@@ -1595,4 +1595,212 @@ function coating(kind,owner,points,options){
  advanceTicks(w,120,[-1,0])
  ok(clearance()>2,'a parked vehicle stops a manual approach and leaves room to drive away')
 }
+{
+ const {packCatalogue,catalogue,skyMatrix,SIDEREAL_MONTH}=await import('../src/stars.mjs')
+ const {LMC,SMC}=await import('../src/galaxy.mjs')
+ const {Matrix3}=await import('three')
+ const source=read(new URL('../tools/stars/bsc5.dat',import.meta.url),'ascii')
+ const packed=Buffer.from(packCatalogue(source)).toString('base64'),stars=catalogue(packed)
+ const v=stars.map(s=>s.mag)
+ ok(stars.length===9096&&packed.length===97024&&Math.min(...v)===-1.46&&Math.max(...v)===7.96,
+  'Yale BSC5 keeps all 9096 measured V entries, including faint companions, in 97024 base64 bytes')
+ assert.throws(()=>packCatalogue(''),/bsc5.dat/)
+ const neutral=stars.filter(s=>s.bv===null)
+ ok(neutral.length===310&&neutral.every(s=>s.rgb.every(x=>x===1))&&
+  stars.every(s=>Math.abs(Math.hypot(...s.dir)-1)<1e-12&&s.rgb.every(x=>x>0&&Number.isFinite(x))),
+  'all BSC directions and colours valid, blank B−V neutral')
+ const hr=source.split(/\r?\n/).filter(line=>line.slice(102,107).trim()).map(line=>Number(line.slice(0,4)))
+ const rad=Math.PI/180
+ for(const [id,h,m,s,d,a,b,V,bv] of [
+  [2491,6,45,8.9,-16,42,58,-1.46,0],[2326,6,23,57.1,-52,41,45,-.72,.15],
+  [4730,12,26,35.9,-63,5,57,1.33,-.24],[5459,14,39,35.9,-60,50,7,-.01,.71]
+ ]){
+  const star=stars[hr.indexOf(id)]
+  ok(Math.abs(star.ra/rad-15*(h+m/60+s/3600))<1e-9&&Math.abs(star.dec/rad-(d-a/60-b/3600))<1e-9&&
+   star.mag===V&&star.bv===bv,'HR '+id+' J2000 position, V and B−V survive packing')
+ }
+ const local=(t,dir)=>new Vector3(...dir).applyMatrix3(new Matrix3().set(...skyMatrix(t)))
+ const eps=23.4393*rad
+ for(let k=0;k<8;k++){
+  const t=k*P.MOON.year/8,a=(45*k-90)*rad,{x,y,z}=P.sky(t)
+  const sun=[Math.cos(a),Math.sin(a)*Math.cos(eps),Math.sin(a)*Math.sin(eps)]
+  assert.ok(local(t,sun).angleTo(new Vector3(x,y,z))<.01*rad)
+ }
+ ok(true,'seasonal Sun follows J2000 ecliptic to 0.01 degrees at eight orbital phases')
+ const {flightFrame}=await import('../src/opening.mjs')
+ const {flightMatrix}=await import('../src/star-view.mjs')
+ for(const t of [0,46.5,75.99]){
+  const f=flightFrame(t),sun=new Vector3(...f.sunlight),pole=new Vector3(...f.lunarAxis)
+  const m=flightMatrix(sun,pole),tilt=eps-P.MOON.tilt
+  assert.ok(new Vector3(0,-Math.cos(eps),-Math.sin(eps)).applyMatrix3(m).distanceTo(sun)<1e-12)
+  assert.ok(new Vector3(0,-Math.sin(tilt),Math.cos(tilt)).applyMatrix3(m).distanceTo(pole)<1e-12)
+ }
+ ok(true,'opening J2000 stars align with solar direction and lunar spin at pad, coast and descent')
+ const elevation=(t,cloud)=>Math.asin(local(t,cloud.centre).z)/rad
+ ok(Math.abs(elevation(0,LMC)-86.2952)<.0001&&Math.abs(elevation(0,SMC)-65.8302)<.0001&&
+  [0,1,2,3].every(k=>elevation(k*SIDEREAL_MONTH/4,LMC)>85&&elevation(k*SIDEREAL_MONTH/4,SMC)>65),
+  'Large Magellanic Cloud near zenith and Small Cloud high throughout a sidereal rotation')
+ const world=init()
+ advanceTicks(world,37)
+ const saved=JSON.stringify(world),copy=JSON.parse(saved)
+ const dir=stars[hr.indexOf(2491)].dir,start=local(world.t,dir)
+ ok(start.equals(local(copy.t,dir))&&start.distanceTo(local(world.t+SIDEREAL_MONTH,dir))<1e-12&&
+  start.distanceTo(local(world.t+P.MOON.synodic,dir))>.3&&JSON.stringify(world)===saved,
+  'stars repeat on the sidereal month and resume at the saved world time without changing state')
+}
+{
+ const {galactic,LMC,SMC}=await import('../src/galaxy.mjs')
+ const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0)
+ for(const [i,row] of galactic.entries())for(const [j,b] of galactic.entries())
+  assert.ok(Math.abs(dot(row,b)-Number(i===j))<2e-8)
+ for(const [cloud,l,b] of [[LMC,280.47,-32.89],[SMC,302.80,-44.30]]){
+  const [x,y,z]=galactic.map(row=>dot(row,cloud.centre))
+  assert.ok(Math.abs(360+Math.atan2(y,x)*180/Math.PI-l)<.01)
+  assert.ok(Math.abs(Math.asin(z)*180/Math.PI-b)<.01)
+  assert.ok(Math.abs(dot(cloud.major,cloud.centre))+Math.abs(dot(cloud.minor,cloud.centre))<1e-12)
+ }
+ ok(true,'Galactic rotation and Magellanic Cloud centres in the southern Galactic hemisphere')
+}
+{
+ const {switchLamp,switchCamera}=await import('../src/lighting.mjs')
+ const {estimates}=await import('../src/timing.mjs')
+ const w=init()
+ const close=(x,y)=>assert.ok(Math.abs(x-y)<1e-10,x+' != '+y)
+ assert.equal(switchLamp(w,'work',true,1),false)
+ assert.equal(switchCamera(w,1),false)
+ assert.equal(rates(w).lights.watts,40)
+ run(w,5)
+ const initial=rates(w).draw
+ switchLamp(w,'all',false)
+ assert.equal(w.span,null)
+ close(rates(w).draw,initial-.04)
+ switchLamp(w,'head',true)
+ close(rates(w).lights.watts,15)
+ const input=rates(w).draw
+ switchLamp(w,'work',true)
+ close(rates(w).draw,input+.015)
+ switchLamp(w,'base',true)
+ close(rates(w).lights.watts,70)
+ configure(w,'base',1,'off')
+ close(rates(w).lights.watts,30)
+ configure(w,'rover0',1,'off')
+ close(rates(w).lights.watts,0)
+ ok(w.rovers[0].lights.work,'manual lamp inputs obey individual switches and upstream breakers')
+
+ const fleet=init({tier:'large',items:{rover:2,solar:1}})
+ switchLamp(fleet,'all',false)
+ switchLamp(fleet,'work',true,1)
+ assert.equal(rates(fleet).lights.rovers[0].work,0)
+ assert.equal(rates(fleet).lights.rovers[1].work,1)
+ const shipment=init(presets.minimum)
+ switchLamp(shipment,'all',false)
+ assert.equal(order(shipment,'small',{rover:1}),'')
+ run(shipment,PLANT.flight+1)
+ assert.deepEqual(shipment.rovers[0].lights,{head:false,work:false})
+ switchLamp(fleet,'all','linked')
+ ok(fleet.rovers.every(a=>a.lights.head==='linked'&&a.lights.work==='linked'),'fleet switch covers later deliveries without overriding per-vehicle commands')
+
+ const battery=()=>init({...presets.standard,realism:{preset:'realistic'}})
+ const b=battery(),r=b.rovers[0]
+ switchLamp(b,'all',true)
+ switchCamera(b,0)
+ run(b,7)
+ const copy=restorePower(JSON.parse(JSON.stringify(b)))
+ run(b,3593);run(copy,3593)
+ assert.deepEqual(copy,b)
+ close(r.kwh,1.11)
+ assert.equal(rates(b).camera,1)
+ switchCamera(b,-1)
+ run(b,3600)
+ close(r.kwh,1.08)
+ switchLamp(b,'all',false)
+ run(b,3600)
+ close(r.kwh,1.08)
+ switchCamera(b,0)
+ switchLamp(b,'work',true)
+ r.kwh=1.25/3.6e6 // half a tick at 75 W
+ close(rates(b).lights.rovers[0].work,.5)
+ step(b)
+ close(r.kwh,0)
+ close(rates(b).lights.watts,0)
+ ok(!rates(b).camera&&b.events.includes('emptyPack'),'a parked mast and forced lamps drain the pack through a save and go dark on depletion')
+
+ const auto=init({tier:'heavy',items:{rover:1,rack:1,reactor:1},realism:{preset:'realistic',remote:false}})
+ auto.aiAuto=true
+ const robot=auto.rovers[0]
+ until(auto,()=>robot.stroke>0)
+ const energy=robot.kwh,stroke=robot.stroke
+ switchLamp(auto,'all',false)
+ configure(auto,'rack',1,'off')
+ run(auto,3600)
+ close(robot.stroke,stroke)
+ close(robot.kwh,energy)
+ switchLamp(auto,'work',true)
+ switchCamera(auto,0)
+ run(auto,3600)
+ close(robot.stroke,stroke)
+ close(robot.kwh,energy-.075)
+ switchLamp(auto,'work','linked')
+ switchCamera(auto,-1)
+ assert.equal(rates(auto).lights.watts,0)
+ configure(auto,'rack',1,'all')
+ run(auto,1)
+ ok(robot.stroke>stroke,'a suspended AI stroke draws only manually enabled lamps and camera power, then resumes')
+
+ const ice=battery(),truck=ice.rovers[0]
+ assert.ok(target(ice,0,'ice'))
+ until(ice,()=>truck.goal&&rates(ice).lights.rovers[0].head===1)
+ const dim=structuredClone(ice)
+ switchLamp(dim,'head',false)
+ assert.equal(rates(dim).rovers[0],.5)
+ assert.equal(rates(ice).rovers[0],1)
+ until(ice,()=>truck.dig&&truck.stroke>0)
+ const lit=rates(ice).lights.rovers[0],eta=estimates(ice).active[0].seconds
+ assert.equal(lit.work,1)
+ switchLamp(ice,'all',false)
+ const dark=rates(ice).lights.rovers[0]
+ close(lit.aux-dark.aux,15)
+ close(estimates(ice).active[0].seconds,2*eta)
+ const mass=truck.load+truck.stroke
+ run(ice,100)
+ close(truck.load+truck.stroke,mass+2.5)
+ assert.equal(rates(ice).lights.watts,0)
+ switchLamp(ice,'work',true)
+ run(ice,100)
+ close(truck.load+truck.stroke,mass+7.5)
+ ok(rates(ice).lights.rovers[0].head===0,'dark travel and digging slow down independently, with matching ETA and no automatic relighting')
+}
+{
+ const {histogram,exposureTarget,adapt,defaultOptics,response,optics,mapLuminance,sensorBin}=await import('../src/exposure.mjs')
+ const {starFlux}=await import('../src/stars.mjs')
+ const {surfaceBrightness}=await import('../src/galaxy.mjs')
+ const peak=optics(720,37).peak
+ const image=(area,y)=>Uint8Array.from({length:64*36*4},(_,i)=>i/4<64*36*area?sensorBin(y):0)
+ const target=(area,y)=>exposureTarget(histogram(image(area,y)))
+ const day=target(.8,.014),dusk=target(.2,.014),lamps=target(.2,.0002),dark=target(1,1e-9)
+ const detect=(ev,mag,settings={})=>mapLuminance(peak*starFlux(mag),0,response(ev,{...defaultOptics,...settings},peak))
+ const threshold=.001
+ assert.ok(day<dusk&&dusk<lamps&&lamps<dark)
+ assert.ok(detect(day,0,{photo:true})<threshold&&detect(day,-1.46,{photo:true})<threshold)
+ assert.ok(detect(day,1.5)>threshold&&detect(day,0)<.02&&detect(day,3)<threshold)
+ assert.ok(detect(day,3,{limit:3})>threshold&&detect(day,1.5,{limit:0})<threshold)
+ assert.ok(detect(dark,6.5)>.1&&detect(dark,6.5,{photo:true})>.1&&detect(lamps,6.5)<detect(dark,6.5)/10)
+ const fog=surfaceBrightness(21.5)
+ assert.ok(mapLuminance(fog,fog,response(day,defaultOptics,peak))<threshold)
+ assert.ok(mapLuminance(fog,fog,response(dark,defaultOptics,peak))>.01)
+ ok(true,'the same tone curve hides faint stars in sun, preserves bright points in eye mode and shows sixth magnitude and diffuse light in shadow')
+ assert.ok(adapt(dark,day,.8)<day+.2&&adapt(day,dark,.8)<dark/2)
+ assert.ok(adapt(lamps,dark,8)>dark-1)
+ const centre=image(0,0),corner=centre.slice()
+ for(let j=0;j<8;j++)for(let i=0;i<8;i++)
+  centre[4*((14+j)*64+28+i)]=corner[4*(j*64+i)]=240
+ assert.ok(exposureTarget(histogram(centre))<exposureTarget(histogram(corner)))
+ assert.ok(exposureTarget(histogram(image(0,0)),1)<dark/2)
+ const a=init(),copy=JSON.parse(JSON.stringify(a))
+ let ev=day
+ for(let i=0;i<100;i++){ev=adapt(ev,dark,.1);detect(ev,5);step(a)}
+ advanceTicks(copy,100)
+ assert.deepEqual(a,copy)
+ ok(true,'exposure follows display time, respects centre weighting and leaves the saved simulation unchanged')
+}
 console.log(n+' checks complete')

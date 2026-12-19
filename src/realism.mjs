@@ -63,16 +63,28 @@ export function scoopRate(hold,force,watts,g){
 export const docked=r=>!r.goal&&!r.dig&&!r.grade&&!r.ramp&&(!r.service||r.service==='reactor')&&!r.v&&!r.w&&
  Math.hypot(r.x-dock.x,r.y-dock.y)<=1.12
 export const plugged=r=>docked(r)&&!r.installing&&!r.unloading&&!r.fissionArm
-export const tractionDraw=r=>r.watts+(r.aux||0)
-export const roverDemand=(w,r)=>!w.realism?.battery?tractionDraw(r)/1000:!docked(r)?0:
- plugged(r)?(r.kwh??PACK)<PACK?CHARGER:0:tractionDraw(r)/1000
-export function roverSupply(w,r,circuit){
- if(!w.realism?.battery||docked(r))return circuit.fraction
- return circuit.enabled?clamp((r.kwh??PACK)*3.6e6*30/tractionDraw(r)):0
+export const tractionDraw=(r,aux=r.aux||0)=>r.watts+aux
+const awake=r=>r.goal||r.dig||r.grade||r.service||r.loading||r.waitDock||r.ramp||r.v||r.w||r.hold
+// The mast camera uses the same 60 W electronics as the drive controller.
+// A latched lamp alone needs only its driver, even on a sleeping vehicle.
+function mobileWatts(r,camera,aux,standby){
+ if(standby)return (camera?60:0)+aux
+ return awake(r)||camera?tractionDraw(r,aux):aux
 }
-export function packPower(r,grid){
+export function roverDemand(w,r,aux=r.aux||0,camera=false){
+ if(!w.realism?.battery)return tractionDraw(r,aux)/1000
+ if(!docked(r))return 0
+ if(!plugged(r))return tractionDraw(r,aux)/1000
+ return ((r.kwh??PACK)<PACK?CHARGER:0)+(camera?tractionDraw(r,aux):aux)/1000
+}
+export function roverSupply(w,r,circuit,aux=r.aux||0,camera=false,standby=false){
+ if(!w.realism?.battery||docked(r))return circuit.fraction
+ const watts=mobileWatts(r,camera,aux,standby)||r.watts
+ return circuit.enabled?clamp((r.kwh??PACK)*3.6e6*30/watts):0
+}
+export function packPower(r,grid,camera=false,standby=false){
  if(docked(r))return plugged(r)&&(r.kwh??PACK)<PACK?CHARGER*EFF*grid:0
- const awake=r.goal||r.dig||r.grade||r.service||r.loading||r.waitDock||r.ramp||r.v||r.w||r.hold
- return awake?-tractionDraw(r)*grid/1000:0
+ const watts=mobileWatts(r,camera,r.aux||0,standby)
+ return watts?-watts*grid/1000:0
 }
 export const storedEnergy=(initial,kw,seconds)=>clamp(initial+kw*seconds/3600,0,PACK)

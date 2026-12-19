@@ -1,7 +1,8 @@
 // Game layer over the world in physics.mjs. World coordinates in metres: X east, Y north, Z up.
 // One world clock, 30 Hz mechanics. Masses are kg, power kW, stored energy kWh.
 import {startReactor,reactorArm,payCable,reactorInterval,reactorTick} from './reactor.mjs'
-import {polarRoute,fieldLimit,roadSoil,auxiliaryPower} from './traverse.mjs'
+import {polarRoute,fieldLimit,roadSoil} from './traverse.mjs'
+import {defaultLights} from './lighting.mjs'
 import {roadFactor,ICE_BASIN,iceGrade} from './terrain.mjs'
 import {startPlume,advancePlumes} from './deposition.mjs'
 import * as P from './physics.mjs'
@@ -33,13 +34,13 @@ export const parking={x:-7,y:-2.5}
 export {PLANT,ROVER,frameMass,kits,specs,roverSlots,rates,early}
 export const compaction=(x,y,w)=>stiffness(x,y,w,ROVER.b,ROVER.D)
 const bayFree=w=>w.rovers.every(r=>Math.hypot(r.x-BAY.x,r.y-BAY.y)>1.5)
-const rover=(settings,x,y,hold=0)=>({x,y,hold,a:hold?-Math.PI/2:0,v:0,w:0,load:0,goal:null,path:null,
+const rover=({realism:settings,lights:{head,work}=defaultLights()},x,y,hold=0)=>({x,y,hold,lights:{head,work},a:hold?-Math.PI/2:0,v:0,w:0,load:0,goal:null,path:null,
  dig:0,grade:null,grip:0,wheel:0,sink:0,slip:0,pull:0,watts:60,...(settings.battery?{kwh:PACK}:{})})
 export const cell=(w,id)=>w.cells.find(c=>c.id===id)
 export const count=(w,k)=>w.cells.filter(c=>c.k===k).length
 const site=(w,x,y)=>({x,y,id:w.uid++,m:PLANT.site})
 const starter=()=>({x:0,y:0,z:1.18,h:1,id:0,k:'',cost:0,feet:0})
-export const SAVE_VERSION=15
+export const SAVE_VERSION=16
 export function init({tier,items,seed=GEO_SEED,realism:settings}=presets.standard){
  const flags=realism(settings?.preset,settings)
  const q=firstQuote(tier,items,flags)
@@ -47,8 +48,9 @@ export function init({tier,items,seed=GEO_SEED,realism:settings}=presets.standar
  const initial=Object.fromEntries(Object.keys(freight).map(k=>[k,items[k]??0]))
  const equipment=Object.fromEntries(Object.keys(fittings).map(k=>[k,initial[k]]))
  const plan={tier,items:initial,landed:q.landed,wet:q.wet,total:q.total}
- const rovers=Array.from({length:initial.rover},(_,i)=>({...rover(flags,-1+i*1.7,-3.6),a:-Math.PI/2}))
- const w={v:SAVE_VERSION,seed:seed>>>0,plan,equipment,unpacked:{},t:0,uid:1,rovers,sites:[],impacts:[],terrain:terrainState(),dust:landingDust(),
+ const lights=defaultLights()
+ const rovers=Array.from({length:initial.rover},(_,i)=>({...rover({realism:flags,lights},-1+i*1.7,-3.6),a:-Math.PI/2}))
+ const w={v:SAVE_VERSION,seed:seed>>>0,plan,equipment,lights,camera:-1,unpacked:{},t:0,uid:1,rovers,sites:[],impacts:[],terrain:terrainState(),dust:landingDust(),
  cells:equipment.starter?[starter()]:[],jobs:[],turn:0,feed:initial.feed,packedFeed:initial.feed,raw:0,...industryState(),
  realism:flags,economy:q.economy,accounts:newAccounts(initial,q.landed,q.economy.adjusted),port:newPort(),
  spares:initial.parts*freight.parts.mass+initial.spares*freight.spares.mass,kitLocal:0,
@@ -810,7 +812,7 @@ function dispatchFreight(w){
   if(l.items.rover){
    l.items.rover--
    w.accounts.imported+=ROVER.mass
-   w.rovers.push({...rover(w.realism,l.x,l.y),a:Math.PI/2,ramp:{index}})
+   w.rovers.push({...rover(w,l.x,l.y),a:Math.PI/2,ramp:{index}})
    w.span=null
    continue
   }
@@ -1496,13 +1498,13 @@ function mechanics(w){
 }
 // Between two strokes a braked collector has no changing wheel contact.
 // Split on bucket, hopper and pack boundaries just as for a furnace job.
-function stationaryWork(w,r,grid,until,forecast){
+function stationaryWork(w,r,grid,electrical,until,forecast){
  const state={}
  if(w.realism.battery){
   state.initial=r.kwh??PACK
-  state.kw=packPower(r,grid)
+  state.kw=packPower(r,electrical.supply,w.rovers[w.camera]===r,electrical.standby)
   if(state.kw>0)until((PACK-state.initial)*3600/state.kw)
-  if(state.kw<0)until(-state.initial*3600/state.kw)
+  if(state.kw<0)until(Math.floor(-state.initial*3600*30/state.kw)/30)
  }
  if(forecast)return state
  const available=grid*(1-(r.damage||0))
@@ -1597,8 +1599,8 @@ function interval(w,start,fast,forecast=false){
  const s={start,temp:w.temp,slope,pulse:w.pulse,fast}
  tankInterval(w,s)
  if(!w.tip){
-  if(!forecast)for(const a of w.rovers)a.aux=auxiliaryPower(w,a)
   const r=s.rates=rates(w,sun,mid,half)
+  for(const [i,a] of w.rovers.entries())a.aux=r.lights.rovers[i].aux
   if(w.aiAuto&&!w.equipment.rack)w.aiAuto=false
   const store=Math.min(w.store,r.cap)
   // Split at the last full-power tick, then debit any remaining charge
@@ -1611,7 +1613,7 @@ function interval(w,start,fast,forecast=false){
   const until=seconds=>{ticks=Math.min(ticks,Math.max(1,Math.ceil(seconds*30-1e-7)))}
   if(!forecast){s.day=w.sun.vis>0;serviceInterval(w,s,until);reactorInterval(w,s)}
   if(w.realism?.battery||w.realism?.excavate||w.realism?.arm){
-   s.mobile=w.rovers.map((a,i)=>stationaryWork(w,a,!i&&w.aiAuto&&!r.ai&&!plugged(a)?0:r.rovers[i],until,forecast))
+   s.mobile=w.rovers.map((a,i)=>stationaryWork(w,a,!i&&w.aiAuto&&!r.ai&&!plugged(a)?0:r.rovers[i],r.lights.rovers[i],until,forecast))
   }
   if(job&&r.print)until((1-job.p)*job.cost*P.E_SINTER/(r.print*1000))
   if(r.sieve){
@@ -1720,7 +1722,7 @@ function integrate(w,s,tick,keys){
  }
  if(w.progress===1&&bayFree(w)){
   w.progress=0;w.made++
-  w.rovers.push({...rover(w.realism,BAY.x,BAY.y,PLANT.hoist),local:w.kitLocal});w.kitLocal=0
+  w.rovers.push({...rover(w,BAY.x,BAY.y,PLANT.hoist),local:w.kitLocal});w.kitLocal=0
   if(!w.free)w.finish=w.t
   w.free=true;w.assembly=false;event(w,'newbot')
  }

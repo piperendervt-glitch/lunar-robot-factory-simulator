@@ -8,7 +8,7 @@ This is still a game. A good score is no evidence that an engineering design wor
 
 ## One clock
 
-After the 85-second opening, `w.t` is elapsed time in seconds on a 30 Hz grid. At 1× a real second advances everything by one second. The Sun, Earth, heat, electricity, factory, cargo and moving bodies all use this time. The display offers 1×, 10×, 100×, 1,000× and 10,000× and pause. A multiplier only requests a number of ticks from `advanceTicks`. Save format 15 adds sections, keyed faces, firing batches, temperature at installation, fitting progress, tie rods and fracture state. It retains terrain pressure and graded strips on an expanded grid, cargo routing, ice and water, plume fronts and surface damage, worksites, cable progress and accumulated dose. It also records the original plan, realism settings, the launch-time economy and score adjustments, installed hardware, partially delivered sets, material provenance, inventories, contracts, service history, transactions, the current world and any unfinished integration interval. Loading a v15 world bypasses the planner and opening. The game ignores older saves and resumes at 1×.
+After the 85-second opening, `w.t` is elapsed time in seconds on a 30 Hz grid. At 1× a real second advances everything by one second. The Sun, Earth, heat, electricity, factory, cargo and moving bodies all use this time. The display offers 1×, 10×, 100×, 1,000× and 10,000× and pause. A multiplier only requests a number of ticks from `advanceTicks`. Save format 16 adds lighting switches and the active rover camera. It preserves sections, keyed faces, firing batches, temperature at installation, fitting progress, tie rods and fracture state. It retains terrain pressure and graded strips on an expanded grid, cargo routing, ice and water, plume fronts and surface damage, worksites, cable progress and accumulated dose. It also records the original plan, realism settings, the launch-time economy and score adjustments, installed hardware, partially delivered sets, material provenance, inventories, contracts, service history, transactions, the current world and any unfinished integration interval. Loading a v16 world bypasses the planner and opening. The game ignores older saves and resumes at 1×.
 
 | Work | Basis | World time at rated power |
 |---|---|---|
@@ -131,7 +131,7 @@ The camera cuts, deployment sequence and tutorial lock are scripted. The prices 
 
 「詳細設定」の初期資金・収入・価格は現実度の金額を各1倍とし、0.10～3.00倍を0.05刻みで指定する。収入は契約・客機・酸素・計算、価格は基本構成・全品目・初便と補給の運賃および再使用値引きに一度ずつ掛ける。計算途中では丸めない。変更して出発すると得点の収支画面に「調整あり」と記録する。現実度の選び直しは個別設定を戻し、「倍率を戻す」は経済の倍率だけを戻す。質量、容積、推進剤、電力、作業時間、契約条件、月産比率の式には経済設定を使わない。
 
-保存版14から出発時の単価表・倍率と調整の有無を保存する。単価表のない過去の版13のデータを開発用の復元関数に渡す場合に限り、一律だった旧料金（現在の標準）を継続し、「旧料金」と表示する。ブラウザーでは版15だけを読み込む。支払済みの契約・注文は精算し直さない。
+保存版14から出発時の単価表・倍率と調整の有無を保存する。単価表のない過去の版13のデータを開発用の復元関数に渡す場合に限り、一律だった旧料金（現在の標準）を継続し、「旧料金」と表示する。ブラウザーでは版16だけを読み込む。支払済みの契約・注文は精算し直さない。
 
 ## 達成契約と月産比率（全現実度）
 
@@ -334,7 +334,7 @@ Launch support and the water deluge use the range grid and water tower. Stage ba
 * In equatorial polar coordinates integrate radial and tangential speeds with an explicit midpoint step ≤0.25 s. Include central gravity, rotating air and drag opposite the relative velocity, magnitude ½ρv² × 0.35 × π(2.6 m)². Hold vertical for 12 s, apply a 10 s sine steering bias peaking at 2.74947° towards the east relative to the airflow direction, then follow the gravity turn. Peak q is 33.77 kPa at 69.75 s, 13.35 km. After staging, ramp pitch linearly from the relative flight angle towards −10° over 255 s, cutting off at circular speed. The steering bias was solved for zero radial speed at cutoff. No lift, winds, Mach-dependent drag or range safety model.
 * The upper stage follows inertial velocity during TLI. Bisect burn duration for the specific energy −GM/(2a) with a = 255,000 km. Propagate with Kepler's equation. At the Laplace sphere D(μₘ/μₑ)⁰·⁴ ≈ 66,183 km subtract the moving Moon's position and velocity. Solve the crossing geometry for h² = rₚ(2μₘ + rₚv∞²) at rₚ = 1,837.4 km, then propagate the incoming hyperbola. Position and velocity agree across the patch. Solve the encounter geometry in three dimensions to obtain a southbound polar orbit as detailed in the polar model. Solar perturbations and navigation errors are omitted.
 * Capture and descent-orbit injection use 8 m/s² tangential braking plus the radial component μ/r² − v²/r needed at constant radius. Coast half an ellipse to 15 km. The belly engines then follow a guided trajectory. With τ = 335.668 s and x = t/τ, height loss D to the handoff and B = τ × 4.46753 m/s, set r = r₀ − (5D−B)x⁴ + (4D−B)x⁵. Multiply the initial angular rate in the polar plane by 1 − (8x−x⁸)/7. Differentiate these functions to get thrust components r″ + μ/r² − rθ′² and rθ″ + 2r′θ′. Their direction gives pitch and their magnitude determines the fuel needed by backward integration at ≤0.1 s. Peak axial and combined belly demands are about 81.0 and 42.9 kN. At 8.6 m, horizontal speed along the meridian vanishes, the deck is level and downward speed is 4.468 m/s. The final h = 8.6(1−t/3.85)² brakes to rest.
-* Planet sizes follow the camera rays and distances. Geography, the 4 km cloud layer, atmospheric scattering, star field and crater relief are procedural illustrations. Fixed stars are enhanced in the space shots. The inertial Sun vector during flight reproduces the local polar sky at touchdown. Camera cuts reverse the view from receding Earth to approaching Moon. The final close view uses the game's local terrain. Exhaust expansion follows ambient density qualitatively. No external sound is played in vacuum.
+* Planet sizes follow the camera rays and distances. Geography, the 4 km cloud layer, atmospheric scattering and crater relief are procedural illustrations. Flight and surface views use the same Yale catalogue, diffuse sky, sensor and display response. The inertial Sun vector during flight reproduces the local polar sky at touchdown. Camera cuts reverse the view from receding Earth to approaching Moon. The final close view uses the game's local terrain. Exhaust expansion follows ambient density qualitatively. No external sound is played in vacuum.
 
 ## Supply flights
 
@@ -370,7 +370,7 @@ Standard and Realistic keep **1 Cr = USD 700,000** for launches. Intro uses USD 
 | Roll-out PV kit | 12 | 0.08 | 25 | Packed laminate, reel and booms |
 | Mirror kit | 9 | 0.10 | 35 | Packed membrane and drive, 12 kg more sintered locally |
 
-Non-bulk volumes are assumed packing envelopes. Only aggregate volume and mass are tested. Each quantity must be a nonnegative whole number. Empty orders, surplus mass or volume, insufficient budget and insufficient vehicle slots are refused before spending. The nine-collector limit includes assembly reservations, vehicles in flight and those still stowed. One flight may be underway. Once it lands, another may launch while unloading continues. The browser only loads version 15. Legacy lot conversion remains covered at the simulation API level.
+Non-bulk volumes are assumed packing envelopes. Only aggregate volume and mass are tested. Each quantity must be a nonnegative whole number. Empty orders, surplus mass or volume, insufficient budget and insufficient vehicle slots are refused before spending. The nine-collector limit includes assembly reservations, vehicles in flight and those still stowed. One flight may be underway. Once it lands, another may launch while unloading continues. The browser only loads version 16. Legacy lot conversion remains covered at the simulation API level.
 
 ### Landing and collection
 
@@ -448,7 +448,7 @@ The midpoint predictor evaluates each block and saves its origin and K/s slope o
 
 ### Dispatch and outlook
 
-The player sets high, normal or low priority and always, daylight, night or off on each powered circuit. Daylight means any visible part of the disc. Passive collectors and storage have no switchable load. The original defaults are normal priority, always on. Supply is generation plus the charge available this tick. Give each tier its full request before the next one. Within a partially supplied tier, use a common fraction. The HUD's grid fraction is total delivered power divided by total requested power. Dispatch affects process work, revenue, builders and rovers. Stopped drives brake and exclude rest time from the stall timer. The 1 kW base powers the cooling pump. The three stages of each assembly line have individual settings and are paired in cell order. A disabled stage holds the line. Partial power limits useful production to the slowest stage and pump. Surplus input to faster stages is dissipated. Battery depletion, sunrise and sunset split the same saved 30 Hz timeline. The version 15 world preserves circuit choices, reserved kits and delivery progress.
+The player sets high, normal or low priority and always, daylight, night or off on each powered circuit. Daylight means any visible part of the disc. Passive collectors and storage have no switchable load. The original defaults are normal priority, always on. Supply is generation plus the charge available this tick. Give each tier its full request before the next one. Within a partially supplied tier, use a common fraction. The HUD's grid fraction is total delivered power divided by total requested power. Dispatch affects process work, revenue, builders and rovers. Stopped drives brake and exclude rest time from the stall timer. Base services include the cooling pump. Their 1 kW rating includes 40 W of switchable work lighting. The three stages of each assembly line have individual settings and are paired in cell order. A disabled stage holds the line. Partial power limits useful production to the slowest stage and pump. Surplus input to faster stages is dissipated. Battery depletion, sunrise and sunset split the same saved 30 Hz timeline. The version 16 world preserves circuit choices, reserved kits and delivery progress.
 
 The outlook runs the thermal and electrical solver on a private copy through the next disappearance of the upper solar limb, crossing dawn first at night. Use 1,800 s weather samples, 30 s during partial visibility and exact work, battery and horizon boundaries. Assume parked vehicles, present geometry and dust, and finish already committed furnace, sieve, extraction and assembly work with available feed. Ignore future installations, new loads and arrivals. Show total available generation, delivered consumption, unmet demand and capacity-limited final charge. Curtailment at a full battery explains why generation minus consumption can exceed the change in storage.
 
@@ -501,11 +501,11 @@ The usable capacity is max(0, Q)/1000 kW. Assume each kW drawn on this circuit b
 
 ## Picture
 
-The Sun moves with mission time. Shadows are hard because there is no air. Fill light is sunlight bounced off ground of albedo 0.12, and at night earthshine at its true ratio to sunlight (about 1 : 8400 at full Earth) plus the lander's lamps. One exposure value scales everything, as a camera would, so stars appear only when it is dark enough and grain rises at night.
+The Sun moves with mission time. Shadows are hard because there is no air. Fill light is sunlight bounced off ground of albedo 0.12, and at night earthshine at its true ratio to sunlight (about 1 : 8400 at full Earth) plus the lander's lamps. A centre-weighted histogram drives one exposure for the whole image. Eye mode also uses local adaptation. Photographic mode uses global exposure and a soft shoulder.
 
 Regolith is shaded with a Lunar-Lambert law (0.75 Lommel-Seeliger, 0.25 Lambert) and a shadow-hiding opposition surge, which is why low-Sun ground stays bright and the area around the camera's own shadow glows. Albedo and relief textures carry no baked light. Metals reflect a bright ground and a black sky. The renderer samples saved peak pressure bilinearly on the same 10 cm nodes as excavation and grading. At 10 kPa (laden pressure rounded up), the graphic darkens by 30% and the normal uses a central difference of 18 mm nominal sinkage (rounded from 17.4 mm). The pressure mark adds no second physical depression.
 
-Tone mapping, bloom, lens falloff, the brightness of indicator lamps and the HUD are artistic choices.
+The sensor and display assumptions are specified in the section on sky observation below. Indicator lenses and HUD colours are illustrative.
 
 ### Dust history
 
@@ -548,7 +548,7 @@ Related research on electrical connections in robotic lattice assembly is availa
 - 「運営」から「補給便」を開き、等級と積み荷を選びます。打ち上げ費用と品代を発注時にまとめて引き落とします。飛行中は1便まで。全等級とも着陸まで3日1時間43分55.1秒で、着陸後は次の発注ができます。回収車は自走で降り、ほかの貨物は回収車が基地へ届けた分だけ在庫になります。空になった着陸機は現地に残り、条件の合う小型機には再使用を指示できます。
 - 補給便の上段は既定で太陽周回へ捨てます。「月面へ衝突」を選ぶときは地図か東西・南北の座標（各 ±5 km）で指定します。発注前に必要な速度増分、推進剤、最大到達距離、質量の 90 % が落ちる半径と現在の機器の位置を照合できます。極軌道では小型でも基地付近を狙える推進剤が残ります。基地に近い標的も指定でき、砂の付着や損傷、地形の変化が生じます。
 - 分光カメラ（20 kg・50 W）は先に基地に設置します。同じ便では衝突に間に合いません。見通し・日照・電力・距離の条件がそろえば、「運営」の「探査地図」に地下成分の推定と誤差が残ります。近くの採掘点を選ぶと回収車が向かいます。水相当量、Fe・Tiの質量比と、Tiから推定したイルメナイトの質量比を表示します。酸素の収率は実際に掘った地点と深さで変わります。
-- 早送りは最大10,000×です。運動中は30 Hzを保ち、処理が追いつかないときは実効倍率を表示します。静止中は最大60秒の区間ごとに熱収支と電力を中点で評価し、蓄電切れや工程終了などの境界で区切ります。区間の開始値を保存するので、途中で倍率を変えたり再開したりしても同じ時刻の結果は一致します。保存版は14です。現実度、達成契約と収支、製造・給油の途中経過、初便の計画と設置状況、分割貨物を記録し、旧版は読み込みません。
+- 早送りは最大10,000×です。運動中は30 Hzを保ち、処理が追いつかないときは実効倍率を表示します。静止中は最大60秒の区間ごとに熱収支と電力を中点で評価し、蓄電切れや工程終了などの境界で区切ります。区間の開始値を保存するので、途中で倍率を変えたり再開したりしても同じ時刻の結果は一致します。保存版は16です。照明スイッチと観測中のカメラ、現実度、達成契約と収支、製造・給油の途中経過、初便の計画と設置状況、分割貨物を記録し、旧版は読み込みません。
 - 着陸直後から右上の稲妻ボタンで電力計画を開けます。標準は薄膜3組、鏡0組です。薄膜は初期セルにも結合機で展開できます。別のセルには集光鏡（地球から運ぶ1組と焼結材12 kg）と蓄熱ブロック（焼結材120 kg）を設置できます。薄膜と鏡は使い切った後、自由建設で地球に発注できます。
 - 電力の優先順位は高・標準・低、時間割は終日・昼のみ・夜のみ・停止です。既定は全回路が標準・終日です。日没予測は車両を待機させて今の設備と投入済みの工程を計算します。配置や作業を勝手に変えません。
 - 南緯89.5°の尾根では約29.53日で太陽が地平線を1周します。着陸時の太陽高度は1.93°、初回の日没は約14.92日後、地形による最初の連続した夜は約4.31日です。追尾パネルは取り付け位置の地平線と船体による遮蔽に応じて発電します。
@@ -798,7 +798,7 @@ The scoop samples the centre of its patch before and after each cut, weighting a
 - 遠方へ向かう走行帯は東西 ±620 m、南端 −620 m。近距離の格子の外では8近傍の疎な0.5 m格子を使う。距離 d の辺の勾配 g は標高差の絶対値を d で割り、20%超は通れない。経路の評価長は d (1 + 0.6g − 0.1f) m。f は10 cm格子に残る整地済みの割合。勾配10%で6%増、全幅の整地で10%減とする探索上の**仮定**。対角距離を含む残距離推定に1.2倍の重みを置き、調査する格子点は12万まで。障害物を避ける余裕は船体半径に0.75 m、原子炉中心から1.35 m、ほかの停止車から1.4 m。行き止まりや大きな迂回で探索が打ち切られる場合がある。最短経路の保証はない。
 - 回収車がブレードを通した列は f = 1 とし、車体中心下の補間値を使う。掘削や盛土で動いた土に以前の係数を残さない。地盤の支持係数 kc、kφ を (1+f) 倍にする**仮定**。既存の n = 1 の車輪式で、同じ荷重の整地済み区間は沈下量が 2^(−2/3) ≈ 0.630 倍、転がり抵抗が 2^(−1/3) ≈ 0.794 倍。せん断接触長も変わる。速度の割増は行わず、車輪と押土に同じ支持力を使う。直進可能な長い平坦路を地形にあらかじめ作ってはいない。
 - 「運営 → 採氷・運搬経路」で補給機からの回収を往復・1往復・新規出発停止に切り替える。既定は従来の往復。経由点は1点、往復両方に使い、現場の閉塞時は再指示が必要。見積りは投入口から経由点を通ったランプまでの折れ線距離を L、車輪周速を v として、1往復 2L/v に入門4秒、標準・現実160秒の荷役時間を足す。各積荷は200 kg・0.25 m³の両制約を使う。荷台に残る分の全往復の下限と、運転中の経路・積み下ろし・充電の残り目安は別に表示する。走行中の見積りは未整地・水平面に換算し、坂や渋滞による遅延は逐次反映される。
-- 走行・荷役・掘削中の保温は 0.45 max(0,140 − T) W、照明は 15(1 − V) W。熱の漏れを0.45 W/K、始動部保温の代表温度を140 K、照明定格15 Wとする**仮定**。T はその場所の表面平衡温度、V は車体高さ0.5 mでの太陽可視率。0.5 m、60秒、地形の改変ごとに再標本化する。永久影で約42.9 Wを車両の既存負荷に加算。入門・標準は基地からの連続給電を仮定、現実では内蔵電池を消費。停止・休眠時の保温、機体の熱慣性、凍結による故障は省略する。走行用照明を含む画面の暗部はカメラの増感で見やすくしている。作業灯の表示は車両への給電率と日陰の割合に連動する。描画時は局所の地形・機器の影を近くでは半幅17 m、遠隔地では34 mの影テクスチャに取り、中心の地表上5 mの太陽も参照して縁やマストを描く。露出と補助光は視認性のための表現上の仮定。描画用の露出や影の近似は発電・熱計算への入力に使わない。
+- 走行・荷役・掘削中の保温は 0.45 max(0,140 − T) W、初期の運転連動時は前照灯または作業灯が 15(1 − V) W。熱の漏れを0.45 W/K、始動部保温の代表温度を140 K、照明定格15 Wとする**仮定**。T はその場所の表面平衡温度、V は車体高さ0.5 mでの太陽可視率。0.5 m、60秒、地形の改変ごとに再標本化する。永久影で約42.9 Wを車両の既存負荷に加算。入門・標準は基地からの連続給電を仮定、現実では内蔵電池を消費。停止・休眠時の保温、機体の熱慣性、凍結による故障は省略する。常時点灯・消灯とカメラの給電は後述の版16の規則を使う。描画時は局所の地形・機器の影を近くでは半幅17 m、遠隔地では34 mの影テクスチャに取り、中心の地表上5 mの太陽も参照して縁やマストを描く。露出と補助光は視認性のための表現上の仮定。描画用の露出や影の近似は発電・熱計算への入力に使わない。
 - 氷を含む既知の調査区は (28, −42) m と東西2 mの3区画で各570 kgと**仮定**。指示時に調査座標を登録し、同じ地盤を各バケットの全質量だけ掘り下げる。自動回収は通常のレゴリスを対象とする。氷は荷の一部として質量と電池負荷に含める。投入口に戻って荷下ろしを完了した分だけ、乾燥分をふるい原料、含氷量を密閉原料中の氷として別々に記帳。採掘契約の原土量には乾燥分だけを加える。固体の保管場所は投入口脇の地面とし、氷が最初から精製水として使えることはない。
 - 「酸素・計算」でプレイヤーが入力を切り替える。既存の地球製抽出装置に密閉加熱槽と水電解部を含む**仮定**で、4 kWと扉放熱板の余力を共用。25 MJ/kg の既存予算を密閉分離・融解5 MJ/kg、電解・冷却・液化20 MJ/kgに配分する**仮定**。定格1 kgで1,250秒と5,000秒。水は処理槽で保持し、満杯のガスタンクを超えて生産できない。水と液化ガスは船体荷重に加える。乾燥分の選別と熱処理は独立した流れに簡略化した。水素は液化貯蔵まで。既存のメタン・酸素機に水素を代用できない。
 - 現実・追尾翼2枚、電池2台、回収車、ふるい、抽出装置、極低温タンク各1台で確認。中央まで約50.48 m、掘削開始307.33秒、積載完了4,307.33秒、帰投投入4,751.50秒。200 kgのうち氷8.80536 kg、乾燥分191.19464 kg。全量を処理して蒸発分を含め酸素7.82699 kg、水素0.97837 kg。初期の氷・水・ガス在庫はゼロ。
@@ -1001,3 +1001,99 @@ The scoop samples the centre of its patch before and after each cut, weighting a
 数値計算上の**仮定**として、結合機が動く間は30 Hzで荷重を更新し、静止時も積分区間の終端で部材温度か外皮の平衡温度が前の構造計算から1 K以上変われば再計算を促す。落下と再施工の重なり検査では1 m角の部材に対し、水平2軸の中心間距離がともに0.98 m未満なら接触とする。外形の小さな面取りや傾斜による隣の区画への誤接触を避ける近似で、回転した角同士の接触までは解かない。
 
 残存セルまたはその上の機器に着地した部品は、積み重なった分も下のセルに重量を返す。落下した機器・結合機は既存の設備占有高さ0.75 mと重心高さ0.37 mで代用する。着地した物の上に設備を重ねて設置することはできない。着地でほぞは固定されず、下を撤去・回収すると積んだ部品も落下する。複数の支持点のうち最も高い1点で受ける近似で、衝突時の衝撃荷重や跳ね返りは省略した。
+
+## 依頼16　天の川と大小マゼラン雲の面輝度
+
+`src/galaxy.mjs` は、星表で分離できない暗い星の集まりと星間物質を近似する。太陽の V 帯照度を 1 とし、面輝度 μ 等/平方秒角を B(μ) = 10^(−0.4(μ+26.74)) × (180×3600/π)² sr⁻¹ に換算する。1平方秒角は約 2.35044×10⁻¹¹ sr。μ が 21、22、23 なら順に 3.411、1.358、0.541 ×10⁻⁹ sr⁻¹。月面の大気光はゼロ。天球の固定方向に対して計算するので、視線を戻せば星間雲は同じ模様になる。描画専用で発電や熱収支には含めない。
+
+銀河座標は IAU 銀河座標系の J2000 回転行列を小数第8位まで使用。行は銀経0°、銀経90°、北銀極の方向。銀河中心を向く成分 x、銀緯 b（度）、G(t) = exp(−t²/2) とする。測光地図がないため、以下の位置の概数、面輝度、幅、模様、配色はすべて**仮定**。主な帯の未分解成分を、1平方度当たり6等星約3.25個分の光と置いた。μ ≈ 6 + 2.5 log₁₀(3600² / 3.25) ≈ 22.5 となる。
+
+- 光の広がりは B(23.5) G(b/11)、円盤は [B(22.5) + B(21.5)((1+x)/2)²] G(b/4)、中心の膨らみは B(21) exp(6(x−1)) G(b/7)。淡い裾を銀緯の絶対値22〜32°で滑らかにゼロにする。
+- 暗黒帯の幅は標準偏差1.65°と0.85°、平均間隔4°。中心の光学的厚さは RGB 順に (1.25, 1.60, 1.92)、副帯は半分とし、重なる方向では足して指数減衰させる。密度のむらには既存の静止した三次元雑音を使う。主な倍率は単位球上で8、20、47（南北111）、326。中心を暖色、円盤を青白くする RGB 係数、帯の変位や濃淡の係数は形を見分けるための描画上の**仮定**。
+
+| 雲 | J2000 赤経・赤緯 | 長軸の位置角（北から東へ） | 長短軸の標準偏差 a, b | 積分 V 等級の目安 | 基準楕円の中心 μ |
+|---|---|---:|---:|---:|---:|
+| 大マゼラン雲 | 80.894°、−69.756° | 120° | 1.95°、1.18° | 0.91 | 21.59 |
+| 小マゼラン雲 | 13.187°、−72.829° | 45° | 1.00°、0.66° | 2.70 | 22.03 |
+
+雲の中心の接平面に正射影し、位置角に合わせて回した座標を各軸の幅で割る。微小角近似で楕円ガウス分布を積分した面積は 2πab × 3600² 平方秒角。中心 μ は積分 V 等級にこの面積の常用対数の2.5倍を加えた値。基準楕円の光の52%を広がった成分に、28%を幅 (0.8a, 0.35b) の棒に、20%を幅 (0.5a, 0.8b) の腕に配る。腕の中心を大では (+0.45a, −b)、小では (+0.93a, +1.05b) にずらす。青い星域と赤みのある星雲、倍率103・247の密度むらを加えた後の積分値は近似。中心から約11.5°より遠い微弱な裾は省略する。
+
+## 依頼16　星表、月の自転と恒星の色
+
+星の位置・等級・色指数は同梱の Yale Bright Star Catalogue 第5改訂版（Hoffleit & Warren, 1991、パブリックドメイン）の値を使う。書式は `tools/stars/README.md` 参照。全9,110行から V が空欄の14行を除き、9,096星（−1.46〜7.96等）をビルド時に変換する。赤経は時刻の0.1秒、赤緯は1秒角、V と B−V は0.01等の単位を保つ。1星を32ビット語2個で表し、上位20ビットは順に赤経と赤緯（+324,000秒角）、下位12ビットは V と B−V（各+512、色の欠測は0）に割り当てる。バイナリ72,768バイト、Base64で97,024バイト。連星は星表の各行を別の点光源とし、光学的に分離できない場合は照度が加算される。
+
+### 天球と月面の対応
+
+J2000の黄道傾斜角を ε = 23.4393°（概数）、月の軸傾斜を既存の i = 1.5° とし、着陸を南半球の夏至に置く。黄道に対する月軸の向きは**仮定**で、北極を赤経270°、赤緯 +68.0607° とした。β = ε − i とすると北極は (0, −sin β, cos β)。着陸時の太陽を黄経270°に置くと (0, −cos ε, −sin ε) で、北極との内積は −sin i となる。星の固有運動、月軸の歳差、章動、年周光行差を省く。実際の観測日時には対応しない。
+
+1. 赤経 α、赤緯 δ の星の J2000 方向 (X,Y,Z) = (cos δ cos α, cos δ sin α, sin δ) を月の赤道系へ回し、(X′,Y′,Z′) = (X, Y cos β + Z sin β, −Y sin β + Z cos β) とする。α′ = atan2(Y′,X′)、δ′ = asin Z′。
+2. 朔望月 P と1年 Y年 から恒星月を S = 1 / (1/P + 1/Y年) = 2,360,588.587秒（27.32163日）と求める。月面での経過秒数 t を用い、観測地の子午線の赤経 θ = −90° + (−30°) + 360° t/S。−90° は着陸時の太陽の月赤道系赤経、−30° は経度を織り込んだ現地の初期太陽時角。星の時角 H = θ − α′ と δ′ を既存の `localDirection` に入れる。描画では三つの基底方向でこの変換を行い、行列の積で星を一括して東・北・上へ移す。逆変換は転置で得られる。
+3. 太陽は1年で黄道を1周する。既存の太陽赤緯と時角の近似について、黄経45°刻みでこの天球と照合した方向差は最大約0.00982°。地球は従来の月面経度、秤動と視差の式を用いる。オープニングでは飛行計算の固定太陽方向と月北極に上記の2方向を合わせて同じ天球を回す。飛行中の地球は軌道計算から求めるため、月面に切り替わる際の秤動モデルとの差は従来どおり残る。
+
+着陸時の手計算。シリウスでは α = 15° × (6 + 45/60 + 8.9/3600) = 101.287083°、δ = −(16 + 42/60 + 58/3600)° = −16.716111°。月赤道系で α′ = 103.79030°、δ′ = −38.14940°、H = −223.79030°。緯度 −89.5° で東 E = −0.544207、北 N = −0.573055、上 U = 0.612737。方位は北から東へ atan2(E,N)、高度は asin U、太陽・地球からの角距離はそれぞれの単位方向との内積の arccos。以下はすべて度。
+
+| 星（HR番号） | α、δ | α′、δ′ | 方位 | 高度 | 太陽から | 地球から |
+|---|---|---|---:|---:|---:|---:|
+| シリウス（2491） | 101.28708、−16.71611 | 103.79030、−38.14940 | 223.52093 | 37.78765 | 138.35727 | 135.06482 |
+| カノープス（2326） | 95.98792、−52.69583 | 103.57153、−74.37021 | 222.36813 | 74.00433 | 103.68590 | 99.11184 |
+| 南十字座α¹（4730） | 186.64958、−63.09917 | 220.34965、−53.86528 | 340.11604 | 54.33582 | 66.24648 | 72.84608 |
+| ケンタウルス座α¹（5459） | 219.89958、−60.83528 | 238.75449、−43.88337 | 358.74390 | 44.38325 | 50.64351 | 58.21562 |
+
+恒星月の1/4後には H が90°増え、シリウスの方位134.07139°、高度37.80250°、太陽から139.82888°、地球から79.20389°となる。同じ変換で大マゼラン雲の着陸時高度は86.2952°、小マゼラン雲は65.8302°。天球の姿勢は保存済みの世界時刻から毎回求める。
+
+### 星の照度と色
+
+Pogson の等級定義で V 等の星の照度は0等の 10^(−0.4 V) 倍。−1.46等は3.83707倍、5等は0.01倍、6等は0.003981倍。描画では太陽を V = −26.74 とする**仮定**で、0等星の V 帯の放射照度を太陽の 2.01372×10⁻¹¹ 倍に置く。大気による減光・瞬きは加えない。星や銀河の光は熱源・発電源としての寄与を省く。
+
+色温度は Ballesteros (2012) の近似 T = 4600 [1/(0.92(B−V)+1.7) + 1/(0.92(B−V)+0.62)] K。B−V = 0、0.65、1.8 で順に10,125、5,778、3,392 K。星間赤化の補正を省き、特に赤い星にもこの式を外挿する**仮定**。B−V が空欄の310星は無彩色とする。
+
+色の再現は狭帯域3本で近似する**仮定**。波長 λ を赤640、緑545、青445 nm、白色点を6,500 Kと置く。Planck の放射則で各帯域の白色点との比は [exp(c₂/(6500 λ))−1] / [exp(c₂/(T λ))−1]、c₂ = hc/k ≈ 14,387,769 nm K。リニア sRGB の輝度係数 0.2126 R + 0.7152 G + 0.0722 B で各成分を割り、等級から求めた照度が色付けで変わらないようにする。
+
+### 月面の照明、観測カメラと給電（保存版16）
+
+この節の機器の内訳、光学特性、制御性能はすべて**仮定**。地球で船体に取り付けた照明・配線・駆動回路は初便のサービス機器160 kgに含める。回収車の灯具とステレオカメラは地球製。完成車を運ぶときは180 kgのうち、月で組み立てるときは輸入部品120 kgのうちに収める。現地に照明塔を追加せず、永久影へは回収車が作業灯を運ぶ。
+
+| 灯具 | 定格入力 | 支持と配光の近似 |
+|---|---:|---|
+| 基地 | 40 W | 初期は点灯。基本負荷1 kWに含め、消灯時は960 W。船体南面の投光器に80%、レール上の補助灯に20%を配分。レールがないときは投光器に全量 |
+| 回収車の前照灯 | 左右計15 W | 前面の左右2灯を合わせて1本の光束とし、車体前方を照らす |
+| 回収車の作業灯 | 15 W | 観測マストからスコップや荷役位置の手元を照らす |
+
+灯具への供給電力の30%を可視光に、70%を筐体の熱にする。廃熱は灯具の外面から放射し、扉の冷却回路や保温器には回収しない。基地と1台の両灯を常時点灯すると70 W、うち光21 W、廃熱49 W。灯具の蓄熱と照射による地盤温度の変化は省略する。給電率は各機器の回路から求める。部分給電はカメラ、灯具、駆動系が同期する通電時間の比率とし、表示光量と実際の仕事量にそれぞれ1度だけ掛ける。
+
+放射強度は光束の放射電力を半頂角 α の立体角 2π(1−cos α) で割る。点光源は4π sr。基地投光器・前照灯・作業灯の半頂角は順に0.95、0.57、0.79 rad、表示範囲は26、15、8 m、縁の減衰幅は半頂角の55%、48%、48%。補助灯は15 m。距離の逆二乗で弱める。縁と遠端の減衰は描画用の近似で、光束を厳密に再積分していない。
+
+回収車の各スイッチは初期状態が「運転連動」。走行時は前照灯、掘削・整地や現場の荷役時は作業灯に、その場所の日陰の割合 1−V に応じて通電する。投入口の荷下ろしと設備のはめ込みは固定治具で位置を決める。休眠時、充電待ち、固定治具での作業は連動点灯を要しない。明示した消灯・常時点灯は作業を開始しても変更しない。一括設定はその後に補給・組立で加わる車両にも引き継ぐ。
+
+撮影に使う回収車の観測マストは既存の車載制御系60 Wに含め、停車中も選択中はこの系統を起こす。常時点灯は制御系が休眠していても独立して電力を消費する。連続給電モードでは既存の車両回路から供給。車載電池モードでは投入口の外で電池を使い、接続中は充電器とは別に基地から供給する。停車してカメラと前照灯・作業灯を1時間使うと90 Wh、両灯だけなら30 Wh。電源断では映像も照明も失う。これは噴煙を分析する基地の分光装置とは別のカメラである。
+
+暗所ではステレオ測距の露光が長くなり、車輪・アームの指令更新が遅くなると仮定。太陽可視率 V と対象の灯具の点灯率 L から、通電中の指令速度を定格の 0.5 + 0.5 min(1,V+L) 倍とする。太陽も灯具もない場合も車輪エンコーダー等は使え、最大指令速度は半分。車輪の滑り・斜面の抵抗や積載限界は従来通り。永久影で5 kgの1回の掘削が100秒なら、作業灯を消すと200秒で残り時間も延びる。隣の車や基地灯の回り込みと地球照は測距に算入しない。観測者の表示露出で作業条件は変化しない。
+
+保存版16は各灯具のスイッチ、一括設定と選択中の観測車を記録する。切替時はその時点から電力収支を再計算する。通常の保存・再開は進行中の積分区間も引き継ぐ。ブラウザーの旧版の保存領域は変更しない。
+
+車載電池を使う車両が基地を離れて自動運転しているとき、制御ラックの停止で指令が途絶えると駆動・作業とその連動照明も止まる。作業位置と進捗は保持する。作業灯の常時点灯と観測を選んでいれば、その状態でも15 + 60 = 75 Wを消費する。
+
+### 画角と星の点像
+
+以下は表示のための**仮定**。尾根の観察点は東8 m、北−7 m、地上1.4 m。永久影の観察点は既存の含氷盆地の中心で地上0.65 m。これらは自由視点で、現地に物を置かない。機体を選んだ場合は回収車のステレオ対の中央 (0.243, 0.35, 1.125) m または分光装置のレンズ対の中央 (0, 0, 0.522) m を機体の各取付座標系で使う。旋回を視線方向の0.17 mの張り出しで近似する。地表からの最低高さは0.5 m。電源を失った機体カメラは映像を出さない。
+
+垂直画角は観測中8〜85°。天頂ボタンでは大小の雲が同時に入るよう高度1.38 rad、画角49°で小雲の方位に向ける。ドラッグで高度90°まで向けられる。天の川は銀河中心の方位、高度0.49 rad、画角60°。永久影は南西側の銀河面に向け、方位−2.35 rad、高度0.68 rad、画角63°。地球は画角25°、構図の下限を高度0.06 radに置き、地平線に沈んでも天体の位置は変えない。各ボタンは押した時点の向きだけを決める。
+
+縦 H 画素、垂直画角 φ の透視投影の焦点距離は f = H / (2 tan(φ/2)) 画素。光軸からの角度 θ では、投影面の1画素に対応する立体角は cos³θ/f² sr。端の数値発散を避けるため cos θ の下限を0.1とする。標本化の幅0.51画素と光学系の角度幅0.00031 radを独立なガウス分布とし、σ² = 0.51² + (0.00031 f)²。星の照度を F とすると、像の中心から ρ 画素離れた位置での輝度は F f² exp(−ρ²/(2σ²)) / (2πσ² cos³θ)。一辺を8σ以上の整数画素として描き、星が重なる場合は加算する。等級で点の径を変更しない。明るい星ほど検出できる裾がわずかに広がる。
+
+### 画面の測光と順応
+
+測光・階調の係数はすべてゲーム用の**仮定**。線形輝度 Y の単位は太陽照度を1とした毎ステラジアン。相対値としてV帯と白色照明の明るさを対応させる。半精度の暗部で桁落ちしないよう、描画中は一律3072倍して蓄え、測光・表示前に戻す。従来の昼の基準倍率6で作った素材や注記の換算係数は512。飛行と着陸後で同じセンサーを使う。
+
+* 地表の反射は従来の土の反射率を用い、全天の間接光を太陽可視率の0.088倍と地球照の0.055倍、環境反射を太陽可視率 × (太陽高度の正弦の正の部分 + 0.12) × 反射率 / π と地球照の0.17倍の和で近似する。地球照は地形で遮られないとき最大1.19×10⁻⁴に地球の照明割合を掛ける。地球円盤の既存の色には係数0.3を掛ける。照明のない夜に一定の補助光を加えない。地面の遮光は注視点とその4.5 m上で代表させ、太陽像の遮光はカメラ位置で判定する。
+* 約0.1秒間隔で描画した画面を64×36点で測る。各点の輝度を round(8 (log₂(max(Y, 2⁻³⁰)) + 30)) で0〜255に丸め、画面の両端を±1とした座標 (x,y) に対し重み 1/(1 + 3(x²+y²)) で集計する。階級 i の代表輝度は 2^(i/8−30)。以下の clamp は指定がなければ0〜1への制限。
+* 各階級の明るさを √clamp((Y−10⁻⁷)/0.015) に変換し、その重み付き平均に (3/32)D を加えた値を B とする。微光による測光の揺れを抑え、広い明部ほど露出を下げる。D は画面上の太陽像の見える割合。等間隔の測光点の隙間に入るため、太陽中心と左右約0.0028 radの3点を深度判定後に測り、Y = 2〜7で滑らかに0〜1へ移した平均を使う。表示用太陽円盤の輝度上限を10とする。太陽が画面外か遮蔽されていれば D = 0。
+* 明るさの目標は基準からの増感段数 E* = clamp(2.25 log₂(0.75/B), 0, 21)。B = 0 では21段。描画時間 Δt 秒ごとに E ← E* + (E−E*) exp(−Δt s/τ)。速度 s は既定1、設定範囲0.25〜3。明るい方へは τ = 0.16秒、暗い方へは2.6秒で、既定で変化量の95%に達するまで約0.48秒と7.8秒。実際の暗順応には数十分かかるが、ゲームで待てる長さに短縮した。初回は測った値から開始。世界の時間倍率と無関係に進み、順応の途中経過は世界に保存しない。
+
+### 共通の階調と光学的なにじみ
+
+星、天の川、地球、機体、地面を同じ画面に合成してから次の処理を一度行う。星であるかを表す情報は階調処理に渡さない。以下の定数と散乱分布は表示のための**仮定**。S(a,b,r) は t = clamp((r−a)/(b−a)) に対して t²(3−2t)。
+
+1. 増感率 G = 6 × 2^E。上下左右4.5画素離れた4点の平均輝度を L とし、眼の順応では X = 6Y + (G−6)Y / (1 + (G−6)√(YL)/0.06)。周囲も明るい領域で追加の増感を抑える。写真機では X = GY。
+2. 階調の肩は X/(0.78+X)。眼の順応では、光軸上の0等星のピーク輝度を P とし、K = P × 10^(−0.4m) × 2^(−E/3)、r = Y/K として、暗部に 0.012 r S(0.24,1.24,r) / ((1+r)(1+100X)) を加える。m は昼に残す等級の目安で既定1.5、設定範囲−1〜4。点像の画素内位置や画角、背景でも検出限界は変わる。写真機ではこの項を使わない。色は輝度を保つ比率で再現し、飽和に従い 0.8 S(0.45,4,X) の割合で白に寄せる。
+3. にじみは増感後の RGB に max(0,GY−0.4) / ((GY+0.01)(GY+1)) を掛けた成分を、軸方向±1.4画素の4点から各0.004、斜め方向の各軸±2.3画素の4点から各0.001ずつ混ぜる。強度は0〜2倍、既定1倍。太陽のグレアは光学系での散乱として、像中心からの画面上の距離を焦点距離で割った値 a に対して D (0.42 exp(−28a) + 0.57 exp(−160a)) の割合で暖白色 (1, 0.95, 0.83) を重ねる。最後に sRGB に変換する。月面に大気散乱は加えない。

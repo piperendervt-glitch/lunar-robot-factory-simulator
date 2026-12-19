@@ -594,3 +594,30 @@ input:invalid{border-color:#ff9278}
  #action:has([data-key=dock]){gap:2px}
  #action:has([data-key=dock])>div{display:none}
 }
+#tools [data-key=sky]{color:var(--ice)}
+.observing :is(.shade,#objective,#rail,#trail,#markers,#mini,#desk,footer,#stats,.brand){display:none}
+.observing header{justify-content:flex-end}
+.observing #timeline{top:var(--edge)}
+#finder{position:absolute;bottom:var(--edge);left:50%;transform:translateX(-50%);width:max-content;max-width:95%;padding:6px;flex-wrap:wrap;justify-content:center}
+#finder span{font-size:12px;color:var(--ice);padding:0 8px}
+.observation h3{margin:12px 0 6px;font-size:14px;color:var(--ice)}
+.skyChoices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.observation .row{margin:8px 0}
+.observation button{white-space:normal;min-height:34px;padding:6px}
+.observation label{display:grid;grid-template-columns:1fr auto;align-items:center;margin:10px 0;gap:3px;font-size:13px}
+.observation output{color:var(--ice);font-family:var(--mono)}
+.observation input{grid-column:1/-1;width:100%;accent-color:var(--ice);margin:2px 0}
+.lampRow{display:flex;align-items:center;justify-content:space-between;gap:4px;border-top:1px solid var(--l);padding:5px 0}
+.lampRow .buttons{gap:4px}
+.lampRow button{min-width:55px}
+.lampRow small{display:block;font-family:var(--mono)}
+@media(max-width:930px){.observing #timeline{top:calc(var(--edge) + 54px)}}
+@media(max-width:430px){
+ #tools button{padding:4px}
+ .skyChoices{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .lampRow{font-size:12px}
+ .lampRow button{padding:5px;min-width:42px}
+ #intro .buttons button{padding:6px}
+ #finder span{width:100%;text-align:center}
+}
+@media(max-width:370px){#stats .moonScore,#intro .brand strong{display:none}}

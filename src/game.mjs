@@ -8,6 +8,11 @@ import {groundTemperature} from './physics.mjs'
 import {trackingLight} from './solar.mjs'
 import {tractionDraw} from './realism.mjs'
 import {view} from './view.mjs'
+import {defaultOptics} from './exposure.mjs'
+import {skyPanel} from './sky-panel.mjs'
+import {skyMatrix} from './stars.mjs'
+import {galactic,SMC} from './galaxy.mjs'
+import {switchLamp,switchCamera} from './lighting.mjs'
 import {economy,economySummary} from './economy-ui.mjs'
 import {launchCost} from './economy.mjs'
 import {levels,features,PACK,realism,packPower} from './realism.mjs'
@@ -31,6 +36,7 @@ import {estimates,sinterSeconds,sieveSeconds,digSeconds} from './timing.mjs'
 import {masonryUI} from './masonry-ui.mjs'
 const $=s=>document.getElementById(s),H=$('hud')
 const path={
+ sky:'M9 2l1.9 6.1L17 10l-6.1 1.9L9 18l-1.9-6.1L1 10l6.1-1.9L9 2zM19 14v8m-4-4h8M19 2v5m-2.5-2.5h5',
  logo:'M2 17L12 2l10 15-4 4H6l-4-4Zm5 0 5-8 5 8H7Z M2 17h5m10 0h5',
  cell:'M3 7l9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5m-9 5v10',
  feed:'M3 5h18v4H3z M3 12h18v3H3z M3 18h18v3H3z',
@@ -57,7 +63,7 @@ const write=(k,d)=>{try{localStorage.setItem(prefix+k,JSON.stringify(d));return 
 const stopOff=read('stopOff',{})
 const manual=__QA__&&location.search.includes('manual')
 let w=manual?init():read('world',null),ja=read('ja',false),audio=read('audio',true)
-let u={mode:'base',sel:0,dir:0,h:1,k:'',shape:'frame',tie:false,who:-1,snap:true,az:.4,alt:.31,dist:19.5,lite:read('lite',false)}
+let u={manual,optics:{...defaultOptics,...read('optics',{})},fov:52,mode:'base',sel:0,dir:0,h:1,k:'',shape:'frame',tie:false,who:-1,snap:true,az:.4,alt:.31,dist:19.5,lite:read('lite',false)}
 // The factory clock stays at zero throughout both parts of a new mission.
 // Resuming or skipping bypasses trajectory sampling entirely.
 function setFlight(launch,intro=0){
@@ -67,7 +73,10 @@ function setFlight(launch,intro=0){
 }
 if(manual)setFlight(0)
 else if(w?.v!==SAVE_VERSION)w=null
-else{restorePower(w);setFlight(PRELUDE,9)}
+else{
+ restorePower(w);setFlight(PRELUDE,9)
+ if(w.camera>=0)Object.assign(u,{observe:'rover',az:w.rovers[w.camera].a-Math.PI/2,alt:-.14})
+}
 let speed=1,paused=false,modal='',saveTime=performance.now(),stored=true,keys={},joy=[0,0],message=0,ctx
 const D=(a,b)=>ja?b:a, fmt=x=>Math.floor(x).toLocaleString('en-US'),kg=x=>fmt(x+1e-6)
 const masonry=()=>masonryUI({D,button,duration})
@@ -165,7 +174,7 @@ let cache={}
 function html(k,s){
  if(cache[k]!==s){let o=$(k),pos=o.firstElementChild?.scrollTop||0;o.innerHTML=s;cache[k]=s;if(pos&&o.firstElementChild)o.firstElementChild.scrollTop=pos}
 }
-H.innerHTML='<div id="game" hidden><div class="shade"></div><div id="markers"></div><header>'+brand+'<div class="panel" id="stats"></div><div class="panel" id="tools"></div></header><section id="timeline"><div class="panel" id="clock"><div id="elapsed"></div><div id="rates" class="buttons"></div></div><div id="eta"></div></section><div id="objective"></div><div id="mini" class="panel"></div><div id="rail"></div><div id="desk"></div><div id="trail"></div><div id="joy" hidden><i></i></div><footer><nav class="panel modes" id="tabs"></nav><div id="action" class="panel"></div></footer></div><div id="intro"></div><div id="toast" hidden></div><div id="modal" hidden></div>'
+H.innerHTML='<div id="game" hidden><div class="shade"></div><div id="markers"></div><div id="finder" class="panel" hidden></div><header>'+brand+'<div class="panel" id="stats"></div><div class="panel" id="tools"></div></header><section id="timeline"><div class="panel" id="clock"><div id="elapsed"></div><div id="rates" class="buttons"></div></div><div id="eta"></div></section><div id="objective"></div><div id="mini" class="panel"></div><div id="rail"></div><div id="desk"></div><div id="trail"></div><div id="joy" hidden><i></i></div><footer><nav class="panel modes" id="tabs"></nav><div id="action" class="panel"></div></footer></div><div id="intro"></div><div id="toast" hidden></div><div id="modal" hidden></div>'
 let stage
 try{stage=view($('surface'))}catch(e){$('intro').innerHTML='<h1>WebGL 2 required</h1><p>Chrome / Edge  •  GPU acceleration ON<br>ブラウザーのグラフィック アクセラレーションを有効にしてください。</p>';throw e}
 function mode(m,focus=true){
@@ -173,9 +182,46 @@ function mode(m,focus=true){
   note(m==='drive'?D('No collector. Order one from Industry.','回収車がありません。運営から発注できます。'):txt('starter'))
   return
  }
+ if(u.observe){
+  delete u.observe
+  if(w.camera>=0){switchCamera(w,-1);save()}
+  u.snap=true
+ }
  delete u.supply;delete u.truck;delete u.impact;delete u.port;delete u.rack;delete u.outpost
  Object.assign(u,{mode:m,az:m==='build'?.63:.4,alt:m==='build'?.54:m==='drive'?.48:.28,dist:m==='build'?7.65:m==='drive'?7.1:19.5})
  if(m==='build'&&focus)advise()
+}
+// Point a display camera at the current sky. Do not track the stars or
+// move an observing vehicle as time advances.
+function look(key){
+ let source=u.observe||'rim',angle=-u.az,height=.27,fov=52
+ let index=w.camera
+ if(key==='earth'){
+  const [x,y]=w.sun.earthDir
+  angle=Math.atan2(x,y);height=Math.max(.06,w.sun.earthEl);fov=25
+ }else if(key==='zenith'||key==='galaxy'){
+  const v=key==='zenith'?SMC.centre:galactic[0]
+  const mat=skyMatrix(w.t),dot=i=>v.reduce((s,x,j)=>s+x*mat[i+j],0)
+  angle=Math.atan2(dot(0),dot(3))
+  height=key==='zenith'?1.38:.49
+  fov=key==='zenith'?49:60
+ }else if(key==='ice'){
+  source='ice';angle=-2.35;height=.68;fov=63
+ }else if(key==='mast'){
+  if(!w.equipment.science)return
+  source='mast';angle=Math.PI
+ }else if(w.rovers[+key]){
+  index=+key;source='rover';angle=Math.PI/2-w.rovers[index].a;height=.14
+ }else return
+ dialog('')
+ if(!u.observe)mode('base')
+ if(source!=='rover')index=-1
+ if(index!==w.camera){switchCamera(w,index);save()}
+ Object.assign(u,{observe:source,az:-angle,alt:-height,fov,snap:true})
+}
+function clean(on){
+ u.clean=on;H.hidden=on
+ if(on){keys={};joy=[0,0];document.activeElement?.blur()}
 }
 function advise(){
  let b=future(w)
@@ -412,7 +458,7 @@ const phases={
 function telemetry(){
  const {phase,time,altitude,speed,body,rate,groundSpeed,q}=u.flight
  const field=(label,id)=>'<div><div class="cap">'+label+'</div><b id="'+id+'"></b></div>'
- html('intro',brand+'<div class="buttons">'+button('lang',ja?'EN':'日本語')+button('skip',D('Skip','スキップ')+ico('go'))+'</div>'+
+ html('intro',brand+'<div class="buttons">'+button('clean',ico('sky'),'',false,D('Hide HUD · H','表示を消す · H'))+button('lang',ja?'EN':'日本語')+button('skip',D('Skip','スキップ')+ico('go'))+'</div>'+
   '<div class="film"><div class="spread"><div><div class="cap">LR–01　/　<span id="primary"></span></div><h1 id="phase"></h1></div>'+
   '<div id="telemetry">'+field(D('ELAPSED','経過時間')+' <em id="warp"></em>','met')+
   field(D('ALTITUDE','高度'),'altitude')+field('<span id="speedFrame"></span>','velocity')+'</div></div><div class="meter"><div id="flight"></div></div></div>')
@@ -442,7 +488,15 @@ function readout(){
  let q=u.preview=quote(b,u.sel,u.dir,u.h,u.k,u.shape,u.tie)
  let [ix,title,hint]=tip()
  html('stats', stat('ore',D('REGOLITH','レゴリス'),kg((r&&!r.freight&&!r.service?r.load:0)+w.raw),'kg')+stat('feed',D('FEED','焼結材'),kg(w.feed),'kg')+button('ledger','<small>'+D('LUNAR','月産比率')+'</small><b>'+(score.share*100).toFixed(2)+'%</b>','stat moonScore')+stat('power',D('GRID','電力'),w.draw.toFixed(1)+'/'+w.gen.toFixed(w.gen>10&&w.gen<10.1?2:1),'kW')+stat('cell',D('CELLS','セル'),Math.max(0,w.cells.length-1))+stat('cr',D('CREDITS','予算'),fmt(w.credits)))
- html('tools',button('power',ico('power'),'',false,D('Power plan','電力計画'))+button('lang',ja?'EN':'日本語')+button('settings',ico('settings'),'',false,D('Settings','設定')))
+ $('game').classList.toggle('observing',!!u.observe)
+ $('finder').hidden=!u.observe
+ if(u.observe){
+  const names={rover:D('Collector ','回収車 ')+two(w.camera+1),mast:D('Spectral camera','分光カメラ'),ice:D('Cold trap','永久影'),rim:D('Ridge','尾根')}
+  const az=((-u.az*deg%360)+360)%360
+  html('finder','<span class="mono">'+names[u.observe]+'　'+(u.offline?D('No signal','信号なし'):'AZ '+az.toFixed(1)+'°　EL '+(-u.alt*deg).toFixed(1)+'°')+'</span>'+
+   button('clean',D('Hide HUD · H','表示を消す · H'))+button('resetCam',D('Back to base','基地へ')))
+ }
+ html('tools',button('sky',ico('sky'),'',false,D('Sky & lights · V','星空と照明 · V'))+button('power',ico('power'),'',false,D('Power plan','電力計画'))+button('lang',ja?'EN':'日本語')+button('settings',ico('settings'),'',false,D('Settings','設定')))
  const eta=estimates(w,build?q:null)
  timeline(eta.active)
  html('objective','<div class="cap"><em>'+(w.free?D('FREE BUILD','自由建設'):D('FIRST CONTRACTS','初期契約')+(ix<6?'　0'+(ix+1)+' / 06':''))+' ・ '+profileName()+'</em></div><h2>'+title+'</h2><p>'+hint+'</p>'+(w.free||ix>=6?'':'<div id="steps">'+Array.from({length:6},(_,i)=>'<i class="'+(i<=ix?'on':'')+'"></i>').join('')+'</div>'))
@@ -506,7 +560,7 @@ function markers(cam){
   if(!show||x<42||x>innerWidth-42||y<87||y>innerHeight-68)return
   list+='<div data-key="'+id+'" class="mark '+col+'" style="left:'+x.toFixed(1)+'px;top:'+y.toFixed(1)+'px"><span>'+s+'</span></div>'
  }
- if(r&&u.mode!=='build'&&!u.gradePick&&!w.tip&&u.supply==null&&u.truck==null&&!u.impact&&!u.port&&!u.rack&&!u.outpost){
+ if(r&&!u.observe&&u.mode!=='build'&&!u.gradePick&&!w.tip&&u.supply==null&&u.truck==null&&!u.impact&&!u.port&&!u.rack&&!u.outpost){
   const hauling=onSupplyRun(r)
   if(!hauling&&r.load&&!r.grade)tag(cam.post(-2.7,-1.48,1.67),D('UNLOAD','投入'),'collect','dock')
   if(!hauling&&r.load<ROVER.cap-.5&&!r.dig&&!r.grade&&!w.aiAuto)for(let a of w.sites.filter(a=>a.m>0).sort((a,b)=>Math.hypot(r.x-a.x,r.y-a.y)-Math.hypot(r.x-b.x,r.y-b.y))){
@@ -568,8 +622,10 @@ function electricity(tab){
   for(const l of r.loads){
    const select=(field,caption,items)=>'<select data-circuit="'+l.id+'" data-field="'+field+'" aria-label="'+label(l)+' '+caption+'">'+
     Object.entries(items).map(([key,value])=>'<option value="'+key+'" '+(key===String(rule(w,l.id)[field])?'selected':'')+'>'+value+'</option>').join('')+'</select>'
-   const vehicle=w.realism.battery&&l.kind==='rover'&&w.rovers[Number(l.id.slice(5))]
-   const mobile=vehicle&&packPower(vehicle,1)<0
+   const i=Number(l.id.slice(5))
+   const vehicle=w.realism.battery&&l.kind==='rover'&&w.rovers[i]
+   const lights=vehicle&&r.lights.rovers[i]
+   const mobile=vehicle&&packPower({...vehicle,aux:lights.aux},1,i===w.camera,lights.standby)<0
    const state=!l.enabled?shifts.off:l.kw?(l.kw*l.fraction).toFixed(3)+' kW'+(l.fraction<1?' · '+Math.round(100*l.fraction)+'%':''):mobile?D('On battery','車載電池')+' '+(vehicle.kwh??PACK).toFixed(2)+' kWh':D('Idle','待機中')
    s+='<div>'+label(l)+'<small class="'+(l.fraction<1?'red':'aqua')+'">'+state+'</small></div>'+select('rank',rank,ranks)+select('when',shift,shifts)
   }
@@ -680,14 +736,17 @@ const profileName=()=>D(...levels[w.realism.preset])+(Object.keys(features).some
 const business=tab=>economy(w,{D,button,credits,remaining,ja,elapsed},tab)
 function dialog(k){
  if(k!==modal)$('modal').firstElementChild?.scrollTo(0,0)
- if(k)$('toast').hidden=true
+ if(k){clean(false);$('toast').hidden=true}
  modal=k;$('modal').hidden=!k;keys={};joy=[0,0]
  $('modal').classList.toggle('grading',k==='grade')
  if(k!=='grade')u.grade=null
  u.gradePick=false
  if(!k){then=performance.now();cache.modal='';return}
  let title='',s=''
- if(k==='polar'){
+ if(k==='sky'){
+  title=D('Sky & lights','星空と照明')
+  s=skyPanel(w,u,rates(w),{D,button})
+ }else if(k==='polar'){
   title=D('South pole · field operations','南極域の作業と輸送')
   s=polarPanel(w,{D,button,duration})
  }else if(k==='fission'){
@@ -701,7 +760,7 @@ function dialog(k){
  }else if(k==='settings'){
   title=D('Mission settings','ミッション設定')
   const training=canTrain({...w.equipment,rover:w.rovers.length})
-  s='<details><summary>'+D('Realism · ','現実度　')+profileName()+'</summary>'+economySummary(w,D)+Object.entries(features).map(([k,f])=>'<p>'+(w.realism[k]?'✓ ':'○ ')+D(...f.name)+'<br><small>'+D(...f.detail)+'</small></p>').join('')+'</details>'
+  s=button('sky',ico('sky')+D('Sky, exposure & lights · V','星空・露出・照明 · V'))+'<details><summary>'+D('Realism · ','現実度　')+profileName()+'</summary>'+economySummary(w,D)+Object.entries(features).map(([k,f])=>'<p>'+(w.realism[k]?'✓ ':'○ ')+D(...f.name)+'<br><small>'+D(...f.detail)+'</small></p>').join('')+'</details>'
   s+='<p>'+D('1× runs in real time. Press [ or ] to change speed. Space pauses. Motion may limit the speed.','1× では現実と同じ速さで進みます。[ と ] で倍率を切り替え、Space で一時停止。機体が動く間は倍率に上限があります。')+'</p>'+stopSettings()+'<div class="grid">'+button('lang',D('Language · 日本語','言語 · English'))+button('quality',D('Shadows','影')+' '+(u.lite?'OFF':'ON'))+button('audio',D('Sound','効果音')+' '+(audio?'ON':'OFF'))+button('resetCam',D('Reset camera','視点を戻す'))+'</div><p>'+(training?D('Click a gold dig site, then return to the cyan hopper. Use 1 / 2 / 3 for rover, base and build. Pick a frame, select a face and sinter. Install from the far end. Use +Z next to a machine, then bridge a level above it with 0.5 m frames.','金のマーカーで掘削、水色の投入口へ帰投。1 / 2 / 3 で回収車・基地・建設を切替。セルと方向を選んで焼結。設備は奥から設置。設備の隣で +Z に積み上げ、上段から横へ低いセルを渡すと屋根になります。'):D('Open Industry to order missing equipment. Collectors bring it to the dock and install it. Construction needs rails, a starter frame and a builder.','「運営」から足りない装置を取り寄せられます。回収車が運んで据え付けます。建設にはレール・初期セル・結合機が必要です。'))+'</p><small>'+D('Drag to orbit, pinch or scroll to zoom. The game auto-saves in this browser.','ドラッグで回転、ピンチやホイールで拡大。このブラウザーに自動保存します。')+'</small><hr><div class="row">'+button('save',D('Save & pause','保存して停止'))+button('reset',D('Restart…','最初から…'))+'</div><p class="hint">'+D('Physics in SI units. The material properties, joint geometry, prices and plant efficiencies include assumptions. No live equipment link.','物理量は SI 単位。材料物性・継手形状・価格・設備効率に仮定を含みます。実機接続はありません。')+'</p>'
  }else if(k==='reset'){
   title=D('Plan a new launch?','最初の便の計画からやり直しますか？')
@@ -801,9 +860,18 @@ function dispatch(key){
  if(!ctx&&audio)try{ctx=new AudioContext()}catch{}
  tone(360,.044)
  if(cmd==='lang'){ja=!ja;write('ja',ja);if(modal)dialog(modal);$('toast').hidden=true}
+ else if(cmd==='clean'){if(modal)dialog('');clean(!u.clean)}
  else if(cmd==='skip'){setFlight(PRELUDE,9);u.snap=true;save()}
  else if(u.intro<9)return
  else if(w.tip&&['collect','gather','rock','grade','gradeStart','auto','assemble','order'].includes(cmd)){dialog('');note(txt('down'))}
+ else if(cmd==='sky')dialog('sky')
+ else if(cmd==='look')look(value)
+ else if(cmd==='lamp'){
+  const [,,i,on]=key.split(':')
+  switchLamp(w,value,on==='linked'?on:on==='true',+i)
+  save();dialog('sky')
+ }
+ else if(cmd==='optic'){u.optics.photo=value==='photo';write('optics',u.optics);dialog('sky')}
  else if(cmd==='digIce'){
   dialog('')
   if(r&&!w.aiAuto&&!r.load&&target(w,0,'ice')){mode('drive');save()}
@@ -977,7 +1045,12 @@ H.addEventListener('change',e=>{
  $('modal').querySelector('[data-circuit="'+circuit+'"][data-field="'+field+'"]').focus({preventScroll:true})
 })
 H.addEventListener('input',e=>{
- if(e.target.id==='frameHeight'){
+ if(e.target.dataset.optic){
+  const input=e.target
+  u.optics[input.dataset.optic]=input.valueAsNumber
+  input.previousElementSibling.textContent=input.value+input.dataset.unit
+  write('optics',u.optics)
+ }else if(e.target.id==='frameHeight'){
   if(e.target.validity.valid)u.h=e.target.valueAsNumber
   readout()
  }else if(e.target.form?.id==='gradeForm')gradePreview()
@@ -1000,7 +1073,11 @@ window.addEventListener('keydown',e=>{
  }
  if(['Space','KeyE','KeyB','Escape','ArrowUp','ArrowLeft','ArrowRight','ArrowDown'].includes(k))e.preventDefault()
  if(e.repeat)return
+ if(k==='KeyH'&&modal==='sky'){dispatch('clean');return}
  if(modal){if(k==='Escape')dialog('');return}
+ if(k==='KeyH'||u.clean&&k==='Escape'){clean(!u.clean);return}
+ if(u.clean&&k!=='Space'&&k!=='KeyV')return
+ if(k==='KeyV'&&u.intro>=9){dispatch('sky');return}
  if(u.intro<9){dispatch(k==='KeyJ'?'lang':'skip');return}
  const cmd={Digit1:'m:drive',Digit2:'m:base',Digit3:'m:build',KeyB:'place',KeyE:'collect',Space:'pause',Escape:'settings',KeyF:'ops',KeyR:'advise',KeyJ:'lang'}[k]
  const bracket=e.key||{BracketLeft:'[',BracketRight:']'}[k]
@@ -1015,6 +1092,10 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){save();if(
 window.addEventListener('pagehide',save)
 const touch=new Map(),canvas=$('surface')
 let moved=false
+function zoom(factor){
+ if(u.observe)u.fov=clamp(u.fov*factor,8,85)
+ else u.dist=clamp(u.dist*factor,3,u.impact||u.outpost?65:34)
+}
 function pinch(){let [a,b]=touch.values();return Math.hypot(a.x-b.x,a.y-b.y)}
 canvas.onpointerdown=e=>{
  if(modal)return
@@ -1027,12 +1108,16 @@ canvas.onpointermove=e=>{
  if(!a)return
  let dx=e.clientX-a.x,dy=e.clientY-a.y,d=touch.size>1?pinch():0
  a.x=e.clientX;a.y=e.clientY
- if(d){u.dist=clamp(u.dist*d/(pinch()||1),3.1,u.impact||u.outpost?65:34);moved=true}
- else if(moved||Math.hypot(a.x-a.sx,a.y-a.sy)>5){u.az-=dx*.007;u.alt=clamp(u.alt+dy*.006,.065,1.45);moved=true}
+ if(d){zoom(d/(pinch()||1));moved=true}
+ else if(moved||Math.hypot(a.x-a.sx,a.y-a.sy)>5){const scale=u.observe?u.fov/52:1
+  u.az-=dx*.007*scale;u.alt=clamp(u.alt+dy*.006*scale,-Math.PI/2,1.45);moved=true}
 }
 canvas.onpointercancel=e=>touch.delete(e.pointerId)
 canvas.onpointerup=e=>{
- touch.delete(e.pointerId);if(moved||touch.size||u.intro<9||modal||u.impact||u.port||u.rack||u.outpost)return
+ touch.delete(e.pointerId)
+ if(moved||touch.size||modal)return
+ if(u.clean){clean(false);return}
+ if(u.intro<9||u.observe||u.alt<0||u.impact||u.port||u.rack||u.outpost)return
  const build=u.mode==='build',p=stage.pick(e.clientX,e.clientY,build,u.gradePick)
  if(!p)return
  if(u.gradePick){
@@ -1047,7 +1132,7 @@ canvas.onpointerup=e=>{
   else target(w,0,'point',null,{x:clamp(p.x,-620,620),y:clamp(p.y,-620,-2.04)})
  }
 }
-canvas.onwheel=e=>{e.preventDefault();u.dist=clamp(u.dist*Math.exp(e.deltaY*.001),3,u.impact||u.outpost?65:34)}
+canvas.onwheel=e=>{e.preventDefault();zoom(Math.exp(e.deltaY*.001))}
 const stick=$('joy')
 stick.onpointerdown=e=>{stick.setPointerCapture(e.pointerId);moveStick(e)}
 function moveStick(e){
@@ -1061,7 +1146,7 @@ function advance(ticks=1,deadline=Infinity){
  const x=joy[0]+Number(!!(keys.KeyD||keys.ArrowRight))-Number(!!(keys.KeyA||keys.ArrowLeft))
  const y=joy[1]+Number(!!(keys.KeyW||keys.ArrowUp))-Number(!!(keys.KeyS||keys.ArrowDown))
  const h=Math.max(1,Math.hypot(x,y)),a=Math.cos(u.az)/h,b=Math.sin(u.az)/h
- const steer=u.mode==='build'||onSupplyRun(w.rovers[0])?[0,0]:[x*a-y*b,y*a+x*b]
+ const steer=u.observe||u.mode==='build'||onSupplyRun(w.rovers[0])?[0,0]:[x*a-y*b,y*a+x*b]
  let old=w.rev,free=w.free,reason,last,paid=w.accounts.latest
  function interrupt(){
   if(w.rev!==old&&u.mode==='build'){
@@ -1124,8 +1209,8 @@ function loop(now){
  if(!manual)requestAnimationFrame(loop)
 }
 if(__QA__){
- const render=()=>{u.snap=true;readout();markers(stage.draw(w,u,.2))}
- window.lab={get w(){return w},u,plan:planFlight,launch(s){setFlight(s);render()},render(t){if(t!=null)setFlight(PRELUDE,t);render()},
+ const render=(dt=.2)=>{u.snap=true;readout();markers(stage.draw(w,u,dt))}
+ window.lab={get w(){return w},u,adapt:render,plan:planFlight,launch(s){setFlight(s);render()},render(t){if(t!=null)setFlight(PRELUDE,t);render()},
   run(s){if(!modal&&!paused)advance(Math.round(30*s));readout()},
   frame(s){play(s);readout()},cmd:dispatch,advance,get modal(){return modal},get speed(){return speed}}
 }

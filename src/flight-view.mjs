@@ -3,6 +3,7 @@
 import * as T from 'three'
 import {launcher,jets,mount} from './launcher.mjs'
 import {spaceSky} from './planets.mjs'
+import {SENSOR} from './exposure.mjs'
 import {EARTH,MOON,density,clamp} from './physics.mjs'
 const V=(...v)=>new T.Vector3(...v),radians=Math.PI/180
 // One camera pose in local coordinates on both sides of the switch to the
@@ -12,8 +13,8 @@ function frame(forward,north){
  return new T.Matrix4().makeBasis(forward,north,forward.clone().cross(north))
 }
 
-export function flightView(environment){
- const scene=new T.Scene(),sky=spaceSky(),camera=new T.PerspectiveCamera(37,1,.18,1800)
+export function flightView(environment,stars){
+ const scene=new T.Scene(),sky=spaceSky(stars),camera=new T.PerspectiveCamera(37,1,.18,1800)
  const vehicle=launcher(),{root,pad,first,upper,halves}=vehicle
  const payload=new T.Group()
  const axial=new T.Group()
@@ -69,6 +70,8 @@ export function flightView(environment){
   fill.intensity=.42+1.16*atmosphere-.23*close
   ambient.intensity=shadow?.5:.15-.095*close
   scene.environmentIntensity=.26+atmosphere*.34-.195*close
+  for(const source of [sun,fill,ambient])source.intensity*=SENSOR/6
+  scene.environmentIntensity*=SENSOR/6
   // Rotate the same ground reflection map into the local orbital frame.
   scene.environmentRotation.setFromQuaternion(new T.Quaternion().setFromUnitVectors(north,up))
 

@@ -25,7 +25,7 @@ with sync_playwright() as sw:
         print('button', name, flush=True)
         button(name).click()
     def wait_state(test, timeout=90000):
-        page.wait_for_function("()=>{let w=JSON.parse(localStorage.getItem('lrfs15.world'));return w&&w.v===15&&(" + test + ")}", timeout=timeout)
+        page.wait_for_function("()=>{let w=JSON.parse(localStorage.getItem('lrfs16.world'));return w&&w.v===16&&(" + test + ")}", timeout=timeout)
     def at_speed(rate):
         page.wait_for_selector(f'#rates .sel[data-key="speed:{rate}"]')
     # Plan before ignition. Warnings are advisory, overload and overspending bind.
@@ -79,7 +79,7 @@ with sync_playwright() as sw:
     for width,height in [(320,600),(844,390),(1140,665)]:
         page.set_viewport_size(dict(width=width,height=height))
         assert page.locator('#planner').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
-    assert not page.evaluate("localStorage.getItem('lrfs15.world')")
+    assert not page.evaluate("localStorage.getItem('lrfs16.world')")
     click('launch')
     # Changing language leaves the flight running.
     assert page.locator('#phase').inner_text()
@@ -89,9 +89,41 @@ with sync_playwright() as sw:
     assert '×' in page.locator('#warp').inner_text()
     assert 'm' in page.locator('#altitude').inner_text()
     assert 'm/s' in page.locator('#velocity').inner_text()
-    assert not page.evaluate("localStorage.getItem('lrfs15.world')")
+    assert not page.evaluate("localStorage.getItem('lrfs16.world')")
     click('skip')
     wait_state("w.plan.tier==='heavy'&&w.plan.landed===4191&&w.cargo.film===3&&!w.cargo.mirror&&Math.abs(w.credits-238.00625)<1e-7&&!w.accounts.adjusted")
+    click('sky')
+    assert button('look:mast').is_disabled()
+    assert page.locator('[data-optic]').count() == 3
+    click('optic:photo')
+    assert page.evaluate("JSON.parse(localStorage.getItem('lrfs16.optics')).photo")
+    click('optic:eye')
+    click('lamp:all:0:false')
+    click('lamp:work:0:true')
+    wait_state('!w.lights.base&&!w.rovers[0].lights.head&&w.rovers[0].lights.work')
+    click('look:0')
+    wait_state('w.camera===0')
+    page.reload()
+    page.wait_for_selector('#finder')
+    wait_state('w.camera===0&&!w.lights.base&&!w.rovers[0].lights.head&&w.rovers[0].lights.work')
+    page.keyboard.press('h')
+    assert page.locator('#hud').is_hidden()
+    page.mouse.click(400,250)
+    assert page.locator('#finder').is_visible()
+    page.keyboard.press('v')
+    click('lamp:all:0:linked')
+    click('look:zenith')
+    assert 'EL 79' in page.locator('#finder').inner_text()
+    page.mouse.move(400,350)
+    page.mouse.down()
+    page.mouse.move(400,230)
+    page.mouse.up()
+    page.wait_for_function("()=>document.querySelector('#finder').innerText.includes('EL 90.0')")
+    page.locator('#finder [data-key="clean"]').click()
+    assert page.locator('#hud').is_hidden()
+    page.keyboard.press('h')
+    page.locator('#finder [data-key="resetCam"]').click()
+    wait_state("w.camera===-1&&w.lights.base&&w.rovers[0].lights.head==='linked'")
     click('settings')
     click('quality')
     click('close')
@@ -193,7 +225,7 @@ with sync_playwright() as sw:
     wait_state('w.free&&w.cores===3')
     assert page.locator('#intro').is_hidden()
     assert page.locator('#planner').count() == 0
-    assert page.evaluate("JSON.parse(localStorage.getItem('lrfs15.stopOff')).process")
+    assert page.evaluate("JSON.parse(localStorage.getItem('lrfs16.stopOff')).process")
     assert '自由建設' in page.locator('#objective').inner_text()
     click('m:drive')
     click('grade')
@@ -219,6 +251,9 @@ with sync_playwright() as sw:
         page.wait_for_function('()=>document.getElementById("surface").clientWidth===window.innerWidth')
         clipped = page.evaluate("""()=>[...document.querySelectorAll('button')].filter(b=>b.offsetWidth&&(b.getBoundingClientRect().x<0||b.getBoundingClientRect().right>innerWidth+3)).map(b=>b.textContent)""")
         assert not clipped, (x,y,clipped)
+        click('sky')
+        assert page.locator('#modal .modal').evaluate('(e) => e.scrollWidth <= e.clientWidth+1'), ('sky',x,y)
+        click('close')
         click('power')
         for tab in ('power','schedule'):
             if tab == 'schedule':
@@ -302,6 +337,10 @@ with sync_playwright() as sw:
         click('plus:' + part)
     click('launch')
     click('skip')
+    click('sky')
+    click('look:mast')
+    assert '分光カメラ' in page.locator('#finder').inner_text()
+    page.keyboard.press('2')
     click('ops')
     click('supply')
     assert 'sel' in button('stage:sun').get_attribute('class')
@@ -414,7 +453,17 @@ with sync_playwright() as sw:
     click('speed:10000')
     wait_state("w.port&&!w.order&&w.landers.length===1", timeout=240000)
     click('speed:1000')
-    wait_state("w.equipment.cable===1", timeout=240000)
+    try:
+        wait_state("w.equipment.cable===1", timeout=240000)
+    except Exception:
+        print('Delivery at timeout', page.evaluate("""()=>{
+            const w=JSON.parse(localStorage.getItem('lrfs16.world'))
+            return {time:w.t, speed:document.querySelector('#rates .sel')?.textContent,
+                delivered:w.equipment.cable, grid:w.grid, rovers:w.rovers.map(r=>({
+                    x:r.x, y:r.y, goal:r.goal, charge:r.kwh, load:r.load, stalled:r.stalled
+                }))}
+        }"""), flush=True)
+        raise
     page.reload()
     page.wait_for_selector('#game')
     wait_state("w.realism.battery&&w.equipment.cable===1&&w.accounts.paid.robot.cr===125")
