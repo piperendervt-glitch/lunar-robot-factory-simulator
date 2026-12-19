@@ -127,6 +127,7 @@ export function quote(w,id,dir,h=1,k=''){
  const next={cells:k?w.cells.map(c=>c===a?t:c):w.cells.concat({...t,id:-1})}
  m.load=loads(next,new Map([[id,PLANT.carriage]])).stress
  if(m.load>1)return fail('load')
+ if(!balance({cells:next.cells,jobs:[]}).ok)return fail('tip')
  if(w.cores<core)return fail('cores')
  if(w.feed<cost-1e-6)return fail('stock')
  return m

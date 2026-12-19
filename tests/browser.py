@@ -1,5 +1,6 @@
 """Optional full click-through test. Run python tests/browser.py from the repo root.
 Requires Playwright for Python and its Chromium browser. Uses a new temporary context.
+Set PW_CHANNEL=msedge or PW_CHANNEL=chrome to drive an installed browser instead.
 """
 import os
 from pathlib import Path
@@ -9,6 +10,8 @@ with sync_playwright() as sw:
     options = dict(args=['--enable-unsafe-swiftshader', '--enable-webgl'])
     if 'CHROMIUM' in os.environ:
         options['executable_path'] = os.environ['CHROMIUM']
+    if 'PW_CHANNEL' in os.environ:
+        options = dict(channel=os.environ['PW_CHANNEL'], args=['--enable-webgl', '--ignore-gpu-blocklist'])
     browser = sw.chromium.launch(**options)
     page = browser.new_page(viewport={'width': 1140, 'height': 665})
     errors = []
@@ -22,20 +25,22 @@ with sync_playwright() as sw:
         print('button', name, flush=True)
         button(name).click()
     def wait_state(test):
-        page.wait_for_function("()=>{let w=JSON.parse(localStorage.getItem('lrfs9.world'));return w&&(" + test + ")}", timeout=90000)
+        page.wait_for_function("()=>{let w=JSON.parse(localStorage.getItem('lrfs10.world'));return w&&(" + test + ")}", timeout=90000)
     click('lang')
     if button('skip').is_visible():
         click('skip')
     click('settings')
     click('quality')
     click('close')
-    click('speed')
-    click('speed')
-    for _ in range(3):
+    for _ in range(4):
+        click('speed')
+    assert button('speed').inner_text() == '16×'
+    # Three 200 kg hauls sieve to 300 kg of feed: 82 kg of frames, 135 kg of machines, a 60 kg rover kit.
+    for trip in range(3):
         click('collect')
-        wait_state('w.rovers[0].load>0&&!w.rovers[0].goal')
+        wait_state('w.rovers[0].load>199&&!w.rovers[0].goal&&!w.rovers[0].dig')
         click('collect')
-        wait_state('!w.rovers[0].load&&!w.raw&&!w.rovers[0].goal')
+        wait_state('!w.rovers[0].load&&!w.raw&&!w.rovers[0].goal&&Math.abs(w.feed-' + str(100 * (trip + 1)) + ')<1e-6')
     click('m:build')
     for i in range(6):
         page.wait_for_function("()=>{let b=document.querySelector('button[data-key=place]');return b&&!b.disabled}")
@@ -47,6 +52,7 @@ with sync_playwright() as sw:
     click('ops')
     click('order:core')
     wait_state('w.free&&w.cores===3')
+    wait_state('w.sun.el>0.21&&w.temp>250&&w.store>19')
     click('pause')
     page.reload()
     wait_state('w.free&&w.cores===3')

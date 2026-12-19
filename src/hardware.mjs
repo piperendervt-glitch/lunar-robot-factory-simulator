@@ -188,11 +188,8 @@ export function plant(k){
  B(0,0,.071,.925,.92,.14,S,.085,.024);B(0,0,.155,.85,.85,.04,D,.05)
  for(let s of both)for(let a of both){pin(s*.385,a*.378,.148);B(s*.412,a*.243,.127,.046,.128,.043,A)}
  if(k==='solar'){
-  C(0,0,.33,.049,.34,W)
-  tilt([0,0,.496],.36,()=>{
-   B(0,0,0,.954,.91,.052,W)
-   for(let i=-3;i<=3;i++)for(let j=-2;j<=2;j++)B(i*.132,j*.175,.029,.124,.165,.012,(i+j)%3?'194388':'265098')
-  })
+  // Mast and two-axis drive. The 6 m² wing is a separate mesh so it can track the Sun.
+  C(0,0,.3,.12,.28,S,12);C(0,0,1.02,.045,1.72,P,10);C(0,0,1.86,.085,.16,D,10)
  }else if(k==='belt'){
   for(let i=-4;i<=4;i++)R([i*.103,-.32,.242],[i*.103,.32,.242],.05,i%2?P:S)
   for(let s of both)B(0,s*.345,.252,.921,.089,.137,O,.012)
@@ -231,4 +228,10 @@ export function nose(s){
   }
   if(i>3)tilt([0,0,-1.49],-s*a,()=>B(-.95,0,1.445,2.09,.46,.062,i===6?A:P))
  }
+}
+export function wing(){
+ // 3 m × 2 m of cells, normal +Z, centred on the drive axis.
+ B(0,0,-.03,3.02,.06,.05,P);B(0,0,-.012,3,2,.016,W)
+ for(let i=-7;i<=7;i++)for(let j=-4;j<=4;j++)B(i*.196,j*.216,.002,.186,.206,.012,(i+j)%3?'194388':'265098')
+ for(let x of [-1.48,0,1.48])B(x,0,-.03,.03,2,.04,S)
 }
