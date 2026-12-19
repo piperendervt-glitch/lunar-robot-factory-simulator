@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {readFileSync as read} from 'node:fs'
 import {init,step,quote,route,balance,loads,cell,shoes,request,remove,order,target,survey,DT,WARP,ground,specs,frameMass,ROVER,PLANT} from '../src/sim.mjs'
 import * as P from '../src/physics.mjs'
+import {foundation,grade,salvage,retreat,deckTilt,compaction,terrainNodes} from '../src/sim.mjs'
 import {compare} from '../validation/compare.mjs'
 await import('./physics.mjs')
 let n=0
@@ -39,7 +40,9 @@ until(w,()=>!w.raw)
 ok(Math.abs(w.feed-100)<1e-6,'sieve keeps half of a 200 kg load')
 stock(w,frameMass(1)*2+frameMass(.5))
 let first=build(w,0),second=build(w,first)
-ok(quote(w,second,0,1).err==='soil','reject terrain intersection on ridge')
+const ridge=quote(w,second,0,1)
+ok(ridge.warnings.includes('soil')&&ridge.err==='','a player with feed may accept the ridge warning')
+ok(quote({...w,feed:0},second,0,1).err==='stock','a terrain warning does not bypass a stock shortage')
 let third=build(w,second,0,.5)
 ok(w.cells.length===4&&w.cells.every(c=>c.z===1.18),'short frame maintains datum')
 ok(remove(w,first)==='bridge','prevent stranded branch')
@@ -75,12 +78,23 @@ run(s,2);let save=JSON.parse(JSON.stringify(s));run(s,90);run(save,90)
 assert.deepEqual(save,s);ok(s.cells.length===3,'save/resume determinism, including active reservations')
 ok(quote(s,0,1).err==='ship','hull exclusion')
 let id=build(s,s.cells[1].id,4,1.5)
-for(let i=0;i<10;i++)id=build(s,id,0,1)
-// The column foot governs. Ten 30 kg frames 1 ... 10 m from it: 30 x 1.624 x 55 = 2680 N m of a 3600 N m rating.
-ok(Math.abs(loads(s).stress-2679.6/3600)<.001,'cantilever root moment matches the hand sum')
-// An eleventh frame (3215 N m) with the 60 kg carriage parked 10 m out (974 N m) exceeds the rating.
-ok(quote(s,id,0,1).err==='load'&&request(s,id,0,1)==='load','an eleventh frame would overload the root joint')
+for(let i=0;i<9;i++)id=build(s,id,0,1)
+// The first frame hangs 18 cm clear. Root at x=.5: (30+38)*.5+30*(1.5+...+9.5) = 1519 kg m.
+ok(Math.abs(loads(s).stress-1519*1.624/3600)<.001,'cantilever root moment matches the hand sum')
 let tilt=balance(s);ok(tilt.ok&&tilt.pitch>0&&tilt.pitch<.01,'east overhang settles the pads towards the load')
+// A tenth extension and carriage at the anchor exceed 3600 N m.
+ok(quote(s,id,0,1).warnings.includes('load')&&request(s,id,0,1)==='','overload is advisory')
+until(s,()=>s.debris.length>0)
+ok(s.broken.length&&s.lost.length===1&&s.cells.length===2,'a moving load breaks the unsupported branch, taking the carriage with it')
+let dropped=s.debris[2],z0=dropped.z,v0=dropped.vz
+save=JSON.parse(JSON.stringify(s));run(s,.3)
+ok(!dropped.landed&&Math.abs(dropped.z-z0-.3*v0+.045*P.MOON.g)<1e-9,'falling frame follows lunar free fall')
+run(s,3);run(save,3.3);assert.deepEqual(s,save)
+ok(s.debris.every(d=>d.landed),'deterministic impact and persistence on the ground')
+const pick=s.debris[0],feed=s.feed
+ok(salvage(s,pick.id)===''&&s.feed===feed,'recovery dispatches the surviving builder')
+until(s,()=>!s.jobs.length)
+ok(!s.debris.includes(pick)&&s.feed===feed+pick.cost,'only a returned frame yields feed')
 let y=init();y.feed=5000;y.free=true;y.cores=20;y.store=1
 let a=build(y,0,3),b=build(y,a,0),c=build(y,0,2),p=build(y,c,0)
 build(y,b,0,1,'ai');build(y,a,0,1,'ai');build(y,p,0,1,'ai')
@@ -103,4 +117,148 @@ let sample=read('validation/sample.csv','utf8'),report=compare(sample)
 ok(report.source==='synthetic'&&report.test===4&&!report.fitted_test_misses.length,'independent bench checker with synthetic holdout')
 assert.throws(()=>compare(sample.replace('synthetic','measured')))
 ok(true,'reject mixed evidence provenance')
+// Construct static test fixtures in deck coordinates, then let the same solver
+// as the game find the world pose. No feet or initial angles are prescribed.
+function frame(w,x,y,h=1,k='',z=1.18){
+ const c={id:w.uid++,x,y,z,h,k,cost:frameMass(h)}
+ w.cells.push(c)
+ return c
+}
+function resume(w,t){
+ const copy=JSON.parse(JSON.stringify(w))
+ run(w,t);run(copy,t)
+ assert.deepEqual(copy,w)
+}
+{
+ const w=init();w.feed=500
+ for(const h of [.29,.301,1.005,1.51,NaN])assert.equal(request(w,0,0,h),'height')
+ for(const h of [.3,.31,1.17,1.5])assert.equal(quote(w,0,0,h).err,'')
+ const q=quote(w,0,0,1.18)
+ ok(q.foundation.points.length===4&&q.foundation.feet===4&&q.cost===14+16*1.18,'every centimetre is printable within the furnace envelope, using the original mass law')
+ const gap=quote(w,0,0,1)
+ ok(!gap.foundation.feet&&gap.foundation.points.every(p=>p.gap>.15&&p.ground===0),'the former 32 cm auto-legs cannot carry any load')
+ const id=build(w,0,0,1.18)
+ ok(Math.abs(deckTilt(w)-q.tilt)<1e-7&&foundation(cell(w,id),w).feet===4,'preview predicts the settled pose after the builder returns')
+ w.free=true;w.cores=0
+ ok(quote(w,id,0,1,'reactor').err==='cores','precision parts remain mandatory')
+}
+{
+ const w=init();w.feed=500
+ const low=build(w,0),cap=build(w,low,4,.30),high=build(w,cap,0,1)
+ assert.equal(remove(w,cap),'')
+ ok(quote(w,high,0).warnings.includes('rail')&&request(w,high)==='','allow departure for a reachable but stepped joint')
+ until(w,()=>w.jobs[0].stuck,60)
+ const job=w.jobs[0],station=job.s
+ resume(w,2)
+ ok(job.s===station&&job.v===0&&!job.fixed&&Math.abs(job.len-job.s-.5*Math.hypot(1,.3)-P.RAIL.half)<1e-6,
+    'a 30 cm rail step stops the leading axle at the joint, including after resume')
+ assert.equal(retreat(w),'');until(w,()=>!w.jobs.length)
+ ok(w.cells.length===3&&w.feed===440,'recall returns the payload without adding a frame')
+}
+// A synthetic 38 % cross slope beneath the four landing pads. The unmodified
+// landing strip is too gentle to reach the friction limit with normal payloads.
+function incline(){
+ const w=init()
+ for(let i=-80;i<=-12;i++)for(let j=-25;j<=25;j++)w.terrain.dz[i+1024*j]=.38*j*.1
+ w.terrain.rev++;w.feed=500;w.free=true
+ return w
+}
+{
+ const w=incline(),a=frame(w,0,-1,.3)
+ run(w,.5)
+ ok(Math.tan(deckTilt(w))>.3&&quote(w,a.id,3,.3).warnings.includes('rail')&&request(w,a.id,3,.3)==='',
+    'the settled incline exceeds the carriage adhesion limit on coplanar rails')
+ until(w,()=>w.jobs[0].stuck,60)
+ ok(w.jobs[0].v===0&&w.cells.length===2,'excessive grade halts the carriage')
+ const l=incline(),c=frame(l,0,-1,.3,'coil')
+ run(l,1)
+ ok(c.slide.y<-.05&&c.slide.vy<0&&!l.tip,'unsecured machinery accelerates down the deck')
+ resume(l,5)
+ ok(!c.k&&l.debris[0].k==='coil'&&l.debris[0].landed&&l.debris[0].y<-1.5,
+    'a sliding module loses its connection and lands downhill')
+}
+{
+ const t=init();t.free=true;t.feed=500;t.cores=20
+ assert.equal(request(t,0,2,.3),'')
+ for(let i=1;i<=3;i++)frame(t,i,0,.3,'reactor')
+ ok(!balance(t).ok&&quote(t,0,2,.3).warnings.includes('tip')&&!quote(t,0,2,.3).err,
+    'gravity line outside the support polygon is a warning')
+ run(t,.2)
+ const angle=t.tip.angle,job=t.jobs[0].p,credits=t.credits
+ ok(angle>0&&!t.tip.rest&&t.tip.omega>0&&t.tip.x===-1.93,'rotation begins about the forward shoes')
+ resume(t,3)
+ ok(t.tip.rest&&t.tip.angle>angle&&t.tip.omega===0&&t.jobs[0].p===job&&t.credits===credits&&request(t,0)==='down',
+    'tip and ground strike are deterministic, and the disabled factory stays stopped')
+ const eroded=init()
+ run(eroded,.5)
+ for(let i=-28;i<=-12;i++)for(let j=10;j<=23;j++)eroded.terrain.dz[i+1024*j]=-.38
+ eroded.terrain.rev++
+ run(eroded,.6)
+ ok(!eroded.tip.rest&&eroded.tip.angle>.01&&eroded.tip.nx>0&&eroded.tip.ny>0,
+    'losing the ground under one shoe initiates rotation about the surviving diagonal')
+ resume(eroded,3)
+ ok(eroded.tip.rest&&eroded.tip.angle>.05&&eroded.stress===0,'the starter frame arrests a diagonal tip without a joint overload')
+}
+{
+ const raw=init(),cut=init()
+ assert.equal(grade(cut,0,{x:3,y:-2,width:1.2,height:1.2,z:.03}),'')
+ until(cut,()=>!cut.rovers[0].grade,60)
+ for(const w of [raw,cut]){
+  for(const [x,y] of [[1,0],[2,0],[3,0],[3,-1]])frame(w,x,y,.5)
+  frame(w,3,-2,1.04)
+  run(w,1)
+  assert.equal(w.cells.length,6)
+ }
+ ok(!cut.tip&&deckTilt(cut)<deckTilt(raw)/2&&cut.stress<raw.stress,
+    'the same five frames settle with less tilt and moment after grading')
+}
+{
+ const volume=w=>Array.from(terrainNodes(w)).reduce((sum,[,,dz])=>sum+dz*.01,0)
+ const mined=init(),r=mined.rovers[0],start={...r},goal={x:1.5,y:-5}
+ target(mined,0,'point',null,goal)
+ const old=r.path
+ target(mined,0)
+ const patch=mined.sites[0],prior=ground(patch.x,patch.y,mined)
+ until(mined,()=>r.dig&&r.load>50)
+ const copy=JSON.parse(JSON.stringify(mined))
+ run(mined,10);run(copy,10)
+ assert.deepEqual(copy,mined)
+ ok(ground(patch.x,patch.y,mined)<prior&&Math.abs(volume(mined)*P.SOIL.rho+r.load)<1e-7,
+    'excavation removes exactly the bin mass from the shared height field, including after resume')
+ const probe={...mined,rovers:[start]}
+ target(probe,0,'point',null,goal)
+ ok(JSON.stringify(old)!==JSON.stringify(start.path),'a cut invalidates the planner elevations for the same start and goal')
+ const trail=init()
+ for(let i=0;i<90;i++)step(trail,[0,-1])
+ const ratio=compaction(-1+.457,-4.5,trail)
+ const penetration=100/P.footing(.085)
+ ok(ratio>1&&ratio<1.04&&penetration/ratio<penetration&&compaction(-1,-4.5,trail)===1,
+    'wheel pressure stiffens the track under a foot, leaving the centreline loose')
+ const area={x:3,y:-2,width:1.2,height:1.2,z:.03},plain=init(),full=init()
+ full.rovers[0].load=ROVER.cap
+ for(const world of [plain,full])assert.equal(grade(world,0,area),'')
+ until(plain,()=>plain.terrain.rev>=5,60)
+ const saved=JSON.parse(JSON.stringify(plain))
+ let peak=0,loaded=0
+ for(let i=0;i<60/DT&&plain.rovers[0].grade;i++){
+  peak=Math.max(peak,plain.rovers[0].grade.cut)
+  step(plain);step(saved)
+ }
+ assert.deepEqual(saved,plain)
+ const edits=Object.values(plain.terrain.dz)
+ ok(plain.events.includes('graded')&&Math.min(...edits)<-.01&&Math.max(...edits)>.01&&Math.abs(volume(plain))<1e-10,
+    'a moving blade cuts and deposits equal volumes, with deterministic resume in mid-pass')
+ until(full,()=>{
+  loaded=Math.max(loaded,full.rovers[0].grade?.cut||0)
+  return !full.rovers[0].grade
+ },60)
+ ok(loaded===ROVER.scoop.d&&peak>0&&peak<loaded&&full.rovers[0].load===ROVER.cap,
+    'ballast permits a deeper cut without using up the soil in the bin')
+ plain.free=true
+ plain.cells.push({id:plain.uid++,x:1,y:0,z:1.18,h:1,k:'ai',cost:frameMass(1)})
+ plain.aiAuto=true
+ run(plain,260)
+ ok(plain.aiAuto&&plain.delivered>3*PLANT.site&&plain.terrain.spent.length>=3,
+    'auto-haul traverses graded terrain, exhausts the initial sites and keeps hauling')
+}
 console.log(n+' checks complete')

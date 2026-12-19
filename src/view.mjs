@@ -8,10 +8,12 @@ import {ShaderPass} from 'three/examples/jsm/postprocessing/ShaderPass.js'
 import {OutputPass} from 'three/examples/jsm/postprocessing/OutputPass.js'
 import {geometry,box as B,cyl as C,group,mix} from './mesh.mjs'
 import * as H from './hardware.mjs'
-import {ground,clamp,cell,G,WARP,track,HOME,BAY,ROVER,PLANT} from './sim.mjs'
-import {EARTH_DIR,SUN_RADIUS,SOIL,MOON} from './physics.mjs'
+import {ground,terrainDelta,terrainNodes,clamp,cell,G,WARP,track,HOME,BAY,ROVER,PLANT,LEGS} from './sim.mjs'
+import {SCALE} from './terrain.mjs'
+import {EARTH_DIR,SUN_RADIUS,SOIL,MOON,RAIL} from './physics.mjs'
 const pi=Math.PI,V=(...p)=>new T.Vector3(...p),smooth=x=>clamp(x)**2*(3-2*clamp(x))
 const loc=(o,x=0,y=0,z=0)=>{o.position.set(x,y,z);return o}
+const tipRotation=({nx,ny,angle})=>new T.Quaternion().setFromAxisAngle(V(-ny,nx,0),angle)
 // Metalness, roughness and self-emission by paint code. Bare metal reflects the ground and the black sky.
 const SURF={e4e7e9:[0,.55,0],a3acb8:[1,.36,0],'586574':[.85,.48,0],'242d38':[.3,.7,0],'111922':[0,.9,0],
  edb84d:[.68,.4,0],f3f1e8:[.04,.8,0],'17202c':[.23,.82,0],'204968':[.48,.13,0],
@@ -50,17 +52,20 @@ const BOX=[-11.5,-12.5,24,12] // world rectangle covered by the track canvas
 function landscape(s,rnd){
  const put=(o,x,y,z)=>{s.add(o);return loc(o,x,y,z)}
  const load=(name,srgb)=>{const t=new T.TextureLoader().load(name);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(5.5,5.5);t.anisotropy=8;if(srgb)t.colorSpace=T.SRGBColorSpace;return t}
- const N=313
+ // One vertex per 10 cm field node throughout the work zone. Stretch only
+ // the distant hills so that moved soil never needs a second height model.
+ const N=353,mid=(N-1)/2,reach=13*SCALE
+ const coord=i=>i/SCALE+Math.sign(i)*(70-mid/SCALE)*(Math.max(0,Math.abs(i)-reach)/(mid-reach))**3
  let g=new T.PlaneGeometry(140,140,N-1,N-1),p=g.attributes.position,base=new Float32Array(p.count)
+ const disturbed=new T.BufferAttribute(new Float32Array(p.count),1)
+ g.setAttribute('disturbed',disturbed)
  for(let i=0;i<p.count;i++){
-  let x=p.getX(i),y=p.getY(i)
-  // Concentrate vertices in the playable basin.
-  x*=.28+.72*(x/70)**4;y*=.28+.72*(y/70)**4
+  let x=coord(i%N-mid),y=coord(mid-Math.floor(i/N))
   let d=Math.hypot(x,y),h=ground(x,y)+clamp((d-17)/30)*(.8+Math.cos(.19*x)*Math.sin(y*.21)*1.1+Math.sin(.09*x-.13*y)*1.5+rnd()*.06)
-  base[i]=h-.012;p.setXYZ(i,x,y,base[i]);g.attributes.uv.setXY(i,x/140+.5,y/140+.5)
+  base[i]=h;p.setXYZ(i,x,y,base[i]);g.attributes.uv.setXY(i,x/140+.5,y/140+.5)
  }
  g.computeVertexNormals()
- // Wheel ruts and dug soil are painted into a canvas that the ground shader reads as darkening and relief.
+ // Wheel ruts use a track canvas. Soil cuts and spoil shade the grid itself.
  const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=512
  const ink=canvas.getContext('2d');ink.fillStyle='#000';ink.fillRect(0,0,1024,512);ink.lineCap='round'
  const marks=new T.CanvasTexture(canvas);marks.generateMipmaps=false;marks.minFilter=T.LinearFilter
@@ -68,13 +73,13 @@ function landscape(s,rnd){
  groundMat.color.setRGB(.238,.228,.214) // times the 0.58 mean of the map: normal albedo 0.13
  groundMat.onBeforeCompile=sh=>{
   sh.uniforms.uTrack={value:marks};sh.uniforms.uBox={value:new T.Vector4(BOX[0],BOX[1],1/BOX[2],1/BOX[3])}
-  sh.vertexShader='varying vec3 vWorld;\n'+sh.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nvWorld=(modelMatrix*vec4(transformed,1.)).xyz;')
-  sh.fragmentShader='varying vec3 vWorld;uniform sampler2D uTrack;uniform vec4 uBox;\n'+lunar(sh.fragmentShader)
+  sh.vertexShader='attribute float disturbed;varying float moved;varying vec3 vWorld;\n'+sh.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nmoved=disturbed;vWorld=(modelMatrix*vec4(transformed,1.)).xyz;')
+  sh.fragmentShader='varying float moved;varying vec3 vWorld;uniform sampler2D uTrack;uniform vec4 uBox;\n'+lunar(sh.fragmentShader)
    .replace('#include <map_fragment>',`vec4 sampledDiffuseColor=texture2D(map,vMapUv);
     float fine=texture2D(map,vMapUv*9.7+.37).g;
     vec2 tuv=(vWorld.xy-uBox.xy)*uBox.zw;
     float tr=texture2D(uTrack,tuv).r;
-    diffuseColor.rgb*=sampledDiffuseColor.rgb*mix(1.,fine/.58,.55)*(1.-.3*tr);`)
+    diffuseColor.rgb*=sampledDiffuseColor.rgb*mix(1.,fine/.58,.55)*(1.-.3*tr)*(1.-.22*moved);`)
    .replace('#include <normal_fragment_maps>',T.ShaderChunk.normal_fragment_maps.replace('vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
     `vec3 mapN=texture2D(normalMap,vNormalMapUv).xyz*2.-1.;
     vec3 mapD=texture2D(normalMap,vNormalMapUv*9.7+.37).xyz*2.-1.;
@@ -82,35 +87,49 @@ function landscape(s,rnd){
     mapN=normalize(vec3(mapN.xy+mapD.xy*.6+tg*1.5,mapN.z));`))
  }
  const terrain=put(new T.Mesh(g,groundMat));terrain.receiveShadow=terrain.castShadow=true
- // Excavated bowls. Each site loses 0.15 m over 2.5 m² when empty; the ground mesh is reshaped to match.
- const pits=new Map()
- const height=(x,y,h=ground(x,y)-.012)=>{
-  for(const a of pits.values()){const q=((x-a.x)**2+(y-a.y)**2)/.81;if(q<2.2)h+=a.f*(.035*Math.exp(-((q-1.2)**2)*14)-.2*Math.max(0,1-q)**1.2)}
-  return h
- }
- function dig(id,x,y,f){
-  let a=pits.get(id)
-  if(!a){a={x,y,f:0,list:[]};pits.set(id,a);for(let i=0;i<p.count;i++)if((p.getX(i)-x)**2+(p.getY(i)-y)**2<2.4)a.list.push(i)}
-  if(Math.abs(f-a.f)<.04&&f<1)return
-  a.f=f
-  for(const i of a.list)p.setZ(i,height(p.getX(i),p.getY(i),base[i]))
-  const n=g.attributes.normal,at=(i,k)=>k===0?p.getX(i):k===1?p.getY(i):p.getZ(i)
-  for(const i of a.list){
-   const l=i-1,r=i+1,u=i-N,d=i+N
-   const ax=at(r,0)-at(l,0),ay=at(r,1)-at(l,1),az=at(r,2)-at(l,2),bx=at(u,0)-at(d,0),by=at(u,1)-at(d,1),bz=at(u,2)-at(d,2)
-   const nx=ay*bz-az*by,ny=az*bx-ax*bz,nz=ax*by-ay*bx,len=Math.hypot(nx,ny,nz)||1
-   n.setXYZ(i,nx/len,ny/len,nz/len)
+ let field=null,version,edited=new Set()
+ function reshape(w){
+  if(field===w.terrain&&version===field.rev)return
+  if(field!==w.terrain){
+   ink.fillStyle='#000';ink.fillRect(0,0,canvas.width,canvas.height);marks.needsUpdate=true
   }
-  p.needsUpdate=n.needsUpdate=true
+  field=w.terrain;version=field.rev
+  const active=new Set(),dirty=new Set()
+  const lift=(i,dz)=>{
+   if(p.getZ(i)===Math.fround(base[i]+dz))return
+   p.setZ(i,base[i]+dz);disturbed.setX(i,clamp(Math.abs(dz)/.06))
+   dirty.add(i).add(i-1).add(i+1).add(i-N).add(i+N)
+  }
+  for(const [x,y,dz] of terrainNodes(w)){
+   const i=mid+Math.round(x*SCALE)+(mid-Math.round(y*SCALE))*N
+   lift(i,dz);active.add(i)
+  }
+  for(const i of edited)if(!active.has(i))lift(i,0)
+  edited=active
+  if(!dirty.size)return
+  const n=g.attributes.normal
+  for(const i of dirty){
+   const nx=(p.getZ(i-1)-p.getZ(i+1))*SCALE/2,ny=(p.getZ(i+N)-p.getZ(i-N))*SCALE/2,len=Math.hypot(nx,ny,1)
+   n.setXYZ(i,nx/len,ny/len,1/len)
+  }
+  p.needsUpdate=n.needsUpdate=disturbed.needsUpdate=true
+  const m=rocks.instanceMatrix.array
+  for(let j=0;j<rocks.count;j++){
+   const k=j*16+12
+   m[k+2]=rockZ[j]+terrainDelta(m[k],m[k+1],w)
+  }
+  rocks.instanceMatrix.needsUpdate=true
  }
  const noise=()=>rnd()*2-1
  const rockMat=new T.MeshStandardMaterial({roughness:.95,flatShading:true});rockMat.onBeforeCompile=sh=>{sh.fragmentShader=lunar(sh.fragmentShader)}
  const rg=new T.DodecahedronGeometry(1,0),rocks=put(new T.InstancedMesh(rg,rockMat,1900))
+ const rockZ=new Float32Array(rocks.count)
  rocks.castShadow=rocks.receiveShadow=true
  for(let j=0;j<rocks.count;j++){
   let x=noise()*21-1,y=noise()*19,d=Math.hypot(x,y),r=.011+Math.pow(rnd(),5)*(.046+clamp((d-5)/10)*.51)
   if(y>-3&&y<2&&x<2&&x>-9)r*=.23
-  let a=loc(new T.Object3D(),x,y,ground(x,y)-r*.195-.01)
+  let a=loc(new T.Object3D(),x,y,ground(x,y)-r*.195)
+  rockZ[j]=a.position.z
   a.rotation.set(noise()*.45,noise()*.3,j*1.63);a.scale.set(r*(.7+rnd()),r,r*(.45+rnd()*.7));a.updateMatrix()
   rocks.setMatrixAt(j,a.matrix);let c=.1+rnd()*.12;rocks.setColorAt(j,new T.Color(c*1.02,c,c*.95))
  }
@@ -134,7 +153,7 @@ function landscape(s,rnd){
  #include <colorspace_fragment>
  }`}))
  put(earth,EARTH_DIR[0]*150,EARTH_DIR[1]*150,EARTH_DIR[2]*150)
- return {terrain,earth,rocks,stars,dig,ink,marks,road:height}
+ return {terrain,earth,rocks,stars,reshape,ink,marks}
 }
 // Grain that grows with sensor gain, and a little lens falloff.
 const Film={uniforms:{tDiffuse:{value:null},uTime:{value:0},uGrain:{value:.012}},
@@ -150,7 +169,7 @@ export function view(canvas){
  renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1
  const scene=new T.Scene(),cam=new T.PerspectiveCamera(37,1,.047,264)
  cam.up.set(0,0,1);scene.background=new T.Color(0)
- const {terrain,earth,rocks,stars,dig,ink,marks,road}=landscape(scene,rnd)
+ const {terrain,earth,rocks,stars,reshape,ink,marks}=landscape(scene,rnd)
  // What polished metal sees: bright ground below, nothing above.
  {const env=new T.Scene();env.add(new T.Mesh(new T.SphereGeometry(5,32,16),new T.ShaderMaterial({side:T.BackSide,
   vertexShader:'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
@@ -197,7 +216,7 @@ export function view(canvas){
  })
  const legs=[]
  for(let s of [-1,1])for(let front of [false,true]){
-  const root=make(base,()=>H.leg(s,front),front?-1.93:-6.88,s*(front?1.414:1.46),front?.885:1.035)
+  const root=make(base,()=>H.leg(s,front),LEGS[front?0:1].x,s*(front?1.414:1.46),front?.885:1.035)
   const shoe=make(root,()=>H.foot(front),0,s*(front?.276:.23),front?-.785:-.935)
   legs.push({root,shoe,s,front})
  }
@@ -247,8 +266,38 @@ export function view(canvas){
  heapGeom.computeVertexNormals()
  const stakeGeom=pack(()=>{C(0,0,.3,.011,.6,'a3acb8',6);B(.085,0,.545,.15,.006,.095,'de511b');C(0,0,.61,.02,.02,'74faff',8)})
  const utility=make(noseDeck,()=>{})
+ const equipment=new Map(),fallen=new Map()
+ const part=q=>q.carriage!=null?'carriage'+q.carriage:q.k||'frame'+q.h
+ const shape=q=>q.carriage!=null?H.carriage(q.carriage):q.k?H.plant(q.k):H.frame(q.h)
+ // Keep movable equipment separate from the sintered lattice. Dropped
+ // objects use world coordinates and do not inherit further deck motion.
+ function syncParts(cache,parent,list,attached){
+  const stale=new Set(cache.keys())
+  for(const d of list){
+   if(attached&&!d.k)continue
+   stale.delete(d.id)
+   let o=cache.get(d.id)
+   if(o&&o.userData.kind!==part(d)){
+    o.removeFromParent();o.geometry.dispose();o=null
+   }
+   if(!o){
+    o=make(parent,()=>shape(d));o.userData.kind=part(d);cache.set(d.id,o)
+    if(d.k==='solar')mesh(o,wingGeom,0,0,1.94)
+   }
+   loc(o,d.x+(d.slide?.x||0),d.y+(d.slide?.y||0),d.z)
+   if(!attached){
+    o.rotation.set(d.roll||0,d.pitch||0,0)
+    // World position already includes the pivot displacement at release.
+    if(d.tip)o.quaternion.premultiply(tipRotation(d.tip))
+   }
+  }
+  for(const id of stale){
+   const o=cache.get(id);o.removeFromParent();o.geometry.dispose();cache.delete(id)
+  }
+ }
  add(hopper,halo(0x46edff,.6),-2.7,-1.84,1.08)
  const workers=[0,1].map(i=>{let a=group3(base);make(a,()=>H.carriage(i));return a})
+ const stopped=add(base,new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(.69,.93,.3)),new T.LineBasicMaterial({color:0xff581f,depthTest:false,transparent:true,opacity:.95})))
  const armMesh=make(base,()=>{}),spark=add(base,halo(0xfff0c8,.9,4))
  // The part in the furnace is full size from the first layer. A clip plane at the sinter line reveals it.
  const layer=new T.Plane(V(0,0,-1),0),printMat=metal.clone()
@@ -264,7 +313,11 @@ export function view(canvas){
  const highlight=add(base,new T.LineSegments(new T.EdgesGeometry(tileGeom),new T.LineBasicMaterial({color:0xffc554,depthTest:false,transparent:true,opacity:.98})))
  const ghost=add(base,new T.Mesh(tileGeom,new T.MeshBasicMaterial({color:0x51ffd6,opacity:.135,transparent:true,depthWrite:false})))
  const outline=add(ghost,new T.LineSegments(new T.EdgesGeometry(tileGeom),new T.LineBasicMaterial({color:0x73ffe7,transparent:true,opacity:.92})))
- const fleet=[],stakes=new Map(),wings=new Map(),picks=new Map(),pickGeom=new T.CircleGeometry(.95,16)
+ const fleet=[],stakes=new Map(),picks=new Map(),pickGeom=new T.CircleGeometry(.95,16)
+ const boundary=new T.BufferGeometry(),edgePoints=new T.BufferAttribute(new Float32Array(4*64*3),3)
+ boundary.setAttribute('position',edgePoints)
+ const gradeOutline=add(scene,new T.LineLoop(boundary,new T.LineBasicMaterial({color:0x67f6fc})))
+ gradeOutline.frustumCulled=false
  const shiplet=make(scene,H.shiplet),smallLegs=[],smallPlume=fire(shiplet,0,0,.14)
  for(let j=0;j<4;j++){
   const mount=group3(shiplet);mount.rotation.z=j*pi/2
@@ -314,6 +367,19 @@ export function view(canvas){
  const inkXY=(x,y)=>[(x-BOX[0])/BOX[2]*1024,(1-(y-BOX[1])/BOX[3])*512]
  function draw(w,u,dt){
   let t=u.intro,land=t>=9,j=w.jobs[0],clock=w.t,aspect=innerWidth/innerHeight
+  reshape(w)
+  const road=(x,y)=>ground(x,y,w)
+  const patch=u.grade||w.rovers[0].grade
+  gradeOutline.visible=!!patch&&land
+  if(gradeOutline.visible){
+   const {x,y,width,height}=patch
+   const corners=[[-1,-1],[1,-1],[1,1],[-1,1]]
+   for(let i=0;i<4;i++)for(let j=0;j<64;j++){
+    const [a,b]=mix(corners[i],corners[(i+1)%4],j/64),X=x+a*width/2,Y=y+b*height/2
+    edgePoints.setXYZ(i*64+j,X,Y,road(X,Y)+.018)
+   }
+   edgePoints.needsUpdate=true
+  }
   if(W!==innerWidth||Ht!==innerHeight||Q!==u.lite){
    W=innerWidth;Ht=innerHeight;Q=u.lite
    const ratio=Q?.73:Math.min(1.8,devicePixelRatio,Math.sqrt(2800000/(W*Ht)))
@@ -330,7 +396,7 @@ export function view(canvas){
   bounce.intensity=s.vis*up*SOIL.albedo*expo;scatter.intensity=.02*s.vis*(.2+up)*expo
   shine.intensity=1.19e-4*s.earth*expo
   scene.environmentIntensity=Math.min(2.5,(s.vis*up*SOIL.albedo/pi+2e-5*s.earth)*expo+.0004*expo)
-  const lamp=1.6e-3*expo;flood.intensity=lamp*2;mast.intensity=lamp*.5;uGlow.value=clamp(expo*.01,.05,2.4)
+  const lamp=1.6e-3*expo,bus=w.tip?0:lamp;flood.intensity=bus*2;mast.intensity=bus*.5;uGlow.value=clamp(expo*.01,.05,2.4)
   for(const [h,gain] of halos)h.material.opacity=clamp(expo*.0015*gain,.02,1)
   stars.material.opacity=.85*clamp((expo-500)/5000)
   earth.material.uniforms.uSun.value.set(s.x,s.y,s.z);earth.material.uniforms.uGain.value=Math.min(expo,90)*.3
@@ -344,7 +410,12 @@ export function view(canvas){
   const ramp=(a,b)=>smooth((t-a)/(b-a)),height=8.6*(1-clamp(t/3.85))**2
   const unfold=ramp(1.35,3.37),open=ramp(4.01,5.47),aft=ramp(5.45,7.25)
   const lateral=ramp(5.08,6.44),lower=ramp(6.44,7.22),align=ramp(7.14,7.65)
-  base.position.z=height;base.rotation.set(w.roll,w.pitch,0)
+  base.position.set(0,0,height-(w.sink||0));base.rotation.set(w.roll,w.pitch,0)
+  if(w.tip){
+   const {x,y,z}=w.tip,pivot=V(x,y,z),q=tipRotation(w.tip)
+   base.position.sub(pivot).applyQuaternion(q).add(pivot)
+   base.quaternion.premultiply(q)
+  }
   for(let {root,shoe,s,front} of legs){
    root.rotation.y=(front?1:-1)*(1-unfold)*pi/2
    shoe.rotation.set(s*(1-unfold)*pi/2,-root.rotation.y,0,'YXZ')
@@ -369,28 +440,28 @@ export function view(canvas){
   let retract=ready(j)
   if(j?.phase==='back')retract=Math.max(smooth(j.s/.8),ready(w.jobs[1]))
   furnace.position.z=-.54*(1-ramp(5.66,6.93))-.89*retract
-  const sig=w.rev+'|'+w.cells.map(c=>c.id+':'+c.k).join(',')
+  const sig=w.cells.map(c=>[c.id,c.x,c.y,c.z,c.h].join(':')).join(',')
   if(sig!==prev){
    prev=sig;lattice.clear();boxes.clear()
    replace(utility,()=>{
-    for(let c of w.cells)group([c.x,c.y,c.z],0,()=>{H.frame(c.h,c);if(c.k)H.plant(c.k)})
+    for(let c of w.cells)group([c.x,c.y,c.z],0,()=>H.frame(c.h))
    })
    for(let c of w.cells){
     let o=add(lattice,new T.Mesh(tileGeom,tileMat),c.x,c.y,c.z-c.h/2)
     o.scale.z=c.h;o.userData.id=c.id;boxes.set(c.id,o)
    }
-   for(let [id,o] of wings)if(cell(w,id)?.k!=='solar'){o.removeFromParent();wings.delete(id)}
-   for(let c of w.cells)if(c.k==='solar'&&!wings.has(c.id))wings.set(c.id,mesh(base,wingGeom,c.x,c.y,c.z+1.94))
   }
+  syncParts(equipment,noseDeck,w.cells,true)
+  syncParts(fallen,scene,w.debris,false)
   // Arrays face the Sun while any of the disc is up, then park flat.
-  if(wings.size){
-   const n=s.vis>0?V(s.x,s.y,Math.max(s.z,0)).normalize():V(0,0,1),x=V(-n.y,n.x,0)
+  for(const o of equipment.values())if(o.userData.kind==='solar'){
+   const n=s.vis>0&&!w.tip?V(s.x,s.y,Math.max(s.z,0)).normalize().applyQuaternion(base.quaternion.clone().invert()):V(0,0,1),x=V(-n.y,n.x,0)
    if(x.lengthSq()<1e-6)x.set(0,1,0);x.normalize()
    const m=new T.Matrix4().makeBasis(x,n.clone().cross(x),n)
-   for(const o of wings.values())o.quaternion.setFromRotationMatrix(m)
+   o.children[0].quaternion.setFromRotationMatrix(m)
   }
   let sel=cell(w,u.sel)||w.cells[0]
-  highlight.visible=ghost.visible=land&&u.mode==='build'
+  highlight.visible=ghost.visible=land&&!w.tip&&u.mode==='build'
   if(highlight.visible){
    loc(highlight,sel.x,sel.y,sel.z-sel.h/2);highlight.scale.set(1.04,1.04,sel.h+.045)
    const q=u.preview,d=q?.dest
@@ -398,26 +469,31 @@ export function view(canvas){
    else{
     loc(ghost,d.x,d.y,d.z+(q.k?.389:-d.h/2))
     ghost.scale.set(.976,.976,q.k?.75:d.h)
-    ghost.material.color.set(q.err&&q.err!=='stock'?0xff5641:0x28ffcc);outline.material.color.copy(ghost.material.color)
+    ghost.material.color.set(q.err&&q.err!=='stock'?0xff5641:q.warnings?.length?0xffb438:0x28ffcc);outline.material.color.copy(ghost.material.color)
    }
   }
-  const BED=1.376,part=q=>(q.k||'')+q.h
+  const BED=1.376
   // A second print may finish before the first carriage returns. Leave
   // it on the bed until its own pickup and keep the transfer lane clear.
   const print=j?.p<1?j:w.jobs[1]
   const layerFraction=print?print.p*(j.phase==='grip'?smooth((j.q-2.5)/1.5):1):0
-  spark.visible=layerFraction>0&&layerFraction<1
+  spark.visible=!w.tip&&layerFraction>0&&layerFraction<1
   material.visible=layerFraction>0
-  work.intensity=(spark.visible?3+Math.sin(clock*30):1)*lamp
+  work.intensity=(spark.visible?3+Math.sin(clock*30):1)*bus
   if(print){
    if(shown!==part(print)){shown=part(print);replace(material,()=>print.k?H.plant(print.k):H.frame(print.h))}
    const top=print.k==='solar'?1.94:print.k?.78:print.h+.018
-   loc(material,-2.7,0,BED+(print.k?0:print.h));layer.constant=BED+top*layerFraction
-   loc(spark,-2.7+.42*Math.sin(24*clock),.4*Math.sin(7.3*clock),layer.constant+.02)
+   const z=BED+top*layerFraction
+   loc(material,-2.7,0,BED+(print.k?0:print.h))
+   layer.setFromNormalAndCoplanarPoint(V(0,0,-1).applyQuaternion(base.quaternion),base.localToWorld(V(0,0,z)))
+   loc(spark,-2.7+.42*Math.sin(24*clock),.4*Math.sin(7.3*clock),z+.02)
   }
-  carrier.visible=!!j&&j.p>=1&&!j.fixed
+  carrier.visible=!!j&&j.p>=1&&(j.salvage!=null?j.fixed:!j.fixed)
+  stopped.visible=false
   const arm=[]
   workers.forEach((o,i)=>{
+   o.visible=!w.lost.includes(i)
+   if(!o.visible)return
    const side=i===0?-1:1,park=ramp(7.65,9)
    let v=[.24*(1-align)-1.23*park,side*HOME,1.19+.32*(1-align)]
    const job=w.jobs.find(k=>k.who===i)
@@ -431,7 +507,11 @@ export function view(canvas){
     let k=1;while(k<path.length-1&&at[k]<j.s)k++
     const f=clamp((j.s-at[k-1])/(at[k]-at[k-1]||1))
     v=mix(path[k-1],path[k],f);o.rotation.z=j.a
-    if(Math.abs(path[k][2]-path[k-1][2])>.02){
+    if(k>=3&&Math.hypot(path[k][0]-path[k-1][0],path[k][1]-path[k-1][1])>.01){
+     // Until the leading axle reaches the seam both axles are on one level.
+     const edge=(at[k]+at[k-1])/2,crossing=clamp(.5+(j.s-edge)/(2*RAIL.half))
+     v[2]=path[k-1][2]+crossing*(path[k][2]-path[k-1][2])
+    }else if(Math.abs(path[k][2]-path[k-1][2])>.02){
      const climb=smooth(f*4)*smooth((1-f)*4)
      v[0]+=.61*climb
      o.rotation.y=pi/2*climb
@@ -439,15 +519,18 @@ export function view(canvas){
     // Carry inboard of the shoulder, never directly over it. Keep .6 m
     // lateral clearance when slewing a frame from one side to the other.
     const high=[v[0]+.62+offset,v[1]-.58*side,v[2]+grip+(j.k?.65:.621)]
-    const to=[d.x+offset,d.y,d.z+grip-(j.k?0:j.h)]
+    const liftOffset=j.k||j.carriage!=null?0:j.h
+    const to=[d.x+offset,d.y,d.z+grip-liftOffset]
     if(j.phase==='grip'){
      const lift=Math.min(high[2],3.257)
      p=via([pick,[pick[0],0,lift],[-1.86+offset,0,high[2]],high],j.q/PLANT.grip)
-    }else if(j.phase==='out')p=high
+    }else if(j.phase==='out')p=j.salvage!=null?rest():high
     else if(j.phase==='lock'){
      const over=[to[0],to[1],high[2]],reach=[high]
      if((to[1]-v[1])*side>.3)reach.push([v[0]+.72,v[1],high[2]])
-     if(j.q<=PLANT.place)p=via([...reach,over,to],j.q/PLANT.place)
+     if(j.salvage!=null){
+      p=j.fixed?via([to,over,high],(j.q-PLANT.place)/(PLANT.release-PLANT.place)):via([rest(),over,to],j.q/PLANT.place)
+     }else if(j.q<=PLANT.place)p=via([...reach,over,to],j.q/PLANT.place)
      else{
       const leave=smooth((j.q-PLANT.place)/(PLANT.release-PLANT.place)),dx=to[0]-v[0],dy=to[1]-v[1]
       const a=Math.atan2(dy,dx),az=a+((a<0?-pi:pi)-a)*smooth((leave-.25)/.75)
@@ -455,10 +538,14 @@ export function view(canvas){
       const clear=to[2]+.25*smooth(leave/.25)
       p=[v[0]+radius*Math.cos(az),v[1]+radius*Math.sin(az),clear+(rest()[2]-clear)*smooth((leave-.45)/.55)]
      }
-    }else p=rest()
-    if(!j.fixed){
-     if(carried!==part(j)){carried=part(j);replace(carrier,()=>j.k?H.plant(j.k):H.frame(j.h))}
-     loc(carrier,p[0]-offset,p[1],p[2]-grip+(j.k?0:j.h))
+    }else p=carrier.visible?high:rest()
+    if(carrier.visible){
+     if(carried!==part(j)){carried=part(j);replace(carrier,()=>shape(j))}
+     loc(carrier,p[0]-offset,p[1],p[2]-grip+liftOffset)
+    }
+    if(j.stuck){
+     stopped.visible=true;stopped.rotation.copy(o.rotation)
+     loc(stopped,v[0],v[1],v[2]+.15)
     }
    }else if(job&&(job===j||j.phase==='back')){
     const approach=Math.min((job.p-.76)/.24,job===j?1:1-j.s/.95)
@@ -474,7 +561,7 @@ export function view(canvas){
   const want=w.rovers.some(r=>Math.hypot(r.x-BAY.x,r.y-BAY.y)<1.5&&(r.hold||0)<PLANT.hoist-.2)
   if(!land)door=ramp(6.38,7.49)
   else if(lastT<0)door=want||!clock?1:0
-  else door=clamp(door+(want?1:-1)*step0/1.5)
+  else if(!w.tip)door=clamp(door+(want?1:-1)*step0/1.5)
   shutter.forEach((o,k)=>{
    const u=(k+.5)*.089+1.55*door-1.365,r=.128,a=clamp(u/r,0,pi/2)
    loc(o,BAY.x,-2.9+r*(1-Math.cos(a))+Math.max(0,u-r*pi/2),1.365+Math.min(u,0)+r*Math.sin(a))
@@ -531,11 +618,17 @@ export function view(canvas){
     heap.position.x=-.25+.066*(1-k)
    }
    if(beam)beam.intensity=lamp*3*rollOut
-   if((r.grip>0&&r.load>0)||tool.userData.active){
+   const pushing=r.grade?.phase==='push',bladeX=x+hx*.88+hy*.11,bladeY=y+hy*.88-hx*.11
+   if(pushing||(r.grip>0&&r.load>0)||tool.userData.active){
     const k=r.load?Math.sin(r.grip*pi):0
-    tool.userData.active=k>0
+    tool.userData.active=pushing||k>0
     const stow=[.67,-.11,.55]
-    const b=r.dig?mix(stow,[.76,-.11,.115],k):via([stow,[.75,-.11,.89],[.33,-.11,1.19],[-.21,-.11,1.04]],k)
+    let b=r.dig?mix(stow,[.76,-.11,.115],k):via([stow,[.75,-.11,.89],[.33,-.11,1.19],[-.21,-.11,1.04]],k)
+    if(pushing){
+     // The cutting edge sits 12.5 cm below and 12 cm ahead of the wrist.
+     const z=r.grade.edge??Math.max(r.grade.z,road(bladeX,bladeY)-r.grade.cut)
+     b=[.76,-.11,Math.min(.55,o.worldToLocal(V(bladeX,bladeY,z)).z+.125)]
+    }
     replace(tool,()=>H.arm([.29,-.13,.635],b,'de511b',.4,0))
    }
    if(!land)return
@@ -550,26 +643,28 @@ export function view(canvas){
    const spin=Math.abs(r.slip*r.w)
    for(let n=Math.min(12,Math.floor(spin*900*step+rnd()));n>0;n--){
     const side=rnd()<.5?-1:1,back=-(.3+rnd()*.7)*Math.abs(r.w)*Math.sign(r.w||1),out=(rnd()-.5)*.5
-    throwDust(x-hx*.42-hy*side*.457,y-hy*.42+hx*side*.457,ground(x,y)+.04,hx*(back+r.v)-hy*out,hy*(back+r.v)+hx*out,(.25+rnd()*.75)*Math.abs(r.w))
+    const X=x-hx*.42-hy*side*.457,Y=y-hy*.42+hx*side*.457
+    throwDust(X,Y,road(X,Y)+.04,hx*(back+r.v)-hy*out,hy*(back+r.v)+hx*out,(.25+rnd()*.75)*Math.abs(r.w))
    }
-   if(r.dig){
-    for(let n=Math.floor(6*step*30+rnd());n>0;n--){const q=rnd()*pi*2,sp=.3+rnd()*.9;throwDust(x+hx*.8,y+hy*.8,ground(x,y)+.05,Math.cos(q)*sp*.5+hx*.3,Math.sin(q)*sp*.5+hy*.3,sp)}
-    const [cx,cy]=inkXY(x+hx*.75,y+hy*.75),gr=ink.createRadialGradient(cx,cy,2,cx,cy,36)
-    gr.addColorStop(0,'rgba(255,255,255,'+(.5*step).toFixed(3)+')');gr.addColorStop(1,'rgba(255,255,255,0)')
-    ink.fillStyle=gr;ink.fillRect(cx-36,cy-36,72,72);inked=true
+   if(r.dig||pushing&&r.grade.cut>0&&r.v>0){
+    for(let n=Math.floor(6*step*30+rnd());n>0;n--){
+     const q=rnd()*pi*2,sp=.3+rnd()*.9,cross=(rnd()-.5)*ROVER.scoop.w
+     const X=bladeX-hy*cross,Y=bladeY+hx*cross
+     throwDust(X,Y,road(X,Y)+.05,Math.cos(q)*sp*.5+hx*.3,Math.sin(q)*sp*.5+hy*.3,sp)
+    }
    }
   })
   discharge(clock)
   if(inked)marks.needsUpdate=true
-  // Survey stakes on live dig sites, and the bowls they leave.
-  for(let [id,o] of stakes)if(!w.sites.some(a=>a.id===id)){o.removeFromParent();stakes.delete(id);picks.get(id).removeFromParent();picks.delete(id);if(land)dig(id,0,0,1)}
+  // Stakes follow the current surface. Excavated sites persist in w.terrain.
+  for(let [id,o] of stakes)if(!w.sites.some(a=>a.id===id)){o.removeFromParent();stakes.delete(id);picks.get(id).removeFromParent();picks.delete(id)}
   for(let a of w.sites){
    if(!stakes.has(a.id)){
-    const z=ground(a.x,a.y)
-    stakes.set(a.id,mesh(scene,stakeGeom,a.x+.95,a.y+.2,z-.02))
-    let o=add(scene,new T.Mesh(pickGeom,tileMat),a.x,a.y,z+.25);o.userData.id=a.id;picks.set(a.id,o)
+    stakes.set(a.id,mesh(scene,stakeGeom))
+    let o=add(scene,new T.Mesh(pickGeom,tileMat));o.userData.id=a.id;picks.set(a.id,o)
    }
-   if(a.m<PLANT.site-1)dig(a.id,a.x,a.y,1-a.m/PLANT.site)
+   loc(stakes.get(a.id),a.x+.95,a.y+.2,road(a.x+.95,a.y+.2)-.02)
+   loc(picks.get(a.id),a.x,a.y,road(a.x,a.y)+.25)
   }
   // Cargo lander: constant 1.04 m/s² net deceleration to touchdown.
   // Keep the return flight clear of the deployed fairings.
@@ -578,21 +673,22 @@ export function view(canvas){
   const left=w.order?.left??Math.min(0,(draw.arrival??-20)-clock)
   shiplet.visible=left<=7&&left>=-9&&land
   if(shiplet.visible){
-   const [x,y]=H.supplySite,h=Math.max(0,left,-left-2),z=ground(x,y)+h*h*.52
+   const [x,y]=H.supplySite,h=Math.max(0,left,-left-2),z=road(x,y)+h*h*.52
    loc(shiplet,x,y,z)
    for(let l of smallLegs)l.rotation.x=-2.41*(1-smooth((h-1)/2.5))
    smallPlume.visible=h>0;smallPlume.scale.y=Math.min(1.4,h*h*.52+.15)
    if(h>0&&z<4)for(let n=Math.floor(40*step*30*(1-z/4)+rnd());n>0;n--){
     const q=rnd()*pi*2,sp=2+rnd()*7
-    throwDust(x+Math.cos(q)*.6,y+Math.sin(q)*.6,ground(x,y)+.05,Math.cos(q)*sp,Math.sin(q)*sp,sp*(.05+rnd()*.2))
+    throwDust(x+Math.cos(q)*.6,y+Math.sin(q)*.6,road(x,y)+.05,Math.cos(q)*sp,Math.sin(q)*sp,sp*(.05+rnd()*.2))
    }
   }
   // A canister leaving at 2.4 km/s is gone within a frame or two. Only the flash is visible.
   let port=w.cells.find(c=>c.k==='driver'),age=w.t-w.last
   streak.visible=!!port&&!!w.last&&age<.22
   if(streak.visible){
-   const d=V(.866,0,.5),len=Math.min(60,age*MOON.vEscape)
-   loc(streak,port.x+.4+d.x*len/2,port.y,port.z+.7+d.z*len/2);streak.scale.set(1,len,1)
+   const d=V(.866,0,.5).applyQuaternion(base.quaternion),len=Math.min(60,age*MOON.vEscape)
+   streak.position.copy(base.localToWorld(V(port.x+.4+(port.slide?.x||0),port.y+(port.slide?.y||0),port.z+.7))).addScaledVector(d,len/2)
+   streak.scale.set(1,len,1)
    streak.quaternion.setFromUnitVectors(V(0,1,0),d);streak.material.opacity=1-age/.22
   }
   pulse.visible=w.pulse>.01&&!!j
@@ -600,8 +696,8 @@ export function view(canvas){
   const belts=w.cells.filter(a=>a.k==='belt')
   while(beltBoxes.length<belts.length)beltBoxes.push(mesh(base,cargo))
   beltBoxes.forEach((o,i)=>{
-    let b=belts[i];o.visible=!!b&&w.progress>0
-    if(b){o.scale.setScalar(.55);loc(o,b.x+(clock*.44%1-.5)*.718,b.y,b.z+.29)}
+    let b=belts[i];o.visible=!!b&&w.progress>0&&!w.tip
+    if(b){o.scale.setScalar(.55);loc(o,b.x+(b.slide?.x||0)+(clock*.44%1-.5)*.718,b.y+(b.slide?.y||0),b.z+.29)}
   })
   // Engine plume: grains leave fast and low and travel far.
   if(t<3.85&&height<3)for(let n=Math.floor(360*step*ramp(1.5,3)+rnd());n>0;n--){
@@ -612,16 +708,16 @@ export function view(canvas){
    for(let i=0;i<DUST*3;i+=3){
     if(pt[i+2]<-50)continue
     vel[i+2]-=G*step;pt[i]+=vel[i]*step;pt[i+1]+=vel[i+1]*step;pt[i+2]+=vel[i+2]*step
-    if(vel[i+2]<0&&pt[i+2]<ground(pt[i],pt[i+1]))pt[i+2]=-99
+    if(vel[i+2]<0&&pt[i+2]<road(pt[i],pt[i+1]))pt[i+2]=-99
    }
    dustG.attributes.position.needsUpdate=true
   }
   dust.material.color.setScalar(clamp(.08+sun.intensity*.05+lamp*8))
   const r=w.rovers[0],m=u.mode,build=m==='build'
   let a=u.az,b=u.alt,dist=u.dist
-  let goal=V(-2.92,-1.16,1.67)
-  if(build)goal=V(sel.x-.64,sel.y,sel.z-(aspect<.94?1.12:.04))
-  if(m==='drive')goal=V(r.x,r.y,.5+ground(r.x,r.y))
+  let goal=base.localToWorld(V(-2.92,-1.16,1.67))
+  if(build)goal=base.localToWorld(V(sel.x-.64,sel.y,sel.z-(aspect<.94?1.12:.04)))
+  if(m==='drive')goal=V(r.x,r.y,.5+road(r.x,r.y))
   if(__QA__&&u.focus)goal=V(...u.focus)
   if(!land){
    const approach=ramp(0,4.1),settle=ramp(4.2,9)
@@ -631,23 +727,32 @@ export function view(canvas){
   let portrait=clamp((1.28-aspect)*1.35)
   dist*=1+portrait*(build?.62:1.04)
   cam.fov=37+portrait*6
+  let offsetX=build&&aspect>1.2?122:0,offsetY=land?(build?.04:.026)*Ht:0
+  if(u.grade){
+   const {x,y,width,height}=u.grade,narrow=W<=700&&aspect<1
+   goal=V(x,y,road(x,y));a=0;b=1.31
+   offsetX=narrow?0:158;offsetY=narrow?.22*Ht:0
+   dist=Math.max(4.6,(width+.8)*1.6*Ht/Math.max(96,W-2*offsetX),(height+.8)*(narrow?4.4:2.2))
+  }
   // Keep both ends of the horizontal ship in frame on a narrow screen.
   if(!land)dist=Math.max(dist,(7.56-1.36*ramp(5.45,9))/(aspect*Math.tan(cam.fov*pi/360)))
   let eye=goal.clone().addScaledVector(V(Math.sin(a)*Math.cos(b),-Math.cos(a)*Math.cos(b),Math.sin(b)),dist)
-  eye.z=Math.max(eye.z,ground(eye.x,eye.y)+.5)
+  eye.z=Math.max(eye.z,road(eye.x,eye.y)+.5)
   if(!cameraPos||u.snap){cameraPos=eye;aim=goal;u.snap=false}
   else{let amt=land?1-Math.exp(-dt*6.5):1;cameraPos.lerp(eye,amt);aim.lerp(goal,amt)}
   cam.position.copy(cameraPos);cam.lookAt(aim)
-  cam.setViewOffset(W,Ht,build&&aspect>1.2?122:0,land?(build?.04:.026)*Ht:0,W,Ht)
+  cam.setViewOffset(W,Ht,offsetX,offsetY,W,Ht)
   cam.updateProjectionMatrix()
   if(Q)renderer.render(scene,cam);else composer.render(dt)
-  return {project,post,ground:(x,y,h)=>project(V(x,y,ground(x,y)+h)),r:project(fleet[0].o.localToWorld(V(0,0,1.44)))}
+  return {project,post,ground:(x,y,h)=>project(V(x,y,road(x,y)+h)),r:project(fleet[0].o.localToWorld(V(0,0,1.44)))}
  }
- return {draw,pick(x,y,build){
+ return {draw,pick(x,y,build,groundOnly=false){
   ray.setFromCamera(new T.Vector2(2*x/W-1,1-2*y/Ht),cam)
-  let hits=ray.intersectObjects([...(build?boxes:picks).values()],false)
-  if(hits.length)return {id:hits[0].object.userData.id}
-  if(build&&ghost.visible&&ray.intersectObject(ghost,false).length)return {place:true}
+  if(!groundOnly){
+   let hits=ray.intersectObjects([...(build?boxes:picks).values()],false)
+   if(hits.length)return {id:hits[0].object.userData.id}
+   if(build&&ghost.visible&&ray.intersectObject(ghost,false).length)return {place:true}
+  }
   const p=ray.intersectObject(terrain,false)[0]?.point
   return p?{x:p.x,y:p.y}:null
  }}

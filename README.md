@@ -15,12 +15,13 @@ Your lander folds down into a workshop. One collector and two rail builders need
 ### First shift
 
 1. Select a gold marker or **Dig nearest**. The scoop fills the 200 kg bin in about 10 seconds. Press **Return & unload** to deliver to the blue intake. The sieve passes half the mass as sintering feed. Three hauls cover the tutorial.
-2. Open **Build**. Pick a frame, select a face and a height, then **Sinter & join**. A 1 m frame is 30 kg and 45 MJ. Try +X at 1 m, 1 m and 0.5 m. The third site rises over a low mound. **Suggest** previews a valid step without committing.
+2. Open **Build**. Pick a frame, select a face and enter a height from 0.30 to 1.50 m in 1 cm steps. A 1 m frame is 30 kg and 45 MJ. Try +X at 1 m, 1 m and 0.50 m. Set that last height yourself to clear the mound. **Suggest** keeps the selected height. Check the four gaps and forecast tilt before **Sinter & join**.
 3. Place the conveyor, coil winder and robot works on three free cells. Start at the far end. A module blocks passage. You can detach equipment, reclaim the mass and go around it.
 4. Keep 60 kg of feed for your first automatic collector. That unlocks the full module catalogue and cargo flights from Earth, which take three days.
 5. Watch the Sun. It sets about 14 mission days after landing (33 minutes of play at 1×) and stays down for 14.8 days. Tracking arrays give 2.45 kW each in sunlight and nothing at night, and a battery cannot carry a plant through two weeks. Fission units can, at 1.5 t each.
 6. Add a He-3 extractor and a mass driver. Each 200 kg load of regolith holds 1.7 mg of helium-3. A 2 mg canister launched at escape velocity counts as 163 kWh delivered to Earth.
-7. Experiment with a roof. Build a 1.5 m column with +Z and extend 0.5 m frames over a machine. Every joint carries the weight beyond it times its arm, and a build that would pass the 3.6 kN·m rating is refused. Add feet by building down where the terrain allows.
+7. Experiment with a roof. Build a 1.5 m column with +Z and extend 0.5 m frames over a machine. A warning lets you proceed at your own risk. A joint above 3.6 kN·m breaks. A wheel can stop at a rail step, loose equipment can slide and an overturned base stops working. Use **Industry** to recover fallen parts within a builder’s reach.
+8. In **Rover → Grade**, set a rectangle and a target elevation in the southern work area. The collector pushes soil north. A loaded bin can help on a hard cut. Check the result before building. A single pass may leave a ridge ahead or low spots behind.
 
 | Action | Input |
 |---|---|

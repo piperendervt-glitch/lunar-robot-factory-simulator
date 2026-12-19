@@ -42,10 +42,27 @@ with sync_playwright() as sw:
         click('collect')
         wait_state('!w.rovers[0].load&&!w.raw&&!w.rovers[0].goal&&Math.abs(w.feed-' + str(100 * (trip + 1)) + ')<1e-6')
     click('m:build')
+    height = page.locator('#frameHeight')
+    height.fill('1.17')
+    click('adjust:1')
+    click('advise')
+    assert float(height.input_value()) == 1.18, 'Suggest must keep the chosen height'
+    assert page.locator('#feet tbody td').count() == 8
+    assert 'mrad' in page.locator('#prediction').inner_text()
+    for invalid in ('0.29', '1.011', '1.51'):
+        height.fill(invalid)
+        assert button('place').is_disabled(), invalid
+    height.fill('1.00')
     for i in range(6):
         page.wait_for_function("()=>{let b=document.querySelector('button[data-key=place]');return b&&!b.disabled}")
+        if i == 2:
+            page.wait_for_function("()=>document.querySelector('#prediction').innerText.includes('地面と干渉')")
+            assert button('place').is_enabled(), 'A physical warning still permits placement'
+            height.fill('0.50')
+            assert '地面と干渉' not in page.locator('#prediction').inner_text()
         click('place')
         wait_state('w.rev>=' + str(i + 1))
+    wait_state('w.cells[3].h===0.5')
     button('close').wait_for(state='visible')
     assert '最初の回収車が完成' in page.locator('#modal').inner_text()
     click('close')
@@ -57,6 +74,13 @@ with sync_playwright() as sw:
     page.reload()
     wait_state('w.free&&w.cores===3')
     assert '自由建設' in page.locator('#objective').inner_text()
+    click('m:drive')
+    click('grade')
+    for field, value in dict(x='3', y='-2', width='1.2', height='1.2', z='0.03').items():
+        page.locator('#gradeForm [name="' + field + '"]').fill(value)
+    click('gradeStart')
+    wait_state('w.rovers[0].grade&&w.rovers[0].grade.z===0.03')
+    click('stop')
     click('m:build')
     click('catalog')
     click('kit:solar')

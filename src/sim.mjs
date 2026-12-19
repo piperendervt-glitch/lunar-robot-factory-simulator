@@ -1,6 +1,8 @@
 // Game layer over the world in physics.mjs. World coordinates in metres: X east, Y north, Z up.
 // Fixed 30 Hz step, no rendering dependencies. Masses are kg, power kW, stored energy kWh.
 import * as P from './physics.mjs'
+import {terrainState,ground,stiffness,tread,excavate,strip,push,depthNeeded,SCALE} from './terrain.mjs'
+export {crater,ground,terrainDelta,terrainNodes} from './terrain.mjs'
 export const DT=1/30,G=P.MOON.g,WARP=P.WARP,clamp=P.clamp
 export const shoes=(x,gap,pitch)=>Number(Math.abs(x+pitch/2)>gap/2)+Number(Math.abs(x-pitch/2)>gap/2)
 export const dirs=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]]
@@ -23,28 +25,19 @@ export const ROVER={mass:180,cap:200,wheels:6,D:.32,b:.144,vmax:1.5,pmax:500,yaw
 export const PLANT={lander:4200,firm:10,store:20,base:1,print:8,sieve:1.5,yield:.5,site:570,
  kit:60,batch:2,canister:5,launchEff:.5,fusionEff:.5,tariff:.55,compute:1.7,flight:259200,
  joint:3600,carriage:60,adhesion:.3,motor:60,rail:.6,climb:.15,spin:1,grip:4,place:4,release:5.5,hoist:3,design:420}
-export const crater=[[-6,-7,2.3,.63],[5,-6,1.72,.45],[6,3.8,1.95,.7],[1,6,2.3,.5],[-10,4,2.5,.54],[13,-3,3.5,1.2]]
-// Mare surface: gentle metre-scale relief (about 5° RMS between craters), fresh bowl craters with
-// raised rims, a low ejecta mound east of the nose, and hills beyond the work zone.
-export function ground(x,y){
- const r=Math.hypot(x+2,y),k=clamp((Math.max(Math.abs(y)-1.9,x-1.4,-x-8)-.2)*.48)
- let v=.06*Math.sin(.72*x+.4*y)+.035*Math.cos(y*1.7)+.02*Math.sin(2*x-y*2)+.16*Math.sin(x*.32+y*.47)+.006*Math.sin(6*x+2*y)*Math.cos(5*y)
- v+=.36*Math.exp(-((x-3.4)**2+(y-.1)**2)/3.2)
- for(const [a,b,r,h] of crater){const q=((x-a)**2+(y-b)**2)/(r*r);if(q<2)v+=h*(.28*Math.exp(-((q-1)**2)*12)-Math.max(0,1-q)**1.3)}
- return k*(v+clamp((r-12)/12)*(.8+1.4*Math.sin(.44*x+.21*y)*Math.sin(y*.38)+.08*Math.sin(x*2+y)))
-}
+export const compaction=(x,y,w)=>stiffness(x,y,w,ROVER.b,ROVER.D)
 const bayFree=w=>w.rovers.every(r=>Math.hypot(r.x-BAY.x,r.y-BAY.y)>1.5)
-const rover=(x,y,hold=0)=>({x,y,hold,a:hold?-Math.PI/2:0,v:0,w:0,load:0,goal:null,path:null,dig:0,grip:0,wheel:0,sink:0,slip:0,pull:0,watts:60})
+const rover=(x,y,hold=0)=>({x,y,hold,a:hold?-Math.PI/2:0,v:0,w:0,load:0,goal:null,path:null,dig:0,grade:null,grip:0,wheel:0,sink:0,slip:0,pull:0,watts:60})
 export const cell=(w,id)=>w.cells.find(c=>c.id===id)
 export const count=(w,k)=>w.cells.filter(c=>c.k===k).length
 const site=(w,x,y)=>({x,y,id:w.uid++,m:PLANT.site})
 export function init(){
- const w={v:10,t:0,uid:1,rovers:[{...rover(-1,-3.6),a:-Math.PI/2}],sites:[],
+ const w={v:10,t:0,uid:1,rovers:[{...rover(-1,-3.6),a:-Math.PI/2}],sites:[],terrain:terrainState(),
  cells:[{x:0,y:0,z:1.18,h:1,id:0,k:'',cost:0,feet:0}],jobs:[],turn:0,feed:0,raw:0,fresh:0,
  store:PLANT.store,cap:PLANT.store,gen:PLANT.firm,draw:1,grid:1,cool:1,temp:0,sun:null,
  credits:0,cores:1,he:0,sent:0,energy:0,score:0,order:null,
  made:0,free:false,delivered:0,finish:0,aiAuto:false,progress:0,export:0,last:0,
- roll:0,pitch:0,dr:0,dp:0,stress:0,pulse:0,rev:0,events:[],assembly:false}
+ roll:0,pitch:0,sink:0,tip:null,debris:[],lost:[],broken:[],stress:0,pulse:0,rev:0,events:[],assembly:false}
  w.sites=[site(w,1.7,-3.55),site(w,-4.45,-4.6),site(w,4.3,-4.5)]
  w.sun=P.sky(0);w.temp=P.equilibrium((1-P.SOIL.albedo)*P.insolation(w.sun)+P.SOIL.deep)
  return w
@@ -54,62 +47,175 @@ const abs=Math.abs,eq=(a,b)=>abs(a-b)<.001,near=(a,b)=>Math.hypot(a.x-b.x,a.y-b.
 const touch=(a,b)=>{const d=abs(a.x-b.x)+abs(a.y-b.y)
  return d===0?(eq(a.z,b.z-b.h)||eq(b.z,a.z-a.h)):d===1&&Math.min(a.z,b.z)-Math.max(a.z-a.h,b.z-b.h)>.01}
 const headroom=(w,c)=>!w.cells.some(b=>b!==c&&b.x===c.x&&b.y===c.y&&b.z>c.z&&b.z-b.h<c.z+.74)
-// Top rails run over frames. On a vertical chain the outside face serves as a climbing rail.
+// Rigid transforms use the same XYZ Euler convention as the deck in view.mjs.
+export const FOOT={offset:.445,r:.085}, LEGS=[{x:-1.93,r:.254},{x:-6.88,r:.29}]
+export const FRICTION=.3
+function pose(w){
+ const cr=Math.cos(w.roll||0),sr=Math.sin(w.roll||0),cp=Math.cos(w.pitch||0),sp=Math.sin(w.pitch||0)
+ const tip=w.tip,C=tip?Math.cos(tip.angle):1,S=tip?Math.sin(tip.angle):0
+ const point=(x,y,z)=>{
+  const X=cp*x+sp*z,Y=cr*y-sr*(cp*z-sp*x),Z=sr*y+cr*(cp*z-sp*x)-(w.sink||0)
+  if(!tip)return {x:X,y:Y,z:Z}
+  const d=tip.nx*(X-tip.x)+tip.ny*(Y-tip.y),u=d*(C-1)+(Z-tip.z)*S
+  return {x:X+tip.nx*u,y:Y+tip.ny*u,z:tip.z+(Z-tip.z)*C-d*S}
+ }
+ const o=point(0,0,0)
+ const gx=o.z-point(1,0,0).z,gy=o.z-point(0,1,0).z,normal=point(0,0,1).z-o.z
+ const local=(x,y,z)=>{
+  const dot=p=>(p.x-o.x)*(x-o.x)+(p.y-o.y)*(y-o.y)+(p.z-o.z)*(z-o.z)
+  return {x:dot(point(1,0,0)),y:dot(point(0,1,0)),z:dot(point(0,0,1))}
+ }
+ return {point,local,gx,gy,normal}
+}
+export const deckTilt=w=>Math.acos(clamp(pose(w).normal,-1,1))
+const corners=[-FOOT.offset,FOOT.offset]
+export function foundation(c,w={},body=pose(w)){
+ const points=[]
+ for(const i of corners)for(const j of corners){
+  const p=body.point(c.x+i,c.y+j,c.z-c.h),h=ground(p.x,p.y,w)
+  points.push({...p,ground:h,gap:p.z-h})
+ }
+ const levels=points.map(p=>p.gap)
+ return {points,low:Math.min(...levels),high:Math.max(...levels),feet:levels.filter(d=>d<0).length}
+}
+const jointId=(a,b)=>Math.min(a.id,b.id)+'/'+Math.max(a.id,b.id)
+const joined=(w,a,b)=>touch(a,b)&&!w.broken?.includes(jointId(a,b))
+// A vertical chain has an outside climbing rail. Prefer an unbroken level route, but
+// if the only physical route has a step, let the operator send the carriage up to it.
 export function route(w,id){
- let end=cell(w,id);if(!end||end.k)return null
- let paths=new Map([[0,[0]]]),q=[w.cells[0]]
- for(let a of q){
-  if(a===end)return paths.get(id)
-  for(let b of w.cells){
-   if(paths.has(b.id)||b.k||!touch(a,b))continue
-   if(a.x!==b.x||a.y!==b.y){
-    if(!eq(a.z,b.z))continue // outside clamps can reach a stacked column
+ const end=cell(w,id)
+ if(!end||end.k)return null
+ for(const allowStep of [false,true]){
+  const paths=new Map([[0,[0]]]),q=[w.cells[0]]
+  for(const a of q){
+   if(a===end)return paths.get(id)
+   for(const b of w.cells){
+    if(paths.has(b.id)||b.k||!joined(w,a,b))continue
+    if(!allowStep&&(a.x!==b.x||a.y!==b.y)&&!eq(a.z,b.z))continue
+    q.push(b);paths.set(b.id,paths.get(a.id).concat(b.id))
    }
-   q.push(b);paths.set(b.id,paths.get(a.id).concat(b.id))
   }
  }
  return null
 }
-export function foundation(c){
- const levels=[]
- for(let i of [-.45,.45])for(let j of [-.45,.45])levels.push(c.z-c.h-ground(c.x+i,c.y+j))
- return {low:Math.min(...levels),high:Math.max(...levels),feet:levels.filter(z=>z>=-.025&&z<.32).length}
+function tree(w){
+ const parent=new Map([[w.cells[0],null]])
+ for(const [a] of parent)for(const b of w.cells)if(!parent.has(b)&&joined(w,a,b))parent.set(b,a)
+ return parent
 }
-const feet=c=>c.id?c.feet??(c.feet=foundation(c).feet):0
-const pads=[[-1.4,1.69],[-1.4,-1.69],[-6.88,1.69],[-6.88,-1.69]]
-// Structure. Frames with two or more feet, and the lander deck, carry load to the ground.
-// Every other frame hangs from the shortest chain of joints back to a support, and each joint
-// on that chain takes the weight times the horizontal arm. extra maps a cell id to added kg.
-export function loads(w,extra){
- const mass=c=>frameMass(c.h)+(specs[c.k]?.mass||0)+(extra?.get(c.id)||0)
- const up=new Map(),q=[]
- for(const c of w.cells)if(!c.id||feet(c)>=2){up.set(c,null);q.push(c)}
- for(const a of q)for(const b of w.cells)if(!up.has(b)&&touch(a,b)){up.set(b,a);q.push(b)}
- let peak=0,sum=0,mx=0,my=0
- const moment=new Map()
+// Actual carriage position and payload on the current segment, including a stopped vehicle.
+function traveller(w,j){
+ const pts=track(w,j),at=distances(pts)
+ let k=1
+ while(k<pts.length-1&&at[k]<j.s)k++
+ const f=clamp((j.s-at[k-1])/(at[k]-at[k-1]||1))
+ let [x,y,z]=pts[k-1].map((u,i)=>u+f*(pts[k][i]-u))
+ if(k>=3&&!vertical(pts[k-1],pts[k]))z=pts[f<.5?k-1:k][2]
+ const c=cell(w,j.path[k+(f<.5?-3:-2)])||w.cells[0]
+ return {x,y,z,c}
+}
+const carrying=j=>j.salvage?j.fixed:!j.fixed
+const payload=j=>j.salvage?j.mass:(specs[j.k]?.mass??j.cost)
+function weights(w,extra){
+ const list=[]
+ const add=(c,m,x,y,z)=>list.push({c,m,x,y,z})
+ add(null,PLANT.lander,-4.14,0,1.61)
  for(const c of w.cells){
-  const m=mass(c);sum+=m;mx+=m*c.x;my+=m*c.y
-  for(let b=c,a=up.get(b);a;b=a,a=up.get(b)){
-   // Joint between b and its parent a, on their shared face.
-   const jx=(a.x+b.x)/2,jy=(a.y+b.y)/2,M=(moment.get(b)||0)+m*G*Math.hypot(c.x-jx,c.y-jy)
-   moment.set(b,M);peak=Math.max(peak,M)
-  }
+  add(c,frameMass(c.h),c.x,c.y,c.z-c.h/2)
+  if(c.k)add(c,specs[c.k].mass,c.x+(c.slide?.x||0),c.y+(c.slide?.y||0),c.z+.37)
+  if(extra?.has(c.id))add(c,extra.get(c.id),c.x,c.y,c.z+.37)
  }
- return {stress:peak/PLANT.joint,mass:sum,mx,my}
+ const j=w.jobs?.[0]
+ if(j?.p>=1&&!extra){
+  const {c,x,y,z}=traveller(w,j)
+  add(c,PLANT.carriage,x,y,z+.37)
+  if(carrying(j))add(c,payload(j),x,y,z+.62)
+ }
+ return list
 }
-// Whole-base statics on the regolith: four landing pads and every grounded foot act as soil springs.
-export function balance(w){
- const j=w.jobs[0],extra=j&&j.p>=1&&!j.fixed?new Map([[j.id,PLANT.carriage+j.cost]]):null
- const L=loads(w,extra),k=P.footing(.29),kf=P.footing(.085)
- const springs=pads.map(([x,y])=>({x,y,k}))
- for(const c of w.cells){const n=feet(c);if(n)springs.push({x:c.x,y:c.y,k:kf*n})}
- const total=L.mass+PLANT.lander,s=P.settle(springs,total*G,(L.mx-4.14*PLANT.lander)/total,L.my/total)
- return {stress:L.stress,pitch:s.a,roll:-s.b,sink:s.z,ok:s.ok}
+// Signed force and its two first moments. Start at the leaves and sum towards the
+// ship. A compressing foot relieves its joint, or bends it upwards if pushed too far.
+function moments(w,body,items,springs){
+ const parent=tree(w),totals=new Map()
+ for(const c of w.cells)totals.set(c,{f:0,x:0,y:0})
+ function add(c,f,x,y){
+  const s=totals.get(c);s.f+=f;s.x+=x;s.y+=y
+ }
+ for(const p of items)if(p.c)add(p.c,p.m*G,p.x*p.m*G,p.y*p.m*G)
+ for(const s of springs)if(s.c)add(s.c,-s.force,-s.x*s.force,-s.y*s.force)
+ let peak=0,joint=null
+ for(const [b,a] of [...parent].reverse())if(a){
+  const p=body.point((a.x+b.x)/2,(a.y+b.y)/2,Math.min(a.z,b.z))
+  const t=totals.get(b),M=Math.hypot(t.x-p.x*t.f,t.y-p.y*t.f)
+  if(M>peak){peak=M;joint=jointId(a,b)}
+  add(a,t.f,t.x,t.y)
+ }
+ return {joint,stress:peak/PLANT.joint}
+}
+function contacts(w,body){
+ const all=[]
+ function add(p,h,rest,r,c){
+  const k=P.footing(r)*compaction(p.x,p.y,w)
+  all.push({...p,k,c,gap:rest/body.normal-h,clearance:p.z-h,force:k*Math.max(0,h-p.z)})
+ }
+ for(const leg of LEGS)for(const y of [-1.69,1.69]){
+  const p=body.point(leg.x,y,0)
+  add(p,ground(p.x,p.y,w),0,leg.r,null)
+ }
+ for(const c of w.cells)for(const p of foundation(c,w,body).points)add(p,p.ground,c.z-c.h,FOOT.r,c)
+ return all
+}
+// Express the plane in world XY. A point at local height h has world elevation
+// h/n_z - sink - a X - b Y. Iterate the horizontal contact and load positions too.
+export function balance(w,extra){
+ const list=weights(w,extra),mass=list.reduce((n,p)=>n+p.m,0)
+ const center=field=>list.reduce((n,p)=>n+p[field]*p.m,0)/mass
+ const com=[center('x'),center('y'),center('z')]
+ let pitch=w.pitch||0,roll=w.roll||0,sink=w.sink||0
+ let body,springs,cg,pivot=null
+ for(let pass=0;pass<15;pass++){
+  body=pose({pitch,roll,sink})
+  cg=body.point(...com);springs=contacts(w,body)
+  // Only a contacting structure can prevent overturning. An airborne foot
+  // may enter the active set during settlement, never by a prescribed reach.
+  const active=springs.filter(s=>s.clearance<=1e-9)
+  if(active.length>=3&&(pivot=P.overhang(active,cg.x,cg.y)))break
+  const candidates=springs.filter(s=>!s.c||s.clearance<=1e-9)
+  let r
+  for(;;){
+   r=P.settle(candidates,mass*G,cg.x,cg.y)
+   if(!r.ok)break
+   const added=springs.filter(s=>r.z+r.a*s.x+r.b*s.y>s.gap+1e-10&&!candidates.includes(s))
+   if(!added.length)break
+   candidates.push(...added)
+  }
+  if(!r.ok){
+   pivot=P.overhang(active.length>=3?active:candidates,cg.x,cg.y)
+   break
+  }
+  const R=-Math.atan(r.b)||0,A=Math.atan(r.a*Math.cos(R))||0
+  if(Math.max(abs(pitch-A),abs(roll-R),abs(sink-r.z))<1e-11)break
+  pitch=A;roll=R;sink=r.z
+ }
+ body=pose({pitch,roll,sink});cg=body.point(...com);springs=contacts(w,body)
+ const items=list.map(p=>({...body.point(p.x,p.y,p.z),c:p.c,m:p.m}))
+ const L=moments(w,body,items,springs)
+ const feet={}
+ for(const s of springs)if(s.c&&s.force>0)feet[s.c.id]=(feet[s.c.id]||0)+1
+ return {...L,pitch,roll,sink,feet,ok:!pivot,pivot,cg,items,mass,tilt:Math.acos(clamp(body.normal,-1,1))}
+}
+export function loads(w,extra){
+ const {stress,joint,items}=balance(w,extra)
+ let mass=0,mx=0,my=0
+ for(const p of items)if(p.c){mass+=p.m;mx+=p.m*p.x;my+=p.m*p.y}
+ return {stress,joint,mass,mx,my}
 }
 export function quote(w,id,dir,h=1,k=''){
  const a=cell(w,id),b=specs[k],cost=k?b.print:frameMass(h),core=b?.core||0
- const m={id,dir,h,k,cost,core,err:''},fail=err=>({...m,err})
+ const m={id,dir,h,k,cost,core,err:'',warnings:[]},fail=err=>({...m,err})
  if(!a)return fail('missing')
+ if(w.tip)return fail('down')
+ if(!k&&(!Number.isFinite(h)||h<.3||h>1.5||abs(h*100-Math.round(h*100))>1e-8))return fail('height')
  const [x,y,z]=dirs[dir]
  const t=m.dest=k?{...a,k}:{x:a.x+x,y:a.y+y,z:a.z+(z>0?h:z<0?-a.h:0),h,k:'',cost}
  if(k){
@@ -120,24 +226,33 @@ export function quote(w,id,dir,h=1,k=''){
   if(t.x<0&&t.x>=-9&&abs(t.y)<=2&&t.z-t.h<3.65||!t.x&&!t.y&&t.z-t.h<3.1)return fail('ship')
   if(Math.max(abs(t.x),abs(t.y),t.z)>14)return fail('range')
   if(w.cells.some(c=>t.x===c.x&&t.y===c.y&&Math.min(c.z+(c.k?.75:0),t.z)-Math.max(c.z-c.h,t.z-t.h)>.001))return fail('taken')
-  if(foundation(t).low<-.025||t.z-t.h<ground(t.x,t.y)-.025)return fail('soil')
   if(w.cells.length>=180)return fail('range')
  }
  m.path=route(w,id)
- if(!m.path)return fail('blocked')
+ if(!m.path||w.lost.length===2)return fail('blocked')
  if(!k&&z===0&&!headroom(w,a))return fail('space')
- // The finished structure, with the carriage parked on the anchor, must stay inside the joint rating.
- const next={cells:k?w.cells.map(c=>c===a?t:c):w.cells.concat({...t,id:-1})}
- m.load=loads(next,new Map([[id,PLANT.carriage]])).stress
- if(m.load>1)return fail('load')
- if(!balance({cells:next.cells,jobs:[]}).ok)return fail('tip')
+ // Compare approach, placement and release. Preview without changing the current world.
+ const next={...w,jobs:[],cells:k?w.cells.map(c=>c===a?t:c):w.cells.concat({...t,id:-1})}
+ const park=parking(m).at(-1)??0
+ const approach=balance(w,new Map([[park,PLANT.carriage+payload(m)]]))
+ const placed=balance(next,new Map([[park,PLANT.carriage]])),rest=balance(next)
+ m.load=Math.max(approach.stress,placed.stress,rest.stress)
+ m.foundation=foundation(t,w,pose(rest))
+ m.tilt=rest.tilt
+ const mid=pose(w).point(t.x,t.y,t.z-t.h)
+ if(!k&&(foundation(t,w).low<0||mid.z<ground(mid.x,mid.y,w)))m.warnings.push('soil')
+ if(m.load>1)m.warnings.push('load')
+ if(!approach.ok||!placed.ok||!rest.ok)m.warnings.push('tip')
+ if(next.cells.some(c=>c.k)&&Math.tan(m.tilt)>FRICTION)m.warnings.push('slide')
+ const pts=track(w,m)
+ if(pts.some((p,i)=>i>=3&&railBlocked(w,pts[i-1],p,PLANT.carriage+payload(m))))m.warnings.push('rail')
  if(w.cores<core)return fail('cores')
  if(w.feed<cost-1e-6)return fail('stock')
  return m
 }
 export function future(w){
  let f={...w,cells:w.cells.map(x=>({...x}))}
- for(let j of w.jobs)if(!j.fixed)install(f,j)
+ for(let j of w.jobs)if(!j.fixed&&!j.retreat&&!j.salvage)install(f,j)
  return f
 }
 function install(w,j){
@@ -148,19 +263,35 @@ function install(w,j){
 // traverser at the nose, then follows the frame-top rails. It parks one frame short when the work
 // goes on top of the anchor, so it never stands where the new part lands.
 export const HOME=.79
+const parking=j=>j.returnPath||(!j.salvage&&(j.k||dirs[j.dir][2]>0)?j.path.slice(0,-1):j.path)
 export function track(w,j){
  const y=(j.who?1:-1)*HOME,pts=[[-1.23,y,1.19],[0,y,1.19]]
- let ids=j.path
- if(j.k||dirs[j.dir][2]>0)ids=ids.slice(0,-1)
- for(const id of ids){const c=cell(w,id);if(c)pts.push([c.x,c.y,c.z+.017])}
+ for(const id of parking(j)){const c=cell(w,id);if(c)pts.push([c.x,c.y,c.z+.017])}
  return pts
 }
+function distances(pts){
+ const at=[0]
+ for(let i=1;i<pts.length;i++)at.push(at[i-1]+Math.hypot(...pts[i].map((v,n)=>v-pts[i-1][n])))
+ return at
+}
 const vertical=(a,b)=>abs(b[2]-a[2])>.02&&abs(b[0]-a[0])+abs(b[1]-a[1])<.01
+function railBlocked(w,a,b,mass){
+ if(vertical(a,b))return false
+ const u=pose(w),dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)
+ const slope=abs(u.gx*dx+u.gy*dy)/L
+ const traction=Math.min(PLANT.adhesion,PLANT.motor/(mass*G*u.normal))-slope/u.normal
+ const limit=P.railLimit(traction),step=abs(b[2]-a[2])
+ // Effective breakover at a butt joint while one axle is on each side.
+ const kink=Math.atan2(step,2*P.RAIL.half)
+ return traction<0||step>limit.step||kink>limit.kink
+}
 export function request(w,id,dir=0,h=1,k='',who=-1){
  const m=quote(future(w),id,dir,h,k)
  if(m.err)return m.err
- if(w.jobs.length>=2)return 'busy'
+ if(w.jobs.length>=2||w.jobs[0]?.salvage||w.jobs[0]?.stuck)return 'busy'
  if(who<0)who=w.jobs.length?1-w.jobs[0].who:w.turn
+ else if(w.lost.includes(who))return 'blocked'
+ if(w.lost.includes(who))who=1-who
  if(w.jobs.some(j=>j.who===who))return 'busy'
  if(!k)m.dest.id=w.uid++
  w.feed-=m.cost;w.cores-=m.core;w.turn=1-who
@@ -168,19 +299,22 @@ export function request(w,id,dir=0,h=1,k='',who=-1){
  return ''
 }
 export function remove(w,id){
+ if(w.tip)return 'down'
+ if(w.lost.length===2)return 'blocked'
  if(w.jobs.length)return 'busy'
  const c=cell(w,id)
  if(!c||!id)return 'ship'
- if(c.k){w.feed+=specs[c.k].print;w.cores+=specs[c.k].core;c.k=''}
+ if(c.k){w.feed+=specs[c.k].print;w.cores+=specs[c.k].core;c.k='';delete c.slide}
  else{
   let list=w.cells.filter(q=>q!==c),seen=new Set([list[0]])
-  for(let a of seen)for(let b of list)if(touch(a,b))seen.add(b)
+  for(let a of seen)for(let b of list)if(joined(w,a,b))seen.add(b)
   if(seen.size!==list.length)return 'bridge'
   w.feed+=c.cost;w.cells=list
  }
  w.rev++;event(w,'reclaim');return ''
 }
 export function order(w,type){
+ if(w.tip)return 'down'
  if(w.order)return 'busy'
  if(!w.free)return 'lock'
  if(w.credits<prices[type])return 'fund'
@@ -190,10 +324,17 @@ export function order(w,type){
 // Route planning on a 0.5 m grid of the southern work zone. Edges steeper than the traction
 // limit are closed, so the path follows what the wheels can actually climb.
 const GX=-10,GY=-11,GS=.5,NX=43,NY=19,LIMIT=.2
-let heights
+const routeCache=new WeakMap()
 const lane=(u,v)=>u===18&&v>=15,wall=(u,v)=>u>=16&&u<=19&&v>=16&&u!==18
-function plan(a,b){
- if(!heights){heights=new Float64Array(NX*NY);for(let i=0;i<NX*NY;i++)heights[i]=ground(GX+(i%NX)*GS,GY+Math.floor(i/NX)*GS)}
+function plan(w,a,b){
+ let cached=routeCache.get(w.terrain)
+ if(!cached||cached.rev!==w.terrain.rev){
+  const h=new Float64Array(NX*NY)
+  for(let i=0;i<h.length;i++)h[i]=ground(GX+(i%NX)*GS,GY+Math.floor(i/NX)*GS,w)
+  cached={rev:w.terrain.rev,heights:h}
+  routeCache.set(w.terrain,cached)
+ }
+ const {heights}=cached
  const node=p=>clamp(Math.round((p.x-GX)/GS),0,NX-1)+NX*clamp(Math.round((p.y-GY)/GS),0,NY-1)
  const start=node(a),end=node(b),cost=new Float64Array(NX*NY).fill(Infinity),from=new Int32Array(NX*NY).fill(-1),open=new Set([start])
  const est=i=>Math.hypot(i%NX-end%NX,Math.floor(i/NX)-Math.floor(end/NX))*GS
@@ -214,76 +355,145 @@ function plan(a,b){
    if(c<cost[k]-1e-9){cost[k]=c;from[k]=i;open.add(k)}
   }
  }
+ if(start===end)return []
  if(from[end]<0)return null
  const path=[]
  for(let i=end;i!==start&&i>=0;i=from[i])path.unshift({x:GX+(i%NX)*GS,y:GY+Math.floor(i/NX)*GS})
  // Drop collinear waypoints.
  return path.filter((p,i)=>!i||i===path.length-1||abs((p.x-path[i-1].x)*(path[i+1].y-p.y)-(p.y-path[i-1].y)*(path[i+1].x-p.x))>1e-6)
 }
-function go(r,goal){r.goal=goal;r.dig=0;r.path=plan(r,goal)}
-// Regolith is everywhere, so a new dig site is surveyed when the marked ones are claimed or empty:
-// the closest gentle spot on a 2 m triangular grid, clear of the dock and of other sites.
+function go(w,r,goal,path=plan(w,r,goal)){
+ r.goal=goal;r.dig=0;r.path=path;r.routeRev=w.terrain.rev;r.planned=w.t;r.grade=null
+}
+// Regolith is everywhere. Survey reachable gentle ground, giving fresh patches
+// priority over previous cuts. A new layer still has to pass the slope check.
 export function survey(w,from=dock){
  let best=null,d=Infinity
  for(let j=0;j<5;j++)for(let i=0;i<10;i++){
   const p={x:-9+i*2+(j%2),y:-3.4-j*1.73}
-  const slope=Math.hypot(ground(p.x+.3,p.y)-ground(p.x-.3,p.y),ground(p.x,p.y+.3)-ground(p.x,p.y-.3))/.6
+  const slope=Math.hypot(ground(p.x+.3,p.y,w)-ground(p.x-.3,p.y,w),ground(p.x,p.y+.3,w)-ground(p.x,p.y-.3,w))/.6
   if(slope>.12||near(p,dock)<2.2||w.sites.some(s=>near(s,p)<1.7))continue
-  const l=near(p,from);if(l<d){d=l;best=p}
+  const layers=w.terrain.spent.reduce((n,s)=>n+(near(s,p)<1.7?s.layers:0),0)
+  const l=near(p,from)+layers*(NX+NY)*GS
+  if(l<d&&plan(w,from,p)){d=l;best=p}
  }
  if(!best)return null
  const s=site(w,best.x,best.y);w.sites.push(s);return s
 }
 export function target(w,i,type='rock',id=null,point=null){
+ if(w.tip)return false
  const r=w.rovers[i]
- if(type==='dock'){go(r,{...dock,id:-1});return true}
- if(type==='point'){go(r,{x:point.x,y:point.y,id:-2});return true}
+ if(type==='dock'){go(w,r,{...dock,id:-1});return true}
+ if(type==='point'){go(w,r,{x:point.x,y:point.y,id:-2});return true}
  if(r.load>=ROVER.cap-.5)return false
  const free=o=>o.m>0&&!w.rovers.some(b=>b!==r&&(b.goal?.id===o.id||b.dig===o.id))
- let a=w.sites.filter(o=>(id==null||o.id===id)&&free(o)).sort((a,b)=>near(r,a)-near(r,b))[0]
- if(!a&&id==null)a=survey(w,r)
+ const choices=w.sites.filter(o=>(id==null||o.id===id)&&free(o)).sort((a,b)=>near(r,a)-near(r,b))
+ for(const a of choices){
+  const path=plan(w,r,a)
+  if(path){go(w,r,{x:a.x,y:a.y,id:a.id},path);return true}
+ }
+ const a=id==null&&survey(w,r)
  if(!a)return false
- go(r,{x:a.x,y:a.y,id:a.id});return true
+ go(w,r,{x:a.x,y:a.y,id:a.id});return true
 }
 export function deposit(w,i){
+ if(w.tip)return false
  const r=w.rovers[i]
  if(!r.load||near(r,dock)>1.12)return false
  w.raw+=r.load;w.delivered+=r.load;if(count(w,'mine'))w.fresh+=r.load
  r.load=0;r.goal=r.path=null;r.grip=1;event(w,'unload');return true
 }
 const turn=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a))
+
+// A northbound pass. The bucket's edge is 0.88 m forward and 0.11 m
+// starboard of the centre. Approach with the blade raised and turn in place.
+const REACH=.88,OFFSET=.11
+function approach(w,r,g){
+ Object.assign(g,strip(g,ROVER.scoop),{phase:'approach',cut:0})
+ if(g.span<=0)return 'graded'
+ const goal={x:Math.max(GX,g.center-OFFSET),y:g.first/SCALE-REACH-.15,id:-3},path=plan(w,r,goal)
+ if(!path)return 'blocked'
+ go(w,r,goal,path);r.grade=g;g.row=g.first
+ g.check={x:r.x,y:r.y,t:w.t}
+ return ''
+}
+export function grade(w,i,{x,y,width,height,z}){
+ if(w.tip)return 'down'
+ const r=w.rovers[i]
+ if(!r||![x,y,width,height,z].every(Number.isFinite)||width<1/SCALE||height<1/SCALE||
+    x-width/2< -10||x+width/2>11||y-height/2< -9.5||y+height/2> -1.2||
+    x-width/2<.4&&x+width/2> -2.2&&y+height/2> -3.4)return 'range'
+ return approach(w,r,{x,y,width,height,z,pass:0})
+}
+// Limit cut depth by drawable thrust at the scoop feed rate. For a light cut
+// solve for just enough rim speed to hold that rate against the actual drag.
+function bladeDrive(w,g,n,W,gradeForce,vmax){
+ const {D,b,scoop}=ROVER,speed=Math.min(scoop.v,vmax)
+ const depth=depthNeeded(w,g)
+ g.edge=g.z+depth
+ if(!speed){g.cut=0;return {force:0,rim:0}}
+ let lo=0,hi=1-speed/vmax
+ const wheel=P.wheel(W,hi,D,b),resistance=n*wheel.Rc+gradeForce
+ const available=n*wheel.H-resistance
+ g.cut=Math.min(depth,scoop.d,P.cutDepth(available,scoop.w))
+ g.edge-=g.cut
+ const force=P.blade(g.cut,scoop.w)
+ for(let i=0;i<10;i++){
+  const slip=(lo+hi)/2
+  if(n*P.wheel(W,slip,D,b).H<force+resistance)lo=slip
+  else hi=slip
+ }
+ return {force,rim:speed/(1-hi)}
+}
 function drive(w,r,i,keys){
+ w.terrain??=terrainState()
  if(r.hold>0){r.hold=Math.max(0,r.hold-DT);return} // still on the hoist
  let [kx,ky]=i?[0,0]:keys
  const auto=i>0||w.aiAuto,manual=!auto&&Math.hypot(kx,ky)>0
- if(manual){r.goal=r.path=null;r.dig=0}
- if(auto&&!r.goal&&!r.dig)target(w,i,r.load?'dock':'rock')
- let tx=kx,ty=ky,throttle=manual?Math.min(1,Math.hypot(kx,ky)):0
- const d=r.goal
+ if(manual){r.goal=r.path=r.grade=null;r.dig=0}
+ if(auto&&!r.goal&&!r.dig&&!r.grade)target(w,i,r.load?'dock':'rock')
+ let tx=kx,ty=ky,throttle=manual?Math.min(1,Math.hypot(kx,ky)):0,toolWatts=0
+ const d=r.goal,g=r.grade
  if(d&&!r.dig){
   const len=near(r,d)
-  if(len<(d.id===-1?.75:.67)){
+  if(len<(g?.08:d.id===-1?.75:.67)){
    // Brake, then act once the rover has stopped.
-   if(abs(r.v)<.12){
+   if(abs(r.v)<(g?.04:.12)){
     r.goal=r.path=null
-    if(d.id===-1)deposit(w,i)
+    if(g)g.phase='align'
+    else if(d.id===-1)deposit(w,i)
     else if(d.id>0&&w.sites.some(s=>s.id===d.id&&s.m>0)&&r.load<ROVER.cap-.5)r.dig=d.id
    }
   }else{
+   // While another rover is digging, replan at most once per grid-cell
+   // transit at the maximum rim speed. New orders always plan immediately.
+   if(r.routeRev!==w.terrain.rev&&w.t-(r.planned??0)>=GS/ROVER.vmax){
+    r.path=plan(w,r,d);r.routeRev=w.terrain.rev;r.planned=w.t
+   }
    while(r.path?.length&&near(r,r.path[0])<.55)r.path.shift()
    const p=r.path?.length?r.path[0]:d
-   tx=p.x-r.x;ty=p.y-r.y;throttle=clamp((len-.35)*.9,.22,1)
+   tx=p.x-r.x;ty=p.y-r.y
+   throttle=g?clamp((len-.02)*.65,.105,.55):clamp((len-.35)*.9,.22,1)
   }
  }
  if(r.dig){
-  // Scoop passes. The blade needs less push than the wheels can hold, or the cut slows down.
+  // Static scoop cycles, traction at full slip. The arm draws from the bus.
   const s=w.sites.find(s=>s.id===r.dig),c=ROVER.scoop
   if(!s||s.m<=0||r.load>=ROVER.cap-1e-6){
-   if(s&&s.m<=0)w.sites.splice(w.sites.indexOf(s),1)
+   if(s&&s.m<=0){
+    const patch=w.terrain.spent.find(a=>near(a,s)<.01)
+    if(patch)patch.layers++
+    else w.terrain.spent.push({x:s.x,y:s.y,layers:1})
+    w.sites.splice(w.sites.indexOf(s),1)
+   }
    r.dig=0;r.grip=1;if(!i)event(w,'pickup')
   }else{
-   const hold=ROVER.wheels*P.wheel((ROVER.mass+r.load)*G/ROVER.wheels,1,ROVER.D,ROVER.b).Hmax
-   const dm=Math.min(c.w*c.d*c.v*P.SOIL.rho*Math.min(1,hold/P.blade(c.d,c.w))*DT,s.m,ROVER.cap-r.load)
+   const hold=ROVER.wheels*P.wheel((ROVER.mass+r.load)*G/ROVER.wheels,1,ROVER.D,ROVER.b).H
+   const force=P.blade(c.d,c.w),speed=c.v*Math.min(1,hold/force)*w.grid
+   const dm=Math.min(c.w*c.d*speed*P.SOIL.rho*DT,s.m,ROVER.cap-r.load)
+   const area=PLANT.site/(P.SOIL.rho*c.d)
+   excavate(w,s,dm,Math.sqrt(area/(Math.PI/2-2/Math.PI)))
+   toolWatts=force*speed/.8
    r.load+=dm;s.m-=dm;r.grip=r.grip>DT?r.grip-DT:1
   }
  }else r.grip=Math.max(0,r.grip-DT)
@@ -291,14 +501,23 @@ function drive(w,r,i,keys){
   const err=turn(r.a,Math.atan2(ty,tx))
   r.a+=clamp(err,-ROVER.yaw*DT,ROVER.yaw*DT);throttle*=Math.max(0,Math.cos(err))**2
  }
+ if(g&&g.phase!=='approach'){
+  const err=turn(r.a,Math.atan2(1,g.center-OFFSET-r.x))
+  r.a+=clamp(err,-ROVER.yaw*DT,ROVER.yaw*DT)
+  if(abs(err)<=ROVER.yaw*DT)g.phase='push'
+ }
  // Longitudinal dynamics: wheel thrust from slip, compaction resistance and the weight component on the grade.
  const m=ROVER.mass+r.load,hx=Math.cos(r.a),hy=Math.sin(r.a),n=ROVER.wheels
- const th=Math.atan((ground(r.x+hx*.3,r.y+hy*.3)-ground(r.x-hx*.3,r.y-hy*.3))/.6)
- const rim=Math.min(throttle*ROVER.vmax,.8*ROVER.pmax/Math.max(60,abs(r.pull)))
+ const th=Math.atan((ground(r.x+hx*.3,r.y+hy*.3,w)-ground(r.x-hx*.3,r.y-hy*.3,w))/.6)
+ const W=m*G*Math.cos(th)/n,gradeForce=m*G*Math.sin(th)
+ const vmax=Math.min(ROVER.vmax,.8*ROVER.pmax/Math.max(60,abs(r.pull)))*w.grid
+ const cutting=g?.phase==='push',blade=cutting?bladeDrive(w,g,n,W,gradeForce,vmax):null
+ const rim=cutting?blade.rim:throttle*vmax
  r.w+=clamp(rim-r.w,-3*DT,2*DT)
  r.slip=clamp((r.w-r.v)/Math.max(abs(r.w),abs(r.v),.15),-1,1)
- const c=P.wheel(m*G*Math.cos(th)/n,r.slip,ROVER.D,ROVER.b)
- let F=n*c.H-m*G*Math.sin(th)
+ const c=P.wheel(W,r.slip,ROVER.D,ROVER.b)
+ let F=n*c.H-gradeForce
+ if(cutting)F-=r.v>0?blade.force:clamp(F,0,blade.force)
  const R=n*c.Rc
  if(abs(r.v)<.02&&abs(F)<=R&&r.w<.02)r.v=0
  else{
@@ -309,26 +528,103 @@ function drive(w,r,i,keys){
  let x=r.x+hx*r.v*DT,y=r.y+hy*r.v*DT
  // The bay walls stop a rover that is not on the door lane.
  if(y>-3.45&&abs(x-BAY.x)<1.2&&abs(x-BAY.x)>.12){if(r.y<=-3.45)y=-3.45;else x=BAY.x+1.2*Math.sign(x-BAY.x)}
+ const oldX=r.x,oldY=r.y
  r.x=clamp(x,-10,11);r.y=clamp(y,-11,-2.04)
  if(r.x!==x||r.y!==y)r.v*=.5
- r.pull=n*c.H;r.sink=c.z;r.watts=60+Math.max(0,r.pull*r.w)/.8
+ r.pull=n*c.H;r.sink=c.z;r.watts=60+Math.max(0,r.pull*r.w)/.8+toolWatts
  r.wheel+=r.w*DT/(ROVER.D/2)
- if(!r.goal&&!r.dig&&!auto&&abs(r.v)>.15&&r.load<ROVER.cap-.5){let a=w.sites.find(o=>o.m>0&&near(r,o)<.68);if(a)target(w,i,'rock',a.id)}
+ if(r.x!==oldX||r.y!==oldY)tread(w,r,W,c.L,ROVER.b)
+ if(cutting&&r.y>oldY&&r.y+hy*REACH-hx*OFFSET>=g.row/SCALE){
+  push(w,g,ROVER.scoop)
+  if(++g.row>=g.end){
+   g.pass++
+   const result=approach(w,r,g)
+   if(result){r.grade=null;event(w,result)}
+  }
+ }
+ // Report an impassable cut instead of spinning indefinitely on a crater rim.
+ if(r.grade){
+  if((cutting?r.y-g.check.y:near(r,g.check))>=1/SCALE)g.check={x:r.x,y:r.y,t:w.t}
+  else if(w.t-g.check.t>Math.PI/ROVER.yaw+ROVER.scoop.w/ROVER.scoop.v){
+   r.goal=r.path=r.grade=null;event(w,'blocked')
+  }
+ }
+ if(manual&&!r.goal&&!r.dig&&!g&&abs(r.v)>.15&&r.load<ROVER.cap-.5){let a=w.sites.find(o=>o.m>0&&near(r,o)<.68);if(a)target(w,i,'rock',a.id)}
 }
 export function nextKit(w){return kits.find(k=>!count(w,k))}
+function refund(w,j){
+ if(!j.fixed&&!j.salvage){w.feed+=j.cost;w.cores+=j.core}
+}
+export function retreat(w){
+ const j=w.jobs[0]
+ if(w.tip||!j?.stuck||j.phase!=='out')return 'blocked'
+ for(const b of w.jobs.splice(1))refund(w,b)
+ j.phase='back';j.stuck=false;j.retreat=true
+ return ''
+}
+// The same tool-centre offset is used for the arm depiction and pickup range.
+export function grasp(q){
+ if(q.carriage!=null)return [0,.39]
+ if(!q.k)return [0,q.h+.069]
+ const seat={belt:.3245,coil:.624,fab:.7625,hotel:.752,driver:.577,mine:.7555,reactor:.7555,solar:.175}
+ return [q.k==='solar'?.265:0,(seat[q.k]??.735)+.056]
+}
+function withinReach(c,d,p){
+ const [offset,grip]=grasp(d)
+ return Math.hypot(p.x+offset-c.x,p.y-c.y,p.z-d.h+grip-(c.z+.017+.37))<=2*1.2
+}
+// A remaining builder must actually reach the part, pick it up and bring it back.
+export function salvage(w,id){
+ if(w.tip)return 'down'
+ if(w.jobs.length)return 'busy'
+ const d=w.debris.find(p=>p.id===id&&p.landed)
+ if(!d)return 'missing'
+ const who=[w.turn,1-w.turn].find(i=>!w.lost.includes(i))
+ if(who==null)return 'blocked'
+ const p=pose(w).local(d.x,d.y,d.z),spec=specs[d.k]
+ let path=null
+ for(const c of w.cells){
+  if(!withinReach(c,d,p))continue
+  const ids=route(w,c.id)
+  if(ids&&(!path||ids.length<path.length))path=ids
+ }
+ if(!path)return 'range'
+ w.jobs.push({salvage:id,who,id:path.at(-1),dir:0,path,dest:p,h:d.h,k:d.k,carriage:d.carriage??null,
+  mass:spec?.mass??(d.h?frameMass(d.h):PLANT.carriage),cost:d.cost,core:spec?.core??0,
+  p:1,phase:'out',q:0,s:0,v:0,a:0,len:0,fixed:false})
+ return ''
+}
+function arrive(w,j){
+ w.jobs.shift()
+ if(j.retreat)refund(w,j)
+ if(!j.salvage||!j.fixed)return
+ if(j.carriage!=null)w.lost=w.lost.filter(i=>i!==j.carriage)
+ else{w.feed+=j.cost;w.cores+=j.core}
+ event(w,'salvage')
+}
 function build(w,dt){
  // One sintering head. The first unfinished job prints, the other waits in its cradle.
  const j=w.jobs[0]
  for(let b of w.jobs){if(b.p>=1)continue;b.p=clamp(b.p+PLANT.print*1000*dt*WARP/(b.cost*P.E_SINTER));break}
  if(!j||j.p<1)return
  if(j.phase==='print'){j.phase='grip';j.q=0}
- const pts=track(w,j),at=[0]
- for(let i=1;i<pts.length;i++)at.push(at[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1],pts[i][2]-pts[i-1][2]))
+ const pts=track(w,j),at=distances(pts)
  j.len=at.at(-1)
  if(j.phase==='grip'){if((j.q+=dt)>=PLANT.grip){j.phase='out';j.q=0}}
  else if(j.phase==='lock'){
   j.q+=dt
-  if(!j.fixed&&j.q>=PLANT.place){install(w,j);j.fixed=true;w.rev++;w.pulse=.48;event(w,j.k?'installed':'joined')}
+  if(!j.fixed&&j.q>=PLANT.place){
+   if(j.salvage){
+    const d=w.debris.find(d=>d.id===j.salvage)
+    if(!d?.landed||!withinReach(cell(w,j.id),d,pose(w).local(d.x,d.y,d.z))){
+     j.phase='back';j.q=0;event(w,'range');return
+    }
+    w.debris=w.debris.filter(d=>d.id!==j.salvage)
+    for(const d of w.debris)delete d.rev // Removing a frame can release a part resting on it.
+   }
+   else{install(w,j);w.rev++;w.pulse=.48;event(w,j.k?'installed':'joined')}
+   j.fixed=true
+  }
   if(j.q>=PLANT.release){j.phase='back';j.q=0}
  }else{
   // Two-shoe pickup: at least one shoe must be on a live rail to drive the motors.
@@ -346,11 +642,150 @@ function build(w,dt){
   // Run to the next corner or the next change between rail and climbing face.
   let goal=out?j.len:0
   for(let i=out?k+1:k-1;out?i<pts.length:i>0;i+=out?1:-1){const n=unit(i);if(n[0]*d[0]+n[1]*d[1]+n[2]*d[2]<.999){goal=at[out?i-1:i];break}}
-  const mass=PLANT.carriage+(j.fixed?0:j.cost),a=j.contacts?Math.min(PLANT.adhesion*G,PLANT.motor/mass):1e-3
+  const mass=PLANT.carriage+(carrying(j)?payload(j):0),a=j.contacts?Math.min(PLANT.adhesion*G,PLANT.motor/mass):1e-3
+  // Stop the leading axle at the joint, even on a long straight where cruise
+  // would otherwise target the end of the whole run.
+  let stop=false
+  for(let i=k;out?i<pts.length:i>2;i+=out?1:-1){
+   if(i<3||!railBlocked(w,pts[i-1],pts[i],mass))continue
+   const edge=(at[i]+at[i-1])/2,limit=edge+(out?-1:1)*P.RAIL.half
+   if(out?j.s>edge||limit>goal:j.s<edge||limit<goal)continue
+   goal=out?Math.max(limit,j.s):Math.min(limit,j.s);stop=true;break
+  }
   ;[j.s,j.v]=P.cruise(j.s,j.v,goal,j.contacts?up?PLANT.climb:PLANT.rail:0,a,dt)
+  if(stop&&abs(j.s-goal)<1e-9){
+   if(!j.stuck)event(w,'rail')
+   j.stuck=true;j.v=0;return
+  }
+  j.stuck=false
   if(out&&j.s>=j.len-1e-9&&!j.v){j.phase='lock';j.q=0}
-  if(!out&&j.s<=1e-9&&!j.v)w.jobs.shift()
+  if(!out&&j.s<=1e-9&&!j.v)arrive(w,j)
  }
+}
+// Detached objects keep their release velocity and attitude until first impact.
+function drop(w,p,h,k='',velocity={},carriage=null){
+ w.debris.push({...p,h,k,carriage,id:w.uid++,cost:k?specs[k].print:h?frameMass(h):0,
+  tip:w.tip?{x:0,y:0,z:0,nx:w.tip.nx,ny:w.tip.ny,angle:w.tip.angle}:null,
+  vx:velocity.x||0,vy:velocity.y||0,vz:velocity.z||0,roll:w.roll,pitch:w.pitch,landed:false})
+}
+function fall(w){
+ for(const d of w.debris){
+  if(d.landed&&d.rev===w.terrain.rev)continue
+  d.x+=d.vx*DT;d.y+=d.vy*DT;d.z+=d.vz*DT-G*DT*DT/2;d.vz-=G*DT
+  const body=pose(d)
+  let stop=-Infinity
+  for(const x of corners)for(const y of corners){
+   const p=body.point(x,y,-d.h)
+   stop=Math.max(stop,ground(d.x+p.x,d.y+p.y,w)-p.z)
+  }
+  for(const f of w.debris)if(f!==d&&f.h&&f.landed&&near(f,d)<.5&&f.z<=d.z-d.h+abs(d.vz)*DT+1e-6)
+   stop=Math.max(stop,f.z+d.h)
+  d.landed=d.z<=stop+1e-9
+  if(d.landed){d.z=stop;d.vx=d.vy=d.vz=0;d.rev=w.terrain.rev}
+ }
+}
+function slide(w){
+ const u=pose(w)
+ const moved=new Set()
+ for(const c of w.cells){
+  if(!c.k||moved.has(c))continue
+  const s=c.slide||{x:0,y:0,vx:0,vy:0}
+  const [vx,vy]=P.slideSpeed(s.vx,s.vy,u.gx,u.gy,u.normal,FRICTION,DT)
+  if(!vx&&!vy&&!c.slide)continue
+  s.x+=(vx+s.vx)*DT/2;s.y+=(vy+s.vy)*DT/2;s.vx=vx;s.vy=vy;c.slide=s
+  if(Math.max(abs(s.x),abs(s.y))<.5)continue
+  const x=c.x+s.x,y=c.y+s.y
+  const next=w.cells.find(b=>b!==c&&eq(b.z,c.z)&&Math.max(abs(b.x-x),abs(b.y-y))<=.5)
+  if(next&&!next.k&&next.id){
+   next.k=c.k;next.slide={x:x-next.x,y:y-next.y,vx,vy};moved.add(next)
+  }else{
+   const p=u.point(x,y,c.z),v=u.point(x+vx,y+vy,c.z)
+   drop(w,p,0,c.k,{x:v.x-p.x,y:v.y-p.y,z:v.z-p.z})
+  }
+  c.k='';delete c.slide;w.rev++;event(w,'slip')
+ }
+}
+function fracture(w,joint){
+ const j=w.jobs[0],at=j?.p>=1?traveller(w,j):null,body=pose(w)
+ w.broken.push(joint)
+ const attached=tree(w)
+ for(const c of w.cells)if(!attached.has(c)){
+  drop(w,body.point(c.x,c.y,c.z),c.h)
+  if(c.k)drop(w,body.point(c.x+(c.slide?.x||0),c.y+(c.slide?.y||0),c.z),0,c.k)
+ }
+ w.cells=w.cells.filter(c=>attached.has(c))
+ if(j){
+  const lost=at&&!attached.has(at.c)
+  const cut=j.path.some((id,i)=>!cell(w,id)||i&&!joined(w,cell(w,j.path[i-1]),cell(w,id)))
+  if(lost){
+   w.lost.push(j.who)
+   drop(w,body.point(at.x,at.y,at.z),0,'',{},j.who)
+   if(carrying(j))drop(w,body.point(at.x+.62,at.y+(j.who?-.58:.58),at.z+.62+(j.k?0:j.h)),j.k?0:j.h,j.k,{},j.carriage??null)
+   w.jobs.shift()
+  }else if(cut||!j.fixed&&!j.salvage&&j.k&&!cell(w,j.id)){
+   if(at){
+    // Return on the surviving prefix of the route.
+    j.path=j.path.slice(0,j.path.indexOf(at.c.id)+1);j.phase='back';j.retreat=true
+    j.returnPath=j.path.slice();j.s=Math.min(j.s,distances(track(w,j)).at(-1));j.v=0
+   }else refund(w,w.jobs.shift())
+  }
+  for(const b of w.jobs.splice(w.jobs[0]===j?1:0))refund(w,b)
+ }
+ w.rev++;event(w,'broken')
+}
+function startTip(w,b){
+ const p=b.pivot
+ let I=0
+ for(const q of b.items){
+  const d=(q.x-p.x)*p.nx+(q.y-p.y)*p.ny
+  I+=q.m*(d*d+(q.z-p.z)**2)
+ }
+ w.tip={...p,height:b.cg.z-p.z,inertia:I/b.mass,angle:0,omega:0,rest:false}
+ w.aiAuto=false
+ for(const j of w.jobs)j.v=0
+ event(w,'down')
+}
+function rotate(w){
+ const t=w.tip
+ if(t.rest)return
+ const prior=t.angle,initial=pose({...w,tip:null})
+ ;[t.angle,t.omega]=P.overturn(t.d,t.height,t.inertia,t.angle,t.omega,DT)
+ // Stop at first strike of an outboard foot or the hull, without bouncing.
+ const strike=()=>{
+  const u=pose(w)
+  function hit(x,y,z){
+   const p=initial.point(x,y,z),q=u.point(x,y,z)
+   return t.nx*(p.x-t.x)+t.ny*(p.y-t.y)>1e-6&&q.z<=ground(q.x,q.y,w)
+  }
+  for(const leg of LEGS)for(const y of [-1.69,1.69])if(hit(leg.x,y,0))return true
+  for(const c of w.cells)for(const x of corners)for(const y of corners)
+   if(hit(c.x+x,c.y+y,c.z-c.h))return true
+  for(const x of [-7.6,-.31])for(const y of [-1.48,1.48])if(hit(x,y,1.61))return true
+  return t.angle>=Math.PI/2
+ }
+ if(strike()){
+  let lo=prior,hi=t.angle
+  for(let i=0;i<16;i++){t.angle=(lo+hi)/2;if(strike())hi=t.angle;else lo=t.angle}
+  t.angle=hi;t.omega=0;t.rest=true
+ }
+}
+function structure(w){
+ if(!w.tip){
+  for(;;){
+   const b=balance(w)
+   w.stress=b.stress;w.pitch=b.pitch;w.roll=b.roll;w.sink=b.sink
+   for(const c of w.cells)c.feet=b.feet[c.id]||0
+   if(!b.ok){startTip(w,b);break}
+   if(b.stress<=1)break
+   fracture(w,b.joint)
+  }
+ }
+ if(w.tip){
+  rotate(w)
+  const body=pose(w)
+  for(const c of w.cells)c.feet=foundation(c,w,body).feet
+ }
+ slide(w);fall(w)
 }
 export function step(w,keys=[0,0]){
  w.t+=DT;w.pulse=Math.max(0,w.pulse-DT)
@@ -358,6 +793,7 @@ export function step(w,keys=[0,0]){
  const dts=DT*WARP,hours=dts/3600,was=w.sun.vis>0
  const sun=w.sun=P.sky(w.t*WARP);w.temp=P.heat(w.temp,sun,dts)
  if(was!==sun.vis>0)event(w,was?'dusk':'dawn')
+ if(w.tip){w.grid=w.draw=w.gen=0;structure(w);return}
  let n={}
  for(let c of w.cells)if(c.k)n[c.k]=(n[c.k]||0)+1
  // Supply: lander fission unit, added reactors, tracking arrays. Radiators lose capacity over hot ground.
@@ -385,9 +821,8 @@ export function step(w,keys=[0,0]){
   if(w.raw<=1e-9){w.raw=0;event(w,'refined')}
  }
  build(w,dt)
- const b=balance(w);w.stress=b.stress
- w.dp+=(18*(b.pitch-w.pitch)-8.5*w.dp)*DT;w.pitch+=w.dp*DT
- w.dr+=(18*(b.roll-w.roll)-8.5*w.dr)*DT;w.roll+=w.dr*DT
+ structure(w)
+ if(w.tip)return
  if(w.order&&(w.order.left=Math.max(0,w.order.left-DT))<=0&&(w.order.type!=='rover'||bayFree(w))){
   if(w.order.type==='feed')w.feed+=100
   if(w.order.type==='core')w.cores+=2

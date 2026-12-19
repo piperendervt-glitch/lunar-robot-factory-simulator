@@ -1,5 +1,6 @@
 import {box as B,cyl as C,group,tilt,rod as R,along,lathe,add,mul,mix} from './mesh.mjs'
-import {ground} from './sim.mjs'
+import {ground,FOOT,LEGS} from './sim.mjs'
+import {RAIL} from './physics.mjs'
 const W='e4e7e9',P='a3acb8',S='586574',D='242d38',K='111922',A='ffa128',O='de511b',Y='ffd779',U='74faff',F='377c94',G='4de3af',Z='b77943'
 const both=[-1,1],pi=Math.PI
 const X=(x,y,z,r,d,c,n=40)=>R([x-d/2,y,z],[x+d/2,y,z],r,c,n)
@@ -135,7 +136,7 @@ export function shipletLeg(i=0){
  let length=.63
  for(let k=0;k<4;k++){
   const r=.56+length*Math.sin(angle)
-  const dz=ground(x-r*Math.sin(a),y+r*Math.cos(a))-ground(x,y)-.012
+  const dz=ground(x-r*Math.sin(a),y+r*Math.cos(a))-ground(x,y)
   length=(dz+.082-.55)/Math.cos(angle)
  }
  for(let k of both)R([.102*k,0,0],[0,0,.354],.022,P,8)
@@ -293,8 +294,8 @@ export function leg(s,front){
  X(0,dy,dz,.067,.205,S,12)
 }
 export function foot(front){
- const r=front?.254:.29
- lathe([[-.11,0],[-.11,r*.69],[-.074,r],[-.046,r],[-.062,r*.64],[-.031,.109],[-.031,0]],'edb84d',16)
+ const r=LEGS[front?0:1].r
+ lathe([[-.10,0],[-.10,r*.69],[-.074,r],[-.046,r],[-.062,r*.64],[-.031,.109],[-.031,0]],'edb84d',16)
  C(0,0,-.051,.108,.061,D,12)
  for(let s of both)X(.085*s,0,-.011,.048,.031,P,8)
 }
@@ -324,7 +325,7 @@ export function hatch(s){
  }
  for(let x of [-3.15,-1.66,.71])X(x,s*.044,1.473,.049,.237,S,10)
 }
-export function frame(h=1,c){
+export function frame(h=1){
  const z=-h/2
  for(let i of both){
   for(let j of both){
@@ -332,8 +333,8 @@ export function frame(h=1,c){
    B(.465*i,.466*j,z,.027,.028,h-.09,W)
    for(let f of [-h+.055,-.045]){B(.441*i,.441*j,f,.111,.109,.096,D,.012,.006)
     B(.479*i,.437*j,f,.039,.084,.057,A);pin(.448*i,.434*j,f+.049,.018)}
-   if(c){const gap=c.z-h-ground(c.x+i*.45,c.y+j*.45)
-    if(gap>.008&&gap<.32){C(.445*i,.445*j,-h-gap/2,.037,gap,P,8);C(.445*i,.445*j,-h-gap+.018,.085,.045,D,8)}}
+   // The sintered sole is part of the frame, flush with its bottom.
+   C(FOOT.offset*i,FOOT.offset*j,-h+.012,FOOT.r,.024,P,12,.003)
   }
   for(let l of [-h+.049,-.054]){
    B(.445*i,0,l,.072,.81,.074,P)
@@ -355,10 +356,10 @@ export function carriage(i){
  for(let s of both){
   B(0,s*.369,.189,.64,.097,.089,col,.017)
   for(let j of both){
-   const x=.22*j
-   R([x,s*.373,.08],[x,s*.448,.08],.08,K,12)
-   R([x,s*.376,.08],[x,s*.388,.08],.09,S,12)
-   R([x,s*.448,.08],[x,s*.459,.08],.052,P,10)
+   const x=RAIL.half*j,z=RAIL.radius
+   R([x,s*.373,z],[x,s*.448,z],RAIL.radius,K,12)
+   R([x,s*.376,z],[x,s*.388,z],RAIL.flange,S,12)
+   R([x,s*.448,z],[x,s*.459,z],.052,P,10)
    B(.125*j,.416*s,.037,.046,.04,.074,Z)
   }
   B(-.19,s*.23,.287,.19,.184,.091,'edb84d',.02)
@@ -564,13 +565,7 @@ export function cargo(){
  }
  B(0,0,.273,.155,.148,.05,A,.021)
 }
-// Tool-centre offsets from the module base. The belt bears on both side
-// jaws. Other modules seat against the central pad. Avoid the solar mast.
-export function grasp(q){
- if(!q.k)return [0,q.h+.069]
- const seat={belt:.3245,coil:.624,fab:.7625,hotel:.752,driver:.577,mine:.7555,reactor:.7555,solar:.175}
- return [q.k==='solar'?.265:0,(seat[q.k]??.735)+.056]
-}
+export {grasp} from './sim.mjs'
 export function plant(k){
  B(0,0,.071,.925,.92,.14,S,.085,.024);B(0,0,.155,.85,.85,.04,D,.05)
  for(let s of both)for(let a of both){pin(s*.385,a*.378,.148);B(s*.412,a*.243,.127,.046,.128,.043,A)}

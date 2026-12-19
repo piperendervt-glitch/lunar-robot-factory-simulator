@@ -46,4 +46,49 @@ close(t,7.9,.2,'trapezoid travel time');close(v,0,1e-12,'stops at the goal')
 // Launch. 0.5*5*2376² = 14.11 MJ. He-3: 200 kg regolith → 1.7 mg → 994.5 MJ fusion heat.
 close(P.launch(5)/1e6,14.11,.01,'escape energy of a 5 kg canister, MJ')
 close(200*P.HE3_YIELD*P.HE3_FUSION/1e6,994.5,.1,'fusion energy from one rover load, MJ')
+// k/b + kφ = 829722 Pa/m. p = 5827 and 9590 Pa for an empty and a
+// loaded rover give 7.02 and 11.56 mm, or 2.19 and 3.61 % of D.
+close(P.reloadFactor(0,.144,.32),1,1e-12,'virgin ground has unit stiffness multiplier')
+close(P.reloadFactor(5827,.144,.32),1.0219,.0001,'reloading after an empty wheel')
+close(P.reloadFactor(9590,.144,.32),1.0361,.0001,'reloading after a laden wheel')
+// 0.6 m blade: F ≈ 2697 d² + 392 d. At d = 0.05, 0.10 and 0.15 m,
+// F ≈ 6.74+19.6, 26.97+39.2 and 60.68+58.8 N.
+close(P.cutDepth(26.34,.6),.05,.0001,'shallow cut under low thrust')
+close(P.cutDepth(66.17,.6),.10,.0001,'ten-centimetre cut')
+close(P.cutDepth(119.48,.6),.15,.0001,'scoop depth at full cutting force')
+// With all four gaps 20 mm the plate travels 20 + 2.5 mm.
+// A central fifth spring with 3 mm clearance stays unloaded. At 1 mm it
+// engages: 4kz + k(z-.001) = 1000 gives z=.0022 and 120 N at the centre.
+close(P.settle(pads.map(p=>({...p,gap:.02})),1000,0,0).z,.0225,1e-10,'travel before compression')
+const fifth=gap=>P.settle([...pads,{x:0,y:0,k:1e5,gap}],1000,0,0)
+close(fifth(.003).forces[4],0,1e-10,'no force through a gap')
+close(fifth(.001).forces[4],120,1e-8,'a previously clear foot begins to carry load')
+// Raise the NE pad by 100 mm. With 750 N on the east and 500 N on the
+// north, NW lifts, leaving NE/SE/SW at 500/250/250 N. The loaded east
+// heights are 95 and -2.5 mm so b=−97.5/2 mm per metre.
+const corner=P.settle(pads.map((s,i)=>({...s,gap:i?0:-.1})),1000,.5,0)
+close(corner.forces[0],500,1e-6,'high corner reaction')
+close(corner.forces[1],250,1e-6,'a pad re-engages after rocking on two supports')
+close(corner.b,-.04875,1e-10,'uneven footing tilt')
+// 80 mm tread, 90 mm flange. At μ=.3, 80(1-1/√1.09)=3.37 mm.
+// Even infinite thrust is capped by 10 mm engagement. 2 atan(10/220) = 90.85 mrad.
+close(P.railLimit(.3).step,.00337,.00001,'sharp step at nominal adhesion')
+close(P.railLimit(1).step,.01,1e-9,'flange engagement cap')
+close(P.railLimit(0).step,0,1e-9,'no step with zero available traction')
+close(P.railLimit(.3).kink,.09085,.00001,'wheelbase breakover')
+// A 3:4:5 slope has sin=.6, cos=.8. At μ=.3 the acceleration is
+// 1.624(.6-.24)=.58464 m/s². At μ=.8 it sticks. On the flat 0.4872 m/s is lost per second.
+close(P.slideSpeed(0,0,.6,0,.8,.3,1)[0],.58464,1e-9,'downhill slip')
+close(P.slideSpeed(0,0,0,.6,.8,.8,1)[1],0,1e-9,'static friction holds')
+close(P.slideSpeed(0,1,0,0,1,.3,1)[1],.5128,1e-9,'sliding friction on the flat')
+// Gravity moment m g d with I/m=2 m². At d=.5 this adds .0406 rad/s
+// in .1 s. At π/2 the horizontal arm is the original 1 m height.
+close(P.overturn(.5,1,2,0,0,.1)[1],.0406,1e-10,'initial angular impulse')
+close(P.overturn(.5,1,2,0,0,.1)[0],.00406,1e-10,'semi-implicit angle')
+close(P.overturn(.5,1,2,Math.PI/2,0,.1)[1],.0812,1e-10,'rotating lever arm')
+// For a square of half-width 1, outside distances from three different edges.
+close(P.overhang(pads,1.2,0).d,.2,1e-9,'over east edge')
+close(P.overhang(pads,-1.5,0).d,.5,1e-9,'over west edge')
+close(P.overhang(pads,.5,-1.1).d,.1,1e-9,'over south edge')
+assert.equal(P.overhang(pads,0,0),null)
 console.log(n+' physics checks complete')

@@ -66,25 +66,90 @@ export function blade(depth,width,soil=SOIL){
 }
 // Stiffness of a round footing from the Bekker pressure-sinkage line, N/m.
 export const footing=(r,soil=SOIL)=>(soil.kc/r+soil.kphi)*Math.PI*r*r
-// Rigid body on compression-only springs. Deflection δ = z + a·x + b·y, positive down.
-// Returns the settled plane and reactions. ok is false when fewer than three supports stay loaded.
+// Compression-only Bekker springs. A positive initial gap costs travel before load is taken.
+// Newton steps minimise elastic energy minus work. Recheck *all* contacts on unloading:
+// a different pad can come back into contact as the body rocks.
 export function settle(supports,W,cx,cy){
- let live=supports.slice(),z=0,a=0,b=0
- for(let pass=0;pass<supports.length+1;pass++){
-  if(live.length<3)return {ok:false,z,a,b,forces:[]}
+ let live=supports,z=0,a=0,b=0
+ const energy=(z,a,b)=>supports.reduce((e,s)=>e+s.k*Math.max(0,z+a*s.x+b*s.y-(s.gap||0))**2/2,-W*(z+a*cx+b*cy))
+ for(let pass=0;pass<40;pass++){
   let k=0,kx=0,ky=0,kxx=0,kxy=0,kyy=0
-  for(const s of live){k+=s.k;kx+=s.k*s.x;ky+=s.k*s.y;kxx+=s.k*s.x*s.x;kxy+=s.k*s.x*s.y;kyy+=s.k*s.y*s.y}
-  const det=k*(kxx*kyy-kxy*kxy)-kx*(kx*kyy-kxy*ky)+ky*(kx*kxy-kxx*ky)
-  if(!(Math.abs(det)>1e-9*k*(kxx+kyy)**2))return {ok:false,z,a,b,forces:[]}
   const r=[W,W*cx,W*cy]
-  z=(r[0]*(kxx*kyy-kxy*kxy)-kx*(r[1]*kyy-kxy*r[2])+ky*(r[1]*kxy-kxx*r[2]))/det
-  a=(k*(r[1]*kyy-r[2]*kxy)-r[0]*(kx*kyy-kxy*ky)+ky*(kx*r[2]-r[1]*ky))/det
-  b=(k*(kxx*r[2]-kxy*r[1])-kx*(kx*r[2]-r[1]*ky)+r[0]*(kx*kxy-kxx*ky))/det
-  const next=live.filter(s=>z+a*s.x+b*s.y>=0)
-  if(next.length===live.length)return {ok:true,z,a,b,forces:live.map(s=>s.k*(z+a*s.x+b*s.y))}
+  for(const s of live){
+   k+=s.k;kx+=s.k*s.x;ky+=s.k*s.y;kxx+=s.k*s.x*s.x;kxy+=s.k*s.x*s.y;kyy+=s.k*s.y*s.y
+   const f=s.k*(s.gap||0);r[0]+=f;r[1]+=f*s.x;r[2]+=f*s.y
+  }
+  const determinant=()=>k*(kxx*kyy-kxy*kxy)-kx*(kx*kyy-kxy*ky)+ky*(kx*kxy-kxx*ky)
+  let det=determinant(),singular=!(det>1e-12*k*(kxx+kyy)**2)
+  if(singular){
+   // A high corner can temporarily unload both pads on the other diagonal.
+   // Search the free rotation until another pad touches. The diagonal term
+   // conditions only this search direction and contributes no contact force.
+   if(!pass||overhang(supports,cx,cy))return {ok:false,z,a,b,forces:[]}
+   const scale=supports.reduce((v,s)=>v+s.k,0)*1e-4
+   k+=scale;kxx+=scale;kyy+=scale
+   r[0]+=scale*z;r[1]+=scale*a;r[2]+=scale*b
+   det=determinant()
+  }
+  const dz=(r[0]*(kxx*kyy-kxy*kxy)-kx*(r[1]*kyy-kxy*r[2])+ky*(r[1]*kxy-kxx*r[2]))/det-z
+  const da=(k*(r[1]*kyy-r[2]*kxy)-r[0]*(kx*kyy-kxy*ky)+ky*(kx*r[2]-r[1]*ky))/det-a
+  const db=(k*(kxx*r[2]-kxy*r[1])-kx*(kx*r[2]-r[1]*ky)+r[0]*(kx*kxy-kxx*ky))/det-b
+  let t=1
+  if(pass){
+   const before=energy(z,a,b)
+   while(t>1e-8&&energy(z+t*dz,a+t*da,b+t*db)>before+1e-10)t*=.5
+  }
+  z+=t*dz;a+=t*da;b+=t*db
+  const depth=s=>z+a*s.x+b*s.y-(s.gap||0)
+  const next=supports.filter(s=>depth(s)>0)
+  if(t===1&&(!singular||Math.max(Math.abs(dz),Math.abs(da),Math.abs(db))<1e-9)
+   &&next.length===live.length&&next.every((s,i)=>s===live[i]))
+   return {ok:true,z,a,b,forces:supports.map(s=>s.k*Math.max(0,depth(s)))}
   live=next
  }
  return {ok:false,z,a,b,forces:[]}
+}
+// Outward normal of the most violated convex hull edge (CCW). Stable if no edge is crossed.
+export function overhang(points,cx,cy){
+ const half=list=>{
+  const h=[]
+  for(const p of list){
+   while(h.length>1){
+    const a=h.at(-2),b=h.at(-1)
+    if((b.x-a.x)*(p.y-a.y)>(b.y-a.y)*(p.x-a.x))break
+    h.pop()
+   }
+   h.push(p)
+  }
+  return h.slice(0,-1)
+ }
+ const sorted=points.slice().sort((p,q)=>p.x-q.x||p.y-q.y)
+ const hull=half(sorted).concat(half(sorted.reverse()))
+ let pivot=null
+ for(let i=0;i<hull.length;i++){
+  const p=hull[i],q=hull[(i+1)%hull.length],dx=q.x-p.x,dy=q.y-p.y,L=Math.hypot(dx,dy)
+  const nx=dy/L||0,ny=-dx/L||0,d=(cx-p.x)*nx+(cy-p.y)*ny
+  if(d>(pivot?.d??1e-9))pivot={x:p.x,y:p.y,z:((p.z||0)+(q.z||0))/2,nx,ny,d}
+ }
+ return pivot
+}
+// Body coordinates of the gravity vector divided by g. Coulomb sliding with equal μs and μk.
+export function slideSpeed(vx,vy,gx,gy,normal,mu,dt){
+ vx+=MOON.g*gx*dt;vy+=MOON.g*gy*dt
+ const v=Math.hypot(vx,vy),f=v?Math.max(0,1-MOON.g*mu*Math.max(0,normal)*dt/v):0
+ return f?[vx*f,vy*f]:[0,0]
+}
+// Pivoting about a fixed horizontal axis, with distance and height measured at lift-off.
+export function overturn(d,height,inertiaPerKg,angle,omega,dt){
+ omega+=MOON.g*(d*Math.cos(angle)+height*Math.sin(angle))/inertiaPerKg*dt
+ return [angle+omega*dt,omega]
+}
+// Carriage tread, flange and half wheelbase match hardware.carriage.
+export const RAIL={radius:.08,flange:.09,half:.22}
+export function railLimit(traction){
+ const {radius:r,flange,half}=RAIL
+ const clearance=flange-r
+ return {step:Math.min(clearance,r*(1-1/Math.hypot(1,Math.max(0,traction)))),kink:2*Math.atan(clearance/half)}
 }
 // Adhesion-limited point-to-point move along a rail. Returns the new [position, speed].
 export function cruise(s,v,goal,vmax,amax,dt){
@@ -97,3 +162,16 @@ export function cruise(s,v,goal,vmax,amax,dt){
 }
 // Kinetic energy to throw a mass off the Moon, J.
 export const launch=m=>.5*m*MOON.vEscape**2
+
+// Invert blade(d,w) = A d² + B d using its coefficients at unit depth.
+export function cutDepth(force,width,soil=SOIL){
+ if(force<=0)return 0
+ const a=blade(1,width,{...soil,c:0}),b=blade(1,width,soil)-a
+ return 2*force/(b+Math.sqrt(b*b+4*a*force))
+}
+// Bekker virgin loading to the maximum wheel pressure, then a Wong-type
+// reloading slope linear in that penetration. See MODEL.md for the assumed slope.
+export function reloadFactor(pressure,b,D,soil=SOIL){
+ const zu=(pressure/(soil.kc/b+soil.kphi))**(1/soil.n)
+ return 1+zu/D
+}

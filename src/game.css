@@ -34,6 +34,22 @@ hr{border:none;border-top:1px solid var(--l);margin:11px 0}
 .pad button{padding:8px 4px;font:700 14px var(--mono)}
 #desk .row button{padding:7px 3px}#desk .row{gap:5px}
 .hint{margin-top:8px;color:var(--p);font-size:12px}
+input[type=number]{background:#080e16;border:1px solid #647381;border-radius:5px;color:var(--w);font:600 14px var(--mono);padding:6px;min-width:0;user-select:text}
+input:focus{outline:1px solid var(--ice);border-color:var(--ice)}
+input:invalid{border-color:#ff9278}
+#desk .height{font-size:12px;gap:5px}
+#desk .height button,#desk #prediction button{padding:4px 9px;min-height:31px}
+#frameHeight{flex:1;max-width:84px;text-align:center;appearance:textfield}
+#frameHeight::-webkit-inner-spin-button{appearance:none}
+#prediction{line-height:1.4}
+#prediction b{color:var(--ice)}
+#prediction .warning{color:var(--gold);margin:4px 0}
+#feet{font:12px/1.45 var(--mono);width:100%;text-align:right;border-collapse:collapse;margin:5px 0}
+#feet th{font:normal 11px/1.45 Arial,sans-serif;color:var(--p)}
+#feet th:first-child{text-align:left}
+#feet thead{border-bottom:1px solid var(--l)}
+#feet td{color:var(--w)}
+#desk #actual{margin:5px 0}
 #rail{position:absolute;right:var(--edge);top:calc(var(--edge) + 75px);text-align:right;text-shadow:0 2px 5px black;line-height:1.75;background:linear-gradient(270deg,#06101ad0,transparent);padding:7px 10px 8px 54px}
 #rail b{font:700 14px var(--mono)}
 #markers{position:fixed;inset:0;overflow:hidden}
@@ -48,6 +64,12 @@ hr{border:none;border-top:1px solid var(--l);margin:11px 0}
 .modal{width:min(530px,94%);max-height:90%;padding:24px;background:#101923fc;box-shadow:0 24px 65px #0009}
 .modal h2{font-size:22px}.modal p{font-size:14px;margin:12px 0;line-height:1.75;color:#dce4ed}
 .modal button{min-height:40px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+#modal.grading{justify-items:end;background:#0002;padding-right:var(--edge)}
+.grading .modal{width:min(316px,94%);padding:16px}
+.grading .modal p{margin:8px 0;line-height:1.5;font-size:13px}
+#gradeForm{margin:10px 0;font-size:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+#gradeForm input{display:block;width:100%;margin-top:2px}
+#gradeStatus{color:var(--gold)}
 .grid button{white-space:normal;display:block;text-align:left;min-height:69px;line-height:1.47}
 .grid button small{font-size:11px;font-weight:500;display:block;margin-top:3px}
 #intro{background:linear-gradient(#010307ee,transparent 16%,transparent 66%,#02050be6 94%);padding:4vh 4vw}
@@ -75,13 +97,17 @@ hr{border:none;border-top:1px solid var(--l);margin:11px 0}
  .mark{font-size:10px;padding:3px}.mark span{padding:3px 4px}
  #toast{top:26%;max-width:85%;font-size:12px;width:max-content}
  #intro .brand small{display:none}#intro .brand strong{font-size:16px}#intro .buttons{gap:4px}#intro .buttons button{font-size:11px}
- #desk{top:55px;bottom:68px;width:210px;justify-content:flex-end}
+ #desk{top:55px;bottom:68px;width:220px;justify-content:flex-end}
+ #desk .height,#feet{font-size:11px}#desk .height button{padding:5px 7px}
+ #frameHeight{max-width:74px}#feet th{font-size:10px}
  #desk .panel{padding:10px}#desk .pad{gap:3px;margin:5px 0}#desk button{min-height:32px;font-size:12px;padding:5px}#desk hr{margin:6px 0}#desk h3{font-size:14px;margin:3px 0 5px}#desk .hint{font-size:11px;margin:4px 0}#desk small,#desk .cap{font-size:10px}
  #trail{display:none}#action .hot,#action .main{min-height:36px}#action{padding:5px;gap:4px;max-width:65%}#action div{padding:1px 4px;font-size:12px}#action .cap{font-size:9px;letter-spacing:1px}#action button{font-size:11px;padding:6px}
  #joy{position:absolute;display:block;left:19px;bottom:132px;pointer-events:auto;touch-action:none;background:#111b27aa;border:2px solid #fff4;border-radius:50%;width:99px;height:99px}
  #joy i{position:absolute;left:29px;top:29px;background:#a5ced7bb;border-radius:50%;width:37px;height:37px}
 }
 @media(max-width:700px) and (orientation:portrait){
+ #modal.grading{place-items:end center;padding:0 0 var(--edge)}
+ .grading .modal{width:94%;max-height:48%;padding:12px}
  #stats .stat .ico,#stats .stat:nth-child(n+5){display:none}#stats{flex:1;justify-content:space-evenly}#stats .stat{padding:1px 5px}
  footer{flex-direction:column-reverse;gap:6px;align-items:stretch}
  .modes{align-self:stretch;padding:3px;justify-content:space-evenly}.modes button{min-height:34px;flex-direction:row;flex:1;gap:4px}
