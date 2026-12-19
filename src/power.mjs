@@ -15,6 +15,8 @@ import {reactorOutput,survival,CABLE,wire} from './reactor.mjs'
 import {winterRates,defaultAssumptions} from './winter-plant.mjs'
 import {lineLoads} from './logistics.mjs'
 import {gridRates} from './line-grid.mjs'
+import {habitatLoad} from './habitat.mjs'
+import {advanced} from './chip-store.mjs'
 
 // print: sintered mass in kg. kw: electric draw (+) or firm output (-). core: imported precision cores.
 // Earth kits include reel or servo hardware and are packed to whole kg.
@@ -232,6 +234,7 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
  const lamps=w.lights?.base??true
  const base=load('base','base',PLANT.base-(lamps?0:LAMP_WATTS.base/1000))
  const heater=load('heater','heater',heat)
+ const habitat=habitatLoad(w,load)
  let feeders
  if(w.lines?.length){
   const tie=gridRates(w,pv,fission,load)
@@ -403,6 +406,7 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
  // Irradiated control electronics lose useful work at the same draw.
  outputRates.compute*=compute;outputRates.income*=compute
  if(!compute)outputRates.ai=0
+ if(!advanced(w))outputRates.ai=outputRates.compute=outputRates.income=outputRates.guestMbps=0
  // The circuit runs lamps and camera in the same powered part of each
  // tick. Average optical power includes duty cycle, sampling rate within
  // that window sees the instantaneous light. Count shedding only once.
@@ -422,7 +426,8 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
  const skid=regulated?.target==='motor'?{...metal,l:{...branch,kw:metal.jacket+metal.power}}:metal
  return {...(coil?{coil}:{}),...(regulated?{regulated}:{}),hot,rejection:capacity,gen,cap,ready,fission,sieve:(used.sieve||0)*efficiency(w,'sieve')+(used.mill||0),
   ...outputRates,metal:metalRates(w,skid,base),rackDraw:used.rack||0,lineKw:lineKw*cores,cool,draw,grid,loads,
-  lights,camera:lights.rovers[w.camera]?.supply||0,
+  ...(habitat?{habitat:output(habitat)}:{}),
+  lights,camera:advanced(w)?lights.rovers[w.camera]?.supply||0:0,
   builder:moving?car[builder.who].fraction*cores*efficiency(w,'builder'+builder.who)*machineSpeed(w.metal?.builders?.[builder.who],temp):1,
   rovers:lights.rovers.map((a,i)=>a.supply*a.speed*(!i&&w.aiAuto?compute:1)*efficiency(w,'rover'+i)*machineSpeed(w.rovers[i].machine,temp)),
   ...(winter?{winter}:{}),...(feeders?{feeders}:{}),pv,lunar,optics,iceBeam,iceHeat:iceBeam*(1-P.SOIL.albedo),insulated,

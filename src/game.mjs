@@ -22,6 +22,9 @@ const reactor=(w,kind,p)=>command(w,'reactor',[kind,p??null].filter(x=>x!==null)
 const aim=(w,i,...rest)=>!command(w,'target',[i,...rest],i)
 import {ICE_BASIN,NEAR_ICE} from './terrain.mjs'
 import {lineEditor,lineName} from './line-ui.mjs'
+import {townEditor,townDraft,stockHTML} from './town-ui.mjs'
+import {advanceDraft} from './town.mjs'
+import {townCargo} from './town-cargo.mjs'
 import {gridOverview} from './line-grid-ui.mjs'
 import {groundTemperature} from './physics.mjs'
 import {trackingLight} from './solar.mjs'
@@ -305,11 +308,13 @@ function mode(m,focus=true){
   return
  }
  if(u.observe){
+  if(u.observe==='walk'){delete u.walk;if(stage.xr)stage.endXR()}
   delete u.observe
   if(w.camera>=0||w.radio?.queue.some(p=>p.cmd==='camera')){command(w,'camera',[-1]);save()}
   u.snap=true
  }
  delete u.selected;delete u.pan;delete u.inspectFocus;delete u.lineDraft;delete u.linePreview;assignment=false
+ delete u.town;delete u.buildPreview
  delete u.supply;delete u.service;delete u.truck;delete u.impact;delete u.port;delete u.rack;delete u.outpost
  Object.assign(u,{mode:m,az:m==='build'?.63:.4,alt:m==='build'?.54:m==='drive'?.48:.28,dist:m==='build'?7.65:m==='drive'?7.1:19.5})
  if(m==='build'&&focus)advise()
@@ -665,9 +670,10 @@ function readout(){
  $('finder').hidden=!u.observe
  if(u.observe){
   const names={rover:D('Collector ','回収車 ')+two(w.camera+1),mast:D('Spectral camera','分光カメラ'),ice:D('Cold trap','永久影'),rim:D('Ridge','尾根')}
+  names.walk=D('Interior tour · WASD','内部見学 · WASD')
   const az=((-u.az*deg%360)+360)%360
   html('finder','<span class="mono">'+names[u.observe]+'　'+(u.offline?D('No signal','信号なし'):'AZ '+az.toFixed(1)+'°　EL '+(-u.alt*deg).toFixed(1)+'°')+'</span>'+
-   button('clean',D('Hide HUD','表示を消す')+' · '+key('clean'))+button('resetCam',D('Back to base','基地へ')))
+   (u.walk?button('xr','VR'):'')+button('clean',D('Hide HUD','表示を消す')+' · '+key('clean'))+button('resetCam',D('Back to base','基地へ')))
  }
  const tool=(cmd,icon,title)=>button(cmd,ico(icon),'',false,title+(bindings[cmd]?' · '+key(cmd):''))
  html('tools',tool('search','search',D('Search','検索'))+
@@ -687,11 +693,14 @@ function readout(){
   nav('fleet','bot',D('Fleet','機体'))+nav('earth','earth',D('Earth','地球'))+
   nav('ops','menu',D('More','運営')))
  $('desk').hidden=!build
- $('quick').hidden=!build
- if(build)html('quick',toolbar(w,u,slots,assignment,ui()))
+ const quick=build||u.town&&u.town.kind!=='rooms'
+ $('quick').hidden=!quick
+ if(quick)html('quick',toolbar(w,u,slots,assignment,ui()))
  const routeForm=u.lineDraft&&lineEditor(w,u.lineDraft,ui())
  if(routeForm)u.linePreview=routeForm.preview
- const detail=routeForm?.html||u.selected&&inspector(w,u.selected,ui())
+ const draft=u.town&&townEditor(w,u.town,ui())
+ if(draft)u.buildPreview=draft.preview
+ const detail=draft?.html||routeForm?.html||u.selected&&inspector(w,u.selected,ui())
  $('inspect').hidden=!detail
  $('game').classList.toggle('inspecting',!!detail)
  if(detail)updateInspector(detail)
@@ -831,7 +840,7 @@ function electricity(tab){
  if(w.tip)return s+'<p>'+txt('down')+'</p>'
  if(tab==='schedule'){
   const label=l=>/^(line|grid)/.test(l.id)?lineName(l.kind,D)+' #'+l.id.slice(4):({
-   base:D('Base services','基地基本負荷'),heater:D('Heaters','保温ヒーター'),sieve:D('Sieve','ふるい分け'),
+   habitat:D('Life support','居住区・環境維持'),base:D('Base services','基地基本負荷'),heater:D('Heaters','保温ヒーター'),sieve:D('Sieve','ふるい分け'),
    trip:D('Trip winding','継電器・非常停止巻線'),furnace:D('Sintering','焼結炉'),science:itemName('science',ja),
    rfc:itemName('rfc',ja),sandBath:itemName('sandBath',ja),
    metal:D('Foundry, glass & machine shop','電解・ガラス・蒸着・機械製造'),extractor:itemName('extractor',ja),rack:itemName('rack',ja),radio:D('Earth link','地球通信'),
@@ -907,7 +916,7 @@ const credits=x=>x.toLocaleString('en-US',{minimumFractionDigits:2,maximumFracti
 const litres=m3=>Number((1000*m3).toFixed(3))
 const serviceTask=k=>({tower:D('Ridge PV','発電塔の敷設'),steel:D('Deliver steel','鋼材を搬入'),maintenance:D('Service','保守作業中'),reactor:D('Reactor work','原子炉の設置・遮蔽'),freightPrint:D('Firing cargo tiles','補給場の舗装板を焼結'),freightLay:D('Paving freight pad','補給場の敷設'),berm:D('Building berm','土手工事'),pave:D('Firing tiles','舗装板を焼結中'),lay:D('Paving','舗装中'),connect:D('Connecting cable','ケーブル接続中'),disconnect:D('Recovering cable','ケーブル回収中'),reuse:D('Refuelling setup','給油の準備中')})[k]
 const onSupplyRun=r=>!!(r&&(r.service||r.freight||r.loading||r.installing||r.ramp||r.goal?.id===-4||r.stalled?.id===-4))
-const cargoTask=r=>r.service==='line'?(r.stalled?D('Stuck','立ち往生'):w.lineWork?.phase==='print'?D('Sintering','焼結中'):D('Laying line','敷設中'))+' #'+w.lineWork?.id:
+ const cargoTask=r=>r.service==='line'?(r.stalled?D('Stuck','立ち往生'):w.lineWork?.phase==='print'?D('Sintering','焼結中'):w.lineWork?.town?D('Construction','建築中'):D('Laying line','敷設中'))+' #'+w.lineWork?.id:
  r.haul?D('Transfer #','積替え #')+r.haul+' · '+kg(r.load)+' kg':
  r.service?serviceTask(r.service):r.waitDock?D('Waiting for the intake','投入口の空き待ち'):r.stalled?D('Stopped','立ち往生'):r.ramp?D('Disembarking','降車中'):r.loading?D('Loading','積み込み中'):
  r.installing?D('Fitting ','据付中 ')+itemName(r.installing[0],ja):r.freight?D('Hauling ','運搬中 ')+kg(r.load)+' kg':D('To lander','着陸機へ移動中')
@@ -961,7 +970,9 @@ function supplyPanel(){
   title+'</summary><small>'+hint+'</small>'+parts.map(row).join('')+'</details>':''
  const extras=section('vitamins',available.filter(([k])=>Object.hasOwn(vitamins,k)),D('Precision parts · vitamins','月産機械の地球製部品・ビタミン'),
   D('Collectors return each kit to the intake. Quantities are whole packs.','回収車が投入口まで運びます。数量は梱包単位です。'))+
-  section('fittings',available.filter(([k])=>!Object.hasOwn(vitamins,k)),D('Deck equipment','船上設備を追加'),
+  section('townCargo',available.filter(([k])=>Object.hasOwn(townCargo,k)),D('Habitat & electronics','居住区・計算チップ・精密部品'),
+   D('One rigid ring per bay. Reserve oxygen and water before filling.','各区画に剛体枠が1個必要です。充填前に酸素と水を備蓄してください。'))+
+  section('fittings',available.filter(([k])=>!Object.hasOwn(vitamins,k)&&!Object.hasOwn(townCargo,k)),D('Deck equipment','船上設備を追加'),
    D('Collectors bring the crates and install each complete set.','回収車が分割貨物を運び、全箱がそろうと据え付けます。'))
  return '<div class="dispatch"><div><div class="spread wrap"><span>'+D('Launch class & cost','等級と打ち上げ費用')+'</span><b class="mono">'+D('Budget ','予算 ')+credits(w.credits)+'</b></div>'+
   '<div id="tiers">'+choices+'</div><small>'+D('All classes · Earth to surface in ','全等級共通・地球から着陸まで ')+duration(flights[tier].flight)+'</small>'+
@@ -1178,6 +1189,7 @@ function dialog(k,returning=false){
   if(stationEnabled(w))commandLinks.push(button('notices',D('Notices','知らせ')))
   s='<div class="opsSummary">'+D('Credits','予算')+' <em>'+fmt(w.credits)+' Cr</em>　　 ◆ '+w.cores+'　　'+D('Parts ','交換部品 ')+w.spares+' kg'+'<br><small>'+arrival+'</small></div>'+
    '<div class="opsGroups">'+
+   group(D('Electronics reserve','チップ・精密部品の備蓄'),stockHTML(w,ui()))+
    group(D('Surface & logistics','地表と物流'),links(
     button('polar',D('Ice & cargo routes','採氷・運搬経路')),button('fission',D('Fission / dose','原子炉・線量'),w.realism.remote&&w.equipment.reactor&&!w.fission?.running?'hot':''),
     button('power',ico('power')+D('Power forecast','電力の見通し'),'sel'),button('earth',D('Earth desk','地球との窓口')+ico('go'),w.order?'sel':''),surveyLink()))+
@@ -1318,6 +1330,7 @@ function remotePacket(){
  return null
 }
 function drawFrame(dt){
+ if(u.walk)u.walk.keys=modal?{}:keys
  if(!modal&&!world.teleop.active&&!u.observe&&u.intro>=9&&u.mode!=='drive'){
   const x=Number(!!(keys[bindings.right]||keys.ArrowRight))-Number(!!(keys[bindings.left]||keys.ArrowLeft))
   const y=Number(!!(keys[bindings.up]||keys.ArrowUp))-Number(!!(keys[bindings.down]||keys.ArrowDown))
@@ -1352,7 +1365,7 @@ function pilotAction(cmd,value){
   else{transmit(world);p.lastInput=''}
   speed=1
   dialog('')
- }else if(!p.active)return
+ }else if(!p.active&&!(cmd==='xr'&&u.walk))return
  else if(cmd==='viewMode')setPilotMode(value)
  else if(cmd==='overlay')p.overlay=!p.overlay
  else if(cmd==='cycleModel')p.model=({hold:'linear',linear:'twin',twin:'learn',learn:'hold'})[p.model]
@@ -1405,8 +1418,8 @@ function assign(i,k){
 }
 function slot(i,register){
  if(register){
-  if(u.mode!=='build')return
-  slots[i]=u.k?'kit:'+u.k:'shape:'+u.shape
+  if(u.mode!=='build'&&(!u.town||u.town.kind==='rooms'))return
+  slots[i]=u.town?'town:'+u.town.kind+(u.town.kind==='blueprint'?':'+u.town.index:''):u.k?'kit:'+u.k:'shape:'+u.shape
   assignment=false;write('slots',slots)
   note(D('Assigned to ','登録 ')+(i+1))
  }else if(permitted(w,slots[i]))dispatch(slots[i])
@@ -1429,6 +1442,46 @@ function dispatch(key){
  else if(cmd==='skip'){setFlight(PRELUDE,9);u.snap=true;save()}
  else if(u.intro<9)return
  else if(cmd==='back')back()
+ else if(cmd==='town'||cmd==='rooms'){
+  const id=+value,h=w.habitats.find(a=>a.id===id)
+  const point=h||u.town&&w.habitats.find(a=>a.id===u.town.room)||u.town||w.habitats[0]
+  dialog('');mode('base')
+  const draft=townDraft(cmd==='rooms'?'rooms':value,point?.x,point?.y)
+  if(cmd==='rooms')draft.room=id
+  if(value==='blueprint')draft.index=+key.split(':')[2]
+  Object.assign(u,{town:draft,az:.2,alt:.77,dist:cmd==='rooms'?14:17,snap:true,inspectFocus:{x:draft.x,y:draft.y,z:1}})
+  $('inspect').scrollTop=0
+ }else if(cmd==='walk'){
+  dialog('');mode('base')
+  const h=w.habitats.find(a=>a.id===+value),peer=w.habitats.find(a=>a.id===h?.doors.find(d=>d.open)?.to)
+  Object.assign(u,{observe:'walk',walk:{id:+value},az:peer?Math.atan2(h.x-peer.x,peer.y-h.y):0,alt:.08,fov:76,snap:true})
+ }else if(u.town&&(cmd==='townTurn'||cmd==='rotate'))u.town.rot=(u.town.rot+1)%4
+ else if(u.town&&cmd==='townSave'){
+  err=command(w,'blueprint',[{...u.town}])
+  if(!err){save();note(D('Blueprint submitted','青写真の保存を指示'))}
+ }else if(u.town&&(cmd==='townLay'||cmd==='place')&&u.town.kind!=='rooms'){
+  const p=u.town
+  err=command(w,'town',[{...p}],0)
+  if(!err){
+   if(p.chain){
+    advanceDraft(w,p)
+    u.inspectFocus={x:p.x,y:p.y,z:1}
+   }
+   save()
+  }
+ }else if(cmd==='patchDelivery'){
+  const h=w.habitats.find(h=>h.id===+value)
+  if(h)err=command(w,'town',[{kind:'resupplyPatch',x:h.x,y:h.y}],0)
+  if(!err)save()
+ }else if(cmd==='transfer'){
+  const get=k=>Number(document.querySelector('.stock27 [name="'+k+'"]').value)
+  const a=w.buildings.find(b=>b.id===get('storeId'))
+  if(a)err=command(w,'town',[{kind:value,x:a.x,y:a.y,processor:get('processor'),precision:get('precision')}],0)
+  if(!err){dialog('');save()}
+ }else if(cmd==='habControl'){
+  err=command(w,'habitat',JSON.parse(key.slice('habControl:'.length)))
+  if(!err)save()
+ }
  else if(cmd==='route'){
   dialog('');mode('base')
   Object.assign(u,{alt:1.14,az:0,dist:32,snap:true,lineDraft:{kind:value,points:[],options:{}}})
@@ -1815,11 +1868,19 @@ H.addEventListener('click',e=>{
   $('aim-x').value=point.x;$('aim-y').value=point.y
   updateShipping();return
  }
+ const habitat=e.target.closest('[data-hab]')
+ if(habitat){dispatch('habControl:'+habitat.dataset.hab);return}
  let k=e.target.closest('[data-key]')
  if(k)dispatch(k.dataset.key)
  else if(e.target===$('modal'))dialog('')
 })
 H.addEventListener('change',e=>{
+ if(u.town&&e.target.closest('#inspect .townFields')&&e.target.name){
+  const {type,checked,name,value}=e.target
+  u.town[name]=type==='checkbox'?checked:type==='number'?(name==='sand'?Number(value)/100:Math.round(Number(value))):value
+  if(name==='x'||name==='y')u.inspectFocus={x:u.town.x,y:u.town.y,z:1}
+  readout();return
+ }
  if(u.lineDraft&&e.target.closest('.routeOpts')&&e.target.name){
   const {type,checked,name,value}=e.target
   u.lineDraft.options[name]=type==='checkbox'?checked:name==='fluid'?value:Number(value)
@@ -1909,11 +1970,12 @@ window.addEventListener('keydown',e=>{
   return
  }
  if(k===bindings.clean||u.clean&&k==='Escape'){clean(!u.clean);return}
+ if(u.walk&&['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight'].includes(k)){keys[k]=true;return}
  if(u.clean&&k!==bindings.pause&&k!==bindings.sky)return
  if(u.intro<9){dispatch(k===bindings.lang?'lang':'skip');return}
  if(k==='Escape'){
   if(assignment){assignment=false;readout()}
-  else if(u.lineDraft)dispatch('routeCancel')
+  else if(u.lineDraft||u.town)dispatch('routeCancel')
   else if(u.gradePick)dispatch('grade:resume')
   else if(u.selected)dispatch('deselect')
   else if(u.observe||u.mode!=='base'||u.pan||u.outpost||u.truck!=null||u.supply!=null||u.port||u.impact||u.rack||u.service)dispatch('m:base')
@@ -1963,9 +2025,15 @@ canvas.onpointerup=e=>{
  if(moved||touch.size||modal)return
  if(u.clean){clean(false);return}
  if(u.intro<9||u.observe||u.alt<0)return
- const build=u.mode==='build'&&e.button!==2,p=stage.pick(e.clientX,e.clientY,build,u.gradePick||!!u.lineDraft)
+ const build=u.mode==='build'&&e.button!==2,p=stage.pick(e.clientX,e.clientY,build,u.gradePick||!!u.lineDraft||!!u.town)
  if(!p)return
- if(u.lineDraft){
+ if(u.town){
+  const x=Math.round(p.x),y=Math.round(p.y)
+  if(u.town.kind==='rooms'){
+   const h=w.habitats.find(h=>Math.abs(p.x-h.x)<=1&&Math.abs(p.y-h.y)<=1)
+   if(h)dispatch('rooms:'+h.id)
+  }else{Object.assign(u.town,{x,y});readout()}
+ }else if(u.lineDraft){
   addVertex({x:rounded(p.x),y:rounded(p.y)})
  }else if(u.gradePick){
   invalidateBatch()

@@ -198,6 +198,10 @@ await import('./maintenance.mjs')
  }
 }
 await import('./masonry-view.mjs')
+await import('./architecture.mjs')
+await import('./habitat.mjs')
+await import('./chip-store.mjs')
+await import('./town-view.mjs')
 await import('./first-flight.mjs')
 await import('./first-plan.mjs')
 await import('./first-supply.mjs')
@@ -655,7 +659,7 @@ function resume(w,t){
 {
  const w=init()
  assert.equal(order(w,'small',{core:1}),'lock')
- assert.deepEqual(Object.values(freight).map(f=>f.mass),[1,60,180,12,9,1500,55,100,160,350,145,30,60,230,20,25,70,180,90,80,65,75,80,10,12,260,140,180,90,8,150,100,1,2,1,2,1,.5,.05,.5,1,.01,.1,.5,6,8,.1,8,1,8,.015,.01,2,120,3])
+ assert.deepEqual(Object.values(freight).map(f=>f.mass),[1,60,180,12,9,1500,55,100,160,350,145,30,60,230,20,25,70,180,90,80,65,75,80,10,12,260,140,180,90,8,150,100,1,2,1,2,1,.5,.05,.5,1,.01,.1,.5,6,8,.1,8,1,8,.015,.01,2,150,55,28,90,6,30,12,1,.025,.04,120,3])
  w.free=true;w.credits=150
  assert.equal(rates(w).income,0)
  const before=structuredClone(w)

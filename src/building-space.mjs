@@ -1,0 +1,140 @@
+import {ground} from './terrain.mjs'
+
+// Compass order is shared by the drawing, the bearing seats and collisions.
+// The half-grid is one metre. Positive quarter turns take -Y to +X.
+export const corners=[[-1,-1],[1,-1],[1,1],[-1,1]]
+export function quarter(x,y,r){
+ return r===1?[-y,x]:r===2?[-x,-y]:r===3?[y,-x]:[x,y]
+}
+const maps=new WeakMap()
+function nearby(w,x,y){
+ const parts=w.buildings
+ let cache=maps.get(parts)
+ if(!cache||cache.rev!==w.rev||cache.n!==parts.length){
+  const buckets=new Map()
+  for(const p of parts){
+   const key=4096*Math.floor(p.x/4)+Math.floor(p.y/4)
+   if(!buckets.has(key))buckets.set(key,[])
+   buckets.get(key).push(p)
+  }
+  cache={buckets,n:parts.length,rev:w.rev}
+  maps.set(parts,cache)
+ }
+ const found=[]
+ for(let i=Math.floor((x-2)/4);i<=Math.floor((x+2)/4);i++)
+  for(let j=Math.floor((y-2)/4);j<=Math.floor((y+2)/4);j++){
+   const bucket=cache.buckets.get(4096*i+j)
+   if(bucket)found.push(...bucket)
+  }
+ return found
+}
+
+function deck(w,x,y){
+ if(!w.buildings?.length)return
+ let ramp
+ for(const p of nearby(w,x,y)){
+  if(p.broken||p.level)continue
+  if((p.kind==='base'||p.kind==='floor')&&Math.abs(p.x-x)<=1&&Math.abs(p.y-y)<=1)return p.z
+  if(p.kind==='door'&&p.approach!=null){
+   const [u,v]=quarter(x-p.x,y-p.y,(4-p.rot)%4)
+   if(Math.abs(u)<=.8&&v>=-2&&v<=-1)ramp=p.approach+(p.z-p.approach)*(v+2)
+  }
+ }
+ return ramp
+}
+export const deckGround=(x,y,w)=>deck(w,x,y)??ground(x,y,w)
+export const onDeck=(x,y,w)=>deck(w,x,y)!=null
+
+// A collector can travel underneath a sound roof. A door is a pair of
+// jambs 1.6 m apart, so the same test can also constrain a walking camera.
+export function buildingBlocked(w,x,y,radius=.55,level=0,walk=false){
+ if(!w.buildings?.length)return false
+ for(const p of nearby(w,x,y)){
+  if((p.broken?0:p.level)!==level||Math.abs(p.x-x)>1+radius||Math.abs(p.y-y)>1+radius)continue
+  if(p.broken||p.kind==='crane'||!walk&&(p.kind==='stairs'||p.kind==='ramp'))return true
+  const [u,v]=quarter(x-p.x,y-p.y,(4-p.rot)%4)
+  if(p.kind==='post'&&Math.hypot(u+1,v+1)<radius+.085)return true
+  if(Math.abs(v+1)<radius+.03&&(p.kind==='wall'||p.kind==='brace'||p.kind==='door'&&Math.abs(u)>.8-radius))return true
+ }
+ return false
+}
+
+// A legacy 1 m cell may pass between piled corners. The film extends
+// three metres beyond its roller. Trackers reserve their full swept space.
+export function memberInterference(p,c){
+ const tracker=['mirror','solar','reflector','pv'].includes(c.k)
+ const radius=tracker?1.8:.5
+ const top=c.z+(tracker?3.36:c.k?.75:0)
+ const k=p.kind
+ const low=k==='beam'?p.z+2.84:k==='roof'?p.z+3:k==='floor'?p.z-.06:
+  k==='pile'||k==='base'||k==='crane'?p.bottom:p.z
+ const high=k==='crane'?p.z+12:k==='pile'||k==='floor'||k==='base'?p.z:p.z+3.06+p.sand
+ if(top<=low||c.z-c.h>=high)return false
+ function hit(x,y,r){
+  const [u,v]=quarter(x-p.x,y-p.y,(4-p.rot)%4)
+  if(Math.abs(u)>=1+r||Math.abs(v)>=1+r)return false
+  if(k==='post')return Math.max(Math.abs(u+1),Math.abs(v+1))<r+.06
+  if(k==='pile')return Math.max(Math.abs(Math.abs(u)-1),Math.abs(Math.abs(v)-1))<r+.18
+  if(k==='door')return Math.abs(v+1)<r+.03&&(Math.abs(u)>.8-r||top>p.z+2.4)
+  if(k==='wall'||k==='beam'||k==='brace')return Math.abs(v+1)<r+.03
+  return true
+ }
+ if(hit(c.x,c.y,radius))return true
+ if(c.k==='film')for(let i=0;i<6;i++)if(hit(c.x,c.y+(c.id===0?1.34:.54)+.25+.5*i,.4))return true
+ return false
+}
+export function buildingInterference(w,c){
+ return w.buildings?.some(p=>memberInterference(p,c))||w.habitats?.some(p=>memberInterference({...p,sand:0},c))||
+  w.lineWork?.bays?.some(b=>b.pieces?.some(p=>memberInterference(p,c)))
+}
+
+// Fractions of the open-sky exposure. Count covered directions, not panels,
+// so a glazed wall with a diagonal stiffener is still just one wall.
+export function protection(walls,sand){
+ return {dust:.60-.12*walls,thermal:.75-.13*walls,meteor:.20*2**(-sand/.04)}
+}
+export function shelter(w,x,y){
+ if(!w.buildings?.length)return null
+ if(typeof x==='object')({x,y}=x)
+ const list=nearby(w,x,y)
+ const roof=list.find(p=>!p.broken&&p.kind==='roof'&&Math.abs(p.x-x)<=1&&Math.abs(p.y-y)<=1)
+ if(!roof)return null
+ const walls=new Set(),doors=new Set()
+ let floor=false
+ for(const p of list){
+  if(p.broken||p.level||p.x!==roof.x||p.y!==roof.y)continue
+  if(p.kind==='wall')walls.add(p.rot)
+  if(p.kind==='door')doors.add(p.rot)
+  if(p.kind==='floor')floor=true
+ }
+ const sand=roof.sand||0
+ const hangar=floor&&walls.size>=3&&doors.size>0
+ return {inside:true,sand,hangar,store:hangar&&sand>=.08,...protection(walls.size,sand)}
+}
+
+// Major opaque surfaces in world coordinates, for physical solar rays. A
+// glass wall is open optically. Fine framing and reflections are omitted.
+const sightCache=new WeakMap()
+export const habitatProfile=w=>w.habitats?.map(h=>h.inflate).join(',')
+export function buildingBoxes(w){
+ if(!w.buildings?.length&&!w.habitats?.length)return null
+ const saved=sightCache.get(w),profile=habitatProfile(w)
+ if(saved&&saved.rev===w.rev&&saved.buildings===w.buildings?.length&&saved.profile===profile)return saved.boxes
+ const boxes=[]
+ for(const p of w.buildings||[]){
+  if(p.broken)continue
+  const {x,y,z,kind:k}=p
+  if(k==='roof')boxes.push([x-1,y-1,z+3,x+1,y+1,z+3.06+p.sand])
+  if(k==='floor'||k==='base')boxes.push([x-1,y-1,z-.06,x+1,y+1,z])
+  if(k==='wall'&&p.material!=='glass'||k==='door'||k==='post'||k==='beam'){
+   const post=k==='post',height=k==='beam'?.16:k==='door'?.6:3
+   const [dx,dy]=quarter(post?-1:0,-1,p.rot)
+   const a=post||p.rot%2?.06:1,b=post||!(p.rot%2)?.06:1
+   boxes.push([x+dx-a,y+dy-b,z+3-height,x+dx+a,y+dy+b,z+3])
+  }
+  if(k==='crane')boxes.push([x-.32,y-.32,z,x+.32,y+.32,z+12])
+ }
+ for(const h of w.habitats||[])boxes.push([h.x-.91,h.y-.91,h.z,h.x+.91,h.y+.91,h.z+.75+2.05*h.inflate])
+ sightCache.set(w,{rev:w.rev,buildings:w.buildings?.length,profile,boxes})
+ return boxes
+}

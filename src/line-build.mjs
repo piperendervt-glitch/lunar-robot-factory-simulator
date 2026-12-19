@@ -15,12 +15,12 @@ import {gradeLimit,railJoint,tube,catenary,dist,position,turnRadius,construction
 export const kinds=['road','rail','rope','pipe','grid']
 const anchor=(w,p)=>w.lines.find(l=>l.ready&&l.carts.length&&dist(p,l.points.at(-1))<.1)
 const valid=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Math.abs(p.x)<=620&&p.y>=-620&&p.y<=-2
-function crewFree(w,i){
+export function crewFree(w,i){
  const job=w.maintenance?.active
  return i<w.equipment.builder&&!w.lost.includes(i)&&available(w,'builder'+i)&&
   !w.jobs.some(j=>j.who===i)&&![job?.actor,job?.target].includes('builder'+i)&&!(w.pilot?.kind==='builder'&&w.pilot.who===i)
 }
-function collectorFree(w){
+export function collectorFree(w){
  const r=w.rovers[0]
  return r&&!r.remote&&!r.serviced&&!r.service&&!r.load&&!r.hold&&!r.goal&&!r.ramp&&!r.loading&&!r.installing&&
   !r.unloading&&!r.waitDock&&!r.grade&&!r.dig&&!r.recharging&&!r.tools&&!w.aiAuto&&available(w,'rover0')&&Math.abs(r.v)<=.04
@@ -226,6 +226,7 @@ export function sinterLine(w,s,dt,end){
  job.left=Math.max(0,s.lineJ-1000*s.rates.print*dt)
  if(end&&job.left<1e-6){
   job.phase='dock'
+  if(job.town)return
   const l=w.lines.find(a=>a.id===job.id)
   l.sinterKwh=l.joules/3.6e6
  }

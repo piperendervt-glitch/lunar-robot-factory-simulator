@@ -1,5 +1,7 @@
 import {SOIL,sky,terrainLight,groundTemperature} from './physics.mjs'
 import {ground,roadFactor} from './terrain.mjs'
+import {townBlocked} from './town-space.mjs'
+import {deckGround,shelter} from './building-space.mjs'
 import {railObstacles,railClearance} from './line-physics.mjs'
 import {LAMP_WATTS,lampRequest,roverLampWatts} from './lighting.mjs'
 
@@ -20,10 +22,12 @@ const samples=new WeakMap()
 function fieldSample(w,r){
  const x=Math.round(r.x*2)/2,y=Math.round(r.y*2)/2,time=Math.floor(w.t/60),rev=w.terrain.rev
  let s=samples.get(r)
- if(!s||s.x!==x||s.y!==y||s.time!==time||s.rev!==rev){
+ const buildings=w.buildings?.length?w.rev:0
+ if(!s||s.x!==x||s.y!==y||s.time!==time||s.rev!==rev||s.buildings!==buildings){
   const sun=skyAtMinute(time,w)
-  const vis=terrainLight(sun,x,y,ground(x,y,w)+.5,w)
-  s={x,y,rev,time,vis,kelvin:groundTemperature(sun,x,y,w)}
+  const cover=shelter(w,x,y)
+  const vis=cover?0:terrainLight(sun,x,y,ground(x,y,w)+.5,w)
+  s={x,y,rev,time,vis,buildings,heatLoss:cover?.thermal??1,kelvin:groundTemperature(sun,x,y,w)}
   samples.set(r,s)
  }
  return s
@@ -35,11 +39,11 @@ export function auxiliaries(w,r){
  const tool=!!(pilot&&!pilot.stopped&&(pilot.grip||pilot.tool||pilot.armTarget!=null||pilot.wristTarget!=null)||
   r.dig||r.loading||r.waitDock||!r.goal&&(r.grade||r.service&&!r.recharging))
  const drive=!tool&&!!(pilot&&!pilot.stopped&&(pilot.drive||pilot.turn||pilot.waypoint)||r.goal||r.v||r.w||r.ramp)
- const {vis,kelvin}=tool||drive?fieldSample(w,r):{vis:1}
+ const {vis,kelvin,heatLoss}=tool||drive?fieldSample(w,r):{vis:1}
  const head=lampRequest(r.lights?.head??'linked',drive,vis)
  const work=lampRequest(r.lights?.work??'linked',tool,vis)
  const watts=roverLampWatts(head,work)
- return {head,work,vis,tool,aux:tool||drive?coldLoad(kelvin,vis,watts):watts}
+ return {head,work,vis,tool,aux:tool||drive?coldLoad(kelvin,vis,0)*heatLoss+watts:watts}
 }
 export const auxiliaryPower=(w,r)=>auxiliaries(w,r).aux
 export const workLight=(w,r,supply)=>auxiliaries(w,r).work*supply
@@ -61,13 +65,13 @@ export function polarRoute(w,start,end,vehicle,footprint,guest){
   const k=i+4096*j
   if(cache.has(k))return cache.get(k)
   const x=i/2,y=j/2
-  if(Math.abs(x)>fieldLimit||y< -fieldLimit||y> -2||y> -3.5&&Math.abs(x+1)<1.2&&x!==-1||
+  if(Math.abs(x)>fieldLimit||y< -fieldLimit||y> -2||y> -3.5&&Math.abs(x+1)<1.2&&x!==-1||townBlocked(w,x,y,.64)||
      obstacles.some(([p,r])=>Math.abs(x-p.x)<r&&Math.hypot(x-p.x,y-p.y)<r&&
        !(p.s!=null&&[start,end].some(q=>Math.abs(x-q.x)<=.25&&Math.abs(y-q.y)<=.25&&Math.hypot(q.x-p.x,q.y-p.y)>railClearance)))){
    cache.set(k,null);return null
   }
   const a=Math.abs(tx-i),b=Math.abs(ty-j)
-  const p={i,j,x,y,z:ground(x,y,w),cost:Infinity,h:(Math.max(a,b)+.41421356237*Math.min(a,b))*.6}
+  const p={i,j,x,y,z:deckGround(x,y,w),cost:Infinity,h:(Math.max(a,b)+.41421356237*Math.min(a,b))*.6}
   cache.set(k,p)
   return p
  }

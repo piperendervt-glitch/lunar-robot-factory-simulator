@@ -1,0 +1,118 @@
+import {habitatDose,habitatQuote,readiness} from './habitat.mjs'
+import {HAB_DAY,MIN_COVER,TEST_SECONDS,gasLoss,humidity,leakRate,membrane,pressureCase,shells} from './habitat-physics.mjs'
+import {shelter} from './building-space.mjs'
+import {townCargo} from './town-cargo.mjs'
+
+const fmt=(x,n=1)=>Number(x||0).toFixed(n)
+const row=(k,v)=>'<div class="spread wrap"><small>'+k+'</small><b class="mono">'+v+'</b></div>'
+const group=s=>'<div class="flex wrap" style="gap:4px;margin:5px 0">'+s+'</div>'
+const title=s=>'<div class="cap">'+s+'</div>'
+const label=(ja,key)=>townCargo[shells[key].kit][ja?4:3]
+const litres=n=>fmt(n*1000,0)+' L'
+const kg=n=>fmt(n,2)+' kg'
+const tr=ja=>(a,b)=>ja?b:a
+function button(h,key,value,text,cls='',off=false){
+ const cmd=JSON.stringify([h.id,key,value])
+ return '<button type="button" class="'+cls+'" data-hab=\''+cmd+'\''+(off?' disabled':'')+'>'+text+'</button>'
+}
+function reserveControls(w,h,D){
+ const source=w.habSource||'cargo'
+ return group([['cargo',D('Jug','地球便')],['base',D('Base','基地水槽')],['rfc',D('Fuel cell','燃料電池')]].map(
+  ([v,k])=>button(h,'water',v,k,source===v?'sel':'')).join(''))
+}
+export function habitatPreview(w,plan,ja=true){
+ const q=habitatQuote(w,plan)
+ if(!q.forecast)return ''
+ const D=tr(ja),u=q.forecast,crate=townCargo[u.kit]
+ const data=['air','mix','oxygen'].map(k=>pressureCase(q.kind,k))
+ const line=(k,f)=>'<tr><td>'+k+'</td>'+data.map((a,i)=>
+  '<td class="mono '+(['air','mix','oxygen'][i]===q.mode?'aqua':'')+'">'+f(a)+'</td>').join('')+'</tr>'
+ return row(D('Earth shell','地球製の殻'),crate[0]+' kg · '+litres(crate[1])+' → '+u.volume+' m³')+
+  row(D('Radius / thickness','半径 / 有効厚'),u.radius+' m · '+u.mm+' mm')+
+  '<table style="width:100%;font-size:12px;text-align:right;line-height:1.5"><tbody>'+
+  line('kPa',a=>fmt(a.kpa,2))+line('O₂ %',a=>fmt(100*a.o2,0))+
+  line('O₂ kg',a=>fmt(a.o,2))+line('N₂ kg',a=>fmt(a.n,2))+
+  line(D('Hoop kN/m','張力 kN/m'),a=>fmt(a.hoop))+
+  line(D('Stress MPa','応力 MPa'),a=>fmt(a.stress))+
+  line(D('Leaks g/d','漏れ g/日'),a=>fmt(1000*a.daily))+
+  line(D('Fire ×','火災指数 ×'),a=>fmt(a.fire,2))+
+  line(D('DCS','減圧症指数'),a=>fmt(a.decompression,2))+
+  line(D('Exit min','出入り 分'),a=>fmt(a.minutes,0))+'</tbody></table>'+
+  '<small>'+D('At 293 K. Fire and DCS are relative indices.','293 K 時の予測。火災・減圧症は比較用の仮定値。')+'</small>'+
+  row(D('Links / deployment risk','接続数 / 展開失敗率'),q.links+' · '+fmt(q.risk*100,0)+'%')+
+  (w.terrain.estimated?'<small>'+D('Unsampled slope. Checked on receipt.','未観測の勾配は現地で受信時に再判定。')+'</small>':'')+
+  '<small>'+D('Level, anchor, connect. Start the fan and fill to test closed hatches.','整地・固定・連結後に環境維持を起動。ハッチを閉めて充填し、気密試験。')+'</small>'
+}
+function checklist(w,D){
+ const r=readiness(w),h=w.habitats?.[0]
+ const labels={
+  town:D('3 rooms & passage','3室と通路の連結'),pressure:D('Leak tests & pressure','気密試験と内圧'),
+  climate:D('Heat, RH & scrubber','温度・湿度・脱炭酸'),shield:D('Cover ≥ 12.5 cm','遮蔽砂 12.5 cm 以上'),
+  air:D('Air ≥ 3 days','空気 3 日分'),water:D('Water ≥ 3 days','水 3 日分'),
+  escape:D('Sealed refuge & lock','隔離可能な退避室・エアロック'),radio:D('Earth link','地球通信')}
+ const list=Object.entries(r.checks)
+ const n=list.filter(([,ok])=>ok).length
+ const days=d=>fmt(d)+D(' d',' 日')
+ return '<hr><div class="spread">'+title(D('Arrival checklist','受け入れ準備'))+
+  '<b class="mono '+(r.ready?'aqua':'')+'">'+n+' / '+list.length+'</b></div>'+
+  list.map(([k,ok])=>'<div class="spread" style="padding:3px 0"><span class="'+(ok?'aqua':'')+'">'+
+    (ok?'✓ ':'○ ')+labels[k]+'</span><small class="mono">'+
+    ({air:days(r.airDays),water:days(r.waterDays),shield:fmt(r.sand*100)+' cm'}[k]||'')+'</small></div>').join('')+
+  '<hr>'+row('O₂ · N₂',kg(r.oxygen)+' · '+kg(r.nitrogen))+row('H₂O',kg(r.water))+
+  (h?reserveControls(w,h,D):'')+
+  '<small>'+D('One prospective occupant, plus present losses. Test each bay, maintain pressure and leave one room isolated.',
+   '備蓄日数は仮に1人分と現在の漏出量から計算。全区画を気密試験後に保圧し、1室はハッチを閉じて隔離。')+'</small>'
+}
+function section(w,h,D){
+ const cover=shelter(w,h),sand=cover?.sand||0
+ const roof=cover?'<path d="M13 100V37H111V100M10 35H114" stroke="#c7d3da" stroke-width="3"/>':''
+ const height=Math.min(29,180*sand)
+ const dose=(s,storm)=>fmt(1e6*habitatDose(w,h,s,storm),1)
+ const chart=[0,.04,MIN_COVER].map((s,i)=>{
+  const y=i*33+17
+  return '<text x="123" y="'+y+'">'+fmt(s*100,1)+' cm</text><text x="276" y="'+y+'" text-anchor="end">'+dose(s,false)+'</text>'+
+   '<rect x="123" y="'+(y+6)+'" width="'+(149*2**(-s/.5))+'" height="4" fill="'+(i===2?'#86ead8':'#98abb9')+'"/>'
+ }).join('')
+ return '<hr>'+title(D('Roof section · µGy/h','遮蔽の断面と線量 · µGy/h'))+
+  '<svg viewBox="0 0 285 110" width="100%" role="img" aria-label="'+D('Sand cover and ambient dose','屋根の砂と平常時の線量')+'">'+
+  '<g fill="#c7d3da" stroke="none" font-size="12">'+chart+
+  '<path d="M5 100H115" stroke="#657583" stroke-width="4"/>'+roof+
+  '<rect x="17" y="'+(33-height)+'" width="90" height="'+height+'" fill="#bc9b73"/>'+
+  '<rect x="23" y="45" width="78" height="53" rx="17" fill="#294650" stroke="#86ead8"/>'+
+  '<text x="62" y="75" text-anchor="middle" fill="#d7fff8">'+fmt(sand*100)+' cm</text></g></svg>'+
+  row(D('Ambient · storm','平常 · 太陽粒子時'),dose(sand,false)+' · '+dose(sand,true))+
+  row(D('Total','積算'),fmt(h.dose*1000,3)+' mGy')+
+  '<small>'+D('Silicon proxy.','Si 換算の予測。')+(w.realism.radiation?
+   w.exposure?.storm?D(' Storm active.','太陽粒子現象中。'):'':D(' Space dose disabled.','宇宙線の積算は無効。'))+'</small>'
+}
+
+export function habitatHTML(w,id,ja=true){
+ const D=tr(ja),h=w.habitats?.find(a=>a.id===id)
+ if(!h)return checklist(w,D)
+ const c=pressureCase(h.kind,h.mode),s=membrane(h.pressure,c.radius,c.mm)
+ const leak=gasLoss(h.o+h.n,HAB_DAY,leakRate(h.hole,h.outer))
+ const phase=h.broken?D('Lost foundation','基礎崩壊'):h.hole?D('Puncture','貫通'):!h.on?D('Stopped','停止中'):!h.kw?D('No power','給電待ち'):
+  h.inflate<1?D('Inflating','展開中'):h.tested?D('Test passed','気密試験 合格'):
+  h.checking?fmt(h.test,0)+' / '+TEST_SECONDS+' s':D('Conditioning','試験準備中')
+ let html='<hr>'+title('#'+h.id+' · '+label(ja,h.kind))+
+  row(phase,fmt(h.inflate*100,0)+'% · '+fmt(h.kw,2)+' kW')+
+  row(D('Pressure / dry target','内圧 / 乾燥目標'),fmt(h.pressure,2)+' / '+fmt(c.kpa,2)+' kPa')+
+  group(button(h,h.on?'stop':'start',null,h.on?D('Stop','停止'):D('Start & test','展開・気密試験を開始'),h.on?'':'hot')+
+   (h.on?button(h,'refill',!h.refill,h.refill?D('Close supply','補充弁を閉じる'):D('Refill','補充弁を開く')):''))+
+  (h.hole?group(button(h,'patch',null,h.repair?D('Repairing ','圧着中 ')+fmt(h.repair,0)+' s':
+    h.patch?D('Seal puncture','補修材を圧着'):D('No patch loaded','補修材なし'),'',!h.patch)):'')+
+  (!h.patch?group('<button type="button" data-key="patchDelivery:'+h.id+'"'+(w.equipment.earthPatch?'':' disabled')+'>'+
+   D('Deliver patch','補修材を搬入')+' · '+w.equipment.earthPatch+'</button>'):'')+
+  group(h.doors.map(d=>button(h,d.open?'close':'open',d.to,'#'+d.to+' '+(d.open?D('Close','閉じる'):D('Open','開く')),d.open?'sel':'')).join('')+
+    (h.kind==='lock'?button(h,'outer',!h.outer,h.outer?D('Seal outer','外扉を閉じる'):D('Vent lock','外扉を開く'),h.outer?'hot':''):''))
+ if(h.motor)html+=row(D('Hatch actuator','ハッチ駆動中'),fmt(h.motor.left)+' s')
+ if(h.outer)html+='<small class="red">'+D('Venting all connected open bays.','外扉開放中。開いたハッチの先まで減圧します。')+'</small>'
+ if(!h.tested)html+='<small>'+D('Test for 15 min at pressure with doors closed at 280–304 K.','全扉を閉じて規定圧・280〜304 K で15分試験。')+'</small>'
+ html+=row(D('Hoop / stress','張力 / 応力'),fmt(s.hoop)+' kN/m · '+fmt(s.stress)+' MPa')+
+  row('O₂ · N₂',kg(h.o)+' · '+kg(h.n))+
+  row(D('Leak / day','漏出 / 日'),fmt(leak*1000,2)+' g')+
+  row('T · RH · CO₂',fmt(h.kelvin)+' K · '+fmt(100*humidity(h),0)+'% · '+fmt(h.co2*1000,2)+' g')+
+  row(D('Solar / radiator','日射 / 放熱'),fmt(h.solar,0)+' W · '+fmt(h.radiator,0)+' W')+
+  section(w,h,D)
+ return html
+}

@@ -1,4 +1,7 @@
 import {installedLocal} from './switchboard.mjs'
+import {shelter} from './building-space.mjs'
+import {protectedStock} from './chip-store.mjs'
+import {readiness} from './habitat.mjs'
 import {metalMass} from './metallurgy.mjs'
 import {replication} from './machines.mjs'
 import {PLANT,MANIFEST,specs,frameMass} from './power.mjs'
@@ -16,6 +19,8 @@ export function origin(w){
  for(const pad of w.aprons||[])if(pad.paved&&!pad.damage)local+=pad.localKg
  local+=w.fission?.shield||0
  local+=w.winter?.bathKg||0
+ for(const p of w.buildings||[])if(!p.broken)local+=p.local||0
+ for(const h of w.habitats||[])if(!h.broken)local+=h.local||0
  for(const l of w.lines||[])if(l.ready)local+=l.local
  for(const t of w.winter?.towers||[])if(t.ready)local+=t.kg-3.05
  const parts=record=>Object.keys(record||{}).reduce((n,k)=>n+(record[k]?metalMass[k]:0),0)
@@ -88,7 +93,17 @@ export const contracts=[
  {id:'gridLink',label:['Feed the bus from a tower via lunar wire','月産電線で発電塔を連系し送電する'],
   done:w=>w.lines?.some(l=>l.kind==='grid'&&l.source&&l.source!=='fission'&&l.delivered>0)},
  {id:'autoTon',label:['Automatically deliver 1 t of raw soil in 24 h','原土 1 t を24時間以内に無人搬入する'],
-  done:w=>w.haulDay?.length&&w.haulDay.reduce((n,h)=>n+(w.t-h.t<=86400?h.kg:0),0)>=1000-1e-8}
+  done:w=>w.haulDay?.length&&w.haulDay.reduce((n,h)=>n+(w.t-h.t<=86400?h.kg:0),0)>=1000-1e-8},
+ {id:'hangar',label:['Complete a hangar','格納庫を完成する'],
+  done:w=>w.buildings?.some(p=>p.kind==='door'&&shelter(w,p)?.hangar)},
+ {id:'stockpile',label:['Store chips under regolith','遮蔽つき倉庫に計算チップを備蓄する'],
+  done:w=>w.accounts.paid.hangar&&protectedStock(w)},
+ {id:'airtight',label:['Pass a room leak test','膨張式モジュールの気密試験に合格する'],
+  done:w=>w.accounts.paid.stockpile&&w.habitats?.some(h=>h.kind==='pod'&&h.tested)},
+ {id:'town',label:['Link three rooms and a passage','3室と通路を連結する'],
+  done:w=>w.accounts.paid.airtight&&w.habitats?.length>=4&&readiness(w).town},
+ {id:'ready',label:['Clear the arrival checklist','受け入れ準備の全項目を満たす'],
+  done:w=>w.accounts.paid.town&&readiness(w).ready}
 ]
 export const contractIncome=w=>Object.values(w.accounts.paid).reduce((n,p)=>n+p.cr,0)
 

@@ -8,6 +8,14 @@ Land one factory. Build the machines that build the next one.
 
 Version 0.10 builds its game rules on a physics model of the lunar surface. Rovers dig regolith by the kilogram and move by wheel slip in lunar gravity. The Sun crosses the sky over a 29.5-day cycle. The simulation tracks power, heat and structural loads throughout. Watch the long shadows, Earthshine, vehicle lights and tracks left by the wheels.
 
+## From hangar to habitat
+
+Open **Build menu → Building** to place a hangar on the 1 m grid. Leave room at the entrance for collector 01. Save a group of finished bays as a blueprint to reuse it. Under **Operations**, move imported chips and precision parts into a store with at least 8 cm of roof cover. Bring them back to the dock for servicing.
+
+Under **Habitat**, place Earth-made rooms, passages and an airlock on 2 m centres. Choose the pressure before building. Close the hatches and start life support to inflate the rooms and test their seals. Add a supported roof over each bay and check the arrival list. Use **Walk in**, WASD and drag to explore, then press Esc to leave.
+
+Save version 25 leaves version 24 in its original storage slot. There is no automatic migration.
+
 ## Play offline
 
 [Download the single-file game](https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/raw/refs/heads/main/play/LunarRobotFactorySimulator.html). Save the HTML and open it locally in Chrome or Edge with WebGL 2 and HDR. If either is unavailable, the game explains why and switches to a 2D map. You can also download the repository ZIP, extract it and open `play/LunarRobotFactorySimulator.html`. No server or install is necessary. If the browser displays code, save the file with its .html extension. English is the default. Select **日本語** in the planner. After landing, press **J** or use **Settings → Language**.

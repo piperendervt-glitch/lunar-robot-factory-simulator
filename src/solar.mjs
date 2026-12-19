@@ -4,6 +4,7 @@ import {SOLAR,MIRROR,BLOCK,clamp,EARTH_DIR,horizon,terrainLight,SUN_RADIUS} from
 import {ground,NEAR_ICE,SCALE} from './terrain.mjs'
 import {RADIUS,HINGE,OPEN,NOSE_BASE,NOSE_LENGTH,noseRadius} from './hatch.mjs'
 import {towerHub} from './ridge.mjs'
+import {buildingBoxes,habitatProfile} from './building-space.mjs'
 
 export const RECEIVER=[-2.7,0,2.45]
 // The traverser on cell zero projects farther north than a standard rail.
@@ -90,6 +91,7 @@ function axes(n){
 // treated as opaque. Test large tracked wings as oriented rectangles.
 function sight(w,source,sun,target,slot){
  const boxes=[],plates=[]
+ const buildings=buildingBoxes(w)
  if(w.equipment&&sun){
   const [u,v]=axes(sun)
   for(let i=w.equipment.reactor&&!w.realism?.remote?1:0;i<=w.equipment.solar;i++)if(i!==slot){
@@ -131,6 +133,11 @@ function sight(w,source,sun,target,slot){
    if(hit(p,d,end,box))return false
   }
   for(const box of boxes)if(hit(p,d,end,box))return false
+  if(buildings){
+   const origin=surfacePoint(w,p),ray=surfacePoint(w,d)
+   ray[2]+=w.sink||0
+   for(const box of buildings)if(hit(origin,ray,end,box))return false
+  }
   for(const {o,n,u,v,half,height=1} of plates){
    const cos=dot(n,d)
    if(!cos)continue
@@ -176,6 +183,7 @@ function trackerMask(w,c,sun,slot,hub){
   }
   if(w.winter?.towers.length)for(const t of w.winter.towers)if(t.ready)
    key+='|tower,'+t.x+','+t.y+','+t.height+','+w.sink+','+w.terrain?.rev
+  if(w.buildings?.length||w.habitats?.length)key+='|town,'+w.rev+','+w.buildings?.length+','+habitatProfile(w)+','+w.sink
   const saved=cache.get(c??slot)
   if(saved?.key===key)return saved.mask
   const len=Math.hypot(x,y,z)

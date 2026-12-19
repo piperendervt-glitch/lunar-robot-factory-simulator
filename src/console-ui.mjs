@@ -6,6 +6,8 @@ import {features} from './realism.mjs'
 import {machineRoad,machineTabs} from './machine-ui.mjs'
 import {role} from './machines.mjs'
 import {metalName} from './metallurgy.mjs'
+import {townCards,townToken} from './town-ui.mjs'
+import {blueprints,buildingKinds} from './architecture.mjs'
 
 // The table describes the surface console. Pilot controls have their own context.
 export const bindings={
@@ -37,15 +39,17 @@ export const nextFace=dir=>[2,3,1,0,5,4][dir]
 export const defaultBar=['shape:frame','kit:belt','kit:coil','kit:fab','kit:film','kit:block']
 export function permitted(w,token){
  const [kind,key]=token.split(':')
+ if(kind==='town')return w.free&&(Object.hasOwn(buildingKinds,key)||Object.hasOwn(blueprints,key)||['pod','tunnel','lock'].includes(key)||
+  key==='blueprint'&&!!w.blueprints[+token.split(':')[2]])
  if(!w.cells.length)return false
  return kind==='shape'?Object.hasOwn(shapes,key)&&(w.realism.structure||key==='frame'):
   kind==='kit'&&Object.hasOwn(specs,key)&&(w.free||early(key))&&!(key==='reactor'&&w.realism.remote)
 }
 export function toolbar(w,u,slots,register,{D,button,name,stone}){
- const chosen=u.k?'kit:'+u.k:'shape:'+u.shape
+ const chosen=u.town?'town:'+u.town.kind+(u.town.kind==='blueprint'?':'+u.town.index:''):u.k?'kit:'+u.k:'shape:'+u.shape
  return slots.map((token,i)=>{
   const [group,k]=token.split(':')
-  const title=group==='kit'?name(k):stone.name(k)
+  const title=group==='town'?townToken(k,D)+(k==='blueprint'?' #'+(1+Number(token.split(':')[2])):''):group==='kit'?name(k):stone.name(k)
   return button((register?'bindSlot:':'slot:')+i,'<kbd>'+(i+1)+'</kbd><span>'+title+'</span>',token===chosen?'sel':'',!register&&!permitted(w,token),title)
  }).join('')
 }
@@ -59,7 +63,8 @@ export function keyPanel(map,selected,{D,button}){
 
 export const categories={
  structure:['Structure','構造'],production:['Production','生産'],power:['Power','電力'],logistics:['Logistics','物流'],
- communications:['Comms','通信'],maintenance:['Service','保守'],observation:['Survey','観測']
+ communications:['Comms','通信'],maintenance:['Service','保守'],observation:['Survey','観測'],
+ architecture:['Building','建築'],living:['Habitat','居住']
 }
 const groups={
  production:['coil','fab','mill'],power:['film','mirror','block','solar','battery','reactor','pv','reflector','insulation'],logistics:['belt','lBelt']
@@ -69,6 +74,7 @@ export function catalog(w,u,section,kit,catalogShapes,{D,button,ico}){
  const earth=()=>link('earth','Import equipment','船上設備を手配','Delivery and fitting via base radio','基地通信で発注・搬入と据付を確認')
  const nav=Object.entries(categories).map(([k,n])=>button('category:'+k,D(...n),k===section?'sel':'')).join('')
  let cards=(groups[section]||[]).filter(k=>k!=='reactor'||!w.realism.remote).map(kit).join('')
+ if(section==='architecture'||section==='living')cards=townCards(w,section,{D,button})
  if(section==='structure'){
   if(w.realism.structure)cards=catalogShapes()
   else cards=link('shape:frame','Open frame','中空フレーム','Intro · adjustable height, joint limit','入門・高さ調整と継手定格')
@@ -176,6 +182,10 @@ export function guide(w,{D,button,profile,key}){
 export function searchIndex(w,{D,name,ja,stone}){
  const list=[]
  const add=(cmd,title,tag,alias='')=>list.push({cmd,title,tag,match:(title+' '+tag+' '+alias).normalize('NFKC').toLowerCase()})
+ for(const k of [...Object.keys(blueprints),...Object.keys(buildingKinds),'pod','tunnel','lock'])
+  add('town:'+k,townToken(k,D),D('Building','建築'),k)
+ add('rooms:0',D('Arrival checklist','受け入れ準備 点検表'),D('Habitat','居住'))
+ add('ops',D('Chip reserves','チップの備蓄'),D('Operations','運営'))
  for(const [i] of w.rovers.entries())add('inspect:rover:'+i,name('rover')+' '+String(i+1).padStart(2,'0'),D('Vehicle','機体'),'rover collector 回収車')
  for(let i=0;i<w.equipment.builder;i++)add('inspect:builder:'+i,itemName('builder',ja)+' '+(i?'B':'A'),D('Builder','結合機'),'builder 結合')
  add('inspect:equipment:radio',D('Base radio','基地通信'),D('Earth','地球との窓口'))

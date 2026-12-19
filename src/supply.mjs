@@ -1,5 +1,7 @@
 import {SUPPLY,SOIL} from './physics.mjs'
 import {vitaminFields} from './vitamins.mjs'
+import {townFields} from './town-cargo.mjs'
+import {townOccupied} from './town-space.mjs'
 import {TIE} from './masonry.mjs'
 import {specs,MANIFEST,ROVER,roverSlots} from './power.mjs'
 import {supplyRing} from './deposition.mjs'
@@ -46,7 +48,8 @@ export const fittings={
  dopant:{mass:1,volume:.004,max:4},
  controller:{mass:2,volume:.008,max:24},
  harness:{mass:1,volume:.004,max:24},
- ...vitaminFields((mass,volume)=>({mass,volume,max:24}))
+ ...vitaminFields((mass,volume)=>({mass,volume,max:24})),
+ ...townFields((mass,volume)=>({mass,volume,max:64}))
 }
 export const freight={
  feed:{mass:1,volume:1/SOIL.rho},
@@ -142,6 +145,7 @@ export function landingSite(w,tier,reachable){
  const r=footprint(tier)
  for(const {x,y} of candidates(w,tier)){
   const l={tier,x,y}
+  if(townOccupied(w,l,r))continue
   if(portReserved(w)&&Math.hypot(x-w.port.x,y-w.port.y)<r+3.1)continue
   if(w.fission&&Math.hypot(x-w.fission.x,y-w.fission.y)<r+2.5)continue
   if(w.winter?.towers.some(t=>Math.hypot(x-t.x,y-t.y)<r+2.5))continue

@@ -9,6 +9,7 @@ import {roverWrist} from './actuation.mjs'
 import {tag,tagBase,inspect,builderPoint,envelope,sockets,metalSockets} from './selection.mjs'
 import {winterBays,towerPose} from './winter-rig.mjs'
 import {stationLines} from './line-view.mjs'
+import {townView} from './town-view.mjs'
 import {routeAt} from './line-chart.mjs'
 import {landedGuest,tileCentre,SERVICE} from './services.mjs'
 
@@ -187,6 +188,7 @@ export function reportSymbols(w){
 // nodes must remain invisible when the camera changes to the pilot's view.
 function landmarks(scene){
  const drawLines=stationLines(scene)
+ const drawTown=townView(scene)
  const markers=[],box=new T.BoxGeometry(1,1,1),frame=new T.EdgesGeometry(box)
  const line=new T.LineBasicMaterial({color:0xe5f0fa,toneMapped:false})
  const solid=new T.MeshLambertMaterial({color:0x9cacc1}),loose=flat(0xc17c43)
@@ -207,6 +209,7 @@ function landmarks(scene){
  let ship,cell,priorLine
  function draw(list,report){
   drawLines(report)
+  drawTown(report?.report,report?.buildPreview,report?.inspectFocus)
   base.visible=grid.visible=!!report?.equipment
   selection.visible=ghost.visible=cable.visible=grade.visible=false
   for(const a of anchors)a.visible=false

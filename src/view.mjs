@@ -175,6 +175,9 @@ import {terrainMesh,N} from './ground-grid.mjs'
 import {distantRelief,surveyNormals} from './winter-relief.mjs'
 import {winterView} from './winter-view.mjs'
 import {lineView} from './line-view.mjs'
+import {townView} from './town-view.mjs'
+import {deckGround} from './building-space.mjs'
+import {townTour} from './town-walk.mjs'
 import {printing,trackShader} from './track-surface.mjs'
 function landscape(s,rnd){
  const put=(o,x,y,z)=>{s.add(o);return loc(o,x,y,z)}
@@ -834,6 +837,8 @@ export function view(canvas){
  const drawReactor=reactorView({scene,add,make:fixedPart,group3,label,metal})
  const drawWinter=winterView({scene,base,add,make,group3,label,faceNormal,metal})
  const drawLines=lineView(scene,metal,soil,base)
+ const drawTown=townView(scene,metal,SENSOR/6)
+ let tour
  const drawFoundry=metalWorks({base,add,group3,make:fixedPart,pack,wirePrint})
  const drawMachines=machineWorks({scene,add,group3,make:fixedPart,pack})
  const drawStock=stockGuard({base,make:fixedPart})
@@ -950,11 +955,18 @@ export function view(canvas){
  const post=(x,y,z)=>project(base.localToWorld(V(x,y,z)))
  function draw(w,u,dt){
   if(__QA__){renderer.info.autoReset=false;renderer.info.reset()}
+  if(u.observe==='walk'&&u.walk){
+   remoteActive=true
+   tour??=townTour(renderer)
+   tour(u.remote?u.remote.report:w,u,dt)
+   const hidden=()=>[0,0,false]
+   return {project:hidden,post:hidden,ground:hidden,r:hidden()}
+  }
   if(u.remote||renderer.xr.isPresenting){
    remoteActive=true
    const r=u.remote
    remote.render(r?.external&&r.report?
-    {...r,inspectFocus:chartFocus(r.report,u)??r.inspectFocus,grade:u.grade,linePreview:u.linePreview}:r||{},dt)
+    {...r,inspectFocus:chartFocus(r.report,u)??r.inspectFocus,grade:u.grade,linePreview:u.linePreview,buildPreview:u.clean?null:u.buildPreview}:r||{},dt)
    const hidden=()=>[0,0,false]
    return {project:hidden,post:hidden,ground:hidden,r:hidden()}
   }
@@ -969,7 +981,7 @@ export function view(canvas){
   if(detail(density,texture))rebuildHardware()
   nearDetail.value.set([0,.55,1,1.45][density],reach,[2,1,0,0][texture])
   enable.value.set(u.graphics?.ao===false||__QA__&&u.ao===false?0:1,__QA__&&u.dust===false?0:1,smooth((t-4.01)/1.46))
-  const road=(x,y)=>ground(x,y,w)
+  const road=(x,y)=>deckGround(x,y,w)
   pads=[w.port,...w.aprons||[]]
   const task=land&&w.maintenance?.active
   if(task?.actor){
@@ -1165,8 +1177,11 @@ export function view(canvas){
    if(ride){
     v=[-.22,0,.82]
     const job=w.lineWork
-    const k=job?.phase==='seat'&&!ride.goal?Math.sin(pi*job.q):0
-    p=mix(rest(),[-1.21,-.28,.25],k)
+    if(job?.town&&!ride.goal&&['unload','assemble'].includes(job.phase)){
+     const bay=job.bays[0],a=Math.atan2(bay.y-ride.y,bay.x-ride.x)-ride.a
+     const hand=job.phase==='unload'?.38:.43+1.48*job.q
+     p=mix(rest(),[1.13*Math.cos(a),1.13*Math.sin(a),hand],Math.sin(pi*job.q))
+    }else p=mix(rest(),[-1.21,-.28,.25],!ride.goal&&job?.phase==='seat'?Math.sin(pi*job.q):0)
    }
    if(!job&&w.pilot?.kind==='builder'&&w.pilot.who===i){
     const d=w.pilot.arm||0,a=w.pilot.wrist||0
@@ -1361,7 +1376,7 @@ export function view(canvas){
     })
    }
    if(f.bridge)f.bridge.visible=laying
-   const payload=laying&&r.load-(w.lines.find(l=>l.id===w.lineWork?.id)?.builderKg??60)
+   const payload=laying&&r.load-(w.lineWork?.builderKg??w.lines.find(l=>l.id===w.lineWork?.id)?.builderKg??60)
    crate.visible=!!(r.tools||r.freight||r.installing||payload>.01||(tower||kit||r.service==='lay'||r.service==='freightLay'||r.service==='reactor'&&!w.fission?.work?.soil)&&r.load)
    if(crate.visible){
     caseScale(crate,kit?1.6:r.tools&&r.load<10?2.5:1)
@@ -1631,6 +1646,7 @@ export function view(canvas){
   cam.near=land&&!fixed?clamp(dist/72,.047,.36):.047
   reshape(w,land?goal:{x:0,y:0},density,!!wide,!!land&&!fixed&&dist>60)
   drawLines(land?w:null,land&&!fixed&&!u.clean?u.linePreview:null,cam.position,road)
+  drawTown(land?w:null,land&&!fixed&&!u.clean?u.buildPreview:null,cam.position,road)
   let light=s.vis,high=s.vis,earthlit=s.earthVis
   if(land){
    const z=road(goal.x,goal.y)+.5

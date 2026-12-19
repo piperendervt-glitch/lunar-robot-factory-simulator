@@ -1311,7 +1311,32 @@ close(plumeSeconds(9)-plumeSeconds(3),.85,1e-12,'terminal plume exposure')
   else close(r.baseOnlyDays*24,limitedH,1e-12,'recovery at 1 kW cap '+kWh)
  }
 }
+{
+ const {stockDose,shelfLife}=await import('../src/chip-store.mjs')
+ const {MOON}=await import('../src/physics.mjs')
+ // At 0, 1 and 2 half-value layers of 0.5 m the 13 µGy/h
+ // space term is 13, 6.5 and 3.25 above the 2 µGy/h direct source.
+ for(const [m,uGy] of [[0,15],[.5,8.5],[1,5.25]])
+  close(stockDose(2e-6,true,false,m)*1e6,uGy,1e-10,'stock dose, m '+m)
+ // Annual draws 2, 8 and 1 from counts and elapsed years.
+ for(const [count,drawn,years,left] of [[10,2,1,5],[4,4,.5,.5],[8,3,3,8]])
+  close(shelfLife(count,drawn,years*MOON.year),left,1e-10,'remaining stock, units '+count)
+ assert.equal(shelfLife(3,0,1000),null)
+}
+{
+ const {townQuote}=await import('../src/town.mjs')
+ const {init}=await import('../src/sim.mjs')
+ // From (-2.7,-2.38) to (8,-10) the two-way travel time at 1.5 m/s
+ // is 2 sqrt(10.7²+7.62²)/1.5 = 17.514661795 s. Firing is 187.5 s/kg.
+ // Base 6000 + 10 + 12 + travel. Hangar 29250 + 42 + 24 + 2 travel.
+ // Store 29250 + 42 + 24 sand moves + 60 handling + 5 travel.
+ const w=init()
+ for(const [kind,seconds] of [['base',6039.514661795],['hangar',29351.029323589],['store',29463.573308973]])
+  close(townQuote(w,{kind,x:8,y:-12}).eta,seconds,1e-8,'construction seconds '+kind)
+}
 console.log(n+' physics checks complete')
+await import('./architecture-physics.mjs')
+await import('./habitat-physics.mjs')
 await import('./reactor-physics.mjs')
 await import('./landing-physics.mjs')
 await import('./plant24-physics.mjs')

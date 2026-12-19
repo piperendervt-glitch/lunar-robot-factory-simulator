@@ -6,6 +6,7 @@ import {sieveWork,BUCKET,armTime} from './realism.mjs'
 import {draw,record} from './incidents.mjs'
 import {solarStorm} from './radio.mjs'
 import {paved} from './terrain.mjs'
+import {shelter} from './building-space.mjs'
 
 const ratings={
  rover:{wheels:[70000,'m'],bearings:[52000,'m'],drive:[80000,'m'],joints:[10000,'cycles'],blade:[18000,'kg'],seals:[650,'τ']},
@@ -30,13 +31,15 @@ function component(w,id,key,nominal,unit,serial=0){
  const limit=key==='surface'||unit==='Gy'?nominal:limitFor(nominal,draw(w.seed,id+':'+key,serial))
  return {wear:0,used:0,unit,limit,nominal,serial}
 }
-const vehicle=(w,id)=>w.rovers[Number(id.slice(5))]
+const vehicle=(w,id)=>w.rovers?.[Number(id.slice(5))]
 const array=(w,id)=>id.startsWith('cell')?w.cells.find(c=>c.id===Number(id.slice(4))):
  id.startsWith('tower')?w.winter.towers.find(t=>'tower'+t.id===id):
  ((w.arrays??={})[Number(id.slice(5))]??={})
-const surfaceDamage=(w,id)=>id==='radiator'?w.radiatorDamage:array(w,id)?.damage
+const surfaceDamage=(w,id)=>id==='radiator'?w.radiatorDamage:
+ id.startsWith('rover')?vehicle(w,id).erosion:array(w,id)?.damage
 function setSurface(w,id,loss){
  if(id==='radiator')w.radiatorDamage=loss
+ else if(id.startsWith('rover'))vehicle(w,id).erosion=loss
  else array(w,id).damage=loss
 }
 const active=h=>!!h&&!h.stripped
@@ -51,7 +54,7 @@ export function available(w,id){
 // Under half life the position loop takes up the slack. Beyond that
 // point additional approach and settling time reduces useful duty.
 const slack=(w,id)=>clamp(2*(w.health?.[id]?.worst||0)-1)
-export const efficiency=(w,id)=>available(w,id)?1-.3*slack(w,id):0
+export const efficiency=(w,id)=>available(w,id)?(1-.3*slack(w,id))*(id.startsWith('rover')?1-(vehicle(w,id)?.erosion||0):1):0
 export const friction=(w,id)=>1+.5*slack(w,id)
 export const playMm=(w,id)=>w.health?.[id]?.parts?.board?0:2*slack(w,id)
 export function lifeLeft(w,id,key){
@@ -79,7 +82,7 @@ function install(w,id,kind,area=0){
 }
 function sync(w){
  const e=w.equipment
- for(let i=0;i<w.rovers.length;i++)install(w,'rover'+i,'rover')
+ for(let i=0;i<w.rovers.length;i++)install(w,'rover'+i,'rover',w.realism.meteor?1:0)
  for(let i=0;i<e.builder;i++)install(w,'builder'+i,'builder')
  for(const id of ['sieve','furnace','rack'])if(e[id])install(w,id,id)
  install(w,'core','core')
@@ -333,15 +336,18 @@ function weather(w,minute,rates){
   // whenever a collector crosses the edge of a rock shadow.
   const panel=h.kind==='pv'?array(w,id):null
   const pv=panel&&rates.pv?.[panel.id]
+  const point=w.buildings?.length&&(r||(id.startsWith('cell')?array(w,id):
+   h.kind==='builder'?w.rovers.find(a=>'builder'+a.lineBuilder===id):null))
+  const cover=point?shelter(w,point):null
   // Two radiating faces. The minute sample is a thermal fatigue
   // proxy, not a source of additional electricity or stored heat.
   const ambient=pv?pvAmbient(pv.heat,h.area):
    r?groundTemperature(w.sun,r.x,r.y,w):skin
-  const T=caseTemperature(h.kelvin??ambient,ambient,seconds)
+  const T=caseTemperature(h.kelvin??ambient,ambient,seconds*(cover?.thermal??1))
   const n=cycles(T-(h.kelvin??T))
   h.kelvin=T;h.cycles+=n
   if(panel&&(f.wear||f.life))panel.pvCycles=(panel.pvCycles||0)+n
-  if(tau)deposit(w,id,h,tau*(seconds/60))
+  if(tau)deposit(w,id,h,tau*(seconds/60)*(cover?.dust??1))
   grit(w,id,h)
   if(f.wear&&n)for(const key in h.parts)if(key!=='board'&&key!=='surface')use(w,id,h,key,0,n/500)
   const duty=h.kind==='reflector'?rates.tracking[Number(id.slice(4))]||0:
@@ -350,7 +356,7 @@ function weather(w,minute,rates){
   if(h.parts.surface){
    const p=h.parts.surface
    let damage=surfaceDamage(w,id)||0
-   if(f.meteor&&draw(w.seed,'micrometeoroid:'+id,minute)<hitProbability(h.area,seconds)){
+   if(f.meteor&&draw(w.seed,'micrometeoroid:'+id,minute)<hitProbability(h.area*(cover?.meteor??1),seconds)){
     const major=draw(w.seed,'puncture:'+id,minute)<.01
     const loss=(major?.1:.001)*(h.kind==='film'?2:1)
     damage=hitDamage(damage,loss)

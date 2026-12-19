@@ -1,10 +1,11 @@
-import {actors,actions,maintenanceQuote} from './maintenance.mjs'
+import {actors,actions,maintenanceQuote,cartridgeFor} from './maintenance.mjs'
 import {available,efficiency,playMm,lifeLeft} from './reliability.mjs'
 import {radioStatus,relayPrice,relayWindow} from './radio.mjs'
 import {itemName,tierName} from './manifest.mjs'
 import {metalName} from './metallurgy.mjs'
 
 const labels={
+ cartridge:['Replace from electronics stock','備蓄品で交換・較正'],town:['Construction','建築'],habitat:['Habitat','居住区'],blueprint:['Blueprint','青写真'],
  tower:['Ridge tower','尾根の発電塔'],winter:['Seasonal stores','越冬設備'],onboardOff:['Reactor switch','船内炉の切替'],
  wheels:['Wheels','車輪'],bearings:['Bearings','軸受'],drive:['Drive','駆動部'],joints:['Joints','アーム関節'],
  blade:['Cutting edge','スコップの刃'],seals:['Seals','シール'],rail:['Rail','レール'],grip:['Gripper','把持部'],
@@ -74,7 +75,7 @@ function health(w,state,{D,button,duration,elapsed}){
  const workers=actors(w).filter(id=>id!==target)
  if(!workers.includes(actor))actor=workers[0]||''
  const kinds=Object.keys(actions).filter(k=>k==='local'||k==='calibrate'?false:k==='shield'?!!h.parts.board:k==='tow'||k==='salvage'?h.kind==='rover':
-  k==='forge'?['blade','lining'].includes(part):true)
+  k==='cartridge'?!!cartridgeFor(part):k==='forge'?['blade','lining'].includes(part):true)
  if(!kinds.includes(action))action='inspect'
  Object.assign(state,{target,actor,part,action})
  const m=w.maintenance,job=m?.active
@@ -113,6 +114,7 @@ function health(w,state,{D,button,duration,elapsed}){
   '<label>'+D('Start in (min)','開始まで（分）')+'<input id="waitMinutes" type="number" min="0" step="any" required value="'+minutes+'"></label></div>'+
   '<div class="readings">'+strip(D('Tools at rated power, excl. travel','定格作業時間・走行別'),duration(quote.seconds))+
   strip(D('Spares / stock','交換部品 / 在庫'),quote.spares+' / '+w.spares+' kg')+
+  (quote.cartridge?strip(itemName(quote.cartridge,D(false,true)),'1 / '+w.equipment[quote.cartridge]):'')+
   strip(D('Cores / stock','コア / 在庫'),quote.cores+' / '+w.cores)+
   (action==='shield'?strip(D('Soil / rejects','必要量 / 残渣'),'50 / '+number(w.tailings)+' kg'):strip(D('Feed / stock','焼結材 / 在庫'),quote.feed+' / '+number(w.feed)+' kg'))+'</div>'+
   '<div class="spread wrap"><small class="red" id="serviceError">'+(state.error?error(state.error,D):quote.err?error(quote.err,D):'')+'</small>'+

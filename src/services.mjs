@@ -8,6 +8,7 @@ import {wire,CABLE} from './reactor.mjs'
 import {metalMass} from './metallurgy.mjs'
 import {ROVER} from './power.mjs'
 import {location,apronAt,apronIndex,siteBlocked,bermBlocked,bermArm,embankment,BERM_LOADS} from './apron.mjs'
+import {townOccupied} from './town-space.mjs'
 
 export const SERVICE={
  x:3.8,y:-13.5,tier:'small',tile:1.2,paving:180,length:25,
@@ -87,6 +88,7 @@ export function serviceQuote(w,kind){
   return w.rovers.some(r=>near(p,r)<2.4)?'clear':''
  }
  if(kind==='pave'){
+  if(townOccupied(w,p,3.1))return 'site'
   if(p.paved&&!p.damage||p.ready||p.work)return 'busy'
   if(g)return 'occupied'
   if(padSlope(w)>.2)return 'steep'

@@ -1,6 +1,7 @@
 import {clamp} from './physics.mjs'
 import {rates} from './power.mjs'
 import {DIRECT_MBPS,RELAY_MBPS} from './radio.mjs'
+import {advanced} from './chip-store.mjs'
 import {actuate,pilotState} from './actuation.mjs'
 import {capture} from './remote-sensor.mjs'
 import {propagation,frameTicks} from './remote-clock.mjs'
@@ -93,7 +94,7 @@ function dispatch(w,mbps){
 }
 function receive(w,bus){
  const p=w.teleop,tick=Math.round(w.t*30),mbps=channel(w,bus)
- if(p.active&&w.pilot&&mbps&&reachable(w,w.pilot.kind)&&tick>=p.nextFrame){
+ if(p.active&&w.pilot&&mbps&&advanced(w)&&reachable(w,w.pilot.kind)&&tick>=p.nextFrame){
   const delay=delayAt(p,mbps),period=frameTicks(mbps-(bus.guestMbps||0),delay)
   const state=pilotState(w,w.pilot.kind,bus)
   if(state?.powered&&Number.isFinite(period)){

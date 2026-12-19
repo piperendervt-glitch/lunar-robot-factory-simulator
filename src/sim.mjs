@@ -11,6 +11,12 @@ import {pilotDrive,pilotContact,pilotBuilder,pilotBlocked,advancePlan,impactForc
 import {scheduleMaintenance,cancelMaintenance,dispatchMaintenance,maintenanceInterval,maintenanceTick,
  unloadTools,towResistance,pullTow} from './maintenance.mjs'
 import {configure} from './power.mjs'
+import {chipState,receiveChip,stockStep} from './chip-store.mjs'
+import {townBlocked} from './town-space.mjs'
+import {buildingInterference,deckGround,onDeck} from './building-space.mjs'
+import {townArm,startTown,saveBlueprint} from './town.mjs'
+import {architectureStep} from './architecture.mjs'
+import {habitatCommand,habitatInterval,habitatStep} from './habitat.mjs'
 import {winterState,winterInterval,winterStep,winterMass,winterCommand} from './winter-plant.mjs'
 import {startTower,towerArm,payTowerCable} from './ridge.mjs'
 import {startLine,lineArm,lineFurnace,sinterLine,changeCrew} from './line-build.mjs'
@@ -64,7 +70,7 @@ export const cell=(w,id)=>w.cells.find(c=>c.id===id)
 export const count=(w,k)=>w.cells.filter(c=>c.k===k).length
 const site=(w,x,y)=>({x,y,id:w.uid++,m:PLANT.site})
 const starter=()=>({x:0,y:0,z:1.18,h:1,id:0,k:'',cost:0,feet:0})
-export const SAVE_VERSION=24
+export const SAVE_VERSION=25
 export function init({tier,items,seed=GEO_SEED,realism:settings}=presets.standard){
  const flags=realism(settings?.preset,settings)
  const q=firstQuote(tier,items,flags)
@@ -84,6 +90,9 @@ export function init({tier,items,seed=GEO_SEED,realism:settings}=presets.standar
  made:0,free:!canTrain(initial),delivered:0,finish:0,aiAuto:false,progress:0,
  roll:0,pitch:0,sink:0,tip:null,debris:[],lost:[],broken:[],stress:0,pulse:0,rev:0,events:[],assembly:false}
  w.lines=[];w.haulDay=[]
+ w.buildings=[];w.habitats=[];w.blueprints=[]
+ w.chipStore=chipState()
+ for(const k of ['processor','precision'])receiveChip(w,k,equipment[k])
  w.sites=[site(w,1.7,-3.55),site(w,-4.45,-4.6),site(w,4.3,-4.5)]
  w.sun=P.sky(0,undefined,w);w.temp=P.equilibrium((1-P.SOIL.albedo)*P.insolation(w.sun)+P.SOIL.deep)
  w.history=[]
@@ -96,6 +105,12 @@ export function init({tier,items,seed=GEO_SEED,realism:settings}=presets.standar
 }
 // Earlier single-clock saves have neither per-circuit rates nor cargo.
 export function restorePower(w){
+ w.buildings??=[];w.habitats??=[];w.blueprints??=[]
+ w.chipStore??=chipState()
+ for(const k of Object.keys(fittings)){
+  w.equipment[k]??=0
+  w.plan.items[k]??=0
+ }
  w.lines??=[];w.haulDay??=[]
  // All v13 saves before per-preset tariffs used the Standard schedule.
  if(!w.economy){
@@ -206,10 +221,12 @@ function weights(w,extra){
  // Keep imported feed and cores on the hull only up to pickup. Local
  // soil and reclaimed print stock are stored on the ground at the dock.
  let cargoMass=w.plan.landed-initial.rover*ROVER.mass+w.water+w.oxygen+w.hydrogen+winterMass(w)+
+  (w.habNitrogen||0)+(w.habCans||0)*10+(w.habWater||0)+(w.habJugs||0)*2+
   w.packedFeed-initial.feed+(w.cores-initial.core)*freight.core.mass+(w.ties-initial.tie)*TIE.mass+
   w.spares-w.equipment.parts*freight.parts.mass-initial.spares*freight.spares.mass
  const tools=w.maintenance?.active
- if(tools?.reserved)cargoMass+=tools.packed+tools.cores*freight.core.mass+tools.spares
+ if(tools?.reserved)cargoMass+=tools.packed+tools.cores*freight.core.mass+tools.spares+(tools.tin?freight[tools.tin.key].mass:0)
+ if(w.lineWork?.town)cargoMass+=w.lineWork.onDeck
  for(const [id,x] of [['core',-3.29],['rack',-3.44]]){
   const kg=w.health?.[id]?.shield
   if(kg)add(null,kg,x,-1.5,1.35)
@@ -419,6 +436,7 @@ export function quote(w,id,dir,h=1,k='',shape='frame',tie=false,metal=''){
  if(!k&&(!Number.isFinite(h)||h<.3||h>1.5||abs(h*100-Math.round(h*100))>1e-8))return fail('height')
  const [x,y,z]=dirs[dir]
  const t=m.dest=k?{...a,k}:{x:a.x+x,y:a.y+y,z:a.z+(z>0?h:z<0?-a.h:0),h,k:'',cost}
+ if(buildingInterference(w,t))return fail('space')
  if(k){
   if(!a.id&&k!=='film'||a.k)return fail('taken')
   if(!w.free&&!early(k))return fail('lock')
@@ -722,18 +740,19 @@ function pathBetween(w,a,b,vehicle=a){
  if(w.fission&&Math.abs(w.fission.x)<14&&w.fission.y> -28||a!==vehicle||[a,b].some(p=>p.x<GX||p.x>11||p.y< -26))
   return polarRoute(w,a,b,vehicle,footprint,landedGuest(w))
  // Only trips south of the mining zone need the extended landing field.
- const GY=Math.min(-11,Math.floor(Math.min(a.y,b.y))),rows=NY+(-11-GY)/GS
+ const GY=Math.min(-11,Math.floor(Math.min(a.y,b.y))-(w.buildings?.length?3:0)),rows=NY+(-11-GY)/GS
  const lane=(u,v)=>u===18&&v>=rows-4,wall=(u,v)=>u>=16&&u<=19&&v>=rows-3&&u!==18
  let cached=routeCache.get(w.terrain)
  const guest=landedGuest(w)
- if(!cached||cached.rev!==w.terrain.rev||cached.rows!==rows||cached.landed!==w.landers.length||cached.guest!==!!guest){
+ const decks=w.buildings?.length?w.rev:0
+ if(!cached||cached.rev!==w.terrain.rev||cached.decks!==decks||cached.rows!==rows||cached.landed!==w.landers.length||cached.guest!==!!guest){
   const h=new Float64Array(NX*rows)
-  for(let i=0;i<h.length;i++)h[i]=ground(GX+(i%NX)*GS,GY+Math.floor(i/NX)*GS,w)
+  for(let i=0;i<h.length;i++)h[i]=deckGround(GX+(i%NX)*GS,GY+Math.floor(i/NX)*GS,w)
   for(const l of guest?[...w.landers,guest]:w.landers){
    const radius=footprint(l.tier)+.457+ROVER.b/2
    for(let i=0;i<h.length;i++)if(Math.hypot(GX+(i%NX)*GS-l.x,GY+Math.floor(i/NX)*GS-l.y)<radius)h[i]=Infinity
   }
-  cached={rev:w.terrain.rev,rows,landed:w.landers.length,guest:!!guest,heights:h}
+  cached={rev:w.terrain.rev,decks,rows,landed:w.landers.length,guest:!!guest,heights:h}
   routeCache.set(w.terrain,cached)
  }
  const {heights}=cached
@@ -763,7 +782,7 @@ function pathBetween(w,a,b,vehicle=a){
    // The rover bay is a building. Its door lane is one cell wide and is driven straight.
    if(wall(u,v)||dx&&(lane(u,v)||lane(x,y)))continue
    const k=u+NX*v,len=Math.hypot(dx,dy)*GS,grade=abs(heights[k]-heights[i])/len
-   if(grade>LIMIT||blocked?.[k])continue
+   if(grade>LIMIT||blocked?.[k]||townBlocked(w,GX+u*GS,GY+v*GS,.64))continue
    const c=cost[i]+len*(1+4*grade-roadPreference(w,GX+u*GS,GY+v*GS))
    if(c<cost[k]-1e-9){cost[k]=c;from[k]=i;open.add(k)}
   }
@@ -778,7 +797,7 @@ function pathBetween(w,a,b,vehicle=a){
 function go(w,r,goal,path=plan(w,r,goal)){
  // On a retry follow corners to within one wheel radius. The normal
  // capture radius can skip a half-metre leg and cut across a steep rim.
- if(r.stalled?.id===goal.id)goal.tight=true
+ if(r.stalled?.id===goal.id||onDeck(r.x,r.y,w)||onDeck(goal.x,goal.y,w))goal.tight=true
  delete r.stalled
  w.span=null
  delete r.stroke
@@ -991,6 +1010,7 @@ function fitHardware(w,r,grid){
  const k=r.installing.shift()
  w.unpacked[k]--
  w.equipment[k]++
+ receiveChip(w,k)
  if(k==='parts')w.spares+=freight.parts.mass
  if(k==='starter')w.cells.push(starter())
  w.rev++;event(w,'installed')
@@ -1107,7 +1127,7 @@ function drive(w,r,i,keys,grid,bus){
   if(!r.goal&&!r.dig)return collect(w,r,i,DT*grid,go,plan,event)
  }else if(r.service==='line'){
   if(!r.goal&&!scheduled(w,'builder'+w.lineWork.who)){r.watts=60;return}
-  if(!r.goal)return lineArm(w,r,DT*grid,sendService,event)
+  if(!r.goal)return (w.lineWork.town?townArm:lineArm)(w,r,DT*grid,sendService,event)
  }else if(r.service==='tower'){
   if(!r.goal)return towerArm(w,r,DT*grid,sendService,event)
   if(payTowerCable(w,r)===false){r.v=r.w=r.pull=0;r.watts=60;return stalled(w,r)}
@@ -1199,11 +1219,12 @@ function drive(w,r,i,keys,grid,bus){
  }
  // Longitudinal dynamics: wheel thrust from slip, compaction resistance and the weight component on the grade.
  const m=vehicleMass(r)+r.load,hx=Math.cos(r.a),hy=Math.sin(r.a),n=ROVER.wheels
- const th=Math.atan((ground(r.x+hx*.3,r.y+hy*.3,w)-ground(r.x-hx*.3,r.y-hy*.3,w))/.6)
+ const th=Math.atan((deckGround(r.x+hx*.3,r.y+hy*.3,w)-deckGround(r.x-hx*.3,r.y-hy*.3,w))/.6)
  const W=m*G*Math.cos(th)/n,gradeForce=m*G*Math.sin(th)
  const eta=r.machine?.efficiency||.8
  const vmax=Math.min(speeds.vmax,eta*ROVER.pmax/Math.max(60,abs(r.pull)))*grid
- const soil=roadSoil(roadFactor(w,r.x,r.y))
+ const pavedDeck=onDeck(r.x,r.y,w)
+ const soil=roadSoil(pavedDeck?7:roadFactor(w,r.x,r.y))
  const cutting=g?.phase==='push',blade=cutting?bladeDrive(w,g,n,W,gradeForce,vmax,soil):null
  const rim=cutting?blade.rim:throttle*vmax
  r.w+=clamp(rim-r.w,-3*DT,2*DT)
@@ -1238,7 +1259,7 @@ function drive(w,r,i,keys,grid,bus){
   if(hitRail.fault!=='collision')record(w,'failure','line'+hitRail.id,'collision')
   hitRail.fault='collision';r.damage=1
  }
- if(hitRail||w.rovers.length>1&&roverContact(w,r,nextX,nextY)||blocked(w.fission,1.23)||w.winter?.towers.some(t=>blocked(t,1.3))||
+ if(hitRail||townBlocked(w,nextX,nextY)||w.rovers.length>1&&roverContact(w,r,nextX,nextY)||blocked(w.fission,1.23)||w.winter?.towers.some(t=>blocked(t,1.3))||
     w.landers.some(l=>blocked(l,footprint(l.tier)+.53))||blocked(landedGuest(w),2.13)||
     r.remote&&impactSpeed&&pilotBlocked(w,r,nextX,nextY)||tow&&!pullTow(w,r,nextX,nextY,tow))r.v=0
  else{r.x=nextX;r.y=nextY}
@@ -1250,8 +1271,8 @@ function drive(w,r,i,keys,grid,bus){
  }
  r.pull=n*c.H;r.sink=c.z;r.watts=60+Math.max(0,r.pull*r.w)/eta+toolWatts*drag
  r.wheel+=r.w*DT/(ROVER.D/2)
- if(r.x!==oldX||r.y!==oldY)tread(w,r,W,c.L,ROVER.b)
- if(r.slip&&r.w)wheelDust(w,r,pose(w),DT,ROVER)
+ if(!pavedDeck&&(r.x!==oldX||r.y!==oldY))tread(w,r,W,c.L,ROVER.b)
+ if(!pavedDeck&&r.slip&&r.w)wheelDust(w,r,pose(w),DT,ROVER)
  if(cutting&&r.y>oldY&&r.y+hy*REACH-hx*OFFSET>=g.row/SCALE){
   const kg=push(w,g,ROVER.scoop)
   bladeDust(w,r,pose(w),kg,g.center,g.row/SCALE)
@@ -1802,6 +1823,7 @@ function interval(w,start,fast,forecast=false){
   gridInterval(w,s,until)
   if(!forecast&&w.lines?.length)lineInterval(w,s,until)
   if(!forecast)lineFurnace(w,s,until)
+  if(!forecast)habitatInterval(w,s,until)
   if(!forecast&&w.radio)radioInterval(w,s,until,ticks)
   if(!forecast){s.day=w.sun.vis>0;serviceInterval(w,s,until);reactorInterval(w,s);maintenanceInterval(w,s,until)}
   if(!forecast&&w.health)reliabilityInterval(w,s,until)
@@ -1909,6 +1931,7 @@ function integrate(w,s,tick,keys){
  // ending one tick earlier must not activate the carriage.
  plant(w,s,dt,tick===s.end)
  serviceTick(w,s,dt,tick===s.end,event)
+ habitatStep(w,s,dt,tick===s.end)
  reactorTick(w,s,dt)
  machineTick(w,s,dt,tick===s.end)
  for(const [i,r] of w.rovers.entries()){
@@ -1999,6 +2022,8 @@ export function advanceTicks(w,ticks,controls=[0,0],stop){
   if(w.health&&!w.tip)beginReliability(w,s)
   integrate(w,s,tick,keys)
   if(w.health&&!w.tip)finishReliability(w,s)
+  if(w.chipStore&&tick===s.end&&tick%1800===0)stockStep(w)
+  if(tick===s.end&&w.buildings?.length)architectureStep(w,(tick-s.start)/30,event)
   if(w.maintenance?.active&&!w.tip)maintenanceTick(w,s,(tick-s.start)/30,tick===s.end)
   if(w.plumes?.length)advancePlumes(w,pose(w))
   if(w.order?.stage||w.impacts.length)impactStep(w,tick,s.rates)
@@ -2059,6 +2084,9 @@ export function executeCommand(w,{cmd,args,rover}){
   case 'winter':return winterCommand(w,...args)
   case 'tower':return startTower(w,a,sendService)
   case 'line':return startLine(w,a,b,c,sendService)
+  case 'town':return startTown(w,a,sendService)
+  case 'blueprint':return saveBlueprint(w,a)
+  case 'habitat':return habitatCommand(w,...args)
   case 'dispatchLine':return b==='recall'||b==='resume'?changeCrew(w,a,b,sendService):lineCommand(w,a,b,c,plan)
   case 'grid':return gridCommand(w,a,b,c)
   case 'onboardOff':

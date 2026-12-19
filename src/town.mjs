@@ -1,0 +1,242 @@
+// One work order at a time on the same hoist, furnace and collector
+// as the line crew. Keep the staged, on-board and installed masses separate.
+import {architectureQuote,installArchitecture,shelter} from './architecture.mjs'
+import {habitatQuote,finishHabitat} from './habitat.mjs'
+import {crewFree,collectorFree} from './line-build.mjs'
+import {armTime,dock,PACK} from './realism.mjs'
+import {E_SINTER,SOIL} from './physics.mjs'
+import {metalMass} from './metallurgy.mjs'
+import {takeCores} from './steel.mjs'
+import {available,efficiency,serviceTravel} from './reliability.mjs'
+import {freight,footprint} from './supply.mjs'
+import {countChips,electronicKeys,takeChip} from './chip-store.mjs'
+import {townBlocked} from './town-space.mjs'
+import {quarter} from './building-space.mjs'
+
+export const habKinds=['pod','tunnel','lock']
+export function advanceDraft(w,p){
+ const a=p.kind==='blueprint'?w.blueprints[p.index]?.pieces:null
+ const span=a?.length?2+Math.max(...a.map(v=>v.x))-Math.min(...a.map(v=>v.x)):2
+ const [dx,dy]=quarter(span*p.nx,0,p.rot)
+ p.x+=dx;p.y+=dy
+}
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
+export const townStock=(w,k)=>k==='feed'?w.feed-w.packedFeed:k==='tailings'?w.tailings:
+ Object.hasOwn(w.metal.stock,k)?w.metal.stock[k]:w.equipment[k]
+const mass=parts=>Object.entries(parts).reduce((s,[k,n])=>s+n*(metalMass[k]||freight[k]?.mass||1),0)
+// In the factory the room crate opens into a folded bladder and a set
+// of supports. Rigid items must fit into one bin. The arm rides outside it.
+function packHabitat(parts,capacity){
+ const loads=[]
+ function pack(kg,volume,earth){
+  let load=loads.find(l=>l.kg+kg<=capacity&&l.volume+volume<=.25)
+  if(!load){load={kg:0,volume:0,earth:0};loads.push(load)}
+  load.kg+=kg;load.volume+=volume
+  if(earth)load.earth+=kg
+ }
+ for(const [k,n] of Object.entries(parts)){
+  if(k==='earthPod'){pack(100,.16,true);pack(50,.08,true)}
+  else if(k==='feed'||metalMass[k]){
+   const kg=n*(metalMass[k]||1)
+   pack(kg,kg/SOIL.rho,false)
+  }else pack(n*freight[k].mass,n*freight[k].volume,true)
+ }
+ return loads
+}
+function storageQuote(w,p){
+ const store=w.chipStore,out=p.kind==='retrieve'
+ const parts={processor:p.processor??0,precision:p.precision??0}
+ const empty=!parts.processor&&!parts.precision
+ const err=empty||Object.values(parts).some(n=>!Number.isInteger(n)||n<0||n>64)||
+  parts.processor*freight.processor.volume+parts.precision*freight.precision.volume>.25?'range':
+  !out&&!shelter(w,p)?.hangar||store.vault.length&&dist(p,store)>.01?'site':
+  out&&electronicKeys.some(k=>parts[k]>countChips(store.vault,k))?'stock':''
+ return {err,parts,seconds:4}
+}
+function patchQuote(w,p){
+ const h=w.habitats.find(a=>a.x===p.x&&a.y===p.y)
+ return {parts:{earthPatch:1},seconds:4,err:!h||h.broken?'site':h.patch?'stock':''}
+}
+// Stand next to the bay, even when the centre is an uninflated envelope.
+// The crew works from the perimeter. Do not drive through completed bays.
+function stand(w,b){
+ const sides=b.access==null?[[0,2],[2,0],[-2,0],[0,-2]]:[quarter(0,-2,b.access)]
+ for(const [dx,dy] of sides){
+  const p={x:b.x+dx,y:b.y+dy}
+  if(p.y<=-2.04&&p.y>=-620&&Math.abs(p.x)<=620&&!townBlocked(w,p.x,p.y,.7)&&!w.landers.some(l=>dist(p,l)<footprint(l.tier)+.8)&&
+   !w.rovers.slice(1).some(r=>dist(r,p)<1.42))return p
+ }
+}
+export function townQuote(w,p){
+ if(!p||![p.x,p.y].every(Number.isInteger)||p.y> -2)return {err:'range'}
+ const {kind,x,y}=p,hab=habKinds.includes(kind),transfer=['stow','retrieve'].includes(kind)
+ const patch=kind==='resupplyPatch'
+ const q=hab?habitatQuote(w,p):patch?patchQuote(w,p):transfer?storageQuote(w,p):architectureQuote(w,p)
+ if(!q.parts)return q
+ const who=Array.from({length:w.equipment.builder},(_,i)=>i).find(i=>crewFree(w,i))
+ const builderKg=w.metal.builders[who]?.mass||60
+ const kg=mass(q.parts),bays=[]
+ if(transfer){
+  const door=w.buildings.find(a=>a.kind==='door'&&!a.level&&!a.broken&&a.x===x&&a.y===y)
+  if(!door)q.err||='site'
+  bays.push({x,y,seconds:q.seconds,kg,access:door?.rot})
+ }else if(hab||patch)bays.push({x,y,seconds:q.seconds,kg,loads:packHabitat(q.parts,200-builderKg)})
+ else{
+  const map=new Map()
+  for(const piece of q.pieces||[]){
+   const key=piece.x+','+piece.y
+   if(!map.has(key)){
+    const b={x:piece.x,y:piece.y,pieces:[],kg:0,seconds:0}
+    map.set(key,b);bays.push(b)
+   }
+   const b=map.get(key)
+   b.kg+=piece.kg;b.seconds+=piece.seconds;b.pieces.push(piece)
+  }
+ }
+ let trips=0,travel=0
+ for(const b of bays){
+  const n=b.loads?.length||Math.ceil(b.kg/Math.max(1,200-builderKg))
+  if(b.loads?.some(l=>l.kg+builderKg>200||l.volume>.25))q.err||='builder'
+  const point=stand(w,b)
+  if(b.y> -2)q.err||='range'
+  if(!point)q.err||='route'
+  trips+=n
+  travel+=2*dist(dock,point||b)*n
+  if(!transfer&&(w.order&&dist(w.order,b)<footprint(w.order.tier)+1.42||
+     w.rovers.slice(1).some(r=>Math.abs(r.x-b.x)<1.58&&Math.abs(r.y-b.y)<1.58)))q.err||='site'
+ }
+ const missing=Object.entries(q.parts).filter(([k,n])=>!(townStock(w,k)+1e-9>=n)).map(([k])=>k)
+ if(kind==='retrieve')missing.length=0
+ const joules=(q.parts.feed||0)*E_SINTER
+ const eta=joules/8000+(q.seconds+trips*12)*armTime(w)+travel/(w.realism.drive?.18:1.5)
+ q.err||=!w.free?'lock':w.tip?'down':!bays.length?'site':w.lineWork||joules&&
+  (w.jobs.some(j=>j.p<1)||w.port.work?.phase==='print'||w.maintenance?.active?.phase==='print')?'busy':
+  !w.equipment.rails||who==null||builderKg>=200?'builder':joules&&!w.equipment.furnace?'furnace':
+  !collectorFree(w)?'rover':missing.length?'stock':''
+ return {...q,bays,who,builderKg,kg,trips,joules,eta,missing,...(hab?{plan:p}:{})}
+}
+
+export function saveBlueprint(w,p){
+ if(!p||![p.x,p.y,p.nx,p.ny].every(Number.isInteger)||p.nx<1||p.ny<1)return 'range'
+ const set=w.buildings.filter(a=>!a.broken&&a.x>=p.x&&a.x<p.x+2*p.nx&&a.y>=p.y&&a.y<p.y+2*p.ny)
+ if(!set.length)return 'missing'
+ const bottom=Math.min(...set.map(a=>a.level))
+ const pieces=set.map(({x,y,kind,level,rot,material,sand,hole})=>
+  ({x:x-p.x,y:y-p.y,kind,level:level-bottom,rot,material,sand,hole:!!hole}))
+ w.blueprints.push({name:'#'+(w.blueprints.length+1),pieces})
+ return ''
+}
+export function startTown(w,p,send){
+ const q=townQuote(w,p)
+ if(q.err)return q.err
+ const r=w.rovers[0]
+ if(!send(w,r,dock))return 'route'
+ const j=w.lineWork={town:true,id:w.uid++,plan:{...p},who:q.who,builderKg:q.builderKg,bays:q.bays,
+  onDeck:0,
+  local:mass(Object.fromEntries(Object.entries(q.parts).filter(([k])=>Object.hasOwn(w.metal.stock,k)||k==='feed'||k==='tailings'))),
+  trip:0,trips:q.trips,q:0,kg:q.kg,stored:q.kg,installed:0,phase:q.joules?'print':'dock',left:q.joules}
+ if(p.kind!=='retrieve')for(const [k,n] of Object.entries(q.parts)){
+  if(k==='feed'||k==='tailings')w[k]=Math.max(0,w[k]-n)
+  else if(Object.hasOwn(w.metal.stock,k)){
+   w.metal.stock[k]=Math.max(0,w.metal.stock[k]-n)
+   if(k==='glass')w.metal.glassStock[k].splice(0,n)
+   if(k==='motor')j.motor=takeCores(w.metal,k,n)
+  }else{
+   j.onDeck+=n*freight[k].mass
+   w.equipment[k]-=n
+   if(electronicKeys.includes(k))for(let i=0;i<n;i++)(j.tins??=[]).push(takeChip(w,k))
+  }
+ }
+ r.service='line'
+ w.span=null;w.fixedRev=-1
+ return ''
+}
+
+export function townArm(w,r,seconds,send,event){
+ const j=w.lineWork,b=j.bays[0],p=j.plan
+ if(r.stalled)return
+ r.w=r.pull=r.v=0;r.watts=60
+ const go=(phase,point)=>{
+  j.phase=phase;j.q=0
+  if(!point||!send(w,r,point)){r.stalled||=point||true;event(w,'stalled')}
+ }
+ const arm=units=>{
+  r.watts=460
+  j.q+=seconds*efficiency(w,'builder'+j.who)/(armTime(w)*units)
+  if(j.q<1-1e-10)return false
+  j.q=0
+  return true
+ }
+ if(!available(w,'builder'+j.who)||j.phase==='print')return
+ const s=w.chipStore
+ if(j.phase==='return'||j.phase==='dock'){
+  if(r.lineBuilder!=null){
+   if(!arm(4))return
+   if(p.kind==='retrieve')for(const tin of j.tins){
+    w.equipment[tin.key]++;s.dock.push(tin)
+   }
+   delete r.lineBuilder
+   r.load=0;r.watts=60;w.fixedRev=-1
+   if(!b){
+    delete r.service;delete w.lineWork
+    r.watts=60
+    if(w.realism.battery&&r.kwh<PACK)r.recharging=true
+    event(w,'installed')
+    return
+   }
+  }
+  if(w.realism.battery&&r.kwh<PACK){r.recharging=true;return}
+  j.phase='load'
+ }
+ if(j.phase==='load'){
+  if(!arm(4))return
+  j.trip++
+  const load=b.loads?.shift()
+  const kg=load?.kg??Math.min(200-j.builderKg,b.kg-(b.staged||0))
+  const earthKg=b.pieces?(!b.staged&&b.pieces.some(a=>a.kind==='crane')?freight.driver.mass:0):kg
+  j.onDeck=Math.max(0,j.onDeck-(load?.earth??earthKg))
+  r.lineBuilder=j.who;r.load=j.builderKg+(p.kind==='retrieve'?0:kg);w.fixedRev=-1
+  j.stored-=kg
+  return go('unload',stand(w,b))
+ }
+ if(dist(r,b)>2.12)return go(j.phase,stand(w,b))
+ if(w.rovers.slice(1).some(a=>Math.abs(a.x-b.x)<1.58&&Math.abs(a.y-b.y)<1.58)){
+  r.stalled=true;event(w,'stalled');return
+ }
+ if(j.phase==='unload'){
+  if(!arm(4))return
+  if(p.kind==='retrieve'){
+   j.tins=[]
+   for(const key of electronicKeys)for(let i=0;i<p[key];i++){
+    const k=s.vault.findIndex(t=>t.key===key)
+    if(k<0)break
+    j.tins.push(...s.vault.splice(k,1))
+    r.load+=freight[key].mass
+   }
+   j.bays.shift()
+   return go('return',dock)
+  }
+  b.staged=(b.staged||0)+r.load-j.builderKg
+  r.load=j.builderKg
+  if(b.staged<b.kg-1e-8)return go('return',dock)
+  j.phase='assemble'
+ }
+ if(j.phase==='assemble'){
+  if(!arm(b.seconds))return
+  if(p.kind==='resupplyPatch'){
+   const h=w.habitats.find(a=>a.x===p.x&&a.y===p.y)
+   h.patch=true
+  }else if(p.kind==='stow'){
+   s.x=b.x;s.y=b.y;s.vault.push(...j.tins)
+   delete j.tins
+  }else if(b.pieces)installArchitecture(w,b.pieces,event)
+  else{
+   const h=finishHabitat(w,p)
+   h.local=j.local
+  }
+  serviceTravel(w,'builder'+j.who,2)
+  j.installed+=b.kg
+  j.bays.shift()
+  go('return',dock)
+ }
+}

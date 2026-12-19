@@ -1,7 +1,9 @@
 // All monetary assumptions live here. Quantities, energy, flight times
 // and the mass eligible for a reuse discount come from the simulation.
 import {vitaminFields} from './vitamins.mjs'
+import {townFields} from './town-cargo.mjs'
 const prices={
+ ...townFields((kg,m3,cr)=>cr),
  ...vitaminFields((kg,m3,cr)=>cr),
  base:180,feed:.45,core:35,rover:110,film:25,mirror:35,reactor:200,solar:45,battery:40,
  sieve:50,furnace:120,rails:45,starter:12,builder:55,parts:80,science:30,cable:15,
@@ -15,7 +17,8 @@ const contracts={sieve:35,frame:45,robot:125,pad:65,oxygen:60,night:80,survey:18
  glass:40,fiber:45,firstWatt:65,lunarKW:125,iceLight:90,
  motor:50,triode:40,control:75,localRover:120,secondMre:160,closure:240,
  sense:30,trip:35,align:65,regulate:55,coldDrive:110,
- road:75,iceLine:145,waterLine:100,gridLink:160,autoTon:200}
+ road:75,iceLine:145,waterLine:100,gridLink:160,autoTon:200,
+ hangar:95,stockpile:125,airtight:160,town:185,ready:225}
 const service={landing:15,perKwh:.03,perGb:.025,perDay:1,perKg:.1,steel:.5}
 const launch={fixed:10e6,perKg:350,usdPerCr:700000}
 const compute=2/700000 // Cr per kWh, independent of any launch subsidy
@@ -26,7 +29,8 @@ const schedules={
   service:scaled(service,1.2),compute:compute*1.2,launch:{...launch,usdPerCr:800000}},
  standard:reference,
  realistic:{...reference,contracts:{...contracts,sense:36,trip:45,align:85,regulate:70,coldDrive:145,
-  road:93.75,iceLine:181.25,waterLine:125,gridLink:200,autoTon:250},budget:1340,service:scaled(service,.8)}
+  road:93.75,iceLine:181.25,waterLine:125,gridLink:200,autoTon:250,
+  hangar:120,stockpile:155,airtight:200,town:230,ready:280},budget:1340,service:scaled(service,.8)}
 }
 
 export function multipliers(values){

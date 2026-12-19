@@ -239,6 +239,26 @@ export function mapView(canvas){
    g.moveTo(x-extent,y+grid*d);g.lineTo(x+extent,y+grid*d)
   }
   g.strokeStyle='#cce4f01b';g.stroke()
+  function planSymbol(p,ghost=false){
+   const col=ghost?u.buildPreview.err?'#ff846d':ice:p.broken?'#cf6654':p.sand?gold:white
+   g.save()
+   g.translate(p.x,p.y)
+   g.rotate((p.rot||0)*PI/2)
+   if(ghost)g.setLineDash([.12,.06])
+   if(p.kind==='pod')circle(0,0,.96,ghost?null:'#285566',col)
+   else if(p.kind==='tunnel'||p.kind==='lock')box(0,0,2,1.54,ghost?null:'#344853',col)
+   else if(p.kind==='post')box(-1,-1,.16,.16,col)
+   else if(p.kind==='door')for(const s of [-.9,.9])box(s,-1,.2,.06,col)
+   else if(['brace','wall','beam'].includes(p.kind))box(0,-1,2,.074,col)
+   else box(0,0,2,2,ghost?null:p.sand?'#614e39':'#464749',col)
+   g.restore()
+  }
+  for(const p of w.buildings||[])planSymbol(p)
+  for(const h of w.habitats||[])planSymbol(h)
+  if(!u.clean&&u.buildPreview){
+   const q=u.buildPreview
+   for(const p of q.pieces||(q.plan?[q.plan]:[]))planSymbol(p,true)
+  }
   if(w.rovers.length)for(const s of w.sites){
    if(s.m<=0)continue
    const color=s.ice?ice:gold

@@ -2,6 +2,7 @@
 // and uses its own axial and belly engines for every launcher class.
 import {FIRST_ROCKETS,firstMission} from './physics.mjs'
 import {vitaminNames} from './vitamins.mjs'
+import {townFields} from './town-cargo.mjs'
 import {MANIFEST,PLANT,START_CARGO,frameMass,kits,specs} from './power.mjs'
 import {freight,packing} from './supply.mjs'
 import {economy,launchCost} from './economy.mjs'
@@ -41,7 +42,7 @@ const names={
  dopant:['Dopant pack','ドーパント 1 kg'],
  controller:['Tracker controller & drives','追尾制御器・駆動部'],
  harness:['Precision wiring & connectors','精密配線・端子'],
- ...vitaminNames
+ ...vitaminNames,...townFields((kg,m3,cr,en,ja)=>[en,ja])
 }
 export const itemName=(key,ja)=>names[key][ja?1:0]
 export const tierName=(key,ja)=>({

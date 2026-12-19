@@ -40,7 +40,7 @@ with sync_playwright() as pw:
     assert ev("lab.u.dir===2")
     click("chain")
     click("catalog")
-    assert page.locator(".categories button").count()==7
+    assert page.locator(".categories button").count()==9
     for group in ["structure","production","communications","maintenance","observation","logistics","power"]:
         click("category:"+group)
         assert page.locator(".kitCards button").count()

@@ -17,9 +17,12 @@ import {exchangeCount,sensorRepair,exchangePart,exchange,componentMass,calibrate
 import {vitaminMass} from './vitamins.mjs'
 import {machineSpeed} from './machine-duty.mjs'
 import {record} from './incidents.mjs'
+import {townCargo} from './town-cargo.mjs'
+import {takeChip,useChip} from './chip-store.mjs'
 
 // Numbers of standard 2.4 m strokes at the selected handling speed.
-export const actions={inspect:1,clean:2,repair:6,replace:4,forge:4,local:4,calibrate:3,tow:2,salvage:6,shield:3}
+export const actions={inspect:1,clean:2,repair:6,replace:4,cartridge:5,forge:4,local:4,calibrate:3,tow:2,salvage:6,shield:3}
+export const cartridgeFor=part=>part==='board'?'processor':['drive','grip','tracker','joints'].includes(part)?'precision':null
 const mass={wheels:8,bearings:2,drive:6,joints:4,blade:2,seals:1,rail:6,grip:3,
  mesh:4,lining:8,tracker:3,board:2,surface:4}
 const RECOVERY=20,SOIL_BAG=50
@@ -28,7 +31,7 @@ const builder=id=>Number(id.slice(7))
 const near=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)
 const hand=w=>PLANT.grip*armTime(w)
-const massOf=j=>j.spares+j.cores*MANIFEST.core+j.feed+j.soil+(j.localKg||0)
+const massOf=j=>j.spares+j.cores*MANIFEST.core+j.feed+j.soil+(j.localKg||0)+(j.cartridge?townCargo[j.cartridge][0]:0)
 // Replacement sets retain the machine's bearings, motors, electronics and seals.
 const wearPart={wheel:'wheels',link:'joints',tool:'grip',blade:'blade',rail:'rail'}
 function installed(w,id){
@@ -139,6 +142,10 @@ function check(w,j){
  }
  if(['repair','replace','forge'].includes(action)&&(!Object.hasOwn(mass,part)||!h.parts[part]))return 'invalid'
  if(action==='repair'&&part==='board')return 'board'
+ if(action==='cartridge'){
+  if(!j.cartridge||!h.parts[part])return 'invalid'
+  if(!w.chipStore.dock.some(p=>p.key===j.cartridge))return 'spares'
+ }
  if(action==='forge'){
   if(!['blade','lining'].includes(part))return 'invalid'
   if(!w.equipment.furnace||!available(w,'furnace'))return 'furnace'
@@ -166,7 +173,8 @@ function check(w,j){
 export function maintenanceQuote(w,job){
  const {action,part,target}=job
  const cores=Number(action==='replace'&&part==='board'&&(target==='rack'||target==='core'))
- const spares=action==='repair'?1:action==='replace'&&!cores?mass[part]||0:0
+ const cartridge=action==='cartridge'&&cartridgeFor(part)
+ const spares=cartridge?mass[part]-townCargo[cartridge][0]:action==='repair'?1:action==='replace'&&!cores?mass[part]||0:0
  const feed=action==='forge'?mass[part]||0:0
  const soil=action==='shield'?SOIL_BAG:0
  const machine=action==='local'&&typeof target==='string'&&installed(w,target)
@@ -175,6 +183,7 @@ export function maintenanceQuote(w,job){
  const strokes=(actions[action]||0)+Number(!!(spares||cores||feed||soil||localKg)||action==='salvage')
  const seconds=hand(w)*strokes+feed*E_SINTER/(1000*PLANT.print)
  const quote={spares,cores,feed,soil,seconds,...(machine&&sensorRepair(machine,part)?{sensorRepair:true}:{}),...(localKg?{localKg,count}:{})}
+ if(cartridge)quote.cartridge=cartridge
  return {...quote,err:check(w,{...job,...quote})}
 }
 export function maintenanceState(w){
@@ -195,6 +204,7 @@ export function scheduleMaintenance(w,{target,actor,action,part='',at=w.t}){
 // A cancelled field job leaves its unused crate in the bin. The ordinary
 // return-to-intake order can recover it without a second Earth import.
 function returnStock(w,q){
+ if(q.tin){w.chipStore.dock.push(q.tin);w.equipment[q.tin.key]++}
  w.spares+=q.spares;w.feed+=q.feed;w.packedFeed+=q.packed;w.cores+=q.cores
  if(q.localKg)bin(w,q.part)[q.part]+=q.count||1
  if(q.motorCores)returnCores(w.metal,q.part,q.motorCores)
@@ -323,6 +333,7 @@ export function dispatchMaintenance(w){
  if(a){a.service='maintenance';delete a.stalled}
  if(b)b.serviced=true
  m.active=Object.assign(j,q,{start:w.t,packed:Math.min(w.packedFeed,q.feed),ore:w.tailingsOre,fe:w.tailingsFe,reserved:true})
+ if(j.cartridge){j.tin=takeChip(w,j.cartridge);w.equipment[j.cartridge]--}
  w.spares-=j.spares;w.cores-=j.cores;w.feed-=j.feed;w.packedFeed-=j.packed
  if(j.localKg)bin(w,j.part)[j.part]-=j.count
  if(j.localKg&&(j.part==='motor'||j.part==='motorSlide'))j.motorCores=takeCores(w.metal,j.part,j.count)
@@ -402,6 +413,12 @@ function perform(w,j,a){
   if(action==='repair')repairPart(w,target,part)
   else{
    replacePart(w,target,part)
+   if(j.tin){
+    useChip(w,j.tin)
+    const machine=installed(w,target)
+    if(machine&&canCalibrate(machine))calibrate(machine,w.temp,w.t)
+    if(part==='board')w[target+'Dose']=h.dose=h.lastDose=j.tin.dose
+   }
    for(const [key,value] of Object.entries(wearPart))if(value===part)delete localParts(w,target)[key]
    if(part==='blade'||part==='lining')h.localPart=j.feed-j.packed
   }
@@ -462,6 +479,7 @@ export function maintenanceTick(w,s,dt,end){
   if(j.phase==='pickup'){
    if(a){
     a.tools={spares:j.spares,cores:j.cores,feed:j.feed,packed:j.packed,soil:j.soil,ore:j.ore,fe:j.fe,
+     ...(j.tin?{tin:j.tin}:{}),
      ...(j.motorCores?{motorCores:j.motorCores}:{}),...(j.element?{element:j.element}:{}),
      ...(j.localKg?{part:j.part,localKg:j.localKg,count:j.count}:{})}
     a.load=massOf(j);j.reserved=false;w.fixedRev=-1
