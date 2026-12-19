@@ -13,7 +13,10 @@ import {SCALE,pressureNodes} from './terrain.mjs'
 import {pack,scoopAt,boomAt} from './assemblies.mjs'
 import {surfaces} from './surface.mjs'
 import {stain,DESCENT_JETS,trailingAxle,onGarageFloor} from './deposition.mjs'
-import {EARTH_DIR,SUN_RADIUS,SOIL,MOON,RAIL} from './physics.mjs'
+import {EARTH_DIR,SUN_RADIUS,SOIL,MOON,RAIL,terminal} from './physics.mjs'
+import {flightView,approachCamera} from './flight-view.mjs'
+import {distantEarth} from './planets.mjs'
+import {jets} from './launcher.mjs'
 import {RECEIVER,mirrorBeam,filmOffset} from './solar.mjs'
 import {unroll} from './power.mjs'
 const pi=Math.PI,V=(...p)=>new T.Vector3(...p),smooth=x=>clamp(x)**2*(3-2*clamp(x))
@@ -176,21 +179,7 @@ function landscape(s,rnd){
  for(let i=0;i<2500;i++){let a=rnd()*pi*2,t=Math.asin(rnd());pos.push(160*Math.sin(a)*Math.cos(t),160*Math.cos(a)*Math.cos(t),160*Math.sin(t))}
  const stars=put(new T.Points(new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(pos,3)),new T.PointsMaterial({color:0xb9c4d0,opacity:0,transparent:true,size:1.1,sizeAttenuation:false,depthWrite:false})))
  // Earth at its true place and size: 66.5° up in the west, 1.9° across, phase set by the same Sun.
- const earth=new T.Mesh(new T.SphereGeometry(150*Math.tan(.95*pi/180),64,48),new T.ShaderMaterial({
- uniforms:{uSun:{value:V(1,0,0)},uGain:{value:1}},
- vertexShader:'varying vec3 p;varying vec3 n;varying vec3 e; void main(){p=normal;n=normalize(mat3(modelMatrix)*normal);e=normalize(normalMatrix*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
- fragmentShader:`varying vec3 p;varying vec3 n;varying vec3 e;uniform vec3 uSun;uniform float uGain;
- float h(vec3 p){p=fract(p*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
- float noise(vec3 p){vec3 a=floor(p),d=fract(p);d=d*d*(3.-2.*d);
- return mix(mix(mix(h(a),h(a+vec3(1,0,0)),d.x),mix(h(a+vec3(0,1,0)),h(a+vec3(1,1,0)),d.x),d.y),mix(mix(h(a+vec3(0,0,1)),h(a+vec3(1,0,1)),d.x),mix(h(a+vec3(0,1,1)),h(a+1.),d.x),d.y),d.z);}
- float f(vec3 x){float a=0.,b=.52;for(int i=0;i<7;i++){a+=b*noise(x);x=x*2.1+4.1;b*=.52;}return a;}
- void main(){float sun=smoothstep(-.06,.35,dot(n,uSun));
- float land=smoothstep(.53,.56,f(p*4.4));float cloud=smoothstep(.42,.70,f(p*vec3(7.,7.,14.)+f(p*4.)*3.6));
- vec3 col=mix(vec3(.021,.16,.34),vec3(.16,.26,.26),land);
- col=mix(col,vec3(.98),cloud)+pow(1.-max(e.z,0.),2.)*vec3(.35,.62,1.);gl_FragColor=vec4(col*sun*uGain,1.);
- #include <tonemapping_fragment>
- #include <colorspace_fragment>
- }`}))
+ const earth=distantEarth(150*Math.tan(.95*pi/180))
  put(earth,EARTH_DIR[0]*150,EARTH_DIR[1]*150,EARTH_DIR[2]*150)
  return {terrain,earth,rocks,stars,reshape}
 }
@@ -247,7 +236,7 @@ export function view(canvas){
  Object.assign(flood.shadow.camera,{near:.5,far:26})
  const mast=add(noseDeck,new T.PointLight(0xfff0dc,0,15,2),0,-1.38,1.08)
  add(base,halo(0xfff0dc,.5,.7),-3.45,-1.51,2.8);add(noseDeck,halo(0xfff0dc,.34,.7),0,-1.34,1.02)
- const flames=[]
+ const bellyJets=jets(base,DESCENT_JETS,.16,.176,3.8,true,.16)
  function fire(parent,x,y,z){
   const o=group3(parent,x,y,z)
   for(let j=0;j<3;j++){
@@ -258,7 +247,6 @@ export function view(canvas){
   add(o,halo(0x72cfff,1.15,3))
   return o
  }
- for(const [x,y] of DESCENT_JETS)flames.push(fire(base,x,y,.16))
  const lattice=group3(base),boxes=new Map(),tileGeom=new T.BoxGeometry(.975,.975,1)
  const tileMat=new T.MeshBasicMaterial({visible:false})
  const cargo=pack(H.cargo),wingGeom=pack(H.wing)
@@ -447,13 +435,20 @@ export function view(canvas){
  }
  const composer=new EffectComposer(renderer,new T.WebGLRenderTarget(4,4,{type:T.HalfFloatType,samples:4}))
  const bloom=new UnrealBloomPass(new T.Vector2(4,4),.18,.5,1.4),film=new ShaderPass(Film)
- composer.addPass(new RenderPass(scene,cam));composer.addPass(bloom);composer.addPass(new OutputPass());composer.addPass(film)
+ const pass=new RenderPass(scene,cam)
+ composer.addPass(pass);composer.addPass(bloom);composer.addPass(new OutputPass());composer.addPass(film)
+ let flight
+ function expose(world,camera,dt){
+  if(Q)renderer.render(world,camera)
+  else{pass.scene=world;pass.camera=camera;composer.render(dt)}
+ }
  let prev='',W=0,Ht=0,Q,cameraPos=null,aim=null,expo=10,lastT=-1,lastIntro=0,clockT=0
  let ray=new T.Raycaster()
  const project=vec=>{let v=vec.clone().project(cam);return [(v.x+1)*W/2,(1-v.y)*Ht/2,v.z<1&&v.z>-1]}
  const post=(x,y,z)=>project(base.localToWorld(V(x,y,z)))
  function draw(w,u,dt){
   let t=u.intro,land=t>=9,j=w.jobs[0],clock=w.t,aspect=innerWidth/innerHeight
+  const f=u.flight,space=f?.axis!=null&&!f.local,approaching=f?.local
   reshape(w)
   enable.value.set(__QA__&&u.ao===false?0:1,__QA__&&u.dust===false?0:1,smooth((t-4.01)/1.46))
   const road=(x,y)=>ground(x,y,w)
@@ -480,7 +475,8 @@ export function view(canvas){
   const exposure=4.5/(day+1.19e-4*s.earth+4e-4)
   if(lastT<0||clock<lastT)expo=exposure
   else expo+=(exposure-expo)*(1-Math.exp(-dt*1.6))
-  sun.intensity=s.vis*expo;sun.position.set(-1+s.x*60,-2+s.y*60,Math.max(s.z,.02)*60);sun.castShadow=s.vis>0
+  sun.target.position.set(-1+(approaching?f.downrange:0),-2,approaching?f.altitude-terminal(0).altitude:0)
+  sun.intensity=s.vis*expo;sun.position.set(s.x*60,s.y*60,Math.max(s.z,.02)*60).add(sun.target.position);sun.castShadow=s.vis>0
   bounce.intensity=s.vis*up*SOIL.albedo*expo;scatter.intensity=.02*s.vis*(.2+up)*expo
   shine.intensity=1.19e-4*s.earth*expo
   scene.environmentIntensity=Math.min(2.5,(s.vis*up*SOIL.albedo/pi+2e-5*s.earth)*expo+.0004*expo)
@@ -488,14 +484,15 @@ export function view(canvas){
   for(const [h,gain] of halos)h.material.opacity=clamp(expo*.0015*gain,.02,1)
   stars.material.opacity=.85*clamp((expo-500)/5000)
   earth.material.uniforms.uSun.value.set(s.x,s.y,s.z);earth.material.uniforms.uGain.value=Math.min(expo,90)*.3
+  earth.material.uniforms.uLite.value=Q
   earth.rotation.y=w.t/86164*2*pi
   disc.visible=glare.visible=s.vis>0&&s.z>-.03
   disc.position.set(s.x,s.y,s.z).multiplyScalar(150).add(cam.position);disc.lookAt(cam.position)
   glare.position.copy(disc.position);glare.material.opacity=.42*s.vis
-  film.uniforms.uTime.value=clockT+=dt;film.uniforms.uGrain.value=.01+.035*clamp(expo/9000)
+  film.uniforms.uTime.value=f?.time??(clockT+=dt);film.uniforms.uGrain.value=.01+.035*clamp(expo/9000)
   // Horizontal terminal descent. The four belly bells stay parallel to Z.
   // Each ramp moves a rigid assembly, including when scrubbing the film in QA.
-  const ramp=(a,b)=>smooth((t-a)/(b-a)),height=8.6*(1-clamp(t/3.85))**2
+  const ramp=(a,b)=>smooth((t-a)/(b-a)),height=space?0:f?.altitude??terminal(t).altitude
   const align=ramp(7.14,7.65)
   base.position.set(0,0,height-(w.sink||0));base.rotation.set(w.roll,w.pitch,0)
   if(w.tip){
@@ -503,10 +500,7 @@ export function view(canvas){
    base.position.sub(pivot).applyQuaternion(q).add(pivot)
    base.quaternion.premultiply(q)
   }
-  for(let o of flames){
-   o.visible=t<3.85
-   o.scale.y=Math.min(.17+height,2.42+.18*Math.sin(t*87+o.position.x))*(1-ramp(3.73,3.85))
-  }
+  bellyJets(space?f.engine==='belly':t<3.85,0,f?.time??t,f?.altitude??height)
   // Clear the moving arm and cargo before the transfer. The rails stay open
   // along the whole centre line, including above the tallest printed frame.
   const ready=q=>q?smooth((q.p-.61)/.17):0
@@ -794,10 +788,29 @@ export function view(canvas){
     let b=belts[i];o.visible=!!b&&w.progress>0&&!w.tip
     if(b){o.scale.setScalar(.55);loc(o,b.x+(b.slide?.x||0)+(clock*.44%1-.5)*.718,b.y+(b.slide?.y||0),b.z+.29)}
   })
+  // The actual closed assembly, including the first frame, builders and
+  // collector, rides the adapter. Keep its local coordinates for deployment.
+  if(space){
+   flight??=flightView(scene.environment)
+   flight.pose(f,aspect,Q)
+   flight.payload.add(base,fleet[0].o)
+   expose(flight.scene,flight.camera,dt)
+   scene.add(base,fleet[0].o)
+   return
+  }
+  if(approaching){
+   const pivot=V(-3.5,0,height+1.61)
+   const pitch=new T.Quaternion().setFromAxisAngle(V(0,1,0),f.axis-f.theta-pi/2)
+   for(const part of [base,fleet[0].o]){
+    part.position.sub(pivot).applyQuaternion(pitch).add(pivot)
+    part.position.x+=f.downrange
+    part.quaternion.premultiply(pitch)
+   }
+  }
   // Engine plume: grains leave fast and low and travel far.
   if(t<3.85&&height<3)for(let n=Math.floor(360*step*ramp(1.5,3)+rnd());n>0;n--){
-   const q=rnd()*pi*2,sp=3+rnd()*9,nozzle=flames[n%4].position
-   throwDust(nozzle.x+Math.cos(q)*.24,nozzle.y+Math.sin(q)*.24,.05,Math.cos(q)*sp,Math.sin(q)*sp,sp*(.04+rnd()*.12))
+   const q=rnd()*pi*2,sp=3+rnd()*9,[x,y]=DESCENT_JETS[n%4]
+   throwDust(x+Math.cos(q)*.24,y+Math.sin(q)*.24,.05,Math.cos(q)*sp,Math.sin(q)*sp,sp*(.04+rnd()*.12))
   }
   if(step>0){
    for(let i=0;i<DUST*3;i+=3){
@@ -819,6 +832,12 @@ export function view(canvas){
    const approach=ramp(0,4.1),settle=ramp(4.2,9)
    goal=V(-2.95-.49*settle,-1.42*settle,1.09+height+1.39*settle)
    a=-.52+.89*approach+.03*settle;b=-.12+.27*approach+.16*settle;dist=14.85+1.65*settle
+   if(approaching){
+    const blend=1-smooth(f.part)
+    goal.x+=f.downrange-.55*blend;goal.z+=.52*blend
+    a+=(approachCamera.az-a)*blend;b+=(approachCamera.alt-b)*blend
+    dist+=(approachCamera.distance-dist)*blend
+   }
   }
   let portrait=clamp((1.28-aspect)*1.35)
   dist*=1+portrait*(build?.62:1.04)
@@ -839,7 +858,7 @@ export function view(canvas){
   cam.position.copy(cameraPos);cam.lookAt(aim)
   cam.setViewOffset(W,Ht,offsetX,offsetY,W,Ht)
   cam.updateProjectionMatrix()
-  if(Q)renderer.render(scene,cam);else composer.render(dt)
+  expose(scene,cam,dt)
   return {project,post,ground:(x,y,h)=>project(V(x,y,road(x,y)+h)),r:project(fleet[0].o.localToWorld(V(0,0,1.44)))}
  }
  return {draw,pick(x,y,build,groundOnly=false){

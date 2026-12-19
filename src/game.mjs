@@ -1,5 +1,6 @@
 import {view} from './view.mjs'
 import {photosReady} from './surface.mjs'
+import {PRELUDE,flightFrame} from './opening.mjs'
 import {stopReason} from './playback.mjs'
 import {configure,rule,unroll} from './power.mjs'
 import {filmPower,MIRROR} from './physics.mjs'
@@ -32,9 +33,16 @@ const read=(k,d)=>{try{return JSON.parse(localStorage.getItem('lrfs11.'+k))??d}c
 const write=(k,d)=>{try{localStorage.setItem('lrfs11.'+k,JSON.stringify(d));return true}catch{return false}}
 const stopOff=read('stopOff',{})
 let w=read('world',null),ja=read('ja',false),audio=read('audio',true)
-let u={intro:w?.v===11?9:0,mode:'base',sel:0,dir:0,h:1,k:'',who:-1,snap:true,az:.4,alt:.31,dist:16.5,lite:read('lite',false)}
-if(w?.v!==11)w=init()
-else restorePower(w)
+let u={mode:'base',sel:0,dir:0,h:1,k:'',who:-1,snap:true,az:.4,alt:.31,dist:16.5,lite:read('lite',false)}
+// The factory clock stays at zero throughout both parts of a new mission.
+// Resuming or skipping bypasses trajectory sampling entirely.
+function setFlight(launch,intro=0){
+ u.launch=clamp(launch,0,PRELUDE)
+ u.intro=clamp(intro,0,9)
+ u.flight=u.intro<9?flightFrame(u.launch,u.intro):null
+}
+if(w?.v!==11){w=init();setFlight(0)}
+else{restorePower(w);setFlight(PRELUDE,9)}
 let speed=1,paused=false,modal='',saveTime=performance.now(),stored=true,keys={},joy=[0,0],message=0,ctx
 const D=(a,b)=>ja?b:a, fmt=x=>Math.floor(x).toLocaleString('en-US'),kg=x=>fmt(x+1e-6)
 const SPEEDS=[1,10,100,1000,10000],deg=57.29578
@@ -140,8 +148,8 @@ const tags=['+X','−X','+Y','−Y','+Z','−Z']
 const menu=(list,sel,prefix)=>list.map(([v,s])=>button(prefix+v,s,attr(sel,v))).join('')
 const meter=(title,l,n)=>'<div><span class="cap">'+title+'</span><br><b>'+l+'</b>'+(n===undefined?'':'<div id="bar"><div style="width:'+clamp(n)*100+'%"></div></div>')+'</div>'
 const two=x=>String(Math.floor(x)).padStart(2,'0')
-const hms=x=>two(x/3600%24)+':'+two(x/60%60)+':'+two(x%60)
-const elapsed=x=>fmt(x/86400)+D('d ','日 ')+hms(x)
+const hms=x=>two(x/3600)+':'+two(x/60%60)+':'+two(x%60)
+const elapsed=x=>fmt(x/86400)+D('d ','日 ')+hms(x%86400)
 function remaining(x){
  if(!Number.isFinite(x))return D('On hold','待機中')
  const s=Math.ceil(x-1e-8)
@@ -236,13 +244,52 @@ function buildPanel(c,q,j,eta){
  }
  return invalid
 }
+const phases={
+ pad:['Launch pad','射点待機'],
+ ignition:['Ignition and liftoff','点火・離昇'],
+ turn:['Gravity turn','重力ターン'],
+ maxq:['Maximum dynamic pressure','最大動圧'],
+ cutoff:['First stage cutoff','第1段 燃焼終了'],
+ stage:['Stage separation','第1段 分離'],
+ second:['Second stage ignition','第2段 点火'],
+ fairing:['Fairing separation','フェアリング分離'],
+ insertion:['Earth orbit insertion','地球周回軌道投入'],
+ parking:['Parking orbit','地球待機軌道'],
+ tli:['Translunar injection · TLI','月遷移噴射・TLI'],
+ release:['Lander separation','着陸船分離'],
+ earthbound:['Earth departure','地球離脱'],
+ coast:['Coast to the Moon','月へ巡航'],
+ approach:['Lunar approach','月に接近'],
+ loi:['Lunar orbit insertion','月周回軌道投入'],
+ orbit:['Lunar orbit','月周回軌道'],
+ deorbit:['Descent orbit insertion','降下軌道投入'],
+ braking:['Braking burn','減速噴射'],
+ descent:['Powered descent','腹部エンジンで降下'],
+ gear:['Landing gear deployment','着陸脚を展開・接地'],
+ deploy:['Factory deployment','格納庫を開放・工場を展開']
+}
+function telemetry(){
+ const {phase,time,altitude,speed,body,rate,groundSpeed,q}=u.flight
+ const field=(label,id)=>'<div><div class="cap">'+label+'</div><b id="'+id+'"></b></div>'
+ html('intro',brand+'<div class="buttons">'+button('lang',ja?'EN':'日本語')+button('skip',D('Skip','スキップ')+ico('go'))+'</div>'+
+  '<div class="film"><div class="spread"><div><div class="cap">LR–01　/　<span id="primary"></span></div><h1 id="phase"></h1></div>'+
+  '<div id="telemetry">'+field(D('ELAPSED','経過時間')+' <em id="warp"></em>','met')+
+  field(D('ALTITUDE','高度'),'altitude')+field('<span id="speedFrame"></span>','velocity')+'</div></div><div class="meter"><div id="flight"></div></div></div>')
+ $('speedFrame').textContent=groundSpeed?D('REL. SPEED','対地速度'):D('INERTIAL','慣性速度')
+ $('primary').textContent=body==='earth'?D('EARTH','地球'):D('MOON','月')
+ $('phase').textContent=D(...phases[phase])+(phase==='maxq'?'  ·  '+(q/1000).toFixed(1)+' kPa':'')
+ const t=Math.abs(Math.floor(time))
+ $('met').textContent=(time<0?'T−':'T+')+hms(t)
+ $('warp').textContent=Number(rate.toFixed(1)).toLocaleString('en-US')+'×'
+ $('altitude').textContent=altitude<1000?altitude.toFixed(1)+' m':altitude<1e6?(altitude/1000).toFixed(1)+' km':fmt(Math.round(altitude/1000))+' km'
+ $('velocity').textContent=(speed<100?speed.toFixed(1):fmt(Math.round(speed)))+' m/s'
+ $('flight').style.width=((u.launch+u.intro)*100/(PRELUDE+9)).toFixed(2)+'%'
+}
 function readout(){
  document.documentElement.lang=ja?'ja':'en'
  if(u.intro<9){
   $('intro').hidden=false;$('game').hidden=true
-  const percent=(u.intro*100/9).toFixed(1)
-  html('intro',brand+'<div class="buttons">'+button('lang',ja?'EN':'日本語')+button('skip',D('Skip descent','着陸をスキップ')+ico('go'))+'</div><div class="film"><div class="cap">LR–01　 /　 MARE TRANQUILLITATIS</div><h1>'+D('Lunar Robot Factory Simulator','Lunar Robot Factory Simulator')+'</h1><p class="tagline">The realer the game, the nearer the Moon.</p><div class="meter"><div id="flight"></div></div><div class="spread"><b id="phase"></b><small>V 0.10　 /　 BETA</small></div></div>')
-  $('flight').style.width=percent+'%';$('phase').textContent=u.intro<1.35?D('01   Powered descent','01　腹部エンジンで降下'):u.intro<4?D('02   Landing gear deployment','02　着陸脚を展開・接地'):D('03   Deploy the mobile factory','03　格納庫を開放・工場を展開')
+  telemetry()
   return
  }
  $('intro').hidden=true;$('game').hidden=false
@@ -427,13 +474,16 @@ function dispatch(key){
  if(!ctx&&audio)try{ctx=new AudioContext()}catch{}
  tone(360,.044)
  if(cmd==='lang'){ja=!ja;write('ja',ja);if(modal)dialog(modal);$('toast').hidden=true}
- else if(cmd==='skip'){u.intro=9;u.snap=true}
+ else if(cmd==='skip'){setFlight(PRELUDE,9);u.snap=true}
  else if(u.intro<9)return
  else if(w.tip&&['collect','gather','rock','grade','gradeStart','auto','assemble','order'].includes(cmd)){dialog('');note(txt('down'))}
  else if(['settings','ops','catalog','reset','power','schedule'].includes(cmd)){dialog(cmd)}
  else if(cmd==='close')dialog('')
  else if(cmd==='restart'){
-  w=init();dialog('');paused=false;speed=1;limited=0;mode('base');Object.assign(u,{sel:0,k:'',dir:0,h:1,who:-1,snap:true,intro:0});write('world',null);saveTime=0
+  // A hidden restart button can retain keyboard focus until the next paint.
+  document.activeElement?.blur()
+  w=init();dialog('');paused=false;speed=1;limited=fraction=0;mode('base');Object.assign(u,{sel:0,k:'',dir:0,h:1,who:-1,snap:true})
+  setFlight(0);write('world',null);saveTime=0
  }else if(cmd==='save'){save();paused=true;dialog('');note(stored?D('Mission saved','保存しました'):D('Storage unavailable','保存先にアクセスできません'))}
  else if(cmd==='audio'){audio=!audio;write('audio',audio);dialog(modal)}
  else if(cmd==='quality'){u.lite=!u.lite;write('lite',u.lite);dialog(modal)}
@@ -520,6 +570,7 @@ H.addEventListener('input',e=>{
 window.addEventListener('keydown',e=>{
  if(e.ctrlKey||e.metaKey||e.altKey)return
  let k=e.code
+ if(u.intro<9&&(k==='Tab'||k==='ShiftLeft'||k==='ShiftRight'||$('intro').contains(e.target)&&(k==='Enter'||k==='Space')))return
  if(e.target.tagName==='SELECT'&&k!=='Escape')return
  if(e.target.tagName==='INPUT'&&k!=='Escape'){
   if(k==='Enter'&&e.target.reportValidity()){e.preventDefault();e.target.blur()}
@@ -528,7 +579,7 @@ window.addEventListener('keydown',e=>{
  if(['Space','KeyE','KeyB','Escape','ArrowUp','ArrowLeft','ArrowRight','ArrowDown'].includes(k))e.preventDefault()
  if(e.repeat)return
  if(modal){if(k==='Escape')dialog('');return}
- if(u.intro<9){dispatch('skip');return}
+ if(u.intro<9){dispatch(k==='KeyJ'?'lang':'skip');return}
  const cmd={Digit1:'m:drive',Digit2:'m:base',Digit3:'m:build',KeyB:'place',KeyE:'collect',Space:'pause',Escape:'settings',KeyF:'ops',KeyR:'advise',KeyJ:'lang'}[k]
  const bracket=e.key||{BracketLeft:'[',BracketRight:']'}[k]
  if(bracket==='['||bracket===']'){
@@ -633,7 +684,10 @@ function play(dt){
 }
 function loop(now){
  const dt=Math.max(0,(now-then)/1000);then=now
- if(u.intro<9&&!document.hidden)u.intro=clamp(u.intro+Math.min(dt,.22),0,9)
+ if(u.intro<9&&!document.hidden){
+  const step=Math.min(dt,.22),beforeLanding=Math.min(step,PRELUDE-u.launch)
+  setFlight(u.launch+beforeLanding,u.intro+(step-beforeLanding))
+ }
  else play(dt)
  if(now-uiTime>90||$('game').hidden&&u.intro>=9){readout();uiTime=now}
  if(message<now)$('toast').hidden=true
@@ -643,7 +697,8 @@ function loop(now){
 let manual=false
 if(__QA__){
  manual=location.search.includes('manual')
- window.lab={get w(){return w},u,render(t){if(t!=null)u.intro=t;u.snap=true;readout();markers(stage.draw(w,u,.2))},
+ const render=()=>{u.snap=true;readout();markers(stage.draw(w,u,.2))}
+ window.lab={get w(){return w},u,launch(s){setFlight(s);render()},render(t){if(t!=null)setFlight(PRELUDE,t);render()},
   run(s){if(!modal&&!paused)advance(Math.round(30*s));readout()},
   frame(s){play(s);readout()},cmd:dispatch,advance,get modal(){return modal},get speed(){return speed}}
 }

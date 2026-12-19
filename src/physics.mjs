@@ -4,7 +4,8 @@ import {hatchBeam,hatchView} from './hatch.mjs'
 export const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x))
 const RAD=Math.PI/180
 // Tranquility Base selenographic position. Synodic period sets the day/night cycle.
-export const MOON={g:1.624,vEscape:2376,synodic:2551443,lat:.6741*RAD,lon:23.4731*RAD}
+export const MOON={g:1.624,vEscape:2376,synodic:2551443,lat:.6741*RAD,lon:23.4731*RAD,
+ mu:4.9028e12,radius:1737400,distance:384400000}
 export const SOLAR=1361,SIGMA=5.670374e-8,SUN_RADIUS=.2666*RAD,HORIZON=1.2*RAD
 // Mare regolith. Bekker constants are the Apollo LRV design soil (Lunar Sourcebook, ch. 9).
 export const SOIL={n:1,kc:1400,kphi:820000,c:170,phi:35*RAD,K:.018,rho:1500,albedo:.12,emissivity:.95,
@@ -203,4 +204,273 @@ export function cutDepth(force,width,soil=SOIL){
 export function reloadFactor(pressure,b,D,soil=SOIL){
  const zu=(pressure/(soil.kc/b+soil.kphi))**(1/soil.n)
  return 1+zu/D
+}
+
+// LR–01. Planar polar dynamics, measured eastwards from the launch meridian.
+// v and u are inertial tangential and radial speeds. Pitch is above the local horizon.
+export const EARTH={mu:3.9860044e14,radius:6371000,spin:7.292115e-5,rho:1.225,scale:8500}
+export const G0=9.80665
+export const ROCKET={
+ first:{dry:28500,prop:418000,isp:315,thrust:7.75e6},
+ upper:{dry:7000,prop:87000,isp:450,thrust:1.25e6},
+ main:{isp:342,thrust:110000},belly:{isp:325,thrust:72000},
+ payload:9850,fairing:1600,area:Math.PI*2.6**2,cd:.35
+}
+export const rocketDV=(isp,wet,dry)=>G0*isp*Math.log(wet/dry)
+export const circularSpeed=(mu,r)=>Math.sqrt(mu/r)
+export const density=h=>EARTH.rho*Math.exp(-Math.max(h,0)/EARTH.scale)
+const {first,upper,main,belly}=ROCKET
+const flow=stage=>stage.thrust/(G0*stage.isp)
+const {PI,sin,cos,sqrt,atan2,hypot}=Math
+const tau=2*PI,wrap=x=>x-tau*Math.floor(x/tau)
+const pressure=s=>.5*density(s.r-EARTH.radius)*(s.u**2+(s.v-EARTH.spin*s.r)**2)
+function forces(s,engine,pitch){
+ const wind=s.v-EARTH.spin*s.r
+ const loss=.5*ROCKET.cd*ROCKET.area*density(s.r-EARTH.radius)*hypot(s.u,wind)/s.m
+ const a=engine?engine.thrust/s.m:0
+ return {r:s.u,theta:s.v/s.r,u:a*sin(pitch)+(s.v**2-EARTH.mu/s.r)/s.r-loss*s.u,
+  v:a*cos(pitch)-s.u*s.v/s.r-loss*wind,m:engine?-flow(engine):0}
+}
+function increment(s,d,h){
+ return {t:s.t+h,r:s.r+h*d.r,theta:s.theta+h*d.theta,u:s.u+h*d.u,v:s.v+h*d.v,m:s.m+h*d.m}
+}
+// Explicit midpoint integration. Close each step on a staging / cutoff boundary.
+function burn(s,end,engine,guide,trace){
+ while(s.t<end){
+  const h=Math.min(.25,end-s.t),pitch=guide(s)
+  if(trace)trace.push({...s,pitch,q:pressure(s)})
+  const mid=increment(s,forces(s,engine,pitch),h/2)
+  s=increment(s,forces(mid,engine,guide(mid)),h)
+ }
+ return s
+}
+function ascent(payload){
+ const trace=[],r=EARTH.radius,m=payload+ROCKET.fairing+first.dry+first.prop+upper.dry+upper.prop
+ const cutoff=first.prop/flow(first),separation=cutoff+1,second=separation+4,fairing=second+26
+ const direction=s=>atan2(s.u,s.v-EARTH.spin*s.r)
+ // Peak steering bias solved once for u = 0 at circular speed.
+ const turn=s=>s.t<12?PI/2:direction(s)-2.74946978662*RAD*sin(PI*clamp((s.t-12)/10))
+ let s=burn({t:0,r,theta:0,u:0,v:EARTH.spin*r,m},cutoff,first,turn,trace)
+ s=burn(s,separation,null,direction,trace)
+ s.m-=first.dry
+ s=burn(s,second,null,direction,trace)
+ const start=direction(s)
+ const program=s=>start+(-10*RAD-start)*(s.t-second)/255
+ s=burn(s,fairing,upper,program,trace)
+ const atSplit=s.m
+ s.m-=ROCKET.fairing
+ while(s.v<circularSpeed(EARTH.mu,s.r)&&s.m>payload+upper.dry){
+  const until=(circularSpeed(EARTH.mu,s.r)-s.v)*s.m/upper.thrust
+  s=burn(s,s.t+Math.min(.25,Math.max(.000001,until)),upper,program,trace)
+ }
+ trace.push({...s,pitch:program(s),q:pressure(s)})
+ const maxq=trace.reduce((a,b)=>a.q>b.q?a:b)
+ const booster=rocketDV(first.isp,m,m-first.prop)
+ const insertion=rocketDV(upper.isp,m-first.prop-first.dry,atSplit)+rocketDV(upper.isp,atSplit-ROCKET.fairing,s.m)
+ return {m,cutoff,separation,second,fairing,maxq,park:s,trace,booster,insertion}
+}
+
+// Standard two-body anomalies. a is the positive magnitude for both conics.
+const inverseMeanMotion=(mu,a)=>sqrt(a**3/mu)
+function conic(mu,a,e,peri,t0,hyper=false){
+ const sign=hyper?-1:1,n=1/inverseMeanMotion(mu,a),p=sign*a*(1-e*e),h=sqrt(mu*p)
+ const C=hyper?Math.cosh:cos,S=hyper?Math.sinh:sin
+ const anomaly=r=>(hyper?Math.acosh:Math.acos)((1-sign*r/a)/e)
+ const elapsed=E=>sign*(E-e*S(E))/n
+ const angle=E=>atan2(sqrt(p/a)*S(E),sign*(C(E)-e))
+ function state(t){
+  const M=n*(t-t0)
+  let E=hyper?Math.asinh(M/e):e>.8?Math.cbrt(6*M):M
+  for(let k=0;k<12;k++)E-=(E-e*S(E)-sign*M)/(1-e*C(E))
+  const r=a*sign*(1-e*C(E)),f=angle(E)
+  return {t,r,theta:peri+f,u:mu*e*sin(f)/h,v:h/r}
+ }
+ return {a,e,h,anomaly,elapsed,angle,state}
+}
+function solve(lo,hi,residual){
+ const sign=Math.sign(residual(lo))
+ for(let i=0;i<34;i++){
+  const mid=(lo+hi)/2
+  if(Math.sign(residual(mid))===sign)lo=mid
+  else hi=mid
+ }
+ return (lo+hi)/2
+}
+const lunarRate=sqrt((EARTH.mu+MOON.mu)/MOON.distance**3)
+const capture=MOON.radius+100000
+function transfer(park,trace){
+ // Restart in sunlight after a coast. Target specific energy, not just a speedometer reading.
+ const mu=EARTH.mu,a=255e6,tli=park.t+3100
+ const start={...park,t:tli,theta:park.theta+3100*park.v/park.r}
+ const inject=(duration,out)=>burn(start,tli+duration,upper,s=>atan2(s.u,s.v),out)
+ const duration=solve(45,90,d=>{
+  const {r,u,v}=inject(d)
+  return (u*u+v*v)/2-mu/r+mu/(2*a)
+ })
+ const end=inject(duration,trace),{r,u,v,theta,t}=end
+ trace.push({...end,pitch:atan2(u,v)})
+ const e=sqrt(1-(r*v)**2/(mu*a)),tmp=conic(mu,a,e,0,0),E=tmp.anomaly(r)
+ const outgoing=conic(mu,a,e,theta-tmp.angle(E),t-tmp.elapsed(E))
+ // At the sphere of influence, choose the Moon's lead angle to obtain the
+ // target perilune angular momentum. Subtract the moving Moon's velocity.
+ const D=MOON.distance,R=D*(MOON.mu/mu)**.4
+ function crossing(radius){
+  const dt=tmp.elapsed(tmp.anomaly(radius))-tmp.elapsed(E),s=outgoing.state(t+dt)
+  const lead=Math.acos(clamp((radius**2+D**2-R**2)/(2*radius*D),-1,1))
+  const x=radius-D*cos(lead),y=D*sin(lead)
+  const vx=s.u-D*lunarRate*sin(lead),vy=s.v-D*lunarRate*cos(lead)
+  const excess=vx*vx+vy*vy-2*MOON.mu/R
+  return {error:x*vy-y*vx-sqrt(capture*(2*MOON.mu+capture*excess)),
+   excess,beta:s.theta-lead,t:s.t,angle:s.theta+atan2(y,x)}
+ }
+ const patch=crossing(solve(D-R,D-1e6,r=>crossing(r).error))
+ const b=MOON.mu/patch.excess,k=1+capture/b,hyper=conic(MOON.mu,b,k,0,0,true)
+ const H=hyper.anomaly(R),loi=patch.t+hyper.elapsed(H)
+ const incoming=conic(MOON.mu,b,k,patch.angle+hyper.angle(H),loi,true)
+ const moonAngle=t=>patch.beta+(t-patch.t)*lunarRate
+ return {tli,end,patch,loi,outgoing,incoming,moonAngle}
+}
+
+// Constant-radius retrofire. The axial engine supplies both the specified
+// tangential deceleration and the radial force needed to hold that radius.
+function retro(s,vEnd){
+ const decel=8,duration=(s.v-vEnd)/decel
+ return {duration,state(dt){
+  const v=s.v-decel*dt,radial=(MOON.mu/s.r-v*v)/s.r
+  return {r:s.r,u:0,v,theta:s.theta+(s.v+v)*dt/(2*s.r),
+   pitch:atan2(radial,-decel),acc:hypot(decel,radial)}
+ }}
+}
+export const TERMINAL={height:8.6,duration:3.85}
+export function terminal(t){
+ const {height,duration}=TERMINAL,x=clamp(1-t/duration)
+ return {altitude:height*x*x,speed:2*height*x/duration,acc:x?MOON.g+2*height/duration**2:0}
+}
+// Inverse guidance for the four belly jets. Specify radius and angular speed,
+// differentiate in polar coordinates, then check required thrust and propellant.
+function braking(peri){
+ const duration=360,omega=peri.v/peri.r-lunarRate
+ const D=peri.r-MOON.radius-TERMINAL.height,B=duration*terminal(0).speed
+ return {duration,state(dt){
+  const x=dt/duration,c=5*D-B,d=4*D-B
+  const r=peri.r-c*x**4+d*x**5,u=(-4*c*x**3+5*d*x**4)/duration
+  const w=lunarRate+omega*(1-(8*x-x**8)/7)
+  const theta=peri.theta+lunarRate*dt+omega*duration*(x-(4*x*x-x**9/9)/7)
+  const radial=(-12*c*x**2+20*d*x**3)/duration**2+MOON.mu/r**2-r*w*w
+  const east=2*u*w-r*omega*8*(1-x**7)/(7*duration)
+  return {r,u,v:w*r,theta,pitch:atan2(-east,radial),acc:hypot(east,radial)}
+ }}
+}
+// Integrate the required impulse backwards from the manifest, including the
+// closing seconds of vertical translation. Record worst thrust, not mean thrust.
+function sizeBurn(segment,engine,finalMass){
+ const n=Math.ceil(segment.duration*10),dt=segment.duration/n
+ let dv=0,peak=0
+ for(let i=n;i>0;i--){
+  const {acc}=segment.state((i-.5)*dt)
+  dv+=acc*dt
+  peak=Math.max(peak,acc*finalMass*Math.exp(dv/(engine.isp*G0)))
+ }
+ return {dv,peak,mass:finalMass*Math.exp(dv/(engine.isp*G0))}
+}
+function lunarFlight(path,landed){
+ const {loi,incoming,moonAngle}=path,mu=MOON.mu,v=circularSpeed(mu,capture),w=v/capture
+ const insertion=retro(incoming.state(loi),v),orbit=loi+insertion.duration
+ const atOrbit=insertion.state(insertion.duration)
+ const low=MOON.radius+15000,a=(capture+low)/2,e=1-low/a
+ const departure=retro(atOrbit,sqrt(mu*(2/capture-1/a)))
+ const apo=departure.state(departure.duration),coast=PI*inverseMeanMotion(mu,a)
+ const ellipse=conic(mu,a,e,apo.theta+PI,coast)
+ const brake=braking(ellipse.state(coast))
+ // Choose the parking arc which brings the vehicle to the game's site longitude.
+ const end=orbit+departure.duration+coast+brake.duration
+ const wait=wrap(moonAngle(end)+PI+MOON.lon-brake.state(brake.duration).theta)/(w-lunarRate)
+ const deorbit=orbit+wait,fall=deorbit+departure.duration,ignition=fall+coast
+ const handoff=ignition+brake.duration,touchdown=handoff+TERMINAL.duration
+ const vertical=sizeBurn({duration:TERMINAL.duration,state:terminal},belly,landed)
+ const descent=sizeBurn(brake,belly,vertical.mass)
+ const doi=sizeBurn(departure,main,descent.mass)
+ const captureBurn=sizeBurn(insertion,main,doi.mass)
+ const rotate=s=>({...s,theta:s.theta+w*wait})
+ function lunar(t){
+  if(t<orbit)return {...insertion.state(t-loi),engine:'main'}
+  if(t<deorbit)return {...atOrbit,theta:atOrbit.theta+w*(t-orbit),acc:0}
+  if(t<fall)return {...rotate(departure.state(t-deorbit)),engine:'main'}
+  if(t<ignition)return rotate(ellipse.state(t-fall))
+  return {...rotate(brake.state(Math.min(brake.duration,t-ignition))),engine:'belly'}
+ }
+ return {orbit,deorbit,fall,ignition,handoff,touchdown,lunar,vertical,descent,doi,captureBurn}
+}
+export function mission(landed=4200){
+ const up=ascent(ROCKET.payload)
+ const path=transfer(up.park,up.trace)
+ const down=lunarFlight(path,landed)
+ const dv={ascent:up.booster+up.insertion,tli:rocketDV(upper.isp,up.park.m,path.end.m),
+  reserve:rocketDV(upper.isp,path.end.m,ROCKET.payload+upper.dry),
+  capture:down.captureBurn.dv,descent:down.doi.dv+down.descent.dv+down.vertical.dv}
+ return {...up,...path,...down,dv}
+}
+
+function sample(trace,t){
+ let a=0,b=trace.length-1
+ while(b-a>1){
+  const i=(a+b)>>1
+  if(trace[i].t<=t)a=i
+  else b=i
+ }
+ const left=trace[a],right=trace[b],mix=clamp((t-left.t)/(right.t-left.t))
+ const s={t}
+ for(const k of ['r','u','v','theta','pitch','q'])s[k]=left[k]+mix*(right[k]-left[k])
+ return s
+}
+const ease=x=>clamp(x)**2*(3-2*clamp(x))
+const slew=(a,b,x)=>a+(wrap(b-a+PI)-PI)*ease(x)
+// Cartesian positions use the launch meridian as +X and the orbit pole as +Z.
+// Track one physical spacecraft, changing reference body at the sphere crossing.
+export function flightState(f,t){
+ const {park,tli,end,patch,loi,orbit,deorbit,fall,ignition,handoff}=f
+ const lunar=t>=patch.t
+ let s,engine=0
+ if(t<park.t){
+  s=sample(f.trace,Math.max(0,t))
+  if(t>=0&&t<f.cutoff)engine=1
+  if(t>=f.second)engine=2
+ }else if(t<tli){
+  const dt=t-park.t
+  s={...park,theta:park.theta+park.v*dt/park.r,pitch:sample(f.trace,park.t).pitch*(1-ease(dt/20))}
+ }else if(t<end.t){
+  s=sample(f.trace,t)
+  engine=2
+ }else if(!lunar)s=f.outgoing.state(t)
+ else if(t<loi)s=f.incoming.state(t)
+ else{
+  s=f.lunar(t)
+  engine=s.engine||0
+  if(t>=orbit&&t<deorbit)s.pitch=PI
+  if(t>=fall&&t<ignition)s.pitch=slew(f.lunar(deorbit).pitch,f.lunar(ignition).pitch,(t-fall)/(ignition-fall))
+ }
+ // RCS slew to a cruise attitude after clearing the adapter, then to retrofire.
+ let axis=s.theta+PI/2-s.pitch
+ if(t>=end.t&&t<loi){
+  const initial=end.theta+PI/2-atan2(end.u,end.v)
+  const cruise=slew(initial,4.85,(t-end.t-60)/1800)
+  const at=f.lunar(loi)
+  axis=slew(cruise,at.theta+PI/2-at.pitch,(t-loi+5400)/5400)
+ }
+ const beta=f.moonAngle(t),mx=MOON.distance*cos(beta),my=MOON.distance*sin(beta)
+ const x=s.r*cos(s.theta)+(lunar?mx:0),y=s.r*sin(s.theta)+(lunar?my:0)
+ const altitude=s.r-(lunar?MOON:EARTH).radius
+ const groundSpeed=t<f.fairing||t>=ignition
+ const reference=groundSpeed?s.r*(lunar?lunarRate:EARTH.spin):0
+ // Short local relative flights. Retrorockets on the empty booster / service
+ // stage, opposed fairing pushers. Debris stops being tracked out of shot.
+ const dt=clamp(t-f.second,0,10),df=clamp(t-f.fairing,0,10)
+ const firstGap=2*Math.max(0,t-f.separation)+.5*upper.thrust/(f.m-first.prop-first.dry)*dt*dt
+ const fairingGap=5*df,fairingLag=.5*upper.thrust/(upper.dry+ROCKET.payload+upper.prop-flow(upper)*(f.fairing-f.second))*df*df-5*df
+ const upperGap=1.2*Math.max(0,t-end.t-2)
+ return {time:t,body:lunar?'moon':'earth',altitude,speed:hypot(s.u,s.v-reference),groundSpeed,
+  q:s.q||0,axis,engine,theta:s.theta,earth:[-x,-y],moon:[mx-x,my-y],
+  sun:f.moonAngle(f.touchdown)+PI+MOON.lon-START_HOUR,
+  firstGap,fairingGap,fairingLag,upperGap,
+  downrange:t<ignition?0:(s.theta-f.lunar(handoff).theta+(handoff-t)*lunarRate)*MOON.radius}
 }

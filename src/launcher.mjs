@@ -1,0 +1,449 @@
+// Launcher coordinates in metres. +Z runs from the first-stage exit plane
+// towards the payload. Each rigid piece has one mesh and its own joint.
+import * as T from 'three'
+import {box as B,cyl as C,rod as R,group,along,lathe} from './mesh.mjs'
+import {pack} from './assemblies.mjs'
+import {clamp} from './physics.mjs'
+
+const pi=Math.PI,both=[-1,1]
+const white='eaecec',light='b8c5cb',steel='52606d',dark='182634',black='0b121a'
+const orange='ed541b',gold='e6ac49',copper='bd693e',blue='1a425a'
+const seat=55.5,exit=29.2
+// Dimensions shared with the installed payload and the clearance tests.
+export const mount={seat,shoulder:-7.6,throat:1.44,deck:53}
+export const shellRadius=z=>2.6*(1-(Math.max(0,z-63)/7.5)**2)
+const ring=(profile,color)=>lathe(profile,color,64)
+const repeat=(n,fn,phase=0)=>{for(let i=0;i<n;i++)group([0,0,0],phase+2*pi*i/n,()=>fn(i))}
+function bands(radius,z,sections){
+ for(const [end,color] of sections){
+  ring([[z,radius],[end,radius]],color)
+  z=end
+ }
+}
+function bell(z,r,h,n=32){
+ const profile=[[0,1],[.24,.923],[.53,.789],[.78,.586],[.93,.374],[1,.242]]
+ const wall=profile.map(([t,d])=>[z+h*t,r*d])
+ lathe(wall,steel,n)
+ lathe(wall.map(([s,d])=>[s,d-.028*r]).reverse(),black,n)
+ for(const [t,d] of profile.slice(0,5)){
+  const s=z+h*t
+  lathe([[s,(d-.028)*r],[s,(d+.018)*r],[s+.025*h,(d+.018)*r],[s+.025*h,(d-.05)*r]],t===0?light:copper,n)
+ }
+ C(0,0,z+h+.125,.29*r,.25,dark)
+}
+
+// Four canted solid motors pull each spent body aft. The exhaust clears
+// the next piece and the lateral impulses cancel in opposite pairs.
+function separationMotors(z){
+ repeat(4,()=>{
+  B(2.511,0,z,.26,.43,1.24,steel,.04)
+  C(2.657,0,z,.197,1.43,light,12,.11)
+  for(const dz of [-.46,.46])C(2.657,0,z+dz,.21,.138,orange,12)
+  along([2.87,0,z+.97],[2.657,0,z+.62],()=>bell(0,.149,.318,8))
+ },-pi/8)
+}
+
+const engines=[[0,0],...Array.from({length:6},(_,i)=>[1.55*Math.cos(pi*i/3),1.55*Math.sin(pi*i/3)])]
+function booster(){
+ for(const [x,y] of engines)group([x,y,0],0,()=>{
+  bell(0,.69,1.44)
+  C(0,0,1.57,.36,.135,copper)
+  for(const s of both)R([0,s*.31,1.4],[0,s*.56,1.77],.075,steel,8)
+ })
+ ring([[1.74,0],[1.74,2.41],[1.97,2.5]],dark)
+ bands(2.5,1.97,[
+  [2.22,steel],[3.67,dark],[3.76,light],[4.3,orange],[4.42,white],[4.59,gold],
+  [8.8,white],[8.85,light],[12.8,white],[12.84,light],[20.8,white],[20.84,light],
+  [25.64,white],[25.8,steel],[26.55,blue],[28.18,dark],[28.28,orange],[28.4,light],
+  [31.77,white],[31.9,steel],[32,dark]
+ ])
+ // The empty interstage stays with the booster and clears the second bell.
+ ring([[32,2.5],[32,2.36],[28.31,2.36],[28.31,2],[28.65,1.37],[28.8,0]],steel)
+ repeat(8,i=>{
+  if(i%2){
+   B(2.63,0,2.4,.74,.73,.8,steel,.12,.055)
+   B(2.72,0,2.05,.6,.83,.1,dark)
+   R([2.84,0,2.71],[2.41,0,3.47],.16,light)
+   lathe([[28.4,2.507],[31.77,2.507]],dark,6,-.294,.588)
+  }
+  for(const z of [3.23,27.3,30.06]){
+   B(2.493,0,z,.063,.56,.83,z>29?light:steel,.03)
+   for(let j=-1;j<=1;j++)B(2.53,0,z+.18*j,.03,.42,.082,black)
+  }
+  R([2.17,0,28.35],[2.407,0,31.87],.06,gold,8)
+ })
+ // Flush service tunnels, with saddles attached to barrel frames.
+ repeat(2,()=>{
+  B(2.493,0,15.23,.196,.51,25.16,light,.056,.03)
+  C(2.57,.13,15.21,.095,25.1,white,10)
+  for(let i=0;i<12;i++)B(2.564,0,3.82+2.12*i,.215,.536,.107,steel)
+  for(let i=0;i<18;i++)B(2.462,.42,5.24+i*1.12,.028,.125,.143,steel)
+ },pi/4)
+ separationMotors(30.06)
+}
+
+function second(){
+ bell(exit,1.5,2.34)
+ C(0,0,31.83,.63,.34,copper)
+ ring([[32,0],[32,2.5]],dark)
+ repeat(8,i=>{
+  R([.43,0,31.56],[1.62,0,32.04],.111,steel,10)
+  if(i%2){
+   C(1.49,0,31.7,.28,.49,gold,12,.15)
+   R([.62,0,31.66],[1.34,0,31.66],.057,light)
+  }
+ })
+ bands(2.5,32,[
+  [32.21,steel],[33.16,dark],[33.3,light],[34.14,white],[34.27,orange],
+  [34.5,white],[39.6,copper],[39.73,gold],[39.88,dark],[40.58,steel],
+  [44.85,white],[44.89,light],[49.39,white],[49.44,light],[50.24,white],
+  [50.53,orange],[51.54,blue],[52.57,dark]
+ ])
+ for(const z of [35.5,36.5,37.5,38.5,39.5])ring([[z-.02,2.504],[z+.02,2.504]],'9e5639')
+ ring([[52.57,2.5],[52.83,2.6],[53,2.6],[53,0]],light)
+ separationMotors(51.49)
+ repeat(16,i=>{
+  B(2.49,0,40.23,.11,.11,.7,light)
+  B(2.49,0,51.56,.086,.108,1.77,steel)
+  B(2.026,0,53.08,.36,.24,.16,steel)
+  R([2.04,0,53.14],[1.56,0,55.32],.076,i%2?light:gold,8)
+  if(i%4===2){
+   B(2.514,0,42.8,.23,.44,19.1,white,.07,.04)
+   for(let k=0;k<7;k++)B(2.569,0,33.7+2.98*k,.18,.49,.12,steel)
+  }
+ })
+ // The split clamp bears against ship()'s 40-sided thrust cone at x=-7.6.
+ // The lander's axial bell projects 2 m into this hollow adapter.
+ // Clear the eight strut pairs (1.405 m radius), then seat the final
+ // 26 mm of the 0.20 / 0.13 taper directly on the load ring.
+ lathe([[mount.deck,1.89],[55.23,1.605],[55.23,mount.throat],[mount.deck,1.69]],dark,40)
+ lathe([[55.23,1.61],[seat,1.61],[seat,1.48],[seat-.026,mount.throat],[55.23,mount.throat]],gold,40)
+}
+
+function fairing(sign){
+ const start=-sign*pi/2
+ const half=(p,c)=>lathe(p,c,32,start,pi)
+ const profile=[[53,2.6],[53.29,2.6],[54.12,2.6],[54.28,2.6],[58.73,2.6],[58.78,2.6],[63,2.6]]
+ for(let i=1;i<=15;i++)profile.push([63+.5*i,shellRadius(63+.5*i)])
+ const colors=[dark,orange,gold,white,light]
+ for(let i=1;i<profile.length;i++){
+  const a=profile[i-1],b=profile[i]
+  half([a,b],colors[i-1]||(i>20?orange:white))
+  // Boxed split rail closes the cut edge, clear of the opposite half.
+  for(const s of both){
+   const edge=([z,r])=>[sign*.035,s*(r-.033),z]
+   R(edge(a),edge(b),.035,steel,8)
+  }
+ }
+ half([[70.4,0],...profile.slice(0,-1).reverse().map(([z,r])=>[z,r-.065]),[53,2.6]],'95836b')
+ for(const i of [1,3,4,6,8,10,12,14,16]){
+  const [z,r]=profile[i]
+  half([[z,r-.06],[z,r-.16],[z+.076,r-.16],[z+.076,r-.06]],light)
+ }
+ for(let i=1;i<8;i++)group([0,0,0],start+i*pi/8,()=>{
+  for(let k=6;k<=18;k++){
+   const at=([z,r])=>[r-.09,0,z]
+   R(at(profile[k-1]),at(profile[k]),.033,light,6)
+  }
+  B(2.515,0,55.95,.061,.07,5.89,light)
+  if(i%2){
+   B(2.589,0,54.98,.06,.432,.63,light)
+   B(2.62,0,54.98,.02,.345,.51,white)
+  }
+ })
+}
+
+// The water tank supplies the deluge ring. The support posts straddle
+// the exhaust duct and the four launch shoes sit on them at z = 2.
+function stand(){
+ lathe([[-2.24,3.8],[-2.24,10.2],[-1.5,10.2],[-1.5,3.8],[-2.24,3.8]],steel,16,pi/16)
+ lathe([[-1.69,10.21],[-1.52,10.21],[-1.52,10.14]],gold,16,pi/16)
+ lathe([[-2.4,3.65],[-2.4,4.1],[-2.22,4.1],[-2.22,3.65],[-2.4,3.65]],orange,32)
+ repeat(4,()=>{
+  B(4.72,0,-5,1.27,1.27,5.62,steel)
+  B(4.72,0,-.93,1.27,1.31,1.14,steel)
+  R([4.72,0,-.55],[2.85,0,1.75],.4,steel,8)
+  B(2.81,0,1.86,.59,1.03,.28,gold)
+  B(4.72,0,-.35,1.35,1.35,.31,orange)
+  for(const s of both)R([4.72,s*.46,-.24],[2.79,s*.38,1.79],.112,light,8)
+ },pi/4)
+ repeat(8,()=>{
+  B(8,0,-5,.84,.84,5.62,steel)
+  B(8,0,-7.4,1.62,1.62,.71,light)
+  R([8,0,-6.94],[5.66,5.66,-2.2],.11,dark,8)
+  B(8,0,-1.3,1.18,1.18,.4,dark,.1)
+ },pi/8)
+ repeat(16,()=>{
+  C(9.35,-1.86,-1,.045,1,gold,6)
+  R([9.35,-1.86,-.52],[9.35,1.86,-.52],.05,gold,6)
+ })
+ // Raised dual-sided flame deflector under the deck.
+ for(const s of both)for(let i=0;i<8;i++)
+  B(s*(.32+i*.64),0,-6.68-i*.15,.65,5.9,2.41-.3*i,dark)
+}
+
+function truss(side,h,n,beam,tint){
+ repeat(4,()=>{
+  const r=side/2
+  B(r,-r,h*n/2,beam,beam,h*n,tint)
+  for(let i=0;i<n;i++){
+   const z=i*h
+   B(r,0,z+h-.5*beam,beam,side,beam,tint)
+   R([r,-r,z],[r,r,z+h],.34*beam,tint,6)
+   R([r,r,z],[r,-r,z+h],.34*beam,tint,6)
+  }
+ })
+}
+function tower(){
+ group([9.4,9.4,-8],pi/4,()=>{
+  truss(5.4,5.6,12,.38,steel)
+  B(1,0,33.6,2.91,3.31,67.2,'344250')
+  for(let i=0;i<12;i++){
+   const z=5.6*(i+1)
+   B(0,0,z,6.35,6.35,.3,i%3?steel:orange)
+   repeat(4,()=>{
+    B(3,0,z+1,.08,6,.08,gold)
+    for(let j=-3;j<3;j+=2)B(3,j,z+.5,.08,.08,1,gold)
+   })
+   if(i%4===0){
+    B(.35,0,z-1.31,4.81,6.2,2.49,light)
+    B(.35,0,z-.91,4.88,6.25,.87,blue)
+   }
+  }
+  for(let i=0;i<5;i++)C(-1.23,i-.5*4,33.6,.28,67.2,i===2?orange:light,8)
+  // Access arms in the released position, clear of the vehicle envelope.
+  for(const z of [11.2,33.6,56,67.2]){
+   B(-5.65,0,z,6.08,2.89,.43,orange)
+   for(const s of both){
+    R([-2.7,1.35*s,z-4],[-8.35,1.35*s,z],.17,steel,8)
+    B(-5.65,1.35*s,z+1.29,6.04,.13,.13,gold)
+    for(let j=0;j<=6;j++)B(-2.65-j,1.35*s,z+.64,.11,.11,1.28,gold)
+   }
+   B(-7.49,0,z+.9,2.22,2.34,1.61,light)
+   B(-7.49,0,z+1.29,2.24,2.36,.42,blue)
+  }
+  B(0,0,68.91,4.01,4.01,3.42,light)
+  B(0,0,70.59,4.36,4.36,.34,orange)
+  C(0,0,75.7,.12,10.2,steel,8)
+  C(0,0,80.84,.23,.27,orange,8)
+ })
+ group([-52,24,-8],0,()=>{
+  truss(6,5,7,.29,light)
+  C(0,0,18,.71,36,steel)
+  lathe([[34,.71],[35,4.93],[38,7.25],[44,7.25],[45,5.82],[46,1.21],[46,0]],white,32)
+  lathe([[41,7.27],[43,7.27]],orange,32)
+ })
+ R([-52,24,-6],[-52,0,-6],.72,steel)
+ R([-52,0,-6],[-6.2,0,-6],.72,steel)
+ R([-6.2,0,-6],[-3.81,0,-2.33],.52,steel)
+ for(let i=0;i<10;i++)B(-52+5*i,0,-6.83,1.01,2.04,2.33,light)
+ for(let i=1;i<=4;i++)B(-52,5*i,-6.83,2.04,1.01,2.33,light)
+}
+
+function range(){
+ // A reclaimed coastal range, with a rock revetment and delivery quay.
+ C(0,0,-9,180,2,'536357',64)
+ ring([[-10.5,186],[-8,180],[-7.44,180],[-7.44,177],[-8,177]],'85847e')
+ ring([[-7.7,180.03],[-7.51,180.03]],white)
+ B(0,174,-9,54,29,2.26,'898c8b')
+ B(0,171,-7.83,14.94,18,.084,'464d51')
+ B(0,188,-8,54,1,1,light)
+ for(let j=-3;j<=3;j++)B(8*j,189,-9,1.66,1.23,2.31,dark)
+ for(const x of [9,22]){
+  B(x,169,1,.81,.81,17.95,orange)
+  B(x,181,1,.81,.81,17.95,orange)
+  B(x,174,10.1,1.29,21,1.22,orange)
+  R([x,169,6],[x,174,10],.32,orange)
+  R([x,181,6],[x,176,10],.32,orange)
+ }
+ for(const y of [169,181])B(15.5,y,9.4,13,.6,1,orange)
+ for(const s of both)for(let i=0;i<5;i++)
+  B(17*s,164+4*i,-6.36,10,3.09,3.03,i%2?blue:copper)
+ C(0,0,-7.975,56,.05,'8a8b82',48)
+ C(0,0,-7.9,21,.22,'6a6e6b',32)
+ for(const r of [23,48])ring([[-7.943,r+.54],[-7.943,r]],white)
+ B(0,0,-7.955,15,339,.09,'464d51')
+ B(0,92,-7.94,260,12,.12,'464d51')
+ for(let i=0;i<20;i++)B(-.05,-161+i*16,-7.89,.25,6,.041,white)
+ for(const s of both){
+  B(s*7.24,0,-7.89,.26,337,.041,white)
+  B(0,92+s*5.72,-7.84,257,.29,.081,white)
+  group([s*92,92,-8],0,()=>{
+   B(0,0,.05,66,65,.1,'909594')
+   for(let j=0;j<3;j++)group([j*16-16,-17,0],0,()=>{
+    const h=j===2?11:16
+    C(0,0,.5,6.8,1,steel,20)
+    C(0,0,h/2+.8,6,h,white,20,.73)
+    C(0,0,h-1.6,6.04,.67,orange,20)
+    C(0,0,h+.8,.72,.67,steel)
+    R([0,0,h+.8],[0,7,h+.8],.23,light)
+    C(0,7,(h+.8)/2,.23,h+.8,light)
+   })
+   B(2,19,5,42,17,10,light)
+   B(2,19,8,42.1,17.1,1.28,dark)
+   B(2,19,10,43,18,.61,white)
+   B(0,19,11,11,7,2,steel)
+  })
+ }
+ stand()
+ tower()
+}
+
+// Wrap the mission mark and flight serial around the painted barrels.
+function stencil(parent,angle,z,r,w,h,serial){
+ const sheet=document.createElement('canvas')
+ sheet.width=256;sheet.height=Math.round(256*h/w)
+ const ctx=sheet.getContext('2d')
+ ctx.textAlign='center';ctx.textBaseline='middle'
+ ctx.fillStyle='#132b3c'
+ if(serial){
+  ctx.font='bold 188px Arial'
+  ctx.fillText('01',128,130)
+  ctx.fillRect(17,211,222,8)
+  ctx.font='bold 28px Arial'
+  ctx.fillText('L U N A R',128,250)
+  ctx.fillStyle='#e3511f'
+  for(let i=0;i<5;i++)ctx.fillRect(18+45*i,284,40,21)
+ }else{
+  ctx.translate(128,140)
+  ctx.scale(10,10);ctx.translate(-12,-12)
+  ctx.lineWidth=1.65;ctx.strokeStyle='#ee5420';ctx.lineJoin='round'
+  ctx.stroke(new Path2D('M2 17L12 2l10 15-4 4H6l-4-4Zm5 0 5-8 5 8H7Z M2 17h5m10 0h5'))
+  ctx.resetTransform()
+  ctx.translate(128,(sheet.height+272)/2)
+  ctx.rotate(-pi/2)
+  ctx.font='900 166px Arial'
+  for(let i=0;i<5;i++)ctx.fillText('LUNAR'[i],(i-2)*(sheet.height-300)/5,5)
+ }
+ const map=new T.CanvasTexture(sheet)
+ map.colorSpace=T.SRGBColorSpace
+ const ink=new T.MeshStandardMaterial({map,alphaTest:.35,roughness:.65})
+ const strip=new T.CylinderGeometry(r+.005,r+.005,h,24,1,true,-w/(2*r),w/r)
+ for(const a of [angle,angle+pi]){
+  const decal=new T.Mesh(strip,ink)
+  decal.rotation.set(pi/2,0,a,'ZXY');decal.position.z=z
+  decal.receiveShadow=true;parent.add(decal)
+ }
+}
+
+// Expand the envelope as ambient pressure falls. Every nozzle has its
+// own hot core. Shock bands fade as the exhaust becomes underexpanded.
+export function jets(parent,nozzles,z,r,length,cool,cutoff=z+5.48){
+ const uniforms={radius:{value:r},span:{value:length},air:{value:0},clock:{value:0},floorZ:{value:0},
+  core:{value:new T.Vector3(...(cool?[2,4,8]:[6,4.6,2.8]))},
+  edge:{value:new T.Vector3(...(cool?[.13,.32,1.25]:[2.8,.33,.021]))}}
+ const material=new T.ShaderMaterial({uniforms,transparent:true,depthWrite:false,
+  blending:T.AdditiveBlending,side:T.DoubleSide,forceSinglePass:true,
+  vertexShader:`uniform float radius,span,air,clock;
+  varying float d,depth,front;
+  varying vec2 radial;
+  void main(){
+   d=1.-uv.y; radial=position.xz;
+   float wave=sin(48.*d-clock*.73);
+   float spread=mix(7.7,.8,air);
+   float r=radius*(.96+d*spread+air*.075*wave+.19*d*sin(clock+14.*d+radial.x*7.));
+   depth=d*span;
+   vec4 eye=modelViewMatrix*instanceMatrix*vec4(r*radial,-depth,1.);
+   vec3 rim=normalize(normalMatrix*vec3(radial,spread*radius/span));
+   front=dot(rim,normalize(eye.xyz));
+   gl_Position=projectionMatrix*eye;
+  }`,
+  fragmentShader:`uniform float air,clock,floorZ;
+  uniform vec3 core,edge;
+  varying float d,depth,front;
+  varying vec2 radial;
+  void main(){
+   if(depth>floorZ)discard;
+   float shear=.9+(.035+.09*air)*sin(141.*d-clock*2.2+radial.y*14.+sin(radial.x*21.+d*32.));
+   float center=abs(front);
+   float hot=exp(-d*mix(8.,4.,air))*(.57+.43*center);
+   float shock=air*.32*pow(abs(cos(26.*d+.08*clock)),6.);
+   vec3 c=mix(edge,core,hot+shock);
+   float a=smoothstep(.02,.94,center)*pow(max(0.,1.-d),1.9)*mix(.39,1.,air)*shear;
+   gl_FragColor=vec4(c,a);
+   #include <tonemapping_fragment>
+   #include <colorspace_fragment>
+  }`})
+ const mesh=new T.InstancedMesh(new T.CylinderGeometry(1,1,1,20,40,true),material,nozzles.length)
+ nozzles.forEach(([x,y],i)=>mesh.setMatrixAt(i,new T.Matrix4().makeTranslation(x,y,z)))
+ mesh.frustumCulled=false
+ parent.add(mesh)
+ return (lit,air,time,height)=>{
+  mesh.visible=lit
+  uniforms.clock.value=19*time%(200*pi)
+  uniforms.air.value=Math.sqrt(clamp(air))
+  uniforms.floorZ.value=height+cutoff
+ }
+}
+
+// Steam from the water deluge rolls down both sides of the deflector.
+// Billboard centres are evaluated from release time, even on a QA seek.
+function deluge(pad){
+ const time={value:0}
+ const material=new T.ShaderMaterial({uniforms:{time},transparent:true,depthWrite:false,
+  vertexShader:`uniform float time;
+  varying vec2 p;
+  varying float fade,heat,angle;
+  float random(float i){return fract(sin(i)*4727.3);}
+  void main(){
+   float i=float(gl_InstanceID);
+   float age=max(0.,time-i*.055),side=2.*mod(i,2.)-1.;
+   float a=random(i+1.),b=random(i+17.);
+   vec3 at=vec3(side*(1.+age*(6.+10.*a)),(b-.5)*11.*age,-5.8+age*(2.+4.*random(i+45.)));
+   vec4 eye=modelViewMatrix*vec4(at,1.);
+   p=uv*2.-1.;
+   fade=smoothstep(.0,.22,age)*(1.-smoothstep(2.,6.,age))*(1.-smoothstep(2.,5.,i*.055));
+   angle=6.28*a+age*.4;
+   heat=exp(-age*1.65)*(1.-smoothstep(1.,4.,time));
+   eye.xy+=position.xy*(4.+age*(7.+b*4.));
+   gl_Position=projectionMatrix*eye;
+  }`,
+  fragmentShader:`varying vec2 p;
+  varying float fade,heat,angle;
+  float hash(vec2 q){vec3 r=fract(q.xyx*.1031);r+=dot(r,r.yzx+33.33);return fract((r.x+r.y)*r.z);}
+  float noise(vec2 v){
+   vec2 q=floor(v),d=fract(v);d=d*d*(3.-2.*d);
+   return mix(mix(hash(q),hash(q+vec2(1,0)),d.x),mix(hash(q+vec2(0,1)),hash(q+1.),d.x),d.y);
+  }
+  void main(){
+   vec2 q=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*p;
+   float n=.53*noise(q*3.)+.31*noise(q*8.)+.16*noise(q*19.);
+   float a=1.-smoothstep(.09,.95,length(p)+.41*(n-.5));
+   vec3 c=vec3(.56,.57,.59)*(.57+.68*n+.39*p.y)+heat*vec3(2.4,.58,.09);
+   gl_FragColor=vec4(c,a*fade*.83);
+   #include <tonemapping_fragment>
+   #include <colorspace_fragment>
+  }`})
+ const steam=new T.InstancedMesh(new T.PlaneGeometry(),material,90)
+ steam.frustumCulled=false
+ pad.add(steam)
+ return t=>{time.value=t;steam.visible=t>0&&t<11}
+}
+
+export function launcher(){
+ const root=new T.Group()
+ const paint=new T.MeshStandardMaterial({vertexColors:true,roughness:.64,metalness:.12})
+ const piece=fn=>{
+  const body=new T.Mesh(pack(fn),paint)
+  body.castShadow=body.receiveShadow=true
+  return body
+ }
+ const pad=piece(range),first=piece(booster),upper=piece(second)
+ const halves=both.map(s=>piece(()=>fairing(s)))
+ root.add(first,upper,...halves)
+ stencil(first,0,17.03,2.5,2.48,10.72,false)
+ stencil(upper,0,47.16,2.5,2.73,4.18,true)
+ const lowerFire=jets(first,engines,0,.69,43,false)
+ const upperFire=jets(upper,[[0,0]],exit,1.5,30,true)
+ const steam=deluge(pad)
+ const glow=new T.PointLight(0xff8134,0,21)
+ glow.position.z=-1.3;first.add(glow)
+ function fire(stage,air,time,height){
+  lowerFire(stage===1,air,time,height)
+  upperFire(stage===2,air,time,height)
+  glow.intensity=stage===1?125+12*Math.sin(53*time):0
+  steam(time)
+ }
+ fire(0,1,-1,0)
+ return {root,pad,first,upper,halves,fire}
+}

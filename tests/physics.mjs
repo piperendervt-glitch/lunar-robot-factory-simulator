@@ -1,12 +1,84 @@
 // Hand-calculated reference values for the world layer. Each expected number is derived in the comment.
 import assert from 'node:assert/strict'
 import * as P from '../src/physics.mjs'
+import {PLANT} from '../src/power.mjs'
+import {PRELUDE,flightFrame} from '../src/opening.mjs'
 import {HATCH_AREA,hatchView,hatchBeam,noseDepth} from '../src/hatch.mjs'
 import {coverage,envelope,plumeSeconds} from '../src/deposition.mjs'
 import {mirrorBeam,sunFactor,thermalSight} from '../src/solar.mjs'
 let n=0
 const close=(got,want,tol,title)=>{assert.ok(Math.abs(got-want)<=tol,title+': got '+got+', want '+want+' ± '+tol);console.log('PASS '+(++n)+'  '+title+'  ('+(+got.toPrecision(5))+')')}
 const deg=Math.PI/180
+{
+ // Δv = 9.80665 Isp ln(m0/m1). ln 2 = .693147, ln 1.5 = .405465, ln 4 = 1.386294.
+ close(P.rocketDV(300,2000,1000),2039.24,.01,'2:1, 300 s')
+ close(P.rocketDV(350,1500,1000),1391.69,.01,'3:2, 350 s')
+ close(P.rocketDV(450,4000,1000),6117.71,.01,'4:1, 450 s')
+ const f=P.mission(PLANT.lander),ship=P.ROCKET
+ const at=t=>P.flightState(f,t)
+ // 446500 + 94000 + 1600 + 9850 kg. Initial ground-relative velocity is zero.
+ close(f.m,551950,.001,'gross launch mass')
+ close(at(0).speed,0,1e-7,'pad co-rotates with Earth')
+ // At 13.35 km, rho = 1.225 exp(-13.35/8.5) = .255.
+ // q = .5 × .255 × (404² + (785 - 466)²) ≈ 33.8 kPa.
+ // With about 7.4 m/s² average acceleration, 515 m/s takes about 70 s.
+ close(f.maxq.t,70,8,'maximum q time, s')
+ close(f.maxq.q,33800,2500,'maximum dynamic pressure, Pa')
+ close(at(f.second).firstGap-2.8,5.2,.001,'upper bell clear after 4 s at 2 m/s')
+ assert.ok(at(f.fairing).altitude>100000&&at(f.fairing).q<50)
+ assert.equal(at(f.separation).engine,0)
+ assert.equal(at(f.second).engine,2)
+ // r = 6371 + 188 km. sqrt(398600.44 / 6559) = 7.7956 km/s.
+ close(at(f.park.t).altitude,188000,1000,'parking altitude')
+ close(f.park.u,0,.01,'parking radial speed')
+ close(f.park.v,7795.6,1,'circular speed at 188 km')
+ // 315 g0 ln(551950/133950) + 450 g0 (ln(105450/98085) + ln(96485/38501)).
+ close(f.dv.ascent,8748,1,'ascent with hardware discarded between burns')
+ // 450 g0 ln(38501/18821) = 3158.4. Independent impulsive check,
+ // sqrt(398600.44 × (2/6559 - 1/255000)) - 7.7956 = 3.158 km/s.
+ close(f.dv.tli,3158,2,'finite prograde TLI')
+ close(f.end.m-ship.upper.dry-ship.payload,1971,5,'remaining upper stage propellant')
+ for(const t of [f.tli,f.tli+35,f.end.t-.1]){
+  const s=at(t),i=f.trace.find(v=>v.t>=t)
+  close(Math.sin(s.axis-s.theta-Math.PI/2),-i.u/Math.hypot(i.u,i.v),.0001,'TLI follows radial speed')
+  assert.ok(Math.cos(s.axis-s.theta-Math.PI/2)>.999,'TLI points prograde')
+ }
+ // At the Moon's sphere, r ≈ 333,000 km and e ≈ .974. E ≈ 1.89.
+ // sqrt(255000³/398600) (E - e sin E) ≈ 197 ks. Hyperbolic leg
+ // about 66,000 km / 1.22 km/s ≈ 54 ks. Include the coast and landing.
+ close(f.patch.t-f.end.t,197000,1800,'elliptic transfer time')
+ close(f.loi-f.patch.t,54000,1800,'hyperbolic approach time')
+ close(f.touchdown,PLANT.flight,3600,'launch through touchdown within an hour of three days')
+ // The two conics must meet in both position and velocity (moving Moon).
+ const step=.01,t=f.patch.t,a=at(t-step),b=at(t),c=at(t+step)
+ for(let i=0;i<2;i++)close((a.earth[i]+c.earth[i]-2*b.earth[i])/step,0,.02,'continuous at sphere crossing')
+ // sqrt(4902.8/1837.4) = 1.634 km/s. 2533 - 1634 = 899 m/s
+ // plus about 9 m/s for radial steering during capture.
+ close(at(f.orbit).speed,1634,1,'100 km lunar orbit')
+ close(f.captureBurn.dv,908,2,'capture impulse')
+ // 4200 exp(1823.2/(325 g0)) exp(927.9/(342 g0)) ≈ 9814 kg.
+ close(f.captureBurn.mass,9814,3,'required wet mass before capture')
+ assert.ok(f.captureBurn.mass<ship.payload&&f.captureBurn.mass>PLANT.lander)
+ for(const burn of [f.captureBurn,f.doi])assert.ok(burn.peak<=ship.main.thrust)
+ for(const burn of [f.descent,f.vertical])assert.ok(burn.peak<=ship.belly.thrust)
+ const last=at(f.handoff),touch=flightFrame(PRELUDE,3.85)
+ // h = 8.6(1 - t/3.85)², initial speed 17.2/3.85 = 4.468 m/s.
+ close(last.altitude,8.6,1e-6,'height at handoff')
+ close(last.speed,4.468,.001,'vertical speed at handoff')
+ close(Math.sin(last.axis-last.theta-Math.PI/2),0,.00001,'level attitude')
+ close(Math.sin(last.theta-f.moonAngle(f.handoff)-Math.PI-P.MOON.lon),0,1e-8,'landing longitude')
+ close(touch.altitude+touch.speed,0,0,'touchdown at rest')
+ let previous=-Infinity
+ for(let i=0;i<=PRELUDE*10;i++){
+  const s=flightFrame(i/10)
+  assert.ok(s.time>previous&&s.altitude>=0&&Number.isFinite(s.speed))
+  previous=s.time
+ }
+ const view=flightFrame(61)
+ flightFrame(10)
+ assert.deepEqual(flightFrame(61),view)
+ assert.deepEqual(P.mission(PLANT.lander).trace,f.trace)
+}
 // Sky. Start is defined as 12° morning Sun, in the east. A quarter synodic period later it is past noon.
 let s=P.sky(0)
 close(s.el/deg,12,1e-9,'start elevation 12 deg');assert.ok(s.x>0.97,'morning Sun is in the east')

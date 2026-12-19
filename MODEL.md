@@ -8,7 +8,7 @@ This is still a game. A good score is no evidence that an engineering design wor
 
 ## One clock
 
-After the nine-second opening film, `w.t` is elapsed time in seconds on a 30 Hz grid. At 1× a real second advances everything by one second. The Sun, Earth, heat, electricity, factory, cargo and moving bodies all use this time. The display offers 1×, 10×, 100×, 1,000× and 10,000× and pause. A multiplier only requests a number of ticks from `advanceTicks`. Save format 11 records the world and any unfinished integration interval. The game ignores older saves and resumes at 1×.
+After the 85-second opening, `w.t` is elapsed time in seconds on a 30 Hz grid. At 1× a real second advances everything by one second. The Sun, Earth, heat, electricity, factory, cargo and moving bodies all use this time. The display offers 1×, 10×, 100×, 1,000× and 10,000× and pause. A multiplier only requests a number of ticks from `advanceTicks`. Save format 11 records the world and any unfinished integration interval. The game ignores older saves and resumes at 1×.
 
 | Work | Basis | World time at rated power |
 |---|---|---|
@@ -66,7 +66,62 @@ The HUD quotes the selected job at rated power before commitment. During work it
 | Credits | 0.55 Cr per delivered kWh, 1.7 Cr per kWh of compute, 3.5 Cr/s per habitat, 0.24 Cr/s data contract. | All prices. |
 | Tutorial | | The three assembly stages, film, mirror and heat store are available before the first rover. Other modules and supply orders unlock afterward. |
 
-The scripted parts are the landing film, the last seconds of a cargo flight, the tutorial lock and the prices.
+The camera cuts, deployment sequence, last seconds of a cargo flight, tutorial lock and prices are scripted.
+
+## LR–01 from the ocean range to Tranquility
+
+Only a new game or Restart runs the opening. The player can skip it at any point. The trajectory is computed once on demand in `physics.mjs`. The edit in `opening.mjs` maps 76 s of `u.launch` to mission time. The last 9 s retain the original `u.intro` clock. Neither advances or saves the surface simulation. Mission elapsed time starts at liftoff. The HUD shows its derivative with respect to film time. Speeds are relative to the rotating surface until fairing jettison and during powered descent, otherwise inertial about the named body. The reference changes from Earth to Moon at the sphere crossing.
+
+| Film time, s | Physical event or interval |
+|---|---|
+| 0–8.5 | T−3.5 s through T+10 s, hold, ignition, liftoff |
+| 8.5–19.5 | Gravity turn and maximum q, first cutoff at 166.61 s |
+| 19.5–26.5 | Coast 1 s, separate, clear the booster for 4 s, start the upper engine and burn 26 s |
+| 26.5–34 | Split the shell at 104.75 km, reach a 187.69 km circular orbit at 402.32 s |
+| 34–42.5 | Coast 3,100 s, restart for 69.48 s prograde |
+| 42.5–46.5 | End thrust, release the lander after 2 s, retreat for 26 s |
+| 46.5–59 | Look back at Earth, then ahead to the Moon. Transfer from TLI cutoff to perilune takes 251,190 s |
+| 59–66 | Lunar insertion for 112.47 s, then 1,977 s on the 100 km orbit |
+| 66–69.5 | Retrofire for 2.43 s, coast 3,412 s to the 15 km low point |
+| 69.5–76 | Brake for 360 s, including the last 10 s at 4× |
+| 76–85 | Vertical descent for 3.85 s, gear and factory deployment at 1× |
+
+Elapsed time at contact is 260,629 s, 0.55% longer than the assumed 259,200 s supply service. A cubic ramp accelerates the departure view and a quadratic ramp slows the approach. Other shots use constant rates between the time marks in `sequence`. The QA build with `?manual` accepts `lab.launch(seconds)` for the flight and `lab.render(seconds)` for the existing landing.
+
+### Vehicle and propellant
+
+The design is a hypothetical expendable, 70.5 m tall and 5 m in diameter under a 5.2 m shell. The following are design allowances. Specific impulses are representative classroom values for these propellant classes, constant within each burn. See Sutton & Biblarz, *Rocket Propulsion Elements*, for the ideal rocket equation and liquid propulsion background. There is no flight article or measured engine curve. Use standard gravity 9.80665 m/s², mass flow F/(g₀ Isp) and Δv = g₀ Isp ln(m₀/m₁). Separate dry hardware between burns without crediting it as exhaust.
+
+| Hardware | Retained or dry kg | Expendable kg | Isp s | Rated thrust kN |
+|---|---:|---:|---:|---:|
+| Seven-engine kerosene / oxygen booster | 28,500 | 418,000 | 315 effective | 7,750 total |
+| Restartable hydrogen / oxygen stage including adapter | 7,000 | 87,000 | 450 | 1,250 |
+| Two shell halves | 1,600 | 0 | — | — |
+| Lander including factory | 4,200 at contact | 5,650 at launch | 342 axial, 325 belly | 110 axial, 4 × 18 belly |
+
+| Budget item | Working mass before → after, kg | Δv used, m/s |
+|---|---:|---:|
+| Booster | 551,950 → 133,950 | 4,374.1 |
+| Upper with shell | 105,450 → 98,085 | 319.5 |
+| Upper to parking orbit | 96,485 → 38,501 | 4,054.2 |
+| TLI | 38,501 → 18,821 | 3,158.5 |
+| Lunar capture | 9,813.8 → 7,485.2 | 908.4 |
+| Lower perilune | 7,485.2 → 7,441.9 | 19.5 |
+| Braking and vertical landing | 7,441.9 → 4,200 | 1,812.5 + 10.7 |
+
+The integrated ascent consumes 8,747.9 m/s of ideal impulse per unit instantaneous mass. Rotation provides 464.58 m/s eastward at launch. Gravity, drag and steering are included in the integration. Total main propulsion demand is 14,657.5 m/s. The upper stage retains 1,970.8 kg, equivalent to a further 488.1 m/s before release. This reserve leaves with the stage. No landing credit is taken for it.
+
+The touchdown manifest below already uses every kilogram. Working backwards, 4,200 exp[1,823.2/(325 g₀) + 927.9/(342 g₀)] = 9,813.8 kg before lunar capture. Thus a 4,200 kg **wet** limit would leave only 1,797.5 kg at contact, 2,402.5 kg short of the manifest. Carry 5,613.8 kg of usable storable bipropellant **in addition** to the manifest, plus 36.2 kg allocated to cruise attitude control and trim before capture. The nominal flight assumes this allocation is spent. Attitude jets use opposed pairs, with no net translation in the trajectory. Later fine pointing uses engine control and electrically driven wheels. At an assumed bulk density of 1,150 kg/m³ the load occupies about 4.91 m³. Assume internal tanks inside the 4.27 m long rear barrel (gross envelope about 29 m³), with tank and engine hardware charged to the existing propulsion line. Internal packaging, margins, slosh, boil-off, the roughly six-g peak booster load and structural qualification remain unverified. No new hardware or extra fuel enters the surface inventory.
+
+Launch support and the water deluge use the range grid and water tower. Stage batteries run avionics, valves and latches. The lander uses its own 10 kWe unit, started after release, with its 20 kWh battery for startup. Loads in transit are assumed below generation with the battery recharged on arrival. Only the surface bus is simulated in detail. The same folded ship, rover, starter frame and two builders ride the aft shoulder clamp inside the shell. Small dedicated separation motors are charged to the discarded stages' inert mass allowance. Assume 2 m/s booster retreat and 1.2 m/s upper-stage retreat. The shell halves eject at 5 m/s outwards and 5 m/s forward to clear the shoulder. The local gap model includes the continuing stage acceleration at release, ignores recoil of order 0.08 m/s and stops following hardware after it leaves the camera. No debris or disposal orbit is predicted.
+
+### Trajectory and rendering limits
+
+* Rounded two-body constants follow the conventional planetary data in orbital mechanics texts such as Curtis, *Orbital Mechanics for Engineering Students*. Earth GM = 3.9860044 × 10¹⁴ m³/s², mean radius 6,371 km, spin 7.292115 × 10⁻⁵ rad/s. Moon GM = 4.9028 × 10¹² m³/s², mean radius 1,737.4 km and circular separation 384,400 km. Retain the existing local 1.624 m/s² for the final metres. Use the sea-level density of the U.S. Standard Atmosphere 1976 with a single assumed 8.5 km scale height. All values are offline textbook approximations.
+* In equatorial polar coordinates integrate radial and tangential speeds with an explicit midpoint step ≤0.25 s. Include central gravity, rotating air and drag opposite the relative velocity, magnitude ½ρv² × 0.35 × π(2.6 m)². Hold vertical for 12 s, apply a 10 s sine steering bias peaking at 2.74947° towards the east relative to the airflow direction, then follow the gravity turn. Peak q is 33.77 kPa at 69.75 s, 13.35 km. After staging, ramp pitch linearly from the relative flight angle towards −10° over 255 s, cutting off at circular speed. The steering bias was solved for zero radial speed at cutoff. No lift, winds, Mach-dependent drag or range safety model.
+* The upper stage follows inertial velocity during TLI. Bisect burn duration for the specific energy −GM/(2a) with a = 255,000 km. Propagate with Kepler's equation. At the Laplace sphere D(μₘ/μₑ)⁰·⁴ ≈ 66,183 km subtract the moving Moon's position and velocity. Solve the crossing geometry for h² = rₚ(2μₘ + rₚv∞²) at rₚ = 1,837.4 km, then propagate the incoming hyperbola. Position and velocity agree across the patch. The orbit is planar and targets the landing longitude. It neglects 0.674° latitude, plane changes, solar perturbations and navigation errors.
+* Capture and descent-orbit injection use 8 m/s² tangential braking plus the radial component μ/r² − v²/r needed at constant radius. Coast half an ellipse to 15 km. The belly engines then follow a guided trajectory. With x = t/360, height loss D to the handoff and B = 360 × 4.46753 m, set r = r₀ − (5D−B)x⁴ + (4D−B)x⁵. Multiply the initial surface-relative angular rate by 1 − (8x−x⁸)/7. Differentiate these functions to get thrust components r″ + μ/r² − rθ′² and rθ″ + 2r′θ′. Their direction gives pitch and their magnitude determines the fuel needed by backward integration at ≤0.1 s. Peak axial and combined belly demands are about 81.0 and 39.9 kN. At 8.6 m, horizontal speed relative to the site vanishes, the deck is level and downward speed is 4.468 m/s. The final h = 8.6(1−t/3.85)² brakes to rest.
+* Planet sizes follow the camera rays and distances. Geography, the 4 km cloud layer, atmospheric scattering, star field and crater relief are procedural illustrations. Fixed stars are enhanced in the space shots. The Sun is fixed in the orbital plane for the flight, oriented for the existing 12° morning at touchdown. Camera cuts reverse the view from receding Earth to approaching Moon. The final close view uses the game's local terrain. Exhaust expansion follows ambient density qualitatively. No external sound is played in vacuum.
 
 ## Early power equipment
 
@@ -216,8 +271,11 @@ Related research on electrical connections in robotic lattice assembly is availa
 
 ## 日本語
 
-0.10 は「世界シミュレーション先行」で作り直しています。`src/physics.mjs` が月面という場所（太陽と地球の位置、地表温度、車輪とレゴリスの力学、基礎と継手の荷重、焼結・脱ガス・射出のエネルギー）を SI 単位で計算し、`src/sim.mjs` のゲームルールはその結果を使います。`src/view.mjs` は状態を描くだけです。
+0.10 は「世界シミュレーション先行」で作り直しています。`src/physics.mjs` が地球からの飛行、太陽と地球の位置、地表温度、車輪とレゴリスの力学、基礎と継手の荷重、焼結・脱ガス・射出のエネルギーを SI 単位で計算し、`src/sim.mjs` のゲームルールはその結果を使います。`src/view.mjs` は状態を描くだけです。
 
+- 新規開始時は射点から月面の工場展開まで85秒間を再生します。離床から接地までは約72時間24分です。画面に経過時間、倍率、基準天体、高度、速度を表示します。対地速度には自転を織り込み、軌道上では基準天体に対する慣性速度を表示します。スキップと保存再開では着陸後の世界に直接入ります。
+- 上昇は重力、推力、回転する空気に対する抗力を入れた平面運動です。最大動圧は離床69.75秒後に33.77 kPaです。高度187.69 kmの円軌道から進行方向に再噴射し、月の作用圏で地球中心の楕円と月中心の双曲線をつなぎます。月周回投入と降下軌道への移行は尾部、減速降下と接地は腹部のエンジンが担います。
+- 4,200 kgは工場を含めた接地質量です。月周回投入と降下には計5,613.8 kgの推進剤が別途必要です。打ち上げ時は姿勢制御などの36.2 kgも含め9,850 kgと仮定しました。収納時の外形は同一です。タンク内部の設計と強度は未検証です。上の LR–01 の節に各段の質量、比推力、速度増分と近似条件を記しています。
 - 降下演出の後は時計を一本に統一し、1×では現実の1秒で世界のすべてが1秒進みます。1 mのフレームの焼結は45 MJ ÷ 8 kWで1時間33分45秒、最初の回収車の組立は48 MJ ÷ 3.5 kWで約3時間48分34秒、補給便は3日です。
 - 早送りは最大10,000×です。運動中は30 Hzを保ち、処理が追いつかないときは実効倍率を表示します。静止中は最大60秒の区間ごとに熱収支と電力を中点で評価し、蓄電切れや工程終了などの境界で区切ります。区間の開始値を保存するので、途中で倍率を変えたり再開したりしても同じ時刻の結果は一致します。保存版は11で、旧版を読み込みません。
 - 着陸直後から右上の稲妻ボタンで電力計画を開けます。薄膜は在庫3組で、初期セルにも結合機で展開できます。別のセルには集光鏡（船内1組と焼結材12 kg）と蓄熱ブロック（焼結材120 kg）を設置できます。薄膜と鏡は使い切った後、自由建設で地球に発注できます。

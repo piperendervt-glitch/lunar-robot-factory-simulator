@@ -4,6 +4,7 @@ import {init,step,advanceTicks,quote,route,balance,loads,cell,shoes,request,remo
 import * as P from '../src/physics.mjs'
 import {HATCH_AREA,HINGE,LINER,hatchBeam} from '../src/hatch.mjs'
 import {model} from '../src/assemblies.mjs'
+import {mount,shellRadius} from '../src/launcher.mjs'
 import {Box3,Triangle,Vector3,PlaneGeometry,Mesh,Group,ShaderLib} from 'three'
 import {applyVisibility,bakeVisibility} from '../src/visibility.mjs'
 import {indirectShader} from '../src/surface.mjs'
@@ -20,6 +21,24 @@ await import('./timing.mjs')
 await import('./clock.mjs')
 let n=0
 const ok=(condition,title)=>{assert.ok(condition,title);console.log('PASS '+(++n)+'  '+title)}
+{
+ // With the keel upright, +X on the ship runs up the stack. Allow 22 cm
+ // for skin, ribs and faceting. Bound the octant struts by the inscribed
+ // radius of the adapter's 40-sided bore, excluding the mating taper.
+ const ship=model('lander-closed'),v=new Vector3()
+ let shell=Infinity,adapter=Infinity,deck=Infinity
+ for(const part of ship.meshes){
+  const p=part.geometry.attributes.position
+  for(let i=0;i<p.count;i++){
+   v.fromBufferAttribute(p,i).applyMatrix4(part.matrixWorld)
+   const r=Math.hypot(v.y,v.z-1.61),z=mount.seat+v.x-mount.shoulder
+   if(z<mount.seat-.026)adapter=Math.min(adapter,mount.throat*Math.cos(Math.PI/40)-r)
+   deck=Math.min(deck,z-mount.deck)
+   shell=Math.min(shell,shellRadius(z)-.22-r)
+  }
+ }
+ ok(shell>.36&&adapter>.03&&deck>.499,'stowed lander clears shell ribs, adapter and upper stage deck')
+}
 {
  // A vertical plate sees unobstructed sky but very little ground just above
  // the centre of a large horizontal baffle. Remove the baffle for a control.

@@ -88,11 +88,31 @@ input:invalid{border-color:#ff9278}
 .grid button small{font-size:11px;font-weight:500;display:block;margin-top:3px}
 #stops{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:8px}
 #stops button{min-height:36px;font-size:12px;padding:6px 8px}
-#intro{background:linear-gradient(#010307ee,transparent 16%,transparent 66%,#02050be6 94%);padding:4vh 4vw}
-#intro .brand{position:absolute;left:4vw;top:5vh}#intro .film{position:absolute;bottom:7%;left:5vw;right:5vw}
-#intro h1{font-weight:700;font-size:clamp(24px,3vw,57px);letter-spacing:-.03em;margin:5px 0}
-#intro .cap{letter-spacing:3px}#intro .tagline{margin:2px 0 0;font-size:clamp(13px,1.25vw,22px);color:var(--gold);letter-spacing:.02em}#intro .meter{background:#fff3;height:2px;margin:12px 0}#intro .meter div{background:var(--gold);height:100%}
-#intro .buttons{position:absolute;top:5vh;right:4vw}
+#intro{--inset:clamp(12px,3.4vmin,48px);background:linear-gradient(#010307a6,transparent 16%,transparent 76%,#02050bf2);padding:var(--inset)}
+#intro .brand,#intro .buttons{position:absolute;top:var(--inset)}
+#intro .brand{left:var(--inset)}#intro .buttons{right:var(--inset)}
+#intro .buttons button:not(:hover,:focus-visible){background:#07121cc9;border-color:#def2ff50}
+#intro .film{position:absolute;bottom:var(--inset);left:var(--inset);right:var(--inset);text-shadow:0 1px 5px #000,0 0 12px #000a}
+#intro .spread{align-items:end}
+#intro h1{font-size:clamp(18px,1.8vw,28px);line-height:1.2;margin-top:4px}
+#intro .meter{height:2px;background:#fff4;margin-top:14px}
+#flight{height:100%;background:var(--gold)}
+#telemetry{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:clamp(12px,2vw,40px);text-align:right;white-space:nowrap}
+#telemetry .cap{letter-spacing:1px}
+#telemetry em{letter-spacing:0}
+#telemetry b{display:block;font:700 clamp(15px,1.45vw,24px)/1.2 var(--mono);margin-top:5px}
+@media(max-width:760px),(max-height:540px){
+ #intro .meter{margin-top:8px}
+ #intro .cap{font-size:10px;letter-spacing:.5px}
+ #intro h1{font-size:16px}
+ #telemetry b{font-size:13px;margin-top:2px}
+}
+@media(max-width:650px){
+ #intro .spread{display:grid;gap:12px}
+ #telemetry{gap:4px}
+ #telemetry>div:first-child{text-align:left}
+ #telemetry b{font-size:clamp(12px,3.6vw,15px)}
+}
 #joy{display:none}
 @media(min-width:931px) and (max-height:780px){
  #desk .panel{padding:10px 14px}
