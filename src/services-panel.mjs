@@ -39,7 +39,8 @@ export function servicePanel(w,{D,button,credits,remaining}){
   (g?D('Emergency oxygen is unpaid. Release the craft before repaving.','退避用の酸素補給は無償です。客機の出発後に再舗装できます。'):
    D('Repave at grades up to 20%.','勾配 20% 以下なら再舗装できます。'))+'</p>'
  if(j){
-  const work={lay:D('Laying tiles','舗装'),connect:D('Plugging in','接続'),disconnect:D('Removing the line','ケーブル回収'),reuse:D('Fitting the hose','ホース接続')}
+  const work={lay:D('Laying tiles','舗装'),freightLay:D('Paving cargo pad','補給場の舗装'),berm:D('Building berm','土手工事'),
+   connect:D('Plugging in','接続'),disconnect:D('Removing the line','ケーブル回収'),reuse:D('Fitting the hose','ホース接続')}
   html+='<p class="aqua">'+(j.phase==='print'?D('Sintering tiles','舗装材を焼結中')+'　'+(bus.print?
    remaining(j.joules/(bus.print*1000)):D('No power','電力なし')):
    D('Collector 01 · ','回収車 01・')+work[j.kind]+(j.kind==='lay'?'　'+p.tiles+' / 9':'')+

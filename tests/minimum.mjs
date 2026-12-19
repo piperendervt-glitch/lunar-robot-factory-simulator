@@ -3,14 +3,14 @@
 import assert from 'node:assert/strict'
 import {presets} from '../src/manifest.mjs'
 import {levels} from '../src/realism.mjs'
-import {init,order,advanceTicks,request,target,service,PLANT,parking} from '../src/sim.mjs'
+import {init,order,advanceTicks,request,target,service,PLANT,parking,retry} from '../src/sim.mjs'
 import {configure} from '../src/power.mjs'
 import {balanceRow} from './workflow.mjs'
 
 export function minimum(preset){
  const w=init({...presets.minimum,realism:{preset}}),p=w.port,results=[]
  const record=stage=>results.push(balanceRow(w,stage))
- function until(done,seconds=30000){
+ function until(done,seconds=160000){
   if(!done())advanceTicks(w,30*seconds,undefined,done)
   assert.ok(done(),preset+' timeout '+done+' '+JSON.stringify({t:w.t,rovers:w.rovers,events:w.events}))
  }
@@ -62,19 +62,25 @@ export function minimum(preset){
  action('pave')
  until(()=>p.ready,160000)
  action('lay')
- until(()=>p.paved&&!p.work)
+ until(()=>p.paved&&!p.work||r.stalled,18000)
+ if(r.stalled){retry(w);until(()=>p.paved&&!p.work,18000)}
  assert.ok(w.accounts.paid.parcel&&w.accounts.paid.pad&&w.accounts.paid.oxygen)
  record('paving')
  action('book')
  until(()=>p.guest.arrived,Math.ceil(PLANT.flight))
  record('landing')
  action('connect')
- until(()=>p.guest.connected)
+ until(()=>p.guest.connected||r.stalled,18000)
+ if(r.stalled){
+  // Explicitly shed the extractor for the cable run on a weak bus.
+  configure(w,'extractor',1,'off')
+  retry(w);until(()=>p.guest.connected,18000)
+ }
  // Prioritise the guest over oxygen production. The 20 kWh battery
  // cannot cover the lunar night, so finish the sale after sunrise.
  configure(w,'extractor',0,'all')
  advanceTicks(w,30*86400)
- assert.ok(Math.abs(p.days-1)<1e-6)
+ assert.ok(p.days===0&&p.gb===0&&p.kwh>0&&p.kwh<=24+1e-6)
  record('day 1')
  until(()=>w.oxygen>51,2800000)
  action('sell')

@@ -1,10 +1,62 @@
 import * as T from 'three'
 import {box as B,cyl as C} from './mesh.mjs'
 import {rates} from './power.mjs'
+import {SERVICE} from './services.mjs'
+import {SOIL} from './physics.mjs'
+
+// The carrier lays a flexible mosaic directly on the height field.
+// Retain one geometry per apron, including the partial rows of a job.
+function supplyAprons(scene){
+ const list=[],width=SERVICE.tile*3,h=SERVICE.paving/(width*width*SOIL.rho)
+ function mosaic(){
+  const geometry=new T.PlaneGeometry(width,width,36,36)
+  const material=new T.MeshStandardMaterial({color:0xacb6bd,roughness:.9})
+  const tiles={value:0}
+  material.onBeforeCompile=s=>{
+   s.uniforms.apronTiles=tiles
+   s.vertexShader='varying vec2 surfaceUV;\n'+s.vertexShader.replace('#include <uv_vertex>',
+    '#include <uv_vertex>\nsurfaceUV=uv;')
+   s.fragmentShader='varying vec2 surfaceUV;uniform float apronTiles;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+    #include <color_fragment>
+    vec2 p=surfaceUV*3.,v=floor(p);
+    if(v.y*3.+(v.y==1.?2.-v.x:v.x)>=apronTiles)discard;
+    vec2 seam=abs(fract(p*5.)-.5),edge=abs(fract(p)-.5);
+    float groove=max(seam.x,seam.y),lip=max(edge.x,edge.y);
+    diffuseColor.rgb*=groove>.469?.26:lip>.46?1.35:1.;
+    float radius=length(p-1.5);
+    if(abs(radius-1.27)<.033||lip>.471)diffuseColor.rgb*=vec3(2.5,1.8,1.1);
+   `)
+  }
+  const mesh=new T.Mesh(geometry,material)
+  mesh.receiveShadow=true
+  scene.add(mesh)
+  return {mesh,tiles}
+ }
+ return (w,land,road)=>{
+  const installed=w.aprons||[]
+  while(list.length<installed.length)list.push(mosaic())
+  for(const [i,a] of list.entries()){
+   const p=installed[i],{mesh,tiles}=a
+   mesh.visible=land&&!!p?.tiles
+   if(!mesh.visible)continue
+   tiles.value=p.tiles
+   mesh.material.color.setHex(p.damage?0x525359:0xacb6bd)
+   if(a.pad===p&&a.rev===w.terrain.rev)continue
+   mesh.position.set(p.x,p.y,0)
+   a.pad=p;a.rev=w.terrain.rev
+   const pos=mesh.geometry.attributes.position
+   for(let j=0;j<pos.count;j++)pos.setZ(j,road(p.x+pos.getX(j),p.y+pos.getY(j))+h)
+   pos.needsUpdate=true
+   mesh.geometry.computeVertexNormals()
+   mesh.geometry.computeBoundingSphere()
+  }
+ }
+}
 
 // The visitor's detector, its mast and antenna share the pallet between
 // the two pods. All coordinates here are local to the existing cargo deck.
 export function portView({scene,garage,add,make,group3,label,shipLevel}){
+ const aprons=supplyAprons(scene)
  const visitor=group3(scene)
  make(visitor,()=>{
   B(0,0,.66,1.05,1.18,.12,'35414a',.07)
@@ -38,6 +90,7 @@ export function portView({scene,garage,add,make,group3,label,shipLevel}){
  const pilot=add(coupler,new T.Mesh(new T.SphereGeometry(.047,12,8),new T.MeshBasicMaterial()),0,0,.185)
  let lastLine,lineCount,lineEnd,lineRevision
  function umbilical(w,land,road){
+  aprons(w,land,road)
   const p=w.port,line=p.line,unit=p.receiver==='guest'?p.guest:p.receiver==='own'?p.own:null
   reel.visible=!!w.equipment.cable
   hose.visible=land&&!!line&&line.length>1

@@ -9,7 +9,7 @@ import {Box3,Triangle,Vector3,PlaneGeometry,Mesh,Group,ShaderLib} from 'three'
 import {applyVisibility,bakeVisibility} from '../src/visibility.mjs'
 import {indirectShader} from '../src/surface.mjs'
 import {foundation,grade,salvage,retreat,deckTilt,compaction,terrainNodes} from '../src/sim.mjs'
-import {pressureNodes,excavate} from '../src/terrain.mjs'
+import {STRIDE,pressureNodes,excavate} from '../src/terrain.mjs'
 import {stain,supplyReach} from '../src/deposition.mjs'
 import {compare} from '../validation/compare.mjs'
 import {outlook,restorePower,flights,freight,freightBatch,shippingQuote,roverSlots,deposit} from '../src/sim.mjs'
@@ -25,6 +25,12 @@ await import('./first-supply.mjs')
 await import('./projection.mjs')
 await import('./timing.mjs')
 await import('./clock.mjs')
+await import('./polar.mjs')
+await import('./landing.mjs')
+await import('./reactor.mjs')
+// The six long independent replays run in their own workers while the
+// mechanics tests run here. Await the complete comparison below.
+const campaigns=import('./balance.mjs')
 let n=0
 const ok=(condition,title)=>{assert.ok(condition,title);console.log('PASS '+(++n)+'  '+title)}
 {
@@ -196,14 +202,18 @@ run(y,18000);ok(y.store>5&&y.grid===1,'a second fission unit restores the bus')
 let d=init();d.feed=5000;d.free=true;d.cores=9
 let e=build(d,0,3);build(d,e,0,1,'solar')
 let gain=d.gen-PLANT.firm;ok(Math.abs(gain-6*.3*1.361)<.01,'6 m2 array gives 2.45 kW in full Sun')
-// Noon at 552,806.68 s (formerly 921.34 s), plus the same 10 h offset.
-// Half of the 2,551,443 s period is 1,275,721.5 s (formerly 2,126.2025 s).
+// Polar summer culminates near 2 degrees. Keep the former equatorial
+// reference as an independent laboratory heat-load test.
 const noon=-P.START_HOUR/(2*Math.PI)*P.MOON.synodic
-run(d,noon-d.t+36000);let hot=d.temp
-ok(hot>370&&hot<387&&d.rejection>9.3&&d.rejection<9.45&&d.cool===1,
-   'hot ground near noon leaves about 9.37 kW, with no throttling at zero load')
+run(d,noon-d.t+36000)
+const hot=385
+ok(d.temp>165&&d.temp<171&&d.rejection>13&&d.rejection<13.2&&d.cool===1,
+   'polar summer leaves more radiator margin than a 385 K slab')
 {
- const dawn=P.sky(0),mid=P.sky(0,0),dusk={...dawn,x:-dawn.x}
+ const el=12*Math.PI/180
+ const dawn={x:Math.cos(el),y:0,z:Math.sin(el),vis:1},mid={x:0,y:0,z:1,vis:1},dusk={...dawn,x:-dawn.x}
+ const testP=P.radiator(hot,mid)/1000
+ assert.ok(testP>9.3&&testP<9.45)
  const q=(s,shade=true)=>P.radiator(hot,s,330,{},shade)
  const {lit,shadow}=hatchBeam(dawn.x,dawn.y,dawn.z)
  ok(shadow/lit>.74&&shadow/lit<.79&&q(dawn)-q(dawn,false)>400&&q(dusk)===q(dusk,false),
@@ -215,15 +225,18 @@ ok(hot>370&&hot<387&&d.rejection>9.3&&d.rejection<9.45&&d.cool===1,
  // Apply the same weather to the line, extractor and compute rack.
  const busy=structuredClone(y)
  busy.assembly=true;busy.progress=.5;busy.span=null
- busy.t=d.t;busy.temp=hot;busy.sun=P.sky(busy.t);step(busy)
- ok(busy.cool>.80&&busy.cool<.83&&Math.abs(11.5*busy.cool-busy.rejection)<1e-9&&busy.grid===1&&!rates(busy).compute,
-    'an 11.5 kW loop shares its finite heat rejection and suspends compute even with ample electricity')
+ busy.t=d.t;busy.temp=hot;busy.sun=mid
+ const lab=rates(busy,mid,hot)
+ assert.ok(lab.cool>.80&&lab.cool<.83&&Math.abs(11.5*lab.cool-lab.rejection)<1e-9&&lab.grid===1&&!lab.compute)
+ busy.temp=d.temp;busy.sun=P.sky(busy.t);step(busy)
+ ok(busy.cool===1&&busy.rejection>11.5&&busy.grid===1&&rates(busy).compute===4,
+    'an 11.5 kW loop saturates with high overhead sun, but runs with the polar sun')
  resume(busy,1)
- busy.t=noon+P.MOON.synodic/2;busy.temp=120;busy.sun=P.sky(busy.t);step(busy)
+ busy.t=1500000;busy.span=null;busy.temp=120;busy.sun=P.sky(busy.t);step(busy)
  ok(busy.cool===1&&busy.rejection>13.9&&!rates(busy).compute&&rates(busy).lineKw===3.5,
     'the cold night allows a full assembly line but no paid compute')
 }
-run(d,P.MOON.synodic/2);ok(d.gen===PLANT.firm&&d.temp<130&&d.cool===1&&d.sun.vis===0&&d.rejection>13.9&&d.rejection<14,'lunar night: no solar power, cold ground, full radiator capacity')
+run(d,1540000-d.t);ok(d.gen===PLANT.firm&&d.temp<130&&d.cool===1&&d.sun.vis===0&&d.rejection>13.9&&d.rejection<14,'lunar night: no solar power, cold ground, full radiator capacity')
 ok(d.draw>PLANT.base+.1,'survival heaters draw power in the cold')
 {
  // Check the triangles actually shipped to the renderer. Count only inward
@@ -439,7 +452,7 @@ function resume(w,t){
 // landing strip is too gentle to reach the friction limit with normal payloads.
 function incline(){
  const w=init()
- for(let i=-80;i<=-12;i++)for(let j=-25;j<=25;j++)w.terrain.dz[i+1024*j]=.38*j*.1
+ for(let i=-80;i<=-12;i++)for(let j=-25;j<=25;j++)w.terrain.dz[i+STRIDE*j]=.38*j*.1
  w.terrain.rev++;w.feed=500;w.free=true
  return w
 }
@@ -473,7 +486,7 @@ function incline(){
     'tip and ground strike are deterministic, and the disabled factory stays stopped')
  const eroded=init()
  run(eroded,.5)
- for(let i=-28;i<=-12;i++)for(let j=10;j<=23;j++)eroded.terrain.dz[i+1024*j]=-.38
+ for(let i=-28;i<=-12;i++)for(let j=10;j<=23;j++)eroded.terrain.dz[i+STRIDE*j]=-.38
  eroded.terrain.rev++
  run(eroded,.6)
  ok(!eroded.tip.rest&&eroded.tip.angle>.01&&eroded.tip.nx>0&&eroded.tip.ny>0,
@@ -519,7 +532,7 @@ function incline(){
  const tracks=Array.from(pressureNodes(trail)),[x,y]=tracks[0],rev=trail.terrain.trackRev
  assert.deepEqual(Array.from(pressureNodes(JSON.parse(JSON.stringify(trail)))),tracks)
  excavate(trail,{x,y},.1,.08)
- ok(tracks.every(([a,b,p])=>trail.terrain.pressure[Math.round(10*a)+1024*Math.round(10*b)]===p||a===x&&b===y)
+ ok(tracks.every(([a,b,p])=>trail.terrain.pressure[Math.round(10*a)+STRIDE*Math.round(10*b)]===p||a===x&&b===y)
     &&trail.terrain.trackRev>rev&&!Array.from(pressureNodes(trail)).some(([a,b])=>a===x&&b===y),
     'saved wheel marks use the pressure grid and vanish only where soil moves')
  const area={x:3,y:-2,width:1.2,height:1.2,z:.03},plain=init(),full=init()
@@ -536,6 +549,11 @@ function incline(){
  const edits=Object.values(plain.terrain.dz)
  ok(plain.events.includes('graded')&&Math.min(...edits)<-.01&&Math.max(...edits)>.01&&Math.abs(volume(plain))<1e-10,
     'a moving blade cuts and deposits equal volumes, with deterministic resume in mid-pass')
+ const {roadSoil}=await import('../src/traverse.mjs')
+ const {roadFactor}=await import('../src/terrain.mjs')
+ const road=roadFactor(plain,area.x,area.y)
+ const tyre=s=>P.wheel(100,.3,ROVER.D,ROVER.b,roadSoil(s))
+ ok(road===1&&tyre(road).z<tyre(0).z&&tyre(road).Rc<tyre(0).Rc,'swept track reduces both sinkage and rolling resistance')
  ok(plain.rovers[0].dust.scoop>0&&plain.rovers[0].load===0,'grading deposits dust in proportion to actual displaced soil')
  until(full,()=>{
   loaded=Math.max(loaded,full.rovers[0].grade?.cut||0)
@@ -597,14 +615,14 @@ function coating(kind,owner,points,options){
  assert.equal(Object.values(MANIFEST).reduce((sum,kg)=>sum+kg),PLANT.lander)
  assert.deepEqual(w.cargo,START_CARGO)
  assert.equal(before.gen,10)
- assert.ok(Math.abs(before.draw-1.083053)<1e-6)
+ assert.ok(Math.abs(before.draw-(1.06+P.heater(w.temp)/1000))<1e-10)
  assert.equal(request(w,0,0,1,'film'),'')
  run(w,22)
  ok(w.jobs[0].phase==='lock'&&w.jobs[0].q>4&&!w.jobs[0].fixed&&w.gen===10&&w.cargo.film===2,
     'first roll travels from the hold and produces no power while opening')
  resume(w,20)
  const film=rates(w).film,light=w.sun
- ok(film>.042&&film<.044&&route(w,0)&&w.gen>10&&w.feed===0,'starter roll works without feed and leaves the rail open')
+ ok(film>.006&&film<.008&&route(w,0)&&w.gen>10&&w.feed===0,'starter roll works without feed and leaves the rail open')
  assert.equal(balance(w).mass+ROVER.mass,PLANT.lander-MANIFEST.mirror)
  const c=w.cells[0]
  c.plantDust=Array(8).fill(Math.log(2))
@@ -634,9 +652,9 @@ function coating(kind,owner,points,options){
  const c=cell(w,b),sun=mirrorBeam(w,c)
  assert.equal(request(w,a,0),'')
  const r=rates(w)
- ok(sun.kw>3&&Math.abs(r.direct-sun.kw*.6)<1e-12&&Math.abs(r.draw-(1.06+.02+8-r.direct))<1e-10&&r.print===8,
+ ok(sun.kw>3&&Math.abs(r.direct-sun.kw*.6)<1e-12&&Math.abs(r.draw-(1.06+.02+8-r.direct+w.cells.length*P.heater(w.temp)/1000))<1e-10&&r.print===8,
     'tracking draws bus power and direct heat offsets only the electrical fraction of sintering')
- const dark=rates(w,P.sky(0,Math.PI))
+ const dark=rates(w,P.sky(1500000))
  assert.equal(dark.received,0);assert.equal(dark.print,8);assert.equal(dark.direct,0)
  configure(w,'cell'+b,1,'off')
  assert.equal(rates(w).direct,0)
@@ -669,14 +687,14 @@ function coating(kind,owner,points,options){
  assert.equal(w.feed,50)
  run(w,noon-w.t)
  const hot=cell(w,a).kelvin
- assert.ok(hot>330)
- run(w,1220000-w.t)
+ assert.ok(hot>250&&hot<260&&hot>w.temp)
+ run(w,1500000-w.t)
  const r=rates(w)
  ok(!w.sun.vis&&r.saved>0&&cell(w,a).kelvin<hot&&r.draw<1.06+2*P.heater(w.temp)/1000,
     'sintered block heats in sunlight and cools while displacing heater demand at night')
  const copy=structuredClone(w),f=outlook(w)
  assert.deepEqual(w,copy)
- assert.ok(f.seconds>P.MOON.synodic/2&&f.used<f.generation&&f.store===w.cap)
+ assert.ok(f.seconds>0&&P.sky(w.t+f.seconds).vis===0&&P.sky(w.t+f.seconds-DT).vis>0&&f.used<f.generation&&f.store===w.cap)
  run(w,120.3);resume(w,1234.7)
  ok(true,'night forecast crosses dawn without changing the live world, stored heat survives a partial sample')
 }
@@ -701,8 +719,8 @@ function coating(kind,owner,points,options){
  run(w,100)
  assert.equal(w.raw,left)
  resume(w,75.5)
- assert.equal(rates(w,P.sky(0,Math.PI)).print,0)
- assert.equal(rates(w,P.sky(0,Math.PI)).sieve,3.5)
+ assert.equal(rates(w,P.sky(1500000)).print,0)
+ assert.equal(rates(w,P.sky(1500000)).sieve,3.5)
  ok(true,'a scheduled stop suspends the process itself and survives a reload')
 }
 {
@@ -718,7 +736,7 @@ function coating(kind,owner,points,options){
 }
 {
  const w=init()
- run(w,1184020)
+ run(w,P.nextLightChange(0,w)-30)
  assert.ok(w.sun.vis>0)
  w.feed=60;request(w,0);configure(w,'furnace',1,'day')
  advanceTicks(w,60*30,undefined,()=>!w.sun.vis)
@@ -741,13 +759,10 @@ function coating(kind,owner,points,options){
 }
 {
  const w=init()
- // With the new 100 W radio the three rolls must supply .6 kW
- // before the low-priority drive can restart.
- w.t=458355;w.sun=P.sky(w.t);w.temp=340;w.store=0;w.raw=200
- w.cells[0].k='film'
- for(let x=1;x<=2;x++)frame(w,x,0,1,'film')
- Object.assign(w.equipment,{rack:1,extractor:1,tank:1})
- w.tailings=20
+ // Two trackers emerge from shadow. Supply crosses base + heat
+ // (1.06092 kW) near t=1,614,573 s after settlement. The last priority is the drive.
+ w.t=1614568;w.sun=P.sky(w.t);w.temp=120;w.store=0
+ Object.assign(w.equipment,{reactor:0,solar:1});step(w);w.store=0;w.span=null
  target(w,0);configure(w,'rover0',0,'all')
  assert.equal(rates(w).rovers[0],0)
  const bulk=structuredClone(w)
@@ -782,7 +797,7 @@ function coating(kind,owner,points,options){
   assert.equal(w.credits,paid)
   configure(w,id,1,'all')
  }
- assert.equal(rates(w,P.sky(0,Math.PI)).compute,0)
+ assert.equal(rates(w,P.sky(1500000)).compute,0)
  w.earthDir=[0,0,-1]
  assert.equal(rates(w).link,0)
  w.earthDir=[-.65,0,.76] // above horizon but masked by a deployed door
@@ -799,6 +814,53 @@ function coating(kind,owner,points,options){
  w.damage=.55
  assert.ok(rates(w).grid<1&&!rates(w).income)
  ok(true,'rack earns only for work delivered over a clear powered link with bandwidth left after guest use')
+}
+{
+ const w=init({tier:'heavy',items:{rover:1,extractor:1,tank:1,solar:2,battery:2,sieve:1},realism:{preset:'realistic'}})
+ const r=w.rovers[0]
+ assert.ok(target(w,0,'ice'))
+ until(w,()=>r.dig&&r.load===100,3000)
+ const {workLight}=await import('../src/traverse.mjs')
+ for(const supply of [0,.5,1])assert.equal(workLight(w,r,supply),supply)
+ until(w,()=>r.load===200,3000)
+ const frozen=r.ice
+ assert.equal(workLight(w,r,1),0)
+ assert.equal(workLight(w,{x:1,y:0,goal:{}},1),0)
+ assert.ok(frozen>8&&frozen<9&&r.kwh<1.1&&r.aux>40&&w.ice===0)
+ assert.ok(target(w,0,'dock'))
+ until(w,()=>!r.load,1000)
+ assert.equal(w.ice,frozen)
+ assert.ok(Math.abs(w.delivered+frozen-200)<1e-8)
+ w.feedIce=true;w.span=null
+ run(w,5000)
+ assert.ok(w.water>0&&w.ice>0&&!w.hydrogen&&!w.oxygen)
+ const saved=restorePower(JSON.parse(JSON.stringify(w)))
+ for(const a of [w,saved]){
+  run(a,55000)
+  assert.equal(a.ice+a.water,0)
+  assert.ok(Math.abs(a.hydrogen+a.hydrogenBoiled-frozen/9)<1e-8)
+  assert.ok(Math.abs(a.oxygen+a.boiled-8*frozen/9)<1e-8)
+ }
+ ok(true,'polar cargo, heater, sealed ice, stored water and electrolysis conserve mass across reload')
+}
+{
+ const w=init({tier:'heavy',items:{rover:1,reactor:1}}),r=w.rovers[0]
+ w.landing={x:-2,y:-40}
+ w.freightRoute={mode:'hold',via:{x:-4,y:-18}}
+ assert.equal(order(w,'medium',{feed:300}),'')
+ run(w,PLANT.flight+1)
+ assert.ok(!r.goal&&w.landers[0].items.feed===300)
+ w.freightRoute.mode='once';w.span=null
+ run(w,1)
+ assert.ok(r.path.some(p=>p.via))
+ until(w,()=>r.freight)
+ assert.ok(r.path.some(p=>p.via))
+ run(w,300)
+ assert.equal(w.feed,200)
+ assert.equal(w.landers[0].items.feed,100)
+ w.freightRoute.mode='repeat';w.span=null
+ until(w,()=>w.feed===300)
+ ok(true,'cargo waits on the lander, follows the waypoint both ways and resumes on command')
 }
 {
  const w=init({tier:'heavy',items:{reactor:1,extractor:1,tank:1}})
@@ -899,8 +961,18 @@ function coating(kind,owner,points,options){
  const aim={x:16,y:-4},items={feed:1}
  let w=base()
  const before=structuredClone(w),small=shippingQuote(w,'small',items,aim)
- assert.ok(small.stage.required>small.stage.available)
- assert.equal(order(w,'small',items,aim),'propellant')
+ // The polar approach now allows the small stage to hit this target.
+ // Exercise the same rejection path with a test tank whose venting
+ // area is four times nominal. Restore it before testing the flight.
+ assert.ok(small.stage.required<small.stage.available)
+ assert.equal(order(structuredClone(w),'small',items,aim),'')
+ const launcher=P.FIRST_ROCKETS.small,scale=launcher.scale
+ try{
+  launcher.scale=2*scale
+  const depleted=shippingQuote(w,'small',items,aim)
+  assert.ok(depleted.stage.required>depleted.stage.available)
+  assert.equal(order(w,'small',items,aim),'propellant')
+ }finally{launcher.scale=scale}
  assert.equal(order(w,'medium',items,{x:NaN,y:1}),'aim')
  assert.deepEqual(w,before)
  assert.equal(order(before,'medium',items),'')
@@ -968,8 +1040,10 @@ function coating(kind,owner,points,options){
  ok(!w.raw&&!w.delivered,'the same flight still lands and delivers only its purchased cargo')
 
  for(const reason of ['camera','offline','dark','obscured','distant']){
-  const a=base(reason==='camera'?0:1)
-  if(reason==='dark'){a.t=960000;a.sun=P.sky(a.t)}
+  // Winter shadows can outlast the pack. Use a powered camera so the
+  // darkness assertion isolates illumination of the ejecta column.
+  const a=reason==='dark'?init({tier:'heavy',items:{science:1,reactor:1}}):base(reason==='camera'?0:1)
+  if(reason==='dark'){a.t=.45*P.MOON.year;a.sun=P.sky(a.t)}
   const point=reason==='obscured'?{x:-24,y:3}:reason==='distant'?{x:5000,y:0}:aim
   assert.equal(order(a,'medium',reason==='camera'?{science:1}:items,point),'')
   // The camera on this flight arrives too late. An installed camera
@@ -1028,7 +1102,8 @@ function coating(kind,owner,points,options){
  let peak=0
  until(live,()=>{peak=Math.max(peak,r.w);return r.dig})
  assert.ok(peak<=.18&&peak>.14&&r.kwh<PACK)
- const before=r.kwh
+ const before=r.kwh,heat=r.aux
+ assert.ok(heat>0)
  const copy=w=>JSON.parse(JSON.stringify(w))
  const individual=copy(live)
  for(let tick=0;tick<3030;tick++)step(individual)
@@ -1048,7 +1123,7 @@ function coating(kind,owner,points,options){
  const loaded=advanceTicks(live,4000*30,undefined,w=>stopReason(w.events,{}))
  assert.equal(loaded,3899*30)
  assert.equal(stopReason(live.events,{}),'pickup')
- assert.ok(Math.abs(before-r.kwh-160*4000/3.6e6)<1e-10)
+ assert.ok(Math.abs(before-r.kwh-(160+heat)*4000/3.6e6)<1e-10)
  ok(r.load===200,'real strokes preserve time, material and energy across stops, saves and acceleration')
  assert.ok(target(live,0,'dock'))
  until(live,()=>r.unloading)
@@ -1106,7 +1181,7 @@ function coating(kind,owner,points,options){
 
  const {workflow}=await import('./workflow.mjs')
  const result=workflow('realistic')
- assert.ok(result.dig===4000&&result.intervals<200&&result.haul>4100)
+ assert.ok(result.dig===4000&&result.intervals<200&&result.haul>result.deployed+4100)
  ok(result.firstFrame>14000&&result.collector>84000&&result.delivered>result.collector+PLANT.flight,
   'realistic haul, sintering, rail installation, assembly, supply flight and dock delivery')
 }
@@ -1114,7 +1189,7 @@ function coating(kind,owner,points,options){
  const {service}=await import('../src/sim.mjs')
  const {SERVICE}=await import('../src/services.mjs')
  const slopeWorld=init(),q=slopeWorld.port
- const node=Math.round(q.x*10)+1024*Math.round(q.y*10)
+ const node=Math.round(q.x*10)+STRIDE*Math.round(q.y*10)
  slopeWorld.terrain.dz[node]=.48
  assert.equal(service(slopeWorld,'pave'),'steep')
  const w=init(),p=w.port,r=w.rovers[0]
@@ -1315,7 +1390,7 @@ function coating(kind,owner,points,options){
  ok(contractIncome(w)===96,'night proof spans both crossings, rejects even a one-tick outage and pays only once')
 }
 {
- await import('./balance.mjs')
+ await campaigns
  ok(true,'all six campaigns reconcile the documented prices, payments and balances')
 }
 {

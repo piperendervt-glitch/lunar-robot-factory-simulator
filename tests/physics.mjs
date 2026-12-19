@@ -9,7 +9,8 @@ const referenceEconomy=economy({preset:'standard'})
 import {PRELUDE,flightFrame} from '../src/opening.mjs'
 import {HATCH_AREA,hatchView,hatchBeam,noseDepth} from '../src/hatch.mjs'
 import {coverage,envelope,plumeSeconds,supplyReach} from '../src/deposition.mjs'
-import {mirrorBeam,sunFactor,thermalSight} from '../src/solar.mjs'
+import {mirrorBeam,sunFactor,thermalSight,trackingLight} from '../src/solar.mjs'
+import {iceGrade,ground,STRIDE} from '../src/terrain.mjs'
 let n=0
 const close=(got,want,tol,title)=>{assert.ok(Math.abs(got-want)<=tol,title+': got '+got+', want '+want+' ± '+tol);console.log('PASS '+(++n)+'  '+title+'  ('+(+got.toPrecision(5))+')')}
 const deg=Math.PI/180
@@ -63,15 +64,20 @@ const deg=Math.PI/180
   close(Math.sin(s.axis-s.theta-Math.PI/2),-i.u/Math.hypot(i.u,i.v),.0001,'TLI follows radial speed')
   assert.ok(Math.cos(s.axis-s.theta-Math.PI/2)>.999,'TLI points prograde')
  }
- // At the Moon's sphere, r ≈ 333,000 km and e ≈ .974. E ≈ 1.89.
- // sqrt(255000³/398600) (E - e sin E) ≈ 197 ks. Hyperbolic leg
+ // At the Moon's sphere, r ≈ 337,000 km and e ≈ .974. E ≈ 1.907.
+ // sqrt(255000³/398600) (E - e sin E) ≈ 201 ks. Hyperbolic leg
  // about 66,000 km / 1.22 km/s ≈ 54 ks. Include the coast and landing.
- close(f.patch.t-f.end.t,197000,1800,'elliptic transfer time')
+ close(f.patch.t-f.end.t,201000,1800,'elliptic transfer time')
  close(f.loi-f.patch.t,54000,1800,'hyperbolic approach time')
- close(f.touchdown,PLANT.flight,3600,'launch through touchdown within an hour of three days')
+ close(f.touchdown,PLANT.flight,1/30,'launch through touchdown rounds to a supply tick')
  // The two conics must meet in both position and velocity (moving Moon).
  const step=.01,t=f.patch.t,a=at(t-step),b=at(t),c=at(t+step)
- for(let i=0;i<2;i++)close((a.earth[i]+c.earth[i]-2*b.earth[i])/step,0,.02,'continuous at sphere crossing')
+ for(let i=0;i<3;i++)close((a.earth[i]+c.earth[i]-2*b.earth[i])/step,0,.02,'continuous at sphere crossing')
+ // Polar plane: h perpendicular to lunar Z. The reference geometry
+ // requires about 24.27° of lunar orbit inclination (cos ≈ .91165).
+ const {pole,lunarAxis}=at(f.orbit)
+ close(pole.reduce((n,x,i)=>n+x*lunarAxis[i],0),0,1e-12,'polar orbital plane')
+ close(lunarAxis[2],.91165,.00001,'inclination of lunar orbit to launch plane')
  // sqrt(4902.8/1837.4) = 1.634 km/s. 2533 - 1634 = 899 m/s
  // plus about 9 m/s for radial steering during capture.
  close(at(f.orbit).speed,1634,1,'100 km lunar orbit')
@@ -86,7 +92,13 @@ const deg=Math.PI/180
  close(last.altitude,8.6,1e-6,'height at handoff')
  close(last.speed,4.468,.001,'vertical speed at handoff')
  close(Math.sin(last.axis-last.theta-Math.PI/2),0,.00001,'level attitude')
- close(Math.sin(last.theta-f.moonAngle(f.handoff)-Math.PI-P.MOON.lon),0,1e-8,'landing longitude')
+ // 2π+89.5° of southbound angle. At handoff the Moon has travelled
+ // 60507s × 2.6653e-6 rad/s ≈ .161 rad past the sphere crossing.
+ close(last.theta,2*Math.PI+89.5*deg,1e-8,'southbound polar approach')
+ close(last.latitude/deg,-89.5,1e-8,'landing latitude')
+ close(last.longitude,P.MOON.lon,1e-8,'landing longitude')
+ close(f.moonAngle(f.handoff),.161,.001,'Moon rotation to handoff')
+ close(last.downrange,0,1e-7,'arrive above the polar site')
  close(touch.altitude+touch.speed,0,0,'touchdown at rest')
  let previous=-Infinity
  for(let i=0;i<=PRELUDE*10;i++){
@@ -123,7 +135,9 @@ const deg=Math.PI/180
  close(large.volume,6.857143,1e-6,'large bay volume, m³')
  close(large.scale,1.659653,1e-6,'large linear scale')
  const f=P.mission()
- close(f.touchdown,3*86400,3600,'reference orbit stays within an hour of three days')
+ // 259155 s to capture + 112 s burn + 2414 s parking arc + 2 s
+ // departure + π sqrt(1794.9³/4902.8) ≈ 3412 s coast + 336+4 s.
+ close(f.touchdown,265435,2,'reference polar trajectory through touchdown')
  for(const vehicle of Object.values(P.SUPPLY)){
   const k=vehicle.booster/446500
   // 18820.76 k - 7000 k - payload ≈ 1970.76 k stays on the upper stage.
@@ -134,7 +148,7 @@ const deg=Math.PI/180
   assert.ok(Math.max(f.captureBurn.peak,f.doi.peak)*ratio<=P.ROCKET.main.thrust*k)
   assert.ok(Math.max(f.descent.peak,f.vertical.peak)*ratio<=P.ROCKET.belly.thrust*k)
   assert.ok(vehicle.flight>=f.touchdown&&vehicle.flight<f.touchdown+1/30)
-  assert.equal(vehicle.flight*30,Math.ceil(f.touchdown*30))
+  assert.equal(vehicle.flight,Math.ceil(f.touchdown*30)/30)
   assert.ok(Math.abs(vehicle.prop+vehicle.dry+vehicle.cargo-vehicle.tli)<1e-9)
   assert.ok(Math.abs(vehicle.volume-1.5*vehicle.scale**3)<1e-12)
  }
@@ -143,15 +157,64 @@ const deg=Math.PI/180
  close(P.supplyHeight(0),0,0,'supply legs reach the ground at contact')
  close(P.supplyHeight(7),P.flightState(f,f.touchdown-7).altitude,1e-8,'supply approach follows the braking arc')
 }
-// Sky. Start is defined as 12° morning Sun, in the east. A quarter synodic period later it is past noon.
+// At −89.5° in southern summer, declination −1.5°: the meridian
+// altitudes are 1.5°±.5°. At quadrature z=sin(89.5°)sin(1.5°).
 let s=P.sky(0)
-close(s.el/deg,12,1e-9,'start elevation 12 deg');assert.ok(s.x>0.97,'morning Sun is in the east')
-close(P.sky(-P.START_HOUR/(2*Math.PI)*P.MOON.synodic).el/deg,90-.6741,1e-6,'noon elevation = 90 deg - latitude')
-close(P.sky(P.MOON.synodic).el,s.el,1e-9,'one synodic period repeats')
-// Earth direction: 23.47° from the sub-Earth point, so 66.5° above the western horizon.
-close(Math.asin(P.EARTH_DIR[2])/deg,66.52,.02,'Earth elevation from Tranquility Base');assert.ok(P.EARTH_DIR[0]<0)
-// At local midnight the sub-solar longitude is lon+180: phase angle 23.47°, Lambert phase (0.3983+2.7319*0.9172)/pi = 0.9244.
-close(P.sky((Math.PI-P.START_HOUR)/(2*Math.PI)*P.MOON.synodic).earth,.9244,.001,'nearly full Earth at local midnight')
+close(P.sky(0,0).el/deg,2,1e-9,'upper culmination')
+close(P.sky(0,Math.PI).el/deg,1,1e-9,'lower culmination')
+close(P.sky(0,Math.PI/2).el/deg,1.49994,.00001,'western quadrature')
+// H=−30°, x=.5 cos(1.5°)=.49983, h≈1.5+.5 cos 30°=1.933°.
+close(s.el/deg,1.933,.0001,'low Sun at landing')
+close(s.x,.49983,.00001,'Sun east of the meridian')
+close(P.sky(P.MOON.synodic).H-s.H,2*Math.PI,1e-9,'azimuth cycle with changing declination')
+for(const [part,expected] of [[.25,0],[.5,1.5],[1,-1.5]])
+ close(P.sky(part*P.MOON.year).declination/deg,expected,1e-9,'seasonal declination from cosine')
+// Libration in latitude 6.68 cos(2πt/27.212d), plus .5 cos(lon)
+// degrees, minus lunar parallax 1737/384400 ≈ .259°. The changing
+// longitude term is .322°, .266°, .320° at these three dates.
+for(const [part,expected] of [[0,6.74],[.25,.01],[.5,-6.62]])
+ close(P.sky(part*27.212*86400).earthEl/deg,expected,.02,'libration and terrestrial parallax')
+// At landing cos(phase angle) ≈ −.934, α≈2.78. Lambert integral
+// (sin α + (π−α)cos α)/π ≈ .0048, almost new Earth.
+close(s.earth,.0048,.0003,'Earth phase from local vectors')
+// Linear partial-disc mask: centre on the horizon passes half the
+// beam, either limb exactly touches at ±0.2666°.
+for(const f of [0,.5,1])close(P.discFraction((2*f-1)*P.SUN_RADIUS,0),f,1e-15,'solar limb on terrain')
+// A horizontal ledge 0.15 m ahead of a receiver gives a slope
+// h/0.15 less 0.15/(2×1737400) = 4.32e−8 from lunar curvature.
+for(const [h,q] of [[.0375,.25],[.075,.5],[.15,1]]){
+ const terrain={rev:1,dz:{[STRIDE]:h,[STRIDE*2]:h}}
+ close(Math.tan(P.horizon(0,0,0,0,{terrain})),q-4.32e-8,1e-10,'curved terrain horizon tangent')
+}
+// At x=28,y=−42, 2 W/m² floor alone gives (2/5.387e−8)^.25=78.06 K.
+// At a flat pad under a prescribed beam at 0°, 1° and 2°, absorbed
+// totals of 2, 22.90 and 43.80 W/m² yield 78.06, 143.61, 168.84 K.
+for(const [a,k] of [[0,78.06],[1,143.61],[2,168.84]]){
+ const sun={x:Math.cos(a*deg),y:0,z:Math.sin(a*deg),vis:1}
+ close(P.groundTemperature(sun,0,0),k,.1,'polar surface at grazing incidence')
+ close(P.groundTemperature(P.sky(0,a),28,-42),78.06,.01,'shadowed crater floor')
+}
+// At the crater centre with seed 0, sin(28/3) cos(−42/4)≈−.04344.
+// At x=32.5, y=−42 the radial taper halves the undiluted grade,
+// (.056 + .026 × −.98687 × −.47554)/2 = .034101.
+close(iceGrade(28,-42,0),.05487,.00002,'interior ice fraction')
+close(iceGrade(32.5,-42,0),.034101,.00001,'marginal ice fraction')
+close(iceGrade(33,-42,0),0,0,'outside conservative ice boundary')
+// Terrace −.65 m. Centre cut 1.8 m; at half-radius smoothstep=.5
+// and rim term .162 exp(−7). At the rim the full .162 m projects.
+close(ground(28,-42),-2.45,1e-9,'polar crater centre')
+close(ground(37,-42),-1.54985,.00001,'half-radius terrace depth')
+close(ground(46,-42),-.488,.00001,'raised rim of the cold trap')
+{
+ // Upright tracker at z=3 m. Six rays run east at y=−1,0,1 and
+ // z=2.5,3.5. A frame at x=12, top z=3, blocks one lower ray
+ // when centred on y=0, two spanning y=0…1, none out at y=2.
+ const c={x:10,y:0,z:1.06,h:1,k:'solar'},beam={x:1,y:0,z:0,vis:1}
+ for(const [y,lit] of [[0,5],[.5,4],[2,6]]){
+  const world={cells:[c,{x:12,y,z:3,h:1.1}]}
+  close(trackingLight(world,c,beam),lit/6,1e-12,'upright tracker projected clear area')
+ }
+}
 // Heat. Noon equilibrium (0.88*1361/(0.95*5.670e-8))^(1/4) = 386 K.
 close(P.equilibrium(.88*1361),386.1,.3,'subsolar equilibrium temperature')
 // A 14.77 day night from 240 K: (240^-3 + 3*0.95*sigma*t/C)^(-1/3) with t=1.2757e6 s gives ~97 K before the 2 W/m² floor.
@@ -227,8 +290,9 @@ close(P.panel({vis:1})*6,2.45,.005,'6 m² tracking array, kW')
  close(mirrorBeam(w,c,dark).kw,0,0,'no reflected power at night')
  // A low western Sun passes above the bus but behind the open port door.
  Object.assign(c,{x:1,y:1,z:1.18,h:1})
- close(mirrorBeam(w,c,P.sky(0,1.3)).visible,0,0,'open door hides the low Sun')
- close(mirrorBeam(w,c,P.sky(0,0)).visible,1,0,'noon clears the door')
+ const [x,y,z]=P.localDirection(1.3,0,.6741*deg)
+ close(mirrorBeam(w,c,{x,y,z,vis:1}).visible,0,0,'open door hides the low western test beam')
+ close(mirrorBeam(w,c,P.sky(0,0)).visible,1,0,'northern polar Sun clears the door')
  // A 3:4:5 tilt exposes 4/5 of the fixed roll to a vertical beam.
  c.k='film'
  close(sunFactor({...w,roll:Math.asin(.6)},c),.8,1e-10,'roll lies in the tilted deck plane')
@@ -376,27 +440,26 @@ close(plumeSeconds(9)-plumeSeconds(3),.85,1e-12,'terminal plume exposure')
 {
  const q=P.impactOrbit('medium',0,0)
  // 3000 s before nominal LOI, r=5531.38 km, u=−1464.73, v=841.50 m/s.
- // For d=0.59758 rad and latitude .011765 rad the positive root of
- // 4.26126e-7 h² − 824.24 h − 8.4993e11 = 0 is 2.67883e9 m²/s.
- // h/r=484.30 m/s. Its east and north projections are 484.19 and
- // 10.13 m/s, giving sqrt((484.19−841.50)²+10.13²)=357.45 m/s.
- close(q.dv,357.45,.02,'aim the separated stage at Tranquility')
- // v∞²=1464.73²+484.30²−2μ/r≈607250 m²/s². a=8073.77 km,
- // e=1.08687, H1=1.006219, H2=.481272. Flight after the burn takes
- // 10360.77 × [1.08687(sinh H1−sinh H2)−(H1−H2)] ≈ 2272.0 s.
- close(q.time,251761.64+2272,.1,'hyperbolic arrival time from liftoff')
- // h/R=1541.86 m/s, downward speed sqrt(v∞²+2μ/R−(h/R)²)=1968.19.
- // Lunar rotation removes about 4.63 m/s eastward. The resulting
- // components give hypot(1968.19,1537.23)=2497.37 and atan2=52.01°.
- close(q.speed,2497.37,.02,'surface-relative stage speed')
- close(q.angle/deg,52.01,.01,'impact angle above horizontal')
+ // Transfer angle 89.5°−.56926 rad ≈ .99281. The positive root of
+ // (1/R−cos(d)/r) h² + u sin(d) h − μ(1−cos d)=0 gives
+ // h ≈ 3.80045e9 m²/s, h/r=687.07. Lateral correction <.2 m/s.
+ close(q.dv,154.43,.02,'aim the separated stage at the polar rim')
+ // v∞²=1464.73²+687.07²−2μ/r≈844774 m²/s². a=5803.68 km,
+ // e=1.22784, H1=1.03945, H2=.33968. Flight after the burn takes
+ // 6314.41 × [1.22784(sinh H1−sinh H2)−(H1−H2)] ≈ 2487.5 s.
+ close(q.time,256154.67+2487.5,.1,'hyperbolic arrival time from liftoff')
+ // h/R=2187.43 m/s, downward speed sqrt(v∞²+2μ/R−(h/R)²)=1305.27.
+ // Rotation is .04 m/s, nearly orthogonal. The components give
+ // hypot(1305.27,2187.43)=2547.28 and atan2=30.825°.
+ close(q.speed,2547.28,.02,'surface-relative stage speed')
+ close(q.angle/deg,30.825,.01,'impact angle above horizontal')
  // k=150/446.5. 1970.76k − 87000 × .0035 × k^(2/3) ×
- // (251761.64−3571.80)/86400 = 662.07−422.71 = 239.36 kg.
- close(q.available,239.36,.01,'upper reserve after venting')
- // (7000k+239.36) × (1−exp(−357.45/4412.99)) = 201.59 kg.
- close(q.required,201.59,.01,'correction propellant')
- close(q.mass,2351.62+239.36-201.59,.02,'impact retains unspent propellant')
- assert.ok(P.impactOrbit('medium',5000,0).time>q.time)
+ // (256154.67−3571.80)/86400 = 662.07−430.19 = 231.88 kg.
+ close(q.available,231.88,.01,'upper reserve after venting')
+ // (7000k+231.88) × (1−exp(−154.43/4412.99)) = 88.84 kg.
+ close(q.required,88.84,.01,'correction propellant')
+ close(q.mass,2351.62+231.88-88.84,.02,'impact retains unspent propellant')
+ assert.ok(P.impactOrbit('medium',5000,0).time<q.time)
  assert.ok(P.impactOrbit('medium',0,5000).dv>q.dv)
 }
 {
@@ -552,4 +615,36 @@ close(plumeSeconds(9)-plumeSeconds(3),.85,1e-12,'terminal plume exposure')
  rover.x=1
  close(+roverContact(w,rover,.66,.88),0,0,'separation increasing from 1 m to 1.1 m')
 }
+{
+ const {roadSoil,coldLoad}=await import('../src/traverse.mjs')
+ // 1400 and 820000 multiplied by 1, 1.5 and 2. A swept strip
+ // changes the bearing modulus, never the soil shear angle.
+ for(const [f,kc,kphi] of [[0,1400,820000],[.5,2100,1230000],[1,2800,1640000]]){
+  close(roadSoil(f).kc,kc,0,'road cohesive modulus')
+  close(roadSoil(f).kphi,kphi,0,'road frictional modulus')
+  close(roadSoil(f).phi,P.SOIL.phi,0,'same grains')
+ }
+ // Cabin heat 0.45 W/K below 140 K plus the fraction of a 15 W lamp.
+ for(const [t,s,p] of [[180,1,0],[120,.5,16.5],[80,0,42],[40,0,60]])
+  close(coldLoad(t,s),p,1e-12,'polar auxiliaries')
+ const {cargoSeconds}=await import('../src/timing.mjs')
+ // Ramp 9 m south of the intake. A waypoint 6 m east and 4.5 m
+ // south makes each leg 7.5 m. Handling is 4 s or 80 + 80 s.
+ const ramp={x:-2.7,y:-11.38},via={x:3.3,y:-6.88}
+ for(const [slow,stop,total] of [[false,null,16],[false,via,24],[true,null,260],[true,via,326+2/3]]){
+  const w={realism:{drive:slow,arm:slow},freightRoute:{via:stop}}
+  close(cargoSeconds(w,ramp),total,1e-9,'two-way cargo time with handling')
+ }
+ const {extraction}=await import('../src/industry.mjs')
+ // 5 MJ/kg / 4 kW to melt, then 20 MJ/kg / 4 kW to split, cool and store.
+ for(const [kg,heat,gas] of [[.5,625,2500],[1,1250,5000],[9,11250,45000]]){
+  const batch={equipment:{tank:1},feedIce:true,oxygen:0,hydrogen:0}
+  for(const [water,t] of [[0,heat],[kg,gas]]){
+   const q=extraction({...batch,ice:kg-water,water})
+   close(q.kg*q.energy/(1000*q.kw),t,1e-9,'ice process time')
+  }
+ }
+}
 console.log(n+' physics checks complete')
+await import('./reactor-physics.mjs')
+await import('./landing-physics.mjs')

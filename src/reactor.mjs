@@ -1,0 +1,208 @@
+// The Earth-built 1,500 kg set includes the radiator, eight transportable
+// modules and a dedicated power reel. Its inventory is separate from the
+// visitor's service hose. All quantities here use SI units except kW, Gy/h.
+import {clamp,SIGMA,SOLAR,SOIL,SUPPLY,groundTemperature,terrainLight} from './physics.mjs'
+import {ground} from './terrain.mjs'
+import {armTime,dock,PACK} from './realism.mjs'
+
+export const REACTOR={x:-300,y:-400,modules:8,kg:180,kw:10,base:.3,height:.8,loads:4}
+export const CABLE={length:600,diameter:Math.sqrt(4*10/Math.PI),ohmMetres:2.82e-8,volt:2000,slack:4}
+export const reelRadius=length=>Math.sqrt(.05**2+.2**2*clamp(1-length/CABLE.length))
+export const separation=(a,b={x:0,y:0})=>Math.hypot(a.x-b.x,a.y-b.y)
+export function wire(length,volt=CABLE.volt,mm=CABLE.diameter,kw=REACTOR.kw){
+ const section=Math.PI*(mm*.0005)**2
+ const ohms=2*CABLE.ohmMetres*length/section,amps=kw*1000/volt
+ const loss=ohms*amps**2/1000
+ return {ohms,amps,loss,net:Math.max(0,kw-loss),kg:length*(2*section*2700+.046)}
+}
+// The shield is a compacted annulus in the folded retaining skirt.
+export const thickness=kg=>Math.sqrt(REACTOR.base**2+kg/(Math.PI*REACTOR.height*SOIL.rho))-REACTOR.base
+export const doseRate=(metres,soil=0,kw=REACTOR.kw)=>10*(kw/REACTOR.kw)*2**(-soil/.125)/Math.max(1,metres)**2
+export const survival=(gy=0,scale=100)=>Math.exp(-gy/scale)
+// Two 2 x 2 m upright east-west wings radiate from both faces. Half of
+// their view is ground. Only the sun-facing side absorbs direct light.
+export function radiatorKw(temp,sun){
+ return Math.max(0,(16*.9*SIGMA*(450**4-.5*SOIL.emissivity*temp**4)-
+  8*.1*SOLAR*sun.vis*Math.abs(sun.y||0))/1000)
+}
+export function reactorOutput(f,sun,temp,w){
+ if(!f?.running||!f.ready)return null
+ if(w&&sun.az!=null){
+  temp=groundTemperature(sun,f.x,f.y,w)
+  const vis=terrainLight(sun,f.x,f.y,ground(f.x,f.y,w)+2.4,w)
+  sun={y:sun.y,vis}
+ }
+ const cooling=radiatorKw(temp,sun),kw=Math.min(REACTOR.kw,cooling/3)
+ return {...wire(f.length,f.volt,CABLE.diameter,kw),kw,cooling,rate:doseRate(separation(f),thickness(f.shield),kw)}
+}
+export function reactorInterval(w,s){
+ const rate=s.rates.fission?.rate
+ if(rate)s.dose={rate,core:w.coreDose||0,rack:w.rackDose||0,optics:w.opticsDose||0}
+}
+export function reactorTick(w,s,dt){
+ if(!s.dose)return
+ const {rate,core,rack,optics}=s.dose,delta=rate*dt/3600
+ w.coreDose=core+delta
+ if(w.equipment.rack)w.rackDose=rack+delta
+ if(w.equipment.science)w.opticsDose=optics+delta
+}
+
+const socket=f=>({x:f.x,y:f.y+1.5})
+const spool=wire(CABLE.length).kg
+const room=f=>REACTOR.loads*200-f.shield
+export function reactorQuote(w,kind,p=REACTOR){
+ const r=w.rovers[0],f=w.fission
+ if(w.tip)return 'down'
+ if(!w.realism.remote)return 'intro'
+ if(!w.equipment.reactor)return 'missing'
+ if(kind==='start'||kind==='stop'){
+  if(!f?.ready||f.running===(kind==='start'))return 'state'
+  return w.grid>0?'':'power'
+ }
+ if(kind==='recall')return f?.work?.phase==='lay'&&r.stalled?'':'state'
+ if(f?.work)return 'busy'
+ if(!r||w.aiAuto||r.service||r.load||r.hold||r.goal||r.installing||r.loading||r.ramp||r.unloading||
+   r.recharging||r.dig||r.grade||Math.abs(r.v)>.04)return 'rover'
+ if(kind==='shield')return !f?.ready||!room(f)?'state':w.tailings>0?'':'soil'
+ if(kind==='reel')return f?.modules===REACTOR.modules&&!f.ready?'':'state'
+ if(kind!=='deploy'||f)return 'state'
+ if(!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.y> -5||
+    ![500,1000,2000].includes(p.volt??CABLE.volt))return 'site'
+ if(separation(socket(p),dock)+CABLE.slack>CABLE.length)return 'length'
+ const z=ground(p.x,p.y,w)
+ for(const dx of [-.5,.5])for(const dy of [-.5,.5]){
+  if(Math.abs(ground(p.x+dx,p.y+dy,w)-z)>.2*Math.hypot(dx,dy))return 'grade'
+ }
+ if([...w.cells,...w.jobs.map(j=>j.dest)].some(c=>c&&separation(c,p)<3.2)||
+   w.rovers.some(a=>separation(a,p)<1.5)||separation(p,w.port)<5||
+   [...w.landers,w.order].some(l=>l&&separation(p,l)<3+1.6*SUPPLY[l.tier].scale))return 'site'
+ return ''
+}
+
+export function startReactor(w,kind,p=REACTOR,send,event){
+ const err=reactorQuote(w,kind,p)
+ if(err)return err
+ const r=w.rovers[0]
+ const f=w.fission||{x:p.x,y:p.y,volt:p.volt??CABLE.volt,modules:0,moved:0,wings:0,
+  ready:false,running:false,shield:0,length:0,line:[]}
+ if(kind==='start'||kind==='stop'){
+  f.running=kind==='start';w.span=null
+  return ''
+ }
+ if(kind==='recall'){
+  // Keep the end on the vehicle and retrace the deployed wire to the dock.
+  if(!send(w,r,dock))return 'route'
+  r.path=f.line.slice().reverse()
+  f.work.phase='wind'
+  return ''
+ }
+ if(kind==='deploy'){
+  // A dry path check prevents stranding a module at the dock when the
+  // destination is physically inside a crater wall or blocked by a pod.
+  const probe={...r,...dock}
+  const trial={...w,fission:f,rovers:[probe,...w.rovers.slice(1)]}
+  if(!send(trial,probe,socket(f)))return 'route'
+ }
+ if(!send(w,r,dock))return 'route'
+ w.fission=f
+ r.service='reactor'
+ f.work={phase:'dock',soil:kind==='shield',progress:0}
+ return ''
+}
+
+// Every actual detour costs cable. Length includes both service loops.
+export function payCable(w,r){
+ const f=w.fission,j=f.work
+ if(j.phase==='wind'){
+  while(f.line.length>1&&separation(f.line.at(-2),r)<separation(f.line.at(-1),r))f.line.pop()
+  f.length=f.line.at(-1).length
+  r.load=spool-wire(f.length).kg
+ }else if(j.phase==='lay'){
+  const last=f.line.at(-1),d=separation(last,r)
+  if(d<.2&&r.goal)return
+  const length=f.length+Math.hypot(d,ground(last.x,last.y,w)-ground(r.x,r.y,w))
+  if(length>CABLE.length)return false
+  f.length=length
+  f.line.push({x:r.x,y:r.y,length})
+  r.load=spool-wire(length).kg
+ }
+}
+
+export function reactorArm(w,r,seconds,send,event){
+ const f=w.fission,j=f.work
+ if(r.stalled)return
+ const go=(phase,goal)=>{
+  j.phase=phase;j.progress=0
+  delete r.fissionArm
+  r.watts=60
+  if(!send(w,r,goal))event(w,'stalled')
+ }
+ const finish=()=>{
+  delete r.service;delete r.fissionArm
+  r.watts=60;f.work=null
+  event(w,'installed')
+ }
+ r.pull=r.v=r.w=0
+ if(j.phase==='return')return finish()
+ if(j.phase==='wind'){
+  f.moved-=spool;w.fixedRev=-1
+  f.line=[];f.length=0;r.load=0
+  return finish()
+ }
+ if(j.phase==='dock'){
+  if(w.realism.battery&&r.kwh<PACK){
+   r.recharging=true
+   return
+  }
+  r.fissionArm=true;j.phase='load'
+ }
+ if(j.phase==='lay'){
+  if(payCable(w,r)===false){
+   r.stalled=true;event(w,'stalled')
+   return
+  }
+  j.phase='plug'
+ }
+ if(j.phase==='place'||j.phase==='plug'||j.phase==='grade'){
+  const delta=Math.atan2(Math.sin(-Math.PI/2-r.a),Math.cos(-Math.PI/2-r.a))
+  const turn=seconds*(w.realism.drive?.3:1.8)
+  r.a+=clamp(delta,-turn,turn)
+  if(Math.abs(delta)>turn)return
+ }
+ // Powered gripping, seating, unfolding and connection use the same
+ // collector wrist as the pad. The blade spreads loose soil in the skirt.
+ r.watts=560
+ const scrape=j.phase==='grade'?r.load/(SOIL.rho*.6*.15*(w.realism.drive?.03:.15)):0
+ j.progress=Math.min(1,j.progress+seconds/(4*armTime(w)+scrape))
+ if(j.progress<1-1e-10)return
+ j.progress=0
+ if(j.phase==='load'){
+  if(j.soil){
+   r.load=Math.min(room(f),w.tailings,200)
+   if(!r.load)return finish()
+   w.tailings-=r.load
+   return go('grade',socket(f))
+  }
+  const reel=f.modules===REACTOR.modules
+  r.load=reel?spool:REACTOR.kg
+  f.moved+=r.load;w.fixedRev=-1
+  if(reel){
+   f.length=CABLE.slack
+   f.line=[{x:r.x,y:r.y,length:f.length}]
+   r.load-=wire(f.length).kg
+  }
+  go(reel?'lay':'place',socket(f))
+ }else if(j.phase==='place'){
+  f.modules++;r.load=0
+  if(f.modules===REACTOR.modules)j.phase='wings'
+  else go('dock',dock)
+ }else if(j.phase==='wings'){
+  if(++f.wings===2)go('dock',dock)
+ }else if(j.phase==='plug'){
+  f.ready=true;r.load=0
+  go('return',dock)
+ }else if(j.phase==='grade'){
+  f.shield+=r.load;r.load=0
+  go('return',dock)
+ }
+}

@@ -1,0 +1,104 @@
+import {SOIL,sky,terrainLight,groundTemperature} from './physics.mjs'
+import {ground,roadFactor} from './terrain.mjs'
+
+export const fieldLimit=620
+// A blade pass preloads the running surface. Apply the changed modulus
+// in the wheel law, including its effect on shear contact length.
+export function roadSoil(f){
+ return f?{...SOIL,kc:SOIL.kc*(1+f),kphi:SOIL.kphi*(1+f)}:SOIL
+}
+export const coldLoad=(kelvin,vis)=>.45*Math.max(0,140-kelvin)+15*(1-vis)
+// The vehicle samples its thermal surroundings in 0.5 m bins, once
+// per minute when stationary. This cache is independent of frame size.
+const samples=new WeakMap()
+function fieldSample(w,r){
+ const x=Math.round(r.x*2)/2,y=Math.round(r.y*2)/2,time=Math.floor(w.t/60),rev=w.terrain.rev
+ let s=samples.get(r)
+ if(!s||s.x!==x||s.y!==y||s.time!==time||s.rev!==rev){
+  const sun=skyAtMinute(time,w)
+  const vis=terrainLight(sun,x,y,ground(x,y,w)+.5,w)
+  s={x,y,rev,time,vis,watts:coldLoad(groundTemperature(sun,x,y,w),vis)}
+  samples.set(r,s)
+ }
+ return s
+}
+const active=r=>r.goal||r.v||r.w||r.dig||r.grade||r.service||r.ramp||r.loading||r.waitDock
+export const auxiliaryPower=(w,r)=>active(r)?fieldSample(w,r).watts:0
+// The rendered work light uses the powered part of the lighting circuit.
+// A heater load alone must not turn on the lamp.
+export const workLight=(w,r,supply)=>active(r)&&supply>0?supply*(1-fieldSample(w,r).vis):0
+const skyAtMinute=(t,w)=>sky(t*60,undefined,w)
+
+// Sparse half-metre grid. Octile distance to the destination avoids
+// allocating the entire 620 by 1240 m field. The extra heuristic weight
+// trades global optimality for a bounded detour search on long routes.
+export function polarRoute(w,start,end,vehicle,footprint,guest){
+ const obstacles=w.landers.map(l=>[l,footprint(l.tier)+.75])
+ if(guest)obstacles.push([guest,footprint(guest.tier)+.75])
+ if(w.fission)obstacles.push([w.fission,1.35])
+ for(const r of w.rovers)if(r!==vehicle&&!r.v&&!r.ramp&&!r.goal&&'v' in vehicle)obstacles.push([r,1.4])
+ const cache=new Map(),heap=[]
+ const tx=Math.round(2*end.x),ty=Math.min(-4,Math.round(2*end.y))
+ function node(i,j){
+  const k=i+4096*j
+  if(cache.has(k))return cache.get(k)
+  const x=i/2,y=j/2
+  if(Math.abs(x)>fieldLimit||y< -fieldLimit||y> -2||y> -3.5&&Math.abs(x+1)<1.2&&x!==-1||
+     obstacles.some(([p,r])=>Math.abs(x-p.x)<r&&Math.hypot(x-p.x,y-p.y)<r)){
+   cache.set(k,null);return null
+  }
+  const a=Math.abs(tx-i),b=Math.abs(ty-j)
+  const p={i,j,x,y,z:ground(x,y,w),cost:Infinity,h:(Math.max(a,b)+.41421356237*Math.min(a,b))*.6}
+  cache.set(k,p)
+  return p
+ }
+ function put(p,cost,prev){
+  p.cost=cost;p.prev=prev
+  const e={p,f:cost+p.h}
+  let i=heap.length
+  while(i>0){
+   const j=(i-1)>>1
+   if(heap[j].f<=e.f)break
+   heap[i]=heap[j];i=j
+  }
+  heap[i]=e
+ }
+ function pop(){
+  const p=heap[0].p,last=heap.pop()
+  if(heap.length){
+   let i=0
+   while(i*2+1<heap.length){
+    let j=2*i+1
+    if(heap[j+1]?.f<heap[j].f)j++
+    if(last.f<=heap[j].f)break
+    heap[i]=heap[j];i=j
+   }
+   heap[i]=last
+  }
+  return p
+ }
+ const source=node(Math.round(start.x*2),Math.round(start.y*2)),dest=node(tx,ty)
+ if(!source||!dest)return null
+ put(source,0,null)
+ while(heap.length&&cache.size<120000){
+  const p=pop()
+  if(p.closed)continue
+  if(p===dest){
+   const path=[]
+   for(let a=p,b;a.prev;b=a,a=a.prev){
+    if(!b||b.i-a.i!==a.i-a.prev.i||b.j-a.j!==a.j-a.prev.j)path.push({x:a.x,y:a.y})
+   }
+   return path.reverse()
+  }
+  p.closed=true
+  for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+   const q=node(p.i+i,p.j+j)
+   if(!q||q.closed||i&&(q.i===-2&&q.y>=-3.5||p.i===-2&&p.y>=-3.5))continue
+   const d=i&&j?Math.SQRT1_2:.5,grade=Math.abs(q.z-p.z)/d
+   if(grade>.2)continue
+   const cost=p.cost+d*(1+.6*grade-.1*roadFactor(w,q.x,q.y))
+   if(cost<q.cost)put(q,cost,p)
+  }
+ }
+ return null
+}

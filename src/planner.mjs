@@ -129,7 +129,7 @@ export function planner(element,ja,handlers){
   element.innerHTML=`<div id="planBody">
    <div class="planHead">
     <div>
-     <div class="cap">LR–01 &nbsp; / &nbsp; EARTH → MOON</div>
+     <div class="cap">LR–01 &nbsp; / &nbsp; ${D('SOUTH POLE','月の南極')} · 89.5° S</div>
      <h1>${D('Plan your first flight','最初の便の計画')}</h1>
     </div>
     <div id="presets" class="buttons">
@@ -218,7 +218,7 @@ export function planner(element,ja,handlers){
     ${reading(D('Trim','姿勢制御'),kg(q.trim))}
    </div>
    ${meter('mass',D('Wet lander · TLI','発射時の着陸船'),q.wet,f.tli,'kg',1)}`
-  get('outcomes').innerHTML=outcomes(quantities,ja).map(o=>
+  get('outcomes').innerHTML=outcomes(quantities,ja,settings).map(o=>
    `<div><b class="${o.ok?'aqua':'caution'}">${o.ok?'✓':'△'} ${o.label}</b><span>${o.detail}</span></div>`).join('')
   get('planCost').innerHTML=[
    reading(D('Initial budget','初期資金'),cr(e.budget)),
@@ -244,7 +244,7 @@ export function planner(element,ja,handlers){
  element.oninput=e=>{
   e.stopPropagation()
   const {feature:k,multiplier}=e.target.dataset
-  if(k){settings[k]=e.target.checked;options();get('features').querySelector('[data-feature="'+k+'"]').focus({preventScroll:true})}
+  if(k){settings[k]=e.target.checked;options();update();get('features').querySelector('[data-feature="'+k+'"]').focus({preventScroll:true})}
   else{
    if(multiplier){settings.multipliers[multiplier]=e.target.valueAsNumber;showEconomy()}
    update()

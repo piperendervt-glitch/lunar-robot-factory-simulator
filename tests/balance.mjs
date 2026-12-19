@@ -6,9 +6,7 @@ import {contracts,origin} from '../src/contracts.mjs'
 import {presets,firstQuote,items,rockets} from '../src/manifest.mjs'
 import {init,restorePower,order,shippingQuote,advanceTicks,service} from '../src/sim.mjs'
 import {reusePlan} from '../src/services.mjs'
-import {workflow} from './workflow.mjs'
-import {campaign} from './economy.mjs'
-import {minimum} from './minimum.mjs'
+import {Worker} from 'node:worker_threads'
 
 const model=readFileSync(new URL('../MODEL.md',import.meta.url),'utf8').replaceAll('\r','')
 function table(title){
@@ -70,7 +68,7 @@ assert.equal(quote({income:NaN,price:-1,budget:Infinity}).economy.adjusted,false
 // A paid order, a passive instrument and an active compute interval
 // survive a save. Replaying the remaining ticks must not re-award either.
 const multipliers={budget:1.2,income:1.5,price:1.1}
-const w=init({tier:'heavy',items:{reactor:1,rack:1,parcel:1},realism:{preset:'standard',multipliers}})
+const w=init({tier:'heavy',items:{reactor:1,rack:1,parcel:1},realism:{preset:'standard',remote:false,multipliers}})
 assert.ok(origin(w).adjusted&&w.accounts.adjusted)
 const before=w.credits
 const cargo={core:2,feed:1},shipping=shippingQuote(w,'small',cargo)
@@ -93,7 +91,7 @@ assert.deepEqual(copy,w)
 
 // Isolate the service meter with one visiting craft, full power and
 // a tank prepared for transfer. 100 s is 1 kg at the rated pump flow.
-const host=init({tier:'heavy',items:{reactor:1,tank:1,cable:1},realism:{preset:'realistic',multipliers}})
+const host=init({tier:'heavy',items:{reactor:1,tank:1,cable:1},realism:{preset:'realistic',remote:false,multipliers}})
 host.port.paved=true
 assert.equal(service(host,'book'),'')
 const guest=host.port.guest
@@ -126,8 +124,18 @@ console.log('PASS independent multipliers, adjusted score, saved orders, sales a
 const standardSteps=['launch','sieve','frame','assembly','order A','delivery A','paving','landing','day 1','fuel']
 const minimumSteps=['launch','order tools',...standardSteps.slice(1)]
 const times=table('到達時刻（秒）')
+// Each run owns its world. Compare in a fixed order regardless of which finishes first.
+function play(preset,minimum){
+ return new Promise((resolve,reject)=>{
+  const job=new Worker(new URL('./campaign-worker.mjs',import.meta.url),{workerData:{preset,minimum}})
+  job.once('message',resolve)
+  job.once('error',reject)
+  job.once('exit',code=>{if(code)reject(new Error(preset+' campaign exited with code '+code))})
+ })
+}
+const results=await Promise.all(profiles.map(p=>Promise.all([play(p,false),play(p,true)])))
 for(const [i,preset] of profiles.entries()){
- const standard=workflow(preset,false,campaign),bare=minimum(preset)
+ const [standard,bare]=results[i]
  function compare(rows,load,stages){
   const balances=table(load+'構成の残高（Cr）')
   assert.equal(stages.length,balances.length)

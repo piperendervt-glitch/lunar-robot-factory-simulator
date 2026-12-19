@@ -1,4 +1,4 @@
-import {MOON,clamp} from './physics.mjs'
+import {MOON,clamp,terrainLight} from './physics.mjs'
 import {ground} from './terrain.mjs'
 import {composition,MIX_DEPTH,ilmenite} from './geology.mjs'
 import {clearSpectrum} from './solar.mjs'
@@ -7,28 +7,30 @@ import {ejectaSample} from './impact.mjs'
 const eye=[-1,-2.1,1.633+.522]
 export const OPTICAL_RANGE=4000
 export const EXPOSURE=.2
+// Shot-noise proxy for the illuminated column. A grazing beam still
+// lights suspended grains when the horizontal slab would be dark.
+export function spectralError(d,deep,light,z,damage=0,dose=0){
+ return (1+d/OPTICAL_RANGE)*(deep?1.4:1)*Math.exp(dose/100)/
+  Math.sqrt(light*Math.max(.001,z)*(1-damage))
+}
+const columnHeight=hit=>hit.z+ejectaSample(hit,.01).speed*EXPOSURE/Math.SQRT2-MOON.g*EXPOSURE**2/2
 
 // Ray to the early ejecta at the height reached by the fastest 1% boundary.
 // Trace against deck boxes and the same terrain used by the wheels. Include
 // lunar curvature on long sight lines, using a local tangent at the camera.
 export function visibility(w,body,hit,sun,powered){
  if(!w.equipment.science)return 'camera'
- if(!powered||w.tip)return 'offline'
- if(sun.vis<.5)return 'dark'
+ if(!powered||w.tip||w.opticsDamage>=1)return 'offline'
  const o=body.point(...eye),dx=hit.x-o.x,dy=hit.y-o.y,d=Math.hypot(dx,dy)
  if(d>OPTICAL_RANGE)return 'distant'
- const up=ejectaSample(hit,.01).speed/Math.SQRT2
- const z=hit.z+up*EXPOSURE-MOON.g*EXPOSURE**2/2
+ const z=columnHeight(hit)
  const p=body.local(hit.x,hit.y,z)
  if(!clearSpectrum(w,eye,[p.x,p.y,p.z],sun))return 'obscured'
  for(let l=.1;l<d;l+=l<60?.1:1){
   const f=l/d
   if(ground(o.x+dx*f,o.y+dy*f,w)>=o.z+(z-o.z)*f-l*(d-l)/(2*MOON.radius))return 'obscured'
  }
- // Beyond 150 m even the lowest visible Sun clears the local relief.
- for(let l=.1;l<150;l+=.25){
-  if(ground(hit.x+l*sun.x,hit.y+l*sun.y,w)>=z+l*sun.z)return 'dark'
- }
+ if(terrainLight(sun,hit.x,hit.y,z,w)<.5)return 'dark'
  return ''
 }
 
@@ -48,7 +50,8 @@ export function observe(w,body,hit,powered){
   const depth=hit.top+(from+to)/2
   const rock=composition(w,hit.x,hit.y,depth)
   const deep=depth>=MIX_DEPTH
-  const factor=(1+d/OPTICAL_RANGE)*(deep?1.4:1)/Math.sqrt(w.sun.vis*w.sun.z)
+  const light=terrainLight(w.sun,hit.x,hit.y,columnHeight(hit),w)
+  const factor=spectralError(d,deep,light,w.sun.z,w.opticsDamage,w.opticsDose)
   const layer={from,to}
   for(const [key,floor] of Object.entries({water:4,fe:.5,ti:.3})){
    const error=floor*factor

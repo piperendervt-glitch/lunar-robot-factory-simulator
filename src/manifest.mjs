@@ -4,12 +4,13 @@ import {FIRST_ROCKETS,firstMission} from './physics.mjs'
 import {MANIFEST,PLANT,START_CARGO,frameMass,kits,specs} from './power.mjs'
 import {freight,packing} from './supply.mjs'
 import {economy,launchCost} from './economy.mjs'
+import {REACTOR,doseRate,separation} from './reactor.mjs'
 
 export const BAY_VOLUME=7,TANK=5650
 export const BASE={mass:MANIFEST.hull+MANIFEST.propulsion+MANIFEST.doors+MANIFEST.services}
 export const rockets=FIRST_ROCKETS
 const names={
- reactor:['Fission · 10 kW','核分裂電源 10 kW'],solar:['Tracking PV · 6 m²','追尾パネル 6 m²'],
+ reactor:['Fission + 600 m HV reel','核分裂電源・高圧線600 m'],solar:['Tracking PV · 6 m²','追尾パネル 6 m²'],
  battery:['Battery · 20 kWh','蓄電池 20 kWh'],film:['Roll-out PV','薄膜太陽電池'],mirror:['Mirror & drive','鏡の反射膜・駆動部'],
  sieve:['Sieve & hopper','ふるい・ホッパー'],furnace:['Sintering furnace','焼結炉'],rails:['Rails & hoist','レール・昇降機'],
  starter:['Starter frame','初期セル'],builder:['Builder','結合ロボット'],rover:['Collector','回収車'],
@@ -58,13 +59,18 @@ const buildTools=e=>!!(e.rails&&e.starter&&e.builder)
 export const canTrain=e=>!!(e.rover&&e.sieve&&e.furnace&&buildTools(e)&&e.parts)
 const frame=frameMass(.3)
 const lineFeed=kits.reduce((sum,key)=>sum+specs[key].print,3*frame+PLANT.kit)
-export function outcomes(e,ja){
+export function outcomes(e,ja,settings={}){
  const d=(a,b)=>ja?b:a
  const mining=e.rover>0,local=mining&&e.sieve>0
  const tools=buildTools(e)
  const sinter=e.furnace&&tools&&(local||e.feed>=frame)
  const assemble=sinter&&e.parts&&(local||e.feed>=lineFeed)
  const store=(e.battery||0)*PLANT.store
+ const distance=separation(REACTOR),dose=doseRate(distance)*1e6
+ const night=!e.reactor?d('Storage alone ≤ '+store+' h at 1 kW','蓄電のみで基本負荷を最大 '+store+' 時間'):
+  !settings.remote?d('10 kW onboard · irradiation omitted','船内10 kW・被ばく省略'):
+  (mining?d('Deploy via Power','電力計画で設置'):d('Needs collector','回収車が必要'))+
+  ' · '+distance+' m / '+dose+' µGy/h'
  return [
   {label:d('Mining','採掘'),ok:mining,detail:!mining?d('No collector','回収車なし'):local?
    d('Can refine regolith','ふるいで焼結材に加工可'):d('Can dig, no sieve','採掘可・ふるいなし')},
@@ -74,7 +80,6 @@ export function outcomes(e,ja){
   {label:d('Assembly','組立'),ok:!!assemble,detail:!e.builder?d('No builder','結合ロボットなし'):
    !tools?d('Needs rails and starter','レール・初期セルが必要'):!e.parts?d('Missing spares','予備品なし'):
    assemble?d('Build the line first','生産ライン建設後に可能'):d('Needs furnace and feed','炉と十分な焼結材が必要')},
-  {label:d('Night','越夜'),ok:!!e.reactor,detail:e.reactor?d('10 kW through the night','夜間も 10 kW 発電'):
-   d('Base only ≤ '+store+' h of 358 h','基本負荷で最大 '+store+' 時間 / 358 時間')}
+  {label:d('Night','越夜'),ok:!!e.reactor&&(!settings.remote||mining),detail:night}
  ]
 }

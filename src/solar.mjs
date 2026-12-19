@@ -1,6 +1,6 @@
 // Direct sunlight and sight lines in deck coordinates. No camera state or
 // render-time mesh queries enter the heat or electrical balance.
-import {SOLAR,MIRROR,BLOCK,clamp,EARTH_DIR,HORIZON} from './physics.mjs'
+import {SOLAR,MIRROR,BLOCK,clamp,EARTH_DIR,horizon,terrainLight} from './physics.mjs'
 import {RADIUS,HINGE,OPEN,NOSE_BASE,NOSE_LENGTH,noseRadius} from './hatch.mjs'
 
 export const RECEIVER=[-2.7,0,2.45]
@@ -13,6 +13,18 @@ function deckSun({pitch=0,roll=0},{x=0,y=0,z}){
  const cp=Math.cos(pitch),sp=Math.sin(pitch),cr=Math.cos(roll),sr=Math.sin(roll),v=z*cr-y*sr
  return [x*cp-v*sp,y*cr+z*sr,x*sp+v*cp]
 }
+function surfacePoint({pitch=0,roll=0,sink=0},[x,y,z]){
+ const cp=Math.cos(pitch),sp=Math.sin(pitch),cr=Math.cos(roll),sr=Math.sin(roll),v=cp*z-sp*x
+ return [cp*x+sp*z,cr*y-sr*v,sr*y+cr*v-sink]
+}
+// Centimetre terrain query at a fixed receiver. Ray/box tests above deck
+// retain full precision. Quantizing the eye keeps tiny changes of attitude
+// from invalidating an entire horizon table.
+function aperture(w,sun,point){
+ const [x,y,z]=surfacePoint(w,point).map(v=>Math.round(v*100)/100)
+ return terrainLight(sun,x,y,z,w)
+}
+const shipPanels=[[-1.93,2.07,2.46],[-4.43,2.77,2.07],[-7.55,2.77,2.07]]
 
 // Conservative boxes around the engine, bus, spine, bridge, garage, hopper
 // and the base of the open furnace. Its receiver projects above its sides.
@@ -68,8 +80,15 @@ function axes(n){
 
 // Reuse each occluder across the rays on a single face. The lattice is
 // treated as opaque. Test large tracked wings as oriented rectangles.
-function sight(w,source,sun,target){
+function sight(w,source,sun,target,slot){
  const boxes=[],plates=[]
+ if(w.equipment&&sun){
+  const [u,v]=axes(sun)
+  for(let i=w.equipment.reactor&&!w.realism?.remote?1:0;i<=w.equipment.solar;i++)if(i!==slot){
+   const scale=i?1:Math.sqrt(1000/(6*.3*SOLAR))
+   plates.push({o:shipPanels[i],n:sun,u,v,half:1.5*scale,height:scale})
+  }
+ }
  for(const c of w.cells){
   // For frame-to-frame heat exchange test only intervening objects.
   // The two terminal frame envelopes include the thermal interfaces.
@@ -95,11 +114,11 @@ function sight(w,source,sun,target){
    if(hit(p,d,end,box))return false
   }
   for(const box of boxes)if(hit(p,d,end,box))return false
-  for(const {o,n,u,v,half} of plates){
+  for(const {o,n,u,v,half,height=1} of plates){
    const cos=dot(n,d)
    if(!cos)continue
    const a=delta(o,p),t=dot(n,a)/cos
-   if(t>0&&t<end&&Math.abs(dot(a,u)-t*dot(d,u))<=half&&Math.abs(dot(a,v)-t*dot(d,v))<=1)return false
+   if(t>0&&t<end&&Math.abs(dot(a,u)-t*dot(d,u))<=half&&Math.abs(dot(a,v)-t*dot(d,v))<=height)return false
   }
   return true
  }
@@ -114,14 +133,54 @@ export function clearSpectrum(w,eye,column,sun){
 // The high-gain feed is on the outboard side of the garage roof.
 // A site may supply a different local Earth vector and horizon.
 export function earthVisible(w,sun=w.sun){
- const [x,y,z]=w.earthDir||EARTH_DIR
- if(w.tip||z<=Math.sin(w.earthHorizon??HORIZON))return false
- return sight(w,null,deckSun(w,sun))([-.43,-2.7,1.75],deckSun(w,{x,y,z}))
+ const [x,y,z]=w.earthDir||sun.earthDir||EARTH_DIR,eye=[-.43,-2.7,1.75]
+ const mask=w.earthHorizon??horizon(...surfacePoint(w,eye).map(v=>Math.round(v*100)/100),Math.atan2(x,y),w)
+ if(w.tip||z<=Math.sin(mask))return false
+ return sight(w,null,deckSun(w,sun))(eye,deckSun(w,{x,y,z}))
+}
+// Averaged clear area on a two-axis tracker. Upright at low elevation.
+// Use the terrain mask at the actual hub, even after the base loses light.
+const masks=new WeakMap()
+// Quantize tracker attitude to 10 microradians for the ship/plate
+// intersection only. The current solar disc is still tested on every
+// sample, including terrain edits. The key covers every moving occluder.
+function trackerMask(w,c,sun,slot,hub){
+ let cache=masks.get(w)
+ if(!cache)masks.set(w,cache=new Map())
+ let key
+ if(sun.az!=null){
+  const x=Math.round(sun.x*1e5),y=Math.round(sun.y*1e5),z=Math.round(sun.z*1e5)
+  const e=w.equipment||{}
+  key=x+','+y+','+z+','+w.roll+','+w.pitch+','+e.solar+','+e.reactor+','+w.realism?.remote+
+   ','+e.furnace+','+e.sieve+','+e.rails
+  for(const b of w.cells)key+='|'+b.id+','+b.k+','+b.x+','+b.y+','+b.z+','+b.h+','+b.slide?.x+','+b.slide?.y
+  const saved=cache.get(c??slot)
+  if(saved?.key===key)return saved.mask
+  const len=Math.hypot(x,y,z)
+  sun={x:x/len,y:y/len,z:z/len}
+ }
+ const light=deckSun(w,sun),[u,v]=axes(light),clear=sight(w,c,light,null,slot)
+ const scale=slot===0?Math.sqrt(1000/(6*.3*SOLAR)):1
+ let lit=0
+ for(let i=-1;i<=1;i++)for(const j of [-.5,.5]){
+  if(clear(hub.map((a,k)=>a+scale*(i*u[k]+j*v[k])),light))lit++
+ }
+ const mask=lit/6
+ if(key)cache.set(c??slot,{key,mask})
+ return mask
+}
+export function trackingLight(w,c,sun=w.sun,slot){
+ if(w.tip)return 0
+ const hub=c?center(c):shipPanels[slot]
+ const disc=aperture(w,sun,hub)
+ if(!disc)return 0
+ return disc*trackerMask(w,c,sun,slot,hub)
 }
 export function mirrorBeam(w,c,sun=w.sun){
  const points=[]
- if(!sun.vis||w.tip)return {normal:up,cosine:0,visible:0,kw:0,points}
- const light=deckSun(w,sun),o=center(c),normal=aim(o,light)
+ const o=center(c),disc=aperture(w,sun,o)
+ if(!disc||w.tip)return {normal:up,cosine:0,visible:0,kw:0,points}
+ const light=deckSun(w,sun),normal=aim(o,light)
  const cosine=clamp(dot(light,normal)),[u,v]=axes(normal),clear=sight(w,c,light)
  // Nine equal-area facets. A facet must see both ends of its optical path.
  for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
@@ -129,14 +188,13 @@ export function mirrorBeam(w,c,sun=w.sun){
   if(clear(p,light)&&clear(p,delta(RECEIVER,p),1))points.push(p)
  }
  const visible=points.length/9
- const kw=SOLAR*sun.vis*MIRROR.area*cosine*MIRROR.reflectance*visible/1000
+ const kw=SOLAR*disc*MIRROR.area*cosine*MIRROR.reflectance*visible/1000
  return {normal,cosine,visible,kw,points}
 }
 
-// Fixed faces. Return cosine times the illuminated fraction. The caller
-// applies the visible fraction of the solar disc separately.
+// Fixed faces. Return cosine times illuminated fraction including the disc.
 export function sunFactor(w,c,sun=w.sun){
- if(!sun.vis||w.tip)return 0
+ if(w.tip)return 0
  const light=deckSun(w,sun)
  if(light[2]<=0)return 0
  const clear=sight(w,c,light),film=c.k==='film'
@@ -146,7 +204,7 @@ export function sunFactor(w,c,sun=w.sun){
  for(let i=0;i<rows;i++)for(const side of [-1,1]){
   if(clear([x+side*(film?.2:dy/2),start+(i+.5)*dy,z],light))lit++
  }
- return light[2]*lit/(2*rows)
+ return light[2]*lit/(2*rows)*aperture(w,sun,[x,start+dy*rows/2,z])
 }
 
 export function thermalSight(w,c,b){

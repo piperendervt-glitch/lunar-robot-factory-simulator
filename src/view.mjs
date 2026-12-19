@@ -9,13 +9,15 @@ import {OutputPass} from 'three/examples/jsm/postprocessing/OutputPass.js'
 import {geometry,box as B,cyl as C,mix} from './mesh.mjs'
 import * as H from './hardware.mjs'
 import {ground,terrainDelta,terrainNodes,clamp,cell,G,track,HOME,BAY,ROVER,PLANT,freightBatch} from './sim.mjs'
+import {workLight} from './traverse.mjs'
 import {SCALE,pressureNodes,inField} from './terrain.mjs'
 import {ejectaSample} from './impact.mjs'
 import {pack,scoopAt,boomAt} from './assemblies.mjs'
 import {surfaces} from './surface.mjs'
-import {stain,DESCENT_JETS,trailingAxle,onGarageFloor,supplyRing} from './deposition.mjs'
-import {EARTH_DIR,SUN_RADIUS,SOIL,RAIL,terminal,SUPPLY,supplyHeight,panel} from './physics.mjs'
+import {stain,DESCENT_JETS,trailingAxle,onGarageFloor,supplyRing,scour,EJECTA} from './deposition.mjs'
+import {terrainLight,EARTH_DIR,SUN_RADIUS,SOIL,RAIL,terminal,SUPPLY,supplyHeight,panel} from './physics.mjs'
 import {SERVICE} from './services.mjs'
+import {reactorView} from './reactor-view.mjs'
 import {portView} from './service-view.mjs'
 import {flightView,approachCamera} from './flight-view.mjs'
 import {distantEarth} from './planets.mjs'
@@ -162,18 +164,26 @@ function landscape(s,rnd){
  const N=385,mid=(N-1)/2,reach=13*SCALE
  function coord(i){
   const d=Math.abs(i)-reach
-  return d<=0?i/SCALE:Math.sign(i)*(13+.5*d+.002*d*d+18.312*(Math.max(0,d-50)/12)**2)
+  return d<=0?i/SCALE:Math.sign(i)*(13+.5*d+.002*d*d+250*(Math.max(0,d-50)/12)**2)
  }
  let g=new T.PlaneGeometry(140,140,N-1,N-1),p=g.attributes.position,base=new Float32Array(p.count)
  const disturbed=new T.BufferAttribute(new Float32Array(p.count),1)
  g.setAttribute('disturbed',disturbed)
- for(let i=0;i<p.count;i++){
-  let x=coord(i%N-mid),y=coord(mid-Math.floor(i/N))
-  // Keep purely decorative hills clear of the craters and landing strip.
-  let d=Math.max(Math.abs(x),Math.abs(y)),h=ground(x,y)+clamp((d-45)/22)*(.8+Math.cos(.19*x)*Math.sin(y*.21)*1.1+Math.sin(.09*x-.13*y)*1.5+rnd()*.06)
-  base[i]=h;p.setXYZ(i,x,y,base[i]);g.attributes.uv.setXY(i,x/140+.5,y/140+.5)
+ // Keep the 10 cm mesh under the subject even on a remote haul.
+ const origin={value:new T.Vector2()}
+ let ox=0,oy=0
+ function centre(x0,y0){
+  ox=x0;oy=y0;origin.value.set(ox,oy)
+  for(let i=0;i<p.count;i++){
+   const x=ox+coord(i%N-mid),y=oy+coord(mid-Math.floor(i/N))
+   base[i]=ground(x,y);p.setXYZ(i,x,y,base[i])
+   g.attributes.uv.setXY(i,x/140+.5,y/140+.5)
+   disturbed.setX(i,0)
+  }
+  g.computeVertexNormals();g.computeBoundingSphere()
+  g.attributes.uv.needsUpdate=p.needsUpdate=disturbed.needsUpdate=true
  }
- g.computeVertexNormals()
+ centre(0,0)
  // Like ground(), sample the saved pressure field bilinearly at grid nodes.
  const pressure=new Uint8Array(N*N)
  const marks=new T.DataTexture(pressure,N,N,T.RedFormat)
@@ -182,13 +192,13 @@ function landscape(s,rnd){
  const groundMat=new T.MeshStandardMaterial({map:load('regolith.jpg',true),normalMap:load('relief.jpg'),roughness:1,metalness:0})
  groundMat.color.setRGB(.238,.228,.214) // times the 0.58 mean of the map: normal albedo 0.13
  groundMat.onBeforeCompile=sh=>{
-  sh.uniforms.uTrack={value:marks};sh.uniforms.uGrid={value:new T.Vector2(SCALE/N,1/N)}
+  sh.uniforms.uOrigin=origin;sh.uniforms.uTrack={value:marks};sh.uniforms.uGrid={value:new T.Vector2(SCALE/N,1/N)}
   sh.vertexShader='attribute float disturbed;varying float moved;varying vec3 vWorld;\n'+sh.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nmoved=disturbed;vWorld=(modelMatrix*vec4(transformed,1.)).xyz;')
   sh.uniforms.uPad=padUniform
-  sh.fragmentShader='uniform vec4 uPad;varying float moved;varying vec3 vWorld;uniform sampler2D uTrack;uniform vec2 uGrid;\n'+lunar(sh.fragmentShader)
+  sh.fragmentShader='uniform vec2 uOrigin;uniform vec4 uPad;varying float moved;varying vec3 vWorld;uniform sampler2D uTrack;uniform vec2 uGrid;\n'+lunar(sh.fragmentShader)
    .replace('#include <map_fragment>',`vec4 sampledDiffuseColor=texture2D(map,vMapUv);
     float fine=texture2D(map,vMapUv*9.7+.37).g;
-    vec2 tuv=.5+vWorld.xy*uGrid.x;
+    vec2 tuv=.5+(vWorld.xy-uOrigin)*uGrid.x;
     float tr=texture2D(uTrack,tuv).r;
     diffuseColor.rgb*=sampledDiffuseColor.rgb*mix(1.,fine/.58,.55)*(1.-.3*tr)*(1.-.22*moved);
     // Thin sintered mosaics lie on the actual terrain triangles. Unroll
@@ -217,13 +227,18 @@ function landscape(s,rnd){
  }
  const terrain=put(new T.Mesh(g,groundMat));terrain.receiveShadow=terrain.castShadow=true
  let field=null,version,trackVersion,edited=new Set(),craters=0
- function reshape(w){
+ function reshape(w,goal){
+  if(Math.abs(goal.x-ox)>11||Math.abs(goal.y-oy)>11){
+   centre(Math.round(goal.x/10)*10,Math.round(goal.y/10)*10)
+   field=null;edited.clear()
+  }
   const pad=w.port
   padUniform.value.set(pad.x,pad.y,pad.tiles*(pad.damage?-1:1),SERVICE.tile)
   if(field!==w.terrain||trackVersion!==w.terrain.trackRev){
    pressure.fill(0)
    for(const [x,y,pa] of pressureNodes(w))
-    pressure[mid+Math.round(x*SCALE)+(mid+Math.round(y*SCALE))*N]=Math.round(255*clamp(pa/10000))
+    if(Math.abs(x-ox)<19&&Math.abs(y-oy)<19)
+     pressure[mid+Math.round((x-ox)*SCALE)+(mid+Math.round((y-oy)*SCALE))*N]=Math.round(255*clamp(pa/10000))
    marks.needsUpdate=true
    trackVersion=w.terrain.trackRev
   }
@@ -239,10 +254,11 @@ function landscape(s,rnd){
   }
   // Crater profiles span stretched rows. Resample those only on impact
   // or reload. Subsequent scoop cuts still update just their own nodes.
-  const refresh=i=>lift(i,terrainDelta(coord(i%N-mid),coord(mid-Math.floor(i/N)),w))
+  const refresh=i=>lift(i,terrainDelta(p.getX(i),p.getY(i),w))
   if(rebuild)for(let i=0;i<p.count;i++)refresh(i)
   for(const [x,y,dz] of terrainNodes(w)){
-   const i=mid+Math.round(x*SCALE)+(mid-Math.round(y*SCALE))*N
+   if(Math.abs(x-ox)>13||Math.abs(y-oy)>13)continue
+   const i=mid+Math.round((x-ox)*SCALE)+(mid-Math.round((y-oy)*SCALE))*N
    if(!rebuild)lift(i,hits?terrainDelta(x,y,w):dz)
    active.add(i)
   }
@@ -283,7 +299,7 @@ function landscape(s,rnd){
  let pos=[]
  for(let i=0;i<2500;i++){let a=rnd()*pi*2,t=Math.asin(rnd());pos.push(160*Math.sin(a)*Math.cos(t),160*Math.cos(a)*Math.cos(t),160*Math.sin(t))}
  const stars=put(new T.Points(new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(pos,3)),new T.PointsMaterial({color:0xb9c4d0,opacity:0,transparent:true,size:1.1,sizeAttenuation:false,depthWrite:false})))
- // Earth at its true place and size: 66.5° up in the west, 1.9° across, phase set by the same Sun.
+ // Apparent direction is updated with libration at each draw.
  const earth=distantEarth(150*Math.tan(.95*pi/180))
  put(earth,EARTH_DIR[0]*150,EARTH_DIR[1]*150,EARTH_DIR[2]*150)
  return {terrain,earth,rocks,stars,reshape}
@@ -438,10 +454,11 @@ export function view(canvas){
    science.position.z=1.033+.6*ramp(6.4,7.3)
   }
   const arm=ramp(7.25,8.2),unfold=ramp(8.2,9)
-  const y=V(0,1,0),x=y.clone().cross(sun).normalize()
+  const x=V(-sun.y,sun.x,0).normalize()
+  if(!x.lengthSq())x.set(1,0,0)
   const aim=new T.Matrix4().makeBasis(x,sun.clone().cross(x),sun)
   for(let i=0;i<3;i++){
-   const show=arm>0&&(i===0?!e.reactor:e.solar>=i)
+   const show=arm>0&&(i===0?!e.reactor||w.realism.remote:e.solar>=i)
    let a=arrays[i]
    if(!a&&show){
     const root=group3(base,[-1.93,-4.43,-7.55][i],i?1.32:.86,i?1.91:1.13)
@@ -673,6 +690,7 @@ export function view(canvas){
   line.rotation.z=box.rotation.z
   line.scale.z=jib.position.z-v.z-.54/k
  }
+ const drawReactor=reactorView({scene,add,make,group3,label})
  const {visitor,umbilical}=portView({scene,garage,add,make,group3,label,shipLevel})
  let beltBoxes=[],pulse=add(base,halo(0xffc25c,1,2))
  // Dust is thrown, not blown: with no air each grain flies a parabola under 1.62 m/s² and stops where it lands.
@@ -680,6 +698,37 @@ export function view(canvas){
  dustG.setAttribute('position',new T.BufferAttribute(pt,3))
  const dust=add(scene,new T.Points(dustG,new T.PointsMaterial({size:.045,color:0x8a8378,transparent:true,opacity:.75,depthWrite:false})))
  dust.frustumCulled=false
+ // Resolve the fast sheet at its actual age, independent of frame rate.
+ // Sweep the intervening terrain so a skipped frame cannot put grains
+ // behind the crest which stopped them. The far field is sub-pixel.
+ const burstGeometry=new T.BufferGeometry(),burstPoints=new T.BufferAttribute(new Float32Array(768*3),3)
+ burstGeometry.setAttribute('position',burstPoints)
+ const burst=add(scene,new T.Points(burstGeometry,dust.material))
+ burst.frustumCulled=false
+ let lastBurst,front=0,plumeRays=[]
+ function landingBurst(w,road){
+  const source=w.plumes?.at(-1),d=source&&(w.t-source.t)*EJECTA.speed
+  burst.visible=!!source&&d>=0&&d<140
+  if(!burst.visible)return
+  if(source!==lastBurst||d<front){
+   lastBurst=source;front=0
+   plumeRays=Array.from({length:Math.floor(256*source.kg/EJECTA.kg)},(_,i)=>{
+    const a=i*Math.PI*(3-Math.sqrt(5))
+    return {x:Math.cos(a),y:Math.sin(a),s:EJECTA.slope*((i*73)%257)/257}
+   })
+  }
+  let count=0
+  for(const ray of plumeRays){
+   if(ray.hit)continue
+   for(let r=front;r<d;r+=r<12?.1:.5){
+    const z=source.z+ray.s*r-G*r*r/(2*EJECTA.speed**2)
+    if(z<=road(source.x+ray.x*r,source.y+ray.y*r)){ray.hit=true;break}
+   }
+   if(!ray.hit)burstPoints.setXYZ(count++,source.x+ray.x*d,source.y+ray.y*d,
+    source.z+ray.s*d-G*d*d/(2*EJECTA.speed**2))
+  }
+  front=d;burstGeometry.setDrawRange(0,count);burstPoints.needsUpdate=true
+ }
  let grain=0
  const throwDust=(x,y,z,vx,vy,vz)=>{const i=grain*3;grain=(grain+1)%DUST;pt[i]=x;pt[i+1]=y;pt[i+2]=z;vel[i]=vx;vel[i+1]=vy;vel[i+2]=vz}
  // The simulation books a deposit at once. The view drains that load through
@@ -722,7 +771,6 @@ export function view(canvas){
  function draw(w,u,dt){
   let t=u.intro,land=t>=9,j=w.jobs[0],clock=w.t,aspect=innerWidth/innerHeight
   const f=u.flight,space=f?.axis!=null&&!f.local,approaching=f?.local
-  reshape(w)
   enable.value.set(__QA__&&u.ao===false?0:1,__QA__&&u.dust===false?0:1,smooth((t-4.01)/1.46))
   const road=(x,y)=>ground(x,y,w)
   const patch=u.grade||w.rovers[0]?.grade
@@ -743,16 +791,17 @@ export function view(canvas){
    cam.aspect=aspect;renderer.shadowMap.enabled=!Q
    rocks.visible=!Q;metal.needsUpdate=soil.needsUpdate=true;terrain.material.needsUpdate=rocks.material.needsUpdate=true
   }
-  // Light. Intensities keep their physical ratios (Sun 1, full earthshine 1.2e-4) and one exposure scales them all.
+  // Direct light keeps the Sun / Earth ratio. Fill approximates camera shadow recovery.
   const s=w.sun,up=clamp(s.z),day=s.vis*(.5+.5*up)
-  const exposure=4.5/(day+1.19e-4*s.earth+4e-4)
-  if(lastT<0||clock<lastT)expo=exposure
+  const exposure=3.15/(day+1.19e-4*s.earth+4e-4)
+  if(lastT<0||clock<lastT||u.snap)expo=exposure
   else expo+=(exposure-expo)*(1-Math.exp(-dt*1.6))
-  sun.target.position.set(-1+(approaching?f.downrange:0),-2,approaching?f.altitude-terminal(0).altitude:0)
-  sun.intensity=s.vis*expo;sun.position.set(s.x*60,s.y*60,Math.max(s.z,.02)*60).add(sun.target.position);sun.castShadow=s.vis>0
-  bounce.intensity=s.vis*up*SOIL.albedo*expo;scatter.intensity=.02*s.vis*(.2+up)*expo
-  shine.intensity=1.19e-4*s.earth*expo
-  scene.environmentIntensity=Math.min(2.5,(s.vis*up*SOIL.albedo/pi+2e-5*s.earth)*expo+.0004*expo)
+  sun.target.position.set(-1,-2-(approaching?f.downrange:0),approaching?f.altitude-terminal(0).altitude:0)
+  sun.intensity=s.vis*expo;sun.position.set(s.x*60,s.y*60,s.z*60).add(sun.target.position);sun.castShadow=s.vis>0
+  bounce.intensity=s.vis*up*SOIL.albedo*expo;scatter.intensity=.088*s.vis*expo
+  shine.position.set(...s.earthDir)
+  shine.intensity=s.earthVis?1.19e-4*s.earth*expo:0
+  scene.environmentIntensity=Math.min(2.5,(s.vis*(up+.12)*SOIL.albedo/pi+2e-5*s.earth)*expo+.0004*expo)
   const powered=!land||w.gen>0||w.store>0
   const lamp=powered?1.6e-3*expo:0,bus=w.tip?0:lamp
   flood.intensity=bus*2;mast.intensity=bus*.5;uGlow.value=powered?clamp(expo*.01,.05,2.4):0
@@ -822,7 +871,7 @@ export function view(canvas){
   deployFilm(j)
   const incident=mirrors(w)
   // Arrays face the Sun while any of the disc is up, then park flat.
-  const n=s.vis>0&&!w.tip?V(s.x,s.y,Math.max(s.z,0)).normalize().applyQuaternion(base.quaternion.clone().invert()):V(0,0,1)
+  const n=!w.tip?V(s.x,s.y,s.z).normalize().applyQuaternion(base.quaternion.clone().invert()):V(0,0,1)
   for(const o of equipment.values())if(o.wing)faceNormal(o.wing,n)
   shipEquipment(w,n,ramp)
   let sel=cell(w,u.sel)||w.cells[0]
@@ -995,7 +1044,7 @@ export function view(canvas){
     f.unload={start:clock-1+r.grip,source:o.localToWorld(V(.023,-.19,.76)),load:f.load}
     transfers.push(f.unload)
    }
-   crate.visible=!!(r.freight||r.installing||r.service==='lay'&&r.load)
+   crate.visible=!!(r.freight||r.installing||(r.service==='lay'||r.service==='freightLay'||r.service==='reactor'&&!w.fission?.work?.soil)&&r.load)
    f.load=crate.visible?0:r.load
    const mass=f.load||(f.unload?f.unload.load*clamp(1+f.unload.start-clock):0)
    heap.visible=mass>0
@@ -1004,10 +1053,10 @@ export function view(canvas){
     heap.scale.set(.75+.25*k,.9,k)
     heap.position.x=-.25+.066*(1-k)
    }
-   if(beam)beam.intensity=lamp*3*rollOut
+   if(beam)beam.intensity=land&&r.aux&&!w.tip?5.2*workLight(w,r,rates(w).rovers[i]):0
    const pushing=r.grade?.phase==='push',bladeX=x+hx*.88+hy*.11,bladeY=y+hy*.88-hx*.11
    const stroke=r.dig&&r.stroke!=null
-   const serving=r.service&&w.port.work?.phase==='arm'
+   const serving=r.service==='reactor'?!r.goal&&w.fission?.work?.progress>0:r.service&&w.port.work?.phase==='arm'
    if(pushing||r.installing||serving||stroke||r.unloading||(r.grip>0&&r.load>0)||tool.userData.active){
     const k=r.unloading?Math.sin(pi*r.unloading/(PLANT.place*armTime(w))):r.load?Math.sin(r.grip*pi):0
     tool.userData.active=pushing||!!r.installing||serving||stroke||k>0
@@ -1017,7 +1066,7 @@ export function view(canvas){
      const z=clamp(o.worldToLocal(V(bladeX,bladeY,road(bladeX,bladeY))).z+.125,.01,.55)
      b=via([stow,[.76,-.11,z],[.75,-.11,.89],[.33,-.11,1.19],[-.21,-.11,1.04],[.33,-.11,1.19],stow],r.grip)
     }else if(serving){
-     const p=w.port.work.progress
+     const p=r.service==='reactor'?w.fission.work.progress:w.port.work.progress
      b=via([stow,[.73,-.11,.83],[.74,-.1,.29]],Math.min(1,p*2,(1-p)*3))
     }else if(r.installing){
      // Engage the final case on the docked collector's rack. As with
@@ -1057,6 +1106,8 @@ export function view(canvas){
     stakes.set(a.id,mesh(scene,stakeGeom))
     let o=add(scene,new T.Mesh(pickGeom,tileMat));o.userData.id=a.id;picks.set(a.id,o)
    }
+   // Ice coordinates are survey overlays. No physical stakes were delivered.
+   stakes.get(a.id).visible=!a.ice
    loc(stakes.get(a.id),a.x+.95,a.y+.2,road(a.x+.95,a.y+.2)-.02)
    loc(picks.get(a.id),a.x,a.y,road(a.x,a.y)+.25)
   }
@@ -1094,12 +1145,14 @@ export function view(canvas){
    rig.ship=ship;rig.rev=w.terrain.rev
    showManifest(rig,ship,k,w,i)
    plume.visible=h>0;plume.scale.y=Math.min(1.4,h/k+.15)
-   if(h>0&&h<4)for(let n=Math.floor(40*step*30*(1-h/4)+rnd());n>0;n--){
+   if(h>0&&h<4)for(let n=Math.floor(40*step*30*(1-h/4)*scour(w,ship)+rnd());n>0;n--){
     const q=rnd()*pi*2,sp=2+rnd()*7,d=supplyRing(k)
     throwDust(x+Math.cos(q)*d,y+Math.sin(q)*d,road(x,y)+.05,Math.cos(q)*sp,Math.sin(q)*sp,sp*(.05+rnd()*.2))
    }
   })
+  landingBurst(w,road)
   umbilical(w,land,road)
+  drawReactor(w,land,road)
   pulse.visible=w.pulse>.01&&!!j
   if(pulse.visible){loc(pulse,j.dest.x-.44,j.dest.y-.44,j.dest.z+.06);pulse.scale.setScalar(w.pulse*2)}
   const belts=w.cells.filter(a=>a.k==='belt')
@@ -1124,7 +1177,7 @@ export function view(canvas){
    const pitch=new T.Quaternion().setFromAxisAngle(V(0,1,0),f.axis-f.theta-pi/2)
    for(const part of payload){
     part.position.sub(pivot).applyQuaternion(pitch).add(pivot)
-    part.position.x+=f.downrange
+    part.position.y-=f.downrange
     part.quaternion.premultiply(pitch)
    }
   }
@@ -1164,8 +1217,9 @@ export function view(canvas){
    const z=latest&&latest.x===x&&latest.y===y?latest.z:road(x,y)
    goal=V(x,y,z+Math.min(3,dist*.11)*Math.cos(b))
   }
+  if(u.outpost)goal=V(u.outpost.x,u.outpost.y,road(u.outpost.x,u.outpost.y)+.75)
   if(__QA__&&u.focus)goal=V(...u.focus)
-  if(land&&(site||pad||m==='base'&&w.rovers[u.truck]||__QA__&&u.focus)){
+  if(land){
    sun.position.sub(sun.target.position).add(goal)
    sun.target.position.copy(goal)
   }
@@ -1175,7 +1229,7 @@ export function view(canvas){
    a=-.52+.89*approach+.03*settle;b=-.12+.27*approach+.16*settle;dist=14.85+1.65*settle
    if(approaching){
     const blend=1-smooth(f.part)
-    goal.x+=f.downrange-.55*blend;goal.z+=.52*blend
+    goal.y-=f.downrange;goal.x-=.55*blend;goal.z+=.52*blend
     a+=(approachCamera.az-a)*blend;b+=(approachCamera.alt-b)*blend
     dist+=(approachCamera.distance-dist)*blend
    }
@@ -1197,6 +1251,33 @@ export function view(canvas){
   if(!cameraPos||u.snap){cameraPos=eye;aim=goal;u.snap=false}
   else{let amt=land?1-Math.exp(-dt*6.5):1;cameraPos.lerp(eye,amt);aim.lerp(goal,amt)}
   cam.position.copy(cameraPos);cam.lookAt(aim)
+  reshape(w,land?goal:{x:0,y:0})
+  if(land){
+   const far=Math.hypot(goal.x,goal.y)>24
+   const light=terrainLight(s,goal.x,goal.y,Math.max(road(goal.x,goal.y)+.5,goal.z),w)
+   // A shadowed floor need not black out the rim or an elevated mast.
+   // Trace the upper horizon for incoming light and let the local shadow
+   // map mask the bowl, frames and vehicles at their actual heights.
+   const high=light===1?1:terrainLight(s,goal.x,goal.y,road(goal.x,goal.y)+5,w)
+   const field=far?34:17,camSun=sun.shadow.camera
+   if(field!==camSun.right){
+    Object.assign(camSun,{left:-field,right:field,bottom:-field,top:field})
+    camSun.updateProjectionMatrix()
+   }
+   sun.intensity=Math.min(7,expo)*high
+   sun.castShadow=high>0
+   scatter.color.setHex(light?0xfff3e6:0xa6c6e5)
+   if(far||high>light){
+    scatter.intensity=light?.47:1.08
+    scene.environmentIntensity=light?.085:.29
+   }
+   const sight=terrainLight(s,cam.position.x,cam.position.y,cam.position.z,w)
+   disc.visible=glare.visible=sight>0
+   disc.position.set(s.x,s.y,s.z).multiplyScalar(150).add(cam.position);disc.lookAt(cam.position)
+   glare.position.copy(disc.position);glare.material.opacity=.28*sight
+   earth.position.set(...s.earthDir).multiplyScalar(150).add(cam.position)
+   stars.position.copy(cam.position)
+  }
   cam.setViewOffset(W,Ht,offsetX,offsetY,W,Ht)
   cam.updateProjectionMatrix()
   expose(scene,cam,dt)

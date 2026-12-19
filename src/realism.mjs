@@ -5,6 +5,9 @@ import {multipliers} from './economy.mjs'
 
 export const levels={intro:['Intro','入門'],standard:['Standard','標準'],realistic:['Realistic','現実']}
 export const features={
+ remote:{name:['Remote sites','遠隔配置'],standard:true,
+  detail:['500 m suggested for cargo and fission. Intro uses a nearby field and omits reactor transport, cable losses and irradiation from the shielded onboard unit.',
+   '補給・炉は500 m先を提案。入門では近くに補給し、船内炉の輸送・送電損失・被ばくを省略します。']},
  drive:{name:['Travel & grading','走行・整地'],standard:true,
   detail:['Wheel rim 0.18 m/s, blade 0.03 m/s. Intro speeds these up to 1.5 and 0.15 m/s.',
    '車輪周速 0.18 m/s、整地 0.03 m/s。入門では 1.5、0.15 m/s に加速。']},
@@ -51,18 +54,19 @@ export function scoopRate(hold,force,watts,g){
 
 // A parked rover sleeps away from the base. At the intake a stationary
 // arm runs on the dock supply. Charging uses the same scheduled circuit.
-export const docked=r=>!r.goal&&!r.dig&&!r.grade&&!r.ramp&&!r.service&&!r.v&&!r.w&&
+export const docked=r=>!r.goal&&!r.dig&&!r.grade&&!r.ramp&&(!r.service||r.service==='reactor')&&!r.v&&!r.w&&
  Math.hypot(r.x-dock.x,r.y-dock.y)<=1.12
-export const plugged=r=>docked(r)&&!r.installing&&!r.unloading
-export const roverDemand=(w,r)=>!w.realism?.battery?r.watts/1000:!docked(r)?0:
- plugged(r)?(r.kwh??PACK)<PACK?CHARGER:0:r.watts/1000
+export const plugged=r=>docked(r)&&!r.installing&&!r.unloading&&!r.fissionArm
+export const tractionDraw=r=>r.watts+(r.aux||0)
+export const roverDemand=(w,r)=>!w.realism?.battery?tractionDraw(r)/1000:!docked(r)?0:
+ plugged(r)?(r.kwh??PACK)<PACK?CHARGER:0:tractionDraw(r)/1000
 export function roverSupply(w,r,circuit){
  if(!w.realism?.battery||docked(r))return circuit.fraction
- return circuit.enabled?clamp((r.kwh??PACK)*3.6e6*30/r.watts):0
+ return circuit.enabled?clamp((r.kwh??PACK)*3.6e6*30/tractionDraw(r)):0
 }
 export function packPower(r,grid){
  if(docked(r))return plugged(r)&&(r.kwh??PACK)<PACK?CHARGER*EFF*grid:0
  const awake=r.goal||r.dig||r.grade||r.service||r.loading||r.waitDock||r.ramp||r.v||r.w||r.hold
- return awake?-r.watts*grid/1000:0
+ return awake?-tractionDraw(r)*grid/1000:0
 }
 export const storedEnergy=(initial,kw,seconds)=>clamp(initial+kw*seconds/3600,0,PACK)

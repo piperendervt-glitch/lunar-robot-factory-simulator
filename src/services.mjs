@@ -4,6 +4,8 @@ import {E_SINTER,G0,SUPPLY,clamp} from './physics.mjs'
 import {armTime,dock} from './realism.mjs'
 import {ground} from './terrain.mjs'
 import {launchCost} from './economy.mjs'
+import {ROVER} from './power.mjs'
+import {location,apronAt,apronIndex,siteBlocked,bermBlocked,bermArm,embankment,BERM_LOADS} from './apron.mjs'
 
 export const SERVICE={
  x:3.8,y:-13.5,tier:'small',tile:1.2,paving:180,length:25,
@@ -42,8 +44,8 @@ const smallPod=w=>w.landers.find(l=>l.tier==='small'&&!Object.values(l.items).so
 export const reuseShip=w=>w.port?.own&&w.landers.find(l=>l.x===w.port.own.x&&l.y===w.port.own.y)
 export const portReserved=w=>!!(w.port?.paved||['pave','lay'].includes(w.port?.work?.kind)||w.port?.ready)
 export const landedGuest=w=>w.port?.guest?.arrived&&!w.port.guest.departure?w.port.guest:null
-export function padSlope(w){
- const {x,y}=w.port,z=ground(x,y,w),r=1.6
+export function padSlope(w,site=w.port){
+ const {x,y}=site,z=ground(x,y,w),r=1.6
  let worst=0
  for(let i=0;i<8;i++){
   const a=i*Math.PI/4
@@ -56,6 +58,24 @@ const idle=r=>r&&!r.hold&&!r.load&&!r.goal&&!r.dig&&!r.grade&&!r.ramp&&!r.loadin
 export function serviceQuote(w,kind){
  const p=w.port,g=p.guest
  if(w.tip)return 'down'
+ if(['freightPrint','freightLay','berm'].includes(kind)){
+  const site=location(w),a=apronAt(w)
+  if(p.work)return 'busy'
+  if(siteBlocked(w,site))return 'site'
+  if(kind==='berm'){
+   if(a?.berm.length>=BERM_LOADS)return 'busy'
+   if(bermBlocked(w,site))return 'site'
+  }else{
+   if(padSlope(w,site)>.2)return 'steep'
+   if(kind==='freightPrint'){
+    if(a?.paved&&!a.damage||a?.ready||w.jobs.length)return 'busy'
+    if(!w.equipment.furnace)return 'furnace'
+    return w.feed<SERVICE.paving?'feed':''
+   }
+   if(!a?.ready)return 'notReady'
+  }
+  return idle(w.rovers[0])&&!w.aiAuto?'':'rover'
+ }
  if(kind==='book'){
   if(g)return 'occupied'
   if(!p.paved)return 'unpaved'
@@ -112,10 +132,17 @@ export function startService(w,kind,send,event){
  if(err)return err
  const p=w.port
  w.span=null
- if(kind==='pave'){
+ if(kind==='pave'||kind==='freightPrint'){
   const packed=Math.min(w.packedFeed,SERVICE.paving)
   w.packedFeed-=packed;w.feed-=SERVICE.paving;w.fixedRev=-1
   p.work={kind,phase:'print',local:SERVICE.paving-packed,joules:SERVICE.paving*E_SINTER}
+  if(kind==='freightPrint')p.work.index=apronIndex(w)
+ }else if(kind==='berm'||kind==='freightLay'){
+  const r=w.rovers[0]
+  const start=kind==='berm'?embankment(location(w),apronAt(w)?.berm.length||0).from:dock
+  if(!send(w,r,start))return 'site'
+  p.work={kind,phase:'travel',timer:0,index:apronIndex(w)}
+  r.service=kind
  }else if(kind==='book'){
   // The visitor brings its detector and all but the last 50 kg of
   // oxidizer for its ascent. Its tank is separate from anything for sale.
@@ -167,6 +194,7 @@ export function payOut(w,r){
 }
 export function serviceArm(w,r,seconds,send,event){
  const p=w.port,j=p.work,kind=j.kind
+ const apron=j.index==null?p:w.aprons[j.index],lay=kind==='lay'||kind==='freightLay'
  if(r.stalled)return
  const finish=key=>{
   delete r.service;r.watts=60;p.work=null
@@ -178,12 +206,16 @@ export function serviceArm(w,r,seconds,send,event){
  }
  r.pull=r.v=r.w=0
  if(j.phase==='return'){
+  if(kind==='berm')return finish('graded')
+  if(lay)return finish('paved')
   delete p.line
-  return finish(kind==='lay'?'paved':'unplugged')
+  return finish('unplugged')
  }
+ const home=()=>{go(dock);j.phase='return'}
+ if(kind==='berm')return bermArm(w,r,seconds,j,apron,ROVER,go,home)
  const loading=!j.loaded&&kind!=='disconnect'
  const ship=kind==='reuse'||p.receiver==='own'?p.own:p.guest
- if(!loading&&kind!=='lay'){
+ if(!loading&&!lay){
   // Face the socket before extending the arm.
   const delta=Math.atan2(Math.sin(-Math.PI/2-r.a),Math.cos(-Math.PI/2-r.a))
   const turn=seconds*(w.realism?.drive?.3:1.8)
@@ -196,27 +228,27 @@ export function serviceArm(w,r,seconds,send,event){
  j.progress=0
  if(loading){
   j.loaded=true
-  if(kind==='lay'){
-   r.load=SERVICE.paving;p.ready=false
-   if(p.damage&&p.paved){
+  if(lay){
+   r.load=SERVICE.paving;apron.ready=false
+   if(apron.damage&&apron.paved){
     // New sheets overlay the damaged apron. Buried fragments have no
     // resale, reclamation or further contribution to in-service mass.
-    p.buried=(p.buried||0)+SERVICE.paving
-    p.paved=false;p.localKg=0;p.tiles=0
+    apron.buried=(apron.buried||0)+SERVICE.paving
+    apron.paved=false;apron.localKg=0;apron.tiles=0
    }
    j.ground=w.terrain.impacts?.length||0
-   go(tileCentre(p,0))
+   go(tileCentre(apron,0))
   }else{
    p.line=[{...dock}]
    go(atRamp(ship))
   }
- }else if(kind==='lay'){
-  p.tiles++;r.load-=SERVICE.paving/9
-  p.localKg=p.local*p.tiles/9
-  if(p.tiles<9)return go(tileCentre(p,p.tiles))
-  p.paved=true
-  if((w.terrain.impacts?.length||0)===j.ground)p.damage=false
-  go(dock);j.phase='return'
+ }else if(lay){
+  apron.tiles++;r.load-=SERVICE.paving/9
+  apron.localKg=apron.local*apron.tiles/9
+  if(apron.tiles<9)return go(tileCentre(apron,apron.tiles))
+  apron.paved=true
+  if((w.terrain.impacts?.length||0)===j.ground)apron.damage=false
+  home()
  }else if(kind==='disconnect'){
   if(p.receiver==='guest')ship.connected=false
   p.receiver=null
@@ -275,7 +307,8 @@ export function serviceTick(w,s,dt,end,event){
  if(a.work?.phase==='print'){
   p.work.joules=a.work.joules-dt*1000*r.print
   if(end&&p.work.joules<=1e-5){
-   p.local=p.work.local;p.ready=true;p.work=null;event(w,'portReady')
+   const target=p.work.index==null?p:w.aprons[p.work.index]
+   target.local=p.work.local;target.ready=true;p.work=null;event(w,'portReady')
   }
  }
  if(g?.departure){

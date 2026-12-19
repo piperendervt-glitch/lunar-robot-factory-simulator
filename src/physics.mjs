@@ -1,12 +1,14 @@
 // World layer. Pure functions in SI units (m, kg, s, N, J, W, K) unless a name says otherwise.
 // Nothing here knows about the game: no scores, no unlocks, no UI. src/sim.mjs builds the rules on top.
 import {hatchBeam,hatchView} from './hatch.mjs'
+import {ground,lastEdit} from './terrain.mjs'
 export const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x))
 const RAD=Math.PI/180
-// Tranquility Base selenographic position. Synodic period sets the day/night cycle.
-export const MOON={g:1.624,vEscape:2376,synodic:2551443,lat:.6741*RAD,lon:23.4731*RAD,
+// Synthetic high rim near the lunar south pole. Southern summer at touchdown.
+export const MOON={g:1.624,vEscape:2376,synodic:2551443,lat:-89.5*RAD,lon:-49.91285097906736*RAD,
+ year:365.25*86400,tilt:1.5*RAD,
  mu:4.9028e12,radius:1737400,distance:384400000}
-export const SOLAR=1361,SIGMA=5.670374e-8,SUN_RADIUS=.2666*RAD,HORIZON=1.2*RAD
+export const SOLAR=1361,SIGMA=5.670374e-8,SUN_RADIUS=.2666*RAD
 // Mare regolith. Bekker constants are the Apollo LRV design soil (Lunar Sourcebook, ch. 9).
 export const SOIL={n:1,kc:1400,kphi:820000,c:170,phi:35*RAD,K:.018,rho:1500,albedo:.12,emissivity:.95,
  areal:1.9e5, // J/m²K, single slab fitted to a ~100 K pre-dawn surface
@@ -15,20 +17,115 @@ export const SOIL={n:1,kc:1400,kphi:820000,c:170,phi:35*RAD,K:.018,rho:1500,albe
 export const E_SIEVE=3e4      // size and magnetic beneficiation
 export const E_SINTER=1.5e6   // 250 K → 1370 K at 0.9 kJ/kgK, 66 % furnace efficiency
 export const E_ASSEMBLE=8e5   // winding, machining and assembly of a printed rover kit
-export const START_HOUR=-Math.acos(Math.sin(12*RAD)/Math.cos(MOON.lat)) // morning, Sun 12° up
-
-// Sun and Earth in local east-north-up axes, tm seconds after landing.
-export function sky(tm,h0=START_HOUR){
- const H=h0+2*Math.PI*tm/MOON.synodic,sl=Math.sin(MOON.lat),cl=Math.cos(MOON.lat)
- const x=-Math.sin(H),y=-sl*Math.cos(H),z=cl*Math.cos(H),el=Math.asin(z)
- // Fraction of the solar disc above the local horizon mask.
- const vis=clamp((el-HORIZON)/(2*SUN_RADIUS)+.5)
- // Earth as a Lambert sphere. Phase angle at Earth between the Sun and the Moon.
- const a=Math.acos(clamp(-Math.cos(MOON.lon-H),-1,1))
- const phase=(Math.sin(a)+(Math.PI-a)*Math.cos(a))/Math.PI
- return {x,y,z,el,vis,H,earth:phase}
+export const START_HOUR=-30*RAD
+// Local east, north and up, allowing the caller to inspect other latitudes.
+export function localDirection(hour,declination,latitude=MOON.lat){
+ const s=Math.sin(latitude),c=Math.cos(latitude),x=Math.cos(hour)*Math.cos(declination),z=Math.sin(declination)
+ return [-Math.sin(hour)*Math.cos(declination),c*z-s*x,s*z+c*x]
 }
-export const EARTH_DIR=[-Math.sin(MOON.lon),-Math.sin(MOON.lat)*Math.cos(MOON.lon),Math.cos(MOON.lat)*Math.cos(MOON.lon)]
+export function earthDirection(tm){
+ const hour=MOON.lon-7.9*RAD*Math.sin(2*Math.PI*tm/(27.55*86400))
+ const lat=-6.68*RAD*Math.cos(2*Math.PI*tm/(27.212*86400))
+ const [x,y,z]=localDirection(hour,lat),v=z-MOON.radius/MOON.distance
+ const length=Math.hypot(x,y,v)
+ return [x/length,y/length,v/length]
+}
+export const EARTH_DIR=earthDirection(0)
+
+// Cache angular samples, never integrated visibility. Interpolate adjacent
+// half-degree rays so the disc crosses a continuous silhouette. All edits
+// invalidate only this world's table. Do not serialize data derived from it.
+const tables=new WeakMap(),bare={}
+const distances=[]
+for(let d=.15;d<=2000;d+=d<20?.2:d<75?.6:d<240?2:10)distances.push(d)
+// Excavation changes only a narrow interval along each ray. Retain a
+// bounded set of ray profiles and read fresh heights in that interval.
+// Rebuilding from scratch after a save produces identical samples.
+function rayMask(cache,t,w,x,y,z,i){
+ const id=x+','+y+','+i,profiles=cache.profiles
+ let p=profiles.get(id),lo=0,hi=Infinity
+ if(p){
+  const edit=lastEdit(t)
+  if(p.rev===t.rev)hi=-1
+  else if(edit&&p.rev+1===t.rev&&edit.rev===t.rev){
+   const a=edit.x-x,b=edit.y-y,r=edit.radius
+   if(Math.abs(a*p.dy-b*p.dx)>r)hi=-1
+   else{
+    const d=a*p.dx+b*p.dy
+    lo=d-r;hi=d+r
+   }
+  }
+  if(hi<0&&p.z===z){p.rev=t.rev;return p.mask}
+ }else{
+  if(profiles.size>=32)profiles.delete(profiles.keys().next().value)
+  const a=i*RAD/2
+  p={dx:Math.sin(a),dy:Math.cos(a),heights:new Float64Array(distances.length)}
+  profiles.set(id,p)
+ }
+ let slope=-Infinity
+ for(let j=0;j<distances.length;j++){
+  const d=distances[j]
+  if(d>=lo&&d<=hi)p.heights[j]=ground(x+d*p.dx,y+d*p.dy,w)
+  slope=Math.max(slope,(p.heights[j]-z)/d-d/(2*MOON.radius))
+ }
+ p.z=z;p.rev=t.rev
+ return p.mask=Math.atan(slope)
+}
+export function horizon(x,y,z,az,w){
+ const t=w?.terrain??bare
+ let cache=tables.get(t)
+ if(!cache||cache.rev!==t.rev){
+  cache={rev:t.rev,eyes:new Map(),profiles:cache?.profiles??new Map()}
+  tables.set(t,cache)
+ }
+ const id=x+','+y+','+z
+ let rays=cache.eyes.get(id)
+ if(!rays){
+  if(cache.eyes.size>=512)cache.eyes.delete(cache.eyes.keys().next().value)
+  cache.eyes.set(id,rays=[])
+ }
+ function ray(i){
+  i=(i%720+720)%720
+  if(rays[i]!=null)return rays[i]
+  return rays[i]=rayMask(cache,t,w,x,y,z,i)
+ }
+ const bin=2*az/RAD,k=Math.floor(bin),f=bin-k
+ return (1-f)*ray(k)+f*ray(k+1)
+}
+export const discFraction=(el,mask)=>clamp((el-mask)/(2*SUN_RADIUS)+.5)
+// Absolute elevation z is relative to the lander's undeformed tangent plane.
+export function terrainLight(sun,x,y,z,w){
+ if(sun.az==null)return sun.vis // prescribed laboratory beam
+ return discFraction(sun.el,horizon(x,y,z,sun.az,w))
+}
+// Sky monitor 30 cm above the nominal level at the centre of the payload.
+export function sky(tm,h0=START_HOUR,w){
+ const H=h0+2*Math.PI*tm/MOON.synodic,declination=-MOON.tilt*Math.cos(2*Math.PI*tm/MOON.year)
+ const [x,y,z]=localDirection(H,declination),el=Math.asin(z),az=Math.atan2(x,y)
+ const mask=horizon(-2.7,0,.3,az,w),vis=discFraction(el,mask)
+ const earthDir=earthDirection(tm),[ex,ey,ez]=earthDir,earthEl=Math.asin(ez)
+ const earthVis=earthEl>horizon(-.43,-2.7,1.75,Math.atan2(ex,ey),w)
+ const a=Math.acos(clamp(-x*ex-y*ey-z*ez,-1,1))
+ const phase=(Math.sin(a)+(Math.PI-a)*Math.cos(a))/Math.PI
+ return {x,y,z,el,vis,H,az,declination,horizon:mask,earth:phase,earthDir,earthEl,earthVis}
+}
+// Next crossing on the 30 Hz grid. Seasonal darkness can exceed one month.
+export function nextLightChange(t,w){
+ const day=tick=>sky(tick/30,START_HOUR,w).vis>0
+ let start=Math.round(t*30),lit=day(start)
+ const end=start+30*MOON.year
+ for(let hi=start+9000;hi<=end;hi+=9000){
+  if(day(hi)===lit)continue
+  let lo=hi-9000
+  while(hi-lo>1){
+   const mid=Math.floor((lo+hi)/2)
+   if(day(mid)===lit)lo=mid
+   else hi=mid
+  }
+  return hi/30
+ }
+ return Infinity
+}
 export const EARTHSHINE=.162 // W/m² at full Earth: 1361 × 0.434 × (6371/384400)²
 // Direct beam on a horizontal surface, W/m².
 export const insolation=sun=>SOLAR*sun.vis*Math.max(0,sun.z)
@@ -37,6 +134,15 @@ export function heat(T,sun,dt){
  return T+((1-SOIL.albedo)*insolation(sun)+SOIL.deep-SOIL.emissivity*SIGMA*T**4)*dt/SOIL.areal
 }
 export const equilibrium=q=>(Math.max(q,0)/(SOIL.emissivity*SIGMA))**.25
+// Local skin-temperature estimate. The base's slab is integrated with heat().
+export function groundTemperature(sun,x,y,w){
+ const z=ground(x,y,w),h=.2
+ const nx=(ground(x-h,y,w)-ground(x+h,y,w))/(2*h)
+ const ny=(ground(x,y-h,w)-ground(x,y+h,w))/(2*h)
+ const cosine=clamp((nx*sun.x+ny*sun.y+sun.z)/Math.hypot(nx,ny,1))
+ const direct=SOLAR*terrainLight(sun,x,y,z,w)*cosine
+ return equilibrium((1-SOIL.albedo)*direct+SOIL.deep)
+}
 // Net heat rejection in W from both one-sided door liners. Rotate the Sun
 // into deck axes using the inverse of the settled XYZ attitude in sim.pose.
 export function radiator(Ts,sun,Tr=330,{pitch=0,roll=0}={},shade=true){
@@ -298,6 +404,45 @@ function solve(lo,hi,residual){
 }
 const lunarRate=sqrt((EARTH.mu+MOON.mu)/MOON.distance**3)
 const capture=MOON.radius+100000
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2]
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]
+const combine=(a,x,b,y)=>a.map((v,i)=>v*x+b[i]*y)
+const radial=(a,b,theta)=>combine(a,cos(theta),b,sin(theta))
+// Keep transfer energy and perilune altitude, but encounter the Moon on
+// a polar hyperbola. The launch window sets the orientation of the lunar
+// orbit relative to the ascent plane. At the sphere of influence use a
+// frame with X towards the Moon, Y along its orbit and Z lunar north.
+function polarEncounter(outgoing,approach,departure){
+ const {r:R,u,v}=approach,D=MOON.distance,V=D*lunarRate
+ // phi is angular travel south of the descending node. d measures the
+ // node from X. Match both Earth-centred speed and radial velocity.
+ function error(phi,d){
+  const m=[cos(d),sin(d),0],south=[0,0,-1]
+  const n=radial(m,south,phi),h=radial(m,south,phi+PI/2)
+  const X=combine(n,R,[1,0,0],D),U=combine(n,u,h,v)
+  U[1]+=V
+  const r=hypot(...X),speed=sqrt(EARTH.mu*(2/r-1/outgoing.a))
+  const vr=sqrt(speed*speed-(outgoing.h/r)**2)
+  return {r,X,U,m,south,vr,speedError:hypot(...U)-speed,radialError:dot(X,U)/r-vr}
+ }
+ let phi=0,d=2.43
+ for(let i=0;i<6;i++){
+  const {speedError:a,radialError:b}=error(phi,d),h=1e-6
+  const p=error(phi+h,d),q=error(phi,d+h)
+  const A=p.speedError-a,B=q.speedError-a,C=p.radialError-b,F=q.radialError-b
+  const det=A*F-B*C
+  phi-=h*(F*a-B*b)/det
+  d-=h*(A*b-C*a)/det
+ }
+ const {r,X,U,m,south,vr,speedError,radialError}=error(phi,d)
+ const t=departure.t+outgoing.elapsed(outgoing.anomaly(r))-outgoing.elapsed(outgoing.anomaly(departure.r))
+ const {theta}=outgoing.state(t)
+ // Transform the encounter's orthonormal basis into the launch frame.
+ const e=X.map(x=>x/r),f=combine(U,r/outgoing.h,e,-vr*r/outgoing.h),g=cross(e,f)
+ const rotate=p=>[dot(p,e)*cos(theta)-dot(p,f)*sin(theta),dot(p,e)*sin(theta)+dot(p,f)*cos(theta),dot(p,g)]
+ const axes=[[1,0,0],[0,1,0],[0,0,1]].map(rotate)
+ return {t,angle:phi,node:d,axes,meridian:[rotate(m),rotate(south)],speedError,radialError}
+}
 function transfer(park,trace,{upper,area}){
  // Restart in sunlight after a coast. Target specific energy, not just a speedometer reading.
  const mu=EARTH.mu,a=255e6,tli=park.t+3100
@@ -323,11 +468,13 @@ function transfer(park,trace,{upper,area}){
   return {error:x*vy-y*vx-sqrt(capture*(2*MOON.mu+capture*excess)),
    excess,beta:s.theta-lead,t:s.t,angle:s.theta+atan2(y,x)}
  }
- const patch=crossing(solve(D-R,D-1e6,r=>crossing(r).error))
- const b=MOON.mu/patch.excess,k=1+capture/b,hyper=conic(MOON.mu,b,k,0,0,true)
+ const energy=crossing(solve(D-R,D-1e6,r=>crossing(r).error))
+ const b=MOON.mu/energy.excess,k=1+capture/b,hyper=conic(MOON.mu,b,k,0,0,true)
+ const approach=hyper.state(-hyper.elapsed(hyper.anomaly(R)))
+ const patch=polarEncounter(outgoing,approach,end)
  const H=hyper.anomaly(R),loi=patch.t+hyper.elapsed(H)
  const incoming=conic(MOON.mu,b,k,patch.angle+hyper.angle(H),loi,true)
- const moonAngle=t=>patch.beta+(t-patch.t)*lunarRate
+ const moonAngle=t=>(t-patch.t)*lunarRate
  return {tli,end,patch,loi,outgoing,incoming,moonAngle}
 }
 
@@ -348,18 +495,31 @@ export function terminal(t){
 }
 // Inverse guidance for the four belly jets. Specify radius and angular speed,
 // differentiate in polar coordinates, then check required thrust and propellant.
-function braking(peri){
- const duration=360,omega=peri.v/peri.r-lunarRate
+function braking(peri,duration){
+ // The meridian does not rotate in the orbital plane. The 4 cm/s
+ // cross-track drift of the site is within the terminal trim allowance.
+ const omega=peri.v/peri.r
  const D=peri.r-MOON.radius-TERMINAL.height,B=duration*terminal(0).speed
  return {duration,state(dt){
   const x=dt/duration,c=5*D-B,d=4*D-B
   const r=peri.r-c*x**4+d*x**5,u=(-4*c*x**3+5*d*x**4)/duration
-  const w=lunarRate+omega*(1-(8*x-x**8)/7)
-  const theta=peri.theta+lunarRate*dt+omega*duration*(x-(4*x*x-x**9/9)/7)
+  const w=omega*(1-(8*x-x**8)/7)
+  const theta=peri.theta+omega*duration*(x-(4*x*x-x**9/9)/7)
   const radial=(-12*c*x**2+20*d*x**3)/duration**2+MOON.mu/r**2-r*w*w
   const east=2*u*w-r*omega*8*(1-x**7)/(7*duration)
   return {r,u,v:w*r,theta,pitch:atan2(-east,radial),acc:hypot(east,radial)}
  }}
+}
+// The fixed 15 km perilune gives the same state on every flight. Solve
+// once against the original braking impulse budget of the belly tanks.
+let brakeDuration
+function polarBraking(peri){
+ if(!brakeDuration){
+  const budget=1812.4791563962538
+  const duration=solve(320,360,d=>sizeBurn(braking(peri,d),belly,1).dv-budget)
+  brakeDuration=duration
+ }
+ return braking(peri,brakeDuration)
 }
 // Integrate the required impulse backwards from the manifest, including the
 // closing seconds of vertical translation. Record worst thrust, not mean thrust.
@@ -381,10 +541,10 @@ function lunarFlight(path,landed){
  const departure=retro(atOrbit,sqrt(mu*(2/capture-1/a)))
  const apo=departure.state(departure.duration),coast=PI*inverseMeanMotion(mu,a)
  const ellipse=conic(mu,a,e,apo.theta+PI,coast)
- const brake=braking(ellipse.state(coast))
- // Choose the parking arc which brings the vehicle to the game's site longitude.
- const end=orbit+departure.duration+coast+brake.duration
- const wait=wrap(moonAngle(end)+PI+MOON.lon-brake.state(brake.duration).theta)/(w-lunarRate)
+ const brake=polarBraking(ellipse.state(coast))
+ // A southbound passage reaches the selected latitude just before the
+ // pole. The launch epoch aligns the node with the landing meridian.
+ const wait=wrap(-MOON.lat-brake.state(brake.duration).theta)/w
  const deorbit=orbit+wait,fall=deorbit+departure.duration,ignition=fall+coast
  const handoff=ignition+brake.duration,touchdown=handoff+TERMINAL.duration
  const vertical=sizeBurn({duration:TERMINAL.duration,state:terminal},belly,landed)
@@ -399,7 +559,9 @@ function lunarFlight(path,landed){
   if(t<ignition)return rotate(ellipse.state(t-fall))
   return {...rotate(brake.state(Math.min(brake.duration,t-ignition))),engine:'belly'}
  }
- return {orbit,deorbit,fall,ignition,handoff,touchdown,lunar,vertical,descent,doi,captureBurn}
+ const node=path.patch.node,longitude=node-PI-moonAngle(handoff)
+ return {orbit,deorbit,fall,ignition,handoff,touchdown,lunar,vertical,descent,doi,captureBurn,
+  inclination:PI/2,longitude,brakeDuration}
 }
 function fly(landed,rocket,wet,bias){
  const {upper}=rocket
@@ -419,7 +581,7 @@ export function mission(landed=4200){
 // Scale stage masses, thrust and effective drag area together. Solve for the
 // wet payload that still leaves the reference upper-stage Δv in reserve.
 const {dv:supplyDV,fairing,second,doi,descent,vertical,touchdown,lunar,captureBurn,
- incoming,loi,moonAngle,end:tliEnd}=mission()
+ incoming,loi,handoff,end:tliEnd}=mission()
 const launchBudget=supplyDV.ascent+supplyDV.tli+supplyDV.reserve
 const axialFraction=Math.exp(-(supplyDV.capture+doi.dv)/(G0*main.isp))
 const bellyFraction=Math.exp(-(descent.dv+vertical.dv)/(G0*belly.isp))
@@ -460,20 +622,24 @@ export const FIRST_ROCKETS=Object.fromEntries(Object.entries({...SUPPLY,heavy}).
 const correction=incoming.state(loi-3000)
 export function impactOrbit(tier,x,y){
  const {mu,radius:R}=MOON,{r,u,v,t,theta}=correction
- const lat=MOON.lat+y/R,lon=MOON.lon+x/(R*cos(MOON.lat))
+ // East/north offsets on the tangent plane remain well-conditioned near
+ // the pole. Express the target in the descending-node frame.
+ const dist=hypot(R,x,y),L=MOON.lat
+ const meridian=(R*cos(L)-y*sin(L))/dist,z=(R*sin(L)+y*cos(L))/dist
  let time=loi,dv,angle,speed
  for(let i=0;i<8;i++){
-  const d=moonAngle(time)+PI+lon-theta
-  const east=cos(lat)*sin(d),north=sin(lat)
-  const c=cos(lat)*cos(d),s=hypot(east,north) // cosine and sine of transfer angle
+  const d=(time-handoff)*lunarRate
+  const a=meridian*cos(d)-x/dist*sin(d),b=meridian*sin(d)+x/dist*cos(d)
+  const c=a*cos(theta)-z*sin(theta),forward=-a*sin(theta)-z*cos(theta),s=hypot(forward,b)
   // Binet's equation at the surface gives a quadratic for h > 0.
   const A=1/R-c/r,B=u*s,h=(sqrt(B*B+4*A*mu*(1-c))-B)/(2*A)
   const vt=h/r,excess=u*u+vt*vt-2*mu/r
-  dv=hypot(vt*east/s-v,vt*north/s)
-  const a=mu/excess,arc=conic(mu,a,sqrt(1+h*h/(mu*a)),0,0,true)
+  dv=hypot(vt*forward/s-v,vt*b/s)
+  const major=mu/excess,arc=conic(mu,major,sqrt(1+h*h/(mu*major)),0,0,true)
   time=t+arc.elapsed(arc.anomaly(r))-arc.elapsed(arc.anomaly(R))
   // The target moves east. Resolve the incoming velocity in its frame.
-  const horiz=hypot(h/R*sin(d)/s-lunarRate*R*cos(lat),h/R*north*cos(d)/s)
+  const q=h/(R*s),spin=lunarRate*R
+  const horiz=hypot(q*(c*a-cos(theta))+spin*b,q*c*b-spin*a,q*(c*z+sin(theta)))
   const down=sqrt(excess+2*mu/R-(h/R)**2)
   angle=atan2(down,horiz);speed=hypot(down,horiz)
  }
@@ -584,11 +750,17 @@ export function flightState(f,t){
   const at=f.lunar(loi)
   axis=slew(cruise,at.theta+PI/2-at.pitch,(t-loi+5400)/5400)
  }
- const beta=f.moonAngle(t),mx=MOON.distance*cos(beta),my=MOON.distance*sin(beta)
- const x=s.r*cos(s.theta)+(lunar?mx:0),y=s.r*sin(s.theta)+(lunar?my:0)
+ const [X,Y,Z]=patch.axes,[node,south]=patch.meridian
+ const centre=radial(X,Y,f.moonAngle(t)).map(x=>x*MOON.distance)
+ const [a,b]=lunar?patch.meridian:[[1,0,0],[0,1,0]]
+ const up=radial(a,b,s.theta),along=radial(a,b,s.theta+PI/2),pole=cross(a,b)
+ const earth=combine(centre,lunar?-1:0,up,-s.r),moon=combine(earth,1,centre,1)
+ const [sx,sy,sz]=localDirection(START_HOUR,-MOON.tilt)
+ const north=radial(node,south,-MOON.lat-PI/2),site=radial(node,south,-MOON.lat)
+ const sunlight=combine(combine(cross(node,south),sx,north,sy),1,site,sz)
  const altitude=s.r-(lunar?MOON:EARTH).radius
  const groundSpeed=t<f.fairing||t>=ignition
- const reference=groundSpeed?s.r*(lunar?lunarRate:EARTH.spin):0
+ const reference=groundSpeed&&!lunar?s.r*EARTH.spin:0
  // Short local relative flights. Retrorockets on the empty booster / service
  // stage, opposed fairing pushers. Debris stops being tracked out of shot.
  const dt=clamp(t-f.second,0,10),df=clamp(t-f.fairing,0,10)
@@ -596,8 +768,10 @@ export function flightState(f,t){
  const fairingGap=5*df,fairingLag=.5*upper.thrust/(upper.dry+f.wet+upper.prop-flow(upper)*(f.fairing-f.second))*df*df-5*df
  const upperGap=1.2*Math.max(0,t-end.t-2)
  return {time:t,body:lunar?'moon':'earth',altitude,speed:hypot(s.u,s.v-reference),groundSpeed,
-  q:s.q||0,axis,engine,theta:s.theta,earth:[-x,-y],moon:[mx-x,my-y],
-  sun:f.moonAngle(f.touchdown)+PI+MOON.lon-START_HOUR,
+  q:s.q||0,axis,engine,theta:s.theta,earth,moon,up,along,pole,
+  forward:radial(a,b,axis),sunlight,lunarAxis:Z,
+  latitude:lunar?-Math.asin(sin(s.theta)):null,
+  longitude:lunar?f.longitude+(handoff-t)*lunarRate+(cos(s.theta)<0?PI:0):null,
   firstGap,fairingGap,fairingLag,upperGap,
-  downrange:t<ignition?0:(s.theta-f.lunar(handoff).theta+(handoff-t)*lunarRate)*MOON.radius}
+  downrange:t<ignition?0:(s.theta-f.lunar(handoff).theta)*MOON.radius}
 }

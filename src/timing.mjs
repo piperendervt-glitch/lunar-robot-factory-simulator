@@ -2,8 +2,9 @@
 // electrical and cooling fractions fixed until the next HUD update.
 import {DT,G,ROVER,PLANT,specs,kits,count,track,future,distances,vertical,carrying,payload,rates,diggingRate} from './sim.mjs'
 import {SOIL,E_SINTER,cruise,wheel} from './physics.mjs'
-import {PACK,packPower,plugged,driveRates,railRates,sieveWork,assemblyWork,armTime} from './realism.mjs'
+import {dock,PACK,packPower,plugged,driveRates,railRates,sieveWork,assemblyWork,armTime} from './realism.mjs'
 import {SCALE,strip} from './terrain.mjs'
+import {E_ICE,E_MELT} from './industry.mjs'
 import {unroll} from './power.mjs'
 
 const seconds=(joules,kw)=>kw>0?joules/(1000*kw):Infinity
@@ -11,6 +12,15 @@ export const sinterSeconds=kg=>seconds(kg*E_SINTER,PLANT.print)
 export const sieveSeconds=(kg,w)=>seconds(kg*sieveWork(w),w.equipment.sieve*PLANT.sieve+count(w,'mill')*specs.mill.kw)
 export const digSeconds=(kg,w,r={load:0})=>w?.realism?.excavate?(kg-(r.stroke||0))/diggingRate(r):
  kg/(ROVER.scoop.w*ROVER.scoop.d*ROVER.scoop.v*SOIL.rho)
+
+// Lower bound for one planned round trip. Routes with a waypoint take
+// both legs on each pass. The actual in-progress ETA uses the wheel law.
+export function cargoSeconds(w,ramp){
+ const via=w.freightRoute?.via
+ const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
+ const oneWay=via?distance(dock,via)+distance(via,ramp):distance(dock,ramp)
+ return 2*oneWay/driveRates(w,ROVER).vmax+PLANT.grip*armTime(w)*(1+Number(w.realism.arm))
+}
 
 // Estimate the current route on level ground, without changing the path.
 // Use full-slip thrust for acceleration and solve H = Rc for cruising slip.
@@ -26,7 +36,7 @@ function roverSeconds(w,r,grid){
   else hi=slip
  }
  const precise=g||r.goal?.id===-4||r.goal?.id===-5
- const rim=vmax*grid,speed=rim*(1-hi)*(precise?.55:1)
+ const rim=vmax*grid,speed=rim*(1-hi)*(precise&&!(r.goal?.y< -26&&Math.hypot(r.goal.x-r.x,r.goal.y-r.y)>3)?.55:1)
  const turn=angle=>Math.abs(Math.atan2(Math.sin(angle),Math.cos(angle)))/yaw
  // Accelerate, cruise if there is room, then brake to rest.
  const travel=(d,v=0)=>{
@@ -113,7 +123,11 @@ export function estimates(w,q){
  if(w.progress||lineKw)add('assembly',seconds((1-w.progress)*assemblyWork(w,PLANT.kit),lineKw)||Infinity)
  const sieving=seconds(w.raw*sieveWork(w),sieve)
  if(w.raw)add('sieve',sieving)
- if(input?.kg)add('extractor',seconds(input.kg*input.energy,extractor))
+ if(input?.kg){
+  if(input.melt)add('melt',seconds(input.kg*input.energy,extractor))
+  const work=input.melt?input.kg*E_ICE+w.water*(E_ICE-E_MELT):input.kg*input.energy
+  add('extractor',seconds(work,extractor))
+ }
  if(w.order)add('flight',w.tip?Infinity:w.order.left||Infinity)
  for(const [i,r] of w.rovers.entries()){
   const grid=!i&&w.aiAuto&&!ai?0:rovers[i]*(1-(r.damage||0))

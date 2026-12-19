@@ -29,7 +29,7 @@ function compare(start,seconds){
  assert.equal(request(w,0),'')
  const a=compare(w,5625)
  assert.equal(a.jobs[0].p,1)
- assert.equal(a.order.left,PLANT.flight-5625)
+ assert.equal(a.order.left,(Math.round(PLANT.flight*30)-5625*30)/30)
  assert.equal(a.events.at(-1),'sintered')
  assert.equal(a.feed,270)
  assert.ok(a.store<20)

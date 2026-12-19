@@ -5,7 +5,7 @@ import {minimum} from './minimum.mjs'
 import {levels} from '../src/realism.mjs'
 import {origin} from '../src/contracts.mjs'
 import {order,service,advanceTicks,PLANT,target,parking} from '../src/sim.mjs'
-import {configure} from '../src/power.mjs'
+import {configure,rates} from '../src/power.mjs'
 import {mkdirSync,writeFileSync} from 'node:fs'
 
 export function campaign(w,until,results){
@@ -58,7 +58,7 @@ export function campaign(w,until,results){
  // The rack plus extraction and the guest can exceed generation.
  // Finish this comparison with extraction paused by the operator.
  configure(w,'extractor',1,'off')
- if(!w.sun.vis)until(()=>w.sun.vis,1400000)
+ until(()=>rates(w).compute>0,2600000)
  wait(3600)
  assert.ok(w.computeKwh>0)
  record('AI')

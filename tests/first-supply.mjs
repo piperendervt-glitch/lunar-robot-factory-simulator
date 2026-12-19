@@ -2,6 +2,7 @@
 // following the flight clock, the actual ramp and the collector's trips.
 import assert from 'node:assert/strict'
 import {presets} from '../src/manifest.mjs'
+import {trackingLight} from '../src/solar.mjs'
 import {configure,rates} from '../src/power.mjs'
 import {init,restorePower,step,advanceTicks,PLANT,order,request,target,balance,cell} from '../src/sim.mjs'
 
@@ -21,7 +22,11 @@ function receive(tier,items){
 const reload=()=>{w=restorePower(JSON.parse(JSON.stringify(w)))}
 const truck=()=>w.rovers[0]
 const circuits=()=>rates(w).loads.map(l=>l.id)
-const checkPower=base=>assert.ok(Math.abs(rates(w).gen-(base+2*6*1.361*.30))<1e-8)
+const checkPower=base=>{
+ const clear=i=>trackingLight(w,null,w.sun,i)*(1-(w.arrays?.[i]?.damage||0))*Math.exp(-(w.arrays?.[i]?.plantDust?.[0]||0))
+ const expected=(base===10?base:clear(0))+(clear(1)+clear(2))*6*1.361*.3
+ assert.ok(expected>base&&Math.abs(rates(w).gen-expected)<1e-8)
+}
 
 const equipment={solar:2,battery:1,science:1,sieve:1,furnace:1,rails:1,starter:1,builder:1,parts:1}
 const supplies={...equipment,feed:300}

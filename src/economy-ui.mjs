@@ -67,13 +67,16 @@ export function economy(w,ui,tab){
  }else if(tab==='industry'){
   const r=rates(w)
   const supply=kind=>w.equipment[kind]?D('Installed','据付済み'):D('Not installed','未搭載')
-  s+='<h3>'+D('03　Oxygen from sieve rejects','03　ふるい残渣からの酸素抽出')+'</h3>'+
+  s+='<h3>'+D('03　Oxygen & hydrogen','03　酸素と水素')+'</h3>'+
    line(D('Extractor','酸素抽出装置')+' · '+supply('extractor'),num(r.extractor)+' kW')+
+   '<div class="row">'+button('iceInput:dry',D('Regolith','残渣を電解'),!w.feedIce?'sel':'')+
+   button('iceInput:ice',D('Melt & split','融解・水を電解'),w.feedIce?'sel':'')+button('polar',D('Mine ice','採氷'))+'</div>'+
+   line(D('Ice / water','氷 / 水'),num(w.ice,3)+' / '+num(w.water,3)+' kg')+
    line(D('Sieve rejects','ふるい残渣'),num(w.tailings)+' kg')+
    line(D('Ilmenite / O₂ yield','イルメナイト / 酸素収率'),num(w.tailingsOre)+'% / '+num(100*oxygenYield(w.tailingsOre))+'%')+
    line(D('Cryogenic tanks','極低温タンク')+' · '+supply('tank'),num(w.oxygen,4)+' / '+TANK_O2+' kg O₂')+
    line(D('Extracted / boiled off','累計抽出 / 蒸発'),num(w.oxygenMade,4)+' / '+num(w.boiled,4)+' kg')+
-   line(D('Hydrogen · ice inlet only','水素・氷の受け口のみ'),num(w.hydrogen)+' / '+TANK_H2+' kg H₂')
+   line(D('Hydrogen · cryogenic','液体水素'),num(w.hydrogen)+' / '+TANK_H2+' kg H₂')
   const reason=w.tip?D('Offline','基地停止'):!w.equipment.rack?supply('rack'):!w.sun.vis?D('Night','夜間'):
    !r.link?D('Link unavailable','回線停止'):r.cool<1?D('Cooling limit','放熱不足'):
    !r.compute?D('Check power and schedule','電力と時間割を確認'):D('Online','提供中')

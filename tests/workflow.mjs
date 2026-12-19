@@ -1,7 +1,7 @@
 // Reproduce the timing table with actual wheel, soil, dispatch and plant
 // simulation. No inventory edits, injected jobs, clock rewrites or subsidies.
 import assert from 'node:assert/strict'
-import {init,advanceTicks,target,request,order,PLANT,parking} from '../src/sim.mjs'
+import {init,advanceTicks,target,request,order,PLANT,parking,reactor} from '../src/sim.mjs'
 import {presets} from '../src/manifest.mjs'
 import {MOON} from '../src/physics.mjs'
 import {levels} from '../src/realism.mjs'
@@ -19,13 +19,13 @@ export function workflow(preset,cycle=false,campaign=null){
  const w=init({...presets.standard,realism:{preset}}),r=w.rovers[0]
  const results={preset},history=[balanceRow(w,'launch')]
  let intervals=0
- const until=(test,max=18000)=>{
+ const until=(test,max=90000)=>{
   if(test())return
   advanceTicks(w,30*max,undefined,()=>{intervals++;return test()})
   assert.ok(test(),preset+' timeout '+test+' '+JSON.stringify({t:w.t,rovers:w.rovers,events:w.events}))
  }
  function haul(){
-  assert.ok(target(w,0))
+  assert.ok(target(w,0,'rock',w.sites.find(s=>s.m>=200).id))
   until(()=>r.dig)
   const start=w.t,eta=estimates(w).active.find(a=>a.kind==='dig').seconds
   const count=intervals
@@ -49,6 +49,15 @@ export function workflow(preset,cycle=false,campaign=null){
   results.firstFrame??=w.t
   until(()=>!w.jobs.length)
   return j.dest.id
+ }
+ if(w.realism.remote){
+  assert.equal(reactor(w,'deploy'),'')
+  until(()=>w.fission.ready||r.stalled,150000)
+  assert.equal(reactor(w,'start'),'')
+  until(()=>!w.fission.work)
+  results.deployed=w.t
+  results.cable=w.fission.length
+  results.storage=w.store
  }
  haul()
  assert.equal(w.feed,100)

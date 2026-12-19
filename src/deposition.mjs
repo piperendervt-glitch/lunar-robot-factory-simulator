@@ -1,8 +1,8 @@
 // Optical dust depth is accumulated by the fixed-step simulation. No camera,
 // frame clock or random seed enters the exposure of an object.
 import {MOON,SOIL,clamp,supplyHeight,SUPPLY} from './physics.mjs'
-import {ground} from './terrain.mjs'
-import {filmOffset} from './solar.mjs'
+import {ground,excavate} from './terrain.mjs'
+import {filmOffset,mirrorBeam} from './solar.mjs'
 import {fallout} from './impact.mjs'
 
 export const DESCENT_JETS=[[-6.2,-1.03],[-6.2,1.03],[-.85,-1.03],[-.85,1.03]]
@@ -10,6 +10,140 @@ export const supplyRing=scale=>.6*scale
 // Outer root of H(d)=0 at the original surface, measured from the nozzle.
 const speed=9,slope=.25
 export const supplyReach=scale=>supplyRing(scale)+speed**2/MOON.g*(slope+Math.sqrt(slope**2+.1*MOON.g/speed**2))
+
+// Separate the slow, opaque fan seen in the last seconds of the film
+// from the fast, dilute sheet of fragments swept out at final contact.
+// Angular distribution is uniform in azimuth and launch slope dz/dr.
+export const EJECTA={speed:80,slope:.34,kg:25,loose:.04}
+export const fastReach=(v=EJECTA.speed,a=EJECTA.slope)=>2*v*v*a/MOON.g
+// Coverage of the scour ring by actually delivered sections. The residual
+// includes loose grit on the blocks. A damaged apron loses its benefit.
+export function scour(w,l){
+ const pads=[w.port,...(w.aprons||[])].filter(p=>p?.tiles&&!p.damage)
+ if(!pads.length)return 1
+ let covered=0
+ const r=supplyRing(SUPPLY[l.tier].scale)
+ for(let i=0;i<48;i++){
+  const angle=i*Math.PI/24,x=l.x+r*Math.cos(angle),y=l.y+r*Math.sin(angle)
+  if(pads.some(p=>{
+   const u=Math.floor((x-p.x)/1.2+1.5),v=Math.floor((y-p.y)/1.2+1.5)
+   return u>=0&&v>=0&&u<3&&v<3&&3*v+(v===1?2-u:u)<p.tiles
+  }))covered++
+ }
+ return 1-(1-EJECTA.loose)*covered/48
+}
+
+// Minimum launch slope to clear every intervening terrain sample.
+// Include cuts and berms without treating a completed job as a shield.
+export function screenSlope(w,origin,ux,uy,d,v){
+ const {x,y,z}=origin
+ let low=0
+ for(let s=.2;s<d;s+=s<12?.1:s<50?.5:2){
+  low=Math.max(low,(ground(x+ux*s,y+uy*s,w)-z)/s+MOON.g*s/(2*v*v))
+ }
+ return low
+}
+
+// Fraction of a strip penetrated by the sheet. normal is the actual
+// exposed face normal. A round detector uses its projected aperture.
+export function intercept({kg,d,z,height,area,normal,ux,uy,limit,low=0,v=EJECTA.speed,a=EJECTA.slope}){
+ const sag=MOON.g*d/(2*v*v),mid=z/d+sag
+ const from=Math.max(low,mid-height/(2*d)),to=Math.min(a,mid+height/(2*d))
+ const fraction=clamp((to-from)*d/height)
+ const gradient=(to+from)/2-2*sag
+ const projection=normal?Math.abs(normal[0]*ux+normal[1]*uy+normal[2]*gradient):1
+ const caught=kg*fraction*area*projection/(2*Math.PI*a*d*d)
+ const energy=caught*v*v*(1+gradient*gradient)/2
+ const damage=-Math.expm1(-energy/(area*limit))
+ return {fraction,projection,caught,energy,damage,tau:.01*caught/area}
+}
+
+const impulse=(w,l)=>({
+ x:l.x,y:l.y,z:ground(l.x,l.y,w)+.05,t:w.t,
+ kg:EJECTA.kg*SUPPLY[l.tier].scale**2*scour(w,l)
+})
+export function startPlume(w,l){
+ slowScreens.delete(l)
+ const q=impulse(w,l)
+ ;(w.plumes??=[]).push(q)
+ // Record the source debit even though diffuse returns do not make
+ // a new surveyable stock. The depth stencil is common to excavation.
+ excavate(w,q,q.kg,1.2*SUPPLY[l.tier].scale)
+ w.scoured=(w.scoured||0)+q.kg
+}
+
+// Process each vertical strip once as the front reaches it. Keep the
+// same receiver definitions for the quote and the moving world.
+function fastSheet(w,body,q,sun,apply){
+ const risk={pv:0,film:0,radiator:0,optics:0,rover:0}
+ const up=body.point(0,0,0)
+ const rotate=n=>{
+  const p=body.point(...n)
+  return [p.x-up.x,p.y-up.y,p.z-up.z]
+ }
+ const light=[sun.x,sun.y,sun.z],v=EJECTA.speed
+ let open=0,hit=0,joules=0,caught=0
+ const age=w.t-q.t
+ const face=(type,p,height,area,normal,limit,owner,key='damage')=>{
+  const d=Math.max(1,distance(q,p))
+  if(apply){
+   if(d>v*age+1e-7)return
+   if(type==='rover'){
+    // Even a moving vehicle is crossed at most once. The pod's
+    // recently disembarked collectors start behind the passing front.
+    const id=w.rovers.indexOf(owner)
+    if(q.passed?.[id]||d<v*(age-1/30)-.1)return
+    ;(q.passed??={})[id]=true
+   }else if(d<=v*(age-1/30)+1e-7)return
+  }
+  const ux=(p.x-q.x)/d,uy=(p.y-q.y)/d
+  const low=screenSlope(w,q,ux,uy,d,v)
+  const args={kg:q.kg,d,z:p.z-q.z,height,area,normal,ux,uy,limit}
+  const exposed=intercept({...args,low})
+  if(!apply)open+=intercept(args).caught
+  if(!exposed.caught)return
+  hit++
+  joules+=exposed.energy;caught+=exposed.caught
+  risk[type]=type==='radiator'?1-(1-risk[type])*(1-exposed.damage):Math.max(risk[type],exposed.damage)
+  if(!apply)return
+  if(typeof owner==='number')owner=((w.arrays??={})[owner]??={})
+  owner[key]=1-(1-(owner[key]||0))*(1-exposed.damage)
+  if(type==='pv'||type==='film'||owner.k==='mirror'){
+   const nodes=owner.plantDust??=Array(8).fill(0)
+   for(let i=0;i<8;i++)nodes[i]+=exposed.tau
+  }else if(type==='rover')collector(owner).front+=exposed.tau
+ }
+ for(let i=0;i<=w.equipment.solar;i++)if(i||!w.equipment.reactor||w.realism?.remote)
+  face('pv',body.point([-1.93,-4.43,-7.55][i],i?2.77:2.07,i?2.07:2.46),i?2:1.28,i?6:2.45,light,1000,i)
+ for(const c of w.cells){
+  const x=c.x+(c.slide?.x||0),y=c.y+(c.slide?.y||0)
+  if(c.k==='solar')face('pv',body.point(x,y,c.z+1.94),2,6,light,1000,c)
+  if(c.k==='film')face('film',body.point(x,y+filmOffset(c)+1.5,c.z+.2),.02,2.4,rotate([0,0,1]),50,c)
+  if(c.k==='mirror')face('optics',body.point(x,y,c.z+1.94),2,4,rotate(mirrorBeam(w,c,sun).normal),200,c)
+ }
+ // The two doors have separate projections and share the rejection loop.
+ for(const sign of [-1,1])
+  face('radiator',body.point(-6.7,sign*1.55,3.9),2,11,rotate([0,.6*sign,.8]),1500,w,'radiatorDamage')
+ if(w.equipment.science)face('optics',body.point(-1,-2.1,2.155),.2,.04,null,200,w,'opticsDamage')
+ for(const r of w.rovers){
+  // A collector arriving in this pod is still behind the closed cargo
+  // shell when the leading sheet crosses the nozzle ring.
+  const ship=r.ramp&&w.landers[r.ramp.index]
+  if(ship&&ship.x===q.x&&ship.y===q.y)continue
+  face('rover',{x:r.x,y:r.y,z:ground(r.x,r.y,w)+.4},.8,.8,null,2000,r)
+ }
+ return {risk,hit,joules,caught,shielded:open?clamp(1-caught/open):0}
+}
+export function plumeForecast(w,body,l,sun=w.sun){
+ const q=impulse(w,l)
+ return {...fastSheet(w,body,q,sun,false),kg:q.kg,scour:scour(w,l),reach:fastReach(),
+  seconds:Math.hypot(l.x,l.y)/EJECTA.speed}
+}
+export function advancePlumes(w,body){
+ for(const q of w.plumes)fastSheet(w,body,q,w.sun,true)
+ // The entire driveable region fits inside a 1.8 km diagonal.
+ w.plumes=w.plumes.filter(q=>(w.t-q.t)*EJECTA.speed<1800)
+}
 
 // Integral of the four engines' common emission ramp in the landing film.
 // The simulator starts after touchdown, even when the film is skipped.
@@ -40,6 +174,28 @@ function jet(d,z,v,slope){
  const top=.05+slope*d-g*d*d/(2*v*v)
  return top>0?clamp(1-z/top)/(1+d*d):0
 }
+// Cache the height mask during the short powered approach. Recheck
+// whenever either the antenna/structure or the terrain changes.
+const slowScreens=new WeakMap()
+function lowFan(w,x,y,z,p,d,v,scale){
+ const ring=supplyRing(scale),r=Math.max(0,d-ring),h=p.z-z
+ const optical=jet(r,h,v,slope)
+ if(!optical||!r)return optical
+ let screen=slowScreens.get(w.order)
+ if(screen?.rev!==w.terrain.rev){
+  screen={rev:w.terrain.rev,receivers:new Map()}
+  slowScreens.set(w.order,screen)
+ }
+ const key=p.x+','+p.y
+ let low=screen.receivers.get(key)
+ if(low==null){
+  const ux=(p.x-x)/d,uy=(p.y-y)/d
+  low=screenSlope(w,{x:x+ring*ux,y:y+ring*uy,z:z+.05},ux,uy,r,v)
+  screen.receivers.set(key,low)
+ }
+ const required=(h-.05)/r+g*r/(2*v*v)
+ return optical*clamp((slope-Math.max(required,low))/(slope-required))
+}
 function spray(w,body,x,y,z,dose,v,scale=0){
  if(!(dose>0))return
  const source=body.local(x,y,z),rise=v*v/(2*g)
@@ -52,7 +208,7 @@ function spray(w,body,x,y,z,dose,v,scale=0){
   for(let i=0;i<8;i++){
    const p=body.point(X+b[0]+(i&1?b[3]:0),Y+b[1]+(i&2?b[4]:0),Z+b[2]+(i&4?b[5]:0))
    const d=Math.hypot(p.x-x,p.y-y),h=p.z-z
-   const fraction=scale?jet(Math.max(0,d-supplyRing(scale)),h,v,slope):clamp((envelope(v,d)-h)/rise)/(1+d*d+h*h)
+   const fraction=scale?lowFan(w,x,y,z,p,d,v,scale):clamp((envelope(v,d)-h)/rise)/(1+d*d+h*h)
    if(fraction>0)(owner[key]??=Array(8).fill(0))[i]+=dose*fraction
   }
  }
@@ -99,7 +255,7 @@ export function intakeDust(w,body,r){
 }
 export function supplyDust(w,body,left,dt){
  const {x,y,tier}=w.order,height=supplyHeight(left)
- if(left>0&&height<4)spray(w,body,x,y,ground(x,y,w),Math.min(dt,left)*(1-height/4),speed,SUPPLY[tier].scale)
+ if(left>0&&height<4)spray(w,body,x,y,ground(x,y,w),scour(w,w.order)*Math.min(dt,left)*(1-height/4),speed,SUPPLY[tier].scale)
 }
 
 // The annuli cross the horizontal footprints of the receivers. Test the
@@ -109,7 +265,7 @@ function receivers(w,body,visit){
  deck('base','ship',-4.4,0,1.61)
  deck('base','garage',-1,-2.1,.8)
  if(w.equipment.sieve)deck('base','hopper',-2.7,-1.54,1.245)
- for(let i=0;i<=w.equipment.solar;i++)if(i||!w.equipment.reactor)
+ for(let i=0;i<=w.equipment.solar;i++)if(i||!w.equipment.reactor||w.realism?.remote)
   deck('pv',i,[-1.93,-4.43,-7.55][i],i?2.77:2.07,i?2.07:2.46)
  for(const c of w.cells){
   deck('base','dust',c.x,c.y,c.z-c.h/2,c)

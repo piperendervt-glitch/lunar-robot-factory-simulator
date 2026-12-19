@@ -299,7 +299,7 @@ export function spaceSky(){
  }))
  mesh.frustumCulled=false
  mesh.renderOrder=1000
- function update(camera,earth,moon,sun,rotation,lite){
+ function update(camera,earth,moon,sun,rotation,lite,axis){
   camera.updateMatrixWorld()
   uniforms.uInverse.value.extractRotation(camera.matrixWorld).multiply(camera.projectionMatrixInverse)
   uniforms.uSun.value.copy(sun)
@@ -307,8 +307,10 @@ export function spaceSky(){
   uniforms.uMoon.value.copy(moon).multiplyScalar(1/MOON.radius)
   uniforms.uLite.value=lite
   uniforms.uSpin.value.makeRotation(-rotation)
-  // In this coplanar transfer the Moon always presents +X to Earth.
-  uniforms.uLunar.value.makeRotation(-Math.atan2(earth.y-moon.y,earth.x-moon.x))
+  // The Moon presents +X to Earth. Its north pole is independent of
+  // the polar spacecraft's orbital normal.
+  const x=earth.clone().sub(moon).normalize(),y=axis.clone().cross(x).normalize()
+  uniforms.uLunar.value.set(x.x,x.y,x.z,y.x,y.y,y.z,axis.x,axis.y,axis.z)
  }
  return {mesh,update}
 }

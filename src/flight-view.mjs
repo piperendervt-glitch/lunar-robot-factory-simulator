@@ -4,12 +4,11 @@ import * as T from 'three'
 import {launcher,jets,mount} from './launcher.mjs'
 import {spaceSky} from './planets.mjs'
 import {EARTH,MOON,density,clamp} from './physics.mjs'
-const V=(...v)=>new T.Vector3(...v),radial=a=>V(Math.cos(a),Math.sin(a),0)
-const north=V(0,0,1),radians=Math.PI/180
+const V=(...v)=>new T.Vector3(...v),radians=Math.PI/180
 // One camera pose in local coordinates on both sides of the switch to the
 // terrain mesh. Look up past the ship until the nearby hills enter frame.
 export const approachCamera={az:-.2,alt:-.43,distance:19.85}
-function frame(forward){
+function frame(forward,north){
  return new T.Matrix4().makeBasis(forward,north,forward.clone().cross(north))
 }
 
@@ -31,18 +30,21 @@ export function flightView(environment){
  scene.add(root,pad,payload,sun,sun.target,fill,ambient,sky.mesh)
  scene.environment=environment
  function pose(f,aspect,lite){
-  const {seconds:s,altitude:h,axis,theta,part:p,time:t,engine,scale}=f
+  const {seconds:s,altitude:h,part:p,time:t,engine,scale}=f
   vehicle.resize(scale)
   const shift=(scale-1)*mount.deck,origin=mount.seat-mount.shoulder-3.5+shift
-  const up=radial(theta),east=V().crossVectors(north,up)
-  const forward=radial(axis),light=radial(f.sun)
-  payload.quaternion.setFromRotationMatrix(frame(forward))
+  const up=V(...f.up),east=V(...f.along),north=V(...f.pole)
+  const forward=V(...f.forward),light=V(...f.sunlight)
+  payload.quaternion.setFromRotationMatrix(frame(forward,north))
+  // The belly thrust axis stays fixed during the final quarter-turn. In
+  // the descending pass the orbit normal points east, along-track south.
+  if(engine==='belly')payload.rotateZ(Math.PI/2*clamp(p/.65))
   payload.position.set(3.5,0,-1.61).applyQuaternion(payload.quaternion)
   root.quaternion.copy(payload.quaternion).multiply(new T.Quaternion().setFromAxisAngle(V(0,1,0),Math.PI/2))
   root.position.copy(forward).multiplyScalar(-origin)
   root.visible=s<46.5
   pad.visible=s<8.5
-  pad.quaternion.setFromRotationMatrix(frame(east))
+  pad.quaternion.setFromRotationMatrix(frame(east,north))
   pad.position.copy(up).multiplyScalar(-origin-h)
   first.position.z=-f.firstGap
   first.visible=f.firstGap<400
@@ -54,8 +56,8 @@ export function flightView(environment){
   vehicle.fire(engine,density(h)/EARTH.rho,t,h)
   exhaust(engine==='main',0,t,h)
   const atmosphere=f.body==='earth'?Math.exp(-h/18000):0
-  const shadow=[f.earth,f.moon].some(([x,y],i)=>{
-   const d=x*light.x+y*light.y,b=Math.abs(x*light.y-y*light.x)
+  const shadow=[f.earth,f.moon].some((xyz,i)=>{
+   const q=V(...xyz),d=q.dot(light),b=q.cross(light).length()
    return d>0&&b<(i?MOON.radius:EARTH.radius)
   })
   const close=engine==='belly'?clamp((p-.68)/.32):0
@@ -95,7 +97,7 @@ export function flightView(environment){
    fov=angle
    const width=Math.max(18,27/aspect)
    const d=.5*width/Math.tan(fov*radians/2)
-   const back=V(...center,0).normalize().negate()
+   const back=V(...center).normalize().negate()
    const lateral=V().crossVectors(north,back).normalize()
    eye.copy(back).multiplyScalar(d).addScaledVector(lateral,side*width*Math.min(.68,aspect*.40))
    camera.up.copy(north).applyAxisAngle(back,roll*radians)
@@ -116,7 +118,8 @@ export function flightView(environment){
   else if(s<55)astern(f.moon,5,-1,-12)
   else if(s<59)astern(f.moon,5+37*p**3,-1,-12)
   else if(s<62.5)track(origin,33,28-30*p,16,14)
-  else if(s<66)track(origin,24,-21+48*p,20-9*p,8)
+  // Look ahead toward the approaching terminator on the far-side pass.
+  else if(s<66)track(origin,24,12-46*p,20+3*p,-14)
   else if(s<69.5)track(origin,22,-22,11,-8)
   else{
    const portrait=clamp((1.28-aspect)*1.35)
@@ -124,8 +127,8 @@ export function flightView(environment){
    fov+=6*portrait*close
    const d=Math.max(distance*(1+1.04*portrait),7.56/(aspect*Math.tan(.5*fov*radians)))
    track(origin,31,-18,15,-9)
-   const approach=east.multiplyScalar(Math.sin(az)*Math.cos(alt))
-    .addScaledVector(north,-Math.cos(az)*Math.cos(alt)).addScaledVector(up,Math.sin(alt))
+   const approach=east.multiplyScalar(Math.cos(az)*Math.cos(alt))
+    .addScaledVector(north,Math.sin(az)*Math.cos(alt)).addScaledVector(up,Math.sin(alt))
    eye.lerp(approach.multiplyScalar(d),close)
    camera.up.lerp(up,close)
   }
@@ -133,10 +136,10 @@ export function flightView(environment){
   camera.fov=fov;camera.aspect=aspect
   camera.setViewOffset(aspect,1,offset*Math.min(aspect,1.65),.033*(1-close),aspect,1)
   camera.updateProjectionMatrix()
-  const at=point=>V(...point,0).sub(eye)
+  const at=point=>V(...point).sub(eye)
   const earth=at(f.earth)
   if(pad.visible)earth.addScaledVector(up,-origin-8)
-  sky.update(camera,earth,at(f.moon),light,EARTH.spin*t,lite)
+  sky.update(camera,earth,at(f.moon),light,EARTH.spin*t,lite,V(...f.lunarAxis))
  }
  return {scene,camera,payload,pose}
 }

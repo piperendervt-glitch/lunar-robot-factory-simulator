@@ -1,8 +1,9 @@
 import * as P from './physics.mjs'
 import {roverDemand,roverSupply} from './realism.mjs'
-import {sunFactor,thermalSight,mirrorBeam} from './solar.mjs'
+import {sunFactor,thermalSight,mirrorBeam,trackingLight} from './solar.mjs'
 import {industryLoads,industryRates} from './industry.mjs'
 import {serviceLoads} from './services.mjs'
+import {reactorOutput,survival} from './reactor.mjs'
 
 // print: sintered mass in kg. kw: electric draw (+) or firm output (-). core: imported precision cores.
 // Earth kits include reel or servo hardware and are packed to whole kg.
@@ -24,7 +25,7 @@ export const ROVER={mass:180,cap:200,wheels:6,D:.32,b:.144,vmax:1.5,pmax:500,yaw
 export const PLANT={lander:4200,firm:10,store:20,base:1,print:8,sieve:1.5,yield:.5,site:570,
  kit:60,flight:P.SUPPLY.small.flight,
  joint:3600,carriage:60,adhesion:.3,motor:60,rail:.6,climb:.15,spin:1,grip:4,place:4,release:5.5,hoist:3,unroll:12}
-export const rejection=(w,sun=w.sun,temp=w.temp)=>Math.max(0,P.radiator(temp,sun,330,w))/1000
+export const rejection=(w,sun=w.sun,temp=w.temp)=>Math.max(0,P.radiator(temp,sun,330,w))/1000*(1-(w.radiatorDamage||0))
 // A collector in transit and a collector in production each need a slot,
 // even if one is waiting for the other to clear the bay.
 export const roverSlots=w=>9-w.rovers.length-(w.order?.items?.rover||0)-
@@ -79,7 +80,7 @@ function thermal(w,sun,temp,half){
     if(record)warm.set(b,(warm.get(b)||0)+watts)
     q+=watts
    }
-   const beam=P.SOLAR*light.vis*sunFactor(w,c,light)
+   const beam=P.SOLAR*sunFactor(w,c,light)
    return P.blockRate(T,beam,q)
   }
   const mid=half?initial+half*flux(initial,w.temp,w.sun,false):initial
@@ -100,17 +101,21 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
  const clear=c=>(1-(c?.damage||0))*Math.exp(-(c?.plantDust?.[0]||0))
  for(const [i,c] of w.cells.entries())if(c.k){
   n[c.k]=(n[c.k]||0)+1
-  if(c.k==='film')film+=P.filmPower(sun,sunFactor(w,c,sun),c.plantDust)*(1-(c.damage||0))
-  if(c.k==='solar')panels+=clear(c)
+  if(c.k==='film')film+=P.filmPower({vis:1},sunFactor(w,c,sun),c.plantDust)*(1-(c.damage||0))
+  if(c.k==='solar')panels+=clear(c)*trackingLight(w,c,sun)
   if(specs[c.k].kw>0)units.push({c,id:'cell'+(c.id??i)})
  }
  const capacity=rejection(w,sun,temp)
- // The service array stays stowed when the ship has its own fission unit.
- const e=w.equipment
- for(let i=1;i<=e.solar;i++)panels+=clear(w.arrays?.[i])
- const gen=(1-(w.damage||0))*((e.reactor?PLANT.firm:PLANT.base*sun.vis*clear(w.arrays?.[0]))+
-  (n.reactor||0)*-specs.reactor.kw+panels*specs.solar.area*P.panel(sun)+film)
- const cap=e.battery*PLANT.store+(n.battery||0)*specs.battery.kwh
+ // The onboard set occupies the service array bay in Intro. A packaged
+ // remote reactor is cargo until the collector commissions it.
+ const e=w.equipment,remote=w.realism?.remote
+ const fission=remote&&e.reactor?reactorOutput(w.fission,sun,temp,w):null
+ const service=e.reactor&&!remote?PLANT.firm:PLANT.base*trackingLight(w,null,sun,0)*clear(w.arrays?.[0])
+ for(let i=1;i<=e.solar;i++)panels+=clear(w.arrays?.[i])*trackingLight(w,null,sun,i)
+ const gen=(1-(w.damage||0))*(service+(fission?.net||0)+
+  (remote?0:(n.reactor||0)*-specs.reactor.kw)+panels*specs.solar.area*P.panel({vis:1})+film)
+ const cores=survival(w.coreDose),compute=survival(w.rackDose)
+ const cap=e.battery*PLANT.store+(n.battery||0)*specs.battery.kwh*cores
  const {blocks,saved,heat}=thermal(w,sun,temp,half)
  const load=(id,kind,kw)=>{
   const enabled=scheduled(w,id,sun)
@@ -142,12 +147,12 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
  for(const {c,id} of units){
   const k=c.k
   if(kits.includes(k))continue
-  const active=k==='mill'?w.raw>0:k==='mirror'?sun.vis>0:base.enabled
+  const reflected=k==='mirror'?mirrorBeam(w,c,sun).kw*(1-(c.damage||0)):0
+  const active=k==='mill'?w.raw>0:k==='mirror'?reflected>0:base.enabled
   const l=load(id,k,active?specs[k].kw:0)
   if(k==='mirror'&&l.kw){
-   const beam=mirrorBeam(w,c,sun)
-   mirrors.push({id:c.id,l,kw:beam.kw})
-   solarHeat+=beam.kw*P.MIRROR.useful
+   mirrors.push({id:c.id,l,kw:reflected})
+   solarHeat+=reflected*P.MIRROR.useful
   }
  }
  demand+=(industry.extractor?.kw||0)+(industry.rack?.kw||0)
@@ -187,8 +192,11 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
  // The radiator pump belongs to the base. Power spent on a stage that
  // outpaces its feed or cooling is still drawn, but does no useful work.
  const lineKw=lines.reduce((kw,group)=>kw+group.reduce((sum,l)=>sum+l.kw,0)*Math.min(base.fraction,...group.map(l=>l.fraction)),0)
- return {rejection:capacity,gen,cap,ready,sieve:(used.sieve||0)+(used.mill||0),
-  ...industryRates(w,base,industry,cool),rackDraw:used.rack||0,lineKw,cool,draw,grid,loads,
-  builder:moving?car[builder.who].fraction:1,rovers:rovers.map((l,i)=>roverSupply(w,w.rovers[i],l)),
+ const outputRates=industryRates(w,base,industry,cool)
+ // Irradiated control electronics lose useful work at the same draw.
+ outputRates.compute*=compute;outputRates.income*=compute
+ return {rejection:capacity,gen,cap,ready,fission,sieve:(used.sieve||0)+(used.mill||0),
+  ...outputRates,rackDraw:used.rack||0,lineKw:lineKw*cores,cool,draw,grid,loads,
+  builder:moving?car[builder.who].fraction*cores:1,rovers:rovers.map((l,i)=>roverSupply(w,w.rovers[i],l)*(!i&&w.aiAuto?compute:1)),
   film,blocks,saved,tracking,received,direct,print:direct+output(furnace)}
 }

@@ -4,7 +4,7 @@ import {mixOre,REFERENCE_ORE} from './geology.mjs'
 import {earthVisible} from './solar.mjs'
 import {SERVICE} from './services.mjs'
 
-export const E_EXTRACT=6e6,E_ICE=25e6,TANK_O2=250,TANK_H2=5
+export const E_EXTRACT=6e6,E_ICE=25e6,E_MELT=5e6,TANK_O2=250,TANK_H2=5
 export const EXTRACT_KW=4,RACK_KW=4
 const RADIO_KW=.1,LOCAL_KW=1,LINK_MBPS=10,DATA_PER_KW=2.5
 export const oxygenYield=(ore=REFERENCE_ORE)=>.10+.001*ore
@@ -13,21 +13,23 @@ export const computeRevenue=(kwh,e)=>kwh*e.compute
 
 export function industryState(){
  return {rawOre:REFERENCE_ORE,tailings:0,tailingsOre:REFERENCE_ORE,slag:0,
-  ice:0,feedIce:false,oxygen:0,hydrogen:0,oxygenMade:0,boiled:0,hydrogenBoiled:0,
+  ice:0,water:0,melting:false,feedIce:false,oxygen:0,hydrogen:0,oxygenMade:0,boiled:0,hydrogenBoiled:0,
   computeKwh:0,computeCredits:0}
 }
-// Supplying ice in a later mission requires both an actual stock at the
-// inlet and a feed selection. No site or spectral estimate creates ice.
+// A closed, batch-fed retort separates ice from the sealed bin. Finish
+// each melted batch before heating another. Both stages use the existing
+// processor, electrical circuit and hatch radiators.
 export function extraction(w){
- const ice=w.feedIce,stock=ice?w.ice:w.tailings
+ const ice=w.feedIce,melt=ice&&(!w.water||w.melting),stock=ice?melt?w.ice:w.water:w.tailings
  const oxygen=ice?8/9:oxygenYield(w.tailingsOre),hydrogen=ice?1/9:0
  const headroom=w.equipment.tank?Math.max(0,Math.min((TANK_O2-w.oxygen)/oxygen,
   ice?(TANK_H2-w.hydrogen)/hydrogen:Infinity)):0
  // The inlet valve can fill the remaining room no faster than one
  // weather sample. This avoids on/off chatter as a full tank boils.
- const energy=ice?E_ICE:E_EXTRACT,kg=Math.min(stock,headroom)
+ const energy=ice?melt?E_MELT:E_ICE-E_MELT:E_EXTRACT
+ const kg=Math.min(stock,Math.max(0,headroom-(melt?w.water||0:0)))
  const kw=kg?Math.min(EXTRACT_KW,headroom*energy/60000):0
- return {kg,oxygen,hydrogen,ice,energy,kw}
+ return {kg,oxygen,hydrogen,ice,melt,energy,kw}
 }
 
 // Each circuit is exposed to the ordinary priority and shift controls.
@@ -74,28 +76,30 @@ export function industryInterval(w,s,until){
  if(extractor){
   const kgPerSec=extractor*1000/input.energy
   until(input.kg/kgPerSec)
-  if(w.oxygenMade<1)until((1-w.oxygenMade)/(input.oxygen*kgPerSec))
+  if(!input.melt&&w.oxygenMade<1)until((1-w.oxygenMade)/(input.oxygen*kgPerSec))
  }
  if(w.equipment.extractor&&s.rates.sieve&&!w.tailings&&!w.feedIce)until(1/30)
- s.tailings=w.tailings;s.tailingsOre=w.tailingsOre;s.slag=w.slag;s.ice=w.ice
+ s.tailings=w.tailings;s.tailingsOre=w.tailingsOre;s.slag=w.slag;s.ice=w.ice;s.water=w.water
  s.oxygenMade=w.oxygenMade;s.computeKwh=w.computeKwh;s.computeCredits=w.computeCredits
 }
 export function industryStep(w,s,dt,rejects){
  const {input,extractor,compute,income}=s.rates
  const delivered=extractor?extractor*1000*dt/input.energy:0
  const kg=delivered&&delivered>=input.kg-1e-12?input.kg:delivered
- const dry=input?.ice?0:kg,oxygen=kg?kg*input.oxygen:0,hydrogen=kg?kg*input.hydrogen:0
+ const dry=input?.ice?0:kg,melt=input?.melt?kg:0
+ const oxygen=kg?(kg-melt)*input.oxygen:0,hydrogen=kg?(kg-melt)*input.hydrogen:0
  // Withdraw only the material present at the start of this interval.
  // New sieve rejects enter the hopper after the withdrawal.
  const left=s.tailings-dry
  w.tailings=left+rejects
  w.tailingsOre=rejects?mixOre(left,s.tailingsOre,rejects,w.rawOre):s.tailingsOre
  w.slag=s.slag+(dry?dry-oxygen:0)
- w.ice=s.ice-(kg-dry)
+ if(melt)w.melting=kg<input.kg
+ w.ice=s.ice-melt;w.water=s.water+melt-(kg-dry-melt)
  w.oxygenMade=s.oxygenMade+oxygen
  storeGas(w,s,dt,oxygen,hydrogen)
  w.computeKwh=s.computeKwh+compute*dt/3600
  w.computeCredits=s.computeCredits+income*dt
  w.credits=s.credits+income*dt
- return extractor>0&&(input.ice?w.ice:w.tailings)<1e-9
+ return extractor>0&&(input.ice?w.ice+w.water:w.tailings)<1e-9
 }

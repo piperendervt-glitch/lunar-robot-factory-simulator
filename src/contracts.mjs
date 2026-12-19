@@ -10,6 +10,8 @@ export const newAccounts=(cargo,landed,adjusted)=>({
 // Only material in commissioned lunar hardware is on the local side.
 export function origin(w){
  let local=w.port?.paved?w.port.localKg||0:0
+ for(const pad of w.aprons||[])if(pad.paved&&!pad.damage)local+=pad.localKg
+ local+=w.fission?.shield||0
  for(const c of w.cells){
   local+=(c.cost||0)-(c.packedFeed||0)
   if(c.k)local+=specs[c.k].print-(c.devicePacked||0)
@@ -27,7 +29,7 @@ export const contracts=[
   done:w=>w.cells.some(c=>c.id&&c.cost>=frameMass(.3)&&!c.packedFeed)},
  {id:'robot',label:['Assemble a collector with 60 kg of lunar parts','月で作った部品 60 kg で回収車を組み立てる'],
   done:w=>w.rovers.some(r=>r.local===PLANT.kit)},
- {id:'pad',label:['Pave a landing pad','着陸場に焼結材を敷設する'],done:w=>w.port?.paved},
+ {id:'pad',label:['Pave a landing pad','着陸場に焼結材を敷設する'],done:w=>w.port?.paved||w.aprons?.some(p=>p.paved&&!p.damage)},
  {id:'oxygen',label:['Extract 1 kg of oxygen','酸素を累計 1 kg 抽出する'],done:w=>w.oxygenMade>=1},
  {id:'night',label:['Keep base and heaters powered from dusk to dawn','日没から日の出まで基本負荷と保温に全量給電する'],
   done:w=>w.accounts.night==='complete'},

@@ -5,6 +5,8 @@ import {ground} from './terrain.mjs'
 import {stagePlan} from './impact.mjs'
 import {portReserved,reusePlan,reuseShip} from './services.mjs'
 import {launchCost} from './economy.mjs'
+import {FIELD_SOUTH,inLandingField,freightField} from './apron.mjs'
+export {FIELD_SOUTH,inLandingField,freightField}
 
 export const flights=SUPPLY
 // Deck hardware is ordered in whole sets. Identical crates, in powers of
@@ -90,28 +92,43 @@ export function freightBatch(stock){
 // Clear the 2.75-scale ramp with the rear wheels before turning.
 export const pickup=l=>({x:l.x,y:l.y+3.45*flights[l.tier].scale})
 export const footprint=tier=>1.6*flights[tier].scale
-// Limit the peak plume weight to 1% at the nearest edge of the base.
-// The fainter outer plume can still reach it. Deposition resolves each
-// receiver against its height and the ballistic envelope at touchdown.
-const clearance=tier=>supplyRing(flights[tier].scale)+Math.sqrt(1/.01-1)
+// Only solid bodies exclude a site. The original 1% slow-dust contour
+// helps suggest a nearby Intro site but never limits a player's choice.
+const suggested=tier=>supplyRing(flights[tier].scale)+Math.sqrt(1/.01-1)
 export const tooClose=(l,c)=>Math.hypot(Math.max(0,Math.abs(l.x-c.x)-.5),
- Math.max(0,Math.abs(l.y-c.y)-.5))<clearance(l.tier)
+ Math.max(0,Math.abs(l.y-c.y)-.5))<footprint(l.tier)
 
-// Survey outwards along the south edge. Require a clear footprint, a
-// reachable north ramp and a pad-to-centre grade within the wheel limit.
-export const FIELD_SOUTH=-26
+function* candidates(w,tier){
+ if(w.landing){
+  if(inLandingField(w.landing))yield w.landing
+  return
+ }
+ if(w.realism?.remote){
+  for(let row=0;row<4;row++)for(const i of [0,1,-1,2,-2])
+   yield {x:freightField.x+10*i,y:freightField.y-10*row}
+  return
+ }
+ const lanes=Array.from({length:22},(_,i)=>i-10).sort((a,b)=>Math.abs(a+2)-Math.abs(b+2))
+ for(let y=-13.5;y>=-26;y-=.5)for(const x of lanes){
+  if(-2.9-y<suggested(tier))continue
+  if(w.cells.some(c=>Math.hypot(Math.max(0,Math.abs(x-c.x)-.5),Math.max(0,Math.abs(y-c.y)-.5))<suggested(tier)))continue
+  yield {x,y}
+ }
+}
+// A specified coordinate is exact. Never move it to a more distant,
+// better screened or easier to reach site on behalf of the operator.
 export function landingSite(w,tier,reachable){
  const r=footprint(tier)
- const lanes=Array.from({length:22},(_,i)=>i-10).sort((a,b)=>Math.abs(a+2)-Math.abs(b+2))
- for(let y=-13.5;y>=FIELD_SOUTH;y-=.5)for(const x of lanes){
-  if(-2.9-y<clearance(tier))continue
+ for(const {x,y} of candidates(w,tier)){
   const l={tier,x,y}
   if(portReserved(w)&&Math.hypot(x-w.port.x,y-w.port.y)<r+3.1)continue
+  if(w.fission&&Math.hypot(x-w.fission.x,y-w.fission.y)<r+2.5)continue
   if(w.cells.some(c=>tooClose(l,c))||w.jobs.some(j=>j.dest&&tooClose(l,j.dest)))continue
   if(w.landers.some(a=>Math.hypot(x-a.x,y-a.y)<r+footprint(a.tier)+1.5))continue
   const z=ground(x,y,w)
   if([[r,0],[-r,0],[0,r],[0,-r]].some(([dx,dy])=>Math.abs(ground(x+dx,y+dy,w)-z)>.2*r))continue
   const p=pickup(l)
+  if(p.y> -2.04||Math.hypot(Math.max(0,Math.abs(p.x+1)-.62),Math.max(0,-p.y-2.9))<.65)continue
   if(!w.landers.some(a=>Math.hypot(p.x-a.x,p.y-a.y)<footprint(a.tier)+1)&&reachable(p))return l
  }
  return null

@@ -232,6 +232,15 @@ input:invalid{border-color:#ff9278}
 .surveyChart [data-key]{cursor:pointer}
 .surveyChart [data-key]:hover circle{fill:var(--ice)}
 .hazard{padding:7px 10px;background:#392a24;color:#ffb094;border-left:2px solid #ed8966;margin:3px 0}
+#plumeQuote .dispatch{align-items:center;line-height:1.5}
+#plumeQuote .surveyChart text{font-size:2.35px}
+#plumeQuote small,.polar small{display:block;line-height:1.6;margin:5px 0}
+#via input{width:72px}
+#via,#landingFields,#fissionForm,.polar .row,.powerTabs{flex-wrap:wrap;gap:8px}
+.polar .row{display:flex;margin:12px 0}
+.polar h3{margin-top:16px}
+.modal:has(#fissionForm,#fissionForecast){width:min(610px,95%);padding:16px 22px}
+#fissionError:empty{display:none}
 #shipping{border-top:1px solid var(--l);margin-top:12px;padding-top:10px}
 .atlas table{border-collapse:collapse;width:100%;text-align:right;font:14px var(--mono);margin-top:6px}
 .atlas td,.atlas th{padding:7px 2px;border-bottom:1px solid var(--l)}

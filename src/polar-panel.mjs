@@ -1,0 +1,50 @@
+import {ICE_BASIN,iceGrade,ground} from './terrain.mjs'
+import {groundTemperature,terrainLight} from './physics.mjs'
+import {earthVisible} from './solar.mjs'
+import {freightBatch,pickup} from './supply.mjs'
+import {cargoSeconds} from './timing.mjs'
+
+export function polarPanel(w,{D,button,duration}){
+ const r=w.rovers[0],{x,y}=ICE_BASIN,route=w.freightRoute||{}
+ const line=(a,b)=>'<div class="bookLine"><span>'+a+'</span><b>'+b+'</b></div>'
+ const deg=a=>(a*180/Math.PI).toFixed(2)+'°'
+ const light=terrainLight(w.sun,x,y,ground(x,y,w),w)
+ const via=route.via||{x:-2,y:-100}
+ let s='<div class="polar">'+line(D('South polar ridge','月の南極・尾根'),'89.5° S　50° W')+
+  line(D('Sun / local horizon','太陽高度 / 地平線'),deg(w.sun.el)+' / '+deg(w.sun.horizon))+
+  line(D('Earth / direct link','地球高度 / 直接見通し'),deg(w.sun.earthEl)+'　'+(earthVisible(w)?D('Clear','見通しあり'):D('Blocked','遮蔽')))+
+  '<small>'+D('Procedural terrain near Shackleton. No measured elevations.','シャクルトン周辺を想定した手続き生成地形。実測の地形ではありません。')+'</small>'+
+  '<h3>'+D('Permanent shadow · ice','永久影のクレーター・採氷')+'</h3>'+
+  line('X '+x+'　Y '+y+' m',Math.round(groundTemperature(w.sun,x,y,w))+' K　'+Math.round(light*100)+'% '+D('light','日照'))+
+  line(D('Ice fraction at centre (assumed)','中央の含氷率（仮定）'),(iceGrade(x,y,w.seed)*100).toFixed(2)+'%')+
+  line(D('Ice / water at dock','搬入済みの氷 / 水'),w.ice.toFixed(2)+' / '+w.water.toFixed(2)+' kg')+
+  '<div class="row">'+button('watchIce',D('View crater','永久影を見る'))+
+  button('digIce',D('Mine with 01','01で採氷'),'hot',!r||!!(w.aiAuto||r.load||r.service||r.goal||r.dig||w.tip))+
+  button('industry',D('Electrolysis','水の電解'))+'</div>'+
+  '<p>'+D('Return to the intake after digging. Lights and heaters draw extra power in cold shadows.',
+  '掘り終えたら「帰投・投入」で搬入します。影では照明、低温時には保温にも電力を使います。')+'</p>'+
+  '<hr><h3>'+D('Cargo routes','補給貨物の回収経路')+'</h3>'
+ const mode=route.mode||'repeat'
+ s+='<div class="row">'+[['repeat',D('Repeat','往復')],['once',D('One trip','1往復')],['hold',D('Hold','新規出発を停止')]]
+  .map(([id,name])=>button('haul:'+id,name,mode===id?'sel':'')).join('')+'</div>'+
+  '<p>'+D('Applies to the next dispatch. A trip in progress finishes.','次の配車から適用。進行中の往復は続きます。')+'</p>'+
+  '<form id="via" class="spread wrap"><label>X <input name="x" type="number" min="-620" max="620" step=".5" required value="'+via.x+'"></label>'+
+  '<label>Y <input name="y" type="number" min="-620" max="-3" step=".5" required value="'+via.y+'"></label>'+
+  button('via:set',D('Set via','経由地を指定'),route.via?'sel':'')+
+  button('via:clear',D('Direct','直行'),route.via?'':'sel')+'</form>'
+ for(const ship of [...w.landers,...(w.order?[w.order]:[])]){
+  let trips=0
+  const stock={...ship.items}
+  while(true){
+   const batch=freightBatch(stock)
+   if(!batch.mass)break
+   trips++
+   for(const [k,n] of Object.entries(batch.items))stock[k]-=n
+  }
+  if(!trips)continue
+  s+=line('X '+ship.x+'　Y '+ship.y+' m',trips+D(' loads · ≥ ',' 往復・最短 ')+duration(trips*cargoSeconds(w,pickup(ship))))
+ }
+ return s+'<p>'+D('Estimates start at the dock and exclude flight, grades, slip, fitting, waits and charging. Grade the road with the blade to reduce sinkage.',
+ '投入口から直線走行した場合の概算です。飛行・坂・滑り・据付・待ち・充電は別です。「整地」で走路を締め固めると沈下を抑えられます。')+'</p>'+
+ '<div class="row">'+button('fission',D('Fission / dose','原子炉・線量'))+button('supply',D('Landing site','補給着陸場'),'',!w.free)+'</div></div>'
+}

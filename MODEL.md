@@ -8,7 +8,7 @@ This is still a game. A good score is no evidence that an engineering design wor
 
 ## One clock
 
-After the 85-second opening, `w.t` is elapsed time in seconds on a 30 Hz grid. At 1× a real second advances everything by one second. The Sun, Earth, heat, electricity, factory, cargo and moving bodies all use this time. The display offers 1×, 10×, 100×, 1,000× and 10,000× and pause. A multiplier only requests a number of ticks from `advanceTicks`. Save format 13 records the original plan, realism settings, the launch-time economy and score adjustments, installed hardware, partially delivered sets, material provenance, inventories, contracts, service history, transactions, the current world and any unfinished integration interval. Loading a v13 world bypasses the planner and opening. The game ignores older saves and resumes at 1×.
+After the 85-second opening, `w.t` is elapsed time in seconds on a 30 Hz grid. At 1× a real second advances everything by one second. The Sun, Earth, heat, electricity, factory, cargo and moving bodies all use this time. The display offers 1×, 10×, 100×, 1,000× and 10,000× and pause. A multiplier only requests a number of ticks from `advanceTicks`. Save format 14 adds terrain pressure and graded strips on an expanded grid, cargo routing, ice and water, plume fronts and surface damage, worksites, cable progress and accumulated dose. It also records the original plan, realism settings, the launch-time economy and score adjustments, installed hardware, partially delivered sets, material provenance, inventories, contracts, service history, transactions, the current world and any unfinished integration interval. Loading a v14 world bypasses the planner and opening. The game ignores older saves and resumes at 1×.
 
 | Work | Basis | World time at rated power |
 |---|---|---|
@@ -18,7 +18,7 @@ After the 85-second opening, `w.t` is elapsed time in seconds on a 30 Hz grid. A
 | Install the first frame | Grip, travel, turn and lock at the +X face of cell 0 | 15.33 s after sintering, then 8.77 s to release and return |
 | Assemble the first collector | 60 kg × 0.8 MJ/kg ÷ 3.5 kW | 13,714.29 s once the three modules and feed are available |
 | Molten regolith electrolysis | 6 MJ/kg ÷ 4 kW | 1,500 s/kg of sieve rejects |
-| Supply flight | Same orbital solution as the opening | 260,629.233… s to contact, then powered unloading and surface travel |
+| Supply flight | Same orbital solution as the opening | 265,435.1 s to contact, then powered unloading and surface travel |
 | Lunar solar day | Synodic period | 2,551,443 s |
 
 The HUD quotes the selected job at rated power before commitment. During work it divides remaining joules by presently available watts, including the electrical and thermal limits. Carriage estimates follow the rail route, turns and speed controller. Travel and grading estimates assume level ground and the current route. Changing slopes, new cuts, traffic at the bay, power changes and failures can change the actual duration. A second builder can sinter during the first builder's trip. The estimates describe individual operations.
@@ -29,6 +29,7 @@ The HUD quotes the selected job at rated power before commitment. During work it
 
 | Independent option | Intro | Standard | Realistic | Basis for the changed values |
 |---|---|---|---|---|
+| Remote sites | Near cargo proposal, onboard reactor | 500 m cargo and fission proposals | Same as Standard | Distances are editable. Intro omits reactor handling, cable losses and dose. All settings use the south pole and model landing damage. |
 | Travel and grading | Rim 1.5 m/s, yaw 1.8 rad/s, blade 0.15 m/s | 0.18 m/s, 0.30 rad/s, 0.03 m/s | Same as Standard | Assumptions within the request's centimetres to decimetres per second range. A 0.6 m effective turning radius approximates the wheel locations. |
 | Excavation | Continuous 20.25 kg/s before traction losses | 5 kg per 100 s | Same as Standard | Assumed wrist speed 0.03 m/s and effective path 3 m, consistent in order of magnitude with the request's several tonnes per day for RASSOR/IPEx. |
 | Handling and builder | Instant unloading, powered grip and installation 4 s each, rail 0.6 m/s, climb 0.15 m/s | Unload, grip and install 80 s each, rail 0.09 m/s, climb 0.03 m/s | Same as Standard | Assumed 2.4 m effective tool stroke, powered rail drive geared to three times wrist speed. |
@@ -44,20 +45,22 @@ These are engineering assumptions (仮定) based on the ranges supplied in the r
 
 #### Reproducible operating times
 
-`node tests/workflow.mjs --cycle` runs a standard manifest at each setting. Start with a manual haul to the nearest available patch. After full sieving, print a 1 m frame to +X. Make two more hauls with full sieving, build another 1 m and a 0.5 m frame, then fit the belt, winder and workshop from far to near. Wait for the builder to return each time. Immediately after assembly, order two cores by small flight and command the first collector to move west of the intake. Leave the second rover on automatic collection through one synodic period, without retrying a blocked route. Times are seconds since surface control began, except the digging row. The Intro column reproduces the earlier work speeds with the revised economy.
+`node tests/workflow.mjs --cycle` runs a standard manifest at each setting. With remote sites enabled, deploy the imported reactor, start it at connection and wait for the collector to return. Select the first patch with at least 200 kg for each manual haul. After full sieving, print a 1 m frame to +X. Make two more hauls with full sieving, build another 1 m and a 0.5 m frame, then fit the belt, winder and workshop from far to near. Wait for the builder to return each time. Immediately after assembly, order two cores by small flight and command the first collector to move west of the intake. Leave the second rover on automatic collection through one synodic period, without retrying a blocked route. Times are seconds since surface control began, except the digging row. The Intro column reproduces the earlier work speeds with the revised economy.
 
 | Measured milestone | Intro | Standard | Realistic |
 |---|---:|---:|---:|
 | Time spent digging the first load | 9.90 | 4,000 | 4,000 |
-| First complete round trip | 20.67 | 4,139.30 | 4,139.30 |
-| First 100 kg feed ready | 4,020.67 | 8,939.30 | 8,939.30 |
-| First frame seated | 9,661.00 | 14,762.80 | 14,762.80 |
-| First local collector | 66,637.93 | 82,979.20 | 84,350.63 |
-| Both imported cores received | 327,296.13 | 343,952.37 | 345,993.03 |
-| Total soil delivered by 2,551,443 s, kg | 31,750 | 12,940 | 9,890 |
-| Feed still in stock, kg | 15,598 | 6,193 | 4,668 |
+| Fission connected | 0 | 87,543.57 | 103,947.27 |
+| Collector back at dock after deployment | — | 94,527.03 | 110,930.73 |
+| First complete mining round trip | 20.67 | 98,693.07 | 115,096.77 |
+| First 100 kg feed ready | 4,020.67 | 103,493.07 | 119,896.77 |
+| First frame seated | 9,661.00 | 109,316.57 | 125,720.27 |
+| First local collector | 66,642.97 | 177,571.13 | 195,346.27 |
+| Both imported cores received | 332,107.07 | 449,636.20 | 467,568.43 |
+| Total soil delivered by 2,551,443 s, kg | 35,170 | 13,510 | 9,890 |
+| Feed still in stock, kg | 17,308 | 6,478 | 4,668 |
 
-All three complete a small resupply and the powered night. The second collector eventually needs another instruction on a blocked return. These are outcomes of one dispatch pattern. Running out of earth-made spares, changing routes or interrupting a charge changes what can be built. The full first dig takes 146 integration intervals for 120,000 clock ticks, with complete mechanical updates on motion and contact changes. The script reports measured bulk supply-flight acceleration including autonomous work. Rendering and the frame budget can lower the displayed multiplier. A purely automatic sieve batch does not request a return to 1×. A manual load in the same queue still triggers the configured completion alert.
+All three complete a small resupply and the powered night. The second collector eventually needs another instruction on a blocked return. These are outcomes of one dispatch pattern. Running out of earth-made spares, changing routes or interrupting a charge changes what can be built. The first dig on Realistic takes 146 integration intervals for 120,000 clock ticks, with complete mechanical updates on motion and contact changes. The script reports measured bulk supply-flight acceleration including autonomous work. Rendering and the frame budget can lower the displayed multiplier. A purely automatic sieve batch does not request a return to 1×. A manual load in the same queue still triggers the configured completion alert.
 
 ### Integration and playback
 
@@ -65,19 +68,19 @@ All three complete a small resupply and the powered night. The second collector 
 * At rest the model samples the environment on intervals up to 60 s, shortened to at most 1 s at a partially visible solar disc. It bisects a horizon crossing to the first tick on the other side. The Sun itself is evaluated at the exact display time. For slab rate f(T,t) from radiative balance, predict T at the middle of a sample using its initial rate, then use the midpoint rate as a constant slope. Generation, heater and radiator power use that same midpoint. This is a numerical approximation to changing illumination and nonlinear heat loss.
 * Within this representation integration is piecewise exact. In Δt seconds a load of k kW gets 1,000 k × its circuit fraction × Δt joules. Storage changes by (generation − delivered load) × Δt / 3,600 kWh, clipped to capacity. The solver splits at the last fully powered tick and uses the remaining charge on the next tick. Other boundaries include material thresholds, work completion, oxygen extraction, assembly, and the start of final approach. Completion is quantized to one tick. A partial frame evaluates from the saved interval origin. It cannot round work up early, alter sampling times or change the order of operations.
 * A frame has a wall-time budget for acceleration. When that expires the HUD reports the achieved rate and drops the unfulfilled acceleration request. No motion ticks are skipped. Enabled alerts restore 1× at the event boundary and discard the rest of the request. Settings cover process completions, arrival, dawn, dusk, the onset of power throttling, a worsening tip or slide warning, joint breakage, overturning, and stuck rovers or carriages. A warned job reports tilt growth once it exceeds its starting angle by 1 µrad. Automatic pickups and unloading do not prompt for manual action.
-* `tests/clock.mjs` compares whole states after one-tick calls, bulk calls and JSON reloads at irregular boundaries. A 5,625 s run with a sieve and furnace needs 96 intervals instead of 168,750 calls and has identical state. Against an independent 30 Hz Euler heat and battery calculation the absolute differences were 9.48 × 10⁻⁶ K and 1.02 × 10⁻⁹ kWh. `node tests/clock.mjs --cycle` also computes all 76,543,290 Euler ticks of a solar day. The maximum difference sampled every minute and at the end was 2.31 × 10⁻⁵ K, below the 10⁻⁴ K test tolerance. These are numerical comparisons within the model.
+* `tests/clock.mjs` compares whole states after one-tick calls, bulk calls and JSON reloads at irregular boundaries. A 5,625 s run with a sieve and furnace needs 96 intervals instead of 168,750 calls and has identical state. Against an independent 30 Hz Euler heat and battery calculation the absolute differences were 4.26 × 10⁻⁸ K and 3.19 × 10⁻¹² kWh. `node tests/clock.mjs --cycle` also computes all 76,543,290 Euler ticks of a solar day. The maximum difference sampled every minute and at the end was 2.67 × 10⁻⁶ K, below the 10⁻⁴ K test tolerance. These are numerical comparisons within the model.
 
 ## World layer
 
 | Topic | Simulated | Constants and source | Boundary |
 |---|---|---|---|
 | Gravity | 1.624 m/s² on every vehicle, load, footing and dust grain. | [NASA Moon by the Numbers](https://solarsystem.nasa.gov/moons/earths-moon/by-the-numbers/). | Uniform field. |
-| Sun | Direction from the hour angle at 0.674° N, 23.473° E (Tranquility Base). The 29.53-day cycle starts with the Sun 12° up. The 0.533° disc disappears behind the 1.2° horizon after 13.70 days and reappears 14.92 days later. | Synodic month 2,551,443 s. Solar constant 1361 W/m². | No libration, no 1.5° seasonal tilt, flat horizon mask instead of real terrain. |
-| Earth | Fixed in the sky 66.5° up in the west, 1.9° across. Its phase follows the same Sun, and earthshine uses a Lambert-sphere phase curve up to 0.16 W/m² at full Earth. | Geometric albedo 0.434, radius 6371 km, distance 384,400 km. | No libration wobble. Cloud and land pattern is procedural. |
-| Ground temperature | One slab in radiative balance: absorbs 88 % of the beam, emits with ε = 0.95, gains 2 W/m² from below. Reaches about 385 K at noon and falls to about 100 K before dawn. | Albedo 0.12. Slab heat capacity 1.9 × 10⁵ J/m²K, fitted so the pre-dawn value matches the roughly 95 to 100 K measured by LRO Diviner near the equator. | No depth profile, no slope or shadow effect on temperature. |
-| Radiators | The white inside faces of the two cargo doors share the heat load of assembly, computing and oxygen extraction. A level installation rejects about 9.37 kW at local noon and 13.96 kW at midnight. | Drawn geometry, 330 K, long-wave emissivity 0.9 and solar absorptance 0.1. | Isothermal inner skin. The furnace and lander have separate loops. |
+| Sun | South polar ridge at 89.5° S, about 50° W. Hour angle, season and terrain horizon set the visible fraction. The Sun starts at 1.933°. | Synodic month 2,551,443 s. Solar constant 1361 W/m². The request supplies the approximate latitude and 1.5° tilt. | Synthetic terrain and an assumed epoch. See the polar model below. |
+| Earth | Libration and parallax place Earth near the horizon. A ray from the antenna tests terrain and structures. Earthshine follows the Lambert phase curve up to 0.16 W/m². | Geometric albedo 0.434, radius 6371 km, distance 384,400 km. | Approximate libration. Cloud and land patterns are procedural. |
+| Ground temperature | A time-integrated station slab absorbs 88 % of incident horizontal flux. Local slope and terrain shadow determine the equilibrium skin temperature elsewhere. | Albedo 0.12, emissivity 0.95, deep flux 2 W/m², slab capacity 1.9 × 10⁵ J/m²K retained as assumptions. | No depth profile. The crater floor reaches 78.06 K under the adopted deep flux. |
+| Radiators | The white inside faces of the two cargo doors share the heat load of assembly, computing and oxygen extraction. A level installation rejects about 13.08 kW at the first upper culmination and 13.96 kW at the first lower culmination. | Drawn geometry, 330 K, long-wave emissivity 0.9 and solar absorptance 0.1. | Isothermal inner skin. The furnace and lander have separate loops. |
 | Heaters | Each frame keeps 293 K inside 5 m² of multilayer insulation with effective emissivity 0.03, about 63 W per frame at night. | Assumed insulation. | |
-| Power | Service PV 1 kW in full sun, stowed with the optional 10 kWe ship reactor. Added fission unit 10 kWe and 1500 kg. Two-axis tracking array 6 m² at 30 %: 2.45 kW whenever the disc is up, zero at night. Battery module 32 kWh, optional lander pack 20 kWh each. Loads are only what is running. By default a flat battery throttles every load by the same fraction. See the dispatch rules below. | Kilopower-class mass and output. 200 Wh/kg cells. | No cable losses or battery temperature limits. Impact dust and damage affect all deployed PV. |
+| Power | Service PV 1 kW in full sun, stowed only with an onboard reactor. Added fission unit 10 kWe and 1500 kg. Two-axis tracking array 6 m² at 30 %: 2.45 kW under an unshaded beam. Battery module 32 kWh, optional lander pack 20 kWh each. Loads are only what is running. By default a flat battery throttles every load by the same fraction. See the dispatch rules below. | Kilopower-class mass and output. 200 Wh/kg cells. | No battery temperature limits. Impact dust and damage affect all deployed PV. |
 | Wheel on regolith | Bekker sinkage, Janosi-Hanamoto thrust from slip, compaction resistance, weight along the grade, 500 W drive limit. A 380 kg loaded rover sinks 17 mm, needs about 15 % slip on level ground and stalls near 15° of slope. | LRV design soil: n = 1, kc = 1.4 kN/m², kφ = 820 kN/m³, c = 170 Pa, φ = 35°, K = 1.8 cm (Lunar Sourcebook, ch. 9). Rover 180 kg, six rigid wheels 0.32 m × 0.144 m. | All wheels share the load equally. No grousers, lateral slip, tipping or rover-to-rover contact. Slope is sampled at one point. |
 | Excavation | A 0.6 m scoop cutting 0.15 m deep at 0.15 m/s moves 20 kg/s of 1500 kg/m³ soil. A full bin takes 9.9 s with sufficient traction. Mining removes material and grading redistributes it on one saved height field. | The same soil constants give 119 N cutting force. | See the ground model below for the scoop footprint and limits. |
 | Footings | Each loaded pad or integral sole is a compression-only Bekker spring. The rigid deck and lattice settle together. The support polygon governs overturning. | Forward and aft radii 0.254 and 0.29 m from the shoe geometry. Frame radius 0.085 m. Lander 1,280–4,200 kg on contact. | One sample per sole. Ground reactions are vertical. |
@@ -127,11 +130,11 @@ The camera cuts, deployment sequence and tutorial lock are scripted. The prices 
 
 「詳細設定」の初期資金・収入・価格は現実度の金額を各1倍とし、0.10～3.00倍を0.05刻みで指定する。収入は契約・客機・酸素・計算、価格は基本構成・全品目・初便と補給の運賃および再使用値引きに一度ずつ掛ける。計算途中では丸めない。変更して出発すると得点の収支画面に「調整あり」と記録する。現実度の選び直しは個別設定を戻し、「倍率を戻す」は経済の倍率だけを戻す。質量、容積、推進剤、電力、作業時間、契約条件、月産比率の式には経済設定を使わない。
 
-保存版13に出発時の単価表・倍率と調整の有無を保存する。以前の版13で単価表のないミッションは一律だった旧料金（現在の標準）を継続し、「旧料金」と表示する。支払済みの契約・注文は精算し直さない。
+保存版14に出発時の単価表・倍率と調整の有無を保存する。単価表のない過去の版13のデータを開発用の復元関数に渡す場合に限り、一律だった旧料金（現在の標準）を継続し、「旧料金」と表示する。ブラウザーでは版14だけを読み込む。支払済みの契約・注文は精算し直さない。
 
 ## 達成契約と月産比率（全現実度）
 
-段階は推奨順。資金と設備があれば先に後段を試せる。入門も共通で時間給、回収車ごとの反復ボーナス、He-3 採取・射出、地球送電の収入は廃止した。旧設備を電解槽やラックに無償転用せず、それぞれの機器を地球から輸送する。旧保存には資材の原産地、契約履歴、電池の状態がないため保存版12から13に変更した。旧版の自動変換は行わない。
+段階は推奨順。資金と設備があれば先に後段を試せる。入門も共通で時間給、回収車ごとの反復ボーナス、He-3 採取・射出、地球送電の収入は廃止した。旧設備を電解槽やラックに無償転用せず、それぞれの機器を地球から輸送する。保存版13で資材の原産地、契約履歴、電池の状態を導入した。今回は遠隔地形、噴射、氷、水、炉と電線などを保存するため版14に変更した。旧版の自動変換は行わない。
 
 宇宙機関の月面配送・技術実証を想定する。依頼文にある CLPS 型の一括受注を参考に、実証ごとに数千万米ドル規模、小口案件はその一部と置いた**仮定**。既存の 1 Cr = 70 万米ドルを使い、実契約額との外部照合はしていない。世界が作業を終えた時点で、保存する契約 ID ごとに一度だけ支払う。最初の3件で標準と現実は205 Cr、入門は246 Cr。残額と合わせて下の中型便を手配できる。
 
@@ -148,13 +151,13 @@ The camera cuts, deployment sequence and tutorial lock are scripted. The prices 
 
 得点は 100 × L / (L + E) %。L は結合中のセル・搭載機器、完成済み回収車、敷設済み舗装に使う月産部材。E は初便の接地質量と補給で基地に受け入れた地球製品の累計。地球由来の在庫・容器も数え、喪失しても E は減らさない。初便の推進系に一体で見積もった残留物は船体に含める。輸送業者の着陸機、客機、燃料・液化ガス、掘った原土・残渣・スラグ、未使用の月産材は対象外。輸入焼結材を優先して消費し、その分は L に入れず回収しても原産地を保持する。例えば初号車完成時は L = 82 + 135 + 60 = 277 kg、E = 4,191 kg で6.20 %。下記2便を受け入れた後は L = 457 kg、E = 4,191 + 305 + 150 − 60 = 4,586 kg で9.06 %。別に契約数、基本負荷を満たした稼働時間、納品量、残高を記録する。
 
-地球製の予備品は既存質量から焼結材と精密コアを引いた分を使う。初便の230 kgからベルト16、巻線機41、組立機50、回収車120 kgを出すと残り3 kg。追加セル用の追尾パネル15、蓄電池70、ふるい40、原子炉1,200 kgも同じ勘定。専用の薄膜と鏡は別在庫とする。異種の部品を質量単位で融通できるのは簡略化。追加120 kgの価格は80 × 120 / 230 ≈ 41.74を42 Crに丸め、梱包体積0.20 m³とする**仮定**。
+地球製の予備品は既存質量から焼結材と精密コアを引いた分を使う。初便の230 kgからベルト16、巻線機41、組立機50、回収車120 kgを出すと残り3 kg。追加セル用の追尾パネル15、蓄電池70、ふるい40、遠隔配置を省略した場合の原子炉1,200 kgも同じ勘定。専用の薄膜と鏡は別在庫とする。異種の部品を質量単位で融通できるのは簡略化。追加120 kgの価格は80 × 120 / 230 ≈ 41.74を42 Crに丸め、梱包体積0.20 m³とする**仮定**。
 
 ### 資金繰りの再現
 
 `node tests/economy.mjs` で3現実度と2構成を実走する。初期地質シード554、個別調整なし。残高は初期資金から初便・発注済みの全補給費を引き、検収済み契約・客機売上・計算売上を足した値と各時点で照合する。資金・在庫の注入はない。金額はCrで小数第2位まで、時刻は月面で操作を始めてからの秒数。経過時間を収入として加算しない。
 
-**標準構成**では、手動で3往復し、セル3個にベルト・巻線機・組立機を設置する。回収車完成で補給が解禁される。中型便Aはケーブル・抽出装置・タンク・線量計の計305 kg。1号車を西へ退避させ、原土搬入が1,540 kgに達して2号車が東側の次の採掘地点に着いたら回路を停止する。放置すると掘削跡が敷設経路を塞ぐことがある。舗装後に客機を受け入れ、酸素在庫が51 kgを超えたら50 kgを給油する。小型便Bは計算ラックとメタン缶の計150 kg。設置後は抽出を止めて越夜する。
+**標準構成**では、標準と現実で最初に500 m先へ原子炉を運んで接続時に起動し、帰投を待つ。残量200 kg以上の地点を選んで手動で3往復し、セル3個にベルト・巻線機・組立機を設置する。回収車完成で補給が解禁される。中型便Aはケーブル・抽出装置・タンク・線量計の計305 kg。1号車を西へ退避させ、原土搬入が1,540 kgに達して2号車が東側の次の採掘地点に着いたら回路を停止する。放置すると掘削跡が敷設経路を塞ぐことがある。舗装後に客機を受け入れ、酸素在庫が51 kgを超えたら50 kgを給油する。小型便Bは計算ラックとメタン缶の計150 kg。設置後は抽出を止め、日照と地球への直接見通しが揃ってから1時間分の計算を売る。客機と通信できない期間は給電分だけを収入にする。
 
 | 標準構成の残高（Cr） | 入門 | 標準 | 現実 |
 |---|---:|---:|---:|
@@ -166,12 +169,12 @@ The camera cuts, deployment sequence and tutorial lock are scripted. The prices 
 | 中型便A搬入・線量計設置 | 262.73 | 19.18 | 9.18 |
 | 酸素1 kg製造・舗装 | 412.73 | 144.18 | 134.18 |
 | 客機着陸 | 430.73 | 159.18 | 146.18 |
-| 接続後24時間 | 433.44 | 161.44 | 147.99 |
-| 酸素50 kg販売完了 | 449.58 | 174.85 | 158.71 |
-| 小型便B発注 | 338.06 | 53.56 | 37.43 |
-| 越夜達成・夜明け後1時間 | 479.32 | 170.81 | 147.20 |
+| 接続後24時間 | 431.60 | 159.90 | 146.75 |
+| 酸素50 kg販売完了 | 440.78 | 167.54 | 152.87 |
+| 小型便B発注 | 329.25 | 46.25 | 31.58 |
+| 越夜達成・地球回線回復後1時間 | 434.37 | 132.68 | 116.57 |
 
-**最小構成**は船体と基本電源だけで降りる。回収車もふるいもなく、原土の契約より先に補給が必要になる。大型便に回収車1台、追尾パネル2枚、電池・ふるい・炉・レール・初期セル・結合機・工場予備品を各1組、計1,365 kg積む。車は自走で降りて残りを据え付ける。2地点の計1,140 kgを手動で回収し、同じ生産ラインを作る。1号車を西に移し、増車を指示する。2号車が掘り始めたら回路を止め、同じ中型便Aを発注する。接続後は抽出回路の優先順位を下げて客機への供給を優先する。
+**最小構成**は船体と基本電源だけで降りる。回収車もふるいもなく、原土の契約より先に補給が必要になる。大型便に回収車1台、追尾パネル2枚、電池・ふるい・炉・レール・初期セル・結合機・工場予備品を各1組、計1,365 kg積む。車は自走で降りて残りを据え付ける。2地点の計1,140 kgを手動で回収し、同じ生産ラインを作る。1号車を西に移し、増車を指示する。2号車が掘り始めたら回路を止め、同じ中型便Aを発注する。敷設中に止まったら経路を再指示し、客機への接続で止まったら抽出回路を切って再指示する。接続後は抽出回路の優先順位を下げて客機への供給を優先する。この試走では接続後の最初の24時間は地球方向が遮られ、通信料と全サービス加算はゼロ。
 
 | 最小構成の残高（Cr） | 入門 | 標準 | 現実 |
 |---|---:|---:|---:|
@@ -184,25 +187,25 @@ The camera cuts, deployment sequence and tutorial lock are scripted. The prices 
 | 中型便A搬入・線量計設置 | 501.20 | 268.14 | 258.14 |
 | 酸素1 kg製造・舗装 | 651.20 | 393.14 | 383.14 |
 | 客機着陸 | 669.20 | 408.14 | 395.14 |
-| 接続後24時間 | 671.91 | 410.40 | 396.95 |
-| 酸素50 kg販売完了 | 689.17 | 424.74 | 408.34 |
+| 接続後24時間 | 669.81 | 408.46 | 395.36 |
+| 酸素50 kg販売完了 | 704.03 | 435.25 | 416.75 |
 
 | 到達時刻（秒） | 入門 | 標準 | 現実 |
 |---|---:|---:|---:|
-| 標準構成・最初の契約 | 4020.7 | 8939.3 | 8939.3 |
-| 標準構成・中型便A発注 | 66637.9 | 82979.2 | 84350.6 |
-| 標準構成・中型便A搬入 | 327414.8 | 345511.8 | 346883.2 |
-| 標準構成・酸素50 kg販売 | 1034420.0 | 1052540.0 | 1053740.0 |
-| 最小構成・大型便搬入 | 261013.9 | 265750.6 | 265700.9 |
-| 最小構成・最初の契約 | 265032.2 | 274672.9 | 274623.2 |
-| 最小構成・中型便A発注 | 346966.2 | 378628.7 | 379580.3 |
-| 最小構成・酸素50 kg販売 | 2667500.0 | 2700200.0 | 2695220.0 |
+| 標準構成・最初の契約 | 4020.7 | 103493.1 | 119896.8 |
+| 標準構成・中型便A発注 | 66643.0 | 177571.1 | 195346.3 |
+| 標準構成・中型便A搬入 | 332227.2 | 476335.7 | 499928.2 |
+| 標準構成・酸素50 kg販売 | 1040000.0 | 1180880.0 | 1204400.0 |
+| 最小構成・大型便搬入 | 265832.3 | 362273.8 | 382045.1 |
+| 最小構成・最初の契約 | 269850.7 | 371196.0 | 390967.4 |
+| 最小構成・中型便A発注 | 357896.1 | 478963.2 | 502298.1 |
+| 最小構成・酸素50 kg販売 | 3239180.0 | 2971160.0 | 2964260.0 |
 
 **調整の根拠**。変更前に全モード共通の1,350 Crで同じ手順を試すと、標準構成は中型便Aの発注後14.18 Cr、最小構成は大型便発注後304.43 Crだった。標準構成の中型便発注が最も資金に余裕のない時点となるため、これを基準にした。
 
 - 入門は中型便Aの費用227.275 Crをもう一度払える程度にした。残高256.73 Crから、小型便で回収車を1台買い直す147.625 Crを払っても109.11 Cr残る。重複設備の発注制限や失った機体の物理的な制約は残る。
 - 標準は中型便Aの246.2857 Crを払える旧設定を維持した。現実は最初の3契約後の必要初期資金 1,294.5357 + 246.2857 − 205 ≈ 1,335.82 Cr を10 Cr単位で切り上げた。中型便Aに7 Crのメタン缶を追加すると標準は購入でき、現実では2.82 Cr不足する。線量計の報酬は据付後に入るため発注資金には使えない。
-- 最小構成は原子炉を運ばずに節約できるが、20 kWhだけでは約358時間の夜を通して給電できず、越夜契約を逃す。客機への給電と酸素製造が止まり、販売完了は次の日照中になる。手順や作業速度が変われば受注時刻と提供可能時間も変わる。標準構成の最後の1時間に販売できた計算は各3.2 kWhで、計算収入だけでは輸送費を賄えない。
+- 最小構成は原子炉を運ばずに節約できるが、20 kWhと追尾パネルだけでは最初の約103.5時間の地形遮蔽を通して給電できず、越夜契約を逃す。客機への給電と酸素製造が止まり、販売完了は次の日照中になる。手順や作業速度が変われば受注時刻と提供可能時間も変わる。標準構成の最後の1時間に販売できた計算は各3.2 kWhで、計算収入だけでは輸送費を賄えない。
 
 `node tests/economy.mjs --shots` は現実・標準構成の各時点を `logs/astra12b/` に保存する。`node build.mjs --qa` 後、`python tests/shot.py logs/astra12b` の次の引数に撮影手順のJSON配列を渡す。分割貨物の仕組みだけを調べる別試験 `tests/first-supply.mjs` では、資金不足を確認後に限り残高を375 Crに設定している。上表の試走とは別である。
 
@@ -212,7 +215,7 @@ At Standard realism the player buys the complete mission with **1,350 Cr** befor
 
 ### What can fly
 
-The required **1,280 kg** buys landing, deployment, daytime power and communications. It comprises 550 kg of hull, legs and bay structure, 360 kg of tanks, propulsion and residuals, 210 kg of doors and plumbing and 160 kg of services. Services include controls, wiring, cooling, radio and a small tracking panel rated at the 1 kW base load. Assume it operates at 30% efficiency over about 2.45 m², scaled by visible disc fraction. It stays folded when the ship has a fission unit. The main hull, including its garage, has fixed dimensions. Assume **7 m³** of usable internal cargo space, **5,650 kg** of propellant capacity and the deck sockets listed below. These are packing allowances. The aggregate check does not solve internal three-dimensional packing.
+The required **1,280 kg** buys landing, deployment, daytime power and communications. It comprises 550 kg of hull, legs and bay structure, 360 kg of tanks, propulsion and residuals, 210 kg of doors and plumbing and 160 kg of services. Services include controls, wiring, cooling, radio and a small tracking panel rated at the 1 kW base load. Assume it operates at 30% efficiency over about 2.45 m², scaled by visible disc fraction. It stays folded only for the simplified onboard fission option. During remote deployment it supplies the base and can continue generating after connection. The main hull, including its garage, has fixed dimensions. Assume **7 m³** of usable internal cargo space, **5,650 kg** of propellant capacity and the deck sockets listed below. These are packing allowances. The aggregate check does not solve internal three-dimensional packing.
 
 The two flight planners share unit masses and packing volumes in `src/supply.mjs` and prices and tariffs in `src/economy.mjs`. Additional prices, sockets and crate splits are game assumptions. A dash in the mount column means the hold or fleet limits apply. The last column counts transport crates per unit on later flights.
 
@@ -264,7 +267,7 @@ The upper stage pitch target is −10° − 5° × (1 − T / TLI limit). Solve 
 | Minimum | Medium | 0 | 1280 | 722.877 | 988.015 | 11.021 | 1721.912 | 3001.912 | 269.29 | 1080.71 |
 | Solar | Large | 5.12 | 2950 | 1665.991 | 2277.065 | 25.400 | 3968.456 | 6918.456 | 1181.29 | 168.71 |
 
-Solar exchanges the reactor and one builder for two tracking arrays, two more batteries and a mirror kit. The panels and service array deliver 5.8996 kW in full sun. Before any building, 60 kWh can cover at most 60 hours of a 358-hour night at 1 kW. The preflight night check assumes only base services and a full battery. Other active loads shorten that time. In darkness a depleted plant can wait for sunrise. There is no permanent failure from loss of power alone.
+Solar exchanges the reactor and one builder for two tracking arrays, two more batteries and a mirror kit. The panels and service array can deliver 5.8996 kW if free of shadows and dust. Before any building, 60 kWh can cover at most 60 hours of the 103.48-hour first terrain blackout, ignoring generation at higher mounts at 1 kW. The preflight night check assumes only base services and a full battery. Other active loads shorten that time. In darkness a depleted plant can wait for sunrise. There is no permanent failure from loss of power alone.
 
 ### Surface feasibility and resupply
 
@@ -276,9 +279,9 @@ A landed supply pod waits for a powered collector. An ordered collector can driv
 
 In the QA build `?manual` begins with the Standard loadout and Intro work rates and the film clock stopped. `lab.plan()` opens the planner for test shots. `tests/first-flight.mjs`, `tests/first-plan.mjs` and `tests/first-supply.mjs` cover the burn calculations, validation, initial conditions, empty base and rebuilding from subsequent shipments.
 
-## LR–01 from the ocean range to Tranquility
+## LR–01 from the ocean range to the south polar ridge
 
-New games and Restart begin with flight planning. Launch starts the opening. The player can skip it at any point. The opening requests its trajectory on demand. The same solver in `physics.mjs` also supplies the reference mass ratios and flight time for later orders. The edit in `opening.mjs` maps 76 s of `u.launch` to mission time. The last 9 s retain the original `u.intro` clock. Neither advances or saves the surface simulation. Mission elapsed time starts at liftoff. The HUD shows its derivative with respect to film time. Speeds are relative to the rotating surface until fairing jettison and during powered descent, otherwise inertial about the named body. The reference changes from Earth to Moon at the sphere crossing.
+New games and Restart begin with flight planning. Launch starts the opening. The player can skip it at any point. The opening requests its trajectory on demand. The same solver in `physics.mjs` also supplies the reference mass ratios and flight time for later orders. The edit in `opening.mjs` maps 76 s of `u.launch` to mission time. The last 9 s retain the original `u.intro` clock. Neither advances or saves the surface simulation. Mission elapsed time starts at liftoff. The HUD shows its derivative with respect to film time. Speeds are relative to the rotating Earth until fairing jettison, inertial in orbit and along the polar descent plane while braking. The small transverse rotational speed is omitted on descent. The reference changes from Earth to Moon at the sphere crossing.
 
 | Film time, s | Physical event or interval |
 |---|---|
@@ -288,13 +291,13 @@ New games and Restart begin with flight planning. Launch starts the opening. The
 | 26.5–34 | Split the shell at 104.75 km, reach a 187.69 km circular orbit at 402.32 s |
 | 34–42.5 | Coast 3,100 s, restart for 69.48 s prograde |
 | 42.5–46.5 | End thrust, release the lander after 2 s, retreat for 26 s |
-| 46.5–59 | Look back at Earth, then ahead to the Moon. Transfer from TLI cutoff to perilune takes 251,190 s |
-| 59–66 | Lunar insertion for 112.47 s, then 1,977 s on the 100 km orbit |
+| 46.5–59 | Look back at Earth, then ahead to the Moon. Transfer from TLI cutoff to perilune takes 255,583 s |
+| 59–66 | Lunar insertion for 112.47 s, then 2,414 s on the 100 km polar orbit |
 | 66–69.5 | Retrofire for 2.43 s, coast 3,412 s to the 15 km low point |
-| 69.5–76 | Brake for 360 s, including the last 10 s at 4× |
+| 69.5–76 | Brake for 335.67 s, including the last 10 s at 4× |
 | 76–85 | Vertical descent for 3.85 s, gear and factory deployment at 1× |
 
-Elapsed time at contact is about 260,629 s. A cubic ramp accelerates the departure view and a quadratic ramp slows the approach. Other shots use constant rates between the time marks in `sequence`. The QA build with `?manual` accepts `lab.launch(seconds)` for the flight and `lab.render(seconds)` for the existing landing.
+Elapsed time at contact is about 265,435 s. A cubic ramp accelerates the departure view and a quadratic ramp slows the approach. Other shots use constant rates between the time marks in `sequence`. The QA build with `?manual` accepts `lab.launch(seconds)` for the flight and `lab.render(seconds)` for the existing landing.
 
 ### Vehicle and propellant
 
@@ -327,9 +330,9 @@ Launch support and the water deluge use the range grid and water tower. Stage ba
 
 * Rounded two-body constants follow the conventional planetary data in orbital mechanics texts such as Curtis, *Orbital Mechanics for Engineering Students*. Earth GM = 3.9860044 × 10¹⁴ m³/s², mean radius 6,371 km, spin 7.292115 × 10⁻⁵ rad/s. Moon GM = 4.9028 × 10¹² m³/s², mean radius 1,737.4 km and circular separation 384,400 km. Retain the existing local 1.624 m/s² for the final metres. Use the sea-level density of the U.S. Standard Atmosphere 1976 with a single assumed 8.5 km scale height. All values are offline textbook approximations.
 * In equatorial polar coordinates integrate radial and tangential speeds with an explicit midpoint step ≤0.25 s. Include central gravity, rotating air and drag opposite the relative velocity, magnitude ½ρv² × 0.35 × π(2.6 m)². Hold vertical for 12 s, apply a 10 s sine steering bias peaking at 2.74947° towards the east relative to the airflow direction, then follow the gravity turn. Peak q is 33.77 kPa at 69.75 s, 13.35 km. After staging, ramp pitch linearly from the relative flight angle towards −10° over 255 s, cutting off at circular speed. The steering bias was solved for zero radial speed at cutoff. No lift, winds, Mach-dependent drag or range safety model.
-* The upper stage follows inertial velocity during TLI. Bisect burn duration for the specific energy −GM/(2a) with a = 255,000 km. Propagate with Kepler's equation. At the Laplace sphere D(μₘ/μₑ)⁰·⁴ ≈ 66,183 km subtract the moving Moon's position and velocity. Solve the crossing geometry for h² = rₚ(2μₘ + rₚv∞²) at rₚ = 1,837.4 km, then propagate the incoming hyperbola. Position and velocity agree across the patch. The orbit is planar and targets the landing longitude. It neglects 0.674° latitude, plane changes, solar perturbations and navigation errors.
-* Capture and descent-orbit injection use 8 m/s² tangential braking plus the radial component μ/r² − v²/r needed at constant radius. Coast half an ellipse to 15 km. The belly engines then follow a guided trajectory. With x = t/360, height loss D to the handoff and B = 360 × 4.46753 m, set r = r₀ − (5D−B)x⁴ + (4D−B)x⁵. Multiply the initial surface-relative angular rate by 1 − (8x−x⁸)/7. Differentiate these functions to get thrust components r″ + μ/r² − rθ′² and rθ″ + 2r′θ′. Their direction gives pitch and their magnitude determines the fuel needed by backward integration at ≤0.1 s. Peak axial and combined belly demands are about 81.0 and 39.9 kN. At 8.6 m, horizontal speed relative to the site vanishes, the deck is level and downward speed is 4.468 m/s. The final h = 8.6(1−t/3.85)² brakes to rest.
-* Planet sizes follow the camera rays and distances. Geography, the 4 km cloud layer, atmospheric scattering, star field and crater relief are procedural illustrations. Fixed stars are enhanced in the space shots. The Sun is fixed in the orbital plane for the flight, oriented for the existing 12° morning at touchdown. Camera cuts reverse the view from receding Earth to approaching Moon. The final close view uses the game's local terrain. Exhaust expansion follows ambient density qualitatively. No external sound is played in vacuum.
+* The upper stage follows inertial velocity during TLI. Bisect burn duration for the specific energy −GM/(2a) with a = 255,000 km. Propagate with Kepler's equation. At the Laplace sphere D(μₘ/μₑ)⁰·⁴ ≈ 66,183 km subtract the moving Moon's position and velocity. Solve the crossing geometry for h² = rₚ(2μₘ + rₚv∞²) at rₚ = 1,837.4 km, then propagate the incoming hyperbola. Position and velocity agree across the patch. Solve the encounter geometry in three dimensions to obtain a southbound polar orbit as detailed in the polar model. Solar perturbations and navigation errors are omitted.
+* Capture and descent-orbit injection use 8 m/s² tangential braking plus the radial component μ/r² − v²/r needed at constant radius. Coast half an ellipse to 15 km. The belly engines then follow a guided trajectory. With τ = 335.668 s and x = t/τ, height loss D to the handoff and B = τ × 4.46753 m/s, set r = r₀ − (5D−B)x⁴ + (4D−B)x⁵. Multiply the initial angular rate in the polar plane by 1 − (8x−x⁸)/7. Differentiate these functions to get thrust components r″ + μ/r² − rθ′² and rθ″ + 2r′θ′. Their direction gives pitch and their magnitude determines the fuel needed by backward integration at ≤0.1 s. Peak axial and combined belly demands are about 81.0 and 42.9 kN. At 8.6 m, horizontal speed along the meridian vanishes, the deck is level and downward speed is 4.468 m/s. The final h = 8.6(1−t/3.85)² brakes to rest.
+* Planet sizes follow the camera rays and distances. Geography, the 4 km cloud layer, atmospheric scattering, star field and crater relief are procedural illustrations. Fixed stars are enhanced in the space shots. The inertial Sun vector during flight reproduces the local polar sky at touchdown. Camera cuts reverse the view from receding Earth to approaching Moon. The final close view uses the game's local terrain. Exhaust expansion follows ambient density qualitatively. No external sound is played in vacuum.
 
 ## Supply flights
 
@@ -349,7 +352,7 @@ The right side is about 8,747.869 + 3,158.486 + 488.121 m/s. The reserve stays w
 | Medium | 3309.071 | 721.814 | 1898.562 | 1410.509 | 688.695 | 3.214286 | 62.5 | 89.285714… |
 | Large | 7059.351 | 1471.870 | 4050.265 | 3009.085 | 1537.215 | 6.857143 | 122 | 174.285714… |
 
-The table shows full-load limits rounded for display. The model retains the unrounded results. For lighter manifests assume a proportionally smaller propellant requirement and throttled lunar burns at the same acceleration. Unused capacity earns no discount or material. All classes follow the same parking orbit, transfer conics, capture and descent. Assume an immediate launch window and negligible targeting differences across this site. Touchdown occurs on tick ceil(30 × mission().touchdown), 260,629.233… s after ordering. Final approach uses the last seven seconds of the reference altitude curve above the landing site.
+The table shows full-load limits rounded for display. The model retains the unrounded results. For lighter manifests assume a proportionally smaller propellant requirement and throttled lunar burns at the same acceleration. Unused capacity earns no discount or material. All classes follow the same parking orbit, transfer conics, capture and descent. Assume an immediate launch window and negligible targeting differences across this site. Touchdown occurs on tick ceil(30 × mission().touchdown), 265,435.1 s after ordering. Final approach uses the last seven seconds of the reference altitude curve above the landing site.
 
 ### Launch tariff and cargo prices
 
@@ -365,15 +368,15 @@ Standard and Realistic keep **1 Cr = USD 700,000** for launches. Intro uses USD 
 | Roll-out PV kit | 12 | 0.08 | 25 | Packed laminate, reel and booms |
 | Mirror kit | 9 | 0.10 | 35 | Packed membrane and drive, 12 kg more sintered locally |
 
-Non-bulk volumes are assumed packing envelopes. Only aggregate volume and mass are tested. Each quantity must be a nonnegative whole number. Empty orders, surplus mass or volume, insufficient budget and insufficient vehicle slots are refused before spending. The nine-collector limit includes assembly reservations, vehicles in flight and those still stowed. One flight may be underway. Once it lands, another may launch while unloading continues. The browser only loads version 13. Legacy lot conversion remains covered at the simulation API level.
+Non-bulk volumes are assumed packing envelopes. Only aggregate volume and mass are tested. Each quantity must be a nonnegative whole number. Empty orders, surplus mass or volume, insufficient budget and insufficient vehicle slots are refused before spending. The nine-collector limit includes assembly reservations, vehicles in flight and those still stowed. One flight may be underway. Once it lands, another may launch while unloading continues. The browser only loads version 14. Legacy lot conversion remains covered at the simulation API level.
 
 ### Landing and collection
 
 回収車同士の接触は、前後車軸の間隔0.836 mとタイヤ径0.320 mを合わせた直径1.156 mの円で近似する**仮定**。中心間距離がこれより小さくなる進行を止め、離れる動きは許す。車輪は空転し得る。衝突時の跳ね返り、車体角・張り出したアーム相互の干渉は省略した。経路探索には停止中の別車両の周囲に格子半分の0.25 mを加算する。補給車は投入口から直径と荷下ろし判定半径0.75 mの和以内に別車両がある間、荷役位置で60 Wの待機電力を使い、充電・荷下ろしの終了と移動を待つ。充電中や電源を切った車両をどかす制御はしない。「西へ退避」は開けた地表 (−7, −2.5) m を目的地に設定するプレイヤーの操作。途中の採掘跡、行き違い、停車位置によっては退避や後続車の運行が止まる。
 
-Survey the southern strip from Y = −13.5 to −26 m in 0.5 m steps, X = −10 to 11 m in 1 m steps starting near X = −2 m. The strip extends the original mining area's route grid for supply trips. Use a 1.6λ m footprint radius with a 1.5 m gap between footprints. Check the height difference from centre at the four cardinal edges against the planner's 20% grade limit and require a route to the pickup point. Reserve the location against subsequent frame construction. Landers stay in the world after unloading. The field is finite. An order with no suitable site costs nothing. A new cut, loss of power or blocked route can still delay a delivery. Stalled vehicles use the existing retry command.
+Intro's default candidate search surveys the southern strip from Y = −13.5 to −26 m in 0.5 m steps, X = −10 to 11 m in 1 m steps starting near X = −2 m. The strip extends the original mining area's route grid for supply trips. Use a 1.6λ m footprint radius with a 1.5 m gap between footprints. Check the height difference from centre at the four cardinal edges against the planner's 20% grade limit and require a route to the pickup point. Reserve the location against subsequent frame construction. Landers stay in the world after unloading. The field is finite. An order with no suitable site costs nothing. A new cut, loss of power or blocked route can still delay a delivery. Stalled vehicles use the existing retry command.
 
-Assume an acceptable peak dust weight of 0.01 at the base, using the distance factor 1/(1+d²) in Dust history. Keep at least 0.60λ + √99 metres from the southern garage edge (Y = −2.9 m) and from the edges of installed or queued cells. With the existing 9 m/s upper horizontal speed and slope 0.25, the outer root of 0.05 + 0.25d − 1.624d²/162 = 0 gives a level reach of 25.136845 + 0.60λ metres. Thus even a clear site can dust the base. At each approach tick compute actual exposure from site elevation, receiver position and height, and the existing height-dependent emission below 4 m. This assumed standoff applies only to the supply lander. Upper-stage targeting has no exclusion radius.
+For these Intro candidates alone, assume a peak dust weight of 0.01 at the base, using the distance factor 1/(1+d²) in Dust history. Keep at least 0.60λ + √99 metres from the southern garage edge (Y = −2.9 m) and from the edges of installed or queued cells. With the existing 9 m/s upper horizontal speed and slope 0.25, the outer root of 0.05 + 0.25d − 1.624d²/162 = 0 gives a level reach of 25.136845 + 0.60λ metres. Thus even a clear site can dust the base. At each approach tick compute actual exposure from site elevation, receiver position and height, and the existing height-dependent emission below 4 m. Players may specify a closer cargo touchdown. Fast abrasive particles follow the separate model in the polar landing section below. Upper-stage targeting has no exclusion radius.
 
 At contact the manifest stays aboard. New collectors descend one at a time under motor control. The illustrated deck is 0.60λ m high with a ramp from 0.75λ to 2.75λ m north, adjusted to terrain. The vehicle centre clears it at 3.45λ m north. Use 0.6 m/s in Intro or 0.18 m/s in Standard and Realistic, and 0.30g adhesion acceleration as governed ramp limits, with the existing 80% drive efficiency and 60 W idle draw. Wheel-soil calculations resume on the ground. The hoist then serves one available collector at a time at this same point. Allow 0.25 m³ on the bin rack and the existing 200 kg load. Pack whole cores, rolls and mirror kits in that order, then deck equipment crates, then fill spare capacity with feed. Use the 4 s Intro or 80 s Standard and Realistic grip interval at full power and charge the 500 W tool load to the collector circuit. The case moves from the lander inventory to the vehicle only when loading finishes. The collector returns under the ordinary wheel, terrain, dust and power rules with the actual cargo mass. Docking transfers sealed cargo to inventory without generating raw soil, oxygen, mining credit or hopper spray. Trips repeat as needed.
 
@@ -422,7 +425,7 @@ For the fixed sheet, multiply 1361 W/m² by area, efficiency, visible disc fract
 
 ### Direct solar sintering
 
-The builder installs a folding 2 × 2 m concentrator with its axis 1.94 m above the rail. The imported two-axis servo requests an assumed 20 W whenever the disc is up and the player permits operation. In deck coordinates bisect the unit directions to the Sun and to the open receiver at (−2.7, 0, 2.45) m. Assume slight facet curvature or individual canting to bring all nine subapertures to that receiver. Use the centre normal for projected area. A perfectly flat sheet could not form this focus.
+The builder installs a folding 2 × 2 m concentrator with its axis 1.94 m above the rail. The imported two-axis servo requests an assumed 20 W when reflection can deliver power to the receiver and the player permits operation. In deck coordinates bisect the unit directions to the Sun and to the open receiver at (−2.7, 0, 2.45) m. Assume slight facet curvature or individual canting to bring all nine subapertures to that receiver. Use the centre normal for projected area. A perfectly flat sheet could not form this focus.
 
 For each of nine equal-area samples trace both the incident ray and the segment to the receiver. The clear fraction counts only pairs of open paths. Use opaque bounding boxes for frames, hull, open doors, furnace and equipment, including three tapered sections for each half of the nose. Tracked faces use oriented rectangles. The fixed sheet uses 2 × 6 incident samples and the heat store 2 × 2. Moving arms, rovers, loose debris and terrain beyond the horizon mask are omitted. This is a geometric estimate, with no scattering or spot-size calculation. The gold lines are a diagram of the paths in vacuum.
 
@@ -443,11 +446,13 @@ The midpoint predictor evaluates each block and saves its origin and K/s slope o
 
 ### Dispatch and outlook
 
-The player sets high, normal or low priority and always, daylight, night or off on each powered circuit. Daylight means any visible part of the disc. Passive collectors and storage have no switchable load. The original defaults are normal priority, always on. Supply is generation plus the charge available this tick. Give each tier its full request before the next one. Within a partially supplied tier, use a common fraction. The HUD's grid fraction is total delivered power divided by total requested power. Dispatch affects process work, revenue, builders and rovers. Stopped drives brake and exclude rest time from the stall timer. The 1 kW base powers the cooling pump. The three stages of each assembly line have individual settings and are paired in cell order. A disabled stage holds the line. Partial power limits useful production to the slowest stage and pump. Surplus input to faster stages is dissipated. Battery depletion, sunrise and sunset split the same saved 30 Hz timeline. The version 13 world preserves circuit choices, reserved kits and delivery progress.
+The player sets high, normal or low priority and always, daylight, night or off on each powered circuit. Daylight means any visible part of the disc. Passive collectors and storage have no switchable load. The original defaults are normal priority, always on. Supply is generation plus the charge available this tick. Give each tier its full request before the next one. Within a partially supplied tier, use a common fraction. The HUD's grid fraction is total delivered power divided by total requested power. Dispatch affects process work, revenue, builders and rovers. Stopped drives brake and exclude rest time from the stall timer. The 1 kW base powers the cooling pump. The three stages of each assembly line have individual settings and are paired in cell order. A disabled stage holds the line. Partial power limits useful production to the slowest stage and pump. Surplus input to faster stages is dissipated. Battery depletion, sunrise and sunset split the same saved 30 Hz timeline. The version 14 world preserves circuit choices, reserved kits and delivery progress.
 
 The outlook runs the thermal and electrical solver on a private copy through the next disappearance of the upper solar limb, crossing dawn first at night. Use 1,800 s weather samples, 30 s during partial visibility and exact work, battery and horizon boundaries. Assume parked vehicles, present geometry and dust, and finish already committed furnace, sieve, extraction and assembly work with available feed. Ignore future installations, new loads and arrivals. Show total available generation, delivered consumption, unmet demand and capacity-limited final charge. Curtailment at a full battery explains why generation minus consumption can exceed the change in storage.
 
-### First-cycle comparison
+### Historical first-cycle comparison at the previous equatorial site
+
+These measurements predate the polar relocation. The new site gives much less output from horizontal film, variable illumination with mast height, and lower daytime ground temperatures.
 
 After one tick, deploy one roll on #0 and wait for the builder to return. Make two manual 200 kg hauls and wait for the sieve to empty. Build 0.50 m frames from #0 to +X and −Y in that order, then install a mirror on +X and a heat block on −Y. Wait for each return. The three installations are ready at 41,154.17 s. The inputs cost 2 × 22 + 12 + 120 = 176 kg of the 200 kg feed. The estimates below use instantaneous rates at default settings, with the collector parked.
 
@@ -485,12 +490,12 @@ Q = 0.9 σ 330⁴ (A_sky + A_ground)
     − 0.1 × 1361 V B
 ```
 
-The usable capacity is max(0, Q)/1000 kW. Assume each kW drawn on this circuit becomes one kW of heat. Demand is 3.5 kW per active line, 4 kW for the imported rack and up to 4 kW for the extractor. The allowed fraction is min(1, capacity/demand), or 1 at zero demand. The bus can limit delivery further. At the 12° morning start the nose blocks 3.248 of 4.250 projected m², saving 442 W. At noon and at 12° in the west it blocks none.
+The usable capacity is max(0, Q)/1000 kW. Assume each kW drawn on this circuit becomes one kW of heat. Demand is 3.5 kW per active line, 4 kW for the imported rack and up to 4 kW for the extractor. The allowed fraction is min(1, capacity/demand), or 1 at zero demand. The bus can limit delivery further. Under the old 12° morning test beam the nose blocks 3.248 of 4.250 projected m², saving 442 W. With an overhead beam and at 12° in the west it blocks none.
 
-| Level deck, first cycle | Ground | Previous panel flux and fraction at 420 W/m² | Door capacity | One line | Thermal allocation for one line, rack and extractor (11.5 kW requested in daylight) |
-|---|---:|---:|---:|---:|---:|
-| Local noon | 386.16 K | 307.41 W/m², 73.19% | 9.37 kW | 100% | 81.5% (no billable compute) |
-| Local midnight | 120.18 K | 603.70 W/m², 100% | 13.96 kW | 100% | 100% |
+| Level deck, first cycle | Ground | Door capacity | One line | Thermal allocation for one line, rack and extractor (11.5 kW nominal) |
+|---|---:|---:|---:|---:|
+| Upper culmination | 168.19 K | 13.08 kW | 100% | 100% |
+| Lower culmination | 130.05 K | 13.96 kW | 100% | 100% |
 
 ## Picture
 
@@ -531,21 +536,21 @@ Related research on electrical connections in robotic lattice assembly is availa
 
 0.10 は「世界シミュレーション先行」で作り直しています。`src/physics.mjs` が地球からの飛行、太陽と地球の位置、地表温度、車輪とレゴリスの力学、基礎と継手の荷重、焼結のエネルギーを SI 単位で計算し、`src/sim.mjs` のゲームルールはその結果を使います。`src/view.mjs` は状態を描くだけです。
 
-- 新規開始とやり直しでは「最初の便の計画」を開き、現実度に応じた初期資金で等級と積み荷を選びます。残額は月面へ持ち越します。打ち上げを選ぶと射点から月面の展開まで85秒間を再生します。離床から接地までは約72時間24分です。画面に経過時間、倍率、基準天体、高度、速度を表示します。対地速度には自転を織り込み、軌道上では基準天体に対する慣性速度を表示します。スキップと保存再開では着陸後の世界に直接入ります。
-- 基本構成は船体と脚550 kg、タンクと推進系360 kg、扉と配管210 kg、通信・制御・冷却・日中の基本負荷を賄う1 kWのパネルなど160 kgの計1,280 kgで、一式180 Crです。核分裂電源があればこのパネルは収納します。船体は固定で貨物室7 m³、推進剤5,650 kgまで。小型の月遷移軌道投入能力は1,544.233 kgで、最小構成の打ち上げ時質量3,001.912 kgにも届きません。
+- 新規開始とやり直しでは「最初の便の計画」を開き、現実度に応じた初期資金で等級と積み荷を選びます。残額は月面へ持ち越します。打ち上げを選ぶと射点から月面の展開まで85秒間を再生します。離床から接地までは基準便で約73時間44分です。画面に経過時間、倍率、基準天体、高度、速度を表示します。上昇時の対地速度には地球の自転を織り込み、軌道上では基準天体に対する慣性速度を表示します。スキップと保存再開では着陸後の世界に直接入ります。
+- 基本構成は船体と脚550 kg、タンクと推進系360 kg、扉と配管210 kg、通信・制御・冷却・日中の基本負荷を賄う1 kWのパネルなど160 kgの計1,280 kgで、一式180 Crです。核分裂電源を船内運用するときはこのパネルは収納します。船体は固定で貨物室7 m³、推進剤5,650 kgまで。小型の月遷移軌道投入能力は1,544.233 kgで、最小構成の打ち上げ時質量3,001.912 kgにも届きません。
 - 現実度「標準」での標準構成の総額は1,294.54 Crで、小型の打ち上げ費を賄える55.46 Crが残ります。最小は269.29 Cr、太陽光重視は1,181.29 Crです。計画と飛行演出の間は収入が発生しません。上の「Planning the first flight」に単価・質量・収納容積、機体ごとの能力と計算方法をまとめています。
 - 上昇は重力、推力、回転する空気に対する抗力を入れた平面運動です。満載の特大型の計算では、最大動圧は離床69.75秒後に33.77 kPaです。高度187.69 kmの円軌道から進行方向に再噴射し、月の作用圏で地球中心の楕円と月中心の双曲線をつなぎます。月周回投入と降下軌道への移行は尾部、減速降下と接地は腹部のエンジンが担います。
 - 標準の接地質量は 4,191 kg です。鏡の反射膜と駆動部を1組追加すると、満載の 4,200 kg になります。この場合、月周回投入と降下には計5,613.8 kgの推進剤が別途必要です。打ち上げ時は姿勢制御などの36.2 kgも含め9,850 kgと仮定しました。収納時の外形は同一です。タンク内部の設計と強度は未検証です。上の LR–01 の節に各段の質量、比推力、速度増分と近似条件を記しています。
 - 採掘・焼結・組立・越夜の見通しは出発を制限しません。回収車、ふるい、焼結炉、レール、初期セル、結合ロボット、予備品がそろうとチュートリアルを開始し、欠けていれば着陸時から自由建設と補給が使えます。回収車がなければ補給品は着陸した場所に残ります。後から届いた回収車でも回収できます。船の設備は1箱200 kg・0.25 m³以下に分けて運び、最後の箱を届けた回収車が電力を使って1組につき入門4秒、標準・現実80秒で取り付けます。
 - 降下演出の後は時計を一本に統一し、1×では現実の1秒で世界のすべてが1秒進みます。1 mのフレームの焼結は45 MJ ÷ 8 kWで1時間33分45秒、回収車の組立は入門・標準で48 MJ ÷ 3.5 kW、約3時間48分34秒です。現実では車載電池の初回充電も必要なため約4時間11分26秒です。
-- 「運営」から「補給便」を開き、等級と積み荷を選びます。打ち上げ費用と品代を発注時にまとめて引き落とします。飛行中は1便まで。全等級とも着陸まで3日23分49.233…秒で、着陸後は次の発注ができます。回収車は自走で降り、ほかの貨物は回収車が基地へ届けた分だけ在庫になります。空になった着陸機は現地に残り、条件の合う小型機には再使用を指示できます。
-- 補給便の上段は既定で太陽周回へ捨てます。「月面へ衝突」を選ぶときは地図か東西・南北の座標（各 ±5 km）で指定します。発注前に必要な速度増分、推進剤、最大到達距離、質量の 90 % が落ちる半径と現在の機器の位置を照合できます。小型は推進剤が不足します。基地に近い標的も指定でき、砂の付着や損傷、地形の変化が生じます。
+- 「運営」から「補給便」を開き、等級と積み荷を選びます。打ち上げ費用と品代を発注時にまとめて引き落とします。飛行中は1便まで。全等級とも着陸まで3日1時間43分55.1秒で、着陸後は次の発注ができます。回収車は自走で降り、ほかの貨物は回収車が基地へ届けた分だけ在庫になります。空になった着陸機は現地に残り、条件の合う小型機には再使用を指示できます。
+- 補給便の上段は既定で太陽周回へ捨てます。「月面へ衝突」を選ぶときは地図か東西・南北の座標（各 ±5 km）で指定します。発注前に必要な速度増分、推進剤、最大到達距離、質量の 90 % が落ちる半径と現在の機器の位置を照合できます。極軌道では小型でも基地付近を狙える推進剤が残ります。基地に近い標的も指定でき、砂の付着や損傷、地形の変化が生じます。
 - 分光カメラ（20 kg・50 W）は先に基地に設置します。同じ便では衝突に間に合いません。見通し・日照・電力・距離の条件がそろえば、「運営」の「探査地図」に地下成分の推定と誤差が残ります。近くの採掘点を選ぶと回収車が向かいます。水相当量、Fe・Tiの質量比と、Tiから推定したイルメナイトの質量比を表示します。酸素の収率は実際に掘った地点と深さで変わります。
-- 早送りは最大10,000×です。運動中は30 Hzを保ち、処理が追いつかないときは実効倍率を表示します。静止中は最大60秒の区間ごとに熱収支と電力を中点で評価し、蓄電切れや工程終了などの境界で区切ります。区間の開始値を保存するので、途中で倍率を変えたり再開したりしても同じ時刻の結果は一致します。保存版は13です。現実度、達成契約と収支、製造・給油の途中経過、初便の計画と設置状況、分割貨物を記録し、旧版は読み込みません。
+- 早送りは最大10,000×です。運動中は30 Hzを保ち、処理が追いつかないときは実効倍率を表示します。静止中は最大60秒の区間ごとに熱収支と電力を中点で評価し、蓄電切れや工程終了などの境界で区切ります。区間の開始値を保存するので、途中で倍率を変えたり再開したりしても同じ時刻の結果は一致します。保存版は14です。現実度、達成契約と収支、製造・給油の途中経過、初便の計画と設置状況、分割貨物を記録し、旧版は読み込みません。
 - 着陸直後から右上の稲妻ボタンで電力計画を開けます。標準は薄膜3組、鏡0組です。薄膜は初期セルにも結合機で展開できます。別のセルには集光鏡（地球から運ぶ1組と焼結材12 kg）と蓄熱ブロック（焼結材120 kg）を設置できます。薄膜と鏡は使い切った後、自由建設で地球に発注できます。
 - 電力の優先順位は高・標準・低、時間割は終日・昼のみ・夜のみ・停止です。既定は全回路が標準・終日です。日没予測は車両を待機させて今の設備と投入済みの工程を計算します。配置や作業を勝手に変えません。
-- 太陽は静かの基地の緯度経度で29.53日周期。朝の高度12°から始まり約13.70日後に日没です。夜は約14.92日続き、太陽光パネルは発電しません。
-- 地表は正午約386 K、夜明け前約100 K。左右の貨物扉の内側31.90 m²を放熱に使います。水平な基地の放熱能力は正午約9.37 kW、真夜中約13.96 kWです。組立1組なら正午も全出力、組立・酸素抽出・計算機の計11.5 kWを同時に要求すると正午は約81.5 %の放熱枠になり、計算販売は停止します。電力不足による制限は別に掛かります。朝の高度12°では機首が直射の投影面積の約76 %を遮ります。
+- 南緯89.5°の尾根では約29.53日で太陽が地平線を1周します。着陸時の太陽高度は1.93°、初回の日没は約14.92日後、地形による最初の連続した夜は約4.31日です。追尾パネルは取り付け位置の地平線と船体による遮蔽に応じて発電します。
+- 最初の上方通過で基地の地表は約168 K、最初の日の出の直前は約120 K。左右の貨物扉の内側31.90 m²を放熱に使います。水平な基地の放熱能力は上方通過で約13.08 kW、下方通過で約13.96 kWです。組立・酸素抽出・計算機の計11.5 kWを放熱できても、発電や地球への見通し次第で計算販売が止まります。
 - 噴射、車輪の滑り、掘削、整地、荷下ろしによる付着量を機体や部品ごとに保存します。付着量は自然に減りません。遮蔽は周囲光と地球照、下半球の可視率は地面の照り返しに使い、太陽の影はその時刻に描きます。正投影画像の作成・検査・取り込みは [tools/texgen の手順](tools/texgen/README.md) にまとめています。
 - 回収車は Bekker の沈下、スリップによる駆動力、転がり抵抗、勾配で運動します。積載時は約17 mm 沈み、約15°で登れなくなります。
 - 継手の曲げモーメント定格 3.6 kN·m、ふるい分けの歩留まり50 %、各種効率、価格は仮定です。上の表に出典と限界を記しています。
@@ -626,25 +631,25 @@ The repeated-load model follows the linear reloading stiffness in [C. Senatore, 
 
 The default sends the stage into heliocentric disposal. That departure is assumed and its orbit is outside the simulation. For a lunar impact, use the supply flight's incoming hyperbola and assume the separated stage stays on the same approach until a single targeting burn 3,000 s before nominal lunar insertion. This assumed timing allows late navigation updates. Ignore the local separation impulse, finite burn duration, pointing error, terrain height and external perturbations. The lander continues on its original path.
 
-Use the two-body constants, Kepler propagation and ideal rocket equation from *Trajectory and rendering limits* and *Vehicle and propellant* above (Curtis and Sutton & Biblarz). At the burn, let the radius and radial and eastward velocities be r, u and v. Keep u fixed. For a target x metres east and y north, take φ = φ₀ + y/R and λ = λ₀ + x/(R cos φ₀) on the lunar sphere of radius R. Allow for synchronous rotation at Ω = √[(μₑ + μₘ)/D³]. Let d be the target's inertial longitude at arrival minus the burn point's inertial longitude. The transfer angle has cosine c = cos φ cos d and sine s = hypot(cos φ sin d, sin φ). From the inverse-radius orbit equation choose the positive angular momentum per unit mass h satisfying
+Use the two-body constants, Kepler propagation and ideal rocket equation from *Trajectory and rendering limits* and *Vehicle and propellant* above (Curtis and Sutton & Biblarz). At the burn, let the radius and radial and southbound velocities be r, u and v. Keep u fixed. For a target x metres east and y north, normalize the Cartesian vector (R cos φ₀ − y sin φ₀, x, R sin φ₀ + y cos φ₀) in the frame of the descending node. Rotate about lunar north by Ω(t − t_handoff) at synchronous rate Ω = √[(μₑ + μₘ)/D³]. Let q be this predicted target direction and p the unit position at the burn. Then c = p·q and s = |p × q|. From the inverse-radius orbit equation choose the positive angular momentum per unit mass h satisfying
 
 `(1/R − c/r) h² + u s h − μₘ (1 − c) = 0`.
 
-The transverse burn changes the east and north components from (v, 0) to h/(r s) × (cos φ sin d, sin φ). Its magnitude is Δv. Set v∞² = u² + (h/r)² − 2μₘ/r, a = μₘ/v∞² and e² = 1 + h²/(μₘ a). Add the difference of the incoming hyperbolic times at r and R to the burn time. Iterate this arrival estimate eight times from nominal insertion to account for target rotation. Impact velocities east, north and down are (h sin d/(R s) − ΩR cos φ, h sin φ cos d/(R s), √[v∞² + 2μₘ/R − (h/R)²]). The incidence angle is measured from the local horizontal.
+The transverse burn changes the incoming southbound velocity v to the vector h/(r s) × (q − c p). Use the magnitude of this change for Δv. Set v∞² = u² + (h/r)² − 2μₘ/r, a = μₘ/v∞² and e² = 1 + h²/(μₘ a). Add the difference of the incoming hyperbolic times at r and R to the burn time. Iterate this arrival estimate eight times from nominal insertion to account for target rotation. The relative horizontal contact velocity is h/(R s) × (c q − p) − ΩR (north axis × q), and the downward component is √[v∞² + 2μₘ/R − (h/R)²]. The incidence angle is measured from the local horizontal.
 
-Assume each class retains its nominal full-load upper reserve even for a lighter order. With k and T from *Classes and payload limits*, exhaust speed V = 450 g₀ and the reference reserve Δv of 488.121 m/s **before** lander separation, this leaves (7,000k + T) × [exp(488.121/V) − 1] kg. Assume cryogenic boil-off and venting of excess mixture together remove 0.35% of the reference 87,000 kg per day times k^(2/3) for tank area. This is an uncalibrated loss rate. Over 248,189.84 s from TLI cutoff to the burn it consumes a larger share of a small stage's reserve. Require (7,000k + available) × [1 − exp(−Δv/V)] kg. Only a feasible burn yields an impact mass, including residual propellant.
+Assume each class retains its nominal full-load upper reserve even for a lighter order. With k and T from *Classes and payload limits*, exhaust speed V = 450 g₀ and the reference reserve Δv of 488.121 m/s **before** lander separation, this leaves (7,000k + T) × [exp(488.121/V) − 1] kg. Assume cryogenic boil-off and venting of excess mixture together remove 0.35% of the reference 87,000 kg per day times k^(2/3) for tank area. This is an uncalibrated loss rate. Over 252,582.87 s from TLI cutoff to the burn it consumes a larger share of a small stage's reserve. Require (7,000k + available) × [1 − exp(−Δv/V)] kg. Only a feasible burn yields an impact mass, including residual propellant.
 
-At local (0, 0), all three classes target Δv = 357.451 m/s, elapsed time 254,033.662 s, surface speed 2,497.365 m/s and incidence 52.009°. This reference calculation is for comparison and would put the base at the impact point.
+At local (0, 0), the polar approach yields Δv = 154.427 m/s, elapsed time 258,642.191 s, surface speed 2,547.276 m/s and incidence 30.825°. This comparison would put the base at the impact point. The smaller course change brings the target within the Small stage’s fuel budget.
 
 | Class | After TLI kg | Vented kg | Available kg | Required kg | Impact mass kg |
 |---|---:|---:|---:|---:|---:|
-| Small | 308.966 | 254.317 | 54.649 | 89.638 | Insufficient |
-| Medium | 662.070 | 422.705 | 239.365 | 201.595 | 2,389.394 |
-| Large | 1,412.417 | 700.503 | 711.914 | 445.729 | 5,282.983 |
+| Small | 308.966 | 258.818 | 50.148 | 39.463 | 1,108.109 |
+| Medium | 662.070 | 430.187 | 231.883 | 88.843 | 2,494.664 |
+| Large | 1,412.417 | 712.902 | 699.515 | 196.576 | 5,519.736 |
 
 ## Impact, ejecta and observation
 
-The ±5,000 m limit on each axis bounds the local tangent-map approximation. Targeting, measurement and damage are separate. The clock ends the coast at the first 30 Hz tick on or after the solved contact time. The impact alert can return playback to 1×. A pending shot lives on the order. Contact transfers it to the permanent survey map, even if no spectrum is obtained. Save format 13 retains the seed, unreleased shot, impact history, damage and dust. No draw calls or wall-clock animation state are needed to resume.
+The ±5,000 m limit on each axis bounds the local tangent-map approximation. Targeting, measurement and damage are separate. The clock ends the coast at the first 30 Hz tick on or after the solved contact time. The impact alert can return playback to 1×. A pending shot lives on the order. Contact transfers it to the permanent survey map, even if no spectrum is obtained. Save format 14 retains the seed, unreleased shot, impact history, damage and dust. No draw calls or wall-clock animation state are needed to resume.
 
 ### Scaling and the LCROSS check
 
@@ -658,19 +663,19 @@ Assume an equivalent homogeneous sphere for a collapsed stage of mass m and effe
 
 For comparison see P. H. Schultz et al. (2010), *The LCROSS Cratering Experiment*, *Science* 330, 468–472, and A. Colaprete et al. (2010), *Detection of Water in the LCROSS Ejecta Plume*, *Science* 330, 463–468. The task supplies the approximate 2009 LCROSS benchmark, 2,300 kg, 2,500 m/s and 20–30 m diameter. A vertical test gives **21.75 m**. It checks scale only. The polar target, Centaur structure and observing geometry differ. These are offline bibliographic references. The fits and historical numbers were not checked against online copies during this change.
 
-Example target (16, −4) m. The common solution is Δv 357.445 m/s and contact at 254,033.667 s after ordering on the simulation clock. The supply pod lands about 1 h 50 min later.
+Example target (16, −4) m. The common solution is Δv 154.427 m/s and contact at 258,642.200 s after ordering on the simulation clock. The supply pod lands about 1 h 53 min later.
 
 | Class | Required / available kg | Impact kg | Speed m/s | Angle | Rim diameter m | Mobilized t | 90% radius m | Maximum m |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Small | 89.64 / 54.65 | Insufficient | — | — | — | — | — | — |
-| Medium | 201.59 / 239.37 | 2,389.40 | 2,497.37 | 52.01° | 20.26 | 464.97 | 27.95 | 2,936.34 |
-| Large | 445.72 / 711.91 | 5,282.99 | 2,497.37 | 52.01° | 25.24 | 897.42 | 34.43 | 2,918.49 |
+| Small | 39.46 / 50.15 | 1,108.11 | 2,547.28 | 30.83° | 14.25 | 161.25 | 19.16 | 1,274.27 |
+| Medium | 88.84 / 231.88 | 2,494.66 | 2,547.28 | 30.83° | 17.83 | 315.81 | 23.63 | 1,265.51 |
+| Large | 196.58 / 699.52 | 5,519.74 | 2,547.28 | 30.83° | 22.21 | 609.60 | 28.95 | 1,256.60 |
 
 ### Soil balance and exposure
 
-In the square |x|, |y| ≤ 30 m, contact changes the same 10 cm nodes seen by feet, routes, grading and mining. A compact sequence of impact profiles reconstructs the raster on reload. Approximate a transient cut of volume M/ρ by a paraboloid with nominal depth 2M/(πρL²). Where q is radial distance divided by L, relax 92% of the pre-existing natural and impact relief towards its weighted average, tapered with a smoothstep from q = 0.95 to 1.4. Sparse wheel-work edits remain additive. Deposit material with level range below L on a cosine rim of half-width 0.25L. Normalize both profiles by their sampled sums. This conserves volume through the smoothing and removes only the mass crossing the rim. Reset wheel pressure inside 1.4L. Depth for the observation is the actual change at the centre. Outside the square use nominal depth and retain only a map record for the ground. These shape, resolution and mixing choices are assumptions. The final bowl is applied at contact without simulating transient collapse.
+In the square |x|, |y| ≤ 1,100 m, contact changes the same 10 cm nodes seen by feet, routes, grading and mining. A compact sequence of impact profiles reconstructs the raster on reload. Approximate a transient cut of volume M/ρ by a paraboloid with nominal depth 2M/(πρL²). Where q is radial distance divided by L, relax 92% of the pre-existing natural and impact relief towards its weighted average, tapered with a smoothstep from q = 0.95 to 1.4. Sparse wheel-work edits remain additive. Deposit material with level range below L on a cosine rim of half-width 0.25L. Normalize both profiles by their sampled sums. This conserves volume through the smoothing and removes only the mass crossing the rim. Reset wheel pressure inside 1.4L. Depth for the observation is the actual change at the centre. Outside the square use nominal depth and retain only a map record for the ground. These shape, resolution and mixing choices are assumptions. The final bowl is applied at contact without simulating transient collapse.
 
-For the medium example, about 133.1 t cross the rim. Dividing by the annular area out to maximum range gives **4.9 g/m²** on average, about 3.3 μm at bulk density. The local concentration is much higher near the rim. Most of the mass falls back into disturbed ground. The diffuse material has no separate stockpile, cargo, new patch or collection event. Ordinary excavation still needs reachable ground, traction, time and power. A survey can cost access to a site.
+For the medium example, about 89.6 t cross the rim. Dividing by the annular area out to maximum range gives **17.8 g/m²** on average, about 11.9 μm at bulk density. The local concentration is much higher near the rim. Most of the mass falls back into disturbed ground. The diffuse material has no separate stockpile, cargo, new patch or collection event. Ordinary excavation still needs reachable ground, traction, time and power. A survey can cost access to a site.
 
 At each tick invert the monotonic flight time by bisection (38 iterations). Integrate the mass in the resulting annulus over its overlap with a 1 m wide strip at each receiver and divide by the strip area 2πd × 1 m. Use the mean of the endpoint values of v²/2 for specific energy. Inside the rim approximate fallback as uniformly mixed over πL². Sample the live horizontal footprints of the hull, garage, hopper, frames, machines, individual PV panels and collectors. Ignore height differences, intervening terrain, shielding, secondary impacts and fragment sizes for this deposition estimate. The preview checks current positions. The returning rings encounter the actual positions during flight.
 
@@ -678,15 +683,15 @@ Assume an optical depth increment 0.01 per kg/m² into the existing attached dus
 
 ### Spectral camera
 
-The optional imported camera retains the existing 20 kg, 0.06 m³, 30 Cr, single mount and continuous 50 W circuit. Treat it as a steerable imaging spectrometer with assumed 4 km horizontal reach. Its entrance pupil is at (−1, −2.1, 2.155) m in garage deck coordinates from the deployed geometry. At 0.2 s after contact require full power, an upright operating base and at least half the solar disc visible. Use the plume axis at the height reached by the fast 1% boundary, z = z₀ + vt/√2 − gt²/2. Trace both camera and sunlight rays against the deck boxes, frames and plates. Check terrain on the camera ray every 0.1 m for the first 60 m then every metre, with curvature correction l(d−l)/(2Rₘ). Check terrain towards the Sun every 0.25 m out to 150 m. The quote assumes the current installation and battery with the future Sun. Installing this flight's camera would be too late.
+The optional imported camera retains the existing 20 kg, 0.06 m³, 30 Cr, single mount and continuous 50 W circuit. Treat it as a steerable imaging spectrometer with assumed 4 km horizontal reach. Its entrance pupil is at (−1, −2.1, 2.155) m in garage deck coordinates from the deployed geometry. At 0.2 s after contact require full power, an upright operating base and at least half the solar disc visible at the ejecta column. Use the plume axis at the height reached by the fast 1% boundary, z = z₀ + vt/√2 − gt²/2. Trace both camera and sunlight rays against the deck boxes, frames and plates. Check terrain on the camera ray every 0.1 m for the first 60 m then every metre, with curvature correction l(d−l)/(2Rₘ). Apply the polar terrain horizon at the column's coordinates and height to the solar disc. The quote assumes the current installation and battery with the future Sun. Installing this flight's camera would be too late.
 
-Assume an idealized spectral inversion can separate material above and below the composition interface within the sampled column. It uses pre-impact depth relative to the original surface. For distance d and Sun elevation e, set F = (1 + d/4000) / √(visible fraction × sin e), times 1.4 in the buried layer. Add independent bounded uniform errors of ±F times 4 ppm water equivalent, 0.5 mass percentage points Fe and 0.3 points Ti, clipping below zero. A local 32-bit generator with multiplier 1,664,525 and increment 1,013,904,223 uses world seed, contact tick and centimetre coordinates for repeatability. All sensor performance and inversion choices are gameplay assumptions.
+Assume an idealized spectral inversion can separate material above and below the composition interface within the sampled column. It uses pre-impact depth relative to the original surface. For distance d in metres, Sun elevation e, optics damage fraction a and total dose D in Gy, use F = (1 + d/4000) × exp(D/100) / √(visible fraction × max(0.001, sin e) × (1−a)), times 1.4 in the buried layer. The grazing-light floor models scattering by suspended grains above a dark surface. Full damage disables observation. Add independent bounded uniform errors of ±F times 4 ppm water equivalent, 0.5 mass percentage points Fe and 0.3 points Ti, clipping below zero. A local 32-bit generator with multiplier 1,664,525 and increment 1,013,904,223 uses world seed, contact tick and centimetre coordinates for repeatability. All sensor performance and inversion choices are gameplay assumptions.
 
 Infer ilmenite mass % by doubling measured titanium mass %, so the absolute error bound doubles too. The archive shows estimates and bounds only. It lists existing dig sites by distance and can send the manual collector to a selected site. Distant columns need not represent local ore.
 
-## Mare composition and extraction
+## Regolith composition and extraction
 
-Two layers represent variations in mare basalt and the retention of solar wind gases by exposed grains. See Heiken, Vaniman & French (eds.), *Lunar Sourcebook* (1991), chapters 7–8. Pieters et al. (2009), *Science* 326, 568–572, describe spectral signatures of OH/H₂O on the Moon. Water here measures hydration equivalent. It supplies no mineable ice at Tranquility Base. These are qualitative offline references. All grades, metre-scale correlations and depth contrasts below are game assumptions. No local core measurements were used.
+Two layers retain the old mare-basalt proxy as an assumption for mineral variation and the retention of solar wind gases by exposed grains. See Heiken, Vaniman & French (eds.), *Lunar Sourcebook* (1991), chapters 7–8. Pieters et al. (2009), *Science* 326, 568–572, describe spectral signatures of OH/H₂O on the Moon. Water here measures hydration equivalent. The separate polar ice field is the only harvestable ice source. The inherited mare analogue is an unverified approximation at this highland site. These are qualitative offline references. All grades, metre-scale correlations and depth contrasts below are game assumptions. No local core measurements were used.
 
 The world stores an unsigned 32-bit seed (default 554). For east and north coordinates x and y in metres use φ = seed × (√5 − 1)π, B = sin(x/6 − y/8 + φ) and E = cos(x/8 + y/6 − 2φ). These smooth fields represent variations in basalt and exposure. Adjacent points share similar grades. The upper layer extends one nominal scoop depth, 0.15 m below the original local surface. We assume less implanted gas and a greater fraction of Fe- and Ti-bearing basalt beneath it.
 
@@ -709,7 +714,7 @@ The scoop samples the centre of its patch before and after each cut, weighting a
 | 分離 | ふるった質量の50 %が焼結材、残りが電解槽に送れる残渣。粒径と品位は独立とし、原土と同じ鉱物比で両方に配分。残渣はドックの地上在庫で、焼結に再利用できない。 | 初期値はイルメナイト10 %、未投入の在庫は0 kg。スラグの金属回収と廃棄場所の形状は未計算。 |
 | 収率 | Tiの約63 %がイルメナイトにあると仮定。FeTiO₃のTi質量比は約48/152なのでイルメナイト質量%をTi質量%の2倍と近似。イルメナイト部分は20 %、ほかの酸化物を含む部分は10 %の酸素を回収できる仮定。イルメナイト c wt% の残渣 m kg から酸素 m(0.10+0.001c) kg、差がスラグ。 | 鉱物別の還元電位、粒度選別、反応速度、電極劣化、地質モデルの系統誤差を省略。カメラの±はセンサーの推定範囲のみ。 |
 | エネルギー | 加熱に既存の比熱0.9 kJ/(kg K) × 約1,600 K ≈ 1.44 MJ/kg。融解、電解、液化、機械損失などを合わせてさらに4.56 MJ/kgと仮定し、計6 MJ/kg。最大4 kWで2.4 kg/h処理。品位10 %で0.264 kg O₂/h、1 kgに3時間47分16秒、15.15 kWh/kg O₂。 | 基地の電源と扉の放熱器を組立・計算と共用。化学エネルギーとして残る分も含め消費電力全量を放熱設計負荷とみなす。昇温の遅れや再始動コストは省略。 |
-| 氷の受け口 | 将来、搬入済み純氷在庫 `w.ice` があり、`w.feedIce` で作業者が切り替えた場合、同じ4 kWの設備が氷1 kgに25 MJを使う。2 H₂O → 2 H₂ + O₂ の整数原子量近似でH₂ 1/9 kg、O₂ 8/9 kg。 | 融解・電解・両ガスの液化込みの仮定。初期在庫なし。採氷と操作画面は依頼13で扱う。静かの海の水相当量は供給源にならない。 |
+| 氷の受け口 | 回収車で搬入した氷 `w.ice` があり、`w.feedIce` で作業者が切り替えた場合、同じ4 kWの設備が氷1 kgに25 MJを使う。2 H₂O → 2 H₂ + O₂ の整数原子量近似でH₂ 1/9 kg、O₂ 8/9 kg。 | 融解・電解・両ガスの液化込みの仮定。初期在庫なし。氷から水を得る工程に5 MJ/kg、水から液体水素・液体酸素を得る工程に20 MJ/kg。分光で測る水相当量は供給源にならない。 |
 | 液化ガスの損失 | 容量O₂ 250 kg、H₂ 5 kg。約1,140、70 kg/m³とした液密度なら液体計0.29 m³、残りが断熱・容器と仮定。外部熱による蒸発で地球日ごとに在庫の0.2 %、1 %をそれぞれ失う。 | 断熱材の温度依存性、冷凍保持、蒸発ガス回収なし。流体質量を船体荷重に加算し、おおむね1 kg変わるたびに支持状態を更新。 |
 
 製造量は給電量と投入前在庫、空き容量で制限する。タンク入口弁は残り空間を60秒以上で満たすと仮定し、その分を超える処理電力を要求しない。満杯付近の微小な蒸発で毎秒何度もオン・オフするのを防ぐ連続流量の近似。各ガスの1日損失割合を f、区間秒数を t、x = t ln(1−f)/86,400 とすると、初期質量 M と一定流入の合計 m に対し残量は M exp(x) + m (exp(x)−1)/x。x = 0 なら M + m。蒸発分は別記録し、ポンプ移送はこの残量から引き落とす。`tests/physics.mjs` に濃度、混合、投入量、貯蔵、満量時の検算がある。
@@ -718,11 +723,11 @@ The scoop samples the centre of its patch before and after each cut, weighting a
 
 **仮定**として、地球から半導体・メモリー・冷却配管込み80 kg、0.20 m³、65 Crのラック1台を運ぶ。初便は地上で取り付け、補給便なら回収車のアームで1箱を据え付ける。定格4 kW、熱負荷4 kW。計算販売は太陽円盤が見える間だけの契約で、基地・ラック・通信の全量給電、放熱割当100 %、地球への見通しがすべて必要。電力または放熱の制限時は割り当てられた電力を消費しても成果を納品できないと仮定する。回収車01の自動運転を選ぶと1 kW分をローカル制御に使用し、夜はその制御だけ動く。
 
-既設の無線装置の高利得回線は100 W、計10 Mbit/sと仮定。格納庫天板の給電点 (−0.43, −2.70, 1.75) m から既存の地球方向へ、船体・開いた扉・セル・展開済み機器の遮蔽を検査する。既定の地平線1.2°を使い、地点ごとの `w.earthDir` と `w.earthHorizon` で変更できる。通信遅延と誤り再送は未計算。期間内に正常な着陸場で接続した客に2 Mbit/sを予約。販売用の入出力合計を2.5 Mbit/s/kWと仮定し、納品は min(販売に使えるkW, 残り帯域/2.5) × 時間。客が回線を使う場合は最大3.2 kW分。
+既設の無線装置の高利得回線は100 W、計10 Mbit/sと仮定。格納庫天板の給電点 (−0.43, −2.70, 1.75) m から既存の地球方向へ、船体・開いた扉・セル・展開済み機器の遮蔽を検査する。給電点の標高と秤動からその時刻の地形越しの見通しを求め、地点ごとの `w.earthDir` と `w.earthHorizon` で変更できる。通信遅延と誤り再送は未計算。期間内に正常な着陸場で接続した客に2 Mbit/sを予約。販売用の入出力合計を2.5 Mbit/s/kWと仮定し、納品は min(販売に使えるkW, 残り帯域/2.5) × 時間。客が回線を使う場合は最大3.2 kW分。
 
-地上のクラウド貸し出しを模した**仮定**はアクセラレーター4基を各2米ドル/時、周辺機器込み4 kWの売上8米ドル/時、すなわち2米ドル/kWh。市場価格の外部照合は行っていない。標準と現実にそのまま適用し、1 kWhあたり2/700,000 Cr。核分裂電源とラックだけを積み、障害や帯域競合がない条件で、着陸から最初の日没まで1,315.61 kWhを納めて0.0037589 Cr。1朔望月は1,402.77 kWh、0.0040079 Cr。地球年365.25日で約0.04957 Cr（34,700米ドル）。電源・保守費や更新費を無視しても、小型1便の打ち上げ49.29 Crだけで約994年、ラック込み114.29 Crで約2,305年かかる。相乗りで運賃を80/289.39の質量比に按分しても運賃回収に約275年。通常の半導体利用期間内の採算は見込めない。観光居住棟と旧射出設備には実在する旅客・配送先・代金を追跡する仕組みがなかったため廃止し、顧客へのサービスと納品済み計算に切り替えた。
+地上のクラウド貸し出しを模した**仮定**はアクセラレーター4基を各2米ドル/時、周辺機器込み4 kWの売上8米ドル/時、すなわち2米ドル/kWh。市場価格の外部照合は行っていない。標準と現実にそのまま適用し、1 kWhあたり2/700,000 Cr。比較条件を標準料金・船内炉（遠隔配置だけオフ）・ラック1台・客機なしとすると、着陸から最初の日没までの納品は旧地点1,315.61 kWhから711.73 kWhに減少し、0.0020335 Cr。最初の1朔望月は旧地点1,402.77 kWhから1,559.48 kWhになり、0.0044557 Cr。季節と秤動で変動し、毎月同額にはならない。年中無停止で4 kWを納品しても365.25日で0.1002 Cr。小型便の運賃49.29 Crにも少なくとも約492年かかる。実際の停止や電源・保守費を含めるとさらに長い。観光居住棟と旧射出設備には実在する旅客・配送先・代金を追跡する仕組みがなかったため廃止し、顧客へのサービスと納品済み計算に切り替えた。
 
-## 着陸場、客機、給油と再使用（保存版13）
+## 客機用着陸場、給油と再使用（版13からの継続）
 
 ### 舗装と滞在
 
@@ -733,7 +738,7 @@ The scoop samples the centre of its patch before and after each cut, weighting a
 | 予定地 | 基地の東3.8 m、南13.5 m。半径1.6 mの8方位で中心からの勾配を検査し、20%を超えると敷設・受注不可。受注・離陸時の回収車との空きは2.4 m。セル中心との空き3.2 m、他船とは両船の半径と1.5 mの合計 | 舗装着手から補給機の候補外。先に別の便や構造物が占有すると使えない。地形上の小石は装飾であり、予定地は開始時から大きな岩のない調査区とする |
 | 舗装 | 3.6 m四方を1.2 m角・20 kgの分割式敷板9組で覆う。総質量180 kg、約13.9 kg/m²。薄い防塵層で、支持は原地盤。傾斜追従のため敷板は小片に分割して運ぶ | 焼結炉を占有し180 × 1.5 MJ ÷ 8 kW = 33,750秒。輸入材から先に引く。搬出時に回収車01が180 kgを積み、蛇行しながら各組20 kgを降ろす。アームの手先移動は1操作あたり2.4 mを仮定。入門4秒、標準・現実80秒。実際の車輪・電源で動く。個々の薄片の積み方や足下への展開は簡略化 |
 | 被害 | 衝突地形半径の1.4倍以内と舗装の外接円が交差すると損傷 | 損傷中の新規収入はゼロ。客が残れば、到達できる場合は無償で退避用酸素を補給できる。客の出発後、勾配と経路が許せば同じ原料・電力・作業で重ね舗装できる。埋まった180 kgは得点から外れ再利用できない。契約金は再支給しない。急峻化した場所や経路を世界が復旧する処理はない |
-| 客機 | 小型機の飛行時間260,629.233…秒と最終降下を使用。観測器15 kgと上昇用メタン60.809 kg、酸素162.832 kgを地球で積む。月面到着時の貨物238.641 kgは小型上限289.391 kg以内 | 受注後に飛来。航行・通信待機は客側の機上電源を仮定。到着後に酸素50 kgを補って上昇可能。接続・給油・切断・出発許可は個別操作。滞在契約終了後も機体は残り、出発まで次の客を受け入れられない |
+| 客機 | 小型機の飛行時間265,435.1秒と最終降下を使用。観測器15 kgと上昇用メタン60.809 kg、酸素162.832 kgを地球で積む。月面到着時の貨物238.641 kgは小型上限289.391 kg以内 | 受注後に飛来。航行・通信待機は客側の機上電源を仮定。到着後に酸素50 kgを補って上昇可能。接続・給油・切断・出発許可は個別操作。滞在契約終了後も機体は残り、出発まで次の客を受け入れられない |
 | 接続 | 地球から25 kg、0.10 m³、15 Crでケーブル・通信線・断熱ホース・ポンプの一式を輸送。1組のみ。格納庫壁のリールから25 m、両端の余裕3 mを含む | 回収車01がドックでプラグを取り、走行経路に沿い約20 cmごとに標高差込みで繰り出し、北側ランプのソケットにアームで接続。足りなければ停止し、プレイヤーが回収を指示できる。切断後は車とともに巻き取る。ケーブルの弾性・交差・車輪による破損は省略 |
 | 送液 | 酸素10 g/sで0.5 kW、送液仕事50 kJ/kgを仮定。出力比例で流量が減り、在庫と受け入れ余地の小さい方を上限とする。50 kgで5,000秒、0.6944 kWh | 客には酸素のみ、自便にはメタンも同時に送る。ポンプの損失熱は装置の専用放熱面、夜間保温の熱は客の機体へ。基地の酸素タンクには蒸発損失あり。受け入れ側の短期保管とメタン容器は断熱・機上の保冷で損失を無視。蒸発・補給は各積分区間で生産と蒸発を計上した後にポンプ流出を引く近似 |
 
@@ -755,3 +760,111 @@ The scoop samples the centre of its patch before and after each cut, weighting a
 
 輸送会社が空いたTLI容量を相乗り販売し、料金の変動分だけを還元するという**仮定**。差額は35 Cr × TLI質量差 / 1,544.232923 kgで、固定費は残る。100 kg便ではメタン缶7 Crを差し引いた節約は **1.90 Cr** に過ぎない。メタンを運ぶための別便や酸素・発電設備への投資はこれに含まない。自便への給油は売上に入れない。
 
+## 依頼13　南極の尾根と極軌道
+
+### 位置、季節、地球
+
+全現実度で月の南緯89.5°、西経約49.91°。シャクルトンの縁付近に相当する緯度で、**実測の地形ではない**。緯度と月の自転軸の傾き約1.5°は依頼主の例に基づく。経度は基準軌道の交点から求めた架空地点。昼夜長は地形から得る結果で、緯度ごとの日照率や固定の夜間時間を入力していない。
+
+- 仮定として、着陸時を南半球の夏至、時角 −30° に置く。既存の朔望月 P = 2,551,443 秒、1年 Y = 365.25 地球日を使い、H = −30° + 360° t/P、δ = −1.5° cos(2πt/Y)。緯度 φ の東、北、上成分は (−sin H cos δ, cos φ sin δ − sin φ cos H cos δ, sin φ sin δ + cos φ cos H cos δ)。太陽中心高度は −2〜+2°。水平面上の直立物の影は影の先が照らされるまで伸び、高さ1 m、仰角2°、水平地では 1/tan(2°) ≈ 28.6 m。
+- 秤動を単一正弦波で近似する**仮定**。地球の時角は λ − 7.9° sin(2πt/27.55日)、赤緯は −6.68° cos(2πt/27.212日)。半径/距離 = 1,737.4/384,400 を上成分から引いて再正規化し視差を入れる。太陽方向と地球方向の内積の負値から地球の位相角を求める。通信には給電点から地球中心まで地形と機体の双方を抜ける視線が必要。地球の部分遮蔽、電波伝搬の遅延、真の暦、複数周期の合成、月の歳差は省略した。周期・振幅は概数を用いる仮定で、観測暦には合わせていない。
+
+### 地形から求める日照と熱
+
+- 地形寸法・係数はすべて**仮定**。原点付近は旧来の小クレーターと着陸脚の平坦地を残し、(−2, 0) からの距離 r が 14〜22 m で広域の尾根に滑らかにつなぐ。外側の高さ m は −0.012r − 6(1 − exp[−(x−0.28y)²/45000]) に、南の縁 8 exp[−(y+124)²/2900 − x²/5700] と起伏 0.42 sin(0.055x + 0.029y) sin(0.05y) + 0.16 cos(0.074x − 0.045y) を重ねたもの。下記クレーターと地形編集を加える。10 cm 格子のキーは i + 32768j。±1,100 m 以内での衝突と遠距離の轍を同じ格子に記録する。25 m 超で接地圧を 1 Pa 単位に丸める。原点から各軸 ±16 m の外での轍は着陸船の支持再計算の対象外。
+- 仮定した地平線の数値分解能は方位0.5°、距離0.15 mから2 kmまで、20 m未満は0.2 m刻み、75 mまで0.6 m、240 mまで2 m、以遠10 m。視点の標高 z と方位上の地表高 h(d) を使い、地平角は atan(max[(h(d)−z)/d − d/(2R月)])。隣接方位の値を線形補間し、太陽中心が地平角 ±0.2666°の間は遮蔽率を直線近似する。変更された土の範囲と交差する視線を再評価する。2 kmより遠い山、岩、格子の間にある細い突起、半影内の実際の面積分は省略。予測で次の日出・日没を探す際は5分刻みで探索後に30 Hz の最初の該当時刻まで二分するため、極めて短い光の隙間を見落とし得る。
+- 基地の時計・熱収支・運転時間割には荷室付近 (−2.7, 0, 0.30) m の基準点を使うという**仮定**。従来の地表層の熱容量で受熱と放熱を積分し、初期温度は平衡値。移動先の表面温度は地表高を東西・南北それぞれ ±0.2 m で差分し、斜面法線 n と太陽方向 s、可視率 V から [(0.88 × 1361 V max(0,n·s) + 2)/(0.95 σ)]^(1/4) K と見積もる。仮定した深部熱流だけで78.06 K。局所計算では蓄熱、周囲の地形からの赤外線、機器の影は省略。基地の地表層の温度とは異なる。
+- 各受光器ではその中心と実際の設置高さで地平角を求める。受光中心の地形参照は1 cm単位。直立に近い追尾翼は船体と他の板を避けて入る6本の光線で照射割合を近似し、遮蔽判定に使う向きの成分のみ 10⁻⁵ 単位に丸めて正規化する。船上の中心は既存のブームの展開位置 (−1.93, 2.07, 2.46)、(−4.43, 2.77, 2.07)、(−7.55, 2.77, 2.07) m。架台上はレールから1.94 m。追尾の電力を発電機器の定格に含む仮定。薄膜は従来どおり水平に繰り出す。着陸時の無遮蔽・無損傷の出力は薄膜1枚で約6.9 W、6 m²追尾翼1枚で約2.45 kW。鏡は反射光路と電力が両方必要。各機器の受光は基準点の昼夜と一致しない場合がある。
+
+| 期間 | 基準点で太陽の一部が見える時間率 | 基準点の平均可視率 | 同一地点で高さ3 m | 高さ8 m | 最長の連続遮蔽 |
+|---|---:|---:|---:|---:|---:|
+| 着陸後1朔望月 | 82.09% | 80.05% | 91.76% | 100.00% | 4.31日 |
+| 着陸後365.25日 | 55.29% | 48.72% | 67.48% | 78.94% | 26.57日 |
+
+`node tests/polar.mjs` で改変前の地形を300秒間隔で集計。3 mと8 mは地形だけの平均可視率を比べるための計算上の観測点で、架台に追加の部品を与えない。第一回の完全遮蔽は着陸後1,289,204.67〜1,661,721.03秒、第二回は2,086,051.73〜2,170,400.60秒。夏の結果を冬に流用できない。
+
+「太陽光重視」の初期配置を固定した別集計で、300秒ごとに `earthVisible` が真になった時間率は初月58.32%、通年55.06%。基準点に日が当たり、かつ地球が見通せた時間率は初月55.01%、通年31.16%。日照と通信を独立に判定する。加入回線、中継衛星、送信の蓄積・再送は未計算。
+
+### 永久影の氷
+
+中心 (28, −42) m、半径18 m、深さ1.8 m、段丘標高 −0.65 mの小クレーターを仮定。中心距離を d m、q = d/18、S(q) = 3q² − 2q³（入力を0〜1に制限）とし、1.8 [0.09 exp(−28(q−1)²) − 1 + S(q)] m を q = 1.5 まで段丘に加える。段丘から周囲への補間は S((q−1)/1.15)。中心から5 m以内は改変前に太陽上端が地平線を越えない。西側の斜面は約15%の勾配を含む。
+
+既存資料の Colaprete ほか (2010) による LCROSS 噴出物中の水の推定を規模の参考に、含氷率を [0.056 + 0.026 sin(x/3 + seed) cos(y/4 − seed)] × clamp(5−d, 0, 1) と**仮定**。既定の種554で中央は4.40質量%。サイトごとに変えた濃度のモデルであり、観測された氷の地図や保証埋蔵量ではない。地形改変で光が差した場合の昇華や再凝結は計算しない。今回、外部資料へのアクセスは行っていない。
+
+### 回収車の走路・採氷・電解
+
+- 遠方へ向かう走行帯は東西 ±620 m、南端 −620 m。近距離の格子の外では8近傍の疎な0.5 m格子を使う。距離 d の辺の勾配 g は標高差の絶対値を d で割り、20%超は通れない。経路の評価長は d (1 + 0.6g − 0.1f) m。f は10 cm格子に残る整地済みの割合。勾配10%で6%増、全幅の整地で10%減とする探索上の**仮定**。対角距離を含む残距離推定に1.2倍の重みを置き、調査する格子点は12万まで。障害物を避ける余裕は船体半径に0.75 m、原子炉中心から1.35 m、ほかの停止車から1.4 m。行き止まりや大きな迂回で探索が打ち切られる場合がある。最短経路の保証はない。
+- 回収車がブレードを通した列は f = 1 とし、車体中心下の補間値を使う。掘削や盛土で動いた土に以前の係数を残さない。地盤の支持係数 kc、kφ を (1+f) 倍にする**仮定**。既存の n = 1 の車輪式で、同じ荷重の整地済み区間は沈下量が 2^(−2/3) ≈ 0.630 倍、転がり抵抗が 2^(−1/3) ≈ 0.794 倍。せん断接触長も変わる。速度の割増は行わず、車輪と押土に同じ支持力を使う。直進可能な長い平坦路を地形にあらかじめ作ってはいない。
+- 「運営 → 採氷・運搬経路」で補給機からの回収を往復・1往復・新規出発停止に切り替える。既定は従来の往復。経由点は1点、往復両方に使い、現場の閉塞時は再指示が必要。見積りは投入口から経由点を通ったランプまでの折れ線距離を L、車輪周速を v として、1往復 2L/v に入門4秒、標準・現実160秒の荷役時間を足す。各積荷は200 kg・0.25 m³の両制約を使う。荷台に残る分の全往復の下限と、運転中の経路・積み下ろし・充電の残り目安は別に表示する。走行中の見積りは未整地・水平面に換算し、坂や渋滞による遅延は逐次反映される。
+- 走行・荷役・掘削中の保温は 0.45 max(0,140 − T) W、照明は 15(1 − V) W。熱の漏れを0.45 W/K、始動部保温の代表温度を140 K、照明定格15 Wとする**仮定**。T はその場所の表面平衡温度、V は車体高さ0.5 mでの太陽可視率。0.5 m、60秒、地形の改変ごとに再標本化する。永久影で約42.9 Wを車両の既存負荷に加算。入門・標準は基地からの連続給電を仮定、現実では内蔵電池を消費。停止・休眠時の保温、機体の熱慣性、凍結による故障は省略する。走行用照明を含む画面の暗部はカメラの増感で見やすくしている。作業灯の表示は車両への給電率と日陰の割合に連動する。描画時は局所の地形・機器の影を近くでは半幅17 m、遠隔地では34 mの影テクスチャに取り、中心の地表上5 mの太陽も参照して縁やマストを描く。露出と補助光は視認性のための表現上の仮定。描画用の露出や影の近似は発電・熱計算への入力に使わない。
+- 氷を含む既知の調査区は (28, −42) m と東西2 mの3区画で各570 kgと**仮定**。指示時に調査座標を登録し、同じ地盤を各バケットの全質量だけ掘り下げる。自動回収は通常のレゴリスを対象とする。氷は荷の一部として質量と電池負荷に含める。投入口に戻って荷下ろしを完了した分だけ、乾燥分をふるい原料、含氷量を密閉原料中の氷として別々に記帳。採掘契約の原土量には乾燥分だけを加える。固体の保管場所は投入口脇の地面とし、氷が最初から精製水として使えることはない。
+- 「酸素・計算」でプレイヤーが入力を切り替える。既存の地球製抽出装置に密閉加熱槽と水電解部を含む**仮定**で、4 kWと扉放熱板の余力を共用。25 MJ/kg の既存予算を密閉分離・融解5 MJ/kg、電解・冷却・液化20 MJ/kgに配分する**仮定**。定格1 kgで1,250秒と5,000秒。水は処理槽で保持し、満杯のガスタンクを超えて生産できない。水と液化ガスは船体荷重に加える。乾燥分の選別と熱処理は独立した流れに簡略化した。水素は液化貯蔵まで。既存のメタン・酸素機に水素を代用できない。
+- 現実・追尾翼2枚、電池2台、回収車、ふるい、抽出装置、極低温タンク各1台で確認。中央まで約50.48 m、掘削開始307.33秒、積載完了4,307.33秒、帰投投入4,751.50秒。200 kgのうち氷8.80536 kg、乾燥分191.19464 kg。全量を処理して蒸発分を含め酸素7.82699 kg、水素0.97837 kg。初期の氷・水・ガス在庫はゼロ。
+
+### 軌道面を合わせる方法
+
+既存の二体問題の式とエンジンを用い、月の公転面と自転赤道面を一致させる**仮定**で降下を計算。地球からの遷移楕円、近月点100 km、基準到着エネルギーを保つ。月作用圏の接続点で地球から月へ X、月の進行方向に Y、月北極へ Z を取る。降交点の向きを m = (cos d, sin d, 0)、南極方向を k = (0,0,−1) とすると月中心動径 n = m cos φ + k sin φ、接線 h = k cos φ − m sin φ。相対位置 R n、相対速度 u n + v h に月の位置・速度を加え、地球中心の楕円の速度の大きさと動径速度が両方連続になる d と φ を解く。初期値 (2.43, 0) rad、差分刻み10⁻⁶ rad、Newton 法6回は数値計算上の仮定。基準便では d ≈ 2.43172、φ ≈ −0.01354 rad、打上げ軌道面に対する月公転面の傾斜は約24.27°。実在の都合のよい打上げ日時や天体暦との一致は前提にしていない。
+
+月周回の待機角は降下軌道と制動を経て南緯89.5°に至るまでの残り角。15 kmからの制動時間は既存タンクの制動予算1,812.479156 m/sに合わせて320〜360秒で二分し、335.668秒となる。合計の主推進剤と搭載量は従来どおり。最終進行方向は南、腹部噴射の軸を保ちながら機首を東へ90°回す演出。極付近で直交する自転速度約0.04 m/sは終端補正の範囲として省略。満載の基準便で旧260,629.21秒から265,435.07秒へ、補給便の30 Hz 切上げ時刻で旧260,629.233…秒から265,435.1秒へ延びる。飛行中の月自転と地上の秤動は独立した近似で、地球の見かけ位置はシーンの境界で完全には連続しない。
+
+### 補給着陸場と飛散砂（依頼13）
+
+以下を旧「Landing and collection」「Dust history」の補給距離・噴射、分光誤差の変更点とする。距離の根拠は依頼文の NASA 検討範囲「未舗装・土手なしでは数百 m から 1 km 以上」。この範囲内で**500 m と置くゲーム上の仮定**で、特定機体の安全距離として検証していない。外部資料の取得・照合はしていない。以下の新しい寸法・経験係数・しきい値もすべて**仮定**。
+
+* 最初の着陸船が基地になる。原点は初期セル。着陸中は観測器や発電翼、回収車が格納され、船底・脚・足には従来の4噴口の不可避な曝露が残る。後続の補給便は別地点を使う。標準・現実の第一候補は東 −2 m、北 −500 m。占有時の候補は東西 5 列、南へ 4 列を 10 m 刻み。入門の候補は従来の Y = −13.5 〜 −26 m の近距離帯で、長距離運搬を省く。旧 1% 粉塵境界は入門の候補選びだけに使う。
+* 全現実度で X ±610 m、Y −610 〜 −6 m を手入力できる。走行範囲の端での作業余地 10 m、基地南側のランプと格納庫開口の寸法による制限。指定時には勝手に別の座標を探さない。機体半径 1.6λ、既存機体間の余裕 1.5 m、設置中の炉の占有半径 2.5 m、ランプ北端の進入経路、従来の 20% 勾配を調べる。λ は補給機の線寸法倍率。発注前に、現在の設置物・地形と予定到着時の太陽で予測する。運搬時間の表示下限はドック・ランプ間の直線往復を車輪周速で割って積み下ろしを加算。走路、掘削、日照、車両の位置が変われば結果も変わる。再使用便は同じ物理機体の出発地へ戻る。客機は引き続き別の舗装区を使う。客機・上昇時の高速砂は未計算。
+
+#### 質量、弾道、受ける面
+
+* 既存の 9 m/s の低速砂は機体接地前の光学的付着を表す。これに接地時の高速粒子群を別に加える。噴口の掃引円（半径 0.6λ m）を 48 方位で調べ、実際に敷いた健全な板で覆われた割合を C とすると、残る噴出率 f = 1 − 0.96 C。板上や目地にも遊離粒が 4% 残ると仮定。低速・高速ともこの比率を掛ける。高速分 M = 25λ² f kg を半径 1.2λ m の既存の採掘分布で地形から差し引く。拡散した戻り砂は採掘在庫に計上しない。機材への付着は捕集量に対応する光学量。二重に採掘しない。
+* 高速分は水平速度 v = 80 m/s、仰角の正接 a は 0 〜 A = 0.34 で一様、方位は等方とする。発射高は地表 + 0.05 m。水平距離 d での発射点からの相対高は a d − g d²/(2v²)、到達時刻は d/v。発射高に戻る平地の最大半径は 2Av²/g = 2,679.8 m。500 m 先へは 6.25 秒で来る。30 Hz で前線が各受け面を横切ったときに損傷を適用する。走行領域の対角線を覆う 1,800 m まで動的受け面を検査。表示する粒は 25 kg 当たり 256 点で、140 m までを描く。飛行中の高速粒子群は保存対象。
+* 発射点から距離 s の地面の相対高 h に対し、h/s + gs/(2v²) の最大値を越える a だけが通過できる。0.2 m から 12 m までは 0.1 m 刻み、50 m までは 0.5 m、その先は 2 m 刻み。低速砂には噴口円の縁から同じ検査を適用。土手も既存の斜面もこの計算で遮る。受け面の中心高と高さから必要な a の区間を逆算し、地面と分布上下端で切り取る。残る割合を F、残区間の中点を ā とおく。射程 1 m 未満は距離を 1 m で近似。
+* 水平方向の単位ベクトルを (u, vᵧ)、受け面の単位法線を n、面積を S とする。到来時の傾き b = ā − gd/v²。鉛直断面に換算した投影面積は S |n・(u, vᵧ, b)|。捕集質量 m はこの面積に MF/(2π A d²) を掛ける。丸い開口と車は投影済み S を使う。運動エネルギーは m v²(1+b²)/2、面密度を J とすると残存性能に exp(−J/J₀) を掛ける。光学厚の増分は既存の 0.01 m/S。予測の「地形・土手」は、受ける全質量が地形なしに対して減った割合。遮蔽物による二次飛散、機器同士の遮蔽、噴射継続時間内の高速分のばらつき、個々の孔や破片を省略する。
+
+| 受け面 | 面積・高さ | J₀ (J/m²) | 影響 |
+|---|---|---:|---|
+| 追尾パネル・基本パネル | 6 m²・2 m、基本は 2.45 m²・1.28 m。太陽方向を向く | 1,000 | 発電能力と透過率 |
+| 薄膜 | 2.4 m²・厚さ方向 0.02 m。甲板法線 | 50 | 破れによる有効面積低下と透過率 |
+| 鏡・分光器 | 鏡 4 m²・2 m は追尾法線、分光器の投影面 0.04 m²・0.2 m | 200 | 反射能力と分光誤差 |
+| 扉の放熱面 | 片面 11 m²・高さ 2 m、中心 (−6.7, ±1.55, 3.9) m、法線 (0, ±0.6, 0.8) | 1,500 | 2 面から共通放熱系の残存能力を計算 |
+| 回収車 | 投影面 0.8 m²・高さ 0.8 m | 2,000 | 駆動能力。当該便の格納中の回収車は船殻で遮蔽 |
+
+分光撮影では噴煙柱の高さで地形による日照を検査する。太陽高度 e の低いとき、誤差倍率の照明分母を √(柱の日照率 × max(0.001, sin e) × 光学残存率) とする。水平面への入射がゼロ近傍でも浮遊粒には照射し得る近似。光学残存率ゼロでは撮影不能。さらに線量 D Gy に応じて exp(D/100) 倍の誤差とする。
+
+#### 舗装と盛土
+
+* 補給用の敷板は客機の工法を流用。焼結材 180 kg（持参分から先に消費）を 8 kW の焼結炉で 270 MJ、定格 33,750 秒。回収車 01 がドックから 9 組を一度に運び、1.2 m 角の敷板を往復順に 20 kg ずつ敷く。密度 1,500 kg/m³、厚さ約 9.3 mm として地形に追従して描画。路盤支持と脚の接触は原地盤で近似。施工途中も覆われた噴口の割合だけ効果がある。上段衝突による破損は再舗装が必要。初回の舗装契約は客機用と共通。現地由来の完成分だけを現地製割合に算入。
+* 土手は基地原点へ向けて着陸中心から 7.2 m。回収車 01 が横 4.5 m の採土地 4 か所から 200 kg ずつ採掘・運搬・盛土する。採土地は土手前後に 2.6 m 間隔、掘削半径 1.2 m、盛土中心は横に 0.12 m 間隔、締め固めた山の半径 0.84 m。作業点から車体中心まで 0.90 / 0.95 m。既存の車輪牽引力・掘削速度・5 kg 単位の移送とアーム動力を使い、各荷下ろしに 4 / 80 秒。10 cm 格子を削った同じ質量だけを運び、再び同じ格子に加算。盛土の自重崩壊、時間による緩みや組成混合は未計算。高い弾道は越えるため、土手の有無だけで損傷をゼロにしない。
+* `node tests/landing.mjs --shots` で入門の速度を使い 500 m に指定した例。敷設往復 1,190.47 秒、800 kg の土手往復 1,214.87 秒（検査用に停止した 30 秒を除外）。この地形・配置の小型便では舗装で高速分 25 → 1 kg、土手完成後は基地へのモデル上の捕集予測 0 kg。実機の安全を保証しない。別の例で同じ機体に薄膜を展開し X = −2 m、Y = −10 m に未舗装で降ろすと、追尾パネル約 20%、薄膜約 33%、放熱約 12%、分光器約 96%、車約 19% の性能低下を予測した。
+
+#### 遠隔工事から搬入までの試走
+
+実測ではなくシミュレーションの結果。特大型に回収車1台、追尾翼2枚、蓄電池3台、焼結炉1台、地球製の焼結材180 kgを搭載した。着陸直後に候補地 (−2, −500) m の焼結・敷設・盛土を順に指示した。作業途中に地形や残高の編集はない。
+
+| 500 m の作業 | 標準 | 現実 |
+|---|---:|---:|
+| 9組の焼結 | 33,750.0秒 | 33,750.0秒 |
+| 舗装の運搬・敷設・帰投 | 10,953.3秒 | 10,953.3秒 |
+| 盛土前、手動で満充電を待機 | 0秒 | 2,915.5秒 |
+| 土手4荷の採土・運搬・施工・帰投 | 26,554.9秒 | 26,554.9秒 |
+| 合計 | 71,258.2秒 | 74,173.7秒 |
+
+現実の敷設後の車載電池は0.836 kWh。満充電で出発した土手工事の帰投時には0.205 kWh。続けて小型便で精密コア1個を発注。着陸時の掘削量は1.00 kg。265,435.1秒の飛行後、回収車がランプで60 kgを積み込むまで3,248.6秒、基地へ届けるまで着陸から6,621.9秒。車載電池は1.017 kWh残った。残高は契約入金後466.46 Cr、発注後382.18 Cr。
+
+### 南極の核分裂電源と送電
+
+距離の根拠は依頼13で示された NASA の月面核分裂電源検討の範囲（数百 m〜1 km、または埋設・土盛り）。標準・現実の初期案は南西 X = −300 m、Y = −400 m、基地原点から **500 m** とした**仮定**。地形も線量も特定の実機・地点の予測ではない。外部資料の取得・照合はしていない。以下の新しい定数はいずれもゲームの**仮定**で、有人設備の安全判定には使えない。
+
+* 「運営」または「電力計画」の原子炉画面で座標と送電電圧を選ぶ。入力中も基地での線量率、30日分の線量と性能低下、送電損失を計算する。500 m による立入制限はない。南の作業帯 Y ≤ −5 m、残り線長、脚位置での勾配20%以下、走行経路と設置面の空きを確認する。セルと3.2 m、他船と船体半径＋3 m、客用着陸場と5 m、回収車と1.5 mの作業空間を取る。作業中の回収車は北側1.5 mの接続位置に停車する。線量による自動停止・自動退避・自動遮蔽はない。
+* 既存の地球製10 kW一式（1,500 kg、2 m³、標準200 Cr）の内訳を、炉・変換器・放熱板・据付具の計1,440 kgと専用高圧ケーブル600 m、60 kgとする。セット価格に含めて初便または補給便で輸入し、客機用25 mホースとは別に扱う。補給時は従来の8梱包をドックで解いてから再び運ぶ。標準・現実ではセルと一般交換部品から炉を製造できない。入門の船内炉のみ基本パネルを収納し、10 kWを直接供給する。この簡略設定では炉の運搬、放熱板の別展開、送電損失、放射線を省略し、従来の追加セル炉も残る。
+* 回収車01がドックで180 kgずつ引き取り、設置点まで実際に8往復する。脚台、炉体、変換器、熱輸送部、左右の折畳み放熱板の順に据え付ける。両翼を1枚ずつ展開し、9往復目に高圧線を敷く。各積み込み・設置・展開・接続は既存の500 W工具と60 W基本負荷、標準・現実で各80秒。20操作で定格1,600秒。低温時の保温と照明を別に加える。現実では各往路の前にドックで車載電池の満充電を待つ。設置中は船の基本太陽電池と、積んだ場合は追加電池・追尾パネル等から給電。接続後にプレイヤーが起動・停止を指示し、基地制御系から有線で伝える。手順は車体の担当動作単位で、8箱内の分解や継手の個別動作、起動の熱過渡、燃料の消耗は省略する。
+* 2芯のアルミ線とし、1芯の径 d ≈ 3.568 mm、断面積 A = πd²/4 = 10 mm²、抵抗率 2.82 × 10⁻⁸ Ω m、密度 2,700 kg/m³ と仮定。往復の導体54 g/mと絶縁被覆等46 g/mで100 g/m。長さ L は経路上の約0.2 m間隔の標高差込み折れ線に両端の余裕計4 mを加える。繰り出した質量だけ車両荷重を減らす。余長は現地リールに残し、導通区間だけを接続する。線が尽きれば停止し、回収を指示できる。ケーブルの交差、摩耗、温度による抵抗変化、展開中の弾性は未計算。表示では視認のため保護スリーブを直径42 mmに拡大する。
+* 送端で定格10 kW、選択電圧 U = 500、1,000、2,000 V。送端の電力 P W、電流 I = P/U、往復抵抗 R = 2ρL/A とし、受端は P − I²R W。変換器損失は定格に含む。需要を上回る分は従来どおり蓄電上限を超えると利用できない。直線500 m、2 kVなら2.82 Ω、5 A、損失70.5 W、受電9.9295 kW。
+* 表示のリールは芯半径0.05 m、満巻きの断面積から芯を除いた領域を π × 0.20² m² と仮定。巻径の半径は √(0.05² + 0.20² × (1 − L/600)) m。
+* 炉専用の放熱板は2 m角が2枚、両面で16 m²。東西に展開し、南北を向く各面から温度450 K、放射率0.9で放熱。地面への形態係数0.5、太陽吸収率0.1、地面の放射率0.95。地形に応じた現地温度を T、地面から2.4 mの円盤可視率を V、太陽方向の北成分を y として、正味放熱能力は 16 × 0.9 σ (450⁴ − 0.5 × 0.95 T⁴) − 8 × 0.1 × 1361 V |y| W。発電効率25%とし、発電上限は放熱能力の1/3と10 kWの小さい方。扉放熱板の余力は使わない。地表からの散乱光、多重反射、炉体への自己遮蔽は省略。
+* 遮蔽を指示すると回収車01がドックのふるい残渣を最大200 kg引き取り、現地の炉心の周りの保持枠へ運び、ブレードで盛って均す。ホッパーからの移送ごとに残渣を引き、設置した分だけ月産質量に加える。整地の追加時間は積載質量を密度 × 刃幅0.6 m × 切込0.15 m × 作業速度で割る。枠は内半径0.30 m、高さ0.80 m、最大800 kg。質量 M kgなら締め固め後の厚さ t = √(0.30² + M/(π × 0.80 × 1500)) − 0.30 m。枠内の盛り土なので走路の標高に加算しない。円筒上端を越える斜入射や中性子の散乱は扱わない。
+* 定格の炉を1 mで10 Gy/h相当とする、電子部品に対する仮想の点線源。基地原点までの平面距離 D m に対し、線量率は 10 (P/10000) × 2^(−t/0.125) / max(1,D)² Gy/h。半価層0.125 mは仮定。500 mで40 µGy/h、200 kgの遮蔽で25.92 µGy/h、800 kgで10.01 µGy/h。基地の制御コアは常設とし、ラックとカメラは設置後だけ積算。線量 H Gy に対する性能維持率 exp(−H/100) を結合機、組立ライン、セル蓄電池の有効容量、計算納品とAI制御に適用。分光誤差は逆数の exp(H/100) 倍。機器ごとの実測耐性や同一機種内の個体差、離れた回収車への照射、作業者の人体線量は未計算。
+
+標準積み荷で最初に500 m先への設置を指示した走行例。接続と同時に手動起動し、1号車が帰投する。標準で接続87,543.57秒、帰投94,527.03秒。現実で接続103,947.27秒、帰投110,930.73秒。初期20 kWh中、接続時の基地電池残量は標準16.379、現実15.988 kWh。現実の車載電池残量は1.119 kWh。実際の敷設長523.179 m、2 kVで損失73.77 W、受電9.926 kW。初便の料金は従来のまま。入門は時刻0から船内10 kW。
+
+現実の同じ試走で、帰投後に採掘点1から200 kgを2回回収してふるいにかけ、残渣200 kgを用意した。遮蔽を指示して3,563.73秒で炉の保持枠に78.22 mmの盛土が完了。投入口の残渣は0 kg、基地線量率は40から25.92 µGy/hに低下。指示から帰投まで10,547.2秒、回収車の電池残量0.951 kWh。
