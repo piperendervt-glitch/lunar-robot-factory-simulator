@@ -64,7 +64,7 @@ export function keyPanel(map,selected,{D,button}){
 export const categories={
  structure:['Structure','構造'],production:['Production','生産'],power:['Power','電力'],logistics:['Logistics','物流'],
  communications:['Comms','通信'],maintenance:['Service','保守'],observation:['Survey','観測'],
- architecture:['Building','建築'],living:['Habitat','居住']
+ architecture:['Building','建築'],living:['Habitat','居住'],spaceport:['Spaceport','宇宙港']
 }
 const groups={
  production:['coil','fab','mill'],power:['film','mirror','block','solar','battery','reactor','pv','reflector','insulation'],logistics:['belt','lBelt']
@@ -75,6 +75,10 @@ export function catalog(w,u,section,kit,catalogShapes,{D,button,ico}){
  const nav=Object.entries(categories).map(([k,n])=>button('category:'+k,D(...n),k===section?'sel':'')).join('')
  let cards=(groups[section]||[]).filter(k=>k!=='reactor'||!w.realism.remote).map(kit).join('')
  if(section==='architecture'||section==='living')cards=townCards(w,section,{D,button})
+ if(section==='spaceport')cards=link('spaceport','Spaceport','宇宙港','Pads, propellant & timetable','パッド・推進剤・時刻表')+
+  link('route:driver','Lay a mass driver','マスドライバーを建設','Straight alignment · 100 m at a time','直線を指定・100 m 単位で延伸')+
+  link('driver','Launch & recovery','射出と受け取り','Profile, danger area & shipments','縦断図・落下域・出荷')+
+  link('port','Visiting landers','着陸場の運用','Power, pumping & reuse','給電・補給・再使用')+earth()
  if(section==='structure'){
   if(w.realism.structure)cards=catalogShapes()
   else cards=link('shape:frame','Open frame','中空フレーム','Intro · adjustable height, joint limit','入門・高さ調整と継手定格')

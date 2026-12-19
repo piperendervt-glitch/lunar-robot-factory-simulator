@@ -10,6 +10,9 @@ import {landedGuest,tileCentre,SERVICE} from './services.mjs'
 import {catalogue,skyMatrix} from './stars.mjs'
 import {winterBays,towerPose} from './winter-rig.mjs'
 import {inkFor,laidRoute,routeAt} from './line-chart.mjs'
+import {driverPoint} from './driver-physics.mjs'
+import {installed} from './driver-chart.mjs'
+import {dangerRadius} from './driver.mjs'
 
 const {sin,cos,PI}=Math
 const ice='#8ff2ee',gold='#ffbf63',white='#ecf6ff',ink='#101d2a',edge='#879eaa'
@@ -271,6 +274,44 @@ export function mapView(canvas){
    box(t.x,t.y,SERVICE.tile,SERVICE.tile,p.damage?'#845346':'#696f74',edge)
    rect('port',p===w.port?'port':'supply',t,SERVICE.tile,SERVICE.tile)
   }
+  for(const p of [w.port,...w.aprons||[]])if(p.guide){
+   for(const dx of [-1.95,1.95])for(const dy of [-1.95,1.95])
+    circle(p.x+dx,p.y+dy,Math.max(.105,2/pixels),p.lit?ice:edge)
+   circle(p.x+2.4,p.y,.165,ink,p.lit?ice:edge)
+  }
+  const bridge=w.port.bridge
+  if(bridge?.open){
+   const h=w.habitats.find(p=>p.id===bridge.lock)
+   const path=h?[w.port,bridge.a,bridge.b,h]:[w.port,bridge.a,bridge.b]
+   g.save()
+   g.lineWidth=1.4;line(path,white)
+   g.lineWidth=1.12;line(path,'#357082')
+   g.restore()
+  }
+  const d=w.driver,n=installed(d)
+  if(n){
+   const end=driverPoint(w,d,n)
+   g.save()
+   g.lineWidth=Math.max(4/pixels,1.4)
+   cable([d,end],'driver',gold,'driver')
+   g.lineWidth=Math.max(1.5/pixels,.6)
+   line([d,end],ink)
+   if(d.job){
+    const p=driverPoint(w,d,d.job.s)
+    circle(p.x,p.y,Math.max(.44,4/pixels),white)
+   }
+   const q=(d.shot||d.last)?.prediction
+   if(q&&!u.clean){
+    g.lineWidth=1.5/pixels
+    g.setLineDash([8/pixels,6/pixels])
+    line([d,driverPoint(w,d,Math.max(n,extent))],gold)
+    g.setLineDash([])
+    for(const [p,col] of [[q.nominal,gold],[q.failure,'#ff7366']])if(p?.impact){
+     circle(p.x,p.y,Math.max(6/pixels,dangerRadius(q,p===q.nominal)),col+'33',col)
+    }
+   }
+   g.restore()
+  }
   for(const [i,s] of [...w.landers,landedGuest(w)].entries())if(s){
    const k=SUPPLY[s.tier].scale
    const guest=i===w.landers.length
@@ -281,10 +322,11 @@ export function mapView(canvas){
    circle(s.x,s.y,.95*k,edge)
    dot(kind,id,s,1.55*k)
   }
-  if(w.order){
-   const radius=1.6*SUPPLY[w.order.tier].scale
-   circle(w.order.x,w.order.y,radius,null,gold)
-   dot('lander',w.landers.length,w.order,radius)
+  for(const order of [w.order,w.port.extra])if(order){
+   const radius=1.6*SUPPLY[order.tier].scale
+   circle(order.x,order.y,radius,null,gold)
+   if(order===w.order)dot('lander',w.landers.length,order,radius)
+   else dot('port','supply',order,radius)
   }
   cable(w.port.line,'port',ice)
   for(const route of w.lines||[]){

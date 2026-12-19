@@ -1,0 +1,322 @@
+// Read-only coil line. Use the exact construction station for all three
+// representations (the terrain slot, 3D sections and the map).
+import * as T from 'three'
+import {tag} from './selection.mjs'
+import {pack} from './assemblies.mjs'
+import {box as B,cyl as C,rod as R,group,along,lathe,loft,withDetail} from './mesh.mjs'
+import {driverPoint,driverMotion,driverDrop} from './driver-physics.mjs'
+import {MOON} from './physics.mjs'
+import {legFor} from './driver-load.mjs'
+import {installed} from './driver-chart.mjs'
+
+const rad=Math.PI/180,sides=[-1,1],white='f2f0e6',orange='de511b',black='17202c',iron='586574',
+ alu='bdc4c8',steel='c3c5c1',insulator='d8c8ae',gold='e8aa42',sea='377c94'
+
+// The 10 cm height lattice stops near the base. Clip the cut in the
+// rendered soil instead of stamping kilometres of fictitious dig edits
+// into the simulation. The retaining faces meet the uncut shoulders.
+export function driverSlot(){
+ const axis={value:new T.Vector4()},bed={value:new T.Vector3()}
+ const clip=`
+   if(uBed.x>0.){
+    vec2 offset=vWorld.xy-uAxis.xy;
+    float along=dot(offset,uAxis.zw);
+    float across=dot(offset,vec2(uAxis.w,-uAxis.z));
+    if(along>0.&&along<uBed.x&&abs(across)<.99&&
+     vWorld.z>uBed.y+along*(uBed.z+along/${2*MOON.radius}.))discard;
+   }
+ `
+ function bind(shader){
+  shader.uniforms.uAxis=axis;shader.uniforms.uBed=bed
+  shader.fragmentShader='uniform vec4 uAxis;uniform vec3 uBed;\n'+shader.fragmentShader
+   .replace('#include <clipping_planes_fragment>','$&\n'+clip)
+ }
+ const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking})
+ depth.onBeforeCompile=sh=>{
+  sh.vertexShader='varying vec3 vWorld;\n'+sh.vertexShader.replace('#include <begin_vertex>','$&\nvWorld=position;')
+  sh.fragmentShader='varying vec3 vWorld;\n'+sh.fragmentShader
+  bind(sh)
+ }
+ return {bind,depth,update(d){
+  const length=installed(d)
+  if(!length){bed.value.x=0;return}
+  axis.value.set(d.x,d.y,Math.sin(d.az*rad),Math.cos(d.az*rad))
+  bed.value.set(length*Math.cos(d.pitch*rad),d.z0+.016,Math.tan(d.pitch*rad))
+ }}
+}
+
+const beam=(a,b,w,h,color)=>along(a,b,d=>B(0,0,d/2,w,h,d,color))
+const wrap=(lo,hi,r0,r1,tint,n=16)=>lathe([[lo,r0],[lo,r1],[hi,r1],[hi,r0],[lo,r0]],tint,n,-.22,Math.PI+.44)
+
+// Each section is open above the bucket. The line remains clear along
+// the centre even after payload release, through the entire brake run.
+function coils(length,gap,detail){
+ for(const side of sides){
+  const y=side*.445
+  B(length/2,y,-.048,length,.077,.234,iron)
+  B(length/2,y,.081,length,.093,.029,alu)
+  B(length/2,y,.098,length,.042,.013,gold)
+  B(length/2,side*.312,-.216,length,.071,.056,steel)
+  if(!detail)continue
+  B(length/2,side*.312,-.268,length,.018,.056,iron)
+  B(length/2,side*.546,-.119,length,.038,.125,black)
+  for(const h of [-.071,-.142])R([0,side*.565,h],[length,side*.565,h],.014,alu,8)
+ }
+ if(length<.15)return
+ const stop=length/2
+ B(stop,0,-.568,.131,1.445,.121,insulator,.014)
+ for(const side of sides){
+  B(stop,side*.492,-.369,.113,.096,.309,iron)
+  B(stop,side*.462,-.188,.214,.166,.128,detail?sea:iron,.013)
+  B(stop,side*.322,-.37,.122,.092,.304,iron)
+ }
+ along([0,0,0],[1,0,0],()=>{
+  const w=Math.min(.29,(length-gap)*.48)
+  wrap(stop-w,stop+w,.358,.421,iron,detail?18:8)
+  for(const d of sides){
+   const c=stop+w*.83*d
+   wrap(c-.031,c+.031,.349,.455,insulator,detail?18:8)
+  }
+  if(detail)for(let i=-3;i<=3;i++){
+   const c=stop+w*i*.21
+   wrap(c-.026,c+.026,.354,.45,alu,20)
+  }
+ })
+ if(!detail)return
+ for(const side of sides){
+  const y=side*.493
+  B(stop,y,-.039,.061,.095,.259,orange,.008)
+  B(stop,y,.098,.14,.108,.033,white,.011)
+  for(const a of sides)C(stop+a*.044,y,.121,.014,.023,iron,6)
+ }
+}
+
+function bank(d,s,detail){
+ const sign=s%2?1:-1
+ group([0,.76*sign,-.535],0,()=>{
+  B(0,0,0,.824,.382,.105,iron,.024)
+  if(d.storage==='flywheel'){
+   C(-.212,0,.254,.176,.416,alu,16,.022)
+   for(const h of [.108,.412])C(-.212,0,h,.182,.046,sea,16)
+   C(-.212,0,.478,.132,.031,iron,16)
+  }else for(const a of sides)for(const b of sides){
+   C(-.211+a*.086,.088*b,.25,.081,.39,steel,10)
+   C(-.211+a*.086,.088*b,.451,.076,.032,b<0?sea:orange,10)
+  }
+  B(.177,0,.251,.328,.296,.402,white,.033,.016)
+  B(.177,0,.384,.334,.31,.058,d.switching==='local'?sea:orange,.025)
+  if(!detail)return
+  for(let i=0;i<7;i++)B(.177,0,.107+i*.028,.328,.324,.013,iron)
+  for(const i of sides){
+   C(.173,.093*i,.5,.036,.117,insulator,12)
+   R([.173,.093*i,.533],[.173,-.242*sign,.447],.012,steel,8)
+  }
+ })
+}
+
+function support(a,point,detail){
+ const z=a.z-a.ground
+ if(z<=2)return
+ const foot=point(a,0,-z),top=point(a,0,-.945)
+ if(!detail){
+  beam(foot,top,.321,.343,'ad9988')
+  return
+ }
+ const h=z-.945,n=Math.ceil(h/4)
+ for(const side of sides){
+  const y=side*.46
+  beam(point(a,y,-z),point(a,y,-.93),.171,.171,'ad9988')
+  for(let i=0;i<n;i++)beam(point(a,y,-z+i*h/n),point(a,-y,-z+(i+1)*h/n),.058,.058,alu)
+ }
+ B(foot[0],foot[1],foot[2],1.5,1.5,.51,'988679',.14)
+}
+
+function guideway(w,d,lo,hi,level,road){
+ const yaw=Math.PI/2-d.az*rad,u=Math.cos(yaw),v=Math.sin(yaw)
+ const point=(p,y,z)=>[p.x-y*v,p.y+y*u,p.z+z]
+ const detailed=level===2
+ const f=s=>driverPoint(w,d,s)
+ for(let s=lo;s<hi;){
+  const t=Math.min(hi,s+(level?1:10)),a=f(s),b=f(t),gap=(d.gap||4)*.001
+  const frame=(y,z,width,height,c)=>beam(point(a,y,z),point(b,y,z),width,height,c)
+  // The shoulder follows the sampled cut depth. Far blocks take the
+  // same 10 m stations as the survey, with one equivalent pier per span.
+  if(Math.min(a.z-a.ground,b.z-b.ground)<2.05){
+   const cross=p=>{
+    const edge=y=>{
+     const [x0,y0]=point(p,y,0)
+     return (level?road(x0,y0):p.ground)-p.z
+    }
+    return [edge(-1),edge(1)]
+   }
+   const left=cross(a),right=cross(b)
+   for(const [i,sign] of sides.entries()){
+    const face=(p,h)=>[point(p,sign-.023,-1),point(p,sign+.023,-1),
+     point(p,sign+.023,h),point(p,sign-.023,h)]
+    loft([face(a,left[i]),face(b,right[i])],'958677')
+   }
+   frame(0,-.975,2,.057,'ad9988')
+  }
+  if(Math.abs(s%10)<.01)support(a,point,level>0)
+  for(const k of sides)frame(k*.469,-.773,.113,.387,iron)
+  if(!level){
+   frame(0,-.459,1.078,.192,insulator)
+   for(const k of sides)frame(k*.431,-.102,.177,.428,alu)
+   s=t;continue
+  }
+  for(const k of sides){
+   const y=k*.48
+   frame(y,-.934,.166,.045,alu)
+   frame(y,-.611,.171,.047,alu)
+   beam(point(a,y,-.922),point(b,y,-.629),.045,.047,steel)
+   beam(point(a,y,-.629),point(b,y,-.922),.045,.047,steel)
+  }
+  const count=Math.min(d.banks||1,20)
+  const edge=m=>point(f(m),0,0)
+  const start=edge(s+Math.min(gap/2,(t-s)/4)),end=edge(t-Math.min(gap/2,(t-s)/4))
+  along(start,end,l=>{
+   // Local +Z of along() is the guide. Restore the cross section to
+   // local +X downrange and +Z upward via a second frame.
+   along([0,0,0],[0,-1,0],()=>coils(l,gap,detailed),[1,0,0])
+  })
+  if(s%100<count&&t-s>.95){
+   const p=f(s+.5)
+   group([p.x,p.y,p.z],yaw,()=>bank(d,s,detailed))
+  }
+  s=t
+ }
+}
+
+function sled(){
+ B(0,0,-.174,.902,.601,.063,iron,.056,.012)
+ for(const k of sides){
+  B(0,k*.288,-.11,.925,.057,.134,alu,.018)
+  B(0,k*.287,-.04,.911,.061,.022,orange)
+  B(0,k*.214,-.118,.666,.055,.069,black)
+  for(const s of sides)B(k*.309,s*.302,-.185,.19,.06,.014,black)
+ }
+}
+function capsule(){
+ along([-.31,0,.041],[.31,0,.041],()=>{
+  lathe([[0,0],[0,.14],[.04,.183],[.502,.183],[.58,.143],[.62,.07],[.62,0]],white,20)
+  for(const s of [.101,.463]){
+   C(0,0,s,.186,.046,orange,20)
+   C(0,0,s-.041,.185,.022,iron,20)
+  }
+  C(0,0,.607,.086,.029,steel,16)
+ })
+}
+function workTrain(){
+ B(0,0,.209,1.34,1.23,.191,iron,.089)
+ B(-.31,0,.492,.551,1.036,.421,white,.055,.048)
+ for(const i of sides){
+  B(0,i*.598,.273,1.144,.061,.105,orange)
+  R([.11,.482*i,.366],[.532,.482*i,1.109],.061,alu)
+  R([.511,.482*i,1.087],[.934,.482*i,.621],.067,gold)
+  C(.94,.482*i,.472,.079,.335,iron,10)
+ }
+}
+function loadingBay(){
+ // Sealed end of the buried haul line. The lift rises behind the port
+ // and pushes each package straight onto the waiting cradle.
+ B(-.77,0,-.694,1.566,1.35,.669,'ad9988',.089)
+ B(-1.071,0,-.244,.957,1.19,.419,iron,.042)
+ B(-1.069,0,.17,.939,1.127,.661,white,.081,.049)
+ B(-1.068,0,.327,.942,1.138,.098,sea,.06)
+ B(-.582,0,.014,.044,.732,.569,iron,.022)
+ B(-.554,0,.021,.019,.601,.482,black,.014)
+ for(const i of sides){
+  B(-.257,.445*i,-.081,.537,.09,.326,alu)
+  B(-.251,.445*i,.097,.537,.094,.027,orange)
+  B(-.293,.313*i,-.238,.575,.115,.064,iron)
+  B(-1.067,.586*i,.039,.593,.068,.327,iron,.02)
+  for(let j=0;j<8;j++)B(-1.31+j*.068,.626*i,.039,.024,.028,.272,alu)
+ }
+}
+
+function add(parent,geometry,material){
+ const m=new T.Mesh(geometry,material)
+ parent.add(m);m.castShadow=m.receiveShadow=true
+ return m
+}
+function clear(o){
+ o.traverse(m=>m.geometry?.dispose())
+ o.removeFromParent()
+}
+
+export function driverView(scene,metal){
+ let root,key,bucket,train
+ const blocks=new Map(),payloads=[]
+ const ensure=(i)=>{
+  if(!payloads[i])payloads[i]=add(root,withDetail(()=>pack(capsule)),metal)
+  return payloads[i]
+ }
+ return (w,eye,road,goal)=>{
+  const d=w?.driver,n=installed(d)
+  const revision=d&&[d.x,d.y,d.z0,d.pitch,d.az,d.storage,d.switching,d.banks,d.gap].join()
+  if(root&&(!n||key!==revision)){
+   clear(root);blocks.clear();payloads.length=0
+   root=train=bucket=null
+  }
+  if(!n)return
+  if(!root){
+   key=revision
+   root=tag(new T.Group(),'driver')
+   scene.add(root)
+   const bay=add(root,pack(loadingBay),metal)
+   bay.position.set(d.x,d.y,d.z0+1)
+   bay.rotation.set(0,-d.pitch*rad,Math.PI/2-d.az*rad,'ZYX')
+  }
+  const yaw=Math.PI/2-d.az*rad,pitch=d.pitch*rad
+  const projected=((eye.x-d.x)*Math.cos(yaw)+(eye.y-d.y)*Math.sin(yaw))/Math.cos(pitch)
+  const near=Math.hypot(eye.x-goal.x,eye.y-goal.y,eye.z-goal.z)
+  const active=new Set()
+  for(let s=0;s<n;){
+   const width=near<70&&Math.abs(s-projected)<250?10:100
+   const t=Math.min(n,s+width),p=driverPoint(w,d,(s+t)/2)
+   // Match the extra curvature on the existing outer LOLA annulus.
+   const r=Math.max(Math.abs(p.x-goal.x),Math.abs(p.y-goal.y))
+   if(r<6400){
+    const dist=Math.hypot(p.x-eye.x,p.y-eye.y,p.z-eye.z)
+    const level=dist<24?2:dist<85?1:0
+    const k=[s,t,level].join()
+    let mesh=blocks.get(k)
+    if(!mesh){
+     const build=()=>pack(()=>guideway(w,d,s,t,level,road))
+     mesh=add(root,level===2?withDetail(build):build(),metal)
+     blocks.set(k,mesh)
+    }
+    mesh.position.z=r>768?-driverDrop(Math.hypot(p.x,p.y))*(1-(768/r)**2):0
+    active.add(k)
+   }
+   s=t
+  }
+  for(const [k,m] of blocks)if(!active.has(k)){clear(m);blocks.delete(k)}
+  function place(o,p){
+   o.visible=true
+   o.position.set(p.x,p.y,p.z)
+   o.rotation.set(0,-pitch,yaw,'ZYX')
+  }
+  if(d.job&&d.job.phase!=='deliver'){
+   train??=add(root,pack(workTrain),metal)
+   place(train,driverPoint(w,d,d.job.s))
+  }else if(train)train.visible=false
+  if(!bucket)bucket=add(root,withDetail(()=>pack(sled)),metal)
+  const s=d.shot,time=s?.launch!=null?w.t-s.launch:0
+  const car=s?driverMotion(w,d,s,time).bucket:driverPoint(w,d,0)
+  place(bucket,car)
+  let used=0
+  if(s&&(s.target==='test'||s.launch==null||time<s.release)){
+   if(s.phase==='load'){
+    const left=legFor(d).seconds-s.elapsed
+    if(left<12)place(ensure(used++),driverPoint(w,d,-.9*left/12))
+   }else place(ensure(used++),car)
+  }
+  for(const f of d.flying||[]){
+   if(f.launch==null||w.t>=f.due)continue
+   const {payload}=driverMotion(w,d,f,w.t-f.launch)
+   if(Math.hypot(payload.x-eye.x,payload.y-eye.y,payload.z-eye.z)<1000)place(ensure(used++),payload)
+  }
+  for(let i=used;i<payloads.length;i++)payloads[i].visible=false
+ }
+}

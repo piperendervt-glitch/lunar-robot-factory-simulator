@@ -10,6 +10,7 @@ import {footprint,landingSite,pickup} from './supply.mjs'
 import {townBlocked,townOccupied} from './town-space.mjs'
 import {polarRoute} from './traverse.mjs'
 import {record} from './incidents.mjs'
+import {registerSlot} from './port-traffic.mjs'
 
 export const CREW_WINDOW=7*DAY,SHIP_LIFE=120*DAY
 export const cabinKWh=seconds=>.5*seconds/3600
@@ -139,6 +140,7 @@ function book(w){
  c.nextWindow=q.launch+CREW_WINDOW
  c.flight={...q,plan:{...c.plan},people,id:c.missions,battery:3}
  const ship={tier:q.tier,x:q.x,y:q.y,crew:c.missions,items:{},left:tick(q.wait+q.flight)}
+ registerSlot(w,ship,'crew')
  if(q.port)w.port.guest=ship
  else w.order=ship
  return ''
@@ -147,8 +149,9 @@ const vessel=(w,ship)=>ship.port?w.port.guest?.crew===ship.id?w.port.guest:null:
 function depart(w,ship,people){
  const object=vessel(w,ship)
  object.departure=w.t
+ registerSlot(w,object,'departure')
  const c=w.crew
- c.returned.push({id:ship.id,t:w.t,battery:ship.battery,people})
+ c.returned.push({id:ship.id,t:w.t,earthArrival:w.t+SUPPLY.large.flight,battery:ship.battery,people})
  record(w,'crewReturn',String(ship.id),'',people.length)
 }
 
@@ -160,6 +163,13 @@ function surfaceLeg(w,ship,lock,returning){
  const h=room(w,lock),stop=dockingPoint(w,h)
  if(!stop||returning&&(h.outer||h.motor))return null
  const ramp=pickup(ship),a=returning?stop:ramp,b=returning?ramp:stop
+ const link=w.port.bridge
+ if(ship.port&&link?.armed&&link.lock===lock){
+  if(!h.on||h.pressure<30||h.outer||h.motor||w.port.damage)return null
+  const left=tick(40+link.length/.5)
+  if(cabinKWh(left)>ship.battery)return null
+  return {path:[a,b],bridge:true,length:link.length,left,duration:left,x:a.x,y:a.y}
+ }
  const route=polarRoute(w,a,b,{v:0},footprint,landedGuest(w))
  if(!route)return null
  const path=[a,...route,b]
@@ -170,7 +180,7 @@ function surfaceLeg(w,ship,lock,returning){
  return {path,length,left,duration:left,x:a.x,y:a.y}
 }
 function cabinPosition(job,left){
- let metres=Math.max(0,(job.duration-left-60)*.25)
+ let metres=Math.max(0,(job.duration-left-(job.bridge?20:60))*(job.bridge?.5:.25))
  for(let i=1;i<job.path.length;i++){
   const a=job.path[i-1],b=job.path[i],d=distance(a,b)
   if(d&&metres<d)return {x:a.x+(b.x-a.x)*metres/d,y:a.y+(b.y-a.y)*metres/d}
@@ -181,19 +191,23 @@ function cabinPosition(job,left){
 function advanceCabin(w,j,dt,end){
  const c=w.crew
  const ship=j.kind==='arrival'?c.flight:j.kind==='retire'?c.previous.ship:c.ship
- const left=Math.max(0,j.left-dt)
+ const left=Math.max(0,tick(j.left-dt))
  const point=cabinPosition(j,left)
- if(townBlocked(w,point.x,point.y,.45)||w.rovers.some(r=>distance(point,r)<1.05)||
+ const h=j.bridge&&room(w,w.port.bridge.lock)
+ if(j.bridge&&(!viable(h)||!h.on||h.pressure<30||h.outer||h.motor||w.port.damage)||
+    townBlocked(w,point.x,point.y,.45,true)||w.rovers.some(r=>distance(point,r)<1.05)||
     w.landers.some(l=>distance(point,l)<footprint(l.tier)+.45)){
   if(end){j.blocked=true;record(w,'crewBlocked',String(ship.id),'route')}
   return
  }
  ship.battery=Math.max(0,ship.battery-cabinKWh(j.left-left))
+ if(j.bridge)w.port.bridge.extension=clamp(Math.min(j.duration-left,left)/20)
  Object.assign(j,point,{left})
 }
 function startCabin(w,kind,ship,lock){
  const c=w.crew,leg=surfaceLeg(w,ship,lock,kind!=='arrival')
  c.transfer={kind,left:0,blocked:!leg,...leg}
+ if(leg?.bridge)Object.assign(w.port.bridge,{open:true,extension:0})
  if(leg&&kind==='return')for(const p of c.people)p.room=0
  if(!leg)record(w,'crewBlocked',String(lock),'route')
 }
@@ -275,6 +289,9 @@ function crossHatch(w,j){
 }
 function finishCabin(w,j){
  const c=w.crew
+ if(j.bridge&&w.port.bridge.open){
+  w.port.bridge.open=false;w.port.bridge.cycles++
+ }
  if(j.kind==='arrival'){
   const h=room(w,c.flight.lock)
   if(!viable(h)||h.outer||h.motor||c.eva){

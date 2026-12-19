@@ -7,8 +7,8 @@ const groups={
  link:['flare','flareEnd','linkDown','linkUp','localDown','localUp','commandFailed'],
  maintenance:['maintained','maintenanceBlocked','maintenanceCancelled'],
  down:['down'],broken:['broken'],tilt:['tilt','slip'],power:['power'],
- blocked:['stalled','blocked','emptyPack','portDamage'],rail:['rail','jam'],arrival:['arrival','hosted'],impact:['impact'],dusk:['dusk'],dawn:['dawn'],
- process:['metalDone','steelSold','newbot','paved','portReady','connected','fuelled','departed','unplugged','joined','installed','sintered','refined','extracted','salvage','graded','pickup','unload']
+ blocked:['stalled','blocked','emptyPack','portDamage'],rail:['rail','jam'],arrival:['arrival','hosted','netReady'],impact:['impact'],dusk:['dusk'],dawn:['dawn'],
+ process:['driverReady','bucketHome','driverCaught','metalDone','steelSold','newbot','paved','portReady','connected','fuelled','departed','unplugged','joined','installed','sintered','refined','extracted','salvage','graded','pickup','unload']
 }
 export function stopReason(events,off){
  for(const group in groups)if(!off[group]){

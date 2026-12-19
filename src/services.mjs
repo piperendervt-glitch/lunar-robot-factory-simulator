@@ -9,6 +9,10 @@ import {metalMass} from './metallurgy.mjs'
 import {ROVER} from './power.mjs'
 import {location,apronAt,apronIndex,siteBlocked,bermBlocked,bermArm,embankment,BERM_LOADS} from './apron.mjs'
 import {townOccupied} from './town-space.mjs'
+import {portLoads,portInterval,portTick,hydroPump,productFlow} from './port-plant.mjs'
+import {registerSlot} from './port-traffic.mjs'
+import {startPlume,supplyDust} from './deposition.mjs'
+import {terminalArm,terminalPayout} from './terminal-work.mjs'
 
 export const SERVICE={
  x:3.8,y:-13.5,tier:'small',tile:1.2,paving:180,length:25,
@@ -42,7 +46,7 @@ export function tileCentre(p,i){
 }
 const near=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 const atRamp=ship=>({x:ship.x,y:ship.y+3.45})
-const smallPod=w=>w.landers.find(l=>!l.crew&&l.tier==='small'&&!Object.values(l.items).some(Boolean)&&
+const smallPod=w=>w.landers.find(l=>!l.crew&&!l.hydro&&l.tier==='small'&&!Object.values(l.items).some(Boolean)&&
  near(dock,atRamp(l))<=SERVICE.length-3&&!w.rovers.some(r=>r.ramp?.index===w.landers.indexOf(l)))
 export const reuseShip=w=>w.port?.own&&w.landers.find(l=>l.x===w.port.own.x&&l.y===w.port.own.y)
 export const portReserved=w=>!!(w.port?.paved||w.port?.guest?.crew||['pave','lay'].includes(w.port?.work?.kind)||w.port?.ready)
@@ -103,7 +107,7 @@ export function serviceQuote(w,kind){
  if(kind==='fly')return p.own?.ready&&!p.receiver&&!p.work?'':'notReady'
  if(kind==='recall')return ['connect','reuse'].includes(p.work?.kind)?'':'notReady'
  if(kind==='pause')return p.pumping?'':'notReady'
- if(kind==='resume')return p.receiver!=='own'||p.own.ready||p.pumping?'notReady':w.oxygen>0?'':'lox'
+ if(kind==='resume')return p.receiver!=='own'||p.own.ready||p.pumping?'notReady':(hydroPump(p)?productFlow(p.cryo):w.oxygen)>0?'':'lox'
  if(kind==='depart'){
   if(!landedGuest(w)||g.oxygen<SERVICE.sale)return 'notReady'
   if(g.connected||p.work)return 'busy'
@@ -159,6 +163,7 @@ export function startService(w,kind,send,event){
   const detector=15,trip=roundTrip(0,SUPPLY[p.tier].dry+detector)
   p.guest={x:p.x,y:p.y,tier:p.tier,left:SUPPLY[p.tier].flight,items:{},oxygen:0,connected:false,
    detector,methane:trip.methane,reserve:trip.oxygen-SERVICE.sale}
+  registerSlot(w,p.guest,'guest')
  }else if(kind==='sell'||kind==='resume')p.pumping=true
  else if(kind==='pause')p.pumping=false
  else if(kind==='fly')p.reuse=!p.reuse
@@ -171,6 +176,7 @@ export function startService(w,kind,send,event){
  }
  else if(kind==='depart'){
   p.guest.departure=w.t
+  registerSlot(w,p.guest,'departure')
   event(w,'departed')
  }else{
   const ship=kind==='reuse'?smallPod(w):kind==='disconnect'&&p.receiver==='own'?p.own:p.guest
@@ -192,6 +198,7 @@ export function startService(w,kind,send,event){
 const localReel=p=>metalMass.cable*(1-(3+(p.line.at(-1).length||0))/100)
 export function payOut(w,r){
  const p=w.port,a=p?.line
+ if(r.service==='terminal')return terminalPayout(w,r)
  if(!a||p.receiver||!r.service||!r.goal||r.service==='steel')return
  if(r.service==='disconnect'){
   // The spring reel takes up slack as the arm returns the plug.
@@ -209,6 +216,7 @@ export function payOut(w,r){
 }
 export function serviceArm(w,r,seconds,send,event){
  const p=w.port,j=p.work,kind=j.kind
+ if(kind==='terminal')return terminalArm(w,r,seconds,send,event)
  const apron=j.index==null?p:w.aprons[j.index],lay=kind==='lay'||kind==='freightLay'
  if(r.stalled)return
  const finish=key=>{
@@ -254,7 +262,7 @@ export function serviceArm(w,r,seconds,send,event){
     // New sheets overlay the damaged apron. Buried fragments have no
     // resale, reclamation or further contribution to in-service mass.
     apron.buried=(apron.buried||0)+SERVICE.paving
-    apron.paved=false;apron.localKg=0;apron.tiles=0
+    apron.paved=false;apron.sealed=false;apron.localKg=0;apron.tiles=0
    }
    j.ground=w.terrain.impacts?.length||0
    go(tileCentre(apron,0))
@@ -271,6 +279,7 @@ export function serviceArm(w,r,seconds,send,event){
   apron.localKg=apron.local*apron.tiles/9
   if(apron.tiles<9)return go(tileCentre(apron,apron.tiles))
   apron.paved=true
+  if(apron.steelDeck){apron.sealed=true;delete apron.steelDeck}
   if((w.terrain.impacts?.length||0)===j.ground)apron.damage=false
   home()
  }else if(kind==='steel'){
@@ -293,7 +302,7 @@ export function serviceArm(w,r,seconds,send,event){
  }else{
   p.receiver=kind==='reuse'?'own':'guest'
   if(kind==='reuse'){
-   w.equipment.methane--;w.fixedRev=-1;p.empty++;ship.methane=0
+   if(!ship.hydro){w.equipment.methane--;w.fixedRev=-1;p.empty++;ship.methane=0}
    p.pumping=true
   }else{
    if(p.localLine)p.lineReserve=r.load
@@ -310,12 +319,13 @@ export function lineLoss(p){
 }
 export function serviceLoads(w,sun,load){
  const p=w.port,g=p?.guest
+ portLoads(w,sun,load)
  if(g?.connected&&!p.damage){
   const active=w.t<g.arrived+SERVICE.duration
   load('guestPower','guestPower',active?SERVICE.power+lineLoss(p):0)
   load('guestHeat','guestHeat',active&&!sun.vis?SERVICE.heat:0)
  }
- if(p?.receiver)load('guestPump','guestPump',p.pumping&&w.oxygen>0?SERVICE.pump:0)
+ if(p?.receiver)load('guestPump','guestPump',p.pumping&&(hydroPump(p)?productFlow(p.cryo):w.oxygen)>0?SERVICE.pump:0)
 }
 export const guestMotion=w=>!!(w.port?.guest&&(w.port.guest.left>0&&w.port.guest.left<=7||w.port.guest.departure))
 const power=(rates,id)=>{
@@ -324,6 +334,7 @@ const power=(rates,id)=>{
 }
 export function serviceInterval(w,s,until){
  const p=w.port,g=p.guest
+ portInterval(w,s,until,SERVICE)
  if(!g&&!p.pumping&&p.work?.phase!=='print')return
  // Copy the origin of the meter so partial display ticks and reloads
  // cannot repeat a payment or empty the tank twice.
@@ -331,7 +342,7 @@ export function serviceInterval(w,s,until){
  if(p.work?.phase==='print'&&s.rates.print)until(p.work.joules/(1000*s.rates.print))
  if(g?.left>7)until(g.left-7)
  if(g?.arrived&&g.arrived+SERVICE.duration>w.t)until(g.arrived+SERVICE.duration-w.t)
- if(p.pumping){
+ if(p.pumping&&!hydroPump(p)){
   const rate=SERVICE.flow*power(s.rates,'guestPump')/SERVICE.pump
   if(rate)until(Math.min(w.oxygen,p.receiver==='own'?roundTrip().oxygen-p.own.oxygen:SERVICE.sale-g.oxygen)/rate)
  }
@@ -343,7 +354,8 @@ export function serviceMeter(seconds,kw,heat,mbps,night,fees){
  const earned=kwh*fees.perKwh+gb*fees.perGb+days*fees.perDay
  return {kwh,heat:heated,gb,days,earned}
 }
-export function serviceTick(w,s,dt,end,event){
+export function serviceTick(w,s,dt,end,event,pose){
+ portTick(w,s,dt,end,event,pose)
  const a=s.port
  if(!a)return
  const p=w.port,g=p.guest,r=s.rates,fees=w.economy.service
@@ -359,9 +371,11 @@ export function serviceTick(w,s,dt,end,event){
  if(g?.departure){
   if(w.t-g.departure>=7)p.guest=null
  }else if(g?.left){
+  if(g.left<3&&pose&&SUPPLY[g.tier])supplyDust({...w,order:g},pose(w),a.guest.left,dt)
   g.left=Math.max(0,Math.round((a.guest.left-dt)*30))/30
   if(!g.left){
    g.arrived=w.t
+   if(SUPPLY[g.tier])startPlume(w,g)
    if(!g.crew){
     p.visits++
     if(!p.damage)pay(fees.landing*(w.crew?.trust??1))
@@ -376,7 +390,7 @@ export function serviceTick(w,s,dt,end,event){
   p.shortfall=a.shortfall+(q.days?0:dt)
   pay(q.earned*(w.crew?.trust??1))
  }
- if(a.pumping){
+ if(a.pumping&&!hydroPump(p)){
   const own=a.receiver==='own',limit=own?roundTrip().oxygen:SERVICE.sale
   const old=(own?a.own:a.guest).oxygen,to=own?p.own:g
   const kg=Math.max(0,Math.min(limit-old,w.oxygen,dt*SERVICE.flow*power(r,'guestPump')/SERVICE.pump))

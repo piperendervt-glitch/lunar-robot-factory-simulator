@@ -120,6 +120,7 @@ function gridPanel(D){
   (result||'<p>'+D('Choose two axes. Other values stay at the slider settings.','横軸と縦軸の組を選び、残りの2項目はスライダーの値に固定します。')+'</p>')+'</div></div>'
 }
 
+import {yearlyKg} from './driver.mjs'
 function challenge(w,D,preview){
  const q=w.trial,off=nuclear(w),busy=q&&!q.done
  return '<div class="winterSplit"><div><h3>'+D('01　Winter without a reactor','01　原子炉なしで冬を越す')+'</h3>'+
@@ -140,7 +141,11 @@ function challenge(w,D,preview){
    w.realism.remote&&w.equipment.reactor?btn('jump:fission',D('Reactor','原子炉')):off||w.onboardOff?btn('off',off?D('Shut down','船内炉停止'):D('Restart','再起動')):'',
    q?btn('tab:records',D('Records','記録')):''))+
   (q?.done?'<p>'+D('Export before starting another run.','次の計測を始める前に記録を書き出してください。')+'</p>':'')+
-  '<hr><b>'+D('Future challenges · locked','今後の候補・未開放')+'</b><p>02　'+D('Assembly with a 2.6 s prediction horizon','通信遅れの中での組立（2.6 秒先の予測）')+'<br>03　'+D('Reduce factory doubling time','工場の倍加時間の短縮')+'</p></div></div>'
+  '<hr><h3>'+D('02　Mass driver · export 1,000 t in a year','02　マスドライバーで 1 年に 1,000 t を月の外へ出す')+'</h3>'+
+  '<p>'+D('Escape payload in the last 365 days','直近365日間に脱出軌道へ射出した正味貨物')+'　'+num(yearlyKg(w)/1000,3)+' t　'+
+  D('Best','最高')+' '+num((w.driver?.best||0)/1000,3)+' t '+(w.driver?.best>=1e6?'✓':'')+'</p>'+
+  (preview?'':btn('jump:driver',D('Launch plan','射出計画')))+
+  '<hr><b>'+D('Future challenges · locked','今後の候補・未開放')+'</b><p>03　'+D('Assembly with a 2.6 s prediction horizon','通信遅れの中での組立（2.6 秒先の予測）')+'<br>04　'+D('Reduce factory doubling time','工場の倍加時間の短縮')+'</p></div></div>'
 }
 function compare(D){
  if(!variants.length)return ''

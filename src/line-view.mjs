@@ -4,8 +4,9 @@ import {pack} from './assemblies.mjs'
 import {box as B,cyl as C,rod as R,group,along,withDetail} from './mesh.mjs'
 import {SENSOR} from './exposure.mjs'
 import {dock} from './realism.mjs'
-import {loadHeap} from './hardware.mjs'
+import {loadHeap,cargo} from './hardware.mjs'
 import {routeAt,inkFor,laidRoute} from './line-chart.mjs'
+import {installed} from './driver-chart.mjs'
 import {car,wheel,railHeight,pipeJoint,ropeMast,gridMast,gridEnd,sleeper} from './line-hardware.mjs'
 import {solarShader} from './shadows.mjs'
 
@@ -60,7 +61,13 @@ export function stationLines(scene){
  const guide=routeGuide(scene,1),cache=new Map()
  return frame=>{
   guide(frame?.linePreview)
-  const lines=frame?.report?.lines
+   const d=frame?.report?.driver,n=installed(d)
+   const lines=frame?.report?.lines?.slice()
+   if(n&&lines){
+    const theta=d.az*Math.PI/180,l=n*Math.cos(d.pitch*Math.PI/180)
+    lines.push({kind:'driver',id:'driver',built:n,points:[{x:d.x,y:d.y,s:0},
+     {x:d.x+l*Math.sin(theta),y:d.y+l*Math.cos(theta),s:n}]})
+   }
   for(const [id,m] of cache)if(!lines?.some(l=>l.id===id&&l.built)){
    remove(m);m.material.dispose()
    cache.delete(id)
@@ -70,7 +77,7 @@ export function stationLines(scene){
    const points=laidRoute(l)
    let mesh=cache.get(l.id)
    if(!mesh){
-    mesh=tag(new T.Mesh(new T.BufferGeometry(),new T.MeshBasicMaterial({toneMapped:false})),'line',l.id)
+    mesh=tag(new T.Mesh(new T.BufferGeometry(),new T.MeshBasicMaterial({toneMapped:false})),l.kind==='driver'?'driver':'line',l.id)
     cache.set(l.id,mesh)
     scene.add(mesh)
    }
@@ -81,7 +88,7 @@ export function stationLines(scene){
    mesh.geometry=pack(()=>{
     for(let i=1;i<points.length;i++){
      const a=points[i-1],b=points[i]
-     beam([a.x,a.y,.04],[b.x,b.y,.04],l.kind==='road'?1.6:.12,.08,'ffffff')
+     beam([a.x,a.y,.04],[b.x,b.y,.04],l.kind==='road'?1.6:l.kind==='driver'?1:.12,.08,'ffffff')
     }
    })
    mesh.userData.path=key
@@ -377,6 +384,7 @@ function rig(parent,metal,soil,rope){
  }
  add(withDetail(()=>pack(()=>car(rope))))
  const bins=add(withDetail(()=>pack(loadHeap)),soil)
+ let parcel
  const axles=[]
  if(!rope)for(const d of sides){
   const axle=add(withDetail(()=>pack(wheel)))
@@ -384,7 +392,13 @@ function rig(parent,metal,soil,rope){
   axles.push(axle)
  }
  return {root,update(l,c){
-  bins.visible=c.load>0
+  bins.visible=c.load>0&&!c.freight
+  if(c.freight&&!parcel){
+   parcel=add(withDetail(()=>pack(cargo)))
+   parcel.position.z=.255
+   parcel.scale.set(1.3,1.3,2.03)
+  }
+  if(parcel)parcel.visible=!!c.freight
   bins.scale.set(1.43,1.11,clamp(c.load/100)*1.48)
   bins.position.z=.255
   if(rope){

@@ -13,6 +13,7 @@ import {industryLoads,industryRates} from './industry.mjs'
 import {serviceLoads} from './services.mjs'
 import {reactorOutput,survival,CABLE,wire} from './reactor.mjs'
 import {winterRates,defaultAssumptions} from './winter-plant.mjs'
+import {driverLoads} from './driver-load.mjs'
 import {lineLoads} from './logistics.mjs'
 import {gridRates} from './line-grid.mjs'
 import {habitatLoad} from './habitat.mjs'
@@ -261,6 +262,7 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
  }
  if(industry.rack&&!operational(w,'rack'))industry.rack.kw=0
  serviceLoads(w,sun,load)
+ if(w.driver)driverLoads(w,load)
  if(e.sieve)load('sieve','sieve',w.raw>0&&operational(w,'sieve')?PLANT.sieve:0)
  if(e.science)load('science','science',.05)
  const builder=w.jobs[0],moving=builder?.p>=1

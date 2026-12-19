@@ -6,7 +6,9 @@ import {SERVICE} from './services.mjs'
 import {channelMbps,DIRECT_MBPS} from './radio.mjs'
 import {videoAllocation} from './remote-clock.mjs'
 
-export const E_EXTRACT=6e6,E_ICE=25e6,E_MELT=5e6,TANK_O2=250,TANK_H2=5
+import {E_ICE,E_MELT,cryoMass} from './cryo-physics.mjs'
+export {E_ICE,E_MELT,cryoMass}
+export const E_EXTRACT=6e6,TANK_O2=250,TANK_H2=5
 export const EXTRACT_KW=4,RACK_KW=4
 export const oxygenCapacity=w=>w.equipment.tank?TANK_O2+(w.metal?.installed.shell?50:0):0
 const RADIO_KW=.1,LOCAL_KW=1,DATA_PER_KW=2.5
@@ -63,12 +65,6 @@ export function industryRates(w,base,circuits,cool){
   extractor:extractor?extractor.kw*Math.min(extractor.fraction,base.fraction):0,input}
 }
 
-// Solve dM/dt = rate − kM for a uniform incoming stream over the sample.
-// expm1 avoids subtracting nearly equal masses at 30 Hz.
-export function cryoMass(initial,incoming,dt,dailyLoss){
- const x=dt*Math.log1p(-dailyLoss)/86400
- return x?initial*Math.exp(x)+incoming*Math.expm1(x)/x:initial+incoming
-}
 export function tankInterval(w,s){
  s.oxygen=w.oxygen;s.boiled=w.boiled
  s.hydrogen=w.hydrogen;s.hydrogenBoiled=w.hydrogenBoiled

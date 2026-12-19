@@ -12,6 +12,8 @@ import {scheduleMaintenance,cancelMaintenance,dispatchMaintenance,maintenanceInt
  unloadTools,towResistance,pullTow} from './maintenance.mjs'
 import {configure} from './power.mjs'
 import {chipState,receiveChip,stockStep} from './chip-store.mjs'
+import {driverCommand,driverInterval,driverStep} from './driver.mjs'
+import {spaceportCommand,spaceportMass,railPickup,dispatchFlights,registerSlot} from './spaceport.mjs'
 import {townBlocked} from './town-space.mjs'
 import {buildingInterference,deckGround,onDeck} from './building-space.mjs'
 import {townArm,startTown,saveBlueprint} from './town.mjs'
@@ -72,7 +74,7 @@ export const cell=(w,id)=>w.cells.find(c=>c.id===id)
 export const count=(w,k)=>w.cells.filter(c=>c.k===k).length
 const site=(w,x,y)=>({x,y,id:w.uid++,m:PLANT.site})
 const starter=()=>({x:0,y:0,z:1.18,h:1,id:0,k:'',cost:0,feet:0})
-export const SAVE_VERSION=26
+export const SAVE_VERSION=27
 export function init({tier,items,seed=GEO_SEED,realism:settings}=presets.standard){
  const flags=realism(settings?.preset,settings)
  const q=firstQuote(tier,items,flags)
@@ -123,12 +125,20 @@ export function restorePower(w){
   w.accounts.adjusted=false
  }
  if(w.v===25){
-  w.v=SAVE_VERSION
+  w.v=26
   w.crew=newCrew()
   w.economy.contracts={...economy(w.realism).contracts,...w.economy.contracts}
   for(const b of [w.downlink?.report,...w.downlink?.queue.map(p=>p.body)||[]])if(b){
    b.crew=newCrew()
    b.economy.contracts={...w.economy.contracts}
+  }
+ }
+ if(w.v===26){
+  w.v=SAVE_VERSION
+  const defaults=economy(w.realism)
+  for(const b of [w,w.downlink?.report,...w.downlink?.queue.map(p=>p.body)||[]])if(b){
+   for(const k of ['prices','contracts','service'])b.economy[k]={...defaults[k],...b.economy[k]}
+   for(const k of Object.keys(fittings)){b.equipment[k]??=0;b.plan.items[k]??=0}
   }
  }
  w.water??=0
@@ -233,7 +243,7 @@ function weights(w,extra){
  const initial=w.plan.items
  // Keep imported feed and cores on the hull only up to pickup. Local
  // soil and reclaimed print stock are stored on the ground at the dock.
- let cargoMass=w.plan.landed-initial.rover*ROVER.mass+w.water+w.oxygen+w.hydrogen+winterMass(w)+
+ let cargoMass=w.plan.landed-initial.rover*ROVER.mass+w.water+w.oxygen+w.hydrogen+winterMass(w)+spaceportMass(w)+
   (w.habNitrogen||0)+(w.habCans||0)*10+(w.habWater||0)+(w.habJugs||0)*2+
   w.packedFeed-initial.feed+(w.cores-initial.core)*freight.core.mass+(w.ties-initial.tie)*TIE.mass+
   w.spares-w.equipment.parts*freight.parts.mass-initial.spares*freight.spares.mass
@@ -686,7 +696,7 @@ export function order(w,tier,items,point=null){
  const q=shippingQuote(w,tier,items,point)
  if(q.err)return q.err
  const reused=q.discount&&reuseShip(w)
- const site=reused?{x:reused.x,y:reused.y,tier,departure:w.t}:selectSite(w,tier)
+ const site=reused?{x:reused.x,y:reused.y,tier,departure:w.t,hydro:!!w.port.own?.hydro,exportCargo:w.port.own?.exportCargo||null}:selectSite(w,tier)
  if(!site)return 'site'
  if(reused){
   // This very vehicle departs empty and returns to its own reserved site.
@@ -699,6 +709,7 @@ export function order(w,tier,items,point=null){
  }
  w.span=null;w.credits=q.remaining;w.accounts.freight+=q.total
  w.order={...site,items:{...items},left:flights[tier].flight}
+ registerSlot(w,w.order)
  if(w.realism.failures)registerFlight(w,q.total)
  if(q.stage)w.order.stage={...q.stage,t:(Math.round(w.t*30)+Math.ceil(q.stage.time*30))/30}
  return ''
@@ -954,6 +965,7 @@ function dispatchFreight(w){
    continue
   }
   if(w.freightRoute?.mode==='hold')continue
+  if(railPickup(w,l))continue
   const goal={...pickup(l),id:-4,index}
   for(const [i,r] of w.rovers.entries()){
    if(r.remote||r.service||r.serviced||r.recharging||r.hold||r.ramp||r.loading||r.installing||r.load||r.goal||r.dig||r.grade||r.stalled||
@@ -1710,7 +1722,7 @@ function mechanics(w){
   }
  }
  w.fixedRev=shifted?-1:w.rev
- w.fixedCryo=w.water+w.oxygen+w.hydrogen+winterMass(w)
+ w.fixedCryo=w.water+w.oxygen+w.hydrogen+winterMass(w)+spaceportMass(w)
  w.fixedMetal=metalPayload(w.metal)
  if(w.realism.structure){w.fixedTemp=w.temp;w.fixedSkin=skinTemperature(w)}
  w.fixedGround=w.terrain.rev;w.fixedTracks=(w.terrain.footRev||0)
@@ -1823,6 +1835,7 @@ function interval(w,start,fast,forecast=false){
  const s={start,temp:w.temp,slope,pulse:w.pulse,fast}
  tankInterval(w,s)
  const until=seconds=>{ticks=Math.min(ticks,Math.max(1,Math.ceil(seconds*30-1e-7)))}
+ if(w.tip&&!forecast&&w.driver)driverInterval(w,s,until)
  if(w.tip&&!forecast&&w.crew?.people.length){
   s.rates={habitat:0,loads:[{id:'base',fraction:0}]}
   s.credits=w.credits;s.water=w.water
@@ -1845,6 +1858,7 @@ function interval(w,start,fast,forecast=false){
   gridInterval(w,s,until)
   if(!forecast&&w.lines?.length)lineInterval(w,s,until)
   if(!forecast)lineFurnace(w,s,until)
+  if(!forecast&&w.driver)driverInterval(w,s,until)
   if(!forecast){
    habitatInterval(w,s,until)
    residentInterval(w,s,until)
@@ -1916,7 +1930,7 @@ function plant(w,s,dt,end){
  gridStep(w,s,dt,end)
  sinterLine(w,s,dt,end)
  lineStep(w,s,dt,end)
- if(end&&abs(w.water+w.oxygen+w.hydrogen+winterMass(w)-(w.fixedCryo||0))>=1)w.fixedRev=-1
+ if(end&&abs(w.water+w.oxygen+w.hydrogen+winterMass(w)+spaceportMass(w)-(w.fixedCryo||0))>=1)w.fixedRev=-1
  if(end&&w.realism.structure&&w.cells.length>1&&
   (abs(w.temp-w.fixedTemp)>=1||abs(skinTemperature(w)-w.fixedSkin)>=1))w.fixedRev=-1
  const b=w.jobs.find(j=>j.p<1)
@@ -1960,7 +1974,7 @@ function integrate(w,s,tick,keys){
  // Only snap nearly complete work at a model boundary. A partial frame
  // ending one tick earlier must not activate the carriage.
  plant(w,s,dt,tick===s.end)
- serviceTick(w,s,dt,tick===s.end,event)
+ serviceTick(w,s,dt,tick===s.end,event,pose)
  habitatStep(w,s,dt,tick===s.end)
  reactorTick(w,s,dt)
  machineTick(w,s,dt,tick===s.end)
@@ -2006,6 +2020,11 @@ function integrate(w,s,tick,keys){
 
 function commission(w){
  const m=w.metal,b=m.ready
+ if(w.driver?.reserve&&!w.driver.robot){
+  w.driver.robot=b;w.driver.reserve=false;m.ready=null;w.fixedRev=-1
+  event(w,'installed')
+  return
+ }
  if(b.id==='lRover'){
   if(!bayFree(w))return
   w.rovers.push({...rover(w,BAY.x,BAY.y,PLANT.hoist),local:b.local,machine:b})
@@ -2034,6 +2053,7 @@ export function advanceTicks(w,ticks,controls=[0,0],stop){
  while(used<ticks){
   const keys=w.radio&&!w.tip&&!localDesk(w)?radioSteer(w,controls):controls
   if(!w.tip&&w.maintenance)dispatchMaintenance(w)
+  if(!w.tip&&w.port?.timetable)dispatchFlights(w,order)
   if(!w.tip&&w.landers.length)dispatchFreight(w)
   let fast=moving(w,keys)
   let s=w.span
@@ -2058,6 +2078,7 @@ export function advanceTicks(w,ticks,controls=[0,0],stop){
   if(w.plumes?.length)advancePlumes(w,pose(w))
   if(w.order?.stage||w.impacts.length)impactStep(w,tick,s.rates)
   if(s.crew)residentStep(w,s,(tick-s.start)/30,tick===s.end)
+  if(s.driver)driverStep(w,s,(tick-s.start)/30,tick===s.end,event)
   if(!w.tip)account(w,s,tick,daylight)
   if(w.trial)trialTick(w,s,tick)
   s.at=tick;w.span=tick<s.end?s:null
@@ -2117,6 +2138,8 @@ export function executeCommand(w,{cmd,args,rover}){
   case 'reactor':return reactor(w,...args)
   case 'winter':return winterCommand(w,...args)
   case 'tower':return startTower(w,a,sendService)
+  case 'spaceport':return spaceportCommand(w,a,b,sendService,event)
+  case 'driver':return driverCommand(w,a,b,sendService)
   case 'line':return startLine(w,a,b,c,sendService)
   case 'town':return startTown(w,a,sendService)
   case 'blueprint':return saveBlueprint(w,a)

@@ -1,7 +1,7 @@
 // Read-only geometry for the surface camera and two schematic views.
 // A station only reports surveyed plan coordinates, never the height field.
 export const inkFor=line=>line.fault?'#ff8068':({
- road:'#c3b7a3',rail:'#ffb45e',rope:'#f39fd4',pipe:'#65d8ff',grid:'#e4eb76'
+ road:'#c3b7a3',rail:'#ffb45e',rope:'#f39fd4',pipe:'#65d8ff',grid:'#e4eb76',driver:'#ffd071'
 })[line.kind]
 
 export function planPoints(points){

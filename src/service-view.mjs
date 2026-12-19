@@ -42,7 +42,7 @@ function supplyAprons(scene){
    mesh.visible=land&&!!p?.tiles
    if(!mesh.visible)continue
    tiles.value=p.tiles
-   mesh.material.color.setHex(p.damage?0x525359:0xacb6bd)
+   mesh.material.color.setHex(p.damage?0x525359:p.sealed?0xc3dadd:0xacb6bd)
    if(a.pad===p&&a.rev===w.terrain.rev)continue
    mesh.position.set(p.x,p.y,0)
    a.pad=p;a.rev=w.terrain.rev

@@ -22,16 +22,17 @@ export const fastReach=(v=EJECTA.speed,a=EJECTA.slope)=>2*v*v*a/MOON.g
 export function scour(w,l){
  const pads=[w.port,...(w.aprons||[])].filter(p=>p?.tiles&&!p.damage)
  if(!pads.length)return 1
- let covered=0
+ let loose=0
  const r=supplyRing(SUPPLY[l.tier].scale)
  for(let i=0;i<48;i++){
   const angle=i*Math.PI/24,x=l.x+r*Math.cos(angle),y=l.y+r*Math.sin(angle)
-  if(pads.some(p=>{
+  const pad=pads.find(p=>{
    const u=Math.floor((x-p.x)/1.2+1.5),v=Math.floor((y-p.y)/1.2+1.5)
    return u>=0&&v>=0&&u<3&&v<3&&3*v+(v===1?2-u:u)<p.tiles
-  }))covered++
+  })
+  loose+=!pad?1:pad.sealed?0:EJECTA.loose
  }
- return 1-(1-EJECTA.loose)*covered/48
+ return loose/48
 }
 
 // Minimum launch slope to clear every intervening terrain sample.
@@ -41,6 +42,14 @@ export function screenSlope(w,origin,ux,uy,d,v){
  let low=0
  for(let s=.2;s<d;s+=s<12?.1:s<50?.5:2){
   low=Math.max(low,(ground(x+ux*s,y+uy*s,w)-z)/s+MOON.g*s/(2*v*v))
+ }
+ // A 2 m steel-faced crest acts only on rays crossing its actual plane.
+ for(const a of w?.aprons||[])if(a.wall&&!a.damage){
+  const b=a.wall,den=ux*b.u+uy*b.v
+  if(Math.abs(den)<1e-10)continue
+  const s=((b.x-x)*b.u+(b.y-y)*b.v)/den
+  if(s>0&&s<d&&Math.abs((x+ux*s-b.x)*b.v-(y+uy*s-b.y)*b.u)<=1)
+   low=Math.max(low,(ground(b.x,b.y,w)+.6-z)/s+MOON.g*s/(2*v*v))
  }
  return low
 }
@@ -66,6 +75,11 @@ const impulse=(w,l)=>({
 export function startPlume(w,l){
  slowScreens.delete(l)
  const q=impulse(w,l)
+ if(l.hydro)w.port.hydroReused=(w.port.hydroReused||0)+1
+ if(!q.kg){
+  w.port.cleanLandings=(w.port.cleanLandings||0)+1
+  return
+ }
  ;(w.plumes??=[]).push(q)
  // Record the source debit even though diffuse returns do not make
  // a new surveyable stock. The depth stencil is common to excavation.

@@ -9,6 +9,7 @@ import {ground} from './terrain.mjs'
 import {stagePlan} from './impact.mjs'
 import {portReserved,reusePlan,reuseShip} from './services.mjs'
 import {launchCost} from './economy.mjs'
+import {hydroPlan,hydroKit} from './port-physics.mjs'
 import {FIELD_SOUTH,inLandingField,freightField} from './apron.mjs'
 export {FIELD_SOUTH,inLandingField,freightField}
 
@@ -82,17 +83,19 @@ export function fittingSlots(w,key){
  const pending=ship=>ship.items[key]||0
  const connected=key==='methane'&&w.port?.own?.methane!=null&&!w.port.own.ready
  return fittings[key].max-w.equipment[key]-(w.unpacked[key]||0)-Number(connected)-Number(key==='builder'&&w.metal?.job?.id==='lBuilder')-
-  w.landers.reduce((n,l)=>n+pending(l),0)-w.rovers.reduce((n,r)=>n+(r.freight?.[key]||0),0)
+  w.landers.reduce((n,l)=>n+pending(l),0)-w.rovers.reduce((n,r)=>n+(r.freight?.[key]||0),0)-
+  (w.port?.extra?.items[key]||0)-(w.lines||[]).reduce((sum,l)=>sum+(l.carts||[]).reduce((a,c)=>a+(c.freight?.[key]||0),0),0)
 }
 export function shippingQuote(w,tier,items,point=null){
  const f=Object.hasOwn(flights,tier)&&flights[tier]
  const stage=f?stagePlan(tier,point):null
  const {mass,volume,goods,valid}=packing(items,w.economy)
  const ship=tier==='small'&&w.port?.reuse&&w.port.own?.ready&&reuseShip(w)
- const discount=ship?reusePlan(mass,w.economy).discount:0
+ const hydro=ship&&w.port.own.hydro
+ const discount=ship?(hydro?hydroPlan:reusePlan)(mass,w.economy).discount:0
  const total=goods+(f?launchCost(f,w.economy):0)-discount,remaining=w.credits-total
  const err=!valid||!f?'invalid':w.tip?'down':w.order?'busy':!w.free?'lock':!mass?'empty':
-  mass>f.cargo?'mass':volume>f.volume?'volume':(items.rover||0)>roverSlots(w)?'slots':
+  mass+(hydro?hydroKit:0)>f.cargo?'mass':volume>f.volume?'volume':(items.rover||0)>roverSlots(w)?'slots':
   items.mre&&[...w.cells,...w.jobs.map(j=>j.dest)].some(c=>c&&c.x>=-11&&c.x<=-10&&c.y===-1&&c.z-c.h<3.1)?'mounts':
   Object.keys(fittings).some(k=>items[k]&&items[k]>fittingSlots(w,k))?'mounts':stage?.err|| (remaining<0?'fund':'')
  return {mass,volume,goods,discount,total,remaining,err,stage}
@@ -100,13 +103,13 @@ export function shippingQuote(w,tier,items,point=null){
 
 // Pack intact kits first and fill the remaining bin with feed. Collectors
 // drive themselves out, so they never count against another vehicle's bin.
-export function freightBatch(stock){
+export function freightBatch(stock,limit=ROVER.cap){
  const items={}
  let mass=0,units=0
  for(const key of ['core','film','mirror',...Object.keys(fittings),'spares','tie','feed']){
   if(!stock[key])continue
   const item=freight[key],parts=item.crates||1
-  const n=Math.min(stock[key],Math.floor((ROVER.cap-mass)*parts/item.mass)/parts,
+  const n=Math.min(stock[key],Math.floor((limit-mass)*parts/item.mass)/parts,
    Math.floor((.25*SOIL.rho-units)*parts/space(item))/parts)
   if(n){items[key]=n;mass+=item.mass*n;units+=space(item)*n}
  }
@@ -151,6 +154,8 @@ export function landingSite(w,tier,reachable){
   if(w.winter?.towers.some(t=>Math.hypot(x-t.x,y-t.y)<r+2.5))continue
   if(w.cells.some(c=>tooClose(l,c))||w.jobs.some(j=>j.dest&&tooClose(l,j.dest)))continue
   if(w.landers.some(a=>Math.hypot(x-a.x,y-a.y)<r+footprint(a.tier)+1.5))continue
+  const extra=w.port?.extra
+  if(extra&&Math.hypot(x-extra.x,y-extra.y)<r+footprint(extra.tier)+1.5)continue
   const z=ground(x,y,w)
   if([[r,0],[-r,0],[0,r],[0,-r]].some(([dx,dy])=>Math.abs(ground(x+dx,y+dy,w)-z)>.2*r))continue
   const p=pickup(l)

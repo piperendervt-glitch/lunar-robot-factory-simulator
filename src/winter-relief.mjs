@@ -68,6 +68,7 @@ export function distantRelief(terrain){
    const geometry=build(x,y)
    if(!mesh){
     mesh=new T.Mesh(geometry,terrain.material)
+    mesh.customDepthMaterial=terrain.customDepthMaterial
     mesh.castShadow=mesh.receiveShadow=true
     terrain.add(mesh)
    }else{

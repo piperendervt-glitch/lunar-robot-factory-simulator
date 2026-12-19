@@ -91,7 +91,7 @@ export function residentView(scene,paint){
   let n=0
   if(c?.enabled){
    const j=c.transfer
-   if(j?.path&&ground)place(n++,'cabin',cabin,j.x,j.y,ground(j.x,j.y),0)
+   if(j?.path&&!j.bridge&&ground)place(n++,'cabin',cabin,j.x,j.y,ground(j.x,j.y),0)
    const index=new Map()
    for(const p of c.people){
     if(p.health==='dead')continue

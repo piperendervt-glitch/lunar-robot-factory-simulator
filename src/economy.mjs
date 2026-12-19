@@ -19,7 +19,8 @@ const contracts={sieve:35,frame:45,robot:125,pad:65,oxygen:60,night:80,survey:18
  sense:30,trip:35,align:65,regulate:55,coldDrive:110,
  road:75,iceLine:145,waterLine:100,gridLink:160,autoTon:200,
  hangar:95,stockpile:125,airtight:160,town:185,ready:225,
- firstCrew:240,safeMonth:360,sheltered:260,suitService:320,rotation:1200}
+ firstCrew:240,safeMonth:360,sheltered:260,suitService:320,rotation:1200,
+ cleanPad:90,hydroReuse:180,driverTest:140,ballistic:260,orbital:900}
 const service={landing:15,perKwh:.03,perGb:.025,perDay:1,perKg:.1,steel:.5}
 const launch={fixed:10e6,perKg:350,usdPerCr:700000}
 const compute=2/700000 // Cr per kWh, independent of any launch subsidy
@@ -32,7 +33,8 @@ const schedules={
  realistic:{...reference,contracts:{...contracts,sense:36,trip:45,align:85,regulate:70,coldDrive:145,
   road:93.75,iceLine:181.25,waterLine:125,gridLink:200,autoTon:250,
   hangar:120,stockpile:155,airtight:200,town:230,ready:280,
-  firstCrew:300,safeMonth:450,sheltered:325,suitService:400,rotation:1500},budget:1340,service:scaled(service,.8)}
+  firstCrew:300,safeMonth:450,sheltered:325,suitService:400,rotation:1500,
+  cleanPad:115,hydroReuse:225,driverTest:175,ballistic:325,orbital:1125},budget:1340,service:scaled(service,.8)}
 }
 
 export function multipliers(values){

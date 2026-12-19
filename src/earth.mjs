@@ -11,7 +11,7 @@ import {planPoints} from './line-chart.mjs'
 
 const channels=(`t equipment plan lights camera unpacked sites impacts cells jobs turn feed packedFeed raw winter onboardOff
  kwh lunarOnly lunar lunarKwh iceBeam iceKwh rawOre rawFe tailings tailingsOre tailingsFe metal slag ice water melting feedIce oxygen hydrogen oxygenMade boiled hydrogenBoiled
- computeKwh computeCredits economy accounts port spares kitLocal ties batch members store cool temp sun cargo
+ computeKwh computeCredits economy accounts port driver spares kitLocal ties batch members store cool temp sun cargo
  policy tracking credits cores order landers made free delivered finish aiAuto progress roll pitch sink debris
  lost broken stress rev assembly history gen draw cap grid rejection health maintenance arrays reactor
  fission dose coreDose rackDose opticsDose aprons freightRoute flights exposure failure haulDay lineWork

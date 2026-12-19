@@ -1,6 +1,8 @@
 // Hand-calculated reference values for the world layer. Each expected number is derived in the comment.
 import assert from 'node:assert/strict'
 import * as P from '../src/physics.mjs'
+import './driver-physics.mjs'
+import './port29-physics.mjs'
 import './radio-physics.mjs'
 import './line-grid-physics.mjs'
 import './road26-physics.mjs'

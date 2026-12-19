@@ -37,10 +37,14 @@ function hoist(scene,metal){
  const frame=group(scene),jib=mesh(frame,pack(boom),metal)
  const trolley=mesh(jib,pack(sheave),metal)
  const rope=mesh(trolley,pack(belt),metal),claw=mesh(trolley,pack(hook),metal)
- return {frame,pose(p,order,bay){
+ return {frame,pose(p,order,bay,cargo){
   frame.position.set(p.x,p.y,p.z)
   let angle=Math.PI*p.rot/2,r=3.72,drop=1.07
-  if(order?.phase==='assemble'&&bay?.pieces?.some(a=>a.crane===p.id)){
+  if(cargo){
+   angle=Math.atan2(cargo.y-p.y,cargo.x-p.x)
+   r=Math.hypot(cargo.y-p.y,cargo.x-p.x)
+   drop=11.66+p.z-cargo.z-.88
+  }else if(order?.phase==='assemble'&&bay?.pieces?.some(a=>a.crane===p.id)){
    const dx=bay.x-p.x,dy=bay.y-p.y
    const a=Math.atan2(dy,dx)-angle,t=order.q
    const swivel=Math.min(1,6*t,6*(1-t))
@@ -99,7 +103,7 @@ export function townView(scene,metal=newPaint(),gain=1){
    preview.add(new T.LineSegments(new T.BufferGeometry().setFromPoints(lines),ruler))
   }
  }
- return (w,q,eye={x:0,y:0,z:0},ground,firstPerson)=>{
+ return (w,q,eye={x:0,y:0,z:0},ground,firstPerson,hooks)=>{
   occupants(w,eye,ground,firstPerson)
   plan(q,ground)
   const job=w?.lineWork?.town?w.lineWork:null,bay=job?.bays[0]
@@ -125,7 +129,7 @@ export function townView(scene,metal=newPaint(),gain=1){
    queue(p)
    if(p.kind!=='crane'||p.broken)continue
    if(!cranes.has(p.id))cranes.set(p.id,hoist(scene,metal))
-   cranes.get(p.id).pose(p,job,bay)
+   cranes.get(p.id).pose(p,job,bay,hooks?.get(p.id))
   }
   for(const [id,a] of cranes)if(!w?.buildings?.some(p=>p.id===id&&!p.broken)){
    a.frame.traverse(o=>o.geometry?.dispose())

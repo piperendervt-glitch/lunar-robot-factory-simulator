@@ -29,6 +29,8 @@ import {metalWorks,fitWheels,bedJob} from './metal-view.mjs'
 import {machineWorks,fitBody,stockGuard} from './machine-view.mjs'
 import {foldout,opticalTracker,planarReflection,iceLighting} from './optical-view.mjs'
 import {portView} from './service-view.mjs'
+import {spaceportView} from './port-view.mjs'
+import {driverSlot,driverView} from './driver-view.mjs'
 import {flightView,approachCamera} from './flight-view.mjs'
 import {distantEarth,surfaceSky} from './planets.mjs'
 import {jets} from './launcher.mjs'
@@ -212,6 +214,7 @@ function landscape(s,rnd){
  const marks=new T.DataTexture(pressure,N,N,T.RedFormat)
  const prints=printing()
  const padUniform={value:new T.Vector4()}
+ const slot=driverSlot()
  const contact=contactField(),basin=basinShadows()
  const nearDetail={value:new T.Vector3()}
  const groundMat=new T.MeshStandardMaterial({map:load('regolith.jpg',true),normalMap:load('relief.jpg'),roughness:1,metalness:0})
@@ -259,9 +262,10 @@ function landscape(s,rnd){
     mapN=normalize(vec3(reliefFade*(.42*mapN.xy+mapD.xy*.24)+.34*grit.xy+tg*.018,mapN.z));`))
    .replace('float disk=','float disk=smoothstep(0.,.018,dot(normalize(vNormal),directLight.direction))*')
   sh.fragmentShader=gravelShader+sh.fragmentShader
-  solarShader(sh);contact.bind(sh);basin.bind(sh)
+  solarShader(sh);contact.bind(sh);basin.bind(sh);slot.bind(sh)
  }
  const terrain=put(new T.Mesh(g,groundMat));terrain.receiveShadow=terrain.castShadow=true
+ terrain.customDepthMaterial=slot.depth
  const distant=distantRelief(terrain)
  let field=null,version,trackVersion,trackSource,edited=new Set(),craters=0
  function reshape(w,goal,density,wide,broad){
@@ -273,6 +277,7 @@ function landscape(s,rnd){
    field=null;edited.clear()
   }else if(change)normals()
   distant(wide,ox,oy)
+  slot.update(w.driver)
   const pad=w.port
   padUniform.value.set(pad.x,pad.y,pad.tiles*(pad.damage?-1:1),SERVICE.tile)
   const source=w.terrain.pressure
@@ -788,7 +793,7 @@ export function view(canvas){
  }
  // A packed rover and a case stay the same size in all three vehicles.
  const caseScale=(box,k=1)=>box.scale.set(1.3/k,1.3/k,2.03/k)
- function showManifest(rig,ship,k,w,index){
+ function showManifest(rig,ship,k,w,index,road){
   const {o,jib,line,cases}=rig,waiting=ship.items.rover>0
   if(ship.crew&&!rig.ascent)rig.ascent=make(o,ascentCabin)
   if(rig.ascent){
@@ -826,6 +831,7 @@ export function view(canvas){
   const i=w.rovers.findIndex(r=>r.loading?.index===index)
   line.visible=n>0&&i>=0
   jib.rotation.z=0;jib.scale.y=.66
+  if(n&&i<0){portHardware.lift(w,ship,cases[n-1],jib,line,road);return}
   if(!line.visible)return
   // Raise the package clear, slew and extend to the actual stopped
   // collector (including its attitude), then lower it onto the rim.
@@ -846,6 +852,8 @@ export function view(canvas){
  const drawReactor=reactorView({scene,add,make:fixedPart,group3,label,metal})
  const drawWinter=winterView({scene,base,add,make,group3,label,faceNormal,metal})
  const drawLines=lineView(scene,metal,soil,base)
+ const portHardware=spaceportView(scene,metal,shipLevel)
+ const drawDriver=driverView(scene,metal)
  const drawTown=townView(scene,metal,SENSOR/6)
  let tour
  const drawFoundry=metalWorks({base,add,group3,make:fixedPart,pack,wirePrint})
@@ -1469,17 +1477,20 @@ export function view(canvas){
   // even when acceleration skips the entire visible part of the descent.
   const sites=land?[...w.landers]:[]
   if(land&&w.order?.left<=7)sites.push(w.order)
+  if(land&&w.port.extra?.left<=7)sites.push(w.port.extra)
   if(land&&w.t-w.order?.departure<7)sites.push({...w.order,left:w.t-w.order.departure,items:{}})
+  if(land&&w.t-w.port.extra?.departure<7)sites.push({...w.port.extra,left:w.t-w.port.extra.departure,items:{}})
   const guest=w.port.guest
   const present=land&&guest&&guest.left<=7
   visitor.visible=!!present&&!guest.crew
   if(present)sites.push(guest)
+  portHardware.draw(land?w:null,road)
   while(landers.length<sites.length)landers.push(supplyRig())
   landers.forEach((rig,i)=>{
    const {o,pods,jacks,plume,ramp}=rig,ship=sites[i]
    o.visible=!!ship
    if(!ship)return
-   if(ship===guest)tag(o,'port')
+   if(ship===guest||ship===w.port.extra)tag(o,'port')
    else tag(o,'lander',Math.min(i,w.landers.length))
    const {x,y,tier}=ship,left=(ship===guest||ship.crew)&&ship.departure?w.t-ship.departure:ship.left||0
    const k=SUPPLY[tier].scale,z=shipLevel(ship,k,road),h=supplyHeight(left)
@@ -1500,7 +1511,7 @@ export function view(canvas){
      articulate(leg,()=>H.shipletLeg(index,(a,b)=>(road(X+a*d,Y+b*d)-z)/d))
    }
    rig.ship=ship;rig.rev=w.terrain.rev
-   showManifest(rig,ship,k,w,i)
+   showManifest(rig,ship,k,w,i,road)
    plume.visible=h>0;plume.scale.y=Math.min(1.4,h/k+.15)
    if(h>0&&h<4)for(let n=Math.floor(40*step*30*(1-h/4)*scour(w,ship)+rnd());n>0;n--){
     const q=rnd()*pi*2,sp=2+rnd()*7,d=supplyRing(k)
@@ -1652,7 +1663,7 @@ export function view(canvas){
   cam.up.set(0,0,1)
   if(land&&b<0)cam.up.set(-Math.sin(a)*Math.sin(b),Math.cos(a)*Math.sin(b),Math.cos(b))
   cam.lookAt(aim)
-  const wide=land&&(fixed||dist>30||dist>6&&Math.abs(b)<.21)
+  const wide=land&&(fixed||dist>30||dist>6&&Math.abs(b)<.21||w.driver&&goal.z-road(goal.x,goal.y)>45)
   cam.far=wide?13000:1400
   // At 13 m a 47 mm near plane can no longer resolve the quarter-mm
   // separation of a PV coating and its backing. Keep the original near
@@ -1660,7 +1671,8 @@ export function view(canvas){
   cam.near=land&&!fixed?clamp(dist/72,.047,.36):.047
   reshape(w,land?goal:{x:0,y:0},density,!!wide,!!land&&!fixed&&dist>60)
   drawLines(land?w:null,land&&!fixed&&!u.clean?u.linePreview:null,cam.position,road)
-  drawTown(land?w:null,land&&!fixed&&!u.clean?u.buildPreview:null,cam.position,road,!!u.helmet)
+  drawDriver(land?w:null,cam.position,road,goal)
+  drawTown(land?w:null,land&&!fixed&&!u.clean?u.buildPreview:null,cam.position,road,!!u.helmet,portHardware.hooks)
   let light=s.vis,high=s.vis,earthlit=s.earthVis
   if(land){
    const z=road(goal.x,goal.y)+.5

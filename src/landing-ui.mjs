@@ -5,6 +5,7 @@ import {pickup} from './supply.mjs'
 import {EJECTA,plumeForecast,supplyReach} from './deposition.mjs'
 import {serviceQuote,reuseShip} from './services.mjs'
 import {serviceError} from './services-panel.mjs'
+import {guideAt,overlapAt} from './port-traffic.mjs'
 import {apronAt,location,freightField,inLandingField,BERM_LOADS} from './apron.mjs'
 
 const field=k=>document.getElementById('land-'+k)
@@ -91,5 +92,10 @@ export function updateLanding(w,tier,D,button,duration){
   '<div><div class="hazard"><b>'+D('Predicted loss · current layout','噴射による損傷予測・現在の配置')+'</b><br>'+hazards+'</div>'+
   '<small>'+D('Fast debris ','高速砂 ')+q.kg.toFixed(1)+' kg · '+D('Paving cut ','舗装低減 ')+percent(1-q.scour)+
   ' · '+D('Screened ','地形・土手遮蔽 ')+percent(q.shielded)+'</small>'+actions+'</div></div>'
+ const guide=guideAt(w,l),overlap=overlapAt(w,l,w.t+f.flight)
+ if(guide||overlap)output.innerHTML+='<p class="'+(overlap?'red':'aqua')+'">'+
+  (guide?.lit&&!guide.damage?D('Powered beacon · half baseline landing risk. ','誘導中・基本着陸失敗率が半減。'):
+   guide?D('Beacon offline. ','誘導停止中。'):'')+
+  (overlap?D('Overlapping slot · +15 percentage points if flight losses are enabled.','発着枠が重複・補給便の失敗が有効なら着陸失敗率に 15 ポイント加算。'):'')+'</p>'
  return ''
 }

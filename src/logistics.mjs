@@ -9,6 +9,7 @@ import {record} from './incidents.mjs'
 import {coreControllers,relaySpec} from './elements.mjs'
 import {fill,take} from './line-dispatch.mjs'
 import {pipeDemand,pipeInterval,pipeStep} from './line-pipe.mjs'
+import {rampJob,loadCart,unloadCart} from './port-ramp.mjs'
 
 const optimized=l=>l.mode==='optimize'
 const period=l=>l.period||300
@@ -18,6 +19,7 @@ const clock=(w,l)=>Math.floor((w.t-l.commissioned)/period(l))
 function waiting(w,l,c){
  if(c.phase==='depart')return l.mode==='timed'&&c.last===clock(w,l)
  if(c.phase!=='load')return false
+ if(l.freight)return !rampJob(w,l)
  if(l.mode==='full')return l.hopper.kg<100-1e-8
  // The rack can estimate the next bin from its assigned collector.
  if(optimized(l)){
@@ -31,6 +33,7 @@ export function lineLoads(w,add){
   if(l.kind==='pipe'){pipeDemand(w,l,add);continue}
   let watts=l.options.core?coreControllers.core.input:1
   for(const c of l.carts){
+   if(l.freight&&c.phase==='load'&&rampJob(w,l))watts+=100
    if(l.options.battery){
     if(onStand(l,c)&&c.kwh<PACK)watts+=500
    }else if(!waiting(w,l,c))watts+=(c.drive||l.drive).input
@@ -77,14 +80,18 @@ export function lineInterval(w,s,until){
       eva?.phase==='outside'&&dist(position(l,c.s),eva)<2||
       w.rovers.some(r=>dist(position(l,c.s),r)<2)))until(1/30)
    if(wait&&c.phase==='depart')until(l.commissioned+(clock(w,l)+1)*period(l)-w.t)
-   if(!stop)until(c.phase==='run'?.25:Math.max(1/30,(armTime(w)-(c.q||0))/a.f))
-   return {...m,wait,stop,charge,s:c.s,q:c.q||0,kwh:c.kwh,run:c.run}
+   const handling=(l.freight&&c.phase==='load'&&rampJob(w,l)?.seconds)||armTime(w)
+   if(!stop)until(c.phase==='run'?.25:Math.max(1/30,(handling-(c.q||0))/a.f))
+   return {...m,handling,wait,stop,charge,s:c.s,q:c.q||0,kwh:c.kwh,run:c.run}
   })
  }
 }
 function arrive(w,l,c){
  const parent=l.parent&&w.lines.find(a=>a.id===l.parent)
- if(parent){
+ if(c.freight){
+  const err=unloadCart(w,l,c)
+  if(err)return err
+ }else if(parent){
   if(parent.fault||l.disconnected||parent.hopper.kg+c.load>400)return 'switch'
   fill(parent.hopper,c.load,c.ice,c.ore,c.fe)
  }else if(c.load){
@@ -102,7 +109,10 @@ function switchPhase(w,l,c){
  if(c.phase==='depart'){
   c.last=clock(w,l);c.phase='run'
  }else if(c.phase==='load'){
-  Object.assign(c,take(l.hopper,Math.min(100,l.hopper.kg)))
+  if(l.freight){
+   const err=loadCart(w,l,c)
+   if(err)return err
+  }else Object.assign(c,take(l.hopper,Math.min(100,l.hopper.kg)))
   c.dir=-1;c.phase='run'
  }else if(c.phase==='unload'){
   const error=arrive(w,l,c)
@@ -155,7 +165,11 @@ function runCart(w,l,c,m,a,dt,end){
  if(w.realism.wear&&c.run>drive.hours*3600&&end)l.fault='motor'
  if(c.phase!=='run'){
   c.q=m.q+active
-  if(end&&c.q>=armTime(w)-1e-8)return switchPhase(w,l,c)
+  if(end&&c.q>=(m.handling||armTime(w))-1e-8){
+   const error=switchPhase(w,l,c)
+   if(error&&l.freight)c.q=0
+   return error
+  }
   return
  }
  if(!m.speed)return m.blocked

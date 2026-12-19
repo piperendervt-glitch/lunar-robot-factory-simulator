@@ -1,5 +1,6 @@
 import {SERVICE as S,lineLoss,serviceQuote,reusePlan,padSlope} from './services.mjs'
 import {rates} from './power.mjs'
+import {hydroPlan} from './port-physics.mjs'
 
 const messages={
  down:['Base offline','基地停止中'],
@@ -42,7 +43,7 @@ export function servicePanel(w,{D,button,credits,remaining}){
    D('Repave at grades up to 20%.','勾配 20% 以下なら再舗装できます。'))+'</p>'
  if(j){
   const work={lay:D('Laying tiles','舗装'),freightLay:D('Paving cargo pad','補給場の舗装'),berm:D('Building berm','土手工事'),
-   steel:D('Delivering steel','鋼材を運搬'),connect:D('Plugging in','接続'),disconnect:D('Removing the line','ケーブル回収'),reuse:D('Fitting the hose','ホース接続')}
+   terminal:D('Spaceport installation','宇宙港の工事'),steel:D('Delivering steel','鋼材を運搬'),connect:D('Plugging in','接続'),disconnect:D('Removing the line','ケーブル回収'),reuse:D('Fitting the hose','ホース接続')}
   html+='<p class="aqua">'+(j.phase==='print'?D('Sintering tiles','舗装材を焼結中')+'　'+(bus.print?
    remaining(j.joules/(bus.print*1000)):D('No power','電力なし')):
    D('Collector 01 · ','回収車 01・')+work[j.kind]+(j.kind==='lay'?'　'+p.tiles+' / 9':'')+
@@ -86,12 +87,14 @@ export function servicePanel(w,{D,button,credits,remaining}){
    p.visits+D(' visits · ',' 回着陸・')+p.kwh.toFixed(2)+' kWh・'+p.gb.toFixed(2)+' GB・'+
    p.days.toFixed(2)+D(' paid days · ',' 日分・')+p.sold.toFixed(2)+' kg O₂ · '+(p.steel||0)+' kg '+D('sheet','鋼板')+'<br>'+
    D('Reduced service ','減額対象 ')+(p.shortfall/3600).toFixed(2)+' h</small></p>'
- const trip=reusePlan(100,w.economy)
+ const hydro=p.own?.hydro
+ const trip=hydro?hydroPlan(100,w.economy,p.own.exportCargo?.kg||0):reusePlan(100,w.economy)
  html+='<hr><b>'+D('03　Propellant','03　推進剤の補給')+'</b><p>'+
   D('Tank ','貯蔵 ')+w.oxygen.toFixed(2)+' kg O₂　'+D('Sale ','販売 ')+price('perKg')+' Cr/kg　'+D('Hose ','送液 ')+(kw('guestPump')/S.pump*S.flow*1000).toFixed(1)+' g/s<br>'+
   (g&&!g.crew?D('Visitor ','探査機 ')+g.oxygen.toFixed(2)+' / '+S.sale+' kg　':'')+
   D('Own ship ','自便 ')+(p.own?.oxygen||0).toFixed(2)+' / '+trip.oxygen.toFixed(2)+' kg'+
-  (p.own?'　CH₄ '+(p.own.methane||0).toFixed(2)+' / '+trip.methane.toFixed(2)+' kg':'')+'</p>'
+  (hydro?'　LH₂ '+p.own.hydrogen.toFixed(2)+' / '+trip.hydrogen.toFixed(2)+' kg':
+   p.own?'　CH₄ '+(p.own.methane||0).toFixed(2)+' / '+trip.methane.toFixed(2)+' kg':'')+'</p>'
  if(!j){
   if(p.pumping)html+=action('pause',D('Stop transfer','移送を停止'))
   else if(p.receiver==='own')html+=p.own.ready?action('disconnect',D('Retrieve hose · Collector 01','回収車 01 でホース回収'),'hot'):
@@ -99,7 +102,8 @@ export function servicePanel(w,{D,button,credits,remaining}){
   else if(p.own?.ready)html+=action('fly',D('Reuse on next small flight','次の小型便で再使用')+(p.reuse?'　ON':'　OFF'),p.reuse?'sel':'')
   else html+=action('reuse',D('Fuel empty lander · Collector 01','回収車 01 で空の小型機に補給'))
  }
- return html+'<p class="hint">'+D('Ascent needs local O₂ and one imported methane canister. With 100 kg of cargo, Earth supplies ','上昇時には月産酸素と輸入メタン缶 1 本が必要。貨物 100 kg の例で、地球から下降用に ')+
+ return html+'<p class="hint">'+(hydro?D('Local H₂ and O₂ for ascent. With 100 kg inbound, Earth supplies ','上昇用は月産の水素と酸素。帰路貨物 100 kg の場合、地球から下降用に '):
+  D('Methane option. Use lunar O₂ and one imported canister. With 100 kg of cargo, Earth supplies ','メタン方式では月産酸素と輸入メタン缶 1 本を使用。貨物 100 kg の例で、地球から下降用に '))+
   trip.down.toFixed(1)+D(' kg for descent. Launch savings ',' kg を送り、打ち上げ費を ')+credits(trip.discount)+
-  D(' before canister cost.',' 節約（缶代別）。')+'</p>'
+  (hydro?D(' before hardware and power.',' 節約（設備・電力別）。'):D(' before canister cost.',' 節約（缶代別）。'))+'</p>'
 }

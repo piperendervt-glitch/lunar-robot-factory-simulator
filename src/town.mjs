@@ -1,5 +1,6 @@
 // One work order at a time on the same hoist, furnace and collector
 // as the line crew. Keep the staged, on-board and installed masses separate.
+import {loadTrain} from './driver-load.mjs'
 import {architectureQuote,installArchitecture,shelter} from './architecture.mjs'
 import {habitatQuote,finishHabitat} from './habitat.mjs'
 import {crewFree,collectorFree} from './line-build.mjs'
@@ -67,11 +68,11 @@ function stand(w,b){
    !w.rovers.slice(1).some(r=>dist(r,p)<1.42))return p
  }
 }
-export function townQuote(w,p){
+export function townQuote(w,p,delivery){
  if(!p||![p.x,p.y].every(Number.isInteger)||p.y> -2)return {err:'range'}
  const {kind,x,y}=p,hab=habKinds.includes(kind),transfer=['stow','retrieve'].includes(kind)
  const patch=kind==='resupplyPatch'
- const q=hab?habitatQuote(w,p):patch?patchQuote(w,p):transfer?storageQuote(w,p):architectureQuote(w,p)
+ const q=delivery??(hab?habitatQuote(w,p):patch?patchQuote(w,p):transfer?storageQuote(w,p):architectureQuote(w,p))
  if(!q.parts)return q
  const who=Array.from({length:w.equipment.builder},(_,i)=>i).find(i=>crewFree(w,i))
  const builderKg=w.metal.builders[who]?.mass||60
@@ -80,6 +81,15 @@ export function townQuote(w,p){
   const door=w.buildings.find(a=>a.kind==='door'&&!a.level&&!a.broken&&a.x===x&&a.y===y)
   if(!door)q.err||='site'
   bays.push({x,y,seconds:q.seconds,kg,access:door?.rot})
+ }else if(delivery){
+  const loads=[]
+  for(const [k,n] of Object.entries(q.parts)){
+   if(Object.hasOwn(w.metal.stock,k)){
+    const m=n*metalMass[k],count=Math.ceil(m/Math.max(1,200-builderKg))
+    for(let i=0;i<count;i++)loads.push({kg:m/count,volume:m/count/SOIL.rho,earth:0})
+   }else for(let i=0;i<n;i++)loads.push({kg:freight[k].mass,volume:freight[k].volume,earth:freight[k].mass})
+  }
+  bays.push({x,y,seconds:q.seconds,kg,loads})
  }else if(hab||patch)bays.push({x,y,seconds:q.seconds,kg,loads:packHabitat(q.parts,200-builderKg)})
  else{
   const map=new Map()
@@ -126,8 +136,8 @@ export function saveBlueprint(w,p){
  w.blueprints.push({name:'#'+(w.blueprints.length+1),pieces})
  return ''
 }
-export function startTown(w,p,send){
- const q=townQuote(w,p)
+export function startTown(w,p,send,quote){
+ const q=quote??townQuote(w,p)
  if(q.err)return q.err
  const r=w.rovers[0]
  if(!send(w,r,dock))return 'route'
@@ -141,6 +151,7 @@ export function startTown(w,p,send){
    w.metal.stock[k]=Math.max(0,w.metal.stock[k]-n)
    if(k==='glass')w.metal.glassStock[k].splice(0,n)
    if(k==='motor')j.motor=takeCores(w.metal,k,n)
+   if(k==='rotary')j.pairs=w.metal.rotaryPairs?.splice(0,n)
   }else{
    j.onDeck+=n*freight[k].mass
    w.equipment[k]-=n
@@ -223,7 +234,13 @@ export function townArm(w,r,seconds,send,event){
  }
  if(j.phase==='assemble'){
   if(!arm(b.seconds))return
-  if(p.kind==='resupplyPatch'){
+  if(p.kind==='driver'){
+   const job=w.driver.job
+   job.installed=w.driver.length?0:130
+   job.stored=j.kg-job.installed
+   loadTrain(w.driver)
+   if(j.pairs)job.pairs=j.pairs
+  }else if(p.kind==='resupplyPatch'){
    const h=w.habitats.find(a=>a.x===p.x&&a.y===p.y)
    h.patch=true
   }else if(p.kind==='stow'){

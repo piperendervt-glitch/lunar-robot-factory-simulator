@@ -12,7 +12,7 @@ const labels={
  seam:['Seal fatigue','継ぎ目の疲労',''],scrubber:['Scrubber wear','脱炭酸器の消耗',''],
  test:['Leak test incomplete','気密試験未合格','kPa'],valve:['Supply valve closed','補充弁閉鎖'],
  vent:['Open path to vacuum','外扉または排気弁を開放'],meteor:['Penetrating impact','微小隕石の貫通'],
- hole:['Shell breach','殻の破損'],inflate:['Deployment tear','展開時の破れ'],foundation:['Foundation failure','基礎の破損'],
+ driver:['Mass-driver impact','射出貨物の衝突'],hole:['Shell breach','殻の破損'],inflate:['Deployment tear','展開時の破れ'],foundation:['Foundation failure','基礎の破損'],
  pressure:['Shell overstress','殻の過大応力'],inspect:['Overhaul absent or overdue','点検整備の未実施・遅れ'],
  backup:['No spare scrubber','予備脱炭酸器なし'],spares:['No seal kit','継ぎ目整備材なし'],rich:['O₂ atmosphere','高濃度酸素'],
  evaAir:['Suit oxygen','宇宙服の酸素','kg'],evaPower:['Suit battery','宇宙服の電池','kWh'],

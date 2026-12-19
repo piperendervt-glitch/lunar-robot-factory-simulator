@@ -1,3 +1,4 @@
+import {finalRisk} from './port-traffic.mjs'
 // Counter-based random samples. Stream separation keeps unrelated operations
 // (and the number of renders / save points) out of each event's sequence.
 export function draw(seed,stream,index){
@@ -42,11 +43,13 @@ export function checkFlight(w){
  }
  if(!type&&f.left<=7&&!trial.approach){
   trial.approach=true
-  if(draw(w.seed,'landing',n)<landing)type='landingLost'
+  if(draw(w.seed,'landing',n)<finalRisk(w,f,landing))type='landingLost'
  }
  if(type){
   const incident=record(w,type,f.tier,n,cost)
   incident.cargo=f.items
+  if(type==='launchLost'&&w.port?.outbound)w.port.outbound=w.port.outbound.filter(a=>a.slot!==f.slot)
+  if(w.port?.slots)w.port.slots=w.port.slots.filter(a=>a.id!==f.slot)
   w.order=null
  }else if(!f.left){
   const log=w.flights.landed

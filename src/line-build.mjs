@@ -1,5 +1,6 @@
 // The hold only reserves kits. Nothing leaves it until a real vehicle
 // reaches the hoist. The builder rides on the deck between work sites.
+import {driverFootprint} from './driver-physics.mjs'
 import {E_SINTER} from './physics.mjs'
 import {ground,ICE_BASIN,NEAR_ICE} from './terrain.mjs'
 import {armTime,PACK,dock} from './realism.mjs'
@@ -140,7 +141,7 @@ export function lineQuote(w,kind,waypoints,options={}){
   }
   l.hopper={kg:0,ice:0}
  }
- if(kind!=='rope'&&points.some(p=>w.landers.some(b=>dist(p,b)<1.6)||
+ if(kind!=='rope'&&points.some(p=>!o.buried&&driverFootprint(w,p.x,p.y,.6,true)||w.landers.some(b=>dist(p,b)<1.6)||
    w.winter.towers.some(t=>dist(p,t)<1.25&&Math.min(dist(end,t),dist(first,t))>2)||
    w.fission&&dist(p,w.fission)<1.2&&Math.min(dist(end,w.fission),dist(first,w.fission))>2))l.err='site'
  const {metal,equipment:e}=w

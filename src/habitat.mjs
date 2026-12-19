@@ -18,7 +18,9 @@ const lookup=(w,id)=>w.habitats.find(h=>h.id===id)
 const cornerHeights=(w,x,y)=>corners.map(([dx,dy])=>ground(x+dx,y+dy,w))
 const failure=w=>w.realism.scatter?.03:w.realism.structure?.01:0
 
+import {driverFootprint} from './driver-physics.mjs'
 function clearance(w,p){
+ if(driverFootprint(w,p.x,p.y,1.42,true))return 'site'
  if(distance(p,dock)>(p.extended?95:32))return 'length'
  if(w.habitats?.some(a=>overlap(a,p,2))||w.buildings?.some(a=>overlap(a,p,2)))return 'site'
  if(p.x>-9&&p.x<2.4&&Math.abs(p.y)<3.9||[...w.cells,...w.jobs.map(j=>j.dest)].some(c=>c&&memberInterference({...p,sand:0},c))||
@@ -166,7 +168,7 @@ export function habitatInterval(w,s,until){
   if(a.outer||a.hole)until(a.outer?1:10)
  }
 }
-function puncture(w,h,reason){
+export function puncture(w,h,reason){
  h.wasTested=h.tested
  h.hole=true;h.tested=h.checking=false;h.test=0
  h.puncture=reason

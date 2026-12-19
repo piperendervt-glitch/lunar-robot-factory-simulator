@@ -16,6 +16,7 @@ export const newAccounts=(cargo,landed,adjusted)=>({
 // Only material in commissioned lunar hardware is on the local side.
 export function origin(w){
  let local=w.port?.paved?w.port.localKg||0:0
+ local+=(w.port?.installedLocal||0)+(w.driver?.local||0)
  for(const pad of w.aprons||[])if(pad.paved&&!pad.damage)local+=pad.localKg
  local+=w.fission?.shield||0
  local+=w.winter?.bathKg||0
@@ -112,7 +113,12 @@ export const contracts=[
  {id:'suitService',label:['Replace a part on EVA','船外活動で部品を交換する'],
   done:w=>w.accounts.paid.sheltered&&w.crew?.replacements>0},
  {id:'rotation',label:['Maintain four residents for a year','常駐 4 人で 1 年を過ごす'],
-  done:w=>w.accounts.paid.suitService&&w.crew?.permanent>=365*86400}
+  done:w=>w.accounts.paid.suitService&&w.crew?.permanent>=365*86400},
+ {id:'cleanPad',label:['Land on pavement without ejecta','舗装パッドに無飛散で着陸'],done:w=>w.port?.cleanLandings>0},
+ {id:'hydroReuse',label:['Refly on lunar hydrogen and oxygen','月産の水素・酸素で着陸機を再使用'],done:w=>w.port?.hydroReused>0},
+ {id:'driverTest',label:['Run and recover a bucket on the first 100 m','最初の100 mで試射しバケットを回収'],done:w=>w.driver?.tested},
+ {id:'ballistic',label:['Catch a delivery at least 10 km away','弾道輸送で10 km先へ届ける'],done:w=>w.driver?.delivered},
+ {id:'orbital',label:['Launch at lunar orbital speed','周回速度で打ち出す'],done:w=>w.driver?.orbital}
 ]
 export const contractIncome=w=>Object.values(w.accounts.paid).reduce((n,p)=>n+p.cr,0)
 
