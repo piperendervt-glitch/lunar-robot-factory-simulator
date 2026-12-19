@@ -68,6 +68,9 @@ export function configure(w,id,rank,when){
  w.span=null
 }
 export const scheduled=(w,id,sun=w.sun)=>{
+ // The inquiry seals production lines. Life support, energy, transport
+ // and the service robots remain available for mitigation and repairs.
+ if(w.crew?.holdUntil>w.t&&['sieve','metal','furnace','rack'].includes(id))return false
  const {when}=rule(w,id)
  return when==='all'||when===(sun.vis?'day':'night')
 }
@@ -226,7 +229,8 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
  const cap=e.battery*PLANT.store+(n.battery||0)*specs.battery.kwh*cores
  const {blocks,saved,heat,insulated}=thermal(w,sun,temp,half,n.insulation||0)
  const load=(id,kind,kw)=>{
-  const enabled=scheduled(w,id,sun)&&!(w.maintenance?.active?.target===id&&w.maintenance.active.phase==='work'&&id.startsWith('cell'))
+  const held=w.crew?.holdUntil>w.t&&(kits.includes(kind)||kind==='mill'||!!machineSpecs[kind])
+  const enabled=!held&&scheduled(w,id,sun)&&!(w.maintenance?.active?.target===id&&w.maintenance.active.phase==='work'&&id.startsWith('cell'))
   const l={id,kind,kw:enabled?kw:0,rank:rule(w,id).rank,enabled}
   loads.push(l)
   return l

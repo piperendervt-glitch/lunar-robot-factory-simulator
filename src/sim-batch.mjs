@@ -1,22 +1,25 @@
 import {advanceTicks,clamp} from './sim.mjs'
 import {inField} from './terrain.mjs'
+import {localDesk} from './residency.mjs'
 import {stopReason} from './playback.mjs'
 import {switchCamera} from './lighting.mjs'
 import {travelRecorder,rememberTracks} from './wheel-marks.mjs'
 
 // Both the worker and synchronous QA stepping drain exactly the same events
 // at the same tick boundaries. No DOM, view settings or saved timing fields.
-export function simulate(w,{ticks,steer,speed,off={},focusTime,budget=Infinity},workerTracks){
+export function simulate(w,{ticks,steer,speed,off={},focusTime,helmet=false,budget=Infinity},workerTracks){
  const start=performance.now(),deadline=start+budget
  const tracks=workerTracks||[],sample=travelRecorder(w,tracks)
- const received=()=>w.downlink?.report||w
+ const station=()=>helmet||localDesk(w)?null:w.downlink
+ const received=()=>station()?.report||w
  const notifications=[]
  let deck={...received().equipment},reactorJob=!!received().fission?.work
  const free=received().free,paid=received().accounts.latest
  let revision=received().rev,reason,last,focus,select,suggest=false
+ let reports=received().crew?.reports.length||0
  function interrupt(_,mechanics){
   if(mechanics)sample?.()
-  const d=w.downlink,shown=received()
+  const d=station(),shown=received()
   if(d){
    if(w.events.length){
     d.alerts=[...new Set([...(d.alerts||[]),...w.events])]
@@ -33,6 +36,14 @@ export function simulate(w,{ticks,steer,speed,off={},focusTime,budget=Infinity},
    const j=shown.jobs[0]
    if(!shown.free)suggest=true
    else if(j?.fixed&&!j.k)select=j.dest.id
+  }
+  // A single mechanical tick can produce more warnings than the event
+  // buffer holds. Derive the interrupt from the received ledger as well.
+  // During a blackout no live casualty information reaches Earth.
+  const count=shown.crew?.reports.length||0
+  if(count>reports){
+   reports=count
+   if(!shown.events.includes('crewReport'))shown.events.push('crewReport')
   }
   if(shown.events.length){
    if(shown.events.includes('impact')){
@@ -66,7 +77,9 @@ export function simulate(w,{ticks,steer,speed,off={},focusTime,budget=Infinity},
    }
    if(fitted)deck={...shown.equipment}
    if(speed>1&&!(speed===1000000&&w.trial))reason=stopReason(shown.events,off)
-   last=reason||shown.events.at(-1)
+   // A later radio alert in the same frame must not bury an inquiry.
+   if(shown.events.includes('crewReport'))last='crewReport'
+   else if(last!=='crewReport')last=reason||shown.events.at(-1)
    shown.events.length=0
   }
   reactorJob=!!shown.fission?.work

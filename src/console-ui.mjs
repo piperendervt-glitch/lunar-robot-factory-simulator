@@ -124,7 +124,7 @@ export function goals(w,title,hint,{D,button,name,profile}){
  const done=Object.keys(w.accounts.paid).length
  const {share}=origin(w),has=k=>w.cells.some(c=>role(c.k)===k),tools=['starter','builder','rails','furnace'].every(k=>w.equipment[k])
  const group=(ok,label,info,key,id)=>button(key,'<b>'+(ok?'✓ ':'○ ')+label+'</b><small>'+info+'</small>'+
-  (id?'<strong>＋'+Number(w.economy.contracts[id].toFixed(2))+' Cr</strong>':''),ok?'met':'')
+  (id?'<strong>＋'+Number((w.accounts.paid[id]?.cr??w.economy.contracts[id]*(w.crew?.trust??1)).toFixed(2))+' Cr</strong>':''),ok?'met':'')
  return '<div class="spread wrap"><b>'+profile+' · '+done+' / '+contracts.length+'</b><em>'+D('Lunar share ','月産比率 ')+(share*100).toFixed(2)+'%</em></div>'+
   '<div class="flex wrap goalLinks">'+button('contracts',D('Contracts','達成契約'))+button('ledger',D('Accounts','収支'))+button('guide',D('Field guide','手引き'))+button('settings',D('Realism','現実度'))+'</div>'+
   '<div class="nextTask"><b>'+title+'</b><p>'+hint+'</p></div>'+
@@ -135,6 +135,7 @@ export function goals(w,title,hint,{D,button,name,profile}){
    ['belt','coil','fab'].map(k=>(has(k)?'✓ ':'○ ')+name(k)).join(' / ')+D(' + spares → collector',' ＋ 予備品 → 回収車'),'production')+
   group(w.free,D('Free construction','自由建設'),D('First collector built or incomplete starting line → flights, additional production, tracking PV, storage, sieve and local fission where supported.',
    '初号車完成または初便の工場一式不足 → 補給便・任意増車・追尾・蓄電・追加ふるい・入門のセル炉。'),'earth')+
+  group(w.crew?.arrivals,D('Crew, safety and EVA','人・安全・船外活動'),D('Landing pad + lock + habitat','着陸場・エアロック・居住区'),'people','firstCrew')+
   group(w.port.paved&&w.equipment.cable,D('Paving + cable','舗装 ＋ 給電ケーブル'),D('Receive and connect a guest','客機の受入・接続'),'port')+
   '</div><h3 id="metalRoad">'+D('Metals · demonstration contracts','金属の自給と実証契約')+'</h3><div class="unlock metalRoad">'+
   group(w.accounts.paid.foundry,D('Molten electrolysis','溶融レゴリス電解炉'),D('Deliver and fit the cell → 60 kg rejects per charge','補給・据付 → ふるい残渣 60 kg ずつを電解'),'metals:0','foundry')+

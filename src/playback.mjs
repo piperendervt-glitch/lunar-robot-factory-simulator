@@ -1,6 +1,8 @@
 // Only player-facing decisions interrupt playback. Automatic collectors
 // don't emit the manual pickup / unload prompts for every trip.
 const groups={
+ safety:['crewReport','crewWarning','crewReview','crewWithdraw'],
+ crew:['crewBlocked','crewArrived','crewReturn','evaDone'],
  incident:['launchLost','landingLost','failure','upset','particles','meteor','chargedDust','wearWarning','recovered'],
  link:['flare','flareEnd','linkDown','linkUp','localDown','localUp','commandFailed'],
  maintenance:['maintained','maintenanceBlocked','maintenanceCancelled'],

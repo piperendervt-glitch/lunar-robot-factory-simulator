@@ -67,6 +67,7 @@ export function walkStep(w,walk,az,dt,across=0,forward=0){
   const start=h||f||w.habitats?.find(live)
   if(!start)return
   seat(walk,start)
+  if(start.kind==='pod'&&w.crew?.people.some(p=>p.room===start.id&&p.health!=='dead'))walk.y-=.55
   if(start.hole){
    const [dx,dy]=quarter(0,start.level===1?.73:-.73,start.rot)
    walk.x+=dx;walk.y+=dy

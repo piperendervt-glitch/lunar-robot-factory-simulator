@@ -36,7 +36,7 @@ void main(){
 }`
 
 const display=`
-uniform float gain,knee,eye,bloom;
+uniform float gain,knee,eye,bloom,visor,comfort;
 uniform sampler2D zMap;
 uniform float ao;
 uniform vec2 planes;
@@ -115,10 +115,20 @@ void main(){
  // The visible solar image, including depth occlusion, drives veiling glare.
  if(sun.z>0.){
   float angle=length((uvFrame-sun.xy)*vec2(pitch.y/pitch.x,1.))*sun.z;
-  float veil=solarImage()*(.42*exp(-angle*28.)+.57*exp(-angle*160.));
+  float veil=(visor>1.5?.19:1.)*solarImage()*(.42*exp(-angle*28.)+.57*exp(-angle*160.));
   colour=mix(colour,vec3(1.,.95,.83),veil);
   float ghost=length((uvFrame-.5+(sun.xy-.5)*.64)*vec2(pitch.y/pitch.x,1.));
   colour+=vec3(.003,.006,.005)*bloom*solarImage()*(1.-smoothstep(.04,.077,ghost));
+ }
+ if(visor>0.){
+  vec2 p=abs(uvFrame*2.-1.);
+  float d=length(p*vec2(.91,.94));
+  if(visor>1.5)colour*=vec3(.78,.66,.48);
+  colour*=1.-comfort*.45*smoothstep(.52,.99,d);
+  float seal=smoothstep(1.036,1.048,d);
+  vec3 rim=vec3(.013,.021,.025)+vec3(.15,.17,.17)*exp(-abs(d-1.062)*123.);
+  rim+=vec3(.17,.11,.046)*exp(-abs(d-1.11)*66.);
+  colour=mix(colour,rim,seal);
  }
  float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))-.5;
  gl_FragColor=vec4(colour*cavity(uvFrame,rangeAt(uvFrame))*(1.+.105*grain*noise),1.);
@@ -132,13 +142,15 @@ export function sensor(renderer){
  const frame={value:hdr.texture}
  const uniforms={frame,pitch:{value:new T.Vector2()},sun:{value:new T.Vector3()},
   zMap:{value:hdr.depthTexture},planes:{value:new T.Vector2()},ao:{value:1},grain:{value:0},dof:{value:0},fxaa:{value:0},
-  gain:{value:6},knee:{value:1},eye:{value:1},bloom:{value:1}}
+  visor:{value:0},comfort:{value:0},gain:{value:6},knee:{value:1},eye:{value:1},bloom:{value:1}}
  const sample=quad(uniforms,measure),output=quad(uniforms,display)
  const size=new T.Vector2()
  let ev,target=0,pending=false,age=0
  const read=()=>{target=exposureTarget(histogram(bytes),bytes[1]/255)}
- function draw(world,camera,light,peak,dt,{optics=defaultOptics,lite,graphics,ao},manual=false){
-  const {x,y}=renderer.getDrawingBufferSize(size)
+ function draw(world,camera,light,peak,dt,{optics=defaultOptics,lite,graphics,ao,helmet},manual=false,viewport){
+  uniforms.visor.value=helmet?(helmet.visor?2:1):0
+  uniforms.comfort.value=helmet?.stable?1:0
+  const {x,y}=viewport?size.set(viewport.width,viewport.height):renderer.getDrawingBufferSize(size)
   const aa=graphics?.aa??(lite?0:4),samples=aa>1?Math.min(renderer.capabilities.maxSamples,aa):0
   uniforms.fxaa.value=aa===1?1:0
   if(hdr.samples!==samples){hdr.dispose();hdr.samples=samples}
@@ -179,8 +191,21 @@ export function sensor(renderer){
   uniforms.bloom.value=optics.bloom*(graphics?.bloom===false?0:.76)
   uniforms.dof.value=optics.photo&&graphics?.dof?1:0
   uniforms.grain.value=optics.photo&&graphics?.grain?1:0
-  renderer.setRenderTarget(null)
+  const finalTarget=viewport?.target||null
+  const clear=renderer.autoClear
+  if(viewport){
+   renderer.autoClear=false
+   const {x,y,width,height}=viewport
+   if(finalTarget)finalTarget.viewport.set(x,y,width,height)
+   else renderer.setViewport(x/renderer.getPixelRatio(),0,width/renderer.getPixelRatio(),height/renderer.getPixelRatio())
+  }
+  renderer.setRenderTarget(finalTarget)
   output.render(renderer)
+  if(viewport){
+   renderer.autoClear=clear
+   if(finalTarget)finalTarget.viewport.set(0,0,finalTarget.width,finalTarget.height)
+   else renderer.setViewport(0,0,innerWidth,innerHeight)
+  }
   if(__QA__)return {ev,target,peak}
  }
  return {draw}

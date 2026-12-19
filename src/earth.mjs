@@ -15,7 +15,7 @@ const channels=(`t equipment plan lights camera unpacked sites impacts cells job
  policy tracking credits cores order landers made free delivered finish aiAuto progress roll pitch sink debris
  lost broken stress rev assembly history gen draw cap grid rejection health maintenance arrays reactor
  fission dose coreDose rackDose opticsDose aprons freightRoute flights exposure failure haulDay lineWork
- buildings habitats blueprints chipStore habNitrogen habCans habWater habJugs habSource habLink`).split(/\s+/)
+ buildings habitats blueprints chipStore habNitrogen habCans habWater habJugs habSource habLink crew`).split(/\s+/)
 function stationPacket(w,previous){
  const body={}
  for(const key of channels)if(w[key]!=null)body[key]=w[key]

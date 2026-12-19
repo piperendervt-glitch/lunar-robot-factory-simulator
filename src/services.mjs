@@ -42,10 +42,10 @@ export function tileCentre(p,i){
 }
 const near=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 const atRamp=ship=>({x:ship.x,y:ship.y+3.45})
-const smallPod=w=>w.landers.find(l=>l.tier==='small'&&!Object.values(l.items).some(Boolean)&&
+const smallPod=w=>w.landers.find(l=>!l.crew&&l.tier==='small'&&!Object.values(l.items).some(Boolean)&&
  near(dock,atRamp(l))<=SERVICE.length-3&&!w.rovers.some(r=>r.ramp?.index===w.landers.indexOf(l)))
 export const reuseShip=w=>w.port?.own&&w.landers.find(l=>l.x===w.port.own.x&&l.y===w.port.own.y)
-export const portReserved=w=>!!(w.port?.paved||['pave','lay'].includes(w.port?.work?.kind)||w.port?.ready)
+export const portReserved=w=>!!(w.port?.paved||w.port?.guest?.crew||['pave','lay'].includes(w.port?.work?.kind)||w.port?.ready)
 export const landedGuest=w=>w.port?.guest?.arrived&&!w.port.guest.departure?w.port.guest:null
 export function padSlope(w,site=w.port){
  const {x,y}=site,z=ground(x,y,w),r=1.6
@@ -61,6 +61,7 @@ const idle=r=>r&&!r.remote&&!r.serviced&&!r.hold&&!r.load&&!r.goal&&!r.dig&&!r.g
 export function serviceQuote(w,kind){
  const p=w.port,g=p.guest
  if(w.tip)return 'down'
+ if(g?.crew&&['book','pave','lay','sell','steel','connect','localLine','depart'].includes(kind))return 'occupied'
  if((w.maintenance?.active?.phase==='print'||w.lineWork?.phase==='print')&&(kind==='pave'||kind==='freightPrint'))return 'busy'
  if(['freightPrint','freightLay','berm'].includes(kind)){
   const site=location(w),a=apronAt(w)
@@ -360,17 +361,20 @@ export function serviceTick(w,s,dt,end,event){
  }else if(g?.left){
   g.left=Math.max(0,Math.round((a.guest.left-dt)*30))/30
   if(!g.left){
-   g.arrived=w.t;p.visits++
-   if(!p.damage)pay(fees.landing)
-   event(w,'hosted')
+   g.arrived=w.t
+   if(!g.crew){
+    p.visits++
+    if(!p.damage)pay(fees.landing*(w.crew?.trust??1))
+    event(w,'hosted')
+   }
   }
- }else if(g&&s.start/30<g.arrived+SERVICE.duration){
+ }else if(g&&!g.crew&&s.start/30<g.arrived+SERVICE.duration){
   const delivered=power(r,'guestPower')/(SERVICE.power+lineLoss(p))*SERVICE.power
   if(delivered>0&&p.localLine)w.metal.transmitted=true
   const q=serviceMeter(dt,delivered,power(r,'guestHeat'),r.guestMbps||0,!s.day,fees)
   for(const key of ['kwh','heat','gb','days'])p[key]=a[key]+q[key]
   p.shortfall=a.shortfall+(q.days?0:dt)
-  pay(q.earned)
+  pay(q.earned*(w.crew?.trust??1))
  }
  if(a.pumping){
   const own=a.receiver==='own',limit=own?roundTrip().oxygen:SERVICE.sale

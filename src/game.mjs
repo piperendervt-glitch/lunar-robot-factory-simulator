@@ -1,3 +1,7 @@
+import {localDesk} from './residency.mjs'
+import {evaTargets} from './eva.mjs'
+import {hazardText} from './safety.mjs'
+import {residentPanel,crewSummary,settingsHTML,bindPlan,readPlan,evaButtons,flightError} from './resident-ui.mjs'
 import {catalog,defaults,panBy,nextFace,keyPanel,keyText,rebind,toolbar,defaultBar,permitted,goals,guide,searchIndex} from './console-ui.mjs'
 import {fleet,locate,canAssign,inspector,notices} from './dispatch-ui.mjs'
 import {metalName} from './metallurgy.mjs'
@@ -103,6 +107,8 @@ function applySize(){
 }
 applySize()
 const stopOff=read('stopOff',{})
+let brief=read('brief',false)
+const crewTabs=['people','safety','inquiry','suits']
 const manual=__QA__&&location.search.includes('manual')
 let w=manual?init():read('world',null),ja=read('ja',false),audio=read('audio',true),winterTab='task'
 let u={manual,optics:{...defaultOptics,...read('optics',{})},fov:52,mode:'base',sel:0,dir:0,h:1,k:'',shape:'frame',tie:false,metal:'',who:-1,snap:true,az:.4,alt:.31,dist:19.5,lite:read('lite',false)}
@@ -114,6 +120,14 @@ function setFlight(launch,intro=0){
  u.flight=u.intro<9?flightFrame(u.launch,u.intro,w.plan):null
 }
 if(manual)setFlight(0)
+else if(!w&&SAVE_VERSION===26&&read('migrated25',false)===false){
+ try{w=JSON.parse(localStorage.getItem('lrfs25.world'))}catch{}
+ if(w?.v===25){
+  restorePower(w);setFlight(PRELUDE,9)
+  if(write('world',w))write('migrated25',true)
+ }
+ else w=null
+}
 else if(w?.v!==SAVE_VERSION)w=null
 else{
  restorePower(w);setFlight(PRELUDE,9)
@@ -123,7 +137,7 @@ else{
 // station packet. The plant is used for ticking, saving and sending only.
 let world=w,labTab='errors',stereo=false
 function refreshDisplay(){
- w=world&&earthDisplay(world)
+ w=world&&(localDesk(world)||u.observe==='eva'?world:earthDisplay(world))
  if(w&&w!==world)Object.defineProperty(w,'landing',{get:()=>world.landing,set:p=>{world.landing=p},enumerable:true})
 }
 refreshDisplay()
@@ -143,6 +157,10 @@ const name=k=>({
  '':D('Power cell','給電セル'),core:D('Precision cores','精密機器'),feed:D('Sintering feed','焼結材'),rover:D('Collector','回収車')
 })[k]||(specs[k]?.lunar?metalName(k,ja):undefined)
 const txt=k=>({
+ crewArrived:D('Crew admitted','有人便・居住区に到着'),crewReturn:D('Crew departed','帰還船が離陸'),
+ crewBlocked:D('Crew transfer blocked','移送経路が塞がれています'),crewWithdraw:D('Further crew service ended','有人事業から撤退'),
+ crewReview:D('Flight suspension lifted','有人便の停止を解除'),evaDone:D('EVA status updated','船外活動の状況を更新'),
+ crewWarning:D('Crew warning','住民への警告'),crewReport:D('Incident report available','事故調査報告書を受領'),
  remote:D('Deploy the imported reactor via More.','「運営」の原子炉・線量から輸入炉を配置してください。'),
  impact:D('Upper stage impact','上段が月面に衝突'),
  propellant:D('Insufficient upper-stage fuel.','上段の推進剤が足りません。'),
@@ -308,6 +326,11 @@ function mode(m,focus=true){
   return
  }
  if(u.observe){
+  if(u.observe==='eva'){
+   releaseWalk()
+   delete u.helmet
+   if(stage.xr)stage.endXR()
+  }
   if(u.observe==='walk'){delete u.walk;if(stage.xr)stage.endXR()}
   delete u.observe
   if(w.camera>=0||w.radio?.queue.some(p=>p.cmd==='camera')){command(w,'camera',[-1]);save()}
@@ -476,7 +499,13 @@ function timeline(active){
  let s=limited&&!paused?'<em>'+D('Limited to ','計算上限 ')+Number(limited.toFixed(1))+'×</em>':''
  if(speed===1000000&&world.trial)s+='<em>'+D('Recording · ','実走記録中・')+remaining(Math.max(0,world.trial.end/30-world.t))+'</em>'
  const p=w.port,g=p.guest
- if(g?.left)s+='<em>'+D('Guest ','客機 ')+remaining(g.left)+'</em>'
+ if(w.crew?.warnings.length){
+  const a=w.crew.warnings[0]
+  s+=button('safety',hazardText(a.key,ja).name,'hot')
+ }else if(w.crew?.transfer)s+=button('people',D('Crew transfer','乗員移送'))
+ else if(w.crew?.flight)s+=button('watchCrew',D('Crew flight ','有人便 ')+remaining(Math.max(0,w.crew.flight.arrival-w.t)))
+ if(w.crew?.eva)s+=button('suits',D('Spacewalk','船外活動'))
+ if(g?.left&&!g.crew)s+='<em>'+D('Guest ','客機 ')+remaining(g.left)+'</em>'
  if(p.work?.phase==='print')s+='<em>'+D('Tiles ','舗装板 ')+remaining(p.work.joules/(1000*rates(w).print))+'</em>'
  if(p.pumping){
   const l=rates(w).loads.find(l=>l.id==='guestPump')
@@ -640,7 +669,7 @@ function readout(){
  if(!w)return
  const active=world.teleop.active&&u.intro>=9
  $('pilots').hidden=!active
- $('earthReadout').hidden=active||!world.downlink||u.intro<9
+ $('earthReadout').hidden=active||w===world||!world.downlink||u.intro<9
  if(active){
   $('game').hidden=$('intro').hidden=true
   $('pilots').classList.toggle('stereo',stereo)
@@ -672,7 +701,10 @@ function readout(){
   const names={rover:D('Collector ','回収車 ')+two(w.camera+1),mast:D('Spectral camera','分光カメラ'),ice:D('Cold trap','永久影'),rim:D('Ridge','尾根')}
   names.walk=D('Interior tour · WASD','内部見学 · WASD')
   const az=((-u.az*deg%360)+360)%360
-  html('finder','<span class="mono">'+names[u.observe]+'　'+(u.offline?D('No signal','信号なし'):'AZ '+az.toFixed(1)+'°　EL '+(-u.alt*deg).toFixed(1)+'°')+'</span>'+
+  if(u.observe==='eva'){
+   const v=u.helmet
+   html('finder',evaButtons(w,ui(),true)+groupHelmet(v))
+  }else html('finder','<span class="mono">'+names[u.observe]+'　'+(u.offline?D('No signal','信号なし'):'AZ '+az.toFixed(1)+'°　EL '+(-u.alt*deg).toFixed(1)+'°')+'</span>'+
    (u.walk?button('xr','VR'):'')+button('clean',D('Hide HUD','表示を消す')+' · '+key('clean'))+button('resetCam',D('Back to base','基地へ')))
  }
  const tool=(cmd,icon,title)=>button(cmd,ico(icon),'',false,title+(bindings[cmd]?' · '+key(cmd):''))
@@ -780,6 +812,10 @@ function markers(cam){
   if(!show||x<42||x>innerWidth-42||y<87||y>innerHeight-68)return
   list+='<div data-key="'+id+'" class="mark '+col+'" style="left:'+x.toFixed(1)+'px;top:'+y.toFixed(1)+'px"><span>'+s+'</span></div>'
  }
+ if(!u.observe&&!u.gradePick&&u.inspectFocus&&w.crew?.enabled){
+  const ship=w.crew.flight||w.crew.ship
+  if(ship&&w.t>=(ship.arrival??ship.arrived))tag(cam.ground(ship.x,ship.y,3.08),D('Crew flight ','有人便 ')+two(ship.id)+'　'+(ship.plan?.count??w.crew.people.length)+D(' people',' 人'),'people','dock')
+ }
  if(!u.observe&&!u.gradePick&&w.health){
   for(const [i,v] of w.rovers.entries()){
    const h=w.health['rover'+i]
@@ -819,6 +855,7 @@ function stopSettings(){
  const options={
   ...(stationEnabled(w)?{incident:D('Wear, environment & losses','故障・環境・補給失敗'),maintenance:D('Service reports','保守の結果')}:{ }),
   ...(w.radio?{link:D('Link changes','通信状態の変化')}:{ }),
+  crew:D('Crew flights & EVA','有人便と船外活動'),safety:D('Crew warnings & reports','住民への警告と調査報告'),
   impact:D('Stage impact','上段の衝突'),
   process:D('Job complete','工程の完了'),arrival:D('Cargo or visitor arrival','補給便・客機の到着'),power:D('Low power','電力不足'),
   dusk:D('Sunset','日没'),dawn:D('Sunrise','日の出'),tilt:D('Increasing tilt','傾きの進行'),
@@ -1067,7 +1104,7 @@ function dialog(k,returning=false){
  if(!k)historyStack.length=0
  if(k!=='production')notebook=''
  $('modal').dataset.screen=k
- if(k){clean(false);$('toast').hidden=true}
+ if(k){releaseWalk();clean(false);$('toast').hidden=true}
  modal=k;$('modal').hidden=!k;keys={};joy=[0,0]
  $('game').inert=$('pilots').inert=$('earthReadout').inert=!!k
  $('modal').classList.toggle('grading',k==='grade')
@@ -1092,6 +1129,9 @@ function dialog(k,returning=false){
   s='<div id="winterDesk"></div>'
  }else if(k==='guide'){
   title=D('Field guide','手引きと用語集');s=guide(w,ui())
+ }else if(crewTabs.includes(k)){
+  title=D('Operations　/　People & safety','工場運営　/　人と安全')
+  s=residentPanel(w,k,ui(),brief)
  }else if(k==='notices'){
   unread=0;title=D('Notices','知らせ');s=notices(w,logs,ui())
  }else if(k==='stopOptions'){
@@ -1131,6 +1171,7 @@ function dialog(k,returning=false){
   title=D('Mission settings','ミッション設定')
 
   s=button('sky',ico('sky')+D('Sky, exposure & lights','星空・露出・照明')+' · '+key('sky'))+'<details><summary>'+D('Realism · ','現実度　')+profileName()+'</summary>'+economySummary(w,D)+Object.entries(features).map(([k,f])=>'<p>'+(w.realism[k]?'✓ ':'○ ')+D(...f.name)+'<br><small>'+D(...f.detail)+'</small></p>').join('')+'</details>'
+  s+=settingsHTML(w,ui(),brief)
   s+='<div class="sizeSettings"><small>'+D('Text size','文字の大きさ')+'</small>'+[100,115,130].map(n=>button('textSize:'+n,n+'%',attr(n,textSize))).join('')+'</div>'+
    '<div class="grid">'+button('keys',D('Key bindings','キー割り当て'))+button('guide',D('Field guide','手引きと用語集'))+
    button('notices',D('Notices & 1×','知らせと1×復帰'))+button('pilot',D('Teleoperation / VR','遠隔操作・VR'))+
@@ -1189,6 +1230,7 @@ function dialog(k,returning=false){
   if(stationEnabled(w))commandLinks.push(button('notices',D('Notices','知らせ')))
   s='<div class="opsSummary">'+D('Credits','予算')+' <em>'+fmt(w.credits)+' Cr</em>　　 ◆ '+w.cores+'　　'+D('Parts ','交換部品 ')+w.spares+' kg'+'<br><small>'+arrival+'</small></div>'+
    '<div class="opsGroups">'+
+   group(D('People & safety','人と安全'),crewSummary(w,ui()))+
    group(D('Electronics reserve','チップ・精密部品の備蓄'),stockHTML(w,ui()))+
    group(D('Surface & logistics','地表と物流'),links(
     button('polar',D('Ice & cargo routes','採氷・運搬経路')),button('fission',D('Fission / dose','原子炉・線量'),w.realism.remote&&w.equipment.reactor&&!w.fission?.running?'hot':''),
@@ -1224,6 +1266,7 @@ function dialog(k,returning=false){
  const heading='<h2>'+title+'</h2>',supply=k==='supply'||k==='survey'
  html('modal','<section class="modal"><div class="'+(supply?'shippingTitle':'spread')+'">'+(historyStack.length?button('back',ico('back')+D('Back','戻る')):'<span class="cap">LUNAR　 /　 01</span>')+(supply?heading:'')+
   button('close',ico('close'),'',false,D('Close','閉じる'))+'</div>'+(supply?'':heading)+s+'</section>')
+ if(k==='people')bindPlan(w,ui())
  if(k==='search'){filterSearch();$('query').focus()}
  // The operator knows when recording was requested, but receives the
  // result (including any loss) only in the next successful transmission.
@@ -1325,12 +1368,13 @@ function remotePacket(){
  if(!world||u.intro<9)return null
  const p=world.teleop
  if(p.active)return {...pilotFrame(p,world.t),ja,stereo,spacing:p.spacing,onMode:setPilotMode,onInput:directInput,onResume:()=>directInput({resume:true})}
- if(world.downlink)return {...externalFrame(world.downlink,world.t,propagation(p)),ja,
+ if(w!==world&&world.downlink)return {...externalFrame(world.downlink,world.t,propagation(p)),ja,
   report:{...world.downlink.report,realism:w.realism},pan:u.pan,inspectFocus:u.inspectFocus,preview:u.mode==='build'?u.preview:null,frames:p.frames,az:u.az,alt:u.alt,dist:u.dist}
  return null
 }
 function drawFrame(dt){
  if(u.walk)u.walk.keys=modal?{}:keys
+ if(u.helmet)u.helmet.ja=ja
  if(!modal&&!world.teleop.active&&!u.observe&&u.intro>=9&&u.mode!=='drive'){
   const x=Number(!!(keys[bindings.right]||keys.ArrowRight))-Number(!!(keys[bindings.left]||keys.ArrowLeft))
   const y=Number(!!(keys[bindings.up]||keys.ArrowUp))-Number(!!(keys[bindings.down]||keys.ArrowDown))
@@ -1365,7 +1409,7 @@ function pilotAction(cmd,value){
   else{transmit(world);p.lastInput=''}
   speed=1
   dialog('')
- }else if(!p.active&&!(cmd==='xr'&&u.walk))return
+ }else if(!p.active&&!(cmd==='xr'&&(u.walk||u.helmet)))return
  else if(cmd==='viewMode')setPilotMode(value)
  else if(cmd==='overlay')p.overlay=!p.overlay
  else if(cmd==='cycleModel')p.model=({hold:'linear',linear:'twin',twin:'learn',learn:'hold'})[p.model]
@@ -1431,6 +1475,90 @@ function addVertex(p){
  if(a.length<32)a.push({x:p.x,y:p.y})
  readout()
 }
+function groupHelmet(v){
+ return '<div class="residentActions">'+button('xr','VR')+button('comfort:stereo',D('Stereo','両眼'),v.stereo?'sel':'')+
+  button('comfort:step',v.step?D('Stepped','段階表示'):D('Smooth','滑らか'))+
+  button('comfort:stable',D('Stable view','揺れ軽減'),v.stable?'sel':'')+
+  button('clean',D('Hide HUD','表示を消す'))+button('resetCam',D('Leave view','視点終了'))+'</div>'
+}
+function releaseWalk(){
+ if(world?.crew?.eva?.phase==='outside'&&u.helmet?.moving)command(w,'eva',['move',{x:0,y:0}])
+ if(u.helmet)u.helmet.moving=''
+}
+function walkInput(){
+ const v=u.helmet
+ if(!v||world.crew?.eva?.phase!=='outside')return
+ const held=(a,b)=>Number(!!(keys[a]||keys[b]))
+ const x=held('KeyD','ArrowRight')-held('KeyA','ArrowLeft')+(stage.xr?v.across||0:0)
+ const y=held('KeyW','ArrowUp')-held('KeyS','ArrowDown')+(stage.xr?v.forward||0:0)
+ if(!x&&!y){releaseWalk();return}
+ const angle=u.az+(stage.xr?v.yaw||0:0),norm=Math.max(1,Math.hypot(x,y))
+ const a=Math.cos(angle)/norm,b=Math.sin(angle)/norm
+ const dir={x:x*a-y*b,y:x*b+y*a},sig=JSON.stringify(dir)
+ if(v.moving!==sig&&!command(w,'eva',['move',dir]))v.moving=sig
+}
+function residentAction(cmd,k,index){
+ if(cmd==='watchCrew'){
+  const craft=w.crew.flight||w.crew.ship
+  if(!craft)return
+  mode('base')
+  Object.assign(u,{inspectFocus:{x:craft.x,y:craft.y,z:1.6},alt:.24,az:.52,dist:12,snap:true})
+  dialog('');return
+ }
+ if(cmd==='helmet'){
+  if(world.crew?.eva?.phase!=='outside')return
+  mode('base');dialog('');speed=1
+  const [x,y,z]=world.sun.earthDir
+  Object.assign(u,{observe:'eva',az:Math.atan2(-x,y),alt:.055,fov:70,snap:true,
+   helmet:{ja,stable:read('stable',true),step:read('step',false),stereo:false,
+    action:key=>dispatch('suit:'+(key==='part'?(world.crew.eva?.part?'replace':'pickup'):key))}})
+  refreshDisplay()
+  return
+ }
+ if(cmd==='comfort'){
+  u.helmet[k]=!u.helmet[k]
+  if(k!=='stereo')write(k,u.helmet[k])
+  return
+ }
+ const c=w.crew
+ let value=index==null?undefined:Number(index),err=''
+ if(cmd==='residents'){
+  if(k==='enable')value=!c.enabled
+  if(k==='local')value=!c.local
+  if(k==='book'||k==='plan'){
+   const form=$('crewPlan')
+   if(!form?.reportValidity())return
+   err=command(w,'crew',['plan',readPlan(form)])
+  }
+  if(!err&&k!=='plan')err=command(w,'crew',[k,value])
+ }else if(cmd==='protection')err=command(w,'safety',[k,value])
+ else{
+  if(k==='stop'){k='move';value={x:0,y:0}}
+  else if(index!=null){
+   if(Number.isInteger(value)){
+    const goal=evaTargets(w)[value]
+    if(!goal)return
+    value={action:'replace',target:goal.target,part:goal.part}
+   }else value=index
+  }
+  err=command(w,'eva',[k,value])
+ }
+ if(!err){
+  refreshDisplay();save()
+  if(world.radio?.queue.length&&modal)dialog('')
+  else if(k==='local'||k==='enable'||k==='plan'||k==='shift'||k==='review'||k==='backup'||k==='vent'||k==='extinguish'){
+   if(modal)dialog(modal)
+  }else if(modal)dialog('')
+  if(w!==world&&world.radio?.queue.length)note(D('Command queued','指示を送信待ち'))
+ }else{
+  const message=flightError(err,D)
+  if($('residentError')){
+   $('residentError').textContent=message
+   $('residentError').scrollIntoView({block:'nearest'})
+  }
+  else note(message)
+ }
+}
 function dispatch(key){
  if(!w)return
  invalidateBatch()
@@ -1442,6 +1570,9 @@ function dispatch(key){
  else if(cmd==='skip'){setFlight(PRELUDE,9);u.snap=true;save()}
  else if(u.intro<9)return
  else if(cmd==='back')back()
+ else if(crewTabs.includes(cmd))dialog(cmd)
+ else if(cmd==='brief'){brief=!brief;write('brief',brief);dialog(modal)}
+ else if(['residents','protection','suit','helmet','comfort','watchCrew'].includes(cmd))residentAction(cmd,value,key.split(':')[2])
  else if(cmd==='town'||cmd==='rooms'){
   const id=+value,h=w.habitats.find(a=>a.id===id)
   const point=h||u.town&&w.habitats.find(a=>a.id===u.town.room)||u.town||w.habitats[0]
@@ -1511,7 +1642,7 @@ function dispatch(key){
  else if(cmd==='deselect')deselect()
  else if(cmd==='inspect'||cmd==='locate'||cmd==='jump'){
   const id=key.split(':')[2]
-  if(cmd==='jump'&&['earth','crater','survey','metals'].includes(value)){
+  if(cmd==='jump'&&[...crewTabs,'earth','crater','survey','metals'].includes(value)){
    if(value==='crater'&&!inField(w.impacts[id]?.x,w.impacts[id]?.y))dispatch('survey:'+id)
    else dispatch(key.slice(5))
    return
@@ -1743,7 +1874,7 @@ function dispatch(key){
   // A hidden restart button can retain keyboard focus until the next paint.
   document.activeElement?.blur()
   tier='small';items={};impact=regional=false;point={x:16,y:-4};dialog('');paused=false;speed=1;limited=fraction=0;mode('base');Object.assign(u,{sel:0,k:'',shape:'frame',tie:false,metal:'',dir:0,h:1,who:-1,snap:true})
-  write('world',null);planFlight()
+  write('migrated25',true);write('world',null);planFlight()
  }else if(cmd==='save'){save();paused=true;dialog('');note(stored?D('Mission saved','保存しました'):D('Storage unavailable','保存先にアクセスできません'))}
  else if(cmd==='audio'){audio=!audio;write('audio',audio);dialog(modal)}
  else if(cmd==='graphics')dialog(cmd)
@@ -1970,7 +2101,9 @@ window.addEventListener('keydown',e=>{
   return
  }
  if(k===bindings.clean||u.clean&&k==='Escape'){clean(!u.clean);return}
- if(u.walk&&['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight'].includes(k)){keys[k]=true;return}
+ if(u.helmet&&k==='KeyV'){dispatch('suit:visor');return}
+ if(u.helmet&&k==='KeyR'){dispatch('suit:return');return}
+ if((u.walk||u.helmet)&&['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight'].includes(k)){keys[k]=true;return}
  if(u.clean&&k!==bindings.pause&&k!==bindings.sky)return
  if(u.intro<9){dispatch(k===bindings.lang?'lang':'skip');return}
  if(k==='Escape'){
@@ -1992,7 +2125,7 @@ window.addEventListener('keydown',e=>{
  else keys[k]=true
 })
 window.addEventListener('keyup',e=>delete keys[e.code])
-window.addEventListener('blur',()=>{keys={};joy=[0,0];save()})
+window.addEventListener('blur',()=>{keys={};joy=[0,0];releaseWalk();save()})
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&!stage.xr){invalidateBatch();save();if(u.intro>=9)paused=true}})
 window.addEventListener('pagehide',()=>{invalidateBatch();save()})
 const touch=new Map(),canvas=$('surface')
@@ -2081,6 +2214,7 @@ function displayWorld(){
  return motionBetween(previous,w,(performance.now()-committedAt)/(DT*1000))
 }
 function controls(ticks,budget){
+ if(u.helmet)walkInput()
  if(world.teleop.active){
   samplePilot()
   return {ticks,steer:[0,0],speed,off:stopOff,budget}
@@ -2089,9 +2223,10 @@ function controls(ticks,budget){
  const y=joy[1]+Number(!!(keys[bindings.up]||keys.ArrowUp))-Number(!!(keys[bindings.down]||keys.ArrowDown))
  const h=Math.max(1,Math.hypot(x,y)),a=Math.cos(u.az)/h,b=Math.sin(u.az)/h
  const steer=u.observe||u.mode!=='drive'||onSupplyRun(w.rovers[0])?[0,0]:[x*a-y*b,y*a+x*b]
- return {ticks,steer,speed,off:stopOff,budget,focusTime:u.impact?.t}
+ return {ticks,steer,speed,off:stopOff,budget,helmet:!!u.helmet,focusTime:u.impact?.t}
 }
 function report({used,free,paid,reason,last,focus,suggest,select,notifications=[]}){
+ if(u.helmet&&(world.crew?.eva?.phase!=='outside'||world.crew.people.find(p=>p.id===world.crew.eva.person)?.health==='dead'))mode('base')
  refreshDisplay()
  if(u.intro>=9)samplePower(series,w)
  logs.push(...notifications)
@@ -2118,10 +2253,13 @@ function report({used,free,paid,reason,last,focus,suggest,select,notifications=[
   dialog('complete')
   if(reason)$('modal').querySelector('h2').textContent+='  ·  1×'
  }else if(last||paid!==w.accounts.latest){
-  const label=last==='commandFailed'?D('Rejected · see event log','指示を実行できません。記録を確認'):last==='blocked'?D('No rover route to this site.','整地場所への走行経路がありません。'):txt(last)
+  const label=last==='crewWarning'&&w.crew?.warnings.length?hazardText(w.crew.warnings[0].key,ja).name:last==='commandFailed'?D('Rejected · see event log','指示を実行できません。記録を確認'):last==='blocked'?D('No rover route to this site.','整地場所への走行経路がありません。'):txt(last)
   const receipt=paid!==w.accounts.latest&&w.accounts.paid[w.accounts.latest]
   note((receipt?D('Contract paid ','契約達成・入金 ')+'+'+credits(receipt.cr)+'　':'')+(label||'')+(reason?D('  ·  Back to 1×','  ·  1× に戻しました'):''))
-  tone(last==='dusk'?78:last==='pickup'?680:537,.19)
+  if(last==='crewReport'||last==='crewWithdraw'){
+   if(u.helmet)mode('base')
+   if(!stopOff.safety)dialog('inquiry')
+  }else tone(last==='dusk'?78:last==='pickup'?680:537,.19)
  }
  if(reason||last||paid!==w.accounts.latest||modal||performance.now()-saveTime>3000)save()
  return used
@@ -2135,7 +2273,7 @@ function play(dt,sync=false){
  if(paused||modal||document.hidden&&!stage.xr||dt<=0)return
  // A pilot session keeps the receive buffer on this thread. Do not
  // structured-clone multiple frames per eye or lose a hand sample.
- if(world.teleop.active)sync=true
+ if(world.teleop.active||u.helmet)sync=true
  if(sync)invalidateBatch()
  else{
   waiting+=dt

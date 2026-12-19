@@ -203,7 +203,8 @@ export function noticeRows(w,transient){
  const list=(w.history||[]).filter(e=>e.type!=='command').map(e=>{
   const part=/^(rover|builder|cell)(\d+)$/.exec(e.id)
   const where=part?part[1]+':'+part[2]:(['sieve','rack','furnace','core','radiator'].includes(e.id)||/^solar\d+$/.test(e.id))?'equipment:'+e.id:
-   ['launchLost','landingLost'].includes(e.type)?'earth':'base:base'
+   e.type==='crewReport'?'inquiry':e.type==='crewWarning'?'safety':e.type==='evaDone'?'suits':
+   e.type.startsWith('crew')?'people':['launchLost','landingLost'].includes(e.type)?'earth':'base:base'
   return {...e,where}
  })
  const second=w.cells.find(c=>c.k==='lMre'),collector=w.rovers.findIndex(r=>r.machine?.share>.5)
@@ -225,7 +226,7 @@ export function notices(w,logs,{D,button,elapsed,txt,credits}){
   D('Newest first · process alerts cover this session. Select an entry to locate its subject.',
   '新しい順。工程の通知は今回の起動分です。押すと対象へ移動します。')+'</p><div class="noticeRows">'+
   (rows.map(e=>{
-   const alarm=['broken','down','stalled','tilt','failure','jam','rail','power','linkDown','commandFailed','wearWarning','launchLost','landingLost'].includes(e.type)
+   const alarm=['crewReport','crewWarning','crewWithdraw','broken','down','stalled','tilt','failure','jam','rail','power','linkDown','commandFailed','wearWarning','launchLost','landingLost'].includes(e.type)
    return button('jump:'+e.where,'<time>'+elapsed(e.t)+'</time><b>'+(alarm?'⚠ ':e.c?'✓ ':'')+
     (e.c?D(...e.c.label)+'　+'+credits(e.cr):e.type==='blocked'?D('Rover route blocked','回収車の経路なし'):txt(e.type))+'</b><small>'+(e.id?incidentLabel(e.id,D)||e.id:'')+'　→</small>',alarm?'alarm':'')
   }).join('')||'<p>'+D('No events yet','まだ記録はありません')+'</p>')+'</div>'

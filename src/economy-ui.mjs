@@ -49,7 +49,7 @@ export function economy(w,ui,tab){
    s+=`<div class="milestone ${receipt?'done':''}"><i>${receipt?'✓':'○'}</i><div>${D(...c.label)}
     ${receipt?'<small>'+D('Paid · ','入金済み　')+elapsed(receipt.t)+'</small>':
      c.id==='night'&&a.night==='failed'?'<small>'+D('Power interrupted · retry next night','通電が途切れました。次の夜に再挑戦できます。')+'</small>':''}
-    </div><b>+${num(receipt?.cr??e.contracts[c.id],4)} Cr</b></div>`
+    </div><b>+${num(receipt?.cr??e.contracts[c.id]*(w.crew?.trust??1),4)} Cr</b></div>`
   }
   s+='<p>'+D('Suggested route · Install a service cable and pave a pad. Sell local oxygen, then offer compute capacity.',
    'おすすめの順序　給電ケーブルを運び、着陸場を舗装して客を受け入れます。次は月産酸素の補給、最後に計算資源の販売です。')+'</p>'
@@ -67,6 +67,8 @@ export function economy(w,ui,tab){
    line(D('Sheet sales','鋼板販売')+' · '+num(p.steel||0)+' kg','+'+credits((p.steel||0)*e.service.steel))+
    line(D('Oxygen sales','酸素販売')+' · '+num(p.sold)+' kg','+'+credits(p.sold*e.service.perKg))+
    line(D('Compute','計算提供')+' · '+num(w.computeKwh)+' kWh','+'+w.computeCredits.toFixed(7)+' Cr')+
+   (w.crew?.paid?line(D('Crew flights','有人便・搭載品'),'−'+credits(w.crew.paid))+line(D('Resident research','有人研究'),'+'+credits(w.crew.research))+
+    line(D('Compensation','補償'),'−'+credits(w.crew.compensation||0)):'')+
    line(D('Balance','残高'),credits(w.credits),'aqua')+
    '<p class="hint">'+D('Base uptime ','基地稼働 ')+elapsed(a.online/30)+'　'+D('Reused flights saved ','再使用による節約 ')+credits(p.saved)+'</p>'
  }else if(tab==='industry'){

@@ -45,6 +45,7 @@ function setSurface(w,id,loss){
 const active=h=>!!h&&!h.stripped
 export function available(w,id){
  const h=w.health?.[id],job=w.maintenance?.active
+ if(w.crew?.eva?.task?.target===id)return false
  if(job?.target===id&&job.phase==='work')return false
  const machine=id.startsWith('builder')?w.metal?.builders?.[Number(id.slice(7))]:
   id.startsWith('rover')?w.rovers?.[Number(id.slice(5))]?.machine:null

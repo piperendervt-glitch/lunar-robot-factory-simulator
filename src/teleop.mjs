@@ -6,6 +6,7 @@ import {actuate,pilotState} from './actuation.mjs'
 import {capture} from './remote-sensor.mjs'
 import {propagation,frameTicks} from './remote-clock.mjs'
 import {predict,predictionError} from './predict.mjs'
+import {localDesk} from './residency.mjs'
 import {initEarth,earthTick} from './earth.mjs'
 
 export function initTeleop(w){
@@ -16,9 +17,10 @@ export function initTeleop(w){
   queue:[],flight:[],seq:0,ack:0,next:0,nextFrame:0,history:[],commands:[],frames:[],forecast:[],errors:[]}
  initEarth(w)
 }
-const channel=(w,bus)=>w.tip||bus?.loads.find(l=>l.id==='base')?.fraction<1?0:w.radio?.mbps??DIRECT_MBPS
+const earthChannel=(w,bus)=>w.tip||bus?.loads.find(l=>l.id==='base')?.fraction<1?0:w.radio?.mbps??DIRECT_MBPS
+const channel=(w,bus)=>localDesk(w)&&(!bus||bus.loads.find(l=>l.id==='base')?.fraction===1)?DIRECT_MBPS:earthChannel(w,bus)
 const reachable=(w,kind)=>kind!=='rover'||!w.radio||w.radio.local[0]!==false
-const delayAt=(p,mbps)=>propagation(p,mbps===RELAY_MBPS)
+const delayAt=(w,mbps)=>localDesk(w)?0:propagation(w.teleop,mbps===RELAY_MBPS)
 const tickAt=t=>Math.ceil(t*30-1e-8)
 const limit=(x,a,b)=>Number.isFinite(x)?clamp(x,a,b):0
 function trim(list,max){
@@ -29,7 +31,7 @@ function trim(list,max){
 export function transmit(w,input={}){
  const p=w.teleop
  if(!p.active&&!input.exit)return
- const mbps=channel(w),delay=delayAt(p,mbps)
+ const mbps=channel(w),delay=delayAt(w,mbps)
  const c={kind:p.kind,seq:++p.seq,t:w.t+delay,sent:w.t,
   drive:limit(input.drive,-1,1),turn:limit(input.turn,-1,1),tool:limit(input.tool,-1,1),
   grip:!!input.grip,reflex:{...p.reflex}}
@@ -73,7 +75,7 @@ function dispatch(w,mbps){
  if(tick>=p.next){
   const pending=p.queue.find(q=>q.due==null)
   if(pending){
-   const d=delayAt(p,mbps)
+   const d=delayAt(w,mbps)
    pending.due=tickAt(w.t+d)
    pending.c.t=w.t+d
    // An unsent joystick position is not an input to the predictor.
@@ -89,13 +91,13 @@ function dispatch(w,mbps){
   p.queue.shift()
   const fault=actuate(w,c)
   p.applied=c.seq
-  if(fault)p.flight.push({due:tickAt(w.t+delayAt(p,mbps)),fault,seq:c.seq})
+  if(fault)p.flight.push({due:tickAt(w.t+delayAt(w,mbps)),fault,seq:c.seq})
  }
 }
 function receive(w,bus){
  const p=w.teleop,tick=Math.round(w.t*30),mbps=channel(w,bus)
  if(p.active&&w.pilot&&mbps&&advanced(w)&&reachable(w,w.pilot.kind)&&tick>=p.nextFrame){
-  const delay=delayAt(p,mbps),period=frameTicks(mbps-(bus.guestMbps||0),delay)
+  const delay=delayAt(w,mbps),period=frameTicks(mbps-(bus.guestMbps||0),delay)
   const state=pilotState(w,w.pilot.kind,bus)
   if(state?.powered&&Number.isFinite(period)){
    const obs=capture(w,state,30/period)
@@ -122,7 +124,7 @@ export function teleopTick(w,s){
  const mbps=channel(w,s.rates)
  if(p.queue.length)dispatch(w,mbps)
  if(w.pilot||p.flight.length)receive(w,s.rates)
- if(w.downlink)earthTick(w,s,mbps)
+ if(w.downlink)earthTick(w,s,earthChannel(w,s.rates))
 }
 
 // Earth side. These functions receive only extracted measurements and the

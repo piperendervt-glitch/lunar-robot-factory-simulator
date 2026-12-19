@@ -72,7 +72,9 @@ export function lineInterval(w,s,until){
    const charge=a.charging?.[i]
    const stop=wait||charge||l.options.battery&&!c.kwh
    if(charge)until((PACK-c.kwh)*3600/(.45*a.f))
+   const eva=w.crew?.eva
    if(l.kind==='rail'&&c.phase==='run'&&(l.carts.length>1||w.lines.some(other=>other!==l&&other.kind==='rail')||
+      eva?.phase==='outside'&&dist(position(l,c.s),eva)<2||
       w.rovers.some(r=>dist(position(l,c.s),r)<2)))until(1/30)
    if(wait&&c.phase==='depart')until(l.commissioned+(clock(w,l)+1)*period(l)-w.t)
    if(!stop)until(c.phase==='run'?.25:Math.max(1/30,(armTime(w)-(c.q||0))/a.f))
@@ -116,6 +118,12 @@ function block(w,l,c,next){
  // One 10 m block on either side of a switch is reserved by occupancy.
  // For a crossing of two routes test the actual prospective separation.
  const p=position(l,next),priorPoint=position(l,c.s)
+ const eva=w.crew?.eva
+ if(eva?.phase==='outside'&&Math.abs(eva.z-p.z)<1.4&&dist(p,eva)<.85&&dist(p,eva)<dist(priorPoint,eva)){
+  eva.collision=w.t
+  l.fault='collision'
+  return l.fault
+ }
  for(const r of w.rovers){
   if(dist(p,r)<railClearance&&dist(p,r)<dist(priorPoint,r)){
    r.damage=1

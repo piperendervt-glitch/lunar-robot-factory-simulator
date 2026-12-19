@@ -52,7 +52,7 @@ export function servicePanel(w,{D,button,credits,remaining}){
    html+=action('recall',D('Recall collector and cable','接続を中止して回収車を戻す'))
   }
  }
- if((!p.paved||p.damage&&!g)&&!j)html+=p.ready?action('lay',D('Lay tiles · Collector 01','回収車 01 で敷設'),'hot'):
+ if(!g?.crew&&(!p.paved||p.damage&&!g)&&!j)html+=p.ready?action('lay',D('Lay tiles · Collector 01','回収車 01 で敷設'),'hot'):
   action('pave',D('Sinter pad · 180 kg','舗装材を焼結・180 kg'),'hot')
  if(!g){
   html+='<p>'+D('Survey lander · Up to 30 Earth days','地質探査機・最長 30 地球日')+'<br><small>'+
@@ -62,7 +62,10 @@ export function servicePanel(w,{D,button,credits,remaining}){
    '<p>'+D('Service payments end 30 days after touchdown. The visitor occupies the pad until you supply 50 kg of liquid oxygen, unplug the line and clear it for launch. Oxygen can still be sold after the lease.',
     '着陸から 30 地球日で滞在・給電・通信の料金は終了。客機は残り、液体酸素 50 kg を補給してケーブルを外し、出発を許可するまで次の客を受け入れられません。期間後も酸素は販売できます。')+'</p>'
   if(p.paved&&!j)html+=action('book',D('Accept visitor · 3 days to touchdown','受注・約 3 日後に着陸'),'hot')
- }else if(g.left)html+='<p>'+D('Visitor lands in ','探査機の着陸まで ')+remaining(g.left)+'</p>'
+ }else if(g.crew)html+='<p class="aqua">'+D('Crew flight · ','有人便・')+
+  (g.left?D('Touchdown in ','着陸まで ')+remaining(g.left):g.departure?D('Lifting off','離陸中'):
+   D('Return vehicle parked. Manage it under People.','帰還機が駐機中。運営の「人」で操作できます。'))+'</p>'
+ else if(g.left)html+='<p>'+D('Visitor lands in ','探査機の着陸まで ')+remaining(g.left)+'</p>'
  else if(g.departure)html+='<p>'+D('Lifting off','離陸中')+'</p>'
  else{
   const left=g.arrived+S.duration-w.t
@@ -86,7 +89,7 @@ export function servicePanel(w,{D,button,credits,remaining}){
  const trip=reusePlan(100,w.economy)
  html+='<hr><b>'+D('03　Propellant','03　推進剤の補給')+'</b><p>'+
   D('Tank ','貯蔵 ')+w.oxygen.toFixed(2)+' kg O₂　'+D('Sale ','販売 ')+price('perKg')+' Cr/kg　'+D('Hose ','送液 ')+(kw('guestPump')/S.pump*S.flow*1000).toFixed(1)+' g/s<br>'+
-  (g?D('Visitor ','探査機 ')+g.oxygen.toFixed(2)+' / '+S.sale+' kg　':'')+
+  (g&&!g.crew?D('Visitor ','探査機 ')+g.oxygen.toFixed(2)+' / '+S.sale+' kg　':'')+
   D('Own ship ','自便 ')+(p.own?.oxygen||0).toFixed(2)+' / '+trip.oxygen.toFixed(2)+' kg'+
   (p.own?'　CH₄ '+(p.own.methane||0).toFixed(2)+' / '+trip.methane.toFixed(2)+' kg':'')+'</p>'
  if(!j){

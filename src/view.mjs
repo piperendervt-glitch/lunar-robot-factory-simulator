@@ -1,6 +1,8 @@
 // Renderer. Draws the simulation state and decides nothing. Light comes from where the world layer
 // puts the Sun, Earth and stars. The sky has no atmospheric glow.
 import * as T from 'three'
+import {ascentCabin} from './resident-view.mjs'
+import {helmetView} from './helmet.mjs'
 import {remoteView} from './remote-view.mjs'
 import {tag,tagBase,inspect,envelope,sockets,chartFocus} from './selection.mjs'
 import {roverWrist} from './actuation.mjs'
@@ -366,6 +368,7 @@ export function view(canvas){
  renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1
  const scene=new T.Scene(),cam=new T.PerspectiveCamera(37,1,.047,1400)
  cam.up.set(0,0,1);scene.background=new T.Color(0)
+ const suitView=helmetView(scene,renderer)
  const {terrain,earth,rocks,reshape,contact,nearDetail,basin}=landscape(scene,rnd)
  const stars=starField(),sky=surfaceSky(stars.sky),detector=sensor(renderer)
  scene.add(sky.mesh)
@@ -787,6 +790,12 @@ export function view(canvas){
  const caseScale=(box,k=1)=>box.scale.set(1.3/k,1.3/k,2.03/k)
  function showManifest(rig,ship,k,w,index){
   const {o,jib,line,cases}=rig,waiting=ship.items.rover>0
+  if(ship.crew&&!rig.ascent)rig.ascent=make(o,ascentCabin)
+  if(rig.ascent){
+   rig.ascent.visible=!!ship.crew
+   rig.ascent.scale.setScalar(1/k)
+   rig.ascent.position.z=.6-.6/k
+  }
   const rolling=w.rovers.some(r=>r.ramp?.index===index)
   if(waiting&&!rig.stowed)rig.stowed=add(o,assembly('rover'))
   if(rig.stowed){
@@ -943,9 +952,9 @@ export function view(canvas){
   if(grains.visible)grains.instanceMatrix.needsUpdate=true
  }
  let flight
- function expose(world,camera,light,rotation,dt,u){
-  const peak=stars.draw(renderer,camera,rotation,u.graphics)
-  const result=detector.draw(world,camera,light,peak,dt,u,__QA__&&u.manual&&!u.benchmark)
+ function expose(world,camera,light,rotation,dt,u,viewport){
+  const peak=stars.draw(renderer,camera,rotation,u.graphics,viewport)
+  const result=detector.draw(world,camera,light,peak,dt,u,__QA__&&u.manual&&!u.benchmark,viewport)
   if(__QA__)u.exposure=result
  }
  let prev='',W=0,Ht=0,Q,resolution,cameraPos=null,aim=null,lastT=-1,lastIntro=0
@@ -962,7 +971,7 @@ export function view(canvas){
    const hidden=()=>[0,0,false]
    return {project:hidden,post:hidden,ground:hidden,r:hidden()}
   }
-  if(u.remote||renderer.xr.isPresenting){
+  if(u.remote||renderer.xr.isPresenting&&!u.helmet){
    remoteActive=true
    const r=u.remote
    remote.render(r?.external&&r.report?
@@ -1019,7 +1028,7 @@ export function view(canvas){
   if(W!==innerWidth||Ht!==innerHeight||Q!==u.lite||resolution!==u.renderScale){
    W=innerWidth;Ht=innerHeight;Q=u.lite;resolution=u.renderScale
    const ratio=Math.min(resolution/100,renderer.capabilities.maxTextureSize/Math.max(W,Ht))
-   renderer.setPixelRatio(ratio);renderer.setSize(W,Ht,false)
+   if(!renderer.xr.isPresenting){renderer.setPixelRatio(ratio);renderer.setSize(W,Ht,false)}
    cam.aspect=aspect;renderer.shadowMap.enabled=!Q
    metal.needsUpdate=soil.needsUpdate=true;terrain.material.needsUpdate=rocks.material.needsUpdate=true
   }
@@ -1462,8 +1471,9 @@ export function view(canvas){
   if(land&&w.order?.left<=7)sites.push(w.order)
   if(land&&w.t-w.order?.departure<7)sites.push({...w.order,left:w.t-w.order.departure,items:{}})
   const guest=w.port.guest
-  visitor.visible=!!(land&&guest&&guest.left<=7)
-  if(visitor.visible)sites.push(guest)
+  const present=land&&guest&&guest.left<=7
+  visitor.visible=!!present&&!guest.crew
+  if(present)sites.push(guest)
   while(landers.length<sites.length)landers.push(supplyRig())
   landers.forEach((rig,i)=>{
    const {o,pods,jacks,plume,ramp}=rig,ship=sites[i]
@@ -1471,7 +1481,7 @@ export function view(canvas){
    if(!ship)return
    if(ship===guest)tag(o,'port')
    else tag(o,'lander',Math.min(i,w.landers.length))
-   const {x,y,tier}=ship,left=ship===guest&&ship.departure?w.t-ship.departure:ship.left||0
+   const {x,y,tier}=ship,left=(ship===guest||ship.crew)&&ship.departure?w.t-ship.departure:ship.left||0
    const k=SUPPLY[tier].scale,z=shipLevel(ship,k,road),h=supplyHeight(left)
    loc(o,x,y,z+h);o.scale.setScalar(k)
    if(ship===guest)loc(visitor,x,y,z+h)
@@ -1586,6 +1596,10 @@ export function view(canvas){
   }
   if(__QA__&&u.focus)goal=V(...u.focus)
   if(land){
+   if(u.helmet){
+    u.helmet.visor=w.crew.eva.visor
+    goal=suitView.position(w,u)
+   }
    if(u.observe==='ice')goal=V(ICE_BASIN.x,ICE_BASIN.y,road(ICE_BASIN.x,ICE_BASIN.y)+.65)
    if(u.observe==='rim')goal=V(8,-7,road(8,-7)+1.4)
    if(u.observe==='rover'&&fleet[w.camera])goal=fleet[w.camera].o.localToWorld(V(.243,.35,1.125))
@@ -1646,7 +1660,7 @@ export function view(canvas){
   cam.near=land&&!fixed?clamp(dist/72,.047,.36):.047
   reshape(w,land?goal:{x:0,y:0},density,!!wide,!!land&&!fixed&&dist>60)
   drawLines(land?w:null,land&&!fixed&&!u.clean?u.linePreview:null,cam.position,road)
-  drawTown(land?w:null,land&&!fixed&&!u.clean?u.buildPreview:null,cam.position,road)
+  drawTown(land?w:null,land&&!fixed&&!u.clean?u.buildPreview:null,cam.position,road,!!u.helmet)
   let light=s.vis,high=s.vis,earthlit=s.earthVis
   if(land){
    const z=road(goal.x,goal.y)+.5
@@ -1696,7 +1710,12 @@ export function view(canvas){
   const noLink=w.radio&&(!w.radio.mbps||w.radio.report)
   u.offline=!!fixed&&(u.observe==='rover'?!!noLink||!busState.camera||!!w.radio&&!w.radio.local[w.camera]:u.observe==='mast'&&
    (!!noLink||w.tip||w.opticsDamage>=1||!busState.loads.some(l=>l.id==='science'&&l.fraction===1)))
+  suitView.update(w,u,cam)
   if(u.offline)renderer.clear()
+  else if(u.helmet)suitView.draw(u,cam,(eye,viewport)=>{
+   sky.update(eye,direction,Q,sight)
+   expose(scene,eye,direction,rotation,viewport?dt/2:dt,u,viewport)
+  })
   else expose(scene,cam,direction,rotation,dt,u)
   return {project,post,ground:(x,y,h)=>project(V(x,y,road(x,y)+h)),r:r?project(fleet[0].o.localToWorld(V(0,0,1.44))):[0,0,false]}
  }

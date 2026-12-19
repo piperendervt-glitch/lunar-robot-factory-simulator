@@ -14,7 +14,13 @@ Open **Build menu → Building** to place a hangar on the 1 m grid. Leave room a
 
 Under **Habitat**, place Earth-made rooms, passages and an airlock on 2 m centres. Choose the pressure before building. Close the hatches and start life support to inflate the rooms and test their seals. Add a supported roof over each bay and check the arrival list. Use **Walk in**, WASD and drag to explore, then press Esc to leave.
 
-Save version 25 leaves version 24 in its original storage slot. There is no automatic migration.
+Save version 26 imports a version 25 world on first use and leaves the original slot intact. Earlier versions do not migrate.
+
+### Residents, investigations and spacewalks
+
+Use **Operations → People** to plan a crew flight. Check supply valves, stores, the airlock and shielding before placing an order. The checklist is advisory. Under **Safety**, inspect each room, choose a refuge during particle alerts and monitor the crew’s exposure. Intro records warnings, Standard allows injuries, and Realistic permits fatalities. Review the findings under **Reports** and verify corrective actions before resuming crew flights. Choose **Robots only** in launch details or disable residents in Settings after the crew leave.
+
+Under **Spacewalk**, complete prebreathing and command the exit. Delegate a task or use first person, with WASD to walk, drag to look, V for the visor and R to return. Leaving the view keeps the crew member outside. Stereo preview and seated WebXR share the same world and wrist display. [Model assumptions, example reports and test campaigns](MODEL.md#crew28) are in Japanese.
 
 ## Play offline
 

@@ -18,6 +18,7 @@ const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,a+' != '+b)
 for(const [i,preset] of ['intro','standard','realistic'].entries()){
  const read=stage=>JSON.parse(readFileSync(new URL('../logs/town27/'+preset+'-'+stage+'.json',import.meta.url),'utf8'))
  const {w,flights,kg,rows}=read('ready')
+ restorePower(w)
  assert.equal(w.v,SAVE_VERSION)
  assert.equal(w.realism.preset,preset)
  assert.equal(w.accounts.adjusted,false)

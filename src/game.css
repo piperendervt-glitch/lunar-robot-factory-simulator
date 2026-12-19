@@ -611,6 +611,35 @@ input:invalid{border-color:#ff9278}
 #tools [data-key=sky]{color:var(--ice)}
 .observing :is(.shade,#objective,#rail,#trail,#markers,#mini,#desk,footer,#stats,.brand){display:none}
 .observing header{justify-content:flex-end}
+#modal .modal:has(.residents){width:min(856px,96%);max-height:94%;padding:15px 21px}
+#modal .modal:has(.residents)>h2{margin:-23px auto 14px;width:fit-content;font-size:19px}
+.residents .financeNav{margin:9px 0 14px}
+.residents .highlights{margin:10px 0}
+.residents section,.room28,.inquiry{border:1px solid #394854;background:#16212c;border-radius:7px;padding:13px 15px;margin:5px 0}
+.residentActions,.residentChecks{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}
+.residentChecks{font-size:12px;gap:5px 12px}
+#modal .residentActions button,#finder .residentActions button{min-height:30px;padding:6px 10px;font-size:12px}
+.residentGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px}
+.residents small{font-size:12px;line-height:1.55}
+.residents .bookLine{gap:8px;font-size:12px;padding:6px 0}
+.residents .bookLine b{font-variant-numeric:tabular-nums;text-align:right}
+.residents .bookLine span{color:#b8c7d2}
+.residents h3:first-child{margin-top:0}
+#crewPlan{display:grid;gap:9px;margin:10px 0}
+.crewFields{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.crewFields :is(input,select){display:block;width:100%;margin-top:4px;padding:6px}
+.residents label{font-size:13px;color:#d4e3ec}
+.crewTable{overflow-x:auto}
+.crewTable table{border-collapse:collapse;width:100%;font-size:13px;white-space:nowrap;text-align:left}
+.crewTable :is(td,th){border-bottom:1px solid #344556;padding:8px}
+.crewTable th{font-size:11px;color:#9dabb9}
+.sign28{border-left:3px solid #ebba69;background:#352f26;padding:8px 12px;margin:5px 0;font-size:13px}
+.inquiry .cap{color:#a7bccb;border-bottom:1px solid #465764;padding-bottom:9px}
+#modal .inquiry p{margin:5px 0;font-size:13px;font-variant-numeric:tabular-nums}
+#modal .inquiry p:last-child{color:#f0d196}
+#finder:has(.residentActions){gap:8px;max-width:96%;background:#111a21e8}
+#finder .residentActions{margin:0;justify-content:center}
+@media(max-width:700px){.residentGrid{display:block}#modal .modal:has(.residents)>h2{margin:0 0 8px}#modal .modal:has(.residents){padding:12px}}
 .observing #timeline{top:var(--edge)}
 #finder{position:absolute;bottom:var(--edge);left:50%;transform:translateX(-50%);width:max-content;max-width:95%;padding:6px;flex-wrap:wrap;justify-content:center}
 #finder span{font-size:12px;color:var(--ice);padding:0 8px}

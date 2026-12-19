@@ -1,3 +1,4 @@
+import {instruments} from './safety.mjs'
 import {habitatDose,habitatQuote,readiness} from './habitat.mjs'
 import {HAB_DAY,MIN_COVER,TEST_SECONDS,gasLoss,humidity,leakRate,membrane,pressureCase,shells} from './habitat-physics.mjs'
 import {shelter} from './building-space.mjs'
@@ -50,6 +51,14 @@ function checklist(w,D){
   climate:D('Heat, RH & scrubber','温度・湿度・脱炭酸'),shield:D('Cover ≥ 12.5 cm','遮蔽砂 12.5 cm 以上'),
   air:D('Air ≥ 3 days','空気 3 日分'),water:D('Water ≥ 3 days','水 3 日分'),
   escape:D('Sealed refuge & lock','隔離可能な退避室・エアロック'),radio:D('Earth link','地球通信')}
+ if(r.checks.food!=null){
+  const need=' ≥ '+r.days+D(' d',' 日')
+  labels.food=D('Food','食料')+need
+  labels.supply=D('Pod supply valves','居室の補給弁')
+  labels.water=D('Water','水')+need
+  labels.air=D('Air','空気')+need
+  labels.shield=D('Cover and dose','遮蔽と線量')
+ }
  const list=Object.entries(r.checks)
  const n=list.filter(([,ok])=>ok).length
  const days=d=>fmt(d)+D(' d',' 日')
@@ -57,11 +66,12 @@ function checklist(w,D){
   '<b class="mono '+(r.ready?'aqua':'')+'">'+n+' / '+list.length+'</b></div>'+
   list.map(([k,ok])=>'<div class="spread" style="padding:3px 0"><span class="'+(ok?'aqua':'')+'">'+
     (ok?'✓ ':'○ ')+labels[k]+'</span><small class="mono">'+
-    ({air:days(r.airDays),water:days(r.waterDays),shield:fmt(r.sand*100)+' cm'}[k]||'')+'</small></div>').join('')+
+    ({food:days(r.foodDays),air:days(r.airDays),water:days(r.waterDays),shield:fmt(r.sand*100)+' cm'}[k]||'')+'</small></div>').join('')+
   '<hr>'+row('O₂ · N₂',kg(r.oxygen)+' · '+kg(r.nitrogen))+row('H₂O',kg(r.water))+
   (h?reserveControls(w,h,D):'')+
-  '<small>'+D('One prospective occupant, plus present losses. Test each bay, maintain pressure and leave one room isolated.',
-   '備蓄日数は仮に1人分と現在の漏出量から計算。全区画を気密試験後に保圧し、1室はハッチを閉じて隔離。')+'</small>'
+  '<button data-key="people">'+D('Plan crew flight','有人便の計画')+'</button>'+
+  '<small>'+(r.checks.food!=null?r.count+D(' residents · ',' 人分　')+r.days+D(' days',' 日'):D('One prospective occupant, plus present losses. Test each bay, maintain pressure and leave one room isolated.',
+   '備蓄日数は仮に1人分と現在の漏出量から計算。全区画を気密試験後に保圧し、1室はハッチを閉じて隔離。'))+'</small>'
 }
 function section(w,h,D){
  const cover=shelter(w,h),sand=cover?.sand||0
@@ -105,6 +115,12 @@ export function habitatHTML(w,id,ja=true){
    D('Deliver patch','補修材を搬入')+' · '+w.equipment.earthPatch+'</button>'):'')+
   group(h.doors.map(d=>button(h,d.open?'close':'open',d.to,'#'+d.to+' '+(d.open?D('Close','閉じる'):D('Open','開く')),d.open?'sel':'')).join('')+
     (h.kind==='lock'?button(h,'outer',!h.outer,h.outer?D('Seal outer','外扉を閉じる'):D('Vent lock','外扉を開く'),h.outer?'hot':''):''))
+ if(w.crew?.enabled){
+  const g=instruments(w,h)
+  html+=row('O₂ / CO₂',fmt(g.o2,2)+' / '+fmt(g.co2,3)+' kPa')+
+   row(D('Leak / O₂ to 12 kPa','漏れ / O₂ 12 kPa まで'),fmt(g.leak,4)+' g/s · '+fmt(g.seconds,0)+' s')+
+   group('<button data-key="safety">'+D('Safety and service','安全・点検')+'</button>')
+ }
  if(h.motor)html+=row(D('Hatch actuator','ハッチ駆動中'),fmt(h.motor.left)+' s')
  if(h.outer)html+='<small class="red">'+D('Venting all connected open bays.','外扉開放中。開いたハッチの先まで減圧します。')+'</small>'
  if(!h.tested)html+='<small>'+D('Test for 15 min at pressure with doors closed at 280–304 K.','全扉を閉じて規定圧・280〜304 K で15分試験。')+'</small>'

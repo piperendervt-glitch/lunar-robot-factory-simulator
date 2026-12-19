@@ -25,6 +25,7 @@ export const actions={inspect:1,clean:2,repair:6,replace:4,cartridge:5,forge:4,l
 export const cartridgeFor=part=>part==='board'?'processor':['drive','grip','tracker','joints'].includes(part)?'precision':null
 const mass={wheels:8,bearings:2,drive:6,joints:4,blade:2,seals:1,rail:6,grip:3,
  mesh:4,lining:8,tracker:3,board:2,surface:4}
+export {access as maintenanceAccess,mass as exchangeKg}
 const RECOVERY=20,SOIL_BAG=50
 const rover=(w,id)=>id.startsWith('rover')?w.rovers[Number(id.slice(5))]:null
 const builder=id=>Number(id.slice(7))
@@ -119,6 +120,7 @@ function workStop(w,j){
 function check(w,j){
  const {target,actor,action,part}=j,h=w.health?.[target]
  if(w.tip)return 'down'
+ if(w.crew?.eva?.task?.target===target)return 'busy'
  if(action==='calibrate'){
   if(typeof target!=='string'||!canCalibrate(installed(w,target)))return 'invalid'
  }else if(action==='local'){

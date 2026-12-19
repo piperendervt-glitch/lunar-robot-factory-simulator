@@ -16,6 +16,8 @@ import {townBlocked} from './town-space.mjs'
 import {buildingInterference,deckGround,onDeck} from './building-space.mjs'
 import {townArm,startTown,saveBlueprint} from './town.mjs'
 import {architectureStep} from './architecture.mjs'
+import {newCrew} from './crew.mjs'
+import {localDesk,crewControl,residentInterval,residentStep} from './residency.mjs'
 import {habitatCommand,habitatInterval,habitatStep} from './habitat.mjs'
 import {winterState,winterInterval,winterStep,winterMass,winterCommand} from './winter-plant.mjs'
 import {startTower,towerArm,payTowerCable} from './ridge.mjs'
@@ -70,7 +72,7 @@ export const cell=(w,id)=>w.cells.find(c=>c.id===id)
 export const count=(w,k)=>w.cells.filter(c=>c.k===k).length
 const site=(w,x,y)=>({x,y,id:w.uid++,m:PLANT.site})
 const starter=()=>({x:0,y:0,z:1.18,h:1,id:0,k:'',cost:0,feet:0})
-export const SAVE_VERSION=25
+export const SAVE_VERSION=26
 export function init({tier,items,seed=GEO_SEED,realism:settings}=presets.standard){
  const flags=realism(settings?.preset,settings)
  const q=firstQuote(tier,items,flags)
@@ -91,6 +93,8 @@ export function init({tier,items,seed=GEO_SEED,realism:settings}=presets.standar
  roll:0,pitch:0,sink:0,tip:null,debris:[],lost:[],broken:[],stress:0,pulse:0,rev:0,events:[],assembly:false}
  w.lines=[];w.haulDay=[]
  w.buildings=[];w.habitats=[];w.blueprints=[]
+ w.crew=newCrew()
+ if(settings?.residents===false)w.crew.enabled=false
  w.chipStore=chipState()
  for(const k of ['processor','precision'])receiveChip(w,k,equipment[k])
  w.sites=[site(w,1.7,-3.55),site(w,-4.45,-4.6),site(w,4.3,-4.5)]
@@ -117,6 +121,15 @@ export function restorePower(w){
   w.economy={...economy({preset:'standard'}),legacy:true}
   w.realism.multipliers=w.economy.multipliers
   w.accounts.adjusted=false
+ }
+ if(w.v===25){
+  w.v=SAVE_VERSION
+  w.crew=newCrew()
+  w.economy.contracts={...economy(w.realism).contracts,...w.economy.contracts}
+  for(const b of [w.downlink?.report,...w.downlink?.queue.map(p=>p.body)||[]])if(b){
+   b.crew=newCrew()
+   b.economy.contracts={...w.economy.contracts}
+  }
  }
  w.water??=0
  w.melting??=false
@@ -1254,12 +1267,15 @@ function drive(w,r,i,keys,grid,bus){
  const nextX=clamp(x,-fieldLimit,fieldLimit),nextY=clamp(y,FIELD_SOUTH,-2.04)
  if(nextX!==x||nextY!==y)r.v*=.5
  const blocked=(o,radius)=>o&&Math.hypot(nextX-o.x,nextY-o.y)<radius&&Math.hypot(nextX-o.x,nextY-o.y)<near(r,o)
+ const walker=w.crew?.eva
+ const contact=walker?.phase==='outside'&&blocked(walker,1.02)&&Math.abs(walker.z-ground(nextX,nextY,w))<1.2
+ if(contact){walker.collision=w.t;r.damage=1;record(w,'failure','rover'+i,'collision')}
  const hitRail=w.lines?.length&&w.lines.find(l=>l.kind==='rail'&&l.ready&&l.carts.some(c=>blocked(railPosition(l,c.s),railClearance)))
  if(hitRail){
   if(hitRail.fault!=='collision')record(w,'failure','line'+hitRail.id,'collision')
   hitRail.fault='collision';r.damage=1
  }
- if(hitRail||townBlocked(w,nextX,nextY)||w.rovers.length>1&&roverContact(w,r,nextX,nextY)||blocked(w.fission,1.23)||w.winter?.towers.some(t=>blocked(t,1.3))||
+ if(contact||hitRail||townBlocked(w,nextX,nextY)||w.rovers.length>1&&roverContact(w,r,nextX,nextY)||blocked(w.fission,1.23)||w.winter?.towers.some(t=>blocked(t,1.3))||
     w.landers.some(l=>blocked(l,footprint(l.tier)+.53))||blocked(landedGuest(w),2.13)||
     r.remote&&impactSpeed&&pilotBlocked(w,r,nextX,nextY)||tow&&!pullTow(w,r,nextX,nextY,tow))r.v=0
  else{r.x=nextX;r.y=nextY}
@@ -1806,6 +1822,13 @@ function interval(w,start,fast,forecast=false){
  const slope=P.heat(mid,sun,1)-mid
  const s={start,temp:w.temp,slope,pulse:w.pulse,fast}
  tankInterval(w,s)
+ const until=seconds=>{ticks=Math.min(ticks,Math.max(1,Math.ceil(seconds*30-1e-7)))}
+ if(w.tip&&!forecast&&w.crew?.people.length){
+  s.rates={habitat:0,loads:[{id:'base',fraction:0}]}
+  s.credits=w.credits;s.water=w.water
+  habitatInterval(w,s,until)
+  residentInterval(w,s,until)
+ }
  if(!w.tip){
   const r=s.rates=rates(w,sun,mid,half)
   for(const [i,a] of w.rovers.entries())a.aux=r.lights.rovers[i].aux
@@ -1818,12 +1841,14 @@ function interval(w,start,fast,forecast=false){
   const grid=r.grid
   if(w.grid===1&&grid<1)ticks=1
   const job=w.jobs.find(b=>b.p<1)
-  const until=seconds=>{ticks=Math.min(ticks,Math.max(1,Math.ceil(seconds*30-1e-7)))}
   winterInterval(w,s,until)
   gridInterval(w,s,until)
   if(!forecast&&w.lines?.length)lineInterval(w,s,until)
   if(!forecast)lineFurnace(w,s,until)
-  if(!forecast)habitatInterval(w,s,until)
+  if(!forecast){
+   habitatInterval(w,s,until)
+   residentInterval(w,s,until)
+  }
   if(!forecast&&w.radio)radioInterval(w,s,until,ticks)
   if(!forecast){s.day=w.sun.vis>0;serviceInterval(w,s,until);reactorInterval(w,s);maintenanceInterval(w,s,until)}
   if(!forecast&&w.health)reliabilityInterval(w,s,until)
@@ -1919,10 +1944,15 @@ function plant(w,s,dt,end){
 function integrate(w,s,tick,keys){
  const dt=(tick-s.start)/30,was=w.sun.vis>0
  w.t=tick/30;w.sun=P.sky(w.t,undefined,w);w.temp=s.temp+s.slope*dt;w.pulse=Math.max(0,s.pulse-dt)
+ if(s.crew)w.crew=structuredClone(s.crew)
  if(was!==(w.sun.vis>0))event(w,was?'dusk':'dawn')
  if(w.tip){
   w.grid=w.draw=w.gen=w.lunar=w.iceBeam=w.rejection=w.cool=0
   storeGas(w,s,dt)
+  if(s.crew){
+   w.credits=s.credits;w.water=s.water
+   habitatStep(w,s,dt,tick===s.end)
+  }
   if(s.fast)mechanics(w)
   return
  }
@@ -2002,7 +2032,7 @@ export function advanceTicks(w,ticks,controls=[0,0],stop){
  let used=0,tick=Math.round(w.t*30)
  if(ticks&&w.journal)steerInput(w,controls)
  while(used<ticks){
-  const keys=w.radio&&!w.tip?radioSteer(w,controls):controls
+  const keys=w.radio&&!w.tip&&!localDesk(w)?radioSteer(w,controls):controls
   if(!w.tip&&w.maintenance)dispatchMaintenance(w)
   if(!w.tip&&w.landers.length)dispatchFreight(w)
   let fast=moving(w,keys)
@@ -2027,6 +2057,7 @@ export function advanceTicks(w,ticks,controls=[0,0],stop){
   if(w.maintenance?.active&&!w.tip)maintenanceTick(w,s,(tick-s.start)/30,tick===s.end)
   if(w.plumes?.length)advancePlumes(w,pose(w))
   if(w.order?.stage||w.impacts.length)impactStep(w,tick,s.rates)
+  if(s.crew)residentStep(w,s,(tick-s.start)/30,tick===s.end)
   if(!w.tip)account(w,s,tick,daylight)
   if(w.trial)trialTick(w,s,tick)
   s.at=tick;w.span=tick<s.end?s:null
@@ -2042,11 +2073,14 @@ export function step(w,keys){advanceTicks(w,1,keys)}
 // Resolve mounts, funds, actors and routes again at actual reception.
 export function command(w,cmd,args=[],rover=null){
  if(w.journal)recordInput(w,'cmd',[cmd,args,rover])
- return w.radio?sendCommand(w,cmd,args,rover):executeCommand(w,{cmd,args,rover})
+ const terrestrial=cmd==='order'||cmd==='crew'&&['book','plan'].includes(args[0])
+ const local=cmd==='eva'&&w.crew?.eva||cmd==='crew'&&['local','enable'].includes(args[0])||
+  !terrestrial&&localDesk(w)
+ return w.radio&&!local?sendCommand(w,cmd,args,rover):executeCommand(w,{cmd,args,rover})
 }
 export function executeCommand(w,{cmd,args,rover}){
  const [a,b,c]=args,r=w.rovers[0]
- if(w.tip)return 'down'
+ if(w.tip&&!(w.crew?.people.length&&['crew','safety','eva'].includes(cmd)))return 'down'
  if(r?.remote&&(['auto','camera','stop','return'].includes(cmd)||cmd==='retry'&&!rover||
     ['grade','target'].includes(cmd)&&!a))return 'busy'
  switch(cmd){
@@ -2086,6 +2120,7 @@ export function executeCommand(w,{cmd,args,rover}){
   case 'line':return startLine(w,a,b,c,sendService)
   case 'town':return startTown(w,a,sendService)
   case 'blueprint':return saveBlueprint(w,a)
+  case 'crew':case 'safety':case 'eva':return crewControl(w,cmd,...args)
   case 'habitat':return habitatCommand(w,...args)
   case 'dispatchLine':return b==='recall'||b==='resume'?changeCrew(w,a,b,sendService):lineCommand(w,a,b,c,plan)
   case 'grid':return gridCommand(w,a,b,c)

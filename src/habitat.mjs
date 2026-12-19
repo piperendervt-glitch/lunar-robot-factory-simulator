@@ -6,8 +6,9 @@ import {doseRate,spaceDoseRate,thickness} from './reactor.mjs'
 import {solarStorm} from './radio.mjs'
 import {draw,record} from './incidents.mjs'
 import {hitProbability} from './reliability.mjs'
+import {metabolism,diet,residentLoad,partials,roomLeak,combustion,fireIndex,sealWear,forecastDose,limits} from './safety-physics.mjs'
 import {atmospheres,shells,HAB_DAY,MIN_COVER,TEST_SECONDS,pressureCase,gasPressure,
- membrane,gasLoss,leakRate,replenish,humidity,saturation,roomHeat,roomWatts,heatRejection,mixShare} from './habitat-physics.mjs'
+ membrane,gasLoss,replenish,humidity,saturation,roomHeat,roomWatts,heatRejection,mixShare} from './habitat-physics.mjs'
 
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 const overlap=(a,b,r)=>Math.abs(a.x-b.x)<r&&Math.abs(a.y-b.y)<r
@@ -76,6 +77,7 @@ export function habitatCommand(w,id,action,value){
  if(w.tip)return 'down'
  if(!h)return 'missing'
  if(h.broken)return 'state'
+ if((['open','close','outer'].includes(action)&&h.hand)||(['open','close'].includes(action)&&lookup(w,value)?.hand))return 'busy'
  if(action==='start'||action==='stop'){
   h.on=h.refill=action==='start'
   if(!h.on){h.test=0;h.checking=false}
@@ -106,11 +108,14 @@ export function habitatCommand(w,id,action,value){
 // closed valve still permits air treatment and thermal control.
 const pumping=h=>h.on&&h.refill&&!h.checking
 const filling=h=>h.o+h.n<h.targetO+h.targetN-.0001
-const kW=h=>h.broken?0:(h.motor?.06:0)+(h.repair?.15:0)+(h.on?.07+(h.kelvin<292?.4:h.kelvin>294?.03:0)+
+export const suited=(c,p)=>c.eva?.person===p.id&&c.eva.suited
+const occupants=(w,h)=>w.crew?.enabled?w.crew.people.reduce((n,p)=>n+Number(p.health!=='dead'&&p.room===h.id&&!suited(w.crew,p)),0):0
+const kW=(w,h,n=occupants(w,h))=>h.broken?0:(h.motor?.06:0)+(h.repair?.15:0)+(h.inspection?.05:0)+(h.suitKW||0)+
+ (h.on?.07+n*residentLoad(w.crew?.recycle)+(h.kelvin<292?.4:h.kelvin>294?.03:0)+
  (pumping(h)&&filling(h)?.45:0):0)
 export function habitatLoad(w,load){
  if(!w.habitats?.length)return null
- return load('habitat','habitat',w.habitats.reduce((sum,h)=>sum+kW(h),0))
+ return load('habitat','habitat',w.habitats.reduce((sum,h)=>sum+kW(w,h),0))
 }
 // Fixed minute samples, on the same clock as charged dust and panel hits.
 // The cache has no effect on a resumed mission or a shorter frame.
@@ -134,7 +139,7 @@ export function habitatDose(w,h,sand,storm=false,kw=w.fission?.running?10:0){
  const reactor=kw&&f?doseRate(distance(h,f),thickness(f.shield),kw):0
  return reactor+spaceDoseRate(storm,sand*SOIL.rho)
 }
-const waterStock=w=>w.habSource==='base'?w.water:w.habSource==='rfc'?w.winter.water:
+export const waterStock=w=>w.habSource==='base'?w.water:w.habSource==='rfc'?w.winter.water:
  (w.habWater||0)+10*(w.equipment.earthWater||0)
 const nitrogenStock=w=>(w.habNitrogen||0)+20*(w.equipment.earthN2||0)
 export function habitatInterval(w,s,until){
@@ -144,7 +149,8 @@ export function habitatInterval(w,s,until){
   const q=environment(w,h)
   const dose=habitatDose(w,h,q.sand,storm,s.rates.fission?.kw||0)-
    (w.realism.radiation?0:spaceDoseRate(false,q.sand*SOIL.rho))
-  return {...h,...q,doseRate:dose,demand:kW(h)}
+  const count=occupants(w,h)
+  return {...h,...q,doseRate:dose,demand:kW(w,h,count),count}
  })
  const demand=units.reduce((sum,h)=>sum+h.demand,0)
  const f=demand?clamp(s.rates.habitat/demand):0
@@ -154,12 +160,16 @@ export function habitatInterval(w,s,until){
   if(a.broken)continue
   if(a.motor&&f)until(a.motor.left/f)
   if(a.repair&&f)until(a.repair/f)
+  if(a.inspection&&f)until(a.inspection/f)
+  if(a.fire||a.vent)until(1)
   if(a.checking&&f)until(TEST_SECONDS-a.test)
   if(a.outer||a.hole)until(a.outer?1:10)
  }
 }
 function puncture(w,h,reason){
+ h.wasTested=h.tested
  h.hole=true;h.tested=h.checking=false;h.test=0
+ h.puncture=reason
  record(w,reason==='meteor'?'meteor':'failure','habitat'+h.id,reason,1)
 }
 // A dock skid opens one Earth cylinder or jug at a time. Empty containers
@@ -176,10 +186,14 @@ function takeWater(w,kg){
  }
  return dm
 }
-function treat(w,h,seconds){
+function treat(w,h,a,seconds){
  if(!seconds)return 0
- const removed=Math.min(h.co2,1e-6*seconds)
+ // The dock's sampler is replaced by a crew-rated regenerative stage.
+ // Its measured loading even at partial power includes only captured CO2.
+ const rated=a.count||a.scrubber!=null
+ const removed=Math.min(h.co2,(rated?.00006:1e-6)*seconds,rated?(1-(a.scrubber||0))*90:Infinity)
  h.co2-=removed;h.scrubbed+=removed
+ if(rated)h.scrubber=Math.min(1,(a.scrubber||0)+removed/90)
  const capacity=saturation(h.volume,h.kelvin)
  const desired=.45*capacity-h.vapour
  let steam
@@ -191,7 +205,9 @@ function treat(w,h,seconds){
   const reused=Math.min(max,h.condensate)
   h.condensate-=reused
   const water=takeWater(w,max-reused)
-  h.waterUsed+=water;steam=water+reused
+  const flight=w.crew?.enabled?Math.min(w.crew.water,Math.max(0,max-reused-water)):0
+  if(flight)w.crew.water-=flight
+  h.waterUsed+=water+flight;steam=water+flight+reused
  }
  h.vapour+=steam
  return steam
@@ -199,14 +215,57 @@ function treat(w,h,seconds){
 function charge(w,h,a,seconds){
  if(!seconds||!pumping(a))return 0
  const limit=(filling(a)?.001:.000001)*seconds
- const o=replenish(h.o,h.targetO,w.oxygen,limit)
+ const reserve=w.crew?.enabled?w.crew.oxygen||0:0
+ const o=replenish(h.o,h.targetO,w.oxygen+reserve,limit)
  const n=replenish(h.n,h.targetN,nitrogenStock(w),limit-o)
  if(w.habNitrogen<n){w.habNitrogen+=20;w.equipment.earthN2--;w.habCans++}
- w.habNitrogen-=n;w.oxygen-=o
+ const flight=Math.min(o,reserve)
+ if(flight)w.crew.oxygen-=flight
+ w.habNitrogen-=n;w.oxygen-=o-flight
  h.n+=n;h.o+=o;h.nUsed+=n;h.oUsed+=o
  return o
 }
 const species=['o','n','co2','vapour']
+function breathe(w,h,a,dt,active){
+ const c=w.crew
+ const m=metabolism(a.count,dt,(c.recycle||0)*active)
+ const oxygen=Math.min(h.o,m.oxygen),co2=oxygen*diet.co2/diet.oxygen
+ h.o-=oxygen;h.co2+=co2
+ const food=Math.min(c.food,m.food),jug=Math.min(c.water,m.water)
+ c.food-=food;c.water-=jug
+ const water=jug+takeWater(w,m.water-jug)
+ const recovered=m.water?m.recovered*water/m.water:0
+ c.recovered=(c.recovered||0)+recovered
+ c.wasteWater=(c.wasteWater||0)+water
+ // Body mass supplies the balance when food is depleted.
+ c.residue=(c.residue||0)+food+oxygen-co2
+ c.breathed=(c.breathed||0)+oxygen
+ c.eaten=(c.eaten||0)+food
+ h.dry=water+1e-12<m.water
+ h.hungry=food+1e-12<m.food
+ return m.watts
+}
+function hazards(w,h,a,dt,end){
+ const enabled=w.crew?.enabled&&(w.crew.arrivals||w.crew.people.length)
+ if(!enabled&&!a.fire)return 0
+ if(enabled){
+  h.wear=Math.min(1,(a.wear||0)+sealWear(a.pressure,dt))
+  if(end&&h.wear>=1&&!h.hole&&!a.repair)puncture(w,h,'seam')
+ }
+ // A worn lead in the pump harness and an energised contact are
+ // necessary. Inerting the room or cutting power prevents re-ignition.
+ const index=fireIndex(a)
+ h.fire=!!a.fire
+ const fuel=a.fuel??.1
+ if(partials(a).o2<10||!fuel)h.fire=false
+ if(!h.fire){
+  if(enabled&&end&&fuel&&!(w.t<a.suppressedUntil)&&partials(a).o2>=10&&a.wear>=.8&&a.on&&h.kw*index>=1.5)h.fire=true
+  return 0
+ }
+ const burn=combustion(index,dt,fuel,h.o)
+ h.o-=burn.oxygen;h.co2+=burn.co2;h.fuel=fuel-burn.carbon
+ return burn.joules/dt
+}
 function advanceRoom(w,h,a,dt,f,end){
  if(a.broken)f=0
  const active=a.on?f:0
@@ -217,23 +276,34 @@ function advanceRoom(w,h,a,dt,f,end){
  h.solar=a.solar
  h.radiator=a.kelvin>294?active*heatRejection(a.kelvin,a.terrain,a.extended?1.35:.9):0
  h.dose=a.dose+a.doseRate*dt/3600
- const loss=gasLoss(1,dt,leakRate(a.hole,a.outer))
+ const loss=gasLoss(1,dt,roomLeak(a))
  h.leaked=a.leaked
  for(const k of species){
   h[k]=a[k]*(1-loss)
   h.leaked+=a[k]*loss
  }
  for(const k of ['nUsed','oUsed','waterUsed','condensate','scrubbed'])h[k]=a[k]
+ const people=a.count?breathe(w,h,a,dt,active):0
+ const fire=hazards(w,h,a,dt,end)
  const oxygen=charge(w,h,a,dt*active)
  // A sealed calibration ampoule in the imported dock provides the only
  // CO2 source before people arrive. Open it once with the first gas.
  if(!a.sample&&h.o+h.n>0){h.sample=true;h.co2+=.002}
- const steam=h.o+h.n>0?treat(w,h,dt*active):0
+ const steam=h.o+h.n>0?treat(w,h,a,dt*active):0
  // Surplus vaporiser heat is dissipated at the exterior manifold.
  const watts=roomWatts(h.solar,h.kw,h.radiator,pumping(a)&&filling(a)?450*f:0,oxygen,steam,dt)
- h.kelvin=roomHeat(a.kelvin,a.terrain,watts,dt)
+ h.kelvin=roomHeat(a.kelvin,a.terrain,watts+people+fire-800*(a.suitKW||0)*f,dt)
+ if(a.inspection){
+  h.inspection=Math.max(0,a.inspection-f*dt)
+  if(end&&h.inspection<1e-8){
+   h.inspection=0;h.checkedAt=w.t;h.wear=0
+   // The dock's press can reseat a failed separator membrane only
+   // after venting the unoccupied chamber. A live swap uses a backup.
+   if(h.scrubber<1||!a.count&&gasPressure(h)<1)h.scrubber=0
+  }
+ }
  h.repair=Math.max(0,a.repair-f*dt)
- if(end&&a.repair&&h.repair<1e-8){h.repair=0;h.hole=false}
+ if(end&&a.repair&&h.repair<1e-8){h.repair=0;h.hole=false;h.wear=0;h.puncture='';h.wasTested=false}
  const kpa=gasPressure(h)
  h.inflate=Math.max(a.inflate,clamp(kpa/5))
  if(!end)return
@@ -302,7 +372,7 @@ function pressureGood(h){
 }
 function verify(h,a,dt,f,end){
  if(h.tested)return
- const isolated=!h.outer&&!h.doors.some(d=>d.open)
+ const isolated=!h.outer&&!h.vent&&!h.doors.some(d=>d.open)
  if(!h.on||!f||!isolated||h.hole||!pressureGood(h)||h.kelvin<280||h.kelvin>304){
   h.test=0;h.checking=false
  }else if(!a.checking){
@@ -333,26 +403,43 @@ export function habitatStep(w,s,dt,end){
  }
 }
 
-export function readiness(w){
+export function readiness(w,plan){
  const rooms=w.habitats||[],pods=rooms.filter(h=>h.kind==='pod')
+ const c=w.crew
+ if(!plan&&c?.enabled&&c.people.length){
+  const days=c.ship?.until?Math.max(1,Math.ceil((c.ship.until-w.t)/HAB_DAY)):c.plan?.days||3
+  plan={count:Math.max(1,c.people.filter(p=>p.health!=='dead').length),days}
+ }
+ const days=plan?.days??3,count=plan?.count??1
+ const recovery=plan?.recycle||c?.recycle ? .9 : 0
  const tested=pods.some(h=>h.tested)
  const connected=components(rooms,false).length===1
  const town=connected&&pods.length>=3&&rooms.some(h=>h.kind==='tunnel')&&rooms.every(h=>h.inflate===1&&!h.broken)
- const sealed=h=>h.tested&&!h.hole&&pressureGood(h)&&!h.outer
- const climate=h=>h.on&&h.kw>0&&h.kelvin>=280&&h.kelvin<=304&&humidity(h)>=.25&&humidity(h)<=.75&&h.co2<.001
- const refuge=pods.some(h=>sealed(h)&&h.doors.every(d=>!d.open))
+ const sealed=h=>h.tested&&!h.hole&&pressureGood(h)&&!h.outer&&!h.vent
+ const climate=h=>h.on&&h.kw>0&&h.kelvin>=280&&h.kelvin<=304&&humidity(h)>=.25&&humidity(h)<=.75&&
+  (plan?partials(h).co2<.5&&!(h.scrubber>=1)&&!h.fire:h.co2<.001)
+ const refuge=pods.some(h=>sealed(h)&&h.volume>=1.75*count&&h.doors.every(d=>!d.open))
  const lock=rooms.some(h=>h.kind==='lock'&&sealed(h))
  const sand=rooms.length?Math.min(...rooms.map(h=>shelter(w,h)?.sand||0)):0
- let o=.8,n=0,water=3
+ const annual=plan?Math.max(0,...pods.map(h=>forecastDose(w,h,shelter(w,h)?.sand||0))):0
+ const demand=metabolism(count,HAB_DAY,recovery)
+ let o=plan?demand.oxygen:.8,n=0,water=plan?demand.water:3
  for(const h of rooms){
-  const loss=gasLoss(1,HAB_DAY,leakRate(h.hole,h.outer))
+  const loss=gasLoss(1,HAB_DAY,roomLeak(h))
   o+=loss*h.o;n+=loss*h.n;water+=loss*h.vapour
  }
- const airDays=Math.min(w.oxygen/o,n?nitrogenStock(w)/n:Infinity)
- const waterDays=waterStock(w)/water
+ const oxygen=w.oxygen+(plan?(c?.oxygen||0)+(plan.oxygen||0):0)
+ const stock=waterStock(w)+(plan?(c?.water||0)+(plan.water||0):0)
+ const airDays=Math.min(oxygen/o,n?nitrogenStock(w)/n:Infinity)
+ const waterDays=stock/water
+ const foodDays=((c?.food||0)+(plan?.food||0))/demand.food
  const checks={town,pressure:tested&&rooms.every(sealed),climate:!!rooms.length&&rooms.every(climate),
-  shield:sand>=MIN_COVER,air:airDays>=3,water:waterDays>=3,escape:refuge&&lock,
+  shield:sand>=MIN_COVER&&(days<=30||annual<=limits.annual),air:airDays>=days,water:waterDays>=days,escape:refuge&&lock,
   radio:!w.tip&&(w.radio?w.radio.power&&w.radio.mbps>0:w.habLink??w.grid>0)}
+ if(plan){
+  checks.food=foodDays>=days
+  checks.supply=!!pods.length&&pods.every(h=>h.refill)
+ }
  return {checks,tested,town,ready:Object.values(checks).every(Boolean),sand,airDays,waterDays,
-  oxygen:w.oxygen,nitrogen:nitrogenStock(w),water:waterStock(w)}
+  oxygen,nitrogen:nitrogenStock(w),water:stock,foodDays,annual,days,count}
 }

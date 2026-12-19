@@ -103,7 +103,16 @@ export const contracts=[
  {id:'town',label:['Link three rooms and a passage','3室と通路を連結する'],
   done:w=>w.accounts.paid.airtight&&w.habitats?.length>=4&&readiness(w).town},
  {id:'ready',label:['Clear the arrival checklist','受け入れ準備の全項目を満たす'],
-  done:w=>w.accounts.paid.town&&readiness(w).ready}
+  done:w=>w.accounts.paid.town&&readiness(w).ready},
+ {id:'firstCrew',label:['Receive the first crew','最初の有人便を迎える'],done:w=>w.crew?.arrivals>0},
+ {id:'safeMonth',label:['Host a crew for 30 incident-free days','30 日間の無事故滞在'],
+  done:w=>w.accounts.paid.firstCrew&&w.crew?.quiet>=30*86400},
+ {id:'sheltered',label:['Weather a particle event in the refuge','太陽フレアを退避室でしのぐ'],
+  done:w=>w.accounts.paid.safeMonth&&w.crew?.flareSafe},
+ {id:'suitService',label:['Replace a part on EVA','船外活動で部品を交換する'],
+  done:w=>w.accounts.paid.sheltered&&w.crew?.replacements>0},
+ {id:'rotation',label:['Maintain four residents for a year','常駐 4 人で 1 年を過ごす'],
+  done:w=>w.accounts.paid.suitService&&w.crew?.permanent>=365*86400}
 ]
 export const contractIncome=w=>Object.values(w.accounts.paid).reduce((n,p)=>n+p.cr,0)
 
@@ -121,7 +130,7 @@ export function account(w,s,tick,daylight){
  }
  if(tick!==s.end)return
  for(const c of contracts)if(!a.paid[c.id]&&c.done(w)){
-  const cr=w.economy.contracts[c.id]
+  const cr=w.economy.contracts[c.id]*(w.crew?.trust??1)
   a.paid[c.id]={cr,t:w.t}
   w.credits+=cr
   a.latest=c.id

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {residentView} from './resident-view.mjs'
 import {pack} from './assemblies.mjs'
 import {withDetail} from './mesh.mjs'
 import {drawMember,tins,staged,boom,sheave,belt,hook} from './town-hardware.mjs'
@@ -59,6 +60,7 @@ function hoist(scene,metal){
 // fine detailing. A changing pressure vessel scales independently about
 // its seat while the base remains planted.
 export function townView(scene,metal=newPaint(),gain=1){
+ const occupants=residentView(scene,metal)
  const glass=new T.MeshStandardMaterial({color:0x73b3ca,transparent:true,opacity:.39,depthWrite:false,
   roughness:.16,side:T.DoubleSide})
  const ghost=new T.MeshBasicMaterial({transparent:true,opacity:.27,side:T.DoubleSide,depthWrite:false})
@@ -97,7 +99,8 @@ export function townView(scene,metal=newPaint(),gain=1){
    preview.add(new T.LineSegments(new T.BufferGeometry().setFromPoints(lines),ruler))
   }
  }
- return (w,q,eye={x:0,y:0,z:0},ground)=>{
+ return (w,q,eye={x:0,y:0,z:0},ground,firstPerson)=>{
+  occupants(w,eye,ground,firstPerson)
   plan(q,ground)
   const job=w?.lineWork?.town?w.lineWork:null,bay=job?.bays[0]
   if(!w?.buildings?.length&&!w?.habitats?.length&&!plots.size&&!boxes&&!job&&!parcel)return

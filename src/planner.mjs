@@ -51,7 +51,7 @@ export function planner(element,ja,handlers){
  let settings=realism(),details=false,seed=GEO_SEED
  function options(){
   const active=realism(settings.preset)
-  const custom=Object.keys(features).some(key=>settings[key]!==active[key])
+  const custom=settings.residents===false||Object.keys(features).some(key=>settings[key]!==active[key])
   const labels={
    intro:D('Fast handling · frame joints · continuous rover power','高速作業・継手定格・回収車は常時給電'),
    standard:D('Member stress · wear & servicing · continuous rover power','部材応力・摩耗と保守・回収車は常時給電'),
@@ -81,7 +81,9 @@ export function planner(element,ja,handlers){
    Object.entries(features).map(([key,f])=>
    `<label><input type="checkbox" data-feature="${key}" ${settings[key]?'checked':''}>
    <b>${D(...f.name)}</b><small>${D(...f.detail)}</small></label>`).join('')+
-   '<p>'+D('Check to use the realistic setting. Unchecked items use Intro. The choice is saved at launch.','オンは現実の設定、オフは入門の設定です。出発時の選択を保存します。')+'</p>'
+   '<p>'+D('Check to use the realistic setting. Unchecked items use Intro. The choice is saved at launch.','オンは現実の設定、オフは入門の設定です。出発時の選択を保存します。')+'</p>'+
+   '<label><input id="robotsOnly" type="checkbox" '+(settings.residents===false?'checked':'')+'><b>'+D('Robots only','ロボット専用')+'</b><small>'+
+   D('Disable residents and personal incidents. You can change this in Settings.','住民と人的事故を無効にします。出発後は設定で切り替えられます。')+'</small></label>'
   showEconomy()
  }
  function showEconomy(){
@@ -250,7 +252,9 @@ export function planner(element,ja,handlers){
   e.stopPropagation()
   const {feature:k,multiplier}=e.target.dataset
   if(e.target.id==='planSeed'&&e.target.validity.valid)seed=e.target.valueAsNumber
-  if(k){settings[k]=e.target.checked;options();update();get('features').querySelector('[data-feature="'+k+'"]').focus({preventScroll:true})}
+  if(e.target.id==='robotsOnly'){
+   settings.residents=!e.target.checked;options();update();get('robotsOnly').focus({preventScroll:true})
+  }else if(k){settings[k]=e.target.checked;options();update();get('features').querySelector('[data-feature="'+k+'"]').focus({preventScroll:true})}
   else{
    if(multiplier){settings.multipliers[multiplier]=e.target.valueAsNumber;showEconomy()}
    update()

@@ -71,10 +71,10 @@ export function starField(){
  points.frustumCulled=false
  const map=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false,minFilter:T.NearestFilter,magFilter:T.NearestFilter})
  const sky={uStars:{value:map.texture},uEquator:{value:new T.Matrix3()},uSize:{value:new T.Vector2()},uGalaxy:{value:true}}
- function draw(renderer,camera,rotation,{stars=9096,galaxy=true}={}){
+ function draw(renderer,camera,rotation,{stars=9096,galaxy=true}={},viewport){
   sky.uGalaxy.value=galaxy
   g.setDrawRange(0,stars)
-  const size=renderer.getDrawingBufferSize(sky.uSize.value)
+  const size=viewport?sky.uSize.value.set(viewport.width,viewport.height):renderer.getDrawingBufferSize(sky.uSize.value)
   const {sigma,peak}=optics(size.y,camera.fov)
   uniforms.sigma.value=sigma
   uniforms.peak.value=peak*SENSOR
