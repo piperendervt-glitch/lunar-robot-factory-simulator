@@ -1,8 +1,9 @@
 // Direct sunlight and sight lines in deck coordinates. No camera state or
 // render-time mesh queries enter the heat or electrical balance.
 import {SOLAR,MIRROR,BLOCK,clamp,EARTH_DIR,horizon,terrainLight,SUN_RADIUS} from './physics.mjs'
-import {ground,ICE_BASIN,SCALE} from './terrain.mjs'
+import {ground,NEAR_ICE,SCALE} from './terrain.mjs'
 import {RADIUS,HINGE,OPEN,NOSE_BASE,NOSE_LENGTH,noseRadius} from './hatch.mjs'
+import {towerHub} from './ridge.mjs'
 
 export const RECEIVER=[-2.7,0,2.45]
 // The traverser on cell zero projects farther north than a standard rail.
@@ -66,6 +67,7 @@ function hit(p,d,end,box){
  return true
 }
 const center=c=>[c.x+(c.slide?.x||0),c.y+(c.slide?.y||0),c.z+1.94]
+const ridgePoint=(w,t,z=towerHub(w,t))=>deckSun(w,{x:t.x,y:t.y,z:z+(w.sink||0)})
 // For specular reflection the normal bisects the directions to the Sun
 // and the receiver. An exactly opposed pair has zero projected area.
 function aim(origin,sun,target){
@@ -75,7 +77,7 @@ function aim(origin,sun,target){
 }
 function destination(w,c){
  if(c.k!=='reflector'||c.aim!=='ice')return RECEIVER
- const {x,y}=ICE_BASIN
+ const {x,y}=NEAR_ICE
  return deckSun(w,{x,y,z:ground(x,y,w)+(w.sink||0)})
 }
 function axes(n){
@@ -94,6 +96,14 @@ function sight(w,source,sun,target,slot){
    const scale=i?1:Math.sqrt(1000/(6*.3*SOLAR))
    plates.push({o:shipPanels[i],n:sun,u,v,half:1.5*scale,height:scale})
   }
+ }
+ if(w.winter?.towers.length)for(const t of w.winter.towers){
+  if(!t.ready||t===source)continue
+  const o=ridgePoint(w,t),foot=ridgePoint(w,t,ground(t.x,t.y,w))
+  const n=sun||up,[u,v]=axes(n)
+  plates.push({o,n,u,v,half:1.5})
+  boxes.push([Math.min(o[0],foot[0])-.06,Math.min(o[1],foot[1])-.06,foot[2],
+   Math.max(o[0],foot[0])+.06,Math.max(o[1],foot[1])+.06,o[2]])
  }
  for(const c of w.cells){
   // For frame-to-frame heat exchange test only intervening objects.
@@ -164,6 +174,8 @@ function trackerMask(w,c,sun,slot,hub){
    key+='|'+b.id+','+b.k+','+b.x+','+b.y+','+b.z+','+b.h+','+b.slide?.x+','+b.slide?.y
    if(b.k==='reflector'&&b.aim==='ice')key+=',ice,'+w.sink+','+w.terrain?.rev
   }
+  if(w.winter?.towers.length)for(const t of w.winter.towers)if(t.ready)
+   key+='|tower,'+t.x+','+t.y+','+t.height+','+w.sink+','+w.terrain?.rev
   const saved=cache.get(c??slot)
   if(saved?.key===key)return saved.mask
   const len=Math.hypot(x,y,z)
@@ -181,8 +193,8 @@ function trackerMask(w,c,sun,slot,hub){
 }
 export function trackingLight(w,c,sun=w.sun,slot){
  if(w.tip)return 0
- const hub=c?center(c):shipPanels[slot]
- const disc=aperture(w,sun,hub)
+ const hub=c?.ridge?ridgePoint(w,c):c?center(c):shipPanels[slot]
+ const disc=c?.ridge?terrainLight(sun,c.x,c.y,towerHub(w,c),w):aperture(w,sun,hub)
  if(!disc)return 0
  return disc*trackerMask(w,c,sun,slot,hub)
 }
@@ -226,7 +238,7 @@ export function mirrorBeam(w,c,sun=w.sun){
  const light=deckSun(w,sun),normal=aim(o,light,target)
  const cosine=clamp(dot(light,normal)),[u,v]=axes(normal),clear=sight(w,c,light)
  const local=c.k==='reflector',ice=target!==RECEIVER
- const dest=ice?[ICE_BASIN.x,ICE_BASIN.y,ground(ICE_BASIN.x,ICE_BASIN.y,w)]:surfacePoint(w,target)
+ const dest=ice?[NEAR_ICE.x,NEAR_ICE.y,ground(NEAR_ICE.x,NEAR_ICE.y,w)]:surfacePoint(w,target)
  const reflectance=local?.82*opticalClear(c.plantDust)*(1-(c.damage||0)):MIRROR.reflectance
  const projected=ice?ICE_AREA*clamp((surfacePoint(w,o)[2]-dest[2])/distance):.64
  const capture=local?interception(distance,projected):1

@@ -19,7 +19,7 @@ import {buyRelay,radioStatus,surfaceReadouts} from './radio.mjs'
 import {stationPanel,stationSummary,incidentLabel,stationEnabled,jobLabel} from './station-panel.mjs'
 const reactor=(w,kind,p)=>command(w,'reactor',[kind,p??null].filter(x=>x!==null),['stop','start'].includes(kind)?null:0)
 const aim=(w,i,...rest)=>!command(w,'target',[i,...rest],i)
-import {ICE_BASIN} from './terrain.mjs'
+import {ICE_BASIN,NEAR_ICE} from './terrain.mjs'
 import {groundTemperature} from './physics.mjs'
 import {trackingLight} from './solar.mjs'
 import {tractionDraw} from './realism.mjs'
@@ -39,6 +39,10 @@ import {SERVICE,roundTrip} from './services.mjs'
 import {photosReady} from './surface.mjs'
 import {PRELUDE,flightFrame} from './opening.mjs'
 import {planner} from './planner.mjs'
+import {mountWinter} from './winter-ui.mjs'
+import {beginTrial,recordInput} from './winter-trial.mjs'
+import {siteLabel} from './winter-record.mjs'
+import {workerSource} from './worker-source.mjs'
 import {tierName as classLabel,itemName} from './manifest.mjs'
 import {fittings,fittingSlots} from './supply.mjs'
 import {stagePlan} from './impact.mjs'
@@ -94,7 +98,7 @@ function applySize(){
 applySize()
 const stopOff=read('stopOff',{})
 const manual=__QA__&&location.search.includes('manual')
-let w=manual?init():read('world',null),ja=read('ja',false),audio=read('audio',true)
+let w=manual?init():read('world',null),ja=read('ja',false),audio=read('audio',true),winterTab='task'
 let u={manual,optics:{...defaultOptics,...read('optics',{})},fov:52,mode:'base',sel:0,dir:0,h:1,k:'',shape:'frame',tie:false,metal:'',who:-1,snap:true,az:.4,alt:.31,dist:19.5,lite:read('lite',false)}
 // The factory clock stays at zero throughout both parts of a new mission.
 // Resuming or skipping bypasses trajectory sampling entirely.
@@ -462,6 +466,7 @@ function timeline(active){
  html('rates',button('pause',ico(paused?'play':'pause'),paused?'sel':'',false,D('Play / Pause','再生・一時停止')+' ('+key('pause')+')')+
   SPEEDS.map(v=>button('speed:'+v,fmt(v)+'×',attr(v,speed),false,D('Speed ','倍率 ')+fmt(v)+'×')).join(''))
  let s=limited&&!paused?'<em>'+D('Limited to ','計算上限 ')+Number(limited.toFixed(1))+'×</em>':''
+ if(speed===1000000&&world.trial)s+='<em>'+D('Recording · ','実走記録中・')+remaining(Math.max(0,world.trial.end/30-world.t))+'</em>'
  const p=w.port,g=p.guest
  if(g?.left)s+='<em>'+D('Guest ','客機 ')+remaining(g.left)+'</em>'
  if(p.work?.phase==='print')s+='<em>'+D('Tiles ','舗装板 ')+remaining(p.work.joules/(1000*rates(w).print))+'</em>'
@@ -672,7 +677,7 @@ function readout(){
  html('objective','<div class="cap"><em>'+(w.free?D('FREE BUILD','自由建設'):D('FIRST CONTRACTS','初期契約')+(ix<6?'　0'+(ix+1)+' / 06':''))+' ・ '+profileName()+'</em>　↗</div><h2>'+title+'</h2><p>'+hint+'</p>'+(w.free||ix>=6?'':'<div id="steps">'+Array.from({length:6},(_,i)=>'<i class="'+(i<=ix?'on':'')+'"></i>').join('')+'</div>'))
  $('rail').hidden=!drive||!!u.selected
  const el=w.sun.el*deg
- html('rail',D('SOUTH POLE','月の南極域')+'　<b>89.5° S</b><br>'+D('Sun','太陽高度')+'　<b>'+(el<0?'−':'')+Math.abs(el).toFixed(1)+'°</b>　'+D('Ground','地表')+'　<b>'+Math.round(drive?groundTemperature(w.sun,r.x,r.y,w):w.temp)+' K</b><br>'+(drive?D('Speed','速度')+'　<b>'+Math.abs(r.v).toFixed(2)+' m/s</b>　'+D('Slip','スリップ')+'　<b>'+Math.round(Math.abs(r.slip)*100)+'%</b><br>'+D('Sinkage','沈下')+'　<b>'+(r.sink*1000).toFixed(1)+' mm</b>　'+D('Drive','駆動')+'　<b>'+Math.round(tractionDraw(r))+' W</b><br>':'')+(drive&&w.realism.battery?D('Battery ','回収車電池 ')+'<b>'+(r.kwh??PACK).toFixed(3)+' / '+PACK+' kWh</b><br>':'')+D('Contracts ','契約達成 ')+'<b>'+Object.keys(w.accounts.paid).length+' / '+contracts.length+'</b><br><small>'+D('Lunar material ','月産材 ')+'<em>'+rounded(score.local)+' kg</em></small>')
+ html('rail',D('SOUTH POLE','月の南極域')+'　<b>'+siteLabel().split(' · ')[0]+'</b><br>'+D('Sun','太陽高度')+'　<b>'+(el<0?'−':'')+Math.abs(el).toFixed(1)+'°</b>　'+D('Ground','地表')+'　<b>'+Math.round(drive?groundTemperature(w.sun,r.x,r.y,w):w.temp)+' K</b><br>'+(drive?D('Speed','速度')+'　<b>'+Math.abs(r.v).toFixed(2)+' m/s</b>　'+D('Slip','スリップ')+'　<b>'+Math.round(Math.abs(r.slip)*100)+'%</b><br>'+D('Sinkage','沈下')+'　<b>'+(r.sink*1000).toFixed(1)+' mm</b>　'+D('Drive','駆動')+'　<b>'+Math.round(tractionDraw(r))+' W</b><br>':'')+(drive&&w.realism.battery?D('Battery ','回収車電池 ')+'<b>'+(r.kwh??PACK).toFixed(3)+' / '+PACK+' kWh</b><br>':'')+D('Contracts ','契約達成 ')+'<b>'+Object.keys(w.accounts.paid).length+' / '+contracts.length+'</b><br><small>'+D('Lunar material ','月産材 ')+'<em>'+rounded(score.local)+' kg</em></small>')
  const nav=(id,icon,label,off=false)=>button(id,ico(icon)+'<span>'+label+'</span>',id==='m:'+u.mode?'sel':'',off,label+(bindings[id]?' · '+key(id):''))
  html('tabs',nav('m:base','base',D('Base','基地'))+nav('m:drive','drive',D('Drive','運転'),!r)+
   nav('m:build','build',D('Build','建設'),!c)+nav('production','lab',D('Flow','生産'))+
@@ -811,12 +816,16 @@ function electricity(tab){
  const line=(a,b)=>'<div class="spread"><span>'+a+'</span><b class="mono">'+b+'</b></div>'
  const unit=(label,value,u)=>'<div><small>'+label+'</small><b>'+energy(value)+'</b>'+u+'</div>'
  let s='<div class="row powerTabs">'+tabs+'</div>'
+ s+='<div class="flex wrap polarLinks">'+button('winter:forecast',D('Winter outlook','越冬の見通し'),'sel')+
+  button('winter:plant',D('Storage & towers','貯蔵と塔'))+button('winter:map',D('Solar atlas','日照地図'))+
+  button('winter:task',D('Open challenges','公開課題'))+'</div>'
  if(w.radio)s+='<p class="caution">'+D('Switching off base services also stops command reception.','基地基本負荷を切ると管制指示も受信できなくなります。')+'</p>'
  if(w.tip)return s+'<p>'+txt('down')+'</p>'
  if(tab==='schedule'){
   const label=l=>({
    base:D('Base services','基地基本負荷'),heater:D('Heaters','保温ヒーター'),sieve:D('Sieve','ふるい分け'),
    furnace:D('Sintering','焼結炉'),science:itemName('science',ja),
+   rfc:itemName('rfc',ja),sandBath:itemName('sandBath',ja),
    metal:D('Foundry, glass & machine shop','電解・ガラス・蒸着・機械製造'),extractor:itemName('extractor',ja),rack:itemName('rack',ja),radio:D('Earth link','地球通信'),
    guestPower:D('Client power','客機への給電'),guestHeat:D('Client heater','客機の保温'),guestPump:D('Propellant pump','燃料ポンプ'),
    builder:D('Builder ','結合機 ')+(l.id==='builder0'?'A':'B'),rover:name('rover')+' '+two(1+Number(l.id.slice(5)))
@@ -851,7 +860,7 @@ function electricity(tab){
   s+='<h3>'+D('Lunar generation','月産の発電')+'</h3><div class="powerLines">'+
    line(D('Net / generated incl. surplus','母線出力 / 累積発電量（余剰含む）'),(1000*r.lunar).toFixed(1)+' W · '+energy(w.lunarKwh)+' kWh')+
    line(D('Balance without imports','地球製発電源を切り離したときの差引'),(r.lunar-r.draw).toFixed(3)+' kW')+
-   line(D('Ice site / heat absorbed','採氷地点の受光 / 吸収熱'),(1000*r.iceBeam).toFixed(2)+' / '+(1000*r.iceHeat).toFixed(2)+' W')+'</div>'+
+   line(D('Near ice pit / heat absorbed','近い仮定の穴の受光 / 吸収熱'),(1000*r.iceBeam).toFixed(2)+' / '+(1000*r.iceHeat).toFixed(2)+' W')+'</div>'+
    (baseOnly<1?'<p class="caution">'+D('With lunar power alone at this light and an empty battery, base services receive ',
     '今の日照で月産だけにして蓄電が切れると、基地基本負荷への給電は ')+Math.floor(baseOnly*100)+'%'+
     D('. The radio cannot receive a reconnection command until full base power returns.',
@@ -865,7 +874,7 @@ function electricity(tab){
    s+='<p>#'+c.id+'　'+equipmentReading(c)+'<br><small>'+
     D('Ice site at full drive ','追尾全給電時の採氷地点 ')+(ice.kw*1000).toFixed(2)+' W</small></p>'+
     '<div class="row">'+button('aim:'+c.id+':furnace',D('Sintering furnace','焼結炉'),c.aim!=='ice'?'sel':'')+
-    button('aim:'+c.id+':ice',D('Ice site','採氷地点'),c.aim==='ice'?'sel':'')+'</div>'
+    button('aim:'+c.id+':ice',D('Near ice','近場の採氷点'),c.aim==='ice'?'sel':'')+'</div>'
   }
  }
  s+=powerChart(series,{D,elapsed})
@@ -886,7 +895,7 @@ function electricity(tab){
 const tierName=k=>classLabel(k,ja)
 const credits=x=>x.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+' Cr'
 const litres=m3=>Number((1000*m3).toFixed(3))
-const serviceTask=k=>({steel:D('Deliver steel','鋼材を搬入'),maintenance:D('Service','保守作業中'),reactor:D('Reactor work','原子炉の設置・遮蔽'),freightPrint:D('Firing cargo tiles','補給場の舗装板を焼結'),freightLay:D('Paving freight pad','補給場の敷設'),berm:D('Building berm','土手工事'),pave:D('Firing tiles','舗装板を焼結中'),lay:D('Paving','舗装中'),connect:D('Connecting cable','ケーブル接続中'),disconnect:D('Recovering cable','ケーブル回収中'),reuse:D('Refuelling setup','給油の準備中')})[k]
+const serviceTask=k=>({tower:D('Ridge PV','発電塔の敷設'),steel:D('Deliver steel','鋼材を搬入'),maintenance:D('Service','保守作業中'),reactor:D('Reactor work','原子炉の設置・遮蔽'),freightPrint:D('Firing cargo tiles','補給場の舗装板を焼結'),freightLay:D('Paving freight pad','補給場の敷設'),berm:D('Building berm','土手工事'),pave:D('Firing tiles','舗装板を焼結中'),lay:D('Paving','舗装中'),connect:D('Connecting cable','ケーブル接続中'),disconnect:D('Recovering cable','ケーブル回収中'),reuse:D('Refuelling setup','給油の準備中')})[k]
 const onSupplyRun=r=>!!(r&&(r.service||r.freight||r.loading||r.installing||r.ramp||r.goal?.id===-4||r.stalled?.id===-4))
 const cargoTask=r=>r.service?serviceTask(r.service):r.waitDock?D('Waiting for the intake','投入口の空き待ち'):r.stalled?D('Stopped','立ち往生'):r.ramp?D('Disembarking','降車中'):r.loading?D('Loading','積み込み中'):
  r.installing?D('Fitting ','据付中 ')+itemName(r.installing[0],ja):r.freight?D('Hauling ','運搬中 ')+kg(r.load)+' kg':D('To lander','着陸機へ移動中')
@@ -991,7 +1000,7 @@ function back(){
    const input=root.querySelectorAll('input,select')[i]
    if(input&&input.name===v.name&&input.id===v.id){
     if(input.type==='checkbox')input.checked=v.checked
-    else input.value=v.value
+    else if(input.type!=='file')input.value=v.value
    }
   }
   if(modal==='search')filterSearch()
@@ -1053,7 +1062,10 @@ function dialog(k,returning=false){
   title=D('Bill of materials','部品表');s=billPanel(w,...billTarget,ui())
  }else if(k==='goals'){
   const [,label,hint]=tip()
-  title=D('Goals & unlocks','目標と解放');s=goals(w,label,hint,ui())
+  title=D('Goals & unlocks','目標と解放');s=button('winter:task',D('Open challenge · Winter without a reactor','公開課題・原子炉なしで冬を越す'),'sel')+goals(w,label,hint,ui())
+ }else if(k==='winter'){
+  title=D('South pole · Winter without a reactor','南極・原子炉なしで冬を越す')
+  s='<div id="winterDesk"></div>'
  }else if(k==='guide'){
   title=D('Field guide','手引きと用語集');s=guide(w,ui())
  }else if(k==='notices'){
@@ -1188,6 +1200,33 @@ function dialog(k,returning=false){
  html('modal','<section class="modal"><div class="'+(supply?'shippingTitle':'spread')+'">'+(historyStack.length?button('back',ico('back')+D('Back','戻る')):'<span class="cap">LUNAR　 /　 01</span>')+(supply?heading:'')+
   button('close',ico('close'),'',false,D('Close','閉じる'))+'</div>'+(supply?'':heading)+s+'</section>')
  if(k==='search'){filterSearch();$('query').focus()}
+ // The operator knows when recording was requested, but receives the
+ // result (including any loss) only in the next successful transmission.
+ if(k==='winter'){
+ const log=world.trial
+ const pending=w!==world&&log&&(w.trial?.start!==log.start||log.done&&!w.trial?.done)
+ const display=pending?{...w,trial:{start:log.start,end:log.end,pending:true,waiting:log.done}}:w
+ mountWinter($('winterDesk'),display,{ja,tab:winterTab,seed:world.seed,dispatch,
+  begin(){
+   invalidateBatch()
+   const err=beginTrial(world)
+   if(!err)save()
+   dialog('')
+   note(err?txt(err):D('Recording one year of surface operations.','1年間の実走記録を開始しました。'))
+  },
+  warp(){dialog('');speed=world.trial?.done?10000:1000000;limited=0;paused=false;then=performance.now()},
+  issue(cmd,args,i=null){
+   invalidateBatch()
+   const err=command(w,cmd,args,i)
+   if(!err)save()
+   refreshDisplay()
+   winterTab=cmd==='onboardOff'?'task':'plant'
+   dialog(w.radio||err?'':'winter')
+   if(err)note(txt(err))
+  },
+  download:()=>world
+ })
+ }
  if(k==='fission')bindReactor(w,{D,button,duration,reactor,save,dialog})
  if(k==='pilot')bindPilot($('pilotSetup'),world.teleop,D)
  if(k==='polar')$('via').onsubmit=e=>e.preventDefault()
@@ -1210,6 +1249,16 @@ function planFlight(){
  element.id='planner'
  H.prepend(element)
  planner(element,ja,{
+  winter(plan){
+   const overlay=document.createElement('dialog')
+   overlay.className='modal winterSheet'
+   overlay.innerHTML='<div class="spread"><h2>'+D('Winter without a reactor','原子炉なしで冬を越す')+'</h2><button type="button">'+D('Back','計画に戻る')+'</button></div><div id="winterDesk"></div>'
+   document.body.append(overlay)
+   overlay.onclose=()=>overlay.remove()
+   overlay.querySelector('button').onclick=()=>overlay.close()
+   overlay.showModal()
+   mountWinter(overlay.querySelector('#winterDesk'),init(plan),{ja,preview:true,seed:plan.seed})
+  },
   language(value){ja=value;write('ja',ja);document.documentElement.lang=ja?'ja':'en';$('graphicsAlert').textContent=graphicsReason()},
   launch(plan){
    world=init(plan)
@@ -1236,6 +1285,7 @@ function directInput(input){
  const p=world.teleop
  const code=JSON.stringify(input)
  if(p.lastInput===code&&!input.waypoint&&!input.resume)return
+ recordInput(world,'controls',input)
  transmit(world,input)
  p.lastInput=input.waypoint||input.resume?'':code
 }
@@ -1281,9 +1331,10 @@ function pilotAction(cmd,value){
    return
   }
   const restart=!p.active||['kind','path','delay','processing','relay','minutes'].some(k=>p[k]!==settings[k])
-  if(restart&&p.active)closePilot(world)
+  if(restart&&p.active){recordInput(world,'close',[]);closePilot(world)}
   if(u.observe)mode('base')
   Object.assign(p,settings)
+  recordInput(world,restart?'open':'settings',settings)
   if(restart)openPilot(world,p.kind)
   else{transmit(world);p.lastInput=''}
   speed=1
@@ -1302,6 +1353,7 @@ function pilotAction(cmd,value){
   else stage.startXR().catch(()=>note(D('Use localhost with Quest Link or SteamVR. Stereo preview is available.','localhost と Quest Link または SteamVR を確認してください。両眼プレビューも使えます。')))
  }else if(cmd==='leavePilot'){
   if(stage.xr)stage.endXR()
+  recordInput(world,'close',[])
   closePilot(world)
   stereo=false;keys={};speed=1;mode('base');dialog('')
  }
@@ -1320,8 +1372,8 @@ function chooseObject(obj,focus=false){
   const p=locate(w,obj)
   if(p&&Number.isFinite(p.x)){
    u.inspectFocus={x:p.x,y:p.y,z:p.z}
-   u.dist=obj.kind==='lander'?13:6
-   u.alt=.55;u.snap=true
+   u.dist=obj.kind==='tower'?1.85*(p.height+3):obj.kind==='lander'?13:6
+   u.alt=obj.kind==='tower'?.16:.55;u.snap=true
   }
  }
 }
@@ -1358,6 +1410,7 @@ function dispatch(key){
  else if(cmd==='skip'){setFlight(PRELUDE,9);u.snap=true;save()}
  else if(u.intro<9)return
  else if(cmd==='back')back()
+ else if(cmd==='winter'){winterTab=value||'task';dialog('winter')}
  else if(cmd==='deselect')deselect()
  else if(cmd==='inspect'||cmd==='locate'||cmd==='jump'){
   const id=key.split(':')[2]
@@ -1493,7 +1546,7 @@ function dispatch(key){
   dialog('station')
  }
  else if(cmd==='buyRelay'||cmd==='cancelService'||cmd==='hold'){
-  if(cmd==='buyRelay')station.error=buyRelay(world)
+  if(cmd==='buyRelay'){recordInput(world,'relay',[]);station.error=buyRelay(world)}
   else if(cmd==='hold')station.error=command(w,'standby',[+value,!w.rovers[value].standby],+value)
   else{
    const job=+value===-1?w.maintenance.active:w.maintenance.queue[+value]
@@ -1518,7 +1571,7 @@ function dispatch(key){
  else if(cmd==='optic'){u.optics.photo=value==='photo';write('optics',u.optics);dialog('sky')}
  else if(cmd==='digIce'){
   dialog('')
-  if(r&&!w.aiAuto&&!r.load&&aim(w,0,'ice')){mode('drive');save()}
+  if(r&&!w.aiAuto&&!r.load&&aim(w,0,value==='near'?'nearIce':'ice')){mode('drive');save()}
   else note(D('No free rover or accessible ice patch.','回収車が使用中か、到達できる氷の採掘点がありません。'))
  }
  else if(cmd==='iceInput'){command(w,'ice',[value==='ice']);save();dialog('industry')}
@@ -1529,7 +1582,7 @@ function dispatch(key){
   command(w,'via',[value==='set'?{x:form.elements.x.valueAsNumber,y:form.elements.y.valueAsNumber}:null])
   save();dialog('polar')
  }
- else if(cmd==='watchIce')outpost(ICE_BASIN,'ice')
+ else if(cmd==='watchIce')outpost(value==='near'?NEAR_ICE:ICE_BASIN,'ice')
  else if(cmd==='watchReactor'&&w.fission)outpost(w.fission,'fission')
  else if(cmd==='fissionJob')runReactor(w,value,{D,reactor,save,dialog})
  else if(cmd==='landing'){if(chooseLanding(w,value)){dialog('supply');save()}else updateShipping()}
@@ -1817,7 +1870,7 @@ const touch=new Map(),canvas=$('surface')
 let moved=false
 function zoom(factor){
  if(u.observe)u.fov=clamp(u.fov*factor,8,85)
- else u.dist=clamp(u.dist*factor,3,u.impact||u.outpost?65:34)
+ else u.dist=clamp(u.dist*factor,3,u.impact||u.outpost?65:u.mode==='base'&&!u.observe?1100:34)
 }
 function pinch(){let [a,b]=touch.values();return Math.hypot(a.x-b.x,a.y-b.y)}
 canvas.oncontextmenu=e=>e.preventDefault()
@@ -1870,7 +1923,7 @@ function moveStick(e){
 stick.onpointermove=e=>{if(stick.hasPointerCapture(e.pointerId))moveStick(e)}
 stick.onpointerup=stick.onpointercancel=()=>{joy=[0,0];stick.firstChild.style.transform=''}
 let limited=0,then=performance.now(),fraction=0,uiTime=-1
-const simulation=startSimulation(__SIM_WORKER__)
+const simulation=startSimulation(workerSource)
 let previous,committedAt,waiting=0,physicsMs=0,pendingRealTime
 function invalidateBatch(){
  simulation.invalidate()
@@ -1918,6 +1971,11 @@ function report({used,free,paid,reason,last,focus,suggest,select,notifications=[
  if(reason){
   speed=1;limited=0;fraction=0
  }
+ if(speed===1000000&&world.trial?.done){
+  speed=1;limited=0;fraction=0;save()
+  note(w.trial?.done&&world.trial.start===w.trial.start?D('Year recorded · open Records to export.','1年の計測が完了。「記録」から書き出せます。'):
+   D('Year complete. Awaiting the next downlink.','1年が経過しました。次の通信で記録を受信します。'))
+ }
  if(!free&&w.free){
   if(u.mode==='build')mode('base')
   dialog('complete')
@@ -1954,7 +2012,8 @@ function play(dt,sync=false){
  // fill the budget, drop only the unmet display speed. Never catch up after
  // an alert, a pause or a speed change.
  const background=!sync&&simulation.active
- const job=controls(ticks,speed===1?Infinity:background?48:clamp(dt*700,12,65))
+ const amount=speed===1000000&&world.trial&&!world.trial.done?Math.min(ticks,world.trial.end-Math.round(world.t*30)):ticks
+ const job=controls(amount,speed===1?Infinity:background?48:clamp(dt*700,12,65))
  if(!sync&&speed===1)pendingRealTime=job
  function done(next,result){
   pendingRealTime=null

@@ -6,6 +6,7 @@ const prices={
  base:180,feed:.45,core:35,rover:110,film:25,mirror:35,reactor:200,solar:45,battery:40,
  sieve:50,furnace:120,rails:45,starter:12,builder:55,parts:80,science:30,cable:15,
  methane:7,extractor:95,tank:45,rack:65,parcel:2,spares:42,tie:4,mast:10,
+ rfc:110,gasTank:35,sandBath:40,
  mre:78,extruder:44,ebm:96,lathe:33,anode:7,
  glassworks:52,coater:74,nozzle:8,crucible:5,dopant:9,controller:5,harness:2
 }

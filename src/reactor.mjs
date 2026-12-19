@@ -3,6 +3,7 @@
 // visitor's service hose. All quantities here use SI units except kW, Gy/h.
 import {clamp,SIGMA,SOLAR,SOIL,SUPPLY,groundTemperature,terrainLight} from './physics.mjs'
 import {ground} from './terrain.mjs'
+import {towerHub} from './ridge.mjs'
 import {armTime,dock,PACK} from './realism.mjs'
 import {solarStorm} from './radio.mjs'
 
@@ -57,6 +58,17 @@ export function reactorInterval(w,s){
  // Like the unshielded camera, a mounted film receives direct reactor
  // dose even if the optional wear and space-weather ledgers are off.
  if(s.rates.pv)for(const c of w.cells)if(c.k==='pv')(s.dose.pv??={})[c.id]=c.pvDose||0
+ for(const t of w.winter?.towers||[])if(t.ready){
+  const pv=s.dose.pv??={}
+  pv[t.id]=t.pvDose||0
+  if(direct){
+   const f=w.fission,core=ground(f.x,f.y,w)+REACTOR.height/2
+   const range=Math.hypot(separation(t,f),towerHub(w,t)-core)
+   const local=doseRate(range,thickness(f.shield),s.rates.fission.kw)
+   const tower=s.dose.remoteRate??={}
+   tower[t.id]=local+(space?spaceDoseRate(storm):0)
+  }
+ }
 }
 export function reactorTick(w,s,dt){
  if(w.fission?.extension&&w.fission.length>CABLE.length&&s.rates.fission?.net>0&&dt>0&&s.rates.draw*s.rates.grid>0)w.metal.transmitted=true
@@ -69,6 +81,12 @@ export function reactorTick(w,s,dt){
   c.pvDose=s.dose.pv[c.id]+rate*dt/3600
   const h=w.health?.['cell'+c.id]
   if(h)h.dose=c.pvDose
+ }
+ for(const t of w.winter?.towers||[])if(t.ready&&s.dose.pv?.[t.id]!=null){
+  const towerRate=s.dose.remoteRate?.[t.id]??rate
+  t.pvDose=s.dose.pv[t.id]+towerRate*dt/3600
+  const h=w.health?.['tower'+t.id]
+  if(h)h.dose=t.pvDose
  }
 }
 
@@ -103,6 +121,7 @@ export function reactorQuote(w,kind,p=REACTOR){
   if(Math.abs(ground(p.x+dx,p.y+dy,w)-z)>.2*Math.hypot(dx,dy))return 'grade'
  }
  if([...w.cells,...w.jobs.map(j=>j.dest)].some(c=>c&&separation(c,p)<3.2)||
+   w.winter?.towers.some(t=>separation(t,p)<5)||
    w.rovers.some(a=>separation(a,p)<1.5)||separation(p,w.port)<5||
    [...w.landers,w.order].some(l=>l&&separation(p,l)<3+1.6*SUPPLY[l.tier].scale))return 'site'
  return ''

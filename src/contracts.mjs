@@ -14,6 +14,8 @@ export function origin(w){
  let local=w.port?.paved?w.port.localKg||0:0
  for(const pad of w.aprons||[])if(pad.paved&&!pad.damage)local+=pad.localKg
  local+=w.fission?.shield||0
+ local+=w.winter?.bathKg||0
+ for(const t of w.winter?.towers||[])if(t.ready)local+=t.kg-3.05
  const parts=record=>Object.keys(record||{}).reduce((n,k)=>n+(record[k]?metalMass[k]:0),0)
  local+=parts(w.metal?.installed)
  for(const [i,b] of Object.entries(w.metal?.builders||{}))if(!w.lost.includes(Number(i)))local+=b.local

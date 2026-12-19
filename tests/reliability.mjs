@@ -159,7 +159,8 @@ function replay(w,seconds){
 {
  const w=init({...presets.power,realism:{wear:true,charged:true}})
  // Jump the laboratory clock to a penumbra, then run the actual solver.
- w.t=1250000;w.sun=sky(w.t,undefined,w)
+ w.t=1031220;w.sun=sky(w.t,undefined,w)
+ assert.ok(w.sun.vis>0&&w.sun.vis<1)
  run(w,600)
  const q=w.exposure.charged
  assert.ok(q>0&&q<.00001)

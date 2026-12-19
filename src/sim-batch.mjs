@@ -65,12 +65,12 @@ export function simulate(w,{ticks,steer,speed,off={},focusTime,budget=Infinity},
     if(type!=='command'&&!shown.history?.slice(-10).some(e=>e.type===type))notifications.push({type,t:shown.t,where})
    }
    if(fitted)deck={...shown.equipment}
-   if(speed>1)reason=stopReason(shown.events,off)
+   if(speed>1&&!(speed===1000000&&w.trial))reason=stopReason(shown.events,off)
    last=reason||shown.events.at(-1)
    shown.events.length=0
   }
   reactorJob=!!shown.fission?.work
-  return reason||free!==shown.free||performance.now()>=deadline
+  return speed===1000000&&w.trial?.done||reason||free!==shown.free||performance.now()>=deadline
  }
  const used=interrupt()?0:advanceTicks(w,ticks,steer,interrupt)
  if(!workerTracks)rememberTracks(w.terrain,tracks)
@@ -112,6 +112,7 @@ export function integrator(){
   const terrain={...w.terrain,pressure:null}
   if(terrain.rev===rev)terrain.dz=null
   const world={...w,terrain}
+  if(w.journal&&!request.world)world.journal={...w.journal,initial:null}
   if(connected&&w.fission?.ready)world.fission={...w.fission,line:null}
   return {...result,world,changes}
  }

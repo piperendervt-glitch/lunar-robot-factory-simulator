@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {SUN_RADIUS,SOIL,terrainLight} from './physics.mjs'
-import {ICE_BASIN,terrainNodes} from './terrain.mjs'
+import {NEAR_ICE,terrainNodes} from './terrain.mjs'
 import {LEGS,FOOT,foundation,pose,ground} from './sim.mjs'
 
 const spread=Math.tan(SUN_RADIUS)
@@ -8,7 +8,7 @@ export const penumbra=d=>2*d*spread
 export const shadowLength=(h,el)=>h/Math.tan(el)
 // Very weak diffuse return from the sunlit rim to the cold trap.
 export function rimBounce(w,goal){
- const {x,y,r}=ICE_BASIN
+ const {x,y,r}=NEAR_ICE
  const weight=Math.max(0,1-Math.hypot(goal.x-x,goal.y-y)/r)
  if(!weight||w.sun.z<=0)return 0
  let lit=0
@@ -107,7 +107,7 @@ export function solarShader(sh){
 // For the cold trap also test the height field in plan view. Only the
 // solar beam is affected. Lamps and Earth keep their own directions.
 export function basinShadows(){
- const {x,y}=ICE_BASIN,n=201
+ const {x,y}=NEAR_ICE,n=201
  const data=new Uint16Array(n*n)
  const texture=new T.DataTexture(data,n,n,T.RedFormat,T.HalfFloatType)
  texture.minFilter=texture.magFilter=T.LinearFilter

@@ -47,6 +47,7 @@ export function polarRoute(w,start,end,vehicle,footprint,guest){
  const obstacles=w.landers.map(l=>[l,footprint(l.tier)+.75])
  if(guest)obstacles.push([guest,footprint(guest.tier)+.75])
  if(w.fission)obstacles.push([w.fission,1.35])
+ for(const t of w.winter?.towers||[])obstacles.push([t,1.6])
  for(const r of w.rovers)if(r!==vehicle&&!r.v&&!r.ramp&&!r.goal&&'v' in vehicle)obstacles.push([r,1.4])
  const cache=new Map(),heap=[]
  const tx=Math.round(2*end.x),ty=Math.min(-4,Math.round(2*end.y))

@@ -39,8 +39,8 @@ with sync_playwright() as sw:
         # Autosave is every 3 real seconds and also on events and actions.
         last = None
         read = """last=>{
-            const w=JSON.parse(localStorage.getItem('lrfs21.world'))
-            if(!w||w.v!==21)return false
+            const w=JSON.parse(localStorage.getItem('lrfs22.world'))
+            if(!w||w.v!==22)return false
             const done=!!(""" + test + """), failed=!!(""" + reject + """)
             if(!done&&!failed&&last===w.t)return false
             return {done,failed,t:w.t}
@@ -61,7 +61,7 @@ with sync_playwright() as sw:
                 last = now
         except Exception:
             print('Waiting for', test, 'from', since, page.evaluate("""()=>{
-                const w=JSON.parse(localStorage.getItem('lrfs21.world'))
+                const w=JSON.parse(localStorage.getItem('lrfs22.world'))
                 return w&&{time:w.t, speed:document.querySelector('#rates .sel')?.dataset.key,
                     modal:!document.querySelector('#modal')?.hidden, flight:w.order?.left,
                     ships:w.landers.map(l=>l.items), grid:w.grid, cable:w.equipment.cable,
@@ -126,7 +126,7 @@ with sync_playwright() as sw:
     for width,height in [(320,600),(844,390),(1140,665)]:
         page.set_viewport_size(dict(width=width,height=height))
         assert page.locator('#planner').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
-    assert not page.evaluate("localStorage.getItem('lrfs21.world')")
+    assert not page.evaluate("localStorage.getItem('lrfs22.world')")
     click('launch')
     # Changing language leaves the flight running.
     assert page.locator('#phase').inner_text()
@@ -136,14 +136,14 @@ with sync_playwright() as sw:
     assert '×' in page.locator('#warp').inner_text()
     assert 'm' in page.locator('#altitude').inner_text()
     assert 'm/s' in page.locator('#velocity').inner_text()
-    assert not page.evaluate("localStorage.getItem('lrfs21.world')")
+    assert not page.evaluate("localStorage.getItem('lrfs22.world')")
     click('skip')
     wait_state("w.plan.tier==='heavy'&&w.plan.landed===4191&&w.cargo.film===3&&!w.cargo.mirror&&Math.abs(w.credits-238.00625)<1e-7&&!w.accounts.adjusted")
     page.keyboard.press('v')
     assert button('look:mast').is_disabled()
     assert page.locator('[data-optic]').count() == 3
     click('optic:photo')
-    assert page.evaluate("JSON.parse(localStorage.getItem('lrfs21.optics')).photo")
+    assert page.evaluate("JSON.parse(localStorage.getItem('lrfs22.optics')).photo")
     click('optic:eye')
     click('lamp:all:0:false')
     click('lamp:work:0:true')
@@ -278,7 +278,7 @@ with sync_playwright() as sw:
     wait_state('w.free&&w.cores===3')
     assert page.locator('#intro').is_hidden()
     assert page.locator('#planner').count() == 0
-    assert page.evaluate("JSON.parse(localStorage.getItem('lrfs21.stopOff')).process")
+    assert page.evaluate("JSON.parse(localStorage.getItem('lrfs22.stopOff')).process")
     assert '自由建設' in page.locator('#objective').inner_text()
     click('m:drive')
     click('grade')
@@ -549,7 +549,7 @@ with sync_playwright() as sw:
     # dialog stops the world on the assembly tick. Pause on that same tick
     # before dismissing it, so the UI's 10,000x speed cannot turn click latency
     # into a different dispatch time relative to the automatic collector.
-    # tests/delivery.mjs reproduces a blocked return with a 900 s delay.
+    # tests/delivery.mjs reproduces a blocked return with a 3,600 s delay.
     page.keyboard.press('Space')
     click('park')
     assert '一時停止' in page.locator('#elapsed').inner_text()
@@ -575,7 +575,7 @@ with sync_playwright() as sw:
     at_speed(1)
     click('speed:1000')
     at_speed(1000)
-    # This 500 m route takes about 6,712 world seconds in a tick-by-tick
+    # This 500 m route takes about 8,513 world seconds in a tick-by-tick
     # run. Include room for dock traffic and the next saved frame.
     installed = wait_state("""w.equipment.cable===1&&w.landers[0].items.cable===0&&
                               w.unpacked.cable===0&&!w.rovers.some(r=>r.freight?.cable||r.installing?.includes('cable'))""",

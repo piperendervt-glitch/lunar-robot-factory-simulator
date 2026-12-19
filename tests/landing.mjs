@@ -103,7 +103,8 @@ console.log('PASS exact landing choice, no auto-standoff, fast front timing, har
  // Shorter coordinate for the ordinary regression run. --shots repeats
  // the same controlled work 500 m away with the real orbital transit.
  let w=mission()
- w.landing=shots?far:{x:-2,y:-32}
+ // At -32 m the new grade lifts the entire plume above this berm.
+ w.landing=shots?far:{x:-2,y:-34}
  const site=selectSite(w,'small')
  const forecast=()=>plumeForecast(w,pose(w),site)
  const wait=()=>{run(w,4000,()=>!w.port.work||w.rovers[0].stalled);assert.ok(!w.port.work)}

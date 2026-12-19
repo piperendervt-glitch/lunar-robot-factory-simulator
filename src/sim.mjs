@@ -11,7 +11,11 @@ import {pilotDrive,pilotContact,pilotBuilder,pilotBlocked,advancePlan,impactForc
 import {scheduleMaintenance,cancelMaintenance,dispatchMaintenance,maintenanceInterval,maintenanceTick,
  unloadTools,towResistance,pullTow} from './maintenance.mjs'
 import {configure} from './power.mjs'
-import {roadFactor,ICE_BASIN,iceGrade} from './terrain.mjs'
+import {winterState,winterInterval,winterStep,winterMass,winterCommand} from './winter-plant.mjs'
+import {startTower,towerArm,payTowerCable} from './ridge.mjs'
+import {trialOrigin,trialTick,steerInput,recordInput,beginTrial} from './winter-trial.mjs'
+import {cycles,caseTemperature,pvAmbient,chargedTau} from './reliability.mjs'
+import {roadFactor,ICE_BASIN,NEAR_ICE,iceGrade} from './terrain.mjs'
 import {startPlume,advancePlumes} from './deposition.mjs'
 import * as P from './physics.mjs'
 import {shapes,memberMass,ceramicMass,TIE,JOINT,clearance,fitting} from './masonry.mjs'
@@ -54,7 +58,7 @@ export const cell=(w,id)=>w.cells.find(c=>c.id===id)
 export const count=(w,k)=>w.cells.filter(c=>c.k===k).length
 const site=(w,x,y)=>({x,y,id:w.uid++,m:PLANT.site})
 const starter=()=>({x:0,y:0,z:1.18,h:1,id:0,k:'',cost:0,feet:0})
-export const SAVE_VERSION=21
+export const SAVE_VERSION=22
 export function init({tier,items,seed=GEO_SEED,realism:settings}=presets.standard){
  const flags=realism(settings?.preset,settings)
  const q=firstQuote(tier,items,flags)
@@ -69,7 +73,7 @@ export function init({tier,items,seed=GEO_SEED,realism:settings}=presets.standar
  realism:flags,economy:q.economy,accounts:newAccounts(initial,q.landed,q.economy.adjusted),port:newPort(),
  spares:initial.parts*freight.parts.mass+initial.spares*freight.spares.mass,kitLocal:0,
  ties:initial.tie,batch:0,members:[],
- kwh:0,lunarOnly:false,lunar:0,lunarKwh:0,iceBeam:0,iceKwh:0,store:equipment.battery*PLANT.store,cool:1,temp:0,sun:null,
+ winter:winterState(),kwh:0,lunarOnly:false,lunar:0,lunarKwh:0,iceBeam:0,iceKwh:0,store:equipment.battery*PLANT.store,cool:1,temp:0,sun:null,
  cargo:{film:initial.film,mirror:initial.mirror},policy:{},tracking:{},credits:q.remaining,cores:initial.core,order:null,landers:[],
  made:0,free:!canTrain(initial),delivered:0,finish:0,aiAuto:false,progress:0,
  roll:0,pitch:0,sink:0,tip:null,debris:[],lost:[],broken:[],stress:0,pulse:0,rev:0,events:[],assembly:false}
@@ -193,7 +197,7 @@ function weights(w,extra){
  const initial=w.plan.items
  // Keep imported feed and cores on the hull only up to pickup. Local
  // soil and reclaimed print stock are stored on the ground at the dock.
- let cargoMass=w.plan.landed-initial.rover*ROVER.mass+w.water+w.oxygen+w.hydrogen+
+ let cargoMass=w.plan.landed-initial.rover*ROVER.mass+w.water+w.oxygen+w.hydrogen+winterMass(w)+
   w.packedFeed-initial.feed+(w.cores-initial.core)*freight.core.mass+(w.ties-initial.tie)*TIE.mass+
   w.spares-w.equipment.parts*freight.parts.mass-initial.spares*freight.spares.mass
  const tools=w.maintenance?.active
@@ -808,9 +812,11 @@ export function target(w,i,type='rock',id=null,point=null){
   if(!path)return false
   go(w,r,d,path);return true
  }
- if(type==='ice'){
-  if(!w.sites.some(s=>s.ice)){
-   const {x,y}=ICE_BASIN
+ if(type==='ice'||type==='nearIce'){
+  const basin=type==='ice'?ICE_BASIN:NEAR_ICE
+  const inside=s=>s.ice&&near(s,basin)<5
+  if(!w.sites.some(inside)){
+   const {x,y}=basin
    for(const dx of [0,-2,2]){
     const p=site(w,x+dx,y)
     if(w.terrain.spent.some(s=>near(s,p)<1.7))continue
@@ -818,7 +824,7 @@ export function target(w,i,type='rock',id=null,point=null){
     if(p.ice)w.sites.push(p)
    }
   }
-  const ice=w.sites.filter(s=>s.ice&&s.m)
+  const ice=w.sites.filter(s=>inside(s)&&s.m)
   return ice.some(s=>target(w,i,'rock',s.id))
  }
  if(r.load>=ROVER.cap-.5)return false
@@ -1086,6 +1092,9 @@ function drive(w,r,i,keys,grid,bus){
  if(r.installing)return fitHardware(w,r,grid)
  if(r.service==='maintenance'){
   if(!r.goal)return
+ }else if(r.service==='tower'){
+  if(!r.goal)return towerArm(w,r,DT*grid,sendService,event)
+  if(payTowerCable(w,r)===false){r.v=r.w=r.pull=0;r.watts=60;return stalled(w,r)}
  }else if(r.service){
   const nuclear=r.service==='reactor'
   if(!r.goal)return (nuclear?reactorArm:serviceArm)(w,r,DT*grid,sendService,event)
@@ -1208,7 +1217,7 @@ function drive(w,r,i,keys,grid,bus){
  const nextX=clamp(x,-fieldLimit,fieldLimit),nextY=clamp(y,FIELD_SOUTH,-2.04)
  if(nextX!==x||nextY!==y)r.v*=.5
  const blocked=(o,radius)=>o&&Math.hypot(nextX-o.x,nextY-o.y)<radius&&Math.hypot(nextX-o.x,nextY-o.y)<near(r,o)
- if(w.rovers.length>1&&roverContact(w,r,nextX,nextY)||blocked(w.fission,1.23)||
+ if(w.rovers.length>1&&roverContact(w,r,nextX,nextY)||blocked(w.fission,1.23)||w.winter?.towers.some(t=>blocked(t,1.3))||
     w.landers.some(l=>blocked(l,footprint(l.tier)+.53))||blocked(landedGuest(w),2.13)||
     r.remote&&impactSpeed&&pilotBlocked(w,r,nextX,nextY)||tow&&!pullTow(w,r,nextX,nextY,tow))r.v=0
  else{r.x=nextX;r.y=nextY}
@@ -1643,7 +1652,7 @@ function mechanics(w){
   }
  }
  w.fixedRev=shifted?-1:w.rev
- w.fixedCryo=w.water+w.oxygen+w.hydrogen
+ w.fixedCryo=w.water+w.oxygen+w.hydrogen+winterMass(w)
  w.fixedMetal=metalPayload(w.metal)
  if(w.realism.structure){w.fixedTemp=w.temp;w.fixedSkin=skinTemperature(w)}
  w.fixedGround=w.terrain.rev;w.fixedTracks=(w.terrain.footRev||0)
@@ -1726,7 +1735,7 @@ function moving(w,keys,sampled){
    !r.sink||r.watts!==60||(i?!r.standby||r.load>0:w.aiAuto)&&!r.stalled)))
 }
 
-// At most 60 s per weather sample (1 s during partial visibility).
+// At most 60 s per weather sample. Refine rapid disc transitions.
 // Locate the first 30 Hz tick on the other side of the horizon.
 function weatherTicks(w,start,width=1800){
  const vis=w.sun.vis
@@ -1740,7 +1749,7 @@ function weatherTicks(w,start,width=1800){
    else hi=mid
   }
  }
- return vis>0&&vis<1||end>0&&end<1?Math.min(width/60,hi):hi
+ return (vis>0&&vis<1||end>0&&end<1)&&abs(end-vis)>.02?Math.min(width/60,hi):hi
 }
 // The interval is chosen by the model, independent of how many ticks the
 // caller asks for. Save its origin, including the midpoint heat flux, so
@@ -1767,6 +1776,7 @@ function interval(w,start,fast,forecast=false){
   if(w.grid===1&&grid<1)ticks=1
   const job=w.jobs.find(b=>b.p<1)
   const until=seconds=>{ticks=Math.min(ticks,Math.max(1,Math.ceil(seconds*30-1e-7)))}
+  winterInterval(w,s,until)
   if(!forecast&&w.radio)radioInterval(w,s,until,ticks)
   if(!forecast){s.day=w.sun.vis>0;serviceInterval(w,s,until);reactorInterval(w,s);maintenanceInterval(w,s,until)}
   if(!forecast&&w.health)reliabilityInterval(w,s,until)
@@ -1828,7 +1838,8 @@ function plant(w,s,dt,end){
   if(!w.metal.job)event(w,'metalDone')
  }
  if(industryStep(w,s,dt,(s.raw-w.raw)*(1-PLANT.yield),gas)&&end)event(w,'extracted')
- if(end&&abs(w.water+w.oxygen+w.hydrogen-(w.fixedCryo||0))>=1)w.fixedRev=-1
+ winterStep(w,s,dt)
+ if(end&&abs(w.water+w.oxygen+w.hydrogen+winterMass(w)-(w.fixedCryo||0))>=1)w.fixedRev=-1
  if(end&&w.realism.structure&&w.cells.length>1&&
   (abs(w.temp-w.fixedTemp)>=1||abs(skinTemperature(w)-w.fixedSkin)>=1))w.fixedRev=-1
  const b=w.jobs.find(j=>j.p<1)
@@ -1936,6 +1947,7 @@ function commission(w){
 // the final partial interval. The UI can stop here without draining a backlog.
 export function advanceTicks(w,ticks,controls=[0,0],stop){
  let used=0,tick=Math.round(w.t*30)
+ if(ticks&&w.journal)steerInput(w,controls)
  while(used<ticks){
   const keys=w.radio&&!w.tip?radioSteer(w,controls):controls
   if(!w.tip&&w.maintenance)dispatchMaintenance(w)
@@ -1950,7 +1962,8 @@ export function advanceTicks(w,ticks,controls=[0,0],stop){
     fast=true;s=interval(w,tick,true)
    }
   }
-  const n=Math.min(ticks-used,s.end-tick)
+  if(w.trial)trialOrigin(w,s,tick)
+  const n=Math.min(ticks-used,s.end-tick,w.trial&&!w.trial.done?w.trial.end-tick:Infinity)
   used+=n;tick+=n
   const daylight=w.sun.vis>0
   if(w.health&&!w.tip)beginReliability(w,s)
@@ -1960,6 +1973,7 @@ export function advanceTicks(w,ticks,controls=[0,0],stop){
   if(w.plumes?.length)advancePlumes(w,pose(w))
   if(w.order?.stage||w.impacts.length)impactStep(w,tick,s.rates)
   if(!w.tip)account(w,s,tick,daylight)
+  if(w.trial)trialTick(w,s,tick)
   s.at=tick;w.span=tick<s.end?s:null
   if(w.radio&&!w.tip)radioTick(w,s,tick,executeCommand)
   teleopTick(w,s)
@@ -1972,6 +1986,7 @@ export function step(w,keys){advanceTicks(w,1,keys)}
 // Ground control sends data, never a callback or an optimistic mutation.
 // Resolve mounts, funds, actors and routes again at actual reception.
 export function command(w,cmd,args=[],rover=null){
+ if(w.journal)recordInput(w,'cmd',[cmd,args,rover])
  return w.radio?sendCommand(w,cmd,args,rover):executeCommand(w,{cmd,args,rover})
 }
 export function executeCommand(w,{cmd,args,rover}){
@@ -2010,6 +2025,12 @@ export function executeCommand(w,{cmd,args,rover}){
    if(!w.free||a&&!w.assembly&&roverSlots(w)<=0)return 'slots'
    w.assembly=a;break
   case 'reactor':return reactor(w,...args)
+  case 'winter':return winterCommand(w,...args)
+  case 'tower':return startTower(w,a,sendService)
+  case 'onboardOff':
+   if(w.realism.remote||!(w.equipment.reactor||count(w,'reactor'))||typeof a!=='boolean')return 'invalid'
+   w.onboardOff=a
+   break
   case 'service':case 'order':{
    // Freeze the chosen coordinates in the packet, independent of later edits.
    const current=w.landing
@@ -2045,7 +2066,7 @@ export function executeCommand(w,{cmd,args,rover}){
 // parked vehicles and no new arrivals, installation or material deliveries.
 // Reuse the plant solver on a private copy with 30-minute weather samples.
 export function outlook(world){
- const w={...world,metal:structuredClone(world.metal),cells:world.cells.map(c=>({...c})),events:[],order:null,
+ const w={...world,winter:structuredClone(world.winter),metal:structuredClone(world.metal),cells:world.cells.map(c=>({...c})),events:[],order:null,
   rovers:world.rovers.map(r=>({...r,watts:60})),jobs:world.jobs.filter(j=>j.p<1).map(j=>({...j}))}
  const dawn=w.sun.vis?w.t:P.nextLightChange(w.t,w)
  const end=P.nextLightChange(dawn+DT,w)
@@ -2064,4 +2085,53 @@ export function outlook(world){
   if(w.jobs[0]?.p>=1)w.jobs.shift()
  }
  return {generation,demand,used,store:w.store,seconds:limit/30-world.t}
+}
+
+// A quicker, explicitly static comparison for the parameter grid. Reuse
+// dispatch and reservoir balances. No logistical or construction decisions.
+export function staticYear(world,assumptions){
+ const w=structuredClone({...world,terrain:null,downlink:null,journal:null,trial:null,span:null,
+  jobs:[],order:null,landers:[],events:[],history:[]})
+ w.terrain=world.terrain
+ w.winter.assumptions=assumptions
+ for(const r of w.rovers)Object.assign(r,{v:0,w:0,goal:null,path:null,dig:0,grade:null,
+  service:null,hold:0,loading:0,unloading:0,installing:0,ramp:null,waitDock:false})
+ beginTrial(w,'screen')
+ const pv=[...w.cells.filter(c=>c.k==='pv'),...w.winter.towers.filter(c=>c.ready)]
+ let tick=w.trial.start
+ while(tick<w.trial.end){
+  const s=interval(w,tick,false,true)
+  trialOrigin(w,s,tick)
+  s.end=Math.min(s.end,w.trial.end)
+  const dt=(s.end-tick)/30
+  tick=s.end
+  if(!w.tip)reactorInterval(w,s)
+  w.t=tick/30;w.sun=P.sky(w.t,undefined,w);w.temp=s.temp+s.slope*dt
+  if(!w.tip){
+   plant(w,s,dt,true)
+   reactorTick(w,s,dt)
+   for(const c of pv){
+    if(w.realism.wear||w.realism.life){
+     const ambient=pvAmbient(s.rates.pv[c.id].heat)
+     const prior=c.kelvin??w.health?.[(c.ridge?'tower':'cell')+c.id]?.kelvin??ambient
+     c.kelvin=caseTemperature(prior,ambient,dt)
+     c.pvCycles=(c.pvCycles||0)+cycles(c.kelvin-prior)
+    }
+    if(w.realism.charged){
+     const tau=chargedTau(w.sun.el-w.sun.horizon,dt)
+     if(tau)c.plantDust=(c.plantDust||Array(8).fill(0)).map(v=>v+tau)
+    }
+   }
+   if(s.mobile)for(const [i,r] of w.rovers.entries()){
+    const a=s.mobile[i]
+    if(a.initial!=null){
+     r.kwh=storedEnergy(a.initial,a.kw,dt)
+     if(r.kwh>PACK-1e-12)r.kwh=PACK
+     if(r.kwh<1e-12)r.kwh=0
+    }
+   }
+  }
+  trialTick(w,s,tick)
+ }
+ return w.trial
 }

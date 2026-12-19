@@ -8,6 +8,7 @@ import {ground} from './terrain.mjs'
 import {rates} from './power.mjs'
 import {landedGuest,tileCentre,SERVICE} from './services.mjs'
 import {catalogue,skyMatrix} from './stars.mjs'
+import {winterBays,towerPose} from './winter-rig.mjs'
 
 const {sin,cos,PI}=Math
 const ice='#8ff2ee',gold='#ffbf63',white='#ecf6ff',ink='#101d2a',edge='#879eaa'
@@ -58,7 +59,7 @@ function reliefLayer(){
    const z0=ground(origin.x,origin.y,w)
    for(let j=0;j<n;j++)for(let i=0;i<n;i++){
     const x=origin.x+span*((i+.5)/n-.5),y=origin.y+span*((j+.5)/n-.5)
-    const z=ground(x,y,w)-z0,t=clamp(52+z*55,22,94),p=4*(i+n*j)
+    const z=ground(x,y,w)-z0,t=clamp(52+z*Math.min(55,1450/span),22,94),p=4*(i+n*j)
     image.data[p]=t-6;image.data[p+1]=t+1;image.data[p+2]=t+7;image.data[p+3]=255
    }
    g.putImageData(image,0,0)
@@ -201,12 +202,12 @@ export function mapView(canvas){
   const dot=(kind,id,p,radius)=>targets.push({kind,id,p:project(p),radius:pixels*radius})
   const rect=(kind,id,p,width,height,angle=a)=>targets.push({kind,id,p:project(p),a:angle,
    dx:width*pixels/2,dy:height*pixels/2})
-  function cable(points,id,color){
+  function cable(points,id,color,kind='cable'){
    if(!(points?.length>1))return
    line(points,color)
    const path=new Path2D()
    for(const p of points){const [x,y]=project(p);path.lineTo(x,y)}
-   targets.push({kind:'cable',id,path})
+   targets.push({kind,id,path})
   }
   const deck=pose(w),post=(x,y,z)=>{
    const p=project(deck.point(x,y,z))
@@ -265,6 +266,17 @@ export function mapView(canvas){
    dot('lander',w.landers.length,w.order,radius)
   }
   cable(w.port.line,'port',ice)
+  for(const t of w.winter?.towers||[]){
+   cable(t.line,t.id,gold,'tower')
+   if(!towerPose(t).placed)continue
+   circle(t.x,t.y,.92,ink,gold)
+   if(t.ready){
+    g.save();g.translate(t.x,t.y);g.rotate(-w.sun.az)
+    box(0,0,3,.42,'#225276',ice)
+    g.restore()
+   }
+   dot('tower',t.id,t,Math.max(1.1,5/pixels))
+  }
   const f=w.fission
   if(f?.modules){
    cable(f.line,'fission',gold)
@@ -319,6 +331,11 @@ export function mapView(canvas){
    if(key==='mre')circle(p.x-.174,p.y,.19,w.metal?.T===METAL.hot?gold:edge)
    else box(p.x,p.y,width-.19,.48,key==='ebm'?ice:edge)
    rect('equipment',key,p,width,.71)
+  }
+  for(const {id,x,y,z,index=0} of winterBays)if(w.equipment[id]>index&&z<1){
+   const p=deck.point(x,y+Math.sign(y)*.29,z)
+   box(p.x,p.y,.78,.22,id==='rfc'?ice:id==='gasTank'?'#377c94':gold,white)
+   rect('equipment',id,p,.78,.22)
   }
   for(const [key,id,x,y,z] of [['science','science',-1,-2.1,1.633],['mast','radio',-.43,-2.7,1.75],['cable','port',-1.83,-2.46,.8]]){
    if(!w.equipment[key])continue

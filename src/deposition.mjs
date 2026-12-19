@@ -4,6 +4,7 @@ import {MOON,SOIL,clamp,supplyHeight,SUPPLY} from './physics.mjs'
 import {ground,excavate} from './terrain.mjs'
 import {filmOffset,mirrorBeam} from './solar.mjs'
 import {fallout} from './impact.mjs'
+import {towerHub} from './ridge.mjs'
 
 export const DESCENT_JETS=[[-6.2,-1.03],[-6.2,1.03],[-.85,-1.03],[-.85,1.03]]
 export const supplyRing=scale=>.6*scale
@@ -121,6 +122,8 @@ function fastSheet(w,body,q,sun,apply){
   if(c.k==='film')face('film',body.point(x,y+filmOffset(c)+1.5,c.z+.2),.02,2.4,rotate([0,0,1]),50,c)
   if(c.k==='mirror'||c.k==='reflector')face('optics',body.point(x,y,c.z+1.94),2,4,rotate(mirrorBeam(w,c,sun).normal),200,c)
  }
+ if(w.winter?.towers.length)for(const t of w.winter.towers)if(t.ready)
+  face('pv',{x:t.x,y:t.y,z:towerHub(w,t)},2,6,light,1000,t)
  // The two doors have separate projections and share the rejection loop.
  for(const sign of [-1,1])
   face('radiator',body.point(-6.7,sign*1.55,3.9),2,11,rotate([0,.6*sign,.8]),1500,w,'radiatorDamage')
@@ -215,6 +218,10 @@ function spray(w,body,x,y,z,dose,v,scale=0){
  const a=cloud(w)
  expose(a,'ship',ship);expose(a,'garage',garage)
  if(w.equipment.sieve)expose(a,'hopper',hopper)
+ if(w.winter?.towers.length)for(const t of w.winter.towers)if(t.ready&&Math.hypot(t.x-x,t.y-y)<range+2){
+  const p=body.local(t.x,t.y,towerHub(w,t))
+  expose(t,'plantDust',[-1.5,-.1,-1,3,.2,2],p.x,p.y,p.z)
+ }
  for(const c of w.cells){
   expose(c,'dust',frame(c.h),c.x,c.y,c.z)
   if(c.k)expose(c,'plantDust',c.k==='film'?blanket:plant,c.x+(c.slide?.x||0),c.y+(c.slide?.y||0)+(c.k==='film'?filmOffset(c):0),c.z)
@@ -277,6 +284,7 @@ function receivers(w,body,visit){
   deck(film||solar?'pv':'base','plantDust',c.x+(c.slide?.x||0),
    c.y+(c.slide?.y||0)+(film?filmOffset(c)+1.5:0),c.z+(film?.2:solar?1.94:.37),c)
  }
+ if(w.winter?.towers.length)for(const t of w.winter.towers)if(t.ready)visit('pv','plantDust',t,t)
  for(const r of w.rovers)visit('rover','',r,r)
 }
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)

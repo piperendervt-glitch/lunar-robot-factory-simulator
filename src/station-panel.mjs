@@ -5,6 +5,7 @@ import {itemName,tierName} from './manifest.mjs'
 import {metalName} from './metallurgy.mjs'
 
 const labels={
+ tower:['Ridge tower','尾根の発電塔'],winter:['Seasonal stores','越冬設備'],onboardOff:['Reactor switch','船内炉の切替'],
  wheels:['Wheels','車輪'],bearings:['Bearings','軸受'],drive:['Drive','駆動部'],joints:['Joints','アーム関節'],
  blade:['Cutting edge','スコップの刃'],seals:['Seals','シール'],rail:['Rail','レール'],grip:['Gripper','把持部'],
  mesh:['Screen','網'],lining:['Lining','炉の内張り'],tracker:['Tracker','追尾機構'],board:['Electronics','電子基板'],
@@ -36,6 +37,7 @@ const label=(k,D)=>labels[k]?D(...labels[k]):k
 const number=(x,d=2)=>Number(x.toFixed(d)).toLocaleString('en-US',{maximumFractionDigits:d})
 const percent=x=>number(100*x,2)+'%'
 const machine=(id,D)=>{
+ if(typeof id==='string'&&id.startsWith('towert'))return D('Ridge tower ','発電塔 ')+id.slice(6)
  const m=/^(rover|builder|cell|solar)(\d+)$/.exec(id)
  if(!m||id==='solar0')return label(id,D)
  const i=Number(m[2])

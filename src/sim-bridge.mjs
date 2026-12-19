@@ -18,6 +18,7 @@ export function simulationBridge(worker){
   pending=null
   if(!current||current.cancelled)return
   const {world,commit}=current,next=data.world
+  if(next.journal?.initial===null)next.journal.initial=world.journal.initial
   const terrain=next.terrain,pressure=world.terrain.pressure
   pressureChanges.set(pressure,{from:world.terrain.trackRev,...data.changes})
   for(const key of data.changes.deletes)delete pressure[key]

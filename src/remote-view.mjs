@@ -7,6 +7,7 @@ import {model} from './assemblies.mjs'
 import {arm} from './hardware.mjs'
 import {roverWrist} from './actuation.mjs'
 import {tag,tagBase,inspect,builderPoint,envelope,sockets,metalSockets} from './selection.mjs'
+import {winterBays,towerPose} from './winter-rig.mjs'
 import {landedGuest,tileCentre,SERVICE} from './services.mjs'
 
 const V=(...p)=>new T.Vector3(...p)
@@ -140,6 +141,15 @@ export function reportSymbols(w){
   deck('equipment',key,x,-1.43,1.065,key==='parcel'?.18:.58,.38,.46)
  for(const [key,[x,width]] of Object.entries(metalSockets))if(w.equipment[key])
   deck('equipment',key,x,-1.92,1.61,width,.8,.92)
+ for(const {id,index=0,x,y,z} of winterBays)if(w.equipment[id]>index)
+  deck('equipment',id,x,y,z-.25,.8,.5,.5)
+ for(const t of w.winter?.towers||[]){
+  const pose=towerPose(t)
+  if(!pose.placed)continue
+  const {x,y,id,baseZ=0}=t,h=pose.height+(t.ready?1.94:.44)
+  result.push({type:'tower',id,x,y,z:baseZ,h,width:.2,depth:.2})
+  if(t.ready)result.push({type:'tower',id,x,y,z:baseZ+h-1,width:3,depth:.12,h:2,a:-w.sun.az})
+ }
  if(w.equipment.mast)deck('equipment','radio',-.43,-2.7,1.75,.1,.1,4)
  if(w.equipment.science)deck('equipment','science',-1,-2.1,1.633,.2,.2,.522)
  if(w.equipment.cable)deck('cable','port',-1.83,-2.46,.57,.38,.47,.46)

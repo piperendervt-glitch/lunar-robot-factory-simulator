@@ -28,6 +28,9 @@ export const fittings={
  methane:{mass:70,volume:.2,max:1},
  extractor:{mass:180,volume:.48,max:1,crates:2},
  tank:{mass:90,volume:.4,max:1,crates:2},
+ rfc:{mass:80,volume:.2,max:1},
+ gasTank:{mass:65,volume:.2,max:10},
+ sandBath:{mass:75,volume:.24,max:1},
  rack:{mass:80,volume:.2,max:1},
  parcel:{mass:10,volume:.02,max:1},
  mast:{mass:12,volume:.04,max:1},
@@ -141,6 +144,7 @@ export function landingSite(w,tier,reachable){
   const l={tier,x,y}
   if(portReserved(w)&&Math.hypot(x-w.port.x,y-w.port.y)<r+3.1)continue
   if(w.fission&&Math.hypot(x-w.fission.x,y-w.fission.y)<r+2.5)continue
+  if(w.winter?.towers.some(t=>Math.hypot(x-t.x,y-t.y)<r+2.5))continue
   if(w.cells.some(c=>tooClose(l,c))||w.jobs.some(j=>j.dest&&tooClose(l,j.dest)))continue
   if(w.landers.some(a=>Math.hypot(x-a.x,y-a.y)<r+footprint(a.tier)+1.5))continue
   const z=ground(x,y,w)

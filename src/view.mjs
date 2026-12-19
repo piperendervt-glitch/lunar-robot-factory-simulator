@@ -172,6 +172,8 @@ import {lunar} from './regolith.mjs'
 import {solarShader,solarMaps,contactField,rimBounce,basinShadows} from './shadows.mjs'
 import {gravelShader,surfaceDetail} from './gravel.mjs'
 import {terrainMesh,N} from './ground-grid.mjs'
+import {distantRelief,surveyNormals} from './winter-relief.mjs'
+import {winterView} from './winter-view.mjs'
 import {printing,trackShader} from './track-surface.mjs'
 function landscape(s,rnd){
  const put=(o,x,y,z)=>{s.add(o);return loc(o,x,y,z)}
@@ -182,7 +184,11 @@ function landscape(s,rnd){
  g.setAttribute('disturbed',disturbed)
  // Keep the 10 cm mesh under the subject even on a remote haul.
  const origin={value:new T.Vector2()}
- let ox=0,oy=0
+ let ox=0,oy=0,survey=false
+ function normals(){
+  g.computeVertexNormals()
+  if(survey)surveyNormals(g)
+ }
  function centre(x0,y0){
   ox=x0;oy=y0;origin.value.set(ox,oy)
   for(let i=0;i<p.count;i++){
@@ -191,7 +197,7 @@ function landscape(s,rnd){
    g.attributes.uv.setXY(i,x/140+.5,y/140+.5)
    disturbed.setX(i,0)
   }
-  g.computeVertexNormals();g.computeBoundingSphere()
+  normals();g.computeBoundingSphere()
   g.attributes.uv.needsUpdate=p.needsUpdate=disturbed.needsUpdate=true
  }
  centre(0,0)
@@ -246,12 +252,16 @@ function landscape(s,rnd){
   solarShader(sh);contact.bind(sh);basin.bind(sh)
  }
  const terrain=put(new T.Mesh(g,groundMat));terrain.receiveShadow=terrain.castShadow=true
+ const distant=distantRelief(terrain)
  let field=null,version,trackVersion,trackSource,edited=new Set(),craters=0
- function reshape(w,goal,density){
+ function reshape(w,goal,density,wide,broad){
+  const change=broad!==survey
+  survey=broad
   if(Math.abs(goal.x-ox)>11||Math.abs(goal.y-oy)>11){
    centre(Math.round(goal.x/10)*10,Math.round(goal.y/10)*10)
    field=null;edited.clear()
-  }
+  }else if(change)normals()
+  distant(wide,ox,oy)
   const pad=w.port
   padUniform.value.set(pad.x,pad.y,pad.tiles*(pad.damage?-1:1),SERVICE.tile)
   const source=w.terrain.pressure
@@ -299,7 +309,7 @@ function landscape(s,rnd){
   edited=active
   if(!dirty.size)return
   const n=g.attributes.normal
-  if(rebuild)g.computeVertexNormals()
+  if(rebuild)normals()
   else for(const i of dirty){
    const nx=(p.getZ(i-1)-p.getZ(i+1))/(p.getX(i+1)-p.getX(i-1))
    const ny=(p.getZ(i+N)-p.getZ(i-N))/(p.getY(i-N)-p.getY(i+N)),len=Math.hypot(nx,ny,1)
@@ -320,6 +330,9 @@ function landscape(s,rnd){
  rocks.castShadow=rocks.receiveShadow=true
  for(let j=0;j<rocks.count;j++){
   let x=noise()*21-1,y=noise()*19,d=Math.hypot(x,y),r=.011+Math.pow(rnd(),5)*(.046+clamp((d-5)/10)*.51)
+  // The decorative ejecta field thins out gradually. A hard rectangular
+  // cut-off in boulder size also draws a sharp edge in grazing sunlight.
+  r*=1-.96*smooth((d-11)/8)
   if(y>-3&&y<2&&x<2&&x>-9)r*=.23
   // The surveyed apron is free of decorative boulders before the first
   // tile is laid. Keep the whole cargo ramp corridor to small gravel.
@@ -813,6 +826,7 @@ export function view(canvas){
   line.scale.z=jib.position.z-v.z-.54/k
  }
  const drawReactor=reactorView({scene,add,make:fixedPart,group3,label,metal})
+ const drawWinter=winterView({scene,base,add,make,group3,label,faceNormal,metal})
  const drawFoundry=metalWorks({base,add,group3,make:fixedPart,pack,wirePrint})
  const drawMachines=machineWorks({scene,add,group3,make:fixedPart,pack})
  const drawStock=stockGuard({base,make:fixedPart})
@@ -1316,7 +1330,11 @@ export function view(canvas){
     transfers.push(f.unload)
    }
    const kit=r.service==='steel'||w.port.localLine&&(r.service==='connect'||r.service==='disconnect')
-   crate.visible=!!(r.tools||r.freight||r.installing||(kit||r.service==='lay'||r.service==='freightLay'||r.service==='reactor'&&!w.fission?.work?.soil)&&r.load)
+   const tower=r.service==='tower'&&w.winter?.towers.at(-1)
+   if(crate.userData.transferring){
+    loc(crate,-.25,0,.7);crate.quaternion.identity();delete crate.userData.transferring
+   }
+   crate.visible=!!(r.tools||r.freight||r.installing||(tower||kit||r.service==='lay'||r.service==='freightLay'||r.service==='reactor'&&!w.fission?.work?.soil)&&r.load)
    if(crate.visible)caseScale(crate,kit?1.6:r.tools&&r.load<10?2.5:1)
    f.load=crate.visible?0:r.load
    const mass=f.load||(f.unload?f.unload.load*clamp(1+f.unload.start-clock):0)
@@ -1334,7 +1352,7 @@ export function view(canvas){
    const pushing=r.grade?.phase==='push',bladeX=x+hx*.88+hy*.11,bladeY=y+hy*.88-hx*.11
    const stroke=r.dig&&r.stroke!=null
    const fixing=task?.actor==='rover'+i&&task.point&&['work','pickup'].includes(task.phase)
-   const serving=r.service==='maintenance'?fixing:r.service==='reactor'?!r.goal&&w.fission?.work?.progress>0:r.service&&w.port.work?.phase==='arm'
+   const serving=tower?!r.goal&&tower.progress>0:r.service==='maintenance'?fixing:r.service==='reactor'?!r.goal&&w.fission?.work?.progress>0:r.service&&w.port.work?.phase==='arm'
    if(r.remote){
     poseScoop(tool,roverWrist(r.arm),r.wrist)
     tool.userData.active=true
@@ -1349,7 +1367,7 @@ export function view(canvas){
     }else if(fixing){
      b=servicePose(o,stow)
     }else if(serving){
-     const p=r.service==='reactor'?w.fission.work.progress:w.port.work.progress
+     const p=tower?tower.progress:r.service==='reactor'?w.fission.work.progress:w.port.work.progress
      b=via([stow,[.73,-.11,.83],[.74,-.1,.29]],Math.min(1,p*2,(1-p)*3))
     }else if(r.installing){
      // Engage the final case on the docked collector's rack. As with
@@ -1437,6 +1455,7 @@ export function view(canvas){
   if(burst.visible)burstGeometry.setDrawRange(0,Math.floor(burstGeometry.drawRange.count*particleShare))
   umbilical(w,land,road)
   drawReactor(w,land,road)
+  drawWinter(w,land,road,direction,fleet,ramp(7.66,9))
   if(task?.phase==='tow'){
    const pin=id=>fleet[Number(id.slice(5))].o.localToWorld(V(0,0,.38))
    const a=pin(task.actor),b=pin(task.target)
@@ -1573,12 +1592,19 @@ export function view(canvas){
   cam.up.set(0,0,1)
   if(land&&b<0)cam.up.set(-Math.sin(a)*Math.sin(b),Math.cos(a)*Math.sin(b),Math.cos(b))
   cam.lookAt(aim)
-  reshape(w,land?goal:{x:0,y:0},density)
+  const wide=land&&(fixed||dist>30||dist>6&&Math.abs(b)<.21)
+  cam.far=wide?13000:1400
+  // At 13 m a 47 mm near plane can no longer resolve the quarter-mm
+  // separation of a PV coating and its backing. Keep the original near
+  // plane on all fixed optics, during landing and for close inspection.
+  cam.near=land&&!fixed?clamp(dist/72,.047,.36):.047
+  reshape(w,land?goal:{x:0,y:0},density,!!wide,!!land&&!fixed&&dist>60)
   let light=s.vis,high=s.vis,earthlit=s.earthVis
   if(land){
    const z=road(goal.x,goal.y)+.5
    light=terrainLight(s,goal.x,goal.y,z,w)
-   high=light===1?1:terrainLight(s,goal.x,goal.y,z+4.5,w)
+   const tower=w.winter?.towers.find(t=>t.ready&&Math.hypot(goal.x-t.x,goal.y-t.y)<3)
+   high=light===1?1:terrainLight(s,goal.x,goal.y,z+Math.max(4.5,(tower?.height||0)+1.44),w)
    earthlit=s.earthEl>horizon(goal.x,goal.y,z,Math.atan2(s.earthDir[0],s.earthDir[1]),w)
   }
   sun.intensity=SENSOR*(Q?light:high)
@@ -1612,7 +1638,8 @@ export function view(canvas){
   scene.environmentIntensity=SENSOR*(reflected/pi+.17*earthshine)
   dust.material.color.setScalar(.05*sun.intensity+.16*shine.intensity+bus*.04)
   impact(latest,w.t,.115*sun.intensity+.16*shine.intensity,particleShare)
-  earth.position.set(...s.earthDir).multiplyScalar(1000).add(cam.position)
+  earth.scale.setScalar(wide?11:1)
+  earth.position.set(...s.earthDir).multiplyScalar(1000*earth.scale.x).add(cam.position)
   cam.setViewOffset(W,Ht,offsetX,offsetY,W,Ht)
   cam.updateProjectionMatrix()
   const sight=terrainLight(s,cam.position.x,cam.position.y,cam.position.z,w)

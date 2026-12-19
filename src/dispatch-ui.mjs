@@ -9,6 +9,8 @@ import {incidentLabel,jobLabel} from './station-panel.mjs'
 import {machine} from './production-ui.mjs'
 import {bench,billShortcut,demoDetails,demoId,machineCondition,exchangeLink} from './machine-ui.mjs'
 import {metalName} from './metallurgy.mjs'
+import {winterBays} from './winter-rig.mjs'
+import {ground} from './terrain.mjs'
 
 const num=i=>String(i+1).padStart(2,'0')
 const pos=o=>o&&Number.isFinite(o.x)?'X '+o.x.toFixed(1)+'　Y '+o.y.toFixed(1)+' m':'—'
@@ -21,11 +23,17 @@ const deckPoints={
 }
 export function locate(w,{kind,id,x,y}){
  switch(kind){
+  case 'tower':{
+   const t=w.winter?.towers.find(item=>item.id===id)
+   if(!t)return
+   const z=t.baseZ??(w.realism?.earthOnly?0:ground(t.x,t.y,w))
+   return {...t,z:z+(t.height+1.94)/2}
+  }
   case 'equipment':
    if(demoId(id))return bench(id)
    if(id==='reactor'&&w.fission?.modules)return w.fission
    if(Object.hasOwn(metalSockets,id))return {x:metalSockets[id][0],y:-1.94,z:2.09}
-   return Object.hasOwn(sockets,id)?{x:sockets[id],y:-1.43,z:1.295}:deckPoints[id]
+   return Object.hasOwn(sockets,id)?{x:sockets[id],y:-1.43,z:1.295}:deckPoints[id]||winterBays.find(b=>b.id===id)
   case 'rover':return w.rovers[id]
   case 'cell':return cell(w,id)
   case 'builder':return builderPoint(w,id)
@@ -139,6 +147,12 @@ export function inspector(w,obj,ui){
   title=tierName(at.tier,ja)+D(' lander ','着陸機 ')+num(id)
   info=(at.left?line(D('Approach','着陸まで'),ui.duration(at.left)):'')+(cargoList(at.items)||D('Empty hold','荷下ろし完了'))
   actions=button('lander:'+id,D('Track','追跡'))+button('polar',D('Cargo routes','運搬経路'))+earth
+ }else if(kind==='tower'&&at){
+  title=D('PV tower ','太陽電池塔 ')+id
+  info=line(D('Tracker axis','追尾軸の地上高'),(at.height+1.94).toFixed(2)+' m')+
+   line(D('Cable run / reel','送電線の使用長 / 全長'),at.length.toFixed(1)+' / '+at.metres+' m')+
+   line(D('Installed','設置済み'),at.ready?'✓':'—')
+  actions=view+button('winter:plant',D('Winter equipment','越冬設備'))+power
  }else if(kind==='port'||kind==='cable'&&id!=='fission'){
   title=kind==='cable'?itemName('cable',ja):id==='supply'?D('Supply pad','補給着陸場'):D('Landing pad','客機用着陸場')
   if(id!=='supply')info=line(D('Connected','接続'),w.port.guest?.connected||w.port.pumping?'✓':'—')+line(D('Delivered','給電'),w.port.kwh.toFixed(2)+' kWh')
@@ -163,6 +177,7 @@ export function inspector(w,obj,ui){
    actions=button('metals:'+(id.startsWith('rack')?9:8),D('Test bench','試験台'))+power
   }
   if(['rack','tank','extractor'].includes(id))actions+=button('industry',D('Oxygen / compute','酸素・計算'))
+  if(winterBays.some(b=>b.id===id))actions=view+button('winter:plant',D('Winter equipment','越冬設備'))+actions
   if(Object.hasOwn(metalSockets,id))actions+=button('metals:'+({ebm:3,mre:0,glassworks:5,coater:7}[id]??1),D('Processing','材料加工'))
   if(id==='science')actions+=button('sky',D('Observe','観測'))
   if(id==='rails')actions+=button('m:build',D('Build','建設'),'',!w.cells.length)

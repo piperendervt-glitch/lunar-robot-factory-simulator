@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {MOON,SUN_RADIUS,sky,horizon,groundTemperature,terrainLight,nextLightChange,
  panel,filmPower,firstMission,flightState,impactOrbit} from '../src/physics.mjs'
-import {terrainState,ICE_BASIN,ground,iceGrade,addSoil,excavate} from '../src/terrain.mjs'
+import {terrainState,ICE_BASIN,NEAR_ICE,ground,iceGrade,addSoil,excavate} from '../src/terrain.mjs'
 import {sunFactor,trackingLight,mirrorBeam,earthVisible} from '../src/solar.mjs'
 
 const world=()=>({terrain:terrainState(),cells:[],equipment:{reactor:1,solar:0}})
@@ -16,7 +16,7 @@ const deg=Math.PI/180
   for(let t=0;t<span;t+=300){
    const sun=sky(t)
    const a=terrainLight(sun,-2.7,0,3),b=terrainLight(sun,-2.7,0,8)
-   assert.ok(sun.vis<=a&&a<=b&&Math.abs(sun.el)<=2*deg+1e-12)
+   assert.ok(sun.vis<=a&&a<=b&&Math.abs(sun.el)<=2.244227*deg)
    samples++
    if(sun.vis){any++;night=0}
    else longest=Math.max(longest,night+=300)
@@ -25,9 +25,10 @@ const deg=Math.PI/180
   return {daylight:any/samples,base:base/samples,mid:mid/samples,high:high/samples,longest}
  }
  const summer=coverage(MOON.synodic),annual=coverage(MOON.year)
- assert.ok(summer.daylight>.80&&summer.daylight<.85&&summer.longest<5*86400)
+ assert.ok(summer.daylight>.71&&summer.daylight<.72&&summer.longest===653700)
  assert.ok(summer.base<summer.mid&&summer.mid<summer.high)
- assert.ok(annual.base<summer.base&&annual.high>.75&&annual.longest>summer.longest)
+ assert.ok(annual.base<summer.base&&annual.high>.73&&annual.longest>summer.longest)
+ assert.ok(Math.abs(annual.base-.481)<.001&&annual.longest===1853100)
  console.log('PASS polar ridge: daylight, disc fractions at 0.3 / 3 / 8 m and longest night (s)',summer,annual)
  const dusk=nextLightChange(0),dawn=nextLightChange(dusk)
  assert.ok(sky(dusk-1/30).vis&&!sky(dusk).vis&&sky(dusk).el>0)
@@ -37,16 +38,16 @@ const deg=Math.PI/180
 {
  const w=world(),sun=sky(0),c={id:1,k:'solar',x:2,y:1,h:1,z:1}
  const lit=trackingLight(w,c,sun),film=sunFactor(w,{...c,k:'film'},sun)
- assert.ok(lit===1&&film>0&&film<.035&&6*panel({vis:lit})>300*filmPower({vis:1},film))
+ assert.ok(lit===1&&film>.037&&film<.038&&6*panel({vis:lit})>300*filmPower({vis:1},film))
  const mirror=mirrorBeam(w,{...c,k:'mirror'},sun)
  assert.ok(mirror.kw>1&&mirror.visible===1)
- // At this date elevation stays positive; a high mount still sees
- // sunlight when the station is dark, until the ridge covers both.
- assert.equal(sky(1300000).vis,0)
- assert.equal(trackingLight(w,c,sky(1300000)),1)
- assert.equal(trackingLight(w,c,sky(1500000)),0)
- assert.equal(mirrorBeam(w,{...c,k:'mirror'},sky(1500000)).kw,0)
- assert.equal(trackingLight(w,{...c,z:7},sky(1500000)),1)
+ // Elevation stays positive while the ridge hides the lower station.
+ // The elevated tracker sees the Sun first as the shadow recedes.
+ assert.equal(sky(1700000).vis,0)
+ assert.equal(trackingLight(w,c,sky(1700000)),1)
+ assert.equal(trackingLight(w,c,sky(1550000)),0)
+ assert.equal(mirrorBeam(w,{...c,k:'mirror'},sky(1550000)).kw,0)
+ assert.equal(trackingLight(w,{...c,z:7},sky(1550000)),1)
  assert.ok(earthVisible(w,sun)&&!earthVisible(w,sky(1300000))&&earthVisible(w,sky(1800000)))
  // The same soil database shadows the station and obstructs radio.
  const p={x:-2.7+4*sun.x,y:4*sun.y}
@@ -67,7 +68,20 @@ const deg=Math.PI/180
  for(let a=0;a<360;a+=15){
   const u=x+5*Math.sin(a*deg),v=y+5*Math.cos(a*deg)
   for(let b=0;b<360;b+=10){
-   assert.ok(horizon(u,v,ground(u,v)+.5,b*deg,w)>2*deg+SUN_RADIUS)
+   // sin(declination)=sin(lat) sin(el)+cos(lat) cos(el) cos(az).
+   // The highest summer limb is lower in the south. The measured
+   // deposit is on the surface. A rover can see over a nearby rim.
+   const q=Math.cos(MOON.lat)*Math.cos(b*deg),p=-Math.sin(MOON.lat)
+   const top=Math.atan2(q,p)+Math.asin(Math.sin(MOON.tilt)/Math.hypot(q,p))+SUN_RADIUS
+   assert.ok(horizon(u,v,ground(u,v),b*deg,w)>top)
+   const nx=NEAR_ICE.x+3*Math.sin(a*deg),ny=NEAR_ICE.y+3*Math.cos(a*deg)
+   assert.ok(horizon(nx,ny,ground(nx,ny),b*deg,w)>top)
+   // Check the 0.5 m collector sensor at each of the three mining
+   // points separately. Only the ground defines the ice boundary.
+   for(const dx of [-2,0,2]){
+    const X=NEAR_ICE.x+dx,Y=NEAR_ICE.y
+    assert.ok(horizon(X,Y,ground(X,Y)+.5,b*deg,w)>top)
+   }
   }
   const sun=sky(0,a*deg,w),K=groundTemperature(sun,x,y,w)
   assert.ok(K>=40&&K<=100)

@@ -1,0 +1,56 @@
+#modal[data-screen=winter] .modal,dialog.winterSheet{width:min(970px,96vw);max-height:96dvh;padding:15px 23px 20px;color:var(--w);background:#0c1722}
+dialog.winterSheet::backdrop{background:#02070bc9}
+dialog.winterSheet{margin:auto;pointer-events:auto}
+#modal[data-screen=winter] h2,dialog.winterSheet h2{font-size:20px;margin:3px 0 10px}
+.polarBar,.polarRow,.polarLinks{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}
+.polarBar{border-bottom:1px solid var(--l);padding-bottom:9px}
+.polarBar button{flex:1 1 auto}
+#winterDesk button,.polarLinks button{min-height:32px;white-space:normal;padding:7px 12px}
+.polarMeta{padding-bottom:7px}
+.polarMeta small{color:#99b1c9;font-family:var(--mono);font-size:11px}
+#winterDesk h3{color:var(--ice);font-size:16px;margin:9px 0}
+#winterDesk p,#winterDesk li{margin:7px 0;font-size:13px;color:#d5e3ee;line-height:1.7}
+#winterDesk small{line-height:1.6}
+#winterDesk ol{padding-left:1.5em}
+#winterDesk li::marker{color:var(--gold);font-weight:bold}
+#winterState{color:var(--gold)}
+#winterState progress{flex:1;accent-color:var(--ice);max-width:70%}
+.winterSplit,.winterAtlas{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.winterAtlas{grid-template-columns:1.95fr 1fr;gap:14px;align-items:center}
+.winterSplit>div,.winterAtlas>*{min-width:0}
+.winterAtlas canvas{border-radius:5px;cursor:crosshair}
+.winterAtlas p{font-family:var(--mono)}
+.winterAtlas b{color:var(--gold)}
+.polarScroll{overflow:auto;touch-action:pan-x pan-y}
+.polarScroll table{font-size:13px;width:100%;border-collapse:collapse;white-space:nowrap;text-align:right}
+.polarScroll tr{border-bottom:1px solid #263849}
+.polarScroll td,.polarScroll th{padding:6px}
+.polarScroll th{font-size:12px;color:#a4bed4}
+.winterAtlas .polarScroll :is(td,th){padding:5px 3px;font-size:12px}
+.polarScroll :is(td,th):first-child{text-align:left}
+.polarTile{background:#182838;border-radius:5px;padding:8px 10px;flex:1 1 100px}
+.polarTile strong,.winterRanges label{display:block;font-weight:bold}
+.polarTile strong{font-family:var(--mono);font-size:16px}
+.winterTraces{border:1px solid #23384b;padding:5px 12px 7px;background:#0a131e;border-radius:5px}
+.winterPlot svg{display:block;width:100%;max-height:76px;stroke:none}
+.winterPlot .polarRow{margin:3px 0;color:#c6d7e5;font-size:12px;gap:14px}
+.polarAxis{display:flex;justify-content:space-between;font:12px var(--mono);color:#a6bfd1;margin-left:5%}
+.winterRanges{display:grid;grid-template-columns:1fr 1fr;gap:13px;padding:14px;background:#182838}
+.winterRanges output{font-family:var(--mono);color:#ffcd74;float:right}
+.winterRanges input{width:100%;display:block;accent-color:var(--ice)}
+.winterCells{display:grid;gap:4px;grid-template-columns:repeat(6,1fr);align-items:center;margin:8px 0;text-align:center;font:13px var(--mono)}
+#winterDesk .winterCells button{font:inherit;padding:12px 0;border-color:transparent;border-radius:4px;min-width:0}
+#winterDesk .winterCells button:is(:hover,:focus-visible){border-color:var(--ice)}
+.winterCells .pass{background:#15494b;color:#8dffe0}
+.winterCells .fail{background:hsl(12 45% calc(17% + 16% * var(--loss)));color:#ffe1c9}
+#towerPlan{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#towerPlan input{display:block;background:#172738;color:var(--w);margin-top:4px;border:1px solid var(--l);border-radius:4px;padding:6px;width:100%;font:15px var(--mono)}
+#towerPlan label{font-size:12px;color:#b9d1e1}
+@media(max-width:800px){
+ .winterSplit,.winterAtlas{grid-template-columns:minmax(0,1fr);gap:10px}
+ #modal[data-screen=winter] .modal,dialog.winterSheet{padding:12px}
+ .winterCells{font-size:11px;gap:2px}
+ .winterRanges{gap:8px;font-size:12px}
+ #winterDesk .winterCells button{padding:9px 0}
+ #winterDesk button{font-size:12px;padding:6px}
+}

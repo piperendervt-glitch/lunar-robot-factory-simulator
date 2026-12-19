@@ -76,6 +76,10 @@ export function minimum(preset){
  if(r.stalled){retry(w);until(()=>p.paved&&!p.work,18000)}
  assert.ok(w.accounts.paid.parcel&&w.accounts.paid.pad&&w.accounts.paid.oxygen)
  record('paving')
+ // The two long-haul configurations finish paving too late to host a
+ // visitor before the first extended blackout. Book for the next lit
+ // Earth-occulted window, so day one still tests electricity-only sales.
+ if(w.realism.remote)until(()=>w.t>=2980000-PLANT.flight,2800000)
  action('book')
  until(()=>p.guest.arrived,Math.ceil(PLANT.flight))
  record('landing')

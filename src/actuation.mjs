@@ -176,6 +176,7 @@ export function pilotObstacle(w,before,after,radius,tool=false){
  const cylinder=(o,gap,h)=>sweep(before,after,height,o,ground(o.x,o.y,w),h,radius+gap,0)
  const guest=landedGuest(w)
  return !!(w.fission&&cylinder(w.fission,.7,1.6)||guest&&cylinder(guest,1.6,1.5)||
+  w.winter?.towers.some(t=>cylinder(t,1,t.height+1.94))||
   w.landers.some(o=>cylinder(o,footprint(o.tier),1.5))||w.rovers.some((o,i)=>i&&cylinder(o,chassis/2,1.125)))
 }
 export function pilotBlocked(w,r,x,y){

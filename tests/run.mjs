@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict'
+import './plant24.mjs'
+import './view24.mjs'
+import './terrain24.mjs'
 import './terrain19.mjs'
 import './mobility19.mjs'
 import './plant19.mjs'
@@ -84,7 +87,7 @@ import {solarShader,penumbra,contactField,basinShadows} from '../src/shadows.mjs
  assert.ok(sh.uniforms.uFeet.value.image.data.some(v=>v>100))
  field.update(world,{x:0,y:0},[],false)
  assert.ok(sh.uniforms.uFeet.value.image.data.every(v=>!v))
- const basin=basinShadows(),centre={x:28,y:-42}
+ const basin=basinShadows(),centre={x:24,y:-11}
  basin.bind(sh)
  assert.ok(sh.fragmentShader.includes('min(solarVisibility(),ridgeDisc(vWorld))'))
  basin.update(world,centre,true)
@@ -107,7 +110,7 @@ import {solarShader,penumbra,contactField,basinShadows} from '../src/shadows.mjs
  excavate(world,{x:1.45,y:-3.58},200,.9)
  world.terrain={...world.terrain}
  checkShadows()
- basin.update(world,{x:0,y:0},true)
+ basin.update(world,{x:-35,y:0},true)
  excavate(world,centre,85,.9)
  excavate(world,{x:-22,y:8},85,.9)
  checkShadows()
@@ -115,7 +118,7 @@ import {solarShader,penumbra,contactField,basinShadows} from '../src/shadows.mjs
  checkShadows()
  world.terrain=init().terrain
  checkShadows()
- basin.update(world,{x:0,y:0},true)
+ basin.update(world,{x:-35,y:0},true)
  assert.equal(sh.uniforms.uBeam.value.w,0)
 }
 {
@@ -375,7 +378,7 @@ let gain=d.gen-PLANT.firm;ok(Math.abs(gain-6*.3*1.361)<.01,'6 m2 array gives 2.4
 const noon=-P.START_HOUR/(2*Math.PI)*P.MOON.synodic
 run(d,noon-d.t+36000)
 const hot=385
-ok(d.temp>165&&d.temp<171&&d.rejection>13&&d.rejection<13.2&&d.cool===1,
+ok(d.temp>172&&d.temp<174&&d.rejection>13&&d.rejection<13.2&&d.cool===1,
    'polar summer leaves more radiator margin than a 385 K slab')
 {
  const el=12*Math.PI/180
@@ -643,7 +646,7 @@ function resume(w,t){
 {
  const w=init()
  assert.equal(order(w,'small',{core:1}),'lock')
- assert.deepEqual(Object.values(freight).map(f=>f.mass),[1,60,180,12,9,1500,55,100,160,350,145,30,60,230,20,25,70,180,90,80,10,12,260,140,180,90,8,150,100,1,2,1,2,1,.5,.05,.5,1,.01,.1,.5,6,8,.1,8,1,120,3])
+ assert.deepEqual(Object.values(freight).map(f=>f.mass),[1,60,180,12,9,1500,55,100,160,350,145,30,60,230,20,25,70,180,90,80,65,75,80,10,12,260,140,180,90,8,150,100,1,2,1,2,1,.5,.05,.5,1,.01,.1,.5,6,8,.1,8,1,120,3])
  w.free=true;w.credits=150
  assert.equal(rates(w).income,0)
  const before=structuredClone(w)
@@ -1130,9 +1133,9 @@ function coating(kind,owner,points,options){
 }
 {
  const w=init()
- // Two trackers emerge from shadow. Supply crosses base + heat
- // (1.06092 kW) near t=1,614,573 s after settlement. The last priority is the drive.
- w.t=1614568;w.sun=P.sky(w.t);w.temp=120;w.store=0
+ // The trackers emerge over the surveyed horizon at t=1,715,950 s.
+ // Supply crosses base + heat, with the drive at the lowest priority.
+ w.t=1715945;w.sun=P.sky(w.t);w.temp=120;w.store=0
  Object.assign(w.equipment,{reactor:0,solar:1});step(w);w.store=0;w.span=null
  target(w,0);configure(w,'rover0',0,'all')
  assert.equal(rates(w).rovers[0],0)
@@ -1190,16 +1193,16 @@ function coating(kind,owner,points,options){
  const w=init({tier:'heavy',items:{rover:1,extractor:1,tank:1,solar:2,battery:2,sieve:1},realism:{preset:'realistic'}})
  const r=w.rovers[0]
  assert.ok(target(w,0,'ice'))
- until(w,()=>r.dig&&r.load===100,3000)
+ until(w,()=>r.dig&&r.load===100,4000)
  const {workLight}=await import('../src/traverse.mjs')
  for(const supply of [0,.5,1])assert.equal(workLight(w,r,supply),supply)
  until(w,()=>r.load===200,3000)
  const frozen=r.ice
  assert.equal(workLight(w,r,1),0)
  assert.equal(workLight(w,{x:1,y:0,goal:{}},1),0)
- assert.ok(frozen>8&&frozen<9&&r.kwh<1.1&&r.aux>40&&w.ice===0)
+ assert.ok(frozen>13.12&&frozen<13.13&&r.kwh<1.1&&r.aux>40&&w.ice===0)
  assert.ok(target(w,0,'dock'))
- until(w,()=>!r.load,1000)
+ until(w,()=>!r.load,2300)
  assert.equal(w.ice,frozen)
  assert.ok(Math.abs(w.delivered+frozen-200)<1e-8)
  w.feedIce=true;w.span=null
@@ -1207,7 +1210,7 @@ function coating(kind,owner,points,options){
  assert.ok(w.water>0&&w.ice>0&&!w.hydrogen&&!w.oxygen)
  const saved=restorePower(JSON.parse(JSON.stringify(w)))
  for(const a of [w,saved]){
-  run(a,55000)
+  run(a,80000)
   assert.equal(a.ice+a.water,0)
   assert.ok(Math.abs(a.hydrogen+a.hydrogenBoiled-frozen/9)<1e-8)
   assert.ok(Math.abs(a.oxygen+a.boiled-8*frozen/9)<1e-8)
@@ -1424,14 +1427,23 @@ function coating(kind,owner,points,options){
   assert.deepEqual(a.impacts[0].observation,{reason})
  }
  ok(true,'no spectrum without an installed powered camera, sunlight, line of sight and sufficient range')
- const far=base(),point={x:3200,y:-4}
- assert.equal(order(far,'medium',items,point),'')
- const remote=far.order.stage
- assert.deepEqual(impactForecast(far,remote).risk,{})
- advanceTicks(far,Math.round(remote.t*30)+Math.ceil(remote.fallTime*30)+1)
- assert.ok(!far.damage&&!far.arrays&&!far.rovers[0].dust)
- ok(far.impacts[0].observation.layers.length===2&&!far.terrain.rev&&ground(point.x,point.y,far)===ground(point.x,point.y),
-    'a visible impact beyond the grid and fallout range records a profile without modifying the field or coating equipment')
+ const point={x:3200,y:-4}
+ // The surveyed profile drops about 777 m to the old target. The rim
+ // blocks its ejecta. Use the station's reference plane as an additional
+ // optical control, flying exactly the same trajectory in both worlds.
+ for(const reference of [false,true]){
+  const far=base()
+  if(reference)far.terrain.estimated=true
+  assert.equal(order(far,'medium',items,point),'')
+  const remote=far.order.stage
+  assert.deepEqual(impactForecast(far,remote),{risk:{},reason:reference?'':'obscured'})
+  advanceTicks(far,Math.round(remote.t*30)+Math.ceil(remote.fallTime*30)+1)
+  assert.ok(!far.damage&&!far.arrays&&!far.rovers[0].dust)
+  assert.ok(!far.terrain.rev&&ground(point.x,point.y,far)===(reference?0:ground(point.x,point.y)))
+  if(reference)assert.equal(far.impacts[0].observation.layers.length,2)
+  else assert.deepEqual(far.impacts[0].observation,{reason:'obscured'})
+ }
+ ok(true,'a distant impact records both layers when visible, stays hidden behind the real ridge and never alters the field or coats equipment')
 
  // A second strike at a previous cut samples the buried grade only.
  // Rebuild both compact terrain records from JSON without a raster.
@@ -1807,9 +1819,12 @@ function coating(kind,owner,points,options){
  for(let k=0;k<8;k++){
   const t=k*P.MOON.year/8,a=(45*k-90)*rad,{x,y,z}=P.sky(t)
   const sun=[Math.cos(a),Math.sin(a)*Math.cos(eps),Math.sin(a)*Math.sin(eps)]
-  assert.ok(local(t,sun).angleTo(new Vector3(x,y,z))<.01*rad)
+  // At odd eighths the neglected right ascension term is i²/4.
+  // For i = 1.54°, 1.54² π/720 = 0.010348° to first order.
+  const expected=k%2?1.54**2*Math.PI/720:0
+  assert.ok(Math.abs(local(t,sun).angleTo(new Vector3(x,y,z))/rad-expected)<.000002)
  }
- ok(true,'seasonal Sun follows J2000 ecliptic to 0.01 degrees at eight orbital phases')
+ ok(true,'seasonal Sun reproduces the 1.54 degree obliquity correction at eight ecliptic phases')
  const {flightFrame}=await import('../src/opening.mjs')
  const {flightMatrix}=await import('../src/star-view.mjs')
  for(const t of [0,46.5,75.99]){
@@ -1820,7 +1835,7 @@ function coating(kind,owner,points,options){
  }
  ok(true,'opening J2000 stars align with solar direction and lunar spin at pad, coast and descent')
  const elevation=(t,cloud)=>Math.asin(local(t,cloud.centre).z)/rad
- ok(Math.abs(elevation(0,LMC)-86.2952)<.0001&&Math.abs(elevation(0,SMC)-65.8302)<.0001&&
+ ok(Math.abs(elevation(0,LMC)-86.2816)<.0001&&Math.abs(elevation(0,SMC)-65.9089)<.0001&&
   [0,1,2,3].every(k=>elevation(k*SIDEREAL_MONTH/4,LMC)>85&&elevation(k*SIDEREAL_MONTH/4,SMC)>65),
   'Large Magellanic Cloud near zenith and Small Cloud high throughout a sidereal rotation')
  const world=init()
@@ -1937,7 +1952,8 @@ function coating(kind,owner,points,options){
  switchLamp(dim,'head',false)
  assert.equal(rates(dim).rovers[0],.5)
  assert.equal(rates(ice).rovers[0],1)
- until(ice,()=>truck.dig&&truck.stroke>0)
+ // The A-site ice route is about 310 m, or 1,950 s at realistic speed.
+ until(ice,()=>truck.dig&&truck.stroke>0,2300)
  const lit=rates(ice).lights.rovers[0],eta=estimates(ice).active[0].seconds
  assert.equal(lit.work,1)
  switchLamp(ice,'all',false)
@@ -1988,4 +2004,5 @@ function coating(kind,owner,points,options){
 }
 await import('./finish.mjs')
 await import('./finish19.mjs')
+await import('./winter24.mjs')
 console.log(n+' checks complete')

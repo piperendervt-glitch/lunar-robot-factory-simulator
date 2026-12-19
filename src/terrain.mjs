@@ -1,40 +1,40 @@
 import {SOIL,clamp,reloadFactor} from './physics.mjs'
+import {SITES,elevation} from './lola.mjs'
 
 export const crater=[[-6,-7,2.3,.63],[5,-6,1.72,.45],[6,3.8,1.95,.7],[1,6,2.3,.5],[-10,4,2.5,.54],[13,-3,3.5,1.2]]
-// Synthetic polar ridge. Preserve metre-scale relief at the pad, blending
-// out to the long slopes of a rim and a nearby cold trap. No measured DEM.
-export const ICE_BASIN={x:28,y:-42,r:18,depth:1.8}
-const basinDistance=(x,y)=>Math.hypot(x-ICE_BASIN.x,y-ICE_BASIN.y)
+// The distant deposit is on a measured slope. The near one is a
+// hypothetical cold trap smaller than one LOLA pixel. Both ice grades
+// are scenario assumptions, never observations of ore.
+export const ICE_BASIN=SITES[0].ice
+export const NEAR_ICE={x:24,y:-11,r:9.9,depth:1.32525}
 export function iceGrade(x,y,seed=554){
- const d=basinDistance(x,y)
- if(d>=5)return 0
- return (.056+.026*Math.sin(x/3+seed)*Math.cos(y/4-seed))*clamp(5-d)
+ const margin=Math.max(5-Math.hypot(x-ICE_BASIN.x,y-ICE_BASIN.y),
+                       3-Math.hypot(x-NEAR_ICE.x,y-NEAR_ICE.y))
+ if(margin<=0)return 0
+ return (.056+.026*Math.sin(x/3+seed)*Math.cos(y/4-seed))*clamp(margin)
 }
 const smooth=t=>t*t*(3-2*t)
-function ridge(x,y,r){
- const q=basinDistance(x,y)/ICE_BASIN.r
- const bowl=q>1.5?0:ICE_BASIN.depth*(.09*Math.exp(-((q-1)**2)*28)-1+smooth(clamp(q)))
- // The distant rim rises in the south. A saddle gives access from the pad.
- const rim=8*Math.exp(-((y+124)**2/2900+x*x/5700))
- const flank=-.012*r-6*(1-Math.exp(-((x-.28*y)**2)/45000))
- const relief=.42*Math.sin(x*.055+y*.029)*Math.sin(y*.05)+.16*Math.cos(.074*x-.045*y)
- // The cold trap lies on a small terrace. Blend it into the ridge over
- // 20 m so the north-west rim is accessible by wheeled vehicles.
- const weight=smooth(clamp((q-1)/1.15))
- return weight*(flank+rim+relief)-(1-weight)*.65+bowl
+// Integrate a piecewise linear radial slope. This adds a small crater
+// to the interpolated measured slope, leaving the original grade intact.
+function microCrater(x,y){
+ const d=Math.hypot(x-NEAR_ICE.x,y-NEAR_ICE.y)
+ if(d>=NEAR_ICE.r)return 0
+ const t=clamp(d-1.3),u=clamp(d-9.2,0,.7)
+ return .171*(t*t*.5+clamp(d-2.3,0,6.9)+u-u*u/1.4)-NEAR_ICE.depth
 }
 export function ground(x,y,w){
  // The station's legacy planning forms need a numerical reference plane.
  // They must not regenerate the simulator's unobserved elevation field.
  if(w?.terrain?.estimated)return 0
- const r=Math.hypot(x+2,y),dz=terrainDelta(x,y,w)
- if(r>=22)return dz+ridge(x,y,r)
+ const dz=elevation(x,y)+terrainDelta(x,y,w)+(x>14&&x<34&&y< -1&&y> -21?microCrater(x,y):0)
+ const rr=(x+2)*(x+2)+y*y
+ if(rr>=22*22)return dz
  const k=clamp((Math.max(Math.abs(y)-1.9,x-1.4,-x-8)-.2)*.48)
  let v=.06*Math.sin(.72*x+.4*y)+.035*Math.cos(y*1.7)+.02*Math.sin(2*x-y*2)+.16*Math.sin(x*.32+y*.47)+.006*Math.sin(6*x+2*y)*Math.cos(5*y)
  v+=.36*Math.exp(-((x-3.4)**2+(y-.1)**2)/3.2)
  for(const [a,b,r,h] of crater){const q=((x-a)**2+(y-b)**2)/(r*r);if(q<2)v+=h*(.28*Math.exp(-((q-1)**2)*12)-Math.max(0,1-q)**1.3)}
- const a=smooth(clamp((r-14)/8))
- return dz+(1-a)*k*v+(a?a*ridge(x,y,r):0)
+ const a=smooth(clamp((Math.sqrt(rr)-14)/8))
+ return dz+(1-a)*k*v
 }
 
 // Sparse 10 cm bilinear basis functions. A node contributes exactly 0.01 m³

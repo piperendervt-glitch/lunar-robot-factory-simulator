@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {advanceTicks,command,init,request,remove,step} from '../src/sim.mjs'
 import {sky,heater,equilibrium,SOIL,terrainLight} from '../src/physics.mjs'
-import {addSoil,ground,ICE_BASIN} from '../src/terrain.mjs'
+import {addSoil,ground,NEAR_ICE} from '../src/terrain.mjs'
 import {mirrorBeam} from '../src/solar.mjs'
 import {configure,lunarPanel,rates,winterOutlook,unroll} from '../src/power.mjs'
 import {cleanDust} from '../src/reliability.mjs'
@@ -93,9 +93,10 @@ function replay(w){
  build(stow,'pv')
  assert.ok(stow.cells.at(-1).pvDose>=before)
  assert.ok(stow.health[id].parts.tracker.used>=used)
- // A minute in the ridge penumbra deposits charged dust on all probes.
+ // Ten minutes in the ridge penumbra deposit charged dust on all probes.
  const dawn=copy(w)
- dawn.t=1250000;dawn.sun=sky(dawn.t,undefined,dawn);dawn.span=null
+ dawn.t=1750000;dawn.sun=sky(dawn.t,undefined,dawn);dawn.span=null
+ assert.ok(dawn.sun.vis>0&&dawn.sun.vis<1)
  const old=dawn.cells.at(-1).plantDust[0]
  advanceTicks(dawn,18000)
  assert.ok(dawn.exposure.charged>0)
@@ -129,10 +130,11 @@ function replay(w){
  close(half.tracking[c.id],.5)
  close(half.iceBeam,ice.iceBeam/2)
  close(half.iceHeat,half.iceBeam*.88)
- const {x,y}=ICE_BASIN,z=ground(x,y,w)
+ const {x,y}=NEAR_ICE,z=ground(x,y,w)
  assert.equal(terrainLight(w.sun,x,y,z,w),0)
  const m=mirrorBeam(w,c)
- assert.ok(m.distance>47&&m.distance<52)
+ // The close 19.8 m crater is within line of sight of this mirror.
+ assert.ok(m.distance>22&&m.distance<25)
  const cold=copy(w)
  const rover=init().rovers[0]
  cold.rovers.push({...rover,x,y,dig:1,lights:{head:false,work:false}})
@@ -159,7 +161,7 @@ function replay(w){
 {
  const w=init(),a=copy(w),night=winterOutlook(w)
  assert.deepEqual(copy(w),a)
- assert.ok(night.darkHours>630&&night.darkHours<640)
+ assert.equal(night.darkHours,515)
  close(night.need,night.darkHours*(1+heater(equilibrium(SOIL.deep))/1000))
  close(night.shortfall,night.need-w.store)
  configure(w,'base',1,'day')

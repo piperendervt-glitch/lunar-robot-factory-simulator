@@ -488,6 +488,7 @@ export function pullTow(w,r,x,y,drag){
  const obstacle=(o,d)=>o&&near(p,o)<d&&near(p,o)<near(b,o)
  if(p.y> -3.45&&Math.abs(p.x+1)<1.2&&Math.abs(p.x+1)>.12||
   w.rovers.some(o=>o!==r&&o!==b&&obstacle(o,chassis))||obstacle(w.fission,1.23)||
+  w.winter?.towers.some(t=>obstacle(t,1.3))||
   w.landers.some(l=>obstacle(l,footprint(l.tier)+.53))||obstacle(landedGuest(w),2.13)||
   Math.abs(ground(p.x,p.y,w)-ground(b.x,b.y,w))>p.travel*.2+1e-9)return false
  b.x=p.x;b.y=p.y;b.a=Math.atan2(y-p.y,x-p.x)

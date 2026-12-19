@@ -2,11 +2,12 @@
 // Nothing here knows about the game: no scores, no unlocks, no UI. src/sim.mjs builds the rules on top.
 import {hatchBeam,hatchView} from './hatch.mjs'
 import {ground,lastEdit} from './terrain.mjs'
+import {SITES,farSlope} from './lola.mjs'
 export const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x))
 const RAD=Math.PI/180
-// Synthetic high rim near the lunar south pole. Southern summer at touchdown.
-export const MOON={g:1.624,vEscape:2376,synodic:2551443,lat:-89.5*RAD,lon:-49.91285097906736*RAD,
- year:365.25*86400,tilt:1.5*RAD,
+// Selected LOLA ridge. Southern summer at touchdown.
+export const MOON={g:1.624,vEscape:2376,synodic:2551443,lat:SITES[0].lat*RAD,lon:SITES[0].lon*RAD,
+ year:365.25*86400,tilt:1.54*RAD,
  mu:4.9028e12,radius:1737400,distance:384400000}
 export const SOLAR=1361,SIGMA=5.670374e-8,SUN_RADIUS=.2666*RAD
 // Mare regolith. Bekker constants are the Apollo LRV design soil (Lunar Sourcebook, ch. 9).
@@ -38,6 +39,9 @@ export const EARTH_DIR=earthDirection(0)
 const tables=new WeakMap(),bare={}
 const distances=[]
 for(let d=.15;d<=2000;d+=d<20?.2:d<75?.6:d<240?2:10)distances.push(d)
+// Tangent of apparent elevation for a point d metres away and h metres
+// above the receiver, before allowing for the drop of the spherical Moon.
+export const terrainSlope=(d,h)=>h/d-d/(2*MOON.radius)
 // Excavation changes only a narrow interval along each ray. Retain a
 // bounded set of ray profiles and read fresh heights in that interval.
 // Rebuilding from scratch after a save produces identical samples.
@@ -62,11 +66,12 @@ function rayMask(cache,t,w,x,y,z,i){
   p={dx:Math.sin(a),dy:Math.cos(a),heights:new Float64Array(distances.length)}
   profiles.set(id,p)
  }
- let slope=-Infinity
+ // The far survey overlaps the last 200 m of the editable ray.
+ let slope=farSlope(x,y,z,i)
  for(let j=0;j<distances.length;j++){
   const d=distances[j]
   if(d>=lo&&d<=hi)p.heights[j]=ground(x+d*p.dx,y+d*p.dy,w)
-  slope=Math.max(slope,(p.heights[j]-z)/d-d/(2*MOON.radius))
+  slope=Math.max(slope,terrainSlope(d,p.heights[j]-z))
  }
  p.z=z;p.rev=t.rev
  return p.mask=Math.atan(slope)
@@ -92,7 +97,13 @@ export function horizon(x,y,z,az,w){
  const bin=2*az/RAD,k=Math.floor(bin),f=bin-k
  return (1-f)*ray(k)+f*ray(k+1)
 }
-export const discFraction=(el,mask)=>clamp((el-mask)/(2*SUN_RADIUS)+.5)
+// Uniform apparent disc cut by the local straight horizon.
+export function discFraction(el,mask){
+ const f=(el-mask)/SUN_RADIUS
+ if(f<=-1)return 0
+ if(f>=1)return 1
+ return (Math.acos(-f)+f*Math.sqrt(1-f*f))/Math.PI
+}
 // Absolute elevation z is relative to the lander's undeformed tangent plane.
 export function terrainLight(sun,x,y,z,w){
  if(sun.az==null)return sun.vis // prescribed laboratory beam
@@ -559,7 +570,9 @@ function lunarFlight(path,landed){
   if(t<ignition)return rotate(ellipse.state(t-fall))
   return {...rotate(brake.state(Math.min(brake.duration,t-ignition))),engine:'belly'}
  }
- const node=path.patch.node,longitude=node-PI-moonAngle(handoff)
+ // Set the prime meridian at the selected landing epoch. The transfer
+ // plane fixes the inertial node, not the initial phase of lunar rotation.
+ const longitude=MOON.lon
  return {orbit,deorbit,fall,ignition,handoff,touchdown,lunar,vertical,descent,doi,captureBurn,
   inclination:PI/2,longitude,brakeDuration}
 }

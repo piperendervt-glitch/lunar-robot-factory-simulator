@@ -1,4 +1,5 @@
-import {ICE_BASIN,iceGrade,ground} from './terrain.mjs'
+import {ICE_BASIN,NEAR_ICE,iceGrade,ground} from './terrain.mjs'
+import {MOON} from './physics.mjs'
 import {groundTemperature,terrainLight} from './physics.mjs'
 import {earthVisible} from './solar.mjs'
 import {freightBatch,pickup} from './supply.mjs'
@@ -10,10 +11,10 @@ export function polarPanel(w,{D,button,duration}){
  const deg=a=>(a*180/Math.PI).toFixed(2)+'°'
  const light=terrainLight(w.sun,x,y,ground(x,y,w),w)
  const via=route.via||{x:-2,y:-100}
- let s='<div class="polar">'+line(D('South polar ridge','月の南極・尾根'),'89.5° S　50° W')+
+ let s='<div class="polar">'+line(D('South polar ridge','月の南極・尾根'),deg(-MOON.lat)+' S　'+deg(-MOON.lon)+' W')+
   line(D('Sun / local horizon','太陽高度 / 地平線'),deg(w.sun.el)+' / '+deg(w.sun.horizon))+
   line(D('Earth / direct link','地球高度 / 直接見通し'),deg(w.sun.earthEl)+'　'+(earthVisible(w)?D('Clear','見通しあり'):D('Blocked','遮蔽')))+
-  '<small>'+D('Procedural terrain near Shackleton. No measured elevations.','シャクルトン周辺を想定した手続き生成地形。実測の地形ではありません。')+'</small>'+
+  '<small>'+D('LRO / LOLA · terrain below 20 m is synthetic. Ice content is hypothetical.','LRO / LOLA 標高。20 m 未満の地形は作り物で、含氷率は仮定です。')+'</small>'+
   '<h3>'+D('Permanent shadow · ice','永久影のクレーター・採氷')+'</h3>'+
   line('X '+x+'　Y '+y+' m',Math.round(groundTemperature(w.sun,x,y,w))+' K　'+Math.round(light*100)+'% '+D('light','日照'))+
   line(D('Ice fraction at centre (assumed)','中央の含氷率（仮定）'),(iceGrade(x,y,w.seed)*100).toFixed(2)+'%')+
@@ -21,6 +22,10 @@ export function polarPanel(w,{D,button,duration}){
   '<div class="row">'+button('watchIce',D('View crater','永久影を見る'))+
   button('digIce',D('Mine with 01','01で採氷'),'hot',!r||!!(w.aiAuto||r.load||r.service||r.goal||r.dig||w.tip))+
   button('industry',D('Electrolysis','水の電解'))+'</div>'+
+  line(D('Small crater · simulated, mirror target','小クレーター・生成地形・鏡の照射先'),'X '+NEAR_ICE.x+'　Y '+NEAR_ICE.y+' m')+
+  '<div class="row">'+button('watchIce:near',D('View crater','小クレーターを見る'))+
+  button('digIce:near',D('Mine nearby','近場で採氷'),'',!r||!!(w.aiAuto||r.load||r.service||r.goal||r.dig||w.tip))+
+  button('winter:map',D('Solar atlas','日照地図'))+'</div>'+
   '<p>'+D('Return to the intake after digging. Lights and heaters draw extra power in cold shadows.',
   '掘り終えたら「帰投・投入」で搬入します。影では照明、低温時には保温にも電力を使います。')+'</p>'+
   '<hr><h3>'+D('Cargo routes','補給貨物の回収経路')+'</h3>'

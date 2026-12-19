@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {init,advanceTicks,command,rates} from '../src/sim.mjs'
 import {sky} from '../src/physics.mjs'
+import {NEAR_ICE} from '../src/terrain.mjs'
 import {configure} from '../src/power.mjs'
 import {buyRelay,relayPrice,relayWindow,radioStatus,localNetwork,solarStorm} from '../src/radio.mjs'
 
@@ -100,7 +101,10 @@ function at(w,t){
 }
 {
  const w=start()
- Object.assign(w.rovers[0],{x:28,y:-42})
+ // The north floor of the subpixel crater is hidden by its lip at
+ // garage height. Raising the feed by 4 m restores the direct path.
+ const shadow={x:NEAR_ICE.x,y:NEAR_ICE.y+1}
+ Object.assign(w.rovers[0],shadow)
  assert.deepEqual(localNetwork(w),[false])
  command(w,'stop',[],0)
  command(w,'ice',[true])
@@ -115,7 +119,7 @@ function at(w,t){
  assert.equal(rates(w).ai,4)
  assert.ok(w.history.some(h=>h.type==='localDown')&&w.history.some(h=>h.type==='localUp'))
  const mesh=start({rover:2})
- Object.assign(mesh.rovers[0],{x:28,y:-42})
+ Object.assign(mesh.rovers[0],shadow)
  Object.assign(mesh.rovers[1],{x:0,y:-27})
  assert.deepEqual(localNetwork(mesh),[true,true])
  mesh.rovers[1].kwh=0

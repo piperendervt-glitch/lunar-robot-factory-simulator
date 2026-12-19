@@ -8,7 +8,7 @@ import {quantize} from './remote-sensor.mjs'
 import {propagation} from './remote-clock.mjs'
 import {predict,predictionError} from './predict.mjs'
 
-const channels=(`t equipment plan lights camera unpacked sites impacts cells jobs turn feed packedFeed raw
+const channels=(`t equipment plan lights camera unpacked sites impacts cells jobs turn feed packedFeed raw winter onboardOff
  kwh lunarOnly lunar lunarKwh iceBeam iceKwh rawOre rawFe tailings tailingsOre tailingsFe metal slag ice water melting feedIce oxygen hydrogen oxygenMade boiled hydrogenBoiled
  computeKwh computeCredits economy accounts port spares kitLocal ties batch members store cool temp sun cargo
  policy tracking credits cores order landers made free delivered finish aiAuto progress roll pitch sink debris
@@ -18,6 +18,12 @@ function stationPacket(w,previous){
  const body={}
  for(const key of channels)if(w[key]!=null)body[key]=w[key]
  if(body.fission)body.fission={...body.fission,line:[]}
+ if(body.winter?.towers.length)body.winter={...body.winter,towers:body.winter.towers.map(t=>({...t,line:[],baseZ:quantize(ground(t.x,t.y,w),.01)}))}
+ // Only a small progress packet while the experiment is in flight.
+ if(w.trial){
+  const q=w.trial
+  body.trial=q.done?q:{start:q.start,end:q.end,done:false,loss:q.loss,missing:q.missing,first:q.first}
+ }
  body.terrain={...terrainState(),estimated:true}
  body.sites=w.sites.map(s=>({...s,z:quantize(ground(s.x,s.y,w),.01)}))
  body.events=[]
@@ -41,7 +47,15 @@ function stationPacket(w,previous){
   const {local,owned,power,mbps,flare,last}=w.radio
   body.radio={local,owned,power,mbps,flare,last,queue:[]}
  }
- return structuredClone(body)
+ // History entries are immutable once sent. Reuse a previously transmitted
+ // snapshot between events, not the live log or references into the lander.
+ if(previous?.history?.length===w.history.length)delete body.history
+ const sent=body.trial?.done&&previous?.trial?.done&&body.trial.start===previous.trial.start
+ if(sent)delete body.trial
+ const copy=structuredClone(body)
+ if(!copy.history)copy.history=previous.history
+ if(sent)copy.trial=previous.trial
+ return copy
 }
 
 export function initEarth(w){

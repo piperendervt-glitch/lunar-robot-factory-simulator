@@ -107,27 +107,26 @@ import {DataUtils} from 'three'
  const basin=basinShadows(),sh={fragmentShader:'#include <shadowmap_pars_fragment>',uniforms:{}}
  basin.bind(sh)
  const world={terrain:{rev:0,dz:{}},sun:{x:1,y:0,z:0}}
- basin.update(world,{x:28,y:-42},true)
- // On the terrace, z = −.65 + 1.8 × (.09 exp(−28(q−1)²) − 1 + smooth(q)).
- // Radii 0, 9 and 18 m span 0, 18 and 36 half-metre texels.
- // smooth = 0, .5, 1. The rim adds ~0, .000148 and .162 m.
+ basin.update(world,{x:24,y:-11},true)
+ // Radii 0, 5 and 10 m span 0, 10 and 20 half-metre texels.
+ // Subtract 1.32525, .77805 and 0 from the measured profile (below).
  const h=sh.uniforms.uBasin.value.image.data
- for(const [i,z] of [[0,-2.45],[18,-1.549852],[36,-.488]])
+ for(const [i,z] of [[0,-1.523631],[10,-1.084868],[20,-.438423]])
   close(DataUtils.fromHalfFloat(h[100*201+100+i]),z,.002,'basin half-float height at '+i/2+' m')
- // Edits at 0 m, 9 m south and 18 m west are on the same three radii.
- // -0.1 m, +0.3 m and -0.2 m change exactly these half-metre samples.
- world.terrain.dz[280-420*STRIDE]=-.1
- world.terrain.dz[280-510*STRIDE]=.3
- world.terrain.dz[100-420*STRIDE]=-.2
+ // At 5 m south, DEM = −.5 × .255371 × .921322 = −.117639.
+ // −.1 m, +.3 m and −.2 m change exactly these half-metre samples.
+ world.terrain.dz[240-110*STRIDE]=-.1
+ world.terrain.dz[240-160*STRIDE]=.3
+ world.terrain.dz[340-110*STRIDE]=-.2
  world.terrain.rev++
- basin.update(world,{x:28,y:-42},true)
- for(const [i,j,z] of [[100,100,-2.55],[100,82,-1.249852],[64,100,-.688]])
+ basin.update(world,{x:24,y:-11},true)
+ for(const [i,j,z] of [[100,100,-1.623631],[100,90,-.595689],[120,100,-.638423]])
   close(DataUtils.fromHalfFloat(h[j*201+i]),z,.002,'incremental basin height at '+i+','+j)
 }
 // The eight rim samples share the same prescribed beam. At z=.025,
-// .04 × .12 × .025 = .00012, falling linearly to zero over 18 m.
-for(const [x,expected] of [[28,.00012],[37,.00006],[46,0]])
- close(rimBounce({sun:{z:.025,vis:1}},{x,y:-42}),expected,1e-12,'cold trap secondary light')
+// .04 × .12 × .025 = .00012, falling linearly to zero over 9.9 m.
+for(const [x,expected] of [[24,.00012],[28.95,.00006],[33.9,0]])
+ close(rimBounce({sun:{z:.025,vis:1}},{x,y:-11}),expected,1e-12,'cold trap secondary light')
 // Reactor pad radius .12 m, occlusion .8(1−(rho/.24)²)².
 // Place its first pad on a receiver texel. Five pixels = .15625 m.
 {
@@ -231,11 +230,12 @@ close(lunarDisk(0,.6,0),0,0,'no direct light on unlit grains')
  close(last.altitude,8.6,1e-6,'height at handoff')
  close(last.speed,4.468,.001,'vertical speed at handoff')
  close(Math.sin(last.axis-last.theta-Math.PI/2),0,.00001,'level attitude')
- // 2π+89.5° of southbound angle. At handoff the Moon has travelled
- // 60507s × 2.6653e-6 rad/s ≈ .161 rad past the sphere crossing.
- close(last.theta,2*Math.PI+89.5*deg,1e-8,'southbound polar approach')
- close(last.latitude/deg,-89.5,1e-8,'landing latitude')
- close(last.longitude,P.MOON.lon,1e-8,'landing longitude')
+ // The stereographic radius hypot(19520,8660)=21355 m gives a
+ // colatitude 2 atan(21355/3474800)=.704226°. atan2(−19520,−8660)
+ // gives −113.92435°. Southbound approach is 2π+89.295774°.
+ close(last.theta,2*Math.PI+89.2957738463*deg,1e-8,'southbound polar approach')
+ close(last.latitude/deg,-89.2957738463,1e-8,'landing latitude')
+ close(last.longitude,-113.92434991*deg,1e-8,'landing longitude')
  close(f.moonAngle(f.handoff),.161,.001,'Moon rotation to handoff')
  close(last.downrange,0,1e-7,'arrive above the polar site')
  close(touch.altitude+touch.speed,0,0,'touchdown at rest')
@@ -274,9 +274,9 @@ close(lunarDisk(0,.6,0),0,0,'no direct light on unlit grains')
  close(large.volume,6.857143,1e-6,'large bay volume, m³')
  close(large.scale,1.659653,1e-6,'large linear scale')
  const f=P.mission()
- // 259155 s to capture + 112 s burn + 2414 s parking arc + 2 s
+ // 259155 s to capture + 112 s burn + 2410 s parking arc + 2 s
  // departure + π sqrt(1794.9³/4902.8) ≈ 3412 s coast + 336+4 s.
- close(f.touchdown,265435,2,'reference polar trajectory through touchdown')
+ close(f.touchdown,265431,2,'reference polar trajectory through touchdown')
  for(const vehicle of Object.values(P.SUPPLY)){
   const k=vehicle.booster/446500
   // 18820.76 k - 7000 k - payload ≈ 1970.76 k stays on the upper stage.
@@ -296,27 +296,27 @@ close(lunarDisk(0,.6,0),0,0,'no direct light on unlit grains')
  close(P.supplyHeight(0),0,0,'supply legs reach the ground at contact')
  close(P.supplyHeight(7),P.flightState(f,f.touchdown-7).altitude,1e-8,'supply approach follows the braking arc')
 }
-// At −89.5° in southern summer, declination −1.5°: the meridian
-// altitudes are 1.5°±.5°. At quadrature z=sin(89.5°)sin(1.5°).
+// At −89.295774° in southern summer, declination −1.54°: the meridian
+// altitudes are 1.54°±.704226°. At quadrature z=sin(89.295774°)sin(1.54°).
 let s=P.sky(0)
-close(P.sky(0,0).el/deg,2,1e-9,'upper culmination')
-close(P.sky(0,Math.PI).el/deg,1,1e-9,'lower culmination')
-close(P.sky(0,Math.PI/2).el/deg,1.49994,.00001,'western quadrature')
-// H=−30°, x=.5 cos(1.5°)=.49983, h≈1.5+.5 cos 30°=1.933°.
-close(s.el/deg,1.933,.0001,'low Sun at landing')
-close(s.x,.49983,.00001,'Sun east of the meridian')
+close(P.sky(0,0).el/deg,2.2442261537,1e-9,'upper culmination')
+close(P.sky(0,Math.PI).el/deg,.8357738463,1e-9,'lower culmination')
+close(P.sky(0,Math.PI/2).el/deg,1.53988,.00001,'western quadrature')
+// H=−30°, x=.5 cos(1.54°)=.49982, h≈1.54+.704226 cos 30°=2.1499°.
+close(s.el/deg,2.14985,.0001,'low Sun at landing')
+close(s.x,.49982,.00001,'Sun east of the meridian')
 close(P.sky(P.MOON.synodic).H-s.H,2*Math.PI,1e-9,'azimuth cycle with changing declination')
-for(const [part,expected] of [[.25,0],[.5,1.5],[1,-1.5]])
+for(const [part,expected] of [[.25,0],[.5,1.54],[1,-1.54]])
  close(P.sky(part*P.MOON.year).declination/deg,expected,1e-9,'seasonal declination from cosine')
-// Libration in latitude 6.68 cos(2πt/27.212d), plus .5 cos(lon)
+// Libration in latitude 6.68 cos(2πt/27.212d), plus .704226 cos(lon)
 // degrees, minus lunar parallax 1737/384400 ≈ .259°. The changing
-// longitude term is .322°, .266°, .320° at these three dates.
-for(const [part,expected] of [[0,6.74],[.25,.01],[.5,-6.62]])
+// longitude term is −.286°, −.371°, −.289° at these three dates.
+for(const [part,expected] of [[0,6.14],[.25,-.63],[.5,-7.23]])
  close(P.sky(part*27.212*86400).earthEl/deg,expected,.02,'libration and terrestrial parallax')
-// At landing cos(phase angle) ≈ −.934, α≈2.78. Lambert integral
-// (sin α + (π−α)cos α)/π ≈ .0048, almost new Earth.
-close(s.earth,.0048,.0003,'Earth phase from local vectors')
-// Linear partial-disc mask: centre on the horizon passes half the
+// At landing cos(phase angle) ≈ −.108095, α≈1.6791. Lambert integral
+// (sin α + (π−α)cos α)/π ≈ .266124.
+close(s.earth,.266124,.0003,'Earth phase from local vectors')
+// Circular partial-disc mask: centre on the horizon passes half the
 // beam, either limb exactly touches at ±0.2666°.
 for(const f of [0,.5,1])close(P.discFraction((2*f-1)*P.SUN_RADIUS,0),f,1e-15,'solar limb on terrain')
 // A horizontal ledge 0.15 m ahead of a receiver gives a slope
@@ -325,25 +325,27 @@ for(const [h,q] of [[.0375,.25],[.075,.5],[.15,1]]){
  const terrain={rev:1,dz:{[STRIDE]:h,[STRIDE*2]:h}}
  close(Math.tan(P.horizon(0,0,0,0,{terrain})),q-4.32e-8,1e-10,'curved terrain horizon tangent')
 }
-// At x=28,y=−42, 2 W/m² floor alone gives (2/5.387e−8)^.25=78.06 K.
+// At x=168,y=−244, 2 W/m² floor alone gives (2/5.387e−8)^.25=78.06 K.
 // At a flat pad under a prescribed beam at 0°, 1° and 2°, absorbed
 // totals of 2, 22.90 and 43.80 W/m² yield 78.06, 143.61, 168.84 K.
 for(const [a,k] of [[0,78.06],[1,143.61],[2,168.84]]){
  const sun={x:Math.cos(a*deg),y:0,z:Math.sin(a*deg),vis:1}
  close(P.groundTemperature(sun,0,0),k,.1,'polar surface at grazing incidence')
- close(P.groundTemperature(P.sky(0,a),28,-42),78.06,.01,'shadowed crater floor')
+ close(P.groundTemperature(P.sky(0,a),168,-244),78.06,.01,'shadowed crater floor')
 }
-// At the crater centre with seed 0, sin(28/3) cos(−42/4)≈−.04344.
-// At x=32.5, y=−42 the radial taper halves the undiluted grade,
-// (.056 + .026 × −.98687 × −.47554)/2 = .034101.
-close(iceGrade(28,-42,0),.05487,.00002,'interior ice fraction')
-close(iceGrade(32.5,-42,0),.034101,.00001,'marginal ice fraction')
-close(iceGrade(33,-42,0),0,0,'outside conservative ice boundary')
-// Terrace −.65 m. Centre cut 1.8 m; at half-radius smoothstep=.5
-// and rim term .162 exp(−7). At the rim the full .162 m projects.
-close(ground(28,-42),-2.45,1e-9,'polar crater centre')
-close(ground(37,-42),-1.54985,.00001,'half-radius terrace depth')
-close(ground(46,-42),-.488,.00001,'raised rim of the cold trap')
+// Seed 0, sin(168/3) cos(−244/4)≈.13461. At x=172.5 the
+// radial taper halves (.056 + .026 × −.21014) to .025268.
+close(iceGrade(168,-244,0),.05950,.00002,'interior ice fraction')
+close(iceGrade(172.5,-244,0),.025268,.00001,'marginal ice fraction')
+close(iceGrade(173,-244,0),0,0,'outside conservative ice boundary')
+// Three points across the assumed 19.8 m crater. At offset 0 the
+// four LOLA heights are [−.5,0,0,0] at pixel (2815,4223), giving
+// −.5×.483891×.819940 = −.198381 m. At +5/+10 m the row above
+// gives [−1,0,−.5,0], i.e. −.585274×.52423, −.686656×.63849 m.
+// Subtract .171 × [7.75,7.75−.5−2.7,0] m for the cut.
+close(ground(24,-11),-1.523630768,1e-9,'polar microcrater centre')
+close(ground(29,-11),-1.084868,.00001,'microcrater wall')
+close(ground(34,-11),-.438423,.00001,'natural grade outside the cut')
 {
  // Upright tracker at z=3 m. Six rays run east at y=−1,0,1 and
  // z=2.5,3.5. A frame at x=12, top z=3, blocks one lower ray
@@ -579,25 +581,25 @@ close(plumeSeconds(9)-plumeSeconds(3),.85,1e-12,'terminal plume exposure')
 {
  const q=P.impactOrbit('medium',0,0)
  // 3000 s before nominal LOI, r=5531.38 km, u=−1464.73, v=841.50 m/s.
- // Transfer angle 89.5°−.56926 rad ≈ .99281. The positive root of
+ // Transfer angle 89.295774°−.56926 rad ≈ .98925. The positive root of
  // (1/R−cos(d)/r) h² + u sin(d) h − μ(1−cos d)=0 gives
- // h ≈ 3.80045e9 m²/s, h/r=687.07. Lateral correction <.2 m/s.
- close(q.dv,154.43,.02,'aim the separated stage at the polar rim')
- // v∞²=1464.73²+687.07²−2μ/r≈844774 m²/s². a=5803.68 km,
- // e=1.22784, H1=1.03945, H2=.33968. Flight after the burn takes
- // 6314.41 × [1.22784(sinh H1−sinh H2)−(H1−H2)] ≈ 2487.5 s.
- close(q.time,256154.67+2487.5,.1,'hyperbolic arrival time from liftoff')
- // h/R=2187.43 m/s, downward speed sqrt(v∞²+2μ/R−(h/R)²)=1305.27.
- // Rotation is .04 m/s, nearly orthogonal. The components give
- // hypot(1305.27,2187.43)=2547.28 and atan2=30.825°.
- close(q.speed,2547.28,.02,'surface-relative stage speed')
- close(q.angle/deg,30.825,.01,'impact angle above horizontal')
+ // h ≈ 3.79304e9 m²/s, h/r=685.73. Lateral correction <.3 m/s.
+ close(q.dv,155.77,.02,'aim the separated stage at the polar rim')
+ // v∞²=1464.73²+685.73²−2μ/r≈842939 m²/s². a=5816.32 km,
+ // e=1.22659, H1=1.03940, H2=.34126. Flight after the burn takes
+ // 6335.05 × [1.22659(sinh H1−sinh H2)−(H1−H2)] ≈ 2485.27 s.
+ close(q.time,256154.67+2485.27,.1,'hyperbolic arrival time from liftoff')
+ // h/R=2183.17 m/s, downward speed sqrt(v∞²+2μ/R−(h/R)²)=1311.69.
+ // Rotation is .057 m/s, nearly orthogonal. The components give
+ // hypot(1311.69,2183.17)=2546.92 and atan2=30.998°.
+ close(q.speed,2546.92,.02,'surface-relative stage speed')
+ close(q.angle/deg,30.998,.01,'impact angle above horizontal')
  // k=150/446.5. 1970.76k − 87000 × .0035 × k^(2/3) ×
  // (256154.67−3571.80)/86400 = 662.07−430.19 = 231.88 kg.
  close(q.available,231.88,.01,'upper reserve after venting')
- // (7000k+231.88) × (1−exp(−154.43/4412.99)) = 88.84 kg.
- close(q.required,88.84,.01,'correction propellant')
- close(q.mass,2351.62+231.88-88.84,.02,'impact retains unspent propellant')
+ // (7000k+231.88) × (1−exp(−155.765/4412.99)) ≈ 89.60 kg.
+ close(q.required,89.60,.01,'correction propellant')
+ close(q.mass,2351.62+231.88-89.60,.02,'impact retains unspent propellant')
  assert.ok(P.impactOrbit('medium',5000,0).time<q.time)
  assert.ok(P.impactOrbit('medium',0,5000).dv>q.dv)
 }
@@ -948,17 +950,17 @@ close(plumeSeconds(9)-plumeSeconds(3),.85,1e-12,'terminal plume exposure')
  // 1/(1/2551443 + 1/31557600) s. A quarter turn changes hour angle
  // by 90°, while the Sun advances only 83.27° in the observer's frame.
  close(SIDEREAL_MONTH,2360588.58693,.00001,'lunar sidereal period')
- // Independent spherical reduction (intermediates in MODEL.md). Rotate
- // (cos δ cos α, cos δ sin α, sin δ) by −21.9393° about X. For Sirius,
- // lunar RA=103.79030°, δ=−38.14940°, H=−223.79030°, so ENU is
- // (−.544207,−.573055,+.612737). Az=atan2(E,N), elevation=asin(U).
+ // Independent spherical reduction. Rotate (cos δ cos α, cos δ sin α,
+ // sin δ) by −21.8993° about X. For Sirius, lunar RA=103.78282°,
+ // δ=−38.11055°, H=−223.78282°, so ENU is (−.544423,−.575602,
+ // +.610152). Az=atan2(E,N), elevation=asin(U).
  // Angular separation is acos(E·Ex+N·Ny+U·Uz) for each unit direction.
  for(const [name,t,ra,dec,az,el,solar,earth] of [
-  ['Sirius',0,101.28708333,-16.71611111,223.52093,37.78765,138.35727,135.06482],
-  ['Canopus',0,95.98791667,-52.69583333,222.36813,74.00433,103.68590,99.11184],
-  ['Acrux A',0,186.64958333,-63.09916667,340.11604,54.33582,66.24648,72.84608],
-  ['Alpha Cen A',0,219.89958333,-60.83527778,358.74390,44.38325,50.64351,58.21562],
-  ['Sirius after 90°',590147.14673,101.28708333,-16.71611111,134.07139,37.80250,139.82888,79.20389]
+  ['Sirius',0,101.28708333,-16.71611111,223.40539,37.60052,138.35727,101.33404],
+  ['Canopus',0,95.98791667,-52.69583333,221.86444,73.81373,103.68590,88.98998],
+  ['Acrux A',0,186.64958333,-63.09916667,339.97590,54.55352,66.24648,108.27806],
+  ['Alpha Cen A',0,219.89958333,-60.83527778,358.71926,44.62161,50.64351,103.12699],
+  ['Sirius after 90°',590147.14673,101.28708333,-16.71611111,134.17683,37.62153,139.82886,39.95969]
  ]){
   const m=skyMatrix(t),d=equatorial(ra*deg,dec*deg),s=P.sky(t)
   const [e,n,u]=[0,3,6].map(i=>d[0]*m[i]+d[1]*m[i+1]+d[2]*m[i+2])
@@ -1304,3 +1306,7 @@ close(plumeSeconds(9)-plumeSeconds(3),.85,1e-12,'terminal plume exposure')
 console.log(n+' physics checks complete')
 await import('./reactor-physics.mjs')
 await import('./landing-physics.mjs')
+await import('./plant24-physics.mjs')
+await import('./terrain24-physics.mjs')
+await import('./view24-physics.mjs')
+await import('./winter24-physics.mjs')

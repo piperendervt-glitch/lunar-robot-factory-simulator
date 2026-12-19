@@ -6,19 +6,23 @@ import {cyl as C} from './mesh.mjs'
 
 // Only the surveyed route is drawn. One ceramic pedestal per conductor
 // at metre stations. The unspooled remainder stays inside the transport kit.
-export function barePair(scene,id,material){
+export function barePair(scene,id,material,metres=100,kind='cable'){
  const radius=CABLE.diameter/(2000*Math.SQRT2)
  const wire=pack(()=>C(0,0,0,radius,1,'bdc4c8',6))
  const pin=pack(()=>{
   C(0,0,.03,.0032,.06,'b4a79a',8)
   for(const z of [.042,.048,.054])C(0,0,z,.007,.0015,'d0c1aa',8)
  })
- const conductor=tag(new T.InstancedMesh(wire,material,1040),'cable',id)
- const posts=tag(new T.InstancedMesh(pin,material,208),'cable',id)
- const pair=tag(new T.Group(),'cable',id)
+ const conductor=tag(new T.InstancedMesh(wire,material,10*metres+40),kind,id)
+ const posts=tag(new T.InstancedMesh(pin,material,2*metres+8),kind,id)
+ const pair=tag(new T.Group(),kind,id)
  scene.add(pair)
  pair.add(conductor,posts)
  pair.visible=false
+ pair.dispose=()=>{
+  pair.removeFromParent()
+  for(const o of [conductor,posts]){o.dispose();o.geometry.dispose()}
+ }
  const segment=new T.Object3D(),up=new T.Vector3(0,0,1),v=new T.Vector3()
  function connect(a,b){
   v.subVectors(b,a)

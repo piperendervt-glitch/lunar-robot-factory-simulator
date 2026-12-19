@@ -3,6 +3,7 @@ import {levels,features,realism} from './realism.mjs'
 import {BASE,BAY_VOLUME,TANK,rockets,presets,items,firstQuote,outcomes,itemName,tierName} from './manifest.mjs'
 import {economy,launchCost} from './economy.mjs'
 import {GEO_SEED} from './geology.mjs'
+import {siteLabel} from './winter-record.mjs'
 
 const number=(n,places=0)=>Number.isFinite(n)?n.toLocaleString('en-US',{maximumFractionDigits:places}):'—'
 const cr=n=>number(n,2)+' Cr'
@@ -131,7 +132,7 @@ export function planner(element,ja,handlers){
   element.innerHTML=`<div id="planBody">
    <div class="planHead">
     <div>
-     <div class="cap">LR–01 &nbsp; / &nbsp; ${D('SOUTH POLE','月の南極')} · 89.5° S</div>
+     <div class="cap">LR–01 &nbsp; / &nbsp; ${D('SOUTH POLE','月の南極')} · ${siteLabel()}</div>
      <h1>${D('Plan your first flight','最初の便の計画')}</h1>
     </div>
     <div id="presets" class="buttons">
@@ -161,7 +162,7 @@ export function planner(element,ja,handlers){
     </section>
     <section id="briefing">
      <div>${title('03','Flight profile','飛行計算')}<div id="limits"></div></div>
-     <div>${title('04','Surface outlook','着陸後の見通し')}<div id="outcomes"></div></div>
+     <div>${title('04','Surface outlook','着陸後の見通し')}${button('winter',D('Open challenge · Winter outlook','公開課題・越冬の見通し'),'class="sel"')}<div id="outcomes"></div></div>
     </section>
    </div>
   </div>
@@ -242,6 +243,7 @@ export function planner(element,ja,handlers){
    flight:D('No viable trajectory','飛行が成立しません')
   }
   get('planErrors').textContent=q.errors.map(k=>warnings[k]).join('　/　')
+  element.querySelector('[data-key="winter"]').disabled=!!q.errors.length||!get('planSeed').validity.valid
   element.querySelector('[data-key="launch"]').disabled=!!q.errors.length||!get('planSeed').validity.valid
  }
  element.oninput=e=>{
@@ -263,6 +265,7 @@ export function planner(element,ja,handlers){
   else if(cmd==='resetEconomy'){settings.multipliers=realism(settings.preset).multipliers;options();update()}
   else if(cmd==='details'){details=!details;options()}
   else if(cmd==='equipment')get('first-science').scrollIntoView({block:'start'})
+  else if(cmd==='winter')handlers.winter({tier,items:values(),realism:settings,seed})
   else if(cmd==='launch'){
    const plan={tier,items:values(),realism:settings,seed}
    if(!firstQuote(tier,plan.items,settings).errors.length)handlers.launch(plan)

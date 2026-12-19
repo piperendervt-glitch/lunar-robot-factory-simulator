@@ -1,4 +1,22 @@
 import {integrator} from './sim-batch.mjs'
+import {annual,readArchive,planningCopy,sensitivity,matches} from './winter-record.mjs'
 
 const step=integrator()
-self.onmessage=({data})=>self.postMessage(step(data))
+self.onmessage=({data})=>{
+ if(!data.experiment)return self.postMessage(step(data))
+ const progress=fraction=>self.postMessage({fraction})
+ try{
+  if(data.experiment==='import'){
+   const {initial,inputs,trial}=readArchive(data.text)
+   const result=annual(initial,{inputs,replay:true,progress})
+   result.identical=matches(trial,result)
+   result.rounded=!result.identical&&matches(trial,result,1e-8)
+   self.postMessage({result})
+  }else{
+   const world=planningCopy(data.world,data.seed)
+   const result=data.experiment==='grid'?sensitivity(world,data.settings,data.x,data.y,progress):
+    annual(world,{settings:data.settings,progress})
+   self.postMessage({result})
+  }
+ }catch(e){self.postMessage({error:String(e)})}
+}

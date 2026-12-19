@@ -29,7 +29,9 @@ until(mission,()=>mission.made===1)
 assert.ok(target(mission,0,'point',null,parking))
 const saved=JSON.stringify(mission)
 
-for(const delay of [0,900]){
+// On the LOLA ridge, 01 waits for 02 to finish charging in both of the
+// original schedules. At +3600 s their next returns coincide at the intake.
+for(const delay of [0,900,3600]){
  const w=JSON.parse(saved),[a,b]=w.rovers
  advanceTicks(w,Math.round(delay/DT))
  assert.equal(order(w,'small',{cable:1}),'')
@@ -45,7 +47,7 @@ for(const delay of [0,900]){
  console.log({delay,seconds:w.t-touchdown,closest,installed:w.equipment.cable,stalled:a.stalled?.id})
  assert.ok(closest>=chassis)
  assert.equal(w.landers[0].items.cable,0)
- if(!delay){
+ if(delay!==3600){
   assert.equal(w.equipment.cable,1)
   assert.equal(w.unpacked.cable,0)
   assert.ok(!a.freight&&!a.installing)
