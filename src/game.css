@@ -170,4 +170,26 @@ input:invalid{border-color:#ff9278}
  #clock button,#elapsed b{font-size:11px}
 }
 .mark{white-space:nowrap}
+#tools [data-key=power]{color:var(--gold)}
+.powerTabs{margin-top:12px}.powerTabs button{white-space:normal}
+.powerValues,.circuits{display:grid;align-items:center;gap:8px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.powerValues{margin:14px 0;font:12px var(--mono);color:var(--p)}
+.powerValues div{padding:11px 9px;background:#183039;border-radius:6px}
+.powerValues b{display:block;font-size:clamp(14px,3.8vw,21px);margin:6px 0 2px;color:var(--ice)}
+.future div{background:#272e39}.future b{color:var(--gold)}
+.powerLines{display:grid;gap:6px;font-size:13px;color:var(--p)}.powerLines b{color:var(--w);white-space:nowrap}
+.circuits{grid-template-columns:minmax(0,1fr) 24% 28%;gap:6px;font-size:13px}
+.circuits small{display:block;font:12px/1.6 var(--mono)}
+.circuits select{font:inherit;background:#1b2937;color:var(--w);border:1px solid #647381;border-radius:5px;padding:8px 3px;min-width:0}
+.circuits select:focus{outline:1px solid var(--ice)}
+@media(min-width:701px) and (max-height:780px){
+ .modal:has(.powerTabs){padding:16px 21px}
+ .powerValues{margin:9px 0}.powerValues div{padding:7px 9px}
+ .modal:has(.powerTabs) p{font-size:13px;line-height:1.5;margin:10px 0}
+}
+@media(max-width:390px){
+ .powerValues{gap:4px}.powerValues div{padding:8px 4px}.powerLines,.circuits,.circuits small,.powerValues small{font-size:11px}
+ #stats .stat:nth-child(3){display:none}
+ #stats .stat{padding:1px 3px}
+}
 @media(max-width:355px){.modes button{font-size:10px;padding:4px 2px}#action .hot,#action .main{font-size:11px;padding:6px 5px}#action div{min-width:64px}#action .ico{width:13px}}

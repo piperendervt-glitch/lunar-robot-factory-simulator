@@ -3,6 +3,7 @@
 import {DT,G,ROVER,PLANT,specs,kits,count,track,future,distances,vertical,carrying,payload,rates} from './sim.mjs'
 import {SOIL,E_SIEVE,E_SINTER,E_ASSEMBLE,E_DEGAS,launch,cruise,wheel} from './physics.mjs'
 import {SCALE,strip} from './terrain.mjs'
+import {unroll} from './power.mjs'
 
 const seconds=(joules,kw)=>kw>0?joules/(1000*kw):Infinity
 export const sinterSeconds=kg=>seconds(kg*E_SINTER,PLANT.print)
@@ -65,13 +66,13 @@ function roverSeconds(r,grid){
 function carriageSeconds(w,j){
  const back=j.fixed||j.phase==='back'
  if(j.stuck||!back&&j.warnings?.includes('rail'))return Infinity
- if(!back&&j.phase==='lock')return PLANT.place-j.q
+ if(!back&&j.phase==='lock')return PLANT.place+unroll(j)-j.q
  const pts=track(w,j)
  if(back)pts.reverse()
  const at=distances(pts),mass=PLANT.carriage+(carrying(j)?payload(j):0)
  const accel=Math.min(PLANT.adhesion*G,PLANT.motor/mass)
  const direction=i=>pts[i].map((p,k)=>(p-pts[i-1][k])/(at[i]-at[i-1]))
- let t=back?(j.phase==='lock'?PLANT.release-j.q:0):PLANT.place+(j.phase==='out'?0:PLANT.grip-(j.q||0))
+ let t=back?(j.phase==='lock'?PLANT.release+unroll(j)-j.q:0):PLANT.place+unroll(j)+(j.phase==='out'?0:PLANT.grip-(j.q||0))
  let s=back?at.at(-1)-j.s:j.s||0,v=Math.abs(j.v||0),heading=j.a||0
  for(let i=1;i<pts.length;i++){
   if(s>=at[i]-1e-6)continue
@@ -98,19 +99,19 @@ function carriageSeconds(w,j){
 export function estimates(w,q){
  const active=[]
  const add=(kind,seconds,who)=>active.push({kind,seconds,who})
- const {lineKw,sieve,degas,charge,cool,gen,draw}=rates(w)
- const grid=w.tip?0:w.store>0?1:Math.min(1,gen/draw)
+ const {lineKw,sieve,degas,charge,builder,rovers,print}=rates(w)
  const j=w.jobs[0],printing=w.jobs.find(b=>b.p<1)
- if(j?.p>=1)add(j.fixed||j.phase==='back'?'return':'place',carriageSeconds(w,j)/grid,j.who)
- if(printing)add('print',sinterSeconds(printing.cost*(1-printing.p))/grid,printing.who)
- if(w.progress||lineKw)add('assembly',seconds((1-w.progress)*PLANT.kit*E_ASSEMBLE,lineKw*cool*grid)||Infinity)
- const sieving=seconds(w.raw*E_SIEVE,sieve*grid)
+ if(j?.p>=1)add(j.fixed||j.phase==='back'?'return':'place',builder?carriageSeconds(w,j)/builder:Infinity,j.who)
+ if(printing)add('print',seconds(printing.cost*(1-printing.p)*E_SINTER,print),printing.who)
+ if(w.progress||lineKw)add('assembly',seconds((1-w.progress)*PLANT.kit*E_ASSEMBLE,lineKw)||Infinity)
+ const sieving=seconds(w.raw*E_SIEVE,sieve)
  if(w.raw)add('sieve',sieving)
  // Only unsieved material remains available to the extractor.
- if(w.free&&degas)add('degas',Math.min(sieving,seconds(w.fresh*E_DEGAS,degas*grid)))
- if(charge)add('launch',seconds(launch(PLANT.canister)/PLANT.launchEff-w.export,charge*grid))
+ if(w.free&&degas)add('degas',Math.min(sieving,seconds(w.fresh*E_DEGAS,degas)))
+ if(charge)add('launch',seconds(launch(PLANT.canister)/PLANT.launchEff-w.export,charge))
  if(w.order)add('flight',w.tip?Infinity:w.order.left||Infinity)
  for(const [i,r] of w.rovers.entries()){
+  const grid=rovers[i]
   if(r.grade||r.goal)add(r.grade?'grade':'travel',roverSeconds(r,grid),i)
   else if(r.dig){
    const kg=Math.min(ROVER.cap-r.load,w.sites.find(s=>s.id===r.dig)?.m||0)

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {cameras,directions,rasterize} from '../src/projection.mjs'
+import {encodeDepth,decodeDepth,farCode} from '../src/depth.mjs'
 import {measure} from '../tools/texgen/metrics.mjs'
 
 const root=new T.Group()
@@ -38,6 +39,20 @@ assert.deepEqual([...front.color.slice(3*at(158,58),3*at(158,58)+3)],[255,0,0])
 assert.deepEqual([...back.color.slice(3*at(58,58),3*at(58,58)+3)],[0,0,255])
 assert.deepEqual(rasterize(root,views.front,size).depth,front.depth)
 console.log('PASS orthographic axes, margin, linear depth and occluded paint')
+
+// 0 and 1 are both real surfaces. An empty pixel needs its own code.
+// Crossing back from empty to zero wraps the delta to +1.
+const ramp=encodeDepth([0,.5,1,Infinity,0])
+assert.deepEqual([...ramp],[0,32767,32767,1,1])
+assert.deepEqual([...decodeDepth(ramp)],[0,32767,65534,65535,0])
+for(const {depth} of [front,back]){
+ const z=decodeDepth(encodeDepth(depth))
+ for(let i=0;i<z.length;i++){
+  if(depth[i]===Infinity)assert.equal(z[i],farCode+1)
+  else assert.ok(Math.abs(z[i]/farCode-depth[i])<=.5/farCode)
+ }
+}
+console.log('PASS compact reference depth preserves silhouettes and bounds rounding to half a code')
 
 const depth=Buffer.alloc(4*size*size),white=Buffer.alloc(depth.length),color=Buffer.alloc(depth.length)
 for(let i=0;i<front.depth.length;i++){

@@ -25,6 +25,14 @@ Your lander folds down into a workshop. One collector and two rail builders need
 7. Experiment with a roof. Build a 1.5 m column with +Z and extend 0.5 m frames over a machine. A warning lets you proceed at your own risk. A joint above 3.6 kN·m breaks. A wheel can stop at a rail step, loose equipment can slide and an overturned base stops working. Use **Industry** to recover fallen parts within a builder’s reach.
 8. In **Rover → Grade**, set a rectangle and a target elevation in the southern work area. The collector pushes soil north. A loaded bin can help on a hard cut. Check the result before building. A single pass may leave a ridge ahead or low spots behind.
 
+### Early power options
+
+Open **Power plan** with the lightning button. Select **Roll-out PV** and press **Deploy** on starter cell #0. The builder extends one of three cassettes 3 m north. The anchor rail stays open. Generation begins at full extension.
+
+Under **Build → Equipment**, place a **Solar furnace mirror** with clear lines to the Sun and furnace. One imported drive kit is aboard. Its frame costs 12 kg of feed and tracking draws 20 W. A **Heat block** takes 120 kg of feed. Pick a sunny frame next to the equipment you want to keep warm. Extra prints may require additional hauls.
+
+**Priorities & shifts** starts with every circuit set to Normal and Always. Use High to keep a load powered during a shortage or Day only to suspend it at night. **Outlook** estimates consumption, generation and charge through the next sunset with the current layout and schedule.
+
 | Action | Input |
 |---|---|
 | Drive or send collector | WASD, arrows, touch stick in Rover view, click a marker or the southern ground |

@@ -2,6 +2,7 @@
 // frame clock or random seed enters the exposure of an object.
 import {MOON,SOIL,clamp} from './physics.mjs'
 import {ground} from './terrain.mjs'
+import {filmOffset} from './solar.mjs'
 
 export const DESCENT_JETS=[[-6.2,-1.03],[-6.2,1.03],[-.85,-1.03],[-.85,1.03]]
 export const supplySite=[-5.7,4.65]
@@ -25,6 +26,7 @@ const collector=r=>(r.dust??={rear:0,front:0,scoop:0})
 // Bounds are the feet, garage mouth, hopper grate, frame posts and machine base.
 const ship=[-6.88,-1.69,.05,4.95,3.38,1],garage=[-1.64,-2.9,0,1.28,1.55,1.54]
 const hopper=[-3.18,-1.835,.83,.96,.59,.415],plant=[-.46,-.46,0,.92,.92,.74]
+const blanket=[-.4,0,0,.8,3,.2]
 const frame=h=>[-.445,-.445,-h,.89,.89,h]
 const g=MOON.g
 // Highest parabola through a horizontal radius d from any launch angle
@@ -54,7 +56,7 @@ function spray(w,body,x,y,z,dose,v,plume=false){
  expose(a,'ship',ship);expose(a,'garage',garage);expose(a,'hopper',hopper)
  for(const c of w.cells){
   expose(c,'dust',frame(c.h),c.x,c.y,c.z)
-  if(c.k)expose(c,'plantDust',plant,c.x+(c.slide?.x||0),c.y+(c.slide?.y||0),c.z)
+  if(c.k)expose(c,'plantDust',c.k==='film'?blanket:plant,c.x+(c.slide?.x||0),c.y+(c.slide?.y||0)+(c.k==='film'?filmOffset(c):0),c.z)
  }
 }
 
@@ -111,7 +113,7 @@ export function stain(geometry,kind,owner,opt={}){
  const rover=kind==='rover'||kind==='wheel'||kind==='scoop'
  const hull=kind==='ship'||kind==='leg'||kind==='foot'
  const a=owner.dust
- const b=hull?ship:kind==='frame'?frame(owner.h):kind==='plant'?plant:kind==='hopper'?hopper:garage
+ const b=hull?ship:kind==='frame'?frame(owner.h):kind==='plant'?(owner.k==='film'?blanket:plant):kind==='hopper'?hopper:garage
  const q=kind==='frame'?a:kind==='plant'?owner.plantDust:hull?a?.ship:b===garage?a?.garage:a?.hopper
  const t=hull?(opt.intro<3.85?plumeSeconds(opt.intro):a?.landing??plumeSeconds(3.85)):0
  const {rear=0,front=0,scoop=0}=a||{}

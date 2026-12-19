@@ -11,6 +11,9 @@ import {foundation,grade,salvage,retreat,deckTilt,compaction,terrainNodes} from 
 import {pressureNodes,excavate} from '../src/terrain.mjs'
 import {stain} from '../src/deposition.mjs'
 import {compare} from '../validation/compare.mjs'
+import {outlook,restorePower} from '../src/sim.mjs'
+import {rates,configure,START_CARGO,MANIFEST} from '../src/power.mjs'
+import {mirrorBeam} from '../src/solar.mjs'
 await import('./physics.mjs')
 await import('./projection.mjs')
 await import('./timing.mjs')
@@ -420,5 +423,169 @@ function coating(kind,owner,points,options){
  run(w,5)
  ok(JSON.stringify([w.dust,r.dust,machine.dust,machine.plantDust])===film,
     'no new work means neither deposition nor cleaning')
+}
+{
+ const w=init()
+ const before=rates(w)
+ assert.equal(Object.values(MANIFEST).reduce((sum,kg)=>sum+kg),PLANT.lander)
+ assert.deepEqual(w.cargo,START_CARGO)
+ assert.equal(before.gen,10)
+ assert.ok(Math.abs(before.draw-1.083053)<1e-6)
+ assert.equal(request(w,0,0,1,'film'),'')
+ run(w,22)
+ ok(w.jobs[0].phase==='lock'&&w.jobs[0].q>4&&!w.jobs[0].fixed&&w.gen===10&&w.cargo.film===2,
+    'first roll travels from the hold and produces no power while opening')
+ resume(w,20)
+ const film=rates(w).film,light=w.sun
+ ok(film>.042&&film<.044&&route(w,0)&&w.gen>10&&w.feed===0,'starter roll works without feed and leaves the rail open')
+ assert.equal(balance(w).mass+ROVER.mass,PLANT.lander)
+ const c=w.cells[0]
+ c.plantDust=Array(8).fill(Math.log(2))
+ assert.ok(Math.abs(rates(w).film-film/2)<1e-10)
+ assert.equal(remove(w,0),'')
+ assert.equal(w.cargo.film,3)
+ build(w,0,0,1,'film')
+ ok(Math.abs(rates(w,light).film-film/2)<1e-10,'packing and redeploying does not remove deposited dust')
+ const tau=c.plantDust.slice()
+ w.order={left:2,type:'film'}
+ run(w,3)
+ ok(c.plantDust.some((v,i)=>v>tau[i])&&rates(w,light).film<film/2,'supply plume deposits real optical depth on the extended sheet')
+ const old=init()
+ run(old,10);delete old.cargo;delete old.policy;delete old.tracking
+ restorePower(old)
+ ok(!old.span&&old.cargo.film===3&&!Object.keys(old.policy).length,'single-clock save gets stowed cargo without extra generation')
+}
+{
+ const w=init();w.feed=500
+ const a=build(w,0),b=build(w,a,3)
+ build(w,b,0,1,'mirror')
+ assert.equal(quote(w,a,0,1,'mirror').err,'cargo')
+ run(w,noon-w.t)
+ const c=cell(w,b),sun=mirrorBeam(w,c)
+ assert.equal(request(w,a,0),'')
+ const r=rates(w)
+ ok(sun.kw>3&&Math.abs(r.direct-sun.kw*.6)<1e-12&&Math.abs(r.draw-(1.06+.02+8-r.direct))<1e-10&&r.print===8,
+    'tracking draws bus power and direct heat offsets only the electrical fraction of sintering')
+ const dark=rates(w,P.sky(0,Math.PI))
+ assert.equal(dark.received,0);assert.equal(dark.print,8);assert.equal(dark.direct,0)
+ configure(w,'cell'+b,1,'off')
+ assert.equal(rates(w).direct,0)
+ configure(w,'cell'+b,1,'all')
+ const limited=structuredClone(w)
+ limited.store=0
+ frame(limited,0,1,1,'hotel')
+ configure(limited,'cell'+b,0,'all')
+ configure(limited,'furnace',2,'all')
+ const shed=rates(limited)
+ ok(!shed.received&&shed.print===8,'a shed tracker leaves the full electric request on a high priority furnace')
+ run(w,20.1);resume(w,6000)
+ assert.equal(w.jobs.length,0)
+ assert.equal(remove(w,b),'')
+ assert.equal(w.cargo.mirror,1)
+ w.free=true;w.credits=100
+ for(const k of ['film','mirror']){
+  const before=w.cargo[k]
+  assert.equal(order(w,k),'');run(w,PLANT.flight-1)
+  assert.equal(w.cargo[k],before);run(w,1);assert.equal(w.cargo[k],before+1)
+ }
+ ok(true,'mirror recovery and additional Earth rolls and drive kits take the supply route')
+}
+{
+ const w=init();w.feed=200
+ const a=build(w,0)
+ build(w,a,0,1,'block')
+ assert.equal(w.feed,50)
+ run(w,noon-w.t)
+ const hot=cell(w,a).kelvin
+ assert.ok(hot>330)
+ run(w,1220000-w.t)
+ const r=rates(w)
+ ok(!w.sun.vis&&r.saved>0&&cell(w,a).kelvin<hot&&r.draw<1.06+2*P.heater(w.temp)/1000,
+    'sintered block heats in sunlight and cools while displacing heater demand at night')
+ const copy=structuredClone(w),f=outlook(w)
+ assert.deepEqual(w,copy)
+ assert.ok(f.seconds>P.MOON.synodic/2&&f.used<f.generation&&f.store===w.cap)
+ run(w,120.3);resume(w,1234.7)
+ ok(true,'night forecast crosses dawn without changing the live world, stored heat survives a partial sample')
+}
+{
+ const w=init();w.raw=200;w.feed=100;w.store=0
+ const a=frame(w,1,0,1,'ai'),b=frame(w,0,1,1,'ai')
+ assert.equal(request(w,0,3),'')
+ const allocation=()=>Object.fromEntries(rates(w).loads.map(l=>[l.id,l.fraction]))
+ const equal=allocation()
+ assert.ok(equal.furnace<1&&equal.furnace===equal.sieve&&equal.sieve===equal['cell'+a.id])
+ configure(w,'furnace',2,'day')
+ configure(w,'cell'+a.id,0,'all')
+ const ranked=allocation()
+ ok(ranked.furnace===1&&ranked.sieve>0&&ranked.sieve<1&&ranked['cell'+b.id]===ranked.sieve&&ranked['cell'+a.id]===0,
+    'high rank runs in full, peers share the remainder, low rank stops first')
+ run(w,10)
+ assert.ok(Math.abs(w.jobs[0].p-10/5625)<1e-10)
+ configure(w,'sieve',2,'night')
+ const left=w.raw
+ run(w,100)
+ assert.equal(w.raw,left)
+ resume(w,75.5)
+ assert.equal(rates(w,P.sky(0,Math.PI)).print,0)
+ assert.equal(rates(w,P.sky(0,Math.PI)).sieve,1.5)
+ ok(true,'a scheduled stop suspends the process itself and survives a reload')
+}
+{
+ const w=init()
+ target(w,0);run(w,.2);configure(w,'rover0',1,'off')
+ const x=w.rovers[0].x
+ let intervals=0
+ advanceTicks(w,120*30,undefined,()=>{intervals++})
+ assert.ok(intervals<10&&w.rovers[0].x===x)
+ configure(w,'rover0',1,'all')
+ run(w,20)
+ ok(w.rovers[0].load===200&&!w.rovers[0].stalled,'off-shift time is excluded from stall detection')
+}
+{
+ const w=init()
+ run(w,1184020)
+ assert.ok(w.sun.vis>0)
+ w.feed=60;request(w,0);configure(w,'furnace',1,'day')
+ advanceTicks(w,60*30,undefined,()=>!w.sun.vis)
+ const p=w.jobs[0].p
+ assert.ok(p>0&&p<1)
+ resume(w,3600)
+ assert.equal(w.jobs[0].p,p)
+ advanceTicks(w,15*86400*30,undefined,()=>w.sun.vis>0)
+ run(w,10)
+ ok(w.jobs[0].p>p,'sunset holds a part on the furnace bed until dawn')
+}
+{
+ const w=init();w.free=true;w.assembly=true;w.feed=60
+ frame(w,1,0,1,'belt');frame(w,0,1,1,'coil')
+ const fab=frame(w,0,-1,1,'fab')
+ configure(w,'cell'+fab.id,1,'off');run(w,60)
+ assert.equal(w.feed,60);assert.equal(w.progress,0)
+ configure(w,'cell'+fab.id,1,'all');run(w,60)
+ ok(w.feed===0&&Math.abs(w.progress-60*3500/48e6)<1e-10,'assembly waits for every scheduled machine and reserves feed only on start')
+}
+{
+ const w=init()
+ w.t=298680;w.sun=P.sky(w.t);w.temp=340;w.store=0;w.raw=200
+ w.cells[0].k='film'
+ for(let x=1;x<=2;x++){frame(w,x,0,1,'film');frame(w,x,-1,1,'ai')}
+ target(w,0);configure(w,'rover0',0,'all')
+ const bulk=structuredClone(w)
+ run(bulk,10)
+ for(let i=0;i<300;i++)step(w)
+ assert.deepEqual(bulk,w)
+ ok(true,'returning solar power restarts a shed drive identically at all speeds')
+}
+{
+ const w=init()
+ w.feed=60;w.raw=200;request(w,0)
+ const previous=structuredClone(w),forecast=outlook(w)
+ assert.deepEqual(w,previous)
+ // No other generators. Projection includes 45 MJ sintering and 6 MJ sieving.
+ const idle=outlook(init())
+ assert.ok(Math.abs(forecast.generation-10*forecast.seconds/3600)<1e-7)
+ ok(Math.abs(forecast.used-idle.used-51/3.6)<.01&&forecast.store===20,
+    'forecast stops charging finite work at completion, clips storage and leaves ongoing work untouched')
 }
 console.log(n+' checks complete')

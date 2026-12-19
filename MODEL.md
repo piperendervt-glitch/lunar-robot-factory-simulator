@@ -1,6 +1,6 @@
 # World model, rules and evidence
 
-Version 0.10 is built world first. `src/physics.mjs` is a small simulation of the place: where the Sun and Earth are, how warm the ground is, how a wheel grips regolith, what a footing or a joint carries, what it costs in energy to sinter, degas or launch a kilogram. It knows nothing about scores or unlocks. `src/sim.mjs` is the game: it owns the robots, the factory and the tutorial, and wherever it can it asks the world layer instead of using a tuned timer or a unit count. `src/view.mjs` only draws the result.
+Version 0.10 is built world first. `src/physics.mjs` is a small simulation of the place: where the Sun and Earth are, how warm the ground is, how a wheel grips regolith, what a footing or a joint carries, what it costs in energy to sinter, degas or launch a kilogram. It knows nothing about scores or unlocks. `src/sim.mjs` is the game: it owns the robots, the factory and the tutorial, and wherever it can it asks the world layer instead of using a tuned timer or a unit count. `src/solar.mjs` traces light in deck coordinates. `src/power.mjs` builds the electrical loads and the thermal links. `src/view.mjs` draws the result.
 
 The world layer uses SI units. Every expected number in `tests/physics.mjs` is worked out by hand in a comment next to the check.
 
@@ -28,7 +28,7 @@ The HUD quotes the selected job at rated power before commitment. During work it
 
 * The time coordinate is reconstructed from integer tick counts. Wheel dynamics, excavation, grading, the hoist, carriage, arms, sliding, free fall, overturning and final cargo approach run at 1/30 s. A stationary structure keeps its last equilibrium until loads, contacts or terrain change. Automatic collectors use the same routes, slip, power and soil edits at all speeds. They stop for a new instruction if no site is reachable or if the distance to their goal fails to decrease by 0.1 m in twice the grading stall window. This also detects circling. **Industry** can retry.
 * At rest the model samples the environment on intervals up to 60 s, shortened to at most 1 s at a partially visible solar disc. It bisects a horizon crossing to the first tick on the other side. The Sun itself is evaluated at the exact display time. For slab rate f(T,t) from radiative balance, predict T at the middle of a sample using its initial rate, then use the midpoint rate as a constant slope. Generation, heater and radiator power use that same midpoint. This is a numerical approximation to changing illumination and nonlinear heat loss.
-* Within this representation integration is piecewise exact. In Δt seconds a load of k kW gets 1,000 k × grid fraction × Δt joules. Storage changes by (generation − delivered load) × Δt / 3,600 kWh, clipped to capacity. The solver splits at the last fully powered tick and uses the remaining charge on the next tick. Other boundaries include material thresholds, work completion, launch, assembly, and the start of final approach. Completion is quantized to one tick. A partial frame evaluates from the saved interval origin. It cannot round work up early, alter sampling times or change the order of operations.
+* Within this representation integration is piecewise exact. In Δt seconds a load of k kW gets 1,000 k × its circuit fraction × Δt joules. Storage changes by (generation − delivered load) × Δt / 3,600 kWh, clipped to capacity. The solver splits at the last fully powered tick and uses the remaining charge on the next tick. Other boundaries include material thresholds, work completion, launch, assembly, and the start of final approach. Completion is quantized to one tick. A partial frame evaluates from the saved interval origin. It cannot round work up early, alter sampling times or change the order of operations.
 * A frame has a wall-time budget for acceleration. When that expires the HUD reports the achieved rate and drops the unfulfilled acceleration request. No motion ticks are skipped. Enabled alerts restore 1× at the event boundary and discard the rest of the request. Settings cover process completions, arrival, dawn, dusk, the onset of power throttling, a worsening tip or slide warning, joint breakage, overturning, and stuck rovers or carriages. A warned job reports tilt growth once it exceeds its starting angle by 1 µrad. Automatic pickups and unloading do not prompt for manual action.
 * `tests/clock.mjs` compares whole states after one-tick calls, bulk calls and JSON reloads at irregular boundaries. A 5,625 s run with a sieve and furnace needs 96 intervals instead of 168,750 calls and has identical state. Against an independent 30 Hz Euler heat and battery calculation the absolute differences were 9.48 × 10⁻⁶ K and 1.02 × 10⁻⁹ kWh. `node tests/clock.mjs --cycle` also computes all 76,543,290 Euler ticks of a solar day. The maximum difference sampled every minute and at the end was 2.31 × 10⁻⁵ K, below the 10⁻⁴ K test tolerance. These are numerical comparisons within the model.
 
@@ -42,7 +42,7 @@ The HUD quotes the selected job at rated power before commitment. During work it
 | Ground temperature | One slab in radiative balance: absorbs 88 % of the beam, emits with ε = 0.95, gains 2 W/m² from below. Reaches about 385 K at noon and falls to about 100 K before dawn. | Albedo 0.12. Slab heat capacity 1.9 × 10⁵ J/m²K, fitted so the pre-dawn value matches the roughly 95 to 100 K measured by LRO Diviner near the equator. | No depth profile, no slope or shadow effect on temperature. |
 | Radiators | The white inside faces of the two cargo doors share the heat load of assembly, computing and habitation. A level installation rejects about 9.37 kW at local noon and 13.96 kW at midnight. | Drawn geometry, 330 K, long-wave emissivity 0.9 and solar absorptance 0.1. | Isothermal inner skin. The furnace and lander have separate loops. |
 | Heaters | Each frame keeps 293 K inside 5 m² of multilayer insulation with effective emissivity 0.03, about 63 W per frame at night. | Assumed insulation. | |
-| Power | Lander fission unit 10 kWe. Added fission unit 10 kWe and 1500 kg. Two-axis tracking array 6 m² at 30 %: 2.45 kW whenever the disc is up, zero at night. Battery module 32 kWh, lander 20 kWh. Loads are only what is running. When storage is empty every load is throttled by the same fraction. | Kilopower-class mass and output. 200 Wh/kg cells. | No conversion or cable losses, no dust on arrays, no battery temperature limits. |
+| Power | Lander fission unit 10 kWe. Added fission unit 10 kWe and 1500 kg. Two-axis tracking array 6 m² at 30 %: 2.45 kW whenever the disc is up, zero at night. Battery module 32 kWh, lander 20 kWh. Loads are only what is running. By default a flat battery throttles every load by the same fraction. See the dispatch rules below. | Kilopower-class mass and output. 200 Wh/kg cells. | No cable losses or battery temperature limits. Only roll-out PV responds to dust. |
 | Wheel on regolith | Bekker sinkage, Janosi-Hanamoto thrust from slip, compaction resistance, weight along the grade, 500 W drive limit. A 380 kg loaded rover sinks 17 mm, needs about 15 % slip on level ground and stalls near 15° of slope. | LRV design soil: n = 1, kc = 1.4 kN/m², kφ = 820 kN/m³, c = 170 Pa, φ = 35°, K = 1.8 cm (Lunar Sourcebook, ch. 9). Rover 180 kg, six rigid wheels 0.32 m × 0.144 m. | All wheels share the load equally. No grousers, lateral slip, tipping or rover-to-rover contact. Slope is sampled at one point. |
 | Excavation | A 0.6 m scoop cutting 0.15 m deep at 0.15 m/s moves 20 kg/s of 1500 kg/m³ soil. A full bin takes 9.9 s with sufficient traction. Mining removes material and grading redistributes it on one saved height field. | The same soil constants give 119 N cutting force. | See the ground model below for the scoop footprint and limits. |
 | Footings | Each loaded pad or integral sole is a compression-only Bekker spring. The rigid deck and lattice settle together. The support polygon governs overturning. | Forward and aft radii 0.254 and 0.29 m from the shoe geometry. Frame radius 0.085 m. Lander 4200 kg. | One sample per sole. Ground reactions are vertical. |
@@ -64,13 +64,93 @@ The HUD quotes the selected job at rated power before commitment. During work it
 | Supply flights | Three days from Earth, including descent. | Price and payload. The last 5 s are a constant 1.04 m/s² descent. |
 | Score | 50 per robot built, plus one point per kWh delivered to Earth. | The 50. |
 | Credits | 0.55 Cr per delivered kWh, 1.7 Cr per kWh of compute, 3.5 Cr/s per habitat, 0.24 Cr/s data contract. | All prices. |
-| Tutorial | | Three machine types are locked until the first robot is built. |
+| Tutorial | | The three assembly stages, film, mirror and heat store are available before the first rover. Other modules and supply orders unlock afterward. |
 
 The scripted parts are the landing film, the last seconds of a cargo flight, the tutorial lock and the prices.
 
+## Early power equipment
+
+### Touchdown manifest
+
+This is one possible design allocation within the existing landing mass. Entries marked assumed are engineering allowances. No structural mass model or flight qualification follows from the sum. Propellant spent before touchdown is excluded.
+
+| Item | kg | Basis |
+|---|---:|---|
+| Fission power unit | 1500 | Same mass as the 10 kWe add-on |
+| Battery | 100 | 20 kWh at the existing 200 Wh/kg |
+| Collector | 180 | ROVER.mass |
+| Two builders | 120 | 2 × 60 kg |
+| Starter frame | 30 | 14 + 16 × 1 |
+| Precision core | 60 | One, assumed |
+| Three PV cassettes | 36 | 3 × 12 kg including booms |
+| Mirror kit | 9 | One membrane, tensioner, mast and drive |
+| Hull and legs | 550 | Assumed |
+| Propulsion, tanks and residuals | 360 | Assumed |
+| Opening doors and plumbing | 210 | Assumed |
+| Furnace and optical receiver | 350 | Assumed |
+| Hopper and sieve | 160 | Assumed |
+| Rails, hoist and traverser | 145 | Assumed |
+| Wiring, controls and cooling | 160 | Assumed |
+| Imported workshop and rover parts | 230 | Assumed first set of non-printed parts, 16 + 41 + 50 + 120 kg plus 3 kg packing |
+| **Total** | **4200** | **PLANT.lander, no remaining margin** |
+
+The budget is checked in `tests/run.mjs`. The precision parts for older machines are still abstracted by their existing recipes, core stock and prices. Feed, containers and older imported spares do not all move the hull centre of mass as inventory changes. New mirror and PV kits are reserved once on dispatch. Detaching and returning a kit restores the imported stock separately from printed feed. The original reclamation command abstracts disassembly and transfer. Dust remains on the returned sheet. As with other orders, a replacement comes from Earth in 259,200 s. One roll costs 25 Cr and one mirror kit 35 Cr, both assumed.
+
+### Film data and mounting
+
+The following references identify the engineering inputs used offline. The original sheets were not included with the repository and were not fetched or independently checked during this change. Numbers for the lunar installation are design assumptions.
+
+* **PV.** United Solar Ovonic, UNI-SOLAR *PowerBond PVL-136 photovoltaic laminate* product data, mechanical dimensions, weight and STC rating. Use 5.486 × 0.394 m, 7.7 kg and 136 W at 1,000 W/m². Dividing by gross area gives 3.5624 kg/m² and 6.292% module efficiency. The proposed 0.8 × 3 m cut uses these gross values, plus 3 kg for reel, leads, hooks and paired edge booms, rounded up with packing to 12 kg. Adapting a terrestrial laminate to this format, repeated winding, vacuum, temperature and AM0 illumination is unverified.
+* **Mirror.** DuPont *Kapton HN Polyimide Film* data sheet, nominal 100HN gauge rounded to 25 µm and density 1.42 g/cm³. Assume a 100 nm aluminium coating at 2.70 g/cm³ (CRC Handbook of Chemistry and Physics, elemental aluminium). The combined areal density is 25 × 10⁻⁶ × 1420 + 10⁻⁷ × 2700 = 0.03577 kg/m². Use the 0.88 front reflectivity of the conventional NASA reference solar sail optical model described in Heaton and Artusio-Glimpse, *An Update to the NASA Reference Solar Sail Thrust Model* (2015). This is a proxy for aluminised film. The 4 m² skin weighs 0.14308 kg. Allow 8 kg for the drive and support hardware, rounded up with packing to 9 kg. The player also sinters 12 kg of local frame at the unchanged 1.5 MJ/kg. One drive kit is included so the first mirror can be built before earning credits.
+
+The builder picks up a roll at the transfer bed without a print. It travels to the anchor, seats the cassette in 4 s and supplies the extension drive through its existing 0.3 kW circuit. Edge booms pull the end bar north at an assumed 0.25 m/s for 12 powered seconds. The sheet is connected at full extension. Its lower edge is 0.54 m north of the cell centre (1.34 m on the starter to clear the traverser), 0.20 m above the rail plane. It leaves the anchor rail accessible. The construction check excludes overlapping deployed sheets and obstructing volumes. General arm and wing collisions remain approximate.
+
+For the fixed sheet, multiply 1361 W/m² by area, efficiency, visible disc fraction, positive Sun/deck-normal cosine, unshaded fraction and mean exp(−τ) over eight deposition receivers. The original tracking wing still uses `panel()`. The new kit adds zero output while packed or in transit. There is no cleaning during storage.
+
+### Direct solar sintering
+
+The builder installs a folding 2 × 2 m concentrator with its axis 1.94 m above the rail. The imported two-axis servo requests an assumed 20 W whenever the disc is up and the player permits operation. In deck coordinates bisect the unit directions to the Sun and to the open receiver at (−2.7, 0, 2.45) m. Assume slight facet curvature or individual canting to bring all nine subapertures to that receiver. Use the centre normal for projected area. A perfectly flat sheet could not form this focus.
+
+For each of nine equal-area samples trace both the incident ray and the segment to the receiver. The clear fraction counts only pairs of open paths. Use opaque bounding boxes for frames, hull, open doors, furnace and equipment, including three tapered sections for each half of the nose. Tracked faces use oriented rectangles. The fixed sheet uses 2 × 6 incident samples and the heat store 2 × 2. Moving arms, rovers, loose debris and terrain beyond the horizon mask are omitted. This is a geometric estimate, with no scattering or spot-size calculation. The gold lines are a diagram of the paths in vacuum.
+
+Incident receiver watts are 1361 × visible disc × 4 × cosine × 0.88 × clear fraction. Fractional tracking power gives the same fraction of on-target time. Assume 60% of incident watts displace electrical input after optical and coupling losses. Subtract up to 8 kW from the furnace's request. Only delivered electric power plus useful sunlight advances the original joule target, at most 8 kW combined. If the tracker is shed, recalculate the electrical request by bisection (36 iterations, below 0.2 µW). A scheduled stop holds the job. Light arriving when idle or in excess of the work rate is lost through the separate furnace thermal path. Neither that loss nor overheating is simulated as damage. The player can stop tracking.
+
+### Sintered heat store
+
+The builder delivers a 120 kg sintered block with integral feet and insulated sides. The player chooses an empty cell. Use the existing sintering heat capacity of 900 J/(kg K), giving 108 kJ/K. Assume it has cooled to 293 K before connection. The model omits the time needed to cool a new part and gives no credit for furnace waste heat. Through a 0.20 m square aperture the same regolith absorptance and emissivity as `heat` give
+
+```text
+dT/dt = [0.04 (0.88 I − 0.95 σ T⁴) − Σ Q] / 108000
+Q = 0.95 σ × 0.04 × F × (T⁴ − Ts⁴) + G (T − Ts)
+```
+
+I is the projected, unshaded beam. There is no subsurface heat input. Model each non-store frame within 3 m as a thermal shield at the ground temperature Ts. F is zero when a centre ray from the side at rail height + 0.23 m is obstructed and otherwise min(1, 1/(π d²)), with d the mounting-point separation in metres. This represents a 1 m² receiver and a 0.04 m² side port per link. G = 0.08 W/K only to a coplanar neighbour one joint away. These dimensions, cutoff, insulation and conductance are assumptions. The outer shield can warm even if the store is below the indoor setpoint. Half the net heat reaching the shield offsets its heater loss, capped at that frame's demand. A colder store can increase demand. The other half is assumed lost outward. The block always debits the full signed transfer. The shield is a fixed-temperature approximation and does not feed back into global ground temperature. No active valve or automatic dispatch is assumed.
+
+The midpoint predictor evaluates each block and saves its origin and K/s slope on the same intervals as the slab. Only connected stores participate. A fallen block has no working thermal link.
+
+### Dispatch and outlook
+
+The player sets high, normal or low priority and always, daylight, night or off on each powered circuit. Daylight means any visible part of the disc. Passive collectors and storage have no switchable load. The original defaults are normal priority, always on. Supply is generation plus the charge available this tick. Give each tier its full request before the next one. Within a partially supplied tier, use a common fraction. The HUD's grid fraction is total delivered power divided by total requested power. Dispatch affects process work, revenue, builders and rovers. Stopped drives brake and exclude rest time from the stall timer. The 1 kW base powers the cooling pump. The three stages of each assembly line have individual settings and are paired in cell order. A disabled stage holds the line. Partial power limits useful production to the slowest stage and pump. Surplus input to faster stages is dissipated. Battery depletion, sunrise and sunset split the same saved 30 Hz timeline. Existing version 11 worlds start with the kits stowed and discard only their old partial rate sample on migration.
+
+The outlook runs the thermal and electrical solver on a private copy through the next disappearance of the upper solar limb, crossing dawn first at night. Use 1,800 s weather samples, 30 s during partial visibility and exact work, battery and horizon boundaries. Assume parked vehicles, present geometry and dust, and finish already committed furnace, sieve, extraction, launch and assembly work with available feed. Ignore future installations, new loads and arrivals. Show total available generation, delivered consumption, unmet demand and capacity-limited final charge. Curtailment at a full battery explains why generation minus consumption can exceed the change in storage.
+
+### First-cycle comparison
+
+After one tick, deploy one roll on #0 and wait for the builder to return. Make two manual 200 kg hauls and wait for the sieve to empty. Build 0.50 m frames from #0 to +X and −Y in that order, then install a mirror on +X and a heat block on −Y. Wait for each return. The three installations are ready at 41,154.17 s. The inputs cost 2 × 22 + 12 + 120 = 176 kg of the 200 kg feed. The estimates below use instantaneous rates at default settings, with the collector parked.
+
+The control uses the previous equations at the same frame count and temperature. Its supply is 10 kW. Idle load is 1.06 kW plus one `heater(Ts)` per frame. The active comparison adds 8 kW of sintering and 1.5 kW of sieving to the same geometry in each case. It probes demand at each instant without adding work to the elapsed simulation or claiming feed was available at touchdown. Unused surplus is curtailed. Storage was full at 20 kWh at these sample times.
+
+| Elapsed seconds | Old idle kW | New idle kW | New generation kW | Old active net kW | New active net kW |
+|---|---:|---:|---:|---:|---:|
+| 1/30 | 1.0831 | 1.0831 | 10.0000 | −0.5831 | −0.5831 |
+| 43,200 | 1.1087 | 1.1272 | 10.0641 | −0.6087 | −0.3650 |
+| 552,806.67 (local noon) | 1.0600 | 1.0800 | 10.2055 | −0.5600 | +1.4694 |
+| 1,220,000 (about ten hours after dusk) | 1.1980 | 1.1942 | 10.0000 | −0.6980 | −0.6942 |
+| 1,828,528.17 (local midnight) | 1.2427 | 1.2394 | 10.0000 | −0.7427 | −0.7394 |
+
 ## Cargo doors and thermal budget
 
-The lander brings the lined doors, manifolds, hinged plumbing, ribbed nose halves, powered slides and folding supports from Earth within the assumed 4200 kg. Its controller deploys them using the existing 10 kWe bus and 20 kWh battery. Deployment precedes the playable clock and has no separate energy debit. Assume the circulating pump and controls fit within the existing 1 kW base load. Flexible connections at the pivots and a coolant path through each serviced joint are assumed. Neither their pressure losses nor a separate mass breakdown is modeled.
+The lander brings the lined doors, manifolds, hinged plumbing, ribbed nose halves, powered slides and folding supports from Earth within the assumed 4200 kg. Its controller deploys them using the existing 10 kWe bus and 20 kWh battery. Deployment precedes the playable clock and has no separate energy debit. Assume the circulating pump and controls fit within the existing 1 kW base load. Flexible connections at the pivots and a coolant path through each serviced joint are assumed. Pressure loss is omitted. The touchdown budget above includes both doors.
 
 Opening only 90° would point the inner lips down. After the 5.57 m aft translation, two pairs of folding links carry each hinge out to |Y| = 2.65 m. A 0.21 m stub clears the guide. Each pair of 1.37 m links folds along the barrel and spans 2.384 m when deployed. At angle θ beyond 180°, the posts rise by 1.48(1 + cos θ) m for rim clearance. The mechanical stop at 225° puts the full semicircle's mouth 45° above the local deck. These are design dimensions. Once deployed the assembly follows the settled deck, including roll and pitch, with no Sun tracking.
 
@@ -116,7 +196,7 @@ Tone mapping, bloom, lens falloff, the brightness of indicator lamps and the HUD
 * The bucket and blade use actual kilograms dug or displaced. The 1.5 m/s envelope rounds up the launch speed of the visible grains. Unloading splits the dose between the powered roller and the grate using the launch and arrival speeds for the mean 1.88 s flight. These mechanisms use the existing rover and plant drives. Dust is an optical proxy within the handled mass. The inventory is charged once.
 * For these sources the greatest possible height at horizontal distance d for launch speed v is H = v²/(2g) − gd²/(2v²). For a receiver at relative height h, multiply the dose by clamp((H − h)/(v²/(2g)), 0, 1)/(1 + d² + h²). The 1 m reference distance is one lattice cell. Each base component uses eight corner samples around its low surfaces, including separate garage and hopper openings. Trilinear interpolation tapers to zero one sample spacing above the top layer. The history stays on a component as it slides, falls or is recovered.
 
-The nominal coefficient 0.001 per kilogram gives τ = 0.2 for one 200 kg bin before distance and capture weights. These coefficients and the vertex profiles are uncalibrated. Overlapping patches give coverage 1 − exp(−τ). This mixes the final paint toward linear regolith RGB (0.14, 0.134, 0.126) and unit roughness, reducing metallic response and emission. There is no grain-by-grain occlusion, rebound, charging, erosion or thermal feedback.
+The roll uses its own 0.8 × 3 m receiver box from cassette to end bar. The nominal coefficient 0.001 per kilogram gives τ = 0.2 for one 200 kg bin before distance and capture weights. These coefficients and the vertex profiles are uncalibrated. Overlapping patches give coverage 1 − exp(−τ). This mixes the final paint toward linear regolith RGB (0.14, 0.134, 0.126) and unit roughness, reducing metallic response and emission. There is no grain-by-grain occlusion, rebound, charging, erosion or thermal feedback.
 
 ### Visibility and optional surface images
 
@@ -125,6 +205,8 @@ The nominal coefficient 0.001 per kilogram gives τ = 0.2 for one 200 kg bin bef
 `build.mjs` bakes the six reference assemblies at 1024² for the lander and 384² for the other models. The renderer blends closed and deployed visibility during opening. Other shapes, including nonstandard frame heights, use 24 directions at 192² on first construction and reuse the result. Light mode uses the same attributes. This approximates local obstruction in fixed poses and omits changes in nearby structures or moving joints between poses.
 
 The [texture workflow](tools/texgen/README.md) exports five orthographic views per assembly with calibrated depth, shaded clay and unlit colour. The optional JPEGs use the same cameras. Each mesh carries the reference position and normal of each vertex through articulation. Depth rejection with a tolerance of 1.5 pixels along the face normal prevents a foreground part from painting the part behind it. Blend valid views with weights max(0, n·d)⁴. A closed-shell image takes priority where both lander references see the same surface. Unseen surfaces retain vertex colour. Apply dust and lighting afterward. The exporter, shape checks and game run locally.
+
+At build time rasterize every available camera at 1024 × 1024. Round normalized reference depth to 0…65,534, using 65,535 for background. Adjacent samples are differenced modulo 65,536 and gzip-compressed. The quantisation error is at most 1/131,068 of the calibrated depth range. The browser decodes these streams and the original JPEGs concurrently before the first normal render. Cameras of the same layout share shader code. Only calibration uniforms differ. If image decoding or gzip decompression fails, the assembly keeps its vertex colours. These changes preserve the projection resolution and the depth test tolerance. The 30 depth layers occupy 60 MiB uncompressed.
 
 ## Traceability
 
@@ -138,6 +220,8 @@ Related research on electrical connections in robotic lattice assembly is availa
 
 - 降下演出の後は時計を一本に統一し、1×では現実の1秒で世界のすべてが1秒進みます。1 mのフレームの焼結は45 MJ ÷ 8 kWで1時間33分45秒、最初の回収車の組立は48 MJ ÷ 3.5 kWで約3時間48分34秒、補給便は3日です。
 - 早送りは最大10,000×です。運動中は30 Hzを保ち、処理が追いつかないときは実効倍率を表示します。静止中は最大60秒の区間ごとに熱収支と電力を中点で評価し、蓄電切れや工程終了などの境界で区切ります。区間の開始値を保存するので、途中で倍率を変えたり再開したりしても同じ時刻の結果は一致します。保存版は11で、旧版を読み込みません。
+- 着陸直後から右上の稲妻ボタンで電力計画を開けます。薄膜は在庫3組で、初期セルにも結合機で展開できます。別のセルには集光鏡（船内1組と焼結材12 kg）と蓄熱ブロック（焼結材120 kg）を設置できます。薄膜と鏡は使い切った後、自由建設で地球に発注できます。
+- 電力の優先順位は高・標準・低、時間割は終日・昼のみ・夜のみ・停止です。既定は全回路が標準・終日です。日没予測は車両を待機させて今の設備と投入済みの工程を計算します。配置や作業を勝手に変えません。
 - 太陽は静かの基地の緯度経度で29.53日周期。朝の高度12°から始まり約13.70日後に日没です。夜は約14.92日続き、太陽光パネルは発電しません。
 - 地表は正午約386 K、夜明け前約100 K。左右の貨物扉の内側31.90 m²を放熱に使います。水平な基地の放熱能力は正午約9.37 kW、真夜中約13.96 kWです。組立1組なら正午も全出力、計12 kWの計算機なら正午は約78 %までです。電力不足による制限は別に掛かります。朝の高度12°では機首が直射の投影面積の約76 %を遮ります。
 - 噴射、車輪の滑り、掘削、整地、荷下ろしによる付着量を機体や部品ごとに保存します。付着量は自然に減りません。遮蔽は周囲光と地球照、下半球の可視率は地面の照り返しに使い、太陽の影はその時刻に描きます。正投影画像の作成・検査・取り込みは [tools/texgen の手順](tools/texgen/README.md) にまとめています。
@@ -175,7 +259,7 @@ The fixed sole centres are at (±0.445, ±0.445, −h) m relative to each frame 
 
 For a bottom point at world (X,Y,Z), compression is δ = max(0, ground(X,Y) − Z). Upward reaction is kδ, where k is Bekker footing stiffness times the wheel reloading factor below. With deck normal n, a = nₓ/n_z and b = nᵧ/n_z, a point of local height H has Z = H/n_z − sink − aX − bY. Solve for sink, a and b by matching the weight and its two first moments. The solver rechecks unloaded as well as loaded points. When two diagonally opposed contacts temporarily remain, a small diagonal term (10⁻⁴ of summed stiffness in metre coordinates) conditions the numerical search direction only. The physical reaction always uses the actual compression. The numerical limits are 40 spring iterations and 15 updates to the horizontal positions of feet and centres of mass. No independent leveling or angular smoothing follows the solve.
 
-The 4200 kg lander is concentrated at (−4.14, 0, 1.61) m using the existing longitudinal centre and hull axis. Frame mass is at mid-height. A seated module is represented 0.37 m above its base, half the nominal headroom. The active 60 kg carriage and its payload follow the current rail segment. For moments we concentrate them over the carriage at shoulder height and 0.62 m above the rail respectively. This omits the arm's lateral reach and the moving masses inside the lander. The printed and imported portions of a module travel as its installed mass. The existing inventory charges the print mass and specified cores.
+The remaining hull and stowed cargo are concentrated at (−4.14, 0, 1.61) m using the existing longitudinal centre and hull axis. Start with the 4200 kg touchdown manifest above and subtract the deployed rover, starter frame, active or lost carriages and removed kits. Count newly arrived kits in the hold. Frame mass is at mid-height. A seated module is represented 0.37 m above its base, half the nominal headroom. The extended roll uses its sheet centre at a height of 0.20 m. The active 60 kg carriage and its payload follow the current rail segment. For moments we concentrate them over the carriage at shoulder height and 0.62 m above the rail respectively. This omits the arm's lateral reach and the moving masses inside the lander. The printed and imported portions of a module travel as its installed mass. The existing inventory charges the print mass and specified cores.
 
 ### Rail crossing
 

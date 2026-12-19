@@ -14,6 +14,8 @@ import {pack,scoopAt,boomAt} from './assemblies.mjs'
 import {surfaces} from './surface.mjs'
 import {stain,DESCENT_JETS,trailingAxle,onGarageFloor} from './deposition.mjs'
 import {EARTH_DIR,SUN_RADIUS,SOIL,MOON,RAIL} from './physics.mjs'
+import {RECEIVER,mirrorBeam,filmOffset} from './solar.mjs'
+import {unroll} from './power.mjs'
 const pi=Math.PI,V=(...p)=>new T.Vector3(...p),smooth=x=>clamp(x)**2*(3-2*clamp(x))
 const loc=(o,x=0,y=0,z=0)=>{o.position.set(x,y,z);return o}
 const tipRotation=({nx,ny,angle})=>new T.Quaternion().setFromAxisAngle(V(-ny,nx,0),angle)
@@ -38,6 +40,39 @@ function glowTexture(){
  const q=c.getContext('2d'),g=q.createRadialGradient(32,32,0,32,32,32)
  g.addColorStop(0,'#fff');g.addColorStop(.16,'#ffffff77');g.addColorStop(.45,'#ffffff19');g.addColorStop(1,'#ffffff00')
  q.fillStyle=g;q.fillRect(0,0,64,64);return new T.CanvasTexture(c)
+}
+// Common deck-space azimuth convention for tracking faces and optical rays.
+function faceNormal(face,n){
+ const x=V(-n.y,n.x,0)
+ if(x.lengthSq()<1e-24)x.set(0,1,0)
+ x.normalize()
+ face.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(x,n.clone().cross(x),n))
+}
+// A selection annotation. Rocks at these temperatures do not glow visibly.
+function thermometer(){
+ const c=document.createElement('canvas');c.width=288;c.height=108
+ const ctx=c.getContext('2d'),map=new T.CanvasTexture(c)
+ map.colorSpace=T.SRGBColorSpace
+ const tag=new T.Sprite(new T.SpriteMaterial({map,depthWrite:false,depthTest:false}))
+ tag.center.set(.5,0);tag.renderOrder=5
+ let last
+ tag.update=(kelvin,dist)=>{
+  tag.scale.set(dist*.096,dist*.036,1)
+  const k=Math.round(kelvin)
+  if(k===last)return
+  last=k
+  const ink=k>=293?'#ffb84a':'#82f5ec'
+  ctx.clearRect(0,0,c.width,c.height)
+  ctx.beginPath();ctx.roundRect(4,4,280,80,20)
+  ctx.fillStyle='#09151ef2';ctx.fill();ctx.strokeStyle=ink;ctx.lineWidth=4;ctx.stroke()
+  ctx.fillStyle=ink;ctx.beginPath();ctx.moveTo(126,84);ctx.lineTo(144,108);ctx.lineTo(162,84);ctx.fill()
+  ctx.lineWidth=10;ctx.lineCap='round'
+  ctx.beginPath();ctx.moveTo(43,24);ctx.lineTo(43,57);ctx.stroke()
+  ctx.beginPath();ctx.arc(43,57,13,0,2*pi);ctx.fill()
+  ctx.font='bold 55px monospace';ctx.fillStyle='#f3fafc';ctx.fillText(k+' K',79,63)
+  map.needsUpdate=true
+ }
+ return tag
 }
 // Regolith does not shade like a matte ball. Lunar-Lambert (Lommel-Seeliger plus a Lambert part) keeps
 // low-Sun ground bright, and the shadow-hiding surge brightens the spot opposite the Sun.
@@ -236,6 +271,44 @@ export function view(canvas){
  const stakeGeom=pack(()=>{C(0,0,.3,.011,.6,'a3acb8',6);B(.085,0,.545,.15,.006,.095,'de511b');C(0,0,.61,.02,.02,'74faff',8)})
  const frames=new Map()
  for(const [name,g] of [['cargo',cargo],['wing',wingGeom],['stake',stakeGeom]])bind(name,[new T.Mesh(g)])
+ // Prepare the articulated parts only when a player installs that hardware.
+ const components=new Map()
+ function component(name){
+  if(!components.has(name)){
+   const g=pack(H[name])
+   if(name==='reflector'){
+    const {position:p,surf}=g.attributes
+    for(let i=0;i<p.count;i++)if(p.getZ(i)===0)surf.setXYZ(i,.6,.18,0)
+   }
+   bind(name,[new T.Mesh(g)])
+   components.set(name,g)
+  }
+  return components.get(name)
+ }
+ const reading=add(noseDeck,thermometer())
+ const opening=group3(base)
+ function blanket(o){
+  // Each sheet retains its own dust samples. Only the one in the gripper
+  // needs to change shape during deployment.
+  o.sheet=mesh(o,component('blanket').clone())
+  o.bar=mesh(o,component('drawbar'),0,3,0)
+ }
+ function deployFilm(j){
+  opening.visible=j?.phase==='lock'&&unroll(j)>0&&!j.fixed&&j.q>PLANT.place
+  if(!opening.visible)return
+  if(!opening.sheet)blanket(opening)
+  const d=j.dest,len=3*clamp((j.q-PLANT.place)/unroll(j))
+  loc(opening,d.x,d.y+filmOffset(d),d.z)
+  const p=opening.sheet.geometry.attributes.position,full=component('blanket').attributes.position
+  if(opening.job!==j){
+   // A recovered roll keeps the dust already on each portion of the tape.
+   p.copyArray(full.array);stain(opening.sheet.geometry,'plant',j);opening.job=j
+  }
+  // Preserve the pitch of the rows as the sheet feeds out of the cassette.
+  for(let i=0;i<p.count;i++)p.setY(i,Math.max(0,full.getY(i)-3+len))
+  p.needsUpdate=true;opening.bar.position.y=len
+  opening.sheet.geometry.computeBoundingSphere()
+ }
  const equipment=new Map(),fallen=new Map()
  const part=q=>q.carriage!=null?'carriage'+q.carriage:q.k||'frame'+q.h
  const shape=q=>q.carriage!=null?H.carriage(q.carriage):q.k?H.plant(q.k):H.frame(q.h)
@@ -253,6 +326,9 @@ export function view(canvas){
   }
   coat(o,d)
  }
+ function discard(o){
+  o.removeFromParent();o.geometry.dispose();o.sheet?.geometry.dispose()
+ }
  function syncParts(cache,parent,list,attached){
   const stale=new Set(cache.keys())
   for(const d of list){
@@ -260,11 +336,18 @@ export function view(canvas){
    stale.delete(d.id)
    let o=cache.get(d.id)
    if(!o||o.userData.kind!==part(d)){
-    if(o){o.removeFromParent();o.geometry.dispose()}
+    if(o)discard(o)
     o=make(parent,()=>{});setup(o,d);cache.set(d.id,o)
     if(d.k==='solar')mesh(o,wingGeom,0,0,1.94)
+    if(d.k==='film')blanket(o)
+    if(d.k==='mirror'){
+     mesh(o,component('mirrorMast'))
+     o.face=mesh(o,component('reflector'),0,0,1.94)
+    }
    }else coat(o,d)
-   loc(o,d.x+(d.slide?.x||0),d.y+(d.slide?.y||0),d.z)
+   if(o.sheet)stain(o.sheet.geometry,'plant',d)
+   const mount=attached&&d.k==='film'?filmOffset(d):0
+   loc(o,d.x+(d.slide?.x||0),d.y+(d.slide?.y||0)+mount,d.z)
    if(!attached){
     o.rotation.set(d.roll||0,d.pitch||0,0)
     // World position already includes the pivot displacement at release.
@@ -272,13 +355,44 @@ export function view(canvas){
    }
   }
   for(const id of stale){
-   const o=cache.get(id);o.removeFromParent();o.geometry.dispose();cache.delete(id)
+   discard(cache.get(id));cache.delete(id)
   }
  }
  add(hopper,halo(0x46edff,.6),-2.7,-1.84,1.08)
  const workers=[0,1].map(i=>add(base,assembly('builder',i)))
  const stopped=add(base,new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(.69,.93,.3)),new T.LineBasicMaterial({color:0xff581f,depthTest:false,transparent:true,opacity:.95})))
  const spark=add(base,halo(0xfff0c8,.9,4))
+ // Ray guides are an overlay. In vacuum only the illuminated receiver
+ // shines. Use the same successful paths as the nine-ray heat integral.
+ const beamGeometry=new T.BufferGeometry()
+ const rays=add(noseDeck,new T.LineSegments(beamGeometry,new T.LineBasicMaterial({
+  color:0xffcf75,transparent:true,opacity:.52,depthWrite:false,blending:T.AdditiveBlending})))
+ rays.frustumCulled=false
+ const focus=add(noseDeck,halo(0xffbd48,1.6),...RECEIVER)
+ function mirrors(w){
+  let power=0,n=0
+  for(const c of w.cells)if(c.k==='mirror'){
+   const o=equipment.get(c.id),beam=w.tracking?.[c.id]&&mirrorBeam(w,c)
+   faceNormal(o.face,beam?V(...beam.normal):V(0,0,1))
+   if(!beam?.kw)continue
+   power+=beam.kw*w.tracking[c.id]
+   let p=beamGeometry.attributes.position
+   if(!p){
+    // 180 is the construction limit. Each successful ray has two endpoints.
+    p=new T.BufferAttribute(new Float32Array(180*9*2*3),3).setUsage(T.DynamicDrawUsage)
+    beamGeometry.setAttribute('position',p)
+   }
+   for(const pt of beam.points){p.setXYZ(n++,...pt);p.setXYZ(n++,...RECEIVER)}
+  }
+  rays.visible=focus.visible=power>0
+  if(power){
+   beamGeometry.setDrawRange(0,n)
+   beamGeometry.attributes.position.needsUpdate=true
+   focus.material.opacity=clamp(power/2,.15,1)
+   focus.scale.setScalar(.65+Math.sqrt(power)*.65)
+  }
+  return power
+ }
  // The part in the furnace is full size from the first layer. A clip plane at the sinter line reveals it.
  const material=make(base,()=>{}),carrier=make(base,()=>{})
  let door=0
@@ -431,22 +545,37 @@ export function view(canvas){
   for(const c of w.cells)stain(frames.get(c.id).geometry,'frame',c)
   syncParts(equipment,noseDeck,w.cells,true)
   syncParts(fallen,scene,w.debris,false)
+  deployFilm(j)
+  const incident=mirrors(w)
   // Arrays face the Sun while any of the disc is up, then park flat.
   for(const o of equipment.values())if(o.userData.kind==='solar'){
-   const n=s.vis>0&&!w.tip?V(s.x,s.y,Math.max(s.z,0)).normalize().applyQuaternion(base.quaternion.clone().invert()):V(0,0,1),x=V(-n.y,n.x,0)
-   if(x.lengthSq()<1e-6)x.set(0,1,0);x.normalize()
-   const m=new T.Matrix4().makeBasis(x,n.clone().cross(x),n)
-   o.children[0].quaternion.setFromRotationMatrix(m)
+   const n=s.vis>0&&!w.tip?V(s.x,s.y,Math.max(s.z,0)).normalize().applyQuaternion(base.quaternion.clone().invert()):V(0,0,1)
+   faceNormal(o.children[0],n)
   }
   let sel=cell(w,u.sel)||w.cells[0]
   highlight.visible=ghost.visible=land&&!w.tip&&u.mode==='build'
+  reading.visible=highlight.visible&&sel.k==='block'&&Number.isFinite(sel.kelvin)
+  if(reading.visible){
+   loc(reading,sel.x+(sel.slide?.x||0),sel.y+(sel.slide?.y||0),sel.z+.38)
+   reading.update(sel.kelvin,u.dist)
+  }
   if(highlight.visible){
    loc(highlight,sel.x,sel.y,sel.z-sel.h/2);highlight.scale.set(1.04,1.04,sel.h+.045)
    const q=u.preview,d=q?.dest
-   if(!d||j&&u.sel===j.id)ghost.visible=false
+   if(!d||j&&u.sel===j.id||q.k&&q.k===sel.k)ghost.visible=false
    else{
+    ghost.quaternion.identity()
     loc(ghost,d.x,d.y,d.z+(q.k?.389:-d.h/2))
     ghost.scale.set(.976,.976,q.k?.75:d.h)
+    if(q.k==='film'){
+     loc(ghost,d.x,d.y+filmOffset(d)+1.5,d.z+.2)
+     ghost.scale.set(.86,3.08,.07)
+    }else if(q.k==='block'){
+     loc(ghost,d.x,d.y,d.z+.15);ghost.scale.set(.74,.92,.3)
+    }else if(q.k==='mirror'){
+     loc(ghost,d.x,d.y,d.z+1.94);ghost.scale.set(2.05,2.05,.05)
+     faceNormal(ghost,V(...mirrorBeam(w,d).normal))
+    }
     ghost.material.color.set(q.err&&q.err!=='stock'?0xff5641:q.warnings?.length?0xffb438:0x28ffcc);outline.material.color.copy(ghost.material.color)
    }
   }
@@ -455,12 +584,14 @@ export function view(canvas){
   // it on the bed until its own pickup and keep the transfer lane clear.
   const print=j?.p<1?j:w.jobs[1]
   const layerFraction=print?print.p*(j.phase==='grip'?smooth((j.q-2.5)/1.5):1):0
-  spark.visible=!w.tip&&layerFraction>0&&layerFraction<1
+  spark.visible=!w.tip&&layerFraction>0&&layerFraction<1&&print.cost>0
   material.visible=layerFraction>0
-  work.intensity=(spark.visible?3+Math.sin(clock*30):1)*bus
+  work.color.setHex(incident?0xffbe65:0x7ceeff)
+  work.position.set(...(incident?RECEIVER:[-2.31,-.1,2.05]))
+  work.intensity=(spark.visible?3+Math.sin(clock*30):1)*bus+incident
   if(print){
    setup(material,print,true)
-   const top=print.k==='solar'?1.94:print.k?.78:print.h+.018
+   const top=print.k==='solar'?1.94:print.k==='block'?.3:print.k==='mirror'?.25:print.k?.78:print.h+.018
    const z=BED+top*layerFraction
    loc(material,-2.7,0,BED+(print.k?0:print.h))
    layer.setFromNormalAndCoplanarPoint(V(0,0,-1).applyQuaternion(base.quaternion),base.localToWorld(V(0,0,z)))
@@ -497,7 +628,8 @@ export function view(canvas){
     // lateral clearance when slewing a frame from one side to the other.
     const high=[v[0]+.62+offset,v[1]-.58*side,v[2]+grip+(j.k?.65:.621)]
     const liftOffset=j.k||j.carriage!=null?0:j.h
-    const to=[d.x+offset,d.y,d.z+grip-liftOffset]
+    const deploying=unroll(j)
+    const to=[d.x+offset,d.y+(deploying?filmOffset(d):0),d.z+grip-liftOffset]
     if(j.phase==='grip'){
      const lift=Math.min(high[2],3.257)
      p=via([pick,[pick[0],0,lift],[-1.86+offset,0,high[2]],high],j.q/PLANT.grip)
@@ -508,8 +640,9 @@ export function view(canvas){
      if(j.salvage!=null){
       p=j.fixed?via([to,over,high],(j.q-PLANT.place)/(PLANT.release-PLANT.place)):via([rest(),over,to],j.q/PLANT.place)
      }else if(j.q<=PLANT.place)p=via([...reach,over,to],j.q/PLANT.place)
+     else if(deploying&&!j.fixed)p=to
      else{
-      const leave=smooth((j.q-PLANT.place)/(PLANT.release-PLANT.place)),dx=to[0]-v[0],dy=to[1]-v[1]
+      const leave=smooth((j.q-PLANT.place-deploying)/(PLANT.release-PLANT.place)),dx=to[0]-v[0],dy=to[1]-v[1]
       const a=Math.atan2(dy,dx),az=a+((a<0?-pi:pi)-a)*smooth((leave-.25)/.75)
       const radius=.014+(Math.hypot(dx,dy)-.014)*(1-smooth((leave-.25)/.75))
       const clear=to[2]+.25*smooth(leave/.25)

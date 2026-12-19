@@ -2,10 +2,19 @@
 // transform is involved in projecting the paint, even on an articulated link.
 import * as T from 'three'
 import {model} from './assemblies.mjs'
-import {cameras,rasterize} from './projection.mjs'
+import {cameras} from './projection.mjs'
+import {decodeDepth,photoSize as size,farCode} from './depth.mjs'
 import {applyVisibility,bakeVisibility} from './visibility.mjs'
 
-const size=1024
+// All views can decode while the scene is assembled, including references
+// for equipment that first appears during draw(). Keep file:// self-contained.
+export let photosReady=Promise.resolve()
+async function unpackDepth(data){
+ const bytes=atob(data),out=new Uint8Array(bytes.length)
+ for(let i=0;i<bytes.length;i++)out[i]=bytes.charCodeAt(i)
+ const raw=new Blob([out]).stream().pipeThrough(new DecompressionStream('gzip'))
+ return decodeDepth(new Uint16Array(await new Response(raw).arrayBuffer()))
+}
 function bindPhotos(name,root,slot){
  const layers=Object.entries(__TEXTURES__[name])
  const cams=cameras(new T.Box3().setFromObject(root,true))
@@ -15,7 +24,7 @@ function bindPhotos(name,root,slot){
  }))
  // Depth testing in the unposed reference prevents printing a wheel on the
  // chassis behind it. One array per type keeps sampler use independent of views.
- const depths=new Float32Array(size*size*layers.length)
+ const depths=new Uint16Array(size*size*layers.length)
  const rgba=new Uint8Array(depths.length*4)
  const map=new T.DataArrayTexture(rgba,size,size,layers.length)
  map.colorSpace=T.SRGBColorSpace
@@ -23,7 +32,7 @@ function bindPhotos(name,root,slot){
  map.minFilter=T.LinearMipmapLinearFilter
  map.generateMipmaps=true
  const depth=new T.DataArrayTexture(depths,size,size,layers.length)
- depth.format=T.RedFormat;depth.type=T.FloatType;depth.needsUpdate=true
+ depth.format=T.RedIntegerFormat;depth.type=T.UnsignedShortType
  const canvas=document.createElement('canvas')
  canvas.width=canvas.height=size
  const ctx=canvas.getContext('2d',{willReadFrequently:true})
@@ -34,31 +43,43 @@ function bindPhotos(name,root,slot){
   return ctx.getImageData(0,0,size,size).data
  }
  const ready={value:0}
- Promise.all(layers.map(async ([dir,{color,rough}],i)=>{
+ const done=Promise.all(layers.map(async ([,{color,rough,depth:data}],i)=>{
   const off=i*size*size
-  depths.set(rasterize(root,cams[dir],size).depth,off)
-  rgba.set(await pixels(color),4*off)
+  const [image,z]=await Promise.all([pixels(color),unpackDepth(data)])
+  depths.set(z,off)
+  rgba.set(image,4*off)
   if(rough){
    const gray=await pixels(rough)
    for(let j=0;j<gray.length;j+=4)rgba[4*off+j+3]=gray[j]
   }
- })).then(()=>{map.needsUpdate=true;ready.value=1}).catch(e=>console.warn('Surface image unavailable',name,e))
+ })).then(()=>{ready.value=1})
+  .catch(e=>console.warn('Surface image unavailable',name,e))
+  // Even the vertex-colour fallback must bind a matching integer sampler.
+  .finally(()=>{depth.needsUpdate=map.needsUpdate=true})
+ // All single-pose models with the same directions share a compiled shader.
+ // Calibration varies by assembly, so supply centre and scales as uniforms.
+ const uniforms={['photo'+slot]:{value:map},['zRef'+slot]:{value:depth},['ready'+slot]:ready,
+  ['centre'+slot]:{value:new T.Vector3(...cams.front.center)},
+  ['scales'+slot]:{value:layers.map(([dir])=>new T.Vector2(cams[dir].span,cams[dir].far-cams[dir].near))}}
+ const layout=layers.map(([dir,{rough}])=>dir+(rough?'*':'')).join(',')
  const vec=a=>'vec3('+a.join(',')+')'
  let paint=''
  for(const [i,[dir,{rough}]] of layers.entries()){
-  const {center,normal,right,up,span,near,far}=cams[dir]
+  const {normal,right,up}=cams[dir]
   paint+=`{
-   vec3 p=vRef${slot}-${vec(center)};
+   vec3 p=vRef${slot}-centre${slot};
+   vec2 dims=scales${slot}[${i}];
    float cosine=max(0.,dot(vFacing${slot},${vec(normal)}));
-   vec3 uv=vec3(.5+vec2(dot(p,${vec(right)}),-dot(p,${vec(up)}))/${span},${i}.);
-   float dz=(.5-dot(p,${vec(normal)})/${far-near}-texture(zRef${slot},uv).r)*${far-near};
+   vec3 uv=vec3(.5+vec2(dot(p,${vec(right)}),-dot(p,${vec(up)}))/dims.x,${i}.);
+   float z=float(texture(zRef${slot},uv).r)/${farCode}.;
+   float dz=(.5-dot(p,${vec(normal)})/dims.y-z)*dims.y;
    vec4 pixel=texture(photo${slot},uv);
-   float w=ready${slot}*pow(cosine,4.)*step(abs(dz)*cosine,${1.5*span/size});
+   float w=ready${slot}*step(z,1.)*pow(cosine,4.)*step(abs(dz)*cosine,dims.x*${1.5/size});
    tint+=vec4(pixel.rgb,${rough?'pixel.a':'vSurf.y'})*w;
    weight+=w;
   }\n`
  }
- return {refs,paint,slot,uniforms:{['photo'+slot]:{value:map},['zRef'+slot]:{value:depth},['ready'+slot]:ready}}
+ return {refs,paint,slot,uniforms,layout,count:layers.length,done}
 }
 
 // The scene adds the Sun first (the only shadow-casting directional light),
@@ -85,12 +106,13 @@ function paintMaterial(glow,enable,sets,key,clip){
   let vary='varying vec3 vSurf;varying vec3 vExposure;',samplers=''
   let bind='vSurf=surf;vExposure=vec3(mix(stowed,visibility,uEnable.z),dust);'
   let paint='vec4 basePaint=vec4(diffuseColor.rgb,vSurf.y);'
-  for(const {slot:i,uniforms,paint:code} of sets){
+  for(const {slot:i,uniforms,paint:code,count} of sets){
    Object.assign(sh.uniforms,uniforms)
    attributes+=`attribute vec3 reference${i},facing${i};`
    vary+=`varying vec3 vRef${i},vFacing${i};`
    bind+=`vRef${i}=reference${i};vFacing${i}=facing${i};`
-   samplers+=`uniform highp sampler2DArray photo${i},zRef${i};uniform float ready${i};`
+   samplers+=`uniform highp sampler2DArray photo${i};uniform highp usampler2DArray zRef${i};
+    uniform float ready${i};uniform vec3 centre${i};uniform vec2 scales${i}[${count}];`
    paint+=`{
     vec4 tint=vec4(0.);float weight=0.;
     ${code}
@@ -113,6 +135,11 @@ function paintMaterial(glow,enable,sets,key,clip){
 
 export function surfaces(glow,layer){
  const enable={value:new T.Vector3(1,1,1)},materials=new Map(),baked=new Map(),photos=new Map()
+ for(const name of Object.keys(__TEXTURES__)){
+  photos.set(name,bindPhotos(name,model(name),name==='lander-closed'?1:0))
+ }
+ photosReady=Promise.all(Array.from(photos.values(),p=>p.done))
+ if(__QA__)photosReady.then(()=>performance.mark('surface images ready'))
  const metal=paintMaterial(glow,enable,[],'metal',null)
  const print=paintMaterial(glow,enable,[],'metal',[layer])
  function visibility(name,meshes){
@@ -131,14 +158,12 @@ export function surfaces(glow,layer){
   applyVisibility(meshes,visibility(name,meshes),name==='lander-open'?visibility('lander-closed',meshes):undefined)
   if(__QA__)performance.measure('hardware visibility',{start,end:performance.now()})
   const names=name==='lander-open'?['lander-open','lander-closed']:name.startsWith('frame')?['frame']:[name]
-  const sets=names.filter(n=>__TEXTURES__[n]).map((n,i)=>{
-   if(!photos.has(n))photos.set(n,bindPhotos(n,model(n),i))
-   return photos.get(n)
-  })
+  const sets=names.map(n=>photos.get(n)).filter(Boolean)
   let mat=clip?print:metal
   if(sets.length){
    const key=names.join('/')+(clip?'/clip':'')
-   if(!materials.has(key))materials.set(key,paintMaterial(glow,enable,sets,key,clip?[layer]:null))
+   const shader=sets.map(s=>s.slot+':'+s.layout).join('/')
+   if(!materials.has(key))materials.set(key,paintMaterial(glow,enable,sets,shader,clip?[layer]:null))
    mat=materials.get(key)
   }
   meshes.forEach((o,j)=>{

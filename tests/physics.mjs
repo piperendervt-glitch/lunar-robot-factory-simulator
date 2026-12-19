@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import * as P from '../src/physics.mjs'
 import {HATCH_AREA,hatchView,hatchBeam,noseDepth} from '../src/hatch.mjs'
 import {coverage,envelope,plumeSeconds} from '../src/deposition.mjs'
+import {mirrorBeam,sunFactor,thermalSight} from '../src/solar.mjs'
 let n=0
 const close=(got,want,tol,title)=>{assert.ok(Math.abs(got-want)<=tol,title+': got '+got+', want '+want+' ± '+tol);console.log('PASS '+(++n)+'  '+title+'  ('+(+got.toPrecision(5))+')')}
 const deg=Math.PI/180
@@ -45,6 +46,66 @@ close(hatchBeam(0,0,1).lit,19.5233,.14,'beam through both open lips, m²')
 // heating (19.5233 × 136.1 = 2657.1 W), giving 9367.5 W.
 close(P.radiator(386.1,{vis:1,z:1}),9367.5,20,'door radiator at noon, W')
 close(P.panel({vis:1})*6,2.45,.005,'6 m² tracking array, kW')
+{
+ // PVL-136: 5.486 × .394 = 2.161484 m². 7.7 / 2.161484 = 3.562 kg/m².
+ // 136 / 2161.484 = 6.292 %. 1361 × 2.4 × .06292 = 205.52 W.
+ close(P.FILM.areal,3.562,.001,'laminate gross areal density')
+ close(P.filmPower({vis:1},1),.20552,.00001,'fixed film at normal incidence')
+ // 60° incidence, half visible solar disc, transmission e^-ln2 = .5.
+ close(P.filmPower({vis:.5},.5,[Math.log(2)]),.02569,.00001,'partial sunset and dust')
+ close(P.filmPower(dark,1),0,0,'dark roll')
+ // 25 µm × 1420 + .1 µm × 2700 = 35.77 g/m², or 143.08 g per mirror.
+ close(1000*P.MIRROR.areal*P.MIRROR.area,143.08,1e-8,'aluminised mirror skin, g')
+ // 120 kg × 900 J/kg K = 108 kJ/K. At 300 K, loss = .95σ300⁴
+ // = 436.34 W/m². (880 − 436.34) × .04 / 108000 = .00016432 K/s.
+ close(P.blockRate(300,1000,0),.00016432,1e-8,'illuminated heat store')
+ // At night −436.34 × .04 / 108000 = −.00016161 K/s.
+ close(P.blockRate(300,0,0),-.00016161,1e-8,'radiative cooling of store')
+ // 100 K across .08 W/K = 8 W by contact even behind a baffle.
+ // .95σ × .04 × (300⁴ − 200⁴) / π = 4.458 W at d=1, 1.115 W at d=2.
+ close(P.blockLink(300,200,1,0,true),8,1e-10,'contact path despite shade')
+ close(P.blockLink(300,200,1,1,true),12.458,.001,'contact plus radiation')
+ close(P.blockLink(300,200,2,1,false),1.115,.001,'distant radiative link')
+ close(P.blockRate(300,0,10)-P.blockRate(300,0,0),-10/108000,1e-13,'heat delivered leaves the store')
+}
+{
+ // Put the mirror axis level with the receiver: .51 + 1.94 = 2.45 m.
+ // With the Sun overhead and the outgoing ray due west, the bisector
+ // points 45° up. 1361 × 4 × .88 / √2 = 3387.55 W at the receiver.
+ const c={k:'mirror',x:2,y:0,h:.3,z:.51},skyward={x:0,y:0,z:1,vis:1}
+ const w={cells:[c],sun:skyward},a=mirrorBeam(w,c)
+ close(a.normal[0],-Math.SQRT1_2,1e-10,'mirror axis faces west')
+ close(a.cosine,Math.SQRT1_2,1e-10,'normal bisects incident and outgoing directions')
+ close(a.kw,3.38755,.00001,'unblocked reflected heat, kW')
+ // Turn 36.87° towards the east. Direction dot product is −.6.
+ // cos(θ/2)=√((1−.6)/2)=.447214, hence 2.14248 kW.
+ close(mirrorBeam(w,c,{x:.6,y:0,z:.8,vis:1}).kw,2.14248,.00001,'mirror follows oblique Sun')
+ // A metre-wide roof masks the centre row (|y| ≤ .5). The two
+ // remaining rows at ±2/3 m carry 6/9 × 3387.55 = 2258.37 W.
+ w.cells.push({x:2,y:0,z:5,h:1})
+ close(mirrorBeam(w,c).kw,2.25837,.00001,'partial shadow on the incident path')
+ // At the returned beam's crossing of x=0, |y| is already below .5 m.
+ w.cells[1]={x:0,y:0,z:3.4,h:1.5}
+ close(mirrorBeam(w,c).kw,0,0,'raised frame intercepts the reflected rays')
+ w.cells.pop()
+ close(mirrorBeam(w,c,dark).kw,0,0,'no reflected power at night')
+ // A low western Sun passes above the bus but behind the open port door.
+ Object.assign(c,{x:1,y:1,z:1.18,h:1})
+ close(mirrorBeam(w,c,P.sky(0,1.3)).visible,0,0,'open door hides the low Sun')
+ close(mirrorBeam(w,c,P.sky(0,0)).visible,1,0,'noon clears the door')
+ // A 3:4:5 tilt exposes 4/5 of the fixed roll to a vertical beam.
+ c.k='film'
+ close(sunFactor({...w,roll:Math.asin(.6)},c),.8,1e-10,'roll lies in the tilted deck plane')
+ // From z=1.23 to z=.5 over 2 m, the midpoint z=.865 lies inside
+ // the intervening 1 m frame. Removing that frame restores the view.
+ const store={x:2,y:0,z:1,h:1,k:'block'},target={x:4,y:0,z:1,h:1}
+ w.cells=[store,target,{x:3,y:0,z:1,h:1}]
+ close(thermalSight(w,store,target),0,0,'intervening frame blocks thermal radiation')
+ w.cells.pop()
+ close(thermalSight(w,store,target),1,0,'direct thermal sight')
+ target.x=3
+ close(thermalSight(w,store,target),1,0,'adjacent frames expose their thermal interfaces')
+}
 // Wheel. 380 kg on six 0.32 m × 0.144 m wheels: W=102.9 N, z=(3W/(2*119480*sqrt(.32)))^(2/3)=17.4 mm,
 // L=sqrt(D z)=74.5 mm, Hmax=b L c + W tan35=73.9 N, Rc=119480 z²/2=18.0 N.
 let w=P.wheel(380*P.MOON.g/6,1,.32,.144)

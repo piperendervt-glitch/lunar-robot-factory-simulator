@@ -578,12 +578,89 @@ export function cargo(){
  B(0,0,.273,.155,.148,.05,A,.021)
 }
 export {grasp} from './sim.mjs'
+// The cassette sits beyond the north rail. Short hooks under the running
+// surface carry the reaction from the two reelable edge booms.
+function cassette(){
+ for(const s of both){
+  B(.36*s,-.042,-.058,.093,.16,.039,S,.011)
+  B(.36*s,.008,.035,.093,.063,.209,P,.011)
+  B(.436*s,0,.145,.068,.14,.154,W,.015,.009)
+  X(.473*s,0,.141,.047,.027,O,12)
+  X(.491*s,0,.141,.024,.009,D,10)
+ }
+ B(0,0,.072,.84,.062,.062,D)
+ X(0,0,.141,.058,.801,'194388',24)
+ for(const x of [-.38,0,.38])X(x,0,.141,.059,.022,'edb84d',16)
+}
+// Fixed cell spacing. The leading bar pulls the sheet out along local +Y.
+export function blanket(){
+ B(0,1.5,.191,.8,3,.008,'17202c')
+ for(let i=0;i<20;i++)for(const s of both)
+  B(s*.2,(i+.5)*.15,.198,.389,.142,.005,i%3?'265098':'194388')
+ for(const s of both){
+  B(s*.411,1.5,.185,.026,3,.027,'edb84d')
+  B(s*.21,1.5,.202,.005,3,.002,P)
+ }
+ B(0,1.5,.201,.008,3,.002,Z)
+}
+export function drawbar(){
+ B(0,0,.194,.86,.047,.042,W,.008)
+ for(const s of both){
+  B(s*.409,0,.19,.084,.071,.067,O,.013)
+  pin(s*.409,0,.224,.016)
+ }
+}
+export function mirrorMast(){
+ for(let i=0;i<3;i++){
+  const z=.22+i*.53,r=.094-.022*i
+  C(0,0,z+.265,r,.53,i%2?W:P,12)
+  C(0,0,z+.494,r+.009,.056,i===2?D:O,12)
+ }
+ C(0,0,1.831,.074,.106,S,12)
+ X(0,0,1.858,.074,.18,'edb84d',12)
+}
+export function reflector(){
+ // Nine spans of aluminised film, tensioned across a folding truss.
+ B(0,0,-.021,2,2,.027,S)
+ for(const s of both){
+  B(0,s*.996,-.015,2.04,.035,.052,'edb84d')
+  B(s*.996,0,-.015,.035,2,.052,'edb84d')
+  for(const t of both){
+   R([0,0,-.134],[s*.941,t*.941,-.035],.023,P,8)
+   B(s*.976,t*.976,.007,.084,.084,.025,O,.01)
+  }
+ }
+ C(0,0,-.09,.115,.113,D,12)
+ // The exposed film is at local Z = 0, as used in mirrorBeam.
+ for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)
+  B(i*2/3,j*2/3,-.004,.652,.652,.008,(i+j)%2?'dae9f1':'cee3ec',.012)
+}
+function heatBlock(){
+ // Integral sintered feet, layered shell and a square 0.04 m² dark absorber.
+ for(const s of both)for(const t of both)B(s*.28,t*.405,.058,.132,.113,.094,'595451',.017)
+ B(0,0,.123,.706,.883,.053,'66615b',.036,.009)
+ B(0,0,.218,.6,.6,.14,'3f3b39',.035,.014)
+ for(let i=0;i<3;i++)B(0,0,.174+i*.044,.62,.62,.027,'80796d',.035,.006)
+ for(let i=0;i<4;i++)group([0,0,0],i*pi/2,()=>{
+  B(.1,.2,.29,.391,.192,.011,'aaa498',.013)
+  B(0,.109,.297,.219,.018,.01,'79513a')
+  B(.222,.24,.297,.082,.035,.009,'655c51',.006)
+ })
+ B(0,0,.291,.2,.2,.006,'272627')
+}
 export function plant(k){
+ if(k==='film')return cassette()
+ if(k==='block')return heatBlock()
  B(0,0,.071,.925,.92,.14,S,.085,.024);B(0,0,.155,.85,.85,.04,D,.05)
  for(let s of both)for(let a of both){pin(s*.385,a*.378,.148);B(s*.412,a*.243,.127,.046,.128,.043,A)}
  if(k==='solar'){
   // Mast and two-axis drive. The 6 m² wing is a separate mesh so it can track the Sun.
   C(0,0,.3,.12,.28,S,12);C(0,0,1.02,.045,1.72,P,10);C(0,0,1.86,.085,.16,D,10)
+ }else if(k==='mirror'){
+  // Azimuth bearing and collars of the telescopic mast.
+  C(0,0,.198,.212,.045,'edb84d',16)
+  C(0,0,.218,.183,.013,S,16)
+  for(const s of both)B(.32*s,0,.207,.13,.633,.079,W,.018,.008)
  }else if(k==='belt'){
   for(let i=-4;i<=4;i++)R([i*.103,-.32,.242],[i*.103,.32,.242],.05,i%2?P:S)
   for(let s of both)B(0,s*.345,.252,.921,.089,.137,O,.012)

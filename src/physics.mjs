@@ -56,6 +56,30 @@ export const heater=(Ts,area=5,Tin=293)=>Math.max(0,.03*SIGMA*area*(Tin**4-Ts**4
 // Two-axis tracking array, kW per m² of cells at 30 % efficiency.
 export const panel=sun=>.3*SOLAR*sun.vis/1000
 
+// Material references and the assumed packaging/optics are in MODEL.md.
+// 25 µm polyimide plus 100 nm aluminium. Heat credit is in equivalent
+// furnace input kW, so the electrical energy per kg stays unchanged.
+export const MIRROR={area:4,areal:25e-6*1420+1e-7*2700,reflectance:.88,useful:.6,drive:.02}
+const laminate=5.486*.394 // UNI-SOLAR PVL-136, gross aperture at STC
+export const FILM={area:2.4,areal:7.7/laminate,efficiency:136/(1000*laminate)}
+export function filmPower(sun,incidence,dust){
+ const clear=dust?.length?dust.reduce((sum,tau)=>sum+Math.exp(-tau),0)/dust.length:1
+ return SOLAR*sun.vis*clamp(incidence)*FILM.area*FILM.efficiency*clear/1000
+}
+// Insulated sintered store. Incident W/m² already includes cosine, sky
+// mask and shadow. No deep-soil flux reaches this elevated aperture.
+export const BLOCK={mass:120,cp:900,window:.04,face:.04,contact:.08}
+export function blockRate(T,beam,transfer){
+ return (BLOCK.window*((1-SOIL.albedo)*beam-SOIL.emissivity*SIGMA*T**4)-transfer)/(BLOCK.mass*BLOCK.cp)
+}
+// Approximate a small diffuse emitter facing a 1 m² receiver. The
+// contact path at the seat is independent of the line of sight.
+export function blockLink(T,skin,distance,sight,touching){
+ const view=clamp(sight)/Math.max(1,Math.PI*distance**2)
+ const radiation=SOIL.emissivity*SIGMA*BLOCK.face*view*(T**4-skin**4)
+ return radiation+(touching?BLOCK.contact*(T-skin):0)
+}
+
 // Rigid wheel on regolith (Bekker sinkage, Janosi-Hanamoto shear). W is the normal load on one wheel.
 export function wheel(W,slip,D,b,soil=SOIL){
  const {n,kc,kphi,c,phi,K}=soil,k=kc+b*kphi

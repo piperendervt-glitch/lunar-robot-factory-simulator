@@ -1,0 +1,187 @@
+import * as P from './physics.mjs'
+import {sunFactor,thermalSight,mirrorBeam} from './solar.mjs'
+
+// print: sintered mass in kg. kw: electric draw (+) or firm output (-). core: imported precision cores.
+// Earth kits include reel or servo hardware and are packed to whole kg.
+const rolledKg=Math.ceil(P.FILM.area*P.FILM.areal+3)
+const mirrorKitKg=Math.ceil(P.MIRROR.area*P.MIRROR.areal+8)
+// mass: installed mass in kg. area: illuminated m². kwh: storage.
+export const specs={
+ film:{print:0,kw:0,core:0,mass:rolledKg,imported:true,area:P.FILM.area},
+ mirror:{print:12,kw:P.MIRROR.drive,core:0,mass:12+mirrorKitKg,imported:true,area:P.MIRROR.area},
+ block:{print:P.BLOCK.mass,kw:0,core:0,mass:P.BLOCK.mass},
+ belt:{print:30,kw:.5,core:0,mass:46},coil:{print:45,kw:1,core:0,mass:86},fab:{print:60,kw:2,core:0,mass:110},
+ solar:{print:40,kw:0,core:0,mass:55,area:6},battery:{print:30,kw:0,core:1,mass:160,kwh:32},
+ ai:{print:50,kw:4,core:1,mass:110},mine:{print:60,kw:4,core:0,mass:140},driver:{print:140,kw:8,core:2,mass:260},
+ hotel:{print:180,kw:6,core:3,mass:320},reactor:{print:60,kw:-10,core:4,mass:1500},mill:{print:50,kw:1,core:0,mass:90}
+}
+export const kits=['belt','coil','fab']
+export const prices={feed:45,core:70,rover:110,film:25,mirror:35}
+export const frameMass=h=>14+16*h
+// Hardware and plant figures the rules need. Sources and limits are in MODEL.md.
+export const ROVER={mass:180,cap:200,wheels:6,D:.32,b:.144,vmax:1.5,pmax:500,yaw:1.8,scoop:{w:.6,d:.15,v:.15}}
+export const PLANT={lander:4200,firm:10,store:20,base:1,print:8,sieve:1.5,yield:.5,site:570,
+ kit:60,batch:2,canister:5,launchEff:.5,fusionEff:.5,tariff:.55,compute:1.7,flight:259200,
+ joint:3600,carriage:60,adhesion:.3,motor:60,rail:.6,climb:.15,spin:1,grip:4,place:4,release:5.5,hoist:3,unroll:12}
+export const rejection=(w,sun=w.sun,temp=w.temp)=>Math.max(0,P.radiator(temp,sun,330,w))/1000
+// A collector in transit and a collector in production each need a slot,
+// even if one is waiting for the other to clear the bay.
+export const roverSlots=w=>9-w.rovers.length-Number(w.order?.type==='rover')-Number(!!(w.assembly||w.progress))
+
+export const START_CARGO={film:3,mirror:1}
+// Touchdown mass budget including vehicles before they leave the hull.
+export const MANIFEST={reactor:specs.reactor.mass,battery:PLANT.store/.2,rover:ROVER.mass,
+ builders:2*PLANT.carriage,starter:frameMass(1),core:60,film:START_CARGO.film*rolledKg,
+ mirror:START_CARGO.mirror*mirrorKitKg,hull:550,propulsion:360,doors:210,furnace:350,
+ hopper:160,rails:145,services:160,parts:230}
+export const early=k=>kits.includes(k)||k==='block'||!!specs[k]?.imported
+export const unroll=j=>j.k==='film'&&!j.salvage?PLANT.unroll:0
+export const rule=(w,id)=>w.policy?.[id]||{rank:1,when:'all'}
+export function configure(w,id,rank,when){
+ if(![0,1,2].includes(rank)||!['day','night','all','off'].includes(when))return
+ if(rank===1&&when==='all')delete w.policy[id]
+ else w.policy[id]={rank,when}
+ w.span=null
+}
+export const scheduled=(w,id,sun=w.sun)=>{
+ const {when}=rule(w,id)
+ return when==='all'||when===(sun.vis?'day':'night')
+}
+// Consume stored kWh before shedding. Within the marginal priority tier
+// share the remaining bus power proportionally, as on the original bus.
+export function allocate(loads,available){
+ const tiers=[0,0,0]
+ for(const l of loads)tiers[l.rank]+=l.kw
+ for(let i=2;i>=0;i--){
+  const kw=tiers[i]
+  tiers[i]=kw?P.clamp(available/kw):1
+  available=Math.max(0,available-kw)
+ }
+ for(const l of loads)l.fraction=l.enabled?tiers[l.rank]:0
+}
+
+// Transfer is debited once at the source. Each receiving heater can
+// displace only its own loss, even with several hot neighbours.
+function thermal(w,sun,temp,half){
+ const loss=P.heater(temp),blocks=[],warm=new Map()
+ for(const c of w.cells)if(c.k==='block'){
+  const initial=c.kelvin??293,links=[]
+  for(const b of w.cells)if(b!==c&&b.k!=='block'){
+   const d=Math.hypot(c.x-b.x,c.y-b.y,c.z-b.z)
+   if(d<=3)links.push({b,d,sight:thermalSight(w,c,b),contact:d===1&&b.z===c.z})
+  }
+  const flux=(T,skin,light,record)=>{
+   let q=0
+   for(const {b,d,sight,contact} of links){
+    const watts=P.blockLink(T,skin,d,sight,contact)
+    if(record)warm.set(b,(warm.get(b)||0)+watts)
+    q+=watts
+   }
+   const beam=P.SOLAR*light.vis*sunFactor(w,c,light)
+   return P.blockRate(T,beam,q)
+  }
+  const mid=half?initial+half*flux(initial,w.temp,w.sun,false):initial
+  blocks.push({id:c.id,initial,slope:flux(mid,temp,sun,true)})
+ }
+ let saved=0
+ // Linearised outer shield. The same insulation leak law sets the
+ // passive heat loss. Only the fraction coupled inward offsets the heater.
+ for(const q of warm.values())saved+=loss?Math.min(loss,q*.5):0
+ return {blocks,saved,heat:(w.cells.length*loss-saved)/1000}
+}
+
+// Instantaneous kW. The three synchronised stages of each production
+// line have independent feeds but advance together at the slowest rate.
+export function rates(w,sun=w.sun,temp=w.temp,half=0){
+ const n={},units=[],loads=[],mirrors=[],tracking={}
+ let film=0,solarHeat=0
+ for(const [i,c] of w.cells.entries())if(c.k){
+  n[c.k]=(n[c.k]||0)+1
+  if(c.k==='film')film+=P.filmPower(sun,sunFactor(w,c,sun),c.plantDust)
+  if(specs[c.k].kw>0)units.push({c,id:'cell'+(c.id??i)})
+ }
+ const capacity=rejection(w,sun,temp)
+ const gen=PLANT.firm+(n.reactor||0)*-specs.reactor.kw+(n.solar||0)*specs.solar.area*P.panel(sun)+film
+ const cap=PLANT.store+(n.battery||0)*specs.battery.kwh
+ const {blocks,saved,heat}=thermal(w,sun,temp,half)
+ const load=(id,kind,kw)=>{
+  const enabled=scheduled(w,id,sun)
+  const l={id,kind,kw:enabled?kw:0,rank:rule(w,id).rank,enabled}
+  loads.push(l)
+  return l
+ }
+ const base=load('base','base',PLANT.base)
+ load('heater','heater',heat)
+ load('sieve','sieve',w.raw>0?PLANT.sieve:0)
+ const builder=w.jobs[0],moving=builder?.p>=1
+ const car=[0,1].map(i=>load('builder'+i,'builder',moving&&builder.who===i?.3:0))
+ const rovers=w.rovers.map((r,i)=>load('rover'+i,'rover',r.watts/1000))
+ const ready=!!(n.belt&&n.coil&&n.fab&&(!w.free||w.assembly)&&roverSlots(w)>=0&&w.rovers.length<9)
+ const making=ready&&w.progress<1&&(w.progress>0||w.feed>=PLANT.kit-1e-6)
+ const lineParts=kits.map(k=>units.filter(u=>u.c.k===k).map(({id})=>load(id,k,0)))
+ const sets=Math.min(...lineParts.map(group=>group.length)),lines=[]
+ let demand=0
+ for(let i=0;i<sets;i++){
+  const group=lineParts.map(parts=>parts[i])
+  if(making&&base.enabled&&group.every(l=>l.enabled)){
+   for(const l of group){l.kw=specs[l.kind].kw;demand+=l.kw}
+   lines.push(group)
+  }
+ }
+ for(const {c,id} of units){
+  const k=c.k
+  if(kits.includes(k))continue
+  const active=k==='mill'?w.raw>0:k==='mine'?w.free&&w.fresh>0:k==='driver'?w.free&&w.he>=PLANT.batch:
+   k==='mirror'?sun.vis>0:base.enabled
+  const l=load(id,k,active?specs[k].kw:0)
+  if(k==='mirror'&&l.kw){
+   const beam=mirrorBeam(w,c,sun)
+   mirrors.push({id:c.id,l,kw:beam.kw})
+   solarHeat+=beam.kw*P.MIRROR.useful
+  }
+  if(k==='hotel'||k==='ai')demand+=l.kw
+ }
+ const cool=demand?P.clamp(capacity/demand):1
+ for(const l of loads)if(l.kind==='ai'||l.kind==='hotel'||kits.includes(l.kind))l.kw*=cool
+ const burning=w.jobs.some(j=>j.p<1)
+ const credit=Math.min(PLANT.print,solarHeat)
+ const furnace=load('furnace','furnace',burning?PLANT.print-credit:0)
+ const available=w.tip?0:gen+Math.min(cap,w.store)*3600*30
+ allocate(loads,available)
+ // A shed tracker cannot displace the furnace's electrical demand. With
+ // fixed priorities, requesting more electrical heat never increases
+ // tracker power. Solve for the first self-consistent request.
+ const thermalCredit=()=>Math.min(PLANT.print,mirrors.reduce((s,m)=>s+m.kw*m.l.fraction*P.MIRROR.useful,0))
+ if(burning&&furnace.enabled&&credit-thermalCredit()>1e-10){
+  let lo=furnace.kw,hi=PLANT.print
+  for(let i=0;i<36;i++){
+   furnace.kw=(lo+hi)/2
+   allocate(loads,available)
+   if(furnace.kw+thermalCredit()<PLANT.print)lo=furnace.kw
+   else hi=furnace.kw
+  }
+  furnace.kw=hi
+  allocate(loads,available)
+ }
+ const draw=loads.reduce((s,l)=>s+l.kw,0)
+ const grid=draw?Math.min(1,available/draw):1
+ let received=0
+ for(const {id,l,kw} of mirrors){
+  tracking[id]=l.fraction
+  received+=kw*l.fraction
+ }
+ const direct=burning&&furnace.enabled?Math.min(PLANT.print-furnace.kw,received*P.MIRROR.useful):0
+ const output=l=>l.kw*l.fraction
+ const used={}
+ for(const l of loads)used[l.kind]=(used[l.kind]||0)+output(l)
+ // The radiator pump belongs to the base. Power spent on a stage that
+ // outpaces its feed or cooling is still drawn, but does no useful work.
+ const lineKw=lines.reduce((kw,group)=>kw+group.reduce((sum,l)=>sum+l.kw,0)*Math.min(base.fraction,...group.map(l=>l.fraction)),0)
+ const cooled=kind=>loads.reduce((sum,l)=>sum+(l.kind===kind?l.kw*Math.min(l.fraction,base.fraction):0),0)
+ const ai=cooled('ai'),hotel=cooled('hotel')/specs.hotel.kw
+ const income=w.free?ai/3600*PLANT.compute*(w.aiAuto?.37:1)+hotel*3.5+base.fraction*.24:0
+ return {rejection:capacity,gen,cap,ready,sieve:used.sieve+(used.mill||0),degas:used.mine||0,
+  charge:used.driver||0,lineKw,ai,hotel,cool,draw,grid,income,loads,
+  builder:moving?car[builder.who].fraction:1,rovers:rovers.map(l=>l.fraction),
+  film,blocks,saved,tracking,received,direct,print:direct+output(furnace)}
+}
