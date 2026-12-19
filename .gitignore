@@ -9,3 +9,6 @@ play/LICENSE
 private/
 validation/measured*.csv
 logs/
+
+# raw elevation data is too large for the repository; see tools/terrain/README.md
+tools/terrain/raw/
