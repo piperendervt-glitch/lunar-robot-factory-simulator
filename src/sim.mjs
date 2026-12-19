@@ -5,6 +5,8 @@ export const DT=1/30,G=P.MOON.g,WARP=P.WARP,clamp=P.clamp
 export const shoes=(x,gap,pitch)=>Number(Math.abs(x+pitch/2)>gap/2)+Number(Math.abs(x-pitch/2)>gap/2)
 export const dirs=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]]
 export const dock={x:-2.7,y:-2.38}
+// Rover bay on the ground beside the lander. New rovers leave it on their own wheels.
+export const BAY={x:-1,y:-2.05}
 // print: sintered mass in kg. kw: electric draw (+) or firm output (-). core: imported precision cores.
 // mass: installed mass in kg. area: m² of tracking cells. kwh: storage.
 export const specs={
@@ -20,7 +22,7 @@ export const frameMass=h=>14+16*h
 export const ROVER={mass:180,cap:200,wheels:6,D:.32,b:.144,vmax:1.5,pmax:500,yaw:1.8,scoop:{w:.6,d:.15,v:.15}}
 export const PLANT={lander:4200,firm:10,store:20,base:1,print:8,sieve:1.5,yield:.5,site:570,
  kit:60,batch:2,canister:5,launchEff:.5,fusionEff:.5,tariff:.55,compute:1.7,flight:259200,
- joint:3600,carriage:60,adhesion:.3,motor:60,rail:.6,climb:.15,design:420}
+ joint:3600,carriage:60,adhesion:.3,motor:60,rail:.6,climb:.15,spin:1,grip:4,place:4,release:5.5,hoist:3,design:420}
 export const crater=[[-6,-7,2.3,.63],[5,-6,1.72,.45],[6,3.8,1.95,.7],[1,6,2.3,.5],[-10,4,2.5,.54],[13,-3,3.5,1.2]]
 // Mare surface: gentle metre-scale relief (about 5° RMS between craters), fresh bowl craters with
 // raised rims, a low ejecta mound east of the nose, and hills beyond the work zone.
@@ -31,12 +33,13 @@ export function ground(x,y){
  for(const [a,b,r,h] of crater){const q=((x-a)**2+(y-b)**2)/(r*r);if(q<2)v+=h*(.28*Math.exp(-((q-1)**2)*12)-Math.max(0,1-q)**1.3)}
  return k*(v+clamp((r-12)/12)*(.8+1.4*Math.sin(.44*x+.21*y)*Math.sin(y*.38)+.08*Math.sin(x*2+y)))
 }
-const rover=(x,y)=>({x,y,a:0,v:0,w:0,load:0,goal:null,path:null,dig:0,grip:0,wheel:0,sink:0,slip:0,pull:0,watts:60})
+const bayFree=w=>w.rovers.every(r=>Math.hypot(r.x-BAY.x,r.y-BAY.y)>1.5)
+const rover=(x,y,hold=0)=>({x,y,hold,a:hold?-Math.PI/2:0,v:0,w:0,load:0,goal:null,path:null,dig:0,grip:0,wheel:0,sink:0,slip:0,pull:0,watts:60})
 export const cell=(w,id)=>w.cells.find(c=>c.id===id)
 export const count=(w,k)=>w.cells.filter(c=>c.k===k).length
 const site=(w,x,y)=>({x,y,id:w.uid++,m:PLANT.site})
 export function init(){
- const w={v:10,t:0,uid:1,rovers:[rover(-1.15,-2.85)],sites:[],
+ const w={v:10,t:0,uid:1,rovers:[{...rover(-1,-3.6),a:-Math.PI/2}],sites:[],
  cells:[{x:0,y:0,z:1.18,h:1,id:0,k:'',cost:0,feet:0}],jobs:[],turn:0,feed:0,raw:0,fresh:0,
  store:PLANT.store,cap:PLANT.store,gen:PLANT.firm,draw:1,grid:1,cool:1,temp:0,sun:null,
  credits:0,cores:1,he:0,sent:0,energy:0,score:0,order:null,
@@ -141,10 +144,15 @@ function install(w,j){
  if(j.k)cell(w,j.id).k=j.k
  else w.cells.push({...j.dest})
 }
-// Rail polyline of a job, from the builder cradle over the frame tops to the anchor.
+// Rail polyline of a job. The carriage leaves its cradle along the deck rails, crosses on the
+// traverser at the nose, then follows the frame-top rails. It parks one frame short when the work
+// goes on top of the anchor, so it never stands where the new part lands.
+export const HOME=.79
 export function track(w,j){
- const pts=[[-1.23,(j.who?1:-1)*.697,1.19]]
- for(const id of j.path){const c=cell(w,id);if(c)pts.push([c.x,c.y,c.z+.017])}
+ const y=(j.who?1:-1)*HOME,pts=[[-1.23,y,1.19],[0,y,1.19]]
+ let ids=j.path
+ if(j.k||dirs[j.dir][2]>0)ids=ids.slice(0,-1)
+ for(const id of ids){const c=cell(w,id);if(c)pts.push([c.x,c.y,c.z+.017])}
  return pts
 }
 const vertical=(a,b)=>abs(b[2]-a[2])>.02&&abs(b[0]-a[0])+abs(b[1]-a[1])<.01
@@ -156,7 +164,7 @@ export function request(w,id,dir=0,h=1,k='',who=-1){
  if(w.jobs.some(j=>j.who===who))return 'busy'
  if(!k)m.dest.id=w.uid++
  w.feed-=m.cost;w.cores-=m.core;w.turn=1-who
- w.jobs.push({...m,who,p:0,phase:'print',q:0,s:0,v:0,len:0,fixed:false})
+ w.jobs.push({...m,who,p:0,phase:'print',q:0,s:0,v:0,a:0,len:0,fixed:false})
  return ''
 }
 export function remove(w,id){
@@ -183,6 +191,7 @@ export function order(w,type){
 // limit are closed, so the path follows what the wheels can actually climb.
 const GX=-10,GY=-11,GS=.5,NX=43,NY=19,LIMIT=.2
 let heights
+const lane=(u,v)=>u===18&&v>=15,wall=(u,v)=>u>=16&&u<=19&&v>=16&&u!==18
 function plan(a,b){
  if(!heights){heights=new Float64Array(NX*NY);for(let i=0;i<NX*NY;i++)heights[i]=ground(GX+(i%NX)*GS,GY+Math.floor(i/NX)*GS)}
  const node=p=>clamp(Math.round((p.x-GX)/GS),0,NX-1)+NX*clamp(Math.round((p.y-GY)/GS),0,NY-1)
@@ -197,6 +206,8 @@ function plan(a,b){
   const x=i%NX,y=Math.floor(i/NX)
   for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
    const u=x+dx,v=y+dy;if(!dx&&!dy||u<0||v<0||u>=NX||v>=NY)continue
+   // The rover bay is a building. Its door lane is one cell wide and is driven straight.
+   if(wall(u,v)||dx&&(lane(u,v)||lane(x,y)))continue
    const k=u+NX*v,len=Math.hypot(dx,dy)*GS,grade=abs(heights[k]-heights[i])/len
    if(grade>LIMIT)continue
    const c=cost[i]+len*(1+4*grade)
@@ -242,6 +253,7 @@ export function deposit(w,i){
 }
 const turn=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a))
 function drive(w,r,i,keys){
+ if(r.hold>0){r.hold=Math.max(0,r.hold-DT);return} // still on the hoist
  let [kx,ky]=i?[0,0]:keys
  const auto=i>0||w.aiAuto,manual=!auto&&Math.hypot(kx,ky)>0
  if(manual){r.goal=r.path=null;r.dig=0}
@@ -294,7 +306,9 @@ function drive(w,r,i,keys){
   r.v+=(F-Math.sign(r.v||F)*R)/m*DT
   if(before*r.v<0&&r.w<.02)r.v=0
  }
- const x=r.x+hx*r.v*DT,y=r.y+hy*r.v*DT
+ let x=r.x+hx*r.v*DT,y=r.y+hy*r.v*DT
+ // The bay walls stop a rover that is not on the door lane.
+ if(y>-3.45&&abs(x-BAY.x)<1.2&&abs(x-BAY.x)>.12){if(r.y<=-3.45)y=-3.45;else x=BAY.x+1.2*Math.sign(x-BAY.x)}
  r.x=clamp(x,-10,11);r.y=clamp(y,-11,-2.04)
  if(r.x!==x||r.y!==y)r.v*=.5
  r.pull=n*c.H;r.sink=c.z;r.watts=60+Math.max(0,r.pull*r.w)/.8
@@ -311,19 +325,27 @@ function build(w,dt){
  const pts=track(w,j),at=[0]
  for(let i=1;i<pts.length;i++)at.push(at[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1],pts[i][2]-pts[i-1][2]))
  j.len=at.at(-1)
- if(j.phase==='grip'){if((j.q+=dt)>=.65){j.phase='out';j.q=0}}
+ if(j.phase==='grip'){if((j.q+=dt)>=PLANT.grip){j.phase='out';j.q=0}}
  else if(j.phase==='lock'){
   j.q+=dt
-  if(!j.fixed&&j.q>=.93){install(w,j);j.fixed=true;w.rev++;w.pulse=.48;event(w,j.k?'installed':'joined')}
-  if(j.q>=1.33){j.phase='back';j.q=0}
+  if(!j.fixed&&j.q>=PLANT.place){install(w,j);j.fixed=true;w.rev++;w.pulse=.48;event(w,j.k?'installed':'joined')}
+  if(j.q>=PLANT.release){j.phase='back';j.q=0}
  }else{
   // Two-shoe pickup: at least one shoe must be on a live rail to drive the motors.
-  const u=j.s-at[1];j.contacts=u<0?2:shoes(u-Math.floor(u)-.5,.074,.25)
-  let k=1;while(k<pts.length-1&&at[k]<=j.s+(j.phase==='out'?1e-6:-1e-6))k++
-  const up=vertical(pts[k-1],pts[k]),out=j.phase==='out'
-  // The carriage stops where the rail turns vertical to engage its climbing clamps.
+  const u=j.s-at[2];j.contacts=u<0?2:shoes(u-Math.floor(u)-.5,.074,.25)
+  const out=j.phase==='out'
+  let k=1;while(k<pts.length-1&&at[k]<=j.s+(out?1e-6:-1e-6))k++
+  const unit=i=>{const l=at[i]-at[i-1]||1;return [0,1,2].map(n=>(pts[i][n]-pts[i-1][n])/l)}
+  const d=unit(k),up=vertical(pts[k-1],pts[k])
+  // Flanged wheels cannot steer. At a corner the carriage stops and turns on the spot to the next rail pair.
+  if(!up){
+   const want=Math.atan2(d[1],d[0]);let e=turn(j.a,want)
+   if(Math.abs(e)>Math.PI/2)e=turn(j.a,want+Math.PI)
+   if(Math.abs(e)>1e-4){if(j.contacts)j.a+=clamp(e,-PLANT.spin*dt,PLANT.spin*dt);return}
+  }
+  // Run to the next corner or the next change between rail and climbing face.
   let goal=out?j.len:0
-  for(let i=out?k:k-1;out?i<pts.length-1:i>0;i+=out?1:-1)if(vertical(pts[out?i:i-1],pts[out?i+1:i])!==up){goal=at[i];break}
+  for(let i=out?k+1:k-1;out?i<pts.length:i>0;i+=out?1:-1){const n=unit(i);if(n[0]*d[0]+n[1]*d[1]+n[2]*d[2]<.999){goal=at[out?i-1:i];break}}
   const mass=PLANT.carriage+(j.fixed?0:j.cost),a=j.contacts?Math.min(PLANT.adhesion*G,PLANT.motor/mass):1e-3
   ;[j.s,j.v]=P.cruise(j.s,j.v,goal,j.contacts?up?PLANT.climb:PLANT.rail:0,a,dt)
   if(out&&j.s>=j.len-1e-9&&!j.v){j.phase='lock';j.q=0}
@@ -366,17 +388,17 @@ export function step(w,keys=[0,0]){
  const b=balance(w);w.stress=b.stress
  w.dp+=(18*(b.pitch-w.pitch)-8.5*w.dp)*DT;w.pitch+=w.dp*DT
  w.dr+=(18*(b.roll-w.roll)-8.5*w.dr)*DT;w.roll+=w.dr*DT
- if(w.order&&(w.order.left-=DT)<=0){
+ if(w.order&&(w.order.left=Math.max(0,w.order.left-DT))<=0&&(w.order.type!=='rover'||bayFree(w))){
   if(w.order.type==='feed')w.feed+=100
   if(w.order.type==='core')w.cores+=2
-  if(w.order.type==='rover')w.rovers.push(rover(-2,-3))
+  if(w.order.type==='rover')w.rovers.push(rover(BAY.x,BAY.y,PLANT.hoist))
   w.order=null;event(w,'arrival')
  }
  if(line){
   if(!w.progress){w.feed-=PLANT.kit;w.progress=1e-9}
-  w.progress+=lineKw*cool*joule/(PLANT.kit*P.E_ASSEMBLE)
-  if(w.progress>=1){
-   w.progress=0;w.made++;w.rovers.push(rover(-2.2,-3.1));w.credits+=w.free?10:125
+  w.progress=Math.min(1,w.progress+lineKw*cool*joule/(PLANT.kit*P.E_ASSEMBLE))
+  if(w.progress>=1&&bayFree(w)){
+   w.progress=0;w.made++;w.rovers.push(rover(BAY.x,BAY.y,PLANT.hoist));w.credits+=w.free?10:125
    if(!w.free)w.finish=w.t
    w.free=true;w.assembly=false;w.score+=50;event(w,'newbot')
   }

@@ -8,7 +8,7 @@ import {ShaderPass} from 'three/examples/jsm/postprocessing/ShaderPass.js'
 import {OutputPass} from 'three/examples/jsm/postprocessing/OutputPass.js'
 import {geometry,box as B,cyl as C,group,rod,mix} from './mesh.mjs'
 import * as H from './hardware.mjs'
-import {ground,clamp,cell,G,WARP,track,ROVER,PLANT} from './sim.mjs'
+import {ground,clamp,cell,G,WARP,track,HOME,BAY,ROVER,PLANT} from './sim.mjs'
 import {EARTH_DIR,SUN_RADIUS,SOIL,MOON} from './physics.mjs'
 const pi=Math.PI,V=(...p)=>new T.Vector3(...p),smooth=x=>clamp(x)**2*(3-2*clamp(x))
 const loc=(o,x=0,y=0,z=0)=>{o.position.set(x,y,z);return o}
@@ -218,7 +218,18 @@ export function view(canvas){
  const utility=make(base,()=>{}),beacon=add(base,halo(0x46edff,.9),-2.7,-1.96,1.02)
  const workers=[0,1].map(i=>{let a=group3(base);make(a,()=>H.carriage(i));return a})
  const armMesh=make(base,()=>{}),spark=add(base,halo(0xfff0c8,.9,4))
- const material=make(base,()=>{}),carrier=make(base,()=>{})
+ // The part in the furnace is full size from the first layer. A clip plane at the sinter line reveals it.
+ const layer=new T.Plane(V(0,0,-1),0),printMat=metal.clone()
+ printMat.onBeforeCompile=metal.onBeforeCompile;printMat.clippingPlanes=[layer];renderer.localClippingEnabled=true
+ const material=make(base,()=>{}),carrier=make(base,()=>{});material.material=printMat
+ let shown='',carried='',door=1
+ const shut=make(base,H.shutter,BAY.x,-2.9,1.42)
+ // Point at fraction s of the way along a polyline, by length.
+ const via=(pts,s)=>{
+  const at=[0];for(let i=1;i<pts.length;i++)at.push(at[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1],pts[i][2]-pts[i-1][2]))
+  const u=clamp(s)*at[at.length-1];let k=1;while(k<pts.length-1&&at[k]<u)k++
+  return mix(pts[k-1],pts[k],smooth((u-at[k-1])/(at[k]-at[k-1]||1)))
+ }
  const highlight=add(base,new T.LineSegments(new T.EdgesGeometry(tileGeom),new T.LineBasicMaterial({color:0xffc554,depthTest:false,transparent:true,opacity:.98})))
  const ghost=add(base,new T.Mesh(tileGeom,new T.MeshBasicMaterial({color:0x51ffd6,opacity:.135,transparent:true,depthWrite:false})))
  const outline=add(ghost,new T.LineSegments(new T.EdgesGeometry(tileGeom),new T.LineBasicMaterial({color:0x73ffe7,transparent:true,opacity:.92})))
@@ -314,53 +325,61 @@ export function view(canvas){
     ghost.material.color.set(q.err&&q.err!=='stock'?0xff5641:0x28ffcc);outline.material.color.copy(ghost.material.color)
    }
   }
+  const BED=1.376,part=q=>(q.k||'')+q.h
   let print=w.jobs.find(job=>job.p<1)
   work.intensity=(print?3+Math.sin(clock*30):1)*lamp
   spark.visible=material.visible=!!print
   if(print){
-   replace(material,()=>print.k?H.plant(print.k):H.frame(print.h))
-   let z=1.38+(print.k?0:print.h*.76*print.p)
-   material.scale.set(.83,.83,.76*print.p);loc(material,-2.7,0,z)
-   loc(spark,-2.64+.3*Math.sin(24*clock),-.38,1.41+.82*print.p)
+   if(shown!==part(print)){shown=part(print);replace(material,()=>print.k?H.plant(print.k):H.frame(print.h))}
+   const top=print.k?.78:print.h
+   loc(material,-2.7,0,BED+(print.k?0:print.h));layer.constant=BED+top*print.p
+   loc(spark,-2.7+.42*Math.sin(24*clock),.4*Math.sin(7.3*clock),BED+top*print.p+.02)
   }
   carrier.visible=!!j&&j.p>=1&&!j.fixed
   let arm=[]
   workers.forEach((o,i)=>{
-   let side=i===0?-1:1,home=[-1.23,side*.697,1.19],v=home,p=[-.89,.697*side,1.75]
+   let side=i===0?-1:1,v=[-1.23,side*HOME,1.19]
    o.visible=t>6.9
-   let job=w.jobs.find(k=>k.who===i)
+   let job=w.jobs.find(k=>k.who===i),held=false
    o.rotation.set(0,0,0)
+   const rest=()=>[v[0]+.3*Math.cos(o.rotation.z),v[1]+.3*Math.sin(o.rotation.z),v[2]+.62]
+   let p=rest()
+   // Gripper point above the bed for the part this builder waits for.
+   const pick=q=>[-2.7,0,BED+(q.k?.77:q.h+.069)]
    if(job===j&&j&&j.p>=1){
     const d=j.dest,path=track(w,j),at=[0]
     for(let k=1;k<path.length;k++)at.push(at[k-1]+Math.hypot(path[k][0]-path[k-1][0],path[k][1]-path[k-1][1],path[k][2]-path[k-1][2]))
     let k=1;while(k<path.length-1&&at[k]<j.s)k++
     const f=clamp((j.s-at[k-1])/(at[k]-at[k-1]||1))
-    v=mix(path[k-1],path[k],f)
-    if(k>1){
-     let dx=path[k][0]-path[k-1][0],dy=path[k][1]-path[k-1][1],dz=path[k][2]-path[k-1][2]
-     if(Math.abs(dz)>.02){
-      // Swing onto the outside face of the column for the climb.
-      let climb=smooth(f*4)*smooth((1-f)*4)
-      v[0]+=.61*climb
-      o.rotation.y=pi/2*climb
-     }else o.rotation.z=Math.atan2(dy,dx)
+    v=mix(path[k-1],path[k],f);o.rotation.z=j.a
+    if(Math.abs(path[k][2]-path[k-1][2])>.02){
+     // Swing onto the outside face of the column for the climb.
+     let climb=smooth(f*4)*smooth((1-f)*4)
+     v[0]+=.61*climb
+     o.rotation.y=pi/2*climb
     }
-    const to=[d.x,d.y,d.z+(j.k?.78:.075)]
-    const pick=[-2.69,0,1.38+(j.k?.61:.76*j.h)],fold=[v[0]+.28,v[1],v[2]+.93]
-    const grip=j.phase==='grip'?smooth(j.q/.61):1
-    const stretch=j.phase==='lock'?smooth(j.q/.87)*(1-smooth((j.q-.95)/.38)):0
-    p=mix(mix(pick,fold,grip),to,stretch)
-    if(carrier.visible){
-     let sc=.8-.42*(j.phase==='grip'?smooth(j.q/.56):1)+.62*stretch
-     loc(carrier,p[0],p[1],p[2]-(j.k?.77*sc:.069));carrier.scale.setScalar(sc)
-     replace(carrier,()=>j.k?H.plant(j.k):H.frame(j.h))
+    // The part rides at full size above the carriage, then the arm sets it down at arm speed.
+    const high=[v[0],v[1],v[2]+(j.k?1.39:.69+j.h)],to=[d.x,d.y,d.z+(j.k?.78:.075)]
+    held=!j.fixed
+    // Lift straight up out of the furnace, clear both carriages, then swing over the deck.
+    const from=pick(j)
+    if(j.phase==='grip')p=via([from,[from[0],from[1],high[2]],[-1.6,0,high[2]],high],j.q/PLANT.grip)
+    else if(j.phase==='out')p=high
+    else if(j.phase==='lock')p=j.q<PLANT.place+.2?via([high,[to[0],to[1],high[2]],to],j.q/(PLANT.place-.4)):mix(to,rest(),smooth((j.q-PLANT.place-.2)/(PLANT.release-PLANT.place-.3)))
+    if(held){
+     if(carried!==part(j)){carried=part(j);replace(carrier,()=>j.k?H.plant(j.k):H.frame(j.h))}
+     loc(carrier,p[0],p[1],p[2]-(j.k?.77:.069))
     }
-   }else if(job&&job.p<1)p=[-2.27,.44*side,1.72+job.p*.49]
+   }else if(job&&job.p<1)p=mix(rest(),pick(job),smooth((job.p-.88)/.1))
    loc(o,...v);arm.push([[v[0],v[1],v[2]+.37],p,i?'377c94':'de511b'])
   })
   armMesh.visible=t>6.9
+  const step0=clamp(clock-(draw.last??clock),0,.1);draw.last=clock
   let mark=JSON.stringify(arm);if(old!==mark){old=mark;replace(armMesh,()=>arm.forEach(a=>H.arm(...a)))}
   beacon.visible=t>7.3
+  // The shutter rolls up for a rover that is inside or about to leave, and down behind it.
+  const want=!land?t>6.6:w.rovers.some(r=>Math.hypot(r.x-BAY.x,r.y-BAY.y)<1.5&&(r.hold||0)<PLANT.hoist-.2)
+  door=clamp(door+(want?-1:1)*(land?step0:.03)/1.5,.03,1);shut.scale.z=door
   // Mission time that passed since the last frame drives everything that flies or leaves a mark.
   const step=land?clamp(lastT<0?0:w.t-lastT,0,.6):clamp(t-lastIntro,0,.1)
   lastT=land?w.t:-1;lastIntro=t
@@ -369,7 +388,7 @@ export function view(canvas){
    for(let x of [-.418,0,.418])for(let s of [-1,1]){
     let wheel=mesh(o,tire,x,s*.457,.18);wheel.rotation.x=pi/2;wheels.push(wheel)
    }
-   let tool=make(o,()=>H.arm([.29,-.13,.635],[.61,-.11,.49],'de511b'))
+   let tool=make(o,()=>H.arm([.29,-.13,.635],[.61,-.11,.49],'de511b',.4,0))
    let heap=add(o,new T.Mesh(heapGeom,soil),-.25,0,.6);heap.castShadow=heap.receiveShadow=true
    let lampHalo=add(o,halo(0xdff3ff,.5,.8),.613,-.23,.42),beam=null
    if(!fleet.length){beam=add(o,new T.SpotLight(0xeaf4ff,0,12,.6,.7,2),.6,0,.48);add(o,beam.target,3.2,0,-.1)}
@@ -381,8 +400,8 @@ export function view(canvas){
    let r=w.rovers[i];o.visible=!!r&&t>7.42
    if(!o.visible)return
    let {x,y,a}=r,x1=Math.cos(a)*.35,y1=Math.sin(a)*.35
-   if(!land){const f=smooth((t-7.42)/1.58);y=-.7-2.15*f;x=-1.15}
-   loc(o,x,y,ground(x,y)+.02-r.sink+(!land?.96*(1-smooth((t-7.42)/1.58)):0))
+   if(!land){y=BAY.y+(y-BAY.y)*smooth((t-7.42)/1.58);a=-pi/2}
+   loc(o,x,y,ground(x,y)+.02-r.sink)
    o.rotation.set(Math.atan((ground(x-y1,y+x1)-ground(x+y1,y-x1))/.7),-Math.atan((ground(x+x1,y+y1)-ground(x-x1,y-y1))/.7),a,'ZYX')
    heap.visible=r.load>1;if(heap.visible){const k=r.load/ROVER.cap;heap.scale.set(.75+.25*k,.9,.15+.85*k)}
    wheels.forEach(wheel=>wheel.rotation.z=r.wheel)
@@ -390,7 +409,7 @@ export function view(canvas){
    if(r.grip>0||tool.userData.active){
     let k=Math.sin(r.grip*pi);tool.userData.active=r.grip>0
     // Digging swings the scoop down into the soil ahead; unloading lifts it over the hopper.
-    replace(tool,()=>H.arm([.29,-.13,.635],r.dig?[.74,-.11,.36-.34*k]:[.61-.78*k,-.11,.49+.49*k],'de511b'))
+    replace(tool,()=>H.arm([.29,-.13,.635],r.dig?[.74,-.11,.36-.34*k]:[.61-.78*k,-.11,.49+.49*k],'de511b',.4,0))
    }
    if(!land)return
    // Ruts as deep as the Bekker sinkage, one stroke per wheel line.

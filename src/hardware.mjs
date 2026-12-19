@@ -55,8 +55,13 @@ export function ship(){
  B(-1.74,0,.54,3.24,2.55,.46,S,.11,.04)
  B(-1.68,0,.81,3.42,2.38,.13,D,.085)
  B(-1.08,0,1.006,2.22,2.62,.19,P,.07)
- for(let y of [-1.16,-.42,.42,1.16]){
-  B(-1.07,y,1.128,2.16,.09,.09,D);B(-1.07,y,1.181,2.16,.042,.016,Y)
+ // Cradle rails at the carriage gauge, and a traverser pair across the nose that lines up with the frame rails.
+ for(let y of [-1.2045,-.3755,.3755,1.2045]){
+  B(-.82,y,1.128,2.66,.09,.09,D);B(-.82,y,1.181,2.66,.042,.016,Y)
+ }
+ for(let x of both){
+  B(.4145*x,0,1.128,.09,2.62,.09,D);B(.4145*x,0,1.183,.042,2.62,.016,Y)
+  for(let y of both)R([.03,y*1.25,.86],[.4145*x,y*1.25,1.09],.035,S,8)
  }
  for(let i=0;i<15;i++)B(-2.11+.14*i,-1.3,1.01,.06,.025,.1,i%2?A:D)
  // Refinery hopper, filament cartridges, precision print gantry.
@@ -66,13 +71,18 @@ export function ship(){
   B(-2.76,s*.885,1.95,.83,.34,.16,O)
   X(-2.28,s*.88,1.58,.14,.14,Z,18)
   B(-2.75,s*.72,2.35,.86,.08,.043,U)
-  for(let x of [-3.13,-2.27]){
-   B(x,.59*s,1.86,.088,.095,1.32,S)
-   B(x+.05,.59*s,1.86,.018,.04,1.17,Y)
+  for(let x of [-3.26,-2.14]){
+   B(x,.59*s,2.26,.088,.095,1.87,S)
+   B(x+(x<-2.7?.05:-.05),.59*s,2.26,.018,.04,1.7,Y)
   }
  }
- B(-2.7,0,2.54,.99,1.44,.11,P,.036)
- B(-2.7,0,1.338,.93,1.21,.075,F)
+ // Open-topped furnace: the arm lifts finished parts straight up between the side beams.
+ for(let s of both){B(-2.7,.59*s,3.22,1.26,.1,.1,P);B(-2.7,.53*s,3.2,.5,.05,.06,A)}
+ // Rover bay: three walls, a roof and the shutter drum.
+ for(let s of both)B(-1+.64*s,-2.115,.77,.04,1.57,1.54,P)
+ B(-1,-1.35,.77,1.32,.04,1.54,P);B(-1,-2.115,1.565,1.36,1.61,.05,S)
+ B(-1,-2.9,1.48,1.32,.12,.12,D);B(-1,-2.1,1.6,.5,.9,.03,D)
+ B(-2.7,0,1.338,1.05,1.21,.075,F)
  B(-2.7,-1.544,.96,.96,.72,.6,S,.1,.045)
  B(-2.7,-1.54,1.252,1,.77,.07,A,.04)
  B(-2.7,-1.54,1.29,.9,.62,.046,K)
@@ -141,14 +151,24 @@ export function carriage(i){
  B(-.235,0,.38,.195,.219,.28,S,.037)
  B(-.235,0,.53,.177,.182,.039,t,.026)
 }
-export function arm(a,b,col=O){
- const dx=b[0]-a[0],dy=b[1]-a[1],d=Math.hypot(dx,dy)||1
- const mid=[(a[0]+b[0])*.5-.11*dy/d,(a[1]+b[1])*.5+.11*dx/d,Math.max(a[2],b[2])+.27]
+export function shutter(){B(0,0,-.71,1.24,.03,1.42,S);for(let i=0;i<7;i++)B(0,-.018,-.1-.2*i,1.24,.008,.02,P)}
+// Two rigid links of length L with the elbow up. Only the joint angles change.
+export function arm(a,b,col=O,L=1.2,span=.413){
+ const dx=b[0]-a[0],dy=b[1]-a[1],r=Math.hypot(dx,dy),dz=b[2]-a[2]
+ const d=Math.min(Math.hypot(r,dz),2*L-.001)||.001,th=Math.atan2(dz,r)+Math.acos(d/(2*L))
+ const ex=r>1e-6?dx/r:1,ey=r>1e-6?dy/r:0
+ const mid=[a[0]+L*Math.cos(th)*ex,a[1]+L*Math.cos(th)*ey,a[2]+L*Math.sin(th)]
  for(let [u,v] of [[a,mid],[mid,b]]){
   R(u,v,.065,D,8)
   along(u,v,l=>{B(0,0,l*.46,.144,.126,l*.66,col,.023,.016);B(.077,0,l*.48,.02,.085,l*.6,W);C(-.091,0,l*.48,.019,l*.83,P,8)})
  }
  for(let p of [a,mid,b]){C(...p,.097,.133,S,12);C(p[0],p[1],p[2]+.07,.074,.023,P,12)}
+ if(span){
+  // Spreader bar: one clamp on each top rail of a frame.
+  B(...b,.09,2*span+.09,.07,D,.015)
+  for(let s of both)B(b[0],b[1]+span*s,b[2]-.066,.085,.042,.13,W,.01)
+  return
+ }
  B(...b,.23,.092,.078,D,.015)
  for(let s of both)B(b[0]+.107*s,b[1],b[2]-.066,.042,.085,.13,W,.01)
 }

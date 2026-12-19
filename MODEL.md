@@ -77,3 +77,11 @@ Related research on electrical connections in robotic lattice assembly is availa
 - He-3 はレゴリス1トンあたり 8.5 mg。容器1本 2 mg を電力 162.5 kWh として計上します。D-³He 核融合発電は実用化されていません。
 
 高得点は設計の妥当性を示す証拠ではありません。実機の測定結果は独立した検証用フォルダーで扱います。
+
+## Motion that is shown the way it happens
+
+- A part is the same size from the first sintered layer to the lock. The furnace reveals it layer by layer; it never scales.
+- The builder carriage has flanged wheels, so it only moves along a rail pair. It leaves its cradle on the deck rails, stops, turns on the spot where two rail pairs cross, and continues. It parks on the rails next to the work, never under it.
+- The arm is two rigid 1.2 m links. Only the joint angles change. It lifts a part straight up out of the open furnace, carries it above both carriages, moves it sideways above the neighbour frame and lowers it vertically onto the dovetails. Timings: 4 s pick-up, 4 s set-down, 1.5 s release.
+- New rovers are finished inside the rover bay beside the lander. The shutter rolls up and the rover drives out on its own wheels. The route planner and the wheel model treat the bay walls as solid.
+- Still abstract: removing a frame or module is instant, and a supply flight is drawn only as the landing capsule.

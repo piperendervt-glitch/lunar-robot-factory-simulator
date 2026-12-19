@@ -62,7 +62,7 @@ let c4=build(w,c3,0,.5)
 build(w,c4,0,1,'mine');build(w,c3,0,1,'driver')
 until(w,()=>w.sent>=1,2000)
 // 2 mg of He-3 is 1170 MJ of fusion heat, 162.5 kWh of electricity at 50 %.
-ok(Math.abs(w.energy-162.5)<.01&&w.score===50*w.made+163*w.sent&&w.last>0,'He-3 chain: regolith mass to launch energy to delivered kWh')
+ok(Math.abs(w.energy-162.5*w.sent)<.01&&w.score===50*w.made+163*w.sent&&w.last>0,'He-3 chain: regolith mass to launch energy to delivered kWh')
 stock(w,38+22)
 let c5=build(w,c2,4,1.5),c6=build(w,c5,3,.5)
 ok(route(w,c6)?.includes(c5)&&cell(w,c6).z-cell(w,c6).h-cell(w,first).z>.74,'use a roof over a blocked machine')
@@ -71,7 +71,7 @@ let before=w.feed;ok(remove(w,c3)===''&&Math.abs(w.feed-before-specs.driver.prin
 let s=init();s.feed=5000
 ok(request(s,0,0)===''&&request(s,0,0)==='taken','the second builder cannot double-book a target')
 ok(request(s,0,2)===''&&s.jobs[1].who!==s.jobs[0].who,'staged second job and alternate builder')
-run(s,2);let save=JSON.parse(JSON.stringify(s));run(s,40);run(save,40)
+run(s,2);let save=JSON.parse(JSON.stringify(s));run(s,90);run(save,90)
 assert.deepEqual(save,s);ok(s.cells.length===3,'save/resume determinism, including active reservations')
 ok(quote(s,0,1).err==='ship','hull exclusion')
 let id=build(s,s.cells[1].id,4,1.5)
