@@ -1,4 +1,5 @@
 import {SUPPLY,SOIL} from './physics.mjs'
+import {vitaminFields} from './vitamins.mjs'
 import {TIE} from './masonry.mjs'
 import {specs,MANIFEST,ROVER,roverSlots} from './power.mjs'
 import {supplyRing} from './deposition.mjs'
@@ -41,7 +42,8 @@ export const fittings={
  crucible:{mass:2,volume:.008,max:4},
  dopant:{mass:1,volume:.004,max:4},
  controller:{mass:2,volume:.008,max:24},
- harness:{mass:1,volume:.004,max:24}
+ harness:{mass:1,volume:.004,max:24},
+ ...vitaminFields((mass,volume)=>({mass,volume,max:24}))
 }
 export const freight={
  feed:{mass:1,volume:1/SOIL.rho},
@@ -73,7 +75,7 @@ export function packing(items,e){
 export function fittingSlots(w,key){
  const pending=ship=>ship.items[key]||0
  const connected=key==='methane'&&w.port?.own?.methane!=null&&!w.port.own.ready
- return fittings[key].max-w.equipment[key]-(w.unpacked[key]||0)-Number(connected)-
+ return fittings[key].max-w.equipment[key]-(w.unpacked[key]||0)-Number(connected)-Number(key==='builder'&&w.metal?.job?.id==='lBuilder')-
   w.landers.reduce((n,l)=>n+pending(l),0)-w.rovers.reduce((n,r)=>n+(r.freight?.[key]||0),0)
 }
 export function shippingQuote(w,tier,items,point=null){
@@ -85,6 +87,7 @@ export function shippingQuote(w,tier,items,point=null){
  const total=goods+(f?launchCost(f,w.economy):0)-discount,remaining=w.credits-total
  const err=!valid||!f?'invalid':w.tip?'down':w.order?'busy':!w.free?'lock':!mass?'empty':
   mass>f.cargo?'mass':volume>f.volume?'volume':(items.rover||0)>roverSlots(w)?'slots':
+  items.mre&&[...w.cells,...w.jobs.map(j=>j.dest)].some(c=>c&&c.x>=-11&&c.x<=-10&&c.y===-1&&c.z-c.h<3.1)?'mounts':
   Object.keys(fittings).some(k=>items[k]&&items[k]>fittingSlots(w,k))?'mounts':stage?.err|| (remaining<0?'fund':'')
  return {mass,volume,goods,discount,total,remaining,err,stage}
 }

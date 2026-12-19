@@ -1,6 +1,9 @@
 // The imported skid has one enclosed transfer arm. A charge, its assays and
 // the tools to be used travel together until the last machining pass.
 import {SIGMA,E_SINTER,clamp} from './physics.mjs'
+import {defaultDesign,componentMass} from './machines.mjs'
+import {vitaminNames,vitaminMass} from './vitamins.mjs'
+import {driveRecipes,driveQuote,acceptDrive,testStand} from './drive-shop.mjs'
 import {GLASS,glassPlan,glassDemand,glassLoss,glassSetpoint,clarify,transmission,annealing} from './glassworks.mjs'
 
 export const METAL={
@@ -11,6 +14,9 @@ const {room,hot,limit,liner,bed,heater,batch,cp}=METAL
 // Net radiation to the surrounding baffles. Area already includes emissivity.
 export const radiate=(T,area)=>Math.max(0,SIGMA*area*(T**4-room**4)/1000)
 export const linerLoss=T=>radiate(T,.0012)
+// The normal Fe-Si reference is a hot 60 kg charge at 5.4 MJ/kg.
+export const batchRate=seconds=>3600*batch/seconds
+export const singleRate=batchRate(batch*5400/(heater-linerLoss(hot)))
 export const bedLoss=T=>radiate(T,.024)
 export const panelKW=radiate(450,1.8)
 // Half the beam power reaches the part and platen. At the interpass
@@ -30,14 +36,16 @@ export function splitCharge(kg,fe,ti,deep=false){
 }
 
 export const metalMass={
+ ...componentMass,
  iron:1,aluminium:1,titanium:1,ingot:1,rod:1,wire:1,plate:1,chips:1,mold:2,
  cable:3.7,wheel:8,link:4,frame:12,gear:4,rail:6,beam:10,column:10,tie:3,
  bolt:.5,wedge:.5,radiator:4,shell:8,tool:1,blade:2,
  glass:15,darkGlass:15,glassBlock:15,lens:10,blank:10,residue:1,
  fiber:1,cloth:.1,brace:3,insulation:1,shellWrap:2,silicon:1,dose:1,pv:28,reflector:19
 }
-const imported={anode:METAL.anode,nozzle:1,crucible:2,controller:2,harness:1,dopant:1}
+const imported={...vitaminMass,anode:METAL.anode,nozzle:1,crucible:2,controller:2,harness:1,dopant:1}
 const names={
+ ...vitaminNames,
  residue:['Glass / refining returns','ガラス・精製残渣'],dopant:['Dopant kit','ドーパント一式'],
  controller:['Tracking control','追尾制御器'],harness:['Wiring loom','輸入配線'],
  iron:['Fe–Si','鉄・ケイ素合金'],aluminium:['Aluminium','アルミ'],titanium:['Titanium','チタン'],
@@ -70,6 +78,7 @@ function part(id,en,ja,stock,size){
   {size,output:{[id]:1,chips:kg-metalMass[id]}})
 }
 export const recipes={
+ ...driveRecipes,
  melt:charge('Smelt Fe–Si','鉄・ケイ素電解'),
  deep:charge('Smelt Fe–Si + Al + Ti','高電圧電解・鉄／アルミ／チタン',true),
  mold:process('Sintered mold','砂型',[],{feed:2},[sinter(2)]),
@@ -124,13 +133,14 @@ export const recipes={
 
 export function metalState(){
  return {
+  design:{...defaultDesign},builders:{},proven:{},parked:[],ready:null,
   T:room,bed:room,kw:0,cycles:0,hold:false,paused:false,job:null,last:null,
   stock:Object.fromEntries(Object.keys(metalMass).map(k=>[k,0])),installed:{},builderParts:{},
   slag:0,dumped:0,spent:0,anode:1,spentAnodes:0,vented:0,
   slagFe:0,slagTi:0,alloySi:0,glassT:room,glassMade:0,fiberMade:0,
   glassStock:{glass:[],darkGlass:[]},nozzle:1,crucible:1,spentNozzles:0,spentCrucibles:0,
   processed:0,ironMade:0,oxygenMade:0,tiesMade:0,
-  energy:{electric:0,heat:0,electrolysis:0,loss:0,panel:0,liner:0,bed:0,glass:0,radiated:0}
+  energy:{electric:0,charged:0,heat:0,electrolysis:0,loss:0,panel:0,liner:0,bed:0,glass:0,radiated:0}
  }
 }
 const needsBath=s=>s==='melt'||s==='cast'||s==='refine'
@@ -147,19 +157,21 @@ export function metalPayload(m){
 }
 // Heat carried into the bath by new metal is retained. The same enthalpy
 // leaves through the cooling loop as the pour enters the sand mold.
-const rejectionLimit=step=>panelKW/(1-step.chemical-(step.stage==='print'?step.heat:step.retained||0))
+const rejectionLimit=step=>(panelKW+(step.stand||0))/(1-step.chemical-(step.stage==='print'?step.heat:step.retained||0))
 const rated=s=>Math.min(s.kw,needsBath(s.stage)?heater-linerLoss(hot):heater,rejectionLimit(s))
 export function bathCapacity(m){
  const j=m.job
- const pour=j?.input.iron?j.input.iron*(1-workFraction(j)):0
+ const pour=j?.input.iron&&!j.index?j.input.iron*(1-workFraction(j)):0
  return liner+cp*(m.stock.iron+pour)
 }
 const warmup=m=>bathCapacity(m)*(hot-m.T)/(1000*(heater-linerLoss(hot)))
 export function metalQuote(w,id){
  if(!Object.hasOwn(recipes,id))return {err:'invalid'}
  const r=recipes[id],m=w.metal,e=w.equipment
- const assay={}
- let {machines,input,steps}=r,output=r.output||{[id]:1},ironFe=0
+ const {err:driveErr,...drive}=Object.hasOwn(driveRecipes,id)?driveQuote(w,id,r):{}
+ const {input:material,steps:plan,...assay}=drive
+ const machines=r.machines
+ let input=material||r.input,steps=plan||r.steps,output=r.output||{[id]:1},ironFe=0
  if(r.wear){
   const split=splitCharge(batch,w.tailingsFe??14,w.tailingsOre/2,id==='deep')
   ironFe=split.ironFe
@@ -195,7 +207,7 @@ export function metalQuote(w,id){
  const seconds=steps.reduce((s,a)=>s+a.J/(1000*rated(a)),heat?warmup(m):0)
  const kw=Math.max(heat?heater:0,...steps.map(s=>rated(s)+(needsBath(s.stage)?linerLoss(hot):
   s.capacity?glassLoss(Math.max(s.from,s.to)):0)))
- const err=w.tip?'down':m.job?'busy':machines.some(k=>!e[k])?'missing':
+ const err=w.tip?'down':m.job?'busy':machines.some(k=>!e[k])?'missing':driveErr?driveErr:
   output.slag&&output.slag+m.slag>METAL.slag?'slag':r.wear&&m.anode+1e-12<r.wear?'anode':
   r.size&&input.wire&&r.size.some((v,i)=>v>METAL.envelope[i])?'invalid':
   input.tailings>w.tailings+1e-12||input.feed>w.feed-w.packedFeed+1e-12?'feed':
@@ -203,7 +215,7 @@ export function metalQuote(w,id){
   assay.clear===false?'impure':
   output.fiber&&m.nozzle+1e-12<1/GLASS.nozzle?'nozzle':
   steps[0].stage==='coat'&&m.crucible+1e-12<1/GLASS.crucible?'crucible':
-  Object.keys(input).some(k=>Object.hasOwn(imported,k)&&!e[k])?'spares':
+  Object.keys(input).some(k=>Object.hasOwn(imported,k)&&!(e[k]>=input[k]))?'spares':
   Object.entries(input).some(([k,v])=>v<=0||Object.hasOwn(m.stock,k)&&v>m.stock[k]+1e-12)?'metal':''
  return {err,kw,seconds,input,output,machines,steps,heat,ironFe,...assay}
 }
@@ -217,6 +229,7 @@ export function metalCommand(w,id){
  }else{
   const {err,input,output,steps,heat,ironFe,kw,seconds,machines,...assay}=metalQuote(w,id)
   if(err)return err
+  if(recipes[id].wear)m.firstCharge??=w.t
   if(input.iron){
    // Only uncast metal of known assay can be refined. With an ingot the
    // corresponding dissolved Si goes to the mold and its returns instead.
@@ -242,6 +255,7 @@ export function metalCommand(w,id){
 // Power-pulse limit on the very last tick of a stage. The interval solver
 // stops *before* the fractional tick and recomputes this demand once more.
 const tickKW=joules=>Math.max(0,joules)*30/1000
+const platenLimit=(m,work,cooling)=>(cooling+tickKW((limit-m.bed)*bed))/work.heat
 export function metalLoad(w,load,base){
  const m=w.metal
  if(!m||!w.equipment.mre&&!m.job)return null
@@ -255,28 +269,54 @@ export function metalLoad(w,load,base){
  const beam=work?.stage==='print'
  const rated=running?Math.min(work.kw,heater-jacket-glassKW,rejectionLimit(work),beam?beamPower(m.bed):heater):0
  const power=running?Math.min(rated,tickKW(work.J*(1-j.p)),
-  beam?2*(cooling+tickKW((limit-m.bed)*bed)):heater):0
+  beam?platenLimit(m,work,cooling):heater):0
  // The base hands off the instruction once. The skid's own electronics
  // then run on the metal circuit, including during base load shedding.
  const enabled=base.enabled||j?.started
  const l=load('metal','metal',enabled?jacket+glassKW+power:0)
  const peak=heating?heater:glass?.reheat?jacket+glass.loss+GLASS.heater:jacket+glassKW+rated
  if(l.kw>0&&l.kw<peak)l.pulse={target:l.kw,peak}
- return {l,loss,cooling,jacket,power,glass,glassKW}
+ return {l,loss,cooling,jacket,power:l.kw?power:0,glass,glassKW}
 }
 export function metalRates(w,circuit){
  if(!circuit)return null
  const {l,loss,cooling,jacket,power,glass,glassKW}=circuit,m=w.metal
- const kw=l.kw*l.fraction,body=Math.min(jacket,kw)
- const reheat=Math.min(kw-body,glassKW),use=Math.min(power,Math.max(0,kw-body-reheat))
+ const main=l.kw*l.fraction,body=Math.min(jacket,main)
+ const reheat=Math.min(main-body,glassKW)
  const j=m.job,work=j?.steps[j.index]
+ const helpers=circuit.helpers
+ let extra=0,use=Math.min(power,Math.max(0,main-body-reheat)),rejection=panelKW+(work?.stand||0)
+ if(helpers){
+  let workKW=0
+  for(const h of helpers){
+   const delivered=h.kw*h.fraction
+   const output=h.work*h.fraction*(h.speed??1)
+   extra+=delivered
+   // A casting station rejects the enthalpy of the pour as well as
+   // its own electrical heat. Each has a separate copy of the panel.
+   if(work.retained<0){
+    rejection+=panelKW
+    workKW+=Math.min(output,Math.max(0,panelKW-delivered)/-work.retained)
+   }else{
+    rejection+=delivered
+    workKW+=output
+   }
+  }
+  // A powered helper cannot advance a cooling bath. Multiple guns
+  // share the very same platen, including its remaining heat capacity.
+  if(l.enabled&&j&&!m.paused&&reheat>=glassKW&&(!needsBath(j.stage)||m.T===hot&&body>=jacket)){
+   use=Math.min(use+workKW,tickKW(work.J*(1-j.p)))
+   if(work.stage==='print')use=Math.min(use,platenLimit(m,work,cooling))
+  }
+ }
+ const kw=main+extra,idle=Math.max(0,kw-body-reheat-use)
  const platen=work?.stage==='print'?use*work.heat:0
  const seconds=use?work.J*(1-j.p)/(1000*use):null
  const dT=(body-loss)*1000/bathCapacity(m),dBed=(platen-cooling)*1000/bed
- const chemical=use*(work?.chemical||0),heat=use*(work?.heat||0)
+ const charged=use*(work?.charge||0),chemical=use*(work?.chemical||0),heat=use*(work?.heat||0)
  const recovery=glass?.reheat&&reheat>glass.loss?glass.deficit/(1000*(reheat-glass.loss)):null
  return {kw,use,body,loss,platen,cooling,dT,dBed,chemical,heat,seconds,reheat,recovery,glassLoss:glass?.loss||0,
-  rejection:panelKW,panel:use-chemical-platen-use*(work?.retained||0)}
+  charged,idle,rejection,panel:idle+use-chemical-charged-platen-use*(work?.retained||0)}
 }
 export function metalInterval(w,s,until){
  const r=s.rates.metal,m=w.metal
@@ -309,6 +349,7 @@ function finish(m,j){
   m.glassStock={...m.glassStock,[j.id]:m.glassStock[j.id].concat(j.transmission)}
  }
  if(j.output.fiber)m.fiberMade+=j.output.fiber
+ if(Object.hasOwn(driveRecipes,j.id))acceptDrive(m,j)
  m.last=j.id;m.job=null;m.kw=0
 }
 // Evaluate every partial frame at the saved origin. Copy only the branches
@@ -323,7 +364,8 @@ export function metalStep(w,s,dt,end){
  energy.electric+=toJ*r.kw
  energy.heat+=toJ*(r.heat+r.body+r.reheat)
  energy.electrolysis+=toJ*r.chemical
- energy.loss+=toJ*(r.use-r.heat-r.chemical)
+ energy.charged=(a.energy.charged||0)+toJ*r.charged
+ energy.loss+=toJ*(r.use+r.idle-r.heat-r.chemical-r.charged)
  energy.panel+=toJ*r.panel
  energy.liner+=toJ*r.body-(T-a.T)*bathCapacity(a)
  energy.bed+=toJ*r.platen-(base-a.bed)*bed
@@ -340,6 +382,15 @@ export function metalStep(w,s,dt,end){
  energy.radiated=energy.panel+energy.liner+energy.bed+energy.glass
  if(!a.job)return 0
  const j=m.job={...a.job}
+ if(j.id==='melt'){
+  // Count any subsequent reheating, shedding or operator pauses against
+  // the whole charge. A single finishing pulse cannot set the record.
+  if(r.use>0&&j.stage==='melt')j.hotStart??=s.start/30
+  if(j.stage==='melt'&&r.use>=2*(heater-linerLoss(hot))){
+   j.fastStart??=s.start/30
+   if(end&&w.t-j.fastStart>=60-1e-9)m.doubled??=j.fastStart+60
+  }else delete j.fastStart
+ }
  if(!m.paused&&r.kw)j.started=true
  if(T<hot&&needsBath(j.stage)){
   j.startT=T;j.resume=j.p;j.stage='heat'
@@ -349,11 +400,20 @@ export function metalStep(w,s,dt,end){
   if(end&&T===hot){j.p=j.resume||0;delete j.resume;j.stage=j.steps[j.index].stage}
   return 0
  }
- if(!r.use)return 0
+ if(!r.use){
+  // An open heater breaker cools the cathodes. Do not bank a warm
+  // restart on the test stand after loss of power.
+  if(end&&j.motorId&&(j.stage==='control'||j.stage==='warm')){
+   if(j.stage==='control'){j.index--;j.stage='warm';j.commands=0;j.turns=0}
+   j.p=0
+  }
+  return 0
+ }
  const step=j.steps[j.index]
  j.p=clamp(j.p+toJ*r.use/step.J)
  if(end&&j.p>=1-1e-12)j.p=1
  const delta=j.p-a.job.p
+ if(j.stage==='control')testStand(j)
  if(step.capacity&&j.p===1)m.glassT=step.to
  // Measure wear from the tool reading at reservation. Subtracting each
  // 30 Hz increment can otherwise round a usable last batch out of stock.
@@ -362,6 +422,10 @@ export function metalStep(w,s,dt,end){
  let oxygen=0
  if(recipes[j.id].wear){
   const q=j.output
+  if(end&&j.id==='melt'&&j.p===1){
+   m.lastRate=batchRate(w.t-j.hotStart)
+   if(m.lastRate>=2*singleRate)m.sustained??=w.t
+  }
   m.stock={...a.stock}
   for(const key of ['iron','aluminium','titanium'])m.stock[key]+=q[key]*delta
   m.processed+=batch*delta;m.ironMade+=j.ironFe*delta

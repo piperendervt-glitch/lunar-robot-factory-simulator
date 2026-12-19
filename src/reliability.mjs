@@ -40,6 +40,8 @@ const active=h=>!!h&&!h.stripped
 export function available(w,id){
  const h=w.health?.[id],job=w.maintenance?.active
  if(job?.target===id&&job.phase==='work')return false
+ if(w.metal?.builders&&id.startsWith('builder')&&w.metal.builders[Number(id.slice(7))]?.wear>=1)return false
+ if(id.startsWith('rover')&&w.rovers?.[Number(id.slice(5))]?.machine?.wear>=1)return false
  return !h||!h.stripped&&!h.failed&&!(h.until>w.t)
 }
 // Under half life the position loop takes up the slack. Beyond that

@@ -11,6 +11,7 @@ import {SUN_RADIUS,clamp} from './physics.mjs'
 import {recipes} from './metallurgy.mjs'
 import {metalSockets,tag} from './selection.mjs'
 import {glassWorks,vapourLine} from './glass-view.mjs'
+import {localPlants} from './machine-hardware.mjs'
 
 const tau=2*Math.PI,both=[-1,1],axis=new T.Vector3(0,0,1)
 const alloy='989491',steel='c3c5c1',alu='bdc4c8',foil='e8aa42',white='f2f0e6'
@@ -21,7 +22,7 @@ const swing=t=>clamp(t)**2*(3-2*clamp(t))
 // up. It is never a second piece growing in the ceramic sintering bed.
 export function bedJob([first,next]){
  const work=first?.p<1?first:next
- return work?.metal||['pv','reflector','insulation'].includes(work?.k)?undefined:work
+ return work?.metal||localPlants.includes(work?.k)||['pv','reflector','insulation'].includes(work?.k)?undefined:work
 }
 
 // Three narrow pass bands. Divide the monochromatic Planck radiance
@@ -31,7 +32,7 @@ export function incandescence(T,lambda){
  const c=14387769/lambda
  return T>0?Math.expm1(c/5772)/Math.expm1(c/T)/solidAngle:0
 }
-function glow(material,T,transmission){
+export function glow(material,T,transmission){
  const gain=SENSOR*transmission
  material.emissive.setRGB(gain*incandescence(T,650),gain*incandescence(T,550),gain*incandescence(T,450))
 }

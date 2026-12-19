@@ -116,3 +116,64 @@
 @container (max-width:22rem){
   .prod-chart .prod-axis{padding-left:0}
 }
+/* Built machines keep their assembly bill even after the next design changes. */
+#vitamins summary{font-weight:bold}
+#modal[data-screen=bill] .modal{width:min(744px,95%)}
+.replication,.driveStats{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));
+  gap:.7rem .85rem;padding:.8rem;margin:.6rem 0;border-radius:6px;
+  background:linear-gradient(115deg,#1b3540,#192938);font-variant-numeric:tabular-nums
+}
+.replication b,.driveStats b{display:block;font:700 .88rem var(--mono);margin-top:.18rem}
+.replication b{font-size:1.08rem;color:var(--ice)}
+.replication+small{display:block;margin-bottom:1rem}
+.machineRecipes{grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));margin:.8rem 0}
+@container (min-width:49rem){
+ .machineRecipes:is([data-tab="8"],[data-tab="9"],[data-tab="10"]){grid-template-columns:repeat(6,minmax(0,1fr))}
+ .machineRecipes:is([data-tab="8"],[data-tab="9"],[data-tab="10"]) article{grid-column:span 2}
+ .machineRecipes:is([data-tab="8"],[data-tab="9"],[data-tab="10"]) article:nth-child(-n+2),
+ .machineRecipes[data-tab="8"] article:nth-child(-n+4),
+ .machineRecipes[data-tab="8"] article:nth-last-child(-n+2){grid-column:span 3}
+ .machineRecipes[data-tab="11"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+.machineRecipes article>span{font-size:.82rem}
+.machineRecipes article>.driveStats,.objectInfo .driveStats{
+  grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;
+  margin:.2rem 0;padding:.48rem;background:#0f1c28
+}
+.machineRecipes .driveStats b,.objectInfo .driveStats b{font-size:.8rem}
+.machineRecipes .driveStats>span:last-child:nth-child(odd){grid-column:1/-1}
+.machineRecipes .driveStats b{font-size:.77rem}
+.machineRecipes .driveStats small,.objectInfo .driveStats small{font-size:.72rem}
+#machineDesign{margin:.65rem 0;padding:.8rem 1rem;border:1px solid var(--line);border-radius:.45rem}
+#machineDesign .prod-tools{margin:.2rem 0 .55rem}
+#inspect .billShortcut{width:100%;justify-content:space-between;text-align:left}
+.billShortcut b,.massShare b:first-child,.partsColumns .local>div:first-child{color:var(--ice)}
+#partsBill>.spread strong{font-size:1.12rem}
+.massShare{display:flex;gap:.45rem;justify-content:space-between;flex-wrap:wrap;margin:1.2rem 0 .35rem}
+.massBar{height:.45rem;border-radius:.18rem;background:var(--gold);overflow:hidden}
+.massBar i{display:block;background:var(--ice);height:100%}
+.partsColumns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.4rem;margin:.85rem 0}
+#partsBill .driveStats{grid-template-columns:repeat(3,minmax(0,1fr))}
+.partsColumns section>div{
+  display:flex;align-items:baseline;justify-content:space-between;gap:.6rem;
+  padding:.4rem .2rem;border-bottom:1px solid var(--line);font-size:.83rem
+}
+.partsColumns section b{font:700 .85rem var(--mono);flex-shrink:0}
+.partsColumns section>div:first-child{font-size:.96rem}
+.partsColumns .earth>div:first-child{color:var(--gold)}
+#partsBill .prod-tools{margin-top:1rem}
+#driveService{margin-top:.7rem;padding:.55rem .75rem;background:#132331;border-radius:.35rem}
+#driveService summary{font-weight:bold;color:var(--ice);cursor:pointer}
+#driveService[open] summary{margin-bottom:.45rem}
+#driveService label{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;max-width:100%;min-width:0}
+#driveService select{min-width:0;max-width:100%}
+.assembleNeeds{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:.38rem}
+.assembleNeeds button{white-space:normal;justify-content:space-between;text-align:left;font-size:.81rem;padding:.4rem .7rem}
+.assembleNeeds button b{font-family:var(--mono);flex-shrink:0}
+@media(max-width:650px){
+  #partsBill .driveStats{grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr))}
+  .partsColumns{grid-template-columns:1fr;gap:.5rem}
+  .partsColumns section>div{flex-wrap:wrap}
+  .assembleNeeds button{flex-wrap:wrap}
+}

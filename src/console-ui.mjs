@@ -3,6 +3,9 @@ import {contracts,origin} from './contracts.mjs'
 import {items,itemName} from './manifest.mjs'
 import {shapes} from './masonry.mjs'
 import {features} from './realism.mjs'
+import {machineRoad,machineTabs} from './machine-ui.mjs'
+import {role} from './machines.mjs'
+import {metalName} from './metallurgy.mjs'
 
 // The table describes the surface console. Pilot controls have their own context.
 export const bindings={
@@ -59,7 +62,7 @@ export const categories={
  communications:['Comms','通信'],maintenance:['Service','保守'],observation:['Survey','観測']
 }
 const groups={
- production:['coil','fab','mill'],power:['film','mirror','block','solar','battery','reactor','pv','reflector','insulation'],logistics:['belt']
+ production:['coil','fab','mill'],power:['film','mirror','block','solar','battery','reactor','pv','reflector','insulation'],logistics:['belt','lBelt']
 }
 export function catalog(w,u,section,kit,catalogShapes,{D,button,ico}){
  const link=(key,en,ja,hint,hintJa,off=false)=>button(key,D(en,ja)+'<small>'+D(hint,hintJa)+'</small>','',off)
@@ -81,9 +84,15 @@ export function catalog(w,u,section,kit,catalogShapes,{D,button,ico}){
   link('metals:5','Glass kiln','ガラス炉','Graded slag → annealed glass','スラグの組成 → 鋳込み・徐冷')+
   link('metals:6','Fibre drawing','繊維の延伸','Pt nozzle → tow, cloth, ties','白金ノズル → 繊維束・織物・補強材')+
   link('metals:7','Vacuum coating','真空蒸着','Silicon cells or Al mirrors','精製 Si のセル・アルミ鏡')+
+  link('metals:8','Motors & reducers','電動機・減速機','Wind Al and finish cast gears','アルミ線の巻線と鋳造歯車の仕上げ')+
+  link('metals:9','Triode racks','真空三極管の制御器','Amplify → heat a rack → drive a motor','増幅 → 架の予熱 → モーター制御')+
+  link('metals:10','Lunar machinery','月産機械','Specify components, then assemble','部品表で設計を選び組み立てる')+
+  link('metals:11','Replicate the factory','工場の複製','Furnaces, foundry and printer','電解炉・鋳造機・プリンタ・ガラス炉')+
+  ['lBelt','lCoil','lLathe','lMre','lCast','lEbm','lGlass'].map(kit).join('')+
   link('metals:3','Metal 3D printer','金属3Dプリンタ','Electron beam → machining','ワイヤを積層して切削仕上げ')+link('industry','Oxygen & compute','酸素・計算','Extractor, tank and rack','抽出装置・タンク・ラック')+earth()
  if(section==='power')cards+=link('fission','Fission site','原子炉・線量','Power line and shielding','送電と遮蔽')+link('power','Grid','電力計画','Generation and storage','発電と蓄電')
  if(section==='logistics')cards+=link('port','Landing services','客機用着陸場','Paving and service cable','舗装・給電ケーブル')+
+  link('metals:10','Build lunar collectors','月産の回収車を製造','Collector and builder bills','回収車・結合機の部品表')+
   link('polar','Cargo routes','運搬経路','Ice and waypoints','採氷と経由地')+earth()
  if(section==='communications')cards+=link('earth','Base radio','地球との窓口','Flights, contracts and relay','補給便・契約・中継')+
   link('station:radio','Relay mast','月面中継マスト','Requires radio outages','通信障害の設定で有効',!w.radio)+link('industry','Compute rack','計算機ラック','Data link capacity','帯域と売上')
@@ -98,7 +107,7 @@ export function catalog(w,u,section,kit,catalogShapes,{D,button,ico}){
 
 export function goals(w,title,hint,{D,button,name,profile}){
  const done=Object.keys(w.accounts.paid).length
- const {share}=origin(w),has=k=>w.cells.some(c=>c.k===k),tools=['starter','builder','rails','furnace'].every(k=>w.equipment[k])
+ const {share}=origin(w),has=k=>w.cells.some(c=>role(c.k)===k),tools=['starter','builder','rails','furnace'].every(k=>w.equipment[k])
  const group=(ok,label,info,key,id)=>button(key,'<b>'+(ok?'✓ ':'○ ')+label+'</b><small>'+info+'</small>'+
   (id?'<strong>＋'+Number(w.economy.contracts[id].toFixed(2))+' Cr</strong>':''),ok?'met':'')
  return '<div class="spread wrap"><b>'+profile+' · '+done+' / '+contracts.length+'</b><em>'+D('Lunar share ','月産比率 ')+(share*100).toFixed(2)+'%</em></div>'+
@@ -124,7 +133,7 @@ export function goals(w,title,hint,{D,button,name,profile}){
   group(w.accounts.paid.firstWatt,D('First lunar watt','月産セルで 1 W'),D('Refine silicon → deposit on clear glass → mount and wire','Si 精製 → 透明板に蒸着 → 金属架台と電線を組み、結合機で設置'),'metals:7','firstWatt')+
   group(w.accounts.paid.lunarKW,D('1 kW from lunar cells','月産の発電だけで 1 kW'),D('Check shadows, tracking and cable loss at the bus','追尾架台を増設。地形と隣の設備の影、送電損失を確認'),'power','lunarKW')+
   group(w.accounts.paid.iceLight,D('Light the ice site','月産の鏡で採氷地点を照らす'),D('Deposit Al, mount the mirror and aim at the ice','鏡基板にアルミを蒸着。建設後に電力計画で永久影へ向ける'),'power','iceLight')+
-  '</div><h3>'+D('Other services','その他の事業')+'</h3><div class="unlock">'+
+  '</div>'+machineRoad(w,group,D)+'<h3>'+D('Other services','その他の事業')+'</h3><div class="unlock">'+
   group(w.equipment.extractor&&w.equipment.tank,D('Extractor + tank','抽出装置 ＋ タンク'),D('Tailings or ice → propellant','残渣または氷 → 推進剤'),'industry')+
   group(w.equipment.rack,D('Compute rack','計算機ラック'),D('Sell compute or control 01','計算販売・01 の自動回収'),'industry')+
   group(w.equipment.science,D('Spectral camera','分光カメラ'),D('Observe a targeted impact','上段の衝突を分光観測'),'sky')+'</div>'+
@@ -168,5 +177,7 @@ export function searchIndex(w,{D,name,ja,stone}){
  for(const k of Object.keys(specs))add(permitted(w,'kit:'+k)?'kit:'+k:k==='reactor'&&w.realism.remote?'fission':'goals',name(k),D('Build','建設'),k)
  if(w.realism.structure&&w.cells.length)for(const k of Object.keys(shapes))add('shape:'+k,stone.name(k),D('Structure','構造'),k)
  for(const k of Object.keys(items))add('item:'+k,itemName(k,ja),D('Cargo','品目'),itemName(k,!ja)+' '+k)
+ for(const [i,[en,jp,keys]] of machineTabs.entries())for(const key of keys)
+  add('metals:'+(8+i),metalName(key,ja),D(en,jp),metalName(key,!ja)+' '+key)
  return list
 }

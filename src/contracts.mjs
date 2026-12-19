@@ -1,4 +1,5 @@
 import {metalMass} from './metallurgy.mjs'
+import {replication} from './machines.mjs'
 import {PLANT,MANIFEST,specs,frameMass} from './power.mjs'
 
 // Stock transferred from the Earth-made workshop set. Reels have their own inventory.
@@ -15,6 +16,7 @@ export function origin(w){
  local+=w.fission?.shield||0
  const parts=record=>Object.keys(record||{}).reduce((n,k)=>n+(record[k]?metalMass[k]:0),0)
  local+=parts(w.metal?.installed)
+ for(const [i,b] of Object.entries(w.metal?.builders||{}))if(!w.lost.includes(Number(i)))local+=b.local
  for(const [id,p] of Object.entries(w.metal?.builderParts||{}))if(!w.lost.includes(Number(id.slice(7))))local+=parts(p)
  if(w.port?.localLine&&w.port.guest?.connected)local+=metalMass.cable
  if(w.fission?.ready&&w.fission.extension)local+=Math.max(0,w.fission.length-600)*metalMass.cable/100
@@ -22,7 +24,7 @@ export function origin(w){
  for(const c of w.cells){
   local+=(c.cost||0)-(c.packedFeed||0)+(c.localTie?metalMass.tie:0)+(c.metal?metalMass[c.metal]:0)
   if(c.k)local+=specs[c.k].print-(c.devicePacked||0)
-  if(specs[c.k]?.lunar)local+=metalMass[c.k]-(c.k==='pv'?3.05:c.k==='reflector'?3:0)
+  if(specs[c.k]?.lunar)local+=c.machine?.local??(metalMass[c.k]-(c.k==='pv'?3.05:c.k==='reflector'?3:0))
  }
  local+=w.health?.furnace?.localPart||0
  for(const [i,r] of w.rovers.entries()){
@@ -58,7 +60,16 @@ export const contracts=[
  {id:'fiber',label:['Draw a first bundle of fibre','最初の繊維束を引く'],done:w=>w.metal.fiberMade>0},
  {id:'firstWatt',label:['Deliver 1 W from lunar cells','月産セルで母線に 1 W を送る'],done:w=>w.lunar>=.001},
  {id:'lunarKW',label:['Deliver 1 kW from lunar cells alone','月産の発電だけで 1 kW を送る'],done:w=>w.lunar>=1},
- {id:'iceLight',label:['Illuminate the ice site with a lunar mirror','月産の鏡で永久影の採氷地点を照らす'],done:w=>w.iceBeam>0}
+ {id:'iceLight',label:['Illuminate the ice site with a lunar mirror','月産の鏡で永久影の採氷地点を照らす'],done:w=>w.iceBeam>0},
+ {id:'motor',label:['Run a lunar motor','月産モーターを回す'],done:w=>w.metal.spun},
+ {id:'triode',label:['Amplify with an open triode','開放三極管で増幅する'],done:w=>w.metal.amplified},
+ {id:'control',label:['Run a motor under triode control','三極管の制御器でモーターを回す'],done:w=>w.metal.controlled},
+ {id:'localRover',label:['Drive a collector over 50% lunar by mass','月産比率50%超の回収車で走行する'],
+  done:w=>w.metal.proven?.lRover&&w.rovers.some(r=>r.travelled&&r.machine?.share>.5)},
+ {id:'secondMre',label:['Install a second electrolysis cell made on the Moon','月で作った2基目の電解炉を据え付ける'],
+  done:w=>w.equipment.mre&&w.metal.proven?.lMre&&w.cells.some(c=>c.k==='lMre'&&c.machine)},
+ {id:'closure',label:['Reach 90% replication closure','工場の閉鎖率90%に到達する'],
+  done:w=>w.metal.proven?.lMre&&replication(w).closure>=.9}
 ]
 export const contractIncome=w=>Object.values(w.accounts.paid).reduce((n,p)=>n+p.cr,0)
 

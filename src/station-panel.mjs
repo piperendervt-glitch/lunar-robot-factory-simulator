@@ -2,6 +2,7 @@ import {actors,actions,maintenanceQuote} from './maintenance.mjs'
 import {available,efficiency,playMm,lifeLeft} from './reliability.mjs'
 import {radioStatus,relayPrice,relayWindow} from './radio.mjs'
 import {itemName,tierName} from './manifest.mjs'
+import {metalName} from './metallurgy.mjs'
 
 const labels={
  wheels:['Wheels','車輪'],bearings:['Bearings','軸受'],drive:['Drive','駆動部'],joints:['Joints','アーム関節'],
@@ -42,7 +43,8 @@ const machine=(id,D)=>{
   cell:D('Cell ','セル ')+i,solar:D('Array ','追尾パネル ')+i}[m[1]]
 }
 export const jobLabel=(j,D)=>machine(j.actor,D)+' → '+machine(j.target,D)+' · '+
- (j.part&&['replace','forge','repair'].includes(j.action)?label(j.part,D)+' ':'')+label(j.action,D)
+ (j.part&&j.action==='local'?metalName(j.part,D(false,true))+' · '+D('Install','組み込み'):
+  (j.part&&['replace','forge','repair'].includes(j.action)?label(j.part,D)+' ':'')+label(j.action,D))
 export const stationEnabled=w=>!!(w.health||w.radio||w.realism.failures)
 export function incidentLabel(k,D){return labels[k]?label(k,D):''}
 const howOld=(age,D)=>age<60?number(age,1)+D(' s old','秒前'):number(age/60,1)+D(' min old','分前')
@@ -85,6 +87,9 @@ function health(w,state,{D,button,duration,elapsed}){
    '<span>'+label(k,D)+'</span><span><i><i style="width:'+percent(p.wear)+'"></i></i>'+percent(p.wear)+'</span><b>'+fmt(remaining)+'</b></button>'
  }).join('')
  const index=target.startsWith('rover')?Number(target.slice(5)):-1
+ const lunar=index>=0?w.rovers[index]?.machine:target.startsWith('builder')?w.metal.builders[Number(target.slice(7))]:null
+ const service=lunar&&!h.stripped?button('exchange:'+(index>=0?'rover:'+index:'builder:'+target.slice(7)),
+  D('Drive & controller wear ','駆動・制御の交換 ')+percent(lunar.wear),lunar.wear>=.8?'hot':''):''
  const hold=index>0?button('hold:'+index,w.rovers[index].standby?D('Resume auto-haul','自動回収を再開'):D('Stand by after haul','荷下ろし後に待機')):''
  const task=(j,i)=>'<div class="jobRow"><div><b>'+jobLabel(j,D)+'</b><br><small>'+
   (i<0?label(j.phase,D)+' '+percent(j.progress||0):'T+ '+elapsed(j.at))+'</small></div>'+
@@ -98,7 +103,7 @@ function health(w,state,{D,button,duration,elapsed}){
   strip(D('Last inspection','最終点検'),h.inspected?elapsed(h.inspected):'—')+
   (h.inspection&&part?strip(label(part,D)+D(' at inspection','の点検時の摩耗'),percent(h.inspection.wear[part])):'')+'</div>'+
   '<small>'+D('Estimate at current dust levels. Future thermal cycles and impacts are unknown.','現在の付着量での予測。今後の温度変動や衝突で変わります。')+'</small>'+
-  (index>=0?'<div class="row">'+button('truck:'+index,D('View vehicle','機体を見る'))+hold+'</div>':'')+'</div>'+
+  (index>=0||service?'<div class="flex wrap">'+(index>=0?button('truck:'+index,D('View vehicle','機体を見る'))+hold:'')+service+'</div>':'')+'</div>'+
   '<div><h3>'+D('Plan service','保守の予定')+'</h3><div class="stationForm">'+
   choice('actor',D('Operator','担当'),workers,actor,k=>machine(k,D)+(available(w,k)?'':' ×'))+
   choice('action',D('Task','作業'),kinds,action,k=>label(k,D))+

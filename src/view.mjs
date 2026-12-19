@@ -24,6 +24,7 @@ import {terrainLight,horizon,EARTH_DIR,SOLAR,SOIL,RAIL,terminal,SUPPLY,supplyHei
 import {SERVICE,tileCentre} from './services.mjs'
 import {reactorView} from './reactor-view.mjs'
 import {metalWorks,fitWheels,bedJob} from './metal-view.mjs'
+import {machineWorks,fitBody,stockGuard} from './machine-view.mjs'
 import {foldout,opticalTracker,planarReflection,iceLighting} from './optical-view.mjs'
 import {portView} from './service-view.mjs'
 import {flightView,approachCamera} from './flight-view.mjs'
@@ -813,6 +814,8 @@ export function view(canvas){
  }
  const drawReactor=reactorView({scene,add,make:fixedPart,group3,label,metal})
  const drawFoundry=metalWorks({base,add,group3,make:fixedPart,pack,wirePrint})
+ const drawMachines=machineWorks({scene,add,group3,make:fixedPart,pack})
+ const drawStock=stockGuard({base,make:fixedPart})
  // Shared components are used by multiple deployed leaves and supply
  // flights. Restore independent dust buffers on each exposed surface.
  function rebuildHardware(){
@@ -1102,8 +1105,9 @@ export function view(canvas){
   const BED=1.376
   // A second print may finish before the first carriage returns. Leave
   // it on the bed until its own pickup and keep the transfer lane clear.
-  const print=bedJob(w.jobs)
-  const layerFraction=print?print.p*(j.phase==='grip'?smooth((j.q-2.5)/1.5):1):0
+  const stage=drawStock(w,j,land)
+  const print=bedJob(w.jobs)||stage
+  const layerFraction=print?print.p*(j?.phase==='grip'?smooth((j.q-2.5)/1.5):1):0
   spark.visible=!w.tip&&layerFraction>0&&layerFraction<1&&print.cost>0
   material.visible=layerFraction>0
   work.color.setHex(incident?0xffbe65:0x7ceeff)
@@ -1125,6 +1129,7 @@ export function view(canvas){
   workers.forEach((o,i)=>{
    o.visible=i<e.builder&&!w.lost.includes(i)
    if(!o.visible)return
+   if(o.original||w.metal.builders?.[i])fitBody(o,w.metal.builders?.[i],'builder',pack,bind)
    if(!e.rails&&!o.bracket)o.bracket=mesh(o,component('builderBracket'))
    if(o.bracket)o.bracket.visible=!e.rails
    const side=i===0?-1:1,park=ramp(7.65,9)
@@ -1275,8 +1280,9 @@ export function view(canvas){
    // leave the hold as part of the cut to the deployed surface world.
    const r=w.rovers[i];o.visible=!!r&&(land||i===0)
    if(!o.visible)return
+   if(o.original||r.machine)fitBody(o,r.machine,'rover',pack,bind)
    stain(o.parts.body.geometry,'rover',r)
-   if(f.earth||r.metal?.wheel)fitWheels(f,r.metal?.wheel,pack,bind)
+   if(f.earth||r.metal?.wheel||r.machine)fitWheels(f,r.metal?.wheel||r.machine,pack,bind)
    for(const wheel of wheels){
     stain(wheel.geometry,'wheel',r)
     useFinish(wheel.geometry,wear('rover'+i,'wheels'))
@@ -1377,6 +1383,7 @@ export function view(canvas){
   discharge(clock)
   // Stakes follow the current surface. Excavated sites persist in w.terrain.
   drawFoundry(w,land,busState.metal?.use||0,fleet)
+  drawMachines(w,land,road,busState.metal?.use||0,ramp(7.66,9))
   const surveyed=surfaceSites=w.rovers.length?w.sites:[]
   for(let [id,o] of stakes)if(!surveyed.some(a=>a.id===id)){o.removeFromParent();stakes.delete(id)}
   for(let a of surveyed){

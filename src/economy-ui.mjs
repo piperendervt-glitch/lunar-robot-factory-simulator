@@ -5,6 +5,7 @@ import {flights} from './supply.mjs'
 import {rates} from './power.mjs'
 import {oxygenCapacity,TANK_H2,oxygenYield} from './industry.mjs'
 import {servicePanel} from './services-panel.mjs'
+import {replicationStatus} from './machine-ui.mjs'
 
 export function economySummary(w,D){
  const {budget,multipliers:m,legacy}=w.economy
@@ -57,6 +58,9 @@ export function economy(w,ui,tab){
    box(D('Moon · in use','月産・使用中'),num(local)+' kg')+box(D('Earth · delivered','地球・搬入済み'),num(earth)+' kg')+'</div>'
   s+='<p>'+D('Lunar material in frames, equipment, collectors and paving ÷ (that mass + all dry imports including stock). Excludes propellant, visitors, soil and unused local feed.',
     'セル・設備・回収車・舗装に使っている月産材を、月産材と地球からの搬入質量の合計で割ります。輸入在庫を含み、推進剤・客機・原土・未使用の月産材を除きます。')+'</p>'
+  s+=replicationStatus(w,D)+'<p>'+D('Closure is the lunar mass fraction of the parts required to replicate the factory. Doubling time tracks production capacity.',
+   '閉鎖率は工場の複製に必要な部品のうち、月で作れる質量の割合です。倍加時間は生産能力が 2 倍になるまでの日数です。')+'</p>'+
+   button('metals:11',D('Factory bills','工場の部品表'))
   s+=line(D('Initial budget','初期資金'),credits(e.budget))+line(D('First flight and cargo','初便・搭載品'),'−'+credits(w.plan.total))+
    line(D('Contracts','達成契約')+' × '+completed,'+'+credits(paid))+line(D('Resupply and goods','補給便・品代'),'−'+credits(a.freight))+
    line(D('Landing services','着陸・滞在・給電・通信'),'+'+credits(p.earned-p.sold*e.service.perKg-(p.steel||0)*e.service.steel))+

@@ -1,4 +1,6 @@
 import {metalLoad,metalRates,metalMass} from './metallurgy.mjs'
+import {machineSpecs,role} from './machines.mjs'
+import {machineSpeed} from './machine-duty.mjs'
 import * as P from './physics.mjs'
 import {efficiency,available as operational} from './reliability.mjs'
 import {docked,roverDemand,roverSupply} from './realism.mjs'
@@ -16,6 +18,7 @@ const rolledKg=Math.ceil(P.FILM.area*P.FILM.areal+3)
 const mirrorKitKg=Math.ceil(P.MIRROR.area*P.MIRROR.areal+8)
 // mass: installed mass in kg. area: illuminated m². kwh: storage.
 export const specs={
+ ...machineSpecs,
  film:{print:0,kw:0,core:0,mass:rolledKg,imported:true,area:P.FILM.area},
  mirror:{print:12,kw:P.MIRROR.drive,core:0,mass:12+mirrorKitKg,imported:true,area:P.MIRROR.area},
  pv:{print:0,kw:0,core:0,mass:metalMass.pv,lunar:true,area:6},
@@ -40,6 +43,7 @@ export const rejection=(w,sun=w.sun,temp=w.temp)=>operational(w,'radiator')?
 // A collector in transit and a collector in production each need a slot,
 // even if one is waiting for the other to clear the bay.
 export const roverSlots=w=>9-w.rovers.length-(w.order?.items?.rover||0)-
+ Number(w.metal?.job?.id==='lRover'||w.metal?.ready?.id==='lRover')-
  (w.landers||[]).reduce((n,l)=>n+(l.items.rover||0),0)-Number(!!(w.assembly||w.progress))
 
 export const START_CARGO={film:3,mirror:0}
@@ -186,7 +190,8 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
  let film=0,solarHeat=0,panels=0,lunar=0
  const clear=c=>(1-(c?.damage||0))*Math.exp(-(c?.plantDust?.[0]||0))
  for(const [i,c] of w.cells.entries())if(c.k){
-  n[c.k]=(n[c.k]||0)+1
+  const key=role(c.k)
+  n[key]=(n[key]||0)+1
   if(c.k==='film'&&!w.lunarOnly&&operational(w,'cell'+c.id))film+=P.filmPower({vis:1},sunFactor(w,c,sun),c.plantDust)*(1-(c.damage||0))
   if(c.k==='solar'&&!w.lunarOnly)panels+=clear(c)*trackingLight(w,c,sun)*efficiency(w,'cell'+c.id)
   if(c.k==='pv'){
@@ -231,25 +236,58 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
   if(w.lost.includes(i))return null
   const id='builder'+i
   const busy=moving&&builder.who===i||work?.actor===id&&work.phase!=='print'||w.pilot?.kind==='builder'&&w.pilot.who===i
-  return load(id,'builder',busy&&operational(w,id)?.3:0)
+  const machine=w.metal?.builders?.[i]
+  return load(id,'builder',busy&&operational(w,id)?.3+(machine?.watts||0)/1000:0)
  })
  const accessories=w.rovers.map(r=>auxiliaries(w,r))
  const rovers=w.rovers.map((r,i)=>load('rover'+i,'rover',roverDemand(w,r,accessories[i].aux,i===w.camera)))
  const ready=!!(e.parts&&n.belt&&n.coil&&n.fab&&(!w.free||w.assembly)&&roverSlots(w)>=0&&w.rovers.length<9)
  const making=ready&&w.progress<1&&(w.progress>0||w.feed>=PLANT.kit-1e-6&&w.spares>=ROVER.mass-PLANT.kit)
- const lineParts=kits.map(k=>units.filter(u=>u.c.k===k).map(({id})=>load(id,k,0)))
+ const wind=metal?.power&&w.metal.job?.stage==='wind'
+ const lineParts=kits.map(k=>units.filter(u=>role(u.c.k)===k).map(({id,c})=>{
+  const l=load(id,k,0)
+  if(c.machine){l.speed=machineSpeed(c.machine);l.control=c.machine.watts/1000}
+  return l
+ }))
+ // Select by installation order among the player's closed switches.
+ // The occupied spindle cannot also run its rover kit assembly line.
+ const spindle=wind&&lineParts[1].find(l=>l.enabled)
  const sets=Math.min(...lineParts.map(group=>group.length)),lines=[]
  let demand=0
  for(let i=0;i<sets;i++){
   const group=lineParts.map(parts=>parts[i])
-  if(making&&base.enabled&&group.every(l=>l.enabled)){
-   for(const l of group){l.kw=specs[l.kind].kw;demand+=l.kw}
+  if(making&&group[1]!==spindle&&base.enabled&&group.every(l=>l.enabled)){
+   for(const l of group){l.kw=specs[l.kind].kw+(l.control||0);demand+=l.kw}
    lines.push(group)
   }
  }
+ // The skid authorises the operation. Charge the shaft and controller
+ // to the selected winder's circuit, sharing the door cooling loop.
+ if(wind){
+  metal.l.kw=metal.jacket
+  delete metal.l.pulse
+  if(spindle){
+   spindle.kw=metal.power+(spindle.control||0)
+   spindle.work=metal.power
+   demand+=spindle.kw
+   metal.helpers=[spindle]
+  }
+ }
+ const assist={lMre:'melt',lCast:'cast',lEbm:'print',lLathe:'cut',lGlass:'vitrify'}
  for(const {c,id} of units){
   const k=c.k
-  if(kits.includes(k))continue
+  if(kits.includes(role(k)))continue
+  if(machineSpecs[k]){
+   const active=c.machine&&metal?.power&&assist[k]===w.metal.job?.stage
+   const h=load(id,k,0)
+   if(active&&h.enabled){
+    h.work=Math.min(specs[k].kw,metal.power)
+    h.kw=h.work+c.machine.watts/1000
+    h.speed=machineSpeed(c.machine)
+    ;(metal.helpers??=[]).push(h)
+   }
+   continue
+  }
   const local=k==='reflector',beam=local||k==='mirror'?mirrorBeam(w,c,sun):null
   const reflected=beam?beam.kw*(local?efficiency(w,id):1-(c.damage||0)):0
   const active=k==='mill'?w.raw>0:local?beam.incident>0&&operational(w,id)&&!folding(w,c):beam?reflected>0:base.enabled
@@ -262,7 +300,10 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
  }
  demand+=(industry.extractor?.kw||0)+(industry.rack?.kw||0)
  const cool=demand?P.clamp(capacity/demand):1
- for(const l of loads)if(l.kind==='extractor'||l.kind==='rack'||kits.includes(l.kind))l.kw*=cool
+ for(const l of loads)if(l.kind==='extractor'||l.kind==='rack'||kits.includes(l.kind)){
+  l.kw*=cool
+  if(l.work!=null)l.work*=cool
+ }
  const burning=w.jobs.some(j=>j.p<1)||w.port?.work?.phase==='print'||work?.phase==='print'
  const credit=Math.min(PLANT.print,solarHeat)
  const furnace=e.furnace?load('furnace','furnace',burning&&operational(w,'furnace')?PLANT.print-credit:0):{enabled:false,kw:0,fraction:0}
@@ -300,7 +341,8 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
  for(const l of loads)used[l.kind]=(used[l.kind]||0)+output(l)
  // The radiator pump belongs to the base. Power spent on a stage that
  // outpaces its feed or cooling is still drawn, but does no useful work.
- const lineKw=lines.reduce((kw,group)=>kw+group.reduce((sum,l)=>sum+l.kw,0)*Math.min(base.fraction,...group.map(l=>l.fraction)),0)
+ const lineKw=lines.reduce((kw,group)=>kw+group.reduce((sum,l)=>sum+specs[l.kind].kw*cool,0)*
+  Math.min(base.fraction,...group.map(l=>l.fraction*(l.speed??1))),0)
  const outputRates=industryRates(w,base,industry,cool)
  // Irradiated control electronics lose useful work at the same draw.
  outputRates.compute*=compute;outputRates.income*=compute
@@ -323,8 +365,8 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
  return {rejection:capacity,gen,cap,ready,fission,sieve:(used.sieve||0)*efficiency(w,'sieve')+(used.mill||0),
   ...outputRates,metal:metalRates(w,metal,base),rackDraw:used.rack||0,lineKw:lineKw*cores,cool,draw,grid,loads,
   lights,camera:lights.rovers[w.camera]?.supply||0,
-  builder:moving?car[builder.who].fraction*cores*efficiency(w,'builder'+builder.who):1,
-  rovers:lights.rovers.map((a,i)=>a.supply*a.speed*(!i&&w.aiAuto?compute:1)*efficiency(w,'rover'+i)),
+  builder:moving?car[builder.who].fraction*cores*efficiency(w,'builder'+builder.who)*machineSpeed(w.metal?.builders?.[builder.who]):1,
+  rovers:lights.rovers.map((a,i)=>a.supply*a.speed*(!i&&w.aiAuto?compute:1)*efficiency(w,'rover'+i)*machineSpeed(w.rovers[i].machine)),
   pv,lunar,optics,iceBeam,iceHeat:iceBeam*(1-P.SOIL.albedo),insulated,
   film,blocks,saved,tracking,received,direct,print:(direct+output(furnace))*efficiency(w,'furnace')}
 }

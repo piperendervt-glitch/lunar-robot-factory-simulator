@@ -2,6 +2,8 @@
 // packet, including its own time, rather than the simulation under the clock.
 import {metalFlow,metalStage} from './metal-ui.mjs'
 import {metalName} from './metallurgy.mjs'
+import {machineSpecs,role} from './machines.mjs'
+import {machineCondition} from './machine-ui.mjs'
 import {E_SINTER,filmPower,panel,SOLAR,MIRROR,clamp} from './physics.mjs'
 import {PLANT,ROVER,kits,specs,rates,roverSlots} from './power.mjs'
 import {sieveWork,assemblyWork,docked,PACK} from './realism.mjs'
@@ -66,7 +68,7 @@ function report(w,{D,ja,name,stone},selected){
   return record
  }
  const deck=(id,...values)=>row('equipment',id,itemName(id,ja),...values)
- const cells=k=>w.cells.filter(c=>c.k===k)
+ const cells=k=>w.cells.filter(c=>role(c.k)===k)
  const stages=[]
  function stage(title,key,stock,speed,reason,active){
   stages.push({title,key,stock,speed:offline?'—':speed,
@@ -96,10 +98,10 @@ function report(w,{D,ja,name,stone},selected){
    r.goal?.id===-1?D('Returning','帰投中'):busy?D('Driving','走行中'):r.load?D('Awaiting return','帰投指示待ち'):idle
   const wait=w.radio?.queue.some(c=>c.rover===i)
   const supply=pack?num(r.kwh??PACK,3)+' kWh':kw(delivered(loads.get(id)))
-  return row('rover',i,name('rover')+' '+two(i),supply,
+  return row('rover',i,(r.machine?metalName('lRover',ja):name('rover'))+' '+two(i),supply,
    (freight?D('Cargo ','貨物 '):D('Bin ','積載 '))+kg(r.load),
    r.dig?flow(amount):num(Math.abs(r.v),3)+' m/s',r.stale?null:duty,
-   blocked||(!busy&&wait?link:activity),!!duty&&!r.waitDock,wait)
+   machineCondition(r.machine,D)||blocked||(!busy&&wait?link:activity),!!duty&&!r.waitDock,wait)
  })
  const firstBusy=vehicles.find(v=>v.tone==='run')||vehicles[0]
  stage(D('Mining','採掘'),'fleet',D('On board ','積載 ')+kg(load),flow(digging),
@@ -152,10 +154,19 @@ function report(w,{D,ja,name,stone},selected){
  for(let i=0;i<Math.max(...groups.map(g=>g.length));i++){
   const group=groups.map(g=>g[i]).filter(Boolean),circuits=group.map(c=>loads.get('cell'+c.id))
   const complete=group.length===kits.length
-  const work=complete?sum(circuits,l=>l.kw)*Math.min(base.fraction,...circuits.map(l=>l.fraction))*survival(w.coreDose)*efficiency(w,'core'):0
-  const reason=!complete?D('Incomplete line','ライン未完成'):lineReason||circuits.map(l=>limit(l.id)).find(Boolean)
+  const wind=circuits.some(l=>l.work!=null)
+  const work=complete&&!wind&&circuits.every(l=>l.kw)?
+   linePower*bus.cool*Math.min(base.fraction,...circuits.map(l=>l.fraction*(l.speed??1)))*survival(w.coreDose)*efficiency(w,'core'):0
+  const reason=!complete?D('Incomplete line','ライン未完成'):wind?D('Winder in use','巻線機使用中'):
+   group.map(c=>machineCondition(c.machine,D)).find(Boolean)||lineReason||circuits.map(l=>limit(l.id)).find(Boolean)
   for(const c of group){
    const id='cell'+c.id
+   if(loads.get(id).work!=null){
+    const draw=delivered(loads.get(id))
+    lineRows.push(row('cell',c.id,name(c.k)+' #'+c.id,kw(draw),metalName('winding',ja),pct(w.metal.job.p),utilization(bus.metal?.use||0,specs[c.k].kw),
+     machineCondition(c.machine,D)||limit(id)||limit('metal')||(!draw?idle:metalStage(w.metal.job,D)),!!draw,pending(id)))
+    continue
+   }
    lineRows.push(row('cell',c.id,name(c.k)+' #'+c.id,kw(delivered(loads.get(id)))+' · '+recipe,
     D('Line ','ライン ')+two(i)+' · '+name('rover'),assemblyRate(work),utilization(work,linePower),reason,!!work,
     pending(id)||queued('assemble')))
@@ -175,9 +186,10 @@ function report(w,{D,ja,name,stone},selected){
   const duty=servicing?l.fraction*efficiency(w,id):j?.p>=1&&j===w.jobs[0]&&!j.stuck?bus.builder:0
   const phase=j?.phase==='back'?D('Returning','帰還中'):j?.phase==='lock'?D('Fastening','締結中'):
    j?.phase==='grip'?D('Gripping','把持中'):D('Transporting','運搬中')
-  workers.push(row('builder',i,D('Builder ','結合機 ')+(i?'B':'A'),kw(delivered(l)),
+  const lunar=w.metal.builders?.[i]
+  workers.push(row('builder',i,(lunar?metalName('lBuilder',ja)+' ':D('Builder ','結合機 '))+(i?'B':'A'),kw(delivered(l)),
    !j?'—':j.salvage?D('Recovery','回収'):name(j.k)+' #'+j.id,
-   num(j?Math.abs(j.v)*duty:0,3)+' m/s',duty,reason||phase,!!duty,pending(id)||queued('request')))
+   num(j?Math.abs(j.v)*duty:0,3)+' m/s',duty,machineCondition(lunar,D)||reason||phase,!!duty,pending(id)||queued('request')))
  }
  const lead=workers.find(j=>j.id===w.jobs[0]?.who)||workers[0]
  stage(D('Construction','建設'),w.cells.length?'m:build':'earth',
@@ -203,14 +215,22 @@ function report(w,{D,ja,name,stone},selected){
  for(const id of ['mre','extruder','ebm','lathe','glassworks','coater'])if(e[id]){
   const j=m.job,stage=j?.stage
   const station=['weave','vitrify','form','draw','anneal','cool'].includes(stage)||j?.id==='nozzle'?'glassworks':
-   ['refine','coat','mount'].includes(stage)||j?.id==='dose'||j?.id==='crucible'?'coater':
+   ['refine','coat'].includes(stage)||stage==='mount'&&['pv','reflector'].includes(j.id)||j?.id==='dose'||j?.id==='crucible'?'coater':
    ({extrude:'extruder',print:'ebm',cut:'lathe'}[stage]||'mre')
-  const active=stage&&id===station
-  const draw=active?bus.metal?.use||0:0,heater=id==='mre'?bus.metal?.body||0:id==='glassworks'?bus.metal?.reheat||0:0
+  const active=stage&&stage!=='wind'&&id===station
+  const main=Math.max(0,delivered(loads.get('metal'))-(bus.metal?.body||0)-(bus.metal?.reheat||0))
+  const draw=active?main:0,heater=id==='mre'?bus.metal?.body||0:id==='glassworks'?bus.metal?.reheat||0:0
   const work=draw+heater,rate=stage==='print'&&id==='ebm'?flow(draw*2/3):kw(work)
   deck(id,kw(work),active?metalName(j.id,ja)+' · '+pct(j.p):'—',rate,utilization(work,id==='mre'||id==='glassworks'?8:id==='lathe'?1.5:3),
    limit('metal')||(active?m.paused?D('Paused','中断中'):!work?power:metalStage(j,D):heater?D('Keep hot','保温中'):idle),
    !!work,pending('metal')||queued('metal'))
+ }
+ for(const {id,k,machine} of w.cells)if(machine&&machineSpecs[k]&&!kits.includes(role(k))){
+  const key='cell'+id,l=loads.get(key),draw=delivered(l)
+  const active=!!draw&&!!m.job,stop=machineCondition(machine,D)||limit(key)
+  row('cell',id,metalName(k,ja)+' #'+id,kw(draw),active?metalName(m.job.id,ja):'—',
+   active?pct(m.job.p):'—',utilization(draw,specs[k].kw+machine.watts/1000),
+   stop||(active?metalStage(m.job,D):idle),active,pending(key))
  }
  const productionCount=rows.length
  if(e.tank)deck('tank','O₂ / H₂',kg(w.oxygen)+' / '+kg(w.hydrogen)+D(' · capacity ',' ・ 容量 ')+oxygenCapacity(w)+' / '+TANK_H2+' kg',
@@ -226,7 +246,7 @@ function report(w,{D,ja,name,stone},selected){
   deck('science',kw(delivered(l)),D('Spectra ','分光観測 ')+num(w.impacts.filter(h=>h.observation?.layers?.length).length)+D(' records',' 件'),'—',
    Number(on),limit('science')||D('Ready','観測待機'),on,pending('science'))
  }
- const pipes=bus.loads.filter(l=>kits.includes(l.kind)||l.kind==='extractor'||l.kind==='rack')
+ const pipes=bus.loads.filter(l=>kits.includes(role(l.kind))||l.kind==='extractor'||l.kind==='rack')
  const thermal=sum(pipes,delivered)
  row('equipment','radiator',D('Door radiators','扉の放熱板'),D('Load ','負荷 ')+kw(thermal),D('Capacity','放熱能力'),
   kw(bus.rejection),utilization(thermal,bus.rejection),failure('radiator')||limit('base')||
@@ -342,7 +362,9 @@ export function production(w,ui){
  const extra=rows.slice(productionCount)
  return '<section class="production">'+
   '<div class="prod-tools"><small>'+reportNote(w,ui)+(sending?D(' · commands pending',' ・ 通信待ちの指示あり'):'')+'</small>'+
-  '<div>'+button('metals:0',D('Metals','金属加工'))+button('metals:5',D('Glass & fibre','ガラス・繊維'))+button('metals:7',D('Vacuum coating','真空蒸着'))+button('power',D('Power','電力'))+button('schedule',D('Shifts','時間割'))+
+  '<div>'+button('metals:0',D('Metals','金属加工'))+button('metals:5',D('Glass & fibre','ガラス・繊維'))+button('metals:7',D('Vacuum coating','真空蒸着'))+
+  button('metals:8',D('Drives','モーター'))+button('metals:9',D('Triodes','三極管'))+button('metals:10',D('Machines','機械組立'))+button('metals:11',D('Replication','工場複製'))+
+  button('power',D('Power','電力'))+button('schedule',D('Shifts','時間割'))+
   (w.health?button('station:health',D('Service','保守')):'')+button('industry',D('O₂ & compute','酸素・計算'))+'</div></div>'+
   '<div class="prod-stages">'+stages.map(step).join('')+'</div>'+
   '<div class="prod-stock">'+stock(D('Feed','焼結材'),kg(w.feed))+stock(D('Earth feed','うち輸入'),kg(w.packedFeed))+

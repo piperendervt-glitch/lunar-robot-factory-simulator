@@ -4,6 +4,7 @@ import {RAIL} from './physics.mjs'
 import {RADIUS,LINER,HINGE,PANELS,facets,NOSE_BASE,NOSE_LENGTH,noseRadius} from './hatch.mjs'
 import * as fittings from './plant-detail.mjs'
 import * as mobility from './mobility.mjs'
+import {localPlants,localPlant} from './machine-hardware.mjs'
 const W='e4e7e9',P='a3acb8',S='586574',D='242d38',K='111922',A='ffa128',O='de511b',Y='ffd779',U='74faff',F='377c94',G='4de3af',Z='b77943'
 const both=[-1,1],pi=Math.PI
 const X=(x,y,z,r,d,c,n=40)=>R([x-d/2,y,z],[x+d/2,y,z],r,c,n)
@@ -942,6 +943,7 @@ function heatBlock(){
  B(0,0,.291,.2,.2,.006,'272627')
 }
 export function plant(k){
+ if(localPlants.includes(k))return localPlant(k)
  if(k==='film')return cassette()
  if(k==='block')return heatBlock()
  if(k==='insulation'){

@@ -1,6 +1,8 @@
 import {catalog,defaults,panBy,nextFace,keyPanel,keyText,rebind,toolbar,defaultBar,permitted,goals,guide,searchIndex} from './console-ui.mjs'
 import {fleet,locate,canAssign,inspector,notices} from './dispatch-ui.mjs'
 import {metalName} from './metallurgy.mjs'
+import {bench,billPanel,demoId} from './machine-ui.mjs'
+import {vitamins} from './vitamins.mjs'
 import {production,samplePower,powerChart} from './production-ui.mjs'
 import {landingEditor,updateLanding,chooseLanding} from './landing-ui.mjs'
 import {apronAt} from './apron.mjs'
@@ -82,7 +84,7 @@ const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(prefix+k))??d}catc
 const write=(k,d)=>{try{localStorage.setItem(prefix+k,JSON.stringify(d));return true}catch{return false}}
 const logs=[],series=[],plan=[],historyStack=[]
 let bindings={...defaults,...read('bindings',{})},slots=read('slots',defaultBar.slice())
-let metalTab=0
+let metalTab=0,billTarget
 let textSize=read('textSize',100),capture='',category='production',assignment=false,unread=0
 const key=cmd=>keyText(bindings[cmd])
 function applySize(){
@@ -129,7 +131,7 @@ const name=k=>({
  
  mill:D('Extra sieve','追加ふるい分け機'),
  '':D('Power cell','給電セル'),core:D('Precision cores','精密機器'),feed:D('Sintering feed','焼結材'),rover:D('Collector','回収車')
-})[k]
+})[k]||(specs[k]?.lunar?metalName(k,ja):undefined)
 const txt=k=>({
  remote:D('Deploy the imported reactor via More.','「運営」の原子炉・線量から輸入炉を配置してください。'),
  impact:D('Upper stage impact','上段が月面に衝突'),
@@ -815,7 +817,7 @@ function electricity(tab){
   const label=l=>({
    base:D('Base services','基地基本負荷'),heater:D('Heaters','保温ヒーター'),sieve:D('Sieve','ふるい分け'),
    furnace:D('Sintering','焼結炉'),science:itemName('science',ja),
-   metal:D('Foundry, glass & coating','電解・加工・ガラス・蒸着'),extractor:itemName('extractor',ja),rack:itemName('rack',ja),radio:D('Earth link','地球通信'),
+   metal:D('Foundry, glass & machine shop','電解・ガラス・蒸着・機械製造'),extractor:itemName('extractor',ja),rack:itemName('rack',ja),radio:D('Earth link','地球通信'),
    guestPower:D('Client power','客機への給電'),guestHeat:D('Client heater','客機の保温'),guestPump:D('Propellant pump','燃料ポンプ'),
    builder:D('Builder ','結合機 ')+(l.id==='builder0'?'A':'B'),rover:name('rover')+' '+two(1+Number(l.id.slice(5)))
   })[l.kind]||name(l.kind)+' #'+l.id.slice(4)
@@ -934,10 +936,12 @@ function supplyPanel(){
  }
  const rows=Object.entries(freight).filter(([k])=>!fittings[k]).map(row).join('')
  const available=Object.entries(fittings).filter(([k])=>fittingSlots(w,k)>0)
- const extras=available.length?'<details id="fittings" '+(available.some(([k])=>items[k])?'open':'')+'><summary>'+
-  D('Deck equipment','船上設備を追加')+'</summary><small>'+
-  D('Collectors bring the crates and install each complete set.','回収車が分割貨物を運び、全箱がそろうと据え付けます。')+
-  '</small>'+available.map(row).join('')+'</details>':''
+ const section=(key,parts,title,hint)=>parts.length?'<details id="'+key+'" '+(parts.some(([k])=>items[k])?'open':'')+'><summary>'+
+  title+'</summary><small>'+hint+'</small>'+parts.map(row).join('')+'</details>':''
+ const extras=section('vitamins',available.filter(([k])=>Object.hasOwn(vitamins,k)),D('Precision parts · vitamins','月産機械の地球製部品・ビタミン'),
+  D('Collectors return each kit to the intake. Quantities are whole packs.','回収車が投入口まで運びます。数量は梱包単位です。'))+
+  section('fittings',available.filter(([k])=>!Object.hasOwn(vitamins,k)),D('Deck equipment','船上設備を追加'),
+   D('Collectors bring the crates and install each complete set.','回収車が分割貨物を運び、全箱がそろうと据え付けます。'))
  return '<div class="dispatch"><div><div class="spread wrap"><span>'+D('Launch class & cost','等級と打ち上げ費用')+'</span><b class="mono">'+D('Budget ','予算 ')+credits(w.credits)+'</b></div>'+
   '<div id="tiers">'+choices+'</div><small>'+D('All classes · Earth to surface in ','全等級共通・地球から着陸まで ')+duration(flights[tier].flight)+'</small>'+
   '<div id="manifest">'+rows+extras+'</div><small>'+D('New collectors drive off. Cargo reaches stock when a collector brings it back.','回収車は自走で降り、ほかの荷物は回収車が自動で基地に届けると在庫に加わります。')+'</small></div>'+
@@ -1045,6 +1049,8 @@ function dialog(k,returning=false){
   title=D('Fleet & logistics','機体と物流');s=fleet(w,plan,ui())
  }else if(k==='production'){
   title=D('Production flow','生産の流れ');s=production(w,{...ui(),metalTab})
+ }else if(k==='bill'){
+  title=D('Bill of materials','部品表');s=billPanel(w,...billTarget,ui())
  }else if(k==='goals'){
   const [,label,hint]=tip()
   title=D('Goals & unlocks','目標と解放');s=goals(w,label,hint,ui())
@@ -1112,6 +1118,7 @@ function dialog(k,returning=false){
   let desc={pv:D('6 m² · 4.5% · lunar Al pair','6 m²・4.5%・月産アルミ線'),reflector:D('4 m² · aim at kiln or ice','4 m²・焼結炉または採氷地点へ'),insulation:D('Reduce heat loss at this frame','設置セルの保温負荷を低減'),film:D('2.4 m² · mounts on #0 too · extends north','2.4 m²・初期セルも可・北へ展開'),mirror:D('4 m² · direct heat for sintering','4 m²・追尾して炉を直接加熱'),block:D('Place in sunlight near a cold frame','保温したいセルの隣の日なたに設置'),belt:D('Move parts','部品搬送'),coil:D('Make motor windings','巻線を作る'),fab:D('Assemble collectors','回収車を組み立てる'),solar:D('6 m², 2.45 kW in sunlight','6 m²、日照時 2.45 kW'),battery:D('+32 kWh storage','蓄電 +32 kWh'),reactor:D('+10 kW day and night, 1.5 t','昼夜 +10 kW、質量 1.5 t'),mill:D('+67% sieve throughput','ふるい分け能力 +67%')}
   const kit=key=>{
    const {print,kw,core,mass}=specs[key]
+   desc[key]??=D('Lunar machine · assemble in Production','月産機械・生産画面で組立')
    return button('kit:'+key,name(key)+' <em>×'+count(w,key)+'</em><small>'+desc[key]+'</small><small>'+(specs[key].lunar?D('Ready to install','組立済み'):print+' kg')+(spareMass(key)?D(' + parts ',' + 部品 ')+spareMass(key)+' kg':'')+(core?'　◆ '+core:'')+(kw>0?'　'+kw+' kW':'')+'　'+D('installed ','設置後 ')+mass+' kg</small><small class="aqua">'+(specs[key].imported?D('Kits ','船内 ')+w.cargo[key]+'　':'')+(specs[key].lunar?D('Dock stock ','ドック在庫 ')+w.metal.stock[key]:print?D('Sinter ','焼結 ')+duration(sinterSeconds(print)):D('Deploy from hold','焼結不要'))+'</small>',attr(key,u.k),!w.cells.length||!w.free&&!early(key))
   }
   s='<div class="mono">'+D('Feed ','焼結材 ')+kg(w.feed)+' kg　◆ '+w.cores+'　'+D('Parts ','交換部品 ')+w.spares+' kg</div>'+
@@ -1354,7 +1361,7 @@ function dispatch(key){
  else if(cmd==='deselect')deselect()
  else if(cmd==='inspect'||cmd==='locate'||cmd==='jump'){
   const id=key.split(':')[2]
-  if(cmd==='jump'&&['earth','crater','survey'].includes(value)){
+  if(cmd==='jump'&&['earth','crater','survey','metals'].includes(value)){
    if(value==='crater'&&!inField(w.impacts[id]?.x,w.impacts[id]?.y))dispatch('survey:'+id)
    else dispatch(key.slice(5))
    return
@@ -1371,6 +1378,21 @@ function dispatch(key){
   metalTab=+value;dialog('production')
   $('metalFlow').scrollIntoView({block:'start'})
  }
+ else if(cmd==='bill'||cmd==='exchange'){
+  billTarget=key.split(':').slice(1)
+  dialog('bill')
+  const service=$('driveService')
+  if(cmd==='exchange'&&service){
+   service.open=true
+   service.scrollIntoView({block:'center'})
+  }
+ }
+ else if(cmd==='design'){
+  err=command(w,'design',[value,key.split(':')[2]])
+  if(!err)save()
+  dialog(w.radio||err?'':'production')
+  $('machineDesign')?.querySelector('[data-key="'+key+'"]')?.focus({preventScroll:true})
+ }
  else if(cmd==='aim'||cmd==='lunarOnly'){
   err=command(w,cmd,cmd==='aim'?[+value,key.split(':')[2]]:[value==='on'])
   if(!err)save()
@@ -1378,13 +1400,17 @@ function dispatch(key){
  }
  else if(cmd==='metalView'){
   chooseObject({kind:'equipment',id:value},true)
-  Object.assign(u,{az:.3,alt:.22,dist:value==='mre'?1.85:1.5,snap:true})
+  Object.assign(u,demoId(value)?{az:0,alt:.1,dist:bench(value).distance,snap:true}:
+   {az:.3,alt:.22,dist:value==='mre'?1.85:1.5,snap:true})
  }
  else if(cmd==='metal'||cmd==='fitMetal'||cmd==='cancelFit'){
   if(cmd==='fitMetal'){
    const [actor,target]=$('fit-'+value).value.split(':')
-   err=command(w,'maintain',[{actor,target,action:'local',part:value}])
-  }else if(cmd==='cancelFit')err=command(w,'cancelMaintenance',[-1,+value])
+   err=command(w,'maintain',[{actor,target,action:'local',part:value}],actor.startsWith('rover')?+actor.slice(5):null)
+  }else if(cmd==='cancelFit'){
+   const actor=w.maintenance?.active?.actor
+   err=command(w,'cancelMaintenance',[-1,+value],actor?.startsWith('rover')?+actor.slice(5):null)
+  }
   else err=command(w,'metal',[value])
   dialog('')
   if(!err)save()

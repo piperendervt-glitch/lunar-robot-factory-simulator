@@ -27,7 +27,7 @@ export function cargoSeconds(w,ramp){
 // Use full-slip thrust for acceleration and solve H = Rc for cruising slip.
 function roverSeconds(w,r,grid){
  if(!grid)return Infinity
- const g=r.grade,{wheels,D,b,scoop}=ROVER,mass=ROVER.mass+r.load
+ const g=r.grade,{wheels,D,b,scoop}=ROVER,mass=(r.machine?.mass||ROVER.mass)+r.load
  const {vmax,yaw,blade}=driveRates(w,ROVER)
  const load=mass*G/wheels,{H,Rc}=wheel(load,1,D,b),accel=(H-Rc)*wheels/mass
  let lo=0,hi=1
@@ -87,7 +87,7 @@ function carriageSeconds(w,j){
  if(!back&&j.phase==='lock')return (j.retreat?j.q:PLANT.place+work-j.q)*armTime(w)
  const pts=track(w,j)
  if(back)pts.reverse()
- const at=distances(pts),mass=PLANT.carriage+(carrying(j)?payload(j):0)
+ const at=distances(pts),mass=(w.metal?.builders?.[j.who]?.mass||PLANT.carriage)+(carrying(j)?payload(j):0)
  const accel=Math.min(PLANT.adhesion*G,PLANT.motor/mass)
  const direction=i=>pts[i].map((p,k)=>(p-pts[i-1][k])/(at[i]-at[i-1]))
  let t=back?(j.phase==='lock'?PLANT.release+work-j.q:0):PLANT.place+work+(j.phase==='out'?0:PLANT.grip-(j.q||0))

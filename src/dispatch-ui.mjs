@@ -7,6 +7,8 @@ import {cell} from './sim.mjs'
 import {contracts} from './contracts.mjs'
 import {incidentLabel,jobLabel} from './station-panel.mjs'
 import {machine} from './production-ui.mjs'
+import {bench,billShortcut,demoDetails,demoId,machineCondition,exchangeLink} from './machine-ui.mjs'
+import {metalName} from './metallurgy.mjs'
 
 const num=i=>String(i+1).padStart(2,'0')
 const pos=o=>o&&Number.isFinite(o.x)?'X '+o.x.toFixed(1)+'　Y '+o.y.toFixed(1)+' m':'—'
@@ -20,6 +22,7 @@ const deckPoints={
 export function locate(w,{kind,id,x,y}){
  switch(kind){
   case 'equipment':
+   if(demoId(id))return bench(id)
    if(id==='reactor'&&w.fission?.modules)return w.fission
    if(Object.hasOwn(metalSockets,id))return {x:metalSockets[id][0],y:-1.94,z:2.09}
    return Object.hasOwn(sockets,id)?{x:sockets[id],y:-1.43,z:1.295}:deckPoints[id]
@@ -41,17 +44,19 @@ export function canAssign(w,i){
 function vehicle(w,kind,i,ui){
  const {D,name,cargoTask,onSupplyRun}=ui,r=w.rovers[i],id=kind+i,h=w.health?.[id],builder=kind==='builder'
  const job=w.jobs.find(j=>j.who===i)
- const title=builder?D('Builder ','結合機 ')+(i?'B':'A'):name('rover')+' '+num(i)
+ const lunar=builder?w.metal.builders?.[i]:r.machine
+ const condition=machineCondition(lunar,D)
+ const title=(lunar?D('Lunar ','月産'):'')+(builder?D('Builder ','結合機 ')+(i?'B':'A'):name('rover')+' '+num(i))
  const idle=D('Idle','待機中')
  const state=h?.stripped?D('Stripped','部品取り済み'):h?.failed?D('Failure','故障'):w.tip?D('Offline','停止中'):
-  w.maintenance?.active?.actor===id?jobLabel(w.maintenance.active,D):!available(w,id)?D('Unavailable','使用不可'):
+  w.maintenance?.active?.actor===id?jobLabel(w.maintenance.active,D):condition?condition:!available(w,id)?D('Unavailable','使用不可'):
   builder?w.lost.includes(i)?D('Lost','脱落'):!job?idle:
    (job.stuck?D('Stopped','停止'):job.p<1?D('Firing','焼結中'):job.phase==='back'?D('Returning','帰還中'):D('Handling','施工中'))+' #'+job.id:
   r.stale?D('No signal','通信途絶'):r.remote?D('Pilot','遠隔中'):r.stalled?D('Stuck','立ち往生'):
   onSupplyRun(r)?cargoTask(r):r.unloading?D('Unloading','荷下ろし'):r.grade?D('Grading','整地中'):r.dig?D('Digging #','掘削 #')+r.dig:
    r.goal?.id===-1?D('Returning','帰投中'):r.goal?D('Driving','走行中'):r.recharging?D('Charging','充電中'):idle
  const battery=builder||!w.realism.battery?D('Bus','常時給電'):(r.kwh??PACK).toFixed(2)+' / '+PACK+' kWh'
- const wear=h?Math.round(100*h.worst)+'%':D('Off','無効')
+ const wear=h||lunar?Math.round(100*Math.max(h?.worst||0,lunar?.wear||0))+'%':D('Off','無効')
  const position=locate(w,{kind,id:i})
  const route=builder?(job?.path||[]).map(n=>'#'+n).join(' → '):r.goal?pos(r.goal):''
  const via=!builder&&r.path?.length?r.path.map(pos).join(' → '):''
@@ -67,7 +72,7 @@ export function fleet(w,plan,ui){
    '<small>'+D('Power ','電源 ')+v.battery+' · '+D('Wear ','摩耗 ')+v.wear+'</small>'+
    '<div class="mono">'+pos(v.position)+(v.route?' → '+v.route:'')+'</div>'+v.details+
    '<div class="flex wrap">'+button('locate:'+kind+':'+i,D('Locate','位置へ'))+button('inspect:'+kind+':'+i,D('Tasks','仕事'),'sel')+
-   (w.health?.[kind+i]?button('asset:'+kind+i,D('Service','保守')):'')+'</div></article>'
+   exchangeLink(w,kind,i,ui)+(w.health?.[kind+i]?button('asset:'+kind+i,D('Service','保守')):'')+'</div></article>'
  }
  const rovers=w.rovers.map((_,i)=>row('rover',i)).join('')
  const builders=Array.from({length:w.equipment.builder},(_,i)=>row('builder',i)).join('')
@@ -116,11 +121,11 @@ export function inspector(w,obj,ui){
    if(r.stalled)actions+=button('retryOne:'+id,D('Retry','再始動'))
    actions+=button('look:'+id,D('Camera','車載視点'))
   }else actions+=button('anchor:0:'+id,D('Assign to build','建設を担当'),'',!w.cells.length||w.lost.includes(id))+(id?'':button('pilot',D('Teleoperation','遠隔操作')))
-  actions+=power
+  actions+=power+exchangeLink(w,kind,id,ui)
  }else if(kind==='cell'&&at){
   title='#'+id+' · '+(at.k?name(at.k):stone.name(at.shape))
   info=line(D('Height','高さ'),at.h.toFixed(2)+' m')+line(D('Member','部材'),stone.name(at.shape))+
-   line(D('Feed / imported','焼結材 / うち輸入'),(at.cost||0)+' / '+(at.packedFeed||0)+' kg')+reading(at)
+   line(D('Feed / imported','焼結材 / うち輸入'),Number((at.cost||0).toFixed(3))+' / '+Number((at.packedFeed||0).toFixed(3))+' kg')+reading(at)
   actions=view+button('anchor:'+id,D('Build / detach','建設・取り外し'),'hot')+
    (w.realism.structure?button('members',D('Stresses','応力一覧')):'')+(at.k?power:'')
   if(at.k==='reflector')actions+=button('aim:'+id+':'+(at.aim==='ice'?'furnace':'ice'),
@@ -152,6 +157,11 @@ export function inspector(w,obj,ui){
   if(w.equipment[id])info=line(D('Installed','搭載数'),w.equipment[id])
   if(id==='radio'||kind==='base')info+=line(D('Pending commands','送信待ち'),w.radio?.queue.length||0)
   actions=earth+button('production',D('Production','生産'))+power+button('ops',D('Operations','運営'))
+  if(demoId(id)){
+   title=metalName(id,ja)
+   info=demoDetails(id,D)
+   actions=button('metals:'+(id.startsWith('rack')?9:8),D('Test bench','試験台'))+power
+  }
   if(['rack','tank','extractor'].includes(id))actions+=button('industry',D('Oxygen / compute','酸素・計算'))
   if(Object.hasOwn(metalSockets,id))actions+=button('metals:'+({ebm:3,mre:0,glassworks:5,coater:7}[id]??1),D('Processing','材料加工'))
   if(id==='science')actions+=button('sky',D('Observe','観測'))
@@ -160,7 +170,7 @@ export function inspector(w,obj,ui){
  }else return ''
  return '<div class="spread"><h2>'+title+'</h2>'+button('deselect','×','',false,D('Deselect','選択解除'))+'</div>'+
   (at?'<small class="mono">'+pos(at)+'</small>':'')+'<div class="objectInfo">'+info+'</div>'+
-  machine(w,kind,id,ui)+'<div class="flex wrap">'+actions+service+'</div>'
+  billShortcut(w,kind,id,ui)+machine(w,kind,id,ui)+'<div class="flex wrap">'+actions+service+'</div>'
 }
 
 // Only the received event stream is sampled. The saved incident ledger and
@@ -172,12 +182,15 @@ export function noticeRows(w,transient){
    ['launchLost','landingLost'].includes(e.type)?'earth':'base:base'
   return {...e,where}
  })
+ const second=w.cells.find(c=>c.k==='lMre'),collector=w.rovers.findIndex(r=>r.machine?.share>.5)
  for(const c of contracts){
   const paid=w.accounts.paid[c.id]
   if(paid)list.push({...paid,type:'paid',c,where:({sieve:'equipment:sieve',frame:'cell:'+w.cells.find(a=>a.id&&!a.packedFeed)?.id,
    robot:'rover:'+w.rovers.findIndex(r=>r.local===60),pad:w.port.paved?'port:port':'earth',oxygen:'equipment:extractor',
    survey:'survey',parcel:'equipment:parcel',foundry:'equipment:mre',iron:'equipment:mre',
-    lunarTie:'equipment:lathe',rolling:'rover:'+w.rovers.findIndex(r=>r.metal?.wheel),transmit:w.fission?.extension?'fission:0':'port:port'})[c.id]||'base:base'})
+    lunarTie:'equipment:lathe',rolling:'rover:'+w.rovers.findIndex(r=>r.metal?.wheel),transmit:w.fission?.extension?'fission:0':'port:port',
+    motor:'metals:8',triode:'metals:9',control:'metals:9',closure:'metals:11',
+    localRover:collector<0?'metals:10':'rover:'+collector,secondMre:second?'cell:'+second.id:'metals:11'})[c.id]||'base:base'})
  }
  return list.concat(transient).sort((a,b)=>b.t-a.t)
 }
