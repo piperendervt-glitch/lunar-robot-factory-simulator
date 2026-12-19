@@ -8,6 +8,7 @@ import {models,directions,cameras,rasterize} from './src/projection.mjs'
 import {encodeDepth,photoSize} from './src/depth.mjs'
 import {bakeVisibility} from './src/visibility.mjs'
 import {packCatalogue} from './src/stars.mjs'
+import {LOCAL,REGIONAL,SKYLINE,ATLAS_BYTES} from './src/lola-data.mjs'
 const load=p=>read(p,'utf8')
 const qa=process.argv.includes('--qa')
 const stars=Buffer.from(packCatalogue(load('tools/stars/bsc5.dat'))).toString('base64')
@@ -38,10 +39,29 @@ for(const name of models){
  }
 }
 console.log('Surface images (embedded):',Math.ceil(total/3)*4,'base64 bytes, depth:',depthBytes)
-const worker=await build({entryPoints:['src/sim-worker.mjs'],bundle:true,format:'iife',target:'es2021',write:false,minify:true})
+const options={bundle:true,format:'iife',target:'es2021',write:false,minify:true,charset:'utf8'}
+const worker=await build({...options,entryPoints:['src/sim-worker.mjs']})
+let source=worker.outputFiles[0].text
+const terrain={LOCAL,REGIONAL,SKYLINE,ATLAS_BYTES}
+for(const [name,bytes] of Object.entries(terrain)){
+ if(!source.includes(bytes))throw Error('Missing terrain in worker '+name)
+ source=source.replaceAll(bytes,'__LRFS_'+name+'__')
+}
+if(source.replace(/__LRFS_([A-Z_]+)__/g,(_,name)=>terrain[name])!==worker.outputFiles[0].text)
+ throw Error('Worker changed during terrain deduplication')
 const define={__QA__:String(qa),__STARS__:JSON.stringify(stars),__VISIBILITY__:JSON.stringify(visibility),
- __TEXTURES__:JSON.stringify(textures),__SIM_WORKER__:JSON.stringify(worker.outputFiles[0].text)}
-let out=await build({entryPoints:['src/game.mjs'],bundle:true,format:'iife',target:'es2021',write:false,minify:true,define})
+ __TEXTURES__:JSON.stringify(textures),__SIM_WORKER__:JSON.stringify(source)}
+let out=await build({...options,entryPoints:['src/game.mjs'],define})
 let code=out.outputFiles[0].text.replaceAll('regolith.jpg','data:image/jpeg;base64,'+read('src/regolith.jpg').toString('base64')).replaceAll('relief.jpg','data:image/jpeg;base64,'+read('src/relief.jpg').toString('base64')).replace(/<\/script/gi,'<\\/script')
 let page='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>Lunar Robot Factory Simulator</title><style>'+['game','production','console','winter','experiments','elements'].map(name=>load('src/'+name+'.css')).join('\n')+'</style><body><canvas id="surface"></canvas><div id="hud"></div><script>'+code+'</script><template id="licenses">'+load('LICENSE')+load('THIRD-PARTY.txt')+'</template></body></html>'
 mkdirSync('play',{recursive:true});write('play/'+(qa?'qa':'LunarRobotFactorySimulator')+'.html',page)
+const size=Buffer.byteLength
+const layers=Object.values(textures).flatMap(Object.values)
+const bytes={photos:layers.reduce((n,t)=>n+t.color.length+(t.rough?.length||0),0),depth:depthBytes,
+ visibility:Object.values(visibility).reduce((n,t)=>n+t.length,0),stars:stars.length,
+ terrain:Object.values(terrain).reduce((n,t)=>n+t.length,0),
+ surface:['regolith','relief'].reduce((n,id)=>n+read('src/'+id+'.jpg').toString('base64').length,0),
+ worker:size(JSON.stringify(source)),style:size(page.split('<style>')[1].split('</style>')[0]),
+ license:size(load('LICENSE')+load('THIRD-PARTY.txt'))}
+bytes.appAndMarkup=size(page)-Object.values(bytes).reduce((a,b)=>a+b,0)
+console.log(JSON.stringify({...bytes,total:size(page)}))

@@ -9,9 +9,10 @@ import {vitaminMass} from './vitamins.mjs'
 import {takeCores} from './steel.mjs'
 import {elementEarth,takeElement} from './elements.mjs'
 import {available,serviceTravel} from './reliability.mjs'
+import {maintenanceState} from './maintenance.mjs'
 import {motor} from './drives.mjs'
 import {gridQuote} from './line-grid.mjs'
-import {gradeLimit,railJoint,tube,catenary,dist,position,turnRadius,constructionTime} from './line-physics.mjs'
+import {gradeLimit,railJoint,tube,pipeHead,catenary,dist,position,turnRadius,constructionTime} from './line-physics.mjs'
 
 export const kinds=['road','rail','rope','pipe','grid']
 const anchor=(w,p)=>w.lines.find(l=>l.ready&&l.carts.length&&dist(p,l.points.at(-1))<.1)
@@ -111,6 +112,7 @@ export function lineQuote(w,kind,waypoints,options={}){
   if(!['water','oxygen','hydrogen'].includes(o.fluid)||![o.wall,o.pressure].every(Number.isFinite)||
     o.wall<.1||o.wall>4||o.pressure<.01||o.pressure>30)return invalid
   l.tube=tube(10,o.wall,o.pressure,o.wrap?.25:0)
+  l.head={out:pipeHead(l,true),in:pipeHead(l,false)}
   parts={plate:length*l.tube.kgM,motor:1,driver:1,cable:reels}
   if(o.insulated)parts.insulation=Math.ceil(length/20)
   if(o.wrap)parts.fiber=length*.025
@@ -191,6 +193,25 @@ export function startLine(w,kind,waypoints,o,send){
  return ''
 }
 
+// Use the laying crew and its single dispatch slot. Only the failed
+// common switch is changed. A short and the trip relay belong to the line.
+export function replaceSwitch(w,id,send){
+ const l=w.lines.find(a=>a.ready&&a.id===id&&a.grid)
+ if(!l?.grid.burned)return 'missing'
+ if(l.grid.mode!=='open'||w.lineWork||!collectorFree(w))return 'busy'
+ if(!(w.metal.stock.relayFe>=1))return 'metal'
+ const who=Array.from({length:w.equipment.builder},(_,i)=>i).find(i=>crewFree(w,i))
+ const builderKg=w.metal.builders[who]?.mass||60
+ if(!w.equipment.rails||who==null||builderKg+metalMass.relayFe>200)return 'builder'
+ const r=w.rovers[0]
+ if(!send(w,r,dock))return 'route'
+ w.metal.stock.relayFe--
+ w.lineWork={id,who,builderKg,replace:true,phase:'dock',stored:metalMass.relayFe,q:0}
+ r.service='line'
+ w.span=null
+ return ''
+}
+
 function driveRating(lot){
  const {input,output,hours}=motor('earth',1,lot)
  return {input,output,hours}
@@ -199,6 +220,14 @@ function driveRating(lot){
 // pile. Nothing already fired, installed or in transit is refunded.
 export function changeCrew(w,id,action,send){
  const l=w.lines.find(a=>a.id===id&&!a.ready),r=w.rovers[0]
+ const job=w.lineWork
+ if(action==='recall'&&job?.replace&&job.id===id){
+  if(job.phase==='return')return 'busy'
+  if(!send(w,r,dock))return 'route'
+  job.cancel=true;job.phase='return';job.q=0
+  w.span=null
+  return ''
+ }
  if(!l)return 'missing'
  if(action==='resume'){
   if(!l.paused||w.lineWork||!collectorFree(w)||!crewFree(w,l.builder)||
@@ -257,6 +286,39 @@ export function lineArm(w,r,seconds,send,event){
   return true
  }
  if(j.phase==='print')return
+ if(j.replace){
+  if(j.phase==='return'){
+   if(r.lineBuilder!=null&&!work(4))return
+   if(j.cancel)w.metal.stock.relayFe++
+   else event(w,'installed')
+   delete w.lineWork;delete r.service;delete r.lineBuilder
+   r.load=0;r.watts=60;w.fixedRev=-1
+   return
+  }
+  if(!available(w,'builder'+j.who))return
+  const g=l.grid,p=l.points.at(g.reverse?0:-1)
+  if(j.phase==='dock'){
+   if(w.realism.battery&&r.kwh<PACK){r.recharging=true;return}
+   j.phase='load'
+  }
+  if(j.phase==='load'){
+   if(!work(4))return
+   r.lineBuilder=j.who;r.load=j.builderKg+j.stored;j.stored=0;w.fixedRev=-1
+   return goto('replace',p)
+  }
+  if(dist(r,p)>2.05){r.stalled=true;event(w,'stalled');return}
+  if(!work(8))return
+  const {x,y}=p
+  maintenanceState(w).scrap.push({x,y,z:ground(x,y,w),kg:metalMass.relayFe,target:'grid'+l.id,part:'switch',t:w.t})
+  if(!g.replaced){
+   l.kg+=metalMass.relayFe;l.local+=metalMass.relayFe
+   l.parts.relayFe=(l.parts.relayFe||0)+1
+  }
+  g.replaced=(g.replaced||0)+1
+  g.burned=false;g.damage=0
+  r.load=j.builderKg
+  return goto('return',dock)
+ }
  if(j.phase==='recall'){
   if(r.lineBuilder!=null){
    if(!work(4))return

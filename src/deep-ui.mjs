@@ -10,6 +10,14 @@ const row=(k,v)=>'<div class="spread wrap"><small>'+k+'</small><b class="mono">'
 const group=s=>'<div class="flex wrap" style="gap:4px;margin:5px 0">'+s+'</div>'
 const cap=s=>'<div class="cap">'+s+'</div>'
 const caution=s=>'<div class="caution">'+s+'</div>'
+// Same limits as the personal dosimeter. Ranges illustrate uncertainty in
+// the assumptions and do not change the thresholds used by the simulation.
+export function doseLimits(D){
+ return row(D('Annual limit · 365 days','年間限度・365 日'),limits.annual+' mSv (125–500)')+
+  row(D('Career limit · cumulative','生涯限度・累積'),limits.career+' mSv (300–1,200)')+
+  '<small>'+D('Game return thresholds from memory, with assumed ranges in parentheses. These are not safety standards. A separate investigation threshold applies per flare at ',
+   '帰還の目安は記憶に基づくゲーム内の仮定です。括弧は仮定の幅で、実際の安全基準には使えません。事故調査の目安は別にフレア 1 回で ')+limits.storm+' mSv'+D('.','。')+'</small>'
+}
 // Count whole packages on each flight. An Earth bladder is split only
 // at the factory, after landing. The extension cable is made on the Moon.
 export function flightsForEight(imports){
@@ -105,8 +113,9 @@ export function shellMeter(w,h,D,button){
   html+='<hr>'+cap(h.method==='cut'?D('Cut and cover · section','埋め戻し式・断面'):D('Adit · section','横穴・断面'))+section(h,D)+
    row(D('Surface / wall','地表 / 地山'),n(h.skin)+' / '+n(h.wall)+' K')+
    row(D('Swing · 100 K at grade','地表100 Kの振れ → 地下'),n(100*attenuation(h.depth),3)+' K')+
-   row(D('Forecast / occupational limit','年間予測 / 職業上の目安'),n(annual,2)+' / '+limits.annual+' mSv')+
-   '<progress max="'+limits.annual+'" value="'+annual+'" style="width:100%"></progress>'+
+   row(D('Forecast per person · 365 days','1 人あたりの年間予測'),n(annual,2)+' mSv')+
+   '<progress aria-label="'+D('Forecast relative to annual limit','年間限度に対する予測線量')+'" max="'+limits.annual+'" value="'+annual+'" style="width:100%"></progress>'+
+   doseLimits(D)+
    row(D('Reject / net','地表放熱 / 室内収支'),n(h.radiator)+' / '+n(h.net)+' W')+
    group(button(h,'cooling',!h.cooling,h.cooling?D('Stop pump','送熱ポンプ停止'):D('Run pump','送熱ポンプ起動')))+
    row(D('Excavated / removed','掘削 / 搬出'),n(h.excavated/1000,2)+' / '+n(h.muck/1000,2)+' t')+

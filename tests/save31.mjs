@@ -1,0 +1,127 @@
+import assert from 'node:assert/strict'
+import {existsSync,readFileSync} from 'node:fs'
+import {init,advanceTicks,rates,SAVE_VERSION,MIN_SAVE} from '../src/sim.mjs'
+import {loadMission,writeMission} from '../src/save.mjs'
+import {earthDisplay} from '../src/earth.mjs'
+import {origin} from '../src/contracts.mjs'
+
+const slot=v=>'lrfs'+v+'.world'
+const load=(v,data)=>loadMission(key=>key===slot(v)?data:null)
+const bytes=w=>JSON.stringify(w)
+const current=init()
+assert.equal(MIN_SAVE,22)
+assert.equal(SAVE_VERSION,29)
+function check(v,data){
+ const saved=JSON.parse(data)
+ assert.equal(saved.v,v)
+ const result=load(v,data)
+ if(v<22){
+  assert.deepEqual(result,{unavailable:v})
+  return
+ }
+ assert.equal(result.source,v)
+ const a=result.world
+ assert.equal(a.v,SAVE_VERSION)
+ if(v<SAVE_VERSION)assert.equal(a.span,null)
+ for(const key of ['t','seed','credits','feed','kwh','accounts','terrain','rovers','order','landers']){
+  assert.deepEqual(a[key],saved[key],slot(v)+' '+key)
+ }
+ for(const key of ['prices','contracts','service']){
+  for(const [k,value] of Object.entries(saved.economy[key]))assert.equal(a.economy[key][k],value)
+  for(const k of Object.keys(current.economy[key]))assert.ok(Number.isFinite(a.economy[key][k]),k)
+ }
+ for(const w of [a,earthDisplay(a)]){
+  assert.ok(Number.isFinite(rates(w).gen))
+  assert.ok(Number.isFinite(origin(w).share))
+ }
+ for(const b of [a,a.downlink?.report,...(a.downlink?.queue||[]).map(p=>p.body)])if(b){
+  assert.ok(b.crew.people&&b.chipStore.dock&&b.lines&&b.habitats)
+  for(const k of Object.keys(current.equipment)){
+   assert.ok(Number.isFinite(b.equipment[k])&&Number.isFinite(b.plan.items[k]),k)
+   if(b===a)assert.equal(b.equipment[k],saved.equipment[k]??0)
+  }
+  for(const k of Object.keys(current.metal.stock)){
+   assert.ok(Number.isFinite(b.metal.stock[k]),k)
+   if(b===a)assert.equal(b.metal.stock[k],saved.metal.stock[k]??0)
+  }
+ }
+ // Re-open at the new version in the middle of an interval. The same
+ // number of ticks crosses a weather boundary and an Earth report.
+ const b=load(v,data).world
+ advanceTicks(a,1811)
+ advanceTicks(b,31)
+ const c=load(SAVE_VERSION,bytes(b)).world
+ advanceTicks(c,1780)
+ assert.equal(Math.round(a.t*30),Math.round(saved.t*30)+1811)
+ assert.ok([a.t,a.kwh,a.credits,rates(a).draw,rates(earthDisplay(a)).gen].every(Number.isFinite))
+ assert.ok(bytes(a)===bytes(c),'save/replay mismatch in v'+v)
+}
+
+// Exercise the storage contract even in a source-only checkout.
+for(let v=19;v<=SAVE_VERSION;v++){
+ const w=init()
+ w.v=v
+ if(v<25)for(const key of ['buildings','habitats','blueprints','chipStore'])delete w[key]
+ if(v<26)delete w.crew
+ if(v<24){delete w.lines;delete w.haulDay}
+ if(v<23)delete w.metal.stock.relayFe
+ if(v<SAVE_VERSION)w.span={start:-99,end:300}
+ check(v,bytes(w))
+}
+const older=bytes({...current,v:28})
+const slots={[slot(28)]:older,[slot(27)]:bytes({...current,v:27})}
+const read=()=>loadMission(key=>slots[key])
+assert.equal(read().source,28)
+slots[slot(29)]='null'
+slots['lrfs29.migrated28']='true'
+assert.deepEqual(read(),{})
+assert.equal(slots[slot(28)],older)
+for(const corrupt of ['{',older,'{"v":29}']){
+ slots[slot(29)]=corrupt
+ assert.deepEqual(read(),{unavailable:29})
+}
+
+// Only use the shorter representation when the plain JSON cannot fit.
+// Preserve mixed text, surrogate pairs, chunk boundaries and the exact
+// numbers in terrain samples. A failed second write leaves the first save.
+const large=init()
+large.testNote=('着陸 🌘\u0080\u0100\u40ff Aß').repeat(900)
+for(let i=1;i<=8000;i++)large.terrain.dz[-i]=-1/i
+const raw=bytes(large)
+let stored=null,capacity=raw.length
+const put=data=>{
+ if(data.length>capacity)throw new DOMException('full','QuotaExceededError')
+ stored=data
+}
+writeMission(put,large)
+assert.equal(stored,raw)
+capacity--
+writeMission(put,large)
+assert.ok(stored[0]==='~'&&stored.length<capacity)
+const packed=stored
+assert.equal(bytes(load(29,packed).world),bytes(load(29,raw).world))
+assert.deepEqual(load(29,packed.slice(0,-1)),{unavailable:29})
+assert.deepEqual(load(29,'~\u0080'),{unavailable:29})
+capacity=4
+assert.throws(()=>writeMission(put,current),{name:'QuotaExceededError'})
+assert.equal(stored,packed)
+let attempts=0
+assert.throws(()=>writeMission(()=>{attempts++;throw Error('denied')},large),/denied/)
+assert.equal(attempts,1)
+writeMission(put,null)
+assert.equal(stored,'null')
+
+// These world files are local playthrough outputs, not source assets.
+const paths=['metal21/beam','glass22/coat','machine23/double','winter24/fuel-end',
+ 'controls25/intro-align','lines26/grid','town27/empty','crew28/landing','port29/control','deep30/adit-town']
+const checked=[]
+for(const [index,path] of paths.entries()){
+ const file=new URL('../logs/'+path+'.json',import.meta.url),v=19+index
+ if(!existsSync(file))continue
+ const data=readFileSync(file,'utf8')
+ // A rerun of an old scene generator may have replaced the old save.
+ if(JSON.parse(data).v!==v)continue
+ check(v,data)
+ checked.push(v)
+}
+console.log('PASS save migration v19–29, reset, invalid slot, costs, stock, clock and replay. Historical files:',checked.join(', ')||'none')

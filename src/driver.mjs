@@ -2,6 +2,7 @@ import {driverPrediction,driverShot,driverFlight,driverMiss,driverAim,driverCatc
 import {legFor} from './driver-load.mjs'
 export {driverLoads,charger} from './driver-load.mjs'
 import {buildSegment,workStep} from './driver-work.mjs'
+import {driverStructure} from './driver-structure.mjs'
 import {transfer} from './line-grid.mjs'
 import {dock} from './realism.mjs'
 import {ground} from './terrain.mjs'
@@ -48,7 +49,8 @@ export function shotPlan(w,options={}){
  const thermal=driverExpansion(d.length,250,d.gap)
  const err=q.err||(!w.free?'lock':d.shot||d.job?'busy':stock(w,key)+1e-9<net||liquid(key)&&!w.equipment.flightCan?'stock':
   g>payloadLimits[key]?'load':'')
- return {...q,key,net,range,prediction,thermal,sale,err,hazards:dangerArea(w,d,q,prediction),
+ const structure=driverStructure(w,d,d.sections,q)
+ return {...q,key,net,range,prediction,thermal,structure,sale,err,hazards:dangerArea(w,d,q,prediction),
   catchable:target==='surface'&&!!netAt(d,a,key,w.t)}
 }
 export function assets(w){

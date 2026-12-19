@@ -5,7 +5,8 @@ export function workBlocked(w,x,y,r){
  const p=w.lineWork?.plan
  return !!(p?.method||p?.shell==='iron')&&Math.abs(p.x-x)<1+r&&Math.abs(p.y-y)<1+r
 }
-export function townBlocked(w,x,y,r=.55,inside=false){
+export const townClearance=.55
+export function townBlocked(w,x,y,r=townClearance,inside=false){
  const link=w.port?.bridge
  if(!inside&&link?.open){
   const {a,b}=link,u=b.x-a.x,v=b.y-a.y

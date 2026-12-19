@@ -1,7 +1,7 @@
 // Docking face normal is local +X. Keep the negative space of every
 // open hatch in the geometry. The observer and the pressure boundary use
 // identical per-face latch states, including in the station reconstruction.
-import {box as B,cyl as C,rod as R,group,along,lathe,loft} from './mesh.mjs'
+import {box as B,cyl as C,rod as R,group,along,lathe,loft,tilt} from './mesh.mjs'
 import {quarter} from './building-space.mjs'
 import {quilt,clothCrown,foldedPod} from './fabric-view.mjs'
 import {rigidCrown} from './rigid-view.mjs'
@@ -82,7 +82,7 @@ function hatch(open,near,h){
   for(const s of sides){
    B(.924+.037*s,0,1.1,.036,.701,1.457,chalk,.012)
    if(near){
-    const x=.924+.058*s
+    const x=.924+.055*s
     B(x,0,1.44,.018,.501,.304,c)
     B(x+s*.012,0,1.44,.012,.418,.22,dark)
     B(x+s*.014,0,1.44,.012,.324,.158,'203b4a')
@@ -95,11 +95,14 @@ function hatch(open,near,h){
     }
     for(let j=0;j<5;j++)B(x+s*.009,0,.651+j*.023,.019,.323,.012,edge)
     B(x,0,.582,.009,.548,.032,ochre)
-    axial(x,0,1.014,()=>{
-     C(0,0,0,.151,.021,edge,16)
-     C(0,0,.008*s,.092,.018,metal,10)
-    })
-    B(x+s*.024,0,1.016,.021,.397,.048,orange,.008)
+    // A fixed pressure-scale motif with a slanted latch handle. No
+    // closed roundel, crossing bar, light source or simulated reading.
+    B(x,0,1.012,.018,.367,.247,dark,.026)
+    for(let j=-2;j<=2;j++){
+     B(x+s*.01,s*.061*j,1.075-.008*j*j,.004,.021,j%2?.026:.048,j===2?ochre:light)
+    }
+    B(x+s*.012,-s*.073,.947,.009,.063,.064,metal,.004)
+    tilt([x+s*.016,0,.987],s*.5,()=>B(0,0,0,.008,.193,.034,ochre,.003))
    }
   }
  }

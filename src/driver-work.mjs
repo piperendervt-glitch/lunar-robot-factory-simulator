@@ -1,6 +1,7 @@
 import {E_SINTER,SOIL} from './physics.mjs'
 import {loadTrain} from './driver-load.mjs'
 import {driverSurvey} from './driver-physics.mjs'
+import {driverStructure} from './driver-structure.mjs'
 import {townQuote,startTown} from './town.mjs'
 import {metalMass} from './metallurgy.mjs'
 import {elementEarth} from './elements.mjs'
@@ -55,7 +56,7 @@ export function driverPlan(w,p={}){
  if(survey.err)return {...bad,err:survey.err,line,length}
  const seg=segmentBill(survey.segments.at(-1),line,!from,p.local===true)
  const plan={x,y,kind:'driver'}
- const q=townQuote(w,plan,{err:'',parts:seg.parts,seconds:12})
+ const q=townQuote(w,plan,{err:'',parts:seg.parts,seconds:12,who:p.who})
  const blocked=[...w.landers,...w.buildings,...w.habitats,...w.cells,w.fission,...w.winter.towers,w.order,w.port.extra,
   ...w.jobs.map(j=>j.dest),...w.rovers.slice(1)].filter(Boolean)
  const points=survey.points.filter(a=>a.s>=from)
@@ -63,7 +64,7 @@ export function driverPlan(w,p={}){
  if(points.some(a=>blocked.some(b=>dist(a,b)<(b.tier?3:2.1))||pads.some(b=>dist(a,b)<4)||
    w.lines.some(l=>!l.options?.buried&&l.points.some(b=>dist(a,b)<1.6))))q.err='site'
  if(w.driver?.job||w.driver?.shot)q.err='busy'
- return {...q,points,length,line,seg,plan}
+ return {...q,points,length,line,seg,plan,structure:driverStructure(w,line,[seg],null,from)}
 }
 export function buildSegment(w,p,send){
  const q=driverPlan(w,p)
@@ -95,7 +96,7 @@ export function workStep(w,d,s,dt,end,event){
    a.pairs=Array.from({length:d.banks},(_,i)=>j.pairs?.[i]??{limit:350})
    d.rotaryKW=(d.rotaryKW||0)+a.pairs.reduce((sum,p)=>sum+p.limit/1000,0)
   }
-  d.sections.push({...a,commissioned:w.t})
+  d.sections.push({...a,commissioned:w.t,reference:w.temp})
   d.local+=a.lunar+a.base+a.fillKg
   d.job=null;w.rev++
   event(w,'driverReady')

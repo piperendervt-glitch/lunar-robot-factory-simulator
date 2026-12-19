@@ -91,6 +91,16 @@ kbd{font:700 12px var(--mono);border:1px solid #526576;border-radius:4px;padding
 #modal .modal .nextTask{padding:12px 16px;background:#142538;border-left:2px solid var(--gold)}
 #modal .modal .nextTask p{margin:5px 0}
 .goalLinks{margin:10px 0 16px}
+.nextOptions{padding:6px 14px;border-left:3px solid var(--gold);background:#142538}
+.nextOptions summary{font-weight:700}
+.nextOptions .unlock{grid-template-columns:1fr;margin:2px 0 10px}
+#modal .nextOptions .unlock button{padding:10px 12px}
+.opsGroups>section,.opsGroups button,#modal .unlock button{min-width:0;overflow-wrap:anywhere}
+@media(max-width:570px){
+ #modal .unlock.metalRoad button strong{position:static;display:block;margin-top:4px}
+ #modal .unlock.metalRoad button{padding:10px}
+ .opsGroups .financeNav,.opsGroups .opsLinks,.opsGroups .grid{grid-template-columns:repeat(auto-fit,minmax(min(138px,100%),1fr))}
+}
 .categories,.keyGrid,.unlock,.fleetRows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
 .categories{grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:15px 0}
 .townFields input[type=number]{width:64px;padding:5px}
@@ -160,6 +170,8 @@ kbd{font:700 12px var(--mono);border:1px solid #526576;border-radius:4px;padding
  #tabs .ico{width:17px;height:17px}
  #game #action button{padding:7px;font-size:12px}
  #modal .modal{padding:13px}
+ #modal:is([data-screen=goals],[data-screen=guide],[data-screen=ops],[data-screen=catalog],[data-screen=winter]) .modal{scroll-padding-top:64px}
+ #modal:is([data-screen=goals],[data-screen=guide],[data-screen=ops],[data-screen=catalog],[data-screen=winter]) .modal>.spread:first-child{position:sticky;top:-13px;z-index:4;margin:-13px -12px 6px;padding:8px 12px;background:#101c29;border-bottom:1px solid var(--line)}
  #modal .grid button,#modal .unlock button{padding:10px}
  .categories{grid-template-columns:repeat(4,minmax(0,1fr))}
  .kitCards{grid-template-columns:repeat(2,minmax(0,1fr))}

@@ -98,7 +98,9 @@ export function beginSite(j,r,phaseName){
 export function moveSkip(w,j,r,arm,go,stand,dock){
  if(j.phase==='fillSkip'){
   if(!arm(4))return
-  r.muck=j.excavated-j.dig.back-j.sent
+  // A stopped conveyor can leave more than one skip at the face.
+  // Reserve the backfill and leave any excess for the next run.
+  r.muck=Math.min(skip(w),j.excavated-j.dig.back-j.sent)
   r.load+=r.muck
   go('muck',dock)
  }else if(j.phase==='muck'){
@@ -114,6 +116,7 @@ export function moveSkip(w,j,r,arm,go,stand,dock){
   if(w.realism.battery&&r.kwh<PACK){r.recharging=true;return}
   go('resumeDig',stand(w,j.bays[0]))
  }else if(j.phase==='resumeDig'){
-  beginSite(j,r,j.sent>=j.dig.spoil-1e-6?'assemble':'excavate')
+  beginSite(j,r,j.sent>=j.dig.spoil-1e-6?'assemble':
+   j.excavated-j.dig.back-j.sent>1e-7?'fillSkip':'excavate')
  }
 }

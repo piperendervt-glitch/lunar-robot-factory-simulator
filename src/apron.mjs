@@ -1,6 +1,6 @@
 // Supply aprons share the visiting port's furnace and collector 01,
 // but retain their own coordinates, material provenance and soil edits.
-import {driverFootprint} from './driver-physics.mjs'
+import {townOccupied} from './town-space.mjs'
 import {SOIL,MOON,SUPPLY,blade,wheel,clamp} from './physics.mjs'
 import {armTime,scoopRate,BUCKET,TOOL_WATTS} from './realism.mjs'
 import {ground,excavate,addSoil} from './terrain.mjs'
@@ -27,7 +27,7 @@ function occupied(w,p){
   w.landers.some(l=>near(l,p)<3.1+1.6*SUPPLY[l.tier].scale)
 }
 export function siteBlocked(w,p){
- return !inLandingField(p)||driverFootprint(w,p.x,p.y,3,true)||occupied(w,p)||w.aprons?.some(a=>near(a,p)>0&&near(a,p)<5.1)
+ return !inLandingField(p)||townOccupied(w,p,3)||occupied(w,p)||w.aprons?.some(a=>near(a,p)>0&&near(a,p)<5.1)
 }
 
 // The rover faces the work point from the station side. The four

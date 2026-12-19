@@ -4,7 +4,7 @@ import {loadTrain} from './driver-load.mjs'
 import {architectureQuote,installArchitecture,shelter} from './architecture.mjs'
 import {habitatQuote,finishHabitat} from './habitat.mjs'
 import {crewFree,collectorFree} from './line-build.mjs'
-import {armTime,dock,PACK} from './realism.mjs'
+import {armTime,dock,docked,PACK} from './realism.mjs'
 import {E_SINTER,SOIL} from './physics.mjs'
 import {metalMass} from './metallurgy.mjs'
 import {takeCores} from './steel.mjs'
@@ -64,7 +64,7 @@ function patchQuote(w,p){
 }
 // Stand next to the bay, even when the centre is an uninflated envelope.
 // The crew works from the perimeter. Do not drive through completed bays.
-function stand(w,b){
+export function townStand(w,b){
  const sides=b.access==null?[[0,2],[2,0],[-2,0],[0,-2]]:[quarter(0,-2,b.access)]
  for(const [dx,dy] of sides){
   const p={x:b.x+dx,y:b.y+dy}
@@ -81,7 +81,8 @@ export function townQuote(w,p,delivery){
  if(!q.parts)return q
  if(q.method)excavationQuote(w,q,p)
  if(q.shell==='iron'&&(!w.equipment.ebm||w.metal.job?.steps.some(s=>s.stage==='print')))q.err||='ebm'
- const who=Array.from({length:w.equipment.builder},(_,i)=>i).find(i=>crewFree(w,i))
+ const assigned=delivery?.who??-1
+ const who=Array.from({length:w.equipment.builder},(_,i)=>i).find(i=>(assigned===-1||i===assigned)&&crewFree(w,i))
  const builderKg=w.metal.builders[who]?.mass||60
  const kg=mass(q.parts),bays=[]
  if(transfer){
@@ -119,7 +120,7 @@ export function townQuote(w,p,delivery){
  for(const b of bays){
   const n=b.loads?.length||Math.ceil(b.kg/Math.max(1,200-builderKg))
   if(b.loads?.some(l=>l.kg+builderKg>200||l.volume>.25))q.err||='builder'
-  const point=stand(w,b)
+  const point=townStand(w,b)
   if(b.y> -2)q.err||='range'
   if(!point)q.err||='route'
   trips+=n
@@ -199,7 +200,10 @@ export function townArm(w,r,seconds,send,event){
   return true
  }
  if(!available(w,'builder'+j.who)||j.phase==='print'||siteRunning(j))return
- if(['fillSkip','muck','resumeDig'].includes(j.phase))return moveSkip(w,j,r,arm,go,stand,dock)
+ // A retry clears a missing stand, without moving the vehicle. Verify
+ // both ends before transferring material or operating a tool again.
+ if(['muck','return','dock','load'].includes(j.phase)&&!docked(r))return go(j.phase,dock)
+ if(j.phase==='muck')return moveSkip(w,j,r,arm,go,townStand,dock)
  const s=w.chipStore
  if(j.phase==='return'||j.phase==='dock'){
   if(r.lineBuilder!=null){
@@ -232,12 +236,13 @@ export function townArm(w,r,seconds,send,event){
   r.lineBuilder=j.who;r.load=j.builderKg+(p.kind==='retrieve'?0:kg);w.fixedRev=-1
   if(load?.gun){j.gunAway=true;j.carryGun=true}
   else j.stored-=kg
-  return go('unload',stand(w,b))
+  return go('unload',townStand(w,b))
  }
- if(dist(r,b)>2.12)return go(j.phase,stand(w,b))
+ if(dist(r,b)>2.12)return go(j.phase,townStand(w,b))
  if(w.rovers.slice(1).some(a=>Math.abs(a.x-b.x)<1.58&&Math.abs(a.y-b.y)<1.58)){
   r.stalled=true;event(w,'stalled');return
  }
+ if(j.phase==='fillSkip'||j.phase==='resumeDig')return moveSkip(w,j,r,arm,go,townStand,dock)
  if(j.phase==='unload'){
   if(!arm(4))return
   if(p.kind==='retrieve'){

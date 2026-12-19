@@ -49,9 +49,9 @@ function rayMask(cache,t,w,x,y,z,i){
  const id=x+','+y+','+i,profiles=cache.profiles
  let p=profiles.get(id),lo=0,hi=Infinity
  if(p){
-  const edit=lastEdit(t)
+  const edit=lastEdit(t,p.rev)
   if(p.rev===t.rev)hi=-1
-  else if(edit&&p.rev+1===t.rev&&edit.rev===t.rev){
+  else if(edit){
    const a=edit.x-x,b=edit.y-y,r=edit.radius
    if(Math.abs(a*p.dy-b*p.dx)>r)hi=-1
    else{
@@ -61,7 +61,7 @@ function rayMask(cache,t,w,x,y,z,i){
   }
   if(hi<0&&p.z===z){p.rev=t.rev;return p.mask}
  }else{
-  if(profiles.size>=32)profiles.delete(profiles.keys().next().value)
+  if(profiles.size>=128)profiles.delete(profiles.keys().next().value)
   const a=i*RAD/2
   p={dx:Math.sin(a),dy:Math.cos(a),heights:new Float64Array(distances.length)}
   profiles.set(id,p)
@@ -146,11 +146,31 @@ export function heat(T,sun,dt){
 }
 export const equilibrium=q=>(Math.max(q,0)/(SOIL.emissivity*SIGMA))**.25
 // Local skin-temperature estimate. The base's slab is integrated with heat().
-export function groundTemperature(sun,x,y,w){
+// Reuse the surveyed slope at fixed sites, never sunlight or temperature.
+// Moving probes need only the last sample. Drop all on a terrain edit.
+const slopes=new WeakMap()
+function surfaceNormal(x,y,w){
+ const t=w?.terrain
+ let cache=t&&slopes.get(t)
+ if(t&&(!cache||cache.rev!==t.rev)){
+  cache={rev:t.rev,sites:new Map()}
+  slopes.set(t,cache)
+ }
+ const last=cache?.sites.get(x)
+ if(last&&last.y===y)return last
  const z=ground(x,y,w),h=.2
  const nx=(ground(x-h,y,w)-ground(x+h,y,w))/(2*h)
  const ny=(ground(x,y-h,w)-ground(x,y+h,w))/(2*h)
- const cosine=clamp((nx*sun.x+ny*sun.y+sun.z)/Math.hypot(nx,ny,1))
+ const normal={y,z,nx,ny,length:Math.hypot(nx,ny,1)}
+ if(cache){
+  if(cache.sites.size>=512)cache.sites.clear()
+  cache.sites.set(x,normal)
+ }
+ return normal
+}
+export function groundTemperature(sun,x,y,w){
+ const {z,nx,ny,length}=surfaceNormal(x,y,w)
+ const cosine=clamp((nx*sun.x+ny*sun.y+sun.z)/length)
  const direct=SOLAR*terrainLight(sun,x,y,z,w)*cosine
  return equilibrium((1-SOIL.albedo)*direct+SOIL.deep)
 }

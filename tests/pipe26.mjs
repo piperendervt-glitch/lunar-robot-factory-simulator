@@ -19,7 +19,7 @@ function setup(o={},T=290){
 }
 function verifyHeat(l,T){
  const stored=pipeCapacity*l.length*((l.temperatures[0]+l.temperatures[1])/2-T)
- close(l.energy,l.heat+l.traceKwh+(l.processed*E_MELT+l.buffer)/3.6e6)
+ close(l.energy,l.heat+(l.lift||0)+l.traceKwh+(l.processed*E_MELT+l.buffer)/3.6e6)
  close(l.exchange+l.traceKwh,(stored+l.vented*vaporHeat)/3.6e6)
 }
 {
@@ -57,8 +57,10 @@ function verifyHeat(l,T){
  assert.deepEqual([l.distance,l.transit,l.stroke,l.energy,l.vented],before)
  command(w,'configure',['line'+l.id,1,'all'])
  advanceTicks(w,300,undefined,()=>l.delivered>0)
- close(l.temperatures[1],boilingPoint(.01))
- close(l.vented,(350-boilingPoint(.01))*pipeCapacity*l.length/vaporHeat)
+ // Outbound: the far half has lost 1.624 kPa per metre climbed.
+ const exitBoil=boilingPoint(.01-.001624*(l.points.at(-1).z-l.points[0].z))
+ close(l.temperatures[1],exitBoil)
+ close(l.vented,(700-boilingPoint(.01)-exitBoil)*pipeCapacity*l.length/2/vaporHeat)
  assert.ok(l.vented>.02&&l.tank>0)
  close(l.tank+l.leaked+l.vented,.3)
  verifyHeat(l,350)
@@ -69,7 +71,9 @@ for(const [near,far] of [[330,310],[310,320]]){
  l.temperatures=[near,far];l.ambient=[near,far];l.minute=0;l.tank=.25
  mode(w,'in')
  advanceTicks(w,300,undefined,()=>l.delivered>0)
- close(l.vented,(Math.max(near,far)-boilingPoint(.01))*pipeCapacity*l.length/2/vaporHeat)
+ // The returning charge starts at the far end and gains head downhill.
+ const hotPressure=near>far?.01+.001624*(l.points.at(-1).z-l.points[0].z):.01
+ close(l.vented,(Math.max(near,far)-boilingPoint(hotPressure))*pipeCapacity*l.length/2/vaporHeat)
  close(w.water+l.leaked+l.vented,.25)
  verifyHeat(l,(near+far)/2)
 }

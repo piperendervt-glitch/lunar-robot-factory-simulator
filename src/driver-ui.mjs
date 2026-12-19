@@ -18,10 +18,31 @@ const reason=(err,D)=>err?D(...({
  capacity:['Pulse bank capacity exceeded','区間の蓄電容量を超過'],peak:['Switch limit exceeded','開閉器の瞬時電力を超過'],
  stock:['Insufficient dock stock','ドックの在庫が不足'],load:['Exceeds cargo g rating','積荷の耐加速度を超過'],
  grade:['Too deep or tall','掘割・高架限界超過'],survey:['Beyond the survey','測量範囲外'],
- busy:['Already working','作業中'],rover:['Free collector 01','回収車01を空けてください'],builder:['Free a builder','結合機が必要'],
+ busy:['Already working','作業中'],rover:['Free collector 01','回収車01を空けてください'],builder:['Check builder availability and combined mass (200 kg max)','結合機の空きと積荷を含む質量（上限200 kg）を確認'],
  site:['Foundation overlaps a structure','構造物と基礎が干渉'],lock:['Finish the first robot','最初の回収車を生産してください'],
  route:['No vehicle route','経路なし'],fund:['Insufficient credit','資金不足'],missing:['Needs equipment','機材が必要']
  }[err]||[err,err])):''
+function strength(q,D){
+ if(!q)return ''
+ const mode=D(...({
+  slide:['Footing slip','基礎の滑り'],tilt:['Overturning','転倒・傾き'],settlement:['Settlement','沈下'],
+  uplift:['Uplift','浮き上がり'],buckling:['Pier buckling','橋脚座屈'],joint:['Pier joint','橋脚継手'],
+  bending:['Bending','曲げ'],compression:['Compression','圧縮'],shear:['Shear','せん断'],tension:['Tension','引張']
+ })[q.mode])
+ const phase=q.phase==='pulse'?D('Launch','加速'):q.phase==='brake'?D('Brake','制動'):D('Dead load','自重')
+ const load=q.stress>0?fmt(1/q.stress,q.stress>100?5:2):'—'
+ const kN=x=>fmt(x/1000,2)
+ return '<div class="driverStrength"><b class="'+(q.stress>1?'red':'')+'">'+
+  D('Structural forecast','構造予測')+'　'+D('Safety factor ','安全率 ')+load+' · '+mode+
+  (q.stress>1?D(' · Over limit','・限界超過'):'')+'</b><div class="driverData">'+
+  row(D('Critical stage','最大負荷区間'),q.at+'–'+(q.at+100)+' m · '+phase)+
+  row(D('Highest pier / stress','最高橋脚 / 最大応力'),fmt(q.high)+' m / '+fmt(q.mpa,2)+' MPa')+
+  row(D('Settlement / tilt','沈下 / 傾き'),fmt(q.settlement*1000,1)+' mm / '+(q.unstable?D('Unstable','支持喪失'):fmt(q.tilt,2)+'°'))+
+  row(D('Euler load ratio','座屈負荷率'),fmt(q.buckling*100)+'%')+
+  (q.pulse?row(D('Base recoil · launch / brake','基礎の水平反力・加速 / 制動'),kN(q.pulse.horizontal)+' / '+kN(q.brake.horizontal)+' kN')+
+   row(D('Added vertical load · down +','鉛直追加荷重・下向き＋'),kN(q.pulse.down)+' / '+kN(q.brake.down)+' kN'):'')+'</div>'+
+  '<small>'+D('Static estimate only. Loads shared by ten footings per stage.','1区間の基礎10か所で分担する静的な予測。施工や射出は自動停止しません。')+'</small></div>'
+}
 export function alignment(draft){
  const [p,b]=draft.points
  const a={...pilot,...draft.options}
@@ -44,11 +65,14 @@ export function driverEditor(w,draft,ui){
    choose('storage',D('Storage','蓄電'),a.storage,{flywheel:D('Flywheel','フライホイール'),capacitor:D('Capacitors','コンデンサ')})+
    num('banks',D('Banks / 100 m','蓄電組 / 区間'),a.banks)+num('feeds',D('8 kW feeds','8 kW 給電系統'),a.feeds)+num('gap',D('Gap mm','継目 mm'),a.gap):
    '<b>'+l.length+' m　'+fmt(l.az)+'° / '+l.pitch+'°</b>')+
+   choose('who',D('Builder','結合機'),a.who??-1,{'-1':D('Auto','自動'),...Object.fromEntries(
+    Array.from({length:w.equipment.builder},(_,i)=>[i,(i?'B':'A')+' · '+(w.metal.builders[i]?.mass||60)+' kg']))})+
    '<label><input type="checkbox" name="local" '+(a.local?'checked':'')+'>'+D('Lunar guides & coils','月産の案内軌道・コイル')+'</label></div>'
  if(q.seg){
   const s=q.seg
   html+=row(D('Cut / fill','切土 / 盛土'),fmt(s.cut)+' / '+fmt(s.fill)+' m³')+
    row(D('Piers / sinter','橋脚 / 現地焼結'),fmt(s.pier)+' m / '+fmt(s.base/1000,2)+' t')+
+   strength(q.structure,D)+
    row(D('Expansion at Δ250 K','伸び Δ250 K'),fmt(joint.metres,3)+' m'+(joint.buckled?D(' · buckle','・座屈') :''))+
    row(D('Haul / trips','機材 / 往復'),fmt(s.kg)+' kg / '+q.trips+D(' runs','便'))+
    row(D('Work / rated ETA','工事 / 定格工期'),fmt(s.work,0)+' kWh · '+duration(q.eta+s.work*600+s.trips*(120+(q.length-50)*4)))+
@@ -100,6 +124,7 @@ export function driverPanel(w,values,ui,preview){
    row(D('Minimum cycle at rated input','定格での最短周期'),duration(fastest))+
    row(D('Heat / cooling','計画排熱 / 放熱能力'),fmt(q.heatKW,2)+' / '+fmt(.01*d.length,2)+' kW')+
    row(D('Charger / recovery','充電上限 / 回収'),fmt(charger(d))+' kW / '+duration(q.cycle))+'</div>'
+  html+=strength(q.structure,D)
   if(blocked)html+='<p class="caution">'+D('Terrain or guideway intercepts the trajectory before the target.','地形・走路と干渉し指定地点に届きません。')+'</p>'
   if(q.seconds<fastest||q.heatKW>.01*d.length)html+='<p class="caution">'+D('Requested period exceeds handling, power or cooling capacity.','指定周期では搬送・電力・放熱のいずれかが不足します。')+'</p>'
   if(q.err)html+='<b class="caution">'+reason(q.err,D)+'</b>'

@@ -168,9 +168,7 @@ const masks=new WeakMap()
 // Quantize tracker attitude to 10 microradians for the ship/plate
 // intersection only. The current solar disc is still tested on every
 // sample, including terrain edits. The key covers every moving occluder.
-function trackerMask(w,c,sun,slot,hub){
- let cache=masks.get(w)
- if(!cache)masks.set(w,cache=new Map())
+function trackerView(w,sun){
  let key
  if(sun.az!=null){
   const x=Math.round(sun.x*1e5),y=Math.round(sun.y*1e5),z=Math.round(sun.z*1e5)
@@ -184,27 +182,38 @@ function trackerMask(w,c,sun,slot,hub){
   if(w.winter?.towers.length)for(const t of w.winter.towers)if(t.ready)
    key+='|tower,'+t.x+','+t.y+','+t.height+','+w.sink+','+w.terrain?.rev
   if(w.buildings?.length||w.habitats?.length)key+='|town,'+w.rev+','+w.buildings?.length+','+habitatProfile(w)+','+w.sink
-  const saved=cache.get(c??slot)
-  if(saved?.key===key)return saved.mask
+  const saved=masks.get(w)
+  if(saved?.key===key)return saved
   const len=Math.hypot(x,y,z)
   sun={x:x/len,y:y/len,z:z/len}
  }
- const light=deckSun(w,sun),[u,v]=axes(light),clear=sight(w,c,light,null,slot)
+ const light=deckSun(w,sun),[u,v]=axes(light)
+ const view={key,light,u,v,panels:new Map()}
+ if(key)masks.set(w,view)
+ return view
+}
+function trackerMask(w,c,sun,slot,hub,pass){
+ // A single call of rates samples an immutable scene. Only the tracker
+ // geometry is shared. Terrain visibility and panel shadows stay local.
+ const {light,u,v,panels}=pass?(pass.view??=trackerView(w,sun)):trackerView(w,sun)
+ const id=c??slot,saved=panels.get(id)
+ if(saved!=null)return saved
+ const clear=sight(w,c,light,null,slot)
  const scale=slot===0?Math.sqrt(1000/(6*.3*SOLAR)):1
  let lit=0
  for(let i=-1;i<=1;i++)for(const j of [-.5,.5]){
   if(clear(hub.map((a,k)=>a+scale*(i*u[k]+j*v[k])),light))lit++
  }
  const mask=lit/6
- if(key)cache.set(c??slot,{key,mask})
+ panels.set(id,mask)
  return mask
 }
-export function trackingLight(w,c,sun=w.sun,slot){
+export function trackingLight(w,c,sun=w.sun,slot,pass){
  if(w.tip)return 0
  const hub=c?.ridge?ridgePoint(w,c):c?center(c):shipPanels[slot]
  const disc=c?.ridge?terrainLight(sun,c.x,c.y,towerHub(w,c),w):aperture(w,sun,hub)
  if(!disc)return 0
- return disc*trackerMask(w,c,sun,slot,hub)
+ return disc*trackerMask(w,c,sun,slot,hub,pass)
 }
 export const ICE_AREA=4
 export const opticalClear=dust=>dust?.length?dust.reduce((s,t)=>s+Math.exp(-t),0)/dust.length:1

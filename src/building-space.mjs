@@ -13,7 +13,7 @@ export function blocksEntry(lock,p){
  return Math.abs(lock.x+dx-p.x)<2&&Math.abs(lock.y+dy-p.y)<2
 }
 const maps=new WeakMap()
-function nearby(w,x,y){
+function nearby(w,x,y,span=2){
  const parts=w.buildings
  let cache=maps.get(parts)
  if(!cache||cache.rev!==w.rev||cache.n!==parts.length){
@@ -27,8 +27,8 @@ function nearby(w,x,y){
   maps.set(parts,cache)
  }
  const found=[]
- for(let i=Math.floor((x-2)/4);i<=Math.floor((x+2)/4);i++)
-  for(let j=Math.floor((y-2)/4);j<=Math.floor((y+2)/4);j++){
+ for(let i=Math.floor((x-span)/4);i<=Math.floor((x+span)/4);i++)
+  for(let j=Math.floor((y-span)/4);j<=Math.floor((y+span)/4);j++){
    const bucket=cache.buckets.get(4096*i+j)
    if(bucket)found.push(...bucket)
   }
@@ -55,7 +55,7 @@ export const onDeck=(x,y,w)=>deck(w,x,y)!=null
 // jambs 1.6 m apart, so the same test can also constrain a walking camera.
 export function buildingBlocked(w,x,y,radius=.55,level=0,walk=false){
  if(!w.buildings?.length)return false
- for(const p of nearby(w,x,y)){
+ for(const p of nearby(w,x,y,1+radius)){
   if((p.broken?0:p.level)!==level||Math.abs(p.x-x)>1+radius||Math.abs(p.y-y)>1+radius)continue
   if(p.broken||p.kind==='crane'||!walk&&(p.kind==='stairs'||p.kind==='ramp'))return true
   const [u,v]=quarter(x-p.x,y-p.y,(4-p.rot)%4)

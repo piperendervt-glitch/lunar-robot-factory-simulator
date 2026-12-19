@@ -192,6 +192,24 @@ export function architectureQuote(w,options){
  return q
 }
 
+// The pad sites are fixed even when upper members move. Cache only the
+// surveyed heights and soil stiffness. Recompute the gaps on every use.
+const surveys=new WeakMap()
+function bearingSites(w,base,x,y){
+ const t=w.terrain
+ let a=surveys.get(base)
+ if(!a||a.x!==x||a.y!==y||a.terrain!==t||a.rev!==t?.rev||a.trackRev!==t?.trackRev||a.estimated!==t?.estimated){
+  const feet=corners.map(([u,v])=>{
+   const X=x+u,Y=y+v
+   return {x:u,y:v,k:footing(.18)*stiffness(X,Y,w,.18,.36),height:ground(X,Y,w),gap:0}
+  })
+  a={x,y,terrain:t,rev:t?.rev,trackRev:t?.trackRev,estimated:t?.estimated,feet}
+  surveys.set(base,a)
+ }
+ for(let i=0;i<a.feet.length;i++)a.feet[i].gap=base.feet?base.feet[i]-a.feet[i].height:0
+ return a.feet
+}
+
 // A bay has a rigid perimeter sill. Resolve the reactions at the four
 // corners separately, transferring each down the stack. Adjacent bays have
 // independent foundations. A diagonal shortens the unsupported column
@@ -222,10 +240,7 @@ export function checkBay(w,pieces,acceleration=0){
   if(!base)test(p,2,'foundation')
  }
  if(!base)return out
- const feet=corners.map(([u,v],i)=>{
-  const X=x+u,Y=y+v
-  return {x:u,y:v,k:footing(.18)*stiffness(X,Y,w,.18,.36),gap:base.feet?base.feet[i]-ground(X,Y,w):0}
- })
+ const feet=bearingSites(w,base,x,y)
  const foundation=settle(feet,N,cx/total,cy/total)
  if(!foundation.ok)test(base,2,'tilt')
  else{

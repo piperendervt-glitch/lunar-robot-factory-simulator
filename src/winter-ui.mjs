@@ -142,11 +142,11 @@ function challenge(w,D,preview){
    w.realism.remote&&w.equipment.reactor?btn('jump:fission',D('Reactor','原子炉')):off||w.onboardOff?btn('off',off?D('Shut down','船内炉停止'):D('Restart','再起動')):'',
    q?btn('tab:records',D('Records','記録')):''))+
   (q?.done?'<p>'+D('Export before starting another run.','次の計測を始める前に記録を書き出してください。')+'</p>':'')+
-  '<hr><h3>'+D('02　Mass driver · export 1,000 t in a year','02　マスドライバーで 1 年に 1,000 t を月の外へ出す')+'</h3>'+
+  '</div><div><h3>'+D('02　Mass driver · export 1,000 t in a year','02　マスドライバーで年間1,000 tを射出')+'</h3>'+
   '<p>'+D('Escape payload in the last 365 days','直近365日間に脱出軌道へ射出した正味貨物')+'　'+num(yearlyKg(w)/1000,3)+' t　'+
   D('Best','最高')+' '+num((w.driver?.best||0)/1000,3)+' t '+(w.driver?.best>=1e6?'✓':'')+'</p>'+
   (preview?'':btn('jump:driver',D('Launch plan','射出計画')))+
-  '<hr><h3>'+D('03　How few grams of Earth chips can run the base for a year?','03　地球製チップの年間消費何 g で基地を回せるか')+'</h3>'+
+  '</div><div><h3>'+D('03　Annual chip consumption','03　地球製チップの年間消費量')+'</h3>'+
   '<p>'+chipRecord(w,D)+'</p><small>'+D('Rolling 365 days. Counts 25 g chips and 50 g controllers on issue or loss. No target is set.',
    '直近365日の計算チップ 25 g と半導体制御器 50 g の使用・劣化を集計。完成品の内蔵分は除外。目標値は未設定です。')+'</small>'+
   (preview?'':btn('jump:ops',D('Control layers','運営・計算の分業')))+

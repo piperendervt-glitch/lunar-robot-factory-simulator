@@ -16,17 +16,17 @@ import {computeOrder,solveOrder,returnLeg} from './compute-orders.mjs'
 import {offloadInterval,offloadStep} from './offload.mjs'
 import {driverCommand,driverInterval,driverStep} from './driver.mjs'
 import {spaceportCommand,spaceportMass,railPickup,dispatchFlights,registerSlot} from './spaceport.mjs'
-import {townBlocked} from './town-space.mjs'
+import {townBlocked,townClearance} from './town-space.mjs'
 import {buildingInterference,deckGround,onDeck} from './building-space.mjs'
-import {townArm,startTown,saveBlueprint} from './town.mjs'
+import {townArm,startTown,saveBlueprint,townStand} from './town.mjs'
 import {siteRunning,siteInterval,siteStep} from './site-work.mjs'
 import {architectureStep} from './architecture.mjs'
 import {newCrew} from './crew.mjs'
-import {localDesk,crewControl,residentInterval,residentStep} from './residency.mjs'
+import {localDesk,crewControl,residentInterval,residentStep,copyCrew} from './residency.mjs'
 import {habitatCommand,habitatInterval,habitatStep} from './habitat.mjs'
 import {winterState,winterInterval,winterStep,winterMass,winterCommand} from './winter-plant.mjs'
 import {startTower,towerArm,payTowerCable} from './ridge.mjs'
-import {startLine,lineArm,lineFurnace,sinterLine,changeCrew} from './line-build.mjs'
+import {startLine,lineArm,lineFurnace,sinterLine,changeCrew,replaceSwitch} from './line-build.mjs'
 import {lineInterval,lineStep} from './logistics.mjs'
 import {railObstacles,railClearance,position as railPosition} from './line-physics.mjs'
 import {lineCommand,collect} from './line-dispatch.mjs'
@@ -77,7 +77,10 @@ export const cell=(w,id)=>w.cells.find(c=>c.id===id)
 export const count=(w,k)=>w.cells.filter(c=>c.k===k).length
 const site=(w,x,y)=>({x,y,id:w.uid++,m:PLANT.site})
 const starter=()=>({x:0,y:0,z:1.18,h:1,id:0,k:'',cost:0,feet:0})
-export const SAVE_VERSION=28
+export const SAVE_VERSION=29
+// v22 introduced the measured polar terrain. A pre-22 footing has no
+// matching height field here. Never silently move it to a different site.
+export const MIN_SAVE=22
 export function init({tier,items,seed=GEO_SEED,realism:settings}=presets.standard){
  const flags=realism(settings?.preset,settings)
  const q=firstQuote(tier,items,flags)
@@ -127,22 +130,21 @@ export function restorePower(w){
   w.realism.multipliers=w.economy.multipliers
   w.accounts.adjusted=false
  }
- if(w.v===25){
-  w.v=26
-  w.crew=newCrew()
-  w.economy.contracts={...economy(w.realism).contracts,...w.economy.contracts}
-  for(const b of [w.downlink?.report,...w.downlink?.queue.map(p=>p.body)||[]])if(b){
-   b.crew=newCrew()
-   b.economy.contracts={...w.economy.contracts}
-  }
- }
- if(w.v===26||w.v===27){
-  w.v=SAVE_VERSION
+ if(w.v>=MIN_SAVE&&w.v<SAVE_VERSION){
+  // Start the new interval at the saved clock and inventory. Old pipe
+  // intervals lack the pressure head and exposure at their origin.
+  w.span=null
   const defaults=economy(w.realism)
   for(const b of [w,w.downlink?.report,...w.downlink?.queue.map(p=>p.body)||[]])if(b){
+   b.lines??=[];b.haulDay??=[];b.buildings??=[];b.habitats??=[];b.blueprints??=[]
+   b.chipStore??=chipState()
+   b.crew??=newCrew()
+   const base=metalState()
+   b.metal={...base,...b.metal,stock:{...base.stock,...b.metal.stock}}
    for(const k of ['prices','contracts','service'])b.economy[k]={...defaults[k],...b.economy[k]}
    for(const k of Object.keys(fittings)){b.equipment[k]??=0;b.plan.items[k]??=0}
   }
+  w.v=SAVE_VERSION
  }
  w.water??=0
  w.melting??=false
@@ -1105,6 +1107,12 @@ function stalled(w,r){
 export function retry(w,vehicle=null){
  for(const [i,r] of w.rovers.entries())if(r.stalled&&(vehicle==null||vehicle===i)){
   if(r.stalled===true||r.stalled.id===-4)delete r.stalled
+  else if(!i&&r.stalled.id===-5&&w.lineWork?.town&&['unload','resumeDig'].includes(w.lineWork.phase)){
+   // A parked collector may have moved since dispatch. On explicit
+   // retry use the same bay and current access check as a fresh trip.
+   const p=townStand(w,w.lineWork.bays[0])
+   if(p)go(w,r,{...r.stalled,...p})
+  }
   else go(w,r,r.stalled)
  }
 }
@@ -1202,7 +1210,13 @@ function drive(w,r,i,keys,grid,bus){
     r.path=plan(w,r,d);r.routeRev=w.terrain.rev;r.planned=w.t
    }
    if(!r.path)return stalled(w,r)
-   while(r.path?.length&&near(r,r.path[0])<(d.tight?ROVER.D/2:.55)){
+   // A clear grid edge can still clip the wall if the controller skips
+   // its corner early. At a tight corner follow the node to wheel radius,
+   // as on a deck, using the same footprint as the collision check.
+   const capture=.55
+   while(r.path?.length){
+    const turn=r.path[0],gap=near(r,turn)
+    if(gap>=capture||gap>=ROVER.D/2&&(d.tight||townBlocked(w,turn.x,turn.y,townClearance+capture)))break
     if(r.path.shift().via)d.passed=true
    }
    const p=r.path?.length?r.path[0]:d
@@ -1966,7 +1980,7 @@ function plant(w,s,dt,end){
 function integrate(w,s,tick,keys){
  const dt=(tick-s.start)/30,was=w.sun.vis>0
  w.t=tick/30;w.sun=P.sky(w.t,undefined,w);w.temp=s.temp+s.slope*dt;w.pulse=Math.max(0,s.pulse-dt)
- if(s.crew)w.crew=structuredClone(s.crew)
+ if(s.crew)w.crew=copyCrew(s.crew)
  if(was!==(w.sun.vis>0))event(w,was?'dusk':'dawn')
  if(w.tip){
   w.grid=w.draw=w.gen=w.lunar=w.iceBeam=w.rejection=w.cool=0
@@ -2158,7 +2172,7 @@ export function executeCommand(w,{cmd,args,rover}){
   case 'crew':case 'safety':case 'eva':return crewControl(w,cmd,...args)
   case 'habitat':return habitatCommand(w,...args)
   case 'dispatchLine':return b==='recall'||b==='resume'?changeCrew(w,a,b,sendService):lineCommand(w,a,b,c,plan)
-  case 'grid':return gridCommand(w,a,b,c)
+  case 'grid':return b==='replace'?replaceSwitch(w,a,sendService):gridCommand(w,a,b,c)
   case 'onboardOff':
    if(w.realism.remote||!(w.equipment.reactor||count(w,'reactor'))||typeof a!=='boolean')return 'invalid'
    w.onboardOff=a

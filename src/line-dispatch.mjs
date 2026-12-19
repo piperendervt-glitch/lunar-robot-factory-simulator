@@ -37,7 +37,17 @@ function survey(w,l,plan,ice){
 export function lineCommand(w,id,action,value,plan){
  const l=w.lines.find(q=>q.id===id&&q.ready)
  if(!l||!l.drive)return 'missing'
- if(action==='mode'){
+ if(action==='skip'){
+  // A failed outlet strands its own freight. Only material still at
+  // this heading may change hands, and only on the player's order.
+  const j=w.lineWork,r=w.rovers[0]
+  if(!l.hopper||!l.fault||!j?.town||!j.dig||j.outlet!==l.id||j.id!==value||j.phase!=='excavate'||
+     r?.service!=='line'||r.lineBuilder!==j.who||r.goal||r.stalled||r.load!==j.builderKg)return 'busy'
+  j.outlet=0
+  if(j.excavated-j.dig.back-j.sent>1e-7){
+   j.phase='fillSkip';j.q=0;j.siteKW=0
+  }
+ }else if(action==='mode'){
   if(l.kind==='pipe'){
    if(!['out','in','off','heat','rfc'].includes(value)||value==='rfc'&&
      (!w.equipment.rfc||!w.equipment.gasTank||l.options.fluid!=='water'))return 'invalid'

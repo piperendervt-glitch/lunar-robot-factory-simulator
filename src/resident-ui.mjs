@@ -2,6 +2,7 @@ import {crewQuote,onDuty} from './crew.mjs'
 import {operator,localDesk,canReopen} from './residency.mjs'
 import {hazardText,instruments,recommendations,flareNotice,realisticOutcome} from './safety.mjs'
 import {limits,forecastDose} from './safety-physics.mjs'
+import {doseLimits} from './deep-ui.mjs'
 import {readiness,residential} from './habitat.mjs'
 import {shelter} from './building-space.mjs'
 import {evaTargets,evaStatus} from './eva.mjs'
@@ -52,8 +53,9 @@ function checklist(w,plan,{D,button}){
  return '<div class="residentChecks">'+Object.entries(a.checks).map(([k,v])=>'<span class="'+(v?'aqua':'red')+'">'+(v?'✓ ':'○ ')+(labels[k]||k)+'</span>').join('')+'</div>'+
   item(D('Capacity estimate / requested','推奨人数 / 希望'),q.capacity+' / '+plan.count)+
   item(D('Stay / year per person','滞在中 / 年間の予測線量（1 人）'),fmt(a.projected)+' / '+fmt(a.annual)+' mSv')+
-  small(D('Use ≥ 12.5 cm everywhere. Over 30 days, check for 2 m over living areas or underground rooms and ≤ 250 mSv/year. Verify roof strength.',
-   '全区画に砂 12.5 cm 以上。30 日超は居室と退避室に砂 2 m 級または地下、年 250 mSv 以下が目安です。盛る前に屋根の強度を確認してください。'))+
+  small(D('Use ≥ 12.5 cm everywhere. Over 30 days, plan for 2 m of cover or underground rooms. Verify roof strength.',
+   '全区画に砂 12.5 cm 以上。30 日超は居室と退避室に砂 2 m 級または地下が目安です。盛る前に屋根の強度を確認してください。'))+
+  (!w.crew.people.length?doseLimits(D):'')+
   item(D('Current stores · air / water / food (d)','現地備蓄　空気 / 水 / 食料（日）'),[here.airDays,here.waterDays,here.foodDays].map(n=>fmt(n)).join(' / '))+
   item(D('Incoming O₂ / water / food (kg)','到着予定　酸素 / 水 / 食料（kg）'),[q.oxygen,q.water,q.food].map(n=>fmt(n)).join(' / '))+
   item(D('Landing site','着陸地点'),(q.port?D('Port','客機枠'):D('Freight pad','補給枠'))+'　('+fmt(q.x)+', '+fmt(q.y)+') m')+
@@ -110,8 +112,8 @@ function people(w,ui){
    (p.shift===24?'24':p.start+'–'+((p.start+p.shift)%24||24))+' h '+(onDuty(w,p)?D('On','勤務'):D('Off','休息'))+'</td><td>'+fmt(100*p.fatigue,0)+'%</td><td>'+fmt(p.annual,2)+' / '+fmt(p.dose,2)+'</td></tr>'
  }).join('')
  const duties=c.people.length?'<div class="crewTable"><table><thead><tr>'+[D('Name / role','氏名・役割'),D('Location','場所'),D('Health','健康'),
-  D('Shift','勤務'),D('Fatigue','疲労'),D('Year / career mSv','年 / 累積 mSv')].map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'+sections+'</tbody></table></div>'+
-  small(D('Return limits (model) · annual ','帰還基準（仮定）　年 ')+limits.annual+' mSv　'+D('career ','生涯 ')+limits.career+' mSv')+
+  D('Shift','勤務'),D('Fatigue','疲労'),D('Year / career mSv','年内 / 生涯 mSv')].map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'+sections+'</tbody></table></div>'+
+  doseLimits(D)+
   item(D('Food / O₂ / water','食料 / 酸素 / 水'),[c.food,c.oxygen,c.water].map(kg).join('　'))+
   group(...[8,12,16,24].map(h=>button('residents:shift:'+h,h+' h',c.people[0].shift===h?'sel':'')),
    button('residents:local',D('Local controls','現地管制')+' '+(localDesk(w)?'ON':'OFF'),localDesk(w)?'sel':'',!operator(w)&&!c.local),
@@ -133,9 +135,11 @@ function alerts(w,ui,statusOnly=false){
  const {D,ja,button,duration}=ui,c=w.crew
  const event=statusOnly||w.terrain.estimated?null:flareNotice(w)
  return (event?warning((event.active?D('Particle event ends in ','太陽粒子の通過まで '):D('Particle arrival in ','太陽粒子の到達まで '))+duration(event.left)):'')+
-  c.warnings.filter((e,i,arr)=>!statusOnly&&arr.findIndex(a=>a.key===e.key&&a.room===e.room)===i).map(e=>{
+  c.warnings.filter((e,i,arr)=>!statusOnly&&(e.key==='limit'||arr.findIndex(a=>a.key===e.key&&a.room===e.room)===i)).map(e=>{
    const d=hazardText(e.key,ja)
-   const value=['fatigue','scrubber','seam','evaDust'].includes(e.key)?fmt(100*e.value,0)+'%':
+   const p=e.key==='limit'&&c.people.find(p=>p.id===e.person)
+   const value=p?p.name+'　'+D('Year ','年内 ')+fmt(p.annual,2)+' / '+D('Career ','生涯 ')+fmt(p.dose,2)+' mSv':
+    ['fatigue','scrubber','seam','evaDust'].includes(e.key)?fmt(100*e.value,0)+'%':
     d.unit==='s'&&e.value>0?duration(e.value):fmt(e.value,2)+' '+d.unit
    return '<div class="sign28"><b>'+(e.room?'#'+e.room+'　':'')+d.name+'　'+value+'</b>　'+d.action+'</div>'
   }).join('')+
@@ -167,8 +171,8 @@ function safety(w,ui){
   small(D('Predictions omit makeup gas. Close connecting hatches to isolate a leak. Service needs a crew member and seal kit or a preloaded patch.','減圧予測は補充なし。隔離は「扉・隔離」で内扉を閉鎖。点検には作業者と部材、または搭載済み補修材が必要。'))+
   '<div class="residentGrid">'+channels+'</div>'+
   (rooms.length?card(D('Thickness and dose · annual forecast','遮蔽厚と年間線量の予測')+' #'+rooms[0].id,group(...[0,.125,.25,.5,1,2,3].map(s=>small(s*100+' cm　'+fmt(forecastDose(w,rooms[0],s))+' mSv')))+
-  small(D('Includes expected particle events. For stays over 30 days, plan 2 m or underground quarters. Annual limit in this model is 250 mSv.',
-   'フレアの期待値を含む。30 日超は砂 2 m 級または地下。職業上の年限度は 250 mSv と仮定。'))):'')+
+  small(D('Includes expected particle events. For stays over 30 days, plan 2 m or underground quarters.',
+   'フレアの期待値を含む。30 日超は砂 2 m 級または地下。'))+doseLimits(D)):'')+
   group(button('inquiry',D('Corrective actions','勧告の実施状況')),button('stopOptions',D('Playback alerts','早送りの設定')))
 }
 function reportSections(w,r,ui,brief){

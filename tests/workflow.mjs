@@ -15,13 +15,13 @@ export function balanceRow(w,stage){
   compute:w.computeKwh.toFixed(2),share:(origin(w).share*100).toFixed(2)}
 }
 
-export function workflow(preset,cycle=false,campaign=null,radioCommand=null){
+export function workflow(preset,cycle=false,campaign=null,radioCommand=null,observe=null){
  const w=init({...presets.standard,realism:{preset}}),r=w.rovers[0]
  const results={preset},history=[balanceRow(w,'launch')]
  let intervals=0
  const until=(test,max=90000)=>{
   if(test())return
-  advanceTicks(w,30*max,undefined,()=>{intervals++;return test()})
+  advanceTicks(w,30*max,undefined,()=>{intervals++;observe?.(w);return test()})
   assert.ok(test(),preset+' timeout '+test+' '+JSON.stringify({t:w.t,rovers:w.rovers,events:w.events}))
  }
  const issue=(key,fn,...args)=>{

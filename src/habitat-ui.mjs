@@ -5,7 +5,7 @@ import {shelter} from './building-space.mjs'
 import {townCargo} from './town-cargo.mjs'
 import {roomTitle,shellMeter} from './deep-ui.mjs'
 import {seamRate} from './deep.mjs'
-import {roomLeak} from './safety-physics.mjs'
+import {roomLeak,limits} from './safety-physics.mjs'
 
 const fmt=(x,n=1)=>Number(x||0).toFixed(n)
 const row=(k,v)=>'<div class="spread wrap"><small>'+k+'</small><b class="mono">'+v+'</b></div>'
@@ -78,7 +78,7 @@ function checklist(w,D){
   list.map(([k,ok])=>'<div class="spread" style="padding:3px 0"><span class="'+(ok?'aqua':'')+'">'+
     (ok?'✓ ':'○ ')+labels[k]+'</span><small class="mono">'+
     ({food:days(r.foodDays),air:days(r.airDays),water:days(r.waterDays),shield:fmt(r.sand*100)+' cm',
-      dose:fmt(r.long?r.annual:r.projected)+' / 250 mSv',space:fmt(r.space)+' / '+fmt(3.5*r.count)+' m³'}[k]||'')+'</small></div>').join('')+
+      dose:fmt(r.long?r.annual:r.projected)+' / '+limits.annual+' mSv',space:fmt(r.space)+' / '+fmt(3.5*r.count)+' m³'}[k]||'')+'</small></div>').join('')+
   (r.entry?row(D('Entry lock for this building','点検対象の入域口'),'#'+r.entry):'')+
   '<small>'+D('All bays ≥ 12.5 cm. For stays over 30 days, plan 2 m of cover or underground quarters and check the annual dose. Check roof loads before filling.',
    '全区画の最低目安は砂 12.5 cm。30 日を超える滞在では、居室を砂 2 m 級か地下とし、年間線量も確認。盛る前に屋根の耐力を確認してください。')+'</small>'+
@@ -145,6 +145,6 @@ export function habitatHTML(w,id,ja=true){
   row(D('Leak / day','漏出 / 日'),fmt(leak*1000,2)+' g')+
   row('T · RH · CO₂',fmt(h.kelvin)+' K · '+fmt(100*humidity(h),0)+'% · '+fmt(h.co2*1000,2)+' g')+
   row(D('Solar / radiator','日射 / 放熱'),fmt(h.solar,0)+' W · '+fmt(h.radiator,0)+' W')+
-  (h.method?row(D('Integrated dose','積算線量'),fmt(h.dose*1000,3)+' mGy'):section(w,h,D))
+  (h.method?row(D('Cumulative dose · Si','機器の積算線量・Si 換算'),fmt(h.dose*1000,3)+' mGy'):section(w,h,D))
  return html
 }

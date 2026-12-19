@@ -44,12 +44,31 @@ export const inField=(x,y)=>Math.max(Math.abs(x),Math.abs(y))<=1100
 export const STRIDE=32768
 const key=(i,j)=>i+STRIDE*j
 export const terrainState=()=>({rev:0,trackRev:0,footRev:0,dz:{},pressure:{},spent:[]})
-// One-edit locality for recalculating recently sampled horizon profiles.
-// Uncached or older profiles always read the whole field.
+// Several collectors can excavate before the next horizon or footing
+// check. A gap (including a reload) always requires a fresh full survey.
 const edits=new WeakMap()
-export const lastEdit=t=>edits.get(t)
+export function lastEdit(t,from=t.rev-1){
+ const trail=edits.get(t),n=t.rev-from
+ if(!trail||!(n>0&&n<=trail.length)||trail.at(-1).rev!==t.rev)return
+ const last=trail.at(-1)
+ if(n===1)return last
+ if(last.from===from)return last.bound
+ let r=last.radius
+ for(let i=2;i<=n;i++){
+  const a=trail.at(-i)
+  if(a.rev!==t.rev-i+1)return
+  r=Math.max(r,Math.hypot(a.x-last.x,a.y-last.y)+a.radius)
+ }
+ last.from=from
+ return last.bound={rev:t.rev,x:last.x,y:last.y,radius:r}
+}
 function changed(t,x,y,radius){
- edits.set(t,{rev:++t.rev,x,y,radius:radius+Math.SQRT2/SCALE})
+ const trail=edits.get(t)||[]
+ if(trail.length>=16)trail.shift()
+ trail.push({rev:++t.rev,x,y,radius:radius+Math.SQRT2/SCALE})
+ edits.set(t,trail)
+ const box=extents.get(t.dz)
+ if(box&&box.rev===t.rev-1)box.rev=t.rev
 }
 function* nodes(field){
  for(const [index,value] of Object.entries(field??{})){
@@ -119,9 +138,30 @@ function stamp(field,{x,y,radius,depth,escaped}){
  for(const {k,z,bowl,rim,mix} of nodes)
   field[k]=(field[k]||0)+mix*(mean-z)+volume*((1-escaped)*rim/fill-bowl/cut)
 }
+// Negative lattice keys are string properties. Avoid four such lookups
+// at every distant horizon sample when all excavation is at the dock.
+// Keep the full bilinear support of each node, including on tile edges.
+const extents=new WeakMap()
+function include(box,i,j){
+ box.left=Math.min(box.left,i-1);box.right=Math.max(box.right,i+1)
+ box.bottom=Math.min(box.bottom,j-1);box.top=Math.max(box.top,j+1)
+}
+function earthworks(t,x,y){
+ if(!t?.dz||!t.rev)return sample(t?.dz,x,y)
+ let box=extents.get(t.dz)
+ if(box?.rev!==t.rev){
+  box={rev:t.rev,left:Infinity,right:-Infinity,bottom:Infinity,top:-Infinity}
+  for(const k of Object.keys(t.dz)){
+   const j=Math.round(k/STRIDE)
+   include(box,k-j*STRIDE,j)
+  }
+  extents.set(t.dz,box)
+ }
+ return x*SCALE<box.left||x*SCALE>box.right||y*SCALE<box.bottom||y*SCALE>box.top?0:sample(t.dz,x,y)
+}
 export function terrainDelta(x,y,w){
  const t=w?.terrain
- const z=sample(t?.dz,x,y)
+ const z=earthworks(t,x,y)
  if(!t?.impacts)return z
  if(!grids.has(t))grids.set(t,{applied:0,field:{}})
  const grid=grids.get(t)
@@ -141,10 +181,11 @@ export function impactGround(w,{x,y,radius,depth,escaped}){
 export const stiffness=(x,y,w,b,D)=>reloadFactor(sample(w?.terrain?.pressure,x,y),b,D)
 function move(t,k,dz){
  if(!dz)return
+ const box=extents.get(t.dz),j=Math.round(k/STRIDE)
+ if(box)include(box,k-j*STRIDE,j)
  t.dz[k]=(t.dz[k]||0)+dz
  if(t.road)delete t.road[k]
  if(t.passes){
-  const j=Math.round(k/STRIDE)
   delete t.passes[lane((k-j*STRIDE)/SCALE,j/SCALE)]
  }
  if(k in t.pressure){

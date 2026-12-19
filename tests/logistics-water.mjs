@@ -35,11 +35,11 @@ for(const preset of ['intro','standard','realistic']){
  issue(pipe,'mode','off')
  const h=rope.hopper
  close(kg,h.kg+pipe.processed)
- close(h.ice+pipe.tank+pipe.transit+pipe.leaked+pipe.vented+w.water,ice)
+ close(h.ice+pipe.tank+pipe.transit+pipe.leaked+pipe.vented+(pipe.sublimed||0)+w.water,ice)
  close(kg-ice,h.kg-h.ice)
  close(pipe.delivered,w.water)
  close(pipe.leaked,jointLoss(1,Math.ceil(pipe.length/5)))
- close(pipe.energy,pipe.traceKwh+pipe.heat+(pipe.processed*E_MELT+pipe.buffer)/3.6e6)
+ close(pipe.energy,pipe.traceKwh+pipe.heat+(pipe.lift||0)+(pipe.processed*E_MELT+pipe.buffer)/3.6e6)
  assert.ok(pipe.traceKwh>0&&pipe.delivered>.99&&pipe.processed>=1)
  const report={preset,start:init,elapsed:w.t-init,delivery:w.t-first,deposit:[site.x,site.y],kg,ice,
   initialK:T,finalK:Math.min(...pipe.temperatures),water:w.water,leaked:pipe.leaked,vented:pipe.vented,

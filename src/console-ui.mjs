@@ -72,7 +72,8 @@ const groups={
 export function catalog(w,u,section,kit,catalogShapes,{D,button,ico}){
  const link=(key,en,ja,hint,hintJa,off=false)=>button(key,D(en,ja)+'<small>'+D(hint,hintJa)+'</small>','',off)
  const earth=()=>link('earth','Import equipment','船上設備を手配','Delivery and fitting via base radio','基地通信で発注・搬入と据付を確認')
- const nav=Object.entries(categories).map(([k,n])=>button('category:'+k,D(...n),k===section?'sel':'')).join('')
+ const nav=['structure','production','power','logistics','spaceport','architecture','living','communications','maintenance','observation']
+  .map(k=>button('category:'+k,D(...categories[k]),k===section?'sel':'')).join('')
  let cards=(groups[section]||[]).filter(k=>k!=='reactor'||!w.realism.remote).map(kit).join('')
  if(section==='architecture'||section==='living')cards=townCards(w,section,{D,button})
  if(section==='spaceport')cards=link('spaceport','Spaceport','宇宙港','Pads, propellant & timetable','パッド・推進剤・時刻表')+
@@ -110,7 +111,7 @@ export function catalog(w,u,section,kit,catalogShapes,{D,button,ico}){
   link('route:rail','Freight rail','貨物レール','Iron rails and sleepers','月産レール・まくら・台車')+
   link('route:rope','Ropeway','索道','Fibre and posts','玄武岩繊維・焼結支柱')+
   link('route:pipe','Pipeline','配管','Water, oxygen or hydrogen','水・酸素・水素')+cards
- if(section==='logistics')cards+=link('port','Landing services','客機用着陸場','Paving and service cable','舗装・給電ケーブル')+
+ if(section==='logistics')cards+=link('port','Visiting landers','着陸場の運用','Paving and service cable','舗装・給電ケーブル')+
   link('metals:10','Build lunar collectors','月産の回収車を製造','Collector and builder bills','回収車・結合機の部品表')+
   link('polar','Cargo routes','運搬経路','Ice and waypoints','採氷と経由地')+earth()
  if(section==='communications')cards+=link('earth','Base radio','地球との窓口','Flights, contracts and relay','補給便・契約・中継')+
@@ -124,6 +125,88 @@ export function catalog(w,u,section,kit,catalogShapes,{D,button,ico}){
   '設備はセルに設置。船上機器は輸送と据え付けが必要です。「登録」または Shift と 1〜6 で今の予告を登録します。')+'</p>'
 }
 
+// Each entry opens an existing panel or a preview. No action is issued.
+const productionSteps=[
+ ['iron','metals:0','Metals','金属の自給','Fit an electrolysis cell, extruder and lathe. Melt 60 kg of tailings.','電解炉・押出機・切削加工機を補給。ふるい残渣60 kgを電解します。'],
+ ['lunarTie','metals:2','Tie rods','タイロッド','Cast in a sand mould, extrude a rod and machine a pair.','砂型で鋳塊を作り、押出棒から2本組を切削します。'],
+ ['glass','metals:5','Glass & fibre','ガラスと繊維','Use slag from high-voltage electrolysis. Check transparency before annealing.','高電圧電解のスラグをガラス炉へ。透明度を見て徐冷し、繊維も引けます。'],
+ ['lunarKW','metals:7','Lunar solar cells','月産の太陽電池','Coat clear glass, mount the trackers, then check shadows and delivered watts.','透明板にSiを蒸着し、追尾架台に搭載。隣の影と母線への出力を確認できます。'],
+ ['motor','metals:8','Motors','モーター','Check the current alloy yield before rolling laminations. Wind aluminium wire.','合金の歩留まりから必要な鋼板量を確認し、積層鉄心とアルミ巻線を作ります。'],
+ ['localRover','metals:10','Lunar collector','月産の回収車','Choose a control rack and compare the bill of materials with your stock.','制御器を選び、部品表で輸入品と月産品を確認。組立後に走行して検収します。'],
+ ['closure','metals:11','Replicate the factory','工場の複製','Install a second electrolysis cell. Check which machines still need proving.','月産の2基目の電解炉を設置。未実証の設備と閉鎖率を確認できます。'],
+]
+const logisticsSteps=[
+ ['road','route:road','Paving','焼結舗装路','Trace a short road from the dock. Keep the return lane clear.','ドックから短い路線を予告。帰り道をふさぐ待機車は機体一覧で確認できます。'],
+ ['iceLine','route:rope','Routes to ice','採氷点への物流','Plan a ropeway or a rail line. Check the grade, supports and carts.','採氷点まで索道かレールを予告。勾配・支柱・台車の部品を確認します。'],
+ ['waterLine','route:pipe','Water pipe','水の配管','Check pressure, freezing and the distance from future excavations.','高低差・末端圧・凍結を予測。支柱の近くを掘ると基礎が崩れることがあります。'],
+ ['gridLink','route:grid','Power link','連系線','Connect a generating tower. Check line loss and switch protection.','発電塔と母線を月産電線で結びます。送電損失と開閉器の保護を確認できます。'],
+ ['autoTon','fleet','Automatic haulage','無人搬入','Survey the terminal and assign a collector. Check the last 24 hours.','終端で採掘点を調べて配車。24時間内の原土搬入量を確認します。'],
+]
+const settlementSteps=[
+ ['hangar','town:hangar','Hangar','格納庫','Check roof load and keep the visitor pad and delivery lanes clear.','屋根荷重と搬入路を確認。客機用の着陸場の周囲にも空きを残せます。'],
+ ['stockpile','town:store','Shielded store','遮蔽つき倉庫','Cover the store and move imported chips into it.','倉庫の上に覆土し、地球から届いたチップを搬入します。'],
+ ['airtight','town:pod','Leak test','居住区の気密試験','Fit a pod and dock. Check the atmosphere, oxygen and seal patches.','膨張式モジュールと接続枠を用意。酸素・補修材を確かめて気密試験へ。'],
+ ['town','category:living','Connect rooms','居住区の連結','Connect three rooms, a passage and an airlock. Keep an exit clear.','3室と通路をつなぎ、エアロックの外側に移送路を確保します。'],
+ ['ready','rooms:0','Arrival checklist','受け入れ準備','Review pressure, shielding, oxygen, water and escape routes.','圧力・遮蔽・酸素・水・退避経路を点検表で確認できます。'],
+ ['firstCrew','people','Crew flight','有人便','Choose a stay and compare supplies, shifts and return capacity.','人数と日数を選び、備蓄・交代勤務・帰還手段を照合します。'],
+ ['safeMonth','safety','A month on the Moon','無事故滞在','Monitor the air and dose. Choose when to inspect and shelter.','空気と線量の推移を見て、点検と退避の時期を決めます。'],
+ ['sheltered','safety','Storm refuge','フレア時の退避','Check the forecast and the route to the refuge before a storm.','粒子線の予報と退避室までの経路を確認できます。'],
+ ['suitService','suits','EVA service','船外活動','Check suit reserves and select a replacement part and a return route.','宇宙服の残量と帰路を確認し、交換する部品を選びます。'],
+]
+const portSteps=[
+ ['cleanPad','spaceport','Spaceport','宇宙港','Pave and seal the pad. Check the footprint of the incoming flight.','着陸場を舗装・封止。飛来する機体の噴射範囲を確認します。'],
+ ['hydroReuse','spaceport','Refly a lander','着陸機の再使用','Mine ice, electrolyse, liquefy and refuel a converted vehicle.','採氷・電解・液化の電力と蒸発量を確認し、改装した機体へ移送します。'],
+ ['driverTest','route:driver','First 100 m','マスドライバーの試射','Check piers and foundation reaction. Pick a builder that fits with the 130 kg erector.','高架と基礎反力を確認。敷設機130 kgと同乗できる結合機を選び、100 mで試射します。'],
+ ['ballistic','driver','Surface delivery','10 km先へ弾道輸送','Deploy a receiver at the predicted landing point before firing.','着地点と危険域を予測し、射出前に受取地点へ制動網を運びます。'],
+]
+const undergroundSteps=[
+ ['proof','town:iron','Pressure test','金属殻の加圧試験','Check plate thickness and welds. Preheat, leak-test and proof-test.','板厚と溶接を確認。予熱と気密試験の後に加圧試験を行えます。'],
+ ['buried','town:pod','Cut and cover','埋め戻し式の地下倉庫','Choose storage, then move chips after backfilling. On battery power, 01 drains its pack waiting at a ropeway. Hauling spoil back to the dock gives it a chance to recharge.','用途を倉庫にして埋め戻した後、チップを搬入します。電池式の01は索道で搬出中も切羽で電池を消費します。回収車で搬出すればドックで毎回充電できます。'],
+ ['deepYear','category:living','A year underground','横穴での通年居住','Probe the face. Check roof support, cooling, locks and relief flights for four.','切羽を試掘し、支保・排熱・出入口と4人分の交代便を確認します。'],
+ ['division','ops','Control during outages','通信障害と分業','Check the responsibilities of Earth, the base and each vehicle.','地球・基地・機体の3層で通信断の間も続けられる作業を確認します。'],
+]
+const orbitStep=['orbital','driver','Orbital speed','周回速度への射出','Compare acceleration, braking distance, stored energy and payload limits.','積荷の許容加速度、制動距離、必要な蓄電量を比べられます。']
+const later=[...logisticsSteps,...settlementSteps,...portSteps,...undergroundSteps,orbitStep]
+const path=[...productionSteps,...later]
+const crewGoals=['firstCrew','safeMonth','sheltered','suitService','rotation','deepYear','division']
+function nextAction(w,step){
+ const id=step[0]
+ if(id==='firstCrew'&&w.crew.flight)return [id,'people','Incoming crew','有人便の到着予定','Check the landing site and the route to the lock.','着陸予定とエアロックまでの移送路を確認できます。']
+ if(id==='deepYear'&&w.habitats.some(h=>h.method==='adit')){
+  if(w.crew.people.length)return [id,'people','A year underground','横穴での通年居住','Check occupancy, relief flights and remaining supplies.','4人の滞在日数、交代便と備蓄の残りを確認できます。']
+  return [id,'rooms:0','Adit checklist','横穴の受け入れ準備','Review pressure tests, heat rejection and access for the crew shuttle.','気密試験・排熱・着陸場から出入口への移送路を確認できます。']
+ }
+ const kit={iron:'mre',glass:'glassworks',lunarKW:'coater',airtight:'earthPod'}[id]
+ if(!kit||w.equipment[kit]||w.unpacked?.[kit]||w.landers.some(l=>l.items?.[kit])||w.rovers.some(r=>r.freight?.[kit]))return step
+ if(id==='airtight'&&w.habitats.some(h=>!h.shell&&h.kind==='pod'))return step
+ if(w.order?.items?.[kit])return ['flight','earth','Equipment in flight','輸送中の設備','Check arrival time and a clear unloading route.','到着予定と荷下ろし経路を確認できます。',kit]
+ if(id==='iron')return ['delivery','earth','Supply flight','金属設備の補給','One medium flight fits the extruder, machine tool and cell.','中型便なら押出機・切削加工機と同じ便に載せられます。',kit]
+ return ['delivery','earth','Supply flight','補給便','Check flight costs and the unloading route.','費用と荷下ろし経路を確認できます。',kit]
+}
+export const allContractsPaid=w=>contracts.every(c=>w.accounts.paid[c.id])
+export function suggestions(w){
+ if(!w.free||w.tip)return []
+ const paid=w.accounts.paid
+ const pending=id=>!paid[id]&&(w.crew?.enabled||!crewGoals.includes(id))
+ const primary=path.find(([id])=>pending(id))
+ const choices=[]
+ if(w.rovers.some(r=>r.waitDock||r.stalled))choices.push(['dock','fleet','Dock access','ドックの通行','Check the queue and move parked vehicles clear of the approach.','荷下ろし待ちと駐車位置を確認し、帰路を空けられます。'])
+ if(w.grid<1)choices.push(['power','power','Power shortfall','電力不足','Review generation, storage and load priorities.','発電量、蓄電残量と負荷の優先度を比較できます。'])
+ if(primary)choices.push(nextAction(w,primary))
+ if(w.driver?.tested&&!paid.orbital&&primary?.[0]!=='orbital')choices.push(orbitStep)
+ if(w.crew?.people.length&&!paid.rotation)choices.push(['rotation','people','Crew rotation','交代便','Check the next window before the current ship expires.','滞在中の機体の使用期限と次の出発枠を確認できます。'])
+ if(!primary&&!choices.length){
+  const optional=contracts.find(c=>pending(c.id))
+  if(optional)choices.push([optional.id,'contracts','Open contract','未達の契約',...optional.label])
+ }
+ return choices.slice(0,3)
+}
+function nextSteps(w,D,button){
+ const options=suggestions(w)
+ if(!options.length)return ''
+ return '<details class="nextOptions" open><summary>'+D('Possible next steps','次にできること')+'</summary><div class="unlock">'+
+  options.map(([,key,en,jp,a,b,kit])=>button(key,'<b>'+D(en,jp)+'</b><small>'+D(a,b)+(kit?' · '+itemName(kit,D(false,true)):'')+'</small>')).join('')+'</div></details>'
+}
 export function goals(w,title,hint,{D,button,name,profile}){
  const done=Object.keys(w.accounts.paid).length
  const {share}=origin(w),has=k=>w.cells.some(c=>role(c.k)===k),tools=['starter','builder','rails','furnace'].every(k=>w.equipment[k])
@@ -131,7 +214,7 @@ export function goals(w,title,hint,{D,button,name,profile}){
   (id?'<strong>＋'+Number((w.accounts.paid[id]?.cr??w.economy.contracts[id]*(w.crew?.trust??1)).toFixed(2))+' Cr</strong>':''),ok?'met':'')
  return '<div class="spread wrap"><b>'+profile+' · '+done+' / '+contracts.length+'</b><em>'+D('Lunar share ','月産比率 ')+(share*100).toFixed(2)+'%</em></div>'+
   '<div class="flex wrap goalLinks">'+button('contracts',D('Contracts','達成契約'))+button('ledger',D('Accounts','収支'))+button('guide',D('Field guide','手引き'))+button('settings',D('Realism','現実度'))+'</div>'+
-  '<div class="nextTask"><b>'+title+'</b><p>'+hint+'</p></div>'+
+  (nextSteps(w,D,button)||'<div class="nextTask"><b>'+title+'</b><p>'+hint+'</p></div>')+
   '<h3>'+D('Equipment & unlocks','設備と解放条件')+'</h3><div class="unlock">'+
   group(w.rovers.length&&w.equipment.sieve,D('Collector + sieve','回収車 ＋ ふるい'),D('Soil → feed and tailings','原土 → 焼結材と残渣'),'production')+
   group(tools,D('Starter + rails + builder + furnace','初期セル ＋ レール ＋ 結合機 ＋ 炉'),D('Frames → conveyor, winder, works and early power','構造 → 搬送・巻線・組立・初期電力'),tools?'m:build':'earth')+
@@ -153,7 +236,10 @@ export function goals(w,title,hint,{D,button,name,profile}){
   group(w.accounts.paid.firstWatt,D('First lunar watt','月産セルで 1 W'),D('Refine silicon → deposit on clear glass → mount and wire','Si 精製 → 透明板に蒸着 → 金属架台と電線を組み、結合機で設置'),'metals:7','firstWatt')+
   group(w.accounts.paid.lunarKW,D('1 kW from lunar cells','月産の発電だけで 1 kW'),D('Check shadows, tracking and cable loss at the bus','追尾架台を増設。地形と隣の設備の影、送電損失を確認'),'power','lunarKW')+
   group(w.accounts.paid.iceLight,D('Light the ice site','月産の鏡で採氷地点を照らす'),D('Deposit Al, mount the mirror and aim at the ice','鏡基板にアルミを蒸着。建設後に電力計画で永久影へ向ける'),'power','iceLight')+
-  '</div>'+machineRoad(w,group,D)+'<h3>'+D('Other services','その他の事業')+'</h3><div class="unlock">'+
+  '</div>'+machineRoad(w,group,D)+
+  '<h3>'+D('Logistics, settlement & launches','物流・居住・射出')+'</h3><div class="unlock metalRoad">'+
+  later.map(([id,k,en,jp,a,b])=>group(w.accounts.paid[id],D(en,jp),D(a,b),k,id)).join('')+
+  '</div><h3>'+D('Other services','その他の事業')+'</h3><div class="unlock">'+
   group(w.equipment.extractor&&w.equipment.tank,D('Extractor + tank','抽出装置 ＋ タンク'),D('Tailings or ice → propellant','残渣または氷 → 推進剤'),'industry')+
   group(w.equipment.rack,D('Compute rack','計算機ラック'),D('Sell compute or control 01','計算販売・01 の自動回収'),'industry')+
   group(w.equipment.science,D('Spectral camera','分光カメラ'),D('Observe a targeted impact','上段の衝突を分光観測'),'sky')+'</div>'+
@@ -163,7 +249,7 @@ export function goals(w,title,hint,{D,button,name,profile}){
 export function guide(w,{D,button,profile,key}){
  const entry=(term,desc)=>'<dt>'+term+'</dt><dd>'+desc+'</dd>'
  const step=(k,t,d)=>button(k,'<b>'+t+'</b><small>'+d+'</small>')
- return '<div class="spread"><b>'+D('First 30 minutes','最初の30分')+' · '+profile+'</b>'+button('keys',D('Controls','操作キー'))+'</div>'+
+ return nextSteps(w,D,button)+'<div class="spread"><b>'+D('First 30 minutes','最初の30分')+' · '+profile+'</b>'+button('keys',D('Controls','操作キー'))+'</div>'+
   '<p>'+D('Follow your equipment and stock. Fast-forward changes how far you get. Panels pause the clock.','装備と在庫に合わせて進めます。早送りで進み方は変わります。一覧画面では時計も止まります。')+'</p>'+
   '<div class="unlock">'+
   step('earth',D('01　Check the manifest','01　搭載品を確認'),D('Missing a collector or deck equipment? Check the launch record and plan a delivery.','回収車や船上機器がなければ打ち上げ記録から不足を確認し、補給を計画します。'))+
@@ -174,6 +260,9 @@ export function guide(w,{D,button,profile,key}){
   step('production',D('04　Collect feed','04　焼結材をためる'),D('Check the sieve and repeat the haul. Watch delays or loss of power.','ふるいの詰まりを確認して運搬を繰り返します。通信待ちと電力不足も確認。'))+
   step(w.cells.length?'m:build':'earth',D('05　Extend the rail','05　レールを延長'),D('Select the anchor, face and height. Check the four feet and tilt. Confirm each join with ','接合元・面・高さを選び4脚と傾きを予測。1個ごとに確定 ')+key('place')+D('. A lower frame can clear a mound.','。盛り上がりには低い部材も試せます。'))+
   step('goals',D('06　Build from the far end','06　奥から設備を設置'),D('Conveyor, winder, works. Leave 60 kg feed and 120 kg parts. Machines block passage.','搬送・巻線・組立を設置。焼結材60 kg、部品120 kgを残します。設備上は通行不可。'))+'</div>'+
+  '<h3>'+D('After the first collector','初号車の完成後')+'</h3>'+
+  [['Production','生産',productionSteps],['Logistics','物流',logisticsSteps],['Settlement & crew','建築・居住・住民',settlementSteps],['Spaceport & launches','宇宙港・射出',[...portSteps,orbitStep]],['Underground & control','地下・分業',undergroundSteps]].map(([en,jp,steps])=>
+   '<details><summary>'+D(en,jp)+'</summary><div class="unlock">'+steps.map(([,k,a,b,c,d])=>step(k,D(a,b),D(c,d))).join('')+'</div></details>').join('')+
   '<details><summary>'+D('Working conditions','作業条件')+'</summary>'+['drive','excavate','arm','battery','structure','radio','earthOnly'].map(k=>'<p>'+(w.realism[k]?'✓ ':'○ ')+D(...features[k].name)+'<br><small>'+D(...features[k].detail)+'</small></p>').join('')+'</details>'+
   '<h3>'+D('Glossary','用語集')+'</h3><dl>'+
   entry(D('Anchor / cell','接合元・セル'),D('An existing support and its powered rail. Attach to one of six faces.','設置済みの支持部材と給電レール。6面から接続を選びます。'))+

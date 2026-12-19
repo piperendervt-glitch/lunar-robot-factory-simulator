@@ -102,6 +102,8 @@ export function gridCommand(w,id,action){
  const l=w.lines?.find(l=>l.kind==='grid'&&l.id===id&&l.ready)
  if(!l)return 'missing'
  const g=l.grid
+ if(w.lineWork?.replace&&w.lineWork.id===id&&w.lineWork.phase!=='return'&&
+   (action==='bypass'||action==='connect'))return 'busy'
  if(['open','connect','bypass'].includes(action))g.mode=action
  else{
   if(!['arm','disarm','reset','set'].includes(action))return 'invalid'

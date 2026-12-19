@@ -43,12 +43,22 @@ export function canReopen(w){
   c.reports.slice(c.reviewed||0).every(r=>r.outcome==='warning'||recommendations(w,r))
 }
 
+// Returned crews and closed reports are append-only records. Keep their
+// contents, but isolate the arrays and all actively changing state at the
+// origin of each interval, including short frames and save/resume.
+export function copyCrew(c){
+ // A flight manifest is immutable until the transfer cabin starts moving.
+ if(c.transfer||c.previous||c.eva)return structuredClone(c)
+ return {...c,plan:{...c.plan},people:c.people.map(p=>({...p})),
+  ship:c.ship&&{...c.ship},warnings:c.warnings.slice(),reports:c.reports.slice(),returned:c.returned.slice()}
+}
+
 export function residentInterval(w,s,until){
  const c=w.crew
  if(!c?.enabled)return
  if(c.holdUntil>w.t)until(c.holdUntil-w.t)
  if(!c.people.length&&!c.flight&&!c.ship&&!c.transfer&&!c.eva&&!w.habitats?.length)return
- s.crew=structuredClone(c)
+ s.crew=copyCrew(c)
  crewInterval(w,s,until)
  evaInterval(w,s,until)
  safetyInterval(w,s,until)

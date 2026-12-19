@@ -11,7 +11,7 @@ const dir='logs/glass22'
 const debug=process.env.GLASS_TRACE
 const radio=process.argv.includes('--radio')
 const cameras=process.argv.includes('--shots')
-export function opticalFactory(w,until,history){
+export function opticalFactory(w,until,history,landing=null,report=true){
  const level=w.realism.preset+(radio&&w.radio?'-radio':'')
  function record(stage){
   const row={...balanceRow(w,stage),demand:w.draw.toFixed(6),generation:w.gen.toFixed(6),bus:w.kwh.toFixed(3),works:(w.metal.energy.electric/3.6e6).toFixed(3),
@@ -30,7 +30,7 @@ export function opticalFactory(w,until,history){
   assert.equal(err,'',JSON.stringify({cmd,args,t:w.t,stock:w.metal.stock,err}))
  }
  const payload={glassworks:1,coater:1,dopant:1,controller:5,harness:5}
- issue('order','small',payload,null,null)
+ issue('order','small',payload,null,landing)
  record('glass flight')
  until(()=>!w.order,270000)
  assert.ok(w.landers.at(-1).items.glassworks)
@@ -119,8 +119,10 @@ export function opticalFactory(w,until,history){
  issue('aim',mirror,'ice')
  until(()=>w.iceBeam>0&&w.accounts.paid.iceLight,2700000)
  record('ice')
- mkdirSync(dir,{recursive:true})
- writeFileSync(dir+'/'+level+'.json',JSON.stringify(history,null,1))
+ if(report){
+  mkdirSync(dir,{recursive:true})
+  writeFileSync(dir+'/'+level+'.json',JSON.stringify(history,null,1))
+ }
  snapshot('mirror')
  let t=0
  for(const k of ['glass','fiber','firstWatt','lunarKW','iceLight']){

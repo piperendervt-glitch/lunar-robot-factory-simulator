@@ -90,7 +90,11 @@ function stationPacket(w,previous){
  if(previous?.history?.length===w.history.length)delete body.history
  const sent=body.trial?.done&&previous?.trial?.done&&body.trial.start===previous.trial.start
  if(sent)delete body.trial
+ // Both are immutable launch records. Share only independently transmitted
+ // copies, never the lunar-side originals.
+ if(previous){delete body.economy;delete body.plan}
  const copy=structuredClone(body)
+ if(previous){copy.economy=previous.economy;copy.plan=previous.plan}
  if(!copy.history)copy.history=previous.history
  if(sent)copy.trial=previous.trial
  return copy

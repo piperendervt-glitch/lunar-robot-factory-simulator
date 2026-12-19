@@ -19,6 +19,18 @@ function place(w,kind,p={}){
  return q
 }
 {
+ // On the polar route to the ice field the old controller turned early
+ // at (5,-14.5), hitting the hangar at (5.45,-14.54) on every retry.
+ const w=init({...presets.standard,realism:{preset:'standard'}}),r=w.rovers[0]
+ place(w,'hangar',{x:7,y:-13,rot:2})
+ assert.ok(target(w,0,'point',null,{x:171,y:-246.5}))
+ advanceTicks(w,8000,undefined,()=>{
+  assert.ok(!buildingBlocked(w,r.x,r.y))
+  return r.stalled||r.y< -20
+ })
+ assert.ok(!r.stalled&&r.y< -20,'collector clears the hangar corner on the first pass')
+}
+{
  const w=init()
  const site={...at,kind:'hangar'}
  w.free=true

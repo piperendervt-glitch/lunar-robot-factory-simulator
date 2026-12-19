@@ -1,5 +1,5 @@
 import {lineQuote,stock} from './line-build.mjs'
-import {gradeLimit,boilingPoint} from './line-physics.mjs'
+import {gradeLimit,boilingPoint,pipeHead} from './line-physics.mjs'
 import {metalName} from './metallurgy.mjs'
 import {inkFor,routeAt} from './line-chart.mjs'
 import {gridOptions,gridInfo} from './line-grid-ui.mjs'
@@ -12,6 +12,7 @@ const reasons={
  slip:['Insufficient adhesion','粘着不足'],curve:['Curve too tight','曲率半径不足'],clearance:['Cable hits ground','索が地表に接触'],
  buckled:['Joint closes · buckling','継ぎ目が閉じ座屈'],burst:['Burst pressure exceeded','耐圧不足・破裂'],snap:['Cable breaks','索の破断'],
  frozen:['Frozen','凍結'],boiling:['Venting steam','蒸発・放出'],block:['Occupied block','閉塞待ち'],collision:['Collision','衝突'],
+ head:['Insufficient pressure at crest','最高点で圧力不足'],
  clock:['Waiting for slot','定時待ち'],hopper:['Waiting for cargo','積込待ち'],link:['Computer / link down','計算機・通信停止'],
  power:['No power','停電'],empty:['Empty inlet','入口に在庫なし'],full:['Outlet full','出口満杯'],foundation:['Ground failure','地盤崩落'],
  site:['Check endpoints and obstacles','端点・障害物を確認'],switch:['Transfer blocked','積替え不可'],relay:['Contact failure','接点故障'],
@@ -24,6 +25,17 @@ const fmt=(v,n=1)=>Number(v||0).toFixed(n)
 const xy=p=>fmt(p.x)+', '+fmt(p.y)
 const stat=(label,v)=>'<div class="spread wrap"><small>'+label+'</small><b class="mono">'+v+'</b></div>'
 const actions=s=>'<div class="flex wrap">'+s+'</div>'
+function pressureRows(l,D){
+ if(!l.head&&!Number.isFinite(l.points[0].z))return ''
+ return ['out','in'].map(dir=>{
+  const out=dir==='out',q=l.head?.[dir]||pipeHead(l,out)
+  const drop=1000*(l.options.pressure-q.exit)
+  const risk=q.blocked?'head':q.max>l.tube.limit+1e-10?'burst':''
+  return stat((out?D('From base','基地→末端'):D('To base','末端→基地'))+D(' · drop / min / max','　圧力損失 / 最低 / 最高'),
+   [drop,q.min*1000,q.max*1000].map(v=>fmt(v,2)).join(' / ')+' kPa')+
+   (risk?'<small class="caution">'+status(risk,D)+'</small>':'')
+ }).join('')
+}
 export function lineEditor(w,d,{D,ja,button,duration}){
  const {kind,points,options:o}=d
  const pick=(key,label)=>button('routePoint:'+key,label)
@@ -60,8 +72,8 @@ export function lineEditor(w,d,{D,ja,button,duration}){
    (q.joules?stat(D('Firing','焼結'),fmt(q.joules/3.6e6,2)+' kWh'):'')
   if(kind==='rail'||kind==='road')html+=stat(D('Limit / radius','勾配限界 / 曲率半径'),fmt(100*(q.joint?gradeLimit(q.options.mu):.2))+'% · '+(q.radius>=1e5?'∞':fmt(q.radius))+' m')
   if(q.joint)html+=stat('ΔL · 250 K',fmt(q.joint.mm,2)+' mm')+'<small>'+D('Bare third rail can short under charged dust.','裸の第三軌条は帯電砂で短絡します。')+'</small>'
-  if(q.tube)html+=stat(D('Required / limit','必要厚 / 耐圧'),fmt(q.tube.required,3)+' mm · '+fmt(q.tube.limit)+' MPa')
-  if(q.tube&&q.options.fluid==='water')html+=stat(D('Freeze / boil','凝固点 / 沸点'),'273.15 K / '+
+  if(q.tube)html+=stat(D('Required / limit','送出端の必要厚 / 耐圧'),fmt(q.tube.required,3)+' mm · '+fmt(q.tube.limit)+' MPa')+pressureRows(q,D)
+  if(q.tube&&q.options.fluid==='water')html+=stat(D('Freeze / boil at inlet','送出端の凝固点 / 沸点'),'273.15 K / '+
    (q.options.pressure>=22.064?'—':fmt(boilingPoint(q.options.pressure))+' K'))
   if(kind==='rope')html+=stat(D('Peak tension / sag','最大張力 / 垂れ'),fmt(Math.max(...q.spans.map(a=>a.tension)),0)+' N · '+fmt(Math.max(...q.spans.map(a=>a.sag)),2)+' m')
   if(kind==='grid')html+=gridInfo(w,q,ja)
@@ -94,9 +106,10 @@ export function lineStatus(w,l,{D,ja},bus){
    l.carts.map((c,i)=>stat(D('Cart ','台車 ')+(i+1)+(c.dir>0?' →':' ←'),fmt(c.s)+' m · '+fmt(c.load)+' kg'+
     (l.options.battery?' · '+fmt(c.kwh,2)+' kWh':''))).join('')
   if(l.queue)html+='<small class="caution">'+(l.queue==='site'?D('Survey another patch','次の採掘点を指定'):D('Transfer bin full','積替え場満杯'))+'</small>'
- }else html+=stat('K',fmt(Math.min(...l.temperatures))+' – '+fmt(Math.max(...l.temperatures)))+
+ }else html+=pressureRows(l,D)+stat('K',fmt(Math.min(...l.temperatures))+' – '+fmt(Math.max(...l.temperatures)))+
   stat(D('Line / remote header','管内 / 末端槽'),fmt(l.transit,4)+' / '+fmt(l.tank,4)+' kg')+
-  stat(D('Leaks / vapour','漏れ / 蒸発'),fmt(l.leaked,6)+' / '+fmt(l.vented,4)+' kg')
+  stat(D('Leaks / vapour','漏れ / 蒸発'),fmt(l.leaked,6)+' / '+fmt(l.vented,4)+' kg')+
+  (l.options.fluid==='water'?stat(D('Ice sublimated','凍結後の昇華'),fmt((l.sublimed||0)*1e6,3)+' mg'):'')
  return html
 }
 function controls(w,l,{D,button}){

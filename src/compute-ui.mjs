@@ -38,7 +38,7 @@ export function divisionHTML(w,{D,button}){
  const title={route:D('Route','経路計画'),image:D('Image','画像理解'),timetable:D('Timetable','最適時刻表'),design:D('Design review','設計検証')}
  const stages={up:D('Sending','送信中'),out:D('Moon → Earth','月 → 地球'),solve:D('Solving','地球で計算中'),down:D('Receiving','受信中'),back:D('Earth → Moon','地球 → 月')}
  const ready=c?.rover?D('Running','稼働可'):c?D('Procedure paused','手順停止'):D('Standby','待機')
- const units=w.rovers.map((r,i)=>[i,D('Collector ','回収車 ')+number(i)])
+ const units=w.rovers.map((r,i)=>[i,D('Collector ','回収車 ')+number(i)+(r.damage?D(' · damaged','・損傷あり'):'')])
  const transport=haulLines(w).map(l=>[l.id,'#'+l.id])
  const tools=actors(w).sort().map(id=>[id,id.startsWith('rover')?D('Collector ','回収車 ')+number(+id.slice(5)):D('Builder ','結合機 ')+(id==='builder0'?'A':'B')])
  const working=w.maintenance?.active
@@ -68,6 +68,8 @@ export function divisionHTML(w,{D,button}){
    button('schedule',D('Shifts','給電設定')))+
   '<small>'+D('Use lunar positioning or the heater contact while hauling through a blackout. Close the heater circuit after wiring.',
    '月産の位置制御か月産接点での保温を働かせ、回線断中に運搬を続けて復旧を迎えます。保温用の接点は結線後に投入が必要です。')+'</small>'+
+  (w.rovers.some(r=>r.damage)?'<p>'+D('The three-layer contract requires an undamaged collector. A damaged vehicle can still run but does not qualify.',
+   '「3層の分業」は損傷のない回収車が条件です。損傷車が運搬を続けても契約には数えません。')+'</p>':'')+
   (o.survived?'<p class="aqua">✓ '+D('Survived blackout','通信障害を乗り切った')+'</p>':'')+'</div><div>'
  h+='<h3>'+D('Request Earth compute · prepaid','地球に計算を依頼　前払い')+'</h3>'+
   row(choice('planRover',D('Route target','経路の対象'),units),transport.length?choice('planLine',D('Rail or ropeway','路線'),transport):'',

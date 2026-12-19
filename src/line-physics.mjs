@@ -32,8 +32,31 @@ export function tube(diameterMm,wallMm,pressure,wrap=0){
  const limit=2*(80*wallMm+200*wrap)/diameterMm
  return {required,kgM,limit,burst:pressure>limit+1e-10}
 }
-export const jointLoss=(kg,joints,rate=.0005)=>-kg*Math.expm1(joints*Math.log1p(-rate))
+const jointRate=.0005
+export const jointLoss=(kg,joints,rate=jointRate)=>-kg*Math.expm1(joints*Math.log1p(-rate))
 export const pipeCapacity=400,vaporHeat=2257000,pipeArea=Math.PI*.005**2
+export const freezePoint=273.15,tripleMPa=.000611,sublimationHeat=2834000
+// Effective path to vacuum through a joint. An ice plug sublimates only
+// where the charge is resting. The wall supplies the latent heat.
+export function sublimationRate(K){
+ if(K>=freezePoint||K<=0)return 0
+ const R=461.5
+ const Pa=tripleMPa*1e6*Math.exp(sublimationHeat/R*(1/freezePoint-1/K))
+ return jointRate*pipeArea*Pa/Math.sqrt(2*Math.PI*R*K)
+}
+export const pipeDensity=o=>o.fluid==='water'?1000:(o.fluid==='oxygen'?12.8:.8)*o.pressure
+export const localMPa=(o,dz)=>o.pressure-pipeDensity(o)*MOON.g*dz/1e6
+export function pipeHead({points,options:o},out){
+ const start=points.at(out?0:-1).z
+ let hi=start,lo=start
+ for(const p of points){
+  hi=Math.max(hi,p.z)
+  lo=Math.min(lo,p.z)
+ }
+ const min=localMPa(o,hi-start),max=localMPa(o,lo-start)
+ return {min,max,exit:localMPa(o,points.at(out?-1:0).z-start),
+  blocked:min<=(o.fluid==='water'?tripleMPa:0)}
+}
 export const boilingPoint=p=>p>=22.064?Infinity:
  Math.min(647.1,1/(1/373.15-461.5/vaporHeat*Math.log(p/.101325)))
 const conductance=({insulated,buried})=>(insulated?.012:.08)*(buried?.25:1)

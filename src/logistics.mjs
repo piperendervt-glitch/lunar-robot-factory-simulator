@@ -1,7 +1,7 @@
 // Endpoint transfers are committed only at model boundaries. Between
 // them the motor integrates from the saved interval origin, like the kiln.
 import {clamp,MOON} from './physics.mjs'
-import {ground} from './terrain.mjs'
+import {ground,lastEdit} from './terrain.mjs'
 import {armTime,PACK} from './realism.mjs'
 import {mixOre} from './geology.mjs'
 import {railForce,railJoint,lineClimate,dist,position,cartPotential,railClearance} from './line-physics.mjs'
@@ -57,11 +57,12 @@ function circuit(w,s,l){
  return {kw:q?q.kw*q.fraction:0,f,lost:!!lost,charging:q?.charging,branch:q}
 }
 export function lineInterval(w,s,until){
- for(const l of w.lines)if(l.ready&&l.kind!=='grid'&&!l.fault){
+ // A failed pump stops the motor, but a stranded charge still cools.
+ for(const l of w.lines)if(l.ready&&l.kind!=='grid'&&(!l.fault||l.kind==='pipe'&&l.transit)){
   const minute=Math.floor(w.t/60),changed=l.minute!==minute
   const thermal=l.kind==='rail'||l.kind==='pipe'
   if(!l.drive)continue
-  const a=(s.routes??={})[l.id]={energy:l.energy,heat:l.heat,...circuit(w,s,l)}
+  const a=(s.routes??={})[l.id]={energy:l.energy,heat:l.heat,failed:!!l.fault,...circuit(w,s,l)}
   if(thermal&&changed){
    l.ambient=lineClimate(w,l,minute)
    l.minute=minute
@@ -185,7 +186,13 @@ function runCart(w,l,c,m,a,dt,end){
 function inspect(w,l){
  if(l.checkedRev!==w.terrain.rev){
   const supports=l.kind==='rope'?[l.points[0],...l.spans.map(s=>s.b)]:l.points
-  if(supports.some(p=>Math.abs(ground(p.x,p.y,w)-p.z)>.08))l.fault='foundation'
+  // Every support was checked at checkedRev. Only an overlapping
+  // terrain edit can now have changed its height.
+  const edit=l.checkedRev==null?null:lastEdit(w.terrain,l.checkedRev)
+  for(const p of supports){
+   if(edit&&(Math.abs(p.x-edit.x)>edit.radius||Math.abs(p.y-edit.y)>edit.radius))continue
+   if(Math.abs(ground(p.x,p.y,w)-p.z)>.08){l.fault='foundation';break}
+  }
   l.checkedRev=w.terrain.rev
  }
  if(l.kind==='rail'){
@@ -217,7 +224,7 @@ export function lineStep(w,s,dt,end){
    l.lift=a.lift+lift
    l.heat=a.heat+dt*a.kw/3600-stored-lift
   }
-  if(end){
+  if(end&&!a.failed){
    inspect(w,l)
    if(l.fault)record(w,'failure','line'+l.id,l.fault)
   }

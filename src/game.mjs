@@ -3,7 +3,7 @@ import {divisionHTML} from './compute-ui.mjs'
 import {evaTargets} from './eva.mjs'
 import {hazardText} from './safety.mjs'
 import {residentPanel,crewSummary,settingsHTML,bindPlan,readPlan,evaButtons,flightError} from './resident-ui.mjs'
-import {catalog,defaults,panBy,nextFace,keyPanel,keyText,rebind,toolbar,defaultBar,permitted,goals,guide,searchIndex} from './console-ui.mjs'
+import {catalog,defaults,panBy,nextFace,keyPanel,keyText,rebind,toolbar,defaultBar,permitted,goals,guide,searchIndex,suggestions,allContractsPaid} from './console-ui.mjs'
 import {fleet,locate,canAssign,inspector,notices} from './dispatch-ui.mjs'
 import {metalName} from './metallurgy.mjs'
 import {experimentPanel,bindExperiments} from './experiments.mjs'
@@ -67,7 +67,7 @@ import {startSimulation} from './sim-bridge.mjs'
 import {rule,unroll,lunarPanel,winterOutlook} from './power.mjs'
 import {filmPower,MIRROR,insolation} from './physics.mjs'
 import {mirrorBeam,sunFactor} from './solar.mjs'
-import {parking,SAVE_VERSION,init,restorePower,early,passable,rates,outlook,dock,cell,count,DT,specs,flights,freight,shippingQuote,quote,clamp,ground,route,future,nextKit,ROVER,PLANT,grade,deckTilt,roverSlots} from './sim.mjs'
+import {parking,SAVE_VERSION,init,early,passable,rates,outlook,dock,cell,count,DT,specs,flights,freight,shippingQuote,quote,clamp,ground,route,future,nextKit,ROVER,PLANT,grade,deckTilt,roverSlots} from './sim.mjs'
 import {estimates,sinterSeconds,sieveSeconds,digSeconds} from './timing.mjs'
 import {masonryUI} from './masonry-ui.mjs'
 const $=s=>document.getElementById(s),H=$('hud')
@@ -97,9 +97,17 @@ const ico=k=>'<svg class="ico" viewBox="0 0 24 24"><path d="'+path[k]+'"/></svg>
 const brand='<div class="brand">'+ico('logo')+'<div><strong>LUNAR</strong><small>ROBOT FACTORY SIMULATOR</small></div></div>'
 const button=(k,s,cls='',off=false,tt='')=>'<button data-key="'+k+'" class="'+cls+'" '+(off?'disabled ':'')+(tt?'aria-label="'+tt+'" title="'+tt+'"':'')+'>'+s+'</button>'
 const attr=(k,sel)=>k===sel?'sel':''
+import {loadMission,writeMission} from './save.mjs'
 const prefix='lrfs'+SAVE_VERSION+'.'
 const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(prefix+k))??d}catch{return d}}
-const write=(k,d)=>{try{localStorage.setItem(prefix+k,JSON.stringify(d));return true}catch{return false}}
+const write=(k,d)=>{
+ try{
+  const store=value=>localStorage.setItem(prefix+k,value)
+  if(k==='world')writeMission(store,d)
+  else store(JSON.stringify(d))
+  return true
+ }catch{return false}
+}
 const logs=[],series=[],plan=[],historyStack=[]
 let bindings={...defaults,...read('bindings',{})},slots=read('slots',defaultBar.slice())
 let shotSettings={}
@@ -115,7 +123,8 @@ const stopOff=read('stopOff',{})
 let brief=read('brief',false)
 const crewTabs=['people','safety','inquiry','suits']
 const manual=__QA__&&location.search.includes('manual')
-let w=manual?init():read('world',null),ja=read('ja',false),audio=read('audio',true),winterTab='task'
+const loaded=manual?{}:loadMission(key=>localStorage.getItem(key))
+let w=manual?init():loaded.world,ja=read('ja',false),audio=read('audio',true),winterTab='task'
 let u={manual,optics:{...defaultOptics,...read('optics',{})},fov:52,mode:'base',sel:0,dir:0,h:1,k:'',shape:'frame',tie:false,metal:'',who:-1,snap:true,az:.4,alt:.31,dist:19.5,lite:read('lite',false)}
 // The factory clock stays at zero throughout both parts of a new mission.
 // Resuming or skipping bypasses trajectory sampling entirely.
@@ -125,23 +134,9 @@ function setFlight(launch,intro=0){
  u.flight=u.intro<9?flightFrame(u.launch,u.intro,w.plan):null
 }
 if(manual)setFlight(0)
-else if(!w&&read('migrated27',false)===false){
- try{
-  w=JSON.parse(localStorage.getItem('lrfs27.world'))
-  if(!w&&!localStorage.getItem('lrfs27.migrated26')){
-   w=JSON.parse(localStorage.getItem('lrfs26.world'))
-   if(!w&&!localStorage.getItem('lrfs26.migrated25'))w=JSON.parse(localStorage.getItem('lrfs25.world'))
-  }
- }catch{}
- if([25,26,27].includes(w?.v)){
-  restorePower(w);setFlight(PRELUDE,9)
-  if(write('world',w))write('migrated27',true)
- }
- else w=null
-}
-else if(w?.v!==SAVE_VERSION)w=null
-else{
- restorePower(w);setFlight(PRELUDE,9)
+else if(w){
+ if(loaded.source<SAVE_VERSION&&write('world',w))write('migrated28',true)
+ setFlight(PRELUDE,9)
  if(!w.teleop.active&&w.camera>=0&&!w.downlink)Object.assign(u,{observe:'rover',az:w.rovers[w.camera].a-Math.PI/2,alt:-.14})
 }
 // All legacy menus, survey tables and the mini-map operate on the last
@@ -478,7 +473,10 @@ function tip(){
    itemName(missing,ja)+D(' · Check cargo progress under More.','・「運営」で輸送状況を確認できます。')]
   if(missing)return [6,D('Open construction','自由建設'),D('Missing ','未搭載　')+itemName(missing,ja)+
    D('. Order from Earth. Collectors install deck equipment.','。「地球」から補給できます。船上設備の据え付けは回収車が行います。')]
-  return [6,D('Open construction','自由建設'),w.rovers.some(r=>r.stalled)?txt('stalled'):D('Plan fission power for the lunar night. Use fast-forward while your rovers work. You can choose when to return to 1× in Notices.','月の夜には核分裂電源を。自動回収中も早送りできます。1× に戻す条件は「知らせ」で変更できます。')]
+  const next=suggestions(w)[0]
+  if(!next&&allContractsPaid(w))return [6,D('All contracts complete','全契約を達成'),D('Continue building or explore the open challenges.','自由建設を続けたり、公開課題に挑戦できます。')]
+  return next?[6,D(next[2],next[3]),D(next[4],next[5])+(next[6]?' · '+itemName(next[6],ja):'')]:
+   [6,D('Open construction','自由建設'),D('See goals for the remaining contracts.','「目標」で残りの達成契約を確認できます。')]
  }
  if(!a&&!w.progress&&w.spares<ROVER.mass-PLANT.kit)return [5,D('Parts required','交換部品が必要'),D('Detach duplicate equipment to recover spare parts.','重複する設備を取り外すと交換部品を回収できます。')]
  if(!a)return [5,D('Commission the works','回収車を生産'),w.progress?D('Use 10,000× to fast-forward through assembly.','組み立ては 10,000× で早送りできます。'):D('Keep 60 kg of feed in stock. The line starts by itself.','焼結材を 60 kg 残すと、ラインが自動で動き出します。')]
@@ -734,7 +732,7 @@ function readout(){
  const eta=estimates(w,build?q:null)
  timeline(eta.active)
  $('objective').dataset.key='goals'
- $('objective').ariaLabel=D('Goals & unlocks','目標と解放')+' · '+title
+ $('objective').ariaLabel=D('Goals','目標')+' · '+title
  html('objective','<div class="cap"><em>'+(w.free?D('FREE BUILD','自由建設'):D('FIRST CONTRACTS','初期契約')+(ix<6?'　0'+(ix+1)+' / 06':''))+' ・ '+profileName()+'</em>　↗</div><h2>'+title+'</h2><p>'+hint+'</p>'+(w.free||ix>=6?'':'<div id="steps">'+Array.from({length:6},(_,i)=>'<i class="'+(i<=ix?'on':'')+'"></i>').join('')+'</div>'))
  $('rail').hidden=!drive||!!u.selected
  const el=w.sun.el*deg
@@ -975,7 +973,7 @@ const credits=x=>x.toLocaleString('en-US',{minimumFractionDigits:2,maximumFracti
 const litres=m3=>Number((1000*m3).toFixed(3))
 const serviceTask=k=>({terminal:D('Spaceport works','宇宙港の工事'),tower:D('Ridge PV','発電塔の敷設'),steel:D('Deliver steel','鋼材を搬入'),maintenance:D('Service','保守作業中'),reactor:D('Reactor work','原子炉の設置・遮蔽'),freightPrint:D('Firing cargo tiles','補給場の舗装板を焼結'),freightLay:D('Paving freight pad','補給場の敷設'),berm:D('Building berm','土手工事'),pave:D('Firing tiles','舗装板を焼結中'),lay:D('Paving','舗装中'),connect:D('Connecting cable','ケーブル接続中'),disconnect:D('Recovering cable','ケーブル回収中'),reuse:D('Refuelling setup','給油の準備中')})[k]
 const onSupplyRun=r=>!!(r&&(r.service||r.freight||r.loading||r.installing||r.ramp||r.goal?.id===-4||r.stalled?.id===-4))
- const cargoTask=r=>r.service==='line'?(r.stalled?D('Stuck','立ち往生'):w.lineWork?.phase==='print'?D('Sintering','焼結中'):w.lineWork?.town?D('Construction','建築中'):D('Laying line','敷設中'))+' #'+w.lineWork?.id:
+ const cargoTask=r=>r.service==='line'?(r.stalled?D('Stuck','立ち往生'):w.lineWork?.replace?D('Replacing switch','開閉器交換中'):w.lineWork?.phase==='print'?D('Sintering','焼結中'):w.lineWork?.town?D('Construction','建築中'):D('Laying line','敷設中'))+' #'+w.lineWork?.id:
  r.haul?D('Transfer #','積替え #')+r.haul+' · '+kg(r.load)+' kg':
  r.service?serviceTask(r.service):r.waitDock?D('Waiting for the intake','投入口の空き待ち'):r.stalled?D('Stopped','立ち往生'):r.ramp?D('Disembarking','降車中'):r.loading?D('Loading','積み込み中'):
  r.installing?D('Fitting ','据付中 ')+itemName(r.installing[0],ja):r.freight?D('Hauling ','運搬中 ')+kg(r.load)+' kg':D('To lander','着陸機へ移動中')
@@ -1145,14 +1143,14 @@ function dialog(k,returning=false){
   title=D('Bill of materials','部品表');s=billPanel(w,...billTarget,ui())
  }else if(k==='goals'){
   const [,label,hint]=tip()
-  title=D('Goals & unlocks','目標と解放');s=button('winter:task',D('Open challenges · Winter, launches, chips','公開課題・越冬、射出、チップ'),'sel')+goals(w,label,hint,ui())
+  title=D('Goals','目標');s=button('winter:task',D('Open challenges · Winter, launches, chips','公開課題・越冬、射出、チップ'),'sel')+goals(w,label,hint,ui())
  }else if(k==='winter'){
-  title=D('South pole · Open challenges','南極・公開課題')
+  title=D('Open challenges','公開課題')
   s='<div id="winterDesk"></div>'
  }else if(k==='guide'){
-  title=D('Field guide','手引きと用語集');s=guide(w,ui())
+  title=D('Field guide','手引き');s=guide(w,ui())
  }else if(crewTabs.includes(k)){
-  title=D('Operations　/　People & safety','工場運営　/　人と安全')
+  title=D('Operations　/　People & safety','運営　/　人と安全')
   s=residentPanel(w,k,ui(),brief)
  }else if(k==='notices'){
   unread=0;title=D('Notices','知らせ');s=notices(w,logs,ui())
@@ -1246,27 +1244,29 @@ function dialog(k,returning=false){
   s=economySummary(w,D)+supplyPanel()
  }else if(k==='ops'){
   const eta=estimates(w)
-  title=D('Factory operations','工場運営')
+  title=D('Operations','運営')
   const arrival=w.order?tierName(w.order.tier)+D(' · Lands in ','・着陸まで ')+remaining(w.order.left):
    w.free?D('Earth to surface in ','地球から着陸まで ')+duration(eta.flight)+D(' · Use 10,000× to fast-forward.','・10,000× で早送りできます。'):txt('lock')
   const group=(name,body)=>'<section><h3>'+name+'</h3>'+body+'</section>'
   const links=(...buttons)=>'<div class="opsLinks">'+buttons.join('')+'</div>'
   const commandLinks=[
-   button('goals',D('Goals','目標と解放')),button('guide',D('Guide','手引き')),
+   button('goals',D('Goals','目標')),button('guide',D('Field guide','手引き')),
+   button('winter:task',D('Open challenges','公開課題')),button('spaceport',D('Spaceport','宇宙港')),
    button('sky',D('Sky & lights','星空と照明')),button('pilot',D('Teleoperation / VR','遠隔操作・VR'))]
   if(w.health)commandLinks.push(button('station:health',D('Service','摩耗と保守')))
   if(w.radio)commandLinks.push(button('station:radio',D('Links','通信と中継')))
   if(stationEnabled(w))commandLinks.push(button('notices',D('Notices','知らせ')))
   s='<div class="opsSummary">'+D('Credits','予算')+' <em>'+fmt(w.credits)+' Cr</em>　　 ◆ '+w.cores+'　　'+D('Parts ','交換部品 ')+w.spares+' kg'+'<br><small>'+arrival+'</small></div>'+
-   divisionHTML(w,ui())+'<div class="opsGroups">'+
-   group(D('People & safety','人と安全'),crewSummary(w,ui()))+
-   group(D('Electronics reserve','チップ・精密部品の備蓄'),stockHTML(w,ui()))+
+   '<div class="opsGroups">'+
+   group(D('Mission control','管制と操作'),links(...commandLinks))+
    group(D('Surface & logistics','地表と物流'),links(
     button('polar',D('Ice & cargo routes','採氷・運搬経路')),button('fission',D('Fission / dose','原子炉・線量'),w.realism.remote&&w.equipment.reactor&&!w.fission?.running?'hot':''),
     button('power',ico('power')+D('Power forecast','電力の見通し'),'sel'),button('earth',D('Earth desk','地球との窓口')+ico('go'),w.order?'sel':''),surveyLink()))+
-   group(D('Mission control','管制と操作'),links(...commandLinks))+
+   group(D('People & safety','人と安全'),crewSummary(w,ui()))+
+   group(D('Electronics reserve','チップ・精密部品の備蓄'),stockHTML(w,ui()))+
    group(D('Contracts & services','契約と事業'),business('ops'))+
    group(D('Production & expansion','生産と増設'),'<div class="grid">'+button('catalog',ico('build')+D('Build menu','建設一覧'))+button('assemble',(w.assembly?'✓ ':'')+D('Rover · 60 kg + 120 kg parts','増車・焼結材60 + 部品120 kg')+'<small>'+D('Rated time ','定格での目安 ')+duration(eta.assembly)+'</small>','',!w.free||!w.assembly&&roverSlots(w)<=0||!!w.progress||!!nextKit(w))+button('auto',D('AI auto-haul','AI自動回収')+' '+(w.aiAuto?'ON':'OFF'),attr(true,w.aiAuto),!w.equipment.rack)+button('m:build',ico('cell')+D('Extend grid','給電網を延長'),'',!w.cells.length)+'</div>')+'</div>'
+  s+=divisionHTML(w,ui())
   if(w.free&&!w.progress&&w.spares<ROVER.mass-PLANT.kit)s+='<p class="hint">'+(w.assembly?D('Queued · ','増車予約中・'):'')+D('Need another ','増車には交換部品があと ')+(ROVER.mass-PLANT.kit-w.spares)+D(' kg of parts to build. Order a replacement set.',' kg 必要です。補給便の「交換部品一式」で補充できます。')+'</p>'
   if(w.realism.structure||w.ties)s+='<p>'+itemName('tie',ja)+'　× '+w.ties+'　'+D('In stock','在庫')+' '+w.ties*freight.tie.mass+' kg</p>'
   s+='<p><b>'+D('Deck equipment','船上設備')+'</b><br>'+ (cargoList(w.equipment)||D('Basic lander only','基本構成のみ'))+'</p>'
@@ -1346,6 +1346,7 @@ function planFlight(){
  element.id='planner'
  H.prepend(element)
  planner(element,ja,{
+  unavailable:loaded.unavailable,
   winter(plan){
    const overlay=document.createElement('dialog')
    overlay.className='modal winterSheet'
@@ -1699,7 +1700,8 @@ function dispatch(key){
  }else if(cmd==='dispatchLine'||cmd==='grid'){
   const [,,action,v]=key.split(':')
   const n=v==='true'||v==='false'?v==='true':Number.isFinite(Number(v))?+v:v
-  err=command(w,cmd,[+value,action,n],action==='collect'&&n>=0?n:null)
+  const rover=action==='skip'?0:action==='collect'&&n>=0?n:null
+  err=command(w,cmd,[+value,action,n],rover)
   if(!err)save()
   if(modal)dialog(w.radio||err?'':modal)
  }
@@ -1939,7 +1941,8 @@ function dispatch(key){
   // A hidden restart button can retain keyboard focus until the next paint.
   document.activeElement?.blur()
   tier='small';items={};impact=regional=false;point={x:16,y:-4};dialog('');paused=false;speed=1;limited=fraction=0;mode('base');Object.assign(u,{sel:0,k:'',shape:'frame',tie:false,metal:'',dir:0,h:1,who:-1,snap:true})
-  write('migrated27',true);write('world',null);planFlight()
+  loaded.unavailable=null
+  write('migrated28',true);write('world',null);planFlight()
  }else if(cmd==='save'){save();paused=true;dialog('');note(stored?D('Mission saved','保存しました'):D('Storage unavailable','保存先にアクセスできません'))}
  else if(cmd==='audio'){audio=!audio;write('audio',audio);dialog(modal)}
  else if(cmd==='graphics')dialog(cmd)

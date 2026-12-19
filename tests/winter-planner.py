@@ -25,7 +25,7 @@ with sync_playwright() as sw:
    tab('annual')
    p.wait_for_selector('#winterDesk .winterPlot',timeout=150000)
    assert p.locator('#winterDesk tbody tr').count()==1
-   assert p.evaluate("localStorage.getItem('lrfs28.world')===null")
+   assert p.evaluate("localStorage.getItem('lrfs29.world')===null")
   p.locator('dialog.winterSheet > div:first-child button').click()
   p.wait_for_selector('dialog.winterSheet',state='detached')
   print(level,'ok',flush=True)

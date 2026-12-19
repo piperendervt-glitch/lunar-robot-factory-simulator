@@ -107,6 +107,13 @@ export function townEditor(w,p,ui){
  if(j)html+=pair(D('Site','施工中'),(j.plan.shell?D('Rigid vessel','剛体与圧区画'):title(j.plan.kind,D))+' · '+j.trip+' / '+j.trips)+pair(D('Phase','工程'),D(j.phase,phases[j.phase])+' · '+num(j.installed)+' / '+num(j.kg)+' kg')
  if(j?.plan.shell==='iron'||j?.dig)html+=pair(D('Tool / energy','機具・積算'),num(j.siteKW,2)+' kW · '+num(j.siteKWh,2)+' kWh')+
   (j.dig?pair(D('Excavated / wear','掘削量・刃の摩耗'),num(j.excavated/1000,2)+' t · '+num(100*j.wear)+'%'):'')
+ if(j?.dig){
+  const line=w.lines.find(l=>l.id===j.outlet)
+  html+=pair(D('Spoil route','搬出先'),line?'#'+line.id:D('Collector 01','回収車01'))
+  if(line?.fault&&j.phase==='excavate')html+='<p class="red">'+D('Line failed. Material already in the hopper or cart stays there.',
+   '輸送線が故障。ホッパーと搬器に積んだ分はそのまま残ります。')+'</p>'+
+   row(button('dispatchLine:'+line.id+':skip:'+j.id,D('Haul remaining spoil with 01','残りのずりを回収車01で搬出')))
+ }
  if(hab)html+=comparison(w,p,D)+habitatPreview(w,p,ja)
  else if(k==='probe'){
   const test=w.bores?.find(a=>a.x===p.x&&a.y===p.y)

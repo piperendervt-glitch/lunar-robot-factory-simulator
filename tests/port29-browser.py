@@ -43,9 +43,9 @@ with sync_playwright() as pw:
     old["economy"]["contracts"].pop("driverTest", None)
     page.evaluate("w => localStorage.setItem('lrfs26.world', JSON.stringify(w))", old)
     page.goto(qa)
-    page.wait_for_function("() => JSON.parse(localStorage.getItem('lrfs28.world'))?.v===28")
+    page.wait_for_function("() => JSON.parse(localStorage.getItem('lrfs29.world'))?.v===29")
     assert page.evaluate("JSON.parse(localStorage.getItem('lrfs26.world')).v") == 26
-    assert page.evaluate("JSON.parse(localStorage.getItem('lrfs28.world')).credits") == old["credits"]
+    assert page.evaluate("JSON.parse(localStorage.getItem('lrfs29.world')).credits") == old["credits"]
     assert page.evaluate("lab.w.economy.contracts.driverTest") == 168
     assert page.evaluate("lab.w.equipment.driverHead") == 0
     print("PASS isolated v26 import retains credits and original data", flush=True)

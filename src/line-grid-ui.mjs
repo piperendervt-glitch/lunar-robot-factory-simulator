@@ -53,6 +53,18 @@ export function gridInfo(w,l,ja,bus){
   row(D('Received / heat','積算受電 / 発熱'),[l.delivered||0,g.heat].map(x=>x.toFixed(3)).join(' / ')+' kWh')+
   '<div class="row">'+action('connect','Feeder','連系線',g.mode==='connect')+action('open','Isolate','切離',g.mode==='open')+
   action('bypass','Dedicated pair','専用線に戻す',g.mode==='bypass')+'</div>'
+ const work=w.lineWork?.replace&&w.lineWork.id===l.id?w.lineWork:null
+ if(work){
+  const back=work.phase==='return'
+  html+='<small>'+D('Switch replacement','開閉器交換')+' · '+
+   (back?D('Returning','帰還中'):D('Collector 01 + builder','回収車01と結合機が作業中'))+'</small>'
+  if(!back)html+='<button data-key="dispatchLine:'+l.id+':recall:0">'+D('Recall and cancel','撤収して取消')+'</button>'
+ }else if(g.burned){
+  html+='<small>'+D('Isolate first. Collector 01 and a builder need one lunar Fe relay. Stock ',
+   '切離後、回収車01と結合機で月産鉄接点の継電器を1台使用。在庫 ')+w.metal.stock.relayFe+
+   D('. Cable faults remain.',' 台。短絡・断線は残ります。')+'</small>'
+  if(g.mode==='open')html+='<div class="row">'+action('replace','Replace switch','開閉器を交換')+'</div>'
+ }
  if(r)html+='<small>'+D('Relay','保護継電器')+' · '+(r.pending?D('Pulse queued','通電待ち'):r.closed?D('Closed','閉路'):D('Open','開路'))+
   ' · '+r.J.toFixed(4)+' J</small><div class="row">'+(r.armed?action('disarm','Disable trip','保護を解除'):action('arm','Enable trip','保護を有効化'))+
   (r.closed?action('reset','Trip','遮断'):action('set','Reclose','再投入'))+'</div>'

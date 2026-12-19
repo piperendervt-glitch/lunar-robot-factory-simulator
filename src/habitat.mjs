@@ -165,16 +165,17 @@ export function habitatLoad(w,load){
 // Fixed minute samples, on the same clock as charged dust and panel hits.
 // The cache has no effect on a resumed mission or a shorter frame.
 const weather=new WeakMap()
-function environment(w,h){
- const minute=Math.floor(w.t/60)
+function environment(w,h,minute,skySample){
  let a=weather.get(h)
  if(!a||a.minute!==minute||a.rev!==w.rev||a.terrain!==w.terrain||a.ground!==w.terrain.rev){
-  const sun=sky(minute*60,undefined,w),cover=shelter(w,h)
-  const light=terrainLight(sun,h.x,h.y,h.z+1.5,w)
+  const sun=skySample.sun??=sky(minute*60,undefined,w),cover=shelter(w,h)
+  // The roof of a buried room has no direct solar input. Its surface
+  // radiator still sees the local terrain temperature below.
+  const light=h.method?0:terrainLight(sun,h.x,h.y,h.z+1.5,w)
   const solar=SOLAR*light*(shells[h.kind].area*.02+(h.window?.07:0))*(cover?.thermal??1)
   const terrain=groundTemperature(sun,h.x,h.y,w)
   a={minute,rev:w.rev,terrain:w.terrain,ground:w.terrain.rev,
-   q:{solar:h.method?0:solar,terrain:h.method?rockK(terrain,h.depth,h.meanK):terrain,skin:terrain,sand:cover?.sand||0,meteor:cover?.meteor??1}}
+   q:{solar,terrain:h.method?rockK(terrain,h.depth,h.meanK):terrain,skin:terrain,sand:cover?.sand||0,meteor:cover?.meteor??1}}
   weather.set(h,a)
  }
  return a.q
@@ -190,12 +191,14 @@ const nitrogenStock=w=>(w.habNitrogen||0)+20*(w.equipment.earthN2||0)
 export function habitatInterval(w,s,until){
  if(!w.habitats?.length)return
  const storm=w.realism.radiation&&solarStorm(w.seed,w.t)
+ const minute=Math.floor(w.t/60),skySample={}
  const units=w.habitats.map(h=>{
-  const q=environment(w,h)
+  const q=environment(w,h,minute,skySample)
   const dose=habitatDose(w,h,q.sand,storm,s.rates.fission?.kw||0)-
    (w.realism.radiation?0:spaceDoseRate(false,q.sand*SOIL.rho))
   const count=occupants(w,h)
-  return {...h,...q,doseRate:dose,demand:kW(w,h,count),count}
+  return {...h,solar:q.solar,terrain:q.terrain,skin:q.skin,sand:q.sand,meteor:q.meteor,
+   doseRate:dose,demand:kW(w,h,count),count}
  })
  const demand=units.reduce((sum,h)=>sum+h.demand,0)
  const f=demand?clamp(s.rates.habitat/demand):0

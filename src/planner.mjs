@@ -132,6 +132,7 @@ export function planner(element,ja,handlers){
   }).join('')
   element.lang=ja?'ja':'en'
   element.innerHTML=`<div id="planBody">
+   ${handlers.unavailable?'<p class="caution" role="alert">'+D('Cannot resume save v'+handlers.unavailable+'. Open it in its original version.','保存版 '+handlers.unavailable+' は移行できません。保存した版で開いてください。')+(handlers.unavailable<22?D(' Terrain predates the polar survey.',' 地形が南極の測量データへの切り替え前です。'):'')+'</p>':''}
    <div class="planHead">
     <div>
      <div class="cap">LR–01 &nbsp; / &nbsp; ${D('SOUTH POLE','月の南極')} · ${siteLabel()}</div>

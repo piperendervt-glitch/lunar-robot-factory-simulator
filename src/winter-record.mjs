@@ -5,7 +5,7 @@ import {openPilot,closePilot,transmit} from './teleop.mjs'
 import {beginTrial,YEAR_TICKS,outcome} from './winter-trial.mjs'
 import {levels} from './realism.mjs'
 
-export const buildID='0.10.0-beta.1 / 27'
+export const buildID='0.10.0-beta.1 / '+SAVE_VERSION
 export const axes={pv:[.03,.0375,.045,.0525,.06],aging:[.5,.75,1,1.25,1.5],
  roundTrip:[.4,.44,.48,.515,.55],heatLoss:[.5,.75,1,1.25,1.5]}
 export function siteLabel(){

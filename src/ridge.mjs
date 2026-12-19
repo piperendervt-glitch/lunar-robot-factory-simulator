@@ -9,7 +9,6 @@ import {available} from './reliability.mjs'
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 const approach=t=>({x:t.x,y:t.y+2})
 const length3=(w,a,b)=>Math.hypot(distance(a,b),ground(a.x,a.y,w)-ground(b.x,b.y,w))
-const cableKg=metalMass.cable/100
 const spare=t=>4+t.height+1.94
 export const towerHub=(w,t)=>ground(t.x,t.y,w)+t.height+1.94
 export function towerYear(w,t){
@@ -88,7 +87,7 @@ export function payTowerCable(w,r){
   t.length=length
   t.line.push({x:r.x,y:r.y,length})
  }else return
- r.load=t.kg-(t.length-spare(t))*cableKg
+ r.load=t.kg-(t.length-spare(t))*(metalMass.cable/100)
 }
 
 export function towerArm(w,r,seconds,send,event){

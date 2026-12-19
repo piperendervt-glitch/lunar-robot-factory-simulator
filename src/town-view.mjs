@@ -10,6 +10,14 @@ import {glow} from './metal-view.mjs'
 
 const key=p=>[p.kind,p.x,p.y,p.z,p.rot,p.material,p.level,p.sand,p.broken,p.hole,p.bottom,p.window,p.feet,p.outer,p.approach,
  p.shell,p.method,p.depth,p.surface,p.support,p.use,p.proof>0,p.proven,p.entryFace,p.installing].join(',')
+// drawMember only needs these geometry inputs. Retain numeric snapshots
+// across worker replies, without rebuilding a string per member and frame.
+const member=p=>({kind:p.kind,x:p.x,y:p.y,z:p.z,rot:p.rot,material:p.material,level:p.level,sand:p.sand,
+ broken:p.broken,hole:p.hole,bottom:p.bottom,feet:p.feet?.slice(),approach:p.approach,habitat:p.habitat})
+const sameMember=(a,b)=>a.kind===b.kind&&a.x===b.x&&a.y===b.y&&a.z===b.z&&a.rot===b.rot&&a.material===b.material&&
+ a.level===b.level&&a.sand===b.sand&&a.broken===b.broken&&a.hole===b.hole&&a.bottom===b.bottom&&
+ a.approach===b.approach&&a.habitat===b.habitat&&
+ (a.feet===b.feet||a.feet&&b.feet&&a.feet.length===b.feet.length&&a.feet.every((h,i)=>h===b.feet[i]))
 const good=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Number.isFinite(p.z)
 const airlock=h=>['pod','tunnel','lock'].includes(h.kind)
 const clear=o=>{
@@ -241,11 +249,10 @@ export function townView(scene,metal=newPaint(),gain=1){
   for(const id of seen){
    const a=plots.get(id),{list,root}=a,p=list[0]
    const near=Math.hypot(p.x-eye.x,p.y-eye.y,p.z-(eye.z??0))<(a.near?29:25)
-   const k=list.map(key).join('|')
-   if(k===a.k&&a.near===near)continue
+   if(a.near===near&&a.members?.length===list.length&&list.every((p,i)=>sameMember(p,a.members[i])))continue
    clear(root)
    insert(root,metal,glass,near,g=>{for(const p of list)drawMember(p,near,g)})
-   Object.assign(a,{near,k})
+   Object.assign(a,{near,members:list.map(member)})
   }
   const visible=w?.habitats||[]
   const pending=assembling&&!visible.some(h=>h.x===build.x&&h.y===build.y)

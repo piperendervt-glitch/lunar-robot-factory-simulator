@@ -85,8 +85,8 @@ function folding(w,c){
  const j=w.jobs?.[0]
  return j?.reclaim&&j.salvage===c.id&&j.phase==='lock'&&j.q>=PLANT.place
 }
-export function lunarPanel(w,c,sun=w.sun){
- const id=(c.ridge?'tower':'cell')+c.id,light=trackingLight(w,c,sun)
+export function lunarPanel(w,c,sun=w.sun,pass){
+ const id=(c.ridge?'tower':'cell')+c.id,light=trackingLight(w,c,sun,undefined,pass)
  const incident=P.SOLAR*specs.pv.area*light/1000
  const eta=pvEfficiency(c.pvDose,c.pvCycles,w.winter?.assumptions)*opticalClear(c.plantDust)*(1-(c.damage||0))
  const gross=scheduled(w,id,sun)&&!folding(w,c)?incident*eta*efficiency(w,id):0
@@ -201,22 +201,22 @@ export function winterOutlook(world){
 // Instantaneous kW. The three synchronised stages of each production
 // line have independent feeds but advance together at the slowest rate.
 export function rates(w,sun=w.sun,temp=w.temp,half=0){
- const n={},units=[],loads=[],mirrors=[],tracking={},pv={}
+ const n={},units=[],loads=[],mirrors=[],tracking={},pv={},pass={}
  let film=0,solarHeat=0,panels=0,lunar=0
  const clear=c=>(1-(c?.damage||0))*Math.exp(-(c?.plantDust?.[0]||0))
  for(const [i,c] of w.cells.entries())if(c.k){
   const key=role(c.k)
   n[key]=(n[key]||0)+1
   if(c.k==='film'&&!w.lunarOnly&&operational(w,'cell'+c.id))film+=P.filmPower({vis:1},sunFactor(w,c,sun),c.plantDust)*(1-(c.damage||0))
-  if(c.k==='solar'&&!w.lunarOnly)panels+=clear(c)*trackingLight(w,c,sun)*efficiency(w,'cell'+c.id)
+  if(c.k==='solar'&&!w.lunarOnly)panels+=clear(c)*trackingLight(w,c,sun,undefined,pass)*efficiency(w,'cell'+c.id)
   if(c.k==='pv'){
-   pv[c.id]=lunarPanel(w,c,sun)
+   pv[c.id]=lunarPanel(w,c,sun,pass)
    lunar+=pv[c.id].net
   }
   if(specs[c.k].kw>0||c.k==='pv')units.push({c,id:'cell'+(c.id??i)})
  }
  for(const t of w.winter?.towers||[])if(t.ready){
-  pv[t.id]=lunarPanel(w,t,sun)
+  pv[t.id]=lunarPanel(w,t,sun,pass)
   lunar+=pv[t.id].net
  }
  const capacity=rejection(w,sun,temp)
@@ -227,8 +227,8 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
  // Opening the imported generator breakers does not shut down the
  // fission source. Its dose persists, with no current through the reel.
  if(w.lunarOnly&&fission)Object.assign(fission,{amps:0,loss:0,net:0})
- const service=w.lunarOnly?0:e.reactor&&!remote?(w.onboardOff?0:PLANT.firm):PLANT.base*trackingLight(w,null,sun,0)*clear(w.arrays?.[0])*efficiency(w,'solar0')
- if(!w.lunarOnly)for(let i=1;i<=e.solar;i++)panels+=clear(w.arrays?.[i])*trackingLight(w,null,sun,i)*efficiency(w,'solar'+i)
+ const service=w.lunarOnly?0:e.reactor&&!remote?(w.onboardOff?0:PLANT.firm):PLANT.base*trackingLight(w,null,sun,0,pass)*clear(w.arrays?.[0])*efficiency(w,'solar0')
+ if(!w.lunarOnly)for(let i=1;i<=e.solar;i++)panels+=clear(w.arrays?.[i])*trackingLight(w,null,sun,i,pass)*efficiency(w,'solar'+i)
  const cores=survival(w.coreDose)*efficiency(w,'core'),compute=survival(w.rackDose)*efficiency(w,'rack')
  const cap=e.battery*PLANT.store+(n.battery||0)*specs.battery.kwh*cores
  const {blocks,saved,heat,insulated}=thermal(w,sun,temp,half,n.insulation||0)

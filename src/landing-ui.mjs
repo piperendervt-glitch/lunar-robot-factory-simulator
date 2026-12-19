@@ -11,11 +11,11 @@ import {apronAt,location,freightField,inLandingField,BERM_LOADS} from './apron.m
 const field=k=>document.getElementById('land-'+k)
 const percent=x=>!x?'0%':x<.00001?'&lt;0.001%':(100*x).toFixed(x<.01?3:1)+'%'
 const reused=(w,tier)=>tier==='small'&&w.port.reuse&&w.port.own?.ready&&reuseShip(w)
-export function chooseLanding(w,value){
+export function chooseLanding(w,value,point){
  if(value==='near')w.landing={x:-2,y:-13.5}
  else if(value==='far')w.landing={...freightField}
  else if(value==='auto')w.landing=null
- else if(value==='pin')w.landing={x:field('x').valueAsNumber,y:field('y').valueAsNumber}
+ else if(value==='pin')w.landing=point?{x:point.x,y:point.y}:{x:field('x').valueAsNumber,y:field('y').valueAsNumber}
  else return false
  return true
 }
