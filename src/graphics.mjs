@@ -1,6 +1,8 @@
 // Pure display preferences. Do not put these fields on the mission.
 export const levels=['low','medium','high','ultra']
-const names=['低','中','高','最高']
+// Auto selects a desktop level. Only an explicit choice should target XR.
+export const manualLevels=[...levels,'vr']
+const names=['低','中','高','最高','VR']
 const fields={
  scale:[65,85,100,135],cap:[30,60,60,0],shadow:[0,1,2,3],distance:[80,240,600,800],
  soft:[false,false,true,true],ao:[false,true,true,true],bounce:[false,true,true,true],
@@ -13,12 +15,13 @@ const choices={cap:[30,60,120,0],distance:[40,80,160,240,500,600,800],
  shadow:[0,1,2,3],texture:[0,1,2],density:[0,1,2,3],particles:[0,25,50,75,100],
  stars:[0,1000,4000,9096],aa:[0,1,2,4]}
 export function preset(level='high',auto=false){
+ if(level==='vr')return {...preset('low'),preset:'vr',level,scale:80,cap:0,stars:0,particles:0,stats:true}
  const i=levels.indexOf(level)
  if(i<0)throw new Error('Unknown graphics preset')
  return {preset:auto?'auto':level,level,...Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v[i]]))}
 }
 export function preferences(saved){
- if(!levels.includes(saved?.level))return preset('high',true)
+ if(!manualLevels.includes(saved?.level))return preset('high',true)
  const g=preset(saved.level,saved.preset==='auto')
  if(saved.preset==='custom'){
   g.preset='custom'
@@ -97,8 +100,8 @@ const rows=[
  ['grain',0,'粒状感','Film grain','写真機のみ。微細な粒を加える','Photographic mode only. Add fine grain']
 ]
 export function graphicsPanel(g,{D,button,measuring,reason,fullscreen}){
- const name=i=>D(['Low','Medium','High','Ultra'][i],names[i])
- const label=k=>k==='auto'?D('Auto','自動'):k==='custom'?D('Custom','カスタム'):name(levels.indexOf(k))
+ const name=i=>D(['Low','Medium','High','Ultra','VR'][i],names[i])
+ const label=k=>k==='auto'?D('Auto','自動'):k==='custom'?D('Custom','カスタム'):name(manualLevels.indexOf(k))
  const costs=[D('Small','小'),D('Medium','中'),D('Large','大')]
  const cost=i=>'<small class="gCost">'+D('Cost ','負荷')+costs[i]+'</small>'
  const row=(k,i,ja,en,j,e)=>{
@@ -118,7 +121,7 @@ export function graphicsPanel(g,{D,button,measuring,reason,fullscreen}){
  }
  const active=measuring?D('Measuring…','計測中…'):label(g.preset)+(g.preset==='auto'?' · '+label(g.level):'')
  return '<div class="gfx"><div class="spread"><b id="gCurrent">'+active+'</b>'+button('settings',D('Back to settings','設定へ戻る'))+'</div>'+
-  '<div class="gPresets">'+['auto',...levels].map(k=>button('gPreset:'+k,k==='auto'?D('Auto test','自動計測'):label(k),g.preset===k?'sel':'')).join('')+'</div>'+
+  '<div class="gPresets">'+['auto',...manualLevels].map(k=>button('gPreset:'+k,k==='auto'?D('Auto test','自動計測'):label(k),g.preset===k?'sel':'')).join('')+'</div>'+
   '<small>'+D('Device only · Auto measures this view again.','この端末だけに保存。自動計測で今の視点を再測定します。')+'</small>'+
   (reason?'<p>'+reason+'</p>':'')+rows.map(args=>row(...args)).join('')+
   '<div class="spread"><span>'+D('Full screen','全画面表示')+' '+cost(1)+'<small>'+D('Fill the display · Esc to exit','画面いっぱいに表示・Esc で解除')+'</small></span>'+

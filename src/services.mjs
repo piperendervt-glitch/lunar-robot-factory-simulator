@@ -53,7 +53,7 @@ export function padSlope(w,site=w.port){
  }
  return worst
 }
-const idle=r=>r&&!r.serviced&&!r.hold&&!r.load&&!r.goal&&!r.dig&&!r.grade&&!r.ramp&&!r.loading&&
+const idle=r=>r&&!r.remote&&!r.serviced&&!r.hold&&!r.load&&!r.goal&&!r.dig&&!r.grade&&!r.ramp&&!r.loading&&
  !r.installing&&!r.unloading&&!r.recharging&&!r.service&&Math.abs(r.v)<.04
 export function serviceQuote(w,kind){
  const p=w.port,g=p.guest

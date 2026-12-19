@@ -156,6 +156,31 @@ export function mapView(canvas){
   g.setTransform(width/W,0,0,height/H,0,0)
   projection=null;targets=[];u.offline=false;u.snap=false
   box(W/2,H/2,W,H,'#050d17')
+  if(u.remote){
+   const r=u.remote,s=r.obs,p=r.prediction
+   const hidden=()=>[0,0,false]
+   if(s){
+    const scale=Math.min(H,W)/(r.external?(r.dist||14):7)
+    const {project}=mapProjection(s,r.external?r.az||0:(s.a||0)-PI/2,scale,W/2,H*.6)
+    const forecast=r.external||r.mode==='B'||r.mode==='C'
+    for(const [x,y] of (forecast?r.points:null)||s.points||[]){
+     const [a,b]=project({x,y});box(a,b,3,3,edge)
+    }
+    for(const o of r.objects||s.objects||[]){
+     const [x,y]=project(o);circle(x,y,7,o.type==='site'?gold:edge);text(x,y+17,o.type)
+    }
+    function symbol(a,col){
+     const [x,y]=project(a)
+     circle(x,y,8,ink,col)
+     const [b,c]=project({x:a.x+Math.cos(a.a||0),y:a.y+Math.sin(a.a||0)})
+     line([{x,y},{x:b,y:c}],col)
+    }
+    if(r.mode==='C')for(const a of p?.samples||[])symbol(a,gold)
+    symbol(s,white)
+    if(forecast&&p?.state)symbol(p.state,ice)
+   }
+   return {project:hidden,post:hidden,ground:hidden,r:hidden()}
+  }
   if(u.intro<9)return flight(u.flight)
   if(u.observe||u.alt<0){
    starChart(w,u)

@@ -100,6 +100,10 @@ import {presets} from '../src/manifest.mjs'
 import {origin,contractIncome,spareMass} from '../src/contracts.mjs'
 import {launchCost} from '../src/economy.mjs'
 await import('./physics.mjs')
+await import('./actuation.mjs')
+await import('./predict.mjs')
+await import('./remote-view.mjs')
+await import('./teleop.mjs')
 await import('./radio.mjs')
 await import('./reliability.mjs')
 await import('./maintenance.mjs')

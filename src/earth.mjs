@@ -1,0 +1,100 @@
+// Station reports are independent of the camera. They supply the operator's
+// ledger and schematic. Neither the report nor its pending queue is a
+// predictor input. Never copy the ground, solver, geology, event seed or a
+// live vehicle reference into the Earth display.
+import {terrainState,ground} from './terrain.mjs'
+import {draw} from './incidents.mjs'
+import {quantize} from './remote-sensor.mjs'
+import {propagation} from './remote-clock.mjs'
+import {predict,predictionError} from './predict.mjs'
+
+const channels=(`t equipment plan lights camera unpacked sites impacts cells jobs turn feed packedFeed raw
+ rawOre tailings tailingsOre slag ice water melting feedIce oxygen hydrogen oxygenMade boiled hydrogenBoiled
+ computeKwh computeCredits economy accounts port spares kitLocal ties batch members store cool temp sun cargo
+ policy tracking credits cores order landers made free delivered finish aiAuto progress roll pitch sink debris
+ lost broken stress rev assembly history gen draw cap grid rejection health maintenance arrays reactor
+ fission dose coreDose rackDose opticsDose aprons freightRoute flights exposure failure`).split(/\s+/)
+function stationPacket(w,previous){
+ const body={}
+ for(const key of channels)if(w[key]!=null)body[key]=w[key]
+ if(body.fission)body.fission={...body.fission,line:[]}
+ body.terrain={...terrainState(),estimated:true}
+ body.sites=w.sites.map(s=>({...s,z:quantize(ground(s.x,s.y,w),.01)}))
+ body.events=[]
+ body.rovers=[]
+ for(const [index,r] of w.rovers.entries()){
+  if(w.radio&&!w.radio.local[index]&&previous){
+   if(previous.rovers[index])body.rovers.push({...previous.rovers[index],stale:true})
+   continue
+  }
+  const vehicle={...r,sampled:w.t}
+  const measured=(key,v,unit)=>quantize(v,unit,2*draw(w.seed,'fix'+index+key,Math.round(w.t*30))-1)
+  vehicle.x=measured('x',r.x,.002)
+  vehicle.y=measured('y',r.y,.002)
+  vehicle.z=measured('z',ground(r.x,r.y,w),.002)
+  vehicle.a=measured('a',r.a,.001)
+  vehicle.v=measured('v',r.v,.001)
+  delete vehicle.path
+  body.rovers.push(vehicle)
+ }
+ if(w.radio){
+  const {local,owned,power,mbps,flare,last}=w.radio
+  body.radio={local,owned,power,mbps,flare,last,queue:[]}
+ }
+ return structuredClone(body)
+}
+
+export function initEarth(w){
+ if(!w.realism.earthOnly)return
+ // The landing handover includes the initial inventory and surveyed fixes.
+ w.downlink={report:stationPacket(w),queue:[],sent:0}
+}
+function fix(r){
+ return {t:r.sampled,kind:'rover',x:r.x,y:r.y,z:r.z,v:r.v,a:r.a,pitch:0,roll:0,
+  arm:r.arm??.025,wrist:r.wrist||0,w:r.w,load:r.load,points:[],objects:[]}
+}
+export function earthTick(w,s,channel){
+ const d=w.downlink
+ if(!d)return
+ const delay=propagation(w.teleop,channel===4)
+ if(!channel)d.outage=true
+ // Sample on canonical mechanics/thermal boundaries, never RAF boundaries.
+ // Longer paths reduce update rate to bound recorder memory.
+ if(channel&&s.at===s.end&&(w.t-d.sent>=Math.max(1,delay/3)||w.free!==d.report.free&&!d.queue.some(p=>p.body.free))){
+  d.sent=w.t
+  d.queue.push({due:w.t+delay,reacquired:!!d.outage,body:stationPacket(w,d.queue.at(-1)?.body||d.report)})
+  d.outage=false
+ }
+ while(d.queue.length&&d.queue[0].due<=w.t+1e-8){
+  const {body,reacquired}=d.queue.shift(),a=d.report.rovers[0],b=body.rovers[0]
+  if(a&&b&&!b.stale&&b.sampled>a.sampled){
+   const elapsed=b.sampled-a.sampled
+   const expected=predict([fix(a)],[],elapsed,'linear').state
+   d.error=predictionError(expected,fix(b))
+   if(reacquired||a.stale)d.reacquired={t:w.t,error:d.error}
+  }
+  d.report=body
+ }
+}
+export function earthDisplay(w){
+ if(!w.downlink)return w
+ const r=w.downlink.report
+ // Landing coordinates are the operator's own editable plan.
+ return {...r,realism:w.realism,landing:w.landing,radio:r.radio&&{...r.radio,queue:w.radio.queue.filter(c=>c.stage==='queued')}}
+}
+export function externalFrame(d,now,delay){
+ const r=d.report,v=r.rovers[0]
+ const obs=v?fix(v):{kind:'base',x:0,y:0,z:0,a:0,pitch:0,roll:0,t:r.t,points:[]}
+ const objects=[{type:'base',x:-4,y:0,z:.18,h:1.55,width:7.3,depth:2.96}]
+ for(const {x,y,z,h,k,shape} of r.cells)objects.push({type:'cell',x,y,z:z-h,h:h+(k?.75:0),shape})
+ for(const {x,y,z} of r.sites)objects.push({type:'site',x,y,z,h:.03})
+ for(const {x,y} of r.landers)objects.push({type:'lander',x,y,z:0,h:1.5})
+ for(const {x,y,z,a} of r.rovers.slice(1))objects.push({type:'rover',x,y,z,a,h:1.125})
+ if(r.fission?.ready)objects.push({type:'reactor',x:r.fission.x,y:r.fission.y,z:0,h:1.6})
+ const age=now-obs.t
+ const prediction=v?predict([obs],[],age+delay,'linear'):{state:obs,samples:[],contact:null}
+ const recovery=d.reacquired&&now-d.reacquired.t<15?d.reacquired:null
+ return {external:true,obs,objects,age,delay,prediction,mode:'B',overlay:true,
+  equipment:r.equipment,roll:r.roll,pitch:r.pitch,sink:r.sink,
+  recovery,error:recovery?.error??d.error}
+}

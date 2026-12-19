@@ -24,6 +24,9 @@ function ridge(x,y,r){
  return weight*(flank+rim+relief)-(1-weight)*.65+bowl
 }
 export function ground(x,y,w){
+ // The station's legacy planning forms need a numerical reference plane.
+ // They must not regenerate the simulator's unobserved elevation field.
+ if(w?.terrain?.estimated)return 0
  const r=Math.hypot(x+2,y),dz=terrainDelta(x,y,w)
  if(r>=22)return dz+ridge(x,y,r)
  const k=clamp((Math.max(Math.abs(y)-1.9,x-1.4,-x-8)-.2)*.48)

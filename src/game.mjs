@@ -2,7 +2,12 @@ import {landingEditor,updateLanding,chooseLanding} from './landing-ui.mjs'
 import {apronAt} from './apron.mjs'
 import {polarPanel} from './polar-panel.mjs'
 import {reactorPanel,bindReactor,runReactor} from './reactor-panel.mjs'
-import {command} from './sim.mjs'
+import {command as send} from './sim.mjs'
+import {openPilot,closePilot,pilotFrame,transmit} from './teleop.mjs'
+import {earthDisplay,externalFrame} from './earth.mjs'
+import {propagation} from './remote-clock.mjs'
+import {pilotSettings,bindPilot,pilotValues,pilotHUD,pilotControls,metrics} from './pilot-panel.mjs'
+const command=(_display,...args)=>send(world,...args)
 import {flightRisk} from './incidents.mjs'
 import {buyRelay,radioStatus,surfaceReadouts} from './radio.mjs'
 import {stationPanel,stationSummary,incidentLabel,stationEnabled,jobLabel} from './station-panel.mjs'
@@ -14,7 +19,7 @@ import {trackingLight} from './solar.mjs'
 import {tractionDraw} from './realism.mjs'
 import {view} from './view.mjs'
 import {mapView} from './map-view.mjs'
-import {preset,preferences,graphicsPanel,framePacer,reduceScale,levels as graphicsLevels} from './graphics.mjs'
+import {preset,preferences,graphicsPanel,framePacer,reduceScale,manualLevels as graphicsLevels} from './graphics.mjs'
 import {defaultOptics} from './exposure.mjs'
 import {skyPanel} from './sky-panel.mjs'
 import {skyMatrix} from './stars.mjs'
@@ -82,8 +87,16 @@ if(manual)setFlight(0)
 else if(w?.v!==SAVE_VERSION)w=null
 else{
  restorePower(w);setFlight(PRELUDE,9)
- if(w.camera>=0)Object.assign(u,{observe:'rover',az:w.rovers[w.camera].a-Math.PI/2,alt:-.14})
+ if(!w.teleop.active&&w.camera>=0&&!w.downlink)Object.assign(u,{observe:'rover',az:w.rovers[w.camera].a-Math.PI/2,alt:-.14})
 }
+// All legacy menus, survey tables and the mini-map operate on the last
+// station packet. The plant is used for ticking, saving and sending only.
+let world=w,labTab='errors',stereo=false
+function refreshDisplay(){
+ w=world&&earthDisplay(world)
+ if(w&&w!==world)Object.defineProperty(w,'landing',{get:()=>world.landing,set:p=>{world.landing=p},enumerable:true})
+}
+refreshDisplay()
 let speed=1,paused=false,modal='',saveTime=performance.now(),stored=true,keys={},joy=[0,0],message=0,ctx
 const D=(a,b)=>ja?b:a, fmt=x=>Math.floor(x).toLocaleString('en-US'),kg=x=>fmt(x+1e-6)
 const masonry=()=>masonryUI({D,button,duration})
@@ -185,6 +198,14 @@ function html(k,s){
 }
 H.innerHTML='<div id="game" hidden><div class="shade"></div><div id="markers"></div><div id="finder" class="panel" hidden></div><header>'+brand+'<div class="panel" id="stats"></div><div class="panel" id="tools"></div></header><section id="timeline"><div class="panel" id="clock"><div id="elapsed"></div><div id="rates" class="buttons"></div></div><div id="eta"></div></section><div id="objective"></div><div id="mini" class="panel"></div><div id="rail"></div><div id="desk"></div><div id="trail"></div><div id="joy" hidden><i></i></div><footer><nav class="panel modes" id="tabs"></nav><div id="action" class="panel"></div></footer></div><div id="intro"></div><div id="toast" hidden></div><div id="modal" hidden></div>'
 const savedGraphics=read('graphics',null),pacer=framePacer()
+H.insertAdjacentHTML('beforeend',`<div id="pilots" hidden>
+ <div id="pilHud">
+  <header><div id="pilStatus" class="pilStatus"></div><div id="pilModes" class="panel"></div><div id="pilTools" class="panel"></div></header>
+  <div class="pilInfo"><div id="pilLink"></div><div id="pilOptions" class="flex"></div></div>
+  <div id="pilStop"></div><div id="pilData"></div>
+ </div>
+ <div id="pilButtons" class="panel"></div>
+</div><div id="earthReadout" hidden></div>`)
 H.insertAdjacentHTML('beforeend','<output id="frameStats" hidden></output><output id="graphicsAlert" hidden></output>')
 let stage,slow=false,lastDraw=0
 try{
@@ -385,7 +406,7 @@ function duration(x){
 function timeline(active){
  const labels={melt:D('Melt','融解'),travel:D('Route','走行'),grade:D('Grade','整地'),print:D('Sinter','焼結'),place:D('Install','設置'),return:D('Return','帰還'),sieve:D('Sieve','ふるい'),
   assembly:D('Assembly','組立'),extractor:D('Oxygen','酸素抽出'),chargeRover:D('Charge','充電'),unload:D('Unload','荷下ろし'),flight:D('Flight','補給便'),dig:D('Dig','掘削'),loading:D('Loading','積込'),fit:D('Fit','据付')}
- html('elapsed','<span class="cap">'+(paused?D('PAUSED','一時停止'):D('ELAPSED','経過時間'))+'</span><b>'+elapsed(w.t)+'</b>')
+ html('elapsed','<span class="cap">'+(paused?D('PAUSED','一時停止'):D('ELAPSED','経過時間'))+'</span><b>'+elapsed(world.t)+'</b>')
  html('rates',button('pause',ico(paused?'play':'pause'),paused?'sel':'',false,D('Play / Pause','再生・一時停止')+' (Space)')+
   SPEEDS.map(v=>button('speed:'+v,fmt(v)+'×',attr(v,speed),false,D('Speed ','倍率 ')+fmt(v)+'×')).join(''))
  let s=limited&&!paused?'<em>'+D('Limited to ','計算上限 ')+Number(limited.toFixed(1))+'×</em>':''
@@ -524,8 +545,20 @@ function telemetry(){
  $('flight').style.width=((u.launch+u.intro)*100/(PRELUDE+9)).toFixed(2)+'%'
 }
 function readout(){
+ refreshDisplay()
  document.documentElement.lang=ja?'ja':'en'
  if(!w)return
+ const active=world.teleop.active&&u.intro>=9
+ $('pilots').hidden=!active
+ $('earthReadout').hidden=active||!world.downlink||u.intro<9
+ if(active){
+  $('game').hidden=$('intro').hidden=true
+  $('pilots').classList.toggle('stereo',stereo)
+  const p=world.teleop,ui={D,button,paused,speed,stereo}
+  pilotHUD(p,remotePacket(),{...ui,html})
+  html('pilButtons',pilotControls(p,ui))
+  return
+ }
  if(u.intro<9){
   $('intro').hidden=false;$('game').hidden=true
   telemetry()
@@ -548,7 +581,7 @@ function readout(){
   html('finder','<span class="mono">'+names[u.observe]+'　'+(u.offline?D('No signal','信号なし'):'AZ '+az.toFixed(1)+'°　EL '+(-u.alt*deg).toFixed(1)+'°')+'</span>'+
    button('clean',D('Hide HUD · H','表示を消す · H'))+button('resetCam',D('Back to base','基地へ')))
  }
- html('tools',button('sky',ico('sky'),'',false,D('Sky & lights · V','星空と照明 · V'))+button('power',ico('power'),'',false,D('Power plan','電力計画'))+button('lang',ja?'EN':'日本語')+button('settings',ico('settings'),'',false,D('Settings','設定')))
+ html('tools',button('pilot',D('FPV','遠隔'),'',false,D('Teleoperation · T','遠隔操作 · T'))+button('sky',ico('sky'),'',false,D('Sky & lights · V','星空と照明 · V'))+button('power',ico('power'),'',false,D('Power plan','電力計画'))+button('lang',ja?'EN':'日本語')+button('settings',ico('settings'),'',false,D('Settings','設定')))
  const eta=estimates(w,build?q:null)
  timeline(eta.active)
  html('objective','<div class="cap"><em>'+(w.free?D('FREE BUILD','自由建設'):D('FIRST CONTRACTS','初期契約')+(ix<6?'　0'+(ix+1)+' / 06':''))+' ・ '+profileName()+'</em></div><h2>'+title+'</h2><p>'+hint+'</p>'+(w.free||ix>=6?'':'<div id="steps">'+Array.from({length:6},(_,i)=>'<i class="'+(i<=ix?'on':'')+'"></i>').join('')+'</div>'))
@@ -613,7 +646,16 @@ function readout(){
 }
 function markers(cam){
  if(u.intro<9)return
+ if(u.remote&&!u.remote.external)return
  let list='',n=0,r=w.rovers[0]
+ if(u.remote?.external){
+  const f=u.remote
+  const sites=u.mode==='build'||!r||onSupplyRun(r)?'':w.sites.filter(a=>a.m>0).slice(0,5).map(a=>button('rock:'+a.id,'#'+a.id+'　'+kg(a.m)+' kg')).join('')
+  const residual=f.recovery?D('On reconnection ','復帰時のずれ '):D('Residual ','ずれ ')
+  html('earthReadout','<b>'+D('EARTH　/　Reported + predicted','地球管制　/　受信 ＋ 予測')+'</b>　'+D('Age ','観測から ')+f.age.toFixed(1)+' s　'+residual+(f.error?.cm.toFixed(1)??'—')+' cm<br><small>'+D('Hatching = unobserved','斜線は未観測')+'</small><div>'+sites+'</div>')
+  html('markers','')
+  cam={r:[0,0,false],post:()=>[0,0,false],ground:()=>[0,0,false]}
+ }
  const tag=([x,y,show],s,id,col='')=>{
   if(!show||x<42||x>innerWidth-42||y<87||y>innerHeight-68)return
   list+='<div data-key="'+id+'" class="mark '+col+'" style="left:'+x.toFixed(1)+'px;top:'+y.toFixed(1)+'px"><span>'+s+'</span></div>'
@@ -811,11 +853,18 @@ function dialog(k){
  if(k){clean(false);$('toast').hidden=true}
  modal=k;$('modal').hidden=!k;keys={};joy=[0,0]
  $('modal').classList.toggle('grading',k==='grade')
+ $('modal').classList.toggle('experiment',k==='lab')
  if(k!=='grade')u.grade=null
  u.gradePick=false
- if(!k){then=performance.now();cache.modal='';return}
+ if(!k){then=performance.now();html('modal','');return}
  let title='',s=''
- if(k==='station'){
+ if(k==='pilot'){
+  title=D('Teleoperation','遠隔操作')
+  s=pilotSettings(w,world.teleop,{D,button})
+ }else if(k==='lab'){
+  title=D('Delay experiment','遅延と予測の比較実験')
+  s=metrics(world.teleop,labTab,{D,button})
+ }else if(k==='station'){
   title=D('Mission control','機体管理と通信')
   s=stationPanel(w,station,{D,button,elapsed,duration,ja})
  }else if(k==='sky'){
@@ -906,14 +955,17 @@ function dialog(k){
  html('modal','<section class="modal"><div class="'+(supply?'shippingTitle':'spread')+'"><span class="cap">LUNAR　 /　 01</span>'+(supply?heading:'')+
   button('close',ico('close'),'',false,D('Close','閉じる'))+'</div>'+(supply?'':heading)+s+'</section>')
  if(k==='fission')bindReactor(w,{D,button,duration,reactor,save,dialog})
+ if(k==='pilot')bindPilot($('pilotSetup'),world.teleop,D)
  if(k==='polar')$('via').onsubmit=e=>e.preventDefault()
  if(k==='grade')gradePreview()
  if(k==='supply'&&!w.order)updateShipping()
 }
-function save(){if(w&&u.intro>=9){stored=write('world',w);saveTime=performance.now()}}
+function save(){if(world&&u.intro>=9){stored=write('world',world);saveTime=performance.now()}}
 function planFlight(){
  invalidateBatch()
- w=null
+ world=w=null
+ $('pilots').hidden=$('earthReadout').hidden=true
+ delete u.remote
  $('game').hidden=$('intro').hidden=$('toast').hidden=true
  html('tools','')
  const element=document.createElement('div')
@@ -922,7 +974,8 @@ function planFlight(){
  planner(element,ja,{
   language(value){ja=value;write('ja',ja);document.documentElement.lang=ja?'ja':'en';$('graphicsAlert').textContent=graphicsReason()},
   launch(plan){
-   w=init(plan)
+   world=init(plan)
+   refreshDisplay()
    station=stationState()
    element.remove()
    setFlight(0)
@@ -936,6 +989,77 @@ function outpost({x,y},kind){
  dialog('');mode('base')
  Object.assign(u,{outpost:{x,y,kind},snap:true,az:kind==='ice'?.92:kind==='fission'?2.68:1.2,alt:kind==='ice'?.675:kind==='fission'?.36:.61,dist:kind==='ice'?63:kind==='fission'?17:14})
 }
+function setPilotMode(mode){
+ if(!['A','B','C','D'].includes(mode))return
+ world.teleop.mode=mode
+}
+function directInput(input){
+ if(!world?.teleop.active)return
+ const p=world.teleop
+ const code=JSON.stringify(input)
+ if(p.lastInput===code&&!input.waypoint&&!input.resume)return
+ transmit(world,input)
+ p.lastInput=input.waypoint||input.resume?'':code
+}
+function samplePilot(){
+ const p=world.teleop
+ if(!p.active||stage.xr)return
+ const axis=(forward,back)=>Number(!!keys[forward])-Number(!!keys[back])
+ const input={drive:p.mode==='D'?0:axis('KeyW','KeyS'),turn:axis('KeyA','KeyD'),tool:axis('KeyF','KeyR'),grip:!!keys.KeyE}
+ if(p.lastInput||input.drive||input.turn||input.tool||input.grip)directInput(input)
+}
+function remotePacket(){
+ if(!world||u.intro<9)return null
+ const p=world.teleop
+ if(p.active)return {...pilotFrame(p,world.t),ja,stereo,spacing:p.spacing,onMode:setPilotMode,onInput:directInput,onResume:()=>directInput({resume:true})}
+ if(world.downlink)return {...externalFrame(world.downlink,world.t,propagation(p)),ja,frames:p.frames,az:u.az,alt:u.alt,dist:u.dist}
+ return null
+}
+function drawFrame(dt){
+ u.remote=remotePacket()
+ // Pass no simulation object through the remote render path.
+ const projection=stage.draw(u.remote?null:displayWorld(),u,dt)
+ markers(projection)
+}
+function pilotAction(cmd,value){
+ const p=world.teleop
+ if(cmd==='pilot')dialog('pilot')
+ else if(cmd==='lab'){labTab=value;dialog('lab')}
+ else if(cmd==='pilotApply'){
+  const form=$('pilotSetup')
+  if(!form.reportValidity())return
+  const settings=pilotValues(form,p)
+  if(settings.kind==='rover'?!w.rovers.length:w.equipment.builder<=w.lost.length){
+   $('roundTrip').textContent=D('Vehicle missing','選択した機体がありません')
+   return
+  }
+  const restart=!p.active||['kind','path','delay','processing','relay','minutes'].some(k=>p[k]!==settings[k])
+  if(restart&&p.active)closePilot(world)
+  if(u.observe)mode('base')
+  Object.assign(p,settings)
+  if(restart)openPilot(world,p.kind)
+  else{transmit(world);p.lastInput=''}
+  speed=1
+  dialog('')
+ }else if(!p.active)return
+ else if(cmd==='viewMode')setPilotMode(value)
+ else if(cmd==='overlay')p.overlay=!p.overlay
+ else if(cmd==='cycleModel')p.model=({hold:'linear',linear:'twin',twin:'learn',learn:'hold'})[p.model]
+ else if(cmd==='resumePilot')directInput({resume:true})
+ else if(cmd==='waypoint')directInput({waypoint:p.spacing})
+ else if(cmd==='brake'){p.lastInput='';directInput({drive:0})}
+ else if(cmd==='pilSpeed')speed=speed===1?10:speed===10?100:1
+ else if(cmd==='stereo')stereo=!stereo
+ else if(cmd==='xr'){
+  if(!stage.startXR)note(D('Requires WebGL 2','WebGL 2 が必要です'))
+  else stage.startXR().catch(()=>note(D('Use localhost with Quest Link or SteamVR. Stereo preview is available.','localhost と Quest Link または SteamVR を確認してください。両眼プレビューも使えます。')))
+ }else if(cmd==='leavePilot'){
+  if(stage.xr)stage.endXR()
+  closePilot(world)
+  stereo=false;keys={};speed=1;mode('base');dialog('')
+ }
+ save()
+}
 function dispatch(key){
  if(!w)return
  invalidateBatch()
@@ -946,6 +1070,7 @@ function dispatch(key){
  else if(cmd==='clean'){if(modal)dialog('');clean(!u.clean)}
  else if(cmd==='skip'){setFlight(PRELUDE,9);u.snap=true;save()}
  else if(u.intro<9)return
+ else if(['pilot','lab','pilotApply','viewMode','overlay','cycleModel','resumePilot','waypoint','brake','pilSpeed','stereo','xr','leavePilot'].includes(cmd))pilotAction(cmd,value)
  else if(cmd==='station'||cmd==='asset'||cmd==='part'||cmd==='page'||cmd==='showCommands'){
   delete station.error
   if(cmd==='station'){
@@ -967,7 +1092,7 @@ function dispatch(key){
   dialog('station')
  }
  else if(cmd==='buyRelay'||cmd==='cancelService'||cmd==='hold'){
-  if(cmd==='buyRelay')station.error=buyRelay(w)
+  if(cmd==='buyRelay')station.error=buyRelay(world)
   else if(cmd==='hold')station.error=command(w,'standby',[+value,!w.rovers[value].standby],+value)
   else{
    const job=+value===-1?w.maintenance.active:w.maintenance.queue[+value]
@@ -1154,9 +1279,16 @@ function dispatch(key){
   }
  }
  if(err)note(txt(err))
- if(w?.radio?.queue.length)save()
+ if(world?.radio?.queue.length)save()
  readout()
 }
+H.addEventListener('pointerdown',e=>{
+ const key=e.target.dataset.hold
+ if(!key)return
+ e.target.setPointerCapture(e.pointerId)
+ keys[key]=true
+})
+H.addEventListener('lostpointercapture',e=>{if(e.target.dataset.hold)delete keys[e.target.dataset.hold]})
 H.addEventListener('click',e=>{
  const map=e.target.closest('#aimMap')
  if(map){
@@ -1231,6 +1363,14 @@ window.addEventListener('keydown',e=>{
  if(e.repeat)return
  if(k==='KeyH'&&modal==='sky'){dispatch('clean');return}
  if(modal){if(k==='Escape')dialog('');return}
+ if(world.teleop.active){
+  const key={Digit1:'viewMode:A',Digit2:'viewMode:B',Digit3:'viewMode:C',Digit4:'viewMode:D',
+   KeyT:'pilot',Escape:'leavePilot',Space:'pause',KeyM:'lab:live',Enter:'waypoint'}[k]
+  if(key)dispatch(key)
+  else keys[k]=true
+  return
+ }
+ if(k==='KeyT'&&u.intro>=9){dispatch('pilot');return}
  if(k==='KeyH'||u.clean&&k==='Escape'){clean(!u.clean);return}
  if(u.clean&&k!=='Space'&&k!=='KeyV')return
  if(k==='KeyV'&&u.intro>=9){dispatch('sky');return}
@@ -1244,7 +1384,7 @@ window.addEventListener('keydown',e=>{
 })
 window.addEventListener('keyup',e=>delete keys[e.code])
 window.addEventListener('blur',()=>{keys={};joy=[0,0];save()})
-document.addEventListener('visibilitychange',()=>{if(document.hidden){invalidateBatch();save();if(u.intro>=9)paused=true}})
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&!stage.xr){invalidateBatch();save();if(u.intro>=9)paused=true}})
 window.addEventListener('pagehide',()=>{invalidateBatch();save()})
 const touch=new Map(),canvas=$('surface')
 let moved=false
@@ -1271,6 +1411,7 @@ canvas.onpointermove=e=>{
 canvas.onpointercancel=e=>touch.delete(e.pointerId)
 canvas.onpointerup=e=>{
  touch.delete(e.pointerId)
+ if(u.remote)return
  if(moved||touch.size||modal)return
  if(u.clean){clean(false);return}
  if(u.intro<9||u.observe||u.alt<0||u.impact||u.port||u.rack||u.outpost)return
@@ -1308,11 +1449,11 @@ function invalidateBatch(){
  // A superseded worker reply is ignored, so a tick cannot count twice.
  const live=pendingRealTime,elapsed=waiting
  pendingRealTime=null;waiting=0
- if(live)report(simulate(w,live))
+ if(live)report(simulate(world,live))
  if(elapsed&&speed===1&&w&&!paused&&!modal){
   const wanted=fraction+elapsed/DT,ticks=Math.floor(wanted)
   fraction=wanted-ticks
-  if(ticks)report(simulate(w,controls(ticks,Infinity)))
+  if(ticks)report(simulate(world,controls(ticks,Infinity)))
  }
  if(__QA__)physicsMs=0
 }
@@ -1320,6 +1461,10 @@ function displayWorld(){
  return motionBetween(previous,w,(performance.now()-committedAt)/(DT*1000))
 }
 function controls(ticks,budget){
+ if(world.teleop.active){
+  samplePilot()
+  return {ticks,steer:[0,0],speed,off:stopOff,budget}
+ }
  const x=joy[0]+Number(!!(keys.KeyD||keys.ArrowRight))-Number(!!(keys.KeyA||keys.ArrowLeft))
  const y=joy[1]+Number(!!(keys.KeyW||keys.ArrowUp))-Number(!!(keys.KeyS||keys.ArrowDown))
  const h=Math.max(1,Math.hypot(x,y)),a=Math.cos(u.az)/h,b=Math.sin(u.az)/h
@@ -1327,6 +1472,7 @@ function controls(ticks,budget){
  return {ticks,steer,speed,off:stopOff,budget,focusTime:u.impact?.t}
 }
 function report({used,free,paid,reason,last,focus,suggest,select}){
+ refreshDisplay()
  if(focus!=null)focusImpact(w.impacts[focus])
  if(u.mode==='build'){
   if(suggest)advise()
@@ -1351,10 +1497,13 @@ function report({used,free,paid,reason,last,focus,suggest,select}){
 // Preserve synchronous manual QA stepping for existing scripts.
 function advance(ticks=1,deadline=Infinity){
  invalidateBatch()
- return report(simulate(w,controls(ticks,deadline-performance.now())))
+ return report(simulate(world,controls(ticks,deadline-performance.now())))
 }
 function play(dt,sync=false){
- if(paused||modal||document.hidden||dt<=0)return
+ if(paused||modal||document.hidden&&!stage.xr||dt<=0)return
+ // A pilot session keeps the receive buffer on this thread. Do not
+ // structured-clone multiple frames per eye or lose a hand sample.
+ if(world.teleop.active)sync=true
  if(sync)invalidateBatch()
  else{
   waiting+=dt
@@ -1373,9 +1522,9 @@ function play(dt,sync=false){
  function done(next,result){
   pendingRealTime=null
   const site=w.impacts.indexOf(u.impact)
-  if(site>=0)u.impact=next.impacts[site]
-  previous=w===next?null:w
-  w=next;committedAt=performance.now()
+  if(site>=0)u.impact=(next.downlink?.report||next).impacts[site]
+  previous=world===next||next.downlink?null:w
+  world=next;committedAt=performance.now()
   if(__QA__)physicsMs+=result.ms
   const used=report(result)
   limited=speed>1&&!modal&&used<ticks?used*DT/dt:0
@@ -1389,29 +1538,29 @@ function play(dt,sync=false){
    play(elapsed)
   }
  }
- if(sync)done(w,simulate(w,job))
- else simulation.run(w,job,done)
+ if(sync)done(world,simulate(world,job))
+ else simulation.run(world,job,done)
 }
 function loop(now){
  const dt=Math.max(0,(now-then)/1000);then=now
- if(!w){requestAnimationFrame(loop);return}
+ if(!w){if(!stage.setAnimationLoop)requestAnimationFrame(loop);return}
  if(u.intro<9&&!document.hidden){
   const step=Math.min(dt,.22),beforeLanding=Math.min(step,PRELUDE-u.launch)
   setFlight(u.launch+beforeLanding,u.intro+(step-beforeLanding))
   if(u.intro===9)save()
  }
  else play(dt)
- if(now-uiTime>90||$('game').hidden&&u.intro>=9){readout();uiTime=now}
+ if(now-uiTime>90||$('game').hidden&&!world.teleop.active&&u.intro>=9){readout();uiTime=now}
  if(message<now)$('toast').hidden=true
- if(!document.hidden&&pacer.tick(now,u.graphics,display)){
-  markers(stage.draw(displayWorld(),u,Math.min(.22,Math.max(0,(now-lastDraw)/1000))))
+ if(stage.xr||!document.hidden&&pacer.tick(now,u.graphics,display)){
+  drawFrame(Math.min(.22,Math.max(0,(now-lastDraw)/1000)))
   lastDraw=now
  }
- if(!manual)requestAnimationFrame(loop)
+ if(!manual&&!stage.setAnimationLoop)requestAnimationFrame(loop)
 }
 if(__QA__){
- const render=(dt=.2)=>{invalidateBatch();u.snap=true;readout();markers(stage.draw(w,u,dt))}
- window.lab={get w(){return w},u,adapt:render,plan:planFlight,launch(s){setFlight(s);render()},render(t){if(t!=null)setFlight(PRELUDE,t);render()},
+ const render=(dt=.2)=>{invalidateBatch();u.snap=true;readout();drawFrame(dt)}
+ window.lab={get w(){return world},u,adapt:render,plan:planFlight,launch(s){setFlight(s);render()},render(t){if(t!=null)setFlight(PRELUDE,t);render()},
   run(s){if(!modal&&!paused)advance(Math.round(30*s));readout()},
   benchmark(dt,now=performance.now()){
    play(dt)
@@ -1419,7 +1568,7 @@ if(__QA__){
    physicsMs=0
    if(!pacer.tick(now,u.graphics,display))return {skip:true,physics,worker:simulation.active}
    u.benchmark=true
-   markers(stage.draw(displayWorld(),u,Math.min(dt,.22)))
+   drawFrame(Math.min(dt,.22))
    u.benchmark=false
    const {calls,triangles}=stage.info.render
    return {physics,draw:performance.now()-end,calls,triangles,worker:simulation.active}
@@ -1428,4 +1577,4 @@ if(__QA__){
   frame(s){play(s,true);readout()},cmd:dispatch,advance,get modal(){return modal},get speed(){return speed}}
 }
 readout();if(!w)planFlight()
-if(!manual)photosReady.then(()=>{then=performance.now();requestAnimationFrame(loop)})
+if(!manual)photosReady.then(()=>{then=performance.now();if(stage.setAnimationLoop)stage.setAnimationLoop(loop);else requestAnimationFrame(loop)})

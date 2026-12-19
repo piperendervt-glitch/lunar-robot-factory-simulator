@@ -23,7 +23,7 @@ with sync_playwright() as sw:
     for width in [320,800]:
         page.set_viewport_size(dict(width=width,height=500))
         assert page.locator('.modal').evaluate('m=>m.scrollWidth<=m.clientWidth+1')
-    for level in ['low','medium','high','ultra','low','high']:
+    for level in ['low','medium','high','ultra','vr','low','high']:
         page.locator(f'[data-key="gPreset:{level}"]').click()
         page.evaluate('()=>lab.adapt()')
         assert page.evaluate('lab.u.graphics.preset')==level
@@ -36,7 +36,7 @@ with sync_playwright() as sw:
     page.locator('[data-graphics="scale"]').press('End')
     page.evaluate("()=>{lab.u.optics.photo=true;lab.adapt()}")
     assert page.evaluate("document.querySelector('#surface').width")==1600
-    saved=page.evaluate("JSON.parse(localStorage.getItem('lrfs17.graphics'))")
+    saved=page.evaluate("JSON.parse(localStorage.getItem('lrfs18.graphics'))")
     assert saved['preset']=='custom' and saved['scale']==200 and saved['dof'] and saved['grain']
     assert page.evaluate('JSON.stringify(lab.w)')==before
     page.reload()
@@ -82,9 +82,9 @@ with sync_playwright() as sw:
     page.goto(url)
     page.locator('[data-key="launch"]').click()
     page.locator('[data-key="skip"]').click()
-    page.wait_for_function("()=>JSON.parse(localStorage.getItem('lrfs17.graphics'))?.preset==='auto'")
+    page.wait_for_function("()=>JSON.parse(localStorage.getItem('lrfs18.graphics'))?.preset==='auto'")
     page.evaluate("()=>{lab.cmd('gPreset:low');lab.cmd('gPreset:auto')}")
-    page.wait_for_function("()=>JSON.parse(localStorage.getItem('lrfs17.graphics')).preset==='auto'")
+    page.wait_for_function("()=>JSON.parse(localStorage.getItem('lrfs18.graphics')).preset==='auto'")
     page.close()
     page=new_page()
     page.add_init_script("""const get=HTMLCanvasElement.prototype.getContext
@@ -98,4 +98,4 @@ with sync_playwright() as sw:
     assert 'WebGL' in page.locator('#graphicsAlert').inner_text()
     browser.close()
 assert not errors, errors[:3]
-print('PASS graphic controls, remeasurement, v17 save equality across four qualities and Blob worker, no-WebGL map')
+print('PASS graphic controls, remeasurement, v18 save equality across four qualities and Blob worker, no-WebGL map')

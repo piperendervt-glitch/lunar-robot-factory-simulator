@@ -5,6 +5,8 @@ import {multipliers} from './economy.mjs'
 
 export const levels={intro:['Intro','入門'],standard:['Standard','標準'],realistic:['Realistic','現実']}
 export const features={
+ earthOnly:{name:['Earth observations only','地球から分かることだけを表示する'],standard:false,
+  detail:['Use received telemetry for the scene, map and accounts. Unknown ground stays blank.','画面・地図・台帳は受信済みの情報から再構成します。未観測の地面は空白です。']},
  wear:{name:['Wear & servicing','摩耗と保守'],standard:true,
   detail:['Wear slows machinery and eventually stops it. Plan service before failure.','摩耗で効率が下がり、限界で停止。ロボットと予備品で保守します。']},
  radio:{name:['Radio outages','通信障害'],standard:false,

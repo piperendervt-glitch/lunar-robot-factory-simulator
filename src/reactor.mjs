@@ -68,7 +68,7 @@ export function reactorQuote(w,kind,p=REACTOR){
   return w.grid>0?'':'power'
  }
  if(kind==='recall')return f?.work?.phase==='lay'&&r.stalled?'':'state'
- if(f?.work)return 'busy'
+ if(f?.work||r?.remote)return 'busy'
  if(!r||w.aiAuto||r.service||r.serviced||r.load||r.hold||r.goal||r.installing||r.loading||r.ramp||r.unloading||
    r.recharging||r.dig||r.grade||Math.abs(r.v)>.04)return 'rover'
  if(kind==='shield')return !f?.ready||!room(f)?'state':w.tailings>0?'':'soil'

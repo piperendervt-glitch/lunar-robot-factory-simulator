@@ -2,6 +2,11 @@
 import assert from 'node:assert/strict'
 import * as P from '../src/physics.mjs'
 import './radio-physics.mjs'
+import './actuation-physics.mjs'
+import './predict-physics.mjs'
+import './remote-view-physics.mjs'
+import {propagation,frameTicks} from '../src/remote-clock.mjs'
+import {quantize,terrainDepth} from '../src/remote-sensor.mjs'
 import './reliability-physics.mjs'
 import {cratering,ejectaSample,fallout} from '../src/impact.mjs'
 import {PLANT} from '../src/power.mjs'
@@ -16,6 +21,36 @@ import {iceGrade,ground,STRIDE} from '../src/terrain.mjs'
 let n=0
 const close=(got,want,tol,title)=>{assert.ok(Math.abs(got-want)<=tol,title+': got '+got+', want '+want+' ± '+tol);console.log('PASS '+(++n)+'  '+title+'  ('+(+got.toPrecision(5))+')')}
 const deg=Math.PI/180
+// Divide 363300, 384400, 405500 km by 299792.458 km/s. Arrival is
+// rounded up once per receiver (37,39,41). The ideal 2d spans 73,77,82 ticks.
+for(const [path,seconds,one,both] of [['near',1.211838358,37,73],['moon',1.282220382,39,77],['far',1.352602406,41,82]]){
+ const d=propagation({delay:true,path,processing:0,relay:0})
+ close(d,seconds,1e-9,'one way '+path)
+ assert.equal(Math.ceil(d*30),one)
+ assert.equal(Math.ceil(2*d*30),both)
+}
+// From a surface observation at 12 s, add 60 min/s × minutes plus
+// station and relay processing per leg. Round trip = 2 × (180,603,1325).
+for(const [minutes,processing,relay,arrival] of [[3,0,0,372],[10,2,1,1218],[22,3,2,2662]])
+ assert.equal(12+2*propagation({path:'mars',delay:true,minutes,processing,relay},true),arrival)
+// At 2.564 s the 0.18 m/s rim and 0.03 m/s wrist travel .46152 and
+// .07692 m. Free fall = .812 t² at one and two legs.
+close(.18*2.564,.46152,1e-6,'wheel arc')
+close(.03*2.564,.07692,1e-6,'arm stroke')
+close(P.MOON.g*1.282**2/2,1.3346,.0001,'one leg fall')
+close(P.MOON.g*2.564**2/2,5.338,.001,'round trip fall')
+// 640×360×4 bits at 30 ticks/s needs 27.648 / Mbps ticks per frame,
+// ceil(2.7648, 6.912, 13.824). A 16-frame recorder on a 180, 600,
+// 1320 s path imposes ceil(337.5,1125,2475) ticks between launches.
+assert.deepEqual([10,4,2].map(m=>frameTicks(m,1.282)),[3,7,14])
+assert.deepEqual([180,600,1320].map(d=>frameTicks(10,d)),[338,1125,2475])
+// Value .0044 m is 2.2 counts at 2 mm per count. Dither −.9, 0, +.9
+// gives 1.3, 2.2, 3.1 counts → 2, 4, 6 mm.
+assert.deepEqual([-.9,0,.9].map(d=>quantize(.0044,.002,d)),[.002,.004,.006])
+// Directly over the level pad z=0. Vertical ranges .5 and 1, slant
+// range 1.2 / .8=1.5 m. The binary refinement must bracket to 2 mm.
+for(const [height,dx,dz,range] of [[.5,0,-1,.5],[1,0,-1,1],[1.2,.6,-.8,1.5]])
+ close(terrainDepth({},[-2,0,height],[dx,0,dz]),range,.002,'camera range')
 import {flightRisk} from '../src/incidents.mjs'
 // P(loss) = p + (1-p) q, both conditional rates scaled by 10/(10+min(n,10)).
 // Small n=0: .02 + .98 × .07 = .0886. Medium n=5: .01 + .99 / 30 = .043.

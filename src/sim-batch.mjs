@@ -7,30 +7,43 @@ import {switchCamera} from './lighting.mjs'
 // at the same tick boundaries. No DOM, view settings or saved timing fields.
 export function simulate(w,{ticks,steer,speed,off={},focusTime,budget=Infinity}){
  const start=performance.now(),deadline=start+budget
- const free=w.free,paid=w.accounts.latest
- let revision=w.rev,reason,last,focus,select,suggest=false
+ const received=()=>w.downlink?.report||w
+ const free=received().free,paid=received().accounts.latest
+ let revision=received().rev,reason,last,focus,select,suggest=false
  function interrupt(){
-  if(w.rev!==revision){
-   revision=w.rev
-   const j=w.jobs[0]
-   if(!w.free)suggest=true
+  const d=w.downlink,shown=received()
+  if(d){
+   if(w.events.length){
+    d.alerts=[...new Set([...(d.alerts||[]),...w.events])]
+    w.events.length=0
+   }
+   const packet=d.queue.at(-1)?.body||shown
+   if(d.alerts&&packet.t===w.t){
+    packet.events.push(...d.alerts)
+    delete d.alerts
+   }
+  }
+  if(shown.rev!==revision){
+   revision=shown.rev
+   const j=shown.jobs[0]
+   if(!shown.free)suggest=true
    else if(j?.fixed&&!j.k)select=j.dest.id
   }
-  if(w.events.length){
-   if(w.events.includes('impact')){
-    const hit=w.impacts.at(-1)
+  if(shown.events.length){
+   if(shown.events.includes('impact')){
+    const hit=shown.impacts.at(-1)
     if((!off.impact||focusTime===hit.t)&&inField(hit.x,hit.y)){
-     focus=w.impacts.length-1
+     focus=shown.impacts.length-1
      // As in mode('base'), leaving a rover camera opens its circuit
      // before the next tick, even when one request spans the impact.
-     if(w.camera>=0)switchCamera(w,-1)
+     if(!d&&!w.teleop?.active&&w.camera>=0)switchCamera(w,-1)
     }
    }
-   if(speed>1)reason=stopReason(w.events,off)
-   last=reason||w.events.at(-1)
-   w.events.length=0
+   if(speed>1)reason=stopReason(shown.events,off)
+   last=reason||shown.events.at(-1)
+   shown.events.length=0
   }
-  return reason||free!==w.free||performance.now()>=deadline
+  return reason||free!==shown.free||performance.now()>=deadline
  }
  const used=interrupt()?0:advanceTicks(w,ticks,steer,interrupt)
  return {used,free,paid,reason,last,focus,suggest,select,ms:performance.now()-start}

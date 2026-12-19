@@ -92,6 +92,7 @@ function check(w,j){
  if(!Object.hasOwn(actions,action)||!Object.hasOwn(w.health,target)||!h||actor===target||!actors(w).includes(actor))return 'invalid'
  if(h.stripped||!available(w,actor))return 'unavailable'
  const a=rover(w,actor),b=rover(w,target)
+ if(a?.remote||b?.remote||w.pilot?.kind==='builder'&&[actor,target].includes('builder'+w.pilot.who))return 'busy'
  if(action==='tow'&&!a||['tow','salvage'].includes(action)&&(!b||!h.failed))return 'failed'
  if(action==='tow'&&(b.service||b.loading||b.installing||b.unloading||b.waitDock))return 'busy'
  if(action==='shield'){
@@ -135,12 +136,15 @@ export function maintenanceQuote(w,job){
  const quote={spares,cores,feed,soil,seconds}
  return {...quote,err:check(w,{...job,...quote})}
 }
+export function maintenanceState(w){
+ return w.maintenance??={active:null,queue:[],parks:{},scrap:[],count:0,seconds:0,spares:0,cores:0,feed:0,recovered:0}
+}
 export function scheduleMaintenance(w,{target,actor,action,part='',at=w.t}){
  if(!Number.isFinite(at)||at<0)return 'invalid'
  const job={target,actor,action,part,at:Math.max(w.t,at)}
  const {err}=maintenanceQuote(w,job)
  if(err&&(!w.maintenance?.active&&at<=w.t||['off','down','invalid','board'].includes(err)))return err
- const m=w.maintenance??={active:null,queue:[],parks:{},scrap:[],count:0,seconds:0,spares:0,cores:0,feed:0,recovered:0}
+ const m=maintenanceState(w)
  job.number=m.sequence=(m.sequence||0)+1
  m.queue.push(job);m.queue.sort((a,b)=>a.at-b.at)
  w.span=null

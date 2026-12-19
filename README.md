@@ -22,6 +22,14 @@ Realism also sets contract payments, service rates, prices and launch fees. Befo
 
 **Minimum** lands with daytime service power and communications. Plans missing the equipment for training start in free build. Open **Industry → Supply flight** to order missing hardware. If you have no collector, order one first or include it on the same flight. It drives itself off the pod, hauls the crates and installs ship equipment at the dock.
 
+### Teleoperation and PCVR
+
+Press **T** or **FPV** after landing. Choose Collector 01 or Builder. Intro has no propagation delay, Standard lets you choose, and Realistic includes the delay. In Realistic, **Earth observations only** also limits the map, base view and accounts to received reports. Change this in the flight planner.
+
+Use W/S to drive, A/D to turn, R/F to lift or lower the arm and hold E to dig. For the builder, order a job in Build, then hold E to grip, W to carry, E to seat and S to return. Keys 1–4 select received depth, prediction, spread and waypoints. Press Enter in waypoint mode to send the next distance. Cyan shows the prediction. Hatching marks unobserved space. M opens the received error log. Metrics also compares four predictors and scripted driving on lunar and Mars-length links. Esc exits control. Stop and exit commands take time to arrive. Onboard stops are opt-in.
+
+For a seated Quest 3 test, run `node build.mjs` and then `node serve-vr.mjs`. Connect through Quest Link or SteamVR, select the matching OpenXR runtime, and open `http://127.0.0.1:8080/` in Edge or Chrome on the same PC. Choose VR graphics, enter FPV at 1× and select VR after the first frame arrives. Use Stereo to preview both eyes without a headset. Test head rotation and translation while stationary. Drive with the left stick, hold the right grip and move or turn the hand to position the tool, and squeeze the right trigger to grip or dig. Right A cycles displays, right B releases a stop, and left X sends a waypoint. Check the spatial panel and optional vignette. Headset tracking and the 72 fps target still need hardware verification. Stop the vehicle, exit VR from the headset and press Ctrl+C to end the server.
+
 ### First shift
 
 1. Select a gold marker or **Dig nearest**. The 200 kg bin fills in about 10 s in Intro or 1 h 6 min 40 s in Standard and Realistic. Press **Return & unload** to deliver to the blue intake. At full power the sieve produces 100 kg of feed in 1 h 6 min 40 s in Intro or 1 h 20 min otherwise. Use fast-forward for long tasks. Three hauls cover the tutorial.
@@ -70,7 +78,7 @@ To see the Magellanic Clouds, press **V** after landing, select **Cold trap**, t
 
 At 1× everything runs in real time. The elapsed clock and countdowns always show time at 1×. Estimates before a job assume rated power. Countdown estimates change with the available power and cooling. Moving machinery can limit fast-forward speed, and the display shows when this happens. In **Settings**, choose which events return the game to 1×. If a collector gets stuck, open **Industry** to retry.
 
-Rover view shows speed, wheel slip, sinkage and drive power. Switch shadows off for lower GPU cost. The current mission is saved in this browser when local storage is available. Save format 17 preserves the mission, lights, selected rover camera, part condition, service orders, radio queue and event history. Older saves remain in their original storage and cannot be loaded by this version. Keep the same path and browser to resume on the Moon. **Save & pause** before closing the tab. The simulation stops when the tab is hidden. There is no account, analytics, remote hardware connection or automatic upload.
+Rover view shows speed, wheel slip, sinkage and drive power. Switch shadows off for lower GPU cost. The current mission is saved in this browser when local storage is available. Save format 18 preserves control packets, observations, prediction errors, onboard stops, the mission, lights, selected rover camera, part condition, service orders, radio queue and event history. Older saves remain in their original storage and cannot be loaded by this version. Keep the same path and browser to resume on the Moon. **Save & pause** before closing the tab. The simulation stops when the tab is hidden. There is no account, analytics, remote hardware connection or automatic upload.
 
 ### Development
 

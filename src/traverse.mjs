@@ -26,8 +26,10 @@ function fieldSample(w,r){
 export function auxiliaries(w,r){
  // Unloading and fitting at the intake use the fixed mechanical guides.
  // During recharge the motors are disconnected from the field harness.
- const tool=!!(r.dig||r.loading||r.waitDock||!r.goal&&(r.grade||r.service&&!r.recharging))
- const drive=!tool&&!!(r.goal||r.v||r.w||r.ramp)
+ const pilot=r.remote&&w.pilot
+ const tool=!!(pilot&&!pilot.stopped&&(pilot.grip||pilot.tool||pilot.armTarget!=null||pilot.wristTarget!=null)||
+  r.dig||r.loading||r.waitDock||!r.goal&&(r.grade||r.service&&!r.recharging))
+ const drive=!tool&&!!(pilot&&!pilot.stopped&&(pilot.drive||pilot.turn||pilot.waypoint)||r.goal||r.v||r.w||r.ramp)
  const {vis,kelvin}=tool||drive?fieldSample(w,r):{vis:1}
  const head=lampRequest(r.lights?.head??'linked',drive,vis)
  const work=lampRequest(r.lights?.work??'linked',tool,vis)

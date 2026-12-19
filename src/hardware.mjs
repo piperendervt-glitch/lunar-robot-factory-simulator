@@ -488,7 +488,7 @@ function bucket(b){
 }
 // Solve the shoulder, elbow and grasp triangle first. Offset both ends of
 // each boom by the same vector so its two bearing centres stay exactly L apart.
-export function arm(a,b,col=O,L=1.2,span=.413){
+export function arm(a,b,col=O,L=1.2,span=.413,wristYaw=0){
  const gold='edb84d',cloth='f3f1e8',r=span?.039:.021
  const cross=([x,y,z],[u,v,w])=>[y*w-z*v,z*u-x*w,x*v-y*u]
  const unit=v=>mul(v,1/(Math.hypot(...v)||1)),at=(p,n,t)=>add(p,mul(n,t))
@@ -540,7 +540,15 @@ export function arm(a,b,col=O,L=1.2,span=.413){
  shaft(mix(wrist,far(b),.32),mix(wrist,far(b),.63),1.23*r,gold,10)
  R(far(b),b,r,S,10)
  joint(b,[0,0,1],.76)
- if(!span){bucket(b);return}
+ if(!span){
+  if(wristYaw)group(b,wristYaw,()=>group(mul(b,-1),0,()=>bucket(b)))
+  else bucket(b)
+  return
+ }
+ if(wristYaw)group(b,wristYaw,()=>coupler([0,0,0],span,col,cloth))
+ else coupler(b,span,col,cloth)
+}
+function coupler(b,span,col,cloth){
  const [x,y,z]=b
  B(x,y,z,.075,2*span,.045,D)
  C(x,y,z-.041,.053,.03,S,12)

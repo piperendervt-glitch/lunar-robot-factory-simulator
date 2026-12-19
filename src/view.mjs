@@ -1,6 +1,8 @@
 // Renderer. Draws the simulation state and decides nothing. Light comes from where the world layer
 // puts the Sun and Earth: one hard directional source, sunlit ground as the only fill, a black sky.
 import * as T from 'three'
+import {remoteView} from './remote-view.mjs'
+import {roverWrist} from './actuation.mjs'
 import {SENSOR} from './exposure.mjs'
 import {sensor} from './sensor.mjs'
 import {starField,flightMatrix} from './star-view.mjs'
@@ -321,6 +323,8 @@ function landscape(s,rnd){
 export function view(canvas){
  let seed=554;const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
  let renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false})
+ const remote=remoteView(renderer,articulate)
+ let remoteActive=false
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
  renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1
  const scene=new T.Scene(),cam=new T.PerspectiveCamera(37,1,.047,1400)
@@ -831,6 +835,15 @@ export function view(canvas){
  const post=(x,y,z)=>project(base.localToWorld(V(x,y,z)))
  function draw(w,u,dt){
   if(__QA__){renderer.info.autoReset=false;renderer.info.reset()}
+  if(u.remote||renderer.xr.isPresenting){
+   remoteActive=true
+   remote.render(u.remote||{},dt)
+   const hidden=()=>[0,0,false]
+   return {project:hidden,post:hidden,ground:hidden,r:hidden()}
+  }
+  if(remoteActive){
+   remoteActive=false;W=0;cameraPos=null;canvas.style.objectFit=''
+  }
   let t=u.intro,land=t>=9,j=w.jobs[0],clock=w.t,aspect=innerWidth/innerHeight
   const f=u.flight,space=f?.axis!=null&&!f.local,approaching=f?.local
   const {density=2,reach=14,texture=2}=u.graphics||{}
@@ -1035,6 +1048,10 @@ export function view(canvas){
    o.rotation.set(0,0,0)
    const rest=()=>[v[0]-.014,v[1],v[2]+.59]
    let p=rest()
+   if(!job&&w.pilot?.kind==='builder'&&w.pilot.who===i){
+    const d=w.pilot.arm||0,a=w.pilot.wrist||0
+    p[0]+=d*Math.cos(a);p[1]+=d*Math.sin(a)
+   }
    const [offset,grip]=job?H.grasp(job):[0,0],pick=[-2.7+offset,0,BED+grip]
    if(job===j&&j&&j.p>=1){
     const d=j.dest,path=track(w,j),at=[0]
@@ -1211,7 +1228,10 @@ export function view(canvas){
    const stroke=r.dig&&r.stroke!=null
    const fixing=task?.actor==='rover'+i&&task.point&&['work','pickup'].includes(task.phase)
    const serving=r.service==='maintenance'?fixing:r.service==='reactor'?!r.goal&&w.fission?.work?.progress>0:r.service&&w.port.work?.phase==='arm'
-   if(pushing||r.installing||serving||stroke||r.unloading||(r.grip>0&&r.load>0)||tool.userData.active){
+   if(r.remote){
+    articulate(tool,()=>H.arm([.29,-.13,.635],roverWrist(r.arm),'de511b',.4,0,r.wrist))
+    tool.userData.active=true
+   }else if(pushing||r.installing||serving||stroke||r.unloading||(r.grip>0&&r.load>0)||tool.userData.active){
     const k=r.unloading?Math.sin(pi*r.unloading/(PLANT.place*armTime(w))):r.load?Math.sin(r.grip*pi):0
     tool.userData.active=pushing||!!r.installing||serving||stroke||k>0
     const stow=[.67,-.11,.55]
@@ -1484,7 +1504,10 @@ export function view(canvas){
   return {project,post,ground:(x,y,h)=>project(V(x,y,road(x,y)+h)),r:r?project(fleet[0].o.localToWorld(V(0,0,1.44))):[0,0,false]}
  }
  let pictures
- return {draw,info:__QA__?renderer.info:null,thumbnails:()=>pictures??=catalog(renderer),pick(x,y,build,groundOnly=false){
+ return {draw,setAnimationLoop:remote.setAnimationLoop,startXR:remote.startXR,endXR:remote.endXR,
+  get xr(){return renderer.xr.isPresenting},
+  info:__QA__?renderer.info:null,thumbnails:()=>pictures??=catalog(renderer),pick(x,y,build,groundOnly=false){
+  if(remoteActive)return null
   ray.setFromCamera(new T.Vector2(2*x/W-1,1-2*y/Ht),cam)
   if(!groundOnly){
    let hits=ray.intersectObjects([...(build?boxes:picks).values()],false)

@@ -4,6 +4,7 @@ import {mixOre,REFERENCE_ORE} from './geology.mjs'
 import {earthVisible} from './solar.mjs'
 import {SERVICE} from './services.mjs'
 import {channelMbps,DIRECT_MBPS} from './radio.mjs'
+import {videoAllocation} from './remote-clock.mjs'
 
 export const E_EXTRACT=6e6,E_ICE=25e6,E_MELT=5e6,TANK_O2=250,TANK_H2=5
 export const EXTRACT_KW=4,RACK_KW=4
@@ -42,11 +43,12 @@ export function industryLoads(w,sun,load,base){
  const online=(guest||e.rack&&sun.vis>0)&&base.enabled&&(w.radio?channel>0:earthVisible(w,sun))
  const radio=(e.rack||guest)&&load('radio','radio',online?RADIO_KW:0)
  const cloud=online&&radio.enabled&&sun.vis>0
- const rack=e.rack&&load('rack','rack',cloud?RACK_KW:w.aiAuto&&base.enabled?LOCAL_KW:0)
- return {extractor,rack,radio,guest,input,channel}
+ const local=w.aiAuto||w.pilot?.kind==='rover'&&w.pilot.reflex.tilt>0
+ const rack=e.rack&&load('rack','rack',cloud?RACK_KW:local&&base.enabled?LOCAL_KW:0)
+ return {extractor,rack,radio,guest,input,channel,local}
 }
 export function industryRates(w,base,circuits,cool){
- const {extractor,rack,radio,guest,input,channel}=circuits
+ const {extractor,rack,radio,guest,input,channel,local}=circuits
  const full=l=>l?.fraction===1&&l.kw>0&&base.fraction===1
  const link=full(radio)?channel:0
  const guestMbps=guest?Math.min(2,link):0
@@ -54,7 +56,8 @@ export function industryRates(w,base,circuits,cool){
  // Remote operators need Earth. An already commissioned local planner
  // needs only a working rack and the surface route to its vehicle.
  const ai=w.radio?.local[0]===false?0:processing
- const compute=processing?sellablePower(processing-(w.aiAuto?LOCAL_KW:0),link-guestMbps):0
+ const video=videoAllocation(w,channel,guestMbps)
+ const compute=processing?sellablePower(processing-(local?LOCAL_KW:0),Math.max(0,link-guestMbps-video)):0
  return {...(w.radio?{channel}:{}),link,guestMbps,ai,compute,income:computeRevenue(compute,w.economy)/3600,
   extractor:extractor?extractor.kw*Math.min(extractor.fraction,base.fraction):0,input}
 }

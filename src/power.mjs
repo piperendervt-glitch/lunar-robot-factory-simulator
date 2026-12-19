@@ -140,7 +140,7 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
  const car=Array.from({length:e.builder},(_,i)=>{
   if(w.lost.includes(i))return null
   const id='builder'+i
-  const busy=moving&&builder.who===i||work?.actor===id&&work.phase!=='print'
+  const busy=moving&&builder.who===i||work?.actor===id&&work.phase!=='print'||w.pilot?.kind==='builder'&&w.pilot.who===i
   return load(id,'builder',busy&&operational(w,id)?.3:0)
  })
  const accessories=w.rovers.map(r=>auxiliaries(w,r))
