@@ -1,0 +1,16 @@
+type,part,material,volume_mm3,density_g_cm3,mass_g
+both,cathode,Ti,3.2,4.5,0.0144
+both,porous_emitter,CaO,3.2,2.5,0.008
+both,electrical_spacer,Al2O3,4.8,3.8,0.01824
+both,heater,Ti,1.728,4.5,0.007776
+both,hot_straps,Ti,3.36,4.5,0.01512
+both,grid_wire,Fe,2.261946711,7.87,0.01780152061
+both,grid_rails,Fe,4,7.87,0.03148
+both,plate,Fe,25.6,7.87,0.201472
+both,pins,Fe,19.79203372,7.87,0.1557633054
+both,posts,ceramic,40,3,0.12
+both,base,ceramic,294,3,0.882
+both,joints_budget,glass,20,2.5,0.05
+open,vented_dust_cap,Fe,382.2,7.87,3.007914
+sealed,shell,glass,976,2.5,2.44
+sealed,getter,Ti,4.8,4.5,0.0216

@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 930 535" width="930" height="535" font-family="Meiryo, Yu Gothic, sans-serif">
+<title>平板三極管の断面　｜　寸法は mm</title>
+<rect width="930" height="535" fill="#fff"/>
+<text x="32" y="40" font-size="23" font-weight="bold" text-anchor="start" fill="#172b40">平板三極管の断面　｜　寸法は mm</text>
+<text x="890" y="40" font-size="15" font-weight="normal" text-anchor="end" fill="#43586d">中心部を拡大</text>
+<rect x="42" y="61" width="640" height="32" fill="#172b40"/>
+<text x="716" y="83" font-size="16" font-weight="normal" text-anchor="start" fill="#172b40">Fe 陽極　厚さ 0.4</text>
+<path d="M42 293L682 293" fill="none" stroke="#43586d" stroke-width="1" stroke-dasharray="5,5"/>
+<circle cx="122" cy="293" r="12" fill="#145da0"/>
+<circle cx="282" cy="293" r="12" fill="#145da0"/>
+<circle cx="442" cy="293" r="12" fill="#145da0"/>
+<circle cx="602" cy="293" r="12" fill="#145da0"/>
+<text x="716" y="298" font-size="16" font-weight="normal" text-anchor="start" fill="#145da0">Fe 格子　直径 0.30</text>
+<path d="M282 245L282 277" fill="none" stroke="#43586d" stroke-width="1"/>
+<path d="M442 245L442 277" fill="none" stroke="#43586d" stroke-width="1"/>
+<path d="M282 253L442 253" fill="none" stroke="#43586d" stroke-width="1"/>
+<text x="362" y="240" font-size="15" font-weight="normal" text-anchor="middle" fill="#172b40">ピッチ 2.0</text>
+<path d="M90 93L90 293" fill="none" stroke="#43586d" stroke-width="1"/>
+<path d="M83 93L97 93" fill="none" stroke="#43586d" stroke-width="1"/>
+<path d="M83 293L97 293" fill="none" stroke="#43586d" stroke-width="1"/>
+<text x="104" y="198.0" font-size="16" font-weight="normal" text-anchor="start" fill="#172b40">b = 2.5</text>
+<path d="M90 293L90 365" fill="none" stroke="#43586d" stroke-width="1"/>
+<path d="M83 293L97 293" fill="none" stroke="#43586d" stroke-width="1"/>
+<path d="M83 365L97 365" fill="none" stroke="#43586d" stroke-width="1"/>
+<text x="104" y="334.0" font-size="16" font-weight="normal" text-anchor="start" fill="#172b40">a = 0.9</text>
+<path d="M82 365L202 365" fill="none" stroke="#43586d" stroke-width="1" stroke-dasharray="5,5"/>
+<path d="M240 355L240 132" fill="none" stroke="#047960" stroke-width="2" stroke-dasharray="5,5"/>
+<path d="M234 144L240 132" fill="none" stroke="#047960" stroke-width="2"/>
+<path d="M246 144L240 132" fill="none" stroke="#047960" stroke-width="2"/>
+<path d="M362 355L362 132" fill="none" stroke="#047960" stroke-width="2" stroke-dasharray="5,5"/>
+<path d="M356 144L362 132" fill="none" stroke="#047960" stroke-width="2"/>
+<path d="M368 144L362 132" fill="none" stroke="#047960" stroke-width="2"/>
+<path d="M484 355L484 132" fill="none" stroke="#047960" stroke-width="2" stroke-dasharray="5,5"/>
+<path d="M478 144L484 132" fill="none" stroke="#047960" stroke-width="2"/>
+<path d="M490 144L484 132" fill="none" stroke="#047960" stroke-width="2"/>
+<text x="383" y="172" font-size="15" font-weight="normal" text-anchor="start" fill="#047960">電子</text>
+<rect x="202" y="365" width="320" height="16" fill="#bc5c08"/>
+<path d="M522 373.0L600 373.0" fill="none" stroke="#43586d" stroke-width="1"/>
+<path d="M600 373.0L690 347" fill="none" stroke="#43586d" stroke-width="1"/>
+<text x="716" y="352" font-size="16" font-weight="normal" text-anchor="start" fill="#172b40">CaO 放出層  0.2</text>
+<rect x="202" y="381" width="320" height="16" fill="#596f83"/>
+<path d="M522 389.0L600 389.0" fill="none" stroke="#43586d" stroke-width="1"/>
+<path d="M600 389.0L690 379" fill="none" stroke="#43586d" stroke-width="1"/>
+<text x="716" y="384" font-size="16" font-weight="normal" text-anchor="start" fill="#172b40">Ti 陰極  0.2</text>
+<rect x="202" y="397" width="320" height="24" fill="#b6c7d2"/>
+<path d="M522 409.0L600 409.0" fill="none" stroke="#43586d" stroke-width="1"/>
+<path d="M600 409.0L690 411" fill="none" stroke="#43586d" stroke-width="1"/>
+<text x="716" y="416" font-size="16" font-weight="normal" text-anchor="start" fill="#172b40">Al₂O₃ 絶縁層  0.3</text>
+<rect x="206" y="421" width="24" height="16" fill="#a5334e"/>
+<rect x="254" y="421" width="24" height="16" fill="#a5334e"/>
+<rect x="302" y="421" width="24" height="16" fill="#a5334e"/>
+<rect x="350" y="421" width="24" height="16" fill="#a5334e"/>
+<rect x="398" y="421" width="24" height="16" fill="#a5334e"/>
+<rect x="446" y="421" width="24" height="16" fill="#a5334e"/>
+<rect x="494" y="421" width="24" height="16" fill="#a5334e"/>
+<path d="M522 429.0L600 429.0" fill="none" stroke="#43586d" stroke-width="1"/>
+<path d="M600 429.0L690 443" fill="none" stroke="#43586d" stroke-width="1"/>
+<text x="716" y="448" font-size="16" font-weight="normal" text-anchor="start" fill="#172b40">Ti ヒーター  0.2</text>
+<path d="M202 447L202 478" fill="none" stroke="#43586d" stroke-width="1"/>
+<path d="M522 447L522 478" fill="none" stroke="#43586d" stroke-width="1"/>
+<path d="M202 464L522 464" fill="none" stroke="#43586d" stroke-width="1"/>
+<text x="362" y="489" font-size="16" font-weight="normal" text-anchor="middle" fill="#172b40">放出面 4.0 × 4.0</text>
+<text x="32" y="518" font-size="14" font-weight="normal" text-anchor="start" fill="#43586d">格子線は紙面に垂直。支持柱、端子、遮塵カバーまたはガラス外囲器を省略。</text>
+</svg>

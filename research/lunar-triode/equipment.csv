@@ -1,0 +1,10 @@
+item,count_or_m_or_m2,g_per_unit,mass_kg
+open_tubes,475,4.529966826,2.151734242
+resistors,2556,0.08,0.20448
+small_caps,1798,0.15,0.2697
+ring_caps_incl_edges,9,85.57306622,0.770157596
+sockets_and_straps,475,3,1.425
+Al_signal_D0.30,179.2568421,0.1908517537,0.03421148268
+Al_panel_1.5mm,3.6,4050,14.58
+feed_bus_insulators_allowance,1,3000,3
+sunshade_frame_cover_allowance,1,4000,4
