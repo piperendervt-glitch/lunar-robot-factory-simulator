@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 407">
+<title>走行中の基地電力　｜　同じ 390 K で比較</title>
+<rect width="100%" height="100%" fill="#fff"/>
+<g font-family="Yu Gothic,Meiryo,sans-serif">
+<text x="34" y="44" fill="#142C43" text-anchor="start" font-weight="700" font-size="24">走行中の基地電力　｜　同じ 390 K で比較</text>
+<text x="36" y="110" fill="#142C43" text-anchor="start" font-weight="700" font-size="18">標準版</text>
+<rect x="237" y="88" width="650" height="30" fill="#F1F5F6"/>
+<rect x="237" y="88" width="650.0" height="30" fill="#142C43"/>
+<text x="1032" y="110" fill="#142C43" text-anchor="end" font-weight="700" font-size="20">3,055.7 W</text>
+<text x="36" y="175" fill="#142C43" text-anchor="start" font-weight="700" font-size="18">A　単面 CaO</text>
+<rect x="237" y="153" width="650" height="30" fill="#F1F5F6"/>
+<rect x="237" y="153" width="208.93337249566494" height="30" fill="#087A71"/>
+<text x="1032" y="175" fill="#142C43" text-anchor="end" font-weight="700" font-size="20">982.2 W</text>
+<text x="36" y="240" fill="#142C43" text-anchor="start" font-weight="700" font-size="18">B　両面 CaO</text>
+<rect x="237" y="218" width="650" height="30" fill="#F1F5F6"/>
+<rect x="237" y="218" width="45.3973026372728" height="30" fill="#087A71"/>
+<text x="1032" y="240" fill="#142C43" text-anchor="end" font-weight="700" font-size="20">213.4 W</text>
+<text x="36" y="305" fill="#142C43" text-anchor="start" font-weight="700" font-size="18">C　両面 Ba 添加</text>
+<rect x="237" y="283" width="650" height="30" fill="#F1F5F6"/>
+<rect x="237" y="283" width="20.25803006165931" height="30" fill="#087A71"/>
+<text x="1032" y="305" fill="#142C43" text-anchor="end" font-weight="700" font-size="20">95.2 W</text>
+<text x="36" y="367" fill="#142C43" text-anchor="start" font-weight="400" font-size="16">ヒーター、信号回路、過渡用の枠、変換損失を含む。全管予熱と外部機器は別。</text>
+</g></svg>

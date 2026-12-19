@@ -1,0 +1,14 @@
+group,INV,NOR2,tubes
+adder,2,8,18
+buffer,26,0,26
+clock,24,0,24
+ff_A,0,32,64
+ff_C,0,8,16
+ff_O,0,32,64
+ff_P,0,48,96
+ff_T,0,16,32
+output,4,0,4
+phase,1,4,9
+reset,21,17,55
+rom,5,16,37
+select,12,38,88

@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 525">
+<title>共通陰極の断面　｜　B・C の双三極管</title>
+<rect width="100%" height="100%" fill="#fff"/>
+<g font-family="Yu Gothic,Meiryo,sans-serif">
+<text x="34" y="44" fill="#142C43" text-anchor="start" font-weight="700" font-size="24">共通陰極の断面　｜　B・C の双三極管</text>
+<rect x="233" y="106" width="24" height="286" fill="#142C43"/>
+<text x="245" y="93" fill="#142C43" text-anchor="middle" font-weight="400" font-size="17">左の陽極</text>
+<rect x="823" y="106" width="24" height="286" fill="#142C43"/>
+<text x="835" y="93" fill="#142C43" text-anchor="middle" font-weight="400" font-size="17">右の陽極</text>
+<rect x="426" y="130" width="14" height="14" fill="#087A71"/>
+<rect x="426" y="206" width="14" height="14" fill="#087A71"/>
+<rect x="426" y="282" width="14" height="14" fill="#087A71"/>
+<rect x="426" y="358" width="14" height="14" fill="#087A71"/>
+<text x="433" y="107" fill="#087A71" text-anchor="middle" font-weight="400" font-size="17">格子</text>
+<rect x="640" y="130" width="14" height="14" fill="#087A71"/>
+<rect x="640" y="206" width="14" height="14" fill="#087A71"/>
+<rect x="640" y="282" width="14" height="14" fill="#087A71"/>
+<rect x="640" y="358" width="14" height="14" fill="#087A71"/>
+<text x="647" y="107" fill="#087A71" text-anchor="middle" font-weight="400" font-size="17">格子</text>
+<rect x="476" y="159" width="16" height="182" fill="#D7872F"/>
+<rect x="492" y="159" width="16" height="182" fill="#142C43"/>
+<rect x="508" y="159" width="24" height="182" fill="#DFE9EE"/>
+<rect x="532" y="159" width="16" height="182" fill="#A93E26"/>
+<rect x="548" y="159" width="24" height="182" fill="#DFE9EE"/>
+<rect x="572" y="159" width="16" height="182" fill="#142C43"/>
+<rect x="588" y="159" width="16" height="182" fill="#D7872F"/>
+<rect x="476" y="131" width="128" height="10" fill="#768799"/>
+<rect x="476" y="103" width="128" height="10" fill="#768799"/>
+<rect x="476" y="359" width="128" height="10" fill="#768799"/>
+<rect x="476" y="387" width="128" height="10" fill="#768799"/>
+<polyline points="476.00,175.00 279.00,175.00" fill="none" stroke="#A93E26" stroke-width="2" stroke-dasharray="none"/>
+<polyline points="289.00,170.00 279.00,175.00 289.00,180.00" fill="none" stroke="#A93E26" stroke-width="2" stroke-dasharray="none"/>
+<polyline points="476.00,251.00 279.00,251.00" fill="none" stroke="#A93E26" stroke-width="2" stroke-dasharray="none"/>
+<polyline points="289.00,246.00 279.00,251.00 289.00,256.00" fill="none" stroke="#A93E26" stroke-width="2" stroke-dasharray="none"/>
+<polyline points="476.00,327.00 279.00,327.00" fill="none" stroke="#A93E26" stroke-width="2" stroke-dasharray="none"/>
+<polyline points="289.00,322.00 279.00,327.00 289.00,332.00" fill="none" stroke="#A93E26" stroke-width="2" stroke-dasharray="none"/>
+<polyline points="604.00,175.00 801.00,175.00" fill="none" stroke="#A93E26" stroke-width="2" stroke-dasharray="none"/>
+<polyline points="791.00,170.00 801.00,175.00 791.00,180.00" fill="none" stroke="#A93E26" stroke-width="2" stroke-dasharray="none"/>
+<polyline points="604.00,251.00 801.00,251.00" fill="none" stroke="#A93E26" stroke-width="2" stroke-dasharray="none"/>
+<polyline points="791.00,246.00 801.00,251.00 791.00,256.00" fill="none" stroke="#A93E26" stroke-width="2" stroke-dasharray="none"/>
+<polyline points="604.00,327.00 801.00,327.00" fill="none" stroke="#A93E26" stroke-width="2" stroke-dasharray="none"/>
+<polyline points="791.00,322.00 801.00,327.00 791.00,332.00" fill="none" stroke="#A93E26" stroke-width="2" stroke-dasharray="none"/>
+<text x="540" y="87" fill="#142C43" text-anchor="middle" font-weight="400" font-size="16">Fe 遮熱板</text>
+<text x="38" y="218" fill="#142C43" text-anchor="start" font-weight="400" font-size="17">放出面は外向き</text>
+<text x="38" y="248" fill="#142C43" text-anchor="start" font-weight="400" font-size="17">電流を別々に制御</text>
+<text x="891" y="218" fill="#A93E26" text-anchor="start" font-weight="400" font-size="17">中央は発熱線</text>
+<text x="891" y="248" fill="#142C43" text-anchor="start" font-weight="400" font-size="17">白青は絶縁層</text>
+<text x="891" y="278" fill="#142C43" text-anchor="start" font-weight="400" font-size="17">黄は放出層</text>
+<text x="350" y="430" fill="#142C43" text-anchor="middle" font-weight="400" font-size="17">2.50 mm</text>
+<text x="453" y="430" fill="#087A71" text-anchor="middle" font-weight="400" font-size="17">0.55</text>
+<text x="540" y="430" fill="#A93E26" text-anchor="middle" font-weight="400" font-size="17">1.60</text>
+<text x="627" y="430" fill="#087A71" text-anchor="middle" font-weight="400" font-size="17">0.55</text>
+<text x="730" y="430" fill="#142C43" text-anchor="middle" font-weight="400" font-size="17">2.50 mm</text>
+<text x="38" y="482" fill="#142C43" text-anchor="start" font-weight="400" font-size="16">模式図。赤矢印は電子の進む方向。支持帯と共通電位に結ぶ Ti 板の端の接続は省略。</text>
+</g></svg>
