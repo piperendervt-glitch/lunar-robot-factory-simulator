@@ -15,13 +15,15 @@ export function ground(x,y,w){
 // per metre of height change. Negative coordinates use the same grid.
 export const SCALE=10
 const STRIDE=1024,key=(i,j)=>i+STRIDE*j
-export const terrainState=()=>({rev:0,dz:{},pressure:{},spent:[]})
-export function* terrainNodes(w){
- for(const [index,dz] of Object.entries(w.terrain?.dz??{})){
+export const terrainState=()=>({rev:0,trackRev:0,dz:{},pressure:{},spent:[]})
+function* nodes(field){
+ for(const [index,value] of Object.entries(field??{})){
   const j=Math.round(index/STRIDE)
-  yield [(index-j*STRIDE)/SCALE,j/SCALE,dz]
+  yield [(index-j*STRIDE)/SCALE,j/SCALE,value]
  }
 }
+export const terrainNodes=w=>nodes(w.terrain?.dz)
+export const pressureNodes=w=>nodes(w.terrain?.pressure)
 function sample(field,x,y){
  if(!field)return 0
  x*=SCALE;y*=SCALE
@@ -34,7 +36,10 @@ export const stiffness=(x,y,w,b,D)=>reloadFactor(sample(w?.terrain?.pressure,x,y
 function move(t,k,dz){
  if(!dz)return
  t.dz[k]=(t.dz[k]||0)+dz
- delete t.pressure[k] // loose fill or newly exposed soil
+ if(k in t.pressure){
+  delete t.pressure[k] // loose fill or newly exposed soil
+  t.trackRev=(t.trackRev||0)+1
+ }
 }
 // Contact coordinates match the six hubs in the renderer. Peak pressure
 // saturates for repeated passes under the same load, independent of speed.
@@ -44,7 +49,10 @@ export function tread(w,r,W,length,width){
  const edge=(width-1/SCALE)/2
  for(const x of [-.418,0,.418])for(const y of [-.457-edge,-.457+edge,.457-edge,.457+edge]){
   const i=Math.round((r.x+x*hx-y*hy)*SCALE),j=Math.round((r.y+x*hy+y*hx)*SCALE),k=key(i,j)
-  map[k]=Math.max(map[k]||0,pressure)
+  if((map[k]||0)<pressure){
+   map[k]=pressure
+   w.terrain.trackRev=(w.terrain.trackRev||0)+1
+  }
  }
 }
 // Distribute successive scoops over a surveyed patch with a smooth rim.
@@ -85,14 +93,15 @@ export function depthNeeded(w,g){
 // Move only material actually swept by the blade. Use equal grid areas
 // and fill the lowest nodes of the forward wedge first, retaining all spoil.
 export function push(w,g,blade){
- if(!g.cut)return
+ if(!g.cut)return 0
  const t=w.terrain
  let spoil=0
  for(let i=g.left;i<g.left+g.span;i++){
   const dz=ground(i/SCALE,g.row/SCALE,w)-g.edge
   if(dz>0){move(t,key(i,g.row),-dz);spoil+=dz}
  }
- if(!spoil)return
+ if(!spoil)return 0
+ const kg=spoil*SOIL.rho/SCALE**2
  const front=[]
  for(let i=g.left;i<g.left+g.span;i++)for(let j=g.row+1;j<=g.row+blade.w*SCALE;j++){
   front.push({k:key(i,j),z:ground(i/SCALE,j/SCALE,w)})
@@ -107,4 +116,5 @@ export function push(w,g,blade){
  level+=spoil/n
  for(let i=0;i<n;i++)move(t,front[i].k,level-front[i].z)
  t.rev++
+ return kg
 }

@@ -1,6 +1,8 @@
 // Hand-calculated reference values for the world layer. Each expected number is derived in the comment.
 import assert from 'node:assert/strict'
 import * as P from '../src/physics.mjs'
+import {HATCH_AREA,hatchView,hatchBeam,noseDepth} from '../src/hatch.mjs'
+import {coverage,envelope,plumeSeconds} from '../src/deposition.mjs'
 let n=0
 const close=(got,want,tol,title)=>{assert.ok(Math.abs(got-want)<=tol,title+': got '+got+', want '+want+' ± '+tol);console.log('PASS '+(++n)+'  '+title+'  ('+(+got.toPrecision(5))+')')}
 const deg=Math.PI/180
@@ -18,9 +20,30 @@ close(P.equilibrium(.88*1361),386.1,.3,'subsolar equilibrium temperature')
 // A 14.77 day night from 240 K: (240^-3 + 3*0.95*sigma*t/C)^(-1/3) with t=1.2757e6 s gives ~97 K before the 2 W/m² floor.
 let T=240,dark={vis:0,z:-1};for(let t=0;t<P.MOON.synodic/2;t+=20)T=P.heat(T,dark,20)
 close(T,100,6,'pre-dawn surface temperature')
-// Radiator. Night: 0.9*sigma*330^4 = 605.2 W/m², minus 0.73 from 100 K ground. Noon: 605.2-136.1-161.5 = 307.6.
-close(P.radiator(100,dark),604.5,.5,'radiator at night')
-close(P.radiator(386.1,{vis:1,z:1}),307.3,1.5,'radiator at noon')
+// One-sided liners. For the two doors, each interval of length L swept
+// through angle a on n facets contributes 4 L r n sin(a/2n), r=1.449.
+// (L,a,n) = (2.60, π-.628,23), (.42,1.91,18), (1.17,π,29).
+close(HATCH_AREA,18.9300+2.3237+10.6469,.001,'radiating liner area, m²')
+// Mouth areas 4 L r sin(a/2) = 14.3328, 1.9872, 6.7813 m².
+// Normals at -cos(a/2 - 225°) = .89093, .98565, .70711 give
+// 19.5233 m² vertical projection, so ground sees (23.1013-19.5233)/2.
+close(hatchView().ground,1.789,.001,'equivalent area facing ground, m²')
+close(hatchView().sky,21.3123,.001,'equivalent area facing space, m²')
+// Deck normal z=.8 reduces the vertical projection to 15.6186 m².
+close(hatchView(.8).ground,3.7413,.001,'inclined doors see more warm ground')
+// Ogive at the split: x=0 on the 1.48 m barrel and x=2.76 at zero radius.
+close(noseDepth(1.48),0,1e-7,'nose shadow boundary at the rim')
+close(noseDepth(0),2.76,1e-9,'nose shadow boundary at the apex')
+// Night: .9 σ 330^4 × 23.1013 = 13981.25 W emitted, minus
+// .9 × .95 σ 100^4 × 1.789 = 8.67 W from the cold ground.
+close(P.radiator(100,dark),13972.6,.5,'door radiator at night, W')
+// At zenith the opening projects to 19.5233 m². Allow for midpoint
+// integration along the curved lip (one sample per drawn facet).
+close(hatchBeam(0,0,1).lit,19.5233,.14,'beam through both open lips, m²')
+// Noon: subtract ground IR (1.789 × .855 σ 386.1^4 = 1927.4 W),
+// reflected light (1.789 × .012 × 1361 = 29.2 W), and direct solar
+// heating (19.5233 × 136.1 = 2657.1 W), giving 9367.5 W.
+close(P.radiator(386.1,{vis:1,z:1}),9367.5,20,'door radiator at noon, W')
 close(P.panel({vis:1})*6,2.45,.005,'6 m² tracking array, kW')
 // Wheel. 380 kg on six 0.32 m × 0.144 m wheels: W=102.9 N, z=(3W/(2*119480*sqrt(.32)))^(2/3)=17.4 mm,
 // L=sqrt(D z)=74.5 mm, Hmax=b L c + W tan35=73.9 N, Rc=119480 z²/2=18.0 N.
@@ -91,4 +114,12 @@ close(P.overhang(pads,1.2,0).d,.2,1e-9,'over east edge')
 close(P.overhang(pads,-1.5,0).d,.5,1e-9,'over west edge')
 close(P.overhang(pads,.5,-1.1).d,.1,1e-9,'over south edge')
 assert.equal(P.overhang(pads,0,0),null)
+// At v = 1.624 m/s, maximum height at launch is v²/(2g) = 0.812 m.
+// With a 45° launch the level range is v²/g = 1.624 m.
+close(envelope(1.624,0),.812,1e-12,'vertical dust reach')
+close(envelope(1.624,1.624),0,1e-12,'edge of the ballistic footprint')
+// Independent grains cover 1-exp(-tau). Two half-covering doses leave 1/4 clear.
+close(coverage(2*Math.log(2)),.75,1e-12,'overlapping grain coverage')
+// Engine dust reaches full rate at t = 3 s, then cuts off at t = 3.85 s.
+close(plumeSeconds(9)-plumeSeconds(3),.85,1e-12,'terminal plume exposure')
 console.log(n+' physics checks complete')

@@ -1,6 +1,9 @@
 import {box as B,cyl as C,group,tilt,rod as R,along,lathe,add,mul,mix} from './mesh.mjs'
 import {ground,FOOT,LEGS} from './sim.mjs'
 import {RAIL} from './physics.mjs'
+import {RADIUS,LINER,HINGE,PANELS,facets,NOSE_BASE,NOSE_LENGTH,noseRadius} from './hatch.mjs'
+import {supplySite} from './deposition.mjs'
+export {supplySite}
 const W='e4e7e9',P='a3acb8',S='586574',D='242d38',K='111922',A='ffa128',O='de511b',Y='ffd779',U='74faff',F='377c94',G='4de3af',Z='b77943'
 const both=[-1,1],pi=Math.PI
 const X=(x,y,z,r,d,c,n=40)=>R([x-d/2,y,z],[x+d/2,y,z],r,c,n)
@@ -128,7 +131,6 @@ export function shiplet(){
   B(0,.473,.75,.075,.016,.045,U)
  })
 }
-export const supplySite=[-5.7,4.65]
 export function shipletLeg(i=0){
  // Each rigid leg is fitted to its own touchdown height. Its local +Z axis
  // points along the folded strut before the hinge turns 2.41 radians.
@@ -304,18 +306,27 @@ function barrel(profile,c,a,w,n){
  along([0,0,0],[1,0,0],()=>lathe(profile,c,n,-pi/2-a,-w))
 }
 function skin(x0,x1,r,a,w,c){
- barrel([[x0,r-.031],[x0,r],[x1,r],[x1,r-.031],[x0,r-.031]],c,a,w,Math.ceil(Math.abs(w)*9))
+ barrel([[x0,r-.031],[x0,r],[x1,r],[x1,r-.031],[x0,r-.031]],c,a,w,facets(w))
 }
 export function hatch(s){
  // Notch at the forward trunnions. The lower shell stays on the keel.
- const edge=pi-.628
- for(let [lo,hi,angle] of [[-3.33,-2.14,edge],[-2.14,-1.72,1.91],[-1.72,-.31,edge],[-.31,.86,pi]]){
-  skin(lo,hi,1.48,0,s*angle,'f3f1e8')
+ for(let [lo,hi,angle] of PANELS){
+  // White, one-sided radiator skin. The two transverse headers feed
+  // parallel tubes brazed to the panel, with trunks along the hinge.
+  const n=facets(angle)
+  barrel([[lo,LINER],[lo,RADIUS],[hi,RADIUS],[hi,LINER]],'f3f1e8',0,s*angle,n)
+  barrel([[hi,LINER],[lo,LINER]],W,0,s*angle,n)
+  for(let x of [lo+.045,hi-.045])skin(x-.027,x+.027,LINER,0,s*angle,S)
+  for(let j=1;j<n;j+=3){
+   const a=s*j*angle/n,r=LINER-.016
+   X((lo+hi)/2,r*Math.sin(a),r*Math.cos(a),.017,hi-lo-.09,Z,8)
+  }
   skin(lo,lo+.044,1.486,0,s*angle,S)
   skin(lo+.046,lo+.068,1.489,0,s*angle,'edb84d')
   skin(lo+.071,hi-.008,1.485,s*1.764,s*.062,O)
   for(let a of [.567,1.282])skin(lo,hi,1.482,s*a,s*.008,P)
  }
+ for(let a of [.024,.063])X(-1.235,s*LINER*Math.sin(a),LINER*Math.cos(a)-.022,.022,4.18,S,8)
  for(let x of [-2.86,-1.45,.31]){
   tilt([x,0,0],-s*1.38,()=>{
    B(0,0,1.48,.382,.203,.019,S,.021)
@@ -323,7 +334,7 @@ export function hatch(s){
    for(let j=-2;j<=2;j++)B(j*.063,0,1.501,.012,.169,.012,P)
   })
  }
- for(let x of [-3.15,-1.66,.71])X(x,s*.044,1.473,.049,.237,S,10)
+ for(let x of [HINGE.aft,-1.66,HINGE.fore])X(x,s*HINGE.y,HINGE.z,.049,.237,S,10)
 }
 export function frame(h=1){
  const z=-h/2
@@ -407,33 +418,34 @@ export function arm(a,b,col=O,L=1.2,span=.413){
   R(at(p,v,1.21*k),at(p,v,1.43*k),1.22*k,gold,10)
   R(at(p,v,1.43*k),at(p,v,1.57*k),.69*k,col,8)
  }
+ const shaft=(p,q,r,c,n)=>R(p,q,r,c,n,axis)
  function boom(p,q,side){
-  R(p,q,r,cloth,10)
+  shaft(p,q,r,cloth,10)
   for(let f of [.16,.84]){
-   R(mix(p,q,f-.047),mix(p,q,f+.047),1.085*r,gold,10)
-   R(mix(p,q,f-.018),mix(p,q,f+.018),1.15*r,D,10)
+   shaft(mix(p,q,f-.047),mix(p,q,f+.047),1.085*r,gold,10)
+   shaft(mix(p,q,f-.018),mix(p,q,f+.018),1.15*r,D,10)
   }
   const cable=mul(axis,side*r*1.04)
-  R(add(cable,mix(p,q,.11)),add(cable,mix(p,q,.89)),.17*r,S,6)
+  shaft(add(cable,mix(p,q,.11)),add(cable,mix(p,q,.89)),.17*r,S,6)
  }
  const shoulder=near(a),elbowIn=near(mid)
  boom(shoulder,elbowIn,-1);boom(elbow,wrist,1)
  // Camera, mounting collar, sunshade and recessed optics on the first boom.
  const cam=at(mix(shoulder,elbowIn,.68),axis,-1.53*r),sight=unit(add(elbowIn,mul(shoulder,-1)))
- R(at(cam,sight,-1.52*r),at(cam,sight,1.13*r),1.03*r,D,8)
- R(at(cam,sight,-1.35*r),at(cam,sight,.44*r),1.08*r,col,8)
- R(at(cam,sight,1.13*r),at(cam,sight,1.28*r),.72*r,'204968',10)
+ shaft(at(cam,sight,-1.52*r),at(cam,sight,1.13*r),1.03*r,D,8)
+ shaft(at(cam,sight,-1.35*r),at(cam,sight,.44*r),1.08*r,col,8)
+ shaft(at(cam,sight,1.13*r),at(cam,sight,1.28*r),.72*r,'204968',10)
  R(a,shoulder,1.44*r,S,10)
  joint(shoulder,mul(axis,-1))
  R(elbowIn,far(mid),1.26*r,S,10)
  joint(elbowIn,mul(axis,-1))
- R(far(mid),elbow,1.09*r,cloth,10)
- R(far(mid),mix(far(mid),elbow,.28),1.26*r,gold,10)
+ shaft(far(mid),elbow,1.09*r,cloth,10)
+ shaft(far(mid),mix(far(mid),elbow,.28),1.26*r,gold,10)
  joint(elbow,axis)
  // Wrist pitch at the boom, roll on the tool tube and yaw above the coupler.
  joint(wrist,axis,.91)
- R(wrist,far(b),r,cloth,10)
- R(mix(wrist,far(b),.32),mix(wrist,far(b),.63),1.23*r,gold,10)
+ shaft(wrist,far(b),r,cloth,10)
+ shaft(mix(wrist,far(b),.32),mix(wrist,far(b),.63),1.23*r,gold,10)
  R(far(b),b,r,S,10)
  joint(b,[0,0,1],.76)
  if(!span){bucket(b);return}
@@ -602,10 +614,10 @@ export function plant(k){
 }
 export function nose(s){
  // Tangent ogive, with a rounded cap, an inner liner and a return at the rim.
- const base=.86,length=2.76,r=1.48,rho=(length*length+r*r)/(2*r)
+ const base=NOSE_BASE,length=NOSE_LENGTH
  const stations=Array.from({length:13},(_,i)=>{
   const x=length*i/12
-  return [base+x,Math.sqrt(rho*rho-x*x)+r-rho]
+  return [base+x,noseRadius(x)]
  })
  stations[12]=[base+length-.01,.022]
  for(let i=0;i<12;i++){
@@ -615,9 +627,19 @@ export function nose(s){
  barrel([stations[12],[base+length,0]],D,0,s*pi,22)
  const liner=stations.slice(0,12).map(([x,r])=>[x,r-.03])
  barrel([[base+length-.036,0],...liner.reverse()],P,0,s*pi,22)
+ // Hoop ribs and stringers follow the same tapered liner.
+ for(let i of [0,3,6,9]){
+  const [x,r]=stations[i]
+  barrel([[x,r-.029],[x,r-.088],[x+.046,r-.088],[x+.046,r-.03]],S,0,s*pi,22)
+ }
+ for(let j of [4,8,11,14,18]){
+  const a=s*j*pi/22
+  const at=([x,r])=>[x,(r-.048)*Math.sin(a),(r-.048)*Math.cos(a)]
+  for(let i=1;i<12;i++)R(at(stations[i-1]),at(stations[i]),.022,j===11?Z:W,6)
+ }
  // Stiffened split edges run back to the longitudinal hinge.
  for(let i=1;i<stations.length;i++){
-  const edge=([x,r],k)=>[x,s*.012,k*(r-.016)]
+  const edge=([x,r],k)=>[x,s*.017,k*(r-.016)]
   for(let k of both)R(edge(stations[i-1],k),edge(stations[i],k),.016,S,5)
  }
 }

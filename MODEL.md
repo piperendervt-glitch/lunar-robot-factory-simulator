@@ -23,7 +23,7 @@ The split is the one deliberate break in consistency. Sintering a 30 kg frame ta
 | Sun | Direction from the hour angle at 0.674° N, 23.473° E (Tranquility Base). One synodic period of 29.53 days is 70.9 min of play at 1×. Play starts in the morning with the Sun 12° up, as the Apollo landings did. The disc is 0.533° wide and sets gradually behind a 1.2° horizon. | Synodic month 2,551,443 s. Solar constant 1361 W/m². | No libration, no 1.5° seasonal tilt, flat horizon mask instead of real terrain. |
 | Earth | Fixed in the sky 66.5° up in the west, 1.9° across. Its phase follows the same Sun, and earthshine uses a Lambert-sphere phase curve up to 0.16 W/m² at full Earth. | Geometric albedo 0.434, radius 6371 km, distance 384,400 km. | No libration wobble. Cloud and land pattern is procedural. |
 | Ground temperature | One slab in radiative balance: absorbs 88 % of the beam, emits with ε = 0.95, gains 2 W/m² from below. Reaches about 385 K at noon and falls to about 100 K before dawn. | Albedo 0.12. Slab heat capacity 1.9 × 10⁵ J/m²K, fitted so the pre-dawn value matches the roughly 95 to 100 K measured by LRO Diviner near the equator. | No depth profile, no slope or shadow effect on temperature. |
-| Radiators | Net rejection of a zenith-facing 330 K panel: 605 W/m² emitted, minus absorbed sunlight (α = 0.1) and infrared from the ground through a 0.15 view factor. The assembly line, AI clusters and habitats run at rejection / 420 W/m², which is 100 % at night and about 73 % at noon. | Assumed panel properties. | One shared figure for all modules. Furnace and lander loops are not derated. |
+| Radiators | The white inside faces of the two cargo doors share the heat load of assembly, computing and habitation. A level installation rejects about 9.37 kW at local noon and 13.96 kW at midnight. | Drawn geometry, 330 K, long-wave emissivity 0.9 and solar absorptance 0.1. | Isothermal inner skin. The furnace and lander have separate loops. |
 | Heaters | Each frame keeps 293 K inside 5 m² of multilayer insulation with effective emissivity 0.03, about 63 W per frame at night. | Assumed insulation. | |
 | Power | Lander fission unit 10 kWe. Added fission unit 10 kWe and 1500 kg. Two-axis tracking array 6 m² at 30 %: 2.45 kW whenever the disc is up, zero at night. Battery module 32 kWh, lander 20 kWh. Loads are only what is running. When storage is empty every load is throttled by the same fraction. | Kilopower-class mass and output. 200 Wh/kg cells. | No conversion or cable losses, no dust on arrays, no battery temperature limits. |
 | Wheel on regolith | Bekker sinkage, Janosi-Hanamoto thrust from slip, compaction resistance, weight along the grade, 500 W drive limit. A 380 kg loaded rover sinks 17 mm, needs about 15 % slip on level ground and stalls near 15° of slope. | LRV design soil: n = 1, kc = 1.4 kN/m², kφ = 820 kN/m³, c = 170 Pa, φ = 35°, K = 1.8 cm (Lunar Sourcebook, ch. 9). Rover 180 kg, six rigid wheels 0.32 m × 0.144 m. | All wheels share the load equally. No grousers, lateral slip, tipping or rover-to-rover contact. Slope is sampled at one point. |
@@ -51,13 +51,63 @@ The split is the one deliberate break in consistency. Sintering a 30 kg frame ta
 
 The scripted parts are the landing film, the last seconds of a cargo flight, the tutorial lock and the prices.
 
+## Cargo doors and thermal budget
+
+The lander brings the lined doors, manifolds, hinged plumbing, ribbed nose halves, powered slides and folding supports from Earth within the assumed 4200 kg. Its controller deploys them using the existing 10 kWe bus and 20 kWh battery. Deployment precedes the playable clock and has no separate energy debit. Assume the circulating pump and controls fit within the existing 1 kW base load. Flexible connections at the pivots and a coolant path through each serviced joint are assumed. Neither their pressure losses nor a separate mass breakdown is modeled.
+
+Opening only 90° would point the inner lips down. After the 5.57 m aft translation, two pairs of folding links carry each hinge out to |Y| = 2.65 m. A 0.21 m stub clears the guide. Each pair of 1.37 m links folds along the barrel and spans 2.384 m when deployed. At angle θ beyond 180°, the posts rise by 1.48(1 + cos θ) m for rim clearance. The mechanical stop at 225° puts the full semicircle's mouth 45° above the local deck. These are design dimensions. Once deployed the assembly follows the settled deck, including roll and pitch, with no Sun tracking.
+
+### Diffuse view factors
+
+`src/hatch.mjs` supplies both the drawing and the thermal calculation. Only the concave inner face of each door participates. The back is insulated. The liner radius r = 1.48 − 0.031 = 1.449 m. The four axial strips have (length L in m, angle a in radians, facet count N) of (1.19, π − 0.628, 23), (0.42, 1.91, 18), (1.41, π − 0.628, 23) and (1.17, π, 29). This preserves the cutouts. Including both doors the facet area is Σ 4LrN sin(a/2N) = **31.9005 m²**. The pipes and headers share that surface.
+
+Equal-temperature facets exchange no net heat with each other. Approximate each strip as a long trough, neglect end leakage and replace its curved area for diffuse exchange by the chord across the opening. Both mouths together contribute A = 4Lr sin(a/2) per strip. In deck axes the opening normal on side s = ±1 is (0, −s sin(a/2 − θ), −cos(a/2 − θ)). Rotate it into world axes. For a diffuse plane above an infinite horizontal ground, integrating the cosine over the lower hemisphere gives F_ground = (1 − n_z)/2 and F_sky = (1 + n_z)/2. The lateral contributions of opposite doors cancel. Summing mouth areas times their factors gives A_ground = 1.7890 m² and A_sky = 21.3123 m² on a level base. The remaining liner area sees the trough itself.
+
+### Direct beam and shared load
+
+Transform the unit Sun vector into deck axes. For each facet substitute its midpoint angle for a/2 in the normal and weight its width by max(0, n·Sun). Integrate the visible length along X. The second ray intersection with the liner cylinder removes lengths hidden by either lip, respecting gaps in the barrel. A forward ray can also hit the corresponding split tangent ogive. With R = 1.48 m, length l = 2.76 m and ρ = (l² + R²)/(2R), the nose extends √(ρ² − (u + ρ − R)²) metres beyond X = 0.86 m at radius u in the closed half-shell's coordinates. Subtract the intercepted lengths once. Call the remaining projected area B. This uses a central ray for the visible fraction of the solar disc. It neglects shadows of the opposite door and small fittings, secondary reflections, heat from the shade and heat storage in the liner.
+
+With ground temperature T from `heat`, horizontal irradiance I from `insolation` and disc visibility V, net rejection in watts is
+
+```text
+Q = 0.9 σ 330⁴ (A_sky + A_ground)
+    − A_ground (0.9 × 0.95 σ T⁴ + 0.1 × 0.12 I)
+    − 0.1 × 1361 V B
+```
+
+The usable capacity is max(0, Q)/1000 kW. Assume each kW drawn on this circuit becomes one kW of heat. Demand is 3.5 kW per active line, 4 kW per AI module and 6 kW per habitat. The allowed fraction is min(1, capacity/demand), or 1 at zero demand. The bus can limit delivery further. At the 12° morning start the nose blocks 3.248 of 4.250 projected m², saving 442 W. At noon and at 12° in the west it blocks none.
+
+| Level deck, first cycle | Ground | Previous panel flux and fraction at 420 W/m² | Door capacity | One line | Three AI modules |
+|---|---:|---:|---:|---:|---:|
+| Local noon | 386.16 K | 307.41 W/m², 73.19% | 9.37 kW | 100% | 78.07% |
+| Local midnight | 120.18 K | 603.70 W/m², 100% | 13.96 kW | 100% | 100% |
+
 ## Picture
 
-The image follows the same world state. The Sun is the only strong light and moves with mission time; shadows are hard because there is no air. Fill light is sunlight bounced off ground of albedo 0.13, and at night earthshine at its true ratio to sunlight (about 1 : 8400 at full Earth) plus the lander's lamps. One exposure value scales everything, as a camera would, so stars appear only when it is dark enough and grain rises at night.
+The Sun moves with mission time. Shadows are hard because there is no air. Fill light is sunlight bounced off ground of albedo 0.12, and at night earthshine at its true ratio to sunlight (about 1 : 8400 at full Earth) plus the lander's lamps. One exposure value scales everything, as a camera would, so stars appear only when it is dark enough and grain rises at night.
 
-Regolith is shaded with a Lunar-Lambert law (0.75 Lommel-Seeliger, 0.25 Lambert) and a shadow-hiding opposition surge, which is why low-Sun ground stays bright and the area around the camera's own shadow glows. Albedo and relief textures carry no baked light. Metals reflect a bright ground and a black sky. Wheel ruts are painted as wide as the wheel and as dark as the computed sinkage, dig sites become bowls in the ground mesh, and thrown dust flies drag-free parabolas.
+Regolith is shaded with a Lunar-Lambert law (0.75 Lommel-Seeliger, 0.25 Lambert) and a shadow-hiding opposition surge, which is why low-Sun ground stays bright and the area around the camera's own shadow glows. Albedo and relief textures carry no baked light. Metals reflect a bright ground and a black sky. The renderer samples saved peak pressure bilinearly on the same 10 cm nodes as excavation and grading. At 10 kPa (laden pressure rounded up), the graphic darkens by 30% and the normal uses a central difference of 18 mm nominal sinkage (rounded from 17.4 mm). The pressure mark adds no second physical depression.
 
-Not physical: tone mapping, bloom, lens falloff, the brightness of indicator lamps, and the HUD.
+Tone mapping, bloom, lens falloff, the brightness of indicator lamps and the HUD are artistic choices.
+
+### Dust history
+
+`src/deposition.mjs` integrates optical depth τ on the motion clock at 30 Hz. The visible grains are a separate illustration of the same sources with ballistic trajectories under lunar gravity. Changing frame rate, omitting the film or resuming a save leaves the integrated exposure unchanged. There is no wind or spontaneous cleaning. Old saves without this history start with the known landing exposure only.
+
+* The original four descent engines eject soil below 3 m until cutoff at 3.85 s. Integrating the film's smooth emission ramp between 1.5 and 3 s gives about 1.600 equivalent full-rate seconds by cutoff. The hull, struts and shoes are sampled in their deployed positions. For each jet the upper trajectory is H = 0.05 + slope × d − gd²/(2v²), d measured beyond the launch ring. Above H there is no exposure. Below it the weight is clamp(1 − z/H, 0, 1)/(1 + d²), with distances expressed in metres. The main ring radius, upper horizontal speed and slope are 0.24 m, 12 m/s and 0.16. For a supply descent they are 0.60 m, 9 m/s and 0.25 with emission fading to zero at 4 m. These bounds follow the particle animation. Peak optical depth per second is assumed to be 1.
+* Wheel motors disturb approximately ρ × 6 × tread width × sinkage × |slip × rim speed| × Δt kilograms of soil. Split the dose across the two trailing contact patches according to travel direction, excluding the steel bay floor. Use √2 times rim speed as the ejecta speed bound. Direct wheel contact gets a factor of 3. The rover retains forward, rear and scoop totals. Lower and trailing vertices, tyre rims and the scoop receive larger shares according to their local coordinates.
+* The bucket and blade use actual kilograms dug or displaced. The 1.5 m/s envelope rounds up the launch speed of the visible grains. Unloading splits the dose between the powered roller and the grate using the launch and arrival speeds for the mean 1.88 s flight. These mechanisms use the existing rover and plant drives. Dust is an optical proxy within the handled mass. The inventory is charged once.
+* For these sources the greatest possible height at horizontal distance d for launch speed v is H = v²/(2g) − gd²/(2v²). For a receiver at relative height h, multiply the dose by clamp((H − h)/(v²/(2g)), 0, 1)/(1 + d² + h²). The 1 m reference distance is one lattice cell. Each base component uses eight corner samples around its low surfaces, including separate garage and hopper openings. Trilinear interpolation tapers to zero one sample spacing above the top layer. The history stays on a component as it slides, falls or is recovered.
+
+The nominal coefficient 0.001 per kilogram gives τ = 0.2 for one 200 kg bin before distance and capture weights. These coefficients and the vertex profiles are uncalibrated. Overlapping patches give coverage 1 − exp(−τ). This mixes the final paint toward linear regolith RGB (0.14, 0.134, 0.126) and unit roughness, reducing metallic response and emission. There is no grain-by-grain occlusion, rebound, charging, erosion or thermal feedback.
+
+### Visibility and optional surface images
+
+`src/visibility.mjs` projects each reference assembly from 96 equal-solid-angle directions with golden-angle azimuth. For every triangle corner sample a point at barycentric weights (2/3, 1/6, 1/6) to avoid burying both ends of a whole shaft in its bearings. For each direction d use weight max(0, n·d). A depth gap along the normal of at most one image pixel counts as visible. Divide the visible weight by the possible weight separately over all directions and over d_z < 0. An empty denominator gives 1. Store two normalized bytes per vertex. Ambient and Earth light use the first channel. Ground bounce and reflected environment use the second. The Sun, its shadow map and local lamps retain their own lighting calculations.
+
+`build.mjs` bakes the six reference assemblies at 1024² for the lander and 384² for the other models. The renderer blends closed and deployed visibility during opening. Other shapes, including nonstandard frame heights, use 24 directions at 192² on first construction and reuse the result. Light mode uses the same attributes. This approximates local obstruction in fixed poses and omits changes in nearby structures or moving joints between poses.
+
+The [texture workflow](tools/texgen/README.md) exports five orthographic views per assembly with calibrated depth, shaded clay and unlit colour. The optional JPEGs use the same cameras. Each mesh carries the reference position and normal of each vertex through articulation. Depth rejection with a tolerance of 1.5 pixels along the face normal prevents a foreground part from painting the part behind it. Blend valid views with weights max(0, n·d)⁴. A closed-shell image takes priority where both lander references see the same surface. Unseen surfaces retain vertex colour. Apply dust and lighting afterward. The exporter, shape checks and game run locally.
 
 ## Traceability
 
@@ -71,7 +121,8 @@ Related research on electrical connections in robotic lattice assembly is availa
 
 - 時計は2つです。車両やアームの運動は実時間、太陽・熱・電力・工程はプレイ1秒をミッション10分として進めます。これが唯一の意図的な不整合です。
 - 太陽は静かの基地の緯度経度で29.53日周期。朝の高度12°から始まり、1×で約71分が月の1日です。夜は約14.8日続き、太陽光パネルは発電しません。
-- 地表は放射平衡で正午約385 K、夜明け前約100 K。放熱器は正午に能力が約73 %へ下がります。
+- 地表は正午約386 K、夜明け前約100 K。左右の貨物扉の内側31.90 m²を放熱に使います。水平な基地の放熱能力は正午約9.37 kW、真夜中約13.96 kWです。組立1組なら正午も全出力、計12 kWの計算機なら正午は約78 %までです。電力不足による制限は別に掛かります。朝の高度12°では機首が直射の投影面積の約76 %を遮ります。
+- 噴射、車輪の滑り、掘削、整地、荷下ろしによる付着量を機体や部品ごとに保存します。付着量は自然に減りません。遮蔽は周囲光と地球照、下半球の可視率は地面の照り返しに使い、太陽の影はその時刻に描きます。正投影画像の作成・検査・取り込みは [tools/texgen の手順](tools/texgen/README.md) にまとめています。
 - 回収車は Bekker の沈下、スリップによる駆動力、転がり抵抗、勾配で運動します。積載時は約17 mm 沈み、約15°で登れなくなります。
 - 継手の曲げモーメント定格 3.6 kN·m、ふるい分けの歩留まり50 %、各種効率、価格は仮定です。上の表に出典と限界を記しています。
 - 焼結した足板の底はフレーム上面から指定高さだけ下にあります。地面に届かない足は支えません。建設パネルの隙間は沈下後の底面標高から直下の地表高を引いた値で、負の値は沈み込みです。高さは 0.30〜1.50 m を 1 cm 刻みで指定します。
@@ -84,7 +135,7 @@ Related research on electrical connections in robotic lattice assembly is availa
 ## Motion that is shown the way it happens
 
 - The nine-second landing film keeps the vehicle horizontal. Four downward-facing engines brake the descent. The axial vacuum bell stays cold. The struts swing away from the hull and the shoes deploy before touchdown at 3.85 s. Both the drawing and the solver put the forward shoes at x = −1.93 m to clear the hopper and bay. The simulation takes over after deployment.
-- Both halves of the ogive and cargo shell open on a dorsal hinge and travel aft on a lifting rail. The rover rides inside its bay on a lateral slide. The hopper moves out from under the furnace. Once clear, the bay lowers, the bridge and starter frame settle onto their guides and the two loaded carriages roll to their cradles. The furnace has two sliding side beams and an open top.
+- Both halves of the ogive and cargo shell open on dorsal hinges and travel aft on a lifting rail. Folding supports separate the hinge axes and the doors rotate farther to expose the lined faces to space. The rover rides inside its bay on a lateral slide. The hopper moves out from under the furnace. Once clear, the bay lowers, the bridge and starter frame settle onto their guides and the two loaded carriages roll to their cradles. The furnace has two sliding side beams and an open top.
 - A fixed-size part is revealed at the sintering plane. The next print waits on the bed while the other carriage returns. The flanged wheels follow the deck, traverser and frame rails, turning at the crossings. The shoulder and wrist bearings move two rigid 1.2 m links. The spreader grips both frame rails or seats on a module. Pickup takes 4 s, placement 4 s and release 1.5 s.
 - The first rover and newly built rovers leave through the same opening. Individual shutter slats turn onto a guide under the roof. Six grouser wheels rotate with rim travel. The chassis follows a plane fitted to the six contact patches. The rocker and bogie pivots have fixed relative angles. The wheel force model still samples one slope and omits the grousers.
 - The scoop uses two rigid 0.4 m links. At the dock a powered roller throws material from the bin to the grate along lunar gravity arcs. This is a visual illustration of transfer. The game credits the deposit immediately.

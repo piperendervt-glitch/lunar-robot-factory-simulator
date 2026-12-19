@@ -2,11 +2,40 @@ import assert from 'node:assert/strict'
 import {readFileSync as read} from 'node:fs'
 import {init,step,quote,route,balance,loads,cell,shoes,request,remove,order,target,survey,DT,WARP,ground,specs,frameMass,ROVER,PLANT} from '../src/sim.mjs'
 import * as P from '../src/physics.mjs'
+import {HATCH_AREA,HINGE,LINER,hatchBeam} from '../src/hatch.mjs'
+import {model} from '../src/assemblies.mjs'
+import {Box3,Triangle,Vector3,PlaneGeometry,Mesh,Group,ShaderLib} from 'three'
+import {applyVisibility,bakeVisibility} from '../src/visibility.mjs'
+import {indirectShader} from '../src/surface.mjs'
 import {foundation,grade,salvage,retreat,deckTilt,compaction,terrainNodes} from '../src/sim.mjs'
+import {pressureNodes,excavate} from '../src/terrain.mjs'
+import {stain} from '../src/deposition.mjs'
 import {compare} from '../validation/compare.mjs'
 await import('./physics.mjs')
+await import('./projection.mjs')
 let n=0
 const ok=(condition,title)=>{assert.ok(condition,title);console.log('PASS '+(++n)+'  '+title)}
+{
+ // A vertical plate sees unobstructed sky but very little ground just above
+ // the centre of a large horizontal baffle. Remove the baffle for a control.
+ const probe=new Mesh(new PlaneGeometry(.05,.05).toNonIndexed()),root=new Group()
+ probe.rotation.x=Math.PI/2
+ probe.position.z=.06
+ root.add(probe)
+ const clear=bakeVisibility(root,128)
+ const baffle=new Mesh(new PlaneGeometry(2,2).toNonIndexed())
+ root.add(baffle)
+ const covered=bakeVisibility(root,128)
+ assert.deepEqual(bakeVisibility(root,128),covered)
+ applyVisibility([probe,baffle],covered)
+ const a=probe.geometry.attributes.visibility
+ ok(clear.every(v=>v===255)&&a.count===6&&a.getY(0)<.16&&a.getX(0)>.35&&a.getX(0)<.7,
+    'fixed angular samples distinguish ambient and lower-hemisphere visibility')
+ const shader=indirectShader(ShaderLib.standard.fragmentShader)
+ ok(shader.includes('access.x * getAmbientLightIrradiance')&&shader.includes('access.y * getHemisphereLightIrradiance')&&
+    shader.includes('UNROLLED_LOOP_INDEX == 1')&&shader.includes('radiance*=access.y')&&!shader.includes('reflectedLight.directDiffuse *='),
+    'only indirect illumination and the second directional light (Earth) receive the bake')
+}
 function run(w,s){for(let i=0;i<Math.round(s/DT);i++)step(w)}
 function until(w,test,max=900){let i=0;while(!test()){step(w);assert.ok(++i<max/DT,'timeout')}return i*DT}
 function build(w,a,d=0,h=1,k=''){
@@ -106,10 +135,58 @@ let d=init();d.feed=5000;d.free=true;d.cores=9
 let e=build(d,0,3);build(d,e,0,1,'solar')
 let gain=d.gen-PLANT.firm;ok(Math.abs(gain-6*.3*1.361)<.01,'6 m2 array gives 2.45 kW in full Sun')
 const noon=-P.START_HOUR/(2*Math.PI)*P.MOON.synodic/WARP
-run(d,noon-d.t+60);let hot=d.temp,derate=d.cool
-ok(hot>370&&hot<387&&derate<.8&&derate>.65,'noon ground near 380 K cuts radiator capacity to about 73 %')
-run(d,P.MOON.synodic/WARP/2);ok(d.gen===PLANT.firm&&d.temp<130&&d.cool===1&&d.sun.vis===0,'lunar night: no solar power, cold ground, full radiator capacity')
+run(d,noon-d.t+60);let hot=d.temp
+ok(hot>370&&hot<387&&d.rejection>9.3&&d.rejection<9.45&&d.cool===1,
+   'hot ground near noon leaves about 9.37 kW, with no throttling at zero load')
+{
+ const dawn=P.sky(0),mid=P.sky(0,0),dusk={...dawn,x:-dawn.x}
+ const q=(s,shade=true)=>P.radiator(hot,s,330,{},shade)
+ const {lit,shadow}=hatchBeam(dawn.x,dawn.y,dawn.z)
+ ok(shadow/lit>.74&&shadow/lit<.79&&q(dawn)-q(dawn,false)>400&&q(dusk)===q(dusk,false),
+    'the ogive intercepts about 76% of the 12° morning beam and none from the west')
+ ok(q(mid)===q(mid,false)&&q(mid)<q(dawn)-2000,
+    'solar altitude changes available rejection at the same ground temperature')
+ ok(P.radiator(hot,mid,330,{roll:.3})<q(mid),
+    'the cooling calculation follows the deck attitude')
+ // Apply the same weather to the three powered AI units and their reactor.
+ const busy=structuredClone(y)
+ busy.t=d.t;busy.temp=hot;step(busy)
+ ok(busy.cool>.77&&busy.cool<.79&&Math.abs(12*busy.cool-busy.rejection)<1e-9&&busy.grid===1,
+    'a 12 kW loop shares its finite heat rejection even with ample electricity')
+ resume(busy,1)
+ busy.t=noon+P.MOON.synodic/WARP/2;busy.temp=120;step(busy)
+ ok(busy.cool===1&&busy.rejection>13.9,'the same three compute loads can run at full power at night')
+}
+run(d,P.MOON.synodic/WARP/2);ok(d.gen===PLANT.firm&&d.temp<130&&d.cool===1&&d.sun.vis===0&&d.rejection>13.9&&d.rejection<14,'lunar night: no solar power, cold ground, full radiator capacity')
 ok(d.draw>PLANT.base+.1,'survival heaters draw power in the cold')
+{
+ // Check the triangles actually shipped to the renderer. Count only inward
+ // liner faces, excluding end caps, backing, pipework and the nose.
+ const ship=model('lander-open'),face=new Triangle(),normal=new Vector3()
+ let area=0,clear=true,connected=true
+ for(const [side,sign] of [['port',1],['starboard',-1]]){
+  const door=ship.getObjectByName('hatch-'+side),p=door.geometry.attributes.position
+  for(let i=0;i<p.count;i+=3){
+   face.setFromAttributeAndIndices(p,i,i+1,i+2)
+   if(![face.a,face.b,face.c].every(v=>Math.abs(Math.hypot(v.y,v.z)-LINER)<1e-6))continue
+   face.getNormal(normal)
+   if(normal.y*face.a.y+normal.z*face.a.z<0)area+=face.getArea()
+  }
+  for(let i=0;i<=100;i++){
+   ship.deploy(4+i/20,0);ship.updateMatrixWorld(true)
+   const box=new Box3().setFromObject(door,true)
+   clear&&=(sign>0?box.min.y:-box.max.y)>-1e-6
+   if(i>=65)clear&&=box.min.z>3.4
+   for(const end of ['aft','fore']){
+    const pin=door.localToWorld(new Vector3(HINGE[end],sign*HINGE.y,HINGE.z))
+    const seat=ship.getObjectByName('hinge-'+side+'-'+end).getWorldPosition(new Vector3())
+    connected&&=Math.hypot(pin.x-seat.x,pin.y-seat.y)<1e-6&&Math.abs(pin.z-seat.z)<.049
+   }
+  }
+ }
+ ok(Math.abs(area-HATCH_AREA)<1e-5,'radiating area matches the two rendered inner skins')
+ ok(clear&&connected,'hinges stay seated as the moving doors clear each other and swing above the hull')
+}
 ok([-.06,0,.06].every(x=>shoes(x,.074,.25)>0)&&shoes(0,.26,.25)===0,'contact spacing vs unpowered joint')
 let z=init();for(let i=0;i<60;i++)survey(z)
 ok(z.sites.length>20&&z.sites.every(a=>z.sites.every(b=>a===b||Math.hypot(a.x-b.x,a.y-b.y)>=1.7)),'surveyed dig sites keep their spacing')
@@ -171,11 +248,13 @@ function incline(){
  until(w,()=>w.jobs[0].stuck,60)
  ok(w.jobs[0].v===0&&w.cells.length===2,'excessive grade halts the carriage')
  const l=incline(),c=frame(l,0,-1,.3,'coil')
+ c.plantDust=Array(8).fill(.125)
  run(l,1)
  ok(c.slide.y<-.05&&c.slide.vy<0&&!l.tip,'unsecured machinery accelerates down the deck')
  resume(l,5)
  ok(!c.k&&l.debris[0].k==='coil'&&l.debris[0].landed&&l.debris[0].y<-1.5,
     'a sliding module loses its connection and lands downhill')
+ ok(!c.plantDust&&l.debris[0].plantDust.every(v=>v===.125),'dust stays on a sliding, then fallen module')
 }
 {
  const t=init();t.free=true;t.feed=500;t.cores=20
@@ -234,6 +313,12 @@ function incline(){
  const penetration=100/P.footing(.085)
  ok(ratio>1&&ratio<1.04&&penetration/ratio<penetration&&compaction(-1,-4.5,trail)===1,
     'wheel pressure stiffens the track under a foot, leaving the centreline loose')
+ const tracks=Array.from(pressureNodes(trail)),[x,y]=tracks[0],rev=trail.terrain.trackRev
+ assert.deepEqual(Array.from(pressureNodes(JSON.parse(JSON.stringify(trail)))),tracks)
+ excavate(trail,{x,y},.1,.08)
+ ok(tracks.every(([a,b,p])=>trail.terrain.pressure[Math.round(10*a)+1024*Math.round(10*b)]===p||a===x&&b===y)
+    &&trail.terrain.trackRev>rev&&!Array.from(pressureNodes(trail)).some(([a,b])=>a===x&&b===y),
+    'saved wheel marks use the pressure grid and vanish only where soil moves')
  const area={x:3,y:-2,width:1.2,height:1.2,z:.03},plain=init(),full=init()
  full.rovers[0].load=ROVER.cap
  for(const world of [plain,full])assert.equal(grade(world,0,area),'')
@@ -248,6 +333,7 @@ function incline(){
  const edits=Object.values(plain.terrain.dz)
  ok(plain.events.includes('graded')&&Math.min(...edits)<-.01&&Math.max(...edits)>.01&&Math.abs(volume(plain))<1e-10,
     'a moving blade cuts and deposits equal volumes, with deterministic resume in mid-pass')
+ ok(plain.rovers[0].dust.scoop>0&&plain.rovers[0].load===0,'grading deposits dust in proportion to actual displaced soil')
  until(full,()=>{
   loaded=Math.max(loaded,full.rovers[0].grade?.cut||0)
   return !full.rovers[0].grade
@@ -260,5 +346,43 @@ function incline(){
  run(plain,260)
  ok(plain.aiAuto&&plain.delivered>3*PLANT.site&&plain.terrain.spent.length>=3,
     'auto-haul traverses graded terrain, exhausts the initial sites and keeps hauling')
+}
+// Probe the same attached vertex attribute as the renderer, without a canvas.
+function coating(kind,owner,points,options){
+ const values=[]
+ const position={count:points.length,getX:i=>points[i][0],getY:i=>points[i][1],getZ:i=>points[i][2]}
+ stain({attributes:{position,dust:{setX:(i,v)=>values[i]=v}}},kind,owner,options)
+ return values
+}
+{
+ const w=init(),r=w.rovers[0],leg={x:-1.93,y:-1.414,z:.885}
+ const strut=[[0,-.276,-.785],[0,0,0]],tub=[[-.42,0,.22],[.42,0,.22],[0,0,1.1]]
+ const initial=coating('leg',w,strut,leg)
+ ok(!coating('leg',w,strut,{...leg,intro:1})[0]&&initial[0]>initial[1]&&
+    coating('ship',w,[[-2,0,.13]])[0]>0&&!coating('rover',r,tub)[0],
+    'landing jets stain the belly and feet while the stowed rover stays clean')
+ const machine=frame(w,0,-1,1,'coil')
+ target(w,0);until(w,()=>r.dig&&r.load>40)
+ const copy=JSON.parse(JSON.stringify(w))
+ for(const a of [w,copy]){
+  until(a,()=>!a.rovers[0].dig)
+  target(a,0,'dock');until(a,()=>!a.rovers[0].load)
+ }
+ assert.deepEqual(copy,w)
+ const [rear,front,top]=coating('rover',r,tub)
+ ok(rear>front&&front>top&&coating('wheel',r,[[.16,0,0]])[0]>0&&Math.abs(r.dust.scoop-.2)<1e-10,
+    'a resumed haul reproduces wheel, rear tub and 200 kg scoop deposition')
+ ok(coating('leg',w,strut,leg)[0]>initial[0]&&machine.dust[0]>machine.dust[4]&&
+    coating('garage',w,[[-1.64,-2.9,.05]])[0]>0&&coating('hopper',w,[[-2.7,-1.54,1.23]])[0]>0,
+    'work near the dock coats the local frame, leg, garage and grate')
+ w.order={left:2,type:'core'}
+ resume(w,3)
+ const [low,high]=coating('plant',machine,[[0,0,0],[0,0,.74]])
+ ok(low>high,'the supply landing reaches the base of nearby equipment')
+ run(w,3)
+ const film=JSON.stringify([w.dust,r.dust,machine.dust,machine.plantDust])
+ run(w,5)
+ ok(JSON.stringify([w.dust,r.dust,machine.dust,machine.plantDust])===film,
+    'no new work means neither deposition nor cleaning')
 }
 console.log(n+' checks complete')

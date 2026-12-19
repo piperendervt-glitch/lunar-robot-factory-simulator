@@ -10,7 +10,13 @@ const point=(x,y,z)=>add(offset,vec(x,y,z))
 function push(p,x,y,z,fn){const old=[offset,A,B,C];offset=point(...p);[A,B,C]=[vec(...x),vec(...y),vec(...z)];fn();[offset,A,B,C]=old}
 export function group(p,ang,fn,size=1){const c=size*Math.cos(ang),s=size*Math.sin(ang);push(p,[c,s,0],[-s,c,0],[0,0,size],fn)}
 export function tilt(p,a,fn){let s=Math.sin(a),c=Math.cos(a);push(p,I,[0,c,s],[0,-s,c],fn)}
-export function along(a,b,fn){let d=sub(b,a),z=norm(d),x=norm(cross(z,Math.abs(z[2])>.997?J:K));push(a,x,cross(z,x),z,()=>fn(Math.hypot(...d)))}
+export function along(a,b,fn,pin){
+ const d=sub(b,a),z=norm(d)
+ // Use the joint pin as the radial datum on an articulated link. Choosing
+ // world up instead would flip the painted cylinder as it swings past vertical.
+ const x=norm(cross(z,pin||(Math.abs(z[2])>.997?J:K)))
+ push(a,x,cross(z,x),z,()=>fn(Math.hypot(...d)))
+}
 const colors=new Map()
 function color(v){if(!colors.has(v)){let n=parseInt(v.replace('!',''),16);colors.set(v,[n>>16,(n>>8)&255,n&255])}return colors.get(v)}
 function vert(p,r,g,b){
@@ -45,7 +51,7 @@ export function cyl(x,y,z,r,h,tint,n=16,bev=0){
  let m=h/2;bev=Math.min(m*.86,bev)
  solid(bev?[ring(-m,r-bev),ring(-m+bev),ring(m-bev),ring(m,r-bev)]:[ring(-m),ring(m)],tint)
 }
-export function rod(a,b,r,col,n=12){along(a,b,l=>cyl(0,0,l/2,r,l,col,n))}
+export function rod(a,b,r,col,n=12,pin){along(a,b,l=>cyl(0,0,l/2,r,l,col,n),pin)}
 // Revolve an open [height, radius] profile about local Z. Trace the outside
 // upwards, then come back down the inside for a hollow shell with a lip.
 export function lathe(profile,tint,n=24,start=0,sweep=TAU){

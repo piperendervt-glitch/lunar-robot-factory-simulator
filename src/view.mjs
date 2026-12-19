@@ -6,28 +6,26 @@ import {RenderPass} from 'three/examples/jsm/postprocessing/RenderPass.js'
 import {UnrealBloomPass} from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import {ShaderPass} from 'three/examples/jsm/postprocessing/ShaderPass.js'
 import {OutputPass} from 'three/examples/jsm/postprocessing/OutputPass.js'
-import {geometry,box as B,cyl as C,group,mix} from './mesh.mjs'
+import {geometry,box as B,cyl as C,mix} from './mesh.mjs'
 import * as H from './hardware.mjs'
-import {ground,terrainDelta,terrainNodes,clamp,cell,G,WARP,track,HOME,BAY,ROVER,PLANT,LEGS} from './sim.mjs'
-import {SCALE} from './terrain.mjs'
+import {ground,terrainDelta,terrainNodes,clamp,cell,G,WARP,track,HOME,BAY,ROVER,PLANT} from './sim.mjs'
+import {SCALE,pressureNodes} from './terrain.mjs'
+import {pack,scoopAt,boomAt} from './assemblies.mjs'
+import {surfaces} from './surface.mjs'
+import {stain,DESCENT_JETS,trailingAxle,onGarageFloor} from './deposition.mjs'
 import {EARTH_DIR,SUN_RADIUS,SOIL,MOON,RAIL} from './physics.mjs'
 const pi=Math.PI,V=(...p)=>new T.Vector3(...p),smooth=x=>clamp(x)**2*(3-2*clamp(x))
 const loc=(o,x=0,y=0,z=0)=>{o.position.set(x,y,z);return o}
 const tipRotation=({nx,ny,angle})=>new T.Quaternion().setFromAxisAngle(V(-ny,nx,0),angle)
-// Metalness, roughness and self-emission by paint code. Bare metal reflects the ground and the black sky.
-const SURF={e4e7e9:[0,.55,0],a3acb8:[1,.36,0],'586574':[.85,.48,0],'242d38':[.3,.7,0],'111922':[0,.9,0],
- edb84d:[.68,.4,0],f3f1e8:[.04,.8,0],'17202c':[.23,.82,0],'204968':[.48,.13,0],
- ffa128:[1,.3,0],de511b:[0,.5,0],ffd779:[1,.32,0],'74faff':[0,.3,1],'377c94':[0,.5,0],'4de3af':[0,.4,1],
- b77943:[1,.36,0],'194388':[.55,.14,0],'265098':[.55,.14,0],c9cfd3:[.9,.4,0],'8a949d':[1,.4,0],'384351':[.6,.5,0],'454e56':[.8,.5,0]}
-function pack(fn){
- const arr=geometry(fn),n=arr.length/2,p=new Float32Array(n),c=new Float32Array(n),s=new Float32Array(n)
- for(let i=0;i<n;i+=3){
-  const hex=((Math.round(arr[2*i+3]*255)<<16)|(Math.round(arr[2*i+4]*255)<<8)|Math.round(arr[2*i+5]*255)).toString(16).padStart(6,'0')
-  const m=SURF[hex]||[0,.6,0]
-  for(let j=0;j<3;j++){p[i+j]=arr[2*i+j];c[i+j]=arr[2*i+j+3]**2.17;s[i+j]=m[j]}
- }
- let g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(p,3));g.setAttribute('color',new T.BufferAttribute(c,3))
- g.setAttribute('surf',new T.BufferAttribute(s,3));g.computeVertexNormals();return g
+// Rigging changes node positions, never topology. Keep reference coordinates,
+// material, occlusion and coating on their original vertices.
+function articulate(mesh,fn){
+ const data=geometry(fn),g=mesh.geometry,p=g.attributes.position
+ if(data.length!==6*p.count)throw new Error('Articulation changed the mesh topology')
+ for(let i=0;i<p.count;i++)p.setXYZ(i,data[i*6],data[i*6+1],data[i*6+2])
+ p.needsUpdate=true
+ g.computeVertexNormals()
+ g.computeBoundingSphere()
 }
 function label(str,size=74,color='#151f28'){
  const c=document.createElement('canvas');c.width=1024;c.height=144
@@ -48,7 +46,6 @@ const LUNAR=`float mu=saturate(dot(geometryNormal,geometryViewDir));
  float moon=min(3.,(1.5/(dotNL+mu+.02)+.25)*(1.+.55/(1.+sqrt((1.-cg)/(1.+cg+1e-4))/.055)));
  reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor ) * moon;`
 const lunar=src=>src.replace('#include <lights_physical_pars_fragment>',T.ShaderChunk.lights_physical_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );',LUNAR))
-const BOX=[-11.5,-12.5,24,12] // world rectangle covered by the track canvas
 function landscape(s,rnd){
  const put=(o,x,y,z)=>{s.add(o);return loc(o,x,y,z)}
  const load=(name,srgb)=>{const t=new T.TextureLoader().load(name);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(5.5,5.5);t.anisotropy=8;if(srgb)t.colorSpace=T.SRGBColorSpace;return t}
@@ -65,34 +62,41 @@ function landscape(s,rnd){
   base[i]=h;p.setXYZ(i,x,y,base[i]);g.attributes.uv.setXY(i,x/140+.5,y/140+.5)
  }
  g.computeVertexNormals()
- // Wheel ruts use a track canvas. Soil cuts and spoil shade the grid itself.
- const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=512
- const ink=canvas.getContext('2d');ink.fillStyle='#000';ink.fillRect(0,0,1024,512);ink.lineCap='round'
- const marks=new T.CanvasTexture(canvas);marks.generateMipmaps=false;marks.minFilter=T.LinearFilter
+ // Like ground(), sample the saved pressure field bilinearly at grid nodes.
+ const pressure=new Uint8Array(N*N)
+ const marks=new T.DataTexture(pressure,N,N,T.RedFormat)
+ marks.minFilter=marks.magFilter=T.LinearFilter
  const groundMat=new T.MeshStandardMaterial({map:load('regolith.jpg',true),normalMap:load('relief.jpg'),roughness:1,metalness:0})
  groundMat.color.setRGB(.238,.228,.214) // times the 0.58 mean of the map: normal albedo 0.13
  groundMat.onBeforeCompile=sh=>{
-  sh.uniforms.uTrack={value:marks};sh.uniforms.uBox={value:new T.Vector4(BOX[0],BOX[1],1/BOX[2],1/BOX[3])}
+  sh.uniforms.uTrack={value:marks};sh.uniforms.uGrid={value:new T.Vector2(SCALE/N,1/N)}
   sh.vertexShader='attribute float disturbed;varying float moved;varying vec3 vWorld;\n'+sh.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nmoved=disturbed;vWorld=(modelMatrix*vec4(transformed,1.)).xyz;')
-  sh.fragmentShader='varying float moved;varying vec3 vWorld;uniform sampler2D uTrack;uniform vec4 uBox;\n'+lunar(sh.fragmentShader)
+  sh.fragmentShader='varying float moved;varying vec3 vWorld;uniform sampler2D uTrack;uniform vec2 uGrid;\n'+lunar(sh.fragmentShader)
    .replace('#include <map_fragment>',`vec4 sampledDiffuseColor=texture2D(map,vMapUv);
     float fine=texture2D(map,vMapUv*9.7+.37).g;
-    vec2 tuv=(vWorld.xy-uBox.xy)*uBox.zw;
+    vec2 tuv=.5+vWorld.xy*uGrid.x;
     float tr=texture2D(uTrack,tuv).r;
     diffuseColor.rgb*=sampledDiffuseColor.rgb*mix(1.,fine/.58,.55)*(1.-.3*tr)*(1.-.22*moved);`)
    .replace('#include <normal_fragment_maps>',T.ShaderChunk.normal_fragment_maps.replace('vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
     `vec3 mapN=texture2D(normalMap,vNormalMapUv).xyz*2.-1.;
     vec3 mapD=texture2D(normalMap,vNormalMapUv*9.7+.37).xyz*2.-1.;
-    vec2 tg=vec2(texture2D(uTrack,tuv+vec2(1./1024.,0.)).r,texture2D(uTrack,tuv+vec2(0.,1./512.)).r)-tr;
-    mapN=normalize(vec3(mapN.xy+mapD.xy*.6+tg*1.5,mapN.z));`))
+    vec2 dx=vec2(uGrid.y,0.),dy=dx.yx;
+    vec2 tg=vec2(texture2D(uTrack,tuv+dx).r-texture2D(uTrack,tuv-dx).r,
+                 texture2D(uTrack,tuv+dy).r-texture2D(uTrack,tuv-dy).r);
+    // At 10 kPa peak pressure, use 18 mm nominal loaded sinkage for relief.
+    mapN=normalize(vec3(mapN.xy+mapD.xy*.6+tg*(.018*.5*uGrid.x/uGrid.y),mapN.z));`))
  }
  const terrain=put(new T.Mesh(g,groundMat));terrain.receiveShadow=terrain.castShadow=true
- let field=null,version,edited=new Set()
+ let field=null,version,trackVersion,edited=new Set()
  function reshape(w){
-  if(field===w.terrain&&version===field.rev)return
-  if(field!==w.terrain){
-   ink.fillStyle='#000';ink.fillRect(0,0,canvas.width,canvas.height);marks.needsUpdate=true
+  if(field!==w.terrain||trackVersion!==w.terrain.trackRev){
+   pressure.fill(0)
+   for(const [x,y,pa] of pressureNodes(w))
+    pressure[mid+Math.round(x*SCALE)+(mid+Math.round(y*SCALE))*N]=Math.round(255*clamp(pa/10000))
+   marks.needsUpdate=true
+   trackVersion=w.terrain.trackRev
   }
+  if(field===w.terrain&&version===field.rev)return
   field=w.terrain;version=field.rev
   const active=new Set(),dirty=new Set()
   const lift=(i,dz)=>{
@@ -153,7 +157,7 @@ function landscape(s,rnd){
  #include <colorspace_fragment>
  }`}))
  put(earth,EARTH_DIR[0]*150,EARTH_DIR[1]*150,EARTH_DIR[2]*150)
- return {terrain,earth,rocks,stars,reshape,ink,marks}
+ return {terrain,earth,rocks,stars,reshape}
 }
 // Grain that grows with sensor gain, and a little lens falloff.
 const Film={uniforms:{tDiffuse:{value:null},uTime:{value:0},uGrain:{value:.012}},
@@ -169,7 +173,7 @@ export function view(canvas){
  renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1
  const scene=new T.Scene(),cam=new T.PerspectiveCamera(37,1,.047,264)
  cam.up.set(0,0,1);scene.background=new T.Color(0)
- const {terrain,earth,rocks,stars,reshape,ink,marks}=landscape(scene,rnd)
+ const {terrain,earth,rocks,stars,reshape}=landscape(scene,rnd)
  // What polished metal sees: bright ground below, nothing above.
  {const env=new T.Scene();env.add(new T.Mesh(new T.SphereGeometry(5,32,16),new T.ShaderMaterial({side:T.BackSide,
   vertexShader:'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
@@ -180,6 +184,7 @@ export function view(canvas){
  Object.assign(sun.shadow.camera,{left:-17,right:17,top:17,bottom:-17,near:1,far:120})
  sun.shadow.bias=-.00018;sun.shadow.normalBias=.022;sun.shadow.radius=1.3
  const bounce=new T.HemisphereLight(0x000000,0xfff3e6,0),scatter=new T.AmbientLight(0xfff3e6,0)
+ bounce.position.set(0,0,1)
  const shine=new T.DirectionalLight(0x9fc2ff,0);shine.position.set(...EARTH_DIR)
  scene.add(sun,sun.target,bounce,scatter,shine)
  const glowMap=glowTexture(),halos=[]
@@ -188,54 +193,18 @@ export function view(canvas){
  const glare=new T.Sprite(new T.SpriteMaterial({map:glowMap,color:0xfff2dc,transparent:true,blending:T.AdditiveBlending,depthWrite:false,opacity:.5}));glare.scale.setScalar(26)
  scene.add(disc,glare)
  const uGlow={value:1}
- const metal=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide})
- metal.onBeforeCompile=sh=>{
-  sh.uniforms.uGlow=uGlow
-  sh.vertexShader='attribute vec3 surf;varying vec3 vSurf;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvSurf=surf;')
-  sh.fragmentShader='varying vec3 vSurf;uniform float uGlow;\n'+sh.fragmentShader
-   .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=vSurf.y;')
-   .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor=vSurf.x;')
-   .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vColor.rgb*vSurf.z*uGlow;')
- }
+ const layer=new T.Plane(V(0,0,-1),0)
+ renderer.localClippingEnabled=true
+ const {metal,bind,assembly,enable}=surfaces(uGlow,layer)
  const soil=new T.MeshStandardMaterial({color:new T.Color(.14,.134,.126),roughness:1});soil.onBeforeCompile=sh=>{sh.fragmentShader=lunar(sh.fragmentShader)}
  const add=(p,o,...v)=>{p.add(o);return loc(o,...v)}
  const group3=(p,...v)=>add(p,new T.Group(),...v)
  const mesh=(p,g,...v)=>{let o=add(p,new T.Mesh(g,metal),...v);o.castShadow=o.receiveShadow=true;return o}
  const make=(p,fn,...v)=>mesh(p,pack(fn),...v)
- const replace=(o,fn)=>{o.geometry.dispose();o.geometry=pack(fn)}
- const base=group3(scene)
- make(base,H.ship)
+ const base=add(scene,assembly('lander-open'))
+ const {hull,legs,garage,shutter,noseDeck,hopper}=base.parts
  let decal=add(base,label('L U N A R     /     0 1',103),-4.83,-1.492,1.642)
  decal.rotation.x=pi/2;decal.scale.set(.9,1.15,1)
- const hingeTrack=make(base,H.hingeTrack)
- const lidRail=make(base,()=>B(-1.677,0,0,5.07,.116,.101,'586574'))
- const doors=[-1,1].map(s=>{
-  const d=group3(lidRail)
-  make(d,()=>{H.hatch(s);H.nose(s)},0,0,-1.48)
-  return d
- })
- const legs=[]
- for(let s of [-1,1])for(let front of [false,true]){
-  const root=make(base,()=>H.leg(s,front),LEGS[front?0:1].x,s*(front?1.414:1.46),front?.885:1.035)
-  const shoe=make(root,()=>H.foot(front),0,s*(front?.276:.23),front?-.785:-.935)
-  legs.push({root,shoe,s,front})
- }
- const garage=make(base,H.garage),bridge=make(base,H.bridge),noseDeck=make(base,H.traverser)
- const furnace=make(base,H.gantry),hopper=make(base,H.hopper)
- const slat=pack(H.shutter),shutter=Array.from({length:16},()=>mesh(garage,slat))
- // Rigid nested rails below the tray, with slide shoes on its rear wall.
- const slides=[0,1,2].map(k=>make(base,()=>{
-  for(let x of [-1.31,-.69])B(x,0,0,.079,.8,.03,k===1?'a3acb8':'586574')
- }))
- make(garage,()=>{
-  for(let x of [-1.31,-.69])B(x,-1.314,.219,.087,.052,.58,'586574')
- })
- const intakeRails=[0,1,2].map(k=>make(base,()=>{
-  for(let x of [-3.07,-2.33])B(x,0,0,.065,.87,.037,k===1?'a3acb8':'586574')
- }))
- const intakeJacks=[0,1].map(k=>make(base,()=>{
-  for(let x of [-3.07,-2.33])C(x,0,0,.05-.015*k,.281,k?'a3acb8':'586574',8)
- }))
  // Lamps on the lander. Too weak to matter in sunlight, the only local light at night.
  const work=add(base,new T.PointLight(0x7ceeff,0,4,2),-2.31,-.1,2.05)
  const flood=add(base,new T.SpotLight(0xfff0dc,0,26,.95,.55,2),-3.45,-1.51,2.8)
@@ -254,10 +223,10 @@ export function view(canvas){
   add(o,halo(0x72cfff,1.15,3))
   return o
  }
- for(let x of [-6.2,-.85])for(let y of [-1.03,1.03])flames.push(fire(base,x,y,.16))
+ for(const [x,y] of DESCENT_JETS)flames.push(fire(base,x,y,.16))
  const lattice=group3(base),boxes=new Map(),tileGeom=new T.BoxGeometry(.975,.975,1)
  const tileMat=new T.MeshBasicMaterial({visible:false})
- const cargo=pack(H.cargo),tire=pack(H.tire),vehicle=pack(H.roverBody),wingGeom=pack(H.wing)
+ const cargo=pack(H.cargo),wingGeom=pack(H.wing)
  const heapGeom=pack(H.loadHeap),surface=heapGeom.attributes.position
  for(let i=0;i<surface.count;i++){
   const x=surface.getX(i),y=surface.getY(i),z=surface.getZ(i)
@@ -265,25 +234,36 @@ export function view(canvas){
  }
  heapGeom.computeVertexNormals()
  const stakeGeom=pack(()=>{C(0,0,.3,.011,.6,'a3acb8',6);B(.085,0,.545,.15,.006,.095,'de511b');C(0,0,.61,.02,.02,'74faff',8)})
- const utility=make(noseDeck,()=>{})
+ const frames=new Map()
+ for(const [name,g] of [['cargo',cargo],['wing',wingGeom],['stake',stakeGeom]])bind(name,[new T.Mesh(g)])
  const equipment=new Map(),fallen=new Map()
  const part=q=>q.carriage!=null?'carriage'+q.carriage:q.k||'frame'+q.h
  const shape=q=>q.carriage!=null?H.carriage(q.carriage):q.k?H.plant(q.k):H.frame(q.h)
  // Keep movable equipment separate from the sintered lattice. Dropped
  // objects use world coordinates and do not inherit further deck motion.
+ function coat(o,d){
+  if(d.carriage==null)stain(o.geometry,d.k?'plant':'frame',d)
+ }
+ function setup(o,d,clip=false){
+  if(o.userData.kind!==part(d)){
+   o.geometry.dispose()
+   o.geometry=pack(()=>shape(d))
+   o.userData.kind=part(d)
+   bind(!d.k&&d.h===1?'frame':part(d),[o],clip)
+  }
+  coat(o,d)
+ }
  function syncParts(cache,parent,list,attached){
   const stale=new Set(cache.keys())
   for(const d of list){
    if(attached&&!d.k)continue
    stale.delete(d.id)
    let o=cache.get(d.id)
-   if(o&&o.userData.kind!==part(d)){
-    o.removeFromParent();o.geometry.dispose();o=null
-   }
-   if(!o){
-    o=make(parent,()=>shape(d));o.userData.kind=part(d);cache.set(d.id,o)
+   if(!o||o.userData.kind!==part(d)){
+    if(o){o.removeFromParent();o.geometry.dispose()}
+    o=make(parent,()=>{});setup(o,d);cache.set(d.id,o)
     if(d.k==='solar')mesh(o,wingGeom,0,0,1.94)
-   }
+   }else coat(o,d)
    loc(o,d.x+(d.slide?.x||0),d.y+(d.slide?.y||0),d.z)
    if(!attached){
     o.rotation.set(d.roll||0,d.pitch||0,0)
@@ -296,14 +276,12 @@ export function view(canvas){
   }
  }
  add(hopper,halo(0x46edff,.6),-2.7,-1.84,1.08)
- const workers=[0,1].map(i=>{let a=group3(base);make(a,()=>H.carriage(i));return a})
+ const workers=[0,1].map(i=>add(base,assembly('builder',i)))
  const stopped=add(base,new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(.69,.93,.3)),new T.LineBasicMaterial({color:0xff581f,depthTest:false,transparent:true,opacity:.95})))
- const armMesh=make(base,()=>{}),spark=add(base,halo(0xfff0c8,.9,4))
+ const spark=add(base,halo(0xfff0c8,.9,4))
  // The part in the furnace is full size from the first layer. A clip plane at the sinter line reveals it.
- const layer=new T.Plane(V(0,0,-1),0),printMat=metal.clone()
- printMat.onBeforeCompile=metal.onBeforeCompile;printMat.clippingPlanes=[layer];renderer.localClippingEnabled=true
- const material=make(base,()=>{}),carrier=make(base,()=>{});material.material=printMat
- let shown='',carried='',door=0
+ const material=make(base,()=>{}),carrier=make(base,()=>{})
+ let door=0
  // Point at fraction s of the way along a polyline, by length.
  const via=(pts,s)=>{
   const at=[0];for(let i=1;i<pts.length;i++)at.push(at[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1],pts[i][2]-pts[i-1][2]))
@@ -318,11 +296,7 @@ export function view(canvas){
  boundary.setAttribute('position',edgePoints)
  const gradeOutline=add(scene,new T.LineLoop(boundary,new T.LineBasicMaterial({color:0x67f6fc})))
  gradeOutline.frustumCulled=false
- const shiplet=make(scene,H.shiplet),smallLegs=[],smallPlume=fire(shiplet,0,0,.14)
- for(let j=0;j<4;j++){
-  const mount=group3(shiplet);mount.rotation.z=j*pi/2
-  smallLegs.push(make(mount,()=>H.shipletLeg(j),0,.56,.55))
- }
+ const shiplet=add(scene,assembly('supply')),smallPlume=fire(shiplet,0,0,.14)
  let streak=add(scene,new T.Mesh(new T.CylinderGeometry(.03,.03,1,6),new T.MeshBasicMaterial({color:new T.Color(6,7,9),transparent:true,blending:T.AdditiveBlending,depthWrite:false})))
  add(streak,halo(0x8cddff,2.4,4))
  let beltBoxes=[],pulse=add(base,halo(0xffc25c,1,2))
@@ -360,14 +334,14 @@ export function view(canvas){
  const composer=new EffectComposer(renderer,new T.WebGLRenderTarget(4,4,{type:T.HalfFloatType,samples:4}))
  const bloom=new UnrealBloomPass(new T.Vector2(4,4),.18,.5,1.4),film=new ShaderPass(Film)
  composer.addPass(new RenderPass(scene,cam));composer.addPass(bloom);composer.addPass(new OutputPass());composer.addPass(film)
- let prev='',W=0,Ht=0,Q,old='',cameraPos=null,aim=null,expo=10,lastT=-1,lastIntro=0,clockT=0
+ let prev='',W=0,Ht=0,Q,cameraPos=null,aim=null,expo=10,lastT=-1,lastIntro=0,clockT=0
  let ray=new T.Raycaster()
  const project=vec=>{let v=vec.clone().project(cam);return [(v.x+1)*W/2,(1-v.y)*Ht/2,v.z<1&&v.z>-1]}
  const post=(x,y,z)=>project(base.localToWorld(V(x,y,z)))
- const inkXY=(x,y)=>[(x-BOX[0])/BOX[2]*1024,(1-(y-BOX[1])/BOX[3])*512]
  function draw(w,u,dt){
   let t=u.intro,land=t>=9,j=w.jobs[0],clock=w.t,aspect=innerWidth/innerHeight
   reshape(w)
+  enable.value.set(__QA__&&u.ao===false?0:1,__QA__&&u.dust===false?0:1,smooth((t-4.01)/1.46))
   const road=(x,y)=>ground(x,y,w)
   const patch=u.grade||w.rovers[0].grade
   gradeOutline.visible=!!patch&&land
@@ -408,49 +382,53 @@ export function view(canvas){
   // Horizontal terminal descent. The four belly bells stay parallel to Z.
   // Each ramp moves a rigid assembly, including when scrubbing the film in QA.
   const ramp=(a,b)=>smooth((t-a)/(b-a)),height=8.6*(1-clamp(t/3.85))**2
-  const unfold=ramp(1.35,3.37),open=ramp(4.01,5.47),aft=ramp(5.45,7.25)
-  const lateral=ramp(5.08,6.44),lower=ramp(6.44,7.22),align=ramp(7.14,7.65)
+  const align=ramp(7.14,7.65)
   base.position.set(0,0,height-(w.sink||0));base.rotation.set(w.roll,w.pitch,0)
   if(w.tip){
    const {x,y,z}=w.tip,pivot=V(x,y,z),q=tipRotation(w.tip)
    base.position.sub(pivot).applyQuaternion(q).add(pivot)
    base.quaternion.premultiply(q)
   }
-  for(let {root,shoe,s,front} of legs){
-   root.rotation.y=(front?1:-1)*(1-unfold)*pi/2
-   shoe.rotation.set(s*(1-unfold)*pi/2,-root.rotation.y,0,'YXZ')
-  }
   for(let o of flames){
    o.visible=t<3.85
    o.scale.y=Math.min(.17+height,2.42+.18*Math.sin(t*87+o.position.x))*(1-ramp(3.73,3.85))
   }
-  hingeTrack.position.z=3.09+.42*ramp(4.81,5.47)
-  loc(lidRail,-5.57*aft,0,hingeTrack.position.z)
-  doors.forEach((d,i)=>d.rotation.x=(i?1:-1)*open*pi/2)
-  loc(garage,0,2.115*(1-lateral),.48*(1-lower))
-  slides.forEach((o,k)=>loc(o,0,.411-(.319+.708*k)*lateral,.351+.03*k))
-  intakeRails.forEach((o,k)=>loc(o,0,.04-.56*k*lateral,.398+.037*k))
-  intakeJacks.forEach((o,k)=>loc(o,0,.474-1.54*lateral,.41+(.157+k*.193)*lower))
-  loc(bridge,0,0,1.172*(1-ramp(6.36,7.16)))
-  loc(noseDeck,.24*(1-align),0,.32*(1-align))
-  loc(hopper,0,1.54*(1-lateral),-.409*(1-lower))
   // Clear the moving arm and cargo before the transfer. The rails stay open
   // along the whole centre line, including above the tallest printed frame.
   const ready=q=>q?smooth((q.p-.61)/.17):0
   let retract=ready(j)
   if(j?.phase==='back')retract=Math.max(smooth(j.s/.8),ready(w.jobs[1]))
-  furnace.position.z=-.54*(1-ramp(5.66,6.93))-.89*retract
+  // Slats follow the curved guide and park under the roof.
+  const step0=clamp(clock-(draw.last??clock),0,1);draw.last=clock
+  const want=w.rovers.some(r=>Math.hypot(r.x-BAY.x,r.y-BAY.y)<1.5&&(r.hold||0)<PLANT.hoist-.2)
+  if(!land)door=ramp(6.38,7.49)
+  else if(lastT<0)door=want||!clock?1:0
+  else if(!w.tip)door=clamp(door+(want?1:-1)*step0/1.5)
+  base.deploy(t,door,retract)
+  stain(hull.geometry,'ship',w,{intro:t})
+  for(const {root,shoe} of legs){
+   stain(root.geometry,'leg',w,{...root.position,intro:t})
+   stain(shoe.geometry,'foot',w,{...root.position.clone().add(shoe.position),intro:t})
+  }
+  stain(garage.geometry,'garage',w)
+  shutter.forEach((o,index)=>stain(o.geometry,'shutter',w,{index}))
+  stain(hopper.geometry,'hopper',w)
   const sig=w.cells.map(c=>[c.id,c.x,c.y,c.z,c.h].join(':')).join(',')
   if(sig!==prev){
    prev=sig;lattice.clear();boxes.clear()
-   replace(utility,()=>{
-    for(let c of w.cells)group([c.x,c.y,c.z],0,()=>H.frame(c.h))
-   })
-   for(let c of w.cells){
+   for(const [id,o] of frames)if(!cell(w,id)){
+    o.removeFromParent();o.geometry.dispose();frames.delete(id)
+   }
+   for(const c of w.cells){
+    let f=frames.get(c.id)
+    if(!f){f=make(noseDeck,()=>{});frames.set(c.id,f)}
+    setup(f,{h:c.h,dust:c.dust})
+    loc(f,c.x,c.y,c.z)
     let o=add(lattice,new T.Mesh(tileGeom,tileMat),c.x,c.y,c.z-c.h/2)
     o.scale.z=c.h;o.userData.id=c.id;boxes.set(c.id,o)
    }
   }
+  for(const c of w.cells)stain(frames.get(c.id).geometry,'frame',c)
   syncParts(equipment,noseDeck,w.cells,true)
   syncParts(fallen,scene,w.debris,false)
   // Arrays face the Sun while any of the disc is up, then park flat.
@@ -481,7 +459,7 @@ export function view(canvas){
   material.visible=layerFraction>0
   work.intensity=(spark.visible?3+Math.sin(clock*30):1)*bus
   if(print){
-   if(shown!==part(print)){shown=part(print);replace(material,()=>print.k?H.plant(print.k):H.frame(print.h))}
+   setup(material,print,true)
    const top=print.k==='solar'?1.94:print.k?.78:print.h+.018
    const z=BED+top*layerFraction
    loc(material,-2.7,0,BED+(print.k?0:print.h))
@@ -490,7 +468,6 @@ export function view(canvas){
   }
   carrier.visible=!!j&&j.p>=1&&(j.salvage!=null?j.fixed:!j.fixed)
   stopped.visible=false
-  const arm=[]
   workers.forEach((o,i)=>{
    o.visible=!w.lost.includes(i)
    if(!o.visible)return
@@ -540,7 +517,7 @@ export function view(canvas){
      }
     }else p=carrier.visible?high:rest()
     if(carrier.visible){
-     if(carried!==part(j)){carried=part(j);replace(carrier,()=>shape(j))}
+     setup(carrier,j)
      loc(carrier,p[0]-offset,p[1],p[2]-grip+liftOffset)
     }
     if(j.stuck){
@@ -552,42 +529,34 @@ export function view(canvas){
     p=via([rest(),[v[0]-.4,v[1]-.15*side,pick[2]+.185],[pick[0],0,pick[2]+.185],pick],approach)
    }
    loc(o,...v)
-   const shoulder=V(0,0,.37).applyEuler(o.rotation).add(o.position)
-   arm.push([shoulder.toArray(),p,i?'377c94':'de511b'])
-  })
-  let mark=JSON.stringify(arm);if(old!==mark){old=mark;replace(armMesh,()=>arm.forEach(a=>H.arm(...a)))}
-  // Slats follow the curved guide and park under the roof.
-  const step0=clamp(clock-(draw.last??clock),0,1);draw.last=clock
-  const want=w.rovers.some(r=>Math.hypot(r.x-BAY.x,r.y-BAY.y)<1.5&&(r.hold||0)<PLANT.hoist-.2)
-  if(!land)door=ramp(6.38,7.49)
-  else if(lastT<0)door=want||!clock?1:0
-  else if(!w.tip)door=clamp(door+(want?1:-1)*step0/1.5)
-  shutter.forEach((o,k)=>{
-   const u=(k+.5)*.089+1.55*door-1.365,r=.128,a=clamp(u/r,0,pi/2)
-   loc(o,BAY.x,-2.9+r*(1-Math.cos(a))+Math.max(0,u-r*pi/2),1.365+Math.min(u,0)+r*Math.sin(a))
-   o.rotation.x=-a
+   const {arm}=o.parts
+   // The spreader remains deck-aligned, even as the carriage turns.
+   const local=V(...p).sub(o.position).applyQuaternion(o.quaternion.clone().invert())
+   const key=[...local.toArray(),o.rotation.y,o.rotation.z].join()
+   if(arm.userData.pose!==key){
+    arm.userData.pose=key
+    arm.quaternion.copy(o.quaternion).invert()
+    articulate(arm,()=>boomAt(V(0,0,.37).applyEuler(o.rotation).toArray(),V(...p).sub(o.position).toArray(),i))
+   }
   })
   // Mission time that passed since the last frame drives everything that flies or leaves a mark.
   const step=land?clamp(lastT<0?0:w.t-lastT,0,.6):clamp(t-lastIntro,0,.1)
   lastT=land?w.t:-1;lastIntro=t
   while(fleet.length<w.rovers.length){
-   const o=group3(scene),wheels=[]
-   mesh(o,vehicle)
-   for(let x of [-.418,0,.418])for(let s of [-1,1]){
-    let wheel=mesh(o,tire,x,s*.457,.18);wheel.rotation.x=pi/2;wheels.push(wheel)
-   }
-   const tool=make(o,()=>H.arm([.29,-.13,.635],[.67,-.11,.55],'de511b',.4,0))
+   const o=add(scene,assembly('rover')),{wheels,tool}=o.parts
    let heap=add(o,new T.Mesh(heapGeom,soil),-.25,0,.6);heap.castShadow=heap.receiveShadow=true
    add(o,halo(0xdff3ff,.5,.8),.613,-.23,.42)
    let beam=null
    if(!fleet.length){beam=add(o,new T.SpotLight(0xeaf4ff,0,12,.6,.7,2),.6,0,.48);add(o,beam.target,3.2,0,-.1)}
-   fleet.push({o,wheels,heap,tool,beam,last:null})
+   fleet.push({o,wheels,heap,tool,beam})
   }
-  let inked=false
   fleet.forEach((f,i)=>{
    const {o,wheels,heap,tool,beam}=f
    const r=w.rovers[i];o.visible=!!r
    if(!r)return
+   stain(o.parts.body.geometry,'rover',r)
+   for(const wheel of wheels)stain(wheel.geometry,'wheel',r)
+   stain(tool.geometry,'scoop',r)
    const rollOut=ramp(7.5,9)
    let {x,y,a}=r
    if(!land){y=BAY.y+garage.position.y+(y-BAY.y)*rollOut;a=-pi/2}
@@ -629,21 +598,15 @@ export function view(canvas){
      const z=r.grade.edge??Math.max(r.grade.z,road(bladeX,bladeY)-r.grade.cut)
      b=[.76,-.11,Math.min(.55,o.worldToLocal(V(bladeX,bladeY,z)).z+.125)]
     }
-    replace(tool,()=>H.arm([.29,-.13,.635],b,'de511b',.4,0))
+    articulate(tool,()=>scoopAt(b))
    }
    if(!land)return
-   // Ruts as deep as the Bekker sinkage, one stroke per wheel line.
-   const now=[-1,1].map(side=>inkXY(x-hy*side*.457,y+hx*side*.457))
-   if(f.last&&Math.hypot(now[0][0]-f.last[0][0],now[0][1]-f.last[0][1])>.6){
-    ink.strokeStyle='rgba(255,255,255,'+clamp(.25+r.sink*32).toFixed(3)+')';ink.lineWidth=ROVER.b/BOX[2]*1024
-    for(let k=0;k<2;k++){ink.beginPath();ink.moveTo(...f.last[k]);ink.lineTo(...now[k]);ink.stroke()}
-    f.last=now;inked=true
-   }else if(!f.last)f.last=now
    // Slipping wheels throw soil backwards at up to rim speed.
    const spin=Math.abs(r.slip*r.w)
    for(let n=Math.min(12,Math.floor(spin*900*step+rnd()));n>0;n--){
     const side=rnd()<.5?-1:1,back=-(.3+rnd()*.7)*Math.abs(r.w)*Math.sign(r.w||1),out=(rnd()-.5)*.5
-    const X=x-hx*.42-hy*side*.457,Y=y-hy*.42+hx*side*.457
+    const axle=trailingAxle(r.v),X=x+hx*axle-hy*side*.457,Y=y+hy*axle+hx*side*.457
+    if(onGarageFloor(X,Y))continue
     throwDust(X,Y,road(X,Y)+.04,hx*(back+r.v)-hy*out,hy*(back+r.v)+hx*out,(.25+rnd()*.75)*Math.abs(r.w))
    }
    if(r.dig||pushing&&r.grade.cut>0&&r.v>0){
@@ -655,7 +618,6 @@ export function view(canvas){
    }
   })
   discharge(clock)
-  if(inked)marks.needsUpdate=true
   // Stakes follow the current surface. Excavated sites persist in w.terrain.
   for(let [id,o] of stakes)if(!w.sites.some(a=>a.id===id)){o.removeFromParent();stakes.delete(id);picks.get(id).removeFromParent();picks.delete(id)}
   for(let a of w.sites){
@@ -675,7 +637,7 @@ export function view(canvas){
   if(shiplet.visible){
    const [x,y]=H.supplySite,h=Math.max(0,left,-left-2),z=road(x,y)+h*h*.52
    loc(shiplet,x,y,z)
-   for(let l of smallLegs)l.rotation.x=-2.41*(1-smooth((h-1)/2.5))
+   shiplet.deploy(h)
    smallPlume.visible=h>0;smallPlume.scale.y=Math.min(1.4,h*h*.52+.15)
    if(h>0&&z<4)for(let n=Math.floor(40*step*30*(1-z/4)+rnd());n>0;n--){
     const q=rnd()*pi*2,sp=2+rnd()*7
@@ -707,7 +669,8 @@ export function view(canvas){
   if(step>0){
    for(let i=0;i<DUST*3;i+=3){
     if(pt[i+2]<-50)continue
-    vel[i+2]-=G*step;pt[i]+=vel[i]*step;pt[i+1]+=vel[i+1]*step;pt[i+2]+=vel[i+2]*step
+    pt[i]+=vel[i]*step;pt[i+1]+=vel[i+1]*step;pt[i+2]+=(vel[i+2]-.5*G*step)*step
+    vel[i+2]-=G*step
     if(vel[i+2]<0&&pt[i+2]<road(pt[i],pt[i+1]))pt[i+2]=-99
    }
    dustG.attributes.position.needsUpdate=true
@@ -715,14 +678,14 @@ export function view(canvas){
   dust.material.color.setScalar(clamp(.08+sun.intensity*.05+lamp*8))
   const r=w.rovers[0],m=u.mode,build=m==='build'
   let a=u.az,b=u.alt,dist=u.dist
-  let goal=base.localToWorld(V(-2.92,-1.16,1.67))
+  let goal=base.localToWorld(V(-3.44,-1.42,2.48))
   if(build)goal=base.localToWorld(V(sel.x-.64,sel.y,sel.z-(aspect<.94?1.12:.04)))
   if(m==='drive')goal=V(r.x,r.y,.5+road(r.x,r.y))
   if(__QA__&&u.focus)goal=V(...u.focus)
   if(!land){
    const approach=ramp(0,4.1),settle=ramp(4.2,9)
-   goal=V(-2.95+.03*settle,-1.16*settle,1.09+height+.58*settle)
-   a=-.52+.89*approach+.03*settle;b=-.12+.27*approach+.16*settle;dist=14.85-.4*settle
+   goal=V(-2.95-.49*settle,-1.42*settle,1.09+height+1.39*settle)
+   a=-.52+.89*approach+.03*settle;b=-.12+.27*approach+.16*settle;dist=14.85+1.65*settle
   }
   let portrait=clamp((1.28-aspect)*1.35)
   dist*=1+portrait*(build?.62:1.04)

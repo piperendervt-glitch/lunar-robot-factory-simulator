@@ -25,7 +25,7 @@ const attr=(k,sel)=>k===sel?'sel':''
 const read=(k,d)=>{try{return JSON.parse(localStorage.getItem('lrfs10.'+k))??d}catch{return d}}
 const write=(k,d)=>{try{localStorage.setItem('lrfs10.'+k,JSON.stringify(d));return true}catch{return false}}
 let w=read('world',null),ja=read('ja',false),audio=read('audio',true)
-let u={intro:w?.v===10?9:0,mode:'base',sel:0,dir:0,h:1,k:'',who:-1,snap:true,az:.4,alt:.31,dist:14.45,lite:read('lite',false)}
+let u={intro:w?.v===10?9:0,mode:'base',sel:0,dir:0,h:1,k:'',who:-1,snap:true,az:.4,alt:.31,dist:16.5,lite:read('lite',false)}
 if(!w||w.v!==10)w=init()
 else if(!w.terrain)w={...init(),...w}
 let speed=1,paused=false,modal='',saveTime=0,stored=true,keys={},joy=[0,0],message=0,ctx
@@ -90,7 +90,7 @@ H.innerHTML='<div id="game" hidden><div class="shade"></div><div id="markers"></
 let stage
 try{stage=view($('surface'))}catch(e){$('intro').innerHTML='<h1>WebGL 2 required</h1><p>Chrome / Edge  •  GPU acceleration ON<br>ブラウザーのグラフィック アクセラレーションを有効にしてください。</p>';throw e}
 function mode(m,focus=true){
- Object.assign(u,{mode:m,az:m==='build'?.63:.4,alt:m==='build'?.54:m==='drive'?.48:.31,dist:m==='build'?7.65:m==='drive'?7.1:14.45})
+ Object.assign(u,{mode:m,az:m==='build'?.63:.4,alt:m==='build'?.54:m==='drive'?.48:.31,dist:m==='build'?7.65:m==='drive'?7.1:16.5})
  if(m==='build'&&focus)advise()
 }
 function advise(){
@@ -282,7 +282,7 @@ function dialog(k){
    s+='<h3>'+D('Recover fallen parts','落下部材の回収')+'</h3><small>'+D('Requires a free rail within arm reach.','結合機のアームが届く空きレールが必要です。')+'</small><div class="grid">'+landed.map(d=>
     button('salvage:'+d.id,(d.carriage!=null?D('Builder ','結合機 ')+(d.carriage?'B':'A'):name(d.k||''))+'<small>X '+d.x.toFixed(2)+'　Y '+d.y.toFixed(2)+'</small>','',!!w.tip||!!w.jobs.length)).join('')+'</div>'
   }
-  s+='<p>'+D('Supply / demand','供給 / 需要')+'　'+w.gen.toFixed(1)+' / '+w.draw.toFixed(1)+' kW　　'+D('Battery','蓄電')+' '+w.store.toFixed(1)+' / '+w.cap+' kWh<br>'+D('Radiator capacity','放熱能力')+'　'+Math.round(w.cool*100)+'%　　'+D('Ground','地表')+' '+Math.round(w.temp)+' K<br>He-3　'+w.he.toFixed(2)+' mg　　'+D('Canisters launched','射出した容器')+'　'+w.sent+'　　'+fmt(w.energy)+' kWh<br>'+D('Income','収入')+'　'+(w.free?.24+count(w,'hotel')*3.5*w.cool+count(w,'ai')*1.13*w.cool*(w.aiAuto?.37:1):0).toFixed(2)+' Cr/s</p>'
+  s+='<p>'+D('Supply / demand','供給 / 需要')+'　'+w.gen.toFixed(1)+' / '+w.draw.toFixed(1)+' kW　　'+D('Battery','蓄電')+' '+w.store.toFixed(1)+' / '+w.cap+' kWh<br>'+D('Hatch radiators','放熱能力')+'　'+(w.rejection?.toFixed(2)??'—')+' kW　'+D('Thermal limit','熱による稼働上限')+' '+Math.round(w.cool*100)+'%　　'+D('Ground','地表')+' '+Math.round(w.temp)+' K<br>He-3　'+w.he.toFixed(2)+' mg　　'+D('Canisters launched','射出した容器')+'　'+w.sent+'　　'+fmt(w.energy)+' kWh<br>'+D('Income','収入')+'　'+(w.free?.24+count(w,'hotel')*3.5*w.cool+count(w,'ai')*1.13*w.cool*(w.aiAuto?.37:1):0).toFixed(2)+' Cr/s</p>'
   s+='<small>'+D('Mare regolith holds about 10 ppb He-3. Each 2 mg canister is 325 kWh of D-He-3 fusion heat, counted as 163 kWh of electricity and 89 Cr. Launching 5 kg at escape velocity costs 28 MJ. AI auto-haul uses part of your compute income.','海のレゴリスは約 10 ppb の He-3 を含みます。容器1本 2 mg は D-He-3 核融合で熱 325 kWh、電力 163 kWh・89 Cr として計上。5 kg を脱出速度で射出するには 28 MJ。AI自動回収中は計算収入が低下します。')+'</small><hr><h3>'+D('Request flight','補給便の要請')+'</h3><p>'+(w.free?w.order?name(w.order.type)+' · '+D('lands in ','着陸まで ')+(w.order.left*WARP/3600).toFixed(1)+' h':D('Three days from Earth: 7 min 12 s at 1×','地球から3日。1×で7分12秒'):txt('lock'))+'</p><div class="grid">'+Object.keys(prices).map(t=>button('order:'+t,name(t)+' ×'+({feed:'100 kg',core:2,rover:1})[t]+'<small>'+prices[t]+' Cr</small>','',!w.free||!!w.order||w.credits<prices[t]||t==='rover'&&w.rovers.length>=9)).join('')+'</div>'
  }else if(k==='complete'){
   title=D('Your first robot is online','最初の回収車が完成')

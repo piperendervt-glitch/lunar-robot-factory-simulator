@@ -1,5 +1,6 @@
 // World layer. Pure functions in SI units (m, kg, s, N, J, W, K) unless a name says otherwise.
 // Nothing here knows about the game: no scores, no unlocks, no UI. src/sim.mjs builds the rules on top.
+import {hatchBeam,hatchView} from './hatch.mjs'
 export const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x))
 const RAD=Math.PI/180
 // Tranquility Base selenographic position. Synodic period sets the day/night cycle.
@@ -41,10 +42,17 @@ export function heat(T,sun,dt){
  return T+((1-SOIL.albedo)*insolation(sun)+SOIL.deep-SOIL.emissivity*SIGMA*T**4)*dt/SOIL.areal
 }
 export const equilibrium=q=>(Math.max(q,0)/(SOIL.emissivity*SIGMA))**.25
-// Net rejection of a zenith-facing radiator at 330 K, W/m². It absorbs some sunlight
-// and sees warm ground and hardware through a 0.15 view factor.
-export function radiator(Ts,sun,Tr=330){
- return .9*SIGMA*Tr**4-.1*insolation(sun)-.15*.9*SOIL.emissivity*SIGMA*Ts**4
+// Net heat rejection in W from both one-sided door liners. Rotate the Sun
+// into deck axes using the inverse of the settled XYZ attitude in sim.pose.
+export function radiator(Ts,sun,Tr=330,{pitch=0,roll=0}={},shade=true){
+ const cp=Math.cos(pitch),sp=Math.sin(pitch),cr=Math.cos(roll),sr=Math.sin(roll)
+ const {sky,ground}=hatchView(cp*cr)
+ const emitted=.9*SIGMA*Tr**4*(sky+ground)
+ const absorbed=ground*(.9*SOIL.emissivity*SIGMA*Ts**4+.1*SOIL.albedo*insolation(sun))
+ if(!sun.vis)return emitted-absorbed
+ const {x=0,y=0,z}=sun,v=z*cr-y*sr
+ const {lit,shadow}=hatchBeam(x*cp-v*sp,y*cr+z*sr,x*sp+v*cp)
+ return emitted-absorbed-.1*SOLAR*sun.vis*(lit-(shade?shadow:0))
 }
 // Heat leak through multilayer insulation that a survival heater replaces, W.
 export const heater=(Ts,area=5,Tin=293)=>Math.max(0,.03*SIGMA*area*(Tin**4-Ts**4))

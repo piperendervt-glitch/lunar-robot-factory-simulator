@@ -2,6 +2,7 @@
 // Fixed 30 Hz step, no rendering dependencies. Masses are kg, power kW, stored energy kWh.
 import * as P from './physics.mjs'
 import {terrainState,ground,stiffness,tread,excavate,strip,push,depthNeeded,SCALE} from './terrain.mjs'
+import {landingDust,wheelDust,bladeDust,intakeDust,supplyDust} from './deposition.mjs'
 export {crater,ground,terrainDelta,terrainNodes} from './terrain.mjs'
 export const DT=1/30,G=P.MOON.g,WARP=P.WARP,clamp=P.clamp
 export const shoes=(x,gap,pitch)=>Number(Math.abs(x+pitch/2)>gap/2)+Number(Math.abs(x-pitch/2)>gap/2)
@@ -24,7 +25,8 @@ export const frameMass=h=>14+16*h
 export const ROVER={mass:180,cap:200,wheels:6,D:.32,b:.144,vmax:1.5,pmax:500,yaw:1.8,scoop:{w:.6,d:.15,v:.15}}
 export const PLANT={lander:4200,firm:10,store:20,base:1,print:8,sieve:1.5,yield:.5,site:570,
  kit:60,batch:2,canister:5,launchEff:.5,fusionEff:.5,tariff:.55,compute:1.7,flight:259200,
- joint:3600,carriage:60,adhesion:.3,motor:60,rail:.6,climb:.15,spin:1,grip:4,place:4,release:5.5,hoist:3,design:420}
+ joint:3600,carriage:60,adhesion:.3,motor:60,rail:.6,climb:.15,spin:1,grip:4,place:4,release:5.5,hoist:3}
+const rejection=w=>Math.max(0,P.radiator(w.temp,w.sun,330,w))/1000
 export const compaction=(x,y,w)=>stiffness(x,y,w,ROVER.b,ROVER.D)
 const bayFree=w=>w.rovers.every(r=>Math.hypot(r.x-BAY.x,r.y-BAY.y)>1.5)
 const rover=(x,y,hold=0)=>({x,y,hold,a:hold?-Math.PI/2:0,v:0,w:0,load:0,goal:null,path:null,dig:0,grade:null,grip:0,wheel:0,sink:0,slip:0,pull:0,watts:60})
@@ -32,7 +34,7 @@ export const cell=(w,id)=>w.cells.find(c=>c.id===id)
 export const count=(w,k)=>w.cells.filter(c=>c.k===k).length
 const site=(w,x,y)=>({x,y,id:w.uid++,m:PLANT.site})
 export function init(){
- const w={v:10,t:0,uid:1,rovers:[{...rover(-1,-3.6),a:-Math.PI/2}],sites:[],terrain:terrainState(),
+ const w={v:10,t:0,uid:1,rovers:[{...rover(-1,-3.6),a:-Math.PI/2}],sites:[],terrain:terrainState(),dust:landingDust(),
  cells:[{x:0,y:0,z:1.18,h:1,id:0,k:'',cost:0,feet:0}],jobs:[],turn:0,feed:0,raw:0,fresh:0,
  store:PLANT.store,cap:PLANT.store,gen:PLANT.firm,draw:1,grid:1,cool:1,temp:0,sun:null,
  credits:0,cores:1,he:0,sent:0,energy:0,score:0,order:null,
@@ -40,6 +42,7 @@ export function init(){
  roll:0,pitch:0,sink:0,tip:null,debris:[],lost:[],broken:[],stress:0,pulse:0,rev:0,events:[],assembly:false}
  w.sites=[site(w,1.7,-3.55),site(w,-4.45,-4.6),site(w,4.3,-4.5)]
  w.sun=P.sky(0);w.temp=P.equilibrium((1-P.SOIL.albedo)*P.insolation(w.sun)+P.SOIL.deep)
+ w.rejection=rejection(w)
  return w
 }
 function event(w,s){w.events.push(s);if(w.events.length>10)w.events.shift()}
@@ -304,7 +307,7 @@ export function remove(w,id){
  if(w.jobs.length)return 'busy'
  const c=cell(w,id)
  if(!c||!id)return 'ship'
- if(c.k){w.feed+=specs[c.k].print;w.cores+=specs[c.k].core;c.k='';delete c.slide}
+ if(c.k){w.feed+=specs[c.k].print;w.cores+=specs[c.k].core;c.k='';delete c.slide;delete c.plantDust}
  else{
   let list=w.cells.filter(q=>q!==c),seen=new Set([list[0]])
   for(let a of seen)for(let b of list)if(joined(w,a,b))seen.add(b)
@@ -400,6 +403,7 @@ export function deposit(w,i){
  if(w.tip)return false
  const r=w.rovers[i]
  if(!r.load||near(r,dock)>1.12)return false
+ intakeDust(w,pose(w),r)
  w.raw+=r.load;w.delivered+=r.load;if(count(w,'mine'))w.fresh+=r.load
  r.load=0;r.goal=r.path=null;r.grip=1;event(w,'unload');return true
 }
@@ -493,6 +497,8 @@ function drive(w,r,i,keys){
    const dm=Math.min(c.w*c.d*speed*P.SOIL.rho*DT,s.m,ROVER.cap-r.load)
    const area=PLANT.site/(P.SOIL.rho*c.d)
    excavate(w,s,dm,Math.sqrt(area/(Math.PI/2-2/Math.PI)))
+   const hx=Math.cos(r.a),hy=Math.sin(r.a)
+   bladeDust(w,r,pose(w),dm,r.x+hx*REACH+hy*OFFSET,r.y+hy*REACH-hx*OFFSET)
    toolWatts=force*speed/.8
    r.load+=dm;s.m-=dm;r.grip=r.grip>DT?r.grip-DT:1
   }
@@ -534,8 +540,10 @@ function drive(w,r,i,keys){
  r.pull=n*c.H;r.sink=c.z;r.watts=60+Math.max(0,r.pull*r.w)/.8+toolWatts
  r.wheel+=r.w*DT/(ROVER.D/2)
  if(r.x!==oldX||r.y!==oldY)tread(w,r,W,c.L,ROVER.b)
+ if(r.slip&&r.w)wheelDust(w,r,pose(w),DT,ROVER)
  if(cutting&&r.y>oldY&&r.y+hy*REACH-hx*OFFSET>=g.row/SCALE){
-  push(w,g,ROVER.scoop)
+  const kg=push(w,g,ROVER.scoop)
+  bladeDust(w,r,pose(w),kg,g.center,g.row/SCALE)
   if(++g.row>=g.end){
    g.pass++
    const result=approach(w,r,g)
@@ -619,6 +627,8 @@ function build(w,dt){
     if(!d?.landed||!withinReach(cell(w,j.id),d,pose(w).local(d.x,d.y,d.z))){
      j.phase='back';j.q=0;event(w,'range');return
     }
+    if(d.dust)j.dust=d.dust
+    if(d.plantDust)j.plantDust=d.plantDust
     w.debris=w.debris.filter(d=>d.id!==j.salvage)
     for(const d of w.debris)delete d.rev // Removing a frame can release a part resting on it.
    }
@@ -663,8 +673,10 @@ function build(w,dt){
  }
 }
 // Detached objects keep their release velocity and attitude until first impact.
-function drop(w,p,h,k='',velocity={},carriage=null){
+function drop(w,p,h,k='',velocity={},carriage=null,part=null){
+ const key=k?'plantDust':'dust'
  w.debris.push({...p,h,k,carriage,id:w.uid++,cost:k?specs[k].print:h?frameMass(h):0,
+  ...(part?.[key]?{[key]:part[key]}:{}),
   tip:w.tip?{x:0,y:0,z:0,nx:w.tip.nx,ny:w.tip.ny,angle:w.tip.angle}:null,
   vx:velocity.x||0,vy:velocity.y||0,vz:velocity.z||0,roll:w.roll,pitch:w.pitch,landed:false})
 }
@@ -698,11 +710,12 @@ function slide(w){
   const next=w.cells.find(b=>b!==c&&eq(b.z,c.z)&&Math.max(abs(b.x-x),abs(b.y-y))<=.5)
   if(next&&!next.k&&next.id){
    next.k=c.k;next.slide={x:x-next.x,y:y-next.y,vx,vy};moved.add(next)
+   if(c.plantDust)next.plantDust=c.plantDust
   }else{
    const p=u.point(x,y,c.z),v=u.point(x+vx,y+vy,c.z)
-   drop(w,p,0,c.k,{x:v.x-p.x,y:v.y-p.y,z:v.z-p.z})
+   drop(w,p,0,c.k,{x:v.x-p.x,y:v.y-p.y,z:v.z-p.z},null,c)
   }
-  c.k='';delete c.slide;w.rev++;event(w,'slip')
+  c.k='';delete c.slide;delete c.plantDust;w.rev++;event(w,'slip')
  }
 }
 function fracture(w,joint){
@@ -710,8 +723,8 @@ function fracture(w,joint){
  w.broken.push(joint)
  const attached=tree(w)
  for(const c of w.cells)if(!attached.has(c)){
-  drop(w,body.point(c.x,c.y,c.z),c.h)
-  if(c.k)drop(w,body.point(c.x+(c.slide?.x||0),c.y+(c.slide?.y||0),c.z),0,c.k)
+  drop(w,body.point(c.x,c.y,c.z),c.h,'',{},null,c)
+  if(c.k)drop(w,body.point(c.x+(c.slide?.x||0),c.y+(c.slide?.y||0),c.z),0,c.k,{},null,c)
  }
  w.cells=w.cells.filter(c=>attached.has(c))
  if(j){
@@ -720,7 +733,7 @@ function fracture(w,joint){
   if(lost){
    w.lost.push(j.who)
    drop(w,body.point(at.x,at.y,at.z),0,'',{},j.who)
-   if(carrying(j))drop(w,body.point(at.x+.62,at.y+(j.who?-.58:.58),at.z+.62+(j.k?0:j.h)),j.k?0:j.h,j.k,{},j.carriage??null)
+   if(carrying(j))drop(w,body.point(at.x+.62,at.y+(j.who?-.58:.58),at.z+.62+(j.k?0:j.h)),j.k?0:j.h,j.k,{},j.carriage??null,j)
    w.jobs.shift()
   }else if(cut||!j.fixed&&!j.salvage&&j.k&&!cell(w,j.id)){
    if(at){
@@ -793,11 +806,11 @@ export function step(w,keys=[0,0]){
  const dts=DT*WARP,hours=dts/3600,was=w.sun.vis>0
  const sun=w.sun=P.sky(w.t*WARP);w.temp=P.heat(w.temp,sun,dts)
  if(was!==sun.vis>0)event(w,was?'dusk':'dawn')
- if(w.tip){w.grid=w.draw=w.gen=0;structure(w);return}
+ if(w.tip){w.grid=w.draw=w.gen=w.rejection=w.cool=0;structure(w);return}
  let n={}
  for(let c of w.cells)if(c.k)n[c.k]=(n[c.k]||0)+1
  // Supply: lander fission unit, added reactors, tracking arrays. Radiators lose capacity over hot ground.
- const cool=w.cool=clamp(P.radiator(w.temp,sun)/PLANT.design)
+ w.rejection=rejection(w)
  w.gen=PLANT.firm+(n.reactor||0)*-specs.reactor.kw+(n.solar||0)*specs.solar.area*P.panel(sun)
  w.cap=PLANT.store+(n.battery||0)*specs.battery.kwh
  if(!n.ai)w.aiAuto=false
@@ -809,8 +822,11 @@ export function step(w,keys=[0,0]){
  const charge=w.free&&n.driver&&w.he>=PLANT.batch?n.driver*specs.driver.kw:0
  const lineKw=line?sets*(specs.belt.kw+specs.coil.kw+specs.fab.kw):0
  const live=(n.ai||0)*specs.ai.kw+(n.hotel||0)*specs.hotel.kw
+ // Assembly, compute and inhabited modules share the two door radiators.
+ // Each kW drawn on these circuits ultimately returns as a kW of heat.
+ const demand=lineKw+live,cool=w.cool=demand?clamp(w.rejection/demand):1
  w.draw=PLANT.base+w.cells.length*P.heater(w.temp)/1000+(w.jobs.some(j=>j.p<1)?PLANT.print:0)+(w.jobs[0]?.p>=1?.3:0)
-  +sieve+degas+charge+(lineKw+live)*cool+w.rovers.reduce((s,r)=>s+r.watts,0)/1000
+  +sieve+degas+charge+demand*cool+w.rovers.reduce((s,r)=>s+r.watts,0)/1000
  w.grid=clamp((w.store/hours+w.gen)/w.draw)
  w.store=clamp(w.store+(w.gen-w.draw*w.grid)*hours,0,w.cap)
  const dt=DT*w.grid,joule=1000*dts*w.grid // J delivered per kW this tick
@@ -823,6 +839,7 @@ export function step(w,keys=[0,0]){
  build(w,dt)
  structure(w)
  if(w.tip)return
+ if(w.order&&w.order.left<3)supplyDust(w,pose(w),w.order.left,DT)
  if(w.order&&(w.order.left=Math.max(0,w.order.left-DT))<=0&&(w.order.type!=='rover'||bayFree(w))){
   if(w.order.type==='feed')w.feed+=100
   if(w.order.type==='core')w.cores+=2
