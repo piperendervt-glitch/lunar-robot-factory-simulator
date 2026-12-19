@@ -2,6 +2,9 @@
 import assert from 'node:assert/strict'
 import * as P from '../src/physics.mjs'
 import './radio-physics.mjs'
+import './terrain19-physics.mjs'
+import './mobility19-physics.mjs'
+import './plant19-physics.mjs'
 import './actuation-physics.mjs'
 import './predict-physics.mjs'
 import './remote-view-physics.mjs'
@@ -1103,6 +1106,38 @@ close(plumeSeconds(9)-plumeSeconds(3),.85,1e-12,'terminal plume exposure')
  const w={realism:{arm:true}}
  for(const [action,t] of [['inspect',80],['clean',160],['replace',400],['forge',775]])
   close(maintenanceQuote(w,{action,part:'blade'}).seconds,t,1e-10,'rated '+action+' time, s')
+}
+{
+ const {crease,pit,scuff,useByte}=await import('../src/microstructure.mjs')
+ // (1 - 5 gap)^2 until the ridge vanishes 1/5 of a cell away.
+ for(const [a,b,h] of [[.25,.25,1],[.1,.2,.25],[.1,.3,0],[.1,.7,0]])
+  close(crease(a,b),h,1e-12,'blanket fold at boundary distance difference')
+ // (1 - (d/r)^2)^2 is 1 at the centre, (3/4)^2 at half radius.
+ for(const [d,h] of [[0,1],[1,.5625],[2,0],[3,0]])close(pit(d,2),h,0,'sinter pore profile')
+ // sqrt(wear) at 0, 1/16, 1/4 and full wear, rounded to one byte.
+ for(const [wear,v] of [[0,0],[.0625,64],[.25,128],[1,255]])
+  close(useByte(scuff({used:1,wear})),v,0,'visible fraction of abrasion')
+}
+{
+ const {pack}=await import('../src/assemblies.mjs')
+ const {withDetail,lathe}=await import('../src/mesh.mjs')
+ const {loadHeap}=await import('../src/hardware.mjs')
+ const ring=withDetail(()=>pack(()=>lathe([[0,1],[1,1]],'c3c5c1',12)))
+ // Neighbouring facet normals straddle the vertex by 15 degrees.
+ // Their sum has length 2 cos(15 deg). Unit normals at 0, 90, 180 deg.
+ for(const [i,x,y] of [[0,1,0],[3,0,1],[6,-1,0]]){
+  close(ring.attributes.normal.getX(i*6),x,1e-6,'turned band normal X')
+  close(ring.attributes.normal.getY(i*6),y,1e-6,'turned band normal Y')
+ }
+ // On the floor the drop is limited by z=0. Base radius .268*.984
+ // = .263712, last course .0136*.984 = .0133824, cap height .216.
+ const heap=withDetail(()=>pack(loadHeap)).attributes.position
+ for(const [z,r] of [[0,.263712],[.213,.0133824],[.216,0]]){
+  let error=Infinity
+  for(let i=0;i<heap.count;i++)
+   error=Math.min(error,Math.hypot(heap.getX(i)-r,heap.getY(i),heap.getZ(i)-z))
+  close(error,0,1e-7,'inscribed heap course at '+z+' m')
+ }
 }
 console.log(n+' physics checks complete')
 await import('./reactor-physics.mjs')

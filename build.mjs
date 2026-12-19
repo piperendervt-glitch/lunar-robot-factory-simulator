@@ -3,6 +3,7 @@ import {existsSync,mkdirSync,readFileSync as read,writeFileSync as write} from '
 import {gzipSync} from 'node:zlib'
 import {Box3} from 'three'
 import {model} from './src/assemblies.mjs'
+import {withDetail} from './src/mesh.mjs'
 import {models,directions,cameras,rasterize} from './src/projection.mjs'
 import {encodeDepth,photoSize} from './src/depth.mjs'
 import {bakeVisibility} from './src/visibility.mjs'
@@ -15,7 +16,11 @@ let total=0,depthBytes=0
 for(const name of models){
  const root=model(name)
  const views=cameras(new Box3().setFromObject(root,true))
- visibility[name]=Buffer.from(bakeVisibility(root,name.startsWith('lander')?1024:384)).toString('base64')
+ const bake=o=>Buffer.from(bakeVisibility(o,name.startsWith('lander')?1024:384)).toString('base64')
+ visibility[name]=bake(root)
+ visibility[name+'+']=bake(withDetail(()=>model(name)))
+ // The source photographs and their depth maps always refer to the
+ // original geometry. A changed surface must still pass the original z test.
  for(const dir of directions){
   const path='src/tex/'+name+'/'+dir
   if(!existsSync(path+'.jpg'))continue

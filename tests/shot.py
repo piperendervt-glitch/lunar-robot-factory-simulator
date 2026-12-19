@@ -1,4 +1,4 @@
-import sys,json
+import sys,json,os
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 out=Path(sys.argv[1]);script=sys.argv[2] if len(sys.argv)>2 else ''
@@ -8,7 +8,7 @@ with sync_playwright() as sw:
     errs=[]
     page.on('pageerror',lambda e:errs.append('PAGEERROR '+str(e)[:600]))
     page.on('console',lambda m:errs.append(m.type+' '+m.text[:600]) if m.type in('error','warning') else None)
-    page.goto(Path('play/qa.html').resolve().as_uri()+'?manual')
+    page.goto(Path(os.getenv('QA_HTML','play/qa.html')).resolve().as_uri()+'?manual')
     page.wait_for_timeout(1500)
     print(page.evaluate("()=>{const c=document.createElement('canvas').getContext('webgl2');const e=c&&c.getExtension('WEBGL_debug_renderer_info');return e?c.getParameter(e.UNMASKED_RENDERER_WEBGL):'no webgl2'}"))
     for i,step in enumerate(json.loads(script) if script else []):

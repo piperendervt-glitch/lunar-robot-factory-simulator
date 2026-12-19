@@ -13,7 +13,10 @@ export const gravelShader=`
   vec2 cell=floor(p);
   float h=seedAt(cell);
   vec2 jitter=vec2(seedAt(cell+17.),seedAt(cell-9.))-.5;
-  vec2 q=(fract(p)-.5-.31*jitter)/(.11+.22*h*h);
+  // Small grains can approach a cell boundary more closely than large
+  // ones. Use all the available clearance without clipping any rims.
+  float radius=.11+.22*h*h;
+  vec2 q=(fract(p)-.5-(1.-2.*radius)*jitter)/radius;
   q.y*=1.+.8*abs(jitter.x);
   vec2 a=abs(q);
   float angular=max(max(a.x,a.y),.69*(a.x+a.y));
@@ -44,12 +47,9 @@ export const surfaceDetail=`
   grit+=grainPatch(p*59.1,density,0.)*(1.-smoothstep(.001,.009,footprint));
   float speck=seedAt(floor(p*400.))-.5;
   grit.z+=speck*(.28+.38*cut)*(1.-smoothstep(.003,.012,footprint));
-  // Infer the track axis from the pressure ridge. No heading history
-  // exists in v16, so the tread phase is illustrative and world-locked.
-  float tx=texture2D(uTrack,tuv+dx).r+texture2D(uTrack,tuv-dx).r;
-  float ty=texture2D(uTrack,tuv+dy).r+texture2D(uTrack,tuv-dy).r;
-  float rib=mix(cos(120.*p.y),cos(120.*p.x),smoothstep(-.12,.12,tx-ty));
-  grit.z+=tr*(.27*rib-.14)*(1.-smoothstep(.01,.033,footprint));
+  vec3 tread=imprint(p,tr,footprint);
+  grit.z+=tread.z;
+  tg+=tread.xy*(nearby/.018);
   grit*=nearby;
   diffuseColor.rgb*=max(.24,1.+grit.z);
   roughnessFactor=clamp(1.-abs(grit.z)*.24,.7,1.);

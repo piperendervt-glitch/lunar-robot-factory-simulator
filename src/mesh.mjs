@@ -1,10 +1,18 @@
 // Assembly geometry exporter. Right-handed model space, Z up, distances in game metres.
 const TAU=2*Math.PI
+// Synchronous construction scope. The exporter, collision tests and low
+// preset continue to request the original lightweight reference meshes.
+export let detailed=false
+export function withDetail(fn){
+ const previous=detailed
+ detailed=true
+ try{return fn()}finally{detailed=previous}
+}
 export const add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],mul=(a,t)=>[a[0]*t,a[1]*t,a[2]*t]
 const sub=(a,b)=>add(a,mul(b,-1)),norm=a=>mul(a,1/(Math.hypot(...a)||1)),cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2]
 export const mix=(a,b,f)=>a.map((x,i)=>x+(b[i]-x)*f)
 const origin=[0,0,0],I=[1,0,0],J=[0,1,0],K=[0,0,1]
-let collect=false,view,offset,A,B,C,light,triangles=new Float32Array(786432),pos=0
+let collect=false,view,offset,A,B,C,light,triangles=new Float32Array(786432),pos=0,bands
 const vec=(x,y,z)=>[x*A[0]+y*B[0]+z*C[0],x*A[1]+y*B[1]+z*C[1],x*A[2]+y*B[2]+z*C[2]]
 const point=(x,y,z)=>add(offset,vec(x,y,z))
 function push(p,x,y,z,fn){const old=[offset,A,B,C];offset=point(...p);[A,B,C]=[vec(...x),vec(...y),vec(...z)];fn();[offset,A,B,C]=old}
@@ -30,17 +38,27 @@ function face(points,tint,flip=false){
  let r=Math.min(255,rgb[0]*f),g=Math.min(255,rgb[1]*f+(1-f)*4),b=Math.min(255,rgb[2]*f+(1-f)*11)
  for(let j=1;j<points.length-1;j++){vert(a,r,g,b);vert(points[j+(collect&&flip?1:0)],r,g,b);vert(points[j+(collect&&flip?0:1)],r,g,b)}
 }
-function solid(rings,tint){
+function solid(rings,tint,round=false){
  face(rings[rings.length-1],tint)
  face(rings[0],tint,true)
  for(let k=1;k<rings.length;k++){
  let a=rings[k-1],b=rings[k]
+ if(round&&a.length>=10)bands?.push([pos/6,a.length,false])
  for(let i=0;i<a.length;i++){let j=(i+1)%a.length;face([a[i],a[j],b[j],b[i]],tint)}
  }
 }
 // Convex sections in matching vertex order, e.g. the two cut faces of a voussoir.
 export function loft(rings,tint){
  solid(rings.map(r=>r.map(p=>point(...p))),tint)
+}
+// Rows of an open surface. Repeat a column explicitly to close a tube.
+export function sheet(rings,tint){
+ let a
+ for(const row of rings){
+  const b=row.map(p=>point(...p))
+  if(a)for(let i=1;i<b.length;i++)face([a[i-1],a[i],b[i],b[i-1]],tint)
+  a=b
+ }
 }
 export function box(x,y,z,w,l,h,tint,cut=0,bev=0){
  cut=Math.min(w*.45,l*.45,cut);bev=Math.min(h*.42,cut*.75,bev)
@@ -53,7 +71,7 @@ export function box(x,y,z,w,l,h,tint,cut=0,bev=0){
 export function cyl(x,y,z,r,h,tint,n=16,bev=0){
  const ring=(a,R=r)=>Array.from({length:n},(_,i)=>point(x+R*Math.cos(TAU*i/n),y+R*Math.sin(TAU*i/n),z+a))
  let m=h/2;bev=Math.min(m*.86,bev)
- solid(bev?[ring(-m,r-bev),ring(-m+bev),ring(m-bev),ring(m,r-bev)]:[ring(-m),ring(m)],tint)
+ solid(bev?[ring(-m,r-bev),ring(-m+bev),ring(m-bev),ring(m,r-bev)]:[ring(-m),ring(m)],tint,true)
 }
 export function rod(a,b,r,col,n=12,pin){along(a,b,l=>cyl(0,0,l/2,r,l,col,n),pin)}
 // Revolve an open [height, radius] profile about local Z. Trace the outside
@@ -66,6 +84,7 @@ export function lathe(profile,tint,n=24,start=0,sweep=TAU){
  let a=ring(profile[0])
  for(let k=1;k<profile.length;k++){
   const b=ring(profile[k])
+  if(n>=10&&Math.abs(sweep)===TAU&&profile[k-1][1]&&profile[k][1])bands?.push([pos/6,n,sweep<0])
   for(let i=0;i<n;i++){
    const q=[a[i],a[i+1],b[i+1],b[i]]
    if(!profile[k-1][1])q.shift()
@@ -76,8 +95,9 @@ export function lathe(profile,tint,n=24,start=0,sweep=TAU){
  }
 }
 // Emit unlit world-space triangles for the perspective renderer, including back faces.
-export function geometry(fn){
+export function geometry(fn,smoothBands){
  const oldCollect=collect
+ bands=smoothBands
  collect=true;[offset,A,B,C]=[origin,I,J,K];pos=0
- try{fn();return triangles.slice(0,pos)}finally{collect=oldCollect}
+ try{fn();return triangles.slice(0,pos)}finally{collect=oldCollect;bands=undefined}
 }

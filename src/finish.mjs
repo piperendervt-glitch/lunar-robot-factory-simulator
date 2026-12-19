@@ -2,6 +2,7 @@
 // RG hold the two normal slopes. BA vary roughness and metal fraction.
 import * as T from 'three'
 import {photoSize} from './depth.mjs'
+import {microMap,ceramicPaint,ceramicNormal} from './microstructure.mjs'
 
 const span=.32
 export function foilHeight(u,v){
@@ -54,18 +55,33 @@ const photograph=`
  }
 `
 
-// Existing paint IDs in assemblies.mjs. White insulation and gold foil
-// share the fold map, with softer relief on the white outer fabric.
+// The 32 bit is reserved for broad reference paint registered to a JPEG.
+// Use the other bits as a material index, independent of tint and dust.
 const finish=`
- float gold=1.-step(.005,abs(vSurf.x-.68));
- float cloth=1.-step(.005,abs(vSurf.x-.04));
- float brushed=step(.8,vSurf.x);
- vec4 grain=(255.*texture(uFinish,vec3(vUv,gold+cloth))-128.)/127.;
- float clear=(1.-coating)*(1.-smoothstep(.015,.065,length(fwidth(vUv))));
- float strength=clear*(gold+.42*cloth+brushed);
- roughnessFactor=clamp(roughnessFactor+.1*grain.b*strength,.06,1.);
- metalnessFactor=saturate(metalnessFactor+.08*grain.a*strength);
- normal=normalize(normal+.25*strength*(grain.r*tbn[0]+grain.g*tbn[1]));
+ float id=mod(floor(vFinish.x+.5),32.);
+ float gold=float(id==4.),silver=float(id==5.),foil=gold+silver;
+ float cloth=float(id==10.),cell=float(id==8.),glass=float(id==9.);
+ float paint=float(id==6.||id==11.);
+ float brushed=float(id>=1.&&id<=3.);
+ vec4 grain=(255.*texture(uFinish,vec3(vUv,foil+cloth))-128.)/127.;
+ vec4 micro=texture(uMicro,vUv);
+ vec4 fine=texture(uMicro,mat2(2.76,-1.81,1.81,2.76)*vUv);
+ vec2 fold=2.*(micro.rg-.5)+1.26*(fine.rg-.5);
+ float clear=(1.-coating)*(1.-smoothstep(.015,.085,length(fwidth(vUv))));
+ float strength=clear*(foil+.42*cloth+brushed);
+ float grit=micro.b+fine.b-1.;
+ float score=texture(uMicro,vUv*vec2(.12,2.2)).b;
+ float abrasion=clear*vFinish.y*smoothstep(.53,.79,score+.17*grit+.11*grain.b);
+ float temper=vFinish.z*(1.-coating)*(.83+.17*grain.a);
+ diffuseColor.rgb*=mix(vec3(1.),vec3(.84,.57,.42),temper);
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.51,.49,.46),.52*abrasion);
+ diffuseColor.rgb*=1.+clear*(.12*grit-.115*length(fold)*foil);
+ roughnessFactor=clamp(roughnessFactor+strength*.10*grain.b+
+   clear*(.16*grit+.075*length(fold)*foil)*(1.-glass)-.17*abrasion+.11*temper,.06,1.);
+ metalnessFactor=saturate(metalnessFactor+.06*grain.a*strength+.13*abrasion);
+ vec2 slope=.25*strength*grain.rg+clear*((.34*foil+.048*cloth)*fold+
+  (.033*brushed+.035*paint+.023*cloth)*vec2(grit,micro.b-fine.b));
+ normal=normalize(normal+slope.x*tbn[0]+slope.y*tbn[1]);
  // The box projection can be sheared. Orthonormalize the GGX axes again
  // after perturbing the normal, including on a degenerate projected face.
  vec3 across=cross(normal,tbn[0]);
@@ -76,12 +92,13 @@ const finish=`
 `
 
 export function hardwareFinish(){
- const materials=[],map={value:null},minLOD={value:0}
+ const materials=[],stones=[],map={value:null},micro={value:null},minLOD={value:0}
  let size=256
  const anisotropy=()=>size?.44:0
  function panel(){
   const m=new T.MeshPhysicalMaterial({side:T.DoubleSide,vertexColors:true,
-   anisotropy:anisotropy(),anisotropyRotation:Math.PI/2})
+   anisotropy:anisotropy(),anisotropyRotation:Math.PI/2,clearcoat:size?1:0,
+   iridescence:size?1:0,iridescenceIOR:1.48})
   materials.push(m)
   return m
  }
@@ -89,12 +106,36 @@ export function hardwareFinish(){
   minLOD.value=[2,1,0,0][textureLevel]
   const n=[0,128,256,512][quality]
   if(n===size)return
+  const changed=!!size!==!!n
   size=n
   // Programs may be reused after switching back to a previous preset.
   const old=map.value
   map.value=size?finishMap(size):null
   old?.dispose()
-  for(const m of materials)m.anisotropy=anisotropy()
+  micro.value?.dispose()
+  micro.value=size?microMap(size):null
+  for(const m of materials){
+   m.anisotropy=anisotropy()
+   m.clearcoat=m.iridescence=size?1:0
+  }
+  if(changed)for(const m of stones)m.needsUpdate=true
+ }
+ function stone(m){
+  stones.push(m)
+  m.customProgramCacheKey=()=>size?'ceramic':'ceramic-low'
+  const prepare=m.onBeforeCompile
+  m.onBeforeCompile=sh=>{
+   prepare(sh)
+   sh.uniforms.uMicro=micro
+   if(!size)return
+   micro.value??=microMap(size)
+   sh.vertexShader='varying vec3 vStone,vAxis;\n'+sh.vertexShader
+    .replace('#include <begin_vertex>','$&\nvStone=position;vAxis=normal;')
+   sh.fragmentShader='varying vec3 vStone,vAxis;uniform sampler2D uMicro;\n'+sh.fragmentShader
+    .replace('diffuseColor.rgb=mix(basePaint',ceramicPaint+'\n$&')
+    .replace('#include <normal_fragment_maps>',ceramicNormal)
+  }
+  return m
  }
  function compile(sh,slot){
   if(slot!=null){
@@ -104,18 +145,26 @@ export function hardwareFinish(){
   // Keep this uniform in the material's dictionary even for a program
   // without the sampler. Three reuses the last dictionary on cache hits.
   sh.uniforms.uFinish=map
+  sh.uniforms.uMicro=micro
   if(!size)return
   map.value??=finishMap(size)
+  micro.value??=microMap(size)
   sh.vertexShader=sh.vertexShader.replace('#include <uv_vertex>',`
    vec3 faceAxis=abs(${slot!=null?'facing'+slot:'normal'});
    vec3 part=${slot!=null?'reference'+slot:'position'};
    vUv=(faceAxis.z>=max(faceAxis.x,faceAxis.y)?part.xy:
         faceAxis.y>=faceAxis.x?part.xz:part.yz)/${span};
   `)
-  sh.fragmentShader='uniform highp sampler2DArray uFinish;\n'+sh.fragmentShader
+  sh.fragmentShader='uniform highp sampler2DArray uFinish;uniform sampler2D uMicro;\n'+sh.fragmentShader
+   .replace('float photoMask=1.;','float photoMask=step(31.5,vFinish.x)*.76;')
    .replace('#include <normal_fragment_maps>',finish)
+   .replace('#include <clearcoat_normal_fragment_begin>','vec3 clearcoatNormal=normal;')
    .replace('#include <lights_physical_fragment>',T.ShaderChunk.lights_physical_fragment
+    .replace('material.clearcoat = clearcoat;', 'material.clearcoat = (1.-coating)*(.15*paint+.32*gold+.08*silver+.72*cell+.85*glass+.12*float(id==1.));')
+    .replace('material.clearcoatRoughness = clearcoatRoughness;', 'material.clearcoatRoughness = mix(.29,.105,glass+cell);')
+    .replace('material.iridescence = iridescence;', 'material.iridescence = (1.-coating)*(.12*gold+.14*cell+.23*glass+.09*temper*brushed);')
+    .replace('material.iridescenceThickness = iridescenceThicknessMaximum;', 'material.iridescenceThickness = 315.+52.*grain.b+26.*grit;')
     .replace('vec2 anisotropyV = anisotropyVector;','vec2 anisotropyV = anisotropyVector * (clear * brushed);'))
  }
- return {detail,panel,compile}
+ return {detail,panel,compile,stone}
 }

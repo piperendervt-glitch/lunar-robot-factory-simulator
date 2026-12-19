@@ -1,4 +1,5 @@
 import {simulate} from './sim-batch.mjs'
+import {rememberTracks} from './wheel-marks.mjs'
 
 // View-only incremental dirtiness, keyed by the map reused between snapshots.
 export const pressureChanges=new WeakMap()
@@ -21,6 +22,7 @@ export function simulationBridge(worker){
   pressureChanges.set(pressure,{from:world.terrain.trackRev,...data.changes})
   for(const key of data.changes.deletes)delete pressure[key]
   terrain.pressure=Object.assign(pressure,data.changes.writes)
+  rememberTracks(terrain,data.changes.tracks)
   terrain.dz??=world.terrain.dz
   // Keep the landscape's height-field caches on pressure-only updates.
   if(terrain.rev===world.terrain.rev)next.terrain=Object.assign(world.terrain,terrain)

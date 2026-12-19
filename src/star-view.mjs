@@ -1,7 +1,25 @@
 import * as T from 'three'
-import {catalogue,skyMatrix} from './stars.mjs'
+import {catalogue,skyMatrix,ZERO_FLUX} from './stars.mjs'
+import {surfaceBrightness} from './galaxy.mjs'
 import {MOON,localDirection,START_HOUR} from './physics.mjs'
 import {optics,SENSOR} from './exposure.mjs'
+
+// First angular moment of the upper hemisphere at touchdown. The zenith
+// stays within half a degree of the lunar pole. Rotate the result with
+// the sky, independently of how many point sources are drawn.
+export function stellarMoment(stars,up){
+ const sum=new T.Vector3()
+ for(const {dir:[x,y,z],flux} of stars)if(x*up[0]+y*up[1]+z*up[2]>0){
+  sum.x+=x*flux;sum.y+=y*flux;sum.z+=z*flux
+ }
+ return sum.multiplyScalar(ZERO_FLUX)
+}
+export function skyIrradiance(z,photo){
+ // Unresolved diffuse light plus resolved point sources. Compensate
+ // the eye display for loss of deep shadows at its 21-stop limit.
+ return (Math.PI*surfaceBrightness(24)+Math.max(0,z))*(photo?1:16)
+}
+export const hemisphereGain=cosine=>2/(1+cosine)
 
 // Orient the opening's inertial frame from its solar ray and lunar pole.
 // At the terrain handoff these are the same two axes as skyMatrix(0).
@@ -17,8 +35,9 @@ export function flightMatrix(sun,axis){
 // Rasterize the catalogue once per view. The ray shader samples this image
 // *behind* both planets, before atmospheric extinction or local occlusion.
 export function starField(){
- const pos=[],power=[]
- for(const {dir,flux,rgb} of catalogue().sort((a,b)=>a.mag-b.mag)){
+ const pos=[],power=[],stars=catalogue().sort((a,b)=>a.mag-b.mag)
+ const moment=stellarMoment(stars,skyMatrix(0).slice(-3))
+ for(const {dir,flux,rgb} of stars){
   pos.push(...dir)
   power.push(...rgb.map(x=>x*flux))
  }
@@ -67,5 +86,5 @@ export function starField(){
   renderer.setRenderTarget(null)
   return peak
  }
- return {sky,draw}
+ return {sky,draw,moment}
 }

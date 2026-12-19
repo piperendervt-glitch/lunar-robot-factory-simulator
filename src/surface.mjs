@@ -4,6 +4,7 @@ import * as T from 'three'
 import {lunar} from './regolith.mjs'
 import {solarShader} from './shadows.mjs'
 import {model} from './assemblies.mjs'
+import {withDetail} from './mesh.mjs'
 import {cameras} from './projection.mjs'
 import {decodeDepth,photoSize as size,farCode} from './depth.mjs'
 import {applyVisibility,bakeVisibility} from './visibility.mjs'
@@ -18,13 +19,18 @@ async function unpackDepth(data){
  const raw=new Blob([out]).stream().pipeThrough(new DecompressionStream('gzip'))
  return decodeDepth(new Uint16Array(await new Response(raw).arrayBuffer()))
 }
-function bindPhotos(name,root,slot){
- const layers=Object.entries(__TEXTURES__[name])
- const cams=cameras(new T.Box3().setFromObject(root,true))
- const refs=root.meshes.map(({geometry:g,matrixWorld:m})=>({
+function referenceAttributes(root,slot){
+ return root.meshes.map(({geometry:g,matrixWorld:m})=>({
   ['reference'+slot]:g.attributes.position.clone().applyMatrix4(m),
   ['facing'+slot]:g.attributes.normal.clone().applyNormalMatrix(new T.Matrix3().getNormalMatrix(m))
  }))
+}
+function bindPhotos(name,root,slot){
+ const layers=Object.entries(__TEXTURES__[name])
+ const cams=cameras(new T.Box3().setFromObject(root,true))
+ const reference=referenceAttributes(root,slot)
+ let fine
+ const refs=rich=>rich?(fine??=referenceAttributes(withDetail(()=>model(name)),slot)):reference
  // Depth testing in the unposed reference prevents printing a wheel on the
  // chassis behind it. One array per type keeps sampler use independent of views.
  const depths=new Uint16Array(size*size*layers.length)
@@ -101,36 +107,15 @@ export function indirectShader(src){
 
 function paintMaterial(glow,enable,sets,key,clip,finish){
  const material=finish?finish.panel():new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide})
- material.defaultAttributeValues={visibility:[1,1],stowed:[1,1],dust:[0]}
+ material.defaultAttributeValues={visibility:[1,1],stowed:[1,1],dust:[0],finish:[0,0,0]}
  material.clippingPlanes=clip
  material.customProgramCacheKey=()=>key
  material.onBeforeCompile=sh=>{
   sh.uniforms.uGlow=glow;sh.uniforms.uEnable=enable
-  let attributes='attribute vec3 surf;attribute vec2 visibility,stowed;attribute float dust;uniform vec3 uEnable;'
-  let vary='varying vec3 vSurf;varying vec3 vExposure;',samplers=''
-  let bind='vSurf=surf;vExposure=vec3(mix(stowed,visibility,uEnable.z),dust);'
+  let attributes='attribute vec3 surf,finish;attribute vec2 visibility,stowed;attribute float dust;uniform vec3 uEnable;'
+  let vary='varying vec3 vSurf,vFinish;varying vec3 vExposure;',samplers=''
+  let bind='vSurf=surf;vFinish=vec3(finish.x,finish.yz/255.);vExposure=vec3(mix(stowed,visibility,uEnable.z),dust);'
   let paint='vec4 basePaint=vec4(diffuseColor.rgb,vSurf.y);'
-  if(key==='stone'){
-   // Pores and the fine ridges on the edge of each sintered layer stay
-   // in part coordinates through pickup, installation and a fall. Fade
-   // sub-pixel detail at distance. Imported steel has its own finish.
-   vary+='varying vec3 vStone;'
-   bind+='vStone=position;'
-   samplers+=`float pore(vec3 p){
-    p=fract(p*.1031);
-    p+=dot(p,p.yzx+33.33);
-    return fract((p.x+p.y)*p.z);
-   }`
-   paint+=`{
-    float grain=pore(floor(vStone*390.));
-    float nearby=1.-smoothstep(.0015,.009,length(fwidth(vStone)));
-    float layer=sin(880.*vStone.z+.8*grain);
-    if(vSurf.x<.01){
-     basePaint.a=.89;
-     basePaint.rgb*=1.+nearby*(.24*(grain-.5)-.26*pow(grain,12.)+.045*layer);
-    }
-   }`
-  }
   for(const {slot:i,uniforms,paint:code,count} of sets){
    Object.assign(sh.uniforms,uniforms)
    attributes+=`attribute vec3 reference${i},facing${i};`
@@ -141,7 +126,7 @@ function paintMaterial(glow,enable,sets,key,clip,finish){
    paint+=`{
     vec4 tint=vec4(0.);float weight=0.;
     ${code}
-    basePaint=mix(basePaint,tint/max(weight,1e-6),smoothstep(0.,.08,weight));
+    basePaint=mix(basePaint,tint/max(weight,1e-6),photoMask*smoothstep(0.,.08,weight));
    }`
   }
   sh.vertexShader=attributes+vary+'\n'+sh.vertexShader.replace('#include <begin_vertex>','$&\n'+bind)
@@ -149,6 +134,7 @@ function paintMaterial(glow,enable,sets,key,clip,finish){
    .replace('#include <color_fragment>',`$&
     vec2 access=mix(vec2(1.),vExposure.xy,uEnable.x);
     float coating=vExposure.z*uEnable.y;
+    float photoMask=1.;
     ${paint}
     diffuseColor.rgb=mix(basePaint.rgb,vec3(.14,.134,.126),coating);`)
    .replace('#include <roughnessmap_fragment>','$&\nroughnessFactor=mix(basePaint.a,1.,coating);')
@@ -167,11 +153,13 @@ export function surfaces(glow,layer){
  }
  photosReady=Promise.all(Array.from(photos.values(),p=>p.done))
  if(__QA__)photosReady.then(()=>performance.mark('surface images ready'))
- const finish=hardwareFinish()
+ const finish=hardwareFinish(),rigs=[]
+ let rich=true
+ const build=fn=>rich?withDetail(fn):fn()
  const metal=paintMaterial(glow,enable,[],'metal',null,finish)
  const print=paintMaterial(glow,enable,[],'metal',[layer],finish)
- const stone=paintMaterial(glow,enable,[],'stone',null)
- const sintering=paintMaterial(glow,enable,[],'stone',[layer])
+ const stone=finish.stone(paintMaterial(glow,enable,[],'stone',null))
+ const sintering=finish.stone(paintMaterial(glow,enable,[],'stone',[layer]))
  function visibility(name,meshes){
   if(!baked.has(name)){
    const bytes=__VISIBILITY__[name]
@@ -185,11 +173,13 @@ export function surfaces(glow,layer){
  }
  function bind(name,meshes,clip=false){
   const start=__QA__?performance.now():0
-  applyVisibility(meshes,visibility(name,meshes),name==='lander-open'?visibility('lander-closed',meshes):undefined)
+  const suffix=rich?'+':''
+  applyVisibility(meshes,visibility(name+suffix,meshes),name==='lander-open'?visibility('lander-closed'+suffix,meshes):undefined)
   if(__QA__)performance.measure('hardware visibility',{start,end:performance.now()})
   const names=name==='lander-open'?['lander-open','lander-closed']:name.startsWith('frame')?['frame']:[name]
-  const sets=names.map(n=>photos.get(n)).filter(Boolean)
-  let mat=name.startsWith('stone:')?(clip?sintering:stone):(clip?print:metal)
+  const ceramic=name.startsWith('stone:')||rich&&name.startsWith('frame')
+  const sets=ceramic?[]:names.map(n=>photos.get(n)).filter(Boolean)
+  let mat=ceramic?(clip?sintering:stone):(clip?print:metal)
   if(sets.length){
    const key=names.join('/')+(clip?'/clip':'')
    const shader=sets.map(s=>s.slot+':'+s.layout).join('/')
@@ -198,13 +188,31 @@ export function surfaces(glow,layer){
   }
   meshes.forEach((o,j)=>{
    o.material=mat
-   for(const set of sets)for(const [name,attr] of Object.entries(set.refs[j]))o.geometry.setAttribute(name,attr)
+   for(const set of sets)for(const [name,attr] of Object.entries(set.refs(rich)[j]))o.geometry.setAttribute(name,attr)
   })
  }
  function assembly(name,i){
-  const o=model(name,metal,i)
+  const create=()=>build(()=>model(name,metal,i)),o=create()
   bind(name,o.meshes)
+  // Keep every joint, lamp and attached payload in its current transform.
+  // Only replace vertex buffers, then drive the new joints from this tick.
+  rigs.push(()=>{
+   const next=create()
+   o.meshes.forEach((mesh,j)=>{
+    mesh.geometry.dispose()
+    mesh.geometry=next.meshes[j].geometry
+    delete mesh.userData.pose
+   })
+   bind(name,o.meshes)
+  })
   return o
  }
- return {enable,metal,bind,assembly,detail:finish.detail}
+ function detail(density,texture){
+  finish.detail(density,texture)
+  if(rich===!!density)return false
+  rich=!!density
+  for(const update of rigs)update()
+  return true
+ }
+ return {enable,metal,bind,assembly,detail,build}
 }

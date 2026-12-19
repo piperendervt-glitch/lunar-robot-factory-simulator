@@ -1,22 +1,23 @@
 // Renderer. Draws the simulation state and decides nothing. Light comes from where the world layer
-// puts the Sun and Earth: one hard directional source, sunlit ground as the only fill, a black sky.
+// puts the Sun, Earth and stars. The sky has no atmospheric glow.
 import * as T from 'three'
 import {remoteView} from './remote-view.mjs'
 import {roverWrist} from './actuation.mjs'
 import {SENSOR} from './exposure.mjs'
 import {sensor} from './sensor.mjs'
-import {starField,flightMatrix} from './star-view.mjs'
+import {starField,flightMatrix,skyIrradiance,hemisphereGain} from './star-view.mjs'
 import {skyMatrix} from './stars.mjs'
 import {ICE_BASIN} from './terrain.mjs'
-import {geometry,box as B,cyl as C,mix} from './mesh.mjs'
+import {geometry,withDetail,box as B,cyl as C,mix} from './mesh.mjs'
 import * as H from './hardware.mjs'
 import {ground,terrainDelta,terrainNodes,clamp,cell,G,track,HOME,BAY,ROVER,PLANT,freightBatch,dirs} from './sim.mjs'
 import {lampIntensity} from './lighting.mjs'
 import {SCALE,STRIDE,pressureNodes,inField} from './terrain.mjs'
 import {pressureChanges} from './sim-bridge.mjs'
 import {ejectaSample} from './impact.mjs'
-import {pack,scoopAt,boomAt} from './assemblies.mjs'
+import {pack as packGeometry,scoopAt,boomAt,updateNormals} from './assemblies.mjs'
 import {surfaces} from './surface.mjs'
+import {useFinish,scuff,settledDust} from './microstructure.mjs'
 import {stain,DESCENT_JETS,trailingAxle,onGarageFloor,supplyRing,scour,EJECTA} from './deposition.mjs'
 import {terrainLight,horizon,EARTH_DIR,SOLAR,SOIL,RAIL,terminal,SUPPLY,supplyHeight,panel} from './physics.mjs'
 import {SERVICE} from './services.mjs'
@@ -36,11 +37,12 @@ const tipRotation=({nx,ny,angle})=>new T.Quaternion().setFromAxisAngle(V(-ny,nx,
 // Rigging changes node positions, never topology. Keep reference coordinates,
 // material, occlusion and coating on their original vertices.
 function articulate(mesh,fn){
- const data=geometry(fn),g=mesh.geometry,p=g.attributes.position
+ const g=mesh.geometry,p=g.attributes.position
+ const data=geometry(g.userData.detailed?()=>withDetail(fn):fn)
  if(data.length!==6*p.count)throw new Error('Articulation changed the mesh topology')
  for(let i=0;i<p.count;i++)p.setXYZ(i,data[i*6],data[i*6+1],data[i*6+2])
  p.needsUpdate=true
- g.computeVertexNormals()
+ updateNormals(g)
  g.computeBoundingSphere()
 }
 function label(str,size=74,color='#151f28'){
@@ -158,6 +160,7 @@ import {lunar} from './regolith.mjs'
 import {solarShader,solarMaps,contactField,rimBounce,basinShadows} from './shadows.mjs'
 import {gravelShader,surfaceDetail} from './gravel.mjs'
 import {terrainMesh,N} from './ground-grid.mjs'
+import {printing,trackShader} from './track-surface.mjs'
 function landscape(s,rnd){
  const put=(o,x,y,z)=>{s.add(o);return loc(o,x,y,z)}
  const load=(name,srgb)=>{const t=new T.TextureLoader().load(name);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(5.5,5.5);t.anisotropy=8;if(srgb)t.colorSpace=T.SRGBColorSpace;return t}
@@ -180,25 +183,26 @@ function landscape(s,rnd){
   g.attributes.uv.needsUpdate=p.needsUpdate=disturbed.needsUpdate=true
  }
  centre(0,0)
- // Like ground(), sample the saved pressure field bilinearly at grid nodes.
+ // Keep the exact physical grid. Only visual pressure uses a smoother basis.
  const pressure=new Uint8Array(N*N)
  const marks=new T.DataTexture(pressure,N,N,T.RedFormat)
- marks.minFilter=marks.magFilter=T.LinearFilter
+ const prints=printing()
  const padUniform={value:new T.Vector4()}
  const contact=contactField(),basin=basinShadows()
  const nearDetail={value:new T.Vector3()}
  const groundMat=new T.MeshStandardMaterial({map:load('regolith.jpg',true),normalMap:load('relief.jpg'),roughness:1,metalness:0})
  groundMat.color.setRGB(.238,.228,.214) // times the 0.58 mean of the map: normal albedo 0.13
  groundMat.onBeforeCompile=sh=>{
-  sh.uniforms.uOrigin=origin;sh.uniforms.uTrack={value:marks};sh.uniforms.uGrid={value:new T.Vector2(SCALE/N,1/N)}
+  sh.uniforms.uOrigin=origin;sh.uniforms.uTrack={value:marks}
+  prints.bind(sh)
   sh.vertexShader='attribute float disturbed;varying float moved;varying vec3 vWorld;\n'+sh.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nmoved=disturbed;vWorld=(modelMatrix*vec4(transformed,1.)).xyz;')
   sh.uniforms.uPad=padUniform
   sh.uniforms.uDetail=nearDetail
-  sh.fragmentShader='uniform vec2 uOrigin;uniform vec4 uPad;varying float moved;varying vec3 vWorld;uniform sampler2D uTrack;uniform vec2 uGrid;\n'+lunar(sh.fragmentShader)
+  sh.fragmentShader=trackShader+'uniform vec2 uOrigin;uniform vec4 uPad;varying float moved;varying vec3 vWorld;\n'+lunar(sh.fragmentShader)
    .replace('#include <map_fragment>',`vec4 sampledDiffuseColor=readGround(map,vMapUv);
     float fine=readGround(map,vMapUv*9.7+.37).g;
-    vec2 tuv=.5+(vWorld.xy-uOrigin)*uGrid.x;
-    float tr=texture2D(uTrack,tuv).r;
+    vec3 trail=pressureField(vWorld.xy-uOrigin);
+    float tr=trail.x;
     diffuseColor.rgb*=sampledDiffuseColor.rgb*mix(1.,fine/.58,.55)*(1.-.3*tr)*(1.-.22*moved);
     // Thin sintered mosaics lie on the actual terrain triangles. Unroll
     // each section in the same serpentine order the arm installs it.
@@ -220,20 +224,18 @@ function landscape(s,rnd){
    .replace('#include <normal_fragment_maps>',T.ShaderChunk.normal_fragment_maps.replace('vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
     `vec3 mapN=readGround(normalMap,vNormalMapUv).xyz*2.-1.;
     vec3 mapD=readGround(normalMap,vNormalMapUv*9.7+.37).xyz*2.-1.;
-    vec2 dx=vec2(uGrid.y,0.),dy=dx.yx;
-    vec2 tg=vec2(texture2D(uTrack,tuv+dx).r-texture2D(uTrack,tuv-dx).r,
-                 texture2D(uTrack,tuv+dy).r-texture2D(uTrack,tuv-dy).r);
+    vec2 tg=paved?vec2(0.):trail.yz;
     // At 10 kPa peak pressure, use 18 mm nominal loaded sinkage for relief.
     float reliefFade=1.-.94*smoothstep(9.,64.,length(vViewPosition));
     ${surfaceDetail}
-    mapN=normalize(vec3(reliefFade*(.42*mapN.xy+mapD.xy*.24)+.34*grit.xy+tg*(.018*.5*uGrid.x/uGrid.y),mapN.z));`))
+    mapN=normalize(vec3(reliefFade*(.42*mapN.xy+mapD.xy*.24)+.34*grit.xy+tg*.018,mapN.z));`))
    .replace('float disk=','float disk=smoothstep(0.,.018,dot(normalize(vNormal),directLight.direction))*')
   sh.fragmentShader=gravelShader+sh.fragmentShader
   solarShader(sh);contact.bind(sh);basin.bind(sh)
  }
  const terrain=put(new T.Mesh(g,groundMat));terrain.receiveShadow=terrain.castShadow=true
  let field=null,version,trackVersion,trackSource,edited=new Set(),craters=0
- function reshape(w,goal){
+ function reshape(w,goal,density){
   if(Math.abs(goal.x-ox)>11||Math.abs(goal.y-oy)>11){
    centre(Math.round(goal.x/10)*10,Math.round(goal.y/10)*10)
    field=null;edited.clear()
@@ -241,6 +243,7 @@ function landscape(s,rnd){
   const pad=w.port
   padUniform.value.set(pad.x,pad.y,pad.tiles*(pad.damage?-1:1),SERVICE.tile)
   const source=w.terrain.pressure
+  prints.update(source,goal,density)
   if(!field||trackSource!==source||trackVersion!==w.terrain.trackRev){
    const changes=pressureChanges.get(source)
    const mark=(i,j,pa)=>{
@@ -341,16 +344,19 @@ export function view(canvas){
  const bounce=new T.HemisphereLight(0x000000,0xfff3e6,0),scatter=new T.AmbientLight(0xfff3e6,0)
  bounce.position.set(0,0,1)
  const shine=new T.DirectionalLight(0x9fc2ff,0);shine.position.set(...EARTH_DIR)
+ const earthScatter=new T.AmbientLight(shine.color,0)
+ const stellar=new T.HemisphereLight(0xd9e6ff,0,0)
  scene.add(sun,sun.target)
  const maps=solarMaps(scene,sun)
- scene.add(bounce,scatter,shine)
+ scene.add(bounce,scatter,shine,earthScatter,stellar)
  const glowMap=glowTexture(),halos=[]
  const impact=impactView(scene,glowMap)
  const halo=(color,size,gain=1)=>{let s=new T.Sprite(new T.SpriteMaterial({map:glowMap,color,transparent:true,blending:T.AdditiveBlending,depthWrite:false}));s.scale.setScalar(size);halos.push([s,gain]);return s}
  const uGlow={value:1}
  const layer=new T.Plane(V(0,0,-1),0)
  renderer.localClippingEnabled=true
- const {metal,bind,assembly,enable,detail}=surfaces(uGlow,layer)
+ const {metal,bind,assembly,enable,detail,build}=surfaces(uGlow,layer)
+ const pack=fn=>build(()=>packGeometry(fn))
  const soil=new T.MeshStandardMaterial({color:new T.Color(.14,.134,.126),roughness:1});soil.onBeforeCompile=sh=>{sh.fragmentShader=lunar(sh.fragmentShader);solarShader(sh)}
  const add=(p,o,...v)=>{p.add(o);return loc(o,...v)}
  const group3=(p,...v)=>add(p,new T.Group(),...v)
@@ -359,7 +365,7 @@ export function view(canvas){
  const base=add(scene,assembly('lander-open'))
  const {hull,legs,garage,shutter,noseDeck,hopper,bed}=base.parts
  let decal=add(base,label('L U N A R     /     0 1',103),-4.83,-1.492,1.642)
- decal.rotation.x=pi/2;decal.scale.set(.9,1.15,1)
+ decal.rotation.x=pi/2;decal.scale.set(.57,.86,1)
  // 30% radiant efficiency, a circular cone per beam and inverse-square falloff.
  const output=(key,angle)=>SENSOR*lampIntensity(key,angle)/SOLAR
  const work=add(base,new T.PointLight(0x7ceeff,0,4,2),-2.31,-.1,2.05)
@@ -382,14 +388,9 @@ export function view(canvas){
  }
  const lattice=group3(base),boxes=new Map(),tileGeom=new T.BoxGeometry(.975,.975,1)
  const tileMat=new T.MeshBasicMaterial({visible:false})
- const cargo=pack(H.cargo),wingGeom=pack(H.wing)
- const heapGeom=pack(H.loadHeap),surface=heapGeom.attributes.position
- for(let i=0;i<surface.count;i++){
-  const x=surface.getX(i),y=surface.getY(i),z=surface.getZ(i)
-  if(z>0)surface.setZ(i,z+.009*Math.sin(x*79+y*43)+.006*Math.sin(x*24-y*57))
- }
- heapGeom.computeVertexNormals()
- const stakeGeom=pack(()=>{C(0,0,.3,.011,.6,'a3acb8',6);B(.085,0,.545,.15,.006,.095,'de511b');C(0,0,.61,.02,.02,'74faff',8)})
+ let cargo=pack(H.cargo),wingGeom=pack(H.wing)
+ let heapGeom=pack(H.loadHeap)
+ const stakeGeom=pack(()=>{C(0,0,.3,.011,.6,'a3acb8',6);B(.085,0,.545,.15,.006,.095,'af532e');C(0,0,.61,.02,.02,'a3acb8',8)})
  const frames=new Map()
  for(const [name,g] of [['cargo',cargo],['wing',wingGeom],['stake',stakeGeom]])bind(name,[new T.Mesh(g)])
  // Prepare the articulated parts only when a player installs that hardware.
@@ -476,10 +477,10 @@ export function view(canvas){
     const riser=mesh(root,component('powerBoom'))
     riser.rotation.x=pi/2
     // The two halves fold independently but share one panel exposure.
-    const wing=wingGeom.clone()
+    const wing=component('wingLeaf').clone()
     const leaves=[-1,1].map(side=>{
      const joint=group3(hub)
-     mesh(joint,wing,side*.75,0,0).scale.x=.5
+     mesh(joint,wing,side*.75,0,0).scale.x=side*.5
      return joint
     })
     if(!i)hub.scale.setScalar(Math.sqrt(PLANT.base/(6*panel({vis:1}))))
@@ -590,14 +591,13 @@ export function view(canvas){
   B(0,-.096,-.08,.098,.009,.061,'f3f1e8')
  })
  const towLine=make(scene,()=>C(0,0,0,.012,1,'edb84d',8))
- const antenna=make(base,()=>{
-  C(0,0,0,.078,.15,'586574')
-  for(let i=0;i<4;i++){
-   C(0,0,i+.5,.034-.005*i,1,'c9cfd3',10)
-   C(0,0,i+.96,.042-.005*i,.07,'ffa128',10)
-  }
-  C(0,0,3.87,.055,.26,'f3f1e8')
- },-.43,-2.7,1.75)
+ const fixedParts=[]
+ function fixedPart(parent,fn,...v){
+  const mesh=make(parent,fn,...v)
+  fixedParts.push({mesh,fn})
+  return mesh
+ }
+ const antenna=fixedPart(base,H.antenna,-.43,-2.7,1.75)
  const stopped=add(base,new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(.69,.93,.3)),new T.LineBasicMaterial({color:0xff581f,depthTest:false,transparent:true,opacity:.95})))
  const spark=add(base,halo(0xfff0c8,.9,4))
  // Ray guides are an overlay. In vacuum only the illuminated receiver
@@ -752,13 +752,42 @@ export function view(canvas){
   line.rotation.z=box.rotation.z
   line.scale.z=jib.position.z-v.z-.54/k
  }
- const drawReactor=reactorView({scene,add,make,group3,label})
+ const drawReactor=reactorView({scene,add,make:fixedPart,group3,label})
+ // Shared components are used by multiple deployed leaves and supply
+ // flights. Restore independent dust buffers on each exposed surface.
+ function rebuildHardware(){
+  const swaps=new Map()
+  function replace(old,g){
+   old.dispose()
+   swaps.set(old,g)
+   return g
+  }
+  for(const {mesh,fn} of fixedParts)mesh.geometry=replace(mesh.geometry,pack(fn))
+  for(const [name,g] of [...components]){
+   components.delete(name)
+   replace(g,component(name))
+  }
+  cargo=replace(cargo,pack(H.cargo))
+  heapGeom=replace(heapGeom,pack(H.loadHeap))
+  wingGeom=replace(wingGeom,pack(H.wing))
+  for(const [name,g] of [['cargo',cargo],['wing',wingGeom]])bind(name,[new T.Mesh(g)])
+  for(const array of arrays)if(array)array.wing=replace(array.wing,component('wingLeaf').clone())
+  if(opening.sheet)replace(opening.sheet.geometry,component('blanket').clone())
+  for(const o of [...equipment.values(),...fallen.values()])delete o.userData.kind
+  scene.traverse(o=>{
+   if(swaps.has(o.geometry))o.geometry=swaps.get(o.geometry)
+  })
+  for(const o of [...frames.values(),material,carrier])delete o.userData.kind
+  for(const rig of landers)rig.ship=null
+  delete opening.job
+  prev=''
+ }
  const {visitor,umbilical}=portView({scene,garage,add,make,group3,label,shipLevel})
  let beltBoxes=[],pulse=add(base,halo(0xffc25c,1,2))
  // Dust is thrown, not blown: with no air each grain flies a parabola under 1.62 m/s² and stops where it lands.
  const DUST=1600,dustG=new T.BufferGeometry(),pt=new Float32Array(DUST*3).fill(-99),vel=new Float32Array(DUST*3)
  dustG.setAttribute('position',new T.BufferAttribute(pt,3))
- const dust=add(scene,new T.Points(dustG,new T.PointsMaterial({size:.045,color:0x8a8378,transparent:true,opacity:.75,depthWrite:false})))
+ const dust=add(scene,new T.Points(dustG,new T.PointsMaterial({size:.045,map:glowMap,color:0x8a8378,transparent:true,opacity:.75,depthWrite:false})))
  dust.frustumCulled=false
  // Resolve the fast sheet at its actual age, independent of frame rate.
  // Sweep the intervening terrain so a skipped frame cannot put grains
@@ -849,7 +878,7 @@ export function view(canvas){
   const {density=2,reach=14,texture=2}=u.graphics||{}
   particleShare=(u.graphics?.particles??100)/100
   dust.visible=particleShare>0
-  detail(density,texture)
+  if(detail(density,texture))rebuildHardware()
   nearDetail.value.set([0,.55,1,1.45][density],reach,[2,1,0,0][texture])
   enable.value.set(u.graphics?.ao===false||__QA__&&u.ao===false?0:1,__QA__&&u.dust===false?0:1,smooth((t-4.01)/1.46))
   const road=(x,y)=>ground(x,y,w)
@@ -933,6 +962,10 @@ export function view(canvas){
   const e=w.equipment
   base.equip(e)
   mast.visible=mastGlow.visible=!!e.rails
+  const wear=(id,part)=>scuff(w.health?.[id]?.parts[part])
+  useFinish(bed.geometry,0,wear('furnace','lining'))
+  useFinish(base.parts.furnace.geometry,0,wear('furnace','lining'))
+  useFinish(hopper.geometry,wear('sieve','mesh'))
   stain(hull.geometry,'ship',w,{intro:t})
   if(bed.visible)stain(bed.geometry,'ship',w,{intro:t})
   for(const {root,shoe} of legs){
@@ -1148,6 +1181,9 @@ export function view(canvas){
    if(task?.actor==='builder'+i&&task.point&&['work','pickup'].includes(task.phase))p=servicePose(base,rest(),v)
    loc(o,...v)
    const {arm}=o.parts
+   for(const mesh of o.meshes)settledDust(mesh.geometry,w.health?.['builder'+i]?.coating)
+   useFinish(o.parts.body.geometry,wear('builder'+i,'wheels'))
+   useFinish(arm.geometry,wear('builder'+i,'joints'))
    // The spreader remains deck-aligned, even as the carriage turns.
    const local=V(...p).sub(o.position).applyQuaternion(o.quaternion.clone().invert())
    const key=[...local.toArray(),o.rotation.y,o.rotation.z].join()
@@ -1181,7 +1217,11 @@ export function view(canvas){
    const r=w.rovers[i];o.visible=!!r&&(land||i===0)
    if(!o.visible)return
    stain(o.parts.body.geometry,'rover',r)
-   for(const wheel of wheels)stain(wheel.geometry,'wheel',r)
+   for(const wheel of wheels){
+    stain(wheel.geometry,'wheel',r)
+    useFinish(wheel.geometry,wear('rover'+i,'wheels'))
+   }
+   useFinish(tool.geometry,wear('rover'+i,'blade'))
    stain(tool.geometry,'scoop',r)
    const rollOut=ramp(7.5,9)
    let {x,y,a}=r
@@ -1459,7 +1499,7 @@ export function view(canvas){
   cam.up.set(0,0,1)
   if(land&&b<0)cam.up.set(-Math.sin(a)*Math.sin(b),Math.cos(a)*Math.sin(b),Math.cos(b))
   cam.lookAt(aim)
-  reshape(w,land?goal:{x:0,y:0})
+  reshape(w,land?goal:{x:0,y:0},density)
   let light=s.vis,high=s.vis,earthlit=s.earthVis
   if(land){
    const z=road(goal.x,goal.y)+.5
@@ -1486,8 +1526,15 @@ export function view(canvas){
   const earthshine=earthlit&&u.graphics?.earth!==false?1.19e-4*s.earth:0
   shine.position.set(...s.earthDir)
   shine.intensity=SENSOR*earthshine
-  // No constant fill in the cold trap. Only reflected light and powered lamps.
-  scatter.intensity=SENSOR*(.055*fill+.055*earthshine+(indirect&&land?rimBounce(w,goal):0))
+  // The stellar hemisphere follows the sky. Normalize its zenith response
+  // so a level receiver sees the catalogue's cosine-weighted irradiance.
+  const rotation=new T.Matrix3().set(...skyMatrix(clock))
+  const moment=stellar.position.copy(stars.moment).applyMatrix3(rotation)
+  const flux=skyIrradiance(moment.z,u.optics?.photo)
+  moment.normalize()
+  stellar.intensity=SENSOR*flux*hemisphereGain(moment.z)
+  earthScatter.intensity=.055*shine.intensity
+  scatter.intensity=SENSOR*(.055*fill+(indirect&&land?rimBounce(w,goal):0))
   scene.environmentIntensity=SENSOR*(reflected/pi+.17*earthshine)
   dust.material.color.setScalar(.05*sun.intensity+.16*shine.intensity+bus*.04)
   impact(latest,w.t,.115*sun.intensity+.16*shine.intensity,particleShare)
@@ -1500,7 +1547,7 @@ export function view(canvas){
   u.offline=!!fixed&&(u.observe==='rover'?!!noLink||!busState.camera||!!w.radio&&!w.radio.local[w.camera]:u.observe==='mast'&&
    (!!noLink||w.tip||w.opticsDamage>=1||!busState.loads.some(l=>l.id==='science'&&l.fraction===1)))
   if(u.offline)renderer.clear()
-  else expose(scene,cam,direction,new T.Matrix3().set(...skyMatrix(clock)),dt,u)
+  else expose(scene,cam,direction,rotation,dt,u)
   return {project,post,ground:(x,y,h)=>project(V(x,y,road(x,y)+h)),r:r?project(fleet[0].o.localToWorld(V(0,0,1.44))):[0,0,false]}
  }
  let pictures

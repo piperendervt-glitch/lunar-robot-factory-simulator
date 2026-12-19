@@ -1,6 +1,6 @@
 // Mesh constructors and deployment poses used by both the game and the offline cameras.
 import * as T from 'three'
-import {geometry,box as B,cyl as C} from './mesh.mjs'
+import {geometry,box as B,cyl as C,detailed} from './mesh.mjs'
 import {LEGS,BAY,clamp} from './sim.mjs'
 import * as H from './hardware.mjs'
 import {mountHatches} from './hatch-view.mjs'
@@ -13,16 +13,79 @@ const SURF={e4e7e9:[0,.55,0],a3acb8:[1,.36,0],'586574':[.85,.48,0],'242d38':[.3,
  edb84d:[.68,.4,0],f3f1e8:[.04,.8,0],'17202c':[.23,.82,0],'204968':[0,.09,0],
  ffa128:[1,.3,0],de511b:[0,.5,0],ffd779:[1,.32,0],'74faff':[0,.3,1],'377c94':[0,.5,0],'4de3af':[0,.4,1],
  b77943:[1,.36,0],'194388':[.55,.14,0],'265098':[.55,.14,0],c9cfd3:[.9,.4,0],'8a949d':[1,.4,0],'384351':[.6,.5,0],'454e56':[.8,.5,0]}
+// IDs identify a finish independently of the RGB pigment. The last two
+// channels of the byte attribute hold material use and thermal exposure.
+export const finishes={
+ bdc4c8:[.82,.34,0,1],989491:[1,.43,0,2],c3c5c1:[1,.255,0,3],
+ e8aa42:[.78,.29,0,4],d9d7cf:[.94,.31,0,5],f2f0e6:[0,.53,0,6],
+ '292622':[0,.64,0,7],'223b60':[.18,.18,0,8],'204968':[0,.09,0,9],
+ '112333':[0,.074,0,9],'050911':[0,.068,0,9],'07090a':[0,.83,0,7]
+}
+const legacy={a3acb8:1,'586574':2,c9cfd3:1,'8a949d':3,edb84d:4,f3f1e8:10,e4e7e9:6,
+ '194388':8,'265098':8,ffa128:11,de511b:11,'377c94':11,ffd779:11}
+const palette=new Map()
+function surface(rgb){
+ if(!palette.has(rgb)){
+  const hex=rgb.toString(16).padStart(6,'0')
+  const [metal,rough,emit,id]=finishes[hex]||SURF[hex]||[0,.6,0]
+  // Only the original broad paint and fabric surfaces receive the
+  // registered picture. Never stamp a photograph onto new wire or foil.
+  const code=id??legacy[hex]??0
+  palette.set(rgb,[metal,rough,emit,code+(id==null&&[6,10,11].includes(code)?32:0)])
+ }
+ return palette.get(rgb)
+}
+// Join only adjacent facets of one turned band. The end faces, shoulders,
+// nuts, sheet folds and flat sections retain their own normals. Reusing
+// these ranges on a moving arm avoids welding by position on each pose.
+export function updateNormals(g){
+ g.computeVertexNormals()
+ const a=g.attributes.normal
+ for(const [start,n,flip] of g.userData.bands||[]){
+  const first=new T.Vector3().fromBufferAttribute(a,start)
+  const left=first.clone(),sum=new T.Vector3(),right=new T.Vector3()
+  for(let i=0;i<n;i++){
+   const j=start+i*6,k=i===n-1?start:j+6
+   if(k===start)right.copy(first)
+   else right.fromBufferAttribute(a,k)
+   sum.addVectors(left,right).normalize()
+   for(const v of [j+1,j+2,j+(flip?5:4),k,k+3,k+(flip?4:5)])a.setXYZ(v,sum.x,sum.y,sum.z)
+   left.copy(right)
+  }
+ }
+}
+// One continuous granular surface. Join duplicate corners for shading,
+// without welding folds, tools or separate parts elsewhere on the rover.
+function smoothLoad(g){
+ const {position:p,normal:n}=g.attributes
+ const sums=new Map(),corners=[]
+ for(let i=0;i<p.count;i++){
+  const key=[p.getX(i),p.getY(i),p.getZ(i)].join(',')
+  let sum=sums.get(key)
+  if(!sum)sums.set(key,sum=new T.Vector3())
+  sum.x+=n.getX(i);sum.y+=n.getY(i);sum.z+=n.getZ(i)
+  corners.push(sum)
+ }
+ for(const sum of sums.values())sum.normalize()
+ corners.forEach((s,i)=>n.setXYZ(i,s.x,s.y,s.z))
+}
 export function pack(fn){
- const arr=geometry(fn),n=arr.length/2,p=new Float32Array(n),c=new Float32Array(n),s=new Float32Array(n)
+ const bands=detailed?[]:undefined
+ const arr=geometry(fn,bands),n=arr.length/2,p=new Float32Array(n),c=new Float32Array(n),s=new Float32Array(n)
+ const finish=new Uint8Array(n)
  for(let i=0;i<n;i+=3){
-  const hex=((Math.round(arr[2*i+3]*255)<<16)|(Math.round(arr[2*i+4]*255)<<8)|Math.round(arr[2*i+5]*255)).toString(16).padStart(6,'0')
-  const m=SURF[hex]||[0,.6,0]
+  const m=surface((Math.round(arr[2*i+3]*255)<<16)|(Math.round(arr[2*i+4]*255)<<8)|Math.round(arr[2*i+5]*255))
+  finish[i]=m[3]
   for(let j=0;j<3;j++){p[i+j]=arr[2*i+j];c[i+j]=arr[2*i+j+3]**2.17;s[i+j]=m[j]}
  }
  let g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(p,3));g.setAttribute('color',new T.BufferAttribute(c,3))
- g.setAttribute('surf',new T.BufferAttribute(s,3));g.computeVertexNormals()
+ g.setAttribute('surf',new T.BufferAttribute(s,3))
+ if(bands?.length)g.userData.bands=bands
+ updateNormals(g)
+ if(detailed&&fn===H.loadHeap)smoothLoad(g)
  g.setAttribute('dust',new T.BufferAttribute(new Float32Array(n/3),1))
+ g.setAttribute('finish',new T.BufferAttribute(finish,3))
+ g.userData.detailed=detailed
  return g
 }
 

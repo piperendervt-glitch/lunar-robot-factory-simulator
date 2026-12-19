@@ -2,15 +2,18 @@ import {advanceTicks,clamp} from './sim.mjs'
 import {inField} from './terrain.mjs'
 import {stopReason} from './playback.mjs'
 import {switchCamera} from './lighting.mjs'
+import {travelRecorder,rememberTracks} from './wheel-marks.mjs'
 
 // Both the worker and synchronous QA stepping drain exactly the same events
 // at the same tick boundaries. No DOM, view settings or saved timing fields.
-export function simulate(w,{ticks,steer,speed,off={},focusTime,budget=Infinity}){
+export function simulate(w,{ticks,steer,speed,off={},focusTime,budget=Infinity},workerTracks){
  const start=performance.now(),deadline=start+budget
+ const tracks=workerTracks||[],sample=travelRecorder(w,tracks)
  const received=()=>w.downlink?.report||w
  const free=received().free,paid=received().accounts.latest
  let revision=received().rev,reason,last,focus,select,suggest=false
- function interrupt(){
+ function interrupt(_,mechanics){
+  if(mechanics)sample?.()
   const d=w.downlink,shown=received()
   if(d){
    if(w.events.length){
@@ -46,6 +49,7 @@ export function simulate(w,{ticks,steer,speed,off={},focusTime,budget=Infinity})
   return reason||free!==shown.free||performance.now()>=deadline
  }
  const used=interrupt()?0:advanceTicks(w,ticks,steer,interrupt)
+ if(!workerTracks)rememberTracks(w.terrain,tracks)
  return {used,free,paid,reason,last,focus,suggest,select,ms:performance.now()-start}
 }
 
@@ -75,10 +79,10 @@ export function integrator(){
   if(request.world)w=request.world
   const {rev,pressure}=w.terrain
   const connected=w.fission?.ready
-  const changes={writes:{},deletes:[]}
+  const changes={writes:{},deletes:[],tracks:[]}
   let result
   w.terrain.pressure=logPressure(pressure,changes)
-  try{result=simulate(w,request)}
+  try{result=simulate(w,request,changes.tracks)}
   finally{w.terrain.pressure=pressure}
   // Send road strips even when there was no cut or change of revision.
   const terrain={...w.terrain,pressure:null}

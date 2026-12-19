@@ -335,6 +335,7 @@ export function brokenMember(d){
  for(const [i,name] of ['position','color','surf'].entries())
   g.setAttribute(name,new T.Float32BufferAttribute(data.filter((_,j)=>Math.floor(j%9/3)===i),3))
  g.setAttribute('dust',new T.Float32BufferAttribute(new Float32Array(data.length/9),1))
+ g.setAttribute('finish',new T.BufferAttribute(new Uint8Array(data.length/3),3))
  g.deleteAttribute('normal') // Splitting the mesh increased the vertex count.
  g.computeVertexNormals()
  chips.dispose()

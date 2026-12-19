@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict'
+import './terrain19.mjs'
+import './mobility19.mjs'
+import './plant19.mjs'
 import {readFileSync as read} from 'node:fs'
 import {parking,chassis,init,step,advanceTicks,quote,route,balance,loads,cell,shoes,request,remove,order,target,survey,DT,ground,specs,frameMass,ROVER,PLANT} from '../src/sim.mjs'
 import * as P from '../src/physics.mjs'
@@ -1933,4 +1936,5 @@ function coating(kind,owner,points,options){
  ok(true,'exposure follows display time, respects centre weighting and leaves the saved simulation unchanged')
 }
 await import('./finish.mjs')
+await import('./finish19.mjs')
 console.log(n+' checks complete')

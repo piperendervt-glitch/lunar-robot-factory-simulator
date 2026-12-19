@@ -89,7 +89,7 @@ const rows=[
  ['bounce',0,'反射光','Ground bounce','日なたの地面から下面を照らす','Reflect sunlit ground onto undersides'],
  ['earth',0,'地球の照り返し','Earthshine','地球が見える夜の青い光','Blue light from the visible Earth'],
  ['texture',1,'テクスチャ解像度','Texture resolution','塗装・砂の精細さ','Paint and soil sharpness'],
- ['density',1,'近景の細部','Near detail','小石の密度と機体の微細な凹凸','Gravel density and hardware relief'],
+ ['density',1,'近景の細部','Near detail','機体・建物の形状と表面、わだちの溝、小石','Hardware and structure detail, tread marks and gravel'],
  ['reach',1,'近景の距離','Detail distance','細かな地表を描く範囲','Range of surface relief'],
  ['particles',1,'粒子の量','Particles','砂煙と噴出物の表示数','Visible dust and ejecta'],
  ['stars',0,'星の数','Star count','明るい恒星から順に表示','Draw the brightest stars first'],
