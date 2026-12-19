@@ -3,6 +3,7 @@ import {box as B,cyl as C} from './mesh.mjs'
 import {rates} from './power.mjs'
 import {SERVICE} from './services.mjs'
 import {SOIL} from './physics.mjs'
+import {tag} from './selection.mjs'
 
 // The carrier lays a flexible mosaic directly on the height field.
 // Retain one geometry per apron, including the partial rows of a job.
@@ -88,6 +89,8 @@ export function portView({scene,garage,add,make,group3,label,shipLevel}){
   C(0,0,.17,.072,.04,'d9ac47',12)
  })
  const pilot=add(coupler,new T.Mesh(new T.SphereGeometry(.047,12,8),new T.MeshBasicMaterial()),0,0,.185)
+ tag(visitor,'port')
+ for(const part of [hose,reel,coupler])tag(part,'cable','port')
  let lastLine,lineCount,lineEnd,lineRevision
  function umbilical(w,land,road){
   aprons(w,land,road)

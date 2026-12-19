@@ -1,6 +1,7 @@
 // Canvas-only instrument view. Symbols denote actual inventory and work.
 // The layer offsets in Build separate stacked floors, never ground targets.
-import {pose,cell,dock,track,distances} from './sim.mjs'
+import {pose,cell,dock} from './sim.mjs'
+import {builderPoint,envelope,sockets,chartFocus} from './selection.mjs'
 import {EARTH,MOON,clamp,SUPPLY} from './physics.mjs'
 import {ground} from './terrain.mjs'
 import {rates} from './power.mjs'
@@ -66,14 +67,10 @@ function reliefLayer(){
 }
 
 function focus(w,u){
- if(u.grade)return u.grade
- if(u.outpost||u.impact)return u.outpost||u.impact
+ const p=chartFocus(w,u)
+ if(p)return p
  if(u.mode==='build')return cell(w,u.sel)||{x:0,y:0}
  if(u.mode==='drive'&&w.rovers[0])return w.rovers[0]
- if(w.rovers[u.truck])return w.rovers[u.truck]
- if(u.supply!=null)return w.landers[u.supply]||w.order||w.port
- if(u.port)return (w.port.receiver==='own'&&w.port.own)||w.port
- if(u.rack)return {x:-3.87,y:-1.43}
  return {x:-2.5,y:-2}
 }
 
@@ -156,7 +153,7 @@ export function mapView(canvas){
   g.setTransform(width/W,0,0,height/H,0,0)
   projection=null;targets=[];u.offline=false;u.snap=false
   box(W/2,H/2,W,H,'#050d17')
-  if(u.remote){
+  if(u.remote&&!u.remote.external){
    const r=u.remote,s=r.obs,p=r.prediction
    const hidden=()=>[0,0,false]
    if(s){
@@ -181,18 +178,35 @@ export function mapView(canvas){
    }
    return {project:hidden,post:hidden,ground:hidden,r:hidden()}
   }
+  const report=u.remote?.external&&u.remote.report
+  if(u.remote&&!report){
+   const hidden=()=>[0,0,false]
+   return {project:hidden,post:hidden,ground:hidden,r:hidden()}
+  }
+  if(report)w=report
   if(u.intro<9)return flight(u.flight)
-  if(u.observe||u.alt<0){
+  if(!report&&(u.observe||u.alt<0)){
    starChart(w,u)
    const hidden=()=>[0,0,false]
    return {project:hidden,post:hidden,ground:hidden,r:hidden()}
   }
-  const centre=focus(w,u),build=u.mode==='build',narrow=W<=700&&W<H
+  const centre={...focus(w,u)},build=u.mode==='build',narrow=W<=700&&W<H
+  if(u.pan&&!u.grade){centre.x+=u.pan.x;centre.y+=u.pan.y}
   const x0=W/2-((build||u.grade)&&!narrow?Math.min(W*.16,140):0)
   const y0=H*((build||u.grade)&&narrow?.35:.52)
   const size=u.grade?Math.max(4,u.grade.width*1.7,u.grade.height*(narrow?4:2)):u.dist
   const pixels=Math.min(W,H)/size,a=u.grade?0:u.az
   const {project}=projection=mapProjection({...centre},a,pixels,x0,y0)
+  const dot=(kind,id,p,radius)=>targets.push({kind,id,p:project(p),radius:pixels*radius})
+  const rect=(kind,id,p,width,height,angle=a)=>targets.push({kind,id,p:project(p),a:angle,
+   dx:width*pixels/2,dy:height*pixels/2})
+  function cable(points,id,color){
+   if(!(points?.length>1))return
+   line(points,color)
+   const path=new Path2D()
+   for(const p of points){const [x,y]=project(p);path.lineTo(x,y)}
+   targets.push({kind:'cable',id,path})
+  }
   const deck=pose(w),post=(x,y,z)=>{
    const p=project(deck.point(x,y,z))
    if(build)p[1]-=pixels*(z-(centre.z||0))*cos(u.alt)
@@ -203,7 +217,18 @@ export function mapView(canvas){
   g.save()
   g.translate(x0,y0);g.scale(pixels,-pixels);g.rotate(-a);g.translate(-centre.x,-centre.y)
   g.lineWidth=1.4/pixels
-  relief(g,w,centre,extent)
+  if(report){
+   // Unknown terrain stays hatched, even when the player pans away
+   // from the camera. Only received point samples decorate the grid.
+   g.beginPath()
+   for(let j=-extent;j<extent;j+=14/pixels){
+    g.moveTo(centre.x+j-extent,centre.y-extent)
+    g.lineTo(centre.x+j+extent,centre.y+extent)
+   }
+   g.strokeStyle='#152432';g.stroke()
+   for(const frame of u.remote.frames||[])for(const [x,y] of frame.points||[])
+    box(x,y,3/pixels,3/pixels,edge)
+  }else relief(g,w,centre,extent)
   const x=Math.floor(centre.x/grid)*grid,y=Math.floor(centre.y/grid)*grid
   g.beginPath()
   for(let d=-Math.ceil(extent/grid);d<=Math.ceil(extent/grid);d++){
@@ -216,46 +241,91 @@ export function mapView(canvas){
    const color=s.ice?ice:gold
    circle(s.x,s.y,.8,color+'22',color)
    circle(s.x,s.y,.09,color)
-   targets.push({build:false,id:s.id,p:project(s),radius:.95*pixels})
+   dot('site',s.id,s,.95)
   }
   for(const p of [w.port,...w.aprons||[]])for(let i=0;i<p.tiles;i++){
    const t=tileCentre(p,i)
    box(t.x,t.y,SERVICE.tile,SERVICE.tile,p.damage?'#845346':'#696f74',edge)
+   rect('port',p===w.port?'port':'supply',t,SERVICE.tile,SERVICE.tile)
   }
-  for(const s of [...w.landers,landedGuest(w)])if(s){
+  for(const [i,s] of [...w.landers,landedGuest(w)].entries())if(s){
    const k=SUPPLY[s.tier].scale
+   const guest=i===w.landers.length
+   const kind=guest?'port':'lander',id=guest?'port':i
    box(s.x,s.y+1.6*k,.8*k,2.3*k,edge,white)
+   rect(kind,id,{x:s.x,y:s.y+1.6*k},.8*k,2.3*k)
    circle(s.x,s.y,1.55*k,ink,white)
    circle(s.x,s.y,.95*k,edge)
+   dot(kind,id,s,1.55*k)
   }
-  if(w.order)circle(w.order.x,w.order.y,1.6*SUPPLY[w.order.tier].scale,null,gold)
-  line(w.port.line,ice)
+  if(w.order){
+   const radius=1.6*SUPPLY[w.order.tier].scale
+   circle(w.order.x,w.order.y,radius,null,gold)
+   dot('lander',w.landers.length,w.order,radius)
+  }
+  cable(w.port.line,'port',ice)
   const f=w.fission
   if(f?.modules){
-   line(f.line,gold)
-   for(let i=0;i<f.wings;i++)box(f.x+(i?1:-1)*1.38,f.y,2,.25,edge,white)
+   cable(f.line,'fission',gold)
+   for(let i=0;i<f.wings;i++){
+    const x=f.x+(i?1:-1)*1.38
+    box(x,f.y,2,.25,edge,white)
+    rect('fission','fission',{x,y:f.y},2,.25)
+   }
    circle(f.x,f.y,.55,ink,white);circle(f.x,f.y,.27,f.running?ice:edge)
+   dot('fission','fission',f,.55)
+   if(f.ready){
+    const reel={x:f.x+.36,y:f.y+.67}
+    circle(reel.x,reel.y,.19,ink,gold)
+    dot('cable','fission',reel,.19)
+   }
   }
-  for(const d of w.debris)box(d.x,d.y,.8,.8,'#754f46',gold)
+  for(const d of w.debris){
+   box(d.x,d.y,.8,.8,'#754f46',gold)
+   rect('debris',d.id,d,.8,.8)
+  }
   const grade=u.grade||w.rovers[0]?.grade
   if(grade&&!u.clean)box(grade.x,grade.y,grade.width,grade.height,'#79ffee18',ice)
   const hull=deck.point(-4.4,0,1)
   box(hull.x,hull.y,8,3,ink,edge)
+  rect('base','base',hull,8,3)
   box(hull.x,hull.y,7.75,1.85,'#8d989f',white)
-  if(w.equipment.sieve)box(hull.x+1.7,hull.y,1.25,1.65,'#364756')
-  for(const [key,x] of Object.entries({rack:-3.87,extractor:-4.66,tank:-5.45,methane:-6.19,parcel:-6.66})){
+  if(w.equipment.furnace){
+   const p=deck.point(-2.7,0,1.376)
+   box(p.x,p.y,1.25,1.65,'#364756',gold)
+   rect('equipment','furnace',p,1.25,1.65)
+  }
+  if(w.equipment.sieve){
+   const p=deck.point(-2.7,-1.54,1.08)
+   box(p.x,p.y,.8,.63,'#275d65',ice)
+   rect('equipment','sieve',p,.8,.63)
+  }
+  if(w.equipment.rails){
+   const p=deck.point(-1.326,0,1.02)
+   box(p.x,p.y,1.648,2.476,'#364756',white)
+   rect('equipment','rails',p,1.648,2.476)
+  }
+  for(const [key,x] of Object.entries(sockets)){
    if(!w.equipment[key])continue
    const p=deck.point(x,-1.43,1.295)
    box(p.x,p.y,key==='parcel'?.18:.58,.38,key==='rack'?ice:edge,white)
+   rect('equipment',key,p,key==='parcel'?.18:.58,.38)
+  }
+  for(const [key,id,x,y,z] of [['science','science',-1,-2.1,1.633],['mast','radio',-.43,-2.7,1.75],['cable','port',-1.83,-2.46,.8]]){
+   if(!w.equipment[key])continue
+   const p=deck.point(x,y,z)
+   circle(p.x,p.y,.19,ink,key==='cable'?gold:ice)
+   dot(key==='cable'?'cable':'equipment',id,p,.19)
   }
   for(const [i,x] of [-1.93,-4.43,-7.55].entries()){
-   if(i?w.equipment.solar<i:w.equipment.reactor&&!w.realism.remote)continue
+   if(i?w.equipment.solar<i:w.equipment.reactor&&!w.realism?.remote)continue
    const p=deck.point(x,i?1.32:.86,i?1.91:1.13)
    box(p.x,p.y,i?1.7:1,.83,'#225276',ice)
+   rect('equipment','solar'+i,p,i?1.7:1,.83)
   }
   circle(dock.x,dock.y,.47,'#275d65',ice)
-  for(const r of w.rovers){
-   if(r.goal&&!u.clean){
+  for(const [i,r] of w.rovers.entries()){
+   if(r.goal&&!u.clean&&(!report||r.path)){
     g.setLineDash([.2,.1]);line([r,...r.path||[],r.goal],ice);g.setLineDash([])
    }
    g.save();g.translate(r.x,r.y);g.rotate(r.a)
@@ -264,6 +334,11 @@ export function mapView(canvas){
    box(-.14,0,.64,.5,r.load?gold:ink)
    box(.48,0,.18,.68,'#289392')
    g.restore()
+   rect('rover',i,r,1.15,1.02,a-r.a)
+  }
+  if(report&&u.remote.prediction?.state?.kind==='rover'){
+   const p=u.remote.prediction.state
+   circle(p.x,p.y,.57,null,ice)
   }
   g.restore()
   // Plan view with a small vertical offset for each level in Build.
@@ -271,26 +346,25 @@ export function mapView(canvas){
   for(const c of [...cells,build&&u.preview?.dest]){
    if(!c)continue
    const ghost=c===u.preview?.dest,selected=c.id===u.sel&&build
-   const [x,y]=post(c.x,c.y,c.z)
+   const b=ghost?envelope(c):c
+   const [x,y]=post(b.x,b.y,c.z)
    const color=ghost?(u.preview.err?'#ff8c71':gold):selected?ice:white
-   const size=.92*pixels
+   const width=(ghost?b.width:.92)*pixels,height=(ghost?b.depth:.92)*pixels
    g.save();g.translate(x,y);g.rotate(a)
    g.lineWidth=selected?3:1.5
    if(ghost)g.setLineDash([5,3])
-   box(0,0,size,size,ghost?color+'44':c.k?'#41617b':ink,color)
+   box(0,0,width,height,ghost?color+'44':c.k?'#41617b':ink,color)
    g.restore()
    if(pixels>25)text(x,y,ghost?'+':c.k?c.k.slice(0,pixels>54?7:3):'#'+c.id,color)
-   if(!ghost||!u.preview.err)targets.push({build:true,id:c.id,place:ghost,p:[x,y],radius:size/2,a})
+   if(!ghost||!u.preview.err)targets.push({kind:'cell',id:c.id,place:ghost,p:[x,y],dx:width/2,dy:height/2,a})
   }
-  const job=w.jobs[0]
-  if(job?.p>=1){
-   const route=track(w,job),at=distances(route)
-   let i=1
-   while(i<at.length-1&&job.s>at[i])i++
-   const mix=clamp((job.s-at[i-1])/(at[i]-at[i-1]||1))
-   const [x,y]=post(...route[i-1].map((v,j)=>v+(route[i][j]-v)*mix))
-   circle(x,y,9,ink,job.stuck?gold:ice)
-   text(x,y,job.who?'B':'A')
+  for(let i=0;i<w.equipment.builder;i++){
+   if(w.lost.includes(i))continue
+   const p=builderPoint(w,i)
+   const [x,y]=post(p.x,p.y,p.z)
+   circle(x,y,9,ink,w.jobs.some(j=>j.who===i&&j.stuck)?gold:ice)
+   text(x,y,i?'B':'A')
+   targets.push({kind:'builder',id:i,p:[x,y],radius:9})
   }
   for(const [i,r] of w.rovers.entries())if(!u.clean){
    const [x,y]=project(r)
@@ -310,13 +384,19 @@ export function mapView(canvas){
   if(!projection)return null
   if(!groundOnly){
    const near=targets.filter(t=>{
-    if(t.build!==build)return false
+    if(build?t.kind!=='cell':t.place)return false
+    if(t.path){
+     g.save();g.resetTransform();g.lineWidth=8
+     const on=g.isPointInStroke(t.path,x,y)
+     g.restore()
+     return on
+    }
     const dx=t.p[0]-x,dy=t.p[1]-y
-    if(!build)return Math.hypot(dx,dy)<=t.radius
-    return Math.max(Math.abs(dx*cos(t.a)+dy*sin(t.a)),Math.abs(dy*cos(t.a)-dx*sin(t.a)))<=t.radius
+    if(t.radius)return Math.hypot(dx,dy)<=t.radius
+    return Math.abs(dx*cos(t.a)+dy*sin(t.a))<=t.dx&&Math.abs(dy*cos(t.a)-dx*sin(t.a))<=t.dy
    })
    const hit=near.reverse().find(t=>!t.place)||near[0]
-   if(hit)return hit.place?{place:true}:{id:hit.id}
+   if(hit)return hit.place?{place:true}:build?{id:hit.id}:{kind:hit.kind,id:hit.id,...projection.point(x,y)}
   }
   return projection.point(x,y)
  }

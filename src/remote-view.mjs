@@ -6,6 +6,8 @@ import {controllerInput} from './xr-controls.mjs'
 import {model} from './assemblies.mjs'
 import {arm} from './hardware.mjs'
 import {roverWrist} from './actuation.mjs'
+import {tag,tagBase,inspect,builderPoint,envelope,sockets} from './selection.mjs'
+import {landedGuest,tileCentre,SERVICE} from './services.mjs'
 
 const V=(...p)=>new T.Vector3(...p)
 const cyan=0x5efdeb,gold=0xffbe4f
@@ -88,6 +90,7 @@ function vehicle(scene,articulate,ghost){
  const normal=new T.MeshLambertMaterial({vertexColors:true})
  const paint=ghost?flat(cyan,.27):normal
  const robot={rover:model('rover',paint),builder:model('builder',paint)}
+ if(!ghost)tag(robot.rover,'rover',0)
  for(const item of Object.values(robot))scene.add(item)
  const estimate=new T.MeshLambertMaterial({color:cyan,toneMapped:false})
  return (s,full,forecast)=>{
@@ -111,36 +114,133 @@ function vehicle(scene,articulate,ghost){
  }
 }
 
-// Only the envelope and class reported by the feature detector are available.
+// The external chart can use station reports, unlike the range camera.
+// Keep actual ids here; array order is not an identity for a cell or site.
+export function reportSymbols(w){
+ const result=[]
+ const deck=(type,id,x,y,z,width,depth,h)=>result.push({type,id,x,y,z,width,depth,h,deck:true})
+ for(const c of w.cells){
+  result.push({type:'cell',id:c.id,x:c.x,y:c.y,z:c.z-c.h,h:c.h,shape:c.shape,deck:true,anchor:true})
+  if(c.k){
+   const b=envelope(c)
+   deck('cell',c.id,b.x,b.y,b.z-b.h/2,b.width,b.depth,b.h)
+  }
+ }
+ for(const {x,y,z,id} of w.sites)result.push({type:'site',x,y,z,id,h:.03})
+ for(const [id,{x,y}] of w.landers.entries())result.push({type:'lander',id,x,y,z:0,h:1.5})
+ w.rovers.forEach(({x,y,z,a},id)=>{
+  if(id)result.push({type:'rover',id,x,y,z,a,h:1.125})
+ })
+ for(let i=0;i<w.equipment.builder;i++){
+  if(w.lost.includes(i))continue
+  const p=builderPoint(w,i)
+  deck('builder',i,p.x,p.y,p.z,.69,.93,.3)
+ }
+ for(const [key,x] of Object.entries(sockets))if(w.equipment[key])
+  deck('equipment',key,x,-1.43,1.065,key==='parcel'?.18:.58,.38,.46)
+ if(w.equipment.mast)deck('equipment','radio',-.43,-2.7,1.75,.1,.1,4)
+ if(w.equipment.science)deck('equipment','science',-1,-2.1,1.633,.2,.2,.522)
+ if(w.equipment.cable)deck('cable','port',-1.83,-2.46,.57,.38,.47,.46)
+ for(const [i,x] of [-1.93,-4.43,-7.55].entries()){
+  if(i?w.equipment.solar<i:w.equipment.reactor&&!w.realism?.remote)continue
+  deck('equipment','solar'+i,x,i?1.32:.86,i?1.91:1.13,i?1.7:1,.83,.16)
+ }
+ if(w.fission?.modules){
+  const {x,y,ready}=w.fission
+  result.push({type:'fission',x,y,z:0,h:1.6})
+  // The report identifies the connected reel, but contains no HV route.
+  if(ready)result.push({type:'cable',id:'fission',x:x+.36,y:y+.67,z:.21,width:.317,depth:.4,h:.4})
+ }
+ if(landedGuest(w))result.push({type:'port',x:w.port.x,y:w.port.y,z:0,h:1.5})
+ for(const p of [w.port,...w.aprons||[]]){
+  for(let i=0;i<p.tiles;i++)result.push({type:'port',id:p===w.port?'port':'supply',...tileCentre(p,i),
+   z:0,width:SERVICE.tile,depth:SERVICE.tile,h:.03})
+ }
+ for(const {id,x,y,z,h} of w.debris)result.push({type:'debris',id,x,y,z:z-(h||0),h:h||.75})
+ return result
+}
+
+// FPV only uses the detector's envelopes. External selection and preview
+// nodes must remain invisible when the camera changes to the pilot's view.
 function landmarks(scene){
  const markers=[],box=new T.BoxGeometry(1,1,1),frame=new T.EdgesGeometry(box)
  const line=new T.LineBasicMaterial({color:0xe5f0fa,toneMapped:false})
  const solid=new T.MeshLambertMaterial({color:0x9cacc1}),loose=flat(0xc17c43)
  const site=flat(gold,.85),disc=new T.RingGeometry(.29,.33,32)
  const base=add(scene,new T.Group()),paint=new T.MeshLambertMaterial({vertexColors:true})
+ const ghost=mesh(base,box,flat(cyan,.27)),frameLine=add(ghost,new T.LineSegments(frame,line.clone()))
+ const selection=add(base,new T.LineSegments(frame,line.clone()))
+ selection.material.color.setHex(gold)
+ const grade=add(scene,new T.LineSegments(frame,line.clone()))
+ grade.material.color.setHex(cyan)
+ const inactive=new T.MeshBasicMaterial({visible:false})
+ const anchors=[],centres=[]
+ const cable=tag(mesh(scene,new T.BufferGeometry(),flat(gold)),'cable','port')
+ const floor=new T.Plane(V(0,0,1),0)
  const cells=[],grid=add(scene,new T.GridHelper(80,80,0x57d5ca,0x57758e))
  grid.rotation.x=Math.PI/2
  grid.material.transparent=true;grid.material.opacity=.36;grid.material.depthWrite=false
- let ship,cell
- return (list,report)=>{
+ let ship,cell,priorLine
+ function draw(list,report){
   base.visible=grid.visible=!!report?.equipment
+  selection.visible=ghost.visible=cable.visible=grade.visible=false
+  for(const a of anchors)a.visible=false
+  for(const a of centres)a.visible=false
   if(base.visible){
-   ship??=add(base,model('lander-open',paint))
+   ship??=tagBase(add(base,model('lander-open',paint)))
    ship.equip(report.equipment)
    base.rotation.set(report.roll||0,report.pitch||0,0)
    base.position.z=-(report.sink||0)
-   const {x,y}=report.obs
-   grid.position.set(Math.round(x),Math.round(y),0)
+   const w=report.report,q=report.preview,d=q?.dest
+   if(report.grade){
+    const {x,y,width,height}=report.grade
+    grade.visible=true
+    grade.position.set(x,y,0)
+    grade.scale.set(width,height,.03)
+   }
+   const {x,y}=report.inspectFocus||report.obs
+   grid.position.set(Math.round(x+(report.pan?.x||0)),Math.round(y+(report.pan?.y||0)),0)
+   if(w){
+    list=reportSymbols(w)
+    const c=q&&w.cells.find(a=>a.id===q.id)
+    if(c){
+     selection.visible=true
+     selection.position.set(c.x,c.y,c.z-c.h/2)
+     selection.scale.set(1,1,c.h)
+     if(d&&(!q.k||q.k!==c.k)){
+      const b=envelope(d)
+      ghost.visible=true
+      ghost.position.set(b.x,b.y,b.z)
+      ghost.scale.set(b.width,b.depth,b.h)
+      ghost.material.color.setHex(q.err&&q.err!=='stock'?0xff5641:q.warnings?.length?gold:cyan)
+      frameLine.material.color.copy(ghost.material.color)
+     }
+    }
+    const line=w.port.line
+    cable.visible=!!(line?.length>1)
+    if(cable.visible&&line!==priorLine){
+     priorLine=line
+     cable.geometry.dispose()
+     const points=line.map(p=>V(p.x,p.y,.037))
+     cable.geometry=new T.TubeGeometry(new T.CatmullRomCurve3(points),points.length*2,.033,8,false)
+    }
+   }
   }
-  let count=0
+  let count=0,anchorCount=0,siteCount=0
   for(const m of cells)m.visible=false
   markers.forEach(m=>m.visible=false)
   list.forEach((s,i)=>{
    if(base.visible&&s.type==='base')return
-   if(base.visible&&s.type==='cell'&&s.h<=1&&(!s.shape||s.shape==='frame')){
+   if(base.visible&&s.anchor){
+    const a=anchors[anchorCount++]??=mesh(base,box,inactive)
+    a.visible=true;a.position.set(s.x,s.y,s.z+s.h/2);a.scale.set(.975,.975,s.h)
+    a.userData.id=s.id
+   }
+   if(base.visible&&s.anchor&&s.h<=1&&(!s.shape||s.shape==='frame')){
     cell??=model('frame',paint)
     const m=cells[count++]??=add(base,cell.clone())
     m.position.set(s.x,s.y,s.z+s.h);m.scale.z=s.h;m.visible=true
+    tag(m,'cell',s.id)
     return
    }
    if(!markers[i]){
@@ -151,6 +251,14 @@ function landmarks(scene){
     mesh(group,disc,site)
    }
    const m=markers[i],spot=s.type==='site',hull=s.type==='base',h=s.h||.5
+   const parent=s.deck?base:scene
+   if(m.parent!==parent)parent.add(m)
+   if(base.visible)tag(m,s.type,s.id)
+   if(base.visible&&spot){
+    const a=centres[siteCount++]??=mesh(scene,new T.CircleGeometry(.33,32),inactive)
+    a.visible=true;a.position.set(s.x,s.y,s.z+.02)
+    a.userData.id=s.id
+   }
    const [block,outline,discMark]=m.children
    m.visible=true;m.position.set(s.x,s.y,(s.z||0)+(spot?.02:0))
    m.rotation.set(0,s.pitch||0,s.a||0,'ZYX')
@@ -160,6 +268,26 @@ function landmarks(scene){
    block.material=['debris','fall','tip'].includes(s.type)?loose:solid
   })
  }
+ draw.pick=(ray,build,groundOnly)=>{
+  if(!groundOnly){
+   if(build){
+    const hit=ray.intersectObjects(anchors.filter(a=>a.visible),false)[0]
+    if(hit)return {id:hit.object.userData.id}
+    if(ghost.visible&&ray.intersectObject(ghost,false).length)return {place:true}
+   }else{
+    const hit=inspect(ray,scene)
+    if(hit)return hit
+    const frame=ray.intersectObjects(anchors.filter(a=>a.visible),false)[0]
+    if(frame)return {kind:'cell',id:frame.object.userData.id,x:frame.point.x,y:frame.point.y}
+    const point=ray.intersectObjects(centres.filter(a=>a.visible),false)[0]
+    if(point)return {kind:'site',id:point.object.userData.id,x:point.point.x,y:point.point.y}
+   }
+  }
+  // Coordinates on the planning grid. Never query the real height field.
+  const point=ray.ray.intersectPlane(floor,V())
+  return point?{x:point.x,y:point.y}:null
+ }
+ return draw
 }
 
 // Vehicle position bands and possible tool contact patches are drawn in
@@ -337,9 +465,10 @@ function instrumentScene(renderer,articulate){
  const key=add(scene,new T.DirectionalLight(0xfff2d8,2.2))
  key.position.set(3,-5,4)
  const canvas=renderer.domElement
- let last,fps,t0=0,n=0
- return (r,dt)=>{
+ let last,fps,t0=0,n=0,selectable=false
+ function draw(r,dt){
   const xr=renderer.xr.isPresenting,side=!!r.stereo&&!xr,external=!!r.external&&!xr
+  selectable=external&&!!r.report
   const now=performance.now()
   if(++n>=30){if(t0)fps=1000*n/(now-t0);n=0;t0=now}
   const o=r.obs,p=r.prediction
@@ -386,9 +515,14 @@ function instrumentScene(renderer,articulate){
    aim=centre.clone().add(V(Math.cos(s.a||0),Math.sin(s.a||0),0))
    if(side)camera.rotation.x=-22*radians
   }else if(external){
-   const a=r.az||0,b=r.alt??.6,d=r.dist||11
+   const a=r.grade?0:r.az||0,b=r.grade?1.31:r.alt??.6
+   const d=r.grade?Math.max(4.6,(r.grade.width+.8)*1.6/camera.aspect,(r.grade.height+.8)*2.2):r.dist||11
    vertical=V(0,0,1)
    aim=pos(o||s)
+   const anchor=r.preview&&r.report?.cells.find(c=>c.id===r.preview.id)
+   if(anchor)aim=V(anchor.x,anchor.y,anchor.z)
+   if(r.inspectFocus)aim=V(r.inspectFocus.x,r.inspectFocus.y,r.inspectFocus.z??.75)
+   if(r.pan&&!r.grade)aim.add(V(r.pan.x,r.pan.y,r.pan.z||0))
    rig.position.copy(aim).addScaledVector(V(Math.sin(a)*Math.cos(b),-Math.cos(a)*Math.cos(b),Math.sin(b)),d)
   }
   rig.quaternion.setFromRotationMatrix(new T.Matrix4().lookAt(rig.position,aim,vertical))
@@ -407,6 +541,13 @@ function instrumentScene(renderer,articulate){
   renderer.setScissorTest(false)
   renderer.setViewport(0,0,w,h)
  }
+ draw.pick=(x,y,build,groundOnly)=>{
+  if(!selectable)return null
+  const ray=new T.Raycaster()
+  ray.setFromCamera(new T.Vector2(2*x/innerWidth-1,1-2*y/innerHeight),camera)
+  return objects.pick(ray,build,groundOnly)
+ }
+ return draw
 }
 
 export function remoteView(renderer,articulate){
@@ -419,6 +560,7 @@ export function remoteView(renderer,articulate){
    if(xr.isPresenting)input?.(xr.getFrame(),xr.getReferenceSpace(),r,performance.now())
    draw(r,dt)
   },
+  pick:(...args)=>draw?.pick(...args)??null,
   setAnimationLoop:fn=>renderer.setAnimationLoop(fn),
   async startXR(){
    if(!isSecureContext||!navigator.xr)throw Error('WebXR unavailable')

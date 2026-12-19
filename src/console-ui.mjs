@@ -1,0 +1,147 @@
+import {specs,early} from './power.mjs'
+import {contracts,origin} from './contracts.mjs'
+import {items,itemName} from './manifest.mjs'
+import {shapes} from './masonry.mjs'
+import {features} from './realism.mjs'
+
+// The table describes the surface console. Pilot controls have their own context.
+export const bindings={
+ 'm:base':['Home','Base view','基地に戻る'],'m:drive':['KeyG','Drive 01','01を運転'],'m:build':['KeyQ','Build','建設'],
+ catalog:['KeyC','Build menu','建設一覧'],rotate:['KeyX','Rotate face','面を回す'],advise:['KeyR','Suggest','候補'],
+ place:['KeyB','Place','施工を指示'],collect:['KeyE','Dig / unload','掘削・投入'],
+ ops:['KeyF','Operations','運営'],production:['KeyP','Production','生産'],fleet:['KeyL','Fleet','機体'],
+ search:['Slash','Search','検索'],notices:['KeyN','Notices','知らせ'],goals:['KeyO','Goals','目標'],
+ earth:['KeyU','Earth','地球との窓口'],power:['KeyI','Power','電力'],guide:['KeyK','Field guide','手引き'],
+ sky:['KeyV','Sky & lights','星空と照明'],pilot:['KeyT','Teleoperation','遠隔操作'],
+ clean:['KeyH','Hide HUD','表示切替'],lang:['KeyJ','Language','言語'],
+ pause:['Space','Pause','一時停止'],slower:['BracketLeft','Slower','減速'],faster:['BracketRight','Faster','加速'],
+ up:['KeyW','Forward','前進'],left:['KeyA','Left','左'],down:['KeyS','Back','後退'],right:['KeyD','Right','右']
+}
+export const defaults=Object.fromEntries(Object.entries(bindings).map(([k,[code]])=>[k,code]))
+export const keyText=k=>({BracketLeft:'[',BracketRight:']',Slash:'/',Comma:',',Period:'.',Minus:'-',Equal:'='}[k]||k.replace(/^Key/,''))
+export function rebind(map,cmd,code){
+ if(!Object.hasOwn(defaults,cmd)||!/^(Key[A-Z]|Space|Home|End|PageUp|PageDown|BracketLeft|BracketRight|Slash|Comma|Period|Minus|Equal|Backquote|Backslash|Semicolon|Quote)$/.test(code))return null
+ const other=Object.keys(map).find(k=>map[k]===code)
+ return {...map,...(other?{[other]:map[cmd]}:{}),[cmd]:code}
+}
+export function panBy(az,distance,seconds,x,y){
+ const length=Math.hypot(x,y)
+ if(!length)return {x:0,y:0}
+ const d=distance*seconds*.55/length
+ return {x:d*(x*Math.cos(az)-y*Math.sin(az)),y:d*(x*Math.sin(az)+y*Math.cos(az))}
+}
+export const nextFace=dir=>[2,3,1,0,5,4][dir]
+export const defaultBar=['shape:frame','kit:belt','kit:coil','kit:fab','kit:film','kit:block']
+export function permitted(w,token){
+ const [kind,key]=token.split(':')
+ if(!w.cells.length)return false
+ return kind==='shape'?Object.hasOwn(shapes,key)&&(w.realism.structure||key==='frame'):
+  kind==='kit'&&Object.hasOwn(specs,key)&&(w.free||early(key))&&!(key==='reactor'&&w.realism.remote)
+}
+export function toolbar(w,u,slots,register,{D,button,name,stone}){
+ const chosen=u.k?'kit:'+u.k:'shape:'+u.shape
+ return slots.map((token,i)=>{
+  const [group,k]=token.split(':')
+  const title=group==='kit'?name(k):stone.name(k)
+  return button((register?'bindSlot:':'slot:')+i,'<kbd>'+(i+1)+'</kbd><span>'+title+'</span>',token===chosen?'sel':'',!register&&!permitted(w,token),title)
+ }).join('')
+}
+export function keyPanel(map,selected,{D,button}){
+ return '<p>'+D('Choose an action and press a key. Occupied keys swap. Esc cancels. Numbers 1–6, arrows and pilot inputs stay fixed.',
+  '操作を選びキーを押します。重複時は交換。Esc で取消。数字 1〜6、矢印、遠隔操縦中のキーは固定です。')+'</p>'+
+  '<div class="keyGrid">'+Object.entries(bindings).map(([k,[,en,jp]])=>
+   button('rebind:'+k,D(en,jp)+'<kbd>'+ (selected===k?'…':keyText(map[k]))+'</kbd>',selected===k?'sel':'')).join('')+'</div>'+
+  '<div class="spread"><small id="keyError" role="alert"></small>'+button('defaults',D('Restore keys','キーを初期化'))+'</div>'
+}
+
+export const categories={
+ structure:['Structure','構造'],production:['Production','生産'],power:['Power','電力'],logistics:['Logistics','物流'],
+ communications:['Comms','通信'],maintenance:['Service','保守'],observation:['Survey','観測']
+}
+const groups={
+ production:['coil','fab','mill'],power:['film','mirror','block','solar','battery','reactor'],logistics:['belt']
+}
+export function catalog(w,u,section,kit,catalogShapes,{D,button,ico}){
+ const link=(key,en,ja,hint,hintJa,off=false)=>button(key,D(en,ja)+'<small>'+D(hint,hintJa)+'</small>','',off)
+ const earth=()=>link('earth','Import equipment','船上設備を手配','Delivery and fitting via base radio','基地通信で発注・搬入と据付を確認')
+ const nav=Object.entries(categories).map(([k,n])=>button('category:'+k,D(...n),k===section?'sel':'')).join('')
+ let cards=(groups[section]||[]).filter(k=>k!=='reactor'||!w.realism.remote).map(kit).join('')
+ if(section==='structure'){
+  if(w.realism.structure)cards=catalogShapes()
+  else cards=link('shape:frame','Open frame','中空フレーム','Intro · adjustable height, joint limit','入門・高さ調整と継手定格')
+ }
+ if(section==='production')cards+=link('industry','Oxygen & compute','酸素・計算','Extractor, tank and rack','抽出装置・タンク・ラック')+earth()
+ if(section==='power')cards+=link('fission','Fission site','原子炉・線量','Power line and shielding','送電と遮蔽')+link('power','Grid','電力計画','Generation and storage','発電と蓄電')
+ if(section==='logistics')cards+=link('port','Landing services','客機用着陸場','Paving and service cable','舗装・給電ケーブル')+
+  link('polar','Cargo routes','運搬経路','Ice and waypoints','採氷と経由地')+earth()
+ if(section==='communications')cards+=link('earth','Base radio','地球との窓口','Flights, contracts and relay','補給便・契約・中継')+
+  link('station:radio','Relay mast','月面中継マスト','Requires radio outages','通信障害の設定で有効',!w.radio)+link('industry','Compute rack','計算機ラック','Data link capacity','帯域と売上')
+ if(section==='maintenance')cards+=link('station:health','Maintenance','摩耗と保守','Requires equipment health','摩耗等の設定で有効',!w.health)+
+  link('ops','Recover debris','落下部材を回収','Use a builder in reach','アーム範囲内の結合機で回収')+earth()
+ if(section==='observation')cards+=link('sky','Sky & lights','星空と照明','Cameras and exposure','観測視点と露出')+
+  link('survey','Impact survey','衝突探査地図','After an impact','上段の衝突後に利用可',!w.impacts.length)+earth()
+ return '<div class="categories">'+nav+'</div>'+(section==='structure'&&w.realism.structure?cards:'<div class="grid kitCards">'+cards+'</div>')+
+  '<p class="hint">'+ico('cell')+' '+D('Kits mount on the grid. Deck equipment must be delivered and fitted. Assign the current preview with Assign or Shift and 1–6.',
+  '設備はセルに設置。船上機器は輸送と据え付けが必要です。「登録」または Shift と 1〜6 で今の予告を登録します。')+'</p>'
+}
+
+export function goals(w,title,hint,{D,button,name,profile}){
+ const done=Object.keys(w.accounts.paid).length
+ const {share}=origin(w),has=k=>w.cells.some(c=>c.k===k),tools=['starter','builder','rails','furnace'].every(k=>w.equipment[k])
+ const group=(ok,label,info,key)=>button(key,'<b>'+(ok?'✓ ':'○ ')+label+'</b><small>'+info+'</small>',ok?'met':'')
+ return '<div class="spread wrap"><b>'+profile+' · '+done+' / '+contracts.length+'</b><em>'+D('Lunar share ','月産比率 ')+(share*100).toFixed(2)+'%</em></div>'+
+  '<div class="flex wrap goalLinks">'+button('contracts',D('Contracts','達成契約'))+button('ledger',D('Accounts','収支'))+button('guide',D('Field guide','手引き'))+button('settings',D('Realism','現実度'))+'</div>'+
+  '<div class="nextTask"><b>'+title+'</b><p>'+hint+'</p></div>'+
+  '<h3>'+D('Equipment & unlocks','設備と解放条件')+'</h3><div class="unlock">'+
+  group(w.rovers.length&&w.equipment.sieve,D('Collector + sieve','回収車 ＋ ふるい'),D('Soil → feed and tailings','原土 → 焼結材と残渣'),'production')+
+  group(tools,D('Starter + rails + builder + furnace','初期セル ＋ レール ＋ 結合機 ＋ 炉'),D('Frames → conveyor, winder, works and early power','構造 → 搬送・巻線・組立・初期電力'),tools?'m:build':'earth')+
+  group(has('belt')&&has('coil')&&has('fab')&&w.equipment.parts,D('Complete workshop','生産ラインをそろえる'),
+   ['belt','coil','fab'].map(k=>(has(k)?'✓ ':'○ ')+name(k)).join(' / ')+D(' + spares → collector',' ＋ 予備品 → 回収車'),'production')+
+  group(w.free,D('Free construction','自由建設'),D('First collector built or incomplete starting line → flights, additional production, tracking PV, storage, sieve and local fission where supported.',
+   '初号車完成または初便の工場一式不足 → 補給便・任意増車・追尾・蓄電・追加ふるい・入門のセル炉。'),'earth')+
+  group(w.port.paved&&w.equipment.cable,D('Paving + cable','舗装 ＋ 給電ケーブル'),D('Receive and connect a guest','客機の受入・接続'),'port')+
+  group(w.equipment.extractor&&w.equipment.tank,D('Extractor + tank','抽出装置 ＋ タンク'),D('Tailings or ice → propellant','残渣または氷 → 推進剤'),'industry')+
+  group(w.equipment.rack,D('Compute rack','計算機ラック'),D('Sell compute or control 01','計算販売・01 の自動回収'),'industry')+
+  group(w.equipment.science,D('Spectral camera','分光カメラ'),D('Observe a targeted impact','上段の衝突を分光観測'),'sky')+'</div>'+
+  '<p>'+D('Contracts pay once. Local origin affects payment and score. Construction unlocks depend on hardware and the first build.',
+   '契約の入金は各1回。月産の条件は検収と得点に関わります。設備の利用は搭載品と初号車の完成で決まります。')+'</p>'
+}
+export function guide(w,{D,button,profile,key}){
+ const entry=(term,desc)=>'<dt>'+term+'</dt><dd>'+desc+'</dd>'
+ const step=(k,t,d)=>button(k,'<b>'+t+'</b><small>'+d+'</small>')
+ return '<div class="spread"><b>'+D('First 30 minutes','最初の30分')+' · '+profile+'</b>'+button('keys',D('Controls','操作キー'))+'</div>'+
+  '<p>'+D('Follow your equipment and stock. Fast-forward changes how far you get. Panels pause the clock.','装備と在庫に合わせて進めます。早送りで進み方は変わります。一覧画面では時計も止まります。')+'</p>'+
+  '<div class="unlock">'+
+  step('earth',D('01　Check the manifest','01　搭載品を確認'),D('Missing a collector or deck equipment? Check the launch record and plan a delivery.','回収車や船上機器がなければ打ち上げ記録から不足を確認し、補給を計画します。'))+
+  step(w.realism.remote&&w.equipment.reactor?'fission':'power',D('02　Check power','02　電源を確認'),(w.realism.remote?D('A packed reactor must be hauled by 01, connected and started. Check the cable loss and dose first.',
+   '梱包した炉は01が搬出し、接続後に起動指示が必要です。送電損失と線量の予測を確認できます。'):D('An onboard reactor starts with the base. Check storage and shadows if using solar.',
+   '搭載炉は着陸時から給電。太陽光を使う場合は蓄電と影を確認します。'))+(w.radio?D(' · Allow for command delay.',' ・ 指示の伝搬時間も見込みます。'):''))+
+  step('fleet',D('03　Send a collector','03　掘削と投入'),D('Select a diamond, assign a rover and advance time. Return 01 with ','◇ を選び担当を指定して早送り。積載後は ')+key('collect')+D('. 200 kg of dry soil yields 100 kg.',' で01を帰投。乾いた土200 kgから焼結材100 kg。'))+
+  step('production',D('04　Collect feed','04　焼結材をためる'),D('Check the sieve and repeat the haul. Watch delays or loss of power.','ふるいの詰まりを確認して運搬を繰り返します。通信待ちと電力不足も確認。'))+
+  step(w.cells.length?'m:build':'earth',D('05　Extend the rail','05　レールを延長'),D('Select the anchor, face and height. Check the four feet and tilt. Confirm each join with ','接合元・面・高さを選び4脚と傾きを予測。1個ごとに確定 ')+key('place')+D('. A lower frame can clear a mound.','。盛り上がりには低い部材も試せます。'))+
+  step('goals',D('06　Build from the far end','06　奥から設備を設置'),D('Conveyor, winder, works. Leave 60 kg feed and 120 kg parts. Machines block passage.','搬送・巻線・組立を設置。焼結材60 kg、部品120 kgを残します。設備上は通行不可。'))+'</div>'+
+  '<details><summary>'+D('Working conditions','作業条件')+'</summary>'+['drive','excavate','arm','battery','structure','radio','earthOnly'].map(k=>'<p>'+(w.realism[k]?'✓ ':'○ ')+D(...features[k].name)+'<br><small>'+D(...features[k].detail)+'</small></p>').join('')+'</details>'+
+  '<h3>'+D('Glossary','用語集')+'</h3><dl>'+
+  entry(D('Anchor / cell','接合元・セル'),D('An existing support and its powered rail. Attach to one of six faces.','設置済みの支持部材と給電レール。6面から接続を選びます。'))+
+  entry(D('Safety factor','安全率'),D('Capacity divided by applied load. Below one predicts failure.','強度と作用荷重の比。1未満は破損予測です。'))+
+  entry(D('Feed / tailings','焼結材・残渣'),D('Sorted fractions for the furnace and the oxygen plant.','ふるい分けた炉向けの原料と、酸素抽出に使える残りの土。'))+
+  entry(D('Core / spares','コア・予備品'),D('Imported precision hardware and parts. Local feed cannot replace them.','地球製の精密機器と部品。焼結材では代用できません。'))+
+  entry(D('kW / kWh','kW・kWh'),D('Instantaneous power / energy generated, spent or stored.','瞬時の電力と、発電・消費・蓄電したエネルギー。'))+
+  entry(D('Lunar share','月産比率'),D('Mass in commissioned local hardware as a share of local and imported mass. See Accounts.','使用中の月産材が搬入質量と月産材の合計に占める割合。内訳は収支へ。'))+'</dl>'
+}
+
+export function searchIndex(w,{D,name,ja,stone}){
+ const list=[]
+ const add=(cmd,title,tag,alias='')=>list.push({cmd,title,tag,match:(title+' '+tag+' '+alias).normalize('NFKC').toLowerCase()})
+ for(const [i] of w.rovers.entries())add('inspect:rover:'+i,name('rover')+' '+String(i+1).padStart(2,'0'),D('Vehicle','機体'),'rover collector 回収車')
+ for(let i=0;i<w.equipment.builder;i++)add('inspect:builder:'+i,itemName('builder',ja)+' '+(i?'B':'A'),D('Builder','結合機'),'builder 結合')
+ add('inspect:equipment:radio',D('Base radio','基地通信'),D('Earth','地球との窓口'))
+ for(const c of w.cells)add('inspect:cell:'+c.id,(c.k?name(c.k):stone.name(c.shape))+' #'+c.id,D('Cell','セル'),c.k)
+ for(const [k,n] of Object.entries(w.equipment))if(n&&items[k])add('inspect:equipment:'+k,itemName(k,ja),D('Deck','船上'),itemName(k,!ja))
+ for(const s of w.sites)if(s.m)add('inspect:site:'+s.id,D('Dig site','採掘点')+' #'+s.id,(s.ice?D('Ice ','氷 '):'')+Math.floor(s.m)+' kg')
+ for(const [i] of w.landers.entries())add('inspect:lander:'+i,D('Lander ','着陸機 ')+(i+1),D('Logistics','物流'))
+ for(const k of Object.keys(specs))add(permitted(w,'kit:'+k)?'kit:'+k:k==='reactor'&&w.realism.remote?'fission':'goals',name(k),D('Build','建設'),k)
+ if(w.realism.structure&&w.cells.length)for(const k of Object.keys(shapes))add('shape:'+k,stone.name(k),D('Structure','構造'),k)
+ for(const k of Object.keys(items))add('item:'+k,itemName(k,ja),D('Cargo','品目'),itemName(k,!ja)+' '+k)
+ return list
+}

@@ -1,0 +1,190 @@
+import {itemName,items,tierName} from './manifest.mjs'
+import {available} from './reliability.mjs'
+import {PACK} from './realism.mjs'
+import {ROVER} from './power.mjs'
+import {builderPoint,sockets} from './selection.mjs'
+import {cell} from './sim.mjs'
+import {contracts} from './contracts.mjs'
+import {incidentLabel,jobLabel} from './station-panel.mjs'
+import {machine} from './production-ui.mjs'
+
+const num=i=>String(i+1).padStart(2,'0')
+const pos=o=>o&&Number.isFinite(o.x)?'X '+o.x.toFixed(1)+'　Y '+o.y.toFixed(1)+' m':'—'
+const asset=(kind,id)=>kind==='equipment'?id:kind+id
+// Display anchors from the hopper, furnace bed, deck sockets and radio model.
+const deckPoints={
+ sieve:{x:-2.7,y:-1.84,z:1.08},furnace:{x:-2.7,y:0,z:1.338},
+ radio:{x:-.43,y:-2.7,z:1.75},science:{x:-1,y:-2.1,z:1.633},
+ solar0:{x:-1.93,y:.86,z:1.13},solar1:{x:-4.43,y:1.32,z:1.91},solar2:{x:-7.55,y:1.32,z:1.91}
+}
+export function locate(w,{kind,id,x,y}){
+ switch(kind){
+  case 'equipment':
+   if(id==='reactor'&&w.fission?.modules)return w.fission
+   return Object.hasOwn(sockets,id)?{x:sockets[id],y:-1.43,z:1.295}:deckPoints[id]
+  case 'rover':return w.rovers[id]
+  case 'cell':return cell(w,id)
+  case 'builder':return builderPoint(w,id)
+  case 'site':return w.sites.find(a=>a.id===id)
+  case 'lander':return w.landers[id]||w.order
+  case 'fission':return w.fission
+  case 'debris':return w.debris.find(d=>d.id===id)
+  case 'port':return id==='supply'?{x,y}:w.port
+  case 'ground':return {x,y}
+ }
+}
+export function canAssign(w,i){
+ const r=w.rovers[i]
+ return !!r&&!w.tip&&available(w,'rover'+i)&&!r.remote&&!r.unloading&&!r.service&&!r.serviced&&!r.ramp&&!r.loading&&!r.installing&&r.goal?.id!==-4&&!r.freight
+}
+function vehicle(w,kind,i,ui){
+ const {D,name,cargoTask,onSupplyRun}=ui,r=w.rovers[i],id=kind+i,h=w.health?.[id],builder=kind==='builder'
+ const job=w.jobs.find(j=>j.who===i)
+ const title=builder?D('Builder ','結合機 ')+(i?'B':'A'):name('rover')+' '+num(i)
+ const idle=D('Idle','待機中')
+ const state=h?.stripped?D('Stripped','部品取り済み'):h?.failed?D('Failure','故障'):w.tip?D('Offline','停止中'):
+  w.maintenance?.active?.actor===id?jobLabel(w.maintenance.active,D):!available(w,id)?D('Unavailable','使用不可'):
+  builder?w.lost.includes(i)?D('Lost','脱落'):!job?idle:
+   (job.stuck?D('Stopped','停止'):job.p<1?D('Firing','焼結中'):job.phase==='back'?D('Returning','帰還中'):D('Handling','施工中'))+' #'+job.id:
+  r.stale?D('No signal','通信途絶'):r.remote?D('Pilot','遠隔中'):r.stalled?D('Stuck','立ち往生'):
+  onSupplyRun(r)?cargoTask(r):r.unloading?D('Unloading','荷下ろし'):r.grade?D('Grading','整地中'):r.dig?D('Digging #','掘削 #')+r.dig:
+   r.goal?.id===-1?D('Returning','帰投中'):r.goal?D('Driving','走行中'):r.recharging?D('Charging','充電中'):idle
+ const battery=builder||!w.realism.battery?D('Bus','常時給電'):(r.kwh??PACK).toFixed(2)+' / '+PACK+' kWh'
+ const wear=h?Math.round(100*h.worst)+'%':D('Off','無効')
+ const position=locate(w,{kind,id:i})
+ const route=builder?(job?.path||[]).map(n=>'#'+n).join(' → '):r.goal?pos(r.goal):''
+ const via=!builder&&r.path?.length?r.path.map(pos).join(' → '):''
+ const details=via||builder&&route?'<details><summary>'+D('Path','経路')+'</summary>'+ (via||route)+'</details>':
+  route&&w.realism.earthOnly?'<small>'+D('Only the destination was reported.','目的地のみ受信。')+'</small>':''
+ return {title,state,battery,wear,position,route,details}
+}
+export function fleet(w,plan,ui){
+ const {D,button}=ui
+ const row=(kind,i)=>{
+  const v=vehicle(w,kind,i,ui)
+  return '<article><div class="spread wrap"><b>'+v.title+'</b><em>'+v.state+'</em></div>'+
+   '<small>'+D('Power ','電源 ')+v.battery+' · '+D('Wear ','摩耗 ')+v.wear+'</small>'+
+   '<div class="mono">'+pos(v.position)+(v.route?' → '+v.route:'')+'</div>'+v.details+
+   '<div class="flex wrap">'+button('locate:'+kind+':'+i,D('Locate','位置へ'))+button('inspect:'+kind+':'+i,D('Tasks','仕事'),'sel')+
+   (w.health?.[kind+i]?button('asset:'+kind+i,D('Service','保守')):'')+'</div></article>'
+ }
+ const rovers=w.rovers.map((_,i)=>row('rover',i)).join('')
+ const builders=Array.from({length:w.equipment.builder},(_,i)=>row('builder',i)).join('')
+ const task=(k)=>k==='dock'?D('Dock','帰投'):k==='ice'?D('Mine ice','採氷'):D('Dig #','掘削 #')+k
+ const list=plan.map(({i,k},index)=>'<div class="spread wrap"><b>'+(index+1)+'　'+num(i)+' → '+task(k)+'</b><div class="buttons">'+
+  button('raise:'+index,'↑','',!index,D('Higher priority','優先順位を上げる'))+button('drop:'+index,'×','',false,D('Remove','取消'))+
+  button('issue:'+index,D('Send','送信'),'hot',!canAssign(w,i))+'</div></div>').join('')
+ const sites=w.sites.filter(s=>s.m>0).map(s=>'<option value="'+s.id+'">'+task(s.id)+' · '+Math.floor(s.m)+' kg</option>').join('')
+ const options=w.rovers.map((r,i)=>'<option value="'+i+'">'+num(i)+'</option>').join('')
+ return '<div class="flex wrap">'+button('polar',D('Cargo routes','運搬経路'))+button('schedule',D('Power priority','給電優先度'))+
+  button('pilot',D('Teleoperation & VR','遠隔操作・VR'))+button('earth',D('Base radio','基地通信'))+'</div>'+
+  (rovers?'<h3>'+D('Dispatch list','配車と仕事の優先順位')+'</h3><small>'+D('Order your drafts, then send each command. Sending can replace a trip. Unsent work expires on reload.',
+   '下書きを優先順に並べて1件ずつ送信します。指示は移動先を上書きする場合があります。再読込で下書きは消えます。')+'</small>'+
+  '<div class="flex wrap jobDraft"><select aria-label="'+D('Collector','回収車')+'" id="assignee">'+options+'</select><select aria-label="'+D('Task','仕事')+'" id="assignment">'+sites+'<option value="ice">'+task('ice')+'</option><option value="dock">'+task('dock')+'</option></select>'+button('planTask',D('Add job','仕事を追加'))+'</div>'+list+'<div id="jobError" class="red" role="status"></div>':'')+
+  '<div class="fleetRows">'+(rovers+builders||D('No vehicles. Plan a supply flight.','機体がありません。補給便で手配できます。'))+'</div>'
+}
+
+export function inspector(w,obj,ui){
+ const {D,button,ja,name,cargoList,stone,reading}=ui
+ const {kind,id}=obj,at=locate(w,obj),key=asset(kind,id)
+ const view=button('locate:'+kind+':'+id,D('Locate','位置へ'))
+ const earth=button('earth',D('Earth desk','地球との窓口'))
+ const power=button('schedule',D('Power priority','給電優先度'))
+ const service=w.health?.[key]?button('asset:'+key,D('Service','保守')):''
+ let title='',info='',actions=''
+ const line=(label,value)=>'<div class="spread wrap"><small>'+label+'</small><b>'+value+'</b></div>'
+ const routeButtons=()=>w.rovers.map((r,i)=>button(!i&&kind==='site'&&!r.load&&!w.aiAuto?'rock:'+id:'assign:'+i+':'+(kind==='ground'?'point':id),
+  num(i)+D(kind==='ground'?' · Move':' · Dig',kind==='ground'?' で移動':' で掘削'),i?'':'hot',!canAssign(w,i)||(kind==='site'&&r.load>=ROVER.cap))).join('')
+ if(kind==='rover'||kind==='builder'){
+  if(kind==='rover'&&!at)return ''
+  const v=vehicle(w,kind,id,ui)
+  title=v.title
+  info=line(D('Job','仕事'),v.state)+line(D('Power','電源'),v.battery)+line(D('Wear','摩耗'),v.wear)+
+   (v.route?line(D('Destination','目的地'),v.route):'')+v.details
+  actions=view+button('fleet',D('Dispatch','配車'))
+  if(kind==='rover'){
+   const r=w.rovers[id]
+   info+=line(D('Bin','積載'),r.load.toFixed(1)+' / '+ROVER.cap+' kg')+(r.freight?cargoList(r.freight):'')
+   if(!id){
+    actions+=button('m:drive',D('Drive','運転'))+button('grade',D('Grade','整地'),'',!canAssign(w,id))
+    if(!w.aiAuto)actions+=button(r.goal||r.dig?'stop':'collect',r.goal||r.dig?D('Cancel trip','走行・掘削を中止'):r.load?D('Return & unload','帰投・投入'):D('Dig nearest','近くを掘る'),'hot',!canAssign(w,id))
+    if(w.equipment.rack)actions+=button('auto',w.aiAuto?D('Manual','手動へ'):D('Auto-haul','自動回収'))
+    actions+=button('pilot',D('Teleoperation','遠隔操作'))
+   }else actions+=button('standby:'+id,r.standby?D('Resume hauling','回収再開'):D('Hold after delivery','搬入後待機'))
+   if(w.realism.battery||id)actions+=button('assign:'+id+':dock',D('Dock','帰投'),'',!canAssign(w,id))
+   if(r.stalled)actions+=button('retryOne:'+id,D('Retry','再始動'))
+   actions+=button('look:'+id,D('Camera','車載視点'))
+  }else actions+=button('anchor:0:'+id,D('Assign to build','建設を担当'),'',!w.cells.length||w.lost.includes(id))+(id?'':button('pilot',D('Teleoperation','遠隔操作')))
+  actions+=power
+ }else if(kind==='cell'&&at){
+  title='#'+id+' · '+(at.k?name(at.k):stone.name(at.shape))
+  info=line(D('Height','高さ'),at.h.toFixed(2)+' m')+line(D('Member','部材'),stone.name(at.shape))+
+   line(D('Feed / imported','焼結材 / うち輸入'),(at.cost||0)+' / '+(at.packedFeed||0)+' kg')+reading(at)
+  actions=view+button('anchor:'+id,D('Build / detach','建設・取り外し'),'hot')+
+   (w.realism.structure?button('members',D('Stresses','応力一覧')):'')+(at.k?power:'')
+ }else if((kind==='site'&&at)||kind==='ground'){
+  title=kind==='ground'?D('Destination','移動先'):D('Dig site #','採掘点 #')+id
+  if(kind==='site')info=line(D('Remaining','残量'),Math.floor(at.m)+' kg')+(at.ice?line(D('Ice','氷'),(at.ice*100).toFixed(1)+'%'):'')
+  actions=routeButtons()+view+button('fleet',D('Jobs','配車'))
+
+ }else if(kind==='lander'&&at){
+  title=tierName(at.tier,ja)+D(' lander ','着陸機 ')+num(id)
+  info=(at.left?line(D('Approach','着陸まで'),ui.duration(at.left)):'')+(cargoList(at.items)||D('Empty hold','荷下ろし完了'))
+  actions=button('lander:'+id,D('Track','追跡'))+button('polar',D('Cargo routes','運搬経路'))+earth
+ }else if(kind==='port'||kind==='cable'&&id!=='fission'){
+  title=kind==='cable'?itemName('cable',ja):id==='supply'?D('Supply pad','補給着陸場'):D('Landing pad','客機用着陸場')
+  if(id!=='supply')info=line(D('Connected','接続'),w.port.guest?.connected||w.port.pumping?'✓':'—')+line(D('Delivered','給電'),w.port.kwh.toFixed(2)+' kWh')
+  actions=id==='supply'?earth:button('port',D('Manage pad','運用'))+button('watchPort',D('View','見る'))
+ }else if(kind==='fission'||kind==='cable'){
+  title=kind==='cable'?D('HV cable','高圧送電線'):name('reactor')
+  const f=w.fission
+  if(f)info=line('DC',f.volt+' V')+line(D('Length','線長'),(f.length||0).toFixed(1)+' m')+line(D('Running','稼働'),f.running?'✓':'—')
+  actions=button('fission',D('Fission / dose','原子炉・線量'))+button('power',D('Power','電力'))
+ }else if(kind==='debris'&&at){
+  title=D('Fallen part','落下部材')+' #'+id
+  actions=view+button('salvage:'+id,D('Recover','回収'),'',!at.landed||!!w.jobs.length||!!w.tip)
+ }else if(kind==='equipment'||kind==='base'){
+  title=kind==='base'?D('Base lander','基地着陸船'):id==='radio'?D('Base radio','基地通信'):items[id]?itemName(id,ja):
+   String(id).startsWith('solar')?D('Solar array','太陽電池')+' '+id.slice(5):incidentLabel(id,D)||D('Deck','船上設備')
+  if(w.equipment[id])info=line(D('Installed','搭載数'),w.equipment[id])
+  if(id==='radio'||kind==='base')info+=line(D('Pending commands','送信待ち'),w.radio?.queue.length||0)
+  actions=earth+button('production',D('Production','生産'))+power+button('ops',D('Operations','運営'))
+  if(['rack','tank','extractor'].includes(id))actions+=button('industry',D('Oxygen / compute','酸素・計算'))
+  if(id==='science')actions+=button('sky',D('Observe','観測'))
+  if(id==='rails')actions+=button('m:build',D('Build','建設'),'',!w.cells.length)
+  if(id==='reactor')actions+=button('fission',D('Reactor','原子炉'))
+ }else return ''
+ return '<div class="spread"><h2>'+title+'</h2>'+button('deselect','×','',false,D('Deselect','選択解除'))+'</div>'+
+  (at?'<small class="mono">'+pos(at)+'</small>':'')+'<div class="objectInfo">'+info+'</div>'+
+  machine(w,kind,id,ui)+'<div class="flex wrap">'+actions+service+'</div>'
+}
+
+// Only the received event stream is sampled. The saved incident ledger and
+// contract receipts remain authoritative for their own timestamps.
+export function noticeRows(w,transient){
+ const list=(w.history||[]).filter(e=>e.type!=='command').map(e=>{
+  const part=/^(rover|builder|cell)(\d+)$/.exec(e.id)
+  const where=part?part[1]+':'+part[2]:(['sieve','rack','furnace','core','radiator'].includes(e.id)||/^solar\d+$/.test(e.id))?'equipment:'+e.id:
+   ['launchLost','landingLost'].includes(e.type)?'earth':'base:base'
+  return {...e,where}
+ })
+ for(const c of contracts){
+  const paid=w.accounts.paid[c.id]
+  if(paid)list.push({...paid,type:'paid',c,where:({sieve:'equipment:sieve',frame:'cell:'+w.cells.find(a=>a.id&&!a.packedFeed)?.id,
+   robot:'rover:'+w.rovers.findIndex(r=>r.local===60),pad:w.port.paved?'port:port':'earth',oxygen:'equipment:extractor',
+   survey:'survey',parcel:'equipment:parcel'})[c.id]||'base:base'})
+ }
+ return list.concat(transient).sort((a,b)=>b.t-a.t)
+}
+export function notices(w,logs,{D,button,elapsed,txt,credits}){
+ const rows=noticeRows(w,logs)
+ return '<div class="flex wrap">'+button('stopOptions',D('Return to 1×','1× に戻す条件'),'sel')+
+  button('station:history',D('Incident & command records','事故・指示の詳細'))+'</div><p class="hint">'+
+  D('Newest first · process alerts cover this session. Select an entry to locate its subject.',
+  '新しい順。工程の通知は今回の起動分です。押すと対象へ移動します。')+'</p><div class="noticeRows">'+
+  (rows.map(e=>{
+   const alarm=['broken','down','stalled','tilt','failure','jam','rail','power','linkDown','commandFailed','wearWarning','launchLost','landingLost'].includes(e.type)
+   return button('jump:'+e.where,'<time>'+elapsed(e.t)+'</time><b>'+(alarm?'⚠ ':e.c?'✓ ':'')+
+    (e.c?D(...e.c.label)+'　+'+credits(e.cr):e.type==='blocked'?D('Rover route blocked','回収車の経路なし'):txt(e.type))+'</b><small>'+(e.id?incidentLabel(e.id,D)||e.id:'')+'　→</small>',alarm?'alarm':'')
+  }).join('')||'<p>'+D('No events yet','まだ記録はありません')+'</p>')+'</div>'
+}

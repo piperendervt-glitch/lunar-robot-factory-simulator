@@ -46,5 +46,5 @@ export function polarPanel(w,{D,button,duration}){
  }
  return s+'<p>'+D('Estimates start at the dock and exclude flight, grades, slip, fitting, waits and charging. Grade the road with the blade to reduce sinkage.',
  '投入口から直線走行した場合の概算です。飛行・坂・滑り・据付・待ち・充電は別です。「整地」で走路を締め固めると沈下を抑えられます。')+'</p>'+
- '<div class="row">'+button('fission',D('Fission / dose','原子炉・線量'))+button('supply',D('Landing site','補給着陸場'),'',!w.free)+'</div></div>'
+ '<div class="row">'+button('fission',D('Fission / dose','原子炉・線量'))+button('earth',D('Earth desk','地球との窓口'),'',!w.free)+'</div></div>'
 }

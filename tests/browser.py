@@ -20,10 +20,16 @@ with sync_playwright() as sw:
     page.goto(Path('play/LunarRobotFactorySimulator.html').resolve().as_uri())
     page.set_default_timeout(60000)
     def button(name):
-        return page.locator('[data-key="' + name + '"]').first
+        # Some shortcuts are repeated on the HUD underneath a dialog.
+        scope = '#modal' if page.locator('#modal').is_visible() else '#hud'
+        return page.locator(f'{scope} [data-key="{name}"]:visible').first
     def click(name):
         print('button', name, flush=True)
         button(name).click()
+    def open_supply():
+        click('earth')
+        assert '打ち上げ記録' in page.locator('#modal').inner_text()
+        click('supply')
     def wait_state(test, world_seconds=60000, *, since=None, reject="false"):
         # Read the production save. Accelerated physics has a per-batch
         # time budget (48 ms on the worker). A fixed elapsed-time
@@ -133,7 +139,7 @@ with sync_playwright() as sw:
     assert not page.evaluate("localStorage.getItem('lrfs18.world')")
     click('skip')
     wait_state("w.plan.tier==='heavy'&&w.plan.landed===4191&&w.cargo.film===3&&!w.cargo.mirror&&Math.abs(w.credits-238.00625)<1e-7&&!w.accounts.adjusted")
-    click('sky')
+    page.keyboard.press('v')
     assert button('look:mast').is_disabled()
     assert page.locator('[data-optic]').count() == 3
     click('optic:photo')
@@ -186,9 +192,12 @@ with sync_playwright() as sw:
         if trip == 0:
             at_speed(1)
             assert '1×' in page.locator('#toast').inner_text()
-            click('settings')
+            click('notices')
+            click('stopOptions')
             click('stop:process')
             click('stop:blocked')
+            page.keyboard.press('Escape')
+            assert button('stopOptions').is_visible()
             click('close')
         click('collect')
         if trip == 0:
@@ -231,7 +240,7 @@ with sync_playwright() as sw:
     wait_state('w.rovers[0].goal?.x===-7||w.rovers[0].x<-6')
     click('ops')
     assert '3日' in page.locator('#modal').inner_text()
-    click('supply')
+    open_supply()
     assert page.locator('#tiers button').count() == 3
     assert button('order').is_disabled()
     click('tier:large')
@@ -250,7 +259,7 @@ with sync_playwright() as sw:
     click('order')
     wait_state("w.order?.tier==='small'&&w.order.items.core===2&&w.order.items.feed===1")
     click('ops')
-    click('supply')
+    open_supply()
     assert '着陸まで' in page.locator('#modal').inner_text()
     assert button('order').count() == 0
     click('lander:0')
@@ -280,6 +289,7 @@ with sync_playwright() as sw:
     click('stop')
     click('m:build')
     click('catalog')
+    click('category:power')
     click('kit:solar')
     click('power')
     assert '日没時の蓄電' in page.locator('#modal').inner_text()
@@ -295,7 +305,7 @@ with sync_playwright() as sw:
         page.wait_for_function('()=>document.getElementById("surface").clientWidth===window.innerWidth')
         clipped = page.evaluate("""()=>[...document.querySelectorAll('button')].filter(b=>b.offsetWidth&&(b.getBoundingClientRect().x<0||b.getBoundingClientRect().right>innerWidth+3)).map(b=>b.textContent)""")
         assert not clipped, (x,y,clipped)
-        click('sky')
+        page.keyboard.press('v')
         assert page.locator('#modal .modal').evaluate('(e) => e.scrollWidth <= e.clientWidth+1'), ('sky',x,y)
         click('close')
         click('power')
@@ -305,7 +315,7 @@ with sync_playwright() as sw:
             assert page.locator('#modal .modal').evaluate('(e) => e.scrollWidth <= e.clientWidth+1'), (tab,x,y)
         click('close')
         click('ops')
-        click('supply')
+        open_supply()
         assert page.locator('#modal .modal').evaluate('(e) => e.scrollWidth <= e.clientWidth+1'), ('supply',x,y)
         click('close')
     page.set_viewport_size({'width': 1140, 'height': 665})
@@ -343,7 +353,7 @@ with sync_playwright() as sw:
     click('schedule')
     assert page.locator('[data-circuit="builder0"]').count() == 0
     click('close')
-    click('supply')
+    open_supply()
     assert '調整あり' in page.locator('.economySummary').inner_text()
     assert '54.21 Cr' in button('tier:small').inner_text()
     assert '38.5 Cr' in page.locator('label[for="qty-core"]').inner_text()
@@ -381,12 +391,13 @@ with sync_playwright() as sw:
         click('plus:' + part)
     click('launch')
     click('skip')
-    click('sky')
+    page.keyboard.press('v')
     click('look:mast')
     assert '分光カメラ' in page.locator('#finder').inner_text()
-    page.keyboard.press('2')
+    page.keyboard.press('Home')
+    assert page.locator('#finder').is_hidden()
     click('ops')
-    click('supply')
+    open_supply()
     assert 'sel' in button('stage:sun').get_attribute('class')
     assert button('stage:moon').is_enabled()
     click('tier:medium')
@@ -435,7 +446,7 @@ with sync_playwright() as sw:
     click('launch')
     click('skip')
     page.wait_for_selector('#earthReadout')
-    click('pilot')
+    page.keyboard.press('t')
     assert page.locator('#pilotSetup [name=delay]').is_checked()
     assert page.locator('#pilotSetup [name=delay]').is_disabled()
     click('pilotApply')
@@ -464,7 +475,8 @@ with sync_playwright() as sw:
     wait_state("w.realism.preset==='realistic'&&w.realism.battery&&w.credits>45&&w.credits<46&&!w.accounts.adjusted")
     # Explicitly opt out of interruptions for the long near-reactor run.
     # Arrival remains armed. Each group defaults on and is checked in run.mjs.
-    click('settings')
+    click('notices')
+    click('stopOptions')
     for group in ['incident', 'link', 'maintenance']:
         assert '✓' in button('stop:'+group).inner_text()
         click('stop:'+group)
@@ -491,7 +503,10 @@ with sync_playwright() as sw:
     wait_state('w.fission.running')
     click('speed:10000')
     for trip in range(3):
-        click('rock:1' if trip < 2 else 'rock:2')
+        site = '1' if trip < 2 else '2'
+        click('inspect:site:' + site)
+        assert '採掘点 #' + site in page.locator('#inspect').inner_text()
+        click('rock:' + site)
         wait_state('w.rovers[0].load>199&&!w.rovers[0].dig')
         click('collect')
         wait_state('!w.rovers[0].load&&!w.raw&&!w.rovers[0].goal&&Math.abs(w.feed-'+str((trip+1)*100)+')<1e-6')
@@ -532,13 +547,10 @@ with sync_playwright() as sw:
     button('close').wait_for(state='visible')
     # Keep both collectors active for the entire supply run. The completion
     # dialog stops the world on the assembly tick. Pause on that same tick
-    # when dismissing it, so the UI's 10,000x speed cannot turn click latency
+    # before dismissing it, so the UI's 10,000x speed cannot turn click latency
     # into a different dispatch time relative to the automatic collector.
     # tests/delivery.mjs reproduces a blocked return with a 900 s delay.
-    # The HUD handles the real click before it bubbles to this listener.
-    button('park').evaluate("""park=>window.addEventListener('click',e=>{
-        if(e.composedPath().includes(park))document.querySelector('#rates [data-key="pause"]').click()
-    },{once:true})""")
+    page.keyboard.press('Space')
     click('park')
     assert '一時停止' in page.locator('#elapsed').inner_text()
     wait_state("w.t===w.finish&&!w.rovers[0].goal&&w.radio.queue.some(c=>c.cmd==='target'&&c.args[3].x===-7)", since=finished, world_seconds=0)
@@ -548,7 +560,8 @@ with sync_playwright() as sw:
     assert '0.08 Cr/kg' in page.locator('.economySummary').inner_text()
     page.locator('#modal [data-key="ledger"]').click()
     assert '277 kg' in page.locator('.highlights').inner_text()
-    click('supply')
+    click('close')
+    open_supply()
     page.locator('#fittings summary').click()
     click('plus:cable')
     click('order')

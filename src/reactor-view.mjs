@@ -3,6 +3,7 @@ import {box as B,cyl as C,rod,lathe,group,detailed,along} from './mesh.mjs'
 import {wrap,pipe,strip} from './plant-detail.mjs'
 import {CABLE,REACTOR,thickness,reelRadius} from './reactor.mjs'
 import {clamp} from './physics.mjs'
+import {tag} from './selection.mjs'
 
 const al='bdc4c8',ti='989491',inox='c3c5c1',goldFoil='e8aa42',silver='d9d7cf'
 const whitePaint='f2f0e6',graphite='242d38',wire='292622',both=[-1,1]
@@ -139,6 +140,7 @@ function drum(){
 // Levelling jacks reference their individual terrain contacts.
 export function reactorView({scene,add,make,group3,label}){
  const plant=group3(scene),modules=Array.from({length:8},()=>group3(plant))
+ tag(plant,'fission')
  const dark='344450',white='d9dfdf',gold='dc992c',black='172630'
  const legs=[]
  for(const x of [-.46,.46])for(const y of [-.46,.46]){
@@ -268,6 +270,8 @@ export function reactorView({scene,add,make,group3,label}){
  const sheath=add(scene,new T.InstancedMesh(new T.CylinderGeometry(.021,.021,1,8),
   new T.MeshStandardMaterial({color:0xf6ab27,roughness:.66}),Math.ceil(CABLE.length/.2)+12))
  sheath.castShadow=sheath.receiveShadow=true;sheath.frustumCulled=false
+ tag(sheath,'cable','fission')
+ tag(outlet,'cable','fission')
  const segment=new T.Object3D(),axis=new T.Vector3(0,1,0)
  let rev,prior,last=0,connected=false,tip
  function route(w,f,road){
@@ -306,6 +310,7 @@ export function reactorView({scene,add,make,group3,label}){
    attach(tip,new T.Vector3(r.x,r.y,road(r.x,r.y)+.68))
   }
   sheath.count=i;sheath.instanceMatrix.needsUpdate=true
+  sheath.boundingSphere=null // payout changes the extent used by raycasting
  }
  return (w,land,road)=>{
   const f=w.fission

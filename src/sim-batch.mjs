@@ -10,6 +10,8 @@ export function simulate(w,{ticks,steer,speed,off={},focusTime,budget=Infinity},
  const start=performance.now(),deadline=start+budget
  const tracks=workerTracks||[],sample=travelRecorder(w,tracks)
  const received=()=>w.downlink?.report||w
+ const notifications=[]
+ let deck={...received().equipment},reactorJob=!!received().fission?.work
  const free=received().free,paid=received().accounts.latest
  let revision=received().rev,reason,last,focus,select,suggest=false
  function interrupt(_,mechanics){
@@ -42,15 +44,37 @@ export function simulate(w,{ticks,steer,speed,off={},focusTime,budget=Infinity},
      if(!d&&!w.teleop?.active&&w.camera>=0)switchCamera(w,-1)
     }
    }
+   // The UI needs every reported event, even with all playback stops off.
+   // Never attach this transient buffer to the simulation or a saved packet.
+   const fitted=shown.events.includes('installed')&&Object.keys(shown.equipment).find(k=>shown.equipment[k]>(deck[k]||0))
+   for(const type of shown.events){
+    const j=shown.jobs[0]
+    const where=type==='arrival'?'lander:'+(shown.landers.length-1):
+     type==='impact'?'crater:'+(shown.impacts.length-1):
+     type==='newbot'?'rover:'+(shown.rovers.length-1):
+     type==='joined'?'cell:'+shown.cells.at(-1)?.id:
+     type==='installed'&&fitted?'equipment:'+fitted:
+     type==='installed'&&reactorJob&&!shown.fission?.work?'fission:0':
+     type==='installed'&&j?.k&&j.fixed?'cell:'+j.id:
+     type==='refined'?'equipment:sieve':type==='sintered'?'equipment:furnace':type==='extracted'?'equipment:extractor':
+     ['rail','jam'].includes(type)?'builder:'+(j?.who||0):
+     ['broken','slip'].includes(type)&&shown.debris.length?'debris:'+shown.debris.at(-1).id:
+     ['stalled','emptyPack'].includes(type)?'rover:'+Math.max(0,shown.rovers.findIndex(r=>type==='stalled'?r.stalled:r.kwh===0)):
+     ['graded','blocked','pickup','unload','stored'].includes(type)?'rover:0':
+     ['paved','portReady','hosted','connected','fuelled','departed','unplugged','portDamage'].includes(type)?'port:port':'base:base'
+    if(type!=='command'&&!shown.history?.slice(-10).some(e=>e.type===type))notifications.push({type,t:shown.t,where})
+   }
+   if(fitted)deck={...shown.equipment}
    if(speed>1)reason=stopReason(shown.events,off)
    last=reason||shown.events.at(-1)
    shown.events.length=0
   }
+  reactorJob=!!shown.fission?.work
   return reason||free!==shown.free||performance.now()>=deadline
  }
  const used=interrupt()?0:advanceTicks(w,ticks,steer,interrupt)
  if(!workerTracks)rememberTracks(w.terrain,tracks)
- return {used,free,paid,reason,last,focus,suggest,select,ms:performance.now()-start}
+ return {used,free,paid,notifications,reason,last,focus,suggest,select,ms:performance.now()-start}
 }
 
 // A 500 m trip can have >30,000 pressure nodes. Record just the assignments

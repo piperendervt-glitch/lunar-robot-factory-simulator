@@ -2,6 +2,7 @@
 // puts the Sun, Earth and stars. The sky has no atmospheric glow.
 import * as T from 'three'
 import {remoteView} from './remote-view.mjs'
+import {tag,tagBase,inspect,envelope,sockets,chartFocus} from './selection.mjs'
 import {roverWrist} from './actuation.mjs'
 import {SENSOR} from './exposure.mjs'
 import {sensor} from './sensor.mjs'
@@ -20,7 +21,7 @@ import {surfaces} from './surface.mjs'
 import {useFinish,scuff,settledDust} from './microstructure.mjs'
 import {stain,DESCENT_JETS,trailingAxle,onGarageFloor,supplyRing,scour,EJECTA} from './deposition.mjs'
 import {terrainLight,horizon,EARTH_DIR,SOLAR,SOIL,RAIL,terminal,SUPPLY,supplyHeight,panel} from './physics.mjs'
-import {SERVICE} from './services.mjs'
+import {SERVICE,tileCentre} from './services.mjs'
 import {reactorView} from './reactor-view.mjs'
 import {portView} from './service-view.mjs'
 import {flightView,approachCamera} from './flight-view.mjs'
@@ -362,7 +363,7 @@ export function view(canvas){
  const group3=(p,...v)=>add(p,new T.Group(),...v)
  const mesh=(p,g,...v)=>{let o=add(p,new T.Mesh(g,metal),...v);o.castShadow=o.receiveShadow=true;return o}
  const make=(p,fn,...v)=>mesh(p,pack(fn),...v)
- const base=add(scene,assembly('lander-open'))
+ const base=tagBase(add(scene,assembly('lander-open')))
  const {hull,legs,garage,shutter,noseDeck,hopper,bed}=base.parts
  let decal=add(base,label('L U N A R     /     0 1',103),-4.83,-1.492,1.642)
  decal.rotation.x=pi/2;decal.scale.set(.57,.86,1)
@@ -414,7 +415,6 @@ export function view(canvas){
  // Recessed bays in the cylindrical hull. Only the service faces project
  // through the skin. Doors, bridge and collector lane stay unobstructed.
  const bays={}
- const sockets={rack:-3.87,extractor:-4.66,tank:-5.45,methane:-6.19,parcel:-6.66}
  function socket(kind,x){
   const dark='242d38',steel='a3acb8',white='e4e7e9',gold='edb84d'
   const width=kind==='parcel'?.18:kind==='methane'?.58:.74
@@ -445,6 +445,7 @@ export function view(canvas){
    }else B(0,-.11,0,.102,.04,.128,gold)
   },x,-1.43,1.295)
   bind('socket-'+kind,[panel])
+  tag(panel,'equipment',kind)
   const status=add(panel,new T.Mesh(new T.BoxGeometry(width*.74,.015,.014),
    new T.MeshBasicMaterial({color:0x69ffdb})),0,-.106,.204)
   return {panel,status}
@@ -459,7 +460,7 @@ export function view(canvas){
    panel.visible=!!fitted
    status.visible=!!(k==='rack'?bus?.rackDraw:k==='extractor'&&bus?.extractor)
   }
-  if(e.science&&!science)science=mesh(garage,component('scienceCamera'),-1,-2.1,0)
+  if(e.science&&!science)science=tag(mesh(garage,component('scienceCamera'),-1,-2.1,0),'equipment','science')
   if(science){
    science.visible=!!e.science&&ramp(6.4,7.3)>0
    science.position.z=1.033+.6*ramp(6.4,7.3)
@@ -473,6 +474,7 @@ export function view(canvas){
    let a=arrays[i]
    if(!a&&show){
     const root=group3(base,[-1.93,-4.43,-7.55][i],i?1.32:.86,i?1.91:1.13)
+    tag(root,'equipment','solar'+i)
     const boom=mesh(root,component('powerBoom')),hub=group3(root)
     const riser=mesh(root,component('powerBoom'))
     riser.rotation.x=pi/2
@@ -555,6 +557,7 @@ export function view(canvas){
    if(!o||o.userData.kind!==part(d)){
     if(o)discard(o)
     o=make(parent,()=>{});setup(o,d);cache.set(d.id,o)
+    tag(o,attached?'cell':'debris',d.id)
     if(d.k==='solar')o.wing=mesh(o,wingGeom.clone(),0,0,1.94)
     if(d.k==='film')blanket(o)
     if(d.k==='mirror'){
@@ -577,7 +580,7 @@ export function view(canvas){
   }
  }
  const intakeGlow=add(hopper,halo(0x46edff,.16),-2.7,-1.84,1.08)
- const workers=[0,1].map(i=>add(base,assembly('builder',i)))
+ const workers=[0,1].map(i=>tag(add(base,assembly('builder',i)),'builder',i))
  // Service fittings stay attached to the wrist. Follow the same powered
  // stroke on a parked carriage or the short collector arm.
  const brush=make(scene,()=>{
@@ -598,6 +601,7 @@ export function view(canvas){
   return mesh
  }
  const antenna=fixedPart(base,H.antenna,-.43,-2.7,1.75)
+ tag(antenna,'equipment','radio')
  const stopped=add(base,new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(.69,.93,.3)),new T.LineBasicMaterial({color:0xff581f,depthTest:false,transparent:true,opacity:.95})))
  const spark=add(base,halo(0xfff0c8,.9,4))
  // Ray guides are an overlay. In vacuum only the illuminated receiver
@@ -633,6 +637,7 @@ export function view(canvas){
  }
  // The part in the furnace is full size from the first layer. A clip plane at the sinter line reveals it.
  const material=make(base,()=>{}),carrier=make(base,()=>{}),driver=make(base,()=>{})
+ tag(material,'equipment','furnace')
  function actuate(o,d,progress){
   const key=[progress.drive,progress.tighten].join()
   if(o.userData.work===key)return
@@ -668,8 +673,36 @@ export function view(canvas){
  const preview=add(base,new T.Mesh(new T.BufferGeometry(),new T.MeshStandardMaterial({
   color:0x51ffd6,opacity:.59,transparent:true,side:T.DoubleSide,roughness:.84,emissiveIntensity:.19*SENSOR/6})))
  const previewTie=add(preview,new T.Mesh(new T.BufferGeometry(),new T.MeshBasicMaterial({color:0xffb43f})))
+ const previewExtras=group3(preview)
+ // Reuse the same geometry as installed equipment. No new physical part
+ // exists and these drawings have no pick identity for inspection.
+ function previewPart(d,normal){
+  if(preview.userData.kind!==part(d)){
+   preview.geometry.dispose()
+   preview.geometry=pack(()=>shape({...d,tie:false}))
+   previewTie.visible=!!d.tie&&!d.k
+   if(previewTie.visible){
+    previewTie.geometry.dispose()
+    previewTie.geometry=pack(()=>stays(d,1))
+   }
+   previewExtras.clear()
+   const attachment=(g,...p)=>add(previewExtras,new T.Mesh(g,preview.material),...p)
+   if(d.k==='film'){
+    attachment(component('blanket'))
+    attachment(component('drawbar'),0,3,0)
+   }else if(d.k==='mirror'){
+    attachment(component('mirrorMast'))
+    attachment(component('reflector'),0,0,1.94)
+   }else if(d.k==='solar')attachment(wingGeom,0,0,1.94)
+   preview.userData.kind=part(d)
+  }
+  if(d.k==='mirror'||d.k==='solar')faceNormal(previewExtras.children.at(-1),normal)
+  loc(preview,d.x,d.y+(d.k==='film'?filmOffset(d):0),d.z)
+  preview.material.color.copy(ghost.material.color)
+  preview.material.emissive.copy(ghost.material.color)
+ }
  const outline=add(ghost,new T.LineSegments(new T.EdgesGeometry(tileGeom),new T.LineBasicMaterial({color:0x73ffe7,transparent:true,opacity:.92})))
- const fleet=[],stakes=new Map(),picks=new Map(),pickGeom=new T.CircleGeometry(.95,16)
+ const fleet=[],stakes=new Map()
  const boundary=new T.BufferGeometry(),edgePoints=new T.BufferAttribute(new Float32Array(4*64*3),3)
  boundary.setAttribute('position',edgePoints)
  const gradeOutline=add(scene,new T.LineLoop(boundary,new T.LineBasicMaterial({color:0x67f6fc})))
@@ -777,7 +810,7 @@ export function view(canvas){
   scene.traverse(o=>{
    if(swaps.has(o.geometry))o.geometry=swaps.get(o.geometry)
   })
-  for(const o of [...frames.values(),material,carrier])delete o.userData.kind
+  for(const o of [...frames.values(),material,carrier,preview])delete o.userData.kind
   for(const rig of landers)rig.ship=null
   delete opening.job
   prev=''
@@ -859,14 +892,17 @@ export function view(canvas){
   if(__QA__)u.exposure=result
  }
  let prev='',W=0,Ht=0,Q,resolution,cameraPos=null,aim=null,lastT=-1,lastIntro=0
- let ray=new T.Raycaster()
+ const ray=new T.Raycaster()
+ let surfaceSites=[],pads=[]
  const project=vec=>{let v=vec.clone().project(cam);return [(v.x+1)*W/2,(1-v.y)*Ht/2,v.z<1&&v.z>-1]}
  const post=(x,y,z)=>project(base.localToWorld(V(x,y,z)))
  function draw(w,u,dt){
   if(__QA__){renderer.info.autoReset=false;renderer.info.reset()}
   if(u.remote||renderer.xr.isPresenting){
    remoteActive=true
-   remote.render(u.remote||{},dt)
+   const r=u.remote
+   remote.render(r?.external&&r.report?
+    {...r,inspectFocus:chartFocus(r.report,u)??r.inspectFocus,grade:u.grade}:r||{},dt)
    const hidden=()=>[0,0,false]
    return {project:hidden,post:hidden,ground:hidden,r:hidden()}
   }
@@ -882,7 +918,13 @@ export function view(canvas){
   nearDetail.value.set([0,.55,1,1.45][density],reach,[2,1,0,0][texture])
   enable.value.set(u.graphics?.ao===false||__QA__&&u.ao===false?0:1,__QA__&&u.dust===false?0:1,smooth((t-4.01)/1.46))
   const road=(x,y)=>ground(x,y,w)
+  pads=[w.port,...w.aprons||[]]
   const task=land&&w.maintenance?.active
+  if(task?.actor){
+   const type=task.actor.startsWith('builder')?'builder':'rover'
+   for(const node of [cartridge,brush,towLine])tag(node,type,Number(task.actor.slice(type.length)))
+  }
+  if(j)for(const node of [carrier,opening,driver])tag(node,'builder',j.who)
   antenna.visible=land&&!!w.equipment.mast
   brush.visible=cartridge.visible=towLine.visible=false
   function servicePose(node,rest,carriage){
@@ -984,7 +1026,7 @@ export function view(canvas){
    }
    for(const c of w.cells){
     let f=frames.get(c.id)
-    if(!f){f=make(noseDeck,()=>{});frames.set(c.id,f)}
+    if(!f){f=tag(make(noseDeck,()=>{}),'cell',c.id);frames.set(c.id,f)}
     setup(f,frameOf(c))
     loc(f,c.x,c.y,c.z)
     let o=add(lattice,new T.Mesh(tileGeom,tileMat),c.x,c.y,c.z-c.h/2)
@@ -1012,39 +1054,18 @@ export function view(canvas){
   if(highlight.visible){
    loc(highlight,sel.x,sel.y,sel.z-sel.h/2);highlight.scale.set(1.04,1.04,sel.h+.045)
    const q=u.preview,d=q?.dest
-   if(!d||j&&u.sel===j.id||q.k&&q.k===sel.k)ghost.visible=false
+   if(!d||j&&u.sel===j.id&&q.dir===j.dir&&q.k===j.k||q.k&&q.k===sel.k)ghost.visible=false
    else{
+    const volume=envelope(d),normal=q.k==='mirror'?V(...mirrorBeam(w,d).normal):n
     ghost.quaternion.identity()
-    loc(ghost,d.x,d.y,d.z+(q.k?.389:-d.h/2))
-    ghost.scale.set(.976,.976,q.k?.75:d.h)
-    if(q.k==='film'){
-     loc(ghost,d.x,d.y+filmOffset(d)+1.5,d.z+.2)
-     ghost.scale.set(.86,3.08,.07)
-    }else if(q.k==='block'){
-     loc(ghost,d.x,d.y,d.z+.15);ghost.scale.set(.74,.92,.3)
-    }else if(q.k==='mirror'){
-     loc(ghost,d.x,d.y,d.z+1.94);ghost.scale.set(2.05,2.05,.05)
-     faceNormal(ghost,V(...mirrorBeam(w,d).normal))
-    }
+    loc(ghost,volume.x,volume.y,volume.z)
+    ghost.scale.set(volume.width,volume.depth,volume.h)
+    if(q.k==='mirror')faceNormal(ghost,normal)
     ghost.material.color.set(q.err&&q.err!=='stock'?0xff5641:q.warnings?.length?0xffb438:0x28ffcc);outline.material.color.copy(ghost.material.color)
-    preview.visible=!!d.shape&&!q.k
-    ghost.material.opacity=preview.visible?.035:.135
-    outline.material.opacity=preview.visible?.45:.92
-    if(preview.visible){
-     if(preview.userData.kind!==part(d)){
-      preview.geometry.dispose()
-      preview.geometry=pack(()=>member({...d,tie:false}))
-      previewTie.visible=!!d.tie
-      if(d.tie){
-       previewTie.geometry.dispose()
-       previewTie.geometry=pack(()=>stays(d,1))
-      }
-      preview.userData.kind=part(d)
-     }
-     loc(preview,d.x,d.y,d.z)
-     preview.material.color.copy(ghost.material.color)
-     preview.material.emissive.copy(ghost.material.color)
-    }
+    preview.visible=true
+    ghost.material.opacity=.035
+    outline.material.opacity=.45
+    previewPart(d,normal)
     ghost.material.color.multiplyScalar(SENSOR/6)
     outline.material.color.multiplyScalar(SENSOR/6)
    }
@@ -1198,6 +1219,7 @@ export function view(canvas){
   lastT=land?w.t:-1;lastIntro=t
   while(fleet.length<w.rovers.length){
    const o=add(scene,assembly('rover')),{wheels,tool}=o.parts
+   tag(o,'rover',fleet.length)
    let heap=add(o,new T.Mesh(heapGeom,soil),-.25,0,.6);heap.castShadow=heap.receiveShadow=true
    const crate=mesh(o,cargo,-.25,0,.7)
    caseScale(crate)
@@ -1315,17 +1337,13 @@ export function view(canvas){
   })
   discharge(clock)
   // Stakes follow the current surface. Excavated sites persist in w.terrain.
-  const surveyed=w.rovers.length?w.sites:[]
-  for(let [id,o] of stakes)if(!surveyed.some(a=>a.id===id)){o.removeFromParent();stakes.delete(id);picks.get(id).removeFromParent();picks.delete(id)}
+  const surveyed=surfaceSites=w.rovers.length?w.sites:[]
+  for(let [id,o] of stakes)if(!surveyed.some(a=>a.id===id)){o.removeFromParent();stakes.delete(id)}
   for(let a of surveyed){
-   if(!stakes.has(a.id)){
-    stakes.set(a.id,mesh(scene,stakeGeom))
-    let o=add(scene,new T.Mesh(pickGeom,tileMat));o.userData.id=a.id;picks.set(a.id,o)
-   }
+   if(!stakes.has(a.id))stakes.set(a.id,tag(mesh(scene,stakeGeom),'site',a.id))
    // Ice coordinates are survey overlays. No physical stakes were delivered.
    stakes.get(a.id).visible=!a.ice
    loc(stakes.get(a.id),a.x+.95,a.y+.2,road(a.x+.95,a.y+.2)-.02)
-   loc(picks.get(a.id),a.x,a.y,road(a.x,a.y)+.25)
   }
   // Touchdown changes the manifest's owner. It leaves the rig on site
   // even when acceleration skips the entire visible part of the descent.
@@ -1340,6 +1358,8 @@ export function view(canvas){
    const {o,pods,jacks,plume,ramp}=rig,ship=sites[i]
    o.visible=!!ship
    if(!ship)return
+   if(ship===guest)tag(o,'port')
+   else tag(o,'lander',Math.min(i,w.landers.length))
    const {x,y,tier}=ship,left=ship===guest&&ship.departure?w.t-ship.departure:ship.left||0
    const k=SUPPLY[tier].scale,z=shipLevel(ship,k,road),h=supplyHeight(left)
    loc(o,x,y,z+h);o.scale.setScalar(k)
@@ -1383,6 +1403,7 @@ export function view(canvas){
   while(beltBoxes.length<belts.length)beltBoxes.push(mesh(base,cargo))
   beltBoxes.forEach((o,i)=>{
     let b=belts[i];o.visible=!!b&&w.progress>0&&!w.tip
+   if(b)tag(o,'cell',b.id)
     if(b){o.scale.setScalar(.55);loc(o,b.x+(b.slide?.x||0)+(clock*.44%1-.5)*.718,b.y+(b.slide?.y||0),b.z+.29)}
   })
   // The actual closed assembly, including the first frame, builders and
@@ -1446,6 +1467,11 @@ export function view(canvas){
    goal=V(x,y,z+Math.min(3,dist*.11)*Math.cos(b))
   }
   if(u.outpost)goal=V(u.outpost.x,u.outpost.y,road(u.outpost.x,u.outpost.y)+.75)
+  if(land&&!u.observe){
+   const p=u.inspectFocus
+   if(p)goal=V(p.x,p.y,p.z??road(p.x,p.y)+.75)
+   if(u.pan)goal.add(V(u.pan.x,u.pan.y,u.pan.z||0))
+  }
   if(__QA__&&u.focus)goal=V(...u.focus)
   if(land){
    if(u.observe==='ice')goal=V(ICE_BASIN.x,ICE_BASIN.y,road(ICE_BASIN.x,ICE_BASIN.y)+.65)
@@ -1470,6 +1496,7 @@ export function view(canvas){
   dist*=1+portrait*(build?.62:1.04)
   cam.fov=37+portrait*6
   let offsetX=build&&aspect>1.2?122:0,offsetY=land?(build?.04:.026)*Ht:0
+  if(land&&W<=700&&aspect<1&&(build||u.selected))offsetY=.18*Ht
   if(u.grade){
    const {x,y,width,height}=u.grade,narrow=W<=700&&aspect<1
    goal=V(x,y,road(x,y));a=0;b=1.31
@@ -1554,14 +1581,33 @@ export function view(canvas){
  return {draw,setAnimationLoop:remote.setAnimationLoop,startXR:remote.startXR,endXR:remote.endXR,
   get xr(){return renderer.xr.isPresenting},
   info:__QA__?renderer.info:null,thumbnails:()=>pictures??=catalog(renderer),pick(x,y,build,groundOnly=false){
-  if(remoteActive)return null
+  if(remoteActive)return remote.pick(x,y,build,groundOnly)
   ray.setFromCamera(new T.Vector2(2*x/W-1,1-2*y/Ht),cam)
-  if(!groundOnly){
-   let hits=ray.intersectObjects([...(build?boxes:picks).values()],false)
+  if(build&&!groundOnly){
+   const hits=ray.intersectObjects([...boxes.values()],false)
    if(hits.length)return {id:hits[0].object.userData.id}
-   if(build&&ghost.visible&&ray.intersectObject(ghost,false).length)return {place:true}
+   if(ghost.visible&&(ray.intersectObject(ghost,false).length||ray.intersectObject(preview).length))return {place:true}
   }
-  const p=ray.intersectObject(terrain,false)[0]?.point
+  const soil=ray.intersectObject(terrain,false)[0],p=soil?.point
+  if(!build&&!groundOnly){
+   const hit=inspect(ray,scene,soil?.distance)
+   if(hit)return hit
+   // A player can point into the hollow centre of a frame. Prefer any
+   // actual visible part, then the frame itself over the ground behind.
+   const frame=ray.intersectObjects([...boxes.values()],false)[0]
+   if(frame&&(!soil||frame.distance<=soil.distance))
+    return {kind:'cell',id:frame.object.userData.id,x:frame.point.x,y:frame.point.y}
+   if(!p)return null
+   // The visitor's paving is drawn directly in the terrain shader. Test
+   // only the tiles actually installed, in the same order as the arm.
+   for(const [index,pad] of pads.entries())for(let i=0;i<pad.tiles;i++){
+    const t=tileCentre(pad,i)
+    if(Math.max(Math.abs(t.x-p.x),Math.abs(t.y-p.y))<=SERVICE.tile/2)
+     return {kind:'port',id:index?'supply':'port',x:p.x,y:p.y}
+   }
+   for(const s of surfaceSites)if(Math.hypot(s.x-p.x,s.y-p.y)<=.95)
+    return {kind:'site',id:s.id,x:s.x,y:s.y}
+  }
   return p?{x:p.x,y:p.y}:null
  }}
 }

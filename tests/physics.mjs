@@ -1139,6 +1139,97 @@ close(plumeSeconds(9)-plumeSeconds(3),.85,1e-12,'terminal plume exposure')
   close(error,0,1e-7,'inscribed heap course at '+z+' m')
  }
 }
+{
+ const {perHour,utilization,samplePower}=await import('../src/production-ui.mjs')
+ // 1.5 kW × 3,600 s = 5.4 MJ. At 30 and 36 kJ/kg, screen 180 and
+ // 150 kg/h. Half of this is feed. A mill adds 3.6 MJ / 36 kJ = 100 kg/h.
+ for(const [kw,j,feed] of [[1.5,30000,90],[1.5,36000,75],[1,36000,50]])
+  close(perHour(kw,j)*PLANT.yield,feed,1e-10,'displayed feed kg per hour')
+ // 8, 4 and 0 kW useful heat make 28.8, 14.4 and 0 MJ per hour.
+ // Divide by 1.5 MJ/kg for 19.2, 9.6 and 0 kg/h of fired material.
+ for(const [kw,kg] of [[8,19.2],[4,9.6],[0,0]])
+  close(perHour(kw,P.E_SINTER),kg,1e-10,'displayed sintering kg per hour')
+ // A 3.5 kW line delivers 12.6 MJ/h. A collector needs 48 MJ or
+ // 52.8 MJ with charging. Half the line delivers 6.3 MJ/h.
+ for(const [kw,j,rate] of [[3.5,48e6,.2625],[3.5,52.8e6,.23863636363636],[1.75,48e6,.13125]])
+  close(perHour(kw,j),rate,1e-10,'displayed collector equivalents per hour')
+ // The same ratio locates a time on the chart and measures production
+ // against rated capacity. 0/8, 2/8, 4/8, 8/8 correspond to 0, 25, 50, 100%.
+ for(const [x,value] of [[0,0],[2,.25],[4,.5],[8,1]])
+  close(utilization(x,8),value,0,'fraction of displayed range')
+ assert.equal(utilization(0,0),null)
+ // Actual draw after dispatch. At zero, quarter and full supply, a
+ // 6 kW demand is met with 0, 1.5 and 6 kW, even on a 0 kW generator.
+ for(const [grid,used] of [[0,0],[.25,1.5],[1,6]]){
+  const samples=[]
+  samplePower(samples,{t:0,gen:0,store:0,draw:6,grid})
+  close(samples[0].used,used,0,'charted electrical consumption')
+ }
+}
+{
+ const {panBy}=await import('../src/console-ui.mjs')
+ // Pan 55% of the orbit radius per display second. At 10 m and 2 s
+ // the displacement is 11 m. A 3,4 direction has unit vector .6,.8.
+ for(const [az,r,t,x,y,dx,dy] of [[0,10,2,1,0,11,0],[Math.PI/2,10,2,0,1,-11,0],
+  [0,10,2,3,4,6.6,8.8],[Math.PI,20,.5,-1,0,5.5,0],[1,20,1,0,0,0,0]]){
+  const p=panBy(az,r,t,x,y)
+  close(p.x,dx,1e-12,'display pan east')
+  close(p.y,dy,1e-12,'display pan north')
+ }
+}
+{
+ const {envelope,builderPoint}=await import('../src/selection.mjs')
+ const {reportSymbols}=await import('../src/remote-view.mjs')
+ // A preview is centred on its box. The received chart places the same
+ // box from its lower face. A cell uses the top face as its datum.
+ const symbols=extra=>reportSymbols({cells:[],sites:[],landers:[],rovers:[],
+  equipment:{},port:{tiles:0},debris:[],...extra})
+ // Tops 1, 1.5, 2.25 m less half a .25, .5, 1 m lift; lower faces
+ // are a full lift below the tops at .75, 1 and 1.25 m.
+ for(const [z,h,mid,low] of [[1,.25,.875,.75],[1.5,.5,1.25,1],[2.25,1,1.75,1.25]]){
+  const c={id:2,x:1,y:0,z,h}
+  close(envelope(c).z,mid,1e-12,'preview frame centre')
+  close(symbols({cells:[c]})[0].z,low,1e-12,'reported frame base')
+  close(symbols({debris:[c]}).find(s=>s.type==='debris').z,low,1e-12,'reported fallen part base')
+ }
+ // A 3 m blanket starts 1.34 m north on #0 and .54 m on other cells.
+ // Centre offsets 1.34 + 1.5 = 2.84 and .54 + 1.5 = 2.04 m.
+ // Its .07 m envelope is centred .2 m above the frame (.165 m clear).
+ for(const [id,y,z,north,mid,low] of [[0,0,1,2.84,1.2,1.165],
+  [1,-3,.5,-.96,.7,.665],[2,4,2,6.04,2.2,2.165]]){
+  const c={id,x:0,y,z,h:1,k:'film'},b=envelope(c)
+  close(b.y,north,1e-12,'preview blanket northing')
+  close(b.z,mid,1e-12,'preview blanket height')
+  close(symbols({cells:[c]})[1].z,low,1e-12,'reported blanket lower face')
+ }
+ // From the deck add .15, 1.94 and .389 m to reach the centres.
+ // Subtract half the .30, .05 and .75 m symbol heights for the bases:
+ // net offsets 0, 1.915 and .014 m, respectively.
+ for(const [k,cases] of [
+  ['block',[[1,1.15,1],[1.5,1.65,1.5],[2,2.15,2]]],
+  ['mirror',[[1,2.94,2.915],[1.5,3.44,3.415],[2,3.94,3.915]]],
+  ['mill',[[1,1.389,1.014],[1.5,1.889,1.514],[2,2.389,2.014]]]
+ ])for(const [z,mid,low] of cases){
+  const c={id:3,x:0,y:1,z,h:.5,k}
+  close(envelope(c).z,mid,1e-12,k+' preview centre')
+  close(symbols({cells:[c]})[1].z,low,1e-12,k+' reported lower face')
+ }
+ // Park the carriage .00, .25 and .60 m west of x = -1.23 m.
+ // The two rails are on opposite sides of y = 0 at a .79 m offset.
+ for(const [i,shift,x,y] of [[0,0,-1.23,-.79],[1,.25,-1.48,.79],[0,.6,-1.83,-.79]]){
+  const p=builderPoint({jobs:[],maintenance:{parks:{['builder'+i]:shift}}},i)
+  close(p.x,x,1e-12,'parked builder easting')
+  close(p.y,y,1e-12,'parked builder northing')
+ }
+ // The connected reel sits .36 m east and .67 m north of the plant.
+ // Apply those offsets to two negative, mixed and positive coordinates.
+ for(const [x,y,east,north] of [[-3,-12,-2.64,-11.33],[4,-8,4.36,-7.33],[1,6,1.36,6.67]]){
+  const list=symbols({fission:{x,y,modules:8,ready:true}})
+  const reel=list.find(s=>s.type==='cable'&&s.id==='fission')
+  close(reel.x,east,1e-12,'reported HV reel easting')
+  close(reel.y,north,1e-12,'reported HV reel northing')
+ }
+}
 console.log(n+' physics checks complete')
 await import('./reactor-physics.mjs')
 await import('./landing-physics.mjs')

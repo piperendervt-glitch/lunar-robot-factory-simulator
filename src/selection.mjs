@@ -1,0 +1,74 @@
+// Display identities live on the render nodes, never on a simulation object.
+// Children of an articulated assembly inherit the nearest tagged parent.
+import {traveller,HOME} from './sim.mjs'
+import {filmOffset} from './solar.mjs'
+
+export function tag(node,kind,id=kind){
+ const old=node.userData.selection
+ if(!old||old.id!==id||old.kind!==kind)node.userData.selection={kind,id}
+ return node
+}
+
+export function tagBase(base){
+ for(const mesh of base.meshes){
+  if(mesh.name.startsWith('hatch-'))tag(mesh,'equipment','radiator')
+  else tag(mesh,'base')
+ }
+ for(const [k,id] of Object.entries({hopper:'sieve',furnace:'furnace',bed:'furnace',
+  bridge:'rails',guides:'rails',traverser:'rails'}))tag(base.parts[k],'equipment',id)
+ return base
+}
+
+function target(o){
+ for(let node=o;node;node=node.parent)if(node.userData.selection)return node.userData.selection
+}
+
+export function inspect(ray,scene,limit=Infinity){
+ const visible=[]
+ // Three's raycaster itself ignores both ancestor and material visibility.
+ scene.traverseVisible(o=>{
+  if(o.isMesh&&o.material.visible&&o.geometry.attributes.position?.count&&target(o))visible.push(o)
+ })
+ const hit=ray.intersectObjects(visible,false).find(({object,point})=>
+  !object.material.clippingPlanes?.some(plane=>plane.distanceToPoint(point)<0))
+ if(hit&&hit.distance<=limit){
+  const {x,y}=hit.point
+  return {...target(hit.object),x,y}
+ }
+ return null
+}
+
+export const sockets={rack:-3.87,extractor:-4.66,tank:-5.45,methane:-6.19,parcel:-6.66}
+
+// Plan symbols for the existing rail carriages, using reported work only.
+export function builderPoint(w,i){
+ const job=w.jobs[0]
+ return job?.who===i&&job.p>=1?traveller(w,job):
+  {x:-1.23-(w.maintenance?.parks?.['builder'+i]||0),y:i?HOME:-HOME,z:1.19}
+}
+
+// View shortcuts on the telemetry chart use the received positions only.
+export function chartFocus(w,u){
+ if(u.grade)return u.grade
+ if(u.inspectFocus)return u.inspectFocus
+ if(u.outpost||u.impact)return u.outpost||u.impact
+ if(u.rack)return {x:sockets.rack,y:-1.43,z:1.295}
+ if(u.port)return (w.port.receiver==='own'&&w.port.own)||w.port
+ if(u.supply!=null)return w.landers[u.supply]||w.order
+ if(w.rovers[u.truck])return w.rovers[u.truck]
+ const service=u.service&&w.maintenance?.active
+ if(service){
+  if(service.actor.startsWith('rover'))return w.rovers[Number(service.actor.slice(5))]
+  return service.point||builderPoint(w,Number(service.actor.slice(7)))
+ }
+}
+
+// Construction envelopes in deck coordinates. The detailed renderer also
+// applies the current mirror orientation and overlays the actual member.
+export function envelope(d){
+ const {x,y,z,h,k}=d
+ if(k==='film')return {x,y:y+filmOffset(d)+1.5,z:z+.2,width:.86,depth:3.08,h:.07}
+ if(k==='block')return {x,y,z:z+.15,width:.74,depth:.92,h:.3}
+ if(k==='mirror')return {x,y,z:z+1.94,width:2.05,depth:2.05,h:.05}
+ return {x,y,z:z+(k?.389:-h/2),width:.976,depth:.976,h:k?.75:h}
+}

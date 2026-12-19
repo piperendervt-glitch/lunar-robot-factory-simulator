@@ -91,6 +91,6 @@ export function economy(w,ui,tab){
     D('Rate ','単価 ')+num(e.compute,10)+' Cr/kWh</p>'
  }else s+=servicePanel(w,ui)
  s+='<div class="row">'+button('schedule',D('Power schedule','電力の時間割'))+
-  button('supply',D('Supply flight','補給便'),'',!w.free)+'</div>'
+  button('earth',D('Earth desk','地球との窓口'),'',!w.free)+'</div>'
  return {title:title[tab],s}
 }

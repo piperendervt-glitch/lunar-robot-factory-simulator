@@ -1,6 +1,6 @@
 import {LAMP_WATTS} from './lighting.mjs'
 
-export function skyPanel(w,u,power,{D,button}){
+export function skyPanel(w,u,power,{D,button,key=()=>"H"}){
  const range=(key,label,min,max,step,unit='')=>`<label>${label}
   <output>${u.optics[key]}${unit}</output>
   <input type="range" data-optic="${key}" min="${min}" max="${max}" step="${step}"
@@ -21,10 +21,10 @@ export function skyPanel(w,u,power,{D,button}){
   preset('ice',D('Cold trap','永久影から'))+preset('zenith',D('Zenith','天頂'))+preset('earth',D('Earth','地球'))+
   preset('galaxy',D('Milky Way','天の川'))+preset('mast',D('Spectral camera','分光カメラ'),!w.equipment.science)+
   w.rovers.map((r,i)=>preset(String(i),D('Collector ','回収車 ')+String(i+1).padStart(2,'0'))).join('')+'</div>'+
-  '<div class="row">'+button('clean',D('Hide HUD · H','表示を消す · H'),'hot')+
+  '<div class="row">'+button('clean',D('Hide HUD','表示を消す')+' · '+key('clean'),'hot')+
   button('resetCam',D('Reset camera','視点を戻す'))+'</div>'+
-  '<small>'+D('Drag to aim. Scroll or pinch to zoom. Tap or press H to restore the HUD. Terrain can hide Earth.',
-   'ドラッグで見回し、ホイールやピンチで拡大。タップか H で表示を戻します。地球は地形に隠れることがあります。')+'</small>'+
+  '<small>'+D('Drag to aim. Scroll or pinch to zoom. Tap or press '+key('clean')+' to restore the HUD. Terrain can hide Earth.',
+   'ドラッグで見回し、ホイールやピンチで拡大。タップか '+key('clean')+' で表示を戻します。地球は地形に隠れることがあります。')+'</small>'+
   '<hr><h3>'+D('Exposure','露出')+'</h3><div class="row">'+
   choice('optic:eye',!u.optics.photo,D('Eye adaptation','眼の順応'))+choice('optic:photo',u.optics.photo,D('Photographic','写真機の露出'))+'</div>'+
   range('speed',D('Adaptation rate','順応の速さ'),.25,3,.25,'×')+
