@@ -9,7 +9,8 @@ import {OutputPass} from 'three/examples/jsm/postprocessing/OutputPass.js'
 import {geometry,box as B,cyl as C,mix} from './mesh.mjs'
 import * as H from './hardware.mjs'
 import {ground,terrainDelta,terrainNodes,clamp,cell,G,track,HOME,BAY,ROVER,PLANT,freightBatch} from './sim.mjs'
-import {SCALE,pressureNodes} from './terrain.mjs'
+import {SCALE,pressureNodes,inField} from './terrain.mjs'
+import {ejectaSample} from './impact.mjs'
 import {pack,scoopAt,boomAt} from './assemblies.mjs'
 import {surfaces} from './surface.mjs'
 import {stain,DESCENT_JETS,trailingAxle,onGarageFloor,supplyRing} from './deposition.mjs'
@@ -43,6 +44,72 @@ function glowTexture(){
  const q=c.getContext('2d'),g=q.createRadialGradient(32,32,0,32,32,32)
  g.addColorStop(0,'#fff');g.addColorStop(.16,'#ffffff77');g.addColorStop(.45,'#ffffff19');g.addColorStop(1,'#ffffff00')
  q.fillStyle=g;q.fillRect(0,0,64,64);return new T.CanvasTexture(c)
+}
+// The impact curtain is an analytic snapshot, even when a frame spans the
+// strike or a saved game resumes in mid-flight. A separate sample stream
+// keeps wheels, terrain and the camera from changing the grain trajectories.
+function impactView(scene,map){
+ const light=new T.PointLight(0xffbd76,0)
+ const flare=(r,g,b)=>new T.Sprite(new T.SpriteMaterial({map,color:new T.Color(r,g,b),
+  transparent:true,depthWrite:false,blending:T.AdditiveBlending}))
+ const core=flare(16,12,8),glare=flare(1.8,.87,.34)
+ scene.add(light,core,glare)
+ const age={value:0}
+ const material=new T.PointsMaterial({vertexColors:true,size:.27,transparent:true,depthWrite:false})
+ material.onBeforeCompile=sh=>{
+  sh.uniforms.age=age
+  sh.vertexShader='uniform float age;attribute vec4 motion;\n'+sh.vertexShader
+   .replace('#include <begin_vertex>',`vec3 transformed=position+age*motion.xyz;
+    transformed.z-=${G*.5}*age*age;`)
+   .replace('gl_PointSize = size;', 'gl_PointSize = size * motion.w;')
+  sh.fragmentShader=sh.fragmentShader.replace('#include <map_particle_fragment>',
+   'diffuseColor.a*=1.-smoothstep(.2,.5,length(gl_PointCoord-.5));')
+ }
+ let current,curtain
+ function cast(h){
+  if(curtain){curtain.removeFromParent();curtain.geometry.dispose()}
+  const n=Math.min(60000,Math.ceil(h.ejecta/14))
+  const p=new Float32Array(3*n),c=new Float32Array(3*n),v=new Float32Array(4*n)
+  let seed=Math.round(h.t*30)
+  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+  for(let i=0;i<n;i++){
+   // Sample more finely in the fast tail. Each of these tracers then
+   // represents less material and subtends a smaller solid angle.
+   const u=(i+.5)/n,{speed,origin}=ejectaSample(h,u**3),s=speed*Math.SQRT1_2
+   const a=random()*2*pi,x=Math.cos(a),y=Math.sin(a),b=.18+1.55*random()**2
+   p.set([origin*x,origin*y,0],3*i)
+   v.set([s*x,s*y,s,(.52+u)*(.5+random())],4*i)
+   c.set([b,b*.94,b*.86],3*i)
+  }
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.BufferAttribute(p,3))
+  g.setAttribute('motion',new T.BufferAttribute(v,4))
+  g.setAttribute('color',new T.BufferAttribute(c,3))
+  curtain=loc(new T.Points(g,material),h.x,h.y,h.z)
+  curtain.frustumCulled=false
+  scene.add(curtain)
+  current=h
+ }
+ return (h,now,illumination)=>{
+  const dt=h?now-h.t:-1
+  core.visible=glare.visible=false;light.intensity=0
+  if(curtain)curtain.visible=false
+  if(dt<0||!inField(h.x,h.y)||dt>Math.sqrt(2*h.reach/G)+3)return
+  if(h!==current)cast(h)
+  // The terrain depth buffer hides descending grains as they cross the
+  // actual bowl and rim. No wind, buoyancy or wall-clock fading.
+  age.value=dt;curtain.visible=dt>0
+  const flash=h.mass/2300*(h.speed/2500)**2*Math.exp(-dt/.055)
+  material.color.setScalar(illumination+flash*3)
+  if(flash<.002)return
+  light.intensity=1700*flash;light.distance=3*h.radius
+  loc(light,h.x,h.y,h.z+.2*h.radius)
+  for(const o of [core,glare]){
+   o.visible=true;o.material.opacity=flash
+   o.scale.setScalar(h.radius*(o===core?.72:2.1))
+   loc(o,h.x,h.y,h.z+.05*h.radius)
+  }
+ }
 }
 // Common deck-space azimuth convention for tracking faces and optical rays.
 function faceNormal(face,n){
@@ -87,18 +154,20 @@ const lunar=src=>src.replace('#include <lights_physical_pars_fragment>',T.Shader
 function landscape(s,rnd){
  const put=(o,x,y,z)=>{s.add(o);return loc(o,x,y,z)}
  const load=(name,srgb)=>{const t=new T.TextureLoader().load(name);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(5.5,5.5);t.anisotropy=8;if(srgb)t.colorSpace=T.SRGBColorSpace;return t}
- // One vertex per 10 cm field node throughout the work zone. Stretch only
- // the distant hills so that moved soil never needs a second height model.
- const N=353,mid=(N-1)/2,reach=13*SCALE
- const coord=i=>i/SCALE+Math.sign(i)*(70-mid/SCALE)*(Math.max(0,Math.abs(i)-reach)/(mid-reach))**3
+ // Keep all 10 cm work-zone nodes. Beyond them sample the whole impact
+ // field at <= 0.63 m spacing, then stretch the last rows to the horizon.
+ const N=385,mid=(N-1)/2,reach=13*SCALE
+ function coord(i){
+  const d=Math.abs(i)-reach
+  return d<=0?i/SCALE:Math.sign(i)*(13+.5*d+.002*d*d+18.312*(Math.max(0,d-50)/12)**2)
+ }
  let g=new T.PlaneGeometry(140,140,N-1,N-1),p=g.attributes.position,base=new Float32Array(p.count)
  const disturbed=new T.BufferAttribute(new Float32Array(p.count),1)
  g.setAttribute('disturbed',disturbed)
  for(let i=0;i<p.count;i++){
   let x=coord(i%N-mid),y=coord(mid-Math.floor(i/N))
-  // The south approach and its ramps use the same ground as the wheels.
-  // Start the decorative hills beyond the surveyed landing strip.
-  let d=Math.hypot(x,Math.max(y,0,-26-y)),h=ground(x,y)+clamp((d-17)/30)*(.8+Math.cos(.19*x)*Math.sin(y*.21)*1.1+Math.sin(.09*x-.13*y)*1.5+rnd()*.06)
+  // Keep purely decorative hills clear of the craters and landing strip.
+  let d=Math.max(Math.abs(x),Math.abs(y)),h=ground(x,y)+clamp((d-45)/22)*(.8+Math.cos(.19*x)*Math.sin(y*.21)*1.1+Math.sin(.09*x-.13*y)*1.5+rnd()*.06)
   base[i]=h;p.setXYZ(i,x,y,base[i]);g.attributes.uv.setXY(i,x/140+.5,y/140+.5)
  }
  g.computeVertexNormals()
@@ -127,7 +196,7 @@ function landscape(s,rnd){
     mapN=normalize(vec3(mapN.xy+mapD.xy*.6+tg*(.018*.5*uGrid.x/uGrid.y),mapN.z));`))
  }
  const terrain=put(new T.Mesh(g,groundMat));terrain.receiveShadow=terrain.castShadow=true
- let field=null,version,trackVersion,edited=new Set()
+ let field=null,version,trackVersion,edited=new Set(),craters=0
  function reshape(w){
   if(field!==w.terrain||trackVersion!==w.terrain.trackRev){
    pressure.fill(0)
@@ -137,23 +206,31 @@ function landscape(s,rnd){
    trackVersion=w.terrain.trackRev
   }
   if(field===w.terrain&&version===field.rev)return
-  field=w.terrain;version=field.rev
+  const hits=w.terrain.impacts?.length||0
+  const rebuild=hits!==craters||hits&&w.terrain!==field
+  field=w.terrain;version=field.rev;craters=hits
   const active=new Set(),dirty=new Set()
   const lift=(i,dz)=>{
    if(p.getZ(i)===Math.fround(base[i]+dz))return
    p.setZ(i,base[i]+dz);disturbed.setX(i,clamp(Math.abs(dz)/.06))
    dirty.add(i).add(i-1).add(i+1).add(i-N).add(i+N)
   }
+  // Crater profiles span stretched rows. Resample those only on impact
+  // or reload. Subsequent scoop cuts still update just their own nodes.
+  const refresh=i=>lift(i,terrainDelta(coord(i%N-mid),coord(mid-Math.floor(i/N)),w))
+  if(rebuild)for(let i=0;i<p.count;i++)refresh(i)
   for(const [x,y,dz] of terrainNodes(w)){
    const i=mid+Math.round(x*SCALE)+(mid-Math.round(y*SCALE))*N
-   lift(i,dz);active.add(i)
+   if(!rebuild)lift(i,hits?terrainDelta(x,y,w):dz)
+   active.add(i)
   }
-  for(const i of edited)if(!active.has(i))lift(i,0)
+  if(!rebuild)for(const i of edited)if(!active.has(i))refresh(i)
   edited=active
   if(!dirty.size)return
   const n=g.attributes.normal
   for(const i of dirty){
-   const nx=(p.getZ(i-1)-p.getZ(i+1))*SCALE/2,ny=(p.getZ(i+N)-p.getZ(i-N))*SCALE/2,len=Math.hypot(nx,ny,1)
+   const nx=(p.getZ(i-1)-p.getZ(i+1))/(p.getX(i+1)-p.getX(i-1))
+   const ny=(p.getZ(i+N)-p.getZ(i-N))/(p.getY(i-N)-p.getY(i+N)),len=Math.hypot(nx,ny,1)
    n.setXYZ(i,nx/len,ny/len,1/len)
   }
   p.needsUpdate=n.needsUpdate=disturbed.needsUpdate=true
@@ -214,6 +291,7 @@ export function view(canvas){
  const shine=new T.DirectionalLight(0x9fc2ff,0);shine.position.set(...EARTH_DIR)
  scene.add(sun,sun.target,bounce,scatter,shine)
  const glowMap=glowTexture(),halos=[]
+ const impact=impactView(scene,glowMap)
  const halo=(color,size,gain=1)=>{let s=new T.Sprite(new T.SpriteMaterial({map:glowMap,color,transparent:true,blending:T.AdditiveBlending,depthWrite:false}));s.scale.setScalar(size);halos.push([s,gain]);return s}
  const disc=new T.Mesh(new T.CircleGeometry(150*Math.tan(SUN_RADIUS),40),new T.MeshBasicMaterial({color:new T.Color(60,57,50),fog:false}))
  const glare=new T.Sprite(new T.SpriteMaterial({map:glowMap,color:0xfff2dc,transparent:true,blending:T.AdditiveBlending,depthWrite:false,opacity:.5}));glare.scale.setScalar(26)
@@ -280,7 +358,8 @@ export function view(canvas){
  // edges lie along the north flank even at low Sun elevation.
  const arrays=[]
  let science
- function shipEquipment(e,sun,ramp){
+ function shipEquipment(w,sun,ramp){
+  const e=w.equipment
   if(e.science&&!science)science=mesh(garage,component('scienceCamera'),-1,-2.1,0)
   if(science){
    science.visible=!!e.science&&ramp(6.4,7.3)>0
@@ -297,17 +376,20 @@ export function view(canvas){
     const boom=mesh(root,component('powerBoom')),hub=group3(root)
     const riser=mesh(root,component('powerBoom'))
     riser.rotation.x=pi/2
+    // The two halves fold independently but share one panel exposure.
+    const wing=wingGeom.clone()
     const leaves=[-1,1].map(side=>{
      const joint=group3(hub)
-     mesh(joint,wingGeom,side*.75,0,0).scale.x=.5
+     mesh(joint,wing,side*.75,0,0).scale.x=.5
      return joint
     })
     if(!i)hub.scale.setScalar(Math.sqrt(PLANT.base/(6*panel({vis:1}))))
-    a=arrays[i]={root,boom,hub,riser,leaves}
+    a=arrays[i]={root,boom,hub,riser,leaves,wing}
    }
    if(!a)continue
    a.root.visible=show
    if(!show)continue
+   stain(a.wing,'array',w.arrays?.[i]||{})
    a.boom.scale.y=(i?1.45:1.21)*arm
    a.riser.position.y=a.boom.scale.y
    a.riser.scale.y=(i?.16:1.33)*arm
@@ -359,7 +441,7 @@ export function view(canvas){
   coat(o,d)
  }
  function discard(o){
-  o.removeFromParent();o.geometry.dispose();o.sheet?.geometry.dispose()
+  o.removeFromParent();o.geometry.dispose();o.sheet?.geometry.dispose();o.wing?.geometry.dispose()
  }
  function syncParts(cache,parent,list,attached){
   const stale=new Set(cache.keys())
@@ -370,7 +452,7 @@ export function view(canvas){
    if(!o||o.userData.kind!==part(d)){
     if(o)discard(o)
     o=make(parent,()=>{});setup(o,d);cache.set(d.id,o)
-    if(d.k==='solar')mesh(o,wingGeom,0,0,1.94)
+    if(d.k==='solar')o.wing=mesh(o,wingGeom.clone(),0,0,1.94)
     if(d.k==='film')blanket(o)
     if(d.k==='mirror'){
      mesh(o,component('mirrorMast'))
@@ -378,6 +460,7 @@ export function view(canvas){
     }
    }else coat(o,d)
    if(o.sheet)stain(o.sheet.geometry,'plant',d)
+   if(o.wing)stain(o.wing.geometry,'array',d)
    const mount=attached&&d.k==='film'?filmOffset(d):0
    loc(o,d.x+(d.slide?.x||0),d.y+(d.slide?.y||0)+mount,d.z)
    if(!attached){
@@ -669,8 +752,8 @@ export function view(canvas){
   const incident=mirrors(w)
   // Arrays face the Sun while any of the disc is up, then park flat.
   const n=s.vis>0&&!w.tip?V(s.x,s.y,Math.max(s.z,0)).normalize().applyQuaternion(base.quaternion.clone().invert()):V(0,0,1)
-  for(const o of equipment.values())if(o.userData.kind==='solar')faceNormal(o.children[0],n)
-  shipEquipment(e,n,ramp)
+  for(const o of equipment.values())if(o.wing)faceNormal(o.wing,n)
+  shipEquipment(w,n,ramp)
   let sel=cell(w,u.sel)||w.cells[0]
   highlight.visible=ghost.visible=land&&!w.tip&&u.mode==='build'&&!!sel
   reading.visible=highlight.visible&&sel.k==='block'&&Number.isFinite(sel.kelvin)
@@ -983,6 +1066,8 @@ export function view(canvas){
    dustG.attributes.position.needsUpdate=true
   }
   dust.material.color.setScalar(clamp(.08+sun.intensity*.05+lamp*8))
+  const latest=land&&w.impacts?.at(-1)
+  impact(latest,w.t,.015+sun.intensity*.115+shine.intensity*.16)
   const r=w.rovers[0],m=u.mode,build=m==='build'
   let a=u.az,b=u.alt,dist=u.dist
   let goal=base.localToWorld(V(-3.44,-1.42,2.48))
@@ -994,8 +1079,14 @@ export function view(canvas){
    goal=V(pad.x,pad.y+.75*k,road(pad.x,pad.y)+1.36*k)
   }
   if(m==='base'&&w.rovers[u.truck])goal=fleet[u.truck].o.localToWorld(V(0,0,.67))
+  const site=m==='base'&&u.impact
+  if(site&&inField(site.x,site.y)){
+   const {x,y}=site
+   const z=latest&&latest.x===x&&latest.y===y?latest.z:road(x,y)
+   goal=V(x,y,z+Math.min(3,dist*.11)*Math.cos(b))
+  }
   if(__QA__&&u.focus)goal=V(...u.focus)
-  if(land&&(pad||m==='base'&&w.rovers[u.truck]||__QA__&&u.focus)){
+  if(land&&(site||pad||m==='base'&&w.rovers[u.truck]||__QA__&&u.focus)){
    sun.position.sub(sun.target.position).add(goal)
    sun.target.position.copy(goal)
   }

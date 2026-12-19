@@ -423,7 +423,8 @@ export function mission(landed=4200){
 // Supply launches use the same acceleration history as the reference flight.
 // Scale stage masses, thrust and effective drag area together. Solve for the
 // wet payload that still leaves the reference upper-stage Δv in reserve.
-const {dv:supplyDV,fairing,second,doi,descent,vertical,touchdown,lunar,captureBurn}=mission()
+const {dv:supplyDV,fairing,second,doi,descent,vertical,touchdown,lunar,captureBurn,
+ incoming,loi,moonAngle,end:tliEnd}=mission()
 const launchBudget=supplyDV.ascent+supplyDV.tli+supplyDV.reserve
 const axialFraction=Math.exp(-(supplyDV.capture+doi.dv)/(G0*main.isp))
 const bellyFraction=Math.exp(-(descent.dv+vertical.dv)/(G0*belly.isp))
@@ -457,6 +458,39 @@ export const FIRST_ROCKETS=Object.fromEntries(Object.entries({...SUPPLY,heavy}).
  return [tier,{booster,tli,first:stage(first),upper:stage(upper),area:k*ROCKET.area,
   fairing:k*ROCKET.fairing,scale:Math.cbrt(k)}]
 }))
+
+// Late targeting burn, 50 minutes before the lander's nominal insertion.
+// Keep the incoming radial velocity. Rotate the transverse velocity into
+// the plane through the burn point, lunar centre and rotating target.
+const correction=incoming.state(loi-3000)
+export function impactOrbit(tier,x,y){
+ const {mu,radius:R}=MOON,{r,u,v,t,theta}=correction
+ const lat=MOON.lat+y/R,lon=MOON.lon+x/(R*cos(MOON.lat))
+ let time=loi,dv,angle,speed
+ for(let i=0;i<8;i++){
+  const d=moonAngle(time)+PI+lon-theta
+  const east=cos(lat)*sin(d),north=sin(lat)
+  const c=cos(lat)*cos(d),s=hypot(east,north) // cosine and sine of transfer angle
+  // Binet's equation at the surface gives a quadratic for h > 0.
+  const A=1/R-c/r,B=u*s,h=(sqrt(B*B+4*A*mu*(1-c))-B)/(2*A)
+  const vt=h/r,excess=u*u+vt*vt-2*mu/r
+  dv=hypot(vt*east/s-v,vt*north/s)
+  const a=mu/excess,arc=conic(mu,a,sqrt(1+h*h/(mu*a)),0,0,true)
+  time=t+arc.elapsed(arc.anomaly(r))-arc.elapsed(arc.anomaly(R))
+  // The target moves east. Resolve the incoming velocity in its frame.
+  const horiz=hypot(h/R*sin(d)/s-lunarRate*R*cos(lat),h/R*north*cos(d)/s)
+  const down=sqrt(excess+2*mu/R-(h/R)**2)
+  angle=atan2(down,horiz);speed=hypot(down,horiz)
+ }
+ // The reserve is measured before lander separation. Assume venting
+ // proportional to tank area, 0.35% of the reference load per day.
+ const {upper:stage,tli,scale}=FIRST_ROCKETS[tier],ve=G0*stage.isp
+ const reserve=(stage.dry+tli)*Math.expm1(supplyDV.reserve/ve)
+ const loss=.0035*upper.prop*scale**2*(t-tliEnd.t)/86400
+ const available=Math.max(0,reserve-loss),wet=stage.dry+available
+ const required=-wet*Math.expm1(-dv/ve)
+ return {dv,required,available,mass:required<=available?wet-required:null,speed,angle,time}
+}
 
 // Solve the gravity turn by secant iteration for zero radial velocity
 // when the upper stage reaches circular speed. Skip recording trial arcs.

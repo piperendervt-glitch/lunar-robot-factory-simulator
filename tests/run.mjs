@@ -147,7 +147,8 @@ let c4=build(w,c3,0,.5)
 build(w,c4,0,1,'mine')
 // Only post-installation loads enter the degasser. The automatic rover may
 // have stalled during the three-day wait. At 0.04 kg/s alongside a 0.05 kg/s
-// sieve, 300 kg gives at least 240 kg × 8.5 µg/kg = 2.04 mg.
+// sieve, 300 kg gives at least 240 kg to degas. The actual grade
+// of these loads must supply enough He-3 to launch one canister.
 while(w.fresh<300){haul(w,true);until(w,()=>!r.v&&!r.w)}
 build(w,c3,0,1,'driver')
 // 0.5 × 5 kg × (2,376 m/s)^2 / 0.5 / 8 kW = 3,528.36 s before throttling.
@@ -755,5 +756,162 @@ function coating(kind,owner,points,options){
  assert.ok(Math.abs(forecast.generation-10*forecast.seconds/3600)<1e-7)
  ok(Math.abs(forecast.used-idle.used-51/3.6)<.01&&forecast.store===20,
     'forecast stops charging finite work at completion, clips storage and leaves ongoing work untouched')
+}
+{
+ const {composition,cutPpb,MIX_DEPTH}=await import('../src/geology.mjs')
+ // At seed 0 and the origin both phases vanish. Equal 5 cm slices
+ // yield (11 + .65 × 11) / 2 = 9.075 ppb.
+ const base=init({...presets.standard,seed:0})
+ assert.deepEqual(composition(base,0,0,0),{he3:11,water:70,fe:14,ti:5})
+ const deep=composition(base,0,0,MIX_DEPTH)
+ assert.deepEqual(deep,{he3:11*.65,water:35,fe:15,ti:5.5})
+ assert.ok(Math.abs(cutPpb(base,0,0,.1,.2)-9.075)<1e-12)
+ const old=init(),expected=composition(old,0,0,0)
+ delete old.seed
+ assert.deepEqual(composition(restorePower(old),0,0,0),expected)
+ ok(expected.he3!==11,'seeded near-surface and buried grades survive reload, with a default for old saves')
+
+ const w=init(),r=w.rovers[0],[a,b]=w.sites
+ w.free=true
+ frame(w,1,0,1,'mine')
+ configure(w,'sieve',1,'off')
+ // A broad previous cut exposes deeper material at B without
+ // closing the route. Split one bin between the two sites.
+ excavate(w,b,900,2)
+ assert.ok(ground(b.x,b.y)-ground(b.x,b.y,w)>MIX_DEPTH)
+ assert.ok(target(w,0,'rock',a.id))
+ until(w,()=>r.dig&&r.load>=50)
+ const first=r.load,shallow=composition(w,a.x,a.y,0).he3,buried=composition(w,b.x,b.y,.2).he3
+ assert.ok(target(w,0,'rock',b.id))
+ until(w,()=>r.load===200&&!r.dig)
+ const weighted=first*shallow+(200-first)*buried
+ assert.ok(Math.abs(r.ppb-weighted/200)<1e-10)
+ target(w,0,'dock');until(w,()=>!r.load)
+ assert.ok(Math.abs(w.freshPpb-weighted/200)<1e-10)
+ // An unlabelled 100 kg legacy load adds 1,000 kg·ppb. At 4 kW
+ // the release rate is .04 kg/s × concentration × .85 µg/kg/ppb.
+ r.load=100
+ assert.ok(deposit(w,0))
+ const mg=(weighted+1000)*.85/1000
+ w.he=1.99
+ const toBatch=advanceTicks(w,60*30,undefined,()=>w.he>=2)
+ assert.equal(toBatch,Math.ceil(.01/(.04*mg/300)*30))
+ run(w,10.1);resume(w,7500)
+ ok(!w.fresh&&Math.abs(w.he-1.99-mg)<1e-10,'mixed-depth excavation sets the batch threshold and recovered He-3 across a save')
+}
+{
+ const {impactForecast}=await import('../src/sim.mjs')
+ const {composition,MIX_DEPTH}=await import('../src/geology.mjs')
+ const base=(science=1)=>init({tier:'large',items:{rover:1,solar:1,battery:1,science}})
+ const reload=w=>restorePower(JSON.parse(JSON.stringify(w)))
+ const aim={x:16,y:-4},items={feed:1}
+ let w=base()
+ const before=structuredClone(w),small=shippingQuote(w,'small',items,aim)
+ assert.ok(small.stage.required>small.stage.available)
+ assert.equal(order(w,'small',items,aim),'propellant')
+ assert.equal(order(w,'medium',items,{x:NaN,y:1}),'aim')
+ assert.deepEqual(w,before)
+ assert.equal(order(before,'medium',items),'')
+ assert.ok(!before.order.stage)
+ const q=shippingQuote(w,'medium',items,aim),forecast=impactForecast(w,q.stage)
+ assert.equal(forecast.reason,'')
+ for(const type of ['base','rover','pv'])assert.ok(forecast.risk[type]<q.stage.reach)
+ assert.equal(order(w,'medium',items,aim),'')
+ ok(w.credits===before.credits,'default disposal, atomic fuel and target rejection, optional impact inside the predicted hazard radius')
+
+ const stage=w.order.stage,contact=Math.ceil(stage.time*30),bulk=structuredClone(w)
+ const original=[0,1].map(d=>composition(w,aim.x,aim.y,d))
+ const z=ground(aim.x,aim.y,w),clean=rates(w).gen
+ advanceTicks(w,contact-1)
+ assert.ok(!w.impacts.length&&w.order.stage&&w.terrain.rev===0)
+ w=reload(w);step(w)
+ const crater=w.impacts[0]
+ assert.equal(w.t,stage.t)
+ assert.equal(crater.t,stage.t)
+ assert.ok(!w.order.stage&&w.order.left>0&&w.events.includes('impact'))
+ assert.ok(Math.abs(ground(aim.x,aim.y,w)-z+crater.depth)<1e-10)
+ // An old hill may stand taller than the relaxed rim. Test its average
+ // rise around the perimeter and integrate all the changed grid nodes.
+ let rise=0,volume=0
+ for(let i=0;i<36;i++){
+  const x=aim.x+crater.radius*Math.cos(i*Math.PI/18),y=aim.y+crater.radius*Math.sin(i*Math.PI/18)
+  rise+=ground(x,y,w)-ground(x,y)
+ }
+ assert.ok(rise/36>1)
+ const {terrainDelta}=await import('../src/terrain.mjs')
+ for(let i=-150;i<=150;i++)for(let j=-150;j<=150;j++)volume+=.01*terrainDelta(aim.x+i/10,aim.y+j/10,w)
+ assert.ok(Math.abs(volume*P.SOIL.rho+crater.ejecta*crater.escaped)<1e-6)
+ w=reload(w);advanceTicks(w,5)
+ assert.ok(!w.impacts[0].observation)
+ step(w)
+ const layers=w.impacts[0].observation.layers
+ assert.deepEqual(layers.map(l=>[l.from,l.to]),[[0,MIX_DEPTH],[MIX_DEPTH,crater.depth]])
+ for(const [i,layer] of layers.entries()){
+  const rock=composition(w,aim.x,aim.y,(layer.from+layer.to)/2)
+  assert.deepEqual(rock,original[i])
+  for(const [key,trueValue] of Object.entries(rock)){
+   const {value,error}=layer[key]
+   assert.ok(value!==trueValue&&Math.abs(value-trueValue)<=error)
+  }
+ }
+ ok(!w.damage&&!w.rovers[0].dust,'scheduled impact deforms the shared surface, then a timed exposure estimates both original layers within its errors')
+
+ // The rover is closer than the base. Save after the first annulus reaches it.
+ const end=Math.ceil(crater.fallTime*30)+1
+ until(w,()=>w.rovers[0].damage,crater.fallTime)
+ assert.ok(!w.damage)
+ w=reload(w)
+ for(let i=Math.round((w.t-stage.t)*30);i<end;i++)step(w)
+ advanceTicks(bulk,contact+end)
+ assert.deepEqual(w,bulk)
+ const r=w.rovers[0]
+ assert.ok(w.damage>0&&w.dust.ship.every(t=>t>0)&&r.damage>0&&r.dust.scoop>0)
+ for(const panel of [w.arrays[0],w.arrays[1]])assert.ok(panel.damage>0&&panel.plantDust.every(t=>t>0))
+ assert.ok(rates(w).gen<clean)
+ assert.deepEqual(w.sites,before.sites)
+ ok(!r.load&&!w.feed&&!w.raw&&!w.fresh&&!w.he&&!w.delivered,'ballistic fallout coats and damages equipment without yielding ore, identical across bulk and resumed single ticks')
+ run(w,w.order.left)
+ assert.ok(!w.order&&w.landers[0].items.feed===1&&w.impacts.length===1)
+ until(w,()=>w.feed===1,180)
+ ok(!w.raw&&!w.delivered,'the same flight still lands and delivers only its purchased cargo')
+
+ for(const reason of ['camera','offline','dark','obscured','distant']){
+  const a=base(reason==='camera'?0:1)
+  if(reason==='dark'){a.t=960000;a.sun=P.sky(a.t)}
+  const point=reason==='obscured'?{x:-24,y:3}:reason==='distant'?{x:5000,y:0}:aim
+  assert.equal(order(a,'medium',reason==='camera'?{science:1}:items,point),'')
+  // The camera on this flight arrives too late. An installed camera
+  // can also lose power after launch, even if the quote was favourable.
+  if(reason==='offline')configure(a,'science',1,'off')
+  advanceTicks(a,Math.round((a.order.stage.t-a.t)*30)+6)
+  assert.deepEqual(a.impacts[0].observation,{reason})
+ }
+ ok(true,'no spectrum without an installed powered camera, sunlight, line of sight and sufficient range')
+ const far=base(),point={x:3200,y:-4}
+ assert.equal(order(far,'medium',items,point),'')
+ const remote=far.order.stage
+ assert.deepEqual(impactForecast(far,remote).risk,{})
+ advanceTicks(far,Math.round(remote.t*30)+Math.ceil(remote.fallTime*30)+1)
+ assert.ok(!far.damage&&!far.arrays&&!far.rovers[0].dust)
+ ok(far.impacts[0].observation.layers.length===2&&!far.terrain.rev&&ground(point.x,point.y,far)===ground(point.x,point.y),
+    'a visible impact beyond the grid and fallout range records a profile without modifying the field or coating equipment')
+
+ // A second strike at a previous cut samples the buried grade only.
+ // Rebuild both compact terrain records from JSON without a raster.
+ const twice=base()
+ assert.equal(order(twice,'large',{core:1},aim),'')
+ run(twice,twice.order.left)
+ const first=structuredClone(twice.impacts[0])
+ assert.equal(order(twice,'large',{core:1},aim),'')
+ run(twice,twice.order.stage.t-twice.t+1)
+ const second=twice.impacts[1],copy=reload(twice)
+ assert.deepEqual(twice.impacts[0],first)
+ assert.equal(second.observation.layers.length,1)
+ assert.ok(Math.abs(second.top-first.depth)<1e-10)
+ const grade=second.observation.layers[0].he3
+ assert.ok(Math.abs(grade.value-original[1].he3)<=grade.error)
+ for(const p of [aim,...twice.sites,...twice.rovers])
+  assert.equal(ground(p.x,p.y,twice),ground(p.x,p.y,copy))
+ ok(twice.terrain.impacts.length===2,'repeat impacts preserve the archive and sample the already exposed layer')
 }
 console.log(n+' checks complete')

@@ -14,6 +14,7 @@ export function ground(x,y,w){
 // Sparse 10 cm bilinear basis functions. A node contributes exactly 0.01 m³
 // per metre of height change. Negative coordinates use the same grid.
 export const SCALE=10
+export const inField=(x,y)=>Math.max(Math.abs(x),Math.abs(y))<=30
 const STRIDE=1024,key=(i,j)=>i+STRIDE*j
 export const terrainState=()=>({rev:0,trackRev:0,dz:{},pressure:{},spent:[]})
 function* nodes(field){
@@ -25,13 +26,54 @@ function* nodes(field){
 export const terrainNodes=w=>nodes(w.terrain?.dz)
 export const pressureNodes=w=>nodes(w.terrain?.pressure)
 function sample(field,x,y){
- if(!field)return 0
+ if(!field||Math.abs(x)*SCALE>=STRIDE/2-1)return 0
  x*=SCALE;y*=SCALE
  const i=Math.floor(x),j=Math.floor(y),k=key(i,j),u=x-i,v=y-j
  return ((field[k]||0)*(1-u)+(field[k+1]||0)*u)*(1-v)+
         ((field[k+STRIDE]||0)*(1-u)+(field[k+STRIDE+1]||0)*u)*v
 }
-export const terrainDelta=(x,y,w)=>sample(w?.terrain?.dz,x,y)
+// Replay compact crater records onto the 10 cm nodes. Keeping the raster
+// out of the save avoids tens of thousands of entries per impact.
+const grids=new WeakMap()
+function stamp(field,{x,y,radius,depth,escaped}){
+ const extent=1.4*radius
+ const west=Math.ceil((x-extent)*SCALE),east=Math.floor((x+extent)*SCALE)
+ const south=Math.ceil((y-extent)*SCALE),north=Math.floor((y+extent)*SCALE)
+ const nodes=[]
+ let cut=0,fill=0,total=0,weight=0
+ for(let i=west;i<=east;i++)for(let j=south;j<=north;j++){
+  const X=i/SCALE,Y=j/SCALE,q=Math.hypot(X-x,Y-y)/radius
+  if(q>=1.4)continue
+  const k=key(i,j),z=ground(X,Y)+(field[k]||0)
+  const bowl=Math.max(0,1-q*q)
+  const rim=Math.abs(q-1)<.25?.5+.5*Math.cos((q-1)*Math.PI/.25):0
+  const u=clamp((1.4-q)/.45),mix=.92*u*u*(3-2*u)
+  nodes.push({k,z,bowl,rim,mix})
+  total+=z*mix;weight+=mix;cut+=bowl;fill+=rim
+ }
+ // Relax the old relief towards its weighted mean without importing
+ // soil. Normalize both the cut and the returning mass on the lattice.
+ const volume=Math.PI*radius**2*depth/2*SCALE**2,mean=total/weight
+ for(const {k,z,bowl,rim,mix} of nodes)
+  field[k]=(field[k]||0)+mix*(mean-z)+volume*((1-escaped)*rim/fill-bowl/cut)
+}
+export function terrainDelta(x,y,w){
+ const t=w?.terrain
+ const z=sample(t?.dz,x,y)
+ if(!t?.impacts)return z
+ if(!grids.has(t))grids.set(t,{applied:0,field:{}})
+ const grid=grids.get(t)
+ while(grid.applied<t.impacts.length)stamp(grid.field,t.impacts[grid.applied++])
+ return z+sample(grid.field,x,y)
+}
+export function impactGround(w,{x,y,radius,depth,escaped}){
+ if(!inField(x,y))return
+ const t=w.terrain
+ ;(t.impacts??=[]).push({x,y,radius,depth,escaped})
+ for(const [a,b] of pressureNodes(w))if(Math.hypot(a-x,b-y)<1.4*radius)
+  delete t.pressure[key(Math.round(a*SCALE),Math.round(b*SCALE))]
+ t.rev++;t.trackRev++
+}
 export const stiffness=(x,y,w,b,D)=>reloadFactor(sample(w?.terrain?.pressure,x,y),b,D)
 function move(t,k,dz){
  if(!dz)return

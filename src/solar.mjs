@@ -105,6 +105,11 @@ function sight(w,source,sun,target){
  }
 }
 
+// Sight from the garage mast to the illuminated column in deck space.
+export function clearSpectrum(w,eye,column,sun){
+ const light=deckSun(w,sun),clear=sight(w,null,light)
+ return clear(eye,delta(column,eye),1)&&clear(column,light)
+}
 export function mirrorBeam(w,c,sun=w.sun){
  const points=[]
  if(!sun.vis||w.tip)return {normal:up,cosine:0,visible:0,kw:0,points}

@@ -13,7 +13,7 @@ const names={
  sieve:['Sieve & hopper','ふるい・ホッパー'],furnace:['Sintering furnace','焼結炉'],rails:['Rails & hoist','レール・昇降機'],
  starter:['Starter frame','初期セル'],builder:['Builder','結合ロボット'],rover:['Collector','回収車'],
  parts:['Workshop spares','工場・回収車予備品'],feed:['Feed · 1 kg','焼結材 1 kg'],core:['Precision core','精密機器（コア）'],
- science:['Survey camera','観測カメラ']
+ science:['Spectral camera','分光カメラ']
 }
 export const itemName=(key,ja)=>names[key][ja?1:0]
 export const tierName=(key,ja)=>({

@@ -3,6 +3,7 @@
 import {MOON,SOIL,clamp,supplyHeight,SUPPLY} from './physics.mjs'
 import {ground} from './terrain.mjs'
 import {filmOffset} from './solar.mjs'
+import {fallout} from './impact.mjs'
 
 export const DESCENT_JETS=[[-6.2,-1.03],[-6.2,1.03],[-.85,-1.03],[-.85,1.03]]
 export const supplyRing=scale=>.6*scale
@@ -101,6 +102,60 @@ export function supplyDust(w,body,left,dt){
  if(left>0&&height<4)spray(w,body,x,y,ground(x,y,w),Math.min(dt,left)*(1-height/4),speed,SUPPLY[tier].scale)
 }
 
+// The annuli cross the horizontal footprints of the receivers. Test the
+// live positions each step: a moving collector can miss or enter a ring.
+function receivers(w,body,visit){
+ const deck=(type,key,x,y,z,owner=w)=>visit(type,key,body.point(x,y,z),owner)
+ deck('base','ship',-4.4,0,1.61)
+ deck('base','garage',-1,-2.1,.8)
+ if(w.equipment.sieve)deck('base','hopper',-2.7,-1.54,1.245)
+ for(let i=0;i<=w.equipment.solar;i++)if(i||!w.equipment.reactor)
+  deck('pv',i,[-1.93,-4.43,-7.55][i],i?2.77:2.07,i?2.07:2.46)
+ for(const c of w.cells){
+  deck('base','dust',c.x,c.y,c.z-c.h/2,c)
+  if(!c.k)continue
+  const film=c.k==='film',solar=c.k==='solar'
+  deck(film||solar?'pv':'base','plantDust',c.x+(c.slide?.x||0),
+   c.y+(c.slide?.y||0)+(film?filmOffset(c)+1.5:0),c.z+(film?.2:solar?1.94:.37),c)
+ }
+ for(const r of w.rovers)visit('rover','',r,r)
+}
+const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
+export function exposed(w,body,hit){
+ const risk={}
+ receivers(w,body,(type,key,p)=>{
+  const d=distance(p,hit)
+  if(d<=hit.reach)risk[type]=Math.min(risk[type]??Infinity,d)
+ })
+ return risk
+}
+export function impactDust(w,body,hit,age,dt){
+ const sample=fallout(hit,age,dt)
+ receivers(w,body,(type,key,p,owner)=>{
+  const q=sample(distance(p,hit))
+  if(!q?.kg)return
+  const tau=.01*q.kg
+  const damage=(part,limit)=>{
+   part.damage=1-(1-(part.damage||0))*Math.exp(-q.joules/limit)
+   hit.damage[type]=Math.max(hit.damage[type]||0,part.damage)
+  }
+  if(type==='rover'){
+   const a=collector(owner)
+   a.rear+=tau/2;a.front+=tau/2;a.scoop+=tau
+   damage(owner,2000)
+   return
+  }
+  if(typeof key==='number'){
+   owner=((w.arrays??={})[key]??={});key='plantDust'
+  }
+  if(type==='pv')damage(owner,1000)
+  if(key==='ship')damage(w,5000)
+  const part=owner===w?cloud(w):owner
+  const nodes=part[key]??=Array(8).fill(0)
+  for(let i=0;i<8;i++)nodes[i]+=tau
+ })
+}
+
 // Interpolate the same attached receivers after a slide, a drop or a reload.
 function sample(q,b,x,y,z){
  if(!q)return 0
@@ -114,6 +169,14 @@ function sample(q,b,x,y,z){
 export const coverage=tau=>1-Math.exp(-tau)
 const stamps=new WeakMap()
 export function stain(geometry,kind,owner,opt={}){
+ if(kind==='array'){
+  const tau=owner.plantDust?.[0]||0
+  if(stamps.get(geometry)===tau)return
+  stamps.set(geometry,tau)
+  const {dust}=geometry.attributes
+  dust.array.fill(coverage(tau));dust.needsUpdate=true
+  return
+ }
  const rover=kind==='rover'||kind==='wheel'||kind==='scoop'
  const hull=kind==='ship'||kind==='leg'||kind==='foot'
  const a=owner.dust

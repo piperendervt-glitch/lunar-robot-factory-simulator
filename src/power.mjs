@@ -95,17 +95,20 @@ function thermal(w,sun,temp,half){
 // line have independent feeds but advance together at the slowest rate.
 export function rates(w,sun=w.sun,temp=w.temp,half=0){
  const n={},units=[],loads=[],mirrors=[],tracking={}
- let film=0,solarHeat=0
+ let film=0,solarHeat=0,panels=0
+ const clear=c=>(1-(c?.damage||0))*Math.exp(-(c?.plantDust?.[0]||0))
  for(const [i,c] of w.cells.entries())if(c.k){
   n[c.k]=(n[c.k]||0)+1
-  if(c.k==='film')film+=P.filmPower(sun,sunFactor(w,c,sun),c.plantDust)
+  if(c.k==='film')film+=P.filmPower(sun,sunFactor(w,c,sun),c.plantDust)*(1-(c.damage||0))
+  if(c.k==='solar')panels+=clear(c)
   if(specs[c.k].kw>0)units.push({c,id:'cell'+(c.id??i)})
  }
  const capacity=rejection(w,sun,temp)
  // The service array stays stowed when the ship has its own fission unit.
  const e=w.equipment
- const gen=(e.reactor?PLANT.firm:PLANT.base*sun.vis)+(n.reactor||0)*-specs.reactor.kw+
-  (e.solar+(n.solar||0))*specs.solar.area*P.panel(sun)+film
+ for(let i=1;i<=e.solar;i++)panels+=clear(w.arrays?.[i])
+ const gen=(1-(w.damage||0))*((e.reactor?PLANT.firm:PLANT.base*sun.vis*clear(w.arrays?.[0]))+
+  (n.reactor||0)*-specs.reactor.kw+panels*specs.solar.area*P.panel(sun)+film)
  const cap=e.battery*PLANT.store+(n.battery||0)*specs.battery.kwh
  const {blocks,saved,heat}=thermal(w,sun,temp,half)
  const load=(id,kind,kw)=>{

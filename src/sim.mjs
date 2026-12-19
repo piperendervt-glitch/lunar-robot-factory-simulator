@@ -3,8 +3,10 @@
 import * as P from './physics.mjs'
 import {PLANT,ROVER,frameMass,kits,specs,prices,roverSlots,rates,START_CARGO,early,unroll,scheduled} from './power.mjs'
 import {filmOffset} from './solar.mjs'
-import {terrainState,ground,stiffness,tread,excavate,strip,push,depthNeeded,SCALE} from './terrain.mjs'
-import {landingDust,wheelDust,bladeDust,intakeDust,supplyDust} from './deposition.mjs'
+import {terrainState,ground,terrainDelta,impactGround,inField,stiffness,tread,excavate,strip,push,depthNeeded,SCALE} from './terrain.mjs'
+import {GEO_SEED,REFERENCE_PPB,cutPpb,mixPpb} from './geology.mjs'
+import {landingDust,wheelDust,bladeDust,intakeDust,supplyDust,exposed,impactDust} from './deposition.mjs'
+import {EXPOSURE,observe,visibility} from './prospecting.mjs'
 import {flights,freight,fittings,shippingQuote,freightBatch,landingSite,pickup,footprint,tooClose,oldLot,FIELD_SOUTH} from './supply.mjs'
 import {presets,firstQuote,canTrain} from './manifest.mjs'
 export {flights,freight,shippingQuote,freightBatch}
@@ -24,14 +26,14 @@ export const count=(w,k)=>w.cells.filter(c=>c.k===k).length
 const site=(w,x,y)=>({x,y,id:w.uid++,m:PLANT.site})
 const starter=()=>({x:0,y:0,z:1.18,h:1,id:0,k:'',cost:0,feet:0})
 export const SAVE_VERSION=12
-export function init({tier,items}=presets.standard){
+export function init({tier,items,seed=GEO_SEED}=presets.standard){
  const q=firstQuote(tier,items)
  if(q.errors.length)throw new RangeError(q.errors.join(', '))
  const initial=Object.fromEntries(Object.keys(freight).map(k=>[k,items[k]??0]))
  const equipment=Object.fromEntries(Object.keys(fittings).map(k=>[k,initial[k]]))
  const plan={tier,items:initial,landed:q.landed,wet:q.wet,total:q.total}
  const rovers=Array.from({length:initial.rover},(_,i)=>({...rover(-1+i*1.7,-3.6),a:-Math.PI/2}))
- const w={v:SAVE_VERSION,plan,equipment,unpacked:{},t:0,uid:1,rovers,sites:[],terrain:terrainState(),dust:landingDust(),
+ const w={v:SAVE_VERSION,seed:seed>>>0,plan,equipment,unpacked:{},t:0,uid:1,rovers,sites:[],impacts:[],terrain:terrainState(),dust:landingDust(),
  cells:equipment.starter?[starter()]:[],jobs:[],turn:0,feed:initial.feed,packedFeed:initial.feed,raw:0,fresh:0,
  store:equipment.battery*PLANT.store,cool:1,temp:0,sun:null,
  cargo:{film:initial.film,mirror:initial.mirror},policy:{},tracking:{},credits:q.remaining,cores:initial.core,he:0,sent:0,energy:0,score:0,order:null,landers:[],
@@ -45,6 +47,8 @@ export function init({tier,items}=presets.standard){
 }
 // Earlier single-clock saves have neither per-circuit rates nor cargo.
 export function restorePower(w){
+ w.seed??=GEO_SEED
+ w.impacts??=[]
  if(!w.cargo){w.cargo={...START_CARGO};w.policy={};w.tracking={};w.span=null}
  w.landers??=[]
  // Orders in earlier v11 saves were paid for by the lot. Honour their
@@ -314,6 +318,7 @@ function install(w,j){
   c.k=j.k
   if(j.k==='block')c.kelvin=293
   if(j.plantDust)c.plantDust=j.plantDust
+  if(j.damage)c.damage=j.damage
  }
  else w.cells.push({...j.dest})
 }
@@ -354,9 +359,10 @@ export function request(w,id,dir=0,h=1,k='',who=-1){
  if(!k)m.dest.id=w.uid++
  w.span=null;w.feed-=m.cost;w.packedFeed-=m.packedFeed;w.cores-=m.core;w.turn=1-who
  if(specs[k]?.imported)w.cargo[k]--
- const plantDust=k==='film'?w.rolledDust?.pop():null
+ const rolled=k==='film'?w.rolledDust?.pop():null
+ const coating=Array.isArray(rolled)?{plantDust:rolled}:rolled
  w.jobs.push({...m,who,p:m.cost?0:1,phase:m.cost?'print':'grip',q:0,s:0,v:0,a:0,len:0,fixed:false,
-  ...(plantDust?{plantDust}:{}),startTilt:deckTilt(w)})
+  ...coating,startTilt:deckTilt(w)})
  return ''
 }
 export function remove(w,id){
@@ -368,7 +374,7 @@ export function remove(w,id){
  if(c.k){
   w.feed+=specs[c.k].print;w.cores+=specs[c.k].core;repack(w,c)
   delete w.policy['cell'+id]
-  c.k='';delete c.slide;delete c.plantDust;delete c.kelvin
+  c.k='';delete c.slide;delete c.plantDust;delete c.damage;delete c.kelvin
  }
  else{
   let list=w.cells.filter(q=>q!==c),seen=new Set([list[0]])
@@ -379,14 +385,43 @@ export function remove(w,id){
  w.span=null;w.rev++;event(w,'reclaim');return ''
 }
 const selectSite=(w,tier)=>landingSite(w,tier,p=>plan(w,dock,p))
-export function order(w,tier,items){
- const q=shippingQuote(w,tier,items)
+export function order(w,tier,items,point=null){
+ const q=shippingQuote(w,tier,items,point)
  if(q.err)return q.err
  const site=selectSite(w,tier)
  if(!site)return 'site'
  w.span=null;w.credits=q.remaining
  w.order={...site,items:{...items},left:flights[tier].flight}
+ if(q.stage)w.order.stage={...q.stage,t:(Math.round(w.t*30)+Math.ceil(q.stage.time*30))/30}
  return ''
+}
+
+// Booking shows a provisional sight line with today's equipment and the
+// predicted Sun. Re-evaluate the actual powered circuit during exposure.
+const online=bus=>bus?.loads.find(l=>l.id==='science')?.fraction===1
+export function impactForecast(w,stage){
+ const body=pose(w),sun=P.sky(w.t+stage.time+EXPOSURE)
+ const z=ground(stage.x,stage.y,w)
+ return {risk:exposed(w,body,stage),reason:visibility(w,body,{...stage,z},sun,online(rates(w,sun)))}
+}
+function impactStep(w,tick,bus){
+ const stage=w.order?.stage
+ if(stage&&tick===Math.round(stage.t*30)){
+  const {x,y}=stage
+  const hit={...stage,z:ground(x,y,w),top:-terrainDelta(x,y,w)||0,damage:{}}
+  w.impacts.push(hit)
+  delete w.order.stage
+  impactGround(w,hit)
+  if(inField(x,y))hit.depth=Math.max(0,hit.z-ground(x,y,w))
+  event(w,'impact')
+ }
+ const hit=w.impacts.at(-1)
+ if(!hit)return
+ const ticks=tick-Math.round(hit.t*30)
+ if(ticks<=0||ticks>Math.ceil(hit.fallTime*30))return
+ const body=pose(w)
+ if(ticks===Math.round(EXPOSURE*30))hit.observation=observe(w,body,hit,online(bus))
+ impactDust(w,body,hit,ticks/30,DT)
 }
 // Route planning on a 0.5 m grid of the southern work zone. Edges steeper than the traction
 // limit are closed, so the path follows what the wheels can actually climb.
@@ -499,7 +534,12 @@ export function deposit(w,i){
   delete r.freight
  }else{
   if(w.equipment.sieve)intakeDust(w,pose(w),r)
-  w.raw+=r.load;w.delivered+=r.load;if(count(w,'mine'))w.fresh+=r.load
+  w.raw+=r.load;w.delivered+=r.load
+  if(count(w,'mine')){
+   w.freshPpb=mixPpb(w.fresh,w.freshPpb,r.load,r.ppb)
+   w.fresh+=r.load
+  }
+  delete r.ppb
   if(w.equipment.sieve)r.grip=1
   if(!i&&!w.aiAuto)event(w,w.equipment.sieve?'unload':'stored')
  }
@@ -621,6 +661,7 @@ export function retry(w){
  }
 }
 function drive(w,r,i,keys,grid){
+ grid*=1-(r.damage||0)
  if(r.suspended){
   if(r.goal)r.check={x:r.x,y:r.y,t:w.t}
   if(r.grade)r.grade.check={x:r.x,y:r.y,t:w.t}
@@ -685,7 +726,10 @@ function drive(w,r,i,keys,grid){
    const force=P.blade(c.d,c.w),speed=c.v*Math.min(1,hold/force)*grid
    const dm=Math.min(c.w*c.d*speed*P.SOIL.rho*DT,s.m,ROVER.cap-r.load)
    const area=PLANT.site/(P.SOIL.rho*c.d)
+   const top=-terrainDelta(s.x,s.y,w)
    excavate(w,s,dm,Math.sqrt(area/(Math.PI/2-2/Math.PI)))
+   const ppb=cutPpb(w,s.x,s.y,top,-terrainDelta(s.x,s.y,w))
+   r.ppb=mixPpb(r.load,r.ppb,dm,ppb)
    const hx=Math.cos(r.a),hy=Math.sin(r.a)
    bladeDust(w,r,pose(w),dm,r.x+hx*REACH+hy*OFFSET,r.y+hy*REACH-hx*OFFSET)
    toolWatts=force*speed/.8
@@ -758,7 +802,7 @@ export function nextKit(w){return kits.find(k=>!count(w,k))}
 function repack(w,part){
  if(!specs[part.k]?.imported)return
  w.cargo[part.k]++
- if(part.k==='film')(w.rolledDust??=[]).push(part.plantDust||null)
+ if(part.k==='film')(w.rolledDust??=[]).push(part.damage?{plantDust:part.plantDust,damage:part.damage}:part.plantDust||null)
 }
 function refund(w,j){
  if(!j.fixed&&!j.salvage){w.feed+=j.cost;w.packedFeed+=j.packedFeed;w.cores+=j.core;repack(w,j)}
@@ -828,6 +872,7 @@ function build(w,dt){
     }
     if(d.dust)j.dust=d.dust
     if(d.plantDust)j.plantDust=d.plantDust
+    if(d.damage)j.damage=d.damage
     w.debris=w.debris.filter(d=>d.id!==j.salvage)
     for(const d of w.debris)delete d.rev // Removing a frame can release a part resting on it.
    }
@@ -877,6 +922,7 @@ function drop(w,p,h,k='',velocity={},carriage=null,part=null){
  if(k==='film'&&part?.z!=null)p=pose(w).point(part.x+(part.slide?.x||0),part.y+(part.slide?.y||0)+filmOffset(part),part.z)
  w.debris.push({...p,h,k,carriage,id:w.uid++,cost:k?specs[k].print:h?frameMass(h):0,
   ...(part?.[key]?{[key]:part[key]}:{}),
+  ...(k&&part?.damage?{damage:part.damage}:{}),
   ...(part?.kelvin?{kelvin:part.kelvin}:{}),
   tip:w.tip?{x:0,y:0,z:0,nx:w.tip.nx,ny:w.tip.ny,angle:w.tip.angle}:null,
   vx:velocity.x||0,vy:velocity.y||0,vz:velocity.z||0,roll:w.roll,pitch:w.pitch,landed:false})
@@ -914,6 +960,7 @@ function slide(w){
   if(next&&!next.k&&next.id){
    next.k=c.k;next.slide={x:x-next.x,y:y-next.y,vx,vy};moved.add(next)
    if(c.plantDust)next.plantDust=c.plantDust
+   if(c.damage)next.damage=c.damage
    if(c.kelvin)next.kelvin=c.kelvin
    if(w.policy['cell'+c.id])w.policy['cell'+next.id]=w.policy['cell'+c.id]
   }else{
@@ -921,7 +968,7 @@ function slide(w){
    drop(w,p,0,c.k,{x:v.x-p.x,y:v.y-p.y,z:v.z-p.z},null,c)
   }
   delete w.policy['cell'+c.id]
-  c.k='';delete c.slide;delete c.plantDust;delete c.kelvin;w.rev++;event(w,'slip')
+  c.k='';delete c.slide;delete c.plantDust;delete c.damage;delete c.kelvin;w.rev++;event(w,'slip')
  }
  return shifted
 }
@@ -1027,6 +1074,8 @@ function mechanics(w){
  w.fixedGround=w.terrain.rev;w.fixedTracks=w.terrain.trackRev
 }
 function moving(w,keys,sampled){
+ const hit=w.impacts.at(-1)
+ if(hit&&w.t<hit.t+hit.fallTime)return true
  if(!settled(w)||w.debris.some(d=>!d.landed||d.rev!==w.terrain.rev))return true
  if(w.tip)return !w.tip.rest
  const j=w.jobs[0]
@@ -1041,7 +1090,8 @@ function moving(w,keys,sampled){
 }
 
 const launchJ=P.launch(PLANT.canister)/PLANT.launchEff
-const heMg=P.HE3_YIELD*1e6
+// Existing unlabelled loads and active intervals use the reference yield.
+const heMg=w=>P.HE3_YIELD*1e6*((w.freshPpb??REFERENCE_PPB)/REFERENCE_PPB)
 // At most 60 s per weather sample (1 s during partial visibility).
 // Locate the first 30 Hz tick on the other side of the horizon.
 function weatherTicks(w,start,width=1800){
@@ -1063,6 +1113,7 @@ function weatherTicks(w,start,width=1800){
 // a frame, speed change or reload inside it cannot restart integration.
 function interval(w,start,fast,forecast=false){
  let ticks=fast?1:weatherTicks(w,start,forecast?54000:1800)
+ if(w.order?.stage)ticks=Math.min(ticks,Math.round(w.order.stage.t*30)-start)
  const half=ticks/60,sun=P.sky(start/30+half)
  const mid=P.heat(w.temp,w.sun,half)
  const slope=P.heat(mid,sun,1)-mid
@@ -1094,7 +1145,7 @@ function interval(w,start,fast,forecast=false){
   if(r.degas){
    const kg=r.degas*1000/P.E_DEGAS
    until(w.fresh/kg)
-   if(w.he<PLANT.batch)until((PLANT.batch-w.he)/(kg*heMg))
+   if(w.he<PLANT.batch)until((PLANT.batch-w.he)/(kg*heMg(w)))
   }
   if(r.charge)until((launchJ-w.export)/(r.charge*1000))
   if(w.order?.left>7)until(w.order.left-7)
@@ -1126,7 +1177,8 @@ function plant(w,s,dt,end){
   const dm=Math.min(s.fresh,degas*joule/P.E_DEGAS)
   w.fresh=Math.min(w.raw,s.fresh-dm)
   if(end&&degas&&w.fresh<1e-9){w.fresh=0;event(w,'degassed')}
-  w.he=s.he+dm*heMg
+  w.he=s.he+dm*heMg(w)
+  if(end&&!w.fresh)delete w.freshPpb
  }
  const b=w.jobs.find(j=>j.p<1)
  if(b){
@@ -1217,6 +1269,7 @@ export function advanceTicks(w,ticks,keys=[0,0],stop){
   const n=Math.min(ticks-used,s.end-tick)
   used+=n;tick+=n
   integrate(w,s,tick,keys)
+  if(w.order?.stage||w.impacts.length)impactStep(w,tick,s.rates)
   s.at=tick;w.span=tick<s.end?s:null
   if(stop?.(w,fast))break
  }

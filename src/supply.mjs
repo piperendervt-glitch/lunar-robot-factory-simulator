@@ -2,6 +2,7 @@ import {SUPPLY,SOIL} from './physics.mjs'
 import {prices,specs,MANIFEST,ROVER,roverSlots} from './power.mjs'
 import {supplyRing} from './deposition.mjs'
 import {ground} from './terrain.mjs'
+import {stagePlan} from './impact.mjs'
 
 // A dedicated launch buys the entire stack. Prices for the contents
 // remain the existing lot prices, prorated to whole units and whole kg.
@@ -57,14 +58,15 @@ export function fittingSlots(w,key){
  return fittings[key].max-w.equipment[key]-(w.unpacked[key]||0)-
   w.landers.reduce((n,l)=>n+pending(l),0)-w.rovers.reduce((n,r)=>n+(r.freight?.[key]||0),0)
 }
-export function shippingQuote(w,tier,items){
+export function shippingQuote(w,tier,items,point=null){
  const f=Object.hasOwn(flights,tier)&&flights[tier]
+ const stage=f?stagePlan(tier,point):null
  const {mass,volume,goods,valid}=packing(items)
  const total=goods+(f?.cost||0),remaining=w.credits-total
  const err=!valid||!f?'invalid':w.tip?'down':w.order?'busy':!w.free?'lock':!mass?'empty':
   mass>f.cargo?'mass':volume>f.volume?'volume':(items.rover||0)>roverSlots(w)?'slots':
-  Object.keys(fittings).some(k=>items[k]&&items[k]>fittingSlots(w,k))?'mounts':remaining<0?'fund':''
- return {mass,volume,goods,total,remaining,err}
+  Object.keys(fittings).some(k=>items[k]&&items[k]>fittingSlots(w,k))?'mounts':stage?.err|| (remaining<0?'fund':'')
+ return {mass,volume,goods,total,remaining,err,stage}
 }
 
 // Pack intact kits first and fill the remaining bin with feed. Collectors

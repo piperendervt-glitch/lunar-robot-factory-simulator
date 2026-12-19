@@ -1,6 +1,7 @@
 // Hand-calculated reference values for the world layer. Each expected number is derived in the comment.
 import assert from 'node:assert/strict'
 import * as P from '../src/physics.mjs'
+import {cratering,ejectaSample,fallout} from '../src/impact.mjs'
 import {PLANT} from '../src/power.mjs'
 import {PRELUDE,flightFrame} from '../src/opening.mjs'
 import {HATCH_AREA,hatchView,hatchBeam,noseDepth} from '../src/hatch.mjs'
@@ -303,4 +304,72 @@ close(supplyReach(P.SUPPLY.large.scale),26.132637,1e-6,'large supply plume range
 close(coverage(2*Math.log(2)),.75,1e-12,'overlapping grain coverage')
 // Engine dust reaches full rate at t = 3 s, then cuts off at t = 3.85 s.
 close(plumeSeconds(9)-plumeSeconds(3),.85,1e-12,'terminal plume exposure')
+{
+ const q=P.impactOrbit('medium',0,0)
+ // 3000 s before nominal LOI, r=5531.38 km, u=−1464.73, v=841.50 m/s.
+ // For d=0.59758 rad and latitude .011765 rad the positive root of
+ // 4.26126e-7 h² − 824.24 h − 8.4993e11 = 0 is 2.67883e9 m²/s.
+ // h/r=484.30 m/s. Its east and north projections are 484.19 and
+ // 10.13 m/s, giving sqrt((484.19−841.50)²+10.13²)=357.45 m/s.
+ close(q.dv,357.45,.02,'aim the separated stage at Tranquility')
+ // v∞²=1464.73²+484.30²−2μ/r≈607250 m²/s². a=8073.77 km,
+ // e=1.08687, H1=1.006219, H2=.481272. Flight after the burn takes
+ // 10360.77 × [1.08687(sinh H1−sinh H2)−(H1−H2)] ≈ 2272.0 s.
+ close(q.time,251761.64+2272,.1,'hyperbolic arrival time from liftoff')
+ // h/R=1541.86 m/s, downward speed sqrt(v∞²+2μ/R−(h/R)²)=1968.19.
+ // Lunar rotation removes about 4.63 m/s eastward. The resulting
+ // components give hypot(1968.19,1537.23)=2497.37 and atan2=52.01°.
+ close(q.speed,2497.37,.02,'surface-relative stage speed')
+ close(q.angle/deg,52.01,.01,'impact angle above horizontal')
+ // k=150/446.5. 1970.76k − 87000 × .0035 × k^(2/3) ×
+ // (251761.64−3571.80)/86400 = 662.07−422.71 = 239.36 kg.
+ close(q.available,239.36,.01,'upper reserve after venting')
+ // (7000k+239.36) × (1−exp(−357.45/4412.99)) = 201.59 kg.
+ close(q.required,201.59,.01,'correction propellant')
+ close(q.mass,2351.62+239.36-201.59,.02,'impact retains unspent propellant')
+ assert.ok(P.impactOrbit('medium',5000,0).time>q.time)
+ assert.ok(P.impactOrbit('medium',0,5000).dv>q.dv)
+}
+{
+ // LCROSS-scale vertical shot. At δ=150 kg/m³, a=∛(3×2300/(4π×150))=
+ // 1.54117 m. ga/U²=4.00456e−7. Transient radius .59×∛(2300/1500)
+ // ×10^(.01/7.23)×(4.00456e−7)^(−.41/2.41)=8.3652 m.
+ const h=cratering(2300,2500,90*deg)
+ assert.ok(2*h.radius>=20&&2*h.radius<=30,'LCROSS crater diameter, 20–30 m')
+ close(2*h.radius,2*1.3*8.3652,.001,'rim diameter for a 2.3 t stage at 2.5 km/s')
+ // R scales with U^(.82/2.41), m^(2/7.23) and ρ^(−2.4/7.23).
+ // At 30° the normal velocity halves. Doubling mass or bulk density
+ // separately gives factors 2^.27663 and 2^(−.33195).
+ close(cratering(2300,2500,30*deg).radius/h.radius,.78990,.00001,'oblique incidence')
+ close(cratering(4600,2500,90*deg).radius/h.radius,1.21136,.00001,'double stage mass')
+ close(cratering(2300,2500,90*deg,{rho:3000}).radius/h.radius,.79446,.00001,'denser target')
+ // Inner radius 1.2a=1.8494. Excavated mass .3×1500×(10.87475³−1.8494³)
+ // =450×(1286.05−6.32545) kg. The paraboloid volume is πR² depth/2.
+ close(h.ejecta,575876,1,'total excavated mass, kg')
+ close(h.depth,2.0667,.0001,'depth from excavated volume')
+ // Fastest ejecta speed .55×2500×(1.2×10^.4)^(−1/.41)×(1−.17006)^.3
+ // =88.162 m/s. At 45° add v²/g to launch radius and use √2 v/g for time.
+ close(ejectaSample(h,0).speed,88.162,.001,'fastest grains')
+ close(h.reach,4787.89,.02,'outermost ballistic range, m')
+ close(h.fallTime,76.773,.001,'last return to launch level, s')
+ // At 10% by mass, x³=6.32545+.1×1279.725=134.298 m³.
+ // v=.55×2500×(5.121×10^.4/1.54117)^(−1/.41)×(1−5.121/10.87475)^.3.
+ const tenth=ejectaSample(h,.1)
+ close(tenth.origin,5.121,.0001,'source of the tenth mass percentile')
+ close(tenth.speed,6.4237,.0001,'speed at the tenth mass percentile')
+ close(tenth.range,30.530,.001,'5.121 + 6.4237²/1.624 m')
+ close(tenth.time,5.5939,.0001,'arrival of the tenth mass percentile')
+ // At 9.9%, x=5.1047 and v=6.4794 give 30.956 m after 5.6424 s.
+ // A metre-wide ring centred at 30.7 m receives this entire 0.1%:
+ // 575.876/(2π×30.7)=2.98546 kg/m². Multiply by (6.4237²+6.4794²)/4
+ // for energy per unit area. Earlier and later rings miss the receiver.
+ const end=ejectaSample(h,.099).time,hit=fallout(h,end,end-tenth.time)(30.7)
+ close(hit.kg,2.98546,.0001,'annular deposition, kg/m²')
+ close(hit.joules,62.132,.001,'annular impact energy, J/m²')
+ assert.equal(fallout(h,5.5,1/30)(30.7),null)
+ assert.equal(fallout(h,5.8,1/30)(30.7),null)
+ assert.ok(fallout(h,h.fallTime,1/30)(h.reach).kg>0)
+ assert.equal(fallout(h,h.fallTime,1/30)(h.reach+.1),null)
+ assert.equal(fallout(h,h.fallTime+.1,1/30)(h.reach),null)
+}
 console.log(n+' physics checks complete')
