@@ -21,12 +21,13 @@ export const frameMass=h=>14+16*h
 // Hardware and plant figures the rules need. Sources and limits are in MODEL.md.
 export const ROVER={mass:180,cap:200,wheels:6,D:.32,b:.144,vmax:1.5,pmax:500,yaw:1.8,scoop:{w:.6,d:.15,v:.15}}
 export const PLANT={lander:4200,firm:10,store:20,base:1,print:8,sieve:1.5,yield:.5,site:570,
- kit:60,batch:2,canister:5,launchEff:.5,fusionEff:.5,tariff:.55,compute:1.7,flight:259200,
+ kit:60,batch:2,canister:5,launchEff:.5,fusionEff:.5,tariff:.55,compute:1.7,flight:P.SUPPLY.small.flight,
  joint:3600,carriage:60,adhesion:.3,motor:60,rail:.6,climb:.15,spin:1,grip:4,place:4,release:5.5,hoist:3,unroll:12}
 export const rejection=(w,sun=w.sun,temp=w.temp)=>Math.max(0,P.radiator(temp,sun,330,w))/1000
 // A collector in transit and a collector in production each need a slot,
 // even if one is waiting for the other to clear the bay.
-export const roverSlots=w=>9-w.rovers.length-Number(w.order?.type==='rover')-Number(!!(w.assembly||w.progress))
+export const roverSlots=w=>9-w.rovers.length-(w.order?.items?.rover||0)-
+ (w.landers||[]).reduce((n,l)=>n+(l.items.rover||0),0)-Number(!!(w.assembly||w.progress))
 
 export const START_CARGO={film:3,mirror:1}
 // Touchdown mass budget including vehicles before they leave the hull.

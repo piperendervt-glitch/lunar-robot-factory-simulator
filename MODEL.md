@@ -19,7 +19,7 @@ After the 85-second opening, `w.t` is elapsed time in seconds on a 30 Hz grid. A
 | Assemble the first collector | 60 kg × 0.8 MJ/kg ÷ 3.5 kW | 13,714.29 s once the three modules and feed are available |
 | Degas | 0.1 MJ/kg ÷ 4 kW | 25 s/kg while fresh, unsieved material remains |
 | Charge a launch | 5 kg × (2,376 m/s)² ÷ (2 × 0.5 × 8 kW) | 3,528.36 s |
-| Supply flight | Three Earth days | 259,200 s, plus any wait for a free rover bay |
+| Supply flight | Same orbital solution as the opening | 260,629.233… s to contact, then powered unloading and surface travel |
 | Lunar solar day | Synodic period | 2,551,443 s |
 
 The HUD quotes the selected job at rated power before commitment. During work it divides remaining joules by presently available watts, including the electrical and thermal limits. Carriage estimates follow the rail route, turns and speed controller. Travel and grading estimates assume level ground and the current route. Changing slopes, new cuts, traffic at the bay, power changes and failures can change the actual duration. A second builder can sinter during the first builder's trip. The estimates describe individual operations.
@@ -61,16 +61,16 @@ The HUD quotes the selected job at rated power before commitment. During work it
 | Sintering | Mass × 1.5 MJ/kg at 8 kW: 250 K to 1370 K at 0.9 kJ/kgK, 66 % furnace efficiency. | One furnace, two builders. |
 | Rover production | A 60 kg kit at 0.8 MJ/kg on a 3.5 kW line, scaled by bus and radiator capacity. | Specific energy. Precision parts are imported. |
 | He-3 | Mare regolith carries about 10 ppb He-3, 85 % released on heating: 8.5 mg per tonne. Degassing costs 0.1 MJ/kg with 85 % heat recuperation. D + ³He gives 5.85 × 10¹⁴ J/kg. A 2 mg canister is 325 kWh of heat, counted as 162.5 kWh of electricity. | Recuperation and conversion efficiencies. Commercial D-³He fusion does not exist. |
-| Supply flights | Three days from Earth, including descent. | Price and payload. The last 5 s are a constant 1.04 m/s² descent. |
+| Supply flights | Launch and lunar mass ratios, the reference transfer, receiver-level dust and collector routes | Three stack sizes, dry mass, packaging, launch tariff and landing field |
 | Score | 50 per robot built, plus one point per kWh delivered to Earth. | The 50. |
 | Credits | 0.55 Cr per delivered kWh, 1.7 Cr per kWh of compute, 3.5 Cr/s per habitat, 0.24 Cr/s data contract. | All prices. |
 | Tutorial | | The three assembly stages, film, mirror and heat store are available before the first rover. Other modules and supply orders unlock afterward. |
 
-The camera cuts, deployment sequence, last seconds of a cargo flight, tutorial lock and prices are scripted.
+The camera cuts, deployment sequence and tutorial lock are scripted. The prices are assumptions.
 
 ## LR–01 from the ocean range to Tranquility
 
-Only a new game or Restart runs the opening. The player can skip it at any point. The trajectory is computed once on demand in `physics.mjs`. The edit in `opening.mjs` maps 76 s of `u.launch` to mission time. The last 9 s retain the original `u.intro` clock. Neither advances or saves the surface simulation. Mission elapsed time starts at liftoff. The HUD shows its derivative with respect to film time. Speeds are relative to the rotating surface until fairing jettison and during powered descent, otherwise inertial about the named body. The reference changes from Earth to Moon at the sphere crossing.
+Only a new game or Restart runs the opening. The player can skip it at any point. The opening requests its trajectory on demand. The same solver in `physics.mjs` also supplies the reference mass ratios and flight time for later orders. The edit in `opening.mjs` maps 76 s of `u.launch` to mission time. The last 9 s retain the original `u.intro` clock. Neither advances or saves the surface simulation. Mission elapsed time starts at liftoff. The HUD shows its derivative with respect to film time. Speeds are relative to the rotating surface until fairing jettison and during powered descent, otherwise inertial about the named body. The reference changes from Earth to Moon at the sphere crossing.
 
 | Film time, s | Physical event or interval |
 |---|---|
@@ -86,7 +86,7 @@ Only a new game or Restart runs the opening. The player can skip it at any point
 | 69.5–76 | Brake for 360 s, including the last 10 s at 4× |
 | 76–85 | Vertical descent for 3.85 s, gear and factory deployment at 1× |
 
-Elapsed time at contact is 260,629 s, 0.55% longer than the assumed 259,200 s supply service. A cubic ramp accelerates the departure view and a quadratic ramp slows the approach. Other shots use constant rates between the time marks in `sequence`. The QA build with `?manual` accepts `lab.launch(seconds)` for the flight and `lab.render(seconds)` for the existing landing.
+Elapsed time at contact is about 260,629 s. A cubic ramp accelerates the departure view and a quadratic ramp slows the approach. Other shots use constant rates between the time marks in `sequence`. The QA build with `?manual` accepts `lab.launch(seconds)` for the flight and `lab.render(seconds)` for the existing landing.
 
 ### Vehicle and propellant
 
@@ -123,6 +123,54 @@ Launch support and the water deluge use the range grid and water tower. Stage ba
 * Capture and descent-orbit injection use 8 m/s² tangential braking plus the radial component μ/r² − v²/r needed at constant radius. Coast half an ellipse to 15 km. The belly engines then follow a guided trajectory. With x = t/360, height loss D to the handoff and B = 360 × 4.46753 m, set r = r₀ − (5D−B)x⁴ + (4D−B)x⁵. Multiply the initial surface-relative angular rate by 1 − (8x−x⁸)/7. Differentiate these functions to get thrust components r″ + μ/r² − rθ′² and rθ″ + 2r′θ′. Their direction gives pitch and their magnitude determines the fuel needed by backward integration at ≤0.1 s. Peak axial and combined belly demands are about 81.0 and 39.9 kN. At 8.6 m, horizontal speed relative to the site vanishes, the deck is level and downward speed is 4.468 m/s. The final h = 8.6(1−t/3.85)² brakes to rest.
 * Planet sizes follow the camera rays and distances. Geography, the 4 km cloud layer, atmospheric scattering, star field and crater relief are procedural illustrations. Fixed stars are enhanced in the space shots. The Sun is fixed in the orbital plane for the flight, oriented for the existing 12° morning at touchdown. Camera cuts reverse the view from receding Earth to approaching Moon. The final close view uses the game's local terrain. Exhaust expansion follows ambient density qualitatively. No external sound is played in vacuum.
 
+## Supply flights after the first collector
+
+### Classes and payload limits
+
+The first flight still carries the 4,200 kg factory. Only subsequent flights use `SUPPLY`. We assume a family of expendable vehicles with wet booster masses B of 70,000, 150,000 and 320,000 kg. Set k = B / 446,500. Scale each stage's masses, thrust, fairing mass and effective drag area by k, retaining the opening vehicle's specific impulses. This similarity assumption preserves acceleration and drag per kg on the nominal trajectory. It does not establish that the vehicles can be built or fit under real fairings.
+
+For a candidate wet lander mass T delivered to trans-lunar injection (TLI), define A = 95,600k + T (upper ignition), M = B + A (liftoff), and C = A − 26 × 1,250,000k / (450g₀) (just before shell release). Use the existing `rocketDV` and bisection to solve
+
+`g₀ [315 ln(M/(M−418000k)) + 450 ln(A/C) + 450 ln((C−1600k)/(7000k+T))] = Δv_ascent + Δv_TLI + Δv_reserve`
+
+The right side is about 8,747.869 + 3,158.486 + 488.121 m/s. The reserve stays with the upper stage. Allow 0.004T for lander attitude and trim, near the opening's 36.2/9,850 ratio. Apply the integrated axial and belly impulses separately. For the nominal flight, touchdown mass L = 0.996T exp[−927.8964/(342g₀) − 1,823.1991/(325g₀)]. Total lander propellant is T − L. Dry hardware D = 60 kg for shared avionics and equipment plus 0.20T for tanks, structure, ramp, hoist and propulsion. These dry allowances are assumptions. The maximum payload is L − D. Assume usable cargo volume 1.5 m³ for the small bay and scale it with B / 70,000. Linear dimensions scale as λ = (B / 70,000)^(1/3).
+
+| Class | TLI kg | Dry kg | Propellant kg | Landed kg | Cargo kg | Bay m³ | Launch USD million | Launch Cr |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Small | 1544.233 | 368.847 | 885.996 | 658.237 | 289.391 | 1.500000 | 34.5 | 49.285714… |
+| Medium | 3309.071 | 721.814 | 1898.562 | 1410.509 | 688.695 | 3.214286 | 62.5 | 89.285714… |
+| Large | 7059.351 | 1471.870 | 4050.265 | 3009.085 | 1537.215 | 6.857143 | 122 | 174.285714… |
+
+The table shows full-load limits rounded for display. The model retains the unrounded results. For lighter manifests assume a proportionally smaller propellant requirement and throttled lunar burns at the same acceleration. Unused capacity earns no discount or material. All classes follow the same parking orbit, transfer conics, capture and descent. Assume an immediate launch window and negligible targeting differences across this site. Touchdown occurs on tick ceil(30 × mission().touchdown), 260,629.233… s after ordering. Final approach uses the last seven seconds of the reference altitude curve above the landing site.
+
+### Launch tariff and cargo prices
+
+For historical context, NASA's publicly announced launch service awards for the asteroid deflection demonstration (2019, about USD 69 million) and Europa mission (2021, about USD 178 million) illustrate the scale of dedicated launch contracts including related services. These are offline reference points, unverified against the announcements during this change. Mission scope, year and destination vary. No current vendor quote or actual lunar delivery price is implied. Assume a fixed USD 10 million mission cost plus USD 350 per kg of wet booster, a proxy for vehicle size. The dedicated fee includes the assumed lander service. Goods are charged separately at the original lot prices.
+
+At unlock the first assembly pays 125 Cr once. With the base fully powered, no compute or habitat and no launches from the Moon, `rates` pays 0.24 Cr/s = 864 Cr/h. Retaining the former two-core order at 70 Cr leaves 55 Cr for a small launch. A conversion R in USD/Cr must satisfy R ≥ 34,500,000 / 55 ≈ 627,273 to afford that order immediately and R < 122,000,000 / 125 = 976,000 to make the large launch alone exceed the initial award. Choose **1 Cr = USD 700,000** inside that interval. The small two-core order leaves 5.714286 Cr. The medium and large versions need about 142.857 s and 497.024 s of additional base income respectively. Once a full flight has elapsed the contract alone can earn over 62,000 Cr. The savings constraint matters primarily for the first order. There is no change to the income model.
+
+| One order unit | kg | m³ | Cr | Basis |
+|---|---:|---:|---:|---|
+| Sintering feed, 1 kg | 1 | 1/1500 | 0.45 | Assume the original bulk soil density for packed feed, 45 Cr per 100 kg |
+| Precision core | 60 | 0.10 | 35 | Initial manifest, 70 Cr per pair |
+| Collector | 180 | 1.20 | 110 | Existing empty vehicle |
+| Roll-out PV kit | 12 | 0.08 | 25 | Packed laminate, reel and booms |
+| Mirror kit | 9 | 0.10 | 35 | Packed membrane and drive, 12 kg more sintered locally |
+
+Non-bulk volumes are assumed packing envelopes. Only aggregate volume and mass are tested. Each quantity must be a nonnegative whole number. Empty orders, surplus mass or volume, insufficient budget and insufficient vehicle slots are refused before spending. The nine-collector limit includes assembly reservations, vehicles in flight and those still stowed. One flight may be underway. Once it lands, another may launch while unloading continues. A version 11 save with a paid legacy lot retains its countdown and incurs no new fee.
+
+### Landing and collection
+
+Survey the southern strip from Y = −13.5 to −26 m in 0.5 m steps, X = −10 to 11 m in 1 m steps starting near X = −2 m. The strip extends the original mining area's route grid for supply trips. Use a 1.6λ m footprint radius with a 1.5 m gap between footprints. Check the height difference from centre at the four cardinal edges against the planner's 20% grade limit and require a route to the pickup point. Reserve the location against subsequent frame construction. Landers stay in the world after unloading. The field is finite. An order with no suitable site costs nothing. A new cut, loss of power or blocked route can still delay a delivery. Stalled vehicles use the existing retry command.
+
+Assume an acceptable peak dust weight of 0.01 at the base, using the distance factor 1/(1+d²) in Dust history. Keep at least 0.60λ + √99 metres from the southern garage edge (Y = −2.9 m) and from the edges of installed or queued cells. With the existing 9 m/s upper horizontal speed and slope 0.25, the outer root of 0.05 + 0.25d − 1.624d²/162 = 0 gives a level reach of 25.136845 + 0.60λ metres. Thus even a clear site can dust the base. At each approach tick compute actual exposure from site elevation, receiver position and height, and the existing height-dependent emission below 4 m. This standoff is a gameplay assumption. Impact damage and safety certification are outside the model.
+
+At contact the manifest stays aboard. New collectors descend one at a time under motor control. The illustrated deck is 0.60λ m high with a ramp from 0.75λ to 2.75λ m north, adjusted to terrain. The vehicle centre clears it at 3.45λ m north. Use the existing 0.6 m/s rail speed and 0.30g adhesion acceleration as governed ramp limits, with the existing 80% drive efficiency and 60 W idle draw. Wheel-soil calculations resume on the ground. The hoist then serves one available collector at a time at this same point. Allow 0.25 m³ on the bin rack and the existing 200 kg load. Pack whole cores, rolls and mirror kits in that order and fill spare capacity with feed. Use the existing 4 s grip interval at full power and charge the 500 W tool load to the collector circuit. The case moves from the lander inventory to the vehicle only when loading finishes. The collector returns under the ordinary wheel, terrain, dust and power rules with the actual cargo mass. Docking transfers sealed cargo to inventory without generating raw soil, helium, mining credit or hopper spray. Trips repeat as needed.
+
+The planner leaves half the outside wheel width (0.457 + 0.144/2 m from the centreline) beyond a parked lander's footprint. It requires another 1 m between the pickup point and another lander's footprint for manoeuvring. Reserve a 0.75 m allowance for the corners of a new 1 m frame beside a parked vehicle. The hoist approach uses the grading controller's 8 cm, 4 cm/s capture tolerances. When retrying the same stalled destination, the controller reduces its waypoint radius from 0.55 m to one wheel radius (0.16 m), slows at corners using the existing 0.9 per metre throttle gain and respects the −2.04 m northern driving boundary. This avoids skipping a 0.5 m route segment on a steep crater rim.
+
+The renderer shows the next stowed vehicle and one case per exposed load. Internal arrangements, detailed hoist dynamics, leg strength and collision clearance are unverified. Empty landers have no assigned salvage yield. Whether and how they can be recovered remains open.
+
 ## Early power equipment
 
 ### Touchdown manifest
@@ -149,7 +197,7 @@ This is one possible design allocation within the existing landing mass. Entries
 | Imported workshop and rover parts | 230 | Assumed first set of non-printed parts, 16 + 41 + 50 + 120 kg plus 3 kg packing |
 | **Total** | **4200** | **PLANT.lander, no remaining margin** |
 
-The budget is checked in `tests/run.mjs`. The precision parts for older machines are still abstracted by their existing recipes, core stock and prices. Feed, containers and older imported spares do not all move the hull centre of mass as inventory changes. New mirror and PV kits are reserved once on dispatch. Detaching and returning a kit restores the imported stock separately from printed feed. The original reclamation command abstracts disassembly and transfer. Dust remains on the returned sheet. As with other orders, a replacement comes from Earth in 259,200 s. One roll costs 25 Cr and one mirror kit 35 Cr, both assumed.
+The budget is checked in `tests/run.mjs`. The precision parts for older machines are still abstracted by their existing recipes, core stock and prices. Feed, containers and older imported spares do not all move the hull centre of mass as inventory changes. New mirror and PV kits are reserved once on dispatch. Detaching and returning a kit restores the imported stock separately from printed feed. The original reclamation command abstracts disassembly and transfer. Dust remains on the returned sheet. One replacement roll costs 25 Cr and one mirror kit 35 Cr, plus the launch fee for the flight. Both goods prices are assumed.
 
 ### Film data and mounting
 
@@ -246,7 +294,7 @@ Tone mapping, bloom, lens falloff, the brightness of indicator lamps and the HUD
 
 `src/deposition.mjs` integrates optical depth τ during motion at 30 Hz. The visible grains are a separate illustration of the same sources with ballistic trajectories under lunar gravity. Changing frame rate, omitting the film or resuming a save leaves the integrated exposure unchanged. There is no wind or spontaneous cleaning.
 
-* The original four descent engines eject soil below 3 m until cutoff at 3.85 s. Integrating the film's smooth emission ramp between 1.5 and 3 s gives about 1.600 equivalent full-rate seconds by cutoff. The hull, struts and shoes are sampled in their deployed positions. For each jet the upper trajectory is H = 0.05 + slope × d − gd²/(2v²), d measured beyond the launch ring. Above H there is no exposure. Below it the weight is clamp(1 − z/H, 0, 1)/(1 + d²), with distances expressed in metres. The main ring radius, upper horizontal speed and slope are 0.24 m, 12 m/s and 0.16. For a supply descent they are 0.60 m, 9 m/s and 0.25 with emission fading to zero at 4 m. These bounds follow the particle animation. Peak optical depth per second is assumed to be 1.
+* The original four descent engines eject soil below 3 m until cutoff at 3.85 s. Integrating the film's smooth emission ramp between 1.5 and 3 s gives about 1.600 equivalent full-rate seconds by cutoff. The hull, struts and shoes are sampled in their deployed positions. For each jet the upper trajectory is H = 0.05 + slope × d − gd²/(2v²), d measured beyond the launch ring. Above H there is no exposure. Below it the weight is clamp(1 − z/H, 0, 1)/(1 + d²), with distances expressed in metres. The main ring radius, upper horizontal speed and slope are 0.24 m, 12 m/s and 0.16. For a supply descent they are 0.60 m times the lander scale, 9 m/s and 0.25 with emission fading to zero at 4 m above the site. These bounds follow the particle animation. Peak optical depth per second is assumed to be 1.
 * Wheel motors disturb approximately ρ × 6 × tread width × sinkage × |slip × rim speed| × Δt kilograms of soil. Split the dose across the two trailing contact patches according to travel direction, excluding the steel bay floor. Use √2 times rim speed as the ejecta speed bound. Direct wheel contact gets a factor of 3. The rover retains forward, rear and scoop totals. Lower and trailing vertices, tyre rims and the scoop receive larger shares according to their local coordinates.
 * The bucket and blade use actual kilograms dug or displaced. The 1.5 m/s envelope rounds up the launch speed of the visible grains. Unloading splits the dose between the powered roller and the grate using the launch and arrival speeds for the mean 1.88 s flight. These mechanisms use the existing rover and plant drives. Dust is an optical proxy within the handled mass. The inventory is charged once.
 * For these sources the greatest possible height at horizontal distance d for launch speed v is H = v²/(2g) − gd²/(2v²). For a receiver at relative height h, multiply the dose by clamp((H − h)/(v²/(2g)), 0, 1)/(1 + d² + h²). The 1 m reference distance is one lattice cell. Each base component uses eight corner samples around its low surfaces, including separate garage and hopper openings. Trilinear interpolation tapers to zero one sample spacing above the top layer. The history stays on a component as it slides, falls or is recovered.
@@ -276,7 +324,8 @@ Related research on electrical connections in robotic lattice assembly is availa
 - 新規開始時は射点から月面の工場展開まで85秒間を再生します。離床から接地までは約72時間24分です。画面に経過時間、倍率、基準天体、高度、速度を表示します。対地速度には自転を織り込み、軌道上では基準天体に対する慣性速度を表示します。スキップと保存再開では着陸後の世界に直接入ります。
 - 上昇は重力、推力、回転する空気に対する抗力を入れた平面運動です。最大動圧は離床69.75秒後に33.77 kPaです。高度187.69 kmの円軌道から進行方向に再噴射し、月の作用圏で地球中心の楕円と月中心の双曲線をつなぎます。月周回投入と降下軌道への移行は尾部、減速降下と接地は腹部のエンジンが担います。
 - 4,200 kgは工場を含めた接地質量です。月周回投入と降下には計5,613.8 kgの推進剤が別途必要です。打ち上げ時は姿勢制御などの36.2 kgも含め9,850 kgと仮定しました。収納時の外形は同一です。タンク内部の設計と強度は未検証です。上の LR–01 の節に各段の質量、比推力、速度増分と近似条件を記しています。
-- 降下演出の後は時計を一本に統一し、1×では現実の1秒で世界のすべてが1秒進みます。1 mのフレームの焼結は45 MJ ÷ 8 kWで1時間33分45秒、最初の回収車の組立は48 MJ ÷ 3.5 kWで約3時間48分34秒、補給便は3日です。
+- 降下演出の後は時計を一本に統一し、1×では現実の1秒で世界のすべてが1秒進みます。1 mのフレームの焼結は45 MJ ÷ 8 kWで1時間33分45秒、最初の回収車の組立は48 MJ ÷ 3.5 kWで約3時間48分34秒です。
+- 「運営」から「補給便」を開き、等級と積み荷を選びます。打ち上げ費用と品代を発注時にまとめて引き落とします。飛行中は1便まで。全等級とも着陸まで3日23分49.233…秒で、着陸後は次の発注ができます。回収車は自走で降り、ほかの貨物は回収車が基地へ届けた分だけ在庫になります。空になった着陸機は現地に残ります。
 - 早送りは最大10,000×です。運動中は30 Hzを保ち、処理が追いつかないときは実効倍率を表示します。静止中は最大60秒の区間ごとに熱収支と電力を中点で評価し、蓄電切れや工程終了などの境界で区切ります。区間の開始値を保存するので、途中で倍率を変えたり再開したりしても同じ時刻の結果は一致します。保存版は11で、旧版を読み込みません。
 - 着陸直後から右上の稲妻ボタンで電力計画を開けます。薄膜は在庫3組で、初期セルにも結合機で展開できます。別のセルには集光鏡（船内1組と焼結材12 kg）と蓄熱ブロック（焼結材120 kg）を設置できます。薄膜と鏡は使い切った後、自由建設で地球に発注できます。
 - 電力の優先順位は高・標準・低、時間割は終日・昼のみ・夜のみ・停止です。既定は全回路が標準・終日です。日没予測は車両を待機させて今の設備と投入済みの工程を計算します。配置や作業を勝手に変えません。
@@ -299,7 +348,7 @@ Related research on electrical connections in robotic lattice assembly is availa
 - A fixed-size part is revealed at the sintering plane. The next print waits on the bed while the other carriage returns. The flanged wheels follow the deck, traverser and frame rails, turning at the crossings. The shoulder and wrist bearings move two rigid 1.2 m links. The spreader grips both frame rails or seats on a module. Pickup takes 4 s, placement 4 s and release 1.5 s.
 - The first rover and newly built rovers leave through the same opening. Individual shutter slats turn onto a guide under the roof. Six grouser wheels rotate with rim travel. The chassis follows a plane fitted to the six contact patches. The rocker and bogie pivots have fixed relative angles. The wheel force model still samples one slope and omits the grousers.
 - The scoop uses two rigid 0.4 m links. At the dock a powered roller throws material from the bin to the grate along lunar gravity arcs. This is a visual illustration of transfer. The game credits the deposit immediately.
-- Supply vehicles unfold their legs, touch down clear of the open fairings and lift off again. Landing, deployment and return are scripted. The game abstracts cargo transfer, assembly inside the bay and removal of installed parts. It does not solve collisions between arbitrary structures and the arms.
+- Supply vehicles unfold their legs and ramp during the final approach. They stay on site. A hoist transfers one load to a waiting collector. The game abstracts internal packing, assembly inside the bay and removal of installed parts. It does not solve collisions between arbitrary structures and the arms.
 
 ## Contact, load paths and failure
 

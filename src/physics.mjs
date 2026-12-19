@@ -411,6 +411,38 @@ export function mission(landed=4200){
  return {...up,...path,...down,dv}
 }
 
+// Supply launches use the same acceleration history as the reference flight.
+// Scale stage masses, thrust and effective drag area together. Solve for the
+// wet payload that still leaves the reference upper-stage Δv in reserve.
+const {dv:supplyDV,fairing,second,doi,descent,vertical,touchdown,lunar}=mission()
+const launchBudget=supplyDV.ascent+supplyDV.tli+supplyDV.reserve
+const axialFraction=Math.exp(-(supplyDV.capture+doi.dv)/(G0*main.isp))
+const bellyFraction=Math.exp(-(descent.dv+vertical.dv)/(G0*belly.isp))
+function supplyVehicle(booster){
+ const k=booster/(first.dry+first.prop),shell=k*ROCKET.fairing
+ const beforeSplit=k*flow(upper)*(fairing-second)
+ const tli=solve(0,k*upper.prop,payload=>{
+  const restartable=k*(upper.dry+upper.prop)+shell+payload
+  const ignition=booster+restartable,split=restartable-beforeSplit
+  return rocketDV(first.isp,ignition,ignition-k*first.prop)
+   +rocketDV(upper.isp,restartable,split)+rocketDV(upper.isp,split-shell,k*upper.dry+payload)
+   -launchBudget
+ })
+ // Spend trim propellant before capture. The axial and belly engines
+ // have different exhaust velocities, so apply the mass ratios in turn.
+ const trim=.004*tli
+ const landed=(tli-trim)*axialFraction*bellyFraction
+ const dry=60+.2*tli,ratio=booster/70000
+ return {booster,tli,trim,landed,dry,prop:tli-landed,cargo:landed-dry,
+  volume:1.5*ratio,scale:Math.cbrt(ratio),flight:Math.ceil(touchdown*30)/30}
+}
+export const SUPPLY={small:supplyVehicle(70000),medium:supplyVehicle(150000),large:supplyVehicle(320000)}
+// Height above the site's local surface during final braking and touchdown.
+export function supplyHeight(left){
+ if(left<=TERMINAL.duration)return terminal(TERMINAL.duration-left).altitude
+ return lunar(touchdown-left).r-MOON.radius
+}
+
 function sample(trace,t){
  let a=0,b=trace.length-1
  while(b-a>1){

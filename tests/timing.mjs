@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {init,quote,request,step,advanceTicks,target,grade} from '../src/sim.mjs'
 import {estimates,sieveSeconds,digSeconds} from '../src/timing.mjs'
+import {mission} from '../src/physics.mjs'
 
 const left=(w,kind)=>estimates(w).active.find(a=>a.kind===kind).seconds
 {
@@ -10,7 +11,7 @@ const left=(w,kind)=>estimates(w).active.find(a=>a.kind===kind).seconds
  assert.deepEqual(w,before)
  assert.equal(q.print,45e6/8000)
  assert.equal(q.assembly,48e6/3500)
- assert.equal(q.flight,3*86400)
+ assert.equal(q.flight,Math.ceil(30*mission().touchdown)/30)
  assert.equal(sieveSeconds(200,w),6e6/1500)
  assert.ok(Math.abs(digSeconds(200)-200/20.25)<1e-9)
  assert.equal(request(w,0),'')
@@ -29,7 +30,7 @@ const left=(w,kind)=>estimates(w).active.find(a=>a.kind===kind).seconds
  // Concurrent work at full power, then with a depleted battery.
  const w=init()
  for(const k of ['belt','coil','fab','mine','driver'])w.cells.push({k})
- Object.assign(w,{free:true,assembly:true,progress:.75,raw:200,fresh:40,he:2,order:{type:'core',left:54321}})
+ Object.assign(w,{free:true,assembly:true,progress:.75,raw:200,fresh:40,he:2,order:{tier:'small',items:{core:2},left:54321}})
  assert.equal(left(w,'assembly'),12e6/3500)
  assert.equal(left(w,'sieve'),4000)
  assert.equal(left(w,'degas'),4e6/4000)

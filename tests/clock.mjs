@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {init,step,advanceTicks,request,target,retry,order,DT,balance,roverSlots} from '../src/sim.mjs'
+import {init,step,advanceTicks,request,target,retry,order,DT,balance,roverSlots,PLANT} from '../src/sim.mjs'
 import {heat,sky,heater,MOON} from '../src/physics.mjs'
 import {stopReason} from '../src/playback.mjs'
 
@@ -24,12 +24,12 @@ function compare(start,seconds){
 }
 {
  const w=init()
- w.raw=200;w.feed=200;w.free=true;w.credits=100
- assert.equal(order(w,'core'),'')
+ w.raw=200;w.feed=200;w.free=true;w.credits=125
+ assert.equal(order(w,'small',{core:2}),'')
  assert.equal(request(w,0),'')
  const a=compare(w,5625)
  assert.equal(a.jobs[0].p,1)
- assert.equal(a.order.left,259200-5625)
+ assert.equal(a.order.left,PLANT.flight-5625)
  assert.equal(a.events.at(-1),'sintered')
  assert.equal(a.feed,270)
  assert.ok(a.store<20)
@@ -126,9 +126,9 @@ console.log('PASS configurable stops, hazard priority and rover retry')
  w.free=true;w.credits=200
  while(w.rovers.length<8)w.rovers.push(copy(w.rovers[0]))
  w.assembly=true
- assert.equal(order(w,'rover'),'busy')
+ assert.equal(order(w,'small',{rover:1}),'slots')
  w.assembly=false
- assert.equal(order(w,'rover'),'')
+ assert.equal(order(w,'small',{rover:1}),'')
  assert.equal(roverSlots(w),0)
 }
 

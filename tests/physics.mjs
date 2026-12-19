@@ -4,7 +4,7 @@ import * as P from '../src/physics.mjs'
 import {PLANT} from '../src/power.mjs'
 import {PRELUDE,flightFrame} from '../src/opening.mjs'
 import {HATCH_AREA,hatchView,hatchBeam,noseDepth} from '../src/hatch.mjs'
-import {coverage,envelope,plumeSeconds} from '../src/deposition.mjs'
+import {coverage,envelope,plumeSeconds,supplyReach} from '../src/deposition.mjs'
 import {mirrorBeam,sunFactor,thermalSight} from '../src/solar.mjs'
 let n=0
 const close=(got,want,tol,title)=>{assert.ok(Math.abs(got-want)<=tol,title+': got '+got+', want '+want+' ± '+tol);console.log('PASS '+(++n)+'  '+title+'  ('+(+got.toPrecision(5))+')')}
@@ -78,6 +78,50 @@ const deg=Math.PI/180
  flightFrame(10)
  assert.deepEqual(flightFrame(61),view)
  assert.deepEqual(P.mission(PLANT.lander).trace,f.trace)
+}
+{
+ const {small,medium,large}=P.SUPPLY
+ // The launch stack has identical mass ratios at each cutoff. At the
+ // reference TLI cutoff 18820.76 - 7000 - 1970.76 = 9850 kg can separate.
+ // Multiplying by 70/446.5, 150/446.5 and 320/446.5 keeps the same Δv.
+ close(small.tli,1544.233,.001,'small wet mass at injection, kg')
+ close(medium.tli,3309.071,.001,'medium wet mass at injection, kg')
+ close(large.tli,7059.351,.001,'large wet mass at injection, kg')
+ // 1544.233 × .996 = 1538.056 kg at capture. The axial burns leave
+ // exp(-927.896/(342 g0)) = .758309, then the belly jets leave
+ // exp(-1823.199/(325 g0)) = .564370. 1166.322 × .564370 = 658.237.
+ close(small.landed,658.237,.001,'small touchdown after two exhaust regimes, kg')
+ // 1544.233 - 658.237 = 885.996, of which .004 × 1544.233 = 6.177 for trim.
+ close(small.prop,885.996,.001,'small total propellant, kg')
+ close(small.trim,6.177,.001,'small attitude allocation, kg')
+ // Each dry mass is 60 + .2 × wet. Gross touchdown scales with the
+ // booster, giving 658.237 - 368.847, 1410.509 - 721.814, 3009.085 - 1471.870.
+ close(small.cargo,289.391,.001,'small payload at the surface, kg')
+ close(medium.cargo,688.695,.001,'medium payload at the surface, kg')
+ close(large.cargo,1537.215,.001,'large payload at the surface, kg')
+ // 1.5 m³ × 320/70 = 6.857143 m³, cube root of 320/70 = 1.659653.
+ close(large.volume,6.857143,1e-6,'large bay volume, m³')
+ close(large.scale,1.659653,1e-6,'large linear scale')
+ const f=P.mission()
+ close(f.touchdown,3*86400,3600,'reference orbit stays within an hour of three days')
+ for(const vehicle of Object.values(P.SUPPLY)){
+  const k=vehicle.booster/446500
+  // 18820.76 k - 7000 k - payload ≈ 1970.76 k stays on the upper stage.
+  close(f.end.m*k-7000*k-vehicle.tli,1970.76*k,.004,'upper stage propellant reserve, kg')
+  // For the same acceleration curve, thrust scales with instantaneous
+  // mass. The ratio to the 4200 kg flight is constant after trim.
+  const ratio=vehicle.landed/4200
+  assert.ok(Math.max(f.captureBurn.peak,f.doi.peak)*ratio<=P.ROCKET.main.thrust*k)
+  assert.ok(Math.max(f.descent.peak,f.vertical.peak)*ratio<=P.ROCKET.belly.thrust*k)
+  assert.ok(vehicle.flight>=f.touchdown&&vehicle.flight<f.touchdown+1/30)
+  assert.equal(vehicle.flight*30,Math.ceil(f.touchdown*30))
+  assert.ok(Math.abs(vehicle.prop+vehicle.dry+vehicle.cargo-vehicle.tli)<1e-9)
+  assert.ok(Math.abs(vehicle.volume-1.5*vehicle.scale**3)<1e-12)
+ }
+ // h = 8.6 × (1/2)² = 2.15 m halfway through the vertical leg.
+ close(P.supplyHeight(1.925),2.15,1e-10,'supply height at half terminal time')
+ close(P.supplyHeight(0),0,0,'supply legs reach the ground at contact')
+ close(P.supplyHeight(7),P.flightState(f,f.touchdown-7).altitude,1e-8,'supply approach follows the braking arc')
 }
 // Sky. Start is defined as 12° morning Sun, in the east. A quarter synodic period later it is past noon.
 let s=P.sky(0)
@@ -251,6 +295,10 @@ assert.equal(P.overhang(pads,0,0),null)
 // With a 45° launch the level range is v²/g = 1.624 m.
 close(envelope(1.624,0),.812,1e-12,'vertical dust reach')
 close(envelope(1.624,1.624),0,1e-12,'edge of the ballistic footprint')
+// At launch level .05 + .25d - 1.624d²/162 = 0 gives d = 25.136845 m.
+// Add .6 m for the small ring or .6 × 1.659653 m for the large ring.
+close(supplyReach(1),25.736845,1e-6,'small supply plume range')
+close(supplyReach(P.SUPPLY.large.scale),26.132637,1e-6,'large supply plume range')
 // Independent grains cover 1-exp(-tau). Two half-covering doses leave 1/4 clear.
 close(coverage(2*Math.log(2)),.75,1e-12,'overlapping grain coverage')
 // Engine dust reaches full rate at t = 3 s, then cuts off at t = 3.85 s.

@@ -22,7 +22,8 @@ function roverSeconds(r,grid){
   if(wheel(load,slip,D,b).H<Rc)lo=slip
   else hi=slip
  }
- const rim=ROVER.vmax*grid,speed=rim*(1-hi)*(g?.55:1)
+ const precise=g||r.goal?.id===-4
+ const rim=ROVER.vmax*grid,speed=rim*(1-hi)*(precise?.55:1)
  const turn=angle=>Math.abs(Math.atan2(Math.sin(angle),Math.cos(angle)))/yaw
  // Accelerate, cruise if there is room, then brake to rest.
  const travel=(d,v=0)=>{
@@ -33,12 +34,13 @@ function roverSeconds(r,grid){
  }
  let t=0,heading=r.a
  if(r.goal){
-  const goal=r.goal,radius=g?.08:goal.id===-1?.75:.67
+  const goal=r.goal,radius=precise?.08:goal.id===-1?.75:.67
   let prev=r,length=0
   for(const p of [...(r.path||[]),goal]){
    const dx=p.x-prev.x,dy=p.y-prev.y,d=Math.hypot(dx,dy)
    // Skip waypoints inside the controller's capture radius.
-   if(p!==goal&&(d<.55||Math.hypot(p.x-goal.x,p.y-goal.y)<.55))continue
+   const capture=goal.tight?ROVER.D/2:.55
+   if(p!==goal&&(d<capture||Math.hypot(p.x-goal.x,p.y-goal.y)<capture))continue
    if(p===goal&&d<radius)break
    const angle=Math.atan2(dy,dx)
    t+=turn(angle-heading);heading=angle;length+=d;prev=p
@@ -112,7 +114,8 @@ export function estimates(w,q){
  if(w.order)add('flight',w.tip?Infinity:w.order.left||Infinity)
  for(const [i,r] of w.rovers.entries()){
   const grid=rovers[i]
-  if(r.grade||r.goal)add(r.grade?'grade':'travel',roverSeconds(r,grid),i)
+  if(r.loading)add('loading',grid?(1-r.loading.p)*PLANT.grip/grid:Infinity,i)
+  else if(r.grade||r.goal)add(r.grade?'grade':'travel',roverSeconds(r,grid),i)
   else if(r.dig){
    const kg=Math.min(ROVER.cap-r.load,w.sites.find(s=>s.id===r.dig)?.m||0)
    if(kg>0)add('dig',digSeconds(kg)/grid,i)

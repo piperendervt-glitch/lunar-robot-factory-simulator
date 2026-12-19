@@ -192,6 +192,39 @@ input:invalid{border-color:#ff9278}
 .mark{white-space:nowrap}
 #tools [data-key=power]{color:var(--gold)}
 .powerTabs{margin-top:12px}.powerTabs button{white-space:normal}
+.modal:has(#manifest){padding:14px 21px;font-size:13px}
+.shippingTitle{display:grid;align-items:center;grid-template-columns:1fr auto 1fr;margin-bottom:5px}
+.shippingTitle button{justify-self:end}
+.deliveries .spread{margin:6px 0}
+.deliveries button{min-height:32px;padding:6px 9px}
+.deliveries summary{cursor:pointer;color:var(--ice)}
+#tiers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:7px 0 4px}
+#tiers button{display:grid;gap:2px;padding:7px 3px;white-space:normal}
+#tiers b{font-size:15px}#tiers small{font:12px var(--mono)}
+#manifest{margin:7px 0 9px;border-top:1px solid var(--l)}
+#manifest>.spread{border-bottom:1px solid var(--l);padding:4px 0}
+#manifest label{font-weight:bold}
+#manifest small{display:block;font:12px/1.45 var(--mono)}
+#manifest .buttons{gap:4px}
+#manifest button{min-width:34px;min-height:34px;padding:4px;font-size:17px}
+#manifest input{width:70px;text-align:center;appearance:textfield}
+#manifest input::-webkit-inner-spin-button{appearance:none}
+#shipping{display:grid;gap:8px;margin-bottom:6px;overflow-wrap:anywhere}
+.capacity{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.capacity b{font-family:var(--mono);float:right}
+.limit{height:4px;background:#354754;margin-top:4px;clear:both}
+.limit div{height:100%;background:var(--ice)}.red .limit div{background:currentColor}
+@media(max-width:520px){
+ .shippingTitle{display:flex;justify-content:space-between}
+ .shippingTitle .cap{display:none}
+ .modal:has(#manifest){padding:12px}
+ #tiers{gap:4px}
+ #tiers b{font-size:13px}
+ #tiers small,#manifest small,#shipping small{font-size:11px}
+ #manifest input{width:53px}
+ .capacity b{float:none;display:block}
+ #shipping button{flex:auto}
+}
 .powerValues,.circuits{display:grid;align-items:center;gap:8px;grid-template-columns:repeat(3,minmax(0,1fr))}
 .powerValues{margin:14px 0;font:12px var(--mono);color:var(--p)}
 .powerValues div{padding:11px 9px;background:#183039;border-radius:6px}

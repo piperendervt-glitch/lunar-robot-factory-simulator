@@ -10,9 +10,9 @@ import {applyVisibility,bakeVisibility} from '../src/visibility.mjs'
 import {indirectShader} from '../src/surface.mjs'
 import {foundation,grade,salvage,retreat,deckTilt,compaction,terrainNodes} from '../src/sim.mjs'
 import {pressureNodes,excavate} from '../src/terrain.mjs'
-import {stain} from '../src/deposition.mjs'
+import {stain,supplyReach} from '../src/deposition.mjs'
 import {compare} from '../validation/compare.mjs'
-import {outlook,restorePower} from '../src/sim.mjs'
+import {outlook,restorePower,flights,freight,freightBatch,shippingQuote,roverSlots,deposit} from '../src/sim.mjs'
 import {rates,configure,START_CARGO,MANIFEST} from '../src/power.mjs'
 import {mirrorBeam} from '../src/solar.mjs'
 await import('./physics.mjs')
@@ -132,10 +132,11 @@ ok(w.made===1&&w.rovers.length===2&&w.credits>=125&&Math.abs(made-48000/3.5)<=DT
 let units=w.delivered;run(w,60)
 ok(w.delivered>units,'new collector automatically retrieves material')
 ok(!route(w,second),'equipment blocks transit')
-ok(order(w,'core')===''&&order(w,'feed')==='busy','budget and supply lane reservations')
-// 3 × 24 × 3,600 = 259,200 s (formerly 432 s). Check both sides of touchdown.
-run(w,259200-1);ok(w.cores===1&&w.order&&Math.abs(w.order.left-1)<1e-6,'cargo is still in transit just under three days out')
-run(w,1);ok(w.cores===3&&!w.order,'second flight delivers cores at exactly three days')
+ok(order(w,'small',{core:2})===''&&order(w,'large',{feed:100})==='busy','budget and supply lane reservations')
+run(w,PLANT.flight-1);ok(w.cores===1&&w.order&&Math.abs(w.order.left-1)<1e-6,'cargo is still in transit one second before touchdown')
+run(w,1);ok(w.cores===1&&!w.order&&w.landers[0].items.core===2,'touchdown on the first tick after the orbital flight time leaves cores aboard')
+until(w,()=>w.cores===3,180)
+ok(w.landers[0].items.core===0,'a collector returns both cores after the tutorial')
 stock(w,4*30+22+specs.mine.print+specs.driver.print)
 let c1=build(w,0,2),c2=build(w,c1,0),c3=build(w,c2,0)
 let c4=build(w,c3,0,.5)
@@ -263,6 +264,143 @@ function resume(w,t){
  const copy=JSON.parse(JSON.stringify(w))
  run(w,t);run(copy,t)
  assert.deepEqual(copy,w)
+}
+{
+ const w=init()
+ assert.equal(order(w,'small',{core:1}),'lock')
+ assert.deepEqual(Object.values(freight).map(f=>f.mass),[1,60,180,12,9])
+ w.free=true;w.credits=125
+ assert.equal(rates(w).income,.24)
+ const before=structuredClone(w)
+ for(const [tier,items,error] of [
+  ['small',{},'empty'],['small',{film:0},'empty'],['small',{feed:-1},'invalid'],
+  ['small',{rover:.5},'invalid'],['small',{core:NaN},'invalid'],['small',{feed:Infinity},'invalid'],
+  ['small',{other:2},'invalid'],['toString',{core:1},'invalid'],['small',{feed:'1'},'invalid'],
+  ['small',{mirror:16},'volume'],['small',{rover:1,mirror:3,feed:1},'volume'],['large',{feed:1},'fund']
+ ])assert.equal(order(w,tier,items),error)
+ assert.deepEqual(w,before)
+ assert.equal(shippingQuote(w,'small',{core:2}).goods,70)
+ assert.equal(shippingQuote(w,'small',{feed:100}).goods,45)
+ ok(shippingQuote(w,'small',{core:2}).remaining>0&&flights.large.cost>125,
+    'first bonus covers a small launch and two cores, large vehicle needs savings')
+ w.credits=5000
+ assert.equal(shippingQuote(w,'small',{rover:1,mirror:3}).volume,1.5)
+ assert.equal(shippingQuote(w,'small',{rover:1,mirror:3}).err,'')
+ for(const [tier,kg,usd] of [['small',289,34.5e6],['medium',688,62.5e6],['large',1537,122e6]]){
+  const vehicle=flights[tier]
+  assert.equal(vehicle.cost,usd/700000)
+  assert.ok(vehicle.cargo>kg&&vehicle.cargo<kg+1)
+  assert.equal(order(w,tier,{feed:kg+1}),'mass')
+  const q=shippingQuote(w,tier,{feed:kg})
+  assert.equal(q.err,'')
+  const a=structuredClone(w)
+  a.credits=q.total-1e-8
+  assert.equal(order(a,tier,{feed:kg}),'fund')
+  a.credits=q.total
+  assert.equal(order(a,tier,{feed:kg}),'')
+  assert.equal(a.credits,0)
+  assert.equal(a.order.left,PLANT.flight)
+ }
+ ok(!w.order&&w.credits===5000,'mass, independent volume limit, invalid quantities and exact credit boundary for all classes')
+ const occupied=init()
+ occupied.free=true;occupied.credits=5000
+ frame(occupied,-2,-6)
+ assert.equal(order(occupied,'small',{feed:100}),'')
+ const {x,y}=occupied.order
+ assert.ok(Math.hypot(Math.abs(x+2)-.5,Math.abs(y+6)-.5)>.6+Math.sqrt(99))
+ const full=init()
+ full.free=true;full.credits=5000
+ for(let y=-13;y>=-26;y-=3)for(let x=-10;x<=11;x+=3)full.landers.push({x,y,items:{},tier:'small'})
+ assert.equal(order(full,'small',{core:1}),'site')
+ ok(!full.order&&full.credits===5000,'site selection protects new cells and never charges for an occupied landing field')
+}
+{
+ const w=init(),r=w.rovers[0],items={feed:275,core:2,film:2,mirror:1}
+ w.free=true;w.credits=500
+ const q=shippingQuote(w,'medium',items)
+ assert.equal(q.mass,428)
+ assert.equal(q.goods,275*.45+70+50+35)
+ assert.equal(order(w,'medium',items),'')
+ items.feed=0
+ assert.equal(w.credits,500-62.5e6/700000-q.goods)
+ assert.equal(w.order.items.feed,275)
+ const paid=w.credits
+ assert.equal(order(w,'small',{core:1}),'busy')
+ assert.equal(w.credits,paid)
+ run(w,123.4)
+ resume(w,PLANT.flight-123.4-DT)
+ assert.equal(w.order.left,DT)
+ assert.equal(w.landers.length,0)
+ configure(w,'rover0',1,'off')
+ step(w)
+ const l=w.landers[0]
+ assert.ok(l.y< -13&&l.items.feed===275&&w.events.includes('arrival'))
+ assert.equal(w.order,null)
+ assert.equal(order(w,'small',{core:1}),'')
+ assert.ok(Math.hypot(l.x-w.order.x,l.y-w.order.y)>4)
+ resume(w,60)
+ assert.ok(w.cores===1&&!w.feed&&!r.load&&l.items.core===2)
+ configure(w,'rover0',1,'all')
+ until(w,()=>r.loading?.p>.3)
+ assert.equal(l.items.core,2)
+ assert.equal(w.cores,1)
+ resume(w,1)
+ const batch=freightBatch(l.items)
+ assert.ok(batch.mass<=200&&batch.volume<=.25)
+ until(w,()=>r.freight)
+ assert.deepEqual(r.freight,batch.items)
+ assert.equal(r.load,batch.mass)
+ assert.ok(!deposit(w,0)&&!target(w,0,'rock')&&w.cores===1&&l.items.core===0&&!w.feed)
+ assert.equal(grade(w,0,{x:3,y:-4,width:1,height:1,z:0}),'busy')
+ resume(w,1)
+ until(w,()=>w.cores===3)
+ assert.equal(w.feed,batch.items.feed)
+ assert.deepEqual(w.cargo,START_CARGO)
+ resume(w,130)
+ assert.deepEqual(w.cargo,{film:5,mirror:2})
+ assert.ok(!r.load&&!r.freight&&w.feed===275&&!w.raw&&!w.fresh&&!w.delivered)
+ assert.ok(!Object.values(l.items).some(Boolean)&&w.landers.length===1&&w.order.left>0)
+ ok(true,'mixed cargo stays on the lander, then in powered bins until docked, across save, flight, hoist and several trips')
+}
+{
+ const w=init()
+ w.free=true;w.credits=1000;w.assembly=true
+ assert.equal(order(w,'medium',{rover:2,core:1}),'')
+ const slots=roverSlots(w)
+ assert.equal(slots,5)
+ w.order.left=1
+ run(w,1)
+ assert.equal(w.rovers.length,1)
+ assert.equal(w.landers[0].items.rover,2)
+ assert.equal(roverSlots(w),slots)
+ step(w)
+ const r=w.rovers[1],l=w.landers[0]
+ assert.ok(r.ramp&&r.y>l.y&&r.y<l.y+.01&&!r.hold)
+ resume(w,2)
+ assert.ok(r.wheel>0&&r.y>l.y+.5&&w.rovers.length===2)
+ until(w,()=>w.rovers.length===3)
+ assert.ok(!r.ramp&&w.rovers[2].ramp&&roverSlots(w)===slots&&!l.items.rover)
+ until(w,()=>w.cores===2)
+ ok(w.landers[0]===l&&!w.made&&!w.score,'new collectors reserve slots through staging and drive down the ramp in sequence')
+}
+{
+ const w=init()
+ delete w.landers
+ w.free=true;w.credits=12;w.order={type:'core',left:2}
+ restorePower(w)
+ assert.deepEqual(w.order.items,{core:2})
+ assert.equal(w.credits,12)
+ run(w,2)
+ assert.ok(!w.order&&w.landers.length===1&&w.cores===1)
+ until(w,()=>w.cores===3)
+ ok(true,'v11 legacy lot keeps its original payment and remaining flight, then travels by rover')
+ const far=init()
+ far.free=true;far.credits=125
+ assert.equal(order(far,'small',{core:1}),'')
+ far.order.y=-32;far.order.left=3
+ assert.ok(-far.order.y-2.9>supplyReach(1))
+ run(far,3)
+ ok(!far.dust.ship&&!far.dust.garage&&!far.cells[0].dust,'supply plume outside ballistic reach leaves no optical depth')
 }
 {
  const w=init();w.feed=500
@@ -433,7 +571,10 @@ function coating(kind,owner,points,options){
  ok(coating('leg',w,strut,leg)[0]>initial[0]&&machine.dust[0]>machine.dust[4]&&
     coating('garage',w,[[-1.64,-2.9,.05]])[0]>0&&coating('hopper',w,[[-2.7,-1.54,1.23]])[0]>0,
     'work near the dock coats the local frame, leg, garage and grate')
- w.order={left:2,type:'core'}
+ w.free=true;w.credits=125
+ assert.equal(order(w,'small',{core:2}),'')
+ w.order.left=2
+ configure(w,'rover0',1,'off')
  resume(w,3)
  const [low,high]=coating('plant',machine,[[0,0,0],[0,0,.74]])
  ok(low>high,'the supply landing reaches the base of nearby equipment')
@@ -466,7 +607,9 @@ function coating(kind,owner,points,options){
  build(w,0,0,1,'film')
  ok(Math.abs(rates(w,light).film-film/2)<1e-10,'packing and redeploying does not remove deposited dust')
  const tau=c.plantDust.slice()
- w.order={left:2,type:'film'}
+ w.free=true;w.credits=125
+ assert.equal(order(w,'small',{film:1}),'')
+ w.order.left=2
  run(w,3)
  ok(c.plantDust.some((v,i)=>v>tau[i])&&rates(w,light).film<film/2,'supply plume deposits real optical depth on the extended sheet')
  const old=init()
@@ -504,8 +647,9 @@ function coating(kind,owner,points,options){
  w.free=true;w.credits=100
  for(const k of ['film','mirror']){
   const before=w.cargo[k]
-  assert.equal(order(w,k),'');run(w,PLANT.flight-1)
-  assert.equal(w.cargo[k],before);run(w,1);assert.equal(w.cargo[k],before+1)
+  assert.equal(order(w,'small',{[k]:1}),'');run(w,PLANT.flight-1)
+  assert.equal(w.cargo[k],before);run(w,1);assert.equal(w.cargo[k],before)
+  until(w,()=>w.cargo[k]===before+1,120)
  }
  ok(true,'mirror recovery and additional Earth rolls and drive kits take the supply route')
 }

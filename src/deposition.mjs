@@ -1,11 +1,14 @@
 // Optical dust depth is accumulated by the fixed-step simulation. No camera,
 // frame clock or random seed enters the exposure of an object.
-import {MOON,SOIL,clamp} from './physics.mjs'
+import {MOON,SOIL,clamp,supplyHeight,SUPPLY} from './physics.mjs'
 import {ground} from './terrain.mjs'
 import {filmOffset} from './solar.mjs'
 
 export const DESCENT_JETS=[[-6.2,-1.03],[-6.2,1.03],[-.85,-1.03],[-.85,1.03]]
-export const supplySite=[-5.7,4.65]
+export const supplyRing=scale=>.6*scale
+// Outer root of H(d)=0 at the original surface, measured from the nozzle.
+const speed=9,slope=.25
+export const supplyReach=scale=>supplyRing(scale)+speed**2/MOON.g*(slope+Math.sqrt(slope**2+.1*MOON.g/speed**2))
 
 // Integral of the four engines' common emission ramp in the landing film.
 // The simulator starts after touchdown, even when the film is skipped.
@@ -36,10 +39,10 @@ function jet(d,z,v,slope){
  const top=.05+slope*d-g*d*d/(2*v*v)
  return top>0?clamp(1-z/top)/(1+d*d):0
 }
-function spray(w,body,x,y,z,dose,v,plume=false){
+function spray(w,body,x,y,z,dose,v,scale=0){
  if(!(dose>0))return
  const source=body.local(x,y,z),rise=v*v/(2*g)
- const range=plume?2*.25*v*v/g+.6:2*rise
+ const range=scale?supplyReach(scale):2*rise
  function expose(owner,key,b,X=0,Y=0,Z=0){
   // Reject distant objects before testing each corner in world coordinates.
   const dx=Math.max(0,Math.abs(source.x-X-b[0]-b[3]/2)-b[3]/2)
@@ -48,7 +51,7 @@ function spray(w,body,x,y,z,dose,v,plume=false){
   for(let i=0;i<8;i++){
    const p=body.point(X+b[0]+(i&1?b[3]:0),Y+b[1]+(i&2?b[4]:0),Z+b[2]+(i&4?b[5]:0))
    const d=Math.hypot(p.x-x,p.y-y),h=p.z-z
-   const fraction=plume?jet(Math.max(0,d-.6),h,v,.25):clamp((envelope(v,d)-h)/rise)/(1+d*d+h*h)
+   const fraction=scale?jet(Math.max(0,d-supplyRing(scale)),h,v,slope):clamp((envelope(v,d)-h)/rise)/(1+d*d+h*h)
    if(fraction>0)(owner[key]??=Array(8).fill(0))[i]+=dose*fraction
   }
  }
@@ -93,8 +96,8 @@ export function intakeDust(w,body,r){
  spray(w,body,p.x,p.y,p.z,perKg*r.load/2,Math.hypot(speed,vz-g*flight))
 }
 export function supplyDust(w,body,left,dt){
- const [x,y]=supplySite,z=ground(x,y,w),height=z+.52*left**2
- if(left>0&&height<4)spray(w,body,x,y,z,Math.min(dt,left)*(1-height/4),9,true)
+ const {x,y,tier}=w.order,height=supplyHeight(left)
+ if(left>0&&height<4)spray(w,body,x,y,ground(x,y,w),Math.min(dt,left)*(1-height/4),speed,SUPPLY[tier].scale)
 }
 
 // Interpolate the same attached receivers after a slide, a drop or a reload.

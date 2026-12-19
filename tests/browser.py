@@ -95,11 +95,38 @@ with sync_playwright() as sw:
     click('close')
     click('ops')
     assert '3日' in page.locator('#modal').inner_text()
-    click('order:core')
+    click('supply')
+    assert page.locator('#tiers button').count() == 3
+    assert button('order').is_disabled()
+    click('tier:large')
+    feed = page.locator('#manifest [name="feed"]')
+    for invalid in ('-1', '0.5', '999999'):
+        feed.fill(invalid)
+        assert button('order').is_disabled(), invalid
+    feed.fill('1')
+    click('tier:small')
+    click('plus:core')
+    click('minus:core')
+    click('plus:core')
+    click('plus:core')
+    assert feed.input_value() == '1'
+    assert '残予算' in page.locator('#shipping').inner_text()
+    click('order')
+    wait_state("w.order?.tier==='small'&&w.order.items.core===2&&w.order.items.feed===1")
+    click('ops')
+    click('supply')
+    assert '着陸まで' in page.locator('#modal').inner_text()
+    assert button('order').count() == 0
+    click('lander:0')
+    assert '小型着陸機' in page.locator('#objective').inner_text()
     click('speed:10000')
     # The new collector mines at 30 Hz until blocked by the changing terrain.
-    wait_state('w.free&&w.cores===3', timeout=240000)
+    wait_state('w.free&&!w.order&&w.landers.length===1&&w.cores===1', timeout=240000)
     at_speed(1)
+    click('m:base')
+    # The arrival stops acceleration. Inventory changes only on return to base.
+    click('speed:100')
+    wait_state('w.free&&w.cores===3')
     wait_state('w.sun.el>0.21&&w.temp>250&&w.store>19')
     click('pause')
     page.reload()
@@ -136,6 +163,10 @@ with sync_playwright() as sw:
             if tab == 'schedule':
                 click(tab)
             assert page.locator('#modal .modal').evaluate('(e) => e.scrollWidth <= e.clientWidth+1'), (tab,x,y)
+        click('close')
+        click('ops')
+        click('supply')
+        assert page.locator('#modal .modal').evaluate('(e) => e.scrollWidth <= e.clientWidth+1'), ('supply',x,y)
         click('close')
     page.set_viewport_size({'width': 1140, 'height': 665})
     click('settings')

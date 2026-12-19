@@ -8,12 +8,12 @@ import {ShaderPass} from 'three/examples/jsm/postprocessing/ShaderPass.js'
 import {OutputPass} from 'three/examples/jsm/postprocessing/OutputPass.js'
 import {geometry,box as B,cyl as C,mix} from './mesh.mjs'
 import * as H from './hardware.mjs'
-import {ground,terrainDelta,terrainNodes,clamp,cell,G,track,HOME,BAY,ROVER,PLANT} from './sim.mjs'
+import {ground,terrainDelta,terrainNodes,clamp,cell,G,track,HOME,BAY,ROVER,PLANT,freightBatch} from './sim.mjs'
 import {SCALE,pressureNodes} from './terrain.mjs'
 import {pack,scoopAt,boomAt} from './assemblies.mjs'
 import {surfaces} from './surface.mjs'
-import {stain,DESCENT_JETS,trailingAxle,onGarageFloor} from './deposition.mjs'
-import {EARTH_DIR,SUN_RADIUS,SOIL,MOON,RAIL,terminal} from './physics.mjs'
+import {stain,DESCENT_JETS,trailingAxle,onGarageFloor,supplyRing} from './deposition.mjs'
+import {EARTH_DIR,SUN_RADIUS,SOIL,MOON,RAIL,terminal,SUPPLY,supplyHeight} from './physics.mjs'
 import {flightView,approachCamera} from './flight-view.mjs'
 import {distantEarth} from './planets.mjs'
 import {jets} from './launcher.mjs'
@@ -96,7 +96,9 @@ function landscape(s,rnd){
  g.setAttribute('disturbed',disturbed)
  for(let i=0;i<p.count;i++){
   let x=coord(i%N-mid),y=coord(mid-Math.floor(i/N))
-  let d=Math.hypot(x,y),h=ground(x,y)+clamp((d-17)/30)*(.8+Math.cos(.19*x)*Math.sin(y*.21)*1.1+Math.sin(.09*x-.13*y)*1.5+rnd()*.06)
+  // The south approach and its ramps use the same ground as the wheels.
+  // Start the decorative hills beyond the surveyed landing strip.
+  let d=Math.hypot(x,Math.max(y,0,-26-y)),h=ground(x,y)+clamp((d-17)/30)*(.8+Math.cos(.19*x)*Math.sin(y*.21)*1.1+Math.sin(.09*x-.13*y)*1.5+rnd()*.06)
   base[i]=h;p.setXYZ(i,x,y,base[i]);g.attributes.uv.setXY(i,x/140+.5,y/140+.5)
  }
  g.computeVertexNormals()
@@ -398,7 +400,82 @@ export function view(canvas){
  boundary.setAttribute('position',edgePoints)
  const gradeOutline=add(scene,new T.LineLoop(boundary,new T.LineBasicMaterial({color:0x67f6fc})))
  gradeOutline.frustumCulled=false
- const shiplet=add(scene,assembly('supply')),smallPlume=fire(shiplet,0,0,.14)
+ // Keep one rig per landing site. The original painted supply pods sit
+ // outboard of the pallet, leaving the northbound egress lane unobstructed.
+ const landers=[]
+ // Extend the legs farther on the low side of a sloping site. Leave
+ // clearance below both pod nozzles and under the aft tank supports.
+ function shipLevel({x,y},k,road){
+  let z=road(x,y)
+  for(const s of [-1,1])
+   z=Math.max(z,road(x+s*1.02*k,y+.25*k)-.04*k,road(x+s*.946*k,y-.807*k)-.15*k)
+  return z
+ }
+ function supplyRig(){
+  const o=group3(scene),pods=[],jacks=[]
+  mesh(o,component('shipletDeck'))
+  for(const side of [-1,1]){
+   const pod=add(o,assembly('supply'),side*1.02,.25,0)
+   pod.scale.setScalar(.59)
+   pods.push(pod)
+   jacks.push(mesh(o,component('shipletJack'),side*.946,-.807,.41))
+  }
+  const ramp=mesh(o,component('shipletRamp'),0,.75,.6)
+  const jib=mesh(o,component('cargoJib'),0,-1.29,2.68)
+  const line=mesh(o,component('cargoLine'))
+  return {o,pods,jacks,ramp,jib,line,plume:fire(o,0,0,.14),cases:[]}
+ }
+ // A packed rover and a case stay the same size in all three vehicles.
+ const caseScale=(box,k=1)=>box.scale.set(1.3/k,1.3/k,2.03/k)
+ function showManifest(rig,ship,k,w,index){
+  const {o,jib,line,cases}=rig,waiting=ship.items.rover>0
+  const rolling=w.rovers.some(r=>r.ramp?.index===index)
+  if(waiting&&!rig.stowed)rig.stowed=add(o,assembly('rover'))
+  if(rig.stowed){
+   rig.stowed.visible=waiting&&!rolling
+   rig.stowed.rotation.z=pi/2
+   rig.stowed.scale.setScalar(1/k)
+   loc(rig.stowed,0,0,.6-.02/k)
+  }
+  // One case represents one actual trip. Draw the exposed stacks on
+  // the lift, keeping the central lane free until the last rover leaves.
+  const cols=Math.floor(1.3*k/.63),rows=waiting||rolling?1:Math.floor(1.94*k/.63)
+  const layers=Math.floor(1.93*k/.62),room=cols*rows*layers,left={...ship.items}
+  let n=0
+  while(n<room){
+   const batch=freightBatch(left)
+   if(!batch.mass)break
+   for(const [key,num] of Object.entries(batch.items))left[key]-=num
+   n++
+  }
+  while(cases.length<n)cases.push(mesh(o,cargo))
+  for(const [i,box] of cases.entries()){
+   box.visible=i<n
+   if(!box.visible)continue
+   const layer=Math.floor(i/cols)%layers,row=Math.floor(i/(cols*layers))
+   loc(box,(i%cols-(cols-1)/2)*.63/k,-1.21+(.315+row*.63)/k,.6+layer*.62/k)
+   caseScale(box,k);box.rotation.set(0,0,0)
+  }
+  const i=w.rovers.findIndex(r=>r.loading?.index===index)
+  line.visible=n>0&&i>=0
+  jib.rotation.z=0;jib.scale.y=.66
+  if(!line.visible)return
+  // Raise the package clear, slew and extend to the actual stopped
+  // collector (including its attitude), then lower it onto the rim.
+  const box=cases[n-1],truck=fleet[i].o,p=w.rovers[i].loading.p
+  const bin=o.worldToLocal(truck.localToWorld(V(-.25,0,.7)))
+  const lift=smooth(p/.24),reach=smooth((p-.24)/.46),lower=smooth((p-.7)/.3)
+  const v=box.position
+  v.z+=(2.53-.62/k-v.z)*lift
+  v.x+=(bin.x-v.x)*reach;v.y+=(bin.y-v.y)*reach
+  v.z+=(bin.z-v.z)*lower
+  box.quaternion.slerp(truck.quaternion,lower)
+  jib.rotation.z=-Math.atan2(v.x,v.y-jib.position.y)
+  jib.scale.y=Math.hypot(v.x,v.y-jib.position.y)
+  loc(line,v.x,v.y,jib.position.z)
+  line.rotation.z=box.rotation.z
+  line.scale.z=jib.position.z-v.z-.54/k
+ }
  let streak=add(scene,new T.Mesh(new T.CylinderGeometry(.03,.03,1,6),new T.MeshBasicMaterial({color:new T.Color(6,7,9),transparent:true,blending:T.AdditiveBlending,depthWrite:false})))
  add(streak,halo(0x8cddff,2.4,4))
  let beltBoxes=[],pulse=add(base,halo(0xffc25c,1,2))
@@ -672,13 +749,15 @@ export function view(canvas){
   while(fleet.length<w.rovers.length){
    const o=add(scene,assembly('rover')),{wheels,tool}=o.parts
    let heap=add(o,new T.Mesh(heapGeom,soil),-.25,0,.6);heap.castShadow=heap.receiveShadow=true
+   const crate=mesh(o,cargo,-.25,0,.7)
+   caseScale(crate)
    add(o,halo(0xdff3ff,.5,.8),.613,-.23,.42)
    let beam=null
    if(!fleet.length){beam=add(o,new T.SpotLight(0xeaf4ff,0,12,.6,.7,2),.6,0,.48);add(o,beam.target,3.2,0,-.1)}
-   fleet.push({o,wheels,heap,tool,beam})
+   fleet.push({o,wheels,heap,crate,tool,beam})
   }
   fleet.forEach((f,i)=>{
-   const {o,wheels,heap,tool,beam}=f
+   const {o,wheels,heap,crate,tool,beam}=f
    const r=w.rovers[i];o.visible=!!r
    if(!r)return
    stain(o.parts.body.geometry,'rover',r)
@@ -690,11 +769,16 @@ export function view(canvas){
    // Fit one plane to all six contact patches, including the depression left
    // by the scoop. Preserve the axle coordinates in rover space.
    const hx=Math.cos(a),hy=Math.sin(a)
+   const ship=r.ramp&&w.landers[r.ramp.index]
+   const scale=ship&&SUPPLY[ship.tier].scale
+   const deck=ship&&shipLevel(ship,scale,road)+.6*scale
+   const toe=ship&&road(ship.x,ship.y+2.75*scale)
    let z=0,pitch=0,roll=0
    for(const wheel of wheels){
     const {x:u,y:v}=wheel.position,X=x+hx*u-hy*v,Y=y+hy*u+hx*v
     const lane=Math.abs(X-BAY.x)<.615&&Y>-3.15
-    const h=lane?Math.max(road(X,Y),-.002-.14*smooth((-Y-2.87)/.28)):road(X,Y)
+    const h=ship&&Y<=ship.y+2.75*scale?deck+(toe-deck)*clamp(((Y-ship.y)/scale-.75)/2):
+     lane?Math.max(road(X,Y),-.002-.14*smooth((-Y-2.87)/.28)):road(X,Y)
     z+=h;pitch+=u*h;roll+=v*h
     wheel.rotation.z=-r.wheel+(1-rollOut)*1.55/.16
    }
@@ -705,8 +789,9 @@ export function view(canvas){
     f.unload={start:clock-1+r.grip,source:o.localToWorld(V(.023,-.19,.76)),load:f.load}
     transfers.push(f.unload)
    }
-   f.load=r.load
-   const mass=r.load||(f.unload?f.unload.load*clamp(1+f.unload.start-clock):0)
+   crate.visible=!!r.freight
+   f.load=crate.visible?0:r.load
+   const mass=f.load||(f.unload?f.unload.load*clamp(1+f.unload.start-clock):0)
    heap.visible=mass>0
    if(heap.visible){
     const k=mass/ROVER.cap
@@ -727,7 +812,7 @@ export function view(canvas){
     }
     articulate(tool,()=>scoopAt(b))
    }
-   if(!land)return
+   if(!land||ship)return
    // Slipping wheels throw soil backwards at up to rim speed.
    const spin=Math.abs(r.slip*r.w)
    for(let n=Math.min(12,Math.floor(spin*900*step+rnd()));n>0;n--){
@@ -755,22 +840,39 @@ export function view(canvas){
    loc(stakes.get(a.id),a.x+.95,a.y+.2,road(a.x+.95,a.y+.2)-.02)
    loc(picks.get(a.id),a.x,a.y,road(a.x,a.y)+.25)
   }
-  // Cargo lander: constant 1.04 m/s² net deceleration to touchdown.
-  // Keep the return flight clear of the deployed fairings.
-  if(!land)draw.arrival=undefined
-  if(w.order&&w.order.left<=7)draw.arrival=w.t+w.order.left
-  const left=w.order?.left??Math.min(0,(draw.arrival??-20)-clock)
-  shiplet.visible=left<=7&&left>=-9&&land
-  if(shiplet.visible){
-   const [x,y]=H.supplySite,h=Math.max(0,left,-left-2),z=road(x,y)+h*h*.52
-   loc(shiplet,x,y,z)
-   shiplet.deploy(h)
-   smallPlume.visible=h>0;smallPlume.scale.y=Math.min(1.4,h*h*.52+.15)
-   if(h>0&&z<4)for(let n=Math.floor(40*step*30*(1-z/4)+rnd());n>0;n--){
-    const q=rnd()*pi*2,sp=2+rnd()*7
-    throwDust(x+Math.cos(q)*.6,y+Math.sin(q)*.6,road(x,y)+.05,Math.cos(q)*sp,Math.sin(q)*sp,sp*(.05+rnd()*.2))
+  // Touchdown changes the manifest's owner. It leaves the rig on site
+  // even when acceleration skips the entire visible part of the descent.
+  const sites=land?[...w.landers]:[]
+  if(land&&w.order?.left<=7)sites.push(w.order)
+  while(landers.length<sites.length)landers.push(supplyRig())
+  landers.forEach((rig,i)=>{
+   const {o,pods,jacks,plume,ramp}=rig,ship=sites[i]
+   o.visible=!!ship
+   if(!ship)return
+   const {x,y,tier,left=0}=ship,k=SUPPLY[tier].scale,z=shipLevel(ship,k,road),h=supplyHeight(left)
+   loc(o,x,y,z+h);o.scale.setScalar(k)
+   const drop=.6+(z-road(x,y+2.75*k))/k
+   ramp.rotation.x=pi/2-(pi/2+Math.atan2(drop,2))*smooth(1-left/2.5)
+   ramp.scale.y=Math.hypot(2,drop)/2
+   for(const jack of jacks){
+    const p=jack.position
+    jack.scale.z=(p.z+(z-road(x+k*p.x,y+k*p.y))/k)*(.2+.8*smooth(1-left/2.5))
    }
-  }
+   for(const pod of pods){
+    pod.deploy(left)
+    if(rig.ship===ship&&rig.rev===w.terrain.rev)continue
+    const X=x+pod.position.x*k,Y=y+pod.position.y*k,d=k*pod.scale.x
+    for(const [index,leg] of pod.parts.legs.entries())
+     articulate(leg,()=>H.shipletLeg(index,(a,b)=>(road(X+a*d,Y+b*d)-z)/d))
+   }
+   rig.ship=ship;rig.rev=w.terrain.rev
+   showManifest(rig,ship,k,w,i)
+   plume.visible=h>0;plume.scale.y=Math.min(1.4,h/k+.15)
+   if(h>0&&h<4)for(let n=Math.floor(40*step*30*(1-h/4)+rnd());n>0;n--){
+    const q=rnd()*pi*2,sp=2+rnd()*7,d=supplyRing(k)
+    throwDust(x+Math.cos(q)*d,y+Math.sin(q)*d,road(x,y)+.05,Math.cos(q)*sp,Math.sin(q)*sp,sp*(.05+rnd()*.2))
+   }
+  })
   // A canister leaving at 2.4 km/s is gone within a frame or two. Only the flash is visible.
   let port=w.cells.find(c=>c.k==='driver'),age=w.t-w.last
   streak.visible=!!port&&!!w.last&&age<.22
@@ -827,7 +929,17 @@ export function view(canvas){
   let goal=base.localToWorld(V(-3.44,-1.42,2.48))
   if(build)goal=base.localToWorld(V(sel.x-.64,sel.y,sel.z-(aspect<.94?1.12:.04)))
   if(m==='drive')goal=V(r.x,r.y,.5+road(r.x,r.y))
+  const pad=m==='base'&&(w.landers[u.supply]||(u.supply===w.landers.length&&w.order))
+  if(pad){
+   const k=SUPPLY[pad.tier].scale
+   goal=V(pad.x,pad.y+.75*k,road(pad.x,pad.y)+1.36*k)
+  }
+  if(m==='base'&&w.rovers[u.truck])goal=fleet[u.truck].o.localToWorld(V(0,0,.67))
   if(__QA__&&u.focus)goal=V(...u.focus)
+  if(land&&(pad||m==='base'&&w.rovers[u.truck]||__QA__&&u.focus)){
+   sun.position.sub(sun.target.position).add(goal)
+   sun.target.position.copy(goal)
+  }
   if(!land){
    const approach=ramp(0,4.1),settle=ramp(4.2,9)
    goal=V(-2.95-.49*settle,-1.42*settle,1.09+height+1.39*settle)

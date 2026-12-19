@@ -1,9 +1,7 @@
 import {box as B,cyl as C,group,tilt,rod as R,along,lathe,add,mul,mix} from './mesh.mjs'
-import {ground,FOOT,LEGS} from './sim.mjs'
+import {FOOT,LEGS} from './sim.mjs'
 import {RAIL} from './physics.mjs'
 import {RADIUS,LINER,HINGE,PANELS,facets,NOSE_BASE,NOSE_LENGTH,noseRadius} from './hatch.mjs'
-import {supplySite} from './deposition.mjs'
-export {supplySite}
 const W='e4e7e9',P='a3acb8',S='586574',D='242d38',K='111922',A='ffa128',O='de511b',Y='ffd779',U='74faff',F='377c94',G='4de3af',Z='b77943'
 const both=[-1,1],pi=Math.PI
 const X=(x,y,z,r,d,c,n=40)=>R([x-d/2,y,z],[x+d/2,y,z],r,c,n)
@@ -131,23 +129,79 @@ export function shiplet(){
   B(0,.473,.75,.075,.016,.045,U)
  })
 }
-export function shipletLeg(i=0){
+export function shipletLeg(i=0,surface=()=>0){
  // Each rigid leg is fitted to its own touchdown height. Its local +Z axis
  // points along the folded strut before the hinge turns 2.41 radians.
- const a=i*pi/2,angle=2.41,[x,y]=supplySite
+ const a=i*pi/2,angle=2.41
  let length=.63
  for(let k=0;k<4;k++){
   const r=.56+length*Math.sin(angle)
-  const dz=ground(x-r*Math.sin(a),y+r*Math.cos(a))-ground(x,y)
+  const dz=surface(-r*Math.sin(a),r*Math.cos(a))
   length=(dz+.082-.55)/Math.cos(angle)
  }
- for(let k of both)R([.102*k,0,0],[0,0,.354],.022,P,8)
+ const stroke=Math.min(1,length/.46)
+ for(let k of both)R([.102*k,0,0],[0,0,.354*stroke],.022,P,8)
  C(0,0,length*.5,.031,length,S,8)
- C(0,0,.372,.046,.173,'edb84d',8)
+ C(0,0,.372*stroke,.046,.173*stroke,'edb84d',8)
  tilt([0,0,length],angle,()=>{
   C(0,0,-.019,.042,.071,P,8)
   lathe([[-.082,0],[-.082,.109],[-.069,.116],[-.036,.082],[-.036,0]],D,10)
  })
+}
+// The supply pods straddle a low roll-on deck. The boom above the rear
+// bulkhead slews on the pintle, leaving the central wheel tracks clear.
+export function shipletDeck(){
+ group([0,0,.14],0,()=>bell(.236,.26))
+ C(0,0,.407,.162,.096,'edb84d',12)
+ B(0,-.245,.494,1.39,1.99,.172,D,.049,.02)
+ B(0,-.245,.587,1.34,1.99,.026,S)
+ for(const s of both){
+  B(.46*s,-.24,.598,.222,1.97,.007,P)
+  B(.668*s,-.23,.61,.046,1.92,.071,O)
+  B(.81*s,.25,.453,.464,.344,.106,W,.031)
+  R([.64*s,-.37,.456],[.98*s,.17,.398],.045,P,8)
+  // Insulated tanks with metal hoops and a side service panel.
+  group([s*.946,-.807,1.044],0,()=>{
+   lathe([[-.694,0],[-.645,.161],[-.529,.248],[-.397,.284],[.401,.284],[.534,.248],[.646,.161],[.679,0]],'edb84d',16)
+   for(const z of [-.41,0,.41])C(0,0,z,.293,.045,S)
+   C(0,0,.67,.107,.06,P,12)
+   B(0,-.25,-.035,.287,.101,.45,'f3f1e8',.02)
+   B(0,-.306,.058,.243,.02,.064,O)
+   for(let k=0;k<5;k++)B(0,-.306,-.024-.036*k,.234,.02,.014,D)
+  })
+  for(let z of [.55,1.325])B(s*.79,-.81,z,.37,.098,.071,S)
+  R([.643*s,-1.247,.567],[.042*s,-1.285,1.784],.036,W,8)
+  X(s*.467,.75,.569,.04,.29,'edb84d',10)
+ }
+ B(0,-1.29,1.504,.225,.16,2.074,W,.025)
+ B(0,-1.379,1.537,.162,.021,1.889,D)
+ for(let j=0;j<4;j++)B(0,-1.398,1.878+.084*j,.17,.02,.038,O)
+ C(0,-1.29,2.561,.154,.109,S,12)
+}
+export function shipletRamp(){
+ B(0,1,-.054,1.22,2,.083,D,.032)
+ for(const s of both){
+  B(.47*s,1,-.029,.235,2,.038,P)
+  B(.612*s,1,-.014,.052,2,.087,O)
+  for(let j=0;j<18;j++)B(.467*s,(j+.5)/9,-.007,.238,.029,.014,S)
+  for(let j=0;j<4;j++)B(.612*s,.194+.527*j,.031,.04,.13,.01,Y)
+ }
+ for(let j=0;j<4;j++)for(const s of both)group([.118*s,.24+.49*j,0],s*.47,()=>B(0,0,0,.29,.056,.012,W))
+}
+export function shipletJack(){
+ C(0,0,-.245,.102,.49,D,10)
+ C(0,0,-.45,.107,.095,O,10)
+ C(0,0,-.68,.063,.48,P,10)
+ lathe([[-1,0],[-1,.182],[-.944,.182],[-.85,.081],[-.85,0]],S,12)
+}
+export function cargoJib(){
+ B(0,.5,0,.167,1,.135,O)
+ for(const s of both)B(.087*s,.5,0,.018,.983,.048,Y)
+ B(0,.954,0,.208,.092,.174,D)
+ B(0,.96,.089,.214,.081,.017,U)
+}
+export function cargoLine(){
+ for(const s of both)C(.086*s,0,-.5,.01,1,P,6)
 }
 export function ship(){
  propulsion()
