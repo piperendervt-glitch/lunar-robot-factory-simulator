@@ -1,6 +1,7 @@
 import {MANIFEST} from './power.mjs'
 import {levels,features,realism} from './realism.mjs'
-import {BUDGET,BASE,BAY_VOLUME,TANK,rockets,presets,items,firstQuote,outcomes,itemName,tierName} from './manifest.mjs'
+import {BASE,BAY_VOLUME,TANK,rockets,presets,items,firstQuote,outcomes,itemName,tierName} from './manifest.mjs'
+import {economy,launchCost} from './economy.mjs'
 
 const number=(n,places=0)=>Number.isFinite(n)?n.toLocaleString('en-US',{maximumFractionDigits:places}):'—'
 const cr=n=>number(n,2)+' Cr'
@@ -57,18 +58,53 @@ export function planner(element,ja,handlers){
   get('levels').innerHTML=`<b>${D('Realism','現実度')}</b><div class="buttons">`+
    Object.entries(levels).map(([k,label])=>button('level:'+k,D(...label),
     `aria-pressed="${settings.preset===k}" class="${settings.preset===k?'sel':''}"`)).join('')+
-   '</div><span>'+(custom?D('Custom','個別設定中'):labels[settings.preset])+'</span>'+
+   '</div><span>'+(custom?D('Custom','個別設定中'):labels[settings.preset])+'<small id="planEconomy"></small></span>'+
    button('details',D('Details','詳細設定')+(details?' ▴':' ▾'),`aria-expanded="${details}" aria-controls="features"`)
+  const sliders=[
+   ['budget',D('Initial budget','初期資金'),D('Funds before launch','出発前に使える資金')],
+   ['income',D('Income','収入'),D('Contracts, services, oxygen and compute','契約・客機サービス・酸素・計算の売上')],
+   ['price',D('Prices','価格'),D('Lander, goods, launch fees and reuse discounts','船体・品目・打ち上げ費・再使用の値引き')]
+  ].map(([key,label,detail])=>
+   `<label for="mult-${key}"><b>${label}</b><output for="mult-${key}"></output>
+    <input type="range" id="mult-${key}" data-multiplier="${key}" aria-label="${label}"
+     min="0.1" max="3" step="0.05" value="${settings.multipliers[key]}">
+    <small>${detail}</small></label>`).join('')
   const panel=get('features')
   panel.hidden=!details
-  panel.innerHTML=Object.entries(features).map(([key,f])=>
+  panel.innerHTML='<div id="multipliers">'+sliders+'</div><div class="spread"><p>'+
+   D('1× uses the selected preset. Changing a multiplier marks your score as “Adjusted”.',
+    '1倍が選択中の現実度の既定値です。倍率を変えると得点に「調整あり」と記録します。')+'</p>'+
+   button('resetEconomy',D('Reset to 1×','倍率を戻す'))+'</div>'+
+   Object.entries(features).map(([key,f])=>
    `<label><input type="checkbox" data-feature="${key}" ${settings[key]?'checked':''}>
    <b>${D(...f.name)}</b><small>${D(...f.detail)}</small></label>`).join('')+
    '<p>'+D('Check to use the realistic setting. Unchecked items use Intro. The choice is saved at launch.','オンは現実の設定、オフは入門の設定です。出発時の選択を保存します。')+'</p>'
+  showEconomy()
+ }
+ function showEconomy(){
+  const e=economy(settings)
+  get('planEconomy').innerHTML=(e.adjusted?'<em>'+D('Adjusted','調整あり')+'</em>':'')+
+   '<span>'+D('Budget ','初期資金 ')+cr(e.budget)+'</span>'+
+   '<span>'+D('Collector contract ','回収車組立契約 ')+'+'+cr(e.contracts.robot)+'</span>'+
+   '<span>'+D('Small launch ','小型打ち上げ ')+cr(launchCost(rockets.small,e))+'</span>'
+  for(const input of get('multipliers').querySelectorAll('input')){
+   const value='×'+input.valueAsNumber.toFixed(2)
+   input.previousElementSibling.value=value
+   input.setAttribute('aria-valuetext',value)
+  }
+  for(const b of get('rockets').children){
+   const key=b.dataset.key.split(':')[1]
+   b.querySelector('strong').textContent=cr(launchCost(rockets[key],e))
+  }
+  get('basic').querySelector('strong').textContent=cr(e.prices.base)
+  for(const item of get('loadout').querySelectorAll('[data-price]')){
+   item.textContent=number(e.prices[item.dataset.price],6)
+   item.classList.toggle('precise',item.textContent.length>7)
+  }
  }
  function render(values){
   const choices=Object.entries(rockets).map(([key,f])=>button('rocket:'+key,
-   `${vehicle(key,f)}<b>${tierName(key,ja)}</b><small>${number(f.tli)} kg</small><strong>${cr(f.cost)}</strong>`,
+   `${vehicle(key,f)}<b>${tierName(key,ja)}</b><small>${number(f.tli)} kg</small><strong></strong>`,
    `title="${number(17.5+53*f.scale,1)} m · TLI ${number(f.tli,3)} kg"`)).join('')
   const basic=[
    ['Hull & legs','船体・脚',MANIFEST.hull],
@@ -81,7 +117,7 @@ export function planner(element,ja,handlers){
    const max=Number.isFinite(item.max)?`max="${item.max}"`:''
    return `<div class="planRow">
     <label for="first-${k}">${name}</label>
-    <span>${number(item.mass,2)}</span><span>${number(item.price,2)}</span>
+    <span>${number(item.mass,2)}</span><span data-price="${k}"></span>
     <div class="quantity">
      ${button('minus:'+k,'−',`aria-label="${name} −"`)}
      <input type="number" id="first-${k}" name="${k}" min="0" ${max} step="1" inputmode="numeric" required>
@@ -111,7 +147,7 @@ export function planner(element,ja,handlers){
      <small>${D('Trans-lunar injection limit & launch fee','月遷移軌道への投入上限と打ち上げ費用')}</small>
      <div id="rockets">${choices}</div>
      <div id="basic">
-      <h3>${D('Required lander','着陸船の基本構成')}<strong>${cr(BASE.price)}</strong></h3>
+      <h3>${D('Required lander','着陸船の基本構成')}<strong></strong></h3>
       ${basic}
       <div class="spread"><b>${D('Base mass','基本質量')}</b><b>${kg(BASE.mass)}</b></div>
      </div>
@@ -145,7 +181,7 @@ export function planner(element,ja,handlers){
  const values=()=>Object.fromEntries([...inputs()].map(i=>[i.name,i.valueAsNumber]))
  function update(){
   const quantities=values()
-  const q=firstQuote(tier,quantities),f=rockets[tier]
+  const q=firstQuote(tier,quantities,settings),f=rockets[tier],e=q.economy
   for(const b of get('presets').querySelectorAll('button')){
    const preset=presets[b.dataset.key.split(':')[1]]
    const selected=preset.tier===tier&&Object.keys(quantities).every(k=>quantities[k]===(preset.items[k]||0))
@@ -185,9 +221,9 @@ export function planner(element,ja,handlers){
   get('outcomes').innerHTML=outcomes(quantities,ja).map(o=>
    `<div><b class="${o.ok?'aqua':'caution'}">${o.ok?'✓':'△'} ${o.label}</b><span>${o.detail}</span></div>`).join('')
   get('planCost').innerHTML=[
-   reading(D('Initial budget','初期資金'),cr(BUDGET)),
-   reading(D('Launch fee','打ち上げ費用'),cr(f.cost)),
-   reading(D('Lander','基本構成'),cr(BASE.price)),
+   reading(D('Initial budget','初期資金'),cr(e.budget)),
+   reading(D('Launch fee','打ち上げ費用'),cr(launchCost(f,e))),
+   reading(D('Lander','基本構成'),cr(e.prices.base)),
    reading(D('Cargo','積み荷'),cr(q.goods)),
    reading(D('Total','合計'),cr(q.total)),
    reading(D('Carryover','月面への持ち越し'),cr(q.remaining))
@@ -207,21 +243,25 @@ export function planner(element,ja,handlers){
  }
  element.oninput=e=>{
   e.stopPropagation()
-  const k=e.target.dataset.feature
+  const {feature:k,multiplier}=e.target.dataset
   if(k){settings[k]=e.target.checked;options();get('features').querySelector('[data-feature="'+k+'"]').focus({preventScroll:true})}
-  else update()
+  else{
+   if(multiplier){settings.multipliers[multiplier]=e.target.valueAsNumber;showEconomy()}
+   update()
+  }
  }
  element.onclick=e=>{
   e.stopPropagation()
   const b=e.target.closest('button')
   if(!b)return
   const [cmd,k]=b.dataset.key.split(':')
-  if(cmd==='level'){settings=realism(k);options()}
+  if(cmd==='level'){settings=realism(k);options();update()}
+  else if(cmd==='resetEconomy'){settings.multipliers=realism(settings.preset).multipliers;options();update()}
   else if(cmd==='details'){details=!details;options()}
   else if(cmd==='equipment')get('first-science').scrollIntoView({block:'start'})
   else if(cmd==='launch'){
    const plan={tier,items:values(),realism:settings}
-   if(!firstQuote(tier,plan.items).errors.length)handlers.launch(plan)
+   if(!firstQuote(tier,plan.items,settings).errors.length)handlers.launch(plan)
   }else if(cmd==='lang'){
    ja=!ja;handlers.language(ja)
    render(values())

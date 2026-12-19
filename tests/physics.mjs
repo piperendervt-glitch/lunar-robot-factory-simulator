@@ -4,6 +4,8 @@ import * as P from '../src/physics.mjs'
 import {cratering,ejectaSample,fallout} from '../src/impact.mjs'
 import {PLANT} from '../src/power.mjs'
 import {origin,spareMass} from '../src/contracts.mjs'
+import {economy} from '../src/economy.mjs'
+const referenceEconomy=economy({preset:'standard'})
 import {PRELUDE,flightFrame} from '../src/opening.mjs'
 import {HATCH_AREA,hatchView,hatchBeam,noseDepth} from '../src/hatch.mjs'
 import {coverage,envelope,plumeSeconds,supplyReach} from '../src/deposition.mjs'
@@ -311,7 +313,7 @@ close(t,7.9,.2,'trapezoid travel time');close(v,0,1e-12,'stops at the goal')
  // 1 hour at two dollars per kWh divided by USD 700,000 per Cr.
  for(const [mbps,kw,usd] of [[0,0,0],[8,3.2,6.4],[10,4,8]]){
   close(sellablePower(4,mbps),kw,1e-12,'useful rack power over '+mbps+' Mbit/s')
-  close(computeRevenue(kw),usd/700000,1e-15,'paid rack hour over '+mbps+' Mbit/s')
+  close(computeRevenue(kw,referenceEconomy),usd/700000,1e-15,'paid rack hour over '+mbps+' Mbit/s')
  }
 }
 // k/b + kφ = 829722 Pa/m. p = 5827 and 9590 Pa for an empty and a
@@ -516,7 +518,7 @@ close(plumeSeconds(9)-plumeSeconds(3),.85,1e-12,'terminal plume exposure')
   [100,334.23729,1099.91974,707.34050,8.89780],
   [289,468.97400,1543.31601,1135.97417,9.23239]
  ]){
-  const q=reusePlan(payload,700000)
+  const q=reusePlan(payload,referenceEconomy)
   close(q.down,down,.00001,'descent fuel at '+payload+' kg payload')
   close(q.newTli,all,.00001,'all-Earth TLI mass')
   close(q.tugTli,tug,.00001,'tug TLI mass')
@@ -528,7 +530,7 @@ close(plumeSeconds(9)-plumeSeconds(3),.85,1e-12,'terminal plume exposure')
  for(const [hours,heat,night,gb,days,earned] of [
   [24,0,false,21.6,1,2.26],[12,.5,true,10.8,.5,1.13],[6,0,true,0,0,.18]
  ]){
-  const q=serviceMeter(hours*3600,1,heat,2,night)
+  const q=serviceMeter(hours*3600,1,heat,2,night,referenceEconomy.service)
   for(const [key,value] of Object.entries({kwh:hours,heat:hours*heat,gb,days,earned}))
    close(q[key],value,1e-10,'service meter '+key+' over '+hours+' h')
  }

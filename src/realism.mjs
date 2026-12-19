@@ -1,6 +1,7 @@
 // A preset is a set of defaults. Saves carry every effective flag so that
 // extending the table never changes a player's existing choices.
 import {E_SIEVE,E_ASSEMBLE,clamp} from './physics.mjs'
+import {multipliers} from './economy.mjs'
 
 export const levels={intro:['Intro','入門'],standard:['Standard','標準'],realistic:['Realistic','現実']}
 export const features={
@@ -22,7 +23,7 @@ export const features={
 }
 export function realism(preset='intro',overrides={}){
  if(!Object.hasOwn(levels,preset))preset='intro'
- const flags={preset}
+ const flags={preset,multipliers:multipliers(overrides?.multipliers)}
  for(const [id,f] of Object.entries(features))flags[id]=typeof overrides?.[id]==='boolean'?
   overrides[id]:preset==='realistic'||preset==='standard'&&f.standard
  return flags

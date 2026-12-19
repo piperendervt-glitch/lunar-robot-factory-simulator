@@ -2,8 +2,8 @@ import {PLANT,MANIFEST,specs,frameMass} from './power.mjs'
 
 // Stock transferred from the Earth-made workshop set. Reels have their own inventory.
 export const spareMass=k=>!k||specs[k].imported?0:specs[k].mass-specs[k].print-specs[k].core*MANIFEST.core
-export const newAccounts=(cargo,landed)=>({
- imported:landed-60*(cargo.methane||0),freight:0,paid:{},online:0,night:null
+export const newAccounts=(cargo,landed,adjusted)=>({
+ imported:landed-60*(cargo.methane||0),freight:0,adjusted,paid:{},online:0,night:null
 })
 
 // Imported construction stock stays in the denominator even if lost.
@@ -16,24 +16,24 @@ export function origin(w){
  }
  for(const r of w.rovers)local+=r.local||0
  const earth=w.accounts.imported
- return {local,earth,share:local/(earth+local)}
+ return {local,earth,adjusted:w.accounts.adjusted,share:local/(earth+local)}
 }
 
 export const sifted=w=>Math.max(0,w.delivered-w.raw)
 export const contracts=[
- {id:'sieve',cr:35,label:['Sieve 200 kg of lunar soil','採掘した土を 200 kg ふるい分ける'],
+ {id:'sieve',label:['Sieve 200 kg of lunar soil','採掘した土を 200 kg ふるい分ける'],
   done:w=>sifted(w)>=200-1e-6},
- {id:'frame',cr:45,label:['Join a frame made from lunar feed','月の焼結材だけでセルを作り結合する'],
+ {id:'frame',label:['Join a frame made from lunar feed','月の焼結材だけでセルを作り結合する'],
   done:w=>w.cells.some(c=>c.id&&c.cost>=frameMass(.3)&&!c.packedFeed)},
- {id:'robot',cr:125,label:['Assemble a collector with 60 kg of lunar parts','月で作った部品 60 kg で回収車を組み立てる'],
+ {id:'robot',label:['Assemble a collector with 60 kg of lunar parts','月で作った部品 60 kg で回収車を組み立てる'],
   done:w=>w.rovers.some(r=>r.local===PLANT.kit)},
- {id:'pad',cr:65,label:['Pave a landing pad','着陸場に焼結材を敷設する'],done:w=>w.port?.paved},
- {id:'oxygen',cr:60,label:['Extract 1 kg of oxygen','酸素を累計 1 kg 抽出する'],done:w=>w.oxygenMade>=1},
- {id:'night',cr:80,label:['Keep base and heaters powered from dusk to dawn','日没から日の出まで基本負荷と保温に全量給電する'],
+ {id:'pad',label:['Pave a landing pad','着陸場に焼結材を敷設する'],done:w=>w.port?.paved},
+ {id:'oxygen',label:['Extract 1 kg of oxygen','酸素を累計 1 kg 抽出する'],done:w=>w.oxygenMade>=1},
+ {id:'night',label:['Keep base and heaters powered from dusk to dawn','日没から日の出まで基本負荷と保温に全量給電する'],
   done:w=>w.accounts.night==='complete'},
- {id:'survey',cr:18,label:['Record an impact spectrum','分光カメラで衝突噴煙を観測する'],
+ {id:'survey',label:['Record an impact spectrum','分光カメラで衝突噴煙を観測する'],
   done:w=>w.impacts.some(h=>h.observation?.layers?.length)},
- {id:'parcel',cr:5,label:['Mount the client’s passive dosimeter','商用貨物の受動線量計を据え付ける'],
+ {id:'parcel',label:['Mount the client’s passive dosimeter','商用貨物の受動線量計を据え付ける'],
   done:w=>w.equipment.parcel}
 ]
 export const contractIncome=w=>Object.values(w.accounts.paid).reduce((n,p)=>n+p.cr,0)
@@ -52,8 +52,9 @@ export function account(w,s,tick,daylight){
  }
  if(tick!==s.end)return
  for(const c of contracts)if(!a.paid[c.id]&&c.done(w)){
-  a.paid[c.id]={cr:c.cr,t:w.t}
-  w.credits+=c.cr
+  const cr=w.economy.contracts[c.id]
+  a.paid[c.id]={cr,t:w.t}
+  w.credits+=cr
   a.latest=c.id
  }
 }

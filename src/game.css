@@ -337,8 +337,10 @@ input:invalid{border-color:#ff9278}
 #basic .spread:last-child{border-top:1px solid var(--line);margin-top:5px;padding:9px 0 0}
 #basic .spread b:last-child,#limits b,.planBill b{font:700 1em var(--mono);color:var(--w)}
 #loadout{flex:1;display:grid;grid-auto-rows:1fr}
-.planRow{display:grid;grid-template-columns:minmax(0,1fr) 13% 12% 105px;align-items:center;gap:8px;border-top:1px solid var(--rule);min-height:30px;color:var(--muted)}
+.planRow{display:grid;grid-template-columns:minmax(0,1fr) minmax(3em,12%) minmax(4.25em,12%) var(--quantity,96px);align-items:center;gap:8px;border-top:1px solid var(--rule);min-height:30px;color:var(--muted)}
 .planRow>span{text-align:right;font:1em var(--mono)}
+.planRow .precise{font-size:.875em}
+.planRow label{overflow-wrap:anywhere}
 .planRow.packed{color:var(--w)}
 .planRow.packed label{font-weight:700}
 .planRow:nth-child(6),.planRow:nth-child(12){border-color:var(--line)}
@@ -388,7 +390,7 @@ input:invalid{border-color:#ff9278}
 @media(max-width:1180px),(max-height:780px){
  #planner{--gap:10px;--gutter:14px;--pad:12px}
  #planBody{padding:12px 0}
- .planRow{gap:5px;grid-template-columns:minmax(0,1fr) 12% 11% 96px;min-height:28px}
+ .planRow{gap:5px;min-height:28px}
  .planUnits{min-height:20px}
  #rockets strong,#rockets small{font-size:11px}
  #basic .spread,#limits .spread{padding:3px 0}
@@ -418,7 +420,7 @@ input:invalid{border-color:#ff9278}
  #presets{grid-row:2;grid-column:1/-1;margin:0}
  #presets button{flex:1;min-width:0}
  #presets small,#planCost>div:nth-child(4){display:none}
- .planRow{min-height:40px;grid-template-columns:minmax(0,1fr) 12% 11% 106px}
+ .planRow{min-height:40px;--quantity:106px}
  .planUnits{min-height:23px}
  .quantity button,.quantity input[type=number]{min-height:34px}
  #outcomes>div{min-height:43px}
@@ -439,7 +441,7 @@ input:invalid{border-color:#ff9278}
  #rockets{gap:1px}
  #rockets strong,#rockets small{font-size:10px}
  .planHead h1{font-size:18px}
- .planRow{grid-template-columns:minmax(0,1fr) 12% 11% 94px}
+ .planRow{--quantity:94px}
 }
 
 #levels{display:flex;align-items:center;gap:12px;padding:9px 14px;background:#16283a;border:1px solid var(--line);border-radius:9px;margin-bottom:var(--gap)}
@@ -447,6 +449,8 @@ input:invalid{border-color:#ff9278}
 #levels .buttons button{padding:7px 20px}
 #levels>span{color:var(--p)}
 #levels>button{margin-left:auto;background:transparent}
+#planEconomy{display:flex;flex-wrap:wrap;gap:2px 14px;margin-top:3px}
+#planEconomy span{white-space:nowrap}
 #features{display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:10px;margin-bottom:var(--gap)}
 @media(min-width:1050px){#features{grid-template-columns:repeat(5,minmax(0,1fr))}}
 #planner [data-key=equipment]{font-size:12px;min-height:22px;border:none;padding:0 4px;margin-bottom:6px;background:transparent;color:var(--ice)}
@@ -457,10 +461,19 @@ input:invalid{border-color:#ff9278}
 #features input{accent-color:var(--ice);vertical-align:middle;margin:0 8px 2px 0;width:16px;height:16px}
 #features small{display:block;margin-top:5px}
 #features p{grid-column:1/-1;color:var(--p)}
+#multipliers,#features>.spread{grid-column:1/-1}
+#multipliers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#multipliers output{float:right;color:var(--ice);font:700 15px var(--mono)}
+#multipliers input{display:block;width:100%;margin:6px 0 0;height:22px;cursor:pointer}
+#features>.spread p{font-size:12px}
 #planBody{max-height:none}
 @media(min-width:1001px){
  #loadout{overflow:auto;max-height:max(355px,100vh - 328px);scrollbar-width:thin;scrollbar-color:#53738b #09101a;touch-action:pan-y}
- .planRow{grid-template-columns:minmax(0,1fr) 11% 10% 95px}
+}
+@media(max-width:640px){
+ #multipliers{grid-template-columns:minmax(0,1fr)}
+ #multipliers label{padding:8px 12px}
+ #features>.spread{flex-wrap:wrap}
 }
 @media(max-width:810px){
  #levels{flex-wrap:wrap;gap:8px;padding:8px}
@@ -474,6 +487,8 @@ input:invalid{border-color:#ff9278}
 #stats .moonScore{display:flex;flex-direction:column;gap:0;color:var(--ice);background:transparent;border:0;border-radius:0;border-right:1px solid var(--l)}
 #stats .moonScore:hover{background:#294056}
 .financeNav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:12px 0}
+.economySummary{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:#c2d3dd;margin:7px 0 10px}
+.economySummary b{color:var(--ice)}.economySummary span{white-space:nowrap;font-variant-numeric:tabular-nums}
 .modal:has(.financeNav){width:min(590px,95%);padding:17px 22px;max-height:94%}
 .modal:has(.financeNav) button{white-space:normal;padding:7px;line-height:1.4;min-height:36px}
 .modal:has(.financeNav) button:has(small){display:flex;flex-direction:column;gap:2px}

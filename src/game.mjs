@@ -1,5 +1,6 @@
 import {view} from './view.mjs'
-import {economy} from './economy-ui.mjs'
+import {economy,economySummary} from './economy-ui.mjs'
+import {launchCost} from './economy.mjs'
 import {levels,features,PACK,realism,packPower} from './realism.mjs'
 import {origin,contracts,spareMass} from './contracts.mjs'
 import {serviceError} from './services-panel.mjs'
@@ -580,10 +581,11 @@ function supplyPanel(){
    '<p class="flex wrap">'+button('lander:'+w.landers.length,ico('goal')+D('View landing site','着陸地点を見る'))+surveyLink()+'</p>'+surfaceFreight()
  }
  const choices=Object.entries(flights).map(([key,f])=>
-  button('tier:'+key,'<b>'+tierName(key)+'</b><em>'+credits(f.cost)+'</em><small>'+rounded(f.cargo)+' kg</small><small>'+litres(f.volume)+' L</small>',attr(tier,key))).join('')
+  button('tier:'+key,'<b>'+tierName(key)+'</b><em>'+credits(launchCost(f,w.economy))+'</em><small>'+rounded(f.cargo)+' kg</small><small>'+litres(f.volume)+' L</small>',attr(tier,key))).join('')
  const row=([k,f])=>{
   const label=cargoName(k)+(k==='feed'?' (kg)':'')
-  return '<div class="spread"><label for="qty-'+k+'">'+label+'<small>'+f.mass+' kg · '+litres(f.volume)+' L · '+f.price+' Cr</small></label>'+
+  const price=w.economy.prices[k].toLocaleString('en-US',{maximumFractionDigits:6})
+  return '<div class="spread"><label for="qty-'+k+'">'+label+'<small>'+f.mass+' kg · '+litres(f.volume)+' L · '+price+' Cr</small></label>'+
    '<div class="buttons">'+button('minus:'+k,'−','',!items[k],label+' −1')+
    '<input id="qty-'+k+'" name="'+k+'" aria-label="'+label+'" type="number" min="0" step="1" inputmode="numeric" value="'+(items[k]||0)+'">'+
    button('plus:'+k,'+','',false,label+' +1')+'</div></div>'
@@ -619,7 +621,7 @@ function updateShipping(problem=''){
  const gauge=(label,value,max,format,unit)=>'<div class="'+(value>max?'red':'')+'">'+label+' <b>'+format(value)+' / '+format(max)+' '+unit+
   '</b><div class="limit"><div style="width:'+clamp(value/max)*100+'%"></div></div></div>'
  $('shipping').innerHTML='<div class="capacity">'+gauge(D('Cargo','積載質量'),q.mass,f.cargo,rounded,'kg')+gauge(D('Volume','容積'),q.volume,f.volume,litres,'L')+'</div>'+
-  '<div class="spread wrap"><small>'+D('Launch ','打ち上げ ')+credits(f.cost)+(q.discount?D(' − reuse ',' − 再使用 ')+credits(q.discount):'')+D(' + goods ',' ＋ 貨物 ')+credits(q.goods)+'</small>'+
+  '<div class="spread wrap"><small>'+D('Launch ','打ち上げ ')+credits(launchCost(f,w.economy))+(q.discount?D(' − reuse ',' − 再使用 ')+credits(q.discount):'')+D(' + goods ',' ＋ 貨物 ')+credits(q.goods)+'</small>'+
   '<b class="'+(q.remaining<0?'red':'aqua')+'">'+D('Left ','残予算 ')+credits(q.remaining)+'</b></div>'+
   '<div class="spread wrap"><span class="'+(err&&err!=='empty'?'red':'')+'">'+(err?txt(err):'')+'</span>'+
   button('order',D('Book flight · ','補給便を発注　')+credits(q.total),'hot',!!err)+'</div>'
@@ -643,7 +645,7 @@ function dialog(k){
  }else if(k==='settings'){
   title=D('Mission settings','ミッション設定')
   const training=canTrain({...w.equipment,rover:w.rovers.length})
-  s='<details><summary>'+D('Realism · ','現実度　')+profileName()+'</summary>'+Object.entries(features).map(([k,f])=>'<p>'+(w.realism[k]?'✓ ':'○ ')+D(...f.name)+'<br><small>'+D(...f.detail)+'</small></p>').join('')+'</details>'
+  s='<details><summary>'+D('Realism · ','現実度　')+profileName()+'</summary>'+economySummary(w,D)+Object.entries(features).map(([k,f])=>'<p>'+(w.realism[k]?'✓ ':'○ ')+D(...f.name)+'<br><small>'+D(...f.detail)+'</small></p>').join('')+'</details>'
   s+='<p>'+D('1× runs in real time. Press [ or ] to change speed. Space pauses. Motion may limit the speed.','1× では現実と同じ速さで進みます。[ と ] で倍率を切り替え、Space で一時停止。機体が動く間は倍率に上限があります。')+'</p>'+stopSettings()+'<div class="grid">'+button('lang',D('Language · 日本語','言語 · English'))+button('quality',D('Shadows','影')+' '+(u.lite?'OFF':'ON'))+button('audio',D('Sound','効果音')+' '+(audio?'ON':'OFF'))+button('resetCam',D('Reset camera','視点を戻す'))+'</div><p>'+(training?D('Click a gold dig site, then return to the cyan hopper. Use 1 / 2 / 3 for rover, base and build. Pick a frame, select a face and sinter. Install from the far end. Use +Z next to a machine, then bridge a level above it with 0.5 m frames.','金のマーカーで掘削、水色の投入口へ帰投。1 / 2 / 3 で回収車・基地・建設を切替。セルと方向を選んで焼結。設備は奥から設置。設備の隣で +Z に積み上げ、上段から横へ低いセルを渡すと屋根になります。'):D('Open Industry to order missing equipment. Collectors bring it to the dock and install it. Construction needs rails, a starter frame and a builder.','「運営」から足りない装置を取り寄せられます。回収車が運んで据え付けます。建設にはレール・初期セル・結合機が必要です。'))+'</p><small>'+D('Drag to orbit, pinch or scroll to zoom. The game auto-saves in this browser.','ドラッグで回転、ピンチやホイールで拡大。このブラウザーに自動保存します。')+'</small><hr><div class="row">'+button('save',D('Save & pause','保存して停止'))+button('reset',D('Restart…','最初から…'))+'</div><p class="hint">'+D('Physics in SI units. Prices, the joint rating and plant efficiencies are stated assumptions. No live equipment link.','物理量は SI 単位。価格・継手定格・設備効率は明示した仮定です。実機接続はありません。')+'</p>'
  }else if(k==='reset'){
   title=D('Plan a new launch?','最初の便の計画からやり直しますか？')
@@ -666,7 +668,7 @@ function dialog(k){
   s=surveyPanels().atlas(w,surveyIndex,regional)
  }else if(k==='supply'){
   title=D('Supply flight','補給便')
-  s=supplyPanel()
+  s=economySummary(w,D)+supplyPanel()
  }else if(k==='ops'){
   const eta=estimates(w)
   title=D('Factory operations','工場運営')
@@ -696,7 +698,7 @@ function dialog(k){
  }else if(k==='complete'){
   title=D('Your first robot is online','最初の回収車が完成')
   const reward=w.accounts.paid.robot
-  s='<p><em>'+(reward?'+'+reward.cr+' Cr　':'')+'T + '+elapsed(w.finish)+'</em></p><p>'+D('The second collector hauls automatically. Move 01 away from the intake to leave room for unloading. Next, import a cable and pave a landing pad.','2号車は自動で掘削・運搬します。荷下ろしできるよう、1号車を投入口から移動してください。次は給電ケーブルを取り寄せて着陸場を舗装しましょう。')+'</p><div class="row">'+button('park',D('Move 01 west','1号車を西へ退避'),'',w.aiAuto||onSupplyRun(w.rovers[0])||!!w.rovers[0].load)+button('contracts',D('Contracts','達成契約'))+button('m:build',D('Free construction','自由建設へ'),'hot')+'</div>'
+  s='<p><em>'+(reward?'+'+credits(reward.cr)+'　':'')+'T + '+elapsed(w.finish)+'</em></p><p>'+D('The second collector hauls automatically. Move 01 away from the intake to leave room for unloading. Bundle the cable, oxygen plant, tanks and dosimeter on a medium flight to save on launches.','2号車は自動で掘削・運搬します。荷下ろしできるよう、1号車を投入口から移動してください。次は給電ケーブル・酸素抽出装置・極低温タンク・線量計を中型便にまとめると、打ち上げ費を節約できます。')+'</p><div class="row">'+button('park',D('Move 01 west','1号車を西へ退避'),'',w.aiAuto||onSupplyRun(w.rovers[0])||!!w.rovers[0].load)+button('contracts',D('Contracts','達成契約'))+button('m:build',D('Free construction','自由建設へ'),'hot')+'</div>'
  }
  const heading='<h2>'+title+'</h2>',supply=k==='supply'||k==='survey'
  html('modal','<section class="modal"><div class="'+(supply?'shippingTitle':'spread')+'"><span class="cap">LUNAR　 /　 01</span>'+(supply?heading:'')+
@@ -990,8 +992,8 @@ function advance(ticks=1,deadline=Infinity){
   if(reason)$('modal').querySelector('h2').textContent+='  ·  1×'
  }else if(last||paid!==w.accounts.latest){
   const label=last==='blocked'?D('No rover route to this site.','整地場所への走行経路がありません。'):txt(last)
-  const receipt=paid!==w.accounts.latest&&contracts.find(c=>c.id===w.accounts.latest)
-  note((receipt?D('Contract paid ','契約達成・入金 ')+'+'+receipt.cr+' Cr　':'')+(label||'')+(reason?D('  ·  Back to 1×','  ·  1× に戻しました'):''))
+  const receipt=paid!==w.accounts.latest&&w.accounts.paid[w.accounts.latest]
+  note((receipt?D('Contract paid ','契約達成・入金 ')+'+'+credits(receipt.cr)+'　':'')+(label||'')+(reason?D('  ·  Back to 1×','  ·  1× に戻しました'):''))
   tone(last==='dusk'?78:last==='pickup'?680:537,.19)
  }
  if(reason||last||paid!==w.accounts.latest||modal||performance.now()-saveTime>3000)save()

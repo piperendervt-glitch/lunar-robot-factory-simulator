@@ -17,6 +17,7 @@ import {rates,configure,START_CARGO,MANIFEST} from '../src/power.mjs'
 import {mirrorBeam} from '../src/solar.mjs'
 import {presets} from '../src/manifest.mjs'
 import {origin,contractIncome,spareMass} from '../src/contracts.mjs'
+import {launchCost} from '../src/economy.mjs'
 await import('./physics.mjs')
 await import('./first-flight.mjs')
 await import('./first-plan.mjs')
@@ -275,7 +276,7 @@ function resume(w,t){
  const w=init()
  assert.equal(order(w,'small',{core:1}),'lock')
  assert.deepEqual(Object.values(freight).map(f=>f.mass),[1,60,180,12,9,1500,55,100,160,350,145,30,60,230,20,25,70,180,90,80,10,120])
- w.free=true;w.credits=125
+ w.free=true;w.credits=150
  assert.equal(rates(w).income,0)
  const before=structuredClone(w)
  for(const [tier,items,error] of [
@@ -285,16 +286,16 @@ function resume(w,t){
   ['small',{mirror:16},'volume'],['small',{rover:1,mirror:3,feed:1},'volume'],['large',{feed:1},'fund']
  ])assert.equal(order(w,tier,items),error)
  assert.deepEqual(w,before)
- assert.equal(shippingQuote(w,'small',{core:2}).goods,70)
- assert.equal(shippingQuote(w,'small',{feed:100}).goods,45)
- ok(shippingQuote(w,'small',{core:2}).remaining>0&&flights.large.cost>125,
+ assert.equal(shippingQuote(w,'small',{core:2}).goods,66.5)
+ assert.equal(shippingQuote(w,'small',{feed:100}).goods,42.75)
+ ok(shippingQuote(w,'small',{core:2}).remaining>0&&launchCost(flights.large,w.economy)>150,
     'local robot contract covers a small launch and two cores, large vehicle needs savings')
  w.credits=5000
  assert.equal(shippingQuote(w,'small',{rover:1,mirror:3}).volume,1.5)
  assert.equal(shippingQuote(w,'small',{rover:1,mirror:3}).err,'')
  for(const [tier,kg,usd] of [['small',289,34.5e6],['medium',688,62.5e6],['large',1537,122e6]]){
   const vehicle=flights[tier]
-  assert.equal(vehicle.cost,usd/700000)
+  assert.equal(launchCost(vehicle,w.economy),usd/800000)
   assert.ok(vehicle.cargo>kg&&vehicle.cargo<kg+1)
   assert.equal(order(w,tier,{feed:kg+1}),'mass')
   const q=shippingQuote(w,tier,{feed:kg})
@@ -325,10 +326,10 @@ function resume(w,t){
  w.free=true;w.credits=500
  const q=shippingQuote(w,'medium',items)
  assert.equal(q.mass,428)
- assert.equal(q.goods,275*.45+70+50+35)
+ assert.equal(q.goods,(275*.45+70+50+35)*.95)
  assert.equal(order(w,'medium',items),'')
  items.feed=0
- assert.equal(w.credits,500-62.5e6/700000-q.goods)
+ assert.equal(w.credits,500-62.5e6/800000-q.goods)
  assert.equal(w.order.items.feed,275)
  const paid=w.credits
  assert.equal(order(w,'small',{core:1}),'busy')
@@ -652,7 +653,7 @@ function coating(kind,owner,points,options){
  assert.equal(remove(w,b),'')
  assert.equal(w.cargo.mirror,1)
  // Pay for both flights up front. Waiting for delivery earns no subsidy.
- w.free=true;w.credits=2*flights.small.cost+60+1e-10
+ w.free=true;w.credits=2*launchCost(flights.small,w.economy)+57+1e-10
  for(const k of ['film','mirror']){
   const before=w.cargo[k]
   assert.equal(order(w,'small',{[k]:1}),'');run(w,PLANT.flight-1)
@@ -772,7 +773,7 @@ function coating(kind,owner,points,options){
  const cash=w.credits
  assert.equal(rates(w).link,10)
  run(w,3600)
- assert.ok(Math.abs(w.credits-cash-8/700000)<1e-10&&Math.abs(w.computeCredits-8/700000)<1e-12)
+ assert.ok(Math.abs(w.credits-cash-9.6/700000)<1e-10&&Math.abs(w.computeCredits-9.6/700000)<1e-12)
  assert.ok(Math.abs(w.computeKwh-4)<1e-12)
  for(const id of ['radio','base','rack']){
   configure(w,id,1,'off')
@@ -838,7 +839,7 @@ function coating(kind,owner,points,options){
  const balance=w.credits
  assert.ok(!w.computeCredits&&rates(w).compute===4)
  run(w,900)
- assert.ok(Math.abs(w.computeKwh-1)<1e-10&&Math.abs(w.credits-balance-2/700000)<1e-10)
+ assert.ok(Math.abs(w.computeKwh-1)<1e-10&&Math.abs(w.credits-balance-2.4/700000)<1e-10)
  ok(true,'a collector hauls two extractor crates, two tank crates and a rack from real flights before any service is billed')
 }
 {
@@ -1017,9 +1018,10 @@ function coating(kind,owner,points,options){
   assert.equal(standard.realism[key],features[key].standard)
   const custom=world('realistic',{[key]:false})
   assert.deepEqual(JSON.parse(JSON.stringify(custom)).realism,{...live.realism,[key]:false})
+  assert.equal(custom.credits,live.credits)
  }
- ok(live.plan.total===classic.plan.total&&live.credits===standard.credits,
-  'per-phenomenon settings persist independently and do not change initial costs')
+ ok(live.credits<standard.credits&&standard.credits<classic.credits,
+  'preset economies change carryover independently of individual work rates')
 
  const r=live.rovers[0]
  assert.ok(target(live,0))
@@ -1141,7 +1143,7 @@ function coating(kind,owner,points,options){
  run(w,PLANT.flight-1)
  assert.equal(p.guest.left,1);assert.equal(w.credits,credit)
  resume(w,1)
- assert.equal(p.visits,1);assert.equal(w.credits,credit+15)
+ assert.equal(p.visits,1);assert.equal(w.credits,credit+18)
  assert.ok(p.guest.detector+p.guest.methane+p.guest.reserve<flights.small.cargo)
  act('connect','cable')
  w.equipment.cable=1
@@ -1159,7 +1161,7 @@ function coating(kind,owner,points,options){
  until(w,()=>p.guest.connected)
  assert.ok(p.line.length>30&&p.receiver==='guest')
  run(w,86400)
- assert.ok(Math.abs(p.gb-21.6)<1e-7&&Math.abs(p.kwh-24)<1e-7&&Math.abs(p.earned-17.26)<1e-7)
+ assert.ok(Math.abs(p.gb-21.6)<1e-7&&Math.abs(p.kwh-24)<1e-7&&Math.abs(p.earned-20.712)<1e-7)
  configure(w,'radio',1,'off')
  const gb=p.gb,days=p.days
  run(w,3600);assert.equal(p.gb,gb);assert.equal(p.days,days)
@@ -1174,7 +1176,7 @@ function coating(kind,owner,points,options){
  configure(w,'guestHeat',1,'off')
  const serviceDays=p.days,paid=p.earned
  run(w,3600);assert.equal(p.days,serviceDays)
- assert.ok(Math.abs(p.earned-paid-.03)<1e-8)
+ assert.ok(Math.abs(p.earned-paid-.036)<1e-8)
  configure(w,'guestHeat',1,'all')
  const expired=structuredClone(w)
  run(expired,Math.ceil(expired.port.guest.arrived+SERVICE.duration-expired.t)+1)
@@ -1243,7 +1245,7 @@ function coating(kind,owner,points,options){
  assert.equal(service(w,'fly'),'')
  assert.equal(shippingQuote(w,'medium',cargo).discount,0)
  const q=shippingQuote(w,'small',cargo)
- assert.ok(Math.abs(q.total-full.total+8.89779845)<1e-7)
+ assert.ok(Math.abs(q.total-full.total+8.89779845*7/8)<1e-7)
  const before=w.credits
  assert.equal(order(w,'small',cargo),'')
  assert.ok(!p.reuse&&!p.own&&!w.landers.length&&w.credits===before-q.total)
@@ -1264,9 +1266,9 @@ function coating(kind,owner,points,options){
  assert.equal(origin(w).share,0)
  ok(!w.made,'three idle days of full power generate no income or local hardware')
  collect(w)
- assert.equal(contractIncome(w),35)
+ assert.equal(contractIncome(w),42)
  const first=build(w,0)
- assert.equal(contractIncome(w),80)
+ assert.equal(contractIncome(w),96)
  assert.equal(origin(w).local,30)
  assert.equal(remove(w,first),'')
  assert.equal(origin(w).local,0)
@@ -1281,8 +1283,8 @@ function coating(kind,owner,points,options){
  assert.equal(origin(w).local,30)
  const copy=restorePower(JSON.parse(JSON.stringify(w)))
  run(copy,3600)
- assert.equal(copy.credits,initial+80)
- ok(contractIncome(copy)===80,'recovery and reconstruction conserve spare mass and never re-award a milestone')
+ assert.equal(copy.credits,initial+96)
+ ok(contractIncome(copy)===96,'recovery and reconstruction conserve spare mass and never re-award a milestone')
 }
 {
  const w=init({tier:'large',items:{starter:1,rails:1,builder:1,furnace:1,feed:90,core:1,solar:2,battery:2}})
@@ -1308,19 +1310,13 @@ function coating(kind,owner,points,options){
  until(outage,()=>outage.sun.vis,1400000)
  assert.equal(contractIncome(outage),0)
  until(w,()=>w.sun.vis,1400000)
- assert.equal(contractIncome(w),80)
+ assert.equal(contractIncome(w),96)
  run(w,P.MOON.synodic)
- ok(contractIncome(w)===80,'night proof spans both crossings, rejects even a one-tick outage and pays only once')
+ ok(contractIncome(w)===96,'night proof spans both crossings, rejects even a one-tick outage and pays only once')
 }
 {
- const {workflow}=await import('./workflow.mjs')
- const {campaign}=await import('./economy.mjs')
- const sequence=workflow('realistic',false,campaign)
- const result=stage=>sequence.find(a=>a.stage===stage)
- assert.equal(result('order A').Cr,'14.178571')
- assert.equal(result('day 1').Cr,'161.438571')
- assert.equal(result('AI').compute,'3.20')
- ok(sequence.every(a=>Number(a.Cr)>0),'unsubsidized campaign balances every purchase and payment through AI service')
+ await import('./balance.mjs')
+ ok(true,'all six campaigns reconcile the documented prices, payments and balances')
 }
 {
  const w=init({tier:'large',items:{rover:2,solar:1}})

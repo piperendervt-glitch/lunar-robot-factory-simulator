@@ -1,6 +1,5 @@
 import {SERVICE as S,serviceQuote,reusePlan,padSlope} from './services.mjs'
 import {rates} from './power.mjs'
-import {USD_PER_CR} from './industry.mjs'
 
 const messages={
  down:['Base offline','基地停止中'],
@@ -24,6 +23,7 @@ export const serviceError=(key,D)=>D(...(messages[key]||['Unavailable','利用�
 
 export function servicePanel(w,{D,button,credits,remaining}){
  const p=w.port,g=p.guest,j=p.work,bus=rates(w)
+ const price=k=>w.economy.service[k].toLocaleString('en-US',{maximumFractionDigits:6})
  const kw=id=>{
   const l=bus.loads.find(a=>a.id===id)
   return l?l.kw*l.fraction:0
@@ -53,7 +53,8 @@ export function servicePanel(w,{D,button,credits,remaining}){
   action('pave',D('Sinter pad · 180 kg','舗装材を焼結・180 kg'),'hot')
  if(!g){
   html+='<p>'+D('Survey lander · Up to 30 Earth days','地質探査機・最長 30 地球日')+'<br><small>'+
-   D('15 Cr per landing · 0.03 Cr/kWh · 0.025 Cr/GB. Full service earns 1 Cr/day extra.','着陸 15 Cr・給電 0.03 Cr/kWh・通信 0.025 Cr/GB。全項目の提供で 1 Cr/日を加算。')+
+   D('Landing ','着陸 ')+price('landing')+' Cr · '+D('Power ','給電 ')+price('perKwh')+' Cr/kWh · '+
+   D('Data ','通信 ')+price('perGb')+' Cr/GB · '+D('Full service bonus ','全項目の提供で ')+price('perDay')+D(' Cr/day.',' Cr/日を加算。')+
    D(' Requires 1 kW, 2 Mbps and 0.5 kW of heat at night. Missing service loses fees.',' 1 kW・2 Mbps、夜は保温に 0.5 kW。提供できない分は減額。')+'</small></p>'+
    '<p>'+D('Service payments end 30 days after touchdown. The visitor occupies the pad until you supply 50 kg of liquid oxygen, unplug the line and clear it for launch. Oxygen can still be sold after the lease.',
     '着陸から 30 地球日で滞在・給電・通信の料金は終了。客機は残り、液体酸素 50 kg を補給してケーブルを外し、出発を許可するまで次の客を受け入れられません。期間後も酸素は販売できます。')+'</p>'
@@ -69,7 +70,7 @@ export function servicePanel(w,{D,button,credits,remaining}){
   if(!j&&!p.pumping&&p.receiver!=='own'){
    html+=group((g.connected?action('disconnect',D('Unplug · Collector 01','回収車 01 で切断')):
     action('connect',D('Connect · Collector 01','回収車 01 で接続'),'hot'))+
-    (g.oxygen<S.sale?action('sell',p.damage?D('Donate emergency O₂','退避用酸素を無償補給'):D('Sell O₂ · 0.10 Cr/kg','酸素を補給・0.10 Cr/kg'),g.connected?'hot':''):
+    (g.oxygen<S.sale?action('sell',p.damage?D('Donate emergency O₂','退避用酸素を無償補給'):D('Sell O₂ · ','酸素を補給・')+price('perKg')+' Cr/kg',g.connected?'hot':''):
      action('depart',D('Clear for launch','出発を許可'))))
   }
  }
@@ -77,9 +78,9 @@ export function servicePanel(w,{D,button,credits,remaining}){
    p.visits+D(' visits · ',' 回着陸・')+p.kwh.toFixed(2)+' kWh・'+p.gb.toFixed(2)+' GB・'+
    p.days.toFixed(2)+D(' paid days · ',' 日分・')+p.sold.toFixed(2)+' kg O₂<br>'+
    D('Reduced service ','減額対象 ')+(p.shortfall/3600).toFixed(2)+' h</small></p>'
- const trip=reusePlan(100,USD_PER_CR)
+ const trip=reusePlan(100,w.economy)
  html+='<hr><b>'+D('03　Propellant','03　推進剤の補給')+'</b><p>'+
-  D('Tank ','貯蔵 ')+w.oxygen.toFixed(2)+' kg O₂　'+D('Hose ','送液 ')+(kw('guestPump')/S.pump*S.flow*1000).toFixed(1)+' g/s<br>'+
+  D('Tank ','貯蔵 ')+w.oxygen.toFixed(2)+' kg O₂　'+D('Sale ','販売 ')+price('perKg')+' Cr/kg　'+D('Hose ','送液 ')+(kw('guestPump')/S.pump*S.flow*1000).toFixed(1)+' g/s<br>'+
   (g?D('Visitor ','探査機 ')+g.oxygen.toFixed(2)+' / '+S.sale+' kg　':'')+
   D('Own ship ','自便 ')+(p.own?.oxygen||0).toFixed(2)+' / '+trip.oxygen.toFixed(2)+' kg'+
   (p.own?'　CH₄ '+(p.own.methane||0).toFixed(2)+' / '+trip.methane.toFixed(2)+' kg':'')+'</p>'

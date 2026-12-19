@@ -2,11 +2,12 @@
 // and uses its own axial and belly engines for every launcher class.
 import {FIRST_ROCKETS,firstMission} from './physics.mjs'
 import {MANIFEST,PLANT,START_CARGO,frameMass,kits,specs} from './power.mjs'
-import {freight,packing,pricedFlights} from './supply.mjs'
+import {freight,packing} from './supply.mjs'
+import {economy,launchCost} from './economy.mjs'
 
-export const BUDGET=1350,BAY_VOLUME=7,TANK=5650
-export const BASE={mass:MANIFEST.hull+MANIFEST.propulsion+MANIFEST.doors+MANIFEST.services,price:180}
-export const rockets=pricedFlights(FIRST_ROCKETS)
+export const BAY_VOLUME=7,TANK=5650
+export const BASE={mass:MANIFEST.hull+MANIFEST.propulsion+MANIFEST.doors+MANIFEST.services}
+export const rockets=FIRST_ROCKETS
 const names={
  reactor:['Fission · 10 kW','核分裂電源 10 kW'],solar:['Tracking PV · 6 m²','追尾パネル 6 m²'],
  battery:['Battery · 20 kWh','蓄電池 20 kWh'],film:['Roll-out PV','薄膜太陽電池'],mirror:['Mirror & drive','鏡の反射膜・駆動部'],
@@ -34,10 +35,11 @@ export const presets={
  power:{tier:'large',items:{...standard,reactor:0,solar:2,battery:3,builder:1,mirror:1}}
 }
 
-export function firstQuote(tier,quantities){
- const {mass,volume,goods,valid}=packing(quantities)
+export function firstQuote(tier,quantities,settings){
+ const e=economy(settings)
+ const {mass,volume,goods,valid}=packing(quantities,e)
  const rocket=Object.hasOwn(rockets,tier)&&rockets[tier]
- const errors=[],landed=BASE.mass+mass,total=BASE.price+goods+(rocket?.cost||0),remaining=BUDGET-total
+ const errors=[],landed=BASE.mass+mass,total=e.prices.base+goods+(rocket?launchCost(rocket,e):0),remaining=e.budget-total
  const f=firstMission(rocket?tier:'heavy',landed)
  const {wet,trim}=f,prop=wet-landed,axial=f.captureBurn.mass-f.descent.mass,belly=f.descent.mass-landed
  if(!valid||!rocket)errors.push('invalid')
@@ -47,7 +49,7 @@ export function firstQuote(tier,quantities){
  if(prop>TANK)errors.push('tank')
  if(remaining<0)errors.push('fund')
  if(!errors.length&&!f.valid)errors.push('flight')
- return {mass,volume,goods,landed,wet,trim,prop,axial,belly,total,remaining,errors}
+ return {mass,volume,goods,landed,wet,trim,prop,axial,belly,total,remaining,errors,economy:e}
 }
 
 // The six-step tutorial needs a renewable source of feed and a complete

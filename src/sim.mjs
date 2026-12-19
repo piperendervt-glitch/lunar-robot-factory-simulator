@@ -4,7 +4,8 @@ import * as P from './physics.mjs'
 import {newPort,serviceInterval,serviceTick,startService,serviceArm,guestMotion,landedGuest,portReserved,reuseShip,payOut,roundTrip} from './services.mjs'
 import {realism,dock,PACK,BUCKET,TOOL_WATTS,armTime,driveRates,railRates,scoopRate,sieveWork,assemblyWork,
  packPower,storedEnergy,rimAtSlip,plugged} from './realism.mjs'
-import {PLANT,ROVER,frameMass,kits,specs,prices,roverSlots,rates,START_CARGO,early,unroll,scheduled} from './power.mjs'
+import {PLANT,ROVER,frameMass,kits,specs,roverSlots,rates,START_CARGO,early,unroll,scheduled} from './power.mjs'
+import {economy} from './economy.mjs'
 import {filmOffset} from './solar.mjs'
 import {terrainState,ground,terrainDelta,impactGround,inField,stiffness,tread,excavate,strip,push,depthNeeded,SCALE} from './terrain.mjs'
 import {GEO_SEED,cutOre,mixOre} from './geology.mjs'
@@ -23,7 +24,7 @@ export {dock}
 // Rover bay on the ground beside the lander. New rovers leave it on their own wheels.
 export const BAY={x:-1,y:-2.05}
 export const parking={x:-7,y:-2.5}
-export {PLANT,ROVER,frameMass,kits,specs,prices,roverSlots,rates,early}
+export {PLANT,ROVER,frameMass,kits,specs,roverSlots,rates,early}
 export const compaction=(x,y,w)=>stiffness(x,y,w,ROVER.b,ROVER.D)
 const bayFree=w=>w.rovers.every(r=>Math.hypot(r.x-BAY.x,r.y-BAY.y)>1.5)
 const rover=(settings,x,y,hold=0)=>({x,y,hold,a:hold?-Math.PI/2:0,v:0,w:0,load:0,goal:null,path:null,
@@ -34,16 +35,16 @@ const site=(w,x,y)=>({x,y,id:w.uid++,m:PLANT.site})
 const starter=()=>({x:0,y:0,z:1.18,h:1,id:0,k:'',cost:0,feet:0})
 export const SAVE_VERSION=13
 export function init({tier,items,seed=GEO_SEED,realism:settings}=presets.standard){
- const q=firstQuote(tier,items)
+ const flags=realism(settings?.preset,settings)
+ const q=firstQuote(tier,items,flags)
  if(q.errors.length)throw new RangeError(q.errors.join(', '))
  const initial=Object.fromEntries(Object.keys(freight).map(k=>[k,items[k]??0]))
  const equipment=Object.fromEntries(Object.keys(fittings).map(k=>[k,initial[k]]))
  const plan={tier,items:initial,landed:q.landed,wet:q.wet,total:q.total}
- const flags=realism(settings?.preset,settings)
  const rovers=Array.from({length:initial.rover},(_,i)=>({...rover(flags,-1+i*1.7,-3.6),a:-Math.PI/2}))
  const w={v:SAVE_VERSION,seed:seed>>>0,plan,equipment,unpacked:{},t:0,uid:1,rovers,sites:[],impacts:[],terrain:terrainState(),dust:landingDust(),
  cells:equipment.starter?[starter()]:[],jobs:[],turn:0,feed:initial.feed,packedFeed:initial.feed,raw:0,...industryState(),
- realism:flags,accounts:newAccounts(initial,q.landed),port:newPort(),
+ realism:flags,economy:q.economy,accounts:newAccounts(initial,q.landed,q.economy.adjusted),port:newPort(),
  spares:initial.parts*freight.parts.mass+initial.spares*freight.spares.mass,kitLocal:0,
  store:equipment.battery*PLANT.store,cool:1,temp:0,sun:null,
  cargo:{film:initial.film,mirror:initial.mirror},policy:{},tracking:{},credits:q.remaining,cores:initial.core,order:null,landers:[],
@@ -57,6 +58,12 @@ export function init({tier,items,seed=GEO_SEED,realism:settings}=presets.standar
 }
 // Earlier single-clock saves have neither per-circuit rates nor cargo.
 export function restorePower(w){
+ // All v13 saves before per-preset tariffs used the Standard schedule.
+ if(!w.economy){
+  w.economy={...economy({preset:'standard'}),legacy:true}
+  w.realism.multipliers=w.economy.multipliers
+  w.accounts.adjusted=false
+ }
  w.seed??=GEO_SEED
  w.impacts??=[]
  if(!w.cargo){w.cargo={...START_CARGO};w.policy={};w.tracking={};w.span=null}

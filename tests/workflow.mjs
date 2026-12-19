@@ -6,10 +6,18 @@ import {presets} from '../src/manifest.mjs'
 import {MOON} from '../src/physics.mjs'
 import {levels} from '../src/realism.mjs'
 import {estimates} from '../src/timing.mjs'
+import {contractIncome,origin} from '../src/contracts.mjs'
+
+export function balanceRow(w,stage){
+ const balance=w.economy.budget-w.plan.total+contractIncome(w)+w.port.earned+w.computeCredits-w.accounts.freight
+ assert.ok(w.credits>=0&&Math.abs(w.credits-balance)<1e-6,stage+' balance '+w.credits+' != '+balance)
+ return {stage,t:w.t.toFixed(1),Cr:w.credits.toFixed(6),O2:w.oxygen.toFixed(2),
+  compute:w.computeKwh.toFixed(2),share:(origin(w).share*100).toFixed(2)}
+}
 
 export function workflow(preset,cycle=false,campaign=null){
  const w=init({...presets.standard,realism:{preset}}),r=w.rovers[0]
- const results={preset}
+ const results={preset},history=[balanceRow(w,'launch')]
  let intervals=0
  const until=(test,max=18000)=>{
   if(test())return
@@ -44,15 +52,19 @@ export function workflow(preset,cycle=false,campaign=null){
  }
  haul()
  assert.equal(w.feed,100)
+ assert.equal(w.accounts.paid.sieve.cr,w.economy.contracts.sieve)
+ history.push(balanceRow(w,'sieve'))
  const a=build(0)
+ assert.equal(w.accounts.paid.frame.cr,w.economy.contracts.frame)
+ history.push(balanceRow(w,'frame'))
  haul();haul()
  const b=build(a),c=build(b,.5)
  build(c,1,'belt');build(b,1,'coil');build(a,1,'fab')
  until(()=>w.made===1)
  results.collector=w.t
  assert.equal(w.rovers.length,2)
- assert.equal(w.accounts.paid.robot.cr,125)
- if(campaign)return campaign(w,until)
+ assert.equal(w.accounts.paid.robot.cr,w.economy.contracts.robot)
+ if(campaign)return campaign(w,until,history)
  assert.equal(order(w,'small',{core:2}),'')
  assert.ok(target(w,0,'point',null,parking))
  const from=w.t,start=performance.now()

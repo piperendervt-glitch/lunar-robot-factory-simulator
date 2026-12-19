@@ -8,7 +8,7 @@ This is still a game. A good score is no evidence that an engineering design wor
 
 ## One clock
 
-After the 85-second opening, `w.t` is elapsed time in seconds on a 30 Hz grid. At 1× a real second advances everything by one second. The Sun, Earth, heat, electricity, factory, cargo and moving bodies all use this time. The display offers 1×, 10×, 100×, 1,000× and 10,000× and pause. A multiplier only requests a number of ticks from `advanceTicks`. Save format 13 records the original plan, realism settings, installed hardware, partially delivered sets, material provenance, inventories, contracts, service history, transactions, the current world and any unfinished integration interval. Loading a v13 world bypasses the planner and opening. The game ignores older saves and resumes at 1×.
+After the 85-second opening, `w.t` is elapsed time in seconds on a 30 Hz grid. At 1× a real second advances everything by one second. The Sun, Earth, heat, electricity, factory, cargo and moving bodies all use this time. The display offers 1×, 10×, 100×, 1,000× and 10,000× and pause. A multiplier only requests a number of ticks from `advanceTicks`. Save format 13 records the original plan, realism settings, the launch-time economy and score adjustments, installed hardware, partially delivered sets, material provenance, inventories, contracts, service history, transactions, the current world and any unfinished integration interval. Loading a v13 world bypasses the planner and opening. The game ignores older saves and resumes at 1×.
 
 | Work | Basis | World time at rated power |
 |---|---|---|
@@ -25,7 +25,7 @@ The HUD quotes the selected job at rated power before commitment. During work it
 
 ### Realism settings and work rates
 
-`src/realism.mjs` holds the three presets and the individual flags saved with the world. Intro (入門) is the old timing baseline used in the original work, ramp and deployment descriptions. Standard (標準) includes the longer operations while retaining the simplified continuous electrical connection. Realistic (現実) also tracks the onboard pack. All modes use the same gravity, soil, stability, heating, mass accounting and payment rules.
+`src/realism.mjs` holds the three presets and the individual flags saved with the world. Intro (入門) is the old timing baseline used in the original work, ramp and deployment descriptions. Standard (標準) includes the longer operations while retaining the simplified continuous electrical connection. Realistic (現実) also tracks the onboard pack. All modes use the same gravity, soil, stability, heating, mass accounting and payment conditions. Tariffs vary with the preset.
 
 | Independent option | Intro | Standard | Realistic | Basis for the changed values |
 |---|---|---|---|---|
@@ -102,11 +102,38 @@ All three complete a small resupply and the powered night. The second collector 
 
 The camera cuts, deployment sequence and tutorial lock are scripted. The prices are assumptions.
 
+## 現実度ごとの経済設定
+
+`src/economy.mjs` が初期資金、8契約、客機サービス・酸素・計算の単価、船体と22品目の価格、打ち上げ料金をまとめている。すべてゲーム上の**仮定**。この節以外の金額例と品目表は、特記しない限り「標準」の既定値。現実度と積み荷の見本は別々に選ぶ。新規の初期選択は「入門」と標準構成。
+
+| 経済の項目 | 入門 | 標準 | 現実 |
+|---|---:|---:|---:|
+| 初期資金（Cr） | 1450 | 1350 | 1340 |
+| 船体・全品目の標準価格に対する係数 | 0.95 | 1 | 1 |
+| 船体一式（Cr） | 171 | 180 | 180 |
+| 打ち上げ換算（米ドル/Cr） | 800000 | 700000 | 700000 |
+| 小型・中型・大型・特大型（Cr） | 43.13 / 78.13 / 152.50 / 207.84 | 49.29 / 89.29 / 174.29 / 237.54 | 49.29 / 89.29 / 174.29 / 237.54 |
+| ふるい・セル・回収車（Cr） | 42 / 54 / 150 | 35 / 45 / 125 | 35 / 45 / 125 |
+| 舗装・酸素製造・越夜（Cr） | 78 / 72 / 96 | 65 / 60 / 80 | 65 / 60 / 80 |
+| 分光観測・線量計（Cr） | 21.6 / 6 | 18 / 5 | 18 / 5 |
+| 着陸料（Cr/回） | 18 | 15 | 12 |
+| 給電（Cr/kWh） | 0.036 | 0.03 | 0.024 |
+| 通信（Cr/GB） | 0.03 | 0.025 | 0.02 |
+| 全サービス加算（Cr/地球日） | 1.2 | 1 | 0.8 |
+| 酸素販売（Cr/kg） | 0.12 | 0.1 | 0.08 |
+| 計算（Cr/kWh） | 2.4/700000 | 2/700000 | 2/700000 |
+
+打ち上げ料金は（固定費1,000万米ドル + ブースター質量 kg × 350米ドル/kg）÷ 表の換算額。再使用は変動費のうち節約できたTLI質量比だけ差し引く。入門の優遇換算は輸送だけに適用する。現実では従来の機体規模に応じた費用と地上計算の価格比を維持し、客機の割増契約を標準の8割と置いた。標準と現実の通常運賃・品代は同じ。実際の月面取引価格や採算を検証した値ではない。
+
+「詳細設定」の初期資金・収入・価格は現実度の金額を各1倍とし、0.10～3.00倍を0.05刻みで指定する。収入は契約・客機・酸素・計算、価格は基本構成・全品目・初便と補給の運賃および再使用値引きに一度ずつ掛ける。計算途中では丸めない。変更して出発すると得点の収支画面に「調整あり」と記録する。現実度の選び直しは個別設定を戻し、「倍率を戻す」は経済の倍率だけを戻す。質量、容積、推進剤、電力、作業時間、契約条件、月産比率の式には経済設定を使わない。
+
+保存版13に出発時の単価表・倍率と調整の有無を保存する。以前の版13で単価表のないミッションは一律だった旧料金（現在の標準）を継続し、「旧料金」と表示する。支払済みの契約・注文は精算し直さない。
+
 ## 達成契約と月産比率（全現実度）
 
 段階は推奨順。資金と設備があれば先に後段を試せる。入門も共通で時間給、回収車ごとの反復ボーナス、He-3 採取・射出、地球送電の収入は廃止した。旧設備を電解槽やラックに無償転用せず、それぞれの機器を地球から輸送する。旧保存には資材の原産地、契約履歴、電池の状態がないため保存版12から13に変更した。旧版の自動変換は行わない。
 
-宇宙機関の月面配送・技術実証を想定する。依頼文にある CLPS 型の一括受注を参考に、実証ごとに数千万米ドル規模、小口案件はその一部と置いた**仮定**。既存の 1 Cr = 70 万米ドルを使い、実契約額との外部照合はしていない。世界が作業を終えた時点で、保存する契約 ID ごとに一度だけ支払う。最初の3件で205 Cr。残額と合わせて下の中型便を手配できる。
+宇宙機関の月面配送・技術実証を想定する。依頼文にある CLPS 型の一括受注を参考に、実証ごとに数千万米ドル規模、小口案件はその一部と置いた**仮定**。既存の 1 Cr = 70 万米ドルを使い、実契約額との外部照合はしていない。世界が作業を終えた時点で、保存する契約 ID ごとに一度だけ支払う。最初の3件で標準と現実は205 Cr、入門は246 Cr。残額と合わせて下の中型便を手配できる。
 
 | 検収条件 | Cr | 百万米ドル | 数え方 |
 |---|---:|---:|---|
@@ -125,35 +152,69 @@ The camera cuts, deployment sequence and tutorial lock are scripted. The prices 
 
 ### 資金繰りの再現
 
-`node tests/economy.mjs` は標準の積み荷で各現実度を比較する。検査用の資金追加はない。各行は累計残高（Cr）。初号車完成後にプレイヤーが1号車を西へ退避させる。原土搬入が1,540 kgに達して2号車が東側の次の採掘地点に着いたら、2号車の回路を停止する。放置すると採掘跡が敷設経路を塞ぐことがある。計算機を設置してからは抽出回路を停止して越夜する。
+`node tests/economy.mjs` で3現実度と2構成を実走する。初期地質シード554、個別調整なし。残高は初期資金から初便・発注済みの全補給費を引き、検収済み契約・客機売上・計算売上を足した値と各時点で照合する。資金・在庫の注入はない。金額はCrで小数第2位まで、時刻は月面で操作を始めてからの秒数。経過時間を収入として加算しない。
 
-| 操作・実績 | 入門 | 標準 | 現実 |
+**標準構成**では、手動で3往復し、セル3個にベルト・巻線機・組立機を設置する。回収車完成で補給が解禁される。中型便Aはケーブル・抽出装置・タンク・線量計の計305 kg。1号車を西へ退避させ、原土搬入が1,540 kgに達して2号車が東側の次の採掘地点に着いたら回路を停止する。放置すると掘削跡が敷設経路を塞ぐことがある。舗装後に客機を受け入れ、酸素在庫が51 kgを超えたら50 kgを給油する。小型便Bは計算ラックとメタン缶の計150 kg。設置後は抽出を止めて越夜する。
+
+| 標準構成の残高（Cr） | 入門 | 標準 | 現実 |
 |---|---:|---:|---:|
-| 初期資金 | 1,350 | 1,350 | 1,350 |
-| 初便と搭載品を購入 | 55.4643 | 55.4643 | 55.4643 |
-| 最初の3契約を達成 | 260.4643 | 260.4643 | 260.4643 |
-| 中型便305 kg（ケーブル・抽出装置・タンク・線量計）に89.2857 + 157を支払う | 14.1786 | 14.1786 | 14.1786 |
-| 線量計設置・酸素1 kg・舗装 | 144.1786 | 144.1786 | 144.1786 |
-| 客機着陸と接続後24時間 | 161.4386 | 161.4386 | 161.4386 |
-| 滞在継続、酸素50 kg販売まで | 174.8862 | 174.8480 | 174.8480 |
-| 小型便150 kg（ラック・メタン缶）に49.2857 + 72を支払う | 53.6005 | 53.5623 | 53.5623 |
-| 越夜達成、夜明け後1時間の売上を含む | 171.3243 | 170.8122 | 170.7808 |
+| 初便購入後 | 238.01 | 55.46 | 45.46 |
+| 最初の契約（ふるい） | 280.01 | 90.46 | 80.46 |
+| セル結合 | 334.01 | 135.46 | 125.46 |
+| 回収車完成（3契約） | 484.01 | 260.46 | 250.46 |
+| 中型便A発注 | 256.73 | 14.18 | 4.18 |
+| 中型便A搬入・線量計設置 | 262.73 | 19.18 | 9.18 |
+| 酸素1 kg製造・舗装 | 412.73 | 144.18 | 134.18 |
+| 客機着陸 | 430.73 | 159.18 | 146.18 |
+| 接続後24時間 | 433.44 | 161.44 | 147.99 |
+| 酸素50 kg販売完了 | 449.58 | 174.85 | 158.71 |
+| 小型便B発注 | 338.06 | 53.56 | 37.43 |
+| 越夜達成・夜明け後1時間 | 479.32 | 170.81 | 147.20 |
 
-差額の主因は作業時間による客機の利用時間の差。最後の行で計算販売は3.2 kWh、わずか0.00000914 Cr。収入の大半は越夜と客機から得ている。小型貨物便に同梱するメタン缶は将来の自便再使用用で、この試算では使っていない。
+**最小構成**は船体と基本電源だけで降りる。回収車もふるいもなく、原土の契約より先に補給が必要になる。大型便に回収車1台、追尾パネル2枚、電池・ふるい・炉・レール・初期セル・結合機・工場予備品を各1組、計1,365 kg積む。車は自走で降りて残りを据え付ける。2地点の計1,140 kgを手動で回収し、同じ生産ラインを作る。1号車を西に移し、増車を指示する。2号車が掘り始めたら回路を止め、同じ中型便Aを発注する。接続後は抽出回路の優先順位を下げて客機への供給を優先する。
 
-`node tests/economy.mjs --shots` で現実の各時点を `logs/mission12/` に保存する。`node build.mjs --qa` 後、`python tests/shot.py logs/mission12` の次の引数に同じフォルダーの `shots.json` の中身を1個の文字列として渡すと再撮影できる。画像11は上表の最後の行。画像9・10・12は機器の見やすい昼間までさらに420,000秒進めたときのもの。
+| 最小構成の残高（Cr） | 入門 | 標準 | 現実 |
+|---|---:|---:|---:|
+| 初便購入後 | 1200.88 | 1080.71 | 1070.71 |
+| 大型便発注・設備搬入 | 476.48 | 304.43 | 294.43 |
+| 最初の契約（ふるい） | 518.48 | 339.43 | 329.43 |
+| セル結合 | 572.48 | 384.43 | 374.43 |
+| 回収車完成（3契約） | 722.48 | 509.43 | 499.43 |
+| 中型便A発注 | 495.20 | 263.14 | 253.14 |
+| 中型便A搬入・線量計設置 | 501.20 | 268.14 | 258.14 |
+| 酸素1 kg製造・舗装 | 651.20 | 393.14 | 383.14 |
+| 客機着陸 | 669.20 | 408.14 | 395.14 |
+| 接続後24時間 | 671.91 | 410.40 | 396.95 |
+| 酸素50 kg販売完了 | 689.17 | 424.74 | 408.34 |
 
-一方、最小の船体だけで出発して `tests/first-supply.mjs` の順で揃えると、1,080.7143から太陽光・工場・原料300 kg等の大型便831.2857と回収車の小型便159.2857を支払い90.1429 Cr。直後の原子炉入り大型便374.2857には284.1429 Cr足りない。ここでは資金不足を検査した後だけ、分割貨物の荷役試験用に残高を375 Crに設定する。ゲーム内に救済入金はない。
+| 到達時刻（秒） | 入門 | 標準 | 現実 |
+|---|---:|---:|---:|
+| 標準構成・最初の契約 | 4020.7 | 8939.3 | 8939.3 |
+| 標準構成・中型便A発注 | 66637.9 | 82979.2 | 84350.6 |
+| 標準構成・中型便A搬入 | 327414.8 | 345511.8 | 346883.2 |
+| 標準構成・酸素50 kg販売 | 1034420.0 | 1052540.0 | 1053740.0 |
+| 最小構成・大型便搬入 | 261013.9 | 265750.6 | 265700.9 |
+| 最小構成・最初の契約 | 265032.2 | 274672.9 | 274623.2 |
+| 最小構成・中型便A発注 | 346966.2 | 378628.7 | 379580.3 |
+| 最小構成・酸素50 kg販売 | 2667500.0 | 2700200.0 | 2695220.0 |
+
+**調整の根拠**。変更前に全モード共通の1,350 Crで同じ手順を試すと、標準構成は中型便Aの発注後14.18 Cr、最小構成は大型便発注後304.43 Crだった。標準構成の中型便発注が最も資金に余裕のない時点となるため、これを基準にした。
+
+- 入門は中型便Aの費用227.275 Crをもう一度払える程度にした。残高256.73 Crから、小型便で回収車を1台買い直す147.625 Crを払っても109.11 Cr残る。重複設備の発注制限や失った機体の物理的な制約は残る。
+- 標準は中型便Aの246.2857 Crを払える旧設定を維持した。現実は最初の3契約後の必要初期資金 1,294.5357 + 246.2857 − 205 ≈ 1,335.82 Cr を10 Cr単位で切り上げた。中型便Aに7 Crのメタン缶を追加すると標準は購入でき、現実では2.82 Cr不足する。線量計の報酬は据付後に入るため発注資金には使えない。
+- 最小構成は原子炉を運ばずに節約できるが、20 kWhだけでは約358時間の夜を通して給電できず、越夜契約を逃す。客機への給電と酸素製造が止まり、販売完了は次の日照中になる。手順や作業速度が変われば受注時刻と提供可能時間も変わる。標準構成の最後の1時間に販売できた計算は各3.2 kWhで、計算収入だけでは輸送費を賄えない。
+
+`node tests/economy.mjs --shots` は現実・標準構成の各時点を `logs/astra12b/` に保存する。`node build.mjs --qa` 後、`python tests/shot.py logs/astra12b` の次の引数に撮影手順のJSON配列を渡す。分割貨物の仕組みだけを調べる別試験 `tests/first-supply.mjs` では、資金不足を確認後に限り残高を375 Crに設定している。上表の試走とは別である。
 
 ## Planning the first flight
 
-The player buys the complete mission with **1,350 Cr** before starting either clock. The standard load costs 877 Cr. The factory lander costs 180 Cr as one set and the original launcher costs (10,000,000 + 350 × 446,500) / 700,000 = 237.535714… Cr. The remaining 55.464286… Cr covers a small launch or a preflight mirror kit. Adding the mirror leaves 20.464286… Cr. Carry the exact balance to the surface. There is no income in the planner or film. The balance changes only with contract payments, delivered services and purchases.
+At Standard realism the player buys the complete mission with **1,350 Cr** before starting either clock. The standard load costs 877 Cr. The factory lander costs 180 Cr as one set and the original launcher costs (10,000,000 + 350 × 446,500) / 700,000 = 237.535714… Cr. The remaining 55.464286… Cr covers a small launch or a preflight mirror kit. Adding the mirror leaves 20.464286… Cr. Carry the exact balance to the surface. There is no income in the planner or film. The balance changes only with contract payments, delivered services and purchases.
 
 ### What can fly
 
 The required **1,280 kg** buys landing, deployment, daytime power and communications. It comprises 550 kg of hull, legs and bay structure, 360 kg of tanks, propulsion and residuals, 210 kg of doors and plumbing and 160 kg of services. Services include controls, wiring, cooling, radio and a small tracking panel rated at the 1 kW base load. Assume it operates at 30% efficiency over about 2.45 m², scaled by visible disc fraction. It stays folded when the ship has a fission unit. The main hull, including its garage, has fixed dimensions. Assume **7 m³** of usable internal cargo space, **5,650 kg** of propellant capacity and the deck sockets listed below. These are packing allowances. The aggregate check does not solve internal three-dimensional packing.
 
-The two flight planners share unit masses, packing volumes, unit prices and the dedicated launch tariff in `src/supply.mjs`. Additional prices, sockets and crate splits are game assumptions. A dash in the mount column means the hold or fleet limits apply. The last column counts transport crates per unit on later flights.
+The two flight planners share unit masses and packing volumes in `src/supply.mjs` and prices and tariffs in `src/economy.mjs`. Additional prices, sockets and crate splits are game assumptions. A dash in the mount column means the hold or fleet limits apply. The last column counts transport crates per unit on later flights.
 
 | Optional item | kg | m³ | Cr | Ship mounts | Standard quantity | Crates |
 |---|---:|---:|---:|---:|---:|---:|
@@ -294,7 +355,7 @@ The table shows full-load limits rounded for display. The model retains the unro
 
 For historical context, NASA's publicly announced launch service awards for the asteroid deflection demonstration (2019, about USD 69 million) and Europa mission (2021, about USD 178 million) illustrate the scale of dedicated launch contracts including related services. These are offline reference points, unverified against the announcements during this change. Mission scope, year and destination vary. No current vendor quote or actual lunar delivery price is implied. Assume a fixed USD 10 million mission cost plus USD 350 per kg of wet booster, a proxy for vehicle size. The dedicated fee includes the assumed lander service. Goods are charged separately at the original lot prices.
 
-Keep **1 Cr = USD 700,000** from the previous launch-price calibration. A 125 Cr local-assembly contract alone can pay 49.285714 Cr for a small launch plus 70 Cr for two precision cores, leaving 5.714286 Cr. A large launch alone costs 174.285714 Cr. The former 0.24 Cr/s added 62,208 Cr in 72 hours, or 62,551.016 Cr in a 260,629.233 s supply flight at full power after training. Waiting with no new achievement or sold service now adds 0 Cr.
+Standard and Realistic keep **1 Cr = USD 700,000** for launches. Intro uses USD 800,000 per launch credit. A 125 Cr local-assembly contract alone can pay 49.285714 Cr for a small launch plus 70 Cr for two precision cores, leaving 5.714286 Cr. A large launch alone costs 174.285714 Cr. The former 0.24 Cr/s added 62,208 Cr in 72 hours, or 62,551.016 Cr in a 260,629.233 s supply flight at full power after training. Waiting with no new achievement or sold service now adds 0 Cr.
 
 | One order unit | kg | m³ | Cr | Basis |
 |---|---:|---:|---:|---|
@@ -470,9 +531,9 @@ Related research on electrical connections in robotic lattice assembly is availa
 
 0.10 は「世界シミュレーション先行」で作り直しています。`src/physics.mjs` が地球からの飛行、太陽と地球の位置、地表温度、車輪とレゴリスの力学、基礎と継手の荷重、焼結のエネルギーを SI 単位で計算し、`src/sim.mjs` のゲームルールはその結果を使います。`src/view.mjs` は状態を描くだけです。
 
-- 新規開始とやり直しでは「最初の便の計画」を開き、初期資金 1,350 Cr で等級と積み荷を選びます。残額は月面へ持ち越します。打ち上げを選ぶと射点から月面の展開まで85秒間を再生します。離床から接地までは約72時間24分です。画面に経過時間、倍率、基準天体、高度、速度を表示します。対地速度には自転を織り込み、軌道上では基準天体に対する慣性速度を表示します。スキップと保存再開では着陸後の世界に直接入ります。
+- 新規開始とやり直しでは「最初の便の計画」を開き、現実度に応じた初期資金で等級と積み荷を選びます。残額は月面へ持ち越します。打ち上げを選ぶと射点から月面の展開まで85秒間を再生します。離床から接地までは約72時間24分です。画面に経過時間、倍率、基準天体、高度、速度を表示します。対地速度には自転を織り込み、軌道上では基準天体に対する慣性速度を表示します。スキップと保存再開では着陸後の世界に直接入ります。
 - 基本構成は船体と脚550 kg、タンクと推進系360 kg、扉と配管210 kg、通信・制御・冷却・日中の基本負荷を賄う1 kWのパネルなど160 kgの計1,280 kgで、一式180 Crです。核分裂電源があればこのパネルは収納します。船体は固定で貨物室7 m³、推進剤5,650 kgまで。小型の月遷移軌道投入能力は1,544.233 kgで、最小構成の打ち上げ時質量3,001.912 kgにも届きません。
-- 標準の総額は1,294.54 Crで、小型の打ち上げ費を賄える55.46 Crが残ります。最小は269.29 Cr、太陽光重視は1,181.29 Crです。計画と飛行演出の間は収入が発生しません。上の「Planning the first flight」に単価・質量・収納容積、機体ごとの能力と計算方法をまとめています。
+- 現実度「標準」での標準構成の総額は1,294.54 Crで、小型の打ち上げ費を賄える55.46 Crが残ります。最小は269.29 Cr、太陽光重視は1,181.29 Crです。計画と飛行演出の間は収入が発生しません。上の「Planning the first flight」に単価・質量・収納容積、機体ごとの能力と計算方法をまとめています。
 - 上昇は重力、推力、回転する空気に対する抗力を入れた平面運動です。満載の特大型の計算では、最大動圧は離床69.75秒後に33.77 kPaです。高度187.69 kmの円軌道から進行方向に再噴射し、月の作用圏で地球中心の楕円と月中心の双曲線をつなぎます。月周回投入と降下軌道への移行は尾部、減速降下と接地は腹部のエンジンが担います。
 - 標準の接地質量は 4,191 kg です。鏡の反射膜と駆動部を1組追加すると、満載の 4,200 kg になります。この場合、月周回投入と降下には計5,613.8 kgの推進剤が別途必要です。打ち上げ時は姿勢制御などの36.2 kgも含め9,850 kgと仮定しました。収納時の外形は同一です。タンク内部の設計と強度は未検証です。上の LR–01 の節に各段の質量、比推力、速度増分と近似条件を記しています。
 - 採掘・焼結・組立・越夜の見通しは出発を制限しません。回収車、ふるい、焼結炉、レール、初期セル、結合ロボット、予備品がそろうとチュートリアルを開始し、欠けていれば着陸時から自由建設と補給が使えます。回収車がなければ補給品は着陸した場所に残ります。後から届いた回収車でも回収できます。船の設備は1箱200 kg・0.25 m³以下に分けて運び、最後の箱を届けた回収車が電力を使って1組につき入門4秒、標準・現実80秒で取り付けます。
@@ -640,7 +701,7 @@ The scoop samples the centre of its patch before and after each cut, weighting a
 
 ### 段階3　酸素製造と貯蔵
 
-以下は全現実度で共通の**仮定**。月の鉱物と製酸素法の背景は Heiken ほか編 *Lunar Sourcebook* 第7、8章と Taylor & Carrier, “Oxygen Production on the Moon: An Overview and Evaluation” (1993) を参考とする。数値はいずれも実機の達成値ではなく、今回の作業では外部照合を行っていない。
+以下の物理量は全現実度で共通の**仮定**。金額は標準で示す。月の鉱物と製酸素法の背景は Heiken ほか編 *Lunar Sourcebook* 第7、8章と Taylor & Carrier, “Oxygen Production on the Moon: An Overview and Evaluation” (1993) を参考とする。数値はいずれも実機の達成値ではなく、今回の作業では外部照合を行っていない。
 
 | 項目 | 仮定・計算 | 限界 |
 |---|---|---|
@@ -659,7 +720,7 @@ The scoop samples the centre of its patch before and after each cut, weighting a
 
 既設の無線装置の高利得回線は100 W、計10 Mbit/sと仮定。格納庫天板の給電点 (−0.43, −2.70, 1.75) m から既存の地球方向へ、船体・開いた扉・セル・展開済み機器の遮蔽を検査する。既定の地平線1.2°を使い、地点ごとの `w.earthDir` と `w.earthHorizon` で変更できる。通信遅延と誤り再送は未計算。期間内に正常な着陸場で接続した客に2 Mbit/sを予約。販売用の入出力合計を2.5 Mbit/s/kWと仮定し、納品は min(販売に使えるkW, 残り帯域/2.5) × 時間。客が回線を使う場合は最大3.2 kW分。
 
-地上のクラウド貸し出しを模した**仮定**はアクセラレーター4基を各2米ドル/時、周辺機器込み4 kWの売上8米ドル/時、すなわち2米ドル/kWh。市場価格の外部照合は行っていない。ゲームにもそのまま適用し、1 kWhあたり2/700,000 Cr。核分裂電源とラックだけを積み、障害や帯域競合がない条件で、着陸から最初の日没まで1,315.61 kWhを納めて0.0037589 Cr。1朔望月は1,402.77 kWh、0.0040079 Cr。地球年365.25日で約0.04957 Cr（34,700米ドル）。電源・保守費や更新費を無視しても、小型1便の打ち上げ49.29 Crだけで約994年、ラック込み114.29 Crで約2,305年かかる。相乗りで運賃を80/289.39の質量比に按分しても運賃回収に約275年。通常の半導体利用期間内の採算は見込めない。観光居住棟と旧射出設備には実在する旅客・配送先・代金を追跡する仕組みがなかったため廃止し、顧客へのサービスと納品済み計算に切り替えた。
+地上のクラウド貸し出しを模した**仮定**はアクセラレーター4基を各2米ドル/時、周辺機器込み4 kWの売上8米ドル/時、すなわち2米ドル/kWh。市場価格の外部照合は行っていない。標準と現実にそのまま適用し、1 kWhあたり2/700,000 Cr。核分裂電源とラックだけを積み、障害や帯域競合がない条件で、着陸から最初の日没まで1,315.61 kWhを納めて0.0037589 Cr。1朔望月は1,402.77 kWh、0.0040079 Cr。地球年365.25日で約0.04957 Cr（34,700米ドル）。電源・保守費や更新費を無視しても、小型1便の打ち上げ49.29 Crだけで約994年、ラック込み114.29 Crで約2,305年かかる。相乗りで運賃を80/289.39の質量比に按分しても運賃回収に約275年。通常の半導体利用期間内の採算は見込めない。観光居住棟と旧射出設備には実在する旅客・配送先・代金を追跡する仕組みがなかったため廃止し、顧客へのサービスと納品済み計算に切り替えた。
 
 ## 着陸場、客機、給油と再使用（保存版13）
 
@@ -676,7 +737,7 @@ The scoop samples the centre of its patch before and after each cut, weighting a
 | 接続 | 地球から25 kg、0.10 m³、15 Crでケーブル・通信線・断熱ホース・ポンプの一式を輸送。1組のみ。格納庫壁のリールから25 m、両端の余裕3 mを含む | 回収車01がドックでプラグを取り、走行経路に沿い約20 cmごとに標高差込みで繰り出し、北側ランプのソケットにアームで接続。足りなければ停止し、プレイヤーが回収を指示できる。切断後は車とともに巻き取る。ケーブルの弾性・交差・車輪による破損は省略 |
 | 送液 | 酸素10 g/sで0.5 kW、送液仕事50 kJ/kgを仮定。出力比例で流量が減り、在庫と受け入れ余地の小さい方を上限とする。50 kgで5,000秒、0.6944 kWh | 客には酸素のみ、自便にはメタンも同時に送る。ポンプの損失熱は装置の専用放熱面、夜間保温の熱は客の機体へ。基地の酸素タンクには蒸発損失あり。受け入れ側の短期保管とメタン容器は断熱・機上の保冷で損失を無視。蒸発・補給は各積分区間で生産と蒸発を計上した後にポンプ流出を引く近似 |
 
-受注時に報酬は発生しない。正常な着陸1回で15 Cr、着陸から30地球日の間に観測に供給した電力量で0.03 Cr/kWh、納品したデータで0.025 Cr/GB、すべて提供できた時間に1 Cr/地球日。観測負荷1 kW、通信2 Mbit/s、夜は追加で0.5 kWの保温を要する。通信装置の電力は基地の回線と共用。保温・観測用の電力が不足すると通信と滞在加算は停止し、観測回路に実際に渡した電力量だけ支払う。短時間の停電に耐える蓄熱や機器故障は未計算。地球への見通しや通信電力がなくてもデータ料と滞在加算は止まる。保温の電力量は二重請求しない。最大の1日分は24 × 0.03 + (2 × 86,400 / 8,000) × 0.025 + 1 = **2.26 Cr**。30日間で着陸込み82.8 Crが理論上限で、実際は接続前などの時間だけ減る。給油は期間外も1 kgあたり0.10 Cr、1機50 kgまで追加5 Cr。これらは孤立地点への輸送や機器提供を含む仮想の契約額であり、地上電力・通信の市価ではない。
+受注時に報酬は発生しない。「標準」は正常な着陸1回で15 Cr、着陸から30地球日の間に観測に供給した電力量で0.03 Cr/kWh、納品したデータで0.025 Cr/GB、すべて提供できた時間に1 Cr/地球日。観測負荷1 kW、通信2 Mbit/s、夜は追加で0.5 kWの保温を要する。通信装置の電力は基地の回線と共用。保温・観測用の電力が不足すると通信と滞在加算は停止し、観測回路に実際に渡した電力量だけ支払う。短時間の停電に耐える蓄熱や機器故障は未計算。地球への見通しや通信電力がなくてもデータ料と滞在加算は止まる。保温の電力量は二重請求しない。最大の1日分は24 × 0.03 + (2 × 86,400 / 8,000) × 0.025 + 1 = **2.26 Cr**。30日間で着陸込み82.8 Crが理論上限で、実際は接続前などの時間だけ減る。給油は期間外も1 kgあたり0.10 Cr、1機50 kgまで追加5 Cr。これらは孤立地点への輸送や機器提供を含む仮想の契約額であり、地上電力・通信の市価ではない。
 
 ### 自分の小型補給機を使い回す場合
 

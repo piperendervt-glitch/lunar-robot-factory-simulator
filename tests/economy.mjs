@@ -1,23 +1,21 @@
 // Full production and financing run. Only use player commands.
 import assert from 'node:assert/strict'
-import {workflow} from './workflow.mjs'
+import {workflow,balanceRow} from './workflow.mjs'
+import {minimum} from './minimum.mjs'
 import {levels} from '../src/realism.mjs'
-import {origin,contractIncome} from '../src/contracts.mjs'
+import {origin} from '../src/contracts.mjs'
 import {order,service,advanceTicks,PLANT,target,parking} from '../src/sim.mjs'
 import {configure} from '../src/power.mjs'
-import {BUDGET} from '../src/manifest.mjs'
 import {mkdirSync,writeFileSync} from 'node:fs'
 
-export function campaign(w,until){
- const p=w.port,r=w.rovers[0],results=[]
+export function campaign(w,until,results){
+ const p=w.port,r=w.rovers[0]
  function record(stage){
   if(process.argv.includes('--shots')&&w.realism.preset==='realistic'){
-   mkdirSync('logs/mission12',{recursive:true})
-   writeFileSync('logs/mission12/'+stage+'.json',JSON.stringify(w))
+   mkdirSync('logs/astra12b',{recursive:true})
+   writeFileSync('logs/astra12b/'+stage+'.json',JSON.stringify(w))
   }
-  const balance=BUDGET-w.plan.total+contractIncome(w)+p.earned+w.computeCredits-w.accounts.freight
-  assert.ok(Math.abs(w.credits-balance)<1e-6,stage+' balance '+w.credits+' != '+balance)
-  results.push({stage,t:w.t.toFixed(1),Cr:w.credits.toFixed(6),O2:w.oxygen.toFixed(2),compute:w.computeKwh.toFixed(2),share:(origin(w).share*100).toFixed(2)})
+  results.push(balanceRow(w,stage))
  }
  const action=k=>assert.equal(service(w,k),'',k+' at '+w.t)
  const wait=seconds=>advanceTicks(w,30*seconds)
@@ -72,7 +70,11 @@ export function campaign(w,until){
 }
 if(process.argv[1]?.endsWith('economy.mjs')){
  for(const key of (process.argv.includes('--shots')?['realistic']:Object.keys(levels))){
-  console.log(key)
+  console.log(key,'standard load')
   console.table(workflow(key,false,campaign))
+  if(!process.argv.includes('--shots')){
+   console.log(key,'minimum load')
+   console.table(minimum(key))
+  }
  }
 }

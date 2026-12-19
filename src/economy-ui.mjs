@@ -1,9 +1,23 @@
 import {origin,contractIncome,contracts,sifted} from './contracts.mjs'
-import {BUDGET} from './manifest.mjs'
+import {levels} from './realism.mjs'
+import {launchCost} from './economy.mjs'
+import {flights} from './supply.mjs'
 import {rates} from './power.mjs'
-import {SERVICE} from './services.mjs'
-import {TANK_O2,TANK_H2,USD_PER_KWH,USD_PER_CR,oxygenYield} from './industry.mjs'
+import {TANK_O2,TANK_H2,oxygenYield} from './industry.mjs'
 import {servicePanel} from './services-panel.mjs'
+
+export function economySummary(w,D){
+ const {budget,multipliers:m,legacy}=w.economy
+ const tag=legacy?D('Original rates','旧料金'):w.accounts.adjusted?D('Adjusted','調整あり'):''
+ const amounts=w.accounts.adjusted?
+  [D('Income','収入')+' ×'+m.income,D('Prices','価格')+' ×'+m.price]:
+  [D('Small launch ','小型打ち上げ ')+launchCost(flights.small,w.economy).toFixed(2)+' Cr',
+   D('Oxygen ','酸素 ')+w.economy.service.perKg.toFixed(2)+' Cr/kg']
+ return '<div class="economySummary"><b>'+D(...levels[w.realism.preset])+'</b>'+
+  (tag?'<em>'+tag+'</em>':'')+
+  '<span>'+D('Initial ','初期資金 ')+(m.budget!==1?'×'+m.budget+' · ':'')+budget.toLocaleString('en-US')+' Cr</span>'+
+  amounts.map(value=>'<span>'+value+'</span>').join('')+'</div>'
+}
 
 export function economy(w,ui,tab){
  const {D,button,credits,elapsed}=ui
@@ -22,7 +36,8 @@ export function economy(w,ui,tab){
   contracts:D('Contracts','達成契約'),port:D('Landing pad','着陸場'),industry:D('Production','酸素・計算'),ledger:D('Accounts','収支')
  }).map(([id,label])=>button(id,label,tab===id?'sel':'')).join('')+'</div>'
  if(tab==='ops')return nav
- let s=nav
+ const e=w.economy
+ let s=nav+economySummary(w,D)
  if(tab==='contracts'){
   s+='<div class="highlights">'+box(D('Completed','達成数'),completed+' / '+contracts.length)+
    box(D('Paid','契約入金'),credits(paid))+box(D('Sieved','ふるい分け済み'),num(sifted(w),1)+' kg')+'</div>'
@@ -33,7 +48,7 @@ export function economy(w,ui,tab){
    s+=`<div class="milestone ${receipt?'done':''}"><i>${receipt?'✓':'○'}</i><div>${D(...c.label)}
     ${receipt?'<small>'+D('Paid · ','入金済み　')+elapsed(receipt.t)+'</small>':
      c.id==='night'&&a.night==='failed'?'<small>'+D('Power interrupted · retry next night','通電が途切れました。次の夜に再挑戦できます。')+'</small>':''}
-    </div><b>+${c.cr} Cr</b></div>`
+    </div><b>+${num(receipt?.cr??e.contracts[c.id],4)} Cr</b></div>`
   }
   s+='<p>'+D('Suggested route · Install a service cable and pave a pad. Sell local oxygen, then offer compute capacity.',
    'おすすめの順序　給電ケーブルを運び、着陸場を舗装して客を受け入れます。次は月産酸素の補給、最後に計算資源の販売です。')+'</p>'
@@ -42,10 +57,10 @@ export function economy(w,ui,tab){
    box(D('Moon · in use','月産・使用中'),num(local)+' kg')+box(D('Earth · delivered','地球・搬入済み'),num(earth)+' kg')+'</div>'
   s+='<p>'+D('Lunar material in frames, equipment, collectors and paving ÷ (that mass + all dry imports including stock). Excludes propellant, visitors, soil and unused local feed.',
     'セル・設備・回収車・舗装に使っている月産材を、月産材と地球からの搬入質量の合計で割ります。輸入在庫を含み、推進剤・客機・原土・未使用の月産材を除きます。')+'</p>'
-  s+=line(D('Initial budget','初期資金'),credits(BUDGET))+line(D('First flight and cargo','初便・搭載品'),'−'+credits(w.plan.total))+
+  s+=line(D('Initial budget','初期資金'),credits(e.budget))+line(D('First flight and cargo','初便・搭載品'),'−'+credits(w.plan.total))+
    line(D('Contracts','達成契約')+' × '+completed,'+'+credits(paid))+line(D('Resupply and goods','補給便・品代'),'−'+credits(a.freight))+
-   line(D('Landing services','着陸・滞在・給電・通信'),'+'+credits(p.earned-p.sold*SERVICE.perKg))+
-   line(D('Oxygen sales','酸素販売')+' · '+num(p.sold)+' kg','+'+credits(p.sold*SERVICE.perKg))+
+   line(D('Landing services','着陸・滞在・給電・通信'),'+'+credits(p.earned-p.sold*e.service.perKg))+
+   line(D('Oxygen sales','酸素販売')+' · '+num(p.sold)+' kg','+'+credits(p.sold*e.service.perKg))+
    line(D('Compute','計算提供')+' · '+num(w.computeKwh)+' kWh','+'+w.computeCredits.toFixed(7)+' Cr')+
    line(D('Balance','残高'),credits(w.credits),'aqua')+
    '<p class="hint">'+D('Base uptime ','基地稼働 ')+elapsed(a.online/30)+'　'+D('Reused flights saved ','再使用による節約 ')+credits(p.saved)+'</p>'
@@ -70,7 +85,7 @@ export function economy(w,ui,tab){
    line(D('Total sold','累計販売'),num(w.computeKwh,4)+' kWh · '+w.computeCredits.toFixed(7)+' Cr')+
    '<p>'+D('Earth-supplied processors. Daylight, power, heat rejection and a clear Earth link are required. Set shifts in Power. ',
     '半導体は地球から輸送。日照・電力・放熱・地球への見通しが必要です。運転時間は「電力計画」で設定。')+
-    '$'+USD_PER_KWH+'/kWh　1 Cr = $'+num(USD_PER_CR)+'</p>'
+    D('Rate ','単価 ')+num(e.compute,10)+' Cr/kWh</p>'
  }else s+=servicePanel(w,ui)
  s+='<div class="row">'+button('schedule',D('Power schedule','電力の時間割'))+
   button('supply',D('Supply flight','補給便'),'',!w.free)+'</div>'

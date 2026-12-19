@@ -1,0 +1,43 @@
+// All monetary assumptions live here. Quantities, energy, flight times
+// and the mass eligible for a reuse discount come from the simulation.
+const prices={
+ base:180,feed:.45,core:35,rover:110,film:25,mirror:35,reactor:200,solar:45,battery:40,
+ sieve:50,furnace:120,rails:45,starter:12,builder:55,parts:80,science:30,cable:15,
+ methane:7,extractor:95,tank:45,rack:65,parcel:2,spares:42
+}
+const contracts={sieve:35,frame:45,robot:125,pad:65,oxygen:60,night:80,survey:18,parcel:5}
+const service={landing:15,perKwh:.03,perGb:.025,perDay:1,perKg:.1}
+const launch={fixed:10e6,perKg:350,usdPerCr:700000}
+const compute=2/700000 // Cr per kWh, independent of any launch subsidy
+const scaled=(table,factor)=>Object.fromEntries(Object.entries(table).map(([k,v])=>[k,v*factor]))
+const reference={budget:1350,prices,contracts,service,compute,launch}
+const schedules={
+ intro:{budget:1450,prices:scaled(prices,.95),contracts:scaled(contracts,1.2),
+  service:scaled(service,1.2),compute:compute*1.2,launch:{...launch,usdPerCr:800000}},
+ standard:reference,
+ realistic:{...reference,budget:1340,service:scaled(service,.8)}
+}
+
+export function multipliers(values){
+ const read=key=>{
+  const n=values?.[key]
+  return Number.isFinite(n)&&n>=.1&&n<=3?n:1
+ }
+ return {budget:read('budget'),income:read('income'),price:read('price')}
+}
+
+// Snapshot the actual tariff at launch. Loading a mission never reprices
+// receipts, metered work in progress, or future orders at a newer tariff.
+export function economy(settings){
+ const s=Object.hasOwn(schedules,settings?.preset)?schedules[settings.preset]:schedules.intro
+ const m=multipliers(settings?.multipliers)
+ return {budget:s.budget*m.budget,prices:scaled(s.prices,m.price),contracts:scaled(s.contracts,m.income),
+  service:scaled(s.service,m.income),compute:s.compute*m.income,launch:{...s.launch},
+  multipliers:m,adjusted:Object.values(m).some(x=>x!==1)}
+}
+
+// A returning vehicle only saves the variable part of the launch fee.
+export function launchCost(vehicle,e,variableOnly=false){
+ const {fixed,perKg,usdPerCr}=e.launch
+ return ((variableOnly?0:fixed)+perKg*vehicle.booster)/usdPerCr*e.multipliers.price
+}

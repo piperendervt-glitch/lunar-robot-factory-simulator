@@ -3,10 +3,10 @@
 import {E_SINTER,G0,SUPPLY,clamp} from './physics.mjs'
 import {armTime,dock} from './realism.mjs'
 import {ground} from './terrain.mjs'
+import {launchCost} from './economy.mjs'
 
 export const SERVICE={
  x:3.8,y:-13.5,tier:'small',tile:1.2,paving:180,length:25,
- landing:15,perKwh:.03,perGb:.025,perDay:1,perKg:.1,
  duration:30*86400,power:1,heat:.5,flow:.01,pump:.5,sale:50
 }
 export function newPort(){
@@ -22,12 +22,12 @@ export function roundTrip(cargo=0,dry=SUPPLY.small.dry,dv=1900,isp=360,ratio=3.5
  const up=dry*burn,down=(dry+cargo)*burn,methane=up/(ratio+1)
  return {up,down,methane,oxygen:up-methane}
 }
-export function reusePlan(cargo,usdPerCr){
+export function reusePlan(cargo,e){
  const f=SUPPLY.small
  const trip=roundTrip(cargo)
  const newTli=(f.dry+cargo)*f.tli/f.landed
  const tugTli=(100+cargo+trip.down)*Math.exp(927.8964/(342*G0))/.996
- const discount=(newTli-tugTli)/f.tli*350*f.booster/usdPerCr
+ const discount=(newTli-tugTli)/f.tli*launchCost(f,e,true)
  return {...trip,newTli,tugTli,discount}
 }
 
@@ -259,17 +259,17 @@ export function serviceInterval(w,s,until){
   if(rate)until(Math.min(w.oxygen,p.receiver==='own'?roundTrip().oxygen-p.own.oxygen:SERVICE.sale-g.oxygen)/rate)
  }
 }
-export function serviceMeter(seconds,kw,heat,mbps,night){
+export function serviceMeter(seconds,kw,heat,mbps,night,fees){
  const kwh=kw*seconds/3600,heated=heat*seconds/3600
  const live=kw>=SERVICE.power&&(!night||heat>=SERVICE.heat)
  const gb=live?mbps*seconds/8000:0,days=live&&mbps>0?seconds/86400:0
- const earned=kwh*SERVICE.perKwh+gb*SERVICE.perGb+days*SERVICE.perDay
+ const earned=kwh*fees.perKwh+gb*fees.perGb+days*fees.perDay
  return {kwh,heat:heated,gb,days,earned}
 }
 export function serviceTick(w,s,dt,end,event){
  const a=s.port
  if(!a)return
- const p=w.port,g=p.guest,r=s.rates
+ const p=w.port,g=p.guest,r=s.rates,fees=w.economy.service
  const pay=cr=>{p.earned+=cr;w.credits+=cr}
  p.earned=a.earned
  if(a.work?.phase==='print'){
@@ -284,11 +284,11 @@ export function serviceTick(w,s,dt,end,event){
   g.left=Math.max(0,Math.round((a.guest.left-dt)*30))/30
   if(!g.left){
    g.arrived=w.t;p.visits++
-   if(!p.damage)pay(SERVICE.landing)
+   if(!p.damage)pay(fees.landing)
    event(w,'hosted')
   }
  }else if(g&&s.start/30<g.arrived+SERVICE.duration){
-  const q=serviceMeter(dt,power(r,'guestPower'),power(r,'guestHeat'),r.guestMbps||0,!s.day)
+  const q=serviceMeter(dt,power(r,'guestPower'),power(r,'guestHeat'),r.guestMbps||0,!s.day,fees)
   for(const key of ['kwh','heat','gb','days'])p[key]=a[key]+q[key]
   p.shortfall=a.shortfall+(q.days?0:dt)
   pay(q.earned)
@@ -302,7 +302,7 @@ export function serviceTick(w,s,dt,end,event){
   if(own)to.methane=to.oxygen/3.5
   if(!own){
    if(p.damage)p.donated=a.donated+kg
-   else{p.sold=a.sold+kg;pay(kg*SERVICE.perKg)}
+   else{p.sold=a.sold+kg;pay(kg*fees.perKg)}
   }
   if(end&&to.oxygen>=limit-1e-9){
    to.oxygen=limit;p.pumping=false

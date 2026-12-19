@@ -1,21 +1,21 @@
 import assert from 'node:assert/strict'
-import {BUDGET,BASE,TANK,presets,firstQuote,outcomes} from '../src/manifest.mjs'
+import {BASE,TANK,presets,firstQuote,outcomes} from '../src/manifest.mjs'
 import {init,advanceTicks,quote,request,deposit,order,balance,rates,step,target,restorePower,ROVER} from '../src/sim.mjs'
 import {sky} from '../src/physics.mjs'
 
 // Independent manifest totals. 10 M USD plus 350 USD/kg for the booster.
 assert.equal(BASE.mass,550+360+210+160)
-assert.equal(BUDGET,1350)
+const realism={preset:'standard'}
 for(const [key,kg,goods,booster,wet] of [
  ['minimum',1280,0,150000,3001.912],
  ['standard',1280+1500+100+180+120+30+60+36+350+160+145+230,877,446500,9828.893],
  ['power',1280+110+300+180+60+30+60+36+9+350+160+145+230,827,320000,6918.456]
 ]){
- const {tier,items}=presets[key],q=firstQuote(tier,items),w=init(presets[key])
+ const {tier,items}=presets[key],q=firstQuote(tier,items,realism),w=init({tier,items,realism})
  assert.deepEqual(q.errors,[])
  assert.equal(q.goods,goods)
  assert.equal(q.total,180+goods+(10000000+350*booster)/700000)
- assert.equal(w.credits,BUDGET-q.total)
+ assert.equal(w.credits,1350-q.total)
  assert.equal(w.plan.landed,kg)
  assert.equal(balance(w).mass+w.rovers.length*ROVER.mass,kg)
  assert.ok(Math.abs(w.plan.wet-wet)<.001&&Math.abs(q.prop-(wet-kg))<.001)
@@ -38,7 +38,7 @@ console.log('PASS preset inventory, burn totals, budget carryover and JSON round
 for(const [tier,items,errors] of [
  ['small',{},['mass']],['large',presets.standard.items,['mass']],
  ['medium',{feed:131},['mass']],['heavy',{...presets.standard.items,feed:10},['mass','tank']],
- ['heavy',{rover:6},['volume']],['heavy',{mirror:28},['fund']],
+ ['heavy',{rover:6},['volume']],['heavy',{mirror:34},['fund']],
  ['heavy',{builder:3},['slots']],['heavy',{solar:3},['slots']],
  ['medium',{feed:-1},['invalid']],['medium',{core:.5},['invalid']],
  ['medium',{gear:0},['invalid']],['medium',{core:Infinity},['invalid']],

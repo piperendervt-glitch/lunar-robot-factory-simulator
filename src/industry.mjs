@@ -4,13 +4,12 @@ import {mixOre,REFERENCE_ORE} from './geology.mjs'
 import {earthVisible} from './solar.mjs'
 import {SERVICE} from './services.mjs'
 
-export const USD_PER_CR=700000
 export const E_EXTRACT=6e6,E_ICE=25e6,TANK_O2=250,TANK_H2=5
-export const EXTRACT_KW=4,RACK_KW=4,USD_PER_KWH=2
+export const EXTRACT_KW=4,RACK_KW=4
 const RADIO_KW=.1,LOCAL_KW=1,LINK_MBPS=10,DATA_PER_KW=2.5
 export const oxygenYield=(ore=REFERENCE_ORE)=>.10+.001*ore
 export const sellablePower=(kw,mbps)=>Math.min(kw,mbps/DATA_PER_KW)
-export const computeRevenue=kwh=>kwh*USD_PER_KWH/USD_PER_CR
+export const computeRevenue=(kwh,e)=>kwh*e.compute
 
 export function industryState(){
  return {rawOre:REFERENCE_ORE,tailings:0,tailingsOre:REFERENCE_ORE,slag:0,
@@ -49,7 +48,7 @@ export function industryRates(w,base,circuits,cool){
  const guestMbps=guest?Math.min(2,link):0
  const ai=full(rack)&&cool===1?rack.kw:0
  const compute=ai?sellablePower(ai-(w.aiAuto?LOCAL_KW:0),link-guestMbps):0
- return {link,guestMbps,ai,compute,income:computeRevenue(compute)/3600,
+ return {link,guestMbps,ai,compute,income:computeRevenue(compute,w.economy)/3600,
   extractor:extractor?extractor.kw*Math.min(extractor.fraction,base.fraction):0,input}
 }
 

@@ -18,7 +18,6 @@ export const specs={
  reactor:{print:60,kw:-10,core:4,mass:1500},mill:{print:50,kw:1,core:0,mass:90}
 }
 export const kits=['belt','coil','fab']
-export const prices={feed:45,core:70,rover:110,film:25,mirror:35}
 export const frameMass=h=>14+16*h
 // Hardware and plant figures the rules need. Sources and limits are in MODEL.md.
 export const ROVER={mass:180,cap:200,wheels:6,D:.32,b:.144,vmax:1.5,pmax:500,yaw:1.8,scoop:{w:.6,d:.15,v:.15}}

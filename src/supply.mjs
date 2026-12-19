@@ -1,63 +1,54 @@
 import {SUPPLY,SOIL} from './physics.mjs'
-import {prices,specs,MANIFEST,ROVER,roverSlots} from './power.mjs'
+import {specs,MANIFEST,ROVER,roverSlots} from './power.mjs'
 import {supplyRing} from './deposition.mjs'
 import {ground} from './terrain.mjs'
 import {stagePlan} from './impact.mjs'
 import {portReserved,reusePlan,reuseShip} from './services.mjs'
+import {launchCost} from './economy.mjs'
 
-// A dedicated launch buys the entire stack. Prices for the contents
-// remain the existing lot prices, prorated to whole units and whole kg.
-import {USD_PER_CR} from './industry.mjs'
-export {USD_PER_CR}
-export function pricedFlights(vehicles){
- return Object.fromEntries(Object.entries(vehicles).map(([key,f])=>{
-  const usd=10e6+350*f.booster
-  return [key,{...f,usd,cost:usd/USD_PER_CR}]
- }))
-}
-export const flights=pricedFlights(SUPPLY)
+export const flights=SUPPLY
 // Deck hardware is ordered in whole sets. Identical crates, in powers of
 // two, keep the remaining fraction exact across trips and JSON reloads.
 export const fittings={
- reactor:{mass:MANIFEST.reactor,volume:2,price:200,max:1,crates:8},
- solar:{mass:specs.solar.mass,volume:.2,price:45,max:2},
- battery:{mass:MANIFEST.battery,volume:.16,price:40,max:4},
- sieve:{mass:MANIFEST.hopper,volume:.4,price:50,max:1,crates:2},
- furnace:{mass:MANIFEST.furnace,volume:1,price:120,max:1,crates:4},
- rails:{mass:MANIFEST.rails,volume:.4,price:45,max:1,crates:2},
- starter:{mass:MANIFEST.starter,volume:.2,price:12,max:1},
- builder:{mass:MANIFEST.builders/2,volume:.2,price:55,max:2},
- parts:{mass:MANIFEST.parts,volume:.4,price:80,max:1,crates:2},
- science:{mass:20,volume:.06,price:30,max:1},
- cable:{mass:25,volume:.1,price:15,max:1},
- methane:{mass:70,volume:.2,price:7,max:1},
- extractor:{mass:180,volume:.48,price:95,max:1,crates:2},
- tank:{mass:90,volume:.4,price:45,max:1,crates:2},
- rack:{mass:80,volume:.2,price:65,max:1},
- parcel:{mass:10,volume:.02,price:2,max:1}
+ reactor:{mass:MANIFEST.reactor,volume:2,max:1,crates:8},
+ solar:{mass:specs.solar.mass,volume:.2,max:2},
+ battery:{mass:MANIFEST.battery,volume:.16,max:4},
+ sieve:{mass:MANIFEST.hopper,volume:.4,max:1,crates:2},
+ furnace:{mass:MANIFEST.furnace,volume:1,max:1,crates:4},
+ rails:{mass:MANIFEST.rails,volume:.4,max:1,crates:2},
+ starter:{mass:MANIFEST.starter,volume:.2,max:1},
+ builder:{mass:MANIFEST.builders/2,volume:.2,max:2},
+ parts:{mass:MANIFEST.parts,volume:.4,max:1,crates:2},
+ science:{mass:20,volume:.06,max:1},
+ cable:{mass:25,volume:.1,max:1},
+ methane:{mass:70,volume:.2,max:1},
+ extractor:{mass:180,volume:.48,max:1,crates:2},
+ tank:{mass:90,volume:.4,max:1,crates:2},
+ rack:{mass:80,volume:.2,max:1},
+ parcel:{mass:10,volume:.02,max:1}
 }
 export const freight={
- feed:{mass:1,volume:1/SOIL.rho,price:prices.feed/100},
- core:{mass:MANIFEST.core,volume:.1,price:prices.core/2},
- rover:{mass:ROVER.mass,volume:1.2,price:prices.rover},
- film:{mass:specs.film.mass-specs.film.print,volume:.08,price:prices.film},
- mirror:{mass:specs.mirror.mass-specs.mirror.print,volume:.1,price:prices.mirror},
+ feed:{mass:1,volume:1/SOIL.rho},
+ core:{mass:MANIFEST.core,volume:.1},
+ rover:{mass:ROVER.mass,volume:1.2},
+ film:{mass:specs.film.mass-specs.film.print,volume:.08},
+ mirror:{mass:specs.mirror.mass-specs.mirror.print,volume:.1},
  ...fittings,
- spares:{mass:120,volume:.2,price:42}
+ spares:{mass:120,volume:.2}
 }
 export const oldLot=type=>({[type]:type==='feed'?100:type==='core'?2:1})
 
 // All package volumes are integral multiples of the volume of 1 kg
 // of feed. Sum in those units so an exact fit never overflows by an ulp.
 const space=item=>item.volume*SOIL.rho
-export function packing(items){
+export function packing(items,e){
  let mass=0,units=0,goods=0
  let valid=!!items&&typeof items==='object'&&!Array.isArray(items)&&
   [Object.prototype,null].includes(Object.getPrototypeOf(items))
  if(valid)for(const [key,n] of Object.entries(items)){
   if(!Object.hasOwn(freight,key)||!Number.isSafeInteger(n)||n<0){valid=false;continue}
   const item=freight[key]
-  mass+=n*item.mass;units+=n*space(item);goods+=n*item.price
+  mass+=n*item.mass;units+=n*space(item);goods+=n*e.prices[key]
  }
  return {mass,volume:units/SOIL.rho,goods,valid}
 }
@@ -71,10 +62,10 @@ export function fittingSlots(w,key){
 export function shippingQuote(w,tier,items,point=null){
  const f=Object.hasOwn(flights,tier)&&flights[tier]
  const stage=f?stagePlan(tier,point):null
- const {mass,volume,goods,valid}=packing(items)
+ const {mass,volume,goods,valid}=packing(items,w.economy)
  const ship=tier==='small'&&w.port?.reuse&&w.port.own?.ready&&reuseShip(w)
- const discount=ship?reusePlan(mass,USD_PER_CR).discount:0
- const total=goods+(f?.cost||0)-discount,remaining=w.credits-total
+ const discount=ship?reusePlan(mass,w.economy).discount:0
+ const total=goods+(f?launchCost(f,w.economy):0)-discount,remaining=w.credits-total
  const err=!valid||!f?'invalid':w.tip?'down':w.order?'busy':!w.free?'lock':!mass?'empty':
   mass>f.cargo?'mass':volume>f.volume?'volume':(items.rover||0)>roverSlots(w)?'slots':
   Object.keys(fittings).some(k=>items[k]&&items[k]>fittingSlots(w,k))?'mounts':stage?.err|| (remaining<0?'fund':'')
