@@ -8,3 +8,4 @@ play/LICENSE
 *.log
 private/
 validation/measured*.csv
+logs/

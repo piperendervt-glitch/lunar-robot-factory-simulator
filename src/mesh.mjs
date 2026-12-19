@@ -46,6 +46,25 @@ export function cyl(x,y,z,r,h,tint,n=16,bev=0){
  solid(bev?[ring(-m,r-bev),ring(-m+bev),ring(m-bev),ring(m,r-bev)]:[ring(-m),ring(m)],tint)
 }
 export function rod(a,b,r,col,n=12){along(a,b,l=>cyl(0,0,l/2,r,l,col,n))}
+// Revolve an open [height, radius] profile about local Z. Trace the outside
+// upwards, then come back down the inside for a hollow shell with a lip.
+export function lathe(profile,tint,n=24,start=0,sweep=TAU){
+ const ring=([z,r])=>Array.from({length:n+1},(_,i)=>{
+  const a=start+sweep*i/n
+  return point(r*Math.cos(a),r*Math.sin(a),z)
+ })
+ let a=ring(profile[0])
+ for(let k=1;k<profile.length;k++){
+  const b=ring(profile[k])
+  for(let i=0;i<n;i++){
+   const q=[a[i],a[i+1],b[i+1],b[i]]
+   if(!profile[k-1][1])q.shift()
+   if(!profile[k][1])q.pop()
+   if(q.length>2)face(q,tint,sweep<0)
+  }
+  a=b
+ }
+}
 // Emit unlit world-space triangles for the perspective renderer, including back faces.
 export function geometry(fn){
  const oldCollect=collect

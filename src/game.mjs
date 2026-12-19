@@ -119,7 +119,7 @@ function readout(){
   $('intro').hidden=false;$('game').hidden=true
   const percent=(u.intro*100/9).toFixed(1)
   html('intro',brand+'<div class="buttons">'+button('lang',ja?'EN':'日本語')+button('skip',D('Skip descent','着陸をスキップ')+ico('go'))+'</div><div class="film"><div class="cap">LR–01　 /　 MARE TRANQUILLITATIS</div><h1>'+D('Lunar Robot Factory Simulator','Lunar Robot Factory Simulator')+'</h1><div class="meter"><div id="flight"></div></div><div class="spread"><b id="phase"></b><small>V 0.10　 /　 BETA</small></div></div>')
-  $('flight').style.width=percent+'%';$('phase').textContent=u.intro<3.1?D('01   Powered descent','01　逆噴射・軟着陸'):u.intro<7.2?D('02   Thruster-assisted rotation','02　姿勢制御スラスターで水平展開'):D('03   Deploy the mobile factory','03　格納庫を開放')
+  $('flight').style.width=percent+'%';$('phase').textContent=u.intro<1.35?D('01   Powered descent','01　腹部エンジンで降下'):u.intro<4?D('02   Landing gear deployment','02　着陸脚を展開・接地'):D('03   Deploy the mobile factory','03　格納庫を開放・工場を展開')
   return
  }
  $('intro').hidden=true;$('game').hidden=false

@@ -1,113 +1,328 @@
-import {box as B,cyl as C,group as group,tilt,rod as R,along} from './mesh.mjs'
+import {box as B,cyl as C,group,tilt,rod as R,along,lathe,add,mul,mix} from './mesh.mjs'
 import {ground} from './sim.mjs'
 const W='e4e7e9',P='a3acb8',S='586574',D='242d38',K='111922',A='ffa128',O='de511b',Y='ffd779',U='74faff',F='377c94',G='4de3af',Z='b77943'
 const both=[-1,1],pi=Math.PI
 const X=(x,y,z,r,d,c,n=40)=>R([x-d/2,y,z],[x+d/2,y,z],r,c,n)
-function foil(x,r,d,c,n=48){X(x,0,1.61,r,d,c,n)}
 function pin(x,y,z,size=.025){C(x,y,z,size,.014,K,8);C(x,y,z+.009,size*.62,.009,W,6)}
 function vent(x,y,z,l,w,n=8){
  B(x,y,z,l,w,.045,D,.025)
  for(let i=0;i<n;i++)B(x-l*.45+i*l*.9/(n-1),y,z+.024,.33*l/n,w*.91,.015,S)
 }
-function pad(x,y,z,r){C(x,y,z,r,.08,D,12,.02);C(x,y,z+.054,r*.8,.04,A,12);C(x,y,z+.081,r*.45,.04,S,12)}
-export function ship(){
- // Pressure shell, thermal bands, radiators and a vacuum-engine cluster.
- foil(-5.44,1.456,4.36,P)
- for(let i=0;i<7;i++){
-  let x=-7.27+i*.6
-  foil(x,1.477,.584,i===1?O:i===2?A:i===6?S:W)
-  for(let j=0;j<18;j++){
-   let a=j*pi/9
-   group([x,0,1.61],0,()=>tilt([0,0,0],a,()=>{
-    B(0,0,1.476,.5,.012,.012,S)
-    if(!(j%3)&&i!==1&&i!==2){B(0,.07,1.482,.19,.09,.012,P);B(-.045,.07,1.492,.063,.055,.01,j===0?A:S)}
-   }))
-  }
- }
- for(let x of [-7.62,-7.45,-5.75,-3.94,-3.35])foil(x,1.51,.075,D)
- for(let x of [-7.5,-5.86,-3.84,-3.24])foil(x,1.51,.051,Z)
- foil(-7.76,1.33,.34,D);foil(-7.92,1.27,.15,Z);foil(-8.06,1.15,.26,S)
- for(let j=0;j<6;j++){
-  let a=j*pi/3,y=Math.cos(a)*.76,z=1.61+Math.sin(a)*.76
-  for(let i=0;i<8;i++)X(-8.15-i*.077,y,z,.206+i**1.35*.011,.085,i===6?Z:i%2?D:S,18)
-  X(-8.75,y,z,.347,.018,K,18)
- }
- X(-8.37,0,1.61,.35,.79,K)
- for(let i of both){
-  for(let z of [1.03,1.14,2.17])X(-5.45,i*1.432,z,.04,4.08,z===2.17?Z:S,10)
-  for(let x of [-6.9,-5.9,-4.7,-3.54])B(x,1.445*i,1.088,.07,.11,.24,D)
-  for(let x of [-6.88,-1.4]){
-   let y=i*1.69
-   pad(x,y,.05,.29)
-   for(let s of both){
-    R([x,y,.19],[x+.49*s,1.1*i,1.12],.082,D)
-    R([x,y,.19],[x+.26*s,1.38*i,.69],.055,P)
-   }
-   B(x,i*1.26,1.1,.45,.36,.38,A,.08,.035)
-  }
-  B(-2.04,.95*i,.71,2.58,.4,.55,W,.08,.04)
-  B(-2.05,.92*i,.86,2.74,.51,.14,S)
-  B(-1.91,1.26*i,.74,2.88,.07,.115,O)
-  B(-2.77,i*1.33,1.66,.21,.14,1.81,P,.03)
-  B(-2.77,i*1.418,1.76,.08,.02,1.2,U)
- }
- // Open-ended freight bay. Two builder cradles and one shared transfer rail.
- B(-1.74,0,.54,3.24,2.55,.46,S,.11,.04)
- B(-1.68,0,.81,3.42,2.38,.13,D,.085)
- B(-1.08,0,1.006,2.22,2.62,.19,P,.07)
- // Cradle rails at the carriage gauge, and a traverser pair across the nose that lines up with the frame rails.
- for(let y of [-1.2045,-.3755,.3755,1.2045]){
-  B(-.82,y,1.128,2.66,.09,.09,D);B(-.82,y,1.181,2.66,.042,.016,Y)
- }
- for(let x of both){
-  B(.4145*x,0,1.128,.09,2.62,.09,D);B(.4145*x,0,1.183,.042,2.62,.016,Y)
-  for(let y of both)R([.03,y*1.25,.86],[.4145*x,y*1.25,1.09],.035,S,8)
- }
- for(let i=0;i<15;i++)B(-2.11+.14*i,-1.3,1.01,.06,.025,.1,i%2?A:D)
- // Refinery hopper, filament cartridges, precision print gantry.
- B(-2.68,0,1.093,.97,2.14,.42,D,.052,.036)
- for(let s of both){
-  B(-2.75,s*.87,1.69,.81,.32,1.13,W,.05,.04)
-  B(-2.76,s*.885,1.95,.83,.34,.16,O)
-  X(-2.28,s*.88,1.58,.14,.14,Z,18)
-  B(-2.75,s*.72,2.35,.86,.08,.043,U)
-  for(let x of [-3.26,-2.14]){
-   B(x,.59*s,2.26,.088,.095,1.87,S)
-   B(x+(x<-2.7?.05:-.05),.59*s,2.26,.018,.04,1.7,Y)
-  }
- }
- // Open-topped furnace: the arm lifts finished parts straight up between the side beams.
- for(let s of both){B(-2.7,.59*s,3.22,1.26,.1,.1,P);B(-2.7,.53*s,3.2,.5,.05,.06,A)}
- // Rover bay: three walls, a roof and the shutter drum.
- for(let s of both)B(-1+.64*s,-2.115,.77,.04,1.57,1.54,P)
- B(-1,-1.35,.77,1.32,.04,1.54,P);B(-1,-2.115,1.565,1.36,1.61,.05,S)
- B(-1,-2.9,1.48,1.32,.12,.12,D);B(-1,-2.1,1.6,.5,.9,.03,D)
- B(-2.7,0,1.338,1.05,1.21,.075,F)
- B(-2.7,-1.544,.96,.96,.72,.6,S,.1,.045)
- B(-2.7,-1.54,1.252,1,.77,.07,A,.04)
- B(-2.7,-1.54,1.29,.9,.62,.046,K)
- for(let j=0;j<8;j++)X(-2.7,-1.8+j*.075,1.307,.033,.83,j%2?S:P,10)
- B(-2.7,-1.915,1.02,.7,.02,.1,U)
- // Communications backbone, antenna, and insulated exposed pipes.
- B(-5.22,0,3.047,3.42,.75,.23,D,.08,.03);vent(-5.55,0,3.178,2.08,.59,20)
- for(let s of both)X(-5,s*.42,3.075,.04,3.36,W,10)
- C(-3.97,0,3.29,.22,.31,S);C(-3.97,0,3.43,.24,.06,A)
- group([-3.97,0,3.48],.45,()=>tilt([0,0,0],.71,()=>{
-  for(let i=0;i<5;i++)C(0,0,i*.036,.18+i*.07,.045,i===0?D:W,28)
-  for(let d of both)R([d*.37,0,.17],[0,0,.51],.012,D)
-  C(0,0,.51,.05,.12,A)
- }))
- C(-4.65,.17,3.69,.018,1.13,W,8);C(-4.65,.17,4.27,.038,.1,O,8)
+// The exit plane is z=0. Trace the nozzle up to the throat and back down
+// the inside, leaving the full bore open as far as the injector plate.
+function bell(r,h,n=16){
+ const wall=[[0,r],[.34*h,.882*r],[.62*h,.73*r],[.87*h,.498*r],[h,.315*r]]
+ lathe(wall,S,n)
+ lathe(wall.map(([z,d])=>[z,d-.038*r]).reverse(),K,n)
+ lathe([[0,.962*r],[0,1.02*r],[.04*h,1.02*r],[.04*h,.975*r]],P,n)
+ C(0,0,h+.055*r,.356*r,.112*r,D,n)
 }
-export function hatch(s){
- // Hinge at the top of the barrel.
- for(let j=0;j<8;j++){
-  let a=(.5+j)*.174*s
-  tilt([0,0,-1.49],-a,()=>{B(0,0,1.47,2.53,.264,.075,j===7?A:W,.014)
-   for(let x of [-1.2,0,1.2])B(x,0,1.423,.045,.263,.06,D)
-   if(j===6)B(0,0,1.51,2.52,.09,.012,O)
+// Low-profile, paired descent thrusters. The shallow front crossmembers
+// clear the underside of the rover bay throughout its sideways travel.
+function descent(s){
+ const y=s*1.03
+ for(let x of [-6.2,-.85]){
+  const rear=x<-2
+  group([x,y,.16],0,()=>bell(.183,rear?.237:.11))
+  C(x,y,rear?.475:.306,.105,rear?.134:.055,'edb84d',12)
+  C(x,y,rear?.54:.332,.17,rear?.082:.024,D,12)
+ }
+ B(-1.76,.8*s,.578,.115,.109,.56,S)
+ B(-1.76,.8*s,.825,.14,.17,.057,Z)
+ B(-1.76,.914*s,.312,.108,.322,.063,D)
+ B(-1.31,y,.312,.903,.104,.063,S)
+ R([-1.76,.8*s,.311],[-1.06,y,.311],.026,P,8)
+ X(-1.31,y+s*.062,.31,.018,.91,Z,8)
+}
+function propulsion(){
+ // Axial coordinates in this group run from the vacuum bell towards the payload.
+ along([0,0,1.61],[1,0,1.61],()=>{
+  const ring=(path,col)=>lathe(path,col,40)
+  group([0,0,-9.6],0,()=>bell(.983,1.23,32))
+  for(let [x,r] of [[-9.36,.925],[-9.18,.875],[-8.84,.73],[-8.53,.51]])
+   lathe([[x-.02,r-.014],[x-.02,r+.022],[x+.02,r+.01],[x+.02,r-.04]],Z,32)
+  ring([[-8.29,.34],[-8.22,.44],[-7.95,.48]],'edb84d')
+  ring([[-8.245,.411],[-8.245,.47],[-8.17,.47],[-8.17,.445]],S)
+  ring([[-8.04,0],[-8.04,.63],[-7.82,1.026]],D)
+  ring([[-7.82,1.026],[-7.73,1.28],[-7.6,1.48]],P)
+  // Insulation seams and two painted registration bands share edges, with
+  // no second cylinder behind the skin.
+  let at=-7.6
+  for(let [end,color] of [[-7.49,D],[-6.75,W],[-6.68,S],[-6.37,O],[-6.315,W],[-6.25,'edb84d'],[-6.03,W],[-5.965,P],[-3.73,'f3f1e8'],[-3.68,Z],[-3.43,W],[-3.33,S]]){
+   ring([[at,1.48],[end,1.48]],color)
+   at=end
+  }
+  ring([[-3.33,1.48],[-3.33,0]],D)
+  for(let j=0;j<8;j++)group([0,0,0],j*pi/4,()=>{
+   for(let sign of both)R([.43,sign*.14,-8.22],[1.31,sign*.44,-7.685],.045,S,8)
+   if(j%2){
+    // Pressurant bottles held in saddles between the members of the thrust cone.
+    group([1.13,0,-8.02],0,()=>{
+     lathe([[-.328,0],[-.307,.102],[-.234,.18],[-.14,.2],[.16,.2],[.229,.18],[.304,.09],[.322,0]],'edb84d',10)
+     C(0,0,0,.205,.059,D,10)
+     C(0,0,-.324,.06,.07,P,8)
+    })
+    R([1.13,0,-8.368],[.58,0,-8.368],.033,P,8)
+    R([.58,0,-8.368],[.42,0,-8.16],.033,P,8)
+   }
+  })
+ })
+ for(let s of both){
+  descent(s)
+  // Insulated coolant trunks and radiator panels on the upper shoulders.
+  tilt([0,0,1.61],.643*s,()=>{
+   B(-5.24,0,1.486,2.79,.71,.073,P,.045)
+   for(let i=0;i<11;i++)B(-6.465+.245*i,0,1.529,.225,.606,.021,'17202c')
+   for(let k of both){
+    X(-5.24,.387*k,1.483,.043,2.9,k>0?'edb84d':P,10)
+    for(let x of [-6.62,-5.99,-5.14,-4.31,-3.87])B(x,k*.376,1.449,.069,.136,.16,S)
+   }
+  })
+  tilt([0,0,1.61],1.29*s,()=>{
+   X(-5.03,0,1.5,.034,3.05,'edb84d',8)
+   for(let x of [-6.5,-6.01,-5.4,-4.51,-3.69,-3.53])B(x,0,1.49,.047,.122,.1,S)
+  })
+  // Three-axis RCS block with recessed throat plates and flared exits.
+  tilt([0,0,1.61],1.125*s,()=>{
+   B(-7.16,0,1.507,.434,.406,.196,D,.052,.023)
+   B(-7.16,0,1.578,.442,.36,.09,'edb84d',.03)
+   for(let k of both){
+    along([-7.16,k*.326,1.542],[-7.16,k*.2,1.542],h=>bell(.078,h,10))
+    along([-7.16+k*.092,0,1.764],[-7.16+k*.092,0,1.62],h=>bell(.074,h,10))
+   }
+   along([-6.805,0,1.54],[-6.95,0,1.54],h=>bell(.082,h,10))
   })
  }
+ // A rigid bracket carries the floodlight clear of the cargo door hinge.
+ for(let x of [-3.92,-3.43])R([x,-1.11,2.57],[-3.485,-1.4,2.784],.036,P,8)
+ B(-3.463,-1.394,2.8,.19,.18,.174,D,.033)
+ B(-3.452,-1.483,2.8,.151,.018,.101,U)
+}
+
+export function shiplet(){
+ // Four outrigger pivots on an octagonal bus, a tapered cargo canister
+ // and four spherical propellant tanks recessed between the leg bays.
+ group([0,0,.14],0,()=>bell(.2,.25))
+ C(0,0,.422,.151,.054,S,12)
+ B(0,0,.537,.88,.88,.202,D,.21,.022)
+ B(0,0,.653,.91,.91,.066,'edb84d',.21)
+ lathe([[.684,0],[.684,.46],[.95,.435],[1.22,.32],[1.306,.245],[1.306,0]],'f3f1e8',16)
+ lathe([[.858,.448],[.942,.44]],O,16)
+ C(0,0,1.32,.212,.05,P,12)
+ C(0,0,1.352,.162,.02,D,12)
+ C(0,0,1.367,.091,.018,'edb84d',12)
+ for(let i=0;i<4;i++)group([0,0,0],i*pi/2,()=>{
+  group([.337,.337,.739],0,()=>{
+   lathe([[-.154,0],[-.13,.085],[-.078,.136],[0,.154],[.078,.136],[.13,.085],[.154,0]],'edb84d',10)
+   C(0,0,0,.158,.032,S,10)
+  })
+  B(0,.483,.544,.209,.174,.117,S,.026)
+  X(0,.56,.55,.058,.279,P,10)
+  X(0,.56,.55,.042,.296,O,10)
+  tilt([0,.392,1.069],.4,()=>{
+   B(0,0,0,.246,.052,.204,S)
+   B(0,.027,0,.216,.012,.17,'17202c')
+  })
+  B(0,.439,.75,.106,.058,.078,K)
+  B(0,.473,.75,.075,.016,.045,U)
+ })
+}
+export const supplySite=[-5.7,4.65]
+export function shipletLeg(i=0){
+ // Each rigid leg is fitted to its own touchdown height. Its local +Z axis
+ // points along the folded strut before the hinge turns 2.41 radians.
+ const a=i*pi/2,angle=2.41,[x,y]=supplySite
+ let length=.63
+ for(let k=0;k<4;k++){
+  const r=.56+length*Math.sin(angle)
+  const dz=ground(x-r*Math.sin(a),y+r*Math.cos(a))-ground(x,y)-.012
+  length=(dz+.082-.55)/Math.cos(angle)
+ }
+ for(let k of both)R([.102*k,0,0],[0,0,.354],.022,P,8)
+ C(0,0,length*.5,.031,length,S,8)
+ C(0,0,.372,.046,.173,'edb84d',8)
+ tilt([0,0,length],angle,()=>{
+  C(0,0,-.019,.042,.071,P,8)
+  lathe([[-.082,0],[-.082,.109],[-.069,.116],[-.036,.082],[-.036,0]],D,10)
+ })
+}
+export function ship(){
+ propulsion()
+ // The bottom of the payload barrel is a stationary keel. The other sectors
+ // travel with the doors, leaving a through opening for the vehicle lift.
+ group([0,0,1.61],0,()=>skin(-3.33,-.31,1.48,pi-.628,1.256,P))
+ for(let s of both){
+  group([0,0,1.61],0,()=>skin(-2.14,-1.72,1.48,s*1.91,s*(pi-.628-1.91),S))
+  B(-1.93,s*.94,.92,.38,.68,.224,D,.04)
+  B(-1.93,s*1.24,.899,.37,.34,.212,O,.04)
+  // Rigid trunnion blocks below the cut-outs in the hatch.
+  for(let [x,y,z] of [[-6.88,1.46,1.035],[-1.93,1.414,.885]]){
+   B(x,s*(y-.091),z,.297,.255,.175,P,.035)
+   R([x,s*(y-.1),z],[x,s*(y+.075),z],.132,D,12)
+   R([x,s*(y+.075),z],[x,s*(y+.092),z],.082,'edb84d',10)
+   R([x,s*(y+.092),z],[x,s*(y+.105),z],.041,P,8)
+  }
+  B(-1.93,s*.86,.647,.26,.14,.482,S,.03)
+  B(-1.93,s*.86,1.085,.237,.216,.37,P,.025)
+  // Guides carry the bridge above the rover launch cradle.
+  B(-1.93,s*.86,1.64,.116,.127,1.083,D,.02)
+  B(-1.93,s*.936,1.667,.075,.028,1.03,Y)
+  B(-1.93,s*.86,2.19,.153,.165,.108,S,.02)
+  B(-2.7,s*.415,.302,1.17,.077,.183,S)
+  B(-3.295,s*.466,.65,.068,.108,.797,S)
+  // Forward guides on the keel capture the starter frame before the
+  // bridge comes down. The runner can slide along the bottom of the wing.
+  B(-.309,s*.66,.641,.044,.083,.71,S)
+  R([-.306,s*.31,.202],[-.306,s*.66,.795],.024,P,8)
+  B(-2.7,s*.78,.947,1.16,.17,.207,D,.023)
+  B(-2.7,s*.81,1.454,.94,.304,.916,'f3f1e8',.042,.027)
+  B(-2.7,s*.81,1.566,.954,.316,.125,O)
+  B(-2.7,s*.81,1.894,.954,.322,.081,D)
+  B(-2.7,s*.981,1.731,.58,.018,.163,'17202c')
+  for(let j=-3;j<=3;j++)B(-2.7+.079*j,s*.994,1.732,.013,.013,.154,P)
+  for(let x of [-3.236,-2.164]){
+   B(x,.584*s,1.68,.084,.099,1.36,S,.01)
+   B(x+.044,.584*s,1.86,.012,.042,.97,Y)
+  }
+ }
+ B(-1.91,0,.92,.429,1.89,.22,S,.043,.02)
+ B(-2.7,0,.992,1.17,1.896,.213,D,.04)
+ B(-2.7,0,1.209,1.075,1.213,.227,P,.05)
+ B(-2.7,0,1.338,1.05,1.21,.075,F)
+ // Sockets for the lifting rail. The rams stay engaged at full travel.
+ for(let x of [-7.24,-5.76,-4.22,-3.55])C(x,0,2.846,.145,.48,D,12)
+}
+export function hingeTrack(){
+ B(-5.43,0,-.101,4.271,.27,.096,D,.031)
+ for(let s of both)B(-5.43,s*.084,-.045,4.251,.045,.046,P)
+ for(let x of [-7.24,-5.76,-4.22,-3.55]){
+  C(x,0,-.385,.099,.512,P,12)
+  C(x,0,-.207,.126,.143,'edb84d',12)
+  B(x,0,-.12,.287,.329,.135,S,.031)
+ }
+}
+export function gantry(){
+ // Separate sleeves travel on the two pairs of columns. No cross member
+ // above the print bed. The side beams retract for the sideways transfer.
+ for(let s of both){
+  for(let x of [-3.236,-2.164])B(x,.584*s,2.699,.062,.073,1.032,P,.009)
+  B(-2.7,.584*s,3.185,1.167,.109,.11,W,.015)
+  B(-2.7,.584*s,3.245,.99,.096,.019,'edb84d')
+  B(-2.7,.525*s,3.17,.72,.013,.038,U)
+  for(let x of [-3.23,-2.17])B(x,.584*s,3.177,.15,.15,.145,O,.018)
+ }
+}
+export function bridge(){
+ // Rails over the lift shaft. The saddle slides on the guide masts.
+ B(-1.326,0,1.02,1.648,2.476,.13,P,.031)
+ for(let s of both){
+  B(-1.32,s*1.228,1.025,1.617,.051,.096,D)
+  B(-1.93,s*.86,1.075,.208,.212,.124,O,.024)
+  for(let i=0;i<9;i++)B(-2.052+.179*i,1.257*s,1.019,.091,.014,.066,i%2?D:A)
+  for(let y of [.3755,1.2045])trackBeam(-2.15,-.498,y*s)
+ }
+}
+function trackBeam(lo,hi,y){
+ B((hi+lo)/2,y,1.126,hi-lo,.081,.091,D)
+ B((hi+lo)/2,y,1.181,hi-lo,.042,.016,Y)
+}
+export function traverser(){
+ // The central section is cell 0 itself. Its own rails form the crossing.
+ for(let s of both){
+  B(-.33,s*.66,.806,.403,.06,.316,D)
+  B(-.33,s*.66,.65,.405,.086,.045,O)
+  B(0,s*.904,1.018,1,.797,.124,P,.036)
+  B(0,s*1.283,1.019,.99,.059,.113,S)
+  for(let x of both){
+   B(.4145*x,s*.865,1.128,.09,.89,.09,D)
+   B(.4145*x,s*.865,1.183,.042,.89,.016,Y)
+   R([-.43,s*.49,.747],[.4145*x,s*1.216,.976],.031,S,8)
+  }
+  trackBeam(-.5,.5,s*1.2045)
+  // Inner running faces alongside the narrower frame rail heads.
+  B(0,s*.3755,1.147,1,.039,.067,D)
+  B(0,s*.3755,1.185,1,.033,.01,Y)
+  B(0,s*1.314,1.017,.33,.009,.034,U)
+ }
+}
+export function garage(){
+ for(let s of both){
+  const x=-1+.639*s
+  B(x,-2.125,.77,.042,1.55,1.54,W)
+  B(x+s*.02,-2.118,.492,.012,1.536,.133,O)
+  B(x,-2.875,.728,.053,.055,1.584,D)
+  B(x,-2.909,1.105,.028,.018,.344,U)
+  for(let y of [-1.51,-2.15,-2.76])B(x,y,.847,.054,.039,1.369,S)
+  // The sled stays under the wheels and also forms the threshold.
+  B(-1+s*.454,-2.116,-.022,.271,1.574,.04,D)
+  B(-1+s*.578,-2.116,-.021,.114,1.56,.039,S)
+ }
+ B(-1,-1.359,.77,1.312,.036,1.54,P)
+ B(-1,-2.119,1.564,1.327,1.583,.06,W,.018)
+ B(-1,-2.904,1.477,1.331,.079,.113,S)
+ B(-1,-2.948,1.483,.668,.011,.042,A)
+ for(let s of both)B(-1+s*.543,-2.949,1.483,.176,.011,.041,U)
+ vent(-1,-2.091,1.615,.762,.87,11)
+ for(let x of [-1.544,-.456])B(x,-2.115,1.613,.083,1.489,.04,'edb84d')
+}
+// Each louvre is a rigid slat. Its roller follows the curved guide to the roof.
+export function shutter(){
+ B(0,0,0,1.231,.022,.087,P)
+ B(0,-.013,.031,1.213,.01,.015,S)
+}
+export function hopper(){
+ B(-2.7,-1.54,.955,.866,.456,.249,D,.034)
+ B(-2.7,-1.54,1.09,.916,.52,.133,S,.027)
+ B(-2.7,-1.54,1.178,.96,.589,.078,A,.028)
+ B(-2.7,-1.54,1.217,.881,.509,.027,K)
+ for(let j=0;j<7;j++)X(-2.7,-1.748+j*.068,1.231,.025,.844,j%2?S:P,8)
+ B(-2.7,-1.809,1.08,.62,.027,.054,U)
+ for(let x of [-3.07,-2.33])B(x,-1.302,.886,.066,.747,.09,P)
+}
+// A single rotating yoke. The shoe has a separate ankle pin so its sole
+// finishes parallel to the ground, independently of the strut angle.
+export function leg(s,front){
+ const dy=s*(front?.276:.23),dz=front?-.785:-.935
+ X(0,0,0,.054,.277,S,10)
+ for(let i of both){
+  R([i*.124,0,0],[i*.035,dy,dz],.041,P,10)
+  R([i*.124,0,0],[i*.084,dy*.496,dz*.496],.054,'f3f1e8',10)
+  R([i*.081,dy*.53,dz*.53],[i*.074,dy*.589,dz*.589],.047,O,10)
+ }
+ R([0,dy*.07,dz*.07],[0,dy*.87,dz*.87],.056,D,10)
+ X(0,dy,dz,.067,.205,S,12)
+}
+export function foot(front){
+ const r=front?.254:.29
+ lathe([[-.11,0],[-.11,r*.69],[-.074,r],[-.046,r],[-.062,r*.64],[-.031,.109],[-.031,0]],'edb84d',16)
+ C(0,0,-.051,.108,.061,D,12)
+ for(let s of both)X(.085*s,0,-.011,.048,.031,P,8)
+}
+// Local Z of lathe is aligned with the spacecraft X axis. Angle zero is dorsal.
+function barrel(profile,c,a,w,n){
+ along([0,0,0],[1,0,0],()=>lathe(profile,c,n,-pi/2-a,-w))
+}
+function skin(x0,x1,r,a,w,c){
+ barrel([[x0,r-.031],[x0,r],[x1,r],[x1,r-.031],[x0,r-.031]],c,a,w,Math.ceil(Math.abs(w)*9))
+}
+export function hatch(s){
+ // Notch at the forward trunnions. The lower shell stays on the keel.
+ const edge=pi-.628
+ for(let [lo,hi,angle] of [[-3.33,-2.14,edge],[-2.14,-1.72,1.91],[-1.72,-.31,edge],[-.31,.86,pi]]){
+  skin(lo,hi,1.48,0,s*angle,'f3f1e8')
+  skin(lo,lo+.044,1.486,0,s*angle,S)
+  skin(lo+.046,lo+.068,1.489,0,s*angle,'edb84d')
+  skin(lo+.071,hi-.008,1.485,s*1.764,s*.062,O)
+  for(let a of [.567,1.282])skin(lo,hi,1.482,s*a,s*.008,P)
+ }
+ for(let x of [-2.86,-1.45,.31]){
+  tilt([x,0,0],-s*1.38,()=>{
+   B(0,0,1.48,.382,.203,.019,S,.021)
+   B(0,0,1.49,.351,.174,.016,'17202c')
+   for(let j=-2;j<=2;j++)B(j*.063,0,1.501,.012,.169,.012,P)
+  })
+ }
+ for(let x of [-3.15,-1.66,.71])X(x,s*.044,1.473,.049,.237,S,10)
 }
 export function frame(h=1,c){
  const z=-h/2
@@ -134,67 +349,212 @@ export function frame(h=1,c){
  }
 }
 export function carriage(i){
- let col=i?F:O,t=i?U:Y
- B(0,0,.12,.65,.84,.155,D,.052,.025)
- B(0,0,.208,.63,.79,.104,W,.045,.015)
+ const col=i?F:O,t=i?U:Y
+ B(0,0,.119,.636,.742,.14,D,.052,.019)
+ B(0,0,.205,.62,.76,.096,'f3f1e8',.045,.015)
  for(let s of both){
-  B(0,s*.371,.18,.64,.1,.134,col,.017)
+  B(0,s*.369,.189,.64,.097,.089,col,.017)
   for(let j of both){
-   R([j*.22,s*.449,.084],[j*.22,s*.38,.084],.08,K,16)
-   R([j*.22,s*.458,.084],[j*.22,s*.45,.084],.045,P,12)
-   B(.125*j,.416*s,.04,.046,.04,.07,Z)
+   const x=.22*j
+   R([x,s*.373,.08],[x,s*.448,.08],.08,K,12)
+   R([x,s*.376,.08],[x,s*.388,.08],.09,S,12)
+   R([x,s*.448,.08],[x,s*.459,.08],.052,P,10)
+   B(.125*j,.416*s,.037,.046,.04,.074,Z)
   }
-  B(-.172,s*.23,.301,.21,.204,.147,col,.02)
-  B(.23,s*.29,.277,.12,.09,.08,t)
+  B(-.19,s*.23,.287,.19,.184,.091,'edb84d',.02)
+  B(-.19,s*.23,.335,.14,.13,.011,S)
+  B(.225,s*.29,.267,.112,.083,.054,t)
  }
- C(0,0,.29,.207,.095,S,16);C(0,0,.35,.17,.06,col,16)
- B(-.235,0,.38,.195,.219,.28,S,.037)
- B(-.235,0,.53,.177,.182,.039,t,.026)
+ C(0,0,.267,.177,.044,S);C(0,0,.302,.13,.039,col)
+ C(0,0,.334,.099,.039,D)
 }
-export function shutter(){B(0,0,-.71,1.24,.03,1.42,S);for(let i=0;i<7;i++)B(0,-.018,-.1-.2*i,1.24,.008,.02,P)}
-// Two rigid links of length L with the elbow up. Only the joint angles change.
+// A quarter-cylinder cutting bucket, pivoted about its full-width torque tube.
+function bucket(b){
+ const tip=Math.max(0,Math.min(1,(.2-b[0])/.4))
+ group(b,pi/2,()=>tilt([0,0,0],tip*1.43,()=>group([0,0,0],-pi/2,()=>{
+  R([0,-.299,0],[0,.299,0],.022,S,10)
+  tilt([.105,0,.015],-pi/2,()=>{
+   lathe([[-.3,.14],[.3,.14],[.3,.128],[-.3,.128],[-.3,.14]],P,7,pi/2,pi/2)
+   for(let y of [-.3,.287])lathe([[y,0],[y,.14],[y+.013,.14],[y+.013,0]],S,7,pi/2,pi/2)
+  })
+  B(-.018,0,.009,.034,.6,.028,D)
+  B(.119,0,-.117,.05,.6,.016,D)
+  for(let i=-4;i<=4;i++)B(.132,.066*i,-.115,.026,.031,.02,'edb84d')
+ })))
+}
+// Solve the shoulder, elbow and grasp triangle first. Offset both ends of
+// each boom by the same vector so its two bearing centres stay exactly L apart.
 export function arm(a,b,col=O,L=1.2,span=.413){
- const dx=b[0]-a[0],dy=b[1]-a[1],r=Math.hypot(dx,dy),dz=b[2]-a[2]
- const d=Math.min(Math.hypot(r,dz),2*L-.001)||.001,th=Math.atan2(dz,r)+Math.acos(d/(2*L))
- const ex=r>1e-6?dx/r:1,ey=r>1e-6?dy/r:0
- const mid=[a[0]+L*Math.cos(th)*ex,a[1]+L*Math.cos(th)*ey,a[2]+L*Math.sin(th)]
- for(let [u,v] of [[a,mid],[mid,b]]){
-  R(u,v,.065,D,8)
-  along(u,v,l=>{B(0,0,l*.46,.144,.126,l*.66,col,.023,.016);B(.077,0,l*.48,.02,.085,l*.6,W);C(-.091,0,l*.48,.019,l*.83,P,8)})
+ const gold='edb84d',cloth='f3f1e8',r=span?.039:.021
+ const cross=([x,y,z],[u,v,w])=>[y*w-z*v,z*u-x*w,x*v-y*u]
+ const unit=v=>mul(v,1/(Math.hypot(...v)||1)),at=(p,n,t)=>add(p,mul(n,t))
+ const delta=add(b,mul(a,-1)),d=Math.hypot(...delta),dir=d?unit(delta):[1,0,0]
+ if(d>2*L)b=at(a,dir,2*L)
+ // Bias the scoop's elbow away from the mast when swinging over the bin.
+ const normal=cross([0,span?0:-.44*Math.max(0,dir[2]),1],dir)
+ const axis=Math.hypot(...normal)>1e-8?unit(normal):[0,1,0]
+ const up=cross(dir,axis),mid=at(mix(a,b,.5),up,Math.sqrt(Math.max(0,L*L-d*d/4)))
+ const offset=mul(axis,1.52*r),near=p=>add(p,mul(offset,-1)),far=p=>add(p,offset)
+ // Two equal doglegs put the forearm above the top rails of the load.
+ const n=cross(unit(add(b,mul(mid,-1))),axis)
+ const bend=mul([n[0],n[1],Math.abs(n[2])],span?.45:.061)
+ const elbow=add(far(mid),bend),wrist=add(far(b),bend)
+ function joint(p,v,s=1){
+  const k=s*r
+  R(at(p,v,-1.21*k),at(p,v,1.21*k),1.71*k,cloth,10)
+  R(at(p,v,-.3*k),at(p,v,.3*k),1.81*k,D,10)
+  R(at(p,v,1.21*k),at(p,v,1.43*k),1.22*k,gold,10)
+  R(at(p,v,1.43*k),at(p,v,1.57*k),.69*k,col,8)
  }
- for(let p of [a,mid,b]){C(...p,.097,.133,S,12);C(p[0],p[1],p[2]+.07,.074,.023,P,12)}
- if(span){
-  // Spreader bar: one clamp on each top rail of a frame.
-  B(...b,.09,2*span+.09,.07,D,.015)
-  for(let s of both)B(b[0],b[1]+span*s,b[2]-.066,.085,.042,.13,W,.01)
-  return
+ function boom(p,q,side){
+  R(p,q,r,cloth,10)
+  for(let f of [.16,.84]){
+   R(mix(p,q,f-.047),mix(p,q,f+.047),1.085*r,gold,10)
+   R(mix(p,q,f-.018),mix(p,q,f+.018),1.15*r,D,10)
+  }
+  const cable=mul(axis,side*r*1.04)
+  R(add(cable,mix(p,q,.11)),add(cable,mix(p,q,.89)),.17*r,S,6)
  }
- B(...b,.23,.092,.078,D,.015)
- for(let s of both)B(b[0]+.107*s,b[1],b[2]-.066,.042,.085,.13,W,.01)
+ const shoulder=near(a),elbowIn=near(mid)
+ boom(shoulder,elbowIn,-1);boom(elbow,wrist,1)
+ // Camera, mounting collar, sunshade and recessed optics on the first boom.
+ const cam=at(mix(shoulder,elbowIn,.68),axis,-1.53*r),sight=unit(add(elbowIn,mul(shoulder,-1)))
+ R(at(cam,sight,-1.52*r),at(cam,sight,1.13*r),1.03*r,D,8)
+ R(at(cam,sight,-1.35*r),at(cam,sight,.44*r),1.08*r,col,8)
+ R(at(cam,sight,1.13*r),at(cam,sight,1.28*r),.72*r,'204968',10)
+ R(a,shoulder,1.44*r,S,10)
+ joint(shoulder,mul(axis,-1))
+ R(elbowIn,far(mid),1.26*r,S,10)
+ joint(elbowIn,mul(axis,-1))
+ R(far(mid),elbow,1.09*r,cloth,10)
+ R(far(mid),mix(far(mid),elbow,.28),1.26*r,gold,10)
+ joint(elbow,axis)
+ // Wrist pitch at the boom, roll on the tool tube and yaw above the coupler.
+ joint(wrist,axis,.91)
+ R(wrist,far(b),r,cloth,10)
+ R(mix(wrist,far(b),.32),mix(wrist,far(b),.63),1.23*r,gold,10)
+ R(far(b),b,r,S,10)
+ joint(b,[0,0,1],.76)
+ if(!span){bucket(b);return}
+ const [x,y,z]=b
+ B(x,y,z,.075,2*span,.045,D)
+ C(x,y,z-.041,.053,.03,S,12)
+ for(let s of both){
+  const yy=y+span*s
+  B(x,y+.24*s,z,.08,.15,.051,col)
+  B(x,yy,z-.022,.131,.105,.06,cloth,.012)
+  // Clear the rail web while closing around its 32 mm head.
+  for(let j of both)B(x,yy+.03*j,z-.046,.116,.022,.028,S)
+ }
 }
 export function roverBody(){
- B(0,0,.269,1.094,.74,.267,D,.085,.04)
- B(-.015,0,.428,1.12,.74,.22,W,.099,.038)
- B(.256,0,.504,.42,.77,.21,O,.06,.027)
+ const gold='edb84d',cloth='f3f1e8',black='17202c',glass='204968'
+ // A narrow belly leaves room for the bogies between the tub and the wheel drums.
+ B(0,0,.286,.97,.57,.146,D,.069,.023)
+ B(0,0,.35,1.02,.706,.041,P,.077)
+ B(0,0,.45,1.05,.715,.174,gold,.055,.023)
+ B(.277,0,.547,.457,.709,.039,cloth,.031)
+ B(.29,-.13,.582,.218,.196,.048,S,.024)
+ C(.29,-.13,.61,.087,.05,D,12)
+ C(.29,-.13,.628,.09,.014,O,12)
  for(let s of both){
-  B(.553,.235*s,.416,.056,.156,.098,K,.015)
-  B(.583,.235*s,.429,.018,.107,.046,U)
-  B(-.244,.31*s,.598,.606,.077,.185,A,.026)
-  B(-.047,.38*s,.426,.42,.026,.084,S)
-  for(let x of [-.418,0,.418])R([x+.094,.279*s,.297],[x,.46*s,.19],.046,P,8)
+  for(let x of [-.42,-.25,-.08,.17,.34,.46])B(x,.357*s,.447,.012,.007,.144,Y)
+  B(.23,.359*s,.48,.19,.011,.064,cloth)
+  B(.23,.366*s,.48,.126,.005,.035,O)
+  B(.526,.23*s,.42,.047,.146,.127,D,.012)
+  X(.571,.23*s,.42,.055,.052,P,12)
+  X(.6,.23*s,.42,.049,.023,K,12)
+  X(.611,.23*s,.42,.038,.005,U,12)
+
+  // The rocker bridges the chassis pivot and the front motor. A second pivot
+  // carries the two trailing motors on a common walking beam.
+  const pin=(x,z,y0,y1,r,c)=>R([x,s*y0,z],[x,s*y1,z],r,c,10)
+  const link=(x,z,u,v,y,c)=>along([x,s*y,z],[u,s*y,v],l=>B(0,0,l/2,.042,.047,l,c))
+  pin(.018,.42,.34,.441,.068,D)
+  pin(.018,.42,.439,.45,.047,O)
+  pin(-.209,.372,.323,.42,.05,S)
+  pin(-.209,.372,.417,.433,.033,gold)
+  link(-.209,.372,.018,.42,.403,cloth)
+  link(.018,.42,.307,.376,.403,cloth)
+  pin(.307,.376,.322,.428,.036,S)
+  link(.307,.376,.418,.18,.346,P)
+  for(let x of [-.418,0])link(x,.18,-.209,.372,.346,cloth)
+  for(let x of [-.418,0,.418])pin(x,.18,.312,.426,.048,D)
  }
- B(-.262,0,.568,.56,.55,.078,D)
- B(-.556,0,.62,.065,.63,.188,S,.015)
- C(.076,.225,.757,.037,.48,S,10)
- B(.076,.225,.988,.198,.253,.145,W,.025,.016)
- B(.18,.225,.992,.034,.21,.108,K)
- for(let y of [.175,.28])X(.204,y,.992,.032,.036,F,10)
- C(-.408,.34,.965,.009,.629,P,7);C(-.408,.34,1.29,.023,.067,Y,8)
+ // Radiator panels on the electronics deck and the rear bulkhead.
+ B(.285,.084,.571,.37,.192,.017,black)
+ B(-.532,0,.445,.029,.506,.135,black)
+ for(let j=-3;j<=3;j++){
+  B(.285+j*.049,.084,.582,.006,.19,.006,P)
+  B(-.549,j*.071,.445,.006,.007,.136,P)
+ }
+ B(.531,0,.45,.034,.202,.144,cloth)
+ for(let s of both)X(.55,.057*s,.451,.026,.019,glass,10)
+
+ // The cargo floor is flush with the equator of the rendered soil pile.
+ B(-.25,0,.55,.612,.675,.067,S,.029)
+ B(-.25,0,.588,.594,.614,.024,D)
+ // Powered discharge roller in the forward lip, clear of the mast.
+ B(.024,-.19,.679,.096,.172,.102,S,.014)
+ R([.023,-.268,.726],[.023,-.113,.726],.035,D,10)
+ for(let y of [-.26,-.12])R([.023,y-.007,.726],[.023,y+.007,.726],.039,gold,10)
+ for(let s of both){
+  B(-.25,.302*s,.631,.59,.028,.124,cloth)
+  B(-.25,.302*s,.691,.61,.035,.018,O)
+  B(-.25+.285*s,0,.631,.026,.576,.124,P)
+  B(-.25+.285*s,0,.691,.029,.577,.018,S)
+  B(-.55,.183*s,.62,.028,.05,.109,D)
+  for(let j=-1;j<=1;j++)B(-.25+j*.221,.318*s,.627,.029,.018,.112,S)
+ }
+
+ // Pan mast and stereo pair. Keep the whole head clear of the scoop's swept width.
+ C(.231,.293,.6,.052,.071,S,12)
+ C(.231,.293,.829,.027,.419,cloth,10)
+ C(.231,.293,1.026,.048,.078,D,12)
+ C(.231,.293,1.061,.052,.022,O,12)
+ R([.185,.293,.567],[.185,.293,1.078],.009,Z,6)
+ B(.243,.35,1.124,.147,.272,.116,cloth,.018,.009)
+ B(.317,.35,1.124,.015,.264,.096,black)
+ for(let s of both){
+  let y=.35+s*.086
+  X(.337,y,1.125,.042,.033,gold,12)
+  X(.36,y,1.125,.035,.027,D,12)
+  X(.374,y,1.125,.026,.005,glass,12)
+ }
+ B(.292,.35,1.184,.161,.275,.011,P)
+ C(.204,.268,1.171,.007,.239,P,6)
+ C(.204,.268,1.287,.013,.03,U,8)
+
+ // Shallow dish, gimbal and a three-strut feed on the outboard rear corner.
+ B(-.41,.342,.579,.083,.056,.126,D)
+ C(-.41,.344,.789,.019,.321,P,8)
+ C(-.41,.344,.942,.035,.045,D,10)
+ tilt([-.41,.344,.968],-.7,()=>{
+  C(0,0,0,.047,.066,gold,12)
+  lathe([[.052,.153],[.026,.109],[.008,.062],[.003,.034]],cloth,18)
+  lathe([[.043,.153],[.052,.153]],S,18)
+  for(let j=0;j<3;j++)group([0,0,0],j*2*pi/3,()=>R([.143,0,.044],[0,0,.183],.005,S,5))
+  C(0,0,.183,.021,.05,gold,8)
+ })
 }
 export function tire(){
- C(0,0,0,.16,.144,D,20,.014)
- for(let s of both){C(0,0,.078*s,.113,.023,P,14);C(0,0,.095*s,.082,.021,S,10);C(0,0,.107*s,.047,.017,A,8)}
- for(let j=0;j<15;j++)group([0,0,0],j*pi*2/15,()=>B(.161,0,0,.024,.038,.144,K))
+ // Open spoked drum. The grouser tips and the two rim faces define D and b.
+ lathe([[-.069,.148],[.069,.148]],S,18)
+ lathe([[.072,.128],[-.072,.128]],D,18)
+ for(let s of both){
+  lathe([[s*.069,.148],[s*.072,.146],[s*.072,.128]],W,18,0,s*2*pi)
+  C(0,0,s*.053,.057,.013,D,12)
+  C(0,0,s*.064,.037,.012,A,8)
+ }
+ C(0,0,0,.049,.099,P,12)
+ const edge=Math.sqrt(.16**2-.009**2)
+ for(let j=0;j<18;j++)group([0,0,0],j*pi/9,()=>{
+  B(edge-.008,0,0,.016,.018,.144,P)
+  if(!(j%3))B(.087,0,0,.09,.017,.039,W)
+ })
+}
+export function loadHeap(){
+ lathe([[0,.268],[.076,.26],[.115,.218],[.159,.154],[.201,.068],[.216,0]],S,18)
 }
 export function cargo(){
  B(0,0,.132,.425,.387,.258,Z,.034,.014)
@@ -203,6 +563,13 @@ export function cargo(){
   B(0,s*.225,.134,.176,.014,.049,Y)
  }
  B(0,0,.273,.155,.148,.05,A,.021)
+}
+// Tool-centre offsets from the module base. The belt bears on both side
+// jaws. Other modules seat against the central pad. Avoid the solar mast.
+export function grasp(q){
+ if(!q.k)return [0,q.h+.069]
+ const seat={belt:.3245,coil:.624,fab:.7625,hotel:.752,driver:.577,mine:.7555,reactor:.7555,solar:.175}
+ return [q.k==='solar'?.265:0,(seat[q.k]??.735)+.056]
 }
 export function plant(k){
  B(0,0,.071,.925,.92,.14,S,.085,.024);B(0,0,.155,.85,.85,.04,D,.05)
@@ -239,14 +606,24 @@ export function plant(k){
  }
 }
 export function nose(s){
- // Two leaves fold out with the cargo doors.
- for(let i=0;i<10;i++){
-  let a=(i+.5)*pi/10
-  for(let j=0;j<5;j++){
-   let r=(j+.5)*.295
-   tilt([0,0,-1.49],-s*a,()=>B(.53-.104*j,0,r,.136,.326*r,.308,j===4?P:j===3?O:W,.012))
-  }
-  if(i>3)tilt([0,0,-1.49],-s*a,()=>B(-.95,0,1.445,2.09,.46,.062,i===6?A:P))
+ // Tangent ogive, with a rounded cap, an inner liner and a return at the rim.
+ const base=.86,length=2.76,r=1.48,rho=(length*length+r*r)/(2*r)
+ const stations=Array.from({length:13},(_,i)=>{
+  const x=length*i/12
+  return [base+x,Math.sqrt(rho*rho-x*x)+r-rho]
+ })
+ stations[12]=[base+length-.01,.022]
+ for(let i=0;i<12;i++){
+  const c=i===0?D:i===1?'edb84d':i===10?O:i===11?S:'f3f1e8'
+  barrel(stations.slice(i,i+2),c,0,s*pi,22)
+ }
+ barrel([stations[12],[base+length,0]],D,0,s*pi,22)
+ const liner=stations.slice(0,12).map(([x,r])=>[x,r-.03])
+ barrel([[base+length-.036,0],...liner.reverse()],P,0,s*pi,22)
+ // Stiffened split edges run back to the longitudinal hinge.
+ for(let i=1;i<stations.length;i++){
+  const edge=([x,r],k)=>[x,s*.012,k*(r-.016)]
+  for(let k of both)R(edge(stations[i-1],k),edge(stations[i],k),.016,S,5)
  }
 }
 export function wing(){
