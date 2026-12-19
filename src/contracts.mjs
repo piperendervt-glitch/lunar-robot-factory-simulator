@@ -1,3 +1,4 @@
+import {installedLocal} from './switchboard.mjs'
 import {metalMass} from './metallurgy.mjs'
 import {replication} from './machines.mjs'
 import {PLANT,MANIFEST,specs,frameMass} from './power.mjs'
@@ -17,7 +18,7 @@ export function origin(w){
  local+=w.winter?.bathKg||0
  for(const t of w.winter?.towers||[])if(t.ready)local+=t.kg-3.05
  const parts=record=>Object.keys(record||{}).reduce((n,k)=>n+(record[k]?metalMass[k]:0),0)
- local+=parts(w.metal?.installed)
+ local+=parts(w.metal?.installed)+installedLocal(w.metal)
  for(const [i,b] of Object.entries(w.metal?.builders||{}))if(!w.lost.includes(Number(i)))local+=b.local
  for(const [id,p] of Object.entries(w.metal?.builderParts||{}))if(!w.lost.includes(Number(id.slice(7))))local+=parts(p)
  if(w.port?.localLine&&w.port.guest?.connected)local+=metalMass.cable
@@ -71,7 +72,13 @@ export const contracts=[
  {id:'secondMre',label:['Install a second electrolysis cell made on the Moon','月で作った2基目の電解炉を据え付ける'],
   done:w=>w.equipment.mre&&w.metal.proven?.lMre&&w.cells.some(c=>c.k==='lMre'&&c.machine)},
  {id:'closure',label:['Reach 90% replication closure','工場の閉鎖率90%に到達する'],
-  done:w=>w.metal.proven?.lMre&&replication(w).closure>=.9}
+  done:w=>w.metal.proven?.lMre&&replication(w).closure>=.9},
+ {id:'sense',label:['Measure a position with an LVDT','差動変圧器で位置を測る'],done:w=>w.metal.sensed},
+ {id:'trip',label:['Trip a live furnace by relay alone','継電器だけで通電中の炉を非常停止'],done:w=>w.metal.tripped},
+ {id:'align',label:['Align a motor with magnetic memory','磁気コア制御器で位置合わせ'],done:w=>w.metal.coreAligned},
+ {id:'regulate',label:['Throttle furnace heat magnetically','磁気増幅器で炉の加熱電力を調節'],done:w=>w.metal.regulated},
+ {id:'coldDrive',label:['Drive on core control with no heaters','ヒーター電力ゼロの磁気コア制御器で回収車を走行'],
+  done:w=>w.rovers.some(r=>r.travelled&&r.machine?.design.control.startsWith('core')&&r.machine.heater===0)}
 ]
 export const contractIncome=w=>Object.values(w.accounts.paid).reduce((n,p)=>n+p.cr,0)
 

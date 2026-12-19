@@ -118,7 +118,7 @@ function carriageSeconds(w,j){
 export function estimates(w,q){
  const active=[]
  const add=(kind,seconds,who)=>active.push({kind,seconds,who})
- const {lineKw,sieve,input,extractor,builder,rovers,print,ai,metal}=rates(w)
+ const {lineKw,sieve,input,extractor,builder,rovers,print,ai,metal,lights}=rates(w)
  if(w.metal?.job)add('metal',metal?.recovery??metal?.seconds??(metal?.dT>0?(1873-w.metal.T)/metal.dT:Infinity))
  const j=w.jobs[0],printing=w.jobs.find(b=>b.p<1)
  if(j?.p>=1)add(j.fixed||j.phase==='back'?'return':'place',builder?carriageSeconds(w,j)/builder:Infinity,j.who)
@@ -143,7 +143,7 @@ export function estimates(w,q){
    const kg=Math.min(ROVER.cap-r.load,w.sites.find(s=>s.id===r.dig)?.m||0)
    if(kg>0)add('dig',digSeconds(kg,w,r)/grid,i)
   }else if(w.realism?.battery&&plugged(r)&&r.kwh<PACK){
-   add('chargeRover',(PACK-r.kwh)*3600/packPower(r,rovers[i]),i)
+   add('chargeRover',(PACK-r.kwh)*3600/packPower(r,lights.rovers[i].supply,false,false,lights.rovers[i].charger),i)
   }
  }
  const lines=Math.max(1,Math.min(...kits.map(k=>count(w,k))))

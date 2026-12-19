@@ -85,6 +85,10 @@ export function catalog(w,u,section,kit,catalogShapes,{D,button,ico}){
   link('metals:6','Fibre drawing','繊維の延伸','Pt nozzle → tow, cloth, ties','白金ノズル → 繊維束・織物・補強材')+
   link('metals:7','Vacuum coating','真空蒸着','Silicon cells or Al mirrors','精製 Si のセル・アルミ鏡')+
   link('metals:8','Motors & reducers','電動機・減速機','Wind Al and finish cast gears','アルミ線の巻線と鋳造歯車の仕上げ')+
+  link('metals:12','LVDT & latching relay','差動変圧器と保持型継電器','Position and independent shutdown','位置・角度と独立した非常停止')+
+  link('metals:13','Core memory','磁気コア制御器','Material test and alignment','材料試験から専用回路へ')+
+  link('metals:14','Magnetic amplifier','磁気増幅器','Furnace, charging, motor','炉・充電・モーターの電力')+
+  link('notebook:lvdt','Bench notes','地上で確かめる','Four low voltage experiments','低電圧の実験ノートと測定値の比較')+
   link('metals:9','Triode racks','真空三極管の制御器','Amplify → heat a rack → drive a motor','増幅 → 架の予熱 → モーター制御')+
   link('metals:10','Lunar machinery','月産機械','Specify components, then assemble','部品表で設計を選び組み立てる')+
   link('metals:11','Replicate the factory','工場の複製','Furnaces, foundry and printer','電解炉・鋳造機・プリンタ・ガラス炉')+

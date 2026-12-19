@@ -1,11 +1,18 @@
 // Machine service is sampled before work begins. Only scalar origins
 // and stable installation ids cross a save or worker boundary.
-import {controllers,gearbox,motor} from './drives.mjs'
+import {inductive,readPosition} from './machines.mjs'
+import {gearbox,motor} from './drives.mjs'
+import {pulse} from './switchboard.mjs'
 import {record} from './incidents.mjs'
 
-export function machineSpeed(m){
+export function machineSpeed(m,T=300){
  if(!m)return 1
- return m.wear>=1||(m.warm||0)<controllers[m.design.control].warmJ?0:m.speed
+ if(m.wear>=1||(m.warm||0)<m.warmJ||m.relay&&(!m.relay.closed||m.relay.pending))return 0
+ if(!inductive(m))return m.speed
+ // Re-index a 4 mm stroke after an over/undershoot.
+ const first=readPosition(m,T)
+ const second=m.input[m.design.sensor]>1?readPosition(m,T,1):first
+ return m.speed*4/(4+Math.max(Math.abs(first.strokeError),Math.abs(second.strokeError)))
 }
 // The traction and handling electronics, unlike the battery charger
 // and lamps, draw power only while carrying out a movement or a stroke.
@@ -18,24 +25,33 @@ export const roverActive=r=>!!(!r.recharging&&!r.serviced&&!r.waitDock&&
 // and board wear separate: radiation cannot seize a gear.
 function sample(w,s,until,kind,index,m,supply){
  if(m.wear>=1)return
- const id=kind+index,control=controllers[m.design.control]
- const warm=m.warm||0,needed=control.warmJ
+ const id=kind+index
+ const warm=m.warm||0,needed=m.warmJ
  const rate=s.dose?.coreRate||0
  if(!supply&&!warm&&!rate)return
- const drive=supply&&warm>=needed?supply:0
- const heater=supply*m.watts
+ const switching=!!(supply&&m.relay?.pending)
+ if(m.relay&&!m.relay.closed&&!switching)supply=0
+ if(switching)until(1/30)
+ const drive=supply&&!switching&&warm>=needed&&(!m.relay||m.relay.closed)?supply:0
+ const heater=switching?0:supply*m.watts
  if(heater&&warm<needed)until((needed-warm)/heater)
- const wear=w.realism.wear,life=w.realism.life||wear&&needed>0
- const motorRate=wear?drive/motor(m.design.bearing).hours:0
+ const wear=w.realism.wear
+ const life=!switching&&(w.realism.life||wear&&m.boardHeater>0)
+ const sensorLife=!switching&&(w.realism.life||wear&&m.sensorHeater>0)
+ const motorRate=wear?drive/(m.motorHours??motor(m.design.bearing).hours):0
  const gearRate=wear?drive/gearbox(m.design.surface).hours:0
- const board=(life?supply/control.hours:0)+rate/control.dose
+ const board=m.boardHours?(life?supply/m.boardHours:0)+rate/m.doseLimit:0
+ const pickup=m.sensorHours?(sensorLife?supply/m.sensorHours:0)+rate/m.sensorDoseLimit:0
  const threshold=m.wear<.8?.8:1
  const engine=m.motorWear||0,gear=m.gearWear||0,electronic=m.controlWear||0
  if(motorRate)until(3600*(threshold-engine)/motorRate)
  if(gearRate)until(3600*(threshold-gear)/gearRate)
  if(board)until(3600*(threshold-electronic)/board)
- ;(s.machines??=[]).push({id,kind,index,warm,needed,heater,drive,motorRate,gearRate,engine,gear,electronic,
-  life,controlHours:control.hours,doseLimit:control.dose,used:m.used,dose:m.dose,
+ if(pickup)until(3600*(threshold-m.sensorWear)/pickup)
+ ;(s.machines??=[]).push({id,kind,index,warm,needed,heater,switching,drive,motorRate,gearRate,engine,gear,electronic,
+  life,boardHours:m.boardHours,doseLimit:m.doseLimit,used:m.used,dose:m.dose,
+  ...(m.sensorHours?{sensorLife,sensorHours:m.sensorHours,sensorDose:m.sensorDose,sensorWear:m.sensorWear,
+   sensorDoseLimit:m.sensorDoseLimit}:{}),
   core:w.coreDose||0,wear:m.wear,supply})
 }
 
@@ -72,14 +88,20 @@ export function machineTick(w,s,dt,end){
   m.used=a.used+a.drive*dt/3600
   // Cold restart after a full supply interruption. warm is the metered
   // energy of the current start sequence, not stored or recoverable heat.
-  m.warm=a.heater?Math.min(a.needed,a.warm+a.heater*dt):0
+  if(end&&a.switching)pulse(m.relay,a.supply,m.relay.pending)
+  m.warm=a.switching?a.warm:a.heater?Math.min(a.needed,a.warm+a.heater*dt):0
   m.motorWear=a.engine+a.motorRate*dt/3600
   m.gearWear=a.gear+a.gearRate*dt/3600
   m.shaftWear=Math.max(m.motorWear,m.gearWear)
-  m.controlWear=a.electronic+(a.life?a.supply*dt/(3600*a.controlHours):0)+additional/a.doseLimit
-  m.wear=Math.min(1,Math.max(m.shaftWear,m.controlWear))
+  if(a.boardHours)m.controlWear=a.electronic+(a.life?a.supply*dt/(3600*a.boardHours):0)+additional/a.doseLimit
+  if(a.sensorHours){
+   m.sensorDose=a.sensorDose+additional
+   m.sensorWear=a.sensorWear+(a.sensorLife?a.supply*dt/(3600*a.sensorHours):0)+additional/a.sensorDoseLimit
+  }
+  const electronics=Math.max(m.controlWear||0,m.sensorWear||0)
+  m.wear=Math.min(1,Math.max(m.shaftWear,electronics))
   if(!end)continue
-  const detail=m.shaftWear>=m.controlWear?'drive':'board'
+  const detail=m.shaftWear>=electronics?'drive':'board'
   if(m.wear>=1-1e-12){
    m.wear=1
    record(w,'failure',a.id,detail,m.used)

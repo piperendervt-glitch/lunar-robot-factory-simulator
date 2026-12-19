@@ -7,6 +7,7 @@ import {cell} from './sim.mjs'
 import {contracts} from './contracts.mjs'
 import {incidentLabel,jobLabel} from './station-panel.mjs'
 import {machine} from './production-ui.mjs'
+import {elementTab} from './elements-ui.mjs'
 import {bench,billShortcut,demoDetails,demoId,machineCondition,exchangeLink} from './machine-ui.mjs'
 import {metalName} from './metallurgy.mjs'
 import {winterBays} from './winter-rig.mjs'
@@ -173,8 +174,8 @@ export function inspector(w,obj,ui){
   actions=earth+button('production',D('Production','生産'))+power+button('ops',D('Operations','運営'))
   if(demoId(id)){
    title=metalName(id,ja)
-   info=demoDetails(id,D)
-   actions=button('metals:'+(id.startsWith('rack')?9:8),D('Test bench','試験台'))+power
+   info=demoDetails(id,D,w)
+   actions=button('metals:'+(elementTab(id)||(id.startsWith('rack')?9:8)),D('Test bench','試験台'))+power
   }
   if(['rack','tank','extractor'].includes(id))actions+=button('industry',D('Oxygen / compute','酸素・計算'))
   if(winterBays.some(b=>b.id===id))actions=view+button('winter:plant',D('Winter equipment','越冬設備'))+actions

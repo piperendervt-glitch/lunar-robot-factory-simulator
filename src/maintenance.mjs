@@ -10,13 +10,16 @@ import {landedGuest} from './services.mjs'
 import {pose,sendService,traveller,chassis} from './sim.mjs'
 import {available,efficiency,cleanDust,repairPart,replacePart,serviceTravel} from './reliability.mjs'
 import {metalMass} from './metallurgy.mjs'
-import {exchangePart,exchange,componentMass} from './machines.mjs'
+import {lockedOpen} from './switchboard.mjs'
+import {takeCores,returnCores,fitCores} from './steel.mjs'
+import {takeElement,returnElement,replaceElement} from './elements.mjs'
+import {exchangeCount,sensorRepair,exchangePart,exchange,componentMass,calibrate,canCalibrate} from './machines.mjs'
 import {vitaminMass} from './vitamins.mjs'
 import {machineSpeed} from './machine-duty.mjs'
 import {record} from './incidents.mjs'
 
 // Numbers of standard 2.4 m strokes at the selected handling speed.
-export const actions={inspect:1,clean:2,repair:6,replace:4,forge:4,local:4,tow:2,salvage:6,shield:3}
+export const actions={inspect:1,clean:2,repair:6,replace:4,forge:4,local:4,calibrate:3,tow:2,salvage:6,shield:3}
 const mass={wheels:8,bearings:2,drive:6,joints:4,blade:2,seals:1,rail:6,grip:3,
  mesh:4,lining:8,tracker:3,board:2,surface:4}
 const RECOVERY=20,SOIL_BAG=50
@@ -29,12 +32,13 @@ const massOf=j=>j.spares+j.cores*MANIFEST.core+j.feed+j.soil+(j.localKg||0)
 // Replacement sets retain the machine's bearings, motors, electronics and seals.
 const wearPart={wheel:'wheels',link:'joints',tool:'grip',blade:'blade',rail:'rail'}
 function installed(w,id){
- return rover(w,id)?.machine||(id.startsWith('builder')?w.metal.builders[builder(id)]:null)
+ return rover(w,id)?.machine||(id.startsWith('builder')?w.metal.builders[builder(id)]:
+  id.startsWith('cell')?w.cells.find(c=>c.id===Number(id.slice(4)))?.machine:null)
 }
 const bin=(w,part)=>part==='chip'?w.equipment:w.metal.stock
 export function localTargets(w,part){
  const all=actors(w)
- if(part==='chip'||Object.hasOwn(componentMass,part))return all.filter(id=>exchangePart(installed(w,id))===part)
+ if(part==='chip'||Object.hasOwn(componentMass,part))return all.concat(w.cells.filter(c=>c.machine).map(c=>'cell'+c.id)).filter(id=>exchangePart(installed(w,id))===part)
  const ids=all.filter(id=>!installed(w,id))
  if(part==='radiator')return w.metal.installed.radiator?[]:['radiator']
  if(part==='shell')return w.equipment.tank&&!w.metal.installed.shell?['tank']:[]
@@ -112,7 +116,9 @@ function workStop(w,j){
 function check(w,j){
  const {target,actor,action,part}=j,h=w.health?.[target]
  if(w.tip)return 'down'
- if(action==='local'){
+ if(action==='calibrate'){
+  if(typeof target!=='string'||!canCalibrate(installed(w,target)))return 'invalid'
+ }else if(action==='local'){
   if(!localTargets(w,part).includes(target))return 'invalid'
   if(w.metal.job?.motorId===part)return 'busy'
   if(!(bin(w,part)[part]>=j.count))return part==='chip'?'spares':'metal'
@@ -122,7 +128,7 @@ function check(w,j){
  if(actor===target||!actors(w).includes(actor))return 'invalid'
  if(h?.stripped||!available(w,actor))return 'unavailable'
  const a=rover(w,actor),b=rover(w,target)
- const stopped=installed(w,target)?.wear>=1
+ const stopped=installed(w,target)?.wear>=1||lockedOpen(installed(w,target))
  if(a?.remote||b?.remote||w.pilot?.kind==='builder'&&[actor,target].includes('builder'+w.pilot.who))return 'busy'
  if(action==='tow'&&!a||['tow','salvage'].includes(action)&&(!b||!h.failed&&!stopped))return 'failed'
  if(action==='tow'&&(b.service||b.loading||b.installing||b.unloading||b.waitDock))return 'busy'
@@ -162,11 +168,12 @@ export function maintenanceQuote(w,job){
  const spares=action==='repair'?1:action==='replace'&&!cores?mass[part]||0:0
  const feed=action==='forge'?mass[part]||0:0
  const soil=action==='shield'?SOIL_BAG:0
- const count=action==='local'&&typeof target==='string'?installed(w,target)?.input[part]||1:1
+ const machine=action==='local'&&typeof target==='string'&&installed(w,target)
+ const count=machine?exchangeCount(machine,part):1
  const localKg=action==='local'?(metalMass[part]||vitaminMass[part]||0)*count:0
  const strokes=(actions[action]||0)+Number(!!(spares||cores||feed||soil||localKg)||action==='salvage')
  const seconds=hand(w)*strokes+feed*E_SINTER/(1000*PLANT.print)
- const quote={spares,cores,feed,soil,seconds,...(localKg?{localKg,count}:{})}
+ const quote={spares,cores,feed,soil,seconds,...(machine&&sensorRepair(machine,part)?{sensorRepair:true}:{}),...(localKg?{localKg,count}:{})}
  return {...quote,err:check(w,{...job,...quote})}
 }
 export function maintenanceState(w){
@@ -189,6 +196,8 @@ export function scheduleMaintenance(w,{target,actor,action,part='',at=w.t}){
 function returnStock(w,q){
  w.spares+=q.spares;w.feed+=q.feed;w.packedFeed+=q.packed;w.cores+=q.cores
  if(q.localKg)bin(w,q.part)[q.part]+=q.count||1
+ if(q.motorCores)returnCores(w.metal,q.part,q.motorCores)
+ if(q.element)returnElement(w.metal,q.part,q.element)
  if(q.soil){
   w.tailingsFe=mixOre(w.tailings,w.tailingsFe,q.soil,q.fe)
   w.tailingsOre=mixOre(w.tailings,w.tailingsOre,q.soil,q.ore)
@@ -315,6 +324,8 @@ export function dispatchMaintenance(w){
  m.active=Object.assign(j,q,{start:w.t,packed:Math.min(w.packedFeed,q.feed),ore:w.tailingsOre,fe:w.tailingsFe,reserved:true})
  w.spares-=j.spares;w.cores-=j.cores;w.feed-=j.feed;w.packedFeed-=j.packed
  if(j.localKg)bin(w,j.part)[j.part]-=j.count
+ if(j.localKg&&(j.part==='motor'||j.part==='motorSlide'))j.motorCores=takeCores(w.metal,j.part,j.count)
+ if(j.localKg)j.element=takeElement(w.metal,j.part,j.count)
  w.tailings-=j.soil
  w.span=null
  if(j.feed)phase(j,'print',j.feed*E_SINTER/(1000*PLANT.print))
@@ -332,7 +343,7 @@ function finish(w,j){
 }
 function perform(w,j,a){
  const {action,target,part}=j,h=w.health?.[target],b=rover(w,target)
- if((!h&&action!=='local')||!access(w,target,a||shoulder(w,j.actor)))return abort(w,j,'unavailable')
+ if((!h&&action!=='local'&&action!=='calibrate')||!access(w,target,a||shoulder(w,j.actor)))return abort(w,j,'unavailable')
  // A tow physically changes the site. A partly dug bucket cannot continue
  // at a different coordinate. Retain everything already in the bin.
  if(action==='tow'||action==='salvage'){
@@ -354,6 +365,10 @@ function perform(w,j,a){
    return
   }
   w.spares+=RECOVERY;w.maintenance.recovered+=RECOVERY
+ }else if(action==='calibrate'){
+  const machine=installed(w,target)
+  if(!canCalibrate(machine))return abort(w,j,'unavailable')
+  calibrate(machine,w.temp,w.t)
  }else if(action==='inspect'){
   h.inspected=w.t
   h.inspection={dust:h.dust,wear:Object.fromEntries(Object.entries(h.parts).map(([k,v])=>[k,v.wear]))}
@@ -363,7 +378,9 @@ function perform(w,j,a){
  }else if(action==='local'){
   const machine=installed(w,target)
   if(machine){
-   exchange(machine,part)
+   exchange(machine,part,!!j.sensorRepair)
+   if(j.motorCores)fitCores(machine,j.motorCores)
+   if(j.element)replaceElement(machine,part,j.element)
    const {x,y}=j.point
    w.maintenance.scrap.push({x,y,z:ground(x,y,w),kg:j.localKg,target,part,t:w.t})
    if(a){a.load=0;delete a.tools}
@@ -443,7 +460,9 @@ export function maintenanceTick(w,s,dt,end){
   if(j.phase==='print')return pickup(w,j)
   if(j.phase==='pickup'){
    if(a){
-    a.tools={spares:j.spares,cores:j.cores,feed:j.feed,packed:j.packed,soil:j.soil,ore:j.ore,fe:j.fe,...(j.localKg?{part:j.part,localKg:j.localKg,count:j.count}:{})}
+    a.tools={spares:j.spares,cores:j.cores,feed:j.feed,packed:j.packed,soil:j.soil,ore:j.ore,fe:j.fe,
+     ...(j.motorCores?{motorCores:j.motorCores}:{}),...(j.element?{element:j.element}:{}),
+     ...(j.localKg?{part:j.part,localKg:j.localKg,count:j.count}:{})}
     a.load=massOf(j);j.reserved=false;w.fixedRev=-1
    }
    return travel(w,j)

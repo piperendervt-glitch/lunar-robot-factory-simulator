@@ -12,7 +12,7 @@ const labels={
  surface:['Exposed face','受け面'],sieve:['Sieve','ふるい'],furnace:['Furnace','焼結炉'],rack:['Rack','計算ラック'],
  core:['Core','制御コア'],radiator:['Radiator','放熱板'],solar0:['Service array','基本電源パネル'],
  inspect:['Inspect','点検'],clean:['Brush','ブラシ清掃'],repair:['Repair','修理'],replace:['Replace','交換'],
- metal:['Process materials','材料加工'],local:['Fit lunar part','月産品を組み込む'],
+ metal:['Process materials','材料加工'],calibrate:['Calibrate position sensor','位置センサー較正'],local:['Fit lunar part','月産品を組み込む'],
  aim:['Aim mirror','鏡の照射先'],lunarOnly:['Generator breakers','発電系統の切替'],
  forge:['Sinter & replace','焼結して交換'],tow:['Tow','牽引回収'],salvage:['Strip for parts','部品取り'],shield:['Soil shielding','遮蔽土を積む'],
  print:['Sintering','焼結中'],pickup:['Collecting parts','部品の積込'],travel:['Travelling','移動中'],work:['Servicing','作業中'],return:['Return','帰投'],
@@ -73,7 +73,7 @@ function health(w,state,{D,button,duration,elapsed}){
  if(!parts.includes(part))part=h.failed||parts.sort((a,b)=>h.parts[b].wear-h.parts[a].wear)[0]||''
  const workers=actors(w).filter(id=>id!==target)
  if(!workers.includes(actor))actor=workers[0]||''
- const kinds=Object.keys(actions).filter(k=>k==='local'?false:k==='shield'?!!h.parts.board:k==='tow'||k==='salvage'?h.kind==='rover':
+ const kinds=Object.keys(actions).filter(k=>k==='local'||k==='calibrate'?false:k==='shield'?!!h.parts.board:k==='tow'||k==='salvage'?h.kind==='rover':
   k==='forge'?['blade','lining'].includes(part):true)
  if(!kinds.includes(action))action='inspect'
  Object.assign(state,{target,actor,part,action})

@@ -1,6 +1,7 @@
 // Measured duty, not play time, consumes mechanisms. The fleet, plant and
 // exposed surfaces use their existing circuit/asset ids. See MODEL.md.
 import {MOON,SUN_RADIUS,SOIL,equilibrium,insolation,groundTemperature,clamp} from './physics.mjs'
+import {lockedOpen} from './switchboard.mjs'
 import {sieveWork,BUCKET,armTime} from './realism.mjs'
 import {draw,record} from './incidents.mjs'
 import {solarStorm} from './radio.mjs'
@@ -41,8 +42,9 @@ const active=h=>!!h&&!h.stripped
 export function available(w,id){
  const h=w.health?.[id],job=w.maintenance?.active
  if(job?.target===id&&job.phase==='work')return false
- if(w.metal?.builders&&id.startsWith('builder')&&w.metal.builders[Number(id.slice(7))]?.wear>=1)return false
- if(id.startsWith('rover')&&w.rovers?.[Number(id.slice(5))]?.machine?.wear>=1)return false
+ const machine=id.startsWith('builder')?w.metal?.builders?.[Number(id.slice(7))]:
+  id.startsWith('rover')?w.rovers?.[Number(id.slice(5))]?.machine:null
+ if(machine&&(machine.wear>=1||lockedOpen(machine)))return false
  return !h||!h.stripped&&!h.failed&&!(h.until>w.t)
 }
 // Under half life the position loop takes up the slack. Beyond that

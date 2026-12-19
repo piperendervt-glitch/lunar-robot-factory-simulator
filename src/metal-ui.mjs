@@ -6,7 +6,7 @@ import {actors,localTargets,maintenanceQuote} from './maintenance.mjs'
 import {incidentLabel} from './station-panel.mjs'
 import {oxygenCapacity} from './industry.mjs'
 import {machineTabs,designIntro,recipeNote,demoId,partStock,partName,exchangeParts} from './machine-ui.mjs'
-import {machineSpecs,role,vitamins,exchangePart} from './machines.mjs'
+import {machineSpecs,role,vitamins,exchangePart,exchangeCount} from './machines.mjs'
 
 const groups=[
  ['Smelting','電解',['melt','deep','dump','anode','remelt']],
@@ -25,7 +25,7 @@ const stages={heat:['Heat','予熱'],melt:['Smelt','溶融・電解'],cast:['Pou
  draw:['Draw fibre','繊維延伸'],weave:['Weave','製織'],refine:['Refine','精製'],coat:['Deposit','蒸着'],mount:['Mount','組付け'],
  wind:['Wind','巻線'],spin:['Spin test','回転試験'],amplify:['Gain test','増幅試験'],warm:['Heat cathodes','陰極予熱'],control:['Control trial','制御試験']}
 const num=(n,d=2)=>Number(n.toFixed(d))
-const amount=(id,n)=>['silicon','residue','dose','feed','iron','aluminium','titanium','wire','plate','rod','ingot','chips','tailings','oxygen','slag','spent','fiber','insulators'].includes(id)?
+const amount=(id,n)=>['lowSi','coreStrip','silicon','residue','dose','feed','iron','aluminium','titanium','wire','plate','rod','ingot','chips','tailings','oxygen','slag','spent','fiber','insulators'].includes(id)?
  num(n,4)+' kg':'× '+num(n,4)
 export const metalStage=(j,D)=>D(...stages[j.stage])
 export function metalFlow(w,bus,ui){
@@ -47,9 +47,13 @@ export function metalFlow(w,bus,ui){
  const cards=group[2].map(id=>{
   const q=metalQuote(w,id)
   const missing=q.machines.filter(k=>!e[k]).map(k=>itemName(k,ja))
-  if(id==='winding'&&!w.cells.some(c=>role(c.k)==='coil'))missing.push(ui.name('coil'))
+  if((id==='winding'||recipes[id].element)&&!w.cells.some(c=>role(c.k)==='coil'))missing.push(ui.name('coil'))
   if(id==='lBuilder'&&!e.rails)missing.push(itemName('rails',ja))
   const short=Object.entries(q.input).filter(([k,n])=>partStock(w,k)+1e-9<n).map(([k])=>name(k))
+  if(recipes[id].element){
+   if(recipes[id].steps.some(s=>s.stage==='warm')&&!m.amplified)short.unshift(D('Gain test','増幅試験'))
+   if(id.startsWith('rackCore')&&!q.motorId)short.unshift(D('Test motor','試験用モーター'))
+  }
   if(recipes[id].rack){
    if(!m.amplified&&!short.includes(name('triode')))short.unshift(D('Gain test','増幅試験'))
    if(!q.motorId)short.unshift(D('Test motor','試験用モーター'))
@@ -58,16 +62,16 @@ export function metalFlow(w,bus,ui){
    slag:D('Slag bin full','スラグの排出が必要'),anode:D('Replace anode','電極交換が必要'),feed:D('Insufficient local material','月産原料が不足'),
    metal:D('Need materials','材料待ち')+(factory&&short.length?' · '+short.join(' · '):''),spares:D('Import ','地球から輸入　')+Object.keys(q.input).filter(k=>consumables.includes(k)&&e[k]<q.input[k]).map(k=>itemName(k,ja)).join(' · '),
    slots:D('No free slot','空き枠なし'),blocked:D('Clear the bay','搬出口を空ける'),lock:D('First collector required','初号車の完成が必要'),
-   impure:D('Too much Fe / Ti','鉄・チタン過多'),nozzle:D('Replace nozzle','ノズル交換が必要'),crucible:D('Replace crucible','るつぼ交換が必要'),
-   invalid:D('Outside print envelope','造形範囲外')})[q.err]||(q.err&&ui.txt?.(q.err))
+   impure:factory?D('Check material test or Si level','材料試験と Si 量を確認'):D('Too much Fe / Ti','鉄・チタン過多'),nozzle:D('Replace nozzle','ノズル交換が必要'),crucible:D('Replace crucible','るつぼ交換が必要'),
+   invalid:factory?D('Direct control needs a lunar pickup','直接制御には差動変圧器が必要'):D('Outside print envelope','造形範囲外')})[q.err]||(q.err&&ui.txt?.(q.err))
   const card=recipes[id],size=card.size?card.size.map(v=>1000*v).join(' × ')+' mm':''
   const timing=duration?duration(q.seconds):Math.round(q.seconds)+' s'
   const empty=!q.input.chips&&id==='remelt'||!q.input.slag&&id==='dump'
   const input=empty?name(id==='remelt'?'chips':'slag')+' 0 kg':material(q.input,id)
   const output=id==='remelt'?name('iron')+(empty?'':' '+amount('iron',q.output.iron)):
-   material(q.output)||(consumables.includes(id)?D('New tool fitted','新品に交換'):D('Dock bin','ドック置き場'))
+   material(q.output)||(recipes[id].switchboard?D('Wired at dock','ドックに据付・結線'):consumables.includes(id)?D('New tool fitted','新品に交換'):D('Dock bin','ドック置き場'))
   return '<article><b>'+(ja?card.ja:card.en)+'</b><small>'+input+'</small>'+
-   '<span>→ '+output+'</span>'+
+   '<span>→ '+(id==='steelTest'?D('If passed · ','合格時　'):'')+output+'</span>'+
    (factory?recipeNote(w,id,ui):'')+
    (!factory&&q.transmission!=null&&(id!=='glass'||m.slag>=q.input.slag)?'<small>'+D('Transmission ','透過率 ')+num(100*q.transmission,2)+'%</small>':'')+
    (q.anneal?'<small>'+card.mm+' mm · '+D('Hold ','徐冷保温 ')+q.anneal.seconds+' s × '+num(q.anneal.kw,3)+' kW</small>':'')+
@@ -76,7 +80,7 @@ export function metalFlow(w,bus,ui){
    (size?'<small>'+size+'</small>':'')+
    (id==='melt'||id==='deep'?'<small>'+(id==='melt'?'1.5':'2.5')+' kWh/kg '+D('+ warmup & hold','＋ 昇温・保温')+'</small>':'')+
    (empty?'':'<small>'+num(q.kw)+' kW · '+timing+'</small>')+
-   (factory&&demoId(id)&&(m.stock[id]||m.job?.id===id)?button('metalView:'+id,D('View test bench','試験台を見る')):'')+
+   (factory&&demoId(id)&&(m.stock[id]||m.job?.id===id||m.interlock?.part===id||m.regulator?.part===id)?button('metalView:'+id,D('View test bench','試験台を見る')):'')+
    (machineSpecs[id]&&m.stock[id]?button('bill:stock:'+id,D('Inspect stock & install','在庫の詳細と設置')+' × '+m.stock[id],'sel'):'')+
    button('metal:'+id,issue||D('Start batch','1 回製造'),issue?'':'hot',!!q.err)+'</article>'
  }).join('')
@@ -90,14 +94,17 @@ export function metalFlow(w,bus,ui){
     D('All winders are off','すべての巻線機が OFF'))+'</b>'+
   button('schedule',D('Power schedule','電力の時間割'))+'</div>':''
  const route=factory?[
-  D('Roll sheet → stack core → wind Al on a winder → spin test. Cast, cut and finish the reducer gears.',
-    '板を圧延 → 鉄心を積層 → 巻線機でアルミ線を巻く → 回転試験。減速機の歯車を鋳造・切削し、歯面を仕上げます。'),
+  D('Select a core process → wind Al on a winder → spin test. Cast, cut and finish the reducer gears.',
+    '鉄心の工程を選択 → 巻線機でアルミ線を巻く → 回転試験。減速機の歯車を鋳造・切削し、歯面を仕上げます。'),
   D('Glass insulators → single-tube gain test → controller rack. Keep one motor in stock for the driven test.',
     'ガラス碍子 → 単管の増幅試験 → 制御器の架。制御試験用にモーターを 1 基在庫に残してください。'),
   D('Choose drives and control. Collectors leave the bay, builders occupy a rail slot. Install other machines on a frame.',
     '駆動と制御を選びます。回収車は格納庫から出庫、結合機はレールに据付。ほかの機械はセルに設置します。'),
   D('Assemble a second machine → send a builder from the dock → check power priorities and available capacity.',
-    '2 基目を組立 → 結合機がドックから運んで設置 → 給電の優先度と生産能力を確認。')
+    '2 基目を組立 → 結合機がドックから運んで設置 → 給電の優先度と生産能力を確認。'),
+  D('Wind → measure → wire the furnace trip','巻線 → 位置検出 → 焼結炉の非常停止を配線'),
+  D('Choose ferrite or test a lunar blank → align a motor','輸入フェライトまたは材料試験に合格した鉄心 → モーターの位置合わせ'),
+  D('Make a converter → mount on the dock → select a load','変換器とリアクトルを製造 → ドックに据付 → 制御する負荷を選択')
  ][metalTab-8]:optical?
   D('Deep electrolysis → clarify slag → anneal glass　/　Pt nozzle → tow → cloth',
     '高電圧電解 → スラグの脱鉄・脱チタン → 透明板の徐冷　／　白金ノズル → 繊維束 → 織物')+'<br>'+
@@ -106,10 +113,11 @@ export function metalFlow(w,bus,ui){
   D('Rejects → Fe–Si → mold + cast → rod → machine tie rods','残渣 → 鉄・ケイ素電解 → 砂型と鋳塊 → 棒 → タイロッド切削')+'<br>'+
   D('Ingot → wire → electron beam → finish → wheel set','鋳塊 → ワイヤ → 電子ビーム積層 → 切削仕上げ → 車輪一式')
  const machines=factory?[
-  ['mre','extruder','lathe','glassworks','bearing','lubricant','finishKit'],
+  ['mre','extruder','lathe','glassworks','bearing','lubricant','finishKit','tester'],
   ['glassworks','lathe','cathode'],
   ['chip','driver','sensor','seal','cameraKit','pack'],
-  ['chip','driver','sensor','seal','lining','electrode','nozzle']
+  ['chip','driver','sensor','seal','lining','electrode','nozzle'],
+  ['chip','contactKit','extruder','lathe','glassworks'],['tester','ferrite','chip'],['inverterKit','driver','bearing']
  ][metalTab-8]:optical?['glassworks','coater','nozzle','crucible','dopant','controller','harness']:['mre','extruder','lathe','ebm','anode']
  return '<section id="metalFlow"><div class="prod-tools"><b>'+D('Processing · metals, glass and machinery','材料加工　金属・ガラス・機械')+'</b>'+
   '<div>'+button('port',D('Sell sheet / oxygen','鋼板・酸素を販売'))+button('goals',D('Unlocks','解放条件'))+'</div></div>'+
@@ -143,8 +151,8 @@ export function metalFlow(w,bus,ui){
   (j?.stage==='control'?'<div class="prod-stock">'+item(D('Control commands','制御指令'),j.commands||0)+item(D('Motor turns','モーター回転数'),num(j.turns||0))+'</div>':'')+
   winding+(factory?designIntro(w,ui):'')+
   '<div class="metal-recipes'+(factory?' machineRecipes':'')+'" data-tab="'+metalTab+'">'+cards+'</div><p><small>'+(factory?D(
-   'Check input stocks and the circuit schedule. The reported times assume rated power. All designs use imported sensors and power electronics.',
-   '投入在庫と電力の時間割を確認してください。表示時間は定格時の目安。機械には地球製のセンサーと電力変換器を使います。'):optical?D('One transfer arm and power circuit. The polar vacuum replaces a chamber. The builder delivers finished sets from the dock.',
+   'Check input stocks and the circuit schedule. The reported times assume rated power. Power commutation uses imported electronics.',
+   '投入在庫と電力の時間割を確認してください。表示時間は定格時の目安。転流には地球製の電力変換器を使います。'):optical?D('One transfer arm and power circuit. The polar vacuum replaces a chamber. The builder delivers finished sets from the dock.',
   '電解炉の移載アーム・回路を共用。月面の真空を利用し蒸着容器を省きます。完成品はドックから結合機が運搬。'):
   D('Printer · 600 × 600 × 400 mm. Up to 2 kg/h. Radiation limits deposition at 900 K. Returns go to remelt.',
   '造形範囲 600 × 600 × 400 mm、最大 2 kg/h。900 K で放射冷却に応じて減速。切りくずは再溶解できます。'))+'</small></p>'+
@@ -161,7 +169,7 @@ function mounts(w,{D,ja,button,duration}){
   if(!b||w.health?.[id]?.stripped)return ''
   const part=exchangePart(b)
   return button('exchange:'+(builder?'builder:':'rover:')+index,
-   title(id)+' · '+num(100*b.wear)+'% · '+metalName(part,ja)+' × '+b.input[part]+' ›',b.wear>=.8?'hot':'')
+   title(id)+' · '+num(100*b.wear)+'% · '+metalName(part,ja)+' × '+exchangeCount(b,part)+' ›',b.wear>=.8?'hot':'')
  }).join('')
  if(active?.action==='local')rows.push('<p>'+title(active.actor)+' → '+title(active.target)+'　'+metalName(active.part,ja)+
   '　'+num(100*active.progress)+'% '+button('cancelFit:'+active.number,D('Cancel','中止'))+'</p>')

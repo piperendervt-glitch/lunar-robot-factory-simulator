@@ -77,6 +77,12 @@ After making a lunar tie rod pair, open **Production → Glass & fibre**. The ex
 3. In **Production → Vacuum coating**, refine silicon from the alloy before casting ingots. Load the dopant and combine the clear glass, cloth, metal, cable and imported parts. Give each tracking array room to turn and the builder a clear route home.
 4. In **Power plan**, compare lunar generation with demand and check storage for the longest period of darkness. Three arrays can deliver 1 kW in sunlight. The heaters and other loads may still drain the battery. If base services lose full power, a radio command to reconnect other generators cannot get through. Use the same plan to aim a lunar mirror at the kiln or the ice site.
 
+### Lunar controls and bench experiments
+
+Open **Production flow** to build and test inductive sensors, latching relays, magnetic memory and saturable reactors. Choose **Try on Earth** to enter readings for a separate 120-second alignment test. The browser keeps the notebook separate from the mission and its score.
+
+[Printable instructions in Japanese](docs/experiments.html) · [Measurement limits](docs/experiment-model.md) · [Core routes, controller comparisons and five contracts](MODEL.md#controls25)
+
 ### Early power options
 
 Open **Power plan** with **I** or the lightning button. Compare generation, consumption and stored energy over this session with the separate forecast. Select **Roll-out PV** and press **Deploy** on starter cell #0. The builder extends one of three cassettes 3 m north. The anchor rail stays open. Generation begins at full extension.
@@ -121,7 +127,7 @@ To see the Magellanic Clouds, press **V** after landing, select **Cold trap**, t
 
 At 1× everything runs in real time. The elapsed clock and countdowns always show time at 1×. Estimates before a job assume rated power. Countdown estimates change with the available power and cooling. Moving machinery can limit fast-forward speed, and the display shows when this happens. If a collector gets stuck, open **More** to retry.
 
-Drive shows speed, wheel slip, sinkage and drive power. Switch shadows off for lower GPU cost. The current mission is saved in this browser when local storage is available. Save format 20 records slag composition, glass temperature, consumables, panel and mirror wear, generator breakers and aiming. It retains lunar metals, thermal history, work in progress, fitted parts and cable extensions. It preserves control packets, observations, prediction errors, onboard stops, the mission, lights, selected rover camera, part condition, service orders, radio queue and event history. Older saves remain in their original storage and cannot be loaded by this version. Keep the same path and browser to resume on the Moon. Choose **Settings → Save & pause** before closing the tab. The simulation stops when the tab is hidden. There is no account, analytics, remote hardware connection or automatic upload.
+Drive shows speed, wheel slip, sinkage and drive power. Switch shadows off for lower GPU cost. The current mission is saved in this browser when local storage is available. Save format 23 records core batches, component wear, calibration, connections, slag composition, glass temperature, consumables, panel and mirror wear, generator breakers and aiming. It retains lunar metals, thermal history, work in progress, fitted parts and cable extensions. It preserves control packets, observations, prediction errors, onboard stops, the mission, lights, selected rover camera, part condition, service orders, radio queue and event history. Older saves remain in their original storage and cannot be loaded by this version. Keep the same path and browser to resume on the Moon. Choose **Settings → Save & pause** before closing the tab. The simulation stops when the tab is hidden. There is no account, analytics, remote hardware connection or automatic upload.
 
 ### Development
 

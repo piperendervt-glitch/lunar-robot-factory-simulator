@@ -8,18 +8,31 @@ export const earthMotor={kg:2.5,input:500/.9,output:500,efficiency:.9,hours:1000
 export const eddyLoss=(B,d,f,kg=4,rho=5e-7)=>
  Math.PI**2*(B*d*f)**2*(kg/7800)/(6*rho)
 
+// The fabrication record carries only process conditions. These magnetic
+// properties are latent until the player sends a coupon to the tester.
+export function magneticProperties({si,mm,strain,crack}){
+ const offset=Math.abs(si-3.2)
+ const rho=(2.4+.55*si+1.3*strain)*1e-7
+ const hc=29+5*offset+17*strain+30*crack
+ const squareness=clamp(.90-.20*strain-.02*offset-.4*crack)
+ const coupling=clamp(.8+.25*squareness-.35*crack,.6,1)
+ const loss=eddyLoss(1.1,mm*.001,100,1,rho)+6*hc/40
+ return {rho,hc,squareness,coupling,loss}
+}
+
 // 6/4 switched reluctance machine. One of three equal phases on at a
 // time. At constant shaft speed, useful torque is taken after bearing drag.
-function operatingPoint(bearing,load){
+function operatingPoint(bearing,load,lot){
+ const steel=lot?magneticProperties(lot):null
  const slide=bearing==='slide',drag=slide?42:18
  const frequency=4*1500/60
- const rated=3*frequency*.5*.006*24**2
+ const rated=3*frequency*.5*.006*24**2*(steel?.coupling??1)
  const output=(rated-drag)*clamp(load),fraction=(output+drag)/rated
  const current=24*Math.sqrt(fraction)
  const resistance=4e-8*60**2*2700/3 // one phase, 1 kg Al across all three
  const copper=current**2*resistance // conventional I²R loss name, Al winding
- const eddy=eddyLoss(1.1*Math.sqrt(fraction),.0012,frequency)
- const hysteresis=4*6*fraction
+ const eddy=eddyLoss(1.1*Math.sqrt(fraction),lot?lot.mm*.001:.0012,frequency,4,steel?.rho)
+ const hysteresis=4*6*fraction*(steel?steel.hc/40:1)
  const heat=drag+copper+eddy+hysteresis,input=heat+output
  // Steady heat flows to a 300 K mounting plate and radiation enclosure.
  // Bracket with the conduction-only solution (1 W/K). No convection.
@@ -37,7 +50,7 @@ function operatingPoint(bearing,load){
   heat,radiation,conduction,temperature,hours}
 }
 const rated={earth:operatingPoint('earth',1),slide:operatingPoint('slide',1)}
-export const motor=(bearing='earth',load=1)=>load===1?rated[bearing]:operatingPoint(bearing,load)
+export const motor=(bearing='earth',load=1,lot)=>!lot&&load===1?rated[bearing]:operatingPoint(bearing,load,lot)
 
 // Two meshes. The first number sets frictional work, the second is the
 // dimensionless Archard wear coefficient including adhesive transfer.

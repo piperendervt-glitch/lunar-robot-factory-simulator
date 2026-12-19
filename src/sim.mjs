@@ -29,7 +29,8 @@ import {filmOffset} from './solar.mjs'
 import {terrainState,ground,terrainDelta,impactGround,inField,stiffness,tread,excavate,strip,push,depthNeeded,SCALE} from './terrain.mjs'
 import {GEO_SEED,cutOre,mixOre} from './geology.mjs'
 import {metalState,metalPayload,metalInterval,metalStep,metalCommand} from './metallurgy.mjs'
-import {options,role} from './machines.mjs'
+import {lockedOpen,switchStep,switchInterval,switchCommand,relayCommand} from './switchboard.mjs'
+import {inductive,readPosition,options,role} from './machines.mjs'
 import {machineInterval,machineTick,roverActive} from './machine-duty.mjs'
 import {industryState,industryInterval,industryStep,tankInterval,storeGas} from './industry.mjs'
 import {landingDust,wheelDust,bladeDust,intakeDust,supplyDust,exposed,impactDust} from './deposition.mjs'
@@ -50,7 +51,7 @@ export {PLANT,ROVER,frameMass,kits,specs,roverSlots,rates,early}
 export const compaction=(x,y,w)=>stiffness(x,y,w,ROVER.b,ROVER.D)
 const bayFree=w=>w.rovers.every(r=>Math.hypot(r.x-BAY.x,r.y-BAY.y)>1.5)
 const carriageMass=(w,i)=>w.metal?.builders?.[i]?.mass||PLANT.carriage
-const activeBuilder=(w,i)=>i<w.equipment.builder&&!w.lost.includes(i)&&!(w.metal?.builders[i]?.wear>=1)
+const activeBuilder=(w,i)=>i<w.equipment.builder&&!w.lost.includes(i)&&!(w.metal?.builders[i]?.wear>=1)&&!lockedOpen(w.metal?.builders[i])
 const vehicleMass=r=>r.machine?.mass||ROVER.mass
 const rover=({realism:settings,lights:{head,work}=defaultLights()},x,y,hold=0)=>({x,y,hold,lights:{head,work},a:hold?-Math.PI/2:0,v:0,w:0,load:0,goal:null,path:null,
  dig:0,grade:null,grip:0,wheel:0,sink:0,slip:0,pull:0,watts:60,...(settings.battery?{kwh:PACK}:{})})
@@ -58,7 +59,7 @@ export const cell=(w,id)=>w.cells.find(c=>c.id===id)
 export const count=(w,k)=>w.cells.filter(c=>c.k===k).length
 const site=(w,x,y)=>({x,y,id:w.uid++,m:PLANT.site})
 const starter=()=>({x:0,y:0,z:1.18,h:1,id:0,k:'',cost:0,feet:0})
-export const SAVE_VERSION=22
+export const SAVE_VERSION=23
 export function init({tier,items,seed=GEO_SEED,realism:settings}=presets.standard){
  const flags=realism(settings?.preset,settings)
  const q=firstQuote(tier,items,flags)
@@ -1173,7 +1174,7 @@ function drive(w,r,i,keys,grid,bus){
   toolWatts=action.watts
   r.a+=action.turn*speeds.yaw*grid*DT
  }else if(throttle){
-  const err=turn(r.a,Math.atan2(ty,tx))
+  const err=turn(r.a+(inductive(r.machine)?readPosition(r.machine,w.temp).rad:0),Math.atan2(ty,tx))
   r.a+=clamp(err,-speeds.yaw*DT,speeds.yaw*DT);throttle*=Math.max(0,Math.cos(err))**2
  }
  if(g&&g.phase!=='approach'){
@@ -1663,7 +1664,7 @@ function stationaryWork(w,r,grid,electrical,until,forecast){
  const state={}
  if(w.realism.battery){
   state.initial=r.kwh??PACK
-  state.kw=packPower(r,electrical.supply,w.rovers[w.camera]===r,electrical.standby)
+  state.kw=packPower(r,electrical.supply,w.rovers[w.camera]===r,electrical.standby,electrical.charger)
   if(state.kw>0)until((PACK-state.initial)*3600/state.kw)
   if(state.kw<0)until(Math.floor(-state.initial*3600*30/state.kw)/30)
  }
@@ -1798,6 +1799,7 @@ function interval(w,start,fast,forecast=false){
   }
   industryInterval(w,s,until)
   metalInterval(w,s,until)
+  if(w.metal.regulator||w.metal.interlock)switchInterval(w,s,until)
   if(w.order?.left>7)until(w.order.left-7)
   if(!forecast&&((w.progress===1||w.metal.ready?.id==='lRover')&&bayFree(w)||
    w.metal.ready?.id==='lBuilder'&&!w.jobs.length&&!w.maintenance?.active&&w.pilot?.kind!=='builder'&&!w.lost.length))ticks=1
@@ -1833,6 +1835,7 @@ function plant(w,s,dt,end){
   w.feed+=(s.raw-w.raw)*PLANT.yield
  }
  const gas=metalStep(w,s,dt,end)
+ if(w.metal.regulator||w.metal.interlock)switchStep(w,s,dt,end)
  if(end&&s.metal?.job){
   if(!w.metal.job||abs(metalPayload(w.metal)-w.fixedMetal)>=1)w.fixedRev=-1
   if(!w.metal.job)event(w,'metalDone')
@@ -2047,6 +2050,18 @@ export function executeCommand(w,{cmd,args,rover}){
    if(c?.k!=='reflector')return 'missing'
    if(b!=='ice'&&b!=='furnace')return 'invalid'
    c.aim=b
+   break
+  }
+  case 'switch':{
+   const result=switchCommand(w,a,b)
+   if(result)return result
+   break
+  }
+  case 'contact':{
+   const machine=a==='builder'?w.metal.builders[b]:a==='cell'?cell(w,b)?.machine:a==='rover'?w.rovers[b]?.machine:null
+   if(!['set','reset','cycle','hold'].includes(c))return 'invalid'
+   const result=relayCommand(machine?.relay,c)
+   if(result)return result
    break
   }
   case 'design':

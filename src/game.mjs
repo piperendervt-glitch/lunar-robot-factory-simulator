@@ -1,6 +1,7 @@
 import {catalog,defaults,panBy,nextFace,keyPanel,keyText,rebind,toolbar,defaultBar,permitted,goals,guide,searchIndex} from './console-ui.mjs'
 import {fleet,locate,canAssign,inspector,notices} from './dispatch-ui.mjs'
 import {metalName} from './metallurgy.mjs'
+import {experimentPanel,bindExperiments} from './experiments.mjs'
 import {bench,billPanel,demoId} from './machine-ui.mjs'
 import {vitamins} from './vitamins.mjs'
 import {production,samplePower,powerChart} from './production-ui.mjs'
@@ -88,7 +89,7 @@ const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(prefix+k))??d}catc
 const write=(k,d)=>{try{localStorage.setItem(prefix+k,JSON.stringify(d));return true}catch{return false}}
 const logs=[],series=[],plan=[],historyStack=[]
 let bindings={...defaults,...read('bindings',{})},slots=read('slots',defaultBar.slice())
-let metalTab=0,billTarget
+let metalTab=0,billTarget,notebook=''
 let textSize=read('textSize',100),capture='',category='production',assignment=false,unread=0
 const key=cmd=>keyText(bindings[cmd])
 function applySize(){
@@ -824,7 +825,7 @@ function electricity(tab){
  if(tab==='schedule'){
   const label=l=>({
    base:D('Base services','基地基本負荷'),heater:D('Heaters','保温ヒーター'),sieve:D('Sieve','ふるい分け'),
-   furnace:D('Sintering','焼結炉'),science:itemName('science',ja),
+   trip:D('Trip winding','継電器・非常停止巻線'),furnace:D('Sintering','焼結炉'),science:itemName('science',ja),
    rfc:itemName('rfc',ja),sandBath:itemName('sandBath',ja),
    metal:D('Foundry, glass & machine shop','電解・ガラス・蒸着・機械製造'),extractor:itemName('extractor',ja),rack:itemName('rack',ja),radio:D('Earth link','地球通信'),
    guestPower:D('Client power','客機への給電'),guestHeat:D('Client heater','客機の保温'),guestPump:D('Propellant pump','燃料ポンプ'),
@@ -1042,6 +1043,7 @@ function dialog(k,returning=false){
   capture=''
  }
  if(!k)historyStack.length=0
+ if(k!=='production')notebook=''
  $('modal').dataset.screen=k
  if(k){clean(false);$('toast').hidden=true}
  modal=k;$('modal').hidden=!k;keys={};joy=[0,0]
@@ -1057,7 +1059,7 @@ function dialog(k,returning=false){
  }else if(k==='fleet'){
   title=D('Fleet & logistics','機体と物流');s=fleet(w,plan,ui())
  }else if(k==='production'){
-  title=D('Production flow','生産の流れ');s=production(w,{...ui(),metalTab})
+  title=D('Production flow','生産の流れ');s=notebook?button('metals:'+metalTab,D('Back to production','生産の流れに戻る'))+experimentPanel({ja},notebook):production(w,{...ui(),metalTab})
  }else if(k==='bill'){
   title=D('Bill of materials','部品表');s=billPanel(w,...billTarget,ui())
  }else if(k==='goals'){
@@ -1427,7 +1429,12 @@ function dispatch(key){
   chooseObject(obj,cmd!=='inspect'||!!modal)
  }
  else if(['production','fleet','earth','guide','goals','keys','notices','stopOptions','search'].includes(cmd))dialog(cmd)
+ else if(cmd==='notebook'){
+  notebook=value;metalTab=value==='core'?13:value==='amp'?14:12
+  dialog('production');$('modal').firstElementChild.scrollTop=0
+ }
  else if(cmd==='metals'){
+  notebook=''
   metalTab=+value;dialog('production')
   $('metalFlow').scrollIntoView({block:'start'})
  }
@@ -1439,6 +1446,17 @@ function dispatch(key){
    service.open=true
    service.scrollIntoView({block:'center'})
   }
+ }
+ else if(cmd==='switch'||cmd==='contact'||cmd==='calibrate'){
+  const [,kind,id,action]=key.split(':')
+  if(cmd==='switch')err=command(w,'switch',[kind,kind==='current'?Number(id):id])
+  else if(cmd==='contact')err=command(w,'contact',[kind,+id,action],kind==='rover'?+id:null)
+  else{
+   const actor=$('calibrationActor').value
+   err=command(w,'maintain',[{actor,target:kind+id,action:'calibrate'}],actor.startsWith('rover')?+actor.slice(5):null)
+  }
+  if(!err)save()
+  dialog(w.radio||err||cmd==='calibrate'?'':modal)
  }
  else if(cmd==='design'){
   err=command(w,'design',[value,key.split(':')[2]])
@@ -1746,6 +1764,7 @@ H.addEventListener('pointerdown',e=>{
  keys[key]=true
 })
 H.addEventListener('lostpointercapture',e=>{if(e.target.dataset.hold)delete keys[e.target.dataset.hold]})
+bindExperiments(H)
 H.addEventListener('click',e=>{
  const map=e.target.closest('#aimMap')
  if(map){

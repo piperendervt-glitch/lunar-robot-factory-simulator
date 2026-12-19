@@ -8,6 +8,7 @@ import {clamp} from './physics.mjs'
 import {controllers} from './drives.mjs'
 import {gearIds,rackIds} from './machines.mjs'
 import {tag} from './selection.mjs'
+import {benchElements} from './element-view.mjs'
 import {glow} from './metal-view.mjs'
 import {PLANT} from './power.mjs'
 
@@ -273,7 +274,7 @@ function dock({scene,group3,make}){
 }
 
 export function machineWorks(api){
- let stand,motor
+ let stand,motor,elements
  const racks={}
  return (w,active,road,power=w.metal.kw,start=0)=>{
   const delivery=active&&!w.equipment.mre&&w.rovers.find(r=>r.installing?.[0]==='mre')
@@ -283,6 +284,7 @@ export function machineWorks(api){
   if(!stand){
    stand=dock(api)
    motor=testStand(stand.root,api)
+   elements=benchElements(stand.root,api)
   }
   const {root,legs}=stand
   root.visible=unfold>0
@@ -295,6 +297,7 @@ export function machineWorks(api){
    leg.scale.z=.187-z
   }
   motor(m,power)
+  elements(m)
   for(const [key,id] of Object.entries(rackIds)){
    if(!racks[key]&&!m.stock[id]&&m.job?.id!==id&&!m.job?.input?.[id])continue
    const run=racks[key]??=rack(root,api,key)

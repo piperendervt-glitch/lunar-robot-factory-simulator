@@ -1,4 +1,5 @@
 // Sealed shipping units. Quantities in requests are counts, even for the small coating ampoules.
+import {elementVitamins} from './element-vitamins.mjs'
 export const vitamins={
  bearing:[.5,.002,2,'Rolling bearings','転がり軸受'],
  chip:[.05,.002,6,'Semiconductor controller','半導体制御器'],
@@ -11,7 +12,9 @@ export const vitamins={
  electrode:[8,.02,7,'Electrode assembly','電極一式'],
  finishKit:[.1,.002,1,'Passivation kit','表面処理剤'],
  pack:[8,.02,7,'Traction pack · 1.2 kWh','走行用電池 1.2 kWh'],
- driver:[1,.004,4,'Power stage & commutator','電力変換・転流器']
+ driver:[1,.004,4,'Power stage & commutator','電力変換・転流器'],
+ tester:[8,.018,12,'Magnetic test station','材料試験設備'],
+ ...elementVitamins
 }
 export const vitaminFields=f=>Object.fromEntries(Object.entries(vitamins).map(([k,v])=>[k,f(...v)]))
 export const vitaminMass=vitaminFields(kg=>kg)

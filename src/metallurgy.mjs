@@ -4,6 +4,8 @@ import {SIGMA,E_SINTER,clamp} from './physics.mjs'
 import {defaultDesign,componentMass} from './machines.mjs'
 import {vitaminNames,vitaminMass} from './vitamins.mjs'
 import {driveRecipes,driveQuote,acceptDrive,testStand} from './drive-shop.mjs'
+import {reserveSteel,acceptSteel} from './steel.mjs'
+import {reserveElements} from './elements.mjs'
 import {GLASS,glassPlan,glassDemand,glassLoss,glassSetpoint,clarify,transmission,annealing} from './glassworks.mjs'
 
 export const METAL={
@@ -26,8 +28,8 @@ export const beamPower=T=>T<limit?3:Math.min(3,2*bedLoss(T))
 // Assays are elemental wt%, including the actual depth-weighted Fe grade.
 // Use integer atomic weights for FeO, SiO2, Al2O3 and TiO2. Leave all
 // unreduced oxides, including their oxygen, on the slag side.
-export function splitCharge(kg,fe,ti,deep=false){
- const ironFe=kg*fe/100*.85,si=kg*.01
+export function splitCharge(kg,fe,ti,deep=false,selective=false){
+ const ironFe=kg*fe/100*(selective?.70:.85),si=kg*(selective?.0015:.01)
  const aluminium=deep?kg*(.08-.005*(ti-5))*.8:0
  const titanium=deep?kg*ti/100*.45:0
  const oxygen=ironFe*16/56+si*32/28+aluminium*48/54+titanium*32/48
@@ -37,6 +39,7 @@ export function splitCharge(kg,fe,ti,deep=false){
 
 export const metalMass={
  ...componentMass,
+ lowSi:1,coreStrip:1,
  iron:1,aluminium:1,titanium:1,ingot:1,rod:1,wire:1,plate:1,chips:1,mold:2,
  cable:3.7,wheel:8,link:4,frame:12,gear:4,rail:6,beam:10,column:10,tie:3,
  bolt:.5,wedge:.5,radiator:4,shell:8,tool:1,blade:2,
@@ -46,6 +49,7 @@ export const metalMass={
 const imported={...vitaminMass,anode:METAL.anode,nozzle:1,crucible:2,controller:2,harness:1,dopant:1}
 const names={
  ...vitaminNames,
+ lowSi:['Low-Si billet','低 Si 鋳塊'],laminations:['Core blank','鉄心素材'],coreStrip:['Tested Fe–Si','試験済み鉄心材'],
  residue:['Glass / refining returns','ガラス・精製残渣'],dopant:['Dopant kit','ドーパント一式'],
  controller:['Tracking control','追尾制御器'],harness:['Wiring loom','輸入配線'],
  iron:['Fe–Si','鉄・ケイ素合金'],aluminium:['Aluminium','アルミ'],titanium:['Titanium','チタン'],
@@ -79,6 +83,8 @@ function part(id,en,ja,stock,size){
 }
 export const recipes={
  ...driveRecipes,
+ lowSi:process('Selective Fe electrolysis','低 Si 電解・別取り',[],{tailings:batch},
+  [step('melt',heater,batch*6e6,.3,.45)],{wear:1/120}),
  melt:charge('Smelt Fe–Si','鉄・ケイ素電解'),
  deep:charge('Smelt Fe–Si + Al + Ti','高電圧電解・鉄／アルミ／チタン',true),
  mold:process('Sintered mold','砂型',[],{feed:2},[sinter(2)]),
@@ -133,6 +139,7 @@ export const recipes={
 
 export function metalState(){
  return {
+  steelSi:{},steelLots:{},steelTest:null,
   design:{...defaultDesign},builders:{},proven:{},parked:[],ready:null,
   T:room,bed:room,kw:0,cycles:0,hold:false,paused:false,job:null,last:null,
   stock:Object.fromEntries(Object.keys(metalMass).map(k=>[k,0])),installed:{},builderParts:{},
@@ -169,14 +176,14 @@ export function metalQuote(w,id){
  if(!Object.hasOwn(recipes,id))return {err:'invalid'}
  const r=recipes[id],m=w.metal,e=w.equipment
  const {err:driveErr,...drive}=Object.hasOwn(driveRecipes,id)?driveQuote(w,id,r):{}
- const {input:material,steps:plan,...assay}=drive
+ const {input:material,steps:plan,output:product,...assay}=drive
  const machines=r.machines
- let input=material||r.input,steps=plan||r.steps,output=r.output||{[id]:1},ironFe=0
+ let input=material||r.input,steps=plan||r.steps,output=product||r.output||{[id]:1},ironFe=0
  if(r.wear){
-  const split=splitCharge(batch,w.tailingsFe??14,w.tailingsOre/2,id==='deep')
+  const split=splitCharge(batch,w.tailingsFe??14,w.tailingsOre/2,id==='deep',id==='lowSi')
   ironFe=split.ironFe
   const {iron,aluminium,titanium,oxygen,slag}=split
-  output={iron,aluminium,titanium,oxygen,slag}
+  output={[id==='lowSi'?'lowSi':'iron']:iron,aluminium,titanium,oxygen,slag}
   assay.slagFe=batch*(w.tailingsFe??14)/100-ironFe
   assay.slagTi=batch*w.tailingsOre/200-titanium
  }else if(id==='remelt'){
@@ -185,7 +192,7 @@ export function metalQuote(w,id){
  }else if(id==='dump'){
   input={slag:m.slag};output={};steps=[service(10*m.slag)]
  }else if(id==='anode')output={}
- else if(r.input.ingot)output={[id]:r.input.ingot}
+ else if(r.input?.ingot)output={[id]:r.input.ingot}
  const sheet=input.glass?'glass':input.darkGlass?'darkGlass':null
  if(sheet){
   // The label of the next physical sheet travels with it, in FIFO order.
@@ -230,6 +237,9 @@ export function metalCommand(w,id){
   const {err,input,output,steps,heat,ironFe,kw,seconds,machines,...assay}=metalQuote(w,id)
   if(err)return err
   if(recipes[id].wear)m.firstCharge??=w.t
+  m.job={id,input,output,steps,ironFe,...assay,index:0,stage:heat?'heat':steps[0].stage,p:0,startT:m.T}
+  reserveSteel(m,m.job)
+  reserveElements(m,m.job)
   if(input.iron){
    // Only uncast metal of known assay can be refined. With an ingot the
    // corresponding dissolved Si goes to the mold and its returns instead.
@@ -245,7 +255,6 @@ export function metalCommand(w,id){
    else if(k!=='slag')m.stock[k]=Math.max(0,m.stock[k]-v)
    if(k==='glass'||k==='darkGlass')m.glassStock[k].shift()
   }
-  m.job={id,input,output,steps,ironFe,...assay,index:0,stage:heat?'heat':steps[0].stage,p:0,startT:m.T}
   w.fixedRev=-1
  }
  m.kw=0;w.span=null
@@ -335,6 +344,7 @@ export function metalInterval(w,s,until){
 }
 const temperature=(T,max)=>T>=max-1e-9?max:T<=room+1e-9?room:T
 function finish(m,j){
+ acceptSteel(m,j)
  if(j.id==='dump'){m.dumped+=m.slag;m.slag=m.slagFe=m.slagTi=0}
  else if(j.id==='anode'){m.anode=1;m.spentAnodes++}
  else if(j.id==='nozzle'){m.nozzle=1;m.spentNozzles++}
@@ -403,7 +413,7 @@ export function metalStep(w,s,dt,end){
  if(!r.use){
   // An open heater breaker cools the cathodes. Do not bank a warm
   // restart on the test stand after loss of power.
-  if(end&&j.motorId&&(j.stage==='control'||j.stage==='warm')){
+  if(end&&j.motorId&&(j.stage==='warm'||j.stage==='control'&&j.steps[j.index-1]?.stage==='warm')){
    if(j.stage==='control'){j.index--;j.stage='warm';j.commands=0;j.turns=0}
    j.p=0
   }
@@ -427,13 +437,23 @@ export function metalStep(w,s,dt,end){
    if(m.lastRate>=2*singleRate)m.sustained??=w.t
   }
   m.stock={...a.stock}
-  for(const key of ['iron','aluminium','titanium'])m.stock[key]+=q[key]*delta
+  if(q.lowSi){
+   const added=q.lowSi*delta
+   m.stock.lowSi+=added
+   if(added)m.steelSi={...a.steelSi,lowSi:
+    (a.stock.lowSi*(a.steelSi?.lowSi??0)+100*(q.lowSi-j.ironFe)*delta)/m.stock.lowSi}
+  }else{
+   for(const key of ['iron','aluminium','titanium'])m.stock[key]+=q[key]*delta
+   m.alloySi+=(q.iron-j.ironFe)*delta
+  }
   m.processed+=batch*delta;m.ironMade+=j.ironFe*delta
   m.slagFe+=j.slagFe*delta;m.slagTi+=j.slagTi*delta
-  m.alloySi+=(q.iron-j.ironFe)*delta
   m.slag+=q.slag*delta;m.anode=Math.max(0,a.anode-recipes[j.id].wear*delta)
   oxygen=q.oxygen*delta;m.oxygenMade+=oxygen
- }else if(j.id==='remelt')m.stock={...a.stock,iron:a.stock.iron+j.output.iron*delta}
+ }else if(j.id==='remelt'){
+  m.stock={...a.stock,iron:a.stock.iron+j.output.iron*delta}
+  m.alloySi+=j.output.iron*(j.si||0)/100*delta
+ }
  if(end&&j.p===1){
   if(++j.index<j.steps.length){j.stage=j.steps[j.index].stage;j.p=0}
   else{m.stock={...m.stock};finish(m,j)}

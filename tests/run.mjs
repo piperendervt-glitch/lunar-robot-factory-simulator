@@ -14,6 +14,10 @@ import './solar22.mjs'
 import './view22.mjs'
 import './machine-duty.mjs'
 import './machines.mjs'
+import './steel.mjs'
+import './elements.mjs'
+import './experiments.mjs'
+import './switchboard.mjs'
 import './machine-power.mjs'
 import './machine-ui.mjs'
 import './machine-view.mjs'
@@ -646,7 +650,7 @@ function resume(w,t){
 {
  const w=init()
  assert.equal(order(w,'small',{core:1}),'lock')
- assert.deepEqual(Object.values(freight).map(f=>f.mass),[1,60,180,12,9,1500,55,100,160,350,145,30,60,230,20,25,70,180,90,80,65,75,80,10,12,260,140,180,90,8,150,100,1,2,1,2,1,.5,.05,.5,1,.01,.1,.5,6,8,.1,8,1,120,3])
+ assert.deepEqual(Object.values(freight).map(f=>f.mass),[1,60,180,12,9,1500,55,100,160,350,145,30,60,230,20,25,70,180,90,80,65,75,80,10,12,260,140,180,90,8,150,100,1,2,1,2,1,.5,.05,.5,1,.01,.1,.5,6,8,.1,8,1,8,.015,.01,2,120,3])
  w.free=true;w.credits=150
  assert.equal(rates(w).income,0)
  const before=structuredClone(w)

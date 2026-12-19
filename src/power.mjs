@@ -3,7 +3,8 @@ import {machineSpecs,role} from './machines.mjs'
 import {machineSpeed} from './machine-duty.mjs'
 import * as P from './physics.mjs'
 import {efficiency,available as operational} from './reliability.mjs'
-import {docked,roverDemand,roverSupply} from './realism.mjs'
+import {controlled,relayLoad,driveWatts} from './switchboard.mjs'
+import {docked,plugged,CHARGER,PACK,roverDemand,roverSupply} from './realism.mjs'
 import {auxiliaries} from './traverse.mjs'
 import {LAMP_WATTS,cameraRate,lightingBudget} from './lighting.mjs'
 import {sunFactor,thermalSight,mirrorBeam,trackingLight,opticalClear,ICE_AREA} from './solar.mjs'
@@ -223,7 +224,7 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
  const cap=e.battery*PLANT.store+(n.battery||0)*specs.battery.kwh*cores
  const {blocks,saved,heat,insulated}=thermal(w,sun,temp,half,n.insulation||0)
  const load=(id,kind,kw)=>{
-  const enabled=scheduled(w,id,sun)
+  const enabled=scheduled(w,id,sun)&&!(w.maintenance?.active?.target===id&&w.maintenance.active.phase==='work'&&id.startsWith('cell'))
   const l={id,kind,kw:enabled?kw:0,rank:rule(w,id).rank,enabled}
   loads.push(l)
   return l
@@ -233,6 +234,15 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
  const heater=load('heater','heater',heat)
  const industry=industryLoads(w,sun,load,base)
  const metal=metalLoad(w,load,base)
+ const board=w.metal,coil=board?.interlock&&relayLoad(board,load)
+ let regulated,branch
+ if(board?.regulator?.target==='motor'&&metal?.power&&board.job.stage==='spin'){
+  regulated=controlled(board,'motor',metal.power)
+  branch=metal.l
+  branch.kw+=regulated.kw-metal.power
+  metal.power=regulated.out
+  delete branch.pulse
+ }
  if(industry.rack&&!operational(w,'rack'))industry.rack.kw=0
  serviceLoads(w,sun,load)
  if(e.sieve)load('sieve','sieve',w.raw>0&&operational(w,'sieve')?PLANT.sieve:0)
@@ -244,16 +254,28 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
   const id='builder'+i
   const busy=moving&&builder.who===i||work?.actor===id&&work.phase!=='print'||w.pilot?.kind==='builder'&&w.pilot.who===i
   const machine=w.metal?.builders?.[i]
-  return load(id,'builder',busy&&operational(w,id)?.3+(machine?.watts||0)/1000:0)
+  return load(id,'builder',busy&&operational(w,id)?driveWatts(machine,300+(machine?.watts||0))/1000:0)
  })
  const accessories=w.rovers.map(r=>auxiliaries(w,r))
  const rovers=w.rovers.map((r,i)=>load('rover'+i,'rover',roverDemand(w,r,accessories[i].aux,i===w.camera)))
+ let charging=-1
+ if(w.realism?.battery&&board?.regulator?.target==='charge'){
+  charging=w.rovers.findIndex((r,i)=>rovers[i].enabled&&plugged(r)&&r.kwh<PACK)
+  if(charging>=0){
+   branch=rovers[charging]
+   regulated=controlled(board,'charge',CHARGER)
+   branch.kw+=regulated.kw-CHARGER
+  }
+ }
  const ready=!!(e.parts&&n.belt&&n.coil&&n.fab&&(!w.free||w.assembly)&&roverSlots(w)>=0&&w.rovers.length<9)
  const making=ready&&w.progress<1&&(w.progress>0||w.feed>=PLANT.kit-1e-6&&w.spares>=ROVER.mass-PLANT.kit)
  const wind=metal?.power&&w.metal.job?.stage==='wind'
  const lineParts=kits.map(k=>units.filter(u=>role(u.c.k)===k).map(({id,c})=>{
   const l=load(id,k,0)
-  if(c.machine){l.speed=machineSpeed(c.machine);l.control=c.machine.watts/1000}
+  if(c.machine){
+   l.speed=machineSpeed(c.machine,temp);l.control=c.machine.watts/1000
+   if(c.machine.relay&&(c.machine.relay.pending||!c.machine.relay.closed))l.interrupted=driveWatts(c.machine,0)/1000
+  }
   return l
  }))
  // Select by installation order among the player's closed switches.
@@ -264,7 +286,7 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
  for(let i=0;i<sets;i++){
   const group=lineParts.map(parts=>parts[i])
   if(making&&group[1]!==spindle&&base.enabled&&group.every(l=>l.enabled)){
-   for(const l of group){l.kw=specs[l.kind].kw+(l.control||0);demand+=l.kw}
+   for(const l of group){l.kw=l.interrupted??(specs[l.kind].kw+(l.control||0));demand+=l.kw}
    lines.push(group)
   }
  }
@@ -274,7 +296,7 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
   metal.l.kw=metal.jacket
   delete metal.l.pulse
   if(spindle){
-   spindle.kw=metal.power+(spindle.control||0)
+   spindle.kw=spindle.interrupted??(metal.power+(spindle.control||0))
    spindle.work=metal.power
    demand+=spindle.kw
    metal.helpers=[spindle]
@@ -289,8 +311,8 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
    const h=load(id,k,0)
    if(active&&h.enabled){
     h.work=Math.min(specs[k].kw,metal.power)
-    h.kw=h.work+c.machine.watts/1000
-    h.speed=machineSpeed(c.machine)
+    h.kw=driveWatts(c.machine,h.work*1000+c.machine.watts)/1000
+    h.speed=machineSpeed(c.machine,temp)
     ;(metal.helpers??=[]).push(h)
    }
    continue
@@ -313,7 +335,16 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
  }
  const burning=w.jobs.some(j=>j.p<1)||w.port?.work?.phase==='print'||work?.phase==='print'
  const credit=Math.min(PLANT.print,solarHeat)
- const furnace=e.furnace?load('furnace','furnace',burning&&operational(w,'furnace')?PLANT.print-credit:0):{enabled:false,kw:0,fraction:0}
+ const connected=!!(e.furnace&&burning&&operational(w,'furnace')&&(!board?.interlock||board.interlock.closed))
+ const furnace=e.furnace?load('furnace','furnace',connected?PLANT.print-credit:0):{enabled:false,kw:0,fraction:0}
+ const regulateHeat=connected&&furnace.enabled&&board?.regulator?.target==='furnace'
+ const heatDemand=kw=>{
+  if(!regulateHeat)return kw
+  branch=furnace
+  regulated=controlled(board,'furnace',kw)
+  return regulated?.kw||0
+ }
+ if(regulateHeat)furnace.kw=heatDemand(furnace.kw)
  const winter=winterRates(w,load,loads,heater,gen,Math.max(0,capacity-demand),2*half)
  if(winter)gen+=winter.output
  // Subtracting recovered heat and adding fuel power can leave a one-ulp
@@ -326,15 +357,16 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
  // fixed priorities, requesting more electrical heat never increases
  // tracker power. Solve for the first self-consistent request.
  const thermalCredit=()=>Math.min(PLANT.print,mirrors.reduce((s,m)=>s+m.kw*m.l.fraction*P.MIRROR.useful,0))
- if(burning&&furnace.enabled&&operational(w,'furnace')&&credit-thermalCredit()>1e-10){
-  let lo=furnace.kw,hi=PLANT.print
+ if(connected&&furnace.enabled&&credit-thermalCredit()>1e-10){
+  let lo=PLANT.print-credit,hi=PLANT.print
   for(let i=0;i<36;i++){
-   furnace.kw=(lo+hi)/2
+   const mid=(lo+hi)/2
+   furnace.kw=heatDemand(mid)
    allocate(loads,available)
-   if(furnace.kw+thermalCredit()<PLANT.print)lo=furnace.kw
-   else hi=furnace.kw
+   if(mid+thermalCredit()<PLANT.print)lo=mid
+   else hi=mid
   }
-  furnace.kw=hi
+  furnace.kw=heatDemand(hi)
   allocate(loads,available)
  }
  const draw=loads.reduce((s,l)=>s+l.kw,0)
@@ -348,7 +380,9 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
   if(local)optics[id]={incident:beam.incident*duty,reflected:beam.reflected*duty,
    absorbed:beam.absorbed*duty,spill:beam.spill*duty,kw:beam.kw*duty}
  }
- const direct=burning&&furnace.enabled&&operational(w,'furnace')?Math.min(PLANT.print-furnace.kw,received*P.MIRROR.useful):0
+ const direct=connected&&furnace.enabled?Math.min(PLANT.print-(regulateHeat?(regulated?.out||0):furnace.kw),received*P.MIRROR.useful):0
+ if(regulated)regulated.fraction=branch.fraction
+ const hot=regulateHeat?(regulated?.out||0)*furnace.fraction:furnace.kw*furnace.fraction
  const output=l=>l.kw*l.fraction
  const used={}
  for(const l of loads)used[l.kind]=(used[l.kind]||0)+output(l)
@@ -373,13 +407,15 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
   const head=a.head*supply,work=a.work*supply
   const ice=iceBeam&&Math.max(Math.abs(r.x-NEAR_ICE.x),Math.abs(r.y-NEAR_ICE.y))<=Math.sqrt(ICE_AREA)/2?
    iceBeam*1000/(ICE_AREA*P.SOLAR):0
-  return {head,work,supply,standby,aux:a.aux,speed:cameraRate(a.vis+ice,a.tool?a.work:a.head)}
+  return {head,work,supply,standby,...(charging===i?{charger:regulated.out}:{}),aux:a.aux,speed:cameraRate(a.vis+ice,a.tool?a.work:a.head)}
  }))
- return {rejection:capacity,gen,cap,ready,fission,sieve:(used.sieve||0)*efficiency(w,'sieve')+(used.mill||0),
-  ...outputRates,metal:metalRates(w,metal,base),rackDraw:used.rack||0,lineKw:lineKw*cores,cool,draw,grid,loads,
+ // Spin stand output goes to the skid. The converter has its own sink.
+ const skid=regulated?.target==='motor'?{...metal,l:{...branch,kw:metal.jacket+metal.power}}:metal
+ return {...(coil?{coil}:{}),...(regulated?{regulated}:{}),hot,rejection:capacity,gen,cap,ready,fission,sieve:(used.sieve||0)*efficiency(w,'sieve')+(used.mill||0),
+  ...outputRates,metal:metalRates(w,skid,base),rackDraw:used.rack||0,lineKw:lineKw*cores,cool,draw,grid,loads,
   lights,camera:lights.rovers[w.camera]?.supply||0,
-  builder:moving?car[builder.who].fraction*cores*efficiency(w,'builder'+builder.who)*machineSpeed(w.metal?.builders?.[builder.who]):1,
-  rovers:lights.rovers.map((a,i)=>a.supply*a.speed*(!i&&w.aiAuto?compute:1)*efficiency(w,'rover'+i)*machineSpeed(w.rovers[i].machine)),
+  builder:moving?car[builder.who].fraction*cores*efficiency(w,'builder'+builder.who)*machineSpeed(w.metal?.builders?.[builder.who],temp):1,
+  rovers:lights.rovers.map((a,i)=>a.supply*a.speed*(!i&&w.aiAuto?compute:1)*efficiency(w,'rover'+i)*machineSpeed(w.rovers[i].machine,temp)),
   ...(winter?{winter}:{}),pv,lunar,optics,iceBeam,iceHeat:iceBeam*(1-P.SOIL.albedo),insulated,
-  film,blocks,saved,tracking,received,direct,print:(direct+output(furnace))*efficiency(w,'furnace')}
+  film,blocks,saved,tracking,received,direct,print:(direct+hot)*efficiency(w,'furnace')}
 }

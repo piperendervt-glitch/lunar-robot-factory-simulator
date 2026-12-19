@@ -2,6 +2,9 @@ import {E_SINTER,E_ASSEMBLE} from './physics.mjs'
 import {motor,controllers,amplifier,positionCommand} from './drives.mjs'
 import {bill,gearIds,componentMass,machineNames,rackIds,role} from './machines.mjs'
 import {PACK,EFF} from './realism.mjs'
+import {steelRecipes,steelQuote,fitCores} from './steel.mjs'
+import {elementRecipes,elementQuote,acceptElement,elementStand,fitElement} from './elements.mjs'
+import {switchRecipes,switchQuote,acceptSwitch} from './switchboard.mjs'
 
 const job=(en,ja,input,steps,output,tools=[])=>({en,ja,input,steps,output,machines:['mre','lathe',...tools]})
 const op=(stage,kw,J,heat=0)=>({stage,kw,J,heat,chemical:0})
@@ -40,7 +43,7 @@ function rack(type){
    {...run('control',a.input+motor().input,120),stand:a.input/1000}],output,['glassworks','extruder']),rack:type}
 }
 export const driveRecipes={
- laminations:job('Roll & punch laminations','圧延・打抜き積層鉄心',{plate:4.4},[cut(4.4)],{laminations:1,chips:.4},['extruder']),
+ ...steelRecipes,...elementRecipes,...switchRecipes,
  winding:job('Al winding · glass / ceramic','アルミ巻線・繊維と焼結絶縁',{aluminium:1,fiber:.5,feed:.5},
   [fire(.5),op('extrude',3,1e6,.6),op('wind',1,1.6e6)],undefined,['extruder']),
  motor:engine(false),motorSlide:engine(true),
@@ -58,14 +61,29 @@ export const driveRecipes={
 
 export function driveQuote(w,id,r){
  const m=w.metal,stock=m.stock
+ if(r.switchboard)return switchQuote(w,id)
+ if(r.element)return elementQuote(w,id)
+ if(r.steel)return steelQuote(m,id)
+ if(id==='motor'||id==='motorSlide'){
+  const blank=m.steelLots?.laminations?.[0]??null
+  const power=motor(id==='motorSlide'?'slide':'earth',1,blank).input
+  return {blank,steps:[r.steps[0],run('spin',power,60)]}
+ }
  if(r.rack){
   const motorId=stock.motor?'motor':stock.motorSlide?'motorSlide':null
   const err=stock[id]?'slots':!motorId||!m.amplified?'metal':''
-  return {err,motorId}
+  const power=motor(motorId==='motorSlide'?'slide':'earth',1,m.steelLots?.[motorId]?.[0]).input
+  const a=controllers[r.rack]
+  const steps=r.steps.map(s=>s.stage==='control'?{...run('control',a.input+power,120),stand:s.stand}:s)
+  return {err,motorId,steps}
  }
  if(id==='winding')return {err:w.cells?.some(c=>role(c.k)==='coil')?'':'missing'}
  if(!r.machine)return {}
  const machine=bill(id,m.design),{input,mass}=machine
+ const part=input.motor?'motor':'motorSlide'
+ fitCores(machine,(m.steelLots?.[part]||[]).slice(0,input[part]))
+ fitElement(machine,m)
+ if(machine.relay)machine.relay.serial=w.seed^Math.round(w.t*30)
  const steps=[fire(input.feed),assemble(mass)]
  let err=''
  if(id==='lRover'){
@@ -80,10 +98,12 @@ export function driveQuote(w,id,r){
   else if(m.ready||[0,1].every(i=>m.builders[i]?.wear<1)||w.lost.length||w.order?.items.builder||w.landers.some(l=>l.items.builder)||
    w.unpacked.builder||w.rovers.some(r=>r.freight?.builder))err='slots'
  }
- return {machine,input,steps,err}
+ return {machine,input,steps,err:machine.invalid?'invalid':err}
 }
 
 export function acceptDrive(m,j){
+ if(driveRecipes[j.id].switchboard)return acceptSwitch(m,j)
+ if(driveRecipes[j.id].element)return acceptElement(m,j)
  if(j.id==='motor'||j.id==='motorSlide')m.spun=true
  if(j.id==='triode')m.amplified=tube.gain>1
  if(j.motorId&&j.commands>0&&j.turns>0)m.controlled=true
@@ -98,6 +118,7 @@ export function acceptDrive(m,j){
 // Execute the photographed four-bit sequence on a braked dynamometer.
 // Each input sample is a signed 1/8-turn position error, not a route plan.
 export function testStand(j){
+ if(driveRecipes[j.id].element)return elementStand(j)
  const a=controllers[driveRecipes[j.id].rack]
  j.commands=Math.floor(j.p*120*a.hz)
  const signal=positionCommand(2)

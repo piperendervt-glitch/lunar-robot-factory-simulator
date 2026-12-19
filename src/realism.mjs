@@ -2,6 +2,7 @@
 // extending the table never changes a player's existing choices.
 import {E_SIEVE,E_ASSEMBLE,clamp} from './physics.mjs'
 import {multipliers} from './economy.mjs'
+import {driveWatts} from './switchboard.mjs'
 import {roverActive} from './machine-duty.mjs'
 
 export const levels={intro:['Intro','入門'],standard:['Standard','標準'],realistic:['Realistic','現実']}
@@ -80,7 +81,8 @@ export function scoopRate(hold,force,watts,g){
 export const docked=r=>!r.goal&&!r.dig&&!r.grade&&!r.ramp&&(!r.service||r.service==='reactor'||r.service==='tower'||r.service==='maintenance')&&!r.v&&!r.w&&
  Math.hypot(r.x-dock.x,r.y-dock.y)<=1.12
 export const plugged=r=>docked(r)&&!r.installing&&!r.unloading&&!r.fissionArm&&!r.towerArm&&r.service!=='maintenance'
-export const tractionDraw=(r,aux=r.aux||0)=>r.watts+aux+(r.machine&&roverActive(r)?r.machine.watts:0)
+export const tractionDraw=(r,aux=r.aux||0)=>r.machine?.relay&&roverActive(r)?aux+60+driveWatts(r.machine,r.watts-60+r.machine.watts):
+ r.watts+aux+(r.machine&&roverActive(r)?r.machine.watts:0)
 const awake=r=>r.goal||r.dig||r.grade||r.service||r.loading||r.waitDock||r.ramp||r.v||r.w||r.hold
 // The mast camera uses the same 60 W electronics as the drive controller.
 // A latched lamp alone needs only its driver, even on a sleeping vehicle.
@@ -99,8 +101,8 @@ export function roverSupply(w,r,circuit,aux=r.aux||0,camera=false,standby=false)
  const watts=mobileWatts(r,camera,aux,standby)||r.watts
  return circuit.enabled?clamp((r.kwh??PACK)*3.6e6*30/watts):0
 }
-export function packPower(r,grid,camera=false,standby=false){
- if(docked(r))return plugged(r)&&(r.kwh??PACK)<PACK?CHARGER*EFF*grid:0
+export function packPower(r,grid,camera=false,standby=false,charger=CHARGER){
+ if(docked(r))return plugged(r)&&(r.kwh??PACK)<PACK?charger*EFF*grid:0
  const watts=mobileWatts(r,camera,r.aux||0,standby)
  return watts?-watts*grid/1000:0
 }
