@@ -23,6 +23,7 @@ import {stain,DESCENT_JETS,trailingAxle,onGarageFloor,supplyRing,scour,EJECTA} f
 import {terrainLight,horizon,EARTH_DIR,SOLAR,SOIL,RAIL,terminal,SUPPLY,supplyHeight,panel} from './physics.mjs'
 import {SERVICE,tileCentre} from './services.mjs'
 import {reactorView} from './reactor-view.mjs'
+import {metalWorks,fitWheels,bedJob} from './metal-view.mjs'
 import {portView} from './service-view.mjs'
 import {flightView,approachCamera} from './flight-view.mjs'
 import {distantEarth,surfaceSky} from './planets.mjs'
@@ -45,6 +46,14 @@ function articulate(mesh,fn){
  p.needsUpdate=true
  updateNormals(g)
  g.computeBoundingSphere()
+}
+// Display frames may share a fixed-step wrist pose. As on the builder,
+// geometry changes clear this key when the detail level is switched.
+function poseScoop(tool,point,yaw=0){
+ const key=[...point,yaw].join()
+ if(tool.userData.pose===key)return
+ articulate(tool,()=>scoopAt(point,yaw))
+ tool.userData.pose=key
 }
 function label(str,size=74,color='#151f28'){
  const c=document.createElement('canvas');c.width=1024;c.height=144
@@ -356,7 +365,7 @@ export function view(canvas){
  const uGlow={value:1}
  const layer=new T.Plane(V(0,0,-1),0)
  renderer.localClippingEnabled=true
- const {metal,bind,assembly,enable,detail,build}=surfaces(uGlow,layer)
+ const {metal,bind,assembly,enable,detail,build,wirePrint}=surfaces(uGlow,layer)
  const pack=fn=>build(()=>packGeometry(fn))
  const soil=new T.MeshStandardMaterial({color:new T.Color(.14,.134,.126),roughness:1});soil.onBeforeCompile=sh=>{sh.fragmentShader=lunar(sh.fragmentShader);solarShader(sh)}
  const add=(p,o,...v)=>{p.add(o);return loc(o,...v)}
@@ -785,7 +794,8 @@ export function view(canvas){
   line.rotation.z=box.rotation.z
   line.scale.z=jib.position.z-v.z-.54/k
  }
- const drawReactor=reactorView({scene,add,make:fixedPart,group3,label})
+ const drawReactor=reactorView({scene,add,make:fixedPart,group3,label,metal})
+ const drawFoundry=metalWorks({base,add,group3,make:fixedPart,pack,wirePrint})
  // Shared components are used by multiple deployed leaves and supply
  // flights. Restore independent dust buffers on each exposed surface.
  function rebuildHardware(){
@@ -815,7 +825,7 @@ export function view(canvas){
   delete opening.job
   prev=''
  }
- const {visitor,umbilical}=portView({scene,garage,add,make,group3,label,shipLevel})
+ const {visitor,umbilical}=portView({scene,garage,add,make,group3,label,shipLevel,metal})
  let beltBoxes=[],pulse=add(base,halo(0xffc25c,1,2))
  // Dust is thrown, not blown: with no air each grain flies a parabola under 1.62 m/s² and stops where it lands.
  const DUST=1600,dustG=new T.BufferGeometry(),pt=new Float32Array(DUST*3).fill(-99),vel=new Float32Array(DUST*3)
@@ -1017,7 +1027,7 @@ export function view(canvas){
   stain(garage.geometry,'garage',w)
   shutter.forEach((o,index)=>stain(o.geometry,'shutter',w,{index}))
   stain(hopper.geometry,'hopper',w)
-  const frameOf=c=>({...c,k:'',shape:w.realism.structure?c.shape||'frame':null})
+  const frameOf=c=>({...c,k:'',shape:w.realism.structure||c.metal||c.localTie?c.shape||'frame':null})
   const sig=w.cells.map(c=>[c.id,c.x,c.y,c.z,part(frameOf(c))].join(':')).join(',')
   if(sig!==prev){
    prev=sig;lattice.clear();boxes.clear()
@@ -1073,7 +1083,7 @@ export function view(canvas){
   const BED=1.376
   // A second print may finish before the first carriage returns. Leave
   // it on the bed until its own pickup and keep the transfer lane clear.
-  const print=j?.p<1?j:w.jobs[1]
+  const print=bedJob(w.jobs)
   const layerFraction=print?print.p*(j.phase==='grip'?smooth((j.q-2.5)/1.5):1):0
   spark.visible=!w.tip&&layerFraction>0&&layerFraction<1&&print.cost>0
   material.visible=layerFraction>0
@@ -1195,7 +1205,7 @@ export function view(canvas){
    }else if(job&&(job===j||j.phase==='back')){
     const approach=Math.min((job.p-.76)/.24,job===j?1:1-j.s/.95)
     p=via([rest(),[v[0]-.4,v[1]-.15*side,pick[2]+.185],[pick[0],0,pick[2]+.185],pick],approach)
-    // Imported anchors travel in the tool from the hold to the furnace.
+    // Finished anchors travel in the tool from the hold to the furnace.
     // They are never revealed by the ceramic sintering plane.
     if(job.fit)toolAt(job,p,0,0,1-smooth((approach-.94)/.06),0,true)
    }
@@ -1239,6 +1249,7 @@ export function view(canvas){
    const r=w.rovers[i];o.visible=!!r&&(land||i===0)
    if(!o.visible)return
    stain(o.parts.body.geometry,'rover',r)
+   if(f.earth||r.metal?.wheel)fitWheels(f,r.metal?.wheel,pack,bind)
    for(const wheel of wheels){
     stain(wheel.geometry,'wheel',r)
     useFinish(wheel.geometry,wear('rover'+i,'wheels'))
@@ -1271,8 +1282,9 @@ export function view(canvas){
     f.unload={start:clock-1+r.grip,source:o.localToWorld(V(.023,-.19,.76)),load:f.load}
     transfers.push(f.unload)
    }
-   crate.visible=!!(r.tools||r.freight||r.installing||(r.service==='lay'||r.service==='freightLay'||r.service==='reactor'&&!w.fission?.work?.soil)&&r.load)
-   if(crate.visible)caseScale(crate,r.tools&&r.load<10?2.5:1)
+   const kit=r.service==='steel'||w.port.localLine&&(r.service==='connect'||r.service==='disconnect')
+   crate.visible=!!(r.tools||r.freight||r.installing||(kit||r.service==='lay'||r.service==='freightLay'||r.service==='reactor'&&!w.fission?.work?.soil)&&r.load)
+   if(crate.visible)caseScale(crate,kit?1.6:r.tools&&r.load<10?2.5:1)
    f.load=crate.visible?0:r.load
    const mass=f.load||(f.unload?f.unload.load*clamp(1+f.unload.start-clock):0)
    heap.visible=mass>0
@@ -1291,7 +1303,7 @@ export function view(canvas){
    const fixing=task?.actor==='rover'+i&&task.point&&['work','pickup'].includes(task.phase)
    const serving=r.service==='maintenance'?fixing:r.service==='reactor'?!r.goal&&w.fission?.work?.progress>0:r.service&&w.port.work?.phase==='arm'
    if(r.remote){
-    articulate(tool,()=>H.arm([.29,-.13,.635],roverWrist(r.arm),'de511b',.4,0,r.wrist))
+    poseScoop(tool,roverWrist(r.arm),r.wrist)
     tool.userData.active=true
    }else if(pushing||r.installing||serving||stroke||r.unloading||(r.grip>0&&r.load>0)||tool.userData.active){
     const k=r.unloading?Math.sin(pi*r.unloading/(PLANT.place*armTime(w))):r.load?Math.sin(r.grip*pi):0
@@ -1316,7 +1328,7 @@ export function view(canvas){
      const z=r.grade.edge??Math.max(r.grade.z,road(bladeX,bladeY)-r.grade.cut)
      b=[.76,-.11,Math.min(.55,o.worldToLocal(V(bladeX,bladeY,z)).z+.125)]
     }
-    articulate(tool,()=>scoopAt(b))
+    poseScoop(tool,b)
    }
    if(!land||ship)return
    // Slipping wheels throw soil backwards at up to rim speed.
@@ -1337,6 +1349,7 @@ export function view(canvas){
   })
   discharge(clock)
   // Stakes follow the current surface. Excavated sites persist in w.terrain.
+  drawFoundry(w,land,busState.metal?.use||0,fleet)
   const surveyed=surfaceSites=w.rovers.length?w.sites:[]
   for(let [id,o] of stakes)if(!surveyed.some(a=>a.id===id)){o.removeFromParent();stakes.delete(id)}
   for(let a of surveyed){

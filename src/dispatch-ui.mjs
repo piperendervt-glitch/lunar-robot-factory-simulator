@@ -2,7 +2,7 @@ import {itemName,items,tierName} from './manifest.mjs'
 import {available} from './reliability.mjs'
 import {PACK} from './realism.mjs'
 import {ROVER} from './power.mjs'
-import {builderPoint,sockets} from './selection.mjs'
+import {builderPoint,sockets,metalSockets} from './selection.mjs'
 import {cell} from './sim.mjs'
 import {contracts} from './contracts.mjs'
 import {incidentLabel,jobLabel} from './station-panel.mjs'
@@ -21,6 +21,7 @@ export function locate(w,{kind,id,x,y}){
  switch(kind){
   case 'equipment':
    if(id==='reactor'&&w.fission?.modules)return w.fission
+   if(Object.hasOwn(metalSockets,id))return {x:metalSockets[id][0],y:-1.94,z:2.09}
    return Object.hasOwn(sockets,id)?{x:sockets[id],y:-1.43,z:1.295}:deckPoints[id]
   case 'rover':return w.rovers[id]
   case 'cell':return cell(w,id)
@@ -150,6 +151,7 @@ export function inspector(w,obj,ui){
   if(id==='radio'||kind==='base')info+=line(D('Pending commands','送信待ち'),w.radio?.queue.length||0)
   actions=earth+button('production',D('Production','生産'))+power+button('ops',D('Operations','運営'))
   if(['rack','tank','extractor'].includes(id))actions+=button('industry',D('Oxygen / compute','酸素・計算'))
+  if(Object.hasOwn(metalSockets,id))actions+=button('metals:'+(id==='ebm'?3:id==='mre'?0:1),D('Metals','金属加工'))
   if(id==='science')actions+=button('sky',D('Observe','観測'))
   if(id==='rails')actions+=button('m:build',D('Build','建設'),'',!w.cells.length)
   if(id==='reactor')actions+=button('fission',D('Reactor','原子炉'))
@@ -172,7 +174,8 @@ export function noticeRows(w,transient){
   const paid=w.accounts.paid[c.id]
   if(paid)list.push({...paid,type:'paid',c,where:({sieve:'equipment:sieve',frame:'cell:'+w.cells.find(a=>a.id&&!a.packedFeed)?.id,
    robot:'rover:'+w.rovers.findIndex(r=>r.local===60),pad:w.port.paved?'port:port':'earth',oxygen:'equipment:extractor',
-   survey:'survey',parcel:'equipment:parcel'})[c.id]||'base:base'})
+   survey:'survey',parcel:'equipment:parcel',foundry:'equipment:mre',iron:'equipment:mre',
+    lunarTie:'equipment:lathe',rolling:'rover:'+w.rovers.findIndex(r=>r.metal?.wheel),transmit:w.fission?.extension?'fission:0':'port:port'})[c.id]||'base:base'})
  }
  return list.concat(transient).sort((a,b)=>b.t-a.t)
 }

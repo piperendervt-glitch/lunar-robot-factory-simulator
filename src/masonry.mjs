@@ -20,7 +20,7 @@ export function ceramicMass(shape,h){
  const {base,perM}=shapes[shape]
  return base+perM*h
 }
-export const memberMass=c=>ceramicMass(c.shape||'frame',c.h)+(c.tie?TIE.mass:0)
+export const memberMass=c=>(c.metal?10:ceramicMass(c.shape||'frame',c.h))+(c.tie?TIE.mass:0)
 
 // Two independent tolerance errors per production batch. Only reserving
 // a print advances the batch, so looking at the preview never rerolls it.

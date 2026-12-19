@@ -6,7 +6,7 @@ import {controllerInput} from './xr-controls.mjs'
 import {model} from './assemblies.mjs'
 import {arm} from './hardware.mjs'
 import {roverWrist} from './actuation.mjs'
-import {tag,tagBase,inspect,builderPoint,envelope,sockets} from './selection.mjs'
+import {tag,tagBase,inspect,builderPoint,envelope,sockets,metalSockets} from './selection.mjs'
 import {landedGuest,tileCentre,SERVICE} from './services.mjs'
 
 const V=(...p)=>new T.Vector3(...p)
@@ -138,6 +138,8 @@ export function reportSymbols(w){
  }
  for(const [key,x] of Object.entries(sockets))if(w.equipment[key])
   deck('equipment',key,x,-1.43,1.065,key==='parcel'?.18:.58,.38,.46)
+ for(const [key,[x,width]] of Object.entries(metalSockets))if(w.equipment[key])
+  deck('equipment',key,x,-1.92,1.61,width,.8,.92)
  if(w.equipment.mast)deck('equipment','radio',-.43,-2.7,1.75,.1,.1,4)
  if(w.equipment.science)deck('equipment','science',-1,-2.1,1.633,.2,.2,.522)
  if(w.equipment.cable)deck('cable','port',-1.83,-2.46,.57,.38,.47,.46)

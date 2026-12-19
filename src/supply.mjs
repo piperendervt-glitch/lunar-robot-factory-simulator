@@ -29,7 +29,12 @@ export const fittings={
  tank:{mass:90,volume:.4,max:1,crates:2},
  rack:{mass:80,volume:.2,max:1},
  parcel:{mass:10,volume:.02,max:1},
- mast:{mass:12,volume:.04,max:1}
+ mast:{mass:12,volume:.04,max:1},
+ mre:{mass:260,volume:.8,max:1,crates:4},
+ extruder:{mass:140,volume:.4,max:1,crates:2},
+ ebm:{mass:180,volume:.6,max:1,crates:4},
+ lathe:{mass:90,volume:.24,max:1},
+ anode:{mass:8,volume:.02,max:1}
 }
 export const freight={
  feed:{mass:1,volume:1/SOIL.rho},

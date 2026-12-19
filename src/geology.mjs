@@ -19,10 +19,10 @@ export function composition(w,x,y,depth){
 
 // Weight the two lithologies by the fraction of the cut on each side
 // of the interface. Assume equal bulk density through the column.
-export function cutOre(w,x,y,top,bottom){
- const a=composition(w,x,y,top).ore
+export function cutOre(w,x,y,top,bottom,key='ore'){
+ const a=composition(w,x,y,top)[key]
  if(top>=MIX_DEPTH||bottom<=MIX_DEPTH)return a
- return a+(composition(w,x,y,bottom).ore-a)*(bottom-MIX_DEPTH)/(bottom-top)
+ return a+(composition(w,x,y,bottom)[key]-a)*(bottom-MIX_DEPTH)/(bottom-top)
 }
 
 export function mixOre(kg,ore=REFERENCE_ORE,added,grade=REFERENCE_ORE){

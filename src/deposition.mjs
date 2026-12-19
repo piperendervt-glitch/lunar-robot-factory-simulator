@@ -344,7 +344,9 @@ export function stain(geometry,kind,owner,opt={}){
  const t=hull?(opt.intro<3.85?plumeSeconds(opt.intro):a?.landing??plumeSeconds(3.85)):0
  const {rear=0,front=0,scoop=0}=a||{}
  const location=[kind,opt.x,opt.y,opt.z,opt.index].join()
- const stamp=rover?[kind,rear,front,scoop].join():[location,t,q].join()
+ // A scoop cycle changes the bucket and tub, never the rotating hubs.
+ const stamp=kind==='wheel'?'wheel,'+(rear+front):kind==='scoop'?'scoop,'+scoop:
+  rover?[kind,rear,front,scoop].join():[location,t,q].join()
  const prev=stamps.get(geometry)
  if(prev?.stamp===stamp)return
  const {position:p,dust}=geometry.attributes

@@ -1,4 +1,4 @@
-import {REACTOR,CABLE,separation,wire,thickness,doseRate,survival,reactorQuote,reactorOutput} from './reactor.mjs'
+import {REACTOR,CABLE,separation,mixedWire,thickness,doseRate,survival,reactorQuote,reactorOutput} from './reactor.mjs'
 import {dock,armTime} from './realism.mjs'
 
 const fmt=(n,d=1)=>n.toLocaleString('en-US',{maximumFractionDigits:d})
@@ -15,7 +15,8 @@ const message=(err,D)=>({
  power:D('The control circuit needs power.','制御回路への給電が必要です。'),
  rover:D('Free collector 01 and empty its bin.','空荷で手動待機中の回収車01が必要です。'),
  site:D('Choose a clear site south of the bay (Y ≤ −5 m).','格納庫南側の空き地（Y ≤ −5 m）を選んでください。'),
- length:D('The 600 m cable cannot reach.','高圧線600 mでは届きません。'),
+ stock:D('Make a lunar Al line first.','月産アルミ線が必要です。'),
+ length:D('The reel cannot reach.','高圧線が届きません。'),
  grade:D('The footing gradient exceeds 20%.','脚まわりの勾配が20%を超えています。'),
  route:D('No path to the dock or selected site.','投入口または設置地点への経路がありません。'),
  soil:D('Sieve rejects are needed to build the shield.','遮蔽の盛り土にはふるいの残渣が必要です。')
@@ -42,7 +43,7 @@ function preview(w,p,{D,duration}){
  const f=w.fission,d=separation(p),soil=thickness(f?.shield||0)
  const haul=separation({x:p.x,y:p.y+1.5},dock)
  const length=f?.ready?f.length:haul+CABLE.slack
- const electrical=wire(length,p.volt),rate=doseRate(d,soil)
+ const electrical=mixedWire(length,p.volt),rate=doseRate(d,soil)
  const solar=reactorOutput(f,w.sun,w.temp,w)
  const lineTime=2*haul/(w.realism.drive?.18:1.5)
  const lower=9*lineTime+20*4*armTime(w)
@@ -57,7 +58,7 @@ function preview(w,p,{D,duration}){
   line(D('Core / rack retention over 30 days','30日間のコア・ラック性能維持率'),fmt(100*survival(rate*720),3)+' %')+
   line(D('Fill thickness','盛り土の厚さ'),fmt(soil*1000)+' mm · '+fmt(f?.shield||0)+' kg')+
   (next?line(D('With another ','追加施工 ')+fmt(next)+' kg',dose(doseRate(d,thickness(f.shield+next)))):'')+
-  line(f?.ready?D('Laid length','敷設済み'):D('Cable estimate · direct','直線距離での概算'),fmt(length)+' / 600 m')+
+  line(f?.ready?D('Laid length','敷設済み'):D('Cable estimate · direct','直線距離での概算'),fmt(length)+' / '+(CABLE.length+(p.extension||0))+' m')+
   line(D('DC loss · two conductors','直流送電の往復損失'),fmt(electrical.loss*1000)+' W · '+fmt(electrical.ohms,3)+' Ω')+
   (solar?line(D('Cooling / waste heat','放熱能力 / 排熱'),fmt(solar.cooling)+' / '+fmt(3*solar.kw)+' kW'):'')+
   (f?.ready?line(D('Core / rack / camera dose','コア・ラック・カメラ積算線量'),[w.coreDose,w.rackDose,w.opticsDose].map(a=>fmt(a||0,4)).join(' / ')+' Gy'):
@@ -71,7 +72,8 @@ export function reactorPanel(w,ui){
  const field=(k,v)=>`<label>${k.toUpperCase()} (m) <input name="${k}" type="number" value="${v}" style="width:6em" step="0.5" required></label>`
  const form=f?line('X '+f.x+' m　 Y '+f.y+' m　 '+f.volt+' V',button('watchReactor',D('View site','現地を見る'))):
   '<form id="fissionForm" class="spread wrap">'+field('x',REACTOR.x)+field('y',REACTOR.y)+
-  '<label>DC <select name="volt">'+[500,1000,2000].map(v=>`<option ${v===CABLE.volt?'selected':''} value="${v}">${v} V</option>`).join('')+'</select></label></form>'
+  '<label>DC <select name="volt">'+[500,1000,2000].map(v=>`<option ${v===CABLE.volt?'selected':''} value="${v}">${v} V</option>`).join('')+'</select></label>'+
+  (w.metal.stock.cable?'<label><input type="checkbox" name="extension"> '+D('Add 100 m lunar Al','月産アルミ線 100 m を延長')+'</label>':'')+'</form>'
  const stage=j?({
   dock:D('To dock / recharge','帰投・充電'),load:D('Loading','積み込み'),place:D('Moving / placing','運搬・据付'),
   wings:D('Deploying radiator','放熱板を展開中'),lay:D('Unreeling cable','高圧線を敷設中'),wind:D('Recovering cable','高圧線を回収中'),
@@ -80,7 +82,8 @@ export function reactorPanel(w,ui){
  const main=!f?task('deploy',D('Send collector 01','回収車01で設置開始'),'hot'):
   f.ready?task(f.running?'stop':'start',f.running?D('Shut down','炉を停止'):D('Start reactor','炉を起動'),'hot')+
    (!j&&f.shield<800?task('shield',D('Add soil','遮蔽の盛り土')):''):
-  !j?task('reel',D('Lay cable','高圧線を敷設')):j.phase==='lay'&&w.rovers[0].stalled?task('recall',D('Reel in','高圧線を回収')):''
+  !j?task('reel',D('Lay cable','高圧線を敷設'))+
+   (!f.extension&&w.metal.stock.cable?task('extend',D('Lay with 100 m lunar Al','月産線100 mを追加して再敷設')):''):j.phase==='lay'&&w.rovers[0].stalled?task('recall',D('Reel in','高圧線を回収')):''
  return '<h3>'+D('Full-power forecast','定格運転時の予測')+'</h3>'+form+
   '<div class="spread wrap powerTabs"><b>'+stage+' · '+(f?.running?D('Generating','発電中'):D('Offline','停止中'))+'</b>'+
   main+(w.rovers[0]?.stalled?button('retry',D('Retry','再始動')):'')+'</div>'+
@@ -91,7 +94,7 @@ export function reactorPanel(w,ui){
   D('Collector 01 carries eight 180 kg modules, opens both wings, then lays the imported 60 kg reel (two 3.57 mm conductors). Start manually. Detours, wheel slip and charging add time. Fill uses up to 200 kg of sieve rejects per trip.',
     '回収車01が180 kgを8回運び、放熱板を2枚展開。地球製の60 kgリール（導体径3.57 mm・2本）を敷設後、手動で起動します。迂回・滑り・充電で時間は延びます。遮蔽は1回につきふるいの残渣を最大200 kg使用。')+'</small>'
 }
-const values=form=>({x:form.elements.x.valueAsNumber,y:form.elements.y.valueAsNumber,volt:+form.elements.volt.value})
+const values=form=>({x:form.elements.x.valueAsNumber,y:form.elements.y.valueAsNumber,volt:+form.elements.volt.value,extension:form.elements.extension?.checked?100:0})
 export function bindReactor(w,ui){
  const form=document.getElementById('fissionForm')
  if(!form)return

@@ -1,4 +1,4 @@
-import {SERVICE as S,serviceQuote,reusePlan,padSlope} from './services.mjs'
+import {SERVICE as S,lineLoss,serviceQuote,reusePlan,padSlope} from './services.mjs'
 import {rates} from './power.mjs'
 
 const messages={
@@ -17,6 +17,8 @@ const messages={
  pod:['Need an empty small supply lander within reach','ケーブルの届く空の小型補給機が必要'],
  methane:['Import one methane canister','メタン缶を 1 本輸入'],
  lox:['Insufficient liquid oxygen','液体酸素が不足'],
+ steel:['Need 6 kg of sheet','鋼板が 6 kg 必要'],
+ localLine:['Make a bare line set','裸線と碍子を製造してください'],
  notReady:['Not ready','準備未完了']
 }
 export const serviceError=(key,D)=>D(...(messages[key]||['Unavailable','利用不可']))
@@ -40,7 +42,7 @@ export function servicePanel(w,{D,button,credits,remaining}){
    D('Repave at grades up to 20%.','勾配 20% 以下なら再舗装できます。'))+'</p>'
  if(j){
   const work={lay:D('Laying tiles','舗装'),freightLay:D('Paving cargo pad','補給場の舗装'),berm:D('Building berm','土手工事'),
-   connect:D('Plugging in','接続'),disconnect:D('Removing the line','ケーブル回収'),reuse:D('Fitting the hose','ホース接続')}
+   steel:D('Delivering steel','鋼材を運搬'),connect:D('Plugging in','接続'),disconnect:D('Removing the line','ケーブル回収'),reuse:D('Fitting the hose','ホース接続')}
   html+='<p class="aqua">'+(j.phase==='print'?D('Sintering tiles','舗装材を焼結中')+'　'+(bus.print?
    remaining(j.joules/(bus.print*1000)):D('No power','電力なし')):
    D('Collector 01 · ','回収車 01・')+work[j.kind]+(j.kind==='lay'?'　'+p.tiles+' / 9':'')+
@@ -66,18 +68,20 @@ export function servicePanel(w,{D,button,credits,remaining}){
   const left=g.arrived+S.duration-w.t
   html+='<p><em>'+(left>0?D('Service left ','提供期間の残り ')+remaining(left):D('Lease ended · departure requires 50 kg of O₂','滞在契約終了・出発には酸素 50 kg が必要'))+'</em>　'+
    (g.connected?D('Cable connected','給電ケーブル接続済み'):D('Disconnected','未接続'))+'<br>'+
-   D('Power ','給電 ')+kw('guestPower').toFixed(2)+' kW　'+D('Link ','回線 ')+bus.guestMbps+' Mbps　'+
+   (p.localLine?D('Al loss ','月産線損失 ')+(1000*lineLoss(p)).toFixed(3)+' W　':'')+D('Power ','給電 ')+kw('guestPower').toFixed(2)+' kW　'+D('Link ','回線 ')+bus.guestMbps+' Mbps　'+
    D('Heat ','保温 ')+kw('guestHeat').toFixed(2)+' kW</p>'
   if(!j&&!p.pumping&&p.receiver!=='own'){
    html+=group((g.connected?action('disconnect',D('Unplug · Collector 01','回収車 01 で切断')):
-    action('connect',D('Connect · Collector 01','回収車 01 で接続'),'hot'))+
+    action('connect',D('Connect · Collector 01','回収車 01 で接続'),'hot')+
+    action('localLine',D('Connect · lunar Al + Earth hose','月産アルミ線と輸入ホースで接続')))+
+    action('steel',D('Deliver 6 kg sheet · ','鋼板 6 kg を搬入・')+price('steel')+' Cr/kg')+
     (g.oxygen<S.sale?action('sell',p.damage?D('Donate emergency O₂','退避用酸素を無償補給'):D('Sell O₂ · ','酸素を補給・')+price('perKg')+' Cr/kg',g.connected?'hot':''):
      action('depart',D('Clear for launch','出発を許可'))))
   }
  }
  html+='<p><b>'+D('Total paid ','受取累計 ')+credits(p.earned)+'</b><br><small>'+
    p.visits+D(' visits · ',' 回着陸・')+p.kwh.toFixed(2)+' kWh・'+p.gb.toFixed(2)+' GB・'+
-   p.days.toFixed(2)+D(' paid days · ',' 日分・')+p.sold.toFixed(2)+' kg O₂<br>'+
+   p.days.toFixed(2)+D(' paid days · ',' 日分・')+p.sold.toFixed(2)+' kg O₂ · '+(p.steel||0)+' kg '+D('sheet','鋼板')+'<br>'+
    D('Reduced service ','減額対象 ')+(p.shortfall/3600).toFixed(2)+' h</small></p>'
  const trip=reusePlan(100,w.economy)
  html+='<hr><b>'+D('03　Propellant','03　推進剤の補給')+'</b><p>'+

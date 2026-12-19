@@ -214,5 +214,7 @@ export function surfaces(glow,layer){
   for(const update of rigs)update()
   return true
  }
- return {enable,metal,bind,assembly,detail,build}
+ // The wire printer and the sintering bed can run concurrently.
+ const wirePrint=plane=>paintMaterial(glow,enable,[],'metal',[plane],finish)
+ return {enable,metal,bind,assembly,detail,build,wirePrint}
 }

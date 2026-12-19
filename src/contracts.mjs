@@ -1,3 +1,4 @@
+import {metalMass} from './metallurgy.mjs'
 import {PLANT,MANIFEST,specs,frameMass} from './power.mjs'
 
 // Stock transferred from the Earth-made workshop set. Reels have their own inventory.
@@ -12,15 +13,20 @@ export function origin(w){
  let local=w.port?.paved?w.port.localKg||0:0
  for(const pad of w.aprons||[])if(pad.paved&&!pad.damage)local+=pad.localKg
  local+=w.fission?.shield||0
+ const parts=record=>Object.keys(record||{}).reduce((n,k)=>n+(record[k]?metalMass[k]:0),0)
+ local+=parts(w.metal?.installed)
+ for(const [id,p] of Object.entries(w.metal?.builderParts||{}))if(!w.lost.includes(Number(id.slice(7))))local+=parts(p)
+ if(w.port?.localLine&&w.port.guest?.connected)local+=metalMass.cable
+ if(w.fission?.ready&&w.fission.extension)local+=Math.max(0,w.fission.length-600)*metalMass.cable/100
  local+=(w.health?.core?.shield||0)+(w.health?.rack?.shield||0)
  for(const c of w.cells){
-  local+=(c.cost||0)-(c.packedFeed||0)
+  local+=(c.cost||0)-(c.packedFeed||0)+(c.localTie?metalMass.tie:0)+(c.metal?metalMass[c.metal]:0)
   if(c.k)local+=specs[c.k].print-(c.devicePacked||0)
  }
  local+=w.health?.furnace?.localPart||0
  for(const [i,r] of w.rovers.entries()){
   const h=w.health?.['rover'+i]
-  if(!h?.stripped)local+=(r.local||0)+(h?.localPart||0)
+  if(!h?.stripped)local+=(r.local||0)+(h?.localPart||0)+parts(r.metal)
  }
  const earth=w.accounts.imported
  return {local,earth,adjusted:w.accounts.adjusted,share:local/(earth+local)}
@@ -41,7 +47,12 @@ export const contracts=[
  {id:'survey',label:['Record an impact spectrum','分光カメラで衝突噴煙を観測する'],
   done:w=>w.impacts.some(h=>h.observation?.layers?.length)},
  {id:'parcel',label:['Mount the client’s passive dosimeter','商用貨物の受動線量計を据え付ける'],
-  done:w=>w.equipment.parcel}
+  done:w=>w.equipment.parcel},
+ {id:'foundry',label:['Land a molten regolith cell','溶融レゴリス電解炉を月面に届ける'],done:w=>w.equipment.mre||w.landers.some(l=>l.items.mre)},
+ {id:'iron',label:['Recover 1 kg of Fe in alloy','合金中の鉄を 1 kg 回収する'],done:w=>w.metal.ironMade>=1-1e-9},
+ {id:'lunarTie',label:['Finish a lunar tie rod pair','最初の月産タイロッドを仕上げる'],done:w=>w.metal.tiesMade>0},
+ {id:'rolling',label:['Drive a collector on lunar wheels','月産車輪で回収車を走らせる'],done:w=>w.metal.rolled},
+ {id:'transmit',label:['Supply power through lunar aluminium','月産アルミ線で送電する'],done:w=>w.metal.transmitted}
 ]
 export const contractIncome=w=>Object.values(w.accounts.paid).reduce((n,p)=>n+p.cr,0)
 

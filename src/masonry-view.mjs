@@ -11,12 +11,14 @@ import {archRise,tieDepth} from './structure.mjs'
 const both=[-1,1],pi=Math.PI,turn=[0,pi,pi/2,-pi/2,0,0]
 const clay='b4a79a',pale='d0c1aa',fired='958676',base='766960',key='f3913c'
 const steel='a3acb8',brass='edb84d',tool='de511b',black='242d38'
+const ceramic=[clay,base,pale,fired],ferrous=['989491','586574','c3c5c1','bdc4c8']
 const atFace=(dir,draw)=>group([0,0,0],turn[dir],draw)
-export const memberKey=d=>['stone',d.shape,d.h,d.axis,d.faces,d.overlaps,+!!d.tie,+!!d.cracked].join(':')
+export const memberKey=d=>[d.metal||'stone',d.shape,d.h,d.axis,d.faces,d.overlaps,+!!d.tie,+!!d.cracked,+!!d.localTie].join(':')
 
 // Twin crossing treads have no screws, powered contacts or motors moulded
 // into the ceramic. Leave a clear middle for the lifting spreader.
-function rim(h,slab){
+function rim(h,slab,metal){
+ const [clay,base,pale,fired]=metal?ferrous:ceramic
  for(const dir of [0,1,2,3])atFace(dir,()=>{
   B(.410,0,-.031,.055,.837,.062,clay,.005)
   B(.413,0,.002,.044,.98,.008,base)
@@ -44,6 +46,7 @@ function rim(h,slab){
 // A sliding dovetail in an open-ended vertical chase. The receiving lips
 // continue below both tenons so unlike heights use the actual overlap.
 function sides(d,drive){
+ const [clay,base,pale,fired]=d.metal?ferrous:ceramic
  for(let dir=0;dir<4;dir++)atFace(dir,()=>{
   const n=d.faces?.indexOf(dir)??-1,[drop,depth]=d.overlaps?.[n]||[0,d.h]
   for(const sign of both)group([0,sign*.306,0],0,()=>{
@@ -113,7 +116,42 @@ function voussoirs(h){
  }
 }
 
+// Sheet webs register the hollow section to the same shoes and running
+// heads as the ceramic members. Seats pick up the two rail reactions.
+function steelCore({h,metal}){
+ const alloy='989491',polished='c3c5c1'
+ for(const i of both)for(const j of both){
+  B(.412*i,.412*j,-h/2,.027,.027,h-.064,alloy,.003)
+ }
+ if(metal==='column'){
+  B(0,0,-h/2,.1,.1,h-.081,alloy,.006,.002)
+  for(const z of [-h+.055,-.077]){
+   B(0,0,z,.165,.165,.032,polished,.015,.006)
+   for(const i of both)for(const j of both){
+    R([.060*i,.060*j,z],[.413*i,.413*j,z],.014,alloy,8)
+    R([.041*i,.041*j,z+(z< -h/2?.13:-.13)],[.296*i,.296*j,z],.007,polished,8)
+    C(.057*i,.057*j,z+.019,.008,.006,base,6)
+   }
+  }
+ }else{
+  B(0,0,-.075,.975,.1,.1,alloy,.003,.002)
+  for(const x of [-.4,0,.4]){
+   B(x,0,-.075,.039,.119,.12,polished,.004,.002)
+   B(x,0,-.07,.034,.824,.028,alloy,.002)
+   for(const s of both){
+    B(x,.404*s,-.07,.091,.054,.051,polished,.005,.002)
+    C(x,.404*s,-.042,.009,.012,base,6)
+   }
+  }
+  for(const i of both)for(const j of both){
+   R([0,0,-.115],[.411*i,.411*j,-h+.046],.008,polished,8)
+   R([0,.409*j,-.06],[.411*i,.411*j,-h+.046],.005,alloy,8)
+  }
+ }
+}
+
 function core(d){
+ if(d.metal)return steelCore(d)
  const {h,shape}=d
  if(shape==='column'){
   for(const z of [-h+.050,-.071])for(const dir of [0,2])atFace(dir,()=>{
@@ -171,16 +209,18 @@ function slot(d,index,draw){
  atFace(dir,()=>draw(x,y,z))
 }
 function keys(d,drive){
+ const tint=d.metal?'c3c5c1':key
  for(let n=0;n<2*(d.faces?.length||0);n++)slot(d,n,(x,y,z)=>{
   const top=z-.018+JOINT.key*(1-keyStroke(n,d.faces.length,drive))
   const row=(w,h)=>[[-w,-.020],[w,-.020],[w,.020],[-w,.020]].map(([a,b])=>[x+a,y+b,h])
-  loft([row(.006,top-.080),row(.0125,top-.014)],key)
-  B(x,y,top-.007,.036,.048,.014,key,.004,.002)
+  loft([row(.006,top-.080),row(.0125,top-.014)],tint)
+  B(x,y,top-.007,.036,.048,.014,tint,.004,.002)
  })
 }
 
-// Only the imported ties have threaded ends, washers and hex nuts.
+// Cut lunar threads take the same socket as an imported anchor.
 export function stays(d,tighten){
+ const brass=d.localTie?'c3c5c1':'edb84d'
  const dir=d.faces?.[0]??1
  for(const s of both)atFace(dir,()=>{
   const engaged=clamp(2*tighten-Number(s>0)),delta=.004*(1-engaged)
@@ -207,7 +247,7 @@ export function stays(d,tighten){
 }
 
 export function member(d,{drive=1,tighten=1,print=false}={}){
- rim(d.h,d.shape==='slab')
+ rim(d.h,d.shape==='slab',d.metal)
  const dir=d.faces?.[0],angle=d.shape==='buttress'||d.shape==='corbel'?
   turn[dir??1]+pi:d.axis==='y'?pi/2:0
  group([0,0,0],angle,()=>core(d))

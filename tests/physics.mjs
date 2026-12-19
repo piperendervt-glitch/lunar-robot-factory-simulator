@@ -5,6 +5,8 @@ import './radio-physics.mjs'
 import './terrain19-physics.mjs'
 import './mobility19-physics.mjs'
 import './plant19-physics.mjs'
+import './metal-physics.mjs'
+import './metal-view-physics.mjs'
 import './actuation-physics.mjs'
 import './predict-physics.mjs'
 import './remote-view-physics.mjs'
@@ -99,13 +101,23 @@ import {DataUtils} from 'three'
 {
  const basin=basinShadows(),sh={fragmentShader:'#include <shadowmap_pars_fragment>',uniforms:{}}
  basin.bind(sh)
- basin.update({terrain:{rev:0},sun:{x:1,y:0,z:0}},{x:28,y:-42},true)
+ const world={terrain:{rev:0,dz:{}},sun:{x:1,y:0,z:0}}
+ basin.update(world,{x:28,y:-42},true)
  // On the terrace, z = −.65 + 1.8 × (.09 exp(−28(q−1)²) − 1 + smooth(q)).
  // Radii 0, 9 and 18 m span 0, 18 and 36 half-metre texels.
  // smooth = 0, .5, 1. The rim adds ~0, .000148 and .162 m.
  const h=sh.uniforms.uBasin.value.image.data
  for(const [i,z] of [[0,-2.45],[18,-1.549852],[36,-.488]])
   close(DataUtils.fromHalfFloat(h[100*201+100+i]),z,.002,'basin half-float height at '+i/2+' m')
+ // Edits at 0 m, 9 m south and 18 m west are on the same three radii.
+ // -0.1 m, +0.3 m and -0.2 m change exactly these half-metre samples.
+ world.terrain.dz[280-420*STRIDE]=-.1
+ world.terrain.dz[280-510*STRIDE]=.3
+ world.terrain.dz[100-420*STRIDE]=-.2
+ world.terrain.rev++
+ basin.update(world,{x:28,y:-42},true)
+ for(const [i,j,z] of [[100,100,-2.55],[100,82,-1.249852],[64,100,-.688]])
+  close(DataUtils.fromHalfFloat(h[j*201+i]),z,.002,'incremental basin height at '+i+','+j)
 }
 // The eight rim samples share the same prescribed beam. At z=.025,
 // .04 × .12 × .025 = .00012, falling linearly to zero over 18 m.
@@ -1228,6 +1240,45 @@ close(plumeSeconds(9)-plumeSeconds(3),.85,1e-12,'terminal plume exposure')
   const reel=list.find(s=>s.type==='cable'&&s.id==='fission')
   close(reel.x,east,1e-12,'reported HV reel easting')
   close(reel.y,north,1e-12,'reported HV reel northing')
+ }
+}
+// 21. Three hand calculations per relation. 10 mm² Al pair over 600 m
+// gives 3.384 Ω, then +0.01128 Ω and 0.037 kg for each metre of bare pair.
+// At 10 kW / 2 kV the current is 5 A. A visitor draws 0.5 A over 3 m of slack + route.
+{
+ const {mixedWire}=await import('../src/reactor.mjs')
+ const {lineLoss}=await import('../src/services.mjs')
+ for(const [length,R,kg,loss] of [[600,3.384,60,.0846],[650,3.948,61.85,.0987],[700,4.512,63.7,.1128]]){
+  const line=mixedWire(length,2000)
+  close(line.ohms,R,1e-10,'series Al R '+length)
+  close(line.kg,kg,1e-10,'payout mass '+length)
+  close(line.loss,loss,1e-10,'I²R at 5 A '+length)
+ }
+ for(const [length,kW] of [[0,.00000846],[7,.0000282],[17,.0000564]])
+  close(lineLoss({localLine:true,line:[{length}]}),kW,1e-12,'bare line loss at 0.5 A '+length)
+ // 0.9 σ (330⁴ − 0.5 ε T⁴) − 0.1 S vis, one square metre, W → kW.
+ const {panelExtension}=await import('../src/power.mjs')
+ for(const [vis,T,kW] of [[0,0,.60521540440086],[1,200,.43033004624086],[.5,300,.34081452871586]])
+  close(panelExtension({vis},T),kW,1e-10,'radiator extension '+T)
+}
+{
+ const {section,thermalStress,sectionStress,jointStress,LUNAR_IRON:iron}=await import('../src/structure.mjs')
+ const s=section({metal:'beam',h:1})
+ // 1250 mm² × 120 MPa = 150 kN. 37500 mm³ × 120 MPa = 4500 N m.
+ // E α = 1.92 MPa/K, axial restraint 3%, skin gradient 6%.
+ // Two 10 mm rods give 6000π N, preload cancels key shear capacity.
+ // With 2250 N seat compression, the applied couples below open by 3/6/9 kN.
+ for(const [N,M,dT,MPa,torque,pull,ratio] of [
+  [-75000,2250,10,.576,5250,.159154943091895,.5],
+  [-150000,4500,20,1.152,8250,.318309886183791,1],
+  [-225000,6750,30,1.728,11250,.477464829275686,1.5]
+ ]){
+  close(sectionStress(s,N,0,0,0,0,1,iron).ratio,ratio,1e-12,'lunar iron tension '+N)
+  close(sectionStress(s,0,M,0,0,0,1,iron).ratio,ratio,1e-12,'lunar iron bending '+M)
+  const t=thermalStress(300,300-dT,300-2*dT,iron)
+  close(t.thermal/1e6,MPa,1e-10,'iron contraction '+dT)
+  close(t.shock/1e6,2*MPa,1e-10,'iron gradient '+dT)
+  close(jointStress(0,torque,0,1,false,true,1,0,iron.tension).pull,pull,1e-12,'local tie opening '+torque)
  }
 }
 console.log(n+' physics checks complete')

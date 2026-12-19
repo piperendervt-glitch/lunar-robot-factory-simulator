@@ -15,7 +15,7 @@ export function balanceRow(w,stage){
   compute:w.computeKwh.toFixed(2),share:(origin(w).share*100).toFixed(2)}
 }
 
-export function workflow(preset,cycle=false,campaign=null){
+export function workflow(preset,cycle=false,campaign=null,radioCommand=null){
  const w=init({...presets.standard,realism:{preset}}),r=w.rovers[0]
  const results={preset},history=[balanceRow(w,'launch')]
  let intervals=0
@@ -24,8 +24,14 @@ export function workflow(preset,cycle=false,campaign=null){
   advanceTicks(w,30*max,undefined,()=>{intervals++;return test()})
   assert.ok(test(),preset+' timeout '+test+' '+JSON.stringify({t:w.t,rovers:w.rovers,events:w.events}))
  }
+ const issue=(key,fn,...args)=>{
+  if(radioCommand&&w.radio)return radioCommand(w,until,key,...args)
+  const result=fn(w,...args)
+  if(key==='target')assert.ok(result)
+  else assert.equal(result,'')
+ }
  function haul(){
-  assert.ok(target(w,0,'rock',w.sites.find(s=>s.m>=200).id))
+  issue('target',target,0,'rock',w.sites.find(s=>s.m>=200).id)
   until(()=>r.dig)
   const start=w.t,eta=estimates(w).active.find(a=>a.kind==='dig').seconds
   const count=intervals
@@ -36,14 +42,14 @@ export function workflow(preset,cycle=false,campaign=null){
    results.dig=w.t-start
    results.intervals=intervals-count
   }
-  assert.ok(target(w,0,'dock'))
+  issue('target',target,0,'dock')
   until(()=>!r.load)
   results.haul??=w.t
   until(()=>!w.raw)
   results.sieved??=w.t
  }
  function build(id,h=1,k=''){
-  assert.equal(request(w,id,0,h,k),'')
+  issue('request',request,id,0,h,k)
   const j=w.jobs[0]
   until(()=>j.fixed)
   results.firstFrame??=w.t
@@ -51,9 +57,9 @@ export function workflow(preset,cycle=false,campaign=null){
   return j.dest.id
  }
  if(w.realism.remote){
-  assert.equal(reactor(w,'deploy'),'')
+  issue('reactor',reactor,'deploy')
   until(()=>w.fission.ready||r.stalled,150000)
-  assert.equal(reactor(w,'start'),'')
+  issue('reactor',reactor,'start')
   until(()=>!w.fission.work)
   results.deployed=w.t
   results.cable=w.fission.length

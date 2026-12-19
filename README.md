@@ -59,6 +59,15 @@ If you brought a packed reactor for remote deployment, open **More → Fission /
 7. Experiment with a roof. Build a 1.5 m column with +Z and extend 0.5 m frames over a machine. A warning lets you proceed at your own risk. A joint above 3.6 kN·m breaks. A wheel can stop at a rail step, loose equipment can slide and an overturned base stops working. Use **More** to recover fallen parts within a builder’s reach.
 8. In **Drive → Grade**, set a rectangle and a target elevation in the southern work area. The collector pushes soil north. A loaded bin can help on a hard cut. Check the result before building. A single pass may leave a ridge ahead or low spots behind.
 
+### Make lunar metal parts
+
+After the first collector, you can spend the next medium flight on the molten regolith cell, extruder and machine tool. Keep the intake clear while the collector delivers the crates. Open **Production → Metals** and follow the demonstration contracts under **Goals & unlocks**.
+
+1. Smelt 60 kg of sieve rejects. The oxygen plant draws from the same bin. Unstored oxygen vents. Keeping the bath hot draws power between batches.
+2. Sinter a mold from 2 kg of lunar feed. Cast 6.5 kg of Fe–Si into an ingot, extrude rod and machine a tie rod pair. A beam or post uses 11 kg of rod. Select the finished part under **Build → Structure**.
+3. Import the electron-beam printer. Extrude two ingots into wire. Printing a wheel set takes 10 kg of wire and slows as the platen heats up. Select a worker and a parked collector to install the finished wheels at the intake.
+4. Use high-voltage electrolysis for aluminium. Extrude 2.7 kg and use 1 kg of feed for insulators. Connect a visitor using the lunar conductors and imported plug and hose. You can also extend a remote reactor line by 100 m before laying it.
+
 ### Early power options
 
 Open **Power plan** with **I** or the lightning button. Compare generation, consumption and stored energy over this session with the separate forecast. Select **Roll-out PV** and press **Deploy** on starter cell #0. The builder extends one of three cassettes 3 m north. The anchor rail stays open. Generation begins at full extension.
@@ -103,7 +112,7 @@ To see the Magellanic Clouds, press **V** after landing, select **Cold trap**, t
 
 At 1× everything runs in real time. The elapsed clock and countdowns always show time at 1×. Estimates before a job assume rated power. Countdown estimates change with the available power and cooling. Moving machinery can limit fast-forward speed, and the display shows when this happens. If a collector gets stuck, open **More** to retry.
 
-Drive shows speed, wheel slip, sinkage and drive power. Switch shadows off for lower GPU cost. The current mission is saved in this browser when local storage is available. Save format 18 preserves control packets, observations, prediction errors, onboard stops, the mission, lights, selected rover camera, part condition, service orders, radio queue and event history. Older saves remain in their original storage and cannot be loaded by this version. Keep the same path and browser to resume on the Moon. Choose **Settings → Save & pause** before closing the tab. The simulation stops when the tab is hidden. There is no account, analytics, remote hardware connection or automatic upload.
+Drive shows speed, wheel slip, sinkage and drive power. Switch shadows off for lower GPU cost. The current mission is saved in this browser when local storage is available. Save format 19 adds lunar metals, thermal history, work in progress, fitted parts and cable extensions. It preserves control packets, observations, prediction errors, onboard stops, the mission, lights, selected rover camera, part condition, service orders, radio queue and event history. Older saves remain in their original storage and cannot be loaded by this version. Keep the same path and browser to resume on the Moon. Choose **Settings → Save & pause** before closing the tab. The simulation stops when the tab is hidden. There is no account, analytics, remote hardware connection or automatic upload.
 
 ### Development
 

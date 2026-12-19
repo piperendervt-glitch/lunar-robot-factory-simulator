@@ -1,12 +1,14 @@
 // Read only the displayed state. For Earth observers this is the last station
 // packet, including its own time, rather than the simulation under the clock.
+import {metalFlow,metalStage} from './metal-ui.mjs'
+import {metalName} from './metallurgy.mjs'
 import {E_SINTER,filmPower,panel,SOLAR,MIRROR,clamp} from './physics.mjs'
 import {PLANT,ROVER,kits,specs,rates,roverSlots} from './power.mjs'
 import {sieveWork,assemblyWork,docked,PACK} from './realism.mjs'
 import {available,efficiency} from './reliability.mjs'
 import {digSeconds} from './timing.mjs'
 import {survival} from './reactor.mjs'
-import {EXTRACT_KW,RACK_KW,TANK_O2,TANK_H2} from './industry.mjs'
+import {EXTRACT_KW,RACK_KW,oxygenCapacity,TANK_H2} from './industry.mjs'
 import {sunFactor,trackingLight,mirrorBeam} from './solar.mjs'
 import {itemName} from './manifest.mjs'
 import {DIRECT_MBPS} from './radio.mjs'
@@ -197,8 +199,18 @@ function report(w,{D,ja,name,stone},selected){
   deck('rack',kw(bus.rackDraw)+' · '+num(bus.link)+' Mbps',D('Billable ','販売 ')+kw(bus.compute),
    num(bus.income*3600,7)+' Cr/h',utilization(bus.compute,RACK_KW),reason,!!bus.compute,pending('rack'))
  }
+ const m=w.metal
+ for(const id of ['mre','extruder','ebm','lathe'])if(e[id]){
+  const j=m.job,stage=j?.stage
+  const active=stage&&id===({extrude:'extruder',print:'ebm',cut:'lathe'}[stage]||'mre')
+  const draw=active?bus.metal?.use||0:0,heater=id==='mre'?bus.metal?.body||0:0
+  const work=draw+heater,rate=stage==='print'&&id==='ebm'?flow(draw*2/3):kw(work)
+  deck(id,kw(work),active?metalName(j.id,ja)+' · '+pct(j.p):'—',rate,utilization(work,id==='mre'?8:id==='lathe'?1.5:3),
+   limit('metal')||(active?m.paused?D('Paused','中断中'):!work?power:metalStage(j,D):heater?D('Keep hot','保温中'):idle),
+   !!work,pending('metal')||queued('metal'))
+ }
  const productionCount=rows.length
- if(e.tank)deck('tank','O₂ / H₂',kg(w.oxygen)+' / '+kg(w.hydrogen)+D(' · capacity ',' ・ 容量 ')+TANK_O2+' / '+TANK_H2+' kg',
+ if(e.tank)deck('tank','O₂ / H₂',kg(w.oxygen)+' / '+kg(w.hydrogen)+D(' · capacity ',' ・ 容量 ')+oxygenCapacity(w)+' / '+TANK_H2+' kg',
   '—',null,D('Stored','貯蔵中'),true)
  if(e.reactor){
   const p=w.realism.remote?bus.fission?.net||0:PLANT.firm
@@ -317,7 +329,7 @@ export function production(w,ui){
  const extra=rows.slice(productionCount)
  return '<section class="production">'+
   '<div class="prod-tools"><small>'+reportNote(w,ui)+(sending?D(' · commands pending',' ・ 通信待ちの指示あり'):'')+'</small>'+
-  '<div>'+button('power',D('Power','電力'))+button('schedule',D('Shifts','時間割'))+
+  '<div>'+button('metals:0',D('Metals','金属加工'))+button('power',D('Power','電力'))+button('schedule',D('Shifts','時間割'))+
   (w.health?button('station:health',D('Service','保守')):'')+button('industry',D('O₂ & compute','酸素・計算'))+'</div></div>'+
   '<div class="prod-stages">'+stages.map(step).join('')+'</div>'+
   '<div class="prod-stock">'+stock(D('Feed','焼結材'),kg(w.feed))+stock(D('Earth feed','うち輸入'),kg(w.packedFeed))+
@@ -325,7 +337,7 @@ export function production(w,ui){
   stock(D('Cooling','放熱上限'),pct(bus.cool))+'</div>'+
   '<div class="prod-fork">'+D('Screened feed splits between the furnace and the assembly line. Builders carry fired parts to the grid.',
    'ふるいを通った焼結材は、焼結炉と組立ラインで共用します。焼き上がった部材は結合機が建設場所へ運びます。')+'</div>'+
-  table(rows.slice(0,productionCount))+
+  table(rows.slice(0,productionCount))+metalFlow(w,bus,ui)+
   (extra.length?'<details><summary>'+D('Generation, storage & instruments','発電・保管・観測')+' · '+extra.length+'</summary>'+
    table(extra)+'<small>'+D('Batteries share a single bank. Entries show total stored energy, capacity and net charge rate.',
    '蓄電池の数値は全台共通。系統全体の蓄電量、容量、充放電速度です。')+'</small></details>':'')+

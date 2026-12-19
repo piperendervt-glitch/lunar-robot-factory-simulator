@@ -39,6 +39,8 @@ export function inspect(ray,scene,limit=Infinity){
 }
 
 export const sockets={rack:-3.87,extractor:-4.66,tank:-5.45,methane:-6.19,parcel:-6.66}
+// Centre and width of the four slide-out process bays above the gas rack.
+export const metalSockets={mre:[-3.94,.94],extruder:[-4.80,.72],ebm:[-5.635,.89],lathe:[-6.414,.63]}
 
 // Plan symbols for the existing rail carriages, using reported work only.
 export function builderPoint(w,i){

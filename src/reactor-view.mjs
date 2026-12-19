@@ -4,6 +4,7 @@ import {wrap,pipe,strip} from './plant-detail.mjs'
 import {CABLE,REACTOR,thickness,reelRadius} from './reactor.mjs'
 import {clamp} from './physics.mjs'
 import {tag} from './selection.mjs'
+import {barePair} from './bare-wire-view.mjs'
 
 const al='bdc4c8',ti='989491',inox='c3c5c1',goldFoil='e8aa42',silver='d9d7cf'
 const whitePaint='f2f0e6',graphite='242d38',wire='292622',both=[-1,1]
@@ -138,7 +139,7 @@ function drum(){
 
 // The six central modules and the two folding wings arrive separately.
 // Levelling jacks reference their individual terrain contacts.
-export function reactorView({scene,add,make,group3,label}){
+export function reactorView({scene,add,make,group3,label,metal}){
  const plant=group3(scene),modules=Array.from({length:8},()=>group3(plant))
  tag(plant,'fission')
  const dark='344450',white='d9dfdf',gold='dc992c',black='172630'
@@ -273,14 +274,17 @@ export function reactorView({scene,add,make,group3,label}){
  tag(sheath,'cable','fission')
  tag(outlet,'cable','fission')
  const segment=new T.Object3D(),axis=new T.Vector3(0,1,0)
- let rev,prior,last=0,connected=false,tip
+ let rev,prior,count,last=0,connected=false,tip,bare
  function route(w,f,road){
   const a=f?.line
   sheath.visible=!!a?.length
+  const extension=!!(sheath.visible&&f.extension&&f.length>CABLE.length)
+  if(bare)bare.visible=extension
   if(!sheath.visible)return
   if(rev!==w.terrain.rev||a!==prior||a.length<last){
    rev=w.terrain.rev;prior=a;last=0
-  }else if(last===a.length&&connected===f.ready)return
+  }else if(count===a.length&&connected===f.ready)return
+  count=a.length
   const point=({x,y})=>new T.Vector3(x,y,road(x,y)+.022)
   let i=last?last+1:0
   function attach(from,to){
@@ -296,12 +300,20 @@ export function reactorView({scene,add,make,group3,label}){
    tip=point({x:-1.91,y:-2.61})
    attach(plug,tip)
   }
-  for(;last<a.length;last++){
+  for(;last<a.length&&a[last].length<=CABLE.length;last++){
    const b=point(a[last])
    attach(tip,b);tip=b
   }
   connected=f.ready
-  if(connected){
+  if(extension){
+   bare??=barePair(scene,'fission',metal)
+   bare.visible=true
+   const r=w.rovers[0],a0=a[last-1],a1=a[last]
+   const join=tip.clone().lerp(point(a1),(CABLE.length-a0.length)/(a1.length-a0.length))
+   attach(tip,join)
+   const end=connected?new T.Vector3(f.x,f.y+.64,plant.position.z+.22):new T.Vector3(r.x,r.y,road(r.x,r.y)+.68)
+   bare.route(a,last,join,end,road)
+  }else if(connected){
    const toe=point({x:f.x,y:f.y+.84})
    attach(tip,toe)
    attach(toe,new T.Vector3(f.x,f.y+.64,plant.position.z+.22))
@@ -315,7 +327,7 @@ export function reactorView({scene,add,make,group3,label}){
  return (w,land,road)=>{
   const f=w.fission
   plant.visible=!!(land&&f?.modules)
-  if(!plant.visible){sheath.visible=false;return}
+  if(!plant.visible){sheath.visible=false;if(bare)bare.visible=false;return}
   const z=Math.max(...legs.map(l=>road(f.x+l.x,f.y+l.y)))+.21
   plant.position.set(f.x,f.y,z)
   for(const {x,y,leg,pad} of legs){

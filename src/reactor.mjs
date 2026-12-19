@@ -16,6 +16,14 @@ export function wire(length,volt=CABLE.volt,mm=CABLE.diameter,kw=REACTOR.kw){
  const loss=ohms*amps**2/1000
  return {ohms,amps,loss,net:Math.max(0,kw-loss),kg:length*(2*section*2700+.046)}
 }
+// Series resistance of the imported 10 mm² pair and a bare 5 mm² extension.
+export function mixedWire(length,volt,kw=REACTOR.kw){
+ if(length<=CABLE.length)return wire(length,volt,CABLE.diameter,kw)
+ const extra=length-CABLE.length,first=wire(CABLE.length,volt,CABLE.diameter,kw)
+ const second=wire(extra,volt,CABLE.diameter/Math.SQRT2,kw)
+ const loss=first.loss+second.loss
+ return {amps:first.amps,loss,net:Math.max(0,kw-loss),ohms:first.ohms+second.ohms,kg:first.kg+extra*.037}
+}
 // The shield is a compacted annulus in the folded retaining skirt.
 export const thickness=kg=>Math.sqrt(REACTOR.base**2+kg/(Math.PI*REACTOR.height*SOIL.rho))-REACTOR.base
 export const doseRate=(metres,soil=0,kw=REACTOR.kw)=>10*(kw/REACTOR.kw)*2**(-soil/.125)/Math.max(1,metres)**2
@@ -34,7 +42,7 @@ export function reactorOutput(f,sun,temp,w){
   sun={y:sun.y,vis}
  }
  const cooling=radiatorKw(temp,sun),kw=Math.min(REACTOR.kw,cooling/3)
- return {...wire(f.length,f.volt,CABLE.diameter,kw),kw,cooling,rate:doseRate(separation(f),thickness(f.shield),kw)}
+ return {...mixedWire(f.length,f.volt,kw),kw,cooling,rate:doseRate(separation(f),thickness(f.shield),kw)}
 }
 // Silicon-equivalent absorbed dose (Gy/h). The reactor skirt shadows
 // the direct source only. It cannot cover the sky over the instruments.
@@ -48,6 +56,7 @@ export function reactorInterval(w,s){
   core:w.coreDose||0,rack:w.rackDose||0,optics:w.opticsDose||0}
 }
 export function reactorTick(w,s,dt){
+ if(w.fission?.extension&&w.fission.length>CABLE.length&&s.rates.fission?.net>0&&dt>0&&s.rates.draw*s.rates.grid>0)w.metal.transmitted=true
  if(!s.dose)return
  const {rate,coreRate,rackRate,core,rack,optics}=s.dose
  w.coreDose=core+coreRate*dt/3600
@@ -72,11 +81,15 @@ export function reactorQuote(w,kind,p=REACTOR){
  if(!r||w.aiAuto||r.service||r.serviced||r.load||r.hold||r.goal||r.installing||r.loading||r.ramp||r.unloading||
    r.recharging||r.dig||r.grade||Math.abs(r.v)>.04)return 'rover'
  if(kind==='shield')return !f?.ready||!room(f)?'state':w.tailings>0?'':'soil'
- if(kind==='reel')return f?.modules===REACTOR.modules&&!f.ready?'':'state'
+ if(kind==='reel'||kind==='extend'){
+  if(f?.modules!==REACTOR.modules||f.ready||kind==='extend'&&f.extension)return 'state'
+  return kind==='extend'&&!w.metal.stock.cable?'stock':''
+ }
  if(kind!=='deploy'||f)return 'state'
  if(!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.y> -5||
     ![500,1000,2000].includes(p.volt??CABLE.volt))return 'site'
- if(separation(socket(p),dock)+CABLE.slack>CABLE.length)return 'length'
+ if(p.extension&&!(p.extension===100&&w.metal.stock.cable>=1))return 'stock'
+ if(separation(socket(p),dock)+CABLE.slack>CABLE.length+(p.extension||0))return 'length'
  const z=ground(p.x,p.y,w)
  for(const dx of [-.5,.5])for(const dy of [-.5,.5]){
   if(Math.abs(ground(p.x+dx,p.y+dy,w)-z)>.2*Math.hypot(dx,dy))return 'grade'
@@ -112,6 +125,7 @@ export function startReactor(w,kind,p=REACTOR,send,event){
   if(!send(trial,probe,socket(f)))return 'route'
  }
  if(!send(w,r,dock))return 'route'
+ if(kind==='extend'||kind==='deploy'&&p.extension){f.extension=100;w.metal.stock.cable--}
  w.fission=f
  r.service='reactor'
  f.work={phase:'dock',soil:kind==='shield',progress:0}
@@ -119,20 +133,21 @@ export function startReactor(w,kind,p=REACTOR,send,event){
 }
 
 // Every actual detour costs cable. Length includes both service loops.
+const reelKg=f=>spool+(f.extension||0)*.037
 export function payCable(w,r){
  const f=w.fission,j=f.work
  if(j.phase==='wind'){
   while(f.line.length>1&&separation(f.line.at(-2),r)<separation(f.line.at(-1),r))f.line.pop()
   f.length=f.line.at(-1).length
-  r.load=spool-wire(f.length).kg
+  r.load=Math.max(0,reelKg(f)-mixedWire(f.length,f.volt).kg)
  }else if(j.phase==='lay'){
   const last=f.line.at(-1),d=separation(last,r)
   if(d<.2&&r.goal)return
   const length=f.length+Math.hypot(d,ground(last.x,last.y,w)-ground(r.x,r.y,w))
-  if(length>CABLE.length)return false
+  if(length>CABLE.length+(f.extension||0))return false
   f.length=length
   f.line.push({x:r.x,y:r.y,length})
-  r.load=spool-wire(length).kg
+  r.load=Math.max(0,reelKg(f)-mixedWire(length,f.volt).kg)
  }
 }
 
@@ -192,8 +207,8 @@ export function reactorArm(w,r,seconds,send,event){
    return go('grade',socket(f))
   }
   const reel=f.modules===REACTOR.modules
-  r.load=reel?spool:REACTOR.kg
-  f.moved+=r.load;w.fixedRev=-1
+  r.load=reel?reelKg(f):REACTOR.kg
+  f.moved+=reel?spool:r.load;w.fixedRev=-1
   if(reel){
    f.length=CABLE.slack
    f.line=[{x:r.x,y:r.y,length:f.length}]
@@ -207,7 +222,7 @@ export function reactorArm(w,r,seconds,send,event){
  }else if(j.phase==='wings'){
   if(++f.wings===2)go('dock',dock)
  }else if(j.phase==='plug'){
-  f.ready=true;r.load=0
+  f.ready=true;f.reserve=r.load;r.load=0
   go('return',dock)
  }else if(j.phase==='grade'){
   f.shield+=r.load;r.load=0

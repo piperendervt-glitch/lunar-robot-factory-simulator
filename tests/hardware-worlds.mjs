@@ -6,7 +6,7 @@ import {presets} from '../src/manifest.mjs'
 import {switchLamp} from '../src/lighting.mjs'
 import {fitProgress} from '../src/masonry.mjs'
 
-const dir='logs/visual19/'
+const dir=(process.env.HW_WORLDS||'logs/visual19')+'/'
 mkdirSync(dir,{recursive:true})
 function save(name,w){
  writeFileSync(dir+name+'.json',JSON.stringify(w))

@@ -7,6 +7,10 @@ export const REGOLITH={
  density:2200,compression:30e6,tension:2e6,bending:4e6,shear:3e6,
  modulus:15e9,alpha:8e-6,toughness:.8e6,weibull:8
 }
+export const LUNAR_IRON={
+ density:7800,compression:120e6,tension:120e6,bending:120e6,shear:70e6,
+ modulus:160e9,alpha:12e-6,toughness:15e6
+}
 // Median-normalised Weibull. A separate stream from dimensional scatter,
 // sampled by batch, never by clock tick or by opening the forecast.
 export const weibullFactor=u=>(-Math.log1p(-u)/Math.LN2)**(1/REGOLITH.weibull)
@@ -29,7 +33,8 @@ export function eccentricity(c){
 
 // Equivalent net material, excluding the running surface and sockets.
 // For separated chords Z is the area of one chord times their distance.
-export function section({shape='frame',h},upright=false){
+export function section({shape='frame',h,metal},upright=false){
+ if(metal)return {area:.00125,Z:.0000375}
  const vertical=shapes[shape].perM/REGOLITH.density
  const rectangle=(b,d)=>({area:b*d,Z:b*d*d/6})
  const pair=(area,gap)=>({area,Z:area*gap/2})
@@ -52,30 +57,30 @@ export function section({shape='frame',h},upright=false){
 // A cold, restrained member is in tension. Differential skin cooling
 // also bends the section, with the opposite sign for a hot upper face.
 export const skinTemperature=w=>w.sun?equilibrium((1-SOIL.albedo)*insolation(w.sun)+SOIL.deep):w.temp??0
-export function thermalStress(reference,core,skin=core){
- const k=REGOLITH.modulus*REGOLITH.alpha
+export function thermalStress(reference,core,skin=core,material=REGOLITH){
+ const k=material.modulus*material.alpha
  return {thermal:k*.03*(reference-core),shock:k*.06*(core-skin)}
 }
 
 // Positive axial load is compression. Positive moment stretches the top.
 // Pure axial tension and a flexural gradient have different rupture tests.
-export function sectionStress(s,force,moment,transverse,thermal=0,shock=0,factor=1){
+export function sectionStress(s,force,moment,transverse,thermal=0,shock=0,factor=1,material=REGOLITH){
  const axial=thermal-force/s.area,flex=moment/s.Z+shock,bending=Math.abs(flex)
  const tension=Math.max(0,axial+bending),compression=Math.max(0,bending-axial)
  const shear=1.5*Math.abs(transverse)/s.area
- const direct=Math.max(0,axial)/(REGOLITH.tension*factor)
- const bend=Math.min(tension,bending)/(REGOLITH.bending*factor)
- const crush=compression/(REGOLITH.compression*factor),cut=shear/(REGOLITH.shear*factor)
+ const direct=Math.max(0,axial)/(material.tension*factor)
+ const bend=Math.min(tension,bending)/(material.bending*factor)
+ const crush=compression/(material.compression*factor),cut=shear/(material.shear*factor)
  const ratio=Math.max(direct+bend,crush,cut)
  const mode=ratio===cut?'shear':ratio===crush?'compression':direct>bend?'tension':'bending'
  return {force,moment,thermal,shock,bending,tension,compression,shear,ratio,mode,
-  criticalFlaw:tension?(REGOLITH.toughness/tension)**2/Math.PI:null,
+  criticalFlaw:tension?(material.toughness/tension)**2/Math.PI:null,
   side:flex<0?'bottom':'top'}
 }
 
 // Two stepped bearing seats, a key across each tenon and grip friction.
 // Only one row resists opening. A slack key takes load on half its face.
-export function jointStress(normal,moment,transverse,lever,loose=false,tie=false,factor=1,e=0){
+export function jointStress(normal,moment,transverse,lever,loose=false,tie=false,factor=1,e=0,rodYield=TIE.yield){
  const preload=tie?TIE.preload:0
  const squeeze=normal+preload+(loose?0:JOINT.clamp)
  const couple=Math.abs(moment-preload*e)/lever
@@ -83,7 +88,7 @@ export function jointStress(normal,moment,transverse,lever,loose=false,tie=false
  const key=REGOLITH.shear*factor*keyArea
  const opening=Math.max(0,couple-squeeze/2)
  const bearing=Math.max(0,couple+squeeze/2)/(REGOLITH.compression*factor*bearingArea)
- const pull=opening/(key+(tie?TIE.area*TIE.yield-preload:0))
+ const pull=opening/(key+(tie?TIE.area*rodYield-preload:0))
  const resistance=2*key+JOINT.friction*Math.max(0,squeeze)
  const slip=Math.abs(transverse)/resistance
  return {bearing,pull,slip,resistance,opening,ratio:Math.max(bearing,pull,slip)}
@@ -192,10 +197,11 @@ export function memberLoads(w,body,items,springs,joined){
   const factor=c.factor??1
   const shape=c.shape||'frame'
   const tied=!!c.tie&&b?.id===c.anchor
-  const {thermal,shock}=thermalStress(c.reference??core,core,skin)
+  const material=c.metal?LUNAR_IRON:REGOLITH
+  const {thermal,shock}=thermalStress(c.reference??core,core,skin,material)
   const counter=tied&&!upright?TIE.preload*eccentricity(c):0
   const sec=rail?{area:.11*.062,Z:.11*.062**2/6}:section(c,upright)
-  const s=sectionStress(sec,normal+(tied?TIE.preload:0),moment-counter,shear,thermal,shock,factor)
+  const s=sectionStress(sec,normal+(tied?TIE.preload:0),moment-counter,shear,thermal,shock,factor,material)
   if(upright)s.side='edge'
   const joint=b?jointKey(c,b):null
   let bearing=0,slip=0,pull=0
@@ -203,7 +209,7 @@ export function memberLoads(w,body,items,springs,joined){
    const fitted=c.links?.includes(b.id)?c:b.links?.includes(c.id)?b:c
    const lever=upright?.89:.8*supportHeight(c,b)
    const j=jointStress(normal,moment,shear,lever,fitted.loose,fitted.tie&&fitted.anchor===(fitted===c?b:c).id,
-    Math.min(factor,b.factor??1),upright?0:eccentricity(fitted))
+    Math.min(factor,b.factor??1),upright?0:eccentricity(fitted),fitted.localTie?LUNAR_IRON.tension:TIE.yield)
    bearing=j.bearing;slip=j.slip;pull=j.pull
    if(j.ratio>s.ratio){s.ratio=j.ratio;s.mode=j.ratio===slip?'slip':'joint'}
   }
@@ -216,7 +222,7 @@ export function memberLoads(w,body,items,springs,joined){
    }
   }
   if(!worst.has(c)||s.ratio>worst.get(c).ratio){
-   worst.set(c,{id:c.id,shape,...s,counter,safety:s.open?0:s.ratio?1/s.ratio:null,joint,thrust,bearing,slip,pull})
+   worst.set(c,{id:c.id,shape,...(c.metal?{metal:c.metal}:{}),...s,counter,safety:s.open?0:s.ratio?1/s.ratio:null,joint,thrust,bearing,slip,pull})
   }
  }
  // Resolve an independently supported span, then apply the equal and

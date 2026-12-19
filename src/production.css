@@ -1,3 +1,13 @@
+#metalFlow{margin:.8rem 0 1.3rem;padding:.8rem 0;border-block:1px solid var(--l);scroll-margin-top:.4rem}
+#metalFlow>.prod-tools>b{font-size:.95rem}
+#metalFlow select{max-width:100%}
+.metal-route{padding:.6rem .85rem;line-height:1.75;background:#1b303b;border-left:3px solid var(--ice)}
+.metal-recipes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(13rem,100%),1fr));gap:.5rem}
+.metal-recipes article{background:#182735;border:1px solid var(--l);border-radius:.5rem;padding:.7rem;
+ display:flex;flex-direction:column;gap:.3rem;font-variant-numeric:tabular-nums}
+.metal-recipes article span{color:var(--ice);flex:1}
+#metalFlow .metal-recipes button{padding:.45rem}
+#metalFlow .metal-recipes button:disabled{opacity:1;color:var(--p);background:#101b27}
 /* A shared process readout for the factory, object inspector and power plan. */
 .production,.prod-detail,.prod-chart{
   container-type:inline-size;

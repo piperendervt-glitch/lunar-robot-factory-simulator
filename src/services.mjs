@@ -4,6 +4,8 @@ import {E_SINTER,G0,SUPPLY,clamp} from './physics.mjs'
 import {armTime,dock} from './realism.mjs'
 import {ground} from './terrain.mjs'
 import {launchCost} from './economy.mjs'
+import {wire,CABLE} from './reactor.mjs'
+import {metalMass} from './metallurgy.mjs'
 import {ROVER} from './power.mjs'
 import {location,apronAt,apronIndex,siteBlocked,bermBlocked,bermArm,embankment,BERM_LOADS} from './apron.mjs'
 
@@ -109,12 +111,16 @@ export function serviceQuote(w,kind){
   if(!g?.connected||g.oxygen>=SERVICE.sale)return 'notReady'
   return w.oxygen>0?'':'lox'
  }
- if(kind==='lay'){
+ if(kind==='steel'){
+  if(!landedGuest(w)||p.damage||p.receiver==='own'||g.steel)return 'notReady'
+  if(w.metal.stock.plate<6)return 'steel'
+ }else if(kind==='lay'){
   if(!p.ready)return 'notReady'
- }else if(kind==='connect'||kind==='reuse'){
+ }else if(kind==='connect'||kind==='localLine'||kind==='reuse'){
   if(p.receiver)return 'occupied'
   if(!w.equipment.cable)return 'cable'
-  if(kind==='connect'){
+  if(kind==='localLine'&&!(w.metal.stock.cable>=1))return 'localLine'
+  if(kind!=='reuse'){
    if(!landedGuest(w))return 'notReady'
   }else{
    if(p.own||!smallPod(w))return 'pod'
@@ -168,6 +174,8 @@ export function startService(w,kind,send,event){
   const target=kind==='disconnect'?atRamp(ship):dock
   const r=w.rovers[0]
   if(!send(w,r,target))return 'site'
+  if(kind==='localLine'){w.metal.stock.cable--;p.localLine=true;kind='connect'}
+  if(kind==='steel')w.metal.stock.plate-=6
   p.work={kind,phase:'travel',timer:0}
   if(kind==='reuse')p.own={x:ship.x,y:ship.y,tier:ship.tier,oxygen:0}
   r.service=kind
@@ -177,9 +185,11 @@ export function startService(w,kind,send,event){
 
 // Track the payout route at 20 cm intervals. The deployed umbilical ends
 // at the ramp socket and stays in place until the collector removes it.
+// The same collector carries the unused coil back when it reels the line in.
+const localReel=p=>metalMass.cable*(1-(3+(p.line.at(-1).length||0))/100)
 export function payOut(w,r){
  const p=w.port,a=p?.line
- if(!a||p.receiver||!r.service||!r.goal)return
+ if(!a||p.receiver||!r.service||!r.goal||r.service==='steel')return
  if(r.service==='disconnect'){
   // The spring reel takes up slack as the arm returns the plug.
   while(a.length>1&&near(a.at(-2),r)<near(a.at(-1),r))a.pop()
@@ -192,6 +202,7 @@ export function payOut(w,r){
   }
   a.push({x:r.x,y:r.y,length})
  }
+ if(p.localLine)r.load=localReel(p)
 }
 export function serviceArm(w,r,seconds,send,event){
  const p=w.port,j=p.work,kind=j.kind
@@ -209,6 +220,11 @@ export function serviceArm(w,r,seconds,send,event){
  if(j.phase==='return'){
   if(kind==='berm')return finish('graded')
   if(lay)return finish('paved')
+  if(kind==='steel'){
+   if(j.rejected){w.metal.stock.plate+=r.load;r.load=0}
+   return finish(j.rejected?'portDamage':'steelSold')
+  }
+  if(p.localLine){w.metal.stock.cable++;delete p.localLine;r.load=0}
   delete p.line
   return finish('unplugged')
  }
@@ -240,7 +256,11 @@ export function serviceArm(w,r,seconds,send,event){
    j.ground=w.terrain.impacts?.length||0
    go(tileCentre(apron,0))
   }else{
-   p.line=[{...dock}]
+   if(kind==='steel')r.load=6
+   else{
+    p.line=[{...dock}]
+    if(p.localLine)r.load=localReel(p)
+   }
    go(atRamp(ship))
   }
  }else if(lay){
@@ -250,7 +270,20 @@ export function serviceArm(w,r,seconds,send,event){
   apron.paved=true
   if((w.terrain.impacts?.length||0)===j.ground)apron.damage=false
   home()
+ }else if(kind==='steel'){
+  // Steel stays at the customer's surface station, outside the ascent mass.
+  if(p.damage)j.rejected=true
+  else{
+   const cr=r.load*w.economy.service.steel
+   p.steel=(p.steel||0)+r.load;ship.steel=r.load
+   p.earned+=cr;w.credits+=cr;r.load=0
+  }
+  home()
  }else if(kind==='disconnect'){
+  if(p.localLine){
+   r.load=p.lineReserve
+   delete p.lineReserve
+  }
   if(p.receiver==='guest')ship.connected=false
   p.receiver=null
   go(dock);j.phase='return'
@@ -259,16 +292,24 @@ export function serviceArm(w,r,seconds,send,event){
   if(kind==='reuse'){
    w.equipment.methane--;w.fixedRev=-1;p.empty++;ship.methane=0
    p.pumping=true
-  }else ship.connected=true
+  }else{
+   if(p.localLine)p.lineReserve=r.load
+   ship.connected=true;r.load=0
+  }
   finish('connected')
  }
 }
 
+// The Earth plug, DC converter, fibre, pump and cryogenic hose are retained.
+// The local conductor pair carries the 1 kW service branch at 2 kV.
+export function lineLoss(p){
+ return p.localLine?wire(3+(p.line?.at(-1)?.length||0),CABLE.volt,CABLE.diameter/Math.SQRT2,SERVICE.power).loss:0
+}
 export function serviceLoads(w,sun,load){
  const p=w.port,g=p?.guest
  if(g?.connected&&!p.damage){
   const active=w.t<g.arrived+SERVICE.duration
-  load('guestPower','guestPower',active?SERVICE.power:0)
+  load('guestPower','guestPower',active?SERVICE.power+lineLoss(p):0)
   load('guestHeat','guestHeat',active&&!sun.vis?SERVICE.heat:0)
  }
  if(p?.receiver)load('guestPump','guestPump',p.pumping&&w.oxygen>0?SERVICE.pump:0)
@@ -322,7 +363,9 @@ export function serviceTick(w,s,dt,end,event){
    event(w,'hosted')
   }
  }else if(g&&s.start/30<g.arrived+SERVICE.duration){
-  const q=serviceMeter(dt,power(r,'guestPower'),power(r,'guestHeat'),r.guestMbps||0,!s.day,fees)
+  const delivered=power(r,'guestPower')/(SERVICE.power+lineLoss(p))*SERVICE.power
+  if(delivered>0&&p.localLine)w.metal.transmitted=true
+  const q=serviceMeter(dt,delivered,power(r,'guestHeat'),r.guestMbps||0,!s.day,fees)
   for(const key of ['kwh','heat','gb','days'])p[key]=a[key]+q[key]
   p.shortfall=a.shortfall+(q.days?0:dt)
   pay(q.earned)

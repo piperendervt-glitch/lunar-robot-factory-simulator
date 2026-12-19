@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {SUN_RADIUS,SOIL,terrainLight} from './physics.mjs'
-import {ICE_BASIN} from './terrain.mjs'
+import {ICE_BASIN,terrainNodes} from './terrain.mjs'
 import {LEGS,FOOT,foundation,pose,ground} from './sim.mjs'
 
 const spread=Math.tan(SUN_RADIUS)
@@ -111,15 +111,32 @@ export function basinShadows(){
  const data=new Uint16Array(n*n)
  const texture=new T.DataTexture(data,n,n,T.RedFormat,T.HalfFloatType)
  texture.minFilter=texture.magFilter=T.LinearFilter
- let field,rev
+ let source,rev,impacts,edited=new Set()
  const beam=new T.Vector4()
  function update(w,goal,soft){
   beam.w=0
   if(Math.hypot(goal.x-x,goal.y-y)>48)return
-  if(field!==w.terrain||rev!==field.rev){
-   field=w.terrain;rev=field.rev
-   for(let j=0;j<n;j++)for(let i=0;i<n;i++)
-    data[i+n*j]=T.DataUtils.toHalfFloat(ground(x+(i-100)*.5,y+(j-100)*.5,w))
+  const t=w.terrain,id=t.pressure??t,count=t.impacts?.length||0
+  if(source!==id||rev!==t.rev){
+   // The bridge keeps pressure identity across terrain snapshots. A reload
+   // or new crater requires a full pass, a scoop only changes sparse dz.
+   // Every 0.5 m texel is exactly a 0.1 m grid node (no interpolation).
+   const full=source!==id||count!==impacts
+   const next=new Set()
+   for(const [a,b] of terrainNodes(w)){
+    const i=100+2*(a-x),j=100+2*(b-y)
+    if(Number.isInteger(i)&&Number.isInteger(j)&&i>=0&&i<n&&j>=0&&j<n)next.add(i+n*j)
+   }
+   const refresh=k=>{
+    const i=k%n,j=Math.floor(k/n)
+    data[k]=T.DataUtils.toHalfFloat(ground(x+(i-100)*.5,y+(j-100)*.5,w))
+   }
+   if(full)for(let k=0;k<data.length;k++)refresh(k)
+   else{
+    for(const k of next)refresh(k)
+    for(const k of edited)if(!next.has(k))refresh(k)
+   }
+   edited=next;source=id;rev=t.rev;impacts=count
    texture.needsUpdate=true
   }
   beam.set(w.sun.x,w.sun.y,w.sun.z,soft?spread:1e-5)

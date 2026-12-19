@@ -42,7 +42,7 @@ if(!isMainThread){
    })
    assert.equal(answer.used,used)
    assert.equal(answer.reason,reason)
-   assert.equal(JSON.stringify(screen),JSON.stringify(reference),'full v18 save after '+ticks+' requested ticks')
+   assert.equal(JSON.stringify(screen),JSON.stringify(reference),'full v19 save after '+ticks+' requested ticks')
    assert.ok(bridge.active)
    return answer
   }

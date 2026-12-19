@@ -1,7 +1,8 @@
 // Canvas-only instrument view. Symbols denote actual inventory and work.
 // The layer offsets in Build separate stacked floors, never ground targets.
 import {pose,cell,dock} from './sim.mjs'
-import {builderPoint,envelope,sockets,chartFocus} from './selection.mjs'
+import {builderPoint,envelope,sockets,metalSockets,chartFocus} from './selection.mjs'
+import {METAL} from './metallurgy.mjs'
 import {EARTH,MOON,clamp,SUPPLY} from './physics.mjs'
 import {ground} from './terrain.mjs'
 import {rates} from './power.mjs'
@@ -310,6 +311,14 @@ export function mapView(canvas){
    const p=deck.point(x,-1.43,1.295)
    box(p.x,p.y,key==='parcel'?.18:.58,.38,key==='rack'?ice:edge,white)
    rect('equipment',key,p,key==='parcel'?.18:.58,.38)
+  }
+  for(const [key,[x,width]] of Object.entries(metalSockets)){
+   if(!w.equipment[key])continue
+   const p=deck.point(x,-1.94,2.09)
+   box(p.x,p.y,width,.71,ink,key==='mre'?gold:edge)
+   if(key==='mre')circle(p.x-.174,p.y,.19,w.metal?.T===METAL.hot?gold:edge)
+   else box(p.x,p.y,width-.19,.48,key==='ebm'?ice:edge)
+   rect('equipment',key,p,width,.71)
   }
   for(const [key,id,x,y,z] of [['science','science',-1,-2.1,1.633],['mast','radio',-.43,-2.7,1.75],['cable','port',-1.83,-2.46,.8]]){
    if(!w.equipment[key])continue

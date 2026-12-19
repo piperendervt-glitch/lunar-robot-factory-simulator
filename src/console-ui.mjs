@@ -70,13 +70,20 @@ export function catalog(w,u,section,kit,catalogShapes,{D,button,ico}){
   if(w.realism.structure)cards=catalogShapes()
   else cards=link('shape:frame','Open frame','中空フレーム','Intro · adjustable height, joint limit','入門・高さ調整と継手定格')
  }
- if(section==='production')cards+=link('industry','Oxygen & compute','酸素・計算','Extractor, tank and rack','抽出装置・タンク・ラック')+earth()
+ if(section==='structure')cards+='<div class="grid kitCards">'+
+  link('member:beam','Lunar beam','月産梁','One 1 m member · 10 kg','1 m・10 kg　残り '+w.metal.stock.beam)+
+  link('member:column','Lunar post','月産柱','One 1 m member · 10 kg','1 m・10 kg　残り '+w.metal.stock.column)+
+  link('member:tie','Lunar tie rods','月産タイロッド','Reinforce a joint','継手を補強　残り '+w.metal.stock.tie)+
+  link('metals:2','Make structural parts','金属部材を製造','Cast → extrude → machine','鋳造 → 押出 → 切削')+'</div>'
+ if(section==='production')cards+=link('metals:0','Molten electrolysis','溶融電解炉','Rejects → oxygen, Fe–Si, Al, Ti','ふるい残渣 → 酸素・鉄・アルミ・チタン')+
+  link('metals:1','Casting & extrusion','鋳造・押出','Ingot → rod, wire or sheet','鋳塊 → 棒・線・板')+
+  link('metals:3','Metal 3D printer','金属3Dプリンタ','Electron beam → machining','ワイヤを積層して切削仕上げ')+link('industry','Oxygen & compute','酸素・計算','Extractor, tank and rack','抽出装置・タンク・ラック')+earth()
  if(section==='power')cards+=link('fission','Fission site','原子炉・線量','Power line and shielding','送電と遮蔽')+link('power','Grid','電力計画','Generation and storage','発電と蓄電')
  if(section==='logistics')cards+=link('port','Landing services','客機用着陸場','Paving and service cable','舗装・給電ケーブル')+
   link('polar','Cargo routes','運搬経路','Ice and waypoints','採氷と経由地')+earth()
  if(section==='communications')cards+=link('earth','Base radio','地球との窓口','Flights, contracts and relay','補給便・契約・中継')+
   link('station:radio','Relay mast','月面中継マスト','Requires radio outages','通信障害の設定で有効',!w.radio)+link('industry','Compute rack','計算機ラック','Data link capacity','帯域と売上')
- if(section==='maintenance')cards+=link('station:health','Maintenance','摩耗と保守','Requires equipment health','摩耗等の設定で有効',!w.health)+
+ if(section==='maintenance')cards+=link('metals:3','Fit lunar parts','月産品を組み込む','Choose worker and target','担当機と取付先を選ぶ')+link('station:health','Maintenance','摩耗と保守','Requires equipment health','摩耗等の設定で有効',!w.health)+
   link('ops','Recover debris','落下部材を回収','Use a builder in reach','アーム範囲内の結合機で回収')+earth()
  if(section==='observation')cards+=link('sky','Sky & lights','星空と照明','Cameras and exposure','観測視点と露出')+
   link('survey','Impact survey','衝突探査地図','After an impact','上段の衝突後に利用可',!w.impacts.length)+earth()
@@ -88,7 +95,8 @@ export function catalog(w,u,section,kit,catalogShapes,{D,button,ico}){
 export function goals(w,title,hint,{D,button,name,profile}){
  const done=Object.keys(w.accounts.paid).length
  const {share}=origin(w),has=k=>w.cells.some(c=>c.k===k),tools=['starter','builder','rails','furnace'].every(k=>w.equipment[k])
- const group=(ok,label,info,key)=>button(key,'<b>'+(ok?'✓ ':'○ ')+label+'</b><small>'+info+'</small>',ok?'met':'')
+ const group=(ok,label,info,key,id)=>button(key,'<b>'+(ok?'✓ ':'○ ')+label+'</b><small>'+info+'</small>'+
+  (id?'<strong>＋'+Number(w.economy.contracts[id].toFixed(2))+' Cr</strong>':''),ok?'met':'')
  return '<div class="spread wrap"><b>'+profile+' · '+done+' / '+contracts.length+'</b><em>'+D('Lunar share ','月産比率 ')+(share*100).toFixed(2)+'%</em></div>'+
   '<div class="flex wrap goalLinks">'+button('contracts',D('Contracts','達成契約'))+button('ledger',D('Accounts','収支'))+button('guide',D('Field guide','手引き'))+button('settings',D('Realism','現実度'))+'</div>'+
   '<div class="nextTask"><b>'+title+'</b><p>'+hint+'</p></div>'+
@@ -100,6 +108,13 @@ export function goals(w,title,hint,{D,button,name,profile}){
   group(w.free,D('Free construction','自由建設'),D('First collector built or incomplete starting line → flights, additional production, tracking PV, storage, sieve and local fission where supported.',
    '初号車完成または初便の工場一式不足 → 補給便・任意増車・追尾・蓄電・追加ふるい・入門のセル炉。'),'earth')+
   group(w.port.paved&&w.equipment.cable,D('Paving + cable','舗装 ＋ 給電ケーブル'),D('Receive and connect a guest','客機の受入・接続'),'port')+
+  '</div><h3 id="metalRoad">'+D('Metals · demonstration contracts','金属の自給と実証契約')+'</h3><div class="unlock metalRoad">'+
+  group(w.accounts.paid.foundry,D('Molten electrolysis','溶融レゴリス電解炉'),D('Deliver and fit the cell → 60 kg rejects per charge','補給・据付 → ふるい残渣 60 kg ずつを電解'),'metals:0','foundry')+
+  group(w.accounts.paid.iron,D('First kilogram of iron','最初の鉄 1 kg'),D('O₂ + Fe–Si → mold, ingot and rod','酸素と鉄・ケイ素合金 → 砂型、鋳塊、押出棒'),'metals:1','iron')+
+  group(w.accounts.paid.lunarTie,D('Lunar tie rods','月産タイロッド'),D('Machine rod → reinforce a joint','棒を切削 → 継手を補強、梁と柱も製造可'),'metals:2','lunarTie')+
+  group(w.accounts.paid.rolling,D('Drive on printed wheels','月産車輪で走行'),D('Wire → electron beam → machine, install, drive','ワイヤ → 電子ビーム造形 → 仕上げ・交換・走行'),'metals:3','rolling')+
+  group(w.accounts.paid.transmit,D('Transmit through lunar Al','月産アルミ線で送電'),D('High voltage → bare pair + insulators → guest or reactor','高電圧電解 → 裸線と碍子 → 客機給電・原子炉延長線'),'metals:1','transmit')+
+  '</div><h3>'+D('Other services','その他の事業')+'</h3><div class="unlock">'+
   group(w.equipment.extractor&&w.equipment.tank,D('Extractor + tank','抽出装置 ＋ タンク'),D('Tailings or ice → propellant','残渣または氷 → 推進剤'),'industry')+
   group(w.equipment.rack,D('Compute rack','計算機ラック'),D('Sell compute or control 01','計算販売・01 の自動回収'),'industry')+
   group(w.equipment.science,D('Spectral camera','分光カメラ'),D('Observe a targeted impact','上段の衝突を分光観測'),'sky')+'</div>'+

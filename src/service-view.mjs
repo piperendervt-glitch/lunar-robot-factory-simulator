@@ -4,6 +4,7 @@ import {rates} from './power.mjs'
 import {SERVICE} from './services.mjs'
 import {SOIL} from './physics.mjs'
 import {tag} from './selection.mjs'
+import {barePair} from './bare-wire-view.mjs'
 
 // The carrier lays a flexible mosaic directly on the height field.
 // Retain one geometry per apron, including the partial rows of a job.
@@ -56,7 +57,7 @@ function supplyAprons(scene){
 
 // The visitor's detector, its mast and antenna share the pallet between
 // the two pods. All coordinates here are local to the existing cargo deck.
-export function portView({scene,garage,add,make,group3,label,shipLevel}){
+export function portView({scene,garage,add,make,group3,label,shipLevel,metal}){
  const aprons=supplyAprons(scene)
  const visitor=group3(scene)
  make(visitor,()=>{
@@ -91,12 +92,13 @@ export function portView({scene,garage,add,make,group3,label,shipLevel}){
  const pilot=add(coupler,new T.Mesh(new T.SphereGeometry(.047,12,8),new T.MeshBasicMaterial()),0,0,.185)
  tag(visitor,'port')
  for(const part of [hose,reel,coupler])tag(part,'cable','port')
- let lastLine,lineCount,lineEnd,lineRevision
+ let lastLine,lineCount,lineEnd,lineRevision,bare
  function umbilical(w,land,road){
   aprons(w,land,road)
   const p=w.port,line=p.line,unit=p.receiver==='guest'?p.guest:p.receiver==='own'?p.own:null
   reel.visible=!!w.equipment.cable
   hose.visible=land&&!!line&&line.length>1
+  if(bare)bare.visible=!!(p.localLine&&hose.visible)
   coupler.visible=hose.visible&&!!unit
   if(!hose.visible)return
   if(unit){
@@ -116,6 +118,13 @@ export function portView({scene,garage,add,make,group3,label,shipLevel}){
    coupler.position.set(x,toe,h)
    points.push(new T.Vector3(x,toe,h+.075),new T.Vector3(x,toe-.17,h+.12),
     new T.Vector3(x,y+.75,shipLevel(unit,1,road)+.65))
+  }
+  if(p.localLine){
+   bare??=barePair(scene,'port',metal)
+   bare.visible=true
+   const r=w.rovers[0]
+   const terminal=unit?points.at(-3):new T.Vector3(r.x,r.y,road(r.x,r.y)+.68)
+   bare.route(line,0,source,terminal,road)
   }
   hose.geometry.dispose()
   hose.geometry=new T.TubeGeometry(new T.CatmullRomCurve3(points),points.length*2,.033,8,false)

@@ -24,7 +24,12 @@ const names={
  parcel:['Client dosimeter','請負品・線量計'],
  spares:['Replacement parts','交換部品一式'],
  tie:['Steel tie rods (pair)','鋼製タイロッド 2本組'],
- mast:['Local relay mast','月面中継マスト']
+ mast:['Local relay mast','月面中継マスト'],
+ mre:['Molten regolith cell & foundry','溶融レゴリス電解炉・鋳造機'],
+ extruder:['Extrusion & wire mill','押出・伸線機'],
+ ebm:['Wire electron-beam printer','電子ビーム金属3Dプリンタ'],
+ lathe:['Compact machine tool','小型切削加工機'],
+ anode:['Replacement inert anode','交換用不活性陽極']
 }
 export const itemName=(key,ja)=>names[key][ja?1:0]
 export const tierName=(key,ja)=>({

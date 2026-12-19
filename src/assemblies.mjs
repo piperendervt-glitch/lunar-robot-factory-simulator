@@ -89,7 +89,7 @@ export function pack(fn){
  return g
 }
 
-export const scoopAt=b=>H.arm([.29,-.13,.635],b,'de511b',.4,0)
+export const scoopAt=(b,yaw=0)=>H.arm([.29,-.13,.635],b,'de511b',.4,0,yaw)
 export const boomAt=(a,b,i)=>H.arm(a,b,i?'377c94':'de511b')
 export function model(name,material,i=0){
  const base=new T.Group()

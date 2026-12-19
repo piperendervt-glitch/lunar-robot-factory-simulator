@@ -8,13 +8,14 @@ import {videoAllocation} from './remote-clock.mjs'
 
 export const E_EXTRACT=6e6,E_ICE=25e6,E_MELT=5e6,TANK_O2=250,TANK_H2=5
 export const EXTRACT_KW=4,RACK_KW=4
+export const oxygenCapacity=w=>w.equipment.tank?TANK_O2+(w.metal?.installed.shell?50:0):0
 const RADIO_KW=.1,LOCAL_KW=1,DATA_PER_KW=2.5
 export const oxygenYield=(ore=REFERENCE_ORE)=>.10+.001*ore
 export const sellablePower=(kw,mbps)=>Math.min(kw,mbps/DATA_PER_KW)
 export const computeRevenue=(kwh,e)=>kwh*e.compute
 
 export function industryState(){
- return {rawOre:REFERENCE_ORE,tailings:0,tailingsOre:REFERENCE_ORE,slag:0,
+ return {rawOre:REFERENCE_ORE,rawFe:14,tailings:0,tailingsFe:14,tailingsOre:REFERENCE_ORE,slag:0,
   ice:0,water:0,melting:false,feedIce:false,oxygen:0,hydrogen:0,oxygenMade:0,boiled:0,hydrogenBoiled:0,
   computeKwh:0,computeCredits:0}
 }
@@ -24,7 +25,7 @@ export function industryState(){
 export function extraction(w){
  const ice=w.feedIce,melt=ice&&(!w.water||w.melting),stock=ice?melt?w.ice:w.water:w.tailings
  const oxygen=ice?8/9:oxygenYield(w.tailingsOre),hydrogen=ice?1/9:0
- const headroom=w.equipment.tank?Math.max(0,Math.min((TANK_O2-w.oxygen)/oxygen,
+ const headroom=w.equipment.tank?Math.max(0,Math.min((oxygenCapacity(w)-w.oxygen)/oxygen,
   ice?(TANK_H2-w.hydrogen)/hydrogen:Infinity)):0
  // The inlet valve can fill the remaining room no faster than one
  // weather sample. This avoids on/off chatter as a full tank boils.
@@ -88,9 +89,10 @@ export function industryInterval(w,s,until){
  }
  if(w.equipment.extractor&&s.rates.sieve&&!w.tailings&&!w.feedIce)until(1/30)
  s.tailings=w.tailings;s.tailingsOre=w.tailingsOre;s.slag=w.slag;s.ice=w.ice;s.water=w.water
+ s.tailingsFe=w.tailingsFe
  s.oxygenMade=w.oxygenMade;s.computeKwh=w.computeKwh;s.computeCredits=w.computeCredits
 }
-export function industryStep(w,s,dt,rejects){
+export function industryStep(w,s,dt,rejects,anodeGas=0){
  const {input,extractor,compute,income}=s.rates
  const delivered=extractor?extractor*1000*dt/input.energy:0
  const kg=delivered&&delivered>=input.kg-1e-12?input.kg:delivered
@@ -101,11 +103,15 @@ export function industryStep(w,s,dt,rejects){
  const left=s.tailings-dry
  w.tailings=left+rejects
  w.tailingsOre=rejects?mixOre(left,s.tailingsOre,rejects,w.rawOre):s.tailingsOre
+ w.tailingsFe=rejects?mixOre(left,s.tailingsFe,rejects,w.rawFe):s.tailingsFe
  w.slag=s.slag+(dry?dry-oxygen:0)
  if(melt)w.melting=kg<input.kg
  w.ice=s.ice-melt;w.water=s.water+melt-(kg-dry-melt)
- w.oxygenMade=s.oxygenMade+oxygen
- storeGas(w,s,dt,oxygen,hydrogen)
+ w.oxygenMade=s.oxygenMade+oxygen+anodeGas
+ // The retort has a metering valve. The anode vents any excess past the inlet.
+ const captured=anodeGas?Math.min(anodeGas,Math.max(0,oxygenCapacity(w)-s.oxygen-oxygen)):0
+ if(anodeGas)w.metal.vented=s.metal.vented+(anodeGas-captured)
+ storeGas(w,s,dt,oxygen+captured,hydrogen)
  w.computeKwh=s.computeKwh+compute*dt/3600
  w.computeCredits=s.computeCredits+income*dt
  w.credits=s.credits+income*dt

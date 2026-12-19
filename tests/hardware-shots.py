@@ -2,10 +2,10 @@
 python tests/hardware-shots.py before (or after) against the current QA build.
 Pass a list of view names after the prefix for a partial shoot.
 """
-import json, sys, subprocess
+import json, os, sys, subprocess
 from pathlib import Path
 
-root = Path('logs/visual19')
+root = Path(os.getenv('HW_WORLDS','logs/visual19'))
 scenes = {}
 def view(name,world,focus,az,alt,dist,run=''):
     scenes[name] = (world, dict(focus=focus,az=az,alt=alt,dist=dist), run)

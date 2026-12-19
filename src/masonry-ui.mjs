@@ -18,7 +18,7 @@ export function masonryUI({D,button,duration}){
   shear:D('Shear','せん断'),joint:D('Joint','継手'),slip:D('Slip','滑り')
  }
  const sides={top:D('top','上面'),bottom:D('bottom','下面'),edge:D('edge','縁')}
- const member=s=>(s.id<0?D('New','新設'):'#'+s.id)+' '+name(s.shape)
+ const member=s=>(s.metal?D('Metal ','金属 '):'')+(s.id<0?D('New','新設'):'#'+s.id)+' '+name(s.shape)
  const failure=s=>s.open?D('Voussoirs may separate','迫石の目地が開く見込み'):s.mode==='slip'?D('Joint may slip','継手が滑る見込み'):
   s.mode==='joint'?D('Joint may fail','継手が壊れる見込み'):D('Likely fracture','割れる見込み')
 
@@ -52,7 +52,7 @@ export function masonryUI({D,button,duration}){
  }
  function controls(w,u){
   return '<div class="spread shapePick"><b>'+name(u.shape)+'</b>'+
-   button('tie',(u.tie?'✓ ':'○ ')+tie+' × '+w.ties,u.tie?'sel':'',false,
+   button('tie',(u.tie===true?'✓ ':'○ ')+D('Earth ties','地球製')+' × '+w.ties,u.tie===true?'sel':'',false,
     D('Use one pair of imported tie rods · ','輸入タイロッドを1組使用・在庫 ')+w.ties)+'</div>'
  }
  function lock(j){

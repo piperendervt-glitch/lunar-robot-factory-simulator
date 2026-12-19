@@ -2,6 +2,9 @@ import assert from 'node:assert/strict'
 import './terrain19.mjs'
 import './mobility19.mjs'
 import './plant19.mjs'
+import './metallurgy.mjs'
+import './metal-use.mjs'
+import './metal-view.mjs'
 import './production-ui.mjs'
 import './ui-picking.mjs'
 import './console-ui.mjs'
@@ -11,7 +14,7 @@ import * as P from '../src/physics.mjs'
 import {HATCH_AREA,HINGE,LINER,hatchBeam} from '../src/hatch.mjs'
 import {model} from '../src/assemblies.mjs'
 import {mount,shellRadius} from '../src/launcher.mjs'
-import {Box3,Triangle,Vector3,PlaneGeometry,Mesh,Group,ShaderLib} from 'three'
+import {Box3,Triangle,Vector3,PlaneGeometry,Mesh,Group,ShaderLib,DataUtils} from 'three'
 import {applyVisibility,bakeVisibility} from '../src/visibility.mjs'
 import {indirectShader} from '../src/surface.mjs'
 import {lunarDisk,lunar} from '../src/regolith.mjs'
@@ -83,6 +86,26 @@ import {solarShader,penumbra,contactField,basinShadows} from '../src/shadows.mjs
  world.terrain.rev++
  basin.update(world,centre,true)
  assert.ok(height.version>v)
+ // Compare every half-float with a fresh height field. Worker commits
+ // replace terrain on excavation but retain the pressure map.
+ const checkShadows=()=>{
+  basin.update(world,centre,true)
+  const {width:n,data}=height.image
+  const reference=Uint16Array.from(data,(_,k)=>DataUtils.toHalfFloat(
+   ground(centre.x+(k%n-100)/2,centre.y+(Math.floor(k/n)-100)/2,world)))
+  assert.deepEqual(data,reference)
+ }
+ excavate(world,{x:1.45,y:-3.58},200,.9)
+ world.terrain={...world.terrain}
+ checkShadows()
+ basin.update(world,{x:0,y:0},true)
+ excavate(world,centre,85,.9)
+ excavate(world,{x:-22,y:8},85,.9)
+ checkShadows()
+ impactGround(world,{...centre,radius:2,depth:.5,escaped:.1})
+ checkShadows()
+ world.terrain=init().terrain
+ checkShadows()
  basin.update(world,{x:0,y:0},true)
  assert.equal(sh.uniforms.uBeam.value.w,0)
 }
@@ -96,7 +119,7 @@ import {solarShader,penumbra,contactField,basinShadows} from '../src/shadows.mjs
  }
 }
 import {foundation,grade,salvage,retreat,deckTilt,compaction,terrainNodes} from '../src/sim.mjs'
-import {STRIDE,pressureNodes,excavate} from '../src/terrain.mjs'
+import {STRIDE,pressureNodes,excavate,impactGround} from '../src/terrain.mjs'
 import {stain,supplyReach} from '../src/deposition.mjs'
 import {compare} from '../validation/compare.mjs'
 import {outlook,restorePower,flights,freight,freightBatch,shippingQuote,roverSlots,deposit} from '../src/sim.mjs'
@@ -611,7 +634,7 @@ function resume(w,t){
 {
  const w=init()
  assert.equal(order(w,'small',{core:1}),'lock')
- assert.deepEqual(Object.values(freight).map(f=>f.mass),[1,60,180,12,9,1500,55,100,160,350,145,30,60,230,20,25,70,180,90,80,10,12,120,3])
+ assert.deepEqual(Object.values(freight).map(f=>f.mass),[1,60,180,12,9,1500,55,100,160,350,145,30,60,230,20,25,70,180,90,80,10,12,260,140,180,90,8,120,3])
  w.free=true;w.credits=150
  assert.equal(rates(w).income,0)
  const before=structuredClone(w)
@@ -897,6 +920,22 @@ function coating(kind,owner,points,options){
  const position={count:points.length,getX:i=>points[i][0],getY:i=>points[i][1],getZ:i=>points[i][2]}
  stain({attributes:{position,dust:{setX:(i,v)=>values[i]=v}}},kind,owner,options)
  return values
+}
+{
+ const {wheels,tool}=model('rover').parts
+ const wheel=wheels[0].geometry,bucket=tool.geometry,r={dust:{rear:.15,front:0,scoop:.1}}
+ const draw=()=>{stain(wheel,'wheel',r);stain(bucket,'scoop',r)}
+ draw()
+ const w=wheel.attributes.dust,b=bucket.attributes.dust
+ const versions=[w.version,b.version],bytes=w.array.slice()
+ r.dust.scoop+=.1
+ draw()
+ assert.deepEqual([w.version,b.version],[versions[0],versions[1]+1])
+ assert.deepEqual(w.array,bytes)
+ r.dust.front+=.1
+ draw()
+ assert.deepEqual([w.version,b.version],[versions[0]+1,versions[1]+1])
+ assert.notDeepEqual(w.array,bytes)
 }
 {
  const w=init(),r=w.rovers[0],leg={x:-1.93,y:-1.414,z:.885}

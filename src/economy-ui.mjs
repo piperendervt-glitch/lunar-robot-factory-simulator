@@ -3,7 +3,7 @@ import {levels} from './realism.mjs'
 import {launchCost} from './economy.mjs'
 import {flights} from './supply.mjs'
 import {rates} from './power.mjs'
-import {TANK_O2,TANK_H2,oxygenYield} from './industry.mjs'
+import {oxygenCapacity,TANK_H2,oxygenYield} from './industry.mjs'
 import {servicePanel} from './services-panel.mjs'
 
 export function economySummary(w,D){
@@ -59,7 +59,8 @@ export function economy(w,ui,tab){
     'セル・設備・回収車・舗装に使っている月産材を、月産材と地球からの搬入質量の合計で割ります。輸入在庫を含み、推進剤・客機・原土・未使用の月産材を除きます。')+'</p>'
   s+=line(D('Initial budget','初期資金'),credits(e.budget))+line(D('First flight and cargo','初便・搭載品'),'−'+credits(w.plan.total))+
    line(D('Contracts','達成契約')+' × '+completed,'+'+credits(paid))+line(D('Resupply and goods','補給便・品代'),'−'+credits(a.freight))+
-   line(D('Landing services','着陸・滞在・給電・通信'),'+'+credits(p.earned-p.sold*e.service.perKg))+
+   line(D('Landing services','着陸・滞在・給電・通信'),'+'+credits(p.earned-p.sold*e.service.perKg-(p.steel||0)*e.service.steel))+
+   line(D('Sheet sales','鋼板販売')+' · '+num(p.steel||0)+' kg','+'+credits((p.steel||0)*e.service.steel))+
    line(D('Oxygen sales','酸素販売')+' · '+num(p.sold)+' kg','+'+credits(p.sold*e.service.perKg))+
    line(D('Compute','計算提供')+' · '+num(w.computeKwh)+' kWh','+'+w.computeCredits.toFixed(7)+' Cr')+
    line(D('Balance','残高'),credits(w.credits),'aqua')+
@@ -67,14 +68,14 @@ export function economy(w,ui,tab){
  }else if(tab==='industry'){
   const r=rates(w)
   const supply=kind=>w.equipment[kind]?D('Installed','据付済み'):D('Not installed','未搭載')
-  s+='<h3>'+D('03　Oxygen & hydrogen','03　酸素と水素')+'</h3>'+
+  s+=button('metals:0',D('Smelter & printer','溶融電解炉と金属3Dプリンタ'))+'<h3>'+D('03　Oxygen & hydrogen','03　酸素と水素')+'</h3>'+
    line(D('Extractor','酸素抽出装置')+' · '+supply('extractor'),num(r.extractor)+' kW')+
    '<div class="row">'+button('iceInput:dry',D('Regolith','残渣を電解'),!w.feedIce?'sel':'')+
    button('iceInput:ice',D('Melt & split','融解・水を電解'),w.feedIce?'sel':'')+button('polar',D('Mine ice','採氷'))+'</div>'+
    line(D('Ice / water','氷 / 水'),num(w.ice,3)+' / '+num(w.water,3)+' kg')+
    line(D('Sieve rejects','ふるい残渣'),num(w.tailings)+' kg')+
    line(D('Ilmenite / O₂ yield','イルメナイト / 酸素収率'),num(w.tailingsOre)+'% / '+num(100*oxygenYield(w.tailingsOre))+'%')+
-   line(D('Cryogenic tanks','極低温タンク')+' · '+supply('tank'),num(w.oxygen,4)+' / '+TANK_O2+' kg O₂')+
+   line(D('Cryogenic tanks','極低温タンク')+' · '+supply('tank'),num(w.oxygen,4)+' / '+oxygenCapacity(w)+' kg O₂')+
    line(D('Extracted / boiled off','累計抽出 / 蒸発'),num(w.oxygenMade,4)+' / '+num(w.boiled,4)+' kg')+
    line(D('Hydrogen · cryogenic','液体水素'),num(w.hydrogen)+' / '+TANK_H2+' kg H₂')
   const reason=w.tip?D('Offline','基地停止'):!w.equipment.rack?supply('rack'):!w.sun.vis?D('Night','夜間'):

@@ -1,3 +1,4 @@
+import {metalLoad,metalRates} from './metallurgy.mjs'
 import * as P from './physics.mjs'
 import {efficiency,available as operational} from './reliability.mjs'
 import {docked,roverDemand,roverSupply} from './realism.mjs'
@@ -28,8 +29,10 @@ export const ROVER={mass:180,cap:200,wheels:6,D:.32,b:.144,vmax:1.5,pmax:500,yaw
 export const PLANT={lander:4200,firm:10,store:20,base:1,print:8,sieve:1.5,yield:.5,site:570,
  kit:60,flight:P.SUPPLY.small.flight,
  joint:3600,carriage:60,adhesion:.3,motor:60,rail:.6,climb:.15,spin:1,grip:4,place:4,release:5.5,hoist:3,unroll:12}
+export const panelExtension=(sun,temp)=>Math.max(0,.9*P.SIGMA*(330**4-.5*P.SOIL.emissivity*temp**4)-.1*P.SOLAR*sun.vis)/1000
 export const rejection=(w,sun=w.sun,temp=w.temp)=>operational(w,'radiator')?
- Math.max(0,P.radiator(temp,sun,330,w))/1000*(1-(w.radiatorDamage||0)):0
+ Math.max(0,P.radiator(temp,sun,330,w))/1000*(1-(w.radiatorDamage||0))+
+ (w.metal?.installed.radiator?panelExtension(sun,temp):0):0
 // A collector in transit and a collector in production each need a slot,
 // even if one is waiting for the other to clear the bay.
 export const roverSlots=w=>9-w.rovers.length-(w.order?.items?.rover||0)-
@@ -58,9 +61,23 @@ export const scheduled=(w,id,sun=w.sun)=>{
 // share the remaining bus power proportionally, as on the original bus.
 export function allocate(loads,available){
  const tiers=[0,0,0]
- for(const l of loads)tiers[l.rank]+=l.kw
+ let pulse
+ for(const l of loads){
+  tiers[l.rank]+=l.kw
+  if(l.pulse)pulse=l
+ }
  for(let i=2;i>=0;i--){
-  const kw=tiers[i]
+  let kw=tiers[i]
+  // The foundry's single transfer arm has at most one finishing pulse.
+  // Under proportional shedding, an early cut in requested power can
+  // starve the hot bath forever. Ask for x such that A*x/(other+x)
+  // delivers the remaining joules, bounded by the circuit's normal draw.
+  if(pulse?.rank===i){
+   const {target,peak}=pulse.pulse,other=kw-pulse.kw
+   pulse.kw=available>=other+target?target:available<=target?peak:
+    Math.min(peak,target*other/(available-target))
+   kw=other+pulse.kw
+  }
   tiers[i]=kw?P.clamp(available/kw):1
   available=Math.max(0,available-kw)
  }
@@ -131,6 +148,7 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
  const base=load('base','base',PLANT.base-(lamps?0:LAMP_WATTS.base/1000))
  load('heater','heater',heat)
  const industry=industryLoads(w,sun,load,base)
+ const metal=metalLoad(w,load,base)
  if(industry.rack&&!operational(w,'rack'))industry.rack.kw=0
  serviceLoads(w,sun,load)
  if(e.sieve)load('sieve','sieve',w.raw>0&&operational(w,'sieve')?PLANT.sieve:0)
@@ -223,7 +241,7 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
   return {head,work,supply,standby,aux:a.aux,speed:cameraRate(a.vis,a.tool?a.work:a.head)}
  }))
  return {rejection:capacity,gen,cap,ready,fission,sieve:(used.sieve||0)*efficiency(w,'sieve')+(used.mill||0),
-  ...outputRates,rackDraw:used.rack||0,lineKw:lineKw*cores,cool,draw,grid,loads,
+  ...outputRates,metal:metalRates(w,metal,base),rackDraw:used.rack||0,lineKw:lineKw*cores,cool,draw,grid,loads,
   lights,camera:lights.rovers[w.camera]?.supply||0,
   builder:moving?car[builder.who].fraction*cores*efficiency(w,'builder'+builder.who):1,
   rovers:lights.rovers.map((a,i)=>a.supply*a.speed*(!i&&w.aiAuto?compute:1)*efficiency(w,'rover'+i)),

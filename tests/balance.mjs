@@ -33,7 +33,7 @@ for(const [i,preset] of profiles.entries()){
   close(e.prices[key],unit)
   close(firstQuote('heavy',{[key]:1},settings).goods,unit)
  }
- const awards=['ふるい・セル・回収車','舗装・酸素製造・越夜','分光観測・線量計']
+ const awards=['ふるい・セル・回収車','舗装・酸素製造・越夜','分光観測・線量計','電解炉・鉄・タイロッド・車輪・送電']
   .flatMap(k=>column[k+'（Cr）'].split(' / ').map(Number))
  assert.equal(awards.length,contracts.length)
  contracts.forEach(({id},i)=>close(e.contracts[id],awards[i]))
@@ -42,11 +42,12 @@ for(const [i,preset] of profiles.entries()){
  close(e.service.perGb,number('通信（Cr/GB）'))
  close(e.service.perDay,number('全サービス加算（Cr/地球日）'))
  close(e.service.perKg,number('酸素販売（Cr/kg）'))
+ close(e.service.steel,number('鋼材販売（Cr/kg）'))
  const [usd,conversion]=column['計算（Cr/kWh）'].split('/').map(Number)
  close(e.compute,usd/conversion,1e-15)
  assert.equal(e.adjusted,false)
 }
-console.log('PASS MODEL.md prices, launch conversions, eight contracts and all metered rates')
+console.log('PASS MODEL.md prices, launch conversions, thirteen contracts and all metered rates')
 
 // Only the named setting changes. Check the budget guard in both paths.
 const plan=presets.standard
