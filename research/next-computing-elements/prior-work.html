@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>月で作る制御部品：既知と未踏の境目</title>
+<style>
+@page { size: A4; margin: 14mm 14mm; }
+body { font-family: "Yu Gothic", "Meiryo", sans-serif; color: #1c2430; font-size: 9.6pt; line-height: 1.6; margin: 0; }
+h1 { font-size: 18pt; margin: 0 0 1mm; }
+h2 { font-size: 12pt; margin: 4.5mm 0 1.5mm; color: #a8540a; }
+p { margin: 0 0 2mm; }
+.sub { color: #55606e; font-size: 9pt; margin-bottom: 3mm; }
+table { border-collapse: collapse; width: 100%; font-size: 9pt; }
+th, td { border-bottom: 1px solid #c9d0d8; padding: 1.3mm 1.8mm; text-align: left; vertical-align: top; }
+th { background: #eef1f4; }
+.k { color: #2c7a4b; font-weight: 700; white-space: nowrap; }
+.u { color: #b23a2e; font-weight: 700; white-space: nowrap; }
+.m { color: #a8540a; font-weight: 700; white-space: nowrap; }
+.box { background: #fff6ea; border: 1px solid #e6c9a3; border-radius: 2.5mm; padding: 2.5mm 3.5mm; margin: 3mm 0; }
+ul { margin: 0 0 2mm; padding-left: 5mm; }
+li { margin-bottom: .6mm; }
+.src { font-size: 8pt; color: #55606e; line-height: 1.5; }
+.src a { color: #2a62b5; text-decoration: none; word-break: break-all; }
+.page2 { page-break-before: always; }
+</style>
+</head>
+<body>
+<h1>月で作る制御部品：既知と未踏の境目</h1>
+<div class="sub">先行研究の調査メモ　2026 年 12 月 19 日　ウェブ検索 8 回による簡易調査。論文の本文までは読んでおらず、要旨と検索結果の範囲です。網羅的ではありません。</div>
+
+<div class="box"><b>結論</b>　「月の材料で、半導体なしの制御器を作る」という考えそのものは、すでに研究されています（カナダのカールトン大学のグループが、真空管とモーターで 10 年近く取り組んでいます）。一方、<b>磁気の素子（磁気コア記憶、磁気増幅器）を月産の鉄で作る</b>という方向は、今回の調査では 1 件も見つかりませんでした。そして、その手前に<b>「月産の鉄は、もろくて薄い板にできないかもしれない」</b>という、ゲームの仮定にも関わる問題が見つかりました。</div>
+
+<h2>1. 既知（すでに誰かがやっている）</h2>
+<table>
+<tr><th style="width:27%">内容</th><th>分かったこと</th><th style="width:9%">出典</th></tr>
+<tr><td>月の材料で自己複製する機械に、真空管を使う</td><td>カールトン大学の Alex Ellery 氏のグループ。「半導体は月ではほぼ作れないので真空管を検討した。ニッケル、タングステン、ガラス、コバールで作れる」という立場。普通の計算機ではなく、アナログの神経回路で制御する構想。真空管の 3D プリントはまだ実現しておらず、初期の回路の模擬実験には失敗の報告もある。</td><td>[1][2][3]</td></tr>
+<tr><td>月の材料でモーターを作る</td><td>同グループが、鉄粉を混ぜた樹脂で回転子と固定子を印刷した試作を報告。「モーターを作れることが自己複製の中心」と主張。磁性材料の候補として、ケイ素鋼、フェライト、パーマロイを挙げている。</td><td>[2][4]</td></tr>
+<tr><td>月でフェライトを作る試み</td><td>同グループが、月に近い原料からのマイクロ波鋳造を試み、銅、鉄、ニッケルは成功、フェライト 3 種は「うまくいかなかった」と報告。</td><td>[5]</td></tr>
+<tr><td>自己複製する月面工場の全体像と、電子部品の扱い</td><td>1980 年の NASA の研究（100 トンの種工場）以来の系譜がある。電子部品とチップは製造設備が重いので地球から運ぶ、という考え方が古くからある（今回 Astra が挙げた「分業」と同じ発想）。</td><td>[2][6][7]</td></tr>
+<tr><td>月の砂から鉄とシリコンを取り出す</td><td>溶融電解では鉄とシリコンの合金ができやすい。Blue Origin 社も同方式で鉄、シリコン、アルミを得たと発表。純鉄からシリコン 12 % までの合金を作り、電気と機械の性質を測った研究がある（磁気の性質は検索結果では確認できず）。</td><td>[8][9]</td></tr>
+<tr><td>月の砂から導電材料を作り、回路を印刷する</td><td>欧州宇宙機関の資金で、デンマークの研究所などが、酸素を抜いた砂から導電インクを作り、アンテナや配線を印刷する実証を進めている。</td><td>[10]</td></tr>
+<tr><td>磁気コア記憶、差動変圧器、継電器、磁気増幅器（地上）</td><td>いずれも確立した技術。磁気コア記憶は 1953 年ごろから 1970 年代半ばまで計算機の主記憶だった。最初期の実験では、Forrester 氏が Deltamax という金属の合金を輪にして、2 つの安定な状態を確かめたとされる（出典は 1 件のみ）。</td><td>[11][12]</td></tr>
+</table>
+
+<h2>2. 見つからなかったもの（未踏の可能性がある）</h2>
+<table>
+<tr><th style="width:38%">内容</th><th>調査の結果</th></tr>
+<tr><td><span class="u">未踏か</span>　月産の材料で磁気コア記憶、磁気論理、磁気増幅器を作る</td><td>該当する研究は検索で 0 件。Ellery 氏のグループも磁性材料はモーターと電磁石のために挙げているだけで、記憶や論理には使っていない。</td></tr>
+<tr><td><span class="u">未踏か</span>　月の砂から得た鉄とシリコンの合金の、磁気の性質の実測</td><td>飽和、保磁力、透磁率、損失を測った報告は見つからなかった。これは磁気コアだけでなく、月産モーターの設計にも必要なデータ。</td></tr>
+<tr><td><span class="u">未踏か</span>　粗い鉄心を「磁束の総量」で読む記憶素子</td><td>検索では該当なし。ただし検索語が合っていないだけの可能性が高く、1950 年代の文献を当たる必要がある。</td></tr>
+<tr><td><span class="m">不明</span>　差動変圧器や継電器を月産材料で作る研究</td><td>今回は調べていない。</td></tr>
+</table>
+<p>「見つからなかった」は「存在しない」ではありません。学会の論文集や 1950〜60 年代の文献は、ウェブ検索では拾いにくいためです。</p>
+
+<div class="page2"></div>
+<h2>3. 調査で見つかった、手前の問題（重要）</h2>
+<div class="box">
+<p><b>月産の鉄は、シリコンが多すぎて、薄い板に圧延できない可能性があります。</b></p>
+<ul>
+<li>ゲームの電解炉が出す合金は、鉄 7.14 kg にシリコン 0.60 kg で、シリコンは約 7.75 % です。</li>
+<li>地上の電磁鋼板は、ふつうシリコン 3.2 % 以下です。それ以上は冷間圧延でもろくなるためです [13]。</li>
+<li>6.5 % は磁気の性質がいちばん良い組成ですが、「極端にもろく、通常の圧延では薄板にできない」とされ、急冷、温間圧延、あとからシリコンをしみ込ませる方法などの特別な工程で作られています [14][15][16]。</li>
+<li>7.75 % はそれを超えています。8 % 前後の板についての資料は見つかりませんでした。</li>
+</ul>
+<p style="margin:0"><b>意味すること</b>　ゲームでは、月産モーターの鉄心を「圧延またはプリントした積層板」と仮定しています。この仮定は見直しが必要です。考えられる道は、(a) 電解の条件でシリコンを減らす、(b) 純鉄に近い金属を別に取り出して混ぜる、(c) 圧延せず、鋳造や急冷、粉を固める方法で鉄心を作る、の 3 つです。逆に、もろさが許される「輪の形に鋳込むだけのコア」は、記憶素子の形と相性がよいかもしれません。</p>
+</div>
+
+<h2>4. 実験を進めるうえでの含意</h2>
+<ul>
+<li><b>再現として価値がある段階</b>：市販のフェライトの輪での磁気記憶、コイルと鉄の棒での差動変圧器。新しい発見ではないが、測定の方法を身につける土台になる。</li>
+<li><b>新しいデータになり得る段階</b>：シリコンが 6〜8 % の鉄とシリコンの合金（地上で入手または溶解したもの）を輪の形にして、磁化の曲線と反転の波形を測ること。上の表の「未踏か」の 2 行目に当たる。</li>
+<li><b>先に読むべきもの</b>：Ellery 氏の論文 [1][2][3]。同じ問題意識で、どこで行き詰まったかが書かれているはず。次に、金属の帯を巻いたコアの時代（1950 年代前半）の磁気記憶の文献。</li>
+<li><b>連絡を取る価値</b>：この分野は研究者が少ないので、実測データが出れば、Ellery 氏のグループのような研究者に見てもらえる可能性がある。</li>
+</ul>
+
+<h2>5. この調査の限界</h2>
+<ul>
+<li>検索 8 回の簡易調査で、論文の本文は読んでいません。各項目は、検索結果の要約と要旨に基づきます。</li>
+<li>Forrester 氏と Deltamax の話、Ellery 氏のグループの個々の成果は、それぞれ少数の出典にしか当たっていません。</li>
+<li>日本語、中国語、ロシア語の文献は調べていません。中国は月面の資源利用の研究が活発なので、見落としがあり得ます。</li>
+</ul>
+
+<h2>出典</h2>
+<div class="src">
+[1] Ellery ほか「An analogue neural network architecture for in-situ resourced...」i-SAIRAS 2020　<a href="https://www.hou.usra.edu/meetings/isairas2020fullpapers/pdf/5005.pdf">hou.usra.edu/meetings/isairas2020fullpapers/pdf/5005.pdf</a><br>
+[2] Ellery「Self-Replicating Machines on the Moon」IEEE 2018　<a href="https://carleton.ca/ceser/wp-content/uploads/Self-Replicating-Machines-on-the-Moon.pdf">carleton.ca/ceser/…/Self-Replicating-Machines-on-the-Moon.pdf</a><br>
+[3] Ellery「Bootstrapping Neural Electronics from Lunar Resources」　<a href="https://carleton.ca/ceser/wp-content/uploads/Bootstrapping-neural-electronics-from-lunar-resources.pdf">carleton.ca/ceser/…/Bootstrapping-neural-electronics-from-lunar-resources.pdf</a><br>
+[4] 3DPrint.com「Researchers Developing Self-Replicating 3D Printers for the Moon」　<a href="https://3dprint.com/177205/self-replicating-3d-printers-moon/">3dprint.com/177205/self-replicating-3d-printers-moon/</a><br>
+[5] IAC-19/D3/2B/8 要旨　<a href="https://iafastro.directory/iac/archive/browse/IAC-19/D3/2B/51513/">iafastro.directory/iac/archive/browse/IAC-19/D3/2B/51513/</a><br>
+[6] Freitas「A Self-Replicating, Growing Lunar Factory」1981　<a href="https://rfreitas.com/Astro/GrowingLunarFactory1981.htm">rfreitas.com/Astro/GrowingLunarFactory1981.htm</a><br>
+[7] Metzger ほか「Bootstrapping Space Industry」　<a href="https://sciences.ucf.edu/class/wp-content/uploads/sites/23/2017/04/Bootstrapping-Space-Industry.pdf">sciences.ucf.edu/class/…/Bootstrapping-Space-Industry.pdf</a><br>
+[8] Blue Origin「Blue Alchemist Technology Powers Our Lunar Future」　<a href="https://www.blueorigin.com/news/blue-alchemist-powers-our-lunar-future">blueorigin.com/news/blue-alchemist-powers-our-lunar-future</a><br>
+[9] セントラルフロリダ大学の学位論文（鉄とシリコンの合金の合成と測定）　<a href="https://stars.library.ucf.edu/cgi/viewcontent.cgi?article=7165&context=etd">stars.library.ucf.edu/cgi/viewcontent.cgi?article=7165&amp;context=etd</a><br>
+[10] 欧州宇宙機関「Electronics from Moondust」　<a href="https://www.esa.int/Enabling_Support/Preparing_for_the_Future/Discovery_and_Preparation/Electronics_from_Moondust_turning_lunar_regolith_into_printable_circuits">esa.int/…/Electronics_from_Moondust_turning_lunar_regolith_into_printable_circuits</a><br>
+[11] Computer History Museum「1953: Whirlwind computer debuts core memory」　<a href="https://www.computerhistory.org/storageengine/whirlwind-computer-debuts-core-memory/">computerhistory.org/storageengine/whirlwind-computer-debuts-core-memory/</a><br>
+[12] M. Brennek「Magnetic-Core Memory」（個人の解説。Deltamax の記述はこの 1 件のみ）　<a href="https://michalbrennek.github.io/research/concepts/Core_memory.html">michalbrennek.github.io/research/concepts/Core_memory.html</a><br>
+[13] Wikipedia「Electrical steel」　<a href="https://en.wikipedia.org/wiki/Electrical_steel">en.wikipedia.org/wiki/Electrical_steel</a><br>
+[14] 米国特許 US3099176A「Rolling silicon-iron」　<a href="https://patents.google.com/patent/US3099176A/en">patents.google.com/patent/US3099176A/en</a><br>
+[15] 「Electrical Steel: An investigation into the brittleness of the Fe-Si alloy」　<a href="https://arxiv.org/pdf/2407.10116">arxiv.org/pdf/2407.10116</a><br>
+[16] 「Effect of wheel speed on magnetic and mechanical properties of melt spun Fe-6.5 wt.% Si」　<a href="https://www.osti.gov/biblio/1414032-effect-wheel-speed-magnetic-mechanical-properties-melt-spun-fe-wt-si-high-silicon-steel">osti.gov/biblio/1414032</a>
+</div>
+</body>
+</html>
