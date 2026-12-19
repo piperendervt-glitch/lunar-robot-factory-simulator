@@ -5,7 +5,7 @@ import {openPilot,closePilot,transmit} from './teleop.mjs'
 import {beginTrial,YEAR_TICKS,outcome} from './winter-trial.mjs'
 import {levels} from './realism.mjs'
 
-export const buildID='0.10.0-beta.1 / 25'
+export const buildID='0.10.0-beta.1 / 26'
 export const axes={pv:[.03,.0375,.045,.0525,.06],aging:[.5,.75,1,1.25,1.5],
  roundTrip:[.4,.44,.48,.515,.55],heatLoss:[.5,.75,1,1.25,1.5]}
 export function siteLabel(){
@@ -88,6 +88,7 @@ export function archive(w){
   '','## 開始時の部品表','',...rows,'- 回収車 × '+b.rovers,
   ...b.cells.map(c=>'- #'+c.id+' '+(c.k||'frame')+' ('+[c.x,c.y,c.z].join(', ')+')'),
   ...b.towers.map(t=>'- 塔 '+t.height+' m ('+t.x+', '+t.y+') '+JSON.stringify(t.parts)),
+  ...b.lines.map(l=>'- '+l.kind+' #'+l.id+' '+l.length.toFixed(1)+' m '+JSON.stringify(l.parts)),
   '','電池 '+t.battery+' kWh / ガス '+t.gas+' kg / 水 '+t.water+' kg / 蓄熱 '+t.sand+' kWh',
   '','仮定　セル '+100*a.pv+' % / 劣化 ×'+a.aging+' / 往復 '+100*a.roundTrip+' % / 熱損失 ×'+a.heatLoss,
   '','## 各区間の運転','', '|区間|通信可能 h|生産 kWh|設備純増|','|---:|---:|---:|---|',

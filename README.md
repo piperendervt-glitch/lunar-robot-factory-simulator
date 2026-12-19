@@ -83,6 +83,14 @@ Open **Production flow** to build and test inductive sensors, latching relays, m
 
 [Printable instructions in Japanese](docs/experiments.html) · [Measurement limits](docs/experiment-model.md) · [Core routes, controller comparisons and five contracts](MODEL.md#controls25)
 
+### Lay a supply route
+
+Choose **Build → Logistics** for a sintered road, freight rail, ropeway or pipeline. Feeders appear under **Build → Power**. Select the start, any intermediate points and the end on the ground or by coordinates. Review the grade, material list and estimated construction time. Free collector 01 and a builder for the job. Once firing is complete you can recall the crew and resume later.
+
+For a first freight run, start at the dock. In **Fleet**, survey soil or ice near the far end and assign a collector. Select timed trips, full loads with a core card, or dispatch with a computer rack and a live link. Survey another patch when the first runs out. To send water back, leave ice in a transfer bin within 2 m of the pipe end and select **To base**. Watch pipe temperature, available power and tank space. If a fault trips a feeder, you can switch back to the dedicated pair manually.
+
+[Model assumptions, five milestones and winter trials](MODEL.md#logistics26)
+
 ### Early power options
 
 Open **Power plan** with **I** or the lightning button. Compare generation, consumption and stored energy over this session with the separate forecast. Select **Roll-out PV** and press **Deploy** on starter cell #0. The builder extends one of three cassettes 3 m north. The anchor rail stays open. Generation begins at full extension.
@@ -127,7 +135,7 @@ To see the Magellanic Clouds, press **V** after landing, select **Cold trap**, t
 
 At 1× everything runs in real time. The elapsed clock and countdowns always show time at 1×. Estimates before a job assume rated power. Countdown estimates change with the available power and cooling. Moving machinery can limit fast-forward speed, and the display shows when this happens. If a collector gets stuck, open **More** to retry.
 
-Drive shows speed, wheel slip, sinkage and drive power. Switch shadows off for lower GPU cost. The current mission is saved in this browser when local storage is available. Save format 23 records core batches, component wear, calibration, connections, slag composition, glass temperature, consumables, panel and mirror wear, generator breakers and aiming. It retains lunar metals, thermal history, work in progress, fitted parts and cable extensions. It preserves control packets, observations, prediction errors, onboard stops, the mission, lights, selected rover camera, part condition, service orders, radio queue and event history. Older saves remain in their original storage and cannot be loaded by this version. Keep the same path and browser to resume on the Moon. Choose **Settings → Save & pause** before closing the tab. The simulation stops when the tab is hidden. There is no account, analytics, remote hardware connection or automatic upload.
+Drive shows speed, wheel slip, sinkage and drive power. Switch shadows off for lower GPU cost. The current mission is saved in this browser when local storage is available. Save format 24 includes work on each route, loads in transit, transfer bins, pipe contents, temperatures and line faults. It also records core batches, component wear, calibration, connections, slag composition, glass temperature, consumables, panel and mirror wear, generator breakers and aiming. It retains lunar metals, thermal history, work in progress, fitted parts and cable extensions. It preserves control packets, observations, prediction errors, onboard stops, the mission, lights, selected rover camera, part condition, service orders, radio queue and event history. Older saves remain in their original storage and cannot be loaded by this version. Keep the same path and browser to resume on the Moon. Choose **Settings → Save & pause** before closing the tab. The simulation stops when the tab is hidden. There is no account, analytics, remote hardware connection or automatic upload.
 
 ### Development
 

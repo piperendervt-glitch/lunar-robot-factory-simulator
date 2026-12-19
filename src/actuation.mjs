@@ -52,7 +52,7 @@ export function actuate(w,c){
      r.waitDock||r.freight||r.goal?.id===-4)return 'busy'
  }else{
   if(!mounted(w,who))return 'missing'
-  if([work?.target,work?.actor].includes('builder'+who))return 'busy'
+  if([work?.target,work?.actor].includes('builder'+who)||w.lineWork?.who===who)return 'busy'
  }
  if(w.pilot?.kind!==kind)release(w)
  const p=w.pilot??={kind,who,prevCamera:w.camera,force:0,contactTime:null,stopped:'',v:0,arm:0,wrist:0}

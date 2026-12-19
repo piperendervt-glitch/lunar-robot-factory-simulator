@@ -78,9 +78,9 @@ export function scoopRate(hold,force,watts,g){
 
 // A parked rover sleeps away from the base. At the intake a stationary
 // arm runs on the dock supply. Charging uses the same scheduled circuit.
-export const docked=r=>!r.goal&&!r.dig&&!r.grade&&!r.ramp&&(!r.service||r.service==='reactor'||r.service==='tower'||r.service==='maintenance')&&!r.v&&!r.w&&
+export const docked=r=>!r.goal&&!r.dig&&!r.grade&&!r.ramp&&(!r.service||r.service==='reactor'||r.service==='tower'||r.service==='line'||r.service==='haul'||r.service==='maintenance')&&!r.v&&!r.w&&
  Math.hypot(r.x-dock.x,r.y-dock.y)<=1.12
-export const plugged=r=>docked(r)&&!r.installing&&!r.unloading&&!r.fissionArm&&!r.towerArm&&r.service!=='maintenance'
+export const plugged=r=>docked(r)&&!r.installing&&!r.unloading&&!r.fissionArm&&!r.towerArm&&r.service!=='maintenance'&&!(r.service==='line'&&r.watts>60)
 export const tractionDraw=(r,aux=r.aux||0)=>r.machine?.relay&&roverActive(r)?aux+60+driveWatts(r.machine,r.watts-60+r.machine.watts):
  r.watts+aux+(r.machine&&roverActive(r)?r.machine.watts:0)
 const awake=r=>r.goal||r.dig||r.grade||r.service||r.loading||r.waitDock||r.ramp||r.v||r.w||r.hold

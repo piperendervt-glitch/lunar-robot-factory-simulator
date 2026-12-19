@@ -342,6 +342,7 @@ export function machine(w,kind,id,ui){
   '<small>'+D('Instantaneous rate vs. rated capacity.','稼働率は定格に対する瞬時値。')+'</small></section>'
 }
 
+import {network} from './line-ui.mjs'
 export function production(w,ui){
  const {D,button}=ui
  const {stages,rows,productionCount,bus,sending}=report(w,ui)
@@ -373,7 +374,7 @@ export function production(w,ui){
   stock(D('Cooling','放熱上限'),pct(bus.cool))+stock(D('Lunar power','月産発電'),kw(bus.lunar))+stock(D('Ice site','採氷地点'),kw(bus.iceBeam))+'</div>'+
   '<div class="prod-fork">'+D('Screened feed splits between the furnace and the assembly line. Builders carry fired parts to the grid.',
    'ふるいを通った焼結材は、焼結炉と組立ラインで共用します。焼き上がった部材は結合機が建設場所へ運びます。')+'</div>'+
-  table(rows.slice(0,productionCount))+metalFlow(w,bus,ui)+
+  table(rows.slice(0,productionCount))+network(w,ui,false,bus)+metalFlow(w,bus,ui)+
   (extra.length?'<details><summary>'+D('Generation, storage & instruments','発電・保管・観測')+' · '+extra.length+'</summary>'+
    table(extra)+'<small>'+D('Batteries share a single bank. Entries show total stored energy, capacity and net charge rate.',
    '蓄電池の数値は全台共通。系統全体の蓄電量、容量、充放電速度です。')+'</small></details>':'')+

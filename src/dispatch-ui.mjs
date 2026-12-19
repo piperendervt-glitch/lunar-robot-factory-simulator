@@ -12,6 +12,7 @@ import {bench,billShortcut,demoDetails,demoId,machineCondition,exchangeLink} fro
 import {metalName} from './metallurgy.mjs'
 import {winterBays} from './winter-rig.mjs'
 import {ground} from './terrain.mjs'
+import {network,lineName,lineStatus,lineFocus} from './line-ui.mjs'
 
 const num=i=>String(i+1).padStart(2,'0')
 const pos=o=>o&&Number.isFinite(o.x)?'X '+o.x.toFixed(1)+'　Y '+o.y.toFixed(1)+' m':'—'
@@ -24,6 +25,7 @@ const deckPoints={
 }
 export function locate(w,{kind,id,x,y}){
  switch(kind){
+  case 'line':return lineFocus(w.lines.find(l=>l.id===id))
   case 'tower':{
    const t=w.winter?.towers.find(item=>item.id===id)
    if(!t)return
@@ -59,7 +61,7 @@ function vehicle(w,kind,i,ui){
  const idle=D('Idle','待機中')
  const state=h?.stripped?D('Stripped','部品取り済み'):h?.failed?D('Failure','故障'):w.tip?D('Offline','停止中'):
   w.maintenance?.active?.actor===id?jobLabel(w.maintenance.active,D):condition?condition:!available(w,id)?D('Unavailable','使用不可'):
-  builder?w.lost.includes(i)?D('Lost','脱落'):!job?idle:
+  builder?w.lineWork?.who===i?D('Laying route','敷設中'):w.lost.includes(i)?D('Lost','脱落'):!job?idle:
    (job.stuck?D('Stopped','停止'):job.p<1?D('Firing','焼結中'):job.phase==='back'?D('Returning','帰還中'):D('Handling','施工中'))+' #'+job.id:
   r.stale?D('No signal','通信途絶'):r.remote?D('Pilot','遠隔中'):r.stalled?D('Stuck','立ち往生'):
   onSupplyRun(r)?cargoTask(r):r.unloading?D('Unloading','荷下ろし'):r.grade?D('Grading','整地中'):r.dig?D('Digging #','掘削 #')+r.dig:
@@ -96,7 +98,7 @@ export function fleet(w,plan,ui){
   (rovers?'<h3>'+D('Dispatch list','配車と仕事の優先順位')+'</h3><small>'+D('Order your drafts, then send each command. Sending can replace a trip. Unsent work expires on reload.',
    '下書きを優先順に並べて1件ずつ送信します。指示は移動先を上書きする場合があります。再読込で下書きは消えます。')+'</small>'+
   '<div class="flex wrap jobDraft"><select aria-label="'+D('Collector','回収車')+'" id="assignee">'+options+'</select><select aria-label="'+D('Task','仕事')+'" id="assignment">'+sites+'<option value="ice">'+task('ice')+'</option><option value="dock">'+task('dock')+'</option></select>'+button('planTask',D('Add job','仕事を追加'))+'</div>'+list+'<div id="jobError" class="red" role="status"></div>':'')+
-  '<div class="fleetRows">'+(rovers+builders||D('No vehicles. Plan a supply flight.','機体がありません。補給便で手配できます。'))+'</div>'
+  network(w,ui,true)+'<div class="fleetRows">'+(rovers+builders||D('No vehicles. Plan a supply flight.','機体がありません。補給便で手配できます。'))+'</div>'
 }
 
 export function inspector(w,obj,ui){
@@ -110,7 +112,13 @@ export function inspector(w,obj,ui){
  const line=(label,value)=>'<div class="spread wrap"><small>'+label+'</small><b>'+value+'</b></div>'
  const routeButtons=()=>w.rovers.map((r,i)=>button(!i&&kind==='site'&&!r.load&&!w.aiAuto?'rock:'+id:'assign:'+i+':'+(kind==='ground'?'point':id),
   num(i)+D(kind==='ground'?' · Move':' · Dig',kind==='ground'?' で移動':' で掘削'),i?'':'hot',!canAssign(w,i)||(kind==='site'&&r.load>=ROVER.cap))).join('')
- if(kind==='rover'||kind==='builder'){
+ if(kind==='line'){
+  const l=w.lines.find(l=>l.id===id)
+  if(!l)return ''
+  title=lineName(l.kind,D)
+  info=lineStatus(w,l,ui)
+  actions=button('fleet',D('Dispatch','機体と配車'),'hot')+power
+ }else if(kind==='rover'||kind==='builder'){
   if(kind==='rover'&&!at)return ''
   const v=vehicle(w,kind,id,ui)
   title=v.title

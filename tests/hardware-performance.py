@@ -7,6 +7,11 @@ from playwright.sync_api import sync_playwright
 
 fixture = runpy.run_path(str(Path(__file__).with_name('hardware-shots.py')))
 root, scenes, setup = (fixture[k] for k in ['root','scenes','setup'])
+cases = ['base','rover','reactor','ice','warp','builder','supply','stone']
+if os.getenv('HW_CASES'):
+    # Optional camera fixtures use the same warm-up, clock and GPU queries.
+    cases = json.loads((root/os.environ['HW_CASES']).read_bytes())
+    scenes.update(cases)
 prefix, quality = sys.argv[1], (sys.argv[2:] or ['high'])[0]
 test = """async ({rate,n})=>{
   const gl=document.querySelector('#surface').getContext('webgl2')
@@ -60,6 +65,9 @@ test = """async ({rate,n})=>{
     prev=tick;begin=start;i++
   }
   while(lab.busy)await raf()
+  for(const l of lab.w.lines||[])for(const cart of l.carts){
+    if(!Number.isFinite(cart.s)||!Number.isFinite(l.tare))throw Error('Invalid cart state')
+  }
   return {clock,rate,rows,elapsed,gpu,ext:!!ext,seconds:lab.w.t-t,level:lab.u.graphics.level}
 }"""
 
@@ -76,13 +84,13 @@ with sync_playwright() as sw:
       const gl=document.querySelector('#surface').getContext('webgl2')
       return gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL)
     }""")
-    n=60
+    n=int(os.getenv('HW_FRAMES','60'))
     lines=[f'{gpu} / Edge {b.version} / 1280x720 / {quality} / n={n}','',
            '|Scene|p50 ms|p95 ms|Calls|Triangles|Uncapped fps|GPU p50 ms|',
            '|---|---:|---:|---:|---:|---:|---:|']
     print(lines[0],flush=True)
     raw={}
-    for name in ['base','rover','reactor','ice','warp','builder','supply','stone']:
+    for name in cases:
         w=json.loads((root/(scenes[name][0]+'.json')).read_bytes())
         page.evaluate("""w=>{
          lab.cmd('close')

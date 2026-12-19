@@ -28,6 +28,11 @@ export function simulationBridge(worker){
   // Keep the landscape's height-field caches on pressure-only updates.
   if(terrain.rev===world.terrain.rev)next.terrain=Object.assign(world.terrain,terrain)
   if(next.fission?.ready&&next.fission.line===null)next.fission.line=world.fission.line
+  next.lines?.forEach((line,i)=>{
+   if(line.points!==null)return
+   line.points=world.lines[i].points
+   if(line.spans===null)line.spans=world.lines[i].spans
+  })
   mirror=next
   commit(next,data)
  }

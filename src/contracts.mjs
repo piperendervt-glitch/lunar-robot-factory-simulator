@@ -16,6 +16,7 @@ export function origin(w){
  for(const pad of w.aprons||[])if(pad.paved&&!pad.damage)local+=pad.localKg
  local+=w.fission?.shield||0
  local+=w.winter?.bathKg||0
+ for(const l of w.lines||[])if(l.ready)local+=l.local
  for(const t of w.winter?.towers||[])if(t.ready)local+=t.kg-3.05
  const parts=record=>Object.keys(record||{}).reduce((n,k)=>n+(record[k]?metalMass[k]:0),0)
  local+=parts(w.metal?.installed)+installedLocal(w.metal)
@@ -78,7 +79,16 @@ export const contracts=[
  {id:'align',label:['Align a motor with magnetic memory','磁気コア制御器で位置合わせ'],done:w=>w.metal.coreAligned},
  {id:'regulate',label:['Throttle furnace heat magnetically','磁気増幅器で炉の加熱電力を調節'],done:w=>w.metal.regulated},
  {id:'coldDrive',label:['Drive on core control with no heaters','ヒーター電力ゼロの磁気コア制御器で回収車を走行'],
-  done:w=>w.rovers.some(r=>r.travelled&&r.machine?.design.control.startsWith('core')&&r.machine.heater===0)}
+  done:w=>w.rovers.some(r=>r.travelled&&r.machine?.design.control.startsWith('core')&&r.machine.heater===0)},
+ {id:'road',label:['Sinter a road','最初の舗装路を焼結する'],done:w=>w.lines?.some(l=>l.kind==='road'&&l.ready)},
+ {id:'iceLine',label:['Commission rail or ropeway to ice','採氷点までレールか索道を開通させる'],
+  done:w=>w.lines?.some(l=>l.ready&&l.iceSite&&l.carts.length&&!l.fault)},
+ {id:'waterLine',label:['Commission a water pipe','水の配管を敷設する'],
+  done:w=>w.lines?.some(l=>l.ready&&l.kind==='pipe'&&l.options.fluid==='water'&&!l.fault)},
+ {id:'gridLink',label:['Feed the bus from a tower via lunar wire','月産電線で発電塔を連系し送電する'],
+  done:w=>w.lines?.some(l=>l.kind==='grid'&&l.source&&l.source!=='fission'&&l.delivered>0)},
+ {id:'autoTon',label:['Automatically deliver 1 t of raw soil in 24 h','原土 1 t を24時間以内に無人搬入する'],
+  done:w=>w.haulDay?.length&&w.haulDay.reduce((n,h)=>n+(w.t-h.t<=86400?h.kg:0),0)>=1000-1e-8}
 ]
 export const contractIncome=w=>Object.values(w.accounts.paid).reduce((n,p)=>n+p.cr,0)
 

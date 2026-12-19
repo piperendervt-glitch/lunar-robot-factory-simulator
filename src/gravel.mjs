@@ -7,6 +7,21 @@ export const gravelShader=`
   p+=dot(p,p.yzx+33.33);
   return fract((p.x+p.y)*p.z);
  }
+ // Invented, world-locked subpixel relief for the polar survey. Shading
+ // only: never displace a measured skyline or cast a new terrain shadow.
+ vec3 erodedBowl(vec2 p,float fill,float blur){
+  vec2 cell=floor(p);
+  float seed=seedAt(cell);
+  vec2 jitter=vec2(seedAt(cell+11.),seedAt(cell+37.))-.5;
+  float radius=.05+.34*seed*seed;
+  vec2 q=(fract(p)-.5-jitter*(1.-2.3*radius))/radius;
+  q.y*=1.+.22*jitter.x;
+  float r=length(q);
+  float rim=smoothstep(.67,.94,r);
+  float show=step(1.-fill,seedAt(cell-23.))*(1.-smoothstep(.83,1.13,r))*
+    (1.-smoothstep(.13,.68,blur/radius));
+  return vec3(q*(1.82*rim-1.),.4*rim-.16)*show;
+ }
  // One irregular grain or eroded pit per selected cell. Its rim and the
  // occluded soil directly below a pebble both survive in indirect light.
  vec3 grainPatch(vec2 p,float density,float pits){
@@ -53,5 +68,23 @@ export const surfaceDetail=`
   grit*=nearby;
   diffuseColor.rgb*=max(.24,1.+grit.z);
   roughnessFactor=clamp(1.-abs(grit.z)*.24,.7,1.);
+ }
+`
+export const surveyDetail=`
+ if(uDetail.x>0.&&!paved){
+  float fade=smoothstep(55.,210.,length(vViewPosition));
+  mat2 rotate=mat2(.8,-.6,.6,.8);
+  vec2 p=rotate*vWorld.xy;
+  vec2 a=readGround(normalMap,p/419.).rg-.5;
+  p+=a*12.;
+  vec3 relief=erodedBowl(p/186.,.39,footprint/186.);
+  p=rotate*p+17.;
+  relief+=.84*erodedBowl(p/71.,.47,footprint/71.);
+  relief+=.66*erodedBowl((rotate*p)/23.,.65,footprint/23.);
+  // Break the repeated fine-ground tile at kilometre scales. The two
+  // larger slopes remain mip-filtered during both zoom and camera pans.
+  vec2 b=readGround(normalMap,(rotate*p)/133.).rg-.5;
+  grit.xy+=fade*(.39*relief.xy+.64*a+.33*b);
+  diffuseColor.rgb*=1.+fade*(relief.z-.26*length(a)+.32*b.y);
  }
 `

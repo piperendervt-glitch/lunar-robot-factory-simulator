@@ -94,7 +94,12 @@ export function catalog(w,u,section,kit,catalogShapes,{D,button,ico}){
   link('metals:11','Replicate the factory','工場の複製','Furnaces, foundry and printer','電解炉・鋳造機・プリンタ・ガラス炉')+
   ['lBelt','lCoil','lLathe','lMre','lCast','lEbm','lGlass'].map(kit).join('')+
   link('metals:3','Metal 3D printer','金属3Dプリンタ','Electron beam → machining','ワイヤを積層して切削仕上げ')+link('industry','Oxygen & compute','酸素・計算','Extractor, tank and rack','抽出装置・タンク・ラック')+earth()
- if(section==='power')cards+=link('fission','Fission site','原子炉・線量','Power line and shielding','送電と遮蔽')+link('power','Grid','電力計画','Generation and storage','発電と蓄電')
+ if(section==='power')cards+=link('fission','Fission site','原子炉・線量','Power line and shielding','送電と遮蔽')+link('power','Grid','電力計画','Generation and storage','発電と蓄電')+
+  link('route:grid','Feeder','連系線','Lunar Al · DC / AC','月産アルミ線・地表 / 架空・直流 / 交流')
+ if(section==='logistics')cards=link('route:road','Sintered road','焼結舗装路','Lunar feed · 8 kg/m','月産焼結材・8 kg/m')+
+  link('route:rail','Freight rail','貨物レール','Iron rails and sleepers','月産レール・まくら・台車')+
+  link('route:rope','Ropeway','索道','Fibre and posts','玄武岩繊維・焼結支柱')+
+  link('route:pipe','Pipeline','配管','Water, oxygen or hydrogen','水・酸素・水素')+cards
  if(section==='logistics')cards+=link('port','Landing services','客機用着陸場','Paving and service cable','舗装・給電ケーブル')+
   link('metals:10','Build lunar collectors','月産の回収車を製造','Collector and builder bills','回収車・結合機の部品表')+
   link('polar','Cargo routes','運搬経路','Ice and waypoints','採氷と経由地')+earth()

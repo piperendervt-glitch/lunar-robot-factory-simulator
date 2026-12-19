@@ -8,6 +8,8 @@ import {arm} from './hardware.mjs'
 import {roverWrist} from './actuation.mjs'
 import {tag,tagBase,inspect,builderPoint,envelope,sockets,metalSockets} from './selection.mjs'
 import {winterBays,towerPose} from './winter-rig.mjs'
+import {stationLines} from './line-view.mjs'
+import {routeAt} from './line-chart.mjs'
 import {landedGuest,tileCentre,SERVICE} from './services.mjs'
 
 const V=(...p)=>new T.Vector3(...p)
@@ -134,8 +136,17 @@ export function reportSymbols(w){
  })
  for(let i=0;i<w.equipment.builder;i++){
   if(w.lost.includes(i))continue
+  const truck=w.rovers.find(r=>r.lineBuilder===i)
+  if(truck){
+   result.push({type:'builder',id:i,x:truck.x,y:truck.y,z:truck.z+.8,a:truck.a,h:.3,width:.69,depth:.93})
+   continue
+  }
   const p=builderPoint(w,i)
   deck('builder',i,p.x,p.y,p.z,.69,.93,.3)
+ }
+ for(const l of w.lines||[])for(const c of l.carts||[]){
+  const p=routeAt(l.points,c.s)
+  result.push({type:'line',id:l.id,x:p.x,y:p.y,z:.08,a:p.az,width:.89,depth:.72,h:c.load?.54:.35})
  }
  for(const [key,x] of Object.entries(sockets))if(w.equipment[key])
   deck('equipment',key,x,-1.43,1.065,key==='parcel'?.18:.58,.38,.46)
@@ -175,6 +186,7 @@ export function reportSymbols(w){
 // FPV only uses the detector's envelopes. External selection and preview
 // nodes must remain invisible when the camera changes to the pilot's view.
 function landmarks(scene){
+ const drawLines=stationLines(scene)
  const markers=[],box=new T.BoxGeometry(1,1,1),frame=new T.EdgesGeometry(box)
  const line=new T.LineBasicMaterial({color:0xe5f0fa,toneMapped:false})
  const solid=new T.MeshLambertMaterial({color:0x9cacc1}),loose=flat(0xc17c43)
@@ -194,6 +206,7 @@ function landmarks(scene){
  grid.material.transparent=true;grid.material.opacity=.36;grid.material.depthWrite=false
  let ship,cell,priorLine
  function draw(list,report){
+  drawLines(report)
   base.visible=grid.visible=!!report?.equipment
   selection.visible=ghost.visible=cable.visible=grade.visible=false
   for(const a of anchors)a.visible=false

@@ -7,16 +7,27 @@ import {draw} from './incidents.mjs'
 import {quantize} from './remote-sensor.mjs'
 import {propagation} from './remote-clock.mjs'
 import {predict,predictionError} from './predict.mjs'
+import {planPoints} from './line-chart.mjs'
 
 const channels=(`t equipment plan lights camera unpacked sites impacts cells jobs turn feed packedFeed raw winter onboardOff
  kwh lunarOnly lunar lunarKwh iceBeam iceKwh rawOre rawFe tailings tailingsOre tailingsFe metal slag ice water melting feedIce oxygen hydrogen oxygenMade boiled hydrogenBoiled
  computeKwh computeCredits economy accounts port spares kitLocal ties batch members store cool temp sun cargo
  policy tracking credits cores order landers made free delivered finish aiAuto progress roll pitch sink debris
  lost broken stress rev assembly history gen draw cap grid rejection health maintenance arrays reactor
- fission dose coreDose rackDose opticsDose aprons freightRoute flights exposure failure`).split(/\s+/)
+ fission dose coreDose rackDose opticsDose aprons freightRoute flights exposure failure haulDay lineWork`).split(/\s+/)
 function stationPacket(w,previous){
  const body={}
  for(const key of channels)if(w[key]!=null)body[key]=w[key]
+ // Planned alignments and the last report of work on them belong to the
+ // station ledger. Do not transmit metre samples or span terrain profiles.
+ if(w.lines)body.lines=w.lines.map(({corners,points,...line})=>{
+  const plan=planPoints(corners||points)
+  if(line.grid){
+   const {breakAge,dustLimit,...meter}=line.grid
+   line.grid=meter
+  }
+  return {...line,corners:plan,points:plan,spans:[],probes:[]}
+ })
  if(body.fission)body.fission={...body.fission,line:[]}
  if(body.winter?.towers.length)body.winter={...body.winter,towers:body.winter.towers.map(t=>({...t,line:[],baseZ:quantize(ground(t.x,t.y,w),.01)}))}
  // Only a small progress packet while the experiment is in flight.
@@ -80,12 +91,12 @@ export function earthTick(w,s,channel){
   d.outage=false
  }
  while(d.queue.length&&d.queue[0].due<=w.t+1e-8){
-  const {body,reacquired}=d.queue.shift(),a=d.report.rovers[0],b=body.rovers[0]
+  const {body,reacquired,due}=d.queue.shift(),a=d.report.rovers[0],b=body.rovers[0]
   if(a&&b&&!b.stale&&b.sampled>a.sampled){
    const elapsed=b.sampled-a.sampled
    const expected=predict([fix(a)],[],elapsed,'linear').state
    d.error=predictionError(expected,fix(b))
-   if(reacquired||a.stale)d.reacquired={t:w.t,error:d.error}
+   if(reacquired||a.stale)d.reacquired={t:due,error:d.error}
   }
   d.report=body
  }

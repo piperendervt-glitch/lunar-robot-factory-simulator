@@ -126,6 +126,7 @@ function check(w,j){
  }else if(!w.health)return 'off'
  else if(!Object.hasOwn(actions,action)||!Object.hasOwn(w.health,target)||!h)return 'invalid'
  if(actor===target||!actors(w).includes(actor))return 'invalid'
+ if(w.lineWork&&[actor,target].includes('builder'+w.lineWork.who))return 'busy'
  if(h?.stripped||!available(w,actor))return 'unavailable'
  const a=rover(w,actor),b=rover(w,target)
  const stopped=installed(w,target)?.wear>=1||lockedOpen(installed(w,target))
@@ -141,7 +142,7 @@ function check(w,j){
  if(action==='forge'){
   if(!['blade','lining'].includes(part))return 'invalid'
   if(!w.equipment.furnace||!available(w,'furnace'))return 'furnace'
-  if(w.jobs.length||w.port?.work?.phase==='print')return 'busy'
+  if(w.jobs.length||w.lineWork?.phase==='print'||w.port?.work?.phase==='print')return 'busy'
   if(w.feed<j.feed)return 'feed'
  }
  if(w.spares<j.spares)return 'spares'

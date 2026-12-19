@@ -1,7 +1,7 @@
 // Optical dust depth is accumulated by the fixed-step simulation. No camera,
 // frame clock or random seed enters the exposure of an object.
 import {MOON,SOIL,clamp,supplyHeight,SUPPLY} from './physics.mjs'
-import {ground,excavate} from './terrain.mjs'
+import {ground,excavate,paved} from './terrain.mjs'
 import {filmOffset,mirrorBeam} from './solar.mjs'
 import {fallout} from './impact.mjs'
 import {towerHub} from './ridge.mjs'
@@ -237,7 +237,8 @@ export const onGarageFloor=(x,y)=>Math.abs(x+1)<.615&&y> -2.9&&y< -1.35
 export function wheelDust(w,r,body,dt,rover){
  const shear=Math.abs(r.slip*r.w)*dt
  if(!shear)return
- const amount=perKg*SOIL.rho*rover.wheels*rover.b*r.sink*shear
+ r.dustFactor=paved(w,r.x,r.y)?.1:1
+ const amount=perKg*SOIL.rho*rover.wheels*rover.b*r.sink*shear*r.dustFactor
  const forward=r.v>=0,hx=Math.cos(r.a),hy=Math.sin(r.a),rear=trailingAxle(r.v)
  for(const side of [-.457,.457]){
   const x=r.x+rear*hx-side*hy,y=r.y+rear*hy+side*hx

@@ -59,7 +59,34 @@ function* nodes(field){
 }
 export const terrainNodes=w=>nodes(w.terrain?.dz)
 export const pressureNodes=w=>nodes(w.terrain?.pressure)
-export function roadFactor(w,x,y){return sample(w.terrain?.road,x,y)}
+// The 1.6 m wide slab follows each surveyed leg. The end of a partly
+// laid leg is a hard cutoff, not a disc of finished road ahead of work.
+export function paved(w,x,y){
+ if(!w.lines?.length)return false
+ for(const l of w.lines){
+  if(l.kind!=='road'||!l.built)continue
+  const points=l.corners||l.points
+  for(let i=1;i<points.length;i++){
+   const a=points[i-1],b=points[i]
+   if(a.s>=l.built)break
+   const dx=b.x-a.x,dy=b.y-a.y
+   const t=((x-a.x)*dx+(y-a.y)*dy)/(dx*dx+dy*dy)
+   if(t<0&&i===1||t>1&&i===points.length-1)continue
+   const u=clamp(t),at=a.s+(b.s-a.s)*u
+   if(at>l.built||(x-a.x-u*dx)**2+(y-a.y-u*dy)**2>.8**2)continue
+   return true
+  }
+ }
+ return false
+}
+// Centreline traffic is counted on the planner grid. A tyre remaining
+// within one 0.5 m cell contributes one passage independent of speed.
+const lane=(x,y)=>key(Math.round(2*x),Math.round(2*y))
+export function roadFactor(w,x,y){
+ if(paved(w,x,y))return 7
+ const t=w.terrain
+ return Math.max(sample(t?.road,x,y),.005*(t?.passes?.[lane(x,y)]||0))
+}
 function sample(field,x,y){
  if(!field||Math.abs(x)*SCALE>=STRIDE/2-1)return 0
  x*=SCALE;y*=SCALE
@@ -107,6 +134,8 @@ export function impactGround(w,{x,y,radius,depth,escaped}){
  ;(t.impacts??=[]).push({x,y,radius,depth,escaped})
  for(const field of [t.pressure,t.road])for(const [a,b] of nodes(field))if(Math.hypot(a-x,b-y)<1.4*radius)
   delete field[key(Math.round(a*SCALE),Math.round(b*SCALE))]
+ for(const [a,b] of nodes(t.passes))if(Math.hypot(5*a-x,5*b-y)<1.4*radius+.35)
+  delete t.passes[lane(5*a,5*b)]
  changed(t,x,y,1.4*radius);t.trackRev++
 }
 export const stiffness=(x,y,w,b,D)=>reloadFactor(sample(w?.terrain?.pressure,x,y),b,D)
@@ -114,6 +143,10 @@ function move(t,k,dz){
  if(!dz)return
  t.dz[k]=(t.dz[k]||0)+dz
  if(t.road)delete t.road[k]
+ if(t.passes){
+  const j=Math.round(k/STRIDE)
+  delete t.passes[lane((k-j*STRIDE)/SCALE,j/SCALE)]
+ }
  if(k in t.pressure){
   delete t.pressure[k] // loose fill or newly exposed soil
   t.trackRev=(t.trackRev||0)+1
@@ -122,6 +155,16 @@ function move(t,k,dz){
 // Contact coordinates match the six hubs in the renderer. Peak pressure
 // saturates for repeated passes under the same load, independent of speed.
 export function tread(w,r,W,length,width){
+ if(paved(w,r.x,r.y)){
+  delete r.lastLane
+  return
+ }
+ const now=lane(r.x,r.y)
+ if(now!==r.lastLane){
+  const passes=w.terrain.passes??={}
+  if(r.lastLane!=null)passes[r.lastLane]=Math.min(8,(passes[r.lastLane]||0)+1)
+  r.lastLane=now
+ }
  const map=w.terrain.pressure,hx=Math.cos(r.a),hy=Math.sin(r.a),p=W/(width*length)
  const pressure=Math.hypot(r.x,r.y)>25?Math.round(p):p
  // Sample both sides of each track, inset by half a grid cell.

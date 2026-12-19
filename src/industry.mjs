@@ -44,7 +44,7 @@ export function industryLoads(w,sun,load,base){
  const online=(guest||e.rack&&sun.vis>0)&&base.enabled&&(w.radio?channel>0:earthVisible(w,sun))
  const radio=(e.rack||guest)&&load('radio','radio',online?RADIO_KW:0)
  const cloud=online&&radio.enabled&&sun.vis>0
- const local=w.aiAuto||w.pilot?.kind==='rover'&&w.pilot.reflex.tilt>0
+ const local=w.aiAuto||w.pilot?.kind==='rover'&&w.pilot.reflex.tilt>0||!!w.lines?.some(l=>l.mode==='optimize')
  const rack=e.rack&&load('rack','rack',cloud?RACK_KW:local&&base.enabled?LOCAL_KW:0)
  return {extractor,rack,radio,guest,input,channel,local}
 }

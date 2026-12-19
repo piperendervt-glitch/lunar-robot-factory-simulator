@@ -15,6 +15,7 @@ export function inventory(w){
  return {earth,local,share,mass:earth+local,cost:w.plan.total+w.accounts.freight,
   equipment:{...w.equipment},cells:w.cells.map(({id,x,y,z,h,k,shape,metal})=>({id,x,y,z,h,k,shape,metal})),
   towers:w.winter.towers.map(({x,y,height,parts,ready,length})=>({x,y,height,parts,ready,length})),
+  lines:(w.lines||[]).map(({id,kind,length,ready,parts,mode})=>({id,kind,length,ready,parts,mode})),
   rovers:w.rovers.length,policy:structuredClone(w.policy),stock:{...w.metal.stock},
   storage:{battery:w.store,gas:w.winter.gas,water:w.winter.water,sand:w.winter.bathKwh},
   fuel:w.winter.fuel,sand:w.winter.sand,recover:w.winter.recover}

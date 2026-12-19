@@ -60,7 +60,7 @@ const idle=r=>r&&!r.remote&&!r.serviced&&!r.hold&&!r.load&&!r.goal&&!r.dig&&!r.g
 export function serviceQuote(w,kind){
  const p=w.port,g=p.guest
  if(w.tip)return 'down'
- if(w.maintenance?.active?.phase==='print'&&(kind==='pave'||kind==='freightPrint'))return 'busy'
+ if((w.maintenance?.active?.phase==='print'||w.lineWork?.phase==='print')&&(kind==='pave'||kind==='freightPrint'))return 'busy'
  if(['freightPrint','freightLay','berm'].includes(kind)){
   const site=location(w),a=apronAt(w)
   if(p.work)return 'busy'

@@ -1,12 +1,17 @@
 import {SOIL,sky,terrainLight,groundTemperature} from './physics.mjs'
 import {ground,roadFactor} from './terrain.mjs'
+import {railObstacles,railClearance} from './line-physics.mjs'
 import {LAMP_WATTS,lampRequest,roverLampWatts} from './lighting.mjs'
 
 export const fieldLimit=620
 // A blade pass preloads the running surface. Apply the changed modulus
 // in the wheel law, including its effect on shear contact length.
 export function roadSoil(f){
- return f?{...SOIL,kc:SOIL.kc*(1+f),kphi:SOIL.kphi*(1+f)}:SOIL
+ return f?{...SOIL,kc:SOIL.kc*(1+f),kphi:SOIL.kphi*(1+f),K:f===7?SOIL.K/2:SOIL.K}:SOIL
+}
+export function roadPreference(w,x,y){
+ const f=roadFactor(w,x,y)
+ return f===7?.25:f>.04?.1*f:0
 }
 export const coldLoad=(kelvin,vis,watts=LAMP_WATTS.work*(1-vis))=>.45*Math.max(0,140-kelvin)+watts
 // The vehicle samples its thermal surroundings in 0.5 m bins, once
@@ -49,6 +54,7 @@ export function polarRoute(w,start,end,vehicle,footprint,guest){
  if(w.fission)obstacles.push([w.fission,1.35])
  for(const t of w.winter?.towers||[])obstacles.push([t,1.6])
  for(const r of w.rovers)if(r!==vehicle&&!r.v&&!r.ramp&&!r.goal&&'v' in vehicle)obstacles.push([r,1.4])
+ if(w.lines?.length)railObstacles(w,obstacles)
  const cache=new Map(),heap=[]
  const tx=Math.round(2*end.x),ty=Math.min(-4,Math.round(2*end.y))
  function node(i,j){
@@ -56,7 +62,8 @@ export function polarRoute(w,start,end,vehicle,footprint,guest){
   if(cache.has(k))return cache.get(k)
   const x=i/2,y=j/2
   if(Math.abs(x)>fieldLimit||y< -fieldLimit||y> -2||y> -3.5&&Math.abs(x+1)<1.2&&x!==-1||
-     obstacles.some(([p,r])=>Math.abs(x-p.x)<r&&Math.hypot(x-p.x,y-p.y)<r)){
+     obstacles.some(([p,r])=>Math.abs(x-p.x)<r&&Math.hypot(x-p.x,y-p.y)<r&&
+       !(p.s!=null&&[start,end].some(q=>Math.abs(x-q.x)<=.25&&Math.abs(y-q.y)<=.25&&Math.hypot(q.x-p.x,q.y-p.y)>railClearance)))){
    cache.set(k,null);return null
   }
   const a=Math.abs(tx-i),b=Math.abs(ty-j)
@@ -108,7 +115,7 @@ export function polarRoute(w,start,end,vehicle,footprint,guest){
    if(!q||q.closed||i&&(q.i===-2&&q.y>=-3.5||p.i===-2&&p.y>=-3.5))continue
    const d=i&&j?Math.SQRT1_2:.5,grade=Math.abs(q.z-p.z)/d
    if(grade>.2)continue
-   const cost=p.cost+d*(1+.6*grade-.1*roadFactor(w,q.x,q.y))
+   const cost=p.cost+d*(1+.6*grade-roadPreference(w,q.x,q.y))
    if(cost<q.cost)put(q,cost,p)
   }
  }

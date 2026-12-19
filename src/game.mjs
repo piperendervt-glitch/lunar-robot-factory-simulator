@@ -21,6 +21,8 @@ import {stationPanel,stationSummary,incidentLabel,stationEnabled,jobLabel} from 
 const reactor=(w,kind,p)=>command(w,'reactor',[kind,p??null].filter(x=>x!==null),['stop','start'].includes(kind)?null:0)
 const aim=(w,i,...rest)=>!command(w,'target',[i,...rest],i)
 import {ICE_BASIN,NEAR_ICE} from './terrain.mjs'
+import {lineEditor,lineName} from './line-ui.mjs'
+import {gridOverview} from './line-grid-ui.mjs'
 import {groundTemperature} from './physics.mjs'
 import {trackingLight} from './solar.mjs'
 import {tractionDraw} from './realism.mjs'
@@ -307,7 +309,7 @@ function mode(m,focus=true){
   if(w.camera>=0||w.radio?.queue.some(p=>p.cmd==='camera')){command(w,'camera',[-1]);save()}
   u.snap=true
  }
- delete u.selected;delete u.pan;delete u.inspectFocus;assignment=false
+ delete u.selected;delete u.pan;delete u.inspectFocus;delete u.lineDraft;delete u.linePreview;assignment=false
  delete u.supply;delete u.service;delete u.truck;delete u.impact;delete u.port;delete u.rack;delete u.outpost
  Object.assign(u,{mode:m,az:m==='build'?.63:.4,alt:m==='build'?.54:m==='drive'?.48:.28,dist:m==='build'?7.65:m==='drive'?7.1:19.5})
  if(m==='build'&&focus)advise()
@@ -687,7 +689,9 @@ function readout(){
  $('desk').hidden=!build
  $('quick').hidden=!build
  if(build)html('quick',toolbar(w,u,slots,assignment,ui()))
- const detail=u.selected&&inspector(w,u.selected,ui())
+ const routeForm=u.lineDraft&&lineEditor(w,u.lineDraft,ui())
+ if(routeForm)u.linePreview=routeForm.preview
+ const detail=routeForm?.html||u.selected&&inspector(w,u.selected,ui())
  $('inspect').hidden=!detail
  $('game').classList.toggle('inspecting',!!detail)
  if(detail)updateInspector(detail)
@@ -695,7 +699,10 @@ function readout(){
  const work=j?(j.who?'B':'A')+'　'+(w.tip?D('Offline','作業停止'):j.retreat?D('Withdrawing','引き戻し中'):j.reclaim?D('Dismantling','撤去中'):j.phase==='lock'&&j.fit?masonry().lock(j):j.stuck?D('Rail stop','台車停止'):j.salvage?D('Recovery','部材回収'):j.p<1?D('Sintering','焼結中'):j.phase==='back'?D('Returning','帰還中'):j.phase==='grip'?D('Gripping','把持'):j.phase==='out'?D('Transport','運搬中')+' '+Math.abs(j.v).toFixed(2)+' m/s':unroll(j)&&j.q>=PLANT.place&&!j.fixed?D('Deploying','展開中'):D('Locking','締結中')):''
  const prog=j?j.p<1?j.p*.5:j.phase==='back'?.8+.2*(1-j.s/(j.len||1)):j.phase==='lock'?.8+.2*clamp(j.q/(PLANT.place+unroll(j)+(j.fit?.units||j.undo||0))):.5+.3*j.s/(j.len||1):w.progress||undefined
  let action=''
- if(u.service&&w.maintenance?.active){
+ if(u.lineDraft){
+  action=meter(D('ROUTE','敷設経路'),D('Click to add a waypoint','地面をクリックで経由点を追加'))+
+   button('routeUndo','↶','',!u.lineDraft.points.length)+button('routeLay',D('Lay route','敷設'),'hot',!u.linePreview?.length||!!u.linePreview?.err)
+ }else if(u.service&&w.maintenance?.active){
   action=meter(D('SERVICE','保守作業'),jobLabel(w.maintenance.active,D),w.maintenance.active.progress)+button('station:health',D('Schedule','保守の予定'),'main')
  }else if(u.truck!=null&&w.health?.['rover'+u.truck]?.failed){
   action=button('asset:rover'+u.truck,D('Stopped · schedule service','故障停止・保守の予定へ'),'hot')
@@ -823,7 +830,7 @@ function electricity(tab){
  if(w.radio)s+='<p class="caution">'+D('Switching off base services also stops command reception.','基地基本負荷を切ると管制指示も受信できなくなります。')+'</p>'
  if(w.tip)return s+'<p>'+txt('down')+'</p>'
  if(tab==='schedule'){
-  const label=l=>({
+  const label=l=>/^(line|grid)/.test(l.id)?lineName(l.kind,D)+' #'+l.id.slice(4):({
    base:D('Base services','基地基本負荷'),heater:D('Heaters','保温ヒーター'),sieve:D('Sieve','ふるい分け'),
    trip:D('Trip winding','継電器・非常停止巻線'),furnace:D('Sintering','焼結炉'),science:itemName('science',ja),
    rfc:itemName('rfc',ja),sandBath:itemName('sandBath',ja),
@@ -843,12 +850,14 @@ function electricity(tab){
    const vehicle=w.realism.battery&&l.kind==='rover'&&w.rovers[i]
    const lights=vehicle&&r.lights.rovers[i]
    const mobile=vehicle&&packPower({...vehicle,aux:lights.aux},1,i===w.camera,lights.standby)<0
-   const state=!l.enabled?shifts.off:l.kind==='pv'?D('Net ','送電 ')+(r.pv[+l.id.slice(4)].net*1000).toFixed(1)+' W':l.kw?(l.kw*l.fraction).toFixed(3)+' kW'+(l.fraction<1?' · '+Math.round(100*l.fraction)+'%':''):mobile?D('On battery','車載電池')+' '+(vehicle.kwh??PACK).toFixed(2)+' kWh':D('Idle','待機中')
+   const state=!l.enabled?shifts.off:l.kind==='grid'?D('Net ','送電 ')+(r.feeders[l.id.slice(4)].net*1000).toFixed(1)+' W':
+    l.kind==='pv'?D('Net ','送電 ')+(r.pv[+l.id.slice(4)].net*1000).toFixed(1)+' W':l.kw?(l.kw*l.fraction).toFixed(3)+' kW'+(l.fraction<1?' · '+Math.round(100*l.fraction)+'%':''):mobile?D('On battery','車載電池')+' '+(vehicle.kwh??PACK).toFixed(2)+' kWh':D('Idle','待機中')
    s+='<div>'+label(l)+'<small class="'+(l.fraction<1?'red':'aqua')+'">'+state+'</small></div>'+select('rank',rank,ranks)+select('when',shift,shifts)
   }
   return s+'</div>'
  }
  const f=outlook(w)
+ s+=gridOverview(w,r,ja)
  s+='<div class="powerValues">'+unit(D('Supply','発電'),r.gen,'kW')+unit(D('Demand','需要'),r.draw,'kW')+unit(D('Stored','蓄電'),w.store,'kWh')+'</div>'
  s+='<div class="powerLines">'+line(D('Roll-out PV','薄膜発電'),(r.film*1000).toFixed(1)+' W')+
   line(D('Mirror heat / electricity displaced','集光熱 / 焼結の節電'),r.received.toFixed(2)+' / '+r.direct.toFixed(2)+' kW')+
@@ -898,7 +907,9 @@ const credits=x=>x.toLocaleString('en-US',{minimumFractionDigits:2,maximumFracti
 const litres=m3=>Number((1000*m3).toFixed(3))
 const serviceTask=k=>({tower:D('Ridge PV','発電塔の敷設'),steel:D('Deliver steel','鋼材を搬入'),maintenance:D('Service','保守作業中'),reactor:D('Reactor work','原子炉の設置・遮蔽'),freightPrint:D('Firing cargo tiles','補給場の舗装板を焼結'),freightLay:D('Paving freight pad','補給場の敷設'),berm:D('Building berm','土手工事'),pave:D('Firing tiles','舗装板を焼結中'),lay:D('Paving','舗装中'),connect:D('Connecting cable','ケーブル接続中'),disconnect:D('Recovering cable','ケーブル回収中'),reuse:D('Refuelling setup','給油の準備中')})[k]
 const onSupplyRun=r=>!!(r&&(r.service||r.freight||r.loading||r.installing||r.ramp||r.goal?.id===-4||r.stalled?.id===-4))
-const cargoTask=r=>r.service?serviceTask(r.service):r.waitDock?D('Waiting for the intake','投入口の空き待ち'):r.stalled?D('Stopped','立ち往生'):r.ramp?D('Disembarking','降車中'):r.loading?D('Loading','積み込み中'):
+const cargoTask=r=>r.service==='line'?(r.stalled?D('Stuck','立ち往生'):w.lineWork?.phase==='print'?D('Sintering','焼結中'):D('Laying line','敷設中'))+' #'+w.lineWork?.id:
+ r.haul?D('Transfer #','積替え #')+r.haul+' · '+kg(r.load)+' kg':
+ r.service?serviceTask(r.service):r.waitDock?D('Waiting for the intake','投入口の空き待ち'):r.stalled?D('Stopped','立ち往生'):r.ramp?D('Disembarking','降車中'):r.loading?D('Loading','積み込み中'):
  r.installing?D('Fitting ','据付中 ')+itemName(r.installing[0],ja):r.freight?D('Hauling ','運搬中 ')+kg(r.load)+' kg':D('To lander','着陸機へ移動中')
 const cargoName=k=>k==='feed'?name(k):itemName(k,ja)
 const cargoList=items=>Object.keys(freight).filter(k=>items[k]).map(k=>cargoName(k)+(k==='feed'?' '+items[k]+' kg':' × '+items[k])).join('　')
@@ -1380,7 +1391,7 @@ function chooseObject(obj,focus=false){
  }
 }
 function objectFrom(kind,value){
- const id=['cell','rover','builder','site','lander','debris'].includes(kind)?Number(value):value
+ const id=['line','cell','rover','builder','site','lander','debris'].includes(kind)?Number(value):value
  return kind==='ground'?u.selected:{kind,id}
 }
 function assign(i,k){
@@ -1401,6 +1412,12 @@ function slot(i,register){
  }else if(permitted(w,slots[i]))dispatch(slots[i])
  else note(w.cells.length?D('Unavailable with this equipment or realism.','搭載品または現実度の条件を確認してください。'):txt('starter'))
 }
+function addVertex(p){
+ if(!p||![p.x,p.y].every(Number.isFinite)||!u.lineDraft)return
+ const a=u.lineDraft.points
+ if(a.length<32)a.push({x:p.x,y:p.y})
+ readout()
+}
 function dispatch(key){
  if(!w)return
  invalidateBatch()
@@ -1412,6 +1429,31 @@ function dispatch(key){
  else if(cmd==='skip'){setFlight(PRELUDE,9);u.snap=true;save()}
  else if(u.intro<9)return
  else if(cmd==='back')back()
+ else if(cmd==='route'){
+  dialog('');mode('base')
+  Object.assign(u,{alt:1.14,az:0,dist:32,snap:true,lineDraft:{kind:value,points:[],options:{}}})
+ }else if(cmd==='routeCancel')mode('base')
+ else if(cmd==='routePoint'){
+  const p=({coords:{x:$('routeX')?.valueAsNumber,y:$('routeY')?.valueAsNumber},dock,ice:ICE_BASIN,
+   near:NEAR_ICE,reactor:w.fission,port:w.port})[value]||w.winter.towers.find(t=>t.id===value)||
+   w.lines.find(a=>'stop'+a.id===value)?.points.at(-1)
+  addVertex(p)
+ }else if(cmd==='routeUndo')u.lineDraft?.points.pop()
+ else if(cmd==='routeLay'&&u.lineDraft){
+  const {kind,points,options}=u.lineDraft
+  err=command(w,'line',[kind,structuredClone(points),{...options}],0)
+  if(!err){
+   mode('base')
+   if(!w.radio)u.selected={kind:'line',id:w.lines.at(-1).id}
+   save()
+  }
+ }else if(cmd==='dispatchLine'||cmd==='grid'){
+  const [,,action,v]=key.split(':')
+  const n=v==='true'||v==='false'?v==='true':Number.isFinite(Number(v))?+v:v
+  err=command(w,cmd,[+value,action,n],action==='collect'&&n>=0?n:null)
+  if(!err)save()
+  if(modal)dialog(w.radio||err?'':modal)
+ }
  else if(cmd==='winter'){winterTab=value||'task';dialog('winter')}
  else if(cmd==='deselect')deselect()
  else if(cmd==='inspect'||cmd==='locate'||cmd==='jump'){
@@ -1778,6 +1820,11 @@ H.addEventListener('click',e=>{
  else if(e.target===$('modal'))dialog('')
 })
 H.addEventListener('change',e=>{
+ if(u.lineDraft&&e.target.closest('.routeOpts')&&e.target.name){
+  const {type,checked,name,value}=e.target
+  u.lineDraft.options[name]=type==='checkbox'?checked:name==='fluid'?value:Number(value)
+  readout();return
+ }
  if(e.target.dataset.station){
   const field=e.target.dataset.station
   station[field]=e.target.value
@@ -1866,6 +1913,7 @@ window.addEventListener('keydown',e=>{
  if(u.intro<9){dispatch(k===bindings.lang?'lang':'skip');return}
  if(k==='Escape'){
   if(assignment){assignment=false;readout()}
+  else if(u.lineDraft)dispatch('routeCancel')
   else if(u.gradePick)dispatch('grade:resume')
   else if(u.selected)dispatch('deselect')
   else if(u.observe||u.mode!=='base'||u.pan||u.outpost||u.truck!=null||u.supply!=null||u.port||u.impact||u.rack||u.service)dispatch('m:base')
@@ -1915,9 +1963,11 @@ canvas.onpointerup=e=>{
  if(moved||touch.size||modal)return
  if(u.clean){clean(false);return}
  if(u.intro<9||u.observe||u.alt<0)return
- const build=u.mode==='build'&&e.button!==2,p=stage.pick(e.clientX,e.clientY,build,u.gradePick)
+ const build=u.mode==='build'&&e.button!==2,p=stage.pick(e.clientX,e.clientY,build,u.gradePick||!!u.lineDraft)
  if(!p)return
- if(u.gradePick){
+ if(u.lineDraft){
+  addVertex({x:rounded(p.x),y:rounded(p.y)})
+ }else if(u.gradePick){
   invalidateBatch()
   area={...area,x:rounded(p.x),y:rounded(p.y)}
   dialog('grade')

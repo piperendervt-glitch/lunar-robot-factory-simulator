@@ -9,6 +9,7 @@ import {rates} from './power.mjs'
 import {landedGuest,tileCentre,SERVICE} from './services.mjs'
 import {catalogue,skyMatrix} from './stars.mjs'
 import {winterBays,towerPose} from './winter-rig.mjs'
+import {inkFor,laidRoute,routeAt} from './line-chart.mjs'
 
 const {sin,cos,PI}=Math
 const ice='#8ff2ee',gold='#ffbf63',white='#ecf6ff',ink='#101d2a',edge='#879eaa'
@@ -266,6 +267,38 @@ export function mapView(canvas){
    dot('lander',w.landers.length,w.order,radius)
   }
   cable(w.port.line,'port',ice)
+  for(const route of w.lines||[]){
+   const points=laidRoute(route),colour=inkFor(route)
+   if(points.length<2)continue
+   g.save()
+   g.lineJoin='round'
+   const width=Math.max(route.kind==='road'?1.6:route.kind==='rail'?.84:.1,2.8/pixels)
+   g.lineWidth=width+2/pixels
+   line(points,ink)
+   g.lineWidth=width
+   cable(points,route.id,colour,'line')
+   if(route.kind==='rail'||route.kind==='road'){
+    g.lineWidth=width*.5
+    if(route.kind==='road')g.setLineDash([.35,.25])
+    line(points,route.kind==='road'?'#81786f':ink)
+    g.setLineDash([])
+   }
+   g.lineWidth=1.6/pixels
+   for(const p of [points[0],points.at(-1)])circle(p.x,p.y,4/pixels,ink,colour)
+   for(const car of route.carts||[]){
+    const p=routeAt(points,car.s),length=Math.max(.92,12/pixels)
+    g.save();g.translate(p.x,p.y);g.rotate(p.az)
+    box(0,0,length,length*.63,car.load?colour:ink,white)
+    circle(car.dir*length*.46,0,.135*length,white,ink)
+    g.restore()
+   }
+   if(route.fault){
+    const p=routeAt(points,route.faultAt??route.built/2)
+    circle(p.x,p.y,6/pixels,colour,ink)
+    for(const sign of [-1,1])line([{x:p.x-3/pixels,y:p.y-sign*3/pixels},{x:p.x+3/pixels,y:p.y+sign*3/pixels}],ink)
+   }
+   g.restore()
+  }
   for(const t of w.winter?.towers||[]){
    cable(t.line,t.id,gold,'tower')
    if(!towerPose(t).placed)continue
@@ -385,7 +418,7 @@ export function mapView(canvas){
    if(!ghost||!u.preview.err)targets.push({kind:'cell',id:c.id,place:ghost,p:[x,y],dx:width/2,dy:height/2,a})
   }
   for(let i=0;i<w.equipment.builder;i++){
-   if(w.lost.includes(i))continue
+   if(w.lost.includes(i)||w.rovers.some(r=>r.lineBuilder===i))continue
    const p=builderPoint(w,i)
    const [x,y]=post(p.x,p.y,p.z)
    circle(x,y,9,ink,w.jobs.some(j=>j.who===i&&j.stuck)?gold:ice)
@@ -394,7 +427,20 @@ export function mapView(canvas){
   }
   for(const [i,r] of w.rovers.entries())if(!u.clean){
    const [x,y]=project(r)
-   text(x,y+.7*pixels+10,'0'+(i+1),i?ice:white)
+   text(x,y+.7*pixels+10,'0'+(i+1)+(r.lineBuilder==null?'':r.lineBuilder?' + B':' + A'),i?ice:white)
+  }
+  if(!u.clean&&u.linePreview){
+   const {points,waypoints=u.linePreview.corners||[],err}=u.linePreview,color=err?'#ff927e':ice
+   const screen=p=>{const [x,y]=project(p);return {x,y}}
+   const path=(points?.length?points:waypoints).map(screen)
+   g.save()
+   g.lineWidth=5;line(path,ink)
+   g.lineWidth=2.7;g.setLineDash([9,5]);line(path,color);g.setLineDash([])
+   waypoints.forEach((p,i)=>{
+    const {x,y}=screen(p)
+    circle(x,y,11,ink,color);text(x,y,String(i+1))
+   })
+   g.restore()
   }
   if(!u.clean){
    const x=x0+Math.min(x0*.48,185),y=y0+H*.20

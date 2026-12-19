@@ -103,6 +103,9 @@ export function integrator(){
   if(request.world)w=request.world
   const {rev,pressure}=w.terrain
   const connected=w.fission?.ready
+  // Survey arrays are immutable. They outlive many changes in laid length,
+  // switches and payload, and new lines can arrive by radio within a batch.
+  const routes=w.lines?.map(({points,spans})=>({points,spans}))
   const changes={writes:{},deletes:[],tracks:[]}
   let result
   w.terrain.pressure=logPressure(pressure,changes)
@@ -114,6 +117,13 @@ export function integrator(){
   const world={...w,terrain}
   if(w.journal&&!request.world)world.journal={...w.journal,initial:null}
   if(connected&&w.fission?.ready)world.fission={...w.fission,line:null}
+  if(routes?.length)world.lines=w.lines.map((line,i)=>{
+   const old=routes[i]
+   if(!old||old.points!==line.points)return line
+   const copy={...line,points:null}
+   if(old.spans&&line.spans===old.spans)copy.spans=null
+   return copy
+  })
   return {...result,world,changes}
  }
 }
@@ -140,5 +150,15 @@ export function motionBetween(a,b,alpha){
   if(!p||p.who!==j.who||p.phase!==j.phase||p.fixed!==j.fixed)return j
   return blend(p,j,['s','a','q'])
  })
- return {...b,rovers,jobs}
+ const pose={...b,rovers,jobs}
+ if(b.lines?.length)pose.lines=b.lines.map((line,i)=>{
+  const old=a.lines?.[i]
+  if(!line.carts?.length||old?.id!==line.id||line.fault||!old.ready)return line
+  return {...line,carts:line.carts.map((cart,j)=>{
+   const prior=old.carts?.[j]
+   if(!prior||cart.dir!==prior.dir||cart.load!==prior.load)return cart
+   return blend(prior,cart,['s'])
+  })}
+ })
+ return pose
 }

@@ -170,10 +170,11 @@ function thermometer(){
 }
 import {lunar} from './regolith.mjs'
 import {solarShader,solarMaps,contactField,rimBounce,basinShadows} from './shadows.mjs'
-import {gravelShader,surfaceDetail} from './gravel.mjs'
+import {gravelShader,surfaceDetail,surveyDetail} from './gravel.mjs'
 import {terrainMesh,N} from './ground-grid.mjs'
 import {distantRelief,surveyNormals} from './winter-relief.mjs'
 import {winterView} from './winter-view.mjs'
+import {lineView} from './line-view.mjs'
 import {printing,trackShader} from './track-surface.mjs'
 function landscape(s,rnd){
  const put=(o,x,y,z)=>{s.add(o);return loc(o,x,y,z)}
@@ -210,7 +211,10 @@ function landscape(s,rnd){
  const nearDetail={value:new T.Vector3()}
  const groundMat=new T.MeshStandardMaterial({map:load('regolith.jpg',true),normalMap:load('relief.jpg'),roughness:1,metalness:0})
  groundMat.color.setRGB(.238,.228,.214) // times the 0.58 mean of the map: normal albedo 0.13
- groundMat.onBeforeCompile=sh=>{
+ // Keep the extra terrain survey samples out of the close-up program.
+ const surveyMat=groundMat.clone()
+ surveyMat.customProgramCacheKey=()=> 'terrain-survey'
+ for(const mat of [groundMat,surveyMat])mat.onBeforeCompile=sh=>{
   sh.uniforms.uOrigin=origin;sh.uniforms.uTrack={value:marks}
   prints.bind(sh)
   sh.vertexShader='attribute float disturbed;varying float moved;varying vec3 vWorld;\n'+sh.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nmoved=disturbed;vWorld=(modelMatrix*vec4(transformed,1.)).xyz;')
@@ -246,6 +250,7 @@ function landscape(s,rnd){
     // At 10 kPa peak pressure, use 18 mm nominal loaded sinkage for relief.
     float reliefFade=1.-.94*smoothstep(9.,64.,length(vViewPosition));
     ${surfaceDetail}
+    ${mat===surveyMat?surveyDetail:''}
     mapN=normalize(vec3(reliefFade*(.42*mapN.xy+mapD.xy*.24)+.34*grit.xy+tg*.018,mapN.z));`))
    .replace('float disk=','float disk=smoothstep(0.,.018,dot(normalize(vNormal),directLight.direction))*')
   sh.fragmentShader=gravelShader+sh.fragmentShader
@@ -257,6 +262,7 @@ function landscape(s,rnd){
  function reshape(w,goal,density,wide,broad){
   const change=broad!==survey
   survey=broad
+  terrain.material=wide?surveyMat:groundMat
   if(Math.abs(goal.x-ox)>11||Math.abs(goal.y-oy)>11){
    centre(Math.round(goal.x/10)*10,Math.round(goal.y/10)*10)
    field=null;edited.clear()
@@ -827,6 +833,7 @@ export function view(canvas){
  }
  const drawReactor=reactorView({scene,add,make:fixedPart,group3,label,metal})
  const drawWinter=winterView({scene,base,add,make,group3,label,faceNormal,metal})
+ const drawLines=lineView(scene,metal,soil,base)
  const drawFoundry=metalWorks({base,add,group3,make:fixedPart,pack,wirePrint})
  const drawMachines=machineWorks({scene,add,group3,make:fixedPart,pack})
  const drawStock=stockGuard({base,make:fixedPart})
@@ -947,7 +954,7 @@ export function view(canvas){
    remoteActive=true
    const r=u.remote
    remote.render(r?.external&&r.report?
-    {...r,inspectFocus:chartFocus(r.report,u)??r.inspectFocus,grade:u.grade}:r||{},dt)
+    {...r,inspectFocus:chartFocus(r.report,u)??r.inspectFocus,grade:u.grade,linePreview:u.linePreview}:r||{},dt)
    const hidden=()=>[0,0,false]
    return {project:hidden,post:hidden,ground:hidden,r:hidden()}
   }
@@ -1143,6 +1150,8 @@ export function view(canvas){
   workers.forEach((o,i)=>{
    o.visible=i<e.builder&&!w.lost.includes(i)
    if(!o.visible)return
+   const ride=w.rovers.find(r=>r.lineBuilder===i)
+   if(!ride&&o.parent!==base)base.add(o)
    if(o.original||w.metal.builders?.[i])fitBody(o,w.metal.builders?.[i],'builder',pack,bind)
    if(!e.rails&&!o.bracket)o.bracket=mesh(o,component('builderBracket'))
    if(o.bracket)o.bracket.visible=!e.rails
@@ -1153,6 +1162,12 @@ export function view(canvas){
    o.rotation.set(0,0,0)
    const rest=()=>[v[0]-.014,v[1],v[2]+.59]
    let p=rest()
+   if(ride){
+    v=[-.22,0,.82]
+    const job=w.lineWork
+    const k=job?.phase==='seat'&&!ride.goal?Math.sin(pi*job.q):0
+    p=mix(rest(),[-1.21,-.28,.25],k)
+   }
    if(!job&&w.pilot?.kind==='builder'&&w.pilot.who===i){
     const d=w.pilot.arm||0,a=w.pilot.wrist||0
     p[0]+=d*Math.cos(a);p[1]+=d*Math.sin(a)
@@ -1334,9 +1349,25 @@ export function view(canvas){
    if(crate.userData.transferring){
     loc(crate,-.25,0,.7);crate.quaternion.identity();delete crate.userData.transferring
    }
-   crate.visible=!!(r.tools||r.freight||r.installing||(tower||kit||r.service==='lay'||r.service==='freightLay'||r.service==='reactor'&&!w.fission?.work?.soil)&&r.load)
-   if(crate.visible)caseScale(crate,kit?1.6:r.tools&&r.load<10?2.5:1)
-   f.load=crate.visible?0:r.load
+   const laying=r.lineBuilder!=null
+   if(laying){
+    const builder=workers[r.lineBuilder]
+    if(builder.parent!==o)o.add(builder)
+    if(!f.bridge)f.bridge=make(o,()=>{
+     for(const d of [-1,1]){
+      B(-.22,.41*d,.797,.708,.072,.046,'586574')
+      for(const k of [-1,1])B(-.22+.208*k,.35*d,.676,.041,.18,.222,'989491')
+     }
+    })
+   }
+   if(f.bridge)f.bridge.visible=laying
+   const payload=laying&&r.load-(w.lines.find(l=>l.id===w.lineWork?.id)?.builderKg??60)
+   crate.visible=!!(r.tools||r.freight||r.installing||payload>.01||(tower||kit||r.service==='lay'||r.service==='freightLay'||r.service==='reactor'&&!w.fission?.work?.soil)&&r.load)
+   if(crate.visible){
+    caseScale(crate,kit?1.6:r.tools&&r.load<10?2.5:1)
+    if(laying)crate.scale.z=.36
+   }
+   f.load=crate.visible||laying?0:r.load
    const mass=f.load||(f.unload?f.unload.load*clamp(1+f.unload.start-clock):0)
    heap.visible=mass>0
    if(heap.visible){
@@ -1383,7 +1414,7 @@ export function view(canvas){
    }
    if(!land||ship)return
    // Slipping wheels throw soil backwards at up to rim speed.
-   const spin=Math.abs(r.slip*r.w)
+   const spin=Math.abs(r.slip*r.w)*(r.dustFactor??1)
    for(let n=Math.min(12,Math.floor(spin*900*step+rnd()));n>0;n--){
     const side=rnd()<.5?-1:1,back=-(.3+rnd()*.7)*Math.abs(r.w)*Math.sign(r.w||1),out=(rnd()-.5)*.5
     const axle=trailingAxle(r.v),X=x+hx*axle-hy*side*.457,Y=y+hy*axle+hx*side*.457
@@ -1599,6 +1630,7 @@ export function view(canvas){
   // plane on all fixed optics, during landing and for close inspection.
   cam.near=land&&!fixed?clamp(dist/72,.047,.36):.047
   reshape(w,land?goal:{x:0,y:0},density,!!wide,!!land&&!fixed&&dist>60)
+  drawLines(land?w:null,land&&!fixed&&!u.clean?u.linePreview:null,cam.position,road)
   let light=s.vis,high=s.vis,earthlit=s.earthVis
   if(land){
    const z=road(goal.x,goal.y)+.5

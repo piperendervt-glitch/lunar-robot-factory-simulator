@@ -5,6 +5,7 @@ import {lockedOpen} from './switchboard.mjs'
 import {sieveWork,BUCKET,armTime} from './realism.mjs'
 import {draw,record} from './incidents.mjs'
 import {solarStorm} from './radio.mjs'
+import {paved} from './terrain.mjs'
 
 const ratings={
  rover:{wheels:[70000,'m'],bearings:[52000,'m'],drive:[80000,'m'],joints:[10000,'cycles'],blade:[18000,'kg'],seals:[650,'τ']},
@@ -118,12 +119,12 @@ function check(w,id,h,key,p){
   record(w,'wearWarning',id,key,lifeLeft(w,id,key))
  }
 }
-function use(w,id,h,key,amount,extra=0,origin,end=true){
+function use(w,id,h,key,amount,extra=0,origin,end=true,abrasion=1){
  const p=h.parts[key]
  if(!p||(!amount&&!extra)||(origin?.wear??p.wear)>=1)return
  p.used=(origin?.used??p.used)+amount
  const factor=key==='seals'||key==='lining'?1:abrasive(h.dust)
- p.wear=clamp((origin?.wear??p.wear)+amount*factor/p.limit+extra)
+ p.wear=clamp((origin?.wear??p.wear)+amount*factor*abrasion/p.limit+extra)
  if(end)check(w,id,h,key,p)
 }
 const mean=nodes=>nodes?nodes.reduce((sum,n)=>sum+n,0)/nodes.length:0
@@ -260,7 +261,7 @@ function mobileWear(w,id,r,h){
  h.x=r.x;h.y=r.y;h.cut=r.cutKg||0
  if(distance||cut)grit(w,id,h)
  if(distance){
-  use(w,id,h,'wheels',distance)
+  use(w,id,h,'wheels',distance,0,null,true,paved(w,r.x,r.y)?.35:1)
   use(w,id,h,'bearings',distance)
   use(w,id,h,'drive',distance)
  }
