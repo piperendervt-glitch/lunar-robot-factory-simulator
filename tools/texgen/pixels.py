@@ -29,11 +29,16 @@ def plate(image, path):
 
     image = image.resize((1024, 1024), Image.Resampling.LANCZOS)
     rgb = np.array(image.convert("RGB"))
-    outside = np.asarray(image.getchannel("A")) < 128
+    from scipy.ndimage import binary_dilation
+    c = rgb.astype(np.int16)
+    # Antialiased rim pixels still carry the matte colour; treat them as outside so it cannot bleed in.
+    tinted = (np.minimum(c[..., 0], c[..., 2]) - c[..., 1] > 40)
+    edge = np.asarray(image.getchannel("A")) < 128
+    outside = binary_dilation(edge, iterations=2) | (tinted & binary_dilation(edge, iterations=6))
     distance, (y, x) = distance_transform_edt(outside, return_indices=True)
-    gutter = outside & (distance <= 12)
+    gutter = outside & (distance <= 18)
     rgb[gutter] = rgb[y[gutter], x[gutter]]
-    rgb[distance > 12] = 0
+    rgb[distance > 18] = 0
     path.parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray(rgb).save(path, quality=86, optimize=True)
 

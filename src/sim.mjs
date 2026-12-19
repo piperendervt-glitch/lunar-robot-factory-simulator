@@ -1,10 +1,10 @@
 // Game layer over the world in physics.mjs. World coordinates in metres: X east, Y north, Z up.
-// Fixed 30 Hz step, no rendering dependencies. Masses are kg, power kW, stored energy kWh.
+// One world clock, 30 Hz mechanics. Masses are kg, power kW, stored energy kWh.
 import * as P from './physics.mjs'
 import {terrainState,ground,stiffness,tread,excavate,strip,push,depthNeeded,SCALE} from './terrain.mjs'
 import {landingDust,wheelDust,bladeDust,intakeDust,supplyDust} from './deposition.mjs'
 export {crater,ground,terrainDelta,terrainNodes} from './terrain.mjs'
-export const DT=1/30,G=P.MOON.g,WARP=P.WARP,clamp=P.clamp
+export const DT=1/30,G=P.MOON.g,clamp=P.clamp
 export const shoes=(x,gap,pitch)=>Number(Math.abs(x+pitch/2)>gap/2)+Number(Math.abs(x-pitch/2)>gap/2)
 export const dirs=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]]
 export const dock={x:-2.7,y:-2.38}
@@ -26,7 +26,7 @@ export const ROVER={mass:180,cap:200,wheels:6,D:.32,b:.144,vmax:1.5,pmax:500,yaw
 export const PLANT={lander:4200,firm:10,store:20,base:1,print:8,sieve:1.5,yield:.5,site:570,
  kit:60,batch:2,canister:5,launchEff:.5,fusionEff:.5,tariff:.55,compute:1.7,flight:259200,
  joint:3600,carriage:60,adhesion:.3,motor:60,rail:.6,climb:.15,spin:1,grip:4,place:4,release:5.5,hoist:3}
-const rejection=w=>Math.max(0,P.radiator(w.temp,w.sun,330,w))/1000
+const rejection=(w,sun=w.sun,temp=w.temp)=>Math.max(0,P.radiator(temp,sun,330,w))/1000
 export const compaction=(x,y,w)=>stiffness(x,y,w,ROVER.b,ROVER.D)
 const bayFree=w=>w.rovers.every(r=>Math.hypot(r.x-BAY.x,r.y-BAY.y)>1.5)
 const rover=(x,y,hold=0)=>({x,y,hold,a:hold?-Math.PI/2:0,v:0,w:0,load:0,goal:null,path:null,dig:0,grade:null,grip:0,wheel:0,sink:0,slip:0,pull:0,watts:60})
@@ -34,7 +34,7 @@ export const cell=(w,id)=>w.cells.find(c=>c.id===id)
 export const count=(w,k)=>w.cells.filter(c=>c.k===k).length
 const site=(w,x,y)=>({x,y,id:w.uid++,m:PLANT.site})
 export function init(){
- const w={v:10,t:0,uid:1,rovers:[{...rover(-1,-3.6),a:-Math.PI/2}],sites:[],terrain:terrainState(),dust:landingDust(),
+ const w={v:11,t:0,uid:1,rovers:[{...rover(-1,-3.6),a:-Math.PI/2}],sites:[],terrain:terrainState(),dust:landingDust(),
  cells:[{x:0,y:0,z:1.18,h:1,id:0,k:'',cost:0,feet:0}],jobs:[],turn:0,feed:0,raw:0,fresh:0,
  store:PLANT.store,cap:PLANT.store,gen:PLANT.firm,draw:1,grid:1,cool:1,temp:0,sun:null,
  credits:0,cores:1,he:0,sent:0,energy:0,score:0,order:null,
@@ -117,8 +117,8 @@ function traveller(w,j){
  const c=cell(w,j.path[k+(f<.5?-3:-2)])||w.cells[0]
  return {x,y,z,c}
 }
-const carrying=j=>j.salvage?j.fixed:!j.fixed
-const payload=j=>j.salvage?j.mass:(specs[j.k]?.mass??j.cost)
+export const carrying=j=>j.salvage?j.fixed:!j.fixed
+export const payload=j=>j.salvage?j.mass:(specs[j.k]?.mass??j.cost)
 function weights(w,extra){
  const list=[]
  const add=(c,m,x,y,z)=>list.push({c,m,x,y,z})
@@ -272,12 +272,12 @@ export function track(w,j){
  for(const id of parking(j)){const c=cell(w,id);if(c)pts.push([c.x,c.y,c.z+.017])}
  return pts
 }
-function distances(pts){
+export function distances(pts){
  const at=[0]
  for(let i=1;i<pts.length;i++)at.push(at[i-1]+Math.hypot(...pts[i].map((v,n)=>v-pts[i-1][n])))
  return at
 }
-const vertical=(a,b)=>abs(b[2]-a[2])>.02&&abs(b[0]-a[0])+abs(b[1]-a[1])<.01
+export const vertical=(a,b)=>abs(b[2]-a[2])>.02&&abs(b[0]-a[0])+abs(b[1]-a[1])<.01
 function railBlocked(w,a,b,mass){
  if(vertical(a,b))return false
  const u=pose(w),dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)
@@ -297,8 +297,8 @@ export function request(w,id,dir=0,h=1,k='',who=-1){
  if(w.lost.includes(who))who=1-who
  if(w.jobs.some(j=>j.who===who))return 'busy'
  if(!k)m.dest.id=w.uid++
- w.feed-=m.cost;w.cores-=m.core;w.turn=1-who
- w.jobs.push({...m,who,p:0,phase:'print',q:0,s:0,v:0,a:0,len:0,fixed:false})
+ w.span=null;w.feed-=m.cost;w.cores-=m.core;w.turn=1-who
+ w.jobs.push({...m,who,p:0,phase:'print',q:0,s:0,v:0,a:0,len:0,fixed:false,startTilt:deckTilt(w)})
  return ''
 }
 export function remove(w,id){
@@ -316,13 +316,16 @@ export function remove(w,id){
  }
  w.rev++;event(w,'reclaim');return ''
 }
+// A collector in transit and a collector in production each need a slot,
+// even if one is waiting for the other to clear the bay.
+export const roverSlots=w=>9-w.rovers.length-Number(w.order?.type==='rover')-Number(!!(w.assembly||w.progress))
 export function order(w,type){
  if(w.tip)return 'down'
- if(w.order)return 'busy'
+ if(w.order||type==='rover'&&roverSlots(w)<=0)return 'busy'
  if(!w.free)return 'lock'
  if(w.credits<prices[type])return 'fund'
  // Three days from trans-lunar injection to touchdown.
- w.credits-=prices[type];w.order={type,left:PLANT.flight/WARP};return ''
+ w.span=null;w.credits-=prices[type];w.order={type,left:PLANT.flight};return ''
 }
 // Route planning on a 0.5 m grid of the southern work zone. Edges steeper than the traction
 // limit are closed, so the path follows what the wheels can actually climb.
@@ -366,6 +369,8 @@ function plan(w,a,b){
  return path.filter((p,i)=>!i||i===path.length-1||abs((p.x-path[i-1].x)*(path[i+1].y-p.y)-(p.y-path[i-1].y)*(path[i+1].x-p.x))>1e-6)
 }
 function go(w,r,goal,path=plan(w,r,goal)){
+ delete r.stalled
+ r.check={x:r.x,y:r.y,t:w.t}
  r.goal=goal;r.dig=0;r.path=path;r.routeRev=w.terrain.rev;r.planned=w.t;r.grade=null
 }
 // Regolith is everywhere. Survey reachable gentle ground, giving fresh patches
@@ -403,9 +408,11 @@ export function deposit(w,i){
  if(w.tip)return false
  const r=w.rovers[i]
  if(!r.load||near(r,dock)>1.12)return false
- intakeDust(w,pose(w),r)
+ w.span=null;intakeDust(w,pose(w),r)
  w.raw+=r.load;w.delivered+=r.load;if(count(w,'mine'))w.fresh+=r.load
- r.load=0;r.goal=r.path=null;r.grip=1;event(w,'unload');return true
+ r.load=0;r.goal=r.path=null;r.grip=1
+ if(!i&&!w.aiAuto)event(w,'unload')
+ return true
 }
 const turn=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a))
 
@@ -449,13 +456,24 @@ function bladeDrive(w,g,n,W,gradeForce,vmax){
  }
  return {force,rim:speed/(1-hi)}
 }
+function stalled(w,r){
+ r.stalled=r.goal||true
+ r.goal=r.path=r.grade=null
+ event(w,'stalled')
+}
+export function retry(w){
+ for(const r of w.rovers)if(r.stalled){
+  if(r.stalled===true)delete r.stalled
+  else go(w,r,r.stalled)
+ }
+}
 function drive(w,r,i,keys){
  w.terrain??=terrainState()
  if(r.hold>0){r.hold=Math.max(0,r.hold-DT);return} // still on the hoist
  let [kx,ky]=i?[0,0]:keys
  const auto=i>0||w.aiAuto,manual=!auto&&Math.hypot(kx,ky)>0
- if(manual){r.goal=r.path=r.grade=null;r.dig=0}
- if(auto&&!r.goal&&!r.dig&&!r.grade)target(w,i,r.load?'dock':'rock')
+ if(manual){r.goal=r.path=r.grade=null;r.dig=0;delete r.stalled}
+ if(auto&&!r.stalled&&!r.goal&&!r.dig&&!r.grade&&!target(w,i,r.load?'dock':'rock'))stalled(w,r)
  let tx=kx,ty=ky,throttle=manual?Math.min(1,Math.hypot(kx,ky)):0,toolWatts=0
  const d=r.goal,g=r.grade
  if(d&&!r.dig){
@@ -490,7 +508,7 @@ function drive(w,r,i,keys){
     else w.terrain.spent.push({x:s.x,y:s.y,layers:1})
     w.sites.splice(w.sites.indexOf(s),1)
    }
-   r.dig=0;r.grip=1;if(!i)event(w,'pickup')
+   r.dig=0;r.grip=1;if(!auto)event(w,'pickup')
   }else{
    const hold=ROVER.wheels*P.wheel((ROVER.mass+r.load)*G/ROVER.wheels,1,ROVER.D,ROVER.b).H
    const force=P.blade(c.d,c.w),speed=c.v*Math.min(1,hold/force)*w.grid
@@ -556,6 +574,12 @@ function drive(w,r,i,keys){
   else if(w.t-g.check.t>Math.PI/ROVER.yaw+ROVER.scoop.w/ROVER.scoop.v){
    r.goal=r.path=r.grade=null;event(w,'blocked')
   }
+ }else if(r.goal){
+  // Allow detours and turning. Detect both wheelspin and circling without
+  // getting one terrain sample closer to the destination.
+  const progress=near(r.check,r.goal)-near(r,r.goal)
+  if(progress>=1/SCALE)r.check={x:r.x,y:r.y,t:w.t}
+  else if(w.t-r.check.t>2*(Math.PI/ROVER.yaw+ROVER.scoop.w/ROVER.scoop.v))stalled(w,r)
  }
  if(manual&&!r.goal&&!r.dig&&!g&&abs(r.v)>.15&&r.load<ROVER.cap-.5){let a=w.sites.find(o=>o.m>0&&near(r,o)<.68);if(a)target(w,i,'rock',a.id)}
 }
@@ -611,9 +635,7 @@ function arrive(w,j){
  event(w,'salvage')
 }
 function build(w,dt){
- // One sintering head. The first unfinished job prints, the other waits in its cradle.
  const j=w.jobs[0]
- for(let b of w.jobs){if(b.p>=1)continue;b.p=clamp(b.p+PLANT.print*1000*dt*WARP/(b.cost*P.E_SINTER));break}
  if(!j||j.p<1)return
  if(j.phase==='print'){j.phase='grip';j.q=0}
  const pts=track(w,j),at=distances(pts)
@@ -699,11 +721,13 @@ function fall(w){
 function slide(w){
  const u=pose(w)
  const moved=new Set()
+ let shifted=false
  for(const c of w.cells){
   if(!c.k||moved.has(c))continue
   const s=c.slide||{x:0,y:0,vx:0,vy:0}
   const [vx,vy]=P.slideSpeed(s.vx,s.vy,u.gx,u.gy,u.normal,FRICTION,DT)
-  if(!vx&&!vy&&!c.slide)continue
+  if(!vx&&!vy&&!s.vx&&!s.vy)continue
+  shifted=true
   s.x+=(vx+s.vx)*DT/2;s.y+=(vy+s.vy)*DT/2;s.vx=vx;s.vy=vy;c.slide=s
   if(Math.max(abs(s.x),abs(s.y))<.5)continue
   const x=c.x+s.x,y=c.y+s.y
@@ -717,6 +741,7 @@ function slide(w){
   }
   c.k='';delete c.slide;delete c.plantDust;w.rev++;event(w,'slip')
  }
+ return shifted
 }
 function fracture(w,joint){
  const j=w.jobs[0],at=j?.p>=1?traveller(w,j):null,body=pose(w)
@@ -798,73 +823,157 @@ function structure(w){
   const body=pose(w)
   for(const c of w.cells)c.feet=foundation(c,w,body).feet
  }
- slide(w);fall(w)
 }
-export function step(w,keys=[0,0]){
- w.t+=DT;w.pulse=Math.max(0,w.pulse-DT)
- // Sky and ground temperature on the mission clock.
- const dts=DT*WARP,hours=dts/3600,was=w.sun.vis>0
- const sun=w.sun=P.sky(w.t*WARP);w.temp=P.heat(w.temp,sun,dts)
- if(was!==sun.vis>0)event(w,was?'dusk':'dawn')
- if(w.tip){w.grid=w.draw=w.gen=w.rejection=w.cool=0;structure(w);return}
- let n={}
- for(let c of w.cells)if(c.k)n[c.k]=(n[c.k]||0)+1
- // Supply: lander fission unit, added reactors, tracking arrays. Radiators lose capacity over hot ground.
- w.rejection=rejection(w)
- w.gen=PLANT.firm+(n.reactor||0)*-specs.reactor.kw+(n.solar||0)*specs.solar.area*P.panel(sun)
- w.cap=PLANT.store+(n.battery||0)*specs.battery.kwh
- if(!n.ai)w.aiAuto=false
- // Demand from what is actually running.
+// A static solution remains valid until a support, load or contact changes.
+function settled(w){
+ return w.fixedRev===w.rev&&w.fixedGround===w.terrain.rev&&w.fixedTracks===w.terrain.trackRev
+}
+function mechanics(w){
+ const j=w.jobs[0],tilt=deckTilt(w)
+ structure(w)
+ const shifted=slide(w)
+ fall(w)
+ if(!w.tip){
+  const next=deckTilt(w)
+  const warned=j?.warnings?.some(x=>x==='tip'||x==='slide')
+  if((warned&&!j.alerted&&next>j.startTilt+1e-6)||(Math.tan(tilt)<=FRICTION&&Math.tan(next)>FRICTION)){
+   if(j)j.alerted=true
+   event(w,'tilt')
+  }
+ }
+ w.fixedRev=shifted?-1:w.rev
+ w.fixedGround=w.terrain.rev;w.fixedTracks=w.terrain.trackRev
+}
+function moving(w,keys){
+ if(!settled(w)||w.debris.some(d=>!d.landed||d.rev!==w.terrain.rev))return true
+ if(w.tip)return !w.tip.rest
+ const j=w.jobs[0]
+ return !!(keys[0]||keys[1]||j?.p>=1&&!j.stuck||w.order&&w.order.left<=7&&w.order.left>0||
+  w.rovers.some((r,i)=>r.v||r.w||r.pull||r.hold||r.goal||r.dig||r.grade||r.grip||
+   !r.sink||r.watts!==60||(i||w.aiAuto)&&!r.stalled))
+}
+
+// Instantaneous plant loads, in kW. A batch already made can wait for
+// bay clearance without drawing another batch's worth of power.
+export function rates(w,sun=w.sun,temp=w.temp){
+ const n={}
+ for(const c of w.cells)if(c.k)n[c.k]=(n[c.k]||0)+1
+ const capacity=rejection(w,sun,temp)
+ const gen=PLANT.firm+(n.reactor||0)*-specs.reactor.kw+(n.solar||0)*specs.solar.area*P.panel(sun)
+ const cap=PLANT.store+(n.battery||0)*specs.battery.kwh
  const sets=Math.min(n.belt||0,n.coil||0,n.fab||0)
- const line=sets&&(!w.free||w.assembly)&&w.rovers.length<9&&(w.progress>0||w.feed>=PLANT.kit-1e-6)
+ const ready=sets&&(!w.free||w.assembly)&&roverSlots(w)>=0&&w.rovers.length<9
+ const line=ready&&w.progress<1&&(w.progress>0||w.feed>=PLANT.kit-1e-6)
  const sieve=w.raw>0?PLANT.sieve+(n.mill||0)*specs.mill.kw:0
- const degas=w.fresh>0?(n.mine||0)*specs.mine.kw:0
+ const degas=w.free&&w.fresh>0?(n.mine||0)*specs.mine.kw:0
  const charge=w.free&&n.driver&&w.he>=PLANT.batch?n.driver*specs.driver.kw:0
  const lineKw=line?sets*(specs.belt.kw+specs.coil.kw+specs.fab.kw):0
- const live=(n.ai||0)*specs.ai.kw+(n.hotel||0)*specs.hotel.kw
- // Assembly, compute and inhabited modules share the two door radiators.
- // Each kW drawn on these circuits ultimately returns as a kW of heat.
- const demand=lineKw+live,cool=w.cool=demand?clamp(w.rejection/demand):1
- w.draw=PLANT.base+w.cells.length*P.heater(w.temp)/1000+(w.jobs.some(j=>j.p<1)?PLANT.print:0)+(w.jobs[0]?.p>=1?.3:0)
+ const ai=(n.ai||0)*specs.ai.kw,hotel=n.hotel||0
+ const demand=lineKw+ai+hotel*specs.hotel.kw,cool=demand?clamp(capacity/demand):1
+ const draw=PLANT.base+w.cells.length*P.heater(temp)/1000+(w.jobs.some(j=>j.p<1)?PLANT.print:0)+(w.jobs[0]?.p>=1?.3:0)
   +sieve+degas+charge+demand*cool+w.rovers.reduce((s,r)=>s+r.watts,0)/1000
- w.grid=clamp((w.store/hours+w.gen)/w.draw)
- w.store=clamp(w.store+(w.gen-w.draw*w.grid)*hours,0,w.cap)
- const dt=DT*w.grid,joule=1000*dts*w.grid // J delivered per kW this tick
- for(let [i,r] of w.rovers.entries())drive(w,r,i,keys)
- if(w.raw>0){
-  const dm=Math.min(w.raw,sieve*joule/P.E_SIEVE)
-  w.raw-=dm;w.feed+=dm*PLANT.yield;w.fresh=Math.min(w.fresh,w.raw)
-  if(w.raw<=1e-9){w.raw=0;event(w,'refined')}
- }
- build(w,dt)
- structure(w)
- if(w.tip)return
- if(w.order&&w.order.left<3)supplyDust(w,pose(w),w.order.left,DT)
- if(w.order&&(w.order.left=Math.max(0,w.order.left-DT))<=0&&(w.order.type!=='rover'||bayFree(w))){
-  if(w.order.type==='feed')w.feed+=100
-  if(w.order.type==='core')w.cores+=2
-  if(w.order.type==='rover')w.rovers.push(rover(BAY.x,BAY.y,PLANT.hoist))
-  w.order=null;event(w,'arrival')
- }
- if(line){
-  if(!w.progress){w.feed-=PLANT.kit;w.progress=1e-9}
-  w.progress=Math.min(1,w.progress+lineKw*cool*joule/(PLANT.kit*P.E_ASSEMBLE))
-  if(w.progress>=1&&bayFree(w)){
-   w.progress=0;w.made++;w.rovers.push(rover(BAY.x,BAY.y,PLANT.hoist));w.credits+=w.free?10:125
-   if(!w.free)w.finish=w.t
-   w.free=true;w.assembly=false;w.score+=50;event(w,'newbot')
+ return {rejection:capacity,gen,cap,ready,sieve,degas,charge,lineKw,ai,hotel,cool,draw}
+}
+const launchJ=P.launch(PLANT.canister)/PLANT.launchEff
+const heMg=P.HE3_YIELD*1e6
+// At most 60 s per weather sample (1 s during partial visibility).
+// Locate the first 30 Hz tick on the other side of the horizon.
+function weatherTicks(w,start){
+ const vis=w.sun.vis
+ let hi=1800-start%1800
+ const end=P.sky((start+hi)/30).vis
+ if((vis>0)!==(end>0)){
+  let lo=0
+  while(hi-lo>1){
+   const mid=(hi+lo)>>1
+   if((P.sky((start+mid)/30).vis>0)===(vis>0))lo=mid
+   else hi=mid
   }
+ }
+ return vis>0&&vis<1||end>0&&end<1?Math.min(30,hi):hi
+}
+// The interval is chosen by the model, independent of how many ticks the
+// caller asks for. Save its origin, including the midpoint heat flux, so
+// a frame, speed change or reload inside it cannot restart integration.
+function interval(w,start,fast){
+ let ticks=fast?1:weatherTicks(w,start)
+ const half=ticks/60,sun=P.sky(start/30+half)
+ const mid=P.heat(w.temp,w.sun,half)
+ const slope=P.heat(mid,sun,1)-mid
+ const s={start,temp:w.temp,slope,pulse:w.pulse,fast}
+ if(!w.tip){
+  const r=s.rates=rates(w,sun,mid)
+  if(!r.ai)w.aiAuto=false
+  const store=Math.min(w.store,r.cap)
+  // Split at the last full-power tick, then debit any remaining charge
+  // during a single fractional-power tick.
+  const storedPower=store*3600/DT // kWh available over one tick, expressed in kW
+  if(r.draw>r.gen&&store>0)ticks=Math.min(ticks,Math.max(1,Math.floor(storedPower/(r.draw-r.gen))))
+  const grid=clamp((storedPower+r.gen)/r.draw)
+  if(w.grid===1&&grid<1)ticks=1
+  const job=w.jobs.find(b=>b.p<1)
+  const until=seconds=>{ticks=Math.min(ticks,Math.max(1,Math.ceil(seconds*30-1e-7)))}
+  if(job)until((1-job.p)*job.cost*P.E_SINTER/(PLANT.print*1000*grid))
+  if(r.sieve){
+   const feed=r.sieve*1000*grid/P.E_SIEVE
+   until(w.raw/feed)
+   if(r.ready&&!r.lineKw&&!w.progress)until((PLANT.kit-1e-6-w.feed)/(feed*PLANT.yield))
+  }
+  if(r.lineKw)until((1-w.progress)*PLANT.kit*P.E_ASSEMBLE/(r.lineKw*r.cool*1000*grid))
+  if(r.degas){
+   const kg=r.degas*1000*grid/P.E_DEGAS
+   until(w.fresh/kg)
+   if(w.he<PLANT.batch)until((PLANT.batch-w.he)/(kg*heMg))
+  }
+  if(r.charge)until((launchJ-w.export)/(r.charge*1000*grid))
+  if(w.order?.left>7)until(w.order.left-7)
+  if((w.progress===1||w.order?.left===0)&&bayFree(w))ticks=1
+  Object.assign(s,{store,grid,p:job?.p??0,raw:w.raw,feed:w.feed,fresh:w.fresh,he:w.he,export:w.export,
+   progress:w.progress,credits:w.credits,left:w.order?.left??0,assembly:w.assembly,auto:w.aiAuto})
+ }
+ s.end=start+ticks
+ return s
+}
+// All stores and work are linear in delivered joules within this interval.
+// Evaluate from its origin every time, never accumulate rounded frame deltas.
+function plant(w,s,dt,end){
+ const {gen,draw,cap,rejection,cool,lineKw,sieve,degas,charge,ai,hotel}=s.rates
+ const grid=s.grid,joule=1000*dt*grid
+ if(w.grid===1&&grid<1)event(w,'power')
+ w.gen=gen;w.draw=draw;w.cap=cap;w.rejection=rejection;w.cool=cool;w.grid=grid
+ w.store=grid<1?0:clamp(s.store+(gen-draw)*dt/3600,0,cap)
+ w.feed=s.feed
+ if(sieve){
+  const dm=Math.min(s.raw,sieve*joule/P.E_SIEVE)
+  w.raw=s.raw-dm
+  if(end&&w.raw<1e-9){w.raw=0;event(w,'refined')}
+  w.feed+=(s.raw-w.raw)*PLANT.yield
+ }
+ if(s.fresh){
+  const dm=Math.min(s.fresh,degas*joule/P.E_DEGAS)
+  w.fresh=Math.min(w.raw,s.fresh-dm)
+  if(end&&degas&&w.fresh<1e-9){w.fresh=0;event(w,'degassed')}
+  w.he=s.he+dm*heMg
+ }
+ const b=w.jobs.find(j=>j.p<1)
+ if(b){
+  b.p=s.p+PLANT.print*joule/(b.cost*P.E_SINTER)
+  if(end&&b.p>=1-1e-12){
+   b.p=1
+   if(b===w.jobs[0])b.phase='grip'
+   event(w,'sintered')
+  }
+ }
+ if(lineKw){
+  if(!s.progress)w.feed-=PLANT.kit
+  w.progress=s.progress+lineKw*cool*joule/(PLANT.kit*P.E_ASSEMBLE)
+  if(end&&w.progress>=1-1e-12)w.progress=1
  }
  if(w.free){
-  // Income follows delivered service: compute energy, guest time, a small data contract.
-  w.credits+=(n.ai||0)*specs.ai.kw*cool*joule/3.6e6*PLANT.compute*(w.aiAuto?.37:1)+dt*((n.hotel||0)*3.5*cool+.24)
-  if(degas){
-   const dm=Math.min(w.fresh,degas*joule/P.E_DEGAS)
-   w.fresh-=dm;w.he+=dm*P.HE3_YIELD*1e6 // mg
-  }
+  w.credits=s.credits+ai*cool*joule/3.6e6*PLANT.compute*(w.aiAuto?.37:1)+dt*grid*(hotel*3.5*cool+.24)
   if(charge){
-   w.export+=charge*joule
-   if(w.export>=P.launch(PLANT.canister)/PLANT.launchEff){
+   w.export=s.export+charge*joule
+   if(end&&w.export>=launchJ-1e-6){
     const kwh=PLANT.batch*1e-6*P.HE3_FUSION*PLANT.fusionEff/3.6e6
     w.export=0;w.he-=PLANT.batch;w.sent++;w.energy+=kwh;w.credits+=kwh*PLANT.tariff;w.score+=Math.round(kwh)
     event(w,'launch');w.last=w.t
@@ -872,3 +981,57 @@ export function step(w,keys=[0,0]){
   }
  }
 }
+
+function integrate(w,s,tick,keys){
+ const dt=(tick-s.start)/30,was=w.sun.vis>0
+ w.t=tick/30;w.sun=P.sky(w.t);w.temp=s.temp+s.slope*dt;w.pulse=Math.max(0,s.pulse-dt)
+ if(was!==(w.sun.vis>0))event(w,was?'dusk':'dawn')
+ if(w.tip){
+  w.grid=w.draw=w.gen=w.rejection=w.cool=0
+  if(s.fast)mechanics(w)
+  return
+ }
+ const carriage=w.jobs[0]?.p>=1
+ // Only snap nearly complete work at a model boundary. A partial frame
+ // ending one tick earlier must not activate the carriage.
+ plant(w,s,dt,tick===s.end)
+ if(s.fast){
+  for(let i=0;i<w.rovers.length;i++)drive(w,w.rovers[i],i,keys)
+  if(carriage)build(w,DT*w.grid)
+  if(carriage||!settled(w)||w.debris.some(d=>!d.landed||d.rev!==w.terrain.rev))mechanics(w)
+  if(w.tip)return
+ }
+ if(w.order){
+  if(s.left>0&&s.left<3)supplyDust(w,pose(w),s.left,DT)
+  w.order.left=Math.max(0,Math.round(s.left*30)-(tick-s.start))/30
+  if(!w.order.left&&(w.order.type!=='rover'||bayFree(w))){
+   if(w.order.type==='feed')w.feed+=100
+   if(w.order.type==='core')w.cores+=2
+   if(w.order.type==='rover')w.rovers.push(rover(BAY.x,BAY.y,PLANT.hoist))
+   w.order=null;event(w,'arrival')
+  }
+ }
+ if(w.progress===1&&bayFree(w)){
+  w.progress=0;w.made++;w.rovers.push(rover(BAY.x,BAY.y,PLANT.hoist));w.credits+=w.free?10:125
+  if(!w.free)w.finish=w.t
+  w.free=true;w.assembly=false;w.score+=50;event(w,'newbot')
+ }
+}
+
+// stop is called at every mechanical tick and every slow boundary, including
+// the final partial interval. The UI can stop here without draining a backlog.
+export function advanceTicks(w,ticks,keys=[0,0],stop){
+ let used=0,tick=Math.round(w.t*30)
+ while(used<ticks){
+  const fast=moving(w,keys)
+  let s=w.span
+  if(!s||fast||s.at!==tick||!w.tip&&(s.auto!==w.aiAuto||s.assembly!==w.assembly))s=interval(w,tick,fast)
+  const n=Math.min(ticks-used,s.end-tick)
+  used+=n;tick+=n
+  integrate(w,s,tick,keys)
+  s.at=tick;w.span=tick<s.end?s:null
+  if(stop?.(w,fast))break
+ }
+ return used
+}
+export function step(w,keys){advanceTicks(w,1,keys)}

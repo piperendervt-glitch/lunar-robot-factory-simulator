@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {readFileSync as read} from 'node:fs'
-import {init,step,quote,route,balance,loads,cell,shoes,request,remove,order,target,survey,DT,WARP,ground,specs,frameMass,ROVER,PLANT} from '../src/sim.mjs'
+import {init,step,advanceTicks,quote,route,balance,loads,cell,shoes,request,remove,order,target,survey,DT,ground,specs,frameMass,ROVER,PLANT} from '../src/sim.mjs'
 import * as P from '../src/physics.mjs'
 import {HATCH_AREA,HINGE,LINER,hatchBeam} from '../src/hatch.mjs'
 import {model} from '../src/assemblies.mjs'
@@ -13,6 +13,8 @@ import {stain} from '../src/deposition.mjs'
 import {compare} from '../validation/compare.mjs'
 await import('./physics.mjs')
 await import('./projection.mjs')
+await import('./timing.mjs')
+await import('./clock.mjs')
 let n=0
 const ok=(condition,title)=>{assert.ok(condition,title);console.log('PASS '+(++n)+'  '+title)}
 {
@@ -36,21 +38,40 @@ const ok=(condition,title)=>{assert.ok(condition,title);console.log('PASS '+(++n
     shader.includes('UNROLLED_LOOP_INDEX == 1')&&shader.includes('radiance*=access.y')&&!shader.includes('reflectedLight.directDiffuse *='),
     'only indirect illumination and the second directional light (Earth) receive the bake')
 }
-function run(w,s){for(let i=0;i<Math.round(s/DT);i++)step(w)}
-function until(w,test,max=900){let i=0;while(!test()){step(w);assert.ok(++i<max/DT,'timeout')}return i*DT}
+function run(w,s){advanceTicks(w,Math.round(s/DT))}
+function until(w,test,max=900){
+ if(test())return 0
+ const ticks=advanceTicks(w,Math.round(max/DT),[0,0],test)
+ assert.ok(ticks<max/DT&&test(),`timeout after ${max} s waiting for ${test}`)
+ return ticks*DT
+}
+// 1.5 MJ/kg divided by 8 kW gives 187.5 s/kg for an unthrottled print.
+const printSeconds=kg=>187.5*kg
 function build(w,a,d=0,h=1,k=''){
  let msg=request(w,a,d,h,k)
  assert.equal(msg,'',JSON.stringify({msg,a,d,h,k}))
- let id=w.jobs.at(-1).dest.id
- until(w,()=>!w.jobs.length)
- return id
+ const {dest,cost}=w.jobs.at(-1)
+ // The three-AI test below can demand over twice its available 10 kW.
+ until(w,()=>!w.jobs.length,3*printSeconds(cost)+900)
+ return dest.id
 }
-// One manual haul: drive to the nearest dig site, fill the bin, return, sieve.
-function collect(w){
- const r=w.rovers[0],before=w.feed
+// A manual haul ends when the rover unloads. Sieving is a separate operation.
+function haul(w,replan=false){
+ const r=w.rovers[0]
  assert.ok(target(w,0));until(w,()=>r.dig);until(w,()=>!r.dig)
  const kg=r.load;assert.ok(kg>0)
- target(w,0,'dock');until(w,()=>!r.load&&!w.raw)
+ target(w,0,'dock');until(w,()=>!r.load||(replan&&r.stalled))
+ if(replan&&r.stalled){
+  // A deep cut after days of mining can strand the rover on its first
+  // return route. Let it roll to rest and plan again from the new position.
+  until(w,()=>!r.v&&!r.w)
+  target(w,0,'dock');until(w,()=>!r.load)
+ }
+ return kg
+}
+function collect(w){
+ const before=w.feed,kg=haul(w)
+ until(w,()=>!w.raw,4000+1)
  assert.ok(Math.abs(w.feed-before-kg*PLANT.yield)<1e-6)
  return kg
 }
@@ -65,8 +86,9 @@ ok(peak>.9&&peak<ROVER.vmax&&trip>2,'rover accelerates through wheel slip and st
 ok(Math.abs(dug-ROVER.cap/20.25)<.2&&Math.abs(r.load-200)<1e-6,'bin fills at the scoop cutting rate')
 target(w,0,'dock');until(w,()=>{slip=Math.max(slip,r.slip);return !r.load})
 ok(r.sink>.0104&&r.sink<.0107&&slip>.1,'empty rover sinks 10.5 mm and a loaded one needs slip to move')
-until(w,()=>!w.raw)
-ok(Math.abs(w.feed-100)<1e-6,'sieve keeps half of a 200 kg load')
+// 200 kg × 30 kJ/kg / 1.5 kW = 4,000 s (formerly 6.67 s).
+let sieved=until(w,()=>!w.raw,4000+1)
+ok(Math.abs(w.feed-100)<1e-6&&Math.abs(sieved-4000)<=DT,'sieve keeps half of a 200 kg load in 4,000 s')
 stock(w,frameMass(1)*2+frameMass(.5))
 let first=build(w,0),second=build(w,first)
 const ridge=quote(w,second,0,1)
@@ -78,21 +100,31 @@ ok(remove(w,first)==='bridge','prevent stranded branch')
 ok(quote(w,first,0,1,'hotel').err==='lock','free-build lock')
 stock(w,specs.belt.print+specs.coil.print+specs.fab.print+PLANT.kit)
 build(w,third,0,1,'belt');build(w,second,0,1,'coil')
-// 60 kg at 0.8 MJ/kg on a 3.5 kW line is 13,714 mission seconds, 22.9 s of play.
-request(w,first,0,1,'fab');until(w,()=>w.progress>0);let made=until(w,()=>w.free)
+// 60 kg × 0.8 MJ/kg / 3.5 kW = 13,714.286 s (formerly 22.9 s).
+// Count from the first tick doing assembly, after printing the 60 kg machine.
+assert.equal(request(w,first,0,1,'fab'),'')
+until(w,()=>w.progress>0,printSeconds(60)+900)
+let made=DT+until(w,()=>w.free,13715)
 until(w,()=>!w.jobs.length)
-ok(w.made===1&&w.rovers.length===2&&w.credits>=125&&Math.abs(made-22.9)<.2,'end-to-end tutorial from empty inventory, assembly paced by line power')
+ok(w.made===1&&w.rovers.length===2&&w.credits>=125&&Math.abs(made-48000/3.5)<=DT,'end-to-end tutorial from empty inventory, assembly paced by line power')
 let units=w.delivered;run(w,60)
 ok(w.delivered>units,'new collector automatically retrieves material')
 ok(!route(w,second),'equipment blocks transit')
 ok(order(w,'core')===''&&order(w,'feed')==='busy','budget and supply lane reservations')
-run(w,PLANT.flight/WARP-1);ok(w.cores===1&&w.order,'cargo is still in transit just under three days out')
-run(w,2);ok(w.cores===3&&!w.order,'second flight delivers cores')
+// 3 × 24 × 3,600 = 259,200 s (formerly 432 s). Check both sides of touchdown.
+run(w,259200-1);ok(w.cores===1&&w.order&&Math.abs(w.order.left-1)<1e-6,'cargo is still in transit just under three days out')
+run(w,1);ok(w.cores===3&&!w.order,'second flight delivers cores at exactly three days')
 stock(w,4*30+22+specs.mine.print+specs.driver.print)
 let c1=build(w,0,2),c2=build(w,c1,0),c3=build(w,c2,0)
 let c4=build(w,c3,0,.5)
-build(w,c4,0,1,'mine');build(w,c3,0,1,'driver')
-until(w,()=>w.sent>=1,2000)
+build(w,c4,0,1,'mine')
+// Only post-installation loads enter the degasser. The automatic rover may
+// have stalled during the three-day wait. At 0.04 kg/s alongside a 0.05 kg/s
+// sieve, 300 kg gives at least 240 kg × 8.5 µg/kg = 2.04 mg.
+while(w.fresh<300){haul(w,true);until(w,()=>!r.v&&!r.w)}
+build(w,c3,0,1,'driver')
+// 0.5 × 5 kg × (2,376 m/s)^2 / 0.5 / 8 kW = 3,528.36 s before throttling.
+until(w,()=>w.sent>=1,2*3528.36)
 // 2 mg of He-3 is 1170 MJ of fusion heat, 162.5 kWh of electricity at 50 %.
 ok(Math.abs(w.energy-162.5*w.sent)<.01&&w.score===50*w.made+163*w.sent&&w.last>0,'He-3 chain: regolith mass to launch energy to delivered kWh')
 stock(w,38+22)
@@ -103,8 +135,9 @@ let before=w.feed;ok(remove(w,c3)===''&&Math.abs(w.feed-before-specs.driver.prin
 let s=init();s.feed=5000
 ok(request(s,0,0)===''&&request(s,0,0)==='taken','the second builder cannot double-book a target')
 ok(request(s,0,2)===''&&s.jobs[1].who!==s.jobs[0].who,'staged second job and alternate builder')
-run(s,2);let save=JSON.parse(JSON.stringify(s));run(s,90);run(save,90)
-assert.deepEqual(save,s);ok(s.cells.length===3,'save/resume determinism, including active reservations')
+// Two 30 kg frames need 11,250 s in one furnace. Retain the 90 s travel allowance.
+run(s,2);let save=JSON.parse(JSON.stringify(s));run(s,11250+90);run(save,11250+90)
+assert.deepEqual(save,s);ok(s.cells.length===3&&!s.jobs.length,'save/resume determinism, including active reservations')
 ok(quote(s,0,1).err==='ship','hull exclusion')
 let id=build(s,s.cells[1].id,4,1.5)
 for(let i=0;i<9;i++)id=build(s,id,0,1)
@@ -113,7 +146,7 @@ ok(Math.abs(loads(s).stress-1519*1.624/3600)<.001,'cantilever root moment matche
 let tilt=balance(s);ok(tilt.ok&&tilt.pitch>0&&tilt.pitch<.01,'east overhang settles the pads towards the load')
 // A tenth extension and carriage at the anchor exceed 3600 N m.
 ok(quote(s,id,0,1).warnings.includes('load')&&request(s,id,0,1)==='','overload is advisory')
-until(s,()=>s.debris.length>0)
+until(s,()=>s.debris.length>0,printSeconds(30)+900)
 ok(s.broken.length&&s.lost.length===1&&s.cells.length===2,'a moving load breaks the unsupported branch, taking the carriage with it')
 let dropped=s.debris[2],z0=dropped.z,v0=dropped.vz
 save=JSON.parse(JSON.stringify(s));run(s,.3)
@@ -127,15 +160,18 @@ ok(!s.debris.includes(pick)&&s.feed===feed+pick.cost,'only a returned frame yiel
 let y=init();y.feed=5000;y.free=true;y.cores=20;y.store=1
 let a=build(y,0,3),b=build(y,a,0),c=build(y,0,2),p=build(y,c,0)
 build(y,b,0,1,'ai');build(y,a,0,1,'ai');build(y,p,0,1,'ai')
-run(y,20);ok(y.store<.001&&y.grid<1&&y.draw>12,'12 kW of compute on a 10 kW supply empties storage and browns out')
+// Keep the former energy integration windows of 20 × 600 and 30 × 600 s.
+run(y,12000);ok(y.store<.001&&y.grid<1&&y.draw>12,'12 kW of compute on a 10 kW supply empties storage and browns out')
 build(y,c,0,1,'reactor')
-run(y,30);ok(y.store>5&&y.grid===1,'a second fission unit restores the bus')
+run(y,18000);ok(y.store>5&&y.grid===1,'a second fission unit restores the bus')
 // Day and night: tracking arrays follow the Sun, the ground follows its radiative balance.
 let d=init();d.feed=5000;d.free=true;d.cores=9
 let e=build(d,0,3);build(d,e,0,1,'solar')
 let gain=d.gen-PLANT.firm;ok(Math.abs(gain-6*.3*1.361)<.01,'6 m2 array gives 2.45 kW in full Sun')
-const noon=-P.START_HOUR/(2*Math.PI)*P.MOON.synodic/WARP
-run(d,noon-d.t+60);let hot=d.temp
+// Noon at 552,806.68 s (formerly 921.34 s), plus the same 10 h offset.
+// Half of the 2,551,443 s period is 1,275,721.5 s (formerly 2,126.2025 s).
+const noon=-P.START_HOUR/(2*Math.PI)*P.MOON.synodic
+run(d,noon-d.t+36000);let hot=d.temp
 ok(hot>370&&hot<387&&d.rejection>9.3&&d.rejection<9.45&&d.cool===1,
    'hot ground near noon leaves about 9.37 kW, with no throttling at zero load')
 {
@@ -154,10 +190,10 @@ ok(hot>370&&hot<387&&d.rejection>9.3&&d.rejection<9.45&&d.cool===1,
  ok(busy.cool>.77&&busy.cool<.79&&Math.abs(12*busy.cool-busy.rejection)<1e-9&&busy.grid===1,
     'a 12 kW loop shares its finite heat rejection even with ample electricity')
  resume(busy,1)
- busy.t=noon+P.MOON.synodic/WARP/2;busy.temp=120;step(busy)
+ busy.t=noon+P.MOON.synodic/2;busy.temp=120;step(busy)
  ok(busy.cool===1&&busy.rejection>13.9,'the same three compute loads can run at full power at night')
 }
-run(d,P.MOON.synodic/WARP/2);ok(d.gen===PLANT.firm&&d.temp<130&&d.cool===1&&d.sun.vis===0&&d.rejection>13.9&&d.rejection<14,'lunar night: no solar power, cold ground, full radiator capacity')
+run(d,P.MOON.synodic/2);ok(d.gen===PLANT.firm&&d.temp<130&&d.cool===1&&d.sun.vis===0&&d.rejection>13.9&&d.rejection<14,'lunar night: no solar power, cold ground, full radiator capacity')
 ok(d.draw>PLANT.base+.1,'survival heaters draw power in the cold')
 {
  // Check the triangles actually shipped to the renderer. Count only inward
@@ -224,7 +260,7 @@ function resume(w,t){
  const low=build(w,0),cap=build(w,low,4,.30),high=build(w,cap,0,1)
  assert.equal(remove(w,cap),'')
  ok(quote(w,high,0).warnings.includes('rail')&&request(w,high)==='','allow departure for a reachable but stepped joint')
- until(w,()=>w.jobs[0].stuck,60)
+ until(w,()=>w.jobs[0].stuck,printSeconds(30)+60)
  const job=w.jobs[0],station=job.s
  resume(w,2)
  ok(job.s===station&&job.v===0&&!job.fixed&&Math.abs(job.len-job.s-.5*Math.hypot(1,.3)-P.RAIL.half)<1e-6,
@@ -245,7 +281,7 @@ function incline(){
  run(w,.5)
  ok(Math.tan(deckTilt(w))>.3&&quote(w,a.id,3,.3).warnings.includes('rail')&&request(w,a.id,3,.3)==='',
     'the settled incline exceeds the carriage adhesion limit on coplanar rails')
- until(w,()=>w.jobs[0].stuck,60)
+ until(w,()=>w.jobs[0].stuck,printSeconds(18.8)+60)
  ok(w.jobs[0].v===0&&w.cells.length===2,'excessive grade halts the carriage')
  const l=incline(),c=frame(l,0,-1,.3,'coil')
  c.plantDust=Array(8).fill(.125)

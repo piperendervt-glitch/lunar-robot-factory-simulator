@@ -10,9 +10,6 @@ export const SOLAR=1361,SIGMA=5.670374e-8,SUN_RADIUS=.2666*RAD,HORIZON=1.2*RAD
 export const SOIL={n:1,kc:1400,kphi:820000,c:170,phi:35*RAD,K:.018,rho:1500,albedo:.12,emissivity:.95,
  areal:1.9e5, // J/m²K, single slab fitted to a ~100 K pre-dawn surface
  deep:2}      // W/m² conducted up from the warm subsurface at night
-// One game second advances slow processes (sun, heat, energy, chemistry) by WARP mission seconds.
-// Rigid-body motion (rovers, rail carriages, dust) is integrated in real seconds.
-export const WARP=600
 // Process energies, electric J per kg.
 export const E_SIEVE=3e4      // size and magnetic beneficiation
 export const E_SINTER=1.5e6   // 250 K → 1370 K at 0.9 kJ/kgK, 66 % furnace efficiency
@@ -22,7 +19,7 @@ export const HE3_YIELD=8.5e-9 // kg He-3 per kg mare regolith: 10 ppb, 85 % rele
 export const HE3_FUSION=5.85e14 // J/kg from D + He-3 → 18.3 MeV
 export const START_HOUR=-Math.acos(Math.sin(12*RAD)/Math.cos(MOON.lat)) // morning, Sun 12° up
 
-// Sun and Earth in local east-north-up axes at mission time tm.
+// Sun and Earth in local east-north-up axes, tm seconds after landing.
 export function sky(tm,h0=START_HOUR){
  const H=h0+2*Math.PI*tm/MOON.synodic,sl=Math.sin(MOON.lat),cl=Math.cos(MOON.lat)
  const x=-Math.sin(H),y=-sl*Math.cos(H),z=cl*Math.cos(H),el=Math.asin(z)

@@ -8,7 +8,7 @@ import {ShaderPass} from 'three/examples/jsm/postprocessing/ShaderPass.js'
 import {OutputPass} from 'three/examples/jsm/postprocessing/OutputPass.js'
 import {geometry,box as B,cyl as C,mix} from './mesh.mjs'
 import * as H from './hardware.mjs'
-import {ground,terrainDelta,terrainNodes,clamp,cell,G,WARP,track,HOME,BAY,ROVER,PLANT} from './sim.mjs'
+import {ground,terrainDelta,terrainNodes,clamp,cell,G,track,HOME,BAY,ROVER,PLANT} from './sim.mjs'
 import {SCALE,pressureNodes} from './terrain.mjs'
 import {pack,scoopAt,boomAt} from './assemblies.mjs'
 import {surfaces} from './surface.mjs'
@@ -374,7 +374,7 @@ export function view(canvas){
   for(const [h,gain] of halos)h.material.opacity=clamp(expo*.0015*gain,.02,1)
   stars.material.opacity=.85*clamp((expo-500)/5000)
   earth.material.uniforms.uSun.value.set(s.x,s.y,s.z);earth.material.uniforms.uGain.value=Math.min(expo,90)*.3
-  earth.rotation.y=w.t*WARP/86164*2*pi
+  earth.rotation.y=w.t/86164*2*pi
   disc.visible=glare.visible=s.vis>0&&s.z>-.03
   disc.position.set(s.x,s.y,s.z).multiplyScalar(150).add(cam.position);disc.lookAt(cam.position)
   glare.position.copy(disc.position);glare.material.opacity=.42*s.vis

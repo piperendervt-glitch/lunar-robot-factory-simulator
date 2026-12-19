@@ -6,21 +6,38 @@ The world layer uses SI units. Every expected number in `tests/physics.mjs` is w
 
 This is still a game. A good score is no evidence that an engineering design works. The tables say what is simulated, where each constant comes from, and where the model stops.
 
-## Two clocks
+## One clock
 
-| Clock | Rate | Drives |
+After the nine-second opening film, `w.t` is elapsed time in seconds on a 30 Hz grid. At 1× a real second advances everything by one second. The Sun, Earth, heat, electricity, factory, cargo and moving bodies all use this time. The display offers 1×, 10×, 100×, 1,000× and 10,000× and pause. A multiplier only requests a number of ticks from `advanceTicks`. Save format 11 records the world and any unfinished integration interval. The game ignores older saves and resumes at 1×.
+
+| Work | Basis | World time at rated power |
 |---|---|---|
-| Motion | 1 s of play = 1 s | Rovers, rail carriages, scoops, dust, the last seconds of a landing |
-| Mission | 1 s of play = 600 s (10 min) | Sun and Earth, ground temperature, the power bus, sieving, sintering, assembly, He-3 extraction, launch charging, cargo flights |
+| First manual haul | Initial position to nearest site, 200 kg, immediate return and unload | 20.67 s including 9.90 s digging |
+| Sieve one load | 200 kg × 30 kJ/kg ÷ 1.5 kW | 4,000 s for 100 kg of feed |
+| Sinter a 1 m frame | 30 kg × 1.5 MJ/kg ÷ 8 kW | 5,625 s |
+| Install the first frame | Grip, travel, turn and lock at the +X face of cell 0 | 15.33 s after sintering, then 8.77 s to release and return |
+| Assemble the first collector | 60 kg × 0.8 MJ/kg ÷ 3.5 kW | 13,714.29 s once the three modules and feed are available |
+| Degas | 0.1 MJ/kg ÷ 4 kW | 25 s/kg while fresh, unsieved material remains |
+| Charge a launch | 5 kg × (2,376 m/s)² ÷ (2 × 0.5 × 8 kW) | 3,528.36 s |
+| Supply flight | Three Earth days | 259,200 s, plus any wait for a free rover bay |
+| Lunar solar day | Synodic period | 2,551,443 s |
 
-The split is the one deliberate break in consistency. Sintering a 30 kg frame takes 94 minutes at 8 kW and a lunar day is 29.5 Earth days, so those run in time-lapse, while a rover crossing 6 m is shown as it would happen. One consequence: the energy a rover spends per trip is tiny next to the time-lapsed plant, so rover drive power barely moves the bus.
+The HUD quotes the selected job at rated power before commitment. During work it divides remaining joules by presently available watts, including the electrical and thermal limits. Carriage estimates follow the rail route, turns and speed controller. Travel and grading estimates assume level ground and the current route. Changing slopes, new cuts, traffic at the bay, power changes and failures can change the actual duration. A second builder can sinter during the first builder's trip. The estimates describe individual operations.
+
+### Integration and playback
+
+* The time coordinate is reconstructed from integer tick counts. Wheel dynamics, excavation, grading, the hoist, carriage, arms, sliding, free fall, overturning and final cargo approach run at 1/30 s. A stationary structure keeps its last equilibrium until loads, contacts or terrain change. Automatic collectors use the same routes, slip, power and soil edits at all speeds. They stop for a new instruction if no site is reachable or if the distance to their goal fails to decrease by 0.1 m in twice the grading stall window. This also detects circling. **Industry** can retry.
+* At rest the model samples the environment on intervals up to 60 s, shortened to at most 1 s at a partially visible solar disc. It bisects a horizon crossing to the first tick on the other side. The Sun itself is evaluated at the exact display time. For slab rate f(T,t) from radiative balance, predict T at the middle of a sample using its initial rate, then use the midpoint rate as a constant slope. Generation, heater and radiator power use that same midpoint. This is a numerical approximation to changing illumination and nonlinear heat loss.
+* Within this representation integration is piecewise exact. In Δt seconds a load of k kW gets 1,000 k × grid fraction × Δt joules. Storage changes by (generation − delivered load) × Δt / 3,600 kWh, clipped to capacity. The solver splits at the last fully powered tick and uses the remaining charge on the next tick. Other boundaries include material thresholds, work completion, launch, assembly, and the start of final approach. Completion is quantized to one tick. A partial frame evaluates from the saved interval origin. It cannot round work up early, alter sampling times or change the order of operations.
+* A frame has a wall-time budget for acceleration. When that expires the HUD reports the achieved rate and drops the unfulfilled acceleration request. No motion ticks are skipped. Enabled alerts restore 1× at the event boundary and discard the rest of the request. Settings cover process completions, arrival, dawn, dusk, the onset of power throttling, a worsening tip or slide warning, joint breakage, overturning, and stuck rovers or carriages. A warned job reports tilt growth once it exceeds its starting angle by 1 µrad. Automatic pickups and unloading do not prompt for manual action.
+* `tests/clock.mjs` compares whole states after one-tick calls, bulk calls and JSON reloads at irregular boundaries. A 5,625 s run with a sieve and furnace needs 96 intervals instead of 168,750 calls and has identical state. Against an independent 30 Hz Euler heat and battery calculation the absolute differences were 9.48 × 10⁻⁶ K and 1.02 × 10⁻⁹ kWh. `node tests/clock.mjs --cycle` also computes all 76,543,290 Euler ticks of a solar day. The maximum difference sampled every minute and at the end was 2.31 × 10⁻⁵ K, below the 10⁻⁴ K test tolerance. These are numerical comparisons within the model.
 
 ## World layer
 
 | Topic | Simulated | Constants and source | Boundary |
 |---|---|---|---|
 | Gravity | 1.624 m/s² on every vehicle, load, footing and dust grain. | [NASA Moon by the Numbers](https://solarsystem.nasa.gov/moons/earths-moon/by-the-numbers/). | Uniform field. |
-| Sun | Direction from the hour angle at 0.674° N, 23.473° E (Tranquility Base). One synodic period of 29.53 days is 70.9 min of play at 1×. Play starts in the morning with the Sun 12° up, as the Apollo landings did. The disc is 0.533° wide and sets gradually behind a 1.2° horizon. | Synodic month 2,551,443 s. Solar constant 1361 W/m². | No libration, no 1.5° seasonal tilt, flat horizon mask instead of real terrain. |
+| Sun | Direction from the hour angle at 0.674° N, 23.473° E (Tranquility Base). The 29.53-day cycle starts with the Sun 12° up. The 0.533° disc disappears behind the 1.2° horizon after 13.70 days and reappears 14.92 days later. | Synodic month 2,551,443 s. Solar constant 1361 W/m². | No libration, no 1.5° seasonal tilt, flat horizon mask instead of real terrain. |
 | Earth | Fixed in the sky 66.5° up in the west, 1.9° across. Its phase follows the same Sun, and earthshine uses a Lambert-sphere phase curve up to 0.16 W/m² at full Earth. | Geometric albedo 0.434, radius 6371 km, distance 384,400 km. | No libration wobble. Cloud and land pattern is procedural. |
 | Ground temperature | One slab in radiative balance: absorbs 88 % of the beam, emits with ε = 0.95, gains 2 W/m² from below. Reaches about 385 K at noon and falls to about 100 K before dawn. | Albedo 0.12. Slab heat capacity 1.9 × 10⁵ J/m²K, fitted so the pre-dawn value matches the roughly 95 to 100 K measured by LRO Diviner near the equator. | No depth profile, no slope or shadow effect on temperature. |
 | Radiators | The white inside faces of the two cargo doors share the heat load of assembly, computing and habitation. A level installation rejects about 9.37 kW at local noon and 13.96 kW at midnight. | Drawn geometry, 330 K, long-wave emissivity 0.9 and solar absorptance 0.1. | Isothermal inner skin. The furnace and lander have separate loops. |
@@ -44,7 +61,7 @@ The split is the one deliberate break in consistency. Sintering a 30 kg frame ta
 | Sintering | Mass × 1.5 MJ/kg at 8 kW: 250 K to 1370 K at 0.9 kJ/kgK, 66 % furnace efficiency. | One furnace, two builders. |
 | Rover production | A 60 kg kit at 0.8 MJ/kg on a 3.5 kW line, scaled by bus and radiator capacity. | Specific energy. Precision parts are imported. |
 | He-3 | Mare regolith carries about 10 ppb He-3, 85 % released on heating: 8.5 mg per tonne. Degassing costs 0.1 MJ/kg with 85 % heat recuperation. D + ³He gives 5.85 × 10¹⁴ J/kg. A 2 mg canister is 325 kWh of heat, counted as 162.5 kWh of electricity. | Recuperation and conversion efficiencies. Commercial D-³He fusion does not exist. |
-| Supply flights | Three days from Earth, 7 min 12 s at 1×. | Price and payload. The last 5 s are a constant 1.04 m/s² descent. |
+| Supply flights | Three days from Earth, including descent. | Price and payload. The last 5 s are a constant 1.04 m/s² descent. |
 | Score | 50 per robot built, plus one point per kWh delivered to Earth. | The 50. |
 | Credits | 0.55 Cr per delivered kWh, 1.7 Cr per kWh of compute, 3.5 Cr/s per habitat, 0.24 Cr/s data contract. | All prices. |
 | Tutorial | | Three machine types are locked until the first robot is built. |
@@ -92,7 +109,7 @@ Tone mapping, bloom, lens falloff, the brightness of indicator lamps and the HUD
 
 ### Dust history
 
-`src/deposition.mjs` integrates optical depth τ on the motion clock at 30 Hz. The visible grains are a separate illustration of the same sources with ballistic trajectories under lunar gravity. Changing frame rate, omitting the film or resuming a save leaves the integrated exposure unchanged. There is no wind or spontaneous cleaning. Old saves without this history start with the known landing exposure only.
+`src/deposition.mjs` integrates optical depth τ during motion at 30 Hz. The visible grains are a separate illustration of the same sources with ballistic trajectories under lunar gravity. Changing frame rate, omitting the film or resuming a save leaves the integrated exposure unchanged. There is no wind or spontaneous cleaning.
 
 * The original four descent engines eject soil below 3 m until cutoff at 3.85 s. Integrating the film's smooth emission ramp between 1.5 and 3 s gives about 1.600 equivalent full-rate seconds by cutoff. The hull, struts and shoes are sampled in their deployed positions. For each jet the upper trajectory is H = 0.05 + slope × d − gd²/(2v²), d measured beyond the launch ring. Above H there is no exposure. Below it the weight is clamp(1 − z/H, 0, 1)/(1 + d²), with distances expressed in metres. The main ring radius, upper horizontal speed and slope are 0.24 m, 12 m/s and 0.16. For a supply descent they are 0.60 m, 9 m/s and 0.25 with emission fading to zero at 4 m. These bounds follow the particle animation. Peak optical depth per second is assumed to be 1.
 * Wheel motors disturb approximately ρ × 6 × tread width × sinkage × |slip × rim speed| × Δt kilograms of soil. Split the dose across the two trailing contact patches according to travel direction, excluding the steel bay floor. Use √2 times rim speed as the ejecta speed bound. Direct wheel contact gets a factor of 3. The rover retains forward, rear and scoop totals. Lower and trailing vertices, tyre rims and the scoop receive larger shares according to their local coordinates.
@@ -119,8 +136,9 @@ Related research on electrical connections in robotic lattice assembly is availa
 
 0.10 は「世界シミュレーション先行」で作り直しています。`src/physics.mjs` が月面という場所（太陽と地球の位置、地表温度、車輪とレゴリスの力学、基礎と継手の荷重、焼結・脱ガス・射出のエネルギー）を SI 単位で計算し、`src/sim.mjs` のゲームルールはその結果を使います。`src/view.mjs` は状態を描くだけです。
 
-- 時計は2つです。車両やアームの運動は実時間、太陽・熱・電力・工程はプレイ1秒をミッション10分として進めます。これが唯一の意図的な不整合です。
-- 太陽は静かの基地の緯度経度で29.53日周期。朝の高度12°から始まり、1×で約71分が月の1日です。夜は約14.8日続き、太陽光パネルは発電しません。
+- 降下演出の後は時計を一本に統一し、1×では現実の1秒で世界のすべてが1秒進みます。1 mのフレームの焼結は45 MJ ÷ 8 kWで1時間33分45秒、最初の回収車の組立は48 MJ ÷ 3.5 kWで約3時間48分34秒、補給便は3日です。
+- 早送りは最大10,000×です。運動中は30 Hzを保ち、処理が追いつかないときは実効倍率を表示します。静止中は最大60秒の区間ごとに熱収支と電力を中点で評価し、蓄電切れや工程終了などの境界で区切ります。区間の開始値を保存するので、途中で倍率を変えたり再開したりしても同じ時刻の結果は一致します。保存版は11で、旧版を読み込みません。
+- 太陽は静かの基地の緯度経度で29.53日周期。朝の高度12°から始まり約13.70日後に日没です。夜は約14.92日続き、太陽光パネルは発電しません。
 - 地表は正午約386 K、夜明け前約100 K。左右の貨物扉の内側31.90 m²を放熱に使います。水平な基地の放熱能力は正午約9.37 kW、真夜中約13.96 kWです。組立1組なら正午も全出力、計12 kWの計算機なら正午は約78 %までです。電力不足による制限は別に掛かります。朝の高度12°では機首が直射の投影面積の約76 %を遮ります。
 - 噴射、車輪の滑り、掘削、整地、荷下ろしによる付着量を機体や部品ごとに保存します。付着量は自然に減りません。遮蔽は周囲光と地球照、下半球の可視率は地面の照り返しに使い、太陽の影はその時刻に描きます。正投影画像の作成・検査・取り込みは [tools/texgen の手順](tools/texgen/README.md) にまとめています。
 - 回収車は Bekker の沈下、スリップによる駆動力、転がり抵抗、勾配で運動します。積載時は約17 mm 沈み、約15°で登れなくなります。

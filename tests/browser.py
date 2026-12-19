@@ -24,23 +24,42 @@ with sync_playwright() as sw:
     def click(name):
         print('button', name, flush=True)
         button(name).click()
-    def wait_state(test):
-        page.wait_for_function("()=>{let w=JSON.parse(localStorage.getItem('lrfs10.world'));return w&&(" + test + ")}", timeout=90000)
+    def wait_state(test, timeout=90000):
+        page.wait_for_function("()=>{let w=JSON.parse(localStorage.getItem('lrfs11.world'));return w&&w.v===11&&(" + test + ")}", timeout=timeout)
+    def at_speed(rate):
+        page.wait_for_selector(f'#rates .sel[data-key="speed:{rate}"]')
     click('lang')
     if button('skip').is_visible():
         click('skip')
     click('settings')
     click('quality')
     click('close')
-    for _ in range(4):
-        click('speed')
-    assert button('speed').inner_text() == '16×'
+    assert '日' in page.locator('#elapsed').inner_text()
+    for rate in (10, 100, 1000, 10000):
+        page.keyboard.press(']')
+        at_speed(rate)
+    page.keyboard.press('[')
+    at_speed(1000)
+    page.keyboard.press('Space')
+    assert '一時停止' in page.locator('#elapsed').inner_text()
+    click('speed:10')
     # Three 200 kg hauls sieve to 300 kg of feed: 82 kg of frames, 135 kg of machines, a 60 kg rover kit.
     for trip in range(3):
         click('collect')
         wait_state('w.rovers[0].load>199&&!w.rovers[0].goal&&!w.rovers[0].dig')
+        if trip == 0:
+            at_speed(1)
+            assert '1×' in page.locator('#toast').inner_text()
+            click('settings')
+            click('stop:process')
+            click('stop:blocked')
+            click('close')
         click('collect')
+        if trip == 0:
+            page.wait_for_function("()=>document.querySelector('#eta').innerText.includes('ふるい')")
+            click('speed:10000')
         wait_state('!w.rovers[0].load&&!w.raw&&!w.rovers[0].goal&&Math.abs(w.feed-' + str(100 * (trip + 1)) + ')<1e-6')
+        at_speed(10000)
     click('m:build')
     height = page.locator('#frameHeight')
     height.fill('1.17')
@@ -53,6 +72,7 @@ with sync_playwright() as sw:
         height.fill(invalid)
         assert button('place').is_disabled(), invalid
     height.fill('1.00')
+    assert '1時間33分45秒' in page.locator('#prediction').inner_text()
     for i in range(6):
         page.wait_for_function("()=>{let b=document.querySelector('button[data-key=place]');return b&&!b.disabled}")
         if i == 2:
@@ -67,12 +87,17 @@ with sync_playwright() as sw:
     assert '最初の回収車が完成' in page.locator('#modal').inner_text()
     click('close')
     click('ops')
+    assert '3日' in page.locator('#modal').inner_text()
     click('order:core')
-    wait_state('w.free&&w.cores===3')
+    click('speed:10000')
+    # The new collector mines at 30 Hz until blocked by the changing terrain.
+    wait_state('w.free&&w.cores===3', timeout=240000)
+    at_speed(1)
     wait_state('w.sun.el>0.21&&w.temp>250&&w.store>19')
     click('pause')
     page.reload()
     wait_state('w.free&&w.cores===3')
+    assert page.evaluate("JSON.parse(localStorage.getItem('lrfs11.stopOff')).process")
     assert '自由建設' in page.locator('#objective').inner_text()
     click('m:drive')
     click('grade')
