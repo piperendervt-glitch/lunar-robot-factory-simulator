@@ -573,6 +573,27 @@ export function view(canvas){
  }
  const intakeGlow=add(hopper,halo(0x46edff,.16),-2.7,-1.84,1.08)
  const workers=[0,1].map(i=>add(base,assembly('builder',i)))
+ // Service fittings stay attached to the wrist. Follow the same powered
+ // stroke on a parked carriage or the short collector arm.
+ const brush=make(scene,()=>{
+  C(0,0,-.046,.031,.092,'a3acb8')
+  B(0,0,-.092,.31,.082,.047,'ffa128',.012)
+  for(let i=-8;i<=8;i++)B(.017*i,0,-.144,.011,.072,.065,'edb84d')
+ })
+ const cartridge=make(scene,()=>{
+  B(0,0,-.08,.29,.18,.15,'586574',.024,.012)
+  for(const x of [-.093,.093])B(x,0,-.08,.03,.19,.158,'ffa128')
+  B(0,-.096,-.08,.098,.009,.061,'f3f1e8')
+ })
+ const towLine=make(scene,()=>C(0,0,0,.012,1,'edb84d',8))
+ const antenna=make(base,()=>{
+  C(0,0,0,.078,.15,'586574')
+  for(let i=0;i<4;i++){
+   C(0,0,i+.5,.034-.005*i,1,'c9cfd3',10)
+   C(0,0,i+.96,.042-.005*i,.07,'ffa128',10)
+  }
+  C(0,0,3.87,.055,.26,'f3f1e8')
+ },-.43,-2.7,1.75)
  const stopped=add(base,new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(.69,.93,.3)),new T.LineBasicMaterial({color:0xff581f,depthTest:false,transparent:true,opacity:.95})))
  const spark=add(base,halo(0xfff0c8,.9,4))
  // Ray guides are an overlay. In vacuum only the illuminated receiver
@@ -819,6 +840,23 @@ export function view(canvas){
   nearDetail.value.set([0,.55,1,1.45][density],reach,[2,1,0,0][texture])
   enable.value.set(u.graphics?.ao===false||__QA__&&u.ao===false?0:1,__QA__&&u.dust===false?0:1,smooth((t-4.01)/1.46))
   const road=(x,y)=>ground(x,y,w)
+  const task=land&&w.maintenance?.active
+  antenna.visible=land&&!!w.equipment.mast
+  brush.visible=cartridge.visible=towLine.visible=false
+  function servicePose(node,rest,carriage){
+   const {x,y,z}=task.point,p=task.progress
+   const cleaning=task.action==='clean'
+   const to=V(x+(cleaning?.085*Math.sin(10*pi*p):0),y,z+(cleaning?.175:.158))
+   const f=smooth(Math.min(p,1-p)*5)
+   const tip=node.worldToLocal(to)
+   const at=V(...rest).lerp(tip,f)
+   const mobile=!carriage,pivot=mobile?V(.29,-.13,.635):V(...carriage).add(V(0,0,.37))
+   at.sub(pivot).clampLength(0,mobile?.8:2.4).add(pivot)
+   const tool=cleaning?brush:cartridge
+   tool.visible=task.action!=='inspect'
+   tool.position.copy(node.localToWorld(at.clone()))
+   return at.toArray()
+  }
   const patch=u.grade||w.rovers[0]?.grade
   gradeOutline.visible=!!patch&&land&&!u.clean
   if(gradeOutline.visible){
@@ -992,6 +1030,7 @@ export function view(canvas){
    if(o.bracket)o.bracket.visible=!e.rails
    const side=i===0?-1:1,park=ramp(7.65,9)
    let v=[.24*(1-align)-1.23*park,side*HOME,1.19+.32*(1-align)]
+   v[0]-=w.maintenance?.parks?.['builder'+i]||0
    const job=w.jobs.find(k=>k.who===i)
    o.rotation.set(0,0,0)
    const rest=()=>[v[0]-.014,v[1],v[2]+.59]
@@ -1089,6 +1128,7 @@ export function view(canvas){
     // They are never revealed by the ceramic sintering plane.
     if(job.fit)toolAt(job,p,0,0,1-smooth((approach-.94)/.06),0,true)
    }
+   if(task?.actor==='builder'+i&&task.point&&['work','pickup'].includes(task.phase))p=servicePose(base,rest(),v)
    loc(o,...v)
    const {arm}=o.parts
    // The spreader remains deck-aligned, even as the carriage turns.
@@ -1152,7 +1192,8 @@ export function view(canvas){
     f.unload={start:clock-1+r.grip,source:o.localToWorld(V(.023,-.19,.76)),load:f.load}
     transfers.push(f.unload)
    }
-   crate.visible=!!(r.freight||r.installing||(r.service==='lay'||r.service==='freightLay'||r.service==='reactor'&&!w.fission?.work?.soil)&&r.load)
+   crate.visible=!!(r.tools||r.freight||r.installing||(r.service==='lay'||r.service==='freightLay'||r.service==='reactor'&&!w.fission?.work?.soil)&&r.load)
+   if(crate.visible)caseScale(crate,r.tools&&r.load<10?2.5:1)
    f.load=crate.visible?0:r.load
    const mass=f.load||(f.unload?f.unload.load*clamp(1+f.unload.start-clock):0)
    heap.visible=mass>0
@@ -1168,7 +1209,8 @@ export function view(canvas){
    f.taskGlow.material.opacity=work*SENSOR*.02
    const pushing=r.grade?.phase==='push',bladeX=x+hx*.88+hy*.11,bladeY=y+hy*.88-hx*.11
    const stroke=r.dig&&r.stroke!=null
-   const serving=r.service==='reactor'?!r.goal&&w.fission?.work?.progress>0:r.service&&w.port.work?.phase==='arm'
+   const fixing=task?.actor==='rover'+i&&task.point&&['work','pickup'].includes(task.phase)
+   const serving=r.service==='maintenance'?fixing:r.service==='reactor'?!r.goal&&w.fission?.work?.progress>0:r.service&&w.port.work?.phase==='arm'
    if(pushing||r.installing||serving||stroke||r.unloading||(r.grip>0&&r.load>0)||tool.userData.active){
     const k=r.unloading?Math.sin(pi*r.unloading/(PLANT.place*armTime(w))):r.load?Math.sin(r.grip*pi):0
     tool.userData.active=pushing||!!r.installing||serving||stroke||k>0
@@ -1177,6 +1219,8 @@ export function view(canvas){
     if(stroke){
      const z=clamp(o.worldToLocal(V(bladeX,bladeY,road(bladeX,bladeY))).z+.125,.01,.55)
      b=via([stow,[.76,-.11,z],[.75,-.11,.89],[.33,-.11,1.19],[-.21,-.11,1.04],[.33,-.11,1.19],stow],r.grip)
+    }else if(fixing){
+     b=servicePose(o,stow)
     }else if(serving){
      const p=r.service==='reactor'?w.fission.work.progress:w.port.work.progress
      b=via([stow,[.73,-.11,.83],[.74,-.1,.29]],Math.min(1,p*2,(1-p)*3))
@@ -1266,6 +1310,13 @@ export function view(canvas){
   if(burst.visible)burstGeometry.setDrawRange(0,Math.floor(burstGeometry.drawRange.count*particleShare))
   umbilical(w,land,road)
   drawReactor(w,land,road)
+  if(task?.phase==='tow'){
+   const pin=id=>fleet[Number(id.slice(5))].o.localToWorld(V(0,0,.38))
+   const a=pin(task.actor),b=pin(task.target)
+   towLine.visible=true;towLine.position.copy(a).lerp(b,.5)
+   towLine.scale.z=a.distanceTo(b)
+   towLine.lookAt(b)
+  }
   pulse.visible=w.pulse>.01&&!!j
   if(pulse.visible){loc(pulse,j.dest.x-.44,j.dest.y-.44,j.dest.z+.06);pulse.scale.setScalar(w.pulse*2)}
   const belts=w.cells.filter(a=>a.k==='belt')
@@ -1323,6 +1374,11 @@ export function view(canvas){
    goal=V(pad.x,pad.y+.75*k,road(pad.x,pad.y)+1.36*k)
   }
   if(m==='base'&&w.rovers[u.truck])goal=fleet[u.truck].o.localToWorld(V(0,0,.67))
+  if(m==='base'&&u.service&&task){
+   const p=task.point
+   if(task.actor.startsWith('rover'))goal=fleet[Number(task.actor.slice(5))].o.localToWorld(V(.34,0,.66))
+   else if(p)goal=V(p.x,p.y,p.z+.28)
+  }
   const site=m==='base'&&u.impact
   if(site&&inField(site.x,site.y)){
    const {x,y}=site
@@ -1420,8 +1476,9 @@ export function view(canvas){
   cam.updateProjectionMatrix()
   const sight=terrainLight(s,cam.position.x,cam.position.y,cam.position.z,w)
   sky.update(cam,direction,Q,sight)
-  u.offline=!!fixed&&(u.observe==='rover'?!busState.camera:u.observe==='mast'&&
-   (w.tip||w.opticsDamage>=1||!busState.loads.some(l=>l.id==='science'&&l.fraction===1)))
+  const noLink=w.radio&&(!w.radio.mbps||w.radio.report)
+  u.offline=!!fixed&&(u.observe==='rover'?!!noLink||!busState.camera||!!w.radio&&!w.radio.local[w.camera]:u.observe==='mast'&&
+   (!!noLink||w.tip||w.opticsDamage>=1||!busState.loads.some(l=>l.id==='science'&&l.fraction===1)))
   if(u.offline)renderer.clear()
   else expose(scene,cam,direction,new T.Matrix3().set(...skyMatrix(clock)),dt,u)
   return {project,post,ground:(x,y,h)=>project(V(x,y,road(x,y)+h)),r:r?project(fleet[0].o.localToWorld(V(0,0,1.44))):[0,0,false]}

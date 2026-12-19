@@ -1,4 +1,5 @@
 import * as P from './physics.mjs'
+import {efficiency,available as operational} from './reliability.mjs'
 import {docked,roverDemand,roverSupply} from './realism.mjs'
 import {auxiliaries} from './traverse.mjs'
 import {LAMP_WATTS,cameraRate,lightingBudget} from './lighting.mjs'
@@ -27,7 +28,8 @@ export const ROVER={mass:180,cap:200,wheels:6,D:.32,b:.144,vmax:1.5,pmax:500,yaw
 export const PLANT={lander:4200,firm:10,store:20,base:1,print:8,sieve:1.5,yield:.5,site:570,
  kit:60,flight:P.SUPPLY.small.flight,
  joint:3600,carriage:60,adhesion:.3,motor:60,rail:.6,climb:.15,spin:1,grip:4,place:4,release:5.5,hoist:3,unroll:12}
-export const rejection=(w,sun=w.sun,temp=w.temp)=>Math.max(0,P.radiator(temp,sun,330,w))/1000*(1-(w.radiatorDamage||0))
+export const rejection=(w,sun=w.sun,temp=w.temp)=>operational(w,'radiator')?
+ Math.max(0,P.radiator(temp,sun,330,w))/1000*(1-(w.radiatorDamage||0)):0
 // A collector in transit and a collector in production each need a slot,
 // even if one is waiting for the other to clear the bay.
 export const roverSlots=w=>9-w.rovers.length-(w.order?.items?.rover||0)-
@@ -103,8 +105,8 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
  const clear=c=>(1-(c?.damage||0))*Math.exp(-(c?.plantDust?.[0]||0))
  for(const [i,c] of w.cells.entries())if(c.k){
   n[c.k]=(n[c.k]||0)+1
-  if(c.k==='film')film+=P.filmPower({vis:1},sunFactor(w,c,sun),c.plantDust)*(1-(c.damage||0))
-  if(c.k==='solar')panels+=clear(c)*trackingLight(w,c,sun)
+  if(c.k==='film'&&operational(w,'cell'+c.id))film+=P.filmPower({vis:1},sunFactor(w,c,sun),c.plantDust)*(1-(c.damage||0))
+  if(c.k==='solar')panels+=clear(c)*trackingLight(w,c,sun)*efficiency(w,'cell'+c.id)
   if(specs[c.k].kw>0)units.push({c,id:'cell'+(c.id??i)})
  }
  const capacity=rejection(w,sun,temp)
@@ -112,11 +114,11 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
  // remote reactor is cargo until the collector commissions it.
  const e=w.equipment,remote=w.realism?.remote
  const fission=remote&&e.reactor?reactorOutput(w.fission,sun,temp,w):null
- const service=e.reactor&&!remote?PLANT.firm:PLANT.base*trackingLight(w,null,sun,0)*clear(w.arrays?.[0])
- for(let i=1;i<=e.solar;i++)panels+=clear(w.arrays?.[i])*trackingLight(w,null,sun,i)
+ const service=e.reactor&&!remote?PLANT.firm:PLANT.base*trackingLight(w,null,sun,0)*clear(w.arrays?.[0])*efficiency(w,'solar0')
+ for(let i=1;i<=e.solar;i++)panels+=clear(w.arrays?.[i])*trackingLight(w,null,sun,i)*efficiency(w,'solar'+i)
  const gen=(1-(w.damage||0))*(service+(fission?.net||0)+
   (remote?0:(n.reactor||0)*-specs.reactor.kw)+panels*specs.solar.area*P.panel({vis:1})+film)
- const cores=survival(w.coreDose),compute=survival(w.rackDose)
+ const cores=survival(w.coreDose)*efficiency(w,'core'),compute=survival(w.rackDose)*efficiency(w,'rack')
  const cap=e.battery*PLANT.store+(n.battery||0)*specs.battery.kwh*cores
  const {blocks,saved,heat}=thermal(w,sun,temp,half)
  const load=(id,kind,kw)=>{
@@ -129,11 +131,18 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
  const base=load('base','base',PLANT.base-(lamps?0:LAMP_WATTS.base/1000))
  load('heater','heater',heat)
  const industry=industryLoads(w,sun,load,base)
+ if(industry.rack&&!operational(w,'rack'))industry.rack.kw=0
  serviceLoads(w,sun,load)
- if(e.sieve)load('sieve','sieve',w.raw>0?PLANT.sieve:0)
+ if(e.sieve)load('sieve','sieve',w.raw>0&&operational(w,'sieve')?PLANT.sieve:0)
  if(e.science)load('science','science',.05)
  const builder=w.jobs[0],moving=builder?.p>=1
- const car=Array.from({length:e.builder},(_,i)=>w.lost.includes(i)?null:load('builder'+i,'builder',moving&&builder.who===i?.3:0))
+ const work=w.maintenance?.active
+ const car=Array.from({length:e.builder},(_,i)=>{
+  if(w.lost.includes(i))return null
+  const id='builder'+i
+  const busy=moving&&builder.who===i||work?.actor===id&&work.phase!=='print'
+  return load(id,'builder',busy&&operational(w,id)?.3:0)
+ })
  const accessories=w.rovers.map(r=>auxiliaries(w,r))
  const rovers=w.rovers.map((r,i)=>load('rover'+i,'rover',roverDemand(w,r,accessories[i].aux,i===w.camera)))
  const ready=!!(e.parts&&n.belt&&n.coil&&n.fab&&(!w.free||w.assembly)&&roverSlots(w)>=0&&w.rovers.length<9)
@@ -162,16 +171,16 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
  demand+=(industry.extractor?.kw||0)+(industry.rack?.kw||0)
  const cool=demand?P.clamp(capacity/demand):1
  for(const l of loads)if(l.kind==='extractor'||l.kind==='rack'||kits.includes(l.kind))l.kw*=cool
- const burning=w.jobs.some(j=>j.p<1)||w.port?.work?.phase==='print'
+ const burning=w.jobs.some(j=>j.p<1)||w.port?.work?.phase==='print'||work?.phase==='print'
  const credit=Math.min(PLANT.print,solarHeat)
- const furnace=e.furnace?load('furnace','furnace',burning?PLANT.print-credit:0):{enabled:false,kw:0,fraction:0}
+ const furnace=e.furnace?load('furnace','furnace',burning&&operational(w,'furnace')?PLANT.print-credit:0):{enabled:false,kw:0,fraction:0}
  const available=w.tip?0:gen+Math.min(cap,w.store)*3600*30
  allocate(loads,available)
  // A shed tracker cannot displace the furnace's electrical demand. With
  // fixed priorities, requesting more electrical heat never increases
  // tracker power. Solve for the first self-consistent request.
  const thermalCredit=()=>Math.min(PLANT.print,mirrors.reduce((s,m)=>s+m.kw*m.l.fraction*P.MIRROR.useful,0))
- if(burning&&furnace.enabled&&credit-thermalCredit()>1e-10){
+ if(burning&&furnace.enabled&&operational(w,'furnace')&&credit-thermalCredit()>1e-10){
   let lo=furnace.kw,hi=PLANT.print
   for(let i=0;i<36;i++){
    furnace.kw=(lo+hi)/2
@@ -199,6 +208,7 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
  const outputRates=industryRates(w,base,industry,cool)
  // Irradiated control electronics lose useful work at the same draw.
  outputRates.compute*=compute;outputRates.income*=compute
+ if(!compute)outputRates.ai=0
  // The circuit runs lamps and camera in the same powered part of each
  // tick. Average optical power includes duty cycle, sampling rate within
  // that window sees the instantaneous light. Count shedding only once.
@@ -212,9 +222,10 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
   const head=a.head*supply,work=a.work*supply
   return {head,work,supply,standby,aux:a.aux,speed:cameraRate(a.vis,a.tool?a.work:a.head)}
  }))
- return {rejection:capacity,gen,cap,ready,fission,sieve:(used.sieve||0)+(used.mill||0),
+ return {rejection:capacity,gen,cap,ready,fission,sieve:(used.sieve||0)*efficiency(w,'sieve')+(used.mill||0),
   ...outputRates,rackDraw:used.rack||0,lineKw:lineKw*cores,cool,draw,grid,loads,
   lights,camera:lights.rovers[w.camera]?.supply||0,
-  builder:moving?car[builder.who].fraction*cores:1,rovers:lights.rovers.map((a,i)=>a.supply*a.speed*(!i&&w.aiAuto?compute:1)),
-  film,blocks,saved,tracking,received,direct,print:direct+output(furnace)}
+  builder:moving?car[builder.who].fraction*cores*efficiency(w,'builder'+builder.who):1,
+  rovers:lights.rovers.map((a,i)=>a.supply*a.speed*(!i&&w.aiAuto?compute:1)*efficiency(w,'rover'+i)),
+  film,blocks,saved,tracking,received,direct,print:(direct+output(furnace))*efficiency(w,'furnace')}
 }

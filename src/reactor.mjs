@@ -4,6 +4,7 @@
 import {clamp,SIGMA,SOLAR,SOIL,SUPPLY,groundTemperature,terrainLight} from './physics.mjs'
 import {ground} from './terrain.mjs'
 import {armTime,dock,PACK} from './realism.mjs'
+import {solarStorm} from './radio.mjs'
 
 export const REACTOR={x:-300,y:-400,modules:8,kg:180,kw:10,base:.3,height:.8,loads:4}
 export const CABLE={length:600,diameter:Math.sqrt(4*10/Math.PI),ohmMetres:2.82e-8,volt:2000,slack:4}
@@ -35,16 +36,23 @@ export function reactorOutput(f,sun,temp,w){
  const cooling=radiatorKw(temp,sun),kw=Math.min(REACTOR.kw,cooling/3)
  return {...wire(f.length,f.volt,CABLE.diameter,kw),kw,cooling,rate:doseRate(separation(f),thickness(f.shield),kw)}
 }
+// Silicon-equivalent absorbed dose (Gy/h). The reactor skirt shadows
+// the direct source only. It cannot cover the sky over the instruments.
+export const spaceDoseRate=(storm,kg=0)=>13e-6*2**(-kg/(.5*SOIL.rho))+(storm?.03*2**(-kg/(.125*SOIL.rho)):0)
 export function reactorInterval(w,s){
- const rate=s.rates.fission?.rate
- if(rate)s.dose={rate,core:w.coreDose||0,rack:w.rackDose||0,optics:w.opticsDose||0}
+ const direct=s.rates.fission?.rate||0,space=w.realism?.radiation
+ if(!direct&&!space)return
+ const storm=space&&solarStorm(w.seed,w.t)
+ const rate=kg=>direct+(space?spaceDoseRate(storm,kg):0)
+ s.dose={rate:rate(0),coreRate:rate(w.health?.core?.shield),rackRate:rate(w.health?.rack?.shield),
+  core:w.coreDose||0,rack:w.rackDose||0,optics:w.opticsDose||0}
 }
 export function reactorTick(w,s,dt){
  if(!s.dose)return
- const {rate,core,rack,optics}=s.dose,delta=rate*dt/3600
- w.coreDose=core+delta
- if(w.equipment.rack)w.rackDose=rack+delta
- if(w.equipment.science)w.opticsDose=optics+delta
+ const {rate,coreRate,rackRate,core,rack,optics}=s.dose
+ w.coreDose=core+coreRate*dt/3600
+ if(w.equipment.rack)w.rackDose=rack+rackRate*dt/3600
+ if(w.equipment.science)w.opticsDose=optics+rate*dt/3600
 }
 
 const socket=f=>({x:f.x,y:f.y+1.5})
@@ -61,7 +69,7 @@ export function reactorQuote(w,kind,p=REACTOR){
  }
  if(kind==='recall')return f?.work?.phase==='lay'&&r.stalled?'':'state'
  if(f?.work)return 'busy'
- if(!r||w.aiAuto||r.service||r.load||r.hold||r.goal||r.installing||r.loading||r.ramp||r.unloading||
+ if(!r||w.aiAuto||r.service||r.serviced||r.load||r.hold||r.goal||r.installing||r.loading||r.ramp||r.unloading||
    r.recharging||r.dig||r.grade||Math.abs(r.v)>.04)return 'rover'
  if(kind==='shield')return !f?.ready||!room(f)?'state':w.tailings>0?'':'soil'
  if(kind==='reel')return f?.modules===REACTOR.modules&&!f.ready?'':'state'

@@ -2,6 +2,7 @@ import {MANIFEST} from './power.mjs'
 import {levels,features,realism} from './realism.mjs'
 import {BASE,BAY_VOLUME,TANK,rockets,presets,items,firstQuote,outcomes,itemName,tierName} from './manifest.mjs'
 import {economy,launchCost} from './economy.mjs'
+import {GEO_SEED} from './geology.mjs'
 
 const number=(n,places=0)=>Number.isFinite(n)?n.toLocaleString('en-US',{maximumFractionDigits:places}):'—'
 const cr=n=>number(n,2)+' Cr'
@@ -46,14 +47,14 @@ export function planner(element,ja,handlers){
  const get=id=>element.querySelector('#'+id)
  const title=(n,en,jp)=>`<h2><span>${n}</span> ${D(en,jp)}</h2>`
  let tier=presets.standard.tier
- let settings=realism(),details=false
+ let settings=realism(),details=false,seed=GEO_SEED
  function options(){
   const active=realism(settings.preset)
   const custom=Object.keys(features).some(key=>settings[key]!==active[key])
   const labels={
    intro:D('Fast handling · frame joints · continuous rover power','高速作業・継手定格・回収車は常時給電'),
-   standard:D('Member stress · tenons and wedges · continuous rover power','部材応力・ほぞとくさび・回収車は常時給電'),
-   realistic:D('Member stress · variable strength and fit · rover charging','部材応力・強度と寸法のばらつき・回収車の充電')
+   standard:D('Member stress · wear & servicing · continuous rover power','部材応力・摩耗と保守・回収車は常時給電'),
+   realistic:D('Wear · outages · space environment · supply losses (first flight exempt)','摩耗・通信障害・宇宙環境・補給失敗（初便は成功）')
   }
   get('levels').innerHTML=`<b>${D('Realism','現実度')}</b><div class="buttons">`+
    Object.entries(levels).map(([k,label])=>button('level:'+k,D(...label),
@@ -74,6 +75,7 @@ export function planner(element,ja,handlers){
   panel.innerHTML='<div id="multipliers">'+sliders+'</div><div class="spread"><p>'+
    D('1× uses the selected preset. Changing a multiplier marks your score as “Adjusted”.',
     '1倍が選択中の現実度の既定値です。倍率を変えると得点に「調整あり」と記録します。')+'</p>'+
+   '<span>'+D('World seed','世界の種')+' <input type="number" min="0" max="4294967295" step="1" id="planSeed" required value="'+seed+'"></span>'+
    button('resetEconomy',D('Reset to 1×','倍率を戻す'))+'</div>'+
    Object.entries(features).map(([key,f])=>
    `<label><input type="checkbox" data-feature="${key}" ${settings[key]?'checked':''}>
@@ -240,11 +242,12 @@ export function planner(element,ja,handlers){
    flight:D('No viable trajectory','飛行が成立しません')
   }
   get('planErrors').textContent=q.errors.map(k=>warnings[k]).join('　/　')
-  element.querySelector('[data-key="launch"]').disabled=!!q.errors.length
+  element.querySelector('[data-key="launch"]').disabled=!!q.errors.length||!get('planSeed').validity.valid
  }
  element.oninput=e=>{
   e.stopPropagation()
   const {feature:k,multiplier}=e.target.dataset
+  if(e.target.id==='planSeed'&&e.target.validity.valid)seed=e.target.valueAsNumber
   if(k){settings[k]=e.target.checked;options();update();get('features').querySelector('[data-feature="'+k+'"]').focus({preventScroll:true})}
   else{
    if(multiplier){settings.multipliers[multiplier]=e.target.valueAsNumber;showEconomy()}
@@ -261,7 +264,7 @@ export function planner(element,ja,handlers){
   else if(cmd==='details'){details=!details;options()}
   else if(cmd==='equipment')get('first-science').scrollIntoView({block:'start'})
   else if(cmd==='launch'){
-   const plan={tier,items:values(),realism:settings}
+   const plan={tier,items:values(),realism:settings,seed}
    if(!firstQuote(tier,plan.items,settings).errors.length)handlers.launch(plan)
   }else if(cmd==='lang'){
    ja=!ja;handlers.language(ja)

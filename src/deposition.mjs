@@ -241,6 +241,9 @@ export function wheelDust(w,r,body,dt,rover){
 }
 export function bladeDust(w,r,body,kg,x,y){
  if(!kg)return
+ // Only cutting wears the edge. Dust from a plume or electrostatic
+ // deposition on the scoop must not be credited as excavated soil.
+ if(w.realism?.wear)r.cutKg=(r.cutKg||0)+kg
  collector(r).scoop+=perKg*kg
  spray(w,body,x,y,ground(x,y,w)+.05,perKg*kg,1.5)
 }

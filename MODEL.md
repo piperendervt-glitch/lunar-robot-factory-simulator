@@ -8,7 +8,7 @@ This is still a game. A good score is no evidence that an engineering design wor
 
 ## One clock
 
-After the 85-second opening, `w.t` is elapsed time in seconds on a 30 Hz grid. At 1× a real second advances everything by one second. The Sun, Earth, heat, electricity, factory, cargo and moving bodies all use this time. The display offers 1×, 10×, 100×, 1,000× and 10,000× and pause. A multiplier only requests a number of ticks from `advanceTicks`. Save format 16 adds lighting switches and the active rover camera. It preserves sections, keyed faces, firing batches, temperature at installation, fitting progress, tie rods and fracture state. It retains terrain pressure and graded strips on an expanded grid, cargo routing, ice and water, plume fronts and surface damage, worksites, cable progress and accumulated dose. It also records the original plan, realism settings, the launch-time economy and score adjustments, installed hardware, partially delivered sets, material provenance, inventories, contracts, service history, transactions, the current world and any unfinished integration interval. Loading a v16 world bypasses the planner and opening. The game ignores older saves and resumes at 1×.
+After the 85-second opening, `w.t` is elapsed time in seconds on a 30 Hz grid. At 1× a real second advances everything by one second. The Sun, Earth, heat, electricity, factory, cargo and moving bodies all use this time. The display offers 1×, 10×, 100×, 1,000× and 10,000× and pause. A multiplier only requests a number of ticks from `advanceTicks`. Save format 17 adds reliability, servicing, radio queues, incident history and flight experience. Version 16 added lighting switches and the active rover camera. It preserves sections, keyed faces, firing batches, temperature at installation, fitting progress, tie rods and fracture state. It retains terrain pressure and graded strips on an expanded grid, cargo routing, ice and water, plume fronts and surface damage, worksites, cable progress and accumulated dose. It also records the original plan, realism settings, the launch-time economy and score adjustments, installed hardware, partially delivered sets, material provenance, inventories, contracts, service history, transactions, the current world and any unfinished integration interval. Loading a v17 world bypasses the planner and opening. The game ignores older saves and resumes at 1×.
 
 | Work | Basis | World time at rated power |
 |---|---|---|
@@ -29,6 +29,13 @@ The HUD quotes the selected job at rated power before commitment. During work it
 
 | Independent option | Intro | Standard | Realistic | Basis for the changed values |
 |---|---|---|---|---|
+| Wear and service | Off | On | On | Usage, grit and thermal fatigue. Operators schedule work and choose a second robot. |
+| Radio disruption | Off | Off | On | Terrain, Earth motion, weather, propagation delay and optional relay. |
+| Space radiation | Off | Off | On | Particle events and background dose, in addition to existing reactor exposure. |
+| Micrometeoroids | Off | Off | On | Random impacts per exposed area and elapsed time. |
+| Charged dust | Off | Off | On | Extra deposition near the local horizon. |
+| Electronics lifetime | Off | Off | On | Powered hours, dose and temperature cycles. |
+| Cargo flight losses | Off | Off | On | Experience by vehicle class. The opening flight is exempt. |
 | Remote sites | Near cargo proposal, onboard reactor | 500 m cargo and fission proposals | Same as Standard | Distances are editable. Intro omits reactor handling, cable losses and dose. All settings use the south pole and model landing damage. |
 | Travel and grading | Rim 1.5 m/s, yaw 1.8 rad/s, blade 0.15 m/s | 0.18 m/s, 0.30 rad/s, 0.03 m/s | Same as Standard | Assumptions within the request's centimetres to decimetres per second range. A 0.6 m effective turning radius approximates the wheel locations. |
 | Excavation | Continuous 20.25 kg/s before traction losses | 5 kg per 100 s | Same as Standard | Assumed wrist speed 0.03 m/s and effective path 3 m, consistent in order of magnitude with the request's several tonnes per day for RASSOR/IPEx. |
@@ -46,7 +53,7 @@ These are engineering assumptions (仮定) based on the ranges supplied in the r
 
 #### Reproducible operating times
 
-`node tests/workflow.mjs --cycle` runs a standard manifest at each setting. With remote sites enabled, deploy the imported reactor, start it at connection and wait for the collector to return. Select the first patch with at least 200 kg for each manual haul. After full sieving, print a 1 m frame to +X. Make two more hauls with full sieving, build another 1 m and a 0.5 m frame, then fit the belt, winder and workshop from far to near. Wait for the builder to return each time. Immediately after assembly, order two cores by small flight and command the first collector to move west of the intake. Leave the second rover on automatic collection through one synodic period, without retrying a blocked route. Times are seconds since surface control began, except the digging row. The Intro column reproduces the earlier work speeds with the revised economy.
+`node tests/workflow.mjs --cycle` runs a standard manifest at each setting. This benchmark issues commands at the base. For a full run including transmission and contact loss, see `tests/month.mjs` below. With remote sites enabled, deploy the imported reactor, start it at connection and wait for the collector to return. Select the first patch with at least 200 kg for each manual haul. After full sieving, print a 1 m frame to +X. Make two more hauls with full sieving, build another 1 m and a 0.5 m frame, then fit the belt, winder and workshop from far to near. Wait for the builder to return each time. Immediately after assembly, order two cores by small flight and command the first collector to move west of the intake. Leave the second rover on automatic collection through one synodic period, without retrying a blocked route. Times are seconds since surface control began, except the digging row. The Intro column reproduces the earlier work speeds with the revised economy.
 
 | Measured milestone | Intro | Standard | Realistic |
 |---|---:|---:|---:|
@@ -56,12 +63,12 @@ These are engineering assumptions (仮定) based on the ranges supplied in the r
 | First complete mining round trip | 20.67 | 98,693.07 | 115,096.77 |
 | First 100 kg feed ready | 4,020.67 | 103,493.07 | 119,896.77 |
 | First frame seated | 9,661.00 | 109,340.57 | 125,744.27 |
-| First local collector | 66,642.97 | 177,643.13 | 195,418.27 |
-| Both imported cores received | 332,107.07 | 449,708.20 | 467,639.60 |
-| Total soil delivered by 2,551,443 s, kg | 35,170 | 13,510 | 9,890 |
-| Feed still in stock, kg | 17,308 | 6,478 | 4,668 |
+| First local collector | 66,642.97 | 177,643.13 | 195,418.37 |
+| Both imported cores received | 332,107.07 | 449,707.93 | 469,527.77 |
+| Total soil delivered by 2,551,443 s, kg | 35,170 | 11,230 | 9,520 |
+| Feed still in stock, kg | 17,308 | 5,338 | 4,483 |
 
-All three complete a small resupply and the powered night. The second collector eventually needs another instruction on a blocked return. These are outcomes of one dispatch pattern. Running out of earth-made spares, changing routes or interrupting a charge changes what can be built. The first dig on Realistic takes 146 integration intervals for 120,000 clock ticks, with complete mechanical updates on motion and contact changes. The script reports measured bulk supply-flight acceleration including autonomous work. Rendering and the frame budget can lower the displayed multiplier. A purely automatic sieve batch does not request a return to 1×. A manual load in the same queue still triggers the configured completion alert.
+All three complete a small resupply and the powered night. The second collector may need service or another instruction on a blocked return. Before the reliability update, the same Standard and Realistic routes delivered 13,510 and 9,890 kg and left 6,478 and 4,668 kg of feed. The Realistic collector completed at 195,418.27 s and received both cores at 467,639.60 s. These are outcomes of one dispatch pattern. Running out of earth-made spares, changing routes or interrupting a charge changes what can be built. The first dig on Realistic takes 146 integration intervals for 120,000 clock ticks, with complete mechanical updates on motion and contact changes. The script reports measured bulk supply-flight acceleration including autonomous work. Rendering and the frame budget can lower the displayed multiplier. A purely automatic sieve batch does not request a return to 1×. A manual load in the same queue still triggers the configured completion alert.
 
 ### Integration and playback
 
@@ -164,7 +171,7 @@ The camera cuts, deployment sequence and tutorial lock are scripted. The prices 
 
 ### 資金繰りの再現
 
-`node tests/economy.mjs` で3現実度と2構成を実走する。初期地質シード554、個別調整なし。残高は初期資金から初便・発注済みの全補給費を引き、検収済み契約・客機売上・計算売上を足した値と各時点で照合する。資金・在庫の注入はない。金額はCrで小数第2位まで、時刻は月面で操作を始めてからの秒数。経過時間を収入として加算しない。
+`node tests/economy.mjs` で3現実度と2構成を実走する。初期地質シード554、個別調整なし。経済の回帰試験は基地側の受信後の操作を直接呼び、通信速度による操作の待ち時間を除く。計算・客機の売上には回線状態を反映する。残高は初期資金から初便・発注済みの全補給費を引き、検収済み契約・客機売上・計算売上を足した値と各時点で照合する。資金・在庫の注入はない。金額はCrで小数第2位まで、時刻は月面で操作を始めてからの秒数。経過時間を収入として加算しない。
 
 **標準構成**では、標準と現実で最初に500 m先へ原子炉を運んで接続時に起動し、帰投を待つ。残量200 kg以上の地点を選んで手動で3往復し、セル3個にベルト・巻線機・組立機を設置する。回収車完成で補給が解禁される。中型便Aはケーブル・抽出装置・タンク・線量計の計305 kg。1号車を西へ退避させ、原土搬入が1,540 kgに達して2号車が東側の次の採掘地点に着いたら回路を停止する。放置すると掘削跡が敷設経路を塞ぐことがある。舗装後に客機を受け入れ、酸素在庫が51 kgを超えたら50 kgを給油する。小型便Bは計算ラックとメタン缶の計150 kg。設置後は抽出を止め、日照と地球への直接見通しが揃ってから1時間分の計算を売る。客機と通信できない期間は給電分だけを収入にする。
 
@@ -183,7 +190,7 @@ The camera cuts, deployment sequence and tutorial lock are scripted. The prices 
 | 小型便B発注 | 329.25 | 46.25 | 31.58 |
 | 越夜達成・地球回線回復後1時間 | 434.37 | 132.68 | 116.57 |
 
-**最小構成**は船体と基本電源だけで降りる。回収車もふるいもなく、原土の契約より先に補給が必要になる。大型便に回収車1台、追尾パネル2枚、電池・ふるい・炉・レール・初期セル・結合機・工場予備品を各1組、計1,365 kg積む。車は自走で降りて残りを据え付ける。2地点の計1,140 kgを手動で回収し、同じ生産ラインを作る。1号車を西に移し、増車を指示する。2号車が掘り始めたら回路を止め、同じ中型便Aを発注する。敷設中に止まったら経路を再指示し、客機への接続で止まったら抽出回路を切って再指示する。接続後は抽出回路の優先順位を下げて客機への供給を優先する。この試走では接続後の最初の24時間は地球方向が遮られ、通信料と全サービス加算はゼロ。
+**最小構成**は船体と基本電源だけで降りる。回収車もふるいもなく、原土の契約より先に補給が必要になる。大型便に回収車1台、追尾パネル2枚、電池・ふるい・炉・レール・初期セル・結合機・工場予備品を各1組、計1,365 kg積む。車は自走で降りて残りを据え付ける。標準・現実では長い搬入往復で消耗した車輪と軸受をここで結合機に順番に修理させ、予備品を合計2 kg使う。2地点の計1,140 kgを手動で回収し、同じ生産ラインを作る。1号車を西に移し、増車を指示する。2号車が掘り始めたら回路を止め、同じ中型便Aを発注する。敷設中に止まったら経路を再指示し、客機への接続で止まったら抽出回路を切って再指示する。接続後は抽出回路の優先順位を下げて客機への供給を優先する。この試走では接続後の最初の24時間は地球方向が遮られ、通信料と全サービス加算はゼロ。
 
 | 最小構成の残高（Cr） | 入門 | 標準 | 現実 |
 |---|---:|---:|---:|
@@ -197,18 +204,18 @@ The camera cuts, deployment sequence and tutorial lock are scripted. The prices 
 | 酸素1 kg製造・舗装 | 651.20 | 393.14 | 383.14 |
 | 客機着陸 | 669.20 | 408.14 | 395.14 |
 | 接続後24時間 | 669.81 | 408.46 | 395.36 |
-| 酸素50 kg販売完了 | 704.03 | 435.25 | 416.75 |
+| 酸素50 kg販売完了 | 704.03 | 435.25 | 416.60 |
 
 | 到達時刻（秒） | 入門 | 標準 | 現実 |
 |---|---:|---:|---:|
 | 標準構成・最初の契約 | 4020.7 | 103493.1 | 119896.8 |
-| 標準構成・中型便A発注 | 66643.0 | 177643.1 | 195418.3 |
-| 標準構成・中型便A搬入 | 332227.2 | 476407.7 | 500000.2 |
+| 標準構成・中型便A発注 | 66643.0 | 177643.1 | 195418.4 |
+| 標準構成・中型便A搬入 | 332227.2 | 476407.7 | 500000.3 |
 | 標準構成・酸素50 kg販売 | 1040000.0 | 1181000.0 | 1204460.0 |
 | 最小構成・大型便搬入 | 265832.3 | 362273.8 | 382045.1 |
-| 最小構成・最初の契約 | 269850.7 | 371196.0 | 390967.4 |
-| 最小構成・中型便A発注 | 357896.1 | 479000.1 | 502344.1 |
-| 最小構成・酸素50 kg販売 | 3239180.0 | 2971160.0 | 2964260.0 |
+| 最小構成・最初の契約 | 269850.7 | 372322.8 | 392094.2 |
+| 最小構成・中型便A発注 | 357896.1 | 480168.5 | 503804.2 |
+| 最小構成・酸素50 kg販売 | 3239180.0 | 2971580.0 | 2966000.0 |
 
 **調整の根拠**。変更前に全モード共通の1,350 Crで同じ手順を試すと、標準構成は中型便Aの発注後14.18 Cr、最小構成は大型便発注後304.43 Crだった。標準構成の中型便発注が最も資金に余裕のない時点となるため、これを基準にした。
 
@@ -253,6 +260,7 @@ The two flight planners share unit masses and packing volumes in `src/supply.mjs
 | Commercial passive dosimeter | 10 | 0.02 | 2 | 1 | 0 | 1 |
 | Replacement parts | 120 | 0.20 | 42 | — | 0 | 1 |
 | Steel tie rods and anchor shoes, pair | 3 | 0.02 | 4 | — | 0 | 1 |
+| Local relay mast | 12 | 0.04 | 10 | 1 | 0 | 1 |
 
 Ship hardware is factory fitted on Earth. Up to five collectors fit the first bay by volume. The first drives down on camera. Any others finish deployment at the cut to the surface. Loose film and mirror kits start stowed. Ship batteries arrive full on the first flight, while replacements add capacity and charge from the bus. The optional camera draws 50 W and reports horizontal irradiance in Industry. Its observation is a model reading. The spares set enables installation and use of the three workshop stages. The spare parts pool is debited in kilograms when a build is committed. The ship-mounted trackers ignore mutual shading and collision with future extensions.
 
@@ -456,7 +464,7 @@ The midpoint predictor evaluates each block and saves its origin and K/s slope o
 
 ### Dispatch and outlook
 
-The player sets high, normal or low priority and always, daylight, night or off on each powered circuit. Daylight means any visible part of the disc. Passive collectors and storage have no switchable load. The original defaults are normal priority, always on. Supply is generation plus the charge available this tick. Give each tier its full request before the next one. Within a partially supplied tier, use a common fraction. The HUD's grid fraction is total delivered power divided by total requested power. Dispatch affects process work, revenue, builders and rovers. Stopped drives brake and exclude rest time from the stall timer. Base services include the cooling pump. Their 1 kW rating includes 40 W of switchable work lighting. The three stages of each assembly line have individual settings and are paired in cell order. A disabled stage holds the line. Partial power limits useful production to the slowest stage and pump. Surplus input to faster stages is dissipated. Battery depletion, sunrise and sunset split the same saved 30 Hz timeline. The version 16 world preserves circuit choices, reserved kits and delivery progress.
+The player sets high, normal or low priority and always, daylight, night or off on each powered circuit. Daylight means any visible part of the disc. Passive collectors and storage have no switchable load. The original defaults are normal priority, always on. Supply is generation plus the charge available this tick. Give each tier its full request before the next one. Within a partially supplied tier, use a common fraction. The HUD's grid fraction is total delivered power divided by total requested power. Dispatch affects process work, revenue, builders and rovers. Stopped drives brake and exclude rest time from the stall timer. Base services include the cooling pump. Their 1 kW rating includes 40 W of switchable work lighting. The three stages of each assembly line have individual settings and are paired in cell order. A disabled stage holds the line. Partial power limits useful production to the slowest stage and pump. Surplus input to faster stages is dissipated. Battery depletion, sunrise and sunset split the same saved 30 Hz timeline. The version 17 world preserves circuit choices, reserved kits and delivery progress.
 
 The outlook runs the thermal and electrical solver on a private copy through the next disappearance of the upper solar limb, crossing dawn first at night. Use 1,800 s weather samples, 30 s during partial visibility and exact work, battery and horizon boundaries. Assume parked vehicles, present geometry and dust, and finish already committed furnace, sieve, extraction and assembly work with available feed. Ignore future installations, new loads and arrivals. Show total available generation, delivered consumption, unmet demand and capacity-limited final charge. Curtailment at a full battery explains why generation minus consumption can exceed the change in storage.
 
@@ -749,7 +757,7 @@ The scoop samples the centre of its patch before and after each cut, weighting a
 
 **仮定**として、地球から半導体・メモリー・冷却配管込み80 kg、0.20 m³、65 Crのラック1台を運ぶ。初便は地上で取り付け、補給便なら回収車のアームで1箱を据え付ける。定格4 kW、熱負荷4 kW。計算販売は太陽円盤が見える間だけの契約で、基地・ラック・通信の全量給電、放熱割当100 %、地球への見通しがすべて必要。電力または放熱の制限時は割り当てられた電力を消費しても成果を納品できないと仮定する。回収車01の自動運転を選ぶと1 kW分をローカル制御に使用し、夜はその制御だけ動く。
 
-既設の無線装置の高利得回線は100 W、計10 Mbit/sと仮定。格納庫天板の給電点 (−0.43, −2.70, 1.75) m から既存の地球方向へ、船体・開いた扉・セル・展開済み機器の遮蔽を検査する。給電点の標高と秤動からその時刻の地形越しの見通しを求め、地点ごとの `w.earthDir` と `w.earthHorizon` で変更できる。通信遅延と誤り再送は未計算。期間内に正常な着陸場で接続した客に2 Mbit/sを予約。販売用の入出力合計を2.5 Mbit/s/kWと仮定し、納品は min(販売に使えるkW, 残り帯域/2.5) × 時間。客が回線を使う場合は最大3.2 kW分。
+既設の無線装置の高利得回線は100 W、計10 Mbit/sと仮定。格納庫天板の給電点 (−0.43, −2.70, 1.75) m から既存の地球方向へ、船体・開いた扉・セル・展開済み機器の遮蔽を検査する。給電点の標高と秤動からその時刻の地形越しの見通しを求め、地点ごとの `w.earthDir` と `w.earthHorizon` で変更できる。管制指示の遅延と再送は依頼15の「通信障害」で扱う。販売用データは帯域と接続時間で精算し、個別パケットの誤りと再送時間を省く。期間内に正常な着陸場で接続した客に2 Mbit/sを予約。販売用の入出力合計を2.5 Mbit/s/kWと仮定し、納品は min(販売に使えるkW, 残り帯域/2.5) × 時間。客が回線を使う場合は最大3.2 kW分。
 
 地上のクラウド貸し出しを模した**仮定**はアクセラレーター4基を各2米ドル/時、周辺機器込み4 kWの売上8米ドル/時、すなわち2米ドル/kWh。市場価格の外部照合は行っていない。標準と現実にそのまま適用し、1 kWhあたり2/700,000 Cr。比較条件を標準料金・船内炉（遠隔配置だけオフ）・ラック1台・客機なしとすると、着陸から最初の日没までの納品は旧地点1,315.61 kWhから711.73 kWhに減少し、0.0020335 Cr。最初の1朔望月は旧地点1,402.77 kWhから1,559.48 kWhになり、0.0044557 Cr。季節と秤動で変動し、毎月同額にはならない。年中無停止で4 kWを納品しても365.25日で0.1002 Cr。小型便の運賃49.29 Crにも少なくとも約492年かかる。実際の停止や電源・保守費を含めるとさらに長い。観光居住棟と旧射出設備には実在する旅客・配送先・代金を追跡する仕組みがなかったため廃止し、顧客へのサービスと納品済み計算に切り替えた。
 
@@ -822,7 +830,7 @@ The scoop samples the centre of its patch before and after each cut, weighting a
 - 遠方へ向かう走行帯は東西 ±620 m、南端 −620 m。近距離の格子の外では8近傍の疎な0.5 m格子を使う。距離 d の辺の勾配 g は標高差の絶対値を d で割り、20%超は通れない。経路の評価長は d (1 + 0.6g − 0.1f) m。f は10 cm格子に残る整地済みの割合。勾配10%で6%増、全幅の整地で10%減とする探索上の**仮定**。対角距離を含む残距離推定に1.2倍の重みを置き、調査する格子点は12万まで。障害物を避ける余裕は船体半径に0.75 m、原子炉中心から1.35 m、ほかの停止車から1.4 m。行き止まりや大きな迂回で探索が打ち切られる場合がある。最短経路の保証はない。
 - 回収車がブレードを通した列は f = 1 とし、車体中心下の補間値を使う。掘削や盛土で動いた土に以前の係数を残さない。地盤の支持係数 kc、kφ を (1+f) 倍にする**仮定**。既存の n = 1 の車輪式で、同じ荷重の整地済み区間は沈下量が 2^(−2/3) ≈ 0.630 倍、転がり抵抗が 2^(−1/3) ≈ 0.794 倍。せん断接触長も変わる。速度の割増は行わず、車輪と押土に同じ支持力を使う。直進可能な長い平坦路を地形にあらかじめ作ってはいない。
 - 「運営 → 採氷・運搬経路」で補給機からの回収を往復・1往復・新規出発停止に切り替える。既定は従来の往復。経由点は1点、往復両方に使い、現場の閉塞時は再指示が必要。見積りは投入口から経由点を通ったランプまでの折れ線距離を L、車輪周速を v として、1往復 2L/v に入門4秒、標準・現実160秒の荷役時間を足す。各積荷は200 kg・0.25 m³の両制約を使う。荷台に残る分の全往復の下限と、運転中の経路・積み下ろし・充電の残り目安は別に表示する。走行中の見積りは未整地・水平面に換算し、坂や渋滞による遅延は逐次反映される。
-- 走行・荷役・掘削中の保温は 0.45 max(0,140 − T) W、初期の運転連動時は前照灯または作業灯が 15(1 − V) W。熱の漏れを0.45 W/K、始動部保温の代表温度を140 K、照明定格15 Wとする**仮定**。T はその場所の表面平衡温度、V は車体高さ0.5 mでの太陽可視率。0.5 m、60秒、地形の改変ごとに再標本化する。永久影で約42.9 Wを車両の既存負荷に加算。入門・標準は基地からの連続給電を仮定、現実では内蔵電池を消費。停止・休眠時の保温、機体の熱慣性、凍結による故障は省略する。常時点灯・消灯とカメラの給電は後述の版16の規則を使う。描画時は中心の地表上5 mの太陽も参照して縁やマストを描く。影の範囲と解像度は後述の依頼17の設定に従う。露出と補助光は視認性のための表現上の仮定。描画用の露出や影の近似は発電・熱計算への入力に使わない。
+- 走行・荷役・掘削中の保温は 0.45 max(0,140 − T) W、初期の運転連動時は前照灯または作業灯が 15(1 − V) W。熱の漏れを0.45 W/K、始動部保温の代表温度を140 K、照明定格15 Wとする**仮定**。T はその場所の表面平衡温度、V は車体高さ0.5 mでの太陽可視率。0.5 m、60秒、地形の改変ごとに再標本化する。永久影で約42.9 Wを車両の既存負荷に加算。入門・標準は基地からの連続給電を仮定、現実では内蔵電池を消費。停止・休眠時の保温、保温電力への機体の熱慣性の影響、凍結による故障は省略する。摩耗の熱疲労には依頼15の筐体温度を使う。常時点灯・消灯とカメラの給電は後述の版16の規則を使う。描画時は中心の地表上5 mの太陽も参照して縁やマストを描く。影の範囲と解像度は後述の依頼17の設定に従う。露出と補助光は視認性のための表現上の仮定。描画用の露出や影の近似は発電・熱計算への入力に使わない。
 - 氷を含む既知の調査区は (28, −42) m と東西2 mの3区画で各570 kgと**仮定**。指示時に調査座標を登録し、同じ地盤を各バケットの全質量だけ掘り下げる。自動回収は通常のレゴリスを対象とする。氷は荷の一部として質量と電池負荷に含める。投入口に戻って荷下ろしを完了した分だけ、乾燥分をふるい原料、含氷量を密閉原料中の氷として別々に記帳。採掘契約の原土量には乾燥分だけを加える。固体の保管場所は投入口脇の地面とし、氷が最初から精製水として使えることはない。
 - 「酸素・計算」でプレイヤーが入力を切り替える。既存の地球製抽出装置に密閉加熱槽と水電解部を含む**仮定**で、4 kWと扉放熱板の余力を共用。25 MJ/kg の既存予算を密閉分離・融解5 MJ/kg、電解・冷却・液化20 MJ/kgに配分する**仮定**。定格1 kgで1,250秒と5,000秒。水は処理槽で保持し、満杯のガスタンクを超えて生産できない。水と液化ガスは船体荷重に加える。乾燥分の選別と熱処理は独立した流れに簡略化した。水素は液化貯蔵まで。既存のメタン・酸素機に水素を代用できない。
 - 現実・追尾翼2枚、電池2台、回収車、ふるい、抽出装置、極低温タンク各1台で確認。中央まで約50.48 m、掘削開始307.33秒、積載完了4,307.33秒、帰投投入4,751.50秒。200 kgのうち氷8.80536 kg、乾燥分191.19464 kg。全量を処理して蒸発分を含め酸素7.82699 kg、水素0.97837 kg。初期の氷・水・ガス在庫はゼロ。
@@ -1052,7 +1060,7 @@ The scoop samples the centre of its patch before and after each cut, weighting a
 ### 端末の負荷
 
 * 画面の CSS 寸法を100%とし50〜200%に変更可能。最大テクスチャ辺長で制限する。低・中・高・最高の順で解像度65・85・100・135%、描画上限30・60・60・無制限 fps、距離80・240・600・800 m、近景4・8・14・24 m、粒子25・50・75・100%、恒星1000・4000・9096・9096個。中の簡易 FXAA は斜め4画素の輝度差が最大値の15%を超えるとき輪郭方向±3画素以内で平滑化。高と最高は MSAA 4標本を要求しハードウェア上限を適用。設定変更時に投影色のミップ段を切り替える。元画像と深度は再読込不要のため保持。
-* 初回の描画開始時と再計測時は高で22フレーム間隔を計り、最初の4を除く18点の小さい方から15番目を使用。12・18・28 msを境に最高・高・中・低。100 ms超では理由を表示。自動低下を有効にすると30描画の平均が目標間隔の115%超なら解像度を5ポイント下げ、50%で止める。無制限の目標は60 fps。動的低下量と全画面状態は一時的。画質の指定は端末の lrfs16.graphics に保持する。物理の入力処理は描画上限で間引かない。
+* 初回の描画開始時と再計測時は高で22フレーム間隔を計り、最初の4を除く18点の小さい方から15番目を使用。12・18・28 msを境に最高・高・中・低。100 ms超では理由を表示。自動低下を有効にすると30描画の平均が目標間隔の115%超なら解像度を5ポイント下げ、50%で止める。無制限の目標は60 fps。動的低下量と全画面状態は一時的。画質の指定は端末の lrfs17.graphics に保持する。物理の入力処理は描画上限で間引かない。
 * WebGL 2 または HDR が使えない端末では低の平面地図へ切替。地表の相対高度を128²で色分けし、回転後の平面座標で選択する。北向き画面では東が右、北が上。積み重ねた部材のずらし、飛行と星図は模式表示で、3Dの輝度・遮蔽を再現しない。回路と観察機器は同じ世界のものを使う。
 
 ## 依頼16　天の川と大小マゼラン雲の面輝度
@@ -1150,3 +1158,140 @@ Pogson の等級定義で V 等の星の照度は0等の 10^(−0.4 V) 倍。−
 1. 増感率 G = 6 × 2^E。上下左右4.5画素離れた4点の平均輝度を L とし、眼の順応では X = 6Y + (G−6)Y / (1 + (G−6)√(YL)/0.06)。周囲も明るい領域で追加の増感を抑える。写真機では X = GY。
 2. 階調の肩は X/(0.78+X)。眼の順応では、光軸上の0等星のピーク輝度を P とし、K = P × 10^(−0.4m) × 2^(−E/3)、r = Y/K として、暗部に 0.012 r S(0.24,1.24,r) / ((1+r)(1+100X)) を加える。m は昼に残す等級の目安で既定1.5、設定範囲−1〜4。点像の画素内位置や画角、背景でも検出限界は変わる。写真機ではこの項を使わない。色は輝度を保つ比率で再現し、飽和に従い 0.8 S(0.45,4,X) の割合で白に寄せる。
 3. にじみは増感後の RGB に max(0,GY−0.4) / ((GY+0.01)(GY+1)) を掛けた成分を、軸方向±1.4画素の4点から各0.004、斜め方向の各軸±2.3画素の4点から各0.001ずつ混ぜる。強度は0〜2倍、既定1倍。太陽のグレアは光学系での散乱として、像中心からの画面上の距離を焦点距離で割った値 a に対して D (0.42 exp(−28a) + 0.57 exp(−160a)) の割合で暖白色 (1, 0.95, 0.83) を重ねる。最後に sRGB に変換する。月面に大気散乱は加えない。
+
+## 依頼15　故障を見越した運用と地球管制（保存版17）
+
+初便計画の「詳細設定」で独立に切り替え、開始後は種と有効な設定、機器の個体差、積算量、作業待ち、送信中の指示、補給実績、出来事を世界に保存する。世界の種は既存の地質の種と共通で、初期値554、0〜4,294,967,295の整数。旧版のセーブにはさかのぼって消耗や故障を割り当てない。ゲームから再開できるのは保存版17のみ。
+
+| 追加設定 | 入門 | 標準 | 現実 |
+|---|---|---|---|
+| 摩耗・熱疲労・機械故障と保守 | 無効 | 有効 | 有効 |
+| 通信の遅延・途絶と中継 | 無効 | 無効 | 有効 |
+| 宇宙放射線と誤動作 | 無効 | 無効 | 有効 |
+| 微小隕石 | 無効 | 無効 | 有効 |
+| 帯電する砂 | 無効 | 無効 | 有効 |
+| 電子部品の寿命 | 無効 | 無効 | 有効 |
+| 補給の打ち上げ・着陸失敗 | 無効 | 無効 | 有効 |
+
+標準では保守に絞った。消耗の予測を基に作業と予備品を計画する手順を、長い地球回線断や補給全損に遮られずに試せる。依頼13の炉線量、着陸時の砂や設備損傷、販売時の見通しの条件など、以前からの規則は各項目の元の設定に従う。放射線だけを切っても既存の原子炉の線量は消えない。
+
+「運営」から「摩耗と保守」「通信と中継」「出来事の記録」を開く。上部の帯からも移動できる。故障・警告・放射線・衝突・帯電砂・補給喪失、回線変化と受信拒否、保守結果の3グループを既定で早送り中の1×復帰対象にした。設定で個別にオフにしても記録は残る。受信成功はログ画面の「指示の受信記録」で表示する。取消指示は予約番号を照合するので、届いた頃に別の予約が先頭でも取り消さない。
+
+種からの抽選には `src/incidents.mjs` の32ビット整数演算を用いる。種と FNV-1a の初期値を XOR し、機器・事象・部品名で系列を分け、通番または月面時刻の整数分・日で値を混合する。出力を 2³² で割った [0,1) の値を使う。混合定数は FNV-1a、黄金比に基づく整数乗数、MurmurHash3 の最終混合を採用した実装上の選択。描画回数や保守画面を開いた回数は入力にしない。
+
+### 依頼15　機器の摩耗、放射線、微小隕石、帯電ダスト
+
+運転実績を使う。早送り倍率、描画回数、再読込回数は寿命や抽選に入らない。走行・作業は既存の力学と工程の境界で、宇宙環境と温度は月面着陸を起点に整数分で評価する。連続処理では寿命の警告・停止に達する最初の 30 Hz 目盛りでも区切る。未完の区間は電力計算と同じく始点の値から再計算する。以下の換算、定数と散らばりはすべて**ゲームの仮定**。文献名と桁は参考であり、外部資料の取得・再照合をしていない。
+
+**砂と熱による消耗**　J. R. Gaier, NASA/TM-2005-213610, *The Effects of Lunar Dust on EVA Systems During the Apollo Missions* の摩耗・可動部の詰まり・シール劣化の報告、R. L. Kobrick らの模擬月砂による三体摩耗試験を参考にした。Apollo 17 の月面車の走行は約 35 km、船外活動は計約 22 時間の規模。ミッション終了は機械の寿命試験終了を意味しない。砂粒が砥粒として働くことだけをモデルに取り入れ、材料、表面処理、圧力、粒径の異なる本機への外挿は仮定とした。
+
+| 機器 | 交換部位と清浄時の公称寿命（仮定） |
+|---|---|
+| 回収車 | 車輪 70 km、軸受 52 km、駆動 80 km、アーム関節 10,000 回、刃 18 t、シール 650 τ |
+| 結合ロボット | 車輪 3 km、担当レール 5.5 km、関節 2,400 回、把持部 1,200 回、シール 20 τ |
+| ふるい | 網 35 t、軸受 50 t、シール 60 τ |
+| 焼結炉 | 内張り 500 回の通熱開始、シール 60 τ |
+| 追尾式太陽電池 | 追尾機構 16,000 日照時間、シール 8 τ |
+| コア、計算機ラック | 通電 20,000 h、100 Gy、100 K 往復 1,000 回の各消耗率を加算 |
+
+* 部位の実寿命 L は公称の 70～130% の一様分布。世界の種、機器 ID、部位、交換通番から決め、一度装着した個体は再抽選しない。同じ仕事をしても故障時期が異なる。警告は消耗率 80%、停止は 100%。清掃では摩耗は戻らず、付着した光学厚さの 10% が残る。修理では消耗率が直前の 40% 残り、交換では新しい部品になる。電子基板の寿命には交換が必要。
+* 走行距離は地図上の実移動、結合ロボットはレール座標の移動量。掘削と整地の正味切削量が刃を減らし、5 kg が一往復に相当する。荷役開始、把持・固定の完了も数える。保守中の腕の使用は給電された時間を 2.4 m の定格作業時間で割る。レールはロボットごとの走行系に集約し、共有区間別の摩耗は扱わない。ふるいは実際に処理した質量を数える。焼結炉は投入熱がゼロから正になった回数を数えるので、短い停電でも再加熱とみなす。追尾機構は従来のパネル自体と一体の駆動電源を仮定し、日照時の追尾時間を 1 分単位で積む。
+* τ は既存の光学厚さ。回収車は前後と刃の和、ふるいはホッパー、光学面は 8 点の平均、結合機と炉は船体に付着する増分で近似。シールの消耗は付着増分 / L。ほかの機械は使用増分 / L に研磨係数 `1 + 0.5τ/(1+τ)` を掛ける（内張りを除く）。清浄時 1、厚く付着したとき最大 1.5 なので、熱を除いた実働限界の幅は公称の約 47～130%。
+* 直達光と地中熱から見た平衡温度を外気の代わりに使う。回収車では現在の地形の傾斜と影を含む。筐体が瞬時に日陰の温度へ飛ばないよう、目標との差を毎分 `exp(−60/600)` 倍にする（応答時定数 600 s の仮定）。温度差の絶対値を合計し、200 K ごとに 100 K 往復 1 回相当とする。機械は 500 回相当で寿命を使い切る分を加算。温度差による損傷を直線近似し、材料ごとの熱応力や疲労亀裂の進展は解かない。
+* 最大消耗率を u として `b = clamp(2u − 1, 0, 1)`。前半は制御器が遊びを吸収する。後半は換算のがた 2b mm、速度・有効処理率は定格の `1 − 0.3b`、回収車の転がり抵抗は `1 + 0.5b` 倍。駆動と処理に従来の電力を使いながら単位仕事あたりの時間と損失が増す。がたによる位置合わせのやり直しは有効速度で近似。追尾誤差は集光低下で近似する。停止後も命令・積載物・途中の仕事は保持する。
+
+**放射線と電子部品**　Zhang ほか、*First measurements of the radiation dose on the lunar surface*, Science Advances (2020) の嫦娥4号 LND の観測値の桁から銀河宇宙線等の背景を 13 µGy/h と仮定。通信と同じ太陽粒子現象の間はさらに 0.03 Gy/h と仮定。原子炉の土盛りは炉からの直達分だけに作用する。コアとラックの上に各々敷く土嚢は 1 m² に均一に分布すると仮定し、厚さは積載 kg / 1,500。宇宙線背景は 0.5 m、太陽粒子は 0.125 m ごとに半減とする。どちらも広いエネルギー分布、入射角、二次粒子を無視した感度試算。光学系にはこの局所遮蔽がない。
+
+線量はこれらと既存の炉の線量との合計。既存の性能残存率 `exp(−Gy/100)` と独立に、基板の寿命を通電時間 / L + Gy / 100 + 温度往復 / 1,000 とする。コアは基本負荷の通電割合、ラックは通電した時間を積算する。電子寿命を切り宇宙放射線だけを選択した場合は 100 Gy の限界だけを使う。通電中は 1 分の線量増分を d Gy として、誤動作の確率を `1 − exp(−8d)`、リセット時間を 120 s と仮定。発生と復帰を両方記録する。コアは基地の結合・組立系を代表し、回収車各基の局所線量とビット単位の誤り訂正は未分離。
+
+**微小隕石**　Grün ほか、*Collisional balance of the meteoritic complex*, Icarus 62 (1985) の 1 AU での累積フラックス（約 10⁻⁶ g 以上、年に m² あたり 1 個程度）の桁から、1.5 個/(m²・年) を仮定。既存の露出面積（扉の放熱面 22 m²、常設 PV 2.45 m²、増設 PV 6 m²、薄膜 2.4 m²）ごとに `1 − exp(−1.5 × 面積 × 秒数 / 年の秒数)` で 1 分に最大 1 件を抽選する。貫通で残存面積の 0.1% が使えなくなるとし、衝突の 1% は大損傷で 10%、薄膜はそれぞれ倍と仮定。損傷の記録と発電・放熱の損失は同じ状態を使う。流星群、月による遮蔽、姿勢、微孔の面積から電気的断線・漏洩へ至る過程は省いた。
+
+**帯電ダスト**　浮遊と再付着は不確実な仮説。太陽高度と地形の地平の差を g、太陽視半径を R として、光学厚さを地球日あたり `0.0006 × max(0, 1 − |g|/(2R))` 加える。地表の微粉を再配分する従来の光学的近似で、在庫の増加はない。基地の地平を全機に代表させた。常に中心が地平上の場合の 1 朔望月で、係数ゼロ、標準値、2 倍のとき PV 損失は 0%、約 1.76%、約 3.48%。初期の基地に置いた静止パネルで 1 朔望月を計算すると増分 τ は約 0.000768、損失は約 0.077%。塗布量と機械摩耗、発電量に反映し、目視できる高さに砂の雲は描かない。
+
+### 保守、遮蔽、牽引回収（依頼15）
+
+保守予約はプレイヤーが対象、部品、担当機、作業、開始時刻を指定する。予約した順番に時刻を守って処理し、同時刻は登録順、共用工具が使用中なら先行作業が終わるまで待つ。警報からの自動発注、自動点検、自動帰投はない。開始時に実機の状態と在庫、腕の届く範囲を再検査する。実行できない予約は理由とともに記録し、他機への変更、勝手な補給、再予約は行わない。実行中に給電がなくなれば中断する。使用可能な担当機がない状態では復旧できない。担当機と対象は別の機体に限る。検査対象が停止している間も線量、熱サイクル、粉塵、隕石への暴露は続く。
+
+下の回数、交換質量、回収率、工法の有効性はすべて**仮定**。公表された個別装置のサービス時間や交換部品表は用いていない。既存の荷役速度を使い、標準と現実の工具1往復は 2.4 m ÷ 0.03 m/s = 80 s。個別設定で低速荷役を切ると4 s。入門の既定では保守不要。回収車の制御60 Wとアーム500 W、結合機の回路300 Wは既存の定格。回収車は投入口から1.12 m以内で停止中は基地給電、現実の場外作業は内蔵電池を使う。照明、保温、給電優先度、視界、稼働効率を反映し、駆動損失は機体から周囲へ散逸する。加熱には既存の炉と集光・電熱の計算を使う。予約の表示時間は定格での工具と焼結の合計。移動・旋回・電力制限・故障中の待機時間は実績に入る。
+
+| 作業 | 工具の往復数、定格時間 | 在庫への影響、結果 |
+|---|---|---|
+| 点検 | 1回、80 s | カメラと触診具で摩耗率と付着量の記録を残す。点検なしでも予測は見える。 |
+| 清掃 | 2回、160 s | アーム先端の交換式ブラシで光学厚の90%を払う。乾式ブラシは機体に含む。微粒子の再付着、ブラシの損耗、傷は未計算。 |
+| 修理 | 積込1回、調整6回、560 s | 交換部品1 kgを使い、該当部位の摩耗を元の40%にする。電子基板には使えない。 |
+| 交換 | 積込1回、着脱4回、400 s | 該当部位を新しいロットにする。基板交換には輸入コア1個（60 kg）を使う。 |
+| 焼結して交換 | 交換400 s と焼結 | 刃2 kgまたは内張り8 kg分の焼結材を使い、1 kgにつき1.5 MJ。8 kWなら合計775 sまたは1,900 s。停止中の炉で自分の内張りは作れない。 |
+| 遮蔽土 | 積込1回、配置3回、320 s | ふるい残渣50 kgを既設の袋形保持器へ詰め、制御コアとラックに各4回、200 kgまで。追加した荷重と月産質量を計上する。 |
+| 牽引 | 連結2回、160 s と移動 | 他の回収車が故障車を投入口へ引く。修理は別途必要。 |
+| 部品取り | 解体6回、格納1回、560 s | 故障車から再利用できる輸入機械部品20 kgを一度だけ取り外す。残った車体160 kgと積荷は地面に残り、運転と再修理はできない。 |
+
+地球製の交換品は従来の初便の工場用予備品（230 kg）と補給の交換部品一式（120 kg）から必要な kg を引く。在庫は共用で、増車や設備設置に使える量も減る。交換単位は車輪8、軸受2、駆動6、関節4、刃2、シール1、レール6、把持部3、網4、炉内張り8、追尾部3、損傷面4 kg。局所カセットの質量で、全車輪や全パネルを丸ごと取り替える質量ではない。退役品は取り外し地点下の地面の廃材台帳に同質量を残す。再生、破片の形状・地盤への作用は省略。修理・交換済み部材は同質量のままとし、月で焼結した物のうち地球由来の焼結材を除いた分だけ月産とする。最初の現地製回収車の60 kgは構造部で、初期の刃は輸入キット側とした。部品取り済みの回収車は稼働機材の月産質量から除外する。回収品は工場への持ち帰り完了後に在庫に加算し、輸入額や輸入質量を重ねて計上しない。運搬中に取り消せば未使用の箱は回収車に残り、通常の帰投・荷下ろしで返却する。作業そのものに追加の通貨支出はない。打ち上げ時に支払い、停止時間には生産、電力供給、計算販売などを失う。
+
+現場での腕の到達距離は既存の2本のリンクに合わせて結合機2.4 m、回収車0.8 m。回収車の肩は機体中心から前0.29 m、横−0.13 m、高さ0.635 m。車体側の工具接続位置を手前0.51 m、高さ0.66 mと仮定。結合機は駐機位置から作業し、南側の車庫に遮られる場合もある。レールがあれば既存の走行制御で x = −1.23 m から −1.83 m へ移動して手を伸ばせる。後軸が −2.05 m に来て、レール端 −2.15 m より内側に残る。低速設定で定格6.8 s、消費0.57 Wh。次にそこから発車する。回収車は既存の地形経路を使い、故障車中心から1.46 mを目標に進み、停止後に実際の腕の距離を検査する。サービス口と船体内の案内具を仮定し、投入口、制御コア、炉、ラック、放熱板、追尾駆動部にそれぞれ固定の着脱位置を置いた（座標は `src/maintenance.mjs` の `access`）。翼や放熱板の全表面を移動する機構、船内搬送、任意形状どうしの干渉、すべての遠方セルへの出張保守は未対応。到達できない位置で止まった結合機や設備は復旧不能なことがある。
+
+牽引は連結時の実距離を索長 L とする。引く側の次の位置と故障車の距離 d が L を超えたときだけ、故障車を索に沿って d − L 動かす。別の機体、車庫、着陸機、原子炉への接触と20%を超える傾斜は通さない。故障車は受動輪を解放できると仮定し、積荷を含む質量を加速質量に加える。勾配角 θ、車輪荷重 W、既存の転がり抵抗 Rc とし、抵抗を max(0, 6 Rc + 6 W tan θ) N とする。水平面上の空車で約39.8 N。索の緩み中もこの抵抗と質量を見込む近似。牽引車自身の駆動力には上乗せしない。坂、曲がり角、電池切れで失敗する場合がある。牽引で掘削位置を離れた場合は途中のストロークと走行指示を破棄し、既に積んだ量は保持する。通常の現場修理は元の指示を保持する。
+
+`node tests/maintenance.mjs` の試験配置では、車両2台、結合機2台、電池・低速走行・低速荷役・摩耗・基板・放射線あり。投入口中央の故障車を南側の結合機が刃交換すると400 s、焼結交換で775 s。回収車01が初期位置から (−3, −9) m の停止車に向かう独立試験では、刃交換529.73 s、牽引332.63 s、部品取りと持ち帰り707.33 s。地点と姿勢を変えると値も変わる。
+
+### 依頼15　地球管制と月面の無線
+
+「通信障害」は現実で既定オン。オフなら地球からの操作は従来どおり即時。計算販売と客機のデータ送信に必要だった地球の見通しと送信電力は、オフでも引き続き必要とする。
+
+- **管制局。** 既設の格納庫天板のアンテナ (−0.43, −2.70, 1.75) m から、既存の地形・月の曲率・秤動・船体・扉・建造物による遮蔽を `earthVisible` で検査する。制御用送受信機と月面の低速無線は初便のサービス機器 160 kg と基地基本負荷 1 kW の内数。基地の基本負荷に全量給電できないと通信が途切れる仮定。基本負荷の停止を指示すると通信で復帰できなくなる。既存の電力予定で再開できる場合はその時刻を待つ。機器の廃熱は従来の基地の放熱に含む。
+- **帯域と電力。** 従来の販売・客機用 100 W 送信機は別回路。直接 10 Mbit/s、中継 4 Mbit/s を想定し、既存の客機最大 2 Mbit/s、計算 2.5 Mbit/s/kW の順に配分する。中継だけで客機なしのとき最大 1.6 kW 相当、客機使用時には 0.8 kW 相当。回線断の間は販売額もデータ転送量も増えない。管制用の低速チャネルはこの有効帯域から除外済みと仮定した。
+- **送信待ち。** SI の光速 299,792,458 m/s と既存の地月距離 384,400 km を使用。片道の秒数を 30 Hz で切り上げ、直接 39 tick（往復 2.6 秒）。中継では迂回・処理時間をまとめて 0.10 秒加える仮定で 42 tick。管制パケットは直接 1 tick、中継 2 tick ごとに 1 件送る仮定。送信待ち、伝搬中、基地での車両宛て転送待ちを区別し、入力した座標、数量、到達予定 tick を保存する。宛先ごとに順を守り、受信時に作業の可否と資金を再判定する。伝搬中に受信不能になった指示は地球から再送。操縦桿は未送信の値だけ最新値で置き換え、離した操作も同じ遅延を受ける。最後の操作が停止に置き換わるまではその操作が持続する。管制の表示時刻は既に受信した最新の観測時刻で、通信断直前に出た信号は片道の飛行時間をかけてなお届く。
+- **任意の衛星契約。** 既に高度 1,000 km の円軌道を運用している地球の事業者から、15 Cr × 物価設定で 1 機分の利用権を買う仮定。代金は地球側で支払い補給支出に含める。地球側にある契約行為には月面への伝送は不要。衛星は事業者の太陽電池、蓄電池、放熱器を使い、基地には部材を追加しない。月半径 R、月の重力定数 μ、軌道半径 r = R + 1,000 km を用い、周期 T = 2π√(r³/μ) ≈ 12,851.84 秒。降着時に天頂を通り北へ進む軌道面を地表に対して固定する近似。位相 a = 2πt/T で基地からの方向は (0, r sin a, r cos a − R)。衛星が水平線より上でアンテナから見え、かつ衛星から地球への平行光線が月球と交差しない場合だけ中継可能。直接が見える間は直接波を使用する。通過予報は現在の構造物と地形を固定して 60 秒ごとに調べ、境界を 1 秒に絞る。短い窓の見落とし、月の自転による軌道面の変化、摂動、衛星自体の故障は扱わない。
+- **月面。** 車載アンテナ高 0.6 m、地球から運ぶ受動式の伸縮マストは格納庫のアンテナ座から追加 4 m（12 kg、0.04 m³、基準価格 10 Cr、1 基、すべて仮定）。マストの伸長は初便の展開または補給後の回収車の据え付け作業に含む。回収車ごとに 0.5 m 格子で位置、基地は 1 cm 単位で取付点を求める。水平距離 L、始点から距離 x の電波の高さは、両端高さの線形補間から x(L−x)/(2R) を引く。地表までの余裕を 60 m 以内の経路は最大 0.25 m、長い経路は最大 1 m 間隔で調べる。見通しのない車両には、見通せる他の起動中の回収車も中継に参加する仮定。制御・中継は既設 60 W の内数、休眠時は受動起動を仮定。車体や小物による局所遮蔽、回折・反射と月面伝搬時間は省略。氷盆地中心 (28, −42) m は標準地形では基地から直接届かず、マスト経由なら届く。
+- **自律範囲。** 車載制御器は受信済みの経路・掘削・荷役などの手順と、従来の 2 号機以降の反復採掘を実行できる。結合機はレールの給電・制御系で受注済みの作業を続ける。1 号機の委任運転は既存の 1 kW 分の計算ラックが機能しており、かつ月面リンクが通る間に限る。地球からの新規指示を補う保守計画や経路の安全判断は追加しない。
+- **太陽活動。** 種と地球日番号ごとに確率 0.08 で 1 時間の障害を置き、日内の 01:00 から 21:59 の間の整数分を一様に選ぶ仮定。両方の地球回線を止める。粒子線量の加算と同じ抽選を使う。発生率、継続時間、粒子現象との時間的一致は感度を試すための仮定で、宇宙天気予報ではない。月面の短距離無線は影響を受けない。実進行の地球回線の開閉は既存の環境積分区間を必要に応じ 1 tick まで二分する。
+
+回線断時は上部の原土、焼結材、電力、セル数を断の直前の値で保ち、再接続後に最初の下り信号が届くと更新する。伝搬中の短い区間は表示値を端点で近似する。実機の車載カメラと分光カメラには地球回線が必要で、車載カメラには月面経路も必要。3Dの外観、地図、保守・会計の台帳、速度変更通知はシミュレーションを観察する視点で、遮断中も現地の状態を表示する。
+
+### 補給の打ち上げと着陸
+
+初便は基地を操作できるところまで必ず進める。補給便から失敗を抽選する。初便の成功は補給業者の実績に含めない。小型・中型・大型はこのゲームの輸送業者が提供する便であり、初便専用の特大型に補給試行はない。等級が高いほど試験・冗長化に余裕があるとした。以下は成熟した打ち上げと、航法・推進・地形の制約が大きい月着陸の差を表す**仮定**。実在のロケットの統計値ではない。
+
+| 等級 | 打ち上げ失敗 a | 打ち上げ成功後の着陸失敗 b | 実績なしの全損確率 |
+|---|---:|---:|---:|
+| 小型 | 2% | 7% | 8.86% |
+| 中型 | 1.5% | 5% | 6.425% |
+| 大型 | 1% | 4% | 4.96% |
+
+同じ等級で着陸に成功した回数 n に対し、係数 f = 10 / (10 + min(n, 10)) を両方に掛ける。全損率は af + (1 − af)bf。成功10便で各段階の失敗率が半分になる仮定。発注時点の実績で固定し、代金の引き落とし後、最初の tick で上昇の結果を決める。着陸失敗は従来の終端降下の残り7秒の境界で、区域外での進入失敗とする。上昇失敗では上段は月へ向かわない。進入失敗では既に分離した上段の挙動を巻き戻さない。どちらも便名、通番、支払額、積荷を記録して基地に何も引き渡さず、返金・代替便・区域内の架空の噴煙は作らない。失敗は機種の実績を増やさない。
+
+保険は任意料率と免責額、予備機は別の機体を輸送して待機させる費用を比較できる段階まで保留した。現在は通常の回収車や交換部品を余分に積める範囲で備える。例えば現実の標準構成の中型便A発注直後は 4.18 Cr しか残らず、全損すると同じ便の再発注はできない。初便を軽くする、客機サービス以外の既存の契約を活用する、積荷を複数便に分けるか、資金を残して発注する判断が必要になる。
+
+### 実測　最初の月面日を地球から操作する
+
+再現は `node tests/month.mjs --snapshots`。地質と事象の種554、現実、標準の積荷、掛け率すべて1、開始から 2,551,443 s。旧欄は同じ現実の条件で今回の7項目をオフにした比較用運転。新欄は既定の現実を使う。どちらも在庫と時計を直接書き換えず、`command` から指示を出す。新欄では回線の遅れと送信待ちが効く。単独の種での一例で、平均故障率ではない。
+
+1. 原子炉の位置を (−3, −12) m、送電を 2,000 V にする。近接配置の影響を調べるため、提案の500 mより手前に置いた。接続時に起動し、帰投を待つ。
+2. 200 kg以上残る採掘点を選んで3往復し、毎回ふるいが終わるまで待つ。初回の後に1 mフレームを結合。3回目の後にふるい残渣200 kgを炉の遮蔽に使う。新欄では結合機Aが回収車01を点検・清掃する。
+3. さらに1 m、0.5 mを結合し、遠方からベルト、巻線機、組立機を置く。毎回帰還を待つ。回収車02完成後に小型便でコア2個を (−20, −30) m へ発注。01を西へ退避し、搬入と充電が終わったら再び西へ。02は自動回収を続ける。
+4. 再始動指示は4回まで。02が初めて止まったら01に現場で刃を交換させる。保守出動はこの1回とし、それ以降は交換を指示しない。中継契約、酸素販売、計算販売は行わない。
+
+| 同じ手順の比較 | 旧 | 新 |
+|---|---:|---:|
+| 原子炉接続、秒 | 4,971.70 | 4,973.00 |
+| 初回200 kg掘削だけ、秒 | 4,000.00 | 4,000.00 |
+| 初回ふるい終了、秒 | 14,047.53 | 14,051.43 |
+| 回収車02完成、秒 | 90,205.70 | 90,707.43 |
+| 小型補給便着陸、秒 | 355,640.80 | 356,143.83 |
+| コア2個の搬入、秒 | 356,227.00 | 356,730.03 |
+| 原土搬入、kg | 25,480 | 20,150 |
+| 残った焼結材、kg | 12,463 | 9,013.10 |
+| 予備品の残り、kg | 3 | 1 |
+| コア線量、Gy | 30.1741 | 30.4233 |
+| 放熱板の損傷率 | 2.4966% | 2.6915% |
+| 初便購入後、Cr | 45.4643 | 45.4643 |
+| 月面日終了時、Cr | 211.1786 | 211.1786 |
+
+機械の停止は3件。420,226.87 s に回収車02の刃（10,430 kg使用）、1,958,680.23 s にふるい網（18,580.19 kg処理）、2,017,813.67 s に交換後の刃（9,225 kg使用）。警告は4件。点検80 s、ブラシ清掃160 s、初回の現場交換596.8 s（移動・旋回・積込を含む）の計836.8 s、予備品2 kg、交換コア0個。月末は網と刃の2件が未復旧。2件とも交換するなら網4 kgと刃2 kgで計6 kg、定格作業800 sに移動時間が要る。手元1 kgで網を修理し、稼働中の炉で刃2 kg分を焼結する選択もある。到達可能な別機と給電が前提。
+
+放熱板の小衝突2回、太陽フレアと粒子現象が各8回、帯電砂の付着開始5回、コア誤動作と復帰が各238回。1回120 sなので復帰待ちの延べ時間は28,560 s。休止工程と重なるため、全時間が生産遅れになるわけではない。電子基板の寿命到達、大衝突、打ち上げ・着陸失敗は0。近接炉の寄与が支配的で、炉を離すか、早めに遮蔽を運ぶ判断が効く。
+
+直接回線断は3区間、計1,492,246.73 s、接続率41.51%。最長は456,161.30〜1,941,208.03 sで、フレア6件がこの期間に重なった。653,121.53 s の再始動指示は地球側で待った。他の2区間は各1時間。通信を切らずに済む保証はないが、衛星の通過時に指示を渡す、見通せるうちに保守予約を入れる、帰投経路と救援車を空けておくといった対策がある。旧条件も最後は地形で立ち往生するため、原土の差5,330 kgの全量を故障だけの影響とはみなせない。
+
+収支は両方とも初期1,340 − 初便1,294.5357 − 小型補給119.2857 + 契約285 + 販売0 = 211.1786 Cr。契約内訳はふるい35、結合45、増車125、越夜80。最初の刃は買い置きのため追加支出はない。生産低下は未販売の在庫に現れた。この航程での収支と、客機と計算を含む「資金繰りの再現」の収支は区別する。
+
+補給の喪失を含む画面例は別の試験。 `node tests/service-scenes.mjs` では地球製の炉を船内に置ける個別設定を使う。種64で小型便の焼結材40 kgを打ち上げ、67.2857 Crを失う。地球回線断の例は種554、月面経過1,310,917 s、直接通信不可で中継契約前に走行指示1件が待機。地球から15 Crで契約し、同じ通過中に4 Mbit/sで中継、3秒後に待機0件になる。

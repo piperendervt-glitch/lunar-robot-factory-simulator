@@ -30,7 +30,7 @@ export function workflow(preset,cycle=false,campaign=null){
   const start=w.t,eta=estimates(w).active.find(a=>a.kind==='dig').seconds
   const count=intervals
   until(()=>!r.dig)
-  assert.ok(Math.abs(w.t-start-eta)<.1)
+  assert.ok(Math.abs(w.t-start-eta)<.1,JSON.stringify({preset,start,eta,t:w.t,health:w.health?.rover0,events:w.events}))
   assert.equal(r.load,200)
   if(!results.haul){
    results.dig=w.t-start

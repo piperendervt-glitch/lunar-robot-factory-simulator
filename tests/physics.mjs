@@ -1,6 +1,8 @@
 // Hand-calculated reference values for the world layer. Each expected number is derived in the comment.
 import assert from 'node:assert/strict'
 import * as P from '../src/physics.mjs'
+import './radio-physics.mjs'
+import './reliability-physics.mjs'
 import {cratering,ejectaSample,fallout} from '../src/impact.mjs'
 import {PLANT} from '../src/power.mjs'
 import {origin,spareMass} from '../src/contracts.mjs'
@@ -14,6 +16,14 @@ import {iceGrade,ground,STRIDE} from '../src/terrain.mjs'
 let n=0
 const close=(got,want,tol,title)=>{assert.ok(Math.abs(got-want)<=tol,title+': got '+got+', want '+want+' ± '+tol);console.log('PASS '+(++n)+'  '+title+'  ('+(+got.toPrecision(5))+')')}
 const deg=Math.PI/180
+import {flightRisk} from '../src/incidents.mjs'
+// P(loss) = p + (1-p) q, both conditional rates scaled by 10/(10+min(n,10)).
+// Small n=0: .02 + .98 × .07 = .0886. Medium n=5: .01 + .99 / 30 = .043.
+// Large n=20: cap at .5, then .005 + .995 × .02 = .0249.
+for(const [tier,landed,a,b,total] of [['small',0,.02,.07,.0886],['medium',5,.01,1/30,.043],['large',20,.005,.02,.0249]]){
+ const r=flightRisk(tier,landed)
+ for(const [key,value] of Object.entries({launch:a,landing:b,loss:total}))close(r[key],value,1e-14,tier+' '+key)
+}
 import {mapProjection} from '../src/map-view.mjs'
 import {reduceScale} from '../src/graphics.mjs'
 import {axis} from '../src/ground-grid.mjs'
@@ -1034,6 +1044,30 @@ close(plumeSeconds(9)-plumeSeconds(3),.85,1e-12,'terminal plume exposure')
  // Differences 0 and ±1.25 mm give slopes 0 and ±.25, or 128 ±127.
  for(const [a,b,value] of [[0,0,128],[.00125,0,255],[0,.00125,1]])
   close(slopeByte(a,b,128),value,0,'packed tangent-space slope')
+}
+{
+ const {towStep,towResistance,maintenanceQuote}=await import('../src/maintenance.mjs')
+ // Passive tow axle at (0,0). Cable = 2 m. Along the axes subtract
+ // 2 m from 3 and 4. Along (3,4), leave 2/5 of the original gap.
+ for(const [x,y,X,Y] of [[3,0,1,0],[0,-4,0,-2],[3,4,1.8,2.4]]){
+  const b=towStep({x,y},{x:0,y:0},2)
+  close(b.x,X,1e-12,'towed easting')
+  close(b.y,Y,1e-12,'towed northing')
+ }
+ // Flat ground. Six free wheels, k = 1400 + .144 * 820000 = 119480.
+ // W = 1.624 m / 6, z = (3W/(2k sqrt(.32)))^(2/3), R = 3k z².
+ // For 180, 270, 360 kg the sinkages are 10.535, 13.804, 16.723 mm.
+ for(const [load,W,R] of [[0,48.72,39.779],[90,73.08,68.303],[180,97.44,100.237]]){
+  const state=towResistance({rovers:[{load,x:0,y:0}]},{x:1,y:0,towing:0})
+  close(state.W,W,1e-10,'passive wheel normal load, N')
+  close(state.force,R,.001,'tow drag, N')
+ }
+ // Rated service stroke = 2.4/.03 = 80 s. One inspection sweep,
+ // two cleaning passes, one pickup plus four replacement strokes.
+ // Sintering adds 2 kg * 1.5 MJ/kg / 8 kW = 375 s for a cutting edge.
+ const w={realism:{arm:true}}
+ for(const [action,t] of [['inspect',80],['clean',160],['replace',400],['forge',775]])
+  close(maintenanceQuote(w,{action,part:'blade'}).seconds,t,1e-10,'rated '+action+' time, s')
 }
 console.log(n+' physics checks complete')
 await import('./reactor-physics.mjs')

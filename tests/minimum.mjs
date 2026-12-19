@@ -6,6 +6,7 @@ import {levels} from '../src/realism.mjs'
 import {init,order,advanceTicks,request,target,service,PLANT,parking,retry} from '../src/sim.mjs'
 import {configure} from '../src/power.mjs'
 import {balanceRow} from './workflow.mjs'
+import {scheduleMaintenance} from '../src/maintenance.mjs'
 
 export function minimum(preset){
  const w=init({...presets.minimum,realism:{preset}}),p=w.port,results=[]
@@ -24,6 +25,15 @@ export function minimum(preset){
  shipment('large',{rover:1,solar:2,battery:1,sieve:1,furnace:1,rails:1,starter:1,builder:1,parts:1},'order tools')
  record('tools ready')
  const r=w.rovers[0]
+ // The bare-hull campaign puts the entire 500 m shuttle on one vehicle.
+ // Have the imported builder overhaul its running gear before excavating.
+ if(w.realism.wear)for(const part of ['wheels','bearings']){
+  const before=w.spares
+  assert.equal(scheduleMaintenance(w,{actor:'builder0',target:'rover0',part,action:'repair'}),'')
+  until(()=>!w.maintenance.active&&!w.maintenance.queue.length)
+  assert.equal(w.spares,before-1)
+  assert.equal(w.history.at(-1).type,'maintained')
+ }
  function haul(){
   assert.ok(target(w,0))
   until(()=>r.dig)

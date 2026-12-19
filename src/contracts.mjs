@@ -12,11 +12,16 @@ export function origin(w){
  let local=w.port?.paved?w.port.localKg||0:0
  for(const pad of w.aprons||[])if(pad.paved&&!pad.damage)local+=pad.localKg
  local+=w.fission?.shield||0
+ local+=(w.health?.core?.shield||0)+(w.health?.rack?.shield||0)
  for(const c of w.cells){
   local+=(c.cost||0)-(c.packedFeed||0)
   if(c.k)local+=specs[c.k].print-(c.devicePacked||0)
  }
- for(const r of w.rovers)local+=r.local||0
+ local+=w.health?.furnace?.localPart||0
+ for(const [i,r] of w.rovers.entries()){
+  const h=w.health?.['rover'+i]
+  if(!h?.stripped)local+=(r.local||0)+(h?.localPart||0)
+ }
  const earth=w.accounts.imported
  return {local,earth,adjusted:w.accounts.adjusted,share:local/(earth+local)}
 }

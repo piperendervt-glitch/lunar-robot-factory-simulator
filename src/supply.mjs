@@ -28,7 +28,8 @@ export const fittings={
  extractor:{mass:180,volume:.48,max:1,crates:2},
  tank:{mass:90,volume:.4,max:1,crates:2},
  rack:{mass:80,volume:.2,max:1},
- parcel:{mass:10,volume:.02,max:1}
+ parcel:{mass:10,volume:.02,max:1},
+ mast:{mass:12,volume:.04,max:1}
 }
 export const freight={
  feed:{mass:1,volume:1/SOIL.rho},

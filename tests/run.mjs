@@ -100,6 +100,49 @@ import {presets} from '../src/manifest.mjs'
 import {origin,contractIncome,spareMass} from '../src/contracts.mjs'
 import {launchCost} from '../src/economy.mjs'
 await import('./physics.mjs')
+await import('./radio.mjs')
+await import('./reliability.mjs')
+await import('./maintenance.mjs')
+{
+ const {draw}=await import('../src/incidents.mjs')
+ const {command,SAVE_VERSION}=await import('../src/sim.mjs')
+ const {stopReason}=await import('../src/playback.mjs')
+ // Independent outcomes on the same ordinal, drawn once on a saved time grid.
+ for(const type of ['launchLost','landingLost','arrival']){
+  let seed=0
+  while((draw(seed,'launch',1)<.02?'launchLost':draw(seed,'landing',1)<.07?'landingLost':'arrival')!==type)seed++
+  const w=init({tier:'medium',items:{},seed,realism:{failures:true}})
+  assert.equal(w.v,SAVE_VERSION)
+  assert.ok(!w.history.length&&!w.flights)
+  const balance=w.credits,q=shippingQuote(w,'small',{core:1})
+  assert.equal(command(w,'order',['small',{core:1},null,null]),'')
+  const replay=JSON.parse(JSON.stringify(w))
+  const ticks=Math.ceil(30*PLANT.flight)
+  advanceTicks(w,ticks)
+  advanceTicks(replay,1)
+  const second=JSON.parse(JSON.stringify(replay))
+  advanceTicks(second,ticks-1)
+  assert.equal(JSON.stringify(w),JSON.stringify(second))
+  assert.equal(w.order,null)
+  assert.equal(w.credits,balance-q.total)
+  assert.equal(w.accounts.freight,q.total)
+  assert.equal(w.cores,0)
+  assert.equal(w.landers.length,Number(type==='arrival'))
+  assert.equal(w.flights.landed.small||0,w.landers.length)
+  if(type==='arrival')assert.equal(w.landers[0].items.core,1)
+  else{
+   assert.equal(w.history[0].type,type)
+   assert.equal(w.history[0].cargo.core,1)
+   assert.equal(w.history[0].value,q.total)
+   assert.equal(stopReason(w.events,{}),type)
+  }
+ }
+ for(const type of ['failure','upset','recovered','particles','meteor','chargedDust','wearWarning','flare','flareEnd',
+  'linkDown','linkUp','localDown','localUp','commandFailed','maintenanceBlocked','maintained','maintenanceCancelled']){
+  assert.equal(stopReason([type],{}),type)
+  assert.equal(stopReason([type],{incident:true,link:true,maintenance:true}),undefined)
+ }
+}
 await import('./masonry-view.mjs')
 await import('./first-flight.mjs')
 await import('./first-plan.mjs')
@@ -558,7 +601,7 @@ function resume(w,t){
 {
  const w=init()
  assert.equal(order(w,'small',{core:1}),'lock')
- assert.deepEqual(Object.values(freight).map(f=>f.mass),[1,60,180,12,9,1500,55,100,160,350,145,30,60,230,20,25,70,180,90,80,10,120,3])
+ assert.deepEqual(Object.values(freight).map(f=>f.mass),[1,60,180,12,9,1500,55,100,160,350,145,30,60,230,20,25,70,180,90,80,10,12,120,3])
  w.free=true;w.credits=150
  assert.equal(rates(w).income,0)
  const before=structuredClone(w)

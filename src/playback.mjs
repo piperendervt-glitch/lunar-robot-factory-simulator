@@ -1,6 +1,9 @@
 // Only player-facing decisions interrupt playback. Automatic collectors
 // don't emit the manual pickup / unload prompts for every trip.
 const groups={
+ incident:['launchLost','landingLost','failure','upset','particles','meteor','chargedDust','wearWarning','recovered'],
+ link:['flare','flareEnd','linkDown','linkUp','localDown','localUp','commandFailed'],
+ maintenance:['maintained','maintenanceBlocked','maintenanceCancelled'],
  down:['down'],broken:['broken'],tilt:['tilt','slip'],power:['power'],
  blocked:['stalled','blocked','emptyPack','portDamage'],rail:['rail','jam'],arrival:['arrival','hosted'],impact:['impact'],dusk:['dusk'],dawn:['dawn'],
  process:['newbot','paved','portReady','connected','fuelled','departed','unplugged','joined','installed','sintered','refined','extracted','salvage','graded','pickup','unload']

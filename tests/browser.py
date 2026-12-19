@@ -33,8 +33,8 @@ with sync_playwright() as sw:
         # Autosave is every 3 real seconds and also on events and actions.
         last = None
         read = """last=>{
-            const w=JSON.parse(localStorage.getItem('lrfs16.world'))
-            if(!w||w.v!==16)return false
+            const w=JSON.parse(localStorage.getItem('lrfs17.world'))
+            if(!w||w.v!==17)return false
             const done=!!(""" + test + """), failed=!!(""" + reject + """)
             if(!done&&!failed&&last===w.t)return false
             return {done,failed,t:w.t}
@@ -55,7 +55,7 @@ with sync_playwright() as sw:
                 last = now
         except Exception:
             print('Waiting for', test, 'from', since, page.evaluate("""()=>{
-                const w=JSON.parse(localStorage.getItem('lrfs16.world'))
+                const w=JSON.parse(localStorage.getItem('lrfs17.world'))
                 return w&&{time:w.t, speed:document.querySelector('#rates .sel')?.dataset.key,
                     modal:!document.querySelector('#modal')?.hidden, flight:w.order?.left,
                     ships:w.landers.map(l=>l.items), grid:w.grid, cable:w.equipment.cable,
@@ -75,6 +75,8 @@ with sync_playwright() as sw:
     assert page.locator('[data-feature="excavate"]').is_checked()
     assert page.locator('[data-feature="structure"]').is_checked()
     assert not page.locator('[data-feature="scatter"]').is_checked()
+    assert page.locator('[data-feature="wear"]').is_checked()
+    assert not page.locator('[data-feature="radio"]').is_checked()
     assert page.locator('#first-tie').input_value() == '0'
     assert not page.locator('[data-feature="battery"]').is_checked()
     page.locator('[data-feature="battery"]').check()
@@ -117,7 +119,7 @@ with sync_playwright() as sw:
     for width,height in [(320,600),(844,390),(1140,665)]:
         page.set_viewport_size(dict(width=width,height=height))
         assert page.locator('#planner').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
-    assert not page.evaluate("localStorage.getItem('lrfs16.world')")
+    assert not page.evaluate("localStorage.getItem('lrfs17.world')")
     click('launch')
     # Changing language leaves the flight running.
     assert page.locator('#phase').inner_text()
@@ -127,14 +129,14 @@ with sync_playwright() as sw:
     assert '×' in page.locator('#warp').inner_text()
     assert 'm' in page.locator('#altitude').inner_text()
     assert 'm/s' in page.locator('#velocity').inner_text()
-    assert not page.evaluate("localStorage.getItem('lrfs16.world')")
+    assert not page.evaluate("localStorage.getItem('lrfs17.world')")
     click('skip')
     wait_state("w.plan.tier==='heavy'&&w.plan.landed===4191&&w.cargo.film===3&&!w.cargo.mirror&&Math.abs(w.credits-238.00625)<1e-7&&!w.accounts.adjusted")
     click('sky')
     assert button('look:mast').is_disabled()
     assert page.locator('[data-optic]').count() == 3
     click('optic:photo')
-    assert page.evaluate("JSON.parse(localStorage.getItem('lrfs16.optics')).photo")
+    assert page.evaluate("JSON.parse(localStorage.getItem('lrfs17.optics')).photo")
     click('optic:eye')
     click('lamp:all:0:false')
     click('lamp:work:0:true')
@@ -266,7 +268,7 @@ with sync_playwright() as sw:
     wait_state('w.free&&w.cores===3')
     assert page.locator('#intro').is_hidden()
     assert page.locator('#planner').count() == 0
-    assert page.evaluate("JSON.parse(localStorage.getItem('lrfs16.stopOff')).process")
+    assert page.evaluate("JSON.parse(localStorage.getItem('lrfs17.stopOff')).process")
     assert '自由建設' in page.locator('#objective').inner_text()
     click('m:drive')
     click('grade')
@@ -421,11 +423,26 @@ with sync_playwright() as sw:
     click('reset')
     click('restart')
     click('level:realistic')
+    for feature in ['wear','radio','life','charged','meteor','radiation','failures']:
+        assert page.locator('[data-feature="'+feature+'"]').is_checked()
     assert page.locator('[data-feature="structure"]').is_checked()
     assert page.locator('[data-feature="scatter"]').is_checked()
     click('launch')
     click('skip')
     wait_state("w.realism.preset==='realistic'&&w.realism.battery&&w.credits>45&&w.credits<46&&!w.accounts.adjusted")
+    # Explicitly opt out of interruptions for the long near-reactor run.
+    # Arrival remains armed. Each group defaults on and is checked in run.mjs.
+    click('settings')
+    for group in ['incident', 'link', 'maintenance']:
+        assert '✓' in button('stop:'+group).inner_text()
+        click('stop:'+group)
+    click('close')
+    click('ops')
+    page.locator('#modal [data-key="station:health"]').click()
+    assert '残り寿命' in page.locator('#station').inner_text()
+    page.locator('#station [data-key="station:radio"]').click()
+    assert '中継衛星' in page.locator('#station').inner_text()
+    click('close')
     click('ops')
     click('polar')
     assert '永久影' in page.locator('#modal').inner_text()
@@ -492,7 +509,7 @@ with sync_playwright() as sw:
     },{once:true})""")
     click('park')
     assert '一時停止' in page.locator('#elapsed').inner_text()
-    wait_state("w.t===w.finish&&w.rovers[0].goal?.x===-7", since=finished, world_seconds=0)
+    wait_state("w.t===w.finish&&!w.rovers[0].goal&&w.radio.queue.some(c=>c.cmd==='target'&&c.args[3].x===-7)", since=finished, world_seconds=0)
     click('ops')
     click('contracts')
     assert page.locator('.milestone.done').count() >= 3
@@ -503,9 +520,11 @@ with sync_playwright() as sw:
     page.locator('#fittings summary').click()
     click('plus:cable')
     click('order')
-    wait_state("w.order?.tier==='small'&&w.order.items.cable===1&&!w.equipment.cable",
+    wait_state("!w.order&&w.radio.queue.some(c=>c.cmd==='order'&&c.args[0]==='small'&&c.args[1].cable===1)&&!w.equipment.cable",
                since=finished, world_seconds=0)
     click('speed:10000')
+    wait_state("w.order?.tier==='small'&&w.order.items.cable===1&&!w.equipment.cable&&w.history.some(c=>c.type==='command'&&c.id==='target'&&c.t>=w.finish+1.29)&& (w.rovers[0].goal?.x===-7||w.rovers[0].x<-6)",
+               since=finished, world_seconds=265440)
     landed = wait_state("w.port&&!w.order&&w.landers.length===1&&w.landers[0].items.cable===1&&!w.equipment.cable",
                         since=finished, world_seconds=265440)
     at_speed(1)

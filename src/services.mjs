@@ -53,11 +53,12 @@ export function padSlope(w,site=w.port){
  }
  return worst
 }
-const idle=r=>r&&!r.hold&&!r.load&&!r.goal&&!r.dig&&!r.grade&&!r.ramp&&!r.loading&&
+const idle=r=>r&&!r.serviced&&!r.hold&&!r.load&&!r.goal&&!r.dig&&!r.grade&&!r.ramp&&!r.loading&&
  !r.installing&&!r.unloading&&!r.recharging&&!r.service&&Math.abs(r.v)<.04
 export function serviceQuote(w,kind){
  const p=w.port,g=p.guest
  if(w.tip)return 'down'
+ if(w.maintenance?.active?.phase==='print'&&(kind==='pave'||kind==='freightPrint'))return 'busy'
  if(['freightPrint','freightLay','berm'].includes(kind)){
   const site=location(w),a=apronAt(w)
   if(p.work)return 'busy'

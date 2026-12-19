@@ -39,7 +39,7 @@ export function simulate(w,{ticks,steer,speed,off={},focusTime,budget=Infinity})
 // A 500 m trip can have >30,000 pressure nodes. Record just the assignments
 // and removals made by tread, excavation, grading and impacts. Replay deletes
 // first and retain insertion order even if a wheel crossed disturbed ground
-// again in the same request (v16 JSON enumerates the sparse map in order).
+// again in the same request (v17 JSON enumerates the sparse map in order).
 function logPressure(map,changes){
  return new Proxy(map,{
   set(target,key,value){

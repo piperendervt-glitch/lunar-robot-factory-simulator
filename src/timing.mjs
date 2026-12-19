@@ -6,10 +6,11 @@ import {dock,PACK,packPower,plugged,driveRates,railRates,sieveWork,assemblyWork,
 import {SCALE,strip} from './terrain.mjs'
 import {E_ICE,E_MELT} from './industry.mjs'
 import {unroll} from './power.mjs'
+import {efficiency} from './reliability.mjs'
 
 const seconds=(joules,kw)=>kw>0?joules/(1000*kw):Infinity
 export const sinterSeconds=kg=>seconds(kg*E_SINTER,PLANT.print)
-export const sieveSeconds=(kg,w)=>seconds(kg*sieveWork(w),w.equipment.sieve*PLANT.sieve+count(w,'mill')*specs.mill.kw)
+export const sieveSeconds=(kg,w)=>seconds(kg*sieveWork(w),w.equipment.sieve*PLANT.sieve*efficiency(w,'sieve')+count(w,'mill')*specs.mill.kw)
 export const digSeconds=(kg,w,r={load:0})=>w?.realism?.excavate?(kg-(r.stroke||0))/diggingRate(r):
  kg/(ROVER.scoop.w*ROVER.scoop.d*ROVER.scoop.v*SOIL.rho)
 
@@ -146,6 +147,6 @@ export function estimates(w,q){
  }
  const lines=Math.max(1,Math.min(...kits.map(k=>count(w,k))))
  const assembly=seconds(assemblyWork(w,PLANT.kit),lines*kits.reduce((sum,k)=>sum+specs[k].kw,0))
- return {active,assembly,flight:PLANT.flight,print:q&&sinterSeconds(q.cost),
+ return {active,assembly,flight:PLANT.flight,print:q&&q.cost?sinterSeconds(q.cost)/efficiency(w,'furnace'):q&&0,
   place:q?.path?carriageSeconds(w.jobs.length?future(w):w,q):undefined}
 }

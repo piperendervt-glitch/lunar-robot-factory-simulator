@@ -60,13 +60,17 @@ Under **Build → Equipment**, place a **Solar furnace mirror** with clear lines
 | Pause / settings | Space / Esc |
 | Language | J or the language button |
 
+**Wear and communications.** Intro leaves the seven new options off. Standard enables wear. Open **Industry → Service** to check remaining life and assign another robot to a job. The standard load leaves just 3 kg of spare parts after the first local collector. Keep a robot available to bring tools or tow a failed collector.
+
+Realistic also enables radio interruptions, space radiation, micrometeoroids, charged dust, electronics ageing and supply flight losses. The first flight is guaranteed. Open **Links** to see the age of the downlink, pending commands and relay passes. Orders wait for contact. Turning off base power also cuts the link needed to switch it back on. Open **Log** to review failures and rejected orders.
+
 To see the Magellanic Clouds, press **V** after landing, select **Cold trap**, then reopen **V** and choose **Zenith**. Give your eyes a few seconds to adapt. Choose **Earth** for a view toward the horizon, where terrain may block the sight line. Press **2** to return to Base.
 
 **Sky & lights** also controls adaptation speed, daylight limiting magnitude, bloom and photographic exposure. The base lights, headlights and work lamps draw real power. In shade, switching off a headlight slows driving and switching off a work lamp slows digging. With the battery setting enabled, a parked collector away from the dock draws 60 W while you use its camera and another 15 W for each lighting circuit held on. Select **Linked** to run a lamp only when its drive or tool operates in shade.
 
 At 1× everything runs in real time. The elapsed clock and countdowns always show time at 1×. Estimates before a job assume rated power. Countdown estimates change with the available power and cooling. Moving machinery can limit fast-forward speed, and the display shows when this happens. In **Settings**, choose which events return the game to 1×. If a collector gets stuck, open **Industry** to retry.
 
-Rover view shows speed, wheel slip, sinkage and drive power. Switch shadows off for lower GPU cost. The current mission is saved in this browser when local storage is available. Save format 16 preserves the mission, lighting switches and selected rover camera. Older saves remain in their original storage and cannot be loaded by this version. Keep the same path and browser to resume on the Moon. **Save & pause** before closing the tab. The simulation stops when the tab is hidden. There is no account, analytics, remote hardware connection or automatic upload.
+Rover view shows speed, wheel slip, sinkage and drive power. Switch shadows off for lower GPU cost. The current mission is saved in this browser when local storage is available. Save format 17 preserves the mission, lights, selected rover camera, part condition, service orders, radio queue and event history. Older saves remain in their original storage and cannot be loaded by this version. Keep the same path and browser to resume on the Moon. **Save & pause** before closing the tab. The simulation stops when the tab is hidden. There is no account, analytics, remote hardware connection or automatic upload.
 
 ### Development
 

@@ -3,10 +3,11 @@
 import {mixOre,REFERENCE_ORE} from './geology.mjs'
 import {earthVisible} from './solar.mjs'
 import {SERVICE} from './services.mjs'
+import {channelMbps,DIRECT_MBPS} from './radio.mjs'
 
 export const E_EXTRACT=6e6,E_ICE=25e6,E_MELT=5e6,TANK_O2=250,TANK_H2=5
 export const EXTRACT_KW=4,RACK_KW=4
-const RADIO_KW=.1,LOCAL_KW=1,LINK_MBPS=10,DATA_PER_KW=2.5
+const RADIO_KW=.1,LOCAL_KW=1,DATA_PER_KW=2.5
 export const oxygenYield=(ore=REFERENCE_ORE)=>.10+.001*ore
 export const sellablePower=(kw,mbps)=>Math.min(kw,mbps/DATA_PER_KW)
 export const computeRevenue=(kwh,e)=>kwh*e.compute
@@ -37,20 +38,24 @@ export function industryLoads(w,sun,load,base){
  const e=w.equipment,g=w.port?.guest,guest=g?.connected&&!w.port.damage&&w.t<g.arrived+SERVICE.duration
  const input=e.extractor?extraction(w):null
  const extractor=input&&load('extractor','extractor',base.enabled?input.kw:0)
- const online=(guest||e.rack&&sun.vis>0)&&base.enabled&&earthVisible(w,sun)
+ const channel=w.radio?channelMbps(w):DIRECT_MBPS
+ const online=(guest||e.rack&&sun.vis>0)&&base.enabled&&(w.radio?channel>0:earthVisible(w,sun))
  const radio=(e.rack||guest)&&load('radio','radio',online?RADIO_KW:0)
  const cloud=online&&radio.enabled&&sun.vis>0
  const rack=e.rack&&load('rack','rack',cloud?RACK_KW:w.aiAuto&&base.enabled?LOCAL_KW:0)
- return {extractor,rack,radio,guest,input}
+ return {extractor,rack,radio,guest,input,channel}
 }
 export function industryRates(w,base,circuits,cool){
- const {extractor,rack,radio,guest,input}=circuits
+ const {extractor,rack,radio,guest,input,channel}=circuits
  const full=l=>l?.fraction===1&&l.kw>0&&base.fraction===1
- const link=full(radio)?LINK_MBPS:0
+ const link=full(radio)?channel:0
  const guestMbps=guest?Math.min(2,link):0
- const ai=full(rack)&&cool===1?rack.kw:0
- const compute=ai?sellablePower(ai-(w.aiAuto?LOCAL_KW:0),link-guestMbps):0
- return {link,guestMbps,ai,compute,income:computeRevenue(compute,w.economy)/3600,
+ const processing=full(rack)&&cool===1?rack.kw:0
+ // Remote operators need Earth. An already commissioned local planner
+ // needs only a working rack and the surface route to its vehicle.
+ const ai=w.radio?.local[0]===false?0:processing
+ const compute=processing?sellablePower(processing-(w.aiAuto?LOCAL_KW:0),link-guestMbps):0
+ return {...(w.radio?{channel}:{}),link,guestMbps,ai,compute,income:computeRevenue(compute,w.economy)/3600,
   extractor:extractor?extractor.kw*Math.min(extractor.fraction,base.fraction):0,input}
 }
 

@@ -3,7 +3,7 @@
 const prices={
  base:180,feed:.45,core:35,rover:110,film:25,mirror:35,reactor:200,solar:45,battery:40,
  sieve:50,furnace:120,rails:45,starter:12,builder:55,parts:80,science:30,cable:15,
- methane:7,extractor:95,tank:45,rack:65,parcel:2,spares:42,tie:4
+ methane:7,extractor:95,tank:45,rack:65,parcel:2,spares:42,tie:4,mast:10
 }
 const contracts={sieve:35,frame:45,robot:125,pad:65,oxygen:60,night:80,survey:18,parcel:5}
 const service={landing:15,perKwh:.03,perGb:.025,perDay:1,perKg:.1}

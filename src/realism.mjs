@@ -5,6 +5,20 @@ import {multipliers} from './economy.mjs'
 
 export const levels={intro:['Intro','入門'],standard:['Standard','標準'],realistic:['Realistic','現実']}
 export const features={
+ wear:{name:['Wear & servicing','摩耗と保守'],standard:true,
+  detail:['Wear slows machinery and eventually stops it. Plan service before failure.','摩耗で効率が下がり、限界で停止。ロボットと予備品で保守します。']},
+ radio:{name:['Radio outages','通信障害'],standard:false,
+  detail:['Delayed commands, terrain masking and flares. Optional relay.','往復約2.6秒。地形やフレアで指示が送信待ちに。中継を契約可能。']},
+ radiation:{name:['Radiation','宇宙放射線'],standard:false,
+  detail:['Particle events can interrupt electronics. Shielding reduces dose.','銀河宇宙線と太陽粒子で劣化・誤動作。盛り土で線量を低減。']},
+ meteor:{name:['Micrometeoroids','微小隕石'],standard:false,
+  detail:['Exposed panels, films and radiators accumulate impact damage.','太陽電池・薄膜・放熱板に面積と時間に応じた衝突。']},
+ charged:{name:['Charged dust','帯電する砂'],standard:false,
+  detail:['Extra deposition near light boundaries (hypothesis).','明暗の境で砂の付着がわずかに増加（仮定）。']},
+ life:{name:['Electronic life','電子部品の寿命'],standard:false,
+  detail:['Power hours, thermal cycles and dose shorten core and rack life.','通電時間・温度変化・線量に応じてコアとラックの交換が必要。']},
+ failures:{name:['Flight losses','補給便の失敗'],standard:false,
+  detail:['Cargo and payment lost on failed launch or landing. First flight exempt.','打ち上げ・着陸に失敗すると貨物と費用を失います。初便は必ず成功。']},
  remote:{name:['Remote sites','遠隔配置'],standard:true,
   detail:['500 m suggested for cargo and fission. Intro uses a nearby field and omits reactor transport, cable losses and irradiation from the shielded onboard unit.',
    '補給・炉は500 m先を提案。入門では近くに補給し、船内炉の輸送・送電損失・被ばくを省略します。']},
@@ -60,9 +74,9 @@ export function scoopRate(hold,force,watts,g){
 
 // A parked rover sleeps away from the base. At the intake a stationary
 // arm runs on the dock supply. Charging uses the same scheduled circuit.
-export const docked=r=>!r.goal&&!r.dig&&!r.grade&&!r.ramp&&(!r.service||r.service==='reactor')&&!r.v&&!r.w&&
+export const docked=r=>!r.goal&&!r.dig&&!r.grade&&!r.ramp&&(!r.service||r.service==='reactor'||r.service==='maintenance')&&!r.v&&!r.w&&
  Math.hypot(r.x-dock.x,r.y-dock.y)<=1.12
-export const plugged=r=>docked(r)&&!r.installing&&!r.unloading&&!r.fissionArm
+export const plugged=r=>docked(r)&&!r.installing&&!r.unloading&&!r.fissionArm&&r.service!=='maintenance'
 export const tractionDraw=(r,aux=r.aux||0)=>r.watts+aux
 const awake=r=>r.goal||r.dig||r.grade||r.service||r.loading||r.waitDock||r.ramp||r.v||r.w||r.hold
 // The mast camera uses the same 60 W electronics as the drive controller.
