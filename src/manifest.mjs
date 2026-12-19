@@ -29,7 +29,14 @@ const names={
  extruder:['Extrusion & wire mill','押出・伸線機'],
  ebm:['Wire electron-beam printer','電子ビーム金属3Dプリンタ'],
  lathe:['Compact machine tool','小型切削加工機'],
- anode:['Replacement inert anode','交換用不活性陽極']
+ anode:['Replacement inert anode','交換用不活性陽極'],
+ glassworks:['Glass kiln & Pt drawing head','ガラス炉・徐冷炉・白金延伸ヘッド'],
+ coater:['Silicon refiner & vacuum source','Si 精製・真空蒸着装置'],
+ nozzle:['Spare Pt alloy nozzle','交換用白金合金ノズル'],
+ crucible:['Spare source crucible','交換用蒸着るつぼ'],
+ dopant:['Dopant pack','ドーパント 1 kg'],
+ controller:['Tracker controller & drives','追尾制御器・駆動部'],
+ harness:['Precision wiring & connectors','精密配線・端子']
 }
 export const itemName=(key,ja)=>names[key][ja?1:0]
 export const tierName=(key,ja)=>({

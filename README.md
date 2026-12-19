@@ -68,6 +68,15 @@ After the first collector, you can spend the next medium flight on the molten re
 3. Import the electron-beam printer. Extrude two ingots into wire. Printing a wheel set takes 10 kg of wire and slows as the platen heats up. Select a worker and a parked collector to install the finished wheels at the intake.
 4. Use high-voltage electrolysis for aluminium. Extrude 2.7 kg and use 1 kg of feed for insulators. Connect a visitor using the lunar conductors and imported plug and hose. You can also extend a remote reactor line by 100 m before laying it.
 
+### Build a lunar solar array
+
+After making a lunar tie rod pair, open **Production → Glass & fibre**. The example in [MODEL.md](MODEL.md#glass22) uses one small flight for a kiln, evaporation source, one dopant pack, five controllers and five wiring kits. Check the five contracts in **Goals & unlocks**.
+
+1. Use slag from high-voltage electrolysis for clear glass. Check the Fe and Ti content if a batch fails the transmission threshold. Dark basalt glass from sieve rejects works for a front-surface mirror.
+2. Draw fibre through the platinum-alloy nozzle and weave cloth. You can also make composite ties for **Build → Structure** or insulation for **Build → Power**.
+3. In **Production → Vacuum coating**, refine silicon from the alloy before casting ingots. Load the dopant and combine the clear glass, cloth, metal, cable and imported parts. Give each tracking array room to turn and the builder a clear route home.
+4. In **Power plan**, compare lunar generation with demand and check storage for the longest period of darkness. Three arrays can deliver 1 kW in sunlight. The heaters and other loads may still drain the battery. If base services lose full power, a radio command to reconnect other generators cannot get through. Use the same plan to aim a lunar mirror at the kiln or the ice site.
+
 ### Early power options
 
 Open **Power plan** with **I** or the lightning button. Compare generation, consumption and stored energy over this session with the separate forecast. Select **Roll-out PV** and press **Deploy** on starter cell #0. The builder extends one of three cassettes 3 m north. The anchor rail stays open. Generation begins at full extension.
@@ -112,7 +121,7 @@ To see the Magellanic Clouds, press **V** after landing, select **Cold trap**, t
 
 At 1× everything runs in real time. The elapsed clock and countdowns always show time at 1×. Estimates before a job assume rated power. Countdown estimates change with the available power and cooling. Moving machinery can limit fast-forward speed, and the display shows when this happens. If a collector gets stuck, open **More** to retry.
 
-Drive shows speed, wheel slip, sinkage and drive power. Switch shadows off for lower GPU cost. The current mission is saved in this browser when local storage is available. Save format 19 adds lunar metals, thermal history, work in progress, fitted parts and cable extensions. It preserves control packets, observations, prediction errors, onboard stops, the mission, lights, selected rover camera, part condition, service orders, radio queue and event history. Older saves remain in their original storage and cannot be loaded by this version. Keep the same path and browser to resume on the Moon. Choose **Settings → Save & pause** before closing the tab. The simulation stops when the tab is hidden. There is no account, analytics, remote hardware connection or automatic upload.
+Drive shows speed, wheel slip, sinkage and drive power. Switch shadows off for lower GPU cost. The current mission is saved in this browser when local storage is available. Save format 20 records slag composition, glass temperature, consumables, panel and mirror wear, generator breakers and aiming. It retains lunar metals, thermal history, work in progress, fitted parts and cable extensions. It preserves control packets, observations, prediction errors, onboard stops, the mission, lights, selected rover camera, part condition, service orders, radio queue and event history. Older saves remain in their original storage and cannot be loaded by this version. Keep the same path and browser to resume on the Moon. Choose **Settings → Save & pause** before closing the tab. The simulation stops when the tab is hidden. There is no account, analytics, remote hardware connection or automatic upload.
 
 ### Development
 

@@ -944,9 +944,37 @@ function heatBlock(){
 export function plant(k){
  if(k==='film')return cassette()
  if(k==='block')return heatBlock()
+ if(k==='insulation'){
+  // Quilted blankets retained on a carrier, with the lift bar on top.
+  B(0,0,.019,.916,.916,.026,'958676',.035)
+  for(let i=-3;i<=3;i++)B(.13*i,0,.121,.131,.943,.19,i%2?'d8b886':'e4c89a',.038,.023)
+  for(const s of both){
+   B(0,s*.427,.223,.933,.035,.018,S,.006)
+   B(0,s*.074,.243,.062,.026,.073,P,.006)
+   for(let j=1;j<=2;j++){
+    const y=s*.177*j
+    B(0,y,.218,.94,.028,.009,O)
+    for(const a of both)B(.464*a,y,.124,.012,.028,.204,O)
+   }
+  }
+  B(0,0,.281,.067,.18,.026,P,.007)
+  return
+ }
  B(0,0,.071,.925,.92,.14,S,.085,.024);B(0,0,.155,.85,.85,.04,D,.05)
  for(let s of both)for(let a of both){pin(s*.385,a*.378,.148);B(s*.412,a*.243,.127,.046,.128,.043,A)}
- if(k==='solar'){
+ if(k==='pv'||k==='reflector'){
+  // The mast and stack of rigid panes ride in the carrier, then open.
+  C(0,0,.201,.224,.093,'989491',32,.008)
+  C(0,0,.248,.19,.023,'e8aa42',32,.005)
+  for(const s of both){
+   B(.39*s,0,.212,.088,.265,.064,'bdc4c8',.016,.007)
+   B(.39*s,0,.237,.093,.055,.013,O)
+   B(.26*s,-.341,.215,.217,.126,.08,'f2f0e6',.009)
+   for(let i=0;i<3;i++)C(.26*s,-.341,.248+i*.013,.039,.008,'b4a79a',12)
+   R([.26*s,-.341,.28],[.081*s,-.108,.24],.005,'377c94',8)
+  }
+  if(k==='pv')for(let j=-2;j<=2;j++)X(.061*j,.332,.235,.06,.061,'989491',16)
+ }else if(k==='solar'){
   // Mast and two-axis drive. The 6 m² wing is a separate mesh so it can track the Sun.
   C(0,0,.3,.12,.28,S,12);C(0,0,1.02,.045,1.72,P,10);C(0,0,1.86,.085,.16,D,10)
  }else if(k==='mirror'){

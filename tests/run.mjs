@@ -5,6 +5,10 @@ import './plant19.mjs'
 import './metallurgy.mjs'
 import './metal-use.mjs'
 import './metal-view.mjs'
+import './glass-process.mjs'
+import './glass-use.mjs'
+import './solar22.mjs'
+import './view22.mjs'
 import './production-ui.mjs'
 import './ui-picking.mjs'
 import './console-ui.mjs'
@@ -634,7 +638,7 @@ function resume(w,t){
 {
  const w=init()
  assert.equal(order(w,'small',{core:1}),'lock')
- assert.deepEqual(Object.values(freight).map(f=>f.mass),[1,60,180,12,9,1500,55,100,160,350,145,30,60,230,20,25,70,180,90,80,10,12,260,140,180,90,8,120,3])
+ assert.deepEqual(Object.values(freight).map(f=>f.mass),[1,60,180,12,9,1500,55,100,160,350,145,30,60,230,20,25,70,180,90,80,10,12,260,140,180,90,8,150,100,1,2,1,2,1,120,3])
  w.free=true;w.credits=150
  assert.equal(rates(w).income,0)
  const before=structuredClone(w)

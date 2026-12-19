@@ -83,7 +83,8 @@ until(()=>w.equipment.starter)
 assert.ok(cell(w,0)&&w.cells.length===1)
 assert.equal(request(w,0),'builder')
 until(()=>w.equipment.parts)
-assert.deepEqual(w.equipment,{...equipment,reactor:0,cable:0,methane:0,extractor:0,tank:0,rack:0,parcel:0,mast:0,mre:0,extruder:0,ebm:0,lathe:0,anode:0})
+assert.deepEqual(w.equipment,{...equipment,reactor:0,cable:0,methane:0,extractor:0,tank:0,rack:0,parcel:0,mast:0,mre:0,extruder:0,ebm:0,lathe:0,anode:0,
+ glassworks:0,coater:0,nozzle:0,crucible:0,dopant:0,controller:0,harness:0})
 assert.ok(w.feed===300&&!w.raw&&!w.delivered&&!w.made)
 console.log('PASS a later collector transfers, installs and resumes powered work on split shipments')
 

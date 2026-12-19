@@ -39,8 +39,9 @@ export function inspect(ray,scene,limit=Infinity){
 }
 
 export const sockets={rack:-3.87,extractor:-4.66,tank:-5.45,methane:-6.19,parcel:-6.66}
-// Centre and width of the four slide-out process bays above the gas rack.
-export const metalSockets={mre:[-3.94,.94],extruder:[-4.80,.72],ebm:[-5.635,.89],lathe:[-6.414,.63]}
+// Centre and width of the slide-out process bays above the gas rack.
+export const metalSockets={mre:[-3.94,.94],extruder:[-4.80,.72],ebm:[-5.635,.89],lathe:[-6.414,.63],
+ glassworks:[-7.215,.90],coater:[-8.115,.84]}
 
 // Plan symbols for the existing rail carriages, using reported work only.
 export function builderPoint(w,i){
@@ -71,6 +72,7 @@ export function envelope(d){
  const {x,y,z,h,k}=d
  if(k==='film')return {x,y:y+filmOffset(d)+1.5,z:z+.2,width:.86,depth:3.08,h:.07}
  if(k==='block')return {x,y,z:z+.15,width:.74,depth:.92,h:.3}
- if(k==='mirror')return {x,y,z:z+1.94,width:2.05,depth:2.05,h:.05}
+ if(k==='mirror'||k==='reflector'||k==='pv')return {x,y,z:z+1.94,width:k==='pv'?3.05:2.05,depth:2.05,h:.05}
+ if(k==='insulation')return {x,y,z:z+.15,width:.96,depth:.96,h:.3}
  return {x,y,z:z+(k?.389:-h/2),width:.976,depth:.976,h:k?.75:h}
 }

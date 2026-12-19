@@ -34,7 +34,14 @@ export const fittings={
  extruder:{mass:140,volume:.4,max:1,crates:2},
  ebm:{mass:180,volume:.6,max:1,crates:4},
  lathe:{mass:90,volume:.24,max:1},
- anode:{mass:8,volume:.02,max:1}
+ anode:{mass:8,volume:.02,max:1},
+ glassworks:{mass:150,volume:.44,max:1,crates:2},
+ coater:{mass:100,volume:.32,max:1,crates:2},
+ nozzle:{mass:1,volume:.004,max:4},
+ crucible:{mass:2,volume:.008,max:4},
+ dopant:{mass:1,volume:.004,max:4},
+ controller:{mass:2,volume:.008,max:24},
+ harness:{mass:1,volume:.004,max:24}
 }
 export const freight={
  feed:{mass:1,volume:1/SOIL.rho},

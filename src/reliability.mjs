@@ -12,9 +12,11 @@ const ratings={
  furnace:{lining:[500,'cycles'],seals:[60,'τ']},
  solar:{tracker:[16000,'h'],seals:[8,'τ']}
 }
+const exposedPanel=k=>k==='solar'||k==='film'||k==='pv'||k==='reflector'
 export const abrasive=tau=>1+.5*tau/(1+tau)
 export const cycles=deltaK=>Math.abs(deltaK)/200
 export const caseTemperature=(previous,ambient,seconds)=>ambient+(previous-ambient)*Math.exp(-seconds/600)
+export const pvAmbient=(heat,area=6)=>equilibrium(heat*1000/(2*area)+SOIL.deep)
 export const boardWear=(hours,limit,gy,n)=>hours/limit+gy/100+n/1000
 export const hitProbability=(area,seconds,flux=1.5)=>-Math.expm1(-flux*area*seconds/MOON.year)
 export const hitDamage=(damage,loss)=>1-(1-damage)*(1-loss)
@@ -55,12 +57,13 @@ function install(w,id,kind,area=0){
  const {wear,life,radiation,meteor,charged}=w.realism
  if(w.health[id]?.kind===kind)return
  const parts={}
- if(wear&&ratings[kind])for(const [key,[limit,unit]] of Object.entries(ratings[kind]))
+ const rating=kind==='pv'||kind==='reflector'?ratings.solar:ratings[kind]
+ if(wear&&rating)for(const [key,[limit,unit]] of Object.entries(rating))
   parts[key]=component(w,id,key,limit,unit)
  if((life||radiation)&&(kind==='core'||kind==='rack'))
   parts.board=component(w,id,'board',life?20000:100,life?'h':'Gy')
  if(area&&(wear||meteor))parts.surface=component(w,id,'surface',1,'fraction')
- if(!Object.keys(parts).length&&!charged)return
+ if(!Object.keys(parts).length&&!charged&&!(kind==='pv'&&(life||radiation)))return
  const h=w.health[id]={kind,parts,area,since:w.t,failed:'',until:0,dose:0,hours:0,dust:0,cycles:0,worst:0}
  if(kind==='rover'){
   const r=vehicle(w,id)
@@ -77,7 +80,8 @@ function sync(w){
  install(w,'radiator','radiator',22)
  for(let i=0;i<=e.solar;i++)if(i||!e.reactor||w.realism.remote)install(w,'solar'+i,'solar',i?6:2.45)
  for(const id in w.health)if(id.startsWith('cell')&&!w.cells.some(c=>'cell'+c.id===id&&c.k===w.health[id].kind))delete w.health[id]
- for(const c of w.cells)if(c.k==='solar'||c.k==='film')install(w,'cell'+c.id,c.k,c.k==='solar'?6:2.4)
+ for(const c of w.cells)if(exposedPanel(c.k))
+  install(w,'cell'+c.id,c.k,c.k==='film'?2.4:c.k==='reflector'?4:6)
  w.exposure.rev=w.rev;w.exposure.count=w.rovers.length
 }
 export function newReliability(w){
@@ -122,7 +126,7 @@ function dust(w,id,h){
   const q=vehicle(w,id).dust
   return q?(q.front||0)+(q.rear||0)+(q.scoop||0):0
  }
- if(h.kind==='solar'||h.kind==='film')return mean(array(w,id)?.plantDust)
+ if(exposedPanel(h.kind))return mean(array(w,id)?.plantDust)
  if(h.kind==='sieve')return mean(w.dust.hopper)
  return h.coating||0
 }
@@ -130,7 +134,7 @@ function deposit(w,id,h,tau){
  if(h.kind==='rover'){
   const q=vehicle(w,id).dust??={front:0,rear:0,scoop:0}
   q.front+=tau/3;q.rear+=tau/3;q.scoop+=tau/3
- }else if(h.kind==='sieve'||h.kind==='solar'||h.kind==='film'){
+ }else if(h.kind==='sieve'||exposedPanel(h.kind)){
   const a=h.kind==='sieve'?(w.dust.hopper??=Array(8).fill(0)):(array(w,id).plantDust??=Array(8).fill(0))
   for(let i=0;i<a.length;i++)a[i]+=tau
  }else h.coating=(h.coating||0)+tau
@@ -161,7 +165,7 @@ export function cleanDust(w,id){
  if(h.kind==='rover'){
   const q=vehicle(w,id).dust
   if(q){q.front*=.1;q.rear*=.1;q.scoop*=.1}
- }else if(h.kind==='solar'||h.kind==='film')wipe(array(w,id).plantDust)
+ }else if(exposedPanel(h.kind))wipe(array(w,id).plantDust)
  else if(h.kind==='sieve')wipe(w.dust.hopper)
  else h.coating=(h.coating||0)*.1
  h.dust=dust(w,id,h)
@@ -303,7 +307,7 @@ function machinery(w,s,dt,end){
 
 // Environmental samples at integer minutes, independent of frame cuts,
 // acceleration, command history and unrelated random streams.
-function weather(w,minute){
+function weather(w,minute,rates){
  const x=w.exposure,f=w.realism
  const storm=f.radiation&&solarStorm(w.seed,w.t)
  if(storm&&!x.storm)record(w,'particles','core','solar',.03)
@@ -320,14 +324,22 @@ function weather(w,minute){
   const r=h.kind==='rover'?vehicle(w,id):null
   // A metal housing does not jump to instantaneous skin temperature
   // whenever a collector crosses the edge of a rock shadow.
-  const ambient=r?groundTemperature(w.sun,r.x,r.y,w):skin
+  const panel=h.kind==='pv'?array(w,id):null
+  const pv=panel&&rates.pv?.[panel.id]
+  // Two radiating faces. The minute sample is a thermal fatigue
+  // proxy, not a source of additional electricity or stored heat.
+  const ambient=pv?pvAmbient(pv.heat,h.area):
+   r?groundTemperature(w.sun,r.x,r.y,w):skin
   const T=caseTemperature(h.kelvin??ambient,ambient,seconds)
   const n=cycles(T-(h.kelvin??T))
   h.kelvin=T;h.cycles+=n
+  if(panel&&(f.wear||f.life))panel.pvCycles=(panel.pvCycles||0)+n
   if(tau)deposit(w,id,h,tau*(seconds/60))
   grit(w,id,h)
   if(f.wear&&n)for(const key in h.parts)if(key!=='board'&&key!=='surface')use(w,id,h,key,0,n/500)
-  if(h.parts.tracker&&available(w,id)&&w.sun.vis)use(w,id,h,'tracker',seconds/3600)
+  const duty=h.kind==='reflector'?rates.tracking[Number(id.slice(4))]||0:
+   h.kind==='pv'?Number(!!pv?.drive):Number(!!w.sun.vis)
+  if(h.parts.tracker&&available(w,id)&&duty)use(w,id,h,'tracker',duty*seconds/3600)
   if(h.parts.surface){
    const p=h.parts.surface
    let damage=surfaceDamage(w,id)||0
@@ -369,7 +381,7 @@ export function finishReliability(w,s){
   h.hours=d[id]+power*dt/3600
   h.dose=w[id+'Dose']||0
  }
- if(end&&tick%1800===0)weather(w,tick/1800)
+ if(end&&tick%1800===0)weather(w,tick/1800,s.rates)
  if(d.core!=null)for(const id of ['core','rack']){
   if(d[id]==null)continue
   const h=w.health[id],p=h.parts.board

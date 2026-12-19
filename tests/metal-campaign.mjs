@@ -6,7 +6,7 @@ import {metalQuote} from '../src/metallurgy.mjs'
 import {levels} from '../src/realism.mjs'
 
 const withRadio=process.argv.includes('--radio')
-function send(w,until,action,...args){
+export function send(w,until,action,...args){
  const n=w.history.length
  assert.equal(command(w,action,args,action==='target'?0:null),'')
  until(()=>!w.radio.queue.length,2600000)

@@ -54,6 +54,9 @@ export function reactorInterval(w,s){
  const rate=kg=>direct+(space?spaceDoseRate(storm,kg):0)
  s.dose={rate:rate(0),coreRate:rate(w.health?.core?.shield),rackRate:rate(w.health?.rack?.shield),
   core:w.coreDose||0,rack:w.rackDose||0,optics:w.opticsDose||0}
+ // Like the unshielded camera, a mounted film receives direct reactor
+ // dose even if the optional wear and space-weather ledgers are off.
+ if(s.rates.pv)for(const c of w.cells)if(c.k==='pv')(s.dose.pv??={})[c.id]=c.pvDose||0
 }
 export function reactorTick(w,s,dt){
  if(w.fission?.extension&&w.fission.length>CABLE.length&&s.rates.fission?.net>0&&dt>0&&s.rates.draw*s.rates.grid>0)w.metal.transmitted=true
@@ -62,6 +65,11 @@ export function reactorTick(w,s,dt){
  w.coreDose=core+coreRate*dt/3600
  if(w.equipment.rack)w.rackDose=rack+rackRate*dt/3600
  if(w.equipment.science)w.opticsDose=optics+rate*dt/3600
+ if(s.dose.pv)for(const c of w.cells)if(c.k==='pv'&&s.dose.pv[c.id]!=null){
+  c.pvDose=s.dose.pv[c.id]+rate*dt/3600
+  const h=w.health?.['cell'+c.id]
+  if(h)h.dose=c.pvDose
+ }
 }
 
 const socket=f=>({x:f.x,y:f.y+1.5})

@@ -8,7 +8,7 @@ This is still a game. A good score is no evidence that an engineering design wor
 
 ## One clock
 
-After the 85-second opening, `w.t` is elapsed time in seconds on a 30 Hz grid. At 1× a real second advances everything by one second. The Sun, Earth, heat, electricity, factory, cargo and moving bodies all use this time. The display offers 1×, 10×, 100×, 1,000× and 10,000× and pause. A multiplier only requests a number of ticks from `advanceTicks`. Save format 19 adds metal inventories, furnace and print intervals, ore grades, local replacements and cable extensions. Version 18 added delayed control, instrument frames, estimated states, prediction errors and the Earth report buffer. Version 17 added reliability, servicing, radio queues, incident history and flight experience. Version 16 added lighting switches and the active rover camera. It preserves sections, keyed faces, firing batches, temperature at installation, fitting progress, tie rods and fracture state. It retains terrain pressure and graded strips on an expanded grid, cargo routing, ice and water, plume fronts and surface damage, worksites, cable progress and accumulated dose. It also records the original plan, realism settings, the launch-time economy and score adjustments, installed hardware, partially delivered sets, material provenance, inventories, contracts, service history, transactions, the current world and any unfinished integration interval. Loading a v19 world bypasses the planner and opening. The game ignores older saves and resumes at 1×.
+After the 85-second opening, `w.t` is elapsed time in seconds on a 30 Hz grid. At 1× a real second advances everything by one second. The Sun, Earth, heat, electricity, factory, cargo and moving bodies all use this time. The display offers 1×, 10×, 100×, 1,000× and 10,000× and pause. A multiplier only requests a number of ticks from `advanceTicks`. Save format 20 adds slag composition, the silicon fraction, glass temperatures and batches, consumables, solar and mirror equipment, their exposure history, breakers and delivered power. Version 19 added metal inventories, furnace and print intervals, ore grades, local replacements and cable extensions. Version 18 added delayed control, instrument frames, estimated states, prediction errors and the Earth report buffer. Version 17 added reliability, servicing, radio queues, incident history and flight experience. Version 16 added lighting switches and the active rover camera. It preserves sections, keyed faces, firing batches, temperature at installation, fitting progress, tie rods and fracture state. It retains terrain pressure and graded strips on an expanded grid, cargo routing, ice and water, plume fronts and surface damage, worksites, cable progress and accumulated dose. It also records the original plan, realism settings, the launch-time economy and score adjustments, installed hardware, partially delivered sets, material provenance, inventories, contracts, service history, transactions, the current world and any unfinished integration interval. Loading a v20 world bypasses the planner and opening. The game ignores older saves and resumes at 1×.
 
 | Work | Basis | World time at rated power |
 |---|---|---|
@@ -123,7 +123,7 @@ The camera cuts, deployment sequence and tutorial lock are scripted. The prices 
 
 ## 現実度ごとの経済設定
 
-`src/economy.mjs` が初期資金、13契約、客機サービス・酸素・計算の単価、船体と27品目の価格、打ち上げ料金をまとめている。すべてゲーム上の**仮定**。この節以外の金額例と品目表は、特記しない限り「標準」の既定値。現実度と積み荷の見本は別々に選ぶ。新規の初期選択は「入門」と標準構成。
+`src/economy.mjs` が初期資金、18契約、客機サービス・酸素・計算の単価、船体と36品目の価格、打ち上げ料金をまとめている。すべてゲーム上の**仮定**。この節以外の金額例と品目表は、特記しない限り「標準」の既定値。現実度と積み荷の見本は別々に選ぶ。新規の初期選択は「入門」と標準構成。
 
 | 経済の項目 | 入門 | 標準 | 現実 |
 |---|---:|---:|---:|
@@ -136,6 +136,7 @@ The camera cuts, deployment sequence and tutorial lock are scripted. The prices 
 | 舗装・酸素製造・越夜（Cr） | 78 / 72 / 96 | 65 / 60 / 80 | 65 / 60 / 80 |
 | 分光観測・線量計（Cr） | 21.6 / 6 | 18 / 5 | 18 / 5 |
 | 電解炉・鉄・タイロッド・車輪・送電（Cr） | 66 / 78 / 102 / 114 / 96 | 55 / 65 / 85 / 95 / 80 | 55 / 65 / 85 / 95 / 80 |
+| 板ガラス・繊維・1 W・1 kW・採氷照射（Cr） | 48 / 54 / 78 / 150 / 108 | 40 / 45 / 65 / 125 / 90 | 40 / 45 / 65 / 125 / 90 |
 | 鋼材販売（Cr/kg） | 0.60 | 0.50 | 0.40 |
 | 着陸料（Cr/回） | 18 | 15 | 12 |
 | 給電（Cr/kWh） | 0.036 | 0.03 | 0.024 |
@@ -268,6 +269,13 @@ The two flight planners share unit masses and packing volumes in `src/supply.mjs
 | Wire electron-beam printer | 180 | 0.60 | 96 | 1 | 0 | 4 |
 | Compact machine tool | 90 | 0.24 | 33 | 1 | 0 | 1 |
 | Spare inert anode | 8 | 0.02 | 7 | 1 | 0 | 1 |
+| Glass kiln, annealer and Pt drawing head | 150 | 0.44 | 52 | 1 | 0 | 2 |
+| Si refiner and evaporation source | 100 | 0.32 | 74 | 1 | 0 | 2 |
+| Spare Pt alloy nozzle | 1 | 0.004 | 8 | 4 | 0 | 1 |
+| Spare source crucible | 2 | 0.008 | 5 | 4 | 0 | 1 |
+| Dopant pack | 1 | 0.004 | 9 | 4 | 0 | 1 |
+| Tracker controller and drives | 2 | 0.008 | 5 | 24 | 0 | 1 |
+| Precision wiring and connectors | 1 | 0.004 | 2 | 24 | 0 | 1 |
 
 Ship hardware is factory fitted on Earth. Up to five collectors fit the first bay by volume. The first drives down on camera. Any others finish deployment at the cut to the surface. Loose film and mirror kits start stowed. Ship batteries arrive full on the first flight, while replacements add capacity and charge from the bus. The optional camera draws 50 W and reports horizontal irradiance in Industry. Its observation is a model reading. The spares set enables installation and use of the three workshop stages. The spare parts pool is debited in kilograms when a build is committed. The ship-mounted trackers ignore mutual shading and collision with future extensions.
 
@@ -471,7 +479,7 @@ The midpoint predictor evaluates each block and saves its origin and K/s slope o
 
 ### Dispatch and outlook
 
-The player sets high, normal or low priority and always, daylight, night or off on each powered circuit. Daylight means any visible part of the disc. Passive collectors and storage have no switchable load. The original defaults are normal priority, always on. Supply is generation plus the charge available this tick. Give each tier its full request before the next one. Within a partially supplied tier, use a common fraction. The HUD's grid fraction is total delivered power divided by total requested power. Dispatch affects process work, revenue, builders and rovers. Stopped drives brake and exclude rest time from the stall timer. Base services include the cooling pump. Their 1 kW rating includes 40 W of switchable work lighting. The three stages of each assembly line have individual settings and are paired in cell order. A disabled stage holds the line. Partial power limits useful production to the slowest stage and pump. Surplus input to faster stages is dissipated. Battery depletion, sunrise and sunset split the same saved 30 Hz timeline. The version 19 world preserves circuit choices, reserved kits and delivery progress.
+The player sets high, normal or low priority and always, daylight, night or off on each powered circuit. Daylight means any visible part of the disc. Passive collectors and storage have no switchable load. The original defaults are normal priority, always on. Supply is generation plus the charge available this tick. Give each tier its full request before the next one. Within a partially supplied tier, use a common fraction. The HUD's grid fraction is total delivered power divided by total requested power. Dispatch affects process work, revenue, builders and rovers. Stopped drives brake and exclude rest time from the stall timer. Base services include the cooling pump. Their 1 kW rating includes 40 W of switchable work lighting. The three stages of each assembly line have individual settings and are paired in cell order. A disabled stage holds the line. Partial power limits useful production to the slowest stage and pump. Surplus input to faster stages is dissipated. Battery depletion, sunrise and sunset split the same saved 30 Hz timeline. The version 20 world preserves circuit choices, reserved kits and delivery progress.
 
 The outlook runs the thermal and electrical solver on a private copy through the next disappearance of the upper solar limb, crossing dawn first at night. Use 1,800 s weather samples, 30 s during partial visibility and exact work, battery and horizon boundaries. Assume parked vehicles, present geometry and dust, and finish already committed furnace, sieve, extraction and assembly work with available feed. Ignore future installations, new loads and arrivals. Show total available generation, delivered consumption, unmet demand and capacity-limited final charge. Curtailment at a full battery explains why generation minus consumption can exceed the change in storage.
 
@@ -1067,7 +1075,7 @@ The scoop samples the centre of its patch before and after each cut, weighting a
 ### 端末の負荷
 
 * 画面の CSS 寸法を100%とし50〜200%に変更可能。最大テクスチャ辺長で制限する。低・中・高・最高の順で解像度65・85・100・135%、描画上限30・60・60・無制限 fps、距離80・240・600・800 m、近景4・8・14・24 m、粒子25・50・75・100%、恒星1000・4000・9096・9096個。中の簡易 FXAA は斜め4画素の輝度差が最大値の15%を超えるとき輪郭方向±3画素以内で平滑化。高と最高は MSAA 4標本を要求しハードウェア上限を適用。設定変更時に投影色のミップ段を切り替える。元画像と深度は再読込不要のため保持。
-* 初回の描画開始時と再計測時は高で22フレーム間隔を計り、最初の4を除く18点の小さい方から15番目を使用。12・18・28 msを境に最高・高・中・低。100 ms超では理由を表示。自動低下を有効にすると30描画の平均が目標間隔の115%超なら解像度を5ポイント下げ、50%で止める。無制限の目標は60 fps。動的低下量と全画面状態は一時的。画質の指定は端末の lrfs19.graphics に保持する。物理の入力処理は描画上限で間引かない。
+* 初回の描画開始時と再計測時は高で22フレーム間隔を計り、最初の4を除く18点の小さい方から15番目を使用。12・18・28 msを境に最高・高・中・低。100 ms超では理由を表示。自動低下を有効にすると30描画の平均が目標間隔の115%超なら解像度を5ポイント下げ、50%で止める。無制限の目標は60 fps。動的低下量と全画面状態は一時的。画質の指定は端末の lrfs20.graphics に保持する。物理の入力処理は描画上限で間引かない。
 * WebGL 2 または HDR が使えない端末では低の平面地図へ切替。地表の相対高度を128²で色分けし、回転後の平面座標で選択する。北向き画面では東が右、北が上。積み重ねた部材のずらし、飛行と星図は模式表示で、3Dの輝度・遮蔽を再現しない。回路と観察機器は同じ世界のものを使う。
 
 ## 依頼16　天の川と大小マゼラン雲の面輝度
@@ -1168,7 +1176,7 @@ Pogson の等級定義で V 等の星の照度は0等の 10^(−0.4 V) 倍。−
 
 ## 依頼15　故障を見越した運用と地球管制（保存版17）
 
-初便計画の「詳細設定」で独立に切り替え、開始後は種と有効な設定、機器の個体差、積算量、作業待ち、送信中の指示、補給実績、出来事を世界に保存する。世界の種は既存の地質の種と共通で、初期値554、0〜4,294,967,295の整数。旧版のセーブにはさかのぼって消耗や故障を割り当てない。ゲームから再開できるのは保存版19のみ。
+初便計画の「詳細設定」で独立に切り替え、開始後は種と有効な設定、機器の個体差、積算量、作業待ち、送信中の指示、補給実績、出来事を世界に保存する。世界の種は既存の地質の種と共通で、初期値554、0〜4,294,967,295の整数。旧版のセーブにはさかのぼって消耗や故障を割り当てない。ゲームから再開できるのは保存版20のみ。
 
 | 追加設定 | 入門 | 標準 | 現実 |
 |---|---|---|---|
@@ -1722,3 +1730,189 @@ Edge の CPU プロファイルでは地形の高さ補間に処理が集中し�
 
 [炉](logs/metal21/furnace.png) · [鋳造](logs/metal21/cast.png) · [積層](logs/metal21/print.png) · [回収車](logs/metal21/wheel.png) · [梁](logs/metal21/beam.png) · [金属加工の画面](logs/metal21/metal-flow.png) · [解放の見取り図](logs/metal21/unlocks.png)
 
+<a id="glass22"></a>
+
+## 依頼22　ガラス・繊維・月産の太陽電池と鏡（保存版20）
+
+既存の「建設」から製造設備と部材を選び、「生産」の材料加工で原料、入出力、工程の進捗と機器の状態を見る。「電力計画」で発電源の接続、反射先、時間割を指示する。プレイヤーが電解の条件、スラグの排出、加工、運搬先と据付、回収、修理、照射先、越冬の運用を決める。見取り図の順は推奨経路。製造条件は現物の機器・在庫・加工状態で決まり、前の契約を受け取っていることは要求しない。
+
+保存版を19から20に変更。キーは `lrfs20.world`。既存の版19は別のキーに残り、移行・読込みは行わない。初便と補給の品目、予約した仕掛品と工程内の温度、スラグ中の Fe・Ti、合金中の Si、板ごとの透過率、消耗品、補強材、取り外した追尾設備の状態、母線の接続、照射先、光と電力の積算および新契約を保存する。30 Hz の区間途中で再開した場合も区間先頭の値から積分し直す。
+
+### 搬入と設置
+
+品目表の追加7品目は依頼21の機器の取り扱いから置いた**仮定**。質量・容積は分解運搬を想定した梱包込みの設定値で、技術実証機の仕様は未確認。ガラス炉と蒸着装置は各2箱、他は1単位1箱。導入時は初便の据付品を選べる。補給では小型以上の便が着陸し、回収車が200 kg、0.25 m³以内で箱を投入口へ運び、分割機器は最後の箱を届けてから据え付ける。工具の初期1個分は各装置の質量に含め、予備品と区別する。回収車の走行と荷役は依頼21の回路、電池と駆動時間を使う。取り付け用の部材は完成後にドックで保管し、指示時に引き当てて結合機が運ぶ。撤去して回収するまで在庫には戻らない。再利用では回収品を新しいものから順に取り出し、砂・損傷・線量・熱履歴・機構の摩耗を引き継ぐ。
+
+* 依頼14のタイロッド2本組と同じ質量、断面積 2π × (5 mm)²、初期張力3 kNで、焼結座に編組材を掛け月産金具で固定する。引張の設計値は**仮定**180 MPa（80〜400 MPa）。地上の玄武岩繊維複合材の記憶を参考に定着とばらつきを見込んだ。出典・真空での強度は未確認。開きに対する余力は断面積 × 引張強度 − 初期張力。圧縮・せん断は既存の座とキーが受け、母材の曲げ・割れや継手の滑りも従来の判定を使う。
+* 掃引範囲は設備の大きさから置いた干渉判定用の**仮定**。水平半径は発電翼1.50 m、鏡√2 m。2基の上下差が2.84 m未満なら水平半径の和以上の間隔が必要。軸高1.94 mを中心に下側は発電翼1.06 m、鏡√2 m、上側は1.42 mを見込む。幅1 mの隣接枠と機器（代表高さ0.76 m）、船体側（−11 < x < 1、|y| < 4 m）との干渉も調べる。個々のねじやリンクの掃引は解かない。接地・荷重・破断と結合機の往復は従来の計算に従う。
+* 月産比率は稼働設備に組み込んだ月由来質量を、これと累積輸入質量の和で割る。補強タイ3 kg、断熱材1 kg、セル一式24.95 kg、鏡一式16 kgを月産側に加える。地球製の部品、加工前の原料、在庫、輸送中の品や瓦礫を重複加算しない。ガラスブロック、レンズ基板と与圧殻補強材は製造在庫まで。既存の蓄熱ブロックとは別品目。
+
+### ガラスと繊維から薄膜セル・反射鏡を作る
+
+背景は**記憶の範囲、出典未確認**。D. E. Day、C. S. Ray らの月レゴリス模擬物からのガラス製造、J. D. Blacic の乾燥・真空下でのガラス強度の議論、地上の玄武岩の溶融紡糸、A. Ignatiev らの月面での薄膜太陽電池製造構想を参考にした。以下の材料特性、装置の寸法・能力、工程の成立性と数値は既出の定数を除きすべて**仮定**。幅は不確かさの目安で、計算には中央に示す代表値だけを使う。
+
+#### 組成と材料の出入り
+
+回収車が搬入した原土をふるう。乾いたふるい残渣をガラス炉に直接入れるか、電解した後のスラグから透明板を作る。どちらもプレイヤーが選ぶ。酸素抽出装置の排滓、搬出したスラグ、持参した焼結材はこの経路では使えない。電解開始時の元素品位を予約し、還元しなかった Fe と Ti の質量だけをスラグ槽へ随時加算する。投入時は均質に混ざった槽から同じ比で引き、排出時は残った質量と元素量を一緒に槽から外す。
+
+厚み d mm、元素 Fe と Ti の重量百分率 f、t に対し可視透過率を **0.92 exp[−d (0.15 f + 0.09 t)]** とする。両面の透過係数 0.92（0.85〜0.96）、着色係数は順に 0.15（0.05〜0.3）、0.09（0.03〜0.2）。酸化状態、微小気泡、波長依存を平均した近似。原土が Fe 14%、Ti 5% なら厚さ 1 mm で 7.18%。同じ原土 60 kg を高電圧電解するとスラグ約 40.031 kg に Fe 1.26 kg と Ti 1.65 kg が残る。ここから 20 kg を取り、鉄・チタンに富む結晶を析出・分離して両元素を各 95%（75〜99%）除くと仮定。取り出した 20 kg 中の元素質量を F、T kg とすると、排出する酸化物は 0.95 × (72 F / 56 + 80 T / 48) kg、完成した 15 kg の板の f、t はそれぞれ 100 × 0.05 × F / 15、100 × 0.05 × T / 15。例の板の透過率は 86.97%。酸化物が分離物 5 kg に収まり、透過率が 84%（80〜90%）以上になることを透明板の製造条件とする。分離精度は未確認で、この条件を満たすことが工程の大きな仮定。板の透過率は種類別に先入れ先出しで引き継ぐ。セルの公称効率はこの等級の板での値。
+
+| 指示 | 1回の投入と完成量 | 正味歩留まりの仮定 |
+|---|---|---|
+| 透明板 | 電解スラグ 20 kg → 透明板 15 kg | 75%（60〜85%） |
+| 暗色板・ブロック | ふるい残渣 16 kg → 暗色板 15 kg または厚み 30 mm のブロック 15 kg | 約94%（80〜98%） |
+| レンズ基板・鏡基板 | 透明板または暗色板を 15 kg 再溶融 → 厚み 5 mm のレンズ基板一式または厚み 1 mm の鏡基板 4 m²、各 10 kg | 約67%（50〜85%） |
+| 玄武岩繊維・ガラス繊維 | ふるい残渣 9 kg または暗色板 15 kg → 1 kg の束を 8 束または 14 束 | 約89%、93%（各70〜97%） |
+| 織物・断熱材 | 1 束 → 100 g の織物 10 枚。織物 10 枚 → 断熱材 1 kg | 端材込み 100%（90〜100%） |
+| 補強タイ | 繊維 1 束、月産焼結材 1 kg、月産棒 1 kg → 焼結座・端金具付き 2 本組 3 kg | 同上 |
+| 電線 | 繊維 1 束とアルミ 2.7 kg → 往復各 100 m の線と編組被覆・碍子、計 3.7 kg。依頼21の電線と共通在庫。絶縁破壊・漏電は未計算 | 同上 |
+| 与圧殻補強材 | 織物 10 枚と月産金属板 1 kg → 2 kg。材料の在庫まで | 同上 |
+
+板はどちらも厚み 1 mm、密度 2,500 kg/m³（2,300〜3,000）を仮定し、6 m² 分を分割して鋳込む。原料と製品の差は工程残渣として地上に集める。水分が少ないと表面の亀裂が成長しにくく強くなるという説は**未確認**。乾燥による強度倍率は 1（1〜3）とし、擦り傷、織り曲げ、端部の把持による損傷が支配する可能性から、代表値では強度の上乗せを見込まない。
+
+#### 動力、徐冷と摩耗
+
+依頼21と同じ移載アームと 8 kW 回路を共用する。ガラス炉は金属浴と独立した電気炉。付属の鋳型・徐冷部と紡糸・巻取り・織機を含む。機器の初回据付は回収車が行い、交換用の部品は回収車が投入口に届けてから移載アームで交換する。工程中は予約した全質量を仕掛品として船体荷重に含め、最後の冷却や組立が終わってから地上在庫にする。
+
+* 原料 m kg の熱容量 C = 1,300 m J/K。比熱は潜熱込みの実効値 1,300（1,000〜1,600）J/(kg K)。300 K から 1,673 K（1,550〜1,850）まで電熱 4 kW（3〜6）、効率 80%（60〜90%）で昇温。入力は C × 1,373 / 0.8 J に加えて、外装放射を補う保温電力 **0.002 σ (温度⁴ − 300⁴) W**。放射率込みの有効面積 0.002 m²（0.001〜0.005）。投入 20 kg の透明板で昇温に 44.6225 MJ と保温分を使う。
+* 鋳込み後は 873 K（800〜950）まで冷却し、板厚 d mm に応じて **600 + 30 d² 秒** 徐冷炉に保持する。均熱・搬送 600 秒（300〜1,200）、熱拡散を見込んだ係数 30 s/mm²（10〜90）。制御・搬送 100 W（50〜200）と放射損失の補償 64.95 W を要する。1 mm、5 mm、30 mm でそれぞれ 630、1,350、27,600 秒。温度分布・残留応力は計算していない。
+* 紡糸では 1,473 K（1,350〜1,600）まで冷まし、白金合金のノズルから引く。保温約 533 W に加え 1 kW（0.5〜2）で投入 1 kg 当たり 1 MJ（0.5〜2）を使う。織り、被覆、補強の巻き付けには繊維 1 kg 当たり 0.45 MJ（0.2〜1）、0.5 kW（0.25〜1）。焼結、押出、切削には依頼21の値を使う。補強材の固定や架台の組立には 0.5 kW（0.25〜1）で 0.9 MJ（0.45〜1.8）を要する。
+* 成形前後の制御冷却と保持・紡糸後の 300 K までの冷却では、温度差 ΔT に対し C ΔT / 2,500 秒を見込む。循環・熱輸送に平均 0.3 kW（0.2〜0.8）、原料から 2.5 kW（1〜3）を抜いて計 2.8 kW を金属設備の専用放熱板に送る。低温側の冷凍、流量、放熱板温度の過渡は工程平均で扱う。電熱の損失、織機・搬送等の機械仕事も最終的に同じ板へ放熱。保温・再加熱の電熱は実効 100%（80〜100%）で炉材へ入り、外装から放射する。電力不足や中断では作業の進みを止めても放射が続く。復帰後は C × 不足温度差 J の再加熱を終えるまで進まない。再加熱で救済できない失透・割れは未計算。電気量から化学エネルギーと金属浴・造形台・ガラスの蓄熱増分を引いた差を、外装・放熱板・台・ガラス炉の放射の和と照合する。
+* ノズルは紡糸 8 回（3〜30）、るつぼはセルと鏡を合わせ蒸着 12 回（4〜40）で寿命。地球製で各機器に最初の 1 個を含む。紡糸または蒸着の進捗に比例して残寿命を減らす。予備品への交換は各 0.5 kW、600 秒と仮定。使用済み部品は全質量をドックに保管し、摩耗粉の飛散は省略する。
+
+#### シリコンと蒸着
+
+整地して溶融した地表に直接成膜すれば板と架台の輸送が減る。一方で高度 1.9° の太陽に対して水平な面の投影は約 3.3%。地形の影、再整地と清掃、採掘・運搬との干渉もある。今回は**ガラス基板へ直接蒸着し、縦置きで追尾する方式**を選んだ。既存の結合機で運べ、交換や撤去も可能。成膜は月面の真空に開放した遮蔽板の間で行い、真空容器や排気ポンプを加えない。蒸気の回収板、成膜マスク、精製器、電源、移載機構は装置に含む。砂の混入、蒸気の再付着、結晶品質の低下は個別には解かない。
+
+1. 依頼21で還元した Si は新規原土 60 kg ごとに 0.6 kg、既存の Fe–Si 質量に含まれる。溶湯中の既知の Si 量を別に記録し、鋳塊に取った分は混合比で差し引く。切りくずを戻しても精製用の Si 量は増えない。高温の浴から Si 0.45 kg を分離、偏析精製して 0.40 kg（歩留まり約89%、60〜95%）を得ると仮定。0.05 kg は残渣。3 kW（2〜5）、36 MJ（18〜180）、加熱 65%（45〜80%）に加え、依頼21の浴の昇温と保温を要する。太陽電池級の純度が得られるかは未確認。分離した分の保有熱も放熱板へ送る。
+2. 地球製のドーパント一式 1 kg を 0.5 kW、120 秒で装填。1 組当たり 50 g は添加剤とその担体・接触材料を合わせた質量。添加剤そのものの濃度は未計算。透明板 15 kg、精製 Si 0.1 kg、アルミ配線 0.1 kg、装填材 0.05 kg、織物 0.1 kg、月産棒 6 kg、月産電線 3.7 kg、輸入制御器・駆動系 2 kg と精密配線 1 kg を使う。Si 0.05 kg が回収板に残り、完成した発電設備は 28 kg、うち地球製 3.05 kg。マスク通過・付着率は 50%（20〜80%）。蒸着には 3 kW（2〜5）、18 MJ（9〜90）、加熱分 70%（50〜85%）。成膜、接合形成、電極形成を一工程にまとめた。
+3. 鏡には暗色ガラスの基板 10 kg、アルミ 0.02 kg、月産棒 5.99 kg、同じ輸入制御器・駆動系と精密配線 3 kg を使う。アルミ 0.01 kg を表面に蒸着し、残りを回収。完成品 19 kg。付着率、電力、加熱分はセルと同じ、蒸着 3.6 MJ（1.8〜18）。表面反射型のため光は暗い基板を通る必要がない。両機とも架台の取付加工に棒 1 kg 当たり 0.45 MJ と 1.5 kW を使い、仕上げ代は組付けに残すと仮定。
+
+手計算は `tests/glass-physics.mjs`。混合・引当・消耗品・材料と熱の収支、停電中の温度低下、再加熱、早送りと保存・再開は `tests/glass-process.mjs` で検査する。
+
+### 月産の発電、反射鏡と越冬計画
+
+以下は全てゲーム用の**仮定**。月の真空と現地ガラスを使う発想は Ignatiev らの月面薄膜太陽電池構想、受光角は太陽熱発電のヘリオスタット、劣化の考え方は宇宙用太陽電池の照射試験・熱真空試験についての記憶による。原典、実証段階、数値は未確認。ここでの幅は感度を見るための仮定で、統計的な信頼区間ではない。
+
+#### 発電と送電
+
+* 透明な板を検収し、追尾翼に合計6 m²の薄膜セルを載せる。月産金属の架台の軸高はレールから1.94 m。船上の地球製追尾翼と同じく、機体の傾き込みで太陽に正対させるので、高度1.93°なら水平面から88.07°の縦置きになる。依頼13の太陽円盤の可視率、設置高の地平角、6点の面積標本による船・他の翼・格子の遮蔽を使用。被覆された状態での輸送中は発電しない。結合機は荷役に加えて、展開・接続または折り畳みに薄膜展開と同じ12作業単位を使う。入門で12秒、標準・現実で240秒、作業中0.3 kW。線の余長は架台の巻枠に残し、電気的には100 mの両端まで通電。架台ごとの端子はレールの母線につなぐ。
+* セル面積 A、光の有効率 L とすると入射 P = 1361 A L / 1000 kW。初期効率4.5%（仮定2〜6%、地球製追尾翼30%）に、線量と温度による残存率、8点平均の exp(−τ)、有効面積率 1 − 損傷、追尾機構の稼働率を順に掛ける。電気出力と反射分0.12 P（仮定0.05〜0.25）を除いた分が翼の熱となり両面から放射する。指示で停止した時間は発電せず、熱評価と影には追尾時の代表姿勢を使う。追尾の整定過程は省略。
+* 制御器と追尾モーターはセル端から最大8 W（仮定3〜20 W）を先取りする。日射不足時にはその出力までしか取れない。差を200 V（仮定100〜400 V）で送る。依頼21のアルミ対線は断面5 mm²、往復抵抗1.128 Ω。全照射・新品なら 367.47 W − 8 W − 1.128 Ω × (359.47 W / 200 V)² = **355.826 W**。最後に母線の既存損傷を適用。駆動・配線・母線の損失は各部から放熱し、保温や焼結には転用しない。配線が裸か繊維被覆かによる抵抗の差は設けない。無負荷時の余剰出力は従来の発電と同じく回収しない。
+* 月産だけを接続する指示は地球製発電機群の遮断器を開く。蓄電池、個々の時間割、動いている原子炉の状態は維持。遠隔炉の電流・線損はゼロになるが、停止を別に指示するまでは線量が続く。発電の契約判定に蓄電池からの放電は含めない。快晴なら3基で約1.067 kW。保温や車両などを含めた基地全体の自立を保証しない。
+
+#### 表面と寿命
+
+* 線量 D Gy は依頼15の遮蔽のない機器と同じ積算。サイクル数 N は1分ごとの筐体温度差の絶対値を200 Kで割った累計。熱容量の代用として、翼の熱 H kW から平衡温度 [(1000 H / (2 A) + 2) / (0.95 σ)]^(1/4) K に時定数600秒で近づける。両面放射、暗時の熱流2 W/m²、放射率0.95は既存の表層・機器モデルを借用する仮定。発電低下の指標だけに使い、別の熱源にはしない。摩耗または電子寿命を有効にした場合に熱サイクルを積算する。宇宙線は放射線設定に従い、稼働中の遠隔原子炉による線量は引き続き別に加える。
+* 薄膜の残存効率を exp(−D / 25 − N / 500) とする。1/e線量25 Gy（仮定5〜100 Gy）、1/e寿命500サイクル（仮定100〜2,000）。低純度の薄膜、接合部欠陥、表面保護不足の感度を見る代替値で、実測耐性ではない。軸とシールは依頼15と同じ公称16,000 h、8 τ、個体差0.7〜1.3倍。帯電ダスト、微小隕石、飛散砂、保守は同じ台帳に記録。鏡4 m²と翼6 m²の粒子損傷を評価し、交換や清掃で積算線量や熱履歴を消さない。
+
+#### 炉と永久影への反射
+
+* 依頼21のアルミを蒸着した月産鏡は既存の4 m²の反射機構を踏襲。正反射率0.82（仮定0.65〜0.90）、地球製0.88。露出面の砂と損傷分を有効反射率から引く。太陽方向と目標方向の単位ベクトルの和を正規化して法線にし、太陽方向との内積の正の部分を入射余弦にする。太陽円盤の可視率と、3 × 3 面のうち太陽を望める数 / 9 を掛けた入射 kW を反射と吸収に分ける。不透明で、吸収分は鏡面・裏面から散逸するという仮定。光路上の船・構造物や地形に遮られた**反射後**の光は外れ分に計上。入射 = 反射 + 吸収、反射 = 到達 + 外れとなる。
+* 平面小鏡1枚の等面積円半径を使い、距離 d m の光斑半径を √(4 / (9π)) + d tan(太陽視半径 + 0.008) m と近似。追加広がり半角8 mrad（仮定3〜20 mrad）は表面精度と取付誤差。各小鏡が同じ目標中心を照らすと仮定し、到達率に min(1, 受光投影面積 / (π 光斑半径²)) を掛ける。均一な円で近似し、散乱分布や受光縁の形は省略。焼結炉の等価開口0.64 m²（仮定0.25〜1 m²）。永久影は既存の採氷地点 (28, −42) m を中心に2 m角（仮定1〜3 m角）、水平面4 m²に目標から見た鏡の仰角の正弦を掛ける。斜光では小さくなる。地表高は掘削後の値で、各小鏡から受光点への有限の線分を10 cm以下の間隔で検査。各小鏡の水平位置を10 cmに丸め、受光点からの水平経路割合 f に対し、必要な小鏡標高の最大値 max[受光点高 + (地表高 − 受光点高) / f] と実際の標高を比べる。
+* 追尾駆動は既存の鏡と同じ母線20 W（仮定10〜50 W）。電力の給電率と駆動部の稼働率を目標に向く時間の割合とする。炉を向けた場合だけ既存の熱結合率60%（仮定40〜75%）で焼結の電熱を置き換え、全鏡を合わせて8 kWまで。採氷地点に向けた場合は到達光の12%を地表で散乱、残りを局所熱として地盤から散逸させる。照射域にいる回収車は到達 W / (4 m² × 1361 W/m²) をカメラの有効照度に加算。地表の昇温履歴、氷の昇華、炉や電池への回収は扱わない。照度を得ても採掘・移送・抽出は別に必要。
+
+#### 予測の読み方
+
+* 繊維断熱材は取付先1セルの保温熱漏れを40%（仮定20〜60%）減らす。蓄熱ブロックからの有効熱で賄えるのはその残りまで。越冬計画は今日の開始から365.25日を1時間刻みの中央時刻で調べ、基地の基準点で最長の連続した完全遮蔽を選ぶ。未改変地形では約638時間。高所での日射も原子炉も当てにしない試算。夜間の時間割に従い、基本負荷と保温だけを現在の蓄電・蓄熱状態で何 kWh 賄えるかを計算する。暗時の平衡表層温度78.06 Kで、蓄熱ブロックは30分ごとに既存の熱移動を積分。不足量は max(0, 必要電力量 − 現在の蓄電量)。現在の配置・容量を保つストレス試算であり、季節までの充電・放熱や機器の追加運転を予想するものではない。
+* 回収日数の再現用に `node tests/solar22-yield.mjs logs/glass22/standard-power.json 821.37` のように、最後の引数に計上した製造電力量 kWh を与える。実走保存時点から1年間、配置と時間割を固定し、1時間の中点の日照と遮蔽から送電端の出力を積算。線量・熱サイクル・帯電砂のみ各設定で1時間ごとに更新し、既存の機械摩耗、破損、原子炉の状態、機体の傾き、地形は固定。新たな微小隕石、故障、補給や清掃は予測しない。出力を全て使える場合と、蓄電なしに常時1 kWまで直接使う場合の2通りで初めて製造電力量に届く時刻を時間内で線形補間する。達しないときは null。設備の費用、地球製部品の製造や打ち上げのエネルギー、資金の回収期間とは別の指標。
+
+手計算は `tests/solar22-physics.mjs`、追尾・遮蔽・汚損・熱・時間割・保存と加速の検査は `tests/solar22.mjs`。
+
+### 標準初便からの実走と資金繰り
+
+`node tests/glass-campaign.mjs --record` は各現実度で標準初便、種554、倍率1、着陸を時刻0とする。依頼21の月産タイロッド完成まで同じ指示を使い、金属加工の在庫・浴・原料・資金を引き継ぐ。比較用の3走は月面で受信した時点の指示を直接実行する。現実でも通信環境と故障は計算するが、ここでは指示の伝搬・回線待ちは加えない。資金、在庫や時計の書換えはない。各記録で初期資金からの再計算と残高を照合する。
+
+1. 小型便にガラス炉、Si 精製・蒸着装置、ドーパント1組、追尾制御器と精密配線を各5組。計266 kg、0.824 m³。標準・現実は170 + 49.285714 = 219.285714 Cr、入門は161.5 + 43.125 = 204.625 Cr。炉の初回ノズル、蒸着源の初回るつぼを使い、補給箱は回収車01が搬入する。
+2. 通常電解のスラグを排出し、高電圧電解 → 透明板 → 玄武岩繊維 → 織物 → Si 精製 → ドーパント装填。電線、砂型、鋳塊、棒を作り、月産セルを蒸着・組立。2基目と3基目はそれぞれ高電圧電解、透明板から再開し、繊維被覆の電線を使う。スラグ槽が満杯になる前の排出も指示する。
+3. 結合機で既存の初期セルから y = 1 m に出て x = 0〜8 m をつなぐ。脚高は順に1.18、1.18、0.98、0.69、0.66、0.78、0.99、1.10、1.11 m。(2,2)、(5,2)、(8,2) の架台用に1.03、0.94、1.10 m、(5,0)、(5,−1) の鏡用に0.74、0.79 m。14枠計408.32 kg。初期の試行では接地しない脚があり、片持ち部に結合機と運搬物の荷重が掛かって破断した。継手の条件は変えず、地形に合わせて建設指示の寸法を選び直した。
+4. 3基の母線出力を確認し、地球製の発電源を手動で切り離す。記録後に再接続して電解、暗色板、鏡基板、砂型、鋳塊、棒、アルミ鏡を製造。結合機で設置し「電力計画」で反射先を採氷地点に変更する。
+
+報酬は初期投資を支えつつ、最初の1 W から3基の設置と配線へ進む誘因を大きくした**ゲーム上の仮定**。金額は上の経済設定表の通り。新契約はいずれも物理区間の末尾で1回だけ入金する。板の徐冷を経た製品の完成、繊維束の完成、追尾・配線・母線損失後の月産出力が1 W以上と1 kW以上、月産鏡から採氷地点への到達光が正、の5件。瞬間の出力条件に継続時間の指定はない。地球製電源の発電と蓄電池の放電は達成量に含めない。他の発電源の遮断自体は検収条件にしない。
+
+|段階の残高 Cr|入門|標準|現実|
+|---|---:|---:|---:|
+|初便着陸|238.006|55.464|45.464|
+|初号車完成|484.006|260.464|250.464|
+|金属設備の中型便発注|258.631|16.179|6.179|
+|月産タイロッド|576.631|281.179|271.179|
+|ガラス設備の小型便発注|372.006|61.893|51.893|
+|板ガラス|420.006|101.893|91.893|
+|繊維|474.006|146.893|136.893|
+|最初の1 W|552.006|211.893|201.893|
+|月産だけで1 kW|702.006|336.893|326.893|
+|月産鏡による採氷照射|810.006|426.893|496.893|
+
+現実は鏡の製造中に既存の越夜契約80 Crも成立した。初便からの最低残高は入門238.006、標準16.179、現実6.179 Cr。輸送失敗時に次便を買える余裕を保証する資金計画ではない。
+
+|現実度・工程記録|最初の1 W 秒|1 kW 検収 秒|他電源切離し確認 秒|経過日|月産出力 kW|全需要 kW|母線累計 kWh|蓄電残量 kWh|残高 Cr|
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+|[入門](logs/glass22/intro.json)|893303.2|1250520.0|1250580|14.47|1.067478|2.107148|1571.948|19.983|702.006|
+|[標準](logs/glass22/standard.json)|1086770.6|1335336.5|1335540|15.46|1.021147|2.123538|1581.681|19.994|336.893|
+|[現実](logs/glass22/realistic.json)|1118266.1|1582560.0|1582620|18.32|1.000908|2.092056|1699.449|19.982|326.893|
+
+経過日と電力以降の列は発電源を切り離して確認した時点。時刻の差には結合機の帰還と次の物理区間までの待ちがある。現実で3基目を据えて帰還したときは0.412254 kWで、さらに約60時間後に1 kWを超えた。地形と隣接設備の影があり、地上基準点で日が隠れても高い架台に光が届くことがある。月産比率は小型便搬入後5.30%、3基設置後13.32%、鏡設置後13.56%。入門と標準は1,540,200秒に約0.095 Wで照射が成立。現実は1,717,440秒に約467 W。撮影した入門の1,710,200秒時点では47.3 m先の地点に466.99 Wが届いた。入射5,430.78 W、反射4,453.24 W、吸収977.54 W、外れ3,986.25 W。到達分のうち410.95 Wが地面に吸収される。
+
+#### 現実で通信待ちを含めた追加実走
+
+`node tests/glass-campaign.mjs realistic --radio --record` は依頼21と同様、原子炉の運搬から指示を通信キューに入れる。月面で条件が成立した時点で送信するため、地球で報告を読んで考える時間は含まない。最初の電解開始と3基目の製造中に長い通信待ちがあった。最初の板は2,405,019.0秒、最初の繊維は2,425,466.0秒、1 Wは2,542,729.0秒。越夜報酬をすでに受け取っており、ガラス設備の小型便発注後131.893 Cr、板と繊維で216.893 Cr、1 Wで281.893 Crとなった。
+
+|通信ありの検査点|着陸後 秒|経過日|月産出力 kW|全需要 kW|母線累計 kWh|蓄電 kWh|給電率|残高 Cr|
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+|[1 kW検収・他電源接続中](logs/glass22/realistic-radio-contract.json)|5077740|58.77|1.050552|2.076068|3389.666|20.000|100%|406.893|
+|[他電源を遮断した分岐](logs/glass22/realistic-radio-power.json)|6753540|78.17|1.000078|2.108341|4320.757|0.000|47.43%|406.893|
+
+1 kW検収時の保存データを複製し、片方で他の発電源を切り離す指示を送った。届いたのは6,646,685.5秒。月産の出力が再度1 kWに達した時点で電池が空になり、基本負荷が全量給電を失った。再接続の指示はさらに2,600,000秒待っても未受信のままだった。世界は遮断器を自動で戻さない。「電力計画」は現在の日照・時間割・優先順位のまま、蓄電0、月産セルだけにして電力の配分を再計算し、基本負荷への供給率が100%未満なら再接続の指示が届かないことを示す。地球側は最後に届いた観測だけで予測する。
+
+`node tests/glass-payback.mjs --radio` では [通信ありの検収時からの回収](logs/glass22/payback-radio.json) も試算する。発電所の製造分834.53 kWh、年出力3,867.67 kWh、回収60.00日。受電上限1 kWでは60.51日。
+
+他電源を接続したままの [実走記録](logs/glass22/realistic-radio.json) では、検収から続けて鏡を製造・据付。6,783,000秒で採氷地点に467.35 Wが届いた。母線累計4,588.006 kWh、残高496.893 Cr。遮断した分岐での待ち時間はこの実走には加算しない。
+
+#### 月産セルのエネルギー回収期間
+
+`node tests/glass-payback.mjs` が3基で他電源を切り離した各保存地点から [電力・越冬・回収の数表](logs/glass22/payback.json) を再計算し、上の資金・時刻・電力の3走と下の回収日数の表を照合する。着陸後すでに発電した分は控除せず、この時点からの地球日を数える。表示する3通りの計上範囲はいずれも3基合計。共同生産した金属・繊維の残りを売電相当に換算しない。
+
+* **加工のみ**はガラス設備の搬入終了から遮断確認までの材料加工回路の実消費差。原料の高電圧電解、成形・徐冷、繊維、配線、精製・蒸着、架台加工と放熱動力を含む。記録の開始値は0.001 kWh単位。
+* **発電所**は加工に支持構造14枠の焼結 408.32 × 1.5 / 3.6 = 170.13 kWh、ふるい処理済み1,540 kg全量の定格仕事（入門12.83、標準と現実15.40 kWh）を加算。鏡用の枝と先行工程が使った原土も含めて負担させる一方、走行・荷役・組付けの動力や設備待機は個別に配賦していない。
+* **基地全体**は着陸以降の母線実消費全量を3基で回収するとした場合。先行する初号車や金属設備の仕事、回収車の再充電、照明、基本負荷、保温や待ち時間を含む。地球での部品製造、初期電池の充電、打ち上げと輸送のエネルギーはどの列にも含めない。
+
+|現実度|加工 kWh|発電所 kWh|年間母線出力 kWh|加工のみ 日|発電所 日|発電所・受電上限1 kW 日|基地全体 日|
+|---|---:|---:|---:|---:|---:|---:|---:|
+|入門|635.45|818.42|4387.64|41.09|49.19|50.29|104.58|
+|標準|635.84|821.37|3999.21|42.38|50.34|51.45|107.34|
+|現実|635.87|821.40|3766.67|41.31|53.83|54.05|133.96|
+
+上限指定以外は母線出力を全量使える条件。季節・日照の違う時点から積算するので、年平均出力で割った値とは異なる。実際の回収には負荷や蓄電先の確保、砂の清掃、故障時の復旧が要る。
+
+**供給を続けられるか**も実走で確認した。上記の発電所は通常の保温と待機を含む全需要に対して約1.04〜1.10 kW不足する。保存地点から分岐し、プレイヤー指示で保温と01の回路を切ると、30分間の月産出力の最小値は入門1.0675、標準1.0069、現実1.0015 kW。基本負荷1 kWを満たし、蓄電は減らなかった。標準は45分で1 kWを割り、1時間内の最小は0.9895 kW。短時間の出力達成だけでは連続運転できない。3走とも計画画面の最長暗期は638時間で、保温を戻すと基本負荷込み1,354.26 kWh。蓄熱なし・満充電20 kWhでは1,334.26 kWh足りない。保温を止める判断、追設、蓄電・蓄熱、時間割と予備電源の選択をプレイヤーに残す。
+
+`tests/physics.mjs` と `tests/run.mjs` から工程・光学・構造・描画の検査を読み込む。追加の輸送費、補強タイと機器の回収、掃引範囲、月産比率、契約境界と表示は `tests/glass-use.mjs` で照合した。`python tests/glass-ui-shots.py` で [生産](logs/glass22/production.png)・[電力計画](logs/glass22/outlook.png)・[解放の見取り図](logs/glass22/unlocks.png) を撮影し、反射先・遮断器の操作と建設一覧を確認する。
+
+### ガラス・繊維と光学設備の描画
+
+依頼19、21と同様に、部品の外形・色・内部の動作・時間配分・撮像係数はすべて**描画上の仮定**。撮像のために発電、照射、温度、在庫、仕事量を変更しない。工程を止めるとその位置に留まり、冷却で光だけが弱くなる。保存再開時も世界の工程と進捗から描き直す。
+
+* 回収車の揚荷治具が、既存ラックの延長部にガラス炉と蒸着台を据える。依頼21と同じ床高 1.641 m、中心 y = −1.937 m、x は順に −7.215、−8.115 m、幅 0.90、0.84 m。窓と湯は依頼21の3波長の黒体輝度に実温度を入れ、実効透過率を 0.15、0.65 とした。湯面は中央を強く縁を暗くする。成形の進捗 p = 0.05〜0.54 でノズルから注湯、0.07〜0.54 の区間比 u で広がる半径 236√u mm の円を 272 × 406 mm の型の内壁で制限する。材質の色分けは透過率 55% を境にした。周囲の照り返しは有効面積 0.044 m²（湯面 0.021 m²）、距離 0.92 m、750 K を表示限度とした。
+* 白金合金ノズルの11孔から巻取りまでを代表表示する。引き出し進捗 p で巻層の断面積が増えるため半径は √(50² + (105² − 50²)p) mm。42p 回転とし、案内は左右 65 sin(14πp) mm。圧密と糸切れは描かない。ガラス基板の蒸着ではるつぼを通電中 1910 K、透過率 0.27、近傍の照り返しは 0.012 m²、距離 0.74 m と仮定。代表パネルを傾けて支持し、成膜範囲を幅 448 mm のマスク移動で示す。真空中の光路そのものに発光はない。ガード内の受け渡しと各枚の移載は省略した。
+* 薄膜セルは屈折率 n = 1.8、光学表面の膜厚 t = 183 ± 13 nm、視線と法線のなす角 θ とし、光路差 L = 2t√(n² − sin²θ) による干渉を RGB それぞれ (1 − cos(2πL/λ))/2 で近似した。λ は 650、550、450 nm。薄膜干渉の式は一般光学の記憶によるもので、膜構成、色、屈折率は実測未確認。光電変換用の Si 膜厚とは分ける。28 × 4 の格子を描き、微小な線は縮小時に消す。
+* 結合機は支持台と板の束を運ぶ。太陽電池は 0.5 m 角 6 × 4、鏡は 2/3 m 角 3 × 3。積み重ね間隔 9 mm、昇降軸の偏心 155 mm。展開は依頼21までの薄膜ロールと同じ12作業単位で、0〜31% で中心を 0.435 m から 1.94 m まで上げ、31〜54% で回転、54〜90% でスライドし、最後に面を揃える。撤去時は逆順。各区間は区間比 v に対し v²(3−2v) で始動・停止する。各板の裏の伸縮材は簡略模型で、個々のリンクの隙間や変形は解かない。
+* 鏡像は近景の細部が高・最高なら、それぞれ 256、512 画素角で、近景距離内で見える最も近い月産鏡の表面に描く。鏡座標で眼 (x,y,z) を (x,y,−z) に映し、開口の四隅を通る視錐台で、星空・地面・機体を撮像前の輝度で再描画する。多重反射なし。他の鏡と低・中は既存の空と地表の環境反射を使う。実時間で再計算する鏡像を一枚までに絞っている。
+* 採氷地点の照明は鏡から実際の地形に投影する。着光 P kW、水平受光面積 A m²、距離 D、高さの差 H なら描画強度は SENSOR × 1,000 P D³ / (SOLAR A H)。地表側で距離の二乗と入射角の余弦を掛け直すと、平坦な中心では 1,000 P / A W/m² 相当になる。投影半角は物理側の像半径 r から atan(r/D)。縁の18%をぼかし、影が高以上なら 512 画素角の影を付ける。複数鏡の照明は受光量で重み付けした平均位置からの一灯にまとめ、個々の影と光斑の重なりを近似した。電力・光の検収には各鏡の物理計算を使う。
+
+撮影は `node tests/glass-campaign.mjs intro --shots`、`node tests/glass-scenes.mjs`、`node build.mjs --qa`、`python tests/glass-shots.py` の順。最後のスクリプトから `python tests/shot.py logs/glass22` に撮影条件を渡す。検収直後の入射は弱いので、採氷地点はその後 170,000 秒進めてから回収車01に採氷を指示した。
+
+[ガラス炉](logs/glass22/glass.png) · [繊維の引き出し](logs/glass22/fiber.png) · [蒸着](logs/glass22/coat.png) · [月産発電所](logs/glass22/power.png) · [月産鏡](logs/glass22/reflector.png) · [照射下の採氷](logs/glass22/ice.png)
+
+### 回収車近景の再計測（依頼22）
+
+依頼21と同じ `tests/hardware-worlds.mjs`、`tests/hardware-performance.py` を使用。Edge 159.0.4402.55、RTX 5060 Ti、1280 × 720、高画質、Worker 有効。採取指示後 390 tick、視距離 2.83 m、1倍速で最初の15描画を除く60点。p95 は小さい方から57点目。変更前後とも8場面を計測した。変更後は保存版20で状態を作り直し、同じ条件で2回実行した。
+
+| 掘削中の回収車 | [依頼21](logs/perf21/release-high.json) | [今回の変更前](logs/perf22/control-high.json) | [変更後](logs/perf22/release/release-high.json) | [変更後再測](logs/perf22/release/repeat-high.json) |
+|---|---:|---:|---:|---:|
+| フレーム間隔中央値 ms | 16.65 | 16.70 | 16.70 | 16.70 |
+| フレーム間隔 p95 ms | 16.8 | 16.8 | 16.8 | 16.8 |
+| 主スレッド描画 p95 ms | 10.8 | 10.0 | 12.3 | 9.8 |
+| Worker 物理 p95 ms | 1.2 | 0.9 | 1.0 | 0.9 |
+| 静止時の GPU 中央値 ms | 1.807 | 1.627 | 1.615 | 1.623 |
+| 描画回数・三角形数の中央値 | 278・2,607,059 | 278・2,607,059 | 278・2,607,059 | 278・2,607,059 |
+
+フレーム間隔は変更前後で同じだった。主スレッドの所要時間にはばらつきがあり、変更後1回目は p95 が 2.3 ms 増えた。この試験には新規の設備や鏡がない。追加の取付台は該当品の搬入まで生成せず、鏡像用の描画も行わない。鏡が映る場面の性能はこの数値からは分からない。

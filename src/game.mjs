@@ -44,7 +44,7 @@ import {inField} from './terrain.mjs'
 import {surveyUI} from './survey-ui.mjs'
 import {simulate,motionBetween} from './sim-batch.mjs'
 import {startSimulation} from './sim-bridge.mjs'
-import {rule,unroll} from './power.mjs'
+import {rule,unroll,lunarPanel,winterOutlook} from './power.mjs'
 import {filmPower,MIRROR,insolation} from './physics.mjs'
 import {mirrorBeam,sunFactor} from './solar.mjs'
 import {parking,SAVE_VERSION,init,restorePower,early,passable,rates,outlook,dock,cell,count,DT,specs,flights,freight,shippingQuote,quote,clamp,ground,route,future,nextKit,ROVER,PLANT,grade,deckTilt,roverSlots} from './sim.mjs'
@@ -124,6 +124,7 @@ const SPEEDS=[1,10,100,1000,10000],deg=57.29578
 const name=k=>({
  film:D('Roll-out PV','薄膜太陽電池'),mirror:D('Solar furnace mirror','太陽炉の集光鏡'),block:D('Heat block','蓄熱ブロック'),
  belt:D('Conveyor','搬送ベルト'),coil:D('Coil winder','コイル巻線機'),fab:D('Robot works','ロボット組立機'),
+ pv:D('Lunar PV','月産太陽電池'),reflector:D('Lunar mirror','月産反射鏡'),insulation:D('Fibre blanket','繊維断熱材'),
  solar:D('Tracking array','追尾式太陽光パネル'),battery:D('Battery bank','蓄電池'),reactor:D('Fission unit','小型核分裂電源'),
  
  mill:D('Extra sieve','追加ふるい分け機'),
@@ -179,8 +180,10 @@ const txt=k=>({
  pickup:D('Bin loaded  /  Return to base','積載完了  /  基地へ戻ろう'),
  unload:D('Hopper loaded  •  Sieving','投入完了  /  ふるい分け開始'),
  metalHeight:D('Use a 1 m grid for metal beams and posts.','月産梁・柱の高さは 1 m に合わせてください。'),
- metal:D('Make the metal part in Production first.','生産画面で月産部材を用意してください。'),
- metalDone:D('Metal process complete','金属工程が完了しました'),
+ metal:D('Make the required part in Production first.','生産画面で月産部材を用意してください。'),
+ metalDone:D('Process complete','材料加工が完了しました'),
+ nozzle:D('Replace the drawing nozzle.','延伸ノズルを交換してください。'),crucible:D('Replace the crucible.','るつぼを交換してください。'),
+ impure:D('Check Fe and Ti in the slag.','スラグの鉄・チタン量を確認してください。'),
  steelSold:D('Steel delivered','鋼材の納品が完了しました'),
  refined:D('Sintering feed ready','焼結材の準備完了'),
  sintered:D('Sintering complete','焼結が完了しました'),
@@ -452,7 +455,7 @@ function duration(x){
 }
 function timeline(active){
  const labels={melt:D('Melt','融解'),travel:D('Route','走行'),grade:D('Grade','整地'),print:D('Sinter','焼結'),place:D('Install','設置'),return:D('Return','帰還'),sieve:D('Sieve','ふるい'),
-  metal:D('Metal stage','金属工程'),assembly:D('Assembly','組立'),extractor:D('Oxygen','酸素抽出'),chargeRover:D('Charge','充電'),unload:D('Unload','荷下ろし'),flight:D('Flight','補給便'),dig:D('Dig','掘削'),loading:D('Loading','積込'),fit:D('Fit','据付')}
+  metal:D('Materials','材料加工'),assembly:D('Assembly','組立'),extractor:D('Oxygen','酸素抽出'),chargeRover:D('Charge','充電'),unload:D('Unload','荷下ろし'),flight:D('Flight','補給便'),dig:D('Dig','掘削'),loading:D('Loading','積込'),fit:D('Fit','据付')}
  html('elapsed','<span class="cap">'+(paused?D('PAUSED','一時停止'):D('ELAPSED','経過時間'))+'</span><b>'+elapsed(world.t)+'</b>')
  html('rates',button('pause',ico(paused?'play':'pause'),paused?'sel':'',false,D('Play / Pause','再生・一時停止')+' ('+key('pause')+')')+
   SPEEDS.map(v=>button('speed:'+v,fmt(v)+'×',attr(v,speed),false,D('Speed ','倍率 ')+fmt(v)+'×')).join(''))
@@ -499,6 +502,19 @@ function equipmentReading(c,preview=false){
   return prefix+'　'+(kw*(1-(c.damage||0))*1000).toFixed(1)+' W<br>'+D('Dust loss ','砂による損失 ')+((full-kw)*1000).toFixed(1)+' W'+(c.damage?D('　Damage ','　損傷 ')+(100*c.damage).toFixed(1)+'%':'')
  }
  if(c.k==='solar')return prefix+'　'+(2.4498*trackingLight(light,c)*(1-(c.damage||0))*Math.exp(-(c.plantDust?.[0]||0))).toFixed(3)+' kW'
+ if(c.k==='pv'){
+  const p=lunarPanel(light,c)
+  return prefix+'　'+D('Net ','送電 ')+(1000*p.net).toFixed(1)+' W　η '+(100*p.efficiency).toFixed(2)+'%<br>'+
+   D('Sunlit ','受光 ')+(p.light*100).toFixed(1)+'%　'+D('Drive / cable ','追尾 / 線損 ')+
+   (1000*p.drive).toFixed(1)+' / '+(1000*p.loss).toFixed(2)+' W<br>'+
+   D('Dose / cycles ','線量 / 熱サイクル ')+(c.pvDose||0).toFixed(3)+' Gy / '+(c.pvCycles||0).toFixed(2)
+ }
+ if(c.k==='reflector'){
+  const b=mirrorBeam(light,c),duty=preview?1:rates(w).tracking[c.id]||0
+  return prefix+'　'+(c.aim==='ice'?D('Ice','採氷地点'):D('Kiln','焼結炉'))+' · '+b.distance.toFixed(1)+' m<br>'+
+   D('In / reflected / absorbed ','入射 / 反射 / 吸収 ')+[b.incident,b.reflected,b.absorbed].map(v=>(1000*v*duty).toFixed(2)).join(' / ')+' W<br>'+
+   D('Delivered ','到達 ')+(b.kw*duty*1000).toFixed(2)+' W'
+ }
  if(c.k==='mirror'){
   const beam=mirrorBeam(light,c),heat=beam.kw*(preview?1:rates(w).tracking[c.id]||0)
   return prefix+'　'+D('Clear ','光路 ')+Math.round(beam.visible*100)+'%<br>'+
@@ -513,7 +529,7 @@ function buildPanel(c,q,j,eta){
  const stone=w.realism.structure&&masonry()
  const cap='<div class="spread"><span class="cap">'+D('ANCHOR','接合元')+'　#'+c.id+'</span>'+
   (stone?button('jumpStress',D('Stress ↓','応力予測 ↓')):'')+button('advise',ico('goal')+D('Suggest','候補'))+'</div>'
- const anchor=c.metal||stone&&c.id?(c.metal?metalName(c.metal,ja):stone.name(c.shape))+(c.tie?' + '+D('tie','タイロッド'):'')+'<br>':''
+ const anchor=c.metal||stone&&c.id?(c.metal?metalName(c.metal,ja):stone.name(c.shape))+(c.tie?' + '+(c.fiberTie?metalName('brace',ja):D('tie','タイロッド')):'')+'<br>':''
  const info='<div class="extra"><small class="mono">'+anchor+'X '+c.x+'　Y '+c.y+'　Z '+c.z.toFixed(2)+' m</small>'+(c.k&&u.k!==c.k?'<h3>'+name(c.k)+'</h3>':'')+'</div>'
  const pick='<div class="row">'+button(stone?'shapes':'cell',stone?D('Shape ▾','部材 ▾'):ico('cell')+D('Cell','セル'),u.k?'':'sel')+button('fission',D('Fission','原子炉'))+button('catalog',D('Menu','建設一覧')+' ▾',u.k?'sel':'')+'</div>'
  const tools='<div class="flex wrap constructionTools">'+button('rotate','↻ '+D('Face','面')+' '+key('rotate'),'',!!u.k)+
@@ -521,6 +537,7 @@ function buildPanel(c,q,j,eta){
   button('m:base',D('Cancel','取消'))+'</div>'
  const settings=u.k?'<h3>'+name(u.k)+'</h3>':(stone?stone.controls(w,u):'')+
   (u.metal?button('shape:frame',metalName(u.metal,ja)+' 10 kg × '+w.metal.stock[u.metal]+'　×','sel'):'')+
+  (w.metal.stock.brace||u.tie==='fiber'?button('fiberTie',metalName('brace',ja)+' × '+w.metal.stock.brace,u.tie==='fiber'?'sel':''):'')+
   (w.metal.stock.tie||u.tie==='local'?button('localTie',D('Lunar tie rods','月産タイロッド')+' × '+w.metal.stock.tie,u.tie==='local'?'sel':''):'')+
   '<div class="pad">'+menu(tags.map((v,i)=>[i,v]),u.dir,'d:')+'</div><div class="spread height">'+
   '<label for="frameHeight">'+D('Height','高さ')+' (m)</label>'+button('adjust:-1','−','',false,'−1 cm')+
@@ -546,10 +563,10 @@ function buildPanel(c,q,j,eta){
  const reading=equipmentReading(c)||(!q.err&&q.k?equipmentReading(q.dest,true):'')
  if(reading&&q.k===c.k&&q.err==='taken')status=''
  const opening=j&&unroll(j)&&j.id===c.id&&j.phase==='lock'&&!j.fixed
- if(opening)status=D('Hold until the end bar locks.','先端の固定後に発電を開始します。')
+ if(opening)status=j.reclaim?D('Folding before pickup','収納・回収中'):j.k==='reflector'?D('Deploying mirror','鏡の展開中'):D('Hold until the end bar locks.','先端の固定後に発電を開始します。')
  const orderTie=q.err==='tie'&&w.free?button('tieOrder',D('Supply flight','補給便へ')):''
- const materials='<div class="requirements">'+D('Grid snap','格子吸着')+' · '+(q.metal?metalName(q.metal,ja)+' 10':rounded(q.cost))+' kg'+
-  (q.spares?D(' + parts ',' ＋ 部品 ')+q.spares+' kg':'')+(q.core?' + ◆ '+q.core:'')+(q.tie?' + '+(q.localTie?metalName('tie',ja):itemName('tie',ja)):'')+
+ const materials='<div class="requirements">'+D('Grid snap','格子吸着')+' · '+(q.metal?metalName(q.metal,ja)+' 10':specs[q.k]?.lunar?name(q.k)+' × 1 · '+specs[q.k].mass:rounded(q.cost))+' kg'+
+  (q.spares?D(' + parts ',' ＋ 部品 ')+q.spares+' kg':'')+(q.core?' + ◆ '+q.core:'')+(q.tie?' + '+(q.localTie?metalName(q.fiberTie?'brace':'tie',ja):itemName('tie',ja)):'')+
   (specs[u.k]?.imported?D(' + Earth kit ×1',' ＋ 輸入品 ×1'):'')+'</div>'
  const prediction=invalid?'<span class="red">'+txt('height')+'</span>':
   materials+(reading?'<div class="estimate">'+reading+'</div>':'')+timing+forecast(q)+warnings+'<span class="'+(q.err&&!opening?'red':'aqua')+'">'+status+'</span>'+orderTie+
@@ -623,7 +640,7 @@ function readout(){
   return
  }
  $('intro').hidden=true;$('game').hidden=false
- if(!w.realism.structure){u.shape='frame';if(u.tie!=='local')u.tie=false}
+ if(!w.realism.structure){u.shape='frame';if(u.tie!=='local'&&u.tie!=='fiber')u.tie=false}
  if(!cell(w,u.sel))u.sel=0
  const score=origin(w)
  let r=w.rovers[0],build=u.mode==='build',drive=u.mode==='drive',c=cell(w,u.sel),b=future(w),j=w.jobs[0]
@@ -667,7 +684,7 @@ function readout(){
  $('game').classList.toggle('inspecting',!!detail)
  if(detail)updateInspector(detail)
  else if(u.selected)deselect()
- const work=j?(j.who?'B':'A')+'　'+(w.tip?D('Offline','作業停止'):j.retreat?D('Withdrawing','引き戻し中'):j.reclaim?D('Dismantling','撤去中'):j.phase==='lock'&&j.fit?masonry().lock(j):j.stuck?D('Rail stop','台車停止'):j.salvage?D('Recovery','部材回収'):j.p<1?D('Sintering','焼結中'):j.phase==='back'?D('Returning','帰還中'):j.phase==='grip'?D('Gripping','把持'):j.phase==='out'?D('Transport','運搬中')+' '+Math.abs(j.v).toFixed(2)+' m/s':unroll(j)&&j.q>=PLANT.place&&!j.fixed?D('Unrolling','薄膜を展開中'):D('Locking','締結中')):''
+ const work=j?(j.who?'B':'A')+'　'+(w.tip?D('Offline','作業停止'):j.retreat?D('Withdrawing','引き戻し中'):j.reclaim?D('Dismantling','撤去中'):j.phase==='lock'&&j.fit?masonry().lock(j):j.stuck?D('Rail stop','台車停止'):j.salvage?D('Recovery','部材回収'):j.p<1?D('Sintering','焼結中'):j.phase==='back'?D('Returning','帰還中'):j.phase==='grip'?D('Gripping','把持'):j.phase==='out'?D('Transport','運搬中')+' '+Math.abs(j.v).toFixed(2)+' m/s':unroll(j)&&j.q>=PLANT.place&&!j.fixed?D('Deploying','展開中'):D('Locking','締結中')):''
  const prog=j?j.p<1?j.p*.5:j.phase==='back'?.8+.2*(1-j.s/(j.len||1)):j.phase==='lock'?.8+.2*clamp(j.q/(PLANT.place+unroll(j)+(j.fit?.units||j.undo||0))):.5+.3*j.s/(j.len||1):w.progress||undefined
  let action=''
  if(u.service&&w.maintenance?.active){
@@ -688,11 +705,11 @@ function readout(){
   action=button('grade:resume',D('Click the ground or go back','地面をクリック / 設定に戻る'),'hot')
  }else if(build){
   const invalid=buildPanel(c,q,j,eta)
-  action=meter(j?D('JOB ','作業 ')+w.jobs.length:u.k==='film'?D('ROLLS','薄膜在庫'):D('SINTER MASS','焼結質量'),j?work:invalid?'—':u.k==='film'?w.cargo.film+D(' in hold',' 組'):rounded(q.cost)+' kg　'+rounded(q.cost*1.5)+' MJ'+(q.core?' + '+q.core+' ◆':''),prog)
+  action=meter(j?D('JOB ','作業 ')+w.jobs.length:specs[u.k]?.lunar?D('DOCK STOCK','ドック在庫'):u.k==='film'?D('ROLLS','薄膜在庫'):D('SINTER MASS','焼結質量'),j?work:invalid?'—':specs[u.k]?.lunar?name(u.k)+' × '+w.metal.stock[u.k]:u.k==='film'?w.cargo.film+D(' in hold',' 組'):rounded(q.cost)+' kg　'+rounded(q.cost*1.5)+' MJ'+(q.core?' + '+q.core+' ◆':''),prog)
   if(j?.stuck&&!w.tip)action+=j.phase==='out'||j.phase==='lock'?button('retreat',D('Recall carriage','台車を戻す'),'hot'):button('rail',D('Rail stop','台車停止'),'',true)
   else{
    if(q.err==='stock'&&!invalid&&r&&(w.equipment.sieve||count(w,'mill')))action+=onSupplyRun(r)?button('cargoInfo',cargoTask(r),'main'):button('gather',D('Haul regolith','レゴリスを運ぶ'),'main')
-   action+=button('place',ico('build')+(u.k==='film'?D('Deploy','展開する'):u.k?D('Sinter & install','焼結・設置'):D('Sinter & join','焼結・結合')),'hot',invalid||!!q.err||!!j?.salvage||w.jobs.length>=w.equipment.builder-w.lost.length||w.jobs.some(j=>j.who===u.who))
+   action+=button('place',ico('build')+(u.k==='film'?D('Deploy','展開する'):specs[u.k]?.lunar?D('Carry & install','運搬・設置'):u.k?D('Sinter & install','焼結・設置'):D('Sinter & join','焼結・結合')),'hot',invalid||!!q.err||!!j?.salvage||w.jobs.length>=w.equipment.builder-w.lost.length||w.jobs.some(j=>j.who===u.who))
   }
  }else if(w.tip){
   action=button('settings',D('Factory offline · Settings','作業停止・設定'),'main')
@@ -798,7 +815,7 @@ function electricity(tab){
   const label=l=>({
    base:D('Base services','基地基本負荷'),heater:D('Heaters','保温ヒーター'),sieve:D('Sieve','ふるい分け'),
    furnace:D('Sintering','焼結炉'),science:itemName('science',ja),
-   metal:D('Foundry & machining','電解・金属加工'),extractor:itemName('extractor',ja),rack:itemName('rack',ja),radio:D('Earth link','地球通信'),
+   metal:D('Foundry, glass & coating','電解・加工・ガラス・蒸着'),extractor:itemName('extractor',ja),rack:itemName('rack',ja),radio:D('Earth link','地球通信'),
    guestPower:D('Client power','客機への給電'),guestHeat:D('Client heater','客機の保温'),guestPump:D('Propellant pump','燃料ポンプ'),
    builder:D('Builder ','結合機 ')+(l.id==='builder0'?'A':'B'),rover:name('rover')+' '+two(1+Number(l.id.slice(5)))
   })[l.kind]||name(l.kind)+' #'+l.id.slice(4)
@@ -814,7 +831,7 @@ function electricity(tab){
    const vehicle=w.realism.battery&&l.kind==='rover'&&w.rovers[i]
    const lights=vehicle&&r.lights.rovers[i]
    const mobile=vehicle&&packPower({...vehicle,aux:lights.aux},1,i===w.camera,lights.standby)<0
-   const state=!l.enabled?shifts.off:l.kw?(l.kw*l.fraction).toFixed(3)+' kW'+(l.fraction<1?' · '+Math.round(100*l.fraction)+'%':''):mobile?D('On battery','車載電池')+' '+(vehicle.kwh??PACK).toFixed(2)+' kWh':D('Idle','待機中')
+   const state=!l.enabled?shifts.off:l.kind==='pv'?D('Net ','送電 ')+(r.pv[+l.id.slice(4)].net*1000).toFixed(1)+' W':l.kw?(l.kw*l.fraction).toFixed(3)+' kW'+(l.fraction<1?' · '+Math.round(100*l.fraction)+'%':''):mobile?D('On battery','車載電池')+' '+(vehicle.kwh??PACK).toFixed(2)+' kWh':D('Idle','待機中')
    s+='<div>'+label(l)+'<small class="'+(l.fraction<1?'red':'aqua')+'">'+state+'</small></div>'+select('rank',rank,ranks)+select('when',shift,shifts)
   }
   return s+'</div>'
@@ -823,14 +840,45 @@ function electricity(tab){
  s+='<div class="powerValues">'+unit(D('Supply','発電'),r.gen,'kW')+unit(D('Demand','需要'),r.draw,'kW')+unit(D('Stored','蓄電'),w.store,'kWh')+'</div>'
  s+='<div class="powerLines">'+line(D('Roll-out PV','薄膜発電'),(r.film*1000).toFixed(1)+' W')+
   line(D('Mirror heat / electricity displaced','集光熱 / 焼結の節電'),r.received.toFixed(2)+' / '+r.direct.toFixed(2)+' kW')+
-  line(D('Heater demand saved','蓄熱による保温負荷低減'),r.saved.toFixed(2)+' W')+
+  line(D('Heat saved · store / blanket','保温負荷低減・蓄熱 / 断熱材'),r.saved.toFixed(2)+' / '+r.insulated.toFixed(2)+' W')+
   line(D('Power delivered','供給できた電力'),(r.draw*r.grid).toFixed(2)+' kW · '+Math.round(r.grid*100)+'%')+'</div>'
+ if(w.equipment.glassworks||w.lunarOnly||w.cells.some(c=>specs[c.k]?.lunar)){
+  // Apply the player's present priorities at this illumination, with the
+  // battery depleted. A partial base supply also disables command reception.
+  const baseOnly=w.radio?rates({...w,lunarOnly:true,store:0}).loads.find(l=>l.id==='base').fraction:1
+  s+='<h3>'+D('Lunar generation','月産の発電')+'</h3><div class="powerLines">'+
+   line(D('Net / generated incl. surplus','母線出力 / 累積発電量（余剰含む）'),(1000*r.lunar).toFixed(1)+' W · '+energy(w.lunarKwh)+' kWh')+
+   line(D('Balance without imports','地球製発電源を切り離したときの差引'),(r.lunar-r.draw).toFixed(3)+' kW')+
+   line(D('Ice site / heat absorbed','採氷地点の受光 / 吸収熱'),(1000*r.iceBeam).toFixed(2)+' / '+(1000*r.iceHeat).toFixed(2)+' W')+'</div>'+
+   (baseOnly<1?'<p class="caution">'+D('With lunar power alone at this light and an empty battery, base services receive ',
+    '今の日照で月産だけにして蓄電が切れると、基地基本負荷への給電は ')+Math.floor(baseOnly*100)+'%'+
+    D('. The radio cannot receive a reconnection command until full base power returns.',
+    ' です。全量給電に戻るまで再接続の指示も受信できません。')+'</p>':'')+
+   '<div class="flex wrap">'+button('lunarOnly:'+(w.lunarOnly?'off':'on'),w.lunarOnly?D('Reconnect other sources','他の発電源を再接続'):D('Use only lunar generation','月産セル以外を切り離す'))+
+   button('metals:7',D('Make cells & mirrors','セル・鏡の製造'))+'</div>'+
+   '<small>'+D('The battery stays connected. A running reactor continues to irradiate the site.','蓄電池は接続したままです。運転中の原子炉からの放射線は残ります。')+'</small>'
+  for(const c of w.cells)if(c.k==='reflector'){
+   const aim={...c,aim:'ice'}
+   const ice=mirrorBeam({...w,cells:w.cells.map(b=>b===c?aim:b)},aim)
+   s+='<p>#'+c.id+'　'+equipmentReading(c)+'<br><small>'+
+    D('Ice site at full drive ','追尾全給電時の採氷地点 ')+(ice.kw*1000).toFixed(2)+' W</small></p>'+
+    '<div class="row">'+button('aim:'+c.id+':furnace',D('Sintering furnace','焼結炉'),c.aim!=='ice'?'sel':'')+
+    button('aim:'+c.id+':ice',D('Ice site','採氷地点'),c.aim==='ice'?'sel':'')+'</div>'
+  }
+ }
  s+=powerChart(series,{D,elapsed})
  s+='<hr><div class="spread"><b>'+D('Until next sunset','次の日没まで')+'</b><em class="mono">'+remaining(f.seconds)+'</em></div>'
  s+='<div class="powerValues future">'+unit(D('Generated','発電量'),f.generation,'kWh')+unit(D('Consumed','消費量'),f.used,'kWh')+unit(D('At sunset','日没時の蓄電'),f.store,'kWh')+'</div>'
  s+='<div class="powerLines">'+line(D('Unserved demand','電力不足分'),energy(Math.max(0,f.demand-f.used))+' kWh')+
   line(D('Storage capacity','蓄電容量'),r.cap+' kWh')+'</div>'
  s+='<p>'+D('Estimate with this layout and schedule. Finishes queued processes with parked vehicles. Excludes deliveries, construction and future jobs.','現在の配置・時間割で、車両を待機させ、投入済みの工程を終えた場合の概算です。補給・新設・追加の作業は含みません。')+'</p>'
+ const winter=winterOutlook(w)
+ s+='<hr><h3>'+D('Longest darkness · year ahead','今後1年で最も長い連続日陰')+'　'+winter.darkHours+' h</h3>'+
+  '<div class="powerLines">'+line(D('Base + heating','基本負荷 ＋ 保温'),energy(winter.need)+' kWh')+
+  line(D('Offset by stored heat','蓄熱で賄える分'),energy(winter.heatSaved)+' kWh')+
+  line(D('Shortfall now / at full charge','現在の蓄電 / 満充電での不足'),energy(winter.shortfall)+' / '+energy(Math.max(0,winter.need-winter.cap))+' kWh')+'</div>'+
+  '<small>'+D('Hourly terrain horizon at the base. No generation or other loads. Uses night shifts, present heat and battery reserves.',
+   '基地の地形影を1時間刻みで推定。全発電源と他の負荷を止め、夜の時間割と現在の蓄熱・蓄電で試算。')+'</small>'
  return s+'<div class="row">'+button('fission',D('Fission','原子炉'))+button('catalog',D('Equipment','設備')+' ＋')+button('kit:film',D('Roll-out PV · ','薄膜を展開　残り ')+w.cargo.film,'hot',!w.cargo.film||!w.cells.length||!w.equipment.builder||!w.equipment.rails)+'</div>'
 }
 const tierName=k=>classLabel(k,ja)
@@ -1061,10 +1109,10 @@ function dialog(k,returning=false){
   s=masonry().details(w)
  }else if(k==='catalog'){
   title=D('Build menu','建設一覧')
-  let desc={film:D('2.4 m² · mounts on #0 too · extends north','2.4 m²・初期セルも可・北へ展開'),mirror:D('4 m² · direct heat for sintering','4 m²・追尾して炉を直接加熱'),block:D('Place in sunlight near a cold frame','保温したいセルの隣の日なたに設置'),belt:D('Move parts','部品搬送'),coil:D('Make motor windings','巻線を作る'),fab:D('Assemble collectors','回収車を組み立てる'),solar:D('6 m², 2.45 kW in sunlight','6 m²、日照時 2.45 kW'),battery:D('+32 kWh storage','蓄電 +32 kWh'),reactor:D('+10 kW day and night, 1.5 t','昼夜 +10 kW、質量 1.5 t'),mill:D('+67% sieve throughput','ふるい分け能力 +67%')}
+  let desc={pv:D('6 m² · 4.5% · lunar Al pair','6 m²・4.5%・月産アルミ線'),reflector:D('4 m² · aim at kiln or ice','4 m²・焼結炉または採氷地点へ'),insulation:D('Reduce heat loss at this frame','設置セルの保温負荷を低減'),film:D('2.4 m² · mounts on #0 too · extends north','2.4 m²・初期セルも可・北へ展開'),mirror:D('4 m² · direct heat for sintering','4 m²・追尾して炉を直接加熱'),block:D('Place in sunlight near a cold frame','保温したいセルの隣の日なたに設置'),belt:D('Move parts','部品搬送'),coil:D('Make motor windings','巻線を作る'),fab:D('Assemble collectors','回収車を組み立てる'),solar:D('6 m², 2.45 kW in sunlight','6 m²、日照時 2.45 kW'),battery:D('+32 kWh storage','蓄電 +32 kWh'),reactor:D('+10 kW day and night, 1.5 t','昼夜 +10 kW、質量 1.5 t'),mill:D('+67% sieve throughput','ふるい分け能力 +67%')}
   const kit=key=>{
    const {print,kw,core,mass}=specs[key]
-   return button('kit:'+key,name(key)+' <em>×'+count(w,key)+'</em><small>'+desc[key]+'</small><small>'+print+' kg'+(spareMass(key)?D(' + parts ',' + 部品 ')+spareMass(key)+' kg':'')+(core?'　◆ '+core:'')+(kw>0?'　'+kw+' kW':'')+'　'+D('installed ','設置後 ')+mass+' kg</small><small class="aqua">'+(specs[key].imported?D('Kits ','船内 ')+w.cargo[key]+'　':'')+(print?D('Sinter ','焼結 ')+duration(sinterSeconds(print)):D('Deploy from hold','焼結不要'))+'</small>',attr(key,u.k),!w.cells.length||!w.free&&!early(key))
+   return button('kit:'+key,name(key)+' <em>×'+count(w,key)+'</em><small>'+desc[key]+'</small><small>'+(specs[key].lunar?D('Ready to install','組立済み'):print+' kg')+(spareMass(key)?D(' + parts ',' + 部品 ')+spareMass(key)+' kg':'')+(core?'　◆ '+core:'')+(kw>0?'　'+kw+' kW':'')+'　'+D('installed ','設置後 ')+mass+' kg</small><small class="aqua">'+(specs[key].imported?D('Kits ','船内 ')+w.cargo[key]+'　':'')+(specs[key].lunar?D('Dock stock ','ドック在庫 ')+w.metal.stock[key]:print?D('Sinter ','焼結 ')+duration(sinterSeconds(print)):D('Deploy from hold','焼結不要'))+'</small>',attr(key,u.k),!w.cells.length||!w.free&&!early(key))
   }
   s='<div class="mono">'+D('Feed ','焼結材 ')+kg(w.feed)+' kg　◆ '+w.cores+'　'+D('Parts ','交換部品 ')+w.spares+' kg</div>'+
    catalog(w,u,category,kit,()=>masonry().catalog(w,u,stage.thumbnails(),tags[u.dir]),ui())+'<p>'+D('A workshop needs spares, a conveyor, a winder and robot works.','工場・回収車予備品、ベルト、巻線機、組立機で1組です。')+(w.free?'':D(' Other modules unlock after your first collector.','最初の回収車を生産すると他の設備が解放されます。'))+'</p>'
@@ -1323,6 +1371,11 @@ function dispatch(key){
   metalTab=+value;dialog('production')
   $('metalFlow').scrollIntoView({block:'start'})
  }
+ else if(cmd==='aim'||cmd==='lunarOnly'){
+  err=command(w,cmd,cmd==='aim'?[+value,key.split(':')[2]]:[value==='on'])
+  if(!err)save()
+  if(modal)dialog(w.radio?'':'power')
+ }
  else if(cmd==='metalView'){
   chooseObject({kind:'equipment',id:value},true)
   Object.assign(u,{az:.3,alt:.22,dist:value==='mre'?1.85:1.5,snap:true})
@@ -1340,7 +1393,7 @@ function dispatch(key){
   if(!w.cells.length){dialog('');note(txt('starter'));return}
   if(u.mode!=='build')mode('build',false)
   u.k=''
-  if(value==='tie')u.tie='local'
+  if(value==='tie'||value==='brace')u.tie=value==='brace'?'fiber':'local'
   else{u.metal=value;u.h=1;u.shape=value==='beam'?'lintel':'column'}
   dialog('')
  }
@@ -1561,6 +1614,7 @@ function dispatch(key){
  else if(cmd==='backToShape')$('desk').firstElementChild.scrollTo(0,0)
  else if(w.realism.structure&&(cmd==='shapes'||cmd==='members'))dialog(cmd)
  else if(cmd==='shape'&&permitted(w,key)){if(u.mode!=='build')mode('build');u.k='';u.metal='';u.shape=value;dialog('')}
+ else if(cmd==='fiberTie')u.tie=u.tie==='fiber'?false:'fiber'
  else if(cmd==='localTie')u.tie=u.tie==='local'?false:'local'
  else if(cmd==='tie'&&w.realism.structure)u.tie=u.tie!==true
  else if(cmd==='kit'){
@@ -1597,8 +1651,8 @@ function dispatch(key){
   err=command(w,'request',[u.sel,u.dir,u.h,u.k,u.who,u.shape,u.tie,u.k?'':u.metal])
   if(!err&&!w.radio){
    const p=w.jobs.at(-1),label=p.metal?metalName(p.metal,ja):w.realism.structure&&!p.k?masonry().name(p.shape):name(p.k)
-   note((p.who?'B':'A')+'  /  '+label+(p.metal?'　−1':p.cost?'　−'+rounded(p.cost)+' kg':D(' · roll from hold','　船内から1組'))+
-    (p.tie?'　−1 '+(p.localTie?metalName('tie',ja):itemName('tie',ja)):''))
+   note((p.who?'B':'A')+'  /  '+label+(p.metal||specs[p.k]?.lunar?'　−1':p.cost?'　−'+rounded(p.cost)+' kg':D(' · roll from hold','　船内から1組'))+
+    (p.tie?'　−1 '+(p.localTie?metalName(p.fiberTie?'brace':'tie',ja):itemName('tie',ja)):''))
    save()
   }
  }

@@ -2,7 +2,7 @@ import {metalMass} from './metallurgy.mjs'
 import {PLANT,MANIFEST,specs,frameMass} from './power.mjs'
 
 // Stock transferred from the Earth-made workshop set. Reels have their own inventory.
-export const spareMass=k=>!k||specs[k].imported?0:specs[k].mass-specs[k].print-specs[k].core*MANIFEST.core
+export const spareMass=k=>!k||specs[k].imported||specs[k].lunar?0:specs[k].mass-specs[k].print-specs[k].core*MANIFEST.core
 export const newAccounts=(cargo,landed,adjusted)=>({
  imported:landed-60*(cargo.methane||0),freight:0,adjusted,paid:{},online:0,night:null
 })
@@ -22,6 +22,7 @@ export function origin(w){
  for(const c of w.cells){
   local+=(c.cost||0)-(c.packedFeed||0)+(c.localTie?metalMass.tie:0)+(c.metal?metalMass[c.metal]:0)
   if(c.k)local+=specs[c.k].print-(c.devicePacked||0)
+  if(specs[c.k]?.lunar)local+=metalMass[c.k]-(c.k==='pv'?3.05:c.k==='reflector'?3:0)
  }
  local+=w.health?.furnace?.localPart||0
  for(const [i,r] of w.rovers.entries()){
@@ -52,7 +53,12 @@ export const contracts=[
  {id:'iron',label:['Recover 1 kg of Fe in alloy','合金中の鉄を 1 kg 回収する'],done:w=>w.metal.ironMade>=1-1e-9},
  {id:'lunarTie',label:['Finish a lunar tie rod pair','最初の月産タイロッドを仕上げる'],done:w=>w.metal.tiesMade>0},
  {id:'rolling',label:['Drive a collector on lunar wheels','月産車輪で回収車を走らせる'],done:w=>w.metal.rolled},
- {id:'transmit',label:['Supply power through lunar aluminium','月産アルミ線で送電する'],done:w=>w.metal.transmitted}
+ {id:'transmit',label:['Supply power through lunar aluminium','月産アルミ線で送電する'],done:w=>w.metal.transmitted},
+ {id:'glass',label:['Anneal a glass sheet','最初の板ガラスを徐冷する'],done:w=>w.metal.glassMade>0},
+ {id:'fiber',label:['Draw a first bundle of fibre','最初の繊維束を引く'],done:w=>w.metal.fiberMade>0},
+ {id:'firstWatt',label:['Deliver 1 W from lunar cells','月産セルで母線に 1 W を送る'],done:w=>w.lunar>=.001},
+ {id:'lunarKW',label:['Deliver 1 kW from lunar cells alone','月産の発電だけで 1 kW を送る'],done:w=>w.lunar>=1},
+ {id:'iceLight',label:['Illuminate the ice site with a lunar mirror','月産の鏡で永久影の採氷地点を照らす'],done:w=>w.iceBeam>0}
 ]
 export const contractIncome=w=>Object.values(w.accounts.paid).reduce((n,p)=>n+p.cr,0)
 

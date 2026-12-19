@@ -59,7 +59,7 @@ export const categories={
  communications:['Comms','通信'],maintenance:['Service','保守'],observation:['Survey','観測']
 }
 const groups={
- production:['coil','fab','mill'],power:['film','mirror','block','solar','battery','reactor'],logistics:['belt']
+ production:['coil','fab','mill'],power:['film','mirror','block','solar','battery','reactor','pv','reflector','insulation'],logistics:['belt']
 }
 export function catalog(w,u,section,kit,catalogShapes,{D,button,ico}){
  const link=(key,en,ja,hint,hintJa,off=false)=>button(key,D(en,ja)+'<small>'+D(hint,hintJa)+'</small>','',off)
@@ -74,9 +74,13 @@ export function catalog(w,u,section,kit,catalogShapes,{D,button,ico}){
   link('member:beam','Lunar beam','月産梁','One 1 m member · 10 kg','1 m・10 kg　残り '+w.metal.stock.beam)+
   link('member:column','Lunar post','月産柱','One 1 m member · 10 kg','1 m・10 kg　残り '+w.metal.stock.column)+
   link('member:tie','Lunar tie rods','月産タイロッド','Reinforce a joint','継手を補強　残り '+w.metal.stock.tie)+
+  link('member:brace','Braided ties','繊維補強タイ','Braid + sintered seats + metal ends','引張補強・焼結座と金具　残り '+w.metal.stock.brace)+
   link('metals:2','Make structural parts','金属部材を製造','Cast → extrude → machine','鋳造 → 押出 → 切削')+'</div>'
  if(section==='production')cards+=link('metals:0','Molten electrolysis','溶融電解炉','Rejects → oxygen, Fe–Si, Al, Ti','ふるい残渣 → 酸素・鉄・アルミ・チタン')+
   link('metals:1','Casting & extrusion','鋳造・押出','Ingot → rod, wire or sheet','鋳塊 → 棒・線・板')+
+  link('metals:5','Glass kiln','ガラス炉','Graded slag → annealed glass','スラグの組成 → 鋳込み・徐冷')+
+  link('metals:6','Fibre drawing','繊維の延伸','Pt nozzle → tow, cloth, ties','白金ノズル → 繊維束・織物・補強材')+
+  link('metals:7','Vacuum coating','真空蒸着','Silicon cells or Al mirrors','精製 Si のセル・アルミ鏡')+
   link('metals:3','Metal 3D printer','金属3Dプリンタ','Electron beam → machining','ワイヤを積層して切削仕上げ')+link('industry','Oxygen & compute','酸素・計算','Extractor, tank and rack','抽出装置・タンク・ラック')+earth()
  if(section==='power')cards+=link('fission','Fission site','原子炉・線量','Power line and shielding','送電と遮蔽')+link('power','Grid','電力計画','Generation and storage','発電と蓄電')
  if(section==='logistics')cards+=link('port','Landing services','客機用着陸場','Paving and service cable','舗装・給電ケーブル')+
@@ -114,6 +118,12 @@ export function goals(w,title,hint,{D,button,name,profile}){
   group(w.accounts.paid.lunarTie,D('Lunar tie rods','月産タイロッド'),D('Machine rod → reinforce a joint','棒を切削 → 継手を補強、梁と柱も製造可'),'metals:2','lunarTie')+
   group(w.accounts.paid.rolling,D('Drive on printed wheels','月産車輪で走行'),D('Wire → electron beam → machine, install, drive','ワイヤ → 電子ビーム造形 → 仕上げ・交換・走行'),'metals:3','rolling')+
   group(w.accounts.paid.transmit,D('Transmit through lunar Al','月産アルミ線で送電'),D('High voltage → bare pair + insulators → guest or reactor','高電圧電解 → 裸線と碍子 → 客機給電・原子炉延長線'),'metals:1','transmit')+
+  '</div><h3 id="glassRoad">'+D('From glass to lunar power','板ガラスから月産発電へ')+'</h3><div class="unlock metalRoad">'+
+  group(w.accounts.paid.glass,D('Anneal the first sheet','初めての板ガラス'),D('Glass kiln → cast basalt or clarify slag for cells','ガラス炉で鋳込み・徐冷。透明板には高電圧電解後のスラグを使用'),'metals:5','glass')+
+  group(w.accounts.paid.fiber,D('Draw fibre','最初の繊維束'),D('Pt nozzle → tow → cloth and insulation','白金合金ノズルから引き出し、織物や断熱材へ'),'metals:6','fiber')+
+  group(w.accounts.paid.firstWatt,D('First lunar watt','月産セルで 1 W'),D('Refine silicon → deposit on clear glass → mount and wire','Si 精製 → 透明板に蒸着 → 金属架台と電線を組み、結合機で設置'),'metals:7','firstWatt')+
+  group(w.accounts.paid.lunarKW,D('1 kW from lunar cells','月産の発電だけで 1 kW'),D('Check shadows, tracking and cable loss at the bus','追尾架台を増設。地形と隣の設備の影、送電損失を確認'),'power','lunarKW')+
+  group(w.accounts.paid.iceLight,D('Light the ice site','月産の鏡で採氷地点を照らす'),D('Deposit Al, mount the mirror and aim at the ice','鏡基板にアルミを蒸着。建設後に電力計画で永久影へ向ける'),'power','iceLight')+
   '</div><h3>'+D('Other services','その他の事業')+'</h3><div class="unlock">'+
   group(w.equipment.extractor&&w.equipment.tank,D('Extractor + tank','抽出装置 ＋ タンク'),D('Tailings or ice → propellant','残渣または氷 → 推進剤'),'industry')+
   group(w.equipment.rack,D('Compute rack','計算機ラック'),D('Sell compute or control 01','計算販売・01 の自動回収'),'industry')+

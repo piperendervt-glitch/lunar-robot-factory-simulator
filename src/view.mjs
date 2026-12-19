@@ -24,6 +24,7 @@ import {terrainLight,horizon,EARTH_DIR,SOLAR,SOIL,RAIL,terminal,SUPPLY,supplyHei
 import {SERVICE,tileCentre} from './services.mjs'
 import {reactorView} from './reactor-view.mjs'
 import {metalWorks,fitWheels,bedJob} from './metal-view.mjs'
+import {foldout,opticalTracker,planarReflection,iceLighting} from './optical-view.mjs'
 import {portView} from './service-view.mjs'
 import {flightView,approachCamera} from './flight-view.mjs'
 import {distantEarth,surfaceSky} from './planets.mjs'
@@ -519,7 +520,7 @@ export function view(canvas){
   o.bar=mesh(o,component('drawbar'),0,3,0)
  }
  function deployFilm(j){
-  opening.visible=j?.phase==='lock'&&unroll(j)>0&&!j.fixed&&j.q>PLANT.place
+  opening.visible=j?.phase==='lock'&&j.k==='film'&&unroll(j)>0&&!j.fixed&&j.q>PLANT.place
   if(!opening.visible)return
   if(!opening.sheet)blanket(opening)
   const d=j.dest,len=3*clamp((j.q-PLANT.place)/unroll(j))
@@ -534,7 +535,8 @@ export function view(canvas){
   p.needsUpdate=true;opening.bar.position.y=len
   opening.sheet.geometry.computeBoundingSphere()
  }
- const equipment=new Map(),fallen=new Map()
+ const equipment=new Map(),fallen=new Map(),reflectors=[]
+ const tracker=(parent,k)=>opticalTracker(parent,k,{add,make,group3,faceNormal})
  const part=q=>q.carriage!=null?'carriage'+q.carriage:q.k||(q.shape?memberKey(q):'frame'+q.h)
  const shape=(q,clip)=>q.carriage!=null?H.carriage(q.carriage):q.k?H.plant(q.k):
   q.shape?member(q,clip?{drive:0,print:true}:undefined):H.frame(q.h)
@@ -555,6 +557,7 @@ export function view(canvas){
   coat(o,d)
  }
  function discard(o){
+  o.tracker?.dispose()
   o.removeFromParent();o.geometry.dispose();o.sheet?.geometry.dispose();o.wing?.geometry.dispose()
  }
  function syncParts(cache,parent,list,attached){
@@ -567,6 +570,7 @@ export function view(canvas){
     if(o)discard(o)
     o=make(parent,()=>{});setup(o,d);cache.set(d.id,o)
     tag(o,attached?'cell':'debris',d.id)
+    if(foldout(d.k))o.tracker=tracker(o,d.k)
     if(d.k==='solar')o.wing=mesh(o,wingGeom.clone(),0,0,1.94)
     if(d.k==='film')blanket(o)
     if(d.k==='mirror'){
@@ -582,6 +586,7 @@ export function view(canvas){
     o.rotation.set(d.roll||0,d.pitch||0,0)
     // World position already includes the pivot displacement at release.
     if(d.tip)o.quaternion.premultiply(tipRotation(d.tip))
+    o.tracker?.pose(0,V(0,0,1),d)
    }
   }
   for(const id of stale){
@@ -620,25 +625,37 @@ export function view(canvas){
   color:0xffcf75,transparent:true,opacity:.52,depthWrite:false,blending:T.AdditiveBlending})))
  rays.frustumCulled=false
  const focus=add(noseDeck,halo(0xffbd48,1.6),...RECEIVER)
- function mirrors(w){
+ const relay=iceLighting(noseDeck)
+ function mirrors(w,bus,j,sun){
   let power=0,n=0
-  for(const c of w.cells)if(c.k==='mirror'){
-   const o=equipment.get(c.id),beam=w.tracking?.[c.id]&&mirrorBeam(w,c)
-   faceNormal(o.face,beam?V(...beam.normal):V(0,0,1))
-   if(!beam?.kw)continue
-   power+=beam.kw*w.tracking[c.id]
+  reflectors.length=0
+  relay.reset()
+  for(const c of w.cells)if(c.k==='mirror'||foldout(c.k)){
+   const o=equipment.get(c.id),duty=bus.tracking[c.id]
+   const beam=(duty||j?.salvage===c.id&&c.k==='reflector')&&mirrorBeam(w,c)
+   const normal=c.k==='pv'?sun:beam?V(...beam.normal):V(0,0,1)
+   if(o.tracker){
+    const f=j?.salvage===c.id&&j.phase==='lock'?1-clamp((j.q-PLANT.place)/unroll(j)):1
+    o.tracker.pose(f,normal,c)
+    if(o.tracker.mirror&&f===1)reflectors.push(o.tracker)
+   }else faceNormal(o.face,normal)
+   if(!duty||!beam?.kw)continue
+   if(c.aim==='ice')relay.collect(o,beam.target,beam.kw*duty)
+   else power+=beam.kw*duty
    let p=beamGeometry.attributes.position
    if(!p){
     // 180 is the construction limit. Each successful ray has two endpoints.
     p=new T.BufferAttribute(new Float32Array(180*9*2*3),3).setUsage(T.DynamicDrawUsage)
     beamGeometry.setAttribute('position',p)
    }
-   for(const pt of beam.points){p.setXYZ(n++,...pt);p.setXYZ(n++,...RECEIVER)}
+   for(const pt of beam.points){p.setXYZ(n++,...pt);p.setXYZ(n++,...beam.target)}
   }
-  rays.visible=focus.visible=power>0
-  if(power){
+  rays.visible=n>0;focus.visible=power>0
+  if(n){
    beamGeometry.setDrawRange(0,n)
    beamGeometry.attributes.position.needsUpdate=true
+  }
+  if(power){
    focus.material.opacity=clamp(power/2,.15,1)
    focus.scale.setScalar(.65+Math.sqrt(power)*.65)
   }
@@ -699,13 +716,13 @@ export function view(canvas){
    if(d.k==='film'){
     attachment(component('blanket'))
     attachment(component('drawbar'),0,3,0)
-   }else if(d.k==='mirror'){
+   }else if(d.k==='mirror'||foldout(d.k)){
     attachment(component('mirrorMast'))
-    attachment(component('reflector'),0,0,1.94)
+    attachment(d.k==='pv'?wingGeom:component('reflector'),0,0,1.94)
    }else if(d.k==='solar')attachment(wingGeom,0,0,1.94)
    preview.userData.kind=part(d)
   }
-  if(d.k==='mirror'||d.k==='solar')faceNormal(previewExtras.children.at(-1),normal)
+  if(d.k==='mirror'||d.k==='solar'||foldout(d.k))faceNormal(previewExtras.children.at(-1),normal)
   loc(preview,d.x,d.y+(d.k==='film'?filmOffset(d):0),d.z)
   preview.material.color.copy(ghost.material.color)
   preview.material.emissive.copy(ghost.material.color)
@@ -827,6 +844,7 @@ export function view(canvas){
  }
  const {visitor,umbilical}=portView({scene,garage,add,make,group3,label,shipLevel,metal})
  let beltBoxes=[],pulse=add(base,halo(0xffc25c,1,2))
+ const reflect=planarReflection({renderer,scene,sky,stars,earth},[rays,reading,ghost,preview,highlight,stopped,pulse,gradeOutline])
  // Dust is thrown, not blown: with no air each grain flies a parabola under 1.62 m/s² and stops where it lands.
  const DUST=1600,dustG=new T.BufferGeometry(),pt=new Float32Array(DUST*3).fill(-99),vel=new Float32Array(DUST*3)
  dustG.setAttribute('position',new T.BufferAttribute(pt,3))
@@ -1027,7 +1045,7 @@ export function view(canvas){
   stain(garage.geometry,'garage',w)
   shutter.forEach((o,index)=>stain(o.geometry,'shutter',w,{index}))
   stain(hopper.geometry,'hopper',w)
-  const frameOf=c=>({...c,k:'',shape:w.realism.structure||c.metal||c.localTie?c.shape||'frame':null})
+  const frameOf=c=>({...c,k:'',shape:w.realism.structure||c.metal||c.localTie||c.fiberTie?c.shape||'frame':null})
   const sig=w.cells.map(c=>[c.id,c.x,c.y,c.z,part(frameOf(c))].join(':')).join(',')
   if(sig!==prev){
    prev=sig;lattice.clear();boxes.clear()
@@ -1047,10 +1065,11 @@ export function view(canvas){
   syncParts(equipment,noseDeck,w.cells,true)
   syncParts(fallen,scene,w.debris,false)
   deployFilm(j)
-  const incident=mirrors(w)
-  if(u.clean)rays.visible=false
   // Arrays face the Sun while any of the disc is up, then park flat.
   const n=!w.tip?V(s.x,s.y,s.z).normalize().applyQuaternion(base.quaternion.clone().invert()):V(0,0,1)
+  const incident=mirrors(w,busState,j,n)
+  relay.render(u.graphics)
+  if(u.clean)rays.visible=false
   for(const o of equipment.values())if(o.wing)faceNormal(o.wing,n)
   shipEquipment(w,n,ramp)
   let sel=cell(w,u.sel)||w.cells[0]
@@ -1066,11 +1085,11 @@ export function view(canvas){
    const q=u.preview,d=q?.dest
    if(!d||j&&u.sel===j.id&&q.dir===j.dir&&q.k===j.k||q.k&&q.k===sel.k)ghost.visible=false
    else{
-    const volume=envelope(d),normal=q.k==='mirror'?V(...mirrorBeam(w,d).normal):n
+    const volume=envelope(d),normal=q.k==='mirror'||q.k==='reflector'?V(...mirrorBeam(w,d).normal):n
     ghost.quaternion.identity()
     loc(ghost,volume.x,volume.y,volume.z)
     ghost.scale.set(volume.width,volume.depth,volume.h)
-    if(q.k==='mirror')faceNormal(ghost,normal)
+    if(q.k==='mirror'||foldout(q.k))faceNormal(ghost,normal)
     ghost.material.color.set(q.err&&q.err!=='stock'?0xff5641:q.warnings?.length?0xffb438:0x28ffcc);outline.material.color.copy(ghost.material.color)
     preview.visible=true
     ghost.material.opacity=.035
@@ -1099,6 +1118,9 @@ export function view(canvas){
    loc(spark,-2.7+.42*Math.sin(24*clock),.4*Math.sin(7.3*clock),z+.02)
   }
   carrier.visible=!!j&&j.p>=1&&(j.salvage!=null?j.fixed:!j.fixed)
+  if(carrier.tracker&&(!carrier.visible||j.k!==carrier.tracker.kind)){
+   carrier.tracker.dispose();delete carrier.tracker
+  }
   stopped.visible=driver.visible=false
   workers.forEach((o,i)=>{
    o.visible=i<e.builder&&!w.lost.includes(i)
@@ -1138,7 +1160,7 @@ export function view(canvas){
     const liftOffset=j.k||j.carriage!=null?0:j.h
     const deploying=unroll(j)
     const progress=fitProgress(j),work=(j.fit?.units||j.undo||0)+deploying
-    const to=[d.x+offset,d.y+(deploying?filmOffset(d):0),d.z+grip-liftOffset]
+    const to=[d.x+offset,d.y+(j.k==='film'&&deploying?filmOffset(d):0),d.z+grip-liftOffset]
     if(j.fit)to[2]+=(j.dir===5?-1:1)*JOINT.stroke*(1-progress.insert)
     let payloadPoint,travel=0
     if(j.phase==='grip'){
@@ -1186,6 +1208,11 @@ export function view(canvas){
      else if(j.reclaim&&j.shape)actuate(carrier,j,{drive:0,tighten:0})
      const point=payloadPoint||p
      loc(carrier,point[0]-offset,point[1],point[2]-grip+liftOffset)
+     if(foldout(j.k)){
+      const rig=carrier.tracker??=tracker(carrier,j.k)
+      const f=j.phase==='lock'&&!j.salvage?clamp((j.q-PLANT.place)/deploying):0
+      rig.pose(f,rig.mirror?V(...mirrorBeam(w,d).normal):n,j)
+     }
     }
     if(j.fit||j.reclaim&&j.shape){
      const leave=j.fixed?smooth((j.q-PLANT.place-work)/.23):0
@@ -1583,6 +1610,7 @@ export function view(canvas){
   cam.updateProjectionMatrix()
   const sight=terrainLight(s,cam.position.x,cam.position.y,cam.position.z,w)
   sky.update(cam,direction,Q,sight)
+  reflect(reflectors,cam,direction,rotation,u.graphics)
   const noLink=w.radio&&(!w.radio.mbps||w.radio.report)
   u.offline=!!fixed&&(u.observe==='rover'?!!noLink||!busState.camera||!!w.radio&&!w.radio.local[w.camera]:u.observe==='mast'&&
    (!!noLink||w.tip||w.opticsDamage>=1||!busState.loads.some(l=>l.id==='science'&&l.fraction===1)))

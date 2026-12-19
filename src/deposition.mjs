@@ -108,7 +108,7 @@ function fastSheet(w,body,q,sun,apply){
   if(!apply)return
   if(typeof owner==='number')owner=((w.arrays??={})[owner]??={})
   owner[key]=1-(1-(owner[key]||0))*(1-exposed.damage)
-  if(type==='pv'||type==='film'||owner.k==='mirror'){
+  if(type==='pv'||type==='film'||owner.k==='mirror'||owner.k==='reflector'){
    const nodes=owner.plantDust??=Array(8).fill(0)
    for(let i=0;i<8;i++)nodes[i]+=exposed.tau
   }else if(type==='rover')collector(owner).front+=exposed.tau
@@ -117,9 +117,9 @@ function fastSheet(w,body,q,sun,apply){
   face('pv',body.point([-1.93,-4.43,-7.55][i],i?2.77:2.07,i?2.07:2.46),i?2:1.28,i?6:2.45,light,1000,i)
  for(const c of w.cells){
   const x=c.x+(c.slide?.x||0),y=c.y+(c.slide?.y||0)
-  if(c.k==='solar')face('pv',body.point(x,y,c.z+1.94),2,6,light,1000,c)
+  if(c.k==='solar'||c.k==='pv')face('pv',body.point(x,y,c.z+1.94),2,6,light,1000,c)
   if(c.k==='film')face('film',body.point(x,y+filmOffset(c)+1.5,c.z+.2),.02,2.4,rotate([0,0,1]),50,c)
-  if(c.k==='mirror')face('optics',body.point(x,y,c.z+1.94),2,4,rotate(mirrorBeam(w,c,sun).normal),200,c)
+  if(c.k==='mirror'||c.k==='reflector')face('optics',body.point(x,y,c.z+1.94),2,4,rotate(mirrorBeam(w,c,sun).normal),200,c)
  }
  // The two doors have separate projections and share the rejection loop.
  for(const sign of [-1,1])
@@ -273,7 +273,7 @@ function receivers(w,body,visit){
  for(const c of w.cells){
   deck('base','dust',c.x,c.y,c.z-c.h/2,c)
   if(!c.k)continue
-  const film=c.k==='film',solar=c.k==='solar'
+  const film=c.k==='film',solar=c.k==='solar'||c.k==='pv'||c.k==='reflector'
   deck(film||solar?'pv':'base','plantDust',c.x+(c.slide?.x||0),
    c.y+(c.slide?.y||0)+(film?filmOffset(c)+1.5:0),c.z+(film?.2:solar?1.94:.37),c)
  }
@@ -307,7 +307,7 @@ export function impactDust(w,body,hit,age,dt){
   if(typeof key==='number'){
    owner=((w.arrays??={})[key]??={});key='plantDust'
   }
-  if(type==='pv')damage(owner,1000)
+  if(type==='pv')damage(owner,owner.k==='reflector'?200:1000)
   if(key==='ship')damage(w,5000)
   const part=owner===w?cloud(w):owner
   const nodes=part[key]??=Array(8).fill(0)

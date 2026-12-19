@@ -1,6 +1,7 @@
 // Direct sunlight and sight lines in deck coordinates. No camera state or
 // render-time mesh queries enter the heat or electrical balance.
-import {SOLAR,MIRROR,BLOCK,clamp,EARTH_DIR,horizon,terrainLight} from './physics.mjs'
+import {SOLAR,MIRROR,BLOCK,clamp,EARTH_DIR,horizon,terrainLight,SUN_RADIUS} from './physics.mjs'
+import {ground,ICE_BASIN,SCALE} from './terrain.mjs'
 import {RADIUS,HINGE,OPEN,NOSE_BASE,NOSE_LENGTH,noseRadius} from './hatch.mjs'
 
 export const RECEIVER=[-2.7,0,2.45]
@@ -67,10 +68,15 @@ function hit(p,d,end,box){
 const center=c=>[c.x+(c.slide?.x||0),c.y+(c.slide?.y||0),c.z+1.94]
 // For specular reflection the normal bisects the directions to the Sun
 // and the receiver. An exactly opposed pair has zero projected area.
-function aim(origin,sun){
- const d=delta(RECEIVER,origin),r=Math.hypot(...d)
+function aim(origin,sun,target){
+ const d=delta(target,origin),r=Math.hypot(...d)
  const n=d.map((a,i)=>a/r+sun[i]),l=Math.hypot(...n)
  return l>1e-12?n.map(a=>a/l):axes(sun)[0]
+}
+function destination(w,c){
+ if(c.k!=='reflector'||c.aim!=='ice')return RECEIVER
+ const {x,y}=ICE_BASIN
+ return deckSun(w,{x,y,z:ground(x,y,w)+(w.sink||0)})
 }
 function axes(n){
  const l=Math.hypot(n[0],n[1])
@@ -100,10 +106,11 @@ function sight(w,source,sun,target,slot){
   if(k==='film'){
    const a=Y+filmOffset(c)
    boxes.push([X-.4,a,z+.19,X+.4,a+3,z+.21])
-  }else if(k==='mirror'||k==='solar'){
-   const o=center(c),n=!sun?up:k==='mirror'?aim(o,sun):sun
+  }else if(k==='mirror'||k==='reflector'||k==='solar'||k==='pv'){
+   const o=center(c),mirror=k==='mirror'||k==='reflector'
+   const n=!sun?up:mirror?aim(o,sun,destination(w,c)):sun
    const [u,v]=axes(n)
-   plates.push({o,n,u,v,half:k==='mirror'?1:1.5})
+   plates.push({o,n,u,v,half:mirror?1:1.5})
    boxes.push([X-.08,Y-.08,z,X+.08,Y+.08,o[2]])
   }else boxes.push([X-.46,Y-.46,z,X+.46,Y+.46,z+(k==='block'?.3:.74)])
  }
@@ -153,7 +160,10 @@ function trackerMask(w,c,sun,slot,hub){
   const e=w.equipment||{}
   key=x+','+y+','+z+','+w.roll+','+w.pitch+','+e.solar+','+e.reactor+','+w.realism?.remote+
    ','+e.furnace+','+e.sieve+','+e.rails
-  for(const b of w.cells)key+='|'+b.id+','+b.k+','+b.x+','+b.y+','+b.z+','+b.h+','+b.slide?.x+','+b.slide?.y
+  for(const b of w.cells){
+   key+='|'+b.id+','+b.k+','+b.x+','+b.y+','+b.z+','+b.h+','+b.slide?.x+','+b.slide?.y
+   if(b.k==='reflector'&&b.aim==='ice')key+=',ice,'+w.sink+','+w.terrain?.rev
+  }
   const saved=cache.get(c??slot)
   if(saved?.key===key)return saved.mask
   const len=Math.hypot(x,y,z)
@@ -176,20 +186,63 @@ export function trackingLight(w,c,sun=w.sun,slot){
  if(!disc)return 0
  return disc*trackerMask(w,c,sun,slot,hub)
 }
+export const ICE_AREA=4
+export const opticalClear=dust=>dust?.length?dust.reduce((s,t)=>s+Math.exp(-t),0)/dust.length:1
+// A 2/3 m square facet images the extended solar disc, enlarged by
+// mounting and slope errors. Approximate the sum by a uniform disc.
+export function interception(distance,projectedArea){
+ const radius=Math.sqrt(MIRROR.area/(9*Math.PI))+distance*Math.tan(SUN_RADIUS+.008)
+ return clamp(projectedArea/(Math.PI*radius**2))
+}
+// Required height at the facet to see the finite-distance target. Cache
+// only the terrain profile, using the same 10 cm spacing as excavation.
+const profiles=new WeakMap()
+function aboveGround(w,p,dest){
+ const [x,y,z]=surfacePoint(w,p),u=Math.round(x*SCALE)/SCALE,v=Math.round(y*SCALE)/SCALE
+ const [a,b,h]=dest,key=[u,v,a,b,h].join(',')
+ const terrain=w.terrain||w
+ let cache=profiles.get(terrain)
+ if(!cache||cache.rev!==terrain.rev){
+  cache={rev:terrain.rev,lines:new Map()}
+  profiles.set(terrain,cache)
+ }
+ let min=cache.lines.get(key)
+ if(min==null){
+  min=-Infinity
+  const n=Math.ceil(SCALE*Math.hypot(u-a,v-b))
+  for(let i=1;i<=n;i++){
+   const f=i/n
+   min=Math.max(min,h+(ground(a+f*(u-a),b+f*(v-b),w)-h)/f)
+  }
+  if(cache.lines.size>=512)cache.lines.delete(cache.lines.keys().next().value)
+  cache.lines.set(key,min)
+ }
+ return z>min
+}
 export function mirrorBeam(w,c,sun=w.sun){
  const points=[]
- const o=center(c),disc=aperture(w,sun,o)
- if(!disc||w.tip)return {normal:up,cosine:0,visible:0,kw:0,points}
- const light=deckSun(w,sun),normal=aim(o,light)
+ const o=center(c),disc=aperture(w,sun,o),target=destination(w,c),distance=Math.hypot(...delta(target,o))
+ if(!disc||w.tip)return {normal:up,cosine:0,visible:0,kw:0,points,target,distance,incident:0,absorbed:0,reflected:0,spill:0}
+ const light=deckSun(w,sun),normal=aim(o,light,target)
  const cosine=clamp(dot(light,normal)),[u,v]=axes(normal),clear=sight(w,c,light)
- // Nine equal-area facets. A facet must see both ends of its optical path.
+ const local=c.k==='reflector',ice=target!==RECEIVER
+ const dest=ice?[ICE_BASIN.x,ICE_BASIN.y,ground(ICE_BASIN.x,ICE_BASIN.y,w)]:surfacePoint(w,target)
+ const reflectance=local?.82*opticalClear(c.plantDust)*(1-(c.damage||0)):MIRROR.reflectance
+ const projected=ice?ICE_AREA*clamp((surfacePoint(w,o)[2]-dest[2])/distance):.64
+ const capture=local?interception(distance,projected):1
+ // Count incident light before tracing the outgoing path. A blocked
+ // reflection still heats the optic and goes into the spill budget.
+ let lit=0
  for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
   const p=o.map((x,k)=>x+(i*u[k]+j*v[k])*2/3)
-  if(clear(p,light)&&clear(p,delta(RECEIVER,p),1))points.push(p)
+  if(!clear(p,light))continue
+  lit++
+  if(clear(p,delta(target,p),1)&&(!local||aboveGround(w,p,dest)))points.push(p)
  }
- const visible=points.length/9
- const kw=SOLAR*disc*MIRROR.area*cosine*MIRROR.reflectance*visible/1000
- return {normal,cosine,visible,kw,points}
+ const visible=points.length/9,power=SOLAR*disc*MIRROR.area*cosine
+ const incident=power*(lit/9)/1000,reflected=incident*reflectance
+ const kw=Math.min(reflected,power*reflectance*visible*capture/1000)
+ return {normal,cosine,visible,kw,points,target,distance,incident,absorbed:incident-reflected,reflected,spill:reflected-kw}
 }
 
 // Fixed faces. Return cosine times illuminated fraction including the disc.

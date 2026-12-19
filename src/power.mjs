@@ -1,13 +1,14 @@
-import {metalLoad,metalRates} from './metallurgy.mjs'
+import {metalLoad,metalRates,metalMass} from './metallurgy.mjs'
 import * as P from './physics.mjs'
 import {efficiency,available as operational} from './reliability.mjs'
 import {docked,roverDemand,roverSupply} from './realism.mjs'
 import {auxiliaries} from './traverse.mjs'
 import {LAMP_WATTS,cameraRate,lightingBudget} from './lighting.mjs'
-import {sunFactor,thermalSight,mirrorBeam,trackingLight} from './solar.mjs'
+import {sunFactor,thermalSight,mirrorBeam,trackingLight,opticalClear,ICE_AREA} from './solar.mjs'
+import {ICE_BASIN} from './terrain.mjs'
 import {industryLoads,industryRates} from './industry.mjs'
 import {serviceLoads} from './services.mjs'
-import {reactorOutput,survival} from './reactor.mjs'
+import {reactorOutput,survival,CABLE,wire} from './reactor.mjs'
 
 // print: sintered mass in kg. kw: electric draw (+) or firm output (-). core: imported precision cores.
 // Earth kits include reel or servo hardware and are packed to whole kg.
@@ -17,6 +18,9 @@ const mirrorKitKg=Math.ceil(P.MIRROR.area*P.MIRROR.areal+8)
 export const specs={
  film:{print:0,kw:0,core:0,mass:rolledKg,imported:true,area:P.FILM.area},
  mirror:{print:12,kw:P.MIRROR.drive,core:0,mass:12+mirrorKitKg,imported:true,area:P.MIRROR.area},
+ pv:{print:0,kw:0,core:0,mass:metalMass.pv,lunar:true,area:6},
+ reflector:{print:0,kw:P.MIRROR.drive,core:0,mass:metalMass.reflector,lunar:true,area:P.MIRROR.area},
+ insulation:{print:0,kw:0,core:0,mass:metalMass.insulation,lunar:true},
  block:{print:P.BLOCK.mass,kw:0,core:0,mass:P.BLOCK.mass},
  belt:{print:30,kw:.5,core:0,mass:46},coil:{print:45,kw:1,core:0,mass:86},fab:{print:60,kw:2,core:0,mass:110},
  solar:{print:40,kw:0,core:0,mass:55,area:6},battery:{print:30,kw:0,core:1,mass:160,kwh:32},
@@ -45,7 +49,7 @@ export const MANIFEST={reactor:specs.reactor.mass,battery:PLANT.store/.2,rover:R
  mirror:mirrorKitKg,hull:550,propulsion:360,doors:210,furnace:350,
  hopper:160,rails:145,services:160,parts:230}
 export const early=k=>kits.includes(k)||k==='block'||!!specs[k]?.imported
-export const unroll=j=>j.k==='film'&&!j.salvage?PLANT.unroll:0
+export const unroll=j=>j.k==='pv'||j.k==='reflector'||j.k==='film'&&!j.salvage?PLANT.unroll:0
 export const rule=(w,id)=>w.policy?.[id]||{rank:1,when:'all'}
 export function configure(w,id,rank,when){
  if(![0,1,2].includes(rank)||!['day','night','all','off'].includes(when))return
@@ -56,6 +60,25 @@ export function configure(w,id,rank,when){
 export const scheduled=(w,id,sun=w.sun)=>{
  const {when}=rule(w,id)
  return when==='all'||when===(sun.vis?'day':'night')
+}
+// The azimuth drive and controller run from the module side of the
+// disconnect. The local 100 m pair includes all wire left on the spool.
+export const pvEfficiency=(dose=0,cycles=0)=>.045*Math.exp(-dose/25-cycles/500)
+function folding(w,c){
+ const j=w.jobs?.[0]
+ return j?.reclaim&&j.salvage===c.id&&j.phase==='lock'&&j.q>=PLANT.place
+}
+export function lunarPanel(w,c,sun=w.sun){
+ const id='cell'+c.id,light=trackingLight(w,c,sun)
+ const incident=P.SOLAR*specs.pv.area*light/1000
+ const eta=pvEfficiency(c.pvDose,c.pvCycles)*opticalClear(c.plantDust)*(1-(c.damage||0))
+ const gross=scheduled(w,id,sun)&&!folding(w,c)?incident*eta*efficiency(w,id):0
+ const drive=Math.min(gross,.008)
+ const line=wire(100,200,CABLE.diameter/Math.SQRT2,gross-drive)
+ const net=line.net*(1-(w.damage||0))
+ const reflected=incident*.12
+ return {light,incident,reflected,gross,drive,loss:line.loss,busLoss:line.net-net,net,efficiency:eta,
+  heat:incident-reflected-gross}
 }
 // Consume stored kWh before shedding. Within the marginal priority tier
 // share the remaining bus power proportionally, as on the original bus.
@@ -86,7 +109,7 @@ export function allocate(loads,available){
 
 // Transfer is debited once at the source. Each receiving heater can
 // displace only its own loss, even with several hot neighbours.
-function thermal(w,sun,temp,half){
+function thermal(w,sun,temp,half,blankets){
  const loss=P.heater(temp),blocks=[],warm=new Map()
  for(const c of w.cells)if(c.k==='block'){
   const initial=c.kelvin??293,links=[]
@@ -110,34 +133,83 @@ function thermal(w,sun,temp,half){
  let saved=0
  // Linearised outer shield. The same insulation leak law sets the
  // passive heat loss. Only the fraction coupled inward offsets the heater.
- for(const q of warm.values())saved+=loss?Math.min(loss,q*.5):0
- return {blocks,saved,heat:(w.cells.length*loss-saved)/1000}
+ for(const [c,q] of warm)saved+=loss?Math.min(c.k==='insulation'?.6*loss:loss,q*.5):0
+ const insulated=blankets*.4*loss
+ return {blocks,saved,insulated,heat:(w.cells.length*loss-insulated-saved)/1000}
+}
+
+// Test the current reserves against the longest continuous night at the
+// base over the coming year. This is a no-generation planning case, not
+// an instruction to change shifts or a prediction of future dispatch.
+const nights=new WeakMap()
+function longestNight(w){
+ const terrain=w.terrain||w,day=Math.floor(w.t/86400)
+ const known=nights.get(terrain)
+ if(known?.day===day&&known.rev===terrain.rev)return known
+ let darkHours=0,start=0,run=0
+ for(let h=0;h<P.MOON.year/3600;h++){
+  const t=86400*day+3600*h
+  if(P.sky(t+1800,undefined,w).vis)run=0
+  else if(++run>darkHours){darkHours=run;start=t-3600*(run-1)}
+ }
+ const night={day,rev:terrain.rev,darkHours,start}
+ nights.set(terrain,night)
+ return night
+}
+export function winterOutlook(world){
+ const {darkHours,start}=longestNight(world)
+ const sun={x:0,y:0,z:-1,vis:0},temp=P.equilibrium(P.SOIL.deep)
+ const w={...world,cells:world.cells.map(c=>({...c})),temp,sun}
+ const blankets=w.cells.filter(c=>c.k==='insulation').length
+ const blocks=w.cells.filter(c=>c.k==='block')
+ const base=scheduled(w,'base')?PLANT.base-(w.lights?.base===false?LAMP_WATTS.base/1000:0):0
+ let need=base*darkHours,heatSaved=0
+ if(scheduled(w,'heater')&&darkHours){
+  const dh=blocks.length?.5:darkHours
+  for(let h=0;h<darkHours;h+=dh){
+   const r=thermal(w,sun,temp,dh*1800,blankets)
+   need+=r.heat*dh
+   heatSaved+=r.saved*dh/1000
+   for(const [i,b] of blocks.entries())b.kelvin=r.blocks[i].initial+dh*3600*r.blocks[i].slope
+  }
+ }
+ const cap=w.equipment.battery*PLANT.store+w.cells.filter(c=>c.k==='battery').length*
+  specs.battery.kwh*survival(w.coreDose)*efficiency(w,'core')
+ const store=Math.min(w.store,cap)
+ return {start,darkHours,need,store,heatSaved,shortfall:Math.max(0,need-store),cap}
 }
 
 // Instantaneous kW. The three synchronised stages of each production
 // line have independent feeds but advance together at the slowest rate.
 export function rates(w,sun=w.sun,temp=w.temp,half=0){
- const n={},units=[],loads=[],mirrors=[],tracking={}
- let film=0,solarHeat=0,panels=0
+ const n={},units=[],loads=[],mirrors=[],tracking={},pv={}
+ let film=0,solarHeat=0,panels=0,lunar=0
  const clear=c=>(1-(c?.damage||0))*Math.exp(-(c?.plantDust?.[0]||0))
  for(const [i,c] of w.cells.entries())if(c.k){
   n[c.k]=(n[c.k]||0)+1
-  if(c.k==='film'&&operational(w,'cell'+c.id))film+=P.filmPower({vis:1},sunFactor(w,c,sun),c.plantDust)*(1-(c.damage||0))
-  if(c.k==='solar')panels+=clear(c)*trackingLight(w,c,sun)*efficiency(w,'cell'+c.id)
-  if(specs[c.k].kw>0)units.push({c,id:'cell'+(c.id??i)})
+  if(c.k==='film'&&!w.lunarOnly&&operational(w,'cell'+c.id))film+=P.filmPower({vis:1},sunFactor(w,c,sun),c.plantDust)*(1-(c.damage||0))
+  if(c.k==='solar'&&!w.lunarOnly)panels+=clear(c)*trackingLight(w,c,sun)*efficiency(w,'cell'+c.id)
+  if(c.k==='pv'){
+   pv[c.id]=lunarPanel(w,c,sun)
+   lunar+=pv[c.id].net
+  }
+  if(specs[c.k].kw>0||c.k==='pv')units.push({c,id:'cell'+(c.id??i)})
  }
  const capacity=rejection(w,sun,temp)
  // The onboard set occupies the service array bay in Intro. A packaged
  // remote reactor is cargo until the collector commissions it.
  const e=w.equipment,remote=w.realism?.remote
  const fission=remote&&e.reactor?reactorOutput(w.fission,sun,temp,w):null
- const service=e.reactor&&!remote?PLANT.firm:PLANT.base*trackingLight(w,null,sun,0)*clear(w.arrays?.[0])*efficiency(w,'solar0')
- for(let i=1;i<=e.solar;i++)panels+=clear(w.arrays?.[i])*trackingLight(w,null,sun,i)*efficiency(w,'solar'+i)
- const gen=(1-(w.damage||0))*(service+(fission?.net||0)+
-  (remote?0:(n.reactor||0)*-specs.reactor.kw)+panels*specs.solar.area*P.panel({vis:1})+film)
+ // Opening the imported generator breakers does not shut down the
+ // fission source. Its dose persists, with no current through the reel.
+ if(w.lunarOnly&&fission)Object.assign(fission,{amps:0,loss:0,net:0})
+ const service=w.lunarOnly?0:e.reactor&&!remote?PLANT.firm:PLANT.base*trackingLight(w,null,sun,0)*clear(w.arrays?.[0])*efficiency(w,'solar0')
+ if(!w.lunarOnly)for(let i=1;i<=e.solar;i++)panels+=clear(w.arrays?.[i])*trackingLight(w,null,sun,i)*efficiency(w,'solar'+i)
+ const gen=w.lunarOnly?lunar:(1-(w.damage||0))*(service+(fission?.net||0)+
+  (remote?0:(n.reactor||0)*-specs.reactor.kw)+panels*specs.solar.area*P.panel({vis:1})+film)+lunar
  const cores=survival(w.coreDose)*efficiency(w,'core'),compute=survival(w.rackDose)*efficiency(w,'rack')
  const cap=e.battery*PLANT.store+(n.battery||0)*specs.battery.kwh*cores
- const {blocks,saved,heat}=thermal(w,sun,temp,half)
+ const {blocks,saved,heat,insulated}=thermal(w,sun,temp,half,n.insulation||0)
  const load=(id,kind,kw)=>{
   const enabled=scheduled(w,id,sun)
   const l={id,kind,kw:enabled?kw:0,rank:rule(w,id).rank,enabled}
@@ -178,12 +250,14 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
  for(const {c,id} of units){
   const k=c.k
   if(kits.includes(k))continue
-  const reflected=k==='mirror'?mirrorBeam(w,c,sun).kw*(1-(c.damage||0)):0
-  const active=k==='mill'?w.raw>0:k==='mirror'?reflected>0:base.enabled
+  const local=k==='reflector',beam=local||k==='mirror'?mirrorBeam(w,c,sun):null
+  const reflected=beam?beam.kw*(local?efficiency(w,id):1-(c.damage||0)):0
+  const active=k==='mill'?w.raw>0:local?beam.incident>0&&operational(w,id)&&!folding(w,c):beam?reflected>0:base.enabled
   const l=load(id,k,active?specs[k].kw:0)
-  if(k==='mirror'&&l.kw){
-   mirrors.push({id:c.id,l,kw:reflected})
-   solarHeat+=reflected*P.MIRROR.useful
+  if(beam&&l.kw){
+   const ice=local&&c.aim==='ice'
+   mirrors.push({id:c.id,l,ice,kw:ice?0:reflected,beam,local})
+   if(!ice)solarHeat+=reflected*P.MIRROR.useful
   }
  }
  demand+=(industry.extractor?.kw||0)+(industry.rack?.kw||0)
@@ -211,12 +285,16 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
  }
  const draw=loads.reduce((s,l)=>s+l.kw,0)
  const grid=draw?Math.min(1,available/draw):1
- let received=0
- for(const {id,l,kw} of mirrors){
-  tracking[id]=l.fraction
-  received+=kw*l.fraction
+ let received=0,iceBeam=0
+ const optics={}
+ for(const {id,l,kw,ice,beam,local} of mirrors){
+  const duty=tracking[id]=l.fraction*(local?efficiency(w,l.id):1)
+  if(ice)iceBeam+=beam.kw*duty
+  else received+=kw*l.fraction
+  if(local)optics[id]={incident:beam.incident*duty,reflected:beam.reflected*duty,
+   absorbed:beam.absorbed*duty,spill:beam.spill*duty,kw:beam.kw*duty}
  }
- const direct=burning&&furnace.enabled?Math.min(PLANT.print-furnace.kw,received*P.MIRROR.useful):0
+ const direct=burning&&furnace.enabled&&operational(w,'furnace')?Math.min(PLANT.print-furnace.kw,received*P.MIRROR.useful):0
  const output=l=>l.kw*l.fraction
  const used={}
  for(const l of loads)used[l.kind]=(used[l.kind]||0)+output(l)
@@ -238,12 +316,15 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
   const a=standby?auxiliaries(w,{lights:r.lights}):accessories[i]
   const supply=w.tip?0:roverSupply(w,r,l,a.aux,i===w.camera,standby)
   const head=a.head*supply,work=a.work*supply
-  return {head,work,supply,standby,aux:a.aux,speed:cameraRate(a.vis,a.tool?a.work:a.head)}
+  const ice=iceBeam&&Math.max(Math.abs(r.x-ICE_BASIN.x),Math.abs(r.y-ICE_BASIN.y))<=Math.sqrt(ICE_AREA)/2?
+   iceBeam*1000/(ICE_AREA*P.SOLAR):0
+  return {head,work,supply,standby,aux:a.aux,speed:cameraRate(a.vis+ice,a.tool?a.work:a.head)}
  }))
  return {rejection:capacity,gen,cap,ready,fission,sieve:(used.sieve||0)*efficiency(w,'sieve')+(used.mill||0),
   ...outputRates,metal:metalRates(w,metal,base),rackDraw:used.rack||0,lineKw:lineKw*cores,cool,draw,grid,loads,
   lights,camera:lights.rovers[w.camera]?.supply||0,
   builder:moving?car[builder.who].fraction*cores*efficiency(w,'builder'+builder.who):1,
   rovers:lights.rovers.map((a,i)=>a.supply*a.speed*(!i&&w.aiAuto?compute:1)*efficiency(w,'rover'+i)),
+  pv,lunar,optics,iceBeam,iceHeat:iceBeam*(1-P.SOIL.albedo),insulated,
   film,blocks,saved,tracking,received,direct,print:(direct+output(furnace))*efficiency(w,'furnace')}
 }

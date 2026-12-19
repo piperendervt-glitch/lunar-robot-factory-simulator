@@ -10,6 +10,7 @@ import {SENSOR} from './exposure.mjs'
 import {SUN_RADIUS,clamp} from './physics.mjs'
 import {recipes} from './metallurgy.mjs'
 import {metalSockets,tag} from './selection.mjs'
+import {glassWorks,vapourLine} from './glass-view.mjs'
 
 const tau=2*Math.PI,both=[-1,1],axis=new T.Vector3(0,0,1)
 const alloy='989491',steel='c3c5c1',alu='bdc4c8',foil='e8aa42',white='f2f0e6'
@@ -20,7 +21,7 @@ const swing=t=>clamp(t)**2*(3-2*clamp(t))
 // up. It is never a second piece growing in the ceramic sintering bed.
 export function bedJob([first,next]){
  const work=first?.p<1?first:next
- return work?.metal?undefined:work
+ return work?.metal||['pv','reflector','insulation'].includes(work?.k)?undefined:work
 }
 
 // Three narrow pass bands. Divide the monochromatic Planck radiance
@@ -509,7 +510,7 @@ function additions(api){
  return (w,active)=>{
   // A metal-only first flight can have the same rail pickup point
   // without the ceramic printer. Its receiving tray rests on the deck.
-  const tray=active&&w.equipment.lathe&&!w.equipment.furnace
+  const tray=active&&(w.equipment.lathe||w.equipment.glassworks||w.equipment.coater)&&!w.equipment.furnace
   if(tray&&!table)table=tag(make(base,()=>{
    B(-2.7,0,.992,1.17,1.181,.213,dark,.04)
    for(const s of both){
@@ -554,7 +555,9 @@ export function metalWorks(api){
  function bay(id,width){
   const root=tag(group3(base),'equipment',id)
   make(root,()=>chassis(width,id))
-  const run=id==='mre'?furnace(root,api):id==='ebm'?printer(root,api):mill(root,api,id==='lathe')
+  const run=id==='mre'?furnace(root,api):id==='ebm'?printer(root,api):
+   id==='glassworks'?glassWorks(root,api,glow,shield):id==='coater'?vapourLine(root,api,glow,shield):
+   mill(root,api,id==='lathe')
   return {root,run,panel:id==='mre'?radiatorBank(api,-4.638,2,'mre'):null}
  }
  return (w,active,power,fleet)=>{

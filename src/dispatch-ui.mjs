@@ -123,6 +123,8 @@ export function inspector(w,obj,ui){
    line(D('Feed / imported','焼結材 / うち輸入'),(at.cost||0)+' / '+(at.packedFeed||0)+' kg')+reading(at)
   actions=view+button('anchor:'+id,D('Build / detach','建設・取り外し'),'hot')+
    (w.realism.structure?button('members',D('Stresses','応力一覧')):'')+(at.k?power:'')
+  if(at.k==='reflector')actions+=button('aim:'+id+':'+(at.aim==='ice'?'furnace':'ice'),
+   at.aim==='ice'?D('Aim at furnace','焼結炉へ向ける'):D('Aim at ice','採氷地点へ向ける'))
  }else if((kind==='site'&&at)||kind==='ground'){
   title=kind==='ground'?D('Destination','移動先'):D('Dig site #','採掘点 #')+id
   if(kind==='site')info=line(D('Remaining','残量'),Math.floor(at.m)+' kg')+(at.ice?line(D('Ice','氷'),(at.ice*100).toFixed(1)+'%'):'')
@@ -151,7 +153,7 @@ export function inspector(w,obj,ui){
   if(id==='radio'||kind==='base')info+=line(D('Pending commands','送信待ち'),w.radio?.queue.length||0)
   actions=earth+button('production',D('Production','生産'))+power+button('ops',D('Operations','運営'))
   if(['rack','tank','extractor'].includes(id))actions+=button('industry',D('Oxygen / compute','酸素・計算'))
-  if(Object.hasOwn(metalSockets,id))actions+=button('metals:'+(id==='ebm'?3:id==='mre'?0:1),D('Metals','金属加工'))
+  if(Object.hasOwn(metalSockets,id))actions+=button('metals:'+({ebm:3,mre:0,glassworks:5,coater:7}[id]??1),D('Processing','材料加工'))
   if(id==='science')actions+=button('sky',D('Observe','観測'))
   if(id==='rails')actions+=button('m:build',D('Build','建設'),'',!w.cells.length)
   if(id==='reactor')actions+=button('fission',D('Reactor','原子炉'))

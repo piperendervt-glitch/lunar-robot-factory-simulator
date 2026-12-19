@@ -13,7 +13,7 @@ const clay='b4a79a',pale='d0c1aa',fired='958676',base='766960',key='f3913c'
 const steel='a3acb8',brass='edb84d',tool='de511b',black='242d38'
 const ceramic=[clay,base,pale,fired],ferrous=['989491','586574','c3c5c1','bdc4c8']
 const atFace=(dir,draw)=>group([0,0,0],turn[dir],draw)
-export const memberKey=d=>[d.metal||'stone',d.shape,d.h,d.axis,d.faces,d.overlaps,+!!d.tie,+!!d.cracked,+!!d.localTie].join(':')
+export const memberKey=d=>[d.metal||'stone',d.shape,d.h,d.axis,d.faces,d.overlaps,+!!d.tie,+!!d.cracked,d.fiberTie?'fiber':+!!d.localTie].join(':')
 
 // Twin crossing treads have no screws, powered contacts or motors moulded
 // into the ceramic. Leave a clear middle for the lifting spreader.
@@ -220,13 +220,19 @@ function keys(d,drive){
 
 // Cut lunar threads take the same socket as an imported anchor.
 export function stays(d,tighten){
- const brass=d.localTie?'c3c5c1':'edb84d'
+ const brass=d.localTie||d.fiberTie?'c3c5c1':'edb84d'
+ const cord=h=>{
+  if(!d.fiberTie)return C(0,0,h/2,.005,h,steel,10)
+  C(0,0,h/2,.008,h,'c8a678',12)
+  for(let i=0;i<6;i++)group([0,0,0],i*pi/3,()=>C(.007,0,h/2,.002,h,'f3dcad',6))
+  for(const z of [.09,h-.09])C(0,0,z,.011,.018,'377c94',10)
+ }
  const dir=d.faces?.[0]??1
  for(const s of both)atFace(dir,()=>{
   const engaged=clamp(2*tighten-Number(s>0)),delta=.004*(1-engaged)
   const vertical=dir>=4
   const anchor=()=>{
-   C(0,0,.5,.005,1,steel,10)
+   cord(1)
    for(const e of [0,1]){
     B(0,.014,e,.066,.057,.017,steel,.004)
     C(0,0,e?.954:.046,.011,.092,brass,10)
@@ -237,7 +243,7 @@ export function stays(d,tighten){
   }
   if(vertical)group([0,.481*s,-d.h+.015],s<0?0:pi,()=>{
    // Telescoping sleeves on vertical stacks follow the chosen height.
-   C(0,0,d.h/2,.005,d.h,steel,10)
+   cord(d.h)
    C(0,0,d.h/2,.013,.120,brass,8)
    for(const z of [0,d.h-.066])B(0,.012,z,.070,.058,.029,steel,.006)
    C(0,0,d.h-.038+delta,.02,.019,brass,6)

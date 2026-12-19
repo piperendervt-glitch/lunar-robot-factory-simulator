@@ -11,6 +11,9 @@ export const LUNAR_IRON={
  density:7800,compression:120e6,tension:120e6,bending:120e6,shear:70e6,
  modulus:160e9,alpha:12e-6,toughness:15e6
 }
+// The braid carries opening tension only. The ceramic keys still take shear.
+export const FIBER_TENSION=180e6
+export const tieStrength=c=>c.fiberTie?FIBER_TENSION:c.localTie?LUNAR_IRON.tension:TIE.yield
 // Median-normalised Weibull. A separate stream from dimensional scatter,
 // sampled by batch, never by clock tick or by opening the forecast.
 export const weibullFactor=u=>(-Math.log1p(-u)/Math.LN2)**(1/REGOLITH.weibull)
@@ -209,7 +212,7 @@ export function memberLoads(w,body,items,springs,joined){
    const fitted=c.links?.includes(b.id)?c:b.links?.includes(c.id)?b:c
    const lever=upright?.89:.8*supportHeight(c,b)
    const j=jointStress(normal,moment,shear,lever,fitted.loose,fitted.tie&&fitted.anchor===(fitted===c?b:c).id,
-    Math.min(factor,b.factor??1),upright?0:eccentricity(fitted),fitted.localTie?LUNAR_IRON.tension:TIE.yield)
+    Math.min(factor,b.factor??1),upright?0:eccentricity(fitted),tieStrength(fitted))
    bearing=j.bearing;slip=j.slip;pull=j.pull
    if(j.ratio>s.ratio){s.ratio=j.ratio;s.mode=j.ratio===slip?'slip':'joint'}
   }

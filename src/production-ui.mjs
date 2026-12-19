@@ -200,12 +200,15 @@ function report(w,{D,ja,name,stone},selected){
    num(bus.income*3600,7)+' Cr/h',utilization(bus.compute,RACK_KW),reason,!!bus.compute,pending('rack'))
  }
  const m=w.metal
- for(const id of ['mre','extruder','ebm','lathe'])if(e[id]){
+ for(const id of ['mre','extruder','ebm','lathe','glassworks','coater'])if(e[id]){
   const j=m.job,stage=j?.stage
-  const active=stage&&id===({extrude:'extruder',print:'ebm',cut:'lathe'}[stage]||'mre')
-  const draw=active?bus.metal?.use||0:0,heater=id==='mre'?bus.metal?.body||0:0
+  const station=['weave','vitrify','form','draw','anneal','cool'].includes(stage)||j?.id==='nozzle'?'glassworks':
+   ['refine','coat','mount'].includes(stage)||j?.id==='dose'||j?.id==='crucible'?'coater':
+   ({extrude:'extruder',print:'ebm',cut:'lathe'}[stage]||'mre')
+  const active=stage&&id===station
+  const draw=active?bus.metal?.use||0:0,heater=id==='mre'?bus.metal?.body||0:id==='glassworks'?bus.metal?.reheat||0:0
   const work=draw+heater,rate=stage==='print'&&id==='ebm'?flow(draw*2/3):kw(work)
-  deck(id,kw(work),active?metalName(j.id,ja)+' · '+pct(j.p):'—',rate,utilization(work,id==='mre'?8:id==='lathe'?1.5:3),
+  deck(id,kw(work),active?metalName(j.id,ja)+' · '+pct(j.p):'—',rate,utilization(work,id==='mre'||id==='glassworks'?8:id==='lathe'?1.5:3),
    limit('metal')||(active?m.paused?D('Paused','中断中'):!work?power:metalStage(j,D):heater?D('Keep hot','保温中'):idle),
    !!work,pending('metal')||queued('metal'))
  }
@@ -213,8 +216,8 @@ function report(w,{D,ja,name,stone},selected){
  if(e.tank)deck('tank','O₂ / H₂',kg(w.oxygen)+' / '+kg(w.hydrogen)+D(' · capacity ',' ・ 容量 ')+oxygenCapacity(w)+' / '+TANK_H2+' kg',
   '—',null,D('Stored','貯蔵中'),true)
  if(e.reactor){
-  const p=w.realism.remote?bus.fission?.net||0:PLANT.firm
-  const issue=!w.realism.remote?'':!w.fission?D('In cargo','未搬出'):!w.fission.ready?D('Not connected','未接続'):
+  const p=w.lunarOnly?0:w.realism.remote?bus.fission?.net||0:PLANT.firm
+  const issue=w.lunarOnly?D('Disconnected','母線から切離中'):!w.realism.remote?'':!w.fission?D('In cargo','未搬出'):!w.fission.ready?D('Not connected','未接続'):
    !w.fission.running?D('Awaiting start','起動待ち'):''
   deck('reactor',D('Fission','核分裂'),D('Grid','系統'),kw(p),utilization(p,PLANT.firm),issue,!!p,queued('reactor'))
  }
@@ -243,7 +246,8 @@ function report(w,{D,ja,name,stone},selected){
   for(const c of cells('battery'))row('cell',c.id,name(c.k)+' #'+c.id,...bank)
  }
  function generator(kind,id,title,watts,maximum,issue){
-  const net=watts*(1-(w.damage||0))
+  const net=w.lunarOnly?0:watts*(1-(w.damage||0))
+  if(w.lunarOnly)issue=D('Disconnected','母線から切離中')
   row(kind,id,title,D('Sunlight','日射'),D('Grid','系統'),kw(net),utilization(net,maximum),
    issue||(!net?D('No direct sun','直射なし'):''),!!net)
  }
@@ -266,7 +270,16 @@ function report(w,{D,ja,name,stone},selected){
   if(c.k==='solar')generator('cell',c.id,title,output(c),rated,failure(id))
   else if(c.k==='film')generator('cell',c.id,title,available(w,id)?
    filmPower({vis:1},sunFactor(w,c),c.plantDust)*(1-(c.damage||0)):0,filmPower({vis:1},1),failure(id))
-  else if(c.k==='reactor')row('cell',c.id,title,D('Fission','核分裂'),D('Grid','系統'),kw(-specs.reactor.kw),1)
+  else if(c.k==='reactor')row('cell',c.id,title,D('Fission','核分裂'),D('Grid','系統'),kw(w.lunarOnly?0:-specs.reactor.kw),w.lunarOnly?0:1,w.lunarOnly?D('Disconnected','母線から切離中'):'')
+  else if(c.k==='pv'){
+   const p=bus.pv[c.id]
+   row('cell',c.id,title,D('Sunlight ','日射 ')+pct(p.light),D('Grid · η ','母線・効率 ')+pct(p.efficiency),
+    kw(p.net),utilization(p.net,SOLAR*specs.pv.area*.045/1000),limit(id)||(!p.net?D('No output','発電なし'):''),!!p.net,pending(id))
+  }else if(c.k==='reflector'){
+   const output=bus.optics[c.id]?.kw||0
+   row('cell',c.id,title,kw(delivered(loads.get(id)))+D(' + sun',' ＋ 日射'),c.aim==='ice'?D('Ice site','採氷地点'):D('Sintering','焼結炉'),
+    kw(output),utilization(output,SOLAR*MIRROR.area*.82/1000),limit(id)||(!output?D('No optical path','光路なし'):''),!!output,pending(id))
+  }else if(c.k==='insulation')row('cell',c.id,title,D('Passive','受動'),D('Heat saved','保温低減'),kw(bus.insulated/cells(c.k).length/1000),null,D('Insulating','断熱中'),true)
   else if(c.k==='mirror'){
    const beam=mirrorBeam(w,c).kw*(1-(c.damage||0))*(bus.tracking[c.id]||0)
    row('cell',c.id,title,kw(delivered(loads.get(id)))+D(' + sun',' ＋ 日射'),D('Reflected heat','集光熱'),
@@ -329,12 +342,12 @@ export function production(w,ui){
  const extra=rows.slice(productionCount)
  return '<section class="production">'+
   '<div class="prod-tools"><small>'+reportNote(w,ui)+(sending?D(' · commands pending',' ・ 通信待ちの指示あり'):'')+'</small>'+
-  '<div>'+button('metals:0',D('Metals','金属加工'))+button('power',D('Power','電力'))+button('schedule',D('Shifts','時間割'))+
+  '<div>'+button('metals:0',D('Metals','金属加工'))+button('metals:5',D('Glass & fibre','ガラス・繊維'))+button('metals:7',D('Vacuum coating','真空蒸着'))+button('power',D('Power','電力'))+button('schedule',D('Shifts','時間割'))+
   (w.health?button('station:health',D('Service','保守')):'')+button('industry',D('O₂ & compute','酸素・計算'))+'</div></div>'+
   '<div class="prod-stages">'+stages.map(step).join('')+'</div>'+
   '<div class="prod-stock">'+stock(D('Feed','焼結材'),kg(w.feed))+stock(D('Earth feed','うち輸入'),kg(w.packedFeed))+
   stock(D('Parts','交換部品'),kg(w.spares))+stock(D('Rejects','残渣'),kg(w.tailings))+
-  stock(D('Cooling','放熱上限'),pct(bus.cool))+'</div>'+
+  stock(D('Cooling','放熱上限'),pct(bus.cool))+stock(D('Lunar power','月産発電'),kw(bus.lunar))+stock(D('Ice site','採氷地点'),kw(bus.iceBeam))+'</div>'+
   '<div class="prod-fork">'+D('Screened feed splits between the furnace and the assembly line. Builders carry fired parts to the grid.',
    'ふるいを通った焼結材は、焼結炉と組立ラインで共用します。焼き上がった部材は結合機が建設場所へ運びます。')+'</div>'+
   table(rows.slice(0,productionCount))+metalFlow(w,bus,ui)+

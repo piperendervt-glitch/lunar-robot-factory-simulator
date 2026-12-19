@@ -7,6 +7,9 @@ import './mobility19-physics.mjs'
 import './plant19-physics.mjs'
 import './metal-physics.mjs'
 import './metal-view-physics.mjs'
+import './glass-physics.mjs'
+import './solar22-physics.mjs'
+import './view22-physics.mjs'
 import './actuation-physics.mjs'
 import './predict-physics.mjs'
 import './remote-view-physics.mjs'
@@ -1262,7 +1265,7 @@ close(plumeSeconds(9)-plumeSeconds(3),.85,1e-12,'terminal plume exposure')
   close(panelExtension({vis},T),kW,1e-10,'radiator extension '+T)
 }
 {
- const {section,thermalStress,sectionStress,jointStress,LUNAR_IRON:iron}=await import('../src/structure.mjs')
+ const {section,thermalStress,sectionStress,jointStress,tieStrength,LUNAR_IRON:iron}=await import('../src/structure.mjs')
  const s=section({metal:'beam',h:1})
  // 1250 mm² × 120 MPa = 150 kN. 37500 mm³ × 120 MPa = 4500 N m.
  // E α = 1.92 MPa/K, axial restraint 3%, skin gradient 6%.
@@ -1279,6 +1282,21 @@ close(plumeSeconds(9)-plumeSeconds(3),.85,1e-12,'terminal plume exposure')
   close(t.thermal/1e6,MPa,1e-10,'iron contraction '+dT)
   close(t.shock/1e6,2*MPa,1e-10,'iron gradient '+dT)
   close(jointStress(0,torque,0,1,false,true,1,0,iron.tension).pull,pull,1e-12,'local tie opening '+torque)
+  // 22. Two braids at 180 MPa give 9,000π N. As above the seats take 2,250 N.
+  const braid=tieStrength({fiberTie:true,localTie:true})
+  close(jointStress(0,torque,0,1,false,true,1,0,braid).pull,(torque-2250)/(9000*Math.PI),1e-12,'braid opening '+torque)
+ }
+}
+{
+ // 22. No output for 1 h, 2 kW for 1 h, then 0.5 kW for 1 h.
+ // Half a kWh takes 15 min of sunlight or 30 min with a 1 kW cap.
+ // The cap leaves at most 1.5 kWh for the entire interval.
+ const {payback}=await import('./solar22-yield.mjs')
+ for(const [kWh,h,limitedH] of [[.5,1.25,1.5],[1,1.5,2],[1.25,1.625,2.5],[2.25,2.5,null]]){
+  const r=payback([0,2,.5],kWh)
+  close(r.paybackDays*24,h,1e-12,'recovery in hours '+kWh)
+  if(limitedH==null)assert.equal(r.baseOnlyDays,null)
+  else close(r.baseOnlyDays*24,limitedH,1e-12,'recovery at 1 kW cap '+kWh)
  }
 }
 console.log(n+' physics checks complete')
