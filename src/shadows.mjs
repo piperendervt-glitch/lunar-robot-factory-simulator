@@ -1,0 +1,198 @@
+import * as T from 'three'
+import {SUN_RADIUS,SOIL,terrainLight} from './physics.mjs'
+import {ICE_BASIN} from './terrain.mjs'
+import {LEGS,FOOT,foundation,pose,ground} from './sim.mjs'
+
+const spread=Math.tan(SUN_RADIUS)
+export const penumbra=d=>2*d*spread
+export const shadowLength=(h,el)=>h/Math.tan(el)
+// Very weak diffuse return from the sunlit rim to the cold trap.
+export function rimBounce(w,goal){
+ const {x,y,r}=ICE_BASIN
+ const weight=Math.max(0,1-Math.hypot(goal.x-x,goal.y-y)/r)
+ if(!weight||w.sun.z<=0)return 0
+ let lit=0
+ for(let i=0;i<8;i++){
+  const a=x+r*Math.cos(i*Math.PI/4),b=y+r*Math.sin(i*Math.PI/4)
+  lit+=terrainLight(w.sun,a,b,ground(a,b,w)+.05,w)
+ }
+ return weight*lit/8*.04*SOIL.albedo*w.sun.z
+}
+
+// Two overlapping light-space windows. A near receiver can have a very
+// distant caster, so both windows include the same long stretch along the ray.
+const params={value:new T.Vector4()}
+export function solarMaps(scene,sun){
+ const distant=new T.DirectionalLight(0xffffff,0)
+ scene.add(distant,distant.target)
+ function window(light,width,height,range,n,m,bias){
+  const s=light.shadow,c=s.camera
+  c.up.set(0,0,1)
+  if(s.mapSize.x!==n||s.mapSize.y!==m){
+   s.map?.dispose();s.map=null
+   s.mapSize.set(n,m)
+  }
+  s.normalBias=bias
+  s.bias=-.004/(2*range)
+  Object.assign(c,{left:-width/2,right:width/2,top:height/2,bottom:-height/2,near:1,far:2*range+1})
+  c.updateProjectionMatrix()
+ }
+ return (direction,enabled,{shadow=2,distance=600,soft=true}={})=>{
+  const range=distance+40,n=[512,1024,2048,4096][shadow]
+  sun.castShadow=distant.castShadow=enabled&&shadow>0
+  if(!sun.castShadow)return
+  sun.position.copy(sun.target.position).addScaledVector(direction,range+1)
+  distant.position.copy(sun.position)
+  distant.target.position.copy(sun.target.position)
+  window(sun,32,18,range,n,n,.004+14/n)
+  window(distant,2*distance,96,range,Math.min(4096,2*n),n,.012+70/n)
+  params.value.set(distance,2*range,soft?spread:0,shadow)
+ }
+}
+
+const filters=`
+ #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS >= 2
+ uniform vec4 sunDisk;
+ float blockerGap(sampler2D tex,vec3 p,vec2 offset){
+  return (p.z-unpackRGBAToDepth(textureLod(tex,p.xy+offset,0.)))*sunDisk.y;
+ }
+ float solarWindow(sampler2D tex,vec3 p,vec2 span,vec2 size){
+  if(any(greaterThan(abs(p-.5),vec3(.5))))return 1.;
+  float gap=blockerGap(tex,p,vec2(0.));
+  if(sunDisk.z==0.)return step(gap,.004);
+  // Estimate blocker depth on either side of a silhouette, then integrate
+  // equal areas on the projected solar disc (orthographic PCSS).
+  vec2 search=max(vec2(1.)/size,.065/span);
+  float d=max(0.,gap);
+  d=max(d,blockerGap(tex,p,search));
+  d=max(d,blockerGap(tex,p,-search));
+  d=max(d,blockerGap(tex,p,vec2(search.x,-search.y)));
+  d=max(d,blockerGap(tex,p,vec2(-search.x,search.y)));
+  if(d<=.004)return 1.;
+  vec2 radius=max(.72/size,sunDisk.z*d/span);
+  float a=6.283185*fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+  vec2 r=vec2(cos(a),sin(a));
+  float n=sunDisk.w>2.5?24.:sunDisk.w>1.5?12.:6.;
+  float sum=0.;
+  for(int j=0;j<24;j++){
+   if(float(j)>=n)break;
+   vec2 tap=radius*r*sqrt((float(j)+.5)/n);
+   sum+=step(blockerGap(tex,p,tap),.004);
+   r=mat2(-.73737,.67549,-.67549,-.73737)*r;
+  }
+  return sum/n;
+ }
+ float solarVisibility(){
+  vec3 p=vDirectionalShadowCoord[0].xyz;
+  float border=max(max(abs(p.x-.5),abs(p.y-.5)),abs(p.z-.5));
+  float nearLight=1.,farLight=1.;
+  if(border<.5)nearLight=solarWindow(directionalShadowMap[0],p,vec2(32.,18.),directionalLightShadows[0].shadowMapSize);
+  if(border>.42)farLight=solarWindow(directionalShadowMap[1],vDirectionalShadowCoord[1].xyz,vec2(2.*sunDisk.x,96.),directionalLightShadows[1].shadowMapSize);
+  return mix(nearLight,farLight,smoothstep(.42,.5,border));
+ }
+ #endif
+`
+export function solarShader(sh){
+ sh.uniforms.sunDisk=params
+ sh.fragmentShader=sh.fragmentShader
+  .replace('#include <shadowmap_pars_fragment>','$&\n'+filters)
+  .replace('#include <lights_fragment_begin>',T.ShaderChunk.lights_fragment_begin)
+  .replace(/directLight\.color \*= .*getShadow\( directionalShadowMap.*;/,`
+   #if NUM_DIR_LIGHT_SHADOWS >= 2 && UNROLLED_LOOP_INDEX == 0
+    if(receiveShadow)directLight.color*=solarVisibility();
+   #endif`)
+}
+
+// A grazing light-space texel can span a large strip of crater floor.
+// For the cold trap also test the height field in plan view. Only the
+// solar beam is affected. Lamps and Earth keep their own directions.
+export function basinShadows(){
+ const {x,y}=ICE_BASIN,n=201
+ const data=new Uint16Array(n*n)
+ const texture=new T.DataTexture(data,n,n,T.RedFormat,T.HalfFloatType)
+ texture.minFilter=texture.magFilter=T.LinearFilter
+ let field,rev
+ const beam=new T.Vector4()
+ function update(w,goal,soft){
+  beam.w=0
+  if(Math.hypot(goal.x-x,goal.y-y)>48)return
+  if(field!==w.terrain||rev!==field.rev){
+   field=w.terrain;rev=field.rev
+   for(let j=0;j<n;j++)for(let i=0;i<n;i++)
+    data[i+n*j]=T.DataUtils.toHalfFloat(ground(x+(i-100)*.5,y+(j-100)*.5,w))
+   texture.needsUpdate=true
+  }
+  beam.set(w.sun.x,w.sun.y,w.sun.z,soft?spread:1e-5)
+ }
+ function bind(sh){
+  sh.uniforms.uBasin={value:texture}
+  sh.uniforms.uBeam={value:beam}
+  sh.fragmentShader=sh.fragmentShader.replace('#include <shadowmap_pars_fragment>',`$&
+   uniform sampler2D uBasin;
+   uniform vec4 uBeam;
+   float ridgeDisc(vec3 p){
+    vec2 q=p.xy-vec2(${x}.,${y}.);
+    if(uBeam.w==0.||length(q)>20.)return 1.;
+    float lit=1.;
+    for(int i=1;i<=36;i++){
+     float d=float(i);
+     vec2 uv=.5+(q+d*uBeam.xy)/100.5;
+     float z=textureLod(uBasin,uv,0.).r;
+     lit=min(lit,smoothstep(-uBeam.w,uBeam.w,uBeam.z+(p.z+.025-z)/d));
+    }
+    return mix(lit,1.,smoothstep(16.,20.,length(q)));
+   }
+  `).replace('directLight.color*=solarVisibility();','directLight.color*=min(solarVisibility(),ridgeDisc(vWorld));')
+ }
+ return {update,bind}
+}
+
+// Receiver-space contact occlusion. Use the posed feet and wheel hubs,
+// never a drop shadow suspended above the terrain. Fade with separation.
+export function contactField(){
+ const size=512,ppm=32,values=new Uint8Array(size*size)
+ const texture=new T.DataTexture(values,size,size,T.RedFormat)
+ texture.minFilter=texture.magFilter=T.LinearFilter
+ const origin=new T.Vector2()
+ function imprint(x,y,z,r,amount=.8){
+  const k=amount*Math.max(0,1-Math.max(0,z)/r)
+  if(!k)return
+  const X=(x-origin.x)*ppm+size/2-.5,Y=(y-origin.y)*ppm+size/2-.5,R=r*ppm*2
+  for(let j=Math.max(1,Math.ceil(Y-R));j<=Math.min(size-2,Y+R);j++)
+   for(let i=Math.max(1,Math.ceil(X-R));i<=Math.min(size-2,X+R);i++){
+    const q=((i-X)**2+(j-Y)**2)/(R*R)
+    if(q<1)values[j*size+i]=Math.max(values[j*size+i],Math.round(255*k*(1-q)**2))
+   }
+ }
+ function update(w,goal,fleet,active){
+  values.fill(0)
+  origin.set(Math.round(goal.x),Math.round(goal.y))
+  if(active){
+   const body=pose(w)
+   for(const leg of LEGS)for(const y of [-1.69,1.69]){
+    const p=body.point(leg.x,y,0)
+    imprint(p.x,p.y,p.z-ground(p.x,p.y,w),leg.r)
+   }
+   for(const cell of w.cells)for(const p of foundation(cell,w,body).points)
+    imprint(p.x,p.y,p.gap,FOOT.r)
+   for(const {o,wheels} of fleet)if(o.visible){
+    const p=new T.Vector3()
+    o.updateWorldMatrix(true,false)
+    for(const wheel of wheels){
+     p.copy(wheel.position).applyMatrix4(o.matrixWorld)
+     imprint(p.x,p.y,p.z-.16-ground(p.x,p.y,w),.113,.93)
+    }
+    imprint(o.position.x,o.position.y,o.position.z-ground(o.position.x,o.position.y,w),.56,.47)
+   }
+   const f=w.fission
+   if(f?.modules)for(const x of [-.46,.46])for(const y of [-.46,.46])imprint(f.x+x,f.y+y,0,.12)
+  }
+  texture.needsUpdate=true
+ }
+ return {update,bind(sh){
+  sh.uniforms.uFeet={value:texture};sh.uniforms.uCentre={value:origin}
+  sh.fragmentShader='uniform sampler2D uFeet;uniform vec2 uCentre;\n'+sh.fragmentShader
+   .replace('#include <opaque_fragment>',`outgoingLight*=1.-texture2D(uFeet,.5+(vWorld.xy-uCentre)/16.).r;
+    #include <opaque_fragment>`)
+ }}
+}

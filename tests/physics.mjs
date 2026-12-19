@@ -14,6 +14,80 @@ import {iceGrade,ground,STRIDE} from '../src/terrain.mjs'
 let n=0
 const close=(got,want,tol,title)=>{assert.ok(Math.abs(got-want)<=tol,title+': got '+got+', want '+want+' ± '+tol);console.log('PASS '+(++n)+'  '+title+'  ('+(+got.toPrecision(5))+')')}
 const deg=Math.PI/180
+import {mapProjection} from '../src/map-view.mjs'
+import {reduceScale} from '../src/graphics.mjs'
+import {axis} from '../src/ground-grid.mjs'
+// 10 cm × 130 nodes, then d/2 + (d/31)² m. At d = 0, 31 and 62,
+// add 0, 15.5 + 1 and 31 + 4 m to the 13 m local extent.
+for(const [i,r] of [[130,13],[161,29.5],[-192,-48]])
+ close(axis(i),r,1e-12,'signed work-zone coordinate')
+// Local displacement (+3,+2) m × 10 pixels/m. At yaw 0°, 90°, 180°
+// the screen offsets are (+30,-20), (+20,+30), (-30,+20).
+for(const [yaw,x,y] of [[0,130,60],[90,120,110],[180,70,100]]){
+ const m=mapProjection({x:2,y:-3},yaw*deg,10,100,80)
+ const [u,v]=m.project({x:5,y:-1})
+ close(u,x,1e-10,'map easting projected to screen')
+ close(v,y,1e-10,'map northing projected to screen')
+ close(m.point(x,y).x,5,1e-10,'map reverse projection')
+}
+// 60 fps with 15% tolerance gives 19.167 ms, 30 fps gives 38.333 ms.
+close(reduceScale(85,20,60),80,0,'miss at 60 fps costs 5 points')
+close(reduceScale(85,20,30),85,0,'same latency meets 30 fps')
+close(reduceScale(52,40,30),50,0,'resolution floor')
+{
+ // Only a render pose. Linear interpolation on two adjacent 30 Hz samples.
+ const {motionBetween}=await import('../src/sim-batch.mjs')
+ const a={t:1,terrain:{rev:0},rovers:[{x:-1,a:0,wheel:1}],jobs:[{s:2}]}
+ const b={t:31/30,terrain:{rev:0},rovers:[{x:-.96,a:.04,wheel:1.2}],jobs:[{s:2.02}]}
+ // 1/4 through the signed 4 cm step gives -1 + .04/4 = -.99 m.
+ close(motionBetween(a,b,.25).rovers[0].x,-.99,1e-14,'quarter-tick render pose')
+ // At half time the unwrapped wheel phase is 1 + .2/2 = 1.1 rad.
+ close(motionBetween(a,b,.5).rovers[0].wheel,1.1,1e-14,'half-tick wheel phase')
+ // Three quarters of a 2 cm rail step give 2 + .02 × 3/4 = 2.015 m.
+ close(motionBetween(a,b,.75).jobs[0].s,2.015,1e-14,'three-quarter-tick carriage pose')
+}
+import {penumbra,shadowLength,rimBounce,contactField,basinShadows} from '../src/shadows.mjs'
+import {DataUtils} from 'three'
+{
+ const basin=basinShadows(),sh={fragmentShader:'#include <shadowmap_pars_fragment>',uniforms:{}}
+ basin.bind(sh)
+ basin.update({terrain:{rev:0},sun:{x:1,y:0,z:0}},{x:28,y:-42},true)
+ // On the terrace, z = −.65 + 1.8 × (.09 exp(−28(q−1)²) − 1 + smooth(q)).
+ // Radii 0, 9 and 18 m span 0, 18 and 36 half-metre texels.
+ // smooth = 0, .5, 1. The rim adds ~0, .000148 and .162 m.
+ const h=sh.uniforms.uBasin.value.image.data
+ for(const [i,z] of [[0,-2.45],[18,-1.549852],[36,-.488]])
+  close(DataUtils.fromHalfFloat(h[100*201+100+i]),z,.002,'basin half-float height at '+i/2+' m')
+}
+// The eight rim samples share the same prescribed beam. At z=.025,
+// .04 × .12 × .025 = .00012, falling linearly to zero over 18 m.
+for(const [x,expected] of [[28,.00012],[37,.00006],[46,0]])
+ close(rimBounce({sun:{z:.025,vis:1}},{x,y:-42}),expected,1e-12,'cold trap secondary light')
+// Reactor pad radius .12 m, occlusion .8(1−(rho/.24)²)².
+// Place its first pad on a receiver texel. Five pixels = .15625 m.
+{
+ const field=contactField(),shader={uniforms:{},fragmentShader:''}
+ field.bind(shader)
+ const p=.5/32+.46
+ field.update({fission:{modules:1,x:p,y:p},cells:[]},{x:0,y:0},[],true)
+ const map=shader.uniforms.uFeet.value.image.data
+ // 255×.8 = 204, 204×(1−(.15625/.24)²)² = 67.8, beyond .24 m = 0.
+ for(const [offset,shade] of [[0,204],[5,68],[8,0]])
+  close(map[256*512+256+offset],shade,0,'pad occlusion at pixel '+offset)
+}
+// At 2°, tan = .03492077. A 2 m panel casts a 57.27 m shadow.
+close(shadowLength(2,2*deg),57.2725,.0001,'polar shadow length')
+// Disc diameter = 2 tan(.2666°) = .00930626 m per metre.
+close(penumbra(0),0,0,'hard edge at contact')
+close(penumbra(10),.093063,.00001,'disc at 10 m')
+close(penumbra(500),4.6531,.0002,'disc at remote station')
+import {lunarDisk} from '../src/regolith.mjs'
+// At opposition 2i/(i+e) = 1, no hidden slopes and surge = 1+.70.
+close(lunarDisk(1,1,1),1.7,1e-12,'full Moon centre')
+close(lunarDisk(.01,.01,1),1.7,1e-12,'full Moon near limb')
+// Phase 90°, tan(45°)=1, sin(45°)=√2/2. 2×.2/.8=.5.
+close(lunarDisk(.2,.6,0),.5*(1+.7*3/53)/(1+.28*1.2/Math.sqrt(2)),1e-12,'rough oblique regolith')
+close(lunarDisk(0,.6,0),0,0,'no direct light on unlit grains')
 {
  // Frame 30 + device 30, of which 10 + 5 kg were imported.
  // L=45, E=135, share 45/180 = 1/4.
@@ -940,6 +1014,26 @@ close(plumeSeconds(9)-plumeSeconds(3),.85,1e-12,'terminal plume exposure')
  // With Y/knee=.24, .74 and 1.24 the cubic weights are 0, 1/2, 1.
  for(const [r,extra] of [[.24,0],[.74,.0075*37/174],[1.24,.0075*31/56]])
   close(mapLuminance(.001,0,{gain:6,knee:.001/r,eye:1}),6/786+extra,1e-12,'common shadow toe')
+}
+{
+ const {foilHeight,slopeByte,finishMap}=await import('../src/finish.mjs')
+ const {data}=finishMap(128).image
+ // v=0 and u=0 or ±π/2. The two folded waves have heights
+ // 0 or 1.2 + .6 mm. The remaining sine adds 0 or ±.2 mm.
+ // Heights 0, 2, 1.6 mm give ridge values -1, 1, .6.
+ // Foil channels B,A are rounded from 128-90r and 128+75r.
+ // On the brushed layer g=.3 sin(3u+2 sin(5u)) is 0 or
+ // ±.3 sin(3π/2+2) ≈ ±.12484. G,B,A add 16g,96g,-80|g|.
+ for(const [x,u,h,b,a,d] of [[0,0,0,218,53,0],[32,Math.PI/2,.002,38,203,1],[96,-Math.PI/2,.0016,74,173,-1]]){
+  close(foilHeight(u,0),h,1e-12,'folded blanket relief, m')
+  const i=4*x,k=4*128*128+i
+  assert.deepEqual([...data.slice(k+2,k+4)],[b,a])
+  assert.deepEqual([...data.slice(i,i+4)],[128,128+2*d,128+12*d,128-10*Math.abs(d)])
+ }
+ // 128 samples over 320 mm separate the two neighbours by 5 mm.
+ // Differences 0 and ±1.25 mm give slopes 0 and ±.25, or 128 ±127.
+ for(const [a,b,value] of [[0,0,128],[.00125,0,255],[0,.00125,1]])
+  close(slopeByte(a,b,128),value,0,'packed tangent-space slope')
 }
 console.log(n+' physics checks complete')
 await import('./reactor-physics.mjs')

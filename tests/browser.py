@@ -24,8 +24,46 @@ with sync_playwright() as sw:
     def click(name):
         print('button', name, flush=True)
         button(name).click()
-    def wait_state(test, timeout=90000):
-        page.wait_for_function("()=>{let w=JSON.parse(localStorage.getItem('lrfs16.world'));return w&&w.v===16&&(" + test + ")}", timeout=timeout)
+    def wait_state(test, world_seconds=60000, *, since=None, reject="false"):
+        # Read the production save. Accelerated physics has a per-batch
+        # time budget (48 ms on the worker). A fixed elapsed-time
+        # limit on the whole trip would also depend on rendering cost.
+        # Wait for a new saved world time (or the condition). Playwright's
+        # timeout is only a watchdog for a frozen clock / missing save.
+        # Autosave is every 3 real seconds and also on events and actions.
+        last = None
+        read = """last=>{
+            const w=JSON.parse(localStorage.getItem('lrfs16.world'))
+            if(!w||w.v!==16)return false
+            const done=!!(""" + test + """), failed=!!(""" + reject + """)
+            if(!done&&!failed&&last===w.t)return false
+            return {done,failed,t:w.t}
+        }"""
+        try:
+            while True:
+                change = page.wait_for_function(read, arg=last, polling=100)
+                state = change.json_value()
+                change.dispose()
+                now = state['t']
+                if since is None:
+                    since = now
+                assert now >= (since if last is None else last), ('World clock reversed', last, now)
+                assert not state['failed'], ('Invalid state', reject, now)
+                assert now - since <= world_seconds, ('World deadline', test, since, now, world_seconds)
+                if state['done']:
+                    return now
+                last = now
+        except Exception:
+            print('Waiting for', test, 'from', since, page.evaluate("""()=>{
+                const w=JSON.parse(localStorage.getItem('lrfs16.world'))
+                return w&&{time:w.t, speed:document.querySelector('#rates .sel')?.dataset.key,
+                    modal:!document.querySelector('#modal')?.hidden, flight:w.order?.left,
+                    ships:w.landers.map(l=>l.items), grid:w.grid, cable:w.equipment.cable,
+                    rovers:w.rovers.map(r=>({x:r.x, y:r.y, goal:r.goal, charge:r.kwh,
+                        load:r.load, freight:r.freight, wait:r.waitDock, fitting:r.installing,
+                        stalled:r.stalled}))}
+            }"""), flush=True)
+            raise
     def at_speed(rate):
         page.wait_for_selector(f'#rates .sel[data-key="speed:{rate}"]')
     # Plan before ignition. Warnings are advisory, overload and overspending bind.
@@ -125,7 +163,9 @@ with sync_playwright() as sw:
     page.locator('#finder [data-key="resetCam"]').click()
     wait_state("w.camera===-1&&w.lights.base&&w.rovers[0].lights.head==='linked'")
     click('settings')
-    click('quality')
+    click('graphics')
+    click('gPreset:low')
+    page.locator('#modal [data-key="settings"]').click()
     click('close')
     assert '日' in page.locator('#elapsed').inner_text()
     for rate in (10, 100, 1000, 10000):
@@ -149,7 +189,7 @@ with sync_playwright() as sw:
             click('close')
         click('collect')
         if trip == 0:
-            page.wait_for_function("()=>document.querySelector('#eta').innerText.includes('ふるい')")
+            wait_state("document.querySelector('#eta').innerText.includes('ふるい')")
             click('speed:10000')
         wait_state('!w.rovers[0].load&&!w.raw&&!w.rovers[0].goal&&Math.abs(w.feed-' + str(100 * (trip + 1)) + ')<1e-6')
         if trip == 0:
@@ -171,7 +211,7 @@ with sync_playwright() as sw:
     height.fill('1.00')
     assert '1時間33分45秒' in page.locator('#prediction').inner_text()
     for i in range(6):
-        page.wait_for_function("()=>{let b=document.querySelector('button[data-key=place]');return b&&!b.disabled}")
+        wait_state("document.querySelector('button[data-key=place]')?.disabled===false")
         if i == 2:
             page.wait_for_function("()=>document.querySelector('#prediction').innerText.includes('地面と干渉')")
             assert button('place').is_enabled(), 'A physical warning still permits placement'
@@ -180,6 +220,7 @@ with sync_playwright() as sw:
         click('place')
         wait_state('w.rev>=' + str(i + 1))
     wait_state('w.cells[3].h===0.5')
+    wait_state('w.free&&w.made===1&&w.rovers.length===2')
     button('close').wait_for(state='visible')
     assert '最初の回収車が完成' in page.locator('#modal').inner_text()
     assert '+150.00 Cr' in page.locator('#modal').inner_text()
@@ -213,7 +254,7 @@ with sync_playwright() as sw:
     assert '小型着陸機' in page.locator('#objective').inner_text()
     click('speed:10000')
     # The new collector mines at 30 Hz until blocked by the changing terrain.
-    wait_state('w.free&&!w.order&&w.landers.length===1&&w.cores===1', timeout=240000)
+    wait_state('w.free&&!w.order&&w.landers.length===1&&w.cores===1', world_seconds=265440)
     at_speed(1)
     click('m:base')
     # The arrival stops acceleration. Inventory changes only on return to base.
@@ -361,7 +402,7 @@ with sync_playwright() as sw:
     click('order')
     wait_state('w.order?.stage?.x===16')
     click('speed:10000')
-    wait_state('w.impacts.length===1')
+    wait_state('w.impacts.length===1', world_seconds=265440)
     at_speed(1)
     wait_state('w.impacts[0].observation?.layers?.length===2')
     click('survey:0')
@@ -394,7 +435,7 @@ with sync_playwright() as sw:
     assert 'mGy/h' in page.locator('#fissionForecast').inner_text()
     click('fissionJob:deploy')
     click('speed:10000')
-    wait_state('w.fission?.ready&&!w.fission.work', timeout=180000)
+    wait_state('w.fission?.ready&&!w.fission.work')
     click('ops')
     click('fission')
     click('fissionJob:start')
@@ -433,13 +474,25 @@ with sync_playwright() as sw:
     click('shape:frame')
     click('pause')
     for i in range(6):
-        page.wait_for_function("()=>{let b=document.querySelector('button[data-key=place]');return b&&!b.disabled}")
+        wait_state("document.querySelector('button[data-key=place]')?.disabled===false")
         if i == 2:
             page.locator('#frameHeight').fill('0.50')
         click('place')
         wait_state('w.cells.length-1+w.cells.filter(c=>c.k).length>=' + str(i+1))
+    finished = wait_state('w.free&&w.made===1&&w.rovers.length===2')
     button('close').wait_for(state='visible')
+    # Keep both collectors active for the entire supply run. The completion
+    # dialog stops the world on the assembly tick. Pause on that same tick
+    # when dismissing it, so the UI's 10,000x speed cannot turn click latency
+    # into a different dispatch time relative to the automatic collector.
+    # tests/delivery.mjs reproduces a blocked return with a 900 s delay.
+    # The HUD handles the real click before it bubbles to this listener.
+    button('park').evaluate("""park=>window.addEventListener('click',e=>{
+        if(e.composedPath().includes(park))document.querySelector('#rates [data-key="pause"]').click()
+    },{once:true})""")
     click('park')
+    assert '一時停止' in page.locator('#elapsed').inner_text()
+    wait_state("w.t===w.finish&&w.rovers[0].goal?.x===-7", since=finished, world_seconds=0)
     click('ops')
     click('contracts')
     assert page.locator('.milestone.done').count() >= 3
@@ -450,20 +503,21 @@ with sync_playwright() as sw:
     page.locator('#fittings summary').click()
     click('plus:cable')
     click('order')
+    wait_state("w.order?.tier==='small'&&w.order.items.cable===1&&!w.equipment.cable",
+               since=finished, world_seconds=0)
     click('speed:10000')
-    wait_state("w.port&&!w.order&&w.landers.length===1", timeout=240000)
+    landed = wait_state("w.port&&!w.order&&w.landers.length===1&&w.landers[0].items.cable===1&&!w.equipment.cable",
+                        since=finished, world_seconds=265440)
+    at_speed(1)
     click('speed:1000')
-    try:
-        wait_state("w.equipment.cable===1", timeout=240000)
-    except Exception:
-        print('Delivery at timeout', page.evaluate("""()=>{
-            const w=JSON.parse(localStorage.getItem('lrfs16.world'))
-            return {time:w.t, speed:document.querySelector('#rates .sel')?.textContent,
-                delivered:w.equipment.cable, grid:w.grid, rovers:w.rovers.map(r=>({
-                    x:r.x, y:r.y, goal:r.goal, charge:r.kwh, load:r.load, stalled:r.stalled
-                }))}
-        }"""), flush=True)
-        raise
+    at_speed(1000)
+    # This 500 m route takes about 6,712 world seconds in a tick-by-tick
+    # run. Include room for dock traffic and the next saved frame.
+    installed = wait_state("""w.equipment.cable===1&&w.landers[0].items.cable===0&&
+                              w.unpacked.cable===0&&!w.rovers.some(r=>r.freight?.cable||r.installing?.includes('cable'))""",
+                           since=landed, world_seconds=12000,
+                           reject="w.tip||w.rovers[0].stalled||w.rovers[0].kwh===0")
+    print('Cable installed, world seconds from touchdown', round(installed - landed, 2), flush=True)
     page.reload()
     page.wait_for_selector('#game')
     wait_state("w.realism.battery&&w.equipment.cable===1&&w.accounts.paid.robot.cr===125")

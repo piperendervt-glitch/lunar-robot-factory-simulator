@@ -1,0 +1,102 @@
+import {advanceTicks,clamp} from './sim.mjs'
+import {inField} from './terrain.mjs'
+import {stopReason} from './playback.mjs'
+import {switchCamera} from './lighting.mjs'
+
+// Both the worker and synchronous QA stepping drain exactly the same events
+// at the same tick boundaries. No DOM, view settings or saved timing fields.
+export function simulate(w,{ticks,steer,speed,off={},focusTime,budget=Infinity}){
+ const start=performance.now(),deadline=start+budget
+ const free=w.free,paid=w.accounts.latest
+ let revision=w.rev,reason,last,focus,select,suggest=false
+ function interrupt(){
+  if(w.rev!==revision){
+   revision=w.rev
+   const j=w.jobs[0]
+   if(!w.free)suggest=true
+   else if(j?.fixed&&!j.k)select=j.dest.id
+  }
+  if(w.events.length){
+   if(w.events.includes('impact')){
+    const hit=w.impacts.at(-1)
+    if((!off.impact||focusTime===hit.t)&&inField(hit.x,hit.y)){
+     focus=w.impacts.length-1
+     // As in mode('base'), leaving a rover camera opens its circuit
+     // before the next tick, even when one request spans the impact.
+     if(w.camera>=0)switchCamera(w,-1)
+    }
+   }
+   if(speed>1)reason=stopReason(w.events,off)
+   last=reason||w.events.at(-1)
+   w.events.length=0
+  }
+  return reason||free!==w.free||performance.now()>=deadline
+ }
+ const used=interrupt()?0:advanceTicks(w,ticks,steer,interrupt)
+ return {used,free,paid,reason,last,focus,suggest,select,ms:performance.now()-start}
+}
+
+// A 500 m trip can have >30,000 pressure nodes. Record just the assignments
+// and removals made by tread, excavation, grading and impacts. Replay deletes
+// first and retain insertion order even if a wheel crossed disturbed ground
+// again in the same request (v16 JSON enumerates the sparse map in order).
+function logPressure(map,changes){
+ return new Proxy(map,{
+  set(target,key,value){
+   target[key]=changes.writes[key]=value
+   return true
+  },
+  deleteProperty(target,key){
+   changes.deletes.push(key)
+   delete changes.writes[key]
+   return delete target[key]
+  }
+ })
+}
+
+// The worker retains the committed world between requests, including the
+// origin of an unfinished interval. New player commands send a fresh copy.
+export function integrator(){
+ let w
+ return request=>{
+  if(request.world)w=request.world
+  const {rev,pressure}=w.terrain
+  const connected=w.fission?.ready
+  const changes={writes:{},deletes:[]}
+  let result
+  w.terrain.pressure=logPressure(pressure,changes)
+  try{result=simulate(w,request)}
+  finally{w.terrain.pressure=pressure}
+  // Send road strips even when there was no cut or change of revision.
+  const terrain={...w.terrain,pressure:null}
+  if(terrain.rev===rev)terrain.dz=null
+  const world={...w,terrain}
+  if(connected&&w.fission?.ready)world.fission={...w.fission,line:null}
+  return {...result,world,changes}
+ }
+}
+
+// Only display poses are interpolated. Never sweep across a multi-tick
+// shortcut, a change of support, an edit to the soil or a transfer of mass.
+export function motionBetween(a,b,alpha){
+ if(!a||alpha>=1||a.rev!==b.rev||a.terrain.rev!==b.terrain.rev||a.tip||b.tip||
+    Math.round(b.t*30)-Math.round(a.t*30)!==1)return b
+ const f=clamp(alpha)
+ const blend=(from,to,fields)=>{
+  const pose={...to}
+  for(const key of fields)if(Number.isFinite(from[key])&&Number.isFinite(to[key]))
+   pose[key]=from[key]+(to[key]-from[key])*f
+  return pose
+ }
+ const rovers=b.rovers.map((r,i)=>{
+  const p=a.rovers[i]
+  if(!p||p.load!==r.load||p.ramp?.index!==r.ramp?.index||!!p.hold!==!!r.hold)return r
+  return blend(p,r,['x','y','a','wheel','sink'])
+ })
+ const jobs=b.jobs.map((j,i)=>{
+  const p=a.jobs[i]
+  if(!p||p.who!==j.who||p.phase!==j.phase||p.fixed!==j.fixed)return j
+  return blend(p,j,['s','a','q'])
+ })
+ return {...b,rovers,jobs}
+}

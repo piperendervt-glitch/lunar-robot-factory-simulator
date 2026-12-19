@@ -6,11 +6,13 @@
 
 [English](README.md) · 0.10.0-beta.1 · [世界モデルと仮定](MODEL.md) · [卓上での給電試験](validation/README.md)
 
-0.10 は「世界シミュレーション先行」で作り直しました。月面の物理モデルが土台で動き、ゲームのルールはその結果を読みます。レゴリスは kg 単位で掘り、回収車は月の重力下で車輪のスリップによって走り、太陽は29.5日周期で空を巡り、電力・熱・構造がそこから決まります。画面も同じ状態を描きます。光源は太陽ひとつ、空は黒、焼き込みの陰影はありません。
+0.10 は「世界シミュレーション先行」で作り直しました。月面の物理モデルが土台で動き、ゲームのルールはその結果を読みます。レゴリスは kg 単位で掘り、回収車は月の重力下で車輪のスリップによって走り、太陽は29.5日周期で空を巡り、電力・熱・構造がそこから決まります。画面も同じ状態を描きます。低い太陽が落とす長い影、地球照、機体の照明、掘削や走行で残した跡を確認できます。
 
 ## 起動
 
-[ゲーム本体を保存](https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/raw/refs/heads/main/play/LunarRobotFactorySimulator.html)し、PC版のChromeまたはEdgeで開きます。WebGL 2 が必要です。GitHub の Code → Download ZIP から入手した場合は、展開して play フォルダー内のHTMLを開きます。初期表示は英語です。右上の「日本語」を選んでください。
+[ゲーム本体を保存](https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/raw/refs/heads/main/play/LunarRobotFactorySimulator.html)し、PC版のChromeまたはEdgeで開きます。3D表示には WebGL 2 と HDR が必要です。使えない場合は理由を表示し、平面地図に切り替えます。GitHub の Code → Download ZIP から入手した場合は、展開して play フォルダー内のHTMLを開きます。初期表示は英語です。右上の「日本語」を選んでください。
+
+初回は描画の速さを短時間測り、画質を自動で選びます。**設定 → グラフィック** で「自動計測」を選ぶと、現在の視点で再計測できます。低・中・高・最高から選び、解像度や影などを個別に変えるとカスタムになります。fps 表示と解像度の自動低下は任意です。被写界深度と粒状感は写真機でだけ有効です。画質は端末側に保存します。早送りの計算は HTML に内蔵した Worker で行い、走行中などは指定倍率に届かないことがあります。
 
 ## 最初の便の計画
 

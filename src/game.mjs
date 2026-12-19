@@ -8,6 +8,8 @@ import {groundTemperature} from './physics.mjs'
 import {trackingLight} from './solar.mjs'
 import {tractionDraw} from './realism.mjs'
 import {view} from './view.mjs'
+import {mapView} from './map-view.mjs'
+import {preset,preferences,graphicsPanel,framePacer,reduceScale,levels as graphicsLevels} from './graphics.mjs'
 import {defaultOptics} from './exposure.mjs'
 import {skyPanel} from './sky-panel.mjs'
 import {skyMatrix} from './stars.mjs'
@@ -27,11 +29,12 @@ import {fittings,fittingSlots} from './supply.mjs'
 import {stagePlan} from './impact.mjs'
 import {inField} from './terrain.mjs'
 import {surveyUI} from './survey-ui.mjs'
-import {stopReason} from './playback.mjs'
+import {simulate,motionBetween} from './sim-batch.mjs'
+import {startSimulation} from './sim-bridge.mjs'
 import {configure,rule,unroll} from './power.mjs'
 import {filmPower,MIRROR,insolation} from './physics.mjs'
 import {mirrorBeam,sunFactor} from './solar.mjs'
-import {parking,service,SAVE_VERSION,advanceTicks,init,restorePower,early,passable,rates,outlook,dock,cell,count,DT,specs,flights,freight,shippingQuote,quote,request,remove,clamp,ground,route,future,order,target,deposit,nextKit,ROVER,PLANT,grade,salvage,retreat,deckTilt,retry,roverSlots} from './sim.mjs'
+import {parking,service,SAVE_VERSION,init,restorePower,early,passable,rates,outlook,dock,cell,count,DT,specs,flights,freight,shippingQuote,quote,request,remove,clamp,ground,route,future,order,target,deposit,nextKit,ROVER,PLANT,grade,salvage,retreat,deckTilt,retry,roverSlots} from './sim.mjs'
 import {estimates,sinterSeconds,sieveSeconds,digSeconds} from './timing.mjs'
 import {masonryUI} from './masonry-ui.mjs'
 const $=s=>document.getElementById(s),H=$('hud')
@@ -175,8 +178,48 @@ function html(k,s){
  if(cache[k]!==s){let o=$(k),pos=o.firstElementChild?.scrollTop||0;o.innerHTML=s;cache[k]=s;if(pos&&o.firstElementChild)o.firstElementChild.scrollTop=pos}
 }
 H.innerHTML='<div id="game" hidden><div class="shade"></div><div id="markers"></div><div id="finder" class="panel" hidden></div><header>'+brand+'<div class="panel" id="stats"></div><div class="panel" id="tools"></div></header><section id="timeline"><div class="panel" id="clock"><div id="elapsed"></div><div id="rates" class="buttons"></div></div><div id="eta"></div></section><div id="objective"></div><div id="mini" class="panel"></div><div id="rail"></div><div id="desk"></div><div id="trail"></div><div id="joy" hidden><i></i></div><footer><nav class="panel modes" id="tabs"></nav><div id="action" class="panel"></div></footer></div><div id="intro"></div><div id="toast" hidden></div><div id="modal" hidden></div>'
-let stage
-try{stage=view($('surface'))}catch(e){$('intro').innerHTML='<h1>WebGL 2 required</h1><p>Chrome / Edge  •  GPU acceleration ON<br>ブラウザーのグラフィック アクセラレーションを有効にしてください。</p>';throw e}
+const savedGraphics=read('graphics',null),pacer=framePacer()
+H.insertAdjacentHTML('beforeend','<output id="frameStats" hidden></output><output id="graphicsAlert" hidden></output>')
+let stage,slow=false,lastDraw=0
+try{
+ const surface=$('surface')
+ const gl=surface.getContext('webgl2',{antialias:false,powerPreference:'high-performance'})
+ if(!gl||!gl.getExtension('EXT_color_buffer_float'))throw Error('WebGL 2 / HDR unavailable')
+ stage=view(surface)
+}catch(e){
+ console.warn('Using surface map',e.message)
+ const surface=$('surface'),replacement=surface.cloneNode(false)
+ surface.replaceWith(replacement)
+ stage=mapView(replacement)
+}
+function graphicsReason(){
+ return stage.fallback?D('WebGL 2 or HDR unavailable · 2D map','WebGL 2 または HDR が使えないため地図表示'):
+  slow?D('Very slow rendering · minimum quality','描画が非常に遅いため最低画質を選択'):''
+}
+function applyGraphics(g,persist=true){
+ pacer.reset()
+ if(stage.fallback)g={...preset('low'),stats:g.stats}
+ u.graphics=g;u.renderScale=g.scale;u.lite=g.shadow===0
+ $('frameStats').hidden=!g.stats
+ $('graphicsAlert').textContent=graphicsReason()
+ $('graphicsAlert').hidden=!graphicsReason()
+ if(persist&&!stage.fallback)write('graphics',g)
+}
+applyGraphics(preferences(savedGraphics),false)
+if(!stage.fallback&&!manual&&!savedGraphics)pacer.start()
+const display={
+ choose(level,ms){
+  slow=ms>100
+  applyGraphics(preset(level,true))
+  if(modal==='graphics')dialog(modal)
+ },
+ report(ms){
+  const g=u.graphics
+  if(g.adaptive)u.renderScale=reduceScale(u.renderScale,ms,g.cap)
+  if(g.stats)$('frameStats').textContent=(1000/ms).toFixed(1)+' fps · '+ms.toFixed(1)+' ms · '+u.renderScale+'%'
+ }
+}
+document.addEventListener('fullscreenchange',()=>{if(modal==='graphics')dialog(modal)})
 function mode(m,focus=true){
  if(m==='drive'&&!w.rovers.length||m==='build'&&!w.cells.length){
   note(m==='drive'?D('No collector. Order one from Industry.','回収車がありません。運営から発注できます。'):txt('starter'))
@@ -746,6 +789,9 @@ function dialog(k){
  if(k==='sky'){
   title=D('Sky & lights','星空と照明')
   s=skyPanel(w,u,rates(w),{D,button})
+ }else if(k==='graphics'){
+  title=D('Graphics','グラフィック')
+  s=graphicsPanel(u.graphics,{D,button,measuring:pacer.measuring,reason:graphicsReason(),fullscreen:!!document.fullscreenElement})
  }else if(k==='polar'){
   title=D('South pole · field operations','南極域の作業と輸送')
   s=polarPanel(w,{D,button,duration})
@@ -761,7 +807,7 @@ function dialog(k){
   title=D('Mission settings','ミッション設定')
   const training=canTrain({...w.equipment,rover:w.rovers.length})
   s=button('sky',ico('sky')+D('Sky, exposure & lights · V','星空・露出・照明 · V'))+'<details><summary>'+D('Realism · ','現実度　')+profileName()+'</summary>'+economySummary(w,D)+Object.entries(features).map(([k,f])=>'<p>'+(w.realism[k]?'✓ ':'○ ')+D(...f.name)+'<br><small>'+D(...f.detail)+'</small></p>').join('')+'</details>'
-  s+='<p>'+D('1× runs in real time. Press [ or ] to change speed. Space pauses. Motion may limit the speed.','1× では現実と同じ速さで進みます。[ と ] で倍率を切り替え、Space で一時停止。機体が動く間は倍率に上限があります。')+'</p>'+stopSettings()+'<div class="grid">'+button('lang',D('Language · 日本語','言語 · English'))+button('quality',D('Shadows','影')+' '+(u.lite?'OFF':'ON'))+button('audio',D('Sound','効果音')+' '+(audio?'ON':'OFF'))+button('resetCam',D('Reset camera','視点を戻す'))+'</div><p>'+(training?D('Click a gold dig site, then return to the cyan hopper. Use 1 / 2 / 3 for rover, base and build. Pick a frame, select a face and sinter. Install from the far end. Use +Z next to a machine, then bridge a level above it with 0.5 m frames.','金のマーカーで掘削、水色の投入口へ帰投。1 / 2 / 3 で回収車・基地・建設を切替。セルと方向を選んで焼結。設備は奥から設置。設備の隣で +Z に積み上げ、上段から横へ低いセルを渡すと屋根になります。'):D('Open Industry to order missing equipment. Collectors bring it to the dock and install it. Construction needs rails, a starter frame and a builder.','「運営」から足りない装置を取り寄せられます。回収車が運んで据え付けます。建設にはレール・初期セル・結合機が必要です。'))+'</p><small>'+D('Drag to orbit, pinch or scroll to zoom. The game auto-saves in this browser.','ドラッグで回転、ピンチやホイールで拡大。このブラウザーに自動保存します。')+'</small><hr><div class="row">'+button('save',D('Save & pause','保存して停止'))+button('reset',D('Restart…','最初から…'))+'</div><p class="hint">'+D('Physics in SI units. The material properties, joint geometry, prices and plant efficiencies include assumptions. No live equipment link.','物理量は SI 単位。材料物性・継手形状・価格・設備効率に仮定を含みます。実機接続はありません。')+'</p>'
+  s+='<p>'+D('1× runs in real time. Press [ or ] to change speed. Space pauses. Motion may limit the speed.','1× では現実と同じ速さで進みます。[ と ] で倍率を切り替え、Space で一時停止。機体が動く間は倍率に上限があります。')+'</p>'+stopSettings()+'<div class="grid">'+button('lang',D('Language · 日本語','言語 · English'))+button('graphics',D('Graphics','グラフィック'))+button('audio',D('Sound','効果音')+' '+(audio?'ON':'OFF'))+button('resetCam',D('Reset camera','視点を戻す'))+'</div><p>'+(training?D('Click a gold dig site, then return to the cyan hopper. Use 1 / 2 / 3 for rover, base and build. Pick a frame, select a face and sinter. Install from the far end. Use +Z next to a machine, then bridge a level above it with 0.5 m frames.','金のマーカーで掘削、水色の投入口へ帰投。1 / 2 / 3 で回収車・基地・建設を切替。セルと方向を選んで焼結。設備は奥から設置。設備の隣で +Z に積み上げ、上段から横へ低いセルを渡すと屋根になります。'):D('Open Industry to order missing equipment. Collectors bring it to the dock and install it. Construction needs rails, a starter frame and a builder.','「運営」から足りない装置を取り寄せられます。回収車が運んで据え付けます。建設にはレール・初期セル・結合機が必要です。'))+'</p><small>'+D('Drag to orbit, pinch or scroll to zoom. The game auto-saves in this browser.','ドラッグで回転、ピンチやホイールで拡大。このブラウザーに自動保存します。')+'</small><hr><div class="row">'+button('save',D('Save & pause','保存して停止'))+button('reset',D('Restart…','最初から…'))+'</div><p class="hint">'+D('Physics in SI units. The material properties, joint geometry, prices and plant efficiencies include assumptions. No live equipment link.','物理量は SI 単位。材料物性・継手形状・価格・設備効率に仮定を含みます。実機接続はありません。')+'</p>'
  }else if(k==='reset'){
   title=D('Plan a new launch?','最初の便の計画からやり直しますか？')
   s='<p>'+D('This replaces the local mission save.','このブラウザーの現在の進行状況を置き換えます。')+'</p>'+button('restart',D('Start over','やり直す'),'hot')
@@ -832,6 +878,7 @@ function dialog(k){
 }
 function save(){if(w&&u.intro>=9){stored=write('world',w);saveTime=performance.now()}}
 function planFlight(){
+ invalidateBatch()
  w=null
  $('game').hidden=$('intro').hidden=$('toast').hidden=true
  html('tools','')
@@ -839,7 +886,7 @@ function planFlight(){
  element.id='planner'
  H.prepend(element)
  planner(element,ja,{
-  language(value){ja=value;write('ja',ja);document.documentElement.lang=ja?'ja':'en'},
+  language(value){ja=value;write('ja',ja);document.documentElement.lang=ja?'ja':'en';$('graphicsAlert').textContent=graphicsReason()},
   launch(plan){
    w=init(plan)
    element.remove()
@@ -856,10 +903,11 @@ function outpost({x,y},kind){
 }
 function dispatch(key){
  if(!w)return
+ invalidateBatch()
  let [cmd,value]=key.split(':'),r=w.rovers[0],err=''
  if(!ctx&&audio)try{ctx=new AudioContext()}catch{}
  tone(360,.044)
- if(cmd==='lang'){ja=!ja;write('ja',ja);if(modal)dialog(modal);$('toast').hidden=true}
+ if(cmd==='lang'){ja=!ja;write('ja',ja);if(modal)dialog(modal);$('toast').hidden=true;$('graphicsAlert').textContent=graphicsReason()}
  else if(cmd==='clean'){if(modal)dialog('');clean(!u.clean)}
  else if(cmd==='skip'){setFlight(PRELUDE,9);u.snap=true;save()}
  else if(u.intro<9)return
@@ -935,7 +983,17 @@ function dispatch(key){
   write('world',null);planFlight()
  }else if(cmd==='save'){save();paused=true;dialog('');note(stored?D('Mission saved','保存しました'):D('Storage unavailable','保存先にアクセスできません'))}
  else if(cmd==='audio'){audio=!audio;write('audio',audio);dialog(modal)}
- else if(cmd==='quality'){u.lite=!u.lite;write('lite',u.lite);dialog(modal)}
+ else if(cmd==='graphics')dialog(cmd)
+ else if(cmd==='gPreset'){
+  slow=false
+  if(value==='auto'&&!stage.fallback){applyGraphics(preset('high',true),false);pacer.start()}
+  else if(graphicsLevels.includes(value))applyGraphics(preset(value))
+  dialog('graphics')
+ }
+ else if(cmd==='full'){
+  const change=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
+  change.catch(()=>{$('gCurrent').textContent=D('Full screen unavailable','全画面表示を利用できません')})
+ }
  else if(cmd==='resetCam'){mode(u.mode,false);dialog('')}
  else if(cmd==='pause'){paused=!paused;if(paused)save();else then=performance.now()}
  else if(cmd==='speed'&&SPEEDS.includes(+value)){speed=+value;limited=0;paused=false;then=performance.now()}
@@ -1039,13 +1097,27 @@ H.addEventListener('click',e=>{
 H.addEventListener('change',e=>{
  const {circuit,field}=e.target.dataset
  if(!circuit)return
+ invalidateBatch()
  const next={...rule(w,circuit),[field]:field==='rank'?Number(e.target.value):e.target.value}
  configure(w,circuit,next.rank,next.when)
  save();dialog('schedule')
  $('modal').querySelector('[data-circuit="'+circuit+'"][data-field="'+field+'"]').focus({preventScroll:true})
 })
 H.addEventListener('input',e=>{
- if(e.target.dataset.optic){
+ if(e.target.dataset.graphics){
+  const input=e.target,k=input.dataset.graphics
+  const value=input.type==='checkbox'?input.checked:+input.value
+  if(stage.fallback&&k!=='stats'){
+   if(input.type==='checkbox')input.checked=u.graphics[k]
+   else input.value=u.graphics[k]
+   return
+  }
+  slow=false
+  applyGraphics(preferences({...u.graphics,preset:'custom',[k]:value}))
+  if(input.type==='range')input.previousElementSibling.textContent=value+(k==='scale'?'%':' m')
+  $('gCurrent').textContent=D('Custom','カスタム')
+  for(const b of H.querySelectorAll('.gPresets button'))b.classList.remove('sel')
+ }else if(e.target.dataset.optic){
   const input=e.target
   u.optics[input.dataset.optic]=input.valueAsNumber
   input.previousElementSibling.textContent=input.value+input.dataset.unit
@@ -1088,8 +1160,8 @@ window.addEventListener('keydown',e=>{
 })
 window.addEventListener('keyup',e=>delete keys[e.code])
 window.addEventListener('blur',()=>{keys={};joy=[0,0];save()})
-document.addEventListener('visibilitychange',()=>{if(document.hidden){save();if(u.intro>=9)paused=true}})
-window.addEventListener('pagehide',save)
+document.addEventListener('visibilitychange',()=>{if(document.hidden){invalidateBatch();save();if(u.intro>=9)paused=true}})
+window.addEventListener('pagehide',()=>{invalidateBatch();save()})
 const touch=new Map(),canvas=$('surface')
 let moved=false
 function zoom(factor){
@@ -1121,6 +1193,7 @@ canvas.onpointerup=e=>{
  const build=u.mode==='build',p=stage.pick(e.clientX,e.clientY,build,u.gradePick)
  if(!p)return
  if(u.gradePick){
+  invalidateBatch()
   area={...area,x:rounded(p.x),y:rounded(p.y)}
   dialog('grade')
  }
@@ -1129,7 +1202,7 @@ canvas.onpointerup=e=>{
  else if(!build&&!u.port&&p.id!=null)dispatch('rock:'+p.id)
  else if(!build&&p.y< -1.5&&w.rovers.length&&!w.aiAuto&&!w.tip&&!onSupplyRun(w.rovers[0])){
   if(w.rovers[0].load&&Math.hypot(p.x-dock.x,p.y-dock.y)<1.8)dispatch('collect')
-  else target(w,0,'point',null,{x:clamp(p.x,-620,620),y:clamp(p.y,-620,-2.04)})
+  else{invalidateBatch();target(w,0,'point',null,{x:clamp(p.x,-620,620),y:clamp(p.y,-620,-2.04)})}
  }
 }
 canvas.onwheel=e=>{e.preventDefault();zoom(Math.exp(e.deltaY*.001))}
@@ -1142,30 +1215,39 @@ function moveStick(e){
 stick.onpointermove=e=>{if(stick.hasPointerCapture(e.pointerId))moveStick(e)}
 stick.onpointerup=stick.onpointercancel=()=>{joy=[0,0];stick.firstChild.style.transform=''}
 let limited=0,then=performance.now(),fraction=0,uiTime=-1
-function advance(ticks=1,deadline=Infinity){
+const simulation=startSimulation(__SIM_WORKER__)
+let previous,committedAt,waiting=0,physicsMs=0,pendingRealTime
+function invalidateBatch(){
+ simulation.invalidate()
+ previous=null
+ // At 1× honour every already-sampled tick before applying an input.
+ // A superseded worker reply is ignored, so a tick cannot count twice.
+ const live=pendingRealTime,elapsed=waiting
+ pendingRealTime=null;waiting=0
+ if(live)report(simulate(w,live))
+ if(elapsed&&speed===1&&w&&!paused&&!modal){
+  const wanted=fraction+elapsed/DT,ticks=Math.floor(wanted)
+  fraction=wanted-ticks
+  if(ticks)report(simulate(w,controls(ticks,Infinity)))
+ }
+ if(__QA__)physicsMs=0
+}
+function displayWorld(){
+ return motionBetween(previous,w,(performance.now()-committedAt)/(DT*1000))
+}
+function controls(ticks,budget){
  const x=joy[0]+Number(!!(keys.KeyD||keys.ArrowRight))-Number(!!(keys.KeyA||keys.ArrowLeft))
  const y=joy[1]+Number(!!(keys.KeyW||keys.ArrowUp))-Number(!!(keys.KeyS||keys.ArrowDown))
  const h=Math.max(1,Math.hypot(x,y)),a=Math.cos(u.az)/h,b=Math.sin(u.az)/h
  const steer=u.observe||u.mode==='build'||onSupplyRun(w.rovers[0])?[0,0]:[x*a-y*b,y*a+x*b]
- let old=w.rev,free=w.free,reason,last,paid=w.accounts.latest
- function interrupt(){
-  if(w.rev!==old&&u.mode==='build'){
-   const j=w.jobs[0]
-   if(!w.free)advise()
-   else if(j?.fixed&&!j.k)u.sel=j.dest.id
-   old=w.rev
-  }
-  if(w.events.length){
-   if(w.events.includes('impact')){
-    const h=w.impacts.at(-1)
-    if((!stopOff.impact||u.impact?.t===h.t)&&inField(h.x,h.y))focusImpact(h)
-   }
-   if(speed>1)reason=stopReason(w.events,stopOff)
-   last=reason||w.events.at(-1);w.events.length=0
-  }
-  return reason||free!==w.free||performance.now()>=deadline
+ return {ticks,steer,speed,off:stopOff,budget,focusTime:u.impact?.t}
+}
+function report({used,free,paid,reason,last,focus,suggest,select}){
+ if(focus!=null)focusImpact(w.impacts[focus])
+ if(u.mode==='build'){
+  if(suggest)advise()
+  else if(select!=null)u.sel=select
  }
- const used=interrupt()?0:advanceTicks(w,ticks,steer,interrupt)
  if(reason){
   speed=1;limited=0;fraction=0
  }
@@ -1182,17 +1264,49 @@ function advance(ticks=1,deadline=Infinity){
  if(reason||last||paid!==w.accounts.latest||modal||performance.now()-saveTime>3000)save()
  return used
 }
-function play(dt){
+// Preserve synchronous manual QA stepping for existing scripts.
+function advance(ticks=1,deadline=Infinity){
+ invalidateBatch()
+ return report(simulate(w,controls(ticks,deadline-performance.now())))
+}
+function play(dt,sync=false){
  if(paused||modal||document.hidden||dt<=0)return
+ if(sync)invalidateBatch()
+ else{
+  waiting+=dt
+  if(simulation.busy)return
+  dt=waiting;waiting=0
+ }
  const wanted=fraction+dt*speed/DT,ticks=Math.floor(wanted)
  fraction=wanted-ticks
  if(!ticks)return
  // Bound wall-clock work, never the size of a physics tick. If mechanics
  // fill the budget, drop only the unmet display speed. Never catch up after
  // an alert, a pause or a speed change.
- const budget=clamp(dt*700,12,65)
- const used=advance(ticks,speed===1?Infinity:performance.now()+budget)
- limited=speed>1&&!modal&&used<ticks?used*DT/dt:0
+ const background=!sync&&simulation.active
+ const job=controls(ticks,speed===1?Infinity:background?48:clamp(dt*700,12,65))
+ if(!sync&&speed===1)pendingRealTime=job
+ function done(next,result){
+  pendingRealTime=null
+  const site=w.impacts.indexOf(u.impact)
+  if(site>=0)u.impact=next.impacts[site]
+  previous=w===next?null:w
+  w=next;committedAt=performance.now()
+  if(__QA__)physicsMs+=result.ms
+  const used=report(result)
+  limited=speed>1&&!modal&&used<ticks?used*DT/dt:0
+  if(result.reason||modal){
+   waiting=0;then=performance.now()
+   readout()
+  }else if(background&&simulation.active&&waiting>0){
+   // During a long haul one or more display frames may have elapsed
+   // while the worker was busy. Submit those requests without a RAF gap.
+   const elapsed=waiting;waiting=0
+   play(elapsed)
+  }
+ }
+ if(sync)done(w,simulate(w,job))
+ else simulation.run(w,job,done)
 }
 function loop(now){
  const dt=Math.max(0,(now-then)/1000);then=now
@@ -1205,14 +1319,29 @@ function loop(now){
  else play(dt)
  if(now-uiTime>90||$('game').hidden&&u.intro>=9){readout();uiTime=now}
  if(message<now)$('toast').hidden=true
- if(!document.hidden)markers(stage.draw(w,u,Math.min(dt,.22)))
+ if(!document.hidden&&pacer.tick(now,u.graphics,display)){
+  markers(stage.draw(displayWorld(),u,Math.min(.22,Math.max(0,(now-lastDraw)/1000))))
+  lastDraw=now
+ }
  if(!manual)requestAnimationFrame(loop)
 }
 if(__QA__){
- const render=(dt=.2)=>{u.snap=true;readout();markers(stage.draw(w,u,dt))}
+ const render=(dt=.2)=>{invalidateBatch();u.snap=true;readout();markers(stage.draw(w,u,dt))}
  window.lab={get w(){return w},u,adapt:render,plan:planFlight,launch(s){setFlight(s);render()},render(t){if(t!=null)setFlight(PRELUDE,t);render()},
   run(s){if(!modal&&!paused)advance(Math.round(30*s));readout()},
-  frame(s){play(s);readout()},cmd:dispatch,advance,get modal(){return modal},get speed(){return speed}}
+  benchmark(dt,now=performance.now()){
+   play(dt)
+   const physics=physicsMs,end=performance.now()
+   physicsMs=0
+   if(!pacer.tick(now,u.graphics,display))return {skip:true,physics,worker:simulation.active}
+   u.benchmark=true
+   markers(stage.draw(displayWorld(),u,Math.min(dt,.22)))
+   u.benchmark=false
+   const {calls,triangles}=stage.info.render
+   return {physics,draw:performance.now()-end,calls,triangles,worker:simulation.active}
+  },
+  get worker(){return simulation.active},get busy(){return simulation.busy},
+  frame(s){play(s,true);readout()},cmd:dispatch,advance,get modal(){return modal},get speed(){return speed}}
 }
 readout();if(!w)planFlight()
 if(!manual)photosReady.then(()=>{then=performance.now();requestAnimationFrame(loop)})

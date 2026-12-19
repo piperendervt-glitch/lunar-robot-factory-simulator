@@ -6,11 +6,13 @@ Land one factory. Build the machines that build the next one.
 
 [日本語](README.ja.md) · **0.10.0-beta.1** · [MIT](LICENSE) · [World model and assumptions](MODEL.md) · [Independent contact study](validation/README.md)
 
-Version 0.10 is built world first: a small physics model of the lunar surface runs underneath, and the game rules read from it. Regolith is dug by the kilogram, rovers move by wheel slip in lunar gravity, the Sun crosses the sky over a 29.5 day cycle, and power, heat and structure follow from that. The picture uses the same state: one hard light, a black sky, no baked shading.
+Version 0.10 builds its game rules on a physics model of the lunar surface. Rovers dig regolith by the kilogram and move by wheel slip in lunar gravity. The Sun crosses the sky over a 29.5-day cycle. The simulation tracks power, heat and structural loads throughout. Watch the long shadows, Earthshine, vehicle lights and tracks left by the wheels.
 
 ## Play offline
 
-[Download the single-file game](https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/raw/refs/heads/main/play/LunarRobotFactorySimulator.html). Save the HTML and open it locally in Chrome or Edge with WebGL 2. You can also download the repository ZIP, extract it and open `play/LunarRobotFactorySimulator.html`. No server or install is necessary. If the browser displays code, save the file with its .html extension. English is the default. The 日本語 button switches languages.
+[Download the single-file game](https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/raw/refs/heads/main/play/LunarRobotFactorySimulator.html). Save the HTML and open it locally in Chrome or Edge with WebGL 2 and HDR. If either is unavailable, the game explains why and switches to a 2D map. You can also download the repository ZIP, extract it and open `play/LunarRobotFactorySimulator.html`. No server or install is necessary. If the browser displays code, save the file with its .html extension. English is the default. The 日本語 button switches languages.
+
+The game briefly measures frame times on first launch. Open **Settings → Graphics** and choose **Auto test** to measure again in the current view. Pick Low, Medium, High or Ultra and adjust individual options to create a custom profile. Frame statistics and dynamic resolution are optional. Depth of field and grain apply only in photographic mode. The browser stores graphics preferences separately from your mission. The HTML includes a simulation worker. Busy vehicles may limit the speed you can reach during fast-forward.
 
 In **Plan your first flight**, choose a launcher and cargo within the displayed budget. Check the outlook for mining, sintering, assembly and the lunar night, then select **Launch**. Unspent credits carry over to the Moon. The **Standard** loadout starts the tutorial below with one collector, two builders, three roll-out PV kits and no mirror kit.
 

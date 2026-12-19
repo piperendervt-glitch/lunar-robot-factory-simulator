@@ -103,6 +103,20 @@ input:invalid{border-color:#ff9278}
 #mini svg{width:100%;height:100%;stroke:none}#mini .cap{position:absolute;top:6px;left:9px;font-size:9px}#mini i{position:absolute;bottom:6px;right:9px;font:10px var(--mono)}
 #bar{height:3px;width:100%;background:#354754;margin-top:5px}#bar div{background:var(--ice);min-width:0;padding:0;height:3px}
 #modal{display:grid;place-items:center;background:#0007;z-index:10;pointer-events:auto}
+.modal:has(.gfx){width:min(640px,95vw)}
+.gfx label,.gfx>.spread{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;font-size:14px}
+.gfx label{border-bottom:1px solid #233444;color:#eef4fb;cursor:pointer}
+.gfx label>span:last-child{display:grid;justify-items:end;min-width:76px}
+.gfx small{display:block;line-height:1.45;color:#9bafbf;font-size:12px}
+.gfx small.gCost{display:inline-block;font-size:10px;color:#84dbd1;border:1px solid #295355;border-radius:4px;padding:0 4px}
+.gfx select{background:#1a2a38;border:1px solid var(--l);padding:6px;color:white;font:inherit;border-radius:5px}
+.gfx input{accent-color:#63e5d7}.gfx input[type=range]{width:clamp(78px,21vw,170px);touch-action:none}
+.gfx input[type=checkbox]{width:21px;height:21px;flex:none}
+.gPresets{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px}
+.gPresets button{flex:1;padding:6px 9px}
+.gPresets button.sel{background:#17434a;border-color:#52c1ba}
+#frameStats,#graphicsAlert{position:fixed;z-index:22;pointer-events:none;right:12px;padding:5px 9px;font:12px monospace;border-radius:4px;background:#080f19e8;color:#9af5df}
+#frameStats{top:2px}#graphicsAlert{bottom:1px;color:#ffd896;max-width:95vw}
 .modal{width:min(530px,94%);max-height:90%;padding:24px;background:#101923fc;box-shadow:0 24px 65px #0009}
 .modal h2{font-size:22px}.modal p{font-size:14px;margin:12px 0;line-height:1.75;color:#dce4ed}
 .modal button{min-height:40px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}

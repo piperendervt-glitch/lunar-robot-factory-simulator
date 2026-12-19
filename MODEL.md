@@ -71,6 +71,14 @@ All three complete a small resupply and the powered night. The second collector 
 * A frame has a wall-time budget for acceleration. When that expires the HUD reports the achieved rate and drops the unfulfilled acceleration request. No motion ticks are skipped. Enabled alerts restore 1× at the event boundary and discard the rest of the request. Settings cover process completions, arrival, dawn, dusk, the onset of power throttling, a worsening tip or slide warning, joint breakage, overturning, and stuck rovers or carriages. A warned job reports tilt growth once it exceeds its starting angle by 1 µrad. Automatic pickups and unloading do not prompt for manual action.
 * `tests/clock.mjs` compares whole states after one-tick calls, bulk calls and JSON reloads at irregular boundaries. A 5,625 s run with a sieve and furnace needs 96 intervals instead of 168,750 calls and has identical state. Against an independent 30 Hz Euler heat and battery calculation the absolute differences were 4.26 × 10⁻⁸ K and 3.19 × 10⁻¹² kWh. `node tests/clock.mjs --cycle` also computes all 76,543,290 Euler ticks of a solar day. The maximum difference sampled every minute and at the end was 2.67 × 10⁻⁶ K, below the 10⁻⁴ K test tolerance. These are numerical comparisons within the model.
 
+### 依頼17　描画と物理の並行実行
+
+配布時に `src/sim-worker.mjs` も同じシミュレーションモジュールから束ね、単一 HTML 内の文字列から Blob Worker を起動する。外部通信は不要。物理は従来の 30 Hz、休止時の積分区間を保つ。早送り中は操作に対する応答を考慮し、Worker 1回の時間予算を48 ms（**仮定**）、同期経路は従来の各回の実時間の70 %を12〜65 msに制限し、1×は無制限とする。Worker が前の要求を計算中に経過した実時間分は、返答時にまとめて次の要求に入れる。予算を超えた分は未達の倍率として扱う。位置、電力、決済が異なる時計で進むことはない。設定や GPU によって実時間あたりの進みは変わる。
+
+Worker への要求は同時に一件まで。画面上の最終確定 tick を操作・保存の基準とし、操作、停止、再開始、非表示などで先行計算中の返答を破棄する。1× だけは操作の直前に要求済みの tick を主スレッドで確定し、遅着する同内容の応答を無視する。次の依頼では操作済みの全状態を渡す。通常の応答では圧力格子の代入・削除を差分で送り、不変の地形高差と接続済みケーブルの経路を再利用する。描画用の補間状態や計測値は版16の保存に含めない。起動失敗時と QA の同期ステップ（`lab.run`, `lab.frame`, `lab.advance`）は同じ関数を主スレッドで実行する。QA の `lab.benchmark` は本番と同じ非同期経路を使う。
+
+回収車の平面位置・方位・輪角・沈下と台車の軌道位置・旋回角・腕の進捗は、隣接する確定 tick の間だけ線形補間する。表示上の仮定として `a + (b − a) × clamp(確定後の経過秒 / (1/30), 0, 1)` とし、補間による表示の遅れは最大 1 tick。地形や支持・荷の切替時と、早送りなどで2 tick 以上離れた状態では最新の確定姿勢を使い、実際の経路を直線で横切らない。`tests/worker.mjs` で別スレッドの全保存文字列を同一入力・同一 tick の直接実行と照合する。
+
 ## World layer
 
 | Topic | Simulated | Constants and source | Boundary |
@@ -501,9 +509,15 @@ The usable capacity is max(0, Q)/1000 kW. Assume each kW drawn on this circuit b
 
 ## Picture
 
-The Sun moves with mission time. Shadows are hard because there is no air. Fill light is sunlight bounced off ground of albedo 0.12, and at night earthshine at its true ratio to sunlight (about 1 : 8400 at full Earth) plus the lander's lamps. A centre-weighted histogram drives one exposure for the whole image. Eye mode also uses local adaptation. Photographic mode uses global exposure and a soft shoulder.
+The Sun moves with mission time. Even in vacuum its finite angular size gives a penumbra. Fill light is sunlight bounced off ground of albedo 0.12, and at night earthshine at its true ratio to sunlight (about 1 : 8400 at full Earth) plus the lander's lamps. A centre-weighted histogram drives one exposure for the whole image. Eye mode also uses local adaptation. Photographic mode uses global exposure and a soft shoulder.
 
-Regolith is shaded with a Lunar-Lambert law (0.75 Lommel-Seeliger, 0.25 Lambert) and a shadow-hiding opposition surge, which is why low-Sun ground stays bright and the area around the camera's own shadow glows. Albedo and relief textures carry no baked light. Metals reflect a bright ground and a black sky. The renderer samples saved peak pressure bilinearly on the same 10 cm nodes as excavation and grading. At 10 kPa (laden pressure rounded up), the graphic darkens by 30% and the normal uses a central difference of 18 mm nominal sinkage (rounded from 17.4 mm). The pressure mark adds no second physical depression.
+Regolith uses the Lommel–Seeliger disk function described in §17 below. Albedo and relief textures carry no baked light. Metals reflect a bright ground and a black sky. The renderer samples saved peak pressure bilinearly on the same 10 cm nodes as excavation and grading. At 10 kPa (laden pressure rounded up), the graphic darkens by 30% and the normal uses a central difference of 18 mm nominal sinkage (rounded from 17.4 mm). The pressure mark adds no second physical depression.
+
+### 依頼17　月面の測光
+
+入射・出射方向と法線との余弦の正部分を i, e、光源とカメラの開き角を α とする。直射の表示輝度は光源照度 × 地色 / π × [2i / max(i+e,10⁻⁶)] × [1 + 0.70 / (1 + tan(α/2)/0.06)] / [1 + 0.28 sin(α/2)(2−i−e)]。第一項は法線方向で正規化した Lommel–Seeliger、第二項は Hapke (1986), *Bidirectional reflectance spectroscopy 4. The extinction coefficient and the opposition effect*, Icarus 67, 264–280 の影隠しの形。振幅0.70と幅0.06、最後の粗面の相互遮蔽は**仮定**。α=0 で投影の影と視線が重なり、照らされた円盤は中心も縁も1.70。半角の余弦の二乗には10⁻⁸の下限を置く。多重散乱、コヒーレント後方散乱、波長依存は省略した。アポロ写真と比較するのは傾向だけで、実測への当てはめはしていない。
+
+地表、掘削と盛土、荷台、荷下ろし粒、岩に適用する。機体は付着被覆率で塗装の応答と混ぜ、鏡面成分を被覆率ぶん落とす。作業灯にも同じ方向依存性を仮定する。熱・発電用の反射率0.12、土量、物理の沈下量は変えない。
 
 The sensor and display assumptions are specified in the section on sky observation below. Indicator lenses and HUD colours are illustrative.
 
@@ -527,6 +541,16 @@ The roll uses its own 0.8 × 3 m receiver box from cassette to end bar. The nomi
 The [texture workflow](tools/texgen/README.md) exports five orthographic views per assembly with calibrated depth, shaded clay and unlit colour. The optional JPEGs use the same cameras. Each mesh carries the reference position and normal of each vertex through articulation. Depth rejection with a tolerance of 1.5 pixels along the face normal prevents a foreground part from painting the part behind it. Blend valid views with weights max(0, n·d)⁴. A closed-shell image takes priority where both lander references see the same surface. Unseen surfaces retain vertex colour. Apply dust and lighting afterward. The exporter, shape checks and game run locally.
 
 At build time rasterize every available camera at 1024 × 1024. Round normalized reference depth to 0…65,534, using 65,535 for background. Adjacent samples are differenced modulo 65,536 and gzip-compressed. The quantisation error is at most 1/131,068 of the calibrated depth range. The browser decodes these streams and the original JPEGs concurrently before the first normal render. Cameras of the same layout share shader code. Only calibration uniforms differ. If image decoding or gzip decompression fails, the assembly keeps its vertex colours. These changes preserve the projection resolution and the depth test tolerance. The 30 depth layers occupy 60 MiB uncompressed.
+
+### 依頼17　機体の外装と光学系
+
+機体の寸法と表面仕上げは描画用の**仮定**。回収車の上面写真に合わせ、電子機器カバーに 3 mm の面取り、幅 3 mm の継ぎ目、半径 5 mm の座金と六角ボルトを左右5本ずつ設けた。マストには給電線と信号線（追加の線の半径 4 mm）をまとめる留め具を3か所、甲板上にはコネクタと支持具を設けた。双眼部は半径 26 mm、中央の膨らみ 5.5 mm の凸面。レンズは着色した不透明な誘電体（金属度0、粗さ0.09、Three.js 標準の屈折率1.5）として地面や光源の映り込みを近似し、内部の透過・屈折を追わない。これらの細部は既存の機体・組立キットの質量と工数に含め、カメラと照明には従来の給電を使う。見た目の凹凸は接触、熱、電力、積載に影響しない。
+
+`src/finish.mjs` では関節を動かす前の部品座標を法線の絶対値が最大の軸から投影する。32 cm ごとに一周する角度を u, v とし、以下の2枚を一つの配列テクスチャとして生成する。辺は機体細部の段階に応じて無効・128・256・512画素。別途、色の投影画像はテクスチャ解像度25・50・100%に応じて最小ミップ段を 2, 1, 0 とし、見える細部を最大 256, 512, 1024 画素相当に制限する。高と最高の標準設定はともに100%。標準的な等方ミップ選択に従い、画面横または縦の1画素に対応する元画像の画素幅の大きい方を ρ として log₂(max(1,ρ)) と最小段の大きい方を使う。絵の位置を決める参照深度は常に原寸を使い、メモリー上には元の色画像も残す。
+
+* 多層断熱材のしわは高さ h = 1.2 |sin(3u − 2v + 0.7 sin 4v)| + 0.6 |sin(5u + 7v + sin(2u − 3v))| + 0.2 sin(17u + 4v + 1.8 sin(4u + 2v)) mm。中央差分による負の勾配を x, y とし、r = h/mm − 1 とする。RGBA の8ビット値は (128 + 508x, 128 + 508y, 128 − 90r, 128 + 75r)。各成分を 0〜255 の整数に丸め、急な折れ目での傾きを約 ±0.25 に制限する。
+* 研磨筋は g = 0.7 sin(47v + sin 11v) + 0.3 sin(37v + 3u + 2 sin 5u)。RGBA は (128, 128 + 16g, 128 + 96g, 128 − 80|g|)。Three.js r180 の異方性 GGX を使い、研磨筋の直交方向に強度 0.44 を与える。元の金属度が 0.8 以上の部品を研磨面とみなす。
+* 各成分から 128 を引き 127 で割り、RG を 0.25 倍して接線方向の法線成分に、BA をそれぞれ 0.10、0.08 倍して粗さ、金属度に加算する。法線を正規化し、粗さを 0.06〜1、金属度を 0〜1 に制限する。金色の箔と研磨面で強度1、白い被覆材で 0.42。他の塗装では適用しない。異方性と凹凸は砂で覆われていない面積の割合に従い弱める。1画素あたりの投影幅（UV の fwidth の長さ）が一周期の 0.015〜0.065 になる間に smoothstep で消す。繰り返し模様と係数は近景での視認性から決めた。
 
 ## Traceability
 
@@ -798,7 +822,7 @@ The scoop samples the centre of its patch before and after each cut, weighting a
 - 遠方へ向かう走行帯は東西 ±620 m、南端 −620 m。近距離の格子の外では8近傍の疎な0.5 m格子を使う。距離 d の辺の勾配 g は標高差の絶対値を d で割り、20%超は通れない。経路の評価長は d (1 + 0.6g − 0.1f) m。f は10 cm格子に残る整地済みの割合。勾配10%で6%増、全幅の整地で10%減とする探索上の**仮定**。対角距離を含む残距離推定に1.2倍の重みを置き、調査する格子点は12万まで。障害物を避ける余裕は船体半径に0.75 m、原子炉中心から1.35 m、ほかの停止車から1.4 m。行き止まりや大きな迂回で探索が打ち切られる場合がある。最短経路の保証はない。
 - 回収車がブレードを通した列は f = 1 とし、車体中心下の補間値を使う。掘削や盛土で動いた土に以前の係数を残さない。地盤の支持係数 kc、kφ を (1+f) 倍にする**仮定**。既存の n = 1 の車輪式で、同じ荷重の整地済み区間は沈下量が 2^(−2/3) ≈ 0.630 倍、転がり抵抗が 2^(−1/3) ≈ 0.794 倍。せん断接触長も変わる。速度の割増は行わず、車輪と押土に同じ支持力を使う。直進可能な長い平坦路を地形にあらかじめ作ってはいない。
 - 「運営 → 採氷・運搬経路」で補給機からの回収を往復・1往復・新規出発停止に切り替える。既定は従来の往復。経由点は1点、往復両方に使い、現場の閉塞時は再指示が必要。見積りは投入口から経由点を通ったランプまでの折れ線距離を L、車輪周速を v として、1往復 2L/v に入門4秒、標準・現実160秒の荷役時間を足す。各積荷は200 kg・0.25 m³の両制約を使う。荷台に残る分の全往復の下限と、運転中の経路・積み下ろし・充電の残り目安は別に表示する。走行中の見積りは未整地・水平面に換算し、坂や渋滞による遅延は逐次反映される。
-- 走行・荷役・掘削中の保温は 0.45 max(0,140 − T) W、初期の運転連動時は前照灯または作業灯が 15(1 − V) W。熱の漏れを0.45 W/K、始動部保温の代表温度を140 K、照明定格15 Wとする**仮定**。T はその場所の表面平衡温度、V は車体高さ0.5 mでの太陽可視率。0.5 m、60秒、地形の改変ごとに再標本化する。永久影で約42.9 Wを車両の既存負荷に加算。入門・標準は基地からの連続給電を仮定、現実では内蔵電池を消費。停止・休眠時の保温、機体の熱慣性、凍結による故障は省略する。常時点灯・消灯とカメラの給電は後述の版16の規則を使う。描画時は局所の地形・機器の影を近くでは半幅17 m、遠隔地では34 mの影テクスチャに取り、中心の地表上5 mの太陽も参照して縁やマストを描く。露出と補助光は視認性のための表現上の仮定。描画用の露出や影の近似は発電・熱計算への入力に使わない。
+- 走行・荷役・掘削中の保温は 0.45 max(0,140 − T) W、初期の運転連動時は前照灯または作業灯が 15(1 − V) W。熱の漏れを0.45 W/K、始動部保温の代表温度を140 K、照明定格15 Wとする**仮定**。T はその場所の表面平衡温度、V は車体高さ0.5 mでの太陽可視率。0.5 m、60秒、地形の改変ごとに再標本化する。永久影で約42.9 Wを車両の既存負荷に加算。入門・標準は基地からの連続給電を仮定、現実では内蔵電池を消費。停止・休眠時の保温、機体の熱慣性、凍結による故障は省略する。常時点灯・消灯とカメラの給電は後述の版16の規則を使う。描画時は中心の地表上5 mの太陽も参照して縁やマストを描く。影の範囲と解像度は後述の依頼17の設定に従う。露出と補助光は視認性のための表現上の仮定。描画用の露出や影の近似は発電・熱計算への入力に使わない。
 - 氷を含む既知の調査区は (28, −42) m と東西2 mの3区画で各570 kgと**仮定**。指示時に調査座標を登録し、同じ地盤を各バケットの全質量だけ掘り下げる。自動回収は通常のレゴリスを対象とする。氷は荷の一部として質量と電池負荷に含める。投入口に戻って荷下ろしを完了した分だけ、乾燥分をふるい原料、含氷量を密閉原料中の氷として別々に記帳。採掘契約の原土量には乾燥分だけを加える。固体の保管場所は投入口脇の地面とし、氷が最初から精製水として使えることはない。
 - 「酸素・計算」でプレイヤーが入力を切り替える。既存の地球製抽出装置に密閉加熱槽と水電解部を含む**仮定**で、4 kWと扉放熱板の余力を共用。25 MJ/kg の既存予算を密閉分離・融解5 MJ/kg、電解・冷却・液化20 MJ/kgに配分する**仮定**。定格1 kgで1,250秒と5,000秒。水は処理槽で保持し、満杯のガスタンクを超えて生産できない。水と液化ガスは船体荷重に加える。乾燥分の選別と熱処理は独立した流れに簡略化した。水素は液化貯蔵まで。既存のメタン・酸素機に水素を代用できない。
 - 現実・追尾翼2枚、電池2台、回収車、ふるい、抽出装置、極低温タンク各1台で確認。中央まで約50.48 m、掘削開始307.33秒、積載完了4,307.33秒、帰投投入4,751.50秒。200 kgのうち氷8.80536 kg、乾燥分191.19464 kg。全量を処理して蒸発分を含め酸素7.82699 kg、水素0.97837 kg。初期の氷・水・ガス在庫はゼロ。
@@ -1001,6 +1025,35 @@ The scoop samples the centre of its patch before and after each cut, weighting a
 数値計算上の**仮定**として、結合機が動く間は30 Hzで荷重を更新し、静止時も積分区間の終端で部材温度か外皮の平衡温度が前の構造計算から1 K以上変われば再計算を促す。落下と再施工の重なり検査では1 m角の部材に対し、水平2軸の中心間距離がともに0.98 m未満なら接触とする。外形の小さな面取りや傾斜による隣の区画への誤接触を避ける近似で、回転した角同士の接触までは解かない。
 
 残存セルまたはその上の機器に着地した部品は、積み重なった分も下のセルに重量を返す。落下した機器・結合機は既存の設備占有高さ0.75 mと重心高さ0.37 mで代用する。着地した物の上に設備を重ねて設置することはできない。着地でほぞは固定されず、下を撤去・回収すると積んだ部品も落下する。複数の支持点のうち最も高い1点で受ける近似で、衝突時の衝撃荷重や跳ね返りは省略した。
+
+## 依頼17　影・光学・端末設定
+
+以下の係数・解像度・表示距離は、既存の天体と設備寸法を除き、すべて見え方と負荷についての**仮定**。描画の都合で照明回路の指令、粉塵の付着、被曝、操舵、得点、保存版16を変更しない。§16の露出を引き継ぎ、以下の項目を更新する。
+
+### 太陽と接地
+
+* 太陽の半径は物理層の0.2666°。平地で高さ H、太陽高度 α のとき影の長さは H / tan α。遮蔽物から光線に沿って d 離れた受光点で、光線に直交する面上の半影幅は 2d tan(0.2666°)。実際の受光面では傾きに応じて伸びる。空気の有無とは独立。低では太陽影を省略。ほかの段階は太陽から見た32×18 m と 2D×96 m の直交投影を重ねる。D は設定距離 40〜800 m、高は600 m。光線に沿う奥行きは両方とも注視点から前後 D+40 m。近い窓の端から幅の8%の範囲を滑らかにつなぐ。解像度 n は1024・2048・4096、遠い窓の幅は min(4096,2n)。
+* 描画用の地形は注視点付近の半幅13 mを10 cm間隔とし、その外の格子番号 d=1〜62 を 13 + d/2 + d²/961 m に置く。外周は半幅50〜100 mを2 m、100〜600 mを4 m、600〜768 mを12 m刻みの正方形にして各辺を128分割し、内周と継ぎ目なく結ぶ。仮定した標本密度のため、遠くの狭い凹凸やわだちの形は省略される。接地を計算する高さ場には変更なし。
+* 画素の中央と斜め4点（1画素または6.5 cm以上）で遮蔽物を探し、最大の奥行き差を d とする。半径 d tan(0.2666°) の円盤内を等面積、黄金角で6・12・24点標本化。最小半径0.72画素、深度差4 mmまでを同一面扱い。法線方向のずらしは近い窓で 0.004+14/n m、遠い窓で 0.012+70/n m。密着部の光漏れ、細線の欠落、半影の粒、浅い斜面の縞が残りうる。地表裏側への直接光は幾何法線の入射余弦0〜0.018で減衰する。
+* 焼き込んだ2方向の可視率に加え、16 m 四方を512²で受ける接地遮蔽を使用。ポーズ後の脚・フレーム・車輪と地面の隙間 g、水平距離 ρ に対し、暗さは A clamp(1−g/r) clamp(1−(ρ/2r)²)² の最大値。基準は A=0.8 と既存の足半径、車輪は0.93と0.113 m、腹部は0.47と0.56 m、原子炉パッドは0.12 m。画面上の補助遮蔽は深度の対向標本6対（2〜12画素、60°刻み）を使う。手前への深度差を0.07〜0.28 mで切り、対の和を0.001〜0.028 mで滑らかに0〜1に変換。平均の最大48%を暗くし、14〜30 mで消す。画面外の遮蔽物、物質を透過する光は追跡しない。
+* 地面の反射光は太陽照度を1とし、注視点の太陽可視率 × 0.12 × (max(0,太陽高度の正弦)+0.12) を機体下面へ。最初の0.12は土のアルベド、後の0.12は斜面の寄与。全天の拡散成分は太陽可視率と地球照のそれぞれ0.055倍。永久影の盆地には半径18 mの縁の8方位の太陽可視率平均 × 0.04 × 土のアルベド × 正の太陽高度の正弦を加え、中心から縁まで直線的に減らす。地球照の方向・位相と地形遮蔽は既存の天体モデル。実時間の代表点による近似のため視点に依存し、多重反射の収支を解いていない。
+
+* 注視点だけが影に入ったときの黒つぶれを防ぐため、中心の太陽可視率 L に (1−L) × 0.16 × 周囲4点の太陽可視率の和を足して反射光と拡散成分を見積もる（**仮定**）。4点は東西南北各6 m、地上0.15 m。発電と熱には使わない。
+
+* 永久影の盆地では斜光の投影誤差を抑えるため、注視点が中心から48 m以内のとき、実際の地形を中心から±50 m、0.5 m刻みの201×201点、半精度で標本化する。太陽光線に沿って1〜36 mを1 m間隔で調べ、受光点より高さ Δz の標本について、直射の通過率を smoothstep(−s, s, 太陽高度の正弦 + (0.025−Δz)/d) とする。d は光線上の距離、s は太陽の角半径の正接（半影オフ時は10⁻⁵）。地形と影マップの通過率の最小値を使い、中心から16〜20 mで追加遮蔽を消す。2.5 cmの浮動小数点・標本化誤差の補正と標本密度、遷移距離は描画上の**仮定**。低画質でも接地遮蔽は残す。
+
+### 近景と写真
+
+* 物理と同じ高さ場に、地表 XY に固定した色と法線の凹凸を重ねる。小クレーター・小石・粒の区画は1 mあたり2.1・13.7・59.1個。中心を区画幅の最大15.5%ずらし、半径は区画の11〜33%。粒子の色の揺れは2.5 mm単位。表示密度0・0.55・1・1.45、指定距離の55〜100%と画素の投影幅で減衰させる。掘削・盛土は高さ変化の絶対値6 cmを1とする m を使い、崩れを 4m(1−m) で縁に集める。これらの模様は質量も衝突体も増やさない。斜面の法線画像を基本0.42倍、細部0.24倍で重ね、9〜64 mで6%まで下げる。
+* 小クレーターは密度の0.14倍、小石は(0.32+0.56 × 縁の値)倍の区画を選ぶ。小石の断面は八角形、長短軸比は最大1.4。法線の追加傾斜は0.34倍、粗さの変化は色の変動幅の0.24倍とする（**仮定**）。舗装済みタイルには追加しない。
+* わだちは既存の最大圧力と18 mm換算の沈下法線を使う。隣の2点の圧力和が大きい軸を走行方向と推定。山の間隔は約52 mm（120 rad/m）、色の相対振幅0.27。保存したのは圧力であり、車輪の回転位相や重複する走行順までは復元できない。土の実際の高さ、走行抵抗、掘削量は共通。荷台や機体の近景材質は上の投影節を参照。
+* 半精度 HDR と測光は全3D画質で共通。にじみは従来の設定値に0.76を乗じ、太陽が見えるときだけ中心の反対側0.64倍の位置に半径0.04〜0.077画面高の弱い像（線形 RGB 最大0.003, 0.006, 0.005）を足す。写真機で任意に、中央の奥行き f に対し半径 min(5,9|1/z−1/f|) 画素、0.45画素から12点のぼけと、振幅±5.25%の固定粒状感を選べる。距離単位は m。レンズ設計やフィルム感度の実測は用いていない。
+
+### 端末の負荷
+
+* 画面の CSS 寸法を100%とし50〜200%に変更可能。最大テクスチャ辺長で制限する。低・中・高・最高の順で解像度65・85・100・135%、描画上限30・60・60・無制限 fps、距離80・240・600・800 m、近景4・8・14・24 m、粒子25・50・75・100%、恒星1000・4000・9096・9096個。中の簡易 FXAA は斜め4画素の輝度差が最大値の15%を超えるとき輪郭方向±3画素以内で平滑化。高と最高は MSAA 4標本を要求しハードウェア上限を適用。設定変更時に投影色のミップ段を切り替える。元画像と深度は再読込不要のため保持。
+* 初回の描画開始時と再計測時は高で22フレーム間隔を計り、最初の4を除く18点の小さい方から15番目を使用。12・18・28 msを境に最高・高・中・低。100 ms超では理由を表示。自動低下を有効にすると30描画の平均が目標間隔の115%超なら解像度を5ポイント下げ、50%で止める。無制限の目標は60 fps。動的低下量と全画面状態は一時的。画質の指定は端末の lrfs16.graphics に保持する。物理の入力処理は描画上限で間引かない。
+* WebGL 2 または HDR が使えない端末では低の平面地図へ切替。地表の相対高度を128²で色分けし、回転後の平面座標で選択する。北向き画面では東が右、北が上。積み重ねた部材のずらし、飛行と星図は模式表示で、3Dの輝度・遮蔽を再現しない。回路と観察機器は同じ世界のものを使う。
 
 ## 依頼16　天の川と大小マゼラン雲の面輝度
 

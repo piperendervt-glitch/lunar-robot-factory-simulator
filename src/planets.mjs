@@ -185,12 +185,13 @@ export function distantEarth(radius){
 // detector. Its off-axis glare is applied by the optics after occultation.
 const heavens=planet+galaxyShader+`
 uniform sampler2D uStars;
+uniform bool uGalaxy;
 uniform float uVisible;
 uniform vec2 uSize;
 uniform mat3 uEquator;
 varying vec3 vRay;
 vec3 space(vec3 d,float pixel){
- vec3 c=galaxy(uEquator*d)+texture2D(uStars,gl_FragCoord.xy/uSize).rgb/${SENSOR}.;
+ vec3 c=(uGalaxy?galaxy(uEquator*d):vec3(0.))+texture2D(uStars,gl_FragCoord.xy/uSize).rgb/${SENSOR}.;
  float angle=length(d-uSun);
  float disc=1.-smoothstep(${SUN_RADIUS}-pixel*.5,${SUN_RADIUS}+pixel*.5,angle);
  return c+vec3(1.,.955,.83)*(10.*disc*uVisible);

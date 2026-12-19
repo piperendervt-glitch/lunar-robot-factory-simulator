@@ -1,10 +1,13 @@
 // The reference coordinates live on the actual vertices. No world or camera
 // transform is involved in projecting the paint, even on an articulated link.
 import * as T from 'three'
+import {lunar} from './regolith.mjs'
+import {solarShader} from './shadows.mjs'
 import {model} from './assemblies.mjs'
 import {cameras} from './projection.mjs'
 import {decodeDepth,photoSize as size,farCode} from './depth.mjs'
 import {applyVisibility,bakeVisibility} from './visibility.mjs'
+import {hardwareFinish} from './finish.mjs'
 
 // All views can decode while the scene is assembled, including references
 // for equipment that first appears during draw(). Keep file:// self-contained.
@@ -73,7 +76,7 @@ function bindPhotos(name,root,slot){
    vec3 uv=vec3(.5+vec2(dot(p,${vec(right)}),-dot(p,${vec(up)}))/dims.x,${i}.);
    float z=float(texture(zRef${slot},uv).r)/${farCode}.;
    float dz=(.5-dot(p,${vec(normal)})/dims.y-z)*dims.y;
-   vec4 pixel=texture(photo${slot},uv);
+   vec4 pixel=readPaint(photo${slot},uv);
    float w=ready${slot}*step(z,1.)*pow(cosine,4.)*step(abs(dz)*cosine,dims.x*${1.5/size});
    tint+=vec4(pixel.rgb,${rough?'pixel.a':'vSurf.y'})*w;
    weight+=w;
@@ -82,12 +85,12 @@ function bindPhotos(name,root,slot){
  return {refs,paint,slot,uniforms,layout,count:layers.length,done}
 }
 
-// The scene adds the Sun first (the only shadow-casting directional light),
-// then Earth. Leave the Sun, its shadow test and local work lights untouched.
+// Earth follows the Sun and its optional second shadow camera. Leave
+// the direct solar beam, its shadow test and local work lights untouched.
 export function indirectShader(src){
  const begin=T.ShaderChunk.lights_fragment_begin
   .replace('getDirectionalLightInfo( directionalLight, directLight );',`$&
-   #if UNROLLED_LOOP_INDEX == 1
+   #if UNROLLED_LOOP_INDEX == 1 && NUM_DIR_LIGHTS == 2 || UNROLLED_LOOP_INDEX == 2
     directLight.color *= access.x;
    #endif`)
   .replace('getAmbientLightIrradiance( ambientLightColor )','access.x * $&')
@@ -96,8 +99,9 @@ export function indirectShader(src){
   .replace('#include <lights_fragment_maps>','#include <lights_fragment_maps>\niblIrradiance*=access.y;radiance*=access.y;')
 }
 
-function paintMaterial(glow,enable,sets,key,clip){
- const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide})
+function paintMaterial(glow,enable,sets,key,clip,finish){
+ const material=finish?finish.panel():new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide})
+ material.defaultAttributeValues={visibility:[1,1],stowed:[1,1],dust:[0]}
  material.clippingPlanes=clip
  material.customProgramCacheKey=()=>key
  material.onBeforeCompile=sh=>{
@@ -141,7 +145,7 @@ function paintMaterial(glow,enable,sets,key,clip){
    }`
   }
   sh.vertexShader=attributes+vary+'\n'+sh.vertexShader.replace('#include <begin_vertex>','$&\n'+bind)
-  sh.fragmentShader=vary+samplers+'uniform float uGlow;uniform vec3 uEnable;\n'+indirectShader(sh.fragmentShader)
+  sh.fragmentShader=vary+samplers+'uniform float uGlow;uniform vec3 uEnable;\n'+lunar(indirectShader(sh.fragmentShader),true)
    .replace('#include <color_fragment>',`$&
     vec2 access=mix(vec2(1.),vExposure.xy,uEnable.x);
     float coating=vExposure.z*uEnable.y;
@@ -150,6 +154,8 @@ function paintMaterial(glow,enable,sets,key,clip){
    .replace('#include <roughnessmap_fragment>','$&\nroughnessFactor=mix(basePaint.a,1.,coating);')
    .replace('#include <metalnessmap_fragment>','$&\nmetalnessFactor=vSurf.x*(1.-coating);')
    .replace('#include <emissivemap_fragment>','$&\ntotalEmissiveRadiance+=vColor.rgb*vSurf.z*uGlow*(1.-coating);')
+  finish?.compile(sh,sets[0]?.slot)
+  solarShader(sh)
  }
  return material
 }
@@ -161,8 +167,9 @@ export function surfaces(glow,layer){
  }
  photosReady=Promise.all(Array.from(photos.values(),p=>p.done))
  if(__QA__)photosReady.then(()=>performance.mark('surface images ready'))
- const metal=paintMaterial(glow,enable,[],'metal',null)
- const print=paintMaterial(glow,enable,[],'metal',[layer])
+ const finish=hardwareFinish()
+ const metal=paintMaterial(glow,enable,[],'metal',null,finish)
+ const print=paintMaterial(glow,enable,[],'metal',[layer],finish)
  const stone=paintMaterial(glow,enable,[],'stone',null)
  const sintering=paintMaterial(glow,enable,[],'stone',[layer])
  function visibility(name,meshes){
@@ -186,7 +193,7 @@ export function surfaces(glow,layer){
   if(sets.length){
    const key=names.join('/')+(clip?'/clip':'')
    const shader=sets.map(s=>s.slot+':'+s.layout).join('/')
-   if(!materials.has(key))materials.set(key,paintMaterial(glow,enable,sets,shader,clip?[layer]:null))
+   if(!materials.has(key))materials.set(key,paintMaterial(glow,enable,sets,shader,clip?[layer]:null,finish))
    mat=materials.get(key)
   }
   meshes.forEach((o,j)=>{
@@ -199,5 +206,5 @@ export function surfaces(glow,layer){
   bind(name,o.meshes)
   return o
  }
- return {enable,metal,bind,assembly}
+ return {enable,metal,bind,assembly,detail:finish.detail}
 }

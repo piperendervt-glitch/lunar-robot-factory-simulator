@@ -8,6 +8,87 @@ import {mount,shellRadius} from '../src/launcher.mjs'
 import {Box3,Triangle,Vector3,PlaneGeometry,Mesh,Group,ShaderLib} from 'three'
 import {applyVisibility,bakeVisibility} from '../src/visibility.mjs'
 import {indirectShader} from '../src/surface.mjs'
+import {lunarDisk,lunar} from '../src/regolith.mjs'
+import {terrainMesh} from '../src/ground-grid.mjs'
+{
+ const {mesh,xy}=terrainMesh(),faces=mesh.index.array
+ let area=0
+ for(let i=0;i<faces.length;i+=3){
+  const a=2*faces[i],b=2*faces[i+1],c=2*faces[i+2]
+  const twice=(xy[b]-xy[a])*(xy[c+1]-xy[a+1])-(xy[b+1]-xy[a+1])*(xy[c]-xy[a])
+  assert.ok(twice>0)
+  area+=twice/2
+ }
+ assert.ok(Math.abs(area-1536**2)<1e-5)
+ assert.ok(xy.some((x,i)=>!(i%2)&&x===-300&&xy[i+1]===-400))
+}
+import {levels as qualities,preset as displayPreset,preferences,framePacer,automatic} from '../src/graphics.mjs'
+{
+ assert.deepEqual([40,25,16.67,9].map(automatic),qualities)
+ assert.equal(preferences({preset:'custom',level:'medium',scale:1}).scale,50)
+ assert.equal(preferences({preset:'custom',level:'low',scale:300}).scale,200)
+ assert.equal(preferences({preset:'custom',level:'high',cap:-1}).cap,60)
+ for(const key of ['dof','grain','stats','adaptive','earth','ao','soft']){
+  for(const state of [true,false])
+   assert.equal(preferences({preset:'custom',level:'low',[key]:state})[key],state)
+ }
+ let selected
+ const pacer=framePacer()
+ pacer.start()
+ for(let i=0;i<24;i++)pacer.tick(20*i+1,displayPreset('low'),{choose(k){selected=k}})
+ assert.equal(selected,'medium')
+ const saves=[]
+ for(const level of qualities){
+  const g=displayPreset(level),p=framePacer()
+  assert.deepEqual(preferences(JSON.parse(JSON.stringify(g))),g)
+  const world=init()
+  target(world,0)
+  let frames=0
+  for(let i=0;i<600;i++){
+   if(p.tick(i*1000/120,g,{report(){}}))frames++
+   if(i%4===0)advanceTicks(world,1)
+  }
+  assert.equal(frames,(g.cap||120)*5)
+  saves.push(JSON.stringify(world))
+ }
+ assert.equal(new Set(saves).size,1)
+}
+import {solarShader,penumbra,contactField,basinShadows} from '../src/shadows.mjs'
+{
+ const sh={fragmentShader:indirectShader(ShaderLib.standard.fragmentShader),uniforms:{}}
+ solarShader(sh)
+ assert.ok(sh.fragmentShader.includes('directLight.color*=solarVisibility()'))
+ assert.ok(sh.fragmentShader.includes('directionalShadowMap[1]'))
+ assert.ok(Math.abs(penumbra(300)-penumbra(30)*10)<1e-12)
+ const field=contactField(),world=init()
+ field.bind(sh)
+ field.update(world,{x:0,y:0},[],true)
+ assert.ok(sh.uniforms.uFeet.value.image.data.some(v=>v>100))
+ field.update(world,{x:0,y:0},[],false)
+ assert.ok(sh.uniforms.uFeet.value.image.data.every(v=>!v))
+ const basin=basinShadows(),centre={x:28,y:-42}
+ basin.bind(sh)
+ assert.ok(sh.fragmentShader.includes('min(solarVisibility(),ridgeDisc(vWorld))'))
+ basin.update(world,centre,true)
+ const height=sh.uniforms.uBasin.value,v=height.version
+ assert.ok(sh.uniforms.uBeam.value.w>.004)
+ basin.update(world,centre,false)
+ assert.equal(height.version,v)
+ world.terrain.rev++
+ basin.update(world,centre,true)
+ assert.ok(height.version>v)
+ basin.update(world,{x:0,y:0},true)
+ assert.equal(sh.uniforms.uBeam.value.w,0)
+}
+{
+ const values=[0,1,5,10,20,40].map(a=>lunarDisk(.45,.45,Math.cos(a*Math.PI/180)))
+ assert.ok(values.every((v,i)=>!i||v<values[i-1]))
+ for(const painted of [false,true]){
+  const shader=lunar(ShaderLib.standard.fragmentShader,painted)
+  assert.ok(shader.includes('mix(dotNL,disk,dustFraction)'))
+  assert.equal(shader.includes('vExposure.z*uEnable.y'),painted)
+ }
+}
 import {foundation,grade,salvage,retreat,deckTilt,compaction,terrainNodes} from '../src/sim.mjs'
 import {STRIDE,pressureNodes,excavate} from '../src/terrain.mjs'
 import {stain,supplyReach} from '../src/deposition.mjs'
@@ -26,6 +107,7 @@ await import('./first-supply.mjs')
 await import('./projection.mjs')
 await import('./timing.mjs')
 await import('./clock.mjs')
+await import('./worker.mjs')
 await import('./polar.mjs')
 await import('./landing.mjs')
 await import('./reactor.mjs')
@@ -1803,4 +1885,5 @@ function coating(kind,owner,points,options){
  assert.deepEqual(a,copy)
  ok(true,'exposure follows display time, respects centre weighting and leaves the saved simulation unchanged')
 }
+await import('./finish.mjs')
 console.log(n+' checks complete')

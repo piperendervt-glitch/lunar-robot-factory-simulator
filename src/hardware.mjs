@@ -558,7 +558,14 @@ export function roverBody(){
  B(0,0,.286,.97,.57,.146,D,.069,.023)
  B(0,0,.35,1.02,.706,.041,P,.077)
  B(0,0,.45,1.05,.715,.174,gold,.055,.023)
- B(.277,0,.547,.457,.709,.039,cloth,.031)
+ // Chamfered electronics cover. The fasteners and joining strips follow
+ // the marks on the top reference, within the existing vehicle envelope.
+ B(.277,0,.547,.457,.709,.039,cloth,.031,.003)
+ for(let x of [.196,.376])B(x,-.283,.5665,.003,.134,.0015,S)
+ for(let s of both)for(let x of [.085,.179,.274,.369,.464]){
+  C(x,s*.34,.567,.005,.0015,S,8)
+  C(x,s*.34,.569,.0038,.003,P,6)
+ }
  B(.29,-.13,.582,.218,.196,.048,S,.024)
  C(.29,-.13,.61,.087,.05,D,12)
  C(.29,-.13,.628,.09,.014,O,12)
@@ -618,13 +625,28 @@ export function roverBody(){
  C(.231,.293,1.026,.048,.078,D,12)
  C(.231,.293,1.061,.052,.022,O,12)
  R([.185,.293,.567],[.185,.293,1.078],.009,Z,6)
+ // A sealed deck connector feeds both leads through the standoff to
+ // the mast collar. The signal lead shares three clips with the power loom.
+ B(.429,.266,.576,.035,.036,.023,D,.004,.002)
+ for(let s of both){
+  const elbow=[.389,.266+s*.006,.599],wire=s<0?K:Z
+  R([.416,.266+s*.006,.579],elbow,.004,wire,6)
+  R(elbow,[.268,.277+s*.006,.599],.004,wire,6)
+ }
+ B(.333,.271,.584,.014,.033,.04,S,.003,.001)
+ R([.194,.305,.603],[.194,.305,1.073],.004,K,6)
+ for(let z of [.68,.818,.963])B(.201,.298,z,.053,.038,.009,P,.003,.001)
  B(.243,.35,1.124,.147,.272,.116,cloth,.018,.009)
  B(.317,.35,1.124,.015,.264,.096,black)
  for(let s of both){
   let y=.35+s*.086
   X(.337,y,1.125,.042,.033,gold,12)
   X(.36,y,1.125,.035,.027,D,12)
-  X(.374,y,1.125,.026,.005,glass,12)
+  // Retaining ring and convex coated glass seated on the lens barrel.
+  along([.3735,y,1.125],[.379,y,1.125],()=>{
+   lathe([[0,.031],[.003,.031],[.003,.026],[0,.026]],K,12)
+   lathe([[0,.026],[.003,.02],[.005,.01],[.0055,0]],glass,12)
+  })
  }
  B(.292,.35,1.184,.161,.275,.011,P)
  C(.204,.268,1.171,.007,.239,P,6)

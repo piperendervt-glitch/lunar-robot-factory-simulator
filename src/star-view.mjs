@@ -18,7 +18,7 @@ export function flightMatrix(sun,axis){
 // *behind* both planets, before atmospheric extinction or local occlusion.
 export function starField(){
  const pos=[],power=[]
- for(const {dir,flux,rgb} of catalogue()){
+ for(const {dir,flux,rgb} of catalogue().sort((a,b)=>a.mag-b.mag)){
   pos.push(...dir)
   power.push(...rgb.map(x=>x*flux))
  }
@@ -51,8 +51,10 @@ export function starField(){
  }))
  points.frustumCulled=false
  const map=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false,minFilter:T.NearestFilter,magFilter:T.NearestFilter})
- const sky={uStars:{value:map.texture},uEquator:{value:new T.Matrix3()},uSize:{value:new T.Vector2()}}
- function draw(renderer,camera,rotation){
+ const sky={uStars:{value:map.texture},uEquator:{value:new T.Matrix3()},uSize:{value:new T.Vector2()},uGalaxy:{value:true}}
+ function draw(renderer,camera,rotation,{stars=9096,galaxy=true}={}){
+  sky.uGalaxy.value=galaxy
+  g.setDrawRange(0,stars)
   const size=renderer.getDrawingBufferSize(sky.uSize.value)
   const {sigma,peak}=optics(size.y,camera.fov)
   uniforms.sigma.value=sigma

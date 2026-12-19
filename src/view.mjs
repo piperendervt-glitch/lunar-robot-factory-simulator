@@ -10,7 +10,8 @@ import {geometry,box as B,cyl as C,mix} from './mesh.mjs'
 import * as H from './hardware.mjs'
 import {ground,terrainDelta,terrainNodes,clamp,cell,G,track,HOME,BAY,ROVER,PLANT,freightBatch,dirs} from './sim.mjs'
 import {lampIntensity} from './lighting.mjs'
-import {SCALE,pressureNodes,inField} from './terrain.mjs'
+import {SCALE,STRIDE,pressureNodes,inField} from './terrain.mjs'
+import {pressureChanges} from './sim-bridge.mjs'
 import {ejectaSample} from './impact.mjs'
 import {pack,scoopAt,boomAt} from './assemblies.mjs'
 import {surfaces} from './surface.mjs'
@@ -73,9 +74,9 @@ function impactView(scene,map){
    'diffuseColor.a*=1.-smoothstep(.2,.5,length(gl_PointCoord-.5));')
  }
  let current,curtain
- function cast(h){
+ function cast(h,fraction){
   if(curtain){curtain.removeFromParent();curtain.geometry.dispose()}
-  const n=Math.min(60000,Math.ceil(h.ejecta/14))
+  const n=Math.round(fraction*Math.min(60000,Math.ceil(h.ejecta/14)))
   const p=new Float32Array(3*n),c=new Float32Array(3*n),v=new Float32Array(4*n)
   let seed=Math.round(h.t*30)
   const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
@@ -95,14 +96,14 @@ function impactView(scene,map){
   curtain=loc(new T.Points(g,material),h.x,h.y,h.z)
   curtain.frustumCulled=false
   scene.add(curtain)
-  current=h
+  current={time:h.t,fraction}
  }
- return (h,now,illumination)=>{
+ return (h,now,illumination,fraction)=>{
   const dt=h?now-h.t:-1
   core.visible=glare.visible=false;light.intensity=0
   if(curtain)curtain.visible=false
   if(dt<0||!inField(h.x,h.y)||dt>Math.sqrt(2*h.reach/G)+3)return
-  if(h!==current)cast(h)
+  if(h.t!==current?.time||fraction!==current.fraction)cast(h,fraction)
   // The terrain depth buffer hides descending grains as they cross the
   // actual bowl and rim. No wind, buoyancy or wall-clock fading.
   age.value=dt;curtain.visible=dt>0
@@ -151,24 +152,15 @@ function thermometer(){
  }
  return tag
 }
-// Regolith does not shade like a matte ball. Lunar-Lambert (Lommel-Seeliger plus a Lambert part) keeps
-// low-Sun ground bright, and the shadow-hiding surge brightens the spot opposite the Sun.
-const LUNAR=`float mu=saturate(dot(geometryNormal,geometryViewDir));
- float cg=clamp(dot(directLight.direction,geometryViewDir),-1.,1.);
- float moon=min(3.,(1.5/(dotNL+mu+.02)+.25)*(1.+.55/(1.+sqrt((1.-cg)/(1.+cg+1e-4))/.055)));
- reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor ) * moon;`
-const lunar=src=>src.replace('#include <lights_physical_pars_fragment>',T.ShaderChunk.lights_physical_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );',LUNAR))
+import {lunar} from './regolith.mjs'
+import {solarShader,solarMaps,contactField,rimBounce,basinShadows} from './shadows.mjs'
+import {gravelShader,surfaceDetail} from './gravel.mjs'
+import {terrainMesh,N} from './ground-grid.mjs'
 function landscape(s,rnd){
  const put=(o,x,y,z)=>{s.add(o);return loc(o,x,y,z)}
  const load=(name,srgb)=>{const t=new T.TextureLoader().load(name);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(5.5,5.5);t.anisotropy=8;if(srgb)t.colorSpace=T.SRGBColorSpace;return t}
- // Keep all 10 cm work-zone nodes. Beyond them sample the whole impact
- // field at <= 0.63 m spacing, then stretch the last rows to the horizon.
- const N=385,mid=(N-1)/2,reach=13*SCALE
- function coord(i){
-  const d=Math.abs(i)-reach
-  return d<=0?i/SCALE:Math.sign(i)*(13+.5*d+.002*d*d+250*(Math.max(0,d-50)/12)**2)
- }
- let g=new T.PlaneGeometry(140,140,N-1,N-1),p=g.attributes.position,base=new Float32Array(p.count)
+ const mid=(N-1)/2,{mesh:g,xy}=terrainMesh()
+ const p=g.attributes.position,base=new Float32Array(p.count)
  const disturbed=new T.BufferAttribute(new Float32Array(p.count),1)
  g.setAttribute('disturbed',disturbed)
  // Keep the 10 cm mesh under the subject even on a remote haul.
@@ -177,7 +169,7 @@ function landscape(s,rnd){
  function centre(x0,y0){
   ox=x0;oy=y0;origin.value.set(ox,oy)
   for(let i=0;i<p.count;i++){
-   const x=ox+coord(i%N-mid),y=oy+coord(mid-Math.floor(i/N))
+   const x=ox+xy[2*i],y=oy+xy[2*i+1]
    base[i]=ground(x,y);p.setXYZ(i,x,y,base[i])
    g.attributes.uv.setXY(i,x/140+.5,y/140+.5)
    disturbed.setX(i,0)
@@ -191,25 +183,30 @@ function landscape(s,rnd){
  const marks=new T.DataTexture(pressure,N,N,T.RedFormat)
  marks.minFilter=marks.magFilter=T.LinearFilter
  const padUniform={value:new T.Vector4()}
+ const contact=contactField(),basin=basinShadows()
+ const nearDetail={value:new T.Vector3()}
  const groundMat=new T.MeshStandardMaterial({map:load('regolith.jpg',true),normalMap:load('relief.jpg'),roughness:1,metalness:0})
  groundMat.color.setRGB(.238,.228,.214) // times the 0.58 mean of the map: normal albedo 0.13
  groundMat.onBeforeCompile=sh=>{
   sh.uniforms.uOrigin=origin;sh.uniforms.uTrack={value:marks};sh.uniforms.uGrid={value:new T.Vector2(SCALE/N,1/N)}
   sh.vertexShader='attribute float disturbed;varying float moved;varying vec3 vWorld;\n'+sh.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nmoved=disturbed;vWorld=(modelMatrix*vec4(transformed,1.)).xyz;')
   sh.uniforms.uPad=padUniform
+  sh.uniforms.uDetail=nearDetail
   sh.fragmentShader='uniform vec2 uOrigin;uniform vec4 uPad;varying float moved;varying vec3 vWorld;uniform sampler2D uTrack;uniform vec2 uGrid;\n'+lunar(sh.fragmentShader)
-   .replace('#include <map_fragment>',`vec4 sampledDiffuseColor=texture2D(map,vMapUv);
-    float fine=texture2D(map,vMapUv*9.7+.37).g;
+   .replace('#include <map_fragment>',`vec4 sampledDiffuseColor=readGround(map,vMapUv);
+    float fine=readGround(map,vMapUv*9.7+.37).g;
     vec2 tuv=.5+(vWorld.xy-uOrigin)*uGrid.x;
     float tr=texture2D(uTrack,tuv).r;
     diffuseColor.rgb*=sampledDiffuseColor.rgb*mix(1.,fine/.58,.55)*(1.-.3*tr)*(1.-.22*moved);
     // Thin sintered mosaics lie on the actual terrain triangles. Unroll
     // each section in the same serpentine order the arm installs it.
+    bool paved=false;
     vec2 pad=(vWorld.xy-uPad.xy)/uPad.w+1.5;
     if(min(pad.x,pad.y)>=0. && max(pad.x,pad.y)<3.){
      vec2 tile=floor(pad),q=abs(fract(pad)-.5);
      float idx=3.*tile.y+(tile.y==1.?2.-tile.x:tile.x);
      if(idx<abs(uPad.z)){
+      paved=true;
       float gap=max(q.x,q.y);
       vec2 seam=abs(fract(pad*5.)-.5);
       float value=gap>.49?.22:gap>.46?1.95:max(seam.x,seam.y)>.469?.53:1.;
@@ -219,16 +216,21 @@ function landscape(s,rnd){
      }
     }`)
    .replace('#include <normal_fragment_maps>',T.ShaderChunk.normal_fragment_maps.replace('vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
-    `vec3 mapN=texture2D(normalMap,vNormalMapUv).xyz*2.-1.;
-    vec3 mapD=texture2D(normalMap,vNormalMapUv*9.7+.37).xyz*2.-1.;
+    `vec3 mapN=readGround(normalMap,vNormalMapUv).xyz*2.-1.;
+    vec3 mapD=readGround(normalMap,vNormalMapUv*9.7+.37).xyz*2.-1.;
     vec2 dx=vec2(uGrid.y,0.),dy=dx.yx;
     vec2 tg=vec2(texture2D(uTrack,tuv+dx).r-texture2D(uTrack,tuv-dx).r,
                  texture2D(uTrack,tuv+dy).r-texture2D(uTrack,tuv-dy).r);
     // At 10 kPa peak pressure, use 18 mm nominal loaded sinkage for relief.
-    mapN=normalize(vec3(mapN.xy+mapD.xy*.6+tg*(.018*.5*uGrid.x/uGrid.y),mapN.z));`))
+    float reliefFade=1.-.94*smoothstep(9.,64.,length(vViewPosition));
+    ${surfaceDetail}
+    mapN=normalize(vec3(reliefFade*(.42*mapN.xy+mapD.xy*.24)+.34*grit.xy+tg*(.018*.5*uGrid.x/uGrid.y),mapN.z));`))
+   .replace('float disk=','float disk=smoothstep(0.,.018,dot(normalize(vNormal),directLight.direction))*')
+  sh.fragmentShader=gravelShader+sh.fragmentShader
+  solarShader(sh);contact.bind(sh);basin.bind(sh)
  }
  const terrain=put(new T.Mesh(g,groundMat));terrain.receiveShadow=terrain.castShadow=true
- let field=null,version,trackVersion,edited=new Set(),craters=0
+ let field=null,version,trackVersion,trackSource,edited=new Set(),craters=0
  function reshape(w,goal){
   if(Math.abs(goal.x-ox)>11||Math.abs(goal.y-oy)>11){
    centre(Math.round(goal.x/10)*10,Math.round(goal.y/10)*10)
@@ -236,11 +238,23 @@ function landscape(s,rnd){
   }
   const pad=w.port
   padUniform.value.set(pad.x,pad.y,pad.tiles*(pad.damage?-1:1),SERVICE.tile)
-  if(field!==w.terrain||trackVersion!==w.terrain.trackRev){
-   pressure.fill(0)
-   for(const [x,y,pa] of pressureNodes(w))
-    if(Math.abs(x-ox)<19&&Math.abs(y-oy)<19)
-     pressure[mid+Math.round((x-ox)*SCALE)+(mid+Math.round((y-oy)*SCALE))*N]=Math.round(255*clamp(pa/10000))
+  const source=w.terrain.pressure
+  if(!field||trackSource!==source||trackVersion!==w.terrain.trackRev){
+   const changes=pressureChanges.get(source)
+   const mark=(i,j,pa)=>{
+    i-=ox*SCALE;j-=oy*SCALE
+    if(Math.abs(i)<mid&&Math.abs(j)<mid)pressure[mid+i+(mid+j)*N]=Math.round(255*clamp(pa/10000))
+   }
+   if(field&&trackSource===source&&changes?.from===trackVersion){
+    for(const k of [...changes.deletes,...Object.keys(changes.writes)]){
+     const j=Math.round(k/STRIDE)
+     mark(k-j*STRIDE,j,source[k]||0)
+    }
+   }else{
+    pressure.fill(0)
+    for(const [x,y,pa] of pressureNodes(w))mark(Math.round(x*SCALE),Math.round(y*SCALE),pa)
+   }
+   trackSource=source
    marks.needsUpdate=true
    trackVersion=w.terrain.trackRev
   }
@@ -268,7 +282,8 @@ function landscape(s,rnd){
   edited=active
   if(!dirty.size)return
   const n=g.attributes.normal
-  for(const i of dirty){
+  if(rebuild)g.computeVertexNormals()
+  else for(const i of dirty){
    const nx=(p.getZ(i-1)-p.getZ(i+1))/(p.getX(i+1)-p.getX(i-1))
    const ny=(p.getZ(i+N)-p.getZ(i-N))/(p.getY(i-N)-p.getY(i+N)),len=Math.hypot(nx,ny,1)
    n.setXYZ(i,nx/len,ny/len,1/len)
@@ -282,7 +297,7 @@ function landscape(s,rnd){
   rocks.instanceMatrix.needsUpdate=true
  }
  const noise=()=>rnd()*2-1
- const rockMat=new T.MeshStandardMaterial({roughness:.95,flatShading:true});rockMat.onBeforeCompile=sh=>{sh.fragmentShader=lunar(sh.fragmentShader)}
+ const rockMat=new T.MeshStandardMaterial({roughness:.95,flatShading:true});rockMat.onBeforeCompile=sh=>{sh.fragmentShader=lunar(sh.fragmentShader);solarShader(sh)}
  const rg=new T.DodecahedronGeometry(1,0),rocks=put(new T.InstancedMesh(rg,rockMat,1900))
  const rockZ=new Float32Array(rocks.count)
  rocks.castShadow=rocks.receiveShadow=true
@@ -301,7 +316,7 @@ function landscape(s,rnd){
  // Behind the terrain. Its centre follows the camera without parallax.
  const earth=distantEarth(1000*Math.tan(.95*pi/180))
  put(earth)
- return {terrain,earth,rocks,reshape}
+ return {terrain,earth,rocks,reshape,contact,nearDetail,basin}
 }
 export function view(canvas){
  let seed=554;const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
@@ -310,7 +325,7 @@ export function view(canvas){
  renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1
  const scene=new T.Scene(),cam=new T.PerspectiveCamera(37,1,.047,1400)
  cam.up.set(0,0,1);scene.background=new T.Color(0)
- const {terrain,earth,rocks,reshape}=landscape(scene,rnd)
+ const {terrain,earth,rocks,reshape,contact,nearDetail,basin}=landscape(scene,rnd)
  const stars=starField(),sky=surfaceSky(stars.sky),detector=sensor(renderer)
  scene.add(sky.mesh)
  // What polished metal sees: bright ground below, nothing above.
@@ -319,21 +334,20 @@ export function view(canvas){
   fragmentShader:'varying vec3 d;void main(){gl_FragColor=vec4(vec3(smoothstep(.04,-.1,normalize(d).z)),1.);}'})))
   const pm=new T.PMREMGenerator(renderer);scene.environment=pm.fromScene(env,.02).texture;pm.dispose()}
  const sun=new T.DirectionalLight(0xfff6ea,1);sun.target.position.set(-1,-2,0)
- sun.castShadow=true;sun.shadow.mapSize.set(4096,4096)
- Object.assign(sun.shadow.camera,{left:-17,right:17,top:17,bottom:-17,near:1,far:120})
- sun.shadow.bias=-.00018;sun.shadow.normalBias=.022;sun.shadow.radius=1.3
  const bounce=new T.HemisphereLight(0x000000,0xfff3e6,0),scatter=new T.AmbientLight(0xfff3e6,0)
  bounce.position.set(0,0,1)
  const shine=new T.DirectionalLight(0x9fc2ff,0);shine.position.set(...EARTH_DIR)
- scene.add(sun,sun.target,bounce,scatter,shine)
+ scene.add(sun,sun.target)
+ const maps=solarMaps(scene,sun)
+ scene.add(bounce,scatter,shine)
  const glowMap=glowTexture(),halos=[]
  const impact=impactView(scene,glowMap)
  const halo=(color,size,gain=1)=>{let s=new T.Sprite(new T.SpriteMaterial({map:glowMap,color,transparent:true,blending:T.AdditiveBlending,depthWrite:false}));s.scale.setScalar(size);halos.push([s,gain]);return s}
  const uGlow={value:1}
  const layer=new T.Plane(V(0,0,-1),0)
  renderer.localClippingEnabled=true
- const {metal,bind,assembly,enable}=surfaces(uGlow,layer)
- const soil=new T.MeshStandardMaterial({color:new T.Color(.14,.134,.126),roughness:1});soil.onBeforeCompile=sh=>{sh.fragmentShader=lunar(sh.fragmentShader)}
+ const {metal,bind,assembly,enable,detail}=surfaces(uGlow,layer)
+ const soil=new T.MeshStandardMaterial({color:new T.Color(.14,.134,.126),roughness:1});soil.onBeforeCompile=sh=>{sh.fragmentShader=lunar(sh.fragmentShader);solarShader(sh)}
  const add=(p,o,...v)=>{p.add(o);return loc(o,...v)}
  const group3=(p,...v)=>add(p,new T.Group(),...v)
  const mesh=(p,g,...v)=>{let o=add(p,new T.Mesh(g,metal),...v);o.castShadow=o.receiveShadow=true;return o}
@@ -752,8 +766,13 @@ export function view(canvas){
   }
   front=d;burstGeometry.setDrawRange(0,count);burstPoints.needsUpdate=true
  }
- let grain=0
- const throwDust=(x,y,z,vx,vy,vz)=>{const i=grain*3;grain=(grain+1)%DUST;pt[i]=x;pt[i+1]=y;pt[i+2]=z;vel[i]=vx;vel[i+1]=vy;vel[i+2]=vz}
+ let grain=0,particleShare=1,emission=0
+ const throwDust=(x,y,z,vx,vy,vz)=>{
+  emission+=particleShare
+  if(emission<1)return
+  emission--
+  const i=grain*3;grain=(grain+1)%DUST;pt[i]=x;pt[i+1]=y;pt[i+2]=z;vel[i]=vx;vel[i+1]=vy;vel[i+2]=vz
+ }
  // The simulation books a deposit at once. The view drains that load through
  // a powered roller over one second. Each batch follows a ballistic arc to
  // the grate, including after the vehicle has left the dock.
@@ -767,6 +786,7 @@ export function view(canvas){
    if(age>3.1||age<0){transfers.splice(n,1);continue}
    const count=Math.ceil(200*load/ROVER.cap)
    for(let k=0;k<count&&grains.count<1800;k++){
+    if((k*73)%100>=particleShare*100)continue
     const flight=1.88+.14*Math.sin(k*7.3),u=(age-k/count)/flight
     if(u<0||u>1)continue
     const x=source.x+(-2.7+.244*Math.sin(k*9)-source.x)*u
@@ -780,18 +800,24 @@ export function view(canvas){
  }
  let flight
  function expose(world,camera,light,rotation,dt,u){
-  const peak=stars.draw(renderer,camera,rotation)
-  const result=detector.draw(world,camera,light,peak,dt,u,__QA__&&u.manual)
+  const peak=stars.draw(renderer,camera,rotation,u.graphics)
+  const result=detector.draw(world,camera,light,peak,dt,u,__QA__&&u.manual&&!u.benchmark)
   if(__QA__)u.exposure=result
  }
- let prev='',W=0,Ht=0,Q,cameraPos=null,aim=null,lastT=-1,lastIntro=0
+ let prev='',W=0,Ht=0,Q,resolution,cameraPos=null,aim=null,lastT=-1,lastIntro=0
  let ray=new T.Raycaster()
  const project=vec=>{let v=vec.clone().project(cam);return [(v.x+1)*W/2,(1-v.y)*Ht/2,v.z<1&&v.z>-1]}
  const post=(x,y,z)=>project(base.localToWorld(V(x,y,z)))
  function draw(w,u,dt){
+  if(__QA__){renderer.info.autoReset=false;renderer.info.reset()}
   let t=u.intro,land=t>=9,j=w.jobs[0],clock=w.t,aspect=innerWidth/innerHeight
   const f=u.flight,space=f?.axis!=null&&!f.local,approaching=f?.local
-  enable.value.set(__QA__&&u.ao===false?0:1,__QA__&&u.dust===false?0:1,smooth((t-4.01)/1.46))
+  const {density=2,reach=14,texture=2}=u.graphics||{}
+  particleShare=(u.graphics?.particles??100)/100
+  dust.visible=particleShare>0
+  detail(density,texture)
+  nearDetail.value.set([0,.55,1,1.45][density],reach,[2,1,0,0][texture])
+  enable.value.set(u.graphics?.ao===false||__QA__&&u.ao===false?0:1,__QA__&&u.dust===false?0:1,smooth((t-4.01)/1.46))
   const road=(x,y)=>ground(x,y,w)
   const patch=u.grade||w.rovers[0]?.grade
   gradeOutline.visible=!!patch&&land&&!u.clean
@@ -804,13 +830,14 @@ export function view(canvas){
    }
    edgePoints.needsUpdate=true
   }
-  if(W!==innerWidth||Ht!==innerHeight||Q!==u.lite){
-   W=innerWidth;Ht=innerHeight;Q=u.lite
-   const ratio=Q?.73:Math.min(1.8,devicePixelRatio,Math.sqrt(2800000/(W*Ht)))
+  if(W!==innerWidth||Ht!==innerHeight||Q!==u.lite||resolution!==u.renderScale){
+   W=innerWidth;Ht=innerHeight;Q=u.lite;resolution=u.renderScale
+   const ratio=Math.min(resolution/100,renderer.capabilities.maxTextureSize/Math.max(W,Ht))
    renderer.setPixelRatio(ratio);renderer.setSize(W,Ht,false)
    cam.aspect=aspect;renderer.shadowMap.enabled=!Q
-   rocks.visible=!Q;metal.needsUpdate=soil.needsUpdate=true;terrain.material.needsUpdate=rocks.material.needsUpdate=true
+   metal.needsUpdate=soil.needsUpdate=true;terrain.material.needsUpdate=rocks.material.needsUpdate=true
   }
+  rocks.visible=density>0
   // Fixed units throughout the HDR scene. The meter never controls a source.
   const s=w.sun,up=clamp(s.z),direction=V(s.x,s.y,s.z)
   sun.target.position.set(-1,-2-(approaching?f.downrange:0),approaching?f.altitude-terminal(0).altitude:0)
@@ -1236,6 +1263,7 @@ export function view(canvas){
    }
   })
   landingBurst(w,road)
+  if(burst.visible)burstGeometry.setDrawRange(0,Math.floor(burstGeometry.drawRange.count*particleShare))
   umbilical(w,land,road)
   drawReactor(w,land,road)
   pulse.visible=w.pulse>.01&&!!j
@@ -1362,23 +1390,31 @@ export function view(canvas){
    light=terrainLight(s,goal.x,goal.y,z,w)
    high=light===1?1:terrainLight(s,goal.x,goal.y,z+4.5,w)
    earthlit=s.earthEl>horizon(goal.x,goal.y,z,Math.atan2(s.earthDir[0],s.earthDir[1]),w)
-   const field=Math.hypot(goal.x,goal.y)>24?34:17,camSun=sun.shadow.camera
-   if(field!==camSun.right){
-    Object.assign(camSun,{left:-field,right:field,bottom:-field,top:field})
-    camSun.updateProjectionMatrix()
-   }
   }
   sun.intensity=SENSOR*(Q?light:high)
-  sun.castShadow=high>0
-  bounce.intensity=SENSOR*light*up*SOIL.albedo
-  const earthshine=earthlit?1.19e-4*s.earth:0
+  maps(direction,high>0&&!Q,u.graphics)
+  if(land&&!Q)basin.update(w,goal,u.graphics.soft)
+  contact.update(w,goal,fleet,land&&(!__QA__||u.contact!==false))
+  const indirect=u.graphics?.bounce!==false
+  // Sample the visible ground around the subject as well as the centre.
+  // A camera aimed into one small shadow must not extinguish all bounce.
+  let fill=light
+  if(land&&indirect&&light<1){
+   for(const [dx,dy] of [[6,0],[-6,0],[0,6],[0,-6]]){
+    const x=goal.x+dx,y=goal.y+dy
+    fill+=(1-light)*.16*terrainLight(s,x,y,road(x,y)+.15,w)
+   }
+  }
+  const reflected=indirect?fill*SOIL.albedo*(up+.12):0
+  bounce.intensity=SENSOR*reflected
+  const earthshine=earthlit&&u.graphics?.earth!==false?1.19e-4*s.earth:0
   shine.position.set(...s.earthDir)
   shine.intensity=SENSOR*earthshine
   // No constant fill in the cold trap. Only reflected light and powered lamps.
-  scatter.intensity=SENSOR*(.088*light+.055*earthshine)
-  scene.environmentIntensity=SENSOR*(light*(up+.12)*SOIL.albedo/pi+.17*earthshine)
+  scatter.intensity=SENSOR*(.055*fill+.055*earthshine+(indirect&&land?rimBounce(w,goal):0))
+  scene.environmentIntensity=SENSOR*(reflected/pi+.17*earthshine)
   dust.material.color.setScalar(.05*sun.intensity+.16*shine.intensity+bus*.04)
-  impact(latest,w.t,.115*sun.intensity+.16*shine.intensity)
+  impact(latest,w.t,.115*sun.intensity+.16*shine.intensity,particleShare)
   earth.position.set(...s.earthDir).multiplyScalar(1000).add(cam.position)
   cam.setViewOffset(W,Ht,offsetX,offsetY,W,Ht)
   cam.updateProjectionMatrix()
@@ -1391,7 +1427,7 @@ export function view(canvas){
   return {project,post,ground:(x,y,h)=>project(V(x,y,road(x,y)+h)),r:r?project(fleet[0].o.localToWorld(V(0,0,1.44))):[0,0,false]}
  }
  let pictures
- return {draw,thumbnails:()=>pictures??=catalog(renderer),pick(x,y,build,groundOnly=false){
+ return {draw,info:__QA__?renderer.info:null,thumbnails:()=>pictures??=catalog(renderer),pick(x,y,build,groundOnly=false){
   ray.setFromCamera(new T.Vector2(2*x/W-1,1-2*y/Ht),cam)
   if(!groundOnly){
    let hits=ray.intersectObjects([...(build?boxes:picks).values()],false)

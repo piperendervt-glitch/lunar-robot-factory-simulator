@@ -8,7 +8,7 @@ uniform sampler2D frame;
 uniform vec2 pitch;
 uniform vec3 sun;
 varying vec2 uvFrame;
-vec3 sampleAt(vec2 p){return clamp(texture2D(frame,p).rgb,0.,65504.)/${unit};}
+vec3 sampleAt(vec2 p){return clamp(textureLod(frame,p,0.).rgb,0.,65504.)/${unit};}
 // Sample after depth occlusion, so a hill or vehicle can shade the lens.
 float solarImage(){
  if(sun.z<=0.)return 0.;
@@ -37,6 +37,56 @@ void main(){
 
 const display=`
 uniform float gain,knee,eye,bloom;
+uniform sampler2D zMap;
+uniform float ao;
+uniform vec2 planes;
+float rangeAt(vec2 p){
+  float z=textureLod(zMap,p,0.).r;
+ return planes.x/(1.-z*(1.-planes.x/planes.y));
+}
+// Pair opposite samples. A flat sloping surface should cancel instead
+// of becoming darker just because its neighbours have different depths.
+float cavity(vec2 p,float z){
+ if(ao==0.||z>30.)return 1.;
+ float a=0.;
+ vec2 d=vec2(1.,0.);
+ for(int i=0;i<6;i++){
+  vec2 offset=d*pitch*(2.+2.*float(i));
+  float l=z-rangeAt(p-offset),r=z-rangeAt(p+offset);
+  vec2 diff=vec2(l,r)*(1.-smoothstep(vec2(.07),vec2(.28),abs(vec2(l,r))));
+  a+=smoothstep(.001,.028,diff.x+diff.y);
+  d=mat2(.5,.866,-.866,.5)*d;
+ }
+ return 1.-.48*(a/6.)*(1.-smoothstep(14.,30.,z));
+}
+uniform float dof,grain,fxaa;
+vec3 antialias(vec2 p,vec3 centre){
+ vec3 a=sampleAt(p-pitch),b=sampleAt(p+pitch);
+ vec3 c=sampleAt(p+vec2(-pitch.x,pitch.y)),d=sampleAt(p+vec2(pitch.x,-pitch.y));
+ float nw=luminance(a),se=luminance(b),sw=luminance(c),ne=luminance(d);
+ float lo=min(min(nw,se),min(sw,ne)),hi=max(max(nw,se),max(sw,ne));
+ if(hi-lo<.15*hi+1.e-9)return centre;
+ vec2 dir=vec2(sw+se-nw-ne,nw+sw-ne-se);
+ dir=pitch*clamp(dir/(min(abs(dir.x),abs(dir.y))+.0625*hi),-6.,6.);
+ vec3 inner=.5*(sampleAt(p-dir/6.)+sampleAt(p+dir/6.));
+ vec3 outer=.5*inner+.25*(sampleAt(p-dir*.5)+sampleAt(p+dir*.5));
+ float y=luminance(outer);
+ return y<lo||y>hi?inner:outer;
+}
+vec3 photograph(vec2 p){
+ vec3 base=sampleAt(p);
+ if(fxaa>0.)base=antialias(p,base);
+ if(dof==0.)return base;
+ float z=rangeAt(p),focus=rangeAt(vec2(.5));
+ float radius=min(5.,9.*abs(1./z-1./focus));
+ if(radius<.45)return base;
+ vec2 d=vec2(.87,.5);
+ for(int i=0;i<12;i++){
+  base+=sampleAt(p+d*pitch*radius*sqrt((float(i)+.5)/12.));
+  d=mat2(-.73737,.67549,-.67549,-.73737)*d;
+ }
+ return base/13.;
+}
 // A small, symmetric scattering kernel. Only the excess above mid-grey
 // contributes. No random term or time-dependent modulation of point images.
 vec3 spread(vec2 p){
@@ -45,7 +95,7 @@ vec3 spread(vec2 p){
  return c*max(0.,y-.4)/((y+.01)*(y+1.));
 }
 void main(){
- vec3 c=sampleAt(uvFrame);
+ vec3 c=photograph(uvFrame);
  float y=luminance(c);
  vec2 h=vec2(4.5*pitch.x,0.),v=vec2(0.,4.5*pitch.y);
  float local=.25*luminance(sampleAt(uvFrame+h)+sampleAt(uvFrame-h)+sampleAt(uvFrame+v)+sampleAt(uvFrame-v));
@@ -67,29 +117,37 @@ void main(){
   float angle=length((uvFrame-sun.xy)*vec2(pitch.y/pitch.x,1.))*sun.z;
   float veil=solarImage()*(.42*exp(-angle*28.)+.57*exp(-angle*160.));
   colour=mix(colour,vec3(1.,.95,.83),veil);
+  float ghost=length((uvFrame-.5+(sun.xy-.5)*.64)*vec2(pitch.y/pitch.x,1.));
+  colour+=vec3(.003,.006,.005)*bloom*solarImage()*(1.-smoothstep(.04,.077,ghost));
  }
- gl_FragColor=vec4(colour,1.);
+ float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))-.5;
+ gl_FragColor=vec4(colour*cavity(uvFrame,rangeAt(uvFrame))*(1.+.105*grain*noise),1.);
  #include <colorspace_fragment>
 }`
 
 export function sensor(renderer){
- const hdr=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType})
+ const hdr=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthTexture:new T.DepthTexture(1,1)})
  const meter=new T.WebGLRenderTarget(...meterSize,{depthBuffer:false})
  const bytes=new Uint8Array(meter.width*meter.height*4)
  const frame={value:hdr.texture}
  const uniforms={frame,pitch:{value:new T.Vector2()},sun:{value:new T.Vector3()},
+  zMap:{value:hdr.depthTexture},planes:{value:new T.Vector2()},ao:{value:1},grain:{value:0},dof:{value:0},fxaa:{value:0},
   gain:{value:6},knee:{value:1},eye:{value:1},bloom:{value:1}}
  const sample=quad(uniforms,measure),output=quad(uniforms,display)
  const size=new T.Vector2()
  let ev,target=0,pending=false,age=0
  const read=()=>{target=exposureTarget(histogram(bytes),bytes[1]/255)}
- function draw(world,camera,light,peak,dt,{optics=defaultOptics,lite},manual=false){
+ function draw(world,camera,light,peak,dt,{optics=defaultOptics,lite,graphics,ao},manual=false){
   const {x,y}=renderer.getDrawingBufferSize(size)
-  if(hdr.samples!==(lite?0:4)){hdr.dispose();hdr.samples=lite?0:4}
+  const aa=graphics?.aa??(lite?0:4),samples=aa>1?Math.min(renderer.capabilities.maxSamples,aa):0
+  uniforms.fxaa.value=aa===1?1:0
+  if(hdr.samples!==samples){hdr.dispose();hdr.samples=samples}
   hdr.setSize(x,y)
   renderer.setRenderTarget(hdr)
   renderer.render(world,camera)
   uniforms.pitch.value.set(1/x,1/y)
+  uniforms.planes.value.set(camera.near,camera.far)
+  uniforms.ao.value=graphics?.ao===false||ao===false?0:1
   const sun=uniforms.sun.value
   sun.copy(light).transformDirection(camera.matrixWorldInverse)
   if(sun.z<0){
@@ -109,11 +167,18 @@ export function sensor(renderer){
   }else if(!pending&&age>=.1){
    age=0;pending=true
    renderer.readRenderTargetPixelsAsync(meter,0,0,...meterSize,bytes).then(read).finally(()=>{pending=false})
+   // r180 leaves the pack buffer bound while waiting for its fence, then
+   // rebinds it for getBufferSubData. Release this binding immediately so
+   // a synchronous catalogue read in the same frame can use a typed array.
+   const gl=renderer.getContext()
+   gl.bindBuffer(gl.PIXEL_PACK_BUFFER,null)
   }
   ev=adapt(ev,target,dt,optics.speed)
   const result=response(ev,optics,peak)
   for(const k in result)uniforms[k].value=result[k]
-  uniforms.bloom.value=optics.bloom
+  uniforms.bloom.value=optics.bloom*(graphics?.bloom===false?0:.76)
+  uniforms.dof.value=optics.photo&&graphics?.dof?1:0
+  uniforms.grain.value=optics.photo&&graphics?.grain?1:0
   renderer.setRenderTarget(null)
   output.render(renderer)
   if(__QA__)return {ev,target,peak}
