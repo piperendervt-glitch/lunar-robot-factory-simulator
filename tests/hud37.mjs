@@ -11,7 +11,7 @@ import {radioDesk,batteryMessage} from '../src/control-voice.mjs'
 import {mixer} from '../src/sound.mjs'
 
 const start=roverSpec=>fieldLaunch(init({...presets.standard,items:{...presets.standard.items,parts:0},roverSpec}))
-const recovery=()=>fieldLaunch(init({tier:'heavy',items:{rover:2,battery:1,reactor:1},roverSpec:{mount:'none',pack:1.2}}))
+const recovery=(heater=true)=>fieldLaunch(init({tier:'heavy',items:{rover:2,battery:1,reactor:1},roverSpec:{mount:'none',pack:1.2,heater}}))
 const jp=(en,ja)=>ja,english=en=>en,point={x:168,y:-244}
 const ui=D=>({D,button:(id,text)=>'<button data-key="'+id+'">'+text+'</button>',
  name:()=>D('Mining rover','採掘ローバー'),onSupplyRun:()=>false,elapsed:String,txt:String})
@@ -114,16 +114,34 @@ const ui=D=>({D,button:(id,text)=>'<button data-key="'+id+'">'+text+'</button>',
   delete globalThis.SpeechSynthesisUtterance
  }
 }
-console.log('PASS 37 · trip estimates, fleet power, recharge controls and locally spoken battery reports')
-if(process.argv.includes('--shots')){
- const {mkdirSync,writeFileSync}=await import('node:fs')
- const folder='logs/rover37/hud'
- mkdirSync(folder,{recursive:true})
- // The 60 W camera uses 960 Wh of stored charge in 15.2 h at 95%.
- // Hand the browser an ordinary save one second before the crossing.
- const w=recovery()
+// A live camera replaces the sleeping receiver. Preserve the camera-only
+// 960 Wh / 15.2 h check and account separately for the thermostat.
+for(const heater of [false,true]){
+ const w=recovery(heater),r=w.rovers[0]
  assert.equal(command(w,'camera',[0]),'')
- advanceTicks(w,54719*30,[0,0])
- assert.ok(w.rovers[0].kwh>.24&&w.rovers[0].kwh<.24002)
- writeFileSync(folder+'/camera.json',JSON.stringify(w))
+ const {vehicles,r:bus}=measuredBus(w)
+ const heat=bus.lights.rovers[0].heat
+ assert.equal(heat>0,heater)
+ assert.ok(Math.abs(-vehicles[0].net*950-heat-60)<1e-9)
+ const seconds=960*.95*3600/(60+heat)
+ if(!heater)assert.equal(seconds,54720)
+ // Stop within the original 0.02 Wh of the threshold, even with heat.
+ const ticks=Math.ceil(seconds*30)-(heater?22:30)
+ let joules=0,last=0
+ advanceTicks(w,ticks,[0,0],()=>{
+  joules+=r.aux*(w.t-last)
+  last=w.t
+ })
+ assert.ok(Math.abs((1.2-r.kwh)*3.6e6*.95-joules-60*w.t)<1e-5)
+ assert.ok(!r.lowBattery&&r.kwh>.24&&r.kwh<.24002)
+ if(heater&&process.argv.includes('--shots')){
+  const {mkdirSync,writeFileSync}=await import('node:fs')
+  const folder='logs/rover38/hud'
+  mkdirSync(folder,{recursive:true})
+  writeFileSync(folder+'/camera.json',JSON.stringify(w))
+ }
+ advanceTicks(w,60)
+ assert.equal(w.history.filter(e=>e.type==='lowBattery'&&e.id==='rover0').length,1)
+ assert.ok(Math.abs(w.history.find(e=>e.type==='lowBattery').t-seconds)<=1/30)
 }
+console.log('PASS 37 · trip estimates, fleet power, camera and heater draw, recharge controls and local battery reports')

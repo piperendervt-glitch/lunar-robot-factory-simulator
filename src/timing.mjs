@@ -146,7 +146,9 @@ export function estimates(w,q){
    const kg=Math.min(vehicle(r).cap-r.load,w.sites.find(s=>s.id===r.dig)?.m||0)
    if(kg>0)add('dig',digSeconds(kg,w,r)/grid,i)
   }else if(w.realism?.battery&&plugged(r)&&r.kwh<capacity(r)){
-   add('chargeRover',(capacity(r)-r.kwh)*3600/packPower(r,lights.rovers[i].supply,false,false,lights.rovers[i].charger,lights.rovers[i].solar),i)
+   const l=lights.rovers[i]
+   const kw=packPower(r,l.supply,false,false,l.charger,l.solar,l.backup)
+   add('chargeRover',kw>0?(capacity(r)-r.kwh)*3600/kw:Infinity,i)
   }
  }
  const lines=Math.max(1,Math.min(...kits.map(k=>count(w,k))))

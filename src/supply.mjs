@@ -4,7 +4,7 @@ import {townFields} from './town-cargo.mjs'
 import {townOccupied} from './town-space.mjs'
 import {TIE} from './masonry.mjs'
 import {specs,MANIFEST,ROVER,roverSlots} from './power.mjs'
-import {roverModel} from './rover.mjs'
+import {roverSpec,roverModel} from './rover.mjs'
 import {supplyRing} from './deposition.mjs'
 import {ground} from './terrain.mjs'
 import {stagePlan} from './impact.mjs'
@@ -65,10 +65,12 @@ export const freight={
 }
 export const oldLot=type=>({[type]:type==='feed'?100:type==='core'?2:1})
 
-// One bill of materials per flight. The price list quotes a complete
-// standard rover. Custom vehicles are priced at the same cost per kg.
+// One bill of materials per rover. Custom vehicles are priced at the
+// same cost per kg as the standard vehicle on this flight's price list.
 export function roverCargo(spec,e){
- const {mass,volume}=roverModel(spec)
+ // A manifest may contain an editable draft. Snapshot the hardware
+ // before consulting the model cache used by deployed vehicles.
+ const {mass,volume}=roverModel(roverSpec(spec))
  return {mass,volume,price:e.prices.rover*(mass/ROVER.mass)}
 }
 
@@ -79,8 +81,25 @@ export function packing(items,e,roverSpec){
  let mass=0,units=0,goods=0
  let valid=!!items&&typeof items==='object'&&!Array.isArray(items)&&
   [Object.prototype,null].includes(Object.getPrototypeOf(items))
+ // A single design still means n identical vehicles (including old saves).
+ // An explicit list must cover the manifest exactly. Never quote one list
+ // and then silently fill a different number of slots at launch.
+ const individual=Array.isArray(roverSpec)
+ if(valid&&individual&&roverSpec.length!==(items.rover??0))valid=false
  if(valid)for(const [key,n] of Object.entries(items)){
   if(!Object.hasOwn(freight,key)||!Number.isSafeInteger(n)||n<0){valid=false;continue}
+  if(key==='rover'&&individual){
+   let kg=0
+   for(const spec of roverSpec){
+    if(!spec||typeof spec!=='object'||Array.isArray(spec)){valid=false;break}
+    const item=roverCargo(spec,e)
+    kg+=Math.round(item.mass*10)
+    units+=space(item)
+    goods+=item.price
+   }
+   mass+=kg/10
+   continue
+  }
   const item=key==='rover'?roverCargo(roverSpec,e):freight[key]
   mass+=n*item.mass;units+=n*space(item);goods+=n*(item.price??e.prices[key])
  }

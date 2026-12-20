@@ -1099,7 +1099,13 @@ function coating(kind,owner,points,options){
  assert.ok(hot>250&&hot<260&&hot>w.temp)
  run(w,1500000-w.t)
  const r=rates(w)
- ok(!w.sun.vis&&r.saved>0&&cell(w,a).kelvin<hot&&r.draw<1+2*P.heater(w.temp)/1000,
+ // 01 has retreated to the dock by night. Account for its receiver
+ // and insulated 2 m² casing separately from the two frame heaters.
+ const standby=(8+P.heater(w.rovers[0].surface,2,293))/1000
+ assert.ok(Math.abs(r.loads.find(l=>l.id==='rover0').kw-standby)<1e-10)
+ const baseline=1+standby+2*P.heater(w.temp)/1000
+ assert.ok(Math.abs(baseline-r.draw-r.saved/1000)<1e-10)
+ ok(!w.sun.vis&&r.saved>0&&cell(w,a).kelvin<hot&&r.draw<baseline,
     'sintered block heats in sunlight and cools while displacing heater demand at night')
  const copy=structuredClone(w),f=outlook(w)
  assert.deepEqual(w,copy)
@@ -1536,13 +1542,16 @@ function coating(kind,owner,points,options){
  assert.ok(Math.abs(estimates(live).active[0].seconds-3899)<1e-8)
  configure(live,'rover0',1,'off')
  const partial=r.stroke,energy=r.kwh
+ // The breaker suspends excavation, but the receiver and thermostat
+ // stay on the cells. This patch stays at its dark equilibrium.
+ const reserve=8+P.heater(r.surface,2,293),waiting=reserve*8000/(.95*3.6e6)
  run(live,8000)
- assert.equal(r.stroke,partial);assert.equal(r.kwh,energy)
+ assert.equal(r.stroke,partial);assert.ok(Math.abs(energy-r.kwh-waiting)<1e-10)
  configure(live,'rover0',1,'all')
  const loaded=advanceTicks(live,4000*30,undefined,w=>stopReason(w.events,{}))
  assert.equal(loaded,3899*30)
  assert.equal(stopReason(live.events,{}),'pickup')
- assert.ok(Math.abs(before-r.kwh-(160+heat)*4000/(.95*3.6e6))<1e-10)
+ assert.ok(Math.abs(before-r.kwh-waiting-(160+heat)*4000/(.95*3.6e6))<1e-10)
  ok(r.load===200,'real strokes preserve time, material and energy across stops, saves and acceleration')
  assert.ok(target(live,0,'dock'))
  until(live,()=>r.unloading)
@@ -1560,7 +1569,8 @@ function coating(kind,owner,points,options){
  assert.equal(live.raw,200)
  assert.equal(r.load,0)
  const empty=r.kwh
- assert.equal(rates(live).loads.find(l=>l.id==='rover0').kw,.5)
+ const dockAux=(8+P.heater(r.surface,2,293))/1000
+ assert.ok(Math.abs(rates(live).loads.find(l=>l.id==='rover0').kw-.5-dockAux)<1e-10)
  run(live,720)
  assert.ok(Math.abs(r.kwh-empty-.09)<1e-10)
  run(live,4080)
@@ -1913,7 +1923,7 @@ function coating(kind,owner,points,options){
  const input=rates(w).draw
  switchLamp(w,'work',true)
  close(rates(w).draw,input)
- close(rates(w).lights.rovers[0].aux,30)
+ close(rates(w).lights.rovers[0].aux,30+24.94825087492806)
  switchLamp(w,'base',true)
  close(rates(w).lights.watts,70)
  configure(w,'base',1,'off')
@@ -1935,7 +1945,7 @@ function coating(kind,owner,points,options){
  switchLamp(fleet,'all','linked')
  ok(fleet.rovers.every(a=>a.lights.head==='linked'&&a.lights.work==='linked'),'fleet switch covers later deliveries without overriding per-vehicle commands')
 
- const battery=()=>init({...presets.standard,roverSpec:{mount:'none'},realism:{preset:'realistic'}})
+ const battery=(heater=false)=>init({...presets.standard,roverSpec:{mount:'none',heater},realism:{preset:'realistic'}})
  const b=battery(),r=b.rovers[0]
  switchLamp(b,'all',true)
  switchCamera(b,0)
@@ -1947,10 +1957,10 @@ function coating(kind,owner,points,options){
  assert.equal(rates(b).camera,1)
  switchCamera(b,-1)
  run(b,3600)
- close(r.kwh,1.2-.12/.95)
+ close(r.kwh,1.2-.128/.95)
  switchLamp(b,'all',false)
  run(b,3600)
- close(r.kwh,1.2-.12/.95)
+ close(r.kwh,1.2-.136/.95)
  switchCamera(b,0)
  switchLamp(b,'work',true)
  r.kwh=1.25/(.95*3.6e6) // half a tick at 75 W
@@ -1960,7 +1970,7 @@ function coating(kind,owner,points,options){
  close(rates(b).lights.watts,0)
  ok(!rates(b).camera&&b.events.includes('emptyPack'),'a parked mast and forced lamps drain the pack through a save and go dark on depletion')
 
- const auto=init({tier:'heavy',roverSpec:{mount:'none'},items:{rover:1,rack:1,reactor:1},realism:{preset:'realistic',remote:false}})
+ const auto=init({tier:'heavy',roverSpec:{mount:'none',heater:false},items:{rover:1,rack:1,reactor:1},realism:{preset:'realistic',remote:false}})
  auto.aiAuto=true
  const robot=auto.rovers[0]
  until(auto,()=>robot.stroke>0)
@@ -1969,20 +1979,20 @@ function coating(kind,owner,points,options){
  configure(auto,'rack',1,'off')
  run(auto,3600)
  close(robot.stroke,stroke)
- close(robot.kwh,energy)
+ close(robot.kwh,energy-.008/.95)
  switchLamp(auto,'work',true)
  switchCamera(auto,0)
  run(auto,3600)
  close(robot.stroke,stroke)
- close(robot.kwh,energy-.075/.95)
+ close(robot.kwh,energy-.083/.95)
  switchLamp(auto,'work','linked')
  switchCamera(auto,-1)
  assert.equal(rates(auto).lights.watts,0)
  configure(auto,'rack',1,'all')
  run(auto,1)
- ok(robot.stroke>stroke,'a suspended AI stroke draws only manually enabled lamps and camera power, then resumes')
+ ok(robot.stroke>stroke,'a suspended AI stroke draws standby or manually enabled lamps and camera power, then resumes')
 
- const ice=battery(),truck=ice.rovers[0]
+ const ice=battery(true),truck=ice.rovers[0]
  assert.ok(target(ice,0,'ice'))
  until(ice,()=>truck.goal&&rates(ice).lights.rovers[0].head===1)
  const dim=structuredClone(ice)
@@ -2072,6 +2082,8 @@ await import('./region36.mjs')
 await import('./hud37.mjs')
 await import('./rover37-view.mjs')
 await import('./rover37-config.mjs')
+await import('./rover38-config.mjs')
+await import('./rover38.mjs')
 await import('./rover37.mjs')
 await import('./rover37-limits.mjs')
 await import('./surface36.mjs')

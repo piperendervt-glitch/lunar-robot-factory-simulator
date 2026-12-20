@@ -1,14 +1,11 @@
 // Design trade study. The launch includes the standard factory. All options
 // in the mechanical catalogue are compared with the same payload and tools.
 import assert from 'node:assert/strict'
-import {roverModel,roverSpec,roverPreview,solarWatts,trackerWatts,roadPoint} from '../src/rover.mjs'
+import {roverModel,roverSpec,roverPreview,roverPresets,roadPoint,controlWatts,DISCHARGE_EFF} from '../src/rover.mjs'
 import {presets,firstQuote} from '../src/manifest.mjs'
 import {SOIL,MOON,wheel,blade} from '../src/physics.mjs'
-const options=[{mount:'none'}]
-for(const area of [.2,.4,.6]){
- for(const mount of ['top','track'])options.push({mount,area})
- for(const panels of [1,2,3])options.push({mount:'side',panels,area})
-}
+import {coldLoad} from '../src/traverse.mjs'
+import {options,firmPower} from './rover38-options.mjs'
 const rows=[]
 let count=0,fit=0
 for(const size of ['small','medium','large'])
@@ -24,12 +21,12 @@ for(const array of options){
  const m=roverModel(s),q=firstQuote('heavy',presets.standard.items,{preset:'intro'},s)
  if(q.errors.length)continue
  fit++
- if(roverPreview(s).dark<12)continue
- const el=Math.PI/90
- const firm=Math.min(...[Math.PI,Math.PI/2,-Math.PI/2].map(a=>{
-  const gross=solarWatts(m,{x:Math.cos(el),y:0,z:Math.sin(el),vis:1},a)
-  return gross-trackerWatts(m,gross)
- }))
+ const asleep=roverPreview(s).dark
+ if(asleep<12)continue
+ // Also retain the original first-flight requirement from 37. Waiting
+ // with the controller on and lamps off is distinct from receiver sleep.
+ const awake=1000*m.pack*DISCHARGE_EFF/(controlWatts(m)+coldLoad(80,0,0))
+ const firm=firmPower(m)
  if(firm<160)continue // run controller and powered tool without discharging
  const legs=[[0,80,0],[0,20,-.2],[cap,20,.2],[cap,80,0]]
  const drive=legs.reduce((t,[load,d,g])=>t+d/roadPoint(m,m.mass+load,g).speed,0)
@@ -37,12 +34,15 @@ for(const array of options){
  const rate=width*m.scoop.d*m.scoop.v*SOIL.rho*Math.min(1,hold/blade(m.scoop.d,width))
  const cycle=drive+cap/rate+4
  const score=cap*43200/cycle/m.mass
- rows.push({s,mass:m.mass,firm,cycle,score})
+ rows.push({s,mass:m.mass,firm,cycle,score,asleep,awake})
 }
 rows.sort((a,b)=>b.score-a.score)
-console.log({count,fit,eligible:rows.length})
+const first=rows.filter(r=>r.awake>=12)
+console.log({count,fit,eligible:rows.length,firstFlight:first.length})
 for(const row of rows.slice(0,12))console.log(JSON.stringify(row))
-assert.deepEqual(rows[0].s,roverSpec())
+console.log('First flight including 12 h awake, lamps off')
+for(const row of first.slice(0,5))console.log(JSON.stringify(row))
+assert.deepEqual(first[0].s,roverSpec())
 
 // Check sensitivity to short paths. Each candidate lands on an untouched
 // copy of the standard manifest. No edits to stock, sunlight or vehicle state.
@@ -50,7 +50,7 @@ if(process.argv.includes('--field')){
  const {init,command,advanceTicks}=await import('../src/sim.mjs')
  const {fieldLaunch}=await import('../src/field.mjs')
  const scores=[]
- for(const [position,{s,mass}] of rows.entries()){
+ for(const [position,{s,mass,awake,asleep}] of rows.entries()){
   const w=fieldLaunch(init({...presets.standard,roverSpec:s})),r=w.rovers[0]
   const leg=(args,done)=>{
    assert.equal(command(w,'target',args,0),'')
@@ -63,11 +63,12 @@ if(process.argv.includes('--field')){
    leg([0,'dock'],()=>!r.goal&&!r.load)
   }
   assert.equal(w.raw,1000)
-  scores.push({rank:position+1,mass,t:w.t,delivered:w.raw,score:43200*w.raw/mass/w.t,s})
+  scores.push({rank:position+1,mass,t:w.t,delivered:w.raw,score:43200*w.raw/mass/w.t,awake,asleep,s})
  }
  scores.sort((a,b)=>b.score-a.score)
  console.log('Five local deliveries from touchdown, excluding charging after the fifth')
  for(const row of scores)console.log(JSON.stringify(row))
+ assert.deepEqual(scores[0].s,roverPresets.near)
 }
 
 // Independent 30 Hz drive test on the trade study's artificial course.
@@ -81,7 +82,7 @@ if(process.argv.includes('--course')){
  for(let i=-530;i<=530;i++)for(let j=-530;j<=-470;j++)
   dz[i+j*STRIDE]=-.2*Math.min(20,Math.max(0,i/10-30))-ground(i/10,j/10)
  const scores=[]
- for(const [position,{s,mass}] of rows.entries()){
+ for(const [position,{s,mass,awake,asleep}] of rows.entries()){
   const w=fieldLaunch(init({...presets.standard,roverSpec:s})),r=w.rovers[0]
   Object.assign(w.terrain.dz,dz)
   w.terrain.rev++
@@ -101,9 +102,10 @@ if(process.argv.includes('--course')){
   leg('point',null,start)
   assert.ok(Math.hypot(r.x-start.x,r.y-start.y)<.1)
   const cycle=w.t+4
-  scores.push({rank:position+1,mass,arrival,dig,cycle,score:43200*r.load/mass/cycle,s})
+  scores.push({rank:position+1,mass,arrival,dig,cycle,score:43200*r.load/mass/cycle,awake,asleep,s})
  }
  scores.sort((a,b)=>b.score-a.score)
  console.log('Measured 100 m slope course and excavation plus 4 s handling')
  for(const row of scores)console.log(JSON.stringify(row))
+ assert.deepEqual(scores.find(r=>r.awake>=12).s,roverSpec())
 }

@@ -2,7 +2,7 @@ import {chartFrame,relief,atlasPlaces} from './atlas-terrain.mjs'
 import {surveyed,surveyCorner,surveyLimit} from './lola.mjs'
 import {terrainNodes,SCALE} from './terrain.mjs'
 import {clamp} from './physics.mjs'
-import {vehicle} from './rover.mjs'
+import {vehicle,capacity} from './rover.mjs'
 import {groundObservation} from './atlas-route.mjs'
 import {position} from './line-physics.mjs'
 import {location} from './apron.mjs'
@@ -64,7 +64,7 @@ export function atlasSymbols(w,objects,D){
  if(!symbols.some(s=>s.obj?.id==='lander'))add({x:-4,y:0},'base',D('Lander','着陸船'),{kind:'base'})
  for(const [id,r] of w.rovers.entries()){
   const m=vehicle(r)
-  const battery=r.kwh==null?'':' · '+D('Battery ','電池 ')+Math.round(100*r.kwh/m.pack)+'%'
+  const battery=r.kwh==null?'':' · '+D('Battery ','電池 ')+Math.round(100*r.kwh/capacity(r))+'%'
   add(r,'rover',D('Mining rover ','採掘ローバー ')+String(id+1).padStart(2,'0')+
    ' · '+r.load.toFixed(1)+' / '+m.cap+' kg'+battery,{kind:'rover',id},r.a)
  }

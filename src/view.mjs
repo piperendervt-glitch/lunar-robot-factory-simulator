@@ -819,7 +819,7 @@ export function view(canvas){
   if(rig.stowed){
    rig.stowed.visible=waiting&&!rolling
    if(rig.stowed.visible){
-    const {m,wrist}=rig.equip({spec:ship.roverSpec},w.sun,true)
+    const {m,wrist}=rig.equip({spec:ship.roverSpecs?.[0]??ship.roverSpec},w.sun,true)
     rig.bin.scale.z=bedDepth(m.cap)
     poseScoop(wrist,[.67,-.11,.55])
    }
@@ -1475,7 +1475,7 @@ export function view(canvas){
    f.taskGlow.material.opacity=work*SENSOR*.02
    const pushing=r.grade?.phase==='push',bladeX=x+hx*.88+hy*.11,bladeY=y+hy*.88-hx*.11
    const stroke=r.dig&&r.stroke!=null
-   const fixing=task?.actor==='rover'+i&&task.point&&['work','pickup'].includes(task.phase)
+   const fixing=task?.actor==='rover'+i&&task.point&&['work','pickup','warm'].includes(task.phase)
    const serving=tower?!r.goal&&tower.progress>0:r.service==='maintenance'?fixing:r.service==='reactor'?!r.goal&&w.fission?.work?.progress>0:r.service&&w.port.work?.phase==='arm'
    const engaged=r.lift&&!pushing&&!r.service&&!r.dig&&!r.remote
    // The wrist has to put the teeth at the depth actually swept, not

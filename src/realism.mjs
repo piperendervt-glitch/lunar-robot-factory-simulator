@@ -1,7 +1,7 @@
 // A preset is a set of defaults. Saves carry every effective flag so that
 // extending the table never changes a player's existing choices.
 import {E_SIEVE,E_ASSEMBLE,clamp} from './physics.mjs'
-import {capacity,roverModel,vehicle,controlWatts,batteryKW,trackerWatts,DISCHARGE_EFF,CHARGE_EFF} from './rover.mjs'
+import {capacity,roverModel,vehicle,controlWatts,batteryKW,trackerWatts,DISCHARGE_EFF,CHARGE_EFF,RECEIVER} from './rover.mjs'
 import {multipliers} from './economy.mjs'
 import {driveWatts} from './switchboard.mjs'
 import {roverActive,movingTool} from './machine-duty.mjs'
@@ -86,30 +86,29 @@ export const docked=r=>!r.jumpOut&&!r.goal&&!r.dig&&!r.grade&&!r.ramp&&(!r.servi
 export const plugged=r=>docked(r)&&!movingTool(r)&&!r.installing&&!r.unloading&&!r.fissionArm&&!r.towerArm&&r.service!=='maintenance'&&!(r.service==='line'&&r.watts>60)
 export const tractionDraw=(r,aux=r.aux||0)=>r.machine?.relay&&roverActive(r)?aux+60+driveWatts(r.machine,r.watts-60+r.machine.watts):
  r.watts-60+controlWatts(vehicle(r))+aux+(r.machine&&roverActive(r)?r.machine.watts:0)
-const awake=r=>movingTool(r)||r.goal||r.dig||r.grade||r.service||r.loading||r.waitDock||r.ramp||r.v||r.w||r.hold
+export const awake=r=>movingTool(r)||r.goal||r.dig||r.grade||r.service||r.loading||r.waitDock||r.ramp||r.v||r.w||r.hold||r.installing||r.unloading
 // The mast camera uses the same 60 W electronics as the drive controller.
 // A latched lamp alone needs only its driver, even on a sleeping vehicle.
 export function mobileWatts(r,camera,aux,standby){
  if(r.jumpOut)return tractionDraw(r,aux)+CHARGER*1000
- if(standby||r.serviced||r.retreat==='wait')return (camera?controlWatts(vehicle(r)):0)+aux
- return awake(r)||camera?tractionDraw(r,aux):aux
+ if(standby||r.serviced||r.retreat==='wait')return (camera?controlWatts(vehicle(r)):RECEIVER)+aux
+ return awake(r)||camera?tractionDraw(r,aux):aux+RECEIVER
 }
 export function roverDemand(w,r,aux=r.aux||0,camera=false){
  if(!docked(r))return 0
  if(!plugged(r))return tractionDraw(r,aux)/1000
- return ((r.kwh??PACK)<capacity(r)?CHARGER:0)+(camera?tractionDraw(r,aux):aux)/1000
+ return ((r.kwh??PACK)<capacity(r)?CHARGER:0)+mobileWatts(r,camera,aux,false)/1000
 }
-export function roverSupply(w,r,circuit,aux=r.aux||0,camera=false,standby=false){
+export function roverSupply(w,r,circuit,aux=r.aux||0,camera=false,standby=false,solar=0){
  if(docked(r))return circuit.fraction
- const watts=mobileWatts(r,camera,aux,standby)||r.watts
- return circuit.enabled?clamp((r.kwh??PACK)*3.6e6*30*DISCHARGE_EFF/watts):0
+ const watts=mobileWatts(r,camera,aux,standby)
+ return circuit.enabled?clamp(((r.kwh??PACK)*3.6e6*30*DISCHARGE_EFF+solar-trackerWatts(vehicle(r),solar))/watts):0
 }
-export function packPower(r,grid,camera=false,standby=false,charger=CHARGER,solar=0){
+export function packPower(r,grid,camera=false,standby=false,charger=CHARGER,solar=0,backup=0){
  const pv=solar-trackerWatts(vehicle(r),solar)
  const full=(r.kwh??PACK)>=capacity(r)
- if(docked(r))return full?0:batteryKW(pv+(plugged(r)?charger*1000*grid:0))
- const watts=mobileWatts(r,camera,r.aux||0,standby)
- const kw=batteryKW(pv-watts*grid)
+ const watts=docked(r)?(plugged(r)?-charger*1000:0):mobileWatts(r,camera,r.aux||0,standby)
+ const kw=batteryKW(pv-watts*grid-backup)
  return full?Math.min(0,kw):kw
 }
 export const storedEnergy=(initial,kw,seconds,cap=PACK)=>clamp(initial+kw*seconds/3600,0,cap)

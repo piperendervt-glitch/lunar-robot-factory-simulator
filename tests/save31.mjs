@@ -11,7 +11,7 @@ const load=(v,data)=>loadMission(key=>key===slot(v)?data:null)
 const bytes=w=>JSON.stringify(w)
 const current=init()
 assert.equal(MIN_SAVE,22)
-assert.equal(SAVE_VERSION,32)
+assert.equal(SAVE_VERSION,33)
 function check(v,data){
  const saved=JSON.parse(data)
  assert.equal(saved.v,v)
@@ -36,6 +36,7 @@ function check(v,data){
   r.spec=current.rovers[0].spec
   r.autoCharge=true;r.kwh??=1.2;r.solar??=0
  }
+ if(v<33)for(const r of saved.rovers)r.inside??=293
  for(const key of ['t','seed','credits','feed','kwh','accounts','terrain','rovers','order','landers']){
   assert.deepEqual(a[key],saved[key],slot(v)+' '+key)
  }
@@ -144,4 +145,4 @@ for(const [index,path] of paths.entries()){
  check(v,data)
  checked.push(v)
 }
-console.log('PASS save migration v19–32, reset, invalid slot, costs, stock, clock and replay. Historical files:',checked.join(', ')||'none')
+console.log('PASS save migration v19–33, reset, invalid slot, costs, stock, clock and replay. Historical files:',checked.join(', ')||'none')

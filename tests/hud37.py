@@ -1,12 +1,31 @@
 """Exercise the controls and the local voice in Chrome. Optional project shot runner."""
-import json, os, subprocess, sys
+import base64, json, os, subprocess, sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
-folder = Path('logs/rover37/hud')
+folder = Path('logs/rover38/hud')
 env = dict(os.environ, PW_CHANNEL='chrome', PYTHONIOENCODING='utf-8')
 subprocess.run(['node', 'tests/hud37.mjs', '--shots'], check=True, env=env)
 url = Path(os.getenv('QA_HTML','play/qa.html')).resolve().as_uri() + '?manual'
+takes = (Path('src/audio/voice', name+'.ogg') for name in ('battery-01','battery-any'))
+take = next((path for path in takes if path.is_file()), None)
+if take:
+    data = 'data:audio/ogg;base64,' + base64.b64encode(take.read_bytes()).decode()
+    # Only count playback of the actual take. Pass the URL to Chrome unchanged.
+    monitor = """{
+        const Native=window.Audio, target=""" + json.dumps(data) + """;
+        window.batteryMedia=[]
+        window.Audio=function(src){
+            const player=new Native(src)
+            if(src===target)for(const event of ['playing','ended','error']){
+                player.addEventListener(event,()=>batteryMedia.push({
+                    event, volume:player.volume, muted:player.muted,
+                    at:player.currentTime, duration:player.duration
+                }))
+            }
+            return player
+        }
+    }"""
 point = """()=>{
  lab.cmd('pointForm')
  document.getElementById('to-x').value=0
@@ -54,6 +73,8 @@ with sync_playwright() as pw:
         errors=[]
         page.on('pageerror',lambda e:errors.append(str(e)))
         page.set_default_timeout(12000)
+        if take:
+            page.add_init_script(monitor)
         page.add_init_script("""{
             window.calls=[]
             const say=speechSynthesis.speak.bind(speechSynthesis)
@@ -111,8 +132,19 @@ with sync_playwright() as pw:
         }""",json.loads((folder/'camera.json').read_text()))
         expect(page.locator('#toast')).to_contain_text('採掘ローバー 01 の電池が残り 20%' if ja else 'Mining rover 01 has 20%')
         page.wait_for_function("""()=>{lab.run(0);return document.querySelector('#transmission').textContent.includes('20%')}""",timeout=30000)
+        caption = '採掘ローバー 01 の電池が残り 20% です。' if ja else 'Mining rover 01 has 20% battery remaining.'
+        expect(page.locator('#transmission')).to_be_visible()
+        expect(page.locator('#transmission')).to_contain_text(caption)
         voices=page.evaluate("""speechSynthesis.getVoices().filter(v=>v.localService&&/^(ja|en)/.test(v.lang)).map(v=>v.lang)""")
-        if voices:
+        if take:
+            page.wait_for_function("batteryMedia.some(e=>e.event==='ended'||e.event==='error')")
+            events=page.evaluate('batteryMedia')
+            print(locale,caption,take.name,events,flush=True)
+            assert [v['event'] for v in events]==['playing','ended'],events
+            assert all(v['volume']>0 and not v['muted'] for v in events)
+            assert events[-1]['at']==events[-1]['duration']>0
+            assert page.evaluate('calls')==[]
+        elif voices:
             page.wait_for_function("calls.length>1")
             assert page.evaluate("calls[0][2] && calls[0][0].includes('20%')")
             assert page.evaluate("calls[0][0].includes('01')")

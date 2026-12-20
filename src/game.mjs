@@ -99,8 +99,8 @@ import {siteLabel} from './winter-record.mjs'
 import {workerSource} from './worker-source.mjs'
 import {tierName as classLabel,itemName} from './manifest.mjs'
 import {fittings,fittingSlots,roverCargo} from './supply.mjs'
-import {roverModel,roverSpec} from './rover.mjs'
-import {editRover} from './rover-ui.mjs'
+import {roverModel} from './rover.mjs'
+import {editRover,resizeRovers,flightDesigns} from './rover-ui.mjs'
 import {stagePlan} from './impact.mjs'
 import {inField} from './terrain.mjs'
 import {surveyUI} from './survey-ui.mjs'
@@ -141,7 +141,7 @@ const button=(k,s,cls='',off=false,tt='')=>'<button data-key="'+k+'" class="'+cl
 const attr=(k,sel)=>k===sel?'sel':''
 import {loadMission,writeMission,matchesSave} from './save.mjs'
 const prefix='lrfs'+SAVE_VERSION+'.'
-const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(prefix+k)??localStorage.getItem('lrfs31.'+k)??localStorage.getItem('lrfs30.'+k)??localStorage.getItem('lrfs29.'+k))??d}catch{return d}}
+const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(prefix+k)??localStorage.getItem('lrfs32.'+k)??localStorage.getItem('lrfs31.'+k)??localStorage.getItem('lrfs30.'+k)??localStorage.getItem('lrfs29.'+k))??d}catch{return d}}
 const write=(k,d)=>{
  try{
   const store=value=>localStorage.setItem(prefix+k,value)
@@ -226,7 +226,7 @@ function resume(){
  viewed=read('introductions',{})
  const pending=read('pendingGuides',[])
  if(Array.isArray(pending))for(const id of pending)if(typeof id==='string'&&id.startsWith('guide-')&&viewed[id])control.introduce(id)
- if(loaded.source<SAVE_VERSION&&write('world',w))write('migrated31',true)
+ if(loaded.source<SAVE_VERSION&&write('world',w))write('migrated'+(SAVE_VERSION-1),true)
  setFlight(PRELUDE,9)
  refreshDisplay()
  control.observe(w)
@@ -326,6 +326,7 @@ const txt=k=>({
  sintered:D('Sintering complete','焼結が完了しました'),
  extracted:D('Oxygen extraction complete','酸素の抽出が完了しました'),
  emptyPack:D('Rover battery depleted','採掘ローバーの電池切れ'),
+ coldPack:D('Cold damage reduced battery capacity by half','低温で採掘ローバーの電池容量が半減しました'),
  spares:D('Import replacement parts.','交換部品が足りません。補給便で取り寄せてください。'),
  paved:D('Landing pad paved','着陸場の舗装が完了しました'),
  portReady:D('Paving tiles ready','舗装板が完成。着陸場から敷設を指示できます。'),
@@ -1136,7 +1137,7 @@ function surfaceFreight(){
 }
 // This is an uncommitted draft. The simulation checks the full order again at booking.
 let tier='small',items={},impact=false,point={x:16,y:-4},regional=false,surveyIndex=0
-let supplyDesign=roverSpec()
+let supplyDesigns=[],supplyIndex=0
 const surveyPanels=()=>surveyUI({D,button,tierName,elapsed,remaining})
 const surveyLink=()=>w.impacts.length?button('survey',ico('goal')+D('Survey map','探査地図')+'　'+w.impacts.length):''
 function focusImpact(h){
@@ -1145,7 +1146,7 @@ function focusImpact(h){
 }
 function supplyPanel(){
  if(w.order){
-  const f=w.order,q=shippingQuote(w,f.tier,f.items,null,f.roverSpec)
+  const f=w.order,q=shippingQuote(w,f.tier,f.items,null,f.roverSpecs??f.roverSpec)
   return '<p><em>'+tierName(f.tier)+D(' · Lands in ','・着陸まで ')+remaining(f.left)+'</em><br>'+cargoList(f.items)+'</p>'+
    '<p>'+D('Cargo ','貨物 ')+q.mass+' kg　'+D('Volume ','容積 ')+litres(q.volume)+' L　'+D('Budget ','現在の予算 ')+credits(w.credits)+'</p>'+
    '<small>'+D('Order again after touchdown or schedule flights at the spaceport.','通常枠は着陸後に次便を注文できます。宇宙港から定期便を予約できます。')+'</small>'+
@@ -1157,9 +1158,9 @@ function supplyPanel(){
   button('tier:'+key,'<b>'+tierName(key)+'</b><em>'+credits(launchCost(f,w.economy))+'</em><small>'+rounded(f.cargo)+' kg</small><small>'+litres(f.volume)+' L</small>',attr(tier,key))).join('')
  const row=([k,f])=>{
   const label=cargoName(k)+(k==='feed'?' (kg)':k==='tie'&&!w.realism.structure?D(' (inactive)','（使用不可）'):'')
-  if(k==='rover')f=roverCargo(supplyDesign,w.economy)
-  const price=(f.price??w.economy.prices[k]).toLocaleString('en-US',{maximumFractionDigits:k==='rover'?2:6})
-  return '<div class="spread"><label for="qty-'+k+'">'+label+'<small>'+f.mass+' kg · '+litres(f.volume)+' L · '+price+' Cr</small></label>'+
+  const price=w.economy.prices[k].toLocaleString('en-US',{maximumFractionDigits:6})
+  const unit=k==='rover'?'<small id="supplyRoverUnit"></small>':'<small>'+f.mass+' kg · '+litres(f.volume)+' L · '+price+' Cr</small>'
+  return '<div class="spread"><label for="qty-'+k+'">'+label+unit+'</label>'+
    '<div class="buttons">'+button('minus:'+k,D('Remove','減らす'),'',!items[k],label+' −1')+
    '<input id="qty-'+k+'" name="'+k+'" aria-label="'+label+'" type="number" min="0" step="1" inputmode="numeric" value="'+(items[k]||0)+'">'+
    button('plus:'+k,D('Add','増やす'),'',false,label+' +1')+'</div></div>'
@@ -1178,7 +1179,7 @@ function supplyPanel(){
   '<div class="dispatch"><div>'+
   fold('class',D('Choose a lander · ','着陸機を選ぶ ・ ')+'<span id="className"></span>','<div id="tiers">'+choices+'</div>')+
   fold('cargo',D('Choose cargo and quantities','積み荷と数量を選ぶ'),
-  button('supplyDesign',D('Configure a rover','ローバーの構成')+' · '+supplyDesign.cap+' kg / '+supplyDesign.pack+' kWh')+
+  '<div id="supplyDesigns"></div>'+
   '<div id="manifest">'+rows+extras+'</div><small>'+D('Dispatch under Fleet → Cargo routes. Mining rovers drive down, then carry the remaining cargo into stock.','「機体」→「運搬経路」で配車すると採掘ローバーが自走で降ります。ほかの荷物は採掘ローバーが運ぶと在庫に加わります。')+'</small>')+'</div><div>'+
   fold('landing',D('Landing site and predicted damage','着陸地点と損傷予測'),landingEditor(w,tier,D,button))+
   fold('stage',D('Upper stage and impact survey','ロケット上段の行き先と衝突探査'),surveyPanels().editor(point,impact))+
@@ -1195,7 +1196,12 @@ function updateShipping(problem=''){
   items[k]=n>0&&Number.isSafeInteger(n)?n:0
   input.previousElementSibling.disabled=!items[k]
  }
- const q=shippingQuote(w,tier,items,impact?point:null,supplyDesign),f=flights[tier],err=invalid?'invalid':q.err||problem||siteError
+ resizeRovers(supplyDesigns,items.rover)
+ $('supplyDesigns').innerHTML=flightDesigns(supplyDesigns,w.economy,D,button,'supplyDesign')
+ const unit=roverCargo(supplyDesigns[0],w.economy)
+ $('supplyRoverUnit').textContent=supplyDesigns.length>1?D('See each rover above','各機の明細は上の欄にあります'):
+  unit.mass+' kg · '+litres(unit.volume)+' L · '+credits(unit.price)
+ const q=shippingQuote(w,tier,items,impact?point:null,supplyDesigns),f=flights[tier],err=invalid?'invalid':q.err||problem||siteError
  $('className').textContent=tierName(tier)+'　'+credits(launchCost(f,w.economy))
  const riskNote=$('plumeQuote').querySelector('.hazard')
  $('flightSummary').innerHTML='<b>'+D('Cargo · ','積み荷 ・ ')+(invalid?txt('invalid'):cargoList(items)||D('None selected','未選択'))+'</b>'+
@@ -1450,6 +1456,7 @@ function dialog(k,returning=false){
   s=surveyPanels().atlas(w,surveyIndex,regional)
  }else if(k==='supplyDesign'||k==='assemblyDesign'){
   title=k==='supplyDesign'?D('Configure a rover for delivery','補給便で送るローバーの構成'):D('Configure a rover for assembly','月で組み立てるローバーの構成')
+  if(k==='supplyDesign')title+=' '+two(supplyIndex+1)
   s='<div id="roverEditor"></div>'
  }else if(k==='supply'){
   title=D('Supply flight','補給便')
@@ -1547,7 +1554,7 @@ function dialog(k,returning=false){
  if(k==='supply'&&!w.order)updateShipping()
  if(k==='supplyDesign'||k==='assemblyDesign'){
   const lunar=k==='assemblyDesign'
-  editRover($('roverEditor'),{D,spec:lunar?w.roverSpec:supplyDesign,realism:w.realism,economy:w.economy,world:lunar?w:null,
+  editRover($('roverEditor'),{D,spec:w.roverSpec,list:lunar?null:supplyDesigns,index:supplyIndex,realism:w.realism,economy:w.economy,world:lunar?w:null,site:w,reference:w.rovers[u.rover],
    advice(spec){
     if(lunar)return
     if(!items.rover)return D('No rover in the manifest.','積み荷にローバーが含まれていません。')
@@ -1560,7 +1567,7 @@ function dialog(k,returning=false){
      const err=command(w,'roverSpec',[spec])
      if(err)return note(txt(err))
      save()
-    }else supplyDesign=spec
+    }else supplyDesigns=spec
     back()
    }})
  }
@@ -1593,7 +1600,7 @@ function resetConsole(){
  speed=1;limited=fraction=filmTime=unread=0
  logs.length=series.length=plan.length=0
  station=stationState()
- tier='small';items={};impact=regional=false;point={x:16,y:-4};supplyDesign=roverSpec()
+ tier='small';items={};impact=regional=false;point={x:16,y:-4};supplyDesigns=[]
  if(stage.xr)stage.endXR()
  releaseWalk();clean(false)
  for(const k of Object.keys(u))if(!['graphics','renderScale','lite','optics'].includes(k))delete u[k]
@@ -2283,7 +2290,8 @@ function dispatch(key){
   if(cmd==='autoCharge')err=command(w,'autoCharge',[i,w.rovers[i].autoCharge===false],i)
   else{
    const [,,actor,action]=key.split(':')
-   err=command(w,'maintain',[{actor:'rover'+actor,target:'rover'+i,action}],+actor)
+   const fixed=actor.startsWith('builder')
+   err=command(w,'maintain',[{actor:fixed?actor:'rover'+actor,target:'rover'+i,action}],fixed?null:+actor)
   }
   if(!err)save()
   if(err||w.radio||cmd==='rescue')dialog('')
@@ -2412,9 +2420,9 @@ function dispatch(key){
  else if(cmd==='restart'){
   // A hidden restart button can retain keyboard focus until the next paint.
   document.activeElement?.blur()
-  tier='small';items={};impact=regional=false;point={x:16,y:-4};dialog('');paused=false;speed=1;limited=fraction=0;mode('base');Object.assign(u,{sel:0,k:'',shape:'frame',tie:false,metal:'',dir:0,h:1,who:-1,snap:true})
+  tier='small';items={};supplyDesigns=[];impact=regional=false;point={x:16,y:-4};dialog('');paused=false;speed=1;limited=fraction=0;mode('base');Object.assign(u,{sel:0,k:'',shape:'frame',tie:false,metal:'',dir:0,h:1,who:-1,snap:true})
   loaded.unavailable=null
-  loaded.world=null;write('migrated31',true);write('world',null);return home()
+  loaded.world=null;write('migrated'+(SAVE_VERSION-1),true);write('world',null);return home()
  }else if(cmd==='save'){save();paused=true;dialog('');note(stored?D('Mission saved','保存しました'):D('Storage unavailable','保存先にアクセスできません'))}
  else if(cmd==='graphics')dialog(cmd)
  else if(cmd==='gPreset'){
@@ -2487,13 +2495,18 @@ function dispatch(key){
  }else if(cmd==='plus'||cmd==='minus'){
   $('qty-'+value).value=Math.max(0,items[value]+(cmd==='plus'?1:-1))
   updateShipping()
+ }else if(cmd==='copyRover'){
+  resizeRovers(supplyDesigns,supplyDesigns.length+1,supplyDesigns[+value])
+  $('qty-rover').value=supplyDesigns.length
+  updateShipping()
  }else if(cmd==='order'){
-  err=command(w,'order',[tier,items,impact?point:null,w.landing||null,supplyDesign])
+  err=command(w,'order',[tier,items,impact?point:null,w.landing||null,supplyDesigns])
   if(err)return updateShipping(err)
-  items={};impact=regional=false;save()
+  items={};supplyDesigns=[];impact=regional=false;save()
   dialog('')
  }
- else if(cmd==='supplyDesign'||cmd==='assemblyDesign')dialog(cmd)
+ else if(cmd==='supplyDesign'){supplyIndex=Number(value||0);dialog(cmd)}
+ else if(cmd==='assemblyDesign')dialog(cmd)
  else if(cmd==='assemble'&&(w.assembly||roverSlots(w)>0)){command(w,'assemble',[!w.assembly]);save();dialog('ops')}
  else if(cmd==='advise'){advise()}
  else if(cmd==='d')u.dir=+value

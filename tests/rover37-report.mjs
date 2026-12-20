@@ -14,7 +14,7 @@ function migrate(source,stage){
  const missing=original[4].filter(r=>r[2]==null).length
  for(const r of original[4])r[2]??=1.2 // v31 without a pack record starts full
  restorePower(w)
- assert.equal(w.v,32)
+ assert.equal(w.v,33)
  assert.deepEqual(snapshot(w),original)
  assert.ok(w.rovers.every(r=>r.spec.pack===1.2&&r.spec.panels===3))
  const copy=restorePower(JSON.parse(JSON.stringify(w)))

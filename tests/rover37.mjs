@@ -30,7 +30,7 @@ for(const preset of ['intro','standard','realistic']){
  advanceTicks(w,1800)
  close(r.kwh,.0075)
 }
-for(const [mount,watts,stored] of [['side',223.02619,.303345393],['top',3.15023,.300047254],['track',163.32,.3023298]]){
+for(const [mount,watts,stored] of [['side',223.02619,.302851169],['top',3.15023,.299477228],['track',163.32,.301835576]]){
  // Unmodified landing attitude, one minute at the actual pole. Integrate
  // the two sampled powers independently (first drive tick + parked span).
  const w=start({mount}),r=w.rovers[0]
@@ -39,13 +39,14 @@ for(const [mount,watts,stored] of [['side',223.02619,.303345393],['top',3.15023,
  const first=r.solar
  advanceTicks(w,1799)
  close(r.solar,watts,1e-4);close(r.kwh,stored)
- close(r.kwh,.3+.9*((first+1799*r.solar)/1800-(mount==='track'?8:0))/60000)
+ const net=(first+1799*r.solar)/1800-(mount==='track'?8:0)-8-24.948250875
+ close(r.kwh,.3+(net<0?net/.95:net*.9)/60000)
  const dirty=roverSolar(w,{...r,dust:{front:1,rear:1}},w.sun)
  close(dirty,roverSolar(w,r,w.sun)/Math.E)
  const dark=start({mount}),b=dark.rovers[0]
  Object.assign(b,ICE_BASIN,{kwh:.3})
  advanceTicks(dark,30*3600)
- close(b.kwh,.3);close(b.solar,0)
+ close(b.kwh,.3-.032948250875/.95);close(b.solar,0)
  for(const t of [1,200000,1500000])close(roverSolar(dark,b,sky(t,undefined,dark)),0)
  assert.equal(roverSolar(w,r,sky(1500000,undefined,w)),0)
 }
@@ -120,8 +121,8 @@ for(const size of ['small','medium','large']){
  w.v=31;w.realism.battery=false
  delete r.spec;delete r.autoCharge;delete r.solar;delete w.plan.roverSpec;delete w.roverSpec
  const a=roundTrip(w),b=roundTrip(a)
- assert.equal(a.v,32);assert.equal(a.realism.battery,true)
- assert.deepEqual(a.rovers[0].spec,roverPresets.near)
+ assert.equal(a.v,33);assert.equal(a.realism.battery,true)
+ assert.deepEqual(a.rovers[0].spec,roverSpec())
  close(a.rovers[0].kwh,.401)
  assert.equal(a.rovers[0].autoCharge,true)
  assert.equal(a.plan.landed,w.plan.landed)
@@ -197,7 +198,10 @@ function playback(enabled){
  Object.assign(b,{x:1.5,y:-5,kwh:.239,freight:{feed:1},load:1,waitDock:{index:0}})
  advanceTicks(w,30*86400)
  assert.equal(b.retreat,'wait')
- close(b.kwh,.239)
+ close(b.kwh,0)
+ assert.ok(w.events.includes('emptyPack'))
+ assert.equal(command(w,'maintain',[{action:'jump',actor:'rover0',target:'rover1'}],0),'')
+ wait(w,3000,()=>w.maintenance.count===1)
  assert.ok(target(w,0,'point',null,{x:-7,y:-3.5}))
  wait(w,120,()=>!b.freight)
  assert.equal(b.load,0);assert.ok(b.kwh>0)
@@ -206,8 +210,15 @@ function playback(enabled){
  const w=start({mount:'none'},2),[a,b]=w.rovers
  Object.assign(b,{x:1.5,y:-5,kwh:0})
  assert.equal(command(w,'maintain',[{action:'jump',actor:'rover0',target:'rover1'}],0),'')
+ wait(w,120,()=>b.jumpIn===0)
+ const lost=(293-b.inside)*vehicle(b).mass*900
+ assert.ok(lost>0)
  wait(w,2700,()=>w.maintenance.count===1)
- close(b.kwh,.3,1e-5)
+ // The donor supplies 0.30 kWh. The patient reheats after contact
+ // and consumes the standby load for all but the first empty tick.
+ const joules=lost+24.948250875*2400+8*(2400-1/30)
+ close(b.inside,293)
+ close(b.kwh,.3-joules/(.95*3.6e6),1e-6)
  assert.ok(a.kwh<1.2-.3/(.9*.95))
  assert.ok(target(w,1,'point',null,{x:2,y:-7}))
  wait(w,60,()=>!b.goal)

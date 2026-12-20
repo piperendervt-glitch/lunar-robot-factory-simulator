@@ -3,7 +3,7 @@
 const groups={
  safety:['crewReport','crewWarning','crewReview','crewWithdraw'],
  crew:['crewBlocked','crewArrived','crewReturn','evaDone'],
- incident:['launchLost','landingLost','failure','upset','particles','meteor','chargedDust','wearWarning','recovered','chipFailed'],
+ incident:['launchLost','landingLost','failure','coldPack','upset','particles','meteor','chargedDust','wearWarning','recovered','chipFailed'],
  link:['flare','flareEnd','linkDown','linkUp','localDown','localUp','commandFailed','earthResult'],
  maintenance:['maintained','maintenanceBlocked','maintenanceCancelled'],
  down:['down'],broken:['broken'],tilt:['tilt','slip'],power:['power'],

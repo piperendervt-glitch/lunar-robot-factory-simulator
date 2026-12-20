@@ -33,12 +33,15 @@ close(base.spares,230+120-16-41-50)
 // Independent mass, packed volume, price (104.5 Cr per 180 kg at Intro)
 // and time at 3.5 kW, including the first charge at 90% efficiency.
 // MJ = .4 × local kit kg + .2 × imported parts kg + 4 × pack kWh.
-// Local/share terms (kg) plus Earth components:
-//    60 + 120, 85 + 163.1, 85 + 140, 45 + 100.5.
+// Keep the original 37 builds in addition to the job-specific choices.
+// The new splits are 60 + 117, 60 + 138.1 and 85 + 125 kg.
 for(const [name,spec,kg,kit,volume,price,seconds] of [
- ['near',roverPresets.near,180,60,1.2,104.5,15085.714286],
- ['ice',roverPresets.ice,248.1,85,1.6,144.03583333,25228.571429],
- ['haul',roverPresets.haul,225,85,1.6,130.625,20457.142857],
+ ['default',roverSpec(),180,60,1.2,104.5,15085.714286],
+ ['ice37',roverSpec({size:'large',pack:5.42,mount:'track',area:.6,pmax:800}),248.1,85,1.6,144.03583333,25228.571429],
+ ['haul37',roverSpec({size:'large',width:0,cap:300,pack:2.4,pmax:800}),225,85,1.6,130.625,20457.142857],
+ ['near',roverPresets.near,177,60,1.2,102.75833333,14228.571429],
+ ['ice',roverPresets.ice,198.1,60,1.2,115.00805556,20942.857143],
+ ['haul',roverPresets.haul,210,85,1.6,121.91666667,17542.857143],
  ['small',roverSpec({size:'small',mount:'none'}),145.5,45,.9,84.47083333,12257.142857]
 ]){
  const model=roverModel(spec)

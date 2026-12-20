@@ -14,6 +14,7 @@ import {fieldLaunch} from '../src/field.mjs'
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,a+' vs '+b)
 const shapes={
  ...roverPresets,
+ largeTracker:roverSpec({size:'large',pack:5.42,mount:'track',area:.6,pmax:800}),
  bare:roverSpec({size:'small',width:.4,mount:'none',relay:false}),
  top:roverSpec({mount:'top',width:.8,area:.6}),
  single:roverSpec({panels:1,area:.2}),
@@ -98,7 +99,7 @@ withDetail(geometry)
 {
  // Width must survive the worker boundary per pass, even if two sizes
  // press the exact same patch on the same simulation tick.
- const rovers=[shapes.bare,shapes.near,shapes.ice].map(spec=>({spec,x:6,y:-9,a:0,wheel:0}))
+ const rovers=[shapes.bare,shapes.near,shapes.largeTracker].map(spec=>({spec,x:6,y:-9,a:0,wheel:0}))
  const out=[],record=travelRecorder({rovers},out)
  for(const r of rovers){r.x+=.001;r.wheel+=2*Math.PI/18}
  record()

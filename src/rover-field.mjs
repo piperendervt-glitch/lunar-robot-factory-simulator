@@ -7,7 +7,7 @@ import {ground,roadFactor,paved} from './terrain.mjs'
 import {deckGround,shelter} from './building-space.mjs'
 import {roadSoil,coldLoad} from './traverse.mjs'
 import {chassisPlane,mastStowed} from './chassis.mjs'
-import {vehicle,vehicleMass,capacity,panelHeight,solarWatts,dustDepth,trackerWatts,batteryKW,roadPoint} from './rover.mjs'
+import {vehicle,vehicleMass,capacity,panelHeight,solarWatts,dustDepth,trackerWatts,batteryKW,roadPoint,parkedHours} from './rover.mjs'
 
 // Sample the receiver position on the same grid as the driving lamps.
 // Do not turn a downlinked, estimated ground plane into an illuminated one.
@@ -71,8 +71,17 @@ export function estimatePath(w,r,points){
   return {wh,peak}
  }
  const stored=r.kwh*1000,first=leg(points,r.load,stored),distance=length
- const second=leg([...points].reverse(),m.cap,Math.max(0,stored-first.wh))
+ // Sample the destination before integrating the return. The parked
+ // estimate uses the last outbound heading and predicted panel fouling.
+ const end=points.at(-1),prev=points.at(-2)??end
+ const arrival=sky(w.t+seconds,undefined,w),remaining=Math.max(0,stored-first.wh)
+ const at={x:end.x,y:end.y,a:Math.atan2(end.y-prev.y,end.x-prev.x),spec:r.spec,dust:{front:depth,rear:depth}}
+ const surface=groundTemperature(arrival,at.x,at.y,w),solar=roverSolar(w,at,arrival)
+ const cover=shelter(w,at.x,at.y)?.thermal??1
+ const psr=!!ATLAS.psr[polarIndex(at.x,at.y)]
+ const stay=parkedHours(m,remaining/1000,surface,solar,cover)
+ const second=leg([...points].reverse(),m.cap,remaining)
  const stranded=first.peak>stored
  return {distance,climb,sun:length?lit/length:0,out:first.peak,back:second.peak,seconds,
-  stranded,short:stranded||second.peak>Math.min(1000*m.pack,stored-first.wh)}
+  psr,stay,stranded,short:stranded||second.peak>Math.min(1000*capacity(r),remaining)}
 }

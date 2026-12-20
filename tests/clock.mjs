@@ -91,7 +91,7 @@ function compare(start,seconds){
  // both ends of the user's request are in daylight.
  const w=init()
  for(const key of ['dusk','dawn']){
-  advanceTicks(w,MOON.synodic*30,undefined,w=>w.events.length)
+  advanceTicks(w,MOON.synodic*30,undefined,w=>w.events.some(e=>e==='dusk'||e==='dawn'))
   assert.equal(w.events.pop(),key)
   assert.notEqual(sky(w.t-DT).vis>0,sky(w.t).vis>0)
   assert.equal(w.sun.vis>0,key==='dawn')

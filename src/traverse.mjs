@@ -1,5 +1,6 @@
 import {SOIL,sky,terrainLight,groundTemperature} from './physics.mjs'
 import {movingTool} from './machine-duty.mjs'
+import {vehicle,heatLeak,sleepHeat,SETPOINT} from './rover.mjs'
 import {ground,roadFactor} from './terrain.mjs'
 import {surveyed} from './lola.mjs'
 import {townBlocked} from './town-space.mjs'
@@ -27,7 +28,8 @@ export const coldLoad=(kelvin,vis,watts=LAMP_WATTS.work*(1-vis))=>.45*Math.max(0
 // The vehicle samples its thermal surroundings in 0.5 m bins, once
 // per minute when stationary. This cache is independent of frame size.
 const samples=new WeakMap()
-function fieldSample(w,r){
+export function fieldSample(w,r){
+ if(w.terrain?.estimated)return {vis:1,heatLoss:r.cover??1,kelvin:r.surface??SETPOINT}
  const x=Math.round(r.x*2)/2,y=Math.round(r.y*2)/2,time=Math.floor(w.t/60),rev=w.terrain.rev
  let s=samples.get(r)
  const buildings=w.buildings?.length?w.rev:0
@@ -40,20 +42,23 @@ function fieldSample(w,r){
  }
  return s
 }
-export function auxiliaries(w,r){
+export function auxiliaries(w,r,standby=false){
  // Unloading and fitting at the intake use the fixed mechanical guides.
  // During recharge the motors are disconnected from the field harness.
  const pilot=r.remote&&w.pilot
  const lamps=r.spec?.lamps!==false
- const sleeping=r.retreat==='wait'||r.serviced
+ const sleeping=standby||r.retreat==='wait'||r.serviced||r.coldBoard
  const tool=!sleeping&&!!(pilot&&!pilot.stopped&&(pilot.grip||pilot.tool||pilot.armTarget!=null||pilot.wristTarget!=null)||
   movingTool(r)||r.lowered&&(r.goal||r.v)||r.dig||r.loading||r.waitDock||!r.goal&&(r.grade||r.service&&!r.recharging))
  const drive=!sleeping&&!tool&&!!(pilot&&!pilot.stopped&&(pilot.drive||pilot.turn||pilot.waypoint)||r.goal||r.v||r.w||r.ramp)
- const {vis,kelvin,heatLoss}=tool||drive?fieldSample(w,r):{vis:1}
+ const {vis,kelvin,heatLoss}=fieldSample(w,r)
  const head=lamps?lampRequest(r.lights?.head??'linked',drive,vis):0
  const work=lamps?lampRequest(r.lights?.work??'linked',tool,vis):0
  const watts=roverLampWatts(head,work)
- return {head,work,vis,tool,aux:(tool||drive)&&r.spec?.heater!==false?coldLoad(kelvin,vis,0)*heatLoss+watts:watts}
+ const m=vehicle(r),inside=r.inside??SETPOINT
+ const loss=heatLeak(m,kelvin,inside,heatLoss)
+ const heat=tool||drive?(m.heater?coldLoad(kelvin,vis,0)*heatLoss:0):sleepHeat(m,kelvin,inside,heatLoss)
+ return {head,work,vis:tool||drive?vis:1,tool,aux:heat+watts,heat,loss,kelvin,heatLoss}
 }
 export const auxiliaryPower=(w,r)=>auxiliaries(w,r).aux
 export const workLight=(w,r,supply)=>auxiliaries(w,r).work*supply

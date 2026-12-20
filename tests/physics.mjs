@@ -812,9 +812,9 @@ close(plumeSeconds(9)-plumeSeconds(3),.85,1e-12,'terminal plume exposure')
  close(packPower({...dock,kwh:.8},1),.45,1e-12,'charger at full allocation')
  close(packPower({...dock,kwh:.8},.5),.225,1e-12,'charger at half allocation')
  close(packPower({x:0,y:0,dig:1,watts:160},1),-.16/.95,1e-12,'active tool including discharge losses')
- close(packPower({x:0,y:0,watts:60},1),0,0,'parked vehicle')
+ close(packPower({x:0,y:0,watts:60},1),-.008/.95,1e-12,'parked receiver, heater disconnected')
  // 60 W / 30 = 2 J per tick at the load, 2/.95 J in the battery. 0 J, 1 J and 2 J supply 0%, 50%, 100%.
- for(const j of [0,1,2])close(roverSupply(live,{x:0,y:0,kwh:j/(.95*3.6e6),watts:60},{enabled:true}),
+ for(const j of [0,1,2])close(roverSupply(live,{x:0,y:0,kwh:j/(.95*3.6e6),watts:60,goal:{}},{enabled:true}),
   j/2,1e-12,j+' J left on the vehicle')
  // One fifth of the feed needs a second 30 kJ/kg pass. 36 kJ/kg at
  // 1.5 kW for 200 kg, 100 kg and at 2.5 kW for 200 kg.
@@ -1166,7 +1166,7 @@ close(plumeSeconds(9)-plumeSeconds(3),.85,1e-12,'terminal plume exposure')
  // existing 60 W controller. The shore connection also draws 500 W
  // to recharge a partly discharged pack, independently of auxiliaries.
  const live={realism:{battery:true}}
- for(const [aux,camera,offboard,docked] of [[15,false,-.015,.515],[0,true,-.06,.56],[30,true,-.09,.59]]){
+ for(const [aux,camera,offboard,docked] of [[15,false,-.023,.523],[0,true,-.06,.56],[30,true,-.09,.59]]){
   const r={x:0,y:0,watts:60,kwh:.9,aux}
   close(packPower(r,1,camera),offboard/.95,1e-12,'stationary battery kW')
   close(roverDemand(live,{...r,...dock},aux,camera),docked,1e-12,'charger and accessories kW')
@@ -1713,9 +1713,9 @@ await import('./flight35-physics.mjs')
   close(solarWatts(mast,sun,0,vis,dust),watts,1e-9,'37 visible disc and dust')
  }
  // Sleeping off the dock, tracking takes at most 8 W, then 90% of
- // the remaining 0 / 100 / 200 W reaches the cells.
+ // the remaining power after the 8 W receiver reaches the cells.
  const parked={x:8,y:0,spec:mast,kwh:.1,watts:60}
- for(const [pv,motor,kw] of [[4,4,0],[108,8,.09],[208,8,.18]]){
+ for(const [pv,motor,kw] of [[4,4,-.008/.95],[108,8,.0828],[208,8,.1728]]){
   close(trackerWatts(mast,pv),motor,0,'37 solar tracking motor')
   close(packPower(parked,1,false,false,.5,pv),kw,1e-12,'37 parked charging, kW')
  }
@@ -1761,7 +1761,7 @@ await import('./flight35-physics.mjs')
 }
 {
  const {roverModel,roverPreview,controlWatts,roadPoint}=await import('../src/rover.mjs')
- const {roverCargo}=await import('../src/supply.mjs')
+ const {roverCargo,packing}=await import('../src/supply.mjs')
  const {assemblyWork}=await import('../src/realism.mjs')
  const {cutMass}=await import('../src/collector.mjs')
  // One 20 cm pass, 10 cm deep: .2 × .1 × 1500 = 30 kg/m of blade.
@@ -1792,6 +1792,20 @@ await import('./flight35-physics.mjs')
   const joules=assemblyWork({roverSpec:spec},m.kit)
   close(joules,mj*1e6,1e-6,'37 assembly and initial charge')
   close(joules/3500,seconds,1e-6,'37 seconds per unit at 3.5 kW')
+ }
+ // Mixed flights at the same Standard tariff. Sum the two unrounded
+ // invoices above, and reserve both packed volumes before departure.
+ // 110.5 + 180, 110.5 + 248.1, 180 + 225 kg × (110 Cr / 180 kg).
+ for(const [list,mass,volume,goods] of [
+  [[small,medium],290.5,2.1,177.52777778],
+  [[small,large],358.6,2.5,219.14444444],
+  [[medium,freight],405,2.8,247.5]
+ ]){
+  const q=packing({rover:2},referenceEconomy,list)
+  assert.ok(q.valid)
+  close(q.mass,mass,1e-9,'38 mixed rover mass, kg')
+  close(q.volume,volume,1e-9,'38 mixed packed volume, m³')
+  close(q.goods,goods,1e-8,'38 mixed goods price, Cr')
  }
  // Removing the camera saves 5 W, removing the relay saves 3 W.
  for(const [camera,relay,w] of [[false,true,55],[true,false,57],[false,false,52]])
@@ -1833,10 +1847,10 @@ await import('./flight35-physics.mjs')
  // heat nor lamps, 570 / (57 + 122.028244/2) = 4.82993 h).
  // Side PV = 408.3 × .4 × √2 cos 2°, mast = 408.3 × .6.
  for(const [spec,v,wh,slowWh,hours,dark,solar] of [
-  [small,1.10065282,7.268158,29.323137,4.829930,10,0],
-  [medium,1.28768489,8.974281,28.855523,3.750083,13.103448,230.828659],
-  [large,1.47795323,9.596361,26.948474,14.555209,59.183908,244.98],
-  [freight,1.47503065,10.503969,27.864480,5.521224,26.206897,230.828659]
+  [small,1.10065282,7.268158,29.323137,4.829930,71.25,0],
+  [medium,1.28768489,8.974281,28.855523,3.750083,34.599311,230.828659],
+  [large,1.47795323,9.596361,26.948474,14.555209,130.105373,244.98],
+  [freight,1.47503065,10.503969,27.864480,5.521224,57.611235,230.828659]
  ]){
   const r=roverPreview(spec),slow=roverPreview(spec,true)
   // The simulation resolves slip to 1/2^18. At most 6.44 µm/s here.
@@ -1845,7 +1859,7 @@ await import('./flight35-physics.mjs')
   close(r.wh,wh,6e-5,'37 100 m out empty, 100 m back full, Wh')
   close(slow.wh,slowWh,.00015,'37 slower round trip, Wh')
   close(r.hours,hours,1e-6,'37 dark driving hours')
-  close(r.dark,dark,1e-6,'37 cold awake hours')
+  close(r.dark,dark,1e-6,'38 parked in 78 K darkness')
   close(r.solar,solar,1e-6,'37 preview generation')
  }
  // No headlamps in deep shade. With the lamps' 1 kg removed,
@@ -1912,3 +1926,41 @@ await import('./flight35-physics.mjs')
   close(1.5*shearDust({wheels:6,b},z,d,f),tau,1e-12,'37 predicted panel optical depth from travel')
  }
 }
+
+{
+ const {roverModel,heatLeak,sleepHeat,thermalRate,parkedHours,capacity}=await import('../src/rover.mjs')
+ const m=roverModel(),bare=roverModel({heater:false})
+ // 38: 2*(.875,1,1.125)^2. At 78 K the radiative loss per m²
+ // is .03 * 5.670374e-8 * (293^4 - 78^4) = 12.47431657 W.
+ for(const [size,area,watts] of [['small',1.53125,19.10129725],['medium',2,24.94863314],['large',2.53125,31.57561381]]){
+  const v=roverModel({size})
+  close(v.skin,area,0,'38 insulated area')
+  close(sleepHeat(v,78),watts,1e-7,'38 heat by chassis')
+ }
+ // 293^4=7,370,050,801. Subtract 37,015,056, 1.6e9, or the
+ // same fourth power. Divide 1,140 usable Wh by (8 + Q - PV).
+ for(const [surface,pv,watts,hours] of [[78,0,24.94863314,34.599311],[200,0,19.63100762,41.257996],[293,0,0,142.5],[293,160,0,Infinity]]){
+  close(sleepHeat(m,surface),watts,1e-7,'38 survival heater W')
+  if(pv)assert.equal(parkedHours(m,1.2,surface,pv),hours)
+  else close(parkedHours(m,1.2,surface,pv),hours,1e-6,'38 fixed weather h')
+ }
+ // At 78 K, Q = 3.4022244e-9*(T^4 - 37015056).
+ // The empty rover has 180*900 J/K and the unequipped one 178*900.
+ // Subtract Q*60/C. Power for a cold start adds up to 25.07456666 W.
+ for(const [inside,Q,empty,off,warm] of [
+  [293,24.94863314,292.99075977,292.99065594,24.94863314],
+  [250,13.16400554,249.99512444,249.99506966,38.23857220],
+  [233,9.90142721,232.99633280,232.99629160,34.97599387],
+  [193,4.59461201,192.99829829,192.99827917,29.66917867]
+ ]){
+  const loss=heatLeak(m,78,inside)
+  close(loss,Q,1e-7,'38 passive loss W')
+  close(sleepHeat(m,78,inside),warm,1e-7,'38 warm-up power')
+  close(inside+60*thermalRate({spec:m},0,loss),empty,1e-7,'38 empty pack K')
+  close(inside+60*thermalRate({spec:bare},sleepHeat(bare,78,inside),loss),off,1e-7,'38 heater omitted K')
+ }
+ // Two parallel strings. Losing one removes half the usable Wh.
+ for(const [pack,usable] of [[.6,.3],[1.2,.6],[2.4,1.2],[5.42,2.71]])
+  close(capacity({spec:{pack},coldPack:true}),usable,0,'38 remaining kWh')
+}
+

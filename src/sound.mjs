@@ -1,5 +1,5 @@
-// Recorded takes are optional. Numbered battery reports use an installed
-// system voice only. Do not send a report to an online speech service.
+// Recorded takes are optional. Numbered battery reports fall back to
+// installed voices. Do not send a report to an online speech service.
 export const cues={
  title:['music',true],flight:['music',true],surface:['music',true],
  console:['effects',true],traction:['effects',true],drum:['effects',true],kiln:['effects',true],
@@ -129,5 +129,5 @@ export function volumeControls({levels},D){
  return '<fieldset id="mix"><legend>'+D('Sound','音量')+'</legend>'+
   Object.entries({music:D('Music','BGM'),effects:D('Effects','効果音'),voice:D('Voice','声')}).map(([k,name])=>
    '<label>'+name+'<input type="range" min="0" max="100" value="'+Math.round(levels[k]*100)+'" data-mix="'+k+'"><output>'+Math.round(levels[k]*100)+'%</output></label>').join('')+
-   '<small>'+D('Earth Control speaks Japanese. Battery alerts use a local Japanese or English voice if installed. Set Voice to 0 for subtitles only.','地球管制の声は日本語です。電池の知らせは端末にある日本語か英語の声を使います。声がない場合や音量が 0 の場合は字幕だけになります。')+'</small></fieldset>'
+   '<small>'+D('Earth Control speaks Japanese. Missing battery recordings use a local Japanese or English voice if installed. Set Voice to 0 for subtitles only.','地球管制の声は日本語です。電池の知らせは録音がなければ端末にある日本語か英語の声を使います。声がない場合や音量が 0 の場合は字幕だけになります。')+'</small></fieldset>'
 }

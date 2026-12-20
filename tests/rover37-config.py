@@ -37,6 +37,10 @@ def check(browser, locale):
     key('details')
     key('roverDetails')
     assert field('cap').input_value() == '200'
+    choose('near')
+    assert field('pack').input_value() == '0.6' and field('width').input_value() == '0.8'
+    choose('default')
+    assert field('pack').input_value() == '1.2' and field('width').input_value() == '0.6'
     choose('ice')
     assert field('pack').input_value() == '5.42'
     assert page.locator('.roverAdvice').inner_text()
@@ -77,6 +81,12 @@ def check(browser, locale):
     key('plus:rover', '#modal')
     key('supplyDesign', '#modal')
     choose('ice')
+    assert field('size').input_value() == 'medium'
+    # A medium frame now fits the small delivery. Recreate the old large
+    # tracker to verify that exceeding the packed volume still blocks it.
+    field('size').select_option('large')
+    field('pmax').select_option('800')
+    field('width').select_option('0.6')
     check_widths()
     install()
     assert page.locator('#qty-rover').input_value() == '1'
@@ -85,7 +95,7 @@ def check(browser, locale):
     key('tier:medium', '#modal')
     key('order', '#modal')
     assert page.evaluate('lab.w.order.roverSpec.pack===5.42&&lab.w.order.roverSpec.mount==="track"')
-    assert page.evaluate('lab.w.rovers[0].spec.pack===1.2&&lab.w.roverSpec.pack===2.4')
+    assert page.evaluate('lab.w.rovers[0].spec.pack===1.2&&lab.w.roverSpec.pack===0.6')
     assert not errors, errors
     print('PASS', locale, 'first flight, assembly and delivery designs remain independent', flush=True)
     page.close()

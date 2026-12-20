@@ -5,6 +5,8 @@ import {itemName,tierName} from './manifest.mjs'
 import {metalName} from './metallurgy.mjs'
 
 const labels={
+ coldPack:['Cold damage · battery capacity halved','低温で電池の容量が半減'],coldBoard:['Frozen controller','低温で制御基板が故障'],
+ refit:['Replace cold-damaged parts','低温故障の部品を交換'],warm:['Heating before replacement','交換のため加温中'],
  lowBattery:['Battery at 20%','電池が残り20%'],jump:['Charge on site','現地充電'],autoCharge:['Automatic recharge trips','自動退避'],roverSpec:['Rover configuration','ローバーの構成'],
  missing:['Check the arm and payload capacity','腕と荷台の容量を確認してください'],
  decision:['Fit decision card','現場判断用チップの取付'],offload:['Earth planning','地球での計算'],earthResult:['Plan received','地球から計算結果を受信'],chipFailed:['Decision chip failed','現場判断用チップが寿命に到達'],
@@ -77,7 +79,7 @@ function health(w,state,{D,button,duration,elapsed}){
  if(!parts.includes(part))part=h.failed||parts.sort((a,b)=>h.parts[b].wear-h.parts[a].wear)[0]||''
  const workers=actors(w).filter(id=>id!==target)
  if(!workers.includes(actor))actor=workers[0]||''
- const kinds=Object.keys(actions).filter(k=>k==='local'||k==='calibrate'||k==='decision'?false:k==='shield'?!!h.parts.board:k==='tow'||k==='salvage'||k==='jump'?h.kind==='rover':
+ const kinds=Object.keys(actions).filter(k=>k==='local'||k==='calibrate'||k==='decision'?false:k==='shield'?!!h.parts.board:k==='tow'||k==='salvage'||k==='jump'||k==='refit'?h.kind==='rover':
   k==='cartridge'?!!cartridgeFor(part):k==='forge'?['blade','lining'].includes(part):true)
  if(!kinds.includes(action))action='inspect'
  Object.assign(state,{target,actor,part,action})

@@ -1,6 +1,6 @@
 // An order carries only the selected hardware. Derived quantities never travel
 // in a command or save. SI throughout except stored energy (kWh) and trip Wh.
-import {MOON,SOLAR,wheel} from './physics.mjs'
+import {MOON,SOLAR,wheel,BLOCK,heater} from './physics.mjs'
 import {cameraRate,LAMP_WATTS} from './lighting.mjs'
 
 export const PACK_WH_KG=200
@@ -22,24 +22,25 @@ export function roverSpec(input){
   relay:s.relay!==false,camera:s.camera!==false,lamps:s.lamps!==false,heater:s.heater!==false,arm:s.arm!==false}
 }
 export const roverPresets={
- near:roverSpec(),ice:roverSpec({size:'large',pack:5.42,mount:'track',area:.6,pmax:800}),
- haul:roverSpec({size:'large',width:0,cap:300,pack:2.4,pmax:800})
+ near:roverSpec({width:.8,pmax:300,pack:.6}),ice:roverSpec({width:.4,pack:5.42,mount:'track',area:.6}),
+ haul:roverSpec({size:'large',width:0,cap:300,pack:.6})
 }
 const models=new WeakMap()
-export function roverModel(spec=roverPresets.near){
+export function roverModel(spec=defaultDesign){
  if(models.has(spec))return models.get(spec)
  const s=roverSpec(spec)
  const {scale,kit,frame,volume}=sizes[s.size]
  const parts=Math.round(10*(frame+s.cap/20+20*s.width+1000*s.pack/PACK_WH_KG+
   5*s.area*s.panels+(s.mount==='track'?4:0)+s.pmax/50+3*s.relay+
   2*s.camera+Number(s.lamps)+2*s.heater+18*s.arm))/10
- const model={...s,mass:kit+parts,parts,kit,scale,volume,wheels:6,D:.32*scale,b:.144*scale,
+ const model={...s,mass:kit+parts,parts,kit,scale,volume,skin:2*scale**2,wheels:6,D:.32*scale,b:.144*scale,
   vmax:1.5*scale,yaw:1.8*scale,scoop:{w:s.width,d:.15,v:.15}}
  if(spec&&typeof spec==='object')models.set(spec,model)
  return model
 }
 export const vehicle=r=>roverModel(r?.spec)
-export const capacity=r=>r?.spec?.pack??1.2
+const defaultDesign=roverSpec()
+export const capacity=r=>(r?.spec?.pack??1.2)*(r?.coldPack?.5:1)
 export const vehicleMass=r=>r.machine?.mass||vehicle(r).mass
 export const controlWatts=m=>60-(m.relay?0:3)-(m.camera?0:5)
 export const panelHeight=m=>m.mount==='track'?1.9:m.mount==='top'?1.4:.85
@@ -62,6 +63,23 @@ export function solarWatts(m,sun,a,vis=sun.vis,dust=0,pitch=0,roll=0){
 export const dustDepth=r=>((r.dust?.rear||0)+(r.dust?.front||0))/2
 export const trackerWatts=(m,solar)=>m.mount==='track'&&solar>0?Math.min(8,solar):0
 export const batteryKW=watts=>watts>=0?watts*CHARGE_EFF/1000:watts/(1000*DISCHARGE_EFF)
+// One insulated thermal mass, excluding freight. The survival thermostat
+// stays wired to the cells even when the traction breaker is open.
+export const RECEIVER=8,SETPOINT=293,PACK_LIMIT=233,BOARD_LIMIT=193
+export const heatCapacity=r=>vehicleMass(r)*BLOCK.cp
+export const thermalRate=(r,input,loss)=>(input-loss)/heatCapacity(r)
+export const heatLeak=(m,surface,inside=SETPOINT,cover=1)=>
+ cover*(heater(surface,m.skin,inside)-heater(inside,m.skin,surface))
+export function sleepHeat(m,surface,inside=SETPOINT,cover=1){
+ if(!m.heater||inside>SETPOINT)return 0
+ // Limit the top-up to the energy needed over one weather sample.
+ const extra=Math.min(heater(0,m.skin),m.mass*BLOCK.cp*(SETPOINT-inside)/60)
+ return Math.max(0,heatLeak(m,surface,inside,cover)+extra)
+}
+export function parkedHours(m,kwh,surface,solar=0,cover=1,extra=0){
+ const deficit=RECEIVER+sleepHeat(m,surface,SETPOINT,cover)+extra+trackerWatts(m,solar)-solar
+ return deficit>0?kwh*1000*DISCHARGE_EFF/deficit:Infinity
+}
 // Steady motion at H = Rc + W tan(theta). A grade quoted here is a
 // traction limit at full slip, independent of the pathfinder's grade limit.
 export function roadPoint(m,mass,grade,drive=false,soil,eta=.8,rate=m.camera?1:.5){
@@ -96,5 +114,5 @@ export function roverPreview(spec,drive=false){
  const usable=m.pack*1000*DISCHARGE_EFF
  const el=Math.PI/90,side=Math.cos(el)/Math.SQRT2
  return {...back,grade:lo,wh,solar:solarWatts(m,{x:-side,y:side,z:Math.sin(el),vis:1},0),
-  hours:usable/(shade.watts+cold+(m.lamps?LAMP_WATTS.head:0)),dark:usable/(controlWatts(m)+cold)}
+  hours:usable/(shade.watts+cold+(m.lamps?LAMP_WATTS.head:0)),dark:parkedHours(m,m.pack,78)}
 }

@@ -2,7 +2,7 @@
 // tool set. The parts store is at the intake, not at the vehicle in the field.
 import {clamp,cruise,E_SINTER,MOON,wheel} from './physics.mjs'
 import {dock,armTime,driveRates,railRates} from './realism.mjs'
-import {capacity,vehicle,vehicleMass} from './rover.mjs'
+import {capacity,vehicle,vehicleMass,PACK_WH_KG,PACK_LIMIT} from './rover.mjs'
 import {MANIFEST,PLANT} from './power.mjs'
 import {ground,tread} from './terrain.mjs'
 import {surveyed} from './lola.mjs'
@@ -25,7 +25,7 @@ import {takeChip,useChip} from './chip-store.mjs'
 import {consumeChip,installCard} from './offload.mjs'
 
 // Numbers of standard 2.4 m strokes at the selected handling speed.
-export const actions={inspect:1,clean:2,repair:6,replace:4,cartridge:5,decision:5,forge:4,local:4,calibrate:3,jump:2,tow:2,salvage:6,shield:3}
+export const actions={inspect:1,clean:2,repair:6,replace:4,cartridge:5,decision:5,forge:4,local:4,calibrate:3,jump:2,tow:2,refit:4,salvage:6,shield:3}
 export const cartridgeFor=part=>part==='board'?'processor':['drive','grip','tracker','joints'].includes(part)?'precision':null
 const mass={wheels:8,bearings:2,drive:6,joints:4,blade:2,seals:1,rail:6,grip:3,
  mesh:4,lining:8,tracker:3,board:2,surface:4}
@@ -135,6 +135,10 @@ function check(w,j){
   if(w.metal.job?.motorId===part)return 'busy'
   if(!(bin(w,part)[part]>=j.count))return part==='chip'?'spares':'metal'
   if(localParts(w,target)[part]&&!wearPart[part])return 'busy'
+ }else if(action==='refit'){
+  const b=typeof target==='string'&&rover(w,target)
+  if(!b?.coldPack&&!b?.coldBoard)return 'invalid'
+  if(b.v||b.w||b.hold||b.ramp)return 'busy'
  }else if(action==='jump'||action==='tow'){
   if(typeof target!=='string'||!rover(w,target))return 'invalid'
  }else if(!w.health)return 'off'
@@ -143,7 +147,7 @@ function check(w,j){
  if(w.lineWork&&[actor,target].includes('builder'+w.lineWork.who))return 'busy'
  if(h?.stripped||!available(w,actor))return 'unavailable'
  const a=rover(w,actor),b=rover(w,target)
- const stopped=installed(w,target)?.wear>=1||lockedOpen(installed(w,target))||action==='tow'&&b.kwh===0
+ const stopped=installed(w,target)?.wear>=1||lockedOpen(installed(w,target))||b?.coldBoard||action==='tow'&&b.kwh===0
  if(a&&(!vehicle(a).arm||massOf(j)>vehicle(a).cap))return 'missing'
  if(action==='jump'&&(!a||!a.kwh||b.kwh>.2*capacity(b)||b.hold||b.ramp||b.v||b.w))return 'busy'
  if(a?.remote||b?.remote||w.pilot?.kind==='builder'&&[actor,target].includes('builder'+w.pilot.who))return 'busy'
@@ -172,6 +176,10 @@ function check(w,j){
    const port=access(w,target,a)
    if(!port||port.y> -1||port.z-ground(port.x,port.y,w)>1.32)return 'range'
   }
+  // An explicit service order can wake a parked helper. Do not lose a
+  // suspended digging pass, haul, or demonstration to a rescue order.
+  if(a.retreat&&(a.retreat!=='wait'||a.pausedTrip?.goal||a.pausedTrip?.dig||a.pausedTrip?.waitDock||
+     a.pausedTrip?.lowered||a.quarry||a.haul||w.teaching?.run?.i===w.rovers.indexOf(a)))return 'busy'
   if(a.hold||a.ramp||a.service||a.grade||a.dig||a.installing||a.unloading||a.loading||a.load||
      a.waitDock||a.goal||a.recharging||Math.abs(a.v)>.04)return 'busy'
  }else{
@@ -187,7 +195,11 @@ export function maintenanceQuote(w,job){
  const {action,part,target}=job
  const cores=Number(action==='replace'&&part==='board'&&(target==='rack'||target==='core'))
  const cartridge=action==='decision'?'processor':action==='cartridge'&&cartridgeFor(part)
- const spares=action==='decision'?0:cartridge?mass[part]-townCargo[cartridge][0]:action==='repair'?1:action==='replace'&&!cores?mass[part]||0:0
+ const cold=action==='refit'&&typeof target==='string'&&rover(w,target)
+ // Only the isolated half of the pack is replaced. The incoming cells
+ // carry no available charge. A failed controller needs a board as well.
+ const spares=cold?(vehicle(cold).pack-capacity(cold))*1000/PACK_WH_KG+(cold.coldBoard?mass.board:0):
+  action==='decision'?0:cartridge?mass[part]-townCargo[cartridge][0]:action==='repair'?1:action==='replace'&&!cores?mass[part]||0:0
  const feed=action==='forge'?mass[part]||0:0
  const soil=action==='shield'?SOIL_BAG:0
  const machine=action==='local'&&typeof target==='string'&&installed(w,target)
@@ -196,6 +208,7 @@ export function maintenanceQuote(w,job){
  const strokes=(actions[action]||0)+Number(!!(spares||cores||feed||soil||localKg||cartridge)||action==='salvage')
  const seconds=hand(w)*strokes+feed*E_SINTER/(1000*PLANT.print)
  const quote={spares,cores,feed,soil,seconds,...(machine&&sensorRepair(machine,part)?{sensorRepair:true}:{}),...(localKg?{localKg,count}:{})}
+ if(cold)quote.board=!!cold.coldBoard
  if(cartridge)quote.cartridge=cartridge
  return {...quote,err:check(w,{...job,...quote})}
 }
@@ -343,7 +356,10 @@ export function dispatchMaintenance(w){
  const q=maintenanceQuote(w,j)
  if(q.err){log(w,j,'maintenanceBlocked',q.err,0);return}
  const a=rover(w,j.actor),b=rover(w,j.target)
- if(a){a.service='maintenance';delete a.stalled}
+ if(a){
+  delete a.retreat;delete a.pausedTrip
+  a.service='maintenance';delete a.stalled
+ }
  if(b)b.serviced=true
  m.active=Object.assign(j,q,{start:w.t,packed:Math.min(w.packedFeed,q.feed),ore:w.tailingsOre,fe:w.tailingsFe,reserved:true})
  if(j.cartridge){j.tin=takeChip(w,j.cartridge);w.equipment[j.cartridge]--}
@@ -368,7 +384,22 @@ function finish(w,j){
 }
 function perform(w,j,a){
  const {action,target,part}=j,h=w.health?.[target],b=rover(w,target)
- if((!h&&!['local','calibrate','decision','tow','jump'].includes(action))||!access(w,target,a||shoulder(w,j.actor)))return abort(w,j,'unavailable')
+ if((!h&&!['local','calibrate','decision','tow','jump','refit'].includes(action))||!access(w,target,a||shoulder(w,j.actor)))return abort(w,j,'unavailable')
+ if(action==='refit'){
+  // Leave the contact tool attached until the chassis is warm enough
+  // to install cells. Account for supplied joules in the thermal step.
+  if(b.inside<PACK_LIMIT+1){
+   phase(j,'warm')
+   if(a)a.watts=60+vehicle(a).pmax
+   return
+  }
+  delete b.coldPack
+  if(j.board)delete b.coldBoard
+  const {x,y}=j.point
+  w.maintenance.scrap.push({x,y,z:ground(x,y,w),kg:j.spares,target,part:'refit',t:w.t})
+  if(a){a.load=0;delete a.tools}
+  return finish(w,j)
+ }
  if(action==='jump'){
   if(j.phase==='jump')return finish(w,j)
   // Local plugs are connected by the service arm. Limit charge to a
@@ -468,7 +499,7 @@ export function maintenanceInterval(w,s,until){
   if(m?.queue.length)until(m.queue[0].at-w.t)
   return
  }
- if(!j.duration&&!j.rail)return
+ if(!j.duration&&!j.rail&&j.phase!=='warm')return
  const a=rover(w,j.actor),r=s.rates
  const speed=j.phase==='jump'?r.lights.rovers[w.rovers.indexOf(a)].supply:j.phase==='print'?r.print/PLANT.print:
   a?r.rovers[w.rovers.indexOf(a)]*(1-(a.damage||0)):
@@ -478,6 +509,11 @@ export function maintenanceInterval(w,s,until){
   if(speed)until(1/30)
   return
  }
+ if(j.phase==='warm'){
+  const b=rover(w,j.target),heat=(a?vehicle(a).pmax:300)*Math.min(1,speed)
+  r.lights.rovers[w.rovers.indexOf(b)].serviceHeat=heat
+  return
+ }
  s.maintenance={elapsed:j.elapsed,speed}
  if(speed>0)until((j.duration-j.elapsed)/speed)
 }
@@ -485,6 +521,10 @@ export function maintenanceTick(w,s,dt,end){
  const j=w.maintenance?.active
  if(!j)return
  const a=rover(w,j.actor)
+ if(j.phase==='warm'){
+  if(end&&rover(w,j.target).inside>=PACK_LIMIT+1)perform(w,j,a)
+  return
+ }
  if(j.rail){
   if(!s.railSpeed||!end)return
   const {rail,actor}=j,parks=w.maintenance.parks

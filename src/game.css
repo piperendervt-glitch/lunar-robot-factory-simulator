@@ -419,7 +419,7 @@ input:invalid{border-color:#ff9278}
 #basic .spread,#limits .spread{color:var(--p);line-height:1.4;padding:clamp(3px,.53vh,8px) 0}
 #basic .spread:last-child{border-top:1px solid var(--line);margin-top:5px;padding:9px 0 0}
 #basic .spread b:last-child,#limits b,.planBill b{font:700 1em var(--mono);color:var(--w)}
-#loadout{flex:1;display:grid;grid-auto-rows:1fr}
+#loadout{flex:1;display:grid;grid-auto-rows:max-content}
 .planRow{display:grid;grid-template-columns:minmax(0,1fr) minmax(3em,12%) minmax(4.25em,12%) var(--quantity,96px);align-items:center;gap:8px;border-top:1px solid var(--rule);min-height:30px;color:var(--muted)}
 .planRow>span{text-align:right;font:1em var(--mono)}
 .planRow .precise{font-size:.875em}
@@ -819,6 +819,10 @@ button.lifeRow.selected{background:#1d4049;color:var(--ice)}
 /* One design sheet shared by the flight planner, supply desk and assembly line. */
 #planner .planDesign{margin:6px 0 10px}
 #planner .planDesign button{padding:5px 8px}
+.flightDesign{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:4px 0}
+.flightDesign+.flightDesign{border-top:1px solid var(--line)}
+.flightDesign small{flex:1 1 144px;line-height:1.4}
+#modal .flightDesign button{font-size:12px;padding:5px 8px}
 #planner #firstMass{overflow-wrap:anywhere}
 dialog.roverSheet,#hud #modal .modal:has(#roverEditor){width:min(900px,96vw);max-height:94%;overflow-wrap:anywhere}
 dialog.roverSheet::backdrop{background:#090d0bdd}
@@ -854,6 +858,8 @@ dialog.roverSheet::backdrop{background:#090d0bdd}
  #modal .roverApply{padding-top:7px}
 }
 @media(max-width:700px){
+ .flightDesign{display:grid;grid-template-columns:minmax(0,1fr) auto}
+ .flightDesign small{grid-column:1/-1;grid-row:2}
  .roverGrid{grid-template-columns:minmax(0,1fr)}
  .roverFields{gap:7px}
  .roverSummary{padding:8px}

@@ -5,8 +5,7 @@ import {economy,launchCost} from './economy.mjs'
 import {GEO_SEED} from './geology.mjs'
 import {siteLabel} from './winter-record.mjs'
 import {roverCargo} from './supply.mjs'
-import {roverSpec} from './rover.mjs'
-import {editRover} from './rover-ui.mjs'
+import {editRover,resizeRovers,flightDesigns} from './rover-ui.mjs'
 
 const number=(n,places=0)=>Number.isFinite(n)?n.toLocaleString('en-US',{maximumFractionDigits:places}):'—'
 const cr=n=>number(n,2)+' Cr'
@@ -51,19 +50,20 @@ export function planner(element,ja,handlers){
  const get=id=>element.querySelector('#'+id)
  const title=(n,en,jp)=>`<h2><span>${n}</span> ${D(en,jp)}</h2>`
  let tier=presets.standard.tier
- let settings=realism(),details=false,seed=GEO_SEED,design=roverSpec()
- function configureRover(){
+ let settings=realism(),details=false,seed=GEO_SEED,designs=[]
+ function configureRover(index){
+  if(!designs[index])return
   const sheet=document.createElement('dialog')
   sheet.className='modal roverSheet'
   sheet.setAttribute('aria-labelledby','roverTitle')
-  sheet.innerHTML='<div class="spread"><h2 id="roverTitle">'+D('Configure a rover','ローバーの構成')+'</h2>'+
+  sheet.innerHTML='<div class="spread"><h2 id="roverTitle">'+D('Configure rover ','ローバーの構成 ')+String(index+1).padStart(2,'0')+'</h2>'+
    button('cancel',D('Back','戻る'))+'</div><div id="roverEditor"></div>'
   element.parentNode.append(sheet)
   sheet.onclose=()=>sheet.remove()
   sheet.onkeydown=e=>e.stopPropagation()
   sheet.querySelector('button').onclick=()=>sheet.close()
   const cargo=values()
-  editRover(sheet.querySelector('#roverEditor'),{D,spec:design,realism:settings,economy:economy(settings),
+  editRover(sheet.querySelector('#roverEditor'),{D,list:designs,index,realism:settings,economy:economy(settings),
    advice(spec){
     if(!cargo.rover)return D('No rover in the manifest.','積み荷にローバーが含まれていません。')
     const q=firstQuote(tier,cargo,settings,spec)
@@ -75,7 +75,7 @@ export function planner(element,ja,handlers){
     }
     if(q.errors.includes('volume'))return D('Not enough cargo space.','貨物室の容積を超えます。')
    },
-   apply(spec){design=spec;showEconomy();update();sheet.close()}})
+   apply(list){designs=list;update();sheet.close()}})
   sheet.showModal()
  }
  function options(){
@@ -102,7 +102,7 @@ export function planner(element,ja,handlers){
     <small>${detail}</small></label>`).join('')
   const panel=get('features')
   panel.hidden=!details
-  panel.innerHTML='<div class="spread wrap">'+button('roverDetails',D('Configure a rover','ローバーの構成'))+
+  panel.innerHTML='<div class="spread wrap">'+button('roverDetails',D('Configure rover 01','ローバーの構成 01'),designs.length?'':'disabled')+
    '<span>'+D('Battery and dock charging apply at all levels.','どの現実度でも車載電池を使い、ドックで充電できます。')+'</span></div><div id="multipliers">'+sliders+'</div><div class="spread"><p>'+
    D('1× uses the selected preset. Changing a multiplier marks your score as “Adjusted”.',
     '1倍が選択中の現実度の既定値です。倍率を変えると得点に「調整あり」と記録します。')+'</p>'+
@@ -132,11 +132,8 @@ export function planner(element,ja,handlers){
    b.querySelector('strong').textContent=cr(launchCost(rockets[key],e))
   }
   get('basic').querySelector('strong').textContent=cr(e.prices.base)
-  const vehicle=roverCargo(design,e)
-  get('firstDesign').textContent=kg(vehicle.mass)+' · '+D('Tray ','荷台 ')+kg(design.cap)+' · '+D('Battery ','電池 ')+design.pack+' kWh'
-  get('firstMass').textContent=number(vehicle.mass,2)
   for(const item of get('loadout').querySelectorAll('[data-price]')){
-   item.textContent=item.dataset.price==='rover'?number(vehicle.price,2):number(e.prices[item.dataset.price],6)
+   item.textContent=number(e.prices[item.dataset.price],6)
    item.classList.toggle('precise',item.textContent.length>7)
   }
  }
@@ -193,7 +190,7 @@ export function planner(element,ja,handlers){
     </section>
     <section>
      <div class="spread">${title('02','Cargo','積み荷')}${button('equipment',D('Service equipment ↓','サービス機器へ ↓'))}</div>
-     <div class="spread wrap planDesign">${button('configureRover',D('Configure a rover','ローバーの構成'))}<small id="firstDesign"></small></div>
+     <div class="planDesign" id="firstDesign"></div>
      <div class="planRow planUnits"><span>${D('Per unit','1点あたり')}</span><span>kg</span><span>Cr</span><span>${D('Quantity','数量')}</span></div>
      <div id="loadout">${rows}</div>
     </section>
@@ -222,7 +219,13 @@ export function planner(element,ja,handlers){
  function update(){
   const quantities=values()
   get('tieRequirement').hidden=settings.structure
-  const q=firstQuote(tier,quantities,settings,design),f=rockets[tier],e=q.economy
+  resizeRovers(designs,quantities.rover)
+  const q=firstQuote(tier,quantities,settings,designs),f=rockets[tier],e=q.economy
+  get('firstDesign').innerHTML=flightDesigns(designs,e,D,button,'configureRover')
+  element.querySelector('[data-key="roverDetails"]').disabled=!designs.length
+  const vehicle=roverCargo(designs[0],e)
+  get('firstMass').textContent=designs.length>1?'—':number(vehicle.mass,2)
+  element.querySelector('[data-price="rover"]').textContent=designs.length>1?'—':number(vehicle.price,2)
   for(const b of get('presets').querySelectorAll('button')){
    const preset=presets[b.dataset.key.split(':')[1]]
    const selected=preset.tier===tier&&Object.keys(quantities).every(k=>quantities[k]===(preset.items[k]||0))
@@ -259,7 +262,7 @@ export function planner(element,ja,handlers){
     ${reading(D('Trim','姿勢制御'),kg(q.trim))}
    </div>
    ${meter('mass',D('Wet lander · TLI','発射時の着陸船'),q.wet,f.tli,'kg',1)}`
-  get('outcomes').innerHTML=outcomes(quantities,ja,settings,design).map(o=>
+  get('outcomes').innerHTML=outcomes(quantities,ja,settings,designs).map(o=>
    `<div><b class="${o.ok?'aqua':'caution'}">${o.ok?'✓':'△'} ${o.label}</b><span>${o.detail}</span></div>`).join('')
   get('planCost').innerHTML=[
    reading(D('Initial budget','初期資金'),cr(e.budget)),
@@ -303,12 +306,17 @@ export function planner(element,ja,handlers){
   if(cmd==='level'){settings=realism(k);options();update()}
   else if(cmd==='resetEconomy'){settings.multipliers=realism(settings.preset).multipliers;options();update()}
   else if(cmd==='details'){details=!details;options()}
-  else if(cmd==='configureRover'||cmd==='roverDetails')configureRover()
+  else if(cmd==='configureRover'||cmd==='roverDetails')configureRover(Number(k||0))
+  else if(cmd==='copyRover'){
+   resizeRovers(designs,designs.length+1,designs[+k])
+   get('first-rover').value=designs.length
+   update()
+  }
   else if(cmd==='equipment')get('first-science').scrollIntoView({block:'start'})
-  else if(cmd==='winter')handlers.winter({tier,items:values(),realism:settings,seed,roverSpec:design})
+  else if(cmd==='winter')handlers.winter({tier,items:values(),realism:settings,seed,roverSpecs:designs.slice()})
   else if(cmd==='launch'){
-   const plan={tier,items:values(),realism:settings,seed,roverSpec:design}
-   if(!firstQuote(tier,plan.items,settings,design).errors.length)handlers.launch(plan)
+   const plan={tier,items:values(),realism:settings,seed,roverSpecs:designs.slice()}
+   if(!firstQuote(tier,plan.items,settings,designs).errors.length)handlers.launch(plan)
   }else if(cmd==='home')handlers.home()
   else if(cmd==='settings')handlers.settings(()=>{ja=!ja;render(values())})
   else if(cmd==='lang'){

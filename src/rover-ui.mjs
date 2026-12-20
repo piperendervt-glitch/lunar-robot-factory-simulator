@@ -1,16 +1,41 @@
 import {roverModel,roverSpec,roverPreview,roverPresets,CHARGE_EFF,DISCHARGE_EFF,CELL_EFF,PACK_WH_KG} from './rover.mjs'
 import {roverCargo} from './supply.mjs'
+import {parkedHours,RECEIVER,PACK_LIMIT,BOARD_LIMIT} from './rover.mjs'
+import {roverSolar} from './rover-field.mjs'
+import {fieldSample} from './traverse.mjs'
+import {durationLabel} from './rover-readout.mjs'
+import {init} from './sim.mjs'
 import {assemblyWork} from './realism.mjs'
-import {kits,specs} from './power.mjs'
+import {kits,specs,ROVER_LIMIT} from './power.mjs'
 
 const num=(n,d=2)=>Number.isFinite(n)?n.toLocaleString('en-US',{maximumFractionDigits:d}):'—'
 const kg=m=>num(m)+' kg'
 const lineWatts=kits.reduce((sum,k)=>sum+specs[k].kw*1000,0)
+const flightNumber=i=>String(i+1).padStart(2,'0')
+
+// Quantities can be typed directly. Keep surviving slots in manifest
+// order, and never allocate an unchecked number of controls.
+export function resizeRovers(list,n,copy){
+ if(!Number.isSafeInteger(n)||n<0||n>ROVER_LIMIT)return
+ if(n<list.length)list.length=n
+ while(list.length<n)list.push(roverSpec(copy))
+}
+export function flightDesigns(list,economy,D,button,key){
+ if(!list.length)return '<small>'+D('Set the rover quantity below to configure each one.','下の欄で採掘ローバーの台数を増やすと、1 台ずつ構成を選べます。')+'</small>'
+ return list.map((s,i)=>{
+  const {mass,volume,price}=roverCargo(s,economy)
+  return '<div class="flightDesign">'+button(i?key+':'+i:key,D('Configure rover ','ローバーの構成 ')+flightNumber(i))+
+   '<small>'+D('Tray ','荷台 ')+kg(s.cap)+' · '+s.pack+' kWh<br>'+kg(mass)+' · '+num(volume)+' m³ · '+num(price)+' Cr</small>'+
+   (list.length<ROVER_LIMIT?button('copyRover:'+i,D('+ Copy','＋ 同じ構成')):'')+'</div>'
+ }).join('')
+}
 
 // Both launch manifests and the lunar assembly line edit a private draft.
 // Applying the latter issues a command and never changes a vehicle in use.
-export function editRover(host,{D,spec,realism,economy,world,advice,apply}){
- let draft=roverSpec(spec)
+export function editRover(host,{D,spec,list,index=0,realism,economy,world,site,reference,advice,apply}){
+ let draft=roverSpec(list?list[index]:spec)
+ const scene=site??world??init()
+ const at=reference??{x:-1+1.7*(site?0:index),y:-3.6,a:-Math.PI/2}
  const none=D('None','なし')
  const presetNames={near:D('Local mining','近場で採掘'),ice:D('Long trips & ice','遠出・氷取り'),haul:D('Transport','運搬')}
  const sizes={small:D('Small','小'),medium:D('Medium','中'),large:D('Large','大')}
@@ -42,9 +67,12 @@ export function editRover(host,{D,spec,realism,economy,world,advice,apply}){
   '<div class="roverSummary" aria-live="polite"></div></div>'+
   '<div class="roverApply"><small>'+(world?
    D('Applies to the next build. Order assembly from Operations.','次に組み立てる機体に適用します。組み立ての指示は「運営」から出してください。'):
-   D('Applies to every rover on this flight. Set the quantity in the manifest.','この便の全機に適用します。台数は積み荷の欄で指定してください。'))+
+   D('Rover ','この便のローバー ')+flightNumber(index)+(list?.length>1?
+    '<br><label><input type="checkbox" data-all> '+D('Apply to all rovers on this flight','この便の全機に適用する')+'</label>':''))+
   '</small><button type="button" class="hot" data-apply>'+D('Use this design','この構成を使う')+'</button></div>'
  const summary=host.querySelector('.roverSummary')
+ const all=host.querySelector('[data-all]')
+ const selection=()=>list?list.map((s,i)=>(i===index||all?.checked)?roverSpec(draft):s):draft
  const row=(label,value)=>'<div class="roverValue"><span>'+label+'</span><b>'+value+'</b></div>'
  const stock=(label,need,available)=>row(label,kg(need)+' <small class="'+(available<need?'red':'')+'">'+
   D('stock ','在庫 ')+kg(available)+'</small>')
@@ -53,9 +81,9 @@ export function editRover(host,{D,spec,realism,economy,world,advice,apply}){
   const {mass,volume,price}=roverCargo(draft,economy)
   for(const b of host.querySelectorAll('[data-fit]')){
    const preset=roverSpec(roverPresets[b.dataset.fit])
-   b.setAttribute('aria-pressed',b.dataset.fit!=='default'&&Object.keys(preset).every(k=>draft[k]===preset[k]))
+   b.setAttribute('aria-pressed',Object.keys(preset).every(k=>draft[k]===preset[k]))
   }
-  for(const input of host.querySelectorAll('select,input')){
+  for(const input of host.querySelectorAll('[name]')){
    const k=input.name
    if(input.type==='checkbox')input.checked=draft[k]
    else{
@@ -65,14 +93,18 @@ export function editRover(host,{D,spec,realism,economy,world,advice,apply}){
    }
   }
   const hints=[]
+  if(!draft.heater)hints.push(D('Without a heater the battery can be damaged even while charged.','保温なしでは残量があっても冷えて電池が傷みます。'))
   if(!draft.width)hints.push(D('No bucket for digging.','バケットがないため掘れません。'))
   if(!draft.arm)hints.push(D('Without an arm this rover cannot collect supply crates or charge another rover.','腕がないため補給便の箱を積み込めず、別のローバーへの現地充電もできません。'))
   if(draft.mount==='none')hints.push(D('Recharge at the hopper dock.','充電にはホッパー前のドックを使います。'))
   if(!draft.camera)hints.push(D('Without a camera the rover drives more slowly and has no onboard view for teleoperation.','カメラがないため走行速度が落ち、車載映像を使う遠隔操縦はできません。'))
   if(!draft.relay)hints.push(D('Direct radio only.','通信は直接接続のみです。'))
   host.querySelector('.roverHint').textContent=hints.join(' ')
-  host.querySelector('.roverAdvice').textContent=advice?.(draft)||''
+  host.querySelector('.roverAdvice').textContent=advice?.(selection())||''
   const details=summary.querySelector('details')?.open
+  const probe={x:at.x,y:at.y,a:at.a,spec:draft},sample=fieldSample(scene,probe)
+  const here=scene.terrain.estimated||at.stale?D('No reading','未受信'):
+   durationLabel(parkedHours(model,model.pack,sample.kelvin,roverSolar(scene,probe,scene.sun),sample.heatLoss),D)
   summary.innerHTML='<div class="roverTotals">'+
    row(D('Rover mass','機体の総質量'),kg(mass))+row(D('Payload per trip','1 往復で運べる量'),kg(draft.cap))+'</div>'+
    row(D('Level speed · full','平地の速さ（満載）'),num(p.speed,3)+' m/s')+
@@ -81,6 +113,7 @@ export function editRover(host,{D,spec,realism,economy,world,advice,apply}){
    row(D('Power in sunlight','日なたでの発電'),num(p.solar,1)+' W')+
    row(D('Driving in shade','日陰で走れる時間'),num(p.hours,1)+' h')+
    row(D('Parked in darkness','暗所での待機時間'),num(p.dark,1)+' h')+
+   row(reference?D('At selected rover','選択中の機体の位置で待機'):D('At landing site','着陸地点で待機'),here)+
    (world?stock(D('Sinter feed','焼結材'),model.kit,world.feed)+stock(D('Imported parts','地球製の交換部品'),model.parts,world.spares)+
     row(D('Assembly · one line','1 ラインの組立時間'),num(assemblyWork({roverSpec:draft},model.kit)/lineWatts/3600)+' h'):
     row(D('Packed volume','積み込み容積'),num(volume,3)+' m³')+row(D('Price per rover','機体 1 台の価格'),num(price)+' Cr'))+
@@ -96,21 +129,24 @@ export function editRover(host,{D,spec,realism,economy,world,advice,apply}){
    row(D('Battery mass','電池の質量'),kg(1000*draft.pack/PACK_WH_KG))+
    row(D('Assumed specific energy','重さあたりの容量（仮定）'),PACK_WH_KG+' Wh/kg')+
    row(D('Charge / discharge efficiency','充電効率 / 放電効率'),num(100*CHARGE_EFF)+'% / '+num(100*DISCHARGE_EFF)+'%')+
-   '<small>'+D('Wheel estimates are for a full tray. The grade is the traction limit. Trip energy excludes digging, unloading and sunlight. Solar output uses clean panels and a Sun elevation of 2°, 45° off the rear. Shade assumes 80 K and a full battery, with controls and any installed heater on while waiting for cargo, lamps off.',
-    '車輪の値は満載時、勾配は車輪が地面を押せる限界です。往復の電力量は掘削・荷降ろし・発電を除きます。発電は砂の付着なし、太陽高度 2°・真後ろから 45° で計算。日陰は 80 K、満充電で、荷待ち中は制御器と搭載した保温器を動かし、照明を切る仮定です。')+'</small>'+
+   row(D('Standby (assumed)','待機電力（仮定）'),RECEIVER+' W')+
+   row(D('Insulated area (assumed)','断熱面積（仮定）'),num(model.skin,3)+' m²')+
+   row(D('Cold limits (assumed) · battery / board','耐寒下限（仮定）電池 / 基板'),PACK_LIMIT+' / '+BOARD_LIMIT+' K')+
+   '<small>'+D('Wheel estimates use a full tray. Trip energy excludes digging, unloading and sunlight. Solar output assumes clean panels, 2° elevation and 45° off the rear. Shade driving uses 80 K. Parked estimates assume a full battery, lights and camera off, no dock, 293 K inside and either 78 K darkness or unchanged local conditions. Cold damage halves capacity and can stop the controller.',
+    '車輪は満載時、往復の電力量は掘削・荷降ろし・発電を除きます。発電は砂の付着なし、太陽高度 2°・真後ろから 45°。日陰走行は 80 K。待機は満充電、照明とカメラは切、ドックなし、機内 293 K で暗所 78 K またはその地点の日照と地表温度が続く仮定です。下限を下回ると電池は容量が半分になり、基板は故障します。')+'</small>'+
    '</details>'
  }
  host.oninput=e=>{
   const {name,value,type,checked}=e.target
   const setting=type==='checkbox'?checked:typeof draft[name]==='number'?+value:value
-  draft=roverSpec({...draft,[name]:setting})
+  if(name)draft=roverSpec({...draft,[name]:setting})
   update()
  }
  host.onclick=e=>{
   const b=e.target.closest('button')
   if(!b)return
   if(b.dataset.fit){draft=roverSpec(roverPresets[b.dataset.fit]);update()}
-  else if(b.hasAttribute('data-apply'))apply(draft)
+  else if(b.hasAttribute('data-apply'))apply(selection())
  }
  update()
 }

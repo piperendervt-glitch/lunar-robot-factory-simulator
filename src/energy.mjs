@@ -2,7 +2,7 @@
 // Earth-only mode. A hypothetical switch must never enqueue a command.
 import {rates,rule,specs,PLANT} from './power.mjs'
 import {CHARGER,EFF,plugged,docked,packPower} from './realism.mjs'
-import {roverModel} from './rover.mjs'
+import {capacity as packCapacity} from './rover.mjs'
 import {metalName} from './metallurgy.mjs'
 import {itemName} from './manifest.mjs'
 import {RACK_KW,EXTRACT_KW} from './industry.mjs'
@@ -21,10 +21,10 @@ export function measuredBus(w){
  const loads=r.loads.map(l=>({...l,used:l.kw*l.fraction}))
  const vehicles=w.rovers.map((v,i)=>{
   const circuit=loads.find(l=>l.id==='rover'+i),bus=circuit.used
-  const light=r.lights.rovers[i],capacity=roverModel(v.spec).pack,stored=v.kwh??capacity,solar=light.solar||0
+  const light=r.lights.rovers[i],capacity=packCapacity(v),stored=v.kwh??capacity,solar=light.solar||0
   const donor=v.jumpIn!=null&&stored<capacity?r.lights.rovers[v.jumpIn]:null
   const transfer=donor?CHARGER*EFF*donor.supply:0
-  const net=packPower({...v,aux:light.aux},light.supply,i===w.camera,light.standby,light.charger,solar)+transfer
+  const net=packPower({...v,aux:light.aux},light.supply,i===w.camera,light.standby,light.charger,solar,light.backup)+transfer
   const charging=plugged(v)&&stored<capacity
   const input=charging?(light.charger==null?CHARGER:r.regulated.kw)*circuit.fraction:0
   return {circuit,bus,mode:!docked(v)?'pack':input?'charge':'dock',input,net,stored,capacity,solar,transfer,donor:v.jumpIn,

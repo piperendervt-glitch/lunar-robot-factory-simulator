@@ -5,7 +5,7 @@ import * as P from './physics.mjs'
 import {efficiency,available as operational} from './reliability.mjs'
 import {controlled,relayLoad,driveWatts} from './switchboard.mjs'
 import {docked,plugged,CHARGER,roverDemand,roverSupply} from './realism.mjs'
-import {vehicle,capacity as packCapacity,roverModel} from './rover.mjs'
+import {vehicle,capacity as packCapacity,roverModel,RECEIVER,trackerWatts,DISCHARGE_EFF} from './rover.mjs'
 import {roverSolar} from './rover-field.mjs'
 import {auxiliaries} from './traverse.mjs'
 import {LAMP_WATTS,cameraRate,lightingBudget} from './lighting.mjs'
@@ -54,7 +54,8 @@ export const rejection=(w,sun=w.sun,temp=w.temp)=>operational(w,'radiator')?
  (w.metal?.installed.radiator?panelExtension(sun,temp):0):0
 // A collector in transit and a collector in production each need a slot,
 // even if one is waiting for the other to clear the bay.
-export const roverSlots=w=>9-w.rovers.length-(w.order?.items?.rover||0)-
+export const ROVER_LIMIT=9
+export const roverSlots=w=>ROVER_LIMIT-w.rovers.length-(w.order?.items?.rover||0)-
  Number(w.metal?.job?.id==='lRover'||w.metal?.ready?.id==='lRover')-
  (w.landers||[]).reduce((n,l)=>n+(l.items.rover||0),0)-Number(!!(w.assembly||w.progress))
 
@@ -457,16 +458,22 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0,sources){
  // tick. Average optical power includes duty cycle, sampling rate within
  // that window sees the instantaneous light. Count shedding only once.
  const lights=lightingBudget(lamps?base.fraction:0,rovers.map((l,i)=>{
-  // An off-grid collector without commands retains its job, but only
-  // explicitly selected lamps and an observing camera draw from its pack.
+  // Standby cuts traction and linked lamps. The receiver and thermostat
+  // are upstream of that breaker. Use pack/PV for missing dock power.
   const r=w.rovers[i]
-  const standby=!!(w.realism?.battery&&!i&&w.aiAuto&&!outputRates.ai&&!docked(r))
-  const a=standby?auxiliaries(w,{lights:r.lights,spec:r.spec}):accessories[i]
-  const supply=w.tip?0:roverSupply(w,r,l,a.aux,i===w.camera,standby)
+  const standby=!!(w.tip||r.coldBoard||!i&&w.aiAuto&&!outputRates.ai&&!docked(r))
+  const a=standby||!l.enabled?auxiliaries(w,r,true):accessories[i]
+  const solar=roverSolar(w,r,sun)
+  const supply=w.tip?0:roverSupply(w,r,l,a.aux,i===w.camera,standby,solar)
+  const reserve=RECEIVER+a.heat
+  const fallback=(w.tip||docked(r)||!l.enabled)?Math.min(1-supply,
+   (r.kwh*3.6e6*30*DISCHARGE_EFF+solar-trackerWatts(vehicle(r),solar))/reserve):0
   const head=a.head*supply,work=a.work*supply
   const ice=iceBeam&&Math.max(Math.abs(r.x-NEAR_ICE.x),Math.abs(r.y-NEAR_ICE.y))<=Math.sqrt(ICE_AREA)/2?
    iceBeam*1000/(ICE_AREA*P.SOLAR):0
-  return {head,work,supply,standby,solar:roverSolar(w,r,sun),...(charging===i?{charger:regulated.out}:{}),aux:a.aux,speed:!vehicle(r).camera?.5:cameraRate(a.vis+ice,a.tool?a.work:a.head)}
+  return {head,work,supply,standby,solar,backup:reserve*fallback,heat:a.heat*(supply+fallback),
+   loss:a.loss,surface:a.kelvin,cover:a.heatLoss,...(charging===i?{charger:regulated.out}:{}),
+   aux:a.aux,speed:!vehicle(r).camera?.5:cameraRate(a.vis+ice,a.tool?a.work:a.head)}
  }))
  // Spin stand output goes to the skid. The converter has its own sink.
  const skid=regulated?.target==='motor'?{...metal,l:{...branch,kw:metal.jacket+metal.power}}:metal

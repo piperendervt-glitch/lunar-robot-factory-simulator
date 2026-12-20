@@ -1,35 +1,49 @@
 // Instruments use the same report as the rest of the console. Never trace a
 // route on undisclosed ground or charge a battery as a side effect of a preview.
-import {roverModel} from './rover.mjs'
-import {tripEstimate} from './sim.mjs'
-import {maintenanceQuote} from './maintenance.mjs'
+import {roverModel,capacity,parkedHours,sleepHeat,SETPOINT,RECEIVER} from './rover.mjs'
+import {docked} from './realism.mjs'
+import {tripEstimate,rates} from './sim.mjs'
+import {maintenanceQuote,actors} from './maintenance.mjs'
 import {incidentLabel} from './station-panel.mjs'
 
 const two=i=>String(i+1).padStart(2,'0')
 const number=n=>Number(n.toFixed(2))
 export function packReadout(r,light,D){
- const {pack}=roverModel(r.spec),stored=r.kwh??pack
+ const pack=capacity(r),stored=r.kwh??pack
  const level=Math.round(100*stored/pack)
  const label=D('Battery ','電池 ')+level+'%　'+number(stored)+' / '+pack+' kWh'
  return (stored<=.2*pack?'<strong class="red">'+label+'</strong>':label)+
   '　'+D('Solar ','発電 ')+Math.round(light.solar||0)+' W'
 }
 
-export function vehicleDetails(w,i,{D,button}){
+export const durationLabel=(hours,D)=>Number.isFinite(hours)?
+ D('About ','約 ')+Number(hours.toFixed(1))+D(' h',' 時間'):D('No drain','減りません')
+export function vehicleDetails(w,i,{D,button},light=rates(w).lights.rovers[i]){
  const r=w.rovers[i],a=roverModel(r.spec)
  const size={small:D('Small','小型'),medium:D('Medium','中型'),large:D('Large','大型')}[a.size]
  const mount={side:D('Side panels','側面'),top:D('Upward','上向き'),track:D('Tracking mast','追尾マスト')}[a.mount]
  const panels=mount?mount+' '+a.area+' m² × '+a.panels:D('No solar panels','太陽電池なし')
- const retreat=a.panels?D('During repeats and hauling, at 20% the rover tries the dock first, then looks for sunlight.',
-  'お手本のくり返しや自動運搬中に残量が 20% になると、ドックを優先し、行けないときは日なたを探します。'):
-  D('During repeats and hauling, at 20% the rover tries to reach the dock. It has no solar panels.',
-   'お手本のくり返しや自動運搬中に残量が 20% になると、ドックを目指します。太陽電池はありません。')
+ const retreat=D('At 20% while asleep, repeating or hauling, the rover tries the dock',
+  '休眠中やお手本のくり返し・自動運搬中は、残り 20% でドックを目指します')+
+  (a.panels?D(', then looks for sunlight.','。行けないときは日なたを探します。'):D('.','。'))
+ const external=docked(r)&&light.supply===1
+ const hours=external?Infinity:parkedHours(a,r.kwh,light.surface,light.solar,light.cover)
+ const thermal=r.stale||w.terrain.estimated&&r.surface==null?'':
+  '<br>'+D('Inside ','機内 ')+number(r.inside??SETPOINT)+' K · '+D('Heater ','保温 ')+number(light.heat)+' W'+
+  '<br>'+D('Parked here with lights and camera off · ','現在地で照明とカメラを切って休眠すると、電池は ')+
+  (external?D('No drain while the dock supplies power','ドックから給電中は減りません'):
+   hours===0?D('Battery empty','空です'):durationLabel(hours,D)+(Number.isFinite(hours)?D(' to empty','で尽きます'):''))+
+  '<br>'+D('At current sunlight and ground temperature. Receiver ','今の日照と地表温度が続く場合。待機 ')+RECEIVER+
+  ' W · '+D('Heat at 293 K ','293 K の保温 ')+number(sleepHeat(a,light.surface,SETPOINT,light.cover))+' W'
+ const damage=(r.coldPack?D('Cold damage · usable capacity halved','低温で電池の容量が半減'):'')+
+  (r.coldBoard?D(' · Controller failed',' ・ 制御基板が故障'):'')
  const tools=[a.relay?D('Relay antenna','中継アンテナ'):D('Basic antenna','通常アンテナ'),
   a.camera&&D('Camera','カメラ'),a.lamps&&D('Lights','照明'),a.heater&&D('Heater','保温'),a.arm&&D('Arm','ロボット腕')]
  const mass=r.machine?.mass??a.mass
  return '<div class="roverKit"><small>'+[size+' '+number(mass)+' kg',D('Tray ','荷台 ')+a.cap+' kg',
   a.width?D('Bucket ','バケット ')+Math.round(100*a.width)+' cm':D('No bucket','バケットなし')].join(' · ')+
-  '<br>'+panels+' · '+D('Motor ','駆動 ')+a.pmax+' W<br>'+tools.filter(Boolean).join(' · ')+'</small></div>'+
+  '<br>'+panels+' · '+D('Motor ','駆動 ')+a.pmax+' W<br>'+tools.filter(Boolean).join(' · ')+thermal+
+  (damage?'<br><strong class="red">'+damage+'</strong>':'')+'</small></div>'+
   '<div class="roverReserve">'+button('autoCharge:'+i,r.autoCharge===false?
    D('Auto recharge trips · Off','自動退避 ・ 切'):D('Auto recharge trips · On','自動退避 ・ 入'),r.autoCharge===false?'':'sel')+
   '<small>'+(r.autoCharge===false?D('Off. The rover will not leave its task to recharge.','切っている間は充電のための移動をしません。'):retreat)+'</small></div>'+
@@ -38,16 +52,23 @@ export function vehicleDetails(w,i,{D,button}){
 
 function rescueOptions(w,i,D,button){
  const r=w.rovers[i]
- if(r.kwh>.2*roverModel(r.spec).pack||r.stale)return ''
+ if(r.kwh>.2*capacity(r)&&!r.coldPack&&!r.coldBoard||r.stale)return ''
  const target='rover'+i
- const active=[w.maintenance?.active,...(w.maintenance?.queue||[])].find(j=>j?.target===target&&['jump','tow'].includes(j.action))
- if(active)return '<b>'+two(+active.actor.slice(5))+' → '+two(i)+' · '+incidentLabel(active.action,D)+'</b>'
+ const active=[w.maintenance?.active,...(w.maintenance?.queue||[])].find(j=>j?.target===target&&['jump','tow','refit'].includes(j.action))
+ const name=id=>id.startsWith('builder')?D('Builder ','組立ロボット ')+two(+id.slice(7)):two(+id.slice(5))
+ if(active)return '<b>'+name(active.actor)+' → '+two(i)+' · '+incidentLabel(active.action,D)+'</b>'
  let actions=''
- for(const j of w.rovers.keys())if(j!==i){
-  for(const action of r.kwh?['jump']:['jump','tow']){
-   const actor='rover'+j
-   const {err}=maintenanceQuote(w,{action,actor,target})
-   const label=action==='jump'?D('Send ','')+two(j)+D(' to charge',' を現地充電に送る'):
+ for(const actor of actors(w))if(actor!==target){
+  const fixed=actor.startsWith('builder'),j=fixed?actor:+actor.slice(5)
+  const jobs=[]
+  if(!fixed&&r.kwh<=.2*capacity(r))jobs.push('jump')
+  if(!fixed&&(!r.kwh||r.coldBoard))jobs.push('tow')
+  if(r.coldPack||r.coldBoard)jobs.push('refit')
+  for(const action of jobs){
+   const {err,spares}=maintenanceQuote(w,{action,actor,target})
+   if(fixed&&err==='range')continue
+   const label=action==='refit'?name(actor)+D(' · Replace damaged parts',' で低温故障の部品を交換')+' · '+spares+' kg':
+    action==='jump'?D('Send ','')+two(j)+D(' to charge',' を現地充電に送る'):
     D('Tow with ','')+two(j)+D('',' で牽引する')
    actions+=button('rescue:'+i+':'+j+':'+action,label+(err?' · '+(incidentLabel(err,D)||err):''),'',!!err)
   }
@@ -71,7 +92,10 @@ export function tripNote(w,i,p,D,render=tripEstimate){
   D('Available ','残り ')+number(r.kwh*1000)+' Wh\n'+
   D('One way ','片道 ')+number(e.distance)+' m · '+D('Total ascent ','往復の上り ')+number(e.climb)+' m · '+
   D('Sunlight ','日照 ')+Math.round(e.sun*100)+'%\n'+
-  D('Battery needed for travel only, returning full.','満載で戻る場合の走行に必要な電池量です。作業分は別です。')
+  (e.stranded||e.stay==null?'':(e.psr?D('In permanent shadow with lights off · ','永久影の中で休眠すると、電池は '):
+   D('At destination with lights off and no dock power · ','目的地で給電を受けずに休眠すると、電池は '))+durationLabel(e.stay,D)+
+   (Number.isFinite(e.stay)?D(' to empty','で尽きます'):'')+'\n')+
+  D('Driving only, returning full. Leave charge for work and return.','往復は満載で戻る場合の走行分です。作業と帰りの電池を見込んでください。')
 }
 
 // A pointer can sweep the entire 25 km map while the surface keeps moving.

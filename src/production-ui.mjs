@@ -8,7 +8,7 @@ import {machineCondition} from './machine-ui.mjs'
 import {E_SINTER,filmPower,panel,SOLAR,MIRROR,clamp} from './physics.mjs'
 import {PLANT,kits,specs,rates,roverSlots} from './power.mjs'
 import {sieveWork,assemblyWork,docked} from './realism.mjs'
-import {roverModel,vehicle} from './rover.mjs'
+import {roverModel,vehicle,capacity} from './rover.mjs'
 import {available,efficiency} from './reliability.mjs'
 import {digSeconds} from './timing.mjs'
 import {cutMass} from './collector.mjs'
@@ -104,7 +104,7 @@ function report(w,{D,ja,name,stone},selected){
    service?D('Site work','現場作業'):freight?D('Handling freight','貨物取扱中'):
    r.goal?.id===-1?D('Returning','基地に戻っています'):busy?D('Driving','走行中'):r.load?D('Awaiting return','基地に戻る指示を待っています'):idle
   const wait=w.radio?.queue.some(c=>c.rover===i)
-  const supply=num(r.kwh??model.pack,3)+' / '+model.pack+' kWh · '+D('Solar ','発電 ')+num(bus.lights.rovers[i].solar,1)+' W'+
+  const supply=num(r.kwh??capacity(r),3)+' / '+capacity(r)+' kWh · '+D('Solar ','発電 ')+num(bus.lights.rovers[i].solar,1)+' W'+
    (delivered(loads.get(id))?' · '+D('Dock ','ドック ')+kw(delivered(loads.get(id))):'')
   return row('rover',i,(r.machine?metalName('lRover',ja):name('rover'))+' '+two(i),supply,
    (freight?D('Cargo ','貨物 '):D('Payload ','積載 '))+kg(r.load),

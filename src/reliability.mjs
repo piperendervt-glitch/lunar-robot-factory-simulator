@@ -44,6 +44,7 @@ function setSurface(w,id,loss){
 }
 const active=h=>!!h&&!h.stripped
 export function available(w,id){
+ if(id.startsWith('rover')&&vehicle(w,id)?.coldBoard)return false
  const h=w.health?.[id],job=w.maintenance?.active
  if(w.crew?.eva?.task?.target===id)return false
  if(job?.target===id&&job.phase==='work')return false

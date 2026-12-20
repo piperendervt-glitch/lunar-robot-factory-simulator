@@ -72,10 +72,10 @@ function check(w){
  const rover=w.rovers[0]
  Object.assign(rover,dock,{kwh:.3})
  w.temp=293
- close(check(w).used,1.5)
+ close(check(w).used,1.5+.032948250875)
  const plugged=check(w).vehicles[0]
  assert.equal(plugged.mode,'charge')
- close(plugged.bus,.5)
+ close(plugged.bus,.532948250875)
  close(plugged.input,.5)
  assert.ok(plugged.solar>0)
  close(plugged.net,.45+.9*plugged.solar/1000)

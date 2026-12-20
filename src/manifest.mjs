@@ -76,20 +76,27 @@ export function firstQuote(tier,quantities,settings,roverSpec){
 
 // The loadout can support a full production line when these tools are present.
 const buildTools=e=>!!(e.rails&&e.starter&&e.builder)
-export const canTrain=(e,roverSpec)=>!!(e.rover&&roverModel(roverSpec).width&&e.sieve&&e.furnace&&buildTools(e)&&e.parts)
+// The legacy training sequence drives the first vehicle. The player's
+// production outlook, by contrast, can use any equipped rover.
+const firstRover=spec=>roverModel(Array.isArray(spec)?spec[0]:spec)
+export const canTrain=(e,roverSpec)=>!!(e.rover&&firstRover(roverSpec).width&&e.sieve&&e.furnace&&buildTools(e)&&e.parts)
 const frame=frameMass(.3)
 const lineFeed=kits.reduce((sum,key)=>sum+specs[key].print,3*frame+PLANT.kit)
 export function outcomes(e,ja,settings={},roverSpec){
  const d=(a,b)=>ja?b:a
- const vehicle=e.rover>0,mining=vehicle&&roverModel(roverSpec).width>0,local=mining&&e.sieve>0
+ const vehicle=e.rover>0,designs=Array.isArray(roverSpec)?roverSpec:[roverSpec]
+ const mining=vehicle&&designs.some(s=>roverModel(s).width>0),local=mining&&e.sieve>0
  const tools=buildTools(e)
  const sinter=e.furnace&&tools&&(local||e.feed>=frame)
  const assemble=sinter&&e.parts&&(local||e.feed>=lineFeed)
  const store=(e.battery||0)*PLANT.store
  const distance=separation(REACTOR),dose=doseRate(distance)*1e6
+ const lead=firstRover(roverSpec)
+ const deploy=vehicle&&lead.arm&&lead.cap>=REACTOR.kg
  const night=!e.reactor?d('Storage alone ≤ '+store+' h at 1 kW','蓄電のみで基本負荷を最大 '+store+' 時間'):
   !settings.remote?d('10 kW onboard · irradiation omitted','船内10 kW・被ばく省略'):
-  (vehicle?d('Deploy via Power','電力計画で設置'):d('Needs a mining rover','採掘ローバーが必要'))+
+  (deploy?d('Deploy via Power','電力計画で設置'):
+   d('Rover 01 needs an arm and a tray for '+REACTOR.kg+' kg','設置には 01 に腕と '+REACTOR.kg+' kg 以上の荷台が必要'))+
   ' · '+distance+' m / '+dose+' µGy/h'
  return [
   {label:d('Mining','採掘'),ok:mining,detail:!vehicle?d('No mining rover','採掘ローバーなし'):!mining?
@@ -101,6 +108,6 @@ export function outcomes(e,ja,settings={},roverSpec){
   {label:d('Assembly','組立'),ok:!!assemble,detail:!e.builder?d('No builder','結合ロボットなし'):
    !tools?d('Needs rails and starter','レール・初期セルが必要'):!e.parts?d('Missing spares','予備品なし'):
    assemble?d('Build the line first','生産ライン建設後に可能'):d('Needs a furnace and sinter feed','炉と十分な焼結材が必要')},
-  {label:d('Night','越夜'),ok:!!e.reactor&&(!settings.remote||vehicle),detail:night}
+  {label:d('Night','越夜'),ok:!!e.reactor&&(!settings.remote||deploy),detail:night}
  ]
 }

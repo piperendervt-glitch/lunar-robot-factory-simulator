@@ -84,7 +84,7 @@ function vehicle(w,kind,i,ui,bus){
  const via=!builder&&r.path?.length?r.path.map(pos).join(' → '):''
  const details=via||builder&&route?'<details><summary>'+D('Path','経路')+'</summary>'+ (via||route)+'</details>':
   route&&w.realism.earthOnly?'<small>'+D('Only the destination was reported.','目的地のみ受信。')+'</small>':''
- return {title,state,battery,wear,position,route,details:details+(builder?'':vehicleDetails(w,i,ui))}
+ return {title,state,battery,wear,position,route,details:details+(builder?'':vehicleDetails(w,i,ui,bus?.lights.rovers[i]))}
 }
 export function fleet(w,plan,ui){
  const {D,button}=ui,bus=rates(w)
@@ -252,7 +252,7 @@ export function noticeRows(w,transient){
 export function notices(w,logs,{D,button,elapsed,txt,credits}){
  const rows=noticeRows(w,logs)
  const render=e=>{
-   const alarm=['lowBattery','emptyPack','crewReport','crewWarning','crewWithdraw','broken','down','stalled','tilt','failure','jam','rail','power','linkDown','commandFailed','wearWarning','launchLost','landingLost'].includes(e.type)
+   const alarm=['lowBattery','coldPack','emptyPack','crewReport','crewWarning','crewWithdraw','broken','down','stalled','tilt','failure','jam','rail','power','linkDown','commandFailed','wearWarning','launchLost','landingLost'].includes(e.type)
    if(e.type==='lowBattery'&&e.id)return button('jump:'+e.where,'<time>'+elapsed(e.t)+'</time><b>⚠ '+D(...batteryMessage(+e.id.slice(5)))+'</b><small>→</small>','alarm')
    return button('jump:'+e.where,'<time>'+elapsed(e.t)+'</time><b>'+(alarm?'⚠ ':e.c?'✓ ':'')+
     (e.c?D(...e.c.label)+'　+'+credits(e.cr):e.type==='blocked'?D('Rover route blocked','採掘ローバーの経路なし'):txt(e.type))+'</b><small>'+(e.id?incidentLabel(e.id,D)||e.id:'')+'　→</small>',alarm?'alarm':'')

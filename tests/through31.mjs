@@ -2,6 +2,7 @@
 // following workflow / metals. Only these runs' own checkpoints may resume.
 import assert from 'node:assert/strict'
 import {mkdirSync,writeFileSync,readFileSync} from 'node:fs'
+import {capacity} from '../src/rover.mjs'
 import {workflow} from './workflow.mjs'
 import {teachTrip} from './teach-trip.mjs'
 import {metals} from './metal-campaign.mjs'
@@ -84,21 +85,21 @@ function driveUntil(test,seconds,vehicle=0){
  }
  throw Error('route '+truck.x+','+truck.y)
 }
-function order(items,x,y,tier='small',attempt=1,aim=null){
+function order(items,x,y,tier='small',attempt=1,aim=null,designs){
  // After the ropeway opens, the direct eastbound path crosses a lip
  // at (2.13, -6.98) left by the third manual dig. Choose the western
  // approach for these shipments, then clear the freight waypoint.
  const detour=w.realism.excavate&&w.accounts.paid.autoTon&&x>0
  if(detour)issue('via',{x:-3,y:-12})
- const q=shippingQuote(w,tier,items,aim)
+ const q=shippingQuote(w,tier,items,aim,designs)
  assert.equal(q.err,'',JSON.stringify(q))
- issue('order',tier,items,aim,{x,y})
+ issue('order',tier,items,aim,{x,y},designs)
  wait(()=>!w.order)
  // The first medium habitation delivery on Realistic was lost. Pay for a
  // fresh flight, keeping the loss on the books and the clock running.
  if(level==='realistic'&&!w.landers.some(l=>l.x===x&&l.y===y)&&attempt<3){
   save('lost'+Math.floor(w.t)+'-'+attempt)
-  return order(items,x,y,tier,attempt+1,aim)
+  return order(items,x,y,tier,attempt+1,aim,designs)
  }
  assert.ok(w.landers.some(l=>l.x===x&&l.y===y),'flight lost')
  driveUntil(()=>clear()&&w.landers.every(l=>!Object.values(l.items).some(Boolean)))
@@ -106,17 +107,59 @@ function order(items,x,y,tier='small',attempt=1,aim=null){
 }
 function mine(tail){
  wait(clear)
+ // 02 can lose its controller while parked. Direct 01 one load at
+ // a time, bringing it back to the dock after every pass.
+ if(w.rovers[1].coldBoard){
+  wait(()=>!w.raw)
+  while(w.tailings<tail){
+   issue('target',0,'rock')
+   driveUntil(()=>r.load>0&&!r.goal&&!r.dig)
+   issue('target',0,'dock')
+   driveUntil(()=>clear()&&!w.raw&&r.kwh===capacity(r))
+  }
+  return
+ }
+ const i=1,park={x:6,y:-3},firstPass=!paid.autoTon&&level==='intro'
+ // At the first Intro quarry the Sun has returned and 02 can start
+ // directly. On later shifts send 01 with the lead before freeing the dock.
+ if(!firstPass&&w.rovers[i].kwh<.1){
+  issue('maintain',{actor:'rover0',target:'rover'+i,action:'jump'})
+  wait(()=>!w.maintenance.active&&!w.maintenance.queue.length)
+  assert.ok(w.rovers[i].kwh>=.1)
+  console.log('quarry boost',w.t/D,r.kwh,w.rovers[i].kwh)
+ }
+ if(!firstPass)issue('autoCharge',0,false)
  issue('target',0,'point',null,{x:-7,y:-2.5})
  wait(clear)
- issue('standby',1,false)
- issue('configure','rover1',1,'all')
- const a=w.rovers[1]
- driveUntil(()=>w.tailings+w.raw/2>=tail,800000,1)
- issue('standby',1,true)
- driveUntil(()=>!a.load&&!a.dig&&!a.goal&&!a.unloading,500000,1)
- issue('target',1,'point',null,{x:6,y:-3})
- wait(()=>!a.goal&&!w.raw)
- issue('configure','rover1',1,'off')
+ issue('standby',i,false)
+ issue('configure','rover'+i,1,'all')
+ const a=w.rovers[i]
+ driveUntil(()=>w.tailings+w.raw/2>=tail,800000,i)
+ issue('standby',i,true)
+ driveUntil(()=>!a.load&&!a.dig&&!a.goal&&!a.unloading,500000,i)
+ if(firstPass){
+  issue('target',i,'point',null,park)
+  wait(()=>!a.goal&&!w.raw)
+  issue('configure','rover'+i,1,'off')
+  assert.ok(w.tailings>=tail-1e-6)
+  return
+ }
+ wait(()=>!a.retreat&&!a.recharging)
+ if(r.kwh<.1){
+  issue('maintain',{actor:'rover'+i,target:'rover0',action:'jump'})
+  wait(()=>!w.maintenance.active&&!w.maintenance.queue.length)
+  console.log('return boost',w.t/D,r.kwh,a.kwh)
+  assert.ok(r.kwh>.1)
+ }
+ issue('autoCharge',i,false)
+ issue('target',i,'point',null,park)
+ wait(()=>!a.goal&&!a.v&&!a.w)
+ assert.ok(!a.stalled)
+ issue('configure','rover'+i,1,'off')
+ issue('autoCharge',i,true)
+ issue('target',0,'dock')
+ wait(()=>clear()&&!r.v&&r.kwh===capacity(r)&&!w.raw)
+ issue('autoCharge',0,true)
  assert.ok(w.tailings>=tail-1e-6)
 }
 function make(id){
@@ -282,7 +325,7 @@ lay('pipe',[dock,south,{x:5.5,y:-11.5},basin],{fluid:'water',heated:true})
 lay('grid',[dock,south,{x:2,y:-9},{x:tower.x,y:tower.y+2}],{overhead:false,ac:false,protect:true})
 if(!paid.autoTon){
  const l=ready('rope'),dispatch=(k,v)=>issue('dispatchLine',l.id,k,v)
- wait(()=>!w.realism.battery||r.kwh===1.2)
+ wait(()=>!w.realism.battery||r.kwh===capacity(r))
  dispatch('survey');dispatch('survey')
  const start=w.t
  dispatch('mode','full');dispatch('collect',0)
@@ -448,11 +491,20 @@ function visit(rooms,year){
    for(const [a,b] of edges){issue('habitat',a,'close',b);pause(3)}
   }
   if(eva()){
+   // Keep the spare-parts pickup clear of the rover and the EVA path.
+   if(level==='intro'){
+    issue('target',0,'point',null,{x:-6,y:-4})
+    driveUntil(clear)
+   }
    issue('eva','prepare');wait(()=>w.crew.eva?.phase==='ready',12000)
    issue('eva','exit');wait(()=>w.crew.eva?.phase==='outside',120)
    issue('eva','assign',{action:'replace',target:'rover0',part:'blade'})
    wait(()=>w.crew.replacements>0,1200)
    issue('eva','return');wait(()=>!w.crew.eva,7200)
+   if(level==='intro'){
+    issue('target',0,'dock')
+    driveUntil(clear)
+   }
    save('eva')
   }
   if(due()){launch();save('shift'+w.crew.missions)}
@@ -476,7 +528,7 @@ if(!paid.suitService){
 const p=w.port,site={x:-8,y:w.realism.remote?-16:-13.5}
 const terminal=(key,o={})=>issue('spaceport',key,o)
 const service=key=>issue('service',key,null)
-const recharge=()=>driveUntil(()=>clear()&&Math.abs(r.v)<.04&&(!w.realism.battery||r.kwh===1.2))
+const recharge=()=>driveUntil(()=>clear()&&Math.abs(r.v)<.04&&(!w.realism.battery||r.kwh===capacity(r)))
 function surveyIce(){
  // Fit six sites round the near pit without touching the ropeway at
  // (22,-13). Five loaded trips to the richer east rim then suffice.
@@ -625,6 +677,20 @@ underground(w,{issue,wait,save,town,seal,order,make,form,mine,visit,clear,driveU
 if((all||process.env.PASS31_ORBIT==='1')&&!paid.orbital){
  const who=w.rovers.findIndex((v,i)=>i&&Math.hypot(v.x-dock.x,v.y-dock.y)<1.5)
  if(who>0){
+  // 01 has waited east of the dock throughout the communications test.
+  // Drive out with the paid replacement parts before freeing the berth.
+  if(level==='intro'&&r.x>3&&(r.coldPack||r.kwh<.1)){
+   const service=action=>{
+    const count=w.maintenance.count
+    issue('maintain',{actor:'rover'+who,target:'rover0',action})
+    wait(()=>!w.maintenance.active&&!w.maintenance.queue.length,60000)
+    assert.equal(w.maintenance.count,count+1)
+    save('east-'+action)
+   }
+   if(r.coldPack||r.coldBoard)service('refit')
+   if(r.kwh<.1)service('jump')
+   assert.ok(r.kwh>.1&&!r.coldBoard)
+  }
   issue('target',who,'point',null,all&&level==='intro'?{x:-8,y:-2.5}:{x:1,y:-6})
   wait(()=>!w.rovers[who].goal)
   assert.ok(!w.rovers[who].stalled)

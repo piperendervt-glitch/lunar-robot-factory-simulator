@@ -9,6 +9,7 @@ import {rates} from '../src/power.mjs'
 import {lifeLeft} from '../src/reliability.mjs'
 import {chooseLanding} from '../src/landing-ui.mjs'
 import {dock} from '../src/realism.mjs'
+import {roverPresets} from '../src/rover.mjs'
 
 export function underground(w,{issue,wait,save,town,seal,order,make,form,mine,visit,clear,driveUntil}){
  const paid=w.accounts.paid
@@ -133,6 +134,13 @@ export function underground(w,{issue,wait,save,town,seal,order,make,form,mine,vi
    // the borer, clear of the future adit and the lander's footprint.
    const fourth=w.rovers[3]
    if(!w.realism.drive&&fourth?.machine&&Math.hypot(fourth.x+9,fourth.y+4)<1.5){
+    if(fourth.kwh<.1){
+     issue('maintain',{actor:'rover0',target:'rover3',action:'jump'})
+     wait(()=>!w.maintenance.active&&!w.maintenance.queue.length)
+     assert.ok(fourth.kwh>=.1)
+     issue('target',0,'dock')
+     driveUntil(()=>clear()&&w.rovers[0].kwh>=1)
+    }
     issue('configure','rover3',1,'all')
     issue('target',3,'point',null,{x:-12,y:1})
     driveUntil(()=>!fourth.goal&&!fourth.v&&!fourth.stalled,1200,3)
@@ -206,6 +214,13 @@ export function underground(w,{issue,wait,save,town,seal,order,make,form,mine,vi
    // the north approach to pod 2. Clear it before the builder departs.
    const fourth=w.rovers[3]
    if(i===3&&fourth?.machine&&Math.hypot(fourth.x+9,fourth.y+4)<1.5){
+    if(fourth.kwh<.1){
+     issue('maintain',{actor:'rover0',target:'rover3',action:'jump'})
+     wait(()=>!w.maintenance.active&&!w.maintenance.queue.length)
+     assert.ok(fourth.kwh>=.1)
+     issue('target',0,'dock')
+     driveUntil(()=>clear()&&w.rovers[0].kwh>=1)
+    }
     issue('configure','rover3',1,'all')
     issue('target',3,'point',null,{x:-14,y:-3})
     wait(()=>!fourth.goal&&!fourth.v)
@@ -280,7 +295,10 @@ export function divide(w,{issue,wait,save,make,clear,driveUntil,order}){
  let who=w.rovers.findIndex(r=>!r.damage)
  if(who===-1){
   who=w.rovers.length
-  order({rover:1},19,-23)
+  // Dusty 01 will be parked off-grid for the flare wait. Import
+  // the warming and charging capacity, and a real crate of spares.
+  if(w.realism.preset==='intro')order({rover:1,spares:1},19,-23,'medium',1,null,[roverPresets.ice])
+  else order({rover:1},19,-23)
   issue('standby',who,true)
   issue('target',0,'point',null,{x:5,y:-8})
   driveUntil(clear)
