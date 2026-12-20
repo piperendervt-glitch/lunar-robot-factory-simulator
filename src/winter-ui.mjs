@@ -7,6 +7,7 @@ import {bathTemperature,fuelKwh,defaultAssumptions} from './winter-plant.mjs'
 import {axes,archive,siteLabel,buildID} from './winter-record.mjs'
 import {nuclear,inventory} from './winter-trial.mjs'
 import {rates,plan} from './sim.mjs'
+import {powerChange,switchState} from './energy.mjs'
 import {levels,realism} from './realism.mjs'
 
 const num=(n,d=1)=>Number.isFinite(n)?n.toLocaleString('en-US',{maximumFractionDigits:d}):'—'
@@ -65,12 +66,14 @@ function mapPanel(D){
    'NASA LRO / LOLA・20 m 格子。地図は地表を1時間ごとに集計。実走は設置高・機体遮蔽と20 m未満の作り物の起伏も含みます。氷は仮定。南緯87.5°以遠の山は対象外です。')+'</small>'
 }
 function plantPanel(w,D,preview){
- const b=w.winter,e=w.equipment,r=rates(w).winter||{}
+ const b=w.winter,e=w.equipment,bus=rates(w),r=bus.winter||{}
  const land=w.terrain.estimated?{...w,terrain:terrainState()}:w
  const q=towerQuote(land,tower,plan)
  const y=q.parts?towerYear(land,tower):{}
  const modes={off:D('Hold','保管'),charge:D('Charge surplus','余剰で充填'),discharge:D('Discharge','放出'),cycle:D('Both','充填と放出')}
- const switches=(key,off)=>row(...Object.entries(modes).map(([id,label])=>btn('mode:'+key+':'+id,label,active(b[key]===id),preview||off)))
+ const switches=(key,off)=>row(...Object.entries(modes).map(([id,label])=>btn('mode:'+key+':'+id,label,active(b[key]===id),preview||off)))+
+  (off||preview?'':Object.entries(modes).filter(([id])=>id!==b[key]).map(([id,label])=>
+   powerChange(bus,{...w,winter:{...b,[key]:id}},D,label)).join(''))
  const cause={length:D('Reel too short','ケーブル不足'),metal:D('Missing parts','月産部材不足'),site:D('Check site','敷地を確認'),rover:D('Collector unavailable','回収車が使用中・未設置'),grade:D('Too steep','傾斜超過'),route:D('No route','経路なし')}
  return '<div class="winterSplit"><div><h3>'+D('Regenerative fuel cell','再生型燃料電池')+' × '+e.rfc+'</h3>'+
   row(tile(D('Water loop','循環水'),num(b.water,3)+' kg'),tile('H₂ / O₂',num(b.gas/9,2)+' / '+num(8*b.gas/9,2)+' kg'),tile(D('Usable','発電可能'),num(fuelKwh(w))+' kWh'))+
@@ -79,7 +82,7 @@ function plantPanel(w,D,preview){
   switches('fuel',!e.rfc||!e.gasTank)+row(btn('recover',(b.recover?'✓ ':'')+D('Reuse waste heat','排熱を保温に使う'),active(b.recover),preview||!e.rfc||!e.gasTank),
   '<small>'+num(1000*(r.recovery||0))+' W</small>')+
   '<small>'+D('Bring ice to the intake. The oxygen plant has first claim in ice mode. The closed loop uses dedicated pressure vessels.',
-   '採氷後に帰投・投入。抽出装置の氷モードが優先です。循環系は専用の高圧容器を使います。')+'</small>'+
+   '採氷後、投入口に車体を合わせて荷を空けます。抽出装置の氷モードが優先です。循環系は専用の高圧容器を使います。')+'</small>'+
   '<h3>'+D('Molten regolith','溶融蓄熱槽')+' × '+e.sandBath+'</h3>'+
   '<p>'+num(b.bathKg)+' / 120 kg　'+num(b.bathKwh)+' kWh　'+num(bathTemperature(w),0)+' K　'+D('Tailings','残渣')+' '+num(w.tailings)+' kg</p>'+
   switches('sand',!e.sandBath)+'<small>'+D('The auger takes sieve rejects when the oxygen plant is not reserving them. Discharge feeds heaters only.',
@@ -96,7 +99,8 @@ function plantPanel(w,D,preview){
   '<small>'+D('One 100 m line comes with the tracker. The actual reel pays out along the driven route. Each tower needs its own tracker.',
     '追尾器には100 mの線が付属。敷設量は実際の走路で決まります。塔ごとに追尾器が必要です。')+'</small>'+
   b.towers.map(t=>row('<b>'+t.id+'　'+t.height+' m</b>',num(t.length)+' m',t.ready?btn('locate:'+t.id,D('View','見る')):t.phase,
-   t.ready?btn('switch:'+t.id,w.policy['tower'+t.id]?.when==='off'?D('Connect','接続'):D('Isolate','切離')):'')).join('')+
+   t.ready?btn('switch:'+t.id,w.policy['tower'+t.id]?.when==='off'?D('Connect','接続'):D('Isolate','切離')):'')+
+   (t.ready&&!preview?powerChange(bus,switchState(w,'tower'+t.id,w.policy['tower'+t.id]?.when==='off'),D,D('After switching','切替後')):'')).join('')+
   (w.rovers[0]?.service==='tower'&&w.rovers[0].stalled?btn('recall',D('Rewind line','線を巻き取り帰投')):'')+'</div></div>'+
   (preview?'':row(btn('jump:polar',D('Ice & routes','採氷と経路')),btn('jump:schedule',D('Shifts','時間割')),btn('jump:earth',D('Resupply','補給')),btn('jump:production',D('Production','生産'))))
 }
@@ -141,6 +145,8 @@ function challenge(w,D,preview){
    row(busy?btn('warp',q.waiting?D('Wait at 10,000×','10,000倍で受信を待つ'):D('Finish year without alert stops','通知で止めずに年末まで早送り'),'hot'):btn('start',q?D('Start another year','次の1年を記録'):D('Start recording','実走を記録開始'),'hot',off||w.tip),
    w.realism.remote&&w.equipment.reactor?btn('jump:fission',D('Reactor','原子炉')):off||w.onboardOff?btn('off',off?D('Shut down','船内炉停止'):D('Restart','再起動')):'',
    q?btn('tab:records',D('Records','記録')):''))+
+  (!preview&&!w.realism.remote&&(off||w.onboardOff)?
+   powerChange(rates(w),{...w,onboardOff:!w.onboardOff},D,D('After switching the reactor','炉の切替後')):'')+
   (q?.done?'<p>'+D('Export before starting another run.','次の計測を始める前に記録を書き出してください。')+'</p>':'')+
   '</div><div><h3>'+D('02　Mass driver · export 1,000 t in a year','02　マスドライバーで年間1,000 tを射出')+'</h3>'+
   '<p>'+D('Escape payload in the last 365 days','直近365日間に脱出軌道へ射出した正味貨物')+'　'+num(yearlyKg(w)/1000,3)+' t　'+

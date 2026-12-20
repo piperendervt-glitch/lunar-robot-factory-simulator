@@ -200,15 +200,27 @@ export function winterOutlook(world){
 
 // Instantaneous kW. The three synchronised stages of each production
 // line have independent feeds but advance together at the slowest rate.
-export function rates(w,sun=w.sun,temp=w.temp,half=0){
+// An optional meter records the individual contributions at the main bus.
+// Keep it out of the saved integration intervals and the fast simulation.
+export function rates(w,sun=w.sun,temp=w.temp,half=0,sources){
  const n={},units=[],loads=[],mirrors=[],tracking={},pv={},pass={}
  let film=0,solarHeat=0,panels=0,lunar=0
  const clear=c=>(1-(c?.damage||0))*Math.exp(-(c?.plantDust?.[0]||0))
+ const net=w.lunarOnly?0:1-(w.damage||0)
  for(const [i,c] of w.cells.entries())if(c.k){
   const key=role(c.k)
   n[key]=(n[key]||0)+1
-  if(c.k==='film'&&!w.lunarOnly&&operational(w,'cell'+c.id))film+=P.filmPower({vis:1},sunFactor(w,c,sun),c.plantDust)*(1-(c.damage||0))
-  if(c.k==='solar'&&!w.lunarOnly)panels+=clear(c)*trackingLight(w,c,sun,undefined,pass)*efficiency(w,'cell'+c.id)
+  if(c.k==='film'){
+   const kw=!w.lunarOnly&&operational(w,'cell'+c.id)?P.filmPower({vis:1},sunFactor(w,c,sun),c.plantDust)*(1-(c.damage||0)):0
+   film+=kw
+   sources?.push({kind:c.k,id:c.id,kw:kw*net})
+  }
+  if(c.k==='solar'){
+   const factor=w.lunarOnly?0:clear(c)*trackingLight(w,c,sun,undefined,pass)*efficiency(w,'cell'+c.id)
+   panels+=factor
+   sources?.push({kind:c.k,id:c.id,kw:factor*specs.solar.area*P.panel({vis:1})*net})
+  }
+  if(c.k==='reactor')sources?.push({kind:c.k,id:c.id,kw:w.realism?.remote||w.onboardOff?0:-specs.reactor.kw*net})
   if(c.k==='pv'){
    pv[c.id]=lunarPanel(w,c,sun,pass)
    lunar+=pv[c.id].net
@@ -228,7 +240,12 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
  // fission source. Its dose persists, with no current through the reel.
  if(w.lunarOnly&&fission)Object.assign(fission,{amps:0,loss:0,net:0})
  const service=w.lunarOnly?0:e.reactor&&!remote?(w.onboardOff?0:PLANT.firm):PLANT.base*trackingLight(w,null,sun,0,pass)*clear(w.arrays?.[0])*efficiency(w,'solar0')
- if(!w.lunarOnly)for(let i=1;i<=e.solar;i++)panels+=clear(w.arrays?.[i])*trackingLight(w,null,sun,i,pass)*efficiency(w,'solar'+i)
+ sources?.push({kind:e.reactor&&!remote?'onboard':'service',kw:service*net})
+ for(let i=1;i<=e.solar;i++){
+  const factor=w.lunarOnly?0:clear(w.arrays?.[i])*trackingLight(w,null,sun,i,pass)*efficiency(w,'solar'+i)
+  panels+=factor
+  sources?.push({kind:'array',id:i,kw:factor*specs.solar.area*P.panel({vis:1})*net})
+ }
  const cores=survival(w.coreDose)*efficiency(w,'core'),compute=survival(w.rackDose)*efficiency(w,'rack')
  const cap=e.battery*PLANT.store+(n.battery||0)*specs.battery.kwh*cores
  const {blocks,saved,heat,insulated}=thermal(w,sun,temp,half,n.insulation||0)
@@ -295,7 +312,7 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
    branch.kw+=regulated.kw-CHARGER
   }
  }
- const ready=!!(e.parts&&n.belt&&n.coil&&n.fab&&(!w.free||w.assembly)&&roverSlots(w)>=0&&w.rovers.length<9)
+ const ready=!!(e.parts&&n.belt&&n.coil&&n.fab&&(!w.fieldControl&&!w.free||w.assembly||w.progress)&&roverSlots(w)>=0&&w.rovers.length<9)
  const making=ready&&w.progress<1&&(w.progress>0||w.feed>=PLANT.kit-1e-6&&w.spares>=ROVER.mass-PLANT.kit)
  const wind=metal?.power&&w.metal.job?.stage==='wind'
  const lineParts=kits.map(k=>units.filter(u=>role(u.c.k)===k).map(({id,c})=>{
@@ -375,6 +392,13 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0){
  if(regulateHeat)furnace.kw=heatDemand(furnace.kw)
  const winter=winterRates(w,load,loads,heater,gen,Math.max(0,capacity-demand),2*half)
  if(winter)gen+=winter.output
+ if(sources){
+  // gridRates has already replaced any connected source's original pair.
+  if(remote&&e.reactor)sources.push({kind:'fission',kw:(fission?.net||0)*net})
+  for(const c of w.cells)if(c.k==='pv')sources.push({kind:'pv',id:c.id,kw:pv[c.id].net})
+  for(const t of w.winter?.towers||[])if(t.ready)sources.push({kind:'tower',id:t.id,kw:pv[t.id].net})
+  if(e.rfc)sources.push({kind:'rfc',kw:winter?.output||0})
+ }
  // Subtracting recovered heat and adding fuel power can leave a one-ulp
  // demand residual. A balanced converter must not flicker the radio.
  const winterDraw=winter&&gen?loads.reduce((s,l)=>s+l.kw,0):0

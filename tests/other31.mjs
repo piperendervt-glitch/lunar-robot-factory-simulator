@@ -117,17 +117,13 @@ export function demonstrations(w,{order,save,wait,issue,driveUntil,clear,make,mi
   issue('design','control','core')
   issue('design','sensor','lvdtChip')
   make('lRover')
-  wait(()=>paid.coldDrive)
-  issue('standby',3,true)
+  wait(()=>w.rovers[3]&&!w.rovers[3].hold)
   const b=w.rovers[3]
-  // Standby alone lets the current trip finish. Recall the empty vehicle
-  // before it has to return with a 200 kg payload. Park short of the pit.
-  const recall=w.realism.preset!=='intro'
-  if(recall&&b.goal&&!b.load)issue('target',3,'dock')
+  // Only drive the proof vehicle after the hoist has released it.
+  issue('target',3,'point',null,w.realism.preset!=='intro'?{x:-4.5,y:-3.75}:{x:-9,y:-4})
+  wait(()=>paid.coldDrive)
   wait(()=>!b.load&&!b.goal&&!b.dig&&!b.unloading)
-  issue('target',3,'point',null,recall?{x:-4.5,y:-3.75}:{x:-9,y:-4})
-  wait(()=>!b.goal)
-  if(recall)assert.ok(!b.stalled)
+  assert.ok(!b.stalled&&b.standby)
   issue('configure','rover3',1,'off')
   issue('design','control','chip')
   issue('design','sensor','earth')

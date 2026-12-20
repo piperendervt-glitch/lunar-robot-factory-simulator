@@ -13,7 +13,7 @@ const messages={
  furnace:['A furnace is needed','焼結炉が必要'],
  feed:['Need 180 kg of feed','焼結材 180 kg が必要'],
  site:['Site or route blocked','着陸場か経路に障害物あり'],
- rover:['Park collector 01 empty, with auto-haul off','自動回収を切り、回収車 01 を空荷で停車'],
+ rover:['Stop replay and park collector 01 empty','再生を止め、回収車 01 を空荷で停車'],
  cable:['Import a power cable','給電ケーブルを輸入'],
  pod:['Need an empty small supply lander within reach','ケーブルの届く空の小型補給機が必要'],
  methane:['Import one methane canister','メタン缶を 1 本輸入'],

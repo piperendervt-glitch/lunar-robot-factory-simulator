@@ -1,4 +1,5 @@
 import {SOIL,sky,terrainLight,groundTemperature} from './physics.mjs'
+import {movingTool} from './machine-duty.mjs'
 import {ground,roadFactor} from './terrain.mjs'
 import {townBlocked} from './town-space.mjs'
 import {deckGround,shelter} from './building-space.mjs'
@@ -37,7 +38,7 @@ export function auxiliaries(w,r){
  // During recharge the motors are disconnected from the field harness.
  const pilot=r.remote&&w.pilot
  const tool=!!(pilot&&!pilot.stopped&&(pilot.grip||pilot.tool||pilot.armTarget!=null||pilot.wristTarget!=null)||
-  r.dig||r.loading||r.waitDock||!r.goal&&(r.grade||r.service&&!r.recharging))
+  movingTool(r)||r.lowered&&(r.goal||r.v)||r.dig||r.loading||r.waitDock||!r.goal&&(r.grade||r.service&&!r.recharging))
  const drive=!tool&&!!(pilot&&!pilot.stopped&&(pilot.drive||pilot.turn||pilot.waypoint)||r.goal||r.v||r.w||r.ramp)
  const {vis,kelvin,heatLoss}=tool||drive?fieldSample(w,r):{vis:1}
  const head=lampRequest(r.lights?.head??'linked',drive,vis)

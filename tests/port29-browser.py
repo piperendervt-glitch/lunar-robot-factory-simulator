@@ -28,7 +28,7 @@ def load(stage):
 
 
 with sync_playwright() as pw:
-    browser = pw.chromium.launch(channel=os.environ.get("PW_CHANNEL", "msedge"),
+    browser = pw.chromium.launch(channel=os.environ.get("PW_CHANNEL", "chrome"),
                                  args=["--enable-webgl", "--ignore-gpu-blocklist"])
     page = browser.new_page(viewport={"width": 1280, "height": 860}, offline=True)
     errors = []
@@ -43,9 +43,10 @@ with sync_playwright() as pw:
     old["economy"]["contracts"].pop("driverTest", None)
     page.evaluate("w => localStorage.setItem('lrfs26.world', JSON.stringify(w))", old)
     page.goto(qa)
-    page.wait_for_function("() => JSON.parse(localStorage.getItem('lrfs29.world'))?.v===29")
+    page.locator('[data-key="resume"]').click()
+    page.wait_for_function("() => JSON.parse(localStorage.getItem('lrfs30.world'))?.v===30")
     assert page.evaluate("JSON.parse(localStorage.getItem('lrfs26.world')).v") == 26
-    assert page.evaluate("JSON.parse(localStorage.getItem('lrfs29.world')).credits") == old["credits"]
+    assert page.evaluate("JSON.parse(localStorage.getItem('lrfs30.world')).credits") == old["credits"]
     assert page.evaluate("lab.w.economy.contracts.driverTest") == 168
     assert page.evaluate("lab.w.equipment.driverHead") == 0
     print("PASS isolated v26 import retains credits and original data", flush=True)

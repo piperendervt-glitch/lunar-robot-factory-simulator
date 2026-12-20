@@ -108,8 +108,8 @@ w.winter.towers=[]
 pose()
 assert.ok(!visible().some(o=>o.isInstancedMesh))
 
-// No mesh for a close drive. In an overview the first coarse ring matches
-// the physical ring at each of its cardinal points, even after a pan.
+// With the annulus enabled, the first coarse ring matches the physical
+// ring at each of its cardinal points, even after a pan.
 const terrain=group(),wide=distantRelief(terrain)
 wide(false,0,0)
 assert.equal(terrain.children.length,0)
@@ -122,6 +122,13 @@ for(const [x,y] of [[0,0],[20,-50]]){
 }
 wide(false,20,-50)
 assert.ok(!terrain.children[0].visible)
+// Identical illumination at all duplicate boundary points.
+const joinedGround=new T.Mesh(new T.BufferGeometry()),row=128*4
+const lightNormals=new T.Float32BufferAttribute(new Float32Array(3*(row+1)),3)
+for(let i=0;i<row;i++)lightNormals.setXYZ(i+1,Math.sin(i),0,Math.cos(i))
+joinedGround.geometry.setAttribute('normal',lightNormals)
+distantRelief(joinedGround)(true,0,0)
+assert.deepEqual(joinedGround.children[0].geometry.attributes.normal.array.slice(0,3*row),lightNormals.array.slice(3))
 // Filtering the wide-angle illumination leaves relief, grading and the
 // local pit intact. No raycaster or placement decision sees a new level.
 const patch=new T.BufferGeometry()

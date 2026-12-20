@@ -1,4 +1,6 @@
-import {LAMP_WATTS} from './lighting.mjs'
+import {LAMP_WATTS,switchLamp} from './lighting.mjs'
+import {docked} from './realism.mjs'
+import {powerChange} from './energy.mjs'
 
 export function skyPanel(w,u,power,{D,button,key=()=>"H"}){
  const range=(key,label,min,max,step,unit='')=>`<label>${label}
@@ -12,9 +14,14 @@ export function skyPanel(w,u,power,{D,button,key=()=>"H"}){
   const mobile=index!=null
   const actual=mobile?lights.rovers[index][kind]:lights.base
   const state=mobile?w.rovers[index].lights[kind]:w.lights.base
+  const after={...w,lights:{...w.lights},rovers:w.rovers.map(r=>({...r,lights:{...r.lights}}))}
+  switchLamp(after,kind,state!==true,index)
+  const change=mobile&&w.realism.battery&&!docked(w.rovers[index])?
+   '<small class="energy-preview">'+D('On the pack · rated ','車載電池から給電・定格 ')+LAMP_WATTS[kind]+' W</small>':
+   powerChange(power,after,D,state===true?D('If off','消灯時'):D('If on','点灯時'))
   const choose=(val,title)=>choice('lamp:'+kind+':'+(index??0)+':'+val,val===String(state),title)
   return '<div class="lampRow"><span>'+label+'<small>'+Number((actual*LAMP_WATTS[kind]).toFixed(1))+' W</small></span><div class="buttons">'+
-   (mobile?choose('linked',D('Linked','連動')):'')+choose('true',D('On','点灯'))+choose('false',D('Off','消灯'))+'</div></div>'
+   (mobile?choose('linked',D('Linked','連動')):'')+choose('true',D('On','点灯'))+choose('false',D('Off','消灯'))+'</div></div>'+change
  }
  const all=(v,title)=>button('lamp:all:0:'+v,title)
  return '<div class="observation"><h3>'+D('Look towards','視線を向ける')+'</h3><div class="skyChoices">'+

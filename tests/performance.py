@@ -62,7 +62,7 @@ measure = """async count=>{
  return {rows,seconds:lab.w.t-t,rate:lab.speed,worker:lab.worker,preset:lab.u.graphics?.level}
 }"""
 with sync_playwright() as sw:
-    browser=sw.chromium.launch(channel=os.getenv('PW_CHANNEL','msedge'),
+    browser=sw.chromium.launch(channel=os.getenv('PW_CHANNEL','chrome'),
         args=['--enable-webgl','--ignore-gpu-blocklist','--enable-gpu'])
     page=browser.new_page(viewport=dict(width=1280,height=720))
     errors=[]

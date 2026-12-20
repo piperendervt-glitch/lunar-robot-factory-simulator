@@ -29,7 +29,7 @@ const labels={
  linkDown:['Link lost','地球回線断'],linkUp:['Connected','地球回線復帰'],localDown:['Local link lost','月面回線断'],localUp:['Local link restored','月面回線復帰'],
  flare:['Solar flare','太陽フレア'],flareEnd:['Flare subsided','フレア収束'],commandFailed:['Command rejected','指示を実行できず'],
  command:['Received','指示受信'],relay:['Orbital relay','衛星中継'],direct:['Direct','直接通信'],power:['Unpowered','電力不足'],horizon:['Below horizon','見通しなし'],
- target:['Drive','走行・採掘'],request:['Build','建設'],stop:['Stop','停止'],order:['Supply','補給便'],grade:['Grade','整地'],reactor:['Fission','原子炉'],
+ target:['Drive','走行'],tool:['Tool & bin','掘削具・荷台'],teach:['Teach & replay','教示・再生'],request:['Build','建設'],stop:['Stop','停止'],order:['Supply','補給便'],grade:['Grade','整地'],reactor:['Fission','原子炉'],
  configure:['Circuit','電力設定'],maintain:['Service','保守'],standby:['Standby','自動回収の切替'],steer:['Steer','操縦'],service:['Port','着陸場'],
  cancelMaintenance:['Cancel service','保守取消'],remove:['Remove','撤去'],auto:['Auto haul','自動回収'],assemble:['Assembly','増車'],lamp:['Lights','照明'],
  camera:['Camera','観測'],ice:['Ice','氷処理'],haul:['Haul','運搬'],via:['Waypoint','経由点'],retry:['Retry','再始動'],retreat:['Recall','引き戻し'],
@@ -94,7 +94,7 @@ function health(w,state,{D,button,duration,elapsed}){
  const lunar=index>=0?w.rovers[index]?.machine:target.startsWith('builder')?w.metal.builders[Number(target.slice(7))]:null
  const service=lunar&&!h.stripped?button('exchange:'+(index>=0?'rover:'+index:'builder:'+target.slice(7)),
   D('Drive & controller wear ','駆動・制御の交換 ')+percent(lunar.wear),lunar.wear>=.8?'hot':''):''
- const hold=index>0?button('hold:'+index,w.rovers[index].standby?D('Resume auto-haul','自動回収を再開'):D('Stand by after haul','荷下ろし後に待機')):''
+ const hold=index>=0?button('teachMenu',D('Teach & repeat','教示と再生')):''
  const task=(j,i)=>'<div class="jobRow"><div><b>'+jobLabel(j,D)+'</b><br><small>'+
   (i<0?label(j.phase,D)+' '+percent(j.progress||0):'T+ '+elapsed(j.at))+'</small></div>'+
   (i<0?button('watchService',D('View','見る')):'')+button('cancelService:'+i,D('Cancel','取消'))+'</div>'

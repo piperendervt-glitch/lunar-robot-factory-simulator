@@ -3,7 +3,7 @@
 import {E_SIEVE,E_ASSEMBLE,clamp} from './physics.mjs'
 import {multipliers} from './economy.mjs'
 import {driveWatts} from './switchboard.mjs'
-import {roverActive} from './machine-duty.mjs'
+import {roverActive,movingTool} from './machine-duty.mjs'
 
 export const levels={intro:['Intro','入門'],standard:['Standard','標準'],realistic:['Realistic','現実']}
 export const features={
@@ -33,8 +33,8 @@ export const features={
   detail:['A 5 kg scoop takes 100 s. Intro omits the arm cycle and cuts continuously at 20.25 kg/s.',
    '5 kg ごとにアームが往復、約100秒。入門では往復を省き 20.25 kg/s で連続掘削。']},
  arm:{name:['Handling & rail','荷役・結合機'],standard:true,
-  detail:['80 s to unload, rail 0.09 m/s. Intro unloads immediately and runs at 0.6 m/s.',
-   '荷下ろし80秒、レール走行 0.09 m/s。入門では荷下ろしは即時、走行 0.6 m/s。']},
+  detail:['80 s to tip the bin, rail 0.09 m/s. Intro tips in 4 s and runs at 0.6 m/s.',
+   '荷台の排出動作は80秒、レール走行 0.09 m/s。入門では排出動作4秒、走行 0.6 m/s。']},
  structure:{name:['Member stress','部材の応力'],standard:true,
   detail:['Choose a shape. The builder seats tenons, drives wedges and can tension an imported tie rod. Intro uses a frame with a 3.6 kN·m joint.',
    '形状を選び、結合機がほぞを差してくさびを打ちます。輸入タイロッドで補強できます。入門は立方体フレームと継手定格 3.6 kN·m を使います。']},
@@ -80,10 +80,10 @@ export function scoopRate(hold,force,watts,g){
 // arm runs on the dock supply. Charging uses the same scheduled circuit.
 export const docked=r=>!r.goal&&!r.dig&&!r.grade&&!r.ramp&&(!r.service||r.service==='reactor'||r.service==='tower'||r.service==='line'||r.service==='haul'||r.service==='maintenance')&&!r.v&&!r.w&&
  Math.hypot(r.x-dock.x,r.y-dock.y)<=1.12
-export const plugged=r=>docked(r)&&!r.installing&&!r.unloading&&!r.fissionArm&&!r.towerArm&&r.service!=='maintenance'&&!(r.service==='line'&&r.watts>60)
+export const plugged=r=>docked(r)&&!movingTool(r)&&!r.installing&&!r.unloading&&!r.fissionArm&&!r.towerArm&&r.service!=='maintenance'&&!(r.service==='line'&&r.watts>60)
 export const tractionDraw=(r,aux=r.aux||0)=>r.machine?.relay&&roverActive(r)?aux+60+driveWatts(r.machine,r.watts-60+r.machine.watts):
  r.watts+aux+(r.machine&&roverActive(r)?r.machine.watts:0)
-const awake=r=>r.goal||r.dig||r.grade||r.service||r.loading||r.waitDock||r.ramp||r.v||r.w||r.hold
+const awake=r=>movingTool(r)||r.goal||r.dig||r.grade||r.service||r.loading||r.waitDock||r.ramp||r.v||r.w||r.hold
 // The mast camera uses the same 60 W electronics as the drive controller.
 // A latched lamp alone needs only its driver, even on a sleeping vehicle.
 function mobileWatts(r,camera,aux,standby){

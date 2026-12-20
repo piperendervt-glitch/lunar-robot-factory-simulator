@@ -57,10 +57,14 @@ export function distantRelief(terrain){
   result.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
   result.setAttribute('disturbed',new T.BufferAttribute(new Float32Array(position.length/3),1))
   result.setIndex(indices);result.computeVertexNormals()
+  // The shared row is duplicated in the two draw calls. Copy its
+  // optically filtered lighting normals in the same clockwise order.
+  // Otherwise grazing sunlight outlines the join at 768 m.
+  const near=terrain.geometry?.attributes.normal
+  if(near)for(let i=0;i<count;i++)result.attributes.normal.copyAt(i,near,near.count-count+i)
   return result
  }
- // Overview only. Avoid allocation and additional draw calls in close-up
- // work views. The annulus may obscure the Sun in distant views, but never
+ // The annulus can obscure the Sun from any ground view. It never
  // accepts construction picks beyond the editable terrain.
  return (show,x,y)=>{
   if(mesh)mesh.visible=show

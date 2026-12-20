@@ -543,14 +543,11 @@ function instrumentScene(renderer,articulate){
    aim=centre.clone().add(V(Math.cos(s.a||0),Math.sin(s.a||0),0))
    if(side)camera.rotation.x=-22*radians
   }else if(external){
-   const a=r.grade?0:r.az||0,b=r.grade?1.31:r.alt??.6
-   const d=r.grade?Math.max(4.6,(r.grade.width+.8)*1.6/camera.aspect,(r.grade.height+.8)*2.2):r.dist||11
+   const a=r.az||0,b=r.alt??.6,d=r.dist||11
    vertical=V(0,0,1)
    aim=pos(o||s)
-   const anchor=r.preview&&r.report?.cells.find(c=>c.id===r.preview.id)
-   if(anchor)aim=V(anchor.x,anchor.y,anchor.z)
-   if(r.inspectFocus)aim=V(r.inspectFocus.x,r.inspectFocus.y,r.inspectFocus.z??.75)
-   if(r.pan&&!r.grade)aim.add(V(r.pan.x,r.pan.y,r.pan.z||0))
+    if(r.inspectFocus)aim=V(r.inspectFocus.x,r.inspectFocus.y,r.inspectFocus.z??.75)
+   if(r.pan)aim.add(V(r.pan.x,r.pan.y,r.pan.z||0))
    rig.position.copy(aim).addScaledVector(V(Math.sin(a)*Math.cos(b),-Math.cos(a)*Math.cos(b),Math.sin(b)),d)
   }
   rig.quaternion.setFromRotationMatrix(new T.Matrix4().lookAt(rig.position,aim,vertical))

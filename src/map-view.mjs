@@ -75,8 +75,7 @@ function reliefLayer(){
 function focus(w,u){
  const p=chartFocus(w,u)
  if(p)return p
- if(u.mode==='build')return cell(w,u.sel)||{x:0,y:0}
- if(u.mode==='drive'&&w.rovers[0])return w.rovers[0]
+ if(u.follow&&w.rovers[0])return w.rovers[0]
  return {x:-2.5,y:-2}
 }
 
@@ -197,11 +196,9 @@ export function mapView(canvas){
    return {project:hidden,post:hidden,ground:hidden,r:hidden()}
   }
   const centre={...focus(w,u)},build=u.mode==='build',narrow=W<=700&&W<H
-  if(u.pan&&!u.grade){centre.x+=u.pan.x;centre.y+=u.pan.y}
-  const x0=W/2-((build||u.grade)&&!narrow?Math.min(W*.16,140):0)
-  const y0=H*((build||u.grade)&&narrow?.35:.52)
-  const size=u.grade?Math.max(4,u.grade.width*1.7,u.grade.height*(narrow?4:2)):u.dist
-  const pixels=Math.min(W,H)/size,a=u.grade?0:u.az
+  if(u.pan){centre.x+=u.pan.x;centre.y+=u.pan.y}
+  const x0=W/2,y0=H*.52
+  const pixels=Math.min(W,H)/u.dist,a=u.az
   const {project}=projection=mapProjection({...centre},a,pixels,x0,y0)
   const dot=(kind,id,p,radius)=>targets.push({kind,id,p:project(p),radius:pixels*radius})
   const rect=(kind,id,p,width,height,angle=a)=>targets.push({kind,id,p:project(p),a:angle,

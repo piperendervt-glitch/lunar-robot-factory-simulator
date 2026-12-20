@@ -1,3 +1,4 @@
+import {glossary} from './terms.mjs'
 import {specs,early} from './power.mjs'
 import {contracts,origin} from './contracts.mjs'
 import {items,itemName} from './manifest.mjs'
@@ -13,7 +14,7 @@ import {blueprints,buildingKinds} from './architecture.mjs'
 export const bindings={
  'm:base':['Home','Base view','基地に戻る'],'m:drive':['KeyG','Drive 01','01を運転'],'m:build':['KeyQ','Build','建設'],
  catalog:['KeyC','Build menu','建設一覧'],rotate:['KeyX','Rotate face','面を回す'],advise:['KeyR','Suggest','候補'],
- place:['KeyB','Place','施工を指示'],collect:['KeyE','Dig / unload','掘削・投入'],
+ place:['KeyB','Place','施工を指示'],collect:['KeyE','Lift / lower tool','掘削具の上げ下げ'],
  ops:['KeyF','Operations','運営'],production:['KeyP','Production','生産'],fleet:['KeyL','Fleet','機体'],
  search:['Slash','Search','検索'],notices:['KeyN','Notices','知らせ'],goals:['KeyO','Goals','目標'],
  earth:['KeyU','Earth','地球との窓口'],power:['KeyI','Power','電力'],guide:['KeyK','Field guide','手引き'],
@@ -238,10 +239,11 @@ export function goals(w,title,hint,{D,button,name,profile}){
   group(w.accounts.paid.iceLight,D('Light the ice site','月産の鏡で採氷地点を照らす'),D('Deposit Al, mount the mirror and aim at the ice','鏡基板にアルミを蒸着。建設後に電力計画で永久影へ向ける'),'power','iceLight')+
   '</div>'+machineRoad(w,group,D)+
   '<h3>'+D('Logistics, settlement & launches','物流・居住・射出')+'</h3><div class="unlock metalRoad">'+
+  group(w.teaching?.laps,D('Teach & repeat','教示と再生'),D('Record a haul with 01. Join a lunar frame before assigning a repeat.','01 の往復を記録。月産セルの結合後に再生を指示します。'),'teachMenu')+
   later.map(([id,k,en,jp,a,b])=>group(w.accounts.paid[id],D(en,jp),D(a,b),k,id)).join('')+
   '</div><h3>'+D('Other services','その他の事業')+'</h3><div class="unlock">'+
   group(w.equipment.extractor&&w.equipment.tank,D('Extractor + tank','抽出装置 ＋ タンク'),D('Tailings or ice → propellant','残渣または氷 → 推進剤'),'industry')+
-  group(w.equipment.rack,D('Compute rack','計算機ラック'),D('Sell compute or control 01','計算販売・01 の自動回収'),'industry')+
+  group(w.equipment.rack,D('Compute rack','計算機ラック'),D('Sell computation or optimise dispatch','計算販売・運行の最適化'),'industry')+
   group(w.equipment.science,D('Spectral camera','分光カメラ'),D('Observe a targeted impact','上段の衝突を分光観測'),'sky')+'</div>'+
   '<p>'+D('Contracts pay once. Local origin affects payment and score. Construction unlocks depend on hardware and the first build.',
    '契約の入金は各1回。月産の条件は検収と得点に関わります。設備の利用は搭載品と初号車の完成で決まります。')+'</p>'
@@ -256,21 +258,23 @@ export function guide(w,{D,button,profile,key}){
   step(w.realism.remote&&w.equipment.reactor?'fission':'power',D('02　Check power','02　電源を確認'),(w.realism.remote?D('A packed reactor must be hauled by 01, connected and started. Check the cable loss and dose first.',
    '梱包した炉は01が搬出し、接続後に起動指示が必要です。送電損失と線量の予測を確認できます。'):D('An onboard reactor starts with the base. Check storage and shadows if using solar.',
    '搭載炉は着陸時から給電。太陽光を使う場合は蓄電と影を確認します。'))+(w.radio?D(' · Allow for command delay.',' ・ 指示の伝搬時間も見込みます。'):''))+
-  step('fleet',D('03　Send a collector','03　掘削と投入'),D('Select a diamond, assign a rover and advance time. Return 01 with ','◇ を選び担当を指定して早送り。積載後は ')+key('collect')+D('. 200 kg of dry soil yields 100 kg.',' で01を帰投。乾いた土200 kgから焼結材100 kg。'))+
-  step('production',D('04　Collect feed','04　焼結材をためる'),D('Check the sieve and repeat the haul. Watch delays or loss of power.','ふるいの詰まりを確認して運搬を繰り返します。通信待ちと電力不足も確認。'))+
+  step('m:drive',D('03　Drive and dig','03　走行・掘削・投入'),D('Choose ground, lower the tool, drive forward and lift. At H, align the bin and tip. Turn the sieve on.','地面を指定し、具を下ろして前進。具を上げて H まで運び、向きを合わせて荷を空けたら、ふるいを起動。'))+
+  step('production',D('04　Collect feed','04　焼結材をためる'),D('60 kg of dry soil supplies 30 kg of feed for one 1 m frame. Watch power and delays.','乾いた砂 60 kg から高さ 1 m の部材に使う焼結材 30 kg が取れます。電力と遅延も確認。'))+
   step(w.cells.length?'m:build':'earth',D('05　Extend the rail','05　レールを延長'),D('Select the anchor, face and height. Check the four feet and tilt. Confirm each join with ','接合元・面・高さを選び4脚と傾きを予測。1個ごとに確定 ')+key('place')+D('. A lower frame can clear a mound.','。盛り上がりには低い部材も試せます。'))+
-  step('goals',D('06　Build from the far end','06　奥から設備を設置'),D('Conveyor, winder, works. Leave 60 kg feed and 120 kg parts. Machines block passage.','搬送・巻線・組立を設置。焼結材60 kg、部品120 kgを残します。設備上は通行不可。'))+'</div>'+
+  step('teachMenu',D('06　Repeat a haul','06　往復を教える'),D('Record a full trip by 01, then save and assign it. Check the next pass for ruts.','01 の往復を記録し、投入後に保存して再生。掘った跡に注意してください。'))+
+  step('ops',D('07　Build from the far end','07　奥から設備を設置'),D('Conveyor, winder, works. Leave 60 kg feed and 120 kg parts. Start assembly in Operations. Machines block passage.','搬送・巻線・組立を設置。焼結材 60 kg、部品 120 kg を残し「運営」で増車を指示。設備上は通行不可。'))+
+  step('polar',D('08　Send a cargo vehicle','08　補給品を引き取りに行く'),D('Choose one trip or repeat for arriving cargo. Keep the lane by the intake clear.','貨物の回収は「1往復」か「往復」を指示します。投入口の前を空けてください。'))+'</div>'+
   '<h3>'+D('After the first collector','初号車の完成後')+'</h3>'+
   [['Production','生産',productionSteps],['Logistics','物流',logisticsSteps],['Settlement & crew','建築・居住・住民',settlementSteps],['Spaceport & launches','宇宙港・射出',[...portSteps,orbitStep]],['Underground & control','地下・分業',undergroundSteps]].map(([en,jp,steps])=>
    '<details><summary>'+D(en,jp)+'</summary><div class="unlock">'+steps.map(([,k,a,b,c,d])=>step(k,D(a,b),D(c,d))).join('')+'</div></details>').join('')+
   '<details><summary>'+D('Working conditions','作業条件')+'</summary>'+['drive','excavate','arm','battery','structure','radio','earthOnly'].map(k=>'<p>'+(w.realism[k]?'✓ ':'○ ')+D(...features[k].name)+'<br><small>'+D(...features[k].detail)+'</small></p>').join('')+'</details>'+
-  '<h3>'+D('Glossary','用語集')+'</h3><dl>'+
+  '<h3>'+D('Glossary','用語集')+'</h3><dl>'+glossary(D)+
   entry(D('Anchor / cell','接合元・セル'),D('An existing support and its powered rail. Attach to one of six faces.','設置済みの支持部材と給電レール。6面から接続を選びます。'))+
   entry(D('Safety factor','安全率'),D('Capacity divided by applied load. Below one predicts failure.','強度と作用荷重の比。1未満は破損予測です。'))+
   entry(D('Feed / tailings','焼結材・残渣'),D('Sorted fractions for the furnace and the oxygen plant.','ふるい分けた炉向けの原料と、酸素抽出に使える残りの土。'))+
   entry(D('Core / spares','コア・予備品'),D('Imported precision hardware and parts. Local feed cannot replace them.','地球製の精密機器と部品。焼結材では代用できません。'))+
   entry(D('kW / kWh','kW・kWh'),D('Instantaneous power / energy generated, spent or stored.','瞬時の電力と、発電・消費・蓄電したエネルギー。'))+
-  entry(D('Lunar share','月産比率'),D('Mass in commissioned local hardware as a share of local and imported mass. See Accounts.','使用中の月産材が搬入質量と月産材の合計に占める割合。内訳は収支へ。'))+'</dl>'
+  ''+'</dl>'
 }
 
 export function searchIndex(w,{D,name,ja,stone}){

@@ -20,19 +20,20 @@ export function polarPanel(w,{D,button,duration}){
   line(D('Ice fraction at centre (assumed)','中央の含氷率（仮定）'),(iceGrade(x,y,w.seed)*100).toFixed(2)+'%')+
   line(D('Ice / water at dock','搬入済みの氷 / 水'),w.ice.toFixed(2)+' / '+w.water.toFixed(2)+' kg')+
   '<div class="row">'+button('watchIce',D('View crater','永久影を見る'))+
-  button('digIce',D('Mine with 01','01で採氷'),'hot',!r||!!(w.aiAuto||r.load||r.service||r.goal||r.dig||w.tip))+
+  button('digIce',D('Drive 01 to crater','01 を氷の地点へ移動'),'hot',!r||!!(w.aiAuto||r.load||r.service||r.goal||r.dig||w.tip))+
   button('industry',D('Electrolysis','水の電解'))+'</div>'+
   line(D('Small crater · simulated, mirror target','小クレーター・生成地形・鏡の照射先'),'X '+NEAR_ICE.x+'　Y '+NEAR_ICE.y+' m')+
   '<div class="row">'+button('watchIce:near',D('View crater','小クレーターを見る'))+
-  button('digIce:near',D('Mine nearby','近場で採氷'),'',!r||!!(w.aiAuto||r.load||r.service||r.goal||r.dig||w.tip))+
+  button('digIce:near',D('Drive 01 to near crater','01 を小クレーターへ移動'),'',!r||!!(w.aiAuto||r.load||r.service||r.goal||r.dig||w.tip))+
   button('winter:map',D('Solar atlas','日照地図'))+'</div>'+
-  '<p>'+D('Return to the intake after digging. Lights and heaters draw extra power in cold shadows.',
-  '掘り終えたら「帰投・投入」で搬入します。影では照明、低温時には保温にも電力を使います。')+'</p>'+
+  '<p>'+D('Lower the tool and drive forward. Raise it, drive back, align with the hopper and tip. Lights and heating draw power.',
+  '具を下ろして前進。掘ったら具を上げ、投入口まで運び、位置を合わせて荷を空けます。影での照明や保温は電力を使います。')+'</p>'+
   '<hr><h3>'+D('Cargo routes','補給貨物の回収経路')+'</h3>'
- const mode=route.mode||'repeat'
+ const mode=route.mode||(w.fieldControl?'hold':'repeat')
  s+='<div class="row">'+[['repeat',D('Repeat','往復')],['once',D('One trip','1往復')],['hold',D('Hold','新規出発を停止')]]
   .map(([id,name])=>button('haul:'+id,name,mode===id?'sel':'')).join('')+'</div>'+
-  '<p>'+D('Applies to the next dispatch. A trip in progress finishes.','次の配車から適用。進行中の往復は続きます。')+'</p>'+
+  '<p>'+D('Choose one trip or repeat to send an idle collector for supply cargo. A trip in progress finishes.',
+   '補給便の貨物は「1往復」か「往復」で空き車両に回収を指示します。進行中の往復は続きます。')+'</p>'+
   '<form id="via" class="spread wrap"><label>X <input name="x" type="number" min="-620" max="620" step=".5" required value="'+via.x+'"></label>'+
   '<label>Y <input name="y" type="number" min="-620" max="-3" step=".5" required value="'+via.y+'"></label>'+
   button('via:set',D('Set via','経由地を指定'),route.via?'sel':'')+

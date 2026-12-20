@@ -51,9 +51,17 @@ if(source.replace(/__LRFS_([A-Z_]+)__/g,(_,name)=>terrain[name])!==worker.output
  throw Error('Worker changed during terrain deduplication')
 const define={__QA__:String(qa),__STARS__:JSON.stringify(stars),__VISIBILITY__:JSON.stringify(visibility),
  __TEXTURES__:JSON.stringify(textures),__SIM_WORKER__:JSON.stringify(source)}
+// Embed only supplied local cues. An untouched distribution is silent.
+const sounds={}
+const {cues}=await import('./src/sound.mjs')
+for(const key of Object.keys(cues)){
+ const file='src/audio/'+key+'.ogg'
+ if(existsSync(file))sounds[key]='data:audio/ogg;base64,'+read(file).toString('base64')
+}
+define.__AUDIO__=JSON.stringify(sounds)
 let out=await build({...options,entryPoints:['src/game.mjs'],define})
 let code=out.outputFiles[0].text.replaceAll('regolith.jpg','data:image/jpeg;base64,'+read('src/regolith.jpg').toString('base64')).replaceAll('relief.jpg','data:image/jpeg;base64,'+read('src/relief.jpg').toString('base64')).replace(/<\/script/gi,'<\\/script')
-let page='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>Lunar Robot Factory Simulator</title><style>'+['game','production','console','winter','experiments','elements'].map(name=>load('src/'+name+'.css')).join('\n')+'</style><body><canvas id="surface"></canvas><div id="hud"></div><script>'+code+'</script><template id="licenses">'+load('LICENSE')+load('THIRD-PARTY.txt')+'</template></body></html>'
+let page='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>Lunar Robot Factory Simulator</title><style>'+['game','production','console','winter','experiments','elements','works','energy'].map(name=>load('src/'+name+'.css')).join('\n')+'</style><body><canvas id="surface"></canvas><div id="hud"></div><script>'+code+'</script><template id="licenses">'+load('LICENSE')+load('THIRD-PARTY.txt')+'</template></body></html>'
 mkdirSync('play',{recursive:true});write('play/'+(qa?'qa':'LunarRobotFactorySimulator')+'.html',page)
 const size=Buffer.byteLength
 const layers=Object.values(textures).flatMap(Object.values)

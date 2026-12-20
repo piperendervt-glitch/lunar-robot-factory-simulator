@@ -385,12 +385,25 @@ export function production(w,ui){
 // Keep the newest sample even at 1×. Replace it until the prior sample is
 // a full lunar-clock second behind. Never resample a missing packet.
 const samples=240
+// A second, session-local trace spans one Earth day even at 1×. Keep the
+// first observation in each five-minute bin. Never reconstruct missing hours
+// from a later save or from the unobserved simulation on the Moon.
+const daily=new WeakMap()
+export function powerHistory(series,t){
+ const points=daily.get(series)||series
+ return points.filter(p=>p.t>=t-86400&&p.t<t)
+}
 export function samplePower(series,w){
  if(!w||w.radio?.report)return
  const {t,gen,draw,grid,store}=w
  if(![t,gen,draw,grid,store].every(Number.isFinite))return
  if(t<series.at(-1)?.t)series.length=0
  const point={t,gen,used:draw*grid,store}
+ if(!series.length||!daily.has(series))daily.set(series,[])
+ const history=daily.get(series)
+ if(t===history.at(-1)?.t)history[history.length-1]=point
+ else if(!history.length||Math.floor(t/300)>Math.floor(history.at(-1).t/300))history.push(point)
+ while(history[0]?.t<t-86400)history.shift()
  if(t===series.at(-1)?.t||series.length>=2&&series.at(-1).t-series.at(-2).t<1)
   series[series.length-1]=point
  else series.push(point)

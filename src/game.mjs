@@ -1,3 +1,11 @@
+import {explain} from './terms.mjs'
+import {switchPower} from './energy-ui.mjs'
+import {departure,displaySettings} from './departure.mjs'
+import {mixer,reportCue} from './sound.mjs'
+import {fieldLaunch,newLesson,lessons,instruction,startPoint,endPoint,drivePanel} from './field.mjs'
+import {powerPanel,buildPower,circuitPreview,loadLabel,powerChange} from './energy-ui.mjs'
+import {teachingPanel} from './teaching-ui.mjs'
+import {dumpPreview,suggestedBuilder} from './sim.mjs'
 import {localDesk} from './residency.mjs'
 import {divisionHTML} from './compute-ui.mjs'
 import {evaTargets} from './eva.mjs'
@@ -9,7 +17,7 @@ import {metalName} from './metallurgy.mjs'
 import {experimentPanel,bindExperiments} from './experiments.mjs'
 import {bench,billPanel,demoId} from './machine-ui.mjs'
 import {vitamins} from './vitamins.mjs'
-import {production,samplePower,powerChart} from './production-ui.mjs'
+import {production,samplePower} from './production-ui.mjs'
 import {landingEditor,updateLanding,chooseLanding} from './landing-ui.mjs'
 import {apronAt} from './apron.mjs'
 import {polarPanel} from './polar-panel.mjs'
@@ -99,7 +107,7 @@ const button=(k,s,cls='',off=false,tt='')=>'<button data-key="'+k+'" class="'+cl
 const attr=(k,sel)=>k===sel?'sel':''
 import {loadMission,writeMission} from './save.mjs'
 const prefix='lrfs'+SAVE_VERSION+'.'
-const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(prefix+k))??d}catch{return d}}
+const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(prefix+k)??localStorage.getItem('lrfs29.'+k))??d}catch{return d}}
 const write=(k,d)=>{
  try{
   const store=value=>localStorage.setItem(prefix+k,value)
@@ -124,8 +132,11 @@ let brief=read('brief',false)
 const crewTabs=['people','safety','inquiry','suits']
 const manual=__QA__&&location.search.includes('manual')
 const loaded=manual?{}:loadMission(key=>localStorage.getItem(key))
-let w=manual?init():loaded.world,ja=read('ja',false),audio=read('audio',true),winterTab='task'
-let u={manual,optics:{...defaultOptics,...read('optics',{})},fov:52,mode:'base',sel:0,dir:0,h:1,k:'',shape:'frame',tie:false,metal:'',who:-1,snap:true,az:.4,alt:.31,dist:19.5,lite:read('lite',false)}
+let w=manual?fieldLaunch(init()):null,ja=read('ja',navigator.language.startsWith('ja')),winterTab='task'
+const sound=mixer(read('mix',{music:.45,effects:.65,voice:.8}))
+let lesson=manual?newLesson():null,homePreview,planLanguage,pendingLaunch
+const widget=()=>({D,button,ico,key})
+let u={manual,optics:{...defaultOptics,...read('optics',{})},fov:52,mode:'base',sel:0,dir:0,h:1,k:'',shape:'frame',tie:false,metal:'',who:-1,snap:true,az:.4,alt:.48,dist:21,lite:read('lite',false)}
 // The factory clock stays at zero throughout both parts of a new mission.
 // Resuming or skipping bypasses trajectory sampling entirely.
 function setFlight(launch,intro=0){
@@ -134,10 +145,16 @@ function setFlight(launch,intro=0){
  u.flight=u.intro<9?flightFrame(u.launch,u.intro,w.plan):null
 }
 if(manual)setFlight(0)
-else if(w){
- if(loaded.source<SAVE_VERSION&&write('world',w))write('migrated28',true)
+function resume(){
+ $('home')?.remove()
+ world=w=loaded.world
+ w.fieldControl=true
+ lesson=read('lesson',null)
+ if(loaded.source<SAVE_VERSION&&write('world',w))write('migrated29',true)
  setFlight(PRELUDE,9)
  if(!w.teleop.active&&w.camera>=0&&!w.downlink)Object.assign(u,{observe:'rover',az:w.rovers[w.camera].a-Math.PI/2,alt:-.14})
+ then=performance.now()
+ readout()
 }
 // All legacy menus, survey tables and the mini-map operate on the last
 // station packet. The plant is used for ticking, saving and sending only.
@@ -147,7 +164,7 @@ function refreshDisplay(){
  if(w&&w!==world)Object.defineProperty(w,'landing',{get:()=>world.landing,set:p=>{world.landing=p},enumerable:true})
 }
 refreshDisplay()
-let speed=1,paused=false,modal='',saveTime=performance.now(),stored=true,keys={},joy=[0,0],message=0,ctx
+let speed=1,paused=false,modal='',saveTime=performance.now(),stored=true,keys={},joy=[0,0],message=0
 const D=(a,b)=>ja?b:a, fmt=x=>Math.floor(x).toLocaleString('en-US'),kg=x=>fmt(x+1e-6)
 const masonry=()=>masonryUI({D,button,duration})
 const stationState=()=>({tab:'health',page:0,minutes:0})
@@ -218,7 +235,7 @@ const txt=k=>({
  dawn:D('Sunrise  •  Arrays tracking','日の出  /  太陽光パネル追尾開始'),
  dusk:D('Sunset at the base  •  Check mast exposure','基地で日没  /  マストの日照は電力画面で確認'),
  pickup:D('Bin loaded  /  Return to base','積載完了  /  基地へ戻ろう'),
- unload:D('Hopper loaded  •  Sieving','投入完了  /  ふるい分け開始'),
+ unload:D('Soil in the base hopper','基地の投入口に搬入'),spill:D('Spilled soil remains on the ground','こぼれた砂は地面に残っています'),
  metalHeight:D('Use a 1 m grid for metal beams and posts.','月産梁・柱の高さは 1 m に合わせてください。'),
  metal:D('Make the required part in Production first.','生産画面で月産部材を用意してください。'),
  metalDone:D('Process complete','材料加工が完了しました'),
@@ -255,13 +272,6 @@ const txt=k=>({
 })[k]||incidentLabel(k,D)||k
 const ui=()=>({D,button,ico,name,stone:masonry(),ja,duration,elapsed,credits,txt,key,profile:profileName(),reading:equipmentReading,cargoList,cargoTask,onSupplyRun})
 function note(str){if(modal)return;$('toast').hidden=false;$('toast').textContent=str;message=performance.now()+2550}
-function tone(f=600,l=.08){
- if(!audio||!ctx)return
- let a=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime
- a.type='sine';a.frequency.setValueAtTime(f,t);a.frequency.exponentialRampToValueAtTime(f*1.29,t+l)
- g.gain.setValueAtTime(.025,t);g.gain.exponentialRampToValueAtTime(.00001,t+l)
- a.connect(g).connect(ctx.destination);a.start();a.stop(t+l+.01)
-}
 let cache={}
 // Live readings change while the pointer is held down. Retain the
 // controls and the scroll position even when the measured values move.
@@ -283,7 +293,7 @@ function html(k,s){
  if(['markers','action','eta','earthReadout'].includes(k)&&$(k).matches(':active'))return
  if(cache[k]!==s){let o=$(k),pos=o.firstElementChild?.scrollTop||0;o.innerHTML=s;cache[k]=s;if(pos&&o.firstElementChild)o.firstElementChild.scrollTop=pos}
 }
-H.innerHTML='<div id="game" hidden><div class="shade"></div><div id="markers"></div><aside id="inspect" class="panel" hidden></aside><div id="quick" class="panel" hidden></div><div id="finder" class="panel" hidden></div><header>'+brand+'<div class="panel" id="stats"></div><div class="panel" id="tools"></div></header><section id="timeline"><div class="panel" id="clock"><div id="elapsed"></div><div id="rates" class="buttons"></div></div><div id="eta"></div></section><div id="objective" role="button" tabindex="0"></div><div id="mini" class="panel"></div><div id="rail"></div><div id="desk"></div><div id="trail"></div><div id="joy" hidden><i></i></div><footer><nav class="panel modes" id="tabs"></nav><div id="action" class="panel"></div></footer></div><div id="intro"></div><div id="toast" hidden></div><div id="modal" hidden></div>'
+H.innerHTML='<div id="game" hidden><div class="shade"></div><div id="markers"></div><aside id="inspect" class="panel" hidden></aside><div id="quick" class="panel" hidden></div><div id="finder" class="panel" hidden></div><header>'+brand+'<div class="panel" id="stats"></div><div class="panel" id="tools"></div></header><section id="timeline"><div class="panel" id="clock"><div id="elapsed"></div><div id="rates" class="buttons"></div></div><div id="eta"></div></section><div id="lesson" hidden></div><div id="objective" role="button" tabindex="0"></div><div id="mini" class="panel"></div><div id="rail"></div><div id="desk"></div><div id="trail"></div><div id="joy" hidden><i></i></div><footer><nav class="panel modes" id="tabs"></nav><div id="action" class="panel"></div></footer></div><div id="intro"></div><div id="toast" hidden></div><div id="modal" hidden></div>'
 const savedGraphics=read('graphics',null),pacer=framePacer()
 H.insertAdjacentHTML('beforeend',`<div id="pilots" hidden>
  <div id="pilHud">
@@ -294,6 +304,7 @@ H.insertAdjacentHTML('beforeend',`<div id="pilots" hidden>
  <div id="pilButtons" class="panel"></div>
 </div><div id="earthReadout" hidden></div>`)
 H.insertAdjacentHTML('beforeend','<output id="frameStats" hidden></output><output id="graphicsAlert" hidden></output>')
+explain(H,{read,write,language:()=>ja})
 let stage,slow=false,lastDraw=0
 try{
  const surface=$('surface')
@@ -334,10 +345,13 @@ const display={
  }
 }
 document.addEventListener('fullscreenchange',()=>{if(modal==='graphics')dialog(modal)})
-function mode(m,focus=true){
+function mode(m,reset=false){
  if(m==='drive'&&!w.rovers.length||m==='build'&&!w.cells.length){
   note(m==='drive'?D('No collector. Order one from Earth.','回収車がありません。「地球」から発注できます。'):txt('starter'))
   return
+ }
+ if(u.observe&&(m==='build'||m==='drive')){
+  note(D('Leave the camera with Home to use field controls.','Home で基地の視点に戻ると現場を操作できます。'));return
  }
  if(u.observe){
   if(u.observe==='eva'){
@@ -350,11 +364,12 @@ function mode(m,focus=true){
   if(w.camera>=0||w.radio?.queue.some(p=>p.cmd==='camera')){command(w,'camera',[-1]);save()}
   u.snap=true
  }
- delete u.selected;delete u.pan;delete u.inspectFocus;delete u.lineDraft;delete u.linePreview;assignment=false
+ if(reset){delete u.pan;delete u.inspectFocus;delete u.follow;Object.assign(u,{az:.4,alt:.48,dist:21})}
+ else if(u.subject){u.inspectFocus={...u.subject};delete u.follow}
+ delete u.selected;delete u.lineDraft;delete u.linePreview;assignment=false
  delete u.town;delete u.buildPreview
  delete u.supply;delete u.service;delete u.truck;delete u.impact;delete u.port;delete u.rack;delete u.outpost
- Object.assign(u,{mode:m,az:m==='build'?.63:.4,alt:m==='build'?.54:m==='drive'?.48:.28,dist:m==='build'?7.65:m==='drive'?7.1:19.5})
- if(m==='build'&&focus)advise()
+ u.mode=m
 }
 // Point a display camera at the current sky. Do not track the stars or
 // move an observing vehicle as time advances.
@@ -452,10 +467,16 @@ function tip(){
  }
  if(r&&(r.ice||w.sites.some(p=>p.ice&&(p.id===r.dig||p.id===r.goal?.id)))){
   const title=r.dig?D('Mining polar ice','永久影で採氷中'):r.ice?D('Icy regolith','氷を含むレゴリス'):D('Approaching the crater','永久影へ移動中')
-  return [6,title,D('Ice on board ','積載中の氷 ')+(r.ice||0).toFixed(2)+' kg　'+D('Heat and light ','保温・照明 ')+Math.round(r.aux||0)+' W<br>'+D('After digging, return to the intake.','掘削後に「帰投・投入」で搬入します。')]
+  return [6,title,D('Ice on board ','積載中の氷 ')+(r.ice||0).toFixed(2)+' kg　'+D('Heat and light ','保温・照明 ')+Math.round(r.aux||0)+' W<br>'+D('After digging, return to the intake.','掘削後に投入口へ運び、荷を空けます。')]
  }
  if(w.jobs[0]?.stuck&&w.jobs[0].phase==='lock')return [0,D('Tenon jammed','ほぞの挿入停止'),txt('jam')+D(' Recall the arm in Build.','「建設」で結合機を戻せます。')]
  if(w.jobs[0]?.stuck)return [0,D('Carriage stopped','台車停止'),w.jobs[0].phase==='out'?D('The wheels cannot cross this rail joint. Recall the carriage in Build.','車輪がこのレール継ぎ目を越えられません。「建設」で台車を引き返せます。'):D('The wheels cannot cross this joint on return. Check the rail and footing loads.','復路の継ぎ目を越えられません。レールと足板の荷重を確認してください。')]
+ const waiting=w.rovers.findIndex(v=>v.waitDock)
+ if(waiting>=0)return [6,name('rover')+' '+two(waiting+1)+' · '+D('Intake occupied','投入口の空き待ち'),
+  D('In Fleet, send parked vehicles away from the intake. The loaded collector waits at the lander.','「機体」で投入口にいる車を別の地点へ移動。荷物を積んだ車は着陸場で待ちます。')]
+ const run=w.teaching?.run
+ if(run)return [6,name('rover')+' '+two(run.i+1)+' · '+D('Replay ','再生中 ')+run.pc+'/'+w.teaching.tape.length,
+  D('Trips completed ','完了した往復 ')+run.laps+D('. Open Teach in Drive to end a leg or stop the program.',' 回。「運転」→「教示」で今の走行を切り上げたり、再生を停止できます。')]
  if(r&&onSupplyRun(r))return [6,name('rover')+' 01 · '+cargoTask(r),
   r.service==='reactor'?D('01 is moving the imported reactor and cable. Track the work under Fission. Start the unit after connection.',
    '01が輸入炉と高圧線を輸送中。原子炉で進み具合を確認し、接続後に起動を指示します。'):
@@ -466,7 +487,7 @@ function tip(){
  if(w.free){
   const missing=['sieve','builder','rails','starter','furnace','parts'].find(k=>!w.equipment[k])
   if(!r)return [6,D('Lander online','着陸船の運用'),w.order?.items.rover||w.landers.some(l=>l.items.rover)?
-   D('The incoming collector will drive down the ramp.','補給便の回収車は着陸後に自走で降ります。'):
+   D('Choose a cargo trip under Fleet → Routes.','「機体」→「運搬経路」で補給貨物の往復を指示します。'):
    D('No collector. Order one to haul and install cargo.','回収車がありません。補給便で回収車を届けると、荷物を運んで設置できます。')]
   if(r.installing)return [6,D('Deck installation','船上設備の据え付け'),cargoTask(r)]
   if(missing&&(w.order?.items[missing]||fittingSlots(w,missing)<fittings[missing].max))return [6,D('Awaiting installation','設備の据え付け待ち'),
@@ -479,12 +500,13 @@ function tip(){
    [6,D('Open construction','自由建設'),D('See goals for the remaining contracts.','「目標」で残りの達成契約を確認できます。')]
  }
  if(!a&&!w.progress&&w.spares<ROVER.mass-PLANT.kit)return [5,D('Parts required','交換部品が必要'),D('Detach duplicate equipment to recover spare parts.','重複する設備を取り外すと交換部品を回収できます。')]
- if(!a)return [5,D('Commission the works','回収車を生産'),w.progress?D('Use 10,000× to fast-forward through assembly.','組み立ては 10,000× で早送りできます。'):D('Keep 60 kg of feed in stock. The line starts by itself.','焼結材を 60 kg 残すと、ラインが自動で動き出します。')]
+ if(!a)return [5,D('Commission the works','回収車を生産'),w.progress?D('Use 10,000× to fast-forward through assembly.','組み立ては 10,000× で早送りできます。'):D('Reserve 60 kg of feed. Start assembly in More.','焼結材 60 kg を残し「運営」で増車を指示します。')]
  if(w.jobs.some(j=>j.p<1))return [c<3?2:a==='belt'?3:4,D('Sintering','焼結中'),D('Select 1,000× above or press '+key('faster')+' to fast-forward. Notices lets you return to 1× on completion.','上の 1,000× ボタンか '+key('faster')+' キーで早送り。完了時に 1× に戻すかどうかは「知らせ」で選べます。')]
  if(r.dig)return [0,D('Excavating','レゴリスを掘削中'),D('Use fast-forward. Pickup can return to 1×.','早送りできます。積載完了時に 1× に戻す設定があります。')]
- if(r.load||!w.delivered&&r.goal?.id===-1)return [1,D('Load the sieve','ふるい分け機に投入'),D('Drive to the cyan intake. A full bin yields 100 kg of feed in ','水色の投入口へ。満載で焼結材 100 kg、ふるい分けに約 ')+duration(sieveSeconds(ROVER.cap,w))+D('.','。')]
+ if(r.load||!w.delivered&&r.goal?.id===-1)return [1,D('Load the sieve','ふるい分け機に投入'),D('Go to H, align and tip. A full bin yields 100 kg of feed in ','H で位置を合わせ、荷を空けます。満載で焼結材 100 kg、ふるい分けに約 ')+duration(sieveSeconds(ROVER.cap,w))+D('.','。')]
+ if(w.raw>0&&rule(w,'sieve').when==='off')return [1,D('Sieve is off','ふるい停止中'),D('Start the sieve to separate fine grains for the kiln.','「ふるいを起動」で炉に入れる粒を分けます。')]
  if(w.raw>0)return [1,D('Sieving','ふるい分け中'),D('Try 1,000× above to fast-forward. The timer shows the remaining time at 1×.','上の 1,000× ボタンで早送り。残り時間は 1× での目安です。')]
- if(!w.feed&&!w.jobs.length)return [0,D('Dig regolith','レゴリスを掘る'),D('Select a diamond and assign a collector. A 200 kg scoop cycle takes about ','◇ の採掘点を選び、担当車を指定。200 kg の掘削に約 ')+duration(digSeconds(ROVER.cap,w))+D('.','。')]
+ if(!w.feed&&!w.jobs.length)return [0,D('Dig regolith','レゴリスを掘る'),D('Drive to soil, lower the tool and advance. Rated 200 kg time ','運転で土へ。具を下ろし前進。200 kg の定格掘削時間は ')+duration(digSeconds(ROVER.cap,w))+D('.','。')]
  if(c<3)return [2,D('Extend the rail','給電レールを延ばす')+'  '+c+'/3',c===2?D('Check all four gaps and the predicted tilt. Try 0.50 m for clearance over the eastern mound.','4点の隙間と傾きの予測を確認しよう。東の盛り上がりを避けるには高さ 0.50 m を試せます。'):w.realism.structure?D('Add three cells. Choose a shape and height. A safety factor below 1 predicts failure.','セルを3個追加。部材の形と高さを選べます。安全率が 1 未満なら破損が予想されます。'):D('Sinter three frames. Each 1 m frame uses 30 kg at 1.5 MJ/kg. Select a face and set the height.','セルを3個焼結。高さ 1 m なら1個 30 kg、1.5 MJ/kg。向きと高さを選ぼう。')]
  return [a==='belt'?3:4,D('Install ','設置する設備　')+name(a),D('Install from the far end first. Builders cannot cross machinery.','設備上は通行できません。奥のセルから順に取り付けよう。')]
 }
@@ -596,7 +618,7 @@ function buildPanel(c,q,j,eta){
  const pick='<div class="row">'+button(stone?'shapes':'cell',stone?D('Shape ▾','部材 ▾'):ico('cell')+D('Cell','セル'),u.k?'':'sel')+button('fission',D('Fission','原子炉'))+button('catalog',D('Menu','建設一覧')+' ▾',u.k?'sel':'')+'</div>'
  const tools='<div class="flex wrap constructionTools">'+button('rotate','↻ '+D('Face','面')+' '+key('rotate'),'',!!u.k)+
   button('chain',(u.chain?'✓ ':'')+D('Repeat','連続'),u.chain?'sel':'')+button('register',D('Assign','登録'),assignment?'sel':'')+
-  button('m:base',D('Cancel','取消'))+'</div>'
+  button('cancelBuild',D('Cancel','取消'))+'</div>'
  const settings=u.k?'<h3>'+name(u.k)+'</h3>':(stone?stone.controls(w,u):'')+
   (u.metal?button('shape:frame',metalName(u.metal,ja)+' 10 kg × '+w.metal.stock[u.metal]+'　×','sel'):'')+
   (w.metal.stock.brace||u.tie==='fiber'?button('fiberTie',metalName('brace',ja)+' × '+w.metal.stock.brace,u.tie==='fiber'?'sel':''):'')+
@@ -604,7 +626,7 @@ function buildPanel(c,q,j,eta){
   '<div class="pad">'+menu(tags.map((v,i)=>[i,v]),u.dir,'d:')+'</div><div class="spread height">'+
   '<label for="frameHeight">'+D('Height','高さ')+' (m)</label>'+button('adjust:-1','−','',false,'−1 cm')+
   '<input id="frameHeight" type="number" required min="0.30" max="1.50" step="0.01" inputmode="decimal">'+button('adjust:1','+','',false,'+1 cm')+'</div>'
- const builders=[[-1,D('Auto','自動')],[0,'A'],[1,'B']].map(([v,s])=>button('who:'+v,s,attr(v,u.who),v>=w.equipment.builder||w.lost.includes(v))).join('')
+ const builders=[[-1,D('Suggest','提案')],[0,'A'],[1,'B']].map(([v,s])=>button('who:'+v,s,attr(v,u.who),v>=w.equipment.builder||w.lost.includes(v))).join('')
  const bottom='<div class="spread"><small>'+D('Builder','結合機')+'</small><div class="buttons">'+builders+'</div></div><div class="hint" id="actual"></div>'+
   '<div class="row">'+button('prev','‹')+button('remove',D('Detach','取り外す'),'',!c.id&&!c.k||!!j||!!w.tip)+button('next','›')+'</div>'
  html('desk','<section class="panel">'+cap+info+pick+tools+settings+'<div id="prediction" class="hint"></div><hr>'+bottom+'</section>')
@@ -631,7 +653,7 @@ function buildPanel(c,q,j,eta){
   (q.spares?D(' + parts ',' ＋ 部品 ')+q.spares+' kg':'')+(q.core?' + ◆ '+q.core:'')+(q.tie?' + '+(q.localTie?metalName(q.fiberTie?'brace':'tie',ja):itemName('tie',ja)):'')+
   (specs[u.k]?.imported?D(' + Earth kit ×1',' ＋ 輸入品 ×1'):'')+'</div>'
  const prediction=invalid?'<span class="red">'+txt('height')+'</span>':
-  materials+(reading?'<div class="estimate">'+reading+'</div>':'')+timing+forecast(q)+warnings+'<span class="'+(q.err&&!opening?'red':'aqua')+'">'+status+'</span>'+orderTie+
+  materials+buildPower(w,q,D,u.who)+(reading?'<div class="estimate">'+reading+'</div>':'')+timing+forecast(q)+warnings+'<span class="'+(q.err&&!opening?'red':'aqua')+'">'+status+'</span>'+orderTie+
   (stone?stone.forecast(q,j):'')
  const actual=(stone?stone.actual(w):D('Peak moment','最大曲げ')+'　<span class="'+(w.stress>.7?'red':'aqua')+'">'+Math.round(w.stress*PLANT.joint)+' N·m ('+Math.round(100*w.stress)+'%)</span><br>')+D('Deck tilt','甲板の傾き')+' '+(deckTilt(w)*1000).toFixed(2)+' mrad'+(j?.contacts?'　'+D('Live ','通電 ')+j.contacts+'/2':'')
  for(const [id,s] of [['prediction',prediction],['actual',actual]]){
@@ -667,7 +689,7 @@ const phases={
 function telemetry(){
  const {phase,time,altitude,speed,body,rate,groundSpeed,q}=u.flight
  const field=(label,id)=>'<div><div class="cap">'+label+'</div><b id="'+id+'"></b></div>'
- html('intro',brand+'<div class="buttons">'+button('clean',ico('sky'),'',false,D('Hide HUD','表示を消す')+' · '+key('clean'))+button('lang',ja?'EN':'日本語')+button('skip',D('Skip','スキップ')+ico('go'))+'</div>'+
+ html('intro',brand+'<div class="buttons">'+button('clean',ico('sky'),'',false,D('Hide HUD','表示を消す')+' · '+key('clean'))+button('startSettings','⚙','',false,D('Settings','設定'))+button('skip',D('Skip','スキップ')+ico('go'))+'</div>'+
   '<div class="film"><div class="spread"><div><div class="cap">LR–01　/　<span id="primary"></span></div><h1 id="phase"></h1></div>'+
   '<div id="telemetry">'+field(D('ELAPSED','経過時間')+' <em id="warp"></em>','met')+
   field(D('ALTITUDE','高度'),'altitude')+field('<span id="speedFrame"></span>','velocity')+'</div></div><div class="meter"><div id="flight"></div></div></div>')
@@ -709,10 +731,26 @@ function readout(){
  let q=u.preview=quote(b,u.sel,u.dir,u.h,u.k,u.shape,u.tie,u.k?'':u.metal)
  let [ix,title,hint]=tip()
  const rx=w.radio?.report||surfaceReadouts(w)
+ const live=rates(w)
  samplePower(series,w)
  $('game').classList.toggle('building',build)
  $('game').classList.toggle('driving',drive)
- html('stats', stat('ore',D('REGOLITH','レゴリス'),kg(rx.ore),'kg')+stat('feed',D('FEED','焼結材'),kg(rx.feed),'kg')+stat('power',D('GRID','電力'),rx.draw.toFixed(1)+'/'+rx.gen.toFixed(rx.gen>10&&rx.gen<10.1?2:1),'kW')+stat('cr',D('CREDITS','予算'),fmt(w.credits)))
+ const preview=r&&dumpPreview(w,r)
+ const task=instruction(w,u,lesson,widget(),preview)
+ if(task&&task.step!==lesson.step){
+  lesson.step=task.step;write('lesson',lesson)
+  if(task.step===lessons)note(D('Training complete · Field guide for a review','手ほどき完了・見直しは手引きから'))
+ }
+ $('lesson').hidden=!task?.action||!!u.observe
+ $('objective').hidden=!$('lesson').hidden
+ $('game').classList.toggle('learning',!$('lesson').hidden)
+ if(task?.action){
+  const select=task.step===1&&w!==world&&world.downlink
+  html('lesson','<div class="spread"><strong>'+D('Field training','手ほどき')+'　'+two(task.step+1)+' / '+lessons+'</strong>'+button('skipLesson',D('Skip','飛ばす'))+'</div><h2>'+(select?button('inspect:rover:0',D('Select collector 01','回収車 01 を選択'),'hot'):task.action)+'</h2><p>'+task.why+'</p>')
+ }
+ html('stats','<div class="binRead"><small>'+D('Base stores','基地の倉庫')+'</small><b>'+D('Regolith ','レゴリス ')+kg(w.raw)+' kg　'+D('Feed ','焼結材 ')+kg(rx.feed)+' kg</b></div>'+
+  button('power','<span><small>'+D('Base power','基地の電力')+'　'+D('Stored ','蓄電 ')+w.store.toFixed(1)+' kWh</small><b>'+D('Load ','消費 ')+(live.draw*live.grid).toFixed(1)+' kW　'+D('Generation ','発電 ')+live.gen.toFixed(1)+' kW</b></span>','gridRead')+
+  '<div class="fundRead"><small>'+D('Funds','資金')+'</small><b>'+fmt(w.credits)+' Cr</b></div>')
  $('game').classList.toggle('observing',!!u.observe)
  $('finder').hidden=!u.observe
  if(u.observe){
@@ -728,7 +766,7 @@ function readout(){
  const tool=(cmd,icon,title)=>button(cmd,ico(icon),'',false,title+(bindings[cmd]?' · '+key(cmd):''))
  html('tools',tool('search','search',D('Search','検索'))+
   button('notices',ico('notice')+(unread?'<i>'+unread+'</i>':''),'',false,D('Notices','知らせ')+' · '+key('notices'))+
-  tool('power','power',D('Power','電力'))+tool('settings','settings',D('Settings','設定')))
+  tool('guide','goal',D('Field guide','手引き'))+button('settings','⚙','gear',false,D('Settings','設定')))
  const eta=estimates(w,build?q:null)
  timeline(eta.active)
  $('objective').dataset.key='goals'
@@ -736,7 +774,7 @@ function readout(){
  html('objective','<div class="cap"><em>'+(w.free?D('FREE BUILD','自由建設'):D('FIRST CONTRACTS','初期契約')+(ix<6?'　0'+(ix+1)+' / 06':''))+' ・ '+profileName()+'</em>　↗</div><h2>'+title+'</h2><p>'+hint+'</p>'+(w.free||ix>=6?'':'<div id="steps">'+Array.from({length:6},(_,i)=>'<i class="'+(i<=ix?'on':'')+'"></i>').join('')+'</div>'))
  $('rail').hidden=!drive||!!u.selected
  const el=w.sun.el*deg
- html('rail',D('SOUTH POLE','月の南極域')+'　<b>'+siteLabel().split(' · ')[0]+'</b><br>'+D('Sun','太陽高度')+'　<b>'+(el<0?'−':'')+Math.abs(el).toFixed(1)+'°</b>　'+D('Ground','地表')+'　<b>'+Math.round(drive?groundTemperature(w.sun,r.x,r.y,w):w.temp)+' K</b><br>'+(drive?D('Speed','速度')+'　<b>'+Math.abs(r.v).toFixed(2)+' m/s</b>　'+D('Slip','スリップ')+'　<b>'+Math.round(Math.abs(r.slip)*100)+'%</b><br>'+D('Sinkage','沈下')+'　<b>'+(r.sink*1000).toFixed(1)+' mm</b>　'+D('Drive','駆動')+'　<b>'+Math.round(tractionDraw(r))+' W</b><br>':'')+(drive&&w.realism.battery?D('Battery ','回収車電池 ')+'<b>'+(r.kwh??PACK).toFixed(3)+' / '+PACK+' kWh</b><br>':'')+D('Contracts ','契約達成 ')+'<b>'+Object.keys(w.accounts.paid).length+' / '+contracts.length+'</b><br><small>'+D('Lunar material ','月産材 ')+'<em>'+rounded(score.local)+' kg</em></small>')
+ html('rail','<b>'+D('Collector 01','回収車 01')+'</b> · '+(w.realism.battery?D('Onboard pack','車載電池'):D('Base supply','基地給電'))+'<br>'+D('SOUTH POLE','月の南極域')+'　<b>'+siteLabel().split(' · ')[0]+'</b><br>'+D('Sun','太陽高度')+'　<b>'+(el<0?'−':'')+Math.abs(el).toFixed(1)+'°</b>　'+D('Ground','地表')+'　<b>'+Math.round(drive?groundTemperature(w.sun,r.x,r.y,w):w.temp)+' K</b><br>'+(drive?D('Speed','速度')+'　<b>'+Math.abs(r.v).toFixed(2)+' m/s</b>　'+D('Slip','スリップ')+'　<b>'+Math.round(Math.abs(r.v||r.w?r.slip:0)*100)+'%</b><br>'+D('Sinkage','沈下')+'　<b>'+(r.sink*1000).toFixed(1)+' mm</b>　'+D('Drive','駆動')+'　<b>'+Math.round(tractionDraw(r))+' W</b><br>':'')+(drive&&w.realism.battery?D('Battery ','回収車電池 ')+'<b>'+(r.kwh??PACK).toFixed(3)+' / '+PACK+' kWh</b><br>':'')+D('Contracts ','契約達成 ')+'<b>'+Object.keys(w.accounts.paid).length+' / '+contracts.length+'</b><br><small>'+D('Lunar material ','月産材 ')+'<em>'+rounded(score.local)+' kg</em></small>')
  const nav=(id,icon,label,off=false)=>button(id,ico(icon)+'<span>'+label+'</span>',id==='m:'+u.mode?'sel':'',off,label+(bindings[id]?' · '+key(id):''))
  html('tabs',nav('m:base','base',D('Base','基地'))+nav('m:drive','drive',D('Drive','運転'),!r)+
   nav('m:build','build',D('Build','建設'),!c)+nav('production','lab',D('Flow','生産'))+
@@ -782,8 +820,8 @@ function readout(){
   action=meter(j?D('JOB ','作業 ')+w.jobs.length:specs[u.k]?.lunar?D('DOCK STOCK','ドック在庫'):u.k==='film'?D('ROLLS','薄膜在庫'):D('SINTER MASS','焼結質量'),j?work:invalid?'—':specs[u.k]?.lunar?name(u.k)+' × '+w.metal.stock[u.k]:u.k==='film'?w.cargo.film+D(' in hold',' 組'):rounded(q.cost)+' kg　'+rounded(q.cost*1.5)+' MJ'+(q.core?' + '+q.core+' ◆':''),prog)
   if(j?.stuck&&!w.tip)action+=j.phase==='out'||j.phase==='lock'?button('retreat',D('Recall carriage','台車を戻す'),'hot'):button('rail',D('Rail stop','台車停止'),'',true)
   else{
-   if(q.err==='stock'&&!invalid&&r&&(w.equipment.sieve||count(w,'mill')))action+=onSupplyRun(r)?button('cargoInfo',cargoTask(r),'main'):button('gather',D('Haul regolith','レゴリスを運ぶ'),'main')
-   action+=button('place',ico('build')+(u.k==='film'?D('Deploy','展開する'):specs[u.k]?.lunar?D('Carry & install','運搬・設置'):u.k?D('Sinter & install','焼結・設置'):D('Sinter & join','焼結・結合')),'hot',invalid||!!q.err||!!j?.salvage||w.jobs.length>=w.equipment.builder-w.lost.length||w.jobs.some(j=>j.who===u.who))
+   if(q.err==='stock'&&!invalid&&r&&(w.equipment.sieve||count(w,'mill')))action+=onSupplyRun(r)?button('cargoInfo',cargoTask(r),'main'):button('m:drive',D('Drive','運転'),'main')
+   action+=button('place',ico('build')+D('Confirm position','位置を確定'),'hot',invalid||!!q.err||!!j?.salvage||w.jobs.length>=w.equipment.builder-w.lost.length||w.jobs.some(j=>j.who===u.who))
   }
  }else if(w.tip){
   action=button('settings',D('Factory offline · Settings','作業停止・設定'),'main')
@@ -791,26 +829,24 @@ function readout(){
   action=button('earth',ico('go')+D('Earth desk','地球との窓口'),'hot')
  }else if(w.health?.rover0?.failed){
   action=button('station:health',D('Collector 01 stopped · service','回収車 01 故障停止・保守へ'),'hot')
+ }else if(drive&&!onSupplyRun(r)&&!r.unloading){
+  action=drivePanel(w,r,preview,widget())
  }else if(r.unloading){
   action=meter(D('ROVER 01','回収車 01'),D('Unloading','荷下ろし中'))
  }else if(onSupplyRun(r)){
   action=meter(D('ROVER 01','回収車 01'),cargoTask(r))+button('ops',D('More','運営'),'main')
   if(!drive&&c)action+=button('m:build',D('Build','建設へ'),'hot')
  }else{
-  const cmd=r.dig?D('Digging','掘削中'):r.goal?.id===-1?D('Returning','帰投中'):r.goal?D('En route','移動中'):r.load?D('Return & unload','帰投・投入'):D('Dig nearest','近くを掘る')
-  const enough=w.feed>0||w.raw>0||j
-  action=meter(j?D('BUILDER','結合機'):w.progress?D('ASSEMBLY','生産'):D('ROVER 01','回収車 01'),j?work:w.progress?Math.floor(100*w.progress)+'%':w.raw?(w.equipment.sieve||count(w,'mill')?D('Sieving','ふるい分け中'):D('Stored','保管中'))+' '+kg(w.raw)+' kg':r.load?D('Bin ','積載 ')+kg(r.load)+' / '+ROVER.cap+' kg':D('Empty','空荷'),r.dig?r.load/ROVER.cap:prog)
-  if(r.grade)action+=button('stop',(r.grade.phase==='push'?D('Grading ','整地中 ')+Math.round(1000*r.grade.cut)+' mm':D('To site','整地へ移動中'))+' ×','main')
-  else if(w.aiAuto)action+=button('auto',D('Take control','手動へ'),'main')
-  else action+=button(r.goal||r.dig?'stop':'collect',r.goal||r.dig?cmd+' ×':cmd+ico('go'),enough&&!r.load?'main':'hot')
-  if(drive&&w.realism.battery&&!r.load&&!r.goal&&!r.grade&&!r.dig&&!w.aiAuto)action+=button('dock',D('Charge','充電へ'))
-  if(drive&&!r.grade)action+=button('grade',D('Grade','整地'))
-  else if(!drive&&c&&enough&&!r.load)action+=button('m:build',D('Build','建設へ'),'hot')
+  const load=D('Load ','積載 ')+r.load.toFixed(1)+' kg'
+  action=meter(j?D('BUILDER','結合機'):w.progress?D('ASSEMBLY','生産'):D('Collector 01','回収車 01'),j?work:w.progress?Math.floor(100*w.progress)+'%':load,prog)
+  if(w.raw&&rule(w,'sieve').when==='off')action+=button('sieveOn',D('Start sieve','ふるいを起動')+switchPower(w,'sieve',D),'hot')
+  if(r.goal||r.grade||r.dig)action+=button('stop',D('Stop','停止'),'main')
+  action+=button('helm',D('Drive 01','01 を運転'),'main')
  }
  html('action',action)
  html('trail',assignment?D('Choose a numbered slot','登録する番号を選択'):build?
   D('Pick an anchor','接合元を選択')+'　'+key('place')+' '+D('Place','施工')+'　'+key('catalog')+' '+D('Menu','一覧'):
-  drive?D('Drive • ','運転 ・ ')+key('collect')+' '+D('Dig / unload','掘削・投入'):'')
+  drive?D('Click ground or drive with WASD','地面を指定・WASD で運転'):'')
  $('trail').hidden=!!u.selected||(!drive&&!build)||!!u.gradePick
  $('joy').hidden=!drive||!!w.tip||onSupplyRun(r);$('mini').hidden=!drive||!!u.gradePick||!!u.selected||!!w.tip||u.supply!=null||u.truck!=null||!!u.impact||u.port
 }
@@ -842,15 +878,24 @@ function markers(cam){
  }
  if(r&&!u.observe&&u.mode!=='build'&&!u.gradePick&&!w.tip&&u.supply==null&&u.truck==null&&!u.impact&&!u.port&&!u.rack&&!u.outpost){
   const hauling=onSupplyRun(r)
-  if(!hauling&&r.load&&!r.grade)tag(cam.post(-2.7,-1.48,1.67),D('UNLOAD','投入'),'collect','dock')
-  if(!hauling&&!u.service&&!w.health?.rover0?.failed&&r.load<ROVER.cap-.5&&!r.dig&&!r.grade&&!w.aiAuto)for(let a of w.sites.filter(a=>a.m>0).sort((a,b)=>Math.hypot(r.x-a.x,r.y-a.y)-Math.hypot(r.x-b.x,r.y-b.y))){
-   n++;if(n>5)break
-   tag(cam.ground(a.x,a.y,.53),kg(a.m)+' kg  '+(a.ice?D('ICE ','氷 ')+(100*a.ice).toFixed(1)+'%':D('REGOLITH','レゴリス')),'inspect:site:'+a.id,n>2?'dim':'')
-  }
+  const active=lesson&&lesson.step<lessons
+  const battery=w.realism.battery?((r.kwh??PACK).toFixed(2)+' kWh'):D('base supply','基地給電')
   if(hauling&&!u.service)tag(cam.r,cargoTask(r),r.service==='maintenance'?'station:health':'cargoInfo','dock')
-  else if(!hauling&&r.load&&!r.grade&&!r.dig)tag(cam.r,D('BIN ','積載 ')+kg(r.load)+' kg','collect')
+  else if(!hauling){
+   if(!active&&u.mode!=='drive'&&!u.service&&!r.grade)for(const a of w.sites.filter(a=>a.m>0).slice(0,4))
+    tag(cam.ground(a.x,a.y,.53),'#'+a.id+' · '+kg(a.m)+' kg','inspect:site:'+a.id,'dim')
+   const state=r.tipping?D('Tipping','排出中'):r.aligning?D('Turning','旋回中'):r.goal||Math.abs(r.v)>.04?D('Moving','走行中'):D('Stopped','停止中')
+   tag(cam.r,D('Collector 01','回収車 01')+' · '+state+' · '+r.load.toFixed(1)+' kg · '+battery,'inspect:rover:0',active&&u.mode!=='drive'?'lit':'vehicle')
+   if(u.mode==='drive'&&(!active||lesson.step>=3&&lesson.step<=9)){
+    for(const [id,p,i] of [['A',startPoint,3],['B',endPoint,5],['H',dock,7]]){
+     if(active&&(i===7?lesson.step<7:i!==lesson.step))continue
+     tag(cam.ground(p.x,p.y,.12),id+(id==='H'?D(' Hopper',' 投入口'):''),'point:'+id,'lit')
+    }
+   }
+   if(r.goal&&u.mode!=='drive')tag(cam.ground(r.goal.x,r.goal.y,.01),D('Target','目標点'),'pointForm','dim')
+  }
   let dot=({x,y},r,fill)=>'<circle cx="'+(x*6.5+73)+'" cy="'+(31-y*6.5)+'" r="'+r+'" fill="'+fill+'"/>'
-  html('mini','<div class="cap">SOUTH　 /　01</div><svg viewBox="0 0 146 106"><path stroke="#9bbfd327" d="M0 31h146M0 64h146M0 96h146M21 20v80M73 20v80M125 20v80"/><rect x="16" y="21" width="57" height="16" fill="#607181" rx="5"/>'+w.cells.map(a=>dot(a,2.9,'#bdcdd4')).join('')+w.sites.map(a=>dot(a,2.4,'#ffb84a')).join('')+dot(dock,3,'#7bfafa')+w.rovers.map((a,i)=>dot(a,i?2.5:4,i?'#82f5ec':'#ffffff')).join('')+'</svg><i>5 m</i>')
+  html('mini','<div class="cap">'+D('Drive map','走行図')+'</div><svg viewBox="0 0 146 106"><path stroke="#9bbfd327" d="M0 31h146M0 64h146M0 96h146M21 20v80M73 20v80M125 20v80"/><rect x="16" y="21" width="57" height="16" fill="#607181" rx="5"/>'+w.cells.map(a=>dot(a,2.9,'#bdcdd4')).join('')+w.sites.map(a=>dot(a,2.4,'#ffb84a')).join('')+dot(dock,3,'#bed384')+w.rovers.map((a,i)=>dot(a,i?2.5:4,i?'#bdd58d':'#ffffff')).join('')+'</svg><div class="points">'+['A','B','H'].map(id=>button('point:'+id,id)).join('')+button('pointForm',D('XY','座標'))+'</div>')
  }
  html('markers',list)
 }
@@ -893,17 +938,8 @@ function electricity(tab){
   button('winter:task',D('Open challenges','公開課題'))+'</div>'
  if(w.radio)s+='<p class="caution">'+D('Switching off base services also stops command reception.','基地基本負荷を切ると管制指示も受信できなくなります。')+'</p>'
  if(w.tip)return s+'<p>'+txt('down')+'</p>'
+ const label=l=>loadLabel(l,D)
  if(tab==='schedule'){
-  const label=l=>/^(line|grid)/.test(l.id)?lineName(l.kind,D)+' #'+l.id.slice(4):({
-   site30:D('Excavator / beam','坑内工事・電子ビーム'),habitat:D('Life support','居住区・環境維持'),base:D('Base services','基地基本負荷'),heater:D('Heaters','保温ヒーター'),sieve:D('Sieve','ふるい分け'),
-   trip:D('Trip winding','継電器・非常停止巻線'),furnace:D('Sintering','焼結炉'),science:itemName('science',ja),
-   holdCoil:D('Heater relay','保温用継電器'),field:D('Field decision cards','現場制御チップ'),
-   rfc:itemName('rfc',ja),sandBath:itemName('sandBath',ja),
-   metal:D('Foundry, glass & machine shop','電解・ガラス・蒸着・機械製造'),extractor:itemName('extractor',ja),rack:itemName('rack',ja),radio:D('Earth link','地球通信'),
-   guestPower:D('Client power','客機への給電'),guestHeat:D('Client heater','客機の保温'),guestPump:D('Propellant pump','燃料ポンプ'),
-   driver:D('Mass driver','マスドライバー'),liquefier:D('Spaceport · ice liquefier','宇宙港・液化設備'),beacon:D('Landing lights & radio','誘導灯と電波標識'),
-   builder:D('Builder ','結合機 ')+(l.id==='builder0'?'A':'B'),rover:name('rover')+' '+two(1+Number(l.id.slice(5)))
-  })[l.kind]||name(l.kind)+' #'+l.id.slice(4)
   const ranks=D(['Low','Normal','High'],['低','標準','高'])
   const shifts={all:D('Always','終日'),day:D('Day only','昼のみ'),night:D('Night only','夜のみ'),off:D('Off','停止')}
   const rank=D('Priority','優先順位'),shift=D('Shift','時間割')
@@ -919,12 +955,13 @@ function electricity(tab){
    const state=!l.enabled?shifts.off:l.kind==='grid'?D('Net ','送電 ')+(r.feeders[l.id.slice(4)].net*1000).toFixed(1)+' W':
     l.kind==='pv'?D('Net ','送電 ')+(r.pv[+l.id.slice(4)].net*1000).toFixed(1)+' W':l.kw?(l.kw*l.fraction).toFixed(3)+' kW'+(l.fraction<1?' · '+Math.round(100*l.fraction)+'%':''):mobile?D('On battery','車載電池')+' '+(vehicle.kwh??PACK).toFixed(2)+' kWh':D('Idle','待機中')
    s+='<div>'+label(l)+'<small class="'+(l.fraction<1?'red':'aqua')+'">'+state+'</small></div>'+select('rank',rank,ranks)+select('when',shift,shifts)
+   s+=circuitPreview(w,r,l,{D,label})
   }
   return s+'</div>'
  }
- const f=outlook(w)
+ const f=outlook(w,true)
+ s+=powerPanel(w,r,series,{D,label,button,elapsed},f)
  s+=gridOverview(w,r,ja)
- s+='<div class="powerValues">'+unit(D('Supply','発電'),r.gen,'kW')+unit(D('Demand','需要'),r.draw,'kW')+unit(D('Stored','蓄電'),w.store,'kWh')+'</div>'
  s+='<div class="powerLines">'+line(D('Roll-out PV','薄膜発電'),(r.film*1000).toFixed(1)+' W')+
   line(D('Mirror heat / electricity displaced','集光熱 / 焼結の節電'),r.received.toFixed(2)+' / '+r.direct.toFixed(2)+' kW')+
   line(D('Heat saved · store / blanket','保温負荷低減・蓄熱 / 断熱材'),r.saved.toFixed(2)+' / '+r.insulated.toFixed(2)+' W')+
@@ -941,6 +978,7 @@ function electricity(tab){
     '今の日照で月産だけにして蓄電が切れると、基地基本負荷への給電は ')+Math.floor(baseOnly*100)+'%'+
     D('. The radio cannot receive a reconnection command until full base power returns.',
     ' です。全量給電に戻るまで再接続の指示も受信できません。')+'</p>':'')+
+   powerChange(r,{...w,lunarOnly:!w.lunarOnly},D,D('After switching','切替後'))+
    '<div class="flex wrap">'+button('lunarOnly:'+(w.lunarOnly?'off':'on'),w.lunarOnly?D('Reconnect other sources','他の発電源を再接続'):D('Use only lunar generation','月産セル以外を切り離す'))+
    button('metals:7',D('Make cells & mirrors','セル・鏡の製造'))+'</div>'+
    '<small>'+D('The battery stays connected. A running reactor continues to irradiate the site.','蓄電池は接続したままです。運転中の原子炉からの放射線は残ります。')+'</small>'
@@ -953,7 +991,7 @@ function electricity(tab){
     button('aim:'+c.id+':ice',D('Near ice','近場の採氷点'),c.aim==='ice'?'sel':'')+'</div>'
   }
  }
- s+=powerChart(series,{D,elapsed})
+
  s+='<hr><div class="spread"><b>'+D('Until next sunset','次の日没まで')+'</b><em class="mono">'+remaining(f.seconds)+'</em></div>'
  s+='<div class="powerValues future">'+unit(D('Generated','発電量'),f.generation,'kWh')+unit(D('Consumed','消費量'),f.used,'kWh')+unit(D('At sunset','日没時の蓄電'),f.store,'kWh')+'</div>'
  s+='<div class="powerLines">'+line(D('Unserved demand','電力不足分'),energy(Math.max(0,f.demand-f.used))+' kWh')+
@@ -998,7 +1036,7 @@ let tier='small',items={},impact=false,point={x:16,y:-4},regional=false,surveyIn
 const surveyPanels=()=>surveyUI({D,button,tierName,elapsed,remaining})
 const surveyLink=()=>w.impacts.length?button('survey',ico('goal')+D('Survey map','探査地図')+'　'+w.impacts.length):''
 function focusImpact(h){
- mode('base')
+ mode('base',true)
  Object.assign(u,{impact:h,snap:true,az:.55,alt:w.t>h.t+10?.96:.33,dist:h.radius*3.25})
 }
 function supplyPanel(){
@@ -1033,7 +1071,7 @@ function supplyPanel(){
    D('Collectors bring the crates and install each complete set.','回収車が分割貨物を運び、全箱がそろうと据え付けます。'))
  return '<div class="dispatch"><div><div class="spread wrap"><span>'+D('Launch class & cost','等級と打ち上げ費用')+'</span><b class="mono">'+D('Budget ','予算 ')+credits(w.credits)+'</b></div>'+
   '<div id="tiers">'+choices+'</div><small>'+D('All classes · Earth to surface in ','全等級共通・地球から着陸まで ')+duration(flights[tier].flight)+'</small>'+
-  '<div id="manifest">'+rows+extras+'</div><small>'+D('New collectors drive off. Cargo reaches stock when a collector brings it back.','回収車は自走で降り、ほかの荷物は回収車が自動で基地に届けると在庫に加わります。')+'</small></div>'+
+  '<div id="manifest">'+rows+extras+'</div><small>'+D('Dispatch under Fleet → Routes. Collectors drive down, then carry the remaining cargo into stock.','「機体」→「運搬経路」で配車すると回収車が自走で降ります。ほかの荷物は回収車が運ぶと在庫に加わります。')+'</small></div>'+
   '<div>'+surveyPanels().editor(point,impact)+landingEditor(w,tier,D,button)+'</div></div><div id="shipping" aria-live="polite"></div>'+surfaceFreight()
 }
 function updateShipping(problem=''){
@@ -1133,7 +1171,30 @@ function dialog(k,returning=false){
  u.gradePick=false
  if(!k){then=performance.now();html('modal','');return}
  let title='',s=''
- if(k==='earth'){
+ if(k==='pointForm'){
+  title=D('Set a waypoint','目標点を入力')
+  const r=w.rovers[0]
+  s='<p>'+D('Collector 01 · current position in metres','回収車 01 の現在地（m）')+'　X '+r.x.toFixed(2)+'　Y '+r.y.toFixed(2)+'</p>'+
+   '<div class="row">'+['x','y'].map(k=>'<label>'+k.toUpperCase()+' (m) <input id="to-'+k+'" type="number" required min="-620" max="'+(k==='x'?620:-2.04)+'" step="any" value="'+r[k].toFixed(2)+'"></label>').join('')+'</div>'+
+   button('point:xy',D('Drive to point','目標点へ走行'),'hot')+
+   '<h3>'+D('Marked points · metres','地面の印・単位 m')+'</h3><div class="row wrap">'+
+   Object.entries({A:startPoint,B:endPoint,H:dock}).map(([id,p])=>button('point:'+id,id+'　'+p.x+', '+p.y)).join('')+'</div>'
+ }else if(k==='assignBuilder'){
+  title=D('Assign a builder','運搬・組み立てを割り当てる')
+  const q=u.preview,p=q.dest,first=u.who<0?suggestedBuilder(w):u.who
+  s='<p>'+D('Anchor ','接合元 ')+'#'+u.sel+' · '+(u.k?name(u.k):tags[u.dir])+'　'+(p?'X '+p.x+'　Y '+p.y+'　Z '+p.z.toFixed(2)+' m':'')+'</p>'+
+   '<p>'+D('The builder picks up the part at the bay, carries it on the rail and locks it to the frame.','結合機が格納庫で部材をつかみ、レール上を運んで接合します。')+'</p>'+
+   [first,1-first].filter(i=>i<w.equipment.builder&&!w.lost.includes(i)).map(i=>button('builderStart:'+i,D('Assign builder ','結合機 ')+(i?'B':'A')+D(' · start',' に指示して開始'),i===first?'hot':'',w.jobs.some(j=>j.who===i))+buildPower(w,q,D,i)).join('')
+ }else if(k==='teachMenu'){
+  title=D('Teach & replay','教示と再生')
+  s=teachingPanel(w,D,button)
+ }else if(k==='startSettings'){
+  title=D('Settings','設定')
+  s=displaySettings(sound,textSize,widget())
+ }else if(k==='replace'){
+  title=D('Replace the current mission?','現在のミッションを置き換えますか？')
+  s=button('confirmLaunch',D('Launch a new mission','新しく打ち上げる'),'hot')
+ }else if(k==='earth'){
   title=D('Earth desk','地球との窓口');s=earthDesk()
  }else if(k==='fleet'){
   title=D('Fleet & logistics','機体と物流');s=fleet(w,plan,ui())
@@ -1148,7 +1209,7 @@ function dialog(k,returning=false){
   title=D('Open challenges','公開課題')
   s='<div id="winterDesk"></div>'
  }else if(k==='guide'){
-  title=D('Field guide','手引き');s=guide(w,ui())
+  title=D('Field guide','手引き');s=button('tutorial',D('Review field training','手ほどきを見直す'),'',!w.rovers.length)+guide(w,ui())
  }else if(crewTabs.includes(k)){
   title=D('Operations　/　People & safety','運営　/　人と安全')
   s=residentPanel(w,k,ui(),brief)
@@ -1192,18 +1253,17 @@ function dialog(k,returning=false){
   ;({title,s}=business(k))
   if(k==='port')s=button('spaceport',D('Spaceport · timetable & propellant','宇宙港・時刻表と推進剤'))+s
  }else if(k==='power'||k==='schedule'){
-  title=D('Power plan','電力計画')
+  title=D('Power','電力')
   s=electricity(k)
  }else if(k==='settings'){
   title=D('Mission settings','ミッション設定')
 
-  s=button('sky',ico('sky')+D('Sky, exposure & lights','星空・露出・照明')+' · '+key('sky'))+'<details><summary>'+D('Realism · ','現実度　')+profileName()+'</summary>'+economySummary(w,D)+Object.entries(features).map(([k,f])=>'<p>'+(w.realism[k]?'✓ ':'○ ')+D(...f.name)+'<br><small>'+D(...f.detail)+'</small></p>').join('')+'</details>'
+  s=displaySettings(sound,textSize,widget())+'<h3>'+D('Operations','操作と遠隔制御')+'</h3>'+button('sky',ico('sky')+D('Sky, exposure & lights','星空・露出・照明')+' · '+key('sky'))+'<details><summary>'+D('Realism · ','現実度　')+profileName()+'</summary>'+economySummary(w,D)+Object.entries(features).map(([k,f])=>'<p>'+(w.realism[k]?'✓ ':'○ ')+D(...f.name)+'<br><small>'+D(...f.detail)+'</small></p>').join('')+'</details>'
   s+=settingsHTML(w,ui(),brief)
-  s+='<div class="sizeSettings"><small>'+D('Text size','文字の大きさ')+'</small>'+[100,115,130].map(n=>button('textSize:'+n,n+'%',attr(n,textSize))).join('')+'</div>'+
+  s+=button('tutorial',D('Review field training','手ほどきを見直す'),'',!w.rovers.length)+
    '<div class="grid">'+button('keys',D('Key bindings','キー割り当て'))+button('guide',D('Field guide','手引きと用語集'))+
    button('notices',D('Notices & 1×','知らせと1×復帰'))+button('pilot',D('Teleoperation / VR','遠隔操作・VR'))+
-   button('lang',D('Language · 日本語','言語 · English'))+button('graphics',D('Graphics','グラフィック'))+
-   button('audio',D('Sound','効果音')+' '+(audio?'ON':'OFF'))+button('resetCam',D('Reset camera','視点を戻す'))+'</div>'+
+   button('resetCam',D('Reset camera','視点を戻す'))+'</div>'+
    '<p>'+D('Pan with ','視点移動 ')+[key('up'),key('left'),key('down'),key('right')].join(' ')+' · '+D('Drive in Drive mode. Drag to orbit, pinch or scroll to zoom. Select or right-click a subject.','運転中は01を操作。ドラッグで回転、ピンチかホイールで拡大。対象を選択または右クリック。')+'</p>'+
    '<small>'+key('slower')+' '+key('faster')+' '+D('Speed','倍率')+' · '+key('pause')+' '+D('Pause','一時停止')+' · Esc '+D('Back. Progress saves in this browser.','一段戻る。この端末に自動保存します。')+'</small>'+
    '<hr><div class="row">'+button('save',D('Save & pause','保存して停止'))+button('reset',D('Restart…','最初から…'))+'</div>'+
@@ -1265,7 +1325,7 @@ function dialog(k,returning=false){
    group(D('People & safety','人と安全'),crewSummary(w,ui()))+
    group(D('Electronics reserve','チップ・精密部品の備蓄'),stockHTML(w,ui()))+
    group(D('Contracts & services','契約と事業'),business('ops'))+
-   group(D('Production & expansion','生産と増設'),'<div class="grid">'+button('catalog',ico('build')+D('Build menu','建設一覧'))+button('assemble',(w.assembly?'✓ ':'')+D('Rover · 60 kg + 120 kg parts','増車・焼結材60 + 部品120 kg')+'<small>'+D('Rated time ','定格での目安 ')+duration(eta.assembly)+'</small>','',!w.free||!w.assembly&&roverSlots(w)<=0||!!w.progress||!!nextKit(w))+button('auto',D('AI auto-haul','AI自動回収')+' '+(w.aiAuto?'ON':'OFF'),attr(true,w.aiAuto),!w.equipment.rack)+button('m:build',ico('cell')+D('Extend grid','給電網を延長'),'',!w.cells.length)+'</div>')+'</div>'
+   group(D('Production & expansion','生産と増設'),'<div class="grid">'+button('catalog',ico('build')+D('Build menu','建設一覧'))+button('assemble',(w.assembly?'✓ ':'')+D('Rover · 60 kg + 120 kg parts','増車・焼結材60 + 部品120 kg')+'<small>'+D('Rated time ','定格での目安 ')+duration(eta.assembly)+'</small>'+switchPower(w,'assembly',D),'',!w.assembly&&roverSlots(w)<=0||!!w.progress||!!nextKit(w))+button('teachMenu',D('Teach & replay','教示と再生'),'',!w.rovers.length)+button('m:build',ico('cell')+D('Extend grid','給電網を延長'),'',!w.cells.length)+'</div>')+'</div>'
   s+=divisionHTML(w,ui())
   if(w.free&&!w.progress&&w.spares<ROVER.mass-PLANT.kit)s+='<p class="hint">'+(w.assembly?D('Queued · ','増車予約中・'):'')+D('Need another ','増車には交換部品があと ')+(ROVER.mass-PLANT.kit-w.spares)+D(' kg of parts to build. Order a replacement set.',' kg 必要です。補給便の「交換部品一式」で補充できます。')+'</p>'
   if(w.realism.structure||w.ties)s+='<p>'+itemName('tie',ja)+'　× '+w.ties+'　'+D('In stock','在庫')+' '+w.ties*freight.tie.mass+' kg</p>'
@@ -1290,10 +1350,10 @@ function dialog(k,returning=false){
  }else if(k==='complete'){
   title=D('Your first robot is online','最初の回収車が完成')
   const reward=w.accounts.paid.robot
-  s='<p><em>'+(reward?'+'+credits(reward.cr)+'　':'')+'T + '+elapsed(w.finish)+'</em></p><p>'+D('The second collector hauls automatically. Move 01 away from the intake to leave room for unloading. A medium flight fits the cell, extruder and machine tool for metals, or the cable, oxygen plant, tanks and dosimeter for visitor services.','2号車は自動で掘削・運搬します。荷下ろしできるよう、1号車を投入口から移動してください。中型便1回で、金属生産なら電解炉・押出機・切削機、客機の受け入れなら給電ケーブル・酸素抽出装置・極低温タンク・線量計を運べます。')+'</p><div class="row">'+button('park',D('Move 01 west','1号車を西へ退避'),'',w.aiAuto||onSupplyRun(w.rovers[0])||!!w.rovers[0].load)+button('metals:0',D('Make metals','金属生産へ'))+button('contracts',D('Contracts','達成契約'))+button('m:build',D('Free construction','自由建設へ'),'hot')+'</div>'
+  s='<p><em>'+(reward?'+'+credits(reward.cr)+'　':'')+'T + '+elapsed(w.finish)+'</em></p><p>'+D('Clear the intake before unloading. Move 01 west, then use Fleet to send 02 to another stop such as site #3. Both collectors wait for your orders.','荷下ろしには投入口を空けておきます。01 を西へ退避させ、次に「機体」で 02 に別の移動先（例・採掘点 #3）を送信。どちらも指示を待ちます。')+'</p><p>'+D('A medium flight fits the cell, extruder and machine tool for metals, or the cable, oxygen plant, tanks and dosimeter for visitor services.','中型便1回で、金属生産なら電解炉・押出機・切削機、客機の受け入れなら給電ケーブル・酸素抽出装置・極低温タンク・線量計を運べます。')+'</p><div class="row">'+button('park',D('Move 01 west','01 を西へ退避'),'',w.aiAuto||onSupplyRun(w.rovers[0])||!!w.rovers[0].load)+button('fleet',D('Fleet','機体'))+button('metals:0',D('Make metals','金属生産へ'))+button('contracts',D('Contracts','達成契約'))+button('m:build',D('Free construction','自由建設へ'),'hot')+'</div>'
  }
  const heading='<h2>'+title+'</h2>',supply=k==='supply'||k==='survey'
- html('modal','<section class="modal"><div class="'+(supply?'shippingTitle':'spread')+'">'+(historyStack.length?button('back',ico('back')+D('Back','戻る')):'<span class="cap">LUNAR　 /　 01</span>')+(supply?heading:'')+
+ html('modal','<section class="modal"><div class="'+(supply?'shippingTitle':'spread')+'">'+(historyStack.length?button('back',ico('back')+D('Back','戻る')):'<span class="bolts" aria-hidden="true"></span>')+(supply?heading:'')+
   button('close',ico('close'),'',false,D('Close','閉じる'))+'</div>'+(supply?'':heading)+s+'</section>')
  if(k==='people')bindPlan(w,ui())
  if(k==='search'){filterSearch();$('query').focus()}
@@ -1333,8 +1393,42 @@ function dialog(k,returning=false){
   $('station').insertAdjacentHTML('afterbegin',button('notices',D('All notices','すべての知らせ')))
  }
 }
-function save(){if(world&&u.intro>=9){stored=write('world',world);saveTime=performance.now()}}
+function save(){if(world&&u.intro>=9){stored=write('world',world);if(stored)write('lesson',lesson);saveTime=performance.now()}}
+function home(){
+ dialog('')
+ $('planner')?.remove()
+ $('home')?.remove()
+ $('game').hidden=$('intro').hidden=true
+ world=w=null
+ planLanguage=null
+ document.documentElement.lang=ja?'ja':'en'
+ H.insertAdjacentHTML('afterbegin',departure(!!loaded.world,widget()))
+ drawHome()
+}
+function drawHome(){
+ if(!$('home'))return
+ homePreview??=init()
+ stage.draw(homePreview,{...u,homeScene:true,pan:null,inspectFocus:null,mode:'base',intro:9,launch:PRELUDE,flight:null,snap:true,az:.63,alt:.28,dist:innerWidth/innerHeight>1.4?21:24},0)
+}
+window.addEventListener('resize',()=>requestAnimationFrame(drawHome))
+function launch(plan){
+ if(loaded.world){pendingLaunch=plan;dialog('replace');return}
+ sound.start()
+ world=fieldLaunch(init(plan))
+ lesson=world.free?null:newLesson()
+ refreshDisplay()
+ station=stationState()
+ $('planner')?.remove()
+ $('home')?.remove()
+ planLanguage=null
+ setFlight(0)
+ paused=false;then=performance.now();saveTime=0
+ sound.set('flight');sound.set('departure')
+ readout()
+ if(manual)stage.draw(w,u,.2)
+}
 function planFlight(){
+ $('home')?.remove()
  invalidateBatch()
  world=w=null
  logs.length=series.length=plan.length=historyStack.length=0;unread=0;u.chain=false
@@ -1347,6 +1441,7 @@ function planFlight(){
  H.prepend(element)
  planner(element,ja,{
   unavailable:loaded.unavailable,
+  home,settings(fn){planLanguage=fn;dialog('startSettings')},
   winter(plan){
    const overlay=document.createElement('dialog')
    overlay.className='modal winterSheet'
@@ -1358,20 +1453,11 @@ function planFlight(){
    mountWinter(overlay.querySelector('#winterDesk'),init(plan),{ja,preview:true,seed:plan.seed})
   },
   language(value){ja=value;write('ja',ja);document.documentElement.lang=ja?'ja':'en';$('graphicsAlert').textContent=graphicsReason()},
-  launch(plan){
-   world=init(plan)
-   refreshDisplay()
-   station=stationState()
-   element.remove()
-   setFlight(0)
-   paused=false;then=performance.now();saveTime=0
-   readout()
-   if(manual)stage.draw(w,u,.2)
-  }
+  launch
  })
 }
 function outpost({x,y},kind){
- dialog('');mode('base')
+ dialog('');mode('base',true)
  Object.assign(u,{outpost:{x,y,kind},snap:true,az:kind==='ice'?.92:kind==='fission'?2.68:1.2,alt:kind==='ice'?.675:kind==='fission'?.36:.61,dist:kind==='ice'?63:kind==='fission'?17:14})
 }
 function setPilotMode(mode){
@@ -1467,8 +1553,9 @@ function chooseObject(obj,focus=false){
  if(obj?.kind==='driver'){dialog('driver');return}
  const fromPanel=!!modal
  dialog('')
- if(fromPanel||u.mode==='build'||focus)mode('base')
+ if(fromPanel||u.mode==='build'||focus)mode('base',focus)
  u.selected=obj
+ if(lesson&&obj.kind==='rover'&&obj.id===0)lesson.selected=true
  if(focus){
   const p=locate(w,obj)
   if(p&&Number.isFinite(p.x)){
@@ -1482,14 +1569,16 @@ function objectFrom(kind,value){
  const id=['line','cell','rover','builder','site','lander','debris'].includes(kind)?Number(value):value
  return kind==='ground'?u.selected:{kind,id}
 }
+function goPoint(i,p){
+ if(!p||![p.x,p.y].every(Number.isFinite))return 'invalid'
+ const dest={x:clamp(p.x,-620,620),y:clamp(p.y,-620,-2.04)}
+ const err=command(w,'target',[i,'point',null,dest],i)
+ if(!err){save();dialog('');delete u.selected}
+ return err
+}
 function assign(i,k){
  if(!canAssign(w,i))return 'busy'
- const dest=k==='point'||k==='ice'||k==='dock'?k:'rock'
- const p=dest==='point'?{x:clamp(u.selected.x,-620,620),y:clamp(u.selected.y,-620,-2.04)}:null
- if(dest==='rock'&&!w.sites.some(s=>s.id===+k&&s.m>0))return 'blocked'
- const error=command(w,'target',[i,dest,dest==='rock'?+k:null,p],i)
- if(!error){save();dialog('');deselect()}
- return error
+ return goPoint(i,k==='point'?u.selected:k==='ice'?ICE_BASIN:k==='dock'?dock:w.sites.find(s=>s.id===+k))
 }
 function slot(i,register){
  if(register){
@@ -1592,15 +1681,45 @@ function residentAction(cmd,k,index){
  }
 }
 function dispatch(key){
- if(!w)return
+ sound.start()
+ sound.set('select')
+ if(key==='startSettings'||(key==='settings'&&(!w||u.intro<9)))return dialog('startSettings')
+ if(key==='resume')return resume()
+ if(key==='liftoff')return launch()
+ if(key==='confirmLaunch'){
+  const plan=pendingLaunch
+  pendingLaunch=undefined;loaded.world=null
+  dialog('');launch(plan);return
+ }
+ if(key==='planFlight')return planFlight()
+ if((!w||u.intro<9)&&key==='close')return dialog('')
+ if((!w||u.intro<9)&&key==='back')return back()
+ if(!w&&!/^(lang|graphics|gPreset:|textSize:|full)/.test(key))return
  invalidateBatch()
- let [cmd,value]=key.split(':'),r=w.rovers[0],err=''
- if(!ctx&&audio)try{ctx=new AudioContext()}catch{}
- tone(360,.044)
- if(cmd==='lang'){ja=!ja;write('ja',ja);if(modal)dialog(modal);$('toast').hidden=true;$('graphicsAlert').textContent=graphicsReason()}
+ let [cmd,value]=key.split(':'),r=w?.rovers[0],err=''
+ if(cmd==='skipLesson'){lesson=null;write('lesson',null)}
+ else if(cmd==='tutorial'){dialog('');lesson=newLesson();write('lesson',lesson)}
+ else if(cmd==='helm'){dialog('');mode('drive');if(lesson)lesson.selected=true}
+ else if(cmd==='track01'){u.follow=true;delete u.pan;delete u.inspectFocus;Object.assign(u,{dist:9,alt:.58})}
+ else if(cmd==='teachMenu'||cmd==='pointForm')dialog(cmd)
+ else if(cmd==='teach'){
+  err=command(w,'teach',[value],Number(value.match(/\d+$/)?.[0]||0))
+  dialog('');if(!err)save()
+ }else if(cmd==='point'){
+  if(value==='xy'&&(!$('to-x').reportValidity()||!$('to-y').reportValidity()))return
+  const p=value==='xy'?{x:$('to-x').valueAsNumber,y:$('to-y').valueAsNumber}:({A:startPoint,B:endPoint,H:dock})[value]
+  err=goPoint(0,p);dialog('')
+ }else if(cmd==='tool'||cmd==='collect'){
+  if(!r||u.mode!=='drive'||onSupplyRun(r))return
+  err=command(w,'tool',[0,value||(r.lowered?'up':'down')],0)
+  if(!err){if(value==='dump')sound.set('tip');save()}
+ }else if(cmd==='sieveOn'){
+  err=command(w,'configure',['sieve',rule(w,'sieve').rank,'all'])
+  save()
+ }else if(cmd==='lang'){ja=!ja;write('ja',ja);if(!w){if($('planner'))planLanguage?.();else home();document.documentElement.lang=ja?'ja':'en';dialog('startSettings')}else if(modal)dialog(modal);$('toast').hidden=true;$('graphicsAlert').textContent=graphicsReason()}
  else if(cmd==='clean'){if(modal)dialog('');clean(!u.clean)}
- else if(cmd==='skip'){setFlight(PRELUDE,9);u.snap=true;save()}
- else if(u.intro<9)return
+ else if(cmd==='skip'){sound.set('contact');setFlight(PRELUDE,9);u.snap=true;save()}
+ else if((!w||u.intro<9)&&!['graphics','gPreset','full','textSize'].includes(cmd))return
  else if(cmd==='back')back()
  else if(['offload','mountCard','heatRelay','earthCamera'].includes(cmd)){
   if(cmd==='mountCard'){
@@ -1626,7 +1745,7 @@ function dispatch(key){
   if(value==='iron')draft.shell='iron'
   if(cmd==='rooms')draft.room=id
   if(value==='blueprint')draft.index=+key.split(':')[2]
-  Object.assign(u,{town:draft,az:.2,alt:.77,dist:cmd==='rooms'?14:17,snap:true,inspectFocus:{x:draft.x,y:draft.y,z:1}})
+  u.town=draft
   $('inspect').scrollTop=0
  }else if(cmd==='walk'){
   dialog('');mode('base')
@@ -1644,7 +1763,6 @@ function dispatch(key){
   if(!err){
    if(p.chain){
     advanceDraft(w,p)
-    u.inspectFocus={x:p.x,y:p.y,z:1}
    }
    save()
   }
@@ -1680,8 +1798,8 @@ function dispatch(key){
   dialog(err||w.radio||value==='fire'||value==='repeat'?'':'driver')
  }else if(cmd==='route'){
   dialog('');mode('base')
-  Object.assign(u,{alt:1.14,az:0,dist:32,snap:true,lineDraft:{kind:value,points:[],options:{}}})
- }else if(cmd==='routeCancel')mode('base')
+  u.lineDraft={kind:value,points:[],options:{}}
+ }else if(cmd==='routeCancel'||cmd==='cancelBuild')mode('base')
  else if(cmd==='routePoint'){
   const p=({coords:{x:$('routeX')?.valueAsNumber,y:$('routeY')?.valueAsNumber},dock,ice:ICE_BASIN,
    near:NEAR_ICE,reactor:w.fission,port:w.port})[value]||w.winter.towers.find(t=>t.id===value)||
@@ -1719,7 +1837,7 @@ function dispatch(key){
    obj={kind:'base',id:'base'}
    note(D('Subject no longer present. Showing base.','対象が現存しないため基地を表示します。'))
   }
-  chooseObject(obj,cmd!=='inspect'||!!modal)
+  chooseObject(obj,cmd!=='inspect')
  }
  else if(['production','fleet','earth','guide','goals','keys','notices','stopOptions','search'].includes(cmd))dialog(cmd)
  else if(cmd==='notebook'){
@@ -1834,7 +1952,7 @@ function dispatch(key){
  else if(cmd==='slot'||cmd==='bindSlot')slot(+value,cmd==='bindSlot')
  else if(cmd==='rebind'){capture=key.slice(7);dialog('keys')}
  else if(cmd==='defaults'){bindings={...defaults};capture='';write('bindings',bindings);dialog('keys')}
- else if(cmd==='textSize'){textSize=+value;write('textSize',textSize);applySize();dialog('settings')}
+ else if(cmd==='textSize'){textSize=+value;write('textSize',textSize);applySize();dialog(modal)}
  else if(['pilot','lab','pilotApply','viewMode','overlay','cycleModel','resumePilot','waypoint','brake','pilSpeed','stereo','xr','leavePilot'].includes(cmd))pilotAction(cmd,value)
  else if(cmd==='station'||cmd==='asset'||cmd==='part'||cmd==='page'||cmd==='showCommands'){
   delete station.error
@@ -1867,11 +1985,11 @@ function dispatch(key){
   save();dialog('station')
  }
  else if(cmd==='watchService'){
-  dialog('');mode('base')
+  dialog('');mode('base',true)
   const arm=w.maintenance?.active?.actor.startsWith('builder')
   Object.assign(u,{service:true,snap:true,dist:arm?2.4:4.5,alt:arm?.47:.52,az:arm?-.24:-.45})
  }
- else if(w.tip&&['collect','gather','rock','grade','gradeStart','auto','assemble','order'].includes(cmd)){dialog('');note(txt('down'))}
+ else if(w?.tip&&['collect','gather','rock','grade','gradeStart','auto','assemble','order'].includes(cmd)){dialog('');note(txt('down'))}
  else if(cmd==='sky')dialog('sky')
  else if(cmd==='look')look(value)
  else if(cmd==='lamp'){
@@ -1882,7 +2000,7 @@ function dispatch(key){
  else if(cmd==='optic'){u.optics.photo=value==='photo';write('optics',u.optics);dialog('sky')}
  else if(cmd==='digIce'){
   dialog('')
-  if(r&&!w.aiAuto&&!r.load&&aim(w,0,value==='near'?'nearIce':'ice')){mode('drive');save()}
+  if(r&&!w.aiAuto&&!r.load&&!goPoint(0,value==='near'?NEAR_ICE:ICE_BASIN)){mode('drive');save()}
   else note(D('No free rover or accessible ice patch.','回収車が使用中か、到達できる氷の採掘点がありません。'))
  }
  else if(cmd==='iceInput'){command(w,'ice',[value==='ice']);save();dialog('industry')}
@@ -1898,14 +2016,13 @@ function dispatch(key){
  else if(cmd==='fissionJob')runReactor(w,value,{D,reactor,save,dialog})
  else if(cmd==='landing'){if(chooseLanding(w,value)){dialog('supply');save()}else updateShipping()}
  else if(cmd==='watchLanding')outpost({x:$('land-x').valueAsNumber,y:$('land-y').valueAsNumber},'supply')
- else if(cmd==='watchRack'){dialog('');mode('base');Object.assign(u,{rack:true,az:.15,alt:.1,dist:2.6,snap:true})}
- else if(cmd==='watchPort'){dialog('');mode('base');Object.assign(u,{port:true,az:2.55,alt:.42,dist:10,snap:true})}
+ else if(cmd==='watchRack'){dialog('');mode('base',true);Object.assign(u,{rack:true,az:.15,alt:.1,dist:2.6,snap:true})}
+ else if(cmd==='watchPort'){dialog('');mode('base',true);Object.assign(u,{port:true,az:2.55,alt:.42,dist:10,snap:true})}
  else if(cmd==='service'){
   const issue=command(w,'service',[value,w.landing||null],['lay','freightLay','berm','connect','localLine','steel','reuse','disconnect','recall'].includes(value)?0:null)
   if(issue){dialog('');note(serviceError(issue,D))}
   else if(w.radio){save();dialog('')}
-  else if(['freightPrint','freightLay','berm'].includes(value)){save();outpost(w.aprons[w.port.work.index],'supply')}
-  else{save();dialog('');mode('base');Object.assign(u,{port:true,az:2.55,alt:.42,dist:10,snap:true})}
+  else{save();dialog('')}
  }
  else if(['fission','polar','settings','ops','catalog','reset','power','schedule','supply','contracts','port','ledger','industry'].includes(cmd)){dialog(cmd)}
  else if(cmd==='stage'){
@@ -1924,12 +2041,12 @@ function dispatch(key){
   const h=value==null?w.order?.stage:w.impacts[+value]
   if(h){dialog('');focusImpact(h)}
  }else if(cmd==='digSite'){
-  if(r&&!w.aiAuto&&!r.load&&aim(w,0,'rock',+value)){dialog('');mode('drive');save()}
+  if(r&&!w.aiAuto&&!r.load&&!goPoint(0,w.sites.find(a=>a.id===+value))){dialog('');mode('drive');save()}
   else{dialog('');note(D('No free rover route to this site.','この採掘点へ走行できません。'))}
  }
  else if(cmd==='cargoInfo'||cmd==='tieOrder'&&w.free)dialog('earth')
  else if(cmd==='lander'||cmd==='truck'){
-  dialog('');mode('base')
+  dialog('');mode('base',true)
   if(cmd==='lander'){
    u.supply=+value
    u.dist=11.25*flights[(w.landers[u.supply]||w.order).tier].scale
@@ -1942,9 +2059,8 @@ function dispatch(key){
   document.activeElement?.blur()
   tier='small';items={};impact=regional=false;point={x:16,y:-4};dialog('');paused=false;speed=1;limited=fraction=0;mode('base');Object.assign(u,{sel:0,k:'',shape:'frame',tie:false,metal:'',dir:0,h:1,who:-1,snap:true})
   loaded.unavailable=null
-  write('migrated28',true);write('world',null);planFlight()
+  loaded.world=null;write('migrated29',true);write('world',null);planFlight()
  }else if(cmd==='save'){save();paused=true;dialog('');note(stored?D('Mission saved','保存しました'):D('Storage unavailable','保存先にアクセスできません'))}
- else if(cmd==='audio'){audio=!audio;write('audio',audio);dialog(modal)}
  else if(cmd==='graphics')dialog(cmd)
  else if(cmd==='gPreset'){
   slow=false
@@ -1956,7 +2072,7 @@ function dispatch(key){
   const change=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
   change.catch(()=>{$('gCurrent').textContent=D('Full screen unavailable','全画面表示を利用できません')})
  }
- else if(cmd==='resetCam'){mode(u.mode,false);dialog('')}
+ else if(cmd==='resetCam'){mode('base',true);dialog('')}
  else if(cmd==='pause'){paused=!paused;if(paused)save();else then=performance.now()}
  else if(cmd==='speed'&&SPEEDS.includes(+value)){speed=+value;limited=0;paused=false;then=performance.now()}
  else if(cmd==='stop'&&value){stopOff[value]=!stopOff[value];write('stopOff',stopOff);dialog('stopOptions')}
@@ -1965,19 +2081,11 @@ function dispatch(key){
   dialog('');save()
  }
  else if(cmd==='park'&&r&&!w.aiAuto&&!onSupplyRun(r)&&!r.load){aim(w,0,'point',null,parking);dialog('');mode('base');save()}
- else if(cmd==='m'){dialog('');mode(value);joy=[0,0]}
+ else if(cmd==='m'){dialog('');mode(value,value==='base');if(value==='drive'&&lesson)lesson.selected=true;joy=[0,0]}
  else if(!r&&['collect','gather','rock','stop','grade','gradeStart'].includes(cmd)){note(D('No collector','回収車がありません'))}
  else if(onSupplyRun(r)&&['collect','gather','rock','stop','grade','gradeStart'].includes(cmd)){note(cargoTask(r))}
  else if(r?.unloading&&['collect','gather','rock','dock','stop','grade','gradeStart'].includes(cmd))note(txt('busy'))
- else if(cmd==='dock'&&!onSupplyRun(r)&&!w.aiAuto)aim(w,0,'dock')
- else if(cmd==='collect'||cmd==='gather'||cmd==='rock'){
-  deselect()
-  if(cmd==='gather')mode('base')
-  if(!w.aiAuto){
-   if(r.load){command(w,'return',[],0)}
-   else if(!aim(w,0,'rock',value?+value:null))note(D('No free dig site in range.','空いている採掘点がありません。'))
-  }
- }else if(cmd==='stop'){command(w,'stop',[],0)}
+ else if(cmd==='stop'){err=command(w,'stop',[],0);save()}
  else if(cmd==='grade'){
   if(value==='frame'){
    const {x,y}=u.preview.dest
@@ -1985,7 +2093,7 @@ function dispatch(key){
   }
   dialog('grade')
  }else if(cmd==='gradePick'){
-  dialog('');mode('drive');u.dist=16;u.alt=1.1;u.gradePick=true
+  dialog('');mode('drive');u.gradePick=true
  }else if(cmd==='gradeStart'){
   if(!$('gradeForm').reportValidity())return
   gradePreview()
@@ -2012,8 +2120,7 @@ function dispatch(key){
   if(!w.cells.length){dialog('');note(txt('starter'));return}
   if(u.mode!=='build')mode('build')
   u.k=value;u.metal='';dialog('')
-  if(value==='film'&&!w.cells[0].k&&(!u.sel||cell(w,u.sel)?.k))u.sel=0
-  else if(!u.sel||cell(w,u.sel)?.k){let a=w.cells.slice().reverse().find(c=>c.id&&!c.k&&route(w,c.id));if(a)u.sel=a.id}
+  
  }else if(cmd==='tier'){
   tier=value
   for(const b of $('tiers').children)b.classList.toggle('sel',b.dataset.key===key)
@@ -2026,7 +2133,7 @@ function dispatch(key){
   if(err)return updateShipping(err)
   items={};impact=regional=false;save()
   dialog('')
- }else if(cmd==='auto'){if(w.equipment.rack){command(w,'auto',[!w.aiAuto],0);save()};dialog('')}
+ }
  else if(cmd==='assemble'&&(w.assembly||roverSlots(w)>0)){command(w,'assemble',[!w.assembly]);save();dialog('ops')}
  else if(cmd==='advise'){advise()}
  else if(cmd==='d')u.dir=+value
@@ -2039,7 +2146,12 @@ function dispatch(key){
  else if(cmd==='remove'){err=command(w,'remove',[u.sel]);if(!cell(w,u.sel))u.sel=w.cells.at(-1).id}
  else if(cmd==='place'&&u.mode==='build'){
   if(!u.k&&!$('frameHeight')?.reportValidity())return
-  err=command(w,'request',[u.sel,u.dir,u.h,u.k,u.who,u.shape,u.tie,u.k?'':u.metal])
+  if(!u.preview.err)dialog('assignBuilder')
+  else err=u.preview.err
+ }else if(cmd==='builderStart'&&modal==='assignBuilder'&&u.mode==='build'){
+  dialog('')
+  err=command(w,'request',[u.sel,u.dir,u.h,u.k,+value,u.shape,u.tie,u.k?'':u.metal])
+  if(!err){sound.set('assign');save()}
   if(!err&&!w.radio){
    const p=w.jobs.at(-1),label=p.metal?metalName(p.metal,ja):w.realism.structure&&!p.k?masonry().name(p.shape):name(p.k)
    note((p.who?'B':'A')+'  /  '+label+(p.metal||specs[p.k]?.lunar?'　−1':p.cost?'　−'+rounded(p.cost)+' kg':D(' · roll from hold','　船内から1組'))+
@@ -2047,8 +2159,14 @@ function dispatch(key){
    save()
   }
  }
+ if(lesson&&!err){
+  if(lesson.step===13&&['rotate','d','anchor','advise','prev','next'].includes(cmd))lesson.face=true
+  if(cmd==='builderStart'&&lesson.step===14&&!u.k)lesson.placed=true
+  if(cmd==='power'&&lesson.step===15)lesson.power=true
+  if(cmd==='speed'&&lesson.step===16&&+value>1)lesson.warp=true
+ }
  if(err)note(txt(err))
- if(world?.radio?.queue.length)save()
+ if(world?.radio?.queue.length||world?.uplink?.length)save()
  readout()
 }
 H.addEventListener('pointerdown',e=>{
@@ -2084,7 +2202,6 @@ H.addEventListener('change',e=>{
   const {type,checked,name,value}=e.target
   u.town[name]=type==='checkbox'?checked:['mm','depth','outlet'].includes(name)?Number(value):type==='number'?(name==='sand'?Number(value)/100:Math.round(Number(value))):value
   if(name==='method'&&value==='cut'&&u.town.depth>2)u.town.depth=2
-  if(name==='x'||name==='y')u.inspectFocus={x:u.town.x,y:u.town.y,z:1}
   readout();return
  }
  if(u.lineDraft&&e.target.closest('.routeOpts')&&e.target.name){
@@ -2114,6 +2231,11 @@ H.addEventListener('change',e=>{
  $('modal').querySelector('[data-circuit="'+circuit+'"][data-field="'+field+'"]').focus({preventScroll:true})
 })
 H.addEventListener('input',e=>{
+ if(e.target.dataset.mix){
+  sound.volume(e.target.dataset.mix,+e.target.value/100)
+  e.target.nextElementSibling.textContent=e.target.value+'%'
+  write('mix',sound.levels);return
+ }
  if(e.target.id==='query'){filterSearch();return}
  if(e.target.id==='waitMinutes'){station.minutes=e.target.valueAsNumber;return}
  if(e.target.dataset.graphics){
@@ -2146,7 +2268,7 @@ H.addEventListener('input',e=>{
  else if(e.target.closest('#manifest,#landingFields'))updateShipping()
 })
 window.addEventListener('keydown',e=>{
- if(!w)return
+ if(!w){if(e.key==='Escape')modal?back():home();return}
  if(e.target===$('objective')&&e.code==='Enter'){dispatch('goals');return}
  if(e.ctrlKey||e.metaKey||e.altKey)return
  let k=e.code
@@ -2185,12 +2307,13 @@ window.addEventListener('keydown',e=>{
  if(u.helmet&&k==='KeyR'){dispatch('suit:return');return}
  if((u.walk||u.helmet)&&['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight'].includes(k)){keys[k]=true;return}
  if(u.clean&&k!==bindings.pause&&k!==bindings.sky)return
- if(u.intro<9){dispatch(k===bindings.lang?'lang':'skip');return}
+ if(u.intro<9){if(['Space','Enter','Escape'].includes(k))dispatch('skip');return}
  if(k==='Escape'){
   if(assignment){assignment=false;readout()}
   else if(u.lineDraft||u.town)dispatch('routeCancel')
   else if(u.gradePick)dispatch('grade:resume')
   else if(u.selected)dispatch('deselect')
+  else if(u.mode==='build')dispatch('cancelBuild')
   else if(u.observe||u.mode!=='base'||u.pan||u.outpost||u.truck!=null||u.supply!=null||u.port||u.impact||u.rack||u.service)dispatch('m:base')
   else dispatch('settings')
   return
@@ -2212,7 +2335,7 @@ const touch=new Map(),canvas=$('surface')
 let moved=false
 function zoom(factor){
  if(u.observe)u.fov=clamp(u.fov*factor,8,85)
- else u.dist=clamp(u.dist*factor,3,u.impact||u.outpost?65:u.mode==='base'&&!u.observe?1100:34)
+ else u.dist=clamp(u.dist*factor,3,u.impact||u.outpost?65:!u.observe?1100:34)
 }
 function pinch(){let [a,b]=touch.values();return Math.hypot(a.x-b.x,a.y-b.y)}
 canvas.oncontextmenu=e=>e.preventDefault()
@@ -2235,6 +2358,7 @@ canvas.onpointercancel=e=>touch.delete(e.pointerId)
 canvas.onpointerup=e=>{
  touch.delete(e.pointerId)
  if(u.remote&&!u.remote.external)return
+ if(moved&&lesson&&u.intro>=9&&!modal){lesson.orbit=true;readout()}
  if(moved||touch.size||modal)return
  if(u.clean){clean(false);return}
  if(u.intro<9||u.observe||u.alt<0)return
@@ -2253,17 +2377,18 @@ canvas.onpointerup=e=>{
   area={...area,x:rounded(p.x),y:rounded(p.y)}
   dialog('grade')
  }
- else if(build&&p.place)dispatch('place')
- else if(build&&p.id!=null){u.sel=p.id;readout()}
+ else if(build&&p.place){if(lesson)lesson.face=true;readout()}
+ else if(build&&p.id!=null){u.sel=p.id;if(lesson)lesson.face=true;readout()}
  else if(!build&&p.kind){chooseObject(p);readout()}
  else if(!build&&p.y< -1.5&&w.rovers.length&&!w.aiAuto&&!w.tip&&!onSupplyRun(w.rovers[0])){
   if(u.mode==='drive'&&e.button!==2){
-   if(w.rovers[0].load&&Math.hypot(p.x-dock.x,p.y-dock.y)<1.8)dispatch('collect')
-   else{invalidateBatch();aim(w,0,'point',null,{x:clamp(p.x,-620,620),y:clamp(p.y,-620,-2.04)});save()}
+   invalidateBatch()
+   const err=goPoint(0,p)
+   if(err)note(txt(err))
   }else{chooseObject({kind:'ground',x:p.x,y:p.y});readout()}
  }else if(!build)dispatch('deselect')
 }
-canvas.onwheel=e=>{e.preventDefault();zoom(Math.exp(e.deltaY*.001))}
+canvas.onwheel=e=>{e.preventDefault();if(lesson&&u.intro>=9)lesson.orbit=true;zoom(Math.exp(e.deltaY*.001))}
 const stick=$('joy')
 stick.onpointerdown=e=>{stick.setPointerCapture(e.pointerId);moveStick(e)}
 function moveStick(e){
@@ -2274,7 +2399,7 @@ stick.onpointermove=e=>{if(stick.hasPointerCapture(e.pointerId))moveStick(e)}
 stick.onpointerup=stick.onpointercancel=()=>{joy=[0,0];stick.firstChild.style.transform=''}
 let limited=0,then=performance.now(),fraction=0,uiTime=-1
 const simulation=startSimulation(workerSource)
-let previous,committedAt,waiting=0,physicsMs=0,pendingRealTime
+let previous,committedAt,lastProgress,waiting=0,physicsMs=0,pendingRealTime
 function invalidateBatch(){
  simulation.invalidate()
  previous=null
@@ -2312,13 +2437,12 @@ function report({used,free,paid,reason,last,focus,suggest,select,notifications=[
  logs.push(...notifications)
  if(logs.length>240)logs.splice(0,logs.length-240)
  if(last||paid!==w.accounts.latest)unread++
- if(focus!=null)focusImpact(w.impacts[focus])
+ // An impact is reported in Notices. Only an explicit visit moves the view.
  if(u.mode==='build'){
   if(u.chain){
    const joined=notifications.filter(e=>e.type==='joined').at(-1)
    if(joined||select!=null)u.sel=select??+joined.where.split(':')[1]
-  }else if(suggest)advise()
-  else if(select!=null)u.sel=select
+  }
  }
  if(reason){
   speed=1;limited=0;fraction=0
@@ -2336,12 +2460,12 @@ function report({used,free,paid,reason,last,focus,suggest,select,notifications=[
   const label=last==='crewWarning'&&w.crew?.warnings.length?hazardText(w.crew.warnings[0].key,ja).name:last==='commandFailed'?D('Rejected · see event log','指示を実行できません。記録を確認'):last==='blocked'?D('No rover route to this site.','整地場所への走行経路がありません。'):txt(last)
   const receipt=paid!==w.accounts.latest&&w.accounts.paid[w.accounts.latest]
   note((receipt?D('Contract paid ','契約達成・入金 ')+'+'+credits(receipt.cr)+'　':'')+(label||'')+(reason?D('  ·  Back to 1×','  ·  1× に戻しました'):''))
-  if(last==='crewReport'||last==='crewWithdraw'){
-   if(u.helmet)mode('base')
-   if(!stopOff.safety)dialog('inquiry')
-  }else tone(last==='dusk'?78:last==='pickup'?680:537,.19)
+  sound.set(reportCue(reason,last))
  }
- if(reason||last||paid!==w.accounts.latest||modal||performance.now()-saveTime>3000)save()
+ const v=w.rovers[0]
+ const progress=v&&[!!v.goal,v.lift===1,v.lift===0,!!v.aligning,!!v.tipping,v.stalled?.id,w.jobs.length].join('/')
+ if(reason||last||paid!==w.accounts.latest||modal||progress!==lastProgress||performance.now()-saveTime>3000)save()
+ lastProgress=progress
  return used
 }
 // Preserve synchronous manual QA stepping for existing scripts.
@@ -2394,13 +2518,14 @@ function play(dt,sync=false){
 }
 function loop(now){
  const dt=Math.max(0,(now-then)/1000);then=now
- if(!w){if(!stage.setAnimationLoop)requestAnimationFrame(loop);return}
+ if(!w){sound.update('title',null,false,document.hidden);if(!stage.setAnimationLoop)requestAnimationFrame(loop);return}
  if(u.intro<9&&!document.hidden){
   const step=Math.min(dt,.22),beforeLanding=Math.min(step,PRELUDE-u.launch)
   setFlight(u.launch+beforeLanding,u.intro+(step-beforeLanding))
-  if(u.intro===9)save()
+  if(u.intro===9){sound.set('contact');save()}
  }
  else play(dt)
+ if(now-uiTime>90)sound.update(u.intro<9?'flight':'surface',w,u.mode==='drive'||u.mode==='build',document.hidden||paused)
  if(now-uiTime>90||$('game').hidden&&!world.teleop.active&&u.intro>=9){readout();uiTime=now}
  if(message<now)$('toast').hidden=true
  if(stage.xr||!document.hidden&&pacer.tick(now,u.graphics,display)){
@@ -2411,7 +2536,7 @@ function loop(now){
 }
 if(__QA__){
  const render=(dt=.2)=>{invalidateBatch();u.snap=true;readout();drawFrame(dt)}
- window.lab={get w(){return world},u,adapt:render,plan:planFlight,launch(s){setFlight(s);render()},render(t){if(t!=null)setFlight(PRELUDE,t);render()},
+ window.lab={home,get lesson(){return lesson},get w(){return world},u,adapt:render,plan:planFlight,launch(s){setFlight(s);render()},render(t){if(t!=null)setFlight(PRELUDE,t);render()},
   run(s){if(!modal&&!paused)advance(Math.round(30*s));readout()},
   benchmark(dt,now=performance.now()){
    play(dt)
@@ -2427,5 +2552,5 @@ if(__QA__){
   get worker(){return simulation.active},get busy(){return simulation.busy},
   frame(s){play(s,true);readout()},cmd:dispatch,advance,get modal(){return modal},get speed(){return speed}}
 }
-readout();if(!w)planFlight()
+readout();if(!w){home();photosReady.then(drawHome)}
 if(!manual)photosReady.then(()=>{then=performance.now();if(stage.setAnimationLoop)stage.setAnimationLoop(loop);else requestAnimationFrame(loop)})

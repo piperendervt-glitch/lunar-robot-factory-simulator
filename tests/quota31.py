@@ -14,7 +14,7 @@ SAVES = ('all/realistic/division', 'near/realistic/unloaded700')
 def check(browser, name):
     source = (ROOT / 'logs/pass31' / (name + '.json')).read_text(encoding='utf-8')
     w = json.loads(source)
-    assert w['v'] == 29 and w['realism']['preset'] == 'realistic'
+    assert w['v'] in (29,30) and w['realism']['preset'] == 'realistic'
     context = browser.new_context(viewport={'width': 1280, 'height': 720})
     try:
         page = context.new_page()
@@ -23,12 +23,12 @@ def check(browser, name):
         # Inject one load only. The browser enforces its real quota on every
         # write, and a reload reads solely from the normal storage slot.
         page.add_init_script("""(() => {
-            const key = 'lrfs29.world'
+            const key = 'lrfs30.world'
             const {getItem, setItem} = Storage.prototype
             const probe = window.storageProbe = {injected:0, quota:0, writes:0}
             if (performance.getEntriesByType('navigation')[0]?.type !== 'reload') {
                 Storage.prototype.getItem = function(k) {
-                    if (this === localStorage && k === key) {
+                    if (this === localStorage && k === 'lrfs'+""" + str(w['v']) + """+'.world') {
                         Storage.prototype.getItem = getItem
                         probe.injected++
                         return """ + json.dumps(source, ensure_ascii=False) + """
@@ -50,18 +50,19 @@ def check(browser, name):
         for attempt in range(2):
             if attempt:
                 page.reload()
+            page.locator('[data-key="resume"]').click()
             page.locator('#elapsed b').wait_for()
             elapsed = page.locator('#elapsed b').inner_text()
             assert elapsed.startswith(f"{int(w['t'] // 86400):,}d "), elapsed
             stats = page.locator('#stats').text_content()
             # During a radio outage the Earth HUD still shows the last report.
             balances = (w['credits'], w['downlink']['report']['credits'])
-            assert any(f"CREDITS{int(c):,}" in stats for c in balances), (balances, stats)
+            assert any(f"Funds{int(c):,}" in stats for c in balances), (balances, stats)
             page.locator('#hud [data-key="settings"]:visible').first.click()
             page.locator('#modal [data-key="save"]').click()
             notice = page.locator('#toast').text_content()
             probe = page.evaluate("""() => {
-                const data = localStorage.getItem('lrfs29.world')
+                const data = localStorage.getItem('lrfs30.world')
                 return {...storageProbe, size:data?.length || 0, packed:data?.startsWith('~')}
             }""")
             print(name, 'reload' if attempt else 'initial', elapsed, len(source), probe,
@@ -76,7 +77,7 @@ def check(browser, name):
 
 if __name__ == '__main__':
     with sync_playwright() as sw:
-        browser = sw.chromium.launch(channel='msedge', args=['--enable-webgl', '--ignore-gpu-blocklist'])
+        browser = sw.chromium.launch(channel='chrome', args=['--enable-webgl', '--ignore-gpu-blocklist'])
         failed = []
         for name in sys.argv[1:] or SAVES:
             try:

@@ -11,7 +11,7 @@ for(const path of paths){
  const raw=readFileSync('logs/pass31/'+path+'.json','utf8')
  const w=JSON.parse(raw)
  assert.equal(w.realism.preset,'realistic')
- const load=s=>loadMission(k=>k==='lrfs29.world'?s:null).world
+ const load=s=>loadMission(k=>k==='lrfs'+w.v+'.world'?s:null).world
  const expect=JSON.stringify(load(raw))
  let data
  const put=s=>{

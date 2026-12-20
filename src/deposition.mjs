@@ -270,13 +270,16 @@ export function bladeDust(w,r,body,kg,x,y){
  spray(w,body,x,y,ground(x,y,w)+.05,perKg*kg,1.5)
 }
 export function intakeDust(w,body,r){
- // The powered roller throws the stream to the grate. Split the exposure
- // equally between launch and impact using the film's mean flight time.
+ // Legacy benchmark trajectories use the pre-v30 exposure convention.
+ // The moving tray uses parcelDust below at actual impact.
  const p=body.point(-2.7,-1.54,1.245),flight=1.88,hx=Math.cos(r.a),hy=Math.sin(r.a)
  const x=r.x+.023*hx+.19*hy,y=r.y+.023*hy-.19*hx,z=ground(r.x,r.y,w)+.74-r.sink
  const speed=Math.hypot(x-p.x,y-p.y)/flight,vz=(p.z-z)/flight+g*flight/2
  spray(w,body,x,y,z,perKg*r.load/2,Math.hypot(speed,vz))
  spray(w,body,p.x,p.y,p.z,perKg*r.load/2,Math.hypot(speed,vz-g*flight))
+}
+export function parcelDust(w,body,at,kg,speed){
+ if(speed>0)spray(w,body,at.x,at.y,at.z,perKg*kg,speed)
 }
 export function supplyDust(w,body,left,dt){
  const {x,y,tier}=w.order,height=supplyHeight(left)

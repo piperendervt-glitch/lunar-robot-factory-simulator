@@ -110,7 +110,8 @@ export function underground(w,{issue,wait,save,town,seal,order,make,form,mine,vi
   issue('dispatchLine',rope(x).id,'mode','timed')
   save('muck'+Math.abs(x))
  }
- const platePlan={kind:'pod',shell:'iron',mode:'oxygen',mm:w.realism.scatter?1.5:1,x:-1,y:-9,patch:true}
+ // The old approach at (-1, -7) is now a repeatedly cut training lane.
+ const platePlan={kind:'pod',shell:'iron',mode:'oxygen',mm:w.realism.scatter?1.5:1,x:-5,y:-11,patch:true}
  const vault={kind:'pod',shell:'glass',mode:'oxygen',method:'cut',use:'store',x:-3,y:-7,patch:true,depth:2}
  if(!paid.proof){
   for(const h of w.habitats)if(h.on)isolate(h)

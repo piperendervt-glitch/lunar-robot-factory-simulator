@@ -119,7 +119,7 @@ report=f"""# 依頼17　月面ロボット工場の描画と早送り
 npm.cmd test
 node build.mjs
 node build.mjs --qa
-$env:PW_CHANNEL='msedge'
+$env:PW_CHANNEL='chrome'
 $env:PYTHONIOENCODING='utf-8'
 python tests/browser.py
 python tests/graphics.py

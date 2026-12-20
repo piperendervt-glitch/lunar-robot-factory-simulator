@@ -10,7 +10,7 @@ const load=(v,data)=>loadMission(key=>key===slot(v)?data:null)
 const bytes=w=>JSON.stringify(w)
 const current=init()
 assert.equal(MIN_SAVE,22)
-assert.equal(SAVE_VERSION,29)
+assert.equal(SAVE_VERSION,30)
 function check(v,data){
  const saved=JSON.parse(data)
  assert.equal(saved.v,v)
@@ -99,9 +99,9 @@ capacity--
 writeMission(put,large)
 assert.ok(stored[0]==='~'&&stored.length<capacity)
 const packed=stored
-assert.equal(bytes(load(29,packed).world),bytes(load(29,raw).world))
-assert.deepEqual(load(29,packed.slice(0,-1)),{unavailable:29})
-assert.deepEqual(load(29,'~\u0080'),{unavailable:29})
+assert.equal(bytes(load(SAVE_VERSION,packed).world),bytes(load(SAVE_VERSION,raw).world))
+assert.deepEqual(load(SAVE_VERSION,packed.slice(0,-1)),{unavailable:SAVE_VERSION})
+assert.deepEqual(load(SAVE_VERSION,'~\u0080'),{unavailable:SAVE_VERSION})
 capacity=4
 assert.throws(()=>writeMission(put,current),{name:'QuotaExceededError'})
 assert.equal(stored,packed)
@@ -124,4 +124,4 @@ for(const [index,path] of paths.entries()){
  check(v,data)
  checked.push(v)
 }
-console.log('PASS save migration v19–29, reset, invalid slot, costs, stock, clock and replay. Historical files:',checked.join(', ')||'none')
+console.log('PASS save migration v19–30, reset, invalid slot, costs, stock, clock and replay. Historical files:',checked.join(', ')||'none')

@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import {mkdirSync,writeFileSync,readFileSync} from 'node:fs'
 import {workflow} from './workflow.mjs'
+import {teachTrip} from './teach-trip.mjs'
 import {metals} from './metal-campaign.mjs'
 import {opticalFactory} from './glass-campaign.mjs'
 import {advanceTicks,executeCommand,restorePower,quote,shippingQuote,dock} from '../src/sim.mjs'
@@ -42,11 +43,14 @@ function stage(w,name){
  if(process.env.PASS31_STOP===name)process.exit(0)
 }
 const w=resume?restorePower(read(resume)):workflow(level,false,(world,until,h)=>{
+ assert.equal(world.teaching.laps,world.realism.excavate?1:2)
+ assert.equal(executeCommand(world,{cmd:'standby',args:[1,false]}),'')
+ assert.equal(executeCommand(world,{cmd:'haul',args:['repeat']}),'')
  stage(world,'factory')
  metals(world,until,h)
  stage(world,'tie')
  return world
-},null,observe)
+},null,observe,teachTrip)
 assert.equal(w.plan.landed,4191)
 assert.equal(w.realism.preset,level)
 assert.ok(!w.accounts.adjusted)
@@ -164,12 +168,12 @@ if(!paid.localRover){
  issue('target',0,'point',null,{x:-7,y:-2.5})
  wait(clear)
  make('lRover')
+ wait(()=>w.rovers[2]&&!w.rovers[2].hold)
+ issue('target',2,'point',null,{x:-5,y:-3.4})
  wait(()=>paid.localRover)
- issue('standby',2,true)
  const b=w.rovers[2]
  wait(()=>!b.load&&!b.goal&&!b.dig&&!b.unloading)
- issue('target',2,'point',null,{x:-5,y:-3.4})
- wait(()=>!b.goal)
+ assert.ok(!b.stalled&&b.standby)
  save('collector')
 }
 if(!paid.secondMre){

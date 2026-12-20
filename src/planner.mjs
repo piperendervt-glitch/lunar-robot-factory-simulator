@@ -135,7 +135,7 @@ export function planner(element,ja,handlers){
    ${handlers.unavailable?'<p class="caution" role="alert">'+D('Cannot resume save v'+handlers.unavailable+'. Open it in its original version.','保存版 '+handlers.unavailable+' は移行できません。保存した版で開いてください。')+(handlers.unavailable<22?D(' Terrain predates the polar survey.',' 地形が南極の測量データへの切り替え前です。'):'')+'</p>':''}
    <div class="planHead">
     <div>
-     <div class="cap">LR–01 &nbsp; / &nbsp; ${D('SOUTH POLE','月の南極')} · ${siteLabel()}</div>
+     <div class="cap">${D('SOUTH POLE','月の南極')} · ${siteLabel()}</div>
      <h1>${D('Plan your first flight','最初の便の計画')}</h1>
     </div>
     <div id="presets" class="buttons">
@@ -144,7 +144,7 @@ export function planner(element,ja,handlers){
      ${button('preset:minimum',D('Minimum','最小'))}
      ${button('preset:power',D('Solar','太陽光重視'))}
     </div>
-    ${button('lang',D('日本語','English'))}
+    <div class="planControls">${button('home',D('Back','戻る'))}${button('settings','⚙','aria-label="'+D('Settings','設定')+'"')}</div>
    </div>
    <div id="levels"></div><div id="features" hidden></div>
    <div id="planGrid">
@@ -274,7 +274,9 @@ export function planner(element,ja,handlers){
   else if(cmd==='launch'){
    const plan={tier,items:values(),realism:settings,seed}
    if(!firstQuote(tier,plan.items,settings).errors.length)handlers.launch(plan)
-  }else if(cmd==='lang'){
+  }else if(cmd==='home')handlers.home()
+  else if(cmd==='settings')handlers.settings(()=>{ja=!ja;render(values())})
+  else if(cmd==='lang'){
    ja=!ja;handlers.language(ja)
    render(values())
   }else if(cmd==='preset'){

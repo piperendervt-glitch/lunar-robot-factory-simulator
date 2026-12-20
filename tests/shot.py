@@ -3,7 +3,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 out=Path(sys.argv[1]);script=sys.argv[2] if len(sys.argv)>2 else ''
 with sync_playwright() as sw:
-    b=sw.chromium.launch(channel='msedge',args=['--enable-webgl','--ignore-gpu-blocklist','--enable-gpu'])
+    b=sw.chromium.launch(channel=os.getenv('PW_CHANNEL','chrome'),args=['--enable-webgl','--ignore-gpu-blocklist','--enable-gpu'])
     page=b.new_page(viewport={'width':1280,'height':720})
     errs=[]
     page.on('pageerror',lambda e:errs.append('PAGEERROR '+str(e)[:600]))
@@ -21,10 +21,20 @@ with sync_playwright() as sw:
             page.evaluate("""w=>{lab.cmd('close'); const current=lab.w
                 for(const k of Object.keys(current))delete current[k]
                 Object.assign(current,w); lab.cmd('m:base'); lab.render(9)}""",state)
+        if step.get('click'):
+            page.locator(step['click']).first.click(timeout=7500)
+        if step.get('drag'):
+            x,y,u,v=step['drag']
+            page.mouse.move(x,y)
+            page.mouse.down()
+            page.mouse.move(u,v,steps=6)
+            page.mouse.up()
         if step.get('js'):
             r=page.evaluate(step['js'])
-            if r is not None:print('js',i,json.dumps(r)[:1500])
+            if r is not None:print('js',i,json.dumps(r,ensure_ascii=False)[:1500],flush=True)
         if step.get('wait'):page.wait_for_timeout(step['wait'])
         if step.get('shot'):page.screenshot(path=str(out/(step['shot']+'.png')))
     print('\n'.join(errs[:12]) or 'no console errors')
     b.close()
+    if any(e.startswith('PAGEERROR') for e in errs):raise AssertionError(errs)
+

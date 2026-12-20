@@ -1425,3 +1425,68 @@ await import('./plant24-physics.mjs')
 await import('./terrain24-physics.mjs')
 await import('./view24-physics.mjs')
 await import('./winter24-physics.mjs')
+{
+ const {parcelAt,throat,fallTime,trayPose,cutMass,bite}=await import('../src/collector.mjs')
+ const {pose}=await import('../src/sim.mjs')
+ const eq=(x,y)=>assert.ok(Math.abs(x-y)<1e-10,x+' != '+y)
+ // Lunar drop = 1.624 t²/2 m. At 0.25, 0.50, 1.00 s the drop
+ // is 0.05075, 0.203, 0.812 m and a 4 cm/s cross speed moves
+ // the parcel 1, 2, 4 cm east. The intake grate is 1.245 m up.
+ for(const [s,h,dx] of [[.25,.05075,.01],[.5,.203,.02],[1,.812,.04]]){
+  const p={x:-2.7,y:-1.54,z:1.245+h,vx:.04,vy:-.02}
+  eq(fallTime(h),s)
+  eq(throat(pose({}),p),s)
+  const q=parcelAt(p,s)
+  eq(q.z,1.245);eq(q.x,-2.7+dx);eq(q.y,-1.54-dx/2)
+  // 44.05 and 25.45 cm half-aperture. Beyond the rim is a miss.
+  assert.equal(throat(pose({}),{...p,x:-2.25}),null)
+  assert.equal(throat(pose({}),{...p,y:-1.8}),null)
+ }
+ // Jack lift through the first 32% of a cycle. Zero, half and
+ // full stroke add 0, 0.515 and 1.03 m. Extension is the last 20%.
+ for(const [u,x,z,a] of [[0,-.53,.6,0],[.16,-.53,1.115,0],[.288,-.685,1.527,-.462],[.5,-.84,1.63,-.77]]){
+  for(const t of [u,1-u]){
+   const p=trayPose(t)
+   eq(p.x,x);eq(p.z,z);eq(p.angle,a)
+  }
+ }
+ // Swept volume × 1500 kg/m³. A 60 cm wide bite, 10 cm deep
+ // yields 90 kg per metre, capped at 20.25 kg in one intro second
+ // or 0.1 kg in two seconds of rated slow work. No reverse pickup.
+ for(const [d,kgps,s,kg] of [[.1,20.25,1,9],[1,20.25,1,20.25],[1,.05,2,.1],[-1,20.25,1,0]])
+  eq(cutMass(d,.1,kgps,s),kg)
+ // With zero slip there is no thrust. Grade assistance above the
+ // rolling force by 0, blade(5 cm), blade(15 cm)+1 N gives depths
+ // 0, 5 and 15 cm (geometric stop), including worn bearings.
+ const rolling=6*P.wheel(50,0,.32,.144).Rc
+ for(const [d,drag,extra] of [[0,1,0],[.05,1.1,0],[.15,1.2,1]])
+  eq(bite(50,-rolling*drag-P.blade(d,.6)-extra,P.SOIL,.1,.1,drag),d)
+ console.log('PASS 33 · lunar drops, aperture, tray motion, feed limit and thrust-limited bite')
+}
+{
+ const {rubbleBands,rockRadius}=await import('../src/gravel.mjs')
+ // The optical rock radius spans 11, 16.5 and 33 percent of the
+ // lattice at hash 0, 1/2 and 1. For a 0.6 m lattice this gives
+ // 0.066, 0.099 and 0.198 m. Other lattices scale by 3 and 8.
+ for(const [h,expected] of [[0,[.066,.198,.528]],[.5,[.099,.297,.792]],[1,[.198,.594,1.584]]]){
+  for(const [i,{pitch}] of rubbleBands.entries())assert.ok(Math.abs(rockRadius(pitch,h)-expected[i])<1e-12)
+ }
+}
+{
+ const {batteryClock,balanceKW}=await import('../src/energy.mjs')
+ // 6 kWh left to store. 5 − 4.25 = 0.75 kW spare means 6 / 0.75 = 8 h.
+ assert.deepEqual(batteryClock(14,20,balanceKW({gen:5,draw:4.25})),{state:'charge',hours:8})
+ // At 4 kW demand and 2 kW generation a 4 kWh reserve lasts 4 / 2 = 2 h.
+ assert.deepEqual(batteryClock(4,20,balanceKW({gen:2,draw:4})),{state:'discharge',hours:2})
+ // 1.2 − 0.3 = 0.9 kWh to fill at 0.5 × 0.90 = 0.45 kW after charger heat, 2 h.
+ assert.ok(Math.abs(batteryClock(.3,1.2,.45).hours-2)<1e-12)
+ // 10 − (8 + 1.5 + 1 + 0.06) = −0.56 kW. 2.8 / 0.56 = 5 h.
+ assert.ok(Math.abs(batteryClock(2.8,20,balanceKW({gen:10,draw:10.56})).hours-5)<1e-12)
+}
+{
+ const {frameMass}=await import('../src/power.mjs')
+ // Gross dry soil to supply a frame. Frame mass = 14 + 16h kg.
+ // h = .5 → (14+8)/.5 = 44 kg. h = 1 → 30/.5 = 60 kg (first contract).
+ // h = 1.5 → (14+24)/.5 = 76 kg.
+ for(const [h,kg] of [[.5,44],[1,60],[1.5,76]])assert.equal(frameMass(h)/PLANT.yield,kg)
+}

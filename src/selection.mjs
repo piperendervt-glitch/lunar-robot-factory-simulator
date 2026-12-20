@@ -52,7 +52,6 @@ export function builderPoint(w,i){
 
 // View shortcuts on the telemetry chart use the received positions only.
 export function chartFocus(w,u){
- if(u.grade)return u.grade
  if(u.inspectFocus)return u.inspectFocus
  if(u.outpost||u.impact)return u.outpost||u.impact
  if(u.rack)return {x:sockets.rack,y:-1.43,z:1.295}

@@ -6,12 +6,13 @@ import {helmetView} from './helmet.mjs'
 import {remoteView} from './remote-view.mjs'
 import {tag,tagBase,inspect,envelope,sockets,chartFocus} from './selection.mjs'
 import {roverWrist} from './actuation.mjs'
+import {parcelAt,trayPose} from './collector.mjs'
 import {SENSOR} from './exposure.mjs'
 import {sensor} from './sensor.mjs'
 import {starField,flightMatrix,skyIrradiance,hemisphereGain} from './star-view.mjs'
 import {skyMatrix} from './stars.mjs'
 import {ICE_BASIN} from './terrain.mjs'
-import {geometry,withDetail,box as B,cyl as C,mix} from './mesh.mjs'
+import {geometry,withDetail,box as B,cyl as C,rod as R,mix} from './mesh.mjs'
 import * as H from './hardware.mjs'
 import {ground,terrainDelta,terrainNodes,clamp,cell,G,track,HOME,BAY,ROVER,PLANT,freightBatch,dirs} from './sim.mjs'
 import {lampIntensity} from './lighting.mjs'
@@ -184,7 +185,7 @@ import {openTrench} from './underground-view.mjs'
 import {deckGround} from './building-space.mjs'
 import {townTour} from './town-walk.mjs'
 import {printing,trackShader} from './track-surface.mjs'
-function landscape(s,rnd){
+function landscape(s){
  const put=(o,x,y,z)=>{s.add(o);return loc(o,x,y,z)}
  const load=(name,srgb)=>{const t=new T.TextureLoader().load(name);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(5.5,5.5);t.anisotropy=8;if(srgb)t.colorSpace=T.SRGBColorSpace;return t}
  const mid=(N-1)/2,{mesh:g,xy}=terrainMesh()
@@ -193,10 +194,10 @@ function landscape(s,rnd){
  g.setAttribute('disturbed',disturbed)
  // Keep the 10 cm mesh under the subject even on a remote haul.
  const origin={value:new T.Vector2()}
- let ox=0,oy=0,survey=false
+ let ox=0,oy=0
  function normals(){
   g.computeVertexNormals()
-  if(survey)surveyNormals(g)
+  surveyNormals(g)
  }
  function centre(x0,y0){
   ox=x0;oy=y0;origin.value.set(ox,oy)
@@ -228,10 +229,8 @@ function landscape(s,rnd){
  const nearDetail={value:new T.Vector3()}
  const groundMat=new T.MeshStandardMaterial({map:load('regolith.jpg',true),normalMap:load('relief.jpg'),roughness:1,metalness:0})
  groundMat.color.setRGB(.238,.228,.214) // times the 0.58 mean of the map: normal albedo 0.13
- // Keep the extra terrain survey samples out of the close-up program.
- const surveyMat=groundMat.clone()
- surveyMat.customProgramCacheKey=()=> 'terrain-survey'
- for(const mat of [groundMat,surveyMat])mat.onBeforeCompile=sh=>{
+ // One program and a single world-space field through the outer rings.
+ groundMat.onBeforeCompile=sh=>{
   sh.uniforms.uOrigin=origin;sh.uniforms.uTrack={value:marks}
   prints.bind(sh)
   sh.vertexShader='attribute float disturbed;varying float moved;varying vec3 vWorld;\n'+sh.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nmoved=disturbed;vWorld=(modelMatrix*vec4(transformed,1.)).xyz;')
@@ -265,9 +264,9 @@ function landscape(s,rnd){
     vec3 mapD=readGround(normalMap,vNormalMapUv*9.7+.37).xyz*2.-1.;
     vec2 tg=paved?vec2(0.):trail.yz;
     // At 10 kPa peak pressure, use 18 mm nominal loaded sinkage for relief.
-    float reliefFade=1.-.94*smoothstep(9.,64.,length(vViewPosition));
+    float reliefFade=1.-.62*smoothstep(.03,.5,length(fwidth(vWorld.xy)));
     ${surfaceDetail}
-    ${mat===surveyMat?surveyDetail:''}
+    ${surveyDetail}
     mapN=normalize(vec3(reliefFade*(.42*mapN.xy+mapD.xy*.24)+.34*grit.xy+tg*.018,mapN.z));`))
    .replace('float disk=','float disk=smoothstep(0.,.018,dot(normalize(vNormal),directLight.direction))*')
   sh.fragmentShader=gravelShader+sh.fragmentShader
@@ -277,14 +276,11 @@ function landscape(s,rnd){
  terrain.customDepthMaterial=slot.depth
  const distant=distantRelief(terrain)
  let field=null,version,trackVersion,trackSource,edited=new Set(),craters=0
- function reshape(w,goal,density,wide,broad){
-  const change=broad!==survey
-  survey=broad
-  terrain.material=wide?surveyMat:groundMat
+ function reshape(w,goal,density,wide){
   if(Math.abs(goal.x-ox)>11||Math.abs(goal.y-oy)>11){
    centre(Math.round(goal.x/10)*10,Math.round(goal.y/10)*10)
    field=null;edited.clear()
-  }else if(change)normals()
+  }
   distant(wide,ox,oy)
   slot.update(w.driver)
   const trench=openTrench(w.lineWork)
@@ -343,37 +339,11 @@ function landscape(s,rnd){
    n.setXYZ(i,nx/len,ny/len,1/len)
   }
   p.needsUpdate=n.needsUpdate=disturbed.needsUpdate=true
-  const m=rocks.instanceMatrix.array
-  for(let j=0;j<rocks.count;j++){
-   const k=j*16+12
-   m[k+2]=rockZ[j]+terrainDelta(m[k],m[k+1],w)
-  }
-  rocks.instanceMatrix.needsUpdate=true
- }
- const noise=()=>rnd()*2-1
- const rockMat=new T.MeshStandardMaterial({roughness:.95,flatShading:true});rockMat.onBeforeCompile=sh=>{sh.fragmentShader=lunar(sh.fragmentShader);solarShader(sh)}
- const rg=new T.DodecahedronGeometry(1,0),rocks=put(new T.InstancedMesh(rg,rockMat,1900))
- const rockZ=new Float32Array(rocks.count)
- rocks.castShadow=rocks.receiveShadow=true
- for(let j=0;j<rocks.count;j++){
-  let x=noise()*21-1,y=noise()*19,d=Math.hypot(x,y),r=.011+Math.pow(rnd(),5)*(.046+clamp((d-5)/10)*.51)
-  // The decorative ejecta field thins out gradually. A hard rectangular
-  // cut-off in boulder size also draws a sharp edge in grazing sunlight.
-  r*=1-.96*smooth((d-11)/8)
-  if(y>-3&&y<2&&x<2&&x>-9)r*=.23
-  // The surveyed apron is free of decorative boulders before the first
-  // tile is laid. Keep the whole cargo ramp corridor to small gravel.
-  if(y< -9&&x>=-13&&x<=14)r=Math.min(r,.036)
-  if(Math.abs(x-SERVICE.x)<1.9&&Math.abs(y-SERVICE.y)<1.9)y-=4
-  let a=loc(new T.Object3D(),x,y,ground(x,y)-r*.195)
-  rockZ[j]=a.position.z
-  a.rotation.set(noise()*.45,noise()*.3,j*1.63);a.scale.set(r*(.7+rnd()),r,r*(.45+rnd()*.7));a.updateMatrix()
-  rocks.setMatrixAt(j,a.matrix);let c=.1+rnd()*.12;rocks.setColorAt(j,new T.Color(c*1.02,c,c*.95))
  }
  // Behind the terrain. Its centre follows the camera without parallax.
  const earth=distantEarth(1000*Math.tan(.95*pi/180))
  put(earth)
- return {terrain,earth,rocks,reshape,contact,nearDetail,basin}
+ return {terrain,earth,reshape,contact,nearDetail,basin}
 }
 export function view(canvas){
  let seed=554;const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
@@ -385,7 +355,7 @@ export function view(canvas){
  const scene=new T.Scene(),cam=new T.PerspectiveCamera(37,1,.047,1400)
  cam.up.set(0,0,1);scene.background=new T.Color(0)
  const suitView=helmetView(scene,renderer)
- const {terrain,earth,rocks,reshape,contact,nearDetail,basin}=landscape(scene,rnd)
+ const {terrain,earth,reshape,contact,nearDetail,basin}=landscape(scene)
  const stars=starField(),sky=surfaceSky(stars.sky),detector=sensor(renderer)
  scene.add(sky.mesh)
  // What polished metal sees: bright ground below, nothing above.
@@ -417,7 +387,7 @@ export function view(canvas){
  const make=(p,fn,...v)=>mesh(p,pack(fn),...v)
  const base=tagBase(add(scene,assembly('lander-open')))
  const {hull,legs,garage,shutter,noseDeck,hopper,bed}=base.parts
- let decal=add(base,label('L U N A R     /     0 1',103),-4.83,-1.492,1.642)
+ let decal=add(base,label('01',103),-4.83,-1.492,1.642)
  decal.rotation.x=pi/2;decal.scale.set(.57,.86,1)
  // 30% radiant efficiency, a circular cone per beam and inverse-square falloff.
  const output=(key,angle)=>SENSOR*lampIntensity(key,angle)/SOLAR
@@ -945,30 +915,38 @@ export function view(canvas){
   emission--
   const i=grain*3;grain=(grain+1)%DUST;pt[i]=x;pt[i+1]=y;pt[i+2]=z;vel[i]=vx;vel[i+1]=vy;vel[i+2]=vz
  }
- // The simulation books a deposit at once. The view drains that load through
- // a powered roller over one second. Each batch follows a ballistic arc to
- // the grate, including after the vehicle has left the dock.
- const grains=add(scene,new T.InstancedMesh(new T.OctahedronGeometry(.021),soil,1800))
+ // Every parcel exists in the saved world until it touches the grate
+ // or the terrain. There is no camera-clock source or target animation.
+ // A parcel represents many fragments. Pair the offsets about its exact
+ // centre, so the rendered centre of mass stays on the solved parabola.
+ const fragments=16
+ const grains=add(scene,new T.InstancedMesh(new T.OctahedronGeometry(.007),soil,144*9*fragments))
  grains.frustumCulled=false;grains.castShadow=grains.receiveShadow=true
- const grainMatrix=new T.Matrix4(),transfers=[]
- function discharge(clock){
+ const grainMatrix=new T.Matrix4()
+ function discharge(w){
   grains.count=0
-  for(let n=transfers.length-1;n>=0;n--){
-   const {start,source,load}=transfers[n],age=clock-start
-   if(age>3.1||age<0){transfers.splice(n,1);continue}
-   const count=Math.ceil(200*load/ROVER.cap)
-   for(let k=0;k<count&&grains.count<1800;k++){
-    if((k*73)%100>=particleShare*100)continue
-    const flight=1.88+.14*Math.sin(k*7.3),u=(age-k/count)/flight
-    if(u<0||u>1)continue
-    const x=source.x+(-2.7+.244*Math.sin(k*9)-source.x)*u
-    const y=source.y+(-1.54+.122*Math.cos(k*4.1)-source.y)*u
-    const z=source.z+(1.245-source.z)*u+.5*G*flight*flight*u*(1-u)
-    grains.setMatrixAt(grains.count++,grainMatrix.makeTranslation(x,y,z))
+  for(const r of w.rovers)if(r.tipping)for(const p of r.tipping.air){
+   const age=w.t-p.start,{x,y,z}=parcelAt(p,age)
+   const half=clamp(age/.14)*clamp(((p.drop??Infinity)-age)/.08)
+   const spread=Math.min(1,Math.cbrt(p.kg))
+   for(let j=0;j<fragments/2;j++){
+    const a=17.4*p.start+71*p.x+31*p.y+2.4*j
+    const dx=.032*spread*Math.cos(a),dy=.032*spread*Math.sin(2.3*a)
+    const dz=.053*spread*Math.sin(3.7*a)*half
+    const size=spread*(1+.36*Math.cos(4.7*a))
+    grainMatrix.makeScale(size,size,size)
+    for(const sign of [-1,1]){
+     grainMatrix.setPosition(x+sign*dx,y+sign*dy,z+sign*dz)
+     grains.setMatrixAt(grains.count++,grainMatrix)
+    }
    }
   }
   grains.visible=!!grains.count
-  if(grains.visible)grains.instanceMatrix.needsUpdate=true
+  if(grains.visible){
+   grains.instanceMatrix.clearUpdateRanges()
+   grains.instanceMatrix.addUpdateRange(0,16*grains.count)
+   grains.instanceMatrix.needsUpdate=true
+  }
  }
  let flight
  function expose(world,camera,light,rotation,dt,u,viewport){
@@ -1049,9 +1027,8 @@ export function view(canvas){
    const ratio=Math.min(resolution/100,renderer.capabilities.maxTextureSize/Math.max(W,Ht))
    if(!renderer.xr.isPresenting){renderer.setPixelRatio(ratio);renderer.setSize(W,Ht,false)}
    cam.aspect=aspect;renderer.shadowMap.enabled=!Q
-   metal.needsUpdate=soil.needsUpdate=true;terrain.material.needsUpdate=rocks.material.needsUpdate=true
+   metal.needsUpdate=soil.needsUpdate=terrain.material.needsUpdate=true
   }
-  rocks.visible=density>0
   // Fixed units throughout the HDR scene. The meter never controls a source.
   const s=w.sun,up=clamp(s.z),direction=V(s.x,s.y,s.z)
   sun.target.position.set(-1,-2-(approaching?f.downrange:0),approaching?f.altitude-terminal(0).altitude:0)
@@ -1154,9 +1131,9 @@ export function view(canvas){
     loc(ghost,volume.x,volume.y,volume.z)
     ghost.scale.set(volume.width,volume.depth,volume.h)
     if(q.k==='mirror'||foldout(q.k))faceNormal(ghost,normal)
-    ghost.material.color.set(q.err&&q.err!=='stock'?0xff5641:q.warnings?.length?0xffb438:0x28ffcc);outline.material.color.copy(ghost.material.color)
+    ghost.material.color.set(q.err&&q.err!=='stock'?0xff6036:q.warnings?.length?0xffb438:0xbcff8a);outline.material.color.copy(ghost.material.color)
     preview.visible=true
-    ghost.material.opacity=.035
+    ghost.material.opacity=.125
     outline.material.opacity=.45
     previewPart(d,normal)
     ghost.material.color.multiplyScalar(SENSOR/6)
@@ -1334,7 +1311,36 @@ export function view(canvas){
   while(fleet.length<w.rovers.length){
    const o=add(scene,assembly('rover')),{wheels,tool}=o.parts
    tag(o,'rover',fleet.length)
-   let heap=add(o,new T.Mesh(heapGeom,soil),-.25,0,.6);heap.castShadow=heap.receiveShadow=true
+   const tray=group3(o)
+   make(tray,()=>{
+    B(.278,0,-.012,.556,.563,.024,'586574')
+    B(.554,0,.058,.012,.563,.117,'a3acb8')
+    for(const s of [-1,1]){
+     B(.278,.274*s,.046,.556,.014,.092,'f3f1e8')
+     B(.278,.274*s,.092,.556,.017,.012,'edb84d')
+    }
+   })
+   const jacks=[-1,1].map(s=>make(o,()=>{
+    C(0,0,.5,.022,1,'a3acb8',10)
+    C(0,0,.18,.032,.36,'de511b',10)
+   },-.31,s*.226,.531))
+   // The enclosed screw feeds the existing inlet roller. Its telescoping
+   // pickup follows the right-hand end of the scoop during a forward cut.
+   const bearing=[.474,-.338,.656]
+   make(o,()=>{
+    R([.038,-.212,.721],[.134,-.318,.678],.049,'586574')
+    R([.134,-.318,.678],bearing,.048,'a3acb8')
+    for(const x of [.136,.45]){
+     B(x,-.321,.6,.041,.046,.09,'586574')
+     B(x,-.321,.67,.061,.112,.109,'edb84d',.016)
+    }
+   })
+   const intake=make(o,()=>{
+    C(0,0,.5,.045,1,'586574',12)
+    C(0,0,.217,.052,.434,'c1c7ce',12)
+    for(const t of [.07,.41,.92])C(0,0,t,.056,.042,'edb84d',12)
+   },...bearing)
+   let heap=add(tray,new T.Mesh(heapGeom,soil),.28,0,0);heap.castShadow=heap.receiveShadow=true
    const crate=mesh(o,cargo,-.25,0,.7)
    caseScale(crate)
    const lenses=[-1,1].map(sign=>add(o,halo(0xdff3ff,.16),.615,.23*sign,.42))
@@ -1344,7 +1350,7 @@ export function view(canvas){
    add(o,task.target,1.35,0,0)
    add(o,new T.Mesh(new T.BoxGeometry(.035,.076,.042),soil),.362,.35,1.16)
    const taskGlow=add(o,halo(0xffefce,.13),.38,.35,1.16)
-   fleet.push({o,wheels,heap,crate,tool,beam,lenses,task,taskGlow})
+   fleet.push({o,wheels,heap,tray,jacks,intake,crate,tool,beam,lenses,task,taskGlow})
   }
   fleet.forEach((f,i)=>{
    const {o,wheels,heap,crate,tool,beam}=f
@@ -1382,10 +1388,14 @@ export function view(canvas){
    }
    loc(o,x,y,z/6+garage.position.z+height-.02-r.sink)
    o.rotation.set(Math.atan(roll/(6*.457**2)),-Math.atan(pitch/(4*.418**2)),a,'ZYX')
-   if(!land){f.load=0;f.unload=null}
-   if(e.sieve&&r.load===0&&f.load>0&&r.grip>0){
-    f.unload={start:clock-1+r.grip,source:o.localToWorld(V(.023,-.19,.76)),load:f.load}
-    transfers.push(f.unload)
+   const bed=trayPose(r.tipping?.progress||0)
+   loc(f.tray,bed.x,0,bed.z)
+   f.tray.rotation.y=bed.angle
+   for(const jack of f.jacks){
+    const end=V(.22,jack.position.y,-.012).applyQuaternion(f.tray.quaternion).add(f.tray.position)
+    const axis=end.sub(jack.position)
+    jack.scale.z=axis.length()
+    jack.quaternion.setFromUnitVectors(V(0,0,1),axis.normalize())
    }
    const kit=r.service==='steel'||w.port.localLine&&(r.service==='connect'||r.service==='disconnect')
    const tower=r.service==='tower'&&w.winter?.towers.at(-1)
@@ -1410,13 +1420,12 @@ export function view(canvas){
     caseScale(crate,kit?1.6:r.tools&&r.load<10?2.5:1)
     if(laying)crate.scale.z=.36
    }
-   f.load=crate.visible||laying?0:r.load
-   const mass=f.load||(f.unload?f.unload.load*clamp(1+f.unload.start-clock):0)
+   const mass=crate.visible||laying?0:r.load
    heap.visible=mass>0
    if(heap.visible){
     const k=mass/ROVER.cap
     heap.scale.set(.75+.25*k,.9,k)
-    heap.position.x=-.25+.066*(1-k)
+    heap.position.x=.28+(r.tipping?-.066:.066)*(1-k)
    }
    const {head,work}=land?lights.rovers[i]:{head:0,work:0}
    beam.intensity=output('head',beam.angle)*head
@@ -1427,11 +1436,19 @@ export function view(canvas){
    const stroke=r.dig&&r.stroke!=null
    const fixing=task?.actor==='rover'+i&&task.point&&['work','pickup'].includes(task.phase)
    const serving=tower?!r.goal&&tower.progress>0:r.service==='maintenance'?fixing:r.service==='reactor'?!r.goal&&w.fission?.work?.progress>0:r.service&&w.port.work?.phase==='arm'
+   const engaged=r.lift&&!pushing&&!r.service&&!r.dig&&!r.remote
+   const scoop=engaged?mix([.67,-.11,.55],[.76,-.11,clamp(o.worldToLocal(V(bladeX,bladeY,road(bladeX,bladeY))).z+.125,.01,.55)],r.lift):[.67,-.11,.55]
+   const inlet=V(scoop[0],-.359,scoop[2]).sub(f.intake.position)
+   f.intake.scale.z=inlet.length()
+   f.intake.quaternion.setFromUnitVectors(V(0,0,1),inlet.normalize())
    if(r.remote){
     poseScoop(tool,roverWrist(r.arm),r.wrist)
     tool.userData.active=true
-   }else if(pushing||r.installing||serving||stroke||r.unloading||(r.grip>0&&r.load>0)||tool.userData.active){
-    const k=r.unloading?Math.sin(pi*r.unloading/(PLANT.place*armTime(w))):r.load?Math.sin(r.grip*pi):0
+   }else if(engaged){
+    poseScoop(tool,scoop)
+    tool.userData.active=true
+   }else if(pushing||r.installing||serving||stroke||r.unloading&&!r.tipping||(r.grip>0&&r.load>0)||tool.userData.active){
+    const k=r.unloading&&!r.tipping?Math.sin(pi*r.unloading/(PLANT.place*armTime(w))):r.load?Math.sin(r.grip*pi):0
     tool.userData.active=pushing||!!r.installing||serving||stroke||k>0
     const stow=[.67,-.11,.55]
     let b=r.dig?mix(stow,[.76,-.11,.115],k):via([stow,[.75,-.11,.89],[.33,-.11,1.19],[-.21,-.11,1.04]],k)
@@ -1464,7 +1481,7 @@ export function view(canvas){
     if(onGarageFloor(X,Y))continue
     throwDust(X,Y,road(X,Y)+.04,hx*(back+r.v)-hy*out,hy*(back+r.v)+hx*out,(.25+rnd()*.75)*Math.abs(r.w))
    }
-   if(r.dig&&(!stroke||r.grip>.08&&r.grip<.18)||pushing&&r.grade.cut>0&&r.v>0){
+   if(r.dig&&(!stroke||r.grip>.08&&r.grip<.18)||r.lift===1&&r.v>0&&r.load<ROVER.cap||pushing&&r.grade.cut>0&&r.v>0){
     for(let n=Math.floor(6*step*30+rnd());n>0;n--){
      const q=rnd()*pi*2,sp=.3+rnd()*.9,cross=(rnd()-.5)*ROVER.scoop.w
      const X=bladeX-hy*cross,Y=bladeY+hx*cross
@@ -1472,7 +1489,7 @@ export function view(canvas){
     }
    }
   })
-  discharge(clock)
+  discharge(w)
   // Stakes follow the current surface. Excavated sites persist in w.terrain.
   drawFoundry(w,land,busState.metal?.use||0,fleet)
   drawMachines(w,land,road,busState.metal?.use||0,ramp(7.66,9))
@@ -1588,9 +1605,8 @@ export function view(canvas){
   const latest=land&&w.impacts?.at(-1)
   const r=w.rovers[0],m=u.mode,build=m==='build'
   let a=u.az,b=u.alt,dist=u.dist
-  let goal=base.localToWorld(V(-3.44,-1.42,2.48))
-  if(build&&sel)goal=base.localToWorld(V(sel.x-.64,sel.y,sel.z-(aspect<.94?1.12:.04)))
-  if(m==='drive'&&r)goal=V(r.x,r.y,.5+road(r.x,r.y))
+  let goal=base.localToWorld(u.homeScene?V(-3.44,-1.42,2.48):V(-3.44,-3.12,1.48))
+  if(u.follow&&r)goal=V(r.x,r.y,.5+road(r.x,r.y))
   if(m==='base'&&u.rack)goal=base.localToWorld(V(sockets.rack-.43,-1.5,1.32))
   const serviceSite=w.port.receiver==='own'||w.port.work?.kind==='reuse'?w.port.own:w.port
   const pad=m==='base'&&(u.port?serviceSite:w.landers[u.supply]||(u.supply===w.landers.length&&w.order))
@@ -1614,6 +1630,7 @@ export function view(canvas){
   if(land&&!u.observe){
    const p=u.inspectFocus
    if(p)goal=V(p.x,p.y,p.z??road(p.x,p.y)+.75)
+   u.subject={x:goal.x,y:goal.y,z:goal.z}
    if(u.pan)goal.add(V(u.pan.x,u.pan.y,u.pan.z||0))
   }
   if(__QA__&&u.focus)goal=V(...u.focus)
@@ -1641,16 +1658,9 @@ export function view(canvas){
    }
   }
   let portrait=clamp((1.28-aspect)*1.35)
-  dist*=1+portrait*(build?.62:1.04)
+  dist*=1+portrait*1.04
   cam.fov=37+portrait*6
-  let offsetX=build&&aspect>1.2?122:0,offsetY=land?(build?.04:.026)*Ht:0
-  if(land&&W<=700&&aspect<1&&(build||u.selected))offsetY=.18*Ht
-  if(u.grade){
-   const {x,y,width,height}=u.grade,narrow=W<=700&&aspect<1
-   goal=V(x,y,road(x,y));a=0;b=1.31
-   offsetX=narrow?0:158;offsetY=narrow?.22*Ht:0
-   dist=Math.max(4.6,(width+.8)*1.6*Ht/Math.max(96,W-2*offsetX),(height+.8)*(narrow?4.4:2.2))
-  }
+  let offsetX=0,offsetY=land?.026*Ht:0
   // Keep both ends of the horizontal ship in frame on a narrow screen.
   if(!land)dist=Math.max(dist,(7.56-1.36*ramp(5.45,9))/(aspect*Math.tan(cam.fov*pi/360)))
   // At the horizon stop lowering the orbit. Pitch about the eye from
@@ -1674,13 +1684,13 @@ export function view(canvas){
   cam.up.set(0,0,1)
   if(land&&b<0)cam.up.set(-Math.sin(a)*Math.sin(b),Math.cos(a)*Math.sin(b),Math.cos(b))
   cam.lookAt(aim)
-  const wide=land&&(fixed||dist>30||dist>6&&Math.abs(b)<.21||w.driver&&goal.z-road(goal.x,goal.y)>45)
+  const wide=land
   cam.far=wide?13000:1400
   // At 13 m a 47 mm near plane can no longer resolve the quarter-mm
   // separation of a PV coating and its backing. Keep the original near
   // plane on all fixed optics, during landing and for close inspection.
   cam.near=land&&!fixed?clamp(dist/72,.047,.36):.047
-  reshape(w,land?goal:{x:0,y:0},density,!!wide,!!land&&!fixed&&dist>60)
+  reshape(w,land?goal:{x:0,y:0},density,wide)
   drawLines(land?w:null,land&&!fixed&&!u.clean?u.linePreview:null,cam.position,road)
   drawDriver(land?w:null,cam.position,road,goal)
   drawTown(land?w:null,land&&!fixed&&!u.clean?u.buildPreview:null,cam.position,road,!!u.helmet,portHardware.hooks)

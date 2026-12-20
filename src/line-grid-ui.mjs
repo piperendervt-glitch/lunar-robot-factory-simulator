@@ -1,6 +1,7 @@
 // The same station packet supplies the route estimate and power desk.
 import {transfer} from './line-grid.mjs'
 import {rates} from './power.mjs'
+import {powerChange} from './energy.mjs'
 import {SOLAR} from './physics.mjs'
 
 const watts=kw=>(kw*1000).toFixed(1)+' W'
@@ -41,7 +42,7 @@ export function gridInfo(w,l,ja,bus){
   if(!r)html+='<p class="caution">'+D('Unprotected. A short can destroy the source switch.','無保護。短絡時は送端の開閉器が焼損するおそれ。')+'</p>'
   return html
  }
- const q=(bus||rates(w)).feeders?.[l.id]
+ const before=bus||rates(w),q=before.feeders?.[l.id]
  if(!q)return html
  const action=(id,en,jp,on=false)=>'<button data-key="grid:'+l.id+':'+id+'"'+(on?' class="sel"':'')+'>'+D(en,jp)+'</button>'
  const bad=[l.fault==='short'&&D('Short','短絡'),l.fault==='break'&&D('Broken','断線'),
@@ -54,6 +55,11 @@ export function gridInfo(w,l,ja,bus){
   '<div class="row">'+action('connect','Feeder','連系線',g.mode==='connect')+action('open','Isolate','切離',g.mode==='open')+
   action('bypass','Dedicated pair','専用線に戻す',g.mode==='bypass')+'</div>'
  const work=w.lineWork?.replace&&w.lineWork.id===l.id?w.lineWork:null
+ for(const [mode,label] of [['connect',D('Feeder','連系線')],['open',D('Isolate','切離')],['bypass',D('Dedicated pair','専用線')]]){
+  if(mode===g.mode||work&&work.phase!=='return'&&mode!=='open')continue
+  const lines=w.lines.map(a=>a.id===l.id?{...a,grid:{...g,mode}}:a)
+  html+=powerChange(before,{...w,lines},D,label)
+ }
  if(work){
   const back=work.phase==='return'
   html+='<small>'+D('Switch replacement','開閉器交換')+' · '+

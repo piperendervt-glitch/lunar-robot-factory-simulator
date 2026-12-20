@@ -2038,3 +2038,18 @@ await import('./finish.mjs')
 await import('./finish19.mjs')
 await import('./winter24.mjs')
 console.log(n+' checks complete')
+await import('./collector33.mjs')
+{
+ const {rubbleBands,gravelShader,surveyDetail,surfaceDetail}=await import('../src/gravel.mjs')
+ // The same relief runs on the physical mesh and the horizon. Filter
+ // by a pixel's footprint only, without the previous range switch.
+ for(const {pitch,fill} of rubbleBands)
+  assert.ok(surveyDetail.includes('grainPatch(g/'+pitch+','+fill+',0.,footprint/'+pitch+')'))
+ assert.ok(gravelShader.includes('blur/radius')&&surfaceDetail.includes('fwidth(vWorld.xy)'))
+ assert.ok(!/vViewPosition|cameraPosition|length\(vWorld\.xy/.test(surfaceDetail+surveyDetail))
+ console.log('PASS 33 · world-locked optical rubble and crater fields use pixel footprints')
+}
+await import('./energy33.mjs')
+await import('./teaching33.mjs')
+
+await import('./field33.mjs')

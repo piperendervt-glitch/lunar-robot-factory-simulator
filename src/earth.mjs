@@ -12,13 +12,28 @@ import {planPoints} from './line-chart.mjs'
 const channels=(`t equipment plan lights camera unpacked sites impacts cells jobs turn feed packedFeed raw winter onboardOff
  kwh lunarOnly lunar lunarKwh iceBeam iceKwh rawOre rawFe tailings tailingsOre tailingsFe metal slag ice water melting feedIce oxygen hydrogen oxygenMade boiled hydrogenBoiled
  computeKwh computeCredits economy accounts port driver spares kitLocal ties batch members store cool temp sun cargo
- policy tracking credits cores order landers made free delivered finish aiAuto progress roll pitch sink debris
+ policy tracking credits cores order landers made free delivered finish aiAuto progress roll pitch sink debris teaching fieldControl
  lost broken stress rev assembly history gen draw cap grid rejection health maintenance arrays reactor
  fission dose coreDose rackDose opticsDose aprons freightRoute flights exposure failure haulDay lineWork bores
  buildings habitats blueprints chipStore habNitrogen habCans habWater habJugs habSource habLink crew`).split(/\s+/)
 function stationPacket(w,previous){
  const body={}
  for(const key of channels)if(w[key]!=null)body[key]=w[key]
+ if(body.teaching){
+  // Report the operator-facing steps. Sampled wheel tracks, derived
+  // corner lists and live controller buffers stay with the vehicle.
+  const t=body.teaching,i=t.run?.i??0
+  if(w.radio?.local[i]===false)body.teaching=previous?.teaching
+  else{
+   const steps=list=>list.map(({path,...step})=>step)
+   const status=body.teaching={...t}
+   if(t.tape)status.tape=steps(t.tape)
+   if(t.recording){
+    const {steps:list,lost,unloaded}=t.recording
+    status.recording={steps:steps(list),lost,unloaded}
+   }
+  }
+ }
  if(body.habitats?.some(h=>h.shell))body.habitats=body.habitats.map(h=>{
   if(!h.shell)return h
   const {bearing,...report}=h

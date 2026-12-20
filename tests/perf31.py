@@ -9,7 +9,7 @@ root = Path("logs/perf31")
 prefix = sys.argv[1] if len(sys.argv) > 1 else "latest"
 qa = Path(os.getenv("QA_HTML", "play/qa.html")).resolve().as_uri()
 with sync_playwright() as sw:
-    browser = sw.chromium.launch(channel=os.getenv("PW_CHANNEL", "msedge"),
+    browser = sw.chromium.launch(channel=os.getenv("PW_CHANNEL", "chrome"),
                                  args=["--enable-webgl", "--ignore-gpu-blocklist", "--enable-gpu"])
     page = browser.new_page(viewport={"width": 1280, "height": 720}, offline=True)
     errors = []
@@ -53,7 +53,7 @@ with sync_playwright() as sw:
     }""", int(os.getenv("PERF_FRAMES", "40")))
     assert not errors, errors
     assert result["quality"] == "high" and result["triangles"] > 0
-    result["edge"] = browser.version
+    result["chrome"] = browser.version
     print(result, flush=True)
-    (root/(prefix+"-edge.json")).write_text(json.dumps(result, indent=2), encoding="utf8")
+    (root/(prefix+"-chrome.json")).write_text(json.dumps(result, indent=2), encoding="utf8")
     browser.close()

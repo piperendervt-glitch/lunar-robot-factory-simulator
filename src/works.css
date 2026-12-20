@@ -1,0 +1,260 @@
+/* Lunar field equipment. Alloy surrounds, stencil-cut corners and a separate
+   amber lamp for the selected channel. All states also use a glyph or text. */
+:root{
+ --b:#252925;--w:#fffdf4;--p:#d5d6c9;--line:#53594f;--l:#62675c;
+ --plate:#272b27;--ice:#bbdfa5;--gold:#ffbe42;--metal:#454a42;--ink:#191d19;
+ --mono:Arial,"Yu Gothic UI",sans-serif;--edge:clamp(8px,1.15vw,20px)
+}
+body{background:#10120f;font-family:Arial,"Meiryo","Yu Gothic UI",sans-serif}
+:root :is(button,input,select,textarea),.modal summary{border-radius:3px;accent-color:var(--gold)}
+#hud button,dialog button{
+ background:var(--metal);color:var(--w);border:1px solid #666c60;border-bottom:2px solid #171a15;
+ box-shadow:inset 0 1px #ffffff17;font-weight:bold
+}
+#hud button:where(:not(:disabled)):hover,dialog button:hover{color:white;background:#5a6055;border-color:#dfdfcd}
+#hud button.sel,#hud button[aria-pressed=true],#hud button:focus-visible{
+ color:#fff1bd;background:#574529;border-color:#d3a447;box-shadow:inset 0 -3px var(--gold)
+}
+#hud button:focus-visible{outline:2px solid white;outline-offset:2px}
+#hud button.hot,#hud button.hot:hover{background:var(--gold);border-color:#ffda7c #cc9139 #8b5c14;color:#231d12}
+#hud button.hot:hover{background:#ffdb81}
+#hud button:disabled{background:#323630;color:#acaea4;border-color:#464941;box-shadow:none}
+#hud input,#hud select,.modal textarea{background:#161a17;color:white;border-color:#717668}
+#game .panel,#hud .modal,#hud #objective,#game #rail,#game #trail,#lesson,#hud #toast,dialog.modal{
+ background:var(--plate);border:1px solid #676b60;border-bottom:3px solid #10120f;
+ box-shadow:inset 0 2px #ffffff12,0 4px 9px #0006;border-radius:3px;color:var(--w)
+}
+#modal{z-index:30;background:#090b087d}
+#hud #modal .modal,dialog.modal{padding:clamp(12px,2vw,26px);border-top:5px solid var(--gold);overflow:auto;scrollbar-color:#9c9d8a var(--ink)}
+#hud #modal .modal>:first-child{margin:0 0 8px}
+.bolts{width:52px;height:9px;background:repeating-linear-gradient(-60deg,var(--gold) 0 6px,transparent 6px 10px)}
+#hud h2,#hud h3{font-weight:850;letter-spacing:.015em}
+#hud h3{color:var(--gold)}
+#hud .cap{font-family:inherit;letter-spacing:.03em;font-weight:700;color:var(--gold)}
+#hud #modal :is(article,table,details,.objectInfo,.economySummary,.powerLines,.milestone,.estimate,.powerValues>div,.require,.unlock,.hintBox),#hud #planGrid section,#hud #levels,#hud #features{background:#20231f;border-color:var(--line);border-radius:2px}
+#hud #modal :is(th,summary),#hud #planner #presets .sel{background:#383c34;color:#fff1bd}
+#hud #modal th{border-color:var(--line)}
+#hud #modal .caution,#hud .warning{color:#ffcc78}
+#hud .red{color:#ff997f}
+#hud .gear{font:24px/1 "Segoe UI Symbol",sans-serif}
+#hud #mix{margin:15px 0;border:1px solid var(--l);padding:8px 14px}
+#mix label{display:grid;align-items:center;gap:10px;grid-template-columns:5em 1fr 3em}
+#mix input{width:100%;min-width:0}
+#mix output{text-align:right}
+#mix legend{font-weight:bold;color:var(--gold)}
+#hud #planner{--rule:#55584f;--line:#5c6053;--muted:#cdcec3;background:#161915;overflow:hidden;scrollbar-color:#838979 var(--ink)}
+#hud #planBody{flex:1 1 auto;min-height:0;overflow:auto;touch-action:pan-y;max-height:none;scrollbar-width:thin;padding-inline:4px}
+#hud #planBody>*{flex-shrink:0}
+#hud #checkout{background:#2c302a;border-top:3px solid var(--gold)}
+#hud #planner #rockets{background:#161b16}
+#hud #planner .planRow.packed{background:#36412f}
+#hud #planner .planRow:hover{background:#494f43}
+#hud #planner .planControls{display:flex;gap:4px}
+#hud #planner .planControls button{padding:6px}
+#hud #planner #features{max-height:none}
+#hud #planner #planCost{min-width:0}
+#hud #planner #planErrors{max-height:4em;overflow:auto}
+#hud #planner :is(#rockets .sel,#levels .sel){color:var(--gold)}
+#home{position:absolute;inset:0;pointer-events:auto;overflow:auto;display:flex;align-items:safe center;
+ background:linear-gradient(90deg,#10130fee,#131611cc 24%,transparent 64%),linear-gradient(0deg,#0f110fc7,transparent 34%);
+ padding:clamp(18px,6vh,68px) clamp(20px,6.4vw,144px);touch-action:pan-y}
+body:has(#home) #surface{transform:translateX(15vw)}
+#home article{width:clamp(340px,35vw,590px);max-width:100%;display:grid;gap:clamp(9px,1.7vh,19px)}
+#home article>svg{width:clamp(60px,6.2vw,116px);color:var(--gold)}
+#home h1{font-weight:900;font-size:clamp(38px,4.1vw,77px);line-height:1.08;letter-spacing:-.045em;text-shadow:0 3px 6px #0009}
+#home h1 span{font-size:.7em;color:#e4e1ce;display:block;letter-spacing:.015em;margin-top:.14em}
+#home:lang(ja) h1 span{display:inline;font-size:.53em;letter-spacing:-.025em;margin-left:.15em}
+#home p{color:#f6f4e7;font-weight:600;line-height:1.82;font-size:clamp(15px,1.34vw,23px);margin:.45em 0 1em;text-shadow:0 2px 5px black}
+#hud #home article button{min-height:clamp(54px,8vh,86px);justify-content:space-between;font-size:clamp(17px,1.46vw,25px);padding-inline:1.4em;border-bottom-width:4px;clip-path:polygon(0 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%)}
+#home .ico{width:1.4em;height:1.4em}
+#hud #home .gear{position:absolute;right:var(--edge);top:var(--edge);width:52px;height:52px}
+@media(max-width:640px){
+ #home{background:linear-gradient(0deg,#131611 22%,#111410a6 66%,#10120e45);align-items:safe flex-end}
+ #home article{width:100%}
+ body:has(#home) #surface{transform:translateY(-23vh)}
+ #home article>svg{width:49px}
+ #hud #home .gear{width:40px;height:40px}
+ #home h1{font-size:clamp(31px,8vw,43px)}
+}
+@media(max-height:560px){
+ #home{padding-block:12px}
+ #home article>svg{width:43px}
+ #home article{gap:7px}
+ #home h1{font-size:32px}
+ #home p{margin:3px 0;font-size:14px;line-height:1.5}
+ #hud #home article button{min-height:40px;padding-block:6px;font-size:16px}
+}
+#hud #stats{display:flex;gap:0;padding:0;border-left:5px solid var(--gold);min-height:52px}
+#stats>:is(div,button){display:block;padding:4px 12px;text-align:left;min-width:0;line-height:1.48}
+#stats small,#stats b{display:block;white-space:nowrap;letter-spacing:0}
+#stats small{font-size:12px;color:var(--p)}
+#stats b{font-size:14px}
+#hud #stats button{padding:5px 14px;background:#1c201c;color:var(--gold);border:0 solid var(--line);border-width:0 1px;height:100%}
+#hud #stats button:hover{background:#554124}
+#hud #tools{min-height:52px}
+#game #clock{min-height:52px}
+#game #clock button{padding-inline:9px}
+#game #timeline{right:calc(var(--edge) + 198px)}
+#game #tools button{height:36px;width:36px;min-width:auto;padding:3px}
+#hud #objective,#lesson{border-left:5px solid var(--gold)}
+#lesson{position:absolute;pointer-events:auto;left:var(--edge);top:calc(var(--edge) + 65px);padding:9px 14px 13px;max-width:min(385px,46vw)}
+#lesson strong{color:var(--gold);font-size:13px}
+#lesson button{font-size:12px;padding:4px 8px;min-height:25px;margin-left:1em}
+#lesson h2{font-size:clamp(14px,1.22vw,21px);margin:4px 0}
+#lesson p{font-size:13px;color:#e6e6d6}
+#game #rail{right:var(--edge);left:auto;top:calc(var(--edge) + 116px);max-width:245px}
+#game #trail{pointer-events:auto;bottom:calc(var(--edge) + 108px)}
+#game.building #trail{bottom:calc(var(--edge) + 150px)}
+#game #action .machineRead{display:grid;gap:1px;min-width:0;font-size:12px;white-space:nowrap}
+#action .machineRead b{font-size:14px;color:var(--gold)}
+#game #action .implements{display:grid;grid-template-columns:repeat(3,minmax(76px,auto));gap:4px}
+#game #action .implements button{padding:6px 8px;min-height:35px;font-size:13px;white-space:normal}
+#hud #game #action{width:auto;max-width:100%}
+#hud #tabs button{padding:5px 8px}
+#game .mark span{background:#22261f;border:1px solid #bcad80;color:white;box-shadow:0 2px 5px #0008}
+#game .mark.lit:after{background:#ffc248;box-shadow:0 0 0 4px #211d17,0 0 0 7px #ffc24866}
+#game .mark.lit span{color:#191d18;background:#ffce60;border-color:#ffda80;text-shadow:none}
+#game .mark.lit:hover span{background:white}
+#game #mini{height:auto}
+#mini .points{display:flex;gap:2px;pointer-events:auto}
+#mini .points button{min-width:0;padding:3px 7px;flex:1}
+#hud #toast{border-left:6px solid var(--gold)}
+#hud #desk .hint{color:var(--p)}
+#hud #desk .pad button{min-height:32px}
+#hud #desk .panel{border-top:4px solid var(--gold)}
+#hud #inspect{border-top:4px solid var(--gold)}
+@media(max-width:1160px){
+ #game #clock button{padding-inline:6px}
+ #stats b{font-size:12px}
+ #stats small{font-size:11px}
+ #stats>div,#hud #stats button{padding-inline:7px}
+ #hud #game #tabs button{min-width:47px;padding:4px 6px}
+}
+@media(max-width:1000px){
+ #game #timeline{top:calc(var(--edge) + 56px);left:var(--edge);right:auto;transform:none;max-width:100%}
+ #game #lesson,#game #objective,#game #desk,#game #rail,#inspect{top:calc(var(--edge) + 121px)}
+ #game #rail{display:none}
+ #game.driving #action .machineRead{font-size:11px}
+ #game.driving #action .implements button{font-size:12px;padding:4px;min-height:30px}
+ #game #action .implements{grid-template-columns:repeat(3,minmax(57px,auto))}
+ #game #trail{display:none}
+}
+@media(max-width:800px){
+ #game #stats{min-height:42px}
+ #stats b,#stats small{font-size:11px}
+ #hud #game #tools{min-height:40px}
+ #game #tools button{height:30px;width:30px;min-height:30px}
+ #game #timeline{top:calc(var(--edge) + 47px)}
+ #game #clock{min-height:38px}
+ #game #lesson{top:calc(var(--edge) + 95px);padding:6px 9px;max-width:49%}
+ #game #lesson p{font-size:11px}
+ #game #lesson h2{font-size:13px}
+ #game #mini{display:none}
+ #game.driving #action .implements{grid-template-columns:repeat(3,1fr)}
+ #game #action .machineRead{white-space:normal}
+}
+@media(max-width:620px){
+ #hud #game #stats{width:100%;justify-content:space-around;min-height:37px}
+ #stats small,#stats b{font-size:clamp(9px,2.53vw,12px)}
+ #stats>div,#hud #stats button{padding:2px 3px}
+ #game header{flex-wrap:wrap}
+ #hud #game #tools{position:absolute;top:43px;right:0}
+ #hud #game #timeline{top:calc(var(--edge) + 43px);width:calc(100% - 154px)}
+ #game #rates{display:flex;flex-wrap:wrap}
+ #game #clock{display:flex;flex-wrap:wrap;gap:2px}
+ #game #clock button{padding:3px;min-height:24px}
+ #game #lesson{top:134px;max-width:calc(100% - 2 * var(--edge))}
+ #game.driving #action .machineRead{display:block;white-space:normal}
+ #game #action .machineRead span{display:block}
+ #game.driving #action{flex-direction:column;gap:4px}
+ #game.driving #action .implements{width:100%}
+ #game.driving #joy{bottom:240px}
+ #game #rail{display:none}
+ #game #lesson h2{margin:0}
+ #game #lesson button{min-height:21px}
+ #game #lesson{z-index:1}
+}
+@media(max-height:520px) and (min-width:621px){
+ #game #tools,#game #clock,#game #stats{min-height:38px}
+ #game #tabs button{min-width:0}
+ #game #lesson{font-size:12px;max-width:35%}
+ #game #clock button{min-height:24px}
+ #game #lesson h2{font-size:12px}
+ #game #lesson p{display:block;font-size:11px}
+ #game #lesson{padding:5px 9px}
+ #game #mini{display:none}
+}
+
+#definition{position:fixed;z-index:80;max-width:min(500px,calc(100% - 16px));padding:7px 11px;border-left:4px solid var(--gold);color:#fffbea;background:#252821;box-shadow:0 3px 15px #0009;pointer-events:none;font-size:13px}
+abbr[data-meaning]{text-decoration:underline dotted #ffce7caa;text-underline-offset:3px;cursor:help}
+#game #action .implements [data-key="sieveOn"],#game #action .implements [data-key="point:H"]{grid-column:span 2}
+#game #action .implements [data-key="sieveOn"]{display:block}
+#game #action .implements .energy-preview{font-size:11px;color:inherit;max-width:185px;line-height:1.2}
+#game.driving #trail{display:none}
+#game #action .implements button{min-height:32px;padding:5px 7px}
+#hud #game #lesson{pointer-events:auto}
+#game #action .machineRead{white-space:normal}
+#hud #action .implements{max-width:min(375px,36vw)}
+#hud #action .implements button{line-height:1.25}
+#game.learning #eta{max-height:54px}
+#game.learning #eta:not(:empty){max-width:300px;margin-left:auto}
+#hud #modal [data-key="assemble"]{flex-wrap:wrap}
+#hud #modal .modal .energy-preview{white-space:normal}
+#hud #modal .modal .row label{min-width:0}
+#hud [id^=to-]{width:100%;height:40px}
+#hud #game #tools button.gear{font-size:23px}
+@media(max-width:900px){
+ #hud #action .implements{max-width:43vw}
+ #hud #action .machineRead{max-width:22vw}
+ #game.driving #action{padding:4px;gap:4px}
+ #game.driving #action .implements button{font-size:11px;padding:3px}
+}
+@media(max-width:700px){
+ #hud #game.driving #action{display:flex;flex-direction:column;width:100%}
+ #hud #game.driving #action .implements{max-width:none;width:100%}
+ #hud #game.driving #action .machineRead{max-width:none;font-size:11px}
+ #game.driving #action .machineRead :is(span,b){display:inline;font-size:11px;margin-right:6px}
+ #hud #game.driving #action .implements button{min-height:24px}
+}
+@media(display-mode:fullscreen){
+ #hud{top:max(74px,env(safe-area-inset-top))}
+ #hud #home{padding-top:12px}
+}
+:fullscreen #hud{top:max(74px,env(safe-area-inset-top))}
+#hud #game :is(.estimate,.warning){background:#383e32}
+#game #mini{max-height:32vh}
+#game #mini svg{max-height:17vh}
+#hud #game #mini button{padding-inline:2px}
+#hud #desk .pad button{padding-inline:1px}
+#hud #game #quick{max-width:min(550px,calc(100vw - 680px))}
+@media(max-width:1120px){#hud #game #quick{max-width:calc(100vw - 330px);left:var(--edge);transform:none}}
+@media(max-width:700px){#hud #game #quick{max-width:calc(100vw - 2 * var(--edge))}}
+
+
+/* Retain the seven controls and the tool buttons at phone widths. */
+#hud #planner #rockets{max-height:360px}
+#hud #game.driving #action .implements{display:grid;min-width:0}
+#hud #game #eta:not(:empty){background:var(--plate);border-radius:2px}
+@media(max-width:700px) and (orientation:portrait){
+ #hud #game #tabs{min-width:0;max-width:100%;display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+ #hud #game #tabs button{min-width:0;padding-inline:1px;overflow-wrap:anywhere}
+ #hud #game #desk{top:auto;bottom:120px;max-height:min(31vh,calc(100% - 390px))}
+ #hud #game #desk .panel{max-height:inherit}
+ #hud #game #quick{bottom:calc(125px + min(31vh,100% - 390px))}
+ #hud #game.driving #rail{display:none}
+ #hud #game.driving #joy{bottom:205px}
+ #hud #game.driving #mini{bottom:205px;width:108px}
+ #hud #game.driving #mini svg{max-height:72px}
+ #hud #game.driving #mini .points button{font-size:11px}
+ #hud #game #action .implements button{min-height:30px}
+}
+@media(max-width:700px) and (max-height:540px){
+ #hud #game #tabs button{min-width:0;padding-inline:3px}
+ #hud #game #action .implements{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:700px) and (max-height:540px) and (orientation:portrait){
+ #hud #game #desk{max-height:22vh}
+ #hud #game #quick{bottom:calc(22vh + 125px)}
+ #hud #game.driving #mini,#hud #game.driving #joy{display:none}
+}
+

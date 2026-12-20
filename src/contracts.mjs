@@ -47,8 +47,8 @@ export function origin(w){
 
 export const sifted=w=>Math.max(0,w.delivered-w.raw)
 export const contracts=[
- {id:'sieve',label:['Sieve 200 kg of lunar soil','採掘した土を 200 kg ふるい分ける'],
-  done:w=>sifted(w)>=200-1e-6},
+ {id:'sieve',label:['Sieve 60 kg of lunar soil','採掘した土を 60 kg ふるい分ける'],
+  done:w=>sifted(w)>=frameMass(1)/PLANT.yield-1e-6},
  {id:'frame',label:['Join a frame made from lunar feed','月の焼結材だけでセルを作り結合する'],
   done:w=>w.cells.some(c=>c.id&&c.cost>=frameMass(.3)&&!c.packedFeed)},
  {id:'robot',label:['Assemble a collector with 60 kg of lunar parts','月で作った部品 60 kg で回収車を組み立てる'],

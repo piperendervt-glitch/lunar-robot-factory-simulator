@@ -72,7 +72,7 @@ test = """async ({rate,n})=>{
 }"""
 
 with sync_playwright() as sw:
-    b=sw.chromium.launch(channel=os.getenv('PW_CHANNEL','msedge'),
+    b=sw.chromium.launch(channel=os.getenv('PW_CHANNEL','chrome'),
         args=['--enable-webgl','--ignore-gpu-blocklist','--enable-gpu'])
     page=b.new_page(viewport={'width':1280,'height':720})
     errors=[]

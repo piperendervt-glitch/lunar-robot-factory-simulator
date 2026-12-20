@@ -16,7 +16,7 @@ def load_fixture(page, name):
     }""", state)
 
 with sync_playwright() as session:
-    browser = session.chromium.launch(channel='msedge', args=['--enable-webgl','--ignore-gpu-blocklist'])
+    browser = session.chromium.launch(channel='chrome', args=['--enable-webgl','--ignore-gpu-blocklist'])
     page = browser.new_page(viewport={'width':1280,'height':720})
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
@@ -30,7 +30,8 @@ with sync_playwright() as session:
         old['economy']['contracts'].pop(key, None)
     page.evaluate("w => localStorage.setItem('lrfs25.world', JSON.stringify(w))", old)
     page.goto(qa)
-    page.wait_for_function("() => JSON.parse(localStorage.getItem('lrfs29.world'))?.v===29")
+    page.locator('[data-key="resume"]').click()
+    page.wait_for_function("() => JSON.parse(localStorage.getItem('lrfs30.world'))?.v===30")
     assert page.evaluate("() => JSON.parse(localStorage.getItem('lrfs25.world')).v") == 25
     assert page.evaluate("() => lab.w.credits") == old['credits']
     assert page.evaluate("() => lab.w.crew.people.length") == 0
@@ -50,6 +51,7 @@ with sync_playwright() as session:
     assert page.evaluate("lab.w.crew.flight.people.length") == 2
     assert page.evaluate("lab.w.crew.people.length") == 0
     page.reload()
+    page.locator('[data-key="resume"]').click()
     page.wait_for_function("() => window.lab?.w?.crew?.flight?.plan?.days===30")
     assert page.evaluate("lab.w.crew.missions") == 1
     page.goto(qa+'?manual')

@@ -1,5 +1,17 @@
 // World-locked optical relief. The vertex positions, ground picker and
 // collision field remain identical at every density and viewing distance.
+// Each lattice uses the same quadratic radius distribution at every
+// world position. Filtering changes only what the display can resolve.
+export const rubbleBands=[
+ {pitch:.6,fill:.35,weight:.68},
+ {pitch:1.8,fill:.23,weight:.86},
+ {pitch:4.8,fill:.12,weight:.94}
+]
+const minimum=.11,spread=.22
+export const rockRadius=(pitch,h)=>pitch*(minimum+spread*h*h)
+const field=rubbleBands.map(({pitch,fill,weight},i)=>
+ `chips+=${weight}*grainPatch(g/${pitch},${fill},0.,footprint/${pitch});
+  g=rotate*g+${i+3}.;`).join('\n')
 export const gravelShader=`
  uniform vec3 uDetail;
  float seedAt(vec2 x){
@@ -24,22 +36,26 @@ export const gravelShader=`
  }
  // One irregular grain or eroded pit per selected cell. Its rim and the
  // occluded soil directly below a pebble both survive in indirect light.
- vec3 grainPatch(vec2 p,float density,float pits){
+ vec3 grainPatch(vec2 p,float density,float pits,float blur){
   vec2 cell=floor(p);
   float h=seedAt(cell);
   vec2 jitter=vec2(seedAt(cell+17.),seedAt(cell-9.))-.5;
   // Small grains can approach a cell boundary more closely than large
   // ones. Use all the available clearance without clipping any rims.
-  float radius=.11+.22*h*h;
+  float radius=${minimum}+${spread}*h*h;
   vec2 q=(fract(p)-.5-(1.-2.*radius)*jitter)/radius;
   q.y*=1.+.8*abs(jitter.x);
   vec2 a=abs(q);
   float angular=max(max(a.x,a.y),.69*(a.x+a.y));
   float r=mix(angular,length(q),pits);
-  float atten=(1.-smoothstep(.82,1.,r))*step(1.-density,seedAt(cell+53.));
+  float atten=(1.-smoothstep(.82,1.,r))*step(1.-density,seedAt(cell+53.))
+    *(1.-smoothstep(.24,1.,blur/radius));
   float rim=smoothstep(.45,.8,r);
-  vec2 slope=q*mix(1.,1.8*rim-.78,pits);
-  float tone=mix(.24-.45*rim+.84*jitter.y+.34*dot(q,jitter),.34*rim-.19,pits);
+  // A chipped facet with a darker buried edge. No separate object
+  // above the tyre surface and no cast shadow without an occluder.
+  vec2 facet=floor(q*2.+.5)*.5+.36*jitter;
+  vec2 slope=mix(.64*q+.76*facet,q*(1.8*rim-.78),pits);
+  float tone=mix(.12-.54*rim+.72*jitter.y+.38*dot(facet,jitter),.34*rim-.19,pits);
   return vec3(slope,tone)*atten;
  }
  vec4 readGround(sampler2D img,vec2 p){
@@ -50,16 +66,16 @@ export const gravelShader=`
 `
 export const surfaceDetail=`
  float footprint=length(fwidth(vWorld.xy));
- float nearby=1.-smoothstep(.55*uDetail.y,uDetail.y,length(vViewPosition));
+ float nearby=1.-smoothstep(.04,.14,footprint*14./uDetail.y);
  vec3 grit=vec3(0.);
  if(nearby>0.&&uDetail.x>0.&&!paved){
   vec2 p=vWorld.xy;
   float density=uDetail.x;
   float cut=4.*moved*(1.-moved);
   float loose=1.-.82*tr;
-  grit+=grainPatch(p*2.1,.14*density,1.)*loose;
-  grit+=grainPatch(p*13.7,min(1.,(.32+.56*cut)*density),0.)*loose*(1.-smoothstep(.007,.025,footprint));
-  grit+=grainPatch(p*59.1,density,0.)*(1.-smoothstep(.001,.009,footprint));
+  grit+=grainPatch(p*2.1,.14*density,1.,footprint*2.1)*loose;
+  grit+=grainPatch(p*13.7,min(1.,(.32+.56*cut)*density),0.,footprint*13.7)*loose;
+  grit+=grainPatch(p*59.1,density,0.,footprint*59.1);
   float speck=seedAt(floor(p*400.))-.5;
   grit.z+=speck*(.28+.38*cut)*(1.-smoothstep(.003,.012,footprint));
   vec3 tread=imprint(p,tr,footprint);
@@ -71,9 +87,19 @@ export const surfaceDetail=`
  }
 `
 export const surveyDetail=`
- if(uDetail.x>0.&&!paved){
-  float fade=smoothstep(55.,210.,length(vViewPosition));
+ if(!paved){
+  // Rock chips and crater slopes are fixed in world coordinates. Only
+  // their screen-space footprint determines the unresolved fraction.
   mat2 rotate=mat2(.8,-.6,.6,.8);
+  vec2 g=rotate*vWorld.xy;
+  vec3 middle=.78*erodedBowl(g/7.4,.52,footprint/7.4)
+    +.54*erodedBowl((g+3.2)/2.6,.63,footprint/2.6);
+  vec3 chips=vec3(0.);
+  ${field}
+  middle+=chips;
+  float substrate=(1.-.82*tr)*(1.-.85*moved);
+  grit.xy+=middle.xy*substrate;
+  diffuseColor.rgb*=max(.24,1.+middle.z*substrate);
   vec2 p=rotate*vWorld.xy;
   vec2 a=readGround(normalMap,p/419.).rg-.5;
   p+=a*12.;
@@ -84,7 +110,7 @@ export const surveyDetail=`
   // Break the repeated fine-ground tile at kilometre scales. The two
   // larger slopes remain mip-filtered during both zoom and camera pans.
   vec2 b=readGround(normalMap,(rotate*p)/133.).rg-.5;
-  grit.xy+=fade*(.39*relief.xy+.64*a+.33*b);
-  diffuseColor.rgb*=1.+fade*(relief.z-.26*length(a)+.32*b.y);
+  grit.xy+=substrate*(.55*relief.xy+.73*a+.45*b);
+  diffuseColor.rgb*=max(.24,1.+substrate*(relief.z-.26*length(a)+.32*b.y));
  }
 `

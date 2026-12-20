@@ -16,8 +16,9 @@ export function machineSpeed(m,T=300){
 }
 // The traction and handling electronics, unlike the battery charger
 // and lamps, draw power only while carrying out a movement or a stroke.
+export const movingTool=r=>!!(r.tipping||r.aligning||(r.lift||0)!==Number(!!r.lowered))
 export const roverActive=r=>!!(!r.recharging&&!r.serviced&&!r.waitDock&&
- (r.goal||r.dig||r.grade||r.hold||r.ramp||r.v||r.w||r.loading||r.installing||r.unloading||
+ (movingTool(r)||r.goal||r.dig||r.grade||r.hold||r.ramp||r.v||r.w||r.loading||r.installing||r.unloading||
   r.service&&!r.stalled))
 
 // The actuator runs only after start-up. The controller also ages while

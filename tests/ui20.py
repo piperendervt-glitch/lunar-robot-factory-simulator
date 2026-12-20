@@ -5,7 +5,7 @@ from playwright.sync_api import sync_playwright
 
 url = Path("play/qa.html").resolve().as_uri() + "?manual"
 with sync_playwright() as pw:
-    browser = pw.chromium.launch(channel=os.getenv("PW_CHANNEL","msedge"), args=["--enable-webgl", "--ignore-gpu-blocklist"])
+    browser = pw.chromium.launch(channel=os.getenv("PW_CHANNEL","chrome"), args=["--enable-webgl", "--ignore-gpu-blocklist"])
     page = browser.new_page(viewport={"width":1280,"height":720},has_touch=True)
     errors = []
     page.set_default_timeout(6000)

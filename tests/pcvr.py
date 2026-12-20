@@ -4,7 +4,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 with sync_playwright() as sw:
-    browser = sw.chromium.launch(channel=os.getenv("PW_CHANNEL", "msedge"),
+    browser = sw.chromium.launch(channel=os.getenv("PW_CHANNEL", "chrome"),
                                  args=["--enable-webgl", "--ignore-gpu-blocklist", "--enable-gpu"])
     page = browser.new_page(viewport={"width": 1280, "height": 720})
     errors = []

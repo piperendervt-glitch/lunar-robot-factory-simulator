@@ -1,12 +1,13 @@
 // Reproduce the timing table with actual wheel, soil, dispatch and plant
 // simulation. No inventory edits, injected jobs, clock rewrites or subsidies.
 import assert from 'node:assert/strict'
-import {init,advanceTicks,target,request,order,PLANT,parking,reactor} from '../src/sim.mjs'
+import {init,advanceTicks,target,request,order,PLANT,parking,reactor,executeCommand} from '../src/sim.mjs'
 import {presets} from '../src/manifest.mjs'
 import {MOON} from '../src/physics.mjs'
 import {levels} from '../src/realism.mjs'
 import {estimates} from '../src/timing.mjs'
 import {contractIncome,origin} from '../src/contracts.mjs'
+import {fieldLaunch} from '../src/field.mjs'
 
 export function balanceRow(w,stage){
  const balance=w.economy.budget-w.plan.total+contractIncome(w)+w.port.earned+w.computeCredits-w.accounts.freight
@@ -15,8 +16,9 @@ export function balanceRow(w,stage){
   compute:w.computeKwh.toFixed(2),share:(origin(w).share*100).toFixed(2)}
 }
 
-export function workflow(preset,cycle=false,campaign=null,radioCommand=null,observe=null){
+export function workflow(preset,cycle=false,campaign=null,radioCommand=null,observe=null,teachTrip=null){
  const w=init({...presets.standard,realism:{preset}}),r=w.rovers[0]
+ if(teachTrip)fieldLaunch(w)
  const results={preset},history=[balanceRow(w,'launch')]
  let intervals=0
  const until=(test,max=90000)=>{
@@ -30,7 +32,9 @@ export function workflow(preset,cycle=false,campaign=null,radioCommand=null,obse
   if(key==='target')assert.ok(result)
   else assert.equal(result,'')
  }
+ let trip=0
  function haul(){
+  if(teachTrip)return teachTrip(w,until,trip++)
   issue('target',target,0,'rock',w.sites.find(s=>s.m>=200).id)
   until(()=>r.dig)
   const start=w.t,eta=estimates(w).active.find(a=>a.kind==='dig').seconds
@@ -75,6 +79,10 @@ export function workflow(preset,cycle=false,campaign=null,radioCommand=null,obse
  haul();haul()
  const b=build(a),c=build(b,.5)
  build(c,1,'belt');build(b,1,'coil');build(a,1,'fab')
+ if(teachTrip){
+  assert.equal(w.progress,0)
+  issue('assemble',w=>executeCommand(w,{cmd:'assemble',args:[true]}))
+ }
  until(()=>w.made===1)
  results.collector=w.t
  assert.equal(w.rovers.length,2)

@@ -7,7 +7,7 @@ fixture=runpy.run_path(str(Path(__file__).with_name('hardware-shots.py')))
 root, scenes, setup=(fixture[k] for k in ['root','scenes','setup'])
 
 with sync_playwright() as sw:
-    b=sw.chromium.launch(channel=os.getenv('PW_CHANNEL','msedge'),
+    b=sw.chromium.launch(channel=os.getenv('PW_CHANNEL','chrome'),
                         args=['--enable-webgl','--ignore-gpu-blocklist','--enable-gpu'])
     page=b.new_page(viewport=dict(width=1280,height=720))
     errors=[]

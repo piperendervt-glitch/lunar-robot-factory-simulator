@@ -138,7 +138,7 @@ def exercise(browser, flat):
 
 
 with sync_playwright() as sw:
-    browser = sw.chromium.launch(channel=os.getenv('PW_CHANNEL', 'msedge'),
+    browser = sw.chromium.launch(channel=os.getenv('PW_CHANNEL', 'chrome'),
         args=['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'])
     exercise(browser, False)
     exercise(browser, True)

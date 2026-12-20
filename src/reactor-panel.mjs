@@ -1,5 +1,7 @@
 import {REACTOR,CABLE,separation,mixedWire,thickness,doseRate,survival,reactorQuote,reactorOutput} from './reactor.mjs'
 import {dock,armTime} from './realism.mjs'
+import {rates} from './power.mjs'
+import {powerChange} from './energy.mjs'
 
 const fmt=(n,d=1)=>n.toLocaleString('en-US',{maximumFractionDigits:d})
 const dose=n=>n<.001?fmt(1e6*n,2)+' µGy/h':n<1?fmt(1000*n,2)+' mGy/h':fmt(n,3)+' Gy/h'
@@ -87,6 +89,8 @@ export function reactorPanel(w,ui){
  return '<h3>'+D('Full-power forecast','定格運転時の予測')+'</h3>'+form+
   '<div class="spread wrap powerTabs"><b>'+stage+' · '+(f?.running?D('Generating','発電中'):D('Offline','停止中'))+'</b>'+
   main+(w.rovers[0]?.stalled?button('retry',D('Retry','再始動')):'')+'</div>'+
+  (f?.ready?powerChange(rates(w),{...w,fission:{...f,running:!f.running}},D,
+   f.running?D('After shutdown','停止後'):D('After start','起動後')):'')+
   '<p id="fissionError" role="status" class="red"></p>'+
   '<div id="fissionForecast">'+preview(w,f||REACTOR,ui)+'</div>'+
   '<hr><p>'+D('Modules','据付')+' '+(f?.modules||0)+' / 8　'+D('Radiators','放熱板')+' '+(f?.wings||0)+' / 2　'+
