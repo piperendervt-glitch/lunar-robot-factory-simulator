@@ -42,14 +42,14 @@ The HUD quotes the selected job at rated power before commitment. During work it
 | Handling and builder | Instant unloading, powered grip and installation 4 s each, rail 0.6 m/s, climb 0.15 m/s | Unload, grip and position 80 s each, rail 0.09 m/s, climb 0.03 m/s | Same as Standard | Assumed 2.4 m effective tool stroke, powered rail drive geared to three times wrist speed. |
 | Structural members | Open frames, rated joints | Section and joint stresses, 2 s insertion, 22 s per keyed face, 41.89 s for optional ties | Same as Standard, with strength and tolerance scatter | See 依頼14 for the assumed sections, forces and assembly strokes. |
 | Sieve | 30 kJ/kg | 36 kJ/kg | Same as Standard | Assumption that one fifth of the feed passes the screen twice, with the same output fraction. |
-| Rover pack | Continuous bus power | Continuous bus power | 1.2 kWh onboard, 0.5 kW dock charger | Assume 6 kg of cells at the existing 200 Wh/kg inside the 180 kg chassis. Charging efficiency 90% is an assumption. |
+| Rover pack | Onboard | Onboard | Onboard | All three default to 1.2 kWh, three vertical panels, 0.5 kW dock input. See the assumptions for request 37. |
 
 These are engineering assumptions (仮定) based on the ranges supplied in the request. No flight qualification or measured lunar throughput is implied. No outside data were retrieved.
 
 * Travel still solves wheel thrust, slip, compaction and grade. Limit rim speed by both the governor and the existing 500 W drive at 80% efficiency. The slow approach commands at least half the governed speed before steering losses. Manual proximity pickup requires 10% of the configured rim speed. The ramp uses 0.18 m/s in slow mode. At low speed the controller uses `slip = (rim − speed) / max(rim, speed, 0.15)` in forward drive. The blade inverts that same relation with `rim = max(speed + 0.15 slip, speed / (1 − slip))`. The available blade force and soil determine the cut depth as before. The two-strip benchmark in tests/run.mjs takes about 171 s, up from 31.73 s.
 * During digging, take H as full-slip hold from six wheels and F as the old blade resistance. Effective payload is `b = 5 min(1,H/F)` kg. Assume 100 W continuous arm draw including servo losses, holding and controls, plus the existing 60 W vehicle draw. Cap the wrist at `min(0.03, 0.8 × 100 / (F + b g))` m/s. Average throughput is b times wrist speed divided by the 3 m stroke. At rated output this is 0.05 kg/s, or 4.32 t per 24 h of uninterrupted digging. A braked vehicle integrates powered work up to each 5 kg transfer or the remaining partial load. Each transfer edits the same terrain and samples the actual depth. This is a cycle average. Kinematics, individual tooth loads and transport of grains through the bucket are approximate.
 * The builder retains its 60 N drive, rail adhesion, electrical pickup and 0.3 kW circuit. Assume 0.3 m effective turning radius at wrist speed for 0.10 rad/s. Assume 0.9 m to retract after seating, giving 30 s. The same handling gearing makes film deployment 240 s and stretches the collector's loading and fitting strokes to 80 s. The collector uses the existing 500 W arm allowance during unloading. Material transfers at the end of powered handling. The roller spray depicts the final discharge.
-* Earth shipments arrive charged. Local assembly draws an extra 1.2 × 3.6 / 0.9 = 4.8 MJ to charge a new pack. The complete cycle needs 52.8 MJ or 15,085.71 s at 3.5 kW. A working vehicle away from the dock integrates kWh from its watts and elapsed seconds. A parked vehicle away from the dock sleeps at assumed zero draw. Each dock contact is within the existing 1.12 m intake radius. A docked arm uses shore power and an idle plugged vehicle charges at up to 450 W after losses. Circuit schedules apply to the vehicle and charger. Automatic collection waits for a full charge after unloading. Manual departures can interrupt charging. There is no automatic return on low charge and no field recovery for an empty pack. Pack temperature, ageing and idle leakage are omitted. Tool and battery losses are assumed to dissipate locally.
+* Earth shipments arrive charged. Local assembly draws an extra 1.2 × 3.6 / 0.9 = 4.8 MJ to charge a new pack. The complete cycle needs 52.8 MJ or 15,085.71 s at 3.5 kW. A working vehicle away from the dock integrates kWh from its watts and elapsed seconds. A parked vehicle away from the dock sleeps at assumed zero draw. Each dock contact is within the existing 1.12 m intake radius. A docked arm uses shore power and an idle plugged vehicle charges at up to 450 W after losses. Circuit schedules apply to the vehicle and charger. Automatic collection waits for a full charge after unloading. Manual departures can interrupt charging. Automatic work can divert to a reachable dock or sunlight. A second rover with an arm can provide energy or a tow. Pack temperature, ageing and idle leakage are omitted. Tool and battery losses are assumed to dissipate locally.
 
 #### Reproducible operating times
 
@@ -198,7 +198,7 @@ The camera cuts, deployment sequence and tutorial lock are scripted. The prices 
 | 接続後24時間 | 431.60 | 159.90 | 146.75 |
 | 酸素50 kg販売完了 | 440.78 | 167.54 | 152.87 |
 | 小型便B発注 | 329.25 | 46.25 | 31.58 |
-| 越夜達成・地球回線回復後1時間 | 432.41 | 131.07 | 115.29 |
+| 越夜達成・地球回線回復後1時間 | 432.40 | 130.89 | 115.29 |
 
 **最小構成**は船体と基本電源だけで降りる。回収車もふるいもなく、原土の契約より先に補給が必要になる。大型便に回収車1台、追尾パネル2枚、電池・ふるい・炉・レール・初期セル・結合機・工場予備品を各1組、計1,365 kg積む。車は自走で降りて残りを据え付ける。標準・現実では長い搬入往復で消耗した車輪と軸受をここで結合機に順番に修理させ、予備品を合計2 kg使う。2地点の計1,140 kgを手動で回収し、同じ生産ラインを作る。1号車を西に移し、増車を指示する。2号車が掘り始めたら回路を止め、同じ中型便Aを発注する。敷設中に止まったら経路を再指示し、客機への接続で止まったら抽出回路を切って再指示する。入門は舗装後すぐに客機を予約する。標準・現実では500 m搬入に時間がかかり、この時点で予約すると実地形での長い日陰に到着する。給電できる時間に迎えるため、到着目標を開始後2,980,000秒として飛行時間を引いた時刻まで待って予約する。接続後は抽出回路の優先順位を下げて客機への供給を優先する。この試走では接続後の最初の24時間は地球方向が遮られ、通信料と全サービス加算はゼロ。
 
@@ -213,23 +213,25 @@ The camera cuts, deployment sequence and tutorial lock are scripted. The prices 
 | 中型便A搬入・線量計設置 | 501.20 | 268.14 | 258.14 |
 | 酸素1 kg製造・舗装 | 651.20 | 393.14 | 383.14 |
 | 客機着陸 | 669.20 | 408.14 | 395.14 |
-| 接続後24時間 | 669.74 | 408.86 | 395.72 |
-| 酸素50 kg販売完了 | 705.86 | 413.90 | 399.75 |
+| 接続後24時間 | 669.75 | 408.86 | 395.72 |
+| 酸素50 kg販売完了 | 705.16 | 413.90 | 399.75 |
 
 依頼26の走行履歴による締まりを含め、標準・最小の計6航程を同じ指示で再走した。依頼29で来訪機にも補給機と同じ噴射・砂付着を適用した。未封止の舗装で発電量の影響を受ける入門の最小構成では、酸素50 kgの販売時刻が 3,252,980.0 秒から 3,257,060.0 秒へ、滞在中の収入を含む残高が 705.82 Cr から 705.86 Cr へ変わった。標準・現実の最小構成ではどちらも販売時刻が 1.1 秒遅くなった。表には再計測した値を使う。
 
 依頼35で車輪の静止条件、接触と掘削の計算を変更したため、同じ指示で6航程を再計測した。標準構成の初回ふるい処理や中型便の発注・搬入などで秒の小数部に差があり、表の時刻を更新した。全航程の残高は上記の表と0.01 Cr単位で一致した。
 
+依頼37で全車の電源を車載電池と太陽電池に統一し、組立時の充電とドック待ちも含めて6航程を再計測した。3表はこの再計測値。入門の標準構成で回収車完成は68,014.5秒。入門の最小構成は客機滞在中の給電可能時間が変わり、給油終了時は705.16 Cr。
+
 | 到達時刻（秒） | 入門 | 標準 | 現実 |
 |---|---:|---:|---:|
-| 標準構成・最初の契約 | 4020.7 | 100464.1 | 115079.2 |
-| 標準構成・中型便A発注 | 66643.1 | 174614.2 | 190600.9 |
-| 標準構成・中型便A搬入 | 332232.7 | 473360.6 | 494005.9 |
-| 標準構成・酸素50 kg販売 | 1040000.0 | 1177940.0 | 1198460.0 |
-| 最小構成・大型便搬入 | 265828.4 | 361906.5 | 377207.6 |
-| 最小構成・最初の契約 | 269846.8 | 371955.5 | 387256.7 |
-| 最小構成・中型便A発注 | 357845.5 | 479784.5 | 497680.4 |
-| 最小構成・酸素50 kg販売 | 3257060.0 | 3071714.4 | 3071714.4 |
+| 標準構成・最初の契約 | 4020.7 | 115471.4 | 115471.4 |
+| 標準構成・中型便A発注 | 68014.5 | 190993.0 | 190993.1 |
+| 標準構成・中型便A搬入 | 333635.4 | 494643.3 | 494643.4 |
+| 標準構成・酸素50 kg販売 | 1041200.0 | 1199060.0 | 1199060.0 |
+| 最小構成・大型便搬入 | 265926.6 | 377762.1 | 377762.1 |
+| 最小構成・最初の契約 | 269944.9 | 387811.2 | 387811.2 |
+| 最小構成・中型便A発注 | 358549.5 | 498379.0 | 498379.3 |
+| 最小構成・酸素50 kg販売 | 3180260.0 | 3071714.4 | 3071714.4 |
 
 **調整の根拠**。変更前に全モード共通の1,350 Crで同じ手順を試すと、標準構成は中型便Aの発注後14.18 Cr、最小構成は大型便発注後304.43 Crだった。標準構成の中型便発注が最も資金に余裕のない時点となるため、これを基準にした。
 
@@ -898,7 +900,7 @@ The scoop samples the centre of its patch before and after each cut, weighting a
 - 遠方へ向かう走行帯は東西 ±620 m、南端 −620 m。近距離の格子の外では8近傍の疎な0.5 m格子を使う。距離 d の辺の勾配 g は標高差の絶対値を d で割り、20%超は通れない。経路の評価長は d (1 + 0.6g − 0.1f) m。f は10 cm格子に残る整地済みの割合。勾配10%で6%増、全幅の整地で10%減とする探索上の**仮定**。対角距離を含む残距離推定に1.2倍の重みを置き、調査する格子点は12万まで。障害物を避ける余裕は船体半径に0.75 m、原子炉中心から1.35 m、ほかの停止車から1.4 m。行き止まりや大きな迂回で探索が打ち切られる場合がある。最短経路の保証はない。
 - 回収車がブレードを通した列は f = 1 とし、車体中心下の補間値を使う。掘削や盛土で動いた土に以前の係数を残さない。地盤の支持係数 kc、kφ を (1+f) 倍にする**仮定**。既存の n = 1 の車輪式で、同じ荷重の整地済み区間は沈下量が 2^(−2/3) ≈ 0.630 倍、転がり抵抗が 2^(−1/3) ≈ 0.794 倍。せん断接触長も変わる。速度の割増は行わず、車輪と押土に同じ支持力を使う。直進可能な長い平坦路を地形にあらかじめ作ってはいない。
 - 「運営 → 採氷・運搬経路」で補給機からの回収を往復・1往復・新規出発停止に切り替える。既定は従来の往復。経由点は1点、往復両方に使い、現場の閉塞時は再指示が必要。見積りは投入口から経由点を通ったランプまでの折れ線距離を L、車輪周速を v として、1往復 2L/v に入門4秒、標準・現実160秒の荷役時間を足す。各積荷は200 kg・0.25 m³の両制約を使う。荷台に残る分の全往復の下限と、運転中の経路・積み下ろし・充電の残り目安は別に表示する。走行中の見積りは未整地・水平面に換算し、坂や渋滞による遅延は逐次反映される。
-- 走行・荷役・掘削中の保温は 0.45 max(0,140 − T) W、初期の運転連動時は前照灯または作業灯が 15(1 − V) W。熱の漏れを0.45 W/K、始動部保温の代表温度を140 K、照明定格15 Wとする**仮定**。T はその場所の表面平衡温度、V は車体高さ0.5 mでの太陽可視率。0.5 m、60秒、地形の改変ごとに再標本化する。永久影で約42.9 Wを車両の既存負荷に加算。入門・標準は基地からの連続給電を仮定、現実では内蔵電池を消費。停止・休眠時の保温、保温電力への機体の熱慣性の影響、凍結による故障は省略する。摩耗の熱疲労には依頼15の筐体温度を使う。常時点灯・消灯とカメラの給電は後述の版16の規則を使う。描画時は中心の地表上5 mの太陽も参照して縁やマストを描く。影の範囲と解像度は後述の依頼17の設定に従う。露出と補助光は視認性のための表現上の仮定。描画用の露出や影の近似は発電・熱計算への入力に使わない。
+- 走行・荷役・掘削中の保温は 0.45 max(0,140 − T) W、初期の運転連動時は前照灯または作業灯が 15(1 − V) W。熱の漏れを0.45 W/K、始動部保温の代表温度を140 K、照明定格15 Wとする**仮定**。T はその場所の表面平衡温度、V は車体高さ0.5 mでの太陽可視率。0.5 m、60秒、地形の改変ごとに再標本化する。永久影で約42.9 Wを車両の既存負荷に加算。依頼37から全現実度で車載電源を使用。停止・休眠時の保温、保温電力への機体の熱慣性の影響、凍結による故障は省略する。摩耗の熱疲労には依頼15の筐体温度を使う。常時点灯・消灯とカメラの給電は後述の版16の規則を使う。描画時は中心の地表上5 mの太陽も参照して縁やマストを描く。影の範囲と解像度は後述の依頼17の設定に従う。露出と補助光は視認性のための表現上の仮定。描画用の露出や影の近似は発電・熱計算への入力に使わない。
 - 氷を含む既知の調査区は (28, −42) m と東西2 mの3区画で各570 kgと**仮定**。指示時に調査座標を登録し、同じ地盤を各バケットの全質量だけ掘り下げる。自動回収は通常のレゴリスを対象とする。氷は荷の一部として質量と電池負荷に含める。投入口に戻って荷下ろしを完了した分だけ、乾燥分をふるい原料、含氷量を密閉原料中の氷として別々に記帳。採掘契約の原土量には乾燥分だけを加える。固体の保管場所は投入口脇の地面とし、氷が最初から精製水として使えることはない。
 - 「酸素・計算」でプレイヤーが入力を切り替える。既存の地球製抽出装置に密閉加熱槽と水電解部を含む**仮定**で、4 kWと扉放熱板の余力を共用。25 MJ/kg の既存予算を密閉分離・融解5 MJ/kg、電解・冷却・液化20 MJ/kgに配分する**仮定**。定格1 kgで1,250秒と5,000秒。水は処理槽で保持し、満杯のガスタンクを超えて生産できない。水と液化ガスは船体荷重に加える。乾燥分の選別と熱処理は独立した流れに簡略化した。水素は液化貯蔵まで。既存のメタン・酸素機に水素を代用できない。
 - 現実・追尾翼2枚、電池2台、回収車、ふるい、抽出装置、極低温タンク各1台で確認。中央まで約50.48 m、掘削開始307.33秒、積載完了4,307.33秒、帰投投入4,751.50秒。200 kgのうち氷8.80536 kg、乾燥分191.19464 kg。全量を処理して蒸発分を含め酸素7.82699 kg、水素0.97837 kg。初期の氷・水・ガス在庫はゼロ。
@@ -2059,7 +2061,7 @@ Edge の CPU プロファイルでは地形の高さ補間に処理が集中し�
 * 歯車は焼結用原料2 kgで砂型を焼いて金属を注ぎ、冷却後に歯を切り、仕上げる。1組4.4 kg の素材・表面材から製品4 kg、戻り材0.4 kg、型は使用済み2 kg。異種材のときは Ti 0.5 kg、処理剤・固体潤滑のときは輸入品0.1 kgで鉄の一部を置き換える。仕上げの工具仕事は組立1 kg相当。リンク、ねじ、ばねは棒2.2 kgから一式2 kgと切りくず0.2 kg。くず率は5〜20%程度の仮定。
 * 着色板15 kgを加工して碍子素材15 kg。単管試料は板1 g、Ti 0.5 g、碍子1 gと残りの焼結原料。薄肉のため切削10 g、組立50 gに相当する工具仕事（各0.3〜3倍）を課す。60秒間加熱して負荷利得が1を超えれば合格。標準架は試料も組み込む。架1台の板・Al・Ti・碍子は順に標準 5・2・1・6 kg、B/C 2・1・0.5・3 kg（各概ね±30%）。試作分を含む総質量からこの配合・既製の試料・輸入被覆を引き、残量を焼結原料でまかなう。規格外と未使用の被覆材は残渣に残す。架を予熱し、在庫の試験済みモーターを拘束して120秒（60〜300）制御。更新ごとに1/8回転単位の偏差 +2 に対して指令 +4。更新数は通電換算秒数 × 更新周波数の整数部、回転数は更新数 × 4 / (8 × 更新周波数)。実際に回転して試験を完了した時点で達成する。架の放熱板は予熱または運転時の架自身の電力分を受け持ち、制動側は依頼21のパネルを使う。
 * 制御架は電力が途切れると再予熱。標準は据置試験用、B と C は搭載可能。機体上では受信済みの動作を続ける既存制御に接続し、起動・給電・指令の速度と寿命を反映する。配線プログラムの演算を追うのは試験台。走路探索や通信、障害物の判断を4ビットだけで実行できるとの想定は置かない。計算売上には算入できない。
-* 組立後、回収車は出庫地点が空くまで待つ。車載電池を使う設定では、母線から0.5 kW・効率90%で1.2 kWhを充電し、投入4.8 MJのうち4.32 MJを蓄え、残る0.48 MJを放熱。電池を扱わない設定では従来どおり母線から直接消費する。結合機はレールへの据付指示込みで製作し、空きがない場合は表示した既設機を取り外し、取り外した機体・部品・消耗記録をドックに保管する。庫内の移載は組立仕事に含め、保管した旧機の再出庫は扱わない。
+* 組立後、回収車は出庫地点が空くまで待つ。車載電池を使う設定では、母線から0.5 kW・効率90%で1.2 kWhを充電し、投入4.8 MJのうち4.32 MJを蓄え、残る0.48 MJを放熱。依頼37で全現実度に適用。結合機はレールへの据付指示込みで製作し、空きがない場合は表示した既設機を取り外し、取り外した機体・部品・消耗記録をドックに保管する。庫内の移載は組立仕事に含め、保管した旧機の再出庫は扱わない。
 * 設備は完成時にはドックに置く。結合機が積載し、建設した枠に設置して初めて動く。撤去・回収した同じ個体を再設置しても摩耗は戻らない。回収車・結合機の駆動部は部品表から同じ仕様で交換する。消耗率最大の部位を示し、二系統の回収車は左右一式を同時交換。部品を運ぶ別の機体、在庫、電力、工具の到達範囲を依頼15の保守と同様に検査する。交換品と等しい質量の旧部品を現地に残し、他の部位の消耗率は保持する。遠方・高所では保守できない場合がある。建設枠の設備の交換は撤去と別機の据付による。
 * 補助電解炉、鋳造機、プリンタ、旋盤、ガラス炉は、それぞれ電解・鋳込み・造形・切削・ガラスの溶融段階に限り、同一の発注分を分担する。通電中の補助機の実効仕事率は作業電力 × 給電率 × 速度比、制御器の電力は別に必要。残る入力は熱に戻す。共通の浴やガラスが温まるまで進まず、追加の電子銃も同じ造形台の900 K制限に従う。鋳造機は流入した高温金属の顕熱も含めて各機の3.359 kWパネルに放熱。ほかの補助機は筐体に入力電力相当の放熱器を持つ仮定（必要能力の1〜1.5倍）。補助炉は共通浴の追加の電解区画であり、独自の休止時保温や別ロットの並列予約は扱わない。電極消耗は生産量に対する依頼21の合計で計上する。
 
@@ -4098,7 +4100,7 @@ Nodeで各3回の実時間の中央値。走行は出発70秒後、滞在は5時
 ## 依頼36　周辺の調査とローバーの電源
 
 - [月面の案内](src/region.mjs)は従来の地図上の地点に加え、東・北の順で (−1, 650) m、(0, 200) m、(200, 360) m を表示する。最初の点は依頼35で走った北の地点。後の二点は、着陸時に日が当たり基地を見通せる比較的暖かな地面と、自動走行できる傾斜地の例を [LOLA の既存地形](tools/terrain/README.md) から選んだ。表示範囲は尾根と同じ 200 m。選点と縮尺は比較用の**仮定**。特産物、到達による効果、走行制限は追加しない。案内を開くと、現在の [地表の計算](src/atlas-route.mjs) を用いる。地球の報告に含まれない現地の数値と見通しは表示しない。
-- [依頼12の採用表](logs/astra12.report.md)どおり、入門と標準で車載電池を省略すると、距離によらず機体の負荷を基地の電力に計上する。ケーブルや無線送電の物理を含まない**仮定**。現実または個別設定で車載電池が有効な場合の容量 1.2 kWh、充電器入力 0.5 kW、効率 90% も既存の**仮定**。充電、補機、組立所要量、保存版 31 に変更なし。[比較と実走](docs/range36.md)は初便の設定だけで両者を比較した。検査は [地点と観測範囲](tests/region36.mjs)、[30 分の手計算](tests/physics.mjs)、[往復・建設](tests/range36.mjs)、[機体間の中継](tests/relay36.mjs)。
+- **旧仕様（依頼37で終了）** [依頼12の採用表](logs/astra12.report.md)どおり、入門と標準で車載電池を省略すると、距離によらず機体の負荷を基地の電力に計上する。ケーブルや無線送電の物理を含まない**仮定**。現実または個別設定で車載電池が有効な場合の容量 1.2 kWh、充電器入力 0.5 kW、効率 90% も既存の**仮定**。充電、補機、組立所要量、保存版 31 に変更なし。[比較と実走](docs/range36.md)は初便の設定だけで両者を比較した。検査は [地点と観測範囲](tests/region36.mjs)、[30 分の手計算](tests/physics.mjs)、[往復・建設](tests/range36.mjs)、[機体間の中継](tests/relay36.mjs)。
 
 ## 依頼36　刃から荷台へ移る砂と、残る地形
 
@@ -4117,3 +4119,38 @@ Nodeで各3回の実時間の中央値。走行は出発70秒後、滞在は5時
 - [見本の位置](src/construction.mjs)は画面操作用の**仮定**。カメラの視線を現在の基地の傾いた座標系へ逆変換する。始点 o、方向 d に対し、フレーム上面または新しい部材の高さの半分だけ下げた面 z までの係数 t = (z − o.z) / d.z。平行または t が負なら候補にしない。交点 (o.x + t d.x, o.y + t d.y) からの水平距離が最も短い中心を選ぶ。対象は既存フレームの東西南北にある従来の 1 m 間隔の接続先。設備は既存フレーム上。上下方向は詳細で選ぶ。同距離では選んでいたフレームを優先する。0.76 m は 1 m 正方形の中心から角までの約 0.71 m に少し余裕を取った入力の**仮定**。接合の許容誤差ではない。離れた赤い見本は部材を作らず設置命令も送らない。
 - 表示する時間は [従来の見積もり](src/timing.mjs)の定格焼結秒数と搬送・取り付け秒数の和。帰り、前の仕事の終了待ち、通信や今後の電源状態の変化は含まない。入荷した設備をそのまま取り付ける場合は焼結時間 0。表示する焼結炉と結合ロボットの電力は各段階の負荷。[各段階の電源予測](src/energy-ui.mjs)で現在の発電・蓄電・配電と比較する。給電停止や構造上の危険は警告に留め、勝手に電源・運転・形状を変更しない。
 - 位置と担当を決めた後は既存の [見積もりと施工](src/sim.mjs) に従う。担当を「自動」にすると従来の推薦を使い、推薦先が動けずもう一方が使えるときだけ交替する。資材の予約、実際の焼結、消費電力、発熱、レール上の運搬、強度、接合は従来と同じ。手計算は [physics.mjs](tests/physics.mjs)、規則は [construction36.mjs](tests/construction36.mjs)。保存する世界は版 31 のまま。説明の再生待ちは画面側の設定に保存し、物理時計には影響しない。
+
+## 依頼37　採掘ローバーの構成と車載電力（保存版32）
+
+ここからは全現実度に適用。依頼12・36の距離制限のない給電と、車載電池を省く選択を廃止した。[構成の探索、経路別実測、移行](docs/rover37.md)と[車体、荷台、給電線の寸法と描画の仮定](docs/rover37-view.md)を参照。
+
+### 比較対象と部品表
+
+依頼主から提供された NASA の公表値を転記した。VIPER は月の南極向けで、側面3枚、1枚あたり320 W、後ろの角から2枚に当たると最大約450 W、寿命初期・0 ℃で電池5,420 Wh、走行時約450 kg、打ち上げ時490 kg、暗所で最小電力なら約50時間。[NASA IAC 2024](https://ntrs.nasa.gov/api/citations/20240010794/downloads/20240818%20VIPER%20Manuscript%20IAC%202024.pdf)、[NASA LSIC 2024](https://ntrs.nasa.gov/api/citations/20240013903/downloads/LSIC_2024-Tech%20Infusion_Panel-VIPER_Mob-HW.pdf)、[NASA VIPER in depth](https://science.nasa.gov/mission/viper/in-depth)。この世界の機種は貨物用に独自に設計したもので、VIPER の重量・耐寒試験を外挿していない。
+
+以下の設計値、質量・価格の配分、調達区分、制御しきい値はすべて**仮定**。中央の寸法・定格と工場の単価は従来の180 kg機が基準。[機種の計算](src/rover.mjs)で派生値を作り、注文と保存には選択項目だけを持つ。
+
+| 車体 | 寸法倍率 | 荷台上限 kg | 焼結材 kg | 走行系の基本部品 kg | 梱包 m³ |
+|---|---:|---:|---:|---:|---:|
+| 小 | 0.875 | 150 | 45 | 39 | 0.9 |
+| 中 | 1 | 200 | 60 | 50 | 1.2 |
+| 大 | 1.125 | 300 | 85 | 65 | 1.6 |
+
+- 車輪数は既存の6。直径0.32 m、幅0.144 m、入門の周速1.5 m/sと旋回速度1.8 rad/s、低速の周速0.18 m/sに寸法倍率を掛ける。低速の旋回は周速÷0.6 m。長手方向の接地点と左右輪の間隔は既設の昇降機とレーンに合わせて固定。荷台は100〜300 kgを50 kg刻み。バケットは幅0、0.4、0.6、0.8 m、深さ上限0.15 m。幅0は掘削・整地不可。腕は荷役、据え付け、救援用で、刃と荷台の傾動は専用機構。駆動定格300、500、800 Wから選ぶ。
+- 基本部品に、荷台容量÷20 kg、刃幅1 mあたり20 kg、電池200 Wh/kg、太陽電池5 kg/m²、追尾機構4 kg、定格50 Wあたり1 kg、中継3 kg、カメラ2 kg、照明1 kg、保温2 kg、腕18 kgを加え、0.1 kg刻みに丸める。電池は0.6、1.2、2.4、5.42 kWh。既定は焼結材60 kgと部品120 kg。地球で完成させた場合の価格は各料金表の180 kg機価格×機体質量÷180。輸送費と上限はその質量・体積で別途計算。
+- 月の組立機では開始時に焼結材と交換部品を実際に引き当てる。部品は地球からの予備品を質量で管理し、セル、センサー、電装品まで必要な組合せで梱包されたと仮定。品目別在庫はこの組立機では区別しない。従来の48 MJを焼結材の加工24 MJと部品取付24 MJに二等分し、各量に比例させる。総仕事 MJ は焼結材 kg×0.4＋部品 kg×0.2＋容量 kWh×3.6÷0.90。既定52.8 MJ、遠出88.3 MJ、運搬71.6 MJ。既存の組立ラインの実効電力で積算。完成後も出口が空くまで待つ。
+- 別系統の金属工場の月産機は210 kgの固定設計を維持。部品表の輸入パック8 kgに蓄電セル6 kgと薄い発電セル2 kg、現地加工する構体に支持板4 kgを含め、合計6 kgの太陽電池を取り付ける仮定。電池式レール台車に同じパックを使う場合、発電セルは収納状態のまま。結合ロボットは電路付きレールの接点から給電。補給場の土手は各地点200 kgを4か所に運び、荷台が小さければ同じ地点を分割往復する。連絡通路と枠120 kgは一括搬送。
+
+### 走行、光、電力
+
+- 質量は車体・搭載品・荷の合計。走行は既存の車輪と砂、斜面の重力、転がり抵抗、すべり、摩耗、土の移動を30 Hzで解く。予測は各輪荷重 W = mg cosθ / 6、要求推力 F = Rc + W tanθ とし、車輪の剪断力 H(s) = F のすべり s を18回の二分法で求める。周速 u は定格周速と ηP / max(60 N,6F) の小さい方にカメラによる速度率を掛ける。通常の効率ηは0.8。速度 u − s max(u,0.15 m/s)、駆動入力 6 max(0,F) u / η。下りで回生はしない。接地圧 W/(bL)。表示する限界勾配は満載・未整地で H(1) = F の勾配を0〜1から18回の二分法で求める。既存の経路探索は勾配20%を上限とする。運転中の加減速、切削と車体の接触は実走でのみ扱う。
+- 太陽電池は1枚0.2、0.4、0.6 m²。側面1枚は後面、2枚は左右、3枚は後面と左右。上向きと追尾マストは各1枚。受光中心は順に地表上0.85、1.4、1.9 m。太陽の単位方向を車体の方位と6点の接地面の傾きで変換する。発電 W = 1361 W/m² × 0.30 × 1枚の面積 × Σ max(0,面法線・太陽方向) × 太陽の見える割合 × exp(−τ)。日射定数は既存値、効率は基地の追尾パネルと同じ**仮定**。追尾は正対、作動に発電のうち最大8 Wを使う。マストと上向きパネルは格納時0。地形の地平線と太陽の円盤を既存の日照計算で調べ、座標は0.5 m刻み、永久影と屋内は0。太陽方向は走行中30 Hz、停止時は通常60秒以下の区間の中点。隣の機体による遮蔽とパネル相互の影は省略。
+- τは既存の車体前後の付着光学深さの平均とする**仮定**。予測でも滑走距離 |su|Δt と沈み込みから既存の車輪の砂量を求め、後端の付着係数3と前後平均1/2を適用する。舗装上の係数0.1。予測経路は往路の折れ線を逆に戻り、往路は現荷重、復路は満載。各辺を4 m以下に等分、長い辺は最大64区間で近似し、区間ごとに勾配、路面、進行方向、見込時刻の影と発電、照明、保温、駆動を積算する。表示は各行程の出発時からの最大累積不足量。日なたの余剰は空き容量まで、途中で不足すればその後の発電で打ち消さない。掘削、発進、方向転換、荷役、待ち時間は含まない。
+- 制御器の既定60 Wから、中継なしで3 W、カメラなしで5 Wを引く。基本アンテナで自車の通信は可能。カメラを外すと撮像不可、走行等は既存の暗所相当の速度率0.5。前照灯・作業灯は各15 W。走行・作業中の保温は既存の0.45 max(0,140−T) Wと建物の断熱係数を使用。取り外した場合は加熱しない。電池の低温容量曲線、凍結故障、劣化、休眠時漏電は省略。構成画面は日陰80 K、満充電、走行は満載で前照灯を連動設定とし、日陰で照明がなければ車輪の周速を半分にする。暗所待機は荷待ちで制御と保温を継続し照明を消した条件。機器を切って休眠した車両の消費は0 W。
+- 車外の基地電源を使えるのはホッパー前 (−2.7, −2.38) mの半径1.12 m以内で接続条件を満たした停車中のみ。作業と充電を切り替え、入力最大0.5 kWを回路の配分に従って使う。電池の充電効率90%、放電効率95%は**仮定**。車載発電から追尾と現地の負荷を引き、余剰電力×0.90、または不足電力÷0.95を積算する。満充電では余剰を捨てる。損失は機体・端子付近に放熱する。電池切れ時は停止。現地充電は腕と接続線のある支援車が接近して作業し、支援車側に0.5 kWと制御等の消費、受け手に最大0.45 kWを計上。接続時に残量25%までの不足量から通電時間を決める。受け手自身の発電・消費によって終了時残量は変わる。
+- 20%で機体番号つきの警告を1回出し、25%を超えると再び有効。自動退避は1台ずつ切替。繰り返し・自動採掘・貨物の運搬では20%を目安とし、残量80%未満で新しい経路を走り始める際も往復の不足を調べる。空いていて届くドックを優先。届かず現在地の発電が60 W未満なら、半径2、5、10 mの順で8方位を調べ、通行可能で60 Wを超える地点がある最初の円から最大出力の地点を選ぶ。候補がなければその場で停止して待つ。休眠時も明示的な照明・カメラの電力は使う。原則80%で中断した行程を再開。荷降ろし待ちでドックが空いたら残量がある限り先に荷を届ける。経路が塞がれた場合や永久影で救援が必要な場合はプレイヤーが指示する。手動走行は予測にかかわらず指示できる。
+- 版31の移行では既存車を既定構成にし、残量が記録されていれば引き継ぎ、記録がなければ満充電とする。計算途中の区間を保存時刻から再計算し、地形、在庫、仕事、支払いを引き継ぐ。既存の機体の代金や部材を再請求しない。受注済みの旧便にも既定構成を適用。検査は [手計算](tests/physics.mjs)、[実走と移行](tests/rover37.mjs)、[組立](tests/rover37-config.mjs)、[荷物の上限](tests/rover37-limits.mjs)、[操作と警報](tests/hud37.mjs) で行う。
+
+### 版32の保存容量
+
+[保存処理](src/save.mjs)では、これまで通りまず通常のJSONを書き、ブラウザーが容量不足を返した場合だけ短縮する。版31の実際の53件達成時の保存は3,686,078文字あり、元の保存を残すと従来の2文字ずつの短縮ではこの環境の保存欄に収まらなかった。このため版32では、数値や区切りなど頻出する32種の文字が3つ続く場合に限り、各文字の5ビットの番号を順に並べ、UTF-16の空き範囲16,640〜49,407に1単位で保存する。それ以外は従来通りで、旧版の2文字ずつの短縮、非ASCII、混在する文字を読み戻せる。文字の番号と範囲は符号化のための実装上の選択。世界の数値と時刻は丸めない。[旧版と新版の往復検査](tests/save31.mjs)と[Chromeでの移行](tests/rover37-migration.py)を参照。

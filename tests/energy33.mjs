@@ -31,12 +31,14 @@ function check(w){
  const w=init()
  w.store=2.8;w.temp=293;w.feed=60
  const free=check(w)
- close(free.used,1.06)
- close(free.net,8.94)
- assert.equal(free.vehicles[0].mode,'direct')
+ // At the garage the 60 W rover controller is no longer a base load.
+ close(free.used,1)
+ close(free.net,9)
+ assert.equal(free.vehicles[0].mode,'pack')
+ close(free.vehicles[0].bus,0)
  const before=structuredClone(w)
  const ghost=buildPower(w,quote(w,0,0),jp.D,1)
- assert.match(ghost,/焼結中 需要 \+8 kW .*余り 8.94 → 0.94 kW/)
+ assert.match(ghost,/焼結中 需要 \+8 kW .*余り 9 → 1 kW/)
  assert.match(ghost,/結合ロボット B 需要 \+0.3 kW/)
  assert.match(buildPower({...w,lost:[1]},quote(w,0,0),jp.D,1),/使用できる結合ロボット/)
  assert.deepEqual(w,before)
@@ -45,20 +47,20 @@ function check(w){
  configure(w,'furnace',2,'all')
  configure(w,'sieve',0,'all')
  const batch=check(w)
- close(batch.used,10.56)
- close(batch.clock.hours,5)
+ close(batch.used,10.5)
+ close(batch.clock.hours,5.6)
  const l=batch.loads.find(l=>l.id==='sieve')
- assert.match(circuitPreview(w,batch.r,l,jp),/需要 -1.5 kW .*余り -0.56 → 0.94 kW/)
+ assert.match(circuitPreview(w,batch.r,l,jp),/需要 -1.5 kW .*余り -0.5 → 1 kW/)
  assert.deepEqual(shedLoads(w,batch.r).map(l=>l.id),['sieve'])
  assert.deepEqual(w.policy.sieve,{rank:0,when:'all'})
  w.store=0
  const empty=check(w)
  close(empty.used,10)
- close(empty.loads.find(l=>l.id==='sieve').used,.94)
+ close(empty.loads.find(l=>l.id==='sieve').used,1)
  assert.equal(empty.clock.state,'empty')
  const off=switchState(w,'sieve',false)
- close(check(off).net,.94)
- assert.match(switchPower(off,'sieve',jp.D),/需要 \+1.5 kW .*余り 0.94 → -0.56 kW.*ふるい分け 62%/)
+ close(check(off).net,1)
+ assert.match(switchPower(off,'sieve',jp.D),/需要 \+1.5 kW .*余り 1 → -0.5 kW.*ふるい分け 66%/)
  assert.equal(off.policy.sieve.rank,0)
  assert.equal(w.policy.sieve.when,'all')
  assert.equal(batteryClock(0,0,-1).state,'absent')
@@ -75,14 +77,22 @@ function check(w){
  assert.equal(plugged.mode,'charge')
  close(plugged.bus,.5)
  close(plugged.input,.5)
- close(plugged.net,.45)
- close(plugged.clock.hours,2)
+ assert.ok(plugged.solar>0)
+ close(plugged.net,.45+.9*plugged.solar/1000)
+ close(plugged.clock.hours,.9/plugged.net)
+ const plain=init({...presets.standard,roverSpec:{mount:'none'}})
+ Object.assign(plain.rovers[0],dock,{kwh:.3})
+ const dockOnly=check(plain).vehicles[0]
+ close(dockOnly.solar,0)
+ close(dockOnly.net,.45)
+ close(dockOnly.clock.hours,2)
  rover.v=.5;rover.watts=400;rover.lights={head:false,work:false}
  const moving=check(w).vehicles[0]
  assert.equal(moving.mode,'pack')
  close(moving.bus,0)
- // Drive current plus the actual local heater draw in shade.
- const kw=(400+auxiliaryPower(w,rover))/1000
+ // Panels supply the vehicle first. Discharging the pack costs 1/0.95
+ // times the uncovered draw of drive, controller and local auxiliaries.
+ const kw=(400+auxiliaryPower(w,rover)-moving.solar)/(1000*.95)
  close(moving.net,-kw)
  close(moving.clock.hours,.3/kw)
 }

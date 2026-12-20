@@ -21,6 +21,7 @@ const plant=(realism={},items={})=>init({tier:'heavy',items:{rover:1,reactor:1,b
 }
 {
  const w=plant({battery:true,wear:true,remote:true}),r=w.rovers[0],kwh=r.kwh
+ r.spec={...r.spec,mount:'none'}
  r.lights={head:false,work:false}
  send(w,{armTarget:.5,wristTarget:1,turn:1})
  assert.equal(w.camera,0)

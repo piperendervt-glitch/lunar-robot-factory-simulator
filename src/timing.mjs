@@ -2,7 +2,8 @@
 // electrical and cooling fractions fixed until the next HUD update.
 import {DT,G,ROVER,PLANT,specs,kits,count,track,future,distances,vertical,carrying,payload,rates,diggingRate} from './sim.mjs'
 import {SOIL,E_SINTER,cruise,wheel} from './physics.mjs'
-import {dock,PACK,packPower,plugged,driveRates,railRates,sieveWork,assemblyWork,armTime} from './realism.mjs'
+import {vehicle,capacity,roverModel} from './rover.mjs'
+import {dock,packPower,plugged,driveRates,railRates,sieveWork,assemblyWork,armTime} from './realism.mjs'
 import {SCALE,strip} from './terrain.mjs'
 import {E_ICE,E_MELT} from './industry.mjs'
 import {unroll} from './power.mjs'
@@ -12,7 +13,7 @@ const seconds=(joules,kw)=>kw>0?joules/(1000*kw):Infinity
 export const sinterSeconds=kg=>seconds(kg*E_SINTER,PLANT.print)
 export const sieveSeconds=(kg,w)=>seconds(kg*sieveWork(w),w.equipment.sieve*PLANT.sieve*efficiency(w,'sieve')+count(w,'mill')*specs.mill.kw)
 export const digSeconds=(kg,w,r={load:0})=>w?.realism?.excavate?(kg-(r.stroke||0))/diggingRate(r):
- kg/(ROVER.scoop.w*ROVER.scoop.d*ROVER.scoop.v*SOIL.rho)
+ kg/(vehicle(r).width*ROVER.scoop.d*ROVER.scoop.v*SOIL.rho)
 
 // Lower bound for one planned round trip. Routes with a waypoint take
 // both legs on each pass. The actual in-progress ETA uses the wheel law.
@@ -26,6 +27,7 @@ export function cargoSeconds(w,ramp){
 // Estimate the current route on level ground, without changing the path.
 // Use full-slip thrust for acceleration and solve H = Rc for cruising slip.
 function roverSeconds(w,r,grid){
+ const ROVER=vehicle(r)
  if(!grid)return Infinity
  const g=r.grade,{wheels,D,b,scoop}=ROVER,mass=(r.machine?.mass||ROVER.mass)+r.load
  const {vmax,yaw,blade}=driveRates(w,ROVER)
@@ -124,7 +126,7 @@ export function estimates(w,q){
  const j=w.jobs[0],printing=w.jobs.find(b=>b.p<1)
  if(j?.p>=1)add(j.fixed||j.phase==='back'?'return':'place',builder?carriageSeconds(w,j)/builder:Infinity,j.who)
  if(printing)add('print',seconds(printing.cost*(1-printing.p)*E_SINTER,print),printing.who)
- if(w.progress||lineKw)add('assembly',seconds((1-w.progress)*assemblyWork(w,PLANT.kit),lineKw)||Infinity)
+ if(w.progress||lineKw)add('assembly',seconds((1-w.progress)*assemblyWork(w,roverModel(w.roverSpec).kit),lineKw)||Infinity)
  const sieving=seconds(w.raw*sieveWork(w),sieve)
  if(w.raw)add('sieve',sieving)
  if(input?.kg){
@@ -141,14 +143,14 @@ export function estimates(w,q){
   else if(r.waitDock)add('travel',Infinity,i)
   else if(r.grade||r.goal)add(r.grade?'grade':'travel',roverSeconds(w,r,grid),i)
   else if(r.dig){
-   const kg=Math.min(ROVER.cap-r.load,w.sites.find(s=>s.id===r.dig)?.m||0)
+   const kg=Math.min(vehicle(r).cap-r.load,w.sites.find(s=>s.id===r.dig)?.m||0)
    if(kg>0)add('dig',digSeconds(kg,w,r)/grid,i)
-  }else if(w.realism?.battery&&plugged(r)&&r.kwh<PACK){
-   add('chargeRover',(PACK-r.kwh)*3600/packPower(r,lights.rovers[i].supply,false,false,lights.rovers[i].charger),i)
+  }else if(w.realism?.battery&&plugged(r)&&r.kwh<capacity(r)){
+   add('chargeRover',(capacity(r)-r.kwh)*3600/packPower(r,lights.rovers[i].supply,false,false,lights.rovers[i].charger,lights.rovers[i].solar),i)
   }
  }
  const lines=Math.max(1,Math.min(...kits.map(k=>count(w,k))))
- const assembly=seconds(assemblyWork(w,PLANT.kit),lines*kits.reduce((sum,k)=>sum+specs[k].kw,0))
+ const assembly=seconds(assemblyWork(w,roverModel(w.roverSpec).kit),lines*kits.reduce((sum,k)=>sum+specs[k].kw,0))
  return {active,assembly,flight:PLANT.flight,print:q&&q.cost?sinterSeconds(q.cost)/efficiency(w,'furnace'):q&&0,
   place:q?.path?carriageSeconds(w.jobs.length?future(w):w,q):undefined}
 }

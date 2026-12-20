@@ -1,14 +1,15 @@
 // The vehicle inventory includes the material in the tool. Partition that
 // same load for display. There is no second pile added to the height map.
 import * as T from 'three'
-import {ROVER} from './power.mjs'
+import {vehicle} from './rover.mjs'
 import {SOIL} from './physics.mjs'
 import {solarShader} from './shadows.mjs'
 
 const width=.56,base=.08,charge=5
-export function scoopLoad({cutDepth,load}){
- const available=cutDepth>0?Math.max(0,Math.min(load,ROVER.cap-load)):0
- const kgPerMetre=width*base*SOIL.rho/2
+export function scoopLoad(r){
+ const {cutDepth,load}=r,m=vehicle(r)
+ const available=cutDepth>0&&m.width?Math.max(0,Math.min(load,m.cap-load)):0
+ const kgPerMetre=(m.width-.04)*base*SOIL.rho/2
  const height=Math.min(available/kgPerMetre,1.6*(cutDepth||0))
  const lip=Math.min(available,height*kgPerMetre),pipe=Math.min(charge,available-lip)
  return {height,lip,pipe,bed:load-lip-pipe,phase:(load%charge)/charge}
@@ -74,7 +75,7 @@ export function scoopView(rover,intake,bearing,looseSoil){
  }
  const tube=new T.CylinderGeometry(.045,.052,1,16)
  tube.rotateX(Math.PI/2).translate(0,0,.5)
- const path=new T.CatmullRomCurve3([[.038,-.212,.721],[.134,-.318,.678],bearing].map(p=>new T.Vector3(...p)))
+ const path=new T.CatmullRomCurve3([[.084,-.212,.721],[.134,-.318,.678],bearing].map(p=>new T.Vector3(...p)))
  const elbow=new T.TubeGeometry(path,14,.048,16,false)
  for(const g of [tube,elbow]){
   const {uv}=g.attributes
@@ -85,20 +86,23 @@ export function scoopView(rover,intake,bearing,looseSoil){
   }
  }
  mount(intake,tube,casing)
- mount(rover,elbow,casing)
+ const bend=mount(rover,elbow,casing)
  // The existing roller at the tray rim is 35 mm in radius. While
  // feeding, a thin layer of grains rides over it towards the bed.
  const coat=new T.CylinderGeometry(.038,.038,.12,16,1,true)
  const uv=coat.attributes.uv
  for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getY(i)/4,2*uv.getX(i))
  const roller=mount(rover,coat,casing)
- roller.position.set(.023,-.19,.726)
+ roller.position.set(.077,-.19,.726)
  const soil=looseSoil.clone()
  soil.color.setRGB(.52,.44,.365)
  soil.flatShading=true
  soil.onBeforeCompile=looseSoil.onBeforeCompile
  const ridge=mount(rover,scoopRidge(),soil)
  function update(r,scoop){
+  const m=vehicle(r)
+  bend.visible=!!m.width
+  ridge.scale.y=(m.width-.04)/width
   const part=scoopLoad(r)
   fill.value.set(part.pipe/charge,part.lip>0?part.phase:0)
   roller.visible=part.pipe>0

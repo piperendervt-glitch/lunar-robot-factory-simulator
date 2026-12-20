@@ -119,7 +119,7 @@ function same(w,n){
 {
  const w=init({tier:'heavy',items:{rover:1,battery:1,reactor:1},realism:{battery:true}})
  const r=w.rovers[0]
- Object.assign(r,dock,{kwh:.5})
+ Object.assign(r,dock,{kwh:.5,spec:{...r.spec,mount:'none'}})
  w.metal.regulator={part:'inverter',current:.05,target:'charge'}
  const bus=rates(w)
  eq(bus.regulated.out,.125)

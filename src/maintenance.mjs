@@ -2,7 +2,8 @@
 // tool set. The parts store is at the intake, not at the vehicle in the field.
 import {clamp,cruise,E_SINTER,MOON,wheel} from './physics.mjs'
 import {dock,armTime,driveRates,railRates} from './realism.mjs'
-import {MANIFEST,PLANT,ROVER} from './power.mjs'
+import {capacity,vehicle,vehicleMass} from './rover.mjs'
+import {MANIFEST,PLANT} from './power.mjs'
 import {ground,tread} from './terrain.mjs'
 import {surveyed} from './lola.mjs'
 import {landerWall} from './traverse.mjs'
@@ -24,7 +25,7 @@ import {takeChip,useChip} from './chip-store.mjs'
 import {consumeChip,installCard} from './offload.mjs'
 
 // Numbers of standard 2.4 m strokes at the selected handling speed.
-export const actions={inspect:1,clean:2,repair:6,replace:4,cartridge:5,decision:5,forge:4,local:4,calibrate:3,tow:2,salvage:6,shield:3}
+export const actions={inspect:1,clean:2,repair:6,replace:4,cartridge:5,decision:5,forge:4,local:4,calibrate:3,jump:2,tow:2,salvage:6,shield:3}
 export const cartridgeFor=part=>part==='board'?'processor':['drive','grip','tracker','joints'].includes(part)?'precision':null
 const mass={wheels:8,bearings:2,drive:6,joints:4,blade:2,seals:1,rail:6,grip:3,
  mesh:4,lining:8,tracker:3,board:2,surface:4}
@@ -134,15 +135,19 @@ function check(w,j){
   if(w.metal.job?.motorId===part)return 'busy'
   if(!(bin(w,part)[part]>=j.count))return part==='chip'?'spares':'metal'
   if(localParts(w,target)[part]&&!wearPart[part])return 'busy'
+ }else if(action==='jump'||action==='tow'){
+  if(typeof target!=='string'||!rover(w,target))return 'invalid'
  }else if(!w.health)return 'off'
  else if(!Object.hasOwn(actions,action)||!Object.hasOwn(w.health,target)||!h)return 'invalid'
  if(actor===target||!actors(w).includes(actor))return 'invalid'
  if(w.lineWork&&[actor,target].includes('builder'+w.lineWork.who))return 'busy'
  if(h?.stripped||!available(w,actor))return 'unavailable'
  const a=rover(w,actor),b=rover(w,target)
- const stopped=installed(w,target)?.wear>=1||lockedOpen(installed(w,target))
+ const stopped=installed(w,target)?.wear>=1||lockedOpen(installed(w,target))||action==='tow'&&b.kwh===0
+ if(a&&(!vehicle(a).arm||massOf(j)>vehicle(a).cap))return 'missing'
+ if(action==='jump'&&(!a||!a.kwh||b.kwh>.2*capacity(b)||b.hold||b.ramp||b.v||b.w))return 'busy'
  if(a?.remote||b?.remote||w.pilot?.kind==='builder'&&[actor,target].includes('builder'+w.pilot.who))return 'busy'
- if(action==='tow'&&!a||['tow','salvage'].includes(action)&&(!b||!h.failed&&!stopped))return 'failed'
+ if(action==='tow'&&!a||['tow','salvage'].includes(action)&&(!b||!h?.failed&&!stopped))return 'failed'
  if(action==='tow'&&(b.service||b.loading||b.installing||b.unloading||b.waitDock))return 'busy'
  if(action==='shield'){
   if(!w.realism.radiation||!['core','rack'].includes(target)||(h.shield||0)>=4*SOIL_BAG)return 'invalid'
@@ -173,7 +178,7 @@ function check(w,j){
   if(w.jobs.some(k=>k.who===builder(actor)))return 'busy'
   if(workStop(w,j)==null)return 'range'
  }
- if(b&&!stopped&&(b.ramp||b.hold||!h?.failed&&(b.service||b.goal||b.dig||b.grade||b.loading||b.installing||b.unloading||b.waitDock||Math.abs(b.v)>.04)))return 'busy'
+ if(b&&action!=='jump'&&!stopped&&(b.ramp||b.hold||!h?.failed&&(b.service||b.goal||b.dig||b.grade||b.loading||b.installing||b.unloading||b.waitDock||Math.abs(b.v)>.04)))return 'busy'
  if(target.startsWith('builder')&&(w.lost.includes(builder(target))||
   !h?.failed&&!stopped&&w.jobs.some(k=>k.who===builder(target))))return 'busy'
  return ''
@@ -233,10 +238,10 @@ export function unloadTools(w,r){
 function release(w,j){
  const a=rover(w,j.actor),b=rover(w,j.target)
  if(a){
-  delete a.service;delete a.stalled;delete a.towing
+  delete a.service;delete a.stalled;delete a.towing;delete a.jumpOut
   a.goal=a.path=null;a.v=a.w=a.pull=0;a.watts=60
  }
- if(b)delete b.serviced
+ if(b){delete b.serviced;delete b.jumpIn}
  if(j.reserved)returnStock(w,j)
  w.maintenance.active=null;w.fixedRev=-1;w.span=null
 }
@@ -293,9 +298,9 @@ function faceTool(w,j,a){
  if(distance(p,pivot)>.8)return abort(w,j,'range')
  j.angle=Math.atan2(Math.sin(angle-a.a),Math.cos(angle-a.a))
  j.heading=a.a
- j.turn=Math.abs(j.angle)/driveRates(w,ROVER).yaw
+ j.turn=Math.abs(j.angle)/driveRates(w,vehicle(a)).yaw
  j.duration+=j.turn
- a.watts=60+ROVER.pmax
+ a.watts=60+vehicle(a).pmax
 }
 function beginWork(w,j,a){
  const from=a||shoulder(w,j.actor)
@@ -363,7 +368,15 @@ function finish(w,j){
 }
 function perform(w,j,a){
  const {action,target,part}=j,h=w.health?.[target],b=rover(w,target)
- if((!h&&!['local','calibrate','decision'].includes(action))||!access(w,target,a||shoulder(w,j.actor)))return abort(w,j,'unavailable')
+ if((!h&&!['local','calibrate','decision','tow','jump'].includes(action))||!access(w,target,a||shoulder(w,j.actor)))return abort(w,j,'unavailable')
+ if(action==='jump'){
+  if(j.phase==='jump')return finish(w,j)
+  // Local plugs are connected by the service arm. Limit charge to a
+  // quarter of the receiver's pack, drawing at the dock converter rating.
+  a.watts=60;a.jumpOut=true;b.jumpIn=w.rovers.indexOf(a)
+  phase(j,'jump',Math.max(1/30,(.25*capacity(b)-b.kwh)*3600/.45))
+  return
+ }
  // A tow physically changes the site. A partly dug bucket cannot continue
  // at a different coordinate. Retain everything already in the bin.
  if(action==='tow'||action==='salvage'){
@@ -457,7 +470,7 @@ export function maintenanceInterval(w,s,until){
  }
  if(!j.duration&&!j.rail)return
  const a=rover(w,j.actor),r=s.rates
- const speed=j.phase==='print'?r.print/PLANT.print:
+ const speed=j.phase==='jump'?r.lights.rovers[w.rovers.indexOf(a)].supply:j.phase==='print'?r.print/PLANT.print:
   a?r.rovers[w.rovers.indexOf(a)]*(1-(a.damage||0)):
    (r.loads.find(l=>l.id===j.actor)?.fraction||0)*efficiency(w,j.actor)*machineSpeed(w.metal?.builders?.[builder(j.actor)])
  if(j.rail){
@@ -489,7 +502,7 @@ export function maintenanceTick(w,s,dt,end){
   j.elapsed=s.maintenance.elapsed+dt*s.maintenance.speed
   j.progress=clamp((j.elapsed-j.turn)/(j.duration-j.turn))
   if(a&&j.turn){
-   const turn=driveRates(w,ROVER).yaw*j.elapsed
+   const turn=driveRates(w,vehicle(a)).yaw*j.elapsed
    a.a=j.heading+clamp(j.angle,-turn,turn)
   }
   if(!end||j.elapsed<j.duration-1e-9)return
@@ -531,7 +544,7 @@ export function towStep(tug,trailer,cable){
  return {x:trailer.x+f*(tug.x-trailer.x),y:trailer.y+f*(tug.y-trailer.y),travel:d-cable}
 }
 export function towResistance(w,r){
- const b=w.rovers[r.towing],d=near(r,b),m=(b.machine?.mass||ROVER.mass)+b.load
+ const b=w.rovers[r.towing],ROVER=vehicle(b),d=near(r,b),m=vehicleMass(b)+b.load
  const hx=(r.x-b.x)/d,hy=(r.y-b.y)/d
  const slope=(ground(b.x+.3*hx,b.y+.3*hy,w)-ground(b.x-.3*hx,b.y-.3*hy,w))/.6
  const W=m*MOON.g/Math.hypot(1,slope)/ROVER.wheels
@@ -539,7 +552,7 @@ export function towResistance(w,r){
  return {m,force:Math.max(0,ROVER.wheels*(contact.Rc+W*slope)),W,contact}
 }
 export function pullTow(w,r,x,y,drag){
- const b=w.rovers[r.towing],p=towStep({x,y},b,w.maintenance.active.cable)
+ const b=w.rovers[r.towing],ROVER=vehicle(b),p=towStep({x,y},b,w.maintenance.active.cable)
  if(!p)return true
  const obstacle=(o,d)=>o&&near(p,o)<d&&near(p,o)<near(b,o)
  if(p.y> -3.45&&Math.abs(p.x+1)<1.2&&Math.abs(p.x+1)>.12||

@@ -3,7 +3,8 @@ import {fold,actions,overview,expanded,restoreSections} from './panel.mjs'
 import {switchPower} from './energy-ui.mjs'
 import {departure,displaySettings,pauseMenu,confirmExit,briefing} from './departure.mjs'
 import {mixer,reportCue} from './sound.mjs'
-import {lines,radioDesk} from './control-voice.mjs'
+import {lines,radioDesk,batteryMessage} from './control-voice.mjs'
+import {packReadout,tripReader} from './rover-readout.mjs'
 import {filmLength,playbackTime,cameraTime,screenTime,flightRadio,cabinSignals} from './flight-edit.mjs'
 import {chartHTML,drawFlightChart} from './flight-chart.mjs'
 import {fieldLaunch,waypointNote} from './field.mjs'
@@ -65,7 +66,6 @@ import {flightRisk} from './incidents.mjs'
 import {buyRelay,radioStatus,surfaceReadouts} from './radio.mjs'
 import {stationPanel,stationSummary,incidentLabel,stationEnabled,jobLabel} from './station-panel.mjs'
 const reactor=(w,kind,p)=>command(w,'reactor',[kind,p??null].filter(x=>x!==null),['stop','start'].includes(kind)?null:0)
-const aim=(w,i,...rest)=>!command(w,'target',[i,...rest],i)
 import {ICE_BASIN,NEAR_ICE} from './terrain.mjs'
 import {driverEditor,driverPanel,alignment} from './driver-ui.mjs'
 import {spaceportHTML,portInput,portError} from './port-ui.mjs'
@@ -77,7 +77,6 @@ import {shaft,outerFace} from './underground-view.mjs'
 import {gridOverview} from './line-grid-ui.mjs'
 import {groundTemperature} from './physics.mjs'
 import {trackingLight} from './solar.mjs'
-import {tractionDraw} from './realism.mjs'
 import {view} from './view.mjs'
 import {mapView} from './map-view.mjs'
 import {preset,preferences,graphicsPanel,framePacer,reduceScale,manualLevels as graphicsLevels} from './graphics.mjs'
@@ -87,7 +86,7 @@ import {skyMatrix} from './stars.mjs'
 import {galactic,SMC} from './galaxy.mjs'
 import {economy,economySummary} from './economy-ui.mjs'
 import {launchCost} from './economy.mjs'
-import {levels,features,PACK,realism,packPower} from './realism.mjs'
+import {levels,features,realism} from './realism.mjs'
 import {origin,contracts,spareMass} from './contracts.mjs'
 import {serviceError} from './services-panel.mjs'
 import {SERVICE,roundTrip} from './services.mjs'
@@ -99,7 +98,9 @@ import {beginTrial,recordInput} from './winter-trial.mjs'
 import {siteLabel} from './winter-record.mjs'
 import {workerSource} from './worker-source.mjs'
 import {tierName as classLabel,itemName} from './manifest.mjs'
-import {fittings,fittingSlots} from './supply.mjs'
+import {fittings,fittingSlots,roverCargo} from './supply.mjs'
+import {roverModel,roverSpec} from './rover.mjs'
+import {editRover} from './rover-ui.mjs'
 import {stagePlan} from './impact.mjs'
 import {inField} from './terrain.mjs'
 import {surveyUI} from './survey-ui.mjs'
@@ -108,7 +109,7 @@ import {startSimulation} from './sim-bridge.mjs'
 import {rule,unroll,lunarPanel,winterOutlook} from './power.mjs'
 import {filmPower,MIRROR,insolation} from './physics.mjs'
 import {mirrorBeam,sunFactor} from './solar.mjs'
-import {parking,SAVE_VERSION,init,passable,rates,outlook,dock,cell,count,DT,specs,flights,freight,shippingQuote,quote,clamp,ground,route,future,nextKit,ROVER,PLANT,grade,deckTilt,roverSlots} from './sim.mjs'
+import {parking,SAVE_VERSION,init,passable,rates,outlook,dock,cell,count,DT,specs,flights,freight,shippingQuote,quote,clamp,ground,route,future,nextKit,PLANT,grade,deckTilt,roverSlots} from './sim.mjs'
 import {estimates,sinterSeconds,sieveSeconds,digSeconds} from './timing.mjs'
 import {masonryUI} from './masonry-ui.mjs'
 const $=s=>document.getElementById(s),H=$('hud')
@@ -140,7 +141,7 @@ const button=(k,s,cls='',off=false,tt='')=>'<button data-key="'+k+'" class="'+cl
 const attr=(k,sel)=>k===sel?'sel':''
 import {loadMission,writeMission,matchesSave} from './save.mjs'
 const prefix='lrfs'+SAVE_VERSION+'.'
-const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(prefix+k)??localStorage.getItem('lrfs30.'+k)??localStorage.getItem('lrfs29.'+k))??d}catch{return d}}
+const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(prefix+k)??localStorage.getItem('lrfs31.'+k)??localStorage.getItem('lrfs30.'+k)??localStorage.getItem('lrfs29.'+k))??d}catch{return d}}
 const write=(k,d)=>{
  try{
   const store=value=>localStorage.setItem(prefix+k,value)
@@ -172,7 +173,7 @@ let viewed={},homePreview,planLanguage,pendingLaunch
 let shortOpening=read('shortOpening',false),shortFlight=false,filmTime=0,atGoal=false,caption,exited=false
 let preparingFlight=false
 let radioFlight=flightRadio()
-let control=radioDesk(sound,true)
+let control=radioDesk(sound,true,()=>ja?'ja':'en')
 const widget=()=>({D,button,ico,key,shortOpening})
 const initialView=()=>({manual,optics:{...defaultOptics,...read('optics',{})},fov:52,mode:'base',rover:0,sel:0,dir:0,h:1,k:'',shape:'frame',tie:false,metal:'',who:-1,snap:true,az:.4,alt:.48,dist:21,lite:read('lite',false)})
 const u=initialView()
@@ -225,7 +226,7 @@ function resume(){
  viewed=read('introductions',{})
  const pending=read('pendingGuides',[])
  if(Array.isArray(pending))for(const id of pending)if(typeof id==='string'&&id.startsWith('guide-')&&viewed[id])control.introduce(id)
- if(loaded.source<SAVE_VERSION&&write('world',w))write('migrated30',true)
+ if(loaded.source<SAVE_VERSION&&write('world',w))write('migrated31',true)
  setFlight(PRELUDE,9)
  refreshDisplay()
  control.observe(w)
@@ -350,7 +351,7 @@ const txt=k=>({
  missing:D('Pick a frame.','セルを選択してください。')
 })[k]||(lines[k]?D(...lines[k]):incidentLabel(k,D)||k)
 const ui=()=>({D,button,ico,name,stone:masonry(),ja,duration,elapsed,credits,txt,key,profile:profileName(),reading:equipmentReading,cargoList,cargoTask,onSupplyRun})
-function note(str){if(modal)return;$('toast').hidden=false;$('toast').textContent=str;message=performance.now()+2550}
+function note(str,ms=2550){if(modal)return;$('toast').hidden=false;$('toast').textContent=str;message=performance.now()+ms}
 let cache={}
 // Live readings change while the pointer is held down. Retain the
 // controls and the scroll position even when the measured values move.
@@ -379,7 +380,9 @@ function html(k,s){
 }
 H.innerHTML='<div id="game" hidden><div class="shade"></div><div id="markers"></div><aside id="inspect" class="panel" hidden></aside><div id="quick" class="panel" hidden></div><div id="finder" class="panel" hidden></div><header>'+brand+'<div class="panel" id="stats"></div><div class="panel" id="tools"></div></header><section id="timeline"><div class="panel" id="clock"><div id="elapsed"></div><div id="rates" class="buttons"></div></div><div id="eta"></div></section><div id="lesson" hidden></div><div id="objective" role="button" tabindex="0"></div><div id="mini" class="panel"></div><div id="rail"></div><div id="desk"></div><div id="trail"></div><div id="joy" hidden><i></i></div><footer><nav class="panel modes" id="tabs"></nav><div id="action" class="panel"></div></footer></div><div id="intro"></div><div id="toast" hidden></div><div id="modal" hidden></div>'
 let visibleObjects=[],arrival,lastProjection
-const atlas=createAtlas($('mini'),{D,onOpen:()=>introduce('guide-map'),select(obj){
+const estimateTrip=tripReader(workerSource)
+let tripOrder=0
+const atlas=createAtlas($('mini'),{D,estimate:(p,show)=>estimateTrip(w,u.rover,p,D,show),onOpen:()=>introduce('guide-map'),select(obj){
  atlas.toggle(false);chooseObject(obj);readout()
 },go(p){
  invalidateBatch()
@@ -822,7 +825,11 @@ function readout(){
  const active=world.teleop.active&&u.intro>=9
  const call=!inFlight()&&control.update(null,performance.now())
  $('transmission').hidden=!call.active||holdRadio(modal)
- if(call.active)html('transmission','<strong>'+D('Earth Control','地球管制')+'</strong> '+D(...lines[call.active]))
+ if(call.active){
+  const line=D(...call.text)
+  html('transmission','<strong>'+D('Earth Control','地球管制')+'</strong> '+line)
+  if(!atlas.open&&!$('transmission').hidden&&call.active.startsWith('lowBattery:')&&$('toast').textContent===line)$('toast').hidden=true
+ }
  $('pilots').hidden=!active
  $('earthReadout').hidden=active||w===world||!world.downlink||inFlight()
  if(active){
@@ -891,7 +898,7 @@ function readout(){
  html('objective','<div class="cap"><em>'+title+'</em>　'+key('guide')+' ↗</div>'+
    (drive?'':'<p>'+hint+'</p>'))
  $('rail').hidden=true
- const nav=(id,icon,label,off=false)=>button(id,ico(icon)+'<span>'+label+'</span>',id==='m:'+u.mode?'sel':'',off,label+(bindings[id]?' · '+key(id):''))
+ const nav=(id,icon,label,off=false)=>button(id,ico(icon)+'<span>'+label+'</span>',id===(modal||'m:'+u.mode)?'sel':'',off,label+(bindings[id]?' · '+key(id):''))
  html('tabs',nav('m:base','base',D('Base','基地'))+nav('m:drive','drive',D('Drive','運転'),!r)+
   nav('m:build','build',D('Build','建設'),!c)+nav('production','lab',D('Flow','生産'))+
   nav('fleet','bot',D('Fleet','機体'))+nav('earth','earth',D('Earth','地球'))+
@@ -1043,11 +1050,9 @@ function electricity(tab){
    const select=(field,caption,items)=>'<select data-circuit="'+l.id+'" data-field="'+field+'" aria-label="'+label(l)+' '+caption+'">'+
     Object.entries(items).map(([key,value])=>'<option value="'+key+'" '+(key===String(rule(w,l.id)[field])?'selected':'')+'>'+value+'</option>').join('')+'</select>'
    const i=Number(l.id.slice(5))
-   const vehicle=w.realism.battery&&l.kind==='rover'&&w.rovers[i]
-   const lights=vehicle&&r.lights.rovers[i]
-   const mobile=vehicle&&packPower({...vehicle,aux:lights.aux},1,i===w.camera,lights.standby)<0
+   const vehicle=l.kind==='rover'&&w.rovers[i]
    const state=!l.enabled?shifts.off:l.kind==='grid'?D('Net ','送電 ')+(r.feeders[l.id.slice(4)].net*1000).toFixed(1)+' W':
-    l.kind==='pv'?D('Net ','送電 ')+(r.pv[+l.id.slice(4)].net*1000).toFixed(1)+' W':l.kw?(l.kw*l.fraction).toFixed(3)+' kW'+(l.fraction<1?' · '+Math.round(100*l.fraction)+'%':''):mobile?D('On battery','車載電池')+' '+(vehicle.kwh??PACK).toFixed(2)+' kWh':D('Idle','待機中')
+    l.kind==='pv'?D('Net ','送電 ')+(r.pv[+l.id.slice(4)].net*1000).toFixed(1)+' W':l.kw?(l.kw*l.fraction).toFixed(3)+' kW'+(l.fraction<1?' · '+Math.round(100*l.fraction)+'%':''):vehicle?packReadout(vehicle,r.lights.rovers[i],D):D('Idle','待機中')
    s+='<div>'+label(l)+'<small class="'+(l.fraction<1?'red':'aqua')+'">'+state+'</small></div>'+select('rank',rank,ranks)+select('when',shift,shifts)
    s+=circuitPreview(w,r,l,{D,label})
   }
@@ -1131,6 +1136,7 @@ function surfaceFreight(){
 }
 // This is an uncommitted draft. The simulation checks the full order again at booking.
 let tier='small',items={},impact=false,point={x:16,y:-4},regional=false,surveyIndex=0
+let supplyDesign=roverSpec()
 const surveyPanels=()=>surveyUI({D,button,tierName,elapsed,remaining})
 const surveyLink=()=>w.impacts.length?button('survey',ico('goal')+D('Survey map','探査地図')+'　'+w.impacts.length):''
 function focusImpact(h){
@@ -1139,7 +1145,7 @@ function focusImpact(h){
 }
 function supplyPanel(){
  if(w.order){
-  const f=w.order,q=shippingQuote(w,f.tier,f.items)
+  const f=w.order,q=shippingQuote(w,f.tier,f.items,null,f.roverSpec)
   return '<p><em>'+tierName(f.tier)+D(' · Lands in ','・着陸まで ')+remaining(f.left)+'</em><br>'+cargoList(f.items)+'</p>'+
    '<p>'+D('Cargo ','貨物 ')+q.mass+' kg　'+D('Volume ','容積 ')+litres(q.volume)+' L　'+D('Budget ','現在の予算 ')+credits(w.credits)+'</p>'+
    '<small>'+D('Order again after touchdown or schedule flights at the spaceport.','通常枠は着陸後に次便を注文できます。宇宙港から定期便を予約できます。')+'</small>'+
@@ -1151,7 +1157,8 @@ function supplyPanel(){
   button('tier:'+key,'<b>'+tierName(key)+'</b><em>'+credits(launchCost(f,w.economy))+'</em><small>'+rounded(f.cargo)+' kg</small><small>'+litres(f.volume)+' L</small>',attr(tier,key))).join('')
  const row=([k,f])=>{
   const label=cargoName(k)+(k==='feed'?' (kg)':k==='tie'&&!w.realism.structure?D(' (inactive)','（使用不可）'):'')
-  const price=w.economy.prices[k].toLocaleString('en-US',{maximumFractionDigits:6})
+  if(k==='rover')f=roverCargo(supplyDesign,w.economy)
+  const price=(f.price??w.economy.prices[k]).toLocaleString('en-US',{maximumFractionDigits:k==='rover'?2:6})
   return '<div class="spread"><label for="qty-'+k+'">'+label+'<small>'+f.mass+' kg · '+litres(f.volume)+' L · '+price+' Cr</small></label>'+
    '<div class="buttons">'+button('minus:'+k,D('Remove','減らす'),'',!items[k],label+' −1')+
    '<input id="qty-'+k+'" name="'+k+'" aria-label="'+label+'" type="number" min="0" step="1" inputmode="numeric" value="'+(items[k]||0)+'">'+
@@ -1171,6 +1178,7 @@ function supplyPanel(){
   '<div class="dispatch"><div>'+
   fold('class',D('Choose a lander · ','着陸機を選ぶ ・ ')+'<span id="className"></span>','<div id="tiers">'+choices+'</div>')+
   fold('cargo',D('Choose cargo and quantities','積み荷と数量を選ぶ'),
+  button('supplyDesign',D('Configure a rover','ローバーの構成')+' · '+supplyDesign.cap+' kg / '+supplyDesign.pack+' kWh')+
   '<div id="manifest">'+rows+extras+'</div><small>'+D('Dispatch under Fleet → Cargo routes. Mining rovers drive down, then carry the remaining cargo into stock.','「機体」→「運搬経路」で配車すると採掘ローバーが自走で降ります。ほかの荷物は採掘ローバーが運ぶと在庫に加わります。')+'</small>')+'</div><div>'+
   fold('landing',D('Landing site and predicted damage','着陸地点と損傷予測'),landingEditor(w,tier,D,button))+
   fold('stage',D('Upper stage and impact survey','ロケット上段の行き先と衝突探査'),surveyPanels().editor(point,impact))+
@@ -1187,7 +1195,7 @@ function updateShipping(problem=''){
   items[k]=n>0&&Number.isSafeInteger(n)?n:0
   input.previousElementSibling.disabled=!items[k]
  }
- const q=shippingQuote(w,tier,items,impact?point:null),f=flights[tier],err=invalid?'invalid':q.err||problem||siteError
+ const q=shippingQuote(w,tier,items,impact?point:null,supplyDesign),f=flights[tier],err=invalid?'invalid':q.err||problem||siteError
  $('className').textContent=tierName(tier)+'　'+credits(launchCost(f,w.economy))
  const riskNote=$('plumeQuote').querySelector('.hazard')
  $('flightSummary').innerHTML='<b>'+D('Cargo · ','積み荷 ・ ')+(invalid?txt('invalid'):cargoList(items)||D('None selected','未選択'))+'</b>'+
@@ -1278,7 +1286,15 @@ function dialog(k,returning=false){
  $('modal').dataset.screen=k
  if(k){releaseWalk();clean(false);$('toast').hidden=true}
  modal=k;$('modal').hidden=!k;keys={};joy=[0,0]
- $('game').inert=$('pilots').inert=$('earthReadout').inert=$('intro').inert=!!k
+ // Keep the real surface tabs reachable. Other controls under the scrim
+ // stay out of the focus order, including the neighbouring action strip.
+ const tabs=!!k&&!$('game').hidden&&!u.observe&&!k.startsWith('confirm-')&&!['tutorial','menu','replace','reset','startSettings'].includes(k)
+ $('game').classList.toggle('tabsLive',tabs)
+ $('modal').classList.toggle('tabsLive',tabs)
+ $('game').inert=!!k&&!tabs
+ for(const child of $('game').children)if(child.tagName!=='FOOTER')child.inert=tabs
+ $('action').inert=tabs
+ $('pilots').inert=$('earthReadout').inert=$('intro').inert=!!k
  if(k==='power')introduce('guide-electric')
  if(k==='teachMenu')introduce('guide-route')
  if(holdRadio(k))control.hold(true,performance.now())
@@ -1310,7 +1326,7 @@ function dialog(k,returning=false){
   const r=w.rovers[u.rover]
   s='<p>'+D('Mining rover ','採掘ローバー ')+two(u.rover+1)+'　X '+r.x.toFixed(2)+'　Y '+r.y.toFixed(2)+' m</p>'+
    '<div class="row">'+['x','y'].map(k=>'<label>'+k.toUpperCase()+' (m) <input id="to-'+k+'" type="number" required step="any" value="'+r[k].toFixed(2)+'"></label>').join('')+'</div>'+
-   '<p>'+waypointNote(D)+'</p>'+button('point:xy',D('Drive to point','指定した場所へ移動する'),'hot')+button('point:dock',D('Drive to hopper','ホッパーの手前に移動する'))
+   '<p>'+waypointNote(D)+'</p><output class="tripNote" id="pointEstimate"></output>'+button('point:xy',D('Drive to point','指定した場所へ移動する'),'hot')+button('point:dock',D('Drive to hopper','ホッパーの手前に移動する'))
  }else if(k==='assignBuilder'){
   title=D('Assign a builder','運搬・組み立てを割り当てる')
   const q=u.preview,p=q.dest,first=q.who
@@ -1432,11 +1448,14 @@ function dialog(k,returning=false){
  }else if(k==='survey'){
   title=D('Impact survey map','衝突探査地図')
   s=surveyPanels().atlas(w,surveyIndex,regional)
+ }else if(k==='supplyDesign'||k==='assemblyDesign'){
+  title=k==='supplyDesign'?D('Configure a rover for delivery','補給便で送るローバーの構成'):D('Configure a rover for assembly','月で組み立てるローバーの構成')
+  s='<div id="roverEditor"></div>'
  }else if(k==='supply'){
   title=D('Supply flight','補給便')
   s=supplyPanel()+fold('pricing',D('Pricing details','料金の詳細'),economySummary(w,D))
  }else if(k==='ops'){
-  const eta=estimates(w)
+  const eta=estimates(w),design=roverModel(w.roverSpec)
   title=D('Operations','運営')
   const arrival=w.order?tierName(w.order.tier)+D(' · Lands in ','・着陸まで ')+remaining(w.order.left):
    D('Earth to surface in ','地球から着陸まで ')+duration(eta.flight)+D(' · Use 10,000× to fast-forward.','・10,000× で早送りできます。')
@@ -1460,10 +1479,13 @@ function dialog(k,returning=false){
    group('people',D('Residents & safety','居住と安全'),crewSummary(w,ui()))+
    group('parts',D('Chips & precision parts','チップ・精密部品の備蓄'),stockHTML(w,ui()))+
    group('services',D('Landing fees, services & accounts','着陸場・事業と収支'),business('ops'))+
-   group('growth',D('Build, assemble a rover or record a trip','建設・ローバーの増車とお手本'),'<div class="grid">'+button('catalog',ico('build')+D('Build menu','建設一覧'))+button('assemble',(w.assembly?'✓ ':'')+D('Build mining rover · 60 kg of sinter feed + 120 kg of parts','採掘ローバーを増やす・焼結材 60 kg ＋ 部品 120 kg')+'<small>'+D('Rated time ','定格での目安 ')+duration(eta.assembly)+'</small>'+switchPower(w,'assembly',D),'',!w.assembly&&roverSlots(w)<=0||!!w.progress||!!nextKit(w))+button('teachMenu',D('Record a trip / repeat','お手本の記録とくり返し'),'',!w.rovers.length)+button('m:build',ico('cell')+D('Extend grid','給電網を延長'),'',!w.cells.length)+'</div>')+'</div>'
+   group('growth',D('Build, assemble a rover or record a trip','建設・ローバーの増車とお手本'),'<div class="grid">'+
+    button('assemblyDesign',D('Configure a rover','ローバーの構成')+'<small>'+D('Tray ','荷台 ')+design.cap+' kg · '+D('Battery ','電池 ')+design.pack+' kWh</small>','',!!w.progress)+
+    button('assemble',(w.assembly?'✓ ':'')+D('Build mining rover · '+design.kit+' kg of sinter feed + '+design.parts+' kg of parts','採掘ローバーを増やす・焼結材 '+design.kit+' kg ＋ 部品 '+design.parts+' kg')+'<small>'+D('Rated time ','定格での目安 ')+duration(eta.assembly)+'</small>'+switchPower(w,'assembly',D),'',!w.assembly&&roverSlots(w)<=0||!!w.progress||!!nextKit(w))+
+    button('catalog',ico('build')+D('Build menu','建設一覧'))+button('teachMenu',D('Record a trip / repeat','お手本の記録とくり返し'),'',!w.rovers.length)+button('m:build',ico('cell')+D('Extend grid','給電網を延長'),'',!w.cells.length)+'</div>')+'</div>'
   s+=fold('division',D('Processing on Earth and at the base','地球と基地での計算の分担'),divisionHTML(w,ui()))+
    '<details class="panelFold" data-section="equipment"><summary>'+D('Equipment, supplies & recovery','設備・補給と落下部材の回収')+'</summary>'
-  if(!w.progress&&w.spares<ROVER.mass-PLANT.kit)s+='<p class="hint">'+(w.assembly?D('Queued · ','増車予約中・'):'')+D('Need another ','増車には交換部品があと ')+(ROVER.mass-PLANT.kit-w.spares)+D(' kg of parts to build. Order a replacement set.',' kg 必要です。補給便の「交換部品一式」で補充できます。')+'</p>'
+  if(!w.progress&&w.spares<design.parts)s+='<p class="hint">'+(w.assembly?D('Queued · ','増車予約中・'):'')+D('Need another ','増車には交換部品があと ')+rounded(design.parts-w.spares)+D(' kg of parts to build. Order a replacement set.',' kg 必要です。補給便の「交換部品一式」で補充できます。')+'</p>'
   if(w.realism.structure||w.ties)s+='<p>'+itemName('tie',ja)+'　× '+w.ties+'　'+D('In stock','在庫')+' '+w.ties*freight.tie.mass+' kg</p>'
   s+='<p><b>'+D('Deck equipment','船上設備')+'</b><br>'+ (cargoList(w.equipment)||D('Basic lander only','基本構成のみ'))+'</p>'
   s+='<details><summary>'+D('First flight','最初の便')+' · '+tierName(w.plan.tier)+' · '+credits(w.plan.total)+'</summary>'+
@@ -1523,6 +1545,25 @@ function dialog(k,returning=false){
  if(k==='polar')$('via').onsubmit=e=>e.preventDefault()
  if(k==='grade')gradePreview()
  if(k==='supply'&&!w.order)updateShipping()
+ if(k==='supplyDesign'||k==='assemblyDesign'){
+  const lunar=k==='assemblyDesign'
+  editRover($('roverEditor'),{D,spec:lunar?w.roverSpec:supplyDesign,realism:w.realism,economy:w.economy,world:lunar?w:null,
+   advice(spec){
+    if(lunar)return
+    if(!items.rover)return D('No rover in the manifest.','積み荷にローバーが含まれていません。')
+    const {err}=shippingQuote(w,tier,items,impact?point:null,spec)
+    if(err==='mass'||err==='volume')return txt(err)
+   },
+   apply(spec){
+    if(lunar){
+     invalidateBatch()
+     const err=command(w,'roverSpec',[spec])
+     if(err)return note(txt(err))
+     save()
+    }else supplyDesign=spec
+    back()
+   }})
+ }
  if(k==='station'&&station.tab==='history'&&!$('station').querySelector('[data-key=notices]')){
   $('station').insertAdjacentHTML('afterbegin',button('notices',D('All notices','すべての知らせ')))
  }
@@ -1541,17 +1582,18 @@ function unsaved(){
  }catch{return true}
 }
 function resetConsole(){
+ tripOrder++
  atlas.toggle(false)
  invalidateBatch()
  dialog('')
  sound.stop()
- control=radioDesk(sound,true)
+ control=radioDesk(sound,true,()=>ja?'ja':'en')
  atGoal=shortFlight=preparingFlight=paused=assignment=stereo=false
  caption=lastProgress=undefined
  speed=1;limited=fraction=filmTime=unread=0
  logs.length=series.length=plan.length=0
  station=stationState()
- tier='small';items={};impact=regional=false;point={x:16,y:-4}
+ tier='small';items={};impact=regional=false;point={x:16,y:-4};supplyDesign=roverSpec()
  if(stage.xr)stage.endXR()
  releaseWalk();clean(false)
  for(const k of Object.keys(u))if(!['graphics','renderScale','lite','optics'].includes(k))delete u[k]
@@ -1716,6 +1758,10 @@ function pilotAction(cmd,value){
    $('roundTrip').textContent=D('Vehicle missing','選択した機体がありません')
    return
   }
+  if(settings.kind==='rover'&&w.rovers[0].spec?.camera===false){
+   $('roundTrip').textContent=D('Mining rover 01 has no camera','採掘ローバー 01 にカメラがありません')
+   return
+  }
   const restart=!p.active||['kind','path','delay','processing','relay','minutes'].some(k=>p[k]!==settings[k])
   if(restart&&p.active){recordInput(world,'close',[]);closePilot(world)}
   if(u.observe)mode('base')
@@ -1795,7 +1841,13 @@ function goPoint(i,p){
  if(!p||![p.x,p.y].every(Number.isFinite))return 'invalid'
  const dest={x:p.x,y:p.y}
  const err=command(w,'target',[i,'point',null,dest],i)
- if(!err){u.rover=i;delete u.pin;save();dialog('');if(u.selected?.kind!=='rover')delete u.selected}
+ if(!err){
+  u.rover=i;delete u.pin;save();dialog('');if(u.selected?.kind!=='rover')delete u.selected
+  const order=++tripOrder
+  estimateTrip(w,i,dest,D,text=>{
+   if(order===tripOrder&&i===u.rover&&text)note(text,6500)
+  })
+ }
  return err
 }
 function assign(i,k){
@@ -2226,6 +2278,18 @@ function dispatch(key){
    else $('jobError').textContent=txt(err)
   }
  }
+ else if(cmd==='autoCharge'||cmd==='rescue'){
+  const i=+value
+  if(cmd==='autoCharge')err=command(w,'autoCharge',[i,w.rovers[i].autoCharge===false],i)
+  else{
+   const [,,actor,action]=key.split(':')
+   err=command(w,'maintain',[{actor:'rover'+actor,target:'rover'+i,action}],+actor)
+  }
+  if(!err)save()
+  if(err||w.radio||cmd==='rescue')dialog('')
+  else if(modal)dialog(modal)
+  if(!err&&cmd==='rescue')note(D('Recovery requested','救出を指示しました'))
+ }
  else if(cmd==='standby'||cmd==='retryOne'){
   err=cmd==='retryOne'?command(w,'retry',[],+value):command(w,'standby',[+value,!w.rovers[value].standby],+value)
   save()
@@ -2350,7 +2414,7 @@ function dispatch(key){
   document.activeElement?.blur()
   tier='small';items={};impact=regional=false;point={x:16,y:-4};dialog('');paused=false;speed=1;limited=fraction=0;mode('base');Object.assign(u,{sel:0,k:'',shape:'frame',tie:false,metal:'',dir:0,h:1,who:-1,snap:true})
   loaded.unavailable=null
-  loaded.world=null;write('migrated30',true);write('world',null);return home()
+  loaded.world=null;write('migrated31',true);write('world',null);return home()
  }else if(cmd==='save'){save();paused=true;dialog('');note(stored?D('Mission saved','保存しました'):D('Storage unavailable','保存先にアクセスできません'))}
  else if(cmd==='graphics')dialog(cmd)
  else if(cmd==='gPreset'){
@@ -2371,7 +2435,7 @@ function dispatch(key){
   for(const [i,v] of w.rovers.entries())if(v.stalled)command(w,'retry',[],i)
   dialog('');save()
  }
- else if(cmd==='park'&&r&&!w.aiAuto&&!onSupplyRun(r)&&!r.load){aim(w,0,'point',null,parking);dialog('');mode('base');save()}
+ else if(cmd==='park'&&r&&!w.aiAuto&&!onSupplyRun(r)&&!r.load){err=goPoint(0,parking);dialog('');mode('base')}
  else if(cmd==='m'){
   dialog('');mode(value,value==='base')
   if(value==='build'&&u.pin?.placement)Object.assign(u,u.pin.placement)
@@ -2424,11 +2488,12 @@ function dispatch(key){
   $('qty-'+value).value=Math.max(0,items[value]+(cmd==='plus'?1:-1))
   updateShipping()
  }else if(cmd==='order'){
-  err=command(w,'order',[tier,items,impact?point:null,w.landing||null])
+  err=command(w,'order',[tier,items,impact?point:null,w.landing||null,supplyDesign])
   if(err)return updateShipping(err)
   items={};impact=regional=false;save()
   dialog('')
  }
+ else if(cmd==='supplyDesign'||cmd==='assemblyDesign')dialog(cmd)
  else if(cmd==='assemble'&&(w.assembly||roverSlots(w)>0)){command(w,'assemble',[!w.assembly]);save();dialog('ops')}
  else if(cmd==='advise'){advise()}
  else if(cmd==='d')u.dir=+value
@@ -2477,7 +2542,10 @@ H.addEventListener('click',e=>{
  const habitat=e.target.closest('[data-hab]')
  if(habitat){dispatch('habControl:'+habitat.dataset.hab);return}
  let k=e.target.closest('[data-key]')
- if(k)dispatch(k.dataset.key)
+ if(k){
+  if(modal&&k.closest('#tabs'))dialog('')
+  dispatch(k.dataset.key)
+ }
  else if(e.target===$('modal'))dialog('')
 })
 H.addEventListener('change',e=>{
@@ -2519,7 +2587,19 @@ H.addEventListener('change',e=>{
  save();dialog('schedule')
  $('modal').querySelector('[data-circuit="'+circuit+'"][data-field="'+field+'"]').focus({preventScroll:true})
 })
+let pointTimer,pointRevision=0
 H.addEventListener('input',e=>{
+ if(e.target.id==='to-x'||e.target.id==='to-y'){
+  clearTimeout(pointTimer)
+  const out=$('pointEstimate'),serial=++pointRevision
+  out.textContent=D('Estimating travel energy…','走行に必要な電池量を計算しています…')
+  pointTimer=setTimeout(()=>{
+   if(out.isConnected)estimateTrip(w,u.rover,{x:$('to-x').valueAsNumber,y:$('to-y').valueAsNumber},D,text=>{
+    if(out.isConnected&&serial===pointRevision)out.textContent=text
+   })
+  },200)
+  return
+ }
  if(e.target.dataset.mix){
   sound.volume(e.target.dataset.mix,+e.target.value/100)
   e.target.nextElementSibling.textContent=e.target.value+'%'
@@ -2811,7 +2891,8 @@ function report({used,free,paid,reason,last,focus,suggest,select,cutting,notific
    D('Year complete. Awaiting the next downlink.','1年が経過しました。次の通信で記録を受信します。'))
  }
  if(last||paid!==w.accounts.latest){
-  const label=last==='crewWarning'&&w.crew?.warnings.length?hazardText(w.crew.warnings[0].key,ja).name:last==='commandFailed'?D('Rejected · see event log','指示を実行できません。記録を確認'):last==='blocked'?D('No route to this site. Check the slope and clearance.','指定地点まで走れません。傾斜と通り道の幅を確認してください。'):txt(last)
+  const low=last==='lowBattery'&&w.history?.findLast(e=>e.type==='lowBattery')
+  const label=low?D(...batteryMessage(+low.id.slice(5))):last==='crewWarning'&&w.crew?.warnings.length?hazardText(w.crew.warnings[0].key,ja).name:last==='commandFailed'?D('Rejected · see event log','指示を実行できません。記録を確認'):last==='blocked'?D('No route to this site. Check the slope and clearance.','指定地点まで走れません。傾斜と通り道の幅を確認してください。'):txt(last)
   const receipt=paid!==w.accounts.latest&&w.accounts.paid[w.accounts.latest]
   note((receipt?D('Contract paid ','地球から入金 ')+'+'+credits(receipt.cr)+'　':'')+(label||'')+(reason?D('  ·  Back to 1×','  ·  1× に戻しました'):''))
   sound.set(reportCue(reason,last))

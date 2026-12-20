@@ -4,6 +4,7 @@ import {clamp,MOON,cruise,blade,wheel} from './physics.mjs'
 import {ground,iceGrade} from './terrain.mjs'
 import {footprint} from './supply.mjs'
 import {landedGuest} from './services.mjs'
+import {vehicle} from './rover.mjs'
 import {PLANT,ROVER,rates} from './power.mjs'
 import {ARM_SPEED,TOOL_WATTS,armTime} from './realism.mjs'
 import {JOINT} from './masonry.mjs'
@@ -25,7 +26,7 @@ export const manualCut=(rate,seconds,depth)=>rate*seconds*clamp(depth/ROVER.scoo
 // Attitude fusion also needs the local rack (rover) or wired core (rail).
 export function capabilities(w,kind='rover'){
  const rail=kind==='builder'
- const ok=rail?mounted(w,builderIndex(w)):!!w.rovers[0]
+ const ok=rail?mounted(w,builderIndex(w)):!!w.rovers[0]&&vehicle(w.rovers[0]).camera
  return {force:ok,loss:ok,tilt:ok&&(rail?available(w,'core'):!!w.equipment.rack&&available(w,'rack'))}
 }
 
@@ -47,7 +48,7 @@ export function actuate(w,c){
  if(!['rover','builder'].includes(kind))return 'invalid'
  const who=builderIndex(w),work=w.maintenance?.active,r=w.rovers[0]
  if(kind==='rover'){
-  if(!r)return 'missing'
+  if(!r||!vehicle(r).camera)return 'missing'
   if(r.service||r.serviced||r.tools||r.hold||r.ramp||r.loading||r.installing||r.unloading||
      r.waitDock||r.freight||r.goal?.id===-4)return 'busy'
  }else{
@@ -61,10 +62,13 @@ export function actuate(w,c){
  p.waypoint=clamp(c.waypoint||0,0,4.5)
  p.drive=p.waypoint?1:axis(c.drive)
  p.turn=axis(c.turn)
- p.tool=axis(c.tool)
- p.grip=!!c.grip
- p.armTarget=c.armTarget==null?null:clamp(c.armTarget,0,TRAVEL)
- p.wristTarget=c.wristTarget==null?null:clamp(c.wristTarget,-Math.PI/2,Math.PI/2)
+ // R/F and E actuate the digging head on a rover. A cargo arm cannot
+ // substitute for it. Keep steering available in the same packet.
+ const tool=kind==='builder'||vehicle(r).width>0
+ p.tool=tool?axis(c.tool):0
+ p.grip=tool&&!!c.grip
+ p.armTarget=!tool||c.armTarget==null?null:clamp(c.armTarget,0,TRAVEL)
+ p.wristTarget=!tool||c.wristTarget==null?null:clamp(c.wristTarget,-Math.PI/2,Math.PI/2)
  if(c.resume)p.stopped=''
  if(kind==='rover'){
   w.aiAuto=false
@@ -182,11 +186,12 @@ export function pilotObstacle(w,before,after,radius,tool=false){
 export function pilotBlocked(w,r,x,y){
  const body=roverPose(w,r),next=roverPose(w,{x,y,a:r.a,sink:r.sink})
  return pilotObstacle(w,body,next,chassis/2)||
-  pilotObstacle(w,cuttingEdge(body,r.arm,r.wrist),cuttingEdge(next,r.arm,r.wrist),ROVER.scoop.w/2,true)
+  vehicle(r).width>0&&pilotObstacle(w,cuttingEdge(body,r.arm,r.wrist),cuttingEdge(next,r.arm,r.wrist),vehicle(r).width/2,true)
 }
 export function pilotDrive(w,r,grid,bus,scoop){
- const p=w.pilot,body=roverPose(w,r)
+ const p=w.pilot,body=roverPose(w,r),ROVER=vehicle(r)
  if(reflex(w,bus,body))return
+ if(!ROVER.width)return {throttle:p.drive,turn:p.turn,watts:controlWatts(p)}
  const dt=grid*DT
  const start=r.arm,wrist=r.wrist,before=cuttingEdge(body,start,wrist)
  if(p.wristTarget!=null)r.wrist=move(r.wrist,p.wristTarget,ROTATE*dt)
@@ -303,9 +308,9 @@ export function pilotState(w,kind='rover',bus=rates(w)){
   armTarget:p?.armTarget??null,wristTarget:p?.wristTarget??null,reflexes:capabilities(w,kind)}
  if(kind==='rover'){
   const r=w.rovers[0]
-  if(!r)return null
+  if(!r||!vehicle(r).camera)return null
   const power=bus.lights.rovers[0]?.supply||0
-  return {...data,...roverPose(w,r),v:r.v,w:r.w,sink:r.sink,slip:r.slip,arm:r.arm??STOW,wrist:r.wrist||0,
+  return {...data,spec:{...r.spec},...roverPose(w,r),v:r.v,w:r.w,sink:r.sink,slip:r.slip,arm:r.arm??STOW,wrist:r.wrist||0,
    load:r.load,current:(r.watts+(r.aux||0))*power/VOLTS,powered:!!power&&!w.tip&&available(w,'rover0'),
    phase:p?.grip?'dig':'drive'}
  }

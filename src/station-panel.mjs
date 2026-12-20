@@ -5,6 +5,8 @@ import {itemName,tierName} from './manifest.mjs'
 import {metalName} from './metallurgy.mjs'
 
 const labels={
+ lowBattery:['Battery at 20%','電池が残り20%'],jump:['Charge on site','現地充電'],autoCharge:['Automatic recharge trips','自動退避'],roverSpec:['Rover configuration','ローバーの構成'],
+ missing:['Check the arm and payload capacity','腕と荷台の容量を確認してください'],
  decision:['Fit decision card','現場判断用チップの取付'],offload:['Earth planning','地球での計算'],earthResult:['Plan received','地球から計算結果を受信'],chipFailed:['Decision chip failed','現場判断用チップが寿命に到達'],
  cartridge:['Replace from electronics stock','備蓄品で交換・較正'],town:['Construction','建築'],habitat:['Habitat','居住区'],blueprint:['Blueprint','青写真'],
  tower:['Ridge tower','尾根の発電塔'],winter:['Seasonal stores','越冬設備'],onboardOff:['Reactor switch','船内炉の切替'],
@@ -21,7 +23,7 @@ const labels={
  down:['Base down','基地停止'],off:['Disabled','無効'],invalid:['Check tool, part and operator','対象・部品・担当の組合せを確認'],
  unavailable:['Robot offline or stripped','担当が停止中か部品取り済み'],range:['Out of reach. Move closer to the hopper','到達範囲外。ホッパーへ寄せてください'],
  busy:['Machine busy','作業中の機体です'],spares:['Insufficient spares','交換部品が不足'],feed:['Not enough sinter feed or coarse grains','焼結材または粗い粒が不足'],
- route:['No route','経路なし'],failed:['Requires a disabled mining rover','故障した採掘ローバーが対象です'],
+ route:['No route','経路なし'],failed:['Requires a disabled mining rover','故障や電池切れで止まった採掘ローバーが対象です'],
  wearWarning:['Life below 20%','残り寿命20%以下'],failure:['Failure','故障停止'],upset:['Radiation upset','放射線による誤動作'],
  recovered:['Controller restarted','制御復帰'],particles:['Solar particle event','太陽粒子現象'],meteor:['Micrometeoroid','微小隕石の衝突'],
  chargedDust:['Charged dust deposition','明暗境界で帯電砂が付着'],launchLost:['Launch failed','打ち上げ失敗'],landingLost:['Landing failed','着陸失敗'],
@@ -75,7 +77,7 @@ function health(w,state,{D,button,duration,elapsed}){
  if(!parts.includes(part))part=h.failed||parts.sort((a,b)=>h.parts[b].wear-h.parts[a].wear)[0]||''
  const workers=actors(w).filter(id=>id!==target)
  if(!workers.includes(actor))actor=workers[0]||''
- const kinds=Object.keys(actions).filter(k=>k==='local'||k==='calibrate'||k==='decision'?false:k==='shield'?!!h.parts.board:k==='tow'||k==='salvage'?h.kind==='rover':
+ const kinds=Object.keys(actions).filter(k=>k==='local'||k==='calibrate'||k==='decision'?false:k==='shield'?!!h.parts.board:k==='tow'||k==='salvage'||k==='jump'?h.kind==='rover':
   k==='cartridge'?!!cartridgeFor(part):k==='forge'?['blade','lining'].includes(part):true)
  if(!kinds.includes(action))action='inspect'
  Object.assign(state,{target,actor,part,action})

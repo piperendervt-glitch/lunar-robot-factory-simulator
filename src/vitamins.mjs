@@ -11,7 +11,7 @@ export const vitamins={
  lining:[6,.012,6,'Refractory insert','耐火材ライナー'],
  electrode:[8,.02,7,'Electrode assembly','電極一式'],
  finishKit:[.1,.002,1,'Passivation kit','表面処理剤'],
- pack:[8,.02,7,'Traction pack · 1.2 kWh','走行用電池 1.2 kWh'],
+ pack:[8,.02,7,'Traction pack + PV cells · 1.2 kWh','走行用電池 1.2 kWh・太陽電池セル'],
  driver:[1,.004,4,'Power stage & commutator','電力変換・転流器'],
  tester:[8,.018,12,'Magnetic test station','材料試験設備'],
  ...elementVitamins

@@ -6,8 +6,8 @@ import {ground} from './terrain.mjs'
 import {launchCost} from './economy.mjs'
 import {wire,CABLE} from './reactor.mjs'
 import {metalMass} from './metallurgy.mjs'
-import {ROVER} from './power.mjs'
-import {location,apronAt,apronIndex,siteBlocked,bermBlocked,bermArm,embankment,BERM_LOADS} from './apron.mjs'
+import {vehicle} from './rover.mjs'
+import {location,apronAt,apronIndex,siteBlocked,bermBlocked,bermArm,embankment,bermSections,BERM_LOADS} from './apron.mjs'
 import {townOccupied} from './town-space.mjs'
 import {portLoads,portInterval,portTick,hydroPump,productFlow} from './port-plant.mjs'
 import {registerSlot} from './port-traffic.mjs'
@@ -60,19 +60,21 @@ export function padSlope(w,site=w.port){
  }
  return worst
 }
-const idle=r=>r&&!r.remote&&!r.serviced&&!r.hold&&!r.load&&!r.goal&&!r.dig&&!r.grade&&!r.ramp&&!r.loading&&
+const idle=r=>r&&vehicle(r).arm&&!r.remote&&!r.serviced&&!r.hold&&!r.load&&!r.goal&&!r.dig&&!r.grade&&!r.ramp&&!r.loading&&
  !r.installing&&!r.unloading&&!r.recharging&&!r.service&&Math.abs(r.v)<.04
 export function serviceQuote(w,kind){
  const p=w.port,g=p.guest
  if(w.tip)return 'down'
  if(g?.crew&&['book','pave','lay','sell','steel','connect','localLine','depart'].includes(kind))return 'occupied'
+ if(kind==='berm'&&!vehicle(w.rovers[0]).width)return 'bucket'
+ if(['lay','freightLay'].includes(kind)&&vehicle(w.rovers[0]).cap<SERVICE.paving)return 'payload'
  if((w.maintenance?.active?.phase==='print'||w.lineWork?.phase==='print')&&(kind==='pave'||kind==='freightPrint'))return 'busy'
  if(['freightPrint','freightLay','berm'].includes(kind)){
   const site=location(w),a=apronAt(w)
   if(p.work)return 'busy'
   if(siteBlocked(w,site))return 'site'
   if(kind==='berm'){
-   if(a?.berm.length>=BERM_LOADS)return 'busy'
+   if(bermSections(a)>=BERM_LOADS)return 'busy'
    if(bermBlocked(w,site))return 'site'
   }else{
    if(padSlope(w,site)>.2)return 'steep'
@@ -153,7 +155,7 @@ export function startService(w,kind,send,event){
   if(kind==='freightPrint')p.work.index=apronIndex(w)
  }else if(kind==='berm'||kind==='freightLay'){
   const r=w.rovers[0]
-  const start=kind==='berm'?embankment(location(w),apronAt(w)?.berm.length||0).from:dock
+  const start=kind==='berm'?embankment(location(w),bermSections(apronAt(w))).from:dock
   if(!send(w,r,start))return 'site'
   p.work={kind,phase:'travel',timer:0,index:apronIndex(w)}
   r.service=kind
@@ -240,7 +242,7 @@ export function serviceArm(w,r,seconds,send,event){
   return finish('unplugged')
  }
  const home=()=>{go(dock);j.phase='return'}
- if(kind==='berm')return bermArm(w,r,seconds,j,apron,ROVER,go,home)
+ if(kind==='berm')return bermArm(w,r,seconds,j,apron,vehicle(r),go,home)
  const loading=!j.loaded&&kind!=='disconnect'
  const ship=kind==='reuse'||p.receiver==='own'?p.own:p.guest
  if(!loading&&!lay){

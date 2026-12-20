@@ -4,6 +4,7 @@ import {townFields} from './town-cargo.mjs'
 import {townOccupied} from './town-space.mjs'
 import {TIE} from './masonry.mjs'
 import {specs,MANIFEST,ROVER,roverSlots} from './power.mjs'
+import {roverModel} from './rover.mjs'
 import {supplyRing} from './deposition.mjs'
 import {ground} from './terrain.mjs'
 import {stagePlan} from './impact.mjs'
@@ -64,17 +65,24 @@ export const freight={
 }
 export const oldLot=type=>({[type]:type==='feed'?100:type==='core'?2:1})
 
+// One bill of materials per flight. The price list quotes a complete
+// standard rover. Custom vehicles are priced at the same cost per kg.
+export function roverCargo(spec,e){
+ const {mass,volume}=roverModel(spec)
+ return {mass,volume,price:e.prices.rover*(mass/ROVER.mass)}
+}
+
 // All package volumes are integral multiples of the volume of 1 kg
 // of feed. Sum in those units so an exact fit never overflows by an ulp.
 const space=item=>item.volume*SOIL.rho
-export function packing(items,e){
+export function packing(items,e,roverSpec){
  let mass=0,units=0,goods=0
  let valid=!!items&&typeof items==='object'&&!Array.isArray(items)&&
   [Object.prototype,null].includes(Object.getPrototypeOf(items))
  if(valid)for(const [key,n] of Object.entries(items)){
   if(!Object.hasOwn(freight,key)||!Number.isSafeInteger(n)||n<0){valid=false;continue}
-  const item=freight[key]
-  mass+=n*item.mass;units+=n*space(item);goods+=n*e.prices[key]
+  const item=key==='rover'?roverCargo(roverSpec,e):freight[key]
+  mass+=n*item.mass;units+=n*space(item);goods+=n*(item.price??e.prices[key])
  }
  return {mass,volume:units/SOIL.rho,goods,valid}
 }
@@ -86,10 +94,10 @@ export function fittingSlots(w,key){
   w.landers.reduce((n,l)=>n+pending(l),0)-w.rovers.reduce((n,r)=>n+(r.freight?.[key]||0),0)-
   (w.port?.extra?.items[key]||0)-(w.lines||[]).reduce((sum,l)=>sum+(l.carts||[]).reduce((a,c)=>a+(c.freight?.[key]||0),0),0)
 }
-export function shippingQuote(w,tier,items,point=null){
+export function shippingQuote(w,tier,items,point=null,roverSpec){
  const f=Object.hasOwn(flights,tier)&&flights[tier]
  const stage=f?stagePlan(tier,point):null
- const {mass,volume,goods,valid}=packing(items,w.economy)
+ const {mass,volume,goods,valid}=packing(items,w.economy,roverSpec)
  const ship=tier==='small'&&w.port?.reuse&&w.port.own?.ready&&reuseShip(w)
  const hydro=ship&&w.port.own.hydro
  const discount=ship?(hydro?hydroPlan:reusePlan)(mass,w.economy).discount:0

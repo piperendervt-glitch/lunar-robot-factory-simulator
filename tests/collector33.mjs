@@ -73,6 +73,7 @@ const finish=w=>{
 }
 {
  const w=field({wear:true,battery:true}),r=w.rovers[0]
+ r.spec={...r.spec,mount:'none'}
  const before=r.kwh
  // Passing a survey stake with the implement raised no longer starts
  // the legacy site routine. Use a real ground command then manual keys.

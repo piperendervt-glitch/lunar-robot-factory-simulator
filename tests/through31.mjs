@@ -19,8 +19,8 @@ import {flareNotice} from '../src/safety.mjs'
 import {demonstrations} from './other31.mjs'
 import {extendToOrbit} from './short31.mjs'
 const all=process.env.PASS31_ALL==='1'
-// Optional comparison run using the existing first-flight checkbox.
-// Keep its checkpoints separate from unmodified preset campaigns.
+// Preserve the former comparison directory for older checkpoints.
+// From v32 both campaign variants use onboard energy.
 const pack=process.env.PASS36_PACK==='1'
 const [level='intro',resume]=process.argv.slice(2),D=86400
 const dir=(process.env.PASS31_DIR||'logs/pass31')+'/'+level+(pack?'-battery':'')+'/'
@@ -625,7 +625,7 @@ underground(w,{issue,wait,save,town,seal,order,make,form,mine,visit,clear,driveU
 if((all||process.env.PASS31_ORBIT==='1')&&!paid.orbital){
  const who=w.rovers.findIndex((v,i)=>i&&Math.hypot(v.x-dock.x,v.y-dock.y)<1.5)
  if(who>0){
-  issue('target',who,'point',null,all&&!w.realism.battery?{x:-8,y:-2.5}:{x:1,y:-6})
+  issue('target',who,'point',null,all&&level==='intro'?{x:-8,y:-2.5}:{x:1,y:-6})
   wait(()=>!w.rovers[who].goal)
   assert.ok(!w.rovers[who].stalled)
   issue('configure','rover'+who,1,'off')
@@ -641,5 +641,17 @@ if((all||process.env.PASS31_ORBIT==='1')&&!paid.orbital){
   issue('configure','rover3',1,'off')
   save('freightLane')
  }
+ // The division test left vehicle 01 parked in the east. It cannot
+ // charge from the hopper there. Clear the berth before calling it in.
+ if(level==='intro'&&w.realism.battery&&w.driver.length===100&&r.x>3&&clear()){
+  issue('target',0,'dock')
+  recharge()
+  save('charged')
+ }
  extendToOrbit(w,{issue,wait,save,driveUntil,clear,recharge})
+ if(all){
+  assert.equal(Object.keys(w.accounts.paid).length,53)
+  assert.equal(new Set(rows.map(row=>row.id)).size,53)
+  assert.ok(w.driver.result.caught)
+ }
 }

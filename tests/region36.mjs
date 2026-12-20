@@ -13,7 +13,7 @@ import {guideList,possibilities} from '../src/explore.mjs'
 // absent from a downlink packet. Keep the map's original place order.
 for(const preset of ['intro','standard','realistic']){
  const w=fieldLaunch(init({...presets.standard,realism:{preset}}))
- assert.equal(w.realism.battery,preset==='realistic')
+ assert.equal(w.realism.battery,true)
  const display=earthDisplay(w)
  for(const ja of [false,true]){
   const D=(en,jp)=>ja?jp:en,before=JSON.stringify(display)

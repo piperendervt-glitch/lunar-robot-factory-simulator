@@ -16,8 +16,8 @@ export function skyPanel(w,u,power,{D,button,key=()=>"H"}){
   const state=mobile?w.rovers[index].lights[kind]:w.lights.base
   const after={...w,lights:{...w.lights},rovers:w.rovers.map(r=>({...r,lights:{...r.lights}}))}
   switchLamp(after,kind,state!==true,index)
-  const change=mobile&&w.realism.battery&&!docked(w.rovers[index])?
-   '<small class="energy-preview">'+D('On the pack · rated ','車載電池から給電・定格 ')+LAMP_WATTS[kind]+' W</small>':
+  const change=mobile&&!docked(w.rovers[index])?
+   '<small class="energy-preview">'+D('Onboard power · rated ','車載電源・定格 ')+LAMP_WATTS[kind]+' W</small>':
    powerChange(power,after,D,state===true?D('If off','消灯時'):D('If on','点灯時'))
   const choose=(val,title)=>choice('lamp:'+kind+':'+(index??0)+':'+val,val===String(state),title)
   return '<div class="lampRow"><span>'+label+'<small>'+Number((actual*LAMP_WATTS[kind]).toFixed(1))+' W</small></span><div class="buttons">'+
@@ -27,7 +27,8 @@ export function skyPanel(w,u,power,{D,button,key=()=>"H"}){
  return '<div class="observation"><h3>'+D('Look towards','視線を向ける')+'</h3><div class="skyChoices">'+
   preset('ice',D('Cold trap','永久影から'))+preset('zenith',D('Zenith','天頂'))+preset('earth',D('Earth','地球'))+
   preset('galaxy',D('Milky Way','天の川'))+preset('mast',D('Spectral camera','分光カメラ'),!w.equipment.science)+
-  w.rovers.map((r,i)=>preset(String(i),D('Mining rover ','採掘ローバー ')+String(i+1).padStart(2,'0'))).join('')+'</div>'+
+  w.rovers.map((r,i)=>preset(String(i),D('Mining rover ','採掘ローバー ')+String(i+1).padStart(2,'0')+
+   (r.spec?.camera===false?D(' · No camera',' ・ カメラなし'):''),r.spec?.camera===false)).join('')+'</div>'+
   '<div class="row">'+button('clean',D('Hide HUD','表示を消す')+' · '+key('clean'),'hot')+
   button('resetCam',D('Reset camera','視点を戻す'))+'</div>'+
   '<small>'+D('Drag to aim. Scroll or pinch to zoom. Tap or press '+key('clean')+' to restore the HUD. Terrain can hide Earth.',
@@ -41,6 +42,7 @@ export function skyPanel(w,u,power,{D,button,key=()=>"H"}){
   '<div class="row">'+all('true',D('All on','全点灯'))+all('false',D('All off','全消灯'))+all('linked',D('Default','初期設定'))+'</div>'+
   row('base',D('Base','基地'))+w.rovers.map((r,i)=>{
    const id=String(i+1).padStart(2,'0')+' · '
+   if(r.spec?.lamps===false)return '<small>'+id+D('No lights installed','照明なし')+'</small>'
    return row('head',id+D('Headlights','前照灯'),i)+row('work',id+D('Work lamp','作業灯'),i)
   }).join('')+
   '<small>'+D('Linked lights follow driving and tool use in shade. Switching them off slows work in the dark. Manual settings persist.',

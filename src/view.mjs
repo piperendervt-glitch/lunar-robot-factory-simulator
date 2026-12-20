@@ -9,6 +9,7 @@ import {deckPoint} from './construction.mjs'
 import {roverWrist} from './actuation.mjs'
 import {trayPose,hubGround} from './collector.mjs'
 import {scoopView} from './scoop-view.mjs'
+import {roverRig,trayWalls,trayGate,bedDepth,bedSoil,loadBed,leadPair,socketAt,connectLead} from './rover-view.mjs'
 import {shower,fragments,intakeScale} from './discharge-view.mjs'
 import {SENSOR} from './exposure.mjs'
 import {sensor} from './sensor.mjs'
@@ -17,7 +18,7 @@ import {skyMatrix} from './stars.mjs'
 import {ICE_BASIN} from './terrain.mjs'
 import {geometry,withDetail,box as B,cyl as C,rod as R,mix} from './mesh.mjs'
 import * as H from './hardware.mjs'
-import {ground,terrainDelta,terrainNodes,clamp,cell,G,track,HOME,BAY,ROVER,PLANT,freightBatch,dirs} from './sim.mjs'
+import {ground,terrainDelta,terrainNodes,clamp,cell,G,track,HOME,BAY,PLANT,freightBatch,dirs} from './sim.mjs'
 import {lampIntensity} from './lighting.mjs'
 import {SCALE,STRIDE,pressureNodes,inField} from './terrain.mjs'
 import {pressureChanges} from './sim-bridge.mjs'
@@ -40,7 +41,7 @@ import {distantEarth,surfaceSky} from './planets.mjs'
 import {jets} from './launcher.mjs'
 import {RECEIVER,mirrorBeam,filmOffset} from './solar.mjs'
 import {unroll,rates} from './power.mjs'
-import {armTime} from './realism.mjs'
+import {armTime,docked} from './realism.mjs'
 import {fitProgress,JOINT} from './masonry.mjs'
 import {member,memberKey,brokenMember,fittingTool,catalog,stays} from './masonry-view.mjs'
 const pi=Math.PI,V=(...p)=>new T.Vector3(...p),smooth=x=>clamp(x)**2*(3-2*clamp(x))
@@ -60,9 +61,11 @@ function articulate(mesh,fn){
 // Display frames may share a fixed-step wrist pose. As on the builder,
 // geometry changes clear this key when the detail level is switched.
 function poseScoop(tool,point,yaw=0){
- const key=[...point,yaw].join()
+ if(!tool.visible)return
+ const width=tool.userData.width
+ const key=[...point,yaw,width].join()
  if(tool.userData.pose===key)return
- articulate(tool,()=>scoopAt(point,yaw))
+ articulate(tool,()=>scoopAt(point,yaw,width))
  tool.userData.pose=key
 }
 function label(str,size=74,color='#151f28'){
@@ -642,6 +645,7 @@ export function view(canvas){
   B(0,-.096,-.08,.098,.009,.061,'f3f1e8')
  })
  const towLine=make(scene,()=>C(0,0,0,.012,1,'edb84d',8))
+ const jumper=make(scene,leadPair)
  const fixedParts=[]
  function fixedPart(parent,fn,...v){
   const mesh=make(parent,fn,...v)
@@ -807,9 +811,18 @@ export function view(canvas){
    rig.ascent.position.z=.6-.6/k
   }
   const rolling=w.rovers.some(r=>r.ramp?.index===index)
-  if(waiting&&!rig.stowed)rig.stowed=add(o,assembly('rover'))
+  if(waiting&&!rig.stowed){
+   rig.stowed=add(o,assembly('rover'))
+   rig.equip=roverRig(rig.stowed,make)
+   rig.bin=make(rig.stowed,()=>{trayWalls();trayGate()},-.53,0,.6)
+  }
   if(rig.stowed){
    rig.stowed.visible=waiting&&!rolling
+   if(rig.stowed.visible){
+    const {m,wrist}=rig.equip({spec:ship.roverSpec},w.sun,true)
+    rig.bin.scale.z=bedDepth(m.cap)
+    poseScoop(wrist,[.67,-.11,.55])
+   }
    rig.stowed.rotation.z=pi/2
    rig.stowed.scale.setScalar(1/k)
    loc(rig.stowed,0,0,.6-.02/k)
@@ -1028,11 +1041,11 @@ export function view(canvas){
   const task=land&&w.maintenance?.active
   if(task?.actor){
    const type=task.actor.startsWith('builder')?'builder':'rover'
-   for(const node of [cartridge,brush,towLine])tag(node,type,Number(task.actor.slice(type.length)))
+   for(const node of [cartridge,brush,towLine,jumper])tag(node,type,Number(task.actor.slice(type.length)))
   }
   if(j)for(const node of [carrier,opening,driver])tag(node,'builder',j.who)
   antenna.visible=land&&!!w.equipment.mast
-  brush.visible=cartridge.visible=towLine.visible=false
+  brush.visible=cartridge.visible=towLine.visible=jumper.visible=false
   function servicePose(node,rest,carriage){
    const {x,y,z}=task.point,p=task.progress
    const cleaning=task.action==='clean'
@@ -1043,7 +1056,7 @@ export function view(canvas){
    const mobile=!carriage,pivot=mobile?V(.29,-.13,.635):V(...carriage).add(V(0,0,.37))
    at.sub(pivot).clampLength(0,mobile?.8:2.4).add(pivot)
    const tool=cleaning?brush:cartridge
-   tool.visible=task.action!=='inspect'
+   tool.visible=task.action!=='inspect'&&task.action!=='jump'
    tool.position.copy(node.localToWorld(at.clone()))
    return at.toArray()
   }
@@ -1345,17 +1358,12 @@ export function view(canvas){
   const step=land?clamp(lastT<0?0:w.t-lastT,0,.6):clamp(t-lastIntro,0,.1)
   lastT=land?w.t:-1;lastIntro=t
   while(fleet.length<w.rovers.length){
-   const o=add(scene,assembly('rover')),{wheels,tool}=o.parts
+   const o=add(scene,assembly('rover')),{wheels}=o.parts
    tag(o,'rover',fleet.length)
-   const tray=group3(o)
-   make(tray,()=>{
-    B(.278,0,-.012,.556,.563,.024,'586574')
-    B(.554,0,.058,.012,.563,.117,'a3acb8')
-    for(const s of [-1,1]){
-     B(.278,.274*s,.046,.556,.014,.092,'f3f1e8')
-     B(.278,.274*s,.092,.556,.017,.012,'edb84d')
-    }
-   })
+   const tray=group3(o),walls=make(tray,trayWalls),gate=make(tray,trayGate)
+   make(tray,()=>B(.278,0,-.012,.556,.563,.024,'586574'))
+   const fill=add(tray,new T.Mesh(bedSoil(),looseSoil),.28)
+   fill.castShadow=fill.receiveShadow=true
    const jacks=[-1,1].map(s=>make(o,()=>{
     C(0,0,.5,.022,1,'a3acb8',10)
     C(0,0,.18,.032,.36,'de511b',10)
@@ -1363,7 +1371,7 @@ export function view(canvas){
    // The enclosed screw feeds the existing inlet roller. Its telescoping
    // pickup follows the right-hand end of the scoop during a forward cut.
    const bearing=[.474,-.338,.656]
-   make(o,()=>{
+   const bearings=make(o,()=>{
     for(const x of [.136,.45]){
      B(x,-.321,.6,.041,.046,.09,'586574')
      B(x,-.321,.67,.061,.112,.109,'edb84d',.016)
@@ -1373,7 +1381,6 @@ export function view(canvas){
     for(const t of [.07,.41,.92])C(0,0,t,.056,.042,'edb84d',12)
    },...bearing)
    const feed=scoopView(o,intake,bearing,looseSoil)
-   let heap=add(tray,new T.Mesh(heapGeom,looseSoil),.28,0,0);heap.castShadow=heap.receiveShadow=true
    const crate=mesh(o,cargo,-.25,0,.7)
    caseScale(crate)
    const lenses=[-1,1].map(sign=>add(o,halo(0xdff3ff,.16),.615,.23*sign,.42))
@@ -1381,25 +1388,20 @@ export function view(canvas){
    add(o,beam.target,3.2,0,-.1)
    const task=add(o,new T.SpotLight(0xffefce,0,8,.79,.48,2),.38,.35,1.18)
    add(o,task.target,1.35,0,0)
-   add(o,new T.Mesh(new T.BoxGeometry(.035,.076,.042),soil),.362,.35,1.16)
+   const lampBody=add(o,new T.Mesh(new T.BoxGeometry(.035,.076,.042),soil),.362,.35,1.16)
    const taskGlow=add(o,halo(0xffefce,.13),.38,.35,1.16)
-   fleet.push({o,wheels,heap,tray,jacks,intake,feed,crate,tool,beam,lenses,task,taskGlow})
+   const lead=tag(make(scene,leadPair),'rover',fleet.length)
+   fleet.push({o,wheels,tray,walls,gate,fill,jacks,intake,bearings,feed,crate,beam,lenses,task,taskGlow,lampBody,lead,equip:roverRig(o,make)})
   }
   fleet.forEach((f,i)=>{
-   const {o,wheels,heap,crate,tool,beam}=f
+   const {o,wheels,crate,beam}=f
    // Only the lead collector rides the exposed bay. Additional units
    // leave the hold as part of the cut to the deployed surface world.
    const r=w.rovers[i];o.visible=!!r&&(land||i===0)
+   f.lead.visible=false
    if(!o.visible)return
    if(o.original||r.machine)fitBody(o,r.machine,'rover',pack,bind)
-   stain(o.parts.body.geometry,'rover',r)
    if(f.earth||r.metal?.wheel||r.machine)fitWheels(f,r.metal?.wheel||r.machine,pack,bind)
-   for(const wheel of wheels){
-    stain(wheel.geometry,'wheel',r)
-    useFinish(wheel.geometry,wear('rover'+i,'wheels'))
-   }
-   useFinish(tool.geometry,wear('rover'+i,'blade'))
-   stain(tool.geometry,'scoop',r)
    const rollOut=ramp(7.5,9)
    let {x,y,a}=r
    if(!land){y=BAY.y+garage.position.y+(y-BAY.y)*rollOut;a=-pi/2}
@@ -1416,10 +1418,24 @@ export function view(canvas){
     const h=ship&&Y<=ship.y+2.75*scale?deck+(toe-deck)*clamp(((Y-ship.y)/scale-.75)/2):
      hubGround(X,Y,road(X,Y))
     z+=h;pitch+=u*h;roll+=v*h
-    wheel.rotation.z=-r.wheel+(1-rollOut)*1.55/.16
    }
    loc(o,x,y,z/6+garage.position.z+height-.02-r.sink)
    o.rotation.set(Math.atan(roll/(6*.457**2)),-Math.atan(pitch/(4*.418**2)),a,'ZYX')
+   const {m,shell,wrist:tool}=f.equip(r,s,!land)
+   if(land&&docked(r)){
+    const source=base.localToWorld(V(-2.7,-.415,.302))
+    connectLead(f.lead,source,socketAt(o,source))
+   }
+   stain(shell.geometry,'rover',r)
+   for(const wheel of wheels){
+    wheel.rotation.z=-r.wheel+(1-rollOut)*1.55/(m.D/2)
+    stain(wheel.geometry,'wheel',r)
+    useFinish(wheel.geometry,wear('rover'+i,'wheels'))
+   }
+   useFinish(tool.geometry,wear('rover'+i,'blade'))
+   stain(tool.geometry,'scoop',r)
+   f.intake.visible=f.bearings.visible=!!m.width
+   f.lampBody.visible=m.lamps
    const bed=trayPose(r.tipping?.progress||0)
    loc(f.tray,bed.x,0,bed.z)
    f.tray.rotation.y=bed.angle
@@ -1467,13 +1483,8 @@ export function view(canvas){
    const wrist=engaged&&(r.cutDepth?r.cutWrist:clamp(o.worldToLocal(V(bladeX,bladeY,road(bladeX,bladeY))).z+.125,.01,.55))
    const scoop=engaged?mix([.67,-.11,.55],[.76,-.11,wrist],r.lift):[.67,-.11,.55]
    const mass=f.feed.update(r,scoop)
-   heap.visible=!crate.visible&&!laying&&mass>0
-   if(heap.visible){
-    const k=mass/ROVER.cap
-    heap.scale.set(.75+.25*k,.9,k)
-    heap.position.x=.28+(r.tipping?-.066:.066)*(1-k)
-   }
-   const inlet=V(scoop[0],-.359,scoop[2]).sub(f.intake.position)
+   loadBed(f,r,m,mass,crate.visible||laying||r.loading)
+   const inlet=V(scoop[0],scoop[1]-m.width/2+.051,scoop[2]).sub(f.intake.position)
    f.intake.scale.z=inlet.length()
    f.intake.quaternion.setFromUnitVectors(V(0,0,1),inlet.normalize())
    if(r.remote){
@@ -1482,7 +1493,7 @@ export function view(canvas){
    }else if(engaged){
     poseScoop(tool,scoop)
     tool.userData.active=true
-   }else if(pushing||r.installing||serving||stroke||r.unloading&&!r.tipping||(r.grip>0&&r.load>0)||tool.userData.active){
+   }else if(pushing||r.installing||serving||stroke||r.unloading&&!r.tipping||(r.grip>0&&r.load>0)||tool.userData.active||!tool.userData.pose){
     const k=r.unloading&&!r.tipping?Math.sin(pi*r.unloading/(PLANT.place*armTime(w))):r.load?Math.sin(r.grip*pi):0
     tool.userData.active=pushing||!!r.installing||serving||stroke||k>0
     const stow=[.67,-.11,.55]
@@ -1518,7 +1529,7 @@ export function view(canvas){
    }
    if(r.dig&&(!stroke||r.grip>.08&&r.grip<.18)||r.cutDepth>0||pushing&&r.grade.cut>0&&r.v>0){
     for(let n=Math.floor(6*step*30+rnd());n>0;n--){
-     const q=rnd()*pi*2,sp=.3+rnd()*.9,cross=(rnd()-.5)*ROVER.scoop.w
+     const q=rnd()*pi*2,sp=.3+rnd()*.9,cross=(rnd()-.5)*m.width
      const X=bladeX-hy*cross,Y=bladeY+hx*cross
      throwDust(X,Y,road(X,Y)+.05,Math.cos(q)*sp*.5+hx*.3,Math.sin(q)*sp*.5+hy*.3,sp)
     }
@@ -1592,6 +1603,9 @@ export function view(canvas){
    towLine.visible=true;towLine.position.copy(a).lerp(b,.5)
    towLine.scale.z=a.distanceTo(b)
    towLine.lookAt(b)
+  }else if(task?.phase==='jump'){
+   const a=fleet[Number(task.actor.slice(5))].o,b=fleet[Number(task.target.slice(5))].o
+   connectLead(jumper,socketAt(a,b.position),socketAt(b,a.position))
   }
   pulse.visible=w.pulse>.01&&!!j
   if(pulse.visible){loc(pulse,j.dest.x-.44,j.dest.y-.44,j.dest.z+.06);pulse.scale.setScalar(w.pulse*2)}

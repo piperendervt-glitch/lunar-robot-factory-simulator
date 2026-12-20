@@ -5,6 +5,7 @@ import {vitaminNames} from './vitamins.mjs'
 import {townFields} from './town-cargo.mjs'
 import {MANIFEST,PLANT,START_CARGO,frameMass,kits,specs} from './power.mjs'
 import {freight,packing} from './supply.mjs'
+import {roverModel} from './rover.mjs'
 import {economy,launchCost} from './economy.mjs'
 import {REACTOR,doseRate,separation} from './reactor.mjs'
 
@@ -56,9 +57,9 @@ export const presets={
  power:{tier:'large',items:{...standard,reactor:0,solar:2,battery:3,builder:1,mirror:1}}
 }
 
-export function firstQuote(tier,quantities,settings){
+export function firstQuote(tier,quantities,settings,roverSpec){
  const e=economy(settings)
- const {mass,volume,goods,valid}=packing(quantities,e)
+ const {mass,volume,goods,valid}=packing(quantities,e,roverSpec)
  const rocket=Object.hasOwn(rockets,tier)&&rockets[tier]
  const errors=[],landed=BASE.mass+mass,total=e.prices.base+goods+(rocket?launchCost(rocket,e):0),remaining=e.budget-total
  const f=firstMission(rocket?tier:'heavy',landed)
@@ -75,12 +76,12 @@ export function firstQuote(tier,quantities,settings){
 
 // The loadout can support a full production line when these tools are present.
 const buildTools=e=>!!(e.rails&&e.starter&&e.builder)
-export const canTrain=e=>!!(e.rover&&e.sieve&&e.furnace&&buildTools(e)&&e.parts)
+export const canTrain=(e,roverSpec)=>!!(e.rover&&roverModel(roverSpec).width&&e.sieve&&e.furnace&&buildTools(e)&&e.parts)
 const frame=frameMass(.3)
 const lineFeed=kits.reduce((sum,key)=>sum+specs[key].print,3*frame+PLANT.kit)
-export function outcomes(e,ja,settings={}){
+export function outcomes(e,ja,settings={},roverSpec){
  const d=(a,b)=>ja?b:a
- const mining=e.rover>0,local=mining&&e.sieve>0
+ const vehicle=e.rover>0,mining=vehicle&&roverModel(roverSpec).width>0,local=mining&&e.sieve>0
  const tools=buildTools(e)
  const sinter=e.furnace&&tools&&(local||e.feed>=frame)
  const assemble=sinter&&e.parts&&(local||e.feed>=lineFeed)
@@ -88,10 +89,11 @@ export function outcomes(e,ja,settings={}){
  const distance=separation(REACTOR),dose=doseRate(distance)*1e6
  const night=!e.reactor?d('Storage alone ≤ '+store+' h at 1 kW','蓄電のみで基本負荷を最大 '+store+' 時間'):
   !settings.remote?d('10 kW onboard · irradiation omitted','船内10 kW・被ばく省略'):
-  (mining?d('Deploy via Power','電力計画で設置'):d('Needs a mining rover','採掘ローバーが必要'))+
+  (vehicle?d('Deploy via Power','電力計画で設置'):d('Needs a mining rover','採掘ローバーが必要'))+
   ' · '+distance+' m / '+dose+' µGy/h'
  return [
-  {label:d('Mining','採掘'),ok:mining,detail:!mining?d('No mining rover','採掘ローバーなし'):local?
+  {label:d('Mining','採掘'),ok:mining,detail:!vehicle?d('No mining rover','採掘ローバーなし'):!mining?
+   d('No bucket · transport only','バケットなし・運搬専用'):local?
    d('Can refine regolith','ふるいで焼結材に加工可'):d('Can dig, no sieve','採掘可・ふるいなし')},
   {label:d('Sintering','焼結'),ok:!!sinter,detail:!e.furnace?d('No furnace','焼結炉なし'):!tools?
    d('No builder or rail path','結合ロボット・レール・初期セルが必要'):!sinter?d('Need 18.8 kg for a frame','セルには焼結材 18.8 kg 以上が必要'):
@@ -99,6 +101,6 @@ export function outcomes(e,ja,settings={}){
   {label:d('Assembly','組立'),ok:!!assemble,detail:!e.builder?d('No builder','結合ロボットなし'):
    !tools?d('Needs rails and starter','レール・初期セルが必要'):!e.parts?d('Missing spares','予備品なし'):
    assemble?d('Build the line first','生産ライン建設後に可能'):d('Needs a furnace and sinter feed','炉と十分な焼結材が必要')},
-  {label:d('Night','越夜'),ok:!!e.reactor&&(!settings.remote||mining),detail:night}
+  {label:d('Night','越夜'),ok:!!e.reactor&&(!settings.remote||vehicle),detail:night}
  ]
 }

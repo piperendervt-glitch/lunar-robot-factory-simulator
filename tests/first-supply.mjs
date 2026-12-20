@@ -98,7 +98,7 @@ console.log('PASS a later collector transfers, installs and resumes powered work
 assert.equal(order(w,'large',{reactor:1}),'fund')
 w.credits=375 // Fixed purchasing-power fixture only for the reactor shipment.
 receive('large',{reactor:1})
-until(()=>w.unpacked.reactor===7/8)
+until(()=>w.unpacked.reactor===7/8,600) // Includes recharging between loads.
 checkPower(1)
 until(()=>w.equipment.reactor)
 checkPower(10)
@@ -119,15 +119,15 @@ build(a,1,'fab')
 assert.ok(w.feed===83&&!w.made&&!w.progress)
 w.assembly=true
 run(3000)
-// 3.5 kW × 3000 s / 48 MJ = 21.875 %. Reserve 60 kg only once.
-assert.ok(Math.abs(w.progress-.21875)<1e-10&&w.feed===23)
+// 3.5 kW × 3000 s / 52.8 MJ (including the initial charge). Reserve 60 kg only once.
+assert.ok(Math.abs(w.progress-10.5/52.8)<1e-10&&w.feed===23)
 configure(w,'cell'+b,1,'off')
 const progress=w.progress
 reload()
 run(600)
 assert.equal(w.progress,progress)
 configure(w,'cell'+b,1,'all')
-until(()=>w.made===1,10715)
+until(()=>w.made===1,12086)
 assert.ok(w.rovers.length===2&&!w.progress&&!w.assembly&&w.feed===23)
 assert.ok(!w.plan.items.rover&&!w.plan.items.reactor&&w.plan.landed===1280)
 console.log('PASS replenished equipment powers a new collector assembly across power stops and reloads')

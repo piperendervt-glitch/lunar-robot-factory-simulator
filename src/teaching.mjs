@@ -53,6 +53,10 @@ export function completeTape(w){
 }
 function finish(w,reason){
  const t=w.teaching,p=t.run,r=w.rovers[p.i]
+ if(r?.retreat){
+  delete r.retreat;delete r.pausedTrip
+  r.goal=r.path=null
+ }
  if(r?.goal?.id===-2)r.goal=r.path=null
  t.last={...p,reason,t:w.t}
  delete t.run
@@ -117,6 +121,7 @@ export function teachStep(w,keys,go,target,tool,event){
  }
  if(!p)return
  const i=p.i,r=w.rovers[i]
+ if(r?.retreat)return
  if(!r||blocked(r)||i===(keys[2]||0)&&(keys[0]||keys[1]))return finish(w,'override')
  if(r.stalled||p.adaptive&&!mayRoute(w,r))return finish(w,'blocked')
  if(r.goal||r.unloading||r.v||r.w||movingTool(r)||r.hold||r.recharging)return

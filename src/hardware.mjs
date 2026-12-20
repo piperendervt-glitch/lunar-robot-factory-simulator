@@ -597,24 +597,36 @@ export function carriage(i){
  C(0,0,.334,.099,.039,D)
 }
 // A quarter-cylinder cutting bucket, pivoted about its full-width torque tube.
-function bucket(b){
+function bucket(b,width){
+ if(!width){
+  group(b,0,()=>{
+   B(0,0,-.017,.07,.185,.044,S,.009,.004)
+   for(const s of both){
+    B(0,.083*s,-.077,.054,.019,.095,P,.004)
+    B(0,.072*s,-.118,.049,.038,.017,O,.003)
+    R([0,.072*s,-.02],[0,.096*s,-.02],.014,D,10)
+   }
+  })
+  return
+ }
+ const side=width/2
  const tip=Math.max(0,Math.min(1,(.2-b[0])/.4))
  group(b,pi/2,()=>tilt([0,0,0],tip*1.43,()=>group([0,0,0],-pi/2,()=>{
-  R([0,-.299,0],[0,.299,0],.022,S,10)
+  R([0,.001-side,0],[0,side-.001,0],.022,S,10)
   tilt([.105,0,.015],-pi/2,()=>{
    const n=detailed?18:7
-   lathe([[-.3,.14],[.3,.14],[.3,.128],[-.3,.128],[-.3,.14]],P,n,pi/2,pi/2)
-   for(let y of [-.3,.287])lathe([[y,0],[y,.14],[y+.013,.14],[y+.013,0]],S,n,pi/2,pi/2)
+   lathe([[-side,.14],[side,.14],[side,.128],[-side,.128],[-side,.14]],P,n,pi/2,pi/2)
+   for(let y of [-side,side-.013])lathe([[y,0],[y,.14],[y+.013,.14],[y+.013,0]],S,n,pi/2,pi/2)
   })
-  B(-.018,0,.009,.034,.6,.028,D)
-  B(.119,0,-.117,.05,.6,.016,D)
-  if(detailed)mobility.bucketLiner()
-  else for(let i=-4;i<=4;i++)B(.132,.066*i,-.115,.026,.031,.02,'edb84d')
+  B(-.018,0,.009,.034,width,.028,D)
+  B(.119,0,-.117,.05,width,.016,D)
+  if(detailed)mobility.bucketLiner(width)
+  else for(let i=-4;i<=4;i++)B(.132,.066*i*width/.6,-.115,.026,.031,.02,'edb84d')
  })))
 }
 // Solve the shoulder, elbow and grasp triangle first. Offset both ends of
 // each boom by the same vector so its two bearing centres stay exactly L apart.
-export function arm(a,b,col=O,L=1.2,span=.413,wristYaw=0){
+export function arm(a,b,col=O,L=1.2,span=.413,wristYaw=0,width=.6){
  const gold='edb84d',cloth='f3f1e8',r=span?.039:.021
  const cross=([x,y,z],[u,v,w])=>[y*w-z*v,z*u-x*w,x*v-y*u]
  const unit=v=>mul(v,1/(Math.hypot(...v)||1)),at=(p,n,t)=>add(p,mul(n,t))
@@ -673,8 +685,8 @@ export function arm(a,b,col=O,L=1.2,span=.413,wristYaw=0){
  R(far(b),b,r,S,10)
  joint(b,[0,0,1],.76)
  if(!span){
-  if(wristYaw)group(b,wristYaw,()=>group(mul(b,-1),0,()=>bucket(b)))
-  else bucket(b)
+  if(wristYaw)group(b,wristYaw,()=>group(mul(b,-1),0,()=>bucket(b,width)))
+  else bucket(b,width)
   return
  }
  if(wristYaw)group(b,wristYaw,()=>coupler([0,0,0],span,col,cloth))
@@ -693,12 +705,13 @@ function coupler(b,span,col,cloth){
   for(let j of both)B(x,yy+.03*j,z-.046,.116,.022,.028,S)
  }
 }
-export function roverBody(){
+export function roverBody({scale=1,lamps=true,camera=true,relay=true,width=.6,arm=true}={}){
  const gold='edb84d',cloth='f3f1e8',black='17202c',glass='204968'
+ const hub=.02+.16*scale
  // A narrow belly leaves room for the bogies between the tub and the wheel drums.
- if(detailed)mobility.tub()
+ if(detailed)mobility.tub(scale)
  else{
-  B(0,0,.286,.97,.57,.146,D,.069,.023)
+  B(0,0,.359-.073*scale,.97*scale,.57,.146*scale,D,.069,.023)
   B(0,0,.35,1.02,.706,.041,P,.077)
   B(0,0,.45,1.05,.715,.174,gold,.055,.023)
  }
@@ -710,22 +723,26 @@ export function roverBody(){
   C(x,s*.34,.567,.005,.0015,S,8)
   C(x,s*.34,.569,.0038,.003,P,6)
  }
- B(.29,-.13,.582,.218,.196,.048,S,.024)
- C(.29,-.13,.61,.087,.05,D,12)
- C(.29,-.13,.628,.09,.014,O,12)
+ if(width||arm){
+  B(.29,-.13,.582,.218,.196,.048,S,.024)
+  C(.29,-.13,.61,.087,.05,D,12)
+  C(.29,-.13,.628,.09,.014,O,12)
+ }
  for(let s of both){
   if(detailed){
-   mobility.lamp(s)
-   mobility.rocker(s)
+   if(lamps)mobility.lamp(s)
+   mobility.rocker(s,hub)
    continue
   }
   for(let x of [-.42,-.25,-.08,.17,.34,.46])B(x,.357*s,.447,.012,.007,.144,Y)
   B(.23,.359*s,.48,.19,.011,.064,cloth)
   B(.23,.366*s,.48,.126,.005,.035,O)
-  B(.526,.23*s,.42,.047,.146,.127,D,.012)
-  X(.571,.23*s,.42,.055,.052,P,12)
-  X(.6,.23*s,.42,.049,.023,K,12)
-  X(.611,.23*s,.42,.038,.005,U,12)
+  if(lamps){
+   B(.526,.23*s,.42,.047,.146,.127,D,.012)
+   X(.571,.23*s,.42,.055,.052,P,12)
+   X(.6,.23*s,.42,.049,.023,K,12)
+   X(.611,.23*s,.42,.038,.005,U,12)
+  }
 
   // The rocker bridges the chassis pivot and the front motor. A second pivot
   // carries the two trailing motors on a common walking beam.
@@ -738,9 +755,9 @@ export function roverBody(){
   link(-.209,.372,.018,.42,.403,cloth)
   link(.018,.42,.307,.376,.403,cloth)
   pin(.307,.376,.322,.428,.036,S)
-  link(.307,.376,.418,.18,.346,P)
-  for(let x of [-.418,0])link(x,.18,-.209,.372,.346,cloth)
-  for(let x of [-.418,0,.418])pin(x,.18,.312,.426,.048,D)
+  link(.307,.376,.418,hub,.346,P)
+  for(let x of [-.418,0])link(x,hub,-.209,.372,.346,cloth)
+  for(let x of [-.418,0,.418])pin(x,hub,.312,.426,.048,D)
  }
  // Radiator panels on the electronics deck and the rear bulkhead.
  if(detailed)mobility.radiators()
@@ -752,8 +769,8 @@ export function roverBody(){
    B(-.549,j*.071,.445,.006,.007,.136,P)
   }
  }
- if(detailed)mobility.navPair()
- else{
+ if(camera&&detailed)mobility.navPair()
+ else if(camera){
   B(.531,0,.45,.034,.202,.144,cloth)
   for(let s of both)X(.55,.057*s,.451,.026,.019,glass,10)
  }
@@ -762,15 +779,17 @@ export function roverBody(){
  B(-.25,0,.55,.612,.675,.067,S,.029)
  B(-.25,0,.588,.594,.614,.024,D)
  // Powered discharge roller in the forward lip, clear of the mast.
- B(.024,-.19,.679,.096,.172,.102,S,.014)
- R([.023,-.268,.726],[.023,-.113,.726],.035,D,10)
- for(let y of [-.26,-.12])R([.023,y-.007,.726],[.023,y+.007,.726],.039,gold,10)
+ if(width){
+  B(.079,-.19,.679,.09,.172,.102,S,.014)
+  R([.077,-.268,.726],[.077,-.113,.726],.035,D,10)
+  for(let y of [-.26,-.12])R([.077,y-.007,.726],[.077,y+.007,.726],.039,gold,10)
+ }
  if(detailed)mobility.bedWalls()
  else for(let s of both){
   B(-.25,.302*s,.631,.59,.028,.124,cloth)
   B(-.25,.302*s,.691,.61,.035,.018,O)
-  B(-.25+.285*s,0,.631,.026,.576,.124,P)
-  B(-.25+.285*s,0,.691,.029,.577,.018,S)
+  B(-.25+.294*s,0,.631,.010,.576,.124,P)
+  B(-.25+.294*s,0,.691,.012,.577,.018,S)
   B(-.55,.183*s,.62,.028,.05,.109,D)
   for(let j=-1;j<=1;j++)B(-.25+j*.221,.318*s,.627,.029,.018,.112,S)
  }
@@ -794,7 +813,7 @@ export function roverBody(){
  for(let z of [.68,.818,.963])B(.201,.298,z,.053,.038,.009,P,.003,.001)
  B(.243,.35,1.124,.147,.272,.116,cloth,.018,.009)
  B(.317,.35,1.124,.015,.264,.096,black)
- for(let s of both){
+ if(camera)for(let s of both){
   let y=.35+s*.086
   if(detailed){mobility.stereo(y);continue}
   X(.337,y,1.125,.042,.033,gold,12)
@@ -810,17 +829,18 @@ export function roverBody(){
  C(.204,.268,1.287,.013,.03,U,8)
 
  // Shallow dish, gimbal and a three-strut feed on the outboard rear corner.
+ if(!relay)return
  if(detailed)return mobility.dish()
- B(-.41,.342,.579,.083,.056,.126,D)
- C(-.41,.344,.789,.019,.321,P,8)
- C(-.41,.344,.942,.035,.045,D,10)
- tilt([-.41,.344,.968],-.7,()=>{
+ B(-.41,.363,.579,.083,.085,.126,D)
+ C(-.41,.38,.789,.019,.321,P,8)
+ C(-.41,.38,.942,.035,.045,D,10)
+ tilt([-.41,.38,.968],-.7,()=>group([0,0,0],0,()=>{
   C(0,0,0,.047,.066,gold,12)
   lathe([[.052,.153],[.026,.109],[.008,.062],[.003,.034]],cloth,18)
   lathe([[.043,.153],[.052,.153]],S,18)
   for(let j=0;j<3;j++)group([0,0,0],j*2*pi/3,()=>R([.143,0,.044],[0,0,.183],.005,S,5))
   C(0,0,.183,.021,.05,gold,8)
- })
+ },.8))
 }
 export function tire(){
  if(detailed)return mobility.wheel()

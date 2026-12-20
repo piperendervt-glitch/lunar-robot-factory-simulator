@@ -2,6 +2,7 @@ import {chartFrame,relief,atlasPlaces} from './atlas-terrain.mjs'
 import {surveyed,surveyCorner,surveyLimit} from './lola.mjs'
 import {terrainNodes,SCALE} from './terrain.mjs'
 import {clamp} from './physics.mjs'
+import {vehicle} from './rover.mjs'
 import {groundObservation} from './atlas-route.mjs'
 import {position} from './line-physics.mjs'
 import {location} from './apron.mjs'
@@ -61,8 +62,12 @@ export function atlasSymbols(w,objects,D){
   add(obj,kind(String(obj.id)),obj.name+(obj.state?' · '+obj.state:''),{kind:'equipment',id:obj.id})
  }
  if(!symbols.some(s=>s.obj?.id==='lander'))add({x:-4,y:0},'base',D('Lander','着陸船'),{kind:'base'})
- for(const [id,r] of w.rovers.entries())add(r,'rover',D('Mining rover ','採掘ローバー ')+String(id+1).padStart(2,'0')+
-  ' · '+r.load.toFixed(1)+' kg',{kind:'rover',id},r.a)
+ for(const [id,r] of w.rovers.entries()){
+  const m=vehicle(r)
+  const battery=r.kwh==null?'':' · '+D('Battery ','電池 ')+Math.round(100*r.kwh/m.pack)+'%'
+  add(r,'rover',D('Mining rover ','採掘ローバー ')+String(id+1).padStart(2,'0')+
+   ' · '+r.load.toFixed(1)+' / '+m.cap+' kg'+battery,{kind:'rover',id},r.a)
+ }
  return symbols
 }
 
@@ -236,8 +241,9 @@ function paint(g,f,w,patch,objects,D,index,mark,large){
  return hits
 }
 
-export function createAtlas(el,{D,select,go,onOpen}){
+export function createAtlas(el,{D,select,go,onOpen,estimate}){
  let open=false,w,index,mark,objects,frame,hits=[],drag,language,dynamic,hasSoil,dirty=true,last=0,painting=false,queued=false
+ let hover,revision=0
  let mini={x:-2,y:-3,angle:0,span:16,follow:true},big={x:0,y:0,angle:0,span:1440}
  const state=()=>open?big:mini
  const renderTile=raster()
@@ -272,6 +278,7 @@ export function createAtlas(el,{D,select,go,onOpen}){
    '<div>'+[['#b9a98a','Sun','日なた'],['#385374','Shade','日陰'],['#1e80aa','Permanent shadow','永久影'],['#bc7960','Steep slope','急斜面'],[cutColor,'Cut','掘った跡'],[fillColor,'Fill','盛り土'],[yellow,'Route','経路']].map(([c,e,j])=>'<span><b style="background:'+c+'"></b>'+D(e,j)+'</span>').join('')+'</div>'
  }
  function toggle(value=!open){
+  clearTimeout(hover)
   open=!!value
   el.classList.toggle('wide',open)
   drag=null;tip.hidden=picks.hidden=true;dirty=true
@@ -284,11 +291,13 @@ export function createAtlas(el,{D,select,go,onOpen}){
   controls();redraw()
  }
  function focus(p,span=40){
+  clearTimeout(hover);tip.hidden=true
   if(!open)toggle(true)
   big={x:p.x,y:p.y,span,angle:0};picks.hidden=true
   dirty=true;controls();redraw()
  }
  function zoom(factor,mouse){
+  clearTimeout(hover);tip.hidden=true
   const v=state(),span=clamp(v.span*factor,4,35000)
   if(!v.follow&&mouse){
    v.x=mouse.x+(v.x-mouse.x)*span/v.span
@@ -330,12 +339,15 @@ export function createAtlas(el,{D,select,go,onOpen}){
  },{passive:false})
  canvas.addEventListener('pointerdown',e=>{
   if(!frame)return
+  clearTimeout(hover);tip.hidden=true
   picks.hidden=true
   canvas.setPointerCapture(e.pointerId)
   drag={...at(e),frame,button:e.button}
  })
  canvas.addEventListener('pointermove',e=>{
   if(!frame)return
+  clearTimeout(hover)
+  const serial=++revision
   const {x,y,p,hit}=at(e)
   if(drag){
    if(distance({x,y},drag)<4&&!drag.moved)return
@@ -360,12 +372,21 @@ export function createAtlas(el,{D,select,go,onOpen}){
       (cm<.1?D('under 0.1 cm','0.1 cm 未満'):cm.toFixed(1)+' cm')
     }
    }else if(open&&!surveyed(p.x,p.y))info+='\n'+D('Outside survey','測量範囲外')
-   tip.hidden=false;tip.textContent=info.trim()
-   tip.style.left=clamp(x+12,4,frame.width-tip.offsetWidth-4)+'px'
-   tip.style.top=(y+tip.offsetHeight+18<frame.height?y+14:Math.max(2,y-tip.offsetHeight-8))+'px'
+   const show=text=>{
+    tip.hidden=false;tip.textContent=text
+    tip.style.left=clamp(x+12,4,frame.width-tip.offsetWidth-4)+'px'
+    tip.style.top=(y+tip.offsetHeight+18<frame.height?y+14:Math.max(2,y-tip.offsetHeight-8))+'px'
+   }
+   show(info.trim())
+   // Wait for the pointer to settle before tracing a route across the DEM.
+   if(open&&estimate&&!hit?.obj&&surveyed(p.x,p.y)&&w.rovers[index])hover=setTimeout(()=>{
+    if(!tip.hidden&&!el.hidden)estimate(p,note=>{
+     if(revision===serial&&!tip.hidden&&!el.hidden)show(info.trim()+'\n'+note)
+    })
+   },260)
   }
  })
- canvas.addEventListener('pointerleave',()=>{tip.hidden=true})
+ canvas.addEventListener('pointerleave',()=>{clearTimeout(hover);tip.hidden=true})
  canvas.addEventListener('pointercancel',()=>{drag=null})
  canvas.addEventListener('pointerup',e=>{
   const old=drag;drag=null

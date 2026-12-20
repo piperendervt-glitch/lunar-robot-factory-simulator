@@ -91,6 +91,13 @@ export function workflow(preset,cycle=false,campaign=null,radioCommand=null,obse
  assert.equal(order(w,'small',{core:2}),'')
  assert.ok(target(w,0,'point',null,parking))
  const from=w.t,start=performance.now()
+ // Use the same dispatch as the economic run. After the first tonne,
+ // keep the western approach open for delivery instead of digging through
+ // it during the entire flight. Observe the unassisted cycle separately.
+ if(!cycle&&w.realism.excavate){
+  until(()=>w.delivered>=1540-1e-6&&w.rovers[1].dig&&w.rovers[1].x>3,60000)
+  assert.equal(executeCommand(w,{cmd:'configure',args:['rover1',1,'off']}),'')
+ }
  until(()=>!w.order,Math.ceil(PLANT.flight))
  results.flightSpeed=1000*(w.t-from)/(performance.now()-start)
  assert.equal(w.landers[0].items.core,2)

@@ -1,10 +1,11 @@
 // The Earth-built 1,500 kg set includes the radiator, eight transportable
 // modules and a dedicated power reel. Its inventory is separate from the
 // visitor's service hose. All quantities here use SI units except kW, Gy/h.
+import {capacity,vehicle} from './rover.mjs'
 import {clamp,SIGMA,SOLAR,SOIL,SUPPLY,groundTemperature,terrainLight} from './physics.mjs'
 import {ground} from './terrain.mjs'
 import {towerHub} from './ridge.mjs'
-import {armTime,dock,PACK} from './realism.mjs'
+import {armTime,dock} from './realism.mjs'
 import {solarStorm} from './radio.mjs'
 
 export const REACTOR={x:-300,y:-400,modules:8,kg:180,kw:10,base:.3,height:.8,loads:4}
@@ -104,7 +105,7 @@ export function reactorQuote(w,kind,p=REACTOR){
  }
  if(kind==='recall')return f?.work?.phase==='lay'&&r.stalled?'':'state'
  if(f?.work||r?.remote)return 'busy'
- if(!r||w.aiAuto||r.service||r.serviced||r.load||r.hold||r.goal||r.installing||r.loading||r.ramp||r.unloading||
+ if(!r||!vehicle(r).arm||kind==='deploy'&&vehicle(r).cap<REACTOR.kg||w.aiAuto||r.service||r.serviced||r.load||r.hold||r.goal||r.installing||r.loading||r.ramp||r.unloading||
    r.recharging||r.dig||r.grade||Math.abs(r.v)>.04)return 'rover'
  if(kind==='shield')return !f?.ready||!room(f)?'state':w.tailings>0?'':'soil'
  if(kind==='reel'||kind==='extend'){
@@ -200,7 +201,7 @@ export function reactorArm(w,r,seconds,send,event){
   return finish()
  }
  if(j.phase==='dock'){
-  if(w.realism.battery&&r.kwh<PACK){
+  if(w.realism.battery&&r.kwh<capacity(r)){
    r.recharging=true
    return
   }
@@ -228,7 +229,7 @@ export function reactorArm(w,r,seconds,send,event){
  j.progress=0
  if(j.phase==='load'){
   if(j.soil){
-   r.load=Math.min(room(f),w.tailings,200)
+   r.load=Math.min(room(f),w.tailings,vehicle(r).cap)
    if(!r.load)return finish()
    w.tailings-=r.load
    return go('grade',socket(f))

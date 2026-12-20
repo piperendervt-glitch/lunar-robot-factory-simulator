@@ -1,6 +1,7 @@
 import script from './audio/voice-script.json' with {type:'json'}
 
-// Text follows the supplied takes. The operator always speaks Japanese.
+// Recorded lines are Japanese. Battery alerts for rovers 01 to 09 have their
+// own takes; a build without them falls back to a device voice.
 const english={
  'opening-01':'Earth Control here. We’re about to launch the first flight of the Lunar Robot Factory project.',
  'opening-02':'Liftoff confirmed. All systems nominal.',
@@ -44,19 +45,35 @@ const english={
  'guide-slide':'The wheels are stopped, but the rover is sliding downhill.',
  'guide-spill':'Some soil missed the hopper and remains where it landed.',
  'guide-landing':'Supply flight touchdown confirmed. The cargo is still aboard.',
- 'guide-welcome':'Earth Control here. We have your signal from the surface. From here on, the choices are yours: where to go and what to build. If something is unclear, select the thing you are curious about or open the guide.'
+ 'guide-welcome':'Earth Control here. We have your signal from the surface. From here on, the choices are yours: where to go and what to build. If something is unclear, select the thing you are curious about or open the guide.',
+ 'battery-01':'Mining rover 01 has 20% battery remaining.',
+ 'battery-02':'Mining rover 02 has 20% battery remaining.',
+ 'battery-03':'Mining rover 03 has 20% battery remaining.',
+ 'battery-04':'Mining rover 04 has 20% battery remaining.',
+ 'battery-05':'Mining rover 05 has 20% battery remaining.',
+ 'battery-06':'Mining rover 06 has 20% battery remaining.',
+ 'battery-07':'Mining rover 07 has 20% battery remaining.',
+ 'battery-08':'Mining rover 08 has 20% battery remaining.',
+ 'battery-09':'Mining rover 09 has 20% battery remaining.',
+ 'battery-any':'A mining rover has 20% battery remaining.'
 }
 export const lines=Object.fromEntries(script.lines.map(({id,text})=>[id,[english[id],text]]))
+export function batteryMessage(i){
+ const id=String(i+1).padStart(2,'0')
+ return ['Mining rover '+id+' has 20% battery remaining.','採掘ローバー '+id+' の電池が残り 20% です。']
+}
 export const lessonId=step=>'lesson-'+String(step+1).padStart(2,'0')
 export const hintDue=(now,last)=>now-last>=60000
 const lengths=typeof __LENGTHS__==='undefined'?{}:__LENGTHS__
 
 // One channel. In free exploration an introduction never interrupts another.
-export function radioDesk(sound,explore=false){
+export function radioDesk(sound,explore=false,language=()=> 'ja'){
  const events=operatorEvents(explore),queue=[]
- let lesson,active,until=0,lastAction=0,heldAt
+ let lesson,active,until=0,lastAction=0,heldAt,historyLength
  const enqueue=id=>{
-  if(lines[id]&&id!==active&&!queue.includes(id))queue.push(id)
+  if(id===active||queue.includes(id))return
+  if(id.startsWith('lowBattery:'))queue.unshift(id)
+  else if(lines[id])queue.push(id)
  }
  function instruct(id,now){
   lesson=id
@@ -71,6 +88,14 @@ export function radioDesk(sound,explore=false){
   observe(w,notices,now){
    const reports=events(w,notices,now)
    for(const report of reports)enqueue(report.type)
+   // Only read newly received entries. A long accelerated batch can report
+   // more than one battery crossing, including vehicles out of view.
+   const n=w.history?.length||0
+   for(let k=historyLength??0;k<n;k++){
+    const event=w.history[k]
+    if(event.type==='lowBattery'&&(historyLength!=null||notices))enqueue('lowBattery:'+event.id.slice(5))
+   }
+   historyLength=n
    return reports
   },
   input(now){lastAction=heldAt??now},
@@ -91,10 +116,17 @@ export function radioDesk(sound,explore=false){
     if(!active&&queue.length&&(!sound.speaking||queue[0]==='lesson-done')){
      active=queue.shift()
      until=now+1000*(lengths[active]||8)
-     sound.say(active)
+     if(active.startsWith('lowBattery:')){
+      const i=+active.split(':')[1],numbered='battery-'+String(i+1).padStart(2,'0')
+      const take=lengths[numbered]?numbered:lengths['battery-any']&&'battery-any'
+      if(take)sound.say(take)
+      else sound.sayBattery(batteryMessage(i),language())
+     }
+     else sound.say(active)
     }
    }
-   return {id,active,hint:hintDue(heldAt??now,lastAction)}
+   const text=active?.startsWith('lowBattery:')?batteryMessage(+active.split(':')[1]):lines[active]
+   return {id,active,text,hint:hintDue(heldAt??now,lastAction)}
   }
  }
 }

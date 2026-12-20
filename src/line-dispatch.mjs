@@ -1,8 +1,9 @@
 // A station is a real hopper at the last support. The collector uses
 // the same wheel solver, route planner and excavation strokes as usual.
+import {capacity} from './rover.mjs'
 import {ground,iceGrade} from './terrain.mjs'
 import {surveyed} from './lola.mjs'
-import {dock,armTime,PACK} from './realism.mjs'
+import {dock,armTime} from './realism.mjs'
 import {available} from './reliability.mjs'
 import {dist} from './line-physics.mjs'
 import {mixOre} from './geology.mjs'
@@ -71,7 +72,7 @@ export function lineCommand(w,id,action,value,plan){
     r.goal=r.path=null;r.dig=0;r.watts=60;delete r.stroke
    }else{
     const r=w.rovers[value]
-    if(!Number.isInteger(value)||!r||r.goal||r.hold||r.load||r.remote||r.serviced||r.service||r.grade||r.dig||
+    if(!Number.isInteger(value)||!r||r.spec?.width===0||r.goal||r.hold||r.load||r.remote||r.serviced||r.service||r.grade||r.dig||
        r.installing||r.loading||r.waitDock||r.ramp||r.unloading||r.freight||r.tools||r.stalled||w.rovers.some(a=>a.haul===id)||
        !available(w,'rover'+value)||!value&&w.aiAuto)return 'busy'
     r.haul=id;r.service='haul'
@@ -106,9 +107,9 @@ export function collect(w,r,i,seconds,go,plan,event){
   delete r.transfer;delete r.ore;delete r.fe;delete r.ice
  }
  l.queue=''
- if(w.realism.battery&&r.kwh<.45){
+ if(r.autoCharge&&r.kwh<.45){
   if(dist(r,dock)>1)return trip({...dock,id:-5})
-  if(r.kwh<PACK){r.recharging=true;return}
+  if(r.kwh<capacity(r)){r.recharging=true;return}
  }
  const s=siteList(w,l)[0]
  if(s)trip({x:s.x,y:s.y,id:s.id})

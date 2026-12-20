@@ -52,10 +52,11 @@ function finish(w){
  // Same chassis, position and throttle. The lowered blade makes the
  // wheels slip more, consumes energy, and reduces ground speed.
  const a=field(),b=field(),r=a.rovers[0],s=b.rovers[0]
+ for(const w of [a,b])w.rovers[0].spec={...w.rovers[0].spec,mount:'none'}
  Object.assign(r,{lowered:true,lift:1})
  for(const w of [a,b])advanceTicks(w,60,[0,-1])
  assert.ok(r.cutDepth>0&&r.v<s.v&&r.slip>s.slip)
- assert.ok(r.watts>s.watts&&a.kwh>b.kwh)
+ assert.ok(r.watts>s.watts&&r.kwh<s.kwh&&a.kwh===b.kwh)
  assert.equal(s.load,0)
  near(groundKg(a)+r.load,0)
 }

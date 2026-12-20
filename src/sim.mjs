@@ -1,3 +1,5 @@
+import {vehicle,vehicleMass,roverSpec,roverModel,capacity} from './rover.mjs'
+import {estimatePath,roverSolar} from './rover-field.mjs'
 import {holdsGrade} from './realism.mjs'
 ﻿// Game layer over the world in physics.mjs. World coordinates in metres: X east, Y north, Z up.
 // One world clock, 30 Hz mechanics. Masses are kg, power kW, stored energy kWh.
@@ -44,7 +46,7 @@ import * as P from './physics.mjs'
 import {shapes,memberMass,ceramicMass,TIE,JOINT,clearance,fitting} from './masonry.mjs'
 import {memberLoads,strengthFactor,skinTemperature} from './structure.mjs'
 import {newPort,serviceInterval,serviceTick,startService,serviceArm,guestMotion,landedGuest,portReserved,reuseShip,payOut,roundTrip} from './services.mjs'
-import {realism,dock,PACK,BUCKET,TOOL_WATTS,armTime,driveRates,railRates,scoopRate,sieveWork,assemblyWork,
+import {realism,dock,BUCKET,TOOL_WATTS,armTime,driveRates,railRates,scoopRate,sieveWork,assemblyWork,
  packPower,storedEnergy,rimAtSlip,plugged} from './realism.mjs'
 import {PLANT,ROVER,frameMass,kits,specs,roverSlots,rates,START_CARGO,early,unroll,scheduled} from './power.mjs'
 import {economy} from './economy.mjs'
@@ -76,34 +78,33 @@ const bayFree=w=>w.rovers.every(r=>Math.hypot(r.x-BAY.x,r.y-BAY.y)>1.5)
 const carriageMass=(w,i)=>w.metal?.builders?.[i]?.mass||PLANT.carriage
 const activeBuilder=(w,i)=>w.lineWork?.who!==i&&i<w.equipment.builder&&!w.lost.includes(i)&&!(w.metal?.builders[i]?.wear>=1)&&!lockedOpen(w.metal?.builders[i])
 export const suggestedBuilder=w=>w.jobs.length?1-w.jobs[0].who:activeBuilder(w,w.turn)?w.turn:1-w.turn
-const vehicleMass=r=>r.machine?.mass||ROVER.mass
-const rover=({realism:settings,lights:{head,work}=defaultLights(),fieldControl},x,y,hold=0)=>({x,y,hold,...(fieldControl?{standby:true}:{}),lights:{head,work},a:hold?-Math.PI/2:0,v:0,w:0,load:0,goal:null,path:null,
- dig:0,grade:null,grip:0,wheel:0,sink:0,slip:0,pull:0,watts:60,...(settings.battery?{kwh:PACK}:{})})
+const rover=({lights:{head,work}=defaultLights(),fieldControl},x,y,hold=0,spec=roverSpec())=>({x,y,hold,spec:{...spec},autoCharge:true,kwh:spec.pack,solar:0,...(fieldControl?{standby:true}:{}),lights:{head,work},a:hold?-Math.PI/2:0,v:0,w:0,load:0,goal:null,path:null,
+ dig:0,grade:null,grip:0,wheel:0,sink:0,slip:0,pull:0,watts:60})
 export const cell=(w,id)=>w.cells.find(c=>c.id===id)
 export const count=(w,k)=>w.cells.filter(c=>c.k===k).length
 const site=(w,x,y)=>({x,y,id:w.uid++,m:PLANT.site})
 const starter=()=>({x:0,y:0,z:1.18,h:1,id:0,k:'',cost:0,feet:0})
-export const SAVE_VERSION=31
+export const SAVE_VERSION=32
 // v22 introduced the measured polar terrain. A pre-22 footing has no
 // matching height field here. Never silently move it to a different site.
 export const MIN_SAVE=22
-export function init({tier,items,seed=GEO_SEED,realism:settings}=presets.standard){
+export function init({tier,items,roverSpec:input,seed=GEO_SEED,realism:settings}=presets.standard){
  const flags=realism(settings?.preset,settings)
- const q=firstQuote(tier,items,flags)
+ const spec=roverSpec(input),q=firstQuote(tier,items,flags,spec)
  if(q.errors.length)throw new RangeError(q.errors.join(', '))
  const initial=Object.fromEntries(Object.keys(freight).map(k=>[k,items[k]??0]))
  const equipment=Object.fromEntries(Object.keys(fittings).map(k=>[k,initial[k]]))
- const plan={tier,items:initial,landed:q.landed,wet:q.wet,total:q.total}
+ const plan={tier,roverSpec:spec,items:initial,landed:q.landed,wet:q.wet,total:q.total}
  const lights=defaultLights()
- const rovers=Array.from({length:initial.rover},(_,i)=>({...rover({realism:flags,lights},-1+i*1.7,-3.6),a:-Math.PI/2}))
- const w={v:SAVE_VERSION,seed:seed>>>0,plan,equipment,lights,camera:-1,unpacked:{},t:0,uid:1,rovers,sites:[],impacts:[],terrain:terrainState(),dust:landingDust(),
+ const rovers=Array.from({length:initial.rover},(_,i)=>({...rover({lights},-1+i*1.7,-3.6,0,spec),a:-Math.PI/2}))
+ const w={v:SAVE_VERSION,seed:seed>>>0,plan,roverSpec:roverSpec(),equipment,lights,camera:-1,unpacked:{},t:0,uid:1,rovers,sites:[],impacts:[],terrain:terrainState(),dust:landingDust(),
  cells:equipment.starter?[starter()]:[],jobs:[],turn:0,feed:initial.feed,packedFeed:initial.feed,raw:0,...industryState(),metal:metalState(),
  realism:flags,economy:q.economy,accounts:newAccounts(initial,q.landed,q.economy.adjusted),port:newPort(),
  spares:initial.parts*freight.parts.mass+initial.spares*freight.spares.mass,kitLocal:0,
  ties:initial.tie,batch:0,members:[],
  winter:winterState(),kwh:0,lunarOnly:false,lunar:0,lunarKwh:0,iceBeam:0,iceKwh:0,store:equipment.battery*PLANT.store,cool:1,temp:0,sun:null,
  cargo:{film:initial.film,mirror:initial.mirror},policy:{},tracking:{},credits:q.remaining,cores:initial.core,order:null,landers:[],
- made:0,free:!canTrain(initial),delivered:0,finish:0,aiAuto:false,progress:0,
+ made:0,free:!canTrain(initial,spec),delivered:0,finish:0,aiAuto:false,progress:0,
  roll:0,pitch:0,sink:0,tip:null,debris:[],lost:[],broken:[],stress:0,pulse:0,rev:0,events:[],assembly:false}
  w.lines=[];w.haulDay=[]
  w.buildings=[];w.habitats=[];w.blueprints=[]
@@ -142,7 +143,16 @@ export function restorePower(w){
   w.span=null
   const defaults=economy(w.realism)
   for(const b of [w,w.downlink?.report,...w.downlink?.queue.map(p=>p.body)||[]])if(b){
-   upgradeTerrain(b)
+   if(w.v<31)upgradeTerrain(b)
+   if(b.realism)b.realism.battery=true
+   b.roverSpec=roverSpec()
+   b.plan.roverSpec=roverSpec()
+   for(const r of b.rovers||[]){
+    r.spec=roverSpec()
+    r.autoCharge=true
+    r.kwh??=capacity(r)
+    r.solar??=0
+   }
    if(b.fieldControl)b.free=true
    b.lines??=[];b.haulDay??=[];b.buildings??=[];b.habitats??=[];b.blueprints??=[]
    b.chipStore??=chipState()
@@ -262,7 +272,7 @@ function weights(w,extra){
  const initial=w.plan.items
  // Keep imported feed and cores on the hull only up to pickup. Local
  // soil and reclaimed print stock are stored on the ground at the dock.
- let cargoMass=w.plan.landed-initial.rover*ROVER.mass+w.water+w.oxygen+w.hydrogen+winterMass(w)+spaceportMass(w)+
+ let cargoMass=w.plan.landed-initial.rover*roverModel(w.plan.roverSpec).mass+w.water+w.oxygen+w.hydrogen+winterMass(w)+spaceportMass(w)+
   (w.habNitrogen||0)+(w.habCans||0)*10+(w.habWater||0)+(w.habJugs||0)*2+
   w.packedFeed-initial.feed+(w.cores-initial.core)*freight.core.mass+(w.ties-initial.tie)*TIE.mass+
   w.spares-w.equipment.parts*freight.parts.mass-initial.spares*freight.spares.mass
@@ -717,8 +727,8 @@ export function remove(w,id){
  w.span=null;w.rev++;event(w,'reclaim');return ''
 }
 export const selectSite=(w,tier)=>landingSite(w,tier,p=>plan(w,dock,p))
-export function order(w,tier,items,point=null){
- const q=shippingQuote(w,tier,items,point)
+export function order(w,tier,items,point=null,input){
+ const spec=roverSpec(input),q=shippingQuote(w,tier,items,point,spec)
  if(q.err)return q.err
  const reused=q.discount&&reuseShip(w)
  const site=reused?{x:reused.x,y:reused.y,tier,departure:w.t,hydro:!!w.port.own?.hydro,exportCargo:w.port.own?.exportCargo||null}:selectSite(w,tier)
@@ -733,7 +743,7 @@ export function order(w,tier,items,point=null){
   w.port.own=null;w.port.reuse=false;w.port.saved+=q.discount
  }
  w.span=null;w.credits=q.remaining;w.accounts.freight+=q.total
- w.order={...site,items:{...items},left:flights[tier].flight}
+ w.order={...site,...(items.rover?{roverSpec:spec}:{}),items:{...items},left:flights[tier].flight}
  registerSlot(w,w.order)
  if(w.realism.failures)registerFlight(w,q.total)
  if(q.stage)w.order.stage={...q.stage,t:(Math.round(w.t*30)+Math.ceil(q.stage.time*30))/30}
@@ -777,6 +787,11 @@ function impactStep(w,tick,bus){
 // limit are closed, so the path follows what the wheels can actually climb.
 const GX=-10,GS=.5,NX=43,NY=19,LIMIT=.2
 const routeCache=new WeakMap()
+export function tripEstimate(w,r,point){
+ if(!r||!point||w.terrain.estimated)return null
+ const path=plan(w,r,point)
+ return path&&estimatePath(w,r,[r,...path,point])
+}
 export function plan(w,a,b){
  const via=w.freightRoute?.via
  if(via&&(b.id===-4||b.id===-1&&a.freight)&&!b.passed){
@@ -872,6 +887,7 @@ export function survey(w,from=dock){
  const s=site(w,best.x,best.y);w.sites.push(s);return s
 }
 export function sendService(w,r,point){
+ if(!vehicle(r).arm)return false
  const goal={...point,id:-5},path=plan(w,r,goal)
  if(!path){
   if(r.service)r.stalled=goal
@@ -894,6 +910,7 @@ export function target(w,i,type='rock',id=null,point=null){
   if(!path)return false
   go(w,r,d,path);return true
  }
+ if(!vehicle(r).width)return false
  if(type==='ice'||type==='nearIce'){
   const basin=type==='ice'?ICE_BASIN:NEAR_ICE
   const inside=s=>s.ice&&near(s,basin)<5
@@ -909,7 +926,7 @@ export function target(w,i,type='rock',id=null,point=null){
   const ice=w.sites.filter(s=>inside(s)&&s.m)
   return ice.some(s=>target(w,i,'rock',s.id))
  }
- if(r.load>=ROVER.cap-.5)return false
+ if(r.load>=vehicle(r).cap-.5)return false
  const free=o=>(!o.line||o.id===id&&!w.rovers.some(b=>b.haul===o.line))&&o.m>0&&!w.rovers.some(b=>b!==r&&(b.goal?.id===o.id||b.dig===o.id))
  const choices=w.sites.filter(o=>(id==null?!o.ice:o.id===id)&&free(o)).sort((a,b)=>near(r,a)-near(r,b))
  for(const a of choices){
@@ -929,7 +946,7 @@ export function deposit(w,i){
  if(w.realism?.battery)r.v=r.w=r.pull=0
  if(w.realism?.arm){
   r.goal=r.path=r.grade=null;r.dig=0
-  r.v=r.w=r.pull=0;r.watts=60+ROVER.pmax
+  r.v=r.w=r.pull=0;r.watts=60+vehicle(r).pmax
   r.unloading=PLANT.place*armTime(w)
   return true
  }
@@ -953,7 +970,7 @@ function emptyBin(w,r,i){
     // crate. Other deliveries may be in progress at the same time.
     r.installing??=[]
     r.installing.push(...Array(n).fill(k))
-    r.fitTime=0;r.v=r.w=r.pull=0;r.watts=60+ROVER.pmax
+    r.fitTime=0;r.v=r.w=r.pull=0;r.watts=60+vehicle(r).pmax
    }
   }
   w.fixedRev=-1
@@ -974,7 +991,7 @@ function emptyBin(w,r,i){
  }
  r.load=0;r.goal=r.path=null
  if(r.quarry&&r.standby)delete r.quarry
- if(!r.installing&&w.realism?.battery&&(i||w.aiAuto||r.returned))r.recharging=true
+ if(!r.installing&&r.autoCharge&&w.realism?.battery&&(i||w.aiAuto||r.returned))r.recharging=true
  if(!r.installing)delete r.returned
  return true
 }
@@ -982,16 +999,16 @@ function emptyBin(w,r,i){
 // One ramp and hoist per lander. A trip owns the hoist until the load
 // actually leaves it. After that another collector can take the next load.
 function dispatchFreight(w){
- for(const r of w.rovers)if(r.waitDock&&!dockInUse(w,r))returnFreight(w,r)
+ for(const r of w.rovers)if(r.waitDock&&!r.retreat&&!r.serviced&&!dockInUse(w,r))returnFreight(w,r)
  if(w.fieldControl&&(!w.freightRoute?.mode||w.freightRoute.mode==='hold'))return
  for(const [index,l] of w.landers.entries()){
   if(w.fieldControl&&w.freightRoute.mode==='hold')return
   if(!Object.values(l.items).some(Boolean))continue
-  if(w.rovers.some(r=>r.ramp?.index===index||r.loading?.index===index||r.waitDock?.index===index||r.goal?.index===index))continue
+  if(w.rovers.some(r=>r.ramp?.index===index||r.loading?.index===index||r.waitDock?.index===index||r.pausedTrip?.waitDock?.index===index||r.pausedTrip?.goal?.index===index||r.goal?.index===index))continue
   if(l.items.rover){
    l.items.rover--
-   w.accounts.imported+=ROVER.mass
-   w.rovers.push({...rover(w,l.x,l.y),a:Math.PI/2,ramp:{index}})
+   w.accounts.imported+=roverModel(l.roverSpec).mass
+   w.rovers.push({...rover(w,l.x,l.y,0,l.roverSpec),a:Math.PI/2,ramp:{index}})
    if(w.fieldControl&&w.freightRoute.mode==='once')w.freightRoute.mode='hold'
    w.span=null
    continue
@@ -1000,7 +1017,7 @@ function dispatchFreight(w){
   if(railPickup(w,l))continue
   const goal={...pickup(l),id:-4,index}
   for(const [i,r] of w.rovers.entries()){
-   if(reservedVehicle(w,i)||r.lowered||movingTool(r))continue
+   if(r.retreat||reservedVehicle(w,i)||r.lowered||movingTool(r)||!vehicle(r).arm||!freightBatch(l.items,vehicle(r).cap).mass)continue
    if(r.remote||r.service||r.serviced||r.recharging||r.hold||r.ramp||r.loading||r.installing||r.load||r.goal||r.dig||r.grade||r.stalled||
     !available(w,'rover'+i)||!scheduled(w,'rover'+i))continue
    const path=plan(w,r,goal)
@@ -1020,10 +1037,11 @@ export function roverContact(w,r,x,y){
  return w.rovers.some(o=>{
   if(o===r)return false
   const d=Math.hypot(x-o.x,y-o.y)
-  return d<chassis&&d<near(o,r)
+  return d<2*.418+(vehicle(r).D+vehicle(o).D)/2&&d<near(o,r)
  })
 }
 function rollOff(w,r,grid){
+ const ROVER=vehicle(r)
  const end=pickup(w.landers[r.ramp.index]).y
  // Govern the downhill run on the rigid ramp with the wheel motors.
  const [y,v]=P.cruise(r.y,r.v,end,(w.realism?.drive?driveRates(w,ROVER).vmax:PLANT.rail)*grid,PLANT.adhesion*G*grid,DT)
@@ -1035,10 +1053,10 @@ function rollOff(w,r,grid){
 function loadFreight(w,r,grid){
  const work=r.loading,l=w.landers[work.index]
  work.p+=grid*DT/(PLANT.grip*armTime(w))
- r.watts=60+ROVER.pmax
+ r.watts=60+vehicle(r).pmax
  if(work.p<1-1e-12)return
  delete r.loading
- const {items,mass}=freightBatch(l.items)
+ const {items,mass}=freightBatch(l.items,vehicle(r).cap)
  if(!mass)return
  for(const [key,n] of Object.entries(items))l.items[key]-=n
  r.freight=items;r.load=mass
@@ -1053,6 +1071,76 @@ function loadFreight(w,r,grid){
 function dockInUse(w,r){
  return w.rovers.some(o=>o!==r&&near(o,dock)<chassis+.75)
 }
+// Keep the suspended instruction, load and hoist reservation aboard. A wait
+// never moves the vehicle or finishes a job. Resume at the interrupted fix.
+function manageCharge(w,r,i){
+ if(r.serviced||r.remote||r.hold||r.ramp||r.installing||r.unloading||r.loading||r.service&&r.service!=='haul')return
+ const teaching=w.teaching?.run?.i===i
+ const job=teaching||r.quarry||r.haul||r.freight||r.goal?.id===-4||(!w.fieldControl&&(i?!r.standby:w.aiAuto))
+ if(!r.retreat&&(!job||!r.kwh||r.recharging||r.stalled||!scheduled(w,'rover'+i)))return
+ if(r.retreat){
+  const s=r.pausedTrip
+  if(r.goal||r.w||r.v||movingTool(r)||r.stalled)return
+  const waiting=s.waitDock||r.waitDock
+  const open=waiting&&!dockInUse(w,r)&&r.kwh>0
+  if(r.retreat!=='resume'&&r.autoCharge&&!open&&r.kwh<.8*capacity(r)){
+   if(r.retreat!=='wait'){r.retreat='wait';r.watts=60;w.span=null}
+   return
+  }
+  // Return to the last cutting position before lowering the blade. A
+  // recorded path also has to restart at its interrupted point.
+  if((s.dig||s.lowered||s.goal?.fixedPath)&&near(r,s)>.08){
+   r.retreat='resume'
+   go(w,r,{x:s.x,y:s.y,id:-5})
+   if(!r.path)stalled(w,r)
+   return
+  }
+  delete r.retreat;delete r.pausedTrip
+  if(s.waitDock)r.waitDock=s.waitDock
+  if(s.goal){
+   go(w,r,s.goal,s.goal.fixedPath?s.path:plan(w,r,s.goal))
+   if(!r.path)stalled(w,r)
+  }
+  if(s.dig){r.dig=s.dig;if(s.stroke!=null)r.stroke=s.stroke}
+  if(s.lowered)r.lowered=true
+  w.span=null;return
+ }
+ if(r.goal?.id===-1&&!dockInUse(w,r))return
+ if(r.kwh>.2*capacity(r)){
+  if(!r.goal||!r.path||r.kwh>=.8*capacity(r))return
+  if(!estimatePath(w,r,[r,...r.path,r.goal]).short)return
+ }
+ const free=!dockInUse(w,r),home=free&&plan(w,r,dock)
+ let dest,path
+ if(home&&near(r,dock)>1&&estimatePath(w,r,[r,...home,dock]).out<1000*r.kwh){
+  dest=dock;path=home
+ }else if(near(r,dock)>1.12&&vehicle(r).panels&&roverSolar(w,r,w.sun)<60){
+  // Compare reachable 2/5/10 m sample rings. Only positive, useful
+  // sunlight qualifies. A shaded receiver can wait for the next dawn.
+  let best=60
+  for(const radius of [2,5,10]){
+   for(let k=0;k<8;k++){
+    const a=k*Math.PI/4,x=r.x+radius*Math.cos(a),y=r.y+radius*Math.sin(a)
+    if(!surveyed(x,y)||landerWall(x,y))continue
+    const watts=roverSolar(w,{x,y,a,spec:r.spec,dust:r.dust},w.sun)
+    if(watts<=best)continue
+    const p=plan(w,r,{x,y})
+    if(!p||estimatePath(w,r,[r,...p,{x,y}]).out>=1000*r.kwh)continue
+    dest={x,y};best=watts;path=p
+   }
+   if(dest)break
+  }
+ }
+ r.pausedTrip={x:r.x,y:r.y,goal:r.goal,dig:r.dig,stroke:r.stroke,lowered:!!r.lowered}
+ if(r.goal?.fixedPath)r.pausedTrip.path=r.path
+ delete r.stroke
+ if(r.waitDock&&dest){r.pausedTrip.waitDock=r.waitDock;delete r.waitDock}
+ r.lowered=false
+ r.retreat=dest===dock?'dock':dest?'sun':r.v||r.w||movingTool(r)?'brake':'wait'
+ if(dest)go(w,r,{...dest,id:-5},path)
+ else{r.goal=r.path=null;r.dig=0;r.watts=60}
+ w.span=null
+}
 function returnFreight(w,r){
  delete r.waitDock
  go(w,r,{...dock,id:-1})
@@ -1061,7 +1149,7 @@ function returnFreight(w,r){
 // The delivery vehicle's arm seats pre-built hardware in a deck socket.
 // It cannot operate while parked without power or away from the dock.
 function fitHardware(w,r,grid){
- r.watts=60+ROVER.pmax
+ r.watts=60+vehicle(r).pmax
  if(near(r,dock)>1.12)return
  r.fitTime+=grid*DT/armTime(w)
  if(r.fitTime<PLANT.place-1e-12)return
@@ -1075,7 +1163,7 @@ function fitHardware(w,r,grid){
  if(r.installing.length)r.fitTime=0
  else{
   delete r.installing;delete r.fitTime;r.watts=60
-  if(w.realism?.battery&&(r!==w.rovers[0]||w.aiAuto||r.returned))r.recharging=true
+  if(r.autoCharge&&w.realism?.battery&&(r!==w.rovers[0]||w.aiAuto||r.returned))r.recharging=true
   delete r.returned
  }
 }
@@ -1085,7 +1173,7 @@ const turn=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a))
 // starboard of the centre. Approach with the blade raised and turn in place.
 const REACH=.88,OFFSET=.11
 function approach(w,r,g){
- Object.assign(g,strip(g,ROVER.scoop),{phase:'approach',cut:0})
+ Object.assign(g,strip(g,vehicle(r).scoop),{phase:'approach',cut:0})
  if(g.span<=0)return 'graded'
  const goal={x:g.center-OFFSET,y:g.first/SCALE-REACH-.15,id:-3},path=plan(w,r,goal)
  if(!path)return 'blocked'
@@ -1097,6 +1185,7 @@ export function grade(w,i,{x,y,width,height,z}){
  if(w.tip)return 'down'
  if(!available(w,'rover'+i))return 'failed'
  const r=w.rovers[i]
+ if(!vehicle(r).width)return 'missing'
  if(r?.remote||r?.unloading)return 'busy'
  if(r&&(r.service||r.serviced||r.tools||r.freight||r.loading||r.installing||r.ramp||r.goal?.id===-4))return 'busy'
  if(!r||![x,y,width,height,z].every(Number.isFinite)||width<1/SCALE||height<1/SCALE||
@@ -1107,7 +1196,7 @@ export function grade(w,i,{x,y,width,height,z}){
 }
 // Limit cut depth by drawable thrust at the scoop feed rate. For a light cut
 // solve for just enough rim speed to hold that rate against the actual drag.
-function bladeDrive(w,g,n,W,gradeForce,vmax,soil){
+function bladeDrive(w,g,n,W,gradeForce,vmax,soil,ROVER){
  const {D,b,scoop}=ROVER,speed=Math.min(driveRates(w,ROVER).blade,vmax)
  const depth=depthNeeded(w,g)
  g.edge=g.z+depth
@@ -1168,7 +1257,8 @@ function finishDig(w,r,s,auto){
  if(!auto)event(w,'pickup')
 }
 export function diggingRate(r){
- const {wheels,D,b,scoop,pmax}=ROVER
+ const {wheels,D,b,scoop,pmax}=vehicle(r)
+ if(!scoop.w)return 0
  const hold=wheels*P.wheel((vehicleMass(r)+r.load)*G/wheels,1,D,b).H
  return scoopRate(hold,P.blade(scoop.d,scoop.w),Math.min(TOOL_WATTS,pmax),G)
 }
@@ -1178,6 +1268,7 @@ function toolOrder(w,i,action){
  if(!available(w,'rover'+i))return 'failed'
  if(r.remote||r.hold||r.service||r.serviced||r.ramp||r.loading||r.unloading||r.installing||r.grade||r.dig||
    r.tools||r.waitDock||r.freight||r.aligning||r.goal&&r.goal.id!==-2||!i&&w.aiAuto)return 'busy'
+ if(action==='down'&&!vehicle(r).width)return 'missing'
  if(action==='down'||action==='up'){
   r.lowered=action==='down'
   r.lift??=0
@@ -1193,7 +1284,7 @@ function toolOrder(w,i,action){
   r.v=r.w=r.pull=0
  }else return 'invalid'
  delete r.recharging
- if(movingTool(r))r.watts=60+(r.tipping?ROVER.pmax:TOOL_WATTS)
+ if(movingTool(r))r.watts=60+(r.tipping?vehicle(r).pmax:TOOL_WATTS)
  w.span=null
  return ''
 }
@@ -1209,7 +1300,7 @@ function operate(w,i,action){
   endCut(w,r,i);w.span=null;return ''
  }
  if(action!=='unload'&&action!=='cut')return 'invalid'
- if(action==='unload'&&(!r.load||!w.equipment.sieve)||action==='cut'&&r.load>=ROVER.cap)return 'missing'
+ if(action==='unload'&&(!r.load||!w.equipment.sieve)||action==='cut'&&r.load>=vehicle(r).cap)return 'missing'
  if(r.operation&&r.operation!=='cut'||r.quarry)return 'busy'
  const op=action==='cut'?'down':'up'
  const issue=toolOrder(w,i,op)
@@ -1221,6 +1312,7 @@ function operate(w,i,action){
  return ''
 }
 function drive(w,r,i,keys,grid,bus){
+ const ROVER=vehicle(r)
  if(r.cutDepth)r.cutDepth=0
  if(w.fieldControl){r.motor=false;r.sliding=false}
  grid*=1-(r.damage||0)
@@ -1231,12 +1323,12 @@ function drive(w,r,i,keys,grid,bus){
   delete r.suspended
  }
  w.terrain??=terrainState()
- if(r.hold>0){r.hold=Math.max(0,r.hold-DT);return} // still on the hoist
+ if(r.hold>0){r.hold=Math.max(0,r.hold-DT);if(r.goal)r.check.t=w.t;return} // still on the hoist
  if(r.ramp)return rollOff(w,r,grid)
- if(r.waitDock)return
+ if(r.waitDock||r.retreat==='wait')return
  if(r.loading)return loadFreight(w,r,grid)
  if(r.installing)return fitHardware(w,r,grid)
- if(r.operation==='cut'&&r.load>=ROVER.cap)endCut(w,r,i)
+ if(r.operation==='cut'&&r.load>=vehicle(r).cap)endCut(w,r,i)
  if(r.operation==='approach'&&!movingTool(r)&&!r.goal&&!r.v&&!r.w){
   if(!target(w,i,'point',null,dock)){
    delete r.operation;event(w,'blocked')
@@ -1269,7 +1361,9 @@ function drive(w,r,i,keys,grid,bus){
    return
   }
  }
- if(r.service==='maintenance'){
+ if(r.retreat){
+  if(!r.goal&&r.retreat!=='brake')return
+ }else if(r.service==='maintenance'){
   if(!r.goal)return
  }else if(r.service==='haul'){
   if(!r.goal&&!r.dig)return collect(w,r,i,DT*grid,go,plan,event)
@@ -1293,7 +1387,7 @@ function drive(w,r,i,keys,grid,bus){
  if(r.operation==='cut'&&r.lift===1&&!kx&&!ky&&!r.goal){
   kx=Math.cos(r.a);ky=Math.sin(r.a)
  }
- const auto=!!r.haul||(w.fieldControl?!!r.quarry:i?!r.standby||r.load>0:w.aiAuto)||r.goal?.id===-4||!!r.freight,manual=!auto&&Math.hypot(kx,ky)>0
+ const auto=!r.retreat&&(!!r.haul||(w.fieldControl?!!r.quarry:i?!r.standby||r.load>0:w.aiAuto)||r.goal?.id===-4||!!r.freight),manual=!r.retreat&&!auto&&Math.hypot(kx,ky)>0
  if(manual){if(r.operation!=='cut')delete r.operation;r.goal=r.path=r.grade=null;r.dig=0;delete r.stalled;delete r.stroke;delete r.recharging}
  if(auto&&!r.stalled&&!r.goal&&!r.dig&&!r.grade&&!target(w,i,r.load?'dock':'rock'))stalled(w,r)
  let tx=kx,ty=ky,throttle=manual?Math.min(1,Math.hypot(kx,ky)):0,toolWatts=movingTool(r)?TOOL_WATTS:0
@@ -1309,14 +1403,14 @@ function drive(w,r,i,keys,grid,bus){
     if(g)g.phase='align'
     else if(d.id===-4){
      r.loading={index:d.index,p:0}
-     r.w=r.v=r.pull=0;r.watts=60+ROVER.pmax
+     r.w=r.v=r.pull=0;r.watts=60+vehicle(r).pmax
      return
     }
     else if(d.id===-1){
      deposit(w,i)
      if(r.installing||r.unloading)return
     }
-    else if(d.id>0&&w.sites.some(s=>s.id===d.id&&s.m>0)&&r.load<ROVER.cap-.5)r.dig=d.id
+    else if(d.id>0&&w.sites.some(s=>s.id===d.id&&s.m>0)&&r.load<vehicle(r).cap-.5)r.dig=d.id
    }
   }else{
    // While another rover is digging, replan at most once per grid-cell
@@ -1345,17 +1439,17 @@ function drive(w,r,i,keys,grid,bus){
  if(r.dig){
   // Static scoop cycles, traction at full slip. The arm draws from the bus.
   const s=w.sites.find(s=>s.id===r.dig),c=ROVER.scoop
-  if(!s||s.m<=0||r.load>=ROVER.cap-1e-6){
+  if(!s||s.m<=0||r.load>=vehicle(r).cap-1e-6){
    finishDig(w,r,s,auto)
   }else if(w.realism?.excavate){
    // Stationary scoops use power-integrated strokes, with one terrain
    // change per bucket. The next interval starts from a braked vehicle.
-   r.stroke=0;r.grip=r.w=r.v=r.pull=0;r.watts=60+Math.min(TOOL_WATTS,ROVER.pmax)
+   r.stroke=0;r.grip=r.w=r.v=r.pull=0;r.watts=60+Math.min(TOOL_WATTS,vehicle(r).pmax)
    return
   }else{
    const hold=ROVER.wheels*P.wheel((vehicleMass(r)+r.load)*G/ROVER.wheels,1,ROVER.D,ROVER.b).H
    const force=P.blade(c.d,c.w),speed=c.v*Math.min(1,hold/force)*grid
-   const dm=Math.min(c.w*c.d*speed*P.SOIL.rho*DT,s.m,ROVER.cap-r.load)
+   const dm=Math.min(c.w*c.d*speed*P.SOIL.rho*DT,s.m,vehicle(r).cap-r.load)
    scoop(w,r,s,dm)
    toolWatts=force*speed/.8
    r.grip=r.grip>DT?r.grip-DT:1
@@ -1381,11 +1475,11 @@ function drive(w,r,i,keys,grid,bus){
  const th=Math.atan((deckGround(r.x+hx*.3,r.y+hy*.3,w)-deckGround(r.x-hx*.3,r.y-hy*.3,w))/.6)
  const W=m*G*Math.cos(th)/n,gradeForce=m*G*Math.sin(th)
  const eta=r.machine?.efficiency||.8
- const vmax=Math.min(speeds.vmax,eta*ROVER.pmax/Math.max(60,abs(r.pull)))*grid
+ const vmax=Math.min(speeds.vmax,eta*vehicle(r).pmax/Math.max(60,abs(r.pull)))*grid
  const pavedDeck=onDeck(r.x,r.y,w)
  const soil=roadSoil(pavedDeck?7:roadFactor(w,r.x,r.y))
  const drag=friction(w,'rover'+i)
- const cutting=g?.phase==='push',blade=cutting?bladeDrive(w,g,n,W,gradeForce,vmax,soil):null
+ const cutting=g?.phase==='push',blade=cutting?bladeDrive(w,g,n,W,gradeForce,vmax,soil,ROVER):null
  const edgeX=r.x+hx*REACH+hy*OFFSET,edgeY=r.y+hy*REACH-hx*OFFSET
  const digging=r.lowered&&r.lift===1&&!r.remote&&!r.service&&!r.dig&&!g&&throttle>0&&grid>0&&
   !pavedDeck&&!onDeck(edgeX,edgeY,w)&&!paved(w,edgeX,edgeY)
@@ -1888,13 +1982,20 @@ function mechanics(w){
 }
 // Between two strokes a braked collector has no changing wheel contact.
 // Split on bucket, hopper and pack boundaries just as for a furnace job.
-function stationaryWork(w,r,grid,electrical,until,forecast){
+function stationaryWork(w,r,grid,electrical,until,forecast,lights){
  const state={}
  if(w.realism.battery){
-  state.initial=r.kwh??PACK
-  state.kw=packPower(r,electrical.supply,w.rovers[w.camera]===r,electrical.standby,electrical.charger)
-  if(state.kw>0)until((PACK-state.initial)*3600/state.kw)
-  if(state.kw<0)until(Math.floor(-state.initial*3600*30/state.kw)/30)
+  state.initial=r.kwh??capacity(r)
+  state.kw=packPower(r,electrical.supply,w.rovers[w.camera]===r,electrical.standby,electrical.charger,electrical.solar)
+  if(r.jumpIn!=null&&state.initial<capacity(r))state.kw+=.45*lights.rovers[r.jumpIn].supply
+  if(state.kw>0){
+   until((capacity(r)-state.initial)*3600/state.kw)
+   if(r.retreat==='wait'&&state.initial<.8*capacity(r))until((.8*capacity(r)-state.initial)*3600/state.kw)
+  }
+  if(state.kw<0&&state.initial){
+   until(Math.floor(-state.initial*3600*30/state.kw)/30)
+   if(state.initial>.2*capacity(r))until((.2*capacity(r)-state.initial)*3600/state.kw)
+  }
  }
  if(forecast||r.serviced)return state
  const available=grid*(1-(r.damage||0))
@@ -1903,7 +2004,7 @@ function stationaryWork(w,r,grid,electrical,until,forecast){
  }else if(r.dig&&r.stroke!=null){
   state.start=r.stroke
   state.kgps=diggingRate(r)*available
-  state.bucket=Math.min(BUCKET,w.sites.find(s=>s.id===r.dig)?.m||0,ROVER.cap-r.load)
+  state.bucket=Math.min(BUCKET,w.sites.find(s=>s.id===r.dig)?.m||0,vehicle(r).cap-r.load)
   if(state.kgps)until((state.bucket-r.stroke)/state.kgps)
  }else if(r.unloading){
   state.remaining=r.unloading
@@ -1913,10 +2014,13 @@ function stationaryWork(w,r,grid,electrical,until,forecast){
  return state
 }
 function workStep(w,r,i,s,dt,end,keys){
+ const ROVER=vehicle(r)
  if(s.initial!=null){
-  r.kwh=storedEnergy(s.initial,s.kw,dt)
-  if(end&&r.kwh>PACK-1e-12&&s.kw>=0){r.kwh=PACK;delete r.recharging}
-  if(end&&s.kw<0&&r.kwh<1e-12){r.kwh=0;event(w,'emptyPack')}
+  r.kwh=storedEnergy(s.initial,s.kw,dt,capacity(r))
+  if(end&&r.kwh>capacity(r)-1e-12&&s.kw>=0){r.kwh=capacity(r);delete r.recharging}
+  if(end&&r.kwh<=.2*capacity(r)&&!r.lowBattery){r.lowBattery=true;record(w,'lowBattery','rover'+i)}
+  if(r.kwh>.25*capacity(r))delete r.lowBattery
+  if(end&&s.initial&&s.kw<0&&r.kwh<1e-12){r.kwh=0;event(w,'emptyPack')}
  }
  if(s.tipSpeed!=null){
   r.unloading=Math.max(0,r.unloading-dt*s.tipSpeed)
@@ -1939,7 +2043,7 @@ function workStep(w,r,i,s,dt,end,keys){
     r.sink=P.wheel((vehicleMass(r)+r.load)*G/ROVER.wheels,0,ROVER.D,ROVER.b).z
    }
    r.stroke=r.grip=0
-   if(!site||!site.m||r.load>=ROVER.cap-1e-6){
+   if(!site||!site.m||r.load>=vehicle(r).cap-1e-6){
     finishDig(w,r,site,r.haul||i||w.aiAuto)
     r.watts=60
    }
@@ -1972,7 +2076,7 @@ function moving(w,keys,sampled){
  const live=id=>!w.health&&!w.metal?.proven?.lBuilder&&!w.metal?.proven?.lRover||available(w,id)
  return !!(j?.p>=1&&!j.stuck&&live('builder'+j.who)&&live('core')&&scheduled(w,'builder'+j.who)&&(!bus||bus.builder)||
   w.rovers.some((r,i)=>!r.serviced&&(r.service!=='maintenance'||r.goal)&&
-   !r.waitDock&&!r.recharging&&(!r.unloading||r.tipping)&&!(r.service==='line'&&!r.goal&&(w.lineWork?.phase==='print'||siteRunning(w.lineWork)||!scheduled(w,'builder'+w.lineWork.who)&&r.watts===60))&&
+   r.retreat!=='wait'&&!r.waitDock&&!r.recharging&&(!r.unloading||r.tipping)&&!(r.service==='line'&&!r.goal&&(w.lineWork?.phase==='print'||siteRunning(w.lineWork)||!scheduled(w,'builder'+w.lineWork.who)&&r.watts===60))&&
    (!(r.dig&&r.stroke!=null)||i===(keys[2]||0)&&!r.service&&!w.aiAuto&&(keys[0]||keys[1]))&&
    live('rover'+i)&&scheduled(w,'rover'+i)&&(!bus||bus.rovers[i]&&(i||!w.aiAuto||bus.ai))&&
    (movingTool(r)||r.operation||i===(keys[2]||0)&&(keys[0]||keys[1])||r.service&&!r.stalled||r.v||r.w||r.pull||r.hold||r.ramp||r.loading||r.installing||r.goal||r.dig||r.grade||r.grip||
@@ -2017,7 +2121,9 @@ function interval(w,start,fast,forecast=false){
  }
  if(!w.tip){
   const r=s.rates=rates(w,sun,mid,half)
-  for(const [i,a] of w.rovers.entries())a.aux=r.lights.rovers[i].aux
+  for(const [i,a] of w.rovers.entries()){
+   a.aux=r.lights.rovers[i].aux;a.solar=r.lights.rovers[i].solar
+  }
   if(w.aiAuto&&!w.equipment.rack)w.aiAuto=false
   const store=Math.min(w.store,r.cap)
   // Split at the last full-power tick, then debit any remaining charge
@@ -2043,19 +2149,19 @@ function interval(w,start,fast,forecast=false){
   if(!forecast&&w.offload)offloadInterval(w,s,until)
   if(!forecast)machineInterval(w,s,until)
   if(w.realism?.battery||w.realism?.excavate||w.realism?.arm||w.rovers.some(a=>a.tipping)){
-   s.mobile=w.rovers.map((a,i)=>stationaryWork(w,a,!i&&w.aiAuto&&!r.ai&&!plugged(a)?0:r.rovers[i],r.lights.rovers[i],until,forecast))
+   s.mobile=w.rovers.map((a,i)=>stationaryWork(w,a,!i&&w.aiAuto&&!r.ai&&!plugged(a)?0:r.rovers[i],r.lights.rovers[i],until,forecast,r.lights))
   }
   if(job&&r.print)until((1-job.p)*job.cost*P.E_SINTER/(r.print*1000))
   if(r.sieve){
    const feed=r.sieve*1000/sieveWork(w)
    until(w.raw/feed)
-   if(r.ready&&w.feed<PLANT.kit-1e-6&&!w.progress)until((PLANT.kit-1e-6-w.feed)/(feed*PLANT.yield))
+   if(r.ready&&w.feed<roverModel(w.roverSpec).kit-1e-6&&!w.progress)until((roverModel(w.roverSpec).kit-1e-6-w.feed)/(feed*PLANT.yield))
   }
   if(r.lineKw){
    // Taking feed out of the hull changes the footing loads on the first
    // tick. End the interval there even if a frame asks for many ticks.
    if(!w.progress)ticks=1
-   until((1-w.progress)*assemblyWork(w,PLANT.kit)/(r.lineKw*1000))
+   until((1-w.progress)*assemblyWork(w,roverModel(w.roverSpec).kit)/(r.lineKw*1000))
   }
   industryInterval(w,s,until)
   metalInterval(w,s,until)
@@ -2123,13 +2229,13 @@ function plant(w,s,dt,end){
  }
  if(lineKw){
   if(!s.progress){
-   w.kitLocal=PLANT.kit-Math.min(PLANT.kit,s.packedFeed)
-   w.spares-=ROVER.mass-PLANT.kit
+   w.kitLocal=roverModel(w.roverSpec).kit-Math.min(roverModel(w.roverSpec).kit,s.packedFeed)
+   w.spares-=roverModel(w.roverSpec).parts
    w.fixedRev=-1
-   w.feed-=PLANT.kit
-   w.packedFeed=Math.max(0,s.packedFeed-PLANT.kit)
+   w.feed-=roverModel(w.roverSpec).kit
+   w.packedFeed=Math.max(0,s.packedFeed-roverModel(w.roverSpec).kit)
   }
-  w.progress=s.progress+lineKw*joule/assemblyWork(w,PLANT.kit)
+  w.progress=s.progress+lineKw*joule/assemblyWork(w,roverModel(w.roverSpec).kit)
   if(end&&w.progress>=1-1e-12)w.progress=1
  }
 }
@@ -2197,7 +2303,7 @@ function integrate(w,s,tick,keys){
  if(tick===s.end&&w.metal.ready)commission(w)
  if(w.progress===1&&bayFree(w)){
   w.progress=0;w.made++
-  w.rovers.push({...rover(w,BAY.x,BAY.y,PLANT.hoist),local:w.kitLocal});w.kitLocal=0
+  w.rovers.push({...rover(w,BAY.x,BAY.y,PLANT.hoist,w.roverSpec),local:w.kitLocal});w.kitLocal=0
   if(w.made===1)w.finish=w.t
   w.free=true;w.assembly=false;event(w,'newbot')
  }
@@ -2239,6 +2345,8 @@ export function advanceTicks(w,ticks,controls=[0,0],stop){
   const keys=w.radio&&!w.tip&&!localDesk(w)?radioSteer(w,controls):
    delayedField(w)?fieldSteer(w,controls):controls
   if(!w.tip&&w.maintenance)dispatchMaintenance(w)
+  if(!w.tip)for(const [i,r] of w.rovers.entries())if(r.retreat||r.autoCharge&&(r.kwh<=.2*capacity(r)||
+   r.goal&&r.kwh<.8*capacity(r)&&Math.round(r.planned*30)===tick-1))manageCharge(w,r,i)
   if(!w.tip&&w.teaching)teachStep(w,keys,go,target,toolOrder,event)
   if(!w.tip&&w.offload?.trip)returnLeg(w,go,event)
   if(!w.tip&&w.port?.timetable)dispatchFlights(w,order)
@@ -2324,6 +2432,14 @@ export function executeCommand(w,{cmd,args,rover}){
     ['grade','target'].includes(cmd)&&!a))return 'busy'
  if(w.teaching?.run&&['operate','tool','target','grade','return','standby'].includes(cmd)&&w.teaching.run.i===(cmd==='return'?0:a))return 'busy'
  switch(cmd){
+  case 'roverSpec':
+   if(w.progress)return 'busy'
+   w.roverSpec=roverSpec(a);break
+  case 'autoCharge':
+   if(!w.rovers[a]||typeof b!=='boolean')return 'invalid'
+   w.rovers[a].autoCharge=b
+   if(!b)delete w.rovers[a].recharging
+   break
   case 'teach':return teach(w,a)
   case 'offload':{
    const trip=w.offload?.results?.route
@@ -2340,6 +2456,7 @@ export function executeCommand(w,{cmd,args,rover}){
   case 'target':{
    const v=w.rovers[a]
    if(!target(w,...args))return 'blocked'
+   delete v.retreat;delete v.pausedTrip
    if(v.operation==='cut')endCut(w,v,a)
    delete v.operation
    return ''
@@ -2352,6 +2469,7 @@ export function executeCommand(w,{cmd,args,rover}){
    if(w.offload?.rover===i)delete w.offload.trip
    if(v.aligning){delete v.aligning;v.watts=60}
    if(v.operation==='cut')endCut(w,v,i)
+   delete v.retreat;delete v.pausedTrip
    delete v.operation;delete v.stalled;delete v.quarry
    v.goal=v.path=v.grade=null;v.dig=0;delete v.stroke;break
   }
@@ -2413,8 +2531,8 @@ export function executeCommand(w,{cmd,args,rover}){
   case 'service':case 'order':{
    // Freeze the chosen coordinates in the packet, independent of later edits.
    const current=w.landing
-   w.landing=args.at(-1)
-   try{return cmd==='order'?order(w,a,b,c):service(w,a)}
+   w.landing=cmd==='order'?args[3]:args.at(-1)
+   try{return cmd==='order'?order(w,a,b,c,args[4]):service(w,a)}
    finally{w.landing=current}
   }
   case 'lunarOnly':
@@ -2477,7 +2595,7 @@ export function outlook(world,detailed=false){
   plant(w,s,dt,true)
   if(s.mobile)for(const [i,r] of w.rovers.entries()){
    const a=s.mobile[i]
-   if(a.initial!=null)r.kwh=storedEnergy(a.initial,a.kw,dt)
+   if(a.initial!=null)r.kwh=storedEnergy(a.initial,a.kw,dt,capacity(r))
   }
   generation+=w.gen*dt/3600;demand+=w.draw*dt/3600;used+=w.draw*w.grid*dt/3600
   if(tick===dusk)atSunset={generation,demand,used,store:w.store,seconds:end-world.t}
@@ -2535,8 +2653,8 @@ export function staticYear(world,assumptions){
    if(s.mobile)for(const [i,r] of w.rovers.entries()){
     const a=s.mobile[i]
     if(a.initial!=null){
-     r.kwh=storedEnergy(a.initial,a.kw,dt)
-     if(r.kwh>PACK-1e-12)r.kwh=PACK
+     r.kwh=storedEnergy(a.initial,a.kw,dt,capacity(r))
+     if(r.kwh>capacity(r)-1e-12)r.kwh=capacity(r)
      if(r.kwh<1e-12)r.kwh=0
     }
    }

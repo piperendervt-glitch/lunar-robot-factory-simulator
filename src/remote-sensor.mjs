@@ -1,5 +1,6 @@
 // Lunar side of the instrument. Only the packet returned by capture crosses
 // the radio. Calibration, ray tracing and noise are independent of rendering.
+import {roverSpec} from './rover.mjs'
 import {ground} from './terrain.mjs'
 import {draw} from './incidents.mjs'
 import {cameraPose,defaultCamera} from './predict.mjs'
@@ -80,6 +81,7 @@ export function capture(w,body,fps){
  const {t,kind,phase,grip,stopped,reflexes}=body
  const obs={t,kind,phase,grip,stopped,reflexes:{force:!!reflexes.force,tilt:!!reflexes.tilt,loss:!!reflexes.loss},fps,camera:{...defaultCamera},
   points:[],indices:[],objects:[]}
+ if(kind==='rover'&&body.spec)obs.spec=roverSpec(body.spec)
  if(kind==='builder')Object.assign(obs.camera,{forward:-.48,left:.24,up:.86,pitch:-23*Math.PI/180})
  for(const [names,unit] of [['x y z arm',.002],['v w',.001],['a pitch roll wrist',.001],
    ['current',.1],['load',.01],['force',1],['sink',.001],['slip',.005]]){

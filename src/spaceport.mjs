@@ -1,9 +1,10 @@
 import {dock} from './realism.mjs'
+import {vehicle} from './rover.mjs'
 import {ground,NEAR_ICE,iceGrade} from './terrain.mjs'
 import {PLANT} from './power.mjs'
 import {dist} from './line-physics.mjs'
 import {SERVICE,padSlope} from './services.mjs'
-import {apronAt,apronIndex,siteBlocked,embankment,BERM_LOADS} from './apron.mjs'
+import {apronAt,apronIndex,siteBlocked,embankment,bermSections,BERM_LOADS} from './apron.mjs'
 import {townBlocked} from './town-space.mjs'
 import {collectorFree} from './line-build.mjs'
 import {metalMass} from './metallurgy.mjs'
@@ -62,7 +63,7 @@ export function terminalQuote(w,task,o={}){
    break
   }
   case 'wall':{
-   if(a.wall||a.berm?.length!==BERM_LOADS)return {err:'missing'}
+   if(a.wall||bermSections(a)!==BERM_LOADS)return {err:'missing'}
    const d=Math.hypot(a.x,a.y),u=-a.x/d,v=-a.y/d
    job.parts={beam:2,plate:12,bolt:4}
    job.wall={x:a.x+u*7.2,y:a.y+v*7.2,u,v}
@@ -108,6 +109,8 @@ export function terminalQuote(w,task,o={}){
   const kg=n*(earth?freight[k].mass:metalMass[k])
   job.kg+=kg;job[earth?'deck':'local']+=kg
  }
+ // The terminal crew transports the whole installation in one trip.
+ if(job.kg>vehicle(w.rovers[0]).cap)return {err:'payload'}
  return job
 }
 function build(w,task,o,send){

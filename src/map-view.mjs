@@ -6,6 +6,8 @@ import {METAL} from './metallurgy.mjs'
 import {EARTH,MOON,clamp,SUPPLY} from './physics.mjs'
 import {ground} from './terrain.mjs'
 import {rates} from './power.mjs'
+import {vehicle} from './rover.mjs'
+import {mastStowed} from './chassis.mjs'
 import {landedGuest,tileCentre,SERVICE} from './services.mjs'
 import {catalogue,skyMatrix} from './stars.mjs'
 import {winterBays,towerPose} from './winter-rig.mjs'
@@ -456,12 +458,23 @@ export function mapView(canvas){
     g.setLineDash([.2,.1]);line([r,...r.path||[],r.goal],ice);g.setLineDash([])
    }
    g.save();g.translate(r.x,r.y);g.rotate(r.a)
-   for(const side of [-1,1])for(const dx of [-.42,0,.42])box(dx,side*.44,.32,.145,ink,edge)
-   box(0,0,1.15,.72,r.stalled?gold:white,ink)
-   box(-.14,0,.64,.5,r.load?gold:ink)
-   box(.48,0,.18,.68,'#289392')
+   const m=vehicle(r),pv='#225276'
+   for(const side of [-1,1])for(const dx of [-.418,0,.418])box(dx,side*.457,m.D,m.b,ink,edge)
+   box(0,0,1.05,.72,r.stalled?gold:white,ink)
+   box(-.22,0,.56,.56,ink)
+   if(r.load)box(-.22,0,.54,.54*clamp(r.load/m.cap),gold)
+   if(m.width)box(.67,-.11,.18,m.width,'#289392')
+   if(m.mount==='side'){
+    if(m.panels!==2)box(-.58,0,.06,.96,pv,ice)
+    if(m.panels>=2)for(const s of [-1,1])box(0,s*.558,.96,.06,pv,ice)
+   }else if(m.panels){
+    g.translate(.342,0)
+    const tracking=m.mount==='track'&&!mastStowed(r)
+    if(tracking)g.rotate(Math.atan2(w.sun.y,w.sun.x)-r.a)
+    box(0,0,tracking?.06:m.area/.96,.96,pv,ice)
+   }
    g.restore()
-   rect('rover',i,r,1.15,1.02,a-r.a)
+   rect('rover',i,r,.836+m.D,m.mount==='side'?1.17:.914+m.b,a-r.a)
   }
   if(report&&u.remote.prediction?.state?.kind==='rover'){
    const p=u.remote.prediction.state

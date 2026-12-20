@@ -1,6 +1,6 @@
 import {SUPPLY} from './physics.mjs'
 import {itemName,tierName} from './manifest.mjs'
-import {location} from './apron.mjs'
+import {location,bermSections,BERM_LOADS} from './apron.mjs'
 import {hydroPlan,liquidEnergy,COLD,DAY} from './port-physics.mjs'
 import {terminalQuote,bridgePlan,vacant} from './spaceport.mjs'
 import {marketQuote,orbitalStock} from './orbit-market.mjs'
@@ -64,7 +64,7 @@ export function spaceportHTML(w,{D,ja,button,credits,elapsed,cargoList}){
    if(!a.sealed)controls.push(build('seal',{pad:i},i,D('Seal joints · Earth kit','清掃・封止　輸入充填材')))
    if(!a.guide)controls.push(build('guide',{pad:i},i,D('Beacon · 2 kg sheet + wire + Earth kit','灯と標識　鋼板 2 kg ＋ 電線 ＋ 輸入標識')))
    else controls.push(action('beacon/'+i,(a.lit?'● ':'○ ')+D('Guide lights · 60 W ','誘導灯・標識 60 W ')+(a.guide.on?'ON':'OFF'),false,a.guide.on?'sel':''))
-   if(i!==-1&&a.berm?.length===4&&!a.wall)controls.push(build('wall',{pad:i},i,D('Revetment · 2 beams + 12 kg sheet + 4 bolts','土留め　梁 2 ＋ 鋼板 12 kg ＋ ボルト 4')))
+   if(i!==-1&&bermSections(a)===BERM_LOADS&&!a.wall)controls.push(build('wall',{pad:i},i,D('Revetment · 2 beams + 12 kg sheet + 4 bolts','土留め　梁 2 ＋ 鋼板 12 kg ＋ ボルト 4')))
    if(i!==-1){
     if(a.crane)controls.push(action('crane/'+i,D('Release crane on rail #','クレーン解除・線路 #')+a.crane.line))
     else for(const z of linkCranes(w,a))controls.push(action('crane/'+i+'/'+z.id+'/'+z.line,D('Crane #','クレーン #')+z.id+D(' → rail #',' → 線路 #')+z.line))
@@ -91,8 +91,8 @@ export function spaceportHTML(w,{D,ja,button,credits,elapsed,cargoList}){
   action('steel/0',D('Reserve 180 kg sheet at ','鋼板 180 kg を予約　')+site.x+' / '+site.y,w.metal.stock.plate<180)+
   action('steel/-1',D('Crew pad · reserve sheet','有人用に鋼板を予約'),w.metal.stock.plate<180)+'</div>'+
   station(p,-1)+aprons.map(station).join('')+'<p class="hint">'+
-  D('Use a commissioned crane within 4 m of both the ramp and the end cart. Set direct single-cart rail to timed and park an empty mining rover at the dock. Unlink for larger crates.',
-   'ランプと終端台車から各 4 m 以内の月で作ったクレーンを接続。直通の 1 台編成を定時運転し、ドックに空の採掘ローバーを待機させます。100 kg を超える箱は接続を解除して採掘ローバーへ。')+'</p>')
+  D('Use a commissioned crane within 4 m of both the ramp and the end cart. Set direct single-cart rail to timed and park an empty rover with an arm at the dock. Unlink for larger crates.',
+   'ランプと終端台車から各 4 m 以内の月で作ったクレーンを接続。直通の 1 台編成を定時運転し、ドックに腕のある採掘ローバーを空荷で待機させます。100 kg を超える箱は接続を解除して採掘ローバーへ。')+'</p>')
  const old=reusePlan(100,w.economy),q=hydroPlan(100,w.economy),bus=rates(w)
  const liq=bus.loads.find(l=>l.id==='liquefier')
  const charge=(k,shadow)=>liquidEnergy(k,shadow).kwh.toFixed(1)+' kWh'

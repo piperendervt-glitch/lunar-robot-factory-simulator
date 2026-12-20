@@ -1,7 +1,8 @@
 // Earth side. No world, terrain sampler, random seed, time source or callbacks.
 // The only environmental inputs are packets that have already arrived.
 import {MOON,blade,clamp,cruise,overturn,wheel} from './physics.mjs'
-import {ROVER,PLANT} from './power.mjs'
+import {roverSpec,vehicle} from './rover.mjs'
+import {PLANT} from './power.mjs'
 import {ARM_SPEED} from './realism.mjs'
 
 const rad=Math.PI/180
@@ -44,6 +45,7 @@ function primitive(source,keys){
 }
 function packet(o){
  const s=primitive(o,fields)
+ if(o.spec)s.spec=roverSpec(o.spec)
  if(o.camera)s.camera=primitive(o.camera,Object.keys(defaultCamera))
  if(o.reflexes)s.reflexes=primitive(o.reflexes,['force','tilt','loss','link'])
  if(o.points)s.points=o.points.map(p=>[+p[0],+p[1],+p[2]])
@@ -91,8 +93,8 @@ function scan(points=[]){
 }
 
 const {g}=MOON
-const weight=(s,pitch=s.pitch)=>(ROVER.mass+s.load)*g*Math.cos(pitch)/ROVER.wheels
-const tyre=(W,slip,soil)=>wheel(W,slip,ROVER.D,ROVER.b,soil)
+const weight=(s,pitch=s.pitch)=>(vehicle(s).mass+s.load)*g*Math.cos(pitch)/vehicle(s).wheels
+const tyre=(s,W,slip,soil)=>wheel(W,slip,vehicle(s).D,vehicle(s).b,soil)
 const slip=(w,v)=>clamp((w-v)/Math.max(Math.abs(w),Math.abs(v),.15),-1,1)
 // Scalar information-form recursive least squares. Fit gain on tractive
 // impulse against dv after removing grade and compaction. Rebuild from the
@@ -104,8 +106,8 @@ export function learnTraction(history){
   if(q.kind!=='rover'||p.kind!==q.kind||dt<=0||dt>.5||p.force>1||q.force>1||
     Math.abs(p.v)<.02||p.v*q.v<=0||Math.abs(q.w-p.w)>.01)continue
   const grade=(p.pitch+q.pitch)/2,W=weight(p,grade)
-  const wheel=tyre(W,slip(p.w,(p.v+q.v)/2),prior)
-  const factor=dt*ROVER.wheels/(ROVER.mass+p.load)
+  const wheel=tyre(p,W,slip(p.w,(p.v+q.v)/2),prior)
+  const factor=dt*vehicle(p).wheels/(vehicle(p).mass+p.load)
   const x=wheel.H*factor,y=q.v-p.v+dt*g*Math.sin(grade)+Math.sign(p.v)*wheel.Rc*factor
   sum+=x*x;moment+=x*y
  }
@@ -140,8 +142,9 @@ function moveItem(item,dt,physical,height,s,t){
 }
 
 function apply(s,u){
- s.drive=u.drive||0;s.turn=u.turn||0;s.tool=u.tool||0;s.grip=!!u.grip
- s.armTarget=u.armTarget;s.wristTarget=u.wristTarget;s.remaining=u.waypoint||0
+ const tool=s.kind==='builder'||s.spec?.width!==0
+ s.drive=u.drive||0;s.turn=u.turn||0;s.tool=tool?u.tool||0:0;s.grip=tool&&!!u.grip
+ s.armTarget=tool?u.armTarget:null;s.wristTarget=tool?u.wristTarget:null;s.remaining=u.waypoint||0
  if(u.resume)s.stopped=''
  if(u.reflex)s.reflex=primitive(u.reflex,['force','tilt','loss'])
 }
@@ -149,6 +152,7 @@ function servo(value,target,speed,dt){
  return value+clamp(target-value,-speed*dt,speed*dt)
 }
 function armStep(s,dt,height,t,soil){
+ if(s.kind==='rover'&&s.spec?.width===0)return
  const down=s.grip||s.tool>0
  const target=s.armTarget??(s.tool?s.arm+dt*s.tool*ARM_SPEED:s.grip&&s.phase!=='parked'?.6:s.arm)
  s.arm=clamp(servo(s.arm,target,ARM_SPEED,dt),0,.6)
@@ -160,8 +164,8 @@ function armStep(s,dt,height,t,soil){
  }
  const p=probe(s),level=height(p[0],p[1])
  if(level!=null&&p[2]<level){
-  const depth=Math.min(ROVER.scoop.d,level-p[2])
-  touch(s,t,[p[0],p[1],level],blade(depth,ROVER.scoop.w,soil))
+  const depth=Math.min(vehicle(s).scoop.d,level-p[2])
+  touch(s,t,[p[0],p[1],level],blade(depth,vehicle(s).scoop.w,soil))
  }
 }
 function driveStep(s,dt,soil,gain,height,t){
@@ -173,13 +177,14 @@ function driveStep(s,dt,soil,gain,height,t){
    Math.min(PLANT.adhesion*g,PLANT.motor/(PLANT.carriage+s.load)),dt)
   s.v=v;s.x+=distance*Math.cos(s.a);s.y+=distance*Math.sin(s.a)
  }else{
-  s.a+=s.turn*.3*dt
+  const ROVER=vehicle(s)
+  s.a+=s.turn*.3*ROVER.scale*dt
   const hx=Math.cos(s.a),hy=Math.sin(s.a)
   const f=height(s.x+.3*hx,s.y+.3*hy),b=height(s.x-.3*hx,s.y-.3*hy)
   if(f!=null&&b!=null)s.pitch=Math.atan((f-b)/.6)
   const mass=ROVER.mass+s.load,n=ROVER.wheels
-  s.w+=clamp(.18*drive-s.w,-3*dt,2*dt)
-  const c=tyre(weight(s),slip(s.w,s.v),soil)
+  s.w+=clamp(.18*ROVER.scale*drive-s.w,-3*dt,2*dt)
+  const c=tyre(s,weight(s),slip(s.w,s.v),soil)
   let F=n*gain*c.H-mass*g*Math.sin(s.pitch)
   if(s.force)F-=s.v>0?s.force:clamp(F,0,s.force)
   const drag=n*c.Rc
@@ -192,7 +197,7 @@ function driveStep(s,dt,soil,gain,height,t){
   s.x+=hx*s.v*dt;s.y+=hy*s.v*dt
   const level=height(s.x,s.y)
   if(level!=null)s.z=level-c.z
-  else s.z+=Math.tan(s.pitch)*s.v*dt+(s.sink??tyre(weight(s),0,prior).z)-c.z
+  else s.z+=Math.tan(s.pitch)*s.v*dt+(s.sink??tyre(s,weight(s),0,prior).z)-c.z
   s.sink=c.z
   for(const obj of s.objects||[]){
    if(obj.type==='site'||obj.z>s.z+1||obj.z+obj.h<s.z)continue
@@ -251,7 +256,8 @@ function rollout(last,previous,commands,horizon,model,gain,delta,height){
    if(ref?.tilt&&s.reflexes?.tilt&&Math.cos(s.pitch)*Math.cos(s.roll)<=Math.cos(ref.tilt*rad))s.stopped='tilt'
    if(s.stopped)s.v=s.w=0
    else if(coarse){
-    s.a+=s.turn*.3*dt
+    const ROVER=vehicle(s)
+  s.a+=s.turn*.3*ROVER.scale*dt
     if(!s.drive&&!s.remaining)s.v=0
     else if(!s.v)s.v=(s.remaining?1:s.drive)*(s.kind==='builder'?.09:.18)
     const d=s.remaining?Math.min(s.remaining,Math.abs(s.v)*dt):s.v*dt

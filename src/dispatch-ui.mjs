@@ -1,9 +1,12 @@
 import {itemName,items,tierName} from './manifest.mjs'
 import {available} from './reliability.mjs'
-import {PACK} from './realism.mjs'
+import {packReadout,vehicleDetails,tripNote} from './rover-readout.mjs'
+import {roverModel} from './rover.mjs'
+import {dock} from './realism.mjs'
+import {batteryMessage} from './control-voice.mjs'
 import {roverState} from './cockpit.mjs'
 import {movingTool} from './machine-duty.mjs'
-import {ROVER} from './power.mjs'
+import {rates} from './power.mjs'
 import {builderPoint,sockets,metalSockets} from './selection.mjs'
 import {cell} from './sim.mjs'
 import {contracts} from './contracts.mjs'
@@ -13,7 +16,7 @@ import {elementTab} from './elements-ui.mjs'
 import {bench,billShortcut,demoDetails,demoId,machineCondition,exchangeLink} from './machine-ui.mjs'
 import {metalName} from './metallurgy.mjs'
 import {winterBays} from './winter-rig.mjs'
-import {ground} from './terrain.mjs'
+import {ground,ICE_BASIN} from './terrain.mjs'
 import {groundObservation} from './atlas-route.mjs'
 import {network,lineName,lineStatus,lineFocus} from './line-ui.mjs'
 import {fold,actions,overview} from './panel.mjs'
@@ -56,7 +59,7 @@ export function canAssign(w,i){
  const r=w.rovers[i]
  return !!r&&!w.tip&&available(w,'rover'+i)&&!r.remote&&!r.unloading&&!r.service&&!r.serviced&&!r.ramp&&!r.loading&&!r.installing&&r.goal?.id!==-4&&!r.freight&&!r.tipping&&!r.aligning&&w.teaching?.run?.i!==i
 }
-function vehicle(w,kind,i,ui){
+function vehicle(w,kind,i,ui,bus){
  const {D,name,cargoTask,onSupplyRun}=ui,r=w.rovers[i],id=kind+i,h=w.health?.[id],builder=kind==='builder'
  const job=w.jobs.find(j=>j.who===i)
  const lunar=builder?w.metal.builders?.[i]:r.machine
@@ -68,27 +71,28 @@ function vehicle(w,kind,i,ui){
   builder?w.lineWork?.who===i?D('Laying route','敷設中'):w.lost.includes(i)?D('Lost','脱落'):!job?idle:
    (job.stuck?D('Stopped','停止'):job.p<1?D('Firing','焼結中'):job.phase==='back'?D('Returning','基地に戻っています'):D('Handling','施工中'))+' #'+job.id:
   r.stale?D('No signal','通信途絶'):r.remote?D('Under manual control','遠隔操縦中'):r.stalled?D('Stuck','立ち往生'):
-  r.sliding||movingTool(r)||r.operation||r.cutDepth?roverState(w,r,i,D):
+  r.retreat||r.jumpIn!=null||r.kwh===0||r.sliding||movingTool(r)||r.operation||r.cutDepth?roverState(w,r,i,D):
   w.teaching?.run?.i===i?D('Repeating step ','くり返し中　操作 ')+w.teaching.run.pc:
   r.lowered&&!r.goal&&!r.v?D('Bucket down','バケットを下げて待機中'):
   onSupplyRun(r)?cargoTask(r):r.unloading?D('Unloading','荷下ろし'):r.grade?D('Grading','整地中'):r.dig?D('Digging #','掘削 #')+r.dig:
    r.goal?.id===-1?D('Returning','基地に戻っています'):r.goal||r.v||r.motor?roverState(w,r,i,D):r.recharging?D('Charging','充電中'):idle
- const battery=builder||!w.realism.battery?D('Base power','基地から給電'):D('Battery ','電池 ')+(r.kwh??PACK).toFixed(2)+' / '+PACK+' kWh'
+ const battery=builder?D('Contacts on the rail supply power.','レールの接点から電気を受け取れます。'):
+  packReadout(r,(bus||rates(w)).lights.rovers[i],D)
  const wear=h||lunar?Math.round(100*Math.max(h?.worst||0,lunar?.wear||0))+'%':D('Off','無効')
  const position=locate(w,{kind,id:i})
  const route=builder?(job?.path||[]).map(n=>'#'+n).join(' → '):r.goal?pos(r.goal):''
  const via=!builder&&r.path?.length?r.path.map(pos).join(' → '):''
  const details=via||builder&&route?'<details><summary>'+D('Path','経路')+'</summary>'+ (via||route)+'</details>':
   route&&w.realism.earthOnly?'<small>'+D('Only the destination was reported.','目的地のみ受信。')+'</small>':''
- return {title,state,battery,wear,position,route,details}
+ return {title,state,battery,wear,position,route,details:details+(builder?'':vehicleDetails(w,i,ui))}
 }
 export function fleet(w,plan,ui){
- const {D,button}=ui
+ const {D,button}=ui,bus=rates(w)
  const row=(kind,i)=>{
-  const v=vehicle(w,kind,i,ui)
+  const v=vehicle(w,kind,i,ui,bus)
   return '<article><div class="spread wrap"><b>'+v.title+'</b><em>'+v.state+'</em></div>'+
-   '<small>'+v.battery+(kind==='rover'?' · '+D('Payload ','積載 ')+w.rovers[i].load.toFixed(1)+' kg':'')+'</small>'+
-   fold(kind+i,D('Controls, location & service','操作・位置と保守'),
+  '<small>'+v.battery+(kind==='rover'?' · '+D('Payload ','積載 ')+w.rovers[i].load.toFixed(1)+' / '+roverModel(w.rovers[i].spec).cap+' kg':'')+'</small>'+
+   fold(kind+i,kind==='rover'?D('Configuration, controls & recovery','構成・操作と救出'):D('Controls, location & service','操作・位置と保守'),
    '<small>'+D('Wear ','摩耗 ')+v.wear+'</small><div class="mono">'+pos(v.position)+(v.route?' → '+v.route:'')+'</div>'+v.details+
    '<div class="flex wrap">'+button('locate:'+kind+':'+i,D('Show location','位置を見る'))+button('inspect:'+kind+':'+i,D('Inspect','操作画面を開く'),'sel')+
    exchangeLink(w,kind,i,ui)+(w.health?.[kind+i]?button('asset:'+kind+i,D('Service','保守')):'')+'</div>')+'</article>'
@@ -96,9 +100,10 @@ export function fleet(w,plan,ui){
  const rovers=w.rovers.map((_,i)=>row('rover',i)).join('')
  const builders=Array.from({length:w.equipment.builder},(_,i)=>row('builder',i)).join('')
  const task=(k)=>k==='dock'?D('To hopper','ホッパーへ移動'):k==='ice'?D('To ice','氷の地点へ移動'):D('To site #','採掘点へ移動 #')+k
+ const destination=k=>k==='dock'?dock:k==='ice'?ICE_BASIN:w.sites.find(s=>s.id===+k)
  const list=plan.map(({i,k},index)=>'<div class="spread wrap"><b>'+D('Job ','指示 ')+(index+1)+D(' · Mining rover ',' ・ 採掘ローバー ')+num(i)+' → '+task(k)+'</b><div class="buttons">'+
   button('raise:'+index,D('Move up','上へ'),'',!index)+button('drop:'+index,D('Remove','取り消す'))+
-  button('issue:'+index,D('Send','指示を送る'),'hot',!canAssign(w,i))+'</div></div>').join('')
+  button('issue:'+index,D('Send','指示を送る'),'hot',!canAssign(w,i))+'</div></div><small class="tripNote">'+tripNote(w,i,destination(k),D)+'</small>').join('')
  const sites=w.sites.filter(s=>s.m>0).map(s=>'<option value="'+s.id+'">'+task(s.id)+' · '+Math.floor(s.m)+' kg</option>').join('')
  const options=w.rovers.map((r,i)=>'<option value="'+i+'">'+D('Mining rover ','採掘ローバー ')+num(i)+'</option>').join('')
  return '<div class="fleetRows">'+(rovers+builders||D('No vehicles. Plan a supply flight.','機体がありません。補給便で手配できます。'))+'</div>'+
@@ -137,16 +142,16 @@ export function inspector(w,obj,ui){
   actions=view+button('fleet',D('Dispatch','配車'))
   if(kind==='rover'){
    const r=w.rovers[id]
-   info+=line(v.title+D(' · Payload',' の積載'),r.load.toFixed(1)+' / '+ROVER.cap+' kg')+(r.freight?cargoList(r.freight):'')
+   info+=line(v.title+D(' · Payload',' の積載'),r.load.toFixed(1)+' / '+roverModel(r.spec).cap+' kg')+(r.freight?cargoList(r.freight):'')
    if(!id){
-    actions+=button('helm',D('Drive 01','01 を運転する'),'hot')+button('grade',D('Grade ground','整地する'),'',!canAssign(w,id))
+    actions+=button('rover:'+id,D('Drive 01','01 を運転する'),'hot')+button('grade',D('Grade ground','整地する'),'',!canAssign(w,id)||!roverModel(r.spec).width)
     if(r.goal||r.dig)actions+=button('stop',D('Cancel movement','走行を中止'),'',!canAssign(w,id))
     actions+=button('pilot',D('Teleoperation','遠隔操作'))
    }
    actions+=button('teachMenu',D('Record or repeat','お手本を記録・くり返す'))
-   if(w.realism.battery||id)actions+=button('assign:'+id+':dock',D('Drive to hopper','ホッパーへ移動'),'',!canAssign(w,id))
+   actions+=button('assign:'+id+':dock',D('Drive to hopper','ホッパーへ移動'),'',!canAssign(w,id))
    if(r.stalled)actions+=button('retryOne:'+id,D('Retry','再始動'))
-   actions+=button('look:'+id,D('Onboard view','車載カメラを見る'))
+   if(r.spec?.camera!==false)actions+=button('look:'+id,D('Onboard view','車載カメラを見る'))
   }else actions+=button('anchor:0:'+id,D('Assign to build','建設を任せる'),'',!w.cells.length||w.lost.includes(id))+(id?'':button('pilot',D('Teleoperation','遠隔操作')))
   actions+=power+exchangeLink(w,kind,id,ui)
  }else if(kind==='cell'&&at){
@@ -247,7 +252,8 @@ export function noticeRows(w,transient){
 export function notices(w,logs,{D,button,elapsed,txt,credits}){
  const rows=noticeRows(w,logs)
  const render=e=>{
-   const alarm=['crewReport','crewWarning','crewWithdraw','broken','down','stalled','tilt','failure','jam','rail','power','linkDown','commandFailed','wearWarning','launchLost','landingLost'].includes(e.type)
+   const alarm=['lowBattery','emptyPack','crewReport','crewWarning','crewWithdraw','broken','down','stalled','tilt','failure','jam','rail','power','linkDown','commandFailed','wearWarning','launchLost','landingLost'].includes(e.type)
+   if(e.type==='lowBattery'&&e.id)return button('jump:'+e.where,'<time>'+elapsed(e.t)+'</time><b>⚠ '+D(...batteryMessage(+e.id.slice(5)))+'</b><small>→</small>','alarm')
    return button('jump:'+e.where,'<time>'+elapsed(e.t)+'</time><b>'+(alarm?'⚠ ':e.c?'✓ ':'')+
     (e.c?D(...e.c.label)+'　+'+credits(e.cr):e.type==='blocked'?D('Rover route blocked','採掘ローバーの経路なし'):txt(e.type))+'</b><small>'+(e.id?incidentLabel(e.id,D)||e.id:'')+'　→</small>',alarm?'alarm':'')
  }

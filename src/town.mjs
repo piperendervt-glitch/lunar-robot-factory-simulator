@@ -1,10 +1,11 @@
 // One work order at a time on the same hoist, furnace and collector
 // as the line crew. Keep the staged, on-board and installed masses separate.
+import {capacity,vehicle} from './rover.mjs'
 import {loadTrain} from './driver-load.mjs'
 import {architectureQuote,installArchitecture,shelter} from './architecture.mjs'
 import {habitatQuote,finishHabitat} from './habitat.mjs'
 import {crewFree,collectorFree} from './line-build.mjs'
-import {armTime,dock,docked,PACK} from './realism.mjs'
+import {armTime,dock,docked} from './realism.mjs'
 import {E_SINTER,SOIL} from './physics.mjs'
 import {metalMass} from './metallurgy.mjs'
 import {takeCores} from './steel.mjs'
@@ -96,13 +97,13 @@ export function townQuote(w,p,delivery){
   const loads=[]
   for(const [k,n] of Object.entries(q.parts)){
    if(Object.hasOwn(w.metal.stock,k)){
-    const m=n*metalMass[k],count=Math.ceil(m/Math.max(1,200-builderKg))
+    const m=n*metalMass[k],count=Math.ceil(m/Math.max(1,vehicle(w.rovers[0]).cap-builderKg))
     for(let i=0;i<count;i++)loads.push({kg:m/count,volume:m/count/SOIL.rho,earth:0})
    }else for(let i=0;i<n;i++)loads.push({kg:freight[k].mass,volume:freight[k].volume,earth:freight[k].mass})
   }
   bays.push({x,y,seconds:q.seconds,kg,loads})
  }else if(hab||patch||probe){
-  const loads=packHabitat(q.parts,200-builderKg)
+  const loads=packHabitat(q.parts,vehicle(w.rovers[0]).cap-builderKg)
   if(q.shell==='iron')loads.unshift({kg:gunKg,volume:.04,earth:0,gun:true})
   bays.push({x,y,seconds:q.seconds,kg,loads})
  }
@@ -120,8 +121,8 @@ export function townQuote(w,p,delivery){
  }
  let trips=0,travel=0
  for(const b of bays){
-  const n=b.loads?.length||Math.ceil(b.kg/Math.max(1,200-builderKg))
-  if(b.loads?.some(l=>l.kg+builderKg>200||l.volume>.25))q.err||='builder'
+  const n=b.loads?.length||Math.ceil(b.kg/Math.max(1,vehicle(w.rovers[0]).cap-builderKg))
+  if(b.loads?.some(l=>l.kg+builderKg>vehicle(w.rovers[0]).cap||l.volume>.25))q.err||='builder'
   const point=townStand(w,b)
   if(!surveyed(b.x,b.y))q.err||='range'
   if(!point)q.err||='route'
@@ -133,13 +134,13 @@ export function townQuote(w,p,delivery){
  const missing=Object.entries(q.parts).filter(([k,n])=>!(townStock(w,k)+1e-9>=n)).map(([k])=>k)
  if(kind==='retrieve')missing.length=0
  const joules=(q.parts.feed||0)*E_SINTER
- const hauls=q.dig&&!p.outlet?Math.ceil(q.dig.spoil/Math.max(1,Math.min(140,200-builderKg))):0
+ const hauls=q.dig&&!p.outlet?Math.ceil(q.dig.spoil/Math.max(1,Math.min(140,vehicle(w.rovers[0]).cap-builderKg))):0
  const weld=q.shell==='iron'?(q.kind==='pod'?24:18)*q.mm*60:0
  const eta=joules/8000+(q.seconds+trips*12+hauls*4)*armTime(w)+(travel+2*hauls*dist(p,dock))/(w.realism.drive?.18:1.5)+
   (q.dig?q.dig.seconds+q.dig.fillSeconds:0)+weld+(probe?900:0)
  q.err||=!w.free?'lock':w.tip?'down':!bays.length?'site':w.lineWork||joules&&
   (w.jobs.some(j=>j.p<1)||w.port.work?.phase==='print'||w.maintenance?.active?.phase==='print')?'busy':
-  !w.equipment.rails||who==null||builderKg>=200?'builder':joules&&!w.equipment.furnace?'furnace':
+  !w.equipment.rails||who==null||builderKg>=vehicle(w.rovers[0]).cap?'builder':joules&&!w.equipment.furnace?'furnace':
   !collectorFree(w)?'rover':missing.length?'stock':''
  return {...q,bays,who,builderKg,kg,trips,hauls,joules,eta,missing,...(hab?{plan:p}:{})}
 }
@@ -220,19 +221,19 @@ export function townArm(w,r,seconds,send,event){
    if(!b){
     delete r.service;delete w.lineWork
     r.watts=60
-    if(w.realism.battery&&r.kwh<PACK)r.recharging=true
+    if(w.realism.battery&&r.kwh<capacity(r))r.recharging=true
     event(w,'installed')
     return
    }
   }
-  if(w.realism.battery&&r.kwh<PACK){r.recharging=true;return}
+  if(w.realism.battery&&r.kwh<capacity(r)){r.recharging=true;return}
   j.phase='load'
  }
  if(j.phase==='load'){
   if(!arm(4))return
   j.trip++
   const load=b.loads?.shift()
-  const kg=load?.kg??Math.min(200-j.builderKg,b.kg-(b.staged||0))
+  const kg=load?.kg??Math.min(vehicle(r).cap-j.builderKg,b.kg-(b.staged||0))
   const earthKg=b.pieces?(!b.staged&&b.pieces.some(a=>a.kind==='crane')?freight.driver.mass:0):kg
   j.onDeck=Math.max(0,j.onDeck-(load?.earth??earthKg))
   r.lineBuilder=j.who;r.load=j.builderKg+(p.kind==='retrieve'?0:kg);w.fixedRev=-1

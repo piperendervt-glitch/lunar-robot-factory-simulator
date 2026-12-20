@@ -157,6 +157,7 @@ const blade={actor:'builder0',target:'rover1',action:'replace',part:'blade'}
 {
  const w=world(),a=w.rovers[0],b=w.rovers[1],initial=w.spares
  Object.assign(b,{x:-3,y:-9})
+ a.spec={...a.spec,mount:'none'}
  fail(w,'rover1','blade')
  const job={...blade,actor:'rover0'}
  assert.equal(scheduleMaintenance(w,job),'')

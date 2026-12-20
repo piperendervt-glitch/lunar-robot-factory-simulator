@@ -61,3 +61,21 @@
 #hud #markers .objectPin.offView{border-style:dashed;background:#142128}
 #markers .objectPin.offView span{white-space:normal;width:max-content;max-width:140px}
 #hud #game #inspect .pilotTools button[data-key="teachMenu"]{grid-column:1/-1;grid-row:4}
+
+/* The footer tabs belong to the visible dialog as well as the ground view.
+   Leave the rest of the ground view and the action strip behind the scrim. */
+#hud #game.tabsLive #tabs{position:relative;z-index:33}
+#hud #modal.tabsLive{grid-template-rows:minmax(0,1fr);padding-bottom:calc(69px + var(--edge))}
+#hud #modal.tabsLive~#transmission{left:auto;right:var(--edge);width:min(45vw,540px);transform:none;bottom:0;margin:0}
+@media(max-width:1050px){
+ #hud #modal.tabsLive~#transmission{left:50%;transform:translateX(-50%);width:min(94vw,540px);top:auto;bottom:calc(65px + var(--edge));font-size:12px}
+ #hud #modal.tabsLive:has(~#transmission:not([hidden])){padding-bottom:calc(143px + var(--edge))}
+}
+#hud .fleetRows{align-items:start}
+#hud .roverKit,#hud .roverReserve,#hud .roverRescue{width:100%;line-height:1.65;margin:5px 0}
+#hud .roverKit small,#hud .roverReserve small,#hud .roverRescue small{display:block;color:var(--p)}
+#hud .roverReserve button,#hud .roverRescue button{min-height:30px;white-space:normal;padding:6px 8px}
+#hud .roverRescue b{display:block;color:var(--gold)}
+#hud .packLevel{color:var(--ice);font-weight:bold}
+#hud .tripNote:not(:empty){display:block;border-left:2px solid var(--gold);padding:8px 10px;margin:8px 0;background:#111a1d;line-height:1.6}
+#hud .tripNote,#hud #toast{white-space:pre-line}

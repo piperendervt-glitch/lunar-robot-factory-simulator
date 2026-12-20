@@ -4,6 +4,7 @@
 import {SCALE,STRIDE} from './terrain.mjs'
 import {onGarageFloor} from './deposition.mjs'
 import {teeth,toothAngle,halfBlade} from './tread-profile.mjs'
+import {vehicle} from './rover.mjs'
 
 const step=2*Math.PI/teeth
 // Tire geometry, local +X at angle zero. The wheel rotates by -r.wheel.
@@ -27,11 +28,19 @@ export function crossings(p,r,out){
 export function travelRecorder(w,out){
  // Never feed a station view positions it hasn't received.
  if(w.downlink)return
- const prev=[]
+ const prev=[],poses=[]
  function sample(){
   for(let i=0;i<w.rovers.length;i++){
    const r=w.rovers[i],p=prev[i]??={}
-   if(p.wheel!=null)crossings(p,r,out)
+   if(p.wheel!=null){
+    crossings(p,r,poses)
+    if(poses.length){
+     const {scale}=vehicle(r)
+     for(let j=0;j<poses.length;j+=3)out.push(poses[j],poses[j+1],poses[j+2],scale)
+     poses.length=0
+     if(out.length>8*limit)out.splice(0,out.length-4*limit)
+    }
+   }
    p.x=r.x;p.y=r.y;p.a=r.a;p.wheel=r.wheel;p.ramp=!!r.ramp
   }
  }
@@ -58,12 +67,12 @@ export function rememberTracks(terrain,out){
   history.rev=rev
  }
  const marks=history.marks
- for(let i=0;i<out.length;i+=3){
-  const c=Math.cos(out[i+2]),s=Math.sin(out[i+2])
+ for(let i=0;i<out.length;i+=4){
+  const c=Math.cos(out[i+2]),s=Math.sin(out[i+2]),scale=out[i+3]
   for(const u of [-.418,0,.418])for(const v of [-.457,.457]){
    const x=out[i]+c*u-s*v,y=out[i+1]+s*u+c*v
    const node=Math.round(x*SCALE)+STRIDE*Math.round(y*SCALE)
-   if(pressure[node]&&!onGarageFloor(x,y))marks.push({x,y,c,s,node})
+   if(pressure[node]&&!onGarageFloor(x,y))marks.push({x,y,c,s,node,scale})
   }
  }
  // Trim in blocks so a long haul doesn't force a redraw every tick.

@@ -44,14 +44,16 @@ export function auxiliaries(w,r){
  // Unloading and fitting at the intake use the fixed mechanical guides.
  // During recharge the motors are disconnected from the field harness.
  const pilot=r.remote&&w.pilot
- const tool=!!(pilot&&!pilot.stopped&&(pilot.grip||pilot.tool||pilot.armTarget!=null||pilot.wristTarget!=null)||
+ const lamps=r.spec?.lamps!==false
+ const sleeping=r.retreat==='wait'||r.serviced
+ const tool=!sleeping&&!!(pilot&&!pilot.stopped&&(pilot.grip||pilot.tool||pilot.armTarget!=null||pilot.wristTarget!=null)||
   movingTool(r)||r.lowered&&(r.goal||r.v)||r.dig||r.loading||r.waitDock||!r.goal&&(r.grade||r.service&&!r.recharging))
- const drive=!tool&&!!(pilot&&!pilot.stopped&&(pilot.drive||pilot.turn||pilot.waypoint)||r.goal||r.v||r.w||r.ramp)
+ const drive=!sleeping&&!tool&&!!(pilot&&!pilot.stopped&&(pilot.drive||pilot.turn||pilot.waypoint)||r.goal||r.v||r.w||r.ramp)
  const {vis,kelvin,heatLoss}=tool||drive?fieldSample(w,r):{vis:1}
- const head=lampRequest(r.lights?.head??'linked',drive,vis)
- const work=lampRequest(r.lights?.work??'linked',tool,vis)
+ const head=lamps?lampRequest(r.lights?.head??'linked',drive,vis):0
+ const work=lamps?lampRequest(r.lights?.work??'linked',tool,vis):0
  const watts=roverLampWatts(head,work)
- return {head,work,vis,tool,aux:tool||drive?coldLoad(kelvin,vis,0)*heatLoss+watts:watts}
+ return {head,work,vis,tool,aux:(tool||drive)&&r.spec?.heater!==false?coldLoad(kelvin,vis,0)*heatLoss+watts:watts}
 }
 export const auxiliaryPower=(w,r)=>auxiliaries(w,r).aux
 export const workLight=(w,r,supply)=>auxiliaries(w,r).work*supply

@@ -1,11 +1,11 @@
 // A construction bay borrows the EB gun (returned on 01) or receives
 // a cutter/skip. Drill the pilot hole before deciding whether to drive.
+import {capacity,vehicle} from './rover.mjs'
 import {available,efficiency} from './reliability.mjs'
 import {scheduled} from './power.mjs'
 import {digging,groundReport,rock,oreAt} from './deep.mjs'
 import {fill} from './line-dispatch.mjs'
 import {mixOre} from './geology.mjs'
-import {PACK} from './realism.mjs'
 
 export const gunKg=12
 const sitePhases=['excavate','weld','backfill','sample']
@@ -30,7 +30,7 @@ export function deployTools(w,j,q){
  j.grade=oreAt(w,p)
  j.outlet=p.outlet||0
 }
-const skip=w=>Math.min(200-w.lineWork.builderKg,140)
+const skip=w=>Math.min(vehicle(w.rovers?.[0]).cap-w.lineWork.builderKg,140)
 function free(w,j){
  const l=link(w,j.outlet)
  return j.outlet?l&&!l.fault?Math.max(0,400-l.hopper.kg):0:skip(w)
@@ -113,7 +113,7 @@ export function moveSkip(w,j,r,arm,go,stand,dock){
    r.load=j.builderKg;delete r.muck;r.watts=60
    j.hauls=(j.hauls||0)+1
   }
-  if(w.realism.battery&&r.kwh<PACK){r.recharging=true;return}
+  if(w.realism.battery&&r.kwh<capacity(r)){r.recharging=true;return}
   go('resumeDig',stand(w,j.bays[0]))
  }else if(j.phase==='resumeDig'){
   beginSite(j,r,j.sent>=j.dig.spoil-1e-6?'assemble':

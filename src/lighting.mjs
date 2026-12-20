@@ -11,13 +11,13 @@ export function switchLamp(w,kind,on,index=0){
   w.lights={base:on!==false,head:on,work:on}
   for(const r of w.rovers)r.lights={head:on,work:on}
  }else if(kind==='base'&&on!=='linked')w.lights.base=on
- else if((kind==='head'||kind==='work')&&Number.isInteger(index)&&w.rovers[index])w.rovers[index].lights[kind]=on
+ else if((kind==='head'||kind==='work')&&Number.isInteger(index)&&w.rovers[index]&&w.rovers[index].spec?.lamps!==false)w.rovers[index].lights[kind]=on
  else return false
  w.span=null
  return true
 }
 export function switchCamera(w,index){
- if(!Number.isInteger(index)||index!==-1&&!w.rovers[index])return false
+ if(!Number.isInteger(index)||index!==-1&&(!w.rovers[index]||w.rovers[index].spec?.camera===false))return false
  if(w.camera!==index){w.camera=index;w.span=null}
  return true
 }

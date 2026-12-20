@@ -74,9 +74,9 @@ function wrap(width,height,n,m,depth,col,phase){
  sheet(rows,col)
 }
 
-export function tub(){
+export function tub(scale=1){
  // Leave the space below the shoulders clear for the rocker and its axle.
- B(0,0,.286,.97,.57,.146,dark,.069,.023)
+ B(0,0,.359-.073*scale,.97*scale,.57,.146*scale,dark,.069,.023)
  B(0,0,.35,1.02,.706,.041,alu,.077,.006)
  B(-.003,0,.45,1.044,.697,.174,gold,.055,.023)
  group([.525,0,.45],pi/2,()=>tilt([0,0,0],pi/2,()=>wrap(.588,.132,16,5,.006,gold,0)))
@@ -101,7 +101,7 @@ export function tub(){
 
 // The knuckle and motor bosses keep the original pivot and attachment
 // centres. Each arm is a web between two flanges, with leads clipped to it.
-export function rocker(s){
+export function rocker(s,hub=.18){
  function pin(x,z,y0,y1,r){
   along([x,s*y0,z],[x,s*y1,z],l=>{
    C(0,0,(l-.011)/2,r,l-.011,ti,16,.003)
@@ -124,10 +124,10 @@ export function rocker(s){
  link(-.209,.372,.018,.42,.403)
  link(.018,.42,.307,.376,.403)
  pin(.307,.376,.322,.428,.036)
- link(.307,.376,.418,.18,.346)
- for(const x of [-.418,0])link(x,.18,-.209,.372,.346)
+ link(.307,.376,.418,hub,.346)
+ for(const x of [-.418,0])link(x,hub,-.209,.372,.346)
  // The hub cap sits 69 mm inboard of the wheel centre.
- for(const x of [-.418,0,.418])pin(x,.18,.312,.457-.069,.048)
+ for(const x of [-.418,0,.418])pin(x,hub,.312,.457-.069,.048)
 }
 
 export function lamp(s){
@@ -201,12 +201,12 @@ export function radiators(){
 
 // The coax follows one of the tripod legs all the way to the feed horn.
 export function dish(){
- B(-.41,.342,.579,.083,.056,.126,dark,.007,.003)
- C(-.41,.344,.789,.019,.321,alu,12)
- C(-.41,.344,.942,.035,.045,dark,16,.004)
- C(-.43,.344,.789,.003,.321,wire,6)
- for(const z of [.681,.86])C(-.41,.344,z,.023,.009,ti,12)
- tilt([-.41,.344,.968],-.7,()=>{
+ B(-.41,.363,.579,.083,.085,.126,dark,.007,.003)
+ C(-.41,.38,.789,.019,.321,alu,12)
+ C(-.41,.38,.942,.035,.045,dark,16,.004)
+ C(-.43,.38,.789,.003,.321,wire,6)
+ for(const z of [.681,.86])C(-.41,.38,z,.023,.009,ti,12)
+ tilt([-.41,.38,.968],-.7,()=>group([0,0,0],0,()=>{
   C(0,0,0,.047,.066,gold,16,.004)
   // Front face and backing share a rolled edge. Back ribs transfer the
   // load into the central boss without extending beyond the original rim.
@@ -224,7 +224,7 @@ export function dish(){
   C(0,0,.193,.016,.03,gold,12)
   lathe([[.178,.007],[.158,.018],[.158,.021],[.162,.021],[.179,.011],[.183,.011]],steel,16)
   C(0,0,.177,.008,.004,seal,10)
- })
+ },.8))
 }
 
 export function bedWalls(){
@@ -233,8 +233,8 @@ export function bedWalls(){
   B(-.25,.293*s,.631,.59,.010,.124,white,.004)
   B(-.25,.302*s,.691,.61,.035,.018,'de511b',.004,.002)
   B(-.25,.302*s,.583,.59,.028,.018,alu)
-  B(-.25+.285*s,0,.631,.026,.576,.124,ti,.003)
-  B(-.25+.285*s,0,.691,.029,.577,.018,alu,.003)
+  B(-.25+.294*s,0,.631,.010,.576,.124,ti,.003)
+  B(-.25+.294*s,0,.691,.012,.577,.018,alu,.003)
   B(-.55,.183*s,.62,.028,.05,.109,dark,.008,.003)
   for(let j=-1;j<=1;j++){
    const x=-.25+j*.221
@@ -318,15 +318,16 @@ export function spreader(b,span,col){
  })
 }
 
-export function bucketLiner(){
+export function bucketLiner(width=.6){
+ const k=width/.6
  tilt([.105,0,.015],-pi/2,()=>{
   // The seams lie on the inside of the existing quarter-cylinder.
   for(const y of [-.218,-.109,0,.109,.218])
-   lathe([[y-.006,.13],[y-.004,.12],[y+.004,.12],[y+.006,.13]],ti,10,pi/2,pi/2)
+   lathe([[y*k-.006,.13],[y*k-.004,.12],[y*k+.004,.12],[y*k+.006,.13]],ti,10,pi/2,pi/2)
  })
  for(let i=-4;i<=4;i++){
-  B(.132,.066*i,-.115,.026,.031,.02,ti,.004,.002)
-  C(.125,.066*i,-.105,.0045,.004,dark,6)
+  B(.132,.066*i*k,-.115,.026,.031,.02,ti,.004,.002)
+  C(.125,.066*i*k,-.105,.0045,.004,dark,6)
  }
 }
 

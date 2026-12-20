@@ -1,10 +1,11 @@
 // The hold only reserves kits. Nothing leaves it until a real vehicle
 // reaches the hoist. The builder rides on the deck between work sites.
+import {capacity,vehicle} from './rover.mjs'
 import {driverFootprint} from './driver-physics.mjs'
 import {E_SINTER} from './physics.mjs'
 import {ground,ICE_BASIN,NEAR_ICE} from './terrain.mjs'
 import {surveyed} from './lola.mjs'
-import {armTime,PACK,dock} from './realism.mjs'
+import {armTime,dock} from './realism.mjs'
 import {metalMass} from './metallurgy.mjs'
 import {vitaminMass} from './vitamins.mjs'
 import {takeCores} from './steel.mjs'
@@ -25,7 +26,7 @@ export function crewFree(w,i){
 }
 export function collectorFree(w){
  const r=w.rovers[0]
- return r&&!r.remote&&!r.serviced&&!r.service&&!r.load&&!r.hold&&!r.goal&&!r.ramp&&!r.loading&&!r.installing&&
+ return r&&vehicle(r).arm&&!r.remote&&!r.serviced&&!r.service&&!r.load&&!r.hold&&!r.goal&&!r.ramp&&!r.loading&&!r.installing&&
   !r.unloading&&!r.waitDock&&!r.grade&&!r.dig&&!r.recharging&&!r.tools&&!w.aiAuto&&available(w,'rover0')&&Math.abs(r.v)<=.04
 }
 export function stock(w,k){
@@ -160,14 +161,14 @@ export function lineQuote(w,kind,waypoints,options={}){
   l.local+=mass-(vitaminMass[k]||elementEarth[k]||(k==='motor'?.5:0))*n
   if(!(stock(w,k)+1e-9>=n))l.missing.push(k)
  }
- l.builder=who;l.builderKg=builderKg;l.trips=Math.ceil(l.kg/(200-builderKg))
+ l.builder=who;l.builderKg=builderKg;l.trips=Math.ceil(l.kg/(vehicle(w.rovers[0]).cap-builderKg))
  if(options.trip!=null){
   if(!Number.isInteger(options.trip)||options.trip<5||options.trip>600)return invalid
   l.trips=Math.max(l.trips,Math.ceil(l.length/options.trip))
  }
  l.joules=(parts.feed||0)*E_SINTER
  l.seconds=constructionTime(l.joules,length,l.trips,dist(first,dock),w.realism.drive?.18:1.5,armTime(w),o.buried)
- l.err||=w.tip?'down':!e.rails||who==null||builderKg>=200?'builder':parts.feed&&!e.furnace?'furnace':
+ l.err||=w.tip?'down':!e.rails||who==null||builderKg>=vehicle(w.rovers[0]).cap?'builder':parts.feed&&!e.furnace?'furnace':
   !collectorFree(w)?'rover':
   w.lineWork||parts.feed&&(w.jobs.some(j=>j.p<1)||w.port.work?.phase==='print'||busy?.phase==='print')?'busy':
   l.missing.length?'metal':''
@@ -204,7 +205,7 @@ export function replaceSwitch(w,id,send){
  if(!(w.metal.stock.relayFe>=1))return 'metal'
  const who=Array.from({length:w.equipment.builder},(_,i)=>i).find(i=>crewFree(w,i))
  const builderKg=w.metal.builders[who]?.mass||60
- if(!w.equipment.rails||who==null||builderKg+metalMass.relayFe>200)return 'builder'
+ if(!w.equipment.rails||who==null||builderKg+metalMass.relayFe>vehicle(w.rovers[0]).cap)return 'builder'
  const r=w.rovers[0]
  if(!send(w,r,dock))return 'route'
  w.metal.stock.relayFe--
@@ -300,7 +301,7 @@ export function lineArm(w,r,seconds,send,event){
   if(!available(w,'builder'+j.who))return
   const g=l.grid,p=l.points.at(g.reverse?0:-1)
   if(j.phase==='dock'){
-   if(w.realism.battery&&r.kwh<PACK){r.recharging=true;return}
+   if(w.realism.battery&&r.kwh<capacity(r)){r.recharging=true;return}
    j.phase='load'
   }
   if(j.phase==='load'){
@@ -347,14 +348,14 @@ export function lineArm(w,r,seconds,send,event){
     return
    }
   }
-  if(w.realism.battery&&r.kwh<PACK){r.recharging=true;return}
+  if(w.realism.battery&&r.kwh<capacity(r)){r.recharging=true;return}
   j.phase='load'
  }
  if(!available(w,'builder'+l.builder))return
  if(j.phase==='load'){
   if(!work(4))return
   j.trip++
-  const kg=j.trip===l.trips?j.stored:Math.min(j.stored,200-l.builderKg,j.next??l.kg*(l.options.trip||l.length)/l.length)
+  const kg=j.trip===l.trips?j.stored:Math.min(j.stored,vehicle(r).cap-l.builderKg,j.next??l.kg*(l.options.trip||l.length)/l.length)
   delete j.next
   r.lineBuilder=l.builder;r.load=l.builderKg+kg;w.fixedRev=-1
   j.stored-=kg

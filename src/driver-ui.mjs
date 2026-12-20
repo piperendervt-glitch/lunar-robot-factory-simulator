@@ -19,7 +19,7 @@ const reason=(err,D)=>err?D(...({
  capacity:['Pulse bank capacity exceeded','区間の蓄電容量を超過'],peak:['Switch limit exceeded','開閉器の瞬時電力を超過'],
  stock:['Insufficient dock stock','ドックの在庫が不足'],load:['Exceeds cargo g rating','積荷の耐加速度を超過'],
  grade:['Too deep or tall','掘割・高架限界超過'],survey:['Beyond the survey','測量範囲外'],
- busy:['Already working','作業中'],rover:['Free mining rover 01','作業できる採掘ローバー 01 が必要です'],builder:['Check builder availability and combined mass (200 kg max)','結合ロボットの空きと積荷を含む質量（上限200 kg）を確認'],
+ busy:['Already working','作業中'],rover:['Rover 01 needs an arm and must be free','腕のある採掘ローバー 01 が作業できる状態か確認してください'],builder:['The builder and each crate must fit on rover 01 together','結合ロボットと各箱を採掘ローバー 01 に一緒に積めるか確認してください'],
  site:['Foundation overlaps a structure','構造物と基礎が干渉'],lock:['Base offline','基地が停止しています'],
  route:['No vehicle route','経路なし'],fund:['Insufficient credit','資金不足'],missing:['Needs equipment','機材が必要']
  }[err]||[err,err])):''

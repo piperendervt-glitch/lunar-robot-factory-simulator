@@ -1,7 +1,8 @@
 // Electrical instruments read the displayed station state, including in
 // Earth-only mode. A hypothetical switch must never enqueue a command.
 import {rates,rule,specs,PLANT} from './power.mjs'
-import {PACK,CHARGER,plugged,docked,packPower} from './realism.mjs'
+import {CHARGER,EFF,plugged,docked,packPower} from './realism.mjs'
+import {roverModel} from './rover.mjs'
 import {metalName} from './metallurgy.mjs'
 import {itemName} from './manifest.mjs'
 import {RACK_KW,EXTRACT_KW} from './industry.mjs'
@@ -20,13 +21,14 @@ export function measuredBus(w){
  const loads=r.loads.map(l=>({...l,used:l.kw*l.fraction}))
  const vehicles=w.rovers.map((v,i)=>{
   const circuit=loads.find(l=>l.id==='rover'+i),bus=circuit.used
-  if(!w.realism.battery)return {circuit,bus,mode:'direct'}
-  const light=r.lights.rovers[i],stored=v.kwh??PACK
-  const net=packPower({...v,aux:light.aux},light.supply,i===w.camera,light.standby,light.charger)
-  const charging=plugged(v)&&stored<PACK
+  const light=r.lights.rovers[i],capacity=roverModel(v.spec).pack,stored=v.kwh??capacity,solar=light.solar||0
+  const donor=v.jumpIn!=null&&stored<capacity?r.lights.rovers[v.jumpIn]:null
+  const transfer=donor?CHARGER*EFF*donor.supply:0
+  const net=packPower({...v,aux:light.aux},light.supply,i===w.camera,light.standby,light.charger,solar)+transfer
+  const charging=plugged(v)&&stored<capacity
   const input=charging?(light.charger==null?CHARGER:r.regulated.kw)*circuit.fraction:0
-  return {circuit,bus,mode:!docked(v)?'pack':charging?'charge':'dock',input,net,stored,
-   clock:batteryClock(stored,PACK,net)}
+  return {circuit,bus,mode:!docked(v)?'pack':input?'charge':'dock',input,net,stored,capacity,solar,transfer,donor:v.jumpIn,
+   clock:batteryClock(stored,capacity,net)}
  })
  const used=loads.reduce((s,l)=>s+l.used,0)
  loads.sort((a,b)=>b.used-a.used)

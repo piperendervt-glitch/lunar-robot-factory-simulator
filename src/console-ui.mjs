@@ -257,7 +257,13 @@ export function guide(w,{D,button,profile,key}){
  return '<h3>'+D('Reference by topic','分野別の手引き')+'</h3>'+
   [['Production','生産',productionSteps],['Logistics','物流',logisticsSteps],['Settlement & crew','建築・居住・住民',settlementSteps],['Spaceport & launches','宇宙港・射出',[...portSteps,orbitStep]],['Underground & control','地下・分業',undergroundSteps]].map(([en,jp,steps])=>
    '<details><summary>'+D(en,jp)+'</summary><div class="unlock">'+steps.map(([,k,a,b,c,d])=>step(k,D(a,b),D(c,d))).join('')+'</div></details>').join('')+
-  '<details><summary>'+D('Working conditions','作業条件')+'</summary>'+['drive','excavate','arm','battery','structure','radio','earthOnly'].map(k=>'<p>'+(w.realism[k]?'✓ ':'○ ')+D(...features[k].name)+'<br><small>'+D(...features[k].detail)+'</small></p>').join('')+'</details>'+
+  '<details><summary>'+D('Rover power and recovery','ローバーの電源と救出')+'</summary>'+
+   '<p>'+D('All rovers use an onboard battery. In sunlight, fitted panels can charge the parked rover. The hopper dock can also charge it from the base.',
+    'どのローバーも車載電池で動きます。太陽電池があれば、日なたに停車して充電できます。ホッパー前のドックでは基地の電気でも充電できます。')+'</p>'+
+   '<p>'+D('On the map, pause over a destination for a round-trip estimate. Under Fleet, select a rover to change automatic recharge trips or send another rover for recovery.',
+    '地図で行き先にカーソルを置くと往復の見積もりが出ます。「機体」で各ローバーの自動退避を切り替えたり、電池が少ない機体に別のローバーを救出に送ったりできます。')+'</p>'+
+   button('fleet',D('Fleet','機体'))+'</details>'+
+  '<details><summary>'+D('Working conditions','作業条件')+'</summary>'+['drive','excavate','arm','structure','radio','earthOnly'].map(k=>'<p>'+(w.realism[k]?'✓ ':'○ ')+D(...features[k].name)+'<br><small>'+D(...features[k].detail)+'</small></p>').join('')+'</details>'+
   '<details><summary>'+D('Glossary','用語集')+'</summary><dl>'+glossary(D)+
   entry(D('Support / power cell','支え・給電セル'),D('An existing part carries a powered rail. Attach a new part to one of its six faces.','給電レールのある部材が支えになります。新しい部材は六つの面のどれかにつなげます。'))+
   entry(D('Safety factor','安全率'),D('Capacity divided by applied load. Below one predicts failure.','強度と作用荷重の比。1未満は破損予測です。'))+

@@ -3,6 +3,7 @@
 import {townOccupied} from './town-space.mjs'
 import {SOIL,MOON,SUPPLY,blade,wheel,clamp} from './physics.mjs'
 import {armTime,scoopRate,BUCKET,TOOL_WATTS} from './realism.mjs'
+import {vehicleMass} from './rover.mjs'
 import {ground,excavate,addSoil} from './terrain.mjs'
 
 export const FIELD_SOUTH=-620
@@ -33,6 +34,10 @@ export function siteBlocked(w,p){
 // The rover faces the work point from the station side. The four
 // borrow pits sit beside, not underneath, the apron and ramp.
 export const BERM_LOADS=4
+// The original 800 kg berm has four borrow sites. Each site may now
+// require several journeys. Record the actual soil placed on each pass.
+const sectionKg=800/BERM_LOADS
+export const bermSections=p=>p?.berm?.filter(b=>b.kg>=sectionKg).length||0
 export function embankment(p,i){
  const d=Math.hypot(p.x,p.y),u=-p.x/d,v=-p.y/d
  const point=(a,b)=>({x:p.x+u*a+v*b,y:p.y+v*a-u*b})
@@ -52,15 +57,17 @@ export function bermBlocked(w,p){
 }
 
 export function bermArm(w,r,seconds,j,p,vehicle,go,home){
- const loading=!j.loaded,work=embankment(p,p.berm.length),point=loading?work.cut:work.fill
+ const loading=!j.loaded,index=bermSections(p),work=embankment(p,index),point=loading?work.cut:work.fill
+ const placed=p.berm[index]?.kg||0
  const a=Math.atan2(point.y-r.y,point.x-r.x)-r.a,delta=Math.atan2(Math.sin(a),Math.cos(a))
  const turn=seconds*(w.realism?.drive?.3:1.8)
  r.a+=clamp(delta,-turn,turn)
  if(Math.abs(delta)>turn)return
  j.phase='arm'
  if(loading){
-  const {cap,wheels,D,b,scoop}=vehicle
-  const hold=wheels*wheel((vehicle.mass+r.load)*MOON.g/wheels,1,D,b).H
+  const {wheels,D,b,scoop}=vehicle
+  const cap=Math.min(vehicle.cap,sectionKg-placed)
+  const hold=wheels*wheel((vehicleMass(r)+r.load)*MOON.g/wheels,1,D,b).H
   const force=blade(scoop.d,scoop.w)
   const rate=w.realism?.excavate?scoopRate(hold,force,TOOL_WATTS,MOON.g):
    scoop.w*scoop.d*scoop.v*SOIL.rho*clamp(hold/force)
@@ -81,8 +88,10 @@ export function bermArm(w,r,seconds,j,p,vehicle,go,home){
  j.progress=clamp(j.timer/(4*armTime(w)))
  if(j.progress<1-1e-10)return
  addSoil(w,point.x,point.y,r.load,.84)
- p.berm.push({...point,kg:r.load,z:ground(point.x,point.y,w)})
+ p.berm[index]={...point,kg:placed+r.load,z:ground(point.x,point.y,w)}
  r.load=0;j.loaded=false;j.progress=0
- if(p.berm.length===BERM_LOADS)return home()
- go(embankment(p,p.berm.length).from)
+ const next=bermSections(p)
+ if(next===BERM_LOADS)return home()
+ if(index===next)j.timer=0
+ go(embankment(p,next).from)
 }

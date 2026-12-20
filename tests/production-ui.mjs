@@ -79,7 +79,7 @@ for(const preset of ['intro','standard','realistic']){
  const detail=()=>machine(w,'cell',3,en)
  assert.match(detail(),/Sinter feed short/)
  w.feed=60
- assert.match(detail(),/0\.263 units\/h/)
+ assert.match(detail(),/0\.239 units\/h/)
  assert.match(detail(),/100%/)
  configure(w,'cell2',0,'off')
  assert.match(detail(),/Off shift/,'a paired machine can stop the entire line')

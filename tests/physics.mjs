@@ -811,10 +811,10 @@ close(plumeSeconds(9)-plumeSeconds(3),.85,1e-12,'terminal plume exposure')
  // A 160 W tool uses .16 kW. A parked pack away from dock sleeps.
  close(packPower({...dock,kwh:.8},1),.45,1e-12,'charger at full allocation')
  close(packPower({...dock,kwh:.8},.5),.225,1e-12,'charger at half allocation')
- close(packPower({x:0,y:0,dig:1,watts:160},1),-.16,1e-12,'active tool')
+ close(packPower({x:0,y:0,dig:1,watts:160},1),-.16/.95,1e-12,'active tool including discharge losses')
  close(packPower({x:0,y:0,watts:60},1),0,0,'parked vehicle')
- // 60 W / 30 = 2 J per tick. 0 J, 1 J and 2 J supply 0%, 50%, 100%.
- for(const j of [0,1,2])close(roverSupply(live,{x:0,y:0,kwh:j/3.6e6,watts:60},{enabled:true}),
+ // 60 W / 30 = 2 J per tick at the load, 2/.95 J in the battery. 0 J, 1 J and 2 J supply 0%, 50%, 100%.
+ for(const j of [0,1,2])close(roverSupply(live,{x:0,y:0,kwh:j/(.95*3.6e6),watts:60},{enabled:true}),
   j/2,1e-12,j+' J left on the vehicle')
  // One fifth of the feed needs a second 30 kJ/kg pass. 36 kJ/kg at
  // 1.5 kW for 200 kg, 100 kg and at 2.5 kW for 200 kg.
@@ -822,7 +822,7 @@ close(plumeSeconds(9)-plumeSeconds(3),.85,1e-12,'terminal plume exposure')
  close(sieveWork(live)*100/1500,2400,0,'half hopper')
  close(sieveWork(live)*200/2500,2880,0,'one additional mill')
  // Kit is 60 × .8 MJ. Add 1.2 × 3.6 / .9 = 4.8 MJ for a charged pack.
- close(assemblyWork(intro,60),48e6,0,'kit without pack charge')
+ close(assemblyWork(intro,60),52.8e6,0,'intro includes the initial battery charge too')
  close(assemblyWork(live,60),52.8e6,1e-6,'kit and pack')
  close(assemblyWork(live,60)/3500,15085.714286,1e-6,'assembly seconds with charging')
  // 2.4 m at .03 m/s. A 0.9 m retraction adds 30 s. Turning a .6 m
@@ -1168,7 +1168,7 @@ close(plumeSeconds(9)-plumeSeconds(3),.85,1e-12,'terminal plume exposure')
  const live={realism:{battery:true}}
  for(const [aux,camera,offboard,docked] of [[15,false,-.015,.515],[0,true,-.06,.56],[30,true,-.09,.59]]){
   const r={x:0,y:0,watts:60,kwh:.9,aux}
-  close(packPower(r,1,camera),offboard,1e-12,'stationary battery kW')
+  close(packPower(r,1,camera),offboard/.95,1e-12,'stationary battery kW')
   close(roverDemand(live,{...r,...dock},aux,camera),docked,1e-12,'charger and accessories kW')
  }
 }
@@ -1590,7 +1590,7 @@ await import('./flight35-physics.mjs')
 }
 
 {
- // Existing power law in the three half-hour examples of range36.md.
+ // The loads from range36.md now draw 1/.95 times their energy from storage.
  // At 60 W a camera uses 30 Wh. Waiting with that controller, at 80 K,
  // adds 0.45*(140-80)+15=42 W, totalling 51 Wh. A parked rover at
  // the dock gains 0.5*0.9*0.5=0.225 kWh. The charger caps it at 1.2.
@@ -1598,8 +1598,8 @@ await import('./flight35-physics.mjs')
  const {coldLoad}=await import('../src/traverse.mjs')
  const rover={x:90,y:440,kwh:1.2,watts:60}
  for(const [vehicle,camera,expected] of [
-  [rover,true,1.170],
-  [{...rover,waitDock:{index:0},aux:coldLoad(80,0)},false,1.149],
+  [rover,true,1.2-.030/.95],
+  [{...rover,waitDock:{index:0},aux:coldLoad(80,0)},false,1.2-.051/.95],
   [{...rover,...dock,kwh:.8},false,1.025],
   [{...rover,...dock,kwh:1.1},false,1.2]
  ]){
@@ -1637,6 +1637,36 @@ await import('./flight35-physics.mjs')
  console.log('PASS 36 · active scoop, feed screw and tray share one inventory')
 }
 {
+ const {bedDepth,bedSoil,loadBed}=await import('../src/rover-view.mjs')
+ const {scoopLoad}=await import('../src/scoop-view.mjs')
+ const {Vector3}=await import('three')
+ // Bed 0.540 × 0.534 × 1,500 = 432.54 kg per metre in depth.
+ // Ridge 0.08 × 0.16 × 1,500 / 2 = 9.6 kg per metre of clear
+ // bucket width (20 mm reserved at each end for the edge plates).
+ for(const [cap,h,width,lip] of [[100,.23119249,.4,3.456],
+  [200,.46238498,.6,5.376],[300,.69357747,.8,7.296]]){
+  close(bedDepth(cap),h,1e-8,'37 bin depth')
+  const part=scoopLoad({spec:{width},load:50,cutDepth:.10})
+  close(part.lip,lip,1e-8,'37 variable blade width')
+ }
+ // On a 300 kg tray tipped 45°, a 1/6 fill has 0.115596 m
+ // mean depth and room to rise that much. At 1/2 the slope
+ // limits the rise to 0.270 m. At 5/6 the remaining freeboard
+ // is again 0.115596 m. Each volume must still match the load.
+ const g=bedSoil(),p=g.attributes.position
+ const f={fill:{geometry:g},tray:{rotation:{y:-Math.PI/4}},walls:{scale:{}},gate:{position:{},scale:{}}}
+ for(const [kg,rise] of [[50,.11559625],[150,.27],[250,.11559625]]){
+  loadBed(f,{tipping:{progress:.5}},{cap:300},kg,false)
+  close(g.userData.rise,rise,1e-8,'37 soil head at rear edge')
+  let volume=0
+  for(let i=0;i<g.index.count;i+=3){
+   const [a,b,c]=[0,1,2].map(j=>new Vector3().fromBufferAttribute(p,g.index.getX(i+j)))
+   volume+=a.dot(b.cross(c))/6
+  }
+  close(1500*volume,kg,.00005,'37 drawn soil mass during unloading')
+ }
+}
+{
  // Project the local viewing ray onto the centre plane of the new frame.
  // z = 1, t = (1 - 5) / -2 = 2. z = 3, t = 3. z = 0, t = 1/2.
  const {deckPoint,attachmentSeconds}=await import('../src/construction.mjs')
@@ -1653,5 +1683,232 @@ await import('./flight35-physics.mjs')
  ]){
   const vector=([x,y,z])=>({x,y,z})
   assert.deepEqual(deckPoint(vector(o),vector(d),z),{x,y})
+ }
+}
+{
+ const {roverModel,solarWatts,panelHeight,dustDepth,trackerWatts,batteryKW}=await import('../src/rover.mjs')
+ const {packPower,storedEnergy,dock}=await import('../src/realism.mjs')
+ // A 3:4:5 ray from behind illuminates the rear by .6 and one side
+ // by .8. The other side sees no direct sun. 1361 × .30 = 408.3 W/m².
+ // Turn 90° and the ray is ahead, with only the .6 side component.
+ const sun={x:-.6,y:.8,z:0,vis:1}
+ for(const [panels,area,yaw,watts] of [
+  [1,.2,0,48.996],[2,.4,0,130.656],[3,.6,0,342.972],
+  [1,.2,90,0],[2,.4,90,97.992],[3,.6,90,146.988]
+ ])close(solarWatts(roverModel({panels,area}),sun,yaw*deg),watts,1e-9,'37 side generation, W')
+ const roof=roverModel({mount:'top'}),rear=roverModel({panels:1}),mast=roverModel({mount:'track',area:.6})
+ assert.deepEqual([panelHeight(rear),panelHeight(roof),panelHeight(mast)],[.85,1.4,1.9])
+ close(solarWatts(roverModel({mount:'none'}),sun,0),0,0,'37 no collector')
+ // Horizontal roof × .8, then align roof or rear normal with the ray
+ // by a 3:4:5 pitch/roll. Dot product .6² + .8² = 1.
+ const pitch=Math.atan(3/4),up={x:.6,y:0,z:.8,vis:1}
+ close(solarWatts(roof,up,0),130.656,1e-9,'37 horizontal roof')
+ close(solarWatts(roof,up,0,1,0,pitch),163.32,1e-9,'37 tilted roof')
+ close(solarWatts(roof,{...up,x:0,y:-.6},0,1,0,0,pitch),163.32,1e-9,'37 cross slope')
+ close(solarWatts(rear,{...up,x:-.8,z:.6},0,1,0,pitch),163.32,1e-9,'37 rear on incline')
+ // A tracking receiver has 244.98 W before masking. Optical depth is
+ // the mean over two windows. (0 + 2 ln n)/2 gives transmission 1/n.
+ for(const [n,vis,watts] of [[1,1,244.98],[2,.5,61.245],[4,.25,15.31125],[1,0,0]]){
+  const dust=dustDepth({dust:{front:0,rear:2*Math.log(n)}})
+  close(solarWatts(mast,sun,0,vis,dust),watts,1e-9,'37 visible disc and dust')
+ }
+ // Sleeping off the dock, tracking takes at most 8 W, then 90% of
+ // the remaining 0 / 100 / 200 W reaches the cells.
+ const parked={x:8,y:0,spec:mast,kwh:.1,watts:60}
+ for(const [pv,motor,kw] of [[4,4,0],[108,8,.09],[208,8,.18]]){
+  close(trackerWatts(mast,pv),motor,0,'37 solar tracking motor')
+  close(packPower(parked,1,false,false,.5,pv),kw,1e-12,'37 parked charging, kW')
+ }
+ // Net PV after a 160 W tool. A 95 W deficit takes 100 W from
+ // storage, while a 100 W excess stores 90 W. Integrate for 30 min.
+ for(const [pv,kw,left] of [[65,-.1,.45],[160,0,.5],[260,.09,.545]]){
+  const net=packPower({x:8,y:0,kwh:.5,dig:1,watts:160},1,false,false,.5,pv)
+  close(net,kw,1e-12,'37 power after diversion to load')
+  close(storedEnergy(.5,net,1800),left,1e-12,'37 net battery energy')
+ }
+ // Dock allocation × 500 W plus 100 W onboard, at 90%. Separately,
+ // each 95 W of unserved demand takes .100 kW from the battery.
+ for(const [fraction,kw,W,draw] of [[0,.09,95,-.1],[.5,.315,190,-.2],[1,.54,475,-.5]]){
+  close(packPower({...dock,kwh:.2},fraction,false,false,.5,100),kw,1e-12,'37 charger plus sunlight')
+  close(batteryKW(-W),draw,1e-12,'37 discharge losses')
+ }
+ // The donor's 500 W converter and 60 W controller run off its own
+ // pack. Subtract local PV first, then draw (560 − PV)/.95 W.
+ const donor={x:8,y:0,kwh:1,watts:60,jumpOut:true}
+ for(const [pv,kw] of [[0,-.589473684],[85,-.5],[180,-.4]])
+  close(packPower(donor,1,false,false,.5,pv),kw,1e-9,'37 field charger donor')
+}
+{
+ const {hubGround,chassisPlane}=await import('../src/chassis.mjs')
+ // At 0, 14 and 21 cm the cubic q²(3−2q) spans 0, 1/2 and 27/32
+ // of the 14 cm drop below the −2 mm floor. At 28 cm the garage
+ // ends and raw ground is exposed.
+ for(const [y,h] of [[-2.87,-.002],[-3.01,-.072],[-3.08,-.120125],[-3.15,-.5]])
+  close(hubGround(-1,y,-.5),h,1e-9,'37 wheel on garage ramp')
+ // All six wheels straddle the middle of a one-metre ramp rising
+ // northwards. The centre is rise/2 − .02 − sink above the approach.
+ // Yaw 0 puts the incline across the vehicle. At ±90° the pitch
+ // is ∓atan(rise), with no roll. Angles in radians.
+ for(const [rise,yaw,sink,z,pitch,roll] of [
+  [.1,0,0,.03,0,.099668652],[.2,90,.01,.07,-.197395560,0],[.3,-90,.02,.11,.291456794,0]
+ ]){
+  const w={buildings:[{kind:'door',x:0,y:1.5,rot:0,approach:0,z:rise}]}
+  const r=chassisPlane(w,{x:0,y:0,a:yaw*deg,sink})
+  close(r.z,z,1e-9,'37 chassis centre on ramp')
+  close(r.pitch,pitch,1e-9,'37 chassis pitch')
+  close(r.roll,roll,1e-9,'37 chassis roll')
+ }
+}
+{
+ const {roverModel,roverPreview,controlWatts,roadPoint}=await import('../src/rover.mjs')
+ const {roverCargo}=await import('../src/supply.mjs')
+ const {assemblyWork}=await import('../src/realism.mjs')
+ const {cutMass}=await import('../src/collector.mjs')
+ // One 20 cm pass, 10 cm deep: .2 × .1 × 1500 = 30 kg/m of blade.
+ for(const [width,kg] of [[0,0],[.4,12],[.6,18],[.8,24]])
+  close(cutMass(.2,.1,50,1,width),kg,1e-10,'37 cut mass at width '+width)
+ // kg in order: local kit + frame + bed (payload / 20) + blade (20/m)
+ // + cells (200 Wh/kg) + PV (5 kg/m²) + tracker + drive (50 W/kg)
+ // + optional hardware (3 relay + 2 camera + 1 lamps + 2 heat + 18 arm).
+ // Small   45 + 39 +  7.5 +  8 +  3   + 0 + 0 +  6 +  2 = 110.5
+ // Medium  60 + 50 + 10   + 12 +  6   + 6 + 0 + 10 + 26 = 180
+ // Large   85 + 65 + 10   + 12 + 27.1 + 3 + 4 + 16 + 26 = 248.1
+ // Freight 85 + 65 + 15   +  0 + 12   + 6 + 0 + 16 + 26 = 225
+ const small={size:'small',cap:150,width:.4,mount:'none',pmax:300,pack:.6,relay:false,lamps:false,heater:false,arm:false}
+ const medium={size:'medium',cap:200,width:.6,mount:'side',panels:3,area:.4,pmax:500,pack:1.2}
+ const large={...medium,size:'large',pack:5.42,mount:'track',area:.6,pmax:800}
+ const freight={...medium,size:'large',cap:300,width:0,pack:2.4,pmax:800}
+ // Standard tariff 110 Cr per 180 kg. Kit × .4 + hardware × .2 MJ/kg plus 3.6 MJ
+ // per kWh / .90 gives 31.1 + 2.4, 48 + 4.8, 66.62 + 21.68, 62 + 9.6 MJ.
+ for(const [spec,kg,kit,parts,volume,price,mj,seconds] of [
+  [small,110.5,45,65.5,.9,67.52777778,33.5,9571.428571],
+  [medium,180,60,120,1.2,110,52.8,15085.714286],
+  [large,248.1,85,163.1,1.6,151.61666667,88.3,25228.571429],
+  [freight,225,85,140,1.6,137.5,71.6,20457.142857]
+ ]){
+  const m=roverModel(spec),cargo=roverCargo(spec,referenceEconomy)
+  assert.deepEqual([m.mass,m.kit,m.parts,cargo.mass,cargo.volume],[kg,kit,parts,kg,volume])
+  close(cargo.price,price,1e-8,'37 purchase price')
+  const joules=assemblyWork({roverSpec:spec},m.kit)
+  close(joules,mj*1e6,1e-6,'37 assembly and initial charge')
+  close(joules/3500,seconds,1e-6,'37 seconds per unit at 3.5 kW')
+ }
+ // Removing the camera saves 5 W, removing the relay saves 3 W.
+ for(const [camera,relay,w] of [[false,true,55],[true,false,57],[false,false,52]])
+  close(controlWatts({camera,relay}),w,0,'37 electronics load')
+ // W = loaded kg × 1.624 / 6. With n = 1, k = 1400 + 820000 b,
+ // L³ = 1.5 D W / k, z = L²/D, pressure = W/(bL), Rc = k z²/2.
+ // D,b            W (N)      k       L (m)       Rc (N)
+ // .28,.126       70.50867   104720  .06563781   12.39652
+ // .32,.144      102.85333   119480  .07448259   17.95496
+ // .36,.162      121.28573   134240  .07872400   19.89187
+ // .36,.162      142.10000   134240  .08299182   24.56904
+ // For grade q divide W by √(1+q²). At the limit H(1) = Rc + qW
+ // = 34.90953, 52.44507, 62.42127, 74.06400 N per wheel respectively.
+ for(const [spec,D,b,z,pa,q] of [
+  [small,.28,.126,.015386863,8525.46163,.352564434],
+  [medium,.32,.144,.017336428,9589.61300,.373496138],
+  [large,.36,.162,.017215191,9510.15347,.392813491],
+  [freight,.36,.162,.019132340,10569.24014,.390731134]
+ ]){
+  const m=roverModel(spec),r=roverPreview(spec)
+  close(m.D,D,1e-10,'37 tyre diameter')
+  close(m.b,b,1e-10,'37 tread width')
+  close(r.sink,z,1e-9,'37 loaded sinkage')
+  close(r.pressure,pa,1e-5,'37 loaded ground pressure')
+  close(r.grade,q,4e-6,'37 full-slip grade limit')
+  close(roadPoint(m,m.mass+m.cap,q).margin,0,1e-6,'37 tractive balance at limit')
+ }
+ // Solve (170 bL + W tan 35°) × [1 − (1 − exp(−u))/u] = Rc,
+ // u = slip × L/.018. Empty/loaded slip and resulting powers:
+ // .149609/.161407    95.89255/179.02824 W     rim 1.3125 m/s
+ // .132766/.141543   134.58569/261.99331 W         1.5000
+ // .118325/.124176   174.45896/311.75651 W         1.6875
+ // .117421/.125908   160.47487/370.95188 W         1.6875
+ // v = rim × (1 − slip), P = controller + 6 Rc × rim/.8.
+ // Round trip Wh = 100 (Pout/vout + Pback/vback)/(3600 × .95).
+ // Realistic drive multiplies rim by .12, keeping controller W fixed.
+ // Cold usable Wh = 570,1140,5149,2280. Divide by Pback + 27 + 15
+ // or controller + 27 at rest (.45 × (140−80) W, small has neither
+ // heat nor lamps, 570 / (57 + 122.028244/2) = 4.82993 h).
+ // Side PV = 408.3 × .4 × √2 cos 2°, mast = 408.3 × .6.
+ for(const [spec,v,wh,slowWh,hours,dark,solar] of [
+  [small,1.10065282,7.268158,29.323137,4.829930,10,0],
+  [medium,1.28768489,8.974281,28.855523,3.750083,13.103448,230.828659],
+  [large,1.47795323,9.596361,26.948474,14.555209,59.183908,244.98],
+  [freight,1.47503065,10.503969,27.864480,5.521224,26.206897,230.828659]
+ ]){
+  const r=roverPreview(spec),slow=roverPreview(spec,true)
+  // The simulation resolves slip to 1/2^18. At most 6.44 µm/s here.
+  close(r.speed,v,7e-6,'37 loaded flat speed')
+  close(slow.speed,.12*v,1e-6,'37 loaded slow speed')
+  close(r.wh,wh,6e-5,'37 100 m out empty, 100 m back full, Wh')
+  close(slow.wh,slowWh,.00015,'37 slower round trip, Wh')
+  close(r.hours,hours,1e-6,'37 dark driving hours')
+  close(r.dark,dark,1e-6,'37 cold awake hours')
+  close(r.solar,solar,1e-6,'37 preview generation')
+ }
+ // No headlamps in deep shade. With the lamps' 1 kg removed,
+ // loaded draw in full daylight is 261.284868, 311.007678, 370.162409 W.
+ // Half rim speed, controls stay on. Divide usable Wh by
+ // 60 + (daylight watts − 60)/2 + 27, giving 187.642, 212.504, 242.081 W.
+ for(const [spec,wh,power,hours] of [[medium,1140,261.284868,6.075385],
+    [large,5149,311.007678,24.230151],[freight,2280,370.162409,9.418327]]){
+  const p=roverPreview({...spec,lamps:false})
+  close(p.watts,power,1e-6,'37 unlit full-speed draw in sunlight')
+  close(p.hours,wh/(60+(power-60)/2+27),1e-6,'37 half rim speed without headlamps')
+  close(p.hours,hours,1e-6,'37 driving hours without headlamps')
+ }
+ // 525 kg on a 300 W drive. F = Rc + Wq = 38.5461, 45.2865,
+ // 51.8031 N. Rim = .8 × 300/(6F), slip .227830, .292404, .370688.
+ for(const [q,v] of [[.1,.80129564],[.15,.62499575],[.2,.48592643]]){
+  const r=roadPoint(roverModel({...freight,pmax:300}),525,q)
+  close(r.speed,v,5e-6,'37 drive limited speed')
+  close(r.watts,360,1e-8,'37 rated motor plus controller')
+ }
+ // Compare at fixed gross mass. The camera-free controller draws
+ // 52 or 55 W and halves rim speed BEFORE slip. Mechanical power is
+ // halved too, e.g. 52 + (179.028244 − 57)/2 = 113.014122 W.
+ // At slow drive the rims turn at .07875 or .09 m/s, so subtract
+ // .15 × slip. With a camera at 75% rate, v = .75 × full-lit v.
+ for(const [spec,kg,slip,rim,v,watts,slowV,dimV] of [
+  [small,260.5,.161407373,.65625,.55032641,113.014122,.05453889,.82548962],
+  [medium,180,.132765595,.75,.65042580,92.292846,.07008516,.97563871],
+  [medium,380,.141543406,.75,.64384245,155.996653,.06876849,.96576367]
+ ]){
+  const m=roverModel({...spec,camera:false}),r=roadPoint(m,kg,0)
+  close(r.slip,slip,4e-6,'37 camera absent, same slip')
+  close(r.rim,rim,1e-10,'37 camera absent, half rim speed')
+  close(r.speed,v,3e-6,'37 camera absent, translation')
+  close(r.watts,watts,1e-6,'37 camera absent, electrical load')
+  close(roadPoint(m,kg,0,true).speed,slowV,1e-6,'37 camera absent, slow drive')
+  close(roadPoint(roverModel(spec),kg,0,false,undefined,.8,.75).speed,dimV,5e-6,'37 reduced camera rate')
+ }
+ // Two metres over a known rise, same small rover, no PV or heat.
+ // (Pout/vout, Pback/vback) in W/(m/s), integrate 2P/(3420 v) Wh.
+ // 0%: 95.89255/1.116138, 179.02824/1.100653
+ // 10%: 124.93064/.922916, 109.15893/1.231091
+ // 20%: 152.62803/.664322, 57/1.3125 (downhill F < 0, no regeneration)
+ const {estimatePath}=await import('../src/rover-field.mjs')
+ const {ground}=await import('../src/terrain.mjs')
+ for(const [rise,out,back,time] of [[0,.050242456,.095120712,3.608997],[.2,.079160900,.051852894,3.791620],[.4,.134356791,.025396825,4.534398]]){
+  const w={t:0,realism:{},terrain:{dz:{20:rise+ground(0,0)-ground(2,0)}}}
+  const r=estimatePath(w,{spec:small,kwh:.6,load:0},[{x:0,y:0},{x:2,y:0}])
+  close(r.climb,rise,1e-9,'37 total ascent')
+  close(r.out,out,1.2e-6,'37 outbound Wh')
+  close(r.back,back,1e-6,'37 return Wh')
+  close(r.seconds,time,.00004,'37 estimated time both ways')
+ }
+}
+
+{
+ // Forward travel deposits on the trailing end. Two capture paths × 3/2
+ // divided over front and rear optics gives an average 1.5 times the
+ // existing shear dose .001 × 1500 × 6 × b × z × |s u| dt × f.
+ // 1.5 × 9 × .144 × .010 × .5, × .126 × .02 × 2 × .1,
+ // × .162 × .015 × 4 respectively. f = .1 for the paved case.
+ const {shearDust}=await import('../src/deposition.mjs')
+ for(const [b,z,d,f,tau] of [[.144,.01,.5,1,.00972],[.126,.02,2,.1,.006804],[.162,.015,4,1,.13122]]){
+  close(1.5*shearDust({wheels:6,b},z,d,f),tau,1e-12,'37 predicted panel optical depth from travel')
  }
 }

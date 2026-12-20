@@ -61,6 +61,7 @@ for(const r of [{v:.1},{dig:1},{goal:{}},{loading:{}},{hold:1}])assert.ok(roverA
 // debit the control circuit in addition to the vehicle's auxiliaries.
 {
  const w=factory({rover:1}),r=w.rovers[0],m=make('lRover','C')
+ r.spec={...r.spec,mount:'none'}
  r.machine=m;w.metal.proven[m.id]=m.local
  assert.ok(target(w,0))
  const {x,y,kwh}=r

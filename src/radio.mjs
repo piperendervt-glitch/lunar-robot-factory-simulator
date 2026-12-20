@@ -96,7 +96,7 @@ export function baseSight(w,r,base=station(w)){
 // A cold receiver can wake its own pack, but cannot relay to its neighbour.
 function repeat(w,r,i){
  const h=w.health?.['rover'+i]
- return !h?.failed&&!h?.stripped&&!(h?.until>w.t)&&r.kwh!==0&&
+ return r.spec?.relay!==false&&!h?.failed&&!h?.stripped&&!(h?.until>w.t)&&r.kwh!==0&&
   (!w.realism.battery||r.goal||r.service||r.dig||r.grade||r.loading||r.ramp||r.v||r.w||w.camera===i)
 }
 export function localNetwork(w){

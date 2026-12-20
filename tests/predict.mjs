@@ -10,7 +10,8 @@ const source=readFileSync(new URL('../src/predict.mjs',import.meta.url),'utf8')
 const imports=[...source.matchAll(/^import .+$/gm)].map(m=>m[0])
 assert.deepEqual(imports,[
  "import {MOON,blade,clamp,cruise,overturn,wheel} from './physics.mjs'",
- "import {ROVER,PLANT} from './power.mjs'",
+ "import {roverSpec,vehicle} from './rover.mjs'",
+ "import {PLANT} from './power.mjs'",
  "import {ARM_SPEED} from './realism.mjs'"
 ])
 assert.doesNotMatch(source,/\b(?:globalThis|document|window|process|Date|Math\.random|eval|require)\b|\bimport\s*\(/)

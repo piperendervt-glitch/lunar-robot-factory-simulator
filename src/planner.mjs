@@ -4,6 +4,9 @@ import {BASE,BAY_VOLUME,TANK,rockets,presets,items,firstQuote,outcomes,itemName,
 import {economy,launchCost} from './economy.mjs'
 import {GEO_SEED} from './geology.mjs'
 import {siteLabel} from './winter-record.mjs'
+import {roverCargo} from './supply.mjs'
+import {roverSpec} from './rover.mjs'
+import {editRover} from './rover-ui.mjs'
 
 const number=(n,places=0)=>Number.isFinite(n)?n.toLocaleString('en-US',{maximumFractionDigits:places}):'—'
 const cr=n=>number(n,2)+' Cr'
@@ -48,13 +51,39 @@ export function planner(element,ja,handlers){
  const get=id=>element.querySelector('#'+id)
  const title=(n,en,jp)=>`<h2><span>${n}</span> ${D(en,jp)}</h2>`
  let tier=presets.standard.tier
- let settings=realism(),details=false,seed=GEO_SEED
+ let settings=realism(),details=false,seed=GEO_SEED,design=roverSpec()
+ function configureRover(){
+  const sheet=document.createElement('dialog')
+  sheet.className='modal roverSheet'
+  sheet.setAttribute('aria-labelledby','roverTitle')
+  sheet.innerHTML='<div class="spread"><h2 id="roverTitle">'+D('Configure a rover','ローバーの構成')+'</h2>'+
+   button('cancel',D('Back','戻る'))+'</div><div id="roverEditor"></div>'
+  element.parentNode.append(sheet)
+  sheet.onclose=()=>sheet.remove()
+  sheet.onkeydown=e=>e.stopPropagation()
+  sheet.querySelector('button').onclick=()=>sheet.close()
+  const cargo=values()
+  editRover(sheet.querySelector('#roverEditor'),{D,spec:design,realism:settings,economy:economy(settings),
+   advice(spec){
+    if(!cargo.rover)return D('No rover in the manifest.','積み荷にローバーが含まれていません。')
+    const q=firstQuote(tier,cargo,settings,spec)
+    if(q.errors.includes('mass')||q.errors.includes('tank')){
+     const moveParts=cargo.parts&&!firstQuote(tier,{...cargo,parts:0},settings,spec).errors.length
+     return D('Too heavy for this launch. ','この便の質量上限を超えます。')+(moveParts?
+      D('The load would fit if you moved the workshop spares to a supply flight.','工場・採掘ローバー予備品を補給便に回すと収まります。'):
+      D('Review the other cargo or launch vehicle.','ほかの積み荷や打ち上げ機を確認してください。'))
+    }
+    if(q.errors.includes('volume'))return D('Not enough cargo space.','貨物室の容積を超えます。')
+   },
+   apply(spec){design=spec;showEconomy();update();sheet.close()}})
+  sheet.showModal()
+ }
  function options(){
   const active=realism(settings.preset)
   const custom=settings.residents===false||Object.keys(features).some(key=>settings[key]!==active[key])
   const labels={
-   intro:D('Fast handling · frame joints · base-powered mining rover','高速作業・継手定格・採掘ローバーは基地から給電'),
-   standard:D('Member stress · wear & servicing · base-powered mining rover','部材応力・摩耗と保守・採掘ローバーは基地から給電'),
+   intro:D('Fast handling · frame joints · onboard battery','高速作業・継手定格・車載電池'),
+   standard:D('Member stress · wear & servicing · onboard battery','部材応力・摩耗と保守・車載電池'),
    realistic:D('Wear · outages · space environment · supply losses (first flight exempt)','摩耗・通信障害・宇宙環境・補給失敗（初便は成功）')
   }
   get('levels').innerHTML=`<b>${D('Realism','現実度')}</b><div class="buttons">`+
@@ -73,7 +102,8 @@ export function planner(element,ja,handlers){
     <small>${detail}</small></label>`).join('')
   const panel=get('features')
   panel.hidden=!details
-  panel.innerHTML='<div id="multipliers">'+sliders+'</div><div class="spread"><p>'+
+  panel.innerHTML='<div class="spread wrap">'+button('roverDetails',D('Configure a rover','ローバーの構成'))+
+   '<span>'+D('Battery and dock charging apply at all levels.','どの現実度でも車載電池を使い、ドックで充電できます。')+'</span></div><div id="multipliers">'+sliders+'</div><div class="spread"><p>'+
    D('1× uses the selected preset. Changing a multiplier marks your score as “Adjusted”.',
     '1倍が選択中の現実度の既定値です。倍率を変えると得点に「調整あり」と記録します。')+'</p>'+
    '<span>'+D('World seed','世界の種')+' <input type="number" min="0" max="4294967295" step="1" id="planSeed" required value="'+seed+'"></span>'+
@@ -102,8 +132,11 @@ export function planner(element,ja,handlers){
    b.querySelector('strong').textContent=cr(launchCost(rockets[key],e))
   }
   get('basic').querySelector('strong').textContent=cr(e.prices.base)
+  const vehicle=roverCargo(design,e)
+  get('firstDesign').textContent=kg(vehicle.mass)+' · '+D('Tray ','荷台 ')+kg(design.cap)+' · '+D('Battery ','電池 ')+design.pack+' kWh'
+  get('firstMass').textContent=number(vehicle.mass,2)
   for(const item of get('loadout').querySelectorAll('[data-price]')){
-   item.textContent=number(e.prices[item.dataset.price],6)
+   item.textContent=item.dataset.price==='rover'?number(vehicle.price,2):number(e.prices[item.dataset.price],6)
    item.classList.toggle('precise',item.textContent.length>7)
   }
  }
@@ -122,7 +155,7 @@ export function planner(element,ja,handlers){
    const max=Number.isFinite(item.max)?`max="${item.max}"`:''
    return `<div class="planRow">
     <label for="first-${k}">${name}${k==='tie'?'<small id="tieRequirement">'+D(' (requires member stress)','（部材の応力が必要）')+'</small>':''}</label>
-    <span>${number(item.mass,2)}</span><span data-price="${k}"></span>
+    <span${k==='rover'?' id="firstMass"':''}>${number(item.mass,2)}</span><span data-price="${k}"></span>
     <div class="quantity">
      ${button('minus:'+k,'−',`aria-label="${name} −"`)}
      <input type="number" id="first-${k}" name="${k}" min="0" ${max} step="1" inputmode="numeric" required>
@@ -160,6 +193,7 @@ export function planner(element,ja,handlers){
     </section>
     <section>
      <div class="spread">${title('02','Cargo','積み荷')}${button('equipment',D('Service equipment ↓','サービス機器へ ↓'))}</div>
+     <div class="spread wrap planDesign">${button('configureRover',D('Configure a rover','ローバーの構成'))}<small id="firstDesign"></small></div>
      <div class="planRow planUnits"><span>${D('Per unit','1点あたり')}</span><span>kg</span><span>Cr</span><span>${D('Quantity','数量')}</span></div>
      <div id="loadout">${rows}</div>
     </section>
@@ -188,7 +222,7 @@ export function planner(element,ja,handlers){
  function update(){
   const quantities=values()
   get('tieRequirement').hidden=settings.structure
-  const q=firstQuote(tier,quantities,settings),f=rockets[tier],e=q.economy
+  const q=firstQuote(tier,quantities,settings,design),f=rockets[tier],e=q.economy
   for(const b of get('presets').querySelectorAll('button')){
    const preset=presets[b.dataset.key.split(':')[1]]
    const selected=preset.tier===tier&&Object.keys(quantities).every(k=>quantities[k]===(preset.items[k]||0))
@@ -225,7 +259,7 @@ export function planner(element,ja,handlers){
     ${reading(D('Trim','姿勢制御'),kg(q.trim))}
    </div>
    ${meter('mass',D('Wet lander · TLI','発射時の着陸船'),q.wet,f.tli,'kg',1)}`
-  get('outcomes').innerHTML=outcomes(quantities,ja,settings).map(o=>
+  get('outcomes').innerHTML=outcomes(quantities,ja,settings,design).map(o=>
    `<div><b class="${o.ok?'aqua':'caution'}">${o.ok?'✓':'△'} ${o.label}</b><span>${o.detail}</span></div>`).join('')
   get('planCost').innerHTML=[
    reading(D('Initial budget','初期資金'),cr(e.budget)),
@@ -269,11 +303,12 @@ export function planner(element,ja,handlers){
   if(cmd==='level'){settings=realism(k);options();update()}
   else if(cmd==='resetEconomy'){settings.multipliers=realism(settings.preset).multipliers;options();update()}
   else if(cmd==='details'){details=!details;options()}
+  else if(cmd==='configureRover'||cmd==='roverDetails')configureRover()
   else if(cmd==='equipment')get('first-science').scrollIntoView({block:'start'})
-  else if(cmd==='winter')handlers.winter({tier,items:values(),realism:settings,seed})
+  else if(cmd==='winter')handlers.winter({tier,items:values(),realism:settings,seed,roverSpec:design})
   else if(cmd==='launch'){
-   const plan={tier,items:values(),realism:settings,seed}
-   if(!firstQuote(tier,plan.items,settings).errors.length)handlers.launch(plan)
+   const plan={tier,items:values(),realism:settings,seed,roverSpec:design}
+   if(!firstQuote(tier,plan.items,settings,design).errors.length)handlers.launch(plan)
   }else if(cmd==='home')handlers.home()
   else if(cmd==='settings')handlers.settings(()=>{ja=!ja;render(values())})
   else if(cmd==='lang'){

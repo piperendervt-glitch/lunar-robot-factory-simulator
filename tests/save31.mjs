@@ -11,7 +11,7 @@ const load=(v,data)=>loadMission(key=>key===slot(v)?data:null)
 const bytes=w=>JSON.stringify(w)
 const current=init()
 assert.equal(MIN_SAVE,22)
-assert.equal(SAVE_VERSION,31)
+assert.equal(SAVE_VERSION,32)
 function check(v,data){
  const saved=JSON.parse(data)
  assert.equal(saved.v,v)
@@ -31,6 +31,10 @@ function check(v,data){
   for(const key of ['dz','pressure','road','passes'])if(saved.terrain[key])
    saved.terrain[key]=Object.fromEntries(Object.entries(saved.terrain[key]).map(([k,h])=>[address(k),h]))
   for(const r of saved.rovers)if(r.lastLane!=null)r.lastLane=address(r.lastLane)
+ }
+ if(v<32)for(const r of saved.rovers){
+  r.spec=current.rovers[0].spec
+  r.autoCharge=true;r.kwh??=1.2;r.solar??=0
  }
  for(const key of ['t','seed','credits','feed','kwh','accounts','terrain','rovers','order','landers']){
   assert.deepEqual(a[key],saved[key],slot(v)+' '+key)
@@ -108,6 +112,13 @@ capacity--
 writeMission(put,large)
 assert.ok(stored[0]==='~'&&stored.length<capacity)
 const packed=stored
+// A prior save can already occupy more than 70% of the browser quota.
+// Triple codes must coexist with legacy ASCII pairs and escaped UTF-16.
+assert.ok(packed.length<raw.length*.45)
+assert.ok(/[\u4100-\uc0ff]/.test(packed))
+const oldPairs='~'+raw.replace(/[\x00-\x7f]{2}|[^\x00-\x7f]/g,s=>s.length===1?
+ '\u0080'+s:String.fromCharCode(256+(s.charCodeAt(0)<<7)+s.charCodeAt(1)))
+assert.equal(bytes(load(SAVE_VERSION,oldPairs).world),bytes(load(SAVE_VERSION,raw).world))
 assert.equal(bytes(load(SAVE_VERSION,packed).world),bytes(load(SAVE_VERSION,raw).world))
 assert.deepEqual(load(SAVE_VERSION,packed.slice(0,-1)),{unavailable:SAVE_VERSION})
 assert.deepEqual(load(SAVE_VERSION,'~\u0080'),{unavailable:SAVE_VERSION})
@@ -133,4 +144,4 @@ for(const [index,path] of paths.entries()){
  check(v,data)
  checked.push(v)
 }
-console.log('PASS save migration v19–31, reset, invalid slot, costs, stock, clock and replay. Historical files:',checked.join(', ')||'none')
+console.log('PASS save migration v19–32, reset, invalid slot, costs, stock, clock and replay. Historical files:',checked.join(', ')||'none')

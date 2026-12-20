@@ -1,6 +1,7 @@
 // A preset is a set of defaults. Saves carry every effective flag so that
 // extending the table never changes a player's existing choices.
 import {E_SIEVE,E_ASSEMBLE,clamp} from './physics.mjs'
+import {capacity,roverModel,vehicle,controlWatts,batteryKW,trackerWatts,DISCHARGE_EFF,CHARGE_EFF} from './rover.mjs'
 import {multipliers} from './economy.mjs'
 import {driveWatts} from './switchboard.mjs'
 import {roverActive,movingTool} from './machine-duty.mjs'
@@ -43,27 +44,29 @@ export const features={
    '「部材の応力」が有効なとき、焼結ごとに強度と寸法が変わります。ほぞが入らなかったり、がたついたりします。']},
  sieve:{name:['Beneficiation','ふるい分け'],standard:true,
   detail:['36 kJ/kg including recirculation. Intro skips the second pass and uses 30 kJ/kg.',
-   '再処理込みで 36 kJ/kg。入門では再処理を省き 30 kJ/kg。']},
- battery:{name:['Mining rover battery','採掘ローバーの電池'],standard:false,
-  detail:['The 1.2 kWh battery charges at the hopper. A depleted rover stops. With this off (Intro and Standard defaults), the base supplies power at any distance.',
-   '容量は1.2 kWh。ホッパー前で充電し、電池切れで停止します。入門・標準の初期設定では電池を使わず、どこでも基地から給電します。']}
+   '再処理込みで 36 kJ/kg。入門では再処理を省き 30 kJ/kg。']}
 }
 export function realism(preset='intro',overrides={}){
  if(!Object.hasOwn(levels,preset))preset='intro'
- const flags={preset,multipliers:multipliers(overrides?.multipliers)}
+ const flags={preset,battery:true,multipliers:multipliers(overrides?.multipliers)}
  for(const [id,f] of Object.entries(features))flags[id]=typeof overrides?.[id]==='boolean'?
   overrides[id]:preset==='realistic'||preset==='standard'&&f.standard
  return flags
 }
 
-export const ARM_SPEED=.03,BUCKET=5,TOOL_WATTS=100,PACK=1.2,CHARGER=.5,EFF=.9
+export const ARM_SPEED=.03,BUCKET=5,TOOL_WATTS=100,PACK=1.2,CHARGER=.5,EFF=CHARGE_EFF
 export const dock={x:-2.7,y:-2.38}
 export const sieveWork=w=>E_SIEVE*(w.realism?.sieve?1.2:1)
-export const assemblyWork=(w,kg)=>E_ASSEMBLE*kg+(w.realism?.battery?PACK*3.6e6/EFF:0)
+// Split the original 48 MJ equally between making the 60 kg chassis
+// kit and fitting 120 kg of imported hardware. Scale each by actual mass.
+export function assemblyWork(w,kg){
+ const m=roverModel(w.roverSpec)
+ return E_ASSEMBLE*(kg/2+m.parts/4)+m.pack*3.6e6/EFF
+}
 // The animations use the original phase coordinates. One 4-unit grip
 // represents 2.4 m of wrist travel at the rated end-effector speed.
 export const armTime=w=>w.realism?.arm?2.4/ARM_SPEED/4:1
-export const driveRates=(w,r)=>w.realism?.drive?{vmax:.18,yaw:.18/.6,blade:ARM_SPEED}:
+export const driveRates=(w,r)=>w.realism?.drive?{vmax:.18*(r?.scale||1),yaw:.18*(r?.scale||1)/.6,blade:ARM_SPEED}:
  {vmax:r.vmax,yaw:r.yaw,blade:r.scoop.v}
 export const railRates=(w,p)=>w.realism?.arm?{rail:.09,climb:ARM_SPEED,spin:ARM_SPEED/.3}:p
 // Invert the wheel controller's slip=(rim-ground)/max(rim,0.15).
@@ -78,35 +81,38 @@ export function scoopRate(hold,force,watts,g){
 
 // A parked rover sleeps away from the base. At the intake a stationary
 // arm runs on the dock supply. Charging uses the same scheduled circuit.
-export const docked=r=>!r.goal&&!r.dig&&!r.grade&&!r.ramp&&(!r.service||r.service==='reactor'||r.service==='tower'||r.service==='line'||r.service==='haul'||r.service==='maintenance')&&!r.v&&!r.w&&
+export const docked=r=>!r.jumpOut&&!r.goal&&!r.dig&&!r.grade&&!r.ramp&&(!r.service||r.service==='reactor'||r.service==='tower'||r.service==='line'||r.service==='haul'||r.service==='maintenance')&&!r.v&&!r.w&&
  Math.hypot(r.x-dock.x,r.y-dock.y)<=1.12
 export const plugged=r=>docked(r)&&!movingTool(r)&&!r.installing&&!r.unloading&&!r.fissionArm&&!r.towerArm&&r.service!=='maintenance'&&!(r.service==='line'&&r.watts>60)
 export const tractionDraw=(r,aux=r.aux||0)=>r.machine?.relay&&roverActive(r)?aux+60+driveWatts(r.machine,r.watts-60+r.machine.watts):
- r.watts+aux+(r.machine&&roverActive(r)?r.machine.watts:0)
+ r.watts-60+controlWatts(vehicle(r))+aux+(r.machine&&roverActive(r)?r.machine.watts:0)
 const awake=r=>movingTool(r)||r.goal||r.dig||r.grade||r.service||r.loading||r.waitDock||r.ramp||r.v||r.w||r.hold
 // The mast camera uses the same 60 W electronics as the drive controller.
 // A latched lamp alone needs only its driver, even on a sleeping vehicle.
-function mobileWatts(r,camera,aux,standby){
- if(standby)return (camera?60:0)+aux
+export function mobileWatts(r,camera,aux,standby){
+ if(r.jumpOut)return tractionDraw(r,aux)+CHARGER*1000
+ if(standby||r.serviced||r.retreat==='wait')return (camera?controlWatts(vehicle(r)):0)+aux
  return awake(r)||camera?tractionDraw(r,aux):aux
 }
 export function roverDemand(w,r,aux=r.aux||0,camera=false){
- if(!w.realism?.battery)return tractionDraw(r,aux)/1000
  if(!docked(r))return 0
  if(!plugged(r))return tractionDraw(r,aux)/1000
- return ((r.kwh??PACK)<PACK?CHARGER:0)+(camera?tractionDraw(r,aux):aux)/1000
+ return ((r.kwh??PACK)<capacity(r)?CHARGER:0)+(camera?tractionDraw(r,aux):aux)/1000
 }
 export function roverSupply(w,r,circuit,aux=r.aux||0,camera=false,standby=false){
- if(!w.realism?.battery||docked(r))return circuit.fraction
+ if(docked(r))return circuit.fraction
  const watts=mobileWatts(r,camera,aux,standby)||r.watts
- return circuit.enabled?clamp((r.kwh??PACK)*3.6e6*30/watts):0
+ return circuit.enabled?clamp((r.kwh??PACK)*3.6e6*30*DISCHARGE_EFF/watts):0
 }
-export function packPower(r,grid,camera=false,standby=false,charger=CHARGER){
- if(docked(r))return plugged(r)&&(r.kwh??PACK)<PACK?charger*EFF*grid:0
+export function packPower(r,grid,camera=false,standby=false,charger=CHARGER,solar=0){
+ const pv=solar-trackerWatts(vehicle(r),solar)
+ const full=(r.kwh??PACK)>=capacity(r)
+ if(docked(r))return full?0:batteryKW(pv+(plugged(r)?charger*1000*grid:0))
  const watts=mobileWatts(r,camera,r.aux||0,standby)
- return watts?-watts*grid/1000:0
+ const kw=batteryKW(pv-watts*grid)
+ return full?Math.min(0,kw):kw
 }
-export const storedEnergy=(initial,kw,seconds)=>clamp(initial+kw*seconds/3600,0,PACK)
+export const storedEnergy=(initial,kw,seconds,cap=PACK)=>clamp(initial+kw*seconds/3600,0,cap)
 
 // Static wheel shear with the brakes holding the rims fixed.
 export const holdsGrade=(force,rolling,wheels,Hmax)=>Math.abs(force)<=rolling+wheels*Hmax

@@ -337,13 +337,13 @@ ok(remove(w,first)==='bridge','prevent stranded branch')
 ok(quote(w,first,0,1,'battery').err==='lock','free-build lock')
 stock(w,specs.belt.print+specs.coil.print+specs.fab.print+PLANT.kit)
 build(w,third,0,1,'belt');build(w,second,0,1,'coil')
-// 60 kg × 0.8 MJ/kg / 3.5 kW = 13,714.286 s (formerly 22.9 s).
+// (60 kg × 0.8 MJ/kg + 4.8 MJ initial charge) / 3.5 kW = 15,085.714 s.
 // Count from the first tick doing assembly, after printing the 60 kg machine.
 assert.equal(request(w,first,0,1,'fab'),'')
 until(w,()=>w.progress>0,printSeconds(60)+900)
-let made=DT+until(w,()=>w.free,13715)
+let made=DT+until(w,()=>w.free,15086)
 until(w,()=>!w.jobs.length)
-ok(w.made===1&&w.rovers.length===2&&w.credits>=125&&Math.abs(made-48000/3.5)<=DT,'end-to-end tutorial from empty inventory, assembly paced by line power')
+ok(w.made===1&&w.rovers.length===2&&w.credits>=125&&Math.abs(made-52800/3.5)<=DT,'end-to-end tutorial from empty inventory, assembly paced by line power')
 // Move 01 out of the intake before 02 arrives with its first load.
 assert.ok(target(w,0,'point',null,parking))
 let units=w.delivered;run(w,60)
@@ -955,6 +955,9 @@ function incline(){
  plain.equipment.rack=1
  plain.aiAuto=true
  run(plain,260)
+ // Include a dock charge before expecting a load beyond the first three sites.
+ assert.ok(plain.delivered>=3*PLANT.site-1e-6)
+ until(plain,()=>plain.delivered>3*PLANT.site,60)
  ok(plain.aiAuto&&plain.delivered>3*PLANT.site&&plain.terrain.spent.length>=3,
     'auto-haul traverses graded terrain, exhausts the initial sites and keeps hauling')
 }
@@ -1021,7 +1024,7 @@ function coating(kind,owner,points,options){
  assert.equal(Object.values(MANIFEST).reduce((sum,kg)=>sum+kg),PLANT.lander)
  assert.deepEqual(w.cargo,START_CARGO)
  assert.equal(before.gen,10)
- assert.ok(Math.abs(before.draw-(1.06+P.heater(w.temp)/1000))<1e-10)
+ assert.ok(Math.abs(before.draw-(1+P.heater(w.temp)/1000))<1e-10)
  assert.equal(request(w,0,0,1,'film'),'')
  run(w,22)
  ok(w.jobs[0].phase==='lock'&&w.jobs[0].q>4&&!w.jobs[0].fixed&&w.gen===10&&w.cargo.film===2,
@@ -1058,7 +1061,7 @@ function coating(kind,owner,points,options){
  const c=cell(w,b),sun=mirrorBeam(w,c)
  assert.equal(request(w,a,0),'')
  const r=rates(w)
- ok(sun.kw>3&&Math.abs(r.direct-sun.kw*.6)<1e-12&&Math.abs(r.draw-(1.06+.02+8-r.direct+w.cells.length*P.heater(w.temp)/1000))<1e-10&&r.print===8,
+ ok(sun.kw>3&&Math.abs(r.direct-sun.kw*.6)<1e-12&&Math.abs(r.draw-(1+.02+8-r.direct+w.cells.length*P.heater(w.temp)/1000))<1e-10&&r.print===8,
     'tracking draws bus power and direct heat offsets only the electrical fraction of sintering')
  const dark=rates(w,P.sky(1500000))
  assert.equal(dark.received,0);assert.equal(dark.print,8);assert.equal(dark.direct,0)
@@ -1096,7 +1099,7 @@ function coating(kind,owner,points,options){
  assert.ok(hot>250&&hot<260&&hot>w.temp)
  run(w,1500000-w.t)
  const r=rates(w)
- ok(!w.sun.vis&&r.saved>0&&cell(w,a).kelvin<hot&&r.draw<1.06+2*P.heater(w.temp)/1000,
+ ok(!w.sun.vis&&r.saved>0&&cell(w,a).kelvin<hot&&r.draw<1+2*P.heater(w.temp)/1000,
     'sintered block heats in sunlight and cools while displacing heater demand at night')
  const copy=structuredClone(w),f=outlook(w)
  assert.deepEqual(w,copy)
@@ -1161,22 +1164,23 @@ function coating(kind,owner,points,options){
  configure(w,'cell'+fab.id,1,'off');run(w,60)
  assert.equal(w.feed,60);assert.equal(w.progress,0)
  configure(w,'cell'+fab.id,1,'all');run(w,60)
- ok(w.feed===0&&Math.abs(w.progress-60*3500/48e6)<1e-10,'assembly waits for every scheduled machine and reserves feed only on start')
+ ok(w.feed===0&&Math.abs(w.progress-60*3500/52.8e6)<1e-10,'assembly waits for every scheduled machine and reserves feed only on start')
 }
 {
  const w=init()
  // The trackers emerge over the surveyed horizon at t=1,715,950 s.
- // Supply crosses base + heat, with the drive at the lowest priority.
+ // A shed base branch cannot stop an off-dock drive with its own pack.
  w.t=1715945;w.sun=P.sky(w.t);w.temp=120;w.store=0
  Object.assign(w.equipment,{reactor:0,solar:1});step(w);w.store=0;w.span=null
  target(w,0);configure(w,'rover0',0,'all')
- assert.equal(rates(w).rovers[0],0)
+ assert.equal(rates(w).rovers[0],1)
+ assert.equal(rates(w).loads.find(l=>l.id==='rover0').kw,0)
  const bulk=structuredClone(w)
  run(bulk,10)
  for(let i=0;i<300;i++)step(w)
  assert.deepEqual(bulk,w)
  assert.ok(rates(w).rovers[0]>0&&!w.rovers[0].suspended)
- ok(true,'returning solar power restarts a shed drive identically at all speeds')
+ ok(true,'the rover keeps driving through base sunrise identically at all speeds')
 }
 {
  const w=init()
@@ -1499,7 +1503,7 @@ function coating(kind,owner,points,options){
  const {realism,features,PACK,dock}=await import('../src/realism.mjs')
  const {estimates}=await import('../src/timing.mjs')
  const {stopReason}=await import('../src/playback.mjs')
- const world=(preset='realistic',flags)=>init({...presets.standard,realism:realism(preset,flags)})
+ const world=(preset='realistic',flags)=>init({...presets.standard,roverSpec:{mount:'none'},realism:realism(preset,flags)})
  const live=world(),classic=init(),standard=world('standard')
  for(const key in features){
   assert.equal(classic.realism[key],false)
@@ -1538,7 +1542,7 @@ function coating(kind,owner,points,options){
  const loaded=advanceTicks(live,4000*30,undefined,w=>stopReason(w.events,{}))
  assert.equal(loaded,3899*30)
  assert.equal(stopReason(live.events,{}),'pickup')
- assert.ok(Math.abs(before-r.kwh-(160+heat)*4000/3.6e6)<1e-10)
+ assert.ok(Math.abs(before-r.kwh-(160+heat)*4000/(.95*3.6e6))<1e-10)
  ok(r.load===200,'real strokes preserve time, material and energy across stops, saves and acceleration')
  assert.ok(target(live,0,'dock'))
  until(live,()=>r.unloading)
@@ -1716,7 +1720,7 @@ function coating(kind,owner,points,options){
  const cargo={feed:100}
  const full=shippingQuote(w,'small',cargo)
  assert.equal(order(w,'small',{cable:1,tank:1,methane:1}),'')
- until(w,()=>w.equipment.cable&&w.equipment.tank&&w.equipment.methane&&!w.rovers[0].installing,270000)
+ until(w,()=>w.equipment.cable&&w.equipment.tank&&w.equipment.methane&&!w.rovers[0].installing&&!w.rovers[0].recharging,270000)
  const pod=w.landers[0]
  assert.equal(service(w,'reuse'),'lox')
  w.oxygen=240
@@ -1908,7 +1912,8 @@ function coating(kind,owner,points,options){
  close(rates(w).lights.watts,15)
  const input=rates(w).draw
  switchLamp(w,'work',true)
- close(rates(w).draw,input+.015)
+ close(rates(w).draw,input)
+ close(rates(w).lights.rovers[0].aux,30)
  switchLamp(w,'base',true)
  close(rates(w).lights.watts,70)
  configure(w,'base',1,'off')
@@ -1930,7 +1935,7 @@ function coating(kind,owner,points,options){
  switchLamp(fleet,'all','linked')
  ok(fleet.rovers.every(a=>a.lights.head==='linked'&&a.lights.work==='linked'),'fleet switch covers later deliveries without overriding per-vehicle commands')
 
- const battery=()=>init({...presets.standard,realism:{preset:'realistic'}})
+ const battery=()=>init({...presets.standard,roverSpec:{mount:'none'},realism:{preset:'realistic'}})
  const b=battery(),r=b.rovers[0]
  switchLamp(b,'all',true)
  switchCamera(b,0)
@@ -1938,24 +1943,24 @@ function coating(kind,owner,points,options){
  const copy=restorePower(JSON.parse(JSON.stringify(b)))
  run(b,3593);run(copy,3593)
  assert.deepEqual(copy,b)
- close(r.kwh,1.11)
+ close(r.kwh,1.2-.09/.95)
  assert.equal(rates(b).camera,1)
  switchCamera(b,-1)
  run(b,3600)
- close(r.kwh,1.08)
+ close(r.kwh,1.2-.12/.95)
  switchLamp(b,'all',false)
  run(b,3600)
- close(r.kwh,1.08)
+ close(r.kwh,1.2-.12/.95)
  switchCamera(b,0)
  switchLamp(b,'work',true)
- r.kwh=1.25/3.6e6 // half a tick at 75 W
+ r.kwh=1.25/(.95*3.6e6) // half a tick at 75 W
  close(rates(b).lights.rovers[0].work,.5)
  step(b)
  close(r.kwh,0)
  close(rates(b).lights.watts,0)
  ok(!rates(b).camera&&b.events.includes('emptyPack'),'a parked mast and forced lamps drain the pack through a save and go dark on depletion')
 
- const auto=init({tier:'heavy',items:{rover:1,rack:1,reactor:1},realism:{preset:'realistic',remote:false}})
+ const auto=init({tier:'heavy',roverSpec:{mount:'none'},items:{rover:1,rack:1,reactor:1},realism:{preset:'realistic',remote:false}})
  auto.aiAuto=true
  const robot=auto.rovers[0]
  until(auto,()=>robot.stroke>0)
@@ -1969,7 +1974,7 @@ function coating(kind,owner,points,options){
  switchCamera(auto,0)
  run(auto,3600)
  close(robot.stroke,stroke)
- close(robot.kwh,energy-.075)
+ close(robot.kwh,energy-.075/.95)
  switchLamp(auto,'work','linked')
  switchCamera(auto,-1)
  assert.equal(rates(auto).lights.watts,0)
@@ -2064,6 +2069,11 @@ await import('./dig35.mjs')
 await import('./flight35.mjs')
 await import('./explore35.mjs')
 await import('./region36.mjs')
+await import('./hud37.mjs')
+await import('./rover37-view.mjs')
+await import('./rover37-config.mjs')
+await import('./rover37.mjs')
+await import('./rover37-limits.mjs')
 await import('./surface36.mjs')
 await import('./construction36.mjs')
 await import('./screens36.mjs')

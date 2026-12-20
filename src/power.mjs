@@ -4,7 +4,9 @@ import {machineSpeed} from './machine-duty.mjs'
 import * as P from './physics.mjs'
 import {efficiency,available as operational} from './reliability.mjs'
 import {controlled,relayLoad,driveWatts} from './switchboard.mjs'
-import {docked,plugged,CHARGER,PACK,roverDemand,roverSupply} from './realism.mjs'
+import {docked,plugged,CHARGER,roverDemand,roverSupply} from './realism.mjs'
+import {vehicle,capacity as packCapacity,roverModel} from './rover.mjs'
+import {roverSolar} from './rover-field.mjs'
 import {auxiliaries} from './traverse.mjs'
 import {LAMP_WATTS,cameraRate,lightingBudget} from './lighting.mjs'
 import {sunFactor,thermalSight,mirrorBeam,trackingLight,opticalClear,ICE_AREA} from './solar.mjs'
@@ -305,7 +307,7 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0,sources){
  const rovers=w.rovers.map((r,i)=>load('rover'+i,'rover',roverDemand(w,r,accessories[i].aux,i===w.camera)))
  let charging=-1
  if(w.realism?.battery&&board?.regulator?.target==='charge'){
-  charging=w.rovers.findIndex((r,i)=>rovers[i].enabled&&plugged(r)&&r.kwh<PACK)
+  charging=w.rovers.findIndex((r,i)=>rovers[i].enabled&&plugged(r)&&r.kwh<packCapacity(r))
   if(charging>=0){
    branch=rovers[charging]
    regulated=controlled(board,'charge',CHARGER)
@@ -313,7 +315,8 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0,sources){
   }
  }
  const ready=!!(e.parts&&n.belt&&n.coil&&n.fab&&(!w.fieldControl&&!w.free||w.assembly||w.progress)&&roverSlots(w)>=0&&w.rovers.length<9)
- const making=ready&&w.progress<1&&(w.progress>0||w.feed>=PLANT.kit-1e-6&&w.spares>=ROVER.mass-PLANT.kit)
+ const build=roverModel(w.roverSpec)
+ const making=ready&&w.progress<1&&(w.progress>0||w.feed>=build.kit-1e-6&&w.spares>=build.parts)
  const wind=metal?.power&&w.metal.job?.stage==='wind'
  const lineParts=kits.map(k=>units.filter(u=>role(u.c.k)===k).map(({id,c})=>{
   const l=load(id,k,0)
@@ -458,12 +461,12 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0,sources){
   // explicitly selected lamps and an observing camera draw from its pack.
   const r=w.rovers[i]
   const standby=!!(w.realism?.battery&&!i&&w.aiAuto&&!outputRates.ai&&!docked(r))
-  const a=standby?auxiliaries(w,{lights:r.lights}):accessories[i]
+  const a=standby?auxiliaries(w,{lights:r.lights,spec:r.spec}):accessories[i]
   const supply=w.tip?0:roverSupply(w,r,l,a.aux,i===w.camera,standby)
   const head=a.head*supply,work=a.work*supply
   const ice=iceBeam&&Math.max(Math.abs(r.x-NEAR_ICE.x),Math.abs(r.y-NEAR_ICE.y))<=Math.sqrt(ICE_AREA)/2?
    iceBeam*1000/(ICE_AREA*P.SOLAR):0
-  return {head,work,supply,standby,...(charging===i?{charger:regulated.out}:{}),aux:a.aux,speed:cameraRate(a.vis+ice,a.tool?a.work:a.head)}
+  return {head,work,supply,standby,solar:roverSolar(w,r,sun),...(charging===i?{charger:regulated.out}:{}),aux:a.aux,speed:!vehicle(r).camera?.5:cameraRate(a.vis+ice,a.tool?a.work:a.head)}
  }))
  // Spin stand output goes to the skid. The converter has its own sink.
  const skid=regulated?.target==='motor'?{...metal,l:{...branch,kw:metal.jacket+metal.power}}:metal

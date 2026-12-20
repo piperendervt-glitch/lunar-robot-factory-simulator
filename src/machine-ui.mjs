@@ -11,7 +11,8 @@ import {incidentLabel} from './station-panel.mjs'
 import {metalMass,metalName,metalQuote,singleRate} from './metallurgy.mjs'
 import {spaceDoseRate} from './reactor.mjs'
 import {items,itemName} from './manifest.mjs'
-import {PLANT,ROVER,specs} from './power.mjs'
+import {PLANT,specs} from './power.mjs'
+import {roverModel} from './rover.mjs'
 
 export const machineTabs=[
  ['Drives','駆動',['lowSi','rollCore','blendCore','chillCore','laminations','steelTest','winding','motor','motorSlide',...gearIds,'hardware']],
@@ -254,7 +255,7 @@ function selectedBill(w,kind,id,{D,name,ja}){
  const add=(title,kg,local)=>{if(kg>0)rows.push({title,kg,local})}
  let mass,title
  if(r||kind==='builder'){
-  mass=r?ROVER.mass:PLANT.carriage
+  mass=r?roverModel(r.spec).mass:PLANT.carriage
   title=r?name('rover'):itemName('builder',ja)
   add(D('Sintered kit','焼結部材'),r?.local,true)
   add(D('Service part','交換部品'),w.health?.[kind+id]?.localPart,true)

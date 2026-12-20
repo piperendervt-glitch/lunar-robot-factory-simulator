@@ -4,7 +4,8 @@ import * as T from 'three'
 import {deckPoint} from './construction.mjs'
 import {cameraPose,defaultCamera,probe} from './predict.mjs'
 import {controllerInput} from './xr-controls.mjs'
-import {model} from './assemblies.mjs'
+import {model,pack,scoopAt} from './assemblies.mjs'
+import {roverRig,trayWalls,trayGate,bedDepth} from './rover-view.mjs'
 import {arm} from './hardware.mjs'
 import {roverWrist} from './actuation.mjs'
 import {tag,tagBase,inspect,builderPoint,envelope,sockets,metalSockets} from './selection.mjs'
@@ -95,23 +96,36 @@ function vehicle(scene,articulate,ghost){
  const normal=new T.MeshLambertMaterial({vertexColors:true})
  const paint=ghost?flat(cyan,.27):normal
  const robot={rover:model('rover',paint),builder:model('builder',paint)}
+ const equip=roverRig(robot.rover,(o,draw)=>mesh(o,pack(draw),paint))
+ const tray=add(robot.rover,new T.Group())
+ tray.position.set(-.53,0,.6)
+ for(const draw of [trayWalls,trayGate])mesh(tray,pack(draw),paint)
  if(!ghost)tag(robot.rover,'rover',0)
  for(const item of Object.values(robot))scene.add(item)
  const estimate=new T.MeshLambertMaterial({color:cyan,toneMapped:false})
- return (s,full,forecast)=>{
+ return (s,full,forecast,report)=>{
   for(const [type,item] of Object.entries(robot))item.visible=type===s?.kind
   const item=robot[s?.kind]
   if(!item)return
   item.position.copy(pos(s));turn(item,s)
-  const {body,tool,arm:boom,wheels=[]}=item.parts,moving=tool||boom
-  body.visible=full
+  const {body,tool,arm:boom,wheels=[]}=item.parts
+  let moving=boom
+  if(tool){
+   const actual=report?.rovers[0]||s
+   const {m,shell,wrist,pv,stand,bracket}=equip(actual,report?.sun,!report?.sun)
+   body.visible=false
+   for(const part of [shell,pv,stand,bracket,tray])if(part)part.visible=full
+   tray.scale.z=bedDepth(m.cap)
+   moving=wrist
+  }else body.visible=full
   for(const wheel of wheels)wheel.visible=full
+  if(!moving.visible)return
   moving.material=ghost?paint:forecast?estimate:normal
   const extension=s.arm||0,yaw=s.wrist||0
-  const key=extension+':'+yaw+':'+s.phase
+  const key=extension+':'+yaw+':'+s.phase+':'+moving.userData.width
   if(key===moving.userData.key)return
   moving.userData.key=key
-  if(tool)articulate(tool,()=>arm([.29,-.13,.635],roverWrist(extension),'de511b',.4,0,yaw))
+  if(tool)articulate(moving,()=>scoopAt(roverWrist(extension),yaw,moving.userData.width))
   else{
    const target=s.phase==='parked'?[-.014+extension*Math.cos(yaw),extension*Math.sin(yaw),.59]:[.86,0,.74-extension]
    articulate(boom,()=>arm([0,0,.37],target,'de511b',1.2,.413,yaw))
@@ -520,8 +534,8 @@ function instrumentScene(renderer,articulate){
   const recent=prior.at(-1)
   memory(keep?prior:[],[prior.length,recent?.x,recent?.y,recent?.a].join('/'),0)
   objects(o?(external?r.objects||s.objects||[]:s.objects||[]):[],external&&o?r:null)
-  observed(target,external,forecast&&!overlay)
-  phantom(overlay?future:null,external)
+  observed(target,external,forecast&&!overlay,r.report)
+  phantom(overlay?future:null,external,false,r.report)
   envelope(forecast&&r.mode==='C'?p.samples:null,p?.contact)
   hud(r,xr||side,now,fps)
   spread(r,xr||side,now)

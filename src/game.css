@@ -816,3 +816,46 @@ button.lifeRow.selected{background:#1d4049;color:var(--ice)}
  #hud #game #mini.fieldAtlas.wide button{font-size:11px;padding-inline:5px;min-height:22px}
  #mini.fieldAtlas .atlasKey{font-size:11px}
 }
+/* One design sheet shared by the flight planner, supply desk and assembly line. */
+#planner .planDesign{margin:6px 0 10px}
+#planner .planDesign button{padding:5px 8px}
+#planner #firstMass{overflow-wrap:anywhere}
+dialog.roverSheet,#hud #modal .modal:has(#roverEditor){width:min(900px,96vw);max-height:94%;overflow-wrap:anywhere}
+dialog.roverSheet::backdrop{background:#090d0bdd}
+#roverEditor{margin-top:12px}
+#roverEditor .roverChoices,.roverApply,.roverOptions{display:flex;flex-wrap:wrap;align-items:center;gap:7px}
+#roverEditor .roverChoices button{flex:1 1 auto;min-height:34px;white-space:normal}
+.roverGrid{display:grid;grid-template-columns:1.15fr 1fr;gap:clamp(12px,2vw,22px);margin:14px 0}
+.roverGrid>*{min-width:0}
+.roverFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px 14px}
+.roverFields label,.roverOptions label{font-weight:bold;cursor:pointer}
+.roverFields label:has(select:disabled){color:#aaa}
+.roverFields select{display:block;margin-top:3px;padding:6px;width:100%;min-height:34px;font:inherit;font-weight:400}
+.roverFields select:disabled{opacity:.45}
+.roverOptions{margin:15px 0 8px;gap:6px 14px}
+.roverOptions label{display:flex;gap:5px;align-items:center;min-height:28px}
+.roverOptions input{width:18px;height:18px;margin:0;cursor:pointer}
+.roverAdvice:not(:empty){display:block;margin-top:8px}
+.roverSummary{padding:10px 14px;background:var(--ink);border:1px solid var(--line)}
+.roverSummary>small,.roverSummary details{display:block;margin-top:8px}
+.roverSummary summary{cursor:pointer;color:var(--ice)}
+.roverValue{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 9px;padding:4px 0;border-bottom:1px solid #ffffff16}
+.roverValue b{text-align:right;color:var(--ice);margin-left:auto}
+.roverValue small{font-weight:400}
+.roverTotals .roverValue b{color:var(--gold);font-size:16px}
+.roverApply{border-top:1px solid var(--line);padding-top:12px;justify-content:space-between}
+.roverApply button{margin-left:auto}
+@media(min-width:701px) and (max-height:799px){
+ #hud #modal .modal:has(#roverEditor){padding:13px 18px}
+ #hud #modal .modal:has(#roverEditor)>h2{margin:5px 0 6px;font-size:18px}
+ #hud #modal #roverEditor{margin-top:6px}
+ #modal .roverGrid{margin:8px 0}
+ #modal .roverValue{padding:2px 0}
+ #modal .roverApply{padding-top:7px}
+}
+@media(max-width:700px){
+ .roverGrid{grid-template-columns:minmax(0,1fr)}
+ .roverFields{gap:7px}
+ .roverSummary{padding:8px}
+ .roverEditor{font-size:13px}
+}

@@ -57,3 +57,13 @@
 {"t":"2026-12-20T06:47:54.354Z","id":"guide-spill","kind":"voice","characters":35,"seconds":null,"status":200,"code":"","bytes":94501}
 {"t":"2026-12-20T06:47:56.201Z","id":"guide-landing","kind":"voice","characters":25,"seconds":null,"status":200,"code":"","bytes":76529}
 {"t":"2026-12-20T06:47:59.666Z","id":"guide-welcome","kind":"voice","characters":97,"seconds":null,"status":200,"code":"","bytes":267118}
+{"t":"2026-12-20T10:22:01.962Z","id":"battery-01","kind":"voice","characters":28,"seconds":null,"status":200,"code":"","bytes":74021}
+{"t":"2026-12-20T10:22:04.194Z","id":"battery-02","kind":"voice","characters":27,"seconds":null,"status":200,"code":"","bytes":74021}
+{"t":"2026-12-20T10:22:05.744Z","id":"battery-03","kind":"voice","characters":28,"seconds":null,"status":200,"code":"","bytes":74021}
+{"t":"2026-12-20T10:22:07.408Z","id":"battery-04","kind":"voice","characters":28,"seconds":null,"status":200,"code":"","bytes":74021}
+{"t":"2026-12-20T10:22:08.864Z","id":"battery-05","kind":"voice","characters":27,"seconds":null,"status":200,"code":"","bytes":72767}
+{"t":"2026-12-20T10:22:10.518Z","id":"battery-06","kind":"voice","characters":28,"seconds":null,"status":200,"code":"","bytes":74021}
+{"t":"2026-12-20T10:22:12.124Z","id":"battery-07","kind":"voice","characters":28,"seconds":null,"status":200,"code":"","bytes":74021}
+{"t":"2026-12-20T10:22:13.775Z","id":"battery-08","kind":"voice","characters":28,"seconds":null,"status":200,"code":"","bytes":75275}
+{"t":"2026-12-20T10:22:15.749Z","id":"battery-09","kind":"voice","characters":29,"seconds":null,"status":200,"code":"","bytes":75275}
+{"t":"2026-12-20T10:22:17.028Z","id":"battery-any","kind":"voice","characters":23,"seconds":null,"status":200,"code":"","bytes":58557}

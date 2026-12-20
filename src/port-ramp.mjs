@@ -4,6 +4,7 @@ import {lift} from './architecture.mjs'
 import {motor} from './drives.mjs'
 import {available} from './reliability.mjs'
 import {dock,armTime} from './realism.mjs'
+import {vehicle} from './rover.mjs'
 
 // A short, direct rail route, a commissioned building crane within
 // 4 m of both ends of the lift and a collector at the intake. The same
@@ -58,7 +59,8 @@ export function loadCart(w,l,cart){
  cart.freight=batch.items;cart.load=batch.mass;cart.ice=0
 }
 export function unloadCart(w,l,cart){
- const i=w.rovers.findIndex((r,index)=>dist(r,dock)<.75&&!r.goal&&!r.service&&!r.loading&&!r.installing&&!r.recharging&&
+ const i=w.rovers.findIndex((r,index)=>dist(r,dock)<.75&&vehicle(r).arm&&vehicle(r).cap>=cart.load&&
+  !r.goal&&!r.service&&!r.loading&&!r.installing&&!r.recharging&&
   !r.load&&!r.remote&&!r.serviced&&!r.unloading&&!r.ramp&&!r.hold&&!r.dig&&!r.grade&&!r.tools&&!r.freight&&
   Math.abs(r.v)<.04&&available(w,'rover'+index))
  if(i<0)return 'dock'

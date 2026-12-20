@@ -79,14 +79,14 @@ export function printing(){
   history=null
  }
  allocate(1,1)
- function stamp({x,y,c,s}){
+ function stamp({x,y,c,s,scale}){
   const X=(x-window.x)*ppm+size/2-.5,Y=(y-window.y)*ppm+size/2-.5
-  const r=Math.ceil(.09*ppm)
+  const r=Math.ceil(.09*ppm*scale)
   if(X< -r||X>=size+r||Y< -r||Y>=size+r)return false
   for(let j=Math.max(0,Math.ceil(Y-r));j<=Math.min(size-1,Y+r);j++)
    for(let i=Math.max(0,Math.ceil(X-r));i<=Math.min(size-1,X+r);i++){
     const u=(i-X)/ppm,v=(j-Y)/ppm,k=j*size+i
-    bytes[k]=Math.round(255*printDepth(bytes[k]/255,c*u+s*v,c*v-s*u))
+    bytes[k]=Math.round(255*printDepth(bytes[k]/255,(c*u+s*v)/scale,(c*v-s*u)/scale))
    }
   return true
  }

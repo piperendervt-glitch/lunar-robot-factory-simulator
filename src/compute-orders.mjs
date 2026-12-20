@@ -4,7 +4,8 @@ import {available} from './reliability.mjs'
 import {capture,columns} from './remote-sensor.mjs'
 import {pilotState} from './actuation.mjs'
 import {rates} from './power.mjs'
-import {plan,ROVER} from './sim.mjs'
+import {vehicle} from './rover.mjs'
+import {plan} from './sim.mjs'
 import {dock} from './realism.mjs'
 import {lineCommand} from './line-dispatch.mjs'
 
@@ -25,7 +26,7 @@ function survey(w,rover){
  const d=w.driver
  return structuredClone({
   rover,rev:w.rev,terrain:{rev,dz,road,passes,impacts},
-  rovers:w.rovers.map(({x,y,v,ramp,goal})=>({x,y,v,ramp:!!ramp,goal:!!goal})),
+  rovers:w.rovers.map(({x,y,v,ramp,goal,spec})=>({x,y,v,spec,ramp:!!ramp,goal:!!goal})),
   sites:w.sites.filter(s=>!s.line&&!s.ice&&s.m>0&&!w.rovers.some(r=>r.dig===s.id||r.goal?.id===s.id))
    .map(({x,y,id,m})=>({x,y,id,m})),
   buildings:w.buildings.map(({x,y,z,kind,level,rot,approach,broken})=>({x,y,z,kind,level,rot,approach,broken})),
@@ -51,7 +52,7 @@ function routes(map){
   map.rovers[rover]=r
   if(!home)continue
   const length=pathLength(r,path,s)+pathLength(s,home,dock)
-  const kg=Math.min(s.m,ROVER.cap)
+  const kg=Math.min(s.m,vehicle(r).cap)
   if(!best||length*best.kg<best.length*kg)best={site:s.id,x:s.x,y:s.y,kg,length,path}
  }
  return {rover,from:point(r),...best}

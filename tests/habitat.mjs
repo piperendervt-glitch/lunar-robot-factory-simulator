@@ -51,7 +51,7 @@ function cover(w,h,sand=.125){
  assert.equal(w.equipment.earthPod,0);close(w.metal.stock.plate,0);close(w.feed,0)
  run(w,2200)
  assert.equal(w.habitats.length,0)
- run(w,1800,()=>!w.lineWork)
+ run(w,1800,()=>!w.lineWork&&!w.rovers[0].recharging)
  const h=w.habitats[0]
  assert.equal(h.inflate,0);assert.equal(h.local,13)
  assert.equal(habitatQuote(w,pod).err,'site')

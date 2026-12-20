@@ -1,4 +1,5 @@
-// src/audio/<cue>.ogg is optional. No network loads or synthesized fallbacks.
+// Recorded takes are optional. Numbered battery reports use an installed
+// system voice only. Do not send a report to an online speech service.
 export const cues={
  title:['music',true],flight:['music',true],surface:['music',true],
  console:['effects',true],traction:['effects',true],drum:['effects',true],kiln:['effects',true],
@@ -10,21 +11,28 @@ export const cues={
 // disabled automatic slowdown for this type of notice.
 const warnings=new Set(['crewWarning','crewWithdraw','crewBlocked','launchLost','landingLost','failure','upset',
  'particles','meteor','chargedDust','wearWarning','chipFailed','flare','linkDown','localDown','commandFailed',
- 'maintenanceBlocked','down','broken','tilt','slip','power','stalled','blocked','emptyPack','portDamage','rail','jam'])
+ 'maintenanceBlocked','down','broken','tilt','slip','power','stalled','blocked','lowBattery','emptyPack','portDamage','rail','jam'])
 export const reportCue=(reason,last)=>warnings.has(reason)||warnings.has(last)?'warning':'received'
 export const drivingSound=r=>!!r?.motor&&Math.abs(r.w)>.01
 export function mixer(levels,files=typeof __AUDIO__==='undefined'?{}:__AUDIO__){
  const playing=new Map()
- let enabled=false,speaker,held=false,phase
+ let enabled=false,speaker,held=false,phase,local
  const substitute={engine:'traction',separation:'tip',attitude:'assign'}
  function gain(key){
   const group=cues[key][0]
-  return levels[group]*(group==='music'&&speaker&&!held ? .48 : key==='engine' ? .58 : 1)
+  return levels[group]*(group==='music'&&(speaker||local)&&!held ? .48 : key==='engine' ? .58 : 1)
  }
  function adjust(){
   for(const [key,a] of playing)a.volume=gain(key)
  }
  function silence(){
+  if(local){
+   local.onend=local.onerror=null
+   local=null
+   speechSynthesis.cancel()
+   if(held)speechSynthesis.resume()
+   adjust()
+  }
   if(!speaker)return
   const a=speaker
   speaker=null;a.onended=a.onerror=null;a.pause()
@@ -51,9 +59,23 @@ export function mixer(levels,files=typeof __AUDIO__==='undefined'?{}:__AUDIO__){
   a.play().catch(()=>{})
  }
  return {
-  start(){enabled=true},
+  start(){if(!enabled)globalThis.speechSynthesis?.getVoices();enabled=true},
   set,levels,silence,
-  get speaking(){return !!speaker},
+  get speaking(){return !!(speaker||local)},
+  sayBattery(text,language){
+   if(!enabled||!levels.voice||!globalThis.speechSynthesis||!globalThis.SpeechSynthesisUtterance)return
+   const voices=speechSynthesis.getVoices().filter(v=>v.localService)
+   const find=code=>voices.find(v=>v.lang.split(/[-_]/)[0]==code)
+   const voice=find(language)||find('ja')||find('en')
+   if(!voice)return
+   silence()
+   const utterance=new SpeechSynthesisUtterance(text[voice.lang.startsWith('ja')?1:0])
+   utterance.voice=voice;utterance.lang=voice.lang
+   utterance.volume=levels.voice
+   utterance.onend=utterance.onerror=()=>{if(local===utterance){local=null;adjust()}}
+   local=utterance;adjust()
+   speechSynthesis.speak(utterance)
+  },
   say(id){
    silence()
    if(!enabled||!files[id]||levels.voice===0)return
@@ -66,6 +88,7 @@ export function mixer(levels,files=typeof __AUDIO__==='undefined'?{}:__AUDIO__){
    if(held===on)return
    held=on
    if(speaker)on?speaker.pause():playVoice(speaker)
+   if(local)on?speechSynthesis.pause():speechSynthesis.resume()
    adjust()
   },
   stop(){
@@ -76,9 +99,9 @@ export function mixer(levels,files=typeof __AUDIO__==='undefined'?{}:__AUDIO__){
   volume(k,v){
    if(!Object.hasOwn(levels,k))return
    levels[k]=Math.min(1,Math.max(0,v))
-   if(speaker){
+   if(speaker||local){
     if(levels.voice===0)silence()
-    else speaker.volume=levels.voice
+    else (speaker||local).volume=levels.voice
    }
    adjust()
   },
@@ -106,5 +129,5 @@ export function volumeControls({levels},D){
  return '<fieldset id="mix"><legend>'+D('Sound','音量')+'</legend>'+
   Object.entries({music:D('Music','BGM'),effects:D('Effects','効果音'),voice:D('Voice','声')}).map(([k,name])=>
    '<label>'+name+'<input type="range" min="0" max="100" value="'+Math.round(levels[k]*100)+'" data-mix="'+k+'"><output>'+Math.round(levels[k]*100)+'%</output></label>').join('')+
-   '<small>'+D('Earth Control speaks Japanese. Subtitles follow the display language. Set Voice to 0 for subtitles only.','地球管制の声は日本語です。字幕は表示言語に合わせます。声を 0 にすると字幕だけになります。')+'</small></fieldset>'
+   '<small>'+D('Earth Control speaks Japanese. Battery alerts use a local Japanese or English voice if installed. Set Voice to 0 for subtitles only.','地球管制の声は日本語です。電池の知らせは端末にある日本語か英語の声を使います。声がない場合や音量が 0 の場合は字幕だけになります。')+'</small></fieldset>'
 }

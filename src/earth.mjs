@@ -9,7 +9,7 @@ import {propagation} from './remote-clock.mjs'
 import {predict,predictionError} from './predict.mjs'
 import {planPoints} from './line-chart.mjs'
 
-const channels=(`t equipment plan lights camera unpacked sites impacts cells jobs turn feed packedFeed raw winter onboardOff batteryIsolated serviceIsolated
+const channels=(`t roverSpec equipment plan lights camera unpacked sites impacts cells jobs turn feed packedFeed raw winter onboardOff batteryIsolated serviceIsolated
  kwh lunarOnly lunar lunarKwh iceBeam iceKwh rawOre rawFe tailings tailingsOre tailingsFe metal slag ice water melting feedIce oxygen hydrogen oxygenMade boiled hydrogenBoiled
  computeKwh computeCredits economy accounts port driver spares kitLocal ties batch members store cool temp sun cargo
  policy tracking credits cores order landers made free delivered finish aiAuto progress roll pitch sink debris teaching fieldControl
@@ -122,7 +122,7 @@ export function initEarth(w){
  w.downlink={report:stationPacket(w),queue:[],sent:0}
 }
 function fix(r){
- return {t:r.sampled,kind:'rover',x:r.x,y:r.y,z:r.z,v:r.v,a:r.a,pitch:0,roll:0,
+ return {t:r.sampled,spec:{...r.spec},kind:'rover',x:r.x,y:r.y,z:r.z,v:r.v,a:r.a,pitch:0,roll:0,
   arm:r.arm??.025,wrist:r.wrist||0,w:r.w,load:r.load,points:[],objects:[]}
 }
 export function earthTick(w,s,channel){

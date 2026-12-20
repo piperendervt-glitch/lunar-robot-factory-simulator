@@ -1,6 +1,5 @@
 import {future,outlook,suggestedBuilder} from './sim.mjs'
 import {specs,rates} from './power.mjs'
-import {PACK} from './realism.mjs'
 import {powerHistory} from './production-ui.mjs'
 import {measuredBus,curtailed,num,powerChange,loadLabel,switchState} from './energy.mjs'
 export {powerChange,loadLabel,circuitPreview} from './energy.mjs'
@@ -54,18 +53,21 @@ function wiring(w,m,D,label,guided){
  }).join('')
  const packs=m.vehicles.map(v=>{
   const name=label(v.circuit)
-  if(v.mode==='direct')return '<div>'+D('Base → ','基地 → ')+name+D(' · continuous supply','・走行中も基地から給電')+'</div>'
-  const path=v.mode==='pack'?D('Battery → drive & tools','車載電池 → 走行・作業'):
-   v.mode==='charge'?D('Base → charger → battery','基地 → 充電器 → 車載電池'):D('Dock → onboard systems','基地ドック → 機体')
-  return '<div>'+name+'　'+path+'<small>'+D('Battery ','車載 ')+num(v.stored)+' kWh / '+PACK+' kWh　'+
-   (v.net>0?D('Charging ','充電 '):D('Discharge ','放電 '))+num(Math.abs(v.net))+' kW　'+eta(v.clock,D)+'</small></div>'
+  const path=v.bus>0?D('Base power via dock ','ドックで基地から給電 ')+num(v.bus)+' kW':
+   v.transfer>0?D('On-site charging by rover ','現地充電 ・ 採掘ローバー ')+String(v.donor+1).padStart(2,'0')+D('',' から'):
+   v.mode==='pack'?D('Onboard power','車載電源'):D('Docked · no base draw','ドックに停車中・基地からの受電なし')
+  const net=v.stored>=v.capacity&&v.net>0?0:v.net
+  return '<div>'+name+'　'+path+'<small>'+D('Battery ','車載電池 ')+num(v.stored)+' / '+v.capacity+' kWh　'+
+   D('Solar ','発電 ')+Math.round(v.solar)+' W　'+
+   (net?(net>0?D('Charging ','充電 '):D('Discharge ','放電 '))+num(Math.abs(net))+' kW　':'')+eta(v.clock,D)+'</small></div>'
  }).join('')
  return '<h3>'+D('Power connections · net at the bus','配線図・基地に届く電力')+'</h3>'+
   '<div class="energy-wiring"><div><strong>'+D('Sources','発電源')+'</strong><div>'+supply+'</div></div>'+
   '<b>'+D('Base bus','基地母線')+(m.r.cap?' ↔ '+D('Storage','蓄電池'):'')+'</b>'+
   '<div><strong>'+D('Loads · largest first','消費する設備・多い順')+'</strong><div>'+demand+'</div></div></div>'+
-  (!guided&&packs?'<div class="energy-packs">'+packs+(w.realism.battery?'<small>'+
-   D('Driving uses the pack. The dock draws base power to charge it.','走行は車載電池、ドックでの充電は基地の電力を使います。')+'</small>':'')+'</div>':'')
+  (!guided&&packs?'<div class="energy-packs">'+packs+'<small>'+
+   D('Rovers use onboard batteries and solar panels. The hopper dock can supply base power.',
+    'ローバーは車載電池と搭載した太陽電池で動きます。ホッパー前のドックでは基地の電気を使えます。')+'</small></div>':'')
 }
 
 function chart(series,now,forecast,D){

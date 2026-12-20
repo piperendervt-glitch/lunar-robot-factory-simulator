@@ -34,11 +34,11 @@ function compare(start,seconds){
  assert.equal(a.feed,270)
  assert.ok(a.store<20)
  // Independent 30 Hz Euler reference. Full 10 kW supply, 1 kW base,
- // 60 W parked rover, 8 kW furnace, 1.5 kW sieve for the first 4,000 s.
+ // sleeping, disconnected rover, 8 kW furnace, 1.5 kW sieve for the first 4,000 s.
  let T=w.temp,store=w.store
  for(let i=1;i<=5625*30;i++){
   T=heat(T,sky(i/30),DT)
-  const load=1+.06+8+(i<=4000*30?1.5:0)+heater(T)/1000
+  const load=1+8+(i<=4000*30?1.5:0)+heater(T)/1000
   store=Math.min(20,store+(10-load)*DT/3600)
  }
  console.log('30 Hz reference differences (K, kWh)',Math.abs(a.temp-T),Math.abs(a.store-store))

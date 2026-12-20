@@ -248,11 +248,12 @@ function spray(w,body,x,y,z,dose,v,scale=0){
 const perKg=.001
 export const trailingAxle=v=>v>=0?-.418:.418
 export const onGarageFloor=(x,y)=>Math.abs(x+1)<.615&&y> -2.9&&y< -1.35
+export const shearDust=(rover,sink,shear,factor)=>perKg*SOIL.rho*rover.wheels*rover.b*sink*shear*factor
 export function wheelDust(w,r,body,dt,rover){
  const shear=Math.abs(r.slip*r.w)*dt
  if(!shear)return
  r.dustFactor=paved(w,r.x,r.y)?.1:1
- const amount=perKg*SOIL.rho*rover.wheels*rover.b*r.sink*shear*r.dustFactor
+ const amount=shearDust(rover,r.sink,shear,r.dustFactor)
  const forward=r.v>=0,hx=Math.cos(r.a),hy=Math.sin(r.a),rear=trailingAxle(r.v)
  for(const side of [-.457,.457]){
   const x=r.x+rear*hx-side*hy,y=r.y+rear*hy+side*hx

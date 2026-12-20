@@ -1,9 +1,14 @@
 import {integrator} from './sim-batch.mjs'
+import {tripEstimate} from './sim.mjs'
 import {annual,readArchive,planningCopy,sensitivity,matches} from './winter-record.mjs'
 
 const step=integrator()
 self.onmessage=({data})=>{
  if(!data.experiment)return self.postMessage(step(data))
+ if(data.experiment==='trip'){
+  const {world,index,point,id}=data
+  return self.postMessage({id,estimate:tripEstimate(world,world.rovers[index],point)})
+ }
  const progress=fraction=>self.postMessage({fraction})
  try{
   if(data.experiment==='import'){

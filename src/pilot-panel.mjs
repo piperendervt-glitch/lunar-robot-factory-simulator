@@ -71,15 +71,18 @@ export function pilotHUD(p,f,{D,button,html,stereo}){
    (f.recovery&&o.t-f.recovery.t<15?'<br><em>'+D('Reacquired ','再受信 ')+residual(f.recovery.error,D)+'</em>':'')+
    (p.mode==='C'?'<br><b>'+D('Spread ','位置の幅 ')+'± '+number(100*band)+' cm</b>　'+D('Contact ','接触 ')+(contact?'+'+contact+' s':'—'):'')+
    (estimate&&p.model==='learn'?'<br>'+D('Thrust gain ','駆動力係数 ')+number(prediction.gain,3):'')+'</div>'
-  data+='<div class="pilReadings"><span>'+D('Measured','観測')+'</span> '+number(o.v,3)+' m/s　'+number(o.a*180/Math.PI,1)+'°　'+number(o.current,1)+' A　'+D('Arm ','腕 ')+number(100*o.arm,1)+' cm　'+number(o.force,0)+' N　'+number(o.load,1)+' kg　'+o.phase+'</div>'
+  const tool=o.spec?.width===0?D('No bucket','バケットなし'):D('Arm ','腕 ')+number(100*o.arm,1)+' cm'
+  data+='<div class="pilReadings"><span>'+D('Measured','観測')+'</span> '+number(o.v,3)+' m/s　'+number(o.a*180/Math.PI,1)+'°　'+number(o.current,1)+' A　'+tool+'　'+number(o.force,0)+' N　'+number(o.load,1)+(o.spec?' / '+o.spec.cap:'')+' kg　'+o.phase+'</div>'
  }
  html('pilData',data)
 }
 export function pilotControls(p,{D,button,paused,speed}){
  const hold=(key,label)=>'<button data-hold="Key'+key+'">'+key+' '+label+'</button>'
+ const bucket=p.kind==='rover'&&p.history?.at(-1)?.spec?.width!==0
  return (p.mode==='D'?button('waypoint',D('Advance ','前進 ')+p.spacing+' m','hot')+button('brake',D('Stop','停止')):hold('W','↑')+hold('S','↓'))+
- (p.kind==='rover'?hold('A','↶')+hold('D','↷')+hold('R',D('Lift','上げ'))+hold('F',D('Lower','下げ')):'')+
- hold('E',p.kind==='rover'?D('Dig','掘る'):D('Grip / seat','把持・締結'))+
+  (p.kind==='rover'?hold('A','↶')+hold('D','↷'):'')+
+  (bucket?hold('R',D('Lift','上げ'))+hold('F',D('Lower','下げ'))+hold('E',D('Dig','掘る')):
+   p.kind==='builder'?hold('E',D('Grip / seat','把持・締結')):'')+
  button('pause',paused?'▶':'Ⅱ')+button('pilSpeed',speed+'×')+button('leavePilot',D('Back to base','基地へ'))
 }
 

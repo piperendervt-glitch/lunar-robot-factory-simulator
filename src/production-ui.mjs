@@ -6,8 +6,9 @@ import {metalName} from './metallurgy.mjs'
 import {machineSpecs,role} from './machines.mjs'
 import {machineCondition} from './machine-ui.mjs'
 import {E_SINTER,filmPower,panel,SOLAR,MIRROR,clamp} from './physics.mjs'
-import {PLANT,ROVER,kits,specs,rates,roverSlots} from './power.mjs'
-import {sieveWork,assemblyWork,docked,PACK} from './realism.mjs'
+import {PLANT,kits,specs,rates,roverSlots} from './power.mjs'
+import {sieveWork,assemblyWork,docked} from './realism.mjs'
+import {roverModel,vehicle} from './rover.mjs'
 import {available,efficiency} from './reliability.mjs'
 import {digSeconds} from './timing.mjs'
 import {cutMass} from './collector.mjs'
@@ -33,7 +34,6 @@ const flow=v=>num(v,3)+' kg/h'
 const sum=(arr,get)=>arr.reduce((a,b)=>a+get(b),0)
 const delivered=l=>l?l.kw*l.fraction:0
 const linePower=sum(kits,k=>specs[k].kw)
-const parts=ROVER.mass-PLANT.kit
 
 // This is the current useful work rate relative to rated throughput.
 // Unrated equipment (e.g. a passive heat store) has no duty percentage.
@@ -83,7 +83,7 @@ function report(w,{D,ja,name,stone},selected){
  // promises. A collector hauling cargo does not count as an ore source.
  let digging=0,load=0
  const vehicles=w.rovers.map((r,i)=>{
-  const id='rover'+i,pack=w.realism.battery&&!docked(r)
+  const id='rover'+i,pack=!docked(r),model=vehicle(r)
   const blocked=r.stale?D('Last report · local link lost','通信断・前回の報告'):
    failure(id)||(!loads.get(id).enabled?shift:r.stalled?D('Route blocked','立ち往生'):
     pack&&r.kwh<=0?D('Battery empty','電池切れ'):
@@ -95,8 +95,8 @@ function report(w,{D,ja,name,stone},selected){
   const busy=!r.waitDock&&!r.recharging&&(tool||r.dig||r.goal||r.v||r.w||r.unloading||service||freight||r.remote)
   const duty=busy&&!blocked?bus.rovers[i]*(1-(r.damage||0)):0
   // Direct cuts already include the effect of power on the ground speed.
-  const amount=r.cutDepth&&!blocked?3600*cutMass(r.v,r.cutDepth,Infinity,1):
-   r.dig?3600*duty/digSeconds(1,w,{load:r.load}):0
+  const amount=r.cutDepth&&!blocked?3600*cutMass(r.v,r.cutDepth,Infinity,1,model.width):
+   r.dig?3600*duty/digSeconds(1,w,{load:r.load,spec:r.spec,machine:r.machine}):0
   digging+=amount
   if(!r.freight&&!r.service&&!r.tools)load+=r.load
   const activity=tool||r.sliding?roverState(w,r,i,D):r.recharging?D('Charging','充電中'):r.waitDock?D('Hopper occupied','ホッパー待ち'):
@@ -104,7 +104,8 @@ function report(w,{D,ja,name,stone},selected){
    service?D('Site work','現場作業'):freight?D('Handling freight','貨物取扱中'):
    r.goal?.id===-1?D('Returning','基地に戻っています'):busy?D('Driving','走行中'):r.load?D('Awaiting return','基地に戻る指示を待っています'):idle
   const wait=w.radio?.queue.some(c=>c.rover===i)
-  const supply=pack?num(r.kwh??PACK,3)+' kWh':kw(delivered(loads.get(id)))
+  const supply=num(r.kwh??model.pack,3)+' / '+model.pack+' kWh · '+D('Solar ','発電 ')+num(bus.lights.rovers[i].solar,1)+' W'+
+   (delivered(loads.get(id))?' · '+D('Dock ','ドック ')+kw(delivered(loads.get(id))):'')
   return row('rover',i,(r.machine?metalName('lRover',ja):name('rover'))+' '+two(i),supply,
    (freight?D('Cargo ','貨物 '):D('Payload ','積載 '))+kg(r.load),
    r.dig||r.cutDepth?flow(amount):num(Math.abs(r.v),3)+' m/s',r.stale?null:duty,
@@ -149,16 +150,17 @@ function report(w,{D,ja,name,stone},selected){
  // power.rates pairs conveyors, winders and works in cell order. Display
  // the same shared bottleneck without counting one line as three products.
  const groups=kits.map(cells),sets=Math.min(...groups.map(g=>g.length))
+ const {kit,parts}=roverModel(w.roverSpec)
  const lineReason=!e.parts?D('No workshop kit','工場予備品なし'):
   !sets?name(kits.find((k,i)=>!groups[i].length))+D(' missing','が必要'):
   w.progress===1?D('Exit blocked','搬出口待ち'):
   roverSlots(w)<0||!w.progress&&!w.assembly&&roverSlots(w)===0?D('No vehicle slot','機体枠なし'):
   w.free&&!w.assembly?queued('assemble')?link:D('No order','増車予約なし'):
-  !w.progress&&w.feed<PLANT.kit-1e-6?D('Sinter feed short ','焼結材不足 ')+kg(PLANT.kit-w.feed):
+  !w.progress&&w.feed<kit-1e-6?D('Sinter feed short ','焼結材不足 ')+kg(kit-w.feed):
   !w.progress&&w.spares<parts?D('Parts short ','部品不足 ')+kg(parts-w.spares):
   limit('base')||failure('core')||(bus.cool<1?heat:'')
- const assemblyRate=p=>num(perHour(p,assemblyWork(w,PLANT.kit)),3)+D(' units/h',' 台/h')
- const recipe=D('Sinter feed ','焼結材 ')+kg(PLANT.kit)+D(' + parts ',' ＋ 部品 ')+kg(parts)
+ const assemblyRate=p=>num(perHour(p,assemblyWork(w,kit)),3)+D(' units/h',' 台/h')
+ const recipe=D('Sinter feed ','焼結材 ')+kg(kit)+D(' + parts ',' ＋ 部品 ')+kg(parts)
  const lineRows=[]
  for(let i=0;i<Math.max(...groups.map(g=>g.length));i++){
   const group=groups.map(g=>g[i]).filter(Boolean),circuits=group.map(c=>loads.get('cell'+c.id))
@@ -386,6 +388,7 @@ export function production(w,ui){
   '<div class="prod-fork">'+D('The sieve sorts soil from the hopper. The furnace fires the fine grains into parts. A builder carries and attaches them.',
    'ホッパーの砂をふるいにかけ、細かい粒を焼結材にします。焼結炉で部材を焼くと、結合ロボットが運んで取り付けます。')+'</div>'+
   fold('factory',D('Assembly, construction & stock','組立・建設と在庫'),'<div class="prod-stages">'+stages.slice(3).map((s,i)=>step(s,i+3)).join('')+'</div>'+
+  button('assemblyDesign',D('Configure a rover for assembly','月で組み立てるローバーの構成'),'',!!w.progress)+
   '<div class="prod-stock">'+stock(D('Sinter feed','焼結材'),kg(w.feed))+stock(D('Imported sinter feed','うち輸入'),kg(w.packedFeed))+
   stock(D('Parts','交換部品'),kg(w.spares))+stock(D('Coarse grains','粗い粒'),kg(w.tailings))+
   stock(D('Cooling','放熱上限'),pct(bus.cool))+stock(D('Lunar power','月で作った太陽電池の発電'),kw(bus.lunar))+stock(D('Ice site','採氷地点'),kw(bus.iceBeam))+'</div>'+

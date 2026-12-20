@@ -46,8 +46,8 @@ with sync_playwright() as sw:
         # Autosave is every 3 real seconds and also on events and actions.
         last = None
         read = """last=>{
-            const w=JSON.parse(localStorage.getItem('lrfs31.world'))
-            if(!w||w.v!==31)return false
+            const w=JSON.parse(localStorage.getItem('lrfs32.world'))
+            if(!w||w.v!==32)return false
             const done=!!(""" + test + """), failed=!!(""" + reject + """)
             if(!done&&!failed&&last===w.t)return false
             return {done,failed,t:w.t}
@@ -68,7 +68,7 @@ with sync_playwright() as sw:
                 last = now
         except Exception:
             print('Waiting for', test, 'from', since, page.evaluate("""()=>{
-                const w=JSON.parse(localStorage.getItem('lrfs31.world'))
+                const w=JSON.parse(localStorage.getItem('lrfs32.world'))
                 return w&&{time:w.t, speed:document.querySelector('#rates .sel')?.dataset.key,
                     modal:!document.querySelector('#modal')?.hidden, flight:w.order?.left,
                     ships:w.landers.map(l=>l.items), grid:w.grid, cable:w.equipment.cable,
@@ -112,9 +112,11 @@ with sync_playwright() as sw:
     assert not page.locator('[data-feature="radio"]').is_checked()
     assert not page.locator('[data-feature="earthOnly"]').is_checked()
     assert page.locator('#first-tie').input_value() == '0'
-    assert not page.locator('[data-feature="battery"]').is_checked()
-    page.locator('[data-feature="battery"]').check()
-    assert page.locator('[data-feature="battery"]').is_checked()
+    assert page.locator('[data-feature="battery"]').count() == 0
+    click('roverDetails')
+    assert page.locator('#roverEditor [name="pack"]').input_value() == '1.2'
+    page.locator('#roverEditor [name="pack"]').select_option('0.6')
+    page.locator('#roverEditor [data-apply]').click()
     assert '1,350 Cr' in page.locator('#planEconomy').inner_text()
     page.locator('#mult-price').fill('1.1')
     assert button('launch').is_disabled() and 'Adjusted' in page.locator('#planEconomy').inner_text()
@@ -128,7 +130,10 @@ with sync_playwright() as sw:
         assert page.locator('#planner').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
     click('resetEconomy')
     assert 'Adjusted' not in page.locator('#planEconomy').inner_text()
-    assert page.locator('[data-feature="battery"]').is_checked()
+    click('roverDetails')
+    assert page.locator('#roverEditor [name="pack"]').input_value() == '0.6'
+    page.locator('#roverEditor [data-fit="default"]').click()
+    page.locator('#roverEditor [data-apply]').click()
     page.locator('#mult-income').fill('0.5')
     click('level:intro')
     assert page.locator('#mult-income').input_value() == '1'
@@ -156,7 +161,7 @@ with sync_playwright() as sw:
     for width,height in [(320,600),(844,390),(1140,665)]:
         page.set_viewport_size(dict(width=width,height=height))
         assert page.locator('#planner').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
-    assert not page.evaluate("localStorage.getItem('lrfs31.world')")
+    assert not page.evaluate("localStorage.getItem('lrfs32.world')")
     click('launch')
     # The menu holds the flight while changing language.
     assert page.locator('#phase').inner_text()
@@ -169,7 +174,7 @@ with sync_playwright() as sw:
     assert '×' in page.locator('#warp').inner_text()
     assert 'm' in page.locator('#altitude').inner_text()
     assert 'm/s' in page.locator('#velocity').inner_text()
-    assert not page.evaluate("localStorage.getItem('lrfs31.world')")
+    assert not page.evaluate("localStorage.getItem('lrfs32.world')")
     click('skip')
     assert '月面での操作' in page.locator('#modal').inner_text()
     click('close')
@@ -178,7 +183,7 @@ with sync_playwright() as sw:
     assert button('look:mast').is_disabled()
     assert page.locator('[data-optic]').count() == 3
     click('optic:photo')
-    assert page.evaluate("JSON.parse(localStorage.getItem('lrfs31.optics')).photo")
+    assert page.evaluate("JSON.parse(localStorage.getItem('lrfs32.optics')).photo")
     click('optic:eye')
     click('lamp:all:0:false')
     click('lamp:work:0:true')
@@ -366,7 +371,7 @@ with sync_playwright() as sw:
     wait_state('w.free&&w.cores===3')
     assert page.locator('#intro').is_hidden()
     assert page.locator('#planner').count() == 0
-    assert page.evaluate("JSON.parse(localStorage.getItem('lrfs31.stopOff')).process")
+    assert page.evaluate("JSON.parse(localStorage.getItem('lrfs32.stopOff')).process")
     assert '月面の案内' in page.locator('#objective').inner_text()
     click('m:drive')
     click('details35')

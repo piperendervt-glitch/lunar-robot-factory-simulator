@@ -1,9 +1,10 @@
 // Remote lunar PV. Collector 01 carries the structure, folded tracker
 // and reel in a single load. Cable follows the actual wheel route.
+import {capacity,vehicle} from './rover.mjs'
 import {MOON,SUPPLY,clamp,sky,terrainLight} from './physics.mjs'
 import {ground} from './terrain.mjs'
 import {metalMass} from './metallurgy.mjs'
-import {armTime,dock,PACK} from './realism.mjs'
+import {armTime,dock} from './realism.mjs'
 import {available} from './reliability.mjs'
 
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
@@ -45,7 +46,7 @@ export function towerQuote(w,p,plan){
   distance(w.port,t)<5||w.aprons?.some(a=>distance(t,a)<5)||w.rovers.some(a=>distance(t,a)<2)||
   [...w.landers,w.order].some(a=>a&&distance(t,a)<3+1.6*SUPPLY[a.tier].scale)
  const err=w.tip?'down':site?'site':grade>.2?'grade':required>metres?'length':!path?'route':
-  !r||!available(w,'rover0')||w.aiAuto||r.remote||r.service||r.serviced||r.waitDock||r.load||r.hold||r.goal||r.installing||r.loading||
+  !r||!vehicle(r).arm||vehicle(r).cap<kg||!available(w,'rover0')||w.aiAuto||r.remote||r.service||r.serviced||r.waitDock||r.load||r.hold||r.goal||r.installing||r.loading||
   r.ramp||r.unloading||r.recharging||r.dig||r.grade||Math.abs(r.v)>.04?'rover':
   Object.entries(parts).some(([k,n])=>n>w.metal.stock[k])?'metal':''
  return {err,kg,parts,metres,required,grade,hub:towerHub(w,t)}
@@ -111,7 +112,7 @@ export function towerArm(w,r,seconds,send,event){
  r.pull=r.v=r.w=0
  if(t.phase==='return')return home()
  if(t.phase==='dock'){
-  if(w.realism.battery&&r.kwh<PACK){r.recharging=true;return}
+  if(w.realism.battery&&r.kwh<capacity(r)){r.recharging=true;return}
   r.towerArm=true;t.phase='load'
  }
  if(t.phase==='lay'){

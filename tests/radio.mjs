@@ -121,6 +121,8 @@ function at(w,t){
  const mesh=start({rover:2})
  Object.assign(mesh.rovers[0],shadow)
  Object.assign(mesh.rovers[1],{x:0,y:-27})
+ assert.deepEqual(localNetwork(mesh),[false,true]) // asleep
+ mesh.camera=1
  assert.deepEqual(localNetwork(mesh),[true,true])
  mesh.rovers[1].kwh=0
  assert.deepEqual(localNetwork(mesh),[false,true])

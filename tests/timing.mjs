@@ -10,7 +10,7 @@ const left=(w,kind)=>estimates(w).active.find(a=>a.kind===kind).seconds
  const before=structuredClone(w),q=estimates(w,quote(w,0,0))
  assert.deepEqual(w,before)
  assert.equal(q.print,45e6/8000)
- assert.equal(q.assembly,48e6/3500)
+ assert.equal(q.assembly,52.8e6/3500)
  assert.equal(q.flight,Math.ceil(30*mission().touchdown)/30)
  assert.equal(sieveSeconds(200,w),6e6/1500)
  assert.ok(Math.abs(digSeconds(200)-200/20.25)<1e-9)
@@ -32,13 +32,13 @@ const left=(w,kind)=>estimates(w).active.find(a=>a.kind===kind).seconds
  for(const k of ['belt','coil','fab'])w.cells.push({k})
  Object.assign(w.equipment,{extractor:1,tank:1})
  Object.assign(w,{free:true,assembly:true,progress:.75,raw:200,tailings:40,order:{tier:'small',items:{core:2},left:54321}})
- assert.equal(left(w,'assembly'),12e6/3500)
+ assert.equal(left(w,'assembly'),13.2e6/3500)
  assert.equal(left(w,'sieve'),4000)
  assert.equal(left(w,'extractor'),40*6e6/4000)
  w.feedIce=true;w.ice=2
  assert.equal(left(w,'extractor'),2*25e6/4000)
  w.store=0
- assert.ok(left(w,'assembly')>12e6/3500)
+ assert.ok(left(w,'assembly')>13.2e6/3500)
  assert.ok(left(w,'extractor')>2*25e6/4000)
  assert.equal(left(w,'flight'),54321)
 }

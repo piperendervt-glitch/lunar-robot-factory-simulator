@@ -6,7 +6,7 @@ import {EJECTA,plumeForecast,supplyReach} from './deposition.mjs'
 import {serviceQuote,reuseShip} from './services.mjs'
 import {serviceError} from './services-panel.mjs'
 import {guideAt,overlapAt} from './port-traffic.mjs'
-import {apronAt,location,freightField,inLandingField,BERM_LOADS} from './apron.mjs'
+import {apronAt,location,freightField,inLandingField,bermSections,BERM_LOADS} from './apron.mjs'
 
 const field=k=>document.getElementById('land-'+k)
 const percent=x=>!x?'0%':x<.00001?'&lt;0.001%':(100*x).toFixed(x<.01?3:1)+'%'
@@ -82,9 +82,9 @@ export function updateLanding(w,tier,D,button,duration){
   l.x!==location(w).x||l.y!==location(w).y?button('landing:pin',D('Select site for works','この地点で工事を計画'))+watch:
   '<div class="flex wrap">'+(a?.ready?work('freightLay',D('Lay tiles','敷設')):a?.paved&&!a.damage?
    '<span class="aqua">'+D('Paved','舗装済み')+'</span>':work('freightPrint',D('Sinter 180 kg','舗装材焼結 180 kg')))+
-   (a?.berm.length===BERM_LOADS?'<span class="aqua">'+D('Berm built','土手完成')+'</span>':work('berm',D('Berm 800 kg','土手 800 kg')))+watch+'</div>'+
-   '<small>'+D('Mining rover 01 · ','採掘ローバー 01・')+(a?.tiles||0)+'/9 '+D('tiles','枚')+' · '+(a?.berm.length||0)+'/'+BERM_LOADS+
-   D(' loads of local soil',' 回盛土')+(task?.phase==='print'?' · '+(task.joules/1e6).toFixed(1)+' MJ':'')+'</small>'
+   (bermSections(a)===BERM_LOADS?'<span class="aqua">'+D('Berm built','土手完成')+'</span>':work('berm',D('Berm 800 kg','土手 800 kg')))+watch+'</div>'+
+   '<small>'+D('Mining rover 01 · ','採掘ローバー 01・')+(a?.tiles||0)+'/9 '+D('tiles','枚')+' · '+(a?.berm.reduce((sum,b)=>sum+b.kg,0)||0)+
+   D(' / 800 kg of local soil',' / 800 kg 盛土')+(task?.phase==='print'?' · '+(task.joules/1e6).toFixed(1)+' MJ':'')+'</small>'
  output.innerHTML='<div style="display:grid;gap:6px 20px;margin-top:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr))"><div>'+trajectory(dist,q,D)+
   '<small>'+D('Minimum per trip ','運搬 1 往復の下限 ')+duration(trip)+
   ' · '+D('Fast sheet in ','高速粒子の到達 ')+q.seconds.toFixed(2)+' s · '+

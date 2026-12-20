@@ -1,6 +1,7 @@
 import {canRecord} from './teaching.mjs'
 import {available} from './reliability.mjs'
-import {ROVER,frameMass} from './power.mjs'
+import {frameMass} from './power.mjs'
+import {roverModel} from './rover.mjs'
 import {quote,future,rates,outlook,builderIssue} from './sim.mjs'
 import {onDeck} from './building-space.mjs'
 import {bladeContact} from './collector.mjs'
@@ -27,7 +28,8 @@ export function possibilities(w,i,{D,key,txt}){
  const rover=all.find(a=>a.id==='rover'+i)
  if(rover){
   const blade=!w.terrain.estimated&&bladeContact(w,r)
-  const why=!canAssign(w,i)||r.grade||r.quarry||r.hold||r.operation?rover.state:!bus.rovers[i]?D('No power','給電なし'):r.load>=ROVER.cap?D('Full tray','満載'):
+  const a=roverModel(r.spec)
+  const why=!a.width?D('No bucket','バケットなし'):!canAssign(w,i)||r.grade||r.quarry||r.hold||r.operation?rover.state:!bus.rovers[i]?D('No power','給電なし'):r.load>=a.cap?D('Full tray','満載'):
    blade&&(!blade.depth||onDeck(blade.x,blade.y,w)||onDeck(r.x,r.y,w))?D('Blade cannot cut here','刃が砂を削れません'):null
   add('dig',D('Cut the ground ahead','前方の砂を掘る'),blade||r,why,
    D('Drive to a patch of soil. Press ','砂のある場所まで走り、')+key('collect')+D(' to cut, again to lift. The bucket lifts clear at capacity.',' で掘ります。もう一度押すか満載になるとバケットが上がります。'),'rover:'+i)
