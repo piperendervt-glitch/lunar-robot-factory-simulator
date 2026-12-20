@@ -8,7 +8,7 @@ import {pauseMenu,confirmExit,briefing} from '../src/departure.mjs'
 import {lessonAction} from './legacy-field33.mjs'
 import script from '../src/audio/voice-script.json' with {type:'json'}
 
-assert.equal(script.lines.length,29)
+assert.equal(script.lines.length,43)
 for(const {id,text} of script.lines){
  assert.equal(lines[id][1],text)
  assert.match(lines[id][0],/^[\x20-\x7e’]+$/)

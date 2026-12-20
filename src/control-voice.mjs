@@ -30,7 +30,21 @@ const english={
  'event-spill':'Some soil spilled. Align the bin and try again. The spilled soil is still on the ground.',
  'event-night':'Control here. We’ll be in shadow soon. Check your power reserves.',
  'event-supply':'Supply flight touchdown confirmed. Please give the unloading orders.',
- 'event-teach':'Thanks for making all those trips. Let’s teach the machine. Show it the route once and the controller can repeat it.'
+ 'event-teach':'Thanks for making all those trips. Let’s teach the machine. Show it the route once and the controller can repeat it.',
+ 'guide-rover':'Drive this rover yourself or point to a destination on the ground.',
+ 'guide-delay':'Radio commands take about 1.3 seconds to reach the Moon. The dashed marker is a prediction.',
+ 'guide-bucket':'The blade cuts the ground and a screw carries the soil into the tray. The cut stays as a trench.',
+ 'guide-hopper':'The glowing grate is the hopper that receives soil. The rover can line up the tray for you.',
+ 'guide-sieve':'The sieve sorts soil by grain size. The fine grains can be sintered into parts.',
+ 'guide-kiln':'Heat bonds the grains in this furnace. Its power draw is shown here.',
+ 'guide-builder':'This robot carries and fastens parts. It travels on connected rails.',
+ 'guide-electric':'The battery covers shortages. You can choose which machines get power first.',
+ 'guide-route':'Show the controller once and it learns your route and actions. A changed surface can change the outcome.',
+ 'guide-map':'There are sunlit ridges and valleys no light reaches. Use the map to look into any place that interests you.',
+ 'guide-slide':'The wheels are stopped, but the rover is sliding downhill.',
+ 'guide-spill':'Some soil missed the hopper and remains where it landed.',
+ 'guide-landing':'Supply flight touchdown confirmed. The cargo is still aboard.',
+ 'guide-welcome':'Earth Control here. We have your signal from the surface. From here on, the choices are yours: where to go and what to build. If something is unclear, select the thing you are curious about or open the guide.'
 }
 export const lines=Object.fromEntries(script.lines.map(({id,text})=>[id,[english[id],text]]))
 export const lessonId=step=>'lesson-'+String(step+1).padStart(2,'0')

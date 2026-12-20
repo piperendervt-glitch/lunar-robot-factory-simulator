@@ -207,6 +207,7 @@ function beginSurface(){
  u.snap=true;then=performance.now()
  write('seenOpening',true)
  introduce('opening-06')
+ introduce('guide-welcome')
  control.input(performance.now())
  save()
  dialog('tutorial')
@@ -1686,6 +1687,7 @@ function selectRover(i){
  if(!w.rovers[i])return note(D('No rover at this number.','この番号のローバーはありません。'))
  dialog('')
  delete u.pin
+ introduce('guide-rover')
  u.rover=i
  mode('drive')
 }
@@ -1695,7 +1697,9 @@ function chooseObject(obj,focus=false){
  if(visibleObjects.some(a=>a.id===id)){
   dialog('');mode('base');delete u.pin
   u.selected={kind:'equipment',id}
-  if(id==='sieve'&&w.raw)introduce('lesson-12')
+  // The operator describes a machine the first time it is opened.
+  const first={hopper:'guide-hopper',sieve:w.raw?'lesson-12':'guide-sieve',furnace:'guide-kiln'}[id]||(id.startsWith('builder')&&'guide-builder')
+  if(first)introduce(first)
   if(focus){
    const a=visibleObjects.find(p=>p.id===id)
    u.inspectFocus={x:a.x,y:a.y,z:a.z};u.dist=7;u.snap=true
@@ -1865,6 +1869,7 @@ function dispatch(key){
   dialog('')
   if(u.mode==='build')mode('base')
   atlas.toggle()
+  if(atlas.open)introduce('guide-map')
   if(atlas.open&&u.pin&&!u.pin.id?.startsWith('area'))atlas.focus(u.pin)
  }
  else if(cmd==='pin'){
