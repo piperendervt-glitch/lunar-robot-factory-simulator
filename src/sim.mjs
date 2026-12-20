@@ -22,7 +22,7 @@ import {chipState,receiveChip,stockStep} from './chip-store.mjs'
 import {computeOrder,solveOrder,returnLeg} from './compute-orders.mjs'
 import {teach,teachStep,teachInput,reservedVehicle,mayRoute} from './teaching.mjs'
 import {offloadInterval,offloadStep} from './offload.mjs'
-import {ryuguCommand,ryuguInterval,ryuguStep} from './ryugu.mjs'
+import {ryuguCommand,ryuguInterval,ryuguStep,migrateExpedition} from './ryugu.mjs'
 import {driverCommand,driverInterval,driverStep} from './driver.mjs'
 import {spaceportCommand,spaceportMass,railPickup,dispatchFlights,registerSlot} from './spaceport.mjs'
 import {townBlocked,townClearance,podBlocked} from './town-space.mjs'
@@ -86,7 +86,7 @@ export const cell=(w,id)=>w.cells.find(c=>c.id===id)
 export const count=(w,k)=>w.cells.filter(c=>c.k===k).length
 const site=(w,x,y)=>({x,y,id:w.uid++,m:PLANT.site})
 const starter=()=>({x:0,y:0,z:1.18,h:1,id:0,k:'',cost:0,feet:0})
-export const SAVE_VERSION=34
+export const SAVE_VERSION=35
 // v22 introduced the measured polar terrain. A pre-22 footing has no
 // matching height field here. Never silently move it to a different site.
 export const MIN_SAVE=22
@@ -155,7 +155,8 @@ export function restorePower(w){
   for(const b of [w,w.downlink?.report,...w.downlink?.queue.map(p=>p.body)||[]])if(b){
    for(const k of ['prices','contracts','service'])b.economy[k]={...defaults[k],...b.economy[k]}
    for(const k of Object.keys(fittings)){b.equipment[k]??=0;b.plan.items[k]??=0}
-   if(w.v===33)continue
+   if(w.v===34)migrateExpedition(b)
+   if(w.v>=33)continue
    if(w.v<31)upgradeTerrain(b)
    if(b.realism)b.realism.battery=true
    if(w.v<32)b.roverSpec=roverSpec()

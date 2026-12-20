@@ -69,6 +69,8 @@ const lengths=typeof __LENGTHS__==='undefined'?{}:__LENGTHS__
 // One channel. In free exploration an introduction never interrupts another.
 export function radioDesk(sound,explore=false,language=()=> 'ja'){
  const events=operatorEvents(explore),queue=[]
+ const spoken=new Set()
+ let expeditionId
  let lesson,active,until=0,lastAction=0,heldAt,historyLength
  const enqueue=id=>{
   if(id===active||queue.includes(id))return
@@ -85,15 +87,29 @@ export function radioDesk(sound,explore=false,language=()=> 'ja'){
  return {
   introduce:enqueue,
   get pending(){return [...(active?[active]:[]),...queue]},
-  observe(w,notices,now){
+  observe(w,notices,now,expedition=false){
+   // During a multi-year expedition many independent lunar nights can
+   // trigger the same line. Keep each incident in the log, speak it once.
+   const mission=expedition?w.ryuguReport?.mission.id:undefined
+   if(mission!=null&&mission!==expeditionId){
+    expeditionId=mission
+    spoken.clear()
+   }
+   const announce=id=>{
+    if(mission!=null){
+     if(spoken.has(id))return
+     spoken.add(id)
+    }
+    enqueue(id)
+   }
    const reports=events(w,notices,now)
-   for(const report of reports)enqueue(report.type)
+   for(const report of reports)announce(report.type)
    // Only read newly received entries. A long accelerated batch can report
    // more than one battery crossing, including vehicles out of view.
    const n=w.history?.length||0
    for(let k=historyLength??0;k<n;k++){
     const event=w.history[k]
-    if(event.type==='lowBattery'&&(historyLength!=null||notices))enqueue('lowBattery:'+event.id.slice(5))
+    if(event.type==='lowBattery'&&(historyLength!=null||notices))announce('lowBattery:'+event.id.slice(5))
    }
    historyLength=n
    return reports

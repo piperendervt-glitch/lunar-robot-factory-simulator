@@ -889,6 +889,34 @@ dialog.roverSheet::backdrop{background:#090d0bdd}
 .ryWindows button.sel,.ryWindows button:hover{border-color:#55cabe;background:#23474d}
 .ryWindows i{margin-left:8px;height:6px;background:#101b24}
 .ryWindows b{display:block;height:100%;background:#64beba}
+#ryWork,#ryTarget{position:absolute;pointer-events:auto;touch-action:pan-y;background:#0b1924f5;border:1px solid #395365;color:#eef7fb;border-radius:10px;box-shadow:0 8px 30px #0006;font-size:13px;line-height:1.4;padding:12px 14px;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+#ryWork{top:72px;bottom:78px;right:var(--edge);width:min(350px,43vw);z-index:3}
+#ryTarget{width:min(275px,90vw);max-height:78vh;z-index:4;border-color:#62c4b5}
+#ryWork small,#ryTarget small{display:block;font-size:12px;color:#b3c7d4;margin:3px 0}
+#ryWork strong,#ryTarget strong{color:#ffc585}
+#ryTarget section,.ryTitle{border-top:1px solid #355364;margin-top:8px;padding-top:7px}
+.ryTitle{color:#80e5d4;font-weight:700}
+.ryGroup,.ryPair{display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin:5px 0}
+.ryPair{justify-content:space-between;color:#c3d1dc}
+.ryPair b{color:#f2fafc;font-weight:600}
+#hud :is(#ryTarget,#ryWork) button{min-height:30px;padding:5px 9px;font-size:12px}
+#ryWork .ryGroup>button{flex:auto}
+#ryWork label{min-width:62px;flex:1;font-size:11px;color:#bfd0db}
+#ryWork input{width:100%;font:13px var(--mono);padding:5px 3px;display:block;border:1px solid #365264;background:#142b39;color:#e2fffd}
+#ryWork ol{list-style:none;padding:0;margin:0}
+#ryWork li,.ryRead{background:#142b39;padding:5px 8px;margin:5px 0;border-radius:4px}
+#ryWork li b{padding-left:4px;font-weight:600}
+#ryWork li div{overflow-wrap:anywhere}
+#hud #game #ryWork li button{min-height:24px;padding:3px 7px}
+#game:has(#ryWork:not([hidden])) #finder{z-index:4}
+@media(max-width:930px){
+ #ryWork{top:124px;bottom:106px;width:318px}
+}
+@media(max-width:620px){
+ #ryWork{top:auto;bottom:112px;max-height:36vh;width:calc(100% - 2 * var(--edge))}
+ #game.observing #finder button{min-height:26px;padding:4px 6px;font-size:12px}
+ #game.observing #finder{gap:3px}
+}
 .ryWindows button.sel b{background:#abeed1}
 @media(max-width:760px){
  #modal[data-screen=earth] .modal:has(.ryDesk){padding:12px}

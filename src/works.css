@@ -67,6 +67,10 @@ body:has(#home) #surface{transform:translateX(15vw)}
 #home p{color:#f6f4e7;font-weight:600;line-height:1.82;font-size:clamp(15px,1.34vw,23px);margin:.45em 0 1em;text-shadow:0 2px 5px black}
 #hud #home article button{min-height:clamp(54px,8vh,86px);justify-content:space-between;font-size:clamp(17px,1.46vw,25px);padding-inline:1.4em;border-bottom-width:4px;clip-path:polygon(0 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%)}
 #home .ico{width:1.4em;height:1.4em}
+#home article>small{font-size:13px;line-height:1.5;color:#d5e2e8;max-width:36em}
+#home article:has(small){gap:clamp(5px,1vh,12px)}
+#home article:has(small)>p{font-size:clamp(14px,1.08vw,18px);margin:3px 0 7px}
+#hud #home article:has(small) button{min-height:clamp(40px,6.5vh,64px);font-size:clamp(15px,1.2vw,20px)}
 #hud #home .gear{position:absolute;right:var(--edge);top:var(--edge);width:52px;height:52px}
 @media(max-width:640px){
  #home{background:linear-gradient(0deg,#131611 22%,#111410a6 66%,#10120e45);align-items:safe flex-end}

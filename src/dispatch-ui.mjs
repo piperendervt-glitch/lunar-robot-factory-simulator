@@ -249,9 +249,10 @@ export function noticeRows(w,transient){
  }
  return list.concat(transient).sort((a,b)=>b.t-a.t)
 }
-export function notices(w,logs,{D,button,elapsed,txt,credits}){
+export function notices(w,logs,{D,button,elapsed,txt,credits,workNotice}){
  const rows=noticeRows(w,logs)
  const render=e=>{
+   if(e.type==='ryuguUpdate'&&e.phase)return button('ryugu','<time>'+elapsed(e.t)+'</time><b>'+workNotice(e,D)+'</b><small>→</small>')
    const alarm=['lowBattery','coldPack','emptyPack','crewReport','crewWarning','crewWithdraw','broken','down','stalled','tilt','failure','jam','rail','power','linkDown','commandFailed','wearWarning','launchLost','landingLost'].includes(e.type)
    if(e.type==='lowBattery'&&e.id)return button('jump:'+e.where,'<time>'+elapsed(e.t)+'</time><b>⚠ '+D(...batteryMessage(+e.id.slice(5)))+'</b><small>→</small>','alarm')
    return button('jump:'+e.where,'<time>'+elapsed(e.t)+'</time><b>'+(alarm?'⚠ ':e.c?'✓ ':'')+

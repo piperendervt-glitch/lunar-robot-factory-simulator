@@ -9,14 +9,14 @@ from statistics import median
 
 from playwright.sync_api import sync_playwright
 
-directory = Path("logs/ryugu39")
+directory = Path("logs/ryugu40")
 qa = Path(os.getenv("QA_HTML", "play/qa.html")).resolve().as_uri()
 channel = os.getenv("PW_CHANNEL", "chrome")
 
 
 def load(name):
     state = json.loads((directory / (name + ".json")).read_bytes())
-    assert state["v"] == 34
+    assert state["v"] == 35
     page.evaluate("""state => {
       lab.cmd('close')
       for (const key of Object.keys(lab.w)) delete lab.w[key]
@@ -102,12 +102,12 @@ def check_desks():
     click("ops")
     click("ryugu")
     layout("in progress")
-    assert key("ryDo:mine").is_disabled()
     click("ryView:ryugu")
+    assert key("ryAdd:mine").is_enabled()
     page.evaluate("lab.adapt(12)")
     assert page.locator("#stats").is_hidden()
     assert page.evaluate("""lab.u.observe==='ryugu' &&
-      lab.u.ryugu.t===lab.w.ryuguReport.t && lab.u.ryugu.t<lab.w.t &&
+      lab.u.ryugu.t===lab.w.t && lab.w.ryuguReport.t<lab.w.t &&
       lab.u.ryugu.mission.surface.phase==='mine'""")
     for target in ["ryuguBody", "ryuguSky", "ryugu"]:
         click("ryView:" + target)

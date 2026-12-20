@@ -2,7 +2,7 @@ import {DAY,SYNODIC,windows,transfer,ryuguSky,maxAu} from './ryugu-orbit.mjs'
 import {launchQuote,returnedCarbon,defaultSite,returnClear} from './ryugu.mjs'
 import {cruiseLoad,cruisePower,expeditionPlan,payloadCapacity,podBudget,trim} from './ryugu-flight.mjs'
 import {fold} from './panel.mjs'
-import {forces,products,surfacePower,RYUGU} from './ryugu-surface.mjs'
+import {products,RYUGU} from './ryugu-surface.mjs'
 import {itemName} from './manifest.mjs'
 import {pressureCase} from './habitat-physics.mjs'
 import {diet} from './safety-physics.mjs'
@@ -21,7 +21,7 @@ const errors={
  rover:['Mining rover 01 must be available','採掘ローバー 01 の空きが必要です'],stage:['Upper stage lost or beyond capacity','上段の輸送限界または喪失'],
  invalid:['Check the dates, duration, fuel and landing coordinates.','日付、飛行日数、燃料と着地点の座標を確認してください。'],
  late:['Missed epoch or too little lead time','準備日数不足・時刻超過'],orbit:['No transfer solution','軌道解なし'],
- escape:['Escaped','反跳で脱出'],warm:['Cooling lost','保冷限界超過'],intercept:['Missed the upper stage','上段との合流失敗'],
+ cold:['Frozen electronics','冷えて基板が故障しました'],escape:['Escaped','宇宙へ飛び去りました'],warm:['Cooling lost','保冷限界超過'],intercept:['Missed the upper stage','上段との合流失敗'],
  descent:['Descent failed or landing site blocked','降下失敗・着地点閉塞'],tracker:['Tracker worn out','追尾系の寿命'],drive:['Actuator failed','駆動系故障'],
  chip:['Processor failed','チップ故障'],battery:['Battery empty','電池切れ'],state:['Plan rejected on receipt','受信時の状態で計画を実行できません'],
  missing:['Build the launcher first','マスドライバー未建設'],length:['Rail too short','射出路の長さ不足'],capacity:['Bank capacity exceeded','区間蓄電量不足'],peak:['Pulse limit exceeded','ピーク出力不足']
@@ -31,8 +31,8 @@ export {reason as ryuguError}
 const labels={
  missed:['Load delayed','装填遅れ'],
  preparing:['Preparing','出発準備'],out:['Outbound','往路飛行'],back:['Returning','帰還中'],home:['Landed on Moon','月面到着'],lost:['Mission lost','喪失'],
- hover:['Hovering','滞空'],descent:['Descending','降下'],landed:['In contact','接地'],grip:['Grappling','把持'],fixed:['Anchored','固定済み'],
- hop:['Hopping','跳躍'],mine:['Collecting','採掘'],heat:['Heating','加熱'],failed:['Offline','故障']
+ hover:['Hovering','上空で待機'],descent:['Descending','降下'],landed:['In contact','接地'],grip:['Gripping','岩をつかむ途中'],fixed:['Holding','岩をつかんでいます'],wait:['Waiting','待機中'],drive:['Wheels spinning','車輪を回しています'],
+ hop:['Flying','飛行中'],mine:['Digging','掘っています'],heat:['Heating','加熱'],failed:['Offline','故障']
 }
 export function phaseName(m,D){
  return m?D(...labels[m.phase==='surface'?m.surface.phase:m.phase]):D('Plan a mission','遠征計画')
@@ -44,7 +44,7 @@ export function ryuguLink(w,{button,D}){
   (m?'<p>'+D('Returned carbon','月に届いた炭素')+'　'+n(returnedCarbon(w),4)+' / 100 kg</p>':''))
 }
 export function viewLinks({button,D}){
- return button('ryView:ryugu',D('Robot / pod','機体'))+button('ryView:ryuguBody',D('Whole body','全景'))+button('ryView:ryuguSky',D('Sun & Earth','太陽と地球'))
+ return button('ryView:ryuguMap',D('Map · M','地図 M'))+button('ryView:ryugu',D('Close up','近くで見る'))+button('ryView:ryuguBody',D('Whole body','全景'))+button('ryView:ryuguSky',D('Sun & Earth','太陽と地球'))
 }
 export function newDraft(t){
  const day=Math.ceil(t/DAY+4)
@@ -141,10 +141,10 @@ function status(w,m,d,ui){
   return Math.ceil(t+link.delay+8192/link.bps)
  }
  const target=m.phase==='out'?reception(m.out.end):m.phase==='preparing'?m.out.start:m.phase==='back'?m.back.end:
-  m.phase==='surface'?(r.pending?reception(r.pending.due):m.back?reception(m.back.start):null):null
+  m.phase==='surface'?(r.pending?reception(r.pending.due):m.back?reception(m.back.start):s.job?reception(w.t+60):null):null
  let html=group((m.phase==='home'?button('ryHome',D('Landed pod','着地点を見る')):['preparing','lost'].includes(m.phase)?'':viewLinks(ui))+
   (target>w.t?button('ryWarp:'+target,D('Fast-forward to event','予定まで早送り'),'hot'):''))
- if(target)html+=line(D('Next epoch · T+','次の予定　T＋'),elapsed(target))
+ if(target)html+=line(D('Next event · T+','次の予定　T＋'),elapsed(target))
  if(m.failure||m.reject)html+='<p class="caution">'+reason(m.failure||m.reject,ui)+'</p>'
  if(m.phase==='preparing')return html+line(D('Departure from Moon','月出発'),elapsed(m.start))+
   line(D('Upper stage ETA','上段の合流準備'),elapsed(m.upper.arrival))+
@@ -155,22 +155,11 @@ function status(w,m,d,ui){
   line(D('Departure & trim / capture / descent','離脱・修正 / 捕獲 / 降下'),[m.burns.departure,m.burns.capture,m.burns.descent].map(v=>n(v,2)).join(' / ')+' kg')
  if(!s)return html+line(D('Duration / solar distance','飛行日数 / 日心距離'),m.out.days+' d · '+n(sky.au,3)+' au')+
   line(D('Flight time remaining','会合まで'),elapsed(Math.max(0,m.out.end-w.t)))
- const f=forces(s),p=surfacePower(s)
- html+=line(D('Measured · T+','計測時刻　T＋'),elapsed(r.t))+
-  line(D('Altitude / lateral position','高度 / 水平位置'),n(s.z,3)+' / '+n(s.x,2)+' m')+
-  line(D('Hold / cutting reaction','保持力 / 採掘の反力'),n(f.hold,3)+' / '+n(f.reaction,3)+' N')+
-  line(D('Attitude fuel / claw','姿勢制御剤 / 把持爪'),n(s.fuel,3)+' kg · '+(s.gear?D('Fitted','あり'):D('None','なし')))+
-  line(D('PV / mirror potential / battery','発電 / 集光見込 / 電池'),n(p.solar,0)+' / '+n(p.beam,0)+' W · '+n(s.battery/3.6e6,2)+' kWh')+
-  line(D('Internal temperature','機内温度'),n(s.inside,1)+' K')+
-  line(D('Raw / scattered / residue','回収 / 飛散 / 残渣'),n(s.raw,2)+' / '+n(s.scattered,2)+' / '+n(s.residue,2)+' kg')+
-  line(D('Retort / sensible + release','炉温 / 昇温・分解'),n(s.temperature,0)+' K · '+n((s.sensibleJ+s.chemicalJ)/1e6,2)+' MJ')+
-  line(D('Tracker wear / chip dose','追尾摩耗 / 被ばく'),n(s.trackerWear*100)+' % · '+n(s.dose,3)+' Gy')
- if(m.phase!=='surface')return html
- const actions={touch:['Soft contact','微速接触'],slam:['Fast · 1 m/s','高速接触 1 m/s'],grip:['Grip','固定'],hop:['Hop','跳躍'],release:['Release','解除'],mine:['Collect','採掘'],heat:['Heat','加熱']}
- const allowed={hover:['touch','slam'],fixed:['mine','heat','release'],landed:['grip','hop','mine']}
- html+='<h3>'+D('Transmit a plan','作業計画を送信')+'</h3><small>'+D('Onboard reflexes and local decisions. No joystick.','反射・現場判断は機上チップで実行。直接操縦不可。')+'</small>'+
-  group(Object.entries(actions).map(([k,v])=>button('ryDo:'+k,D(...v),'',!!r.pending||!allowed[s.phase]?.includes(k))).join(''))+
-  (r.pending?'<p>'+D('Awaiting acknowledgement · predicted arrival ','応答待ち　到達予測 ')+elapsed(r.pending.due)+'</p>':'')
+ html+=line(D('Last report','最後の報告'),ui.duration(w.t-r.t)+D(' ago','前'))+
+  line(D('Latitude / longitude','緯度 / 経度'),n(s.lat,3)+'° / '+n(s.lon,3)+'°')+
+  line(D('Bag / sealed sample','袋の中 / 帰す試料'),n(s.raw,2)+' / '+n(s.cargo,3)+' kg')+
+  line(D('Jet fuel / battery','噴射用燃料 / 電池'),n(s.fuel,4)+' kg · '+n(s.battery/3600,1)+' Wh')
+ if(m.phase==='surface')html+='<p>'+D('Open the map or the robot to choose a destination and send work.','地図か機体を開くと、行き先を選び、作業を並べて送れます。')+'</p>'
  return html+yieldBox(s,D)
 }
 export function expeditionDesk(w,d,tab,ui){
@@ -186,7 +175,7 @@ export function expeditionDesk(w,d,tab,ui){
   line(D('Returned carbon','月に届いた炭素'),n(returnedCarbon(w),4)+' / 100 kg')+
   (m.back?line(D('Return window','帰還予定'),n(m.back.start/DAY,0)+' → '+n(m.back.end/DAY,0)+' d')+
    line(D('Lunar site','月着地点'),m.back.site.x+' / '+m.back.site.y+' m'):'')+
-  '<p>'+D('The lunar base continues during warp. Routine alert stops are skipped until the scheduled epoch.','早送り中も月の基地は稼働。予定まで通常の通知では停止しません。')+'</p>'+
+  '<p>'+D('Fast-forward continues past the scheduled time. Press Space to stop.','早送りは予定を過ぎても続きます。スペースキーで停止します。月の基地も動き続けます。')+'</p>'+
   group(button('ryTab:back',D('Return windows','帰還窓を見る'))+button('winter:task',D('Annual projects','年間の取り組み'))):
   table(w,d,back,back?Math.max(w.t+DAY,arrival+DAY):w.t+4*DAY,ui)
  return '<div class="ryDesk"><div class="spread wrap">'+group(button('ryExit',D('Earth desk','地球へ'))+button('ryTab:out',D('Outbound','往路'),!back&&!ops?'sel':'',active)+

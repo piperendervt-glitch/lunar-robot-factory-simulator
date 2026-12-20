@@ -34,12 +34,12 @@ for(const preset of ['intro','standard','realistic']){
  assert.ok(s.fixed);near(s.battery,10)
  const h=s.heaterJ,delivered=s.electricJ
  wait(s,300)
- assert.equal(s.failure,'battery')
+ assert.ok(s.blackout&&!s.failure)
  near(s.battery,0);near(s.electricJ-delivered,9.5)
  assert.ok(s.heaterJ>h&&s.heaterJ-h<9.5&&s.inside<293)
 }
 for(const pv of [.045,.3]){
- const s=craft({assumptions:{pv,aging:1}})
+ const s=craft({time:start+5000,assumptions:{pv,aging:1}})
  const before=s.battery=2e6
  advanceSurface(s,s.t+1,true)
  const net=s.solarJ-s.electricJ
@@ -91,12 +91,12 @@ for(const gear of [true,false]){
  send(s,'hop',500)
  assert.ok(s.z>5&&s.x>0&&s.phase==='hop')
  assert.equal(surfaceCommand(s,'grip'),false)
- wait(s,1200)
- assert.ok(s.x>13&&s.x<16&&s.phase==='landed')
+ wait(s,1500)
+ assert.ok(s.x>19&&s.x<22&&s.phase==='landed')
  balance(s)
 }
 {
- const s=craft()
+ const s=craft({time:0})
  soft(s);send(s,'grip',119);assert.ok(!s.fixed)
  wait(s,1);assert.ok(s.fixed)
  assert.ok(forces(s).hold>forces(s).reaction)
@@ -119,21 +119,32 @@ for(const gear of [true,false]){
  near(s.removedJ,heatRequired(18));assert.ok(s.lostJ>0)
  balance(s)
  const late=structuredClone(s)
- advanceSurface(late,1032*day)
- assert.equal(late.phase,'fixed')
+ advanceSurface(late,627*day)
+ assert.equal(late.phase,'fixed',late.failure)
  assert.ok(late.dose>s.dose&&late.trackerWear>s.trackerWear&&late.damage>s.damage)
  assert.equal(late.cargo,s.cargo);balance(late)
- // Two batches exhaust this patch. A new site requires another physical hop.
- send(s,'mine',1000);send(s,'heat',day)
- assert.equal(surfaceCommand(s,'mine'),false)
+ // A limited patch, identical on a revisit, different across the meridian.
+ const {available,enqueue}=await import('../src/ryugu-surface.mjs')
+ const {jumps}=await import('../src/ryugu-world.mjs')
+ const {kg,key}=available(s)
+ near(kg,83.57118337511956-20)
+ const poor=structuredClone(s)
+ poor.pits[key]+=kg-2
+ send(poor,'mine',1000);near(poor.raw,1.8);near(available(poor).kg,0)
+ send(poor,'heat',day)
+ assert.equal(surfaceCommand(poor,'mine'),false)
  for(const [siteOffset,allowed] of [[0,false],[10,true],[560,false]]){
-  const next=craft({siteOffset,pits:structuredClone(s.pits)})
-  soft(next);send(next,'grip',120)
+  const next=craft({siteOffset,pits:structuredClone(poor.pits)})
+  soft(next)
   advanceSurface(next,next.t+7,true)
   assert.equal(next.t,next.at)
   assert.equal(surfaceCommand(next,'mine'),allowed)
  }
- send(s,'release');send(s,'hop',2000)
+ send(s,'mine',1000);send(s,'heat',day)
+ send(s,'release')
+ const [arc]=jumps(s,{lat:0,lon:1.65},s.t,{mass:s.mass})
+ enqueue(s,[{action:'hop',...arc.velocity}])
+ wait(s,2000)
  send(s,'grip',120)
  for(let i=0;i<2;i++){send(s,'mine',1000);send(s,'heat',day)}
  near(s.cargo,5)
@@ -142,39 +153,41 @@ for(const gear of [true,false]){
  assert.ok(s.vented>0);balance(s)
 }
 {
- const s=craft({mirror:false})
+ const s=craft({time:0,mirror:false})
  soft(s);send(s,'grip',120);send(s,'mine',1000);send(s,'heat',day)
  assert.equal(s.phase,'heat');assert.ok(s.heatJ>0&&s.water===0)
  assert.equal(surfacePower(s).beam,0)
  balance(s)
- wait(s,day)
+ wait(s,2*day)
  assert.ok(s.water>0);balance(s)
 }
 // Reproduce the field power comparison in docs/ryugu-surface.md. The
 // work lasts through darkness in both cases. A regulator cannot use
 // cell charge to make up missing process heat.
 for(const [mirror,seconds,input,remaining] of [
- [true,22970,13763929.862307,1029.290229384],
- [false,131110,15741655.141219,499.746369735]
+ [true,14300,13745547.43326447,1084.259884375],
+ [false,176340,16823038.12714699,215.880488063]
 ]){
- const s=craft({mirror})
+ const s=craft({time:0,mirror})
  soft(s);send(s,'grip',120);send(s,'mine',1000)
  send(s,'heat',seconds-10)
  assert.equal(s.phase,'heat')
  wait(s,10)
  assert.equal(s.phase,'fixed')
  near(s.heatJ,input,.001);near(s.battery/3600,remaining)
- near(s.carbon,.162);near(s.removedJ,13590000)
- assert.ok(s.inside<293);balance(s)
+ near(s.carbon,.19818);near(s.removedJ,13590000)
+ assert.ok(s.inside>293);balance(s)
  wait(s,300)
- assert.ok(s.heaterJ>0&&s.inside<=293);balance(s)
+ assert.ok(s.inside>293);balance(s)
+ wait(s,120*day);assert.ok(s.heaterJ>0);balance(s)
 }
-for(const [failure,patch] of [['battery',{battery:1}],['drive',{gearWear:1}],['chip',{dose:10}],
+for(const [failure,patch] of [['battery',{battery:1,pvDose:1e5}],['drive',{gearWear:1}],['chip',{dose:10}],
  ['tracker',{cycles:500}]]){
  const s=craft()
  soft(s);Object.assign(s,patch)
  send(s,'grip',120)
- assert.equal(s.phase,'failed');assert.equal(s.failure,failure)
+ if(failure==='battery')assert.ok(s.blackout&&s.results.at(-1).reason==='battery')
+ else{assert.equal(s.phase,'failed');assert.equal(s.failure,failure)}
  assert.equal(surfaceCommand(s,'mine'),false)
 }
 console.log('PASS Ryugu hover, contact, anchoring, depletion, closed mass and heat, restart and failure')

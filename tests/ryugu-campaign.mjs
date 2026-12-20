@@ -8,6 +8,7 @@ import {bill} from '../src/machines.mjs'
 import {hydroPlan} from '../src/port-physics.mjs'
 import {pilot,segmentBill} from '../src/driver-work.mjs'
 import {driverSurvey} from '../src/driver-physics.mjs'
+import {jumps,nearby,deposit} from '../src/ryugu-world.mjs'
 import {DAY} from '../src/ryugu-orbit.mjs'
 import {launchQuote} from '../src/ryugu.mjs'
 import {initEarth} from '../src/earth.mjs'
@@ -38,7 +39,7 @@ export function fixture(preset='intro',rail=false){
  return w
 }
 export function runCampaign(preset,route='lander',batches=1){
- const dir='logs/ryugu39/',shots=preset==='intro'&&route==='lander'&&batches===1
+ const dir='logs/ryugu40/',shots=preset==='intro'&&route==='lander'&&batches===1
  mkdirSync(dir,{recursive:true})
  let w=fixture(preset,route==='driver')
  const begin=performance.now(),funds=w.credits
@@ -72,12 +73,25 @@ export function runCampaign(preset,route='lander',batches=1){
  at('hover')
  save('hover')
  go(q.out.end+15400)
- cmd('touch');at('descent');wait(780);save('touch')
- at('landed');save('landed');cmd('grip');at('fixed');save('fixed')
+ const send=(...orders)=>cmd('plan',{orders})
+ const robot=()=>w.ryuguReport.mission.surface
+ send({action:'touch',speed:.02});at('descent');wait(780);save('touch')
+ at('landed');save('landed')
+ const grip=()=>{
+  const b=nearby(robot())[0]
+  log('rock',b?.id,'lat/lon',robot().lat,robot().lon,deposit(robot()))
+  send({action:'grip',id:b.id});at('fixed')
+ }
+ grip();save('fixed')
  for(let i=0;i<batches;i++){
-  if(i===2){cmd('release');at('landed');cmd('hop');at('hop');at('landed');cmd('grip');at('fixed')}
-  cmd('mine');at('mine');wait(480);save('mine');at('fixed')
-  cmd('heat');at('heat');wait(3600);save('heat');at('fixed')
+  if(i===2){
+   send({action:'release'});at('landed')
+   const [arc]=jumps(robot(),{lat:0,lon:1.65},w.t,{mass:robot().mass})
+   log('jump',arc.seconds,arc.miss)
+   send({action:'hop',...arc.velocity});at('hop');at('landed');grip()
+  }
+  send({action:'open'},{action:'mine',kg:20});at('mine');wait(60);save('mine');at('fixed')
+  send({action:'seal'},{action:'heat',temperature:900,seconds:172800,watts:0});at('heat');wait(3600);save('heat');at('fixed',2*DAY)
  }
  save('water')
  const s=w.ryugu.surface

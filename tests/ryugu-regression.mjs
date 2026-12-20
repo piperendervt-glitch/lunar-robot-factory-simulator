@@ -1,6 +1,6 @@
 // Run separately from npm test. Requires the original v33 campaign saves.
 //   node tests/ryugu-regression.mjs
-//   node tests/ryugu-regression.mjs --verify logs/ryugu39-intro-<run>
+//   node tests/ryugu-regression.mjs --verify logs/ryugu40-intro-<run>
 // Each section starts from exactly the file that its predecessor must reproduce.
 // The campaign driver itself is unchanged. No clock or resource edits.
 import assert from 'node:assert/strict'
@@ -25,7 +25,7 @@ function compare(dir,folder,key){
  const actual=read(dir+key+'.json'),expected=read(input(folder)+key+'.json')
  assert.equal(expected.v,33)
  assert.equal(expected.seed,554)
- assert.equal(actual.v,34)
+ assert.equal(actual.v,35)
  for(const [name,price] of Object.entries({surveyPack:55,rockClaw:9,samplePod:32,launchBrace:11})){
   for(const table of [actual.plan.items,actual.equipment]){
    assert.equal(table[name],0)
@@ -96,8 +96,8 @@ for(const [i,[folder,first]] of groups.entries())if(i){
 }
 const verify=process.argv[2]==='--verify'
 assert.equal(process.argv.length,verify?4:2)
-if(verify)assert.match(process.argv[3],/^logs[\\/]ryugu39-intro-[a-z0-9]+$/i)
-const root=verify?process.argv[3]:mkdtempSync('logs/ryugu39-intro-')
+if(verify)assert.match(process.argv[3],/^logs[\\/]ryugu40-intro-[a-z0-9]+$/i)
+const root=verify?process.argv[3]:mkdtempSync('logs/ryugu40-intro-')
 console.log('seed 554, Intro, standard payload, PASS31_ALL=1, output',root)
 const jobs=sections.slice(),n=Math.min(availableParallelism(),Number(process.env.RYUGU_JOBS||8))
 assert.ok(n>=1)
@@ -116,4 +116,4 @@ assert.equal(errors,0)
 // 27 checkpoints through lifeSupport, 90 more through surfaceAgain,
 // and the last 15, including the independent final orbital capture.
 assert.equal(checked,132)
-console.log('PASS v33 → v34',sections.length,'connected sections,',checked,'saved worlds and ledgers')
+console.log('PASS v33 → v35',sections.length,'connected sections,',checked,'saved worlds and ledgers')

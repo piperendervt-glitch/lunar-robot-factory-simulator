@@ -21,7 +21,7 @@ for name, world, camera in [
     ('launch','launch','ryugu'), ('encounter','approach','ryugu'), ('approach','approach','ryuguBody'),
     ('contact','touch','ryugu'), ('landed','landed','ryugu'), ('fixed','fixed','ryugu'),
     ('mine','mine','ryugu'), ('heat','heat','ryugu'),
-    ('sky','fixed','ryuguSky'), ('return','return','ryugu')
+    ('sky','fixed','ryuguSky'), ('map','fixed','ryuguMap'), ('return','return','ryugu')
 ]:
     steps.append(dict(world=world, shot=name, js="""()=>{
         lab.cmd('ryView:%s')
@@ -42,5 +42,5 @@ steps.extend([
         return section.innerText
     }""")
 ])
-subprocess.run([sys.executable, 'tests/shot.py', 'logs/ryugu39', json.dumps(steps)], check=True,
+subprocess.run([sys.executable, 'tests/shot.py', 'logs/ryugu40', json.dumps(steps)], check=True,
                env=dict(os.environ, PW_CHANNEL='chrome', PYTHONIOENCODING='utf-8'))

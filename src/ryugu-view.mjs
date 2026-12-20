@@ -11,10 +11,14 @@ import {spaceSky,surfaceSky} from './planets.mjs'
 import {SENSOR,optics} from './exposure.mjs'
 import {skyIrradiance} from './star-view.mjs'
 import {ryuguSky,AU} from './ryugu-orbit.mjs'
-import {spin,RYUGU,illumination} from './ryugu-surface.mjs'
+import {WORLD,rocks,lightAt,height,radius as envelope} from './ryugu-world.mjs'
+import {landscape,unit,groundPoint,latLon,tangent,bodyFrame} from './ryugu-landscape.mjs'
+import {atlas,chart,moveChart,zoomChart,surfaceMarks,pointerLabel,wrap,label,coord} from './ryugu-atlas.mjs'
+import {surfaceControls} from './ryugu-controls.mjs'
+export {rubble} from './ryugu-landscape.mjs'
 
 const {sin,cos,PI,abs}=Math, V=(...p)=>new T.Vector3(...p), rad=PI/180
-const pole=V(0,0,1),{radius}=RYUGU
+const pole=V(0,0,1),{radius}=WORLD
 const obliquity=23.4393*rad
 // At t=0, Earth-to-Sun is -X in the orbital solver, -Y in the J2000
 // ecliptic used by the existing lunar sky. Rotate the same catalogue.
@@ -54,145 +58,6 @@ function distantSky(stars){
   }
   sky.update(camera,light,lite,1)
  }}
-}
-
-// No measured shape data. Two resolutions: a rotating whole-body mesh
-// and a tangent strip through the equatorial ridge. Stones are seated
-// on the actual triangles, never pitched above an interpolated surface.
-const repeat=2*PI*radius/72
-export function rubble(local){
- let seed=local?8273:6647
- const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
- const positions=[],colours=[]
- const tri=(a,b,c,k)=>{
-  for(const v of [a,b,c]){
-   // Keep the outermost protrusions below the 20 m approach datum,
-   // including when the synthetic encounter points toward the ridge.
-   const scale=local?1:Math.min(1,(radius+10)/v.length())
-   positions.push(v.x*scale,v.y*scale,v.z*scale)
-   colours.push(.046*k,.045*k,.044*k)
-  }
- }
- const rock=(p,up,r)=>{
-  // Irregular tapered spalls, each with an embedded base.
-  const x=V(1,0,0).cross(up)
-  if(x.lengthSq()<.01)x.copy(pole).cross(up)
-  x.normalize().applyAxisAngle(up,rand()*2*PI)
-  const y=up.clone().cross(x).multiplyScalar(.5+.6*rand())
-  const h=.42+.79*rand(),shade=.66+.73*rand()
-  const at=(u,v,z)=>p.clone().addScaledVector(x,u*r).addScaledVector(y,v*r).addScaledVector(up,z*r)
-  const apex=at(rand()-.5,rand()-.5,h),base=[],rim=[]
-  for(let j=0;j<5;j++){
-   const a=(j+.3*rand())*2*PI/5,b=a+.4*rand(),k=.45+.46*rand()
-   base.push(at(cos(a),sin(a),-.24))
-   rim.push(at(k*cos(b),k*sin(b),(.3+.53*rand())*h))
-  }
-  for(let j=0;j<5;j++){
-   const k=(j+1)%5
-   tri(base[j],base[k],rim[j],shade*.77)
-   tri(rim[j],base[k],rim[k],shade*.94)
-   tri(rim[j],rim[k],apex,shade)
-  }
- }
- const face=(a,b,c)=>{
-  tri(a,b,c,.78+.39*rand())
-  if(rand()>(local?.27:.2))return
-  const p=a.clone().add(b).add(c).multiplyScalar(1/3)
-  const size=Math.min(a.distanceTo(b),a.distanceTo(c))
-  let r=size*(.15+.87*rand()**2)
-  if(local&&abs(p.y)<.55+r)r=Math.min(r,.011)
-  if(local&&abs(p.y)<3.6&&r>.38)return
-  rock(p,local?pole:p.clone().normalize(),r)
- }
- const strip=k=>.28*k+Math.sign(k)*.047*Math.max(0,abs(k)-23)**2
- const point=(i,j)=>{
-  if(local){
-   const x=(i-48+rand()*.35)*repeat/96,y=strip(j-50+rand()*.45)
-   const z=clamp((abs(y)-1.7)/4)*(.28*sin(.34*x)*cos(.61*y)+.22*sin(.6*y+.25*x)+.27*(rand()-.5)
-    -.117*abs(y)-y*y/(2*radius))
-   return V(x,y,z)
-  }
-  if(!j||j===56)return V(0,0,j?370:-370)
-  const a=2*PI*(i+.5*rand())/112,b=PI*(j-28+.35*(rand()-.5))/56
-  const noise=4*sin(7*a+4*b)+8*sin(5*b-3*a)+6*sin(5*a-2*b)+7*(rand()-.5)
-  const r=cos(b)*(radius*(1-.34*abs(sin(b)))+noise)
-  return V(r*cos(a),r*sin(a),370*sin(b)+noise*cos(b))
- }
- const nx=local?96:112,ny=local?100:56
- let last
- for(let j=0;j<=ny;j++){
-  const row=Array.from({length:nx},(_,i)=>point(i,j))
-  row.push(local?row[0].clone().add(V(repeat,0,0)):row[0])
-  if(last)for(let i=0;i<nx;i++){
-   if(local||j>1)face(last[i],last[i+1],row[i])
-   if(local||j<ny)face(row[i],last[i+1],row[i+1])
-  }
-  last=row
- }
- if(local)for(let i=-90;i<90;i++){
-  const x=(i+.18*rand())*repeat/180
-  // Projections above mostly buried blocks along the contact strip.
-  rock(V(x,-.71-.07*rand(),0),pole,.15+.09*rand())
-  for(let j=0;j<3;j++){
-   const r=.045+.18*rand()
-   rock(V(x+.3*rand(),(rand()<.55?-1:1)*(.51+r+.48*rand()),0),pole,r)
-  }
-  // Small fragments below the vehicle's undercarriage. Leave the foot
-  // contacts at y=±.416 m clear and the scoop teeth at the rubble bed.
-  for(let j=0;j<4;j++)rock(V((i+rand())*repeat/180,.47*(rand()-.5),0),pole,.018+.079*rand()**2)
- }
- const g=new T.BufferGeometry()
- g.setAttribute('position',new T.Float32BufferAttribute(positions,3))
- g.setAttribute('color',new T.Float32BufferAttribute(colours,3))
- g.computeVertexNormals()
- return g
-}
-
-function stone(local){
- const m=new T.MeshStandardMaterial({vertexColors:true,roughness:1,flatShading:true})
- const cuts={value:Array.from({length:5},()=>new T.Vector2())}
- // Three spatial frequencies of fractured edges. Filter them out as
- // they get smaller than a pixel, including on the distant hemisphere.
- const bend=sh=>{
-  if(!local)return
-  sh.uniforms.cuts=cuts
-  sh.vertexShader='uniform vec2 cuts[5];\n'+sh.vertexShader.replace('#include <begin_vertex>',`$&
-   float along=position.x+modelMatrix[3].x;
-   float arc=max(0.,abs(along)-1.5);
-   transformed.z-=arc*arc/${2*radius}.;
-   for(int j=0;j<5;j++){
-    float d=length(vec2((along-cuts[j].x)*2.,position.y*3.4));
-    transformed.z-=cuts[j].y*(1.-smoothstep(.6,1.,d));
-   }
-  `)
- }
- m.onBeforeCompile=sh=>{
-  bend(sh)
-  const varying='varying vec3 rock;\n'
-  sh.vertexShader=varying+sh.vertexShader.replace('#include <begin_vertex>','$&\nrock=position;')
-  sh.fragmentShader=varying+`
-   float facet(vec3 v){
-    vec3 p=fract(floor(v)*vec3(.1031,.1030,.0973));
-    p+=dot(p,p.yzx+33.33);
-    return (fract((p.x+p.y)*p.z)-.5)*(1.-smoothstep(.22,2.,length(fwidth(v))));
-   }
-  `+sh.fragmentShader.replace('#include <color_fragment>',`$&
-   vec3 p=mat3(.36,.48,-.8,-.8,.6,0.,.48,.64,.6)*rock*${local?'9.':'0.081'};
-   vec3 q=p+vec3(sin(p.y+p.z),cos(p.x+p.z),sin(p.x+p.y))*.46;
-   diffuseColor.rgb*=1.+.33*facet(q)+.47*facet(4.3*q)+.7*facet(18.*q);
-  `)
- }
- m.customProgramCacheKey=()=>local?'ridge':'rubble'
- const o=new T.Mesh(rubble(local),m)
- o.castShadow=o.receiveShadow=true
- if(local){
-  const strip=new T.Group(),depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking})
-  depth.onBeforeCompile=bend
-  for(let i=-1;i<=1;i++)add(strip,o.clone(),i*repeat).customDepthMaterial=depth
-  strip.userData.cuts=cuts.value
-  return strip
- }
- return o
 }
 
 const gold='e8aa42',dark='17202c',alloy='bdc4c8',iron='586574',white='f2f0e6',orange='de511b',teal='377c94'
@@ -273,10 +138,6 @@ function machine(parent){
    B(.38*i,0,.44,.127,.9,.17,white,.025,.011)
    B(.38*i,0,.465,.129,.91,.039,orange,.025)
    for(const j of signs){
-    R([i*.23,.3*j,.31],[i*.395,.416*j,.055],.024,alloy)
-    R([i*.395,.3*j,.31],[i*.395,.416*j,.055],.02,iron)
-    C(i*.395,.416*j,.04,.059,.063,gold)
-    C(i*.395,.416*j,.012,.082,.024,dark)
     C(i*.28,j*.25,.203,.043,.15,iron)
     C(i*.28,j*.25,.131,.054,.039,dark)
     C(i*.28,j*.25,.174,.048,.021,gold)
@@ -287,10 +148,13 @@ function machine(parent){
   R([.29,-.27,.51],[.29,-.63,.57],.051,alloy)
   R([.29,-.63,.57],[.12,-.66,.57],.051,alloy)
   for(const h of [.47,.56])R([.38,-.22,h],[.51,-.22,h],.029,iron)
-  B(.499,0,.54,.196,.56,.317,white,.05,.038)
-  for(let i=-2;i<=2;i++)B(.5,i*.097,.54,.203,.018,.321,iron)
-  B(.5,0,.7,.222,.585,.021,gold)
-  B(.5,0,.712,.196,.54,.011,dark)
+  // Flexible bag suspended inside a rigid mouth and four corner rails.
+  B(.5,0,.389,.26,.53,.022,iron)
+  for(const i of signs)for(const j of signs){
+   R([.5+i*.12,.254*j,.39],[.5+i*.12,.254*j,.74],.012,alloy)
+   B(.5,.25*j,.72,.275,.024,.039,gold)
+   B(.5+.124*i,0,.72,.02,.5,.04,gold)
+  }
   // Bolted receiver and filter lines running to the return canister.
   group([0,-.66,0],0,()=>{
    B(-.1,.16,.415,.5,.34,.131,iron,.027)
@@ -322,19 +186,54 @@ function machine(parent){
  },0,-.85,.68)
  collector.quaternion.setFromUnitVectors(pole,V(-.76,-1.31,1.26).normalize())
  const aperture=add(collector,new T.Mesh(new T.CircleGeometry(.083,24),new T.MeshStandardMaterial({color:0x241811})),0,0,.01)
- const link=make(bus,()=>arm([0,0,.72],[.87,0,.74],orange,.72,0))
- const fingers=make(bus,()=>{
-  for(const i of signs)group([i*.53,-.31,-.423],0,()=>{
-   R([-.17*i,.31,.423],[0,0,.327],.045,alloy)
-   R([-.14*i,.305,.472],[0,0,.364],.012,gold)
-   R([-.088,0,.337],[.088,0,.337],.056,orange,16)
-   for(const j of signs){
-    R([j*.05,0,.337],[j*.166,0,.184],.028,iron)
-    R([j*.166,0,.184],[j*.119,0,.115],.026,alloy)
-    R([j*.119,0,.115],[j*.068,0,.107],.019,gold)
-   }
+ const feet=[]
+ for(const i of signs)for(const j of signs){
+  const strut=make(bus,()=>R([0,0,0],[0,0,1],.023,alloy),i*.29,j*.31,.31)
+  const wheel=make(bus,()=>{
+   R([0,-.042,0],[0,.042,0],.075,dark,14)
+   R([0,-.047,0],[0,.047,0],.052,gold,12)
+   for(let k=-1;k<=1;k++)B(.028*k,0,0,.012,.096,.065,iron)
   })
- },0,-.42,.423)
+  feet.push({i,j,strut,wheel})
+ }
+ const bag=make(bus,()=>{
+  B(0,0,.5,.238,.487,1,white,.024,.012)
+  for(let i=1;i<6;i++)B(0,0,i/6,.244,.49,.021,iron,.014)
+  B(0,0,1,.211,.456,.062,'665a4f',.02)
+ },.5,0,.4)
+ const lid=make(bus,()=>B(.132,0,0,.264,.52,.021,gold),.37,0,.747)
+ const shoulder=[0,0,.72]
+ const link=make(bus,()=>arm(shoulder,[.87,0,.74],orange,.72,0,0,.36))
+ const sample=make(bus,()=>{
+  for(let j=0;j<7;j++)C(.023*cos(j*5),.041*(j-3),.008*sin(j),.026,.036,'574e48',5)
+ })
+ const fingers=make(bus,()=>{
+  R([-.11,0,.17],[.11,0,.17],.04,orange,12)
+  for(const i of signs){
+   R([i*.086,0,.17],[i*.156,0,.061],.026,iron)
+   R([i*.156,0,.061],[i*.068,0,.013],.019,alloy)
+  }
+ })
+ const clawArm=make(bus,()=>{
+  R([0,0,0],[0,0,1],.034,alloy)
+  R([0,0,.15],[0,0,.65],.045,iron)
+  R([0,0,.57],[0,0,.61],.048,gold)
+ },0,-.394,.328)
+ const extend=(o,target)=>{
+  const d=target.clone().sub(o.position)
+  o.scale.z=d.length()
+  o.quaternion.setFromUnitVectors(pole,d.normalize())
+ }
+ const localPoint=p=>groundPoint(p).sub(parent.position).applyQuaternion(parent.quaternion.clone().invert())
+ const onBed=(x,y)=>{
+  let z=0
+  for(let i=0;i<6;i++){
+   const v=V(x,y,z).applyQuaternion(parent.quaternion).add(parent.position)
+   const p=latLon(v)
+   z+=envelope(p.lat)+height(p)-v.length()
+  }
+  return z
+ }
  const wing=(mirror,y)=>{
   const stand=make(bus,()=>{
    for(const s of signs){
@@ -384,21 +283,54 @@ function machine(parent){
  })
  let prev
  return ({back,local,m,s,sun,articulate})=>{
-  bus.visible=!back
+  bus.visible=local||!back
+  capsule.visible=!local||!back
   capsule.position.set(...(back?[0,0,0]:[-.626,.02,.42]))
   stage.visible=!local&&!back
   stage.scale.z=1.3
-  if(back)return
+  if(back&&!local)return
   const active=local&&s.phase==='mine'
   const grip=local&&s.fixed
-  const stroke=active?.5-.5*cos(2*PI*s.progress*8):0
-  const opt=m.gear??s?.gear
-  fingers.visible=!!opt
-  fingers.rotation.x=-.36*(1-(grip?1:s?.phase==='grip'?s.progress:0))
-  const pose=active?[1.11-.32*stroke,0,.132]:[.87,0,.74]
-  if(prev!==pose[0])articulate(link,()=>arm([0,0,.72],pose,orange,.72,0))
-  prev=pose[0]
-  const light=!local||illumination(s).flux
+  const grounded=local&&s.z<.001
+  for(const {i,j,strut,wheel} of feet){
+   const x=i*.395,y=j*.416,z=grounded?onBed(x,y):0
+   wheel.position.set(x,y,z+.075)
+   wheel.rotation.y=s?.phase==='drive'?s.progress*50:0
+   extend(strut,wheel.position)
+  }
+  fingers.visible=clawArm.visible=!!(s?.kit?.claw??m.gear??s?.gear)
+  fingers.position.set(.51,-.59,.128)
+  const rock=local&&s.rock&&rocks()[s.rock-1]
+  if(rock){
+   const v=unit(s),delta=unit(rock).sub(v)
+   const gap=delta.length()*(envelope(s.lat)+rock.r)/2
+   const factor=clamp(1-(rock.a-.12)/gap)
+   const p=latLon(v.addScaledVector(delta,factor))
+   const contact=localPoint(p)
+   const progress=grip?1:s.progress
+   fingers.position.lerp(contact,progress)
+   fingers.position.z+=.28*sin(progress*PI)
+  }
+  extend(clawArm,fingers.position.clone().add(V(0,0,.17)))
+  bag.scale.z=.038+.27*clamp((s?.raw||0)/(s?.kit?.bag||18))
+  lid.rotation.y=s?.closed?0:-1.47
+  const phase=active?s.progress*8%1:0
+  const tip=V(.87,0,.74)
+  if(active){
+   const cut=localPoint(s.digPoint||s)
+   if(Math.hypot(cut.x,cut.y)<.78)cut.set(.85,0,onBed(.85,0))
+   cut.z+=.132
+   const amount=clamp((phase-.28)/.37)-clamp((phase-.77)/.23)
+   tip.copy(cut).lerp(V(.49,0,.943),amount)
+   tip.z+=Math.sin(PI*amount)*.47
+  }
+  const pose=tip.toArray(),key=pose.join()
+  const reach=Math.max(.72,tip.distanceTo(V(...shoulder))*.52)
+  if(prev!==key)articulate(link,()=>arm(shoulder,pose,orange,reach,0,0,.36))
+  prev=key
+  sample.visible=active&&phase>.24&&phase<.76
+  if(sample.visible)sample.position.copy(tip).add(V(.05,0,-.072-.15*clamp((phase-.65)/.11)))
+  const light=!local||lightAt(s,s.t).flux
   pv(true,light?sun:pole)
   collector.visible=!!(m.mirror??s?.mirror)
   mirror(collector.visible,local&&s.phase==='heat'&&light?sun:null)
@@ -450,16 +382,64 @@ function overlay(canvas,camera){
  function altitude(sun,earth,moon,ja){
   const degrees=n=>(n.z>0?'+':'')+(Math.asin(clamp(n.z/n.length(),-1,1))/rad).toFixed(1)+'°'
   const gap=(earth.angleTo(moon)/rad).toFixed(3)+'°'
-  const h=layer.width>930?38:132
+  const h=100
   q.font='13px system-ui'
   q.shadowColor='#000';q.shadowBlur=4
   q.fillStyle='#ddecf8'
-  q.fillText((ja?'太陽高度　':'Sun elevation   ')+degrees(sun),22,h)
-  q.fillText((ja?'地球高度　':'Earth elevation   ')+degrees(earth),22,h+21)
-  q.fillText((ja?'地球と月の離角　':'Earth–Moon separation   ')+gap,22,h+42)
+  q.fillText((ja?'太陽の高さ　':'Sun elevation   ')+degrees(sun),22,h)
+  q.fillText((ja?'地球の高さ　':'Earth elevation   ')+degrees(earth),22,h+21)
+  q.fillText((ja?'地球と月の角度　':'Earth–Moon angle   ')+gap,22,h+42)
   q.shadowBlur=0
  }
- return {hide,reset,mark,altitude}
+ return {hide,reset,mark,altitude,q}
+}
+
+const px=(xy,r)=>xy&&{...xy,r}
+const robotHit=(obj,x,y)=>obj&&Math.hypot(x-obj.x,y-obj.y)<=14
+function skyPointer(q,camera,v,text,color,w,h,index){
+ const n=v.clone().transformDirection(camera.matrixWorldInverse)
+ const size=Math.hypot(n.x,n.y)||1
+ const x=clamp(w/2+(.44-.07*index)*w*n.x/size,48,w-48)
+ const y=clamp(h/2-(.34-.07*index)*h*n.y/size,93,h-135)
+ q.save()
+ q.translate(x,y);q.rotate(Math.atan2(-n.y,n.x))
+ q.fillStyle=color;q.beginPath();q.moveTo(14,0);q.lineTo(-5,-4);q.lineTo(-5,4);q.closePath();q.fill()
+ q.restore()
+ label(q,x,y+10,text,color,true)
+}
+
+function mapView(ry,q,controls,state,w,h){
+ const s=ry.mission.surface
+ const b=chart(state,w,h)
+ // Repaint the base chart before the subsolar point has moved half a
+ // pixel. Save and camera changes invalidate the projection immediately.
+ const key=[w,h,innerWidth,innerHeight,ry.ja,state.zoom,state.lat,state.lon,
+  Math.floor(ry.t*720*b.scale/WORLD.period)].join()
+ if(key!==state.key){
+  const layer=state.chart??=document.createElement('canvas')
+  layer.width=innerWidth;layer.height=innerHeight
+  state.hit=atlas(layer.getContext('2d'),b,ry)
+  state.key=key
+ }
+ q.drawImage(state.chart,0,0)
+ if(controls.hover?.kind==='rock'){
+  const p=controls.hover,{x,y}=b.project(p)
+  const ry=b.scale*p.a/(p.r*rad),rx=ry/Math.max(.004,cos(p.lat*rad))
+  q.beginPath();q.ellipse(x,y,rx+3,ry+3,0,0,2*PI)
+  q.strokeStyle='#ffe9a1';q.lineWidth=2;q.stroke()
+ }
+ const robot=s&&px(b.project(s),12)
+ surfaceMarks(q,ry,w,h,b.project,robot,180*b.scale)
+ const change=(dx,dy)=>moveChart(state,w,h,dx,dy)
+ const hover=controls.set({view:state,pick:ry.pick,
+  hit:(x,y)=>robotHit(robot,x,y)?{kind:'robot',lat:s.lat,lon:s.lon}:state.hit(x,y),
+  focus:p=>{
+   state.lat=p.lat;state.lon=p.lon
+   state.zoom=Math.min(500,Math.max(state.zoom*2,p.kind==='robot'?44:10))
+  },
+  zoom:(f,x,y)=>zoomChart(state,w,h,x,y,f),
+  pan:change,rotate:change})
+ pointerLabel(q,ry,w,h,hover)
 }
 
 export function ryuguView(renderer,stars,environment,expose,articulate){
@@ -467,27 +447,42 @@ export function ryuguView(renderer,stars,environment,expose,articulate){
  const light=new T.DirectionalLight(0xfff6ea),fill=new T.AmbientLight(0xdbe6ff)
  const world=new T.Group(),poseMachine=machine(world)
  const far=distantSky(stars),near=spaceSky(stars)
- const labels=overlay(renderer.domElement,camera)
+ const labels=overlay(renderer.domElement,camera),{q}=labels
+ const controls=surfaceControls(renderer.domElement)
+ const ray=new T.Raycaster()
  scene.add(light,light.target,fill,world,far.mesh,near.mesh)
  scene.environment=environment
  light.castShadow=true
  light.shadow.mapSize.set(2048,2048)
  light.shadow.bias=-.00019
- let rock,patch
+ let land,state
  function draw(u,dt){
-  const {mission:m,t,ja}=u.ryugu,s=m.surface,back=m.phase==='back'||m.phase==='home'
-  const sky=u.observe==='ryuguSky',body=u.observe==='ryuguBody'
-  const local=!!s&&(!back||sky)&&!body&&s.phase!=='lost'
+  const {mission:m,ja}=u.ryugu,s=m.surface
+  const back=m.phase==='back'||m.phase==='home'||!!(m.phase==='lost'&&m.sample&&m.back)
+  // Keep the observer and instrument at the site when the sealed pod
+  // departs. Only an explicit choice of the close-up may follow the pod.
+  // A failed flight is shown at the last known site or on its own leg.
+  const t=m.phase==='lost'&&s&&!back?s.t:u.ryugu.t
+  const ry=m.phase==='surface'?u.ryugu:{...u.ryugu,t,selected:false,target:null,path:null,pick:null}
+  const sky=u.observe==='ryuguSky',body=u.observe==='ryuguBody',map=u.observe==='ryuguMap'
+  if(state?.view!==u.observe||state.id!==m.id||state.choice!==u.ryuguViewId){
+   state={view:u.observe,id:m.id,choice:u.ryuguViewId,pod:back,pan:V(),zoom:1,lon:s?.lon||0,lat:body?s?.lat||0:0}
+  }
+  const local=!!s&&(!state.pod||sky)&&!body
   const leg=body||local?null:back?m.back:m.out
-  const data=ryuguSky(t,leg),phase=spin({t,x:s?.x||0,siteOffset:s?.siteOffset}),frame=local?siteFrame(phase):new T.Matrix3()
+  const data=ryuguSky(t,leg),frame=local||body?bodyFrame(t):new T.Matrix3()
   const at=a=>V(...a).applyMatrix3(frame)
   const sun=at(data.sun),earth=at(data.toEarth),moon=at(data.toMoon)
-  const site=V(cos(phase),sin(phase),0)
+  const site=s?unit(s):V(1,0,0)
   const toRock=at(data.toRyugu)
   const nearRock=!local&&(body||toRock.length()<2*radius*innerHeight/Math.tan(u.fov*rad/2))
+  const w=Math.max(180,innerWidth-(ry.panelWidth||0))
+  const h=Math.max(300,innerHeight-(ry.panelWidth?0:ry.panelHeight||0))
+  labels.reset(u.clean&&!map)
+  if(map){mapView(ry,q,controls,state,w,h);return}
   const aspect=innerWidth/innerHeight
   const goal=V(),up=pole.clone()
-  const a=u.az,b=u.alt,portrait=Math.max(1,1.38/aspect)
+  const a=u.az,b=u.alt,portrait=Math.max(innerHeight/h,1.25*innerHeight/w)
   const heat=local&&s.phase==='heat',mine=local&&s.phase==='mine'
   const D=(j,e)=>ja?j:e
   let fov=u.fov,span=local?14:7,lit=1
@@ -499,42 +494,40 @@ export function ryuguView(renderer,stars,environment,expose,articulate){
   world.visible=!sky&&!body
   world.position.set(0,0,0)
   world.quaternion.identity()
+  if(local||nearRock)land??=landscape(scene)
+  if(land)land.object.visible=local||nearRock
+  if(land?.object.visible)land.detail(controls.hover,s)
   if(local){
-   patch??=add(scene,stone(true))
-   patch.position.x=repeat*Math.round(s.x/repeat)-s.x
-   // Render each cut at its surveyed east coordinate. Earlier reports
-   // with only sector totals fall back to the middle of the sector.
-   const width=2*PI*radius/560
-   patch.userData.cuts.forEach((v,i)=>{
-    const n=Math.round(s.x/width)+i-2,k=(((s.siteOffset||0)+n)%560+560)%560
-    const kg=s.pits[k]||0,x=s.pitX?.[k]??n*width
-    v.set(x-s.x+1,.1*clamp(kg/40))
-   })
-   world.position.z=s.z
-   lit=illumination(s,t).flux?1:0
-   if(s.z>3)span=Math.max(span,s.z*1.6)
+   world.position.copy(groundPoint(s))
+   world.quaternion.copy(tangent(s,s.z<.01))
+   lit=lightAt(s,t).flux?1:0
+   land.object.position.set(0,0,0);land.object.scale.setScalar(1);land.object.quaternion.identity()
+   if(s.z>3)span=Math.max(span,Math.min(580,s.z*1.6))
   }
-  if(patch)patch.visible=local
   if(nearRock){
-   rock??=add(scene,stone(false))
-   rock.rotation.z=spin({t,x:0})
-   if(!toRock.lengthSq()&&!body)toRock.copy(site).negate()
-   if(!body)toRock.setLength(toRock.length()+radius+20)
+   const rock=land.object
+   land.refresh(null)
+   rock.quaternion.identity()
+   if(!body){
+    const rot=bodyFrame(t).transpose()
+    rock.quaternion.setFromRotationMatrix(new T.Matrix4().setFromMatrix3(rot))
+    if(!toRock.lengthSq())toRock.copy(site).negate()
+    toRock.setLength(toRock.length()+radius+20)
+   }
    // Compress distances beyond the far plane, preserving angular size.
    const k=body?1:Math.min(1,4500/toRock.length())
    rock.position.copy(toRock).multiplyScalar(k)
    rock.scale.setScalar(k)
   }
-  if(rock)rock.visible=nearRock
   if(body){
-   // Independent survey view of the spinning body. Keep a sunlit
-   // crescent and a terminator in frame even on the site's night side.
-   const az=Math.atan2(sun.y,sun.x)+.97+a,el=clamp(.14+b,-1.54,1.54)
-   point(goal,V(cos(az)*cos(el),sin(az)*cos(el),sin(el)).multiplyScalar(1510*portrait))
+   // The camera is fixed to the chosen meridian. Lighting and the
+   // terminator advance with time, independently of any camera gestures.
+   const aim=unit(state)
+   point(goal,aim.multiplyScalar(1860*portrait))
    span=580
   }else if(sky){
-   // Aim halfway between the true rays. Do not lift setting bodies
-   // above the ridge to keep them in view.
+   // On entering the site sky view, frame the local horizon if both
+   // bodies have already set. Retain this bearing until a camera gesture.
    const earthDir=earth.clone().normalize(),forward=sun.clone().add(earthDir).normalize()
    const sep=sun.angleTo(earthDir)
    fov=clamp(Math.max(22,2*Math.atan(Math.tan(.5*sep)/(.64*aspect))/rad)*fov/42,6,145)
@@ -542,17 +535,44 @@ export function ryuguView(renderer,stars,environment,expose,articulate){
     up.crossVectors(sun,earthDir).normalize()
     if(up.z<0)up.negate()
    }else if(abs(forward.z)>.88)up.set(0,-1,0)
-   forward.applyAxisAngle(up,a)
-   forward.applyAxisAngle(forward.clone().cross(up).normalize(),-b)
+   if(local){
+    if(!state.sky){
+     const d=forward.clone().applyQuaternion(tangent(s).invert())
+     state.sky={angle:Math.atan2(d.y,d.x),height:clamp(Math.asin(d.z),.15,1.49),fov:clamp(fov,42,112)}
+    }
+    fov=clamp(state.sky.fov*u.fov/42,5,145)
+    const theta=state.sky.angle+a,alt=clamp(state.sky.height+b,-1.55,1.55)
+    up.copy(site)
+    forward.set(cos(theta)*cos(alt),sin(theta)*cos(alt),sin(alt)).applyQuaternion(tangent(s))
+   }else{
+    forward.applyAxisAngle(up,a)
+    forward.applyAxisAngle(forward.clone().cross(up).normalize(),-b)
+   }
    camera.up.copy(up)
-   camera.position.set(.3,0,(local?s.z+2.95:0))
+   if(local){
+    land.refresh(s)
+    camera.position.copy(world.position).addScaledVector(site,2.95)
+   }else camera.position.set(.3,0,0)
    camera.lookAt(forward.add(camera.position))
   }else if(local){
-   const az=(heat?-.95:mine?-.62:-.28)+a
-   const el=clamp((heat?.45:mine?.32:.23)+b,.04,1.55)
-   const range=(heat?3.3:mine?3.6:5.94)*portrait
-   goal.set(mine?.46:0,heat?-.51:0,s.z+(heat?.86:mine?.74:1.21))
-   point(goal,V(cos(az)*cos(el),sin(az)*cos(el),sin(el)).multiplyScalar(range))
+   const az=-1.07+a,el=clamp(.69+b,.07,1.53)
+   const range=8.8*portrait/state.zoom
+   const offset=V(cos(az)*cos(el),sin(az)*cos(el),sin(el)).applyQuaternion(world.quaternion)
+   const localPan=state.pan.clone().applyQuaternion(world.quaternion)
+   goal.copy(world.position).add(localPan)
+   up.applyQuaternion(world.quaternion)
+   if(state.pan.lengthSq()>.01&&s.z<1)goal.copy(groundPoint(latLon(goal)))
+   goal.addScaledVector(up,1)
+   point(goal,offset.multiplyScalar(range))
+   const focus=latLon(goal)
+   land.refresh(s.z>160||range>180?null:focus)
+   // A close foreground rock may reach above the eye. Keep the camera
+   // outside the same solid used for landing and picking.
+   const camSite=latLon(camera.position),clearance=groundPoint(camSite).length()+.22
+   if(camera.position.length()<clearance){
+    camera.position.setLength(clearance)
+    camera.lookAt(goal)
+   }
   }else{
    // The conic has centre endpoints. Add the radius in this display
    // frame only, so a near-endpoint lens never enters a solid body.
@@ -578,10 +598,16 @@ export function ryuguView(renderer,stars,environment,expose,articulate){
    poseMachine({back,local,m,s,sun:incident,articulate})
   }
   camera.fov=fov;camera.aspect=aspect;camera.near=body?1:back?.01:.033
+  camera.far=Math.max(6000,2*camera.position.length())
+  camera.setViewOffset(innerWidth,innerHeight,(innerWidth-w)/2,(innerHeight-h)/2,innerWidth,innerHeight)
   camera.updateProjectionMatrix()
+  camera.updateMatrixWorld()
   const intensity=SENSOR*lit/data.au**2
   light.intensity=intensity
-  fill.intensity=intensity*(local?.045:.034)+SENSOR*skyIrradiance(0,u.optics?.photo)
+  // Boost the display of starlit surfaces in the reconstruction only.
+  // The optical sky and the machine's physical light budget are untouched.
+  const nightGain=local&&!lit&&!sky&&!u.optics?.photo?48:1
+  fill.intensity=intensity*(local?.045:.034)+nightGain*SENSOR*skyIrradiance(0,u.optics?.photo)
   scene.environmentIntensity=intensity*(u.graphics?.bounce===false?0:local?.024:.008)
   light.target.position.copy(goal)
   light.position.copy(goal).addScaledVector(sun,2*span)
@@ -593,27 +619,85 @@ export function ryuguView(renderer,stars,environment,expose,articulate){
   far.mesh.visible=!close
   if(close)near.update(camera,earth,moon,sun,EARTH.spin*t,u.lite,pole)
   else far.update(camera,sun,u.lite,data.au,earth,moon,renderer.domElement.height)
-  expose(scene,camera,sun,frame.multiply(ecliptic),dt,u)
-  labels.reset(u.clean)
+  // In the brightness-enhanced diagram a camera cut from the Moon
+  // should not leave the instrument black while its meter adjusts.
+  const cameraUI=nightGain>1?{...u,optics:{...u.optics,speed:150}}:u
+  expose(scene,camera,sun,frame.multiply(ecliptic),dt,cameraUI)
+  if(cameraUI!==u&&cameraUI.exposure)u.exposure=cameraUI.exposure
+  const project=v=>{
+   const p=v.clone().project(camera)
+   if(p.z>1||p.z< -1)return null
+   return {x:(1+p.x)*innerWidth/2,y:(1-p.y)*innerHeight/2}
+  }
+  const visible=p=>{
+   const v=groundPoint(p)
+   if(body&&v.dot(camera.position)<v.lengthSq())return null
+   return project(v)
+  }
+  const robot=body&&s?px(visible(s),12):local?px(project(world.localToWorld(V(0,0,.56))),
+   clamp(.78*innerHeight/(2*Math.tan(rad*fov/2)*camera.position.distanceTo(world.position)),14,154)):null
+  const hit=(x,y)=>{
+   if(sky||(!body&&!local))return null
+   if(robotHit(robot,x,y))return {kind:'robot',lat:s.lat,lon:s.lon}
+   ray.setFromCamera({x:2*x/innerWidth-1,y:1-2*y/innerHeight},camera)
+   return land.hit(ray,local?world:null)
+  }
+  const rotate=(dx,dy)=>{
+   if(body){
+    state.lon=wrap(state.lon-dx*.25*fov/42)
+    state.lat=clamp(state.lat+dy*.25*fov/42,-89.99,89.99)
+   }else{
+    u.az-=dx*.007*fov/42
+    u.alt=clamp(u.alt+dy*.006*fov/42,local&&!sky?-.62:-1.53,local&&!sky?.84:1.53)
+   }
+  }
+  const hover=controls.set(u.clean?null:{view:state,pick:ry.pick,hit,rotate,
+   zoom:f=>{
+    if(local&&!sky)state.zoom=clamp(state.zoom*f,.025,3)
+    else u.fov=clamp(u.fov/f,2,85)
+   },pan:(dx,dy)=>{
+    if(!local||sky)return rotate(dx,dy)
+    const az=-1.07+u.az,el=clamp(.69+u.alt,.07,1.53)
+    const k=2*camera.position.distanceTo(goal)*Math.tan(rad*fov/2)/innerHeight
+    state.pan.x+=k*(sin(az)*dx-cos(az)*dy/sin(el))
+    state.pan.y+=k*(-cos(az)*dx-sin(az)*dy/sin(el))
+   },focus:p=>{
+    if(body){
+     state.lon=p.lon;state.lat=clamp(p.lat,-89.99,89.99);u.fov=clamp(u.fov*.46,2,42)
+    }else if(local){
+     if(p.kind==='robot')state.pan.set(0,0,0)
+     else state.pan.copy(groundPoint(p)).sub(world.position).applyQuaternion(world.quaternion.clone().invert())
+     state.zoom=Math.min(3,Math.max(1.5,state.zoom*1.5))
+    }
+   }})
   if(u.clean)return
   if(sky){
-   if(local)labels.altitude(sun,earth,moon,ja)
+   const relative=v=>v.clone().applyQuaternion(tangent(s).invert())
+   if(local)labels.altitude(relative(sun),relative(earth),relative(moon),ja)
    const mark=(dir,label,text,side,dy)=>{
-    if(!local||dir.z>0)labels.mark(dir.clone().normalize().multiplyScalar(100).add(camera.position),label,text,side,dy)
+    if(!local||dir.dot(site)>0)labels.mark(dir.clone().normalize().multiplyScalar(100).add(camera.position),label,text,side,dy)
    }
    const side=sun.clone().transformDirection(camera.matrixWorldInverse).x<0?-1:1
    mark(sun,D('太陽','Sun'),data.au.toFixed(3)+' au',side,-1)
    mark(earth,D('地球','Earth'),(earth.length()/1e6).toFixed(0)+' Mm',-side,1)
    mark(moon,D('月','Moon'),(moon.length()/1e6).toFixed(0)+' Mm',-side,-1)
   }else if(body){
-   if(s&&site.dot(camera.position)>radius)labels.mark(site.multiplyScalar(radius+s.z),D('赤道の機体','Equatorial site'),s.z.toFixed(2)+' m',1,-1)
+   surfaceMarks(q,ry,w,h,visible,robot)
+   skyPointer(q,camera,sun,D('太陽','Sun'),'#ffd278',w,h,0)
+   skyPointer(q,camera,earth,D('地球','Earth'),'#83ccff',w,h,1)
   }else if(local){
-   if(heat)labels.mark(V(0,-.86,.73),D('加熱炉','Retort'),Math.round(s.temperature)+' K',-1,-1)
-   else if(mine)labels.mark(V(.53,0,.66),D('捕獲袋','Capture bag'),s.raw.toFixed(2)+' kg',1,-1)
-   else if(s.fixed||s.phase==='grip')labels.mark(V(.54,-.73,.14),D('把持爪','Rock claw'),s.fixed?D('固定済み','Latched'):Math.round(s.progress*100)+' %',-1,.87)
-   else labels.mark(V(.395,-.42,s.z+.03),D('表面から','Above surface'),s.z.toFixed(2)+' m',-1,.74)
+   const part=(p,title,value,side,dy)=>labels.mark(world.localToWorld(V(...p)),title,value,side,dy)
+   if(heat)part([0,-.86,.73],D('加熱する炉','Heater'),Math.round(s.temperature)+' K',-1,-1)
+   else if(mine||s.raw)part([.53,0,.66],s.closed?D('閉じた袋','Closed bag'):D('がれきの袋','Rubble bag'),s.raw.toFixed(2)+' kg',1,-1)
+   else if(s.fixed||s.phase==='grip')part([0,-.39,.33],D('岩をつかむ爪','Claw'),s.fixed?D('岩 ','Rock ')+s.rock:Math.round(s.progress*100)+' %',-1,.87)
+   surfaceMarks(q,ry,w,h,visible,robot,Infinity,true)
+   label(q,16,h-110,coord(s)+'　'+D('地表から ','Height ')+s.z.toFixed(2)+' m')
+   if(!lit)label(q,16,h-137,nightGain>1?D('夜・明るさを補った図','Night · brightness enhanced'):D('夜・太陽は地平線の下','Night · Sun below horizon'),'#8bb3e0')
+   if(back)label(q,16,90,D('現地に残した機体 · 最後の報告','Robot left at site · last report'))
+   else if(m.phase==='lost')label(q,16,90,D('最後の報告の位置','Last reported position'))
   }else if(back)labels.mark(goal,D('月帰還カプセル','Return capsule'),m.sample.cargo.toFixed(3)+' kg',1,-1)
   else labels.mark(V(0,0,.4).applyQuaternion(world.quaternion),D('結合ロボットと機材','Builder & payload'),m.mass.toFixed(1)+' kg',1,-1)
+  pointerLabel(q,ry,w,h,hover)
  }
- return {draw,hide:labels.hide}
+ return {draw,hide:()=>{labels.hide();controls.set(null);state=null}}
 }

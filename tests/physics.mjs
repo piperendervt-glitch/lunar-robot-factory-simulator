@@ -1965,6 +1965,7 @@ await import('./flight35-physics.mjs')
 }
 
 
+await import('./world40.mjs')
 await import('./ryugu-orbit.mjs')
 await import('./ryugu-flight-physics.mjs')
 await import('./ryugu-surface-physics.mjs')

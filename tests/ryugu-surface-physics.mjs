@@ -12,7 +12,7 @@ for(const [r,g,eq,v] of [[225,.07485552,.06308249,.18353469],
 }
 // Eastward quarter circumference, one quarter turn of retrograde
 // rotation, and equal contributions of opposite sign.
-for(const [x,t,a] of [[225*Math.PI,0,Math.PI/2],[0,6867,-Math.PI/2],[225*Math.PI,6867,0]])
+for(const [x,t,a] of [[225*Math.PI,0,Math.PI/2],[0,6869.358,-Math.PI/2],[225*Math.PI,6869.358,0]])
  near(spin({t,x}),a)
 
 // m v²/2 in the spring with 20% efficiency, supplied through a 95%
@@ -31,12 +31,12 @@ for(const mass of [100,200,400]){
 }
 
 // At t=0 the reference meridian is in shadow. A 2 m² insulated hull
-// facing 250 K loses .06σ(293⁴−250⁴) = 11.784627602 W. Add 8 W
+// facing S(t) loses .06σ(293⁴−S⁴) at each midpoint. Add 8 W
 // receiver and 25 W cooler, then divide by .95 for cell withdrawal.
 for(const [dt,thermal,used,drain] of [
- [60,707.077656114,2687.077656114,2828.502795910],
- [300,3535.388280571,13435.388280571,14142.513979548],
- [1800,21212.329683423,80612.329683423,84855.083877288]
+ [60,746.349742111,2726.349742111,2869.841833801],
+ [300,3739.869148531,13639.869148531,14357.756998453],
+ [1800,22679.711202886,82079.711202886,86399.696003037]
 ]){
  const s={...createSurface({time:0,mass:400,fuel:2}),phase:'landed',z:0}
  advanceSurface(s,dt,true)
@@ -49,9 +49,9 @@ for(const [dt,thermal,used,drain] of [
 // small deficit, otherwise cap boost at .06σ×293⁴=25.074566664 W.
 // At 292 and 260 K the boost recovers 25.074566664×60/C K.
 for(const [inside,leak,heat,after,drain] of [
- [292.99,11.781204628,27.081204628,293,3794.602397564],
- [292,11.444061180,36.518627844,292.016388606,4390.650179647],
- [260,2.257409912,27.331976576,260.016388606,3810.440625856]
+ [292.99,12.435739395,27.735739395,293,3835.941435455],
+ [292,12.098595947,37.173162611,292.016388606,4431.989217537],
+ [260,2.911944678,27.986511343,260.016388606,3851.779663746]
 ]){
  const s={...createSurface({time:0,mass:400,fuel:2}),phase:'fixed',fixed:true,z:0,inside}
  advanceSurface(s,60,true)
@@ -59,36 +59,36 @@ for(const [inside,leak,heat,after,drain] of [
  near(s.inside,after);near(4320000-s.battery,drain,1e-8)
 }
 // During station keeping no work heating is needed above 140 K.
-// T=293−11.784627602×dt/91800. Load 33 W, withdrawal 33/.95 W.
+// T=293−Q(S)×dt/91800. Load 33 W, withdrawal 33/.95 W.
 for(const [dt,inside,drain] of [
- [1,292.999871627,34.736842105],[30,292.996148815,1042.105263158],[60,292.992297629,2084.210526316]
+ [1,292.999864570,34.736842105],[30,292.995936021,1042.105263158],[60,292.991869829,2084.210526316]
 ]){
  const s=createSurface({time:0,mass:400,fuel:2})
  advanceSurface(s,dt,true)
  near(s.solarJ,0);near(s.heaterJ,0);near(s.inside,inside)
  near(4320000-s.battery,drain,1e-8)
 }
-// Flat, constant-g check: flight times 2v/g = 79.26, 158.52, 317.05 s.
+// Flat, constant-g check: flight times 2v/g = 107.60, 215.21, 430.42 s.
 // The solver also has varying gravity, rotation, and one-second contacts.
-for(const [vz,time] of [[.005,79.26],[.01,158.52],[.02,317.05]]){
+for(const [vz,time] of [[.005,107.60],[.01,215.21],[.02,430.42]]){
  const s={...createSurface({time:0,mass:400,fuel:2}),phase:'hop',z:0,vz}
- while(s.phase==='hop'&&s.t<400)advanceSurface(s,s.t+1)
+ while(s.phase==='hop'&&s.t<500)advanceSurface(s,s.t+1)
  near(s.t,time,1+time*.01);assert.equal(s.phase,'landed')
 }
 // Beyond pad stroke velocity, halve vertical speed. The surface already
-// contributes .10294 m/s to the inertial escape criterion.
-for(const [v,b,lost] of [[.02,0,false],[.7,.35,false],[.71,.355,true],[1,.5,true]]){
+// contributes .11479 m/s to the inertial escape criterion.
+for(const [v,b,lost] of [[.02,0,false],[.65,.325,false],[.66,.33,true],[.7,.35,true],[.71,.355,true],[1,.5,true]]){
  const q=rebound(0,-v)
  near(q.up,b);assert.equal(q.escape,lost)
 }
 // Unlatched, one 12 t boulder, and a massive boulder with jaw slip:
 // F = 1 + c·.06 + .5·dm/dt; the jaw preload gives .5·40 = 20 N.
 for(const [fixed,kg,c,flow,hold,cut] of [[false,12000,.5,.02,.04,1.04],
- [true,12000,.5,.02,1.7039797284,1.04],[true,200000,1,.08,20.04,1.1]]){
+ [true,12000,.5,.02,1.30519759657,1.04],[true,200000,1,.08,18.92662660946,1.1],[true,240000,1,.08,20.04,1.1]]){
  const f=restraint(.04,fixed,kg,c,flow)
  near(f.hold,hold);near(f.reaction,cut)
 }
-near(RYUGU.effective*12000,1.5139797284)
+near(RYUGU.effective*12000,1.11519759657)
 
 // 1 au, 2 au and shadow. North component 0, east:up=1.26:.76
 // makes the optical path perpendicular to the ray. cos incidence=1/√2.
@@ -109,11 +109,11 @@ for(const [T,w] of [[250,0],[500,3.322484765625],[750,17.71991875],[900,36.98182
  near(heatLoss(T),w)
 
 // Dry feed takes (900−250)·900=585 kJ/kg sensible, 170 kJ/kg release.
-// 1 kg yields 32 g H₂O, 33 g CO₂, 0.75·17/14 g NH₃ and 4.25 g H₂S.
+// 1 kg yields 32 g H₂O, 40.37 g CO₂, 0.75·17/14 g NH₃ and 4.25 g H₂S.
 for(const [kg,J,water,carbon,nitrogen,sulfur,gas] of [
- [1,755000,.032,.009,.00075,.004,.070160714286],
- [10,7550000,.32,.09,.0075,.04,.701607142857],
- [18,13590000,.576,.162,.0135,.072,1.262892857143]
+ [1,755000,.032,.01101,.00075,.004,.077530714286],
+ [10,7550000,.32,.1101,.0075,.04,.775307142857],
+ [18,13590000,.576,.19818,.0135,.072,1.395552857143]
 ]){
  near(heatRequired(kg),J)
  const q=products(kg)

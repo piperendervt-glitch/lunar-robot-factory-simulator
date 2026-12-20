@@ -2,7 +2,10 @@ import assert from 'node:assert/strict'
 import {Scene,Vector3,Raycaster} from 'three'
 import {planetFlux,siteFrame,ecliptic,rubble,landedPods} from '../src/ryugu-view.mjs'
 import {AU,ryuguSky} from '../src/ryugu-orbit.mjs'
-import {illumination,spin} from '../src/ryugu-surface.mjs'
+import {illumination} from '../src/ryugu-surface.mjs'
+import {bodyFrame,groundPoint,latLon,tangent,landscape,unit} from '../src/ryugu-landscape.mjs'
+import {rocks,radius} from '../src/ryugu-world.mjs'
+import {chart,moveChart,zoomChart} from '../src/ryugu-atlas.mjs'
 
 const V=(...v)=>new Vector3(...v),{PI}=Math
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-12,a+' ≠ '+b)
@@ -23,19 +26,53 @@ same(V(1,0,0).applyMatrix3(ecliptic),[0,-1,0])
 same(V(1,0,0).applyMatrix3(siteFrame(0)),[0,0,1])
 same(V(1,0,0).applyMatrix3(siteFrame(PI/2)),[-1,0,0])
 same(V(1,0,0).applyMatrix3(siteFrame(PI)),[0,0,-1])
-for(const s of [{t:0,x:0},{t:4320000,x:14.5},{t:34992000,x:-23,siteOffset:155}]){
+for(const s of [{t:0,lat:0,lon:0},{t:4320000,lat:60,lon:14.5},{t:34992000,lat:-23,lon:155}]){
  const {east,north,up}=illumination(s)
- same(V(...ryuguSky(s.t).sun).applyMatrix3(siteFrame(spin(s))),[east,north,up])
+ same(V(...ryuguSky(s.t).sun).applyMatrix3(bodyFrame(s.t)).applyQuaternion(tangent(s).invert()),[east,north,up])
+ near(latLon(unit(s)).lat,s.lat)
+ near(latLon(unit(s)).lon,s.lon)
 }
 
 const shape=rubble(false)
 shape.computeBoundingBox()
-assert.ok(shape.boundingBox.max.x>440&&shape.boundingBox.max.z<410)
+assert.equal(shape.boundingBox.max.x,502)
+assert.equal(shape.boundingBox.max.z,438)
 const pos=shape.attributes.position
-for(let i=0;i<pos.count;i++)assert.ok(Math.hypot(pos.getX(i),pos.getY(i),pos.getZ(i))<460.001)
+for(let i=0;i<pos.count;i++){
+ const p=V().fromBufferAttribute(pos,i)
+ assert.ok(Math.abs(p.length()-radius(latLon(p).lat))<.0001)
+}
 assert.deepEqual(shape.attributes.position.array,rubble(false).attributes.position.array)
 const region=rubble(true)
 assert.ok(region.attributes.position.array.every(Number.isFinite))
+assert.ok(region.attributes.position.count>shape.attributes.position.count)
+// The same solid and ID must be hit through both the far and close meshes.
+const rocky=new Scene(),land=landscape(rocky)
+land.detail({kind:'rock',id:691},{lat:0,lon:0,pitPoints:{a:{lat:0,lon:0}},pits:{a:10}})
+land.detail(null,null)
+for(const rock of [rocks()[0],rocks()[16],rocks()[690]]){
+ for(const focus of [null,rock]){
+  land.refresh(focus)
+  const ray=new Raycaster(unit(rock).multiplyScalar(650),unit(rock).negate())
+  const hit=land.hit(ray)
+  assert.equal(hit.id,rock.id)
+  assert.ok(Math.abs(ray.intersectObject(rocky)[0].distance-(650-groundPoint(rock).length()))<.001)
+ }
+}
+// At 2 px/degree, Greenwich, the antimeridian and a point 60° north.
+const view={zoom:1,lat:0,lon:0}
+for(const [lat,lon,x,y] of [[0,0,378,300],[0,-180,18,300],[60,90,558,180]]){
+ const c=chart(view,756,600)
+ assert.deepEqual(c.project({lat,lon}),{x,y})
+ assert.deepEqual(c.point(x,y),{lat,lon})
+}
+moveChart(view,756,600,20,-60)
+assert.deepEqual(view,{lat:-30,lon:-10,zoom:1})
+const point=chart(view,756,600).point(354,272)
+zoomChart(view,756,600,354,272,4)
+assert.deepEqual(chart(view,756,600).point(354,272),point)
+moveChart(view,756,600,-1600,0)
+assert.equal(view.lon,-179)
 // Passive feet stay at the landing site's ground height. Redrawing
 // or switching saves cannot create new canisters.
 const scene=new Scene(),draw=landedPods(scene)

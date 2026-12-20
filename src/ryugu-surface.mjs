@@ -1,6 +1,6 @@
-// Equatorial site on Ryugu. SI throughout, including electrical and heat
+// Body-fixed geodetic positions on Ryugu. SI throughout, including electrical and heat
 // ledgers (J). The relay calls surfaceCommand only at packet reception.
-import {SOLAR,SIGMA,G0,MIRROR,clamp} from './physics.mjs'
+import {SIGMA,G0,MIRROR,clamp} from './physics.mjs'
 import {PACK,CHARGER} from './realism.mjs'
 import {batteryKW,DISCHARGE_EFF,roverModel,SETPOINT,heatLeak,sleepHeat,thermalRate,trackerWatts} from './rover.mjs'
 import {coldLoad} from './traverse.mjs'
@@ -14,7 +14,8 @@ import {cycles,hitDamage,hitProbability} from './reliability.mjs'
 import {solarStorm} from './radio.mjs'
 import {draw} from './incidents.mjs'
 import {gearbox,motor,controllers} from './drives.mjs'
-import {ryuguPosition,AU} from './ryugu-orbit.mjs'
+import {WORLD,gravityAt,lightAt,nearby,distance,deposit,trajectory,positionAt,thruster,wheel} from './ryugu-world.mjs'
+import {BOARD_LIMIT,PACK_LIMIT} from './rover.mjs'
 
 const G=6.67430e-11,c=299792458
 export function gravity(radius,density,period){
@@ -22,8 +23,8 @@ export function gravity(radius,density,period){
  const g=mu/radius**2
  return {radius,density,period,omega,mu,g,effective:g-omega**2*radius,escape:Math.sqrt(2*g*radius)}
 }
-export const RYUGU=gravity(450,1190,7.63*3600)
-const {radius:R,omega,mu}=RYUGU
+export const RYUGU={...WORLD,...gravityAt({lat:0,lon:0,z:0},false)}
+const {radius:R,omega}=WORLD
 const capacity=PACK*3.6e6,area=specs.pv.area
 const batch=20,caught=.9,container=5
 const cold=250,hot=900,cp=900,releaseJ=170000
@@ -32,39 +33,32 @@ const cold=250,hot=900,cp=900,releaseJ=170000
 const box={mass:componentMass.lBuilder+townCargo.surveyPack[0],skin:roverModel().skin,heater:true}
 const body={machine:box}
 const wing={mount:'track'}
-const longitude=s=>s.x/R+(s.siteOffset||0)*2*Math.PI/560
-export const spin=s=>longitude(s)-s.t*omega
+const toRad=Math.PI/180
+const wrapLon=x=>x-360*Math.floor((x+180)/360)
+const fromBand=s=>wrapLon(((s.x||0)/450+(s.siteOffset||0)*2*Math.PI/560)/toRad)
+export const spin=s=>(s.lon??fromBand(s))*toRad-s.t*omega
 const exhaust=420*G0
 // From the mirror centre to the retort. Match the collector geometry in
 // the view. Use the finite footprint of the nine lunar reflector facets.
 const path=Math.hypot(.76,1.31,1.26)
 const capture=interception(path-.4,Math.PI*.425**2)
 
-// Positive x runs east, opposite the body's rotation. Track the actual
-// Sun vector, including the inclination. A folded array is shuttered at night.
-export function illumination(s,t=s.t){
- const {r}=ryuguPosition(t),distance=Math.hypot(...r),au=distance/AU
- const angle=longitude(s)-t*omega,u=Math.cos(angle),v=Math.sin(angle)
- const up=-(u*r[0]+v*r[1])/distance
- const east=(v*r[0]-u*r[1])/distance,north=-r[2]/distance
- const visible=up>=0||s.z>0&&Math.hypot(east,north)*(R+s.z)>R
- return {au,up,east,north,flux:visible?SOLAR/au**2:0}
-}
-export function optics(light,eta,mirror,tracking=true){
+export const illumination=(s,t=s.t)=>lightAt(s,t)
+export function optics(light,eta,mirror,tracking=true,panel=area){
  const {flux,east,north,up}=light
- const gross=area*flux*eta
+ const gross=panel*flux*eta
  const solar=1000*wire(100,200,CABLE.diameter/Math.SQRT2,(gross-trackerWatts(wing,gross))/1000).net
  const cosine=(.76*east+1.31*north-1.26*up)/path
  const projected=mirror?MIRROR.area*Math.sqrt(clamp((1+cosine)/2)):0
  const beam=flux*projected*.82*MIRROR.useful*capture
  const face=tracking?projected:mirror?MIRROR.area*Math.abs(north):0
- const pressure=flux*(1+area*1.12+face*1.82)/c
+ const pressure=flux*(1+panel*1.12+face*1.82)/c
  return {solar,beam,pressure}
 }
 function power(s,light){
  const age=pvEfficiency(s.pvDose,s.cycles,s.assumptions||undefined)
  const tracking=1-.3*clamp(2*s.trackerWear-1)
- const out=optics(light,age*tracking*(1-s.damage),s.mirror,s.phase==='heat')
+ const out=optics(light,age*tracking*(1-s.damage)*Math.max(0,light.up),s.kit.mirror,s.phase==='heat',s.kit.panel)
  out.beam*=1-s.mirrorDamage
  return out
 }
@@ -75,33 +69,38 @@ export function surfacePower(s){
 
 // A loose boulder can be pulled out before the jaws slip. Compare the
 // weaker of these limits, plus normal load, with each cutting stroke.
-export function restraint(weight,fixed,boulder,cohesion,flow){
- const anchor=fixed?Math.min(40*.5,boulder*RYUGU.effective+cohesion*.3):0
+export function restraint(weight,fixed,boulder,cohesion,flow,g=RYUGU.effective){
+ const anchor=fixed?Math.min(40*.5,boulder*g+cohesion*.3):0
  const reaction=1+cohesion*.06+flow*.5
  return {weight,anchor,hold:weight+anchor,reaction}
 }
 export function forces(s,sun=illumination(s),pressure=power(s,sun).pressure){
- const r=R+s.z,g=mu/r**2-r*omega**2
+ const g=gravityAt(s).effective
  const weight=s.mass*g+pressure*sun.up
- return {...restraint(weight,s.fixed,12000,.5,batch/1000),pressure}
+ const b=s.fixed&&nearby(s,s.kit.reach).find(a=>a.id===s.rock)
+ return {...restraint(weight,!!b,b?.mass||0,.5,batch/1000,g),pressure}
 }
 
 // Report recovered ELEMENTS independently of the mass of the actual
 // stored species H2O, CO2, NH3 and H2S. Oxygen and hydrogen come from
 // the feed, including the unrecovered fraction of its bound water.
 export function products(raw){
- const water=raw*.04*.8,carbon=raw*.03*.3,nitrogen=raw*.0015*.5,sulfur=raw*.04*.1
+ const water=raw*.04*.8,carbon=raw*.0367*.3,nitrogen=raw*.0015*.5,sulfur=raw*.04*.1
  const cargo=water+carbon*44/12+nitrogen*17/14+sulfur*34/32
  return {water,carbon,nitrogen,sulfur,cargo,residue:raw-cargo}
 }
 export const heatLoss=T=>SIGMA*.001*(T**4-cold**4)
 export const heatRequired=kg=>kg*(cp*(hot-cold)+releaseJ)
+export const equipment=({gear,mirror,mass,fuel})=>({
+ launchMass:mass,pack:capacity,panel:area,claw:gear,legs:gear,mirror,reach:4,bag:batch*caught,bin:80,pod:container,tank:fuel
+})
 export function createSurface({time,mass,fuel,gear=true,mirror=true,dose=0,realism={},machine,seed=0,assumptions,
- siteOffset=0,pits={}}){
+ siteOffset=0,pits={},pitPoints={},visits=[],kit=equipment({gear,mirror,mass,fuel})}){
  const m=machine
  return {t:time,at:time,phase:'hover',fixed:false,progress:0,failure:'',x:0,z:20,vx:0,vz:0,
+  lat:0,lon:360*siteOffset/560,vy:0,kit,pitPoints,visits,rock:null,closed:false,queue:[],results:[],sequence:0,
   mass,fuel,spent:0,gear,mirror,seed,realism,assumptions:assumptions||null,
-  battery:capacity,solarJ:0,electricJ:0,rejectedJ:0,
+  battery:kit.pack,solarJ:0,electricJ:0,rejectedJ:0,
   inside:SETPOINT,heaterJ:0,leakJ:0,roundoff:{},
   temperature:cold,heatJ:0,lostJ:0,sensibleJ:0,chemicalJ:0,removedJ:0,
   raw:0,residue:0,scattered:0,vented:0,water:0,carbon:0,nitrogen:0,sulfur:0,cargo:0,siteOffset,pits,
@@ -112,13 +111,18 @@ export function createSurface({time,mass,fuel,gear=true,mirror=true,dose=0,reali
    boardHours:m.boardHours,doseLimit:m.doseLimit,sensorHours:m.sensorHours||0,sensorDoseLimit:m.sensorDoseLimit||0,
    warmJ:m.warmJ,watts:m.watts,efficiency:m.efficiency,open:!!m.relay&&(!m.relay.closed||!!m.relay.failure)}:null}
 }
-const site=s=>Math.round(((longitude(s)/(2*Math.PI))%1+1)%1*560)%560
+export function available(s,point=s){
+ const {key,kg}=deposit(point)
+ return {key,kg:Math.max(0,kg-(s.pits[key]||0))}
+}
+export const packLimit=s=>s.kit.pack*(s.coldPack?.5:1)
+const point=s=>({lat:s.lat,lon:s.lon})
 function phase(s,key){
  s.phase=key;s.progress=0
 }
 function fail(s,reason){
  s.failure=reason
- phase(s,s.z>0?'hop':'failed')
+ phase(s,s.flight?'hop':'failed')
 }
 function impulse(s,dv){
  const kg=s.mass*(-Math.expm1(-dv/exhaust)),burn=Math.min(s.fuel,kg)
@@ -142,19 +146,16 @@ function pulse(s,joules){
  return true
 }
 
-function supply(s,solar,watts,remaining){
- const parked=s.phase==='landed'||s.phase==='fixed'
- while(remaining>0){
-  // A thermostat top-up lasts at most one minute. Split only the
-  // electric/thermal interval, leaving the incident and light clocks alone.
+function supply(s,solar,watts,remaining,ground){
+ const parked=['landed','fixed','wait'].includes(s.phase)
+ let full=true
+ while(remaining>1e-10){
   const dt=parked&&s.inside<SETPOINT?Math.min(60,remaining):remaining
-  const loss=heatLeak(box,cold,s.inside)
-  // The working heater only cuts in below 140 K. Here the same 250 K
-  // background as the retort is used for the hull, also during darkness.
-  const keep=parked?sleepHeat(box,cold,s.inside):coldLoad(cold,0,0)
+  const loss=heatLeak(box,ground,s.inside)
+  const keep=parked?sleepHeat(box,ground,s.inside):coldLoad(ground,0,0)
   const load=watts+keep
   const stored=batteryKW(Math.min(solar-load,CHARGER*1000))*1000*dt
-  const change=clamp(stored,-s.battery,capacity-s.battery)
+  const change=clamp(stored,-s.battery,packLimit(s)-s.battery)
   const used=stored < -s.battery?solar*dt+s.battery*DISCHARGE_EFF:load*dt
   const input=keep*(used/(load*dt))
   tally(s,'solarJ',solar*dt)
@@ -163,45 +164,161 @@ function supply(s,solar,watts,remaining){
   s.battery+=change
   tally(s,'heaterJ',input*dt)
   tally(s,'leakJ',loss*dt)
-  s.inside=Math.min(SETPOINT,s.inside+thermalRate(body,input,loss)*dt)
-  if(!s.battery&&stored<0)return false
+  s.inside+=thermalRate(body,input,loss)*dt
+  if(s.inside<PACK_LIMIT&&!s.coldPack){
+   s.coldPack=true
+   const dead=Math.max(0,s.battery-packLimit(s))
+   s.battery-=dead;tally(s,'rejectedJ',dead)
+  }
+  if(s.inside<BOARD_LIMIT)fail(s,'cold')
+  if(!s.battery&&stored<0)full=false
   remaining-=dt
  }
- return true
+ return full
 }
 
-// The local processor can receive a work plan, never a remote joystick
-// sample. The grip is mechanically latched and needs no standby current.
+// A packet contains choices only. Never accept precomputed positions,
+// costs, deposits or support forces from the sender.
+export function validOrder(o){
+ if(!o||typeof o!=='object')return false
+ const inRange=(x,min,max)=>Number.isFinite(x)&&x>=min&&x<=max
+ switch(o.action){
+  case 'touch':return inRange(o.speed??.02,.001,2)
+  case 'hop':case 'jet':return [o.east,o.north,o.up].every(v=>inRange(v,-2,2))
+  case 'drive':return inRange(o.speed,-2,2)&&inRange(o.seconds,1,600)
+  case 'grip':return Number.isInteger(o.id)&&o.id>=0
+  case 'release':case 'seal':case 'open':return true
+  case 'mine':return inRange(o.kg,.01,100)&&(!o.point||
+   inRange(o.point.lat,-90,90)&&inRange(o.point.lon,-360,360))
+  case 'heat':return inRange(o.temperature,cold,hot)&&inRange(o.seconds,1,604800)&&inRange(o.watts,0,500)
+  case 'wait':return inRange(o.seconds,1,604800)
+  default:return false
+ }
+}
+const idle=s=>['landed','fixed','hover'].includes(s.phase)
+function park(s){phase(s,s.z>0?'hover':s.fixed?'fixed':'landed')}
+function land(s){
+ s.z=s.vx=s.vy=s.vz=0
+ s.visits.push({...point(s),t:s.at})
+ phase(s,s.failure?'failed':'landed')
+}
+function fly(s,v){
+ const a=trajectory(s,v,s.at,{mass:s.mass,mirror:s.kit.mirror,area:s.kit.panel})
+ s.vx=v.east;s.vy=v.north;s.vz=v.up
+ s.lastArc={first:a.first,pending:a.pending,seconds:a.seconds,maxHeight:a.maxHeight,bounces:a.bounces,escape:a.escape,end:a.end}
+ s.flight={...a,start:s.at}
+ phase(s,'hop')
+ if(a.escape&&a.seconds===0){phase(s,'lost');s.failure='escape'}
+}
+function begin(s,o){
+ const p=s.phase,k=s.kit
+ if(s.failure||!idle(s))return 'busy'
+ if(s.blackout&&o.action!=='wait')return 'battery'
+ s.warm=0
+ switch(o.action){
+  case 'touch':case 'slam':{
+   if(p!=='hover')return 'ground'
+   const speed=o.action==='slam'?1:o.speed??.02
+   s.vz=-impulse(s,speed)
+   if(s.vz===-speed)phase(s,'descent')
+   else fly(s,{east:0,north:0,up:s.vz})
+   break
+  }
+  case 'hop':case 'jet':{
+   if(s.fixed)return 'held'
+   let v={east:o.east??.016,north:o.north??0,up:o.up??.05}
+   if(o.action==='hop'){
+    if(!k.legs||p!=='landed')return 'legs'
+    if(!pulse(s,s.mass*(v.east**2+v.north**2+v.up**2)/.4))return 'battery'
+   }else{
+    if(!s.fuel)return 'fuel'
+    v=thruster(v,s.mass,s.fuel)
+    s.fuel-=v.burn;s.spent+=v.burn;s.mass-=v.burn
+   }
+   fly(s,v)
+   break
+  }
+  case 'drive':
+   if(p!=='landed'||!o.seconds)return 'legs'
+   s.wheel=wheel(s,o.speed,o.seconds,s.mass)
+   phase(s,'drive')
+   break
+  case 'release':
+   if(!s.fixed)return 'loose'
+   if(!pulse(s,10))return 'battery'
+   s.fixed=false;s.rock=null;park(s)
+   break
+  case 'grip':{
+   if(p!=='landed'||!k.claw)return 'claw'
+   const b=nearby(s,k.reach).find(a=>o.id==null||o.id===a.id)
+   if(!b)return 'far'
+   s.rock=b.id;phase(s,'grip')
+   break
+  }
+  case 'mine':{
+   if(s.z>0)return 'air'
+   if(s.closed)return 'closed'
+   const target=o.point||point(s)
+   if(distance(s,target)>k.reach)return 'far'
+   const {key,kg}=available(s,target)
+   if(kg<1e-8)return 'empty'
+   if(s.raw||s.residue>=k.bin)return 'full'
+   s.digPoint=point(target);s.digKey=key
+   s.cut=Math.min(o.kg??batch,kg,k.bag/caught,(k.bin-s.residue)/caught)
+   phase(s,'mine')
+   break
+  }
+  case 'open':case 'seal':
+   if(!pulse(s,10))return 'battery'
+   s.closed=o.action==='seal'
+   break
+  case 'heat':
+   if(!s.raw)return 'empty'
+   phase(s,'heat')
+   break
+  case 'wait':phase(s,'wait');break
+  default:return 'invalid'
+ }
+ return ''
+}
+function finish(s,reason=''){
+ const job=s.job
+ if(!job)return
+ const {order,start,electric,fuel}=job
+ const result={seq:++s.sequence,action:order.action,t:s.at,seconds:s.at-start,energy:s.electricJ-electric,
+  battery:s.battery,fuel:fuel-s.fuel,reason:s.failure||reason||job.reason||'',...point(s)}
+ if(job.arc)result.arc=job.arc
+ s.results.push(result)
+ if(s.results.length>64)s.results.shift()
+ delete s.job
+}
+function pump(s){
+ while(!s.job&&idle(s)&&s.queue.length){
+  const order=s.queue.shift()
+  s.job={order,start:s.at,electric:s.electricJ,fuel:s.fuel}
+  const why=begin(s,order)
+  if(why||idle(s)||s.failure)finish(s,why)
+  else if(s.flight)s.job.arc=s.lastArc
+ }
+}
+export function enqueue(s,orders){
+ advanceSurface(s,s.t,true)
+ s.queue.push(...structuredClone(orders))
+ pump(s)
+}
+// The v34 radio accepted individual instructions without a bag switch.
+// Preserve those already in transit, including their original oven mode.
 export function surfaceCommand(s,action){
  advanceSurface(s,s.t,true)
- if(s.failure)return false
- const p=s.phase
- if(p==='hover'&&(action==='touch'||action==='slam')){
-  const speed=action==='touch'?.02:1
-  s.vz=-impulse(s,speed)
-  phase(s,s.vz===-speed?'descent':'hop')
- }else if(p==='landed'&&action==='hop'&&s.gear){
-  const vx=.016,vz=.05,energy=s.mass*(vx*vx+vz*vz)/(.2*2)
-  if(!pulse(s,energy))return false
-  s.vx=vx;s.vz=vz
-  phase(s,'hop')
- }else if(p==='fixed'&&action==='release'){
-  if(!pulse(s,10))return false
-  s.fixed=false;phase(s,'landed')
- }else if(p==='landed'&&s.gear&&action==='grip'){
-  phase(s,'grip')
- }else if((p==='fixed'||p==='landed')&&action==='mine'&&!s.raw&&s.residue+batch*caught<=80){
-  if((s.pits[site(s)]||0)>=40-1e-8)return false
-  phase(s,'mine')
- }else if(p==='fixed'&&action==='heat'&&s.raw>0){
-  phase(s,'heat')
- }else return false
- s.warm=0
- return true
+ if(!idle(s)||s.job||s.queue.length)return false
+ const order={action:action==='slam'?'touch':action,legacy:true}
+ if(action==='slam')order.speed=1
+ if(action==='heat'&&s.raw)s.closed=true
+ if(action==='mine'&&!s.raw)s.closed=false
+ enqueue(s,[order])
+ return !!s.job||!s.results.at(-1)?.reason
 }
 
-// Contact velocity relative to the surface, then escape in the inertial
-// frame. Low-speed shocks are absorbed by the pad. Faster encounters bounce.
 export function rebound(vx,vz){
  const up=Math.abs(vz)>.025?Math.abs(vz)*.5:0
  const east=Math.sign(vx)*Math.max(0,Math.abs(vx)-.5*(Math.abs(vz)+up))
@@ -212,63 +329,55 @@ function contact(s){
  const q=rebound(s.vx,s.vz)
  s.vx=q.east;s.vz=q.up
  if(q.escape){phase(s,'lost');s.failure='escape'}
- else if(q.up||q.east)phase(s,'hop')
- else phase(s,s.failure?'failed':'landed')
-}
-// Polar two-body arc, with tangent velocity measured in the inertial
-// frame. The normal and east components of light pressure act throughout.
-function hop(s,sun,pressure,dt){
- const r=R+s.z,u=r*(s.vx/R-omega)
- const az=(u*u-mu/r)/r-pressure*sun.up/s.mass
- const z=s.z+s.vz*dt+az*dt**2/2
- const v=(r*u-r*pressure*sun.east*dt/s.mass)/(R+z)
- const vx=R*(v/(R+z)+omega)
- s.x+=(s.vx+vx)*dt/2
- s.vx=vx;s.z=z;s.vz+=az*dt
- if(s.z<=0&&s.vz<=0)contact(s)
+ else if(q.up||q.east)fly(s,{east:q.east,north:0,up:q.up})
+ else land(s)
 }
 
 function heat(s,joules,dt){
- s.heatJ+=joules
+ const order=s.job.order,limit=order.temperature??hot
  const loss=Math.min(s.sensibleJ,dt*heatLoss(s.temperature))
- s.lostJ+=loss
- const max=s.raw*cp*(hot-cold)
- const incoming=s.sensibleJ+joules-loss
- s.sensibleJ=Math.min(max,incoming)
+ const max=s.raw*cp*(Math.min(hot,limit)-cold)
+ const required=Math.max(0,max-s.sensibleJ+loss)+(limit>=hot?s.raw*releaseJ-s.chemicalJ:0)
+ const absorbed=Math.min(joules,required)
+ s.heatJ+=joules;s.lostJ+=loss+joules-absorbed
+ const incoming=s.sensibleJ+absorbed-loss
+ s.sensibleJ=Math.min(Math.max(max,s.sensibleJ-loss),incoming)
  s.temperature=cold+s.sensibleJ/(s.raw*cp)
  s.chemicalJ+=incoming-s.sensibleJ
  s.progress=(s.sensibleJ+s.chemicalJ)/heatRequired(s.raw)
- if(s.progress<1)return
- const product=products(s.raw),stored=clamp((container-s.cargo)/product.cargo)
+ if(s.progress<1-1e-12){
+  if(s.at-s.job.start>=order.seconds){s.job.reason='time';park(s)}
+  return
+ }
+ const product=products(s.raw),stored=s.closed?clamp((s.kit.pod-s.cargo)/product.cargo):0
  for(const k of ['water','carbon','nitrogen','sulfur','cargo'])s[k]+=product[k]*stored
  const vent=product.cargo*(1-stored)
+ if(vent>0)s.job.reason='vent'
  s.vented+=vent;s.mass-=vent;s.residue+=product.residue
- // Hot sealed liners stay with the robot. None of their enthalpy can
- // heat the next batch. Reject the unused final fraction of the sample.
- s.lostJ+=s.chemicalJ-s.raw*releaseJ
- s.removedJ+=heatRequired(s.raw)
+ s.removedJ+=s.sensibleJ+s.chemicalJ
  s.raw=s.sensibleJ=s.chemicalJ=0;s.temperature=cold
- phase(s,'fixed')
+ park(s)
 }
 
 function excavate(s,sun,pressure,dt){
  const {reaction,hold}=forces(s,sun,pressure)
  if(reaction>hold){
-  // The tooth separates after its 2 cm stroke. The body receives the
-  // work of the net force and loses contact before it can fill the bag.
-  s.vz=Math.sqrt(2*(reaction-hold)*.02/s.mass)
-  s.fixed=false;phase(s,'hop')
+  s.fixed=false;s.rock=null;s.job.reason='recoil'
+  fly(s,{east:0,north:0,up:Math.sqrt(2*(reaction-hold)*.02/s.mass)})
+  s.job.arc=s.lastArc
   return
  }
- const key=site(s),old=s.pits[key]||0
- const progress=s.progress+dt/1000
- const kg=Math.min(batch*((progress>=1-1e-12?1:progress)-s.progress),40-old)
- s.pits[key]=old+kg
- ;(s.pitX??={})[key]=s.x
+ const key=s.digKey
+ const kg=Math.min(batch*dt/1000,s.cut*(1-s.progress))
+ s.pits[key]=(s.pits[key]||0)+kg
+ s.pitPoints[key]=s.digPoint
  s.scattered+=kg*(1-caught)
- s.progress+=kg/batch
- s.raw=s.progress*batch*caught;s.mass+=kg*caught
- if(s.progress>=1-1e-12||s.pits[key]>=40-1e-8)phase(s,s.fixed?'fixed':'landed')
+ s.progress+=kg/s.cut
+ s.raw=s.progress*s.cut*caught;s.mass+=kg*caught
+ if(s.progress>=1-1e-12){
+  if(s.cut+1e-8<s.job.order.kg)s.job.reason='limited'
+  park(s)
+ }
 }
 
 // Daytime PV tracks the Sun. A low-emissivity night screen closes with
@@ -313,26 +422,56 @@ function ageing(s,sun,t,dt,work){
  if(s.driveWear>=1||work&&m.open)fail(s,'drive')
 }
 
+function coast(s){
+ const a=s.flight,age=s.at-a.start
+ const p=positionAt(a,age)
+ Object.assign(s,{lat:p.lat,lon:p.lon,z:p.z,vx:p.east,vy:p.north,vz:p.up})
+ s.x=R*(s.lon-360*s.siteOffset/560)*toRad
+ s.progress=age/a.seconds
+ if(age<a.seconds-1e-7)return
+ if(a.pending){fly(s,{east:s.vx,north:s.vy,up:s.vz});return}
+ if(a.escape){s.failure='escape';phase(s,'lost')}
+ else land(s)
+ delete s.flight
+}
+
 function integrate(s,end){
  const dt=end-s.at,t=s.at+dt/2
  s.at=end
  const sun=illumination(s,t),{solar,beam,pressure}=power(s,sun)
- const work=s.phase==='mine'||s.phase==='grip',bake=s.phase==='heat',inFlight=s.phase==='hop'
- if(!s.failure)ageing(s,sun,t,dt,work)
+ const work=s.phase==='mine'||s.phase==='grip',bake=s.phase==='heat',inFlight=!!s.flight
+ if(!bake&&s.raw&&s.sensibleJ>0){
+  const loss=Math.min(s.sensibleJ,dt*heatLoss(s.temperature))
+  s.lostJ+=loss;s.sensibleJ-=loss
+  s.temperature=cold+s.sensibleJ/(cp*s.raw)
+ }
+ const o=s.job?.order
+ if(!s.failure)ageing(s,sun,t,dt,work||s.phase==='drive')
  if(!s.failure){
   const m=s.drive,ready=s.warm>=(m?.warmJ||0)
   const actuator=work?((m?.watts||0)+(ready?100/(m?.efficiency||.6):0)):0
   const tracking=bake&&beam>0?1000*MIRROR.drive:0
-  const load=cruiseLoad+actuator+tracking
-  const heater=bake?Math.max(0,solar-load):0
-  if(!supply(s,solar,load+heater,dt))fail(s,'battery')
-  else if(work&&!ready)s.warm+=m.watts*dt
-  else if(work&&s.phase==='mine')excavate(s,sun,pressure,dt)
-  else if(work){
+  const load=cruiseLoad+actuator+tracking+(s.phase==='drive'?s.wheel.energy/o.seconds:0)
+  const heater=bake?(o.watts??Math.max(0,solar-load)):0
+  s.blackout=!supply(s,solar,load+heater,dt,sun.temperature)
+  if(s.failure){/* The board no longer drives any actuators. */}
+  else if(s.blackout&&!inFlight){
+   if(s.job)s.job.reason='battery'
+   if(s.z>0)fly(s,{east:s.vx,north:s.vy,up:s.vz})
+   else park(s)
+  }else if(work&&!ready)s.warm+=m.watts*dt
+  else if(s.phase==='mine')excavate(s,sun,pressure,dt)
+  else if(s.phase==='grip'){
    s.progress+=dt/120
-   if(s.progress>=1-1e-12){s.fixed=true;phase(s,'fixed')}
+   if(s.progress>=1-1e-12){s.fixed=true;park(s)}
   }else if(bake)heat(s,(beam+heater*.9)*dt,dt)
-  else if(s.phase==='hover'||s.phase==='descent'){
+  else if(s.phase==='drive'){
+   s.progress=(end-s.job.start)/o.seconds
+   if(s.progress>=1-1e-8){
+    s.job.reason='slip'
+    fly(s,s.wheel);s.job.arc=s.lastArc
+   }
+  }else if(s.phase==='hover'||s.phase==='descent'||s.phase==='wait'&&s.z>0){
    const {weight}=forces(s,sun,pressure)
    const dv=Math.hypot(weight,pressure*sun.east-2*s.mass*omega*s.vz,pressure*sun.north)*dt/s.mass
    const powered=dv?dt*impulse(s,dv)/dv:dt
@@ -340,25 +479,119 @@ function integrate(s,end){
    if(s.phase==='descent')s.progress=1-s.z/20
    if(s.z<=1e-9)contact(s)
    else if(powered<dt-1e-9){
-    phase(s,'hop')
-    hop(s,sun,pressure,dt-powered)
+    fly(s,{east:s.vx,north:s.vy,up:s.vz})
+    s.flight.start-=dt-powered
+    coast(s)
    }
   }
+  if(s.phase==='wait'){
+   s.progress=(end-s.job.start)/o.seconds
+   if(s.progress>=1-1e-8)park(s)
+  }
  }
- if(inFlight||s.phase==='hop'&&s.failure)hop(s,sun,pressure,dt)
+ if(inFlight)coast(s)
+ if(idle(s)||s.phase==='failed'||s.phase==='lost')finish(s)
+ pump(s)
 }
-
-// Integrate whole samples on the simulation clock. A plan reception
-// closes the last partial sample at its own timestamp.
+function stepSize(s){
+ const p=s.phase
+ if(s.flight)return Math.min(s.at-s.flight.start<10?1:10,Math.max(.00001,s.flight.start+s.flight.seconds-s.at))
+ if(p==='wait'||p==='drive'||p==='heat'){
+  const remaining=(s.job.order.seconds??Infinity)-(s.at-s.job.start)
+  return Math.min(p==='wait'?60:p==='drive'?1:10,Math.max(.00001,remaining))
+ }
+ return p==='landed'||p==='fixed'?300:p==='hover'?60:1
+}
+// Full intervals are independent of display speed, even after a save.
 export function advanceSurface(s,until,flush=false){
  if(until<s.t)return
  s.t=until
  while(s.phase!=='lost'&&s.phase!=='failed'){
-  const span=s.phase==='landed'||s.phase==='fixed'?300:s.phase==='hover'?60:s.phase==='heat'?10:1
-  if(s.at+span>until){
+  if(s.phase==='hop'&&!s.flight)fly(s,{east:s.vx,north:s.vy,up:s.vz})
+  const next=s.at+stepSize(s)
+  if(next>until){
    if(flush&&s.at<until)integrate(s,until)
    break
   }
-  integrate(s,s.at+span)
+  integrate(s,next)
+ }
+}
+
+// Predict only from telemetry, any known unacknowledged commands and the
+// public environment. Future random damage is deliberately unknowable.
+export function estimate(report,t){
+ const s=structuredClone(report.mission.surface)
+ s.realism={...s.realism,meteor:false}
+ s.seed=0
+ for(const packet of report.sent||[]){
+  if(packet.due>t)break
+  advanceSurface(s,packet.due,true)
+  enqueue(s,packet.orders)
+ }
+ advanceSurface(s,t)
+ return s
+}
+export function forecast(report,due,orders){
+ const s=estimate(report,due)
+ advanceSurface(s,due,true)
+ const rows=[]
+ function drain(){
+  const deadline=s.at+8*86400
+  while((s.job||s.flight)&&(!s.failure||s.flight)&&s.at<deadline){
+   s.t=s.at+stepSize(s)
+   integrate(s,s.t)
+  }
+ }
+ drain()
+ let path
+ for(const order of orders){
+  if(!validOrder(order)||s.failure||s.job||s.flight){
+   rows.push({reason:s.failure||(s.job||s.flight?'pending':'invalid'),seconds:0,energy:0,battery:s.battery,fuel:0})
+   continue
+  }
+  const {sequence,at,electricJ,fuel}=s
+  enqueue(s,[order])
+  if(s.flight)path=s.flight.path
+  drain()
+  rows.push(s.sequence!==sequence?s.results.at(-1):{
+   reason:s.failure||'pending',seconds:s.at-at,energy:s.electricJ-electricJ,battery:s.battery,fuel:fuel-s.fuel
+  })
+ }
+ return {rows,end:s,path}
+}
+
+export function migratePits(pits={},prior={}){
+ const bag={},locations={}
+ for(const [index,kg] of Object.entries(pits)){
+  const x=prior.pitX?.[index]
+  const p={lat:0,lon:x==null?wrapLon(360*Number(index)/560):fromBand({x,siteOffset:prior.siteOffset})}
+  const key=deposit(p).key
+  bag[key]=(bag[key]||0)+kg;locations[key]=p
+ }
+ return {pits:bag,pitPoints:locations}
+}
+export function migrateSurface(s){
+ if(!s||s.kit)return
+ const start={lat:0,lon:fromBand(s)}
+ Object.assign(s,start,migratePits(s.pits,s),{kit:equipment({...s,fuel:s.fuel+s.spent}),vy:0,
+  queue:[],results:[],sequence:0,closed:s.phase==='heat',visits:s.z?[]:[{...start,t:s.at}],rock:null})
+ if(s.fixed||s.phase==='grip'){
+  const b=nearby(s,s.kit.reach)[0]
+  s.rock=b?.id??null
+  if(!b){
+   s.fixed=false
+   if(s.phase==='fixed'||s.phase==='grip')park(s)
+  }
+ }
+ if(!idle(s)&&!s.failure){
+  s.job={order:{action:s.phase==='descent'?'touch':s.phase,legacy:true},start:s.at,electric:s.electricJ,fuel:s.fuel}
+  if(s.phase==='mine'){
+   const taken=s.raw/caught
+   s.cut=Math.min(batch,taken+available(s).kg)
+   s.digPoint=start;s.digKey=deposit(start).key
+   if(s.cut<=taken+1e-8){park(s);finish(s,'limited')}
+   else s.progress=taken/s.cut
+  }
+  if(s.phase==='hop')fly(s,{east:s.vx,north:0,up:s.vz})
  }
 }

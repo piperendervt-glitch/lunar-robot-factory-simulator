@@ -5,6 +5,8 @@ import './port29.mjs'
 import './ryugu-surface.mjs'
 import './ryugu-obstacles.mjs'
 import './ryugu.mjs'
+await import('./start40.mjs')
+await import('./plans40.mjs')
 import './plant24.mjs'
 import './line-grid.mjs'
 import './road26.mjs'

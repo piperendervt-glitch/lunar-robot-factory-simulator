@@ -141,8 +141,9 @@ const brand='<div class="brand">'+ico('logo')+'<div><strong>LUNAR</strong><small
 const button=(k,s,cls='',off=false,tt='')=>'<button data-key="'+k+'" class="'+cls+'" '+(off?'disabled ':'')+(tt?'aria-label="'+tt+'" title="'+tt+'"':'')+'>'+s+'</button>'
 const attr=(k,sel)=>k===sel?'sel':''
 import {loadMission,writeMission,matchesSave} from './save.mjs'
+import {starts,startWorld} from './starts/index.mjs'
 const prefix='lrfs'+SAVE_VERSION+'.'
-const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(prefix+k)??localStorage.getItem('lrfs33.'+k)??localStorage.getItem('lrfs32.'+k)??localStorage.getItem('lrfs31.'+k)??localStorage.getItem('lrfs30.'+k)??localStorage.getItem('lrfs29.'+k))??d}catch{return d}}
+const read=(k,d)=>{try{for(let v=SAVE_VERSION;v>=29;v--){const data=localStorage.getItem('lrfs'+v+'.'+k);if(data!==null)return JSON.parse(data)??d}}catch{}return d}
 const write=(k,d)=>{
  try{
   const store=value=>localStorage.setItem(prefix+k,value)
@@ -354,7 +355,7 @@ const txt=k=>({
  
  missing:D('Pick a frame.','セルを選択してください。')
 })[k]||(lines[k]?D(...lines[k]):incidentLabel(k,D)||k)
-const ui=()=>({D,button,ico,name,stone:masonry(),ja,duration,elapsed,credits,txt,key,profile:profileName(),reading:equipmentReading,cargoList,cargoTask,onSupplyRun})
+const ui=()=>({D,button,ico,name,stone:masonry(),ja,duration,elapsed,credits,txt,key,profile:profileName(),reading:equipmentReading,cargoList,cargoTask,onSupplyRun,workNotice})
 function note(str,ms=2550){if(modal)return;$('toast').hidden=false;$('toast').textContent=str;message=performance.now()+ms}
 let cache={}
 // Live readings change while the pointer is held down. Retain the
@@ -383,6 +384,15 @@ function html(k,s){
  if(cache[k]!==s){let o=$(k),pos=o.firstElementChild?.scrollTop||0;o.innerHTML=s;cache[k]=s;if(pos&&o.firstElementChild)o.firstElementChild.scrollTop=pos}
 }
 H.innerHTML='<div id="game" hidden><div class="shade"></div><div id="markers"></div><aside id="inspect" class="panel" hidden></aside><div id="quick" class="panel" hidden></div><div id="finder" class="panel" hidden></div><header>'+brand+'<div class="panel" id="stats"></div><div class="panel" id="tools"></div></header><section id="timeline"><div class="panel" id="clock"><div id="elapsed"></div><div id="rates" class="buttons"></div></div><div id="eta"></div></section><div id="lesson" hidden></div><div id="objective" role="button" tabindex="0"></div><div id="mini" class="panel"></div><div id="rail"></div><div id="desk"></div><div id="trail"></div><div id="joy" hidden><i></i></div><footer><nav class="panel modes" id="tabs"></nav><div id="action" class="panel"></div></footer></div><div id="intro"></div><div id="toast" hidden></div><div id="modal" hidden></div>'
+import {workDesk,workNotice} from './ryugu-desk.mjs'
+$('game').insertAdjacentHTML('beforeend','<aside id="ryWork" hidden></aside><aside id="ryTarget" hidden></aside>')
+const fieldDesk=workDesk($('ryWork'),$('ryTarget'),{D,button,duration,note,refresh:readout,send(orders){
+ const issue=command(w,'ryugu',['plan',{orders}])
+ if(issue){note(ryuguError(issue,ui()));return false}
+ save()
+ note(D('Plan transmitted','計画を送りました'))
+ return true
+}})
 let visibleObjects=[],arrival,lastProjection
 const estimateTrip=tripReader(workerSource)
 let tripOrder=0
@@ -624,7 +634,11 @@ function timeline(active){
  html('rates',button('pause',ico(paused?'play':'pause'),paused?'sel':'',false,D('Play / Pause','再生・一時停止')+' ('+key('pause')+')')+
   SPEEDS.map(v=>button('speed:'+v,fmt(v)+'×',attr(v,speed),false,D('Speed ','倍率 ')+fmt(v)+'×')).join(''))
  let s=limited&&!paused?'<em>'+D('Limited to ','計算上限 ')+Number(limited.toFixed(1))+'×</em>':''
- if(speed===1000000&&warpEnd)s+='<em>'+D('Ryugu · ','リュウグウ　')+remaining(Math.max(0,warpEnd-world.t))+'</em>'
+ if(speed===1000000&&warpEnd){
+  const m=w.ryuguReport?.mission,eta=m?.phase==='out'?m.out.end:m?.phase==='back'?m.back.end:warpEnd
+  s+=button('ryugu',D('Ryugu · ','リュウグウ　')+phaseName(m,D)+'　'+
+   (world.t<eta?remaining(eta-world.t):D('Space to pause','空白キーで停止')))
+ }
  else if(speed===1000000&&world.trial)s+='<em>'+D('Recording · ','実走記録中・')+remaining(Math.max(0,world.trial.end/30-world.t))+'</em>'
  const p=w.port,g=p.guest
  if(w.crew?.warnings.length){
@@ -882,6 +896,8 @@ function readout(){
  $('game').classList.toggle('observing',!!u.observe)
  $('stats').hidden=!!u.observe?.startsWith('ryugu')
  $('finder').hidden=!u.observe
+ if(u.observe?.startsWith('ryugu'))fieldDesk.update(w)
+ else fieldDesk.hide()
  if(u.observe){
   const names={rover:D('Mining rover ','採掘ローバー ')+two(w.camera+1),mast:D('Spectral camera','分光カメラ'),ice:D('Cold trap','永久影'),rim:D('Ridge','尾根')}
   names.walk=D('Interior tour · WASD','内部見学 · WASD')
@@ -891,9 +907,9 @@ function readout(){
    html('finder',evaButtons(w,ui(),true)+groupHelmet(v))
   }else if(u.observe.startsWith('ryugu')){
    const m=w.ryuguReport?.mission
-   html('finder','<span>'+D('Ryugu · synthetic terrain, not surveyed','リュウグウ・実測の地形ではない')+'　'+phaseName(m,D)+'　'+
-    (m?.phase==='surface'?D('Report age ','観測から ')+remaining(w.t-w.ryuguReport.t):D('Predicted orbit','予測軌道'))+'</span>'+
-    viewLinks(ui())+button('ryugu',D('Plan','遠征計画'))+button('resetCam',D('Base','基地へ')))
+   html('finder',button('resetCam',D('Moon','月面に戻る'))+viewLinks(ui())+
+    (m?.phase==='surface'?button('rySelect',D('Robot 01','機体 01')):'')+
+    button('ryugu',D('Expedition','遠征計画'))+'<span>'+D('Ryugu · synthetic terrain','リュウグウ · 実測の地形ではありません')+'　'+phaseName(m,D)+'</span>')
   }else html('finder','<span class="mono">'+names[u.observe]+'　'+(u.offline?D('No signal','信号なし'):'AZ '+az.toFixed(1)+'°　EL '+(-u.alt*deg).toFixed(1)+'°')+'</span>'+
    (u.walk?button('xr','VR'):'')+button('clean',D('Hide HUD','表示を消す')+' · '+key('clean'))+button('resetCam',D('Back to base','基地へ')))
  }
@@ -1363,7 +1379,7 @@ function dialog(k,returning=false){
   s=displaySettings(sound,textSize,widget())
  }else if(k==='replace'){
   title=D('Replace the current mission?','現在のミッションを置き換えますか？')
-  s=button('confirmLaunch',D('Launch a new mission','新しく打ち上げる'),'hot')
+  s=button('confirmLaunch',pendingLaunch?.baseStart?D('Start from this base','この基地から始める'):D('Launch a new mission','新しく打ち上げる'),'hot')
  }else if(k==='earth'){
   title=ryTab?D('Earth　/　Ryugu expedition','地球　/　リュウグウ遠征'):D('Earth desk','地球との窓口');s=earthDesk()
  }else if(k==='fleet'){
@@ -1606,7 +1622,7 @@ function unsaved(){
  }catch{return true}
 }
 function resetConsole(){
- ryDraft=ryTab=warpEnd=null
+ ryDraft=ryTab=warpEnd=null;fieldDesk.reset()
  tripOrder++
  atlas.toggle(false)
  invalidateBatch()
@@ -1662,7 +1678,7 @@ function home(){
  world=w=null
  planLanguage=null
  document.documentElement.lang=ja?'ja':'en'
- H.insertAdjacentHTML('afterbegin',departure(!!loaded.world,widget()))
+ H.insertAdjacentHTML('afterbegin',departure(!!loaded.world,widget(),starts))
  drawHome()
  setTimeout(()=>{if($('home'))stage.primeFlight?.()},1250)
 }
@@ -1672,8 +1688,28 @@ function drawHome(){
  stage.draw(homePreview,{...u,homeScene:true,pan:null,inspectFocus:null,mode:'base',intro:9,launch:PRELUDE,flight:null,snap:true,az:.63,alt:.28,dist:innerWidth/innerHeight>1.4?21:24},0)
 }
 window.addEventListener('resize',()=>requestAnimationFrame(drawHome))
-function launch(plan){
+async function launch(plan){
  if(loaded.world){pendingLaunch=plan;dialog('replace');return}
+ if(plan?.baseStart){
+  const screen=$('home')
+  if(!screen||screen.inert)return
+  screen.inert=true
+  try{
+   const base=await startWorld(plan.baseStart)
+   if(screen!==$('home'))return
+   loaded={source:SAVE_VERSION,world:base}
+   write('pendingGuides',[])
+   resume()
+   paused=true
+   save()
+   readout()
+  }catch(error){
+   screen.inert=false
+   screen.querySelector('small').textContent=D('Unable to read the saved base.','基地の保存を読み込めません。')
+   console.error(error)
+  }
+  return
+ }
  resetConsole()
  sound.start()
  world=fieldLaunch(init(plan))
@@ -1756,8 +1792,7 @@ function remotePacket(){
 function drawFrame(dt){
  if(u.observe?.startsWith('ryugu')){
   const r=w.ryuguReport,m=r?.mission
-  if(!m||['home','lost','missed','preparing'].includes(m.phase))mode('base',true)
-  else u.ryugu={ja,mission:m,t:m.phase==='surface'?r.t:Math.min(w.t,(m.phase==='back'?m.back:m.out).end)}
+  if(m)u.ryugu={ja,...fieldDesk.display(m),t:m.phase==='surface'?w.t:Math.min(w.t,(m.phase==='back'||m.phase==='home'?m.back:m.out).end)}
  }
  if(u.walk)u.walk.keys=modal?{}:keys
  if(u.helmet)u.helmet.ja=ja
@@ -1995,6 +2030,7 @@ function dispatch(key){
  }
  if(key==='resume')return resume()
  if(key==='liftoff')return launch()
+ if(key.startsWith('startBase:'))return launch({baseStart:key.split(':')[1]})
  if(key==='confirmLaunch'){
   const plan=pendingLaunch
   pendingLaunch=undefined;loaded.world=null
@@ -2157,6 +2193,8 @@ function dispatch(key){
   if(!issue)save()
   dialog(w.radio||issue?'':'spaceport')
   if(issue)note(portError(issue,D))
+ }else if(cmd.startsWith('ry')&&fieldDesk.act(cmd,value)){
+  // Unsent edits belong to the remote inspector.
  }else if(cmd==='ryExit'){
   ryTab=null;dialog('earth')
  }else if(cmd==='ryugu'){
@@ -2180,7 +2218,7 @@ function dispatch(key){
   if(issue)note(ryuguError(issue,ui()))
  }else if(cmd==='ryView'&&w.ryuguReport){
   dialog('');mode('base',true)
-  Object.assign(u,{observe:value,az:0,alt:0,fov:42,snap:true})
+  Object.assign(u,{observe:value,ryuguViewId:(u.ryuguViewId||0)+1,az:0,alt:0,fov:42,snap:true})
  }else if(cmd==='ryWarp'&&Number(value)>world.t){
   dialog('');warpEnd=Number(value);speed=1000000;limited=0;paused=false;then=performance.now()
  }else if(cmd==='ryHome'&&w.ryuguReport?.mission.landing){
@@ -2740,6 +2778,13 @@ window.addEventListener('keydown',e=>{
   if(k==='Escape')back()
   return
  }
+ if(u.observe?.startsWith('ryugu')){
+  if(k==='Escape'){if(fieldDesk.escape())readout();else dispatch('menu');return}
+  if(k==='KeyM'){dispatch('ryView:'+(u.observe==='ryuguMap'?'ryugu':'ryuguMap'));return}
+  if(k==='Space'){dispatch('pause');return}
+  if(k==='Home'){dispatch('resetCam');return}
+  return
+ }
  if(world.teleop.active){
   const key={Digit1:'viewMode:A',Digit2:'viewMode:B',Digit3:'viewMode:C',Digit4:'viewMode:D',
    KeyT:'pilot',Escape:'leavePilot',Space:'pause',KeyM:'lab:live',Enter:'waypoint'}[k]
@@ -2942,10 +2987,10 @@ function report({used,free,paid,reason,last,focus,suggest,select,cutting,notific
  refreshDisplay()
  if(u.intro>=9)samplePower(series,w)
  if(cutting)introduce('guide-bucket')
- const calls=control.observe(w,notifications)
+ const calls=control.observe(w,notifications,undefined,!!warpEnd||u.observe?.startsWith('ryugu'))
  logs.push(...notifications,...calls)
  if(logs.length>240)logs.splice(0,logs.length-240)
- if(last||paid!==w.accounts.latest||calls.length)unread++
+ if(last||paid!==w.accounts.latest||calls.length)unread+=warpEnd?Math.max(1,notifications.length+calls.length):1
  // An impact is reported in Notices. Only an explicit visit moves the view.
  if(u.mode==='build'){
   if(u.chain){
@@ -2953,7 +2998,7 @@ function report({used,free,paid,reason,last,focus,suggest,select,cutting,notific
    if(joined||select!=null)u.sel=select??+joined.where.split(':')[1]
   }
  }
- if(reason||warpEnd&&world.t>=warpEnd-1e-7){
+ if(reason&&!warpEnd){
   warpEnd=null
   speed=1;limited=0;fraction=0
  }
@@ -2964,14 +3009,14 @@ function report({used,free,paid,reason,last,focus,suggest,select,cutting,notific
  }
  if(last||paid!==w.accounts.latest){
   const low=last==='lowBattery'&&w.history?.findLast(e=>e.type==='lowBattery')
-  const label=low?D(...batteryMessage(+low.id.slice(5))):last==='crewWarning'&&w.crew?.warnings.length?hazardText(w.crew.warnings[0].key,ja).name:last==='commandFailed'?D('Rejected · see event log','指示を実行できません。記録を確認'):last==='blocked'?D('No route to this site. Check the slope and clearance.','指定地点まで走れません。傾斜と通り道の幅を確認してください。'):txt(last)
+  const label=last==='ryuguUpdate'&&notifications.at(-1)?.phase?workNotice(notifications.at(-1),D):low?D(...batteryMessage(+low.id.slice(5))):last==='crewWarning'&&w.crew?.warnings.length?hazardText(w.crew.warnings[0].key,ja).name:last==='commandFailed'?D('Rejected · see event log','指示を実行できません。記録を確認'):last==='blocked'?D('No route to this site. Check the slope and clearance.','指定地点まで走れません。傾斜と通り道の幅を確認してください。'):txt(last)
   const receipt=paid!==w.accounts.latest&&w.accounts.paid[w.accounts.latest]
   note((receipt?D('Contract paid ','地球から入金 ')+'+'+credits(receipt.cr)+'　':'')+(label||'')+(reason?D('  ·  Back to 1×','  ·  1× に戻しました'):''))
   sound.set(reportCue(reason,last))
  }
  const v=w.rovers[u.rover]
  const progress=v&&[!!v.goal,v.lift===1,v.lift===0,!!v.aligning,!!v.tipping,v.stalled?.id,w.jobs.length].join('/')
- if(reason||last||paid!==w.accounts.latest||modal||progress!==lastProgress||performance.now()-saveTime>3000)save()
+ if(performance.now()-saveTime>3000||!warpEnd&&(reason||last||paid!==w.accounts.latest||modal||progress!==lastProgress))save()
  lastProgress=progress
  return used
 }
@@ -2998,7 +3043,7 @@ function play(dt,sync=false){
  // fill the budget, drop only the unmet display speed. Never catch up after
  // an alert, a pause or a speed change.
  const background=!sync&&simulation.active
- const amount=warpEnd?Math.min(ticks,Math.round((warpEnd-world.t)*30)):
+ const amount=warpEnd?ticks:
   speed===1000000&&world.trial&&!world.trial.done?Math.min(ticks,world.trial.end-Math.round(world.t*30)):ticks
  const job=controls(amount,speed===1?Infinity:background?48:clamp(dt*700,12,65))
  if(!sync&&speed===1)pendingRealTime=job

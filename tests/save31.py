@@ -29,7 +29,7 @@ with sync_playwright() as sw:
         page.on('console', lambda m: errors.append(m.text[:300]) if m.type == 'error' else None)
         slot = f'lrfs{v}.world'
         page.add_init_script(f"""
-            localStorage.setItem('lrfs34.ja','true')
+            localStorage.setItem('lrfs35.ja','true')
             if (!localStorage.getItem('{slot}')) localStorage.setItem('{slot}',{json.dumps(data)})
         """)
         page.goto(url)
@@ -39,14 +39,14 @@ with sync_playwright() as sw:
             warning.wait_for()
             assert f'保存版 {v} は移行できません' in warning.inner_text()
             assert warning.evaluate('e => e.getBoundingClientRect().right <= innerWidth && e.scrollWidth <= e.clientWidth')
-            assert page.evaluate("localStorage.getItem('lrfs34.world')") is None
+            assert page.evaluate("localStorage.getItem('lrfs35.world')") is None
         else:
             page.locator('[data-key="resume"]').click()
             page.wait_for_selector('#game')
             def clock():
                 return page.evaluate("""()=>{
-                    const w=JSON.parse(localStorage.getItem('lrfs34.world'))
-                    if(!w||w.v!==34)throw Error('Missing v34 save')
+                    const w=JSON.parse(localStorage.getItem('lrfs35.world'))
+                    if(!w||w.v!==35)throw Error('Missing v35 save')
                     return w.t
                 }""")
             start = clock()

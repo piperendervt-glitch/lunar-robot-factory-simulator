@@ -13,6 +13,7 @@ export function simulate(w,{ticks,steer,speed,off={},focusTime,helmet=false,expe
  const station=()=>helmet||localDesk(w)?null:w.downlink
  const received=()=>station()?.report||w
  const notifications=[]
+ let seen=received().ryuguReport?.mission
  let deck={...received().equipment},reactorJob=!!received().fission?.work
  const free=received().free,paid=received().accounts.latest
  let revision=received().rev,reason,last,focus,select,suggest=false,cutting=false
@@ -61,6 +62,17 @@ export function simulate(w,{ticks,steer,speed,off={},focusTime,helmet=false,expe
    // Never attach this transient buffer to the simulation or a saved packet.
    const fitted=shown.events.includes('installed')&&Object.keys(shown.equipment).find(k=>shown.equipment[k]>(deck[k]||0))
    for(const type of shown.events){
+    if(type==='ryuguUpdate'&&shown.ryuguReport?.mission){
+     const m=shown.ryuguReport.mission
+     if(m===seen)continue
+     const seq=seen?.id===m.id?seen.surface?.sequence||0:0
+     const done=m.surface?.results.filter(o=>o.seq>seq)||[]
+     const item={type,t:shown.t,where:'ryugu',phase:m.phase==='surface'?m.surface.phase:m.phase}
+     for(const {seq,action,reason} of done)notifications.push({...item,seq,action,reason})
+     if(!done.length||m.phase!=='surface')notifications.push(item)
+     seen=m
+     continue
+    }
     const j=shown.jobs[0]
     const where=type==='arrival'?'lander:'+(shown.landers.length-1):
      type==='impact'?'crater:'+(shown.impacts.length-1):
@@ -78,8 +90,7 @@ export function simulate(w,{ticks,steer,speed,off={},focusTime,helmet=false,expe
     if(type!=='command'&&!shown.history?.slice(-10).some(e=>e.type===type))notifications.push({type,t:shown.t,where})
    }
    if(fitted)deck={...shown.equipment}
-   if(expedition)reason=shown.events.find(k=>k==='ryuguUpdate'||k==='commandFailed')
-   else if(speed>1&&!(speed===1000000&&w.trial))reason=stopReason(shown.events,off)
+   if(!expedition&&speed>1&&!(speed===1000000&&w.trial))reason=stopReason(shown.events,off)
    // A later radio alert in the same frame must not bury an inquiry.
    if(shown.events.includes('crewReport'))last='crewReport'
    else if(last!=='crewReport')last=reason||shown.events.at(-1)

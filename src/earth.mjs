@@ -22,7 +22,7 @@ function stationPacket(w,previous){
  for(const key of channels)if(w[key]!=null)body[key]=w[key]
  // Relay the last received report, never the on-board state or its queues.
  if(body.ryuguLog){
-  const {pits,...ledger}=body.ryuguLog
+  const {pits,pitPoints,visits,...ledger}=body.ryuguLog
   body.ryuguLog=ledger
  }
  if(body.teaching){

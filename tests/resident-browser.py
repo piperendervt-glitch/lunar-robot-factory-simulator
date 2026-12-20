@@ -31,7 +31,7 @@ with sync_playwright() as session:
     page.evaluate("w => localStorage.setItem('lrfs25.world', JSON.stringify(w))", old)
     page.goto(qa)
     page.locator('[data-key="resume"]').click()
-    page.wait_for_function("() => JSON.parse(localStorage.getItem('lrfs34.world'))?.v===34")
+    page.wait_for_function("() => JSON.parse(localStorage.getItem('lrfs35.world'))?.v===35")
     assert page.evaluate("() => JSON.parse(localStorage.getItem('lrfs25.world')).v") == 25
     assert page.evaluate("() => lab.w.credits") == old['credits']
     assert page.evaluate("() => lab.w.crew.people.length") == 0

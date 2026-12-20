@@ -18,7 +18,17 @@ import {spaceDoseRate} from './reactor.mjs'
 import {solarStorm} from './radio.mjs'
 import {expeditionPlan,attitude,podBudget,podDry,trim,cruiseLoad,cruisePower,returnBurns} from './ryugu-flight.mjs'
 import {DAY,ryuguSky,transfer} from './ryugu-orbit.mjs'
-import {advanceSurface,createSurface,surfaceCommand} from './ryugu-surface.mjs'
+import {advanceSurface,createSurface,surfaceCommand,validOrder,enqueue,migratePits,migrateSurface,equipment} from './ryugu-surface.mjs'
+
+export function migrateExpedition(w){
+ const active=w.ryugu
+ if(w.ryuguLog?.pits)Object.assign(w.ryuguLog,migratePits(w.ryuguLog.pits,active?.surface||{}))
+ for(const m of [active,w.ryuguReport?.mission,active?.buffer?.mission,...(active?.downlink||[]).map(a=>a.mission)]){
+  if(!m)continue
+  m.kit??=equipment({...m,fuel:attitude})
+  migrateSurface(m.surface)
+ }
+}
 
 const done=m=>!m||m.phase==='lost'||m.phase==='home'
 const held=w=>w.ryuguRobot||(w.driver?.robot?.id==='lBuilder'?w.driver.robot:null)
@@ -71,7 +81,7 @@ function launch(w,o,send){
  withdrawOrbital(w,'propellant',q.fuel)
  const log=w.ryuguLog??={flights:0,fees:0,landings:[]}
  w.credits-=q.upper.fee;log.fees+=q.upper.fee
- const m=w.ryugu={...plan,id:++log.flights,robot,chip,phase:'preparing',created:w.t,
+ const m=w.ryugu={...plan,kit:equipment({...plan,fuel:attitude}),id:++log.flights,robot,chip,phase:'preparing',created:w.t,
   uplink:[],downlink:[],coolKwh:0,warm:0,back:null,surface:null}
  m.upper.arrival=w.t+SUPPLY.small.flight
  if(rail){
@@ -108,7 +118,11 @@ function rebook(w,o){
  publish(w,m);w.span=null
  return ''
 }
-const commands=['touch','slam','grip','mine','heat','hop','release','return']
+const commands=['touch','slam','grip','mine','heat','hop','release','return','plan']
+export function delivery(t,count=1){
+ const link=ryuguSky(t)
+ return tick(t+link.delay+(4096+Math.max(0,count-1)*512)/link.bps)
+}
 export function ryuguCommand(w,action,o,send){
  if(action==='hold'){
   if(held(w))return 'busy'
@@ -120,15 +134,19 @@ export function ryuguCommand(w,action,o,send){
  if(action==='rebook')return rebook(w,o)
  if(!commands.includes(action))return 'invalid'
  const m=w.ryugu,r=w.ryuguReport
- if(!m||r?.mission.phase!=='surface'||r.pending)return 'state'
+ if(!m||r?.mission.phase!=='surface'||r.pending&&action!=='plan')return 'state'
+ if(action==='plan'&&(!Array.isArray(o?.orders)||!o.orders.length||o.orders.length>64||!o.orders.every(validOrder)))return 'invalid'
  if(action==='return'&&(!Number.isInteger(o?.day)||o.day>1e6||o.day*DAY<=w.t||
    !(Number.isInteger(o.days)&&o.days>=60&&o.days<=730)||!Number.isFinite(o.kg??0)||o.kg<0||o.kg>5||
    !inLandingField(o.site??defaultSite)))return 'invalid'
  if(!stationOnline(rates(w)))return 'down'
- const link=ryuguSky(w.t)
- const due=tick(w.t+link.delay+4096/link.bps)
+ const due=Math.max(delivery(w.t,o?.orders?.length),m.uplink.at(-1)?.due+1/30||0)
  const site=action==='return'?{...(o.site??defaultSite)}:undefined
- m.uplink.push({action,sent:w.t,due,day:o?.day,days:o?.days,kg:o?.kg||0,site})
+ if(action==='plan'){
+  const packet={action,sent:w.t,due,orders:structuredClone(o.orders)}
+  m.uplink.push(packet)
+  ;(r.sent??=[]).push(structuredClone(packet))
+ }else m.uplink.push({action,sent:w.t,due,day:o?.day,days:o?.days,kg:o?.kg||0,site})
  r.pending={action,due}
  w.span=null
  return ''
@@ -155,12 +173,14 @@ const stationOnline=r=>r?.loads.find(l=>l.id==='base')?.fraction===1
 function receive(w,a,event){
  if(w.ryuguReport.t>a.t)return
  const pending=w.ryuguReport.pending
+ const sent=w.ryuguReport.sent?.filter(o=>o.due>a.t)
+ if(sent?.length)a.sent=sent
  if(pending&&a.t<pending.due)a.pending=pending
  w.ryuguReport=a
  const r=a.mission,s=r.surface,l=w.ryuguLog
  if(s){
   l.ryArrival=true
-  if(s.fixed)l.ryGrip=true
+  if(s.fixed||s.results?.some(o=>o.action==='grip'&&!o.reason))l.ryGrip=true
   if(s.water>0)l.ryWater=true
  }
  if(r.phase==='back'&&r.sample.cargo>0){
@@ -179,7 +199,7 @@ export function ryuguInterval(w,until){
  if(m.phase==='out')at(m.out.end)
  if(m.phase==='surface'){
   at(m.back?.start);at(m.uplink[0]?.due)
-  if(!['fixed','landed','hover'].includes(m.surface.phase))until(1)
+  if(!['fixed','landed','hover'].includes(m.surface.phase))until(m.surface.phase==='wait'?60:1)
  }
  if(m.phase==='back')at(m.back.end)
  at(m.downlink[0]?.due)
@@ -213,7 +233,7 @@ function arrive(w,m){
  m.phase='surface'
  const s=m.surface=createSurface({time:w.t,mass:m.mass,fuel:attitude,gear:m.gear,mirror:m.mirror,
   seed:w.seed,realism:w.realism,machine:m.robot,dose:m.chip.dose,assumptions:w.winter.assumptions,
-  siteOffset:10*(m.id-1),pits:w.ryuguLog.pits})
+  kit:m.kit,pits:w.ryuguLog.pits,pitPoints:w.ryuguLog.pitPoints,visits:w.ryuguLog.visits})
  s.pvDose=m.chip.dose
  packet(w,m,true)
 }
@@ -239,12 +259,14 @@ function depart(w,m){
  m.phase='back'
 }
 function operate(w,m){
- const s=m.surface,before=s.phase
+ const s=m.surface,before=s.phase,seq=s.sequence
  advanceSurface(s,w.t,m.back?.start<=w.t)
  w.ryuguLog.pits=s.pits
- let notify=before!==s.phase
+ w.ryuguLog.pitPoints=s.pitPoints
+ w.ryuguLog.visits=s.visits
+ let notify=before!==s.phase||seq!==s.sequence
  if(m.uplink[0]?.due<=w.t){
-  const {action,day,days,kg,site}=m.uplink.shift()
+  const {action,day,days,kg,site,orders}=m.uplink.shift()
   m.reject=''
   if(action==='return'){
    const leg=transfer(day*DAY,days,true)
@@ -252,13 +274,22 @@ function operate(w,m){
    else if(s.phase!=='fixed'||!s.cargo||kg>s.cargo+1e-9)m.reject='state'
    else if(podBudget(kg||s.cargo,leg.dv)>m.reserve)m.reject='lox'
    else m.back={...leg,kg,site}
-  }else if(!surfaceCommand(s,action))m.reject='state'
+  }else if(action==='plan')enqueue(s,orders)
+  else if(!surfaceCommand(s,action))m.reject='state'
   notify=true
  }
  if(s.phase==='failed'||s.phase==='lost'){
   m.phase='lost';m.failure=s.failure;notify=true
  }else if(m.back?.start<=w.t){depart(w,m);notify=true}
- if(notify||w.t>=m.next)packet(w,m,notify)
+ // The last powered report stays on screen through the outage. On
+ // recovery a single report contains the accumulated on-board log.
+ if(s.blackout&&m.phase==='surface'){
+  m.silent=true
+ }else if(notify||m.silent||w.t>=m.next){
+  notify||=!!m.silent
+  delete m.silent
+  packet(w,m,notify)
+ }
 }
 function land(w,m,event){
  // The unopened pod remains on its own landing site. Never add elemental
