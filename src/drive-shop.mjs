@@ -95,7 +95,7 @@ export function driveQuote(w,id,r){
  if(id==='lBuilder'){
   if(!w.equipment.rails)err='missing'
   else if(w.jobs.length||w.maintenance?.active||w.pilot?.kind==='builder')err='busy'
-  else if(m.ready||!w.ryuguHold&&[0,1].every(i=>m.builders[i]?.wear<1)||w.lost.length||w.order?.items.builder||w.landers.some(l=>l.items.builder)||
+  else if(m.ready||w.ryuguHold!==true&&[0,1].every(i=>m.builders[i]?.wear<1)||w.lost.length||w.order?.items.builder||w.landers.some(l=>l.items.builder)||
    w.unpacked.builder||w.rovers.some(r=>r.freight?.builder))err='slots'
  }
  return {machine,input,steps,err:machine.invalid?'invalid':err}

@@ -6,6 +6,7 @@ import {vehicle,capacity} from './rover.mjs'
 import {groundObservation} from './atlas-route.mjs'
 import {position} from './line-physics.mjs'
 import {location} from './apron.mjs'
+import {podOnGround} from './town-space.mjs'
 
 const pi=Math.PI,ink='#071520',cyan='#7ff9e6',yellow='#ffd282',white='#eef6fc'
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
@@ -51,6 +52,8 @@ export function atlasSymbols(w,objects,D){
  const supply=location(w)
  add(supply,'pad',D('Supply landing zone','補給便の着陸場'),{kind:'ground',x:supply.x,y:supply.y})
  for(const [i,l] of w.landers.entries())add(l,'base',D('Supply lander ','補給船 ')+(i+1),{kind:'lander',id:i})
+ for(const p of w.ryuguLog?.landings||[])if(podOnGround(p))
+  add(p,'machine',D('Sealed pod · flight ','密閉容器 · 帰還便 ')+p.id,{kind:'samplePod',id:p.id})
  for(const t of w.winter?.towers||[])add(t,'power',D('Solar tower ','太陽電池塔 ')+t.id,{kind:'tower',id:t.id})
  for(const s of w.sites)if(s.m>0)add(s,'site',D('Survey point ','調査地点 ')+s.id+' · '+s.m.toFixed(1)+' kg',{kind:'site',id:s.id})
  for(const l of w.lines||[])for(const cart of l.carts||[]){
@@ -394,7 +397,7 @@ export function createAtlas(el,{D,select,go,onOpen,estimate}){
   const {hit,p,x,y}=at(e)
   const apply=s=>{
    picks.hidden=true
-   if(s?.obj&&old.button!==2)select(s.obj)
+   if(s?.obj&&(old.button!==2||s.obj.kind==='samplePod'))select(s.obj)
    else go(old.button!==2&&s&&['ice','pin','sun'].includes(s.icon)?{x:s.x,y:s.y}:p)
   }
   if(hit?.obj&&old.button!==2){

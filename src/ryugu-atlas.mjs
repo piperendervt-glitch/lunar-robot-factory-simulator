@@ -10,7 +10,8 @@ export function chart(view,w,h){
  const project=p=>({x:w/2+scale*wrap(p.lon-view.lon),y:h/2+scale*(view.lat-p.lat)})
  const point=(x,y)=>({lon:wrap(view.lon+(x-w/2)/scale),lat:view.lat-(y-h/2)/scale})
  const left=Math.max(14,w/2-scale*180),right=w-left
- const top=Math.max(74,h/2+scale*(view.lat-90)),bottom=Math.min(h-112,h/2+scale*(view.lat+90))
+ const top=Math.max(w<480?138:84,h/2+scale*(view.lat-90))
+ const bottom=Math.min(h-(w<480&&h>480?184:112),h/2+scale*(view.lat+90))
  return {project,point,w,h,scale,left,right,top,bottom}
 }
 export function moveChart(view,w,h,dx,dy){
@@ -49,6 +50,7 @@ function dot(q,x,y,r,color,fill=false){
 // hemisphere. Trace the visible interval row by row at the plotted scale.
 function daylight(q,b,sun){
  const {project,top,bottom,scale}=b
+ if(top>=bottom)return
  const {x}=project(sun),left=[],right=[]
  for(let y=top;y<=bottom+1;y++){
   const lat=b.point(x,Math.min(y,bottom)).lat
@@ -179,10 +181,11 @@ export function atlas(q,b,ry){
 
 export const coord=p=>p.lat.toFixed(2)+'°, '+p.lon.toFixed(2)+'°'
 export function surfaceMarks(q,ry,w,h,project,robot,split=Infinity,local=false){
- const {mission:{surface:s},ja,path,target,selected}=ry
+ const {mission:{surface:s},ja,path,target,selected,sent}=ry
  q.save()
  q.beginPath();q.rect(0,0,w,h);q.clip()
- if(path?.length){
+ function track(path,observed){
+  const color=observed?ice:amber
   q.beginPath()
   let prev=null
   for(const p of path){
@@ -194,10 +197,18 @@ export function surfaceMarks(q,ry,w,h,project,robot,split=Infinity,local=false){
    prev=xy
   }
   q.strokeStyle='#071319';q.lineWidth=4;q.stroke()
-  q.strokeStyle=amber;q.lineWidth=2;q.setLineDash([7,4]);q.stroke();q.setLineDash([])
+  q.strokeStyle=color;q.lineWidth=2
+  if(!observed)q.setLineDash([7,4])
+  q.stroke();q.setLineDash([])
   const end=project(path.at(-1),true)
-  if(end)dot(q,end.x,end.y,6,amber,true)
+  if(end)dot(q,end.x,end.y,6,color,true)
  }
+ for(const row of sent||[]){
+  track(row.path,row.reported&&row.receivedPath)
+  const aim=row.target&&project(row.target)
+  if(aim)dot(q,aim.x,aim.y,10,amber)
+ }
+ if(path?.length)track(path,false)
  for(const p of s?.visits||[]){
   if(local&&abs(p.lat-s.lat)+abs(wrap(p.lon-s.lon))<.01)continue
   const xy=project(p)
@@ -212,26 +223,28 @@ export function surfaceMarks(q,ry,w,h,project,robot,split=Infinity,local=false){
    q.strokeStyle='#102131';q.lineWidth=1;q.strokeRect(x-4,y-4,8,8)
   }
  }
- if(target){
-  const xy=project(target)
+ const aim=target||sent?.at(-1)?.target
+ if(aim){
+  const xy=project(aim)
   if(xy){
-   dot(q,xy.x,xy.y,10,amber)
-   label(q,xy.x,xy.y+13,ja?'行き先':'Target',amber,true)
+   if(target)dot(q,xy.x,xy.y,10,amber)
+   label(q,xy.x,xy.y+13,target?(ja?'行き先':'Target'):(ja?'送信した行き先':'Sent target'),amber,true)
   }
  }
  if(robot){
   const {x,y,r=11}=robot
   if(selected){
    dot(q,x,y,r,mint)
-   label(q,x,y-r-29,ja?'機体　選択中':'Robot · selected',mint,true)
+   label(q,x,y-r-29,ja?'機体　いまの推定':'Robot · estimated',mint,true)
   }else if(!local)label(q,x,y-36,ja?'機体':'Robot',mint,true)
   if(!local)dot(q,x,y,5,mint,true)
  }
  if(!local){
   const items=ja?[['● 機体',mint],['● 岩','#d6c7b0'],['○ 着地',ice],['■ 掘った跡',pink],['┄ 予測',amber],['▰ 夜','#89add8']]:
    [['● Robot',mint],['● Rock','#d6c7b0'],['○ Landing',ice],['■ Dug',pink],['┄ Forecast',amber],['▰ Night','#89add8']]
+  if(sent?.some(row=>row.reported&&row.receivedPath))items.push([ja?'━ 報告':'━ Reported',ice])
   q.font='600 12px system-ui'
-  let x=15,y=h-(w<480?134:106)
+  let x=15,y=h-(w<480?180:106)
   for(const [msg,col] of items){
    const width=q.measureText(msg).width+18
    if(x+width>w){x=15;y+=25}
@@ -248,7 +261,7 @@ export function pointerLabel(q,ry,w,h,hover){
  const title=kind==='robot'?(active?(ja?'機体を見る':'Inspect robot'):(ja?'機体':'Robot')):kind==='rock'?
   (ja?'岩 ':'Rock ')+hover.id+' · '+hover.diameter.toFixed(1)+' m · '+(hover.mass/1e3).toFixed(1)+' t':
   coord(hover)+' · '+(ja?'がれき ':'Rubble ')+available(hover,s).toFixed(1)+' kg'
- const act=!active||kind==='robot'?'':kind==='rock'?(ja?'右クリックでつかむ':'Right-click to grip'):(ja?'右クリックでここを掘る':'Right-click to dig here')
+ const act=!active||kind==='robot'?'':kind==='rock'?(ja?'右クリックで「つかむ」を追加':'Right-click to add grip'):(ja?'右クリックで「ここを掘る」を追加':'Right-click to add digging here')
  dot(q,x,y,8,kind==='robot'?mint:amber)
  const left=clamp(x+17,8,w-235),top=clamp(y+15,75,h-145)
  label(q,left,top,title,ice)

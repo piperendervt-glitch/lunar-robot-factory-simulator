@@ -37,7 +37,9 @@ import {portView} from './service-view.mjs'
 import {spaceportView} from './port-view.mjs'
 import {driverSlot,driverView} from './driver-view.mjs'
 import {flightView,approachCamera} from './flight-view.mjs'
-import {ryuguView,landedPods} from './ryugu-view.mjs'
+import {ryuguView,landedPods,samplePod} from './ryugu-view.mjs'
+import {podOnGround} from './town-space.mjs'
+import {findPod} from './ryugu-pickup.mjs'
 import {distantEarth,surfaceSky} from './planets.mjs'
 import {jets} from './launcher.mjs'
 import {RECEIVER,mirrorBeam,filmOffset} from './solar.mjs'
@@ -874,6 +876,30 @@ export function view(canvas){
  const portHardware=spaceportView(scene,metal,shipLevel)
  const drawDriver=driverView(scene,metal)
  const drawPods=landedPods(scene,metal)
+ // Use the same shell from the surface, with its feet stowed in the
+ // cradle. The two arm timers stop whenever the rover loses power.
+ function podHandling(w,f,r,road){
+  const id=r.freight?.pod??r.loading?.pod
+  if(f.pod)f.pod.visible=false
+  if(id==null)return
+  const p=findPod(w,id)
+  if(!p||p.stored!=null)return
+  const {o}=f,loading=r.loading?.pod===id
+  const bed=[-.25,0,.603],stow=[.67,-.11,.55]
+  const progress=loading?r.loading.p:r.unloading?r.unloading/(PLANT.place*armTime(w)):1
+  const start=loading?o.worldToLocal(V(p.x,p.y,road(p.x,p.y)+.12)).toArray():[.93,0,.42]
+  const mount=f.pod??=make(o,samplePod)
+  mount.visible=!loading||progress>.2
+  if(progress>=1){loc(mount,...bed);return}
+  // Lift clear of the chassis, swing over the tray, lower to the bed.
+  // On delivery the same stroke runs in reverse to the receiving hatch.
+  const u=loading?clamp((progress-.2)/.63):clamp(progress/.83)
+  const pos=via([start,[start[0],start[1],.843],[bed[0],0,.843],bed],u)
+  loc(mount,...pos)
+  const a=pi*clamp((start[0]-pos[0])/(start[0]-bed[0]))
+  const grip=[pos[0]-.2*Math.cos(a),pos[1]-.2*Math.sin(a),pos[2]+.21]
+  return mix(stow,grip,smooth(Math.min(loading?progress/.2:1,(1-progress)/.17)))
+ }
  const drawTown=townView(scene,metal,SENSOR/6)
  let tour
  const drawFoundry=metalWorks({base,add,group3,make:fixedPart,pack,wirePrint})
@@ -1477,7 +1503,8 @@ export function view(canvas){
    }
    if(f.bridge)f.bridge.visible=laying
    const payload=laying&&r.load-(w.lineWork?.builderKg??w.lines.find(l=>l.id===w.lineWork?.id)?.builderKg??60)
-   crate.visible=!!(r.tools||r.freight||r.installing||payload>.01||(tower||kit||r.service==='lay'||r.service==='freightLay'||r.service==='reactor'&&!w.fission?.work?.soil)&&r.load)
+   const podWrist=podHandling(w,f,r,road)
+   crate.visible=!!(r.tools||r.freight&&r.freight.pod==null||r.installing||payload>.01||(tower||kit||r.service==='lay'||r.service==='freightLay'||r.service==='reactor'&&!w.fission?.work?.soil)&&r.load)
    if(crate.visible){
     caseScale(crate,kit?1.6:r.tools&&r.load<10?2.5:1)
     if(laying)crate.scale.z=.36
@@ -1497,11 +1524,14 @@ export function view(canvas){
    const wrist=engaged&&(r.cutDepth?r.cutWrist:clamp(o.worldToLocal(V(bladeX,bladeY,road(bladeX,bladeY))).z+.125,.01,.55))
    const scoop=engaged?mix([.67,-.11,.55],[.76,-.11,wrist],r.lift):[.67,-.11,.55]
    const mass=f.feed.update(r,scoop)
-   loadBed(f,r,m,mass,crate.visible||laying||r.loading)
+   loadBed(f,r,m,mass,crate.visible||laying||r.loading||r.freight?.pod!=null)
    const inlet=V(scoop[0],scoop[1]-m.width/2+.051,scoop[2]).sub(f.intake.position)
    f.intake.scale.z=inlet.length()
    f.intake.quaternion.setFromUnitVectors(V(0,0,1),inlet.normalize())
-   if(r.remote){
+   if(podWrist){
+    poseScoop(tool,podWrist)
+    tool.userData.active=true
+   }else if(r.remote){
     poseScoop(tool,roverWrist(r.arm),r.wrist)
     tool.userData.active=true
    }else if(engaged){
@@ -1756,7 +1786,8 @@ export function view(canvas){
   reshape(w,land?goal:{x:0,y:0},density,wide)
   drawLines(land?w:null,land&&!fixed&&!u.clean?u.linePreview:null,cam.position,road)
   drawDriver(land?w:null,cam.position,road,goal)
-  drawPods(land?w.ryuguLog?.landings:null,road)
+  drawPods(land?w.ryuguLog?.landings?.filter(p=>podOnGround(p)&&
+   !w.rovers.some(r=>r.loading?.pod===p.id&&r.loading.p>.2)):null,road)
   drawTown(land?w:null,land&&!fixed&&!u.clean?u.buildPreview:null,cam.position,road,!!u.helmet,portHardware.hooks)
   let light=s.vis,high=s.vis,earthlit=s.earthVis
   if(land){

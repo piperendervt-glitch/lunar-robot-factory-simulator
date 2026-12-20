@@ -130,10 +130,10 @@ export const contracts=[
   done:w=>w.offload?.survived>0},
  ...Object.entries({
   ryLaunch:['Send a Moon-built robot to Ryugu','月で作ったロボットをリュウグウへ送り出す'],
-  ryArrival:['Rendezvous with Ryugu','リュウグウに到着する'],
-  ryGrip:['Anchor to a boulder','岩をつかんで機体を固定する'],
+  ryArrival:['Arrive at Ryugu','リュウグウに到着する'],
+  ryGrip:['Hold the spacecraft in place by gripping a rock','岩をつかんで機体を固定する'],
   ryWater:['Extract water on Ryugu','リュウグウで水を取り出す'],
-  ryReturn:['Depart for the Moon with samples','試料を載せて月へ帰還便を出す']
+  ryReturn:['Send samples back to the Moon','試料を載せて月へ出発する']
  }).map(([id,label])=>({id,label,done:w=>w.ryuguLog?.[id]}))
 ]
 export const contractIncome=w=>Object.values(w.accounts.paid).reduce((n,p)=>n+p.cr,0)

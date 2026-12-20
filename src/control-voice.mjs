@@ -73,6 +73,7 @@ export function radioDesk(sound,explore=false,language=()=> 'ja'){
  let expeditionId
  let lesson,active,until=0,lastAction=0,heldAt,historyLength
  const enqueue=id=>{
+  if(id.startsWith('guide-ryugu-')&&!lengths[id])return
   if(id===active||queue.includes(id))return
   if(id.startsWith('lowBattery:'))queue.unshift(id)
   else if(lines[id])queue.push(id)

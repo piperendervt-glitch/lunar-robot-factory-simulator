@@ -17,7 +17,7 @@ import {stagePickup,linkCranes} from './port-ramp.mjs'
 export {registerSlot} from './port-traffic.mjs'
 
 export const railPickup=(w,l)=>stagePickup(w,l,freightBatch)
-export const spaceportMass=w=>(w.port?.cryo?.hydrogen||0)+(w.port?.cryo?.oxygen||0)+(w.port?.work?.deck||0)
+export const spaceportMass=w=>(w.port?.cryo?.hydrogen||0)+(w.port?.cryo?.oxygen||0)+(w.port?.work?.deck||0)+(w.ryuguLog?.leftover||0)
 export const terminalPad=(w,i)=>i===-1?w.port:w.aprons?.[i]
 const selectShip=(w,o)=>w.landers.find(l=>l.x===o.x&&l.y===o.y&&!l.crew&&l.tier==='small')
 export const vacant=(w,l)=>!l.crew&&l.tier==='small'&&!Object.values(l.items).some(Boolean)&&

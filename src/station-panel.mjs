@@ -32,6 +32,7 @@ const labels={
  maintenanceBlocked:['Job blocked','保守を実行できず'],maintenanceCancelled:['Cancelled','保守取消'],maintained:['Service complete','保守完了'],
  linkDown:['Link lost','地球回線断'],linkUp:['Connected','地球回線復帰'],localDown:['Local link lost','月面回線断'],localUp:['Local link restored','月面回線復帰'],
  flare:['Solar flare','太陽フレア'],flareEnd:['Flare subsided','フレア収束'],commandFailed:['Command rejected','指示を実行できず'],
+ collectPod:['Carry a sealed pod','密閉容器の運搬'],ryugu:['Ryugu expedition','リュウグウ遠征'],
  command:['Received','指示受信'],relay:['Orbital relay','衛星中継'],direct:['Direct','直接通信'],power:['Unpowered','電力不足'],horizon:['Below horizon','見通しなし'],
  target:['Drive','走行'],tool:['Bucket and cargo bed','バケット・荷台'],teach:['Record or repeat','お手本を記録・くり返す'],request:['Build','建設'],stop:['Stop','停止'],order:['Supply','補給便'],grade:['Grade','整地'],reactor:['Fission','原子炉'],
  configure:['Circuit','電力設定'],maintain:['Service','保守'],standby:['Standby','自動回収の切替'],steer:['Steer','操縦'],service:['Port','着陸場'],
@@ -149,7 +150,8 @@ function radio(w,{D,button,duration,elapsed}){
   a.local.map((ok,i)=>strip(machine('rover'+i,D),seen(ok))).join('')+'</div><small>'+
   D('Onboard controllers finish received orders. Rack control needs a local link. Cutting base power also cuts command reception.','車載制御は受領済みの作業を継続。ラック制御には月面回線が必要です。基地基本負荷を切ると管制指示も届きません。')+'</small></div></div>'
 }
-function history(w,state,{D,button,elapsed,ja}){
+function history(w,state,ui){
+ const {D,button,elapsed,ja,txt,ryuguError}=ui
  const archive=w.history.filter(e=>state.all||e.type!=='command').reverse()
  const start=Math.min(state.page*20,Math.max(0,Math.floor((archive.length-1)/20)*20))
  return '<div class="spread wrap">'+button('showCommands',D('Command receipts','指示の受信記録'),state.all?'sel':'')+
@@ -158,6 +160,8 @@ function history(w,state,{D,button,elapsed,ja}){
    const {type,id,detail,value}=e
    const flight=type==='launchLost'||type==='landingLost'
    const reason=flight?'−'+number(value)+' Cr · '+Object.entries(e.cargo).filter(([,n])=>n).map(([k,n])=>itemName(k,ja)+' × '+n).join('　'):
+    type==='commandFailed'&&id==='ryugu'&&ryuguError?ryuguError(detail,ui):
+    type==='commandFailed'&&id==='collectPod'&&txt?txt(detail):
     type==='meteor'?(detail==='large'?D('Major','大損傷'):D('Small','小損傷'))+' · −'+percent(value):
     type==='particles'||type==='upset'?number(value*1000,4)+' mGy':
     type==='chargedDust'?value.toExponential(2)+' τ':type==='maintained'?jobLabel(e,D)+' · '+number(value,1)+' s':

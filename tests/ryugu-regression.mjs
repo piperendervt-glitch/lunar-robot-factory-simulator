@@ -25,7 +25,7 @@ function compare(dir,folder,key){
  const actual=read(dir+key+'.json'),expected=read(input(folder)+key+'.json')
  assert.equal(expected.v,33)
  assert.equal(expected.seed,554)
- assert.equal(actual.v,35)
+ assert.equal(actual.v,36)
  for(const [name,price] of Object.entries({surveyPack:55,rockClaw:9,samplePod:32,launchBrace:11})){
   for(const table of [actual.plan.items,actual.equipment]){
    assert.equal(table[name],0)
@@ -116,4 +116,4 @@ assert.equal(errors,0)
 // 27 checkpoints through lifeSupport, 90 more through surfaceAgain,
 // and the last 15, including the independent final orbital capture.
 assert.equal(checked,132)
-console.log('PASS v33 → v35',sections.length,'connected sections,',checked,'saved worlds and ledgers')
+console.log('PASS v33 → v36',sections.length,'connected sections,',checked,'saved worlds and ledgers')

@@ -29,7 +29,7 @@ export function ryuguPosition(t){
  return {r:mix(p,AU*a*(cos(E)-e),q,AU*a*b*sin(E)),v:mix(p,-k*sin(E),q,k*b*cos(E))}
 }
 
-function earthMoon(t){
+export function earthMoon(t){
  const u=annual*t,w=lunar*t+START_HOUR-MOON.lon
  const earth=[AU*cos(u),AU*sin(u),0],v=[-AU*annual*sin(u),AU*annual*cos(u),0]
  const pole=[cos(w),sin(w),0],speed=MOON.distance*lunar
@@ -91,11 +91,11 @@ export function lunarPatch(excess,pole,tangent){
  return {surface,capture,moonExcess}
 }
 
-export function transfer(start,days,back=false){
+export function transfer(start,days,back=false,direct=false){
  const end=start+days*DAY
  if(!Number.isFinite(start)||!Number.isFinite(end)||!(days>0))return null
  const m=earthMoon(back?end:start),r=ryuguPosition(back?start:end)
- const r1=back?r.r:m.moon,r2=back?m.moon:r.r
+ const r1=back?r.r:direct?m.earth:m.moon,r2=back?m.moon:r.r
  const arc=lambert(r1,r2,days*DAY)
  if(!arc)return null
  const {v1,v2}=arc
@@ -107,13 +107,19 @@ export function transfer(start,days,back=false){
   if(anomaly(r2,v2)<anomaly(r1,v1))return null
  }
  const excess=back?diff(m.v,v2):diff(v1,m.v)
- const patch=lunarPatch(excess,m.pole,back?m.tangent.map(x=>-x):m.tangent)
+ const patch=direct&&!back?{surface:earthBurn(norm(excess)),capture:0,moonExcess:0}:
+  lunarPatch(excess,m.pole,back?m.tangent.map(x=>-x):m.tangent)
  if(!patch)return null
  const {surface,capture,moonExcess}=patch,descent=back?1900:0
  const match=norm(diff(back?v1:v2,r.v))
  const departure=back?match:surface,arrival=back?capture+descent:match
- return {start,end,days,back,departure,arrival,capture,descent,dv:departure+arrival,
+ return {start,end,days,back,...(direct&&!back?{direct:true}:{}),departure,arrival,capture,descent,dv:departure+arrival,
   earthExcess:norm(excess),moonExcess,r1,r2,v1,v2}
+}
+
+export function earthBurn(excess){
+ const circular=sqrt(EARTH.mu/(EARTH.radius+200000))
+ return hypot(excess,Math.SQRT2*circular)-circular
 }
 
 // Farthest distance reached during this flight, in au. E from vis-viva
@@ -133,8 +139,8 @@ export function maxAu({r1,r2,v1,start,end}){
 // The table is a forecast only. One local minimum per ~100 day slice,
 // refined to whole days. No selected date or plan is changed here.
 const recent=[]
-export function windows(after,back=false){
- const first=Math.ceil(after/DAY),key=Number(back)
+export function windows(after,back=false,direct=false){
+ const first=Math.ceil(after/DAY),key=direct?2:Number(back)
  if(recent[key]?.first===first)return recent[key].rows.slice()
  const rows=[]
  for(let i=0;i<16;i++){
@@ -143,7 +149,7 @@ export function windows(after,back=false){
   let best
   function sample(day,days){
    if(day<start||day>=end||days<90||days>480)return
-   const arc=transfer(day*DAY,days,back)
+   const arc=transfer(day*DAY,days,back,direct)
    if(arc&&(!best||arc.dv<best.dv))best=arc
   }
   for(let day=start;day<end;day+=8){
@@ -199,7 +205,7 @@ export function ryuguSky(t,leg=null){
  const r=ryuguPosition(t).r,{earth,moon}=earthMoon(t)
  let position=r
  if(leg){
-  if(t<=leg.start)position=leg.back?r:moon
+  if(t<=leg.start)position=leg.back?r:leg.direct?earth:moon
   else if(t>=leg.end)position=leg.back?moon:r
   else position=propagate(leg.r1,leg.v1,t-leg.start)
  }

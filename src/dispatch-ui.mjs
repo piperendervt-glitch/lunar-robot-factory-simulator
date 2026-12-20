@@ -249,10 +249,16 @@ export function noticeRows(w,transient){
  }
  return list.concat(transient).sort((a,b)=>b.t-a.t)
 }
-export function notices(w,logs,{D,button,elapsed,txt,credits,workNotice}){
+export function notices(w,logs,{D,button,elapsed,txt,credits,workNotice,ryuguError}){
  const rows=noticeRows(w,logs)
  const render=e=>{
    if(e.type==='ryuguUpdate'&&e.phase)return button('ryugu','<time>'+elapsed(e.t)+'</time><b>'+workNotice(e,D)+'</b><small>→</small>')
+   if(e.type==='ryuguLoaded')return button('ryugu','<time>'+elapsed(e.t)+'</time><b>'+txt(e.type)+'</b><small>→</small>')
+   if(e.type==='commandFailed'&&(e.id==='collectPod'||e.id==='ryugu'&&ryuguError)){
+    const message=e.id==='collectPod'?txt(e.detail):ryuguError(e.detail,{D,txt})
+    return button(e.id==='collectPod'?'pods':'ryugu','<time>'+elapsed(e.t)+'</time><b>⚠ '+message+'</b><small>→</small>','alarm')
+   }
+   if(e.type==='podStored')return button('pods','<time>'+elapsed(e.t)+'</time><b>'+txt(e.type)+'</b><small>→</small>')
    const alarm=['lowBattery','coldPack','emptyPack','crewReport','crewWarning','crewWithdraw','broken','down','stalled','tilt','failure','jam','rail','power','linkDown','commandFailed','wearWarning','launchLost','landingLost'].includes(e.type)
    if(e.type==='lowBattery'&&e.id)return button('jump:'+e.where,'<time>'+elapsed(e.t)+'</time><b>⚠ '+D(...batteryMessage(+e.id.slice(5)))+'</b><small>→</small>','alarm')
    return button('jump:'+e.where,'<time>'+elapsed(e.t)+'</time><b>'+(alarm?'⚠ ':e.c?'✓ ':'')+

@@ -1,4 +1,4 @@
-﻿import assert from 'node:assert/strict'
+import assert from 'node:assert/strict'
 import {init,advanceTicks,step,command,request,quote,remove,dock,order,target,service,outlook,balance,restorePower} from '../src/sim.mjs'
 import {freightBatch,packing,shippingQuote} from '../src/supply.mjs'
 import {origin} from '../src/contracts.mjs'

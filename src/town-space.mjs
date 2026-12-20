@@ -1,11 +1,12 @@
 import {driverFootprint} from './driver-physics.mjs'
 import {buildingBlocked} from './building-space.mjs'
 
-// Sealed sample pods stay on the ground. They have no supply ramp,
-// unpackable freight or lander index.
+// Landing coordinates are historical. Only a pod still resting on its
+// legs blocks this spot. The collecting rover has its own footprint.
 export const podRadius=.35
+export const podOnGround=p=>p.truck==null&&p.stored==null
 export function podBlocked(w,x,y,r,hx=0,hy=0){
- return !!w.ryuguLog?.landings?.some(p=>Math.abs(p.x-x)<hx+podRadius+r&&
+ return !!w.ryuguLog?.landings?.some(p=>podOnGround(p)&&Math.abs(p.x-x)<hx+podRadius+r&&
   Math.hypot(Math.max(0,Math.abs(p.x-x)-hx),Math.max(0,Math.abs(p.y-y)-hy))<podRadius+r)
 }
 // Excavation and rigid shells close the entire bay to both rovers and EVA.

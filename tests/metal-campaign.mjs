@@ -1,4 +1,4 @@
-﻿// Surface commands after reception, as in the first-flight economy benchmark.
+// Surface commands after reception, as in the first-flight economy benchmark.
 import assert from 'node:assert/strict'
 import {workflow,balanceRow} from './workflow.mjs'
 import {command,executeCommand,PLANT,parking} from '../src/sim.mjs'

@@ -15,6 +15,7 @@ import {WORLD,rocks,lightAt,height,radius as envelope} from './ryugu-world.mjs'
 import {landscape,unit,groundPoint,latLon,tangent,bodyFrame} from './ryugu-landscape.mjs'
 import {atlas,chart,moveChart,zoomChart,surfaceMarks,pointerLabel,wrap,label,coord} from './ryugu-atlas.mjs'
 import {surfaceControls} from './ryugu-controls.mjs'
+import {tag} from './selection.mjs'
 export {rubble} from './ryugu-landscape.mjs'
 
 const {sin,cos,PI,abs}=Math, V=(...p)=>new T.Vector3(...p), rad=PI/180
@@ -67,7 +68,7 @@ function add(parent,o,x=0,y=0,z=0){
  o.position.set(x,y,z)
  return o
 }
-function samplePod(){
+export function samplePod(){
  lathe([[0,0],[0,.097],[.108,.038],[.12,.14],[.217,.179],[.614,.179],[.673,.126],[.69,0]],white,24)
  lathe([[-.003,.077],[-.003,.104],[.109,.041],[.109,.024],[.098,.024]],iron,20)
  for(const z of [.175,.386,.579]){
@@ -87,7 +88,7 @@ function samplePod(){
  C(0,0,.721,.076,.033,gold,16)
 }
 
-// Once received, each sealed sample remains at its assigned lunar site.
+// The lunar view passes only shells still standing at their landing sites.
 // Three crush legs terminate on the same surface as the lunar vehicles.
 export function landedPods(scene,metal){
  const pods=[]
@@ -104,7 +105,7 @@ export function landedPods(scene,metal){
     const a=j*2*PI/3,u=.346*cos(a),v=.346*sin(a)
     return [u,v,road(x+u,y+v)-z]
    })
-   const key=[x,y,z,...feet].join()
+   const key=[sites[i].id,x,y,z,...feet].join()
    if(pods[i]?.userData.footprint===key)continue
    const g=withDetail(()=>pack(()=>{
     samplePod()
@@ -117,6 +118,7 @@ export function landedPods(scene,metal){
    const o=pods[i]??=add(scene,new T.Mesh(g,metal))
    if(o.geometry!==g){o.geometry.dispose();o.geometry=g}
    o.userData.footprint=key
+   tag(o,'samplePod',sites[i].id)
    o.castShadow=o.receiveShadow=true
    o.position.set(x,y,z)
   }
@@ -234,10 +236,11 @@ function machine(parent){
   }
   return z
  }
- const wing=(mirror,y)=>{
+ const wing=(mirror,y,inner)=>{
   const stand=make(bus,()=>{
    for(const s of signs){
-    R([s*.26,Math.sign(y)*.386,.414],[-.76+s*.157,y,.654],.021,alloy)
+    const base=inner?[-.76+s*.157,inner,.654]:[s*.26,Math.sign(y)*.386,.414]
+    R(base,[-.76+s*.157,y,.654],.021,alloy)
     R([-.76+s*.157,y,.654],[-.76,y,1.81],.018,iron)
    }
    R([-.76,y,.618],[-.76,y,1.94],.034,alloy)
@@ -264,7 +267,19 @@ function machine(parent){
    panel.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(x,axis.clone().cross(x),axis))
   }
  }
- const pv=wing(false,2.33),mirror=wing(true,-2.16)
+ // Distinct trackers share a pair of continuous spars. Build the extra
+ // segments only if the telemetry actually calls for more than one wing.
+ const wings=(mirror,first,spacing)=>{
+  const row=[wing(mirror,first)]
+  return (count,axis)=>{
+   while(row.length<count&&row.length<4){
+    const inner=first+(row.length-1)*spacing
+    row.push(wing(mirror,inner+spacing,inner))
+   }
+   row.forEach((aim,i)=>aim(i<count,axis))
+  }
+ }
+ const pv=wings(false,2.33,3.7),mirror=wings(true,-2.16,-3)
  const capsule=make(parent,samplePod)
  const stage=make(parent,()=>{
   C(0,0,-.2,.312,.357,iron,24)
@@ -331,9 +346,11 @@ function machine(parent){
   sample.visible=active&&phase>.24&&phase<.76
   if(sample.visible)sample.position.copy(tip).add(V(.05,0,-.072-.15*clamp((phase-.65)/.11)))
   const light=!local||lightAt(s,s.t).flux
-  pv(true,light?sun:pole)
-  collector.visible=!!(m.mirror??s?.mirror)
-  mirror(collector.visible,local&&s.phase==='heat'&&light?sun:null)
+  const kit=s?.kit??m.kit
+  pv((kit?.panel??6)/6,light?sun:pole)
+  const mirrors=Number(kit?.mirror??m.mirror??s?.mirror??false)
+  collector.visible=mirrors>0
+  mirror(mirrors,local&&s.phase==='heat'&&light?sun:null)
   const heat=local&&s.phase==='heat'?clamp((s.temperature-500)/400):0
   aperture.material.emissive.setRGB(1,.11,.012).multiplyScalar(SENSOR*.01*heat)
  }
@@ -678,9 +695,10 @@ export function ryuguView(renderer,stars,environment,expose,articulate){
     if(!local||dir.dot(site)>0)labels.mark(dir.clone().normalize().multiplyScalar(100).add(camera.position),label,text,side,dy)
    }
    const side=sun.clone().transformDirection(camera.matrixWorldInverse).x<0?-1:1
-   mark(sun,D('太陽','Sun'),data.au.toFixed(3)+' au',side,-1)
-   mark(earth,D('地球','Earth'),(earth.length()/1e6).toFixed(0)+' Mm',-side,1)
-   mark(moon,D('月','Moon'),(moon.length()/1e6).toFixed(0)+' Mm',-side,-1)
+   const km=metres=>Math.round(metres/1000).toLocaleString('en-US')+' km'
+   mark(sun,D('太陽','Sun'),km(data.au*AU),side,-1)
+   mark(earth,D('地球','Earth'),km(earth.length()),-side,1)
+   mark(moon,D('月','Moon'),km(moon.length()),-side,-1)
   }else if(body){
    surfaceMarks(q,ry,w,h,visible,robot)
    skyPointer(q,camera,sun,D('太陽','Sun'),'#ffd278',w,h,0)
@@ -691,12 +709,12 @@ export function ryuguView(renderer,stars,environment,expose,articulate){
    else if(mine||s.raw)part([.53,0,.66],s.closed?D('閉じた袋','Closed bag'):D('がれきの袋','Rubble bag'),s.raw.toFixed(2)+' kg',1,-1)
    else if(s.fixed||s.phase==='grip')part([0,-.39,.33],D('岩をつかむ爪','Claw'),s.fixed?D('岩 ','Rock ')+s.rock:Math.round(s.progress*100)+' %',-1,.87)
    surfaceMarks(q,ry,w,h,visible,robot,Infinity,true)
-   label(q,16,h-110,coord(s)+'　'+D('地表から ','Height ')+s.z.toFixed(2)+' m')
+   label(q,16,h-110,coord(s)+'　'+D('真下の地面・岩から ','Above local surface ')+s.z.toFixed(2)+' m')
    if(!lit)label(q,16,h-137,nightGain>1?D('夜・明るさを補った図','Night · brightness enhanced'):D('夜・太陽は地平線の下','Night · Sun below horizon'),'#8bb3e0')
    if(back)label(q,16,90,D('現地に残した機体 · 最後の報告','Robot left at site · last report'))
    else if(m.phase==='lost')label(q,16,90,D('最後の報告の位置','Last reported position'))
-  }else if(back)labels.mark(goal,D('月帰還カプセル','Return capsule'),m.sample.cargo.toFixed(3)+' kg',1,-1)
-  else labels.mark(V(0,0,.4).applyQuaternion(world.quaternion),D('結合ロボットと機材','Builder & payload'),m.mass.toFixed(1)+' kg',1,-1)
+  }else if(back)labels.mark(goal,D('月へ戻す密閉容器','Sealed return pod'),D('中身 ','Contents ')+m.sample.cargo.toFixed(3)+' kg',1,-1)
+  else labels.mark(V(0,0,.4).applyQuaternion(world.quaternion),D('機体と機材','Spacecraft and equipment'),m.mass.toFixed(1)+' kg',1,-1)
   pointerLabel(q,ry,w,h,hover)
  }
  return {draw,hide:()=>{labels.hide();controls.set(null);state=null}}

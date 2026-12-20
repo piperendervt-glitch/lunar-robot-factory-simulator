@@ -200,7 +200,7 @@ for(const [x,y,t,remaining] of [[168,-244,0,.6624232752],[-3,-6,1500000,.6624232
  const old=JSON.parse(JSON.stringify(w))
  old.v=32;delete old.rovers[0].inside
  const migrated=restorePower(old)
- assert.equal(SAVE_VERSION,35);assert.equal(migrated.v,35)
+ assert.equal(SAVE_VERSION,36);assert.equal(migrated.v,36)
  assert.equal(migrated.span,null)
  const b=migrated.rovers[0]
  near(b.kwh,r.kwh);assert.equal(b.autoCharge,false);near(b.inside,293)

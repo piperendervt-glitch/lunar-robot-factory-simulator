@@ -293,7 +293,7 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0,sources){
  if(industry.rack&&!operational(w,'rack'))industry.rack.kw=0
  serviceLoads(w,sun,load)
  if(w.driver)driverLoads(w,load)
- if(w.ryugu?.phase==='missed'||w.ryugu?.phase==='preparing'&&w.t<w.ryugu.start)load('expedition','expedition',.025)
+ if(w.ryugu?.phase==='missed'||w.ryugu?.phase==='preparing'&&w.ryugu.route!=='earth'&&w.t<w.ryugu.start)load('expedition','expedition',.025)
  if(e.sieve)load('sieve','sieve',w.raw>0&&operational(w,'sieve')?PLANT.sieve:0)
  if(e.science)load('science','science',.05)
  const builder=w.jobs[0],moving=builder?.p>=1

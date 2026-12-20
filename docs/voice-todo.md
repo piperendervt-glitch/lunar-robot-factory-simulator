@@ -37,3 +37,16 @@
 |guide-spill|こぼれを受信|一部の砂がホッパーの外に落ちました。落ちた場所に砂が残っています。|Some soil missed the hopper and remains where it landed.|
 |guide-landing|補給機の着陸を受信|補給便の着陸を確認。積荷はまだ船内にあります。|Supply flight touchdown confirmed. The cargo is still aboard.|
 
+
+## 依頼41　リュウグウ（未収録）
+
+地球側の女性管制官からの無線。各場面の初回だけを対象とする。送信ボタンを押しただけで、機体が行動を完了したとは伝えない。未収録の ID は再生待ちにも字幕にも入れず、端末の音声も使わない。日本語版と英語版は同じ ID を使う。
+
+|ID|流す場面|日本語|English subtitle|
+|---|---|---|---|
+|guide-ryugu-route|リュウグウへの行き方を初めて開いた時|こちら地球管制です。図で出発日を動かすと、運べる重さや必要な燃料を比べられます。|Earth Control here. Try different departure dates on the chart to compare payloads and fuel needs.|
+|guide-ryugu-launch|リュウグウへ向かう軌道に入った時|リュウグウへの出発を確認しました。飛行中も、月の基地からの報告はここに届きます。|We’ve confirmed departure for Ryugu. We’ll keep receiving reports from the lunar base during the flight.|
+|guide-ryugu-arrival|上空への到着を知らせる電波を受信した時|リュウグウの上空から、最初の報告が届きました。地図には、報告をもとに推定した現在の位置も出ています。|We’ve received the first report from above Ryugu. The map also shows our estimate of the spacecraft’s current position.|
+|guide-ryugu-touch|地表に触れたことを初めて報告で確認した時|地表に触れたのを確認しました。ここでは、地面を掘る反動だけでも機体が浮きます。|We’ve confirmed contact with the surface. Even the push from digging can lift the spacecraft off the ground here.|
+|guide-ryugu-home|帰還便が月に着いた時|月面への着陸を確認しました。密閉容器は、腕のある採掘ローバーで倉庫まで運べます。|We’ve confirmed touchdown on the Moon. A mining rover with a lifting arm can carry the sealed pod to the store.|
+|guide-ryugu-loss|機体の喪失が判明した時|こちら地球管制、機体を失いました。最後に分かった状況を遠征の記録で確認できます。|Earth Control here, we’ve lost the spacecraft. You can check its last known status in the flight record.|

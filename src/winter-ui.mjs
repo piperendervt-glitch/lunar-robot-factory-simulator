@@ -161,6 +161,8 @@ function challenge(w,D,preview){
   (preview?'':btn('jump:ops',D('Operations','運営'))))+
   fold('ryuguCarbon',D('Return 100 kg of carbon from Ryugu to the Moon','リュウグウから炭素 100 kg を月へ持ち帰る'),
    '<p>'+D('Total carbon landed on the Moon','月面に届いた炭素の累計')+'　'+num(returnedCarbon(w),4)+' / 100 kg '+(returnedCarbon(w)>=100?'✓':'')+'</p>'+
+   '<small>'+D('Counts the carbon in sealed pods at landing. There is no equipment to use the contents yet.',
+    '着陸した時点で密閉容器の中の炭素を数えます。中身を使う設備はまだ世界にありません。')+'</small>'+
    (preview?'':btn('jump:ryugu',D('Expedition plan','遠征計画'))))
 }
 function compare(D){

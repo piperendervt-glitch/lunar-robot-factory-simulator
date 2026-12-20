@@ -4,6 +4,7 @@ node tests/ryugu-campaign.mjs intro, then run node build.mjs --qa.
 import json
 import math
 import os
+import subprocess
 from pathlib import Path
 from statistics import median
 
@@ -16,7 +17,14 @@ channel = os.getenv("PW_CHANNEL", "chrome")
 
 def load(name):
     state = json.loads((directory / (name + ".json")).read_bytes())
-    assert state["v"] == 35
+    if state["v"] == 35:
+        upgrade = """import {readFileSync} from 'node:fs'
+import {restorePower} from './src/sim.mjs'
+console.log(JSON.stringify(restorePower(JSON.parse(readFileSync(0,'utf8')))))"""
+        state = json.loads(subprocess.run(
+            ["node", "--input-type=module", "-e", upgrade], input=json.dumps(state).encode(),
+            stdout=subprocess.PIPE, check=True).stdout)
+    assert state["v"] == 36
     page.evaluate("""state => {
       lab.cmd('close')
       for (const key of Object.keys(lab.w)) delete lab.w[key]
@@ -88,11 +96,15 @@ def check_desks():
     assert key("ryDo:launch").is_enabled()
     assert "/ 33 W" in page.locator('[data-section="ryParts"]').inner_text()
     click("ryTab:back")
+    assert page.locator('[name="backDay"]').input_value() == ""
+    assert "685,711" not in page.locator(".ryDesk").inner_text()
     choose(1032, 440, True)
     layout("return")
     assert "/ 33 W" in page.locator(".ryDesk").inner_text()
     click("ryTab:out")
     click("ryDo:launch")
+    assert page.locator("#modal .ryDesk").is_visible()
+    assert page.locator('#modal [data-key^="ryWarp:"]').count() >= 2
     assert page.evaluate("lab.w.ryugu?.phase==='preparing' && lab.w.ryugu.out.days===386")
     page.evaluate("lab.cmd('schedule')")
     label = page.locator('#modal .circuits').inner_text()
@@ -192,13 +204,15 @@ with sync_playwright() as pw:
     errors, layouts = [], []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
-    page.goto(qa + "?manual")
-    page.wait_for_function("()=>!!window.lab", timeout=90000)
-    page.evaluate("()=>{lab.cmd('gPreset:high'); lab.cmd('close')}")
     for language in ("en", "ja"):
-        if language == "ja":
-            page.evaluate("lab.cmd('lang')")
         for width, height in ((390, 844), (1280, 720)):
+            # Loading only the world would leave the previous operator's
+            # chosen date in the still-open, intentionally unsaved draft.
+            page.goto(qa + "?manual")
+            page.wait_for_function("()=>!!window.lab", timeout=90000)
+            page.evaluate("()=>{lab.cmd('gPreset:high'); lab.cmd('close')}")
+            if page.evaluate("document.documentElement.lang") != language:
+                page.evaluate("lab.cmd('lang')")
             page.set_viewport_size({"width": width, "height": height})
             check_desks()
             assert page.evaluate("document.documentElement.lang") == language
@@ -209,4 +223,6 @@ with sync_playwright() as pw:
     browser.close()
     print({k:v for k,v in report.items() if k != "rows"}, flush=True)
     report["layouts"] = layouts
-    (directory / "bench.json").write_text(json.dumps(report, indent=2), encoding="utf8")
+    output = Path("logs/ryugu41")
+    output.mkdir(exist_ok=True, parents=True)
+    (output / "bench.json").write_text(json.dumps(report, indent=2), encoding="utf8")

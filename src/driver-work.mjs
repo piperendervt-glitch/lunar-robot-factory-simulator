@@ -1,4 +1,5 @@
 import {E_SINTER,SOIL} from './physics.mjs'
+import {podOnGround} from './town-space.mjs'
 import {loadTrain} from './driver-load.mjs'
 import {driverSurvey} from './driver-physics.mjs'
 import {driverStructure} from './driver-structure.mjs'
@@ -57,7 +58,7 @@ export function driverPlan(w,p={}){
  const seg=segmentBill(survey.segments.at(-1),line,!from,p.local===true)
  const plan={x,y,kind:'driver'}
  const q=townQuote(w,plan,{err:'',parts:seg.parts,seconds:12,who:p.who})
- const blocked=[...w.landers,...(w.ryuguLog?.landings||[]),...w.buildings,...w.habitats,...w.cells,w.fission,...w.winter.towers,w.order,w.port.extra,
+ const blocked=[...w.landers,...(w.ryuguLog?.landings?.filter(podOnGround)||[]),...w.buildings,...w.habitats,...w.cells,w.fission,...w.winter.towers,w.order,w.port.extra,
   ...w.jobs.map(j=>j.dest),...w.rovers.slice(1)].filter(Boolean)
  const points=survey.points.filter(a=>a.s>=from)
  const pads=[...(w.aprons||[]),...(w.port.ready||w.port.paved||w.port.guest?[w.port]:[])]

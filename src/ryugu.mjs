@@ -1,5 +1,8 @@
 // One outbound stack at a time. The player chooses both epochs. Only
 // reports already received at the lunar station reach UI and contracts.
+import {craftLoad,craftCost} from './ryugu-craft.mjs'
+import {directPlan} from './ryugu-direct.mjs'
+import {recordPlan,updatePlan} from './ryugu-schedule.mjs'
 import {SUPPLY} from './physics.mjs'
 import {rates} from './power.mjs'
 import {podRadius} from './town-space.mjs'
@@ -31,7 +34,8 @@ export function migrateExpedition(w){
 }
 
 const done=m=>!m||m.phase==='lost'||m.phase==='home'
-const held=w=>w.ryuguRobot||(w.driver?.robot?.id==='lBuilder'?w.driver.robot:null)
+const held=(w,id)=>[w.ryuguRobot,w.driver?.robot].find(m=>m?.id===id)
+const required=q=>({[q.base??'lBuilder']:1,pv:q.craft?.panels??1,reflector:q.craft?.mirrors??Number(q.mirror)})
 const tick=t=>Math.ceil(t*30-1e-7)/30
 export const defaultSite={x:-24,y:-38}
 export function returnClear(w,site){
@@ -44,13 +48,19 @@ export function returnClear(w,site){
   !w.lines.some(l=>l.kind!=='road'&&!l.options?.buried&&l.points.some(p=>dist(site,p)<podRadius+.6))
 }
 export function launchQuote(w,o){
+ if(o?.route==='earth'){
+  const q=directPlan(w,o,craftLoad(o),craftCost(w,o))
+  if(!done(w.ryuguReport?.mission))q.err||='busy'
+  return q
+ }
  const q=expeditionPlan(w,o)
  if(q.err==='invalid'||q.err==='orbit')return q
  const need=[]
- if(!held(w)||!w.metal.stock.lBuilder)need.push('lBuilder')
- for(const k in q.parts)if(!w.equipment[k]||k==='processor'&&!w.chipStore.dock.some(p=>p.key===k))need.push(k)
- for(const k of q.mirror?['pv','reflector']:['pv'])
-  if(w.metal.stock[k]<=(w.metal.returns?.[k]?.length||0))need.push(k)
+ for(const [k,n] of Object.entries(required(q))){
+  if(!n)continue
+  if((w.metal.stock[k]||0)-(w.metal.returns?.[k]?.length||0)<n||k===(q.base??'lBuilder')&&!held(w,k))need.push(k)
+ }
+ for(const k in q.parts)if(!(w.equipment[k]>=q.parts[k])||k==='processor'&&!w.chipStore.dock.some(p=>p.key===k))need.push(k)
  const p=w.port,l=reuseShip(w)
  q.need=need
  q.err||=w.tip?'down':!done(w.ryuguReport?.mission)?'busy':need.length?'stock':
@@ -59,7 +69,7 @@ export function launchQuote(w,o){
   if(!l?.hydro||l.damage||l.exportCargo||!p.own.ready||!p.own.hydro||!vacant(w,l)||p.reuse||p.receiver||p.work||p.own.expedition||
    !(Math.min(9*p.own.hydrogen,9*p.own.oxygen/8)>=q.ascent-q.extra-1e-8))q.err||='pod'
   else if(!collectorFree(w))q.err||='rover'
-  else if(Math.max(q.mass-q.reserve-attitude,q.reserve+attitude,q.extra)>vehicle(w.rovers[0]).cap)q.err||='payload'
+  else if(Math.max(q.mass-q.reserve-(q.attitude??attitude),q.reserve+(q.attitude??attitude),q.extra)>vehicle(w.rovers[0]).cap)q.err||='payload'
  }else if(w.driver?.shot||w.driver?.job||w.driver?.repeat)q.err||='busy'
  return q
 }
@@ -69,32 +79,38 @@ function launch(w,o,send){
  const q=launchQuote(w,o)
  if(q.err)return q.err
  const {shot,...plan}=q
- const rail=q.route==='driver',p=w.port
- if(!rail&&!send(w,w.rovers[0],dock))return 'site'
- const robot=held(w)
- if(w.ryuguRobot)delete w.ryuguRobot
- else delete w.driver.robot
- const chip=takeChip(w,'processor')
- useChip(w,chip)
- for(const k in q.parts)w.equipment[k]--
- for(const k of ['lBuilder','pv',...(q.mirror?['reflector']:[])])w.metal.stock[k]--
- withdrawOrbital(w,'propellant',q.fuel)
+ const rail=q.route==='driver',earth=q.route==='earth',p=w.port
+ if(!earth&&!rail&&!send(w,w.rovers[0],dock))return 'site'
+ const base=q.base??'lBuilder',jets=q.attitude??attitude
+ const robot=earth?null:held(w,base)
+ const chip=earth?{key:'processor',dose:0}:takeChip(w,'processor')
  const log=w.ryuguLog??={flights:0,fees:0,landings:[]}
+ if(!earth){
+  if(w.ryuguRobot===robot)delete w.ryuguRobot
+  else delete w.driver.robot
+  useChip(w,chip)
+  for(const k in q.parts)w.equipment[k]-=q.parts[k]
+  for(const [k,n] of Object.entries(required(q)))if(n)w.metal.stock[k]-=n
+  withdrawOrbital(w,'propellant',q.fuel)
+  if(q.leftover)log.leftover=(log.leftover||0)+q.leftover
+ }
  w.credits-=q.upper.fee;log.fees+=q.upper.fee
- const m=w.ryugu={...plan,kit:equipment({...plan,fuel:attitude}),id:++log.flights,robot,chip,phase:'preparing',created:w.t,
+ const m=w.ryugu={...plan,kit:q.kit??equipment({...plan,fuel:jets}),id:++log.flights,robot,chip,phase:'preparing',created:w.t,
   uplink:[],downlink:[],coolKwh:0,warm:0,back:null,surface:null}
- m.upper.arrival=w.t+SUPPLY.small.flight
- if(rail){
-  w.driver.shot={...shot,net:q.mass,key:'lBuilder',phase:'load',elapsed:0,loaded:w.t,expedition:true,fireAt:q.start}
+ m.upper.arrival=earth?q.start:w.t+SUPPLY.small.flight
+ if(earth){
+  m.origin='earth'
+ }else if(rail){
+  w.driver.shot={...shot,net:q.mass,key:base,phase:'load',elapsed:0,loaded:w.t,expedition:true,fireAt:q.start}
  }else{
   const ship=reuseShip(w)
   p.own.expedition=true
   m.site={x:ship.x,y:ship.y}
   // First lift is the dry robot and all fitted parts. Carry the return
   // fuel and ascent top-up in separate sealed tanks on subsequent lifts.
-  const loads=[q.reserve+attitude,q.extra]
+  const loads=[q.reserve+jets,q.extra]
   p.work={kind:'terminal',task:'ryugu',phase:'travel',timer:0,units:12,deck:q.imports+q.fuel,
-   local:0,parts:{},ship:m.site,target:pickup(ship),kg:q.mass-q.reserve-attitude,loads,fuelOnDeck:q.fuel}
+   local:0,parts:{},ship:m.site,target:pickup(ship),kg:q.mass-q.reserve-jets,loads,fuelOnDeck:q.fuel}
   w.rovers[0].service='terminal'
  }
  w.span=null
@@ -119,14 +135,15 @@ function rebook(w,o){
  return ''
 }
 const commands=['touch','slam','grip','mine','heat','hop','release','return','plan']
-export function delivery(t,count=1){
+export function delivery(t,count=1,kit){
  const link=ryuguSky(t)
- return tick(t+link.delay+(4096+Math.max(0,count-1)*512)/link.bps)
+ return tick(t+link.delay+(4096+Math.max(0,count-1)*512)/(link.bps*(kit?.radio??1)))
 }
 export function ryuguCommand(w,action,o,send){
  if(action==='hold'){
-  if(held(w))return 'busy'
-  w.ryuguHold=!w.ryuguHold
+  const id=o?.craft?.wheels?'lRover':'lBuilder'
+  if(w.ryuguRobot||held(w,id))return 'busy'
+  w.ryuguHold=w.ryuguHold?false:id==='lRover'?id:true
   w.span=null
   return ''
  }
@@ -137,17 +154,18 @@ export function ryuguCommand(w,action,o,send){
  if(!m||r?.mission.phase!=='surface'||r.pending&&action!=='plan')return 'state'
  if(action==='plan'&&(!Array.isArray(o?.orders)||!o.orders.length||o.orders.length>64||!o.orders.every(validOrder)))return 'invalid'
  if(action==='return'&&(!Number.isInteger(o?.day)||o.day>1e6||o.day*DAY<=w.t||
-   !(Number.isInteger(o.days)&&o.days>=60&&o.days<=730)||!Number.isFinite(o.kg??0)||o.kg<0||o.kg>5||
+   !(Number.isInteger(o.days)&&o.days>=60&&o.days<=730)||!Number.isFinite(o.kg??0)||o.kg<0||o.kg>(m.kit?.pod??5)||
    !inLandingField(o.site??defaultSite)))return 'invalid'
  if(!stationOnline(rates(w)))return 'down'
- const due=Math.max(delivery(w.t,o?.orders?.length),m.uplink.at(-1)?.due+1/30||0)
+ const due=Math.max(delivery(w.t,o?.orders?.length,m.kit),m.uplink.at(-1)?.due+1/30||0)
  const site=action==='return'?{...(o.site??defaultSite)}:undefined
  if(action==='plan'){
-  const packet={action,sent:w.t,due,orders:structuredClone(o.orders)}
+  recordPlan(r,due,o.orders)
+  const packet={action,sent:w.t,due,orders:structuredClone(o.orders.map(({target,...order})=>order))}
   m.uplink.push(packet)
   ;(r.sent??=[]).push(structuredClone(packet))
  }else m.uplink.push({action,sent:w.t,due,day:o?.day,days:o?.days,kg:o?.kg||0,site})
- r.pending={action,due}
+ r.pending={action,due,...(action==='return'?{day:o.day,days:o.days,kg:o.kg,site}:{})}
  w.span=null
  return ''
 }
@@ -166,12 +184,13 @@ function groundLoss(w,m,reason,event){
 }
 function packet(w,m,notify){
  const {delay,bps}=ryuguSky(w.t,m.surface?m.back?.start<=w.t?m.back:null:m.out)
- m.downlink.push({t:w.t,due:tick(w.t+delay+8192/bps),notify,mission:snapshot(m)})
+ m.downlink.push({t:w.t,due:tick(w.t+delay+8192/(bps*(m.kit?.radio??1))),notify,mission:snapshot(m)})
  m.next=w.t+(m.surface?.phase==='fixed'&&!m.surface.raw?1800:60)
 }
 const stationOnline=r=>r?.loads.find(l=>l.id==='base')?.fraction===1
 function receive(w,a,event){
  if(w.ryuguReport.t>a.t)return
+ updatePlan(w.ryuguReport,a)
  const pending=w.ryuguReport.pending
  const sent=w.ryuguReport.sent?.filter(o=>o.due>a.t)
  if(sent?.length)a.sent=sent
@@ -213,9 +232,10 @@ function leaveMoon(w,m,event){
    return groundLoss(w,m,'intercept',event)
   }
   d.received+=m.mass
- }else if(!m.lift)return groundLoss(w,m,'late',event)
+ }else if(!m.lift)return groundLoss(w,m,m.route==='earth'?'launchFailed':'late',event)
  if(m.upper.failed||m.warm>48*3600)return groundLoss(w,m,m.upper.failed?'stage':'warm',event)
- m.phase='out';w.ryuguLog.ryLaunch=true
+ m.phase='out'
+ if(m.route!=='earth')w.ryuguLog.ryLaunch=true
  publish(w,m);event(w,'ryuguUpdate')
 }
 function lift(w,m){
@@ -231,7 +251,7 @@ function lift(w,m){
 }
 function arrive(w,m){
  m.phase='surface'
- const s=m.surface=createSurface({time:w.t,mass:m.mass,fuel:attitude,gear:m.gear,mirror:m.mirror,
+ const s=m.surface=createSurface({time:w.t,mass:m.mass,fuel:m.kit?.tank??attitude,gear:m.gear,mirror:m.mirror,
   seed:w.seed,realism:w.realism,machine:m.robot,dose:m.chip.dose,assumptions:w.winter.assumptions,
   kit:m.kit,pits:w.ryuguLog.pits,pitPoints:w.ryuguLog.pitPoints,visits:w.ryuguLog.visits})
  s.pvDose=m.chip.dose
@@ -242,7 +262,7 @@ function depart(w,m){
  if(s.phase!=='fixed'||!s.cargo){m.reject='state';m.back=null;return}
  const cargo=m.back.kg||s.cargo
  if(cargo>s.cargo+1e-9){m.reject='state';m.back=null;return}
- const fuel=podBudget(cargo,m.back.dv)
+ const fuel=podBudget(cargo,m.back.dv,m.kit)
  if(fuel>m.reserve){m.reject='lox';m.back=null;return}
  const fraction=Math.min(1,cargo/s.cargo)
  m.sample={}
@@ -251,10 +271,10 @@ function depart(w,m){
   s[k]-=m.sample[k]
  }
  m.spent=fuel
- m.burns=returnBurns(cargo,m.back)
+ m.burns=returnBurns(cargo,m.back,m.kit)
  m.podFuel=m.burns.capture+m.burns.descent
  // Only load the computed charge. The rest stays in the lander's tank.
- s.mass-=podDry+cargo+fuel
+ s.mass-=(m.kit?.podDry??podDry)+cargo+fuel
  m.leftBehind=m.reserve-fuel
  m.phase='back'
 }
@@ -272,7 +292,7 @@ function operate(w,m){
    const leg=transfer(day*DAY,days,true)
    if(!leg||leg.start<w.t)m.reject='late'
    else if(s.phase!=='fixed'||!s.cargo||kg>s.cargo+1e-9)m.reject='state'
-   else if(podBudget(kg||s.cargo,leg.dv)>m.reserve)m.reject='lox'
+   else if(podBudget(kg||s.cargo,leg.dv,m.kit)>m.reserve)m.reject='lox'
    else m.back={...leg,kg,site}
   }else if(action==='plan')enqueue(s,orders)
   else if(!surfaceCommand(s,action))m.reject='state'
@@ -305,7 +325,7 @@ function land(w,m,event){
  if(!returnClear(w,site)||
   w.realism.failures&&draw(w.seed,'ryugu-descent',m.id)<finalRisk(w,m.landing,flightRisk('small').landing))
   return groundLoss(w,m,'descent',event)
- w.ryuguLog.landings.push({...site,...m.sample,t:w.t,id:m.id,propellant:0})
+ w.ryuguLog.landings.push({...site,...m.sample,t:w.t,id:m.id,propellant:0,podDry:m.kit?.podDry??podDry,podCount:m.kit?.podCount??1})
  m.phase='home';publish(w,m);event(w,'ryuguUpdate')
 }
 export function ryuguStep(w,span,event,tick){
@@ -328,7 +348,7 @@ export function ryuguStep(w,span,event,tick){
   if(m.phase==='out'&&w.realism.radiation)m.chip.dose=a.dose+spaceDoseRate(solarStorm(w.seed,span.start/30))*dt/3600
  }else if(m.phase==='preparing'||m.phase==='missed'){
   const load=span.rates?.loads.find(a=>a.id==='expedition')
-  const kw=(load?.kw||0)*(load?.fraction||0)
+  const kw=m.route==='earth'?.025:(load?.kw||0)*(load?.fraction||0)
   const a=span.expedition??={energy:m.coolKwh,warm:m.warm}
   m.coolKwh=a.energy+dt*kw/3600;m.warm=a.warm+dt*(1-kw/.025)
  }
@@ -354,15 +374,16 @@ export function ryuguStep(w,span,event,tick){
  if(m.phase==='preparing'||m.phase==='missed'){
   if(m.phase==='missed')return
   if(t>=m.upper.arrival&&m.upper.failed==null)
-   m.upper.failed=w.realism.failures&&draw(w.seed,'ryugu-stage'+(m.rebooks||''),m.id)<flightRisk(m.upper.tier).launch
+   m.upper.failed=w.realism.failures&&draw(w.seed,'ryugu-stage'+(m.rebooks||''),m.id)<flightRisk(m.upper.tier==='heavy'?'large':m.upper.tier).launch
   if(Math.abs(t-m.start)<.01){
+   if(m.route==='earth')m.lift=!m.upper.failed
    if(m.route==='lander')lift(w,m)
    if(m.route==='driver'){
     const a=w.driver.shot
     if(a.launch==null)delete a.fireAt
     else m.shotSpeed=a.prediction.nominal.arrival
    }
-   if(m.route==='lander'?m.lift==null:m.shotSpeed==null){
+   if(m.route==='driver'?m.shotSpeed==null:m.lift==null){
     m.phase='missed';publish(w,m);event(w,'ryuguUpdate')
     return
    }

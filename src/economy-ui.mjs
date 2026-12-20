@@ -80,7 +80,7 @@ export function economy(w,ui,tab){
    line(D('Sheet sales','鋼板販売')+' · '+num(p.steel||0)+' kg','+'+credits((p.steel||0)*e.service.steel))+
    line(D('Oxygen sales','酸素販売')+' · '+num(p.sold)+' kg','+'+credits(p.sold*e.service.perKg))+
    (w.driver?.fees?line(D('Catchers and nets','捕集船・制動網'),'−'+credits(w.driver.fees)):'')+
-   (w.ryuguLog?.fees?line(D('Ryugu upper stages','リュウグウ遠征の上段便'),'−'+credits(w.ryuguLog.fees)):'')+
+   (w.ryuguLog?.fees?line(D('Ryugu flights and direct orders','リュウグウの上段便と地球直送費'),'−'+credits(w.ryuguLog.fees)):'')+
    (p.exports?line(D('Orbital sales after freight','軌道販売・運賃控除後')+' · '+num(p.exports)+' kg',credits(p.exportNet)):'')+
    line(D('Compute','計算提供')+' · '+num(w.computeKwh)+' kWh','+'+w.computeCredits.toFixed(7)+' Cr')+
    (w.offload?.cpuCost?line(D('Earth compute and data','地球での計算・通信'),'−'+num(w.offload.cpuCost+w.offload.linkCost,7)+' Cr'):'')+

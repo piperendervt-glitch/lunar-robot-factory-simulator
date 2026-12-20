@@ -15,6 +15,7 @@ import {inkFor,laidRoute,routeAt} from './line-chart.mjs'
 import {driverPoint} from './driver-physics.mjs'
 import {installed} from './driver-chart.mjs'
 import {dangerRadius} from './driver.mjs'
+import {podRadius,podOnGround} from './town-space.mjs'
 
 const {sin,cos,PI}=Math
 const ice='#8ff2ee',gold='#ffbf63',white='#ecf6ff',ink='#101d2a',edge='#879eaa'
@@ -329,6 +330,11 @@ export function mapView(canvas){
    circle(s.x,s.y,1.55*k,ink,white)
    circle(s.x,s.y,.95*k,edge)
    dot(kind,id,s,1.55*k)
+  }
+  for(const p of w.ryuguLog?.landings||[])if(podOnGround(p)){
+   circle(p.x,p.y,podRadius,ink,gold)
+   circle(p.x,p.y,podRadius/2,ice)
+   dot('samplePod',p.id,p,podRadius)
   }
   for(const order of [w.order,w.port.extra])if(order){
    const radius=1.6*SUPPLY[order.tier].scale

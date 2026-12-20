@@ -131,10 +131,13 @@ function sample(field,x,y){
 // Replay compact crater records onto the 10 cm nodes. Keeping the raster
 // out of the save avoids tens of thousands of entries per impact.
 const grids=new WeakMap()
-function stamp(field,{x,y,radius,depth,escaped}){
+function stamp(grid,{x,y,radius,depth,escaped}){
+ const {field}=grid
  const extent=1.4*radius
  const west=Math.ceil((x-extent)*SCALE),east=Math.floor((x+extent)*SCALE)
  const south=Math.ceil((y-extent)*SCALE),north=Math.floor((y+extent)*SCALE)
+ include(grid,west,south)
+ include(grid,east,north)
  const nodes=[]
  let cut=0,fill=0,total=0,weight=0
  for(let i=west;i<=east;i++)for(let j=south;j<=north;j++){
@@ -183,9 +186,13 @@ export function terrainDelta(x,y,w){
  const t=w?.terrain
  const z=earthworks(t,x,y)
  if(!t?.impacts)return z
- if(!grids.has(t))grids.set(t,{applied:0,field:{}})
+ if(!grids.has(t))grids.set(t,{applied:0,field:{},left:Infinity,right:-Infinity,bottom:Infinity,top:-Infinity})
  const grid=grids.get(t)
- while(grid.applied<t.impacts.length)stamp(grid.field,t.impacts[grid.applied++])
+ // An impact can be hundreds of metres from every permanent receiver.
+ // Cover the entire stamp rectangle plus one bilinear support node on
+ // every side. Outside this union all four sampled heights are zero.
+ while(grid.applied<t.impacts.length)stamp(grid,t.impacts[grid.applied++])
+ if(x*SCALE<grid.left||x*SCALE>grid.right||y*SCALE<grid.bottom||y*SCALE>grid.top)return z
  return z+sample(grid.field,x,y)
 }
 export function impactGround(w,{x,y,radius,depth,escaped}){

@@ -251,7 +251,7 @@ function pressure(x,t,elapsed,mass,mirror,area){
  const R=norm(x),z=x[2]/R
  if(dot(sun,x)<0&&norm(cross(x,sun))<envelope(z))return [0,0,0]
  const north=unit([-x[0]*z,-x[1]*z,R*(1-z*z)])
- const face=1+area*1.12+(mirror?MIRROR.area*abs(dot(north,sun))*1.82:0)
+ const face=1+area*1.12+(mirror?MIRROR.area*Number(mirror)*abs(dot(north,sun))*1.82:0)
  return scale(sun,-SOLAR*face/(au*au*299792458*mass))
 }
 
@@ -280,6 +280,10 @@ export function trajectory(p,v,t,{mass=200,mirror=true,area=6}={}){
  const velocity={east:v.east,north:v.north,up:v.up}
  let x=xyz(p),u=add(vector(p,velocity),spin(x)),a=gravity(x)
  let seconds=0,maxHeight=p.z||0,bounces=0,escape=false,first=null
+ // Report both clearances over the same samples before path thinning.
+ // A rock under the highest orbital point lowers the local clearance.
+ const launchGround=radius(p.lat)+height(p)
+ let maxRadial=maxHeight
  let end={lat:p.lat,lon:p.lon,z:p.z||0}
  const path=[{...end,...velocity,seconds}]
  const energy=mass*dot(vector(p,v),vector(p,v))/.4
@@ -336,10 +340,11 @@ export function trajectory(p,v,t,{mass=200,mirror=true,area=6}={}){
   if(incoming)point.incoming=incoming
   path.push(point)
   maxHeight=max(maxHeight,z)
+  maxRadial=max(maxRadial,norm(x)-launchGround)
   if(stopped)break
   if(norm(x)>570&&dot(x,u)>0&&dot(u,u)>=2*mu/norm(x)){escape=true;break}
  }
- return {end,first,seconds,maxHeight,bounces,escape,pending:!escape&&!stopped,
+ return {end,first,seconds,maxHeight,maxRadial,bounces,escape,pending:!escape&&!stopped,
   path:compact(path),velocity,energy}
 }
 

@@ -1,4 +1,4 @@
-﻿// A branch of the production flow. Forecasts and the local service picker
+// A branch of the production flow. Forecasts and the local service picker
 // use the last received world, never the hidden surface state.
 import {metalName,metalMass,metalQuote,recipes,METAL,panelKW} from './metallurgy.mjs'
 import {itemName} from './manifest.mjs'

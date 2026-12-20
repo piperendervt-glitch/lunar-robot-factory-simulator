@@ -3,7 +3,7 @@
 import {clamp,MOON,cruise,blade,wheel} from './physics.mjs'
 import {ground,iceGrade} from './terrain.mjs'
 import {footprint} from './supply.mjs'
-import {podRadius} from './town-space.mjs'
+import {podRadius,podOnGround} from './town-space.mjs'
 import {landedGuest} from './services.mjs'
 import {vehicle} from './rover.mjs'
 import {PLANT,ROVER,rates} from './power.mjs'
@@ -178,7 +178,7 @@ export function pilotObstacle(w,before,after,radius,tool=false){
  }
  if(w.debris.some(o=>box(o,o.z-o.h,o.h||.75)))return true
  const cylinder=(o,gap,h)=>sweep(before,after,height,o,ground(o.x,o.y,w),h,radius+gap,0)
- if(w.ryuguLog?.landings?.some(o=>cylinder(o,podRadius,2*podRadius)))return true
+ if(w.ryuguLog?.landings?.some(o=>podOnGround(o)&&cylinder(o,podRadius,2*podRadius)))return true
  if(!tool)return false
  const guest=landedGuest(w)
  return !!(w.fission&&cylinder(w.fission,.7,1.6)||guest&&cylinder(guest,1.6,1.5)||

@@ -6,14 +6,17 @@ export const terrainNote=D=>D(
  '基地周辺の標高は極域の 20 m 格子の実測値です。小さなクレーターや岩は仮定で補った描画です。接地は掘削・堆積を含む地面で計算します。')
 
 export function departure(resume,{D,button,ico},starts=[]){
+ const labels={advanced:D('From a developed base','発展した基地から'),ready:D('Ready for Ryugu','送り出しの準備が整った基地から'),
+  arrival:D('Above Ryugu · from the Moon','リュウグウの上空に着いた所から'),
+  direct:D('Above Ryugu · direct from Earth','地球から直接リュウグウの上空に着いた所から')}
  const badge='<svg viewBox="0 0 98 72" aria-hidden="true"><path d="M6 57 Q46 -30 92 57 M3 61 H95 M20 69 H76" stroke-width="5"/><path d="M30 56 L47 22 L58 44 L63 34 L76 56 Z" fill="currentColor" stroke="none"/><circle cx="69" cy="10" r="6" fill="currentColor" stroke="none"/></svg>'
  return '<div id="home"><article>'+badge+'<h1>'+D('Lunar Robot<br>Factory <span>Simulator</span>','月面ロボット<br>工場<span>シミュレーター</span>')+'</h1>'+
   '<p>'+D('From Earth, 380,000 km away, drive robots and turn lunar soil into a base. Build a factory that can keep running without deliveries from Earth.','地球から38万km。ロボットを遠隔で動かし、月の砂から基地を育てよう。目指すのは、地球からの補給なしで動き続ける工場。')+'</p>'+
   (resume?button('resume',D('Continue','続きから')+ico('play'),'hot'):'')+
   button('liftoff',D('From the first landing','最初の着陸から')+ico('go'),resume?'':'hot')+
   button('planFlight',D('Launch details','打ち上げの詳細設定')+ico('settings'))+
-  starts.map(({id,day})=>button('startBase:'+id,(id==='advanced'?D('From a developed base','発展した基地から'):D('Ready for Ryugu','送り出しの準備が整った基地から'))+ico('base'))+
-   '<small>'+D('Intro · Reached by automated play from the first flight (day '+day+'). No test fixtures.','初便から自動操作で到達した世界です（'+day+' 日目）。手で作った検査用の世界ではありません')+'</small>').join('')+
+  starts.map(({id,day})=>button('startBase:'+id,labels[id]+ico('base'))+
+   '<small>'+D('Intro · Reached by automated play from the first flight (day '+day+').','初便から自動操作で到達した世界です（'+day+' 日目）。')+'</small>').join('')+
   '</article>'+button('startSettings','⚙','gear',false,D('Settings','設定'))+'</div>'
 }
 export function displaySettings(sound,size,{D,button,shortOpening}){

@@ -100,7 +100,7 @@ const originals=JSON.parse(gunzipSync(readFileSync(new URL('./ryugu34.json.gz',i
 for(const name of ['hover','touch','mine','heat','water','return']){
  const old=originals[name],raw=JSON.stringify(old)
  const {world:w}=loadMission(k=>k==='lrfs34.world'?raw:null)
- assert.equal(w.v,35);assert.equal(w.t,old.t)
+ assert.equal(w.v,36);assert.equal(w.t,old.t)
  const s=w.ryugu.surface
  assert.equal(s.mass,old.ryugu.surface.mass)
  assert.equal(s.battery,old.ryugu.surface.battery)

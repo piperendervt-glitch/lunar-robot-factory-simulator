@@ -1,11 +1,14 @@
 import {restorePower} from '../sim.mjs'
 import advanced,{day as advancedDay} from './advanced.mjs'
 import ready,{day as readyDay} from './ready.mjs'
+import arrival,{day as arrivalDay} from './arrival.mjs'
+import direct,{day as directDay} from './direct.mjs'
 
 // The embedded JSON is decompressed only after the player chooses a start.
 // Always pass through the same migration as an old local save.
-const payloads={advanced,ready}
+const payloads={advanced,ready,arrival,direct}
 export const starts=[{id:'advanced',day:advancedDay},{id:'ready',day:readyDay}]
+export const arrivals=[{id:'arrival',day:arrivalDay},{id:'direct',day:directDay}]
 export async function startWorld(id='advanced'){
  if(!Object.hasOwn(payloads,id))throw Error('Unknown starting world')
  const binary=atob(payloads[id])

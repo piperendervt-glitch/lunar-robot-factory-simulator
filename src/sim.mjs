@@ -2,7 +2,7 @@ import {vehicle,vehicleMass,roverSpec,roverModel,capacity} from './rover.mjs'
 import {estimatePath,roverSolar} from './rover-field.mjs'
 import {holdsGrade,awake,docked} from './realism.mjs'
 import {SETPOINT,PACK_LIMIT,BOARD_LIMIT,thermalRate} from './rover.mjs'
-﻿// Game layer over the world in physics.mjs. World coordinates in metres: X east, Y north, Z up.
+// Game layer over the world in physics.mjs. World coordinates in metres: X east, Y north, Z up.
 // One world clock, 30 Hz mechanics. Masses are kg, power kW, stored energy kWh.
 import {startReactor,reactorArm,payCable,reactorInterval,reactorTick} from './reactor.mjs'
 import {polarRoute,landerWall,roadSoil,roadPreference} from './traverse.mjs'
@@ -23,9 +23,10 @@ import {computeOrder,solveOrder,returnLeg} from './compute-orders.mjs'
 import {teach,teachStep,teachInput,reservedVehicle,mayRoute} from './teaching.mjs'
 import {offloadInterval,offloadStep} from './offload.mjs'
 import {ryuguCommand,ryuguInterval,ryuguStep,migrateExpedition} from './ryugu.mjs'
+import {collectPod,migratePods,findPod,podMass,pickupReach} from './ryugu-pickup.mjs'
 import {driverCommand,driverInterval,driverStep} from './driver.mjs'
 import {spaceportCommand,spaceportMass,railPickup,dispatchFlights,registerSlot} from './spaceport.mjs'
-import {townBlocked,townClearance,podBlocked} from './town-space.mjs'
+import {townBlocked,townClearance,podBlocked,podOnGround} from './town-space.mjs'
 import {buildingInterference,deckGround,onDeck} from './building-space.mjs'
 import {townArm,startTown,saveBlueprint,townStand} from './town.mjs'
 import {siteRunning,siteInterval,siteStep} from './site-work.mjs'
@@ -86,7 +87,7 @@ export const cell=(w,id)=>w.cells.find(c=>c.id===id)
 export const count=(w,k)=>w.cells.filter(c=>c.k===k).length
 const site=(w,x,y)=>({x,y,id:w.uid++,m:PLANT.site})
 const starter=()=>({x:0,y:0,z:1.18,h:1,id:0,k:'',cost:0,feet:0})
-export const SAVE_VERSION=35
+export const SAVE_VERSION=36
 // v22 introduced the measured polar terrain. A pre-22 footing has no
 // matching height field here. Never silently move it to a different site.
 export const MIN_SAVE=22
@@ -156,6 +157,7 @@ export function restorePower(w){
    for(const k of ['prices','contracts','service'])b.economy[k]={...defaults[k],...b.economy[k]}
    for(const k of Object.keys(fittings)){b.equipment[k]??=0;b.plan.items[k]??=0}
    if(w.v===34)migrateExpedition(b)
+   migratePods(b)
    if(w.v>=33)continue
    if(w.v<31)upgradeTerrain(b)
    if(b.realism)b.realism.battery=true
@@ -957,7 +959,7 @@ export function deposit(w,i){
  if(r.unloading)return true
  w.span=null
  if(w.realism?.battery)r.v=r.w=r.pull=0
- if(w.realism?.arm){
+ if(w.realism?.arm||r.freight?.pod!=null){
   r.goal=r.path=r.grade=null;r.dig=0
   r.v=r.w=r.pull=0;r.watts=60+vehicle(r).pmax
   r.unloading=PLANT.place*armTime(w)
@@ -967,6 +969,15 @@ export function deposit(w,i){
 }
 function emptyBin(w,r,i){
  if(r.tools)unloadTools(w,r)
+ else if(r.freight?.pod!=null){
+  const p=findPod(w,r.freight.pod)
+  if(p?.truck!==i||near(r,dock)>1.12||r.load!==podMass(p))return false
+  delete p.truck
+  p.stored=w.t
+  delete r.freight
+  r.returned=true
+  event(w,'podStored')
+ }
  else if(r.freight){
   r.returned=true
   const {feed=0,core=0,film=0,mirror=0,spares=0,methane=0,tie=0}=r.freight
@@ -1065,17 +1076,40 @@ function rollOff(w,r,grid){
  if(y===end)delete r.ramp
 }
 function loadFreight(w,r,grid){
- const work=r.loading,l=w.landers[work.index]
- work.p+=grid*DT/(PLANT.grip*armTime(w))
+ const work=r.loading
  r.watts=60+vehicle(r).pmax
+ if(work.pod!=null&&!work.p){
+  const p=findPod(w,work.pod)
+  if(!p||!podOnGround(p)||near(r,p)>pickupReach){
+   delete r.loading;r.watts=60
+   return event(w,'podMissing')
+  }
+  const error=turn(r.a,Math.atan2(p.y-r.y,p.x-r.x))
+  const step=driveRates(w,vehicle(r)).yaw*grid*DT
+  r.a+=clamp(error,-step,step)
+  if(Math.abs(error)>step)return
+ }
+ work.p+=grid*DT/(PLANT.grip*armTime(w))
  if(work.p<1-1e-12)return
  delete r.loading
- const {items,mass}=freightBatch(l.items,vehicle(r).cap)
- if(!mass)return
- for(const [key,n] of Object.entries(items))l.items[key]-=n
- r.freight=items;r.load=mass
+ if(work.pod!=null){
+  const p=findPod(w,work.pod)
+  if(!p||!podOnGround(p)||r.load||near(r,p)>pickupReach||!vehicle(r).arm||podMass(p)>vehicle(r).cap){
+   r.watts=60
+   return event(w,'podMissing')
+  }
+  p.truck=w.rovers.indexOf(r)
+  r.freight={pod:p.id}
+  r.load=podMass(p)
+ }else{
+  const l=w.landers[work.index]
+  const {items,mass}=freightBatch(l.items,vehicle(r).cap)
+  if(!mass)return
+  for(const [key,n] of Object.entries(items))l.items[key]-=n
+  r.freight=items;r.load=mass
+ }
  if(dockInUse(w,r)){
-  r.waitDock={index:work.index};r.watts=60
+  r.waitDock=work.pod!=null?{pod:work.pod}:{index:work.index};r.watts=60
   return
  }
  returnFreight(w,r)
@@ -1238,7 +1272,7 @@ function stalled(w,r){
 }
 export function retry(w,vehicle=null){
  for(const [i,r] of w.rovers.entries())if(r.stalled&&(vehicle==null||vehicle===i)){
-  if(r.stalled===true||r.stalled.id===-4)delete r.stalled
+  if(r.stalled===true||r.stalled.id===-4&&r.stalled.pod==null)delete r.stalled
   else if(!i&&r.stalled.id===-5&&w.lineWork?.town&&['unload','resumeDig'].includes(w.lineWork.phase)){
    // A parked collector may have moved since dispatch. On explicit
    // retry use the same bay and current access check as a fresh trip.
@@ -1418,7 +1452,7 @@ function drive(w,r,i,keys,grid,bus){
     if(d.id===-5||d.id===-2&&w.fieldControl){r.w=r.v=r.pull=0;if(d.id===-2)r.watts=60+toolWatts;return}
     if(g)g.phase='align'
     else if(d.id===-4){
-     r.loading={index:d.index,p:0}
+     r.loading=d.pod!=null?{pod:d.pod,p:0}:{index:d.index,p:0}
      r.w=r.v=r.pull=0;r.watts=60+vehicle(r).pmax
      return
     }
@@ -2368,7 +2402,7 @@ function integrate(w,s,tick,keys){
 
 function commission(w){
  const m=w.metal,b=m.ready
- if(b.id==='lBuilder'&&w.ryuguHold&&!w.ryuguRobot){
+ if(b.id===(w.ryuguHold==='lRover'?'lRover':'lBuilder')&&w.ryuguHold&&!w.ryuguRobot){
   w.ryuguRobot=b;w.ryuguHold=false;m.ready=null;w.fixedRev=-1
   event(w,'installed')
   return
@@ -2485,7 +2519,7 @@ export function command(w,cmd,args=[],rover=null){
  const terrestrial=cmd==='order'||cmd==='crew'&&['book','plan'].includes(args[0])
  const local=cmd==='eva'&&w.crew?.eva||cmd==='crew'&&['local','enable'].includes(args[0])||
   !terrestrial&&localDesk(w)
- if(delayedField(w)&&['operate','tool','target','stop','teach'].includes(cmd))return queueField(w,cmd,args,rover)
+ if(delayedField(w)&&['operate','tool','target','stop','teach','collectPod'].includes(cmd))return queueField(w,cmd,args,rover)
  return w.radio&&!local?sendCommand(w,cmd,args,rover):executeCommand(w,{cmd,args,rover})
 }
 export function executeCommand(w,{cmd,args,rover}){
@@ -2574,6 +2608,7 @@ export function executeCommand(w,{cmd,args,rover}){
   case 'tower':return startTower(w,a,sendService)
   case 'spaceport':return spaceportCommand(w,a,b,sendService,event)
   case 'ryugu':return ryuguCommand(w,a,b,sendService)
+  case 'collectPod':return collectPod(w,a,b,plan,go)
   case 'driver':return driverCommand(w,a,b,sendService)
   case 'line':return startLine(w,a,b,c,sendService)
   case 'town':return startTown(w,a,sendService)

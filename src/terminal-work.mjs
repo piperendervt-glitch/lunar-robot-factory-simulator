@@ -37,7 +37,7 @@ export function terminalArm(w,r,seconds,send,event){
    r.load=0;w.fixedRev=-1
   }
   p.work=null;delete r.service;r.watts=60
-  event(w,j.cancelled?'unplugged':'installed')
+  event(w,j.cancelled?'unplugged':j.task==='ryugu'?'ryuguLoaded':'installed')
   return
  }
  const go=point=>{if(!send(w,r,point))event(w,'stalled')}

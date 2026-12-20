@@ -2,7 +2,7 @@
 // ledgers (J). The relay calls surfaceCommand only at packet reception.
 import {SIGMA,G0,MIRROR,clamp} from './physics.mjs'
 import {PACK,CHARGER} from './realism.mjs'
-import {batteryKW,DISCHARGE_EFF,roverModel,SETPOINT,heatLeak,sleepHeat,thermalRate,trackerWatts} from './rover.mjs'
+import {batteryKW,DISCHARGE_EFF,roverModel,SETPOINT,heatLeak,sleepHeat,thermalRate,trackerWatts,CELL_EFF} from './rover.mjs'
 import {coldLoad} from './traverse.mjs'
 import {componentMass} from './machines.mjs'
 import {townCargo} from './town-cargo.mjs'
@@ -44,21 +44,22 @@ const path=Math.hypot(.76,1.31,1.26)
 const capture=interception(path-.4,Math.PI*.425**2)
 
 export const illumination=(s,t=s.t)=>lightAt(s,t)
-export function optics(light,eta,mirror,tracking=true,panel=area){
+export function optics(light,eta,mirror,tracking=true,panel=area,earth=false){
  const {flux,east,north,up}=light
- const gross=panel*flux*eta
- const solar=1000*wire(100,200,CABLE.diameter/Math.SQRT2,(gross-trackerWatts(wing,gross))/1000).net
+ const panels=panel/area,gross=area*flux*eta
+ const solar=panels*1000*wire(100,200,CABLE.diameter/Math.SQRT2,(gross-trackerWatts(wing,gross))/1000).net
  const cosine=(.76*east+1.31*north-1.26*up)/path
- const projected=mirror?MIRROR.area*Math.sqrt(clamp((1+cosine)/2)):0
- const beam=flux*projected*.82*MIRROR.useful*capture
- const face=tracking?projected:mirror?MIRROR.area*Math.abs(north):0
+ const mirrorArea=mirror?MIRROR.area*Number(mirror):0
+ const projected=mirrorArea*Math.sqrt(clamp((1+cosine)/2))
+ const beam=flux*projected*(earth?MIRROR.reflectance:.82)*MIRROR.useful*capture
+ const face=tracking?projected:mirrorArea*Math.abs(north)
  const pressure=flux*(1+panel*1.12+face*1.82)/c
  return {solar,beam,pressure}
 }
 function power(s,light){
- const age=pvEfficiency(s.pvDose,s.cycles,s.assumptions||undefined)
+ const age=pvEfficiency(s.pvDose,s.cycles,s.kit.earth?{pv:CELL_EFF,aging:s.assumptions?.aging??1}:s.assumptions||undefined)
  const tracking=1-.3*clamp(2*s.trackerWear-1)
- const out=optics(light,age*tracking*(1-s.damage)*Math.max(0,light.up),s.kit.mirror,s.phase==='heat',s.kit.panel)
+ const out=optics(light,age*tracking*(1-s.damage)*Math.max(0,light.up),s.kit.mirror,s.phase==='heat',s.kit.panel,s.kit.earth)
  out.beam*=1-s.mirrorDamage
  return out
 }
@@ -84,9 +85,11 @@ export function forces(s,sun=illumination(s),pressure=power(s,sun).pressure){
 // Report recovered ELEMENTS independently of the mass of the actual
 // stored species H2O, CO2, NH3 and H2S. Oxygen and hydrogen come from
 // the feed, including the unrecovered fraction of its bound water.
+export const sampleSpecies=({water,carbon,nitrogen,sulfur})=>({water,co2:carbon*44/12,nh3:nitrogen*17/14,h2s:sulfur*34/32})
 export function products(raw){
  const water=raw*.04*.8,carbon=raw*.0367*.3,nitrogen=raw*.0015*.5,sulfur=raw*.04*.1
- const cargo=water+carbon*44/12+nitrogen*17/14+sulfur*34/32
+ const {co2,nh3,h2s}=sampleSpecies({water,carbon,nitrogen,sulfur})
+ const cargo=water+co2+nh3+h2s
  return {water,carbon,nitrogen,sulfur,cargo,residue:raw-cargo}
 }
 export const heatLoss=T=>SIGMA*.001*(T**4-cold**4)
@@ -148,11 +151,12 @@ function pulse(s,joules){
 
 function supply(s,solar,watts,remaining,ground){
  const parked=['landed','fixed','wait'].includes(s.phase)
+ const module=s.kit.bodyKg?{machine:{...box,mass:s.kit.bodyKg,heater:s.kit.heater}}:body
  let full=true
  while(remaining>1e-10){
   const dt=parked&&s.inside<SETPOINT?Math.min(60,remaining):remaining
-  const loss=heatLeak(box,ground,s.inside)
-  const keep=parked?sleepHeat(box,ground,s.inside):coldLoad(ground,0,0)
+  const loss=heatLeak(module.machine,ground,s.inside)
+  const keep=!module.machine.heater?0:parked?sleepHeat(module.machine,ground,s.inside):coldLoad(ground,0,0)
   const load=watts+keep
   const stored=batteryKW(Math.min(solar-load,CHARGER*1000))*1000*dt
   const change=clamp(stored,-s.battery,packLimit(s)-s.battery)
@@ -164,7 +168,7 @@ function supply(s,solar,watts,remaining,ground){
   s.battery+=change
   tally(s,'heaterJ',input*dt)
   tally(s,'leakJ',loss*dt)
-  s.inside+=thermalRate(body,input,loss)*dt
+  s.inside+=thermalRate(module,input,loss)*dt
   if(s.inside<PACK_LIMIT&&!s.coldPack){
    s.coldPack=true
    const dead=Math.max(0,s.battery-packLimit(s))
@@ -205,7 +209,7 @@ function land(s){
 function fly(s,v){
  const a=trajectory(s,v,s.at,{mass:s.mass,mirror:s.kit.mirror,area:s.kit.panel})
  s.vx=v.east;s.vy=v.north;s.vz=v.up
- s.lastArc={first:a.first,pending:a.pending,seconds:a.seconds,maxHeight:a.maxHeight,bounces:a.bounces,escape:a.escape,end:a.end}
+ s.lastArc={first:a.first,pending:a.pending,seconds:a.seconds,maxHeight:a.maxHeight,maxRadial:a.maxRadial,bounces:a.bounces,escape:a.escape,end:a.end}
  s.flight={...a,start:s.at}
  phase(s,'hop')
  if(a.escape&&a.seconds===0){phase(s,'lost');s.failure='escape'}
@@ -264,7 +268,7 @@ function begin(s,o){
    if(kg<1e-8)return 'empty'
    if(s.raw||s.residue>=k.bin)return 'full'
    s.digPoint=point(target);s.digKey=key
-   s.cut=Math.min(o.kg??batch,kg,k.bag/caught,(k.bin-s.residue)/caught)
+   s.cut=Math.min(o.kg??batch,kg,k.bag/caught,(k.oven??k.bag)/caught,(k.bin-s.residue)/caught)
    phase(s,'mine')
    break
   }
@@ -406,7 +410,7 @@ function ageing(s,sun,t,dt,work){
  if(f.meteor){
   const index=Math.round(s.at*30)
   for(const key of s.mirror?['damage','mirrorDamage']:['damage']){
-   if(draw(s.seed,'ryugu:'+key,index)<hitProbability(key==='damage'?area:MIRROR.area,dt))
+   if(draw(s.seed,'ryugu:'+key,index)<hitProbability(key==='damage'?s.kit.panel:MIRROR.area*Number(s.kit.mirror),dt))
     s[key]=hitDamage(s[key],draw(s.seed,'ryugu-hit:'+key,index)<.01?.1:.001)
   }
  }
@@ -450,7 +454,7 @@ function integrate(s,end){
  if(!s.failure){
   const m=s.drive,ready=s.warm>=(m?.warmJ||0)
   const actuator=work?((m?.watts||0)+(ready?100/(m?.efficiency||.6):0)):0
-  const tracking=bake&&beam>0?1000*MIRROR.drive:0
+  const tracking=bake&&beam>0?1000*MIRROR.drive*Number(s.kit.mirror):0
   const load=cruiseLoad+actuator+tracking+(s.phase==='drive'?s.wheel.energy/o.seconds:0)
   const heater=bake?(o.watts??Math.max(0,solar-load)):0
   s.blackout=!supply(s,solar,load+heater,dt,sun.temperature)
@@ -534,7 +538,7 @@ export function estimate(report,t){
 export function forecast(report,due,orders){
  const s=estimate(report,due)
  advanceSurface(s,due,true)
- const rows=[]
+ const rows=[],paths=[]
  function drain(){
   const deadline=s.at+8*86400
   while((s.job||s.flight)&&(!s.failure||s.flight)&&s.at<deadline){
@@ -551,13 +555,13 @@ export function forecast(report,due,orders){
   }
   const {sequence,at,electricJ,fuel}=s
   enqueue(s,[order])
-  if(s.flight)path=s.flight.path
+  if(s.flight)paths[rows.length]=path=s.flight.path
   drain()
   rows.push(s.sequence!==sequence?s.results.at(-1):{
    reason:s.failure||'pending',seconds:s.at-at,energy:s.electricJ-electricJ,battery:s.battery,fuel:fuel-s.fuel
   })
  }
- return {rows,end:s,path}
+ return {rows,end:s,path,paths}
 }
 
 export function migratePits(pits={},prior={}){

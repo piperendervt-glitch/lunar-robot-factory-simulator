@@ -41,7 +41,7 @@ import {pilotSettings,bindPilot,pilotValues,pilotHUD,pilotControls,metrics} from
 // A gap in the queue means only that the packet left Earth.
 function command(_display,cmd,args=[],i=null){
  const result=send(world,cmd,args,i)
- if(!result&&i!=null&&['target','operate','stop','tool'].includes(cmd)){
+ if(!result&&i!=null&&['target','operate','stop','tool','collectPod'].includes(cmd)){
   if(delaySeconds(w))introduce('guide-delay')
   const packet=(world.radio?.queue||world.uplink)?.at(-1)
   if(packet?.cmd===cmd&&packet.rover===i){
@@ -68,12 +68,16 @@ import {stationPanel,stationSummary,incidentLabel,stationEnabled,jobLabel} from 
 const reactor=(w,kind,p)=>command(w,'reactor',[kind,p??null].filter(x=>x!==null),['stop','start'].includes(kind)?null:0)
 import {ICE_BASIN,NEAR_ICE} from './terrain.mjs'
 import {driverEditor,driverPanel,alignment} from './driver-ui.mjs'
-import {expeditionDesk,newDraft,phaseName,ryuguLink,viewLinks,ryuguError} from './ryugu-ui.mjs'
+import {bindCharts,centreChart} from './ryugu-charts.mjs'
+import {craftDraft} from './ryugu-craft.mjs'
+import {expeditionDesk,newDraft,phaseName,ryuguLink,viewLinks,ryuguError,ryuguGuide} from './ryugu-ui.mjs'
 import {spaceportHTML,portInput,portError} from './port-ui.mjs'
 import {lineEditor,lineName} from './line-ui.mjs'
 import {townEditor,townDraft,stockHTML} from './town-ui.mjs'
 import {advanceDraft} from './town.mjs'
 import {townCargo} from './town-cargo.mjs'
+import {podInventory,podTask,podMessage} from './ryugu-pods.mjs'
+import {podJob,findPod} from './ryugu-pickup.mjs'
 import {shaft,outerFace} from './underground-view.mjs'
 import {gridOverview} from './line-grid-ui.mjs'
 import {groundTemperature} from './physics.mjs'
@@ -107,6 +111,7 @@ import {inField} from './terrain.mjs'
 import {surveyUI} from './survey-ui.mjs'
 import {simulate,motionBetween} from './sim-batch.mjs'
 import {startSimulation} from './sim-bridge.mjs'
+import {warpTicks,remainingTicks} from './ryugu-clock.mjs'
 import {rule,unroll,lunarPanel,winterOutlook} from './power.mjs'
 import {filmPower,MIRROR,insolation} from './physics.mjs'
 import {mirrorBeam,sunFactor} from './solar.mjs'
@@ -141,7 +146,7 @@ const brand='<div class="brand">'+ico('logo')+'<div><strong>LUNAR</strong><small
 const button=(k,s,cls='',off=false,tt='')=>'<button data-key="'+k+'" class="'+cls+'" '+(off?'disabled ':'')+(tt?'aria-label="'+tt+'" title="'+tt+'"':'')+'>'+s+'</button>'
 const attr=(k,sel)=>k===sel?'sel':''
 import {loadMission,writeMission,matchesSave} from './save.mjs'
-import {starts,startWorld} from './starts/index.mjs'
+import {starts,arrivals,startWorld} from './starts/index.mjs'
 const prefix='lrfs'+SAVE_VERSION+'.'
 const read=(k,d)=>{try{for(let v=SAVE_VERSION;v>=29;v--){const data=localStorage.getItem('lrfs'+v+'.'+k);if(data!==null)return JSON.parse(data)??d}}catch{}return d}
 const write=(k,d)=>{
@@ -354,8 +359,8 @@ const txt=k=>({
  arrival:D('Cargo lander touched down','地球からの補給便が着陸'),
  
  missing:D('Pick a frame.','セルを選択してください。')
-})[k]||(lines[k]?D(...lines[k]):incidentLabel(k,D)||k)
-const ui=()=>({D,button,ico,name,stone:masonry(),ja,duration,elapsed,credits,txt,key,profile:profileName(),reading:equipmentReading,cargoList,cargoTask,onSupplyRun,workNotice})
+})[k]||podMessage(k,D)||(lines[k]?D(...lines[k]):incidentLabel(k,D)||k)
+const ui=()=>({D,button,ico,name,stone:masonry(),ja,duration,elapsed,credits,txt,key,profile:profileName(),reading:equipmentReading,cargoList,cargoTask,onSupplyRun,workNotice,ryuguError,pauseAtEvent:!stopOff.ryuguTime})
 function note(str,ms=2550){if(modal)return;$('toast').hidden=false;$('toast').textContent=str;message=performance.now()+ms}
 let cache={}
 // Live readings change while the pointer is held down. Retain the
@@ -386,7 +391,7 @@ function html(k,s){
 H.innerHTML='<div id="game" hidden><div class="shade"></div><div id="markers"></div><aside id="inspect" class="panel" hidden></aside><div id="quick" class="panel" hidden></div><div id="finder" class="panel" hidden></div><header>'+brand+'<div class="panel" id="stats"></div><div class="panel" id="tools"></div></header><section id="timeline"><div class="panel" id="clock"><div id="elapsed"></div><div id="rates" class="buttons"></div></div><div id="eta"></div></section><div id="lesson" hidden></div><div id="objective" role="button" tabindex="0"></div><div id="mini" class="panel"></div><div id="rail"></div><div id="desk"></div><div id="trail"></div><div id="joy" hidden><i></i></div><footer><nav class="panel modes" id="tabs"></nav><div id="action" class="panel"></div></footer></div><div id="intro"></div><div id="toast" hidden></div><div id="modal" hidden></div>'
 import {workDesk,workNotice} from './ryugu-desk.mjs'
 $('game').insertAdjacentHTML('beforeend','<aside id="ryWork" hidden></aside><aside id="ryTarget" hidden></aside>')
-const fieldDesk=workDesk($('ryWork'),$('ryTarget'),{D,button,duration,note,refresh:readout,send(orders){
+const fieldDesk=workDesk($('ryWork'),$('ryTarget'),{D,button,duration,note,ui,refresh:readout,send(orders){
  const issue=command(w,'ryugu',['plan',{orders}])
  if(issue){note(ryuguError(issue,ui()));return false}
  save()
@@ -407,7 +412,7 @@ const atlas=createAtlas($('mini'),{D,estimate:(p,show)=>estimateTrip(w,u.rover,p
  return ''
 }})
 const introduce=id=>{
- if(viewed[id])return
+ if(viewed[id]||!lines[id])return
  viewed[id]=true;control.introduce(id)
 }
 const savedGraphics=read('graphics',null),pacer=framePacer()
@@ -635,11 +640,18 @@ function timeline(active){
   SPEEDS.map(v=>button('speed:'+v,fmt(v)+'×',attr(v,speed),false,D('Speed ','倍率 ')+fmt(v)+'×')).join(''))
  let s=limited&&!paused?'<em>'+D('Limited to ','計算上限 ')+Number(limited.toFixed(1))+'×</em>':''
  if(speed===1000000&&warpEnd){
-  const m=w.ryuguReport?.mission,eta=m?.phase==='out'?m.out.end:m?.phase==='back'?m.back.end:warpEnd
+  const m=w.ryuguReport?.mission,eta=warpEnd
   s+=button('ryugu',D('Ryugu · ','リュウグウ　')+phaseName(m,D)+'　'+
    (world.t<eta?remaining(eta-world.t):D('Space to pause','空白キーで停止')))
- }
+ }else if(paused&&w.ryuguReport&&!u.observe)
+  s+=button('ryugu',D('Ryugu · ','リュウグウ　')+phaseName(w.ryuguReport.mission,D)+' ›')
  else if(speed===1000000&&world.trial)s+='<em>'+D('Recording · ','実走記録中・')+remaining(Math.max(0,world.trial.end/30-world.t))+'</em>'
+ if(u.observe?.startsWith('ryugu')){
+  // Lunar work continues. Keep local ETAs clear of the remote inspector.
+  // Reports, completions and hazards remain in Notices.
+  html('eta',s)
+  return
+ }
  const p=w.port,g=p.guest
  if(w.crew?.warnings.length){
   const a=w.crew.warnings[0]
@@ -890,7 +902,12 @@ function readout(){
  $('lesson').hidden=!help||!!u.observe||!!u.selected||build
  if(help)html('lesson','<strong>'+(u.pin?.name||D('Field guide','案内'))+'</strong><p>'+help+'</p>'+
    button(u.pin?.cmd||'guide',D('Open','開く'))+button('unpin',D('Close','閉じる')))
- html('stats','<div class="binRead"><small>'+D('Base stores','基地の倉庫')+'</small><b>'+D('Soil ','砂 ')+kg(w.raw)+' kg　'+D('Sinter feed ','焼結材 ')+kg(rx.feed)+' kg</b></div>'+
+ const landings=w.ryuguLog?.landings
+ const bin='<b>'+D('Soil ','砂 ')+kg(w.raw)+' kg　'+D('Sinter feed ','焼結材 ')+kg(rx.feed)+' kg</b>'
+ const stores=D('Base stores','基地の倉庫')
+ html('stats',(landings?.length?button('pods','<small>'+stores+D(' · Sealed pods ',' · 密閉容器 ')+
+  landings.reduce((n,p)=>n+(p.stored!=null?p.podCount:0),0)+' ›</small>'+bin,'binRead'):
+  '<div class="binRead"><small>'+stores+'</small>'+bin+'</div>')+
   button('power','<span><small>'+D('Base power','基地の電力')+'　'+D('Stored ','蓄電 ')+w.store.toFixed(1)+' kWh</small><b>'+D('Load ','消費 ')+(live.draw*live.grid).toFixed(1)+' kW　'+D('Generation ','発電 ')+live.gen.toFixed(1)+' kW</b></span>','gridRead')+
   '<div class="fundRead"><small>'+D('Funds','資金')+'</small><b>'+fmt(w.credits)+' Cr</b></div>')
  $('game').classList.toggle('observing',!!u.observe)
@@ -909,7 +926,8 @@ function readout(){
    const m=w.ryuguReport?.mission
    html('finder',button('resetCam',D('Moon','月面に戻る'))+viewLinks(ui())+
     (m?.phase==='surface'?button('rySelect',D('Robot 01','機体 01')):'')+
-    button('ryugu',D('Expedition','遠征計画'))+'<span>'+D('Ryugu · synthetic terrain','リュウグウ · 実測の地形ではありません')+'　'+phaseName(m,D)+'</span>')
+    button('ryugu',D('Expedition','遠征計画'))+'<span>'+D('Ryugu · terrain based on assumptions','リュウグウ · 地形は仮定')+'　'+
+     D('Last report · ','最後の報告 · ')+phaseName(m,D)+'</span>')
   }else html('finder','<span class="mono">'+names[u.observe]+'　'+(u.offline?D('No signal','信号なし'):'AZ '+az.toFixed(1)+'°　EL '+(-u.alt*deg).toFixed(1)+'°')+'</span>'+
    (u.walk?button('xr','VR'):'')+button('clean',D('Hide HUD','表示を消す')+' · '+key('clean'))+button('resetCam',D('Back to base','基地へ')))
  }
@@ -1046,9 +1064,12 @@ function gradePreview(){
  $('gradeStatus').textContent=D('Ground at centre ','中央の地表高 ')+ground(area.x,area.y,w).toFixed(3)+' m'+
   (estimate?D(' · Est. ',' ・ 目安 ')+duration(estimate.seconds):'')
 }
+function ryuguSetting(){
+ return button('stop:ryuguTime',(stopOff.ryuguTime?'○ ':'✓ ')+
+  D('Ryugu · Pause at the selected time','リュウグウ　選んだ時刻に一時停止する'),stopOff.ryuguTime?'':'sel')
+}
 function stopSettings(){
  const options={
-  ryugu:D('Ryugu report','リュウグウからの報告'),
   ...(stationEnabled(w)?{incident:D('Wear, environment & losses','故障・環境・補給失敗'),maintenance:D('Service reports','保守の結果')}:{ }),
   ...(w.radio?{link:D('Link changes','通信状態の変化')}:{ }),
   crew:D('Crew flights & EVA','有人便と船外活動'),safety:D('Crew warnings & reports','住民への警告と調査報告'),
@@ -1057,7 +1078,9 @@ function stopSettings(){
   dusk:D('Sunset','日没'),dawn:D('Sunrise','日の出'),tilt:D('Increasing tilt','傾きの進行'),
   broken:w.realism.structure?D('Structural failure','部材・継手の破損'):D('Joint break','継手の破断'),down:D('Base tipping','転倒の開始'),blocked:D('Rover stuck','採掘ローバーの立ち往生'),rail:w.realism.structure?D('Builder stuck','結合ロボットの停止'):D('Carriage stuck','台車の停止')
  }
- return '<h3>'+D('Return to 1× automatically','自動で 1× に戻す出来事')+'</h3><div class="grid" id="stops">'+
+ return ryuguSetting()+'<p>'+D('During an expedition the speed buttons keep running through reports. Check Notices for results.',
+  '遠征中は、上の倍率ボタンで選んだ速さのまま進みます。作業の結果は「知らせ」に届きます。')+'</p>'+
+  '<h3>'+D('Return to 1× outside expeditions','遠征中以外に自動で 1× に戻す出来事')+'</h3><div class="grid" id="stops">'+
   Object.entries(options).map(([key,label])=>button('stop:'+key,(stopOff[key]?'○ ':'✓ ')+label,stopOff[key]?'':'sel')).join('')+'</div><hr>'
 }
 function electricity(tab){
@@ -1143,12 +1166,14 @@ const credits=x=>x.toLocaleString('en-US',{minimumFractionDigits:2,maximumFracti
 const litres=m3=>Number((1000*m3).toFixed(3))
 const serviceTask=k=>({terminal:D('Spaceport works','宇宙港の工事'),tower:D('Ridge PV','発電塔の敷設'),steel:D('Deliver steel','鋼材を搬入'),maintenance:D('Service','保守作業中'),reactor:D('Reactor work','原子炉の設置・遮蔽'),freightPrint:D('Firing cargo tiles','補給場の舗装板を焼結'),freightLay:D('Paving freight pad','補給場の敷設'),berm:D('Building berm','土手工事'),pave:D('Firing tiles','舗装板を焼結中'),lay:D('Paving','舗装中'),connect:D('Connecting cable','ケーブル接続中'),disconnect:D('Recovering cable','ケーブル回収中'),reuse:D('Refuelling setup','給油の準備中')})[k]
 const onSupplyRun=r=>!!(r&&(r.service||r.freight||r.loading||r.installing||r.ramp||r.goal?.id===-4||r.stalled?.id===-4))
- const cargoTask=r=>r.service==='line'?(r.stalled?D('Stuck','立ち往生'):w.lineWork?.replace?D('Replacing switch','開閉器交換中'):w.lineWork?.phase==='print'?D('Sintering','焼結中'):w.lineWork?.town?D('Construction','建築中'):D('Laying line','敷設中'))+' #'+w.lineWork?.id:
+const cargoTask=r=>podJob(r)!=null?podTask(r,D):r.service==='line'?(r.stalled?D('Stuck','立ち往生'):w.lineWork?.replace?D('Replacing switch','開閉器交換中'):w.lineWork?.phase==='print'?D('Sintering','焼結中'):w.lineWork?.town?D('Construction','建築中'):D('Laying line','敷設中'))+' #'+w.lineWork?.id:
+ r.service==='terminal'&&w.port?.work?.task==='ryugu'?D('Loading the Ryugu flight','リュウグウへ送る機材と燃料を積み込み中'):
  r.haul?D('Transfer #','積替え #')+r.haul+' · '+kg(r.load)+' kg':
  r.service?serviceTask(r.service):r.waitDock?D('Waiting for the hopper','ホッパーの空き待ち'):r.stalled?D('Stopped','立ち往生'):r.ramp?D('Disembarking','降車中'):r.loading?D('Loading','積み込み中'):
  r.installing?D('Fitting ','据付中 ')+itemName(r.installing[0],ja):r.freight?D('Hauling ','運搬中 ')+kg(r.load)+' kg':D('To lander','着陸機へ移動中')
 const cargoName=k=>k==='feed'?name(k):itemName(k,ja)
-const cargoList=items=>Object.keys(freight).filter(k=>items[k]).map(k=>cargoName(k)+(k==='feed'?' '+items[k]+' kg':' × '+items[k])).join('　')
+const cargoList=items=>items.pod!=null?D('Sealed pod · flight ','密閉容器 · 帰還便 ')+items.pod:
+ Object.keys(freight).filter(k=>items[k]).map(k=>cargoName(k)+(k==='feed'?' '+items[k]+' kg':' × '+items[k])).join('　')
 const watch=(key,title,detail)=>'<div class="spread"><span>'+title+(detail?'<br>'+detail:'')+'</span>'+button(key,ico('goal')+D('View','見る'),'',false,title)+'</div>'
 function surfaceFreight(){
  let s='',empty=''
@@ -1379,7 +1404,9 @@ function dialog(k,returning=false){
   s=displaySettings(sound,textSize,widget())
  }else if(k==='replace'){
   title=D('Replace the current mission?','現在のミッションを置き換えますか？')
-  s=button('confirmLaunch',pendingLaunch?.baseStart?D('Start from this base','この基地から始める'):D('Launch a new mission','新しく打ち上げる'),'hot')
+  s='<p>'+D('Your saved progress under Continue will be lost.','「続きから」で開ける、いまの進行記録が消えます。')+'</p>'+
+   button('close',D('Keep current save','いまの記録を残す'))+
+   button('confirmLaunch',pendingLaunch?.baseStart?D('Start here','選んだ時点から始める'):D('Launch a new mission','新しく打ち上げる'),'hot')
  }else if(k==='earth'){
   title=ryTab?D('Earth　/　Ryugu expedition','地球　/　リュウグウ遠征'):D('Earth desk','地球との窓口');s=earthDesk()
  }else if(k==='fleet'){
@@ -1396,10 +1423,13 @@ function dialog(k,returning=false){
   s='<div id="winterDesk"></div>'
  }else if(k==='guide'){
   title=D('Field guide','月面の案内')
-  s=(inFlight()?'':guideList(w,u.rover,ui()))+guide(w,ui())
+  s=(inFlight()?'':ryuguGuide(w,ui())+guideList(w,u.rover,ui()))+guide(w,ui())
  }else if(crewTabs.includes(k)){
   title=D('Operations　/　People & safety','運営　/　人と安全')
   s=residentPanel(w,k,ui(),brief)
+ }else if(k==='pods'){
+  title=D('Base stores','基地の倉庫')
+  s=podInventory(w,ui(),u.podFocus)
  }else if(k==='notices'){
   unread=0;title=D('Notices','知らせ');s=notices(w,logs,ui())
  }else if(k==='stopOptions'){
@@ -1445,7 +1475,7 @@ function dialog(k,returning=false){
  }else if(k==='settings'){
   title=D('Mission settings','ミッション設定')
 
-  s=displaySettings(sound,textSize,widget())+
+  s=displaySettings(sound,textSize,widget())+ryuguSetting()+
    fold('rules',D('Mission conditions · ','現実度と住民 ・ ')+profileName(),settingsHTML(w,ui(),brief)+economySummary(w,D)+Object.entries(features).map(([k,f])=>'<p>'+(w.realism[k]?'✓ ':'○ ')+D(...f.name)+'<br><small>'+D(...f.detail)+'</small></p>').join(''))+
    fold('input',D('Controls, camera & field guide','操作・視点と月面の案内'),button('sky',ico('sky')+D('Sky, exposure & lights','星空・露出・照明')+' · '+key('sky'))+button('tutorial',D('Surface controls','月面での操作'))+
    '<div class="grid">'+button('keys',D('Key bindings','キー割り当て'))+button('guide',D('Field guide','手引きと用語集'))+
@@ -1551,6 +1581,7 @@ function dialog(k,returning=false){
  html('modal','<section class="modal"><div class="'+(supply?'shippingTitle':'spread')+'">'+(historyStack.length?button('back',ico('back')+D('Back','戻る')):'<span class="bolts" aria-hidden="true"></span>')+(supply?heading:'')+
   button('close',ico('close')+D('Close','閉じる'))+'</div>'+(supply?'':heading)+s+'</section>')
  if(same)restoreSections($('modal'),sections)
+ if(k==='earth'&&ryTab)bindCharts($('modal'),w,ryDraft,ryTab,ui(),dispatch,()=>dialog('earth'))
  if(k==='people')bindPlan(w,ui())
  if(k==='search'){filterSearch();$('query').focus()}
  // The operator knows when recording was requested, but receives the
@@ -1678,7 +1709,7 @@ function home(){
  world=w=null
  planLanguage=null
  document.documentElement.lang=ja?'ja':'en'
- H.insertAdjacentHTML('afterbegin',departure(!!loaded.world,widget(),starts))
+ H.insertAdjacentHTML('afterbegin',departure(!!loaded.world,widget(),[...starts,...arrivals]))
  drawHome()
  setTimeout(()=>{if($('home'))stage.primeFlight?.()},1250)
 }
@@ -1703,6 +1734,7 @@ async function launch(plan){
    paused=true
    save()
    readout()
+   if(base.ryuguReport)dispatch('ryugu')
   }catch(error){
    screen.inert=false
    screen.querySelector('small').textContent=D('Unable to read the saved base.','基地の保存を読み込めません。')
@@ -1792,7 +1824,7 @@ function remotePacket(){
 function drawFrame(dt){
  if(u.observe?.startsWith('ryugu')){
   const r=w.ryuguReport,m=r?.mission
-  if(m)u.ryugu={ja,...fieldDesk.display(m),t:m.phase==='surface'?w.t:Math.min(w.t,(m.phase==='back'||m.phase==='home'?m.back:m.out).end)}
+  if(m)u.ryugu={ja,...fieldDesk.display(m,w.t),t:m.phase==='surface'?w.t:Math.min(w.t,(m.phase==='back'||m.phase==='home'?m.back:m.out).end)}
  }
  if(u.walk)u.walk.keys=modal?{}:keys
  if(u.helmet)u.helmet.ja=ja
@@ -1870,6 +1902,7 @@ function selectRover(i){
  mode('drive')
 }
 function chooseObject(obj,focus=false){
+ if(obj?.kind==='samplePod'){dispatch('pods:'+obj.id);return}
  const id=machineId(obj)
  if(id?.startsWith('rover'))return selectRover(+id.slice(5))
  if(visibleObjects.some(a=>a.id===id)){
@@ -2195,35 +2228,73 @@ function dispatch(key){
   if(issue)note(portError(issue,D))
  }else if(cmd.startsWith('ry')&&fieldDesk.act(cmd,value)){
   // Unsent edits belong to the remote inspector.
+ }else if(cmd==='ryScroll'){
+  const target={craft:'.ryCraft',compare:'.ryCompare',quote:'.rySplit',plot:'.ryPlots',site:'#rySite'}[value]
+  if(target)$('modal').querySelector(target)?.scrollIntoView({block:value==='site'?'center':'start'})
  }else if(cmd==='ryExit'){
   ryTab=null;dialog('earth')
  }else if(cmd==='ryugu'){
   ryDraft??=newDraft(w.t)
+  ryDraft.relay=false
   ryTab=w.ryuguReport?'status':'out'
+  introduce('guide-ryugu-route')
   dialog('earth')
- }else if(cmd==='ryTab'||cmd==='ryRoute'||cmd==='ryPick'){
-  if(cmd==='ryTab')ryTab=value
+  $('modal').firstElementChild.scrollTop=0
+ }else if(['ryTab','ryRoute','ryPick','ryPreset','ryTier'].includes(cmd)){
+  delete ryDraft.issue
+  if(cmd==='ryTab'){ryTab=value;ryDraft.epoch=null}
   if(cmd==='ryRoute')ryDraft.route=value
+  if(cmd==='ryTier')ryDraft.tier=value
+  if(cmd==='ryPreset')Object.assign(ryDraft,craftDraft(value))
   if(cmd==='ryPick'){
    const [day,days,back]=value.split(',').map(Number)
    Object.assign(ryDraft,back?{backDay:day,backDays:days}:{day,days})
+   centreChart(ryDraft,back,day,days)
+   ryDraft.epoch=day*86400
   }
   dialog('earth')
+  if(cmd==='ryTab')$('modal').firstElementChild.scrollTop=0
+  if(cmd==='ryPick'){
+   const graph=$('ryDates')
+   if(graph)graph.parentElement.scrollIntoView({block:'start'})
+   else $('modal').firstElementChild.scrollTop=0
+  }
  }else if(cmd==='ryDo'){
-  const o=value==='return'?{day:ryDraft.backDay,days:ryDraft.backDays,kg:ryDraft.grams/1000,site:{x:ryDraft.x,y:ryDraft.y}}:{...ryDraft}
+  const {day,days,tier,g,route,craft,brace,reserve,gear,mirror,backDay,backDays,grams,x,y}=ryDraft
+  const o=value==='return'?{day:backDay,days:backDays,kg:grams/1000,site:{x,y}}:
+   {day,days,tier,g,route,craft:{...craft},brace,reserve,gear,mirror}
   const issue=command(w,'ryugu',[value,o])
-  if(!issue)save()
-  if(value==='hold'&&!w.radio&&!issue)dialog('earth')
-  else dialog('')
-  if(issue)note(ryuguError(issue,ui()))
+  ryDraft.issue=issue
+  if(!issue){
+   const remote=world.radio&&!localDesk(world)
+   if(value!=='hold'&&!remote)ryTab='status'
+   ryDraft.relay=null
+   if(remote){
+    const link=radioStatus(w)
+    ryDraft.relay={action:value,receive:link.mbps?world.t+link.delay:null}
+   }
+   save()
+  }
+  dialog('earth')
+  $('modal').firstElementChild.scrollTop=0
  }else if(cmd==='ryView'&&w.ryuguReport){
   dialog('');mode('base',true)
   Object.assign(u,{observe:value,ryuguViewId:(u.ryuguViewId||0)+1,az:0,alt:0,fov:42,snap:true})
- }else if(cmd==='ryWarp'&&Number(value)>world.t){
-  dialog('');warpEnd=Number(value);speed=1000000;limited=0;paused=false;then=performance.now()
- }else if(cmd==='ryHome'&&w.ryuguReport?.mission.landing){
+ }else if(cmd==='ryWarp'&&Number.isFinite(+value)&&+value>world.t){
+  dialog('');warpEnd=Number(value);speed=1000000;limited=fraction=0;paused=false;then=performance.now()
+ }else if(cmd==='ryTake'){
+  const [id,i]=value.split(',').map(Number)
+  err=command(w,'collectPod',[id,i],i)
+  dialog('')
+  if(!err){
+   if(!u.observe||u.observe.startsWith('ryugu')){mode('base',true);u.truck=i;u.dist=6}
+   save()
+   note(delaySeconds(w)?D('Pickup request sent to the Moon.','運搬の指示を月へ送りました。'):
+    D('Mining rover ','採掘ローバー ')+two(i+1)+D(' assigned. Run the clock to watch the pickup.',' に運搬を指示しました。時間を進めると動きます。'),4800)
+  }
+ }else if(cmd==='ryHome'&&w.ryuguLog?.landings?.length){
   dialog('');mode('base',true)
-  const {x,y}=w.ryuguReport.mission.landing
+  const {x,y}=findPod(w,+value)||w.ryuguLog.landings.at(-1)
   Object.assign(u,{inspectFocus:{x,y},alt:.42,az:.75,dist:2.8,snap:true})
  }else if(cmd==='watchDriver'&&w.driver){
   outpost(w.driver,'driver');Object.assign(u,{az:2.4,dist:27})
@@ -2498,6 +2569,7 @@ function dispatch(key){
   if(r&&!w.aiAuto&&!r.load&&!goPoint(0,w.sites.find(a=>a.id===+value))){dialog('');mode('drive');save()}
   else{dialog('');note(D('No free rover route to this site.','この採掘点へ走行できません。'))}
  }
+ else if(cmd==='pods'){u.podFocus=value?+value:null;dialog('pods')}
  else if(cmd==='cargoInfo'||cmd==='tieOrder')dialog('earth')
  else if(cmd==='lander'||cmd==='truck'){
   dialog('');mode('base',true)
@@ -2529,7 +2601,7 @@ function dispatch(key){
  else if(cmd==='resetCam'){mode('base',true);dialog('')}
  else if(cmd==='pause'){paused=!paused;if(paused)save();else then=performance.now()}
  else if(cmd==='speed'&&SPEEDS.includes(+value)){warpEnd=null;speed=+value;limited=0;paused=false;then=performance.now()}
- else if(cmd==='stop'&&value){stopOff[value]=!stopOff[value];write('stopOff',stopOff);dialog('stopOptions')}
+ else if(cmd==='stop'&&value){stopOff[value]=!stopOff[value];write('stopOff',stopOff);dialog(modal==='settings'?'settings':'stopOptions')}
  else if(cmd==='retry'){
   for(const [i,v] of w.rovers.entries())if(v.stalled)command(w,'retry',[],i)
   dialog('');save()
@@ -2655,7 +2727,18 @@ H.addEventListener('click',e=>{
 H.addEventListener('change',e=>{
  if(e.target.closest('.ryDesk')&&e.target.name){
   const {name,type,value,checked}=e.target
-  ryDraft[name]=type==='checkbox'?checked:Number(value)
+  const [key,part]=name.split('.')
+  const v=type==='checkbox'?checked:value===''&&name==='backDay'?null:Number(value)
+  if(part)ryDraft[key][part]=v
+  else ryDraft[key]=v
+  delete ryDraft.issue
+  ryDraft.mirror=!!ryDraft.craft.mirrors
+  if(['day','days','backDay','backDays'].includes(name)){
+   const back=name.startsWith('back')
+   const day=back?ryDraft.backDay:ryDraft.day,days=back?ryDraft.backDays:ryDraft.days
+   if(day!=null&&day>=0&&day<=1e6&&days>=60&&days<=730)centreChart(ryDraft,back,day,days)
+   ryDraft.epoch=null
+  }
   dialog('earth');return
  }
  if(e.target.closest('#shotPlan')&&e.target.name){
@@ -2895,6 +2978,11 @@ canvas.addEventListener('pointermove',e=>{
  if(e.buttons||!w||u.intro<9||u.observe||modal||u.mode==='build'||performance.now()-lastHover<80)return
  lastHover=performance.now()
  const obj=stage.pick(e.clientX,e.clientY,false)
+ if(obj?.kind==='samplePod'){
+  canvas.title=D('Sealed pod · inspect or collect','密閉容器の内訳と運搬')
+  canvas.style.cursor='pointer'
+  return
+ }
  const a=visibleObjects.find(a=>a.id===machineId(obj))
  canvas.title=a?a.name+' · '+a.state:''
  canvas.style.cursor=a?'pointer':''
@@ -2912,6 +3000,10 @@ canvas.onpointerup=e=>{
   cancelAim()
   dispatch('place')
   return
+ }
+ if(e.button===2&&w.ryuguLog?.landings?.length&&!u.gradePick&&!u.lineDraft&&!u.town){
+  const pod=stage.pick(e.clientX,e.clientY,false)
+  if(pod?.kind==='samplePod'){chooseObject(pod);return}
  }
  const build=u.mode==='build'&&e.button!==2,p=stage.pick(e.clientX,e.clientY,build,e.button===2||u.gradePick||!!u.lineDraft||!!u.town)
  if(!p)return
@@ -2969,7 +3061,16 @@ function invalidateBatch(){
 function displayWorld(){
  return motionBetween(previous,w,(performance.now()-committedAt)/(DT*1000))
 }
+function playingExpedition(){
+ const phase=w.ryuguReport?.mission.phase
+ return !!warpEnd||speed!==1000000&&(!!u.observe?.startsWith('ryugu')||
+  ['preparing','out','surface','back'].includes(phase))
+}
+function observingFast(){
+ return speed>1&&speed<=10000&&u.observe?.startsWith('ryugu')
+}
 function controls(ticks,budget){
+ ticks=warpTicks(ticks,world.t,warpEnd,stopOff.ryuguTime)
  if(u.helmet)walkInput()
  if(world.teleop.active){
   samplePilot()
@@ -2980,14 +3081,21 @@ function controls(ticks,budget){
  const h=Math.max(1,Math.hypot(x,y)),a=Math.cos(u.az)/h,b=Math.sin(u.az)/h
  const steer=u.observe||u.mode!=='drive'||onSupplyRun(w.rovers[u.rover])||atlas.open?[0,0]:[x*a-y*b,y*a+x*b,u.rover]
  if((steer[0]||steer[1])&&delaySeconds(w))introduce('guide-delay')
- return {ticks,steer,speed,off:stopOff,expedition:!!warpEnd,budget,helmet:!!u.helmet,focusTime:u.impact?.t}
+ return {ticks,steer,speed,off:stopOff,expedition:playingExpedition(),budget,helmet:!!u.helmet,focusTime:u.impact?.t}
 }
 function report({used,free,paid,reason,last,focus,suggest,select,cutting,notifications=[]}){
  if(u.helmet&&(world.crew?.eva?.phase!=='outside'||world.crew.people.find(p=>p.id===world.crew.eva.person)?.health==='dead'))mode('base')
  refreshDisplay()
  if(u.intro>=9)samplePower(series,w)
  if(cutting)introduce('guide-bucket')
- const calls=control.observe(w,notifications,undefined,!!warpEnd||u.observe?.startsWith('ryugu'))
+ for(const e of notifications)if(e.type==='ryuguUpdate'){
+  if(e.phase==='out')introduce('guide-ryugu-launch')
+  if(e.phase==='hover')introduce('guide-ryugu-arrival')
+  if(e.phase==='landed'||e.phase==='fixed'||!e.reason&&['touch','jet','hop'].includes(e.action))introduce('guide-ryugu-touch')
+  if(e.phase==='home')introduce('guide-ryugu-home')
+  if(e.phase==='lost')introduce('guide-ryugu-loss')
+ }
+ const calls=control.observe(w,notifications,undefined,playingExpedition())
  logs.push(...notifications,...calls)
  if(logs.length>240)logs.splice(0,logs.length-240)
  if(last||paid!==w.accounts.latest||calls.length)unread+=warpEnd?Math.max(1,notifications.length+calls.length):1
@@ -3016,7 +3124,17 @@ function report({used,free,paid,reason,last,focus,suggest,select,cutting,notific
  }
  const v=w.rovers[u.rover]
  const progress=v&&[!!v.goal,v.lift===1,v.lift===0,!!v.aligning,!!v.tipping,v.stalled?.id,w.jobs.length].join('/')
- if(performance.now()-saveTime>3000||!warpEnd&&(reason||last||paid!==w.accounts.latest||modal||progress!==lastProgress))save()
+ const reached=warpEnd&&!stopOff.ryuguTime&&!remainingTicks(world.t,warpEnd)
+ if(reached){
+  paused=true;warpEnd=null;speed=1
+  waiting=limited=fraction=0
+  note(D('Paused at '+elapsed(world.t),elapsed(world.t)+' に一時停止しました'))
+ }
+ // A full base save on every reported step can interrupt rendering five
+ // times in a single jump. Share the three-second periodic save used by
+ // fast-forward. Manual pause, page exit and reaching a target still save.
+ if(reached||performance.now()-saveTime>3000||!warpEnd&&!observingFast()&&
+   (reason||last||paid!==w.accounts.latest||modal||progress!==lastProgress))save()
  lastProgress=progress
  return used
 }
@@ -3039,9 +3157,9 @@ function play(dt,sync=false){
  const wanted=fraction+dt*speed/DT,ticks=Math.floor(wanted)
  fraction=wanted-ticks
  if(!ticks)return
- // Bound wall-clock work, never the size of a physics tick. If mechanics
- // fill the budget, drop only the unmet display speed. Never catch up after
- // an alert, a pause or a speed change.
+ // Bound wall-clock work, never the size of a physics tick. While watching
+ // Ryugu, retain unserved time across busy frames at a chosen speed.
+ // A command, pause or speed change clears waiting in invalidateBatch.
  const background=!sync&&simulation.active
  const amount=warpEnd?ticks:
   speed===1000000&&world.trial&&!world.trial.done?Math.min(ticks,world.trial.end-Math.round(world.t*30)):ticks
@@ -3055,8 +3173,9 @@ function play(dt,sync=false){
   world=next;committedAt=performance.now()
   if(__QA__)physicsMs+=result.ms
   const used=report(result)
+  if(background&&observingFast()&&!paused&&!modal&&used<ticks)waiting+=(ticks-used)*DT/speed
   limited=speed>1&&!modal&&used<ticks?used*DT/dt:0
-  if(result.reason||modal){
+  if(result.reason||modal||paused){
    waiting=0;then=performance.now()
    readout()
   }else if(background&&simulation.active&&waiting>0){

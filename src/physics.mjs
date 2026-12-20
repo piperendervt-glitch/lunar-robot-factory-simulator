@@ -168,18 +168,22 @@ function surfaceNormal(x,y,w){
  const t=w?.terrain
  let cache=t&&slopes.get(t)
  if(t&&(!cache||cache.rev!==t.rev)){
-  cache={rev:t.rev,sites:new Map()}
+  cache={rev:t.rev,sites:new Map(),count:0}
   slopes.set(t,cache)
  }
- const last=cache?.sites.get(x)
- if(last&&last.y===y)return last
+ // Receivers in a column share x, but each y has its own slope. Using
+ // x alone evicted neighbours on every minute of a long coast.
+ const last=cache?.sites.get(x)?.get(y)
+ if(last)return last
  const z=ground(x,y,w),h=.2
  const nx=(ground(x-h,y,w)-ground(x+h,y,w))/(2*h)
  const ny=(ground(x,y-h,w)-ground(x,y+h,w))/(2*h)
  const normal={y,z,nx,ny,length:Math.hypot(nx,ny,1)}
  if(cache){
-  if(cache.sites.size>=512)cache.sites.clear()
-  cache.sites.set(x,normal)
+  if(cache.count>=512){cache.sites.clear();cache.count=0}
+  if(!cache.sites.has(x))cache.sites.set(x,new Map())
+  cache.sites.get(x).set(y,normal)
+  cache.count++
  }
  return normal
 }
@@ -633,16 +637,22 @@ const {dv:supplyDV,fairing,second,doi,descent,vertical,touchdown,lunar,captureBu
 const launchBudget=supplyDV.ascent+supplyDV.tli+supplyDV.reserve
 const axialFraction=Math.exp(-(supplyDV.capture+doi.dv)/(G0*main.isp))
 const bellyFraction=Math.exp(-(descent.dv+vertical.dv)/(G0*belly.isp))
-function supplyVehicle(booster){
+// The same two burns and fairing separation also set the payload for
+// direct departures from Earth. A negative mass is never a solution.
+export function launcherPayload(booster,extraDV=0){
  const k=booster/(first.dry+first.prop),shell=k*ROCKET.fairing
  const beforeSplit=k*flow(upper)*(fairing-second)
- const tli=solve(0,k*upper.prop,payload=>{
+ const residual=payload=>{
   const restartable=k*(upper.dry+upper.prop)+shell+payload
   const ignition=booster+restartable,split=restartable-beforeSplit
   return rocketDV(first.isp,ignition,ignition-k*first.prop)
    +rocketDV(upper.isp,restartable,split)+rocketDV(upper.isp,split-shell,k*upper.dry+payload)
-   -launchBudget
- })
+   -launchBudget-extraDV
+ }
+ return residual(0)<0?0:solve(0,k*upper.prop,residual)
+}
+function supplyVehicle(booster){
+ const tli=launcherPayload(booster)
  // Spend trim propellant before capture. The axial and belly engines
  // have different exhaust velocities, so apply the mass ratios in turn.
  const trim=.004*tli

@@ -6,6 +6,7 @@ import {illumination} from '../src/ryugu-surface.mjs'
 import {bodyFrame,groundPoint,latLon,tangent,landscape,unit} from '../src/ryugu-landscape.mjs'
 import {rocks,radius} from '../src/ryugu-world.mjs'
 import {chart,moveChart,zoomChart} from '../src/ryugu-atlas.mjs'
+import {inspect} from '../src/selection.mjs'
 
 const V=(...v)=>new Vector3(...v),{PI}=Math
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-12,a+' ≠ '+b)
@@ -76,12 +77,15 @@ assert.equal(view.lon,-179)
 // Passive feet stay at the landing site's ground height. Redrawing
 // or switching saves cannot create new canisters.
 const scene=new Scene(),draw=landedPods(scene)
-const sites=[{x:-24,y:-38}],before=JSON.stringify(sites)
+const sites=[{x:-24,y:-38,id:7}],before=JSON.stringify(sites)
 const road=(x,y)=>x*.03-y*.02
 draw(sites,road)
 draw(sites,road)
 assert.equal(scene.children.length,1)
 scene.updateMatrixWorld()
+const pickPod=()=>inspect(new Raycaster(V(-24,-38,road(-24,-38)+1),V(0,0,-1)),scene)
+assert.equal(pickPod().kind,'samplePod')
+assert.equal(pickPod().id,7)
 for(let i=0;i<3;i++){
  const a=i*2*PI/3,x=-24+.346*Math.cos(a),y=-38+.346*Math.sin(a)
  const ray=new Raycaster(V(x,y,road(x,y)+1),V(0,0,-1))
@@ -91,3 +95,4 @@ for(let i=0;i<3;i++){
 assert.equal(JSON.stringify(sites),before)
 draw(null,road)
 assert.equal(scene.children.length,0)
+assert.equal(pickPod(),null)

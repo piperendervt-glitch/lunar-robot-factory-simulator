@@ -14,6 +14,7 @@ import {digSeconds} from './timing.mjs'
 import {cutMass} from './collector.mjs'
 import {movingTool} from './machine-duty.mjs'
 import {roverState} from './cockpit.mjs'
+import {podJob} from './ryugu-pickup.mjs'
 import {survival} from './reactor.mjs'
 import {EXTRACT_KW,RACK_KW,oxygenCapacity,TANK_H2} from './industry.mjs'
 import {sunFactor,trackingLight,mirrorBeam} from './solar.mjs'
@@ -40,7 +41,7 @@ const linePower=sum(kits,k=>specs[k].kw)
 export const perHour=(power,joules)=>power*3.6e6/joules
 export const utilization=(work,rated)=>rated>0?clamp(work/rated):null
 
-function report(w,{D,ja,name,stone},selected){
+function report(w,{D,ja,name,stone,cargoTask},selected){
  const bus=rates(w),e=w.equipment,offline=!!w.tip
  const loads=new Map(bus.loads.map(l=>[l.id,l])),base=loads.get('base')
  const running=D('Running','稼働中'),idle=D('Awaiting job','指示待ち')
@@ -99,7 +100,8 @@ function report(w,{D,ja,name,stone},selected){
    r.dig?3600*duty/digSeconds(1,w,{load:r.load,spec:r.spec,machine:r.machine}):0
   digging+=amount
   if(!r.freight&&!r.service&&!r.tools)load+=r.load
-  const activity=tool||r.sliding?roverState(w,r,i,D):r.recharging?D('Charging','充電中'):r.waitDock?D('Hopper occupied','ホッパー待ち'):
+  const expedition=cargoTask&&(podJob(r)!=null||r.service==='terminal'&&w.port?.work?.task==='ryugu')
+  const activity=expedition?cargoTask(r):tool||r.sliding?roverState(w,r,i,D):r.recharging?D('Charging','充電中'):r.waitDock?D('Hopper occupied','ホッパー待ち'):
    r.unloading?D('Unloading','荷下ろし中'):r.dig?D('Excavating','掘削中'):
    service?D('Site work','現場作業'):freight?D('Handling freight','貨物取扱中'):
    r.goal?.id===-1?D('Returning','基地に戻っています'):busy?D('Driving','走行中'):r.load?D('Awaiting return','基地に戻る指示を待っています'):idle

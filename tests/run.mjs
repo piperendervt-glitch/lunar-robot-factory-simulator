@@ -7,6 +7,10 @@ import './ryugu-obstacles.mjs'
 import './ryugu.mjs'
 await import('./start40.mjs')
 await import('./plans40.mjs')
+await import('./clock41.mjs')
+await import('./ryugu-craft41.mjs')
+await import('./pods41.mjs')
+await import('./route41.mjs')
 import './plant24.mjs'
 import './line-grid.mjs'
 import './road26.mjs'
