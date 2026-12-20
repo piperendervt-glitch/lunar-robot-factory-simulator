@@ -37,6 +37,7 @@ import {portView} from './service-view.mjs'
 import {spaceportView} from './port-view.mjs'
 import {driverSlot,driverView} from './driver-view.mjs'
 import {flightView,approachCamera} from './flight-view.mjs'
+import {ryuguView,landedPods} from './ryugu-view.mjs'
 import {distantEarth,surfaceSky} from './planets.mjs'
 import {jets} from './launcher.mjs'
 import {RECEIVER,mirrorBeam,filmOffset} from './solar.mjs'
@@ -872,6 +873,7 @@ export function view(canvas){
  const drawLines=lineView(scene,metal,soil,base)
  const portHardware=spaceportView(scene,metal,shipLevel)
  const drawDriver=driverView(scene,metal)
+ const drawPods=landedPods(scene,metal)
  const drawTown=townView(scene,metal,SENSOR/6)
  let tour
  const drawFoundry=metalWorks({base,add,group3,make:fixedPart,pack,wirePrint})
@@ -986,7 +988,7 @@ export function view(canvas){
   for(;n<streams.length;n++)streams[n].visible=false
  }
  let soilReady=false
- let flight
+ let flight,expedition
  // On a parallel driver, submit the flight shaders while the player
  // reads the title screen. The regular draw path can take over as soon
  // as it needs them. No clock, world, exposure or audio is advanced.
@@ -1008,8 +1010,26 @@ export function view(canvas){
  let surfaceSites=[],pads=[]
  const project=vec=>{let v=vec.clone().project(cam);return [(v.x+1)*W/2,(1-v.y)*Ht/2,v.z<1&&v.z>-1]}
  const post=(x,y,z)=>project(base.localToWorld(V(x,y,z)))
+ function viewport(u){
+  if(W===innerWidth&&Ht===innerHeight&&Q===u.lite&&resolution===u.renderScale)return
+  W=innerWidth;Ht=innerHeight;Q=u.lite;resolution=u.renderScale
+  const ratio=Math.min(resolution/100,renderer.capabilities.maxTextureSize/Math.max(W,Ht))
+  if(!renderer.xr.isPresenting){renderer.setPixelRatio(ratio);renderer.setSize(W,Ht,false)}
+  cam.aspect=W/Ht;renderer.shadowMap.enabled=!Q
+  metal.needsUpdate=soil.needsUpdate=terrain.material.needsUpdate=true
+ }
  function draw(w,u,dt){
   if(__QA__){renderer.info.autoReset=false;renderer.info.reset()}
+  if(u.ryugu?.mission&&u.observe?.startsWith('ryugu')&&!renderer.xr.isPresenting){
+   if(remoteActive){remoteActive=false;W=0;canvas.style.objectFit=''}
+   viewport(u)
+   cameraPos=null;u.offline=false
+   expedition??=ryuguView(renderer,stars.sky,scene.environment,expose,articulate)
+   expedition.draw(u,dt)
+   const hidden=()=>[0,0,false]
+   return {project:hidden,post:hidden,ground:hidden,r:hidden()}
+  }
+  expedition?.hide()
   if(u.observe==='walk'&&u.walk){
    remoteActive=true
    tour??=townTour(renderer)
@@ -1071,13 +1091,7 @@ export function view(canvas){
    }
    edgePoints.needsUpdate=true
   }
-  if(W!==innerWidth||Ht!==innerHeight||Q!==u.lite||resolution!==u.renderScale){
-   W=innerWidth;Ht=innerHeight;Q=u.lite;resolution=u.renderScale
-   const ratio=Math.min(resolution/100,renderer.capabilities.maxTextureSize/Math.max(W,Ht))
-   if(!renderer.xr.isPresenting){renderer.setPixelRatio(ratio);renderer.setSize(W,Ht,false)}
-   cam.aspect=aspect;renderer.shadowMap.enabled=!Q
-   metal.needsUpdate=soil.needsUpdate=terrain.material.needsUpdate=true
-  }
+  viewport(u)
   // Fixed units throughout the HDR scene. The meter never controls a source.
   const s=w.sun,up=clamp(s.z),direction=V(s.x,s.y,s.z)
   sun.target.position.set(-1,-2-(approaching?f.downrange:0),approaching?f.altitude-terminal(0).altitude:0)
@@ -1742,6 +1756,7 @@ export function view(canvas){
   reshape(w,land?goal:{x:0,y:0},density,wide)
   drawLines(land?w:null,land&&!fixed&&!u.clean?u.linePreview:null,cam.position,road)
   drawDriver(land?w:null,cam.position,road,goal)
+  drawPods(land?w.ryuguLog?.landings:null,road)
   drawTown(land?w:null,land&&!fixed&&!u.clean?u.buildPreview:null,cam.position,road,!!u.helmet,portHardware.hooks)
   let light=s.vis,high=s.vis,earthlit=s.earthVis
   if(land){

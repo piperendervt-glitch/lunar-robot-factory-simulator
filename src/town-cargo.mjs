@@ -1,6 +1,10 @@
 // Sealed units on the inbound manifest. Counts stay integral from the hold
 // to the unloading arm, including the smaller electronics tins.
 export const townCargo={
+ surveyPack:[24,.15,55,'Ryugu power, bags, oven & avionics','リュウグウ用電源・袋・加熱炉・航法機器'],
+ rockClaw:[6,.03,9,'Boulder grapples','岩塊用の爪'],
+ samplePod:[8,.06,32,'Return pod & cryocooler','帰還カプセル・冷凍機'],
+ launchBrace:[12,.04,11,'120 g launch cradle','射出用補強架台 120 g'],
  earthBorer:[92,.22,41,'Excavation head, skip & shaft hoist','掘削ヘッド・ずり箱・立坑巻上機'],
  flightCan:[1,.01,.5,'Sealed flight tank','射出用密閉缶'],
  driverHead:[130,.24,25,'Rail erector, bucket & dock feeder','敷設機・バケット・構内搬送機'],

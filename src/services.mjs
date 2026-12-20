@@ -106,7 +106,7 @@ export function serviceQuote(w,kind){
      [...w.cells,...w.jobs.map(j=>j.dest)].some(c=>c&&near(p,c)<3.2))return 'site'
   return ''
  }
- if(kind==='fly')return p.own?.ready&&!p.receiver&&!p.work?'':'notReady'
+ if(kind==='fly')return p.own?.ready&&!p.own.expedition&&!p.receiver&&!p.work?'':'notReady'
  if(kind==='recall')return ['connect','reuse'].includes(p.work?.kind)?'':'notReady'
  if(kind==='pause')return p.pumping?'':'notReady'
  if(kind==='resume')return p.receiver!=='own'||p.own.ready||p.pumping?'notReady':(hydroPump(p)?productFlow(p.cryo):w.oxygen)>0?'':'lox'

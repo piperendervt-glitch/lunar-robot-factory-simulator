@@ -1,4 +1,4 @@
-"""Resume real version 31 and 32 campaigns in isolated, offline production tabs."""
+"""Resume real version 31–33 campaigns in isolated, offline production tabs."""
 from pathlib import Path
 import json, subprocess
 from playwright.sync_api import sync_playwright, expect
@@ -9,6 +9,8 @@ cases = [
     (31, "range36/pass/intro/caught"),
     (32, "rover37/pass/intro/adit0"),
     (32, "rover37/pass/intro/caught"),
+    (33, "rover38/service/intro/adit0"),
+    (33, "rover38/mission/intro/caught"),
 ]
 
 # Capture the first successful write, before the running clock can draw power.
@@ -17,15 +19,16 @@ watch = """{
     const store=Storage.prototype.setItem
     Storage.prototype.setItem=function(key,value){
         store.call(this,key,value)
-        if(key==='lrfs33.world')window.firstSave??=value
+        if(key==='lrfs34.world')window.firstSave??=value
     }
 }"""
 reader = """
 import {readFileSync} from 'node:fs'
 import {loadMission} from './src/save.mjs'
 const data=readFileSync(0,'utf8')
-const {world:w,source}=loadMission(key=>key==='lrfs33.world'?data:null)
-console.log(JSON.stringify({source,v:w.v,t:w.t,
+const {world:w,source}=loadMission(key=>key==='lrfs34.world'?data:null)
+console.log(JSON.stringify({source,v:w.v,t:w.t,credits:w.credits,span:w.span,paid:w.accounts.paid,
+    expedition:w.ryugu??null,kit:w.equipment.surveyPack,reward:w.economy.contracts.ryLaunch,
     rovers:w.rovers.map(({spec,kwh,inside,autoCharge})=>({spec,kwh,inside,autoCharge}))}))
 """
 
@@ -52,9 +55,9 @@ with sync_playwright() as pw:
             page.locator('[data-key="resume"]:visible').first.click()
             expect(page.locator("#game")).to_be_visible()
             result=page.evaluate("""([key,s])=>{
-                const newer=localStorage.getItem('lrfs33.world')
+                const newer=localStorage.getItem('lrfs34.world')
                 return {original:localStorage.getItem(key)===s,
-                        migrated:localStorage.getItem('lrfs33.migrated32'),
+                        migrated:localStorage.getItem('lrfs34.migrated33'),
                         format:newer?.[0],size:newer?.length}
             }""",original)
             print(old,attempt,result,flush=True)
@@ -63,12 +66,16 @@ with sync_playwright() as pw:
                 data=page.evaluate("window.firstSave")
                 saved=json.loads(subprocess.run(["node","--input-type=module","-e",reader],
                     input=data.encode("utf8"),stdout=subprocess.PIPE,check=True).stdout)
-                assert saved["source"]==saved["v"]==33 and saved["t"]==base["t"]
+                assert saved["source"]==saved["v"]==34 and saved["t"]==base["t"]
+                assert saved["kit"]==0 and saved["reward"]==108 and saved["expedition"] is None
+                assert saved["paid"]==base["accounts"]["paid"] and saved["credits"]==base["credits"]
+                if version==33:
+                    assert saved.get("span")==base.get("span")
                 assert len(saved["rovers"])==len(base["rovers"])
                 for before,after in zip(base["rovers"],saved["rovers"]):
-                    assert after["kwh"]==before.get("kwh",1.2) and after["inside"]==293
+                    assert after["kwh"]==before.get("kwh",1.2) and after["inside"]==before.get("inside",293)
                     assert after["autoCharge"]==before.get("autoCharge",True)
-                    if version==32:
+                    if version>=32:
                         assert after["spec"]==before["spec"]
                 print("kWh at migration",[r["kwh"] for r in saved["rovers"]],flush=True)
             page.locator('#tabs [data-key="fleet"]').click()
@@ -76,4 +83,4 @@ with sync_playwright() as pw:
             assert not errors,errors
         page.close()
     browser.close()
-print("PASS Chrome 31 and 32 to 33, original and stored charge preserved, resumed twice")
+print("PASS Chrome 31, 32 and 33 to 34, original and stored charge preserved, resumed twice")

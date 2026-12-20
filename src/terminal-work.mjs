@@ -20,6 +20,10 @@ export function terminalArm(w,r,seconds,send,event){
  r.w=r.v=r.pull=0
  r.watts=560
  if(j.phase==='return'){
+  if(j.task==='ryugu'&&j.loads.length){
+   j.kg=j.loads.shift();j.loaded=false;j.timer=j.progress=0;j.phase='arm'
+   return
+  }
   if(j.via){
    delete j.via
    if(!send(w,r,dock))event(w,'stalled')
@@ -42,7 +46,8 @@ export function terminalArm(w,r,seconds,send,event){
  j.progress=Math.min(1,j.timer/target)
  if(j.timer<target-1e-8)return
  if(!j.loaded){
-  j.loaded=true;r.load=j.kg;j.deck=0;w.fixedRev=-1
+  j.loaded=true;r.load=j.kg;j.deck=j.task==='ryugu'?j.fuelOnDeck:0;w.fixedRev=-1
+  if(j.task==='ryugu')j.fuelOnDeck=Math.max(0,j.fuelOnDeck-(j.loads[0]||0))
   j.phase='travel';j.timer=j.progress=0
   if(j.reel){j.path=[{...dock}];j.length=0}
   return go(j.target)
@@ -53,6 +58,10 @@ export function terminalArm(w,r,seconds,send,event){
   r.stalled={...j.target};event(w,'stalled');return
  }
  switch(j.task){
+  case 'ryugu':
+   ship.ryuguKg=(ship.ryuguKg||0)+j.kg
+   if(!j.loads.length)ship.packed=true
+   break
   case 'seal':a.sealed=true;break
   case 'guide':
    a.guide={id:w.uid++,on:false,path:j.path,length:j.length};p.beacons=(p.beacons||0)+1

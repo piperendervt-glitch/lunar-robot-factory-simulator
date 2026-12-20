@@ -55,6 +55,7 @@ const labels={
  holdCoil:['Heater relay','保温用継電器'],field:['Field decision cards','現場制御チップ'],
  metal:['Foundry, glass & machine shop','電解・ガラス・蒸着・機械製造'],radio:['Earth link','地球通信'],
  guestPower:['Client power','客機への給電'],guestHeat:['Client heater','客機の保温'],guestPump:['Propellant pump','燃料ポンプ'],
+ expedition:['Expedition cryocooler','遠征用冷凍機'],
  driver:['Mass driver','マスドライバー'],liquefier:['Spaceport · ice liquefier','宇宙港・液化設備'],beacon:['Landing lights & radio','誘導灯と電波標識'],
  road:['Sintered road','焼結舗装路'],rail:['Freight rail','貨物レール'],rope:['Ropeway','索道'],pipe:['Pipeline','配管'],grid:['Feeder relay','連系線・継電器'],
  pv:['Lunar PV','月で作った太陽電池'],mirror:['Solar furnace mirror','太陽炉の集光鏡'],reflector:['Lunar mirror','月で作った反射鏡'],

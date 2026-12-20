@@ -12,6 +12,7 @@ import {planPoints} from './line-chart.mjs'
 const channels=(`t roverSpec equipment plan lights camera unpacked sites impacts cells jobs turn feed packedFeed raw winter onboardOff batteryIsolated serviceIsolated
  kwh lunarOnly lunar lunarKwh iceBeam iceKwh rawOre rawFe tailings tailingsOre tailingsFe metal slag ice water melting feedIce oxygen hydrogen oxygenMade boiled hydrogenBoiled
  computeKwh computeCredits economy accounts port driver spares kitLocal ties batch members store cool temp sun cargo
+ ryuguLog ryuguReport ryuguHold ryuguRobot
  policy tracking credits cores order landers made free delivered finish aiAuto progress roll pitch sink debris teaching fieldControl
  lost broken stress rev assembly history gen draw cap grid rejection health maintenance arrays reactor
  fission dose coreDose rackDose opticsDose aprons freightRoute flights exposure failure haulDay lineWork bores
@@ -19,6 +20,11 @@ const channels=(`t roverSpec equipment plan lights camera unpacked sites impacts
 function stationPacket(w,previous){
  const body={}
  for(const key of channels)if(w[key]!=null)body[key]=w[key]
+ // Relay the last received report, never the on-board state or its queues.
+ if(body.ryuguLog){
+  const {pits,...ledger}=body.ryuguLog
+  body.ryuguLog=ledger
+ }
  if(body.teaching){
   // Report the operator-facing steps. Sampled wheel tracks, derived
   // corner lists and live controller buffers stay with the vehicle.

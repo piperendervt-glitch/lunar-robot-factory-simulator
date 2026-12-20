@@ -36,7 +36,7 @@ for(const [i,preset] of profiles.entries()){
  const awards=['ふるい・セル・回収車','舗装・酸素製造・越夜','分光観測・線量計','電解炉・鉄・タイロッド・車輪・送電','板ガラス・繊維・1 W・1 kW・採氷照射',
   'モーター・三極管・制御・月産車・増設炉・閉鎖率','位置検出・非常停止・コア制御・炉調節・無加熱走行',
   '舗装路・採氷線・水管・塔連系・無人輸送','格納庫・備蓄・気密・連結・受け入れ','有人便・無事故・退避・船外交換・常駐','無飛散・再使用・試射・弾道・周回',
-  '鉄殻加圧・埋め戻し備蓄・横穴常駐・分業']
+  '鉄殻加圧・埋め戻し備蓄・横穴常駐・分業','遠征出発・会合・固定・水・帰還出発']
   .flatMap(k=>column[k+'（Cr）'].split(' / ').map(Number))
  assert.equal(awards.length,contracts.length)
  contracts.forEach(({id},i)=>close(e.contracts[id],awards[i]))
@@ -50,7 +50,7 @@ for(const [i,preset] of profiles.entries()){
  close(e.compute,usd/conversion,1e-15)
  assert.equal(e.adjusted,false)
 }
-console.log('PASS MODEL.md prices, launch conversions, 53 contracts and all metered rates')
+console.log('PASS MODEL.md prices, launch conversions, '+contracts.length+' contracts and all metered rates')
 
 // Only the named setting changes. Check the budget guard in both paths.
 const plan=presets.standard

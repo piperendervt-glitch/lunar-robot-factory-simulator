@@ -11,7 +11,7 @@ const load=(v,data)=>loadMission(key=>key===slot(v)?data:null)
 const bytes=w=>JSON.stringify(w)
 const current=init()
 assert.equal(MIN_SAVE,22)
-assert.equal(SAVE_VERSION,33)
+assert.equal(SAVE_VERSION,34)
 function check(v,data){
  const saved=JSON.parse(data)
  assert.equal(saved.v,v)
@@ -23,7 +23,8 @@ function check(v,data){
  assert.equal(result.source,v)
  const a=result.world
  assert.equal(a.v,SAVE_VERSION)
- if(v<SAVE_VERSION)assert.equal(a.span,null)
+ if(v<33)assert.equal(a.span,null)
+ else assert.deepEqual(a.span,saved.span)
  // Independently convert each signed (east,north) address. Assert every
  // stored sample and track value, including those in historical files.
  if(v<31){
@@ -79,7 +80,23 @@ for(let v=19;v<=SAVE_VERSION;v++){
  if(v<26)delete w.crew
  if(v<24){delete w.lines;delete w.haulDay}
  if(v<23)delete w.metal.stock.relayFe
- if(v<SAVE_VERSION)w.span={start:-99,end:300}
+ if(v<33)w.span={start:-99,end:300}
+ if(v===33){
+  advanceTicks(w,47)
+  for(const k of ['surveyPack','samplePod','rockClaw','launchBrace']){
+   delete w.equipment[k];delete w.plan.items[k];delete w.economy.prices[k]
+  }
+  for(const k of ['ryLaunch','ryArrival','ryGrip','ryWater','ryReturn'])delete w.economy.contracts[k]
+  assert.ok(w.span)
+  const migrated=load(33,bytes(w)).world
+  assert.ok(!migrated.ryugu&&!migrated.ryuguLog)
+  const expected=init()
+  advanceTicks(expected,47)
+  for(const n of [1,1752,1,97]){
+   advanceTicks(expected,n);advanceTicks(migrated,n)
+   assert.deepEqual(JSON.parse(bytes(migrated)),JSON.parse(bytes(expected)), 'v33 interval continuation')
+  }
+ }
  check(v,bytes(w))
 }
 const older=bytes({...current,v:28})
@@ -145,4 +162,4 @@ for(const [index,path] of paths.entries()){
  check(v,data)
  checked.push(v)
 }
-console.log('PASS save migration v19–33, reset, invalid slot, costs, stock, clock and replay. Historical files:',checked.join(', ')||'none')
+console.log('PASS save migration v19–34, reset, invalid slot, costs, stock, clock and replay. Historical files:',checked.join(', ')||'none')

@@ -173,7 +173,7 @@ function crossing(o,r,returning=false){
  const theta=Math.acos(clamp(cos,-1,1)),nu=Math.atan2(o.b,o.c)
  return (returning?2*Math.PI-theta:theta)-nu
 }
-export function driverFlight(w,line,shot,dv=0,dAz=0,dPitch=0){
+export function driverFlight(w,line,shot,dv=0,dAz=0,dPitch=0,survey=true){
  const v=shot.speed+dv
  if(!(v>0)||!(shot.length>0))return {err:'range'}
  if(shot.target==='test'){
@@ -202,7 +202,7 @@ export function driverFlight(w,line,shot,dv=0,dAz=0,dPitch=0){
   return p.z-ground(p.x,p.y,w)
  }
  let previous=0
- for(let d=.5;d<=40000;d+=d<100?.5:d<2000?5:20){
+ for(let d=.5;survey&&d<=40000;d+=d<100?.5:d<2000?5:20){
   const p=flightPoint(o,d/R)
   if(!mapped(p.x,p.y))break
   if(margin(d,p)<=0){

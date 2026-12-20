@@ -85,6 +85,7 @@ export function driverEditor(w,draft,ui){
  return {html,preview:{...q,kind:'driver',waypoints:draft.points}}
 }
 const phase=(v,D)=>D(...({
+ hold:['Awaiting launch','出発待ち'],
  deliver:['Stocking','資材搬入'],out:['Outbound','搬送中'],lay:['Sinter & lay','焼結・敷設'],back:['Returning','敷設機帰還'],
  load:['Loading','装填'],charge:['Charging','充電'],pulse:['Launching','加速'],brake:['Braking','制動'],return:['Recovering','回収']
  }[v]||['Ready','待機']))

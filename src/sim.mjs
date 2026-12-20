@@ -22,9 +22,10 @@ import {chipState,receiveChip,stockStep} from './chip-store.mjs'
 import {computeOrder,solveOrder,returnLeg} from './compute-orders.mjs'
 import {teach,teachStep,teachInput,reservedVehicle,mayRoute} from './teaching.mjs'
 import {offloadInterval,offloadStep} from './offload.mjs'
+import {ryuguCommand,ryuguInterval,ryuguStep} from './ryugu.mjs'
 import {driverCommand,driverInterval,driverStep} from './driver.mjs'
 import {spaceportCommand,spaceportMass,railPickup,dispatchFlights,registerSlot} from './spaceport.mjs'
-import {townBlocked,townClearance} from './town-space.mjs'
+import {townBlocked,townClearance,podBlocked} from './town-space.mjs'
 import {buildingInterference,deckGround,onDeck} from './building-space.mjs'
 import {townArm,startTown,saveBlueprint,townStand} from './town.mjs'
 import {siteRunning,siteInterval,siteStep} from './site-work.mjs'
@@ -85,7 +86,7 @@ export const cell=(w,id)=>w.cells.find(c=>c.id===id)
 export const count=(w,k)=>w.cells.filter(c=>c.k===k).length
 const site=(w,x,y)=>({x,y,id:w.uid++,m:PLANT.site})
 const starter=()=>({x:0,y:0,z:1.18,h:1,id:0,k:'',cost:0,feet:0})
-export const SAVE_VERSION=33
+export const SAVE_VERSION=34
 // v22 introduced the measured polar terrain. A pre-22 footing has no
 // matching height field here. Never silently move it to a different site.
 export const MIN_SAVE=22
@@ -147,9 +148,14 @@ export function restorePower(w){
  if(w.v>=MIN_SAVE&&w.v<SAVE_VERSION){
   // Start the new interval at the saved clock and inventory. Old pipe
   // intervals lack the pressure head and exposure at their origin.
-  w.span=null
+  // v33 already contains the complete thermal interval. Retain its
+  // original tick and rates, including a sleeping rover's partial draw.
+  if(w.v<33)w.span=null
   const defaults=economy(w.realism)
   for(const b of [w,w.downlink?.report,...w.downlink?.queue.map(p=>p.body)||[]])if(b){
+   for(const k of ['prices','contracts','service'])b.economy[k]={...defaults[k],...b.economy[k]}
+   for(const k of Object.keys(fittings)){b.equipment[k]??=0;b.plan.items[k]??=0}
+   if(w.v===33)continue
    if(w.v<31)upgradeTerrain(b)
    if(b.realism)b.realism.battery=true
    if(w.v<32)b.roverSpec=roverSpec()
@@ -172,8 +178,6 @@ export function restorePower(w){
    b.crew??=newCrew()
    const base=metalState()
    b.metal={...base,...b.metal,stock:{...base.stock,...b.metal.stock}}
-   for(const k of ['prices','contracts','service'])b.economy[k]={...defaults[k],...b.economy[k]}
-   for(const k of Object.keys(fittings)){b.equipment[k]??=0;b.plan.items[k]??=0}
   }
   w.v=SAVE_VERSION
  }
@@ -511,7 +515,7 @@ export function quote(w,id,dir,h=1,k='',shape='frame',tie=false,metal=''){
   if(t.x<0&&t.x>=-9&&abs(t.y)<=2&&t.z-t.h<3.65||!t.x&&!t.y&&t.z-t.h<3.1||
     t.x>=-11&&t.x<=-10&&t.y===-1&&t.z-t.h<3.1&&(w.equipment.mre||w.order?.items.mre||w.unpacked.mre||
     w.landers.some(l=>l.items.mre)||w.rovers.some(r=>r.freight?.mre)))return fail('ship')
-  if(w.order&&tooClose(w.order,t)||w.landers.some(l=>near(l,t)<footprint(l.tier)+.75))return fail('pad')
+  if(podBlocked(w,t.x,t.y,.75)||w.order&&tooClose(w.order,t)||w.landers.some(l=>near(l,t)<footprint(l.tier)+.75))return fail('pad')
   if(portReserved(w)&&near(t,w.port)<3.2)return fail('pad')
   if(Math.max(abs(t.x),abs(t.y),t.z)>14)return fail('range')
   if(w.cells.some(c=>t.x===c.x&&t.y===c.y&&Math.min(c.z+(c.k?.75:0),t.z)-Math.max(c.z-c.h,t.z-t.h)>.001))return fail('taken')
@@ -1202,6 +1206,7 @@ export function grade(w,i,{x,y,width,height,z}){
     [-1,1].some(a=>[-1,1].some(b=>!surveyed(x+a*width/2,y+b*height/2)))||
     x-width/2<.4&&x+width/2> -2.2&&y+height/2> -3.4&&y-height/2<3.4||
     x-width/2<.75&&x+width/2> -8.8&&y+height/2> -1.2&&y-height/2<3.4)return 'range'
+ if(podBlocked(w,x,y,0,width/2,height/2))return 'blocked'
  return approach(w,r,{x,y,width,height,z,pass:0})
 }
 // Limit cut depth by drawable thrust at the scoop feed rate. For a light cut
@@ -2150,6 +2155,7 @@ function interval(w,start,fast,forecast=false){
  const s={start,temp:w.temp,slope,pulse:w.pulse,fast}
  tankInterval(w,s)
  const until=seconds=>{ticks=Math.min(ticks,Math.max(1,Math.ceil(seconds*30-1e-7)))}
+ if(!forecast&&w.ryugu)ryuguInterval(w,until)
  if(w.tip&&!forecast&&w.driver)driverInterval(w,s,until)
  if(w.tip&&!forecast&&w.crew?.people.length){
   s.rates={habitat:0,loads:[{id:'base',fraction:0}]}
@@ -2361,6 +2367,11 @@ function integrate(w,s,tick,keys){
 
 function commission(w){
  const m=w.metal,b=m.ready
+ if(b.id==='lBuilder'&&w.ryuguHold&&!w.ryuguRobot){
+  w.ryuguRobot=b;w.ryuguHold=false;m.ready=null;w.fixedRev=-1
+  event(w,'installed')
+  return
+ }
  if(w.driver?.reserve&&!w.driver.robot){
   w.driver.robot=b;w.driver.reserve=false;m.ready=null;w.fixedRev=-1
   event(w,'installed')
@@ -2426,6 +2437,7 @@ export function advanceTicks(w,ticks,controls=[0,0],stop){
   if(w.order?.stage||w.impacts.length)impactStep(w,tick,s.rates)
   if(s.crew)residentStep(w,s,(tick-s.start)/30,tick===s.end)
   if(s.driver)driverStep(w,s,(tick-s.start)/30,tick===s.end,event)
+  if(w.ryugu)ryuguStep(w,s,event,tick)
   if(!w.tip)account(w,s,tick,daylight)
   if(w.trial)trialTick(w,s,tick)
   s.at=tick;w.span=tick<s.end?s:null
@@ -2560,6 +2572,7 @@ export function executeCommand(w,{cmd,args,rover}){
   case 'winter':return winterCommand(w,...args)
   case 'tower':return startTower(w,a,sendService)
   case 'spaceport':return spaceportCommand(w,a,b,sendService,event)
+  case 'ryugu':return ryuguCommand(w,a,b,sendService)
   case 'driver':return driverCommand(w,a,b,sendService)
   case 'line':return startLine(w,a,b,c,sendService)
   case 'town':return startTown(w,a,sendService)

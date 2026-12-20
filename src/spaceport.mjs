@@ -203,7 +203,7 @@ export function spaceportCommand(w,action,o={},send,event){
   }
  }else if(action==='cancel'){
   const j=p.work,r=w.rovers[0]
-  if(j?.kind!=='terminal'||j.phase==='return'||j.cargo)return 'state'
+  if(j?.kind!=='terminal'||j.phase==='return'||j.cargo||j.task==='ryugu')return 'state'
   if(!send(w,r,dock))return 'site'
   j.phase='return';j.cancelled=true
  }else if(action==='schedule')err=schedule(w,o)

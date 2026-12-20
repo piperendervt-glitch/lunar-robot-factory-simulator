@@ -1,0 +1,345 @@
+// One outbound stack at a time. The player chooses both epochs. Only
+// reports already received at the lunar station reach UI and contracts.
+import {SUPPLY} from './physics.mjs'
+import {rates} from './power.mjs'
+import {podRadius} from './town-space.mjs'
+import {dist} from './line-physics.mjs'
+import {vehicle} from './rover.mjs'
+import {dock} from './realism.mjs'
+import {collectorFree} from './line-build.mjs'
+import {vacant} from './spaceport.mjs'
+import {pickup,landingSite,inLandingField} from './supply.mjs'
+import {reuseShip} from './services.mjs'
+import {registerSlot,finalRisk} from './port-traffic.mjs'
+import {orbitalStock,withdrawOrbital} from './orbit-market.mjs'
+import {takeChip,useChip} from './chip-store.mjs'
+import {draw,flightRisk} from './incidents.mjs'
+import {spaceDoseRate} from './reactor.mjs'
+import {solarStorm} from './radio.mjs'
+import {expeditionPlan,attitude,podBudget,podDry,trim,cruiseLoad,cruisePower,returnBurns} from './ryugu-flight.mjs'
+import {DAY,ryuguSky,transfer} from './ryugu-orbit.mjs'
+import {advanceSurface,createSurface,surfaceCommand} from './ryugu-surface.mjs'
+
+const done=m=>!m||m.phase==='lost'||m.phase==='home'
+const held=w=>w.ryuguRobot||(w.driver?.robot?.id==='lBuilder'?w.driver.robot:null)
+const tick=t=>Math.ceil(t*30-1e-7)/30
+export const defaultSite={x:-24,y:-38}
+export function returnClear(w,site){
+ // Check the chosen point again on descent. A line or a person can
+ // occupy the site during the return coast. Roads are traversable.
+ const eva=w.crew?.eva
+ return !!site&&!!landingSite({...w,landing:site},'small',()=>true)&&
+  !w.rovers.some(r=>dist(site,r)<1.5)&&!(w.order&&dist(site,w.order)<3)&&
+  !(eva?.phase==='outside'&&dist(site,eva)<podRadius+.25)&&
+  !w.lines.some(l=>l.kind!=='road'&&!l.options?.buried&&l.points.some(p=>dist(site,p)<podRadius+.6))
+}
+export function launchQuote(w,o){
+ const q=expeditionPlan(w,o)
+ if(q.err==='invalid'||q.err==='orbit')return q
+ const need=[]
+ if(!held(w)||!w.metal.stock.lBuilder)need.push('lBuilder')
+ for(const k in q.parts)if(!w.equipment[k]||k==='processor'&&!w.chipStore.dock.some(p=>p.key===k))need.push(k)
+ for(const k of q.mirror?['pv','reflector']:['pv'])
+  if(w.metal.stock[k]<=(w.metal.returns?.[k]?.length||0))need.push(k)
+ const p=w.port,l=reuseShip(w)
+ q.need=need
+ q.err||=w.tip?'down':!done(w.ryuguReport?.mission)?'busy':need.length?'stock':
+  q.fuel>orbitalStock(w,'propellant')?'lox':q.upper.fee>w.credits?'fund':''
+ if(q.route==='lander'){
+  if(!l?.hydro||l.damage||l.exportCargo||!p.own.ready||!p.own.hydro||!vacant(w,l)||p.reuse||p.receiver||p.work||p.own.expedition||
+   !(Math.min(9*p.own.hydrogen,9*p.own.oxygen/8)>=q.ascent-q.extra-1e-8))q.err||='pod'
+  else if(!collectorFree(w))q.err||='rover'
+  else if(Math.max(q.mass-q.reserve-attitude,q.reserve+attitude,q.extra)>vehicle(w.rovers[0]).cap)q.err||='payload'
+ }else if(w.driver?.shot||w.driver?.job||w.driver?.repeat)q.err||='busy'
+ return q
+}
+
+function launch(w,o,send){
+ if(!done(w.ryugu))return 'busy'
+ const q=launchQuote(w,o)
+ if(q.err)return q.err
+ const {shot,...plan}=q
+ const rail=q.route==='driver',p=w.port
+ if(!rail&&!send(w,w.rovers[0],dock))return 'site'
+ const robot=held(w)
+ if(w.ryuguRobot)delete w.ryuguRobot
+ else delete w.driver.robot
+ const chip=takeChip(w,'processor')
+ useChip(w,chip)
+ for(const k in q.parts)w.equipment[k]--
+ for(const k of ['lBuilder','pv',...(q.mirror?['reflector']:[])])w.metal.stock[k]--
+ withdrawOrbital(w,'propellant',q.fuel)
+ const log=w.ryuguLog??={flights:0,fees:0,landings:[]}
+ w.credits-=q.upper.fee;log.fees+=q.upper.fee
+ const m=w.ryugu={...plan,id:++log.flights,robot,chip,phase:'preparing',created:w.t,
+  uplink:[],downlink:[],coolKwh:0,warm:0,back:null,surface:null}
+ m.upper.arrival=w.t+SUPPLY.small.flight
+ if(rail){
+  w.driver.shot={...shot,net:q.mass,key:'lBuilder',phase:'load',elapsed:0,loaded:w.t,expedition:true,fireAt:q.start}
+ }else{
+  const ship=reuseShip(w)
+  p.own.expedition=true
+  m.site={x:ship.x,y:ship.y}
+  // First lift is the dry robot and all fitted parts. Carry the return
+  // fuel and ascent top-up in separate sealed tanks on subsequent lifts.
+  const loads=[q.reserve+attitude,q.extra]
+  p.work={kind:'terminal',task:'ryugu',phase:'travel',timer:0,units:12,deck:q.imports+q.fuel,
+   local:0,parts:{},ship:m.site,target:pickup(ship),kg:q.mass-q.reserve-attitude,loads,fuelOnDeck:q.fuel}
+  w.rovers[0].service='terminal'
+ }
+ w.span=null
+ publish(w,m)
+ return ''
+}
+
+// A late carrier still holds the kit. The original upper stage is gone.
+// Keep the actual load and any rail charge while booking a new intercept.
+function rebook(w,o){
+ const m=w.ryugu
+ if(m?.phase!=='missed')return 'state'
+ const q=expeditionPlan(w,{...m,day:o?.day,days:o?.days})
+ if(q.err)return q.err
+ if(q.upper.fee>w.credits)return 'fund'
+ w.credits-=q.upper.fee;w.ryuguLog.fees+=q.upper.fee
+ m.phase='preparing';m.start=q.start;m.out=q.out;m.injection=q.injection;m.minimumWatts=q.minimumWatts
+ m.upper={...q.upper,arrival:w.t+SUPPLY.small.flight}
+ m.rebooks=(m.rebooks||0)+1
+ if(m.route==='driver')w.driver.shot.fireAt=m.start
+ publish(w,m);w.span=null
+ return ''
+}
+const commands=['touch','slam','grip','mine','heat','hop','release','return']
+export function ryuguCommand(w,action,o,send){
+ if(action==='hold'){
+  if(held(w))return 'busy'
+  w.ryuguHold=!w.ryuguHold
+  w.span=null
+  return ''
+ }
+ if(action==='launch')return launch(w,o,send)
+ if(action==='rebook')return rebook(w,o)
+ if(!commands.includes(action))return 'invalid'
+ const m=w.ryugu,r=w.ryuguReport
+ if(!m||r?.mission.phase!=='surface'||r.pending)return 'state'
+ if(action==='return'&&(!Number.isInteger(o?.day)||o.day>1e6||o.day*DAY<=w.t||
+   !(Number.isInteger(o.days)&&o.days>=60&&o.days<=730)||!Number.isFinite(o.kg??0)||o.kg<0||o.kg>5||
+   !inLandingField(o.site??defaultSite)))return 'invalid'
+ if(!stationOnline(rates(w)))return 'down'
+ const link=ryuguSky(w.t)
+ const due=tick(w.t+link.delay+4096/link.bps)
+ const site=action==='return'?{...(o.site??defaultSite)}:undefined
+ m.uplink.push({action,sent:w.t,due,day:o?.day,days:o?.days,kg:o?.kg||0,site})
+ r.pending={action,due}
+ w.span=null
+ return ''
+}
+function snapshot(m){
+ const {uplink,downlink,intercept,buffer,...state}=m
+ const copy=structuredClone(state)
+ if(copy.surface)delete copy.surface.seed
+ return copy
+}
+function publish(w,m){
+ w.ryuguReport={t:w.t,mission:snapshot(m)}
+}
+function groundLoss(w,m,reason,event){
+ m.failure=reason;m.phase='lost'
+ publish(w,m);event(w,'ryuguUpdate')
+}
+function packet(w,m,notify){
+ const {delay,bps}=ryuguSky(w.t,m.surface?m.back?.start<=w.t?m.back:null:m.out)
+ m.downlink.push({t:w.t,due:tick(w.t+delay+8192/bps),notify,mission:snapshot(m)})
+ m.next=w.t+(m.surface?.phase==='fixed'&&!m.surface.raw?1800:60)
+}
+const stationOnline=r=>r?.loads.find(l=>l.id==='base')?.fraction===1
+function receive(w,a,event){
+ if(w.ryuguReport.t>a.t)return
+ const pending=w.ryuguReport.pending
+ if(pending&&a.t<pending.due)a.pending=pending
+ w.ryuguReport=a
+ const r=a.mission,s=r.surface,l=w.ryuguLog
+ if(s){
+  l.ryArrival=true
+  if(s.fixed)l.ryGrip=true
+  if(s.water>0)l.ryWater=true
+ }
+ if(r.phase==='back'&&r.sample.cargo>0){
+  l.ryReturn=true
+  const landing=w.ryugu.landing={...r.back.site,tier:'small',left:r.back.end-w.t}
+  registerSlot(w,landing,'sample')
+ }
+ if(a.notify)event(w,'ryuguUpdate')
+}
+export function ryuguInterval(w,until){
+ const m=w.ryugu
+ // Subtract integer ticks. Floating point seconds years from the epoch
+ // can put an integral arrival tick just beyond the interval boundary.
+ const at=t=>{if(t>w.t)until((Math.round(t*30)-Math.round(w.t*30))/30)}
+ if(m.phase==='preparing'){at(m.start);at(m.out.start);at(m.upper.arrival)}
+ if(m.phase==='out')at(m.out.end)
+ if(m.phase==='surface'){
+  at(m.back?.start);at(m.uplink[0]?.due)
+  if(!['fixed','landed','hover'].includes(m.surface.phase))until(1)
+ }
+ if(m.phase==='back')at(m.back.end)
+ at(m.downlink[0]?.due)
+}
+function leaveMoon(w,m,event){
+ if(m.route==='driver'){
+  const d=w.driver,a=m.intercept
+  if(!a||a.miss>200000||Math.abs(a.due-m.out.start)>180||
+     Math.abs(a.arrival-m.shotSpeed)>trim){
+   if(a)d.lost+=m.mass
+   return groundLoss(w,m,'intercept',event)
+  }
+  d.received+=m.mass
+ }else if(!m.lift)return groundLoss(w,m,'late',event)
+ if(m.upper.failed||m.warm>48*3600)return groundLoss(w,m,m.upper.failed?'stage':'warm',event)
+ m.phase='out';w.ryuguLog.ryLaunch=true
+ publish(w,m);event(w,'ryuguUpdate')
+}
+function lift(w,m){
+ const p=w.port,ship=reuseShip(w)
+ if(!ship?.packed||ship.damage||p.work||!vacant(w,ship))return
+ registerSlot(w,ship,'departure')
+ const index=w.landers.indexOf(ship)
+ w.landers.splice(index,1)
+ for(const r of w.rovers)for(const task of [r.ramp,r.loading,r.goal,r.stalled])
+  if(task?.index>index)task.index--
+ p.own=null
+ m.lift=!w.realism.failures||draw(w.seed,'ryugu-lift',m.id)>=flightRisk('small').launch
+}
+function arrive(w,m){
+ m.phase='surface'
+ const s=m.surface=createSurface({time:w.t,mass:m.mass,fuel:attitude,gear:m.gear,mirror:m.mirror,
+  seed:w.seed,realism:w.realism,machine:m.robot,dose:m.chip.dose,assumptions:w.winter.assumptions,
+  siteOffset:10*(m.id-1),pits:w.ryuguLog.pits})
+ s.pvDose=m.chip.dose
+ packet(w,m,true)
+}
+function depart(w,m){
+ const s=m.surface
+ if(s.phase!=='fixed'||!s.cargo){m.reject='state';m.back=null;return}
+ const cargo=m.back.kg||s.cargo
+ if(cargo>s.cargo+1e-9){m.reject='state';m.back=null;return}
+ const fuel=podBudget(cargo,m.back.dv)
+ if(fuel>m.reserve){m.reject='lox';m.back=null;return}
+ const fraction=Math.min(1,cargo/s.cargo)
+ m.sample={}
+ for(const k of ['water','carbon','nitrogen','sulfur','cargo']){
+  m.sample[k]=s[k]*fraction
+  s[k]-=m.sample[k]
+ }
+ m.spent=fuel
+ m.burns=returnBurns(cargo,m.back)
+ m.podFuel=m.burns.capture+m.burns.descent
+ // Only load the computed charge. The rest stays in the lander's tank.
+ s.mass-=podDry+cargo+fuel
+ m.leftBehind=m.reserve-fuel
+ m.phase='back'
+}
+function operate(w,m){
+ const s=m.surface,before=s.phase
+ advanceSurface(s,w.t,m.back?.start<=w.t)
+ w.ryuguLog.pits=s.pits
+ let notify=before!==s.phase
+ if(m.uplink[0]?.due<=w.t){
+  const {action,day,days,kg,site}=m.uplink.shift()
+  m.reject=''
+  if(action==='return'){
+   const leg=transfer(day*DAY,days,true)
+   if(!leg||leg.start<w.t)m.reject='late'
+   else if(s.phase!=='fixed'||!s.cargo||kg>s.cargo+1e-9)m.reject='state'
+   else if(podBudget(kg||s.cargo,leg.dv)>m.reserve)m.reject='lox'
+   else m.back={...leg,kg,site}
+  }else if(!surfaceCommand(s,action))m.reject='state'
+  notify=true
+ }
+ if(s.phase==='failed'||s.phase==='lost'){
+  m.phase='lost';m.failure=s.failure;notify=true
+ }else if(m.back?.start<=w.t){depart(w,m);notify=true}
+ if(notify||w.t>=m.next)packet(w,m,notify)
+}
+function land(w,m,event){
+ // The unopened pod remains on its own landing site. Never add elemental
+ // nitrogen directly to a breathable atmosphere or pure carbon to a bin.
+ const site=m.back.site
+ // Patched-conic endpoint. Resolve the two impulses in order at the
+ // arrival epoch, without granting free orbit insertion or descent.
+ for(const burn of ['capture','descent']){
+  if(m.podFuel+1e-9<m.burns[burn])return groundLoss(w,m,'lox',event)
+  m.podFuel=Math.max(0,m.podFuel-m.burns[burn])
+ }
+ m.landing={...site,slot:m.landing?.slot}
+ if(!returnClear(w,site)||
+  w.realism.failures&&draw(w.seed,'ryugu-descent',m.id)<finalRisk(w,m.landing,flightRisk('small').landing))
+  return groundLoss(w,m,'descent',event)
+ w.ryuguLog.landings.push({...site,...m.sample,t:w.t,id:m.id,propellant:0})
+ m.phase='home';publish(w,m);event(w,'ryuguUpdate')
+}
+export function ryuguStep(w,span,event,tick){
+ const m=w.ryugu,t=w.t
+ // Keep the origin across frames and reloads, also when an unrelated
+ // lunar command cuts a thermal interval short.
+ const dt=(tick-span.start)/30
+ const coast=m.phase==='preparing'&&span.start>=Math.round(m.start*30)
+ if(m.phase==='out'||m.phase==='back'||coast){
+  const leg=m.phase==='back'?m.back:m.out
+  const day=Math.floor(span.start/(DAY*30))
+  if(m.sunDay!==day||m.sunLeg!==leg.start){
+   m.sunDay=day
+   m.sunLeg=leg.start
+   m.pvWatts=cruisePower(ryuguSky((day+.5)*DAY,leg).au)
+  }
+  const a=span.expedition??={energy:m.cruiseKwh||0,warm:m.warm,dose:m.chip.dose}
+  m.cruiseKwh=a.energy+dt*Math.min(cruiseLoad,m.pvWatts)/3.6e6
+  m.warm=a.warm+dt*Math.max(0,1-m.pvWatts/cruiseLoad)
+  if(m.phase==='out'&&w.realism.radiation)m.chip.dose=a.dose+spaceDoseRate(solarStorm(w.seed,span.start/30))*dt/3600
+ }else if(m.phase==='preparing'||m.phase==='missed'){
+  const load=span.rates?.loads.find(a=>a.id==='expedition')
+  const kw=(load?.kw||0)*(load?.fraction||0)
+  const a=span.expedition??={energy:m.coolKwh,warm:m.warm}
+  m.coolKwh=a.energy+dt*kw/3600;m.warm=a.warm+dt*(1-kw/.025)
+ }
+ if(tick!==span.end)return
+ // A station without power cannot acknowledge plans or award contracts.
+ // Keep just the newest received measurement in the relay buffer.
+ while(m.downlink[0]?.due<=t){
+  const a=m.downlink.shift()
+  if(m.buffer?.notify)a.notify=true
+  m.buffer=a
+ }
+ if(m.buffer&&stationOnline(span.rates)){
+  receive(w,m.buffer,event)
+  delete m.buffer
+ }
+ if(done(m))return
+ if(m.phase==='out'||m.phase==='back'){
+  if(m.warm>48*3600){
+   m.phase='lost';m.failure='warm';packet(w,m,true)
+   return
+  }
+ }
+ if(m.phase==='preparing'||m.phase==='missed'){
+  if(m.phase==='missed')return
+  if(t>=m.upper.arrival&&m.upper.failed==null)
+   m.upper.failed=w.realism.failures&&draw(w.seed,'ryugu-stage'+(m.rebooks||''),m.id)<flightRisk(m.upper.tier).launch
+  if(Math.abs(t-m.start)<.01){
+   if(m.route==='lander')lift(w,m)
+   if(m.route==='driver'){
+    const a=w.driver.shot
+    if(a.launch==null)delete a.fireAt
+    else m.shotSpeed=a.prediction.nominal.arrival
+   }
+   if(m.route==='lander'?m.lift==null:m.shotSpeed==null){
+    m.phase='missed';publish(w,m);event(w,'ryuguUpdate')
+    return
+   }
+  }
+  if(t>=m.out.start)leaveMoon(w,m,event)
+ }else if(m.phase==='out'){
+  if(t>=m.out.end)arrive(w,m)
+ }else if(m.phase==='surface')operate(w,m)
+ else if(m.phase==='back'&&t>=m.back.end)land(w,m,event)
+}
+export const returnedCarbon=w=>(w.ryuguLog?.landings||[]).reduce((n,l)=>n+l.carbon,0)

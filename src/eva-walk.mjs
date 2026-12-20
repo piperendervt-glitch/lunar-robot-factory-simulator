@@ -1,7 +1,7 @@
 import {ground} from './terrain.mjs'
 import {surveyed} from './lola.mjs'
 import {buildingBlocked,deckGround,quarter} from './building-space.mjs'
-import {workBlocked} from './town-space.mjs'
+import {workBlocked,podBlocked} from './town-space.mjs'
 import {position} from './line-physics.mjs'
 import {footprint} from './supply.mjs'
 import {landedGuest} from './services.mjs'
@@ -60,7 +60,7 @@ export function stepSite(w,a,x,y){
  if(!surveyed(x,y)||x> -8.4&&x<.35&&Math.abs(y)<1.84||
    x> -1.91&&x<-.09&&y> -3.3&&y<0||w.habitats.some(p=>overlaps(p,b,1.21))||workBlocked(w,x,y,.21)||
    w.fission&&metres(w.fission,b)<1.1||w.winter.towers.some(p=>metres(p,b)<1.25)||
-   w.landers.some(l=>metres(b,l)<footprint(l.tier)+.25)||
+   podBlocked(w,x,y,.25)||w.landers.some(l=>metres(b,l)<footprint(l.tier)+.25)||
    landedGuest(w)&&metres(w.port,b)<1.85||
    w.crew.ship&&metres(w.crew.ship,b)<1.85)return null
  const bin=w.chipStore

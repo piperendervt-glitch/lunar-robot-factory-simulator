@@ -9,6 +9,7 @@ import {motor,gearbox} from './drives.mjs'
 import {REGOLITH,LUNAR_IRON,FIBER_TENSION,sectionStress,thermalStress,jointStress,skinTemperature,strengthFactor} from './structure.mjs'
 import {corners,quarter,memberInterference,blocksEntry} from './building-space.mjs'
 import {driverFootprint} from './driver-physics.mjs'
+import {podBlocked} from './town-space.mjs'
 export {buildingBlocked,shelter} from './building-space.mjs'
 
 const named=(ja,en)=>({ja,en})
@@ -134,7 +135,7 @@ export function architectureQuote(w,options){
    // Keep the full area visible (and fully priced) on an ungraded site.
    // The shoes still cannot be installed beyond their adjustment travel.
    if(site.grade>.40&&!root&&!hab)q.err||='grade'
-   if(driverFootprint(w,p.x,p.y,1.42,true)||p.x>=-11&&p.x<=1&&Math.abs(p.y)<4||
+   if(podBlocked(w,p.x,p.y,1.42)||driverFootprint(w,p.x,p.y,1.42,true)||p.x>=-11&&p.x<=1&&Math.abs(p.y)<4||
     w.landers?.some(l=>overlaps(l,p,3))||w.order&&overlaps(w.order,p,3)||
     w.fission&&overlaps(w.fission,p,2.5)||w.winter?.towers.some(t=>overlaps(t,p,2))||
     (w.port?.paved||w.port?.ready)&&overlaps(w.port,p,4)||

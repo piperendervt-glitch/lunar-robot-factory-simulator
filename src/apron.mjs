@@ -1,6 +1,6 @@
 // Supply aprons share the visiting port's furnace and collector 01,
 // but retain their own coordinates, material provenance and soil edits.
-import {townOccupied} from './town-space.mjs'
+import {townOccupied,podBlocked} from './town-space.mjs'
 import {SOIL,MOON,SUPPLY,blade,wheel,clamp} from './physics.mjs'
 import {armTime,scoopRate,BUCKET,TOOL_WATTS} from './realism.mjs'
 import {vehicleMass} from './rover.mjs'
@@ -49,7 +49,7 @@ export function bermBlocked(w,p){
  for(let i=0;i<BERM_LOADS;i++){
   const {cut,fill,from,to}=embankment(p,i)
   for(const point of [cut,fill,from,to]){
-   if(point.y> -3.65||occupied(w,point))return true
+   if(point.y> -3.65||occupied(w,point)||podBlocked(w,point.x,point.y,1.2))return true
    if(w.aprons?.some(a=>near(a,point)<3))return true
   }
  }

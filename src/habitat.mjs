@@ -22,8 +22,9 @@ const cornerHeights=(w,x,y)=>corners.map(([dx,dy])=>ground(x+dx,y+dy,w))
 const failure=w=>w.realism.scatter?.03:w.realism.structure?.01:0
 
 import {driverFootprint} from './driver-physics.mjs'
+import {podBlocked} from './town-space.mjs'
 function clearance(w,p){
- if(driverFootprint(w,p.x,p.y,1.42,true))return 'site'
+ if(podBlocked(w,p.x,p.y,1.42)||driverFootprint(w,p.x,p.y,1.42,true))return 'site'
  if(distance(p,dock)>(p.extended?95:32))return 'length'
  if(w.crew?.eva?.phase==='outside'&&overlap(w.crew.eva,p,1.21))return 'site'
  if(p.entryFace!=null&&(w.habitats?.some(a=>blocksEntry(p,a))||w.buildings?.some(a=>blocksEntry(p,a))))return 'portal'

@@ -7,6 +7,7 @@ import {ground} from './terrain.mjs'
 import {towerHub} from './ridge.mjs'
 import {armTime,dock} from './realism.mjs'
 import {solarStorm} from './radio.mjs'
+import {podBlocked} from './town-space.mjs'
 
 export const REACTOR={x:-300,y:-400,modules:8,kg:180,kw:10,base:.3,height:.8,loads:4}
 export const CABLE={length:600,diameter:Math.sqrt(4*10/Math.PI),ohmMetres:2.82e-8,volt:2000,slack:4}
@@ -121,7 +122,7 @@ export function reactorQuote(w,kind,p=REACTOR){
  for(const dx of [-.5,.5])for(const dy of [-.5,.5]){
   if(Math.abs(ground(p.x+dx,p.y+dy,w)-z)>.2*Math.hypot(dx,dy))return 'grade'
  }
- if([...w.cells,...w.jobs.map(j=>j.dest)].some(c=>c&&separation(c,p)<3.2)||
+ if(podBlocked(w,p.x,p.y,3)||[...w.cells,...w.jobs.map(j=>j.dest)].some(c=>c&&separation(c,p)<3.2)||
    w.winter?.towers.some(t=>separation(t,p)<5)||
    w.rovers.some(a=>separation(a,p)<1.5)||separation(p,w.port)<5||
    [...w.landers,w.order].some(l=>l&&separation(p,l)<3+1.6*SUPPLY[l.tier].scale))return 'site'

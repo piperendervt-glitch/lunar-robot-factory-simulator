@@ -128,6 +128,8 @@ export function driverInterval(w,s,until){
   const elapsed=(d.job||a).elapsed,rate=net/leg.kw
   Object.assign(state,{elapsed,leg,kw,net,rate})
   if(rate>0)until((leg.seconds-elapsed)/rate)
+ }else if(a?.phase==='hold'){
+  if(a.fireAt!=null)until(a.fireAt-w.t)
  }else if(a){
   for(const t of [a.release,a.stop,a.cycle])if(a.launch+t>w.t)until(a.launch+t-w.t)
  }
@@ -170,6 +172,10 @@ function release(w,d,s,event){
   d.best=Math.max(d.best||0,yearlyKg(w))
  }
  const due=s.launch+s.release+Math.max(0,a.time)
+ if(s.expedition&&a.escape&&a.capture){
+  w.ryugu.intercept={due,arrival:a.arrival,miss:driverMiss(a,s.prediction.nominal)}
+  return
+ }
  ;(d.flying??=[]).push({id:d.shots,key:s.key,target:s.target,net:s.net,kg:s.kg,due,
   launch:s.launch,length:s.length,speed:s.actual,release:s.release,dPitch:s.dPitch,dAz:s.dAz,
   expected:s.prediction.nominal,flight:a})
@@ -214,9 +220,12 @@ export function driverStep(w,s,dt,end,event){
    if(end&&a.elapsed>=b.leg.seconds-1e-9){
     a.elapsed=0
     if(a.phase==='load')a.phase='charge'
+    else if(a.expedition)a.phase='hold'
     else launch(w,d,a)
    }
   }
+ }else if(end&&a?.phase==='hold'){
+  if(w.t>=a.fireAt)launch(w,d,a)
  }else if(end&&a){
   const t=w.t-a.launch
   if(t>=a.release&&a.phase==='pulse'){release(w,d,a,event);a.phase='brake'}

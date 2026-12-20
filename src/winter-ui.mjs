@@ -126,6 +126,7 @@ function gridPanel(D){
 }
 
 import {yearlyKg} from './driver.mjs'
+import {returnedCarbon} from './ryugu.mjs'
 import {chipRecord} from './compute-ui.mjs'
 function challenge(w,D,preview){
  const q=w.trial,off=nuclear(w),busy=q&&!q.done
@@ -157,7 +158,10 @@ function challenge(w,D,preview){
   fold('annualChip',D('Annual chip consumption','地球製チップの年間消費量'),
   '<p>'+chipRecord(w,D)+'</p><small>'+D('Rolling 365 days. Counts 25 g chips and 50 g controllers on issue or loss. No target is set.',
    '直近365日の計算チップ 25 g と半導体制御器 50 g の使用・劣化を集計。完成品の内蔵分は除外。目標値は未設定です。')+'</small>'+
-  (preview?'':btn('jump:ops',D('Operations','運営'))))
+  (preview?'':btn('jump:ops',D('Operations','運営'))))+
+  fold('ryuguCarbon',D('Return 100 kg of carbon from Ryugu to the Moon','リュウグウから炭素 100 kg を月へ持ち帰る'),
+   '<p>'+D('Total carbon landed on the Moon','月面に届いた炭素の累計')+'　'+num(returnedCarbon(w),4)+' / 100 kg '+(returnedCarbon(w)>=100?'✓':'')+'</p>'+
+   (preview?'':btn('jump:ryugu',D('Expedition plan','遠征計画'))))
 }
 function compare(D){
  if(!variants.length)return ''

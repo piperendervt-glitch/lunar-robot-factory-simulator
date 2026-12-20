@@ -6,6 +6,7 @@ import {ground} from './terrain.mjs'
 import {metalMass} from './metallurgy.mjs'
 import {armTime,dock} from './realism.mjs'
 import {available} from './reliability.mjs'
+import {podBlocked} from './town-space.mjs'
 
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 const approach=t=>({x:t.x,y:t.y+2})
@@ -42,7 +43,7 @@ export function towerQuote(w,p,plan){
  }
  for(const [u,v] of [[1,0],[-1,0],[0,1],[0,-1]])grade=Math.max(grade,Math.abs(ground(x+u,y+v,w)-z))
  const r=w.rovers[0],metres=100*(1+extra)
- const site=w.winter.towers.some(a=>distance(t,a)<4)||w.fission&&distance(t,w.fission)<5||
+ const site=podBlocked(w,x,y,3)||w.winter.towers.some(a=>distance(t,a)<4)||w.fission&&distance(t,w.fission)<5||
   distance(w.port,t)<5||w.aprons?.some(a=>distance(t,a)<5)||w.rovers.some(a=>distance(t,a)<2)||
   [...w.landers,w.order].some(a=>a&&distance(t,a)<3+1.6*SUPPLY[a.tier].scale)
  const err=w.tip?'down':site?'site':grade>.2?'grade':required>metres?'length':!path?'route':

@@ -1,7 +1,7 @@
 import {SUPPLY,SOIL} from './physics.mjs'
 import {vitaminFields} from './vitamins.mjs'
 import {townFields} from './town-cargo.mjs'
-import {townOccupied} from './town-space.mjs'
+import {townOccupied,podBlocked} from './town-space.mjs'
 import {TIE} from './masonry.mjs'
 import {specs,MANIFEST,ROVER,roverSlots} from './power.mjs'
 import {roverSpec,roverModel} from './rover.mjs'
@@ -180,12 +180,13 @@ export function landingSite(w,tier,reachable){
   if(w.fission&&Math.hypot(x-w.fission.x,y-w.fission.y)<r+2.5)continue
   if(w.winter?.towers.some(t=>Math.hypot(x-t.x,y-t.y)<r+2.5))continue
   if(w.cells.some(c=>tooClose(l,c))||w.jobs.some(j=>j.dest&&tooClose(l,j.dest)))continue
-  if(w.landers.some(a=>Math.hypot(x-a.x,y-a.y)<r+footprint(a.tier)+1.5))continue
+  if(podBlocked(w,x,y,r+1.5)||w.landers.some(a=>Math.hypot(x-a.x,y-a.y)<r+footprint(a.tier)+1.5))continue
   const extra=w.port?.extra
   if(extra&&Math.hypot(x-extra.x,y-extra.y)<r+footprint(extra.tier)+1.5)continue
   const z=ground(x,y,w)
   if([[r,0],[-r,0],[0,r],[0,-r]].some(([dx,dy])=>Math.abs(ground(x+dx,y+dy,w)-z)>.2*r))continue
   const p=pickup(l)
+  if(podBlocked(w,x,(y+p.y)/2,1,0,(p.y-y)/2))continue
   if(p.y> -2.04||Math.hypot(Math.max(0,Math.abs(p.x+1)-.62),Math.max(0,-p.y-2.9))<.65)continue
   if(!w.landers.some(a=>Math.hypot(p.x-a.x,p.y-a.y)<footprint(a.tier)+1)&&reachable(p))return l
  }

@@ -127,7 +127,14 @@ export const contracts=[
  {id:'deepYear',label:['House four in an adit for a year','横穴の地下居住区に4人が1年'],
   done:w=>w.crew?.deepStay>=365*86400},
  {id:'division',label:['Ride out a link failure with three control layers','3層の分業で通信障害を乗り切る'],
-  done:w=>w.offload?.survived>0}
+  done:w=>w.offload?.survived>0},
+ ...Object.entries({
+  ryLaunch:['Send a Moon-built robot to Ryugu','月で作ったロボットをリュウグウへ送り出す'],
+  ryArrival:['Rendezvous with Ryugu','リュウグウに到着する'],
+  ryGrip:['Anchor to a boulder','岩をつかんで機体を固定する'],
+  ryWater:['Extract water on Ryugu','リュウグウで水を取り出す'],
+  ryReturn:['Depart for the Moon with samples','試料を載せて月へ帰還便を出す']
+ }).map(([id,label])=>({id,label,done:w=>w.ryuguLog?.[id]}))
 ]
 export const contractIncome=w=>Object.values(w.accounts.paid).reduce((n,p)=>n+p.cr,0)
 

@@ -7,7 +7,7 @@ import {travelRecorder,rememberTracks} from './wheel-marks.mjs'
 
 // Both the worker and synchronous QA stepping drain exactly the same events
 // at the same tick boundaries. No DOM, view settings or saved timing fields.
-export function simulate(w,{ticks,steer,speed,off={},focusTime,helmet=false,budget=Infinity},workerTracks){
+export function simulate(w,{ticks,steer,speed,off={},focusTime,helmet=false,expedition=false,budget=Infinity},workerTracks){
  const start=performance.now(),deadline=start+budget
  const tracks=workerTracks||[],sample=travelRecorder(w,tracks)
  const station=()=>helmet||localDesk(w)?null:w.downlink
@@ -78,14 +78,15 @@ export function simulate(w,{ticks,steer,speed,off={},focusTime,helmet=false,budg
     if(type!=='command'&&!shown.history?.slice(-10).some(e=>e.type===type))notifications.push({type,t:shown.t,where})
    }
    if(fitted)deck={...shown.equipment}
-   if(speed>1&&!(speed===1000000&&w.trial))reason=stopReason(shown.events,off)
+   if(expedition)reason=shown.events.find(k=>k==='ryuguUpdate'||k==='commandFailed')
+   else if(speed>1&&!(speed===1000000&&w.trial))reason=stopReason(shown.events,off)
    // A later radio alert in the same frame must not bury an inquiry.
    if(shown.events.includes('crewReport'))last='crewReport'
    else if(last!=='crewReport')last=reason||shown.events.at(-1)
    shown.events.length=0
   }
   reactorJob=!!shown.fission?.work
-  return speed===1000000&&w.trial?.done||reason||free!==shown.free||performance.now()>=deadline
+  return !expedition&&speed===1000000&&w.trial?.done||reason||free!==shown.free||performance.now()>=deadline
  }
  const used=interrupt()?0:advanceTicks(w,ticks,steer,interrupt)
  if(!workerTracks)rememberTracks(w.terrain,tracks)

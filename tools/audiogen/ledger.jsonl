@@ -67,3 +67,5 @@
 {"t":"2026-12-20T10:22:13.775Z","id":"battery-08","kind":"voice","characters":28,"seconds":null,"status":200,"code":"","bytes":75275}
 {"t":"2026-12-20T10:22:15.749Z","id":"battery-09","kind":"voice","characters":29,"seconds":null,"status":200,"code":"","bytes":75275}
 {"t":"2026-12-20T10:22:17.028Z","id":"battery-any","kind":"voice","characters":23,"seconds":null,"status":200,"code":"","bytes":58557}
+{"t":"2026-12-20T15:08:06.200Z","id":"opening-06","kind":"voice","characters":84,"seconds":null,"status":200,"code":"","bytes":85724}
+{"t":"2026-12-20T15:08:09.329Z","id":"guide-welcome","kind":"voice","characters":125,"seconds":null,"status":200,"code":"","bytes":129192}

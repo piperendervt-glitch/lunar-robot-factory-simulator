@@ -1964,3 +1964,8 @@ await import('./flight35-physics.mjs')
   close(capacity({spec:{pack},coldPack:true}),usable,0,'38 remaining kWh')
 }
 
+
+await import('./ryugu-orbit.mjs')
+await import('./ryugu-flight-physics.mjs')
+await import('./ryugu-surface-physics.mjs')
+await import('./ryugu-view.mjs')

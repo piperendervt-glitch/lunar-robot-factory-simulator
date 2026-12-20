@@ -1,5 +1,13 @@
 import {driverFootprint} from './driver-physics.mjs'
 import {buildingBlocked} from './building-space.mjs'
+
+// Sealed sample pods stay on the ground. They have no supply ramp,
+// unpackable freight or lander index.
+export const podRadius=.35
+export function podBlocked(w,x,y,r,hx=0,hy=0){
+ return !!w.ryuguLog?.landings?.some(p=>Math.abs(p.x-x)<hx+podRadius+r&&
+  Math.hypot(Math.max(0,Math.abs(p.x-x)-hx),Math.max(0,Math.abs(p.y-y)-hy))<podRadius+r)
+}
 // Excavation and rigid shells close the entire bay to both rovers and EVA.
 export function workBlocked(w,x,y,r){
  const p=w.lineWork?.plan
@@ -13,10 +21,10 @@ export function townBlocked(w,x,y,r=townClearance,inside=false){
   const t=Math.min(1,Math.max(0,((x-a.x)*u+(y-a.y)*v)/(u*u+v*v)))
   if(Math.hypot(x-a.x-u*t,y-a.y-v*t)<r+.7)return true
  }
- if(workBlocked(w,x,y,r))return true
+ if(workBlocked(w,x,y,r)||podBlocked(w,x,y,r))return true
  return !!w.driver&&driverFootprint(w,x,y,r)||buildingBlocked(w,x,y,r)||!!w.habitats?.some(h=>Math.abs(h.x-x)<1+r&&Math.abs(h.y-y)<1+r)
 }
 export function townOccupied(w,p,r){
  const overlap=a=>Math.hypot(Math.max(0,Math.abs(p.x-a.x)-1),Math.max(0,Math.abs(p.y-a.y)-1))<r
- return !!w.driver&&driverFootprint(w,p.x,p.y,r,true)||w.buildings?.some(overlap)||w.habitats?.some(overlap)||w.lineWork?.bays?.some(overlap)
+ return podBlocked(w,p.x,p.y,r)||!!w.driver&&driverFootprint(w,p.x,p.y,r,true)||w.buildings?.some(overlap)||w.habitats?.some(overlap)||w.lineWork?.bays?.some(overlap)
 }
