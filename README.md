@@ -1,35 +1,202 @@
 # Lunar Robot Factory Simulator
 
-**Land one factory. Build the machines that build the next one.**
+**The realer the game, the nearer the Moon.**
 
-[日本語](README.ja.md) · **0.9.0-beta.1** · [MIT](LICENSE) · [Simulation notes](MODEL.md) · [Independent contact study](validation/README.md)
+Land one factory. Build the machines that build the next one.
+
+[日本語](README.ja.md) · **0.10.0-beta.1** · [MIT](LICENSE) · [World model and assumptions](MODEL.md) · [Independent contact study](validation/README.md)
+
+Version 0.10 builds its game rules on a physics model of the lunar surface. Rovers dig regolith by the kilogram and move by wheel slip in lunar gravity. The Sun crosses the sky over a 29.5-day cycle. The simulation tracks power, heat and structural loads throughout. Watch the long shadows, Earthshine, vehicle lights and tracks left by the wheels.
+
+## From hangar to habitat
+
+[Building walkthrough](docs/build36.md) · [Screen comparisons](docs/screens36.md) · [Excavation and tracks](docs/surface36.md) · [Rover range and power](docs/range36.md) (reports in Japanese)
+
+Open **Build menu → Building** to place a hangar on the 1 m grid. Leave room at the entrance for mining rover 01. Save a group of finished bays as a blueprint to reuse it. Under **More**, move imported chips and precision parts into a store with at least 8 cm of roof cover. Bring them back to the dock for servicing.
+
+Under **Habitat**, place Earth-made rooms, passages and an airlock on 2 m centres. Choose the pressure before building. Close the hatches and start life support to inflate the rooms and test their seals. Add a supported roof over each bay and check the arrival list. Use **Walk in**, WASD and drag to explore, then press Esc to leave.
+
+### Lunar iron, underground rooms and Earth computing
+
+Choose **Lunar shell & underground** to compare imported fabric with a welded iron shell. Make sheet on the Moon and import hatches, seals and any windows. Preheat with the inlet closed, admit gas and check for leaks. A separate proof test uses extra gas at 125% of nominal pressure.
+
+For a buried store choose **Cut and cover**. Transfer chips under **More**. For a horizontal gallery, start with an airlock on a slope. Check the roof load, choose whether to drill a pilot bore or install shoring, then extend uphill at the same floor level. Keep the surface radiator supplied. The checklist for stays over 30 days recommends 2 m of cover or underground quarters.
+
+Under **More → Three control layers**, fit chips, request a plan and decide whether to cache it on the Moon. One chip saves imports but pauses the procedure during a blackout. Two keep the accepted plan running. [Test records and images](logs/deep30/index.html) are in Japanese.
+
+See the [control reference](docs/controls42.md), [operator scripts and recordings](docs/voice-todo.md) and [slide warnings](docs/slide42.md) for details in Japanese.
+
+### Residents, investigations and spacewalks
+
+Use **More → People** to plan a crew flight. Check supply valves, stores, the airlock and shielding before placing an order. The checklist is advisory. Under **Safety**, inspect each room, choose a refuge during particle alerts and monitor the crew’s exposure. Intro records warnings, Standard allows injuries, and Realistic permits fatalities. Review the findings under **Reports** and verify corrective actions before resuming crew flights. Choose **Robots only** in launch details or disable residents in Settings after the crew leave.
+
+Under **Spacewalk**, complete prebreathing and command the exit. Delegate a task or use first person, with WASD to walk, drag to look, V for the visor and R to return. Leaving the view keeps the crew member outside. Stereo preview and seated WebXR share the same world and wrist display. [Model assumptions, example reports and test campaigns](MODEL.md#crew28) are in Japanese.
 
 ## Play offline
 
-[Download the single-file game](https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/raw/refs/heads/main/play/LunarRobotFactorySimulator.html). Save the HTML and open it locally in Chrome or Edge with WebGL 2. You can also download the repository ZIP, extract it and open `play/LunarRobotFactorySimulator.html`. No server or install is necessary. If the browser displays code, save the file with its .html extension. English is the default. The 日本語 button switches languages.
+Choose **Launch** for the standard cargo or **Launch details** to plan a different flight. The chart in the corner shows your trajectory, elapsed flight time and distance to each world. It switches to the landing site and altitude on descent. You can also start at a developed base, a base ready for an expedition, or above Ryugu after a flight from the Moon or directly from Earth.
 
-Your lander folds down into a workshop. One collector and two rail builders need to make a fourth robot before your lunar factory can expand. Incoming capsules are scarce. Decide between expanding the track, placing a production module or leaving enough room to get past it.
+Choose **Take control** to explore the landing site. With standard cargo, left-click a mining rover, right-click soil to dig, then right-click the hopper to unload. Select the sieve and turn it on to separate the fine grains used for sintering. **First steps** suggests up to three things you can do with the equipment and materials you have. Pick any order, use **Where?** to mark a location, or dismiss the suggestions and mouse tips. **K** reopens the field guide, starting with a diagram of the flow from soil to finished parts and the current state of each stage.
 
-### First shift
+Earth Control plays each line once per world, in the selected language. English lines and a few new Japanese lines currently have subtitles only. Changing language stops the current voice and changes the subtitles. The next line uses the new language. Open the gear menu to mute the voice or shorten repeat flights.
 
-1. Select a gold beacon or **Collect nearest**. Press **Return & unload** to deliver to the blue intake. The refinery turns 2 raw into 1 feed. Repeat as needed. Three trips usually cover the tutorial.
-2. Open **Build**. Pick a frame, select a face and a height, then **Print & join**. Try +X at 1 m, 1 m and 0.5 m. The third site rises above the base plane. **Suggest** previews a valid step without committing. Builder A or B returns to the common printer to restock.
-3. Place the conveyor, coil winder and robot works on three free cells. Start at the far end. A module blocks passage. You can detach equipment, reclaim the parts and go around it.
-4. Keep 2 feed for your first automatic collector. Unlock the full module catalogue, new cargo flights, solar panels, a battery, AI, He-3 processing, power generation and tourism. Open **Industry** to commission further rovers and order precision cores. New rovers collect automatically.
-5. Experiment with a roof. Build a branch beside the machines. Add a 1.5 m column with +Z and extend a 0.5 m frame horizontally over a machine. An unbraced long arm can tip the lander. Add feet by building down where the terrain allows.
+Use the gear to pause, save, load, change settings, read the guide, return to the title screen or quit. **Esc** closes a menu, clears a selection or exits placement. With nothing selected in Base, **Esc** opens the pause menu. Saves made in flight resume at touchdown. [Flight chart and radio cues](docs/flight35.md)
+
+[Download the single-file game](https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/raw/refs/heads/main/play/LunarRobotFactorySimulator.html). Save the HTML and open it locally in Chrome or Edge with WebGL 2 and HDR. If either is unavailable, the game explains why and switches to a 2D map. You can also download the repository ZIP, extract it and open `play/LunarRobotFactorySimulator.html`. No server or install is necessary. If the browser displays code, save the file with its .html extension. The game uses the browser language on first launch. Use the gear on the title screen to change it. After landing, press **J** or use **Settings → Language**.
+
+The game briefly measures frame times on first launch. Open **Settings → Graphics** and choose **Auto test** to measure again in the current view. Pick Low, Medium, High or Ultra and adjust individual options to create a custom profile. Frame statistics and dynamic resolution are optional. Depth of field and grain apply only in photographic mode. The browser stores graphics preferences separately from your mission. The HTML includes a simulation worker. Busy vehicles may limit the speed you can reach during fast-forward.
+
+In **Plan your first flight**, choose a launcher and cargo within the displayed budget. Check the outlook for mining, sintering, assembly and the lunar night, then select **Launch**. Unspent credits carry over to the Moon. The **Standard** loadout includes one mining rover, two builders, three roll-out PV kits and no mirror kit.
+
+Choose **Realism** separately. **Intro** (default, 1,450 Cr) speeds up handling and travel. **Standard** (1,350 Cr) uses slower robots, a second sieve pass and a transmission delay for surface driving. **Realistic** (1,340 Cr) adds failures and communications outages. Every preset uses onboard batteries and the solar panels you select.
+
+Configure a rover before launch, when planning supplies, or before lunar assembly. Choose each rover separately on the first flight and on resupply flights. Increase the count to add a default rover, or copy one of the designs already aboard. Launch directly for a medium rover with a 200 kg tray, a 1.2 kWh battery and three vertical panels. See the [design comparison and field results](docs/rover38.md).
+
+The trip estimate shows how long you can park at the destination. It assumes a full return load and excludes excavation. Charge at the hopper dock or park in sunlight with panels. **Fleet** lets you switch automatic charging trips on or off and send another rover with an arm for a charge or tow.
+
+A sleeping rover still powers its receiver, clock and heater. In permanent shadow the default design lasts about 34.6 hours from full charge. The rover warns you at 20% and tries to reach a charging site if automatic trips are on. Without a heater or power, the interior cools on cold ground. Below 233 K the battery loses half its usable capacity. Below 193 K the controller fails. Both limits are assumptions. Order a replacement from **Fleet**. It uses spares and energy for warming. Request a charge separately.
+
+Realism also sets contract payments, service rates, prices and launch fees. Before launch, open **Details** to adjust the initial budget, income and prices independently. Each multiplier starts at 1× for the selected preset and ranges from 0.10× to 3.00×. Prices include launch fees. Launching with any multiplier changed marks your score **Adjusted**.
+
+**Minimum** lands with daytime service power and communications. **Earth → Order supplies** is available from landing. A mining rover can travel on the same flight as the equipment you need. Give the freight order under **Fleet → Cargo routes** so it can carry the crates back and install equipment.
+
+### Find your way around the factory
+
+**M** opens the terrain map. Select a vehicle or a machine there, or pick a destination for your rover. **K** opens the field guide with the controls, places you can visit, nearby machines and the materials they lack. Selecting a place marks it on the map and in the scene. **O** opens long-term questions about the base. Earth contracts are optional and can pay out in any order.
+
+- Click or tap an object to see its purpose, inputs, outputs and current state. Open the sieve itself to switch it on or off. The clock runs during inspection and pauses in dialogs. **Search** (**/**) finds items, equipment and vehicles by name.
+- Open **Build** (**Q**) and choose a part with **1–6** or browse **All parts** (**C**). Move the preview beside a frame. **X** changes the direction. Click the preview or press **B** to order the work. A support is required. Rail, strength and tilt warnings are advisory. A planned part with no rail access waits for a new order. A translucent outline marks the site. **Plans** lists the builder, materials and estimated time, with options to retry or cancel. Material already in transit returns to stock when the builder gets back.
+- In **Field guide** (**K**), choose **Explore the region → Visit on map** to mark a place. To send a rover there, select it, left-click the ground and choose **Move here**. **M** closes the map.
+- **Flow** (**P**) shows mining, sieving, sintering, assembly and construction together. Sintering and assembly both use sinter feed. Check each machine’s inputs, outputs, current rate, utilization and reasons for waiting. Hourly projections assume the current conditions persist.
+- **Fleet** (**L**) shows each vehicle’s task, route, battery and condition where available. **Show location** takes you to the vehicle. To plan a trip, select a mining rover and task, choose **Add job**, then use ↑ to raise its priority or × to remove it. Choose **Send** for each instruction. Sending can replace a trip. Reloading clears unsent drafts. Open **Cargo routes** to review waypoints.
+- Select the base radio and choose **Earth desk**, or open **Earth** (**U**). Here you can order supplies, track a flight, review the launch record and contracts, and check **Links & relay** when radio interruptions are enabled.
+- **Notices** (**N**) lists recent events. Select **Completed tasks** to see jobs grouped by type and location. Select a row to visit its latest location, or **Dismiss all** to clear the list.
+- By default, selecting a speed leaves fast-forward running through completions, alerts and expedition reports. Under **Notices → Fast-forward settings**, choose which events return the clock to 1×. A separate Ryugu command lets you choose a target time and pauses there by default.
+
+### Teleoperation and PCVR
+
+For the separate teleoperation console, press **T** or choose **Fleet → Teleoperation & VR**. Choose Mining rover 01 or Builder. Intro has no propagation delay, Standard lets you choose, and Realistic includes the delay. In Realistic, **Earth observations only** also limits the map, base view and accounts to received reports. Change this in the flight planner.
+
+Use W/S to drive, A/D to turn, R/F to lift or lower the arm and hold E to dig. For the builder, order a job in Build, then hold E to grip, W to carry, E to seat and S to return. Keys 1–4 select received depth, prediction, spread and waypoints. Press Enter in waypoint mode to send the next distance. Cyan shows the prediction. Hatching marks unobserved space. M opens the received error log. Metrics also compares four predictors and scripted driving on lunar and Mars-length links. Esc exits control. Stop and exit commands take time to arrive. Onboard stops are opt-in.
+
+For a seated Quest 3 test, run `node build.mjs` and then `node serve-vr.mjs`. Connect through Quest Link or SteamVR, select the matching OpenXR runtime, and open `http://127.0.0.1:8080/` in Edge or Chrome on the same PC. Choose VR graphics, start teleoperation at 1× and select VR after the first frame arrives. Use Stereo to preview both eyes without a headset. Test head rotation and translation while stationary. Drive with the left stick, hold the right grip and move or turn the hand to position the tool, and squeeze the right trigger to grip or dig. Right A cycles displays, right B releases a stop, and left X sends a waypoint. Check the spatial panel and optional vignette. Headset tracking and the 72 fps target still need hardware verification. Stop the vehicle, exit VR from the headset and press Ctrl+C to end the server.
+
+### What can you do on the surface?
+
+**Choose where to dig.** Drag the ground with the left button to pan. The wheel zooms toward the pointer. Left-click a mining rover or press its number to select it. Look for the ring and name tag. Left-click the ground to review distance, travel time, battery use and the return estimate. You can then choose to move, dig or cancel. Right-click the ground to send the rover to dig there immediately. In Standard and Realistic, the position prediction helps you steer while commands are in transit.
+
+**Queue work.** After giving a dig order, Shift + right-click the hopper to unload when the dig ends. Remove pending work with × in the rover panel. Shift + left-click rovers or Shift + drag a box to select several. A right-click sends an order to each selected rover. Each needs suitable hardware, power and a clear route.
+
+**Cut a trench.** Press **E** on loose ground. The bucket lowers and the rover moves forward. Steer during the cut. Press **E** again to lift the bucket, or let it rise when the cargo bed fills. Digging leaves a trench. Check the cut, wheel slip and load before deciding where to go next. Near the **hopper**, press **Z** to approach, turn and tip. Spilled sand stays on the ground. The sieve separates fine sinter feed from coarse grains.
+
+**Repeat a trip.** With a rover parked and its bucket raised, open **Details → Record or repeat**. Start recording, then drive or use the bucket. Stop with the bucket raised, save the recording and choose a rover with a working controller. A trench or another vehicle can obstruct the return trip. Details also lets you set coordinates or operate the bucket, alignment and cargo bed manually.
+
+**Extend the base.** A 1 m frame takes 30 kg of sinter feed and 1 h 33 min 45 s to fire at 8 kW (45 MJ). An available builder carries it along the rail and attaches it. Open **Details** to pick a specific builder, select an upper or lower face, set the height from 0.30 to 1.50 m in 1 cm steps and check corner gaps, tilt and joint loads.
+
+**Make another rover.** The build menu (**C**) lists the conveyor under **Logistics** and the coil winder and robot works under **Production**. Mount these on free cells. A module blocks through traffic. Removing it recovers material and can open another route.
+The assembly order under **More** uses 60 kg of sinter feed and 120 kg of workshop spares. Assembly takes about 3 h 49 min on one line at full power, or 4 h 11 min including the initial charge in Realistic. A vehicle at the hopper can block another rover’s return.
+
+**Plan a supply flight.** The price and mass of your order depend on the cargo and launcher. A medium launcher can carry a service cable, oxygen plant, cryogenic tanks and a client dosimeter together. The journey takes about three days and 24 minutes. The goods enter stock when a mining rover delivers them.
+
+**Serve visiting landers.** Paving a landing pad uses 180 kg of sinter feed. An empty rover lays the tiles and connects the power cable and hoses after landing. Service needs electricity, bandwidth and heat at night. The visitor needs 50 kg of oxygen, disconnection and launch clearance to depart.
+
+**Sell computation.** The rack comes from Earth. The base can sell daytime work when power, cooling and the Earth link are available. Check the credit ledger under **Accounts** before ordering a flight.
+
+**Explore the energy budget.** Press **I** to compare generation, storage and the power drawn by the sieve, furnace and charging circuit. The Sun sets about 13.7 days after landing and stays down for 14.9 days. Tracking arrays deliver 2.45 kW each in sunlight. A fission unit weighs 1.5 t. If you brought a remote unit, open **More → Fission / dose** to inspect cable losses and dose before assigning rover 01 to the installation. Start the reactor once connected.
+
+**Experiment with a roof.** Build a 1.5 m column with +Z and extend 0.5 m frames over a machine. A warning lets you proceed at your own risk. A joint above 3.6 kN·m breaks. A wheel can stop at a rail step, loose equipment can slide and an overturned base stops working. Use **More** to recover fallen parts within a builder’s reach.
+
+**Grade the site.** Under the rover’s **Details**, set a rectangle and a target elevation in the southern work area. The mining rover pushes soil north. A loaded bin can help on a hard cut. Check the result before building. A single pass may leave a ridge ahead or low spots behind.
+
+### Make lunar metal parts
+
+One medium supply flight can carry the molten regolith cell, extruder and machine tool. Keep the hopper clear while the mining rover delivers the crates. Open **Production → Metals** to see the equipment and inventory.
+
+1. Smelt 60 kg of sieve rejects. The oxygen plant draws from the same bin. Unstored oxygen vents. Keeping the bath hot draws power between batches.
+2. Sinter a mold from 2 kg of Moon-made sinter feed. Cast 6.5 kg of Fe–Si into an ingot, extrude rod and machine a tie rod pair. A beam or post uses 11 kg of rod. Select the finished part under **Build → Structure**.
+3. Import the electron-beam printer. Extrude two ingots into wire. Printing a wheel set takes 10 kg of wire and slows as the platen heats up. Select a worker and a parked mining rover to install the finished wheels at the hopper.
+4. Use high-voltage electrolysis for aluminium. Extrude 2.7 kg and use 1 kg of sinter feed for insulators. Connect a visitor using the lunar conductors and imported plug and hose. You can also extend a remote reactor line by 100 m before laying it.
+
+### Build a lunar solar array
+
+Open **Production → Glass & fibre**. The example in [MODEL.md](MODEL.md#glass22) uses one small flight for a kiln, evaporation source, one dopant pack, five controllers and five wiring kits.
+
+1. Use slag from high-voltage electrolysis for clear glass. Check the Fe and Ti content if a batch fails the transmission threshold. Dark basalt glass from sieve rejects works for a front-surface mirror.
+2. Draw fibre through the platinum-alloy nozzle and weave cloth. You can also make composite ties for **Build → Structure** or insulation for **Build → Power**.
+3. In **Production → Vacuum coating**, refine silicon from the alloy before casting ingots. Load the dopant and combine the clear glass, cloth, metal, cable and imported parts. Give each tracking array room to turn and the builder a clear route home.
+4. In **Power plan**, compare lunar generation with demand and check storage for the longest period of darkness. Three arrays can deliver 1 kW in sunlight. The heaters and other loads may still drain the battery. If base services lose full power, a radio command to reconnect other generators cannot get through. Use the same plan to aim a lunar mirror at the kiln or the ice site.
+
+### Lunar controls and bench experiments
+
+Open **Production flow** to build and test inductive sensors, latching relays, magnetic memory and saturable reactors. Choose **Try on Earth** to enter readings for a separate 120-second alignment test. The browser keeps the notebook separate from the mission and its score.
+
+[Printable instructions in Japanese](docs/experiments.html) · [Measurement limits](docs/experiment-model.md) · [Core routes, controller comparisons and five contracts](MODEL.md#controls25)
+
+### Lay a supply route
+
+Choose **Build → Logistics** for a sintered road, freight rail, ropeway or pipeline. Feeders appear under **Build → Power**. Select the start, any intermediate points and the end on the ground or by coordinates. Review the grade, material list and estimated construction time. Free mining rover 01 and a builder for the job. Once firing is complete you can recall the crew and resume later.
+
+For a first freight run, start at the dock. In **Fleet**, survey soil or ice near the far end and assign a mining rover. Select timed trips, full loads with a core card, or dispatch with a computer rack and a live link. Survey another patch when the first runs out. To send water back, leave ice in a transfer bin within 2 m of the pipe end and select **To base**. Watch pipe temperature, available power and tank space. If a fault trips a feeder, you can switch back to the dedicated pair manually.
+
+[Model assumptions, five milestones and winter trials](MODEL.md#logistics26)
+
+### Early power options
+
+Open **Power plan** with **I** or the lightning button. Compare generation, consumption and stored energy over this session with the separate forecast. Select **Roll-out PV** and press **Deploy** on starter cell #0. The builder extends one of three cassettes 3 m north. The anchor rail stays open. Generation begins at full extension.
+
+Under **Build → Menu → Power**, place a **Solar furnace mirror** with clear lines to the Sun and furnace. Pack a mirror and drive on your first flight or order the kit later. Its frame costs 12 kg of sinter feed and tracking draws 20 W. A **Heat block** takes 120 kg of sinter feed. Pick a sunny frame next to the equipment you want to keep warm. Extra prints may require additional hauls.
+
+**Priorities & shifts** starts with every circuit set to Normal and Always. Use High to keep a load powered during a shortage or Day only to suspend it at night. **Outlook** estimates consumption, generation and charge through the next sunset with the current layout and schedule.
+
+### Default controls
 
 | Action | Input |
 |---|---|
-| Drive or send collector | WASD, arrows, touch stick in Rover view, click a capsule or the southern ground |
-| Pick up or return | E or the highlighted action |
-| Switch view | 1 Rover, 2 Base, 3 Build |
-| Orbit / range | Drag / wheel or pinch |
-| Pick frame / print | Click a cell or browse with ‹ ›, then B |
-| Suggest / industry | R / F |
-| Pause / settings | Space / Esc |
-| Language | J or the language button |
+| Base view / Drive / Build | Home / G / Q |
+| Pan | Left-drag the ground. WASD or arrows pan with nothing selected. Enable edge panning in Settings if desired. |
+| Orbit or tilt / zoom | Middle-drag, Alt + left-drag or Alt + arrows / wheel |
+| Touch | One finger pans. Two fingers rotate and zoom. Long-press for right-click. |
+| Select / zoom to an object / drive | Left-click or press 1–9 for a rover outside Build / double-click / WASD or arrows with a rover selected |
+| Plan a move | With a rover selected, left-click the ground and choose **Move here**, **Dig here** or **Cancel**. |
+| Give an immediate order | Right-click soil, the hopper, the dock or a stranded rover to dig, unload, charge or help. |
+| Start or stop digging / unload at the hopper | E / Z |
+| All parts / rotate / find space | C / X / R |
+| Position / place | Point and click, or use Previous / Next and the direction controls in Details, then press B. |
+| Select a hotbar item in Build | 1–6. Defaults are frame, conveyor, coil winder, robot works, roll-out PV and heat block. |
+| Assign the current part or equipment | In Build, press Shift + 1–6 or choose **Details → Bind to a number**, then tap a numbered slot. |
+| Flow / Fleet / Earth / More | P / L / U / F |
+| Search / Notices / Power plan | `/` / N / I |
+| Map / Field guide / Long-term questions | M / K / O |
+| Teleoperation / Sky & lights | T / V |
+| Hide the HUD for a photo | H or **Hide HUD** in Sky & lights. Press H or tap the view to restore it. |
+| Slower / faster | `[` / `]` or select 1×, 10×, 100×, 1,000× or 10,000× |
+| Pause / resume | Space |
+| Back / Pause menu | Esc goes back one level. With no windows or selection open, Esc opens the pause menu. |
+| Language | J or **Settings → Language** |
 
-Click the speed indicator for 1×, 2× and 4×. Switch shadows off for lower GPU cost. The current mission is saved in this browser when local storage is available. Keep the same path and browser to resume. **Save & pause** before closing the tab. The simulation stops when the tab is hidden. There is no account, analytics, remote hardware connection or automatic upload.
+Use **Settings → Key bindings** to select an action and press its new key. Occupied keys swap. Esc cancels. Numbers 1–6, arrows and teleoperation controls are fixed. Change **Text size** in Settings. Text size, bindings and hotbar slots are stored in this browser separately from the mission.
+
+**Wear and communications.** Intro leaves wear and radio interruptions off. Standard enables wear and models driving delay. Open **More → Service** to check remaining life and assign another robot to a job. The standard load leaves just 3 kg of spare parts after the first local mining rover. Keep a robot available to bring tools or tow a failed mining rover.
+
+Realistic also enables radio interruptions, space radiation, micrometeoroids, charged dust, electronics ageing and supply flight losses. The first flight is guaranteed. Open **Earth → Links & relay** to see the age of the downlink, pending commands and relay passes. Orders wait for contact. Turning off base power also cuts the link needed to switch it back on. Open **Notices → Incident & command records** to review failures and rejected orders.
+
+To see the Magellanic Clouds, press **V** after landing, select **Cold trap**, then reopen **V** and choose **Zenith**. Give your eyes a few seconds to adapt. Choose **Earth** for a view toward the horizon, where terrain may block the sight line. Press **Home** to return to Base.
+
+**Sky & lights** also controls adaptation speed, daylight limiting magnitude, bloom and photographic exposure. The base lights, headlights and work lamps draw real power. In shade, switching off a headlight slows driving and switching off a work lamp slows digging. A parked default mining rover away from the dock draws 60 W while you use its camera and another 15 W for each lighting circuit held on. Select **Linked** to run a lamp only when its drive or tool operates in shade.
+
+At 1× everything runs in real time. The elapsed clock and countdowns always show time at 1×. Estimates before a job assume rated power. Countdown estimates change with the available power and cooling. Moving machinery can limit fast-forward speed, and the display shows when this happens. If a mining rover gets stuck, open **More** to retry.
+
+Rover details include wheel slip and sinkage. Switch shadows off for lower GPU cost.
+
+### Save and resume
+
+The current mission is saved in this browser when local storage is available. Save format 37 imports versions 22–36 and leaves the original slots intact. It stores rover orders, construction plans, completed task counts, presented lines and the pending queue for Earth Control. Migrated saves start with zero completed task notices and recover recorded introductions and battery warnings where available. The browser retains your explicit fast-forward preferences.
+
+Migration preserves the design, remaining charge and automatic charging preference from version 32, with an initial interior temperature of 293 K. It assigns existing vehicles the default hardware, preserves recorded charge (full if absent) from version 31 and preserves changes to the ground.
+
+The save includes work on each route, loads in transit, transfer bins, pipe contents, temperatures and line faults. It also records core batches, component wear, calibration, connections, slag composition, glass temperature, consumables, panel and mirror wear, generator breakers and aiming. It retains lunar metals, thermal history, work in progress, fitted parts and cable extensions. It preserves control packets, observations, prediction errors, onboard stops, the mission, lights, selected rover camera, part condition, service orders, radio queue and event history.
+
+Versions before 22 remain in their original slots and cannot be loaded. Keep the same path and browser to resume on the Moon. Choose **Quit game** in the pause menu to save and leave fullscreen before closing the tab. The simulation stops when the tab is hidden. There is no account, analytics, remote hardware connection or automatic upload.
 
 ### Development
 
@@ -42,12 +209,12 @@ npm run validate
 npm run build
 ```
 
-`src/sim.mjs` runs independently of WebGL at 30 Hz. `src/view.mjs` renders the state, `src/hardware.mjs` generates the assemblies and `src/game.mjs` handles inputs and the tutorial. For the optional Windows x64 launcher, use PowerShell with Zig 0.13 on PATH and run `./win/build.ps1`. Keep the launcher and the game HTML together. The launcher uses the browser on the computer.
+`src/physics.mjs` is the world layer in SI units, with hand-calculated checks in `tests/physics.mjs`. `src/sim.mjs` advances motion at 30 Hz and integrates quiet intervals in larger steps, independently of WebGL. `src/timing.mjs` estimates job durations. `src/view.mjs` renders the state, `src/hardware.mjs` generates the assemblies and `src/game.mjs` handles input and contextual help. For the optional Windows x64 launcher, use PowerShell with Zig 0.13 on PATH and run `./win/build.ps1`. Keep the launcher and the game HTML together. The launcher uses the browser on the computer.
 
-### What the score means
+### What does the Moon-made share measure?
 
-A completed robot earns 50 points. Each simulated He-3 shipment adds 250 points and 90 credits, accelerates supply and contributes 0.025 percentage points to a fictional, uncapped Earth indicator. This is an experimental game. The scripted landing, interplanetary shipping, electricity share, costs and productivity are assumptions. See [model boundaries](MODEL.md) before interpreting a result.
+The Moon-made share is the lunar material in commissioned frames, machines, mining rovers and paving divided by that material plus all dry mass imported for the base. Propellant, loose soil, unused lunar stock and visitors are excluded. The credit balance is separate. [MODEL.md](MODEL.md) explains the assumptions about prices, process efficiencies, joint strength and the limits of the physical model.
 
-Forks and improvements are welcome. Please include a repeatable test for changes to the simulation and explain any adjustments to the scoring assumptions. Original code and generated assets are provided under MIT. See [third-party notices](THIRD-PARTY.txt) for Three.js.
+Forks and improvements are welcome. Please include a repeatable test for changes to the simulation, with the expected number derived by hand, and explain any new assumption. Original code and generated assets are provided under MIT. See [third-party notices](THIRD-PARTY.txt) for Three.js.
 
-For an optional end-to-end browser test, install Python Playwright with Chromium and run `python tests/browser.py`. It opens the release HTML in a fresh temporary browser context. It collects three loads, prints the first factory, checks a supply flight and reloads the saved mission.
+To run the end-to-end browser test with Python Playwright, set `PW_CHANNEL=chrome` and run `python tests/browser.py`. It opens the release HTML in a fresh temporary browser context. It hauls three loads, builds the first factory, waits for a supply flight and reloads the saved mission.

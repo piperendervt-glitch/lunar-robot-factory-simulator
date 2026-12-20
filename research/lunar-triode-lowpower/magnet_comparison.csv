@@ -1,0 +1,5 @@
+case,tubes_removed,tubes_added,tubes_left,component_W,conditional_input_W,conditional_saved_W
+dual_core,112,85,448,2.468984169,2884.180902,171.5590214
+relay_external_driver,56,0,419,0.5098522427,2696.416311,359.3236124
+saturable_external_driver,38,0,437,9.071348787,2821.570272,234.1696508
+parametron_no_start,38,0,437,6.419414181,2818.623678,237.1162448

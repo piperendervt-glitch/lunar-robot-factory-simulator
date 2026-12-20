@@ -1,0 +1,179 @@
+#metalFlow{margin:.8rem 0 1.3rem;padding:.8rem 0;border-block:1px solid var(--l);scroll-margin-top:.4rem}
+#metalFlow>.prod-tools>b{font-size:.95rem}
+#metalFlow select{max-width:100%}
+.metal-route{padding:.6rem .85rem;line-height:1.75;background:#1b303b;border-left:3px solid var(--ice)}
+.metal-recipes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(13rem,100%),1fr));gap:.5rem}
+.metal-recipes article{background:#182735;border:1px solid var(--l);border-radius:.5rem;padding:.7rem;
+ display:flex;flex-direction:column;gap:.3rem;font-variant-numeric:tabular-nums}
+.metal-recipes article span{color:var(--ice);flex:1}
+#metalFlow .metal-recipes button{padding:.45rem}
+#metalFlow .metal-recipes button:disabled{opacity:1;color:var(--p);background:#101b27}
+/* A shared process readout for the factory, object inspector and power plan. */
+.production,.prod-detail,.prod-chart{
+  container-type:inline-size;
+  min-width:0;
+  font-size:.84rem;
+  color:var(--w);
+  overflow-wrap:anywhere;
+  line-height:1.45
+}
+.production small,.prod-detail small,.prod-chart small{font-size:.76rem;color:var(--p)}
+.production button{white-space:normal;font-size:.83rem;min-width:0}
+.prod-tools,.prod-tools>div,.prod-stock,.prod-chart>div,.prod-legend span{
+  display:flex;align-items:center;flex-wrap:wrap;gap:.4rem
+}
+.prod-tools{justify-content:space-between;margin:.45rem 0 .8rem}
+.prod-tools button{min-height:2.1rem;padding:.35rem .65rem}
+.prod-stages{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.38rem}
+.prod-stages .prod-step{
+  display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:.4rem;
+  background:linear-gradient(155deg,#1c3041,#16212f);padding:.6rem;text-align:left;
+  font-weight:400;line-height:1.32;min-height:8.3rem
+}
+.prod-stages .prod-step:is(:hover,:focus-visible){border-color:var(--ice);background:#233d4c}
+.prod-step>span:first-child{font-weight:bold;color:var(--ice);display:flex;align-items:center;width:100%}
+.prod-step>span:first-child svg{margin-left:auto;width:1.05rem;height:1.05rem}
+.prod-stages .prod-step.active{border-color:#69c7c5a6;background:linear-gradient(155deg,#1d4149,#16212f)}
+.prod-step>span:first-child small{font:700 .73rem var(--mono);color:#a3b5c5;margin-right:.38rem}
+.prod-step strong{font-size:.94rem}
+.prod-step>span:last-child{margin-top:auto}
+.prod-state{color:var(--gold);font-weight:600}
+.prod-state.run{color:var(--ice)}
+.prod-state.alert{color:#ffb195}
+.production small.prod-pending,.prod-detail small.prod-pending{display:block;color:var(--gold)}
+.prod-stock{
+  justify-content:space-between;border-bottom:1px solid var(--l);margin:.5rem 0;
+  padding:.35rem 0 .7rem;color:var(--p);column-gap:.9rem
+}
+.prod-stock b{color:var(--w);font-size:.9rem}
+.prod-fork{font-size:.81rem;color:var(--p)}
+.prod-list{margin:.7rem 0}
+.prod-head,.prod-row{
+  display:grid;align-items:center;gap:.6rem;padding:.4rem;
+  grid-template-columns:1.2fr 1.35fr 1fr 1fr .88fr 1.1fr
+}
+.prod-head{color:var(--p);font-size:.77rem}
+.prod-row{border-top:1px solid var(--l)}
+.prod-row:nth-child(even){background:#ffffff04}
+.prod-row button{padding:.3rem .4rem;color:var(--ice);background:#20303d;text-align:left}
+.prod-row>div{min-width:0}
+.prod-row>div>small{display:none}
+.prod-meter{font:700 .8rem var(--mono);display:flex;gap:.32rem;align-items:center;flex-wrap:wrap}
+.prod-meter i{display:block;height:.26rem;border-radius:.12rem;background:#465463;width:2.1rem}
+.prod-meter i i{background:var(--ice)}
+.production details{padding:.65rem 0;border-block:1px solid var(--l);margin-bottom:.65rem}
+.production summary{color:var(--ice);font-weight:700;cursor:pointer}
+.prod-detail{margin-block:.55rem;padding:.55rem .65rem;background:#172635;border:1px solid var(--l);border-radius:.38rem}
+.prod-detail>div{display:flex;gap:.65rem;justify-content:space-between;align-items:baseline;padding:.2rem 0;text-align:right}
+.prod-detail>div>small{flex-shrink:0}
+.prod-detail .prod-meter{justify-content:flex-end}
+.prod-detail>small{display:block;margin:.22rem 0}
+@media(max-width:790px),(max-height:540px){
+  #game #inspect:has(.prod-detail){display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch;gap:0}
+  #game #inspect>.prod-detail{order:1}
+  #game #inspect:has(.prod-detail)>.flex{margin-top:0}
+}
+@container (max-width:46rem){
+  .prod-stages{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .prod-stages .prod-step{min-height:auto}
+  .prod-stages .prod-step:last-child{grid-column:1/-1}
+  .prod-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:.6rem}
+  .prod-head{display:none}
+  .prod-row{display:flex;flex-direction:column;align-items:stretch;gap:.32rem;border:1px solid var(--l);border-radius:.35rem;padding:.65rem}
+  .prod-row>div{display:flex;gap:.5rem;justify-content:space-between;align-items:center;text-align:right}
+  .prod-row>div>small{display:block;flex-shrink:0}
+  .prod-meter{justify-content:flex-end}
+}
+@container (max-width:24rem){
+  .prod-stages{grid-template-columns:1fr}
+  .prod-stages .prod-step{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.3rem}
+  .prod-step strong,.prod-step>span:last-child{text-align:right}
+  .prod-step>span:first-child svg{display:none}
+}
+.prod-chart{border-block:1px solid var(--l);margin:.65rem 0;padding:.65rem 0}
+.prod-chart>div:first-child,.prod-chart .prod-axis{justify-content:space-between}
+.prod-chart .prod-legend{margin:.5rem 0 .35rem;column-gap:1.1rem;font-size:.79rem}
+.prod-legend span{color:var(--p);gap:.3rem}
+.prod-legend b{color:var(--w);font:700 .84rem var(--mono)}
+.prod-chart .prod-gen{color:var(--ice)}
+.prod-chart .prod-used{color:var(--gold);stroke-dasharray:6 4}
+.prod-chart .prod-store{color:#b5bfff}
+.prod-chart .prod-legend i{display:inline-block;width:1.1rem;border-top:2px solid}
+.prod-chart .prod-legend i.prod-used{border-top-style:dashed}
+.prod-chart .prod-plot{
+  display:grid;grid-template-columns:3.5rem minmax(0,1fr);height:4.4rem;align-items:stretch;
+  text-align:right;position:relative
+}
+.prod-plot>div{display:flex;flex-direction:column;justify-content:space-between;line-height:1.1}
+.prod-plot>small{align-self:center;text-align:center;background:#101c27;padding:.6rem}
+.prod-plot svg{
+  width:100%;height:100%;overflow:visible;stroke:currentColor;fill:none;stroke-width:2;
+  background-color:#09131d;
+  background-image:linear-gradient(0deg,#ffffff20 1px,transparent 1px),linear-gradient(90deg,#ffffff0e 1px,transparent 1px);
+  background-size:100% 50%,25% 100%;border-top:1px solid #ffffff1e
+}
+.prod-axis{padding:.3rem 0 0 3.9rem}
+@container (max-width:22rem){
+  .prod-chart .prod-axis{padding-left:0}
+}
+/* Built machines keep their assembly bill even after the next design changes. */
+#vitamins summary{font-weight:bold}
+#modal[data-screen=bill] .modal{width:min(744px,95%)}
+.replication,.driveStats{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));
+  gap:.7rem .85rem;padding:.8rem;margin:.6rem 0;border-radius:6px;
+  background:linear-gradient(115deg,#1b3540,#192938);font-variant-numeric:tabular-nums
+}
+.replication b,.driveStats b{display:block;font:700 .88rem var(--mono);margin-top:.18rem}
+.replication b{font-size:1.08rem;color:var(--ice)}
+.replication+small{display:block;margin-bottom:1rem}
+.machineRecipes{grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));margin:.8rem 0}
+@container (min-width:49rem){
+ .machineRecipes:is([data-tab="8"],[data-tab="9"],[data-tab="10"]){grid-template-columns:repeat(6,minmax(0,1fr))}
+ .machineRecipes:is([data-tab="8"],[data-tab="9"],[data-tab="10"]) article{grid-column:span 2}
+ .machineRecipes:is([data-tab="8"],[data-tab="9"],[data-tab="10"]) article:nth-child(-n+2),
+ .machineRecipes[data-tab="8"] article:nth-child(-n+4),
+ .machineRecipes[data-tab="8"] article:nth-last-child(-n+2){grid-column:span 3}
+ .machineRecipes[data-tab="11"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+.machineRecipes article>span{font-size:.82rem}
+.machineRecipes article>.driveStats,.objectInfo .driveStats{
+  grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;
+  margin:.2rem 0;padding:.48rem;background:#0f1c28
+}
+.machineRecipes .driveStats b,.objectInfo .driveStats b{font-size:.8rem}
+.machineRecipes .driveStats>span:last-child:nth-child(odd){grid-column:1/-1}
+.machineRecipes .driveStats b{font-size:.77rem}
+.machineRecipes .driveStats small,.objectInfo .driveStats small{font-size:.72rem}
+#machineDesign{margin:.65rem 0;padding:.8rem 1rem;border:1px solid var(--line);border-radius:.45rem}
+#machineDesign .prod-tools{margin:.2rem 0 .55rem}
+#inspect .billShortcut{width:100%;justify-content:space-between;text-align:left}
+.billShortcut b,.massShare b:first-child,.partsColumns .local>div:first-child{color:var(--ice)}
+#partsBill>.spread strong{font-size:1.12rem}
+.massShare{display:flex;gap:.45rem;justify-content:space-between;flex-wrap:wrap;margin:1.2rem 0 .35rem}
+.massBar{height:.45rem;border-radius:.18rem;background:var(--gold);overflow:hidden}
+.massBar i{display:block;background:var(--ice);height:100%}
+.partsColumns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.4rem;margin:.85rem 0}
+#partsBill .driveStats{grid-template-columns:repeat(3,minmax(0,1fr))}
+.partsColumns section>div{
+  display:flex;align-items:baseline;justify-content:space-between;gap:.6rem;
+  padding:.4rem .2rem;border-bottom:1px solid var(--line);font-size:.83rem
+}
+.partsColumns section b{font:700 .85rem var(--mono);flex-shrink:0}
+.partsColumns section>div:first-child{font-size:.96rem}
+.partsColumns .earth>div:first-child{color:var(--gold)}
+#partsBill .prod-tools{margin-top:1rem}
+#driveService{margin-top:.7rem;padding:.55rem .75rem;background:#132331;border-radius:.35rem}
+#driveService summary{font-weight:bold;color:var(--ice);cursor:pointer}
+#driveService[open] summary{margin-bottom:.45rem}
+#driveService label{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;max-width:100%;min-width:0}
+#driveService select{min-width:0;max-width:100%}
+.assembleNeeds{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:.38rem}
+.assembleNeeds button{white-space:normal;justify-content:space-between;text-align:left;font-size:.81rem;padding:.4rem .7rem}
+.assembleNeeds button b{font-family:var(--mono);flex-shrink:0}
+@media(max-width:650px){
+  #partsBill .driveStats{grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr))}
+  .partsColumns{grid-template-columns:1fr;gap:.5rem}
+  .partsColumns section>div{flex-wrap:wrap}
+  .assembleNeeds button{flex-wrap:wrap}
+}

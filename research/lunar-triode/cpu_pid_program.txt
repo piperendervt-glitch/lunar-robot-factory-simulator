@@ -1,0 +1,7 @@
+# One sampled PID calculation. I_prev=3, e_prev=1 are fixed here.
+IN
+SHL
+SHL
+ADDI 3
+ADDI -1
+OUT 0

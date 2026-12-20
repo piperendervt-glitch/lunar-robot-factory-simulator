@@ -1,0 +1,20 @@
+.elementPanel{margin:.8rem 0;padding:0 0 .8rem;border-bottom:1px solid var(--l);scroll-margin-top:.8rem}
+.elementPanel h3{margin:.55rem 0}
+.elementPanel .spread{gap:.4rem;margin:.45rem 0}
+.elementPanel small,.claims{line-height:1.6}
+.claims{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(12rem,100%),1fr));gap:.65rem;margin:.85rem 0;font-size:.84rem}
+.claims div{padding-left:.7rem;border-left:2px solid #71bdad}
+.claims div+div{border-color:#78a6cf}
+.claims div:last-child{border-color:#d19e64}
+.claims b{display:block;color:#b4c6d8;font-size:.76rem}
+.elementTable{overflow-x:auto;margin:.5rem 0}
+.elementTable table{border-collapse:collapse;width:100%;font-size:.81rem;color:#d7e4ef;font-variant-numeric:tabular-nums;white-space:nowrap}
+.elementTable th,.elementTable td{padding:.55rem .42rem;border-bottom:1px solid var(--l);text-align:right}
+.elementTable th{color:#98b2c3}
+.elementTable :is(td,th):first-child{text-align:left}
+.elementTable tr:nth-child(5),.elementTable tr:nth-child(6){color:var(--ice);background:#112936}
+.latch,.division,.tripLog{padding:.7rem .85rem;border:1px solid var(--l);border-radius:6px;background:#112232;margin:.7rem 0}
+.latch strong,.division b{color:var(--ice)}
+.division small{display:block;margin-top:.35rem}
+.tripLog{color:#ffd092;border-color:#715439;background:#30251e}
+#calibrationActor{max-width:100%}

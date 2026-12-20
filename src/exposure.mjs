@@ -1,0 +1,60 @@
+// Display only. Y is linear luminance in units of solar illuminance per sr.
+// Keep even the faintest diffuse features representable in the half-float buffer.
+import {clamp} from './physics.mjs'
+import {ZERO_FLUX,starFlux} from './stars.mjs'
+
+export const SENSOR=3072
+export const defaultOptics={photo:false,speed:1,limit:1.5,bloom:1}
+export const maxEV=21
+export const meterSize=[64,36]
+
+// Solid angle per pixel on the optical axis. Sigma includes detector sampling
+// and a fixed angular blur. The PSF integrates to unity regardless of zoom.
+export function optics(height,fov){
+ const f=.5*height/Math.tan(fov*Math.PI/360)
+ const sigma=Math.hypot(.51,.00031*f)
+ const peak=ZERO_FLUX*f*f/(2*Math.PI*sigma*sigma)
+ return {f,sigma,peak}
+}
+export function sensorBin(y){
+ return clamp(Math.round(8*(Math.log2(Math.max(y,2**-30))+30)),0,255)
+}
+export function histogram(bytes,width=meterSize[0],height=meterSize[1]){
+ const bins=new Float64Array(256)
+ for(let j=0;j<height;j++)for(let i=0;i<width;i++){
+  const x=(2*i+1)/width-1,y=(2*j+1)/height-1
+  bins[bytes[4*(i+j*width)]]+=1/(1+3*(x*x+y*y))
+ }
+ return bins
+}
+export function exposureTarget(bins,disc=0){
+ let total=0,sum=0
+ for(let i=0;i<bins.length;i++)if(bins[i]){
+  total+=bins[i]
+  const y=2**(i/8-30)
+  sum+=bins[i]*Math.sqrt(clamp((y-1e-7)/.015))
+ }
+ // The tiny solar disc can fall between meter samples. Its veiling light
+ // reduces contrast across the pupil even when no ground is in view.
+ const bright=sum/total+.09375*disc
+ return bright?clamp(2.25*Math.log2(.75/bright),0,maxEV):maxEV
+}
+export function adapt(ev,target,dt,speed=1){
+ const tau=target<ev?.16:2.6
+ return target+(ev-target)*Math.exp(-dt*speed/tau)
+}
+
+// The full-resolution surround supplies the local adaptation term.
+// The shoulder limits spill from bright terrain. The toe affects every pixel.
+export function response(ev,{limit,photo},peak){
+ const gain=6*2**ev
+ const knee=peak*starFlux(limit)*2**(-ev/3)
+ return {gain,knee,eye:photo?0:1}
+}
+export function mapLuminance(y,local,{gain,knee,eye}){
+ const surround=Math.sqrt(y*local)
+ const x=6*y+(gain-6)*y/(1+eye*(gain-6)*surround/.06)
+ const r=y/knee,t=clamp(r-.24)
+ const toe=eye*.012*r/(1+r)*t*t*(3-2*t)/(1+100*x)
+ return x/(.78+x)+toe
+}

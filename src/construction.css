@@ -1,0 +1,79 @@
+#hud #markers .objectPin:is(.spot,.screen){height:22px;width:22px;border:1px solid #c1e3d0a6;border-radius:5px;background:#101a1aeb}
+#markers .objectPin svg{display:block;height:17px;width:17px;margin:auto}
+#markers .objectPin.spot span,#markers .objectPin:after{pointer-events:none}
+#game:not(.driving) #markers .objectPin.inlet span{left:0;transform:translateX(-97%)}
+.objectPin:is(.spot,.screen):hover span{display:block}
+#hud .guideGroup .places em{display:block;font-style:normal;font-size:12px;margin-top:4px;color:var(--ice)}
+#hud #modal:not([hidden])~#transmission{pointer-events:none;top:auto;bottom:6px;z-index:32}
+#game.building #desk{justify-content:start;bottom:calc(var(--edge) + 184px);width:clamp(295px,25vw,365px)}
+#game.building #desk .panel{padding:11px 14px}
+#buildSummary{font-size:13px;line-height:1.5;font-variant-numeric:tabular-nums}
+#buildSummary>div:not(.verdict){display:flex;justify-content:space-between;align-items:baseline;gap:6px;padding:6px 1px;border-bottom:1px solid #ffffff19}
+#buildSummary>div:first-child{padding-top:0}
+#buildSummary>div:first-child b{font-size:17px}
+#buildSummary small{font-size:12px;white-space:nowrap;color:#d2d6ce}
+#buildSummary b{text-align:right;font-weight:600}
+#buildSummary .verdict{line-height:1.6;padding:9px 0 5px;font-weight:600}
+#game.building .short{color:#ffac96}
+#game.building .enough{color:#bcf5bd}
+#game.building .caution{color:var(--gold)}
+#game.building #desk .materialLink{padding:0 2px;min-height:0;color:#bcebf3;border:0;background:none;text-decoration:underline;font-size:inherit}
+#game.building #desk .buildToggle{width:100%;min-height:28px;padding:4px;font-size:12px}
+#buildOptions{margin-top:11px;font-size:13px}
+#buildOptions .extra,#buildOptions .cap{display:block}
+#buildOptions button{white-space:normal;min-width:0;font-size:12px}
+#buildOptions [data-key=assignBuilder]{width:100%}
+#game #buildOptions .height button{white-space:nowrap;padding:4px}
+#buildOptions .constructionTools{gap:5px}
+#game.building #quick{left:50%;right:auto;transform:translateX(-50%);width:min(1180px,calc(100% - 2 * var(--edge)));max-width:none;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;bottom:calc(var(--edge) + 73px)}
+#game.building #quick button{display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;text-align:left;gap:3px;padding:8px 6px;line-height:1.3;font-size:13px;min-height:76px}
+#game.building #quick kbd{top:7px;left:5px;font-size:12px}
+#game.building #quick button>span{padding-left:22px;display:block}
+#game.building #quick small{display:block;font-size:11px;font-weight:400}
+#game.building #quick small span{display:inline;white-space:nowrap}
+#game.building #trail{bottom:calc(var(--edge) + 180px);max-width:55%}
+#game.building #action button{white-space:normal;min-width:0}
+#hud #game.building #quick{max-width:none;left:50%;transform:translateX(-50%)}
+#hud #game.building #quick small span{white-space:normal;display:inline}
+#hud #game.building #quick button>span{font-weight:700}
+#hud #game.building #quick button.sel{background:#4b3c23;box-shadow:inset 0 -4px 0 var(--gold)}
+#hud #game.building #desk .verdict{font-size:12px}
+#hud #game.building #desk .verdict .term{display:inline}
+#hud:has(.building) #transmission{max-width:48vw;left:40%}
+@media(max-width:1060px){
+ #game.building #desk{width:277px}
+ #game.building #quick button{font-size:11px;padding:6px 4px}
+ #game.building #quick small{font-size:10px}
+ #game.building #action>div{display:none}
+ #game.building #quick kbd{top:5px}
+}
+@media(max-width:760px){
+ #hud #game.building #quick{bottom:115px}
+ #hud #game.building #desk{bottom:245px}
+ #hud:has(.building) #transmission{max-width:87vw;left:50%;top:20%;pointer-events:none}
+ #game.building #quick{grid-template-columns:repeat(3,minmax(0,1fr));bottom:112px;gap:2px;max-height:125px;overflow-y:auto}
+ #game.building #quick button{min-height:55px;padding:4px 3px;gap:2px}
+ #game.building #quick kbd{top:3px;left:1px}
+ #game.building #quick button>span{padding-left:18px}
+ #game.building #desk{left:auto;top:auto;bottom:242px;max-height:30vh;width:min(315px,94vw)}
+ #game.building #desk .panel{padding:7px;max-height:30vh}
+ #buildSummary{font-size:12px}
+ #buildSummary>div:not(.verdict){padding:2px 0}
+ #buildSummary>div:first-child b{font-size:14px}
+ #game.building #action button{font-size:11px;padding:4px}
+}
+@media(max-width:760px) and (min-height:680px){
+ #hud #game.building #quick{max-height:152px}
+ #hud #game.building #desk{top:122px;bottom:auto;max-height:calc(46vh - 122px)}
+ #hud:has(.building) #transmission{top:auto;bottom:272px;max-height:14vh;overflow:auto}
+}
+@media(max-height:520px) and (min-width:620px){
+ #hud #game.building #quick{bottom:62px}
+ #hud #game.building #desk{bottom:145px}
+ #hud:has(.building) #transmission{left:24%;max-width:43vw;top:30%}
+ #game.building #quick{bottom:62px;grid-template-columns:repeat(6,minmax(0,1fr));max-height:79px;overflow-y:auto}
+ #game.building #desk{top:65px;left:auto;bottom:145px;width:255px;max-height:none}
+ #game.building #desk .panel{max-height:100%;padding:6px}
+ #buildSummary>div:not(.verdict){padding:2px 0}
+ #buildSummary{font-size:11px}
+}

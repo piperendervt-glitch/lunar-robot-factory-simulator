@@ -1,0 +1,51 @@
+/* Single branch of the production screen; diagrams also print in the field guide. */
+.modal:has(#experiments){width:min(940px,95%);max-height:94%;padding:14px 20px}
+#experiments{color:var(--w);font-size:.85rem;line-height:1.52;container-type:inline-size;overflow-wrap:anywhere;user-select:text}
+#experiments :is(header,footer){position:static;display:flex;gap:.5rem;justify-content:space-between;align-items:center;flex-wrap:wrap}
+#experiments strong{color:var(--ice);font-size:1.02rem}
+#experiments nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:.65rem 0 .85rem}
+#experiments button{min-width:0;min-height:34px;font-size:.81rem;padding:.46rem .6rem;white-space:normal}
+#experiments small{color:var(--p);font-size:.78rem}
+#experiments .ex-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:1rem;align-items:start}
+#experiments h3{color:var(--gold);margin:0;font-size:1rem}
+#experiments h4{margin:.6rem 0 0;color:var(--ice)}
+#experiments p{margin:.4rem 0;font-size:.81rem;line-height:1.55}
+#experiments .ex-figure{padding:.7rem;border-radius:6px;background:#1a2b3b;border:1px solid #345367}
+#experiments .ex-circuit{margin:.45rem 0;background:#0d1b27;border-radius:4px;color:#dcebf3}
+#experiments .ex-circuit .coil{stroke:var(--gold);stroke-width:3}
+#experiments .ex-circuit .rod{stroke:#76a4b4;stroke-width:3}
+#experiments .ex-circuit .meter{fill:var(--ice)}
+#experiments details{margin:.5rem 0;padding:.5rem 0;border-block:1px solid var(--l)}
+#experiments summary{cursor:pointer;color:var(--ice);font-weight:bold}
+#experiments ol{padding-left:1.25rem;margin:.5rem 0;font-size:.81rem}
+#experiments li{margin:.3rem 0}
+#experiments li::marker{color:var(--ice)}
+#experiments :is(.ex-hint,.ex-limits){color:#cbdce7}
+#experiments .ex-limits{font-size:.8rem;border-left:3px solid var(--gold);background:#24303a;padding:.5rem .75rem;margin:.65rem 0}
+#experiments .ex-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(9rem,100%),1fr));gap:.4rem .6rem;margin:.5rem 0 .55rem}
+#experiments label{font-size:.8rem}
+#experiments label b{color:var(--ice)}
+#experiments input{display:block;margin-top:.15rem;width:100%;padding:.42rem .5rem;font:600 .88rem var(--mono);color:var(--w);background:#0a121c;border:1px solid #567087;border-radius:4px;user-select:text;box-sizing:border-box}
+#experiments input::placeholder{font-weight:400;color:#95a9b7}
+#experiments input[aria-invalid=true]{border-color:#f7aa86}
+#experiments .ex-error{color:#ffc39b}
+#experiments table{width:100%;border-collapse:collapse;text-align:right;font-variant-numeric:tabular-nums;font-size:.8rem}
+#experiments tr{border-bottom:1px solid var(--l)}
+#experiments th,#experiments td{padding:.23rem .32rem}
+#experiments th:first-child{text-align:left}
+#experiments tbody th{color:var(--p);font-weight:normal}
+#experiments thead{background:#203344}
+#experiments td:last-child{font-weight:bold;color:var(--ice)}
+#experiments footer{margin-top:.55rem}
+#experiments footer button{margin-left:.45rem}
+#experiments .ex-curve{display:block;width:100%;height:5.8rem;stroke:var(--ice);stroke-width:2}
+#experiments .ex-curve text{fill:var(--p);font-size:14px;stroke:none}
+#experiments .ex-curve circle{fill:var(--ice)}
+#experiments .ex-plot{text-align:center}
+@container (max-width:43rem){
+ #experiments .ex-grid{grid-template-columns:1fr;gap:.6rem}
+ #experiments nav{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+.ex-circuit{display:block;width:100%;height:auto;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:2.2}
+.ex-circuit text,.ex-circuit .dot{fill:currentColor;stroke:none}
+.ex-circuit text{font:600 19px Arial,sans-serif;text-anchor:middle}

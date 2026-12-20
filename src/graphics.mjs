@@ -1,0 +1,129 @@
+// Pure display preferences. Do not put these fields on the mission.
+export const levels=['low','medium','high','ultra']
+// Auto selects a desktop level. Only an explicit choice should target XR.
+export const manualLevels=[...levels,'vr']
+const names=['低','中','高','最高','VR']
+const fields={
+ scale:[65,85,100,135],cap:[30,60,60,0],shadow:[0,1,2,3],distance:[80,240,600,800],
+ soft:[false,false,true,true],ao:[false,true,true,true],bounce:[false,true,true,true],
+ earth:[true,true,true,true],texture:[0,1,2,2],density:[0,1,2,3],reach:[4,8,14,24],
+ particles:[25,50,75,100],stars:[1000,4000,9096,9096],galaxy:[false,true,true,true],
+ bloom:[false,true,true,true],aa:[0,1,4,4],dof:[false,false,false,false],
+ grain:[false,false,false,false],adaptive:[false,false,false,false],stats:[false,false,false,false]
+}
+const choices={cap:[30,60,120,0],distance:[40,80,160,240,500,600,800],
+ shadow:[0,1,2,3],texture:[0,1,2],density:[0,1,2,3],particles:[0,25,50,75,100],
+ stars:[0,1000,4000,9096],aa:[0,1,2,4]}
+export function preset(level='high',auto=false){
+ if(level==='vr')return {...preset('low'),preset:'vr',level,scale:80,cap:0,stars:0,particles:0,stats:true}
+ const i=levels.indexOf(level)
+ if(i<0)throw new Error('Unknown graphics preset')
+ return {preset:auto?'auto':level,level,...Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v[i]]))}
+}
+export function preferences(saved){
+ if(!manualLevels.includes(saved?.level))return preset('high',true)
+ const g=preset(saved.level,saved.preset==='auto')
+ if(saved.preset==='custom'){
+  g.preset='custom'
+  for(const key in fields){
+   const v=saved[key]
+   if(key==='scale'||key==='reach'){
+    if(Number.isInteger(v))g[key]=Math.min(key==='scale'?200:32,Math.max(key==='scale'?50:2,v))
+   }else if(typeof g[key]==='boolean'){
+    if(typeof v==='boolean')g[key]=v
+   }else if(choices[key].includes(v))g[key]=v
+  }
+ }
+ return g
+}
+export function automatic(ms){
+ return ms>28?'low':ms>18?'medium':ms>12?'high':'ultra'
+}
+export function reduceScale(scale,ms,cap){
+ return ms>1150/(cap||60)?Math.max(50,scale-5):scale
+}
+// Limit drawing alone, independently of physics and the playback clock.
+export function framePacer(){
+ let next=0,previous=0,window=[],probe
+ return {
+  reset(){next=previous=0;window=[];probe=null},
+  start(){this.reset();probe=[]},
+  get measuring(){return !!probe},
+  tick(now,g,display){
+   const step=g.cap&&!probe?1000/g.cap:0
+   if(now<next-.65)return false
+   next=step&&next&&now-next<step?next+step:now+step
+   const elapsed=previous?now-previous:0
+   previous=now
+   if(elapsed>0&&(probe||elapsed<1000)){
+    if(probe){
+     probe.push(elapsed)
+     if(probe.length===22){
+      const ms=probe.slice(4).sort((a,b)=>a-b)[14]
+      probe=null
+      display.choose(automatic(ms),ms)
+     }
+    }else{
+     window.push(elapsed)
+     if(window.length===30){
+      const ms=window.reduce((a,b)=>a+b)/window.length
+      window=[]
+      display.report(ms)
+     }
+    }
+   }
+   return true
+  }
+ }
+}
+
+const rows=[
+ ['scale',2,'描画解像度','Render scale','内部の画素数を調整','Change internal pixel count'],
+ ['cap',0,'フレーム上限','Frame limit','描画頻度を制限して負荷を抑制','Limit frames per second'],
+ ['adaptive',1,'解像度の自動低下','Dynamic resolution','目標未達が続くと50%まで低下。無制限時は60 fps基準','Lower to 50% on sustained misses. Uncapped targets 60 fps'],
+ ['stats',0,'fps とフレーム時間','Frame statistics','実効速度とミリ秒を表示','Show fps and milliseconds'],
+ ['shadow',2,'影の品質','Shadow quality','太陽の影の精細さ','Resolution of solar shadows'],
+ ['distance',1,'影の描画距離','Shadow distance','遠くの地形と機体の影を描画','Extend coverage around the subject'],
+ ['soft',2,'半影','Penumbra','光を遮る物から離れるほど柔らかく','Soften edges with distance from the caster'],
+ ['ao',1,'細かい遮蔽','Ambient occlusion','継ぎ目の陰を強調。接地影は常時表示','Shade joints. Contact shadows remain on'],
+ ['bounce',0,'反射光','Ground bounce','日なたの地面から下面を照らす','Reflect sunlit ground onto undersides'],
+ ['earth',0,'地球の照り返し','Earthshine','地球が見える夜の青い光','Blue light from the visible Earth'],
+ ['texture',1,'テクスチャ解像度','Texture resolution','塗装・砂の精細さ','Paint and soil sharpness'],
+ ['density',1,'近景の細部','Near detail','機体・建物の形状と表面、わだちの溝、小石','Hardware and structure detail, tread marks and gravel'],
+ ['reach',1,'近景の距離','Detail distance','細かな地表を描く範囲','Range of surface relief'],
+ ['particles',1,'粒子の量','Particles','砂煙と噴出物の表示数','Visible dust and ejecta'],
+ ['stars',0,'星の数','Star count','明るい恒星から順に表示','Draw the brightest stars first'],
+ ['galaxy',1,'天の川','Milky Way','銀河とマゼラン雲を表示','Show galaxy and Magellanic Clouds'],
+ ['bloom',1,'にじみ','Bloom','高輝度部の散乱とレンズの映り込み','Scatter at bright edges and lens ghosts'],
+ ['aa',2,'アンチエイリアス','Anti-aliasing','輪郭のぎざぎざを抑える','Smooth jagged edges'],
+ ['dof',1,'被写界深度','Depth of field','写真機のみ。画面中央に合焦','Photographic mode only. Focus on centre'],
+ ['grain',0,'粒状感','Film grain','写真機のみ。微細な粒を加える','Photographic mode only. Add fine grain']
+]
+export function graphicsPanel(g,{D,button,measuring,reason,fullscreen}){
+ const name=i=>D(['Low','Medium','High','Ultra','VR'][i],names[i])
+ const label=k=>k==='auto'?D('Auto','自動'):k==='custom'?D('Custom','カスタム'):name(manualLevels.indexOf(k))
+ const costs=[D('Small','小'),D('Medium','中'),D('Large','大')]
+ const cost=i=>'<small class="gCost">'+D('Cost ','負荷')+costs[i]+'</small>'
+ const row=(k,i,ja,en,j,e)=>{
+  const v=g[k],attr=' data-graphics="'+k+'"'
+  const text=n=>{
+   if(k==='cap')return n?n+' fps':D('Unlimited','無制限')
+   if(k==='aa')return ['OFF','FXAA','MSAA 2×','','MSAA 4×'][n]
+   if(k==='shadow')return n?[0,1024,2048,4096][n]+' px':'OFF'
+   if(k==='density')return n?name(n):'OFF'
+   if(k==='texture')return ['25%','50%','100%'][n]
+   return n+(k==='particles'?'%':k==='distance'?' m':'')
+  }
+  const control=typeof v==='boolean'?'<input type="checkbox"'+attr+(v?' checked':'')+'>':
+   choices[k]?'<select'+attr+'>'+choices[k].map(n=>'<option value="'+n+'"'+(n===v?' selected':'')+'>'+text(n)+'</option>').join('')+'</select>':
+   '<span><output>'+v+(k==='scale'?'%':' m')+'</output><input type="range"'+attr+(k==='scale'?' min="50" max="200"':' min="2" max="32"')+' value="'+v+'"></span>'
+  return '<label><span>'+D(en,ja)+' '+cost(i)+'<small>'+D(e,j)+'</small></span>'+control+'</label>'
+ }
+ const active=measuring?D('Measuring…','計測中…'):label(g.preset)+(g.preset==='auto'?' · '+label(g.level):'')
+ return '<div class="gfx"><div class="spread"><b id="gCurrent">'+active+'</b>'+button('settings',D('Back to settings','設定へ戻る'))+'</div>'+
+  '<div class="gPresets">'+['auto',...manualLevels].map(k=>button('gPreset:'+k,k==='auto'?D('Auto test','自動計測'):label(k),g.preset===k?'sel':'')).join('')+'</div>'+
+  '<small>'+D('Device only · Auto measures this view again.','この端末だけに保存。自動計測で今の視点を再測定します。')+'</small>'+
+  (reason?'<p>'+reason+'</p>':'')+rows.map(args=>row(...args)).join('')+
+  '<div class="spread"><span>'+D('Full screen','全画面表示')+' '+cost(1)+'<small>'+D('Fill the display · Esc to exit','画面いっぱいに表示・Esc で解除')+'</small></span>'+
+  button('full',fullscreen?D('Exit','解除'):D('Enter','全画面'),'',!document.fullscreenEnabled)+'</div></div>'
+}

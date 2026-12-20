@@ -1,315 +1,1934 @@
+// Renderer. Draws the simulation state and decides nothing. Light comes from where the world layer
+// puts the Sun, Earth and stars. The sky has no atmospheric glow.
 import * as T from 'three'
-import {geometry,box as B,cyl as C,group,tilt,rod,mix} from './mesh.mjs'
+import {groundRange} from './gestures.mjs'
+import {ascentCabin} from './resident-view.mjs'
+import {helmetView} from './helmet.mjs'
+import {remoteView} from './remote-view.mjs'
+import {tag,tagBase,inspect,envelope,sockets,chartFocus} from './selection.mjs'
+import {plans} from './build-plans.mjs'
+import {deckPoint} from './construction.mjs'
+import {roverWrist} from './actuation.mjs'
+import {trayPose,hubGround} from './collector.mjs'
+import {scoopView} from './scoop-view.mjs'
+import {roverRig,trayWalls,trayGate,bedDepth,bedSoil,loadBed,leadPair,socketAt,connectLead} from './rover-view.mjs'
+import {shower,fragments,intakeScale} from './discharge-view.mjs'
+import {SENSOR} from './exposure.mjs'
+import {sensor} from './sensor.mjs'
+import {starField,flightMatrix,skyIrradiance,hemisphereGain} from './star-view.mjs'
+import {skyMatrix} from './stars.mjs'
+import {ICE_BASIN} from './terrain.mjs'
+import {geometry,withDetail,box as B,cyl as C,rod as R,mix} from './mesh.mjs'
 import * as H from './hardware.mjs'
-import {ground,clamp,cell,dirs,G} from './sim.mjs'
+import {ground,terrainDelta,terrainNodes,clamp,cell,G,track,HOME,BAY,PLANT,freightBatch,dirs} from './sim.mjs'
+import {lampIntensity} from './lighting.mjs'
+import {SCALE,STRIDE,pressureNodes,inField} from './terrain.mjs'
+import {pressureChanges} from './sim-bridge.mjs'
+import {ejectaSample} from './impact.mjs'
+import {pack as packGeometry,scoopAt,boomAt,updateNormals} from './assemblies.mjs'
+import {surfaces} from './surface.mjs'
+import {useFinish,scuff,settledDust} from './microstructure.mjs'
+import {stain,DESCENT_JETS,trailingAxle,onGarageFloor,supplyRing,scour,EJECTA} from './deposition.mjs'
+import {terrainLight,horizon,EARTH_DIR,SOLAR,SOIL,RAIL,terminal,SUPPLY,supplyHeight,panel} from './physics.mjs'
+import {SERVICE,tileCentre} from './services.mjs'
+import {reactorView} from './reactor-view.mjs'
+import {metalWorks,fitWheels,bedJob} from './metal-view.mjs'
+import {machineWorks,fitBody,stockGuard} from './machine-view.mjs'
+import {foldout,opticalTracker,planarReflection,iceLighting} from './optical-view.mjs'
+import {portView} from './service-view.mjs'
+import {spaceportView} from './port-view.mjs'
+import {driverSlot,driverView} from './driver-view.mjs'
+import {flightView,approachCamera} from './flight-view.mjs'
+import {ryuguView,landedPods,samplePod} from './ryugu-view.mjs'
+import {podOnGround} from './town-space.mjs'
+import {findPod} from './ryugu-pickup.mjs'
+import {distantEarth,surfaceSky} from './planets.mjs'
+import {jets} from './launcher.mjs'
+import {RECEIVER,mirrorBeam,filmOffset} from './solar.mjs'
+import {unroll,rates} from './power.mjs'
+import {armTime,docked} from './realism.mjs'
+import {fitProgress,JOINT} from './masonry.mjs'
+import {member,memberKey,brokenMember,fittingTool,catalog,stays} from './masonry-view.mjs'
 const pi=Math.PI,V=(...p)=>new T.Vector3(...p),smooth=x=>clamp(x)**2*(3-2*clamp(x))
 const loc=(o,x=0,y=0,z=0)=>{o.position.set(x,y,z);return o}
-function pack(fn){
- const arr=geometry(fn),p=new Float32Array(arr.length/2),c=new Float32Array(p.length)
- for(let i=0;i<p.length;i+=3)for(let j=0;j<3;j++){p[i+j]=arr[2*i+j];c[i+j]=arr[2*i+j+3]**2.17}
- let g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(p,3));g.setAttribute('color',new T.BufferAttribute(c,3));g.computeVertexNormals();return g
+const tipRotation=({nx,ny,angle})=>new T.Quaternion().setFromAxisAngle(V(-ny,nx,0),angle)
+// Rigging changes node positions, never topology. Keep reference coordinates,
+// material, occlusion and coating on their original vertices.
+function articulate(mesh,fn){
+ const g=mesh.geometry,p=g.attributes.position
+ const data=geometry(g.userData.detailed?()=>withDetail(fn):fn)
+ if(data.length!==6*p.count)throw new Error('Articulation changed the mesh topology')
+ for(let i=0;i<p.count;i++)p.setXYZ(i,data[i*6],data[i*6+1],data[i*6+2])
+ p.needsUpdate=true
+ updateNormals(g)
+ g.computeBoundingSphere()
+}
+// Display frames may share a fixed-step wrist pose. As on the builder,
+// geometry changes clear this key when the detail level is switched.
+function poseScoop(tool,point,yaw=0){
+ if(!tool.visible)return
+ const width=tool.userData.width
+ const key=[...point,yaw,width].join()
+ if(tool.userData.pose===key)return
+ articulate(tool,()=>scoopAt(point,yaw,width))
+ tool.userData.pose=key
 }
 function label(str,size=74,color='#151f28'){
  const c=document.createElement('canvas');c.width=1024;c.height=144
  let x=c.getContext('2d');x.fillStyle=color;x.textAlign='center';x.font='bold '+size+'px Arial';x.fillText(str,512,104)
  let t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace
- return new T.Mesh(new T.PlaneGeometry(2.23,.32),new T.MeshBasicMaterial({map:t,transparent:true,depthWrite:false}))
+ return new T.Mesh(new T.PlaneGeometry(2.23,.32),new T.MeshStandardMaterial({map:t,transparent:true,depthWrite:false,roughness:.6}))
 }
-function halo(color,size){
+function glowTexture(){
  const c=document.createElement('canvas');c.width=c.height=64
  const q=c.getContext('2d'),g=q.createRadialGradient(32,32,0,32,32,32)
  g.addColorStop(0,'#fff');g.addColorStop(.16,'#ffffff77');g.addColorStop(.45,'#ffffff19');g.addColorStop(1,'#ffffff00')
- q.fillStyle=g;q.fillRect(0,0,64,64)
- let s=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(c),color,transparent:true,blending:T.AdditiveBlending,depthWrite:false}));s.scale.setScalar(size);return s
+ q.fillStyle=g;q.fillRect(0,0,64,64);return new T.CanvasTexture(c)
 }
-function landscape(s,rnd){
+// The impact curtain is an analytic snapshot, even when a frame spans the
+// strike or a saved game resumes in mid-flight. A separate sample stream
+// keeps wheels, terrain and the camera from changing the grain trajectories.
+function impactView(scene,map){
+ const light=new T.PointLight(0xffbd76,0)
+ const flare=(r,g,b)=>new T.Sprite(new T.SpriteMaterial({map,color:new T.Color(r,g,b).multiplyScalar(SENSOR/6),
+  transparent:true,depthWrite:false,blending:T.AdditiveBlending}))
+ const core=flare(16,12,8),glare=flare(1.8,.87,.34)
+ scene.add(light,core,glare)
+ const age={value:0}
+ const material=new T.PointsMaterial({vertexColors:true,size:.27,transparent:true,depthWrite:false})
+ material.onBeforeCompile=sh=>{
+  sh.uniforms.age=age
+  sh.vertexShader='uniform float age;attribute vec4 motion;\n'+sh.vertexShader
+   .replace('#include <begin_vertex>',`vec3 transformed=position+age*motion.xyz;
+    transformed.z-=${G*.5}*age*age;`)
+   .replace('gl_PointSize = size;', 'gl_PointSize = size * motion.w;')
+  sh.fragmentShader=sh.fragmentShader.replace('#include <map_particle_fragment>',
+   'diffuseColor.a*=1.-smoothstep(.2,.5,length(gl_PointCoord-.5));')
+ }
+ let current,curtain
+ function cast(h,fraction){
+  if(curtain){curtain.removeFromParent();curtain.geometry.dispose()}
+  const n=Math.round(fraction*Math.min(60000,Math.ceil(h.ejecta/14)))
+  const p=new Float32Array(3*n),c=new Float32Array(3*n),v=new Float32Array(4*n)
+  let seed=Math.round(h.t*30)
+  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+  for(let i=0;i<n;i++){
+   // Sample more finely in the fast tail. Each of these tracers then
+   // represents less material and subtends a smaller solid angle.
+   const u=(i+.5)/n,{speed,origin}=ejectaSample(h,u**3),s=speed*Math.SQRT1_2
+   const a=random()*2*pi,x=Math.cos(a),y=Math.sin(a),b=.18+1.55*random()**2
+   p.set([origin*x,origin*y,0],3*i)
+   v.set([s*x,s*y,s,(.52+u)*(.5+random())],4*i)
+   c.set([b,b*.94,b*.86],3*i)
+  }
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.BufferAttribute(p,3))
+  g.setAttribute('motion',new T.BufferAttribute(v,4))
+  g.setAttribute('color',new T.BufferAttribute(c,3))
+  curtain=loc(new T.Points(g,material),h.x,h.y,h.z)
+  curtain.frustumCulled=false
+  scene.add(curtain)
+  current={time:h.t,fraction}
+ }
+ return (h,now,illumination,fraction)=>{
+  const dt=h?now-h.t:-1
+  core.visible=glare.visible=false;light.intensity=0
+  if(curtain)curtain.visible=false
+  if(dt<0||!inField(h.x,h.y)||dt>Math.sqrt(2*h.reach/G)+3)return
+  if(h.t!==current?.time||fraction!==current.fraction)cast(h,fraction)
+  // The terrain depth buffer hides descending grains as they cross the
+  // actual bowl and rim. No wind, buoyancy or wall-clock fading.
+  age.value=dt;curtain.visible=dt>0
+  const flash=h.mass/2300*(h.speed/2500)**2*Math.exp(-dt/.055)
+  material.color.setScalar(illumination+flash*3*SENSOR/6)
+  if(flash<.002)return
+  light.intensity=1700*flash*SENSOR/6;light.distance=3*h.radius
+  loc(light,h.x,h.y,h.z+.2*h.radius)
+  for(const o of [core,glare]){
+   o.visible=true;o.material.opacity=flash
+   o.scale.setScalar(h.radius*(o===core?.72:2.1))
+   loc(o,h.x,h.y,h.z+.05*h.radius)
+  }
+ }
+}
+// Common deck-space azimuth convention for tracking faces and optical rays.
+function faceNormal(face,n){
+ const x=V(-n.y,n.x,0)
+ if(x.lengthSq()<1e-24)x.set(0,1,0)
+ x.normalize()
+ face.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(x,n.clone().cross(x),n))
+}
+// A selection annotation. Rocks at these temperatures do not glow visibly.
+function thermometer(){
+ const c=document.createElement('canvas');c.width=288;c.height=108
+ const ctx=c.getContext('2d'),map=new T.CanvasTexture(c)
+ map.colorSpace=T.SRGBColorSpace
+ const tag=new T.Sprite(new T.SpriteMaterial({map,depthWrite:false,depthTest:false}))
+ tag.center.set(.5,0);tag.renderOrder=5
+ let last
+ tag.update=(kelvin,dist)=>{
+  tag.scale.set(dist*.096,dist*.036,1)
+  const k=Math.round(kelvin)
+  if(k===last)return
+  last=k
+  const ink=k>=293?'#ffb84a':'#82f5ec'
+  ctx.clearRect(0,0,c.width,c.height)
+  ctx.beginPath();ctx.roundRect(4,4,280,80,20)
+  ctx.fillStyle='#09151ef2';ctx.fill();ctx.strokeStyle=ink;ctx.lineWidth=4;ctx.stroke()
+  ctx.fillStyle=ink;ctx.beginPath();ctx.moveTo(126,84);ctx.lineTo(144,108);ctx.lineTo(162,84);ctx.fill()
+  ctx.lineWidth=10;ctx.lineCap='round'
+  ctx.beginPath();ctx.moveTo(43,24);ctx.lineTo(43,57);ctx.stroke()
+  ctx.beginPath();ctx.arc(43,57,13,0,2*pi);ctx.fill()
+  ctx.font='bold 55px monospace';ctx.fillStyle='#f3fafc';ctx.fillText(k+' K',79,63)
+  map.needsUpdate=true
+ }
+ return tag
+}
+import {lunar} from './regolith.mjs'
+import {solarShader,solarMaps,contactField,rimBounce,basinShadows} from './shadows.mjs'
+import {gravelShader,surfaceDetail,surveyDetail} from './gravel.mjs'
+import {terrainMesh,N,putHeight} from './ground-grid.mjs'
+import {distantRelief,surveyNormals} from './winter-relief.mjs'
+import {winterView} from './winter-view.mjs'
+import {lineView} from './line-view.mjs'
+import {townView} from './town-view.mjs'
+import {openTrench} from './underground-view.mjs'
+import {deckGround} from './building-space.mjs'
+import {townTour} from './town-walk.mjs'
+import {printing,trackShader} from './track-surface.mjs'
+function landscape(s){
  const put=(o,x,y,z)=>{s.add(o);return loc(o,x,y,z)}
- const tex=new T.TextureLoader().load('regolith.jpg')
- tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.repeat.set(5.5,5.5);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=6
- let g=new T.PlaneGeometry(140,140,312,312),p=g.attributes.position
- for(let i=0;i<p.count;i++){
-  let x=p.getX(i),y=p.getY(i)
-  // Concentrate vertices in the playable basin.
-  x*=.28+.72*(x/70)**4;y*=.28+.72*(y/70)**4
-  let d=Math.hypot(x,y),h=ground(x,y)+clamp((d-17)/17)*(.81+Math.cos(.29*x)*Math.sin(y*.31)*.91+Math.sin(.13*x-.22*y)*1.25+rnd()*.49)
-  p.setXYZ(i,x,y,h-.024);g.attributes.uv.setXY(i,x/140+.5,y/140+.5)
+ const load=(name,srgb)=>{const t=new T.TextureLoader().load(name);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(5.5,5.5);t.anisotropy=8;if(srgb)t.colorSpace=T.SRGBColorSpace;return t}
+ const mid=(N-1)/2,{mesh:g,xy}=terrainMesh()
+ const p=g.attributes.position,base=new Float32Array(p.count)
+ const disturbed=new T.BufferAttribute(new Float32Array(p.count),1)
+ g.setAttribute('disturbed',disturbed)
+ // Keep the 10 cm mesh under the subject even on a remote haul.
+ const origin={value:new T.Vector2()}
+ let ox=0,oy=0
+ function normals(){
+  g.computeVertexNormals()
+  surveyNormals(g)
  }
- g.computeVertexNormals()
- const groundMat=new T.MeshStandardMaterial({map:tex,color:0xaaa9a9,roughness:1,bumpMap:tex,bumpScale:.019})
- const terrain=put(new T.Mesh(g,groundMat));terrain.receiveShadow=true
- const noise=()=>rnd()*2-1
- const rg=new T.DodecahedronGeometry(1,0),rocks=put(new T.InstancedMesh(rg,new T.MeshStandardMaterial({roughness:1,flatShading:true}),1900))
- rocks.castShadow=rocks.receiveShadow=true
- for(let j=0;j<rocks.count;j++){
-  let x=noise()*21-1,y=noise()*19,d=Math.hypot(x,y),r=.011+Math.pow(rnd(),5)*(.046+clamp((d-5)/10)*.51)
-  if(y>-3&&y<2&&x<2&&x>-9)r*=.23
-  let a=loc(new T.Object3D(),x,y,ground(x,y)-r*.195-.01)
-  a.rotation.set(noise()*.45,noise()*.3,j*1.63);a.scale.set(r*(.7+rnd()),r,r*(.45+rnd()*.7));a.updateMatrix()
-  rocks.setMatrixAt(j,a.matrix);let c=.062+rnd()*.16;rocks.setColorAt(j,new T.Color(c*.97,c*.98,c))
+ function centre(x0,y0){
+  ox=x0;oy=y0;origin.value.set(ox,oy)
+  for(let i=0;i<p.count;i++){
+   const x=ox+xy[2*i],y=oy+xy[2*i+1]
+   base[i]=ground(x,y);p.setXYZ(i,x,y,base[i])
+   g.attributes.uv.setXY(i,x/140+.5,y/140+.5)
+   disturbed.setX(i,0)
+  }
+  normals();g.computeBoundingSphere()
+  g.attributes.uv.needsUpdate=p.needsUpdate=disturbed.needsUpdate=true
  }
- let pos=[]
- for(let i=0;i<2500;i++){let a=rnd()*pi*2,t=rnd()*pi*.5;pos.push(160*Math.sin(a)*Math.cos(t),160*Math.cos(a)*Math.cos(t),160*Math.sin(t))}
- const stars=new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(pos,3))
- put(new T.Points(stars,new T.PointsMaterial({color:0x939da8,opacity:.53,transparent:true,size:.92,sizeAttenuation:false})))
- // Stylised remote Earth. Fractal cloud bands and a thin blue limb.
- const earth=new T.Mesh(new T.SphereGeometry(5.6,64,48),new T.ShaderMaterial({
- vertexShader:'varying vec3 p;varying vec3 n; void main(){p=normal;n=normalMatrix*normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
- fragmentShader:`varying vec3 p;varying vec3 n;
- float h(vec3 p){p=fract(p*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
- float noise(vec3 p){vec3 a=floor(p),d=fract(p);d=d*d*(3.-2.*d);
- return mix(mix(mix(h(a),h(a+vec3(1,0,0)),d.x),mix(h(a+vec3(0,1,0)),h(a+vec3(1,1,0)),d.x),d.y),mix(mix(h(a+vec3(0,0,1)),h(a+vec3(1,0,1)),d.x),mix(h(a+vec3(0,1,1)),h(a+1.),d.x),d.y),d.z);}
- float f(vec3 x){float a=0.,b=.52;for(int i=0;i<7;i++){a+=b*noise(x);x=x*2.1+4.1;b*=.52;}return a;}
- void main(){float sun=smoothstep(-.04,.6,dot(n,normalize(vec3(-.78,.65,.21))));
- float land=smoothstep(.53,.56,f(p*4.4));float cloud=smoothstep(.42,.70,f(p*vec3(7.,7.,14.)+f(p*4.)*3.6));
- vec3 col=mix(vec3(.021,.16,.34),vec3(.16,.26,.26),land);
- col=mix(col,vec3(.98),cloud)+pow(1.-max(n.z,0.),2.)*vec3(.35,.62,1.);gl_FragColor=vec4(col*sun+.004,1.);
- #include <colorspace_fragment>
- }`}))
- put(earth,13,112,19)
- return {terrain,earth,rocks}
+ centre(0,0)
+ // Keep the exact physical grid. Only visual pressure uses a smoother basis.
+ const pressure=new Uint8Array(N*N)
+ const marks=new T.DataTexture(pressure,N,N,T.RedFormat)
+ const prints=printing()
+ const padUniform={value:new T.Vector4()}
+ const slot=driverSlot()
+ const cut={value:new T.Vector3()}
+ function clipCut(sh){
+  sh.uniforms.uCut=cut
+  sh.fragmentShader='uniform vec3 uCut;\n'+sh.fragmentShader.replace('#include <clipping_planes_fragment>',
+   '$&\nif(uCut.z>0.&&all(lessThan(abs(vWorld.xy-uCut.xy),vec2(.995))))discard;\n')
+ }
+ const depth=slot.depth.onBeforeCompile
+ slot.depth.onBeforeCompile=sh=>{depth(sh);clipCut(sh)}
+ const contact=contactField(),basin=basinShadows()
+ const nearDetail={value:new T.Vector3()}
+ const groundMat=new T.MeshStandardMaterial({map:load('regolith.jpg',true),normalMap:load('relief.jpg'),roughness:1,metalness:0})
+ groundMat.color.setRGB(.238,.228,.214) // times the 0.58 mean of the map: normal albedo 0.13
+ // One program and a single world-space field through the outer rings.
+ groundMat.onBeforeCompile=sh=>{
+  sh.uniforms.uOrigin=origin;sh.uniforms.uTrack={value:marks}
+  prints.bind(sh)
+  sh.vertexShader='attribute float disturbed;varying float deltaZ;varying vec3 vWorld;\n'+sh.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\ndeltaZ=disturbed;vWorld=(modelMatrix*vec4(transformed,1.)).xyz;')
+  sh.uniforms.uPad=padUniform
+  sh.uniforms.uDetail=nearDetail
+  sh.fragmentShader=trackShader+'uniform vec2 uOrigin;uniform vec4 uPad;varying float deltaZ;varying vec3 vWorld;\n'+lunar(sh.fragmentShader)
+   .replace('#include <map_fragment>',`vec4 sampledDiffuseColor=readGround(map,vMapUv);
+    float fine=readGround(map,vMapUv*9.7+.37).g;
+    vec3 trail=pressureField(vWorld.xy-uOrigin);
+    float tr=trail.x;
+    // Fresh, pale crumbs on the lip and spoil. The exposed floor is
+    // darker and cooler. Neither surface emits light in the shadows.
+    float moved=smoothstep(0.,.04,abs(deltaZ));
+    float floorCut=smoothstep(.02,.078,-deltaZ);
+    float rim=smoothstep(.001,.018,-deltaZ)*(1.-smoothstep(.018,.046,-deltaZ));
+    vec3 soilTone=mix(vec3(1.),vec3(1.84,1.56,1.29),smoothstep(0.,.035,deltaZ));
+    soilTone=mix(soilTone,vec3(1.62,1.43,1.22),rim);
+    soilTone=mix(soilTone,vec3(.27,.34,.42),floorCut);
+    diffuseColor.rgb*=sampledDiffuseColor.rgb*mix(1.,fine/.58,.55)*(1.-.66*tr)*soilTone;
+    // Thin sintered mosaics lie on the actual terrain triangles. Unroll
+    // each section in the same serpentine order the arm installs it.
+    bool paved=false;
+    vec2 pad=(vWorld.xy-uPad.xy)/uPad.w+1.5;
+    if(min(pad.x,pad.y)>=0. && max(pad.x,pad.y)<3.){
+     vec2 tile=floor(pad),q=abs(fract(pad)-.5);
+     float idx=3.*tile.y+(tile.y==1.?2.-tile.x:tile.x);
+     if(idx<abs(uPad.z)){
+      paved=true;
+      float gap=max(q.x,q.y);
+      vec2 seam=abs(fract(pad*5.)-.5);
+      float value=gap>.49?.22:gap>.46?1.95:max(seam.x,seam.y)>.469?.53:1.;
+      vec2 offset=abs(pad-1.5);
+      if(abs(length(offset)-1.26)<.025)value=2.4;
+      diffuseColor.rgb=vec3(.22,.24,.26)*value*(.7+.5*fine)*(uPad.z<0.?.24:1.);
+     }
+    }`)
+   .replace('#include <normal_fragment_maps>',T.ShaderChunk.normal_fragment_maps.replace('vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
+    `vec3 mapN=readGround(normalMap,vNormalMapUv).xyz*2.-1.;
+    vec3 mapD=readGround(normalMap,vNormalMapUv*9.7+.37).xyz*2.-1.;
+    vec2 tg=paved?vec2(0.):trail.yz;
+    // At 10 kPa peak pressure, use 18 mm nominal loaded sinkage for relief.
+    float reliefFade=1.-.62*smoothstep(.03,.5,length(fwidth(vWorld.xy)));
+    ${surfaceDetail}
+    ${surveyDetail}
+    mapN=normalize(vec3(reliefFade*(.42*mapN.xy+mapD.xy*.24)+.34*grit.xy+tg*.018,mapN.z));`))
+   .replace('float disk=','float disk=smoothstep(0.,.018,dot(normalize(vNormal),directLight.direction))*')
+  sh.fragmentShader=gravelShader+sh.fragmentShader
+  solarShader(sh);contact.bind(sh);basin.bind(sh);slot.bind(sh);clipCut(sh)
+ }
+ const terrain=put(new T.Mesh(g,groundMat));terrain.receiveShadow=terrain.castShadow=true
+ terrain.customDepthMaterial=slot.depth
+ const distant=distantRelief(terrain)
+ let field=null,version,trackVersion,trackSource,edited=new Set(),craters=0
+ function reshape(w,goal,density,wide){
+  if(Math.abs(goal.x-ox)>11||Math.abs(goal.y-oy)>11){
+   centre(Math.round(goal.x/10)*10,Math.round(goal.y/10)*10)
+   field=null;edited.clear()
+  }
+  distant(wide,ox,oy)
+  slot.update(w.driver)
+  const trench=openTrench(w.lineWork)
+  cut.value.set(trench?.x||0,trench?.y||0,trench?1:0)
+  const pad=w.port
+  padUniform.value.set(pad.x,pad.y,pad.tiles*(pad.damage?-1:1),SERVICE.tile)
+  const source=w.terrain.pressure
+  prints.update(source,goal,density)
+  if(!field||trackSource!==source||trackVersion!==w.terrain.trackRev){
+   const changes=pressureChanges.get(source)
+   const mark=(i,j,pa)=>{
+    i-=ox*SCALE;j-=oy*SCALE
+    if(Math.abs(i)<mid&&Math.abs(j)<mid)pressure[mid+i+(mid+j)*N]=Math.round(255*clamp(pa/10000))
+   }
+   if(field&&trackSource===source&&changes?.from===trackVersion){
+    for(const k of [...changes.deletes,...Object.keys(changes.writes)]){
+     const j=Math.round(k/STRIDE)
+     mark(k-j*STRIDE,j,source[k]||0)
+    }
+   }else{
+    pressure.fill(0)
+    for(const [x,y,pa] of pressureNodes(w))mark(Math.round(x*SCALE),Math.round(y*SCALE),pa)
+   }
+   trackSource=source
+   marks.needsUpdate=true
+   trackVersion=w.terrain.trackRev
+  }
+  if(field===w.terrain&&version===field.rev)return
+  const hits=w.terrain.impacts?.length||0
+  const rebuild=hits!==craters||hits&&w.terrain!==field
+  field=w.terrain;version=field.rev;craters=hits
+  const active=new Set(),dirty=new Set()
+  const lift=(i,dz)=>{
+   if(!putHeight(p,disturbed,base,i,dz))return
+   dirty.add(i).add(i-1).add(i+1).add(i-N).add(i+N)
+  }
+  // Crater profiles span stretched rows. Resample those only on impact
+  // or reload. Subsequent scoop cuts still update just their own nodes.
+  const refresh=i=>lift(i,terrainDelta(p.getX(i),p.getY(i),w))
+  if(rebuild)for(let i=0;i<p.count;i++)refresh(i)
+  for(const [x,y,dz] of terrainNodes(w)){
+   if(Math.abs(x-ox)>13||Math.abs(y-oy)>13)continue
+   const i=mid+Math.round((x-ox)*SCALE)+(mid-Math.round((y-oy)*SCALE))*N
+   if(!rebuild)lift(i,hits?terrainDelta(x,y,w):dz)
+   active.add(i)
+  }
+  if(!rebuild)for(const i of edited)if(!active.has(i))refresh(i)
+  edited=active
+  if(!dirty.size)return
+  const n=g.attributes.normal
+  if(rebuild)normals()
+  else for(const i of dirty){
+   const nx=(p.getZ(i-1)-p.getZ(i+1))/(p.getX(i+1)-p.getX(i-1))
+   const ny=(p.getZ(i+N)-p.getZ(i-N))/(p.getY(i-N)-p.getY(i+N)),len=Math.hypot(nx,ny,1)
+   n.setXYZ(i,nx/len,ny/len,1/len)
+  }
+  p.needsUpdate=n.needsUpdate=disturbed.needsUpdate=true
+ }
+ // Behind the terrain. Its centre follows the camera without parallax.
+ const earth=distantEarth(1000*Math.tan(.95*pi/180))
+ put(earth)
+ return {terrain,earth,reshape,contact,nearDetail,basin}
 }
 export function view(canvas){
  let seed=554;const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
  let renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false})
- renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap
- renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05
- const scene=new T.Scene(),cam=new T.PerspectiveCamera(37,1,.047,264)
- cam.up.set(0,0,1);scene.background=new T.Color(0x01030a)
- const {terrain,earth,rocks}=landscape(scene,rnd)
- const sun=new T.DirectionalLight(0xfff1de,4.15);loc(sun,-12,-14,13);sun.target.position.set(-1,0,0)
- sun.castShadow=true;sun.shadow.mapSize.set(2048,2048)
- Object.assign(sun.shadow.camera,{left:-15,right:15,top:15,bottom:-15,near:.15,far:55})
- sun.shadow.bias=-.00011;sun.shadow.normalBias=.009
- const fill=loc(new T.HemisphereLight(0xc6ddff,0x868696,.91),0,0,10)
- const edge=loc(new T.DirectionalLight(0xbddaff,1.07),7,8,3)
- scene.add(sun,sun.target,fill,edge)
- const metal=new T.MeshStandardMaterial({vertexColors:true,metalness:.31,roughness:.51,side:T.DoubleSide})
+ const remote=remoteView(renderer,articulate)
+ let remoteActive=false
+ renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
+ renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1
+ const scene=new T.Scene(),cam=new T.PerspectiveCamera(37,1,.047,1400)
+ cam.up.set(0,0,1);scene.background=new T.Color(0)
+ const suitView=helmetView(scene,renderer)
+ const {terrain,earth,reshape,contact,nearDetail,basin}=landscape(scene)
+ const stars=starField(),sky=surfaceSky(stars.sky),detector=sensor(renderer)
+ scene.add(sky.mesh)
+ // What polished metal sees: bright ground below, nothing above.
+ {const env=new T.Scene();env.add(new T.Mesh(new T.SphereGeometry(5,32,16),new T.ShaderMaterial({side:T.BackSide,
+  vertexShader:'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader:'varying vec3 d;void main(){gl_FragColor=vec4(vec3(smoothstep(.04,-.1,normalize(d).z)),1.);}'})))
+  const pm=new T.PMREMGenerator(renderer);scene.environment=pm.fromScene(env,.02).texture;pm.dispose()}
+ const sun=new T.DirectionalLight(0xfff6ea,1);sun.target.position.set(-1,-2,0)
+ const bounce=new T.HemisphereLight(0x000000,0xfff3e6,0),scatter=new T.AmbientLight(0xfff3e6,0)
+ bounce.position.set(0,0,1)
+ const shine=new T.DirectionalLight(0x9fc2ff,0);shine.position.set(...EARTH_DIR)
+ const earthScatter=new T.AmbientLight(shine.color,0)
+ const stellar=new T.HemisphereLight(0xd9e6ff,0,0)
+ scene.add(sun,sun.target)
+ const maps=solarMaps(scene,sun)
+ scene.add(bounce,scatter,shine,earthScatter,stellar)
+ const glowMap=glowTexture(),halos=[]
+ const impact=impactView(scene,glowMap)
+ const halo=(color,size,gain=1)=>{let s=new T.Sprite(new T.SpriteMaterial({map:glowMap,color,transparent:true,blending:T.AdditiveBlending,depthWrite:false}));s.scale.setScalar(size);halos.push([s,gain]);return s}
+ const uGlow={value:1}
+ const layer=new T.Plane(V(0,0,-1),0)
+ renderer.localClippingEnabled=true
+ const {metal,bind,assembly,enable,detail,build,wirePrint}=surfaces(uGlow,layer)
+ const pack=fn=>build(()=>packGeometry(fn))
+ const soil=new T.MeshStandardMaterial({color:new T.Color(.14,.134,.126),roughness:1});soil.onBeforeCompile=sh=>{sh.fragmentShader=lunar(sh.fragmentShader);solarShader(sh)}
  const add=(p,o,...v)=>{p.add(o);return loc(o,...v)}
  const group3=(p,...v)=>add(p,new T.Group(),...v)
  const mesh=(p,g,...v)=>{let o=add(p,new T.Mesh(g,metal),...v);o.castShadow=o.receiveShadow=true;return o}
  const make=(p,fn,...v)=>mesh(p,pack(fn),...v)
- const replace=(o,fn)=>{o.geometry.dispose();o.geometry=pack(fn)}
- let pivot=group3(scene),deck=group3(pivot,4.76,0,-1.61),base=group3(deck,4,0,0)
- make(base,H.ship)
- let decal=add(base,label('L U N A R     /     0 1',103),-4.83,-1.492,1.642)
- decal.rotation.x=pi/2;decal.scale.set(.9,1.15,1)
- let doors=[-1,1].map(i=>make(base,()=>H.hatch(i),-1.985,0,3.1))
- for(let i=0;i<2;i++)make(doors[i],()=>H.nose(i?1:-1),1.79,0,0)
- const work=add(base,new T.PointLight(0x7ceeff,2,3),-2.31,-.1,2.05)
- const flames=[]
- const fire=(x,y,z,side)=>{
-  let o=group3(base,x,y,z)
+ const base=tagBase(add(scene,assembly('lander-open')))
+ const {hull,legs,garage,shutter,noseDeck,hopper,bed}=base.parts
+ let decal=add(base,label('01',103),-4.83,-1.492,1.642)
+ decal.rotation.x=pi/2;decal.scale.set(.57,.86,1)
+ // 30% radiant efficiency, a circular cone per beam and inverse-square falloff.
+ const output=(key,angle)=>SENSOR*lampIntensity(key,angle)/SOLAR
+ const work=add(base,new T.PointLight(0x7ceeff,0,4,2),-2.31,-.1,2.05)
+ const flood=add(base,new T.SpotLight(0xfff0dc,0,26,.95,.55,2),-3.45,-1.51,2.8)
+ add(base,flood.target,-1.6,-6.5,0);flood.castShadow=true;flood.shadow.mapSize.set(1024,1024);flood.shadow.bias=-.0004
+ Object.assign(flood.shadow.camera,{near:.5,far:26})
+ const mast=add(noseDeck,new T.PointLight(0xfff0dc,0,15,2),0,-1.38,1.08)
+ const floodGlow=add(base,halo(0xfff0dc,.5,.7),-3.45,-1.51,2.8)
+ const mastGlow=add(noseDeck,halo(0xfff0dc,.34,.7),0,-1.34,1.02)
+ const bellyJets=jets(base,DESCENT_JETS,.16,.176,3.8,true,.16)
+ function fire(parent,x,y,z){
+  const o=group3(parent,x,y,z)
   for(let j=0;j<3;j++){
-   let q=add(o,new T.Mesh(new T.ConeGeometry(.235-j*.069,1,12,1,true),new T.MeshBasicMaterial({color:[0x447bff,0x5deaff,0xffffff][j],side:T.DoubleSide,blending:T.AdditiveBlending,transparent:true,opacity:.28+j*.17,depthWrite:false})),0,.5,0)
+   const plume=new T.CylinderGeometry(.168-.046*j,.032-.01*j,1,12,1,true)
+   add(o,new T.Mesh(plume,new T.MeshBasicMaterial({color:[0x336fff,0x5deaff,0xffffff][j],side:T.DoubleSide,blending:T.AdditiveBlending,transparent:true,opacity:.31+j*.19,depthWrite:false})),0,-.5,0)
   }
-  o.rotation.z=side?0:pi/2
-  if(side)o.rotation.x=-pi/2
-  add(o,halo(0x72cfff,1.7))
-  flames.push({o,side})
+  o.rotation.x=pi/2
+  add(o,halo(0x72cfff,1.15,3))
+  return o
  }
- for(let j=0;j<6;j++)fire(-8.74,.76*Math.cos(j*pi/3),1.61+.76*Math.sin(j*pi/3),0)
- for(let y of [-.73,.73])fire(-1.38,y,.43,1)
  const lattice=group3(base),boxes=new Map(),tileGeom=new T.BoxGeometry(.975,.975,1)
  const tileMat=new T.MeshBasicMaterial({visible:false})
- const cargo=pack(H.cargo),tire=pack(H.tire),vehicle=pack(H.roverBody)
- const utility=make(base,()=>{}),beacon=add(base,halo(0x46edff,1.71),-2.7,-1.96,1.02)
- const workers=[0,1].map(i=>{let a=group3(base);make(a,()=>H.carriage(i));return a})
- const armMesh=make(base,()=>{}),shine=add(base,halo(0x42faff,1.6))
- const material=make(base,()=>{}),carrier=make(base,()=>{})
+ let cargo=pack(H.cargo),wingGeom=pack(H.wing)
+ // Share the surface maps. Local UVs travel with a raised or tilted tray.
+ const looseSoil=new T.MeshStandardMaterial({map:terrain.material.map,normalMap:terrain.material.normalMap,
+  color:terrain.material.color,roughness:1})
+ looseSoil.onBeforeCompile=soil.onBeforeCompile
+ function heapGeometry(){
+  const g=pack(H.loadHeap),p=g.attributes.position
+  const uv=new T.BufferAttribute(new Float32Array(2*p.count),2)
+  for(let i=0;i<p.count;i++)uv.setXY(i,p.getX(i),p.getY(i))
+  return g.setAttribute('uv',uv)
+ }
+ let heapGeom=heapGeometry()
+ const crown=add(hopper,new T.Mesh(heapGeom,looseSoil),-2.7,-1.54,1.2305)
+ crown.castShadow=crown.receiveShadow=true
+ const stakeGeom=pack(()=>{C(0,0,.3,.011,.6,'a3acb8',6);B(.085,0,.545,.15,.006,.095,'af532e');C(0,0,.61,.02,.02,'a3acb8',8)})
+ const frames=new Map()
+ for(const [name,g] of [['cargo',cargo],['wing',wingGeom],['stake',stakeGeom]])bind(name,[new T.Mesh(g)])
+ // Prepare the articulated parts only when a player installs that hardware.
+ const components=new Map()
+ function component(name){
+  if(!components.has(name)){
+   const g=pack(H[name])
+   if(name==='reflector'){
+    const {position:p,surf}=g.attributes
+    for(let i=0;i<p.count;i++)if(p.getZ(i)===0)surf.setXYZ(i,.6,.18,0)
+   }
+   bind(name,[new T.Mesh(g)])
+   components.set(name,g)
+  }
+  return components.get(name)
+ }
+ // Folded service array and two optional 6 m² trackers. Their short
+ // edges lie along the north flank even at low Sun elevation.
+ const arrays=[]
+ let science
+ // Recessed bays in the cylindrical hull. Only the service faces project
+ // through the skin. Doors, bridge and collector lane stay unobstructed.
+ const bays={}
+ function socket(kind,x){
+  const dark='242d38',steel='a3acb8',white='e4e7e9',gold='edb84d'
+  const width=kind==='parcel'?.18:kind==='methane'?.58:.74
+  const panel=make(base,()=>{
+   B(0,0,0,width,.16,.46,steel,.014)
+   B(0,-.088,0,width-.03,.02,.434,dark)
+   if(kind==='rack'){
+    for(let i=0;i<6;i++){
+     const z=.17-i*.068
+     B(0,-.11,z,.64,.037,.056,white)
+     for(let j=-6;j<=6;j++)B(j*.035,-.133,z,.017,.01,.044,'111922')
+     B(-.28,-.135,z,.042,.012,.02,'de511b')
+    }
+   }else if(kind==='tank'||kind==='methane'){
+    for(const sign of [-1,1]){
+     const x=sign*width*.21
+     C(x,-.105,0,.098,.375,white,16,.024)
+     C(x,-.105,0,.1,.047,kind==='tank'?'377c94':gold,16)
+     for(const z of [-.136,.136])C(x,-.105,z,.1,.02,steel,16)
+    }
+   }else if(kind==='extractor'){
+    for(const sign of [-1,1]){
+     B(.22*sign,-.12,0,.192,.07,.36,white,.012)
+     for(let j=0;j<5;j++)B(.22*sign,-.165,.12-j*.06,.16,.03,.022,'586574')
+    }
+    C(0,-.14,0,.09,.36,gold,14)
+    for(let i=-1;i<=1;i++)C(0,-.14,i*.128,.101,.024,steel,14)
+   }else B(0,-.11,0,.102,.04,.128,gold)
+  },x,-1.43,1.295)
+  bind('socket-'+kind,[panel])
+  tag(panel,'equipment',kind)
+  const status=add(panel,new T.Mesh(new T.BoxGeometry(width*.74,.015,.014),
+   new T.MeshBasicMaterial({color:0x69ffdb})),0,-.106,.204)
+  return {panel,status}
+ }
+ function shipEquipment(w,sun,ramp){
+  const e=w.equipment
+  const bus=!w.tip&&(e.rack||e.extractor)?rates(w):null
+  for(const [k,x] of Object.entries(sockets)){
+   const fitted=e[k]||k==='methane'&&w.port.empty
+   if(!fitted&&!bays[k])continue
+   const {panel,status}=bays[k]??=socket(k,x)
+   panel.visible=!!fitted
+   status.visible=!!(k==='rack'?bus?.rackDraw:k==='extractor'&&bus?.extractor)
+  }
+  if(e.science&&!science)science=tag(mesh(garage,component('scienceCamera'),-1,-2.1,0),'equipment','science')
+  if(science){
+   science.visible=!!e.science&&ramp(6.4,7.3)>0
+   science.position.z=1.033+.6*ramp(6.4,7.3)
+  }
+  const arm=ramp(7.25,8.2),unfold=ramp(8.2,9)
+  const x=V(-sun.y,sun.x,0).normalize()
+  if(!x.lengthSq())x.set(1,0,0)
+  const aim=new T.Matrix4().makeBasis(x,sun.clone().cross(x),sun)
+  for(let i=0;i<3;i++){
+   const show=arm>0&&(i===0?!e.reactor||w.realism.remote:e.solar>=i)
+   let a=arrays[i]
+   if(!a&&show){
+    const root=group3(base,[-1.93,-4.43,-7.55][i],i?1.32:.86,i?1.91:1.13)
+    tag(root,'equipment','solar'+i)
+    const boom=mesh(root,component('powerBoom')),hub=group3(root)
+    const riser=mesh(root,component('powerBoom'))
+    riser.rotation.x=pi/2
+    // The two halves fold independently but share one panel exposure.
+    const wing=component('wingLeaf').clone()
+    const leaves=[-1,1].map(side=>{
+     const joint=group3(hub)
+     mesh(joint,wing,side*.75,0,0).scale.x=side*.5
+     return joint
+    })
+    if(!i)hub.scale.setScalar(Math.sqrt(PLANT.base/(6*panel({vis:1}))))
+    a=arrays[i]={root,boom,hub,riser,leaves,wing}
+   }
+   if(!a)continue
+   a.root.visible=show
+   if(!show)continue
+   stain(a.wing,'array',w.arrays?.[i]||{})
+   a.boom.scale.y=(i?1.45:1.21)*arm
+   a.riser.position.y=a.boom.scale.y
+   a.riser.scale.y=(i?.16:1.33)*arm
+   a.hub.visible=arm===1
+   loc(a.hub,0,a.boom.scale.y,a.riser.scale.y)
+   a.hub.quaternion.identity().slerp(new T.Quaternion().setFromRotationMatrix(aim),unfold)
+   a.leaves.forEach((leaf,j)=>leaf.rotation.y=(1-2*j)*(pi/2-.025)*(1-unfold))
+  }
+ }
+ const reading=add(noseDeck,thermometer())
+ const opening=group3(base)
+ function blanket(o){
+  // Each sheet retains its own dust samples. Only the one in the gripper
+  // needs to change shape during deployment.
+  o.sheet=mesh(o,component('blanket').clone())
+  o.bar=mesh(o,component('drawbar'),0,3,0)
+ }
+ function deployFilm(j){
+  opening.visible=j?.phase==='lock'&&j.k==='film'&&unroll(j)>0&&!j.fixed&&j.q>PLANT.place
+  if(!opening.visible)return
+  if(!opening.sheet)blanket(opening)
+  const d=j.dest,len=3*clamp((j.q-PLANT.place)/unroll(j))
+  loc(opening,d.x,d.y+filmOffset(d),d.z)
+  const p=opening.sheet.geometry.attributes.position,full=component('blanket').attributes.position
+  if(opening.job!==j){
+   // A recovered roll keeps the dust already on each portion of the tape.
+   p.copyArray(full.array);stain(opening.sheet.geometry,'plant',j);opening.job=j
+  }
+  // Preserve the pitch of the rows as the sheet feeds out of the cassette.
+  for(let i=0;i<p.count;i++)p.setY(i,Math.max(0,full.getY(i)-3+len))
+  p.needsUpdate=true;opening.bar.position.y=len
+  opening.sheet.geometry.computeBoundingSphere()
+ }
+ const equipment=new Map(),fallen=new Map(),reflectors=[]
+ const tracker=(parent,k)=>opticalTracker(parent,k,{add,make,group3,faceNormal})
+ const part=q=>q.carriage!=null?'carriage'+q.carriage:q.k||(q.shape?memberKey(q):'frame'+q.h)
+ const shape=(q,clip)=>q.carriage!=null?H.carriage(q.carriage):q.k?H.plant(q.k):
+  q.shape?member(q,clip?{drive:0,print:true}:undefined):H.frame(q.h)
+ // Keep movable equipment separate from the sintered lattice. Dropped
+ // objects use world coordinates and do not inherit further deck motion.
+ function coat(o,d){
+  if(d.carriage==null)stain(o.geometry,d.k?'plant':'frame',d)
+ }
+ function setup(o,d,clip=false){
+  if(o.userData.kind!==part(d)){
+   o.geometry.dispose()
+   o.geometry=d.cracked&&!d.k?brokenMember(d):pack(()=>shape(d,clip))
+   o.userData.kind=part(d)
+   delete o.userData.work
+   const name=d.shape&&!d.k?part(d)+(clip?'_bed':''):!d.k&&d.h===1?'frame':part(d)
+   bind(name,[o],clip)
+  }
+  coat(o,d)
+ }
+ function discard(o){
+  o.tracker?.dispose()
+  o.removeFromParent();o.geometry.dispose();o.sheet?.geometry.dispose();o.wing?.geometry.dispose()
+ }
+ function syncParts(cache,parent,list,attached){
+  const stale=new Set(cache.keys())
+  for(const d of list){
+   if(attached&&!d.k)continue
+   stale.delete(d.id)
+   let o=cache.get(d.id)
+   if(!o||o.userData.kind!==part(d)){
+    if(o)discard(o)
+    o=make(parent,()=>{});setup(o,d);cache.set(d.id,o)
+    tag(o,attached?'cell':'debris',d.id)
+    if(foldout(d.k))o.tracker=tracker(o,d.k)
+    if(d.k==='solar')o.wing=mesh(o,wingGeom.clone(),0,0,1.94)
+    if(d.k==='film')blanket(o)
+    if(d.k==='mirror'){
+     mesh(o,component('mirrorMast'))
+     o.face=mesh(o,component('reflector'),0,0,1.94)
+    }
+   }else coat(o,d)
+   if(o.sheet)stain(o.sheet.geometry,'plant',d)
+   if(o.wing)stain(o.wing.geometry,'array',d)
+   const mount=attached&&d.k==='film'?filmOffset(d):0
+   loc(o,d.x+(d.slide?.x||0),d.y+(d.slide?.y||0)+mount,d.z)
+   if(!attached){
+    o.rotation.set(d.roll||0,d.pitch||0,0)
+    // World position already includes the pivot displacement at release.
+    if(d.tip)o.quaternion.premultiply(tipRotation(d.tip))
+    o.tracker?.pose(0,V(0,0,1),d)
+   }
+  }
+  for(const id of stale){
+   discard(cache.get(id));cache.delete(id)
+  }
+ }
+ const intakeGlow=add(hopper,halo(0x46edff,.16),-2.7,-1.84,1.08)
+ const workers=[0,1].map(i=>tag(add(base,assembly('builder',i)),'builder',i))
+ // Service fittings stay attached to the wrist. Follow the same powered
+ // stroke on a parked carriage or the short collector arm.
+ const brush=make(scene,()=>{
+  C(0,0,-.046,.031,.092,'a3acb8')
+  B(0,0,-.092,.31,.082,.047,'ffa128',.012)
+  for(let i=-8;i<=8;i++)B(.017*i,0,-.144,.011,.072,.065,'edb84d')
+ })
+ const cartridge=make(scene,()=>{
+  B(0,0,-.08,.29,.18,.15,'586574',.024,.012)
+  for(const x of [-.093,.093])B(x,0,-.08,.03,.19,.158,'ffa128')
+  B(0,-.096,-.08,.098,.009,.061,'f3f1e8')
+ })
+ const towLine=make(scene,()=>C(0,0,0,.012,1,'edb84d',8))
+ const jumper=make(scene,leadPair)
+ const fixedParts=[]
+ function fixedPart(parent,fn,...v){
+  const mesh=make(parent,fn,...v)
+  fixedParts.push({mesh,fn})
+  return mesh
+ }
+ const antenna=fixedPart(base,H.antenna,-.43,-2.7,1.75)
+ tag(antenna,'equipment','radio')
+ const stopped=add(base,new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(.69,.93,.3)),new T.LineBasicMaterial({color:0xff581f,depthTest:false,transparent:true,opacity:.95})))
+ const spark=add(base,halo(0xfff0c8,.9,4))
+ // Ray guides are an overlay. In vacuum only the illuminated receiver
+ // shines. Use the same successful paths as the nine-ray heat integral.
+ const beamGeometry=new T.BufferGeometry()
+ const rays=add(noseDeck,new T.LineSegments(beamGeometry,new T.LineBasicMaterial({
+  color:0xffcf75,transparent:true,opacity:.52,depthWrite:false,blending:T.AdditiveBlending})))
+ rays.frustumCulled=false
+ const focus=add(noseDeck,halo(0xffbd48,1.6),...RECEIVER)
+ const relay=iceLighting(noseDeck)
+ function mirrors(w,bus,j,sun){
+  let power=0,n=0
+  reflectors.length=0
+  relay.reset()
+  for(const c of w.cells)if(c.k==='mirror'||foldout(c.k)){
+   const o=equipment.get(c.id),duty=bus.tracking[c.id]
+   const beam=(duty||j?.salvage===c.id&&c.k==='reflector')&&mirrorBeam(w,c)
+   const normal=c.k==='pv'?sun:beam?V(...beam.normal):V(0,0,1)
+   if(o.tracker){
+    const f=j?.salvage===c.id&&j.phase==='lock'?1-clamp((j.q-PLANT.place)/unroll(j)):1
+    o.tracker.pose(f,normal,c)
+    if(o.tracker.mirror&&f===1)reflectors.push(o.tracker)
+   }else faceNormal(o.face,normal)
+   if(!duty||!beam?.kw)continue
+   if(c.aim==='ice')relay.collect(o,beam.target,beam.kw*duty)
+   else power+=beam.kw*duty
+   let p=beamGeometry.attributes.position
+   if(!p){
+    // 180 is the construction limit. Each successful ray has two endpoints.
+    p=new T.BufferAttribute(new Float32Array(180*9*2*3),3).setUsage(T.DynamicDrawUsage)
+    beamGeometry.setAttribute('position',p)
+   }
+   for(const pt of beam.points){p.setXYZ(n++,...pt);p.setXYZ(n++,...beam.target)}
+  }
+  rays.visible=n>0;focus.visible=power>0
+  if(n){
+   beamGeometry.setDrawRange(0,n)
+   beamGeometry.attributes.position.needsUpdate=true
+  }
+  if(power){
+   focus.material.opacity=clamp(power/2,.15,1)
+   focus.scale.setScalar(.65+Math.sqrt(power)*.65)
+  }
+  return power
+ }
+ // The part in the furnace is full size from the first layer. A clip plane at the sinter line reveals it.
+ const material=make(base,()=>{}),carrier=make(base,()=>{}),driver=make(base,()=>{})
+ tag(material,'equipment','furnace')
+ function actuate(o,d,progress){
+  const key=[progress.drive,progress.tighten].join()
+  if(o.userData.work===key)return
+  o.userData.work=key
+  articulate(o,()=>member(d,progress))
+ }
+ function toolAt(job,p,drive,tighten,release,travel=0,staged=false){
+  driver.visible=true
+  loc(driver,p[0],p[1],p[2]-.069)
+  const kit=staged&&job.tie
+  const kind=['tool',memberKey(job),job.access,kit].join(':'),work=[drive,tighten,release,travel].join()
+  const makeTool=()=>{
+   fittingTool(job,drive,tighten,release,travel)
+   if(kit)stays(job,0)
+  }
+  if(driver.userData.kind!==kind){
+   driver.geometry.dispose()
+   driver.geometry=pack(makeTool)
+   bind(kind,[driver])
+   driver.userData.kind=kind
+  }else if(driver.userData.work!==work)articulate(driver,makeTool)
+  driver.userData.work=work
+ }
+ let door=0
+ // Point at fraction s of the way along a polyline, by length.
+ const via=(pts,s)=>{
+  const at=[0];for(let i=1;i<pts.length;i++)at.push(at[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1],pts[i][2]-pts[i-1][2]))
+  const u=clamp(s)*at[at.length-1];let k=1;while(k<pts.length-1&&at[k]<u)k++
+  return mix(pts[k-1],pts[k],smooth((u-at[k-1])/(at[k]-at[k-1]||1)))
+ }
  const highlight=add(base,new T.LineSegments(new T.EdgesGeometry(tileGeom),new T.LineBasicMaterial({color:0xffc554,depthTest:false,transparent:true,opacity:.98})))
  const ghost=add(base,new T.Mesh(tileGeom,new T.MeshBasicMaterial({color:0x51ffd6,opacity:.135,transparent:true,depthWrite:false})))
+ // A construction drawing has no physical reflection or shadow. Shade its
+ // normals in view space in one pass. Compiling two transparent PBR variants
+ // here used to block the first placement on the GL program info queries.
+ const preview=add(base,new T.Mesh(new T.BufferGeometry(),new T.MeshMatcapMaterial({
+  color:0x51ffd6,opacity:.59,transparent:true,side:T.DoubleSide,forceSinglePass:true})))
+ const previewTie=add(preview,new T.Mesh(new T.BufferGeometry(),new T.MeshBasicMaterial({color:0xffb43f})))
+ const previewExtras=group3(preview)
+ const scheduledParts=group3(base)
+ const drawingInk=new T.MeshBasicMaterial({color:0x57c6ff,transparent:true,opacity:.43,depthWrite:false})
+ drawingInk.color.multiplyScalar(SENSOR/6)
+ function drawPlans(w,visible){
+  const orders=visible?plans(w):[]
+  for(let i=0;i<Math.max(orders.length,scheduledParts.children.length);i++){
+   const d=orders[i]?.dest
+   const mesh=scheduledParts.children[i]||add(scheduledParts,new T.Mesh(new T.BufferGeometry(),drawingInk))
+   mesh.visible=!!d
+   if(!d)continue
+   if(mesh.userData.kind!==part(d)){
+    mesh.geometry.dispose()
+    mesh.geometry=pack(()=>shape(d))
+    mesh.userData.kind=part(d)
+   }
+   loc(mesh,d.x,d.y+(d.k==='film'?filmOffset(d):0),d.z)
+  }
+ }
+ // Reuse the same geometry as installed equipment. No new physical part
+ // exists and these drawings have no pick identity for inspection.
+ function previewPart(d,normal){
+  if(preview.userData.kind!==part(d)){
+   preview.geometry.dispose()
+   preview.geometry=pack(()=>shape({...d,tie:false}))
+   previewTie.visible=!!d.tie&&!d.k
+   if(previewTie.visible){
+    previewTie.geometry.dispose()
+    previewTie.geometry=pack(()=>stays(d,1))
+   }
+   previewExtras.clear()
+   const attachment=(g,...p)=>add(previewExtras,new T.Mesh(g,preview.material),...p)
+   if(d.k==='film'){
+    attachment(component('blanket'))
+    attachment(component('drawbar'),0,3,0)
+   }else if(d.k==='mirror'||foldout(d.k)){
+    attachment(component('mirrorMast'))
+    attachment(d.k==='pv'?wingGeom:component('reflector'),0,0,1.94)
+   }else if(d.k==='solar')attachment(wingGeom,0,0,1.94)
+   preview.userData.kind=part(d)
+  }
+  if(d.k==='mirror'||d.k==='solar'||foldout(d.k))faceNormal(previewExtras.children.at(-1),normal)
+  loc(preview,d.x,d.y+(d.k==='film'?filmOffset(d):0),d.z)
+  preview.material.color.copy(ghost.material.color).multiplyScalar(SENSOR/6)
+ }
  const outline=add(ghost,new T.LineSegments(new T.EdgesGeometry(tileGeom),new T.LineBasicMaterial({color:0x73ffe7,transparent:true,opacity:.92})))
- const fleet=[],ore=new Map(),glow=halo(0xffa12b,1.2)
- const shiplet=make(scene,()=>{
-  C(0,0,.56,.58,1.06,'c9cfd3',16);C(0,0,.68,.598,.13,'ea6324',16)
-  C(0,0,1.18,.47,.25,'8a949d',12);C(0,0,1.36,.31,.16,'384351',12)
-  for(let i of [-1,1])for(let k of [-1,1])rod([.66*i,.66*k,0],[.31*i,.31*k,.59],.051,'454e56')
- })
- add(shiplet,halo(0x70dfff,2),0,0,-.1)
- let projectile=mesh(scene,cargo);add(projectile,halo(0x8cddff,2))
- let beltBoxes=[],pulse=add(base,halo(0xffc25c,1))
- const fall=mesh(scene,cargo),streak=add(fall,halo(0xffb568,2))
- const dustG=new T.BufferGeometry(),pt=new Float32Array(480*3)
+ const fleet=[],stakes=new Map()
+ const boundary=new T.BufferGeometry(),edgePoints=new T.BufferAttribute(new Float32Array(4*64*3),3)
+ boundary.setAttribute('position',edgePoints)
+ const gradeOutline=add(scene,new T.LineLoop(boundary,new T.LineBasicMaterial({color:0x67f6fc})))
+ gradeOutline.frustumCulled=false
+ // Unlit guides and overlays were authored at the reference daylight gain.
+ for(const guide of [stopped,highlight,reading,previewTie,gradeOutline,rays])guide.material.color.multiplyScalar(SENSOR/6)
+ // Keep one rig per landing site. The original painted supply pods sit
+ // outboard of the pallet, leaving the northbound egress lane unobstructed.
+ const landers=[]
+ // Extend the legs farther on the low side of a sloping site. Leave
+ // clearance below both pod nozzles and under the aft tank supports.
+ function shipLevel({x,y},k,road){
+  let z=road(x,y)
+  for(const s of [-1,1])
+   z=Math.max(z,road(x+s*1.02*k,y+.25*k)-.04*k,road(x+s*.946*k,y-.807*k)-.15*k)
+  return z
+ }
+ function supplyRig(){
+  const o=group3(scene),pods=[],jacks=[]
+  mesh(o,component('shipletDeck'))
+  for(const side of [-1,1]){
+   const pod=add(o,assembly('supply'),side*1.02,.25,0)
+   pod.scale.setScalar(.59)
+   pods.push(pod)
+   jacks.push(mesh(o,component('shipletJack'),side*.946,-.807,.41))
+  }
+  const ramp=mesh(o,component('shipletRamp'),0,.75,.6)
+  const jib=mesh(o,component('cargoJib'),0,-1.29,2.68)
+  const line=mesh(o,component('cargoLine'))
+  return {o,pods,jacks,ramp,jib,line,plume:fire(o,0,0,.14),cases:[]}
+ }
+ // A packed rover and a case stay the same size in all three vehicles.
+ const caseScale=(box,k=1)=>box.scale.set(1.3/k,1.3/k,2.03/k)
+ function showManifest(rig,ship,k,w,index,road){
+  const {o,jib,line,cases}=rig,waiting=ship.items.rover>0
+  if(ship.crew&&!rig.ascent)rig.ascent=make(o,ascentCabin)
+  if(rig.ascent){
+   rig.ascent.visible=!!ship.crew
+   rig.ascent.scale.setScalar(1/k)
+   rig.ascent.position.z=.6-.6/k
+  }
+  const rolling=w.rovers.some(r=>r.ramp?.index===index)
+  if(waiting&&!rig.stowed){
+   rig.stowed=add(o,assembly('rover'))
+   rig.equip=roverRig(rig.stowed,make)
+   rig.bin=make(rig.stowed,()=>{trayWalls();trayGate()},-.53,0,.6)
+  }
+  if(rig.stowed){
+   rig.stowed.visible=waiting&&!rolling
+   if(rig.stowed.visible){
+    const {m,wrist}=rig.equip({spec:ship.roverSpecs?.[0]??ship.roverSpec},w.sun,true)
+    rig.bin.scale.z=bedDepth(m.cap)
+    poseScoop(wrist,[.67,-.11,.55])
+   }
+   rig.stowed.rotation.z=pi/2
+   rig.stowed.scale.setScalar(1/k)
+   loc(rig.stowed,0,0,.6-.02/k)
+  }
+  // One case represents one actual trip. Draw the exposed stacks on
+  // the lift, keeping the central lane free until the last rover leaves.
+  const cols=Math.floor(1.3*k/.63),rows=waiting||rolling?1:Math.floor(1.94*k/.63)
+  const layers=Math.floor(1.93*k/.62),room=cols*rows*layers,left={...ship.items}
+  let n=0
+  while(n<room){
+   const batch=freightBatch(left)
+   if(!batch.mass)break
+   for(const [key,num] of Object.entries(batch.items))left[key]-=num
+   n++
+  }
+  while(cases.length<n)cases.push(mesh(o,cargo))
+  for(const [i,box] of cases.entries()){
+   box.visible=i<n
+   if(!box.visible)continue
+   const layer=Math.floor(i/cols)%layers,row=Math.floor(i/(cols*layers))
+   loc(box,(i%cols-(cols-1)/2)*.63/k,-1.21+(.315+row*.63)/k,.6+layer*.62/k)
+   caseScale(box,k);box.rotation.set(0,0,0)
+  }
+  const i=w.rovers.findIndex(r=>r.loading?.index===index)
+  line.visible=n>0&&i>=0
+  jib.rotation.z=0;jib.scale.y=.66
+  if(n&&i<0){portHardware.lift(w,ship,cases[n-1],jib,line,road);return}
+  if(!line.visible)return
+  // Raise the package clear, slew and extend to the actual stopped
+  // collector (including its attitude), then lower it onto the rim.
+  const box=cases[n-1],truck=fleet[i].o,p=w.rovers[i].loading.p
+  const bin=o.worldToLocal(truck.localToWorld(V(-.25,0,.7)))
+  const lift=smooth(p/.24),reach=smooth((p-.24)/.46),lower=smooth((p-.7)/.3)
+  const v=box.position
+  v.z+=(2.53-.62/k-v.z)*lift
+  v.x+=(bin.x-v.x)*reach;v.y+=(bin.y-v.y)*reach
+  v.z+=(bin.z-v.z)*lower
+  box.quaternion.slerp(truck.quaternion,lower)
+  jib.rotation.z=-Math.atan2(v.x,v.y-jib.position.y)
+  jib.scale.y=Math.hypot(v.x,v.y-jib.position.y)
+  loc(line,v.x,v.y,jib.position.z)
+  line.rotation.z=box.rotation.z
+  line.scale.z=jib.position.z-v.z-.54/k
+ }
+ const drawReactor=reactorView({scene,add,make:fixedPart,group3,label,metal})
+ const drawWinter=winterView({scene,base,add,make,group3,label,faceNormal,metal})
+ const drawLines=lineView(scene,metal,soil,base)
+ const portHardware=spaceportView(scene,metal,shipLevel)
+ const drawDriver=driverView(scene,metal)
+ const drawPods=landedPods(scene,metal)
+ // Use the same shell from the surface, with its feet stowed in the
+ // cradle. The two arm timers stop whenever the rover loses power.
+ function podHandling(w,f,r,road){
+  const id=r.freight?.pod??r.loading?.pod
+  if(f.pod)f.pod.visible=false
+  if(id==null)return
+  const p=findPod(w,id)
+  if(!p||p.stored!=null)return
+  const {o}=f,loading=r.loading?.pod===id
+  const bed=[-.25,0,.603],stow=[.67,-.11,.55]
+  const progress=loading?r.loading.p:r.unloading?r.unloading/(PLANT.place*armTime(w)):1
+  const start=loading?o.worldToLocal(V(p.x,p.y,road(p.x,p.y)+.12)).toArray():[.93,0,.42]
+  const mount=f.pod??=make(o,samplePod)
+  mount.visible=!loading||progress>.2
+  if(progress>=1){loc(mount,...bed);return}
+  // Lift clear of the chassis, swing over the tray, lower to the bed.
+  // On delivery the same stroke runs in reverse to the receiving hatch.
+  const u=loading?clamp((progress-.2)/.63):clamp(progress/.83)
+  const pos=via([start,[start[0],start[1],.843],[bed[0],0,.843],bed],u)
+  loc(mount,...pos)
+  const a=pi*clamp((start[0]-pos[0])/(start[0]-bed[0]))
+  const grip=[pos[0]-.2*Math.cos(a),pos[1]-.2*Math.sin(a),pos[2]+.21]
+  return mix(stow,grip,smooth(Math.min(loading?progress/.2:1,(1-progress)/.17)))
+ }
+ const drawTown=townView(scene,metal,SENSOR/6)
+ let tour
+ const drawFoundry=metalWorks({base,add,group3,make:fixedPart,pack,wirePrint})
+ const drawMachines=machineWorks({scene,add,group3,make:fixedPart,pack})
+ const drawStock=stockGuard({base,make:fixedPart})
+ // Shared components are used by multiple deployed leaves and supply
+ // flights. Restore independent dust buffers on each exposed surface.
+ function rebuildHardware(){
+  const swaps=new Map()
+  function replace(old,g){
+   old.dispose()
+   swaps.set(old,g)
+   return g
+  }
+  for(const {mesh,fn} of fixedParts)mesh.geometry=replace(mesh.geometry,pack(fn))
+  for(const [name,g] of [...components]){
+   components.delete(name)
+   replace(g,component(name))
+  }
+  cargo=replace(cargo,pack(H.cargo))
+  heapGeom=replace(heapGeom,heapGeometry())
+  wingGeom=replace(wingGeom,pack(H.wing))
+  for(const [name,g] of [['cargo',cargo],['wing',wingGeom]])bind(name,[new T.Mesh(g)])
+  for(const array of arrays)if(array)array.wing=replace(array.wing,component('wingLeaf').clone())
+  if(opening.sheet)replace(opening.sheet.geometry,component('blanket').clone())
+  for(const o of [...equipment.values(),...fallen.values()])delete o.userData.kind
+  scene.traverse(o=>{
+   if(swaps.has(o.geometry))o.geometry=swaps.get(o.geometry)
+  })
+  for(const o of [...frames.values(),material,carrier,preview])delete o.userData.kind
+  for(const rig of landers)rig.ship=null
+  delete opening.job
+  prev=''
+ }
+ const {visitor,umbilical}=portView({scene,garage,add,make,group3,label,shipLevel,metal})
+ let beltBoxes=[],pulse=add(base,halo(0xffc25c,1,2))
+ const reflect=planarReflection({renderer,scene,sky,stars,earth},[rays,reading,ghost,preview,highlight,stopped,pulse,gradeOutline])
+ // Dust is thrown, not blown: with no air each grain flies a parabola under 1.62 m/s² and stops where it lands.
+ const DUST=1600,dustG=new T.BufferGeometry(),pt=new Float32Array(DUST*3).fill(-99),vel=new Float32Array(DUST*3)
  dustG.setAttribute('position',new T.BufferAttribute(pt,3))
- const dust=add(scene,new T.Points(dustG,new T.PointsMaterial({size:.053,color:0xb8a99b,transparent:true,opacity:.71,depthWrite:false})))
+ const dust=add(scene,new T.Points(dustG,new T.PointsMaterial({size:.045,map:glowMap,color:0x8a8378,transparent:true,opacity:.75,depthWrite:false})))
  dust.frustumCulled=false
- let motes=Array.from({length:480},()=>[rnd()*pi*2,rnd(),rnd()])
- let prev='',W=0,Ht=0,Q,old='',cameraPos=null,aim=null,prevMode='',frameTime=0
- let ray=new T.Raycaster()
+ // Resolve the fast sheet at its actual age, independent of frame rate.
+ // Sweep the intervening terrain so a skipped frame cannot put grains
+ // behind the crest which stopped them. The far field is sub-pixel.
+ const burstGeometry=new T.BufferGeometry(),burstPoints=new T.BufferAttribute(new Float32Array(768*3),3)
+ burstGeometry.setAttribute('position',burstPoints)
+ const burst=add(scene,new T.Points(burstGeometry,dust.material))
+ burst.frustumCulled=false
+ let lastBurst,front=0,plumeRays=[]
+ function landingBurst(w,road){
+  const source=w.plumes?.at(-1),d=source&&(w.t-source.t)*EJECTA.speed
+  burst.visible=!!source&&d>=0&&d<140
+  if(!burst.visible)return
+  if(source!==lastBurst||d<front){
+   lastBurst=source;front=0
+   plumeRays=Array.from({length:Math.floor(256*source.kg/EJECTA.kg)},(_,i)=>{
+    const a=i*Math.PI*(3-Math.sqrt(5))
+    return {x:Math.cos(a),y:Math.sin(a),s:EJECTA.slope*((i*73)%257)/257}
+   })
+  }
+  let count=0
+  for(const ray of plumeRays){
+   if(ray.hit)continue
+   for(let r=front;r<d;r+=r<12?.1:.5){
+    const z=source.z+ray.s*r-G*r*r/(2*EJECTA.speed**2)
+    if(z<=road(source.x+ray.x*r,source.y+ray.y*r)){ray.hit=true;break}
+   }
+   if(!ray.hit)burstPoints.setXYZ(count++,source.x+ray.x*d,source.y+ray.y*d,
+    source.z+ray.s*d-G*d*d/(2*EJECTA.speed**2))
+  }
+  front=d;burstGeometry.setDrawRange(0,count);burstPoints.needsUpdate=true
+ }
+ let grain=0,particleShare=1,emission=0
+ const throwDust=(x,y,z,vx,vy,vz)=>{
+  emission+=particleShare
+  if(emission<1)return
+  emission--
+  const i=grain*3;grain=(grain+1)%DUST;pt[i]=x;pt[i+1]=y;pt[i+2]=z;vel[i]=vx;vel[i+1]=vy;vel[i+2]=vz
+ }
+ // Allocate one reusable draw call per simultaneous stream, on demand.
+ const grainShape=new T.IcosahedronGeometry(.0024),grainMatrix=new T.Matrix4(),streams=[]
+ function makeStream(){
+  const grains=add(scene,new T.InstancedMesh(grainShape,soil,144*fragments(1)))
+  grains.frustumCulled=false;grains.receiveShadow=true
+  grains.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  const color=new T.Color()
+  for(let i=0;i<grains.count;i+=2){
+   color.setScalar(1+.37*Math.sin(24.1*i))
+   grains.setColorAt(i,color);grains.setColorAt(i+1,color)
+  }
+  return grains
+ }
+ function discharge(w){
+  const k=intakeScale(w.raw)
+  crown.visible=k>0&&!w.tip
+  if(crown.visible)crown.scale.set(k*.39/.268,k*.21/.268,k*.1/.216)
+  let n=0
+  for(const r of w.rovers)if(r.tipping?.air.length){
+   const grains=streams[n++]??=makeStream()
+   grains.visible=true;grains.castShadow=particleShare>=.5;grains.count=0
+   const emit=(x,y,z,size)=>{
+    grainMatrix.makeScale(size,size,size)
+    grainMatrix.setPosition(x,y,z)
+    grains.setMatrixAt(grains.count++,grainMatrix)
+   }
+   for(const p of r.tipping.air)shower(p,w.t-p.start,fragments(particleShare),emit)
+   grains.instanceMatrix.clearUpdateRanges()
+   grains.instanceMatrix.addUpdateRange(0,16*grains.count)
+   grains.instanceMatrix.needsUpdate=true
+  }
+  for(;n<streams.length;n++)streams[n].visible=false
+ }
+ let soilReady=false
+ let flight,expedition
+ // On a parallel driver, submit the flight shaders while the player
+ // reads the title screen. The regular draw path can take over as soon
+ // as it needs them. No clock, world, exposure or audio is advanced.
+ function primeFlight(){
+  if(flight||!fleet[0]||!renderer.extensions.has('KHR_parallel_shader_compile'))return
+  flight=flightView(scene.environment,stars.sky)
+  const rover=fleet[0].o
+  flight.payload.add(base,rover)
+  try{detector.prime(flight.scene,flight.camera)}
+  finally{scene.add(base,rover)}
+ }
+ function expose(world,camera,light,rotation,dt,u,viewport){
+  const peak=stars.draw(renderer,camera,rotation,u.graphics,viewport)
+  const result=detector.draw(world,camera,light,peak,dt,u,__QA__&&u.manual&&!u.benchmark,viewport)
+  if(__QA__)u.exposure=result
+ }
+ let prev='',W=0,Ht=0,Q,resolution,cameraPos=null,aim=null,lastT=-1,lastIntro=0
+ const ray=new T.Raycaster()
+ let surfaceSites=[],pads=[]
  const project=vec=>{let v=vec.clone().project(cam);return [(v.x+1)*W/2,(1-v.y)*Ht/2,v.z<1&&v.z>-1]}
  const post=(x,y,z)=>project(base.localToWorld(V(x,y,z)))
+ function viewport(u){
+  if(W===innerWidth&&Ht===innerHeight&&Q===u.lite&&resolution===u.renderScale)return
+  W=innerWidth;Ht=innerHeight;Q=u.lite;resolution=u.renderScale
+  const ratio=Math.min(resolution/100,renderer.capabilities.maxTextureSize/Math.max(W,Ht))
+  if(!renderer.xr.isPresenting){renderer.setPixelRatio(ratio);renderer.setSize(W,Ht,false)}
+  cam.aspect=W/Ht;renderer.shadowMap.enabled=!Q
+  metal.needsUpdate=soil.needsUpdate=terrain.material.needsUpdate=true
+ }
  function draw(w,u,dt){
+  if(__QA__){renderer.info.autoReset=false;renderer.info.reset()}
+  if(u.ryugu?.mission&&u.observe?.startsWith('ryugu')&&!renderer.xr.isPresenting){
+   if(remoteActive){remoteActive=false;W=0;canvas.style.objectFit=''}
+   viewport(u)
+   cameraPos=null;u.offline=false
+   expedition??=ryuguView(renderer,stars.sky,scene.environment,expose,articulate)
+   expedition.draw(u,dt)
+   const hidden=()=>[0,0,false]
+   return {project:hidden,post:hidden,ground:hidden,r:hidden()}
+  }
+  expedition?.hide()
+  if(u.observe==='walk'&&u.walk){
+   remoteActive=true
+   tour??=townTour(renderer)
+   tour(u.remote?u.remote.report:w,u,dt)
+   const hidden=()=>[0,0,false]
+   return {project:hidden,post:hidden,ground:hidden,r:hidden()}
+  }
+  if(u.remote||renderer.xr.isPresenting&&!u.helmet){
+   remoteActive=true
+   const r=u.remote
+   const chart=remote.render(r?.external&&r.report?
+    {...r,inspectFocus:chartFocus(r.report,u)??r.inspectFocus,grade:u.grade,linePreview:u.linePreview,buildPreview:u.clean?null:u.buildPreview}:r||{},dt)
+   const hidden=()=>[0,0,false]
+   return chart||{project:hidden,post:hidden,ground:hidden,r:hidden()}
+  }
+  if(remoteActive){
+   remoteActive=false;W=0;cameraPos=null;canvas.style.objectFit=''
+  }
   let t=u.intro,land=t>=9,j=w.jobs[0],clock=w.t,aspect=innerWidth/innerHeight
-  if(W!==innerWidth||Ht!==innerHeight||Q!==u.lite){
-   W=innerWidth;Ht=innerHeight;Q=u.lite
-   renderer.setPixelRatio(Q?.73:Math.min(1.8,devicePixelRatio,Math.sqrt(2800000/(W*Ht))))
-   renderer.setSize(W,Ht,false);cam.aspect=aspect;renderer.shadowMap.enabled=!Q
-   rocks.visible=!Q;metal.needsUpdate=true;terrain.material.needsUpdate=true
+  const f=u.flight,space=f?.axis!=null&&!f.local,approaching=f?.local
+  const {density=2,reach=14,texture=2}=u.graphics||{}
+  particleShare=(u.graphics?.particles??100)/100
+  dust.visible=particleShare>0
+  if(detail(density,texture))rebuildHardware()
+  nearDetail.value.set([0,.55,1,1.45][density],reach,[2,1,0,0][texture])
+  enable.value.set(u.graphics?.ao===false||__QA__&&u.ao===false?0:1,__QA__&&u.dust===false?0:1,smooth((t-4.01)/1.46))
+  const road=(x,y)=>deckGround(x,y,w)
+  pads=[w.port,...w.aprons||[]]
+  const task=land&&w.maintenance?.active
+  if(task?.actor){
+   const type=task.actor.startsWith('builder')?'builder':'rover'
+   for(const node of [cartridge,brush,towLine,jumper])tag(node,type,Number(task.actor.slice(type.length)))
   }
-  // Scripted vertical landing, damped rotation around the tail, then deployment.
-  const turn=smooth((t-3.1)/4.25),open=smooth((t-7.15)/1.85)
-  const ang=(1-turn)*pi/2
-  pivot.rotation.y=-ang
-  pivot.position.set(-8.76+Math.sin(ang)*1.5,0,1.61*Math.cos(ang)+.065*Math.sin(ang)+8.6*(1-smooth(t/3.12)))
-  deck.rotation.set(w.roll,w.pitch,0);doors.forEach((d,i)=>d.rotation.x=(i?1:-1)*open*1.46)
-  for(let {o,side} of flames){
-   o.visible=side?t>3.06&&t<7.22:t<3.01
-   if(o.visible)o.scale.y=(side?2.1:3.3)*(.85+.15*Math.sin(t*87))*(side?Math.sin(pi*turn):1-smooth((t-2.1)/.98))
+  if(j)for(const node of [carrier,opening,driver])tag(node,'builder',j.who)
+  antenna.visible=land&&!!w.equipment.mast
+  brush.visible=cartridge.visible=towLine.visible=jumper.visible=false
+  function servicePose(node,rest,carriage){
+   const {x,y,z}=task.point,p=task.progress
+   const cleaning=task.action==='clean'
+   const to=V(x+(cleaning?.085*Math.sin(10*pi*p):0),y,z+(cleaning?.175:.158))
+   const f=smooth(Math.min(p,1-p)*5)
+   const tip=node.worldToLocal(to)
+   const at=V(...rest).lerp(tip,f)
+   const mobile=!carriage,pivot=mobile?V(.29,-.13,.635):V(...carriage).add(V(0,0,.37))
+   at.sub(pivot).clampLength(0,mobile?.8:2.4).add(pivot)
+   const tool=cleaning?brush:cartridge
+   tool.visible=task.action!=='inspect'&&task.action!=='jump'
+   tool.position.copy(node.localToWorld(at.clone()))
+   return at.toArray()
   }
-  const sig=w.rev+'|'+w.cells.map(c=>c.id+':'+c.k).join(',')
+  const patch=u.grade||w.rovers[0]?.grade
+  gradeOutline.visible=!!patch&&land&&!u.clean
+  if(gradeOutline.visible){
+   const {x,y,width,height}=patch
+   const corners=[[-1,-1],[1,-1],[1,1],[-1,1]]
+   for(let i=0;i<4;i++)for(let j=0;j<64;j++){
+    const [a,b]=mix(corners[i],corners[(i+1)%4],j/64),X=x+a*width/2,Y=y+b*height/2
+    edgePoints.setXYZ(i*64+j,X,Y,road(X,Y)+.018)
+   }
+   edgePoints.needsUpdate=true
+  }
+  viewport(u)
+  // Fixed units throughout the HDR scene. The meter never controls a source.
+  const s=w.sun,up=clamp(s.z),direction=V(s.x,s.y,s.z)
+  sun.target.position.set(-1,-2-(approaching?f.downrange:0),approaching?f.altitude-terminal(0).altitude:0)
+  sun.position.copy(direction).multiplyScalar(60).add(sun.target.position)
+  const busState=rates(w),lights=busState.lights
+  const basePower=land?lights.base:0
+  const bus=output('base',flood.angle)*basePower
+  flood.intensity=bus*(w.equipment.rails?.8:1)
+  mast.intensity=output('base')*basePower*.2
+  uGlow.value=0
+  for(const [h,gain] of halos)h.material.opacity=gain*SENSOR*.01
+  intakeGlow.material.opacity=basePower*SENSOR*.001
+  floodGlow.material.opacity=mastGlow.material.opacity=basePower*SENSOR*.012
+  earth.material.uniforms.uSun.value.copy(direction)
+  earth.material.uniforms.uGain.value=SENSOR*.3
+  earth.material.uniforms.uLite.value=Q
+  earth.rotation.y=w.t/86164*2*pi
+  // Horizontal terminal descent. The four belly bells stay parallel to Z.
+  // Each ramp moves a rigid assembly, including when scrubbing the film in QA.
+  const ramp=(a,b)=>smooth((t-a)/(b-a)),height=space?0:f?.altitude??terminal(t).altitude
+  const align=ramp(7.14,7.65)
+  base.position.set(0,0,height-(w.sink||0));base.rotation.set(w.roll,w.pitch,0)
+  if(w.tip){
+   const {x,y,z}=w.tip,pivot=V(x,y,z),q=tipRotation(w.tip)
+   base.position.sub(pivot).applyQuaternion(q).add(pivot)
+   base.quaternion.premultiply(q)
+  }
+  bellyJets(space?f.engine==='belly':t<3.85,0,f?.time??t,f?.altitude??height)
+  // Clear the moving arm and cargo before the transfer. The rails stay open
+  // along the whole centre line, including above the tallest printed frame.
+  const ready=q=>q?smooth((q.p-.61)/.17):0
+  let retract=ready(j)
+  if(j?.phase==='back')retract=Math.max(smooth(j.s/.8),ready(w.jobs[1]))
+  // Slats follow the curved guide and park under the roof.
+  const step0=clamp(clock-(draw.last??clock),0,1);draw.last=clock
+  const want=w.rovers.some(r=>Math.hypot(r.x-BAY.x,r.y-BAY.y)<1.5&&(r.hold||0)<PLANT.hoist-.2)
+  if(!w.rovers.length)door=0
+  else if(!land)door=ramp(6.38,7.49)
+  else if(lastT<0)door=want||!clock?1:0
+  else if(!w.tip)door=clamp(door+(want?1:-1)*step0/1.5)
+  base.deploy(t,door,retract)
+  const e=w.equipment
+  base.equip(e)
+  mast.visible=mastGlow.visible=!!e.rails
+  const wear=(id,part)=>scuff(w.health?.[id]?.parts[part])
+  useFinish(bed.geometry,0,wear('furnace','lining'))
+  useFinish(base.parts.furnace.geometry,0,wear('furnace','lining'))
+  useFinish(hopper.geometry,wear('sieve','mesh'))
+  stain(hull.geometry,'ship',w,{intro:t})
+  if(bed.visible)stain(bed.geometry,'ship',w,{intro:t})
+  for(const {root,shoe} of legs){
+   stain(root.geometry,'leg',w,{...root.position,intro:t})
+   stain(shoe.geometry,'foot',w,{...root.position.clone().add(shoe.position),intro:t})
+  }
+  stain(garage.geometry,'garage',w)
+  shutter.forEach((o,index)=>stain(o.geometry,'shutter',w,{index}))
+  stain(hopper.geometry,'hopper',w)
+  const frameOf=c=>({...c,k:'',shape:w.realism.structure||c.metal||c.localTie||c.fiberTie?c.shape||'frame':null})
+  const sig=w.cells.map(c=>[c.id,c.x,c.y,c.z,part(frameOf(c))].join(':')).join(',')
   if(sig!==prev){
    prev=sig;lattice.clear();boxes.clear()
-   replace(utility,()=>{
-    for(let c of w.cells)group([c.x,c.y,c.z],0,()=>{H.frame(c.h,c);if(c.k)H.plant(c.k)})
-   })
-   for(let c of w.cells){
+   for(const [id,o] of frames)if(!cell(w,id)){
+    o.removeFromParent();o.geometry.dispose();frames.delete(id)
+   }
+   for(const c of w.cells){
+    let f=frames.get(c.id)
+    if(!f){f=tag(make(noseDeck,()=>{}),'cell',c.id);frames.set(c.id,f)}
+    setup(f,frameOf(c))
+    loc(f,c.x,c.y,c.z)
     let o=add(lattice,new T.Mesh(tileGeom,tileMat),c.x,c.y,c.z-c.h/2)
     o.scale.z=c.h;o.userData.id=c.id;boxes.set(c.id,o)
    }
   }
+  for(const c of w.cells)stain(frames.get(c.id).geometry,'frame',c)
+  syncParts(equipment,noseDeck,w.cells,true)
+  syncParts(fallen,scene,w.debris,false)
+  deployFilm(j)
+  // Arrays face the Sun while any of the disc is up, then park flat.
+  const n=!w.tip?V(s.x,s.y,s.z).normalize().applyQuaternion(base.quaternion.clone().invert()):V(0,0,1)
+  const incident=mirrors(w,busState,j,n)
+  relay.render(u.graphics)
+  if(u.clean)rays.visible=false
+  for(const o of equipment.values())if(o.wing)faceNormal(o.wing,n)
+  shipEquipment(w,n,ramp)
   let sel=cell(w,u.sel)||w.cells[0]
-  highlight.visible=ghost.visible=land&&u.mode==='build'
+  drawPlans(w,land&&!u.clean&&!u.observe)
+  preview.visible=false
+  highlight.visible=ghost.visible=land&&!u.clean&&!w.tip&&u.mode==='build'&&!!sel
+  reading.visible=highlight.visible&&sel.k==='block'&&Number.isFinite(sel.kelvin)
+  if(reading.visible){
+   loc(reading,sel.x+(sel.slide?.x||0),sel.y+(sel.slide?.y||0),sel.z+.38)
+   reading.update(sel.kelvin,u.dist)
+  }
   if(highlight.visible){
    loc(highlight,sel.x,sel.y,sel.z-sel.h/2);highlight.scale.set(1.04,1.04,sel.h+.045)
    const q=u.preview,d=q?.dest
-   if(!d||j&&u.sel===j.id)ghost.visible=false
+   if(!d||!u.detached&&(j&&u.sel===j.id&&q.dir===j.dir&&q.k===j.k||q.k&&q.k===sel.k))ghost.visible=false
    else{
-    loc(ghost,d.x,d.y,d.z+(q.k?.389:-d.h/2))
-    ghost.scale.set(.976,.976,q.k?.75:d.h)
-    ghost.material.color.set(q.err&&q.err!=='stock'?0xff5641:0x28ffcc);outline.material.color.copy(ghost.material.color)
+    const volume=envelope(d),normal=q.k==='mirror'||q.k==='reflector'?V(...mirrorBeam(w,d).normal):n
+    ghost.quaternion.identity()
+    loc(ghost,volume.x,volume.y,volume.z)
+    ghost.scale.set(volume.width,volume.depth,volume.h)
+    if(q.k==='mirror'||foldout(q.k))faceNormal(ghost,normal)
+    ghost.material.color.set(q.rail==='gap'||q.rail==='side'?0xffa321:q.err||q.issue?0xff3523:0x38ff89);outline.material.color.copy(ghost.material.color)
+    preview.visible=true
+    ghost.material.opacity=.19
+    outline.material.opacity=.94
+    previewPart(d,normal)
+    ghost.material.color.multiplyScalar(SENSOR/6)
+    outline.material.color.multiplyScalar(SENSOR/6)
    }
   }
-  let print=w.jobs.find(job=>job.p<1)
-  work.intensity=print?3+Math.sin(clock*30):1.2
-  shine.visible=material.visible=!!print
+  const BED=1.376
+  // A second print may finish before the first carriage returns. Leave
+  // it on the bed until its own pickup and keep the transfer lane clear.
+  const stage=drawStock(w,j,land)
+  const print=bedJob(w.jobs)||stage
+  const layerFraction=print?print.p*(j?.phase==='grip'?smooth((j.q-2.5)/1.5):1):0
+  spark.visible=!w.tip&&layerFraction>0&&layerFraction<1&&print.cost>0
+  material.visible=layerFraction>0
+  work.color.setHex(incident?0xffbe65:0x7ceeff)
+  work.position.set(...(incident?RECEIVER:[-2.31,-.1,2.05]))
+  work.intensity=SENSOR*((spark.visible?(3+Math.sin(clock*30))*.0016:0)+incident/6)
   if(print){
-   replace(material,()=>print.k?H.plant(print.k):H.frame(print.h))
-   let z=1.38+(print.k?0:print.h*.76*print.p)
-   material.scale.set(.83,.83,.76*print.p);loc(material,-2.7,0,z)
-   loc(shine,-2.64+.3*Math.sin(24*clock),-.38,1.41+.82*print.p)
+   setup(material,print,true)
+   const top=print.k==='solar'?1.94:print.k==='block'?.3:print.k==='mirror'?.25:print.k?.78:print.h+(print.shape?.028:.018)
+   const z=BED+top*layerFraction
+   loc(material,-2.7,0,BED+(print.k?0:print.h))
+   layer.setFromNormalAndCoplanarPoint(V(0,0,-1).applyQuaternion(base.quaternion),base.localToWorld(V(0,0,z)))
+   loc(spark,-2.7+.42*Math.sin(24*clock),.4*Math.sin(7.3*clock),z+.02)
   }
-  carrier.visible=!!j&&j.p===1&&!j.fixed
-  let arm=[]
+  carrier.visible=!!j&&j.p>=1&&(j.salvage!=null?j.fixed:!j.fixed)
+  if(carrier.tracker&&(!carrier.visible||j.k!==carrier.tracker.kind)){
+   carrier.tracker.dispose();delete carrier.tracker
+  }
+  stopped.visible=driver.visible=false
   workers.forEach((o,i)=>{
-   let s=i===0?-1:1,home=[-1.23,s*.697,1.19],v=home,p=[-.89,.697*s,1.75]
-   o.visible=t>6.9
-   let job=w.jobs.find(k=>k.who===i)
-   o.rotation.set(0,0,0)
-   if(job===j&&j&&j.p===1){
-    const a=j.time,d=j.dest
-    let path=j.path.map(id=>cell(w,id)).filter(Boolean).map(c=>[c.x,c.y,c.z+.017])
-    path.unshift(home)
-    let f=clamp(Math.min((a-.65)/j.road,1-(a-1.92-j.road)/j.road))*(path.length-1)
-    let k=Math.min(path.length-2,Math.floor(f))
-    v=mix(path[k],path[k+1],smooth(f-k))
-    if(k>0){
-     let dx=path[k+1][0]-path[k][0],dy=path[k+1][1]-path[k][1],dz=path[k+1][2]-path[k][2]
-     if(Math.abs(dz)>.02){
-      let climb=smooth((f-k)*4)*smooth((k+1-f)*4)
-      v[0]+=.61*climb
-      o.rotation.y=pi/2*climb
-     }else o.rotation.z=Math.atan2(dy,dx)
-    }
-    const to=[d.x,d.y,d.z+(j.k?.78:.075)]
-    const pick=[-2.69,0,1.38+(j.k?.61:.76*j.h)],fold=[v[0]+.28,v[1],v[2]+.93]
-    let stretch=smooth((a-.69-j.road)/.87)*(1-smooth((a-j.road-1.64)/.39))
-    p=mix(mix(pick,fold,smooth(a/.61)),to,stretch)
-    if(carrier.visible){
-     let sc=.8-.42*smooth(a/.56)+.62*stretch
-     loc(carrier,p[0],p[1],p[2]-(j.k?.77*sc:.069));carrier.scale.setScalar(sc)
-     replace(carrier,()=>j.k?H.plant(j.k):H.frame(j.h))
-    }
-   }else if(job&&job.p<1)p=[-2.27,.44*s,1.72+job.p*.49]
-   loc(o,...v);arm.push([[v[0],v[1],v[2]+.37],p,i?'377c94':'e06b18'])
-  })
-  armMesh.visible=t>6.9
-  let mark=JSON.stringify(arm);if(old!==mark){old=mark;replace(armMesh,()=>arm.forEach(a=>H.arm(...a)))}
-  beacon.visible=t>7.3;beacon.material.opacity=.68+.31*Math.cos(clock*3)
-  while(fleet.length<w.rovers.length){
-   let o=group3(scene),body=mesh(o,vehicle),wheels=[]
-   for(let x of [-.418,0,.418])for(let s of [-1,1]){
-    let wheel=mesh(o,tire,x,s*.457,.18);wheel.rotation.x=pi/2;wheels.push(wheel)
-   }
-   let tool=make(o,()=>H.arm([.29,-.13,.635],[.61,-.11,.49],'e27a2c'))
-   let light=add(o,halo(0xa8efff,.66),.613,-.23,.42)
-   let pack0=mesh(o,cargo,-.244,0,.58)
-   fleet.push({o,wheels,pack0,tool,light})
-  }
-  fleet.forEach(({o,wheels,pack0,tool},i)=>{
-   let r=w.rovers[i];o.visible=!!r&&t>7.42
+   o.visible=i<e.builder&&!w.lost.includes(i)
    if(!o.visible)return
-   let {x,y,a}=r,x1=Math.cos(a)*.35,y1=Math.sin(a)*.35
-   if(!land){const f=smooth((t-7.42)/1.58);y=-.7-2.15*f;x=-1.15}
-   loc(o,x,y,ground(x,y)+.02+(!land?.96*(1-smooth((t-7.42)/1.58)):0))
-   o.rotation.set(Math.atan((ground(x-y1,y+x1)-ground(x+y1,y-x1))/.7),-Math.atan((ground(x+x1,y+y1)-ground(x-x1,y-y1))/.7),a,'ZYX')
-   pack0.visible=!!r.load;wheels.forEach(wheel=>wheel.rotation.z=r.wheel)
-   if(r.grip>0||tool.userData.active){
-    let k=Math.sin(r.grip*pi);tool.userData.active=r.grip>0
-    replace(tool,()=>H.arm([.29,-.13,.635],[.61-.78*k,-.11,.49+.49*k],'e27a2c'))
+   const ride=w.rovers.find(r=>r.lineBuilder===i)
+   if(!ride&&o.parent!==base)base.add(o)
+   if(o.original||w.metal.builders?.[i])fitBody(o,w.metal.builders?.[i],'builder',pack,bind)
+   if(!e.rails&&!o.bracket)o.bracket=mesh(o,component('builderBracket'))
+   if(o.bracket)o.bracket.visible=!e.rails
+   const side=i===0?-1:1,park=ramp(7.65,9)
+   let v=[.24*(1-align)-1.23*park,side*HOME,1.19+.32*(1-align)]
+   v[0]-=w.maintenance?.parks?.['builder'+i]||0
+   const job=w.jobs.find(k=>k.who===i)
+   o.rotation.set(0,0,0)
+   const rest=()=>[v[0]-.014,v[1],v[2]+.59]
+   let p=rest()
+   if(ride){
+    v=[-.22,0,.82]
+    const job=w.lineWork
+    if(job?.town&&!ride.goal&&['unload','assemble'].includes(job.phase)){
+     const bay=job.bays[0],a=Math.atan2(bay.y-ride.y,bay.x-ride.x)-ride.a
+     const hand=job.phase==='unload'?.38:.43+1.48*job.q
+     p=mix(rest(),[1.13*Math.cos(a),1.13*Math.sin(a),hand],Math.sin(pi*job.q))
+    }else p=mix(rest(),[-1.21,-.28,.25],!ride.goal&&job?.phase==='seat'?Math.sin(pi*job.q):0)
+   }
+   if(!job&&w.pilot?.kind==='builder'&&w.pilot.who===i){
+    const d=w.pilot.arm||0,a=w.pilot.wrist||0
+    p[0]+=d*Math.cos(a);p[1]+=d*Math.sin(a)
+   }
+   const [offset,grip]=job?H.grasp(job):[0,0],pick=[-2.7+offset,0,BED+grip]
+   if(job===j&&j&&j.p>=1){
+    const d=j.dest,path=track(w,j),at=[0]
+    for(let k=1;k<path.length;k++)at.push(at[k-1]+Math.hypot(path[k][0]-path[k-1][0],path[k][1]-path[k-1][1],path[k][2]-path[k-1][2]))
+    let k=1;while(k<path.length-1&&at[k]<j.s)k++
+    const f=clamp((j.s-at[k-1])/(at[k]-at[k-1]||1))
+    v=mix(path[k-1],path[k],f);o.rotation.z=j.a
+    if(k>=3&&Math.hypot(path[k][0]-path[k-1][0],path[k][1]-path[k-1][1])>.01){
+     // Until the leading axle reaches the seam both axles are on one level.
+     const edge=(at[k]+at[k-1])/2,crossing=clamp(.5+(j.s-edge)/(2*RAIL.half))
+     v[2]=path[k-1][2]+crossing*(path[k][2]-path[k-1][2])
+    }else if(Math.abs(path[k][2]-path[k-1][2])>.02){
+     const climb=smooth(f*4)*smooth((1-f)*4)
+     v[0]+=.61*climb
+     o.rotation.y=pi/2*climb
+    }
+    // Carry inboard of the shoulder, never directly over it. Keep .6 m
+    // lateral clearance when slewing a frame from one side to the other.
+    const high=[v[0]+.62+offset,v[1]-.58*side,v[2]+grip+(j.k?.65:.621)]
+    const liftOffset=j.k||j.carriage!=null?0:j.h
+    const deploying=unroll(j)
+    const progress=fitProgress(j),work=(j.fit?.units||j.undo||0)+deploying
+    const to=[d.x+offset,d.y+(j.k==='film'&&deploying?filmOffset(d):0),d.z+grip-liftOffset]
+    if(j.fit)to[2]+=(j.dir===5?-1:1)*JOINT.stroke*(1-progress.insert)
+    let payloadPoint,travel=0
+    if(j.phase==='grip'){
+     const lift=Math.min(high[2],3.257)
+     p=via([pick,[pick[0],0,lift],[-1.86+offset,0,high[2]],high],j.q/PLANT.grip)
+    }else if(j.phase==='out')p=j.salvage!=null?rest():high
+    else if(j.phase==='lock'){
+     const over=[to[0],to[1],high[2]],reach=[high]
+     if((to[1]-v[1])*side>.3)reach.push([v[0]+.72,v[1],high[2]])
+     if(j.access!=null){
+      const [dx,dy]=dirs[j.access]
+      const bay=[d.x+1.06*dx,d.y+1.06*dy,d.z+.069-JOINT.stroke]
+      const clear=[bay[0],bay[1],high[2]]
+      const elapsed=j.q-PLANT.place-work
+      if(j.reclaim&&!j.fixed){
+       p=via([rest(),clear,bay,[bay[0],bay[1],to[2]]],j.q/PLANT.place)
+       travel=1.06*smooth((j.q/PLANT.place-.8)*5)
+      }else if(!j.reclaim&&j.fixed){
+       travel=1.06*(1-smooth(elapsed/.35))
+       p=via([[bay[0],bay[1],to[2]],clear,rest()],(elapsed-.35)/(PLANT.release-PLANT.place-.35))
+      }else{
+       // The carriage is above the anchor. Keep the wrist outside the
+       // stack and feed the load in horizontally before lifting it home.
+       payloadPoint=j.reclaim?via([to,[to[0],to[1],bay[2]],bay,clear,high],elapsed/(PLANT.release-PLANT.place)):
+        via([...reach,clear,bay,to],j.q/PLANT.place)
+       if(payloadPoint[2]<=to[2]+1e-6)
+        travel=clamp((bay[0]-payloadPoint[0])*dx+(bay[1]-payloadPoint[1])*dy,0,1.06)
+       p=[payloadPoint[0]+travel*dx,payloadPoint[1]+travel*dy,payloadPoint[2]]
+      }
+     }else if(j.salvage!=null){
+      p=j.fixed?via([to,over,high],(j.q-PLANT.place-work)/(PLANT.release-PLANT.place)):via([rest(),over,to],j.q/PLANT.place)
+     }else if(j.q<=PLANT.place)p=via([...reach,over,to],j.q/PLANT.place)
+     else if(work&&!j.fixed)p=to
+     else{
+      const leave=smooth((j.q-PLANT.place-work)/(PLANT.release-PLANT.place)),dx=to[0]-v[0],dy=to[1]-v[1]
+      const a=Math.atan2(dy,dx),az=a+((a<0?-pi:pi)-a)*smooth((leave-.25)/.75)
+      const radius=.014+(Math.hypot(dx,dy)-.014)*(1-smooth((leave-.25)/.75))
+      const clear=to[2]+.25*smooth(leave/.25)
+      p=[v[0]+radius*Math.cos(az),v[1]+radius*Math.sin(az),clear+(rest()[2]-clear)*smooth((leave-.45)/.55)]
+     }
+    }else p=carrier.visible?high:rest()
+    if(carrier.visible){
+     setup(carrier,j)
+     if(j.fit)actuate(carrier,j,progress)
+     else if(j.reclaim&&j.shape)actuate(carrier,j,{drive:0,tighten:0})
+     const point=payloadPoint||p
+     loc(carrier,point[0]-offset,point[1],point[2]-grip+liftOffset)
+     if(foldout(j.k)){
+      const rig=carrier.tracker??=tracker(carrier,j.k)
+      const f=j.phase==='lock'&&!j.salvage?clamp((j.q-PLANT.place)/deploying):0
+      rig.pose(f,rig.mirror?V(...mirrorBeam(w,d).normal):n,j)
+     }
+    }
+    if(j.fit||j.reclaim&&j.shape){
+     const leave=j.fixed?smooth((j.q-PLANT.place-work)/.23):0
+     if(j.reclaim){
+      const undo=j.fixed?1:j.phase==='lock'?clamp((j.q-PLANT.place)/(j.undo||1)):0
+      progress.tighten=clamp(1-2*undo)
+      progress.drive=clamp((1-undo)*(j.tie?2:1))
+      const source=frames.get(j.salvage)
+      if(source)actuate(source,j,progress)
+      toolAt(j,p,progress.drive,progress.tighten,j.phase==='out'?1:j.fixed?0:1-smooth(j.q/PLANT.place),travel)
+     }else if(j.phase!=='back'||!j.fixed)toolAt(j,p,progress.drive,progress.tighten,leave,travel)
+    }
+    if(j.stuck){
+     stopped.visible=!u.clean;stopped.rotation.copy(o.rotation)
+     loc(stopped,v[0],v[1],v[2]+.15)
+    }
+   }else if(job&&(job===j||j.phase==='back')){
+    const approach=Math.min((job.p-.76)/.24,job===j?1:1-j.s/.95)
+    p=via([rest(),[v[0]-.4,v[1]-.15*side,pick[2]+.185],[pick[0],0,pick[2]+.185],pick],approach)
+    // Finished anchors travel in the tool from the hold to the furnace.
+    // They are never revealed by the ceramic sintering plane.
+    if(job.fit)toolAt(job,p,0,0,1-smooth((approach-.94)/.06),0,true)
+   }
+   if(task?.actor==='builder'+i&&task.point&&['work','pickup'].includes(task.phase))p=servicePose(base,rest(),v)
+   loc(o,...v)
+   const {arm}=o.parts
+   for(const mesh of o.meshes)settledDust(mesh.geometry,w.health?.['builder'+i]?.coating)
+   useFinish(o.parts.body.geometry,wear('builder'+i,'wheels'))
+   useFinish(arm.geometry,wear('builder'+i,'joints'))
+   // The spreader remains deck-aligned, even as the carriage turns.
+   const local=V(...p).sub(o.position).applyQuaternion(o.quaternion.clone().invert())
+   const key=[...local.toArray(),o.rotation.y,o.rotation.z].join()
+   if(arm.userData.pose!==key){
+    arm.userData.pose=key
+    arm.quaternion.copy(o.quaternion).invert()
+    articulate(arm,()=>boomAt(V(0,0,.37).applyEuler(o.rotation).toArray(),V(...p).sub(o.position).toArray(),i))
    }
   })
-  for(let [id,o] of ore)if(!w.rocks.some(a=>a.id===id)){o.removeFromParent();ore.delete(id)}
-  for(let a of w.rocks)if(!ore.has(a.id)){
-   let o=mesh(scene,cargo,a.x,a.y,ground(a.x,a.y)+.01);o.rotation.set(.09,-.12,1.3*a.id);o.scale.setScalar(1.19)
-   o.userData.id=a.id;ore.set(a.id,o);add(o,glow.clone(),0,0,.34)
+  // Mission time that passed since the last frame drives everything that flies or leaves a mark.
+  const step=land?clamp(lastT<0?0:w.t-lastT,0,.6):clamp(t-lastIntro,0,.1)
+  lastT=land?w.t:-1;lastIntro=t
+  while(fleet.length<w.rovers.length){
+   const o=add(scene,assembly('rover')),{wheels}=o.parts
+   tag(o,'rover',fleet.length)
+   const tray=group3(o),walls=make(tray,trayWalls),gate=make(tray,trayGate)
+   make(tray,()=>B(.278,0,-.012,.556,.563,.024,'586574'))
+   const fill=add(tray,new T.Mesh(bedSoil(),looseSoil),.28)
+   fill.castShadow=fill.receiveShadow=true
+   const jacks=[-1,1].map(s=>make(o,()=>{
+    C(0,0,.5,.022,1,'a3acb8',10)
+    C(0,0,.18,.032,.36,'de511b',10)
+   },-.31,s*.226,.531))
+   // The enclosed screw feeds the existing inlet roller. Its telescoping
+   // pickup follows the right-hand end of the scoop during a forward cut.
+   const bearing=[.474,-.338,.656]
+   const bearings=make(o,()=>{
+    for(const x of [.136,.45]){
+     B(x,-.321,.6,.041,.046,.09,'586574')
+     B(x,-.321,.67,.061,.112,.109,'edb84d',.016)
+    }
+   })
+   const intake=make(o,()=>{
+    for(const t of [.07,.41,.92])C(0,0,t,.056,.042,'edb84d',12)
+   },...bearing)
+   const feed=scoopView(o,intake,bearing,looseSoil)
+   const crate=mesh(o,cargo,-.25,0,.7)
+   caseScale(crate)
+   const lenses=[-1,1].map(sign=>add(o,halo(0xdff3ff,.16),.615,.23*sign,.42))
+   const beam=add(o,new T.SpotLight(0xeaf4ff,0,15,.57,.48,2),.615,0,.42)
+   add(o,beam.target,3.2,0,-.1)
+   const task=add(o,new T.SpotLight(0xffefce,0,8,.79,.48,2),.38,.35,1.18)
+   add(o,task.target,1.35,0,0)
+   const lampBody=add(o,new T.Mesh(new T.BoxGeometry(.035,.076,.042),soil),.362,.35,1.16)
+   const taskGlow=add(o,halo(0xffefce,.13),.38,.35,1.16)
+   const lead=tag(make(scene,leadPair),'rover',fleet.length)
+   fleet.push({o,wheels,tray,walls,gate,fill,jacks,intake,bearings,feed,crate,beam,lenses,task,taskGlow,lampBody,lead,equip:roverRig(o,make)})
   }
-  shiplet.visible=!!w.order&&w.order.left<=5
-  if(shiplet.visible)loc(shiplet,-5.7,2.9,ground(-5.7,2.9)+.2+w.order.left**2*.52)
-  let port=w.cells.find(c=>c.k==='driver'),age=w.t-w.last
-  projectile.visible=!!port&&!!w.last&&age<1.75
-  if(projectile.visible)loc(projectile,port.x+.46+age*7,port.y,port.z+.77+age*6)
+  fleet.forEach((f,i)=>{
+   const {o,wheels,crate,beam}=f
+   // Only the lead collector rides the exposed bay. Additional units
+   // leave the hold as part of the cut to the deployed surface world.
+   const r=w.rovers[i];o.visible=!!r&&(land||i===0)
+   f.lead.visible=false
+   if(!o.visible)return
+   if(o.original||r.machine)fitBody(o,r.machine,'rover',pack,bind)
+   if(f.earth||r.metal?.wheel||r.machine)fitWheels(f,r.metal?.wheel||r.machine,pack,bind)
+   const rollOut=ramp(7.5,9)
+   let {x,y,a}=r
+   if(!land){y=BAY.y+garage.position.y+(y-BAY.y)*rollOut;a=-pi/2}
+   // Fit one plane to all six contact patches, including the depression left
+   // by the scoop. Preserve the axle coordinates in rover space.
+   const hx=Math.cos(a),hy=Math.sin(a)
+   const ship=r.ramp&&w.landers[r.ramp.index]
+   const scale=ship&&SUPPLY[ship.tier].scale
+   const deck=ship&&shipLevel(ship,scale,road)+.6*scale
+   const toe=ship&&road(ship.x,ship.y+2.75*scale)
+   let z=0,pitch=0,roll=0
+   for(const wheel of wheels){
+    const {x:u,y:v}=wheel.position,X=x+hx*u-hy*v,Y=y+hy*u+hx*v
+    const h=ship&&Y<=ship.y+2.75*scale?deck+(toe-deck)*clamp(((Y-ship.y)/scale-.75)/2):
+     hubGround(X,Y,road(X,Y))
+    z+=h;pitch+=u*h;roll+=v*h
+   }
+   loc(o,x,y,z/6+garage.position.z+height-.02-r.sink)
+   o.rotation.set(Math.atan(roll/(6*.457**2)),-Math.atan(pitch/(4*.418**2)),a,'ZYX')
+   const {m,shell,wrist:tool}=f.equip(r,s,!land)
+   if(land&&docked(r)){
+    const source=base.localToWorld(V(-2.7,-.415,.302))
+    connectLead(f.lead,source,socketAt(o,source))
+   }
+   stain(shell.geometry,'rover',r)
+   for(const wheel of wheels){
+    wheel.rotation.z=-r.wheel+(1-rollOut)*1.55/(m.D/2)
+    stain(wheel.geometry,'wheel',r)
+    useFinish(wheel.geometry,wear('rover'+i,'wheels'))
+   }
+   useFinish(tool.geometry,wear('rover'+i,'blade'))
+   stain(tool.geometry,'scoop',r)
+   f.intake.visible=f.bearings.visible=!!m.width
+   f.lampBody.visible=m.lamps
+   const bed=trayPose(r.tipping?.progress||0)
+   loc(f.tray,bed.x,0,bed.z)
+   f.tray.rotation.y=bed.angle
+   for(const jack of f.jacks){
+    const end=V(.22,jack.position.y,-.012).applyQuaternion(f.tray.quaternion).add(f.tray.position)
+    const axis=end.sub(jack.position)
+    jack.scale.z=axis.length()
+    jack.quaternion.setFromUnitVectors(V(0,0,1),axis.normalize())
+   }
+   const kit=r.service==='steel'||w.port.localLine&&(r.service==='connect'||r.service==='disconnect')
+   const tower=r.service==='tower'&&w.winter?.towers.at(-1)
+   if(crate.userData.transferring){
+    loc(crate,-.25,0,.7);crate.quaternion.identity();delete crate.userData.transferring
+   }
+   const laying=r.lineBuilder!=null
+   if(laying){
+    const builder=workers[r.lineBuilder]
+    if(builder.parent!==o)o.add(builder)
+    if(!f.bridge)f.bridge=make(o,()=>{
+     for(const d of [-1,1]){
+      B(-.22,.41*d,.797,.708,.072,.046,'586574')
+      for(const k of [-1,1])B(-.22+.208*k,.35*d,.676,.041,.18,.222,'989491')
+     }
+    })
+   }
+   if(f.bridge)f.bridge.visible=laying
+   const payload=laying&&r.load-(w.lineWork?.builderKg??w.lines.find(l=>l.id===w.lineWork?.id)?.builderKg??60)
+   const podWrist=podHandling(w,f,r,road)
+   crate.visible=!!(r.tools||r.freight&&r.freight.pod==null||r.installing||payload>.01||(tower||kit||r.service==='lay'||r.service==='freightLay'||r.service==='reactor'&&!w.fission?.work?.soil)&&r.load)
+   if(crate.visible){
+    caseScale(crate,kit?1.6:r.tools&&r.load<10?2.5:1)
+    if(laying)crate.scale.z=.36
+   }
+   const {head,work}=land?lights.rovers[i]:{head:0,work:0}
+   beam.intensity=output('head',beam.angle)*head
+   f.task.intensity=output('work',f.task.angle)*work
+   for(const lens of f.lenses)lens.material.opacity=head*SENSOR*.02
+   f.taskGlow.material.opacity=work*SENSOR*.02
+   const pushing=r.grade?.phase==='push',bladeX=x+hx*.88+hy*.11,bladeY=y+hy*.88-hx*.11
+   const stroke=r.dig&&r.stroke!=null
+   const fixing=task?.actor==='rover'+i&&task.point&&['work','pickup','warm'].includes(task.phase)
+   const serving=tower?!r.goal&&tower.progress>0:r.service==='maintenance'?fixing:r.service==='reactor'?!r.goal&&w.fission?.work?.progress>0:r.service&&w.port.work?.phase==='arm'
+   const engaged=r.lift&&!pushing&&!r.service&&!r.dig&&!r.remote
+   // The wrist has to put the teeth at the depth actually swept, not
+   // ride the untouched surface or stretch across an unreachable gap.
+   const wrist=engaged&&(r.cutDepth?r.cutWrist:clamp(o.worldToLocal(V(bladeX,bladeY,road(bladeX,bladeY))).z+.125,.01,.55))
+   const scoop=engaged?mix([.67,-.11,.55],[.76,-.11,wrist],r.lift):[.67,-.11,.55]
+   const mass=f.feed.update(r,scoop)
+   loadBed(f,r,m,mass,crate.visible||laying||r.loading||r.freight?.pod!=null)
+   const inlet=V(scoop[0],scoop[1]-m.width/2+.051,scoop[2]).sub(f.intake.position)
+   f.intake.scale.z=inlet.length()
+   f.intake.quaternion.setFromUnitVectors(V(0,0,1),inlet.normalize())
+   if(podWrist){
+    poseScoop(tool,podWrist)
+    tool.userData.active=true
+   }else if(r.remote){
+    poseScoop(tool,roverWrist(r.arm),r.wrist)
+    tool.userData.active=true
+   }else if(engaged){
+    poseScoop(tool,scoop)
+    tool.userData.active=true
+   }else if(pushing||r.installing||serving||stroke||r.unloading&&!r.tipping||(r.grip>0&&r.load>0)||tool.userData.active||!tool.userData.pose){
+    const k=r.unloading&&!r.tipping?Math.sin(pi*r.unloading/(PLANT.place*armTime(w))):r.load?Math.sin(r.grip*pi):0
+    tool.userData.active=pushing||!!r.installing||serving||stroke||k>0
+    const stow=[.67,-.11,.55]
+    let b=r.dig?mix(stow,[.76,-.11,.115],k):via([stow,[.75,-.11,.89],[.33,-.11,1.19],[-.21,-.11,1.04]],k)
+    if(stroke){
+     const z=clamp(o.worldToLocal(V(bladeX,bladeY,road(bladeX,bladeY))).z+.125,.01,.55)
+     b=via([stow,[.76,-.11,z],[.75,-.11,.89],[.33,-.11,1.19],[-.21,-.11,1.04],[.33,-.11,1.19],stow],r.grip)
+    }else if(fixing){
+     b=servicePose(o,stow)
+    }else if(serving){
+     const p=tower?tower.progress:r.service==='reactor'?w.fission.work.progress:w.port.work.progress
+     b=via([stow,[.73,-.11,.83],[.74,-.1,.29]],Math.min(1,p*2,(1-p)*3))
+    }else if(r.installing){
+     // Engage the final case on the docked collector's rack. As with
+     // loading, stop the arm when its circuit loses power.
+     const p=clamp(r.fitTime/PLANT.place)
+     b=via([stow,[.69,-.13,1.06],[.18,-.13,1.36],[.035,-.13,1.25]],Math.min(1,p*2,(1-p)*3))
+    }else if(pushing){
+     // The cutting edge sits 12.5 cm below and 12 cm ahead of the wrist.
+     const z=r.grade.edge??Math.max(r.grade.z,road(bladeX,bladeY)-r.grade.cut)
+     b=[.76,-.11,Math.min(.55,o.worldToLocal(V(bladeX,bladeY,z)).z+.125)]
+    }
+    poseScoop(tool,b)
+   }
+   if(!land||ship)return
+   // Slipping wheels throw soil backwards at up to rim speed.
+   const spin=Math.abs(r.slip*r.w)*(r.dustFactor??1)
+   for(let n=Math.min(12,Math.floor(spin*900*step+rnd()));n>0;n--){
+    const side=rnd()<.5?-1:1,back=-(.3+rnd()*.7)*Math.abs(r.w)*Math.sign(r.w||1),out=(rnd()-.5)*.5
+    const axle=trailingAxle(r.v),X=x+hx*axle-hy*side*.457,Y=y+hy*axle+hx*side*.457
+    if(onGarageFloor(X,Y))continue
+    throwDust(X,Y,road(X,Y)+.04,hx*(back+r.v)-hy*out,hy*(back+r.v)+hx*out,(.25+rnd()*.75)*Math.abs(r.w))
+   }
+   if(r.dig&&(!stroke||r.grip>.08&&r.grip<.18)||r.cutDepth>0||pushing&&r.grade.cut>0&&r.v>0){
+    for(let n=Math.floor(6*step*30+rnd());n>0;n--){
+     const q=rnd()*pi*2,sp=.3+rnd()*.9,cross=(rnd()-.5)*m.width
+     const X=bladeX-hy*cross,Y=bladeY+hx*cross
+     throwDust(X,Y,road(X,Y)+.05,Math.cos(q)*sp*.5+hx*.3,Math.sin(q)*sp*.5+hy*.3,sp)
+    }
+   }
+  })
+  discharge(w)
+  // Stakes follow the current surface. Excavated sites persist in w.terrain.
+  drawFoundry(w,land,busState.metal?.use||0,fleet)
+  drawMachines(w,land,road,busState.metal?.use||0,ramp(7.66,9))
+  const surveyed=surfaceSites=w.rovers.length?w.sites:[]
+  for(let [id,o] of stakes)if(!surveyed.some(a=>a.id===id)){o.removeFromParent();stakes.delete(id)}
+  for(let a of surveyed){
+   if(!stakes.has(a.id))stakes.set(a.id,tag(mesh(scene,stakeGeom),'site',a.id))
+   // Ice coordinates are survey overlays. No physical stakes were delivered.
+   stakes.get(a.id).visible=!a.ice
+   loc(stakes.get(a.id),a.x+.95,a.y+.2,road(a.x+.95,a.y+.2)-.02)
+  }
+  // Touchdown changes the manifest's owner. It leaves the rig on site
+  // even when acceleration skips the entire visible part of the descent.
+  const sites=land?[...w.landers]:[]
+  if(land&&w.order?.left<=7)sites.push(w.order)
+  if(land&&w.port.extra?.left<=7)sites.push(w.port.extra)
+  if(land&&w.t-w.order?.departure<7)sites.push({...w.order,left:w.t-w.order.departure,items:{}})
+  if(land&&w.t-w.port.extra?.departure<7)sites.push({...w.port.extra,left:w.t-w.port.extra.departure,items:{}})
+  const guest=w.port.guest
+  const present=land&&guest&&guest.left<=7
+  visitor.visible=!!present&&!guest.crew
+  if(present)sites.push(guest)
+  portHardware.draw(land?w:null,road)
+  while(landers.length<sites.length)landers.push(supplyRig())
+  landers.forEach((rig,i)=>{
+   const {o,pods,jacks,plume,ramp}=rig,ship=sites[i]
+   o.visible=!!ship
+   if(!ship)return
+   if(ship===guest||ship===w.port.extra)tag(o,'port')
+   else tag(o,'lander',Math.min(i,w.landers.length))
+   const {x,y,tier}=ship,left=(ship===guest||ship.crew)&&ship.departure?w.t-ship.departure:ship.left||0
+   const k=SUPPLY[tier].scale,z=shipLevel(ship,k,road),h=supplyHeight(left)
+   loc(o,x,y,z+h);o.scale.setScalar(k)
+   if(ship===guest)loc(visitor,x,y,z+h)
+   const drop=.6+(z-road(x,y+2.75*k))/k
+   ramp.rotation.x=pi/2-(pi/2+Math.atan2(drop,2))*smooth(1-left/2.5)
+   ramp.scale.y=Math.hypot(2,drop)/2
+   for(const jack of jacks){
+    const p=jack.position
+    jack.scale.z=(p.z+(z-road(x+k*p.x,y+k*p.y))/k)*(.2+.8*smooth(1-left/2.5))
+   }
+   for(const pod of pods){
+    pod.deploy(left)
+    if(rig.ship===ship&&rig.rev===w.terrain.rev)continue
+    const X=x+pod.position.x*k,Y=y+pod.position.y*k,d=k*pod.scale.x
+    for(const [index,leg] of pod.parts.legs.entries())
+     articulate(leg,()=>H.shipletLeg(index,(a,b)=>(road(X+a*d,Y+b*d)-z)/d))
+   }
+   rig.ship=ship;rig.rev=w.terrain.rev
+   showManifest(rig,ship,k,w,i,road)
+   plume.visible=h>0;plume.scale.y=Math.min(1.4,h/k+.15)
+   if(h>0&&h<4)for(let n=Math.floor(40*step*30*(1-h/4)*scour(w,ship)+rnd());n>0;n--){
+    const q=rnd()*pi*2,sp=2+rnd()*7,d=supplyRing(k)
+    throwDust(x+Math.cos(q)*d,y+Math.sin(q)*d,road(x,y)+.05,Math.cos(q)*sp,Math.sin(q)*sp,sp*(.05+rnd()*.2))
+   }
+  })
+  landingBurst(w,road)
+  if(burst.visible)burstGeometry.setDrawRange(0,Math.floor(burstGeometry.drawRange.count*particleShare))
+  umbilical(w,land,road)
+  drawReactor(w,land,road)
+  drawWinter(w,land,road,direction,fleet,ramp(7.66,9))
+  if(task?.phase==='tow'){
+   const pin=id=>fleet[Number(id.slice(5))].o.localToWorld(V(0,0,.38))
+   const a=pin(task.actor),b=pin(task.target)
+   towLine.visible=true;towLine.position.copy(a).lerp(b,.5)
+   towLine.scale.z=a.distanceTo(b)
+   towLine.lookAt(b)
+  }else if(task?.phase==='jump'){
+   const a=fleet[Number(task.actor.slice(5))].o,b=fleet[Number(task.target.slice(5))].o
+   connectLead(jumper,socketAt(a,b.position),socketAt(b,a.position))
+  }
   pulse.visible=w.pulse>.01&&!!j
   if(pulse.visible){loc(pulse,j.dest.x-.44,j.dest.y-.44,j.dest.z+.06);pulse.scale.setScalar(w.pulse*2)}
   const belts=w.cells.filter(a=>a.k==='belt')
   while(beltBoxes.length<belts.length)beltBoxes.push(mesh(base,cargo))
   beltBoxes.forEach((o,i)=>{
-    let b=belts[i];o.visible=!!b
-    if(b){o.scale.setScalar(.55);loc(o,b.x+(clock*.44%1-.5)*.718,b.y,b.z+.29)}
+    let b=belts[i];o.visible=!!b&&w.progress>0&&!w.tip
+   if(b)tag(o,'cell',b.id)
+    if(b){o.scale.setScalar(.55);loc(o,b.x+(b.slide?.x||0)+(clock*.44%1-.5)*.718,b.y+(b.slide?.y||0),b.z+.29)}
   })
-  fall.visible=!!w.fall
-  if(w.fall){let a=w.fall,l=1.5-w.t+a.born;loc(fall,a.x+1.25*l,a.y-l,ground(a.x,a.y)+6*l+G*l*l/2);fall.rotation.y=clock*6}
-  let hit=w.rocks.at(-1),burn=hit&&hit.born&&w.t-hit.born<1.45
-  dust.visible=!!burn||t>1&&t<7.45
-  if(dust.visible){
-   for(let i=0;i<motes.length;i++){
-    let [a,v,f]=motes[i],time=burn?clock-hit.born:(t+f)%1.2
-    let h=(burn?1.32:.65)*v*time-G*time*time/2
-    let r=(burn?0:1)+time*(.2+3*f)
-    pt[i*3]=(burn?hit.x:-7.22+turn*5.8)+Math.cos(a)*r
-    pt[i*3+1]=(burn?hit.y:0)+Math.sin(a)*r
-    pt[i*3+2]=(burn?ground(hit.x,hit.y):0)+h-(h<0?9:0)
+  // The actual closed assembly, including the first frame, builders and
+  // collector, rides the adapter. Keep its local coordinates for deployment.
+  const payload=(space||approaching)&&(w.rovers.length?[base,fleet[0].o]:[base])
+  if(space){
+   flight??=flightView(scene.environment,stars.sky)
+   flight.pose(f,aspect,Q)
+   flight.payload.add(...payload)
+   const ray=V(...f.sunlight)
+   expose(flight.scene,flight.camera,ray,flightMatrix(ray,V(...f.lunarAxis)),dt,u)
+   scene.add(...payload)
+   return
+  }
+  if(approaching){
+   const pivot=V(-3.5,0,height+1.61)
+   const pitch=new T.Quaternion().setFromAxisAngle(V(0,1,0),f.axis-f.theta-pi/2)
+   for(const part of payload){
+    part.position.sub(pivot).applyQuaternion(pitch).add(pivot)
+    part.position.y-=f.downrange
+    part.quaternion.premultiply(pitch)
+   }
+  }
+  // Engine plume: grains leave fast and low and travel far.
+  if(t<3.85&&height<3)for(let n=Math.floor(360*step*ramp(1.5,3)+rnd());n>0;n--){
+   const q=rnd()*pi*2,sp=3+rnd()*9,[x,y]=DESCENT_JETS[n%4]
+   throwDust(x+Math.cos(q)*.24,y+Math.sin(q)*.24,.05,Math.cos(q)*sp,Math.sin(q)*sp,sp*(.04+rnd()*.12))
+  }
+  if(step>0){
+   for(let i=0;i<DUST*3;i+=3){
+    if(pt[i+2]<-50)continue
+    pt[i]+=vel[i]*step;pt[i+1]+=vel[i+1]*step;pt[i+2]+=(vel[i+2]-.5*G*step)*step
+    vel[i+2]-=G*step
+    if(vel[i+2]<0&&pt[i+2]<road(pt[i],pt[i+1]))pt[i+2]=-99
    }
    dustG.attributes.position.needsUpdate=true
   }
-  const r=w.rovers[0],m=u.mode,baseview=m==='base',build=m==='build'
+  const latest=land&&w.impacts?.at(-1)
+  const r=w.rovers[u.rover||0],m=u.mode,build=m==='build'
   let a=u.az,b=u.alt,dist=u.dist
-  let goal=V(-2.47,-1.16,1.01)
-  if(build)goal=V(sel.x-.64,sel.y,sel.z-(aspect<.94?1.12:.04))
-  if(m==='drive')goal=V(r.x,r.y,.5+ground(r.x,r.y))
+  let goal=base.localToWorld(u.homeScene?V(-3.44,-1.42,2.48):V(-3.44,-3.12,1.48))
+  if(u.follow&&r)goal=V(r.x,r.y,.5+road(r.x,r.y))
+  if(m==='base'&&u.rack)goal=base.localToWorld(V(sockets.rack-.43,-1.5,1.32))
+  const serviceSite=w.port.receiver==='own'||w.port.work?.kind==='reuse'?w.port.own:w.port
+  const pad=m==='base'&&(u.port?serviceSite:w.landers[u.supply]||(u.supply===w.landers.length&&w.order))
+  if(pad){
+   const k=SUPPLY[pad.tier].scale
+   goal=V(pad.x,pad.y+.75*k,road(pad.x,pad.y)+1.36*k)
+  }
+  if(m==='base'&&w.rovers[u.truck])goal=fleet[u.truck].o.localToWorld(V(0,0,.67))
+  if(m==='base'&&u.service&&task){
+   const p=task.point
+   if(task.actor.startsWith('rover'))goal=fleet[Number(task.actor.slice(5))].o.localToWorld(V(.34,0,.66))
+   else if(p)goal=V(p.x,p.y,p.z+.28)
+  }
+  const site=m==='base'&&u.impact
+  if(site&&inField(site.x,site.y)){
+   const {x,y}=site
+   const z=latest&&latest.x===x&&latest.y===y?latest.z:road(x,y)
+   goal=V(x,y,z+Math.min(3,dist*.11)*Math.cos(b))
+  }
+  if(u.outpost)goal=V(u.outpost.x,u.outpost.y,road(u.outpost.x,u.outpost.y)+.75)
+  if(land&&!u.observe){
+   const p=u.inspectFocus
+   if(p)goal=V(p.x,p.y,p.z??road(p.x,p.y)+.75)
+   u.subject={x:goal.x,y:goal.y,z:goal.z}
+   if(u.pan)goal.add(V(u.pan.x,u.pan.y,u.pan.z||0))
+  }
+  if(__QA__&&u.focus)goal=V(...u.focus)
+  if(land){
+   if(u.helmet){
+    u.helmet.visor=w.crew.eva.visor
+    goal=suitView.position(w,u)
+   }
+   if(u.observe==='ice')goal=V(ICE_BASIN.x,ICE_BASIN.y,road(ICE_BASIN.x,ICE_BASIN.y)+.65)
+   if(u.observe==='rim')goal=V(8,-7,road(8,-7)+1.4)
+   if(u.observe==='rover'&&fleet[w.camera])goal=fleet[w.camera].o.localToWorld(V(.243,.35,1.125))
+   if(u.observe==='mast'&&science)goal=science.localToWorld(V(0,0,.522))
+   sun.position.sub(sun.target.position).add(goal)
+   sun.target.position.copy(goal)
+  }
   if(!land){
-   const t1=smooth((t-2.8)/4.55),t2=smooth((t-6.95)/2.05)
-   goal=V(-7.25+4.78*t1,-1.16*t2,4.71+8.6*(1-smooth(t/3.12))-3.27*t1-.43*t2)
-   a=.24+.33*turn-.17*t2;b=.115+.053*t1+.146*t2;dist=21.8-7.35*t1
+   const approach=ramp(0,4.1),settle=ramp(4.2,9)
+   goal=V(-2.95-.49*settle,-1.42*settle,1.09+height+1.39*settle)
+   a=-.52+.89*approach+.03*settle;b=-.12+.27*approach+.16*settle;dist=14.85+1.65*settle
+   if(approaching){
+    const blend=1-smooth(f.part)
+    goal.y-=f.downrange;goal.x-=.55*blend;goal.z+=.52*blend
+    a+=(approachCamera.az-a)*blend;b+=(approachCamera.alt-b)*blend
+    dist+=(approachCamera.distance-dist)*blend
+   }
   }
   let portrait=clamp((1.28-aspect)*1.35)
-  dist*=1+portrait*(build?.62:1.04)
+  dist*=1+portrait*1.04
   cam.fov=37+portrait*6
-  let eye=goal.clone().addScaledVector(V(Math.sin(a)*Math.cos(b),-Math.cos(a)*Math.cos(b),Math.sin(b)),dist)
-  eye.z=Math.max(eye.z,ground(eye.x,eye.y)+.5)
-  if(!cameraPos||u.snap){cameraPos=eye;aim=goal;u.snap=false}
-  else{let amt=land?1-Math.exp(-dt*6.5):1;cameraPos.lerp(eye,amt);aim.lerp(goal,amt)}
-  cam.position.copy(cameraPos);cam.lookAt(aim)
-  cam.setViewOffset(W,Ht,build&&aspect>1.2?122:0,land?(build?.04:.026)*Ht:0,W,Ht)
+  let offsetX=0,offsetY=land?.026*Ht:0
+  // Keep both ends of the horizontal ship in frame on a narrow screen.
+  if(!land)dist=Math.max(dist,(7.56-1.36*ramp(5.45,9))/(aspect*Math.tan(cam.fov*pi/360)))
+  // At the horizon stop lowering the orbit. Pitch about the eye from
+  // there on, so even the zenith never requires a camera underground.
+  const fixed=land&&u.observe
+  const forward=V(-Math.sin(a)*Math.cos(b),Math.cos(a)*Math.cos(b),-Math.sin(b))
+  const orbit=land?Math.max(0,b):b
+  let eye=goal.clone().addScaledVector(V(Math.sin(a)*Math.cos(orbit),-Math.cos(a)*Math.cos(orbit),Math.sin(orbit)),dist)
+  if(fixed){
+   eye.copy(goal)
+   if(u.observe==='rover'||u.observe==='mast')eye.addScaledVector(forward,.17)
+   cam.fov=u.fov
+   offsetX=offsetY=0
+  }
+  eye.z=Math.max(eye.z,road(eye.x,eye.y)+.5)
+  const target=fixed||land&&b<0?eye.clone().addScaledVector(forward,dist):goal
+  if(!cameraPos||u.snap||fixed){cameraPos=eye;aim=target;u.snap=false}
+  else{let amt=land?1-Math.exp(-dt*6.5):1;cameraPos.lerp(eye,amt);aim.lerp(target,amt)}
+  cam.position.copy(cameraPos)
+  if(land)cam.position.z=Math.max(cam.position.z,road(cam.position.x,cam.position.y)+.5)
+  cam.up.set(0,0,1)
+  if(land&&b<0)cam.up.set(-Math.sin(a)*Math.sin(b),Math.cos(a)*Math.sin(b),Math.cos(b))
+  cam.lookAt(aim)
+  const wide=land
+  cam.far=wide?13000:1400
+  // At 13 m a 47 mm near plane can no longer resolve the quarter-mm
+  // separation of a PV coating and its backing. Keep the original near
+  // plane on all fixed optics, during landing and for close inspection.
+  cam.near=land&&!fixed?clamp(dist/72,.047,.36):.047
+  reshape(w,land?goal:{x:0,y:0},density,wide)
+  drawLines(land?w:null,land&&!fixed&&!u.clean?u.linePreview:null,cam.position,road)
+  drawDriver(land?w:null,cam.position,road,goal)
+  drawPods(land?w.ryuguLog?.landings?.filter(p=>podOnGround(p)&&
+   !w.rovers.some(r=>r.loading?.pod===p.id&&r.loading.p>.2)):null,road)
+  drawTown(land?w:null,land&&!fixed&&!u.clean?u.buildPreview:null,cam.position,road,!!u.helmet,portHardware.hooks)
+  let light=s.vis,high=s.vis,earthlit=s.earthVis
+  if(land){
+   const z=road(goal.x,goal.y)+.5
+   light=terrainLight(s,goal.x,goal.y,z,w)
+   const tower=w.winter?.towers.find(t=>t.ready&&Math.hypot(goal.x-t.x,goal.y-t.y)<3)
+   high=light===1?1:terrainLight(s,goal.x,goal.y,z+Math.max(4.5,(tower?.height||0)+1.44),w)
+   earthlit=s.earthEl>horizon(goal.x,goal.y,z,Math.atan2(s.earthDir[0],s.earthDir[1]),w)
+  }
+  sun.intensity=SENSOR*(Q?light:high)
+  maps(direction,high>0&&!Q,u.graphics)
+  if(land&&!Q)basin.update(w,goal,u.graphics.soft)
+  contact.update(w,goal,fleet,land&&(!__QA__||u.contact!==false))
+  const indirect=u.graphics?.bounce!==false
+  // Sample the visible ground around the subject as well as the centre.
+  // A camera aimed into one small shadow must not extinguish all bounce.
+  let fill=light
+  if(land&&indirect&&light<1){
+   for(const [dx,dy] of [[6,0],[-6,0],[0,6],[0,-6]]){
+    const x=goal.x+dx,y=goal.y+dy
+    fill+=(1-light)*.16*terrainLight(s,x,y,road(x,y)+.15,w)
+   }
+  }
+  const reflected=indirect?fill*SOIL.albedo*(up+.12):0
+  bounce.intensity=SENSOR*reflected
+  const earthshine=earthlit&&u.graphics?.earth!==false?1.19e-4*s.earth:0
+  shine.position.set(...s.earthDir)
+  shine.intensity=SENSOR*earthshine
+  // The stellar hemisphere follows the sky. Normalize its zenith response
+  // so a level receiver sees the catalogue's cosine-weighted irradiance.
+  const rotation=new T.Matrix3().set(...skyMatrix(clock))
+  const moment=stellar.position.copy(stars.moment).applyMatrix3(rotation)
+  const flux=skyIrradiance(moment.z,u.optics?.photo)
+  moment.normalize()
+  stellar.intensity=SENSOR*flux*hemisphereGain(moment.z)
+  earthScatter.intensity=.055*shine.intensity
+  scatter.intensity=SENSOR*(.055*fill+(indirect&&land?rimBounce(w,goal):0))
+  scene.environmentIntensity=SENSOR*(reflected/pi+.17*earthshine)
+  dust.material.color.setScalar(.05*sun.intensity+.16*shine.intensity+bus*.04)
+  impact(latest,w.t,.115*sun.intensity+.16*shine.intensity,particleShare)
+  earth.scale.setScalar(wide?11:1)
+  earth.position.set(...s.earthDir).multiplyScalar(1000*earth.scale.x).add(cam.position)
+  cam.setViewOffset(W,Ht,offsetX,offsetY,W,Ht)
   cam.updateProjectionMatrix()
-  renderer.render(scene,cam)
-  return {project,post,ground:(x,y,h)=>project(V(x,y,ground(x,y)+h)),r:project(fleet[0].o.localToWorld(V(0,0,1.44)))}
+  const sight=terrainLight(s,cam.position.x,cam.position.y,cam.position.z,w)
+  sky.update(cam,direction,Q,sight)
+  reflect(reflectors,cam,direction,rotation,u.graphics)
+  const noLink=w.radio&&(!w.radio.mbps||w.radio.report)
+  u.offline=!!fixed&&(u.observe==='rover'?!!noLink||!busState.camera||!!w.radio&&!w.radio.local[w.camera]:u.observe==='mast'&&
+   (!!noLink||w.tip||w.opticsDamage>=1||!busState.loads.some(l=>l.id==='science'&&l.fraction===1)))
+  suitView.update(w,u,cam)
+  if(u.offline)renderer.clear()
+  else if(u.helmet)suitView.draw(u,cam,(eye,viewport)=>{
+   sky.update(eye,direction,Q,sight)
+   expose(scene,eye,direction,rotation,viewport?dt/2:dt,u,viewport)
+  })
+  else expose(scene,cam,direction,rotation,dt,u)
+  // The faceted ridge at the cutting edge needs a separate program.
+  // Submit it alongside the tray and falling soil while looking around.
+  // Compile against the surface lights without drawing a fictitious load.
+  if(land&&!soilReady&&!u.helmet&&renderer.extensions.has('KHR_parallel_shader_compile')){
+   soilReady=true
+   if(!streams.length){
+    const stream=makeStream()
+    stream.visible=false
+    streams.push(stream)
+   }
+   const materials=[crown,streams[0]]
+   if(fleet.length)materials.push(fleet[0].feed.ridge)
+   detector.prime(scene,cam,materials)
+  }
+  function panDelta(a,b){
+   const at=p=>{
+    ray.setFromCamera(new T.Vector2(2*p.x/W-1,1-2*p.y/Ht),cam)
+    const {origin,direction}=ray.ray
+    const range=groundRange(origin.z-road(goal.x,goal.y),direction.z)
+    if(range!=null)return ray.ray.at(range,V())
+   }
+   const p=at(a),q=at(b)
+   return p&&q&&p.sub(q)
+  }
+  return {project,post,panDelta,ground:(x,y,h)=>project(V(x,y,road(x,y)+h)),r:r?project(fleet[u.rover||0].o.localToWorld(V(0,0,1.44))):[0,0,false]}
  }
- return {draw,pick(x,y,build){
+ let pictures
+ return {draw,primeFlight,setAnimationLoop:remote.setAnimationLoop,startXR:remote.startXR,endXR:remote.endXR,
+  buildRay(x,y){
+   if(remoteActive)return null
+   ray.setFromCamera(new T.Vector2(2*x/W-1,1-2*y/Ht),cam)
+   const line=ray.ray.clone().applyMatrix4(base.matrixWorld.clone().invert())
+   return z=>deckPoint(line.origin,line.direction,z)
+  },
+  get xr(){return renderer.xr.isPresenting},
+  info:__QA__?renderer.info:null,thumbnails:()=>pictures??=catalog(renderer),pick(x,y,build,groundOnly=false){
+  if(remoteActive)return remote.pick(x,y,build,groundOnly)
   ray.setFromCamera(new T.Vector2(2*x/W-1,1-2*y/Ht),cam)
-  let hits=ray.intersectObjects([...(build?boxes:ore).values()],false)
-  if(hits.length)return {id:hits[0].object.userData.id}
-  if(build&&ghost.visible&&ray.intersectObject(ghost,false).length)return {place:true}
-  const p=ray.intersectObject(terrain,false)[0]?.point
+  if(build&&!groundOnly){
+   const hits=ray.intersectObjects([...boxes.values()],false)
+   if(hits.length)return {id:hits[0].object.userData.id}
+   if(ghost.visible&&(ray.intersectObject(ghost,false).length||ray.intersectObject(preview).length))return {place:true}
+  }
+  const soil=ray.intersectObject(terrain,false)[0],p=soil?.point
+  if(!build&&!groundOnly){
+   const hit=inspect(ray,scene,soil?.distance)
+   if(hit)return hit
+   // A player can point into the hollow centre of a frame. Prefer any
+   // actual visible part, then the frame itself over the ground behind.
+   const frame=ray.intersectObjects([...boxes.values()],false)[0]
+   if(frame&&(!soil||frame.distance<=soil.distance))
+    return {kind:'cell',id:frame.object.userData.id,x:frame.point.x,y:frame.point.y}
+   if(!p)return null
+   // The visitor's paving is drawn directly in the terrain shader. Test
+   // only the tiles actually installed, in the same order as the arm.
+   for(const [index,pad] of pads.entries())for(let i=0;i<pad.tiles;i++){
+    const t=tileCentre(pad,i)
+    if(Math.max(Math.abs(t.x-p.x),Math.abs(t.y-p.y))<=SERVICE.tile/2)
+     return {kind:'port',id:index?'supply':'port',x:p.x,y:p.y}
+   }
+   for(const s of surfaceSites)if(Math.hypot(s.x-p.x,s.y-p.y)<=.95)
+    return {kind:'site',id:s.id,x:s.x,y:s.y}
+  }
   return p?{x:p.x,y:p.y}:null
  }}
 }

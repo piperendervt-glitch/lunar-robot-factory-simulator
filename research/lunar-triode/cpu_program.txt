@@ -1,0 +1,7 @@
+# One word per line, zero-based addresses. OUT commits and jumps.
+ADDI 3
+ADDI -1
+JNZ 1
+IN
+SHL
+OUT 3

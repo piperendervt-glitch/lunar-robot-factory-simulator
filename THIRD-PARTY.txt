@@ -1,3 +1,6 @@
+Yale Bright Star Catalogue, 5th revised edition (Hoffleit & Warren, 1991)
+Public-domain astronomical data. J2000 positions, V magnitudes and B-V colour indices.
+
 Three.js r180
 The MIT License
 

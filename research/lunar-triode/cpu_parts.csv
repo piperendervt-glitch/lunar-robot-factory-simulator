@@ -1,0 +1,12 @@
+group,INV,NOR2,gates,tubes
+adder,4,17,21,38
+buffer,21,0,21,21
+clock,18,0,18,18
+ff_A,0,32,32,64
+ff_O,0,32,32,64
+ff_P,0,48,48,96
+output,4,0,4,4
+reset,14,13,27,40
+rom,3,9,12,21
+select,14,38,52,90
+total,78,189,267,456

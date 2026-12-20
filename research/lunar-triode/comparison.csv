@@ -1,0 +1,4 @@
+scenario,computing_panel_kg,Earth_electronics_kg,input_W,instructions_s
+lunar_open_nominal,26.43528332,0,3055.739923,74.03349275
+lunar_sealed_same_thermal_assumptions,26.17578417,0,3055.739923,74.03349275
+imported_controller_assumption,0.05,0.05,0.5,1000000

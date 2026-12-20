@@ -1,0 +1,232 @@
+import * as T from 'three'
+import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js'
+import {SENSOR,adapt,histogram,exposureTarget,meterSize,response,defaultOptics} from './exposure.mjs'
+
+const unit=SENSOR.toFixed(1)
+const common=`
+uniform sampler2D frame;
+uniform vec2 pitch;
+uniform vec3 sun;
+varying vec2 uvFrame;
+vec3 sampleAt(vec2 p){return clamp(textureLod(frame,p,0.).rgb,0.,65504.)/${unit};}
+// Sample after depth occlusion, so a hill or vehicle can shade the lens.
+float solarImage(){
+ if(sun.z<=0.)return 0.;
+ vec2 offset=vec2(.0028*pitch.x/(sun.z*pitch.y),0.);
+ float disc=smoothstep(2.,7.,luminance(sampleAt(sun.xy)));
+ disc+=smoothstep(2.,7.,luminance(sampleAt(sun.xy+offset)));
+ disc+=smoothstep(2.,7.,luminance(sampleAt(sun.xy-offset)));
+ return disc/3.;
+}
+`
+function quad(uniforms,code){
+ return new FullScreenQuad(new T.ShaderMaterial({
+  uniforms,depthTest:false,depthWrite:false,toneMapped:false,
+  vertexShader:'varying vec2 uvFrame;void main(){uvFrame=uv;gl_Position=vec4(position.xy,0.,1.);}',
+  fragmentShader:common+code
+ }))
+}
+
+// Meter the actual linear image before the display curve.
+const measure=`
+void main(){
+ float y=luminance(sampleAt(uvFrame));
+ float bin=clamp(round(8.*(log2(max(y,exp2(-30.)))+30.)),0.,255.);
+ gl_FragColor=vec4(bin/255.,solarImage(),0.,1.);
+}`
+
+const display=`
+uniform float gain,knee,eye,bloom,visor,comfort;
+uniform bool bracketed;
+uniform sampler2D zMap;
+uniform float ao;
+uniform vec2 planes;
+float rangeAt(vec2 p){
+  float z=textureLod(zMap,p,0.).r;
+ return planes.x/(1.-z*(1.-planes.x/planes.y));
+}
+// Pair opposite samples. A flat sloping surface should cancel instead
+// of becoming darker just because its neighbours have different depths.
+float cavity(vec2 p,float z){
+ if(ao==0.||z>30.)return 1.;
+ float a=0.;
+ vec2 d=vec2(1.,0.);
+ for(int i=0;i<6;i++){
+  vec2 offset=d*pitch*(2.+2.*float(i));
+  float l=z-rangeAt(p-offset),r=z-rangeAt(p+offset);
+  vec2 diff=vec2(l,r)*(1.-smoothstep(vec2(.07),vec2(.28),abs(vec2(l,r))));
+  a+=smoothstep(.001,.028,diff.x+diff.y);
+  d=mat2(.5,.866,-.866,.5)*d;
+ }
+ return 1.-.48*(a/6.)*(1.-smoothstep(14.,30.,z));
+}
+uniform float dof,grain,fxaa;
+vec3 antialias(vec2 p,vec3 centre){
+ vec3 a=sampleAt(p-pitch),b=sampleAt(p+pitch);
+ vec3 c=sampleAt(p+vec2(-pitch.x,pitch.y)),d=sampleAt(p+vec2(pitch.x,-pitch.y));
+ float nw=luminance(a),se=luminance(b),sw=luminance(c),ne=luminance(d);
+ float lo=min(min(nw,se),min(sw,ne)),hi=max(max(nw,se),max(sw,ne));
+ if(hi-lo<.15*hi+1.e-9)return centre;
+ vec2 dir=vec2(sw+se-nw-ne,nw+sw-ne-se);
+ dir=pitch*clamp(dir/(min(abs(dir.x),abs(dir.y))+.0625*hi),-6.,6.);
+ vec3 inner=.5*(sampleAt(p-dir/6.)+sampleAt(p+dir/6.));
+ vec3 outer=.5*inner+.25*(sampleAt(p-dir*.5)+sampleAt(p+dir*.5));
+ float y=luminance(outer);
+ return y<lo||y>hi?inner:outer;
+}
+vec3 photograph(vec2 p){
+ vec3 base=sampleAt(p);
+ if(fxaa>0.)base=antialias(p,base);
+ if(dof==0.)return base;
+ float z=rangeAt(p),focus=rangeAt(vec2(.5));
+ float radius=min(5.,9.*abs(1./z-1./focus));
+ if(radius<.45)return base;
+ vec2 d=vec2(.87,.5);
+ for(int i=0;i<12;i++){
+  base+=sampleAt(p+d*pitch*radius*sqrt((float(i)+.5)/12.));
+  d=mat2(-.73737,.67549,-.67549,-.73737)*d;
+ }
+ return base/13.;
+}
+// A small, symmetric scattering kernel. Only the excess above mid-grey
+// contributes. No random term or time-dependent modulation of point images.
+vec3 spread(vec2 p){
+ vec3 c=sampleAt(p)*gain;
+ float y=luminance(c);
+ return c*max(0.,y-.4)/((y+.01)*(y+1.));
+}
+void main(){
+ vec3 c=photograph(uvFrame);
+ float y=luminance(c);
+ vec2 h=vec2(4.5*pitch.x,0.),v=vec2(0.,4.5*pitch.y);
+ float local=.25*luminance(sampleAt(uvFrame+h)+sampleAt(uvFrame-h)+sampleAt(uvFrame+v)+sampleAt(uvFrame-v));
+ float x=6.*y+(gain-6.)*y/(1.+eye*(gain-6.)*sqrt(y*local)/.06);
+ float r=y/knee;
+ // The flight already has a long exposure for stellar sources. Applying
+ // the eye's limiting-magnitude lift again puts a hard rim on faint air.
+ float toe=bracketed?0.:eye*.012*r/(1.+r)*smoothstep(.24,1.24,r)/(1.+100.*x);
+ // Compress luminance without bleaching stellar colours until saturation.
+ vec3 chroma=c/max(1.e-12,y);
+ vec3 colour=(x/(.78+x)+toe)*mix(chroma,vec3(1.),.8*smoothstep(.45,4.,x));
+ if(bloom>0.){
+  vec2 a=pitch*vec2(1.4,0.),b=pitch*vec2(2.3,2.3);
+  vec2 d=vec2(b.x,-b.y);
+  vec2 v=vec2(0.,1.4*pitch.y);
+  colour+=bloom*(.004*(spread(uvFrame+a)+spread(uvFrame-a)+spread(uvFrame+v)+spread(uvFrame-v))
+                +.001*(spread(uvFrame+b)+spread(uvFrame-b)+spread(uvFrame+d)+spread(uvFrame-d)));
+ }
+ // The visible solar image, including depth occlusion, drives veiling glare.
+ if(sun.z>0.){
+  float angle=length((uvFrame-sun.xy)*vec2(pitch.y/pitch.x,1.))*sun.z;
+  float veil=(visor>1.5?.19:1.)*solarImage()*(.42*exp(-angle*28.)+.57*exp(-angle*160.));
+  colour=mix(colour,vec3(1.,.95,.83),veil);
+  float ghost=length((uvFrame-.5+(sun.xy-.5)*.64)*vec2(pitch.y/pitch.x,1.));
+  colour+=vec3(.003,.006,.005)*bloom*solarImage()*(1.-smoothstep(.04,.077,ghost));
+ }
+ if(visor>0.){
+  vec2 p=abs(uvFrame*2.-1.);
+  float d=length(p*vec2(.91,.94));
+  if(visor>1.5)colour*=vec3(.78,.66,.48);
+  colour*=1.-comfort*.45*smoothstep(.52,.99,d);
+  float seal=smoothstep(1.036,1.048,d);
+  vec3 rim=vec3(.013,.021,.025)+vec3(.15,.17,.17)*exp(-abs(d-1.062)*123.);
+  rim+=vec3(.17,.11,.046)*exp(-abs(d-1.11)*66.);
+  colour=mix(colour,rim,seal);
+ }
+ float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))-.5;
+ gl_FragColor=vec4(colour*cavity(uvFrame,rangeAt(uvFrame))*(1.+.105*grain*noise),1.);
+ #include <colorspace_fragment>
+}`
+
+export function sensor(renderer){
+ const hdr=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthTexture:new T.DepthTexture(1,1)})
+ const meter=new T.WebGLRenderTarget(...meterSize,{depthBuffer:false})
+ const bytes=new Uint8Array(meter.width*meter.height*4)
+ const frame={value:hdr.texture}
+ const uniforms={frame,pitch:{value:new T.Vector2()},sun:{value:new T.Vector3()},
+  zMap:{value:hdr.depthTexture},planes:{value:new T.Vector2()},ao:{value:1},grain:{value:0},dof:{value:0},fxaa:{value:0},
+  visor:{value:0},comfort:{value:0},gain:{value:6},knee:{value:1},eye:{value:1},bloom:{value:1},bracketed:{value:false}}
+ const sample=quad(uniforms,measure),output=quad(uniforms,display)
+ const size=new T.Vector2()
+ let ev,target=0,pending=false,age=0
+ const read=()=>{target=exposureTarget(histogram(bytes),bytes[1]/255)}
+ function draw(world,camera,light,peak,dt,{optics=defaultOptics,lite,graphics,ao,helmet},manual=false,viewport){
+  uniforms.visor.value=helmet?(helmet.visor?2:1):0
+  uniforms.bracketed.value=!!camera.userData.bracketed
+  uniforms.comfort.value=helmet?.stable?1:0
+  const {x,y}=viewport?size.set(viewport.width,viewport.height):renderer.getDrawingBufferSize(size)
+  const aa=graphics?.aa??(lite?0:4),samples=aa>1?Math.min(renderer.capabilities.maxSamples,aa):0
+  uniforms.fxaa.value=aa===1?1:0
+  if(hdr.samples!==samples){hdr.dispose();hdr.samples=samples}
+  hdr.setSize(x,y)
+  renderer.setRenderTarget(hdr)
+  renderer.render(world,camera)
+  uniforms.pitch.value.set(1/x,1/y)
+  uniforms.planes.value.set(camera.near,camera.far)
+  uniforms.ao.value=graphics?.ao===false||ao===false?0:1
+  const sun=uniforms.sun.value
+  sun.copy(light).transformDirection(camera.matrixWorldInverse)
+  if(sun.z<0){
+   sun.applyMatrix4(camera.projectionMatrix)
+   const inside=Math.abs(sun.x)<1&&Math.abs(sun.y)<1
+   sun.set(.5+.5*sun.x,.5+.5*sun.y,inside?2/camera.projectionMatrix.elements[5]:0)
+  }else sun.z=0
+  age+=dt
+  if(manual||ev==null||!pending&&age>=.1){
+   renderer.setRenderTarget(meter)
+   sample.render(renderer)
+  }
+  if(manual||ev==null){
+   renderer.readRenderTargetPixels(meter,0,0,...meterSize,bytes)
+   read()
+   ev??=target
+  }else if(!pending&&age>=.1){
+   age=0;pending=true
+   renderer.readRenderTargetPixelsAsync(meter,0,0,...meterSize,bytes).then(read).finally(()=>{pending=false})
+   // r180 leaves the pack buffer bound while waiting for its fence, then
+   // rebinds it for getBufferSubData. Release this binding immediately so
+   // a synchronous catalogue read in the same frame can use a typed array.
+   const gl=renderer.getContext()
+   gl.bindBuffer(gl.PIXEL_PACK_BUFFER,null)
+  }
+  ev=adapt(ev,target,dt,optics.speed)
+  const result=response(ev,optics,peak)
+  for(const k in result)uniforms[k].value=result[k]
+  uniforms.bloom.value=optics.bloom*(graphics?.bloom===false?0:.76)
+  uniforms.dof.value=optics.photo&&graphics?.dof?1:0
+  uniforms.grain.value=optics.photo&&graphics?.grain?1:0
+  const finalTarget=viewport?.target||null
+  const clear=renderer.autoClear
+  if(viewport){
+   renderer.autoClear=false
+   const {x,y,width,height}=viewport
+   if(finalTarget)finalTarget.viewport.set(x,y,width,height)
+   else renderer.setViewport(x/renderer.getPixelRatio(),0,width/renderer.getPixelRatio(),height/renderer.getPixelRatio())
+  }
+  renderer.setRenderTarget(finalTarget)
+  output.render(renderer)
+  if(viewport){
+   renderer.autoClear=clear
+   if(finalTarget)finalTarget.viewport.set(0,0,finalTarget.width,finalTarget.height)
+   else renderer.setViewport(0,0,innerWidth,innerHeight)
+  }
+  if(__QA__)return {ev,target,peak}
+ }
+ // Use the same linear render target as draw(). Compiling on the
+ // screen framebuffer would cache the wrong output colour transform.
+ function prime(world,camera,objects){
+  const target=renderer.getRenderTarget()
+  // compile() traverses even hidden branches, including every ground
+  // tool stowed inside the lander. Submit just the current draws.
+  const batch=new T.Group()
+  if(objects)for(const o of objects)batch.add(o.clone(false))
+  else world.traverseVisible(o=>{
+   if(o.material?.visible)batch.add(o.clone(false))
+  })
+  try{
+   renderer.setRenderTarget(hdr)
+   renderer.compile(batch,camera,world)
+  }finally{renderer.setRenderTarget(target)}
+ }
+ return {draw,prime}
+}

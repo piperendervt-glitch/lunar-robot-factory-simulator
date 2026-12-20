@@ -1,0 +1,220 @@
+// The reference coordinates live on the actual vertices. No world or camera
+// transform is involved in projecting the paint, even on an articulated link.
+import * as T from 'three'
+import {lunar} from './regolith.mjs'
+import {solarShader} from './shadows.mjs'
+import {model} from './assemblies.mjs'
+import {withDetail} from './mesh.mjs'
+import {cameras} from './projection.mjs'
+import {decodeDepth,photoSize as size,farCode} from './depth.mjs'
+import {applyVisibility,bakeVisibility} from './visibility.mjs'
+import {hardwareFinish} from './finish.mjs'
+
+// All views can decode while the scene is assembled, including references
+// for equipment that first appears during draw(). Keep file:// self-contained.
+export let photosReady=Promise.resolve()
+async function unpackDepth(data){
+ const bytes=atob(data),out=new Uint8Array(bytes.length)
+ for(let i=0;i<bytes.length;i++)out[i]=bytes.charCodeAt(i)
+ const raw=new Blob([out]).stream().pipeThrough(new DecompressionStream('gzip'))
+ return decodeDepth(new Uint16Array(await new Response(raw).arrayBuffer()))
+}
+function referenceAttributes(root,slot){
+ return root.meshes.map(({geometry:g,matrixWorld:m})=>({
+  ['reference'+slot]:g.attributes.position.clone().applyMatrix4(m),
+  ['facing'+slot]:g.attributes.normal.clone().applyNormalMatrix(new T.Matrix3().getNormalMatrix(m))
+ }))
+}
+function bindPhotos(name,root,slot){
+ const layers=Object.entries(__TEXTURES__[name])
+ const cams=cameras(new T.Box3().setFromObject(root,true))
+ const reference=referenceAttributes(root,slot)
+ let fine
+ const refs=rich=>rich?(fine??=referenceAttributes(withDetail(()=>model(name)),slot)):reference
+ // Depth testing in the unposed reference prevents printing a wheel on the
+ // chassis behind it. One array per type keeps sampler use independent of views.
+ const depths=new Uint16Array(size*size*layers.length)
+ const rgba=new Uint8Array(depths.length*4)
+ const map=new T.DataArrayTexture(rgba,size,size,layers.length)
+ map.colorSpace=T.SRGBColorSpace
+ map.magFilter=T.LinearFilter
+ map.minFilter=T.LinearMipmapLinearFilter
+ map.generateMipmaps=true
+ const depth=new T.DataArrayTexture(depths,size,size,layers.length)
+ depth.format=T.RedIntegerFormat;depth.type=T.UnsignedShortType
+ const canvas=document.createElement('canvas')
+ canvas.width=canvas.height=size
+ const ctx=canvas.getContext('2d',{willReadFrequently:true})
+ async function pixels(url){
+  const img=new Image()
+  img.src=url;await img.decode()
+  ctx.drawImage(img,0,0,size,size)
+  return ctx.getImageData(0,0,size,size).data
+ }
+ const ready={value:0}
+ const done=Promise.all(layers.map(async ([,{color,rough,depth:data}],i)=>{
+  const off=i*size*size
+  const [image,z]=await Promise.all([pixels(color),unpackDepth(data)])
+  depths.set(z,off)
+  rgba.set(image,4*off)
+  if(rough){
+   const gray=await pixels(rough)
+   for(let j=0;j<gray.length;j+=4)rgba[4*off+j+3]=gray[j]
+  }
+ })).then(()=>{ready.value=1})
+  .catch(e=>console.warn('Surface image unavailable',name,e))
+  // Even the vertex-colour fallback must bind a matching integer sampler.
+  .finally(()=>{depth.needsUpdate=map.needsUpdate=true})
+ // All single-pose models with the same directions share a compiled shader.
+ // Calibration varies by assembly, so supply centre and scales as uniforms.
+ const uniforms={['photo'+slot]:{value:map},['zRef'+slot]:{value:depth},['ready'+slot]:ready,
+  ['centre'+slot]:{value:new T.Vector3(...cams.front.center)},
+  ['scales'+slot]:{value:layers.map(([dir])=>new T.Vector2(cams[dir].span,cams[dir].far-cams[dir].near))}}
+ const layout=layers.map(([dir,{rough}])=>dir+(rough?'*':'')).join(',')
+ const vec=a=>'vec3('+a.join(',')+')'
+ let paint=''
+ for(const [i,[dir,{rough}]] of layers.entries()){
+  const {normal,right,up}=cams[dir]
+  paint+=`{
+   vec3 p=vRef${slot}-centre${slot};
+   vec2 dims=scales${slot}[${i}];
+   float cosine=max(0.,dot(vFacing${slot},${vec(normal)}));
+   vec3 uv=vec3(.5+vec2(dot(p,${vec(right)}),-dot(p,${vec(up)}))/dims.x,${i}.);
+   float z=float(texture(zRef${slot},uv).r)/${farCode}.;
+   float dz=(.5-dot(p,${vec(normal)})/dims.y-z)*dims.y;
+   vec4 pixel=readPaint(photo${slot},uv);
+   float w=ready${slot}*step(z,1.)*pow(cosine,4.)*step(abs(dz)*cosine,dims.x*${1.5/size});
+   tint+=vec4(pixel.rgb,${rough?'pixel.a':'vSurf.y'})*w;
+   weight+=w;
+  }\n`
+ }
+ return {refs,paint,slot,uniforms,layout,count:layers.length,done}
+}
+
+// Earth follows the Sun and its optional second shadow camera. Leave
+// the direct solar beam, its shadow test and local work lights untouched.
+export function indirectShader(src){
+ const begin=T.ShaderChunk.lights_fragment_begin
+  .replace('getDirectionalLightInfo( directionalLight, directLight );',`$&
+   #if UNROLLED_LOOP_INDEX == 1 && NUM_DIR_LIGHTS == 2 || UNROLLED_LOOP_INDEX == 2
+    directLight.color *= access.x;
+   #endif`)
+  .replace('getAmbientLightIrradiance( ambientLightColor )','access.x * $&')
+  .replace('getHemisphereLightIrradiance( hemisphereLights[ i ], geometryNormal )','access.y * $&')
+ return src.replace('#include <lights_fragment_begin>',begin)
+  .replace('#include <lights_fragment_maps>','#include <lights_fragment_maps>\niblIrradiance*=access.y;radiance*=access.y;')
+}
+
+function paintMaterial(glow,enable,sets,key,clip,finish){
+ const material=finish?finish.panel():new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide})
+ material.defaultAttributeValues={visibility:[1,1],stowed:[1,1],dust:[0],finish:[0,0,0]}
+ material.clippingPlanes=clip
+ material.customProgramCacheKey=()=>key
+ material.onBeforeCompile=sh=>{
+  sh.uniforms.uGlow=glow;sh.uniforms.uEnable=enable
+  let attributes='attribute vec3 surf,finish;attribute vec2 visibility,stowed;attribute float dust;uniform vec3 uEnable;'
+  let vary='varying vec3 vSurf,vFinish;varying vec3 vExposure;',samplers=''
+  let bind='vSurf=surf;vFinish=vec3(finish.x,finish.yz/255.);vExposure=vec3(mix(stowed,visibility,uEnable.z),dust);'
+  let paint='vec4 basePaint=vec4(diffuseColor.rgb,vSurf.y);'
+  for(const {slot:i,uniforms,paint:code,count} of sets){
+   Object.assign(sh.uniforms,uniforms)
+   attributes+=`attribute vec3 reference${i},facing${i};`
+   vary+=`varying vec3 vRef${i},vFacing${i};`
+   bind+=`vRef${i}=reference${i};vFacing${i}=facing${i};`
+   samplers+=`uniform highp sampler2DArray photo${i};uniform highp usampler2DArray zRef${i};
+    uniform float ready${i};uniform vec3 centre${i};uniform vec2 scales${i}[${count}];`
+   paint+=`{
+    vec4 tint=vec4(0.);float weight=0.;
+    ${code}
+    basePaint=mix(basePaint,tint/max(weight,1e-6),photoMask*smoothstep(0.,.08,weight));
+   }`
+  }
+  sh.vertexShader=attributes+vary+'\n'+sh.vertexShader.replace('#include <begin_vertex>','$&\n'+bind)
+  sh.fragmentShader=vary+samplers+'uniform float uGlow;uniform vec3 uEnable;\n'+lunar(indirectShader(sh.fragmentShader),true)
+   .replace('#include <color_fragment>',`$&
+    vec2 access=mix(vec2(1.),vExposure.xy,uEnable.x);
+    float coating=vExposure.z*uEnable.y;
+    float photoMask=1.;
+    ${paint}
+    diffuseColor.rgb=mix(basePaint.rgb,vec3(.14,.134,.126),coating);`)
+   .replace('#include <roughnessmap_fragment>','$&\nroughnessFactor=mix(basePaint.a,1.,coating);')
+   .replace('#include <metalnessmap_fragment>','$&\nmetalnessFactor=vSurf.x*(1.-coating);')
+   .replace('#include <emissivemap_fragment>','$&\ntotalEmissiveRadiance+=vColor.rgb*vSurf.z*uGlow*(1.-coating);')
+  finish?.compile(sh,sets[0]?.slot)
+  solarShader(sh)
+ }
+ return material
+}
+
+export function surfaces(glow,layer){
+ const enable={value:new T.Vector3(1,1,1)},materials=new Map(),baked=new Map(),photos=new Map()
+ for(const name of Object.keys(__TEXTURES__)){
+  photos.set(name,bindPhotos(name,model(name),name==='lander-closed'?1:0))
+ }
+ photosReady=Promise.all(Array.from(photos.values(),p=>p.done))
+ if(__QA__)photosReady.then(()=>performance.mark('surface images ready'))
+ const finish=hardwareFinish(),rigs=[]
+ let rich=true
+ const build=fn=>rich?withDetail(fn):fn()
+ const metal=paintMaterial(glow,enable,[],'metal',null,finish)
+ const print=paintMaterial(glow,enable,[],'metal',[layer],finish)
+ const stone=finish.stone(paintMaterial(glow,enable,[],'stone',null))
+ const sintering=finish.stone(paintMaterial(glow,enable,[],'stone',[layer]))
+ function visibility(name,meshes){
+  if(!baked.has(name)){
+   const bytes=__VISIBILITY__[name]
+   if(bytes){
+    const data=atob(bytes),out=new Uint8Array(data.length)
+    for(let i=0;i<data.length;i++)out[i]=data.charCodeAt(i)
+    baked.set(name,out)
+   }else baked.set(name,bakeVisibility(new T.Mesh(meshes[0].geometry),192,24))
+  }
+  return baked.get(name)
+ }
+ function bind(name,meshes,clip=false){
+  const start=__QA__?performance.now():0
+  const suffix=rich?'+':''
+  applyVisibility(meshes,visibility(name+suffix,meshes),name==='lander-open'?visibility('lander-closed'+suffix,meshes):undefined)
+  if(__QA__)performance.measure('hardware visibility',{start,end:performance.now()})
+  const names=name==='lander-open'?['lander-open','lander-closed']:name.startsWith('frame')?['frame']:[name]
+  const ceramic=name.startsWith('stone:')||rich&&name.startsWith('frame')
+  const sets=ceramic?[]:names.map(n=>photos.get(n)).filter(Boolean)
+  let mat=ceramic?(clip?sintering:stone):(clip?print:metal)
+  if(sets.length){
+   const key=names.join('/')+(clip?'/clip':'')
+   const shader=sets.map(s=>s.slot+':'+s.layout).join('/')
+   if(!materials.has(key))materials.set(key,paintMaterial(glow,enable,sets,shader,clip?[layer]:null,finish))
+   mat=materials.get(key)
+  }
+  meshes.forEach((o,j)=>{
+   o.material=mat
+   for(const set of sets)for(const [name,attr] of Object.entries(set.refs(rich)[j]))o.geometry.setAttribute(name,attr)
+  })
+ }
+ function assembly(name,i){
+  const create=()=>build(()=>model(name,metal,i)),o=create()
+  bind(name,o.meshes)
+  // Keep every joint, lamp and attached payload in its current transform.
+  // Only replace vertex buffers, then drive the new joints from this tick.
+  rigs.push(()=>{
+   const next=create()
+   o.meshes.forEach((mesh,j)=>{
+    mesh.geometry.dispose()
+    mesh.geometry=next.meshes[j].geometry
+    delete mesh.userData.pose
+   })
+   bind(name,o.meshes)
+  })
+  return o
+ }
+ function detail(density,texture){
+  finish.detail(density,texture)
+  if(rich===!!density)return false
+  rich=!!density
+  for(const update of rigs)update()
+  return true
+ }
+ // The wire printer and the sintering bed can run concurrently.
+ const wirePrint=plane=>paintMaterial(glow,enable,[],'metal',[plane],finish)
+ return {enable,metal,bind,assembly,detail,build,wirePrint}
+}

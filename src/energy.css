@@ -1,0 +1,82 @@
+/* Meter plate. Dash patterns, units and labels distinguish each trace. */
+#modal .modal:has(.energy,.circuits){width:min(950px,95%);max-height:94%}
+.energy,.energy-build,.energy-preview{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.energy{line-height:1.48;margin:12px 0 18px;font-size:14px}
+.energy h3{margin:16px 0 8px}
+.energy small,.energy-preview{display:block;color:#dddcd1;font-size:.91em;line-height:1.52}
+.energy .energy-alert,.energy-alert{color:#ff927a}
+.energy .energy-ok,.energy-clock b{color:#acd9ad}
+.energy-stats,.energy-horizon,.energy-wiring{display:grid;gap:8px}
+.energy-stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+.energy-stats>div,.energy-horizon>div,.energy-node,.energy-packs{background:#1b1e1c;padding:8px 12px}
+.energy-stats>div{border-top:3px solid #b3b5a8}
+.energy-stats>div:first-child{border-color:#ffbe42}
+.energy-stats>div:last-child{border-color:#acd9ad}
+.energy-stats>.energy-alert{border-color:currentColor}
+.energy-stats b{display:block;font-size:clamp(1.13em,2.3vw,1.62em);line-height:1.3}
+.energy-stats b span{font-size:.71em}
+.energy-clock{margin:8px 0}
+.energy .powerTabs{display:flex;gap:4px;margin:0 0 12px}
+.energy .powerTabs label{position:relative;flex:1;cursor:pointer;text-align:center;border:1px solid var(--line);border-radius:3px;padding:8px 3px;background:var(--metal);font-weight:bold}
+.energy .powerTabs label:hover{border-color:#dedfd2}
+.energy .powerTabs input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer}
+.energy .powerTabs label:has(:checked){background:#574529;border-color:#d3a447;color:#fff1bd;box-shadow:inset 0 -3px var(--gold)}
+.energy .powerTabs label:has(:focus-visible){outline:2px solid white;outline-offset:2px}
+.energy:not(:has([value=now]:checked)) .energy-now,
+.energy:not(:has([value=day]:checked)) .energy-horizon,
+.energy:not(:has([value=wiring]:checked)) .energy-connections{display:none}
+.energy-live{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.energy-live>div{background:#1b1e1c;padding:8px 12px}
+.energy-live h3{margin:0 0 6px;font-size:1em}
+.energy-live>div>div{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:4px 0;border-top:1px solid #ffffff1c}
+.energy-live b{white-space:nowrap}
+.energy-focus{color:var(--gold);font-weight:bold}
+.energy-guide{padding:8px 12px;background:#1b1e1c;border-left:4px solid var(--gold)}
+.powerAdvanced{overflow-wrap:anywhere}
+.powerAdvanced button{white-space:normal}
+#game #action .machineRead .pointNote{color:var(--ice)}
+.energy-horizon{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);margin:8px 0}
+.energy-horizon>div:last-child{display:grid;align-content:space-evenly;gap:4px}
+.energy-axis,.energy-legend{display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap;font-size:.9em}
+.energy-legend small{margin-left:auto}
+.energy-axis span{flex:1}
+.energy-axis span:last-child{text-align:right}
+.energy-chart svg{display:block;width:100%;height:48px;background:#121412;fill:none;border-bottom:1px solid #888b82}
+.energy-chart svg+div{margin-top:3px}
+.energy-gen{color:#ffbe42}
+.energy-used{color:#f6f5ec;stroke-dasharray:6 4}
+.energy-store{color:#acd9ad}
+.energy-chart svg path[class]{stroke:currentColor;stroke-width:2;fill:none}
+.energy-legend span:before{content:"";display:inline-block;vertical-align:middle;width:16px;margin-right:5px;border-top:2px solid}
+.energy-legend .energy-used:before{border-top-style:dashed}
+.energy-wiring{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:0}
+.energy-wiring>b{writing-mode:vertical-rl;align-self:stretch;text-align:center;background:#ffbe42;color:#24251f;padding:8px 3px;letter-spacing:.05em}
+.energy-wiring strong{display:block;text-align:center;margin:0 0 4px}
+.energy-wiring>div>div{display:grid;gap:5px;align-content:center}
+.energy-wiring>div:first-child{padding-right:20px}
+.energy-wiring>div:last-child{padding-left:20px}
+.energy-node{position:relative;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:2px 8px;padding:6px 10px;border:1px solid #60635a}
+.energy-node:after{content:"";position:absolute;width:21px;height:8px;top:calc(50% - 4px);left:100%;background:#ffbe42;clip-path:polygon(0 35%,60% 35%,60% 0,100% 50%,60% 100%,60% 65%,0 65%)}
+.energy-wiring>div:last-child .energy-node:after{left:auto;right:100%}
+.energy-packs{margin-top:8px;display:grid;gap:6px;border-left:4px solid #acd9ad}
+.energy-preview{margin:3px 0}
+button:has(>.energy-preview){flex-wrap:wrap}
+button>.energy-preview{flex-basis:100%;font-size:.85em;color:inherit;line-height:1.24}
+button>.energy-preview .energy-alert{color:inherit}
+.energy-preview .energy-alert{display:block}
+.energy-build{margin:6px 0;border-left:3px solid #ffbe42;padding-left:8px}
+.circuits>.energy-preview{grid-column:1/-1;border-bottom:1px solid #62655b;padding:0 0 7px;margin:0 0 3px}
+@media(max-width:690px){
+ .energy-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .energy-horizon,.energy-wiring,.energy-live{grid-template-columns:minmax(0,1fr)}
+ .energy-wiring>div:first-child,.energy-wiring>div:last-child{padding:0}
+ .energy-wiring>b{writing-mode:horizontal-tb;margin:13px 0}
+ .energy-node:after{display:none}
+ .energy-wiring>b:before,.energy-wiring>b:after{content:" ↓ ";font-weight:900}
+ .energy-node,.energy-stats>div,.energy-horizon>div{padding:6px 8px}
+ #modal .modal:has(.energy,.circuits){padding:12px}
+ .energy{font-size:13px}
+}
+@media(max-width:700px){
+ #game #action .machineRead .pointNote br{display:none}
+}

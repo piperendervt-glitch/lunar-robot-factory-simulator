@@ -1,0 +1,271 @@
+# group output INV|NOR2 input [input]  (simultaneous unit delays)
+INPUT MH SH RESET X0 X1 X2 X3
+OUTPUT Y0 Y1 Y2 Y3
+STATE P0 P1 P2 P3 P4 P5 A0 A1 A2 A3 O0 O1 O2 O3
+rom g0 NOR2 A0 A1
+rom g1 INV g0
+rom g2 NOR2 A2 A3
+rom g3 INV g2
+rom g4 NOR2 g1 g3
+rom g5 INV g4
+rom g6 NOR2 g4 nP2
+rom g7 NOR2 g5 nP2
+rom g8 NOR2 P0 g6
+rom g10 NOR2 b229 g7
+rom g12 NOR2 P0 P1
+rom g14 NOR2 P2 b229
+adder g16 NOR2 A0 b232
+adder g17 NOR2 A1 b234
+adder g18 NOR2 g16 g17
+adder g19 NOR2 A1 g17
+adder g20 INV g19
+adder g21 NOR2 A2 P1
+adder g22 NOR2 b236 nP1
+adder g23 NOR2 g21 g22
+adder g24 NOR2 g20 g23
+adder g25 INV g23
+adder g26 NOR2 g19 g25
+adder g27 NOR2 g24 g26
+adder g28 NOR2 g22 g26
+adder g29 INV g28
+adder g30 NOR2 A3 P1
+adder g31 NOR2 nA3 nP1
+adder g32 NOR2 g30 g31
+adder g33 NOR2 g29 g32
+adder g34 INV g32
+adder g35 NOR2 g28 g34
+adder g36 NOR2 g33 g35
+select g37 NOR2 g14 b234
+select g38 NOR2 A0 g12
+select g39 INV X0
+select g40 NOR2 g39 b238
+select g41 NOR2 g37 g38
+select g42 INV g41
+select g44 NOR2 g40 g42
+select g46 NOR2 b234 b241
+select g47 NOR2 b229 nO0
+select g48 NOR2 g46 g47
+select g50 NOR2 g14 b232
+select g51 INV g18
+select g52 NOR2 g12 g51
+select g53 INV X1
+select g54 NOR2 g53 b238
+select g55 NOR2 b234 b243
+select g56 NOR2 g50 g52
+select g57 INV g56
+select g58 NOR2 g54 g55
+select g59 INV g58
+select g60 NOR2 g57 g59
+select g62 NOR2 b232 b241
+select g63 NOR2 b229 nO1
+select g64 NOR2 g62 g63
+select g66 NOR2 g14 b236
+select g67 INV g27
+select g68 NOR2 g12 g67
+select g69 INV X2
+select g70 NOR2 g69 b238
+select g71 NOR2 b232 b243
+select g72 NOR2 g66 g68
+select g73 INV g72
+select g74 NOR2 g70 g71
+select g75 INV g74
+select g76 NOR2 g73 g75
+select g78 NOR2 b236 b241
+select g79 NOR2 b230 nO2
+select g80 NOR2 g78 g79
+select g82 NOR2 g14 nA3
+select g83 INV g36
+select g84 NOR2 g12 g83
+select g85 INV X3
+select g86 NOR2 g85 b238
+select g87 NOR2 b236 b243
+select g88 NOR2 g82 g84
+select g89 INV g88
+select g90 NOR2 g86 g87
+select g91 INV g90
+select g92 NOR2 g89 g91
+select g94 NOR2 nA3 b241
+select g95 NOR2 b230 nO3
+select g96 NOR2 g94 g95
+reset g98 INV b245
+ff_P smP0 NOR2 b250 g98
+ff_P rmP0 NOR2 b250 b245
+ff_P mP0 NOR2 rmP0 nmP0
+ff_P nmP0 NOR2 smP0 mP0
+ff_P sP0 NOR2 b259 nmP0
+ff_P rP0 NOR2 b259 mP0
+ff_P P0 NOR2 rP0 nP0
+ff_P nP0 NOR2 sP0 P0
+reset g107 NOR2 b245 g8
+reset g108 INV g107
+ff_P smP1 NOR2 b250 g108
+ff_P rmP1 NOR2 b250 g107
+ff_P mP1 NOR2 rmP1 nmP1
+ff_P nmP1 NOR2 smP1 mP1
+ff_P sP1 NOR2 b259 nmP1
+ff_P rP1 NOR2 b259 mP1
+ff_P P1 NOR2 rP1 nP1
+ff_P nP1 NOR2 sP1 P1
+reset g117 NOR2 b245 nP1
+reset g118 INV g117
+ff_P smP2 NOR2 b251 g118
+ff_P rmP2 NOR2 b251 g117
+ff_P mP2 NOR2 rmP2 nmP2
+ff_P nmP2 NOR2 smP2 mP2
+ff_P sP2 NOR2 b260 nmP2
+ff_P rP2 NOR2 b260 mP2
+ff_P P2 NOR2 rP2 nP2
+ff_P nP2 NOR2 sP2 P2
+reset g127 NOR2 b246 g10
+reset g128 INV g127
+ff_P smP3 NOR2 b251 g128
+ff_P rmP3 NOR2 b251 g127
+ff_P mP3 NOR2 rmP3 nmP3
+ff_P nmP3 NOR2 smP3 mP3
+ff_P sP3 NOR2 b260 nmP3
+ff_P rP3 NOR2 b260 mP3
+ff_P P3 NOR2 rP3 nP3
+ff_P nP3 NOR2 sP3 P3
+reset g137 NOR2 b246 b239
+reset g138 INV g137
+ff_P smP4 NOR2 b252 g138
+ff_P rmP4 NOR2 b252 g137
+ff_P mP4 NOR2 rmP4 nmP4
+ff_P nmP4 NOR2 smP4 mP4
+ff_P sP4 NOR2 b261 nmP4
+ff_P rP4 NOR2 b261 mP4
+ff_P P4 NOR2 rP4 nP4
+ff_P nP4 NOR2 sP4 P4
+reset g147 NOR2 b246 b243
+reset g148 INV g147
+ff_P smP5 NOR2 b252 g148
+ff_P rmP5 NOR2 b252 g147
+ff_P mP5 NOR2 rmP5 nmP5
+ff_P nmP5 NOR2 smP5 mP5
+ff_P sP5 NOR2 b261 nmP5
+ff_P rP5 NOR2 b261 mP5
+ff_P P5 NOR2 rP5 nP5
+ff_P nP5 NOR2 sP5 P5
+reset g157 NOR2 b246 g44
+reset g158 INV g157
+ff_A smA0 NOR2 b253 g158
+ff_A rmA0 NOR2 b253 g157
+ff_A mA0 NOR2 rmA0 nmA0
+ff_A nmA0 NOR2 smA0 mA0
+ff_A sA0 NOR2 b262 nmA0
+ff_A rA0 NOR2 b262 mA0
+ff_A A0 NOR2 rA0 nA0
+ff_A nA0 NOR2 sA0 A0
+reset g167 NOR2 b247 g60
+reset g168 INV g167
+ff_A smA1 NOR2 b253 g168
+ff_A rmA1 NOR2 b253 g167
+ff_A mA1 NOR2 rmA1 nmA1
+ff_A nmA1 NOR2 smA1 mA1
+ff_A sA1 NOR2 b262 nmA1
+ff_A rA1 NOR2 b262 mA1
+ff_A A1 NOR2 rA1 nA1
+ff_A nA1 NOR2 sA1 A1
+reset g177 NOR2 b247 g76
+reset g178 INV g177
+ff_A smA2 NOR2 b255 g178
+ff_A rmA2 NOR2 b255 g177
+ff_A mA2 NOR2 rmA2 nmA2
+ff_A nmA2 NOR2 smA2 mA2
+ff_A sA2 NOR2 b264 nmA2
+ff_A rA2 NOR2 b264 mA2
+ff_A A2 NOR2 rA2 nA2
+ff_A nA2 NOR2 sA2 A2
+reset g187 NOR2 b247 g92
+reset g188 INV g187
+ff_A smA3 NOR2 b255 g188
+ff_A rmA3 NOR2 b255 g187
+ff_A mA3 NOR2 rmA3 nmA3
+ff_A nmA3 NOR2 smA3 mA3
+ff_A sA3 NOR2 b264 nmA3
+ff_A rA3 NOR2 b264 mA3
+ff_A A3 NOR2 rA3 nA3
+ff_A nA3 NOR2 sA3 A3
+reset g197 NOR2 b247 g48
+reset g198 INV g197
+ff_O smO0 NOR2 b256 g198
+ff_O rmO0 NOR2 b256 g197
+ff_O mO0 NOR2 rmO0 nmO0
+ff_O nmO0 NOR2 smO0 mO0
+ff_O sO0 NOR2 b265 nmO0
+ff_O rO0 NOR2 b265 mO0
+ff_O O0 NOR2 rO0 nO0
+ff_O nO0 NOR2 sO0 O0
+reset g207 NOR2 b248 g64
+reset g208 INV g207
+ff_O smO1 NOR2 b256 g208
+ff_O rmO1 NOR2 b256 g207
+ff_O mO1 NOR2 rmO1 nmO1
+ff_O nmO1 NOR2 smO1 mO1
+ff_O sO1 NOR2 b265 nmO1
+ff_O rO1 NOR2 b265 mO1
+ff_O O1 NOR2 rO1 nO1
+ff_O nO1 NOR2 sO1 O1
+reset g217 NOR2 b248 g80
+reset g218 INV g217
+ff_O smO2 NOR2 b257 g218
+ff_O rmO2 NOR2 b257 g217
+ff_O mO2 NOR2 rmO2 nmO2
+ff_O nmO2 NOR2 smO2 mO2
+ff_O sO2 NOR2 b266 nmO2
+ff_O rO2 NOR2 b266 mO2
+ff_O O2 NOR2 rO2 nO2
+ff_O nO2 NOR2 sO2 O2
+reset g227 NOR2 b248 g96
+reset g228 INV g227
+ff_O smO3 NOR2 b257 g228
+ff_O rmO3 NOR2 b257 g227
+ff_O mO3 NOR2 rmO3 nmO3
+ff_O nmO3 NOR2 smO3 mO3
+ff_O sO3 NOR2 b266 nmO3
+ff_O rO3 NOR2 b266 mO3
+ff_O O3 NOR2 rO3 nO3
+ff_O nO3 NOR2 sO3 O3
+output Y0 INV nO0
+output Y1 INV nO1
+output Y2 INV nO2
+output Y3 INV nO3
+buffer b228 INV P5
+buffer b229 INV b228
+buffer b230 INV b228
+buffer b231 INV nA1
+buffer b232 INV b231
+buffer b233 INV nA0
+buffer b234 INV b233
+buffer b235 INV nA2
+buffer b236 INV b235
+buffer b237 INV nP3
+buffer b238 INV b237
+buffer b239 INV b237
+buffer b240 INV nP5
+buffer b241 INV b240
+buffer b242 INV nP4
+buffer b243 INV b242
+buffer b244 INV RESET
+buffer b245 INV b244
+buffer b246 INV b244
+buffer b247 INV b244
+buffer b248 INV b244
+clock b249 INV MH
+clock b250 INV b249
+clock b251 INV b249
+clock b252 INV b249
+clock b253 INV b249
+clock b254 INV MH
+clock b255 INV b254
+clock b256 INV b254
+clock b257 INV b254
+clock b258 INV SH
+clock b259 INV b258
+clock b260 INV b258
+clock b261 INV b258
+clock b262 INV b258
+clock b263 INV SH
+clock b264 INV b263
+clock b265 INV b263
+clock b266 INV b263

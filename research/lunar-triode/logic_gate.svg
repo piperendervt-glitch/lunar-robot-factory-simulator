@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 430">
+<rect width="900" height="430" fill="white"/>
+<g font-family="sans-serif" font-size="16" text-anchor="middle" fill="#18304a">
+<text x="450" y="28">+100 V</text>
+<g fill="none" stroke="#18304a" stroke-width="2.3">
+<path d="M450 36v10m0 53v37M360 202V136H540V202M540 136H605V90H864"/>
+<rect x="442" y="46" width="16" height="53"/>
+<path d="M360 266V330H540V266M450 330V352m-16 0h32m-27 6h22m-16 6h10"/>
+</g>
+<text x="510" y="79">Rp 640 kΩ</text>
+<text x="750" y="75" fill="#00756a">Y → 受信枝 4 本</text>
+<text x="450" y="387">陰極 0 V</text>
+<text x="450" y="415">NOR 2 入力　　ヒーター省略</text>
+<circle cx="450" cy="136" r="4"/><circle cx="540" cy="136" r="4"/>
+<circle cx="450" cy="330" r="4"/>
+<g transform="translate(360 236) scale(1 1)">
+<g fill="none" stroke="#18304a" stroke-width="2.3">
+<circle r="54"/>
+<path d="M-26 -34H26M-24 30H24"/>
+<path d="M-28 0H28" stroke-dasharray="7 4"/>
+<path d="M-325 0H-254M-188 0H-28M-278 0V-65H-228M-214 -65H-160V0
+M-228 -81V-49M-214 -81V-49M-110 0V36M-110 93V128"/>
+<rect x="-254" y="-8" width="66" height="16"/>
+<rect x="-118" y="36" width="16" height="57"/>
+</g>
+<circle cx="-278" cy="0" r="4"/><circle cx="-160" cy="0" r="4"/>
+<circle cx="-110" cy="0" r="4"/></g>
+<text x="35" y="221" fill="#00756a">A</text>
+<text x="139" y="144">Cs 1.5 pF</text>
+<text x="139" y="267">Ra 10 MΩ</text>
+<text x="185" y="305">Rb 6 MΩ</text>
+<text x="250" y="387">−50 V</text>
+<g transform="translate(540 236) scale(-1 1)">
+<g fill="none" stroke="#18304a" stroke-width="2.3">
+<circle r="54"/>
+<path d="M-26 -34H26M-24 30H24"/>
+<path d="M-28 0H28" stroke-dasharray="7 4"/>
+<path d="M-325 0H-254M-188 0H-28M-278 0V-65H-228M-214 -65H-160V0
+M-228 -81V-49M-214 -81V-49M-110 0V36M-110 93V128"/>
+<rect x="-254" y="-8" width="66" height="16"/>
+<rect x="-118" y="36" width="16" height="57"/>
+</g>
+<circle cx="-278" cy="0" r="4"/><circle cx="-160" cy="0" r="4"/>
+<circle cx="-110" cy="0" r="4"/></g>
+<text x="865" y="221" fill="#00756a">B</text>
+<text x="761" y="144">Cs 1.5 pF</text>
+<text x="761" y="267">Ra 10 MΩ</text>
+<text x="715" y="305">Rb 6 MΩ</text>
+<text x="650" y="387">−50 V</text>
+</g></svg>

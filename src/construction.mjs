@@ -1,0 +1,110 @@
+import {builderIssue,dirs,suggestedBuilder} from './sim.mjs'
+import {specs} from './power.mjs'
+import {ceramicMass} from './masonry.mjs'
+import {spareMass} from './contracts.mjs'
+import {metalName} from './metallurgy.mjs'
+
+// Pick on a plane parallel to the tilted deck. An unsupported drawing is
+// only a cursor. It cannot supply coordinates to a construction order.
+export function deckPoint(o,d,z){
+ if(!d.z)return null
+ const t=(z-o.z)/d.z
+ return t<0?null:{x:o.x+t*d.x,y:o.y+t*d.y}
+}
+export function snapPart(cells,u,pointAt){
+ const level=z=>z+(u.k?0:-u.h/2)
+ let best,limit=.76
+ const points=new Map()
+ for(const c of cells){
+  const z=level(c.z)
+  if(!points.has(z))points.set(z,pointAt(z))
+  const p=points.get(z)
+  if(!p)continue
+  // A vertical extension is selected explicitly in Details. A pointer
+  // over the middle of a frame keeps the currently chosen side.
+  const face=u.k?[u.dir]:[0,1,2,3]
+  for(const dir of face){
+   const [dx,dy]=u.k?[0,0]:dirs[dir]
+   const dist=Math.hypot(c.x+dx-p.x,c.y+dy-p.y)
+   if(dist<limit||dist===limit&&c.id===u.sel){
+    best={sel:c.id,dir};limit=dist
+   }
+  }
+ }
+ if(best)return best
+ const c=cells.find(a=>a.id===u.sel)||cells[0],p=points.get(level(c.z))
+ return {detached:p?{...p,z:c.z,h:u.h,k:u.k}:true}
+}
+export function chooseBuilder(w,who){
+ if(who>=0)return who
+ const first=suggestedBuilder(w)
+ return builderIssue(w,first)&&!builderIssue(w,1-first)?1-first:first
+}
+
+const purpose={
+ frame:['Extend the powered rail','レールと電路を延ばす'],belt:['Move parts along the line','部品を次の工程へ運ぶ'],
+ coil:['Wind motor coils','モーターの線を巻く'],fab:['Assemble mining rovers','採掘ローバーを組む'],
+ film:['Generate power in sunlight','日光で発電する'],block:['Store heat for the night','熱をためて夜に使う'],
+ mirror:['Heat the kiln with sunlight','日光で焼結炉を熱する'],mill:['Sort soil by grain size','砂を粒の大きさで分ける'],
+ solar:['Track the Sun for power','太陽を追って発電する'],battery:['Store surplus electricity','余った電力をためる'],
+ reactor:['Supply steady power','昼も夜も発電する'],pv:['Generate solar power','日光で発電する'],
+ reflector:['Reflect light to the kiln','日光を焼結炉に集める'],insulation:['Slow heat loss','熱を逃がしにくくする']
+}
+const amount=n=>String(+n.toFixed(2))
+export function materials(w,{k,shape,h,metal,tie},{D,name,ja}){
+ const list=[]
+ const add=(label,have,need,kg=false)=>{
+  if(!need)return
+  list.push({label,have:have||0,need,unit:kg?' kg':D(' set',' 組'),ok:(have||0)>=need-1e-6})
+ }
+ const kit=specs[k]
+ if(metal&&!k)add(metalName(metal,ja),w.metal.stock[metal],1)
+ else add(name('feed'),w.feed,k?kit.print:ceramicMass(shape,h),true)
+ if(kit?.lunar)add(name(k),w.metal.stock[k],1)
+ if(kit?.imported)add(name(k),w.cargo[k],1)
+ if(k){
+  add(D('Replacement parts','交換部品'),w.spares,spareMass(k),true)
+  add(name('core'),w.cores,kit.core)
+ }else if(tie){
+  const id=tie==='fiber'?'brace':'tie'
+  add(tie===true?D('Tie rods','タイロッド'):metalName(id,ja),tie===true?w.ties:w.metal.stock[id],1)
+ }
+ return list
+}
+export function materialText(list,stock=true){
+ return list.map(m=>'<span class="'+(m.ok?'enough':'short')+'">'+m.label+' '+
+  (stock?amount(m.have)+' / ':'')+amount(m.need)+m.unit+'</span>').join(' · ')
+}
+export function partCard(w,u,group,key,ui){
+ const {D}=ui
+ const kit=group==='kit'
+ const list=materials(w,{h:u.h,k:kit?key:'',shape:kit?'frame':key,tie:u.tie},ui)
+ const missing=list.some(m=>!m.ok)
+ const task=purpose[kit?key:key==='frame'?'frame':'']||[kit?'Fit to the rail':'Support the frame',kit?'レールに設備を付ける':'構造を支える']
+ return '<small>'+D(...task)+'</small><small class="'+(missing?'short':'enough')+'">'+
+  (missing?D('Short · ','不足　'):D('Ready · ','あり　'))+materialText(list,false)+'</small>'
+}
+export function problemText(w,q,issue,{D,button,txt}){
+ if(issue==='detached')return q.k?D('No support here. Point at a frame.','支えがありません。フレームの上を選べます。'):D('No support here. Point beside a frame.','支えがありません。フレームの隣を選べます。')
+ if(issue==='busy')return D('The builder or kiln is busy.','結合ロボットか焼結炉が作業中です。')
+ if(issue==='worker')return D('The selected builder cannot work.','指定した結合ロボットが動けません。')
+ if(issue==='ship')return D('The lander or starter rail is in the way.','着陸船か最初のレールに重なります。')
+ if(issue==='space')return D('Not enough space for this part.','部材を広げる空間が足りません。')
+ if(issue==='taken'){
+  if(q.k)return D('Choose an empty frame for this device.','設備を載せる空きフレームが必要です。')
+  const p=q.dest
+  const installed=p&&w.cells.some(c=>c.x===p.x&&c.y===p.y&&c.z===p.z)
+  return installed?D('Frame installed. Choose another spot to extend it.','取り付け済みです。隣に延ばせます。'):D('Another part occupies this space.','別の部材と重なります。')
+ }
+ if(issue==='metal')return D('Make the part in the metal or glass workshop.','金属加工かガラス加工で部材を作れます。')
+ if(issue==='stock'){
+  const need=amount(q.cost)+' kg'
+  if(!w.equipment.sieve)return D('Need '+need+' of feed. Order a sieve or feed from Earth.','焼結材 '+need+' が必要です。ふるいか焼結材を補給便で注文できます。')
+  const hopper=button('findMachine:hopper',D('hopper','ホッパー'),'materialLink')
+  const sieve=button('findMachine:sieve',D('sieve','ふるい'),'materialLink')
+  return D('Fill the '+hopper+', then start the '+sieve+'.','砂を'+hopper+'に入れ、'+sieve+'を動かすと作れます。')
+ }
+ return txt(issue)
+}
+// Forecast at rated power. Does not include queuing or the empty return.
+export const attachmentSeconds=eta=>eta.place==null?null:eta.print+eta.place

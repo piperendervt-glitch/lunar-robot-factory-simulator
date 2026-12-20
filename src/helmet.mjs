@@ -1,0 +1,197 @@
+import * as T from 'three'
+import {box as B,cyl as C,rod as R} from './mesh.mjs'
+import {pack} from './assemblies.mjs'
+import {stick,yaw} from './xr-controls.mjs'
+import {evaStatus} from './eva.mjs'
+import {SUIT} from './eva-physics.mjs'
+import {propagation} from './remote-clock.mjs'
+import {SENSOR} from './exposure.mjs'
+
+const white='f2f0e6',metal='bdc4c8',seal='242d38',trim='586574'
+const radians=Math.PI/180
+function cuff(){
+ // A raised forearm supports the display. The rear case, fasteners,
+ // arm, cuff, palm and articulated finger pads share its local basis.
+ B(0,0,-.024,.345,.162,.045,white,.019,.01)
+ B(0,0,-.006,.335,.155,.024,trim,.016,.006)
+ B(0,0,.004,.311,.134,.009,seal,.008)
+ for(const i of [-1,1]){
+  for(const j of [-1,1])C(i*.155,j*.059,.008,.0045,.005,metal,8)
+  B(i*.157,0,.006,.008,.034,.006,i<0?'de511b':'e8aa42')
+ }
+ R([-.68,-.33,.045],[-.382,.06,-.18],.099,white,20)
+ R([-.47,-.055,-.113],[-.441,-.018,-.138],.103,trim,20)
+ R([-.445,-.02,-.142],[-.428,.004,-.16],.103,'de511b',20)
+ R([-.446,.035,-.18],[-.369,.059,-.18],.102,white,20)
+ R([-.409,.056,-.185],[-.124,0,-.092],.088,white,20)
+ for(let i=0;i<8;i++){
+  const x=-.18-i*.026
+  R([x,.022*i/4,-.111-.009*i],[x+.016,.022*i/4,-.105-.009*i],.088,metal,20)
+ }
+ R([-.135,0,-.092],[.119,0,-.092],.077,seal,20)
+ R([.106,0,-.091],[.171,0,-.091],.083,metal,20)
+ R([.165,0,-.091],[.18,0,-.091],.083,'de511b',20)
+ B(.229,0,-.088,.135,.137,.102,white,.033,.019)
+ R([.209,.042,-.075],[.272,.091,-.066],.029,white)
+ for(let k=0;k<4;k++){
+  const y=.049-.032*k,x=.302+.009*Math.sin(1.4*k)
+  B(x,y,-.079,.084,.032,.053,metal,.011,.01)
+  B(x+.038,y,-.062,.037,.03,.055,trim,.012,.009)
+ }
+}
+// The powered service tool is part of the landed suit kit. Its optical
+// head is active during the gauge, inspection and calibration steps.
+function serviceTool(){
+ R([.39,.09,-.78],[.33,.31,-.47],.092,white,20)
+ R([.34,.27,-.53],[.32,.33,-.446],.095,trim,20)
+ R([.32,.33,-.446],[.316,.346,-.428],.093,'de511b',20)
+ B(.31,.398,-.392,.123,.152,.151,white,.038,.025)
+ B(.29,.468,-.388,.06,.077,.229,seal,.015,.006)
+ for(let i=0;i<4;i++){
+  B(.314,.493,-.339-.035*i,.103,.053,.034,metal,.013,.006)
+  B(.275,.469,-.339-.035*i,.046,.048,.034,white,.012,.005)
+ }
+ R([.266,.373,-.38],[.239,.45,-.336],.031,white,12)
+ B(.293,.483,-.235,.147,.251,.145,trim,.023,.017)
+ B(.293,.487,-.234,.157,.14,.154,'e8aa42',.021,.013)
+ B(.293,.353,-.235,.12,.027,.095,seal,.009,.006)
+ B(.293,.337,-.223,.081,.01,.034,'479887',.005)
+ for(const side of [-1,1])R([.293+.035*side,.59,-.238],[.293+.035*side,.657,-.238],.03,metal,12)
+}
+const hhmm=t=>{
+ const s=Math.max(0,Math.floor(t))
+ return Math.floor(s/3600)+':'+[Math.floor(s/60)%60,s%60].map(n=>String(n).padStart(2,'0')).join(':')
+}
+function wrist(scene){
+ const canvas=document.createElement('canvas')
+ canvas.width=840;canvas.height=340
+ const ctx=canvas.getContext('2d'),texture=new T.CanvasTexture(canvas)
+ texture.colorSpace=T.SRGBColorSpace
+ texture.anisotropy=4
+ texture.generateMipmaps=false
+ texture.minFilter=T.LinearFilter
+ const box=new T.Group()
+ const paint=new T.MeshStandardMaterial({vertexColors:true,roughness:.74,side:T.DoubleSide})
+ const casework=new T.Mesh(pack(cuff),paint)
+ const tool=new T.Mesh(pack(serviceTool),paint)
+ scene.add(tool)
+ const screen=new T.Mesh(new T.PlaneGeometry(.295,.1194),new T.MeshBasicMaterial({map:texture,color:new T.Color().setScalar(SENSOR/5)}))
+ screen.position.z=.01;box.add(casework,screen);scene.add(box)
+ let last=''
+ const print=(x,y,text,n=34,color='#b3cdcf')=>{
+  ctx.font='bold '+n+'px Consolas,monospace';ctx.fillStyle=color;ctx.fillText(text,x,y)
+ }
+ return (w,eye,u,q,xr)=>{
+  box.visible=!!q
+  tool.visible=!!q&&['inspect','calibrate','replace'].includes(w.crew.eva.task?.action)
+  if(!q)return
+  const e=w.crew.eva,s=e.suit,v=u.helmet
+  const scale=(v.stereo||xr)?.84:1
+  const a=u.az
+  tool.position.copy(eye);tool.rotation.z=a;tool.scale.setScalar(scale)
+  const offset=new T.Vector3(-.055,.51,-.234).applyAxisAngle(new T.Vector3(0,0,1),a)
+  box.position.copy(eye).add(offset)
+  box.rotation.set(Math.PI/2-.45,0,a+.045,'ZXY')
+  box.scale.setScalar(scale)
+  const target=q.target?.replace(/^rover(\d+)$/,(_,id)=>'ROVER '+String(Number(id)+1).padStart(2,'0')).replace('habitat','HAB ')
+  const label=e.fallen?'RISE':e.task?.action==='replace'?'FIT '+(1+e.task.stage)+'/3':e.task?.action||e.auto||target||'EVA'
+  const delay=propagation(w.teleop,w.radio?.mbps===4)
+  const state=[delay,s.oxygen,s.kwh,s.water,q.remaining,q.back,q.grip,e.x,e.y,e.visor,label,w.radio?.mbps].join()
+  if(state===last)return
+  last=state
+  ctx.fillStyle='#050e14';ctx.fillRect(0,0,840,340)
+  print(16,38,label.toUpperCase(),34,'#ffc374')
+  print(288,38,q.pressure.toFixed(1)+' kPa',34)
+  print(567,38,(w.radio&&!w.radio.mbps?'LOS':delay.toFixed(2)+'s')+' / 0s',31)
+  for(const [i,k,title,unit] of [[0,'oxygen','O₂','kg'],[1,'kwh','BAT','kWh'],[2,'water','H₂O','kg']]){
+   const x=19+276*i,f=s[k]/SUIT[k],color=f<.2?'#ffac57':'#6ae7cb'
+   print(x,100,title,38);print(x+104,100,Math.floor(f*100)+'%',47,color)
+   ctx.fillStyle='#233943';ctx.fillRect(x,117,234,15);ctx.fillStyle=color;ctx.fillRect(x,117,f*234,15)
+   print(x,181,s[k].toFixed(2)+' '+unit,36,'#edf3ec')
+  }
+  print(18,240,'LEFT '+hhmm(q.remaining),41,q.remaining-q.back<600?'#ffc374':'#6ae7cb')
+  print(435,240,'HOME '+hhmm(q.back),41,'#edf3ec')
+  print(18,312,Math.round(q.grip)+' N',36)
+  print(234,312,(e.visor?'VISOR':'CLEAR'),34,'#ffc374')
+  const home=q.entrance
+  if(home)print(471,312,'LOCK '+Math.hypot(e.x-home.x,e.y-home.y).toFixed(1)+' m',38)
+  texture.needsUpdate=true
+ }
+}
+export function helmetView(scene,renderer){
+ let hud,last={},stepped
+ const camera=new T.PerspectiveCamera(),pair=new T.StereoCamera()
+ pair.aspect=.5
+ const xr=renderer.xr
+ function position(w,u){
+  const v=u.helmet,e=w.crew.eva,q=evaStatus(w)
+  const point=new T.Vector3(e.x,e.y,e.z+(e.fallen?.65:1.57)+(v.stable||v.step?0:q.bob))
+  if(!v.step||!stepped||stepped.distanceTo(point)>.65||!v.moving&&!e.auto)stepped=point
+  return stepped.clone()
+ }
+ function update(w,u,cam){
+  if(u.helmet)hud??=wrist(scene)
+  hud?.(w,cam.position,u,u.helmet?evaStatus(w):null,xr.isPresenting)
+  if(!u.helmet)stepped=null
+ }
+ function draw(u,cam,render){
+  const v=u.helmet
+  if(!xr.isPresenting&&!v.stereo)return render(cam)
+  cam.updateMatrixWorld()
+  if(!xr.isPresenting){
+   cam.focus=2.5
+   pair.update(cam)
+   const {width,height}=renderer.domElement
+   for(const [i,eye] of [pair.cameraL,pair.cameraR].entries()){
+    // StereoCamera writes matrixWorld directly. Copy it into a normal
+    // perspective camera so the star and terrain passes use the same eye.
+    camera.fov=cam.fov;camera.near=cam.near;camera.far=cam.far
+    eye.matrixWorld.decompose(camera.position,camera.quaternion,camera.scale)
+    camera.projectionMatrix.copy(eye.projectionMatrix)
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
+    const x=Math.floor(i*width/2)
+    render(camera,{x,y:0,width:Math.floor((i+1)*width/2)-x,height,target:null})
+   }
+   return
+  }
+  const frame=xr.getFrame(),pose=frame?.getViewerPose(xr.getReferenceSpace())
+  if(!pose)return
+  if(v.session!==frame.session){
+   v.session=frame.session
+   frame.session.updateRenderState({depthNear:.047,depthFar:13000})
+  }
+  const pads=Array.from(frame.session.inputSources)
+  const hand=side=>pads.find(p=>p.handedness===side)?.gamepad
+  const left=hand('left'),right=hand('right')
+  v.across=stick(left?.axes.at(-2));v.forward=stick(-(left?.axes.at(-1)||0))
+  v.yaw=yaw(pose.transform.orientation)
+  const turn=stick(right?.axes.at(-2))
+  if(Math.abs(turn)>.75&&!last.turn)u.az-=Math.sign(turn)*Math.PI/6
+  const active={visor:right?.buttons[4]?.pressed,return:right?.buttons[5]?.pressed,inspect:right?.buttons[0]?.pressed,
+   rise:left?.buttons[4]?.pressed,sample:left?.buttons[5]?.pressed,
+   part:right?.buttons[1]?.pressed,patch:left?.buttons[1]?.pressed,calibrate:left?.buttons[0]?.pressed}
+  for(const [key,down] of Object.entries(active))if(down&&!last[key])v.action(key)
+  last={...active,turn:Math.abs(turn)>.45}
+  const eyes=xr.getCamera().cameras,target=renderer.getRenderTarget()
+  const rig=new T.Matrix4().makeRotationFromEuler(new T.Euler(Math.PI/2,0,u.az,'ZXY'))
+  const origin=pose.transform.position
+  rig.setPosition(cam.position.clone().sub(new T.Vector3(origin.x,origin.y,origin.z).applyMatrix4(rig)))
+  // Retain the WebXR framebuffer across the HDR, metering and star passes.
+  // Render each asymmetric projection once, with its own depth map.
+  xr.enabled=false
+  try{
+   for(const [i,view] of pose.views.entries()){
+    const {x,y,z:width,w:height}=eyes[i].viewport
+    const transform=new T.Matrix4().fromArray(view.transform.matrix).premultiply(rig)
+    transform.decompose(camera.position,camera.quaternion,camera.scale)
+    camera.projectionMatrix.fromArray(view.projectionMatrix)
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
+    const m=view.projectionMatrix
+    camera.fov=2*Math.atan(1/m[5])/radians
+    camera.near=m[14]/(m[10]-1);camera.far=m[14]/(m[10]+1)
+    render(camera,{x,y,width,height,target})
+   }
+  }finally{renderer.setRenderTarget(target);xr.enabled=true}
+ }
+ return {draw,position,update}
+}

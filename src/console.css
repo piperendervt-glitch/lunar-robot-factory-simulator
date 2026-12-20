@@ -1,0 +1,382 @@
+/* Surface console. Keep the inspection and construction tools off the centre line. */
+:root{--edge:clamp(10px,1.35vw,24px);--text:1;--plate:linear-gradient(112deg,#111f2cf5,#0a131ff5);--line:#94bde13b}
+#game>.shade{background:linear-gradient(#0009,transparent 18%,transparent 76%,#000a)}
+#game .panel,.modal{background:var(--plate);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 22px #0004}
+#game header>.brand{display:none}
+#game header{align-items:flex-start}
+#game #stats{padding:8px 0}
+#stats .stat{padding:0 13px;min-width:0}
+#stats .stat small{letter-spacing:.07em}
+#game #timeline{top:var(--edge);left:auto;right:calc(var(--edge) + 198px);transform:none}
+#tools button{position:relative}
+#tools i{position:absolute;right:-2px;top:-4px;padding:1px 4px;color:#171719;background:var(--gold);border-radius:15px;font:700 11px var(--mono)}
+#clock,#tools{min-height:48px}
+#eta{max-height:100px;overflow:auto;pointer-events:auto;touch-action:pan-y}
+#game #objective{pointer-events:auto;cursor:pointer;top:calc(var(--edge) + 66px);margin:0;max-width:min(312px,30%);border:1px solid var(--line);border-left:3px solid var(--gold);background:linear-gradient(120deg,#0a1420ec,#0b131ccf);border-radius:0 7px 7px 0}
+#objective:hover,#objective:focus-visible{border-color:var(--gold)}
+#game #objective p{max-width:100%}
+#game #rail{padding:10px 13px;background:#0b151fde;border-radius:6px;top:calc(var(--edge) + 110px);margin:0}
+#game footer{gap:8px}
+#tabs button{min-width:61px;flex-direction:column;padding:5px 10px;gap:5px;font-size:12px}
+#tabs .sel{background:#173940;color:var(--ice);border-color:#6bcac340}
+#tabs [data-key="m:build"] .ico{color:var(--gold)}
+#tabs .ico{width:21px;height:21px}
+#game #desk,#inspect{top:calc(var(--edge) + 91px);margin:0;bottom:calc(var(--edge) + 75px);width:clamp(293px,26vw,354px)}
+#game #desk .panel{padding:12px;max-height:100%}
+#game #desk .pad{grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
+.constructionTools{gap:4px;margin:6px 0}
+#desk .constructionTools button{flex:1;padding:4px;min-height:28px;font-size:12px}
+#desk .extra{margin-bottom:5px}
+.requirements{color:var(--gold);font-weight:bold}
+#inspect{display:block;position:absolute;right:var(--edge);overflow:auto;padding:15px;pointer-events:auto;touch-action:pan-y;max-height:calc(100% - 190px);height:fit-content;scrollbar-width:thin;z-index:2;overflow-wrap:anywhere}
+#inspect h2{font-size:18px}
+#inspect button{white-space:normal}
+#inspect .objectInfo{margin:10px 0 14px;line-height:1.75}
+#inspect .objectInfo .spread{gap:3px}
+#inspect .flex{margin-top:12px;gap:6px}
+#inspect .routeXY{display:grid;grid-template-columns:1fr 1fr auto auto;gap:5px;margin:9px 0}
+#inspect .routeXY input{min-width:0;width:100%}
+#inspect .routeOpts,#inspect .routeBill{display:flex;flex-wrap:wrap;gap:6px 11px;margin:10px 0;font-size:12px}
+#inspect .routeOpts label{display:flex;align-items:center;gap:4px}
+#inspect .routeBill{background:#07121f;padding:8px;border-radius:4px}
+#inspect .routeOpts :is(input,select),#inspect .routeXY input{padding:6px;color:var(--ice);background:#172636;border:1px solid var(--line);border-radius:4px}
+#inspect .routeOpts input[type=checkbox]{width:auto;accent-color:var(--ice)}
+.fleetRows article>.flex{margin:8px 0;gap:5px}
+.lineMap{width:100%;display:block;font:13px system-ui;stroke:none;background:#091623;border:1px solid var(--line);border-radius:7px;margin:12px 0}
+.lineMap [data-key]{cursor:pointer}
+.lineMap [data-key]:hover text{fill:white;text-decoration:underline}
+#game.inspecting #action,#game.inspecting #trail{display:none}
+#quick{position:absolute;bottom:calc(var(--edge) + 78px);left:50%;transform:translateX(-50%);gap:4px;padding:4px;max-width:calc(100% - 672px);width:468px;z-index:1}
+#quick button{position:relative;flex:1;min-width:0;font-size:11px;line-height:1.25;padding:16px 3px 4px;min-height:50px;white-space:normal;overflow-wrap:anywhere;align-self:stretch}
+#quick button span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+kbd{font:700 12px var(--mono);border:1px solid #526576;border-radius:4px;padding:3px 6px;color:var(--ice);background:#101921}
+#quick kbd{position:absolute;left:3px;top:1px;padding:0 3px;border:none}
+#game #trail{bottom:calc(var(--edge) + 86px);font-size:12px;background:#050c17c9;border-radius:4px;padding:3px 7px}
+#game.building #trail{bottom:calc(var(--edge) + 150px)}
+#stress{bottom:calc(var(--edge) + 75px)}
+#earthReadout{max-width:42%;bottom:calc(var(--edge) + 78px)}
+#hud:has(.building) #earthReadout{bottom:calc(var(--edge) + 186px);font-size:11px;padding:4px}
+#hud:has(.inspecting) #earthReadout{left:var(--edge);transform:none}
+#modal .modal{overflow-x:hidden;overflow-wrap:anywhere}
+#modal .shippingTitle>button[data-key=back]{justify-self:start}
+#modal .modal>h2{margin:5px 0 16px;line-height:1.3}
+#modal .modal>div:first-child>button{min-height:34px;padding:6px 10px}
+#modal:is([data-screen=goals],[data-screen=guide],[data-screen=power],[data-screen=schedule],[data-screen=keys],[data-screen=earth],[data-screen=notices],[data-screen=ops]) .modal{width:min(620px,95%)}
+#modal:is([data-screen=production],[data-screen=fleet],[data-screen=catalog],[data-screen=ops]) .modal{width:min(928px,95%)}
+.opsSummary{line-height:1.7;background:#152938;border-left:2px solid var(--gold);padding:8px 14px}
+.opsGroups,.opsLinks,.opsGroups .financeNav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:0}
+.opsGroups{gap:16px 24px;margin:16px 0}
+#compute30{border-block:1px solid var(--line);margin:12px 0;padding:4px 0 8px}
+#compute30>summary{font-weight:600;letter-spacing:.03em}
+#compute30 .layer30,#compute30 .split30{display:grid;gap:12px;grid-template-columns:repeat(3,minmax(0,1fr))}
+#compute30 .layer30 span{background:#162b39;border-left:2px solid var(--ice);padding:8px 10px}
+#compute30 .layer30 span>*{display:block;line-height:1.6}
+#compute30 .split30{grid-template-columns:1fr 1fr;gap:22px;margin-bottom:8px}
+#compute30 .flex{gap:5px;margin:6px 0}
+#compute30 button,#compute30 select{font-size:13px;padding:7px 10px;white-space:normal}
+#compute30 .opsLinks button{display:block;text-align:left;margin-bottom:3px}
+#compute30 .opsLinks small{display:block;font-weight:400;margin-top:2px}
+#compute30 p{margin:6px 0;font-size:13px}
+#compute30 .split30 h3{margin:10px 0 4px;font-size:14px}
+@media(max-width:760px){#compute30 .layer30,#compute30 .split30{grid-template-columns:1fr;gap:5px}}
+.opsGroups>section{border-top:1px solid var(--line)}
+#modal .modal .opsGroups h3{font-size:14px;color:var(--ice);margin:10px 0}
+#modal .opsGroups button{white-space:normal;text-align:left;justify-content:flex-start;padding:8px 11px;min-height:42px}
+#modal .opsGroups .grid button:has(small){align-items:flex-start}
+@media(max-width:800px){.opsGroups{grid-template-columns:minmax(0,1fr)}}
+#modal .modal h3{font-size:16px;margin:16px 0 8px}
+#modal .modal summary,#inspect summary{padding:8px 0;color:var(--ice);cursor:pointer}
+#modal .modal dt{font-weight:bold;color:var(--ice)}
+#modal .modal dd{color:var(--p);margin:2px 0 12px}
+#modal .modal .nextTask{padding:12px 16px;background:#142538;border-left:2px solid var(--gold)}
+#modal .modal .nextTask p{margin:5px 0}
+.goalLinks{margin:10px 0 16px}
+.nextOptions{padding:6px 14px;border-left:3px solid var(--gold);background:#142538}
+.nextOptions summary{font-weight:700}
+.nextOptions .unlock{grid-template-columns:1fr;margin:2px 0 10px}
+#modal .nextOptions .unlock button{padding:10px 12px}
+.opsGroups>section,.opsGroups button,#modal .unlock button{min-width:0;overflow-wrap:anywhere}
+@media(max-width:570px){
+ #modal .unlock.metalRoad button strong{position:static;display:block;margin-top:4px}
+ #modal .unlock.metalRoad button{padding:10px}
+ .opsGroups .financeNav,.opsGroups .opsLinks,.opsGroups .grid{grid-template-columns:repeat(auto-fit,minmax(min(138px,100%),1fr))}
+}
+.categories,.keyGrid,.unlock,.fleetRows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.categories{grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:15px 0}
+.townFields input[type=number]{width:64px;padding:5px}
+.townFields select,.townFields input{background:#172636;border:1px solid var(--line);color:var(--ice);border-radius:4px}
+.stock27{overflow:auto}
+.stock27 table{width:100%;text-align:right;font-variant-numeric:tabular-nums;border-collapse:collapse}
+.stock27 td,.stock27 th{padding:6px 4px;border-bottom:1px solid var(--line);white-space:nowrap;font-size:13px}
+.stock27 tr>:first-child{text-align:left}
+.stock27 .flex{gap:7px;margin-bottom:8px}
+.categories button{white-space:normal;padding:7px 4px}
+.kitCards{grid-template-columns:repeat(3,minmax(0,1fr))}
+#modal .kitCards button,#modal .unlock button{text-align:left;display:block;white-space:normal;padding:15px;line-height:1.55}
+#modal .unlock button.met b{color:var(--ice)}
+#modal .metalRoad{grid-template-columns:1fr;gap:.55rem;position:relative;padding-left:1.6rem}
+#modal .metalRoad:before{content:"";position:absolute;top:2.3rem;bottom:2.3rem;left:.5rem;width:2px;background:var(--l)}
+#modal .metalRoad button{position:relative;padding:12px 88px 12px 16px}
+#modal .metalRoad button:before{content:"";position:absolute;top:calc(50% - .4rem);left:-1.52rem;
+ width:.65rem;height:.65rem;background:#142635;border:2px solid var(--p);border-radius:50%}
+#modal .metalRoad button.met:before{border-color:var(--ice);background:#3baa9f}
+#modal .metalRoad strong{position:absolute;right:12px;top:calc(50% - .65rem);color:var(--gold);font-size:.84rem}
+#modal .unlock button small,.launchLine small{display:block;font-weight:400;margin-top:4px}
+.launchLine{border-top:1px solid var(--l);padding:10px 0}
+.sizeSettings,.jobDraft{display:flex;gap:7px;align-items:center;margin:12px 0;flex-wrap:wrap}
+.jobDraft select,#query{font:inherit;min-width:0;border:1px solid #495d6c;border-radius:6px;padding:9px;color:var(--w);background:#09131f;user-select:text}
+.fleetRows article{display:grid;gap:6px;align-content:start;padding:13px;border-radius:6px;background:#162738;border:1px solid var(--line)}
+.fleetRows .mono{font-size:12px}
+#results{min-height:min(46vh,370px)}
+#results button,.keyGrid button,.noticeRows button{width:100%;justify-content:space-between;text-align:left;white-space:normal}
+#query{width:100%;margin-bottom:12px}
+#results button,.noticeRows button{background:transparent;border:0;border-top:1px solid var(--l);border-radius:0;padding:12px 6px}
+#results button:hover,.noticeRows button:hover{background:#273948}
+#results small,.noticeRows small{color:var(--ice);flex:none}
+.noticeRows time{font:12px var(--mono);color:var(--p);min-width:66px;overflow-wrap:normal}
+.noticeRows .alarm b{color:#ffa893}
+#workSummary{display:flex;gap:3px;width:0;min-width:100%}
+#hud #workSummary button{margin-top:4px;min-height:27px;max-width:100%;padding:4px 7px;font-size:12px;color:var(--ice);background:var(--plate);border-left:3px solid var(--ice)}
+#workSummary .workCount{flex:none}
+#workSummary .workCount b{display:none}
+#workSummary:has(.workAlert) .workCount span{display:none}
+#workSummary:has(.workAlert) .workCount b{display:block}
+#hud #workSummary .workAlert{min-width:0;color:#ffe1bd;border-color:#ff956e;background:#58291b}
+#workSummary .workAlert span{overflow:hidden;text-overflow:ellipsis}
+#game #timeline:has(#workList:not([hidden])){z-index:14}
+#game #workList{display:block;position:absolute;right:0;margin-top:4px;padding:0 12px 8px;width:min(420px,95vw);overflow:auto;max-height:min(54vh,100vh - 190px);touch-action:pan-y;overscroll-behavior:contain;scrollbar-width:thin}
+#game #workList .spread{position:sticky;top:0;background:var(--plate);padding-block:7px}
+#game #workList .noticeRows button{margin-top:4px;padding:9px;font-size:13px;overflow-wrap:anywhere}
+#workList .noticeRows time{min-width:64px}
+#hud #stops button{white-space:normal}
+/* Leave the ETA and the inspector usable at the same time. The expedition
+   desk already uses the space below the tools, so keep its badge by the clock. */
+#game:not(:has(#ryWork:not([hidden]))) #workSummary{
+ position:fixed;top:calc(var(--edge) + 52px);right:var(--edge);width:185px;min-width:0;justify-content:end
+}
+#game:not(:has(#ryWork:not([hidden]))) #workList{
+ position:fixed;top:calc(var(--edge) + 83px);right:var(--edge)
+}
+@media(max-width:1000px){
+ #game:has(#ryWork:not([hidden])) #workList{left:0;right:auto}
+}
+@media(max-width:800px),(max-height:520px){
+ #game:not(:has(#ryWork:not([hidden]))) #workSummary{top:calc(var(--edge) + 42px);width:141px}
+ #workSummary .workCount span{display:none}
+ #workSummary .workCount b{display:block}
+ #hud #game #workSummary button{font-size:11px;padding:3px 5px;min-height:24px}
+ #hud #game #timeline #workList{position:fixed;left:var(--edge);right:var(--edge);width:auto;top:105px;max-height:calc(100vh - 180px)}
+}
+@media(max-width:620px){
+ #game:not(:has(#ryWork:not([hidden]))) #workSummary{top:calc(var(--edge) + 83px)}
+ #hud #game #timeline #workList{top:calc(var(--edge) + 126px);max-height:calc(100vh - 204px)}
+}
+#modal .sizeSettings button{padding:6px 10px}
+#modal .grid button small{font-size:12px}
+#game #tabs button:focus-visible,button:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
+@media(max-width:1160px){
+ #stats .stat .ico{display:none}
+ #stats .stat{padding:0 9px}
+ #game #timeline{right:calc(var(--edge) + 178px)}
+ #game #tools button{padding:5px 8px}
+ #quick{max-width:calc(100% - 610px)}
+}
+@media(max-width:1000px){
+ #game #timeline{left:50%;right:auto;transform:translateX(-50%);top:calc(var(--edge) + 56px)}
+ #game #objective,#game #rail,#game #desk,#inspect{top:calc(var(--edge) + 142px)}
+ #game #objective{max-width:245px}
+ #game #desk,#inspect{width:264px}
+ #quick{max-width:calc(100% - 300px);left:var(--edge);transform:none}
+ #game.building #trail{display:none}
+ #tabs button{min-width:0;padding:6px 8px}
+ #action>div{display:none}
+ #game #stats .stat{padding:0 11px}
+ #game #timeline:has(#eta:not(:empty))~:is(#objective,#desk,#rail){margin:0}
+}
+@media(max-width:790px),(max-height:540px){
+ :root{--edge:7px}
+ #game #tools button{padding:3px 6px}
+ #game #tools,#game #clock{padding:3px;min-height:39px}
+ #game #stats{padding:6px 0}
+ #game #stats .stat{padding:1px 7px}
+ #game #timeline{top:calc(var(--edge) + 46px)}
+ #game #objective,#game #desk,#game #rail,#inspect{top:calc(var(--edge) + 120px)}
+ #game #desk,#inspect{width:240px}
+ #tabs button{gap:3px;padding:5px 7px;font-size:11px}
+ #tabs .ico{width:17px;height:17px}
+ #game #action button{padding:7px;font-size:12px}
+ #modal .modal{padding:13px}
+ #modal:is([data-screen=goals],[data-screen=guide],[data-screen=ops],[data-screen=catalog],[data-screen=winter]) .modal{scroll-padding-top:64px}
+ #modal:is([data-screen=goals],[data-screen=guide],[data-screen=ops],[data-screen=catalog],[data-screen=winter]) .modal>.spread:first-child{position:sticky;top:-13px;z-index:4;margin:-13px -12px 6px;padding:8px 12px;background:#101c29;border-bottom:1px solid var(--line)}
+ #modal .grid button,#modal .unlock button{padding:10px}
+ .categories{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .kitCards{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #quick{max-width:calc(100% - 273px)}
+ #game #trail{display:none}
+ #game #desk .panel{padding:8px}
+ #game #rail{display:none}
+}
+@media(max-width:700px) and (orientation:portrait){
+ #game #stats .stat{display:flex;padding:1px 5px}
+ #game #stats .stat:nth-child(4){display:none}
+ #game #stats .stat small{font-size:9px}
+ #game #stats .stat sub{font-size:9px}
+ #game #stats .stat b{font-size:12px}
+ #game #tools button{padding:5px 4px}
+ #game #tools{gap:1px}
+ #game #objective{max-width:80%;padding:7px 10px}
+ #game #objective p{font-size:12px}
+ #game.building #objective p,#game.inspecting #objective p,#game #steps{display:none}
+ #game #desk,#inspect{width:auto;left:var(--edge);right:var(--edge);top:auto;bottom:116px;max-height:32vh}
+ #game #desk .panel{max-height:32vh}
+ #inspect{bottom:67px;max-height:45vh;padding:12px}
+ #tabs button{flex-direction:column;padding:4px 1px;gap:4px}
+ #game footer{gap:5px}
+ #game #action{justify-content:space-evenly}
+ #game #action button{flex:1;white-space:normal}
+ #game #action div{display:initial}
+ #game #action:has(button:nth-child(3)) div{display:none}
+ #quick{width:auto;right:var(--edge);bottom:calc(32vh + 121px);max-width:none;padding:2px;gap:2px}
+ #quick button{min-height:38px;padding:15px 1px 2px;font-size:10px}
+ #quick button span{-webkit-line-clamp:1}
+ #earthReadout{max-width:95%;bottom:117px;line-height:1.3;padding:5px}
+ #hud:has(.building,.inspecting) #earthReadout{top:94px;bottom:auto;font-size:10px;left:auto;right:var(--edge);transform:none}
+ #hud:has(.building,.inspecting) #earthReadout div,#hud:has(.building,.inspecting) #earthReadout small{display:none}
+ #game #eta{max-height:31px}
+ #game #mini{display:none}
+ .fleetRows,.unlock{grid-template-columns:1fr}
+}
+@media(max-width:480px){
+ .keyGrid{grid-template-columns:1fr}
+ #modal .modal h3{font-size:15px}
+ #modal .modal .row button{white-space:normal;min-width:0}
+ #modal .modal .shippingTitle{grid-template-columns:auto 1fr auto;gap:5px;text-align:center}
+ #modal .modal .shippingTitle h2{font-size:16px}
+ #modal .modal .powerTabs button{padding:7px 3px}
+ #game #clock{gap:1px}
+ #game #clock button{padding:4px 3px;min-width:0}
+}
+@media(max-width:360px){
+ #game #tools .ico{width:15px}
+ #game #stats .stat{padding:1px 3px}
+ #game #stats .stat sub{display:none}
+ #game #elapsed{min-width:0;padding:0 3px}
+ #game #clock button{padding:3px 2px;font-size:11px}
+ #game #rates{gap:1px}
+ #tabs button{font-size:10px}
+ #game #action div{display:none}
+ #modal .modal button{white-space:normal}
+}
+@media(max-height:540px) and (orientation:landscape){
+ #game #timeline{top:var(--edge);left:auto;right:calc(var(--edge) + 152px);transform:none;max-width:47%}
+ #game #stats .stat:nth-child(4),#game #stats sub{display:none}
+ #game #stats .stat{padding:2px 5px}
+ #game #clock button{font-size:11px;padding:3px}
+ #game #rates{gap:1px}
+ #game #elapsed{min-width:0;padding:0 2px}
+ #game #objective,#game #desk,#inspect{top:calc(var(--edge) + 64px)}
+ #game #desk,#inspect{bottom:64px;max-height:calc(100vh - 140px)}
+ #game #objective{max-width:182px}
+ #game #objective p,#game #steps,#game #mini{display:none}
+ #game #quick{bottom:65px}
+ #game #quick button{min-height:31px}
+ #game #quick span{-webkit-line-clamp:1}
+ #game #tabs button{padding:5px;flex-direction:column}
+ #game #action button{white-space:normal}
+ #game #eta{max-height:28px}
+ #earthReadout{bottom:74px;padding:4px}
+}
+@media(max-width:690px) and (orientation:landscape){
+ #tabs .ico,#game #stats .stat:first-child{display:none}
+ #game #tools button{padding:3px}
+ #game #timeline{right:132px}
+ #game #elapsed b{font-size:10px}
+ #game #elapsed .cap{display:none}
+ #game #clock button{font-size:10px;padding:2px}
+}
+/* Larger print reflows cards. Preserve the calibrated pilot viewport. */
+:root{font-size:calc(16px * var(--text))}
+.largeText #modal .modal,.largeText #inspect,.largeText #desk .panel,.largeText #planner{font-size:.875rem}
+.largeText #modal .modal :is(p,input,select),.largeText #planner label,.largeText #objective p{font-size:.85rem}
+.largeText #modal .modal :is(small,.hint),.largeText #inspect small,.largeText #desk .hint,.largeText #desk small,.largeText #steps{font-size:.77rem}
+.largeText #hud :is(.modal,#desk,#inspect,#planner) button{white-space:normal;min-width:0;font-size:.8rem}
+.largeText #modal .modal h2,.largeText #inspect h2,.largeText #game #objective h2{font-size:1.15rem}
+.largeText #modal .modal h3,.largeText #desk h3{font-size:1rem}
+.largeText #desk .spread,.largeText #modal .modal .spread{flex-wrap:wrap}
+.largeText #desk .pad button{padding:6px 2px}
+.largeText #game #quick button,.largeText #game #tabs button{font-size:.72rem}
+.largeText #action .hot,.largeText #action .main{font-size:.85rem}
+.largeText #modal .modal .row{flex-wrap:wrap}
+.largeText #modal .modal .grid{grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr))}
+.largeText #hud #planner button,.largeText #hud #manifest button{font-size:.78rem;padding:6px}
+.largeText #modal .modal #manifest .buttons{gap:3px}
+@media(min-width:1020px){
+ .largeText #stats .stat b{font-size:1rem}
+ .largeText #stats .stat small,.largeText #elapsed .cap{font-size:.65rem}
+ .largeText #clock button,.largeText #elapsed b{font-size:.8rem}
+ .largeText #stats .stat{padding:0 7px}
+}
+@media(max-width:700px) and (orientation:portrait){
+ #game.building #objective,#game.inspecting #objective{top:96px;padding:4px 9px;max-width:70%;z-index:1}
+ #game.building #objective .cap,#game.inspecting #objective .cap{display:none}
+ #game.building #objective h2,#game.inspecting #objective h2{margin:0;font-size:12px}
+ #game:is(.building,.inspecting) #timeline:has(#eta:not(:empty))~#objective{top:130px}
+ #game #mini{bottom:122px;left:auto;right:var(--edge);width:88px;height:74px}
+ #game.driving #mini{display:block}
+ #game.driving #rail{display:block;top:calc(var(--edge) + 220px);left:var(--edge);right:auto;max-width:48%;text-align:left;padding:5px}
+ #game #tabs button{gap:2px;min-height:42px;white-space:normal}
+ #game #desk .panel{scrollbar-gutter:stable}
+ .largeText #game #tabs button{font-size:.64rem}
+ .largeText #game #desk button{font-size:.72rem}
+ .largeText #game #quick button{font-size:.6rem}
+ .largeText #game #action div{display:none}
+ .largeText #game #action button{padding:5px}
+ .largeText #modal .modal .categories{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(min-width:931px) and (max-height:780px){
+ #game #desk .panel{padding:9px 12px}
+ #game #desk .extra{margin-bottom:2px}
+ #game #desk .panel .hint{margin-top:4px}
+ #game #desk .panel .constructionTools{margin:4px 0}
+ #game #desk .panel .pad{margin:3px 0 5px}
+ #game #desk .panel hr{margin:3px 0}
+}
+@media(min-width:701px) and (max-width:930px) and (min-height:541px){
+ #game #tabs button{padding:5px 6px}
+ #game #action button{font-size:12px;padding:6px 8px}
+}
+@media(pointer:coarse) and (min-width:701px) and (min-height:541px){
+ #game.driving #joy{display:block;position:absolute;pointer-events:auto;left:var(--edge);bottom:210px;width:99px;height:99px;background:#122333ad;border:2px solid #ffffff45;border-radius:50%}
+ #joy i{position:absolute;left:29px;top:29px;width:37px;height:37px;border-radius:50%;background:#a5ced7bb}
+}
+/* Initial readings stay above optional controls. */
+#modal .mainActions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 16px}
+#modal .mainActions button{flex:1 1 9rem;white-space:normal}
+.panelNow{line-height:1.65;padding:10px 14px;margin:8px 0;background:#0003;border-left:3px solid var(--ice);font-variant-numeric:tabular-nums}
+.panelNow small{display:block;margin-top:3px}
+#modal .modal .panelFold,#inspect .panelFold{margin:7px 0;min-width:0}
+#modal .modal .panelFold>summary,#inspect .panelFold>summary{font-weight:bold;padding:11px 12px;cursor:pointer;line-height:1.5;color:var(--w);background:#ffffff0d}
+#modal .modal .panelFold>summary:hover,#inspect .panelFold>summary:hover{background:#ffffff17}
+#modal .modal .panelFold[open]>summary,#inspect .panelFold[open]>summary{margin-bottom:8px;color:var(--ice)}
+#modal .panelFold button{white-space:normal;min-width:0}
+#modal .opsGroups{grid-template-columns:minmax(0,1fr);gap:0;margin:8px 0}
+#modal .opsGroups .mainActions{margin:6px 0}
+#modal .opsGroups .opsLinks{grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr))}
+#modal .opsGroups>details>div{max-width:100%;overflow:auto}
+#modal .modal .prod-stages{grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr))}
+#modal .modal .prod-stages .prod-step{grid-column:auto}
+#modal .dispatch #manifest button{font-size:12px;padding:5px}
+#modal .dispatch #manifest .spread{flex-wrap:wrap}
+#modal .dispatch #manifest .buttons{margin-left:auto}
+#modal .dispatch #manifest input{width:60px}
+#modal .dispatch #manifest label{overflow-wrap:anywhere}
+#modal .panelFold :is(select,input){max-width:100%}
+#modal .panelFold .jobDraft select{min-width:0}
+#modal .panelFold .opsLinks{margin-bottom:8px}
+#modal .modal .launchLine small{line-height:1.6}
+#modal .production details.panelFold{padding:0;border:0}
+#modal .modal .mainActions button{word-break:normal}
+#modal[data-screen=contracts] .financeNav{grid-template-columns:repeat(auto-fit,minmax(min(125px,100%),1fr))}
+#modal[data-screen=port] [data-key="service:pave"]{display:block;width:100%;padding:10px;opacity:1}
+#modal[data-screen=port] [data-key="service:pave"] small{display:block;color:var(--gold);margin-top:3px}
+#modal .opsGroups>.panelFold{margin:3px 0}

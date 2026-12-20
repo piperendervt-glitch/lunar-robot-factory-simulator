@@ -1,0 +1,275 @@
+wire,fanout,drives
+MH,2,b249 b254
+SH,2,b258 b263
+RESET,1,b244
+X0,1,g39
+X1,1,g53
+X2,1,g69
+X3,1,g85
+g0,1,g1
+g1,1,g4
+g2,1,g3
+g3,1,g4
+g4,2,g5 g6
+g5,1,g7
+g6,1,g8
+g7,1,g10
+g8,1,g107
+g10,1,g127
+g12,4,g38 g52 g68 g84
+g14,4,g37 g50 g66 g82
+g16,1,g18
+g17,2,g18 g19
+g18,1,g51
+g19,2,g20 g26
+g20,1,g24
+g21,1,g23
+g22,2,g23 g28
+g23,2,g24 g25
+g24,1,g27
+g25,1,g26
+g26,2,g27 g28
+g27,1,g67
+g28,2,g29 g35
+g29,1,g33
+g30,1,g32
+g31,1,g32
+g32,2,g33 g34
+g33,1,g36
+g34,1,g35
+g35,1,g36
+g36,1,g83
+g37,1,g41
+g38,1,g41
+g39,1,g40
+g40,1,g44
+g41,1,g42
+g42,1,g44
+g44,1,g157
+g46,1,g48
+g47,1,g48
+g48,1,g197
+g50,1,g56
+g51,1,g52
+g52,1,g56
+g53,1,g54
+g54,1,g58
+g55,1,g58
+g56,1,g57
+g57,1,g60
+g58,1,g59
+g59,1,g60
+g60,1,g167
+g62,1,g64
+g63,1,g64
+g64,1,g207
+g66,1,g72
+g67,1,g68
+g68,1,g72
+g69,1,g70
+g70,1,g74
+g71,1,g74
+g72,1,g73
+g73,1,g76
+g74,1,g75
+g75,1,g76
+g76,1,g177
+g78,1,g80
+g79,1,g80
+g80,1,g217
+g82,1,g88
+g83,1,g84
+g84,1,g88
+g85,1,g86
+g86,1,g90
+g87,1,g90
+g88,1,g89
+g89,1,g92
+g90,1,g91
+g91,1,g92
+g92,1,g187
+g94,1,g96
+g95,1,g96
+g96,1,g227
+g98,1,smP0
+smP0,1,nmP0
+rmP0,1,mP0
+mP0,2,nmP0 rP0
+nmP0,2,mP0 sP0
+sP0,1,nP0
+rP0,1,P0
+P0,3,g8 g12 nP0
+nP0,1,P0
+g107,2,g108 rmP1
+g108,1,smP1
+smP1,1,nmP1
+rmP1,1,mP1
+mP1,2,nmP1 rP1
+nmP1,2,mP1 sP1
+sP1,1,nP1
+rP1,1,P1
+P1,4,g12 g21 g30 nP1
+nP1,4,g22 g31 P1 g117
+g117,2,g118 rmP2
+g118,1,smP2
+smP2,1,nmP2
+rmP2,1,mP2
+mP2,2,nmP2 rP2
+nmP2,2,mP2 sP2
+sP2,1,nP2
+rP2,1,P2
+P2,2,g14 nP2
+nP2,3,g6 g7 P2
+g127,2,g128 rmP3
+g128,1,smP3
+smP3,1,nmP3
+rmP3,1,mP3
+mP3,2,nmP3 rP3
+nmP3,2,mP3 sP3
+sP3,1,nP3
+rP3,1,P3
+P3,1,nP3
+nP3,2,P3 b237
+g137,2,g138 rmP4
+g138,1,smP4
+smP4,1,nmP4
+rmP4,1,mP4
+mP4,2,nmP4 rP4
+nmP4,2,mP4 sP4
+sP4,1,nP4
+rP4,1,P4
+P4,1,nP4
+nP4,2,P4 b242
+g147,2,g148 rmP5
+g148,1,smP5
+smP5,1,nmP5
+rmP5,1,mP5
+mP5,2,nmP5 rP5
+nmP5,2,mP5 sP5
+sP5,1,nP5
+rP5,1,P5
+P5,2,nP5 b228
+nP5,2,P5 b240
+g157,2,g158 rmA0
+g158,1,smA0
+smA0,1,nmA0
+rmA0,1,mA0
+mA0,2,nmA0 rA0
+nmA0,2,mA0 sA0
+sA0,1,nA0
+rA0,1,A0
+A0,4,g0 g16 g38 nA0
+nA0,2,A0 b233
+g167,2,g168 rmA1
+g168,1,smA1
+smA1,1,nmA1
+rmA1,1,mA1
+mA1,2,nmA1 rA1
+nmA1,2,mA1 sA1
+sA1,1,nA1
+rA1,1,A1
+A1,4,g0 g17 g19 nA1
+nA1,2,A1 b231
+g177,2,g178 rmA2
+g178,1,smA2
+smA2,1,nmA2
+rmA2,1,mA2
+mA2,2,nmA2 rA2
+nmA2,2,mA2 sA2
+sA2,1,nA2
+rA2,1,A2
+A2,3,g2 g21 nA2
+nA2,2,A2 b235
+g187,2,g188 rmA3
+g188,1,smA3
+smA3,1,nmA3
+rmA3,1,mA3
+mA3,2,nmA3 rA3
+nmA3,2,mA3 sA3
+sA3,1,nA3
+rA3,1,A3
+A3,3,g2 g30 nA3
+nA3,4,g31 g82 g94 A3
+g197,2,g198 rmO0
+g198,1,smO0
+smO0,1,nmO0
+rmO0,1,mO0
+mO0,2,nmO0 rO0
+nmO0,2,mO0 sO0
+sO0,1,nO0
+rO0,1,O0
+O0,1,nO0
+nO0,3,g47 O0 Y0
+g207,2,g208 rmO1
+g208,1,smO1
+smO1,1,nmO1
+rmO1,1,mO1
+mO1,2,nmO1 rO1
+nmO1,2,mO1 sO1
+sO1,1,nO1
+rO1,1,O1
+O1,1,nO1
+nO1,3,g63 O1 Y1
+g217,2,g218 rmO2
+g218,1,smO2
+smO2,1,nmO2
+rmO2,1,mO2
+mO2,2,nmO2 rO2
+nmO2,2,mO2 sO2
+sO2,1,nO2
+rO2,1,O2
+O2,1,nO2
+nO2,3,g79 O2 Y2
+g227,2,g228 rmO3
+g228,1,smO3
+smO3,1,nmO3
+rmO3,1,mO3
+mO3,2,nmO3 rO3
+nmO3,2,mO3 sO3
+sO3,1,nO3
+rO3,1,O3
+O3,1,nO3
+nO3,3,g95 O3 Y3
+Y0,1,external
+Y1,1,external
+Y2,1,external
+Y3,1,external
+b228,2,b229 b230
+b229,4,g10 g14 g47 g63
+b230,2,g79 g95
+b231,1,b232
+b232,4,g16 g50 g62 g71
+b233,1,b234
+b234,4,g17 g37 g46 g55
+b235,1,b236
+b236,4,g22 g66 g78 g87
+b237,2,b238 b239
+b238,4,g40 g54 g70 g86
+b239,1,g137
+b240,1,b241
+b241,4,g46 g62 g78 g94
+b242,1,b243
+b243,4,g55 g71 g87 g147
+b244,4,b245 b246 b247 b248
+b245,4,g98 rmP0 g107 g117
+b246,4,g127 g137 g147 g157
+b247,4,g167 g177 g187 g197
+b248,3,g207 g217 g227
+b249,4,b250 b251 b252 b253
+b250,4,smP0 rmP0 smP1 rmP1
+b251,4,smP2 rmP2 smP3 rmP3
+b252,4,smP4 rmP4 smP5 rmP5
+b253,4,smA0 rmA0 smA1 rmA1
+b254,3,b255 b256 b257
+b255,4,smA2 rmA2 smA3 rmA3
+b256,4,smO0 rmO0 smO1 rmO1
+b257,4,smO2 rmO2 smO3 rmO3
+b258,4,b259 b260 b261 b262
+b259,4,sP0 rP0 sP1 rP1
+b260,4,sP2 rP2 sP3 rP3
+b261,4,sP4 rP4 sP5 rP5
+b262,4,sA0 rA0 sA1 rA1
+b263,3,b264 b265 b266
+b264,4,sA2 rA2 sA3 rA3
+b265,4,sO0 rO0 sO1 rO1
+b266,4,sO2 rO2 sO3 rO3
