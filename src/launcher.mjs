@@ -2,8 +2,9 @@
 // towards the payload. Each rigid piece has one mesh and its own joint.
 import * as T from 'three'
 import {SENSOR} from './exposure.mjs'
-import {box as B,cyl as C,rod as R,group,along,lathe} from './mesh.mjs'
+import {box as B,cyl as C,rod as R,group,along,lathe,withDetail} from './mesh.mjs'
 import {pack} from './assemblies.mjs'
+import {finishMap} from './finish.mjs'
 import {clamp} from './physics.mjs'
 
 const pi=Math.PI,both=[-1,1]
@@ -247,6 +248,9 @@ function tower(){
  for(let i=1;i<=4;i++)B(-52,5*i,-6.83,2.04,1.01,2.33,light)
 }
 
+// The range grid feeds two mast-mounted floodlights. Reuse the geometry
+// coordinates for the light sources, their targets and the camera glare.
+const floods=[[-31,-29,11,0xc5ddff,3200],[37,-20,6,0xffc899,2100]]
 function range(){
  // A reclaimed coastal range, with a rock revetment and delivery quay.
  C(0,0,-9,180,2,'536357',64)
@@ -269,6 +273,13 @@ function range(){
  C(0,0,-7.975,56,.05,'8a8b82',48)
  C(0,0,-7.9,21,.22,'6a6e6b',32)
  for(const r of [23,48])ring([[-7.943,r+.54],[-7.943,r]],white)
+ for(const [x,y,z] of floods){
+  B(x,y,-7.69,1.83,1.83,.62,light)
+  C(x,y,(z-7.5)/2,.21,z+7.5,steel,10)
+  C(x,y,-6.44,.36,1.96,dark,12)
+  B(x,y,z-.17,2.61,.55,.31,steel)
+  for(const dx of [-.86,0,.86])B(x+dx,y,z+.23,.76,.61,.68,dark,.095)
+ }
  B(0,0,-7.955,15,339,.09,'464d51')
  B(0,92,-7.94,260,12,.12,'464d51')
  for(let i=0;i<20;i++)B(-.05,-161+i*16,-7.89,.25,6,.041,white)
@@ -293,6 +304,67 @@ function range(){
   })
  }
  tower()
+}
+
+// Keep the light count stable as parts leave the shot. Three.js
+// recompiles every lit material if a parent hides even one light.
+export function launchLights(pad,first){
+ const lights=new T.Group(),rig=new T.Group(),spots=[]
+ const glow=new T.PointLight(0xff8134,0,21)
+ lights.add(rig,glow)
+ const points=[],colours=[],size=[]
+ function lens(x,y,z,r,c){
+  points.push(x,y,z);size.push(r)
+  colours.push(...new T.Color(c).toArray())
+ }
+ for(const [x,y,z,c,power] of floods){
+  const lamp=new T.SpotLight(c,power*SENSOR/6,115,.81,.67)
+  lamp.position.set(x,y,z+.23)
+  lamp.target.position.set(0,0,24)
+  rig.add(lamp,lamp.target)
+  spots.push([lamp,lamp.intensity])
+  for(const dx of [-.86,0,.86])lens(x+dx,y-.32,z+.23,.34,c)
+ }
+ // Obstruction beacons on the tank and lightning mast, service lamps
+ // on the tower platforms, inset markers along the quay and deck.
+ lens(9.4,9.4,73.02,.32,0xff4b20)
+ lens(-52,24,38.08,.24,0xff511e)
+ for(let i=1;i<=12;i++)lens(9.4,4.86,5.6*i-7.92,.17,i%4?0xffbf66:0xdef0ff)
+ for(const s of both){
+  for(let i=0;i<11;i++)lens(s*7.24,-140+10*i,-7.84,.092,0xffd282)
+  for(let i=0;i<8;i++)lens(s*(14+16*i),86.3,-7.71,.115,0xa2d9ff)
+ }
+ const geometry=new T.BufferGeometry()
+ geometry.setAttribute('position',new T.Float32BufferAttribute(points,3))
+ geometry.setAttribute('colour',new T.Float32BufferAttribute(colours,3))
+ geometry.setAttribute('radius',new T.Float32BufferAttribute(size,1))
+ const lamps=new T.Points(geometry,new T.ShaderMaterial({
+  transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+  vertexShader:`attribute float radius;attribute vec3 colour;varying vec3 tint;
+   void main(){
+    vec4 p=modelViewMatrix*vec4(position,1.);
+    gl_Position=projectionMatrix*p;
+    gl_PointSize=clamp(19000.*radius/max(1.,-p.z),3.,78.);
+    tint=colour;
+   }`,
+  fragmentShader:`varying vec3 tint;
+   void main(){
+    float r=length(gl_PointCoord*2.-1.);
+    float glow=3.2*exp(-190.*r*r)+.095*exp(-6.*r)*(1.-smoothstep(.58,1.,r));
+    gl_FragColor=vec4(${SENSOR/6}.*tint*glow,1.);
+   }`
+ }))
+ pad.add(lamps)
+ function update(stage,time){
+  if(pad.visible){
+   rig.position.copy(pad.position)
+   rig.quaternion.copy(pad.quaternion)
+  }
+  for(const [spot,power] of spots)spot.intensity=pad.visible?power:0
+  if(stage===1)first.localToWorld(glow.position.set(0,0,-1.3))
+  glow.intensity=stage===1?SENSOR/6*first.scale.x**2*(125+12*Math.sin(53*time)):0
+ }
+ return {lights,update}
 }
 
 // Wrap the mission mark and flight serial around the painted barrels.
@@ -334,20 +406,20 @@ function stencil(parent,angle,z,r,w,h,serial){
 
 // Expand the envelope as ambient pressure falls. Every nozzle has its
 // own hot core. Shock bands fade as the exhaust becomes underexpanded.
+export const plumeSpread=air=>9.7+(1.13-9.7)*Math.sqrt(clamp(air))
 export function jets(parent,nozzles,z,r,length,cool,cutoff=z+5.48){
- const uniforms={radius:{value:r},span:{value:length},air:{value:0},clock:{value:0},floorZ:{value:0},
+ const uniforms={radius:{value:r},span:{value:length},air:{value:0},spread:{value:0},clock:{value:0},floorZ:{value:0},
   core:{value:new T.Vector3(...(cool?[2,4,8]:[6,4.6,2.8]))},
   edge:{value:new T.Vector3(...(cool?[.13,.32,1.25]:[2.8,.33,.021]))}}
  const material=new T.ShaderMaterial({uniforms,transparent:true,depthWrite:false,
   blending:T.AdditiveBlending,side:T.DoubleSide,forceSinglePass:true,
-  vertexShader:`uniform float radius,span,air,clock;
+  vertexShader:`uniform float radius,span,air,spread,clock;
   varying float d,depth,front;
   varying vec2 radial;
   void main(){
    d=1.-uv.y; radial=position.xz;
    float wave=sin(48.*d-clock*.73);
-   float spread=mix(7.7,.8,air);
-   float r=radius*(.96+d*spread+air*.075*wave+.19*d*sin(clock+14.*d+radial.x*7.));
+   float r=radius*(.96+d*spread+air*.16*wave+.32*d*sin(clock+14.*d+radial.x*7.));
    depth=d*span;
    vec4 eye=modelViewMatrix*instanceMatrix*vec4(r*radial,-depth,1.);
    vec3 rim=normalize(normalMatrix*vec3(radial,spread*radius/span));
@@ -360,26 +432,43 @@ export function jets(parent,nozzles,z,r,length,cool,cutoff=z+5.48){
   varying vec2 radial;
   void main(){
    if(depth>floorZ)discard;
-   float shear=.9+(.035+.09*air)*sin(141.*d-clock*2.2+radial.y*14.+sin(radial.x*21.+d*32.));
+   float wake=sin(89.*d-clock*.8+radial.y*14.+sin(radial.x*21.+d*32.));
+   float shear=.85+(.09+.18*air)*wake+.13*sin(radial.x*19.+.18*clock+1.22*wake);
    float center=abs(front);
-   float hot=exp(-d*mix(8.,4.,air))*(.57+.43*center);
-   float shock=air*.32*pow(abs(cos(26.*d+.08*clock)),6.);
-   vec3 c=mix(edge,core,hot+shock);
-   float a=smoothstep(.02,.94,center)*pow(max(0.,1.-d),1.9)*mix(.39,1.,air)*shear;
+   float hot=exp(-d*mix(12.,6.,air))*(.38+.62*center);
+   float shock=air*.36*pow(abs(cos(26.*d+.08*clock)),6.);
+   vec3 c=mix(edge,core,min(1.,hot+shock));
+   float a=pow(center,2.2)*pow(max(0.,1.-d),mix(4.95,2.18,air))*mix(.29,1.,air)*shear;
    gl_FragColor=vec4(${SENSOR/6}.*c,a);
    #include <tonemapping_fragment>
    #include <colorspace_fragment>
   }`})
  const mesh=new T.InstancedMesh(new T.CylinderGeometry(1,1,1,20,40,true),material,nozzles.length)
- nozzles.forEach(([x,y],i)=>mesh.setMatrixAt(i,new T.Matrix4().makeTranslation(x,y,z)))
+ nozzles.forEach(([x,y,axis],i)=>{
+  const transform=new T.Matrix4()
+  if(axis)transform.makeRotationFromQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,0,1),axis))
+  mesh.setMatrixAt(i,transform.setPosition(x,y,z))
+ })
  mesh.frustumCulled=false
  parent.add(mesh)
  return (lit,air,time,height)=>{
   mesh.visible=lit
   uniforms.clock.value=19*time%(200*pi)
   uniforms.air.value=Math.sqrt(clamp(air))
+  uniforms.spread.value=plumeSpread(air)
   uniforms.floorZ.value=height+cutoff
  }
+}
+
+// Use the same four exit planes and cant as separationMotors(). Start
+// each short puff as the spent stage first moves clear of its clamp.
+export const splitPulse=(gap,speed)=>gap>0&&gap<speed*.8
+function separationFire(parent,z){
+ const ports=Array.from({length:4},(_,i)=>{
+  const a=i*pi/2-pi/8,c=Math.cos(a),s=Math.sin(a)
+  return [2.87*c,2.87*s,new T.Vector3(-.213*c,-.213*s,-.35).normalize()]
+ })
+ return jets(parent,ports,z+.97,.149,3,false)
 }
 
 // Steam from the water deluge rolls down both sides of the deflector.
@@ -426,27 +515,59 @@ function deluge(pad){
  return t=>{time.value=t;steam.visible=t>0&&t<11}
 }
 
+function launcherSkin(){
+ const paint=new T.MeshStandardMaterial({vertexColors:true,roughness:.64,metalness:.12})
+ const foil={value:finishMap(128)},detail={value:true}
+ paint.onBeforeCompile=shader=>{
+  shader.uniforms.uFinish=foil
+  shader.uniforms.uDetail=detail
+  shader.vertexShader='varying vec3 vTank;\n'+shader.vertexShader
+   .replace('#include <begin_vertex>','$&\nvTank=position;')
+  shader.fragmentShader='varying vec3 vTank;uniform mat3 normalMatrix;uniform highp sampler2DArray uFinish;uniform bool uDetail;\n'+shader.fragmentShader
+   .replace('#include <normal_fragment_maps>',`
+    // The copper-coloured jacket is a folded insulator. Blue-grey
+    // bands use brushed metal. White enamel keeps its diffuse finish.
+    float blanket=float(vColor.r>.45 && vColor.g>.12 && vColor.b<.26);
+    float alloy=float(vColor.b>vColor.r+.049 && vColor.r>.056);
+    metalnessFactor=mix(.04,.87,alloy)+.4*blanket;
+    roughnessFactor=.57-.24*alloy-.13*blanket;
+    if(uDetail){
+     vec2 uv=vec2(vTank.x+.79*vTank.y,vTank.z);
+     vec4 grain=texture(uFinish,vec3(uv/2.14,blanket))-.502;
+     float clear=1.-smoothstep(.04,.28,length(fwidth(uv)));
+     float seams=smoothstep(.94,.99,cos(6.28*uv.y))*clear;
+     diffuseColor.rgb*=1.+.26*grain.b*blanket-.083*seams;
+     roughnessFactor+=.19*grain.b*clear;
+     normal=normalize(normal+normalMatrix*vec3(grain.r,grain.r*.79,grain.g)*clear*(.08+.57*blanket));
+    }
+   `)
+ }
+ return {paint,detail}
+}
+
 export function launcher(){
  const root=new T.Group()
- const paint=new T.MeshStandardMaterial({vertexColors:true,roughness:.64,metalness:.12})
+ const {paint,detail}=launcherSkin()
  const piece=fn=>{
-  const body=new T.Mesh(pack(fn),paint)
+  const body=new T.Mesh(withDetail(()=>pack(fn)),paint)
   body.castShadow=body.receiveShadow=true
   return body
  }
  const pad=piece(range),first=piece(booster),upper=new T.Group(),barrel=piece(second)
  const shoes=piece(()=>stand(1)),deck=piece(()=>adapter(1))
+ const {lights,update}=launchLights(pad,first)
  pad.add(shoes)
  upper.add(barrel,deck)
  let size=1
- function resize(scale){
+ function resize(scale,lite){
+  detail.value=!lite
   if(size===scale)return
   first.scale.setScalar(scale)
   barrel.scale.setScalar(scale)
   deck.position.z=(scale-1)*mount.deck
   for(const [mesh,build] of [[shoes,stand],[deck,adapter]]){
    mesh.geometry.dispose()
-   mesh.geometry=pack(()=>build(scale))
+   mesh.geometry=withDetail(()=>pack(()=>build(scale)))
   }
   size=scale
  }
@@ -456,15 +577,17 @@ export function launcher(){
  stencil(barrel,0,47.16,2.5,2.73,4.18,true)
  const lowerFire=jets(first,engines,0,.69,43,false)
  const upperFire=jets(barrel,[[0,0]],exit,1.5,30,true)
+ const splitLower=separationFire(first,30.06),splitUpper=separationFire(barrel,51.49)
  const steam=deluge(pad)
- const glow=new T.PointLight(0xff8134,0,21)
- glow.position.z=-1.3;first.add(glow)
- function fire(stage,air,time,height){
+ function fire(stage,air,time,height,firstGap=0,upperGap=0){
   lowerFire(stage===1,air,time,(height+5.48)/size-5.48)
   upperFire(stage===2,air,time,height)
-  glow.intensity=stage===1?SENSOR/6*size**2*(125+12*Math.sin(53*time)):0
+  splitLower(splitPulse(firstGap,2),air,time,height)
+  splitUpper(splitPulse(upperGap,1.2),air,time,height)
+  update(stage,time)
   steam(time)
  }
- fire(0,1,-1,0)
- return {root,pad,first,upper,halves,fire,resize}
+ // Leave jets and steam in the precompile set. pose() calls fire()
+ // before every draw, including the initial frame on the pad.
+ return {root,pad,first,upper,halves,fire,resize,lights}
 }

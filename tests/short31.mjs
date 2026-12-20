@@ -49,7 +49,13 @@ export function extendToOrbit(w,{issue,wait,driveUntil=wait,clear,save,recharge}
  // western pad. Use the eastern approach from the first lift.
  if(visitor)sites.unshift([25,-12],...[32,39,46,53,60,67].map(x=>[x,-14]))
  else if(east)sites.splice(1,0,...[25,32,39,46,53,60].map(x=>[x,-14]))
- if(w.realism.preset==='intro')sites.push([32,-23],[32,-14],[-35,-25],[-35,-15],[7,-34],[42,-14])
+ if(w.realism.preset==='intro'){
+  sites.push([32,-23],[32,-14],[-35,-25])
+  // The western ramp at (−35, −15) has no through route on the taught
+  // guest layout. Continue along the northern edge of the eastern pads.
+  if(w.fieldControl&&w.accounts.paid.coldDrive)sites.push([42,-14],[52,-14])
+  else sites.push([-35,-15],[7,-34],[42,-14])
+ }
  // The eastern approach also stalled on Standard at the fourth lift.
  else sites.push([-35,-15],[-35,-25],[-35,-35],[-35,-8])
  for(const l of w.lines)if(l.kind==='rope'&&l.mode!=='off')issue('dispatchLine',l.id,'mode','off')
@@ -87,29 +93,30 @@ export function extendToOrbit(w,{issue,wait,driveUntil=wait,clear,save,recharge}
     issue('order','large',supplies,null,site)
    }
    const emptied=()=>!w.order&&clear()&&w.landers.every(l=>!Object.values(l.items).some(Boolean))
-   if(late){
-    while(!emptied()){
-     const kits=w.equipment.coilKit
-     const r=w.rovers[0]
-     const detour=()=>east&&r.stalled?.id===-4&&Math.hypot(r.x+.1,r.y+6.36)<.5
-     if(!detour()){
-      try{
-       driveUntil(()=>emptied()||w.equipment.coilKit!==kits)
-      }catch(error){
-       if(!error.message.startsWith('route ')||!detour())throw error
-      }
-     }
-     if(detour()){
-      // Reach the ramp by turning onto a gentler contour first.
-      // Keep the regular southern road on the loaded return.
-      issue('via',{x:1,y:-6})
-      issue('retry')
-      driveUntil(()=>r.loading)
-      issue('via',via)
+   // Six successful journeys can each need one restart at the same
+   // bend. Keep the usual retry limit on every individual delivery.
+   while(!emptied()){
+    const kits=w.equipment.coilKit
+    const r=w.rovers[0]
+    const detour=()=>east&&r.stalled?.id===-4&&Math.hypot(r.x+.1,r.y+6.36)<.5
+    if(!detour()){
+     try{
+      driveUntil(()=>emptied()||w.equipment.coilKit!==kits)
+     }catch(error){
+      if(!error.message.startsWith('route ')||!detour())throw error
      }
     }
-    issue('via',null)
-   }else driveUntil(emptied)
+    if(detour()){
+     // Reach the ramp by turning onto a gentler contour first.
+     // Keep the regular southern road on the loaded return.
+     issue('via',{x:1,y:-6})
+     issue('retry')
+     driveUntil(()=>r.loading)
+     issue('via',via)
+    }
+   }
+   if(late)issue('via',null)
+   assert.equal(w.equipment.coilKit,supplies.coilKit)
    if(late||d.length>=600&&w.realism.preset==='realistic'){
     // Use the original builder and spare stock at the dock. The aged
     // drive no longer takes up all the slack on the western road.

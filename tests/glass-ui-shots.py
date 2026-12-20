@@ -42,6 +42,7 @@ if Path('logs/glass22/realistic-power.json').exists():
     shots.append(dict(world='realistic-power', js="""()=>{
         if(document.documentElement.lang!=='ja')lab.cmd('lang')
         lab.cmd('power')
+        document.querySelector('.powerAdvanced > summary').click()
         const m=document.getElementById('modal')
         if(m.innerText.includes('月産の発電'))throw Error('Unreported lunar generation leaked to Earth')
         return 'outage only shows the last received layout'
@@ -50,6 +51,7 @@ if Path('logs/glass22/realistic-radio-power.json').exists():
     shots.append(dict(world='realistic-radio-power', js="""()=>{
         if(document.documentElement.lang!=='ja')lab.cmd('lang')
         lab.cmd('power')
+        document.querySelector('.powerAdvanced > summary').click()
         const m=document.getElementById('modal')
         if(!m.innerText.includes('再接続の指示も受信できません'))throw Error('Missing radio warning')
         return 'radio power forecast passed'

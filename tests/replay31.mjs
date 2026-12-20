@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs'
 import {advanceTicks,executeCommand,restorePower,SAVE_VERSION,step} from '../src/sim.mjs'
 import {orders} from './driver31-estimate.mjs'
 
-const read=name=>JSON.parse(readFileSync('logs/pass31/'+name+'.json'))
+const read=name=>JSON.parse(readFileSync((process.env.PASS31_DIR||'logs/pass31')+'/'+name+'.json'))
 const roundTrip=w=>restorePower(JSON.parse(JSON.stringify(w)))
 const names=process.argv.slice(2)
 for(const name of names.length?names:['intro/logistics','intro/arrival','intro/ballistic','intro/under']){

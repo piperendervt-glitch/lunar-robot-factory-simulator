@@ -32,7 +32,7 @@ steps=[
     dict(world='operating',js="""()=>{delete lab.u.focus;lab.cmd('fleet');return document.querySelector('#modal').innerText.slice(0,500)}""",shot='logistics-map'),
     dict(js="""()=>{document.querySelector('#modal .fleetRows').scrollIntoView({block:'start'})}""",shot='dispatch'),
     dict(js="""()=>{lab.cmd('production');document.querySelector('#modal .fleetRows').scrollIntoView({block:'center'})}""",shot='flows'),
-    dict(js="""()=>{lab.cmd('power');document.querySelector('[data-key^="grid:"]').scrollIntoView({block:'center'})}""",shot='grid'),
+    dict(js="""()=>{lab.cmd('power');document.querySelector('.powerAdvanced > summary').click();document.querySelector('[data-key^="grid:"]').scrollIntoView({block:'center'})}""",shot='grid'),
     dict(js="""()=>{lab.cmd('schedule');lab.adapt()}""",shot='shifts'),
     dict(js="""()=>{lab.cmd('close');lab.cmd('locate:line:'+lab.w.lines[1].id);lab.adapt()}""",shot='selection')
 ]

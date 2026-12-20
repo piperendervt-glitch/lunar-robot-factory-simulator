@@ -8,7 +8,7 @@ This is still a game. A good score is no evidence that an engineering design wor
 
 ## One clock
 
-After the 85-second opening, `w.t` is elapsed time in seconds on a 30 Hz grid. At 1× a real second advances everything by one second. The Sun, Earth, heat, electricity, factory, cargo and moving bodies all use this time. The display offers 1×, 10×, 100×, 1,000× and 10,000× and pause. A multiplier only requests a number of ticks from `advanceTicks`. Save format 20 adds slag composition, the silicon fraction, glass temperatures and batches, consumables, solar and mirror equipment, their exposure history, breakers and delivered power. Version 19 added metal inventories, furnace and print intervals, ore grades, local replacements and cable extensions. Version 18 added delayed control, instrument frames, estimated states, prediction errors and the Earth report buffer. Version 17 added reliability, servicing, radio queues, incident history and flight experience. Version 16 added lighting switches and the active rover camera. It preserves sections, keyed faces, firing batches, temperature at installation, fitting progress, tie rods and fracture state. It retains terrain pressure and graded strips on an expanded grid, cargo routing, ice and water, plume fronts and surface damage, worksites, cable progress and accumulated dose. It also records the original plan, realism settings, the launch-time economy and score adjustments, installed hardware, partially delivered sets, material provenance, inventories, contracts, service history, transactions, the current world and any unfinished integration interval. Loading a v20 world bypasses the planner and opening. The game ignores older saves and resumes at 1×.
+After skipping the opening or choosing Take control on the mission screen, `w.t` is elapsed time in seconds on a 30 Hz grid. At 1× a real second advances everything by one second. The Sun, Earth, heat, electricity, factory, cargo and moving bodies all use this time. The display offers 1×, 10×, 100×, 1,000× and 10,000× and pause. A multiplier only requests a number of ticks from `advanceTicks`. Save format 20 adds slag composition, the silicon fraction, glass temperatures and batches, consumables, solar and mirror equipment, their exposure history, breakers and delivered power. Version 19 added metal inventories, furnace and print intervals, ore grades, local replacements and cable extensions. Version 18 added delayed control, instrument frames, estimated states, prediction errors and the Earth report buffer. Version 17 added reliability, servicing, radio queues, incident history and flight experience. Version 16 added lighting switches and the active rover camera. It preserves sections, keyed faces, firing batches, temperature at installation, fitting progress, tie rods and fracture state. It retains terrain pressure and graded strips on an expanded grid, cargo routing, ice and water, plume fronts and surface damage, worksites, cable progress and accumulated dose. It also records the original plan, realism settings, the launch-time economy and score adjustments, installed hardware, partially delivered sets, material provenance, inventories, contracts, service history, transactions, the current world and any unfinished integration interval. Current saves are version 30. Loading a supported world bypasses the planner and opening and resumes at 1×.
 
 | Work | Basis | World time at rated power |
 |---|---|---|
@@ -365,9 +365,9 @@ In the QA build `?manual` begins with the Standard loadout and Intro work rates 
 
 ## LR–01 from the ocean range to the south polar ridge
 
-New games and Restart begin with flight planning. Launch starts the opening. The player can skip it at any point. The opening requests its trajectory on demand. The same solver in `physics.mjs` also supplies the reference mass ratios and flight time for later orders. The edit in `opening.mjs` maps 76 s of `u.launch` to mission time. The last 9 s retain the original `u.intro` clock. Neither advances or saves the surface simulation. Mission elapsed time starts at liftoff. The HUD shows its derivative with respect to film time. Speeds are relative to the rotating Earth until fairing jettison, inertial in orbit and along the polar descent plane while braking. The small transverse rotational speed is omitted on descent. The reference changes from Earth to Moon at the sphere crossing.
+Launch uses the standard manifest unless the player opens Launch details. Restart opens flight planning. The player can skip the film at any point. The opening requests its trajectory on demand. The same solver in `physics.mjs` also supplies the reference mass ratios and flight time for later orders. The table uses the original camera timeline in `opening.mjs`, comprising 76 s of `u.launch` and 9 s of `u.intro`. `flight-edit.mjs` maps it to 90.25 s on the screen, or 19.25 s for a short repeat. The surface clock remains stopped until the player takes control. A manual save during the film resumes at touchdown. Mission elapsed time starts at liftoff. The HUD shows its derivative with respect to playback time. Speeds are relative to the rotating Earth until fairing jettison, inertial in orbit and along the polar descent plane while braking. The small transverse rotational speed is omitted on descent. The reference changes from Earth to Moon at the sphere crossing.
 
-| Film time, s | Physical event or interval |
+| Camera time, s | Physical event or interval |
 |---|---|
 | 0–8.5 | T−3.5 s through T+10 s, hold, ignition, liftoff |
 | 8.5–19.5 | Gravity turn and maximum q, first cutoff at 166.61 s |
@@ -379,9 +379,9 @@ New games and Restart begin with flight planning. Launch starts the opening. The
 | 59–66 | Lunar insertion for 112.47 s, then 2,414 s on the 100 km polar orbit |
 | 66–69.5 | Retrofire for 2.43 s, coast 3,412 s to the 15 km low point |
 | 69.5–76 | Brake for 335.67 s, including the last 10 s at 4× |
-| 76–85 | Vertical descent for 3.85 s, gear and factory deployment at 1× |
+| 76–85 | Vertical descent for 3.85 s, gear and factory deployment. The last 5 camera seconds play at 0.8× |
 
-Elapsed time at contact is about 265,435 s. A cubic ramp accelerates the departure view and a quadratic ramp slows the approach. Other shots use constant rates between the time marks in `sequence`. The QA build with `?manual` accepts `lab.launch(seconds)` for the flight and `lab.render(seconds)` for the existing landing.
+Elapsed time at contact is about 265,435 s. A cubic ramp accelerates the departure view and a quadratic ramp slows the approach. Other shots use constant rates between the time marks in `sequence`. The QA build with `?manual` accepts `lab.launch(seconds)` for the flight and `lab.render(seconds)` for the landing. Use `lab.film(seconds)` for screen time.
 
 ### Vehicle and propellant
 
@@ -636,7 +636,7 @@ Related research on electrical connections in robotic lattice assembly is availa
 
 0.10 は「世界シミュレーション先行」で作り直しています。`src/physics.mjs` が地球からの飛行、太陽と地球の位置、地表温度、車輪とレゴリスの力学、基礎と継手の荷重、焼結のエネルギーを SI 単位で計算し、`src/sim.mjs` のゲームルールはその結果を使います。`src/view.mjs` は状態を描くだけです。
 
-- 新規開始とやり直しでは「最初の便の計画」を開き、現実度に応じた初期資金で等級と積み荷を選びます。残額は月面へ持ち越します。打ち上げを選ぶと射点から月面の展開まで85秒間を再生します。離床から接地までは基準便で約73時間44分です。画面に経過時間、倍率、基準天体、高度、速度を表示します。上昇時の対地速度には地球の自転を織り込み、軌道上では基準天体に対する慣性速度を表示します。スキップと保存再開では着陸後の世界に直接入ります。
+- タイトルの「打ち上げ」は標準の初便を使います。「打ち上げの詳細設定」とやり直しでは、現実度に応じた初期資金で等級と積み荷を選べます。残額は月面へ持ち越します。映像の長さは完全版で 90.25 秒、短縮版で 19.25 秒です。飛行計算の時刻と映像の対応は末尾の「依頼 34」に記載しました。離床から接地までは基準便で約 73 時間 44 分です。画面に経過時間、倍率、基準天体、高度、速度を表示します。上昇時の対地速度には地球の自転を織り込み、軌道上では基準天体に対する慣性速度を表示します。スキップと保存再開では着陸後の世界に直接入ります。
 - 基本構成は船体と脚550 kg、タンクと推進系360 kg、扉と配管210 kg、通信・制御・冷却・日中の基本負荷を賄う1 kWのパネルなど160 kgの計1,280 kgで、一式180 Crです。核分裂電源を船内運用するときはこのパネルは収納します。船体は固定で貨物室7 m³、推進剤5,650 kgまで。小型の月遷移軌道投入能力は1,544.233 kgで、最小構成の打ち上げ時質量3,001.912 kgにも届きません。
 - 現実度「標準」での標準構成の総額は1,294.54 Crで、小型の打ち上げ費を賄える55.46 Crが残ります。最小は269.29 Cr、太陽光重視は1,181.29 Crです。計画と飛行演出の間は収入が発生しません。上の「Planning the first flight」に単価・質量・収納容積、機体ごとの能力と計算方法をまとめています。
 - 上昇は重力、推力、回転する空気に対する抗力を入れた平面運動です。満載の特大型の計算では、最大動圧は離床69.75秒後に33.77 kPaです。高度187.69 kmの円軌道から進行方向に再噴射し、月の作用圏で地球中心の楕円と月中心の双曲線をつなぎます。月周回投入と降下軌道への移行は尾部、減速降下と接地は腹部のエンジンが担います。
@@ -663,7 +663,7 @@ Related research on electrical connections in robotic lattice assembly is availa
 
 ## Motion that is shown the way it happens
 
-- The nine-second landing film keeps the vehicle horizontal. Four downward-facing engines brake the descent. The axial vacuum bell stays cold. The struts swing away from the hull and the shoes deploy before touchdown at 3.85 s. Both the drawing and the solver put the forward shoes at x = −1.93 m to clear the hopper and bay. The simulation takes over after deployment.
+- The final nine seconds of the camera timeline keep the vehicle horizontal. Four downward-facing engines brake the descent. The axial vacuum bell stays cold. The struts swing away from the hull and the shoes deploy before touchdown at 3.85 s. Both the drawing and the solver put the forward shoes at x = −1.93 m to clear the hopper and bay. The simulation takes over when the player starts operations.
 - Both halves of the ogive and cargo shell open on dorsal hinges and travel aft on a lifting rail. Folding supports separate the hinge axes and the doors rotate farther to expose the lined faces to space. The rover rides inside its bay on a lateral slide. The hopper moves out from under the furnace. Once clear, the bay lowers, the bridge and starter frame settle onto their guides and the two loaded carriages roll to their cradles. The furnace has two sliding side beams and an open top.
 - A fixed-size part is revealed at the sintering plane. The next print waits on the bed while the other carriage returns. The flanged wheels follow the deck, traverser and frame rails, turning at the crossings. The shoulder and wrist bearings move two rigid 1.2 m links. The spreader grips both frame rails or seats on a module. Pickup takes 4 s, placement 4 s and release 1.5 s.
 - The first rover and newly built rovers leave through the same opening. Individual shutter slats turn onto a guide under the roof. Six grouser wheels rotate with rim travel. The chassis follows a plane fitted to the six contact patches. The rocker and bogie pivots have fixed relative angles. The wheel force model still samples one slope and omits the grousers.
@@ -3988,4 +3988,59 @@ Nodeで各3回の実時間の中央値。走行は出発70秒後、滞在は5時
 - 高さ 1 m のフレームに要る 30 kg と乾いた原土の歩留まり 50 % から、最初の積載目標を 60 kg とした。入門のふるいの定格では毎秒 0.05 kg の原土から毎秒 0.025 kg が炉に入れられる粒になる。1 kg に 40 秒、30 kg に 1,200 秒、100 kg に 4,000 秒。電力や稼働率が違えば延びる。「焼結材」はふるい後の原料で、完成した焼結部材とは別勘定。時間倍率は描画と実行予算の制約を受ける。
 - 月面探査車への短い目標点の指示と、掘削機の反転ドラムは依頼文で示された運用・機構の仮説。ここでの機械は切削具、密閉送りねじ、傾斜荷台の組み合わせとした。特定ミッションの機体・認定手順を再現したものではない。
 - [音の表](docs/audio-list.md) の長さ、音量初期値（BGM 45 %、効果音 65 %、声 80 %）、監視音を切り替える速度の絶対値 0.01 m/s は**演出上の仮定**。検知は監視画面の機体と炉の状態に従い、外部音源がなければ無音。機械の消費電力や世界の時間に影響しない。
+
+## 依頼 34　初便と地球管制
+
+### 物理の時計と表示の時計
+
+* 飛行軌道、分離、接地は従来の計算に従う。月面の初期状態を用意し、初便の映像と「あなたの目的」を表示する間は工場の時計を 0 に保つ。スキップと「操作を始める」は同じ着陸直後へ進む。映像中に明示的に保存すると着陸直後から再開する。映像の視聴位置は保存しない。メニューとその子窓を開いている間は、指令前に確定した時刻で世界を止め、閉じたときに経過分を追いかけない。
+* 保存形式は第 30 版を継続する。再視聴の長さと視聴済みの印は端末設定。進行の確認では世界の保存内容と手ほどきの段を照合する。容量不足のときは既存の可逆圧縮を使い、保存できなければ終了・移動しない。終了は保存後、タイトル表示、全画面解除、タブを閉じる要求の順。閉じられない環境では案内を残す。
+* 表示時間は以下の**演出上の仮定**。秒は初便の映像が準備できてからの実時間。飛行中は 1 更新の増分を最大 0.25 秒に抑え、描画停止後に場面を飛び越えるのを避ける。元のカメラ時刻 0～3.5 秒を 0～7.5 秒に、3.5～80 秒を 7.5～84 秒に、80～85 秒を 84～90.25 秒にそれぞれ線形に対応させる。最終降下開始から接地までの 3.85 秒は変えない。映像が終わると目的を 1 画面で示し、操作開始を待つ。
+* Ogg Vorbis の末尾のサンプル位置をサンプル周波数で割った長さをビルド時に読む。支給の opening-01～06 は順に 6.80、2.96、7.10、11.60、8.50、5.60 秒。欠けた場合は同じ長さを字幕に使う。発射前は最初の声に 0.70 秒、格納庫開放は最後の声に 0.65 秒を足す。開始位置は順に 0.30、8.00、42.70、59.10、71.20、84.00 秒。短縮版は初便視聴またはスキップ後、設定で選んだ場合に限り、7.5～12.5、55～59、80～90.25 秒をつなぐ。声は 02、06 の 2 本、計 19.25 秒の映像になる。
+
+### 無線と機内音
+
+* 声は地球の管制官が地球側の操作者に送る無線。付属の [日本語台本](src/audio/voice-script.json) と支給された無線加工済みの 29 本を使う。英語表示では字幕のみ翻訳する。**標準・現実でも声の演出には地球と月の伝搬遅延を追加しない**。地球からの操作では受信済みの情報を読む。指令や観測そのものの遅延、通信断・回線の消費は既存モデルに従う。案内が機体を操作したり、電力の割当てや安全策を選んだりすることはない。
+* 地上の管制室の音響設備は既設、電力と排熱は地上で扱う。機内音は作動中の機器や分離機構の振動を操作者が聞く演出。外の真空を伝わる音は加えない。飛行中の音楽は flight。音声再生中は BGM 設定の 0.48 倍、エンジン振動は効果音設定の 0.58 倍。いずれも音量の**仮定**。専用の機内音が届くまでは既存の走行音、荷台の音と指示音を使う。必要な長さの仮定と用途は [音の表](docs/audio-list.md) に記載した。
+* 各段の開始ごとに 1 回読み、次の段と聞き直しは前の読み上げを止める。声が 0 または欠けた場合も字幕と知らせは残す。手ほどきのヒントは入力のない 60 秒で表示し、窓を開いていた時間と非表示時間を引く。手ほどき枠のスクロールはヒントを読む操作として扱い、表示を続ける。14 段で初期選択の面をそのまま確定しても担当の選択へ進み、結合機の指定まで発注しない。各段の操作、理由、ヒントと補助印の範囲は [操作記録](docs/surface34.md) に記載。結合の検収で教示・再生が解放され、完了と解放を順番に知らせる。
+* 告知のしきい値は**仮定**。電力不足の警報または供給率が 1 から 1 未満になったとき、日照率が 0.98 を下回り始めたとき（早送りで日没をまたぐ場合を含む）、1 回の荷下ろしで 10 kg 以上こぼしたとき、補給船の着陸を新たに受信したときに知らせる。同じ種類は実時間で 60 秒空け、重複して待ち行列に入れない。告知の字幕は音源の長さ、欠落時は 8 秒を目安に表示する。この記録は受信画面だけに持ち、再開時は既に起きた出来事を再通知しない。
+
+### 初便の空と撮影
+
+射点は赤道上、東経 60° のインド洋に置いた架空の施設です。発射場は夜で、初便の軌道計算から求めた太陽高度は約 −69° です。海面には射場の灯と夜空が映ります。周回中に地平線の向こうから日が差し、月へ出発したあとには地球の夜側が見えます。
+
+#### 映像に使う仮定
+
+以下は表示のための**仮定**です。機体と天体の位置、太陽方向、密度、燃焼・分離の時刻には既存の飛行計算を使います。映像が電力、熱、飛行、推進剤や保存データを変えることはありません。
+
+* 発射前は機体の軌道標本と同じく地球の自転角を離昇時刻 0 秒の値に固定し、射台と海面の経度をそろえます。離昇後は経過時刻に従って地球を回転させます。
+* 発射台の投光器、塔の作業灯・航空障害灯、道路の埋込灯は地球で製造・据付済みの射場設備です。打ち上げ担当者が射場の系統電力で点灯し、排熱は周囲へ逃がします。射場の設備費・電力収支を月面の会計には含めません。投光器は発射台を原点に (−31, −29, 11) m と (37, −20, 6) m、描画強度 3,200 と 2,100、照射距離 115 m、半角 0.81 rad。光度や夜光は測光値に合わせていません。
+* 断熱材、金属帯、白い塗装に別の反射と粗さを与えます。折り目には既存の箔の傾斜を 128²、2.14 m 周期で再利用しました。密度比を ρ とし、排気の見かけの広がりをノズル半径の 9.70 − 8.57√ρ 倍とします。大気が薄くなるにつれて衝撃波の縞を弱め、広がったガスの発光も早く減衰させます。各段の分離モーターは既設の 4 基。段間距離が増え始めた直後、既存の後退速度 2 m/s と 1.2 m/s でそれぞれ 1.6 m と 0.96 m に達するまでの 0.8 秒間だけ噴射を表示します。
+* 地球は `src/globes.mjs` の手描き経緯度列から大陸と島を 1,024 × 512 の正距円筒図に近似します。東経 λ、北緯 φ を度で表し、画像の左上から (1/2 + λ/360, 1/2 − φ/180) に写します。9 × 9 点で大陸棚の色を補間し、起伏の雑音で細かい海岸線を揺らします。都市の中心は概略位置で、経度 4.5°・緯度 3.3° を半径とする集積と海岸に夜間の光を描きます。気候、海面の反射、雲、人口分布と夜景は手続き生成です。海岸線の実測データや衛星写真は使っていません。
+* 既存の高さ 4 km の雲と別に高さ 9.6 km の薄雲を置きます。地上から太陽方向へ光線を伸ばし 4 km の雲と交わる位置で雲の濃さを調べ、直下の色を最大 57% 減衰させます。地球半径を 1、太陽高度の正弦を μ、雲層半径を R とすると交点までの距離は √(μ² + R² − 1) − μ です。昼夜境界の暖色、海の反射、青い縁の強さは演出で、周縁光の高度尺度を 14.2 km としました。
+* 月の全球も近似です。雨の海、晴れの海、静かの海、危難の海などを概略位置の楕円で表し、高地より暗くしました。クレーターは 256² の周期面に大きいものから 440 個の窪み、縁、中央丘を重ね、倍率 1.27、9.2、46.9、291 で球に投影します。低い太陽では大きい 2 層の高さを太陽側へ 1、2、4、8、16 画素先まで調べ、光線を遮る縁から影を伸ばします。全球の起伏は飛行上の障害物にはなりません。接地付近は従来の南極の LOLA と近距離の地形モデルです。
+
+#### 星空
+
+恒星は同梱の Yale Bright Star Catalogue の 9,096 星だけです。依頼 16 と同じ天球の回転、色、等級、銀河面の拡散光を使います。月への巡航では太陽を背にして銀経 207° から 218° を縦画角 49° で見ます。制動噴射の初めにも暗い方向を向け、続いて月面と地球が見える側にカメラを切り替えます。
+
+暗い空で星を写すため、飛行映像だけ短い露出の機体・天体と長い露出の恒星・天の川を重ねる**仮定**です。実際の肉眼の見え方とは異なります。投影位置は同じで、地球・月・機体で隠れる星は見えません。大気を通る光は減衰させます。長時間露出に眼視用の微光増感を二重にかけると大気の縁に不自然な帯が出るため、飛行カメラではその増感を省きます。撮影後の明暗順応、太陽の眩しさ、光のにじみは既存の処理を使います。
+
+* C は 0 から 1 への切り詰めです。縦半画角 h、天体の角半径 r、画面の中心からの角距離 a、位相角 θ に対し、視野内の明るい部分を C(r/h)² × C((r+h−a)/(2h)) × (1+cos θ)/2 と近似します。地球と月について足した値を L とします。
+* 太陽の角距離 s と対角の半画角 d から遮光の目安を C((s−d)/(0.2d)) とし、星空側に加える露出を (15 − 8A) × C((s−d)/(0.2d)) / (1+5L) 段としました。A は地球付近で exp(−高度 / 18 km)、月付近で 0 です。太陽が画角に入ると追加の露出は 0 段です。
+* 星の数と天の川の有無はユーザーの画質設定に従います。高・最高で 9,096 星、中で 4,000 星、低では明るい 1,000 星だけです。低では雲の影・薄雲、月の細かな 2 層と影探索、ロケットの箔の凹凸も省略します。
+
+#### 描画の準備
+
+タイトルを 1.25 秒表示した時点で、並列コンパイルに対応した WebGL では初便用のシェーダーを先に GPU ドライバーに渡します。1.25 秒は最初の操作と処理の重なりを避けるための仮定です。先に打ち上げを選ぶと通常の初回描画で準備します。先読みと本番では同じ機体、材質、照明、描画先を使い、先読みで物理、時計、明暗順応や音は進めません。
+
+初便の途中で光源数が変わると機体の材質ごとに再コンパイルが起きます。射場から離れたあとの投光器と燃焼が終わったあとの第 1 段の排気光は、カメラ側で描画強度を 0 にし、光源数を保ちます。射場設備の運転を変える処理ではありません。
+
+### 荷下ろしの描画
+
+既存の 9 列 × 16 回の粒群を、各群の質量・時刻・放物線・到着判定をそのまま使って表示する。以降はすべて描画上の**仮定**。砂の粒度分布や投入口の実測値ではない。
+
+- 粒子の画質割合を 0～1 の `s` とし、1 群に `16 + round(48 s)` 対の微粒子を描く。0、25、50、75、100 % でそれぞれ 32、56、80、104、128 粒。最低設定でも運搬中の荷は表示する。基準半径 2.4 mm、半径のばらつき ±36 %、色の明暗 ±37 %。粒が落とす影は 50 % 以上の設定で描く。1 kg 未満の群は従来どおり質量の立方根に比例して縮小する。
+- 一対の中点は既存の `parcelAt` で求める。放出から t 秒での水平方向のばらつきは各軸最大 27 mm と毎秒 24 mm の和。鉛直方向は毎秒 130 mm に広げ、すでに落下した距離と開口までの残りの鉛直距離を上限にする。開口を外れる群には開口側の上限を設けず、地形の奥は深度判定で隠す。擬似乱数の位相は `src/discharge-view.mjs` と `src/view.mjs` の固定係数を使う。同じ粒群を保存して読み直すと、同じ時刻に同じ粒の並びが得られる。
+- 受入口では既存の荷台の砂山形状を格子底面中心 (−2.7, −1.54, 1.2305) m に固定する。底面は `src/hardware.mjs` の格子下の板の上面。未処理の乾燥原土のうち 01 の荷台 1 杯（200 kg）で格子の上に見える部分が最大になり、残りは内部にあると仮定。見える山の半径は最大 0.39 × 0.21 m、高さは最大 0.10 m。寸法に `cbrt(min(1, max(0, w.raw / 200)))` を掛け、原土がふるいに入ると縮む。鉱物の堆積角、実際の庫内体積や衝突を解く形状ではない。受入量、こぼれ、氷と地形に追加の質量を与えない。
 

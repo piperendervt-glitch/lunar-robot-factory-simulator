@@ -39,12 +39,12 @@ function pathName(w,r,src,D){
  return D('Feeder #','連系線 #')+l.id+' · '+state
 }
 
-function wiring(w,m,D,label){
+function wiring(w,m,D,label,guided){
  const node=(title,detail,value)=>'<div class="energy-node"><span>'+title+'<small>'+detail+'</small></span><b>'+num(value)+' kW</b></div>'
  const supply=m.sources.map(src=>node(D(...sourceNames[src.kind])+(src.id==null?'':' #'+src.id),
   pathName(w,m.r,src,D),src.kw)).join('')
  const rank=D(['Low','Normal','High'],['低','標準','高'])
- const demand=m.loads.map(l=>{
+ const demand=m.loads.filter(l=>!guided||l.kw||l.kind==='furnace').map(l=>{
   const vehicle=l.kind==='rover'?m.vehicles[+l.id.slice(5)]:null
   const status=!l.enabled?D('Off','停止'):vehicle?.mode==='pack'?D('On battery','車載電池'):
    !l.kw?D('Idle','待機'):l.fraction<1?D('Limited ','制限 ')+Math.floor(l.fraction*100)+'%':
@@ -64,7 +64,7 @@ function wiring(w,m,D,label){
   '<div class="energy-wiring"><div><strong>'+D('Sources','発電源')+'</strong><div>'+supply+'</div></div>'+
   '<b>'+D('Base bus','基地母線')+(m.r.cap?' ↔ '+D('Storage','蓄電池'):'')+'</b>'+
   '<div><strong>'+D('Loads · largest first','消費する設備・多い順')+'</strong><div>'+demand+'</div></div></div>'+
-  (packs?'<div class="energy-packs">'+packs+(w.realism.battery?'<small>'+
+  (!guided&&packs?'<div class="energy-packs">'+packs+(w.realism.battery?'<small>'+
    D('Driving uses the pack. The dock draws base power to charge it.','走行は車載電池、ドックでの充電は基地の電力を使います。')+'</small>':'')+'</div>':'')
 }
 
@@ -90,30 +90,46 @@ function chart(series,now,forecast,D){
   '<small>'+D('This session only. Gaps mark missing reports.','過去は今回の記録のみ。空白は未観測。')+'</small></div>'
 }
 
-export function powerPanel(w,r,series,{D,elapsed,label=l=>loadLabel(l,D)},f){
+function liveLoads(m,D,label,guided){
+ // Keep every active load in the totals. A cold furnace still has a row
+ // during training so its user can tell that it is drawing nothing.
+ const row=(name,kw,focus)=>'<div'+(focus?' class="energy-focus"':'')+'><span>'+name+'</span><b>'+num(kw)+' kW</b></div>'
+ const sources=m.sources.filter(s=>s.kw>0).map(s=>row(D(...sourceNames[s.kind])+(s.id==null?'':' #'+s.id),s.kw)).join('')
+ const loads=m.loads.filter(l=>l.kw>0||guided&&l.kind==='furnace').map(l=>row(label(l),l.used,guided&&l.kind==='furnace')).join('')
+ return '<div class="energy-live"><div><h3>'+D('Supplying power','発電中')+'</h3>'+(sources||D('No output','発電なし'))+'</div>'+
+  '<div><h3>'+D('Using power','消費する設備')+'</h3>'+(loads||D('No demand','需要なし'))+'</div></div>'
+}
+
+export function powerPanel(w,r,series,{D,elapsed,label=l=>loadLabel(l,D),guided=false},f){
  if(!f?.trace)f=outlook(w,true)
  const m=measuredBus(w),night=f.night
  const tile=(name,kw,text,warning=false)=>'<div'+(warning?' class="energy-alert"':'')+'><span>'+name+'</span><b>'+num(kw)+
   ' <span>kW</span></b><small>'+text+'</small></div>'
  const now={t:w.t,gen:r.gen,used:m.used,store:w.store}
  const shortage=night.unmet>1e-9
- return '<section class="energy">'+
+ const tabs=[['now',D('Now','いま')],['day',D('24 hours','24 時間')],['wiring',D('Wiring','配線')]]
+ return '<section class="energy"><div class="powerTabs" role="radiogroup" aria-label="'+D('Power view','電力の表示')+'">'+
+  tabs.map(([id,text])=>'<label><input type="radio" name="powerTab" value="'+id+'"'+(id==='now'?' checked':'')+'>'+text+'</label>').join('')+'</div>'+
+  '<div class="energy-now">'+
   '<div class="energy-stats">'+tile(D('Base generation','基地の発電'),r.gen,D('After transmission losses','送電損失を除く'))+
   tile(D('Base consumption','基地の消費'),m.used,D('Demand ','需要 ')+num(r.draw)+' kW',r.grid<1)+
   tile(m.net<0?D('Deficit','不足'):D('Spare','余り'),Math.abs(m.net),D('Generation − demand','発電と需要の差'),m.net<0)+
   '<div><span>'+D('Stored at base','基地の蓄電')+'</span><b>'+num(w.store)+' <span>kWh</span></b><small>'+
   D('Capacity ','容量 ')+num(r.cap)+' kWh</small></div></div>'+
   '<div class="energy-clock">'+D('At current demand and generation','今の発電と需要が続く場合')+'　<b>'+eta(m.clock,D)+'</b></div>'+
-  curtailed(w,r,D,label)+'<div class="energy-horizon">'+chart(series,now,f.trace,D)+
+  curtailed(w,r,D,label)+liveLoads(m,D,label,guided)+'</div>'+
+  '<div class="energy-horizon">'+chart(series,now,f.trace,D)+
   '<div><b>'+D('Base sunlight','基地の日照')+'　'+(w.sun.vis?num(w.sun.vis*100)+'%':D('Dark','日陰'))+'</b>'+
   '<small>'+D('Next darkness ','次に暗くなる時刻 ')+elapsed(w.t+f.seconds)+'</small>'+
   '<small>'+D('Next sunrise ','次に明るくなる時刻 ')+elapsed(night.end)+'</small>'+
-  '<b class="'+(shortage?'energy-alert':'energy-ok')+'">'+(shortage?
-   D('Night shortfall ','越夜に不足 ')+num(night.unmet)+' kWh':D('Through the night · ','越夜可・夜明けに ')+num(night.store)+' kWh')+'</b>'+
+  (guided?'':'<b class="'+(shortage?'energy-alert':'energy-ok')+'">'+(shortage?
+   D('Night shortfall ','越夜に不足 ')+num(night.unmet)+' kWh':D('Through the night · ','越夜可・夜明けに ')+num(night.store)+' kWh')+'</b>')+
   '<small>'+D('Estimate with this layout and shifts. Park vehicles, finish queued batches, no new deliveries or builds.',
    '現在の配置・時間割で試算。車両は待機、投入済み工程は完了。新設・補給を除く。')+'</small>'+
   (w.terrain.estimated?'<small>'+D('Based on the last station report.','最後に受信した基地報告による推定。')+'</small>':'')+'</div></div>'+
-  wiring(w,m,D,label)+'</section>'
+  '<div class="energy-connections">'+wiring(w,m,D,label,guided)+'</div>'+
+  (guided?'<p class="energy-guide">'+D('Find the furnace in Now. Compare generation and consumption, then close with × or Esc.',
+   '「いま」で焼結炉の消費を探し、基地の発電と消費を比べます。確認したら × か Esc で閉じます。')+'</p>':'')+'</section>'
 }
 
 // Separate mutually exclusive phases. The same firing job is not billed

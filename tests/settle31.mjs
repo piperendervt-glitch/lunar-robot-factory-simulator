@@ -94,6 +94,16 @@ export function underground(w,{issue,wait,save,town,seal,order,make,form,mine,vi
    wait(()=>!other.goal&&!other.v&&!other.stalled)
    issue('configure','rover2',1,'off')
   }
+  // The core-controlled proof vehicle's parking place overlaps the
+  // first cableway post. Clear the northern lane before laying it.
+  const fourth=w.rovers[3]
+  if(w.realism.drive&&fourth?.machine&&fourth.x>-8){
+   issue('configure','rover3',1,'all')
+   issue('target',3,'point',null,{x:-17,y:-5})
+   driveUntil(()=>!fourth.goal&&!fourth.v&&!fourth.stalled,1200,3)
+   issue('configure','rover3',1,'off')
+   save('northLane')
+  }
  }
  const cableway=x=>{
   if(rope(x))return
@@ -111,7 +121,9 @@ export function underground(w,{issue,wait,save,town,seal,order,make,form,mine,vi
   save('muck'+Math.abs(x))
  }
  // The old approach at (-1, -7) is now a repeatedly cut training lane.
- const platePlan={kind:'pod',shell:'iron',mode:'oxygen',mm:w.realism.scatter?1.5:1,x:-5,y:-11,patch:true}
+ // With traction enabled, approach due south at x=-3, clear of the
+ // worked-out western quarry on the return from the proof bay.
+ const platePlan={kind:'pod',shell:'iron',mode:'oxygen',mm:w.realism.scatter?1.5:1,x:w.fieldControl&&w.realism.drive?-3:-5,y:-11,patch:true}
  const vault={kind:'pod',shell:'glass',mode:'oxygen',method:'cut',use:'store',x:-3,y:-7,patch:true,depth:2}
  if(!paid.proof){
   for(const h of w.habitats)if(h.on)isolate(h)
@@ -219,6 +231,16 @@ export function underground(w,{issue,wait,save,town,seal,order,make,form,mine,vi
    }
    for(const h of rooms)seal(h)
    save('aditReady')
+  }
+  // A sealed transfer cabin needs the outside face of the lock.
+  // The temporary construction parking place covers it on Standard.
+  const fourth=w.rovers[3]
+  if(useRope&&fourth?.machine&&Math.hypot(fourth.x+17,fourth.y+6)<2){
+   issue('configure','rover3',1,'all')
+   issue('target',3,'point',null,{x:-19,y:-3})
+   driveUntil(()=>!fourth.goal&&!fourth.v&&!fourth.stalled,1200,3)
+   issue('configure','rover3',1,'off')
+   save('airlockLane')
   }
   // The standard relief site now crosses the launch track. Pin a clear
   // second touchdown west of the rail, just as in the supply panel.

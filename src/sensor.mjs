@@ -37,6 +37,7 @@ void main(){
 
 const display=`
 uniform float gain,knee,eye,bloom,visor,comfort;
+uniform bool bracketed;
 uniform sampler2D zMap;
 uniform float ao;
 uniform vec2 planes;
@@ -101,7 +102,9 @@ void main(){
  float local=.25*luminance(sampleAt(uvFrame+h)+sampleAt(uvFrame-h)+sampleAt(uvFrame+v)+sampleAt(uvFrame-v));
  float x=6.*y+(gain-6.)*y/(1.+eye*(gain-6.)*sqrt(y*local)/.06);
  float r=y/knee;
- float toe=eye*.012*r/(1.+r)*smoothstep(.24,1.24,r)/(1.+100.*x);
+ // The flight already has a long exposure for stellar sources. Applying
+ // the eye's limiting-magnitude lift again puts a hard rim on faint air.
+ float toe=bracketed?0.:eye*.012*r/(1.+r)*smoothstep(.24,1.24,r)/(1.+100.*x);
  // Compress luminance without bleaching stellar colours until saturation.
  vec3 chroma=c/max(1.e-12,y);
  vec3 colour=(x/(.78+x)+toe)*mix(chroma,vec3(1.),.8*smoothstep(.45,4.,x));
@@ -142,13 +145,14 @@ export function sensor(renderer){
  const frame={value:hdr.texture}
  const uniforms={frame,pitch:{value:new T.Vector2()},sun:{value:new T.Vector3()},
   zMap:{value:hdr.depthTexture},planes:{value:new T.Vector2()},ao:{value:1},grain:{value:0},dof:{value:0},fxaa:{value:0},
-  visor:{value:0},comfort:{value:0},gain:{value:6},knee:{value:1},eye:{value:1},bloom:{value:1}}
+  visor:{value:0},comfort:{value:0},gain:{value:6},knee:{value:1},eye:{value:1},bloom:{value:1},bracketed:{value:false}}
  const sample=quad(uniforms,measure),output=quad(uniforms,display)
  const size=new T.Vector2()
  let ev,target=0,pending=false,age=0
  const read=()=>{target=exposureTarget(histogram(bytes),bytes[1]/255)}
  function draw(world,camera,light,peak,dt,{optics=defaultOptics,lite,graphics,ao,helmet},manual=false,viewport){
   uniforms.visor.value=helmet?(helmet.visor?2:1):0
+  uniforms.bracketed.value=!!camera.userData.bracketed
   uniforms.comfort.value=helmet?.stable?1:0
   const {x,y}=viewport?size.set(viewport.width,viewport.height):renderer.getDrawingBufferSize(size)
   const aa=graphics?.aa??(lite?0:4),samples=aa>1?Math.min(renderer.capabilities.maxSamples,aa):0
@@ -208,5 +212,20 @@ export function sensor(renderer){
   }
   if(__QA__)return {ev,target,peak}
  }
- return {draw}
+ // Use the same linear render target as draw(). Compiling on the
+ // screen framebuffer would cache the wrong output colour transform.
+ function prime(world,camera){
+  const target=renderer.getRenderTarget()
+  // compile() traverses even hidden branches, including every ground
+  // tool stowed inside the lander. Submit just the current draws.
+  const batch=new T.Group()
+  world.traverseVisible(o=>{
+   if(o.material?.visible)batch.add(o.clone(false))
+  })
+  try{
+   renderer.setRenderTarget(hdr)
+   renderer.compile(batch,camera,world)
+  }finally{renderer.setRenderTarget(target)}
+ }
+ return {draw,prime}
 }

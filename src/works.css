@@ -187,7 +187,7 @@ body:has(#home) #surface{transform:translateX(15vw)}
 
 #definition{position:fixed;z-index:80;max-width:min(500px,calc(100% - 16px));padding:7px 11px;border-left:4px solid var(--gold);color:#fffbea;background:#252821;box-shadow:0 3px 15px #0009;pointer-events:none;font-size:13px}
 abbr[data-meaning]{text-decoration:underline dotted #ffce7caa;text-underline-offset:3px;cursor:help}
-#game #action .implements [data-key="sieveOn"],#game #action .implements [data-key="point:H"]{grid-column:span 2}
+#game #action .implements [data-key="sieveOn"],#game #action .implements .waypointButton{grid-column:span 2}
 #game #action .implements [data-key="sieveOn"]{display:block}
 #game #action .implements .energy-preview{font-size:11px;color:inherit;max-width:185px;line-height:1.2}
 #game.driving #trail{display:none}
@@ -203,6 +203,49 @@ abbr[data-meaning]{text-decoration:underline dotted #ffce7caa;text-underline-off
 #hud #modal .modal .row label{min-width:0}
 #hud [id^=to-]{width:100%;height:40px}
 #hud #game #tools button.gear{font-size:23px}
+
+/* Flight and the Earth radio channel */
+#subtitles:not(:empty),#transmission{
+ width:fit-content;max-width:min(800px,94vw);margin:0 auto clamp(12px,4vh,46px);
+ padding:.6em 1.1em;color:white;background:#071017e8;border-left:3px solid var(--ice);
+ font-size:clamp(14px,1.34vw,22px);line-height:1.65;text-wrap:pretty;text-shadow:0 1px 2px black
+}
+#transmission{position:absolute;top:15%;left:50%;transform:translateX(-50%);width:min(540px,80vw);font-size:14px;z-index:3}
+#transmission strong,#lesson .radioLine b{color:var(--ice);margin-right:.45em}
+#lesson .radioLine{border-top:1px solid var(--line);margin-top:8px;padding-top:7px;font-size:13px;line-height:1.6}
+#hud #lesson .stepHint{margin-top:6px;color:#ffda87}
+#game #lesson{overflow-y:auto;scrollbar-width:thin;touch-action:pan-y;max-height:calc(100% - 282px)}
+#game #lesson .spread{flex-wrap:wrap;gap:3px}
+#game #lesson button{margin-left:4px}
+#intro:has(#briefing){background:linear-gradient(90deg,#090e10ec,transparent);display:grid;align-items:center;overflow:auto;pointer-events:auto;touch-action:pan-y}
+#intro #briefing{
+ margin-left:4vw;width:min(440px,88%);padding:clamp(20px,3vw,44px);background:#181e1bea;
+ border-top:4px solid var(--gold);box-shadow:0 12px 48px #0005
+}
+#intro #briefing .cap{letter-spacing:.15em}
+#intro #briefing h1{font-size:clamp(25px,3vw,44px);margin:.35em 0 .7em}
+#briefing p{font-size:clamp(15px,1.28vw,22px);line-height:1.7;color:var(--p)}
+#briefing p:first-of-type{color:var(--w);font-weight:700}
+#intro #briefing .spread{display:flex;align-items:center}
+#briefing [data-key=begin]{width:100%;justify-content:space-between;font-size:17px;padding:14px 18px;margin-top:.65em}
+#hud #modal[data-screen=menu] .modal{width:min(424px,95%)}
+#hud #modal[data-screen=menu] h2{margin-bottom:4px;font-size:26px}
+.pauseInfo{color:var(--p);font-size:13px}
+.pauseGrid{display:grid;grid-template-columns:1fr 1fr;margin-top:20px;gap:9px}
+.pauseGrid button{min-height:46px;white-space:normal;font-size:15px}
+.pauseGrid button:is(:first-child,:nth-child(n+6)){grid-column:1/-1}
+.pauseGrid button:first-child{font-size:18px;min-height:54px}
+.pauseGrid button:last-child{color:#ffda9c!important;background:transparent!important;border-color:#736349!important}
+#menuStatus:not(:empty),#exitNotice{display:block;margin-top:12px;padding:10px;border-left:3px solid var(--ice);color:var(--ice);background:#141b14}
+@media(max-width:700px),(max-height:520px){
+ #transmission{top:24%;font-size:12px}
+ #game #lesson .radioLine{font-size:11px;line-height:1.45;margin-top:4px;padding-top:4px}
+ #game #lesson{max-height:min(29vh,210px)}
+ #subtitles:not(:empty){font-size:13px;margin-bottom:10px}
+ #intro #briefing{width:100%;margin:0;padding:18px}
+ .pauseGrid{gap:5px;margin-top:10px}
+ .pauseGrid button{min-height:36px}
+}
 @media(max-width:900px){
  #hud #action .implements{max-width:43vw}
  #hud #action .machineRead{max-width:22vw}
@@ -242,11 +285,24 @@ abbr[data-meaning]{text-decoration:underline dotted #ffce7caa;text-underline-off
  #hud #game #desk .panel{max-height:inherit}
  #hud #game #quick{bottom:calc(125px + min(31vh,100% - 390px))}
  #hud #game.driving #rail{display:none}
- #hud #game.driving #joy{bottom:205px}
- #hud #game.driving #mini{bottom:205px;width:108px}
+ /* Reserve the actual drive panel height, including wrapped instructions. */
+ #hud #game.driving{display:grid;grid-template-rows:minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr)}
+ #hud #game.driving footer{grid-area:2/1;position:relative;inset:auto;margin:var(--edge)}
+ #hud #game.driving :is(#mini,#joy){grid-area:1/1/2/2;bottom:0}
+ #hud #game.driving #mini{width:108px}
  #hud #game.driving #mini svg{max-height:72px}
  #hud #game.driving #mini .points button{font-size:11px}
  #hud #game #action .implements button{min-height:30px}
+}
+@media(max-width:700px) and (max-height:680px) and (orientation:portrait){
+ #hud #game.driving #mini{display:none}
+ #hud #game.driving #joy{transform:scale(.7);transform-origin:left bottom}
+}
+@media(max-height:430px) and (orientation:landscape){
+ #hud #game.driving #joy{transform:scale(.65);transform-origin:left bottom}
+}
+@media(min-width:801px) and (max-width:1000px) and (max-height:430px){
+ #hud #game.driving #lesson{top:calc(var(--edge) + 100px);max-width:43%;max-height:calc(100vh - 260px)}
 }
 @media(max-width:700px) and (max-height:540px){
  #hud #game #tabs button{min-width:0;padding-inline:3px}

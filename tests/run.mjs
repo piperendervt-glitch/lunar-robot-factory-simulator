@@ -2053,3 +2053,6 @@ await import('./energy33.mjs')
 await import('./teaching33.mjs')
 
 await import('./field33.mjs')
+await import('./surface34.mjs')
+await import('./control34.mjs')
+await import('./cinema34.mjs')

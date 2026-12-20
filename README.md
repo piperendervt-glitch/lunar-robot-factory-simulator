@@ -32,7 +32,11 @@ Under **Spacewalk**, complete prebreathing and command the exit. Delegate a task
 
 ## Play offline
 
-[Download the single-file game](https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/raw/refs/heads/main/play/LunarRobotFactorySimulator.html). Save the HTML and open it locally in Chrome or Edge with WebGL 2 and HDR. If either is unavailable, the game explains why and switches to a 2D map. You can also download the repository ZIP, extract it and open `play/LunarRobotFactorySimulator.html`. No server or install is necessary. If the browser displays code, save the file with its .html extension. English is the default. Select **日本語** in the planner. After landing, press **J** or use **Settings → Language**.
+Choose **Launch** to fly from a night launch site to the lunar south pole. Earth Control speaks Japanese with subtitles in your display language. Open the gear to mute the voice or shorten repeat flights. At touchdown, choose **Take control** for 17 training steps. **Replay** repeats the current instruction. After 60 seconds without input a hint appears.
+
+Use **Esc** or the gear to pause, save, load, change settings, read the field guide, return to the title screen or quit. Saves made in flight resume at touchdown. [Flight and training screenshots and test results](docs/mission34.md)
+
+[Download the single-file game](https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/raw/refs/heads/main/play/LunarRobotFactorySimulator.html). Save the HTML and open it locally in Chrome or Edge with WebGL 2 and HDR. If either is unavailable, the game explains why and switches to a 2D map. You can also download the repository ZIP, extract it and open `play/LunarRobotFactorySimulator.html`. No server or install is necessary. If the browser displays code, save the file with its .html extension. The game uses the browser language on first launch. Use the gear on the title screen to change it. After landing, press **J** or use **Settings → Language**.
 
 The game briefly measures frame times on first launch. Open **Settings → Graphics** and choose **Auto test** to measure again in the current view. Pick Low, Medium, High or Ultra and adjust individual options to create a custom profile. Frame statistics and dynamic resolution are optional. Depth of field and grain apply only in photographic mode. The browser stores graphics preferences separately from your mission. The HTML includes a simulation worker. Busy vehicles may limit the speed you can reach during fast-forward.
 
@@ -142,7 +146,7 @@ Under **Build → Menu → Power**, place a **Solar furnace mirror** with clear 
 | Hide the HUD for a photo | H or **Hide HUD** in Sky & lights. Press H or tap the view to restore it. |
 | Slower / faster | `[` / `]` or select 1×, 10×, 100×, 1,000× or 10,000× |
 | Pause / resume | Space |
-| Back / Settings | Esc goes back one level. In Base with nothing selected, Esc opens Settings. |
+| Back / Pause menu | Esc goes back one level. With no windows or selection open, Esc opens the pause menu. |
 | Language | J or **Settings → Language** |
 
 Use **Settings → Key bindings** to select an action and press its new key. Occupied keys swap. Esc cancels. Numbers 1–6, arrows and teleoperation controls are fixed. Change **Text size** in Settings. Text size, bindings and hotbar slots are stored in this browser separately from the mission.
@@ -157,7 +161,7 @@ To see the Magellanic Clouds, press **V** after landing, select **Cold trap**, t
 
 At 1× everything runs in real time. The elapsed clock and countdowns always show time at 1×. Estimates before a job assume rated power. Countdown estimates change with the available power and cooling. Moving machinery can limit fast-forward speed, and the display shows when this happens. If a collector gets stuck, open **More** to retry.
 
-Drive shows speed, wheel slip, sinkage and drive power. Switch shadows off for lower GPU cost. The current mission is saved in this browser when local storage is available. Save format 28 includes work on each route, loads in transit, transfer bins, pipe contents, temperatures and line faults. It also records core batches, component wear, calibration, connections, slag composition, glass temperature, consumables, panel and mirror wear, generator breakers and aiming. It retains lunar metals, thermal history, work in progress, fitted parts and cable extensions. It preserves control packets, observations, prediction errors, onboard stops, the mission, lights, selected rover camera, part condition, service orders, radio queue and event history. Versions before 25 remain in their original slots and cannot be loaded. Keep the same path and browser to resume on the Moon. Choose **Settings → Save & pause** before closing the tab. The simulation stops when the tab is hidden. There is no account, analytics, remote hardware connection or automatic upload.
+Drive shows speed, wheel slip, sinkage and drive power. Switch shadows off for lower GPU cost. The current mission is saved in this browser when local storage is available. Save format 30 includes work on each route, loads in transit, transfer bins, pipe contents, temperatures and line faults. It also records core batches, component wear, calibration, connections, slag composition, glass temperature, consumables, panel and mirror wear, generator breakers and aiming. It retains lunar metals, thermal history, work in progress, fitted parts and cable extensions. It preserves control packets, observations, prediction errors, onboard stops, the mission, lights, selected rover camera, part condition, service orders, radio queue and event history. Versions before 22 remain in their original slots and cannot be loaded. Keep the same path and browser to resume on the Moon. Choose **Quit game** in the pause menu to save and leave fullscreen before closing the tab. The simulation stops when the tab is hidden. There is no account, analytics, remote hardware connection or automatic upload.
 
 ### Development
 

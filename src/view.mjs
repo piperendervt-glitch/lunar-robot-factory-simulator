@@ -6,7 +6,8 @@ import {helmetView} from './helmet.mjs'
 import {remoteView} from './remote-view.mjs'
 import {tag,tagBase,inspect,envelope,sockets,chartFocus} from './selection.mjs'
 import {roverWrist} from './actuation.mjs'
-import {parcelAt,trayPose} from './collector.mjs'
+import {trayPose} from './collector.mjs'
+import {shower,fragments,intakeScale} from './discharge-view.mjs'
 import {SENSOR} from './exposure.mjs'
 import {sensor} from './sensor.mjs'
 import {starField,flightMatrix,skyIrradiance,hemisphereGain} from './star-view.mjs'
@@ -412,7 +413,19 @@ export function view(canvas){
  const lattice=group3(base),boxes=new Map(),tileGeom=new T.BoxGeometry(.975,.975,1)
  const tileMat=new T.MeshBasicMaterial({visible:false})
  let cargo=pack(H.cargo),wingGeom=pack(H.wing)
- let heapGeom=pack(H.loadHeap)
+ // Share the surface maps. Local UVs travel with a raised or tilted tray.
+ const looseSoil=new T.MeshStandardMaterial({map:terrain.material.map,normalMap:terrain.material.normalMap,
+  color:terrain.material.color,roughness:1})
+ looseSoil.onBeforeCompile=soil.onBeforeCompile
+ function heapGeometry(){
+  const g=pack(H.loadHeap),p=g.attributes.position
+  const uv=new T.BufferAttribute(new Float32Array(2*p.count),2)
+  for(let i=0;i<p.count;i++)uv.setXY(i,p.getX(i),p.getY(i))
+  return g.setAttribute('uv',uv)
+ }
+ let heapGeom=heapGeometry()
+ const crown=add(hopper,new T.Mesh(heapGeom,looseSoil),-2.7,-1.54,1.2305)
+ crown.castShadow=crown.receiveShadow=true
  const stakeGeom=pack(()=>{C(0,0,.3,.011,.6,'a3acb8',6);B(.085,0,.545,.15,.006,.095,'af532e');C(0,0,.61,.02,.02,'a3acb8',8)})
  const frames=new Map()
  for(const [name,g] of [['cargo',cargo],['wing',wingGeom],['stake',stakeGeom]])bind(name,[new T.Mesh(g)])
@@ -855,7 +868,7 @@ export function view(canvas){
    replace(g,component(name))
   }
   cargo=replace(cargo,pack(H.cargo))
-  heapGeom=replace(heapGeom,pack(H.loadHeap))
+  heapGeom=replace(heapGeom,heapGeometry())
   wingGeom=replace(wingGeom,pack(H.wing))
   for(const [name,g] of [['cargo',cargo],['wing',wingGeom]])bind(name,[new T.Mesh(g)])
   for(const array of arrays)if(array)array.wing=replace(array.wing,component('wingLeaf').clone())
@@ -915,40 +928,51 @@ export function view(canvas){
   emission--
   const i=grain*3;grain=(grain+1)%DUST;pt[i]=x;pt[i+1]=y;pt[i+2]=z;vel[i]=vx;vel[i+1]=vy;vel[i+2]=vz
  }
- // Every parcel exists in the saved world until it touches the grate
- // or the terrain. There is no camera-clock source or target animation.
- // A parcel represents many fragments. Pair the offsets about its exact
- // centre, so the rendered centre of mass stays on the solved parabola.
- const fragments=16
- const grains=add(scene,new T.InstancedMesh(new T.OctahedronGeometry(.007),soil,144*9*fragments))
- grains.frustumCulled=false;grains.castShadow=grains.receiveShadow=true
- const grainMatrix=new T.Matrix4()
- function discharge(w){
-  grains.count=0
-  for(const r of w.rovers)if(r.tipping)for(const p of r.tipping.air){
-   const age=w.t-p.start,{x,y,z}=parcelAt(p,age)
-   const half=clamp(age/.14)*clamp(((p.drop??Infinity)-age)/.08)
-   const spread=Math.min(1,Math.cbrt(p.kg))
-   for(let j=0;j<fragments/2;j++){
-    const a=17.4*p.start+71*p.x+31*p.y+2.4*j
-    const dx=.032*spread*Math.cos(a),dy=.032*spread*Math.sin(2.3*a)
-    const dz=.053*spread*Math.sin(3.7*a)*half
-    const size=spread*(1+.36*Math.cos(4.7*a))
-    grainMatrix.makeScale(size,size,size)
-    for(const sign of [-1,1]){
-     grainMatrix.setPosition(x+sign*dx,y+sign*dy,z+sign*dz)
-     grains.setMatrixAt(grains.count++,grainMatrix)
-    }
-   }
+ // Allocate one reusable draw call per simultaneous stream, on demand.
+ const grainShape=new T.IcosahedronGeometry(.0024),grainMatrix=new T.Matrix4(),streams=[]
+ function makeStream(){
+  const grains=add(scene,new T.InstancedMesh(grainShape,soil,144*fragments(1)))
+  grains.frustumCulled=false;grains.receiveShadow=true
+  grains.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  const color=new T.Color()
+  for(let i=0;i<grains.count;i+=2){
+   color.setScalar(1+.37*Math.sin(24.1*i))
+   grains.setColorAt(i,color);grains.setColorAt(i+1,color)
   }
-  grains.visible=!!grains.count
-  if(grains.visible){
+  return grains
+ }
+ function discharge(w){
+  const k=intakeScale(w.raw)
+  crown.visible=k>0&&!w.tip
+  if(crown.visible)crown.scale.set(k*.39/.268,k*.21/.268,k*.1/.216)
+  let n=0
+  for(const r of w.rovers)if(r.tipping?.air.length){
+   const grains=streams[n++]??=makeStream()
+   grains.visible=true;grains.castShadow=particleShare>=.5;grains.count=0
+   const emit=(x,y,z,size)=>{
+    grainMatrix.makeScale(size,size,size)
+    grainMatrix.setPosition(x,y,z)
+    grains.setMatrixAt(grains.count++,grainMatrix)
+   }
+   for(const p of r.tipping.air)shower(p,w.t-p.start,fragments(particleShare),emit)
    grains.instanceMatrix.clearUpdateRanges()
    grains.instanceMatrix.addUpdateRange(0,16*grains.count)
    grains.instanceMatrix.needsUpdate=true
   }
+  for(;n<streams.length;n++)streams[n].visible=false
  }
  let flight
+ // On a parallel driver, submit the flight shaders while the player
+ // reads the title screen. The regular draw path can take over as soon
+ // as it needs them. No clock, world, exposure or audio is advanced.
+ function primeFlight(){
+  if(flight||!fleet[0]||!renderer.extensions.has('KHR_parallel_shader_compile'))return
+  flight=flightView(scene.environment,stars.sky)
+  const rover=fleet[0].o
+  flight.payload.add(base,rover)
+  try{detector.prime(flight.scene,flight.camera)}
+  finally{scene.add(base,rover)}
+ }
  function expose(world,camera,light,rotation,dt,u,viewport){
   const peak=stars.draw(renderer,camera,rotation,u.graphics,viewport)
   const result=detector.draw(world,camera,light,peak,dt,u,__QA__&&u.manual&&!u.benchmark,viewport)
@@ -1340,7 +1364,7 @@ export function view(canvas){
     C(0,0,.217,.052,.434,'c1c7ce',12)
     for(const t of [.07,.41,.92])C(0,0,t,.056,.042,'edb84d',12)
    },...bearing)
-   let heap=add(tray,new T.Mesh(heapGeom,soil),.28,0,0);heap.castShadow=heap.receiveShadow=true
+   let heap=add(tray,new T.Mesh(heapGeom,looseSoil),.28,0,0);heap.castShadow=heap.receiveShadow=true
    const crate=mesh(o,cargo,-.25,0,.7)
    caseScale(crate)
    const lenses=[-1,1].map(sign=>add(o,halo(0xdff3ff,.16),.615,.23*sign,.42))
@@ -1753,7 +1777,7 @@ export function view(canvas){
   return {project,post,ground:(x,y,h)=>project(V(x,y,road(x,y)+h)),r:r?project(fleet[0].o.localToWorld(V(0,0,1.44))):[0,0,false]}
  }
  let pictures
- return {draw,setAnimationLoop:remote.setAnimationLoop,startXR:remote.startXR,endXR:remote.endXR,
+ return {draw,primeFlight,setAnimationLoop:remote.setAnimationLoop,startXR:remote.startXR,endXR:remote.endXR,
   get xr(){return renderer.xr.isPresenting},
   info:__QA__?renderer.info:null,thumbnails:()=>pictures??=catalog(renderer),pick(x,y,build,groundOnly=false){
   if(remoteActive)return remote.pick(x,y,build,groundOnly)

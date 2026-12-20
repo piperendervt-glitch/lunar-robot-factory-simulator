@@ -13,9 +13,41 @@ export function departure(resume,{D,button,ico}){
   button('planFlight',D('Launch details','打ち上げの詳細設定')+ico('settings'))+
   '</article>'+button('startSettings','⚙','gear',false,D('Settings','設定'))+'</div>'
 }
-export function displaySettings(sound,size,{D,button}){
+export function displaySettings(sound,size,{D,button,shortOpening}){
  return '<h3>'+D('Display & language','表示と言語')+'</h3><div class="row">'+button('lang',D('Language · 日本語','言語 · English'))+
   button('graphics',D('Graphics','画質・全画面'))+'</div>'+
   '<div class="sizeSettings"><small>'+D('Text size','文字の大きさ')+'</small>'+[100,115,130].map(n=>button('textSize:'+n,n+'%',n===size?'sel':'')).join('')+'</div>'+
-  volumeControls(sound,D)+'<small>'+terrainNote(D)+'</small>'
+  volumeControls(sound,D)+
+  '<div class="row">'+button('shortOpening',D('Opening on repeat launches','2 回目以降のオープニング')+'　'+(shortOpening?D('Short','短縮版'):D('Full','完全版')),shortOpening?'sel':'')+'</div>'+
+  '<small>'+terrainNote(D)+'</small>'
+}
+
+export function pauseMenu({D,button,ico},hasSave,inFlight,dirty){
+ return '<div class="pauseInfo">'+(inFlight?D('Saving during flight stores the mission at touchdown.','飛行中の保存は着陸直後から再開します。'):
+  dirty?D('Progress since the last save','前回の保存後に進行があります'):D('All progress saved','保存済み'))+'</div>'+
+  '<div class="pauseGrid">'+button('continue',ico('play')+D('Resume','再開'),'hot')+
+  button('store',D('Save','保存'))+button('load',D('Load','読み込み'),'',!hasSave)+
+  button('settings',ico('settings')+D('Settings','設定'))+button('guide',ico('goal')+D('Field guide','手引き'))+
+  button('title',D('Return to title','タイトルへ戻る'))+
+  button('quit',D('Quit game','ゲームを終了'))+'</div><output role="status" id="menuStatus"></output>'
+}
+
+export function confirmExit({D,button},action){
+ const load=action==='load',quit=action==='quit'
+ const title=load?D('Load the last save?','前回の保存を読み込みますか？'):quit?D('Save and quit?','保存して終了しますか？'):D('Return to title?','タイトルへ戻りますか？')
+ const text=load?D('You will lose any unsaved progress.','保存していない進行は失われます。'):
+  D('You have unsaved progress. Saving will replace the last save.','保存していない進行があります。保存すると前回の記録を上書きします。')
+ const label=load?D('Load','読み込む'):quit?D('Save and quit','保存して終了'):D('Save and return','保存して戻る')
+ return [title,'<p>'+text+'</p><div class="row wrap">'+button('back',D('Cancel','キャンセル'))+
+  (action==='title'?button('discard',D('Discard changes','保存せずに戻る')):'')+
+  button('confirm:'+action,label,'hot')+'</div><output role="status" id="menuStatus"></output>']
+}
+
+export function briefing({D,button,ico},free){
+ return '<article id="briefing"><div class="spread"><div class="cap">LR–01　/　'+D('LUNAR SOUTH POLE','月・南極域')+'</div>'+
+  button('menu','⚙','',false,D('Pause menu','一時停止メニュー')+' · Esc')+'</div>'+
+  '<h1>'+D('Your mission','あなたの目的')+'</h1><p>'+D('Build a robot factory that can keep running without supplies from Earth.','地球からの補給がなくても動き続けるロボット工場を、月に築こう。')+'</p>'+
+  '<p>'+(free?D('Check your landed cargo and the available power. Choose the next step for this base.','初便の積荷と電力を確認し、基地で最初に行う作業を選びましょう。'):
+   D('Start with Collector 01. Gather soil, sieve it, then fire a frame for the first extension to your base.','まずは回収車 01 で砂を集め、ふるいにかけて焼き固めます。最初の部材で基地をひと区画広げましょう。'))+'</p>'+
+  button('begin',D('Take control','操作を始める')+ico('go'),'hot')+'</article>'
 }

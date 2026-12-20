@@ -1,5 +1,6 @@
 """Run python tests/quota31.py after building the production HTML and the two campaigns."""
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -7,7 +8,7 @@ from playwright.sync_api import sync_playwright
 
 
 ROOT = Path(__file__).resolve().parents[1]
-GAME = (ROOT / 'play/LunarRobotFactorySimulator.html').as_uri()
+GAME = (ROOT / os.getenv('QA_HTML', 'play/LunarRobotFactorySimulator.html')).as_uri()
 SAVES = ('all/realistic/division', 'near/realistic/unloaded700')
 
 
@@ -15,11 +16,12 @@ def check(browser, name):
     source = (ROOT / 'logs/pass31' / (name + '.json')).read_text(encoding='utf-8')
     w = json.loads(source)
     assert w['v'] in (29,30) and w['realism']['preset'] == 'realistic'
-    context = browser.new_context(viewport={'width': 1280, 'height': 720})
+    # Elapsed days, balance and save confirmation are checked in English.
+    context = browser.new_context(locale='en-US', viewport={'width': 1280, 'height': 720})
     try:
         page = context.new_page()
         errors = []
-        page.on('pageerror', lambda error: errors.append(str(error)))
+        page.on('pageerror', lambda error: errors.append(error.stack or str(error)))
         # Inject one load only. The browser enforces its real quota on every
         # write, and a reload reads solely from the normal storage slot.
         page.add_init_script("""(() => {
@@ -58,7 +60,8 @@ def check(browser, name):
             # During a radio outage the Earth HUD still shows the last report.
             balances = (w['credits'], w['downlink']['report']['credits'])
             assert any(f"Funds{int(c):,}" in stats for c in balances), (balances, stats)
-            page.locator('#hud [data-key="settings"]:visible').first.click()
+            page.locator('#hud [data-key="menu"]:visible').first.click()
+            page.locator('#modal [data-key="settings"]').click()
             page.locator('#modal [data-key="save"]').click()
             notice = page.locator('#toast').text_content()
             probe = page.evaluate("""() => {

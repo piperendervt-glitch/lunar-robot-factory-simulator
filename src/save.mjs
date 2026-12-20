@@ -35,6 +35,12 @@ export function writeMission(store,world){
  }
 }
 
+// Checked on a menu action, never in the simulation loop. The same clock
+// can have different commands, cargo or pending radio traffic.
+export function matchesSave(data,world){
+ return !!data&&(data[0]==='~'?recode(data,true):data)===JSON.stringify(world)
+}
+
 // Read newest first. A deliberate reset in a newer version masks older
 // slots. Leave originals intact even when a quota prevents writing a copy.
 export function loadMission(read){

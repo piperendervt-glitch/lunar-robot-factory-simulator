@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>初便と月面作業の記録 ｜ 月面ロボット工場</title>
+<style>
+ *{box-sizing:border-box}
+ body{margin:0;background:#101618;color:#e6edec;font:16px/1.7 system-ui,sans-serif}
+ header,main,nav{max-width:1952px;margin:auto;padding:0 2vw}
+ header{padding-block:32px 14px}
+ h1,h2,h3,p,figure{margin:0}
+ h1{font-size:clamp(24px,3vw,40px);font-weight:560;letter-spacing:.03em}
+ p{max-width:55em;color:#c5cfce}
+ nav{position:sticky;top:0;background:#101618fa;border-block:1px solid #384343;display:flex;gap:24px;overflow:auto}
+ nav a{color:#9fe4d1;text-decoration:none;white-space:nowrap;padding:10px 0}
+ h2{margin-top:48px;font-size:24px;font-weight:600;scroll-margin-top:64px}
+ h3{font-size:16px;margin:24px 0 8px;font-weight:520;letter-spacing:.03em}
+ h3 span{color:#aabdbf;font-size:13px;margin-left:1em;font-weight:400}
+ .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ a{color:#fff}
+ img{display:block;width:100%;aspect-ratio:16/9;background:#080c0e}
+ figcaption{border-left:2px solid #768884;padding-left:10px;color:#bac8c9;margin:7px 0}
+ figure:last-child figcaption{border-color:#77e2bd;color:#baf9e0}
+ main{padding-bottom:60px}
+ @media(max-width:760px){.pair{grid-template-columns:1fr} header,main,nav{padding-inline:14px}}
+</style>
+<header>
+ <h1>初便と月面作業の記録</h1>
+ <p>初便は同じ飛行位置で撮影しました。左が変更前、右が変更後です。狭い画面では上下に並びます。画像を選ぶと、Chrome で撮影した原寸の 1,280 × 720 ピクセルで開きます。</p>
+</header>
+<nav><a href="#launch">発射</a><a href="#space">地球と星空</a><a href="#landing">月と降下</a><a href="#arrival">接地と目的</a><a href="#controls">終了と音量</a><a href="#first">手ほどき</a><a href="#sand">砂と電力</a><a href="#steps">全 17 段</a></nav>
+<main></main>
+<script>
+ const main=document.querySelector('main')
+ function image(path,label){
+  const src='../logs/34/'+path+'.png'
+  return '<figure><a href="'+src+'"><img alt="'+label+'" src="'+src+'"></a><figcaption>'+label+'</figcaption></figure>'
+ }
+ function group(id,title){
+  main.insertAdjacentHTML('beforeend','<h2 id="'+id+'">'+title+'</h2>')
+ }
+ function pair(title,one,two,detail=''){
+  main.insertAdjacentHTML('beforeend','<section><h3>'+title+'<span>'+detail+'</span></h3><div class="pair">'+one+two+'</div></section>')
+ }
+ function scene(file,title,detail=''){
+  pair(title,image('before/'+file,'変更前　'+title),image('after/'+file,'変更後　'+title),detail)
+ }
+ group('launch','01　夜間の打ち上げ')
+ scene('pad','海上発射場','太陽高度 約 −69°')
+ scene('launch','点火と離昇')
+ scene('ascent','上昇')
+ scene('stage','第 1 段の分離')
+ group('space','02　地球を離れる')
+ scene('injection','月遷移噴射')
+ scene('earth','地球と大気の縁')
+ scene('crescent','夜側の地球')
+ scene('coast','月への航行と星空')
+ group('landing','03　月への接近')
+ scene('moon','月の海と高地')
+ scene('descent','降下')
+ scene('braking','減速噴射')
+ group('arrival','04　月面に到着')
+ scene('contact','接地直後の格納庫開放')
+ scene('goal','操作前の画面','変更前はそのまま手ほどきへ移行')
+ group('controls','05　管制席')
+ pair('一時停止と設定',image('after/menu','一時停止と終了'),image('after/settings','音量と短縮版の選択'))
+ pair('終了手順',image('after/confirm','未保存の進行を確認'),image('after/exit','保存後にタブを閉じられない場合の案内'))
+ group('first','06　地球管制の声')
+ pair('最初の手ほどき',image('after/lesson','日本語字幕'),image('after/lesson-en','英語字幕・音声は日本語'))
+ pair('60 秒間操作しなかったとき',image('training/hint-01','最初のドラッグの方法'),image('training/hint-14','接合面の選択と回転キー'))
+ group('sand','07　荷下ろしと焼結')
+ pair('落下の途中',image('after/sand','荷台と投入口'),image('after/sand-detail','放物線を描く粒子'))
+ pair('受入後',image('after/sand-pile','格子の下から積もる砂'),image('training/energy','16 段の電力画面'))
+ pair('最初の部材',image('training/joined','結合後の基地'),image('training/replaying','教示した経路を再生'))
+ group('steps','08　手ほどき全 17 段')
+ const step=i=>image('training/lesson-'+String(i).padStart(2,'0'),i+' / 17')
+ for(let i=1;i<=17;i+=2)pair('',step(i),i===17?image('training/assign','組立担当を選ぶときの表示'):step(i+1))
+</script>
+</html>

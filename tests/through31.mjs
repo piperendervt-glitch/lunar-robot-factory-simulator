@@ -42,13 +42,11 @@ function stage(w,name){
  write(name,w);write(name+'-rows',rows)
  if(process.env.PASS31_STOP===name)process.exit(0)
 }
-const w=resume?restorePower(read(resume)):workflow(level,false,(world,until,h)=>{
+const w=resume?restorePower(read(resume)):workflow(level,false,world=>{
  assert.equal(world.teaching.laps,world.realism.excavate?1:2)
  assert.equal(executeCommand(world,{cmd:'standby',args:[1,false]}),'')
  assert.equal(executeCommand(world,{cmd:'haul',args:['repeat']}),'')
  stage(world,'factory')
- metals(world,until,h)
- stage(world,'tie')
  return world
 },null,observe,teachTrip)
 assert.equal(w.plan.landed,4191)
@@ -67,22 +65,27 @@ const clear=()=>!r.installing&&!r.recharging&&!r.loading&&!r.goal&&!r.service&&!
 function save(name){stage(w,name)}
 process.on('uncaughtException',err=>{save('blocked');console.error(err);process.exitCode=1})
 
-function driveUntil(test,seconds){
- // A coil shipment takes six separate trips. Count repeated attempts
- // at the same obstruction, even when several trips share this wait.
+function driveUntil(test,seconds,vehicle=0){
+ const truck=w.rovers[vehicle]
+ // Count repeated attempts at the same obstruction during one task.
  let prev,stops=0
  for(let i=0;i<40;i++){
-  wait(()=>test()||r.stalled,seconds)
+  wait(()=>test()||truck.stalled,seconds)
   if(test())return
-  stops=prev&&Math.hypot(prev.x-r.x,prev.y-r.y)<.1?stops+1:1
-  prev={x:r.x,y:r.y}
+  stops=prev&&Math.hypot(prev.x-truck.x,prev.y-truck.y)<.1?stops+1:1
+  prev={x:truck.x,y:truck.y}
   if(stops>5)break
-  console.log('retry',w.t/D,r.x,r.y,e.coilKit)
-  issue('retry')
+  console.log('retry',w.t/D,vehicle,truck.x,truck.y,e.coilKit)
+  assert.equal(executeCommand(w,{cmd:'retry',rover:vehicle,args:[]}),'')
  }
- throw Error('route '+r.x+','+r.y)
+ throw Error('route '+truck.x+','+truck.y)
 }
 function order(items,x,y,tier='small',attempt=1,aim=null){
+ // After the ropeway opens, the direct eastbound path crosses a lip
+ // at (2.13, -6.98) left by the third manual dig. Choose the western
+ // approach for these shipments, then clear the freight waypoint.
+ const detour=w.realism.excavate&&w.accounts.paid.autoTon&&x>0
+ if(detour)issue('via',{x:-3,y:-12})
  const q=shippingQuote(w,tier,items,aim)
  assert.equal(q.err,'',JSON.stringify(q))
  issue('order',tier,items,aim,{x,y})
@@ -95,6 +98,7 @@ function order(items,x,y,tier='small',attempt=1,aim=null){
  }
  assert.ok(w.landers.some(l=>l.x===x&&l.y===y),'flight lost')
  driveUntil(()=>clear()&&w.landers.every(l=>!Object.values(l.items).some(Boolean)))
+ if(detour)issue('via',null)
 }
 function mine(tail){
  wait(clear)
@@ -103,9 +107,9 @@ function mine(tail){
  issue('standby',1,false)
  issue('configure','rover1',1,'all')
  const a=w.rovers[1]
- wait(()=>w.tailings+w.raw/2>=tail||a.stalled,800000)
+ driveUntil(()=>w.tailings+w.raw/2>=tail,800000,1)
  issue('standby',1,true)
- wait(()=>!a.load&&!a.dig&&!a.goal&&!a.unloading)
+ driveUntil(()=>!a.load&&!a.dig&&!a.goal&&!a.unloading,500000,1)
  issue('target',1,'point',null,{x:6,y:-3})
  wait(()=>!a.goal&&!w.raw)
  issue('configure','rover1',1,'off')
@@ -145,6 +149,12 @@ function build(id,face,h,k=''){
  return j.dest.id
 }
 const paid=w.accounts.paid
+// The first factory is a useful recovery point after the long reactor
+// deployment and teaching run. Keep the metal campaign on the same ledger.
+if(!paid.lunarTie){
+ metals(w,wait,[])
+ save('tie')
+}
 if(!paid.iceLight){
  opticalFactory(w,wait,[],w.realism.remote?{x:-8,y:-16}:null,false)
  save('mirror')
@@ -616,6 +626,16 @@ if((all||process.env.PASS31_ORBIT==='1')&&!paid.orbital){
   assert.ok(!w.rovers[who].stalled)
   issue('configure','rover'+who,1,'off')
   save('cleared')
+ }
+ const fourth=w.rovers[3]
+ if(level==='standard'&&fourth&&Math.hypot(fourth.x+19,fourth.y+3)<.5){
+  // The transfer cabin has departed. Vacate the northern cargo route
+  // before ordering the next coils from Earth.
+  issue('configure','rover3',1,'all')
+  issue('target',3,'point',null,{x:-17,y:-6})
+  driveUntil(()=>!fourth.goal&&!fourth.v&&!fourth.stalled,1200,3)
+  issue('configure','rover3',1,'off')
+  save('freightLane')
  }
  extendToOrbit(w,{issue,wait,save,driveUntil,clear,recharge})
 }

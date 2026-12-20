@@ -27,6 +27,7 @@ with sync_playwright() as pw:
     click('liftoff')
     click('skip')
     click('skipLesson')
+    click('menu')
     click('settings')
     assert '音量' in page.locator('#mix').inner_text()
     click('tutorial')

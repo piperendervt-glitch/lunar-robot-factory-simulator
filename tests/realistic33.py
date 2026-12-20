@@ -1,5 +1,6 @@
 def run(page, click, button, wait_state, at_speed, open_supply, errors, browser):
     # Verify the same chain at physical rates, with the onboard pack.
+    click('menu')
     click('settings')
     click('reset')
     click('restart')
@@ -32,6 +33,7 @@ def run(page, click, button, wait_state, at_speed, open_supply, errors, browser)
     click('close')
     click('leavePilot')
     page.wait_for_selector('#earthReadout')
+    click('menu')
     click('settings')
     click('reset')
     click('restart')

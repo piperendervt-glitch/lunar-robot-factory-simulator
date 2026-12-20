@@ -27,7 +27,15 @@ for(const preset of ['intro','standard','realistic']){
   const ui={D:(en,ja)=>ja,key:String}
   const msg=instruction(w,u,lesson,ui,dumpPreview(w,r))
   assert.equal(msg.step,expected,msg.action)
-  if(expected!==lessons)assert.ok(msg.action&&msg.why)
+  if(expected!==lessons){
+   assert.ok(msg.action&&msg.why)
+   const en=instruction(w,u,lesson,{D:en=>en,key:String},dumpPreview(w,r))
+   for(const t of [msg,en]){
+    assert.ok(t.hint&&t.hint!==t.action&&t.hint!==t.why,'Extra guidance at '+expected)
+    assert.doesNotMatch(t.hint,/undefined|NaN/)
+   }
+   assert.notEqual(msg.hint,en.hint)
+  }
   lesson.step=msg.step
  }
  function send(op){
@@ -36,7 +44,14 @@ for(const preset of ['intro','standard','realistic']){
   advanceTicks(w,3000,undefined,()=>!r.goal&&!movingTool(r))
  }
  step(0);lesson.orbit=true;step(1);lesson.selected=true;step(2);u.mode='drive';step(3)
- send(startPoint);step(4);send('down');step(5);send(endPoint);step(6)
+ send(startPoint);step(4);send('down');step(5)
+ assert.equal(command(w,'target',[0,'point',null,endPoint],0),'')
+ advanceTicks(w,3000,undefined,()=>r.load>=60)
+ assert.ok(r.goal&&r.load>=60)
+ step(5)
+ assert.match(instruction(w,u,lesson,{D:(en,ja)=>ja,key:String},dumpPreview(w,r)).action,/「停止」/)
+ advanceTicks(w,3000,undefined,()=>!r.goal&&!movingTool(r))
+ step(6)
  assert.equal(r.load,200);assert.equal(w.raw,0)
  send('up');step(7);send(dock);step(8);send('align');step(9);send('dump');step(10)
  assert.equal(r.load,0);assert.equal(w.raw,200)
@@ -56,7 +71,10 @@ for(const preset of ['intro','standard','realistic']){
  assert.ok(!w.jobs.length)
  assert.equal(command(w,'request',[0,0,1,'',0,'frame',false,'']),'')
  assert.ok(rates(w).print>0)
- lesson.placed=true;step(15);lesson.power=true;step(16);lesson.warp=true;step(lessons)
+ lesson.placed=true;step(15);lesson.power=true;step(16);lesson.warp=true;step(16)
+ advanceTicks(w,30*12000,undefined,()=>!!w.accounts.paid.frame)
+ assert.ok(w.accounts.paid.frame&&w.cells.length>1)
+ step(lessons)
 }
 for(const status of ['failure','power','crewWarning','emptyPack']){
  assert.equal(reportCue(status,'joined'),'warning')

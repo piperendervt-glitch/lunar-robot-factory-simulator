@@ -38,13 +38,14 @@ INSPECT = """scene => {
    plan:['#planner h1','#presets button','.planControls button','#planCost>div:nth-child(5)','#planCost>div:last-child','#checkout button'],
    hud:['#stats','#stats button','#clock','#clock button','#tools button','#lesson',
         '#lesson button','#tabs button','#action button'],
-   power:['#modal .modal','#modal [data-key=close]','#modal [data-key=schedule]'],
+   power:['#modal .modal','#modal [data-key=close]','#modal .powerTabs label'],
+   advanced:['#modal .modal','#modal .powerAdvanced>summary','#modal [data-key=schedule]'],
    schedule:['#modal .modal','#modal [data-key=close]','#modal [data-key=power]']
  }
  const groups={
    title:['#home','#home article'],plan:['#planner','#planBody','#checkout','.planBill','#planGrid'],
    hud:['#stats','#clock','#tools','#lesson','#tabs','#action'],
-   power:['#modal .modal','.energy'],schedule:['#modal .modal','.circuits']
+   power:['#modal .modal','.energy'],advanced:['#modal .modal','.powerAdvanced'],schedule:['#modal .modal','.circuits']
  }
  const rect=e=>e.getBoundingClientRect()
  for(const selector of groups[scene]){
@@ -265,6 +266,8 @@ def check_mode(browser, mode, report, args):
                 page.mouse.move(1, css[1] - 2)
                 page.evaluate('''() => new Promise(done =>
                     requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))))''')
+                if scene == 'advanced':
+                    page.locator('#modal .powerAdvanced > summary').evaluate("e=>e.scrollIntoView({block:'start'})")
                 name = f'{mode}-{width}x{height}-{zoom}-{scene}'
                 row = dict(name=name, **state(), **page.evaluate(INSPECT, scene))
                 if not row['api' if mode == 'api' else 'browser']:
@@ -298,6 +301,8 @@ def check_mode(browser, mode, report, args):
     if args.panels:
         click(page, 'power')
         frames('power')
+        page.locator('#modal .powerAdvanced > summary').click()
+        frames('advanced')
         click(page, 'schedule')
         frames('schedule')
     page.context.close()

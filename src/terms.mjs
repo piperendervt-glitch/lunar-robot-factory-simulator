@@ -127,7 +127,7 @@ export function explain(root,{read,write,language}){
    else while(walk.nextNode())todo.push(walk.currentNode)
    for(const text of todo){
     const matches=[...text.data.matchAll(exp)]
-    if(!matches.length||text.parentElement.closest('abbr,svg,textarea,select,#markers,#timeline'))continue
+    if(!matches.length||text.parentElement.closest('abbr,svg,textarea,select,#markers,#timeline,#intro,.radioLine,#transmission'))continue
     const part=document.createDocumentFragment()
     let n=0
     for(const m of matches){

@@ -8,6 +8,7 @@ import {models,directions,cameras,rasterize} from './src/projection.mjs'
 import {encodeDepth,photoSize} from './src/depth.mjs'
 import {bakeVisibility} from './src/visibility.mjs'
 import {packCatalogue} from './src/stars.mjs'
+import {vorbisSeconds} from './tools/voice-length.mjs'
 import {LOCAL,REGIONAL,SKYLINE,ATLAS_BYTES} from './src/lola-data.mjs'
 const load=p=>read(p,'utf8')
 const qa=process.argv.includes('--qa')
@@ -51,14 +52,21 @@ if(source.replace(/__LRFS_([A-Z_]+)__/g,(_,name)=>terrain[name])!==worker.output
  throw Error('Worker changed during terrain deduplication')
 const define={__QA__:String(qa),__STARS__:JSON.stringify(stars),__VISIBILITY__:JSON.stringify(visibility),
  __TEXTURES__:JSON.stringify(textures),__SIM_WORKER__:JSON.stringify(source)}
-// Embed only supplied local cues. An untouched distribution is silent.
-const sounds={}
+// Only local files. A missing or unreadable take still has a subtitle.
+const sounds={},lengths={}
 const {cues}=await import('./src/sound.mjs')
-for(const key of Object.keys(cues)){
- const file='src/audio/'+key+'.ogg'
- if(existsSync(file))sounds[key]='data:audio/ogg;base64,'+read(file).toString('base64')
+const voice=JSON.parse(load('src/audio/voice-script.json')).lines
+for(const key of [...Object.keys(cues),...voice.map(line=>line.id)]){
+ const file='src/audio/'+(cues[key]?'':'voice/')+key+'.ogg'
+ if(!existsSync(file))continue
+ const bytes=read(file)
+ sounds[key]='data:audio/ogg;base64,'+bytes.toString('base64')
+ const seconds=vorbisSeconds(bytes)
+ if(seconds)lengths[key]=seconds
 }
 define.__AUDIO__=JSON.stringify(sounds)
+define.__LENGTHS__=JSON.stringify(lengths)
+console.log('Operator',voice.filter(v=>sounds[v.id]).length,'of',voice.length,'takes',Object.entries(lengths).filter(([k])=>k.startsWith('opening-')))
 let out=await build({...options,entryPoints:['src/game.mjs'],define})
 let code=out.outputFiles[0].text.replaceAll('regolith.jpg','data:image/jpeg;base64,'+read('src/regolith.jpg').toString('base64')).replaceAll('relief.jpg','data:image/jpeg;base64,'+read('src/relief.jpg').toString('base64')).replace(/<\/script/gi,'<\\/script')
 let page='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>Lunar Robot Factory Simulator</title><style>'+['game','production','console','winter','experiments','elements','works','energy'].map(name=>load('src/'+name+'.css')).join('\n')+'</style><body><canvas id="surface"></canvas><div id="hud"></div><script>'+code+'</script><template id="licenses">'+load('LICENSE')+load('THIRD-PARTY.txt')+'</template></body></html>'
@@ -66,6 +74,7 @@ mkdirSync('play',{recursive:true});write('play/'+(qa?'qa':'LunarRobotFactorySimu
 const size=Buffer.byteLength
 const layers=Object.values(textures).flatMap(Object.values)
 const bytes={photos:layers.reduce((n,t)=>n+t.color.length+(t.rough?.length||0),0),depth:depthBytes,
+ audio:size(JSON.stringify(sounds)),
  visibility:Object.values(visibility).reduce((n,t)=>n+t.length,0),stars:stars.length,
  terrain:Object.values(terrain).reduce((n,t)=>n+t.length,0),
  surface:['regolith','relief'].reduce((n,id)=>n+read('src/'+id+'.jpg').toString('base64').length,0),

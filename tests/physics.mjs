@@ -10,6 +10,11 @@ import './lines31-physics.mjs'
 import './terrain31-physics.mjs'
 import './compute30-physics.mjs'
 import './safety30-physics.mjs'
+import './surface34-physics.mjs'
+import './cinema34-physics.mjs'
+import {cameraTime,screenTime,playbackTime,filmLength} from '../src/flight-edit.mjs'
+import {vorbisSeconds} from '../tools/voice-length.mjs'
+import {mixer} from '../src/sound.mjs'
 import {digging,ductility,plateKg,rejection,roofStress,capacity,rockK,seamRate,vessel,weldLimit,shellParts,proofRatio} from '../src/deep.mjs'
 import {deployTools,siteInterval} from '../src/site-work.mjs'
 import {roomHeat as undergroundHeat} from '../src/habitat-physics.mjs'
@@ -335,6 +340,47 @@ close(lunarDisk(0,.6,0),0,0,'no direct light on unlit grains')
  flightFrame(10)
  assert.deepEqual(flightFrame(61),view)
  assert.deepEqual(P.mission(PLANT.lander).trace,f.trace)
+ // 6.8 s take plus .7 s of room spans 3.5 camera seconds.
+ // Original cut: ignition 3.5, injection 38.5 and first contact 76+3.85.
+ // 6.25 s of screen time covers the last 5 of deployment.
+ for(const [clock,position,rate] of [[3.75,1.75,7/15],[7.5,3.5,1],[42.5,38.5,1],
+  [83.85,79.85,1],[87.125,82.5,.8],[90.25,85,0]]){
+  close(cameraTime(clock).position,position,1e-9,'flight edit at '+clock)
+  close(cameraTime(clock).rate,rate,1e-9,'camera clock slope')
+  close(screenTime(position),clock,1e-9,'inverse camera clock')
+ }
+ // Repeat clips last 5, 4 and 10.25 s. All use the original trajectory.
+ for(const [t,clock] of [[0,7.5],[2,9.5],[5,55],[7,57],[9,80],[19.25,90.25]]){
+  close(playbackTime(t,true),clock,1e-9,'short edit')
+ }
+ close(filmLength(true),19.25,1e-9,'total screen time on repeat')
+ // Header and final granule position only. These reference calculations
+ // still exercise the reader when one of the optional recordings is absent.
+ // 299880 / 44100 = 6.8, 130536 / 44100 = 2.96, 18067200 / 192000 = 94.1.
+ for(const [n,hz,seconds] of [[299880,44100,6.8],[130536,44100,2.96],[18067200,192000,94.1]]){
+  const meta=Buffer.alloc(96)
+  meta.write('vorbis',29);meta.writeUInt32LE(hz,40)
+  meta.write('OggS',64);meta.writeBigInt64LE(BigInt(n),70)
+  close(vorbisSeconds(meta),seconds,1e-9,'seconds of recorded sound')
+  assert.equal(vorbisSeconds(meta.subarray(0,76)),undefined)
+ }
+ // Linear volume controls. At 25%, 45%, 100%, a factor .48 gives
+ // .12, .216, .48. The hull vibration factor .58 gives .145, .261, .58.
+ const prior=globalThis.Audio,levels={}
+ globalThis.Audio=class {
+  constructor(name){levels[name]=this}
+  play(){return Promise.resolve()}
+  pause(){}
+ }
+ try{
+  for(const [v,bgm,hull] of [[.25,.12,.145],[.45,.216,.261],[1,.48,.58]]){
+   const m=mixer({voice:1,music:v,effects:v},{flight:'score',voice:'voice',engine:'hull'})
+   m.start();m.update('flight',null,false,false,{thrust:true});m.say('voice')
+   close(levels.score.volume,bgm,1e-9,'score under radio')
+   close(levels.hull.volume,hull,1e-9,'engine vibration')
+   m.stop()
+  }
+ }finally{if(prior)globalThis.Audio=prior;else delete globalThis.Audio}
 }
 {
  const {small,medium,large}=P.SUPPLY

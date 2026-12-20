@@ -151,10 +151,11 @@ with sync_playwright() as sw:
         assert page.locator('#planner').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
     assert not page.evaluate("localStorage.getItem('lrfs30.world')")
     click('launch')
-    # Changing language leaves the flight running.
+    # The menu holds the flight while changing language.
     assert page.locator('#phase').inner_text()
     assert 'ELAPSED' in page.locator('#telemetry').inner_text()
-    click('startSettings')
+    click('menu')
+    click('settings')
     click('lang')
     click('close')
     assert '経過時間' in page.locator('#telemetry').inner_text()
@@ -198,6 +199,7 @@ with sync_playwright() as sw:
     page.keyboard.press('h')
     page.locator('#finder [data-key="resetCam"]').click()
     wait_state("w.camera===-1&&w.lights.base&&w.rovers[0].lights.head==='linked'")
+    click('menu')
     click('settings')
     click('graphics')
     click('gPreset:low')
@@ -357,6 +359,13 @@ with sync_playwright() as sw:
     click('category:power')
     click('kit:solar')
     click('power')
+    assert page.locator('#modal .powerTabs label').all_text_contents() == ['いま', '24 時間', '配線']
+    assert page.locator('#modal .energy-now').is_visible() and not button('winter:forecast').count()
+    page.locator('#modal .powerTabs [value=day]').click()
+    assert page.locator('#modal .energy-chart').is_visible() and page.locator('#modal .energy-now').is_hidden()
+    page.locator('#modal .powerTabs [value=wiring]').click()
+    assert page.locator('#modal .energy-wiring').is_visible() and page.locator('#modal .energy-chart').is_hidden()
+    page.locator('#modal .powerAdvanced > summary').click()
     assert '日没時の蓄電' in page.locator('#modal').inner_text()
     click('schedule')
     furnace = page.locator('[data-circuit="furnace"][data-field="when"]')
@@ -376,6 +385,7 @@ with sync_playwright() as sw:
         click('power')
         for tab in ('power','schedule'):
             if tab == 'schedule':
+                page.locator('#modal .powerAdvanced > summary').click()
                 click(tab)
             assert page.locator('#modal .modal').evaluate('(e) => e.scrollWidth <= e.clientWidth+1'), (tab,x,y)
         click('close')
@@ -384,6 +394,7 @@ with sync_playwright() as sw:
         assert page.locator('#modal .modal').evaluate('(e) => e.scrollWidth <= e.clientWidth+1'), ('supply',x,y)
         click('close')
     page.set_viewport_size({'width': 1140, 'height': 665})
+    click('menu')
     click('settings')
     click('reset')
     click('restart')
@@ -392,12 +403,14 @@ with sync_playwright() as sw:
     button('skip').wait_for(state='visible')
     page.keyboard.press('Space')
     click('power')
+    page.locator('#modal .powerAdvanced > summary').click()
     click('kit:film')
     click('place')
     click('builderStart:0')
     click('speed:10')
     wait_state("w.cells[0].k==='film'&&w.gen>10&&w.cargo.film===2")
     assert '薄膜太陽電池' in page.locator('#desk').inner_text()
+    click('menu')
     click('settings')
     click('reset')
     click('restart')
@@ -416,6 +429,7 @@ with sync_playwright() as sw:
     assert button('m:drive').is_disabled() and button('m:build').is_disabled()
     assert '回収車がありません' in page.locator('#objective').inner_text()
     click('power')
+    page.locator('#modal .powerAdvanced > summary').click()
     click('schedule')
     assert page.locator('[data-circuit="builder0"]').count() == 0
     click('close')
@@ -449,6 +463,7 @@ with sync_playwright() as sw:
     click('close')
     # The mast must precede the impactor. Fly a small crewless observing
     # station, target a later launch and use its saved map to dispatch a rover.
+    click('menu')
     click('settings')
     click('reset')
     click('restart')
