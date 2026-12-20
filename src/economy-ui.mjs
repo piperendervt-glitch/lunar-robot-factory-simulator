@@ -6,6 +6,7 @@ import {rates} from './power.mjs'
 import {oxygenCapacity,TANK_H2,oxygenYield} from './industry.mjs'
 import {servicePanel} from './services-panel.mjs'
 import {replicationStatus} from './machine-ui.mjs'
+import {fold} from './panel.mjs'
 
 export function economySummary(w,D){
  const {budget,multipliers:m,legacy}=w.economy
@@ -34,23 +35,37 @@ export function economy(w,ui,tab){
  const line=(text,value,cls='')=>`<div class="bookLine"><span>${text}</span><b class="${cls}">${value}</b></div>`
  const box=(label,big,sub='')=>`<div><small>${label}</small><b>${big}</b><small>${sub}</small></div>`
  const nav='<div class="financeNav">'+Object.entries({
-  contracts:D('Earth contracts','地球の契約一覧'),port:D('Landing pad','着陸場'),industry:D('Production','酸素・計算'),ledger:D('Accounts','収支')
- }).map(([id,label])=>button(id,label,tab===id?'sel':'')).join('')+'</div>'
+  contracts:D('Earth contracts','地球の契約一覧'),port:D('Landing pad','着陸場'),industry:D('Propellant & compute','推進剤と計算資源'),ledger:D('Accounts','収支')
+ }).filter(([id])=>tab!==id).map(([id,label])=>button(id,label)).join('')+'</div>'
  if(tab==='ops')return nav
  const e=w.economy
- let s=nav+economySummary(w,D)
+ const terms=fold('pricing',D('Pricing details','料金の詳細'),economySummary(w,D))
+ let s=tab==='contracts'||tab==='port'?'':nav+economySummary(w,D)
  if(tab==='contracts'){
-  s+='<div class="highlights">'+box(D('Paid contracts','入金済みの契約'),completed+' / '+contracts.length)+
+  s+='<div class="highlights">'+box(D('Paid contracts','入金済みの契約'),completed+' / '+contracts.length+D('',' 件'))+
    box(D('Total payments','入金額の合計'),credits(paid))+box(D('Sieved','ふるい分け済み'),num(sifted(w),1)+' kg')+'</div>'
   s+='<p>'+D('Earth pays once for each result below. Choose any offers that interest you or ignore them all.',
    '条件を満たすと、地球から各契約につき 1 回だけ入金されます。どれを目指すか、契約に応じるかは自由です。')+'</p>'
+  const topics={
+   sieve:D('Mining, building and services','採掘・建設・事業'),foundry:D('Metals & solar technology','金属・ガラスと太陽光の利用'),
+   motor:D('Machines & controls','機械と制御'),road:D('Transport & power lines','輸送と送電'),
+   hangar:D('Buildings, crew & shelter','建築・居住と安全'),cleanPad:D('Spaceport & launch','宇宙港と射出'),
+   proof:D('Underground works & communications','地下工事と通信')
+  }
+  s+=nav
+  let topic='',entries=''
   for(const c of contracts){
+   if(Object.hasOwn(topics,c.id)){
+    s+=fold(topic,topics[topic],entries)
+    topic=c.id;entries=''
+   }
    const receipt=a.paid[c.id]
-   s+=`<div class="milestone ${receipt?'done':''}"><i>${receipt?'✓':'○'}</i><div>${D(...c.label)}
+   entries+=`<div class="milestone ${receipt?'done':''}"><i>${receipt?'✓':'○'}</i><div>${D(...c.label)}
     ${receipt?'<small>'+D('Paid · ','入金済み　')+elapsed(receipt.t)+'</small>':
      c.id==='night'&&a.night==='failed'?'<small>'+D('Power interrupted · retry next night','通電が途切れました。次の夜に再挑戦できます。')+'</small>':''}
     </div><b>+${num(receipt?.cr??e.contracts[c.id]*(w.crew?.trust??1),4)} Cr</b></div>`
   }
+  s+=fold(topic,topics[topic],entries)+terms
  }else if(tab==='ledger'){
   s+='<div class="highlights">'+box(D('Share made on the Moon','月で作った割合'),(share*100).toFixed(2)+'%')+
    box(D('Moon · in use','月で製造・使用中'),num(local)+' kg')+box(D('Earth · delivered','地球・搬入済み'),num(earth)+' kg')+'</div>'
@@ -97,8 +112,9 @@ export function economy(w,ui,tab){
    '<p>'+D('Earth-supplied processors. Daylight, power, heat rejection and a clear Earth link are required. Set shifts in Power. ',
     '半導体は地球から輸送。日照・電力・放熱・地球への見通しが必要です。運転時間は「電力計画」で設定。')+
     D('Rate ','単価 ')+num(e.compute,10)+' Cr/kWh</p>'
- }else s+=servicePanel(w,ui)
- s+='<div class="row">'+button('schedule',D('Power schedule','電力の時間割'))+
+ }else s+=servicePanel(w,ui)+fold('business',D('Contracts, production & accounts','地球の契約一覧・生産と収支'),nav)+terms
+ const other='<div class="row">'+button('schedule',D('Power schedule','電力の時間割'))+
   button('earth',D('Earth desk','地球との窓口'),'',!w.free)+'</div>'
+ s+=tab==='contracts'||tab==='port'?fold('other',D('Electricity and Earth','電力と地球との窓口'),other):other
  return {title:title[tab],s}
 }

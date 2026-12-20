@@ -69,6 +69,7 @@ with sync_playwright() as pw:
     load("receiver")
     page.evaluate("lab.cmd('catalog')")
     click("driver")
+    page.locator('#modal [data-section="shot"] > summary').click()
     page.locator("#shotPlan [name=target]").select_option("surface")
     assert page.locator("#modal svg").count() > 0
     page.set_viewport_size({"width": 360, "height": 760})

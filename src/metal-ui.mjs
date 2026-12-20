@@ -7,6 +7,7 @@ import {incidentLabel} from './station-panel.mjs'
 import {oxygenCapacity} from './industry.mjs'
 import {machineTabs,designIntro,recipeNote,demoId,partStock,partName,exchangeParts} from './machine-ui.mjs'
 import {machineSpecs,role,vitamins,exchangePart,exchangeCount} from './machines.mjs'
+import {actions,fold,overview} from './panel.mjs'
 
 const groups=[
  ['Smelting','電解',['melt','deep','dump','anode','remelt']],
@@ -119,10 +120,21 @@ export function metalFlow(w,bus,ui){
   ['chip','driver','sensor','seal','lining','electrode','nozzle'],
   ['chip','contactKit','extruder','lathe','glassworks'],['tester','ferrite','chip'],['inverterKit','driver','bearing']
  ][metalTab-8]:optical?['glassworks','coater','nozzle','crucible','dopant','controller','harness']:['mre','extruder','lathe','ebm','anode']
- return '<section id="metalFlow"><div class="prod-tools"><b>'+D('Processing · metals, glass and machinery','材料加工　金属・ガラス・機械')+'</b>'+
-  '<div>'+button('port',D('Sell sheet / oxygen','鋼板・酸素を販売'))+button('goals',D('Requirements','必要な設備と材料'))+'</div></div>'+
-  '<div class="metal-route">'+route+'</div>'+
-  '<div class="prod-tools"><div>'+groups.map(entry).join('')+'</div></div>'+
+ const elements=metalTab>=12
+ const tests=metalTab===12?[[D('Position measurement','位置の測定'),m.sensed],[D('Furnace cutoff','焼結炉の非常停止'),m.tripped]]:
+  metalTab===13?[[D('Motor alignment','モーターの位置合わせ'),m.coreAligned]]:metalTab===14?[[D('Power control','電力の調節'),m.regulated]]:[]
+ const testStatus=tests.map(([label,done])=>label+(done?D(' completed',' 済み'):D(' not yet tested',' 未実施'))).join('　')
+ const experiment=metalTab===12?'lvdt':metalTab===13?'core':'amp'
+ return '<section id="metalFlow">'+
+  overview('<b>'+D(...group)+'</b>'+(testStatus?'<small>'+testStatus+'</small>':'')+
+   '<small>'+D('Production line · ','製造ライン ・ ')+job+'</small>'+
+   (elements?'<small>'+route+'</small>':''))+
+  actions(elements?button('notebook:'+experiment,D('Open bench notebook','実験ノートを開く')):button('port',D('Sell sheet / oxygen','鋼板・酸素を販売')),
+   button('goals',D('Long-term questions','長い目で考える')),button('supply',D('Plan supply flight','補給便を計画')))+
+  fold('branch',D('Choose a product group','加工する材料・機械を選ぶ'),'<div class="prod-tools"><div>'+groups.map(entry).join('')+
+   (elements?button('port',D('Sell sheet / oxygen','鋼板・酸素を販売')):'')+'</div></div>')+
+  '<details class="panelFold" data-section="tools"><summary>'+D('Tools, stock and power','設備・材料の在庫と電力')+'</summary>'+
+  (elements?'':'<div class="metal-route">'+route+'</div>')+
   '<div class="prod-tools"><div>'+machines.map(chip).join('')+'</div></div>'+
   (!e.mre?'<p>'+D('One medium flight can carry the cell, extruder and machine tool. Mining rover arms fit each set at the hopper.',
    '中型便 1 回で電解炉・押出機・切削機を運べます。採掘ローバーがホッパーで据え付けます。')+'</p>':'')+
@@ -149,14 +161,15 @@ export function metalFlow(w,bus,ui){
    item(D('Alloy Si','合金中 Si'),num(m.alloySi,3)+' kg')+(e.glassworks?item(D('Pt nozzle','白金ノズル'),num(m.nozzle*100)+'%'):'')+
    (e.coater?item(D('Crucible','るつぼ'),num(m.crucible*100)+'%'):'')+item(D('Glass heater','ガラス保温・再加熱'),num(r?.reheat||0,3)+' kW')+'</div>':'')+
   (j?.stage==='control'?'<div class="prod-stock">'+item(D('Control commands','制御指令'),j.commands||0)+item(D('Motor turns','モーター回転数'),num(j.turns||0))+'</div>':'')+
-  winding+(factory?designIntro(w,ui):'')+
+  winding+'</details>'+(factory?fold('design',elements?D('Test circuits & controls','試験回路と制御'):D('Design and parts','設計と部品'),designIntro(w,ui)):'')+
+  '<details class="panelFold" data-section="make"><summary>'+D('Materials, time and manufacturing orders','必要な材料と時間・製造の指示')+'</summary>'+
   '<div class="metal-recipes'+(factory?' machineRecipes':'')+'" data-tab="'+metalTab+'">'+cards+'</div><p><small>'+(factory?D(
    'Check input stocks and the circuit schedule. The reported times assume rated power. Power commutation uses imported electronics.',
    '材料の在庫と電力の時間割を確認してください。表示時間は定格時の目安。転流には地球製の電力変換器を使います。'):optical?D('One transfer arm and power circuit. The polar vacuum replaces a chamber. The builder delivers finished sets from the dock.',
   '電解炉の移載アーム・回路を共用。月面の真空を利用し蒸着容器を省きます。完成品はドックから結合ロボットが運搬。'):
   D('Printer · 600 × 600 × 400 mm. Up to 2 kg/h. Radiation limits deposition at 900 K. Returns go to remelt.',
   '造形範囲 600 × 600 × 400 mm、最大 2 kg/h。900 K で放射冷却に応じて減速。切りくずは再溶解できます。'))+'</small></p>'+
-  mounts(w,{D,ja,button,duration})+'</section>'
+  '</details>'+fold('install',D('Installation & replacements','設置と部品の交換'),mounts(w,{D,ja,button,duration}))+'</section>'
 }
 function mounts(w,{D,ja,button,duration}){
  const title=id=>id.startsWith('builder')?D('Builder ','結合ロボット ')+(id==='builder0'?'A':'B'):

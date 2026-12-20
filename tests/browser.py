@@ -25,11 +25,18 @@ with sync_playwright() as sw:
         return page.locator(f'{scope} [data-key="{name}"]:visible').first
     def click(name):
         print('button', name, flush=True)
+        if not button(name).count():
+            scope = '#modal' if page.locator('#modal').is_visible() else '#hud'
+            closed = page.locator(f'{scope} details:not([open]):has([data-key="{name}"]) > summary:visible')
+            while not button(name).count() and closed.count():
+                closed.first.click()
         button(name).click()
     def open_supply():
         click('earth')
         assert '打ち上げ記録' in page.locator('#modal').inner_text()
         click('supply')
+    def expand_section(name):
+        page.locator(f'#modal [data-section="{name}"] > summary').click()
     def wait_state(test, world_seconds=60000, *, since=None, reject="false"):
         # Read the production save. Accelerated physics has a per-batch
         # time budget (48 ms on the worker). A fixed elapsed-time
@@ -264,6 +271,9 @@ with sync_playwright() as sw:
         at_speed(10000)
     click('m:build')
     assert button('shapes').count() == 0
+    assert page.locator('#buildSummary > div:visible').count() == 5
+    assert page.locator('#frameHeight').is_hidden()
+    click('buildDetails')
     assert '最大曲げ' in page.locator('#actual').inner_text()
     height = page.locator('#frameHeight')
     height.fill('1.17')
@@ -287,7 +297,7 @@ with sync_playwright() as sw:
             assert button('place').is_enabled(), 'A physical warning still permits placement'
             height.fill('0.50')
             assert '地面と干渉' not in page.locator('#prediction').inner_text()
-        click('place')
+        click('assignBuilder')
         click('builderStart:0')
         wait_state('!w.jobs.length&&w.rev>=' + str(i + 1))
     wait_state('w.cells[3].h===0.5')
@@ -302,6 +312,7 @@ with sync_playwright() as sw:
     wait_state('w.rovers[0].goal?.x===-7||w.rovers[0].x<-6')
     # Both the fabricator and the new rover must clear the unloading apron.
     click('fleet')
+    expand_section('dispatch')
     page.locator('#assignee').select_option('1')
     page.locator('#assignment').select_option('3')
     click('planTask')
@@ -315,6 +326,7 @@ with sync_playwright() as sw:
     assert page.locator('#tiers button').count() == 3
     assert button('order').is_disabled()
     click('tier:large')
+    expand_section('cargo')
     feed = page.locator('#manifest [name="feed"]')
     for invalid in ('-1', '0.5', '999999'):
         feed.fill(invalid)
@@ -419,7 +431,7 @@ with sync_playwright() as sw:
     page.locator('#modal .powerAdvanced > summary').click()
     click('kit:film')
     click('place')
-    click('builderStart:0')
+    wait_state("w.jobs[0]?.who===0&&w.jobs[0].k==='film'")
     click('speed:10')
     wait_state("w.cells[0].k==='film'&&w.gen>10&&w.cargo.film===2")
     assert '薄膜太陽電池' in page.locator('#desk').inner_text()
@@ -450,6 +462,9 @@ with sync_playwright() as sw:
     assert page.locator('[data-circuit="builder0"]').count() == 0
     click('close')
     open_supply()
+    expand_section('pricing')
+    expand_section('class')
+    expand_section('cargo')
     assert '調整あり' in page.locator('.economySummary').inner_text()
     assert '54.21 Cr' in button('tier:small').inner_text()
     assert '38.5 Cr' in page.locator('label[for="qty-core"]').inner_text()
@@ -467,12 +482,17 @@ with sync_playwright() as sw:
     wait_state("w.accounts.adjusted&&w.realism.multipliers.price===1.1&&w.economy.budget===1620")
     click('ops')
     click('contracts')
+    expand_section('pricing')
+    expand_section('sieve')
     assert '調整あり' in page.locator('.economySummary').inner_text()
     assert '+187.5 Cr' in page.locator('#modal').inner_text()
     page.locator('#modal [data-key="ledger"]').click()
     assert '調整あり' in page.locator('.economySummary').inner_text()
     assert '1,620.00 Cr' in page.locator('#modal').inner_text()
     page.locator('#modal [data-key="port"]').click()
+    expand_section('guest')
+    expand_section('fuel')
+    expand_section('business')
     assert '22.5 Cr' in page.locator('#modal').inner_text() and '0.15 Cr/kg' in page.locator('#modal').inner_text()
     page.locator('#modal [data-key="industry"]').click()
     assert '0.0000042857 Cr/kWh' in page.locator('#modal').inner_text()
@@ -499,6 +519,7 @@ with sync_playwright() as sw:
     assert page.locator('#finder').is_hidden()
     click('ops')
     open_supply()
+    expand_section('stage')
     assert 'sel' in button('stage:sun').get_attribute('class')
     assert button('stage:moon').is_enabled()
     click('tier:medium')

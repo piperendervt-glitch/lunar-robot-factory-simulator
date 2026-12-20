@@ -62,6 +62,7 @@ def check(browser, name):
             assert any(f"Funds{int(c):,}" in stats for c in balances), (balances, stats)
             page.locator('#hud [data-key="menu"]:visible').first.click()
             page.locator('#modal [data-key="settings"]').click()
+            page.locator('#modal details[data-section="save"] > summary').click()
             page.locator('#modal [data-key="save"]').click()
             notice = page.locator('#toast').text_content()
             probe = page.evaluate("""() => {

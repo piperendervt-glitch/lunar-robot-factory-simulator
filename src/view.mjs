@@ -5,8 +5,10 @@ import {ascentCabin} from './resident-view.mjs'
 import {helmetView} from './helmet.mjs'
 import {remoteView} from './remote-view.mjs'
 import {tag,tagBase,inspect,envelope,sockets,chartFocus} from './selection.mjs'
+import {deckPoint} from './construction.mjs'
 import {roverWrist} from './actuation.mjs'
 import {trayPose,hubGround} from './collector.mjs'
+import {scoopView} from './scoop-view.mjs'
 import {shower,fragments,intakeScale} from './discharge-view.mjs'
 import {SENSOR} from './exposure.mjs'
 import {sensor} from './sensor.mjs'
@@ -177,7 +179,7 @@ function thermometer(){
 import {lunar} from './regolith.mjs'
 import {solarShader,solarMaps,contactField,rimBounce,basinShadows} from './shadows.mjs'
 import {gravelShader,surfaceDetail,surveyDetail} from './gravel.mjs'
-import {terrainMesh,N} from './ground-grid.mjs'
+import {terrainMesh,N,putHeight} from './ground-grid.mjs'
 import {distantRelief,surveyNormals} from './winter-relief.mjs'
 import {winterView} from './winter-view.mjs'
 import {lineView} from './line-view.mjs'
@@ -234,15 +236,23 @@ function landscape(s){
  groundMat.onBeforeCompile=sh=>{
   sh.uniforms.uOrigin=origin;sh.uniforms.uTrack={value:marks}
   prints.bind(sh)
-  sh.vertexShader='attribute float disturbed;varying float moved;varying vec3 vWorld;\n'+sh.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nmoved=disturbed;vWorld=(modelMatrix*vec4(transformed,1.)).xyz;')
+  sh.vertexShader='attribute float disturbed;varying float deltaZ;varying vec3 vWorld;\n'+sh.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\ndeltaZ=disturbed;vWorld=(modelMatrix*vec4(transformed,1.)).xyz;')
   sh.uniforms.uPad=padUniform
   sh.uniforms.uDetail=nearDetail
-  sh.fragmentShader=trackShader+'uniform vec2 uOrigin;uniform vec4 uPad;varying float moved;varying vec3 vWorld;\n'+lunar(sh.fragmentShader)
+  sh.fragmentShader=trackShader+'uniform vec2 uOrigin;uniform vec4 uPad;varying float deltaZ;varying vec3 vWorld;\n'+lunar(sh.fragmentShader)
    .replace('#include <map_fragment>',`vec4 sampledDiffuseColor=readGround(map,vMapUv);
     float fine=readGround(map,vMapUv*9.7+.37).g;
     vec3 trail=pressureField(vWorld.xy-uOrigin);
     float tr=trail.x;
-    diffuseColor.rgb*=sampledDiffuseColor.rgb*mix(1.,fine/.58,.55)*(1.-.3*tr)*(1.-.22*moved);
+    // Fresh, pale crumbs on the lip and spoil. The exposed floor is
+    // darker and cooler. Neither surface emits light in the shadows.
+    float moved=smoothstep(0.,.04,abs(deltaZ));
+    float floorCut=smoothstep(.02,.078,-deltaZ);
+    float rim=smoothstep(.001,.018,-deltaZ)*(1.-smoothstep(.018,.046,-deltaZ));
+    vec3 soilTone=mix(vec3(1.),vec3(1.84,1.56,1.29),smoothstep(0.,.035,deltaZ));
+    soilTone=mix(soilTone,vec3(1.62,1.43,1.22),rim);
+    soilTone=mix(soilTone,vec3(.27,.34,.42),floorCut);
+    diffuseColor.rgb*=sampledDiffuseColor.rgb*mix(1.,fine/.58,.55)*(1.-.66*tr)*soilTone;
     // Thin sintered mosaics lie on the actual terrain triangles. Unroll
     // each section in the same serpentine order the arm installs it.
     bool paved=false;
@@ -315,8 +325,7 @@ function landscape(s){
   field=w.terrain;version=field.rev;craters=hits
   const active=new Set(),dirty=new Set()
   const lift=(i,dz)=>{
-   if(p.getZ(i)===Math.fround(base[i]+dz))return
-   p.setZ(i,base[i]+dz);disturbed.setX(i,clamp(Math.abs(dz)/.06))
+   if(!putHeight(p,disturbed,base,i,dz))return
    dirty.add(i).add(i-1).add(i+1).add(i-N).add(i+N)
   }
   // Crater profiles span stretched rows. Resample those only on impact
@@ -1151,17 +1160,17 @@ export function view(canvas){
   if(highlight.visible){
    loc(highlight,sel.x,sel.y,sel.z-sel.h/2);highlight.scale.set(1.04,1.04,sel.h+.045)
    const q=u.preview,d=q?.dest
-   if(!d||j&&u.sel===j.id&&q.dir===j.dir&&q.k===j.k||q.k&&q.k===sel.k)ghost.visible=false
+   if(!d||!u.detached&&(j&&u.sel===j.id&&q.dir===j.dir&&q.k===j.k||q.k&&q.k===sel.k))ghost.visible=false
    else{
     const volume=envelope(d),normal=q.k==='mirror'||q.k==='reflector'?V(...mirrorBeam(w,d).normal):n
     ghost.quaternion.identity()
     loc(ghost,volume.x,volume.y,volume.z)
     ghost.scale.set(volume.width,volume.depth,volume.h)
     if(q.k==='mirror'||foldout(q.k))faceNormal(ghost,normal)
-    ghost.material.color.set(q.err&&q.err!=='stock'?0xff6036:q.warnings?.length?0xffb438:0xbcff8a);outline.material.color.copy(ghost.material.color)
+    ghost.material.color.set(q.err||q.issue?0xff3523:0x38ff89);outline.material.color.copy(ghost.material.color)
     preview.visible=true
-    ghost.material.opacity=.125
-    outline.material.opacity=.45
+    ghost.material.opacity=.19
+    outline.material.opacity=.94
     previewPart(d,normal)
     ghost.material.color.multiplyScalar(SENSOR/6)
     outline.material.color.multiplyScalar(SENSOR/6)
@@ -1355,18 +1364,15 @@ export function view(canvas){
    // pickup follows the right-hand end of the scoop during a forward cut.
    const bearing=[.474,-.338,.656]
    make(o,()=>{
-    R([.038,-.212,.721],[.134,-.318,.678],.049,'586574')
-    R([.134,-.318,.678],bearing,.048,'a3acb8')
     for(const x of [.136,.45]){
      B(x,-.321,.6,.041,.046,.09,'586574')
      B(x,-.321,.67,.061,.112,.109,'edb84d',.016)
     }
    })
    const intake=make(o,()=>{
-    C(0,0,.5,.045,1,'586574',12)
-    C(0,0,.217,.052,.434,'c1c7ce',12)
     for(const t of [.07,.41,.92])C(0,0,t,.056,.042,'edb84d',12)
    },...bearing)
+   const feed=scoopView(o,intake,bearing,looseSoil)
    let heap=add(tray,new T.Mesh(heapGeom,looseSoil),.28,0,0);heap.castShadow=heap.receiveShadow=true
    const crate=mesh(o,cargo,-.25,0,.7)
    caseScale(crate)
@@ -1377,7 +1383,7 @@ export function view(canvas){
    add(o,task.target,1.35,0,0)
    add(o,new T.Mesh(new T.BoxGeometry(.035,.076,.042),soil),.362,.35,1.16)
    const taskGlow=add(o,halo(0xffefce,.13),.38,.35,1.16)
-   fleet.push({o,wheels,heap,tray,jacks,intake,crate,tool,beam,lenses,task,taskGlow})
+   fleet.push({o,wheels,heap,tray,jacks,intake,feed,crate,tool,beam,lenses,task,taskGlow})
   }
   fleet.forEach((f,i)=>{
    const {o,wheels,heap,crate,tool,beam}=f
@@ -1446,13 +1452,6 @@ export function view(canvas){
     caseScale(crate,kit?1.6:r.tools&&r.load<10?2.5:1)
     if(laying)crate.scale.z=.36
    }
-   const mass=crate.visible||laying?0:r.load
-   heap.visible=mass>0
-   if(heap.visible){
-    const k=mass/ROVER.cap
-    heap.scale.set(.75+.25*k,.9,k)
-    heap.position.x=.28+(r.tipping?-.066:.066)*(1-k)
-   }
    const {head,work}=land?lights.rovers[i]:{head:0,work:0}
    beam.intensity=output('head',beam.angle)*head
    f.task.intensity=output('work',f.task.angle)*work
@@ -1467,6 +1466,13 @@ export function view(canvas){
    // ride the untouched surface or stretch across an unreachable gap.
    const wrist=engaged&&(r.cutDepth?r.cutWrist:clamp(o.worldToLocal(V(bladeX,bladeY,road(bladeX,bladeY))).z+.125,.01,.55))
    const scoop=engaged?mix([.67,-.11,.55],[.76,-.11,wrist],r.lift):[.67,-.11,.55]
+   const mass=f.feed.update(r,scoop)
+   heap.visible=!crate.visible&&!laying&&mass>0
+   if(heap.visible){
+    const k=mass/ROVER.cap
+    heap.scale.set(.75+.25*k,.9,k)
+    heap.position.x=.28+(r.tipping?-.066:.066)*(1-k)
+   }
    const inlet=V(scoop[0],-.359,scoop[2]).sub(f.intake.position)
    f.intake.scale.z=inlet.length()
    f.intake.quaternion.setFromUnitVectors(V(0,0,1),inlet.normalize())
@@ -1779,7 +1785,8 @@ export function view(canvas){
    expose(scene,eye,direction,rotation,viewport?dt/2:dt,u,viewport)
   })
   else expose(scene,cam,direction,rotation,dt,u)
-  // Submit the two soil shader variants while the player looks around.
+  // The faceted ridge at the cutting edge needs a separate program.
+  // Submit it alongside the tray and falling soil while looking around.
   // Compile against the surface lights without drawing a fictitious load.
   if(land&&!soilReady&&!u.helmet&&renderer.extensions.has('KHR_parallel_shader_compile')){
    soilReady=true
@@ -1788,12 +1795,20 @@ export function view(canvas){
     stream.visible=false
     streams.push(stream)
    }
-   detector.prime(scene,cam,[crown,streams[0]])
+   const materials=[crown,streams[0]]
+   if(fleet.length)materials.push(fleet[0].feed.ridge)
+   detector.prime(scene,cam,materials)
   }
   return {project,post,ground:(x,y,h)=>project(V(x,y,road(x,y)+h)),r:r?project(fleet[u.rover||0].o.localToWorld(V(0,0,1.44))):[0,0,false]}
  }
  let pictures
  return {draw,primeFlight,setAnimationLoop:remote.setAnimationLoop,startXR:remote.startXR,endXR:remote.endXR,
+  buildRay(x,y){
+   if(remoteActive)return null
+   ray.setFromCamera(new T.Vector2(2*x/W-1,1-2*y/Ht),cam)
+   const line=ray.ray.clone().applyMatrix4(base.matrixWorld.clone().invert())
+   return z=>deckPoint(line.origin,line.direction,z)
+  },
   get xr(){return renderer.xr.isPresenting},
   info:__QA__?renderer.info:null,thumbnails:()=>pictures??=catalog(renderer),pick(x,y,build,groundOnly=false){
   if(remoteActive)return remote.pick(x,y,build,groundOnly)

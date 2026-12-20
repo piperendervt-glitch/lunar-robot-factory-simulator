@@ -6,7 +6,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 game = Path(os.getenv('QA_HTML', 'play/qa.html')).resolve().as_uri()
-out = Path('logs/35/flight')
+out = Path(os.getenv('FLIGHT_LOG_DIR','logs/35/flight'))
 out.mkdir(exist_ok=True, parents=True)
 names = {base64.b64encode(p.read_bytes()[:72]).decode(): p.stem
          for p in Path('src/audio/voice').glob('opening-*.ogg')}

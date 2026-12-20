@@ -1,6 +1,7 @@
 // Read only the displayed state. For Earth observers this is the last station
 // packet, including its own time, rather than the simulation under the clock.
 import {metalFlow,metalStage} from './metal-ui.mjs'
+import {fold,overview} from './panel.mjs'
 import {metalName} from './metallurgy.mjs'
 import {machineSpecs,role} from './machines.mjs'
 import {machineCondition} from './machine-ui.mjs'
@@ -125,9 +126,11 @@ function report(w,{D,ja,name,stone},selected){
  }
  if(e.sieve)screening()
  mills.forEach(screening)
- stage(D('Screening','ふるい'),e.sieve?'inspect:equipment:sieve':mills.length?'inspect:cell:'+mills[0].id:'earth',
+ const sieveOff=!bus.sieve&&sieves.length&&sieves.every(s=>s.state===shift)&&
+  [e.sieve&&'sieve',...mills.map(c=>'cell'+c.id)].filter(Boolean).every(id=>w.policy[id]?.when==='off')
+ stage(D('Sieve','ふるい'),e.sieve?'inspect:equipment:sieve':mills.length?'inspect:cell:'+mills[0].id:'earth',
   D('Soil ','砂 ')+kg(w.raw),D('Sinter feed ','焼結材 ')+flow(perHour(bus.sieve,sieveWork(w))*PLANT.yield),
-  !sieves.length?missing:sieves.find(s=>s.tone==='alert')?.state,!!bus.sieve)
+  !sieves.length?missing:sieveOff?D('Power off','電源が切れています'):sieves.find(s=>s.tone==='alert')?.state,!!bus.sieve)
 
  const job=w.jobs.find(j=>j.p<1)
  const paving=w.port?.work?.phase==='print',repair=w.maintenance?.active?.phase==='print'
@@ -140,7 +143,7 @@ function report(w,{D,ja,name,stone},selected){
  if(e.furnace)deck('furnace',kw(delivered(loads.get('furnace')))+D(' + heat ',' ＋ 集光 ')+kw(bus.direct),
   product+(job?' · '+kg(job.cost)+' · '+pct(job.p):''),printRate,utilization(bus.print,PLANT.print),kilnReason,!!bus.print,
   pending('furnace')||queued('request'))
- stage(D('Sintering','焼結'),e.furnace?'inspect:equipment:furnace':'earth',
+ stage(D('Sintering furnace','焼結炉'),e.furnace?'inspect:equipment:furnace':'earth',
   job?D('Batch ','焼成 ')+kg(job.cost):D('Sinter feed ','焼結材 ')+kg(w.feed),printRate,kilnReason,!!bus.print)
 
  // power.rates pairs conveyors, winders and works in cell order. Display
@@ -199,7 +202,7 @@ function report(w,{D,ja,name,stone},selected){
  }
  const lead=workers.find(j=>j.id===w.jobs[0]?.who)||workers[0]
  stage(D('Construction','建設'),w.cells.length?'m:build':'earth',
-  D('Jobs ','受注 ')+w.jobs.length,lead?.speed||'—',lead?.state||D('No builder','結合ロボットなし'),lead?.tone==='run')
+  D('Jobs ','作業 ')+w.jobs.length+D('',' 件'),lead?.speed||'—',lead?.state||D('No builder','結合ロボットなし'),lead?.tone==='run')
 
  if(e.extractor){
   const a=bus.input,stock=a.ice?a.melt?w.ice:w.water:w.tailings
@@ -352,7 +355,7 @@ import {network} from './line-ui.mjs'
 export function production(w,ui){
  const {D,button}=ui
  const {stages,rows,productionCount,bus,sending}=report(w,ui)
- const step=(s,i)=>button(s.key,'<span><small>'+two(i)+'</small>'+s.title+
+ const step=(s,i)=>button(s.key,'<span>'+s.title+
   (ui.ico?.(['ore','feed','lab','bot','build'][i])||'')+'</span><strong>'+s.stock+
   '</strong><span>'+s.speed+'</span><span class="prod-state '+(s.active?'run':'idle')+'">'+
   (s.active?'▶ ':'○ ')+s.state+'</span>',s.active?'prod-step active':'prod-step')
@@ -367,25 +370,33 @@ export function production(w,ui){
   }).join('')+'</div>'
  }
  const extra=rows.slice(productionCount)
- return '<section class="production">'+
-  '<div class="prod-tools"><small>'+reportNote(w,ui)+(sending?D(' · commands pending',' ・ 通信待ちの指示あり'):'')+'</small>'+
+ const control=fold('processes',D('Process materials, make machines & run experiments','材料の加工・機械の製造と実験ノート'),
+  '<div class="prod-tools">'+
   '<div>'+button('metals:0',D('Metals','金属加工'))+button('metals:5',D('Glass & fibre','ガラス・繊維'))+button('metals:7',D('Vacuum coating','真空蒸着'))+
   button('metals:8',D('Drives','モーター'))+button('metals:9',D('Triodes','三極管'))+button('metals:10',D('Machines','機械組立'))+button('metals:11',D('Replication','工場複製'))+
    button('metals:12',D('Sensors & relays','検出・継電器'))+button('metals:13',D('Core control','コア制御'))+button('metals:14',D('Magnetic power','磁気増幅'))+button('notebook:lvdt',D('Experiment notes','実験ノート'))+
   button('power',D('Power','電力'))+button('schedule',D('Shifts','時間割'))+
-  (w.health?button('station:health',D('Service','保守')):'')+button('industry',D('O₂ & compute','酸素・計算'))+'</div></div>'+
-  '<div class="prod-stages">'+stages.map(step).join('')+'</div>'+
+  (w.health?button('station:health',D('Service','保守')):'')+button('industry',D('Oxygen & computing','酸素と計算資源'))+'</div></div>')
+ const current=w.metal.job
+ return '<section class="production">'+
+  '<small>'+reportNote(w,ui)+(sending?D(' · commands pending',' ・ 通信待ちの指示あり'):'')+'</small>'+
+  '<div class="prod-stages">'+stages.slice(0,3).map(step).join('')+'</div>'+
+  overview(D('Assembly','組立')+' ・ '+stages[3].state+'　'+D('Construction','建設')+' ・ '+stages[4].state+
+   (current?'<small>'+metalName(current.id,ui.ja)+' ・ '+metalStage(current,D)+' '+pct(current.p)+'</small>':''))+
+  '<div class="prod-fork">'+D('The sieve sorts soil from the hopper. The furnace fires the fine grains into parts. A builder carries and attaches them.',
+   'ホッパーの砂をふるいにかけ、細かい粒を焼結材にします。焼結炉で部材を焼くと、結合ロボットが運んで取り付けます。')+'</div>'+
+  fold('factory',D('Assembly, construction & stock','組立・建設と在庫'),'<div class="prod-stages">'+stages.slice(3).map((s,i)=>step(s,i+3)).join('')+'</div>'+
   '<div class="prod-stock">'+stock(D('Sinter feed','焼結材'),kg(w.feed))+stock(D('Imported sinter feed','うち輸入'),kg(w.packedFeed))+
   stock(D('Parts','交換部品'),kg(w.spares))+stock(D('Coarse grains','粗い粒'),kg(w.tailings))+
   stock(D('Cooling','放熱上限'),pct(bus.cool))+stock(D('Lunar power','月で作った太陽電池の発電'),kw(bus.lunar))+stock(D('Ice site','採氷地点'),kw(bus.iceBeam))+'</div>'+
   '<div class="prod-fork">'+D('Sinter feed splits between the furnace and the assembly line. Builders carry fired parts to the grid.',
-   'ふるいを通った焼結材は、焼結炉と組立ラインで共用します。焼き上がった部材は結合ロボットが建設場所へ運びます。')+'</div>'+
-  table(rows.slice(0,productionCount))+network(w,ui,false,bus)+metalFlow(w,bus,ui)+
-  (extra.length?'<details><summary>'+D('Generation, storage & instruments','発電・保管・観測')+' · '+extra.length+'</summary>'+
+   'ふるいを通った焼結材は、焼結炉と組立ラインで共用します。焼き上がった部材は結合ロボットが建設場所へ運びます。')+'</div>')+control+
+  fold('rates',D('Machine rates & transport network','機械ごとの処理量と輸送網'),table(rows.slice(0,productionCount))+network(w,ui,false,bus)+
+   '<small>'+D('Hourly rates assume steady conditions. Line output is shared across its machines.','毎時の速度は現状が続く場合の目安です。同じ組立ラインの機器は生産量を共有します。')+'</small>')+
+  fold('metal',D('Manufacturing orders and stock','製造の指示と材料の在庫'),metalFlow(w,bus,ui))+
+  (extra.length?'<details class="panelFold"><summary>'+D('Generation, storage & instruments','発電・保管・観測')+' · '+extra.length+D(' devices',' 台')+'</summary>'+
    table(extra)+'<small>'+D('Batteries share a single bank. Entries show total stored energy, capacity and net charge rate.',
-   '蓄電池の数値は全台共通。系統全体の蓄電量、容量、充放電速度です。')+'</small></details>':'')+
-  '<small>'+D('Utilization is instantaneous relative to rated output or drive duty. Hourly rates assume steady conditions. Machines with the same line number share a single output.',
-   '稼働率は定格に対する瞬時の出力または駆動率です。毎時の速度は現状が続く場合の目安です。同じ番号の組立ラインは生産量を共有します。')+'</small></section>'
+   '蓄電池の数値は全台共通。系統全体の蓄電量、容量、充放電速度です。')+'</small></details>':'')+'</section>'
 }
 
 // Keep the newest sample even at 1×. Replace it until the prior sample is

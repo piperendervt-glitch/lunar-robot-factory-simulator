@@ -63,6 +63,7 @@ with sync_playwright() as pw:
     click('guide')
     esc('menu')
     click('settings')
+    page.locator('#modal [data-section="sound"] > summary').click()
     for key,value in [('music',53),('effects',27),('voice',0)]:
         page.locator(f'[data-mix={key}]').fill(str(value))
     assert ev("JSON.parse(localStorage['lrfs30.mix'])")==dict(music=.53,effects=.27,voice=0)

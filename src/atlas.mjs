@@ -1,6 +1,6 @@
 import {chartFrame,relief,atlasPlaces} from './atlas-terrain.mjs'
 import {surveyed,surveyCorner,surveyLimit} from './lola.mjs'
-import {terrainNodes} from './terrain.mjs'
+import {terrainNodes,SCALE} from './terrain.mjs'
 import {clamp} from './physics.mjs'
 import {groundObservation} from './atlas-route.mjs'
 import {position} from './line-physics.mjs'
@@ -8,6 +8,20 @@ import {location} from './apron.mjs'
 
 const pi=Math.PI,ink='#071520',cyan='#7ff9e6',yellow='#ffd282',white='#eef6fc'
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
+const cutColor='#2b1820',fillColor='#ffb47e'
+const changes=new WeakMap()
+export function mappedSoil(w){
+ const t=w.terrain
+ if(!t?.dz||t.estimated)return []
+ let layer=changes.get(t.dz)
+ if(!layer||layer.rev!==t.rev){
+  const points=[]
+  for(const [x,y,dz] of terrainNodes(w))if(dz)points.push({x,y,dz})
+  layer={points,rev:t.rev}
+  changes.set(t.dz,layer)
+ }
+ return layer.points
+}
 const number=n=>Math.abs(n)>=1000?(n/1000).toFixed(2)+' km':n.toFixed(1)+' m'
 const colors={ice:'#91eaff',sun:yellow,hopper:yellow,power:yellow,goal:yellow,rover:cyan,site:'#f8bc85',pin:'#ffc35f'}
 const lineColors={road:'#eeddad',rope:'#c8d2d9',pipe:'#6cc8ff',grid:yellow,rail:cyan}
@@ -26,6 +40,7 @@ const shapes={
 const glyphs={}
 const kind=id=>id.startsWith('builder')?'builder':id==='furnace'?'kiln':['generator','reactor'].includes(id)?'power':
  id==='lander'?'base':shapes[id]?id:'machine'
+export const machineSymbol=id=>'<svg aria-hidden="true" viewBox="-9 -9 18 18"><path d="'+shapes[kind(id)]+'" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>'
 
 // The machine positions here are the ones used by the world inspector.
 // Never map a moving robot to its storage bay or a hopper to the drive target.
@@ -134,13 +149,23 @@ function paint(g,f,w,patch,objects,D,index,mark,large){
   for(const p of [w.port,...(w.aprons||[])])if(p.tiles)box(p.x-2,p.y-2,4,4,'#567583')
  }
  g.restore()
- if(z>.25&&!w.terrain.estimated){
-  const s=Math.max(1.5,z*.105)
-  for(const [x,y,d] of terrainNodes(w)){
-   if(!d)continue
-   const [u,v]=px({x,y})
-   g.fillStyle=d<0?'#412d1c':'#f6c591';g.fillRect(u-s/2,v-s/2,s,s)
+ if(z>.25){
+  const s=Math.max(1.5,z/SCALE)
+  const visible=[]
+  for(const p of mappedSoil(w)){
+   const [u,v]=px(p)
+   if(u< -s||u>W+s||v< -s||v>H+s)continue
+   visible.push(p)
   }
+  // A one-pixel keyline keeps the outline legible on both sun and
+  // shade. Fill the actual grid points last so the rim never erases a cut.
+  g.save();g.translate(...px({x:0,y:0}));g.rotate(angle);g.scale(z,-z)
+  for(const border of [true,false])for(const {x,y,dz} of visible){
+   const h=(s/2+(border?1:.5))/z
+   g.fillStyle=border?'#b8cbd6':dz<0?cutColor:fillColor
+   g.fillRect(x-h,y-h,2*h,2*h)
+  }
+  g.restore()
  }
  for(const l of w.lines||[]){
   if(!l.points?.length)continue
@@ -180,7 +205,10 @@ function paint(g,f,w,patch,objects,D,index,mark,large){
    labels.push({x,y,name,width:g.measureText(name).width,color:colors[s.icon]})
   }
  }
- for(const s of vehicles)point(s)
+ for(const s of vehicles){
+  if(mark&&s.name===mark.name&&mark.x===s.x&&mark.y===s.y)continue
+  point(s)
+ }
  if(r?.goal)point({...r.goal,icon:'goal',name:D('Destination','目的地')})
  if(mark)point({...mark,name:mark.name||mark.label,icon:'pin'})
  // Lay out names only after every glyph has its true survey position.
@@ -208,8 +236,8 @@ function paint(g,f,w,patch,objects,D,index,mark,large){
  return hits
 }
 
-export function createAtlas(el,{D,select,go}){
- let open=false,w,index,mark,objects,frame,hits=[],drag,language,dynamic,dirty=true,last=0,painting=false,queued=false
+export function createAtlas(el,{D,select,go,onOpen}){
+ let open=false,w,index,mark,objects,frame,hits=[],drag,language,dynamic,hasSoil,dirty=true,last=0,painting=false,queued=false
  let mini={x:-2,y:-3,angle:0,span:16,follow:true},big={x:0,y:0,angle:0,span:1440}
  const state=()=>open?big:mini
  const renderTile=raster()
@@ -234,20 +262,22 @@ export function createAtlas(el,{D,select,go}){
   const name=D('Map','地図'),active=state().follow
   bar.innerHTML=button('map',open?D('Close','閉じる')+' ×':name+' M')+
    button('follow',active?D('Follow','追従'):D('North','北固定'),D('Toggle rover follow / north up','ローバー追従と北固定を切り替え'))+
-   button('out','−',D('Zoom out','縮小'))+button('in','＋',D('Zoom in','拡大'))
+   button('out',open?D('Zoom out','縮小'):'−',D('Zoom out','縮小'))+button('in',open?D('Zoom in','拡大'):'＋',D('Zoom in','拡大'))
   canvas.setAttribute('aria-label',open?D('Regional map','広域地図'):D('Local map','周辺地図'))
   if(!open)return
-  places.innerHTML=atlasPlaces(w,D).map(({name},i)=>button(i,name)).join('')
+  hasSoil=mappedSoil(w).length>0
+  places.innerHTML=atlasPlaces(w,D).map(({name},i)=>button(i,name)).join('')+
+   (hasSoil?button('soil',D('Zoom to disturbed ground','掘った跡・盛り土を拡大'),D('Zoom to the nearest cut or fill','近くの掘った跡・盛り土を拡大')):'')
   key.innerHTML='<div>'+D('Click ground to drive · Click a machine to inspect · Drag to pan','地面をクリックで移動　機械をクリックで確認　ドラッグで地図を移動')+'</div>'+
-   '<div>'+[['#b9a98a','Sun','日なた'],['#385374','Shade','日陰'],['#1e80aa','Permanent shadow','永久影'],['#bc7960','Steep slope','急斜面'],['#492e20','Cut','掘った跡'],[yellow,'Route','経路']].map(([c,e,j])=>'<span><b style="background:'+c+'"></b>'+D(e,j)+'</span>').join('')+'</div>'
+   '<div>'+[['#b9a98a','Sun','日なた'],['#385374','Shade','日陰'],['#1e80aa','Permanent shadow','永久影'],['#bc7960','Steep slope','急斜面'],[cutColor,'Cut','掘った跡'],[fillColor,'Fill','盛り土'],[yellow,'Route','経路']].map(([c,e,j])=>'<span><b style="background:'+c+'"></b>'+D(e,j)+'</span>').join('')+'</div>'
  }
  function toggle(value=!open){
   open=!!value
   el.classList.toggle('wide',open)
   drag=null;tip.hidden=picks.hidden=true;dirty=true
+  if(open)onOpen?.()
   if(open&&w&&mark?.id?.startsWith('area')){
-   const place=atlasPlaces(w,D)[Number(mark.id.slice(4))]
-   if(place)big={x:place.x,y:place.y,span:place.span,angle:0}
+   big={x:mark.x,y:mark.y,span:mark.span,angle:0}
   }else if(open&&w&&w.rovers[index]&&distance(big,w.rovers[index])>big.span/2){
    const {x,y}=w.rovers[index];Object.assign(big,{x,y})
   }
@@ -273,6 +303,12 @@ export function createAtlas(el,{D,select,go}){
   if(cmd==='map')toggle()
   else if(cmd==='follow'){const v=state();v.follow=!v.follow;v.angle=0;controls();dirty=true;redraw()}
   else if(cmd==='in'||cmd==='out')zoom(cmd==='in'?.5:2)
+  else if(cmd==='soil'){
+   const r=w.rovers[index]||state()
+   let nearest
+   for(const p of mappedSoil(w))if(!nearest||distance(p,r)<distance(nearest,r))nearest=p
+   if(nearest)focus(nearest,10)
+  }
   else{
    const p=atlasPlaces(w,D)[+cmd]
    if(p)focus(p,p.span)
@@ -314,10 +350,15 @@ export function createAtlas(el,{D,select,go}){
    const measured=surveyed(p.x,p.y)&&!w.terrain.estimated
    let info=(hit?.name||'')+(open?'\nX '+number(p.x)+'　Y '+number(p.y):'')
    if(open&&measured){
-    const {z,ice,light,shadow,grade,kelvin}=groundObservation(w,p)
+    const {z,ice,light,shadow,grade,kelvin,dz}=groundObservation(w,p)
     info+='\n'+D('Height ','標高差 ')+number(z)+'　'+D('Slope ','勾配 ')+Math.round(grade*100)+'%　'+Math.round(kelvin)+' K'
     info+='\n'+(shadow?D('Permanent shadow','永久影'):D('Direct sun ','直射日光 ')+Math.round(light*100)+'%')
     if(ice)info+='　'+D('Ice (model) ','氷（仮定）')+(ice*100).toFixed(1)+'%'
+    if(dz){
+     const cm=Math.abs(dz)*100
+     info+='\n'+(dz<0?D('Ground lowered ','地面の下がり '):D('Ground raised ','地面の盛り上がり '))+
+      (cm<.1?D('under 0.1 cm','0.1 cm 未満'):cm.toFixed(1)+' cm')
+    }
    }else if(open&&!surveyed(p.x,p.y))info+='\n'+D('Outside survey','測量範囲外')
    tip.hidden=false;tip.textContent=info.trim()
    tip.style.left=clamp(x+12,4,frame.width-tip.offsetWidth-4)+'px'
@@ -356,7 +397,9 @@ export function createAtlas(el,{D,select,go}){
   w=world;index=i;mark=pin;objects=items
   if(el.hidden||!w?.terrain)return
   const now=performance.now(),lang=D('en','ja')
-  if(lang!==language||dynamic!==!!w.fission){language=lang;dynamic=!!w.fission;controls();dirty=true}
+  if(lang!==language||dynamic!==!!w.fission||open&&hasSoil!==(mappedSoil(w).length>0)){
+   language=lang;dynamic=!!w.fission;controls();dirty=true
+  }
   if(!dirty&&!painting&&now-last<70)return
   const width=plot.clientWidth,height=plot.clientHeight
   if(!width||!height)return

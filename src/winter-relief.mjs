@@ -16,7 +16,7 @@ export function surveyNormals(geometry,height=elevation){
  const {position:p,normal:n,disturbed}=geometry.attributes
  for(let i=0;i<p.count;i++){
   const x=p.getX(i),y=p.getY(i)
-  if(disturbed.getX(i)>0)continue
+  if(disturbed.getX(i)!==0)continue
   const outside=Math.min((x+2)**2+y*y-22**2,
    (x-NEAR_ICE.x)**2+(y-NEAR_ICE.y)**2-NEAR_ICE.r**2)
   if(outside<=0)continue

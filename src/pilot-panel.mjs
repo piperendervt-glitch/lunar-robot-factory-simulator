@@ -1,10 +1,11 @@
 import {benchmark} from './telemetry-lab.mjs'
 import {propagation} from './remote-clock.mjs'
+import {fold,overview} from './panel.mjs'
 
 const number=(v,n=2)=>Number.isFinite(v)?v.toFixed(n):'—'
 const selected=(v,k)=>v===k?'sel':''
 const names=D=>({rover:D('Mining rover 01','採掘ローバー 01'),builder:D('Builder','結合ロボット'),
- hold:D('Hold','最終観測'),linear:D('Constant velocity','等速'),twin:D('Physics twin','物理双子'),learn:D('Adaptive twin','逐次推定'),
+ hold:D('Last observation','最後の観測位置'),linear:D('Constant velocity','等速の予測'),twin:D('Physics model','物理計算による予測'),learn:D('Adaptive model','観測で補正した予測'),
  flat:D('Level','平地'),slope:D('Slope','斜面'),soft:D('Soft soil','軟弱土'),dig:D('Excavation','掘削'),tenon:D('Tenon','ほぞ'),tip:D('Tipping','転倒'),fall:D('Falling','落下'),
  force:D('Contact','接触力'),tilt:D('Tilt','傾斜'),loss:D('Link loss','通信断')})
 const modes=D=>({A:D('Raw','遅延映像'),B:D('Predict','予測'),C:D('Spread','不確かさ'),D:D('Waypoint','経由地')})
@@ -85,21 +86,25 @@ export function pilotControls(p,{D,button,paused,speed}){
 let trials
 export function metrics(p,tab,{D,button}){
  const a=names(D),results=trials??=benchmark(554)
- const tabs={errors:D('Predictors','予測器別'),tasks:D('Task scores','作業成績'),live:D('Current run','今回の操作')}
- const navbar='<div class="flex">'+Object.entries(tabs).map(([k,label])=>button('lab:'+k,label,selected(k,tab))).join('')+'</div>'
+ const tabs={errors:D('Prediction errors','予測のずれ'),tasks:D('Driving trials','走行の比較'),live:D('Current run','今回の操作')}
+ const navbar='<div class="mainActions">'+Object.entries(tabs).map(([k,label])=>button('lab:'+k,label,selected(k,tab))).join('')+'</div>'
  const units=[D('Position','位置')+' cm',D('Pose','姿勢')+' °',D('Contact','接触')+' s',D('Image','画像')+' px']
  const pair=x=>x?number(x[0])+' / '+number(x[1]):'—'
  const headings=[D('Scene','場面'),D('Model','予測器'),...units,D('Miss','不一致')]
  const table=(titles,rows)=>'<div class="pilTable"><table><thead><tr>'+titles.map(t=>'<th>'+t+'</th>').join('')+
   '</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'
  const pre='<p class="hint">'
- const seed=D('Synthetic trials · seed 554. Lunar model only.','模擬試験・種 554。月面モデル内の比較です。')
+ const seed=D('Simulated trials.','月面での動きを模擬した比較です。')
  if(tab==='tasks')return navbar+pre+seed+' '+D('Drive 4.5 m. Same action rule in each display. D sends a distance, then waits. Time includes receipt of the stop.','4.5 m 前進。各表示で同じ判断規則を使い、D は距離を送って待機します。所要時間は停止の受信まで。')+'</p>'+
   table([D('One way','片道')+' s',D('Mode','表示'),D('Trials','試行'),D('Time','時間')+' s',D('Failures','失敗'),D('Accidents','接触事故')],
    results.tasks.map(r=>[number(r.delay,3),r.delay?r.mode+'　'+modes(D)[r.mode]:D('No delay','遅延なし'),r.n,number(r.time),r.failures,r.accidents]))
  if(tab==='live')return navbar+pre+D('Received samples only. A dash means no matched event or feature.','受信済みの観測だけで照合します。対応する接触や特徴点がない欄は — です。')+'</p>'+
   (p.errors.length?table(['t / s',D('View','表示'),D('Model','予測器'),D('Ahead','予測長')+' s',...units],p.errors.slice().reverse().map(r=>
    [number(r.t),r.mode,a[r.model],number(r.horizon),...[r.cm,r.deg,r.seconds,r.px].map(v=>number(v))])):D('No matched samples yet.','照合できる観測はまだありません。'))
- return navbar+pre+seed+' <b>'+D('Mean / 95th percentile','平均 / 95 % 値')+'</b>　'+D('Unpaired contacts count as misses. — means no pair.','片方だけの接触は不一致。対応がない欄は —。')+'</p>'+
- table(headings,results.errors.map(r=>[a[r.scene],a[r.model],pair(r.cm),pair(r.deg),pair(r.seconds),pair(r.px),r.misses+' / '+r.n]))
+ const flat=results.errors.filter(r=>r.scene==='flat'&&r.cm)
+ return overview(D('How far is the displayed position from the rover when commands arrive?','通信に時間がかかると、画面の位置と実際の位置にどのくらいずれが出るかを比べます。')+
+  '<small>'+D('Simulated on level ground · average position error','平地の模擬試験 ・ 位置のずれの平均')+'</small>')+
+  flat.map(r=>'<div class="bookLine"><span>'+a[r.model]+'</span><b>'+number(r.cm[0])+' cm</b></div>').join('')+navbar+
+  fold('measurements',D('All scenes & methods','すべての場面と測り方'),pre+seed+' <b>'+D('Mean / 95th percentile','平均 / 95 % 値')+'</b>　'+D('Unpaired contacts count as misses. — means no pair.','片方だけの接触は不一致。対応がない欄は —。')+'</p>'+
+   table(headings,results.errors.map(r=>[a[r.scene],a[r.model],pair(r.cm),pair(r.deg),pair(r.seconds),pair(r.px),r.misses+' / '+r.n])))
 }

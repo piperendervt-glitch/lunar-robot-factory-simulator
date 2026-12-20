@@ -19,8 +19,8 @@ function eta(clock,D){
  return D(...stateName[clock.state])+(hours==null?'':hours<.001?'< 0.001 h':num(hours)+' h')
 }
 const sourceNames={
- onboard:['Onboard reactor','船内炉'],service:['Service array','基本パネル'],array:['Deck array','機体パネル'],
- solar:['Tracking array','追尾式パネル'],film:['Roll-out PV','薄膜太陽電池'],reactor:['Fission unit','小型核分裂電源'],
+ onboard:['Onboard generator','船内発電機'],service:['Service array','船内用太陽電池'],array:['Deck array','機体パネル'],
+ solar:['Tracking array','追尾式パネル'],film:['Solar film','薄膜太陽電池'],reactor:['Fission unit','小型核分裂電源'],
  fission:['Remote reactor','遠隔原子炉'],pv:['Lunar PV','月で作った太陽電池'],tower:['Ridge PV','発電塔'],rfc:['Fuel cell','燃料電池']
 }
 function pathName(w,r,src,D){
@@ -113,7 +113,7 @@ export function powerPanel(w,r,series,{D,elapsed,label=l=>loadLabel(l,D),guided=
   '<div class="energy-now">'+
   '<div class="energy-stats">'+tile(D('Base generation','基地の発電'),r.gen,D('After transmission losses','送電損失を除く'))+
   tile(D('Base consumption','基地の消費'),m.used,D('Demand ','需要 ')+num(r.draw)+' kW',r.grid<1)+
-  tile(m.net<0?D('Deficit','不足'):D('Spare','余り'),Math.abs(m.net),D('Generation − demand','発電と需要の差'),m.net<0)+
+  tile(m.net<0?D('Generation shortfall','発電の不足'):D('Spare generation','発電の余り'),Math.abs(m.net),D('Generation − demand','発電と需要の差'),m.net<0)+
   '<div><span>'+D('Stored at base','基地の蓄電')+'</span><b>'+num(w.store)+' <span>kWh</span></b><small>'+
   D('Capacity ','容量 ')+num(r.cap)+' kWh</small></div></div>'+
   '<div class="energy-clock">'+D('At current demand and generation','今の発電と需要が続く場合')+'　<b>'+eta(m.clock,D)+'</b></div>'+
@@ -134,7 +134,7 @@ export function powerPanel(w,r,series,{D,elapsed,label=l=>loadLabel(l,D),guided=
 
 // Separate mutually exclusive phases. The same firing job is not billed
 // again while the carriage travels or when the module goes into service.
-export function buildPower(w,q,D,who=-1){
+export function buildPower(w,q,D,who=-1,stages=[]){
  if(!q.dest||q.err&&!['stock','spares','cargo','cores','metal'].includes(q.err))return ''
  if(who<0)who=suggestedBuilder(w)
  if(who>=w.equipment.builder||w.lost.includes(who))return '<span class="energy-alert">'+D('Assign an available builder.','使用できる結合ロボットを選択してください。')+'</span>'
@@ -148,6 +148,7 @@ export function buildPower(w,q,D,who=-1){
  const stage=(when,after,id)=>{
   const next=rates(after),l=id&&next.loads.find(v=>v.id===id)
   const blocked=id&&(!l?.enabled||id==='furnace'&&!next.print||id.startsWith('builder')&&!next.builder)
+  if(id)stages.push({id,kw:l?.kw||0,blocked,limited:l?.fraction<1,discharge:next.draw>next.gen})
   return powerChange(before,after,D,when,next)+(blocked?'<span class="energy-alert">'+D('Check power, schedule and faults.','給電・時間割・故障を確認')+'</span>':'')
  }
  const rated=specs[q.k]?.kw

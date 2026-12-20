@@ -1,6 +1,7 @@
 // Earth-side range camera. The render graph is disjoint from the surface
 // scene, its raycaster, event history, lighting and terrain caches.
 import * as T from 'three'
+import {deckPoint} from './construction.mjs'
 import {cameraPose,defaultCamera,probe} from './predict.mjs'
 import {controllerInput} from './xr-controls.mjs'
 import {model} from './assemblies.mjs'
@@ -240,7 +241,7 @@ function landmarks(scene){
       ghost.visible=true
       ghost.position.set(b.x,b.y,b.z)
       ghost.scale.set(b.width,b.depth,b.h)
-      ghost.material.color.setHex(q.err&&q.err!=='stock'?0xff5641:q.warnings?.length?gold:cyan)
+      ghost.material.color.setHex(q.issue||q.err?0xff5641:0x38ff89)
       frameLine.material.color.copy(ghost.material.color)
      }
     }
@@ -297,6 +298,10 @@ function landmarks(scene){
   })
  }
  draw.post=(x,y,z)=>base.localToWorld(V(x,y,z))
+ draw.buildRay=ray=>{
+  ray.applyMatrix4(base.matrixWorld.clone().invert())
+  return z=>deckPoint(ray.origin,ray.direction,z)
+ }
  draw.pick=(ray,build,groundOnly)=>{
   if(!groundOnly){
    if(build){
@@ -572,7 +577,13 @@ function instrumentScene(renderer,articulate){
    v.project(camera)
    return [(v.x+1)*innerWidth/2,(1-v.y)*innerHeight/2,v.z>=-1&&v.z<1]
   }
-  return {project,post:(...p)=>project(objects.post(...p)),ground:(x,y,z)=>project(V(x,y,z))}
+  const buildRay=(x,y)=>{
+   if(!selectable)return null
+   const ray=new T.Raycaster()
+   ray.setFromCamera(new T.Vector2(2*x/innerWidth-1,1-2*y/innerHeight),camera)
+   return objects.buildRay(ray.ray)
+  }
+  return {project,buildRay,post:(...p)=>project(objects.post(...p)),ground:(x,y,z)=>project(V(x,y,z))}
  }
  draw.pick=(x,y,build,groundOnly)=>{
   if(!selectable)return null

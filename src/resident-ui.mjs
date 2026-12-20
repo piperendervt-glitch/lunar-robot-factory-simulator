@@ -8,6 +8,7 @@ import {shelter} from './building-space.mjs'
 import {evaTargets,evaStatus} from './eva.mjs'
 import {SUIT,prebreath} from './eva-physics.mjs'
 import {findings} from './investigation.mjs'
+import {fold,actions} from './panel.mjs'
 
 const fmt=(v,k=1)=>Number.isFinite(v)?v.toFixed(k):'—'
 const days=t=>fmt(t/86400,2)
@@ -39,8 +40,8 @@ export function settingsHTML(w,{D,button},brief){
 export function crewSummary(w,{D,button}){
  const c=w.crew
  if(!c)return ''
- return group(button('people',D('People','人')+'　'+c.people.length),button('safety',D('Safety','安全')+'　'+c.warnings.length,c.warnings.length?'hot':''),
-  button('suits',D('Spacewalk','船外活動')),button('inquiry',D('Reports','調査報告書')+'　'+c.reports.length))+
+ return group(button('people',D('Residents','滞在人数')+'　'+c.people.length+D('',' 人')),button('safety',D('Warnings','警告')+'　'+c.warnings.length+D('',' 件'),c.warnings.length?'hot':''),
+  button('suits',D('Spacewalk','船外活動')),button('inquiry',D('Reports','調査報告書')+'　'+c.reports.length+D('',' 件')))+
   small(c.enabled?D('Incident-free days ','無事故滞在 ')+days(c.quiet)+D(' d · Trust ',' 日　信頼 ')+fmt(c.trust*100,0)+'%':D('Robots only','ロボット専用'))
 }
 function checklist(w,plan,{D,button}){
@@ -117,19 +118,24 @@ function people(w,ui){
   item(D('Food / O₂ / water','食料 / 酸素 / 水'),[c.food,c.oxygen,c.water].map(kg).join('　'))+
   group(...[8,12,16,24].map(h=>button('residents:shift:'+h,h+' h',c.people[0].shift===h?'sel':'')),
    button('residents:local',D('Local controls','現地管制')+' '+(localDesk(w)?'ON':'OFF'),localDesk(w)?'sel':'',!operator(w)&&!c.local),
-   button('pilot',D('Pilot','操縦')),button('residents:serviceShip',D('Service return ship','帰還船を整備')),
-   button('residents:return',D('Emergency return','緊急帰還'),'hot')):''
- return '<div class="highlights">'+strip(D('Residents','滞在人数'),c.people.length+' / 4',D('4-person days ','4 人常駐 ')+days(c.permanent)+D(' d',' 日'))+
+   button('pilot',D('Pilot','操縦')),button('residents:serviceShip',D('Service return ship','帰還船を整備'))):''
+ const reports=actions(button('rooms:0',D('Habitat checklist','居住区の点検表')),
+  button('safety',D('Safety warnings ','安全の警告 ')+c.warnings.length+D('',' 件'),c.warnings.length?'hot':''),
+  c.people.length?button('residents:return',D('Emergency return','緊急帰還'),'hot'):button('inquiry',D('Reports','調査報告書')))
+ return '<div class="highlights">'+strip(D('Residents','滞在人数'),c.people.length+' / 4'+D('',' 人'),D('4-person days ','4 人常駐 ')+days(c.permanent)+D(' d',' 日'))+
   strip(D('Return craft','帰還船'),ship?.available?D('Ready','待機'):D('Absent','なし'),ship?'T + '+elapsed(ship.arrived):'')+
-  strip(D('Research','研究収入'),fmt(c.research,2)+' Cr',D('Flight count ','到着便 ')+c.arrivals)+'</div>'+
+  strip(D('Research','研究収入'),fmt(c.research,2)+' Cr',D('Arrivals ','到着便 ')+c.arrivals+D('',' 便'))+'</div>'+
+  (!w.habitats.length?'<p>'+D('There are no rooms yet. Check the habitat requirements before planning a crew flight.','まだ居住区がありません。点検表で住民を迎えるために必要な設備を確認できます。')+'</p>':'')+
+  reports+
   (w.habitats.some(h=>h.method==='adit')?item(D('Four housed in adits','横穴での4人常駐'),days(c.deepStay||0)+' / 365 '+D('d','日')):'')+
   (c.transfer?item(D('Transfer','移動'),names(D,c.transfer.kind)+' · '+duration(c.transfer.left)):'')+
   (c.transfer?.blocked?group(button('residents:retry',D('Retry transfer','移送を再試行'),'hot'),
     c.transfer.kind==='arrival'&&!c.transfer.path?button('residents:abort',D('Abort from cabin','機内から帰還')):''):'')+
   (ship?item(D('Ship service due','帰還船の整備期限'),elapsed(ship.due)+' · '+ship.kits+D(' kits',' キット')):'')+
-  duties+(c.flight?item(D('Crew flight arrives','有人便の到着'),elapsed(c.flight.arrival)+'　'+button('watchCrew',D('View','見る'))):'')+
-  (ship?group(button('watchCrew',D('View lander','着陸機を見る')), ...w.habitats.filter(h=>h.kind==='pod'&&h.inflate>=1).map(h=>button('walk:'+h.id,D('Visit #','内部 #')+h.id))):'')+
-  (!c.flight&&!c.withdrawn?booking(w,ui,c.plan):'')
+  (c.flight?item(D('Crew flight arrives','有人便の到着'),elapsed(c.flight.arrival)):'')+
+  fold('duty',D('Crew, shifts and stores','住民・勤務と備蓄'),duties)+
+  (!c.flight&&!c.withdrawn?fold('booking',D('Plan a crew flight and check readiness','有人便の計画と受け入れの見通し'),booking(w,ui,c.plan)):'')+
+  fold('visit',D('Lander and rooms','着陸機と部屋を見る'),ship||c.flight?group(button('watchCrew',D('View lander','着陸機を見る')), ...w.habitats.filter(h=>h.kind==='pod'&&h.inflate>=1).map(h=>button('walk:'+h.id,D('Visit room #','部屋を見る #')+h.id))):'')
 }
 function alerts(w,ui,statusOnly=false){
  const {D,ja,button,duration}=ui,c=w.crew
@@ -255,7 +261,8 @@ export function residentPanel(w,tab,ui,brief){
   standard:D('Enhanced rescue equipment limits harm to injury. Emergency return is available.','標準　救命設備の性能を高く仮定し、負傷まで。緊急帰還を指示できます。'),
   realistic:D('Limited rescue capacity. Unresolved hazards can be fatal.','現実　救命能力には限界があり、危険を放置すると死亡に至る場合があります。')
  }
- return '<div class="residents">'+header+(tab==='inquiry'?inquiry(w,ui,brief):!c.enabled?settingsHTML(w,ui,brief):
+ return '<div class="residents">'+(tab==='people'?'':header)+(tab==='inquiry'?inquiry(w,ui,brief):!c.enabled?settingsHTML(w,ui,brief):
   tab==='safety'?safety(w,ui):tab==='suits'?suits(w,ui):people(w,ui))+
+  (tab==='people'?fold('crewTabs',D('Spacewalks, safety and reports','船外活動・安全と調査報告書'),header):'')+
   '<p class="hint">'+policy[w.realism.preset]+'</p><div id="residentError" role="status" class="red"></div></div>'
 }

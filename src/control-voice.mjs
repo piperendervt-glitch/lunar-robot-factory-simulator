@@ -51,11 +51,13 @@ export const lessonId=step=>'lesson-'+String(step+1).padStart(2,'0')
 export const hintDue=(now,last)=>now-last>=60000
 const lengths=typeof __LENGTHS__==='undefined'?{}:__LENGTHS__
 
-// One radio channel. An instruction supersedes the preceding step. The
-// completion and unlock calls share one receipt, so play them in sequence.
+// One channel. In free exploration an introduction never interrupts another.
 export function radioDesk(sound,explore=false){
- const events=operatorEvents(),queue=[]
+ const events=operatorEvents(explore),queue=[]
  let lesson,active,until=0,lastAction=0,heldAt
+ const enqueue=id=>{
+  if(lines[id]&&id!==active&&!queue.includes(id))queue.push(id)
+ }
  function instruct(id,now){
   lesson=id
   lastAction=heldAt??now
@@ -64,10 +66,11 @@ export function radioDesk(sound,explore=false){
   sound.say(id)
  }
  return {
-  introduce(id){if(lines[id]&&!queue.includes(id))queue.push(id)},
+  introduce:enqueue,
+  get pending(){return [...(active?[active]:[]),...queue]},
   observe(w,notices,now){
-   const reports=events(w,notices,now).filter(e=>!explore||!['lesson-done','event-teach'].includes(e.type))
-   for(const report of reports)if(!queue.includes(report.type))queue.push(report.type)
+   const reports=events(w,notices,now)
+   for(const report of reports)enqueue(report.type)
    return reports
   },
   input(now){lastAction=heldAt??now},
@@ -98,30 +101,42 @@ export function radioDesk(sound,explore=false){
 
 // Compare consecutive *received* readings. Do not inspect undisclosed events
 // on the Moon, or replay an old alarm on loading a save.
-export function operatorEvents(){
- let last,spillBase=[]
+export function operatorEvents(explore=false){
+ let last,spillBase=[],sliding=[],dump=[]
  const sent=new Map()
  return (w,notifications=[],now=performance.now())=>{
   const frame=!!w.accounts.paid.frame,light=w.sun.vis,grid=w.grid,ships=w.landers.length
   const result=[]
   function add(type,where='base:base'){
-   if(now-(sent.get(type)??-Infinity)<60000)return
+   if((!explore||type==='event-night'||type==='event-power-low'||type==='guide-slide')&&
+      now-(sent.get(type)??-Infinity)<60000)return
    sent.set(type,now)
    result.push({type,where,t:w.t})
   }
   if(last){
    const has=type=>notifications.some(e=>e.type===type)
-   if(!last.frame&&frame){
+   if(!explore&&!last.frame&&frame){
     const c=w.cells.find(c=>c.id&&!c.packedFeed)
     add('lesson-done',c?'cell:'+c.id:'base:base')
     add('event-teach','rover:0')
    }
    if(has('power')||last.grid===1&&grid<1&&!w.tip)add('event-power-low')
    if(last.light>=.98&&light<.98||has('dusk')&&last.light>=.98)add('event-night')
-   if(ships>last.ships)add('event-supply','lander:'+(ships-1))
+   if(ships>last.ships||explore&&has('arrival'))add(explore?'guide-landing':'event-supply','lander:'+(ships-1))
   }
   w.rovers.forEach((r,i)=>{
    const spilled=r.spilled||0
+   if(explore){
+    if(last&&r.sliding&&!sliding[i])add('guide-slide','rover:'+i)
+    if(spilled>(spillBase[i]??spilled)&&!dump[i]){
+     add('guide-spill','rover:'+i)
+     dump[i]=true
+    }
+    if(!r.tipping)dump[i]=false
+    sliding[i]=!!r.sliding
+    spillBase[i]=spilled
+    return
+   }
    if(spilled-(spillBase[i]??spilled)>=10){
     add('event-spill','rover:'+i)
     spillBase[i]=spilled

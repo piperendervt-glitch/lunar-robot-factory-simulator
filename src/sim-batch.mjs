@@ -15,11 +15,13 @@ export function simulate(w,{ticks,steer,speed,off={},focusTime,helmet=false,budg
  const notifications=[]
  let deck={...received().equipment},reactorJob=!!received().fission?.work
  const free=received().free,paid=received().accounts.latest
- let revision=received().rev,reason,last,focus,select,suggest=false
+ let revision=received().rev,reason,last,focus,select,suggest=false,cutting=false
  let reports=received().crew?.reports.length||0
  function interrupt(_,mechanics){
   if(mechanics)sample?.()
   const d=station(),shown=received()
+  // An accelerated batch can start and finish a cut between display frames.
+  if(!cutting&&mechanics)cutting=shown.rovers.some(r=>r.cutDepth>0||r.dig)
   if(d){
    if(w.events.length){
     d.alerts=[...new Set([...(d.alerts||[]),...w.events])]
@@ -87,7 +89,7 @@ export function simulate(w,{ticks,steer,speed,off={},focusTime,helmet=false,budg
  }
  const used=interrupt()?0:advanceTicks(w,ticks,steer,interrupt)
  if(!workerTracks)rememberTracks(w.terrain,tracks)
- return {used,free,paid,notifications,reason,last,focus,suggest,select,ms:performance.now()-start}
+ return {used,free,paid,notifications,reason,last,focus,suggest,select,cutting,ms:performance.now()-start}
 }
 
 // A 500 m trip can have >30,000 pressure nodes. Record just the assignments

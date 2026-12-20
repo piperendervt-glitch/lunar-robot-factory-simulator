@@ -69,7 +69,7 @@ export function updateLanding(w,tier,D,button,duration){
  }
  const dist=Math.hypot(l.x,l.y),f=SUPPLY[tier]
  const q=plumeForecast(w,pose(w),l,sky(w.t+f.flight,undefined,w))
- const labels={pv:D('PV','太陽電池'),film:D('Film tears','薄膜破断'),optics:D('Optics','光学'),radiator:D('Radiator','放熱板'),rover:D('Drive','車両')}
+ const labels={pv:D('Solar panels','太陽電池'),film:D('Film tears','薄膜破断'),optics:D('Optics','光学'),radiator:D('Radiator','放熱板'),rover:D('Drive','車両')}
  const hazards=Object.entries(q.risk).map(([k,x])=>'<span style="white-space:nowrap">'+labels[k]+' '+percent(x)+'</span>').join(' · ')
  const trip=cargoSeconds(w,pickup(l))
  const a=apronAt(w,l),task=w.port.work

@@ -86,5 +86,5 @@ export function divisionHTML(w,{D,button}){
   '<small>　'+D('Age ','受信後 ')+num(w.t-p.received)+' s</small>'+
   (key==='timetable'?button('offload:schedule',D('Apply','定時運行に適用')):'')+'</p>'
  return h+'</div></div><div class="spread wrap"><small>'+D('Recorded · Data ','実績　通信 ')+num(o.linkCost||0,6)+D(' Cr · compute ',' Cr・計算 ')+num(o.cpuCost||0,4)+' Cr　'+
-  D('Share made on the Moon ','月で作った割合 ')+num(100*origin(w).share,4)+'%　'+chipRecord(w,D)+'</small>'+button('winter:task',D('Open challenges','公開課題'))+'</div></details>'
+  D('Share made on the Moon ','月で作った割合 ')+num(100*origin(w).share,4)+'%　'+chipRecord(w,D)+'</small>'+button('winter:task',D('Annual projects','年間の取り組み'))+'</div></details>'
 }

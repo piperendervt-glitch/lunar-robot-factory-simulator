@@ -16,8 +16,8 @@ export function balanceRow(w,stage){
   compute:w.computeKwh.toFixed(2),share:(origin(w).share*100).toFixed(2)}
 }
 
-export function workflow(preset,cycle=false,campaign=null,radioCommand=null,observe=null,teachTrip=null){
- const w=init({...presets.standard,realism:{preset}}),r=w.rovers[0]
+export function workflow(preset,cycle=false,campaign=null,radioCommand=null,observe=null,teachTrip=null,options={}){
+ const w=init({...presets.standard,realism:{...options,preset}}),r=w.rovers[0]
  if(teachTrip)fieldLaunch(w)
  const results={preset},history=[balanceRow(w,'launch')]
  let intervals=0

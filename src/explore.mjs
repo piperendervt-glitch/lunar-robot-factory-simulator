@@ -5,7 +5,8 @@ import {quote,future,rates,outlook,builderIssue} from './sim.mjs'
 import {onDeck} from './building-space.mjs'
 import {bladeContact} from './collector.mjs'
 import {origin} from './contracts.mjs'
-import {atlasPlaces} from './atlas-terrain.mjs'
+import {regionPlaces} from './region.mjs'
+import {machineSymbol} from './atlas.mjs'
 import {instruments,delaySeconds,projectedFix,routeLength} from './cockpit.mjs'
 import {canAssign} from './dispatch-ui.mjs'
 
@@ -68,17 +69,24 @@ export function possibilities(w,i,{D,key,txt}){
   add('build'+id,name,choice||home,choice?idle.length?null:D('No free builder','結合ロボットに空きがありません'):txt(err||'starter'),D('Build previews the footprint and material cost. Choose the side and a robot to carry the part.','建設で向きと必要な材料を確認できます。位置と取り付けを担当するロボットを選べます。'),'m:build')
   if(choice)Object.assign(items.at(-1),{placement:{who:-1,sel:choice.sel,dir:choice.dir,k:id,h:1,shape:'frame',tie:false,metal:''}})
  }
- for(const [index,a] of atlasPlaces(w,D).entries())add('area'+index,a.name,a,null,
-  D('Inspect this area on the map. Travel depends on slope, power and radio coverage.','地図でこの一帯を調べられます。傾斜や電力、電波の届く範囲で行ける場所が変わります。'),'atlas')
+ for(const [index,a] of regionPlaces(w,D).entries()){
+  add('area'+index,a.name,a,null,a.help,'atlas')
+  items.at(-1).span=a.span
+ }
  return items
 }
 export function guideList(w,i,ui){
  const {D,button}=ui,items=possibilities(w,i,ui)
- const group=(title,list)=>'<h3>'+title+'</h3><div class="places">'+list.map(a=>button('pin:'+a.id,'<b>'+a.name+'</b><small>'+(a.why||'X '+a.x.toFixed(1)+' · Y '+a.y.toFixed(1)+' m')+'</small>')).join('')+'</div>'
- return '<div class="row wrap">'+button('tutorial',D('Controls','操作を見る'))+button('atlas',D('Open map','地図を開く'))+button('goals',D('Long-term questions','長い目で考える'))+button('contracts',D('Earth contracts','地球の契約一覧'))+'</div>'+
+ const group=(title,list,more='')=>'<details class="guideGroup"><summary>'+title+'</summary><div class="places">'+list.map(a=>{
+  const area=a.id.startsWith('area')
+  return button('pin:'+a.id,'<b>'+a.name+'</b><small>'+(area?a.help:a.why||a.help)+'</small>'+(area?'<em>'+D('Visit on map','行ってみる（地図）')+'</em>':''))
+ }).join('')+'</div>'+more+'</details>'
+ const area=items.filter(a=>a.id.startsWith('area'))
+ return '<p>'+D('Select a place to see it on the map. Send the rover only if you choose to.','行ってみる場所を選ぶと地図に印がつきます。走らせるかは地図で決められます。')+'</p>'+
+  group(D('Explore the region','周辺を調べる'),area,button('atlas',D('Open map','地図を開く')))+
   group(D('Here and now','いま、ここでできること'),items.filter(a=>!a.why&&!a.id.startsWith('area')))+
   group(D('What is missing','足りないもの・止まっている理由'),items.filter(a=>a.why))+
-  group(D('Explore the region','周辺を調べる'),items.filter(a=>a.id.startsWith('area')))
+  '<details><summary>'+D('Controls and goals','操作と目標')+'</summary><div class="row wrap">'+button('tutorial',D('Controls','操作を見る'))+button('goals',D('Long-term questions','長い目で考える'))+button('contracts',D('Earth contracts','地球の契約一覧'))+'</div></details>'
 }
 export function questions(w,{D,button}){
  const p=origin(w),night=outlook(w,true),frame=frameMass(1)
@@ -86,7 +94,7 @@ export function questions(w,{D,button}){
   D('One 1 m frame needs ','高さ 1 m の部材に必要な焼結材 ')+frame+' kg · '+D('Short of local feed ','月の砂から作った焼結材の不足 ')+Math.max(0,frame-w.feed+w.packedFeed).toFixed(1)+' kg</p>'+
   '<h3>'+D('How much can we make here?','地球からの補給をどこまで減らせるか')+'</h3><p>'+D('Locally made mass ','月で作った材料 ')+p.local.toFixed(1)+' kg · '+(p.share*100).toFixed(2)+' %</p>'+
   '<h3>'+D('Can the base last through darkness?','日が当たらない間も電力が持つか')+'</h3><p>'+D('Stored ','蓄電量 ')+w.store.toFixed(2)+' kWh · '+D('Predicted at sunrise ','次の日の出の予測 ')+(night.night?.store??0).toFixed(2)+' kWh · '+D('Forecast shortfall ','夜間に不足する電力量 ')+(night.night?.unmet??0).toFixed(2)+' kWh</p>'+
-  '<div class="row wrap">'+button('power',D('View forecast','電力の見通しを見る'))+button('winter:task',D('Open challenges','公開課題を見る'))+button('contracts',D('Earth contracts','地球の契約一覧を見る'))+'</div>'
+  '<div class="row wrap">'+button('power',D('View forecast','電力の見通しを見る'))+button('winter:task',D('Annual projects','年間の取り組み'))+button('contracts',D('Earth contracts','地球の契約一覧を見る'))+'</div>'
 }
 export function groundMarks(cam,w,u,items,{D,duration},arrival){
  const i=u.rover||0,r=w.rovers[i],path=[],markers=[]
@@ -95,7 +103,8 @@ export function groundMarks(cam,w,u,items,{D,duration},arrival){
  function marker(p,text,cmd,style='',title=text){
   const [x,y,shown]=p
   if(!shown||x<4||x>innerWidth-4||y<4||y>innerHeight-4)return
-  markers.push('<button class="objectPin '+style+'" data-key="'+cmd+'" style="left:'+x.toFixed(1)+'px;top:'+y.toFixed(1)+'px" title="'+title+'"><span>'+text+'</span></button>')
+  const icon=style==='spot'||style==='screen'?machineSymbol(cmd.slice(8)):''
+  markers.push('<button class="objectPin '+style+'" data-key="'+cmd+'" style="left:'+x.toFixed(1)+'px;top:'+y.toFixed(1)+'px" aria-label="'+title+'" title="'+title+'">'+icon+'<span>'+text+'</span></button>')
  }
  function targetPin(p,label,style){
   const [x,y,shown]=p

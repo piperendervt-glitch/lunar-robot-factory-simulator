@@ -16,6 +16,7 @@ import {winterBays} from './winter-rig.mjs'
 import {ground} from './terrain.mjs'
 import {groundObservation} from './atlas-route.mjs'
 import {network,lineName,lineStatus,lineFocus} from './line-ui.mjs'
+import {fold,actions,overview} from './panel.mjs'
 
 const num=i=>String(i+1).padStart(2,'0')
 const pos=o=>o&&Number.isFinite(o.x)?'X '+o.x.toFixed(1)+'　Y '+o.y.toFixed(1)+' m':'—'
@@ -86,25 +87,28 @@ export function fleet(w,plan,ui){
  const row=(kind,i)=>{
   const v=vehicle(w,kind,i,ui)
   return '<article><div class="spread wrap"><b>'+v.title+'</b><em>'+v.state+'</em></div>'+
-   '<small>'+v.battery+' · '+D('Wear ','摩耗 ')+v.wear+'</small>'+
-   '<div class="mono">'+pos(v.position)+(v.route?' → '+v.route:'')+'</div>'+v.details+
+   '<small>'+v.battery+(kind==='rover'?' · '+D('Payload ','積載 ')+w.rovers[i].load.toFixed(1)+' kg':'')+'</small>'+
+   fold(kind+i,D('Controls, location & service','操作・位置と保守'),
+   '<small>'+D('Wear ','摩耗 ')+v.wear+'</small><div class="mono">'+pos(v.position)+(v.route?' → '+v.route:'')+'</div>'+v.details+
    '<div class="flex wrap">'+button('locate:'+kind+':'+i,D('Show location','位置を見る'))+button('inspect:'+kind+':'+i,D('Inspect','操作画面を開く'),'sel')+
-   exchangeLink(w,kind,i,ui)+(w.health?.[kind+i]?button('asset:'+kind+i,D('Service','保守')):'')+'</div></article>'
+   exchangeLink(w,kind,i,ui)+(w.health?.[kind+i]?button('asset:'+kind+i,D('Service','保守')):'')+'</div>')+'</article>'
  }
  const rovers=w.rovers.map((_,i)=>row('rover',i)).join('')
  const builders=Array.from({length:w.equipment.builder},(_,i)=>row('builder',i)).join('')
  const task=(k)=>k==='dock'?D('To hopper','ホッパーへ移動'):k==='ice'?D('To ice','氷の地点へ移動'):D('To site #','採掘点へ移動 #')+k
- const list=plan.map(({i,k},index)=>'<div class="spread wrap"><b>'+(index+1)+'　'+num(i)+' → '+task(k)+'</b><div class="buttons">'+
-  button('raise:'+index,'↑','',!index,D('Higher priority','優先順位を上げる'))+button('drop:'+index,'×','',false,D('Remove','取消'))+
+ const list=plan.map(({i,k},index)=>'<div class="spread wrap"><b>'+D('Job ','指示 ')+(index+1)+D(' · Mining rover ',' ・ 採掘ローバー ')+num(i)+' → '+task(k)+'</b><div class="buttons">'+
+  button('raise:'+index,D('Move up','上へ'),'',!index)+button('drop:'+index,D('Remove','取り消す'))+
   button('issue:'+index,D('Send','指示を送る'),'hot',!canAssign(w,i))+'</div></div>').join('')
  const sites=w.sites.filter(s=>s.m>0).map(s=>'<option value="'+s.id+'">'+task(s.id)+' · '+Math.floor(s.m)+' kg</option>').join('')
- const options=w.rovers.map((r,i)=>'<option value="'+i+'">'+num(i)+'</option>').join('')
- return '<div class="flex wrap">'+button('teachMenu',D('Record or repeat','お手本を記録・くり返す'),'hot')+button('polar',D('Cargo routes','運搬経路'))+button('schedule',D('Power priority','給電優先度'))+
-  button('pilot',D('Teleoperation & VR','遠隔操作・VR'))+button('earth',D('Base radio','基地通信'))+'</div>'+
-  (rovers?'<h3>'+D('Dispatch list','採掘ローバーの配車')+'</h3><small>'+D('Order your drafts, then send each command. Sending can replace a trip. Unsent work expires on reload.',
+ const options=w.rovers.map((r,i)=>'<option value="'+i+'">'+D('Mining rover ','採掘ローバー ')+num(i)+'</option>').join('')
+ return '<div class="fleetRows">'+(rovers+builders||D('No vehicles. Plan a supply flight.','機体がありません。補給便で手配できます。'))+'</div>'+
+  actions(rovers?button('teachMenu',D('Record or repeat','お手本を記録・くり返す')):button('supply',D('Plan supply flight','補給便を計画')),
+   button('polar',D('Cargo routes','運搬経路')),button('schedule',D('Power priority','給電優先度')))+
+  (rovers?fold('dispatch',D('Dispatch a mining rover','採掘ローバーの配車')+(plan.length?D(' · Drafts ',' ・ 未送信 ')+plan.length+D('',' 件'):''),
+   '<small>'+D('Order your drafts, then send each command. Sending can replace a trip. Unsent work expires on reload.',
    '機体と行き先を選び、1 件ずつ指示を送ります。移動中の機体に送ると行き先が変わることがあります。未送信の指示は保存されません。')+'</small>'+
-  '<div class="flex wrap jobDraft"><select aria-label="'+D('Mining rover','採掘ローバー')+'" id="assignee">'+options+'</select><select aria-label="'+D('Task','仕事')+'" id="assignment">'+sites+'<option value="ice">'+task('ice')+'</option><option value="dock">'+task('dock')+'</option></select>'+button('planTask',D('Add job','仕事を追加する'))+'</div>'+list+'<div id="jobError" class="red" role="status"></div>':'')+
-  network(w,ui,true)+'<div class="fleetRows">'+(rovers+builders||D('No vehicles. Plan a supply flight.','機体がありません。補給便で手配できます。'))+'</div>'
+  '<div class="flex wrap jobDraft"><select aria-label="'+D('Mining rover','採掘ローバー')+'" id="assignee">'+options+'</select><select aria-label="'+D('Task','仕事')+'" id="assignment">'+sites+'<option value="ice">'+task('ice')+'</option><option value="dock">'+task('dock')+'</option></select>'+button('planTask',D('Add job','仕事を追加する'))+'</div>'+list+'<div id="jobError" class="red" role="status"></div>'):'')+
+  fold('network',D('Remote controls & logistics','遠隔操作と輸送網'),actions(button('pilot',D('Teleoperation & VR','遠隔操作・VR')),button('earth',D('Earth desk','地球との窓口')))+network(w,ui,true))
 }
 
 export function inspector(w,obj,ui){
@@ -242,13 +246,14 @@ export function noticeRows(w,transient){
 }
 export function notices(w,logs,{D,button,elapsed,txt,credits}){
  const rows=noticeRows(w,logs)
- return '<div class="flex wrap">'+button('stopOptions',D('Return to 1×','1× に戻す条件'),'sel')+
-  button('station:history',D('Incident & command records','事故・指示の詳細'))+'</div><p class="hint">'+
-  D('Newest first · process alerts cover this session. Select an entry to locate its subject.',
-  '新しい順。工程の通知は今回の起動分です。押すと対象へ移動します。')+'</p><div class="noticeRows">'+
-  (rows.map(e=>{
+ const render=e=>{
    const alarm=['crewReport','crewWarning','crewWithdraw','broken','down','stalled','tilt','failure','jam','rail','power','linkDown','commandFailed','wearWarning','launchLost','landingLost'].includes(e.type)
    return button('jump:'+e.where,'<time>'+elapsed(e.t)+'</time><b>'+(alarm?'⚠ ':e.c?'✓ ':'')+
     (e.c?D(...e.c.label)+'　+'+credits(e.cr):e.type==='blocked'?D('Rover route blocked','採掘ローバーの経路なし'):txt(e.type))+'</b><small>'+(e.id?incidentLabel(e.id,D)||e.id:'')+'　→</small>',alarm?'alarm':'')
-  }).join('')||'<p>'+D('No events yet','まだ記録はありません')+'</p>')+'</div>'
+ }
+ return (rows.length?'<b>'+D('Latest notice · select to inspect','最新の知らせ ・ 押すと対象を表示')+'</b><div class="noticeRows">'+render(rows[0])+'</div>':
+  overview(D('No notices yet. Job completions and problems appear here.','まだ知らせはありません。作業が終わったときや、問題が起きたときにここに表示します。')))+
+  actions(button('stopOptions',D('When to return to 1×','1× に戻す条件')),button('station:history',D('Incidents & commands','事故・指示の詳細')))+
+  fold('older',D('Earlier notices','以前の知らせ'),rows.length>1?
+   '<small>'+D('Newest first. Job notices cover this session.','新しい順です。作業の知らせは今回の起動分です。')+'</small><div class="noticeRows">'+rows.slice(1).map(render).join('')+'</div>':'')
 }

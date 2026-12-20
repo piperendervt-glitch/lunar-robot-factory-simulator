@@ -160,7 +160,16 @@ for(const [tier,landed,a,b,total] of [['small',0,.02,.07,.0886],['medium',5,.01,
  const r=flightRisk(tier,landed)
  for(const [key,value] of Object.entries({launch:a,landing:b,loss:total}))close(r[key],value,1e-14,tier+' '+key)
 }
-import {mapProjection} from '../src/map-view.mjs'
+import {mapProjection,mapDeckPoint} from '../src/map-view.mjs'
+assert.equal(mapDeckPoint(()=>[1,1],5,2,0),null)
+// Plan view with a tilted deck. Screen deltas per metre are (4, 3)
+// east, (2, -4) north and (0, -5) up. From (100, 80), positions
+// (1,0,1), (0,-2,2), (3,1,0) give offsets (4,-2), (-4,-2), (14,5).
+for(const [x,y,z,u,v] of [[1,0,1,104,78],[0,-2,2,96,78],[3,1,0,114,85]]){
+ const p=mapDeckPoint((e,n,h)=>[100+4*e+2*n,80+3*e-4*n-5*h],u,v,z)
+ close(p.x,x,1e-12,'plan view: frame easting')
+ close(p.y,y,1e-12,'plan view: frame northing')
+}
 import {reduceScale} from '../src/graphics.mjs'
 import {axis} from '../src/ground-grid.mjs'
 // 10 cm × 130 nodes, then d/2 + (d/31)² m. At d = 0, 31 and 62,
@@ -1578,4 +1587,71 @@ await import('./flight35-physics.mjs')
   assert.equal(w.raw+w.feed+w.tailings,200)
  }
  console.log('PASS 35 dry sieve mass balance at 600, 2400 and 4000 seconds')
+}
+
+{
+ // Existing power law in the three half-hour examples of range36.md.
+ // At 60 W a camera uses 30 Wh. Waiting with that controller, at 80 K,
+ // adds 0.45*(140-80)+15=42 W, totalling 51 Wh. A parked rover at
+ // the dock gains 0.5*0.9*0.5=0.225 kWh. The charger caps it at 1.2.
+ const {packPower,storedEnergy,dock}=await import('../src/realism.mjs')
+ const {coldLoad}=await import('../src/traverse.mjs')
+ const rover={x:90,y:440,kwh:1.2,watts:60}
+ for(const [vehicle,camera,expected] of [
+  [rover,true,1.170],
+  [{...rover,waitDock:{index:0},aux:coldLoad(80,0)},false,1.149],
+  [{...rover,...dock,kwh:.8},false,1.025],
+  [{...rover,...dock,kwh:1.1},false,1.2]
+ ]){
+  close(storedEnergy(vehicle.kwh,packPower(vehicle,1,camera),1800),expected,1e-12,'36 half-hour rover energy')
+ }
+}
+
+{
+ const {scoopLoad,scoopRidge,formRidge}=await import('../src/scoop-view.mjs')
+ // The triangular ridge weighs 0.56 × 0.08 × 1500 / 2 = 33.6 kg per
+ // metre of crest height. A 5 cm cut gives 8 cm and 2.688 kg, a 10 cm
+ // cut gives 16 cm and 5.376 kg, a 12.5 cm cut gives 20 cm and 6.72 kg.
+ // A 3.36 kg load can fill only a 10 cm crest. At 198.32 kg, the last
+ // 1.68 kg of spare room limits the dying wave to 5 cm.
+ for(const [cutDepth,load,height,lip,pipe,bed,phase] of [
+  [.05,24,.08,2.688,5,16.312,.8],
+  [.10,100,.16,5.376,5,89.624,0],
+  [.125,51.25,.20,6.72,5,39.53,.25],
+  [.10,3.36,.10,3.36,0,0,.672],
+  [.10,198.32,.05,1.68,0,196.64,.664]
+ ]){
+  const part=scoopLoad({load,cutDepth})
+  for(const [key,value] of Object.entries({height,lip,pipe,bed,phase}))
+   assert.ok(Math.abs(part[key]-value)<1e-10,key)
+ }
+ // For a 16 cm ridge on a lip at -10.5 cm and zero screw phase:
+ // at 0, π/2, π and 3π/2 the height factors are 1-.18,
+ // 1-.10-.04, 1+.18 and 1+.10+.04. A quarter turn brings the
+ // first two sine peaks together at the left end (1-.18+.14).
+ const ridge=scoopRidge()
+ for(const [phase,row,z] of [[0,0,.0262],[0,6,.0326],[0,12,.0838],[0,18,.0774],[.25,0,.0486]]){
+  formRidge(ridge,{height:.16,phase})
+  assert.ok(Math.abs(ridge.attributes.position.getZ(3*row+2)-z)<1e-7)
+ }
+ console.log('PASS 36 · active scoop, feed screw and tray share one inventory')
+}
+{
+ // Project the local viewing ray onto the centre plane of the new frame.
+ // z = 1, t = (1 - 5) / -2 = 2. z = 3, t = 3. z = 0, t = 1/2.
+ const {deckPoint,attachmentSeconds}=await import('../src/construction.mjs')
+ // A 30 kg frame needs 45 MJ / 8 kW = 5625 s, then 16 s to fit in
+ // this example. A 60 kg print with a 30 s trip takes 11250 + 30 s.
+ // An imported roll with a 42 s trip needs no firing.
+ for(const [print,place,total] of [[5625,16,5641],[11250,30,11280],[0,42,42]])
+  assert.equal(attachmentSeconds({print,place}),total)
+ assert.equal(attachmentSeconds({print:0}),null)
+ for(const [o,d,z,x,y] of [
+  [[1,2,5],[3,-1,-2],1,7,0],
+  [[-2,0,6],[1,2,-1],3,1,6],
+  [[3,-4,1],[-2,.5,-2],0,2,-3.75]
+ ]){
+  const vector=([x,y,z])=>({x,y,z})
+  assert.deepEqual(deckPoint(vector(o),vector(d),z),{x,y})
+ }
 }

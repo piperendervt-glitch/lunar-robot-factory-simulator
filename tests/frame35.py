@@ -67,7 +67,7 @@ with sync_playwright() as pw:
     settings=page.evaluate("JSON.parse(localStorage.getItem('lrfs31.graphics'))")
     report=dict(browser=browser.version,settings=settings,dig=dig,unload=unload,
                 compiles=page.evaluate("compiles"))
-    out=Path('logs/35')
+    out=Path(os.getenv('FRAME_LOG_DIR','logs/35'))
     out.mkdir(exist_ok=True,parents=True)
     (out/'frames.json').write_text(json.dumps(report,indent=2),encoding='utf8')
     print(report)

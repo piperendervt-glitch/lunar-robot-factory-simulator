@@ -10,6 +10,8 @@ Version 0.10 builds its game rules on a physics model of the lunar surface. Rove
 
 ## From hangar to habitat
 
+[Building walkthrough](docs/build36.md) · [Screen comparisons](docs/screens36.md) · [Excavation and tracks](docs/surface36.md) · [Rover range and power](docs/range36.md) (reports in Japanese)
+
 Open **Build menu → Building** to place a hangar on the 1 m grid. Leave room at the entrance for mining rover 01. Save a group of finished bays as a blueprint to reuse it. Under **More**, move imported chips and precision parts into a store with at least 8 cm of roof cover. Bring them back to the dock for servicing.
 
 Under **Habitat**, place Earth-made rooms, passages and an airlock on 2 m centres. Choose the pressure before building. Close the hatches and start life support to inflate the rooms and test their seals. Add a supported roof over each bay and check the arrival list. Use **Walk in**, WASD and drag to explore, then press Esc to leave.
@@ -53,7 +55,8 @@ Realism also sets contract payments, service rates, prices and launch fees. Befo
 **M** opens the terrain map. Select a vehicle or a machine there, or pick a destination for your rover. **K** opens the field guide with the controls, places you can visit, nearby machines and the materials they lack. Selecting a place marks it on the map and in the scene. **O** opens long-term questions about the base. Earth contracts are optional and can pay out in any order.
 
 - Click or tap an object to see its purpose, inputs, outputs and current state. Open the sieve itself to switch it on or off. The clock runs during inspection and pauses in dialogs. **Search** (**/**) finds items, equipment and vehicles by name.
-- **Build** (**Q**) opens the placement tools. **Menu** (**C**) groups parts and equipment under Structure, Production, Power, Logistics, Comms, Service and Survey. The preview snaps to the selected cell. Check the material cost, rated times and structural forecast before placing anything.
+- Open **Build** (**Q**) and choose a part with **1–6** or browse **All parts** (**C**). Move the preview beside a frame. **X** rotates the direction of an extension. Red indicates a problem shown on the right. Click a green preview or press **B** to order the work. Strength and tilt warnings are advisory. **Esc** exits Build.
+- In **Field guide** (**K**), choose **Explore the region → Visit on map** to mark a place. Click the map to send a rover. The map stays open until you close it with **M** or **Esc**.
 - **Flow** (**P**) shows mining, sieving, sintering, assembly and construction together. Sintering and assembly both use sinter feed. Check each machine’s inputs, outputs, current rate, utilization and reasons for waiting. Hourly projections assume the current conditions persist.
 - **Fleet** (**L**) shows each vehicle’s task, route, battery and condition where available. **Show location** takes you to the vehicle. To plan a trip, select a mining rover and task, choose **Add job**, then use ↑ to raise its priority or × to remove it. Choose **Send** for each instruction. Sending can replace a trip. Reloading clears unsent drafts. Open **Cargo routes** to review waypoints.
 - Select the base radio and choose **Earth desk**, or open **Earth** (**U**). Here you can order supplies, track a flight, review the launch record and contracts, and check **Links & relay** when radio interruptions are enabled.
@@ -75,7 +78,7 @@ For a seated Quest 3 test, run `node build.mjs` and then `node serve-vr.mjs`. Co
 
 **Repeat a trip.** With a rover parked and its bucket raised, open **Details → Record or repeat**. Start recording, then drive or use the bucket. Stop with the bucket raised, save the recording and choose a rover with a working controller. A trench or another vehicle can obstruct the return trip. Details also lets you set coordinates or operate the bucket, alignment and cargo bed manually.
 
-**Extend the base.** Open **Build** (**Q**) and select a frame, an anchor and a face. Enter a height from 0.30 to 1.50 m in 1 cm steps. A 1 m frame is 30 kg and takes 1 h 33 min 45 s to sinter at 8 kW (45 MJ). Preview the footprint, four corner gaps and predicted tilt. The builder needs a clear rail path all the way to the joint.
+**Extend the base.** A 1 m frame takes 30 kg of sinter feed and 1 h 33 min 45 s to fire at 8 kW (45 MJ). An available builder carries it along the rail and attaches it. Open **Details** to pick a specific builder, select an upper or lower face, set the height from 0.30 to 1.50 m in 1 cm steps and check corner gaps, tilt and joint loads.
 
 **Make another rover.** The build menu (**C**) lists the conveyor under **Logistics** and the coil winder and robot works under **Production**. Mount these on free cells. A module blocks through traffic. Removing it recovers material and can open another route.
 The assembly order under **More** uses 60 kg of sinter feed and 120 kg of workshop spares. Assembly takes about 3 h 49 min on one line at full power, or 4 h 11 min including the initial charge in Realistic. A vehicle at the hopper can block another rover’s return.
@@ -142,10 +145,10 @@ Under **Build → Menu → Power**, place a **Solar furnace mirror** with clear 
 | Follow a mining rover / drive | Select the rover or press 1–9 outside Build, then use WASD |
 | Set a destination / cancel | Right-click the ground or pick a point on the map / press **Cancel** |
 | Start or stop digging / unload at the hopper | E / Z |
-| Build menu / rotate face / suggest | C / X / R |
-| Select anchor / place | Select a cell or browse with ‹ ›, then press B or tap the preview. |
+| All parts / rotate / find space | C / X / R |
+| Position / place | Point and click, or use Previous / Next and the direction controls in Details, then press B. |
 | Select a hotbar item in Build | 1–6. Defaults are frame, conveyor, coil winder, robot works, roll-out PV and heat block. |
-| Assign the current part or equipment | In Build, press Shift + 1–6 or choose **Assign**, then tap a numbered slot. |
+| Assign the current part or equipment | In Build, press Shift + 1–6 or choose **Details → Bind to a number**, then tap a numbered slot. |
 | Flow / Fleet / Earth / More | P / L / U / F |
 | Search / Notices / Power plan | `/` / N / I |
 | Map / Field guide / Long-term questions | M / K / O |

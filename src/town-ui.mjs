@@ -1,5 +1,6 @@
 import {blueprints,buildingKinds,materials} from './architecture.mjs'
 import {townQuote,townStock,habKinds} from './town.mjs'
+import {fold} from './panel.mjs'
 import {habitatPreview,habitatHTML} from './habitat-ui.mjs'
 import {itemName} from './manifest.mjs'
 import {metalName} from './metallurgy.mjs'
@@ -66,16 +67,18 @@ function shellOptions(w,p,D){
 }
 export function townEditor(w,p,ui){
  const {D,ja,button,duration}=ui,k=p.kind,hab=habKinds.includes(k),blue=k==='blueprint'
- const head=t=>'<div class="spread"><h2>'+t+'</h2>'+button('m:base','×')+'</div>'
+ const head=t=>'<div class="spread"><h2>'+t+'</h2>'+button('m:base',D('Close','閉じる'))+'</div>'
  const rooms=row(button('rooms:0',D('Checklist','点検表'),p.room===0?'sel':'')+w.habitats.map(h=>
-  button('rooms:'+h.id,'#'+h.id,h.id===p.room?'sel':'',false,title(h.kind,D)+' · '+h.x+', '+h.y)).join(''))
+  button('rooms:'+h.id,title(h.kind,D)+' #'+h.id,h.id===p.room?'sel':'',false,title(h.kind,D)+' · '+h.x+', '+h.y+' m')).join(''))
  if(k==='rooms'){
   const h=w.habitats.find(t=>t.id===p.room)
   const actions=button('category:living',D('Build','建設一覧'))+(h?button('walk:'+h.id,D('Walk in','内部見学'),'',h.inflate<1)+
    (h.method&&h.kind==='lock'?button('walk:'+h.id+':surface',D('Enter from surface','地上口から見学'))+
     '<small>'+D('Walk toward the outer hatch to climb, or reverse to descend.','外扉へ進むと梯子を上ります。逆方向で下ります。')+'</small>':
    button('town:shield',D('Add cover','覆いを施工'),'',!!shelter(w,h))):'')
-  return {html:head(D('Habitat','居住区'))+rooms+habitatHTML(w,p.room,ja)+row(actions)}
+  return {html:head(D('Habitat','居住区'))+habitatHTML(w,p.room,ja)+
+   (h?fold('visit',D('Construction and visits','建設と内部見学'),row(actions)):row(actions))+
+   (w.habitats.length?fold('rooms',D('Select room or checklist','部屋や点検表を選ぶ'),rooms):'')}
  }
  const q=townQuote(w,p),j=w.lineWork?.town?w.lineWork:null
  const material=choices('material',D('Material','材料'),Object.entries(materials).map(([k,m])=>[k,D(m.en,m.ja)]),p.material)

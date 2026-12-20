@@ -12,10 +12,10 @@ export const BAY_VOLUME=7,TANK=5650
 export const BASE={mass:MANIFEST.hull+MANIFEST.propulsion+MANIFEST.doors+MANIFEST.services}
 export const rockets=FIRST_ROCKETS
 const names={
- reactor:['Fission + 600 m HV reel','核分裂電源・高圧線600 m'],solar:['Tracking PV · 6 m²','追尾パネル 6 m²'],
- battery:['Battery · 20 kWh','蓄電池 20 kWh'],film:['Roll-out PV','薄膜太陽電池'],mirror:['Mirror & drive','鏡の反射膜・駆動部'],
+ reactor:['Fission + 600 m high-voltage cable','核分裂電源・高圧線600 m'],solar:['Tracking solar panel · 6 m²','追尾パネル 6 m²'],
+ battery:['Battery · 20 kWh','蓄電池 20 kWh'],film:['Solar film','薄膜太陽電池'],mirror:['Mirror & drive','鏡の反射膜・駆動部'],
  sieve:['Sieve & hopper','ふるい・ホッパー'],furnace:['Sintering furnace','焼結炉'],rails:['Rails & hoist','レール・昇降機'],
- starter:['Starter frame','初期セル'],builder:['Builder','結合ロボット'],rover:['Mining rover','採掘ローバー'],
+ starter:['Starter frame','最初のフレーム'],builder:['Builder','結合ロボット'],rover:['Mining rover','採掘ローバー'],
  parts:['Workshop spares','工場・採掘ローバー予備品'],feed:['Sinter feed · 1 kg','焼結材 1 kg'],core:['Precision core','精密機器（コア）'],
  science:['Spectral camera','分光カメラ'],
  cable:['Service cable','給電ケーブル'],

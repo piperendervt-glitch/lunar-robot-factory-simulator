@@ -14,14 +14,20 @@ with sync_playwright() as pw:
         return page.locator(f'[data-key="{k}"]:visible').first
     def click(k):
         button(k).click()
+    def expand(section):
+        panel = page.locator(f'#modal details[data-section="{section}"]')
+        if panel.get_attribute('open') is None:
+            panel.locator(':scope > summary').click()
     def store(k):
         return page.evaluate("k=>JSON.parse(localStorage.getItem('lrfs31.'+k))",k)
     expect(page.locator('#home article button')).to_have_count(2)
     click('startSettings')
+    expand('sound')
     for group, val in [('voice',17),('effects',24),('music',63)]:
         page.locator(f'[data-mix="{group}"]').fill(str(val))
     assert store('mix')==dict(music=.63,voice=.17,effects=.24)
     click('lang')
+    expand('sound')
     assert '音量' in page.locator('#mix').inner_text()
     click('close')
     click('liftoff')
@@ -29,7 +35,9 @@ with sync_playwright() as pw:
     page.locator('#modal [data-key=close]').first.click()
     click('menu')
     click('settings')
+    expand('sound')
     assert '音量' in page.locator('#mix').inner_text()
+    expand('input')
     click('tutorial')
     expect(page.locator('#modal .surfaceKeys')).to_contain_text('ドラッグ')
     page.reload()

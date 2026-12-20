@@ -1,4 +1,5 @@
 import {volumeControls} from './sound.mjs'
+import {fold,actions} from './panel.mjs'
 
 export const terrainNote=D=>D(
  'Heights near the base use the 20 m polar survey. Small bowls and stones are inferred detail, not measured obstacles. Contact uses the terrain mesh with local cuts and deposits.',
@@ -14,12 +15,12 @@ export function departure(resume,{D,button,ico}){
   '</article>'+button('startSettings','⚙','gear',false,D('Settings','設定'))+'</div>'
 }
 export function displaySettings(sound,size,{D,button,shortOpening}){
- return '<h3>'+D('Display & language','表示と言語')+'</h3><div class="row">'+button('lang',D('Language · 日本語','言語 · English'))+
-  button('graphics',D('Graphics','画質・全画面'))+'</div>'+
-  '<div class="sizeSettings"><small>'+D('Text size','文字の大きさ')+'</small>'+[100,115,130].map(n=>button('textSize:'+n,n+'%',n===size?'sel':'')).join('')+'</div>'+
-  volumeControls(sound,D)+
-  '<div class="row">'+button('shortOpening',D('Opening on repeat launches','2 回目以降のオープニング')+'　'+(shortOpening?D('Short','短縮版'):D('Full','完全版')),shortOpening?'sel':'')+'</div>'+
-  '<small>'+terrainNote(D)+'</small>'
+ return '<b>'+D('English · Text size ','日本語 ・ 文字の大きさ ')+size+'%</b>'+
+  actions(button('lang',D('Switch to 日本語','言語 ・ English')),button('graphics',D('Graphics & full screen','画質・全画面')),
+   button('shortOpening',D('Repeat launches · ','次回の映像 ・ ')+(shortOpening?D('Short','短縮版'):D('Full','完全版')),shortOpening?'sel':''))+
+  fold('sound',D('Volume, subtitles & text size','音量・字幕と文字の大きさ'),volumeControls(sound,D)+
+   '<div class="sizeSettings"><small>'+D('Text size','文字の大きさ')+'</small>'+[100,115,130].map(n=>button('textSize:'+n,n+'%',n===size?'sel':'')).join('')+'</div>')+
+  fold('terrain',D('About terrain measurements','地形の測量範囲と仮定'),'<small>'+terrainNote(D)+'</small>')
 }
 
 export function pauseMenu({D,button,ico},hasSave,inFlight,dirty){

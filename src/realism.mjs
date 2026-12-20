@@ -45,8 +45,8 @@ export const features={
   detail:['36 kJ/kg including recirculation. Intro skips the second pass and uses 30 kJ/kg.',
    '再処理込みで 36 kJ/kg。入門では再処理を省き 30 kJ/kg。']},
  battery:{name:['Mining rover battery','採掘ローバーの電池'],standard:false,
-  detail:['1.2 kWh, charged when parked at the hopper. Empty vehicles stop. Intro assumes continuous bus power.',
-   '1.2 kWh、ホッパーに停車すると充電。電池切れで停止。入門では常に基地から給電。']}
+  detail:['The 1.2 kWh battery charges at the hopper. A depleted rover stops. With this off (Intro and Standard defaults), the base supplies power at any distance.',
+   '容量は1.2 kWh。ホッパー前で充電し、電池切れで停止します。入門・標準の初期設定では電池を使わず、どこでも基地から給電します。']}
 }
 export function realism(preset='intro',overrides={}){
  if(!Object.hasOwn(levels,preset))preset='intro'

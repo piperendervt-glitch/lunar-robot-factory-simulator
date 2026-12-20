@@ -6,6 +6,7 @@ import {townCargo} from './town-cargo.mjs'
 import {roomTitle,shellMeter} from './deep-ui.mjs'
 import {seamRate} from './deep.mjs'
 import {roomLeak,limits} from './safety-physics.mjs'
+import {fold,overview} from './panel.mjs'
 
 const fmt=(x,n=1)=>Number(x||0).toFixed(n)
 const row=(k,v)=>'<div class="spread wrap"><small>'+k+'</small><b class="mono">'+v+'</b></div>'
@@ -73,8 +74,10 @@ function checklist(w,D){
  const list=Object.entries(r.checks)
  const n=list.filter(([,ok])=>ok).length
  const days=d=>fmt(d)+D(' d',' 日')
- return '<hr><div class="spread">'+title(D('Arrival checklist','受け入れ準備'))+
-  '<b class="mono '+(r.ready?'aqua':'')+'">'+n+' / '+list.length+'</b></div>'+
+ const unmet=list.filter(([,ok])=>!ok).map(([k])=>labels[k])
+ return overview(h?(r.ready?D('Arrival checks passed','受け入れ準備が整いました'):D('Still needed · ','未確認の条件 ・ ')+unmet[0]):
+   D('No rooms yet. A crew needs three rooms linked by a passage, air and water.','まだ居住区がありません。住民を迎えるには通路でつながった 3 室と空気・水が必要です。'))+
+  fold('checks',D('Arrival checklist · passed ','受け入れ点検 ・ ')+n+' / '+list.length+D(' checks',' 項目を確認'),
   list.map(([k,ok])=>'<div class="spread" style="padding:3px 0"><span class="'+(ok?'aqua':'')+'">'+
     (ok?'✓ ':'○ ')+labels[k]+'</span><small class="mono">'+
     ({food:days(r.foodDays),air:days(r.airDays),water:days(r.waterDays),shield:fmt(r.sand*100)+' cm',
@@ -82,11 +85,11 @@ function checklist(w,D){
   (r.entry?row(D('Entry lock for this building','点検対象の入域口'),'#'+r.entry):'')+
   '<small>'+D('All bays ≥ 12.5 cm. For stays over 30 days, plan 2 m of cover or underground quarters and check the annual dose. Check roof loads before filling.',
    '全区画の最低目安は砂 12.5 cm。30 日を超える滞在では、居室を砂 2 m 級か地下とし、年間線量も確認。盛る前に屋根の耐力を確認してください。')+'</small>'+
-  '<hr>'+row('O₂ · N₂',kg(r.oxygen)+' · '+kg(r.nitrogen))+row('H₂O',kg(r.water))+
+  '<hr>'+row(D('Oxygen · nitrogen','酸素 ・ 窒素'),kg(r.oxygen)+' · '+kg(r.nitrogen))+row(D('Water','水'),kg(r.water))+
   (h?reserveControls(w,h,D):'')+
-  '<button data-key="people">'+D('Plan crew flight','有人便の計画')+'</button>'+
   '<small>'+(r.checks.food!=null?r.count+D(' residents · ',' 人分　')+r.days+D(' days',' 日'):D('One prospective occupant, plus present losses. Test each bay, maintain pressure and leave one room isolated.',
-   '備蓄日数は仮に1人分と現在の漏出量から計算。全区画を気密試験後に保圧し、1室はハッチを閉じて隔離。'))+'</small>'
+   '備蓄日数は仮に1人分と現在の漏出量から計算。全区画を気密試験後に保圧し、1室はハッチを閉じて隔離。'))+'</small>')+
+  '<button data-key="people">'+D('Plan crew flight','有人便の計画')+'</button>'
 }
 function section(w,h,D){
  const cover=shelter(w,h),sand=cover?.sand||0
@@ -118,13 +121,14 @@ export function habitatHTML(w,id,ja=true){
  const leak=gasLoss(h.o+h.n,HAB_DAY,roomLeak(h))
  const phase=h.broken?D('Lost foundation','基礎崩壊'):h.hole?D('Puncture','貫通'):!h.on?D('Stopped','停止中'):!h.kw?D('No power','給電待ち'):
   h.inflate<1?D('Inflating','展開中'):h.tested?D('Test passed','気密試験 合格'):
-  h.checking?fmt(h.test,0)+' / '+TEST_SECONDS+' s':D('Conditioning','試験準備中')
- let html='<hr>'+title('#'+h.id+' · '+(h.shell?roomTitle(h,D):label(ja,h.kind)))+
-  row(phase,fmt(h.inflate*100,0)+'% · '+fmt(h.kw,2)+' kW')+
+  h.checking?D('Testing ','気密試験 ')+fmt(h.test,0)+' / '+TEST_SECONDS+' s':D('Conditioning','試験準備中')
+ let html='<hr>'+title(D('Room ','部屋 ')+h.id+' · '+(h.shell?roomTitle(h,D):label(ja,h.kind)))+
+  row(phase,D('Deployed ','展開 ')+fmt(h.inflate*100,0)+'% · '+D('Power ','消費 ')+fmt(h.kw,2)+' kW')+
   row(D('Pressure / dry target','内圧 / 乾燥目標'),fmt(h.pressure,2)+' / '+fmt(c.kpa,2)+' kPa')+
   group(button(h,h.on?'stop':'start',null,h.on?D('Stop','停止'):D('Start & test','展開・気密試験を開始'),h.on?'':'hot')+
    (h.on?button(h,'refill',!h.refill,h.refill?D('Close supply','補充弁を閉じる'):D('Refill','補充弁を開く')):''))+
-  (h.hole?group(button(h,'patch',null,h.repair?D('Repairing ','圧着中 ')+fmt(h.repair,0)+' s':
+   '<details class="panelFold" data-section="room-'+h.id+'"><summary>'+D('Hatches, repairs and environment','ハッチ・補修と環境の詳細')+'</summary>'+
+   (h.hole?group(button(h,'patch',null,h.repair?D('Repairing ','圧着中 ')+fmt(h.repair,0)+' s':
     h.patch?D('Seal puncture','補修材を圧着'):D('No patch loaded','補修材なし'),'',!h.patch)):'')+
   (!h.patch?group('<button type="button" data-key="patchDelivery:'+h.id+'"'+(w.equipment.earthPatch?'':' disabled')+'>'+
    D('Deliver patch','補修材を搬入')+' · '+w.equipment.earthPatch+'</button>'):'')+
@@ -146,5 +150,5 @@ export function habitatHTML(w,id,ja=true){
   row('T · RH · CO₂',fmt(h.kelvin)+' K · '+fmt(100*humidity(h),0)+'% · '+fmt(h.co2*1000,2)+' g')+
   row(D('Solar / radiator','日射 / 放熱'),fmt(h.solar,0)+' W · '+fmt(h.radiator,0)+' W')+
   (h.method?row(D('Cumulative dose · Si','機器の積算線量・Si 換算'),fmt(h.dose*1000,3)+' mGy'):section(w,h,D))
- return html
+ return html+'</details>'+(h.outer?'<small class="red">'+D('Outer hatch open · connected rooms are venting.','外扉が開き、つながった部屋から空気が抜けています。')+'</small>':'')
 }

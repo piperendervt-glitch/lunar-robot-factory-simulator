@@ -2063,3 +2063,7 @@ await import('./dig35.mjs')
 
 await import('./flight35.mjs')
 await import('./explore35.mjs')
+await import('./region36.mjs')
+await import('./surface36.mjs')
+await import('./construction36.mjs')
+await import('./screens36.mjs')

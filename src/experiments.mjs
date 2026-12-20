@@ -3,6 +3,7 @@
 import {alignment,lvdt,relayPulse,corePulse,magAmp} from './elements.mjs'
 import {pages,translate,names,circuit,guide,commonSafety} from './experiment-guides.mjs'
 import {fields,experimentOptions,readNotes,saveNotes,validateMeasurements,loadFraction} from './experiment-values.mjs'
+import {fold,overview} from './panel.mjs'
 
 const escape=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const num=(n,places=3)=>Number(n.toFixed(places))
@@ -117,23 +118,25 @@ export function experimentPanel({ja=true}={},page='lvdt'){
    min+' – '+max+'" value="'+(values[key]??'')+'"><small class="ex-error"></small></label>').join('')
  const section=(en,jp,s)=>'<h4>'+d(en,jp)+'</h4><p>'+s+'</p>'
  return '<section id="experiments" lang="'+(ja?'ja':'en')+'" data-ex-page="'+id+'">'+
-  '<header><strong>'+d('Bench notebook','地上で確かめる　実験ノート')+'</strong><small>'+d('Local only · no mission progress','端末内だけに保存・通常の世界や記録には反映しません')+'</small></header>'+
-  '<nav>'+nav+'</nav><div class="ex-grid"><div><div class="ex-figure">'+
+  overview('<b>'+names(ja)[id]+'</b>　'+g.goal+
+   '<small>'+d('Saved on this device. Measurements change only this comparison.','この端末に保存します。測定値を入力すると、ここでの試算だけが変わります。')+'</small>')+
+  fold('notebooks',d('Choose another experiment','ほかの実験を選ぶ'),'<nav>'+nav+'</nav>')+
+  '<details class="panelFold" data-section="measure"><summary>'+d('Check wiring and safety, then compare measurements','配線と安全を確認し、測定値を比べる')+'</summary><div class="ex-grid"><div><div class="ex-figure">'+
   '<b>'+g.goal+'</b>'+circuit(id,ja)+'<small>'+g.wiring+'</small></div>'+
   '<details><summary>'+d('Before power-on · parts, safety and steps','通電前に確認　部品・安全・測り方')+'</summary>'+
   section('Safety','安全',commonSafety(ja)+' '+g.safety)+section('Materials','用意するもの',g.kit)+
   '<ol>'+g.steps.map(s=>'<li>'+s+'</li>').join('')+'</ol>'+section('If it fails','うまくいかないとき',g.trouble)+'</details>'+
   '<p class="ex-hint">'+d('Estimate · ','試算　')+g.expected+'</p>'+
   (id==='amp'?'<div class="ex-plot">'+powerTrace(values,ja)+'</div>':'')+'</div>'+
-  '<div><h3>'+d('Experimental world','実験値の世界')+'</h3><small>'+d('Ferrite + chip · +2 mm. Swap only this device. Empty fields keep defaults.',
+  '<div><h3>'+d('Estimate with your measurements','測定値を使った試算')+'</h3><small>'+d('Ferrite + chip · +2 mm. Swap only this device. Empty fields keep defaults.',
    'フェライト＋地球基板・偏差 +2 mm。この部品だけを置換。空欄は基準値。')+'</small>'+
   '<div class="ex-fields">'+inputs+'</div><div class="ex-results" aria-live="polite">'+results(id,values,ja)+'</div>'+
   '<p>'+explain(id,ja)+'</p></div></div>'+
-  '<div class="ex-limits"><b>'+d('What transfers','換算の限界')+'</b>　'+g.limits+'</div>'+
+  '<div class="ex-limits"><b>'+d('What transfers','換算の限界')+'</b>　'+g.limits+'</div></details>'+
   '<label class="ex-memo">'+d('Sample, date and observations','試料・日付・気付いたこと')+
   '<input data-ex-memo maxlength="240" autocomplete="off" type="text" value="'+escape(memo)+'"></label>'+
   '<footer><small class="ex-state" role="status">'+(book.invalid?d('Storage unavailable or unreadable.','端末の保存領域またはノートを読み取れません。'):
-   d('Auto-save · export all entries','自動保存・全ページを書き出す'))+'</small><div>'+action('json','JSON')+action('md','Markdown')+'</div></footer></section>'
+   d('Auto-save · export all entries','自動保存・全ページを書き出す'))+'</small><div>'+action('json',d('Save JSON','JSON で保存'))+action('md',d('Save Markdown','Markdown で保存'))+'</div></footer></section>'
 }
 
 function update(root){
@@ -172,7 +175,7 @@ export function bindExperiments(hud){
    if(key===root.dataset.exPage)return
    root.outerHTML=experimentPanel({ja},key)
    const next=hud.querySelector('#experiments')
-   next.querySelector('.sel').focus({preventScroll:true})
+   next.querySelector('summary').focus({preventScroll:true})
    next.scrollIntoView({block:'nearest'})
    return
   }

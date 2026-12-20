@@ -9,6 +9,7 @@ import {nuclear,inventory} from './winter-trial.mjs'
 import {rates,plan} from './sim.mjs'
 import {powerChange,switchState} from './energy.mjs'
 import {levels,realism} from './realism.mjs'
+import {fold,overview} from './panel.mjs'
 
 const num=(n,d=1)=>Number.isFinite(n)?n.toLocaleString('en-US',{maximumFractionDigits:d}):'—'
 const pct=n=>num(n*100,2)+'%'
@@ -128,35 +129,35 @@ import {yearlyKg} from './driver.mjs'
 import {chipRecord} from './compute-ui.mjs'
 function challenge(w,D,preview){
  const q=w.trial,off=nuclear(w),busy=q&&!q.done
- return '<div class="winterSplit"><div><h3>'+D('01　Winter without a reactor','01　原子炉なしで冬を越す')+'</h3>'+
-  '<p>'+D('Keep the south polar plant running for 365.25 Earth days from any start date. Only the live simulation counts. There is no known solution in the game.',
-   '南極で好きな時点から365.25地球日を計測します。合否が出るのは実走だけです。ゲームに正解は登録されていません。')+'</p>'+
+ return '<div class="winterSplit"><div><h3>'+D('Winter without a reactor','原子炉なしで冬を越す')+'</h3>'+
+  '<p>'+D('Record your base for 365.25 Earth days, starting whenever you like. A forecast only estimates how it may fare.',
+   '好きな時点から 365.25 地球日、基地が動き続けられるかを記録できます。見通しの試算と、実際に基地で起きたことを分けて記録します。')+'</p>'+
+  fold('conditions',D('What the record covers','記録する条件と給電の目安'),
   '<ol>'+[D('Survive · no reactor, full receiver and heater power, no overturn. Make contact in each twelfth of the year.',
-   '生存　炉を動かさず、基地通信と保温に全量給電。転倒せず、年を12等分した各区間に通信可能な時間がある。'),
+   '基地の維持　原子炉を使わず、基地通信と保温に全量給電。転倒せず、年を12等分した各区間に通信可能な時間がある。'),
    D('Produce · also use at least 1 kWh of productive work in each period.','生産　各区間でふるい・焼結・組立・抽出・金属加工などの有効仕事を合計1 kWh以上。'),
    D('Expand · also increase the number of frames, towers and vehicles in every period.','拡大　各区間でセル枠・完成した塔・採掘ローバーの合計数を純増させる。')].map(s=>'<li>'+s+'</li>').join('')+'</ol>'+
   '<small>'+D('Natural blackouts are allowed. Choose shifts, build arrays, store heat or reserve gas. The selected realism and overrides stay with the record.',
-   '地形・フレアによる断続は許容します。時間割、発電塔、蓄熱、ガス備蓄などを組み合わせてください。記録には現実度と個別設定が残ります。')+'</small></div>'+
-  '<div><h3>'+D('Surface run','月面の実走')+' · '+profile(w.realism,D)+'</h3>'+
+   '地形やフレアによる通信の途切れは許容します。時間割、発電塔、蓄熱、ガス備蓄が役立ちます。記録には現実度と個別設定が残ります。')+'</small>')+'</div>'+
+  '<div><h3>'+D('Live base','月面の基地')+' · '+profile(w.realism,D)+'</h3>'+
   row(tile(D('Reactor','原子炉'),off?D('Online','稼働中'):D('Inactive','稼働なし'),off?'red':'aqua'),
    tile(D('Days','経過日'),q?num(Math.min(365.25,(w.t-q.start/30)/86400),2)+' / 365.25':'—'))+
   (q?'<p>'+(q.pending?D('Awaiting station report.','基地からの報告を待っています。'):shortfall(q,D))+'</p>':'')+
-  (preview?'<p>'+D('Start the run after landing from Power → Open challenges.','着陸後に「電力」→「公開課題」から実走を始められます。')+'</p>':
-   row(busy?btn('warp',q.waiting?D('Wait at 10,000×','10,000倍で受信を待つ'):D('Finish year without alert stops','通知で止めずに年末まで早送り'),'hot'):btn('start',q?D('Start another year','次の1年を記録'):D('Start recording','実走を記録開始'),'hot',off||w.tip),
-   w.realism.remote&&w.equipment.reactor?btn('jump:fission',D('Reactor','原子炉')):off||w.onboardOff?btn('off',off?D('Shut down','船内炉停止'):D('Restart','再起動')):'',
+  (preview?'<p>'+D('After landing, open Annual projects in Operations to start recording.','着陸後に運営の「年間の取り組み」で記録を始められます。')+'</p>':
+   row(busy?btn('warp',q.waiting?D('Wait at 10,000×','10,000倍で受信を待つ'):D('Finish year without alert stops','通知で止めずに年末まで早送り'),'hot'):btn('start',q?D('Start another year','次の1年を記録'):D('Start recording','記録を開始'),'hot',off||w.tip),
+   w.realism.remote&&w.equipment.reactor?btn('jump:fission',D('Reactor','原子炉')):off||w.onboardOff?btn('off',off?D('Stop onboard generator','船内発電機を止める'):D('Restart onboard generator','船内発電機を再起動')):'',
    q?btn('tab:records',D('Records','記録')):''))+
   (!preview&&!w.realism.remote&&(off||w.onboardOff)?
    powerChange(rates(w),{...w,onboardOff:!w.onboardOff},D,D('After switching the reactor','炉の切替後')):'')+
   (q?.done?'<p>'+D('Export before starting another run.','次の計測を始める前に記録を書き出してください。')+'</p>':'')+
-  '</div><div><h3>'+D('02　Mass driver · export 1,000 t in a year','02　マスドライバーで年間1,000 tを射出')+'</h3>'+
+  '</div></div>'+fold('annualLaunch',D('Annual exports · mass driver','マスドライバーの年間射出量'),'<p>'+D('Annual reference target · 1,000 t','年間の目安 1,000 t')+'</p>'+
   '<p>'+D('Escape payload in the last 365 days','直近365日間に脱出軌道へ射出した正味貨物')+'　'+num(yearlyKg(w)/1000,3)+' t　'+
   D('Best','最高')+' '+num((w.driver?.best||0)/1000,3)+' t '+(w.driver?.best>=1e6?'✓':'')+'</p>'+
-  (preview?'':btn('jump:driver',D('Launch plan','射出計画')))+
-  '</div><div><h3>'+D('03　Annual chip consumption','03　地球製チップの年間消費量')+'</h3>'+
+  (preview?'':btn('jump:driver',D('Launch plan','射出計画'))))+
+  fold('annualChip',D('Annual chip consumption','地球製チップの年間消費量'),
   '<p>'+chipRecord(w,D)+'</p><small>'+D('Rolling 365 days. Counts 25 g chips and 50 g controllers on issue or loss. No target is set.',
    '直近365日の計算チップ 25 g と半導体制御器 50 g の使用・劣化を集計。完成品の内蔵分は除外。目標値は未設定です。')+'</small>'+
-  (preview?'':btn('jump:ops',D('Control layers','運営・計算の分業')))+
-  '<hr><b>'+D('Future challenges · locked','今後の候補・未開放')+'</b><p>04　'+D('Assembly with a 2.6 s prediction horizon','通信遅れの中での組立（2.6 秒先の予測）')+'<br>05　'+D('Reduce factory doubling time','工場の倍加時間の短縮')+'</p></div></div>'
+  (preview?'':btn('jump:ops',D('Operations','運営'))))
 }
 function compare(D){
  if(!variants.length)return ''
@@ -172,7 +173,7 @@ function forecast(w,D){
  return row(btn('annual',D('Simulate one year','1年を試算'),'hot',!!worker||!!w.tip),
   '<small>'+D('Current loadout','現在の構成')+'　'+num(b.mass)+' kg　·　'+num(b.cost,2)+' Cr</small>',variants.length?btn('clear',D('Clear comparisons','比較をクリア')):'')+
   (q?'<div class="spread wrap"><h3>'+D('Plan ','案 ')+(selected+1)+'　'+tag(q,D)+' · '+time(q.start/30,D)+'</h3>'+
-    '<small>PV '+pct(a.pv)+'　'+D('Aging','劣化')+' ×'+a.aging+'　RFC '+pct(a.roundTrip)+'　'+D('Heat loss','熱損失')+' ×'+a.heatLoss+'</small></div>'+
+    '<small>'+D('Solar efficiency ','太陽電池の効率 ')+pct(a.pv)+'　'+D('Aging','劣化')+' ×'+a.aging+D('　Fuel cell cycle ','　燃料電池の往復効率 ')+pct(a.roundTrip)+'　'+D('Heat loss','熱損失')+' ×'+a.heatLoss+'</small></div>'+
     summary(q,D)+compare(D)+
     '<small>'+D('Margin is the minimum battery reserve or the negative unserved energy. Compare by changing cargo, installed hardware or shifts and simulating again.',
      '余裕は最低蓄電量、不足した案は累積不足の負値です。貨物・設置機器・時間割を変えて再試算すると比較できます。')+'</small>'+
@@ -199,14 +200,17 @@ export function mountWinter(root,w,{ja,tab='task',preview=false,seed,dispatch,be
  worker?.terminate()
  worker=null;grid=null;error=''
  const D=(a,b)=>ja?b:a
- const tabs={task:D('Open challenges','公開課題'),map:D('Solar atlas','日照地図'),plant:D('Storage & towers','貯蔵と塔'),forecast:D('Winter outlook','越冬の見通し'),grid:D('Sensitivity','感度'),records:D('Records','記録')}
+ const tabs={task:D('Annual projects','年間の取り組み'),map:D('Solar atlas','日照地図'),plant:D('Storage & towers','貯蔵と発電塔'),forecast:D('Winter outlook','越冬の見通し'),grid:D('Compare assumptions','仮定を比べる'),records:D('Records','記録')}
  const find=s=>root.querySelector(s)
  function render(){
   const body=tab==='task'?challenge(w,D,preview):tab==='map'?mapPanel(D):tab==='plant'?plantPanel(w,D,preview):
    tab==='grid'?gridPanel(D):tab==='records'?records(w,D):forecast(w,D)
-  root.innerHTML='<div class="polarBar">'+Object.entries(tabs).map(([k,v])=>btn('tab:'+k,v,active(k===tab))).join('')+'</div>'+
-   '<div class="spread wrap polarMeta"><small>LOLA　/　'+siteLabel()+'</small><small>'+buildID+'　·　seed '+seed+'</small></div>'+
-   '<div id="winterState" role="status"></div>'+body
+  const options='<div class="polarBar">'+Object.entries(tabs).map(([k,v])=>btn('tab:'+k,v,active(k===tab))).join('')+'</div>'
+  const conditions=fold('survey',D('Location & calculation details','地点と計算の詳細'),
+   '<div class="spread wrap polarMeta"><small>LOLA　/　'+siteLabel()+'</small><small>'+D('Version ','版 ')+buildID+D(' · Random seed ','　乱数の初期値 ')+seed+'</small></div>')
+  root.innerHTML=overview('<b>'+tabs[tab]+'</b>　'+D('Stored at base ','基地の蓄電 ')+num(w.store)+' kWh　'+D('Generation ','発電 ')+num(w.gen)+' kW')+
+   '<div id="winterState" role="status"></div>'+
+   (!preview&&['forecast','task'].includes(tab)?body+fold('winterTabs',D('Winter outlook, sunlight, storage & records','越冬の見通し・日照地図・貯蔵と記録'),options):options+body)+conditions
   status()
   if(tab==='map')drawWinterMap(find('canvas'),layer,ja,w)
  }

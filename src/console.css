@@ -313,3 +313,34 @@ kbd{font:700 12px var(--mono);border:1px solid #526576;border-radius:4px;padding
  #game.driving #joy{display:block;position:absolute;pointer-events:auto;left:var(--edge);bottom:210px;width:99px;height:99px;background:#122333ad;border:2px solid #ffffff45;border-radius:50%}
  #joy i{position:absolute;left:29px;top:29px;width:37px;height:37px;border-radius:50%;background:#a5ced7bb}
 }
+/* Initial readings stay above optional controls. */
+#modal .mainActions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 16px}
+#modal .mainActions button{flex:1 1 9rem;white-space:normal}
+.panelNow{line-height:1.65;padding:10px 14px;margin:8px 0;background:#0003;border-left:3px solid var(--ice);font-variant-numeric:tabular-nums}
+.panelNow small{display:block;margin-top:3px}
+#modal .modal .panelFold,#inspect .panelFold{margin:7px 0;min-width:0}
+#modal .modal .panelFold>summary,#inspect .panelFold>summary{font-weight:bold;padding:11px 12px;cursor:pointer;line-height:1.5;color:var(--w);background:#ffffff0d}
+#modal .modal .panelFold>summary:hover,#inspect .panelFold>summary:hover{background:#ffffff17}
+#modal .modal .panelFold[open]>summary,#inspect .panelFold[open]>summary{margin-bottom:8px;color:var(--ice)}
+#modal .panelFold button{white-space:normal;min-width:0}
+#modal .opsGroups{grid-template-columns:minmax(0,1fr);gap:0;margin:8px 0}
+#modal .opsGroups .mainActions{margin:6px 0}
+#modal .opsGroups .opsLinks{grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr))}
+#modal .opsGroups>details>div{max-width:100%;overflow:auto}
+#modal .modal .prod-stages{grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr))}
+#modal .modal .prod-stages .prod-step{grid-column:auto}
+#modal .dispatch #manifest button{font-size:12px;padding:5px}
+#modal .dispatch #manifest .spread{flex-wrap:wrap}
+#modal .dispatch #manifest .buttons{margin-left:auto}
+#modal .dispatch #manifest input{width:60px}
+#modal .dispatch #manifest label{overflow-wrap:anywhere}
+#modal .panelFold :is(select,input){max-width:100%}
+#modal .panelFold .jobDraft select{min-width:0}
+#modal .panelFold .opsLinks{margin-bottom:8px}
+#modal .modal .launchLine small{line-height:1.6}
+#modal .production details.panelFold{padding:0;border:0}
+#modal .modal .mainActions button{word-break:normal}
+#modal[data-screen=contracts] .financeNav{grid-template-columns:repeat(auto-fit,minmax(min(125px,100%),1fr))}
+#modal[data-screen=port] [data-key="service:pave"]{display:block;width:100%;padding:10px;opacity:1}
+#modal[data-screen=port] [data-key="service:pave"] small{display:block;color:var(--gold);margin-top:3px}
+#modal .opsGroups>.panelFold{margin:3px 0}

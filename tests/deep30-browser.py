@@ -53,6 +53,7 @@ with sync_playwright() as p:
     load("intro-buried")
     page.evaluate("lab.cmd('rooms:'+lab.w.habitats.at(-1).id)")
     assert page.locator(".deepSection").count() == 1
+    page.locator('#inspect [data-section^="room-"] > summary').first.click()
     for state in [False, True]:
         page.locator('.shell30 button[data-hab*="cooling"]').click()
         assert page.evaluate("lab.w.habitats.at(-1).cooling") == state
@@ -60,6 +61,7 @@ with sync_playwright() as p:
 
     load("division-outage")
     page.evaluate("lab.cmd('ops')")
+    page.locator('#modal [data-section="division"] > summary').click()
     assert page.locator("#compute30 .layer30 b").count() == 3
     assert "0 Mbit/s" in page.locator("#compute30 summary").inner_text()
     assert page.locator('#compute30 [data-key="offload:route"]').is_disabled()
@@ -69,6 +71,7 @@ with sync_playwright() as p:
 
     load("adit-town")
     page.evaluate("lab.cmd('rooms:4')")
+    page.locator('#inspect [data-section="visit"] > summary').click()
     click("walk:4:surface")
     page.evaluate("lab.render()")
     assert page.evaluate("lab.u.observe==='walk' && lab.u.walk.surface===true")

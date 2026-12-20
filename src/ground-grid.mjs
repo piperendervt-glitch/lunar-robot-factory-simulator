@@ -7,6 +7,15 @@ import {SCALE} from './terrain.mjs'
 // slope supporting the remote reactor, even when its feet were correct.
 export const N=385
 const mid=(N-1)/2,segments=128
+// Signed metres, relative to the original survey. The shader receives
+// the same displacement as the geometry, including when a cut is filled.
+export function putHeight(p,disturbed,base,i,dz){
+ const z=Math.fround(base[i]+dz)
+ if(p.getZ(i)===z&&disturbed.getX(i)===Math.fround(dz))return false
+ p.setZ(i,z)
+ disturbed.setX(i,dz)
+ return true
+}
 export function axis(i){
  const d=Math.abs(i)-13*SCALE
  return d<=0?i/SCALE:Math.sign(i)*(13+.5*d+d*d/961)

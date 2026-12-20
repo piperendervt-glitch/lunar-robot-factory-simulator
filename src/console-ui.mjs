@@ -1,4 +1,5 @@
 import {glossary} from './terms.mjs'
+import {partCard} from './construction.mjs'
 import {specs,early} from './power.mjs'
 import {contracts,origin} from './contracts.mjs'
 import {items,itemName} from './manifest.mjs'
@@ -13,7 +14,7 @@ import {blueprints,buildingKinds} from './architecture.mjs'
 // The table describes the surface console. Pilot controls have their own context.
 export const bindings={
  'm:base':['Home','Base view','視点を基地に戻す'],'m:drive':['KeyG','Drive rover','ローバーを運転'],'m:build':['KeyQ','Build','建設'],
- catalog:['KeyC','Build menu','建設一覧'],rotate:['KeyX','Rotate face','面を回す'],advise:['KeyR','Suggest','候補'],
+ catalog:['KeyC','Build menu','建設一覧'],rotate:['KeyX','Rotate direction','向きを回す'],advise:['KeyR','Find an opening','空き場所を探す'],
  place:['KeyB','Place','施工を指示'],collect:['KeyE','Start / finish digging','掘る・やめる'],unload:['KeyZ','Unload at hopper','ホッパーに降ろす'],atlas:['KeyM','Map','地図'],
  ops:['KeyF','More','運営'],production:['KeyP','Flow','生産'],fleet:['KeyL','Fleet','機体'],
  search:['Slash','Search','検索'],notices:['KeyN','Notices','知らせ'],goals:['KeyO','Long-term questions','長い目で考える'],
@@ -46,12 +47,14 @@ export function permitted(w,token){
  return kind==='shape'?Object.hasOwn(shapes,key)&&(w.realism.structure||key==='frame'):
   kind==='kit'&&Object.hasOwn(specs,key)&&(w.free||early(key))&&!(key==='reactor'&&w.realism.remote)
 }
-export function toolbar(w,u,slots,register,{D,button,name,stone}){
+export function toolbar(w,u,slots,register,ui){
+ const {D,button,name,stone}=ui
  const chosen=u.town?'town:'+u.town.kind+(u.town.kind==='blueprint'?':'+u.town.index:''):u.k?'kit:'+u.k:'shape:'+u.shape
  return slots.map((token,i)=>{
   const [group,k]=token.split(':')
   const title=group==='town'?townToken(k,D)+(k==='blueprint'?' #'+(1+Number(token.split(':')[2])):''):group==='kit'?name(k):stone.name(k)
-  return button((register?'bindSlot:':'slot:')+i,'<kbd>'+(i+1)+'</kbd><span>'+title+'</span>',token===chosen?'sel':'',!register&&!permitted(w,token),title)
+  const extra=u.mode==='build'&&group!=='town'?partCard(w,u,group,k,ui):''
+  return button((register?'bindSlot:':'slot:')+i,'<kbd>'+(i+1)+'</kbd><span>'+title+'</span>'+extra,token===chosen?'sel':'',!register&&!permitted(w,token),title)
  }).join('')
 }
 export function keyPanel(map,selected,{D,button}){
@@ -255,13 +258,13 @@ export function guide(w,{D,button,profile,key}){
   [['Production','生産',productionSteps],['Logistics','物流',logisticsSteps],['Settlement & crew','建築・居住・住民',settlementSteps],['Spaceport & launches','宇宙港・射出',[...portSteps,orbitStep]],['Underground & control','地下・分業',undergroundSteps]].map(([en,jp,steps])=>
    '<details><summary>'+D(en,jp)+'</summary><div class="unlock">'+steps.map(([,k,a,b,c,d])=>step(k,D(a,b),D(c,d))).join('')+'</div></details>').join('')+
   '<details><summary>'+D('Working conditions','作業条件')+'</summary>'+['drive','excavate','arm','battery','structure','radio','earthOnly'].map(k=>'<p>'+(w.realism[k]?'✓ ':'○ ')+D(...features[k].name)+'<br><small>'+D(...features[k].detail)+'</small></p>').join('')+'</details>'+
-  '<h3>'+D('Glossary','用語集')+'</h3><dl>'+glossary(D)+
-  entry(D('Anchor / cell','接合元・セル'),D('An existing support and its powered rail. Attach to one of six faces.','設置済みの支持部材と給電レール。6面から接続を選びます。'))+
+  '<details><summary>'+D('Glossary','用語集')+'</summary><dl>'+glossary(D)+
+  entry(D('Support / power cell','支え・給電セル'),D('An existing part carries a powered rail. Attach a new part to one of its six faces.','給電レールのある部材が支えになります。新しい部材は六つの面のどれかにつなげます。'))+
   entry(D('Safety factor','安全率'),D('Capacity divided by applied load. Below one predicts failure.','強度と作用荷重の比。1未満は破損予測です。'))+
   entry(D('Sinter feed / coarse grains','焼結材・粗い粒'),D('Sorted fractions for the furnace and the oxygen plant.','ふるい分けた炉向けの原料と、酸素抽出に使える残りの土。'))+
   entry(D('Core / spares','コア・予備品'),D('Imported precision hardware and parts. Local feed cannot replace them.','地球製の精密機器と部品。焼結材では代用できません。'))+
   entry(D('kW / kWh','kW・kWh'),D('Instantaneous power / energy generated, spent or stored.','瞬時の電力と、発電・消費・蓄電したエネルギー。'))+
-  ''+'</dl>'
+  '</dl></details>'
 }
 
 export function searchIndex(w,{D,name,ja,stone}){

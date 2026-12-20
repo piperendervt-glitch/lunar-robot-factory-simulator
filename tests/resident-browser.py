@@ -41,7 +41,9 @@ with sync_playwright() as session:
         page.locator(scope+'[data-key="'+command+'"]:visible').first.click(timeout=8000)
 
     click('ops')
+    page.locator('#modal [data-section="people"] > summary').click()
     click('people')
+    page.locator('#modal [data-section="booking"] > summary').click()
     page.locator('#crewPlan [name="days"]').fill('30')
     page.locator('#crewPlan [name="backup"]').check()
     page.locator('#crewPlan [name="recycle"]').check()
@@ -82,6 +84,14 @@ with sync_playwright() as session:
     assert '16.98' in page.locator('.sign28').first.inner_text()
     load_fixture(page, 'report')
     page.evaluate("lab.run(130)")
+    # Reports arrive in Notices and the player decides when to read them.
+    assert not page.evaluate('lab.modal')
+    click('notices')
+    report = page.locator('#modal [data-key="jump:inquiry"]').first
+    if not report.is_visible():
+        page.locator('#modal [data-section="older"] > summary').click()
+    assert report.is_visible()
+    report.click()
     assert page.evaluate('lab.modal') == 'inquiry'
     assert '180.00 Cr' in page.locator('.inquiry').inner_text()
     click('brief')

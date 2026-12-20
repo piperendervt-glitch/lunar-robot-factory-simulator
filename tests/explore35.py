@@ -79,6 +79,7 @@ with sync_playwright() as p:
         press('m')
         assert not ev("lab.atlas.open")
         press('k')
+        page.locator('#modal details:has([data-key="pin:buildfilm"]) > summary').last.click()
         click('pin:buildfilm','#modal')
         tick()
         assert ev("lab.u.pin.id==='buildfilm'&&lab.u.pin.placement.k==='film'")

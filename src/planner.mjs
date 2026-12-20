@@ -165,7 +165,7 @@ export function planner(element,ja,handlers){
     </section>
     <section id="briefing">
      <div>${title('03','Flight profile','飛行計算')}<div id="limits"></div></div>
-     <div>${title('04','Surface outlook','着陸後の見通し')}${button('winter',D('Open challenge · Winter outlook','公開課題・越冬の見通し'),'class="sel"')}<div id="outcomes"></div></div>
+     <div>${title('04','Surface outlook','着陸後の見通し')}${button('winter',D('Annual projects · Winter outlook','年間の取り組み・越冬の見通し'),'class="sel"')}<div id="outcomes"></div></div>
     </section>
    </div>
   </div>

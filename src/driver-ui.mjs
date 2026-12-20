@@ -7,6 +7,7 @@ import {dock} from './realism.mjs'
 import {townStock} from './town.mjs'
 import {townCargo} from './town-cargo.mjs'
 import {metalName} from './metallurgy.mjs'
+import {fold,overview} from './panel.mjs'
 
 const fmt=(x,n=1)=>Number.isFinite(x)?x.toFixed(n):'—'
 const row=(k,v)=>'<div class="spread wrap"><small>'+k+'</small><b class="mono">'+v+'</b></div>'
@@ -79,7 +80,7 @@ export function driverEditor(w,draft,ui){
    '<div class="routeBill">'+Object.entries(q.parts).map(([k,n])=>'<span class="'+(q.missing.includes(k)?'red':'')+'">'+
     (townCargo[k]?.[ja?4:3]||metalName(k,ja))+' '+n+' / '+fmt(townStock(w,k),0)+'</span>').join('')+'</div>'
  }
- html+='<div class="caution">'+reason(q.err,D)+'</div><div class="flex wrap">'+button('routeUndo','↶')+
+ html+='<div class="caution">'+reason(q.err,D)+'</div><div class="flex wrap">'+button('routeUndo',D('Undo','元に戻す'))+
   button('routeLay',D('Build 100 m','100 m 施工'),'hot',!!q.err)+button('driverMap',D('Survey','方位図'))+button('earth',D('Order','調達'))+'</div>'
  return {html,preview:{...q,kind:'driver',waypoints:draft.points}}
 }
@@ -96,44 +97,53 @@ export function driverPanel(w,values,ui,preview){
  const a=q?.prediction?.nominal
  const title=D('Mass driver','マスドライバー')
  const l=preview||d||pilot
- let html='<div class="spread wrap"><b>'+title+'　'+(l.length||0)+' m　'+phase(d?.job?.phase||d?.shot?.phase,D)+'</b><div class="flex wrap">'+
-  button('route:driver',D('Build / extend','建設・延伸'))+button('watchDriver',D('View site','現地を見る'),'',!d)+button('spaceport',D('Spaceport','宇宙港'))+'</div></div>'
+ const site=button('route:driver',D('Build / extend','建設・延伸'))+(d?button('watchDriver',D('View site','現地を見る')):'')+button('spaceport',D('Spaceport','宇宙港'))
+ let html=overview('<b>'+title+'　'+(preview?D('Plan ','計画 ')+l.length+' m':!d?.length&&!d?.job?D('Not built','未建設'):
+  D('Track length ','走路 ')+(d.length||0)+' m　'+phase(d?.job?.phase||d?.shot?.phase,D))+'</b>'+
+  (!d?.length?'<small>'+D('An electric track accelerates cargo. A 100 m section allows a captive test. The map shows a possible alignment.','電力で荷物を加速する走路です。100 m で試射できます。地図には計画例を表示します。')+'</small>':''))
  if(!d?.length||preview){
   if(d?.job)html+=row(D('Crew / train','採掘ローバー / 敷設機'),(w.lineWork?.trip||0)+' / '+(w.lineWork?.trips||0)+'　'+d.job.trip+' / '+d.job.trips)
-  return html+driverMap(w,l,null,ui)+'<p>'+D('Start with 100 m. For escape at 30 g allow 9.63 km plus braking. People travel by lander.','まず100 mで試射。脱出には30 gで9.63 kmに加え制動路が必要です。人は着陸機で移動します。')+'</p>'
+  return html+'<div class="mainActions">'+site+'</div>'+fold('alignment',D('Map and track length','地形図と必要な走路の長さ'),driverMap(w,l,null,ui)+'<p>'+D('At 30 g, escape requires 9.63 km plus braking. People travel by lander.','脱出には 30 g で 9.63 km に加え制動路が必要です。人は着陸機で移動します。')+'</p>')
  }
  const labels={test:D('Captive test','保持試射'),surface:D('Surface','弾道輸送'),orbit:D('Lunar orbit','月周回'),l1:'L1',escape:D('Escape','脱出'),asteroid:D('Asteroid transfer','小惑星移行')}
  const goods={feed:D('Sinter feed','焼結材'),oxygen:'O₂',water:'H₂O',metal:D('Sheet','金属板'),propellant:'H₂ + O₂',motor:D('Motor','モーター'),lBuilder:D('Builder','月で作った結合ロボット'),lRover:D('Mining rover','月で作った採掘ローバー')}
- html+='<div class="driverFields" id="shotPlan">'+choose('target',D('Target','目標'),o.target,labels)+
-  choose('key',D('Cargo','積荷'),o.key,goods)+num('kg','kg',o.kg,.5)+num('g','g',o.g)+
+ html+=fold('site',D('Construction and site','建設と現地の確認'),'<div class="mainActions">'+site+'</div>')+
+  '<p>'+D('Target ','目標 ')+labels[o.target]+D('　Cargo ','　積み荷 ')+goods[o.key]+' '+o.kg+' kg</p>'+
+  '<details class="panelFold" data-section="shot"><summary>'+D('Cargo, destination and acceleration','積み荷・行き先と加速の指定')+'</summary>'+
+  '<div class="driverFields" id="shotPlan">'+choose('target',D('Target','目標'),o.target,labels)+
+  choose('key',D('Cargo','積荷'),o.key,goods)+num('kg',D('Mass kg','質量 kg'),o.kg,.5)+num('g',D('Acceleration g','加速度 g'),o.g)+
   (o.target==='surface'?num('range',D('Range m','距離 m'),o.range):'')+num('seconds',D('Period s','周期 s'),o.seconds)+'</div>'
  if(remote)html+='<div class="flex wrap">'+button('shot:predict',D('Request site prediction','現地に予測を照会'))+
   '<small>'+(matched?D('Report at ','予測受信　T＋')+duration(report.t):D('Flat estimate. Site checks on reception.','地形未観測。平面で概算し受信時に再判定。'))+'</small></div>'
- if(q.hazards?.length)html+='<p class="caution">'+D('In the firing line or fall zone','射線・落下域に施設あり')+'　'+q.hazards.map(p=>'('+fmt(p.x)+', '+fmt(p.y)+')').join('　')+'</p>'
+ html+='</details>'
+ if(q.hazards?.length)html+='<p class="caution">'+D('In the firing line or fall zone','射線・落下域に施設あり')+'　'+q.hazards.map(p=>'('+fmt(p.x)+', '+fmt(p.y)+') m').join('　')+'</p>'
  if(a){
   const p=q.prediction
   const hop=Math.hypot(d.x-dock.x,d.y-dock.y)
   const power=(kw,n=1)=>n*transfer(kw/n,hop+d.length,5000).net
   const fastest=(80+hop/.25)*.5/power(.5)+q.energy*3600/power(charger(d),d.feeds)+q.cycle
   const blocked=o.target==='surface'&&(!a.impact||a.err||Math.abs(a.range-q.range)>1)
-  html+='<div class="driverData">'+row(D('Release','射出速度'),fmt(q.speed,2)+' m/s')+
+  html+=fold('prediction',D('Speed, energy and strength','速度・電力量と強度の予測'),'<div class="driverData">'+row(D('Release','射出速度'),fmt(q.speed,2)+' m/s')+
    row(D('Drive + brake','加速 ＋ 制動'),fmt(q.length)+' + '+fmt(q.brake)+' m')+
    row(D('Stage / bank','区間 / 蓄電'),fmt(q.stage,3)+' / '+2*d.banks+' kWh')+
    row(D('Energy / heat','電力積算 / 排熱'),fmt(q.energy,3)+' / '+fmt(q.heat,3)+' kWh')+
    row(D('Peak / average','瞬時 / 平均'),fmt(q.peak/1000,2)+' MW / '+fmt(q.average,2)+' kW')+
    row(D('Minimum cycle at rated input','定格での最短周期'),duration(fastest))+
    row(D('Heat / cooling','計画排熱 / 放熱能力'),fmt(q.heatKW,2)+' / '+fmt(.01*d.length,2)+' kW')+
-   row(D('Charger / recovery','充電上限 / 回収'),fmt(charger(d))+' kW / '+duration(q.cycle))+'</div>'
-  html+=strength(q.structure,D)
+   row(D('Charger / recovery','充電上限 / 回収'),fmt(charger(d))+' kW / '+duration(q.cycle))+'</div>'+
+   strength(q.structure,D)+
+   row(D('Expansion for 250 K rise','温度が 250 K 上がったときの伸び'),fmt(q.thermal.metres,2)+' m')+
+   row(D('Velocity / azimuth / elevation error','速度・方位・仰角の誤差'),'±'+fmt(p.dv,3)+' m/s　±'+fmt(p.dAz,3)+'°　±'+fmt(p.dPitch,3)+'°　→ '+fmt(p.miss)+' m'))
+  if(q.structure?.stress>1)html+='<p class="caution">'+D('The track may fail under this load.','この荷重では走路が壊れる恐れがあります。')+'</p>'
+  if(q.thermal.buckled)html+='<p class="caution">'+D('Heating may buckle the track.','熱で走路が曲がる恐れがあります。')+'</p>'
   if(blocked)html+='<p class="caution">'+D('Terrain or guideway intercepts the trajectory before the target.','地形・走路と干渉し指定地点に届きません。')+'</p>'
   if(q.seconds<fastest||q.heatKW>.01*d.length)html+='<p class="caution">'+D('Requested period exceeds handling, power or cooling capacity.','指定周期では搬送・電力・放熱のいずれかが不足します。')+'</p>'
   if(q.err)html+='<b class="caution">'+reason(q.err,D)+'</b>'
   html+='<div class="flex wrap">'+button('shot:fire',D('Fire once','1 発射出'),'hot',!!q.err)+
    (d.repeat?button('shot:stop',D('End series','定期射出停止')):button('shot:repeat',D('Repeat','定期射出'),'',!!q.err))+
    (o.target==='test'?'':button('shot:receiver',(o.target==='surface'?D('Land net','制動網を送る'):D('Hire catcher','捕集船を契約'))+'　'+credits(receiverCost(w,o.target)),'',!!(o.target==='surface'?blocked||d.delivery:d.customers[o.target])))+
-   '<small>'+D('Expansion','熱伸び')+' Δ250 K · '+fmt(q.thermal.metres,2)+' m '+(q.thermal.buckled?D('Buckling risk','座屈注意'):'')+'</small></div>'
-  html+=driverMap(w,d,remote&&!matched?(d.shot||d.last):q,ui)
-  html+=row(D('Velocity / azimuth / elevation error','速度・方位・仰角の誤差'),'±'+fmt(p.dv,3)+' m/s　±'+fmt(p.dAz,3)+'°　±'+fmt(p.dPitch,3)+'°　→ '+fmt(p.miss)+' m')
+   '</div>'
+  html+=fold('map',D('Flight and landing map','飛行と着地点の地図'),driverMap(w,d,remote&&!matched?(d.shot||d.last):q,ui))
   if(o.target==='surface')html+=row(D('Receiver · 10 m stroke','制動網・制動長 10 m'),fmt(a.arrival)+' m/s　'+
    (d.delivery?duration(d.delivery.arrival-w.t):!d.net?D('No net','未設置'):q.catchable?D('In range','捕集圏内'):D('Will miss','捕集圏外')))
   if(!['surface','test'].includes(o.target)){
@@ -151,11 +161,11 @@ export function driverPanel(w,values,ui,preview){
  if(d.result)html+=row(D('Last handoff','直近の受け取り'),(d.result.caught?D('Caught','捕集'):D('Lost','喪失'))+' · '+goods[d.result.key]+' '+fmt(d.result.net)+' kg · '+credits(d.result.revenue))
  if(d.flying?.length)html+=row(D('In flight / next arrival','飛行中 / 次の到着'),d.flying.length+' · '+duration(Math.min(...d.flying.map(f=>f.due))-w.t))
  if(d.blocked)html+='<p class="caution">'+reason(d.blocked,D)+'</p>'
- html+='<div class="driverData">'+row(D('Used / hot','消費積算 / 残熱'),fmt(d.energy)+' / '+fmt(d.hot)+' kWh')+
+ html+=fold('history',D('Usage, shipping and records','使用量と輸送・記録'),'<div class="driverData">'+row(D('Used / hot','消費積算 / 残熱'),fmt(d.energy)+' / '+fmt(d.hot)+' kWh')+
   row(D('Received / lost','受領 / 損失'),fmt(d.received)+' / '+fmt(d.lost)+' kg')+
   row(D('Escape in 365 days','365日間の脱出量'),fmt(yearlyKg(w)/1000,3)+' / 1,000 t')+'</div>'+
   '<p>'+D('Trial uses sinter feed. Sealed liquids need a 1 kg flight tank. Machines ship whole.','試射は焼結材を保持。液体には密閉缶 1 kg が必要。機材は一式単位。')+
   '　'+D('Rating','積荷の上限')+' '+payloadLimits[o.key]+' g　'+D('At 3 g people would need','人は 3 g で')+' '+fmt(driverLength(2380,3)/1000)+' km'+D(' to escape. Use a lander.',' 必要なため着陸機を使用。')+'</p>'+
-  '<div class="flex wrap">'+button('shot:reserve',d.robot?goods[d.robot.id]:d.reserve?D('Cancel robot hold','発送保留を解除'):D('Hold next lunar robot','次の月で作ったロボットを発送用に保留'),d.reserve?'sel':'',!!d.robot)+button('winter:task',D('Challenges','公開課題'))+'</div>'
+  '<div class="flex wrap">'+button('shot:reserve',d.robot?goods[d.robot.id]:d.reserve?D('Cancel robot hold','発送保留を解除'):D('Hold next lunar robot','次の月で作ったロボットを発送用に保留'),d.reserve?'sel':'',!!d.robot)+button('winter:task',D('Annual projects','年間の取り組み'))+'</div>')
  return html
 }

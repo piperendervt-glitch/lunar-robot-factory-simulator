@@ -19,8 +19,11 @@ import {flareNotice} from '../src/safety.mjs'
 import {demonstrations} from './other31.mjs'
 import {extendToOrbit} from './short31.mjs'
 const all=process.env.PASS31_ALL==='1'
+// Optional comparison run using the existing first-flight checkbox.
+// Keep its checkpoints separate from unmodified preset campaigns.
+const pack=process.env.PASS36_PACK==='1'
 const [level='intro',resume]=process.argv.slice(2),D=86400
-const dir=(process.env.PASS31_DIR||'logs/pass31')+'/'+level+'/'
+const dir=(process.env.PASS31_DIR||'logs/pass31')+'/'+level+(pack?'-battery':'')+'/'
 mkdirSync(dir,{recursive:true})
 const write=(name,data)=>writeFileSync(dir+name+'.json',JSON.stringify(data))
 const read=name=>JSON.parse(readFileSync(dir+name+'.json'))
@@ -48,7 +51,8 @@ const w=resume?restorePower(read(resume)):workflow(level,false,world=>{
  assert.equal(executeCommand(world,{cmd:'haul',args:['repeat']}),'')
  stage(world,'factory')
  return world
-},null,observe,teachTrip)
+},null,observe,teachTrip,pack?{battery:true}:{})
+if(pack)assert.ok(w.realism.battery)
 assert.equal(w.plan.landed,4191)
 assert.equal(w.realism.preset,level)
 assert.ok(!w.accounts.adjusted)

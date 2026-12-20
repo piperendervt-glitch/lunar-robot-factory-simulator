@@ -31,6 +31,15 @@ export function mapProjection(origin,az,pixels,cx,cy){
  }
 }
 
+// In the flat view a storey is drawn at the frame's top. Invert its
+// projected metre axes, including base tilt and the layer offset.
+export function mapDeckPoint(post,x,y,z){
+ const [ox,oy]=post(0,0,z),[ex,ey]=post(1,0,z),[nx,ny]=post(0,1,z)
+ const a=ex-ox,b=nx-ox,c=ey-oy,d=ny-oy,det=a*d-b*c
+ if(!det)return null
+ return {x:((x-ox)*d-(y-oy)*b)/det,y:((y-oy)*a-(x-ox)*c)/det}
+}
+
 // Simplified sectional drawings for the existing parts picker.
 function sections(){
  const paths={
@@ -466,7 +475,7 @@ export function mapView(canvas){
    const ghost=c===u.preview?.dest,selected=c.id===u.sel&&build
    const b=ghost?envelope(c):c
    const [x,y]=post(b.x,b.y,c.z)
-   const color=ghost?(u.preview.err?'#ff8c71':gold):selected?ice:white
+   const color=ghost?(u.preview.err||u.preview.issue?'#ff725f':'#5eff9a'):selected?ice:white
    const width=(ghost?b.width:.92)*pixels,height=(ghost?b.depth:.92)*pixels
    g.save();g.translate(x,y);g.rotate(a)
    g.lineWidth=selected?3:1.5
@@ -509,7 +518,8 @@ export function mapView(canvas){
    line([{x,y:y-32},{x:x-10*sin(a),y:y-32-10*cos(a)}],ice)
    text(x-15*sin(a),y-32-15*cos(a),'N',ice)
   }
-  return {project,post,ground:(x,y)=>project({x,y}),r:w.rovers.length?project(w.rovers[0]):[0,0,false]}
+  const buildRay=(x,y)=>z=>mapDeckPoint(post,x,y,z+(u.k?0:u.h/2))
+  return {project,post,buildRay,ground:(x,y)=>project({x,y}),r:w.rovers.length?project(w.rovers[0]):[0,0,false]}
  }
  function pick(x,y,build,groundOnly=false){
   if(!projection)return null

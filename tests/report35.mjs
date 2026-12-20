@@ -122,5 +122,5 @@ const text=[
  '検査は '+stages.length+' 地点の支払い記録を最後の台帳の先頭から照合し、各時点の初便、経済設定、現実度、お手本、収支を比較する。全契約の識別子、契約金、支払時刻、射出速度、捕集の成否も検査する。',
  ''
 ].join('\n')
-writeFileSync('docs/through35.md',text)
+if(!process.argv.includes('--verify'))writeFileSync('docs/through35.md',text)
 console.log('PASS',summary)
