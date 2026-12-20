@@ -1,5 +1,5 @@
 # Assemble the promo: clips from captured frames, captions, music and voice.
-# usage: python tools/promo/build.py   (after takes.sh has filmed s3..s8 and narration.json has been recorded)
+# usage: python tools/promo/build.py [--nocaptions]   (after takes.sh has filmed s3..s8 and narration.json has been recorded)
 # Clip times are seconds from the first frame of a take; a frame stays on screen until the next one was painted.
 import json, bisect, subprocess, os, sys, textwrap, pathlib
 from PIL import Image, ImageDraw, ImageFont
@@ -72,7 +72,7 @@ VO = [
  (N / 'promo-03.wav', S['E'] + 0.5, None, "Then look further out. Choose your route on the orbit chart, cross to the asteroid Ryugu, and bring its carbon home."),
  (N / 'promo-04.wav', S['F'] + 0.3, None, "Here, the rules are physics.|Power, heat, wheel slip and orbits are all simulated.|Raise the realism level, and wear, radio outages and radiation come with it.|The harder the setting, the closer you are to the real Moon."),
  (N / 'promo-05.wav', S['G'] + 0.3, None, "Some of these problems are unsolved in the real world too. How does a base survive the polar winter without a reactor? If you have an idea, try it here, and tell us."),
- (N / 'promo-06.wav', S['H'] + 1.1, None, None),
+ (N / 'promo-06.wav', S['H'] + 1.1, None, "~The realer the game, the nearer the Moon."),   # ~ = spoken, shown on the closing card instead of a caption
 ]
 def dur(f): return float(run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', str(f)]).stdout)
 # ---- captions
@@ -99,12 +99,15 @@ def caption(text, name):
 import re
 overlays = []  # file, x, y, t0, t1
 k = 0
+NOCAP = '--nocaptions' in sys.argv   # leave the captions out of the picture (for players that show subtitle files)
+CUES = []       # start, end, text of every spoken line, for subtitles.py
 def pauses(f):
     r = subprocess.run(['ffmpeg', '-v', 'info', '-i', str(f), '-af', 'silencedetect=noise=-32dB:d=0.18', '-f', 'null', '-'], capture_output=True, text=True, encoding='utf-8', errors='replace').stderr
     a = [float(x) for x in re.findall(r'silence_start: ([0-9.]+)', r)]; b = [float(x) for x in re.findall(r'silence_end: ([0-9.]+)', r)]
     return [(x + y) / 2 for x, y in zip(a, b)]
 for f, start, cut, text in VO:
     if not text: continue
+    burn = not text.startswith('~') and not NOCAP; text = text.lstrip('~')
     L = cut or dur(f); parts = [p.strip() for p in re.split(r'(?<=[.?!])\s+', text) if p.strip()]
     groups = []
     for p in parts:   # keep short sentences together so each caption stays up long enough to read
@@ -117,9 +120,12 @@ for f, start, cut, text in VO:
         edges.append(min(near, key=lambda p: abs(p - guess)) if near else guess)
     edges.append(L)
     for i, g in enumerate(groups):
+        a, b = start + edges[i], start + edges[i + 1] + (0.3 if i == len(groups) - 1 else 0)
+        CUES.append((round(a, 3), round(b, 3), g)); print('caption %.2f-%.2f %s' % (a, b, g))
+        if not burn: continue
         name = f'cap{k:02d}.png'; w, h = caption(g, name)
-        overlays.append((W / name, (1920 - w) // 2, 1080 - 96 - h, start + edges[i], start + edges[i + 1] + (0.3 if i == len(groups) - 1 else 0))); k += 1
-        print('caption %.2f-%.2f %s' % (overlays[-1][3], overlays[-1][4], g))
+        overlays.append((W / name, (1920 - w) // 2, 1080 - 96 - h, a, b)); k += 1
+(W / 'cues.json').write_text(json.dumps(CUES, ensure_ascii=False, indent=1), encoding='utf-8')
 # ---- text cards
 def card(lines, name, width=1920, height=1080, shade=0):
     im = Image.new('RGBA', (width, height), (4, 8, 12, shade)); d = ImageDraw.Draw(im); y = lines[0][3] if len(lines[0]) > 3 else 0
@@ -170,7 +176,7 @@ fc.append(''.join(vs) + f"amix=inputs={len(VO)}:normalize=0:duration=longest,vol
 fc.append("[music][key]sidechaincompress=threshold=0.03:ratio=3:attack=80:release=900[duck]")
 fc.append(f"[duck][vo]amix=inputs=2:normalize=0:duration=longest,alimiter=limit=0.8:level=0:attack=4:release=60,atrim=0:{TOTAL:.3f},afade=t=out:st={TOTAL - 1.5:.3f}:d=1.5[aout]")
 (W / 'filter.txt').write_text(';\n'.join(fc), encoding='utf-8')
-out = P / 'LunarRobotFactorySimulator-promo-en.mp4'
+out = P / ('LunarRobotFactorySimulator-promo-en-nocaptions.mp4' if NOCAP else 'LunarRobotFactorySimulator-promo-en.mp4')
 cmd += ['-filter_complex_script', str(W / 'filter.txt'), '-map', '[vout]', '-map', '[aout]', '-t', f'{TOTAL:.3f}', '-r', str(FPS),
         '-c:v', 'libx264', '-crf', '18', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-c:a', 'aac', '-b:a', '192k', str(out)]
 run(cmd)

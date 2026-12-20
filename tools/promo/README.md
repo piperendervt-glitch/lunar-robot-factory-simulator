@@ -36,3 +36,18 @@ video are written to `logs/promo/`, which is not tracked.
 
 Python with Playwright and Pillow, Google Chrome, ffmpeg, and the Segoe UI
 fonts that ship with Windows (the caption font paths are in `build.py`).
+
+## For the video page
+
+- `python tools/promo/build.py --nocaptions` writes a second video with no
+  captions in the picture, for players that show subtitle files.
+- `python tools/promo/subtitles.py` writes `logs/promo/youtube/subtitles.en.srt`
+  and `subtitles.ja.srt` from the spoken lines and times of the last build
+  (`subtitles.ja.json` holds the Japanese lines). The `.above-captions.vtt`
+  files are placed above the captions in the picture, for the build that has
+  them.
+- `python tools/promo/thumbshot.py <game html> <profile> <out dir> <steps...>`
+  saves 2560x1440 stills of the developed base with every screen element
+  hidden. `python tools/promo/thumbnail.py <still.png> <out dir>` adds the
+  headline and writes `thumbnail-en.jpg` and `thumbnail-ja.jpg` (1920x1080).
+  The still used: `z-240x2 r160,0 r160,0 r160,-40 z240x3 r200,0 r200,-30 z-240x1 s:b1`.
