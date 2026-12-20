@@ -54,10 +54,10 @@ export function comparison(w,p,D){
  if(list.some(a=>!a))return ''
  const labels=[D('Installed kg','据付 kg'),D('m³/t','容積 m³/t'),D('Earth kg','地球製 kg'),D('Small launches / 8','8室分の小型便'),D('Site h','施工 h'),D('Leak g/d','漏れ g/日'),D('Load / MPa limit','応力 / 限界 MPa'),D('Tear % / cold MPa¹','破れ率 / 冷間余裕¹')]
  return '<hr>'+cap(D('Surface room · 7 m³ · prediction','地表の居室 7 m³・予測'))+
-  '<table style="width:100%;text-align:right;font-size:12px"><thead><tr><th></th><th>'+D('Fabric','膨張式')+'</th><th>'+D('Fe','月産鉄')+'</th></tr></thead><tbody>'+
+  '<table style="width:100%;text-align:right;font-size:12px"><thead><tr><th></th><th>'+D('Fabric','膨張式')+'</th><th>'+D('Fe','月で作った鉄')+'</th></tr></thead><tbody>'+
   labels.map((t,i)=>'<tr><td style="text-align:left">'+t+'</td>'+list.map(a=>'<td class="mono">'+a[i]+'</td>').join('')+'</tr>').join('')+
   '</tbody></table><small>'+D('293 K, nominal seam. ¹ Fabric deployment loss or iron margin at 100 K (MPa). Whole crates, excluding production equipment.','293 K・想定溶接。¹ 布の展開失敗率、鉄は100 Kでの強度余裕（MPa）。便数は梱包単位で試算。製造設備を除く。')+'</small>'+
-  '<div class="claims"><div><b>'+D('Established on Earth','実績あり（地上で実用）')+'</b>'+D('Thin-wall analysis and leak tests','薄肉殻の応力計算・気密試験')+'</div><div><b>'+D('Check on site','自分で確かめられる')+'</b>'+D('Hold at 125% for 600 s','125%の内圧を600秒保持')+'</div><div><b>'+D('Hypothesis','仮説（未実証）')+'</b>'+D('Weld strength and transition temperature of lunar iron','月産鉄の継手強度・脆性遷移温度')+'</div></div>'
+  '<div class="claims"><div><b>'+D('Established on Earth','実績あり（地上で実用）')+'</b>'+D('Thin-wall analysis and leak tests','薄肉殻の応力計算・気密試験')+'</div><div><b>'+D('Check on site','自分で確かめられる')+'</b>'+D('Hold at 125% for 600 s','125%の内圧を600秒保持')+'</div><div><b>'+D('Hypothesis','仮説（未実証）')+'</b>'+D('Weld strength and transition temperature of lunar iron','月で作った鉄の継手強度・脆性遷移温度')+'</div></div>'
 }
 export function siteMeter(w,q,D){
  const {dig:d,report:g}=q
@@ -96,7 +96,7 @@ export function shellMeter(w,h,D,button){
  const hull=iron&&!inspected?{...h,defect:.1,strength:120}:h
  const v=vessel(hull),p=atmospheres[h.mode].kpa*proofRatio
  const cold=vessel(hull,atmospheres[h.mode].kpa,h.wall??h.skin??w.temp)
- let html='<section class="shell30">'+cap(iron?D('Lunar Fe · beam weld','月産鉄・電子ビーム溶接'):D('Glass liner · Earth seals','焼結ガラス内張り・地球製封止'))+
+ let html='<section class="shell30">'+cap(iron?D('Lunar Fe · beam weld','月で作った鉄・電子ビーム溶接'):D('Glass liner · Earth seals','焼結ガラス内張り・地球製封止'))+
   row(iron&&!inspected?D('Wall / assumed limit','肉厚 / 仮定強度'):D('Wall / effective limit','肉厚 / 有効強度'),h.mm+' mm · '+n(v.strength)+' MPa')+
   row(D('Stress / margin','応力 / 余裕'),n(v.stress)+' / '+n(v.margin)+' MPa')+
   (!h.on?group(button(h,'heatOnly',null,D('Preheat · inlet shut','補給弁を閉じて予熱'))):'')

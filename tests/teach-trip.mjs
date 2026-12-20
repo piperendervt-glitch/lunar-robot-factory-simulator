@@ -29,7 +29,9 @@ export function teachTrip(w,until,trip){
    until(()=>!r.goal||r.load>=ROVER.cap)
    if(r.goal)issue('stop')
    until(()=>!r.v&&!r.w)
-  }else drive(x,w.realism.excavate?-9.5:-7)
+  // A 2 m cut reaches the arm limit on later passes. Record a longer
+  // strip so the fixed controller still finds three physical 200 kg loads.
+  }else drive(x,w.realism.excavate?-9.5:-11)
   tool('up')
   drive(dock.x,dock.y)
   tool('align')

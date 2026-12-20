@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {init,advanceTicks,command,restorePower,request,ROVER} from '../src/sim.mjs'
-import {fieldLaunch,drivePanel} from '../src/field.mjs'
+import {fieldLaunch,drivePanel} from './legacy-field33.mjs'
 import {contracts} from '../src/contracts.mjs'
 import {teachTrip} from './teach-trip.mjs'
 import {teachingPanel} from '../src/teaching-ui.mjs'
@@ -20,7 +20,9 @@ const hud=w=>drivePanel(w,w.rovers[0],{dx:0,dy:0,fraction:1},{
  const w=fieldLaunch(init({tier:'heavy',items:{...presets.standard.items,reactor:0,rover:2}}))
  const start=w.rovers.map(({x,y})=>[x,y])
  assert.equal(act(w,'play0'),'missing')
- assert.equal(command(w,'standby',[1,false],1),'missing')
+ assert.equal(command(w,'standby',[1,false],1),'')
+ assert.equal(command(w,'standby',[1,true],1),'')
+ assert.ok(!w.rovers[1].quarry)
  assert.equal(act(w,'record'),'')
  assert.ok(hud(w).includes('記録中'))
  assert.equal(act(w,'finish'),'busy')
@@ -74,7 +76,9 @@ const hud=w=>drivePanel(w,w.rovers[0],{dx:0,dy:0,fraction:1},{
  const t=w.teaching
  assert.deepEqual(t.tape.map(s=>s.op),['move','move','down','move','up','move','align','dump'])
  assert.ok(t.tape[3].path.length>0)
- assert.equal(act(w,'once0'),'missing')
+ assert.equal(act(w,'once0'),'')
+ assert.ok(w.teaching.run&&!w.accounts.paid.frame)
+ assert.equal(act(w,'stop0'),'')
  assert.equal(request(w,0,0,1),'')
  until(()=>!w.jobs.length)
  assert.ok(w.accounts.paid.frame)
@@ -91,7 +95,7 @@ const hud=w=>drivePanel(w,w.rovers[0],{dx:0,dy:0,fraction:1},{
  for(const ja of [true,false]){
   const view=teachingPanel(w,(en,jp)=>ja?jp:en,(k,s)=>'['+k+']'+s)
   assert.ok(view.includes('teach:once0')&&view.includes('teach:avoid0'))
-  assert.ok(view.includes(ja?'繰り返す':'Repeat'))
+  assert.ok(view.includes(ja?'くり返す':'Repeat'))
   assert.ok(!view.includes('undefined')&&!view.includes('NaN'))
  }
  const fixed=copy(w)
@@ -111,7 +115,10 @@ const hud=w=>drivePanel(w,w.rovers[0],{dx:0,dy:0,fraction:1},{
  assert.ok(!smart.teaching.run&&!smart.rovers[0].goal)
  const script=JSON.stringify(t.tape)
  configure(w,'rover0',1,'off')
+ assert.equal(act(w,'play0'),'power')
+ configure(w,'rover0',1,'all')
  assert.equal(act(w,'play0'),'')
+ configure(w,'rover0',1,'off')
  advanceTicks(w,900)
  assert.equal(t.run.pc,0)
  assert.equal(rates(w).rovers[0],0)

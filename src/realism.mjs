@@ -30,23 +30,23 @@ export const features={
   detail:['Wheel rim 0.18 m/s, blade 0.03 m/s. Intro speeds these up to 1.5 and 0.15 m/s.',
    '車輪周速 0.18 m/s、整地 0.03 m/s。入門では 1.5、0.15 m/s に加速。']},
  excavate:{name:['Excavation','掘削'],standard:true,
-  detail:['A 5 kg scoop takes 100 s. Intro omits the arm cycle and cuts continuously at 20.25 kg/s.',
-   '5 kg ごとにアームが往復、約100秒。入門では往復を省き 20.25 kg/s で連続掘削。']},
- arm:{name:['Handling & rail','荷役・結合機'],standard:true,
+  detail:['The cut depends on ground contact and distance travelled. Intro speeds up bucket operation.',
+   '刃の食い込みと進んだ距離で掘れる量が変わります。入門ではバケットの動作が速くなります。']},
+ arm:{name:['Handling & rail','荷役・結合ロボット'],standard:true,
   detail:['80 s to tip the bin, rail 0.09 m/s. Intro tips in 4 s and runs at 0.6 m/s.',
-   '荷台の排出動作は80秒、レール走行 0.09 m/s。入門では排出動作4秒、走行 0.6 m/s。']},
+   '荷台から砂を降ろすのに 80 秒、レール走行 0.09 m/s。入門では荷下ろし 4 秒、走行 0.6 m/s。']},
  structure:{name:['Member stress','部材の応力'],standard:true,
   detail:['Choose a shape. The builder seats tenons, drives wedges and can tension an imported tie rod. Intro uses a frame with a 3.6 kN·m joint.',
-   '形状を選び、結合機がほぞを差してくさびを打ちます。輸入タイロッドで補強できます。入門は立方体フレームと継手定格 3.6 kN·m を使います。']},
+   '形状を選び、結合ロボットがほぞを差してくさびを打ちます。輸入タイロッドで補強できます。入門は立方体フレームと継手定格 3.6 kN·m を使います。']},
  scatter:{name:['Firing variation','焼き上がりのばらつき'],standard:false,
   detail:['With member stress enabled, strength and dimensions vary by part. Tenons may jam or fit loosely.',
    '「部材の応力」が有効なとき、焼結ごとに強度と寸法が変わります。ほぞが入らなかったり、がたついたりします。']},
  sieve:{name:['Beneficiation','ふるい分け'],standard:true,
   detail:['36 kJ/kg including recirculation. Intro skips the second pass and uses 30 kJ/kg.',
    '再処理込みで 36 kJ/kg。入門では再処理を省き 30 kJ/kg。']},
- battery:{name:['Collector battery','回収車の電池'],standard:false,
-  detail:['1.2 kWh, charged when parked at the intake. Empty vehicles stop. Intro assumes continuous bus power.',
-   '1.2 kWh、投入口に停車すると充電。電池切れで停止。入門では常に基地から給電。']}
+ battery:{name:['Mining rover battery','採掘ローバーの電池'],standard:false,
+  detail:['1.2 kWh, charged when parked at the hopper. Empty vehicles stop. Intro assumes continuous bus power.',
+   '1.2 kWh、ホッパーに停車すると充電。電池切れで停止。入門では常に基地から給電。']}
 }
 export function realism(preset='intro',overrides={}){
  if(!Object.hasOwn(levels,preset))preset='intro'
@@ -107,3 +107,6 @@ export function packPower(r,grid,camera=false,standby=false,charger=CHARGER){
  return watts?-watts*grid/1000:0
 }
 export const storedEnergy=(initial,kw,seconds)=>clamp(initial+kw*seconds/3600,0,PACK)
+
+// Static wheel shear with the brakes holding the rims fixed.
+export const holdsGrade=(force,rolling,wheels,Hmax)=>Math.abs(force)<=rolling+wheels*Hmax

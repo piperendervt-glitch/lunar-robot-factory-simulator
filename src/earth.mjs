@@ -9,7 +9,7 @@ import {propagation} from './remote-clock.mjs'
 import {predict,predictionError} from './predict.mjs'
 import {planPoints} from './line-chart.mjs'
 
-const channels=(`t equipment plan lights camera unpacked sites impacts cells jobs turn feed packedFeed raw winter onboardOff
+const channels=(`t equipment plan lights camera unpacked sites impacts cells jobs turn feed packedFeed raw winter onboardOff batteryIsolated serviceIsolated
  kwh lunarOnly lunar lunarKwh iceBeam iceKwh rawOre rawFe tailings tailingsOre tailingsFe metal slag ice water melting feedIce oxygen hydrogen oxygenMade boiled hydrogenBoiled
  computeKwh computeCredits economy accounts port driver spares kitLocal ties batch members store cool temp sun cargo
  policy tracking credits cores order landers made free delivered finish aiAuto progress roll pitch sink debris teaching fieldControl
@@ -22,7 +22,7 @@ function stationPacket(w,previous){
  if(body.teaching){
   // Report the operator-facing steps. Sampled wheel tracks, derived
   // corner lists and live controller buffers stay with the vehicle.
-  const t=body.teaching,i=t.run?.i??0
+  const t=body.teaching,i=t.run?.i??t.recording?.i??0
   if(w.radio?.local[i]===false)body.teaching=previous?.teaching
   else{
    const steps=list=>list.map(({path,...step})=>step)
@@ -30,7 +30,7 @@ function stationPacket(w,previous){
    if(t.tape)status.tape=steps(t.tape)
    if(t.recording){
     const {steps:list,lost,unloaded}=t.recording
-    status.recording={steps:steps(list),lost,unloaded}
+    status.recording={i,steps:steps(list),lost,unloaded}
    }
   }
  }
@@ -93,7 +93,8 @@ function stationPacket(w,previous){
   vehicle.z=measured('z',ground(r.x,r.y,w),.002)
   vehicle.a=measured('a',r.a,.001)
   vehicle.v=measured('v',r.v,.001)
-  delete vehicle.path
+  if(!w.fieldControl||!r.goal)delete vehicle.path
+  else vehicle.path=r.path?.map(({x,y})=>({x,y}))
   body.rovers.push(vehicle)
  }
  if(w.radio){

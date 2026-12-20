@@ -770,3 +770,49 @@ button.lifeRow.selected{background:#1d4049;color:var(--ice)}
 
 .shell30 .deepSection{display:block;stroke:none;stroke-width:1;margin:6px 0}
 .shell30 progress{accent-color:#76e4d2;height:10px}
+
+/* Survey and rover navigation share the same live chart. */
+#hud #game #mini.fieldAtlas:not([hidden]){
+ display:flex;flex-direction:column;align-items:stretch;gap:4px;position:absolute;top:calc(var(--edge) + 86px);bottom:auto;left:auto;right:var(--edge);
+ width:clamp(189px,17vw,276px);height:auto;max-height:none;padding:5px;pointer-events:auto;
+ border:1px solid #7facc768;background:#0a1724f2;border-radius:8px;z-index:2
+}
+#hud #game #mini.fieldAtlas .atlasPlot{position:relative;width:100%;aspect-ratio:1.37;overflow:hidden;border-radius:4px}
+#hud #game #inspect:not([hidden])~#mini.fieldAtlas:not(.wide):not([hidden]){right:auto;left:var(--edge)}
+@media(max-width:750px){
+ #hud #game #inspect:not([hidden])~#mini.fieldAtlas:not(.wide):not([hidden]){display:none}
+}
+#mini.fieldAtlas .atlasPlot canvas{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
+#mini.fieldAtlas .atlasPlot canvas:active{cursor:grabbing}
+#mini.fieldAtlas .atlasPlot output{position:absolute;white-space:pre-line;background:#061320f2;padding:4px 7px;max-width:calc(100% - 6px);border-radius:4px;font-size:12px;pointer-events:none}
+#mini.fieldAtlas .mapPicks{position:absolute;display:grid;gap:3px;max-width:calc(100% - 6px);max-height:calc(100% - 6px);overflow:auto;padding:3px;background:#091823;border:1px solid var(--ice);border-radius:4px}
+#hud:has(#mini.wide:not([hidden]))~#definition{display:none}
+#hud:has(#mini.wide:not([hidden])) #toast{z-index:26;pointer-events:none}
+#mini .atlasBar,#mini .atlasPlaces,#mini .atlasKey>div{display:flex;gap:4px;justify-content:center;align-items:center}
+#mini .atlasPlaces,#mini .atlasKey>div{flex-wrap:wrap}
+#hud #game #mini.fieldAtlas button{flex:1;padding:4px;min-height:28px;min-width:0;font-size:12px;line-height:1.2;background:#1b3245;border-radius:4px}
+#hud #game #mini.fieldAtlas button:hover{background:#365065}
+#hud #game #mini.fieldAtlas .atlasBar button:is(:first-child,:nth-child(2)){flex:2;color:var(--ice)}
+#hud #game #mini.fieldAtlas:not(.wide) :is(.atlasKey,.atlasPlaces){display:none}
+#hud #game #mini.fieldAtlas.wide:not([hidden]){
+ position:fixed;inset:max(2.5vh,env(safe-area-inset-top)) 3vw max(2.5vh,env(safe-area-inset-bottom));width:auto;height:auto;
+ padding:12px;z-index:24;box-shadow:0 0 0 100vmax #01070ad1;background:#0a1724
+}
+#hud #game #mini.fieldAtlas.wide .atlasPlot{aspect-ratio:auto;flex:1;min-height:40px}
+#mini.fieldAtlas.wide .atlasBar{align-self:center;min-width:min(340px,100%)}
+#hud #game #mini.fieldAtlas.wide button{flex:0 1 auto;min-width:max-content;padding-inline:10px}
+#hud #game #mini.fieldAtlas.wide .atlasBar button{flex:1}
+#mini.fieldAtlas .atlasKey{font-size:12px;color:var(--p)}
+#mini.fieldAtlas .atlasKey span{display:inline-flex;align-items:center;gap:4px;margin-inline:4px}
+#mini.fieldAtlas .atlasKey b{width:11px;height:11px;border-radius:2px;border:1px solid #ffffff3d}
+@media(max-width:950px),(max-height:650px){
+ #hud #game #mini.fieldAtlas:not(.wide):not([hidden]){width:168px;top:calc(var(--edge) + 107px)}
+ #hud #game #mini.fieldAtlas:not(.wide) button{font-size:11px;padding:2px;min-height:25px}
+}
+@media(max-width:600px),(max-height:460px){
+ #hud #game #mini.fieldAtlas:not(.wide):not([hidden]){width:129px;top:calc(var(--edge) + 118px)}
+ #hud #game #mini.fieldAtlas:not(.wide) button{font-size:10px;padding:1px;min-height:22px}
+ #hud #game #mini.fieldAtlas.wide:not([hidden]){inset:6px;padding:5px}
+ #hud #game #mini.fieldAtlas.wide button{font-size:11px;padding-inline:5px;min-height:22px}
+ #mini.fieldAtlas .atlasKey{font-size:11px}
+}

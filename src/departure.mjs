@@ -47,7 +47,6 @@ export function briefing({D,button,ico},free){
  return '<article id="briefing"><div class="spread"><div class="cap">LR–01　/　'+D('LUNAR SOUTH POLE','月・南極域')+'</div>'+
   button('menu','⚙','',false,D('Pause menu','一時停止メニュー')+' · Esc')+'</div>'+
   '<h1>'+D('Your mission','あなたの目的')+'</h1><p>'+D('Build a robot factory that can keep running without supplies from Earth.','地球からの補給がなくても動き続けるロボット工場を、月に築こう。')+'</p>'+
-  '<p>'+(free?D('Check your landed cargo and the available power. Choose the next step for this base.','初便の積荷と電力を確認し、基地で最初に行う作業を選びましょう。'):
-   D('Start with Collector 01. Gather soil, sieve it, then fire a frame for the first extension to your base.','まずは回収車 01 で砂を集め、ふるいにかけて焼き固めます。最初の部材で基地をひと区画広げましょう。'))+'</p>'+
+  '<p>'+D('Explore the terrain, select a machine or open the map. The field guide is always available.','地形を見渡し、機械や地図を自由に調べられます。操作と設備の案内はいつでも開けます。')+'</p>'+
   button('begin',D('Take control','操作を始める')+ico('go'),'hot')+'</article>'
 }

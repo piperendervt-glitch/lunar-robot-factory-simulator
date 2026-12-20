@@ -24,8 +24,15 @@ export function flightFrame(seconds,intro=0,plan){
   profile=next
   cuts=sequence(profile)
  }
- if(seconds>=PRELUDE)return {...terminal(intro),time:profile.handoff+intro,rate:1,
-  phase:intro<1.35?'descent':intro<4?'gear':'deploy',body:'moon',groundSpeed:true}
+ if(seconds>=PRELUDE){
+  const vertical=terminal(intro),time=profile.handoff+intro
+  // The polar solution ends directly above the site. Keep tracking
+  // the Moon and replace the handoff height with the vertical descent.
+  const {earth,moon,up,lunarAxis,altitude}=flightState(profile,time)
+  const relative=p=>p.map((v,i)=>v+up[i]*(altitude-vertical.altitude))
+  return {...vertical,time,rate:1,earth:relative(earth),moon:relative(moon),lunarAxis,rangeToSite:0,
+   phase:intro<1.35?'descent':intro<4?'gear':'deploy',body:'moon',groundSpeed:true}
+ }
  const i=cuts.findIndex(([,start])=>start>seconds)-1
  const [phase,start,from]=cuts[i],[,stop,to]=cuts[i+1]
  const part=(seconds-start)/(stop-start)

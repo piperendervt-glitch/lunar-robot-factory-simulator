@@ -39,8 +39,8 @@ with sync_playwright() as sw:
         # Autosave is every 3 real seconds and also on events and actions.
         last = None
         read = """last=>{
-            const w=JSON.parse(localStorage.getItem('lrfs30.world'))
-            if(!w||w.v!==30)return false
+            const w=JSON.parse(localStorage.getItem('lrfs31.world'))
+            if(!w||w.v!==31)return false
             const done=!!(""" + test + """), failed=!!(""" + reject + """)
             if(!done&&!failed&&last===w.t)return false
             return {done,failed,t:w.t}
@@ -61,7 +61,7 @@ with sync_playwright() as sw:
                 last = now
         except Exception:
             print('Waiting for', test, 'from', since, page.evaluate("""()=>{
-                const w=JSON.parse(localStorage.getItem('lrfs30.world'))
+                const w=JSON.parse(localStorage.getItem('lrfs31.world'))
                 return w&&{time:w.t, speed:document.querySelector('#rates .sel')?.dataset.key,
                     modal:!document.querySelector('#modal')?.hidden, flight:w.order?.left,
                     ships:w.landers.map(l=>l.items), grid:w.grid, cable:w.equipment.cable,
@@ -149,7 +149,7 @@ with sync_playwright() as sw:
     for width,height in [(320,600),(844,390),(1140,665)]:
         page.set_viewport_size(dict(width=width,height=height))
         assert page.locator('#planner').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
-    assert not page.evaluate("localStorage.getItem('lrfs30.world')")
+    assert not page.evaluate("localStorage.getItem('lrfs31.world')")
     click('launch')
     # The menu holds the flight while changing language.
     assert page.locator('#phase').inner_text()
@@ -162,15 +162,16 @@ with sync_playwright() as sw:
     assert '×' in page.locator('#warp').inner_text()
     assert 'm' in page.locator('#altitude').inner_text()
     assert 'm/s' in page.locator('#velocity').inner_text()
-    assert not page.evaluate("localStorage.getItem('lrfs30.world')")
+    assert not page.evaluate("localStorage.getItem('lrfs31.world')")
     click('skip')
-    click('skipLesson')
+    assert '月面での操作' in page.locator('#modal').inner_text()
+    click('close')
     wait_state("w.plan.tier==='heavy'&&w.plan.landed===4191&&w.cargo.film===3&&!w.cargo.mirror&&Math.abs(w.credits-238.00625)<1e-7&&!w.accounts.adjusted")
     page.keyboard.press('v')
     assert button('look:mast').is_disabled()
     assert page.locator('[data-optic]').count() == 3
     click('optic:photo')
-    assert page.evaluate("JSON.parse(localStorage.getItem('lrfs30.optics')).photo")
+    assert page.evaluate("JSON.parse(localStorage.getItem('lrfs31.optics')).photo")
     click('optic:eye')
     click('lamp:all:0:false')
     click('lamp:work:0:true')
@@ -216,6 +217,7 @@ with sync_playwright() as sw:
     click('speed:10')
     # Three 200 kg hauls sieve to 300 kg of feed: 82 kg of frames, 135 kg of machines, a 60 kg rover kit.
     click('m:drive')
+    click('details35')
     def move_point(x, y):
         click('pointForm')
         page.locator('#to-x').fill(str(x))
@@ -227,14 +229,15 @@ with sync_playwright() as sw:
         move_point(x,-5)
         click('tool:down')
         wait_state('w.rovers[0].lift===1')
-        move_point(x,-7 if not trip else -8)
+        move_point(x,-8 if not trip else -9)
         wait_state('w.rovers[0].load>199&&!w.rovers[0].goal&&!w.rovers[0].dig')
         click('tool:up')
         wait_state('!w.rovers[0].lift')
-        click('point:H')
+        click('pointForm')
+        click('point:dock')
         wait_state('!w.rovers[0].goal&&w.rovers[0].y>-3')
         click('tool:align')
-        wait_state("!w.rovers[0].aligning&&document.querySelector('#action').innerText.includes('受入予測 100%')")
+        wait_state("!w.rovers[0].aligning&&document.querySelector('#inspect').innerText.includes('100 %')&&document.querySelector('#inspect').innerText.includes('ホッパーに入る割合')")
         click('tool:dump')
         wait_state('!w.rovers[0].load&&!w.rovers[0].tipping')
         if trip == 0:
@@ -247,7 +250,11 @@ with sync_playwright() as sw:
             page.keyboard.press('Escape')
             assert button('stopOptions').is_visible()
             click('close')
-            click('sieveOn')
+            assert not button('supplySwitch:sieve').count()
+            click('machine:sieve')
+            click('supplySwitch:sieve')
+            click('m:drive')
+            click('details35')
             wait_state("document.querySelector('#eta').innerText.includes('ふるい')")
             click('speed:1000')
             wait_state('w.accounts.paid.sieve?.cr===42&&w.feed>=30-1e-6')
@@ -271,6 +278,8 @@ with sync_playwright() as sw:
     height.fill('1.00')
     assert '1時間33分45秒' in page.locator('#prediction').inner_text()
     for i in range(6):
+        if i >= 3:
+            click('slot:'+str(i-2))
         click('advise')
         wait_state("document.querySelector('button[data-key=place]')?.disabled===false")
         if i == 2:
@@ -286,9 +295,9 @@ with sync_playwright() as sw:
     click('assemble')
     click('close')
     wait_state('w.free&&w.made===1&&w.rovers.length===2')
-    button('close').wait_for(state='visible')
-    assert '最初の回収車が完成' in page.locator('#modal').inner_text()
-    assert '+150.00 Cr' in page.locator('#modal').inner_text()
+    assert not page.locator('#modal').is_visible()
+    wait_state('w.accounts.paid.robot.cr===150&&w.finish>0')
+    click('ops')
     click('park')
     wait_state('w.rovers[0].goal?.x===-7||w.rovers[0].x<-6')
     # Both the fabricator and the new rover must clear the unloading apron.
@@ -345,9 +354,10 @@ with sync_playwright() as sw:
     wait_state('w.free&&w.cores===3')
     assert page.locator('#intro').is_hidden()
     assert page.locator('#planner').count() == 0
-    assert page.evaluate("JSON.parse(localStorage.getItem('lrfs30.stopOff')).process")
-    assert '自由建設' in page.locator('#objective').inner_text()
+    assert page.evaluate("JSON.parse(localStorage.getItem('lrfs31.stopOff')).process")
+    assert '月面の案内' in page.locator('#objective').inner_text()
     click('m:drive')
+    click('details35')
     click('grade')
     for field, value in dict(x='3', y='-2', width='1.2', height='1.2', z='0.03').items():
         page.locator('#gradeForm [name="' + field + '"]').fill(value)
@@ -398,10 +408,13 @@ with sync_playwright() as sw:
     click('settings')
     click('reset')
     click('restart')
+    assert button('liftoff').is_visible() and button('planFlight').is_visible()
+    click('planFlight')
     click('preset:standard')
     click('launch')
     button('skip').wait_for(state='visible')
     page.keyboard.press('Space')
+    click('close')
     click('power')
     page.locator('#modal .powerAdvanced > summary').click()
     click('kit:film')
@@ -414,6 +427,8 @@ with sync_playwright() as sw:
     click('settings')
     click('reset')
     click('restart')
+    assert button('liftoff').is_visible() and button('planFlight').is_visible()
+    click('planFlight')
     click('preset:minimum')
     click('level:standard')
     click('details')
@@ -425,9 +440,10 @@ with sync_playwright() as sw:
     click('launch')
     assert '中型' in page.locator('#primary').inner_text()
     click('skip')
+    click('close')
     wait_state("w.plan.tier==='medium'&&w.plan.landed===1280&&!w.cells.length&&!w.rovers.length&&!w.equipment.builder")
     assert button('m:drive').is_disabled() and button('m:build').is_disabled()
-    assert '回収車がありません' in page.locator('#objective').inner_text()
+    assert '採掘ローバーがありません' in page.locator('#objective').inner_text()
     click('power')
     page.locator('#modal .powerAdvanced > summary').click()
     click('schedule')
@@ -467,12 +483,15 @@ with sync_playwright() as sw:
     click('settings')
     click('reset')
     click('restart')
+    assert button('liftoff').is_visible() and button('planFlight').is_visible()
+    click('planFlight')
     click('preset:minimum')
     click('rocket:large')
     for part in ('science', 'rover', 'solar', 'battery'):
         click('plus:' + part)
     click('launch')
     click('skip')
+    click('close')
     page.keyboard.press('v')
     click('look:mast')
     assert '分光カメラ' in page.locator('#finder').inner_text()
@@ -515,6 +534,7 @@ with sync_playwright() as sw:
     click('ops')
     click('survey')
     click('digSite:1')
+    click('details35')
     wait_state('!w.rovers[0].goal&&Math.hypot(w.rovers[0].x-w.sites[0].x,w.rovers[0].y-w.sites[0].y)<.35')
     click('tool:down')
     wait_state('w.rovers[0].lift===1')

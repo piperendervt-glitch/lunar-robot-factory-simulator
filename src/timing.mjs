@@ -36,8 +36,9 @@ function roverSeconds(w,r,grid){
   if(wheel(load,slip,D,b).H<Rc)lo=slip
   else hi=slip
  }
- const precise=g||r.goal?.id===-4||r.goal?.id===-5
- const rim=vmax*grid,speed=rim*(1-hi)*(precise&&!(r.goal?.y< -26&&Math.hypot(r.goal.x-r.x,r.goal.y-r.y)>3)?.55:1)
+ const precise=g||r.goal?.id===-4||r.goal?.id===-5||w.fieldControl&&r.goal?.id===-2
+ const far=r.goal&&Math.max(Math.abs(r.goal.x),Math.abs(r.goal.y))>26&&Math.hypot(r.goal.x-r.x,r.goal.y-r.y)>3
+ const rim=vmax*grid,speed=rim*(1-hi)*(precise&&!far?.55:1)
  const turn=angle=>Math.abs(Math.atan2(Math.sin(angle),Math.cos(angle)))/yaw
  // Accelerate, cruise if there is room, then brake to rest.
  const travel=(d,v=0)=>{

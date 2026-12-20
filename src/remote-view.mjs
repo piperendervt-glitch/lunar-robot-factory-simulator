@@ -296,6 +296,7 @@ function landmarks(scene){
    block.material=['debris','fall','tip'].includes(s.type)?loose:solid
   })
  }
+ draw.post=(x,y,z)=>base.localToWorld(V(x,y,z))
  draw.pick=(ray,build,groundOnly)=>{
   if(!groundOnly){
    if(build){
@@ -383,7 +384,7 @@ function panel(rig){
   g.fillStyle=o?.stopped?'#ff7450':raw?'#e0e8ed':'#61f3e1'
   g.fillRect(0,0,7,c.height)
   g.font='bold 32px Arial'
-  g.fillText(r.mode+'   '+label+'    '+(o?.kind==='builder'?D('BUILDER','結合機'):D('ROVER','回収車'))+
+  g.fillText(r.mode+'   '+label+'    '+(o?.kind==='builder'?D('BUILDER','結合ロボット'):D('ROVER','採掘ローバー'))+
    '    '+(!o?D('AWAITING DATA','受信待ち'):o.stopped?D('STOP','停止')+'  '+o.stopped:!r.online?D('OFFLINE','途絶'):n(r.age,2)+' s '+D('old','前'))+
    '     '+n(fps,0)+' fps',29,44)
   g.fillStyle='#eff7ff';g.font='27px monospace'
@@ -566,6 +567,13 @@ function instrumentScene(renderer,articulate){
   renderer.setScissorTest(false)
   renderer.setViewport(0,0,w,h)
  }
+ draw.projection=()=>{
+  const project=v=>{
+   v.project(camera)
+   return [(v.x+1)*innerWidth/2,(1-v.y)*innerHeight/2,v.z>=-1&&v.z<1]
+  }
+  return {project,post:(...p)=>project(objects.post(...p)),ground:(x,y,z)=>project(V(x,y,z))}
+ }
  draw.pick=(x,y,build,groundOnly)=>{
   if(!selectable)return null
   const ray=new T.Raycaster()
@@ -584,6 +592,7 @@ export function remoteView(renderer,articulate){
    draw??=instrumentScene(renderer,articulate)
    if(xr.isPresenting)input?.(xr.getFrame(),xr.getReferenceSpace(),r,performance.now())
    draw(r,dt)
+   if(r.external&&!xr.isPresenting)return draw.projection()
   },
   pick:(...args)=>draw?.pick(...args)??null,
   setAnimationLoop:fn=>renderer.setAnimationLoop(fn),

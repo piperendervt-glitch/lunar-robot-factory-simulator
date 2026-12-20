@@ -2056,3 +2056,10 @@ await import('./field33.mjs')
 await import('./surface34.mjs')
 await import('./control34.mjs')
 await import('./cinema34.mjs')
+
+await import('./atlas35.mjs')
+
+await import('./dig35.mjs')
+
+await import('./flight35.mjs')
+await import('./explore35.mjs')

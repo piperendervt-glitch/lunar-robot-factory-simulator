@@ -25,7 +25,7 @@ def check(browser, name):
         # Inject one load only. The browser enforces its real quota on every
         # write, and a reload reads solely from the normal storage slot.
         page.add_init_script("""(() => {
-            const key = 'lrfs30.world'
+            const key = 'lrfs31.world'
             const {getItem, setItem} = Storage.prototype
             const probe = window.storageProbe = {injected:0, quota:0, writes:0}
             if (performance.getEntriesByType('navigation')[0]?.type !== 'reload') {
@@ -65,7 +65,7 @@ def check(browser, name):
             page.locator('#modal [data-key="save"]').click()
             notice = page.locator('#toast').text_content()
             probe = page.evaluate("""() => {
-                const data = localStorage.getItem('lrfs30.world')
+                const data = localStorage.getItem('lrfs31.world')
                 return {...storageProbe, size:data?.length || 0, packed:data?.startsWith('~')}
             }""")
             print(name, 'reload' if attempt else 'initial', elapsed, len(source), probe,

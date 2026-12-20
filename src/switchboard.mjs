@@ -6,8 +6,8 @@ import {relaySpec,magAmp} from './element-physics.mjs'
 const mount=(kind,part,en,ja)=>({en,ja,switchboard:kind,part,machines:['mre'],
  input:{[part]:1},steps:[{stage:'mount',kw:.5,J:30000,heat:0,chemical:0}],output:{}})
 export const switchRecipes={
- fitHeater:mount('thermostat','relayFe','Wire heater through lunar contacts','保温に接続・月産接点'),
- fitFe:mount('interlock','relayFe','Wire iron contacts','炉に接続・月産接点'),
+ fitHeater:mount('thermostat','relayFe','Wire heater through lunar contacts','保温に接続・月で作った接点'),
+ fitFe:mount('interlock','relayFe','Wire iron contacts','炉に接続・月で作った接点'),
  fitEarth:mount('interlock','relayEarth','Wire Earth contacts','炉に接続・耐凝着接点'),
  fitInverter:mount('regulator','inverter','Connect inverter','母線に接続・インバータ'),
  fitRotary:mount('regulator','rotary','Connect rotary set','母線に接続・回転変流機')

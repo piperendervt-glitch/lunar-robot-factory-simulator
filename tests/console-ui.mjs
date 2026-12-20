@@ -35,7 +35,8 @@ for(const preset of ['intro','standard','realistic']){
   for(const id of ['inspect:rover:0','inspect:cell:0','item:core','inspect:equipment:sieve','inspect:builder:0','inspect:site:1'])
    assert.ok(list.some(row=>row.cmd===id),id)
   assert.ok(list.find(row=>row.cmd==='item:core').match.includes('精密'))
-  assert.ok(guide(shown,ui).includes('30'))
+  assert.ok(guide(shown,ui).includes(ja?'分野別':'Reference by topic'))
+  assert.ok(!guide(shown,ui).includes('nextOptions'))
   assert.ok(goals(shown,'','',ui).includes('contracts'))
   assert.ok(fleet(shown,[],ui).includes('locate:builder:0'))
   for(const [kind,id] of [['rover',0],['builder',0],['cell',0],['site',1],['equipment','radio'],['equipment','sieve'],['base','base']]){

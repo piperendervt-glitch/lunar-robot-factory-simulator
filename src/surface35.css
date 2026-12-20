@@ -1,0 +1,63 @@
+#markers .groundPath{inset:0;position:absolute;width:100%;height:100%;pointer-events:none;stroke-linejoin:round;fill:none;filter:drop-shadow(0 1px 2px #000)}
+.groundPath .rim{stroke:#87ffed;stroke-width:3;filter:drop-shadow(0 0 4px #27d9e9)}
+.groundPath .track{stroke:#ffc56b;stroke-width:3;stroke-linecap:round;stroke-dasharray:10 7}
+#hud #markers .objectPin{display:block;pointer-events:auto;position:absolute;transform:translate(-50%,-50%);padding:0;min-width:0;min-height:0;width:14px;height:14px;background:#0f2028cc;color:#b2efe9;box-shadow:0 0 4px #111;border-radius:50%;border:2px solid currentColor;overflow:visible;white-space:nowrap}
+.objectPin span{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);padding:4px 8px;background:#0e1c24ec;border:1px solid #97ece88f;color:inherit;font-size:12px;line-height:1.45;letter-spacing:0;white-space:nowrap;border-radius:4px;box-shadow:0 3px 10px #0004}
+.objectPin:after{content:"";position:absolute;left:4px;bottom:10px;height:12px;border-left:1px solid}
+#markers .objectPin.spot:not(:hover,:focus) :is(span),#markers .objectPin.spot:not(:hover,:focus):after,.driving .objectPin.screen:not(:hover,:focus) span,.driving .objectPin.screen:not(:hover,:focus):after{display:none}
+#hud #markers .objectPin.vehiclePin,#hud #markers .objectPin.destination{color:#ffca71}
+#hud #markers .objectPin.destination{width:21px;height:21px;box-shadow:0 0 0 5px #ffca7152}
+#hud #markers .objectPin.inlet{z-index:2;background:#81eee5;box-shadow:0 0 0 4px #60eeee36}
+#markers .objectPin.inlet span{bottom:38px}
+#markers .objectPin.inlet:after{height:28px}
+/* Leave the projected point on the rim. The text needs to clear the
+   stores and the second row of controls on compact displays. */
+@media(max-width:1440px),(max-height:680px){
+ .driving #markers .objectPin.inlet span{top:34px;bottom:auto;left:48px;transform:none}
+ .driving #markers .objectPin.inlet:after{top:11px;bottom:auto;left:11px;height:52px;transform-origin:top left;transform:rotate(-45deg)}
+}
+#markers .objectPin.screen span{top:24px;bottom:auto;left:-6px;transform:translateX(-92%)}
+#markers .objectPin.screen:after{top:10px;height:14px}
+#hud #markers .objectPin:is(:hover,:focus){z-index:5;color:white;border-color:var(--gold)}
+#hud #markers .objectPin.prediction{border-style:dashed;border-color:white}
+#hud #game #action .pilotRead{display:flex;flex-direction:column;justify-content:center;gap:3px;line-height:1.3;font-size:13px;white-space:normal;padding:1px 5px;max-width:320px}
+.pilotRead b{color:var(--ice)}
+.pilotRead small{color:#c7d3df}
+#hud #game.driving #action{gap:6px;max-width:62%;align-items:center}
+#hud #game.driving #action button{padding:8px 12px;white-space:normal}
+#hud #game #inspect{overflow:auto;max-height:calc(100% - 230px)}
+#hud #game #inspect h3{color:var(--ice);margin:8px 0}
+#hud #game #inspect details{padding:8px 0}
+#hud #game #inspect small{font-size:12px}
+.surfaceKeys{display:grid;gap:4px;margin:12px 0 22px}
+.surfaceKeys>div{display:grid;grid-template-columns:minmax(76px,24%) 1fr;align-items:center;padding:6px;border-bottom:1px solid var(--line);font-size:14px}
+.surfaceKeys kbd{justify-self:start;color:var(--ice);background:#76c9e815;border:1px solid #76c9e855;font:600 13px var(--mono);padding:5px;border-radius:4px}
+.places{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr));gap:6px;margin:8px 0 18px}
+#hud .places button{display:flex;align-items:start;text-align:left;flex-direction:column;white-space:normal;gap:5px}
+#hud .places small{color:#c0d5e0;font-weight:400;line-height:1.4}
+#hud .places b{color:var(--ice)}
+@media(max-width:960px){
+ #hud #game.driving #action{max-width:100%;flex-wrap:wrap;flex-direction:row;justify-content:center}
+ #hud #game.driving #action button{min-height:29px;padding:4px 6px}
+ #hud #game.driving #action .pilotRead{flex-direction:row;flex-wrap:wrap;gap:2px 8px;font-size:11px;max-width:none;flex:1 0 100%}
+ #hud #game #inspect{max-height:calc(100% - 260px)}
+}
+@media(max-height:510px){
+ #hud #game #inspect{max-height:calc(100% - 160px);bottom:auto}
+ #hud #game.driving #action .pilotRead{flex-basis:100%;padding:0}
+}
+@media(max-width:520px){
+ #markers .objectPin:not(:hover,:focus) span{font-size:10px;max-width:134px;white-space:normal;width:max-content}
+ #hud #game.driving #action button{font-size:11px;flex:1;min-width:0}
+ #hud #game.driving #action{gap:3px}
+}
+
+#hud #game.driving.inspecting #action{display:flex}
+#hud #game #inspect .pilotTools{display:grid;width:100%;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:9px 0}
+#hud #game #inspect .pilotTools button{min-width:0;white-space:normal;padding:7px;line-height:1.35}
+#markers .objectPin.vehiclePin span{left:12px;bottom:14px;transform:none}
+#markers .objectPin.vehiclePin:after{transform:rotate(40deg);left:9px}
+
+#hud #markers .objectPin.offView{border-style:dashed;background:#142128}
+#markers .objectPin.offView span{white-space:normal;width:max-content;max-width:140px}
+#hud #game #inspect .pilotTools button[data-key="teachMenu"]{grid-column:1/-1;grid-row:4}

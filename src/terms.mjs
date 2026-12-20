@@ -1,10 +1,10 @@
 const terms=[
  ['Regolith','レゴリス','Loose grains and rock fragments covering the Moon.','月の表面を覆う砂や砕けた岩。'],
  ['Sintering','焼結','Heating grains so they bond without completely melting.','粒を完全には溶かさず、熱でくっつけて固める工程。'],
- ['Feed','焼結材','Fine grains sorted by the sieve for the kiln.','ふるいで分けた、炉に入れる細かな砂。'],
+ ['Sinter feed','焼結材','Fine grains sorted by the sieve for the kiln.','ふるいで分けた、炉に入れる細かな砂。'],
  ['Permanent shadow','永久影','A place where direct sunlight never reaches the ground.','地形に遮られ、直射日光が届かない場所。'],
- ['Lunar share','月産比率','Operating lunar hardware mass divided by local plus imported mass.','使用中の月産材が搬入質量と月産材の合計に占める割合。'],
- ['Hopper','ホッパー','The receiving bin above the sieve.','ふるいの上で運ばれた砂を受ける投入口。'],
+ ['Share made on the Moon','月で作った割合','Operating lunar hardware mass divided by local plus imported mass.','基地で使っている月の材料の重さを、これと地球から運んだ荷物の重さの合計で割った値。'],
+ ['Hopper','ホッパー','The receiving bin above the sieve.','砂の投入口。ふるいの上にあり、採掘ローバーから砂を受け取ります。'],
  ['TLI','月遷移噴射','A burn that sends the lander from Earth orbit towards the Moon.','地球を回る軌道から月へ向かうための噴射。']
 ]
 export function glossary(D){
@@ -137,7 +137,7 @@ export function explain(root,{read,write,language}){
      el.textContent=term
      el.setAttribute('aria-description',el.dataset.meaning)
      part.append(text.data.slice(n,m.index),el)
-     if(!seen.has(term))pending.add(term)
+     // Definitions appear on hover, focus or touch.
      n=m.index+term.length
     }
     part.append(text.data.slice(n))

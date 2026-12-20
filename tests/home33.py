@@ -15,7 +15,7 @@ with sync_playwright() as pw:
     def click(k):
         button(k).click()
     def store(k):
-        return page.evaluate("k=>JSON.parse(localStorage.getItem('lrfs30.'+k))",k)
+        return page.evaluate("k=>JSON.parse(localStorage.getItem('lrfs31.'+k))",k)
     expect(page.locator('#home article button')).to_have_count(2)
     click('startSettings')
     for group, val in [('voice',17),('effects',24),('music',63)]:
@@ -26,17 +26,17 @@ with sync_playwright() as pw:
     click('close')
     click('liftoff')
     click('skip')
-    click('skipLesson')
+    page.locator('#modal [data-key=close]').first.click()
     click('menu')
     click('settings')
     assert '音量' in page.locator('#mix').inner_text()
     click('tutorial')
-    expect(page.locator('#lesson h2')).to_contain_text('地面をドラッグ')
+    expect(page.locator('#modal .surfaceKeys')).to_contain_text('ドラッグ')
     page.reload()
     expect(button('resume')).to_be_visible()
     assert store("mix")['music']==.63
     previous=store('world')
-    assert previous['v']==30 and previous['fieldControl']
+    assert previous['v']==31 and previous['fieldControl']
     click('liftoff')
     expect(button('confirmLaunch')).to_be_visible()
     click('close')
@@ -47,6 +47,7 @@ with sync_playwright() as pw:
     assert store('world')==previous
     click('confirmLaunch')
     click('skip')
+    page.locator('#modal [data-key=close]').first.click()
     expect(button('m:drive')).to_be_disabled()
     assert not store('world')['rovers']
     assert not errors, errors

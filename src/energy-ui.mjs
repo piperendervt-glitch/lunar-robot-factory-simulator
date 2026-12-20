@@ -21,7 +21,7 @@ function eta(clock,D){
 const sourceNames={
  onboard:['Onboard reactor','船内炉'],service:['Service array','基本パネル'],array:['Deck array','機体パネル'],
  solar:['Tracking array','追尾式パネル'],film:['Roll-out PV','薄膜太陽電池'],reactor:['Fission unit','小型核分裂電源'],
- fission:['Remote reactor','遠隔原子炉'],pv:['Lunar PV','月産太陽電池'],tower:['Ridge PV','発電塔'],rfc:['Fuel cell','燃料電池']
+ fission:['Remote reactor','遠隔原子炉'],pv:['Lunar PV','月で作った太陽電池'],tower:['Ridge PV','発電塔'],rfc:['Fuel cell','燃料電池']
 }
 function pathName(w,r,src,D){
  const dark=D('Isolated','切離'),remote=src.kind==='fission',tower=src.kind==='tower'
@@ -54,7 +54,7 @@ function wiring(w,m,D,label,guided){
  }).join('')
  const packs=m.vehicles.map(v=>{
   const name=label(v.circuit)
-  if(v.mode==='direct')return '<div>'+D('Base → ','基地 → ')+name+D(' · continuous supply','・走行中も常時給電')+'</div>'
+  if(v.mode==='direct')return '<div>'+D('Base → ','基地 → ')+name+D(' · continuous supply','・走行中も基地から給電')+'</div>'
   const path=v.mode==='pack'?D('Battery → drive & tools','車載電池 → 走行・作業'):
    v.mode==='charge'?D('Base → charger → battery','基地 → 充電器 → 車載電池'):D('Dock → onboard systems','基地ドック → 機体')
   return '<div>'+name+'　'+path+'<small>'+D('Battery ','車載 ')+num(v.stored)+' kWh / '+PACK+' kWh　'+
@@ -137,7 +137,7 @@ export function powerPanel(w,r,series,{D,elapsed,label=l=>loadLabel(l,D),guided=
 export function buildPower(w,q,D,who=-1){
  if(!q.dest||q.err&&!['stock','spares','cargo','cores','metal'].includes(q.err))return ''
  if(who<0)who=suggestedBuilder(w)
- if(who>=w.equipment.builder||w.lost.includes(who))return '<span class="energy-alert">'+D('Assign an available builder.','使用できる結合機を選択してください。')+'</span>'
+ if(who>=w.equipment.builder||w.lost.includes(who))return '<span class="energy-alert">'+D('Assign an available builder.','使用できる結合ロボットを選択してください。')+'</span>'
  const before=rates(w)
  const coat=q.k==='film'?w.rolledDust?.at(-1):q.k==='mirror'?w.mirrorDust?.at(-1):null
  const job={...q,who,p:1,phase:'grip',dest:{...q.dest,id:q.k?q.id:w.uid},
@@ -152,6 +152,6 @@ export function buildPower(w,q,D,who=-1){
  }
  const rated=specs[q.k]?.kw
  return '<div class="energy-build">'+(q.cost?stage(D('Sintering','焼結中'),{...state,jobs:[...w.jobs,{...job,p:0,phase:'print'}]},'furnace'):'')+
-  stage(D('Builder ','結合機 ')+(who?'B':'A'),assigned,'builder'+who)+
+  stage(D('Builder ','結合ロボット ')+(who?'B':'A'),assigned,'builder'+who)+
   stage(D('Installed','設置後')+(rated>0?D(' · rated ','・定格 ')+num(rated)+' kW':''),installed)+'</div>'
 }

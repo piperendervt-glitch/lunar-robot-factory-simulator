@@ -3,6 +3,7 @@ import {existsSync,readFileSync} from 'node:fs'
 import {init,advanceTicks,rates,SAVE_VERSION,MIN_SAVE} from '../src/sim.mjs'
 import {loadMission,writeMission} from '../src/save.mjs'
 import {earthDisplay} from '../src/earth.mjs'
+import {STRIDE} from '../src/terrain.mjs'
 import {origin} from '../src/contracts.mjs'
 
 const slot=v=>'lrfs'+v+'.world'
@@ -10,7 +11,7 @@ const load=(v,data)=>loadMission(key=>key===slot(v)?data:null)
 const bytes=w=>JSON.stringify(w)
 const current=init()
 assert.equal(MIN_SAVE,22)
-assert.equal(SAVE_VERSION,30)
+assert.equal(SAVE_VERSION,31)
 function check(v,data){
  const saved=JSON.parse(data)
  assert.equal(saved.v,v)
@@ -23,6 +24,14 @@ function check(v,data){
  const a=result.world
  assert.equal(a.v,SAVE_VERSION)
  if(v<SAVE_VERSION)assert.equal(a.span,null)
+ // Independently convert each signed (east,north) address. Assert every
+ // stored sample and track value, including those in historical files.
+ if(v<31){
+  const address=k=>+k+Math.round(+k/32768)*(STRIDE-32768)
+  for(const key of ['dz','pressure','road','passes'])if(saved.terrain[key])
+   saved.terrain[key]=Object.fromEntries(Object.entries(saved.terrain[key]).map(([k,h])=>[address(k),h]))
+  for(const r of saved.rovers)if(r.lastLane!=null)r.lastLane=address(r.lastLane)
+ }
  for(const key of ['t','seed','credits','feed','kwh','accounts','terrain','rovers','order','landers']){
   assert.deepEqual(a[key],saved[key],slot(v)+' '+key)
  }
@@ -124,4 +133,4 @@ for(const [index,path] of paths.entries()){
  check(v,data)
  checked.push(v)
 }
-console.log('PASS save migration v19–30, reset, invalid slot, costs, stock, clock and replay. Historical files:',checked.join(', ')||'none')
+console.log('PASS save migration v19–31, reset, invalid slot, costs, stock, clock and replay. Historical files:',checked.join(', ')||'none')

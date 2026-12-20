@@ -6,7 +6,7 @@ import {helmetView} from './helmet.mjs'
 import {remoteView} from './remote-view.mjs'
 import {tag,tagBase,inspect,envelope,sockets,chartFocus} from './selection.mjs'
 import {roverWrist} from './actuation.mjs'
-import {trayPose} from './collector.mjs'
+import {trayPose,hubGround} from './collector.mjs'
 import {shower,fragments,intakeScale} from './discharge-view.mjs'
 import {SENSOR} from './exposure.mjs'
 import {sensor} from './sensor.mjs'
@@ -721,8 +721,11 @@ export function view(canvas){
  }
  const highlight=add(base,new T.LineSegments(new T.EdgesGeometry(tileGeom),new T.LineBasicMaterial({color:0xffc554,depthTest:false,transparent:true,opacity:.98})))
  const ghost=add(base,new T.Mesh(tileGeom,new T.MeshBasicMaterial({color:0x51ffd6,opacity:.135,transparent:true,depthWrite:false})))
- const preview=add(base,new T.Mesh(new T.BufferGeometry(),new T.MeshStandardMaterial({
-  color:0x51ffd6,opacity:.59,transparent:true,side:T.DoubleSide,roughness:.84,emissiveIntensity:.19*SENSOR/6})))
+ // A construction drawing has no physical reflection or shadow. Shade its
+ // normals in view space in one pass. Compiling two transparent PBR variants
+ // here used to block the first placement on the GL program info queries.
+ const preview=add(base,new T.Mesh(new T.BufferGeometry(),new T.MeshMatcapMaterial({
+  color:0x51ffd6,opacity:.59,transparent:true,side:T.DoubleSide,forceSinglePass:true})))
  const previewTie=add(preview,new T.Mesh(new T.BufferGeometry(),new T.MeshBasicMaterial({color:0xffb43f})))
  const previewExtras=group3(preview)
  // Reuse the same geometry as installed equipment. No new physical part
@@ -749,8 +752,7 @@ export function view(canvas){
   }
   if(d.k==='mirror'||d.k==='solar'||foldout(d.k))faceNormal(previewExtras.children.at(-1),normal)
   loc(preview,d.x,d.y+(d.k==='film'?filmOffset(d):0),d.z)
-  preview.material.color.copy(ghost.material.color)
-  preview.material.emissive.copy(ghost.material.color)
+  preview.material.color.copy(ghost.material.color).multiplyScalar(SENSOR/6)
  }
  const outline=add(ghost,new T.LineSegments(new T.EdgesGeometry(tileGeom),new T.LineBasicMaterial({color:0x73ffe7,transparent:true,opacity:.92})))
  const fleet=[],stakes=new Map()
@@ -961,6 +963,7 @@ export function view(canvas){
   }
   for(;n<streams.length;n++)streams[n].visible=false
  }
+ let soilReady=false
  let flight
  // On a parallel driver, submit the flight shaders while the player
  // reads the title screen. The regular draw path can take over as soon
@@ -995,10 +998,10 @@ export function view(canvas){
   if(u.remote||renderer.xr.isPresenting&&!u.helmet){
    remoteActive=true
    const r=u.remote
-   remote.render(r?.external&&r.report?
+   const chart=remote.render(r?.external&&r.report?
     {...r,inspectFocus:chartFocus(r.report,u)??r.inspectFocus,grade:u.grade,linePreview:u.linePreview,buildPreview:u.clean?null:u.buildPreview}:r||{},dt)
    const hidden=()=>[0,0,false]
-   return {project:hidden,post:hidden,ground:hidden,r:hidden()}
+   return chart||{project:hidden,post:hidden,ground:hidden,r:hidden()}
   }
   if(remoteActive){
    remoteActive=false;W=0;cameraPos=null;canvas.style.objectFit=''
@@ -1404,9 +1407,8 @@ export function view(canvas){
    let z=0,pitch=0,roll=0
    for(const wheel of wheels){
     const {x:u,y:v}=wheel.position,X=x+hx*u-hy*v,Y=y+hy*u+hx*v
-    const lane=Math.abs(X-BAY.x)<.615&&Y>-3.15
     const h=ship&&Y<=ship.y+2.75*scale?deck+(toe-deck)*clamp(((Y-ship.y)/scale-.75)/2):
-     lane?Math.max(road(X,Y),-.002-.14*smooth((-Y-2.87)/.28)):road(X,Y)
+     hubGround(X,Y,road(X,Y))
     z+=h;pitch+=u*h;roll+=v*h
     wheel.rotation.z=-r.wheel+(1-rollOut)*1.55/.16
    }
@@ -1461,7 +1463,10 @@ export function view(canvas){
    const fixing=task?.actor==='rover'+i&&task.point&&['work','pickup'].includes(task.phase)
    const serving=tower?!r.goal&&tower.progress>0:r.service==='maintenance'?fixing:r.service==='reactor'?!r.goal&&w.fission?.work?.progress>0:r.service&&w.port.work?.phase==='arm'
    const engaged=r.lift&&!pushing&&!r.service&&!r.dig&&!r.remote
-   const scoop=engaged?mix([.67,-.11,.55],[.76,-.11,clamp(o.worldToLocal(V(bladeX,bladeY,road(bladeX,bladeY))).z+.125,.01,.55)],r.lift):[.67,-.11,.55]
+   // The wrist has to put the teeth at the depth actually swept, not
+   // ride the untouched surface or stretch across an unreachable gap.
+   const wrist=engaged&&(r.cutDepth?r.cutWrist:clamp(o.worldToLocal(V(bladeX,bladeY,road(bladeX,bladeY))).z+.125,.01,.55))
+   const scoop=engaged?mix([.67,-.11,.55],[.76,-.11,wrist],r.lift):[.67,-.11,.55]
    const inlet=V(scoop[0],-.359,scoop[2]).sub(f.intake.position)
    f.intake.scale.z=inlet.length()
    f.intake.quaternion.setFromUnitVectors(V(0,0,1),inlet.normalize())
@@ -1505,7 +1510,7 @@ export function view(canvas){
     if(onGarageFloor(X,Y))continue
     throwDust(X,Y,road(X,Y)+.04,hx*(back+r.v)-hy*out,hy*(back+r.v)+hx*out,(.25+rnd()*.75)*Math.abs(r.w))
    }
-   if(r.dig&&(!stroke||r.grip>.08&&r.grip<.18)||r.lift===1&&r.v>0&&r.load<ROVER.cap||pushing&&r.grade.cut>0&&r.v>0){
+   if(r.dig&&(!stroke||r.grip>.08&&r.grip<.18)||r.cutDepth>0||pushing&&r.grade.cut>0&&r.v>0){
     for(let n=Math.floor(6*step*30+rnd());n>0;n--){
      const q=rnd()*pi*2,sp=.3+rnd()*.9,cross=(rnd()-.5)*ROVER.scoop.w
      const X=bladeX-hy*cross,Y=bladeY+hx*cross
@@ -1627,7 +1632,7 @@ export function view(canvas){
    dustG.attributes.position.needsUpdate=true
   }
   const latest=land&&w.impacts?.at(-1)
-  const r=w.rovers[0],m=u.mode,build=m==='build'
+  const r=w.rovers[u.rover||0],m=u.mode,build=m==='build'
   let a=u.az,b=u.alt,dist=u.dist
   let goal=base.localToWorld(u.homeScene?V(-3.44,-1.42,2.48):V(-3.44,-3.12,1.48))
   if(u.follow&&r)goal=V(r.x,r.y,.5+road(r.x,r.y))
@@ -1774,7 +1779,18 @@ export function view(canvas){
    expose(scene,eye,direction,rotation,viewport?dt/2:dt,u,viewport)
   })
   else expose(scene,cam,direction,rotation,dt,u)
-  return {project,post,ground:(x,y,h)=>project(V(x,y,road(x,y)+h)),r:r?project(fleet[0].o.localToWorld(V(0,0,1.44))):[0,0,false]}
+  // Submit the two soil shader variants while the player looks around.
+  // Compile against the surface lights without drawing a fictitious load.
+  if(land&&!soilReady&&!u.helmet&&renderer.extensions.has('KHR_parallel_shader_compile')){
+   soilReady=true
+   if(!streams.length){
+    const stream=makeStream()
+    stream.visible=false
+    streams.push(stream)
+   }
+   detector.prime(scene,cam,[crown,streams[0]])
+  }
+  return {project,post,ground:(x,y,h)=>project(V(x,y,road(x,y)+h)),r:r?project(fleet[u.rover||0].o.localToWorld(V(0,0,1.44))):[0,0,false]}
  }
  let pictures
  return {draw,primeFlight,setAnimationLoop:remote.setAnimationLoop,startXR:remote.startXR,endXR:remote.endXR,

@@ -25,25 +25,25 @@ export function economy(w,ui,tab){
  const a=w.accounts,p=w.port,paid=contractIncome(w),completed=Object.keys(a.paid).length
  const {earth,local,share}=origin(w)
  const title={
-  contracts:D('Agency contracts','宇宙機関の達成契約'),
+  contracts:D('Earth contracts','地球の契約一覧'),
   port:D('Landing services','着陸場の運用'),
   industry:D('Propellant & compute','推進剤と計算資源'),
-  ledger:D('Base score & accounts','月産比率と収支')
+  ledger:D('Base score & accounts','月で作った割合と収支')
  }
  const num=(x,n=2)=>x.toLocaleString('en-US',{maximumFractionDigits:n})
  const line=(text,value,cls='')=>`<div class="bookLine"><span>${text}</span><b class="${cls}">${value}</b></div>`
  const box=(label,big,sub='')=>`<div><small>${label}</small><b>${big}</b><small>${sub}</small></div>`
  const nav='<div class="financeNav">'+Object.entries({
-  contracts:D('Contracts','達成契約'),port:D('Landing pad','着陸場'),industry:D('Production','酸素・計算'),ledger:D('Accounts','収支')
+  contracts:D('Earth contracts','地球の契約一覧'),port:D('Landing pad','着陸場'),industry:D('Production','酸素・計算'),ledger:D('Accounts','収支')
  }).map(([id,label])=>button(id,label,tab===id?'sel':'')).join('')+'</div>'
  if(tab==='ops')return nav
  const e=w.economy
  let s=nav+economySummary(w,D)
  if(tab==='contracts'){
-  s+='<div class="highlights">'+box(D('Completed','達成数'),completed+' / '+contracts.length)+
-   box(D('Paid','契約入金'),credits(paid))+box(D('Sieved','ふるい分け済み'),num(sifted(w),1)+' kg')+'</div>'
-  s+='<p>'+D('One payment per result. A complete night needs continuous power. Time alone earns nothing.',
-   '実績ごとに一度だけ入金。時間経過による基本収入はありません。')+'</p>'
+  s+='<div class="highlights">'+box(D('Paid contracts','入金済みの契約'),completed+' / '+contracts.length)+
+   box(D('Total payments','入金額の合計'),credits(paid))+box(D('Sieved','ふるい分け済み'),num(sifted(w),1)+' kg')+'</div>'
+  s+='<p>'+D('Earth pays once for each result below. Choose any offers that interest you or ignore them all.',
+   '条件を満たすと、地球から各契約につき 1 回だけ入金されます。どれを目指すか、契約に応じるかは自由です。')+'</p>'
   for(const c of contracts){
    const receipt=a.paid[c.id]
    s+=`<div class="milestone ${receipt?'done':''}"><i>${receipt?'✓':'○'}</i><div>${D(...c.label)}
@@ -51,18 +51,16 @@ export function economy(w,ui,tab){
      c.id==='night'&&a.night==='failed'?'<small>'+D('Power interrupted · retry next night','通電が途切れました。次の夜に再挑戦できます。')+'</small>':''}
     </div><b>+${num(receipt?.cr??e.contracts[c.id]*(w.crew?.trust??1),4)} Cr</b></div>`
   }
-  s+='<p>'+D('Suggested route · Install a service cable and pave a pad. Sell local oxygen, then offer compute capacity.',
-   'おすすめの順序　給電ケーブルを運び、着陸場を舗装して客を受け入れます。次は月産酸素の補給、最後に計算資源の販売です。')+'</p>'
  }else if(tab==='ledger'){
-  s+='<div class="highlights">'+box(D('Local mass share','月産比率'),(share*100).toFixed(2)+'%')+
-   box(D('Moon · in use','月産・使用中'),num(local)+' kg')+box(D('Earth · delivered','地球・搬入済み'),num(earth)+' kg')+'</div>'
-  s+='<p>'+D('Lunar material in frames, equipment, collectors and paving ÷ (that mass + all dry imports including stock). Excludes propellant, visitors, soil and unused local feed.',
-    'セル・設備・回収車・舗装に使っている月産材を、月産材と地球からの搬入質量の合計で割ります。輸入在庫を含み、推進剤・客機・原土・未使用の月産材を除きます。')+'</p>'
+  s+='<div class="highlights">'+box(D('Share made on the Moon','月で作った割合'),(share*100).toFixed(2)+'%')+
+   box(D('Moon · in use','月で製造・使用中'),num(local)+' kg')+box(D('Earth · delivered','地球・搬入済み'),num(earth)+' kg')+'</div>'
+  s+='<p>'+D('Lunar material in frames, equipment, mining rovers and paving ÷ (that mass + all dry imports including stock). Excludes propellant, visitors, soil and unused local feed.',
+    '月で作り、セル・設備・採掘ローバー・舗装に使った材料の重さを、これと地球から運んだ荷物の重さの合計で割ります。輸入在庫を含み、推進剤・客機・砂・未使用の月の材料を除きます。')+'</p>'
   s+=replicationStatus(w,D)+'<p>'+D('Closure is the lunar mass fraction of the parts required to replicate the factory. Doubling time tracks production capacity.',
    '閉鎖率は工場の複製に必要な部品のうち、月で作れる質量の割合です。倍加時間は生産能力が 2 倍になるまでの日数です。')+'</p>'+
    button('metals:11',D('Factory bills','工場の部品表'))
   s+=line(D('Initial budget','初期資金'),credits(e.budget))+line(D('First flight and cargo','初便・搭載品'),'−'+credits(w.plan.total))+
-   line(D('Contracts','達成契約')+' × '+completed,'+'+credits(paid))+line(D('Resupply and goods','補給便・品代'),'−'+credits(a.freight))+
+   line(D('Contract payments','地球からの契約金')+' × '+completed,'+'+credits(paid))+line(D('Resupply and goods','補給便・品代'),'−'+credits(a.freight))+
    line(D('Landing services','着陸・滞在・給電・通信'),'+'+credits(p.earned-p.sold*e.service.perKg-(p.steel||0)*e.service.steel))+
    line(D('Sheet sales','鋼板販売')+' · '+num(p.steel||0)+' kg','+'+credits((p.steel||0)*e.service.steel))+
    line(D('Oxygen sales','酸素販売')+' · '+num(p.sold)+' kg','+'+credits(p.sold*e.service.perKg))+
@@ -77,12 +75,12 @@ export function economy(w,ui,tab){
  }else if(tab==='industry'){
   const r=rates(w)
   const supply=kind=>w.equipment[kind]?D('Installed','据付済み'):D('Not installed','未搭載')
-  s+=button('metals:0',D('Smelter & printer','溶融電解炉と金属3Dプリンタ'))+'<h3>'+D('03　Oxygen & hydrogen','03　酸素と水素')+'</h3>'+
+  s+=button('metals:0',D('Smelter & printer','溶融電解炉と金属3Dプリンタ'))+'<h3>'+D('Oxygen & hydrogen','酸素と水素')+'</h3>'+
    line(D('Extractor','酸素抽出装置')+' · '+supply('extractor'),num(r.extractor)+' kW')+
-   '<div class="row">'+button('iceInput:dry',D('Regolith','残渣を電解'),!w.feedIce?'sel':'')+
+   '<div class="row">'+button('iceInput:dry',D('Extract from coarse grains','粗い粒を電解'),!w.feedIce?'sel':'')+
    button('iceInput:ice',D('Melt & split','融解・水を電解'),w.feedIce?'sel':'')+button('polar',D('Mine ice','採氷'))+'</div>'+
    line(D('Ice / water','氷 / 水'),num(w.ice,3)+' / '+num(w.water,3)+' kg')+
-   line(D('Sieve rejects','ふるい残渣'),num(w.tailings)+' kg')+
+   line(D('Coarse grains','ふるいに残った粗い粒'),num(w.tailings)+' kg')+
    line(D('Ilmenite / O₂ yield','イルメナイト / 酸素収率'),num(w.tailingsOre)+'% / '+num(100*oxygenYield(w.tailingsOre))+'%')+
    line(D('Cryogenic tanks','極低温タンク')+' · '+supply('tank'),num(w.oxygen,4)+' / '+oxygenCapacity(w)+' kg O₂')+
    line(D('Extracted / boiled off','累計抽出 / 蒸発'),num(w.oxygenMade,4)+' / '+num(w.boiled,4)+' kg')+
@@ -90,7 +88,7 @@ export function economy(w,ui,tab){
   const reason=w.tip?D('Offline','基地停止'):!w.equipment.rack?supply('rack'):!w.sun.vis?D('Night','夜間'):
    !r.link?D('Link unavailable','回線停止'):r.cool<1?D('Cooling limit','放熱不足'):
    !r.compute?D('Check power and schedule','電力と時間割を確認'):D('Online','提供中')
-  s+='<div class="spread"><h3>'+D('04　AI compute rack','04　AI 計算機ラック')+'　<em>'+reason+'</em></h3>'+
+  s+='<div class="spread"><h3>'+D('AI compute rack','AI 計算機ラック')+'　<em>'+reason+'</em></h3>'+
    (w.equipment.rack?button('watchRack',D('View rack','ラックを見る')):'')+'</div>'+
    line(D('Rack / door cooling capacity','ラック消費 / 扉の放熱能力'),num(r.rackDraw)+' / '+num(r.rejection)+' kW')+
    line(D('Earth link / guest use','地球回線 / 客の使用分'),num(r.link)+' / '+num(r.guestMbps)+' Mbps')+

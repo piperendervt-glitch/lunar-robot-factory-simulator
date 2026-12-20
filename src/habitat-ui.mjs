@@ -34,7 +34,7 @@ export function habitatPreview(w,plan,ja=true){
  })
  const line=(k,f)=>'<tr><td>'+k+'</td>'+data.map((a,i)=>
   '<td class="mono '+(['air','mix','oxygen'][i]===q.mode?'aqua':'')+'">'+f(a)+'</td>').join('')+'</tr>'
- return (q.shell?row(D('Lunar shell','月産の殻'),(q.shell==='iron'?'Fe–Si':D('Vitrified','焼結ガラス'))+' · '+u.volume+' m³'):
+ return (q.shell?row(D('Lunar shell','月で作った殻'),(q.shell==='iron'?'Fe–Si':D('Vitrified','焼結ガラス'))+' · '+u.volume+' m³'):
   row(D('Earth shell','地球製の殻'),crate[0]+' kg · '+litres(crate[1])+' → '+u.volume+' m³'))+
   row(D('Radius / thickness','半径 / 有効厚'),u.radius+' m · '+u.mm+' mm')+
   '<table style="width:100%;font-size:12px;text-align:right;line-height:1.5"><tbody>'+

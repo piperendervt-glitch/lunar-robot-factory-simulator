@@ -1,4 +1,5 @@
-import {ground,inField} from './terrain.mjs'
+import {ground} from './terrain.mjs'
+import {surveyed} from './lola.mjs'
 import {buildingBlocked,deckGround,quarter} from './building-space.mjs'
 import {workBlocked} from './town-space.mjs'
 import {position} from './line-physics.mjs'
@@ -56,7 +57,7 @@ export function machinery(w,p,margin=0){
 }
 export function stepSite(w,a,x,y){
  const b={x,y}
- if(!inField(x,y)||x> -8.4&&x<.35&&Math.abs(y)<1.84||
+ if(!surveyed(x,y)||x> -8.4&&x<.35&&Math.abs(y)<1.84||
    x> -1.91&&x<-.09&&y> -3.3&&y<0||w.habitats.some(p=>overlaps(p,b,1.21))||workBlocked(w,x,y,.21)||
    w.fission&&metres(w.fission,b)<1.1||w.winter.towers.some(p=>metres(p,b)<1.25)||
    w.landers.some(l=>metres(b,l)<footprint(l.tier)+.25)||

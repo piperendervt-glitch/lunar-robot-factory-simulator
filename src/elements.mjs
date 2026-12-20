@@ -44,10 +44,10 @@ const names={
  lvdtChip:['LVDT + resolver · chip','差動変圧器＋角度検出・地球基板'],
  lvdtTube:['LVDT + resolver · triodes','差動変圧器＋角度検出・三極管'],
  lvdtMag:['LVDT + resolver · magnetic gain','差動変圧器＋角度検出・磁気増幅'],
- relayFe:['Latching relay · Fe contacts','保持型継電器・月産鉄接点'],
+ relayFe:['Latching relay · Fe contacts','保持型継電器・月で作った鉄接点'],
  relayEarth:['Latching relay · imported contacts','保持型継電器・地球製接点'],
  inverter:['Saturable reactor · inverter','磁気増幅器・地球製インバータ'],
- rotary:['Saturable reactor · motor-generator','磁気増幅器・月産回転変流機']
+ rotary:['Saturable reactor · motor-generator','磁気増幅器・月で作った回転変流機']
 }
 
 // Two polarities per bit. A single open triode cannot drive 44 mA.
@@ -72,7 +72,7 @@ for(const [key,id] of Object.entries(coreIds)){
  const {parts:input,local,tube}=coreControllers[key]
  parts[id]=input
  names[id]=['3-bit '+(local?'Fe–Si':'ferrite')+' · '+(tube?'triodes':'chip'),
-  '磁気コア架・'+(local?'月産 Fe–Si':'フェライト')+'＋'+(tube?'三極管':'地球基板')]
+  '磁気コア架・'+(local?'月で製造 Fe–Si':'フェライト')+'＋'+(tube?'三極管':'地球基板')]
 }
 export const elementMass=Object.fromEntries(Object.entries(parts).map(([key,p])=>[key,mass(p)]))
 const imported=p=>Object.fromEntries(Object.entries(p).filter(([k])=>kg[k]&&k!=='motor'))

@@ -75,7 +75,7 @@ function reliefLayer(){
 function focus(w,u){
  const p=chartFocus(w,u)
  if(p)return p
- if(u.follow&&w.rovers[0])return w.rovers[0]
+ if(u.follow&&w.rovers[u.rover||0])return w.rovers[u.rover||0]
  return {x:-2.5,y:-2}
 }
 

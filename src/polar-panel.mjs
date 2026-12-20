@@ -26,14 +26,14 @@ export function polarPanel(w,{D,button,duration}){
   '<div class="row">'+button('watchIce:near',D('View crater','小クレーターを見る'))+
   button('digIce:near',D('Drive 01 to near crater','01 を小クレーターへ移動'),'',!r||!!(w.aiAuto||r.load||r.service||r.goal||r.dig||w.tip))+
   button('winter:map',D('Solar atlas','日照地図'))+'</div>'+
-  '<p>'+D('Lower the tool and drive forward. Raise it, drive back, align with the hopper and tip. Lights and heating draw power.',
-  '具を下ろして前進。掘ったら具を上げ、投入口まで運び、位置を合わせて荷を空けます。影での照明や保温は電力を使います。')+'</p>'+
+  '<p>'+D('Choose Dig to lower the bucket and drive forward. Return near the hopper and choose Unload. Lights and heating draw power.',
+  '「掘る」でバケットを下ろして前進します。ホッパーの近くに戻って砂を降ろせます。影での照明や保温は電力を使います。')+'</p>'+
   '<hr><h3>'+D('Cargo routes','補給貨物の回収経路')+'</h3>'
  const mode=route.mode||(w.fieldControl?'hold':'repeat')
- s+='<div class="row">'+[['repeat',D('Repeat','往復')],['once',D('One trip','1往復')],['hold',D('Hold','新規出発を停止')]]
+ s+='<div class="row">'+[['repeat',D('Repeat','くり返す')],['once',D('One trip','1 往復する')],['hold',D('Hold','新規出発を停止')]]
   .map(([id,name])=>button('haul:'+id,name,mode===id?'sel':'')).join('')+'</div>'+
-  '<p>'+D('Choose one trip or repeat to send an idle collector for supply cargo. A trip in progress finishes.',
-   '補給便の貨物は「1往復」か「往復」で空き車両に回収を指示します。進行中の往復は続きます。')+'</p>'+
+  '<p>'+D('Choose one trip or repeat to send an idle mining rover for supply cargo. A trip in progress finishes.',
+   '補給便の貨物は「1 往復する」か「くり返す」で空き車両に回収を指示します。進行中の往復は続きます。')+'</p>'+
   '<form id="via" class="spread wrap"><label>X <input name="x" type="number" min="-620" max="620" step=".5" required value="'+via.x+'"></label>'+
   '<label>Y <input name="y" type="number" min="-620" max="-3" step=".5" required value="'+via.y+'"></label>'+
   button('via:set',D('Set via','経由地を指定'),route.via?'sel':'')+
@@ -51,6 +51,6 @@ export function polarPanel(w,{D,button,duration}){
   s+=line('X '+ship.x+'　Y '+ship.y+' m',trips+D(' loads · ≥ ',' 往復・最短 ')+duration(trips*cargoSeconds(w,pickup(ship))))
  }
  return s+'<p>'+D('Estimates start at the dock and exclude flight, grades, slip, fitting, waits and charging. Grade the road with the blade to reduce sinkage.',
- '投入口から直線走行した場合の概算です。飛行・坂・滑り・据付・待ち・充電は別です。「整地」で走路を締め固めると沈下を抑えられます。')+'</p>'+
+ 'ホッパーから直線走行した場合の概算です。飛行・坂・滑り・据付・待ち・充電は別です。「整地」で走路を締め固めると沈下を抑えられます。')+'</p>'+
  '<div class="row">'+button('fission',D('Fission / dose','原子炉・線量'))+button('earth',D('Earth desk','地球との窓口'),'',!w.free)+'</div></div>'
 }

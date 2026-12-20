@@ -195,19 +195,21 @@ const ui={D:(en,ja)=>ja,ja:true,duration:String,button:(cmd,text)=>text}
  const done=id=>!!contracts.find(c=>c.id===id).done(w)
  Object.assign(w.chipStore,{x:vault.x,y:vault.y,vault:[{key:'processor'}]})
  vault.replaced=12000
- assert.ok(!done('buried'))
+ assert.ok(done('buried'))
+ vault.replaced=0;assert.ok(!done('buried'));vault.replaced=12000
  w.accounts.paid.proof={t:1}
  assert.ok(done('buried'))
  w.crew.deepStay=365*86400
- assert.ok(!done('deepYear'))
+ assert.ok(done('deepYear'))
  w.accounts.paid.buried={t:2}
  assert.ok(done('deepYear'))
  w.crew.deepStay-=1/30
  assert.ok(!done('deepYear'))
+ w.offload={};assert.ok(!done('division'))
  w.offload={survived:3}
- assert.ok(!done('division'))
+ assert.ok(done('division'))
  w.accounts.paid.deepYear={t:4}
- assert.ok(!done('division'))
+ assert.ok(done('division'))
  w.offload.survived=5
  assert.ok(done('division'))
 }

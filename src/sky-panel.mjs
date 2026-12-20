@@ -27,7 +27,7 @@ export function skyPanel(w,u,power,{D,button,key=()=>"H"}){
  return '<div class="observation"><h3>'+D('Look towards','視線を向ける')+'</h3><div class="skyChoices">'+
   preset('ice',D('Cold trap','永久影から'))+preset('zenith',D('Zenith','天頂'))+preset('earth',D('Earth','地球'))+
   preset('galaxy',D('Milky Way','天の川'))+preset('mast',D('Spectral camera','分光カメラ'),!w.equipment.science)+
-  w.rovers.map((r,i)=>preset(String(i),D('Collector ','回収車 ')+String(i+1).padStart(2,'0'))).join('')+'</div>'+
+  w.rovers.map((r,i)=>preset(String(i),D('Mining rover ','採掘ローバー ')+String(i+1).padStart(2,'0'))).join('')+'</div>'+
   '<div class="row">'+button('clean',D('Hide HUD','表示を消す')+' · '+key('clean'),'hot')+
   button('resetCam',D('Reset camera','視点を戻す'))+'</div>'+
   '<small>'+D('Drag to aim. Scroll or pinch to zoom. Tap or press '+key('clean')+' to restore the HUD. Terrain can hide Earth.',

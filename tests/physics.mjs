@@ -1536,3 +1536,46 @@ await import('./winter24-physics.mjs')
  // h = 1.5 → (14+24)/.5 = 76 kg.
  for(const [h,kg] of [[.5,44],[1,60],[1.5,76]])assert.equal(frameMass(h)/PLANT.yield,kg)
 }
+
+await import('./atlas35-physics.mjs')
+
+await import('./dig35-physics.mjs')
+
+await import('./flight35-physics.mjs')
+
+{
+ const {routeLength,projectedFix}=await import('../src/cockpit.mjs')
+ const zero={x:0,y:0}
+ // Legs in metres. A 3/4/5 triangle, then a 5/12/13, then a 6/8/10.
+ const legs=[{x:3,y:4},{x:8,y:16},{x:2,y:8}]
+ for(const [index,metres] of [5,18,28].entries())
+  assert.equal(routeLength(zero,legs.slice(0,index+1)),metres)
+ // Dead reckoning from (2,3). East 1.5*2, north 0.18*5, NE
+ // (cos,sin)=(3/5,4/5) while reversing at 0.5 for 4 seconds.
+ for(const [a,v,t,x,y] of [[0,1.5,2,5,3],[Math.PI/2,.18,5,2,3.9],[Math.atan2(4,3),-.5,4,.8,1.4]]){
+  const p=projectedFix({x:2,y:3,v,a},t)
+  assert.ok(Math.abs(p.x-x)<1e-10&&Math.abs(p.y-y)<1e-10)
+ }
+ const {holdsGrade}=await import('../src/realism.mjs')
+ // Six braked wheels with shear limit 20 N each, rolling drag 12 N.
+ // 12 + 6 * 20 = 132 N supports 50 and -132 N. 133 N exceeds it.
+ for(const [force,stopped] of [[50,true],[-132,true],[133,false]])
+  assert.equal(holdsGrade(force,12,6,20),stopped)
+ console.log('PASS 35 route distance, predicted position and static wheel shear')
+}
+
+{
+ const {init,advanceTicks}=await import('../src/sim.mjs')
+ const {configure}=await import('../src/power.mjs')
+ // 200 kg batch at 0.05 kg/s. 600, 2400, 4000 s process 30, 120, 200 kg.
+ // A 50% yield puts 15, 60, 100 kg each into the two bins.
+ for(const [seconds,remaining,each] of [[600,170,15],[2400,80,60],[4000,0,100]]){
+  const w=init()
+  w.raw=200
+  configure(w,'sieve',2,'all')
+  advanceTicks(w,30*seconds)
+  assert.deepEqual([w.raw,w.feed,w.tailings],[remaining,each,each])
+  assert.equal(w.raw+w.feed+w.tailings,200)
+ }
+ console.log('PASS 35 dry sieve mass balance at 600, 2400 and 4000 seconds')
+}

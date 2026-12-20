@@ -15,6 +15,8 @@ import {townBlocked} from './town-space.mjs'
 import {quarter} from './building-space.mjs'
 import {gunKg,siteRunning,deployTools,excavationQuote,beginSite,moveSkip} from './site-work.mjs'
 import {rock} from './deep.mjs'
+import {surveyed} from './lola.mjs'
+import {landerWall} from './traverse.mjs'
 
 export const habKinds=['pod','tunnel','lock']
 export function advanceDraft(w,p){
@@ -68,12 +70,12 @@ export function townStand(w,b){
  const sides=b.access==null?[[0,2],[2,0],[-2,0],[0,-2]]:[quarter(0,-2,b.access)]
  for(const [dx,dy] of sides){
   const p={x:b.x+dx,y:b.y+dy}
-  if(p.y<=-2.04&&p.y>=-620&&Math.abs(p.x)<=620&&!townBlocked(w,p.x,p.y,.7)&&!w.landers.some(l=>dist(p,l)<footprint(l.tier)+.8)&&
+  if(surveyed(p.x,p.y)&&!landerWall(p.x,p.y)&&!townBlocked(w,p.x,p.y,.7)&&!w.landers.some(l=>dist(p,l)<footprint(l.tier)+.8)&&
    !w.rovers.slice(1).some(r=>dist(r,p)<1.42))return p
  }
 }
 export function townQuote(w,p,delivery){
- if(!p||![p.x,p.y].every(Number.isInteger)||p.y> -2)return {err:'range'}
+ if(!p||![p.x,p.y].every(Number.isInteger)||!surveyed(p.x,p.y))return {err:'range'}
  const {kind,x,y}=p,hab=habKinds.includes(kind),transfer=['stow','retrieve'].includes(kind)
  const patch=kind==='resupplyPatch'||kind==='deliverSeals',probe=kind==='probe'
  const q=delivery??(probe?{parts:{earthBorer:1},seconds:6,err:townBlocked(w,x,y,1)||dist(dock,p)>95?'site':''}:
@@ -121,7 +123,7 @@ export function townQuote(w,p,delivery){
   const n=b.loads?.length||Math.ceil(b.kg/Math.max(1,200-builderKg))
   if(b.loads?.some(l=>l.kg+builderKg>200||l.volume>.25))q.err||='builder'
   const point=townStand(w,b)
-  if(b.y> -2)q.err||='range'
+  if(!surveyed(b.x,b.y))q.err||='range'
   if(!point)q.err||='route'
   trips+=n
   travel+=2*dist(dock,point||b)*n

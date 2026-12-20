@@ -71,7 +71,7 @@ export const flightError=(key,D)=>({
  spares:D('Insufficient spares','交換部品が不足しています'),grade:D('Fell on a slope','斜面で転倒しました'),
  unavailable:D('No crew member can take this task','担当可能な住民がいません'),
  suspended:D('Flights suspended','有人便の停止中'),mass:D('Landed mass exceeds 4,200 kg','着陸質量 4,200 kg 超過'),
- occupied:D('Pad in use','着陸場を使用中'),steep:D('Pad too steep','勾配超過'),clear:D('Move the collector off the pad','着陸場から回収車を移動してください'),
+ occupied:D('Pad in use','着陸場を使用中'),steep:D('Pad too steep','勾配超過'),clear:D('Move the mining rover off the pad','着陸場から採掘ローバーを移動してください'),
  missing:D('Check the pad, equipment and connecting lock','着陸場・機材・接続したエアロックを確認'),
  site:D('No approach to the lock or landing site','着陸地点かエアロックへの経路を確認'),
  pad:D('Prepare the landing pad','着陸場を整備してください'),fund:D('Insufficient funds','予算不足'),
@@ -222,7 +222,7 @@ function suits(w,ui){
  const targets=out?evaTargets(w):[]
  const t=e?.task
  const stage=t?.action==='replace'?[D('Gauge mount','取付部を測定'),D('Clamp spare','交換品を保持'),D('Seat and tighten','装着・締付')][t.stage]:''
- const machine=id=>id.startsWith('rover')?D('Collector ','回収車 ')+String(Number(id.slice(5))+1).padStart(2,'0'):
+ const machine=id=>id.startsWith('rover')?D('Mining rover ','採掘ローバー ')+String(Number(id.slice(5))+1).padStart(2,'0'):
   id.startsWith('habitat')?D('Room ','区画 ')+id.slice(7):id
  const part=k=>({blade:D('Blade','刃'),wheels:D('Wheel','車輪'),bearings:D('Bearing','軸受'),drive:D('Drive','駆動'),
   joints:D('Joint','関節'),seals:D('Seal','シール'),mesh:D('Screen','網'),lining:D('Lining','内張り'),

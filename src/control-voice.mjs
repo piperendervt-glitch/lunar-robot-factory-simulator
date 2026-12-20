@@ -39,7 +39,7 @@ const lengths=typeof __LENGTHS__==='undefined'?{}:__LENGTHS__
 
 // One radio channel. An instruction supersedes the preceding step. The
 // completion and unlock calls share one receipt, so play them in sequence.
-export function radioDesk(sound){
+export function radioDesk(sound,explore=false){
  const events=operatorEvents(),queue=[]
  let lesson,active,until=0,lastAction=0,heldAt
  function instruct(id,now){
@@ -50,8 +50,9 @@ export function radioDesk(sound){
   sound.say(id)
  }
  return {
+  introduce(id){if(lines[id]&&!queue.includes(id))queue.push(id)},
   observe(w,notices,now){
-   const reports=events(w,notices,now)
+   const reports=events(w,notices,now).filter(e=>!explore||!['lesson-done','event-teach'].includes(e.type))
    for(const report of reports)if(!queue.includes(report.type))queue.push(report.type)
    return reports
   },

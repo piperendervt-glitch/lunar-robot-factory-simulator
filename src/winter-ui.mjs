@@ -74,26 +74,26 @@ function plantPanel(w,D,preview){
  const switches=(key,off)=>row(...Object.entries(modes).map(([id,label])=>btn('mode:'+key+':'+id,label,active(b[key]===id),preview||off)))+
   (off||preview?'':Object.entries(modes).filter(([id])=>id!==b[key]).map(([id,label])=>
    powerChange(bus,{...w,winter:{...b,[key]:id}},D,label)).join(''))
- const cause={length:D('Reel too short','ケーブル不足'),metal:D('Missing parts','月産部材不足'),site:D('Check site','敷地を確認'),rover:D('Collector unavailable','回収車が使用中・未設置'),grade:D('Too steep','傾斜超過'),route:D('No route','経路なし')}
+ const cause={length:D('Reel too short','ケーブル不足'),metal:D('Missing parts','月で作った部材不足'),site:D('Check site','敷地を確認'),rover:D('Mining rover unavailable','採掘ローバーが使用中・未設置'),grade:D('Too steep','傾斜超過'),route:D('No route','経路なし')}
  return '<div class="winterSplit"><div><h3>'+D('Regenerative fuel cell','再生型燃料電池')+' × '+e.rfc+'</h3>'+
   row(tile(D('Water loop','循環水'),num(b.water,3)+' kg'),tile('H₂ / O₂',num(b.gas/9,2)+' / '+num(8*b.gas/9,2)+' kg'),tile(D('Usable','発電可能'),num(fuelKwh(w))+' kWh'))+
   '<p>'+D('Pressure vessel pairs','高圧タンク対')+' × '+e.gasTank+' · '+num(b.gas)+' / '+18*e.gasTank+' kg　'+D('Ice','氷')+' '+num(w.ice,2)+' kg<br>'+
   D('Electrolysis / output','電解 / 発電')+' '+num(r.charge||0,3)+' / '+num(r.output||0,3)+' kW · '+D('Leak','漏れ')+' '+num(b.leaked,3)+' kg</p>'+
   switches('fuel',!e.rfc||!e.gasTank)+row(btn('recover',(b.recover?'✓ ':'')+D('Reuse waste heat','排熱を保温に使う'),active(b.recover),preview||!e.rfc||!e.gasTank),
   '<small>'+num(1000*(r.recovery||0))+' W</small>')+
-  '<small>'+D('Bring ice to the intake. The oxygen plant has first claim in ice mode. The closed loop uses dedicated pressure vessels.',
-   '採氷後、投入口に車体を合わせて荷を空けます。抽出装置の氷モードが優先です。循環系は専用の高圧容器を使います。')+'</small>'+
+  '<small>'+D('Bring ice to the hopper. The oxygen plant has first claim in ice mode. The closed loop uses dedicated pressure vessels.',
+   '氷を掘ったら、ホッパーの近くで荷を降ろします。抽出装置の氷モードが優先です。循環系は専用の高圧容器を使います。')+'</small>'+
   '<h3>'+D('Molten regolith','溶融蓄熱槽')+' × '+e.sandBath+'</h3>'+
-  '<p>'+num(b.bathKg)+' / 120 kg　'+num(b.bathKwh)+' kWh　'+num(bathTemperature(w),0)+' K　'+D('Tailings','残渣')+' '+num(w.tailings)+' kg</p>'+
-  switches('sand',!e.sandBath)+'<small>'+D('The auger takes sieve rejects when the oxygen plant is not reserving them. Discharge feeds heaters only.',
-   '抽出装置が確保していないふるい残渣をスクリューで充填します。放熱は保温専用です。')+'</small></div>'+
-  '<div><h3>'+D('Ridge array · collector 01','尾根の発電塔・回収車01')+'</h3><div id="towerPlan">'+
+  '<p>'+num(b.bathKg)+' / 120 kg　'+num(b.bathKwh)+' kWh　'+num(bathTemperature(w),0)+' K　'+D('Coarse grains','粗い粒')+' '+num(w.tailings)+' kg</p>'+
+  switches('sand',!e.sandBath)+'<small>'+D('The auger takes coarse grains from the sieve when the oxygen plant is not reserving them. Discharge feeds heaters only.',
+   'ふるいに残った粗い粒のうち、抽出装置が使わない分をスクリューで運び入れます。放熱は保温専用です。')+'</small></div>'+
+  '<div><h3>'+D('Ridge array · mining rover 01','尾根の発電塔・採掘ローバー 01')+'</h3><div id="towerPlan">'+
   [['x','X m',-610,610],['y','Y m',-610,-32],['height',D('Height m','高さ m'),1,10],['extra',D('Extra reels','追加巻数'),0,6]]
    .map(([k,label,min,max])=>'<label>'+label+'<input data-tower="'+k+'" type="number" min="'+min+'" max="'+max+'" value="'+tower[k]+'" required></label>').join('')+'</div>'+
   row(btn('probe',D('Check horizon','日照と経路を計算')),btn('tower',D('Deploy','建設を指示'),'hot',preview||!!q.err))+
   row(tile(D('Sunlight','年間日照率'),pct(y.lit)),tile(D('Longest shade','最長日陰'),num(y.darkHours)+' h'),tile(D('Line','必要線長'),num(q.required)+' m'))+
   '<p>'+D('Load','積載')+' '+num(q.kg)+' kg　'+D('Grade','勾配')+' '+pct(q.grade)+'　<em>'+(cause[q.err]||q.err||D('Ready','発注可能'))+'</em></p>'+
-  table([D('Lunar parts','月産部材'),D('Required','必要'),D('Stock','在庫')],Object.entries(q.parts||{}).map(([k,n])=>[
+  table([D('Lunar parts','月で作った部材'),D('Required','必要'),D('Stock','在庫')],Object.entries(q.parts||{}).map(([k,n])=>[
    ({pv:D('PV','セル'),column:D('Column','柱'),beam:D('Beam','梁'),cable:D('Cable 100 m','線 100 m')})[k],n,w.metal.stock[k]]))+
   (w.terrain.estimated?'<small>'+D('Estimate from preflight survey. ','着陸前の地形で推定。')+'</small>':'')+
   '<small>'+D('One 100 m line comes with the tracker. The actual reel pays out along the driven route. Each tower needs its own tracker.',
@@ -101,11 +101,11 @@ function plantPanel(w,D,preview){
   b.towers.map(t=>row('<b>'+t.id+'　'+t.height+' m</b>',num(t.length)+' m',t.ready?btn('locate:'+t.id,D('View','見る')):t.phase,
    t.ready?btn('switch:'+t.id,w.policy['tower'+t.id]?.when==='off'?D('Connect','接続'):D('Isolate','切離')):'')+
    (t.ready&&!preview?powerChange(bus,switchState(w,'tower'+t.id,w.policy['tower'+t.id]?.when==='off'),D,D('After switching','切替後')):'')).join('')+
-  (w.rovers[0]?.service==='tower'&&w.rovers[0].stalled?btn('recall',D('Rewind line','線を巻き取り帰投')):'')+'</div></div>'+
+  (w.rovers[0]?.service==='tower'&&w.rovers[0].stalled?btn('recall',D('Rewind line','線を巻き取り基地に戻る')):'')+'</div></div>'+
   (preview?'':row(btn('jump:polar',D('Ice & routes','採氷と経路')),btn('jump:schedule',D('Shifts','時間割')),btn('jump:earth',D('Resupply','補給')),btn('jump:production',D('Production','生産'))))
 }
 function gridPanel(D){
- const labels={pv:D('Lunar PV efficiency','月産セル効率'),aging:D('Degradation','劣化'),roundTrip:D('Round trip','往復効率'),heatLoss:D('Heat loss','蓄熱損失')}
+ const labels={pv:D('Lunar PV efficiency','月で作った太陽電池効率'),aging:D('Degradation','劣化'),roundTrip:D('Round trip','往復効率'),heatLoss:D('Heat loss','蓄熱損失')}
  const field=k=>'<label>'+labels[k]+'<output>'+value(k,settings[k])+'</output><input type="range" min="0" max="4" step="1" value="'+axes[k].indexOf(settings[k])+'" data-assumption="'+k+'"></label>'
  let result=''
  if(grid){
@@ -134,7 +134,7 @@ function challenge(w,D,preview){
   '<ol>'+[D('Survive · no reactor, full receiver and heater power, no overturn. Make contact in each twelfth of the year.',
    '生存　炉を動かさず、基地通信と保温に全量給電。転倒せず、年を12等分した各区間に通信可能な時間がある。'),
    D('Produce · also use at least 1 kWh of productive work in each period.','生産　各区間でふるい・焼結・組立・抽出・金属加工などの有効仕事を合計1 kWh以上。'),
-   D('Expand · also increase the number of frames, towers and vehicles in every period.','拡大　各区間でセル枠・完成した塔・回収車の合計数を純増させる。')].map(s=>'<li>'+s+'</li>').join('')+'</ol>'+
+   D('Expand · also increase the number of frames, towers and vehicles in every period.','拡大　各区間でセル枠・完成した塔・採掘ローバーの合計数を純増させる。')].map(s=>'<li>'+s+'</li>').join('')+'</ol>'+
   '<small>'+D('Natural blackouts are allowed. Choose shifts, build arrays, store heat or reserve gas. The selected realism and overrides stay with the record.',
    '地形・フレアによる断続は許容します。時間割、発電塔、蓄熱、ガス備蓄などを組み合わせてください。記録には現実度と個別設定が残ります。')+'</small></div>'+
   '<div><h3>'+D('Surface run','月面の実走')+' · '+profile(w.realism,D)+'</h3>'+
@@ -160,7 +160,7 @@ function challenge(w,D,preview){
 }
 function compare(D){
  if(!variants.length)return ''
- return table([D('Plan','案'),D('Mode','現実度'),D('Mass kg','質量 kg'),D('Earth kg','地球 kg'),D('Local','月産率'),'Cr',
+ return table([D('Plan','案'),D('Mode','現実度'),D('Mass kg','質量 kg'),D('Earth kg','地球 kg'),D('Local','月で作った割合'),'Cr',
   D('Margin kWh','余裕 kWh'),D('Deficit kWh','不足 kWh')],variants.map((q,i)=>{
   const b=q.before
   return [btn('select:'+i,(i+1)+' · '+tag(q,D),active(i===selected)),profile(q.realism,D),
@@ -190,7 +190,7 @@ function records(w,D){
    '部品表、日別集計、開始状態、操作を1ファイルに保存します。再現結果は記録と照合し、案の比較に追加します。外部送信はありません。')+'</p>'+
   (p?'<h3>'+D('Replay','再現')+'　'+(p.identical?D('Exact match','完全一致'):p.rounded?D('Matched within rounding (≤ 10⁻⁸)','丸め誤差内で一致（10⁻⁸以下）'):D('Differences detected','相違あり'))+'</h3>'+btn('select:'+variants.indexOf(p),D('Compare','比較へ')):'')+
   (q?.done?'<h3>'+D('Surface run','実走')+'　'+D(['Unmet','Survival','Production','Expansion'],['未達','生存','生産','拡大'])[q.level]+' · '+profile(w.realism,D)+'</h3>'+
-   row(tile(D('Earth mass','地球から'),num(q.before.earth)+' kg'),tile(D('Local share','月産率'),pct(q.before.share)),
+   row(tile(D('Earth mass','地球から'),num(q.before.earth)+' kg'),tile(D('Local share','月で作った割合'),pct(q.before.share)),
     tile(D('Spending','費用'),num(q.before.cost)+' Cr'),tile(D('Recording','記録日数'),'365.25 d'))+summary(q,D):
    '<p>'+D('A completed surface year is required for export.','1年の実走を終えると書き出せます。')+'</p>')
 }

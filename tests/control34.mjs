@@ -5,7 +5,7 @@ import {lines,lessonId,operatorEvents,radioDesk} from '../src/control-voice.mjs'
 import {mixer} from '../src/sound.mjs'
 import {matchesSave,writeMission} from '../src/save.mjs'
 import {pauseMenu,confirmExit,briefing} from '../src/departure.mjs'
-import {lessonAction} from '../src/field.mjs'
+import {lessonAction} from './legacy-field33.mjs'
 import script from '../src/audio/voice-script.json' with {type:'json'}
 
 assert.equal(script.lines.length,29)

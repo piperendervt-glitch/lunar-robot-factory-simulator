@@ -79,7 +79,10 @@ function place(w,kind,p={}){
  const multi={...flat,index:1}
  advanceDraft(w,multi)
  assert.equal(multi.y,0) // 6 m across, repeated twice and rotated 90°.
- assert.equal(townQuote(w,multi).err,'range')
+ // North of the lander is now surveyed. The actual feet exceed their
+ // adjustment range on the steep crater wall beneath this blueprint.
+ assert.equal(townQuote(w,multi).err,'grade')
+ assert.equal(townQuote(w,{...multi,y:18000}).err,'range')
  const invalid=townEditor(w,{...site,x:6,nx:2},ui).html
  assert.match(invalid,/全体の見積もり/)
  assert.doesNotMatch(invalid,/質量・往復|工期の目安/)

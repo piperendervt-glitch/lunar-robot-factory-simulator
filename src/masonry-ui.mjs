@@ -44,10 +44,10 @@ export function masonryUI({D,button,duration}){
   }).join('')
   return '<div class="spread wrap"><b>#'+u.sel+' → '+direction+'　'+D('Height ','高さ ')+u.h.toFixed(2)+' m　'+
    (u.tie?D('With tie rod','タイロッドあり'):D('No tie rod','タイロッドなし'))+'</b><span>'+
-   D('Feed ','焼結材 ')+Number(w.feed.toFixed(2))+' kg　'+tie+' × '+w.ties+'</span></div>'+
+   D('Sinter feed ','焼結材 ')+Number(w.feed.toFixed(2))+' kg　'+tie+' × '+w.ties+'</span></div>'+
    '<div id="shapeList">'+list+'</div><small>'+D(
     'Mass includes joints. Times assume rated power. The lowest safety factor in the structure includes handling. Place an arch across a 1 m gap between level supports. A builder can tighten imported tie rods to compress the joint.',
-    '質量は継手を含み、焼結時間は定格時の目安です。安全率は施工中も含めた全体の最小値です。アーチは高さのそろった支えの間に 1 m の開口を渡します。結合機が地球製のタイロッドを締めて継手に圧縮力を加えられます。')+
+    '質量は継手を含み、焼結時間は定格時の目安です。安全率は施工中も含めた全体の最小値です。アーチは高さのそろった支えの間に 1 m の開口を渡します。結合ロボットが地球製のタイロッドを締めて継手に圧縮力を加えられます。')+
     '　'+tie+'　'+TIE.mass+' kg / '+N(TIE.preload)+'</small>'
  }
  function controls(w,u){
@@ -71,7 +71,7 @@ export function masonryUI({D,button,duration}){
    '<span>'+D('Arm limit ','腕の上限 ')+N(f.limit)+'</span></div><div class="armLoads">'+
    step(D('Insert','挿入'),f.insert,f.seat)+step(D('Wedge','くさび'),f.drive,f.hammer)+
    (f.tighten?step(D('Tension','締付'),f.tighten,f.units-f.seat-f.hammer):'')+
-   '</div><div class="spread">'+D('Builder · joints × ','結合機・継手施工 × ')+f.count+'<strong>'+
+   '</div><div class="spread">'+D('Builder · joints × ','結合ロボット・継手施工 × ')+f.count+'<strong>'+
    (f.jam?D('Will jam','挿入停止'):duration(f.seconds))+'</strong></div>'+
    (f.tighten?'<div class="spread">'+D('Tie preload','タイロッドの圧縮力')+'<strong>'+N(TIE.preload)+'</strong></div>':'')
  }

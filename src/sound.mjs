@@ -12,6 +12,7 @@ const warnings=new Set(['crewWarning','crewWithdraw','crewBlocked','launchLost',
  'particles','meteor','chargedDust','wearWarning','chipFailed','flare','linkDown','localDown','commandFailed',
  'maintenanceBlocked','down','broken','tilt','slip','power','stalled','blocked','emptyPack','portDamage','rail','jam'])
 export const reportCue=(reason,last)=>warnings.has(reason)||warnings.has(last)?'warning':'received'
+export const drivingSound=r=>!!r?.motor&&Math.abs(r.w)>.01
 export function mixer(levels,files=typeof __AUDIO__==='undefined'?{}:__AUDIO__){
  const playing=new Map()
  let enabled=false,speaker,held=false,phase
@@ -81,7 +82,7 @@ export function mixer(levels,files=typeof __AUDIO__==='undefined'?{}:__AUDIO__){
    }
    adjust()
   },
-  update(scene,w,monitor,quiet,flight={}){
+  update(scene,w,monitor,quiet,flight={},index=0){
    for(const [k,[group,loop]] of Object.entries(cues))if(group==='music'&&loop){
     if(scene===k&&quiet)playing.get(k)?.pause()
     else set(k,scene===k)
@@ -93,10 +94,10 @@ export function mixer(levels,files=typeof __AUDIO__==='undefined'?{}:__AUDIO__){
     phase=flight.phase
     if(flight.pulse)set(flight.pulse)
    }
-   const r=scene==='surface'&&!quiet&&monitor&&w?.rovers[0]
+   const r=scene==='surface'&&!quiet&&monitor&&w?.rovers[index]
    set('console',!quiet&&scene==='surface')
-   set('traction',!!r&&Math.abs(r.v)>.01)
-   set('drum',!!r&&r.lift>0&&Math.abs(r.v)>.01)
+   set('traction',drivingSound(r))
+   set('drum',drivingSound(r)&&r.lift===1&&r.v>0)
    set('kiln',!quiet&&scene==='surface'&&monitor&&w.jobs.some(j=>j.p<1)&&w.span?.rates?.print>0)
   }
  }

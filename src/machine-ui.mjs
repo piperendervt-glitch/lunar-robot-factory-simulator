@@ -37,7 +37,7 @@ const watts=x=>num(x)+' W'
 const hours=x=>num(x,1)+' h'
 const caption=(label,value)=>'<span><small>'+label+'</small><b>'+value+'</b></span>'
 export const labels=D=>({
- earth:D('Earth rolling bearings','地球製・転がり'),slide:D('Lunar sleeve bearings','月産・すべり'),
+ earth:D('Earth rolling bearings','地球製・転がり'),slide:D('Lunar sleeve bearings','月で製造・すべり'),
  bare:D('Bare Fe / Fe','同種・無処理'),mixed:D('Dissimilar metals','異種材'),
  coated:D('Surface treatment','表面処理'),solid:D('Solid lubricant','固体潤滑'),
  none:D('None','なし'),relayFe:D('Iron contacts','鉄接点'),relayEarth:D('Imported contacts','輸入接点'),
@@ -49,8 +49,8 @@ export const labels=D=>({
 
 function divisionInfo(b,D){
  const precision=b.precision
- return '<div class="division"><b>'+D('Lunar machinery per kg of precision parts','精密部品 1 kg あたりの月産機械')+'　'+
-  (precision?kg(b.local/precision):'—')+'</b><small>'+D('Lunar mass ','月産 ')+kg(b.local)+'　/　'+
+ return '<div class="division"><b>'+D('Lunar machinery per kg of precision parts','精密部品 1 kg から作れる機械の重さ')+'　'+
+  (precision?kg(b.local/precision):'—')+'</b><small>'+D('Lunar mass ','月で製造 ')+kg(b.local)+'　/　'+
   D('Earth precision parts ','地球製精密部品 ')+(precision!=null?kg(precision):D('Kit not itemised','一式調達のため内訳不明'))+'</small></div>'
 }
 export function replicationStatus(w,D){
@@ -59,7 +59,7 @@ export function replicationStatus(w,D){
   caption(D('Factory closure','工場の閉鎖率'),pct(closure))+
   caption(D('Electrolysis capacity','電解能力'),num(capacity,3)+' ×')+
   caption(D('Doubling time','倍加時間')+(days==null?'':measured?D(' · measured','・実測'):D(' · est.','・予測')),days==null?D('Pending','未確定'):num(days,2)+D(' days',' 日'))+
-  '</div><small>'+D('Lunar content proven across nine designs ','9 機種の製作で実証した月産材 ')+kg(local)+' / '+kg(mass)+
+  '</div><small>'+D('Lunar content proven across nine designs ','9 機種の製作で使った月の材料 ')+kg(local)+' / '+kg(mass)+
   D(' · From first charge to 60 s at twice single-cell Fe–Si throughput.','　初回の電解開始から、鉄電解で単炉定格の 2 倍を 60 秒維持するまで。')+
   (w.metal.lastRate?'<br>'+D('Last hot 60 kg batch','直近の昇温後 60 kg 平均')+' '+num(w.metal.lastRate,2)+' kg/h · '+num(w.metal.lastRate/singleRate,2)+' ×':'')+
   (w.metal.sustained?D(' · First full batch at 2× in ','　全量で初めて 2 倍に達するまで ')+num((w.metal.sustained-w.metal.firstCharge)/86400,2)+D(' days',' 日'):'')+'</small>'+divisionInfo(division(w),D)
@@ -68,18 +68,18 @@ export function machineRoad(w,group,D){
  const step=(id,tab,en,ja,detail,note)=>group(w.accounts.paid[id],D(en,ja),D(detail,note),'metals:'+tab,id)
  return '<h3 id="machineRoad">'+D('A factory builds a factory','工場が工場を作る')+'</h3>'+replicationStatus(w,D)+
   '<div class="unlock metalRoad">'+
-  step('motor',8,'Spin a lunar motor','月産モーターが回る','Laminate Fe–Si, wind Al and choose bearings','鉄心を積層し、アルミ線を巻き、軸受を選んで試運転')+
+  step('motor',8,'Spin a lunar motor','月で作ったモーターが回る','Laminate Fe–Si, wind Al and choose bearings','鉄心を積層し、アルミ線を巻き、軸受を選んで試運転')+
   step('triode',9,'Amplify with an open triode','三極管で増幅','Heat the cathode and test the grid in lunar vacuum','月の真空で陰極を加熱し、格子の電圧で陽極電流を制御')+
   step('control',9,'Control the motor','三極管でモーターを制御','Build and test a controller rack. Compare heater loads.','計算機の架を組み、制御試験。加熱電力の差を確認')+
-  step('localRover',10,'Drive a >50% lunar collector','月産比率 50% 超の回収車で走行','Machine gears, order precision parts and assemble','歯車を切削し、地球から精密部品を補給して組み立てる')+
-  step('secondMre',11,'Add a lunar electrolysis cell','月で電解炉の 2 基目を作る','Import refractory and electrodes. Install on a frame.','耐火材・電極を補給。組み上げた炉を結合機で設置')+
+  step('localRover',10,'Drive a >50% Moon-made mining rover','月で作った割合 50% 超の採掘ローバーで走行','Machine gears, order precision parts and assemble','歯車を切削し、地球から精密部品を補給して組み立てる')+
+  step('secondMre',11,'Add a lunar electrolysis cell','月で電解炉の 2 基目を作る','Import refractory and electrodes. Install on a frame.','耐火材・電極を補給。組み上げた炉を結合ロボットで設置')+
   step('closure',11,'Reach 90% closure','工場の閉鎖率 90% に到達','Check bills and the remaining mass from Earth','複製する設備の部品表と地球製の残り質量を確認')+'</div>'+
   '<h3>'+D('Position and power control','位置と電力の制御')+'</h3><div class="unlock metalRoad">'+
   step('sense',12,'Measure position','差動変圧器で位置を測る','Wind and energise a pickup','巻線と励磁・位相判別・増幅の組を製造')+
-  step('trip',12,'Independent trip','継電器だけの非常停止','Arm and load the furnace','接点を接続・投入・過電力接点を有効にして焼結')+
+  step('trip',12,'Independent trip','継電器だけの非常停止','Arm and load the furnace','接点をつないで電源を入れ、非常停止を有効にして焼結')+
   step('align',13,'Align with core memory','磁気コアで位置合わせ','Import ferrite or test an Fe–Si lot','輸入フェライトか材料試験に合格した Fe–Si を使用')+
   step('regulate',14,'Throttle heat','磁気増幅器で炉を調節','Fit a converter and reduce bias','変換器を接続し、焼結中に 0 より大きく 100 mA 未満で給電')+
-  step('coldDrive',10,'Run without hot cathodes','陰極加熱ゼロで回収車を走行','Core rack with chip drivers','コア記憶と共通基板で組立・走行')+'</div>'+
+  step('coldDrive',10,'Run without hot cathodes','陰極加熱ゼロで採掘ローバーを走行','Core rack with chip drivers','コア記憶と共通基板で組立・走行')+'</div>'+
   '<h3>'+D('Research notes · unverified','研究メモ：未実証')+'</h3><small>'+
   D('Electride cathode · no operating data. Solar-heated cathode · no operating data. Parametron · insufficient margin with assumed lunar materials.',
     '電子化物の陰極は実績データなし。太陽熱で温める陰極は実績データなし。パラメトロンは月の材料で動作条件を満たせない試算。')+'</small>'
@@ -135,7 +135,7 @@ function designPicker(w,{D,button}){
   select(D('Position sensor','位置・角度検出'),'sensor',options.sensor)+
   select(D('Start relay','起動用継電器'),'contact',options.contact)+
   (design.control==='direct'&&design.sensor==='earth'?'<small>'+D('Direct control needs a differential transformer. Choose an excitation circuit.','直接制御には差動変圧器が必要です。位置・角度検出で励磁回路を選んでください。')+'</small>':'')+
-  (design.contact!=='none'?'<small>'+D('New contact open. Set via the installed bill.','起動用接点は初期状態で開。搭載後に部品表から投入してください。')+'</small>':'')+
+  (design.contact!=='none'?'<small>'+D('New contact open. Set via the installed bill.','起動用接点は初期状態で開。搭載後に部品表から電源を入れます。')+'</small>':'')+
   '<small>'+D('Selection applies to new jobs. Make the matching parts first.','設定は次に開始する組立に使います。選んだ仕様の部品を先に製造してください。')+'</small></section>'
 }
 export function designIntro(w,ui){
@@ -147,7 +147,7 @@ export function designIntro(w,ui){
   '<h3>'+D('Earth motor · reference','比較用の地球製モーター')+'</h3>'+motorStats(earthMotor,D)
  if(metalTab===9)return '<b>'+D('Open triodes · lunar vacuum','月の真空を利用する外囲器なしの三極管')+'</b>'+
   '<small>'+D(' The hot cathode, grid and anode operate in vacuum. Local CaO is experimental. C needs imported BaO. Sequencing and positioning can continue without the Earth link. The processor cannot replace a compute rack.',
-   '　熱陰極・格子・陽極を真空中で使います。月産 CaO の性能は未実証。C は地球から BaO を補給。通信断の間も手順制御や位置決めを担えます。計算販売用のラックは別途必要です。')+'</small>'+
+   '　熱陰極・格子・陽極を真空中で使います。月で作った CaO の性能は未実証。C は地球から BaO を補給。通信断の間も手順制御や位置決めを担えます。計算販売用のラックは別途必要です。')+'</small>'+
   '<h3>'+D('Earth chip · reference','比較用の地球製半導体')+'</h3>'+controllerStats('chip',D)+
   '<small>'+D('Dose-only lifetimes at ','線量だけの寿命は平常時の ')+num(spaceDoseRate(false)*1e6)+' µGy/h'+
   D(' exclude cathode and other failures. Mh = million hours.',' で比較。Mh は百万時間。陰極の劣化などは故障間隔に含めます。')+'</small>'
@@ -163,7 +163,7 @@ function progressByType(w,{D,button,ja}){
  return '<details><summary>'+D('Closure by machine · latest builds','閉鎖率の内訳・機種ごとの最終製作品')+'</summary>'+
   '<div class="assembleNeeds">'+marks.join('')+'</div><small>'+
   D('Credited lunar mass is shown for each type. Select a machine to check the next design.',
-    '機種ごとに計上した月産質量を表示。選ぶと次に組み立てる部品表を確認できます。')+'</small></details>'
+    '月で作った部品の重さを機種ごとに表示します。選ぶと次に組み立てる部品表を確認できます。')+'</small></details>'
 }
 
 export function recipeNote(w,id,{D,button}){
@@ -180,16 +180,16 @@ export function recipeNote(w,id,{D,button}){
   D('Stationary test rack. Only B or C fits a machine.','据置試験用。機械には小型の B・C を搭載できます。')+'</small>':'')
  if(!machineIds.includes(id))return ''
  const b=bill(id,w.metal.design)
- return '<b class="aqua">'+D('Lunar ','月産 ')+pct(b.share)+' · '+kg(b.mass)+'</b>'+
+ return '<b class="aqua">'+D('Moon-made ','月で作った割合 ')+pct(b.share)+' · '+kg(b.mass)+'</b>'+
   '<small>'+D('Earth ','地球製 ')+kg(b.earth)+' · '+D('Freight leverage ','補給効率 ')+num(b.leverage)+' ×</small>'+
   replacementWarning(w,id,D)+button('bill:plan:'+id,D('Bill of materials','部品表と性能'))
 }
 function replacementWarning(w,id,D){
  if(id!=='lBuilder'||w.equipment.builder<2)return ''
  const i=[0,1].find(k=>!w.metal.builders[k]||w.metal.builders[k].wear>=1)
- const note=i==null?D('Both rails have serviceable lunar builders.','月産の結合機が 2 台とも稼働可能です。'):
+ const note=i==null?D('Both rails have serviceable lunar builders.','月で作った結合ロボットが 2 台とも稼働可能です。'):
   D('No free rail slot. At installation the new builder will replace and store builder ',
-    'レールに空きがないため、据付時に結合機 ')+(i?'B':'A')+D('.',' を取り外して保管します。')
+    'レールに空きがないため、据付時に結合ロボット ')+(i?'B':'A')+D('.',' を取り外して保管します。')
  return '<small class="prod-pending">'+note+'</small>'
 }
 
@@ -218,8 +218,8 @@ function exchangePanel(w,b,kind,id,{D,button,ja,duration}){
  const source=part==='chip'?button('item:chip',D('Order chip','半導体を補給')):button('metals:'+partTab(part),D('Make part','交換品を作る'))
  const rows=actors(w).filter(a=>a!==target).map(actor=>{
   const q=maintenanceQuote(w,{action:'local',part,actor,target})
-  const label=actor.startsWith('builder')?D('Builder ','結合機 ')+(actor==='builder0'?'A':'B'):
-   D('Collector ','回収車 ')+String(+actor.slice(5)+1).padStart(2,'0')
+  const label=actor.startsWith('builder')?D('Builder ','結合ロボット ')+(actor==='builder0'?'A':'B'):
+   D('Mining rover ','採掘ローバー ')+String(+actor.slice(5)+1).padStart(2,'0')
   const info=q.err==='metal'?D('Part needed','部品不足'):q.err?incidentLabel(q.err,D)||q.err:
    duration?.(q.seconds)||Math.round(q.seconds)+' s'
   return {err:q.err,option:'<option value="'+actor+':'+target+'" '+(q.err?'disabled':'')+'>'+label+' · '+info+'</option>'}
@@ -265,7 +265,7 @@ function selectedBill(w,kind,id,{D,name,ja}){
   mass=p.mass
   title=name(cell.k)
   add(D('Sintered kit','焼結部材'),p.print-(cell.devicePacked||0),true)
-  add(D('Packed feed','持参焼結材'),cell.devicePacked,false)
+  add(D('Packed sinter feed','持参焼結材'),cell.devicePacked,false)
  }else if(kind==='equipment'&&w.equipment[id]&&['glassworks','mre','lathe','ebm','extruder','coater'].includes(id)){
   mass=items[id].mass
   title=itemName(id,ja)
@@ -279,7 +279,7 @@ export function billShortcut(w,kind,id,ui){
  const b=selectedBill(w,kind,id,ui)
  if(!b)return ''
  return button('bill:'+kind+':'+id,'<span>'+D('Bill of materials','部品表')+' · '+kg(b.mass)+'</span>'+
-  '<b>'+D('Lunar ','月産 ')+pct(b.share)+' ›</b>','billShortcut')
+  '<b>'+D('Moon-made ','月で作った割合 ')+pct(b.share)+' ›</b>','billShortcut')
 }
 
 function positionService(w,b,kind,id,ui){
@@ -311,7 +311,7 @@ export function billPanel(w,kind,id,ui){
  const draft=kind==='plan'
  const {mass,local,earth,share,design}=b,terms=labels(D)
  const partColumn=moon=>{
-  const heading=moon?D('Moon','月産'):D('Earth','地球製')
+  const heading=moon?D('Moon','月で製造'):D('Earth','地球製')
   const rows=b.rows.filter(r=>r.local===moon)
   return '<section class="'+(moon?'local':'earth')+'"><div><strong>'+heading+'</strong><b>'+kg(moon?local:earth)+'</b></div>'+
    (rows.map(r=>'<div><span>'+(r.title||(r.key==='cathode'?D('Cathode coating · BaO','陰極被覆・BaO'):partName(r.key,ja)))+'</span><b>'+kg(r.kg)+'</b></div>').join('')||'—')+'</section>'
@@ -319,7 +319,7 @@ export function billPanel(w,kind,id,ui){
  const compare=design?'<div class="driveStats">'+
   caption(D('Earth mass','地球製の質量'),kg(b.earthMass))+
   caption(D('Speed vs Earth','地球製比の速度'),pct(b.speed))+
-  caption(D('Life · Moon / Earth','寿命・月産 / 地球製'),hours(b.hours)+' / '+hours(b.earthHours))+
+  caption(D('Life · Moon / Earth','寿命・月で製造 / 地球製'),hours(b.hours)+' / '+hours(b.earthHours))+
   caption(D('Per kg imported','補給質量あたり台数'),num(b.leverage)+' ×')+
   caption(D('Drive efficiency','駆動効率'),pct(b.efficiency))+
   caption(D('Control draw','制御器の消費'),watts(b.watts))+
@@ -327,14 +327,14 @@ export function billPanel(w,kind,id,ui){
    caption(D('Dose','累積線量'),num(b.dose*1000,4)+' mGy')+
    (machineCondition(b,D)?caption(D('Condition','状態'),machineCondition(b,D)):''))+'</div>'+
   '<small>'+D('Freight leverage compares Earth machine mass to the imported mass installed here. Excludes waste, packaging and service parts.',
-   '補給質量あたり台数は地球製の完成機と搭載した地球製部品の質量比。加工残渣・梱包・運用中の交換分は別です。')+'</small>':''
+   '補給質量あたり台数は地球製の完成機と搭載した地球製部品の質量比。加工で残った材料・梱包・運用中の交換分は別です。')+'</small>':''
  const index=kind==='cell'?'#'+id:kind==='rover'?String(+id+1).padStart(2,'0'):kind==='builder'?+id?'B':'A':''
  const title=b.title||metalName(b.id,ja)
  return '<section id="partsBill">'+
   '<div class="spread wrap"><strong>'+title+' '+index+'</strong><small>'+
   (draft?D('Next build','次の組立'):kind==='stock'?D('Dock stock','ドック在庫'):D('Installed','搭載済み'))+'</small></div>'+
   (design?'<small>'+[terms[design.bearing],terms[design.surface],terms[design.control],design.sensor==='earth'?D('Earth encoder','地球製センサー'):terms[design.sensor],terms[design.contact]].join(' · ')+'</small>':'')+
-  '<div class="massShare"><b>'+D('Lunar share ','月産比率 ')+pct(share)+'</b><b>'+D('Total ','合計 ')+kg(mass)+'</b></div>'+
+  '<div class="massShare"><b>'+D('Share made on the Moon ','月で作った割合 ')+pct(share)+'</b><b>'+D('Total ','合計 ')+kg(mass)+'</b></div>'+
   '<div class="massBar"><i style="width:'+share*100+'%"></i></div>'+
   divisionInfo(b,D)+'<div class="partsColumns">'+partColumn(true)+partColumn(false)+'</div>'+compare+
   positionService(w,b,kind,id,ui)+exchangePanel(w,b,kind,id,ui)+

@@ -214,12 +214,13 @@ export function sensor(renderer){
  }
  // Use the same linear render target as draw(). Compiling on the
  // screen framebuffer would cache the wrong output colour transform.
- function prime(world,camera){
+ function prime(world,camera,objects){
   const target=renderer.getRenderTarget()
   // compile() traverses even hidden branches, including every ground
   // tool stowed inside the lander. Submit just the current draws.
   const batch=new T.Group()
-  world.traverseVisible(o=>{
+  if(objects)for(const o of objects)batch.add(o.clone(false))
+  else world.traverseVisible(o=>{
    if(o.material?.visible)batch.add(o.clone(false))
   })
   try{

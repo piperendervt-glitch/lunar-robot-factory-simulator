@@ -1,5 +1,6 @@
 import {SOIL,SOLAR,SUPPLY,groundTemperature,terrainLight,sky,clamp} from './physics.mjs'
 import {ground,NEAR_ICE,ICE_BASIN} from './terrain.mjs'
+import {surveyed} from './lola.mjs'
 import {dock} from './realism.mjs'
 import {corners,shelter,memberInterference,blocksEntry} from './building-space.mjs'
 import {doseRate,spaceDoseRate,thickness} from './reactor.mjs'
@@ -46,7 +47,7 @@ function clearance(w,p){
 export function habitatQuote(w,plan={}){
  const {kind,x,y,rot=0,mode='air',extended=false,window=false,patch=false}=plan
  if(!Object.hasOwn(shells,kind)||!Object.hasOwn(atmospheres,mode)||![0,1,2,3].includes(rot)||
-  ![x,y].every(a=>Number.isInteger(a)&&Math.abs(a)<1100)||![extended,window,patch].every(a=>typeof a==='boolean'))
+  ![x,y].every(Number.isInteger)||!surveyed(x,y)||![extended,window,patch].every(a=>typeof a==='boolean'))
   return {err:'invalid',parts:{},seconds:0}
  const z=Math.max(...cornerHeights(w,x,y))+.1
  const p={kind,x,y,z,rot,mode,extended,window,patch}

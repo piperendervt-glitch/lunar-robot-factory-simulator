@@ -14,14 +14,14 @@ const labels={
  surface:['Exposed face','受け面'],sieve:['Sieve','ふるい'],furnace:['Furnace','焼結炉'],rack:['Rack','計算ラック'],
  core:['Core','制御コア'],radiator:['Radiator','放熱板'],solar0:['Service array','基本電源パネル'],
  inspect:['Inspect','点検'],clean:['Brush','ブラシ清掃'],repair:['Repair','修理'],replace:['Replace','交換'],
- metal:['Process materials','材料加工'],calibrate:['Calibrate position sensor','位置センサー較正'],local:['Fit lunar part','月産品を組み込む'],
+ metal:['Process materials','材料加工'],calibrate:['Calibrate position sensor','位置センサー較正'],local:['Fit lunar part','月で作った部品を組み込む'],
  aim:['Aim mirror','鏡の照射先'],lunarOnly:['Generator breakers','発電系統の切替'],
  forge:['Sinter & replace','焼結して交換'],tow:['Tow','牽引回収'],salvage:['Strip for parts','部品取り'],shield:['Soil shielding','遮蔽土を積む'],
- print:['Sintering','焼結中'],pickup:['Collecting parts','部品の積込'],travel:['Travelling','移動中'],work:['Servicing','作業中'],return:['Return','帰投'],
+ print:['Sintering','焼結中'],pickup:['Collecting parts','部品の積込'],travel:['Travelling','移動中'],work:['Servicing','作業中'],return:['Return','基地に戻る'],
  down:['Base down','基地停止'],off:['Disabled','無効'],invalid:['Check tool, part and operator','対象・部品・担当の組合せを確認'],
- unavailable:['Robot offline or stripped','担当が停止中か部品取り済み'],range:['Out of reach. Move closer to intake','到達範囲外。投入口へ寄せてください'],
- busy:['Machine busy','作業中の機体です'],spares:['Insufficient spares','交換部品が不足'],feed:['Insufficient feed or soil','焼結材または残渣が不足'],
- route:['No route','経路なし'],failed:['Requires a disabled collector','故障した回収車が対象です'],
+ unavailable:['Robot offline or stripped','担当が停止中か部品取り済み'],range:['Out of reach. Move closer to the hopper','到達範囲外。ホッパーへ寄せてください'],
+ busy:['Machine busy','作業中の機体です'],spares:['Insufficient spares','交換部品が不足'],feed:['Not enough sinter feed or coarse grains','焼結材または粗い粒が不足'],
+ route:['No route','経路なし'],failed:['Requires a disabled mining rover','故障した採掘ローバーが対象です'],
  wearWarning:['Life below 20%','残り寿命20%以下'],failure:['Failure','故障停止'],upset:['Radiation upset','放射線による誤動作'],
  recovered:['Controller restarted','制御復帰'],particles:['Solar particle event','太陽粒子現象'],meteor:['Micrometeoroid','微小隕石の衝突'],
  chargedDust:['Charged dust deposition','明暗境界で帯電砂が付着'],launchLost:['Launch failed','打ち上げ失敗'],landingLost:['Landing failed','着陸失敗'],
@@ -29,7 +29,7 @@ const labels={
  linkDown:['Link lost','地球回線断'],linkUp:['Connected','地球回線復帰'],localDown:['Local link lost','月面回線断'],localUp:['Local link restored','月面回線復帰'],
  flare:['Solar flare','太陽フレア'],flareEnd:['Flare subsided','フレア収束'],commandFailed:['Command rejected','指示を実行できず'],
  command:['Received','指示受信'],relay:['Orbital relay','衛星中継'],direct:['Direct','直接通信'],power:['Unpowered','電力不足'],horizon:['Below horizon','見通しなし'],
- target:['Drive','走行'],tool:['Tool & bin','掘削具・荷台'],teach:['Teach & replay','教示・再生'],request:['Build','建設'],stop:['Stop','停止'],order:['Supply','補給便'],grade:['Grade','整地'],reactor:['Fission','原子炉'],
+ target:['Drive','走行'],tool:['Bucket and cargo bed','バケット・荷台'],teach:['Record or repeat','お手本を記録・くり返す'],request:['Build','建設'],stop:['Stop','停止'],order:['Supply','補給便'],grade:['Grade','整地'],reactor:['Fission','原子炉'],
  configure:['Circuit','電力設定'],maintain:['Service','保守'],standby:['Standby','自動回収の切替'],steer:['Steer','操縦'],service:['Port','着陸場'],
  cancelMaintenance:['Cancel service','保守取消'],remove:['Remove','撤去'],auto:['Auto haul','自動回収'],assemble:['Assembly','増車'],lamp:['Lights','照明'],
  camera:['Camera','観測'],ice:['Ice','氷処理'],haul:['Haul','運搬'],via:['Waypoint','経由点'],retry:['Retry','再始動'],retreat:['Recall','引き戻し'],
@@ -43,7 +43,7 @@ const machine=(id,D)=>{
  const m=/^(rover|builder|cell|solar)(\d+)$/.exec(id)
  if(!m||id==='solar0')return label(id,D)
  const i=Number(m[2])
- return {rover:D('Collector ','回収車 ')+String(i+1).padStart(2,'0'),builder:D('Builder ','結合機 ')+(i?'B':'A'),
+ return {rover:D('Mining rover ','採掘ローバー ')+String(i+1).padStart(2,'0'),builder:D('Builder ','結合ロボット ')+(i?'B':'A'),
   cell:D('Cell ','セル ')+i,solar:D('Array ','追尾パネル ')+i}[m[1]]
 }
 export const jobLabel=(j,D)=>machine(j.actor,D)+' → '+machine(j.target,D)+' · '+
@@ -94,7 +94,7 @@ function health(w,state,{D,button,duration,elapsed}){
  const lunar=index>=0?w.rovers[index]?.machine:target.startsWith('builder')?w.metal.builders[Number(target.slice(7))]:null
  const service=lunar&&!h.stripped?button('exchange:'+(index>=0?'rover:'+index:'builder:'+target.slice(7)),
   D('Drive & controller wear ','駆動・制御の交換 ')+percent(lunar.wear),lunar.wear>=.8?'hot':''):''
- const hold=index>=0?button('teachMenu',D('Teach & repeat','教示と再生')):''
+ const hold=index>=0?button('teachMenu',D('Record or repeat','お手本を記録・くり返す')):''
  const task=(j,i)=>'<div class="jobRow"><div><b>'+jobLabel(j,D)+'</b><br><small>'+
   (i<0?label(j.phase,D)+' '+percent(j.progress||0):'T+ '+elapsed(j.at))+'</small></div>'+
   (i<0?button('watchService',D('View','見る')):'')+button('cancelService:'+i,D('Cancel','取消'))+'</div>'
@@ -117,7 +117,7 @@ function health(w,state,{D,button,duration,elapsed}){
   strip(D('Spares / stock','交換部品 / 在庫'),quote.spares+' / '+w.spares+' kg')+
   (quote.cartridge?strip(itemName(quote.cartridge,D(false,true)),'1 / '+w.equipment[quote.cartridge]):'')+
   strip(D('Cores / stock','コア / 在庫'),quote.cores+' / '+w.cores)+
-  (action==='shield'?strip(D('Soil / rejects','必要量 / 残渣'),'50 / '+number(w.tailings)+' kg'):strip(D('Feed / stock','焼結材 / 在庫'),quote.feed+' / '+number(w.feed)+' kg'))+'</div>'+
+  (action==='shield'?strip(D('Required / coarse grains','必要量 / 粗い粒'),'50 / '+number(w.tailings)+' kg'):strip(D('Sinter feed / stock','焼結材 / 在庫'),quote.feed+' / '+number(w.feed)+' kg'))+'</div>'+
   '<div class="spread wrap"><small class="red" id="serviceError">'+(state.error?error(state.error,D):quote.err?error(quote.err,D):'')+'</small>'+
   button('scheduleService',D('Schedule','保守を予約'),'hot',!actor)+'</div>'+
   '<small>'+D('Checked again at start. Close to run the clock.','開始時にも再確認。画面を閉じると時計が進みます。')+'</small>'+

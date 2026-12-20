@@ -63,17 +63,17 @@ export function gridInfo(w,l,ja,bus){
  if(work){
   const back=work.phase==='return'
   html+='<small>'+D('Switch replacement','開閉器交換')+' · '+
-   (back?D('Returning','帰還中'):D('Collector 01 + builder','回収車01と結合機が作業中'))+'</small>'
+   (back?D('Returning','帰還中'):D('Mining rover 01 + builder','採掘ローバー 01 と結合ロボットが作業中'))+'</small>'
   if(!back)html+='<button data-key="dispatchLine:'+l.id+':recall:0">'+D('Recall and cancel','撤収して取消')+'</button>'
  }else if(g.burned){
-  html+='<small>'+D('Isolate first. Collector 01 and a builder need one lunar Fe relay. Stock ',
-   '切離後、回収車01と結合機で月産鉄接点の継電器を1台使用。在庫 ')+w.metal.stock.relayFe+
+  html+='<small>'+D('Isolate first. Mining rover 01 and a builder need one lunar Fe relay. Stock ',
+   '電源を切って採掘ローバー 01 と結合ロボットで交換します。月で作った鉄接点の継電器が 1 台必要です。在庫 ')+w.metal.stock.relayFe+
    D('. Cable faults remain.',' 台。短絡・断線は残ります。')+'</small>'
   if(g.mode==='open')html+='<div class="row">'+action('replace','Replace switch','開閉器を交換')+'</div>'
  }
  if(r)html+='<small>'+D('Relay','保護継電器')+' · '+(r.pending?D('Pulse queued','通電待ち'):r.closed?D('Closed','閉路'):D('Open','開路'))+
   ' · '+r.J.toFixed(4)+' J</small><div class="row">'+(r.armed?action('disarm','Disable trip','保護を解除'):action('arm','Enable trip','保護を有効化'))+
-  (r.closed?action('reset','Trip','遮断'):action('set','Reclose','再投入'))+'</div>'
+  (r.closed?action('reset','Trip','遮断'):action('set','Restore power','再び通電する'))+'</div>'
  return html
 }
 
@@ -84,7 +84,7 @@ export function gridOverview(w,bus,ja){
  const rows=w.winter.towers.filter(t=>t.ready).map(t=>row(label(t.id,ja),watts(bus.pv[t.id]?.net||0))).join('')
  const pv=w.cells.reduce((n,c)=>n+(c.k==='pv'?bus.pv[c.id].net:0),0)
  return '<h3>'+D('Main bus · delivered power','基地母線・受電と負荷')+'</h3><div class="powerLines">'+rows+
-  row(D('Lunar cells','月産セル'),watts(pv))+
+  row(D('Lunar cells','月で作った太陽電池'),watts(pv))+
   row(D('Fuel cell / electrolysis','燃料電池 / 電解・融解'),watts(bus.winter?.output||0)+' / '+watts(power('rfc')))+
   row(D('Remote reactor','遠隔原子炉'),watts((bus.fission?.net||0)*(1-(w.damage||0))))+
   row(D('Sintering furnace / metal plant','焼結炉 / 金属設備'),watts(power('furnace'))+' / '+watts(power('metal')))+'</div>'+

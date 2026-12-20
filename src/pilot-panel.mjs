@@ -3,7 +3,7 @@ import {propagation} from './remote-clock.mjs'
 
 const number=(v,n=2)=>Number.isFinite(v)?v.toFixed(n):'—'
 const selected=(v,k)=>v===k?'sel':''
-const names=D=>({rover:D('Collector 01','回収車 01'),builder:D('Builder','結合機'),
+const names=D=>({rover:D('Mining rover 01','採掘ローバー 01'),builder:D('Builder','結合ロボット'),
  hold:D('Hold','最終観測'),linear:D('Constant velocity','等速'),twin:D('Physics twin','物理双子'),learn:D('Adaptive twin','逐次推定'),
  flat:D('Level','平地'),slope:D('Slope','斜面'),soft:D('Soft soil','軟弱土'),dig:D('Excavation','掘削'),tenon:D('Tenon','ほぞ'),tip:D('Tipping','転倒'),fall:D('Falling','落下'),
  force:D('Contact','接触力'),tilt:D('Tilt','傾斜'),loss:D('Link loss','通信断')})
@@ -20,7 +20,7 @@ export function pilotSettings(w,p,{D,button}){
  field('relay',D('Relay only · s / leg','中継時のみ 秒/片道'),p.relay,0,60,.01)+
  field('processing',D('Processing · s / leg','地上処理 秒/片道'),p.processing,0,60,.01)+'</div>'+
  '<div class="pilChecks">'+check('delay',D('Signal delay','通信遅延'),p.delay,!standard)+'<b id="roundTrip"></b></div>'+
- '<h3>'+D('Onboard stops','機体側の停止条件')+'</h3><small>'+D('Zero disables each limit. Tilt needs a powered rack for the collector or the rail core.','0 で無効。傾斜判定には回収車は稼働中のラック、結合機はレール側コアが必要です。')+(!w.equipment.rack?D(' No rack installed.',' ラック未搭載。'):'')+'</small>'+
+ '<h3>'+D('Onboard stops','機体側の停止条件')+'</h3><small>'+D('Zero disables each limit. Tilt needs a powered rack for the mining rover or the rail core.','0 で無効。傾斜判定には採掘ローバーは稼働中のラック、結合ロボットはレール側コアが必要です。')+(!w.equipment.rack?D(' No rack installed.',' ラック未搭載。'):'')+'</small>'+
  '<div class="pilFields">'+field('force',D('Contact · N','接触力 N'),ref.force,0,10000,1)+field('tilt',D('Tilt · °','傾斜 °'),ref.tilt,0,90,.1)+
  check('loss',D('Stop at signal loss','通信断で止まる'),ref.loss)+field('spacing',D('Waypoint · m','経由地間隔 m'),p.spacing,.1,4.5,.1)+'</div>'+
  '<div class="pilChecks">'+check('smooth',D('Smooth corrections','ずれを滑らかに補正'),p.smooth)+check('vignette',D('Narrow VR field','VR 視野を狭める'),p.vignette)+'</div>'+

@@ -33,7 +33,7 @@ export function metalFlow(w,bus,ui){
  const m=w.metal,e=w.equipment,r=bus.metal,j=m.job
  const name=id=>({silicon:D('Purified Si','精製 Si'),fiber:D('Fibre tow','繊維束'),dose:D('Dopant stock','装填材'),
   triode:D('Tested triode','増幅試験済み三極管'),insulators:D('Glass insulators','ガラス碍子材'),
-  cable:D('Al pair · 100 m','月産電線 100 m'),nozzle:itemName('nozzle',ja),crucible:itemName('crucible',ja)})[id]||partName(id,ja)
+  cable:D('Al pair · 100 m','月で作った電線 100 m'),nozzle:itemName('nozzle',ja),crucible:itemName('crucible',ja)})[id]||partName(id,ja)
  const material=(a,recipe)=>Object.entries(a).filter(([,n])=>n>0).map(([id,n])=>(recipe==='silicon'&&id==='iron'?D('Si in alloy','合金中 Si'):name(id))+' '+amount(id,n)).join(' · ')
  const job=j?metalName(j.id,ja)+'　'+metalStage(j,D)+' '+num(100*j.p,1)+'%':m.last?
   D('Last batch · ','完了済み　')+metalName(m.last,ja):D('Idle','指示待ち')
@@ -59,9 +59,9 @@ export function metalFlow(w,bus,ui){
    if(!q.motorId)short.unshift(D('Test motor','試験用モーター'))
   }
   const issue=({down:D('Offline','基地停止'),busy:D('Other work active','他の作業中'),missing:D('Need ','必要　')+missing.join(' · '),
-   slag:D('Slag bin full','スラグの排出が必要'),anode:D('Replace anode','電極交換が必要'),feed:D('Insufficient local material','月産原料が不足'),
+   slag:D('Slag bin full','スラグの排出が必要'),anode:D('Replace anode','電極交換が必要'),feed:D('Insufficient local material','月で作った原料が不足'),
    metal:D('Need materials','材料待ち')+(factory&&short.length?' · '+short.join(' · '):''),spares:D('Import ','地球から輸入　')+Object.keys(q.input).filter(k=>consumables.includes(k)&&e[k]<q.input[k]).map(k=>itemName(k,ja)).join(' · '),
-   slots:D('No free slot','空き枠なし'),blocked:D('Clear the bay','搬出口を空ける'),lock:D('First collector required','初号車の完成が必要'),
+   slots:D('No free slot','空き枠なし'),blocked:D('Clear the bay','搬出口を空ける'),lock:D('Base offline','基地が停止しています'),
    impure:factory?D('Check material test or Si level','材料試験と Si 量を確認'):D('Too much Fe / Ti','鉄・チタン過多'),nozzle:D('Replace nozzle','ノズル交換が必要'),crucible:D('Replace crucible','るつぼ交換が必要'),
    invalid:factory?D('Direct control needs a lunar pickup','直接制御には差動変圧器が必要'):D('Outside print envelope','造形範囲外')})[q.err]||(q.err&&ui.txt?.(q.err))
   const card=recipes[id],size=card.size?card.size.map(v=>1000*v).join(' × ')+' mm':''
@@ -98,10 +98,10 @@ export function metalFlow(w,bus,ui){
     '鉄心の工程を選択 → 巻線機でアルミ線を巻く → 回転試験。減速機の歯車を鋳造・切削し、歯面を仕上げます。'),
   D('Glass insulators → single-tube gain test → controller rack. Keep one motor in stock for the driven test.',
     'ガラス碍子 → 単管の増幅試験 → 制御器の架。制御試験用にモーターを 1 基在庫に残してください。'),
-  D('Choose drives and control. Collectors leave the bay, builders occupy a rail slot. Install other machines on a frame.',
-    '駆動と制御を選びます。回収車は格納庫から出庫、結合機はレールに据付。ほかの機械はセルに設置します。'),
+  D('Choose drives and control. Mining rovers leave the bay, builders occupy a rail slot. Install other machines on a frame.',
+    '駆動と制御を選びます。採掘ローバーは格納庫から出庫、結合ロボットはレールに据付。ほかの機械はセルに設置します。'),
   D('Assemble a second machine → send a builder from the dock → check power priorities and available capacity.',
-    '2 基目を組立 → 結合機がドックから運んで設置 → 給電の優先度と生産能力を確認。'),
+    '2 基目を組立 → 結合ロボットがドックから運んで設置 → 給電の優先度と生産能力を確認。'),
   D('Wind → measure → wire the furnace trip','巻線 → 位置検出 → 焼結炉の非常停止を配線'),
   D('Choose ferrite or test a lunar blank → align a motor','輸入フェライトまたは材料試験に合格した鉄心 → モーターの位置合わせ'),
   D('Make a converter → mount on the dock → select a load','変換器とリアクトルを製造 → ドックに据付 → 制御する負荷を選択')
@@ -110,7 +110,7 @@ export function metalFlow(w,bus,ui){
     '高電圧電解 → スラグの脱鉄・脱チタン → 透明板の徐冷　／　白金ノズル → 繊維束 → 織物')+'<br>'+
   D('Refine Si before casting → deposit on glass → wire and mount. Use dark glass for front-surface mirrors.',
     '鋳塊を作る前に Si を精製 → ガラスに蒸着 → 配線・架台組立。表面鏡には暗い玄武岩質板を使用。'):
-  D('Rejects → Fe–Si → mold + cast → rod → machine tie rods','残渣 → 鉄・ケイ素電解 → 砂型と鋳塊 → 棒 → タイロッド切削')+'<br>'+
+  D('Coarse grains → Fe–Si → mold + cast → rod → machine tie rods','粗い粒 → 鉄・ケイ素電解 → 砂型と鋳塊 → 棒 → タイロッド切削')+'<br>'+
   D('Ingot → wire → electron beam → finish → wheel set','鋳塊 → ワイヤ → 電子ビーム積層 → 切削仕上げ → 車輪一式')
  const machines=factory?[
   ['mre','extruder','lathe','glassworks','bearing','lubricant','finishKit','tester'],
@@ -120,22 +120,22 @@ export function metalFlow(w,bus,ui){
   ['chip','contactKit','extruder','lathe','glassworks'],['tester','ferrite','chip'],['inverterKit','driver','bearing']
  ][metalTab-8]:optical?['glassworks','coater','nozzle','crucible','dopant','controller','harness']:['mre','extruder','lathe','ebm','anode']
  return '<section id="metalFlow"><div class="prod-tools"><b>'+D('Processing · metals, glass and machinery','材料加工　金属・ガラス・機械')+'</b>'+
-  '<div>'+button('port',D('Sell sheet / oxygen','鋼板・酸素を販売'))+button('goals',D('Unlocks','解放条件'))+'</div></div>'+
+  '<div>'+button('port',D('Sell sheet / oxygen','鋼板・酸素を販売'))+button('goals',D('Requirements','必要な設備と材料'))+'</div></div>'+
   '<div class="metal-route">'+route+'</div>'+
   '<div class="prod-tools"><div>'+groups.map(entry).join('')+'</div></div>'+
   '<div class="prod-tools"><div>'+machines.map(chip).join('')+'</div></div>'+
-  (!e.mre?'<p>'+D('After your first collector, one medium flight can carry the cell, extruder and machine tool. Collector arms fit each set at the intake.',
-   '初号車完成後に、中型便 1 回で電解炉・押出機・切削機を運べます。回収車が投入口で据え付けます。')+'</p>':'')+
-  '<div class="prod-stock">'+item(D('Rejects','残渣'),num(w.tailings)+' kg')+item('Fe',num(w.tailingsFe)+'%')+
-  item('Ti',num(w.tailingsOre/2)+'%')+item(D('Local feed','月産焼結材'),num(w.feed-w.packedFeed)+' kg')+
+  (!e.mre?'<p>'+D('One medium flight can carry the cell, extruder and machine tool. Mining rover arms fit each set at the hopper.',
+   '中型便 1 回で電解炉・押出機・切削機を運べます。採掘ローバーがホッパーで据え付けます。')+'</p>':'')+
+  '<div class="prod-stock">'+item(D('Coarse grains','粗い粒'),num(w.tailings)+' kg')+item('Fe',num(w.tailingsFe)+'%')+
+  item('Ti',num(w.tailingsOre/2)+'%')+item(D('Moon-made sinter feed','月で作った焼結材'),num(w.feed-w.packedFeed)+' kg')+
   item('O₂',num(w.oxygen)+' / '+oxygenCapacity(w)+' kg')+'</div>'+
   (stock?'<div class="prod-stock">'+stock+'</div>':'')+
   (m.ready?'<div class="prod-tools"><strong>'+name(m.ready.id)+'　'+(m.ready.id==='lRover'?
     D('Ready to roll. Clear the bay.','出庫待ち。搬出口を空けてください。'):
     D('Waiting for a clear rail slot. Finish work and release manual control.','据付待ち。作業の終了後に遠隔操作を解除してください。'))+
    '</strong><div>'+button('fleet',D('Fleet','配車'))+'</div></div>':'')+
-  '<small>'+D('The oxygen plant shares the reject bin. Anode gas exceeding tank space vents to vacuum. Heating and plate cooling change the rated times shown.',
-  '酸素抽出装置と残渣を共用。タンクに収まらない酸素は放出します。時間は定格時の目安で、予熱と造形台の放熱で変わります。')+'</small>'+
+  '<small>'+D('The oxygen plant draws from the same coarse grains. Anode gas exceeding tank space vents to vacuum. Heating and plate cooling change the rated times shown.',
+  '酸素抽出装置と粗い粒を共用。タンクに収まらない酸素は放出します。時間は定格時の目安で、予熱と造形台の放熱で変わります。')+'</small>'+
   (e.mre?'<div class="prod-tools"><strong>'+job+' · '+num(r?.kw||0)+' kW</strong><div>'+
    (j?button('metal:pause',m.paused?D('Resume','再開'):D('Pause','中断')):'')+
    button('metal:hold',D('Keep hot','保温')+(m.hold?' ON':' OFF'),m.hold?'sel':'')+'</div></div>'+
@@ -152,15 +152,15 @@ export function metalFlow(w,bus,ui){
   winding+(factory?designIntro(w,ui):'')+
   '<div class="metal-recipes'+(factory?' machineRecipes':'')+'" data-tab="'+metalTab+'">'+cards+'</div><p><small>'+(factory?D(
    'Check input stocks and the circuit schedule. The reported times assume rated power. Power commutation uses imported electronics.',
-   '投入在庫と電力の時間割を確認してください。表示時間は定格時の目安。転流には地球製の電力変換器を使います。'):optical?D('One transfer arm and power circuit. The polar vacuum replaces a chamber. The builder delivers finished sets from the dock.',
-  '電解炉の移載アーム・回路を共用。月面の真空を利用し蒸着容器を省きます。完成品はドックから結合機が運搬。'):
+   '材料の在庫と電力の時間割を確認してください。表示時間は定格時の目安。転流には地球製の電力変換器を使います。'):optical?D('One transfer arm and power circuit. The polar vacuum replaces a chamber. The builder delivers finished sets from the dock.',
+  '電解炉の移載アーム・回路を共用。月面の真空を利用し蒸着容器を省きます。完成品はドックから結合ロボットが運搬。'):
   D('Printer · 600 × 600 × 400 mm. Up to 2 kg/h. Radiation limits deposition at 900 K. Returns go to remelt.',
   '造形範囲 600 × 600 × 400 mm、最大 2 kg/h。900 K で放射冷却に応じて減速。切りくずは再溶解できます。'))+'</small></p>'+
   mounts(w,{D,ja,button,duration})+'</section>'
 }
 function mounts(w,{D,ja,button,duration}){
- const title=id=>id.startsWith('builder')?D('Builder ','結合機 ')+(id==='builder0'?'A':'B'):
-  id.startsWith('rover')?D('Collector ','回収車 ')+(Number(id.slice(5))+1):id==='tank'?D('Tank','タンク'):D('Radiator','放熱板')
+ const title=id=>id.startsWith('builder')?D('Builder ','結合ロボット ')+(id==='builder0'?'A':'B'):
+  id.startsWith('rover')?D('Mining rover ','採掘ローバー ')+(Number(id.slice(5))+1):id==='tank'?D('Tank','タンク'):D('Radiator','放熱板')
  const rows=[]
  const active=w.maintenance?.active
  const service=actors(w).map(id=>{
@@ -184,7 +184,7 @@ function mounts(w,{D,ja,button,duration}){
    continue
   }
   if(part==='cable'){
-   rows.push(button('port',D('Al line → guest','月産線で客機に給電'))+(w.realism.remote&&!w.fission?.ready&&!w.fission?.extension?button('fission',D('Extend HV line','高圧線延長')):''))
+   rows.push(button('port',D('Al line → guest','月で作ったアルミ線で客機に給電する'))+(w.realism.remote&&!w.fission?.ready&&!w.fission?.extension?button('fission',D('Extend HV line','高圧線延長')):''))
    continue
   }
   const targets=localTargets(w,part)
@@ -200,9 +200,9 @@ function mounts(w,{D,ja,button,duration}){
   rows.push('<div class="prod-tools"><b>'+label+'</b><select aria-label="'+label+'" id="fit-'+part+'">'+options.join('')+'</select>'+
    button('fitMetal:'+part,D('Install','組み込む'),'',!!active||!options.some(s=>!s.includes('disabled')))+'</div>')
  }
- return (service?'<div class="prod-tools"><b>'+D('Lunar vehicle service','月産機の駆動・制御の交換')+'</b><div>'+service+'</div></div>':'')+
-  '<div class="prod-tools"><b>'+D('Fit lunar parts','月産品の組み込み')+'</b><div>'+button('fleet',D('Fleet','配車'))+button('category:structure',D('Structure','構造'))+'</div></div>'+
-  '<small>'+D('Park the target by the intake. Choose worker → target. Reuse Earth bearings, motors, electronics and seals. The shell needs a tank with valves.',
-  '投入口に対象を停車し、担当機 → 取付先を選びます。軸受・モーター・電子部品・シールは地球製を再使用。タンク殻には弁付きの輸入タンクが必要です。')+'</small>'+
+ return (service?'<div class="prod-tools"><b>'+D('Lunar vehicle service','月で作った機体の駆動・制御部品を交換する')+'</b><div>'+service+'</div></div>':'')+
+  '<div class="prod-tools"><b>'+D('Fit lunar parts','月で作った部品を取り付ける')+'</b><div>'+button('fleet',D('Fleet','配車'))+button('category:structure',D('Structure','構造'))+'</div></div>'+
+  '<small>'+D('Park the target by the hopper. Choose worker → target. Reuse Earth bearings, motors, electronics and seals. The shell needs a tank with valves.',
+  'ホッパーに対象を停車し、担当機 → 取付先を選びます。軸受・モーター・電子部品・シールは地球製を再使用。タンク殻には弁付きの輸入タンクが必要です。')+'</small>'+
   rows.join('')
 }

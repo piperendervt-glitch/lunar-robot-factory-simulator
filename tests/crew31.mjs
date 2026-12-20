@@ -64,7 +64,7 @@ assert.ok(w.crew.people.every(p=>p.needsReturn))
 const ui={D:(en,ja)=>ja,ja:true,button:()=>'',duration:String}
 assert.doesNotMatch(divisionHTML(w,ui),/損傷あり/)
 const worn={...w,rovers:w.rovers.map((r,i)=>i?r:{...r,damage:.001})}
-assert.match(divisionHTML(worn,ui),/損傷のない回収車が条件.*回収車 01・損傷あり/)
+assert.match(divisionHTML(worn,ui),/損傷のない採掘ローバーが条件.*採掘ローバー 01・損傷あり/)
 const alerts=residentPanel(w,'safety',ui)
 assert.match(alerts,/A　年内 250\.00 \/ 生涯 260\.00 mSv/)
 assert.match(alerts,/B　年内 1\.00 \/ 生涯 600\.00 mSv/)

@@ -17,7 +17,7 @@ const reasons={
  power:['No power','停電'],empty:['Empty inlet','入口に在庫なし'],full:['Outlet full','出口満杯'],foundation:['Ground failure','地盤崩落'],
  site:['Check endpoints and obstacles','端点・障害物を確認'],switch:['Transfer blocked','積替え不可'],relay:['Contact failure','接点故障'],
  dock:['Start at the dock or a terminus','ドックまたは既設の終点から開始'],grade:['Slope or turn limit','勾配・曲率限界'],
- metal:['Missing materials','資材不足'],rover:['Free collector 01','回収車01を空けてください'],builder:['Needs free builder','空き結合機が必要'],
+ metal:['Missing materials','資材不足'],rover:['Free mining rover 01','作業できる採掘ローバー 01 が必要です'],builder:['Needs free builder','空き結合ロボットが必要'],
  motor:['Motor worn out','モーター摩耗'],short:['Short circuit','短絡'],break:['Open wire','断線'],charge:['Charging','充電中'],
  emptyPack:['Battery empty','電池切れ'],busy:['Busy','作業中'],range:['Check length / input','延長・入力を確認'],furnace:['Needs furnace','焼結炉が必要']}
 const status=(a,D)=>a?reasons[a]?D(...reasons[a]):a:''
@@ -78,7 +78,7 @@ export function lineEditor(w,d,{D,ja,button,duration}){
   if(kind==='rope')html+=stat(D('Peak tension / sag','最大張力 / 垂れ'),fmt(Math.max(...q.spans.map(a=>a.tension)),0)+' N · '+fmt(Math.max(...q.spans.map(a=>a.sag)),2)+' m')
   if(kind==='grid')html+=gridInfo(w,q,ja)
   html+='<div class="routeBill">'+Object.entries(q.parts).map(([k,n])=>'<span class="'+(q.missing.includes(k)?'red':'')+'">'+metalName(k,ja)+' '+fmt(n,2)+' / '+fmt(stock(w,k),2)+'</span>').join('')+'</div>'+
-   '<small>'+D('Need / stock · collector 01 + builder','必要量 / 在庫　回収車01＋結合機')+(q.builder==null?'—':q.builder?'B':'A')+'</small>'
+   '<small>'+D('Need / stock · mining rover 01 + builder','必要量 / 在庫　採掘ローバー 01＋結合ロボット')+(q.builder==null?'—':q.builder?'B':'A')+'</small>'
  }
  if(q?.err||q?.warn)html+='<div class="caution">'+[q.err,q.warn].filter(Boolean).map(a=>status(a,D)).join(' · ')+'</div>'
  if(w.terrain.estimated)html+='<small>'+D('Unsampled terrain. Checked on receipt.','未観測の地形は平面で概算。指示到着時に再判定。')+'</small>'
@@ -125,10 +125,10 @@ function controls(w,l,{D,button}){
   h+=[60,300,900].map(s=>set('period',s,s/60+D(' min','分'),s===(l.period||300))).join('')
   if(l.options.signals)h+=set('signals',!!l.bypass,D('Blocks','閉塞'),!l.bypass)
   if(l.parent)h+=set('switch',!!l.disconnected,D('Switch to ','分岐接続 #')+l.parent,!l.disconnected)
-  h+=set('survey',0,D('Survey soil','原土を探す'))+set('ice',0,D('Survey ice','採氷点を探す'))+
+  h+=set('survey',0,D('Survey soil','砂を探す'))+set('ice',0,D('Survey ice','採氷点を探す'))+
    (i<0?w.rovers.map((r,j)=>set('collect',j,D('Assign ','配車 ')+(j+1),false,!!r.service)).join(''):set('collect',-1,D('Release ','配車解除 ')+(i+1),true))
-  return actions(h)+'<small>'+D('Choose a deposit and a collector. A core card enables full loads. Optimization needs a powered rack and Earth contact.',
-   '採掘点を探し、回収車を配車。満載運行には磁気コア、最適化には給電中の計算機と地球回線が必要です。')+'</small>'
+  return actions(h)+'<small>'+D('Choose a deposit and a mining rover. A core card enables full loads. Optimization needs a powered rack and Earth contact.',
+   '採掘点を探し、採掘ローバーを配車。満載運行には磁気コア、最適化には給電中の計算機と地球回線が必要です。')+'</small>'
  }
  h+=mode('out',D('From base','基地→末端'))+mode('in',D('To base','末端→基地'))
  if(l.options.fluid==='water')h+=mode('rfc',D('To fuel cell','燃料電池へ'),!w.equipment.rfc)
@@ -170,14 +170,14 @@ function routeMap(w,D){
   '<rect width="504" height="270" fill="url(#lineGrid)"/><path d="M504 0V270" stroke="#304858"/>'+
   label(15,22,'↑ N')+label(52,22,D('Logistics map','物流の地図'))+paths.join('')+icons.join('')+
   '<path d="M18 247v5h'+bar+'v-5" fill="none" stroke="white"/>'+label(24+bar,254,unit+' m')+
-  label(275,253,D('● Collector','● 回収車'),'#72e1db')+label(401,253,D('● Cart','● 台車'),'white')+
+  label(275,253,D('● Mining rover','● 採掘ローバー'),'#72e1db')+label(401,253,D('● Cart','● 台車'),'white')+
   label(528,19,D('Routes · select to locate','区間を選択して移動'))+legend.join('')+'</svg>'
 }
 export function network(w,ui,dispatch=false,bus){
  const {button,D}=ui
  if(!w.lines?.length)return ''
  const total=w.haulDay.filter(a=>w.t-a.t<=86400).reduce((m,a)=>m+a.kg,0)
- return '<h3>'+D('Routes · soil in 24 h','輸送区間・24時間の原土')+'　'+fmt(total)+' / 1,000 kg</h3>'+
+ return '<h3>'+D('Routes · soil in 24 h','輸送区間・24時間の砂')+'　'+fmt(total)+' / 1,000 kg</h3>'+
   (dispatch?routeMap(w,D):'')+'<div class="fleetRows">'+
   w.lines.map(l=>'<article style="border-left:3px solid '+inkFor(l)+'"><div class="spread"><b>'+lineName(l.kind,D)+'</b>'+
    button('locate:line:'+l.id,D('Locate','位置へ'))+'</div>'+lineStatus(w,l,ui,bus)+(dispatch?controls(w,l,ui):'')+'</article>').join('')+

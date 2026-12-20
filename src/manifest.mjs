@@ -15,8 +15,8 @@ const names={
  reactor:['Fission + 600 m HV reel','核分裂電源・高圧線600 m'],solar:['Tracking PV · 6 m²','追尾パネル 6 m²'],
  battery:['Battery · 20 kWh','蓄電池 20 kWh'],film:['Roll-out PV','薄膜太陽電池'],mirror:['Mirror & drive','鏡の反射膜・駆動部'],
  sieve:['Sieve & hopper','ふるい・ホッパー'],furnace:['Sintering furnace','焼結炉'],rails:['Rails & hoist','レール・昇降機'],
- starter:['Starter frame','初期セル'],builder:['Builder','結合ロボット'],rover:['Collector','回収車'],
- parts:['Workshop spares','工場・回収車予備品'],feed:['Feed · 1 kg','焼結材 1 kg'],core:['Precision core','精密機器（コア）'],
+ starter:['Starter frame','初期セル'],builder:['Builder','結合ロボット'],rover:['Mining rover','採掘ローバー'],
+ parts:['Workshop spares','工場・採掘ローバー予備品'],feed:['Sinter feed · 1 kg','焼結材 1 kg'],core:['Precision core','精密機器（コア）'],
  science:['Spectral camera','分光カメラ'],
  cable:['Service cable','給電ケーブル'],
  extractor:['Oxygen plant','酸素抽出装置'],
@@ -73,8 +73,7 @@ export function firstQuote(tier,quantities,settings){
  return {mass,volume,goods,landed,wet,trim,prop,axial,belly,total,remaining,errors,economy:e}
 }
 
-// The six-step tutorial needs a renewable source of feed and a complete
-// construction line. Other missions have access to logistics immediately.
+// The loadout can support a full production line when these tools are present.
 const buildTools=e=>!!(e.rails&&e.starter&&e.builder)
 export const canTrain=e=>!!(e.rover&&e.sieve&&e.furnace&&buildTools(e)&&e.parts)
 const frame=frameMass(.3)
@@ -89,17 +88,17 @@ export function outcomes(e,ja,settings={}){
  const distance=separation(REACTOR),dose=doseRate(distance)*1e6
  const night=!e.reactor?d('Storage alone ≤ '+store+' h at 1 kW','蓄電のみで基本負荷を最大 '+store+' 時間'):
   !settings.remote?d('10 kW onboard · irradiation omitted','船内10 kW・被ばく省略'):
-  (mining?d('Deploy via Power','電力計画で設置'):d('Needs collector','回収車が必要'))+
+  (mining?d('Deploy via Power','電力計画で設置'):d('Needs a mining rover','採掘ローバーが必要'))+
   ' · '+distance+' m / '+dose+' µGy/h'
  return [
-  {label:d('Mining','採掘'),ok:mining,detail:!mining?d('No collector','回収車なし'):local?
+  {label:d('Mining','採掘'),ok:mining,detail:!mining?d('No mining rover','採掘ローバーなし'):local?
    d('Can refine regolith','ふるいで焼結材に加工可'):d('Can dig, no sieve','採掘可・ふるいなし')},
   {label:d('Sintering','焼結'),ok:!!sinter,detail:!e.furnace?d('No furnace','焼結炉なし'):!tools?
-   d('No builder or rail path','結合機・レール・初期セルが必要'):!sinter?d('Need 18.8 kg for a frame','セルには焼結材 18.8 kg 以上が必要'):
-   local?d('Local feed available','現地で材料を調達可'):d('Limited to packed feed','持参した焼結材のみ')},
+   d('No builder or rail path','結合ロボット・レール・初期セルが必要'):!sinter?d('Need 18.8 kg for a frame','セルには焼結材 18.8 kg 以上が必要'):
+   local?d('Can make sinter feed','現地で焼結材を作れます'):d('Packed sinter feed only','持参した焼結材のみ')},
   {label:d('Assembly','組立'),ok:!!assemble,detail:!e.builder?d('No builder','結合ロボットなし'):
    !tools?d('Needs rails and starter','レール・初期セルが必要'):!e.parts?d('Missing spares','予備品なし'):
-   assemble?d('Build the line first','生産ライン建設後に可能'):d('Needs furnace and feed','炉と十分な焼結材が必要')},
+   assemble?d('Build the line first','生産ライン建設後に可能'):d('Needs a furnace and sinter feed','炉と十分な焼結材が必要')},
   {label:d('Night','越夜'),ok:!!e.reactor&&(!settings.remote||mining),detail:night}
  ]
 }

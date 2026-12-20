@@ -41,9 +41,24 @@ export function ground(x,y,w){
 // per metre of height change. Negative coordinates use the same grid.
 export const SCALE=10
 export const inField=(x,y)=>Math.max(Math.abs(x),Math.abs(y))<=1100
-export const STRIDE=32768
+// The signed east index must fit in half a row, including at ±12.5 km.
+// Even the largest corner address is well inside the exact integer range.
+export const STRIDE=524288
 const key=(i,j)=>i+STRIDE*j
 export const terrainState=()=>({rev:0,trackRev:0,footRev:0,dz:{},pressure:{},spent:[]})
+export function upgradeTerrain(w){
+ const old=32768,t=w.terrain
+ const rekey=k=>{
+  const j=Math.round(k/old)
+  return key(k-old*j,j)
+ }
+ for(const map of ['dz','pressure','road','passes'])if(t?.[map]){
+  const next={}
+  for(const k in t[map])next[rekey(k)]=t[map][k]
+  t[map]=next
+ }
+ for(const r of w.rovers||[])if(r.lastLane!=null)r.lastLane=rekey(r.lastLane)
+}
 // Several collectors can excavate before the next horizon or footing
 // check. A gap (including a reload) always requires a fresh full survey.
 const edits=new WeakMap()
@@ -147,7 +162,12 @@ function include(box,i,j){
  box.bottom=Math.min(box.bottom,j-1);box.top=Math.max(box.top,j+1)
 }
 function earthworks(t,x,y){
- if(!t?.dz||!t.rev)return sample(t?.dz,x,y)
+ if(!t?.dz)return 0
+ if(!t.rev){
+  // A loaded grid may already have data without a revision number.
+  for(const k in t.dz)return sample(t.dz,x,y)
+  return 0
+ }
  let box=extents.get(t.dz)
  if(box?.rev!==t.rev){
   box={rev:t.rev,left:Infinity,right:-Infinity,bottom:Infinity,top:-Infinity}
@@ -241,6 +261,57 @@ export function excavate(w,s,kg,radius){
  changed(w.terrain,s.x,s.y,radius)
 }
 export const addSoil=(w,x,y,kg,radius)=>excavate(w,{x,y},-kg,radius)
+
+// Scatter the volume swept by a strip of the edge onto the same four
+// basis functions used by ground(). Their integrals sum to one grid
+// square, even for diagonal cuts or movements shorter than one square.
+export function sweepBlade(w,edge,metres){
+ if(!(metres>0&&edge.depth>0))return 0
+ const t=w.terrain
+ let volume=0
+ for(const tooth of edge.teeth){
+  if(!(tooth.depth>0))continue
+  const x=(tooth.x+edge.hx*metres/2)*SCALE,y=(tooth.y+edge.hy*metres/2)*SCALE
+  const i=Math.floor(x),j=Math.floor(y),u=x-i,v=y-j
+  const dv=tooth.depth*metres/SCALE,dz=-dv*SCALE**2
+  move(t,key(i,j),dz*(1-u)*(1-v))
+  move(t,key(i+1,j),dz*u*(1-v))
+  move(t,key(i,j+1),dz*(1-u)*v)
+  move(t,key(i+1,j+1),dz*u*v)
+  volume+=dv
+ }
+ changed(t,edge.x,edge.y,edge.width/2+metres)
+ return volume*SOIL.rho
+}
+
+// After a pass loose soil falls into the trench. Transfer half the
+// excess drop between neighbouring 10 cm nodes. This puts the pair
+// at the friction angle without changing their combined mass.
+export function slumpHeight(delta){
+ const repose=Math.tan(SOIL.phi)/SCALE
+ return Math.abs(delta)>repose?(delta-Math.sign(delta)*repose)/2:0
+}
+export function settleCut(w,x,y,radius){
+ const t=w.terrain,patch=[],span=Math.ceil(radius*SCALE),n=2*span+1
+ const i=Math.round(x*SCALE)-span,j=Math.round(y*SCALE)-span
+ for(let row=0;row<n;row++)for(let col=0;col<n;col++){
+  const u=i+col,v=j+row
+  patch.push({k:key(u,v),z:ground(u/SCALE,v/SCALE,w),fixed:paved(w,u/SCALE,v/SCALE)})
+ }
+ let moved=false
+ function relax(a,b){
+  if(a.fixed||b.fixed||!(a.k in t.dz||b.k in t.dz))return
+  const h=slumpHeight(a.z-b.z)
+  if(!h)return
+  a.z-=h;b.z+=h
+  move(t,a.k,-h);move(t,b.k,h);moved=true
+ }
+ for(let k=0;k<n*n;k++){
+  if(k%n)relax(patch[k],patch[k-1])
+  if(k>=n)relax(patch[k],patch[k-n])
+ }
+ if(moved)changed(t,x,y,Math.SQRT2*(span+.5)/SCALE)
+}
 
 // Each strip is one blade wide. The last one can partly overlap the prior
 // strip: only fresh ground in the player's rectangle is cut.

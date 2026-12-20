@@ -80,6 +80,18 @@ function aerial(w,r){
  const x=Math.round(2*r.x)/2,y=Math.round(2*r.y)/2
  return {x,y,z:ground(x,y,w)+.6}
 }
+// The ground inspector asks about an antenna at the selected position,
+// not the state of a receiver or the availability of relay vehicles.
+export function baseSight(w,r,base=station(w)){
+ const rev=w.terrain.rev,x=Math.round(r.x*2),y=Math.round(r.y*2)
+ let a=lines.get(r)
+ if(!a||a.terrain!==w.terrain||a.rev!==rev||a.x!==x||a.y!==y||
+   a.base.x!==base.x||a.base.y!==base.y||a.base.z!==base.z){
+  a={x,y,base,rev,terrain:w.terrain,clear:localLine(w,base,aerial(w,r))}
+  lines.set(r,a)
+ }
+ return a.clear
+}
 // Peers repeat packets only while their controllers are already awake.
 // A cold receiver can wake its own pack, but cannot relay to its neighbour.
 function repeat(w,r,i){
@@ -89,17 +101,8 @@ function repeat(w,r,i){
 }
 export function localNetwork(w){
  if(!w.rovers.length)return []
- const base=station(w),rev=w.terrain.rev
- const local=w.rovers.map(r=>{
-  const x=Math.round(r.x*2),y=Math.round(r.y*2)
-  let a=lines.get(r)
-  if(!a||a.terrain!==w.terrain||a.rev!==rev||a.x!==x||a.y!==y||
-    a.base.x!==base.x||a.base.y!==base.y||a.base.z!==base.z){
-   a={x,y,base,rev,terrain:w.terrain,clear:localLine(w,base,aerial(w,r))}
-   lines.set(r,a)
-  }
-  return a.clear
- })
+ const base=station(w)
+ const local=w.rovers.map(r=>baseSight(w,r,base))
  if(!local.includes(false))return local
  const reached=local.flatMap((ok,i)=>ok?[i]:[])
  for(const i of reached){
@@ -175,9 +178,9 @@ export function sendCommand(w,cmd,args=[],rover=null){
 export function radioSteer(w,keys){
  const r=w.radio
  if(!r)return keys
- if(keys[0]!==r.input[0]||keys[1]!==r.input[1]){
-  r.input=[keys[0],keys[1]]
-  sendCommand(w,'steer',r.input,0)
+ if(keys[0]!==r.input[0]||keys[1]!==r.input[1]||(keys[2]||0)!==(r.input[2]||0)){
+  r.input=[...keys]
+  sendCommand(w,'steer',r.input,keys[2]||0)
  }
  return r.steer
 }
@@ -237,8 +240,8 @@ function receive(w,tick,execute){
   if(c.cmd==='steer')r.steer=c.args
   else{
    const error=execute(w,c)
-   if(error)record(w,'commandFailed',c.cmd,error)
-   else record(w,'command',c.cmd)
+   const receipt=record(w,error?'commandFailed':'command',c.cmd,error||'')
+   if(w.fieldControl&&c.rover!=null)Object.assign(receipt,{rover:c.rover,sent:c.sent})
   }
  }
  r.queue=pending

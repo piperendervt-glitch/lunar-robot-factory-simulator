@@ -80,7 +80,7 @@ for(const preset of ['intro','standard','realistic']){
   assert.ok(page.includes('metal:'+target))
   assert.doesNotMatch(page,/undefined|NaN|Infinity/)
  }
- assert.match(goals(base,'','',ui),/板ガラスから月産発電へ/)
+ assert.match(goals(base,'','',ui),/板ガラスから太陽電池を作る/)
  assert.equal(JSON.stringify(base),before)
 }
 console.log('PASS glass freight, braid and plant recovery, sweep clearance, lunar shares, receipts and production menus')

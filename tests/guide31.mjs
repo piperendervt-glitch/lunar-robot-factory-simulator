@@ -54,7 +54,8 @@ const before=structuredClone(w)
 for(const ja of [false,true]){
  const ui={D:(en,jp)=>ja?jp:en,button:(k,s)=>'<button data-key="'+k+'">'+s+'</button>',name:String,key:String,profile:'intro'}
  for(const html of [guide(w,ui),goals(w,'','',ui)]){
-  assert.ok(html.includes('nextOptions')&&html.includes(ja?'地下倉庫':'Cut and cover'))
+  assert.equal(html.includes('nextOptions'),html.includes('metalRoad'))
+  assert.ok(html.includes(ja?'地下倉庫':'Cut and cover'))
   assert.ok(html.includes(ja?'ドックで毎回充電':'a chance to recharge'))
   assert.ok(!/undefined|NaN/.test(html))
  }

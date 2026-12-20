@@ -50,7 +50,7 @@ assert.equal(j.excavated,excavated)
 assert.equal(j.siteKWh,siteKWh)
 assert.equal(switchToSkip(w,j.id+1),'busy','an old command cannot change another job')
 const ui={D:(en,ja)=>ja,ja:true,button:(id,name)=>id+' '+name,duration:String}
-assert.match(townEditor(w,p,ui).html,/輸送線が故障.*dispatchLine:\d+:skip:\d+ 残りのずりを回収車01で搬出/)
+assert.match(townEditor(w,p,ui).html,/輸送線が故障.*dispatchLine:\d+:skip:\d+ 残りのずりを採掘ローバー 01 で搬出/)
 const a=copy(w),start=w.t
 for(const b of [w,a]){
  assert.equal(switchToSkip(b),'')
@@ -60,7 +60,7 @@ for(const b of [w,a]){
  assert.equal(b.rovers[0].load,j.builderKg)
  assert.equal(b.raw,before)
 }
-assert.doesNotMatch(townEditor(w,p,ui).html,/残りのずりを回収車/)
+assert.doesNotMatch(townEditor(w,p,ui).html,/残りのずりを採掘ローバー/)
 const unpowered=copy(w)
 assert.equal(cmd(unpowered,'configure','rover0',1,'off'),'')
 advanceTicks(unpowered,1800)

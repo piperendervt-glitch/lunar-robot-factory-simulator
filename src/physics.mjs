@@ -2,7 +2,7 @@
 // Nothing here knows about the game: no scores, no unlocks, no UI. src/sim.mjs builds the rules on top.
 import {hatchBeam,hatchView} from './hatch.mjs'
 import {ground,lastEdit} from './terrain.mjs'
-import {SITES,farSlope} from './lola.mjs'
+import {SITES,farSlope,surveyed,surveyRadius} from './lola.mjs'
 export const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x))
 const RAD=Math.PI/180
 // Selected LOLA ridge. Southern summer at touchdown.
@@ -42,6 +42,19 @@ for(let d=.15;d<=2000;d+=d<20?.2:d<75?.6:d<240?2:10)distances.push(d)
 // Tangent of apparent elevation for a point d metres away and h metres
 // above the receiver, before allowing for the drop of the spherical Moon.
 export const terrainSlope=(d,h)=>h/d-d/(2*MOON.radius)
+// The precomputed 17 × 17 skyline stations cover receivers within
+// 1200 m in each axis. A traveller farther afield needs a ray starting
+// at its own elevation, not an extrapolation from the last station.
+export function regionalSlope(w,x,y,z,dx,dy){
+ let max=-Infinity
+ for(let d=2000;d<=36000;){
+  const u=x+dx*d,v=y+dy*d
+  if(!surveyed(u,v))break
+  max=Math.max(max,terrainSlope(d,ground(u,v,w)-z))
+  d+=surveyRadius(u,v)<3000?10:100
+ }
+ return max
+}
 // Excavation changes only a narrow interval along each ray. Retain a
 // bounded set of ray profiles and read fresh heights in that interval.
 // Rebuilding from scratch after a save produces identical samples.
@@ -67,9 +80,11 @@ function rayMask(cache,t,w,x,y,z,i){
   profiles.set(id,p)
  }
  // The far survey overlaps the last 200 m of the editable ray.
- let slope=farSlope(x,y,z,i)
+ const regional=Math.max(Math.abs(x),Math.abs(y))>1200
+ let slope=regional?regionalSlope(w,x,y,z,p.dx,p.dy):farSlope(x,y,z,i)
  for(let j=0;j<distances.length;j++){
   const d=distances[j]
+  if(regional&&!surveyed(x+d*p.dx,y+d*p.dy))break
   if(d>=lo&&d<=hi)p.heights[j]=ground(x+d*p.dx,y+d*p.dy,w)
   slope=Math.max(slope,terrainSlope(d,p.heights[j]-z))
  }
@@ -800,11 +815,12 @@ export function flightState(f,t){
  const firstGap=2*Math.max(0,t-f.separation)+.5*upper.thrust/(f.m-first.prop-first.dry)*dt*dt
  const fairingGap=5*df,fairingLag=.5*upper.thrust/(upper.dry+f.wet+upper.prop-flow(upper)*(f.fairing-f.second))*df*df-5*df
  const upperGap=1.2*Math.max(0,t-end.t-2)
+ const rangeToSite=t<deorbit?undefined:(f.lunar(handoff).theta-s.theta)*MOON.radius
  return {time:t,body:lunar?'moon':'earth',altitude,speed:hypot(s.u,s.v-reference),groundSpeed,
   q:s.q||0,axis,engine,theta:s.theta,earth,moon,up,along,pole,
   forward:radial(a,b,axis),sunlight,lunarAxis:Z,
   latitude:lunar?-Math.asin(sin(s.theta)):null,
   longitude:lunar?f.longitude+(handoff-t)*lunarRate+(cos(s.theta)<0?PI:0):null,
   firstGap,fairingGap,fairingLag,upperGap,
-  downrange:t<ignition?0:(s.theta-f.lunar(handoff).theta)*MOON.radius}
+  rangeToSite,downrange:t<ignition?0:-rangeToSite||0}
 }

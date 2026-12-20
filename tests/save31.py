@@ -12,10 +12,14 @@ paths = ['metal21/beam', 'glass22/coat', 'machine23/double', 'winter24/fuel-end'
 factory = Path('logs/pass31/all/intro/factory.json')
 if factory.exists() and json.loads(factory.read_text(encoding="utf8"))["v"] == 29:
     paths.append('pass31/all/intro/factory')
+versions=list(enumerate(paths,start=19))
+archived30=Path('logs/33/teach31/intro/factory.json')
+if archived30.exists():
+    versions.append((30,'33/teach31/intro/factory'))
 url = Path('play/LunarRobotFactorySimulator.html').resolve().as_uri()
 with sync_playwright() as sw:
     browser = sw.chromium.launch(channel='chrome', args=['--enable-webgl', '--ignore-gpu-blocklist'])
-    for v, name in enumerate(paths, start=19):
+    for v, name in versions:
         data = Path('logs', name + '.json').read_text(encoding='utf8')
         old = json.loads(data)
         assert old['v'] == v, (name, 'archive no longer contains the original version')
@@ -35,14 +39,14 @@ with sync_playwright() as sw:
             warning.wait_for()
             assert f'保存版 {v} は移行できません' in warning.inner_text()
             assert warning.evaluate('e => e.getBoundingClientRect().right <= innerWidth && e.scrollWidth <= e.clientWidth')
-            assert page.evaluate("localStorage.getItem('lrfs30.world')") is None
+            assert page.evaluate("localStorage.getItem('lrfs31.world')") is None
         else:
             page.locator('[data-key="resume"]').click()
             page.wait_for_selector('#game')
             def clock():
                 return page.evaluate("""()=>{
-                    const w=JSON.parse(localStorage.getItem('lrfs30.world'))
-                    if(!w||w.v!==30)throw Error('Missing v30 save')
+                    const w=JSON.parse(localStorage.getItem('lrfs31.world'))
+                    if(!w||w.v!==31)throw Error('Missing v31 save')
                     return w.t
                 }""")
             start = clock()

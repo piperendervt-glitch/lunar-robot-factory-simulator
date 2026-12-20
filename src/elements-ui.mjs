@@ -36,7 +36,7 @@ export function latchPanel(r,{D,button},path='switch:relay:'){
  '<div class="driveStats">'+metric(D('Switches','切替回数'),r.count+' / '+spec.life)+
  metric(D('Coil energy','コイル積算'),n(r.J*1000,2)+' mJ')+
  metric(D('Sticking','固着確率 / 回'),n(100*spec.sticking,5)+'%')+'</div>'+
- '<div class="prod-tools"><div>'+cmd('set','Set','投入')+cmd('reset','Reset','切離し')+
+ '<div class="prod-tools"><div>'+cmd('set','Turn on','電源を入れる')+cmd('reset','Turn off','電源を切る')+
  cmd(r.cycle?'hold':'cycle',r.cycle?'End cycling':'Cycle · 30/s',r.cycle?'連続切替を終了':'連続切替 30 回/秒',r.cycle)+'</div>'+
  (dock?cmd(r.armed?'disarm':'arm',r.armed?'Disarm >4 kW':'Arm >4 kW',r.armed?'過電力接点を外す':'4 kW 超で非常停止',r.armed):'')+'</div>'+
  (dock?'<small>'+D('Open the contact before replacing a working relay. Tripping requires a powered coil circuit.','正常な継電器を交換する前に切離しが必要です。非常停止にはコイル回路への給電が必要です。')+'</small>':'<small>'+D('Pulse on the next powered work tick.','次の作業指令で通電したときに切り替えます。')+'</small>')+'</div>'
@@ -50,9 +50,9 @@ function sense(w,ui){
  metric(D('4 mm test','4 mm 実機試験'),t?.rotary?n(t.volts*1000,2)+' mV':D('Pending','試験待ち'))+
  metric(D('Angle at 45°','45° の読取り'),t?.rotary?n(t.rotary.radians*180/Math.PI)+'°':'—')+'</div>'+
  '<small>'+D('Choose the excitation, phase detector and gain when building the sensor. Magnetic gain uses a chip for excitation and phase. Direct servo uses signed voltage.','励磁・位相判別・増幅を一組で製造。磁気増幅版は励磁と位相判別に共通基板を使用。直接制御は符号付きの電圧をそのまま使います。')+'</small>'+
- facts(D,D('LVDT and resolver','差動変圧器・レゾルバ'),D('Slope and null','感度・零点'),D('Lunar iron drift','月産鉄の温度ドリフト'))+
+ facts(D,D('LVDT and resolver','差動変圧器・レゾルバ'),D('Slope and null','感度・零点'),D('Lunar iron drift','月で作った鉄の温度ドリフト'))+
  '<div id="relayStop" class="spread wrap"><h3>'+D('Independent furnace trip','保持型継電器による非常停止')+'</h3>'+notebook(ui,'relay',D('Relay','継電器'))+'</div>'+
- '<small>'+D('Wire a relay, close the feed and arm the overload contact. Start sintering a frame. Above 4 kW the local circuit resets the relay even with no computer or link.','接点材を選んで製造・接続し、「投入」と「4 kW 超で非常停止」を指示。セルの焼結を開始してください。4 kW 超で現地配線が復帰コイルを駆動。通信・計算機が停止しても機能します。')+'</small>'+
+ '<small>'+D('Wire a relay, close the feed and arm the overload contact. Start sintering a frame. Above 4 kW the local circuit resets the relay even with no computer or link.','接点材を選んで製造・接続し、「電源を入れる」と「4 kW 超で非常停止」を指示。セルの焼結を開始してください。4 kW 超で現地配線が復帰コイルを駆動。通信・計算機が停止しても機能します。')+'</small>'+
  latchPanel(r,ui)+(m.tripped?'<p class="tripLog">'+D('Interrupted','非常停止を記録')+'　'+n(m.tripped.kw)+' kW → 0 kW　T + '+n(m.tripped.t)+' s</p>':'')+
  facts(D,D('Bistable contacts','無通電で状態を保持'),D('Set / reset voltage','動作・復帰・切替時間'),D('Adhesion in vacuum','真空での固着率・寿命'))+'</section>'
 }
@@ -72,10 +72,10 @@ function compare(w,ui){
  }).join('')
  return '<section class="elementPanel" id="coreCompare"><div class="spread wrap"><h3>'+D('Alignment · 120 s','位置合わせ試験・120 秒')+'</h3>'+notebook(ui,'core',D('Core','磁気コア'))+'</div>'+
  '<p>'+D('Check −4…+3 → retain 3 bits → shift one wire → latch 4 bits. Invalid inputs retain the previous output.','−4〜＋3 の範囲検査 → 3 ビットを磁気記憶 → 配線で 1 ビット左へ → 出力保持。範囲外では前の出力を維持。')+'</p>'+
- '<div class="elementTable"><table><thead><tr>'+[D('Controller','制御器'),'W','kg',D('Period ms','周期 ms'),D('Life h','交換 h'),D('Local %','月産 %'),D('Turns','回転')].map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div>'+
+ '<div class="elementTable"><table><thead><tr>'+[D('Controller','制御器'),'W','kg',D('Period ms','周期 ms'),D('Life h','交換 h'),D('Local %','月で作った割合 %'),D('Turns','回転')].map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div>'+
  '<small>'+D('Rated prediction at error +2. Excludes motor, external sensor, commutator and preheat. Keep one test motor in stock.','誤差＋2 の定格予測。架単体で比較し予熱・試験モーター・外付けセンサー・転流器は別計上。試験用モーター 1 基を在庫に残してください。')+'</small>'+
  (m.coreAligned?'<p class="tripLog">'+D('Motor alignment passed','モーターの位置合わせに合格')+'　010 → 0100　60 '+D('turns','回転')+'</p>':'')+
- facts(D,D('Ferrite memory','フェライト記憶'),D('Reversal pulse integral','反転電圧の積分'),D('Lunar Fe–Si memory','月産 Fe–Si の記憶保持'))+
+ facts(D,D('Ferrite memory','フェライト記憶'),D('Reversal pulse integral','反転電圧の積分'),D('Lunar Fe–Si memory','月で作った Fe–Si の記憶保持'))+
  button('metals:8',D('Core fabrication and test','鉄心の製造と材料試験'))+'</section>'
 }
 function amplify(w,ui){
@@ -92,6 +92,6 @@ function amplify(w,ui){
  (live&&branchAmps(live)!=null?metric(live.target==='motor'?D('Phase RMS','相電流 実効値'):D('Charge mean · 48 V','充電平均・48 V'),n(branchAmps(live))+' A'):'')+
  metric(D('Heat to date','累積損失'),n((m.converter?.heat||0)/3600,3)+' Wh')+'</div>'+
  '<small>'+D('Logic would need about 0.43 W per gate. Only the power stage is regulated.','論理に使うと 1 ゲート約 0.43 W の試算。電力段でのみ使用します。')+'</small>'+
- facts(D,D('AC power control','交流電力の制御'),D('Transfer curve','制御電流と出力'),D('Lunar loss curve','月産鉄心での損失'))+'</section>'
+ facts(D,D('AC power control','交流電力の制御'),D('Transfer curve','制御電流と出力'),D('Lunar loss curve','月で作った鉄心での損失'))+'</section>'
 }
 export const elementPanel=(w,ui)=>[sense,compare,amplify][ui.metalTab-12](w,ui)

@@ -15,13 +15,13 @@ const message=(err,D)=>({
  busy:D('A deployment task is in progress.','設置作業が進行中です。'),
  state:D('Check the installation stage.','設置状況を確認してください。'),
  power:D('The control circuit needs power.','制御回路への給電が必要です。'),
- rover:D('Free collector 01 and empty its bin.','空荷で手動待機中の回収車01が必要です。'),
+ rover:D('Free mining rover 01 and empty its bin.','空荷で手動待機中の採掘ローバー 01 が必要です。'),
  site:D('Choose a clear site south of the bay (Y ≤ −5 m).','格納庫南側の空き地（Y ≤ −5 m）を選んでください。'),
- stock:D('Make a lunar Al line first.','月産アルミ線が必要です。'),
+ stock:D('Make a lunar Al line first.','月で作ったアルミ線が必要です。'),
  length:D('The reel cannot reach.','高圧線が届きません。'),
  grade:D('The footing gradient exceeds 20%.','脚まわりの勾配が20%を超えています。'),
- route:D('No path to the dock or selected site.','投入口または設置地点への経路がありません。'),
- soil:D('Sieve rejects are needed to build the shield.','遮蔽の盛り土にはふるいの残渣が必要です。')
+ route:D('No path to the dock or selected site.','ホッパーまたは設置地点への経路がありません。'),
+ soil:D('Sieve rejects are needed to build the shield.','遮蔽の盛り土にはふるいの粗い粒が必要です。')
 })[err]||''
 
 // The log plot compares unshielded and projected rates over three
@@ -75,17 +75,17 @@ export function reactorPanel(w,ui){
  const form=f?line('X '+f.x+' m　 Y '+f.y+' m　 '+f.volt+' V',button('watchReactor',D('View site','現地を見る'))):
   '<form id="fissionForm" class="spread wrap">'+field('x',REACTOR.x)+field('y',REACTOR.y)+
   '<label>DC <select name="volt">'+[500,1000,2000].map(v=>`<option ${v===CABLE.volt?'selected':''} value="${v}">${v} V</option>`).join('')+'</select></label>'+
-  (w.metal.stock.cable?'<label><input type="checkbox" name="extension"> '+D('Add 100 m lunar Al','月産アルミ線 100 m を延長')+'</label>':'')+'</form>'
+  (w.metal.stock.cable?'<label><input type="checkbox" name="extension"> '+D('Add 100 m lunar Al','月で作ったアルミ線 100 m を延長')+'</label>':'')+'</form>'
  const stage=j?({
-  dock:D('To dock / recharge','帰投・充電'),load:D('Loading','積み込み'),place:D('Moving / placing','運搬・据付'),
+  dock:D('To dock / recharge','基地に戻る・充電'),load:D('Loading','積み込み'),place:D('Moving / placing','運搬・据付'),
   wings:D('Deploying radiator','放熱板を展開中'),lay:D('Unreeling cable','高圧線を敷設中'),wind:D('Recovering cable','高圧線を回収中'),
-  plug:D('Connecting','接続中'),grade:D('Spreading fill','盛り土・整地中'),return:D('Returning','帰投中')
+  plug:D('Connecting','接続中'),grade:D('Spreading fill','盛り土・整地中'),return:D('Returning','基地に戻っています')
  })[j.phase]:f?.ready?D('Connected','接続完了'):D('In hold','船内格納')
- const main=!f?task('deploy',D('Send collector 01','回収車01で設置開始'),'hot'):
+ const main=!f?task('deploy',D('Send mining rover 01','採掘ローバー 01 で設置を始める'),'hot'):
   f.ready?task(f.running?'stop':'start',f.running?D('Shut down','炉を停止'):D('Start reactor','炉を起動'),'hot')+
    (!j&&f.shield<800?task('shield',D('Add soil','遮蔽の盛り土')):''):
   !j?task('reel',D('Lay cable','高圧線を敷設'))+
-   (!f.extension&&w.metal.stock.cable?task('extend',D('Lay with 100 m lunar Al','月産線100 mを追加して再敷設')):''):j.phase==='lay'&&w.rovers[0].stalled?task('recall',D('Reel in','高圧線を回収')):''
+   (!f.extension&&w.metal.stock.cable?task('extend',D('Lay with 100 m lunar Al','月で作った線100 mを追加して再敷設')):''):j.phase==='lay'&&w.rovers[0].stalled?task('recall',D('Reel in','高圧線を回収')):''
  return '<h3>'+D('Full-power forecast','定格運転時の予測')+'</h3>'+form+
   '<div class="spread wrap powerTabs"><b>'+stage+' · '+(f?.running?D('Generating','発電中'):D('Offline','停止中'))+'</b>'+
   main+(w.rovers[0]?.stalled?button('retry',D('Retry','再始動')):'')+'</div>'+
@@ -95,8 +95,8 @@ export function reactorPanel(w,ui){
   '<div id="fissionForecast">'+preview(w,f||REACTOR,ui)+'</div>'+
   '<hr><p>'+D('Modules','据付')+' '+(f?.modules||0)+' / 8　'+D('Radiators','放熱板')+' '+(f?.wings||0)+' / 2　'+
   D('Cable','高圧線')+' '+fmt(f?.length||0)+' m</p><small>'+
-  D('Collector 01 carries eight 180 kg modules, opens both wings, then lays the imported 60 kg reel (two 3.57 mm conductors). Start manually. Detours, wheel slip and charging add time. Fill uses up to 200 kg of sieve rejects per trip.',
-    '回収車01が180 kgを8回運び、放熱板を2枚展開。地球製の60 kgリール（導体径3.57 mm・2本）を敷設後、手動で起動します。迂回・滑り・充電で時間は延びます。遮蔽は1回につきふるいの残渣を最大200 kg使用。')+'</small>'
+  D('Mining rover 01 carries eight 180 kg modules, opens both wings, then lays the imported 60 kg reel (two 3.57 mm conductors). Start manually. Detours, wheel slip and charging add time. Fill uses up to 200 kg of sieve rejects per trip.',
+    '採掘ローバー 01 が 180 kg を 8 回運び、放熱板を2枚展開。地球製の60 kgリール（導体径3.57 mm・2本）を敷設後、手動で起動します。迂回・滑り・充電で時間は延びます。遮蔽は1回につきふるいの粗い粒を最大200 kg使用。')+'</small>'
 }
 const values=form=>({x:form.elements.x.valueAsNumber,y:form.elements.y.valueAsNumber,volt:+form.elements.volt.value,extension:form.elements.extension?.checked?100:0})
 export function bindReactor(w,ui){

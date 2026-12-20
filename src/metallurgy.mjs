@@ -50,11 +50,11 @@ const imported={...vitaminMass,anode:METAL.anode,nozzle:1,crucible:2,controller:
 const names={
  ...vitaminNames,
  lowSi:['Low-Si billet','低 Si 鋳塊'],laminations:['Core blank','鉄心素材'],coreStrip:['Tested Fe–Si','試験済み鉄心材'],
- residue:['Glass / refining returns','ガラス・精製残渣'],dopant:['Dopant kit','ドーパント一式'],
+ residue:['Glass / refining returns','ガラス加工・精製で残った材料'],dopant:['Dopant kit','ドーパント一式'],
  controller:['Tracking control','追尾制御器'],harness:['Wiring loom','輸入配線'],
  iron:['Fe–Si','鉄・ケイ素合金'],aluminium:['Aluminium','アルミ'],titanium:['Titanium','チタン'],
- chips:['Returns','切りくず・湯口'],anode:['Earth anode','地球製電極'],tailings:['Sieve rejects','ふるい残渣'],
- feed:['Lunar feed','月産焼結材'],slag:['Slag','スラグ'],oxygen:['O₂','酸素'],spent:['Spent mold','使用済み鋳型']
+ chips:['Returns','切りくず・湯口'],anode:['Earth anode','地球製電極'],tailings:['Coarse grains','ふるいに残った粗い粒'],
+ feed:['Lunar feed','月で作った焼結材'],slag:['Slag','スラグ'],oxygen:['O₂','酸素'],spent:['Spent mold','使用済み鋳型']
 }
 export function metalName(k,ja){
  return names[k]?.[ja?1:0]||recipes[k]?.[ja?'ja':'en']||k

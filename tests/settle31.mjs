@@ -128,6 +128,17 @@ export function underground(w,{issue,wait,save,town,seal,order,make,form,mine,vi
  if(!paid.proof){
   for(const h of w.habitats)if(h.on)isolate(h)
   if(!w.equipment.earthBorer){
+   // The returning hauler and the empty outbound hauler share the
+   // western lane. Park the proof rover north of both before ordering
+   // the borer, clear of the future adit and the lander's footprint.
+   const fourth=w.rovers[3]
+   if(!w.realism.drive&&fourth?.machine&&Math.hypot(fourth.x+9,fourth.y+4)<1.5){
+    issue('configure','rover3',1,'all')
+    issue('target',3,'point',null,{x:-12,y:1})
+    driveUntil(()=>!fourth.goal&&!fourth.v&&!fourth.stalled,1200,3)
+    issue('configure','rover3',1,'off')
+    save('northLane')
+   }
    const load={earthBorer:6,earthDock:7,earthLock:1,processor:2}
    if(w.equipment.earthPatch<7)load.earthPatch=7-w.equipment.earthPatch
    if(w.equipment.seal<14)load.seal=14-w.equipment.seal

@@ -13,11 +13,11 @@ export const defaultDesign={bearing:'earth',surface:'solid',control:'chip',senso
 export const gearIds=['gears','gearsMixed','gearsCoated','gearsSolid']
 export const rackIds={standard:'rackStandard',B:'rackB',C:'rackC'}
 export const machineNames={
- lRover:['Lunar collector','月産回収車'],lBuilder:['Lunar builder','月産結合ロボット'],
- lBelt:['Lunar conveyor','月産コンベヤ'],lCoil:['Lunar winder','月産巻線機'],
- lLathe:['Lunar lathe','月産旋盤'],lMre:['Lunar electrolysis cell','月産電解炉'],
- lCast:['Lunar foundry','月産鋳造機'],lEbm:['Lunar wire printer','月産金属プリンタ'],
- lGlass:['Lunar glass kiln','月産ガラス炉']
+ lRover:['Moon-made mining rover','月で作った採掘ローバー'],lBuilder:['Moon-made builder','月で作った結合ロボット'],
+ lBelt:['Moon-made conveyor','月で作ったコンベヤ'],lCoil:['Moon-made winder','月で作った巻線機'],
+ lLathe:['Moon-made lathe','月で作った旋盤'],lMre:['Moon-made electrolysis cell','月で作った電解炉'],
+ lCast:['Moon-made foundry','月で作った鋳造機'],lEbm:['Moon-made wire printer','月で作った金属プリンタ'],
+ lGlass:['Moon-made glass kiln','月で作ったガラス炉']
 }
 export const machineIds=Object.keys(machineNames)
 // Earth reference mass, built mass, working power excluding controls,

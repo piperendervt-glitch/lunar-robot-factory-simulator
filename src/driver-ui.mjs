@@ -18,8 +18,8 @@ const reason=(err,D)=>err?D(...({
  capacity:['Pulse bank capacity exceeded','区間の蓄電容量を超過'],peak:['Switch limit exceeded','開閉器の瞬時電力を超過'],
  stock:['Insufficient dock stock','ドックの在庫が不足'],load:['Exceeds cargo g rating','積荷の耐加速度を超過'],
  grade:['Too deep or tall','掘割・高架限界超過'],survey:['Beyond the survey','測量範囲外'],
- busy:['Already working','作業中'],rover:['Free collector 01','回収車01を空けてください'],builder:['Check builder availability and combined mass (200 kg max)','結合機の空きと積荷を含む質量（上限200 kg）を確認'],
- site:['Foundation overlaps a structure','構造物と基礎が干渉'],lock:['Finish the first robot','最初の回収車を生産してください'],
+ busy:['Already working','作業中'],rover:['Free mining rover 01','作業できる採掘ローバー 01 が必要です'],builder:['Check builder availability and combined mass (200 kg max)','結合ロボットの空きと積荷を含む質量（上限200 kg）を確認'],
+ site:['Foundation overlaps a structure','構造物と基礎が干渉'],lock:['Base offline','基地が停止しています'],
  route:['No vehicle route','経路なし'],fund:['Insufficient credit','資金不足'],missing:['Needs equipment','機材が必要']
  }[err]||[err,err])):''
 function strength(q,D){
@@ -65,9 +65,9 @@ export function driverEditor(w,draft,ui){
    choose('storage',D('Storage','蓄電'),a.storage,{flywheel:D('Flywheel','フライホイール'),capacitor:D('Capacitors','コンデンサ')})+
    num('banks',D('Banks / 100 m','蓄電組 / 区間'),a.banks)+num('feeds',D('8 kW feeds','8 kW 給電系統'),a.feeds)+num('gap',D('Gap mm','継目 mm'),a.gap):
    '<b>'+l.length+' m　'+fmt(l.az)+'° / '+l.pitch+'°</b>')+
-   choose('who',D('Builder','結合機'),a.who??-1,{'-1':D('Auto','自動'),...Object.fromEntries(
+   choose('who',D('Builder','結合ロボット'),a.who??-1,{'-1':D('Auto','自動'),...Object.fromEntries(
     Array.from({length:w.equipment.builder},(_,i)=>[i,(i?'B':'A')+' · '+(w.metal.builders[i]?.mass||60)+' kg']))})+
-   '<label><input type="checkbox" name="local" '+(a.local?'checked':'')+'>'+D('Lunar guides & coils','月産の案内軌道・コイル')+'</label></div>'
+   '<label><input type="checkbox" name="local" '+(a.local?'checked':'')+'>'+D('Lunar guides & coils','月で作った案内軌道・コイル')+'</label></div>'
  if(q.seg){
   const s=q.seg
   html+=row(D('Cut / fill','切土 / 盛土'),fmt(s.cut)+' / '+fmt(s.fill)+' m³')+
@@ -99,11 +99,11 @@ export function driverPanel(w,values,ui,preview){
  let html='<div class="spread wrap"><b>'+title+'　'+(l.length||0)+' m　'+phase(d?.job?.phase||d?.shot?.phase,D)+'</b><div class="flex wrap">'+
   button('route:driver',D('Build / extend','建設・延伸'))+button('watchDriver',D('View site','現地を見る'),'',!d)+button('spaceport',D('Spaceport','宇宙港'))+'</div></div>'
  if(!d?.length||preview){
-  if(d?.job)html+=row(D('Crew / train','回収車 / 敷設機'),(w.lineWork?.trip||0)+' / '+(w.lineWork?.trips||0)+'　'+d.job.trip+' / '+d.job.trips)
+  if(d?.job)html+=row(D('Crew / train','採掘ローバー / 敷設機'),(w.lineWork?.trip||0)+' / '+(w.lineWork?.trips||0)+'　'+d.job.trip+' / '+d.job.trips)
   return html+driverMap(w,l,null,ui)+'<p>'+D('Start with 100 m. For escape at 30 g allow 9.63 km plus braking. People travel by lander.','まず100 mで試射。脱出には30 gで9.63 kmに加え制動路が必要です。人は着陸機で移動します。')+'</p>'
  }
  const labels={test:D('Captive test','保持試射'),surface:D('Surface','弾道輸送'),orbit:D('Lunar orbit','月周回'),l1:'L1',escape:D('Escape','脱出'),asteroid:D('Asteroid transfer','小惑星移行')}
- const goods={feed:D('Sinter feed','焼結材'),oxygen:'O₂',water:'H₂O',metal:D('Sheet','金属板'),propellant:'H₂ + O₂',motor:D('Motor','モーター'),lBuilder:D('Builder','月産結合機'),lRover:D('Collector','月産回収車')}
+ const goods={feed:D('Sinter feed','焼結材'),oxygen:'O₂',water:'H₂O',metal:D('Sheet','金属板'),propellant:'H₂ + O₂',motor:D('Motor','モーター'),lBuilder:D('Builder','月で作った結合ロボット'),lRover:D('Mining rover','月で作った採掘ローバー')}
  html+='<div class="driverFields" id="shotPlan">'+choose('target',D('Target','目標'),o.target,labels)+
   choose('key',D('Cargo','積荷'),o.key,goods)+num('kg','kg',o.kg,.5)+num('g','g',o.g)+
   (o.target==='surface'?num('range',D('Range m','距離 m'),o.range):'')+num('seconds',D('Period s','周期 s'),o.seconds)+'</div>'
@@ -154,8 +154,8 @@ export function driverPanel(w,values,ui,preview){
  html+='<div class="driverData">'+row(D('Used / hot','消費積算 / 残熱'),fmt(d.energy)+' / '+fmt(d.hot)+' kWh')+
   row(D('Received / lost','受領 / 損失'),fmt(d.received)+' / '+fmt(d.lost)+' kg')+
   row(D('Escape in 365 days','365日間の脱出量'),fmt(yearlyKg(w)/1000,3)+' / 1,000 t')+'</div>'+
-  '<p>'+D('Trial uses feed. Sealed liquids need a 1 kg flight tank. Machines ship whole.','試射は焼結材を保持。液体には密閉缶 1 kg が必要。機材は一式単位。')+
+  '<p>'+D('Trial uses sinter feed. Sealed liquids need a 1 kg flight tank. Machines ship whole.','試射は焼結材を保持。液体には密閉缶 1 kg が必要。機材は一式単位。')+
   '　'+D('Rating','積荷の上限')+' '+payloadLimits[o.key]+' g　'+D('At 3 g people would need','人は 3 g で')+' '+fmt(driverLength(2380,3)/1000)+' km'+D(' to escape. Use a lander.',' 必要なため着陸機を使用。')+'</p>'+
-  '<div class="flex wrap">'+button('shot:reserve',d.robot?goods[d.robot.id]:d.reserve?D('Cancel robot hold','発送保留を解除'):D('Hold next lunar robot','次の月産ロボットを発送用に保留'),d.reserve?'sel':'',!!d.robot)+button('winter:task',D('Challenges','公開課題'))+'</div>'
+  '<div class="flex wrap">'+button('shot:reserve',d.robot?goods[d.robot.id]:d.reserve?D('Cancel robot hold','発送保留を解除'):D('Hold next lunar robot','次の月で作ったロボットを発送用に保留'),d.reserve?'sel':'',!!d.robot)+button('winter:task',D('Challenges','公開課題'))+'</div>'
  return html
 }

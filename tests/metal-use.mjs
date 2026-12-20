@@ -202,7 +202,7 @@ for(const shape of ['beam','column']){
  const page=production(w,ui)
  assert.match(page,/溶融レゴリス電解炉/)
  assert.match(page,/metal:pause/)
- assert.match(goals(w,'','',ui),/月産アルミ線/)
+ assert.match(goals(w,'','',ui),/月で作ったアルミ線/)
  assert.doesNotMatch(page,/undefined|NaN/)
  assert.equal(JSON.stringify(w),before)
  close(balance(w).mass,w.plan.landed-180+60)

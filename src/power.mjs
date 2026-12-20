@@ -239,7 +239,7 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0,sources){
  // Opening the imported generator breakers does not shut down the
  // fission source. Its dose persists, with no current through the reel.
  if(w.lunarOnly&&fission)Object.assign(fission,{amps:0,loss:0,net:0})
- const service=w.lunarOnly?0:e.reactor&&!remote?(w.onboardOff?0:PLANT.firm):PLANT.base*trackingLight(w,null,sun,0,pass)*clear(w.arrays?.[0])*efficiency(w,'solar0')
+ const service=w.lunarOnly||w.serviceIsolated?0:e.reactor&&!remote?(w.onboardOff?0:PLANT.firm):PLANT.base*trackingLight(w,null,sun,0,pass)*clear(w.arrays?.[0])*efficiency(w,'solar0')
  sources?.push({kind:e.reactor&&!remote?'onboard':'service',kw:service*net})
  for(let i=1;i<=e.solar;i++){
   const factor=w.lunarOnly?0:clear(w.arrays?.[i])*trackingLight(w,null,sun,i,pass)*efficiency(w,'solar'+i)
@@ -403,7 +403,7 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0,sources){
  // demand residual. A balanced converter must not flicker the radio.
  const winterDraw=winter&&gen?loads.reduce((s,l)=>s+l.kw,0):0
  if(winterDraw&&Math.abs(gen-winterDraw)<1e-12)gen=winterDraw
- const available=w.tip?0:gen+Math.min(cap,w.store)*3600*30
+ const available=w.tip?0:gen+(w.batteryIsolated?0:Math.min(cap,w.store)*3600*30)
  allocate(loads,available)
  // A shed tracker cannot displace the furnace's electrical demand. With
  // fixed priorities, requesting more electrical heat never increases
@@ -467,7 +467,7 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0,sources){
  }))
  // Spin stand output goes to the skid. The converter has its own sink.
  const skid=regulated?.target==='motor'?{...metal,l:{...branch,kw:metal.jacket+metal.power}}:metal
- return {...(coil?{coil}:{}),...(regulated?{regulated}:{}),hot,rejection:capacity,gen,cap,ready,fission,sieve:(used.sieve||0)*efficiency(w,'sieve')+(used.mill||0),
+ return {...(coil?{coil}:{}),...(regulated?{regulated}:{}),hot,rejection:capacity,serviceKW:service*net,gen,cap,ready,fission,sieve:(used.sieve||0)*efficiency(w,'sieve')+(used.mill||0),
   ...outputRates,metal:metalRates(w,skid,base),rackDraw:used.rack||0,lineKw:procedures?lineKw*cores:0,cool,draw,grid,loads,
   ...(habitat?{habitat:output(habitat)}:{}),
   lights,camera:advanced(w)?lights.rovers[w.camera]?.supply||0:0,

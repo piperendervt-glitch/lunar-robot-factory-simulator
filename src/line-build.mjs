@@ -3,6 +3,7 @@
 import {driverFootprint} from './driver-physics.mjs'
 import {E_SINTER} from './physics.mjs'
 import {ground,ICE_BASIN,NEAR_ICE} from './terrain.mjs'
+import {surveyed} from './lola.mjs'
 import {armTime,PACK,dock} from './realism.mjs'
 import {metalMass} from './metallurgy.mjs'
 import {vitaminMass} from './vitamins.mjs'
@@ -16,7 +17,7 @@ import {gradeLimit,railJoint,tube,pipeHead,catenary,dist,position,turnRadius,con
 
 export const kinds=['road','rail','rope','pipe','grid']
 const anchor=(w,p)=>w.lines.find(l=>l.ready&&l.carts.length&&dist(p,l.points.at(-1))<.1)
-const valid=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Math.abs(p.x)<=620&&p.y>=-620&&p.y<=-2
+const valid=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&surveyed(p.x,p.y)
 export function crewFree(w,i){
  const job=w.maintenance?.active
  return i<w.equipment.builder&&!w.lost.includes(i)&&available(w,'builder'+i)&&
@@ -143,7 +144,8 @@ export function lineQuote(w,kind,waypoints,options={}){
   }
   l.hopper={kg:0,ice:0}
  }
- if(kind!=='rope'&&points.some(p=>!o.buried&&driverFootprint(w,p.x,p.y,.6,true)||w.landers.some(b=>dist(p,b)<1.6)||
+ if(kind!=='rope'&&points.some(p=>p.x> -8.4&&p.x<.35&&Math.abs(p.y)<1.84||
+   !o.buried&&driverFootprint(w,p.x,p.y,.6,true)||w.landers.some(b=>dist(p,b)<1.6)||
    w.winter.towers.some(t=>dist(p,t)<1.25&&Math.min(dist(end,t),dist(first,t))>2)||
    w.fission&&dist(p,w.fission)<1.2&&Math.min(dist(end,w.fission),dist(first,w.fission))>2))l.err='site'
  const {metal,equipment:e}=w
@@ -266,7 +268,7 @@ function siteGoal(w,p){
   const d=dist(t,dock)
   return {x:t.x+(dock.x-t.x)*1.95/d,y:t.y+(dock.y-t.y)*1.95/d}
  }
- if(p.y> -3.45&&Math.abs(p.x+1)<1.45)return {x:p.x,y:-3.65}
+ if(p.y> -3.45&&p.y<=-2&&Math.abs(p.x+1)<1.45)return {x:p.x,y:-3.65}
  return {x:p.x,y:p.y}
 }
 export function lineArm(w,r,seconds,send,event){

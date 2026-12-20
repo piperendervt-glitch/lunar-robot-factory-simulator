@@ -24,8 +24,21 @@ for(const preset of ['intro','standard','realistic']){
  assert.equal(JSON.stringify(world),before,'inspection must not change inventory, jobs, or the received packet')
 }
 {
+ // A direct cut has no named dig site. At 0.001 m/s × 0.1 m × 0.6 m
+ // × 1500 kg/m³ the blade removes 0.09 kg/s, or 324 kg/h.
+ const w=init(),r=w.rovers[0]
+ Object.assign(r,{operation:'cut',lowered:true,lift:.5})
+ assert.match(machine(w,'rover',0,en),/Lowering bucket/)
+ Object.assign(r,{lift:1,v:.001,cutDepth:.1})
+ assert.match(machine(w,'rover',0,en),/324 kg\/h.*Cutting/)
+ assert.match(machine(w,'rover',0,jp),/324 kg\/h.*掘削中/)
+ Object.assign(r,{operation:null,lowered:false,lift:0,cutDepth:0,sliding:true})
+ assert.match(machine(w,'rover',0,jp),/斜面を滑っています/)
+ assert.doesNotMatch(machine(w,'rover',0,en),/324 kg\/h/)
+}
+{
  const w=init(presets.minimum)
- assert.match(production(w,en),/No collector/)
+ assert.match(production(w,en),/No mining rover/)
  assert.doesNotMatch(production(w,jp),/NaN|undefined|Infinity/)
 }
 {
@@ -64,7 +77,7 @@ for(const preset of ['intro','standard','realistic']){
   w.cells.push({...w.cells[0],k,id:i+1,x:i+1,kelvin:293})
  Object.assign(w.equipment,{rack:1,extractor:1,tank:1,science:1})
  const detail=()=>machine(w,'cell',3,en)
- assert.match(detail(),/Feed short/)
+ assert.match(detail(),/Sinter feed short/)
  w.feed=60
  assert.match(detail(),/0\.263 units\/h/)
  assert.match(detail(),/100%/)

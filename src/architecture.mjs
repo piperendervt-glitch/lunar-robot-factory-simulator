@@ -1,5 +1,6 @@
 import {MOON,SOIL,footing,settle} from './physics.mjs'
 import {ground,stiffness} from './terrain.mjs'
+import {surveyed} from './lola.mjs'
 import {draw} from './incidents.mjs'
 import {armTime} from './realism.mjs'
 import {metalMass} from './metallurgy.mjs'
@@ -16,10 +17,10 @@ export const buildingKinds={
  wall:named('壁','Wall'),post:named('柱','Column'),beam:named('梁','Beam'),
  brace:named('筋交い','Diagonal brace'),roof:named('屋根・遮蔽砂','Roof and cover'),
  stairs:named('階段','Stairs'),ramp:named('斜路','Ramp'),door:named('開口部','Opening'),
- crane:named('月産クレーン','Lunar crane'),shield:named('居住区の覆い','Habitat canopy')
+ crane:named('月で作ったクレーン','Lunar crane'),shield:named('居住区の覆い','Habitat canopy')
 }
 export const materials={
- ceramic:named('焼結材','Sintered'),iron:named('月産鉄','Lunar iron'),
+ ceramic:named('焼結材','Sintered'),iron:named('月で作った鉄','Lunar iron'),
  fiber:named('繊維補強','Reinforced'),glass:named('ガラス','Glass')
 }
 const sides=[0,1,2,3]
@@ -115,7 +116,7 @@ export function architectureQuote(w,options){
    material:k==='crane'?'iron':s.material||material,sand:k==='roof'?(custom?s.sand??0:options.sand??s.sand??(shield?.125:0)):0}
   if(!Object.hasOwn(materials,p.material)||![p.x,p.y,p.rot,p.level].every(Number.isSafeInteger)||p.rot<0||
    p.level<0||p.level>3||['base','pile','crane'].includes(k)&&p.level||!Number.isFinite(p.sand)||p.sand<0||p.sand>3||
-   Math.abs(p.x)>620||p.y>620||p.y< -620)return fail('range')
+   !surveyed(p.x,p.y))return fail('range')
   if(p.material==='glass'&&source.length>1&&k!=='wall'&&k!=='roof'&&!custom)p.material='ceramic'
   if(p.material==='glass'&&!['wall','roof','floor','door'].includes(k))return fail('invalid')
   const key=bayKey(p)

@@ -2,6 +2,12 @@
 import {SITES,LOCAL,REGIONAL,SKYLINE,ATLAS_BYTES} from './lola-data.mjs'
 export {SITES}
 const site=SITES[0],lon=site.lon*Math.PI/180,c=Math.cos(lon),s=Math.sin(lon)
+// The last measured cell is in stereographic raster axes, not local
+// east / north. Keep the same registration for walking, driving and maps.
+export const surveyLimit=12500
+export const surveyRadius=(x,y)=>Math.max(Math.abs(c*x+s*y),Math.abs(s*x-c*y))
+export const surveyed=(x,y)=>surveyRadius(x,y)<=surveyLimit
+export const surveyCorner=(u,v)=>({x:c*u+s*v,y:s*u-c*v})
 function bytes(data){
  const str=atob(data),out=new Uint8Array(str.length)
  for(let i=0;i<out.length;i++)out[i]=str.charCodeAt(i)

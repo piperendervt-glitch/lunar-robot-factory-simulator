@@ -75,7 +75,7 @@ export function guide(id,ja){
   expected:d('Assume differential mutual inductance changes by 50–200 µH/mm at 4 mA. S = 2πfI × ΔM/Δx gives 1.26–5.03 mV/mm, or 0.00126–0.00503 V/mm.','相互インダクタンス差の変化を 50〜200 µH/mm、電流を 4 mA と仮定。S = 2πfI × ΔM/Δx より 1.26〜5.03 mV/mm、入力欄では 0.00126〜0.00503 V/mm。'),
   trouble:d('No null suggests additive wiring. Reverse just S2 with the source off. For weak output check rod travel, bandwidth and enamel removal.','中心で下がらないときは加算接続を疑い、電源を切って S2 だけ反転。小さすぎるときは棒の位置、測定帯域、端末の被覆除去を確認。'),
   safety:d('Keep fingers clear of the sliding rod. Ramp excitation to zero before disconnecting coils to reduce inductive kick.','可動棒で指を挟まない。切断時の逆起電力を抑えるため、巻線を外す前に振幅をゼロまで下げる。'),
-  limits:d('This swaps the measured sensitivity and half-span at the bench excitation. Winding ratio, temperature drift and lunar iron permeability cannot be inferred.','卓上の励磁条件での感度と片幅を代入。巻数比や温度ドリフト、月産鉄の透磁率は推定できない。')
+  limits:d('This swaps the measured sensitivity and half-span at the bench excitation. Winding ratio, temperature drift and lunar iron permeability cannot be inferred.','卓上の励磁条件での感度と片幅を代入。巻数比や温度ドリフト、月で作った鉄の透磁率は推定できない。')
  }
  case 'relay':return {
   goal:d('Set and reset the contact and verify that it stays put without coil power.','接点を切り替え、コイルの通電をやめても状態が残るか調べる。'),

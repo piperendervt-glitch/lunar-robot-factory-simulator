@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {init,request,dumpPreview,rates,outlook} from '../src/sim.mjs'
-import {newLesson,lessons,fieldPoints,drivePanel,fieldLaunch,instruction} from '../src/field.mjs'
+import {newLesson,lessons,fieldPoints,drivePanel,fieldLaunch,instruction} from './legacy-field33.mjs'
 import {powerPanel} from '../src/energy-ui.mjs'
 
 for(const step of [0,3,5,7,lessons-1])assert.deepEqual(Object.keys(fieldPoints({step})),['A','B','H'])

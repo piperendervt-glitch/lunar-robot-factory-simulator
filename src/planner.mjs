@@ -53,8 +53,8 @@ export function planner(element,ja,handlers){
   const active=realism(settings.preset)
   const custom=settings.residents===false||Object.keys(features).some(key=>settings[key]!==active[key])
   const labels={
-   intro:D('Fast handling · frame joints · continuous rover power','高速作業・継手定格・回収車は常時給電'),
-   standard:D('Member stress · wear & servicing · continuous rover power','部材応力・摩耗と保守・回収車は常時給電'),
+   intro:D('Fast handling · frame joints · base-powered mining rover','高速作業・継手定格・採掘ローバーは基地から給電'),
+   standard:D('Member stress · wear & servicing · base-powered mining rover','部材応力・摩耗と保守・採掘ローバーは基地から給電'),
    realistic:D('Wear · outages · space environment · supply losses (first flight exempt)','摩耗・通信障害・宇宙環境・補給失敗（初便は成功）')
   }
   get('levels').innerHTML=`<b>${D('Realism','現実度')}</b><div class="buttons">`+
@@ -90,7 +90,7 @@ export function planner(element,ja,handlers){
   const e=economy(settings)
   get('planEconomy').innerHTML=(e.adjusted?'<em>'+D('Adjusted','調整あり')+'</em>':'')+
    '<span>'+D('Budget ','初期資金 ')+cr(e.budget)+'</span>'+
-   '<span>'+D('Collector contract ','回収車組立契約 ')+'+'+cr(e.contracts.robot)+'</span>'+
+   '<span>'+D('Mining rover contract ','採掘ローバー組立契約 ')+'+'+cr(e.contracts.robot)+'</span>'+
    '<span>'+D('Small launch ','小型打ち上げ ')+cr(launchCost(rockets.small,e))+'</span>'
   for(const input of get('multipliers').querySelectorAll('input')){
    const value='×'+input.valueAsNumber.toFixed(2)

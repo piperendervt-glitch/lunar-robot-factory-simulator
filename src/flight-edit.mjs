@@ -1,4 +1,4 @@
-import {PRELUDE} from './opening.mjs'
+import {PRELUDE,flightFrame} from './opening.mjs'
 import {TERMINAL} from './physics.mjs'
 
 // The track coordinates are the original camera edit. The playback clock
@@ -9,10 +9,6 @@ const pad=(lengths['opening-01']||takes[0])+.7
 const delay=pad-3.5
 const end=PRELUDE+4+delay+(lengths['opening-06']||takes[5])+.65
 const cuts=[[0,0],[pad,3.5],[PRELUDE+4+delay,PRELUDE+4],[end,PRELUDE+9]]
-export const broadcast=[.3,pad+.5,38.7+delay,55.1+delay,67.2+delay,PRELUDE+4+delay].map((at,i)=>{
- const id='opening-0'+(i+1)
- return {id,at,until:at+(lengths[id]||takes[i])}
-})
 // Short repeat: liftoff, a glimpse of the transfer, then landing.
 const clips=[[pad,8.5+delay],[51+delay,55+delay],[PRELUDE+delay,end]]
 export const filmLength=short=>short?clips.reduce((n,[a,b])=>n+b-a,0):end
@@ -36,8 +32,55 @@ export function screenTime(position){
  const [a,x]=cuts[i],[b,y]=cuts[i+1]
  return a+(position-x)*(b-a)/(y-x)
 }
+// Check the same sample that has just been drawn. Ignition by itself
+// cannot establish liftoff. Wait for a clearly visible gap above the pad.
+export function flightEvent(f){
+ if(f.phase==='pad'&&f.time<0&&!f.engine)return 'opening-01'
+ if(f.phase==='ignition'&&f.engine===1&&f.altitude>=20)return 'opening-02'
+ if(f.phase==='tli'&&f.engine===2)return 'opening-03'
+ if(f.phase==='approach'&&f.body==='moon')return 'opening-04'
+ if(f.phase==='deorbit'&&!f.engine&&f.altitude<100000)return 'opening-05'
+ if(f.phase==='deploy'&&f.altitude===0&&f.speed===0)return 'opening-06'
+}
+const repeat=id=>id==='opening-02'||id==='opening-06'
+const duration=id=>lengths[id]||takes[Number(id.at(-1))-1]
+export function flightRadio(){
+ const heard=new Set()
+ let previous=-Infinity,until=-Infinity,active
+ return (f,time,short=false)=>{
+  // Backwards seeks are used by the QA camera.
+  if(time<previous){heard.clear();active=undefined}
+  previous=time
+  const id=flightEvent(f)
+  if(id&&(!short||repeat(id))&&!heard.has(id)){
+   heard.add(id)
+   active=id
+   until=time+duration(id)
+  }
+  return time<until?active:undefined
+ }
+}
+
+// Offline reference table for a 30 fps capture, derived lazily so that
+// the title screen never solves an extra trajectory. Not a playback clock.
+let reference
+function start(id){
+ if(!reference){
+  reference={}
+  for(let i=0;i<end*30;i++){
+   const s=cameraTime(i/30).position
+   const line=flightEvent(flightFrame(s,Math.max(0,s-PRELUDE)))
+   if(line)reference[line]??=i/30
+  }
+ }
+ return reference[id]
+}
+export const broadcast=takes.map((_,i)=>{
+ const id='opening-0'+(i+1)
+ return {id,get at(){return start(id)},get until(){return start(id)+duration(id)}}
+})
 export const speakingAt=(clock,short)=>broadcast.find(({id,at,until})=>
- clock>=at&&clock<until&&(!short||id==='opening-02'||id==='opening-06'))?.id
+ clock>=at&&clock<until&&(!short||repeat(id)))?.id
 
 export function cabinSignals(f,intro){
  const thrust=!!f?.engine||f?.groundSpeed&&f.seconds==null&&intro<TERMINAL.duration

@@ -43,3 +43,17 @@
 {"t":"2026-12-20T01:09:31.089Z","id":"tip","kind":"sfx","characters":95,"seconds":0.6,"status":200,"code":"","bytes":10492}
 {"t":"2026-12-20T01:09:32.139Z","id":"warning","kind":"sfx","characters":101,"seconds":1.3,"status":200,"code":"","bytes":21358}
 {"t":"2026-12-20T01:09:33.332Z","id":"received","kind":"sfx","characters":85,"seconds":0.5,"status":200,"code":"","bytes":8820}
+{"t":"2026-12-20T06:47:32.964Z","id":"guide-rover","kind":"voice","characters":30,"seconds":null,"status":200,"code":"","bytes":77783}
+{"t":"2026-12-20T06:47:35.387Z","id":"guide-delay","kind":"voice","characters":43,"seconds":null,"status":200,"code":"","bytes":123758}
+{"t":"2026-12-20T06:47:37.558Z","id":"guide-bucket","kind":"voice","characters":40,"seconds":null,"status":200,"code":"","bytes":121251}
+{"t":"2026-12-20T06:47:39.276Z","id":"guide-hopper","kind":"voice","characters":40,"seconds":null,"status":200,"code":"","bytes":103278}
+{"t":"2026-12-20T06:47:41.383Z","id":"guide-sieve","kind":"voice","characters":38,"seconds":null,"status":200,"code":"","bytes":108712}
+{"t":"2026-12-20T06:47:43.388Z","id":"guide-kiln","kind":"voice","characters":44,"seconds":null,"status":200,"code":"","bytes":121251}
+{"t":"2026-12-20T06:47:45.135Z","id":"guide-builder","kind":"voice","characters":36,"seconds":null,"status":200,"code":"","bytes":89486}
+{"t":"2026-12-20T06:47:47.310Z","id":"guide-electric","kind":"voice","characters":45,"seconds":null,"status":200,"code":"","bytes":123758}
+{"t":"2026-12-20T06:47:49.578Z","id":"guide-route","kind":"voice","characters":44,"seconds":null,"status":200,"code":"","bytes":127938}
+{"t":"2026-12-20T06:47:51.389Z","id":"guide-map","kind":"voice","characters":42,"seconds":null,"status":200,"code":"","bytes":112474}
+{"t":"2026-12-20T06:47:52.603Z","id":"guide-slide","kind":"voice","characters":18,"seconds":null,"status":200,"code":"","bytes":48526}
+{"t":"2026-12-20T06:47:54.354Z","id":"guide-spill","kind":"voice","characters":35,"seconds":null,"status":200,"code":"","bytes":94501}
+{"t":"2026-12-20T06:47:56.201Z","id":"guide-landing","kind":"voice","characters":25,"seconds":null,"status":200,"code":"","bytes":76529}
+{"t":"2026-12-20T06:47:59.666Z","id":"guide-welcome","kind":"voice","characters":97,"seconds":null,"status":200,"code":"","bytes":267118}

@@ -1,6 +1,7 @@
 // A station is a real hopper at the last support. The collector uses
 // the same wheel solver, route planner and excavation strokes as usual.
 import {ground,iceGrade} from './terrain.mjs'
+import {surveyed} from './lola.mjs'
 import {dock,armTime,PACK} from './realism.mjs'
 import {available} from './reliability.mjs'
 import {dist} from './line-physics.mjs'
@@ -24,7 +25,7 @@ function survey(w,l,plan,ice){
  for(const radius of ice?[1.9,2.4,3.5]:[3.5,5,6.5,8])for(let j=0;j<16;j++){
   const x=p.x+radius*Math.cos(j*Math.PI/8),y=p.y+radius*Math.sin(j*Math.PI/8)
   const q={x,y},grade=iceGrade(x,y,w.seed)
-  if(x< -620||x>620||y< -620||y> -3.5||!!grade!==ice||
+  if(!surveyed(x,y)||y> -3.5&&y<2.1&&x> -8.8&&x<.75||!!grade!==ice||
     [...w.sites,...w.terrain.spent].some(s=>dist(s,q)<1.75)||
     w.lines.some(a=>a.points.some(b=>dist(b,q)<1.75)))continue
   const slope=Math.hypot(ground(x+.3,y,w)-ground(x-.3,y,w),ground(x,y+.3,w)-ground(x,y-.3,w))/.6

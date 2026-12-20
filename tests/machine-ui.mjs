@@ -64,7 +64,7 @@ for(const preset of ['intro','standard','realistic']){
  }
  const text=billPanel(w,'rover',0,ui)
  assert.match(text,/0\.1425 g/)
- assert.match(text,/月産・すべり/)
+ assert.match(text,/月で製造・すべり/)
  assert.match(text,/電力変換・転流器/)
  assert.match(text,/210 kg/)
  assert.match(billPanel(w,'cell',1,ui),/耐火材ライナー/)
@@ -113,7 +113,7 @@ for(const preset of ['intro','standard','realistic']){
  assert.match(service(),/option value="builder0:builder1" >/)
  assert.match(service(),/fitMetal:motor"[^>]*>交換を指示/)
  assert.doesNotMatch(service(),/fitMetal:motor"[^>]*disabled/)
- assert.match(billPanel(w,'plan','lBuilder',ui),/結合機 A を取り外して保管/)
+ assert.match(billPanel(w,'plan','lBuilder',ui),/結合ロボット A を取り外して保管/)
  const r=w.rovers[0].machine=bill('lRover')
  r.gearWear=r.wear=1
  assert.match(billPanel(w,'rover',0,ui),/減速機・固体潤滑 × 2 · 8 kg/)

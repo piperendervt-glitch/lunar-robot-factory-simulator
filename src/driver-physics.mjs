@@ -2,13 +2,10 @@
 // in kW, energy in kWh. Bearings clockwise from north, angles in degrees.
 import {G0,MOON,clamp} from './physics.mjs'
 import {ground} from './terrain.mjs'
-import {SITES} from './lola.mjs'
+import {SITES,surveyed as mapped} from './lola.mjs'
 import {railJoint} from './line-physics.mjs'
 
 const rad=Math.PI/180,R=MOON.radius,mu=MOON.mu,ref=R+SITES[0].height
-const ca=Math.cos(MOON.lon),sa=Math.sin(MOON.lon)
-// Stop at the last regional LOLA cell instead of reusing clamped edges.
-const mapped=(x,y)=>Math.max(Math.abs(ca*x+sa*y),Math.abs(sa*x-ca*y))<=12500
 export const driverDrop=d=>d*d/(2*R)
 export const driverLength=(speed,g)=>speed*speed/(2*G0*g)
 export const driverEnergy=(kg,speed,eta=1)=>kg*speed*speed/(7.2e6*eta)

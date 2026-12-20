@@ -37,7 +37,7 @@ export function portError(err,D){
   stock:['Insufficient stock at the dock','ドックの在庫が不足'],
   missing:['Missing equipment or prior booking','必要設備か直前の便がありません'],
   state:['Check the vehicle or equipment status','機体・設備の状態を確認してください'],
-  steel:['Need 180 kg of lunar sheet','月産鋼板 180 kg が必要'],
+  steel:['Need 180 kg of lunar sheet','月で作った鋼板 180 kg が必要'],
   invalid:['Check the input values','入力値を確認してください'],
   lox:['Need the full ascent charge in the liquid tanks','液化槽に上昇分の水素・酸素を確保してください'],
   lock:['Finish training first','訓練を終えてください']
@@ -53,7 +53,7 @@ export function spaceportHTML(w,{D,ja,button,credits,elapsed,cargoList}){
  const group=(title,html,opened=false)=>'<details'+(opened?' open':'')+'><summary>'+title+'</summary>'+html+'</details>'
  const build=(task,o,id,label)=>{
   const q=terminalQuote(w,task,o)
-  const err=q.missing?D('Need ','要 ')+(q.missing==='plate'?D('sheet','鋼板'):q.missing==='beam'?D('beams','梁'):q.missing==='bolt'?D('bolts','ボルト'):q.missing==='cable'?D('lunar cable','月産線'):itemName(q.missing,ja)):q.err?portError(q.err,D):''
+  const err=q.missing?D('Need ','要 ')+(q.missing==='plate'?D('sheet','鋼板'):q.missing==='beam'?D('beams','梁'):q.missing==='bolt'?D('bolts','ボルト'):q.missing==='cable'?D('lunar cable','月で作った線'):itemName(q.missing,ja)):q.err?portError(q.err,D):''
   return action(task+(id==null?'':'/'+id),label+(err?'<small>'+err+'</small>':''),!!err)
  }
  const station=(a,i)=>{
@@ -77,17 +77,17 @@ export function spaceportHTML(w,{D,ja,button,credits,elapsed,cargoList}){
    '<div class="flex wrap">'+controls.join('')+'</div>'
  }
  let html='<hr><div class="spread"><b>'+D('Spaceport','宇宙港')+'</b>'+button('watchPort',D('View terminal','現地を見る'))+'</div>'
- if(p.work?.kind==='terminal')html+='<p class="aqua">'+D('Collector 01 · installation ','回収車 01・据付 ')+kg(p.work.kg)+
+ if(p.work?.kind==='terminal')html+='<p class="aqua">'+D('Mining rover 01 · installation ','採掘ローバー 01・据付 ')+kg(p.work.kg)+
   (p.work.taut?D(' · Limit of reel','・巻線長さ超過'):'')+(p.work.phase!=='return'&&!p.work.cargo?action('cancel',D('Return materials','資材を戻す')):'')+'</p>'
  const site=location(w)
- html+=group(D('Pads, guidance & freight','パッド・誘導・荷役'),'<p>'+D('Pick cargo coordinates under Supply. Sinter and lay 180 kg or reserve the same mass of lunar sheet and lay. The collector can fill a berm with 800 kg of soil.',
-  '「補給便」で地点を指定し、180 kg を焼結・敷設。月産の鋼板を選んだ場合は予約後に同じ画面で敷設します。土手には回収車で砂 800 kg を盛ります。')+'</p>'+
+ html+=group(D('Pads, guidance & freight','パッド・誘導・荷役'),'<p>'+D('Pick cargo coordinates under Supply. Sinter and lay 180 kg or reserve the same mass of lunar sheet and lay. The mining rover can fill a berm with 800 kg of soil.',
+  '「補給便」で地点を指定し、180 kg を焼結・敷設。月で作った鋼板を選んだ場合は予約後に同じ画面で敷設します。土手には採掘ローバーで砂 800 kg を盛ります。')+'</p>'+
   '<div class="flex wrap">'+button('supply',D('Supply & earthworks','補給便と土工'))+
   action('steel/0',D('Reserve 180 kg sheet at ','鋼板 180 kg を予約　')+site.x+' / '+site.y,w.metal.stock.plate<180)+
   action('steel/-1',D('Crew pad · reserve sheet','有人用に鋼板を予約'),w.metal.stock.plate<180)+'</div>'+
   station(p,-1)+aprons.map(station).join('')+'<p class="hint">'+
-  D('Use a commissioned crane within 4 m of both the ramp and the end cart. Set direct single-cart rail to timed and park an empty collector at the dock. Unlink for larger crates.',
-   'ランプと終端台車から各 4 m 以内の月産クレーンを接続。直通の 1 台編成を定時運転し、ドックに空の回収車を待機させます。100 kg を超える箱は接続を解除して回収車へ。')+'</p>',true)
+  D('Use a commissioned crane within 4 m of both the ramp and the end cart. Set direct single-cart rail to timed and park an empty mining rover at the dock. Unlink for larger crates.',
+   'ランプと終端台車から各 4 m 以内の月で作ったクレーンを接続。直通の 1 台編成を定時運転し、ドックに空の採掘ローバーを待機させます。100 kg を超える箱は接続を解除して採掘ローバーへ。')+'</p>',true)
  const old=reusePlan(100,w.economy),q=hydroPlan(100,w.economy),bus=rates(w)
  const liq=bus.loads.find(l=>l.id==='liquefier')
  const charge=(k,shadow)=>liquidEnergy(k,shadow).kwh.toFixed(1)+' kWh'

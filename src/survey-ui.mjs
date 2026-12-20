@@ -36,7 +36,7 @@ function contours(w){
 }
 
 export function surveyUI({D,button,tierName,elapsed,remaining}){
- const labels={base:D('Base','基地'),rover:D('Rover','回収車'),pv:D('PV','太陽電池')}
+ const labels={base:D('Base','基地'),rover:D('Rover','採掘ローバー'),pv:D('PV','太陽電池')}
  const reason=k=>({
   camera:D('Install a spectral camera before impact','衝突前に分光カメラの設置が必要'),
   offline:D('Camera lacks power','カメラの電力不足'),dark:D('Ejecta in shadow','噴出物に日照なし'),
@@ -119,7 +119,7 @@ export function surveyUI({D,button,tierName,elapsed,remaining}){
    '<div>'+Math.round(h.mass)+' kg　'+Math.round(h.speed)+' m/s　'+fixed(h.angle*180/Math.PI)+'°　Ø '+fixed(h.radius*2)+' m</div>'+data+
    '<small>'+D('Beyond rim · ','縁の外へ ')+fixed(h.ejecta*h.escaped/1000)+' t　'+D('Mean blanket ','平均堆積量 ')+fixed(1000*mean)+' g/m²</small>'+
    '<div class="hazard">'+D('Reach ','到達 ')+Math.round(h.reach)+' m　'+D('Peak damage so far','現在までの最大損傷率')+'<br>'+(damage||D('None recorded','記録なし'))+'</div>'+
-   '<b>'+D('Dig sites by distance','衝突地点に近い採掘点')+'</b><small>'+D('Grades vary with position. Select a site to send Rover 01.','成分は場所で変わります。選択すると回収車 01 が向かいます。')+'</small>'+
+   '<b>'+D('Dig sites by distance','衝突地点に近い採掘点')+'</b><small>'+D('Grades vary with position. Select a site to send Rover 01.','成分は場所で変わります。選択すると採掘ローバー 01 が向かいます。')+'</small>'+
    '<div class="sites">'+nearby.map(a=>button('digSite:'+a.id,coord(a)+'　'+fixed(distance(a,h))+' m'+D(' away',' 先'),'main',locks)).join('')+'</div></div></div>'
  }
  return {editor,preview,atlas,reason}

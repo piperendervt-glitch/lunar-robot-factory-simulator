@@ -83,7 +83,7 @@ export function updateLanding(w,tier,D,button,duration){
   '<div class="flex wrap">'+(a?.ready?work('freightLay',D('Lay tiles','敷設')):a?.paved&&!a.damage?
    '<span class="aqua">'+D('Paved','舗装済み')+'</span>':work('freightPrint',D('Sinter 180 kg','舗装材焼結 180 kg')))+
    (a?.berm.length===BERM_LOADS?'<span class="aqua">'+D('Berm built','土手完成')+'</span>':work('berm',D('Berm 800 kg','土手 800 kg')))+watch+'</div>'+
-   '<small>'+D('Collector 01 · ','回収車 01・')+(a?.tiles||0)+'/9 '+D('tiles','枚')+' · '+(a?.berm.length||0)+'/'+BERM_LOADS+
+   '<small>'+D('Mining rover 01 · ','採掘ローバー 01・')+(a?.tiles||0)+'/9 '+D('tiles','枚')+' · '+(a?.berm.length||0)+'/'+BERM_LOADS+
    D(' loads of local soil',' 回盛土')+(task?.phase==='print'?' · '+(task.joules/1e6).toFixed(1)+' MJ':'')+'</small>'
  output.innerHTML='<div style="display:grid;gap:6px 20px;margin-top:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr))"><div>'+trajectory(dist,q,D)+
   '<small>'+D('Minimum per trip ','運搬 1 往復の下限 ')+duration(trip)+

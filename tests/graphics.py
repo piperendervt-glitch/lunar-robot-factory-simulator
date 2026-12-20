@@ -36,7 +36,7 @@ with sync_playwright() as sw:
     page.locator('[data-graphics="scale"]').press('End')
     page.evaluate("()=>{lab.u.optics.photo=true;lab.adapt()}")
     assert page.evaluate("document.querySelector('#surface').width")==1600
-    saved=page.evaluate("JSON.parse(localStorage.getItem('lrfs30.graphics'))")
+    saved=page.evaluate("JSON.parse(localStorage.getItem('lrfs31.graphics'))")
     assert saved['preset']=='custom' and saved['scale']==200 and saved['dof'] and saved['grain']
     assert page.evaluate('JSON.stringify(lab.w)')==before
     page.reload()
@@ -46,14 +46,14 @@ with sync_playwright() as sw:
     for quality in ['low','medium','high','ultra']:
         page.reload()
         states.append(page.evaluate("""level=>{
-          lab.render(9);lab.cmd('gPreset:'+level);lab.cmd('close');lab.cmd('m:drive');lab.cmd('tool:down');lab.cmd('point:B')
+          lab.render(9);lab.cmd('gPreset:'+level);lab.cmd('close');lab.cmd('m:drive');lab.cmd('collect')
           for(const n of [1,30,72,91,180,227]){lab.advance(n);lab.adapt()}
           return JSON.stringify(lab.w)
         }""",quality))
     assert len(set(states))==1
     page.reload()
     async_save=page.evaluate("""async ()=>{
-      lab.render(9);lab.cmd('m:drive');lab.cmd('tool:down');lab.cmd('point:B')
+      lab.render(9);lab.cmd('m:drive');lab.cmd('collect')
       for(const n of [1,30,72,91,180,227]){
         lab.benchmark((n+.00001)/30)
         while(lab.busy)await new Promise(r=>setTimeout(r,1))
@@ -82,9 +82,9 @@ with sync_playwright() as sw:
     page.goto(url)
     page.locator('[data-key="liftoff"]').click()
     page.locator('[data-key="skip"]').click()
-    page.wait_for_function("()=>JSON.parse(localStorage.getItem('lrfs30.graphics'))?.preset==='auto'")
+    page.wait_for_function("()=>JSON.parse(localStorage.getItem('lrfs31.graphics'))?.preset==='auto'")
     page.evaluate("()=>{lab.cmd('gPreset:low');lab.cmd('gPreset:auto')}")
-    page.wait_for_function("()=>JSON.parse(localStorage.getItem('lrfs30.graphics')).preset==='auto'")
+    page.wait_for_function("()=>JSON.parse(localStorage.getItem('lrfs31.graphics')).preset==='auto'")
     page.close()
     page=new_page()
     page.add_init_script("""const get=HTMLCanvasElement.prototype.getContext
@@ -92,10 +92,10 @@ with sync_playwright() as sw:
       return type.startsWith('webgl')?null:get.call(this,type,...args)
      }""")
     page.goto(url+'?manual')
-    page.evaluate("""()=>{lab.launch(1);lab.render(9);lab.cmd('m:drive');lab.cmd('tool:down');lab.cmd('point:B');lab.run(5);
+    page.evaluate("""()=>{lab.launch(1);lab.render(9);lab.cmd('m:drive');lab.cmd('collect');lab.run(5);
       lab.cmd('m:drive');lab.adapt();lab.cmd('m:build');lab.adapt();lab.cmd('look:zenith');lab.adapt()}""")
     assert page.evaluate("lab.w.t===5 && lab.u.graphics.level==='low'")
     assert 'WebGL' in page.locator('#graphicsAlert').inner_text()
     browser.close()
 assert not errors, errors[:3]
-print('PASS graphic controls, remeasurement, v19 save equality across four qualities and Blob worker, no-WebGL map')
+print('PASS graphic controls, remeasurement, v31 save equality across four qualities and Blob worker, no-WebGL map')

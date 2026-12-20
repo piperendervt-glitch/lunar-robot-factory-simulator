@@ -33,7 +33,13 @@ export function inspect(ray,scene,limit=Infinity){
   !object.material.clippingPlanes?.some(plane=>plane.distanceToPoint(point)<0))
  if(hit&&hit.distance<=limit){
   const {x,y}=hit.point
-  return {...target(hit.object),x,y}
+  const obj=target(hit.object)
+  if(obj.id==='sieve'){
+   // The open grate shares its mesh with the separator below it.
+   const p=hit.object.worldToLocal(hit.point.clone())
+   if(p.z>=1.20)return {...obj,id:'hopper',x,y}
+  }
+  return {...obj,x,y}
  }
  return null
 }
@@ -53,6 +59,7 @@ export function builderPoint(w,i){
 // View shortcuts on the telemetry chart use the received positions only.
 export function chartFocus(w,u){
  if(u.inspectFocus)return u.inspectFocus
+ if(u.follow&&w.rovers?.[u.rover])return w.rovers[u.rover]
  if(u.outpost||u.impact)return u.outpost||u.impact
  if(u.rack)return {x:sockets.rack,y:-1.43,z:1.295}
  if(u.port)return (w.port.receiver==='own'&&w.port.own)||w.port

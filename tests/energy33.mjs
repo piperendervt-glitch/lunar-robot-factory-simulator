@@ -37,8 +37,8 @@ function check(w){
  const before=structuredClone(w)
  const ghost=buildPower(w,quote(w,0,0),jp.D,1)
  assert.match(ghost,/焼結中 需要 \+8 kW .*余り 8.94 → 0.94 kW/)
- assert.match(ghost,/結合機 B 需要 \+0.3 kW/)
- assert.match(buildPower({...w,lost:[1]},quote(w,0,0),jp.D,1),/使用できる結合機/)
+ assert.match(ghost,/結合ロボット B 需要 \+0.3 kW/)
+ assert.match(buildPower({...w,lost:[1]},quote(w,0,0),jp.D,1),/使用できる結合ロボット/)
  assert.deepEqual(w,before)
  assert.equal(request(w,0),'')
  w.raw=10

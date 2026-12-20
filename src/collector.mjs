@@ -2,16 +2,24 @@
 // A shower is a set of mass-carrying parcels. The view reads these same
 // trajectories. It never chooses a target point for the material.
 import {MOON,SOIL,clamp,blade,cutDepth,wheel} from './physics.mjs'
-import {addSoil} from './terrain.mjs'
-import {deckGround} from './building-space.mjs'
+import {addSoil,ground,terrainDelta,paved,sweepBlade,settleCut,SCALE,iceGrade} from './terrain.mjs'
+import {deckGround,onDeck} from './building-space.mjs'
+import {surveyed} from './lola.mjs'
 import {ROVER,PLANT} from './power.mjs'
 import {armTime} from './realism.mjs'
-import {mixOre,REFERENCE_ORE} from './geology.mjs'
-import {parcelDust} from './deposition.mjs'
+import {mixOre,REFERENCE_ORE,cutOre,MIX_DEPTH} from './geology.mjs'
+import {parcelDust,bladeDust} from './deposition.mjs'
 import {pose} from './sim.mjs'
 
 export const tiltTime=w=>PLANT.place*armTime(w)
 export const liftTime=w=>.425/(w.realism.arm?.03:.6)
+
+// The ramp ends at the far edge of the physical garage floor.
+export function hubGround(x,y,height){
+ if(Math.abs(x+1)>=.615||y<=-3.15||y>=-1.35)return height
+ const q=clamp((-y-2.87)/.28)
+ return Math.max(height,-.002-.14*q*q*(3-2*q))
+}
 
 // Six wheel contact patches and Euler order agree with the displayed
 // suspension. Ground in an Earth report is measured at the vehicle only.
@@ -20,11 +28,7 @@ export function chassisPlane(w,r){
  let z=0,forward=0,side=0
  for(const u of [-.418,0,.418])for(const v of [-.457,.457]){
   const X=r.x+hx*u-hy*v,Y=r.y+hy*u+hx*v
-  let h=w.terrain?.estimated?r.z??0:deckGround(X,Y,w)
-  if(Math.abs(X+1)<.615&&Y>-3.15){
-   const q=clamp((-Y-2.87)/.28)
-   h=Math.max(h,-.002-.14*q*q*(3-2*q))
-  }
+  const h=hubGround(X,Y,w.terrain?.estimated?r.z??0:deckGround(X,Y,w))
   z+=h;forward+=u*h;side+=v*h
  }
  return {z:z/6-.02-(r.sink||0),pitch:-Math.atan(forward/(4*.418**2)),roll:Math.atan(side/(6*.457**2))}
@@ -129,12 +133,82 @@ export function tipTick(w,r,dt){
 // At working speed leave enough thrust to compact the tyre tracks
 // and climb the local slope. A jam, reverse motion or wheelspin with
 // no forward progress cannot mine any soil.
-export function bite(W,grade,soil,vmax,speed,drag){
+export function bite(W,grade,soil,vmax,speed,drag,hardness=1){
  const {wheels,D,b,scoop}=ROVER
  const trial=wheel(W,clamp((vmax-speed)/Math.max(.15,vmax)),D,b,soil)
  const available=wheels*(trial.H-trial.Rc*drag)-grade
- return Math.min(scoop.d,cutDepth(Math.max(0,available),scoop.w))
+ return Math.min(scoop.d,cutDepth(Math.max(0,available)/hardness,scoop.w))
 }
 export const cutMass=(metres,depth,kgps,seconds)=>Math.min(kgps*seconds,
  Math.max(0,metres)*depth*ROVER.scoop.w*SOIL.rho)
 export const resistance=depth=>blade(depth,ROVER.scoop.w)
+
+// The two 0.40 m links straighten at the lowest wrist position.
+// Use the shoulder, wrist and lip of assemblies.scoopAt and hardware.arm.
+const lowest=.635-Math.sqrt(.8**2-.47**2-.02**2)-.125
+export const hardnessAt=top=>Math.max(1,top/MIX_DEPTH)
+export function bladeContact(w,r,thrust){
+ const hx=Math.cos(r.a),hy=Math.sin(r.a),plane=chassisPlane(w,r)
+ const x=r.x+hx*.88+hy*.11,y=r.y+hy*.88-hx*.11
+ const width=ROVER.scoop.w,teeth=[],count=Math.round(width*SCALE)
+ const c=Math.cos(plane.pitch),vertical=c*Math.cos(plane.roll),cross=c*Math.sin(plane.roll)
+ const base=plane.z-.88*Math.sin(plane.pitch)-.11*cross,min=base+vertical*lowest
+ let highest=-Infinity,hardness=1
+ for(let i=0;i<count;i++){
+  const v=(i-(count-1)/2)/SCALE,X=x-v*hy,Y=y+v*hx
+  const z=ground(X,Y,w)-cross*v,top=-terrainDelta(X,Y,w)
+  const hard=hardnessAt(top)
+  if(z>min)hardness=Math.max(hardness,hard)
+  highest=Math.max(highest,z)
+  teeth.push({x:X,y:Y,z,top,hard})
+ }
+ const reach=Math.max(0,highest-min)
+ const cut=thrust?bite(...thrust,hardness):ROVER.scoop.d
+ const z=Math.max(min,highest-cut)
+ let depth=0,force=0
+ for(const t of teeth){
+  t.depth=!surveyed(t.x,t.y)||onDeck(t.x,t.y,w)||paved(w,t.x,t.y)?0:Math.max(0,t.z-z)
+  depth+=t.depth/count
+  force+=resistance(t.depth)*t.hard/count
+ }
+ return {x,y,z,hx,hy,teeth,width,reach,depth,force,hardness,wrist:(z-base)/vertical+.125}
+}
+
+// Transfer only soil debited from the terrain. Use the local ore layers
+// and ice grade under each strip. Spoil falls beside the two blade ends.
+export function collectSweep(w,r,edge,metres){
+ const mass=sweepBlade(w,edge,metres)
+ if(!mass)return
+ const loaded=Math.min(ROVER.cap-r.load,mass),excess=mass-loaded
+ if(loaded>0){
+  let ice=0,ore=0,fe=0
+  for(const t of edge.teeth)if(t.depth){
+   const kg=loaded*t.depth/(edge.depth*edge.teeth.length)
+   const frozen=kg*iceGrade(t.x,t.y,w.seed)
+   ice+=frozen
+   ore+=(kg-frozen)*cutOre(w,t.x,t.y,t.top,t.top+t.depth)
+   fe+=(kg-frozen)*cutOre(w,t.x,t.y,t.top,t.top+t.depth,'fe')
+  }
+  const dry=loaded-ice,prior=r.load-(r.ice||0)
+  r.ore=mixOre(prior,r.ore,dry,ore/dry)
+  r.fe=mixOre(prior,r.fe,dry,fe/dry)
+  if(ice)r.ice=(r.ice||0)+ice
+  r.load+=loaded
+ }
+ if(excess>0){
+  const radius=edge.width/2
+  for(const sign of [-1,1]){
+   const v=sign*(edge.width/2+radius/2)
+   addSoil(w,edge.x-edge.hy*v,edge.y+edge.hx*v,excess/2,radius)
+  }
+  r.overflowKg=(r.overflowKg||0)+excess
+ }
+ r.cutDepth=edge.depth
+ r.cutWrist=edge.wrist
+ r.cutTravel=(r.cutTravel||0)+metres
+ if(r.cutTravel>=1/SCALE){
+  settleCut(w,edge.x-edge.hx*edge.width/2,edge.y-edge.hy*edge.width/2,edge.width)
+  r.cutTravel-=1/SCALE
+ }
+ bladeDust(w,r,pose(w),mass,edge.x,edge.y)
+}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {init,advanceTicks,command,dumpPreview,restorePower} from '../src/sim.mjs'
-import {fieldLaunch,startPoint,endPoint,lessons,newLesson,instruction} from '../src/field.mjs'
+import {fieldLaunch,startPoint,endPoint,lessons,newLesson,instruction} from './legacy-field33.mjs'
 import {movingTool} from '../src/machine-duty.mjs'
 import {dock} from '../src/realism.mjs'
 import {presets} from '../src/manifest.mjs'

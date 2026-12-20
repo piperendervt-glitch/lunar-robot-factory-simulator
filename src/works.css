@@ -85,11 +85,11 @@ body:has(#home) #surface{transform:translateX(15vw)}
  #hud #home article button{min-height:40px;padding-block:6px;font-size:16px}
 }
 #hud #stats{display:flex;gap:0;padding:0;border-left:5px solid var(--gold);min-height:52px}
-#stats>:is(div,button){display:block;padding:4px 12px;text-align:left;min-width:0;line-height:1.48}
+#stats>:is(div,button){display:block;padding:4px 9px;text-align:left;min-width:0;line-height:1.48}
 #stats small,#stats b{display:block;white-space:nowrap;letter-spacing:0}
 #stats small{font-size:12px;color:var(--p)}
 #stats b{font-size:14px}
-#hud #stats button{padding:5px 14px;background:#1c201c;color:var(--gold);border:0 solid var(--line);border-width:0 1px;height:100%}
+#hud #stats button{padding:5px 10px;background:#1c201c;color:var(--gold);border:0 solid var(--line);border-width:0 1px;height:100%}
 #hud #stats button:hover{background:#554124}
 #hud #tools{min-height:52px}
 #game #clock{min-height:52px}
@@ -127,7 +127,7 @@ body:has(#home) #surface{transform:translateX(15vw)}
  #game #clock button{padding-inline:6px}
  #stats b{font-size:12px}
  #stats small{font-size:11px}
- #stats>div,#hud #stats button{padding-inline:7px}
+ #stats>div,#hud #stats button{padding-inline:5px}
  #hud #game #tabs button{min-width:47px;padding:4px 6px}
 }
 @media(max-width:1000px){
@@ -205,6 +205,30 @@ abbr[data-meaning]{text-decoration:underline dotted #ffce7caa;text-underline-off
 #hud #game #tools button.gear{font-size:23px}
 
 /* Flight and the Earth radio channel */
+#flightChart{
+ position:absolute;top:calc(var(--inset) + 62px);left:var(--inset);margin:0;
+ width:clamp(244px,23vw,348px);border:1px solid #b2def33d;background:#07121cd9;
+ padding:10px 12px 9px;color:#f5fafc;line-height:1.35;font-size:clamp(12px,1vw,16px);
+ font-variant-numeric:tabular-nums;box-shadow:0 5px 16px #0002
+}
+#flightChart figcaption,#flightChart .distances{display:flex;justify-content:space-between;align-items:center}
+#flightChart .distances{column-gap:7px;flex-wrap:wrap}
+#flightChart span:last-child{margin-left:auto}
+#flightChart time{font:600 1em var(--mono);color:#b2cbd7}
+#flightChart strong{color:var(--ice);letter-spacing:.05em}
+#flightChart canvas{display:block;position:static;width:100%;height:auto}
+#flightChart .approach{border-top:1px solid #b2def339;padding-top:5px;margin-top:8px}
+#flightChart .approach .distances{color:var(--ice)}
+@media(max-width:850px),(max-height:620px){
+ #flightChart{width:224px;font-size:11px;top:calc(var(--inset) + 50px);padding:6px 8px}
+}
+@media(max-width:520px){
+ #flightChart{width:218px}
+}
+@media(max-height:510px){
+ #flightChart{width:216px;font-size:10px;top:calc(var(--inset) + 42px);padding:5px 7px}
+ #flightChart:has(.approach:not([hidden]))>canvas{display:none}
+}
 #subtitles:not(:empty),#transmission{
  width:fit-content;max-width:min(800px,94vw);margin:0 auto clamp(12px,4vh,46px);
  padding:.6em 1.1em;color:white;background:#071017e8;border-left:3px solid var(--ice);

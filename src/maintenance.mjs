@@ -4,6 +4,8 @@ import {clamp,cruise,E_SINTER,MOON,wheel} from './physics.mjs'
 import {dock,armTime,driveRates,railRates} from './realism.mjs'
 import {MANIFEST,PLANT,ROVER} from './power.mjs'
 import {ground,tread} from './terrain.mjs'
+import {surveyed} from './lola.mjs'
+import {landerWall} from './traverse.mjs'
 import {mixOre} from './geology.mjs'
 import {footprint} from './supply.mjs'
 import {landedGuest} from './services.mjs'
@@ -276,7 +278,7 @@ function approach(w,j,a){
  for(const i of [0,1,-1,2,-2,3,-3,4]){
   const t=angle+i*Math.PI/4
   const p={x:b.x+1.46*Math.cos(t),y:b.y+1.46*Math.sin(t)}
-  if(p.y> -2.04||p.y< -620||Math.abs(p.x)>620)continue
+  if(!surveyed(p.x,p.y)||landerWall(p.x,p.y))continue
   if(sendService(w,a,p))return true
  }
  return false
