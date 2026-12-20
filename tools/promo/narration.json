@@ -1,0 +1,53 @@
+{
+ "out": "logs/promo/voice",
+ "items": [
+  {
+   "id": "promo-01",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "Sieve the soil. Sinter the fine grains into parts. Then extend the base, one cell at a time, with what the Moon gives you."
+  },
+  {
+   "id": "promo-02",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "Solar arrays, mirrors and heat stores. Roads, rail, ropeways and pipelines. A spaceport, and a mass driver. Land one factory, then build the machines that build the next one."
+  },
+  {
+   "id": "promo-03",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "Then look further out. Choose your route on the orbit chart, cross to the asteroid Ryugu, and bring its carbon home."
+  },
+  {
+   "id": "promo-04",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "Here, the rules are physics. Power, heat, wheel slip and orbits are all simulated. Raise the realism level, and wear, radio outages and radiation come with it. The harder the setting, the closer you are to the real Moon."
+  },
+  {
+   "id": "promo-05",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "Some of these problems are unsolved in the real world too. How does a base survive the polar winter without a reactor? If you have an idea, try it here, and tell us."
+  },
+  {
+   "id": "promo-06",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "The realer the game, the nearer the Moon."
+  }
+ ]
+}

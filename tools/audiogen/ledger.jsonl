@@ -118,3 +118,9 @@
 {"t":"2026-12-20T20:04:30.776Z","id":"guide-ryugu-touch","kind":"voice","characters":113,"seconds":null,"status":200,"code":"","bytes":97009}
 {"t":"2026-12-20T20:04:32.826Z","id":"guide-ryugu-home","kind":"voice","characters":111,"seconds":null,"status":200,"code":"","bytes":103278}
 {"t":"2026-12-20T20:04:34.764Z","id":"guide-ryugu-loss","kind":"voice","characters":104,"seconds":null,"status":200,"code":"","bytes":94501}
+{"t":"2026-12-20T21:22:27.900Z","id":"promo-01","kind":"voice","characters":122,"seconds":null,"status":200,"code":"","bytes":141731}
+{"t":"2026-12-20T21:22:30.846Z","id":"promo-02","kind":"voice","characters":174,"seconds":null,"status":200,"code":"","bytes":211112}
+{"t":"2026-12-20T21:22:33.013Z","id":"promo-03","kind":"voice","characters":116,"seconds":null,"status":200,"code":"","bytes":119997}
+{"t":"2026-12-20T21:22:36.492Z","id":"promo-04","kind":"voice","characters":220,"seconds":null,"status":200,"code":"","bytes":257087}
+{"t":"2026-12-20T21:22:39.357Z","id":"promo-05","kind":"voice","characters":165,"seconds":null,"status":200,"code":"","bytes":168898}
+{"t":"2026-12-20T21:22:40.381Z","id":"promo-06","kind":"voice","characters":41,"seconds":null,"status":200,"code":"","bytes":47272}
