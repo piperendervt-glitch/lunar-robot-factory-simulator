@@ -4,6 +4,7 @@ import {isMainThread,parentPort,Worker} from 'node:worker_threads'
 import {init,target,request,advanceTicks} from '../src/sim.mjs'
 import {switchLamp,switchCamera} from '../src/lighting.mjs'
 import {motionBetween} from '../src/sim-batch.mjs'
+import {playbackOptions} from '../src/playback.mjs'
 import {simulationBridge,pressureChanges} from '../src/sim-bridge.mjs'
 
 if(!isMainThread){
@@ -28,7 +29,8 @@ if(!isMainThread){
   }))
   const compare=async(ticks,speed=1,steer=[0,0])=>{
    const from=screen.terrain.trackRev,marks={...screen.terrain.pressure}
-   const answer=await submit({ticks,speed,steer})
+   // Opt into the interrupt groups under test. Playback defaults to continuous.
+   const answer=await submit({ticks,speed,steer,off:{...playbackOptions(),process:false}})
    const changes=pressureChanges.get(screen.terrain.pressure)
    assert.equal(changes.from,from)
    for(const key of changes.deletes)delete marks[key]
@@ -92,7 +94,7 @@ if(!isMainThread){
   screen.impacts.push({x:1,y:-3,t:0})
   screen.events.push('impact')
   const fallback=simulationBridge(null),copy=structuredClone(screen)
-  const job={ticks:10,speed:1000}
+  const job={ticks:10,speed:1000,off:{...playbackOptions(),impact:false}}
   fallback.run(copy,job,(_,result)=>assert.equal(result.used,0))
   const hit=await submit(job)
   assert.equal(hit.focus,0)

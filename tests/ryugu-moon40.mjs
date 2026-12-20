@@ -17,9 +17,9 @@ for(const section of readdirSync(root,{withFileTypes:true})){
   assert.equal(prior.v,34)
   assert.equal(prior.ryugu,undefined)
   const w=restorePower(JSON.parse(raw))
-  assert.equal(w.v,36)
+  assert.equal(w.v,37)
   // Compare every stored field except the deliberate version change.
-  assert.deepEqual(JSON.parse(JSON.stringify(w)),{...prior,v:36},name)
+  assert.deepEqual(JSON.parse(JSON.stringify(w)),{...prior,v:37,operator:{seen:{},spoken:[],pending:[]},completions:[]},name)
   const next=restorePower(JSON.parse(JSON.stringify(w)))
   advanceTicks(w,300)
   advanceTicks(next,117)
@@ -30,4 +30,4 @@ for(const section of readdirSync(root,{withFileTypes:true})){
  console.log('PASS',section.name,count)
 }
 assert.equal(count,132)
-console.log('PASS 132 lunar checkpoints v34 → v36, unchanged payload and ten-second split replay')
+console.log('PASS 132 lunar checkpoints v34 → v37, unchanged payload and ten-second split replay')

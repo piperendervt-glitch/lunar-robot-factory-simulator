@@ -133,8 +133,44 @@ kbd{font:700 12px var(--mono);border:1px solid #526576;border-radius:4px;padding
 #results button,.noticeRows button{background:transparent;border:0;border-top:1px solid var(--l);border-radius:0;padding:12px 6px}
 #results button:hover,.noticeRows button:hover{background:#273948}
 #results small,.noticeRows small{color:var(--ice);flex:none}
-.noticeRows time{font:12px var(--mono);color:var(--p)}
+.noticeRows time{font:12px var(--mono);color:var(--p);min-width:66px;overflow-wrap:normal}
 .noticeRows .alarm b{color:#ffa893}
+#workSummary{display:flex;gap:3px;width:0;min-width:100%}
+#hud #workSummary button{margin-top:4px;min-height:27px;max-width:100%;padding:4px 7px;font-size:12px;color:var(--ice);background:var(--plate);border-left:3px solid var(--ice)}
+#workSummary .workCount{flex:none}
+#workSummary .workCount b{display:none}
+#workSummary:has(.workAlert) .workCount span{display:none}
+#workSummary:has(.workAlert) .workCount b{display:block}
+#hud #workSummary .workAlert{min-width:0;color:#ffe1bd;border-color:#ff956e;background:#58291b}
+#workSummary .workAlert span{overflow:hidden;text-overflow:ellipsis}
+#game #timeline:has(#workList:not([hidden])){z-index:14}
+#game #workList{display:block;position:absolute;right:0;margin-top:4px;padding:0 12px 8px;width:min(420px,95vw);overflow:auto;max-height:min(54vh,100vh - 190px);touch-action:pan-y;overscroll-behavior:contain;scrollbar-width:thin}
+#game #workList .spread{position:sticky;top:0;background:var(--plate);padding-block:7px}
+#game #workList .noticeRows button{margin-top:4px;padding:9px;font-size:13px;overflow-wrap:anywhere}
+#workList .noticeRows time{min-width:64px}
+#hud #stops button{white-space:normal}
+/* Leave the ETA and the inspector usable at the same time. The expedition
+   desk already uses the space below the tools, so keep its badge by the clock. */
+#game:not(:has(#ryWork:not([hidden]))) #workSummary{
+ position:fixed;top:calc(var(--edge) + 52px);right:var(--edge);width:185px;min-width:0;justify-content:end
+}
+#game:not(:has(#ryWork:not([hidden]))) #workList{
+ position:fixed;top:calc(var(--edge) + 83px);right:var(--edge)
+}
+@media(max-width:1000px){
+ #game:has(#ryWork:not([hidden])) #workList{left:0;right:auto}
+}
+@media(max-width:800px),(max-height:520px){
+ #game:not(:has(#ryWork:not([hidden]))) #workSummary{top:calc(var(--edge) + 42px);width:141px}
+ #workSummary .workCount span{display:none}
+ #workSummary .workCount b{display:block}
+ #hud #game #workSummary button{font-size:11px;padding:3px 5px;min-height:24px}
+ #hud #game #timeline #workList{position:fixed;left:var(--edge);right:var(--edge);width:auto;top:105px;max-height:calc(100vh - 180px)}
+}
+@media(max-width:620px){
+ #game:not(:has(#ryWork:not([hidden]))) #workSummary{top:calc(var(--edge) + 83px)}
+ #hud #game #timeline #workList{top:calc(var(--edge) + 126px);max-height:calc(100vh - 204px)}
+}
 #modal .sizeSettings button{padding:6px 10px}
 #modal .grid button small{font-size:12px}
 #game #tabs button:focus-visible,button:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}

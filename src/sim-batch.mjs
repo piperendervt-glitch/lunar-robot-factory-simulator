@@ -2,17 +2,22 @@ import {advanceTicks,clamp} from './sim.mjs'
 import {inField} from './terrain.mjs'
 import {localDesk} from './residency.mjs'
 import {stopReason} from './playback.mjs'
+import {watchWork} from './completions.mjs'
+import {recipes} from './metallurgy.mjs'
+import {predictSlide} from './slide-warning.mjs'
 import {switchCamera} from './lighting.mjs'
 import {travelRecorder,rememberTracks} from './wheel-marks.mjs'
 
 // Both the worker and synchronous QA stepping drain exactly the same events
 // at the same tick boundaries. No DOM, view settings or saved timing fields.
-export function simulate(w,{ticks,steer,speed,off={},focusTime,helmet=false,expedition=false,budget=Infinity},workerTracks){
+export function simulate(w,{ticks,steer,speed,off,focusTime,helmet=false,expedition=false,budget=Infinity},workerTracks){
  const start=performance.now(),deadline=start+budget
  const tracks=workerTracks||[],sample=travelRecorder(w,tracks)
  const station=()=>helmet||localDesk(w)?null:w.downlink
  const received=()=>station()?.report||w
  const notifications=[]
+ const slides=[],sliding=received().rovers.map(r=>!!r.sliding)
+ const work=watchWork(received())
  let seen=received().ryuguReport?.mission
  let deck={...received().equipment},reactorJob=!!received().fission?.work
  const free=received().free,paid=received().accounts.latest
@@ -21,6 +26,13 @@ export function simulate(w,{ticks,steer,speed,off={},focusTime,helmet=false,expe
  function interrupt(_,mechanics){
   if(mechanics)sample?.()
   const d=station(),shown=received()
+  // A complete slide can fit between two accelerated display frames. Use
+  // only the received sample, with at most one forecast per rover per batch.
+  if(shown.fieldControl&&(mechanics||d))for(let i=0;i<shown.rovers.length;i++){
+   const moving=!!shown.rovers[i].sliding
+   if(moving&&!sliding[i]&&!slides[i])slides[i]={i,t:shown.t,prediction:predictSlide(shown,i)}
+   sliding[i]=moving
+  }
   // An accelerated batch can start and finish a cut between display frames.
   if(!cutting&&mechanics)cutting=shown.rovers.some(r=>r.cutDepth>0||r.dig)
   if(d){
@@ -48,10 +60,11 @@ export function simulate(w,{ticks,steer,speed,off={},focusTime,helmet=false,expe
    reports=count
    if(!shown.events.includes('crewReport'))shown.events.push('crewReport')
   }
+  const changes=work.step(shown)
   if(shown.events.length){
    if(shown.events.includes('impact')){
     const hit=shown.impacts.at(-1)
-    if((!off.impact||focusTime===hit.t)&&inField(hit.x,hit.y)){
+    if((off?.impact===false||focusTime===hit.t)&&inField(hit.x,hit.y)){
      focus=shown.impacts.length-1
      // As in mode('base'), leaving a rover camera opens its circuit
      // before the next tick, even when one request spans the impact.
@@ -68,8 +81,11 @@ export function simulate(w,{ticks,steer,speed,off={},focusTime,helmet=false,expe
      const seq=seen?.id===m.id?seen.surface?.sequence||0:0
      const done=m.surface?.results.filter(o=>o.seq>seq)||[]
      const item={type,t:shown.t,where:'ryugu',phase:m.phase==='surface'?m.surface.phase:m.phase}
-     for(const {seq,action,reason} of done)notifications.push({...item,seq,action,reason})
-     if(!done.length||m.phase!=='surface')notifications.push(item)
+     for(const {seq,action,reason} of done){
+      const entry={...item,seq,action,reason}
+      notifications.push(entry);work.reported(entry)
+     }
+     if(!done.length||m.phase!=='surface'){notifications.push(item);work.reported(item)}
      seen=m
      continue
     }
@@ -82,12 +98,17 @@ export function simulate(w,{ticks,steer,speed,off={},focusTime,helmet=false,expe
      type==='installed'&&reactorJob&&!shown.fission?.work?'fission:0':
      type==='installed'&&j?.k&&j.fixed?'cell:'+j.id:
      type==='refined'?'equipment:sieve':type==='sintered'?'equipment:furnace':type==='extracted'?'equipment:extractor':
+     type==='metalDone'?'equipment:'+(recipes[shown.metal.last]?.machines.at(-1)||'mre'):
      ['rail','jam'].includes(type)?'builder:'+(j?.who||0):
      ['broken','slip'].includes(type)&&shown.debris.length?'debris:'+shown.debris.at(-1).id:
      ['stalled','emptyPack'].includes(type)?'rover:'+Math.max(0,shown.rovers.findIndex(r=>type==='stalled'?r.stalled:r.kwh===0)):
      ['graded','blocked','pickup','unload','stored'].includes(type)?'rover:0':
      ['paved','portReady','hosted','connected','fuelled','departed','unplugged','portDamage'].includes(type)?'port:port':'base:base'
-    if(type!=='command'&&!shown.history?.slice(-10).some(e=>e.type===type))notifications.push({type,t:shown.t,where})
+    if(type!=='command'&&!shown.history?.slice(-10).some(e=>e.type===type)){
+     const item={type,t:shown.t,where}
+     notifications.push(item)
+     if(!(changes.pickup&&type==='pickup'||changes.unload&&(type==='unload'||type==='stored')||changes.graded&&type==='graded'))work.reported(item)
+    }
    }
    if(fitted)deck={...shown.equipment}
    if(!expedition&&speed>1&&!(speed===1000000&&w.trial))reason=stopReason(shown.events,off)
@@ -97,11 +118,16 @@ export function simulate(w,{ticks,steer,speed,off={},focusTime,helmet=false,expe
    shown.events.length=0
   }
   reactorJob=!!shown.fission?.work
-  return !expedition&&speed===1000000&&w.trial?.done||reason||free!==shown.free||performance.now()>=deadline
+  if((changes.rover||changes.contract)&&!reason&&!expedition&&speed>1&&!(speed===1000000&&w.trial)){
+   if(changes.rover&&off?.rover===false)reason=changes.rover
+   else if(changes.contract&&off?.contract===false)reason=changes.contract
+   if(reason)last=reason
+  }
+  return !expedition&&speed===1000000&&w.trial?.done||reason||performance.now()>=deadline
  }
  const used=interrupt()?0:advanceTicks(w,ticks,steer,interrupt)
  if(!workerTracks)rememberTracks(w.terrain,tracks)
- return {used,free,paid,notifications,reason,last,focus,suggest,select,cutting,ms:performance.now()-start}
+ return {used,free,paid,notifications,slides,completions:work.rows,reason,last,focus,suggest,select,cutting,ms:performance.now()-start}
 }
 
 // A 500 m trip can have >30,000 pressure nodes. Record just the assignments

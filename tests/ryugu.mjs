@@ -19,7 +19,7 @@ const go=(w,t)=>advanceTicks(w,Math.round((t-w.t)*30))
 const roundtrip=w=>{
  let json
  writeMission(s=>json=s,w)
- return loadMission(k=>k==='lrfs36.world'?json:null).world
+ return loadMission(k=>k==='lrfs37.world'?json:null).world
 }
 const close=(x,y)=>assert.ok(Math.abs(x-y)<1e-7,x+' ≠ '+y)
 {
@@ -202,7 +202,7 @@ const close=(x,y)=>assert.ok(Math.abs(x-y)<1e-7,x+' ≠ '+y)
  const v29=fixture()
  v29.v=29;delete v29.equipment.samplePod;delete v29.economy.contracts.ryLaunch
  restorePower(v29)
- assert.equal(v29.v,36);assert.equal(v29.equipment.samplePod,0)
+ assert.equal(v29.v,37);assert.equal(v29.equipment.samplePod,0)
  assert.equal(v29.economy.contracts.ryLaunch,108)
 }
 console.log('PASS Ryugu inventory, release, missed flight, power, delayed plans, contracts and saves')

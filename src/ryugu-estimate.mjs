@@ -3,12 +3,34 @@
 // Neither writes to a mission or schedules orders on behalf of a player.
 import {craftLoad} from './ryugu-craft.mjs'
 import {payloadCapacity} from './ryugu-flight.mjs'
-import {products,createSurface,enqueue,advanceSurface} from './ryugu-surface.mjs'
+import {products,createSurface,enqueue,advanceSurface,surfacePower} from './ryugu-surface.mjs'
 import {transfer,DAY} from './ryugu-orbit.mjs'
 import {WORLD,lightAt} from './ryugu-world.mjs'
 import {bill} from './machines.mjs'
 
 export const comparisonLeg=transfer(1887*DAY,250,true)
+
+// Equal-duration samples. Night is the interval below the local horizon.
+// Zero output in daylight (shadow, tracker load) counts in the day mean.
+export function daylightStats(samples,seconds){
+ let night=0,peak=0,total=0
+ for(const {solar,elevation} of samples){
+  if(elevation<=0){night++;continue}
+  peak=Math.max(peak,solar)
+  total+=solar
+ }
+ return {peak,mean:total/(samples.length-night||1),night:seconds*night/samples.length}
+}
+export function arrivalSun(time,kit,assumptions){
+ const s=createSurface({time,mass:kit.launchMass,fuel:kit.tank,kit,assumptions})
+ const {solar:watts,au}=surfacePower(s)
+ const count=Math.ceil(WORLD.period/60)
+ const samples=Array.from({length:count},(_,i)=>{
+  s.t=time+(i+.5)*WORLD.period/count
+  return surfacePower(s)
+ })
+ return {watts,au,period:WORLD.period,...daylightStats(samples,WORLD.period)}
+}
 export function craftEstimate(o,backLeg,load=craftLoad(o)){
  if(load.err)return {err:load.err,cargo:0,carbon:0,trips:Infinity}
  const {kit,craft,reserve}=load

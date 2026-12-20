@@ -83,14 +83,18 @@ export function tripNote(w,i,p,D,render=tripEstimate){
  if(!p||!r||![p.x,p.y].every(Number.isFinite))return ''
  if(w.terrain.estimated||r.stale)return D('No estimate · route conditions not received','経路の地形・日照を未受信のため見積もれません')
  const e=render(w,r,p)
- if(!e)return D('No route found for this estimate','見積もりに使える経路がありません')
- if(!Number.isFinite(e.out+e.back))return D('Insufficient traction on the slope','坂を登る駆動力が足りません')
+ if(!e||!Number.isFinite(e.out)){
+  const line=D('Straight line ','直線 ')+number(Math.hypot(p.x-r.x,p.y-r.y))+' m\n'
+  return line+(e?D('Insufficient traction on the outbound slope','往路の坂を登る駆動力が足りません'):D('No route found for this estimate','見積もりに使える経路がありません'))
+ }
+ if(!Number.isFinite(e.back))return D('One way ','片道 ')+number(e.distance)+' m · '+number(e.outSeconds)+' s · '+number(e.out)+' Wh\n'+
+  D('Insufficient traction on the return slope with a full load','満載では復路の坂を登る駆動力が足りません')
  const status=e.stranded?D('Insufficient charge even one way','片道分にも足りません'):
   e.short?D('Only enough charge for one way','片道分しかありません'):D('Enough for a round trip','往復できます')
  return D('Rover ','採掘ローバー ')+two(i)+D(' estimate · ',' の予測 ・ ')+status+'\n'+
   D('Outbound ','往路 ')+number(e.out)+' Wh · '+D('Return ','復路 ')+number(e.back)+' Wh · '+
   D('Available ','残り ')+number(r.kwh*1000)+' Wh\n'+
-  D('One way ','片道 ')+number(e.distance)+' m · '+D('Total ascent ','往復の上り ')+number(e.climb)+' m · '+
+  D('One way ','片道 ')+number(e.distance)+' m · '+number(e.outSeconds??e.seconds)+' s · '+D('Total ascent ','往復の上り ')+number(e.climb)+' m · '+
   D('Sunlight ','日照 ')+Math.round(e.sun*100)+'%\n'+
   (e.stranded||e.stay==null?'':(e.psr?D('In permanent shadow with lights off · ','永久影の中で休眠すると、電池は '):
    D('At destination with lights off and no dock power · ','目的地で給電を受けずに休眠すると、電池は '))+durationLabel(e.stay,D)+

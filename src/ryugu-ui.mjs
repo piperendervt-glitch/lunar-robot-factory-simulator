@@ -2,13 +2,13 @@ import {DAY,windows,transfer,ryuguSky,maxAu} from './ryugu-orbit.mjs'
 import {launchQuote,returnedCarbon,defaultSite,returnClear,delivery} from './ryugu.mjs'
 import {cruiseLoad,cruisePower,expeditionPlan,payloadCapacity,podBudget,trim} from './ryugu-flight.mjs'
 import {craftDraft,craftLoad} from './ryugu-craft.mjs'
-import {craftEstimate} from './ryugu-estimate.mjs'
+import {craftEstimate,arrivalSun} from './ryugu-estimate.mjs'
 import {craftDesk,craftManifest} from './ryugu-craft-ui.mjs'
 import {directLimit,lunarLimit} from './ryugu-direct.mjs'
 import {warpButtons} from './ryugu-clock.mjs'
 import {podInventory} from './ryugu-pods.mjs'
 import {fold} from './panel.mjs'
-import {products,createSurface,surfacePower} from './ryugu-surface.mjs'
+import {products} from './ryugu-surface.mjs'
 import {itemName,tierName} from './manifest.mjs'
 import {FIRST_ROCKETS} from './physics.mjs'
 import {orbitalStock} from './orbit-market.mjs'
@@ -72,7 +72,32 @@ export function viewLinks({button,D}){
 }
 export function newDraft(t){
  const day=Math.ceil(t/DAY+4)
- return {day,days:300,route:'lander',tier:'heavy',...craftDraft(),g:90,brace:true,backDay:null,backDays:300,grams:0,...defaultSite}
+ // The largest launcher gives a diagnostic ceiling if no flight is possible.
+ return {day,days:300,route:'lander',tier:'heavy',autoTier:true,...craftDraft(),g:90,brace:true,backDay:null,backDays:300,grams:0,...defaultSite}
+}
+// Resolve the displayed choice before quoting, comparing or sending. Never
+// replace a manual selection, even when a heavier spacecraft won't fit.
+export function launcherOptions(w,d){
+ const {out,mass}=launchQuote(w,{...d,route:'earth'})
+ const rows=Object.entries(FIRST_ROCKETS).map(([tier,rocket])=>({
+  tier,cost:launchCost(rocket,w.economy),...out&&directLimit(out,tier)
+ }))
+ const best=rows.filter(a=>a.limit>=mass).sort((a,b)=>a.cost-b.cost)[0]
+ return {rows,mass,best,tier:d.autoTier?best?.tier??'heavy':d.tier}
+}
+function launcherChoice(d,{rows,best,mass,tier},{D,button,ja,credits}){
+ const choices=rows.map(a=>button('ryTier:'+a.tier,tierName(a.tier,ja)+' · '+
+  (a.limit!=null?n(a.limit,0)+' kg · ':'')+credits(a.cost),tier===a.tier?'sel':'')).join('')
+ const choice=best?D(tierName(best.tier,ja)+' has the lowest launch price for '+n(mass,3)+' kg on these dates.',
+  'この日程で '+n(mass,3)+' kg を運べる中で、打ち上げ料金が最も安いのは'+tierName(best.tier,ja)+'です。'):
+  D('No launcher can deliver this spacecraft on these dates.','この日程で機体を届けられるロケットがありません。')
+ const tank=rows[0].tank
+ const capped=rows.filter(a=>a.ideal>=tank).map(a=>tierName(a.tier,ja))
+ const why=capped.length?D(capped.join(' and ')+' · The upper stage can carry only 1,800 kg of fuel for braking at arrival. That limits the spacecraft to '+n(tank,1)+' kg.',
+  capped.join('・')+'は到着時の減速に使う上段のタンクに、燃料が 1,800 kg までしか入りません。機体の上限は '+n(tank,1)+' kg です。'):''
+ return group(choices)+(d.autoTier?'':button('ryTier:auto',D('Restore lowest price','最安の選択に戻す')))+
+  '<small>'+choice+' '+D('Earth-built parts. Buttons show payload limit and launch price only.','地球製の部品を購入します。ボタンの数字は機体の上限と打ち上げだけの料金です。')+'</small>'+
+  (why?'<small>'+why+'</small>':'')
 }
 const routes={lander:['Lunar lander + upper stage','月の着陸機と上段ロケット'],driver:['Mass driver + upper stage','マスドライバーと上段ロケット'],earth:['Direct from Earth','地球から直接送る']}
 const name=(k,{D,ja})=>k==='lBuilder'?D('Moon-made builder','月で作った結合ロボット'):k==='lRover'?D('Moon-made rover','月で作った採掘ローバー'):k==='pv'?D('Unused lunar solar panel','月で作った新品の太陽電池'):k==='reflector'?D('Unused lunar mirror','月で作った新品の鏡'):itemName(k,ja)
@@ -88,8 +113,12 @@ export function ryuguGuide(w,ui){
  const active=m&&!['lost','home'].includes(m.phase)
  const sample=newDraft(w.t),examples=windows(w.t+4*DAY)
  // A comparison only. Never assign the example to the player's draft.
- const a=active?m.out:examples.find(leg=>!launchQuote(w,{...sample,route:'earth',day:leg.start/DAY,days:leg.days}).err)||examples[0]
+ const a=active?m.out:examples.find(leg=>{
+  const draft={...sample,route:'earth',day:leg.start/DAY,days:leg.days}
+  return !launchQuote(w,{...draft,tier:launcherOptions(w,draft).tier}).err
+ })||examples[0]
  const d={...newDraft(w.t),day:a.start/DAY,days:a.days}
+ if(!active)d.tier=launcherOptions(w,d).tier
  return fold('ryGuide',D('Ryugu · flights, radio and equipment','リュウグウ　行き方・通信・必要な物'),
  '<p>'+D('Ryugu is an asteroid orbiting the Sun near Earth’s orbit. Its gravity is so weak that digging can push a machine off the ground.','リュウグウは地球の軌道の近くで太陽を回る小惑星です。重力がとても弱く、掘る反動でも機体が浮きます。')+'</p>'+
  line(active?D('This flight','この便'):D('Example with the initial load','既定の機体での例'),date(d.day,D)+D(' · one way ',' 発・片道 ')+d.days+D(' days',' 日'))+
@@ -119,17 +148,13 @@ function charts(d,back,budget,{D},direct){
  return '<div class="ryPlots"><section><h3>'+D('Looking down on the Sun','太陽を中心に上から見た位置')+'　<output id="ryEpochText"></output></h3>'+
  '<canvas id="ryOrbit" aria-label="'+D('Solar orbits and selected route','天体の軌道と選んだ経路')+'"></canvas>'+
  '<div class="ryNav"><button data-epoch="now">'+D('Now','いま')+'</button><input aria-label="'+D('Preview date','図の日付')+'" type="range" id="ryEpoch" step="1"><button data-epoch="start">'+D('Leave','出発')+'</button><button data-epoch="end">'+D('Arrive','到着')+'</button></div>'+
- '<small>'+D('Gold line · click to see the flight. Previewing does not advance the clock.','黄色が飛行経路です。線を押すとその時の位置が分かります。図の日付を動かしても時間は進みません。')+'</small></section>'+
+ '<small>'+D('Click the gold flight path to preview a date. Left drag to pan, middle or Alt + left drag to rotate, wheel to zoom.',
+ '黄色の飛行経路を押すと、その日の位置を確認できます。左ドラッグで移動、中または Alt＋左ドラッグで回転、ホイールで拡大縮小。')+'</small>'+
+ '<button data-orbit-reset>'+D('Reset view','視点を戻す')+'</button></section>'+
  '<section><h3>'+D('Flight days ↑　Departure day →','縦は飛行日数　横は出発日')+'　<output id="ryCursor"></output></h3>'+
  '<canvas id="ryDates" data-budget="'+budgetData+'" aria-label="'+label+'"></canvas>'+
  '<div class="spread wrap"><small>'+label+' (kg)　'+(direct?D('More','多い'):D('Less','少ない'))+' <i class="ryScale"></i> '+(direct?D('Less','少ない'):D('More','多い'))+'</small><button data-fit>'+D('Wider range','広く見る')+'</button></div>'+
- '<small>'+D('Click to pick a date. White circles mark candidates. Gray means too early or no path. Drag to move, right-click to zoom in.','押して日程を選びます。白い丸は候補、灰色は準備が間に合わないか経路がない日です。左ドラッグで移動、右クリックで拡大。')+'</small></section></div>'
-}
-function arrivalPower(leg,kit,w){
- const sky=ryuguSky(leg.end,leg)
- const watts=leg.back||!kit?cruisePower(sky.au):
-  surfacePower(createSurface({time:leg.end,mass:kit.launchMass,fuel:kit.tank,kit,assumptions:w.winter?.assumptions})).solar
- return {watts,au:sky.au}
+ '<small>'+D('Click to pick a date. White circles mark candidates. Gray means too early or no path. Left drag to pan, wheel or pinch to zoom.','押して日程を選びます。白い丸は候補、灰色は準備が間に合わないか経路がない日です。左ドラッグで移動、ホイールかピンチで拡大縮小。')+'</small></section></div>'
 }
 function dateInput(d,back,D){
  return '<div class="ryFields">'+field(back?'backDay':'day',D('Departure day','出発日'),back?d.backDay:d.day,0,1e6)+
@@ -138,19 +163,19 @@ function dateInput(d,back,D){
 const backArc=d=>Number.isInteger(d.backDay)&&d.backDay>=0&&d.backDay<=1e6&&Number.isInteger(d.backDays)&&d.backDays>=60&&d.backDays<=730?transfer(d.backDay*DAY,d.backDays,true):null
 function outbound(w,d,ui){
  const {D,button,ja,credits,elapsed}=ui,direct=d.route==='earth',rail=d.route==='driver'
+ const launchers=launcherOptions(w,d)
+ d={...d,tier:launchers.tier}
  const all=Object.keys(routes).map(route=>launchQuote(w,{...d,route}))
  const q=all[Object.keys(routes).indexOf(d.route)],{out,upper,shot}=q
  const back=backArc(d),load=craftLoad(d)
  const range=table(d,false,w.t+4*DAY,ui,direct)
  const options=group(Object.entries(routes).map(([k,label])=>button('ryRoute:'+k,D(...label),d.route===k?'sel':'')).join(''))
- const propulsion=direct?group(Object.entries(FIRST_ROCKETS).map(([k,v])=>
-   button('ryTier:'+k,tierName(k,ja)+' · '+(out?n(directLimit(out,k).limit,0)+' kg · ':'')+credits(launchCost(v,w.economy)),k===d.tier?'sel':'')).join(''))+
-  '<small>'+D('Earth-built hardware only. The figures above show payload limit and launch price alone.','地球にある地球製の部品だけを買って載せます。上は機体の上限と打ち上げだけの料金です。')+'</small>':
+ const propulsion=direct?launcherChoice(d,launchers,ui):
   rail?'<div class="ryFields">'+field('g',D('Acceleration · g','加速（地球の重力の何倍か）'),d.g,1,300)+
    '<label><input type="checkbox" name="brace" '+(d.brace?'checked':'')+'>'+D('Add a reinforced cradle (120 g)','射出用の補強台を付ける（120 g）')+'</label></div>':''
  const jump=group(button('ryScroll:craft',D('Choose hardware ↓','機体を選ぶ ↓'))+button('ryScroll:compare',D('Compare routes ↓','経路を比べる ↓'))+
   button('ryScroll:quote',D('Check costs & order ↓','費用と発注 ↓')))
- const top=options+propulsion+jump+charts(d,false,{mass:load.mass||1,match:upper?.match??927.8964,
+ const top=options+propulsion+jump+charts(d,false,{mass:load.mass||1,tier:d.tier,match:upper?.match??927.8964,
   speed:rail&&out?q.interceptSpeed:0},ui,direct)
  const compare='<section class="ryCompare"><h3>'+D('Same dates and settings · choose a route','同じ日程と構成で比べる　経路を選択')+'</h3>'+
   all.map((a,i)=>{
@@ -164,11 +189,15 @@ function outbound(w,d,ui){
   }).join('')+'<small>'+D('Limits include spacecraft fuel. Lunar prices cover a new upper stage. Direct prices include hardware. Return estimate uses your dates or, for comparison, day 1,887 + 250 days.','上限は機体の燃料込みです。月発の費用は今回注文する上段便、地球発は機体込みです。試料は選んだ復路、未選択なら比較用の 1,887 日目発・250 日で予測します。')+'</small></section>'
  let html=dateInput(d,false,D)
  if(out){
-  const p=arrivalPower(out,q.kit,w)
+  const p=arrivalSun(out.end,q.kit,w.winter?.assumptions)
   html+='<div class="ryMetrics">'+metric(D('Arrival','到着日'),date(out.end/DAY,D))+metric(D('Spacecraft','送り出す機体'),n(q.mass,3)+' kg')+
    metric(D('Payload limit','届けられる上限'),n(q.limit??lunarLimit(q))+' kg')+metric(D('Cost now','今回の費用'),upper.tier?credits(upper.fee):'—')+'</div>'+
    line(D('Distance from Sun on arrival','到着時の太陽からの距離'),n(p.au*149.5978707,1)+D(' million km',' 百万 km'))+
    line(D('Solar power above the equator on arrival','到着時の発電見込み（赤道上空）'),n(p.watts,0)+' W')+
+   line(D('Daylight peak / daylight average','昼の最大 / 昼の平均'),n(p.peak,0)+' / '+n(p.mean,0)+' W')+
+   line(D('Night per rotation','1 自転のうち夜の長さ'),n(p.night/3600,2)+' / '+n(p.period/3600,2)+D(' h',' 時間'))+
+   '<small>'+D('Estimated for the first rotation at 0° longitude, 20 m above the equator. Night starts when the Sun drops below the local horizon.',
+    '到着から 1 自転、赤道の経度 0°、上空 20 m での予測です。太陽の高さが 0° 以下の時間を夜とします。')+'</small>'+
    line(D('Upper-stage propellant','上段ロケットの燃料'),n(upper.fuel+upper.positioning)+' kg')+
    (!direct?line(D('Lunar propellant · stored / needed','月の推進剤　貯槽 / 必要量'),n(orbitalStock(w,'propellant'))+' / '+n(q.fuel)+' kg'):'')+
    (shot?.total?line(D('Rail · built / needed','射出路　現在 / 必要な長さ'),n(w.driver?.length||0,0)+' / '+n(shot.total,0)+' m'):'')
@@ -189,7 +218,8 @@ function outbound(w,d,ui){
   line(D('Lift-off','離陸または射出'),elapsed(q.start))+
   line(D('Required speed change (Δv) · injection + correction + matching','必要な速度の変化（Δv）　出発 ＋ 補正 ＋ 到着'),[q.injection,trim,out.arrival].map(v=>n(v,0)).join(' + ')+' m/s')+
    (direct?line(D('After injection / after matching incl. stage','出発直後 / 到着時の上段込み理論値'),n(q.wet)+' / '+n(q.after)+' kg')+
-    line(D('Spacecraft alone · rocket limit / 1,800 kg tank limit','機体のみ　ロケットの上限 / 燃料 1,800 kg の上限'),n(q.ideal)+' / '+n(q.tank)+' kg'):
+    line(D('Spacecraft alone · rocket limit / 1,800 kg tank limit','機体のみ　ロケットの上限 / 燃料 1,800 kg の上限'),n(q.ideal)+' / '+n(q.tank)+' kg')+
+    line(D('Launcher limits before tank cap','上段タンクの制限を掛ける前の上限'),launchers.rows.map(a=>tierName(a.tier,ja)+' '+n(a.ideal)+' kg').join(' / ')):
    rail?line(D('Energy / peak power','電力量 / 最大電力'),n(shot?.energy)+' kWh / '+n(shot?.peak/1000)+' MW'):
    line(D('Lunar ascent including initial fill','月面からの上昇（給油済みの分を含む）'),'1,900 m/s · '+n(q.ascent)+' kg'))+
   line(D('Stage · empty / positioning fuel','上段　本体 / 合流用の燃料'),n(upper.dry)+' / '+n(upper.positioning)+' kg')+
@@ -214,11 +244,11 @@ function returnPlan(w,d,m,ui){
  if(a){
   const cap=Math.max(0,payloadCapacity(reserve,a.dv,kit)),fuel=podBudget(sample,a.dv,kit)
   const early=a.start<=arrival||a.start<delivery(w.t,1,kit)
-  const sky=arrivalPower(a,kit,w)
+  const sky=ryuguSky(a.end,a)
   left+='<div class="ryMetrics">'+metric(D('Moon arrival','月に着く日'),date(a.end/DAY,D))+metric(D('Sample limit','持ち帰れる上限'),n(cap,3)+' kg')+
    metric(D('Fuel needed / loaded','燃料　必要 / 搭載'),n(fuel,2)+' / '+n(reserve,2)+' kg')+'</div>'+
    line(D('Sample / extra cost','試料 / 追加費用'),n(sample,3)+' kg / 0 Cr')+
-   line(D('Distance from Sun / power at arrival','到着時の太陽からの距離 / 発電'),n(sky.au*149.5978707)+' '+D('million km','百万 km')+' / '+n(sky.watts)+' W')+
+   line(D('Distance from Sun / power at arrival','到着時の太陽からの距離 / 発電'),n(sky.au*149.5978707)+' '+D('million km','百万 km')+' / '+n(cruisePower(sky.au))+' W')+
    line(D('Least power / demand','最低発電 / 消費電力'),n(cruisePower(maxAu(a)))+' / '+cruiseLoad+' W')+
    (early?warn(D('The craft or your instructions will not arrive in time.','機体の到着か計画の受信が間に合いません。')):'')+
    (sample>p.cargo?warn(D('Not enough collected sample.','指定した量の試料がありません。')):'')+
@@ -232,7 +262,9 @@ function returnPlan(w,d,m,ui){
  html+='<div class="rySplit"><section>'+left+'</section><section>'+right+'</section></div>'
  if(!a)return html
  return html+'<div class="rySplit"><section><h3>'+D('Click a lunar landing site','月面で降ろす所を押す')+'　<output id="ryLocation"></output></h3><canvas id="rySite" aria-label="'+D('Lunar landing map','月の着地点の地図')+'"></canvas>'+
-  '<small>'+D('Blue points are landers. Drag to move, right-click to zoom in. The site is checked again on arrival.','青い点は着陸機です。左ドラッグで移動、右クリックで拡大。着く時にも障害物と傾斜を調べます。')+'</small></section><section>'+
+  '<small>'+D('Blue points are landers. Left drag to pan, middle or Alt + left drag to rotate, wheel or pinch to zoom. The site is checked again on arrival.',
+  '青い点は着陸機です。左ドラッグで移動、中または Alt＋左ドラッグで回転、ホイールかピンチで拡大縮小。着く時にも障害物と傾斜を調べます。')+'</small>'+
+  '<button data-site-reset>'+D('Reset view','視点を戻す')+'</button></section><section>'+
   '<div class="ryFields">'+field('x',D('East · m','東へ m'),d.x,-610,610)+field('y',D('North · m','北へ m'),d.y,-610,-6)+field('grams',D('Sample g · 0 for all','試料 g（0 で全量）'),d.grams,0,(kit?.pod||5)*1000)+'</div>'+
   (w.terrain.estimated?warn(D('Ground conditions unverified.','傾斜と障害物は未確認です。')):!returnClear(w,d)?warn(D('Blocked or too steep at present.','いまは障害物か急な傾斜があります。')):'')+
   (m?.phase==='surface'?(!s.cargo||!s.fixed?warn(D('The spacecraft needs a sealed sample and a grip on a rock to leave.','出発には密閉した試料が必要です。機体が岩をつかんでいる時に出発できます。')):'')+
@@ -291,7 +323,7 @@ export function expeditionDesk(w,d,tab,ui){
   back?returnPlan(w,d,active?m:null,ui):outbound(w,d,ui)
  return '<div class="ryDesk"><div class="spread wrap">'+group(button('ryExit',D('Earth desk','地球との窓口'))+button('ryTab:out',D('Outbound','往路'),!back&&!ops?'sel':'',active)+
   button('ryTab:back',D('Return','復路'),back?'sel':'')+button('ryTab:status',D('Status','状況'),ops?'sel':'',!m))+
-  '<small>'+elapsed(w.t)+'　'+phaseName(m,D)+'</small></div>'+
+  '<small>'+elapsed(w.t)+(ops&&m.phase!=='missed'?'':'　'+phaseName(m,D))+'</small></div>'+
   (d.issue?warn(reason(d.issue,ui)):'')+sent+
   body+'<small class="ryBasis">'+D('Measured · orbit and sample composition. Assumptions · dates, terrain, equipment and yield. Long-term liquid hydrogen cooling remains unverified on every route.','実績あり　軌道の概数・試料の分析　　仮定　日付・地形・機材・回収率。どの経路でも液体水素を長期間保冷できるかは未検証です。')+'</small></div>'
 }

@@ -208,6 +208,8 @@ export function mapView(canvas){
    return {project:hidden,post:hidden,ground:hidden,r:hidden()}
   }
   const centre={...focus(w,u)},build=u.mode==='build',narrow=W<=700&&W<H
+  // Share the unpanned target with the cursor-anchored zoom controller.
+  u.subject={x:centre.x,y:centre.y,z:centre.z??0}
   if(u.pan){centre.x+=u.pan.x;centre.y+=u.pan.y}
   const x0=W/2,y0=H*.52
   const pixels=Math.min(W,H)/u.dist,a=u.az
@@ -489,12 +491,16 @@ export function mapView(canvas){
   g.restore()
   // Plan view with a small vertical offset for each level in Build.
   const cells=[...w.cells].sort((a,b)=>a.z-b.z)
+  for(const j of [...w.jobs,...w.railPlans||[]])if(j.dest&&!j.salvage&&!j.retreat&&!j.fixed){
+   const {x,y,z}=j.dest,[a,b]=post(x,y,z)
+   g.save();g.setLineDash([5,3]);box(a,b,pixels,pixels,'#7cd9ff55','#7cd9ff');g.restore()
+  }
   for(const c of [...cells,build&&u.preview?.dest]){
    if(!c)continue
    const ghost=c===u.preview?.dest,selected=c.id===u.sel&&build
    const b=ghost?envelope(c):c
    const [x,y]=post(b.x,b.y,c.z)
-   const color=ghost?(u.preview.err||u.preview.issue?'#ff725f':'#5eff9a'):selected?ice:white
+   const color=ghost?(['gap','side'].includes(u.preview.rail)?'#ffb155':u.preview.err||u.preview.issue?'#ff725f':'#5eff9a'):selected?ice:white
    const width=(ghost?b.width:.92)*pixels,height=(ghost?b.depth:.92)*pixels
    g.save();g.translate(x,y);g.rotate(a)
    g.lineWidth=selected?3:1.5

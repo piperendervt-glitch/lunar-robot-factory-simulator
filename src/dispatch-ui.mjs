@@ -4,6 +4,7 @@ import {packReadout,vehicleDetails,tripNote} from './rover-readout.mjs'
 import {roverModel} from './rover.mjs'
 import {dock} from './realism.mjs'
 import {batteryMessage} from './control-voice.mjs'
+import {slideLabel} from './slide-warning.mjs'
 import {roverState} from './cockpit.mjs'
 import {movingTool} from './machine-duty.mjs'
 import {rates} from './power.mjs'
@@ -250,23 +251,34 @@ export function noticeRows(w,transient){
  return list.concat(transient).sort((a,b)=>b.t-a.t)
 }
 export function notices(w,logs,{D,button,elapsed,txt,credits,workNotice,ryuguError}){
- const rows=noticeRows(w,logs)
+ // Keep the raw incident log intact. A batched sequence of identical
+ // messages is one line here, with the time and destination of the latest.
+ const grouped=new Map()
+ for(const e of noticeRows(w,logs)){
+  const key=JSON.stringify([e.type,e.where,e.id,e.c?.id,e.detail,e.action,e.reason,e.phase,e.prediction?.reasons])
+  const row=grouped.get(key)
+  if(row)row.count++
+  else grouped.set(key,{...e,count:1})
+ }
+ const rows=[...grouped.values()]
  const render=e=>{
-   if(e.type==='ryuguUpdate'&&e.phase)return button('ryugu','<time>'+elapsed(e.t)+'</time><b>'+workNotice(e,D)+'</b><small>→</small>')
-   if(e.type==='ryuguLoaded')return button('ryugu','<time>'+elapsed(e.t)+'</time><b>'+txt(e.type)+'</b><small>→</small>')
+   const time=elapsed(e.t)+(e.count>1?' ×'+e.count:'')
+   if(e.type==='slideDanger')return button('jump:'+e.where,'<time>'+time+'</time><b>'+slideLabel(e,D)+'</b><small>→</small>','alarm')
+   if(e.type==='ryuguUpdate'&&e.phase)return button('ryugu','<time>'+time+'</time><b>'+workNotice(e,D)+'</b><small>→</small>')
+   if(e.type==='ryuguLoaded')return button('ryugu','<time>'+time+'</time><b>'+txt(e.type)+'</b><small>→</small>')
    if(e.type==='commandFailed'&&(e.id==='collectPod'||e.id==='ryugu'&&ryuguError)){
     const message=e.id==='collectPod'?txt(e.detail):ryuguError(e.detail,{D,txt})
-    return button(e.id==='collectPod'?'pods':'ryugu','<time>'+elapsed(e.t)+'</time><b>⚠ '+message+'</b><small>→</small>','alarm')
+    return button(e.id==='collectPod'?'pods':'ryugu','<time>'+time+'</time><b>⚠ '+message+'</b><small>→</small>','alarm')
    }
-   if(e.type==='podStored')return button('pods','<time>'+elapsed(e.t)+'</time><b>'+txt(e.type)+'</b><small>→</small>')
+   if(e.type==='podStored')return button('pods','<time>'+time+'</time><b>'+txt(e.type)+'</b><small>→</small>')
    const alarm=['lowBattery','coldPack','emptyPack','crewReport','crewWarning','crewWithdraw','broken','down','stalled','tilt','failure','jam','rail','power','linkDown','commandFailed','wearWarning','launchLost','landingLost'].includes(e.type)
-   if(e.type==='lowBattery'&&e.id)return button('jump:'+e.where,'<time>'+elapsed(e.t)+'</time><b>⚠ '+D(...batteryMessage(+e.id.slice(5)))+'</b><small>→</small>','alarm')
-   return button('jump:'+e.where,'<time>'+elapsed(e.t)+'</time><b>'+(alarm?'⚠ ':e.c?'✓ ':'')+
+   if(e.type==='lowBattery'&&e.id)return button('jump:'+e.where,'<time>'+time+'</time><b>⚠ '+D(...batteryMessage(+e.id.slice(5)))+'</b><small>→</small>','alarm')
+   return button('jump:'+e.where,'<time>'+time+'</time><b>'+(alarm?'⚠ ':e.c?'✓ ':'')+
     (e.c?D(...e.c.label)+'　+'+credits(e.cr):e.type==='blocked'?D('Rover route blocked','採掘ローバーの経路なし'):txt(e.type))+'</b><small>'+(e.id?incidentLabel(e.id,D)||e.id:'')+'　→</small>',alarm?'alarm':'')
  }
  return (rows.length?'<b>'+D('Latest notice · select to inspect','最新の知らせ ・ 押すと対象を表示')+'</b><div class="noticeRows">'+render(rows[0])+'</div>':
   overview(D('No notices yet. Job completions and problems appear here.','まだ知らせはありません。作業が終わったときや、問題が起きたときにここに表示します。')))+
-  actions(button('stopOptions',D('When to return to 1×','1× に戻す条件')),button('station:history',D('Incidents & commands','事故・指示の詳細')))+
+  actions(button('stopOptions',D('Fast-forward settings','早送りの設定')),button('station:history',D('Incidents & commands','事故・指示の詳細')))+
   fold('older',D('Earlier notices','以前の知らせ'),rows.length>1?
    '<small>'+D('Newest first. Job notices cover this session.','新しい順です。作業の知らせは今回の起動分です。')+'</small><div class="noticeRows">'+rows.slice(1).map(render).join('')+'</div>':'')
 }

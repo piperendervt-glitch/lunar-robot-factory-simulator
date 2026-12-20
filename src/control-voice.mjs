@@ -1,7 +1,9 @@
 import script from './audio/voice-script.json' with {type:'json'}
+import {takeKey} from './sound.mjs'
+import {predictSlide} from './slide-warning.mjs'
 
-// Recorded lines are Japanese. Battery alerts for rovers 01 to 09 have their
-// own takes; a build without them falls back to a device voice.
+// Keep the delivered Japanese script intact. New takes can be added in
+// either language independently, without modifying the supplied audio.
 const english={
  'opening-01':'Earth Control here. We’re about to launch the first flight of the Lunar Robot Factory project.',
  'opening-02':'Liftoff confirmed. All systems nominal.',
@@ -32,7 +34,7 @@ const english={
  'event-night':'Control here. We’ll be in shadow soon. Check your power reserves.',
  'event-supply':'Supply flight touchdown confirmed. Please give the unloading orders.',
  'event-teach':'Thanks for making all those trips. Let’s teach the machine. Show it the route once and the controller can repeat it.',
- 'guide-rover':'Drive this rover yourself or point to a destination on the ground.',
+ 'guide-rover':'Drive this rover yourself or left-click the ground and choose Move here.',
  'guide-delay':'Radio commands take about 1.3 seconds to reach the Moon. The dashed marker is a prediction.',
  'guide-bucket':'The blade cuts the ground and a screw carries the soil into the tray. The cut stays as a trench.',
  'guide-hopper':'The glowing grate is the hopper that receives soil. The rover can line up the tray for you.',
@@ -57,7 +59,22 @@ const english={
  'battery-09':'Mining rover 09 has 20% battery remaining.',
  'battery-any':'A mining rover has 20% battery remaining.'
 }
-export const lines=Object.fromEntries(script.lines.map(({id,text})=>[id,[english[id],text]]))
+export const lines={
+ ...Object.fromEntries(script.lines.map(({id,text})=>[id,[english[id],text]])),
+ 'guide-first':['Unsure where to start? Select a mining rover and right-click the ground to dig. Right-click the hopper to unload the soil for the sieve.','迷ったら、まず採掘ローバーを選んで、地面を右クリックして砂を掘ってみましょう。ホッパーを右クリックして砂を降ろすと、ふるいにかけられます。'],
+ 'guide-first-power':['Unsure where to start? Open Base power to check what your lander can run. The field guide shows where each machine fits in.','迷ったら、まず「基地の電力」を開いて、最初の便の電気で何が動かせるか見てみましょう。機械の役割は案内でも確認できます。'],
+ 'guide-ryugu-route':['Earth Control here. Try different departure dates on the chart to compare payloads and fuel needs.','こちら地球管制です。図で出発日を動かすと、運べる重さや必要な燃料を比べられます。'],
+ 'guide-ryugu-launch':['We’ve confirmed departure for Ryugu. We’ll keep receiving reports from the lunar base during the flight.','リュウグウへの出発を確認しました。飛行中も、月の基地からの報告はここに届きます。'],
+ 'guide-ryugu-arrival':['We’ve received the first report from above Ryugu. The map also shows our estimate of the spacecraft’s current position.','リュウグウの上空から、最初の報告が届きました。地図には、報告をもとに推定した現在の位置も出ています。'],
+ 'guide-ryugu-touch':['We’ve confirmed contact with the surface. Even the push from digging can lift the spacecraft off the ground here.','地表に触れたのを確認しました。ここでは、地面を掘る反動だけでも機体が浮きます。'],
+ 'guide-ryugu-home':['We’ve confirmed touchdown on the Moon. A mining rover with a lifting arm can carry the sealed pod to the store.','月面への着陸を確認しました。密閉容器は、腕のある採掘ローバーで倉庫まで運べます。'],
+ 'guide-ryugu-loss':['Earth Control here, we’ve lost the spacecraft. You can check its last known status in the flight record.','こちら地球管制、機体を失いました。最後に分かった状況を遠征の記録で確認できます。']
+}
+// The old guided sequence is retained for comparison tests only. Two of
+// its explanations are still used independently in free exploration.
+export const voiceIds=Object.keys(lines).filter(id=>
+ id.startsWith('lesson-')?['lesson-12','lesson-14'].includes(id):
+ !['guide-slide','event-teach','event-supply','event-spill'].includes(id))
 export function batteryMessage(i){
  const id=String(i+1).padStart(2,'0')
  return ['Mining rover '+id+' has 20% battery remaining.','採掘ローバー '+id+' の電池が残り 20% です。']
@@ -66,51 +83,63 @@ export const lessonId=step=>'lesson-'+String(step+1).padStart(2,'0')
 export const hintDue=(now,last)=>now-last>=60000
 const lengths=typeof __LENGTHS__==='undefined'?{}:__LENGTHS__
 
-// One channel. In free exploration an introduction never interrupts another.
-export function radioDesk(sound,explore=false,language=()=> 'ja'){
- const events=operatorEvents(explore),queue=[]
- const spoken=new Set()
- let expeditionId
+const batteryTake=i=>i<9?'battery-'+String(i+1).padStart(2,'0'):'battery-any'
+const take=id=>id.startsWith('lowBattery:')?batteryTake(+id.slice(11)):id
+
+// v36 kept first-use prompts and its unfinished guide queue alongside
+// the world. Earlier event playback was not stored. Recover low-battery
+// crossings only from the received ledger, never from an unsent report.
+export function legacyOperator(introductions,pending,history=[]){
+ const seen={},waiting=[]
+ for(const id of Array.isArray(pending)?pending:[]){
+  if(voiceIds.includes(id)&&introductions?.[id]&&!waiting.includes(id))waiting.push(id)
+ }
+ for(const id of voiceIds)if(introductions?.[id]&&!waiting.includes(id))seen[id]=true
+ for(const e of history)if(e.type==='lowBattery')seen[batteryTake(+e.id.slice(5))]=true
+ return {seen,spoken:Object.keys(seen),pending:waiting}
+}
+
+// 'seen' covers first presentation even when muted or unrecorded. 'spoken'
+// records which actual takes were requested. Save just the unstarted queue,
+// so reloading during a clip cannot play that clip from the beginning.
+export function radioDesk(sound,explore=false,language=()=> 'ja',state={seen:{},spoken:[],pending:[]}){
+ const events=operatorEvents(explore),queue=state.pending
  let lesson,active,until=0,lastAction=0,heldAt,historyLength
- const enqueue=id=>{
-  if(id.startsWith('guide-ryugu-')&&!lengths[id])return
-  if(id===active||queue.includes(id))return
+ const valid=id=>typeof id==='string'&&id!=='guide-slide'&&
+  (Object.hasOwn(lines,id)||/^lowBattery:\d+$/.test(id))
+ const fresh=id=>valid(id)&&!state.seen[take(id)]&&!state.spoken.includes(take(id))
+ function present(id){
+  if(!fresh(id))return false
+  const key=take(id)
+  state.seen[key]=true
+  if(sound.say(key,language())!==false)state.spoken.push(key)
+  return true
+ }
+ function enqueue(id){
+  if(!fresh(id)||queue.some(item=>valid(item)&&take(item)===take(id)))return
   if(id.startsWith('lowBattery:'))queue.unshift(id)
-  else if(lines[id])queue.push(id)
+  else queue.push(id)
  }
  function instruct(id,now){
   lesson=id
   lastAction=heldAt??now
   if(!id){if(!active)sound.silence();return}
   active=undefined
-  sound.say(id)
+  present(id)
  }
  return {
-  introduce:enqueue,
+  introduce:enqueue,present,
+  get warnings(){return events.warnings},
   get pending(){return [...(active?[active]:[]),...queue]},
-  observe(w,notices,now,expedition=false){
-   // During a multi-year expedition many independent lunar nights can
-   // trigger the same line. Keep each incident in the log, speak it once.
-   const mission=expedition?w.ryuguReport?.mission.id:undefined
-   if(mission!=null&&mission!==expeditionId){
-    expeditionId=mission
-    spoken.clear()
-   }
-   const announce=id=>{
-    if(mission!=null){
-     if(spoken.has(id))return
-     spoken.add(id)
-    }
-    enqueue(id)
-   }
-   const reports=events(w,notices,now)
-   for(const report of reports)announce(report.type)
+  observe(w,notices,now,expedition,slides){
+   const reports=events(w,notices,now,slides)
+   for(const report of reports)enqueue(report.type)
    // Only read newly received entries. A long accelerated batch can report
    // more than one battery crossing, including vehicles out of view.
    const n=w.history?.length||0
    for(let k=historyLength??0;k<n;k++){
     const event=w.history[k]
-    if(event.type==='lowBattery'&&(historyLength!=null||notices))announce('lowBattery:'+event.id.slice(5))
+    if(event.type==='lowBattery'&&(historyLength!=null||notices))enqueue('lowBattery:'+event.id.slice(5))
    }
    historyLength=n
    return reports
@@ -130,19 +159,15 @@ export function radioDesk(sound,explore=false,language=()=> 'ja'){
    if(lesson!==id||replay)instruct(id,now)
    if(heldAt==null){
     if(active&&now>=until&&!sound.speaking)active=undefined
-    if(!active&&queue.length&&(!sound.speaking||queue[0]==='lesson-done')){
-     active=queue.shift()
-     until=now+1000*(lengths[active]||8)
-     if(active.startsWith('lowBattery:')){
-      const i=+active.split(':')[1],numbered='battery-'+String(i+1).padStart(2,'0')
-      const take=lengths[numbered]?numbered:lengths['battery-any']&&'battery-any'
-      if(take)sound.say(take)
-      else sound.sayBattery(batteryMessage(i),language())
-     }
-     else sound.say(active)
+    while(!active&&queue.length&&!sound.speaking){
+     const next=queue.shift()
+     if(!present(next))continue
+     active=next
+     const key=take(active)
+     until=now+1000*(lengths[takeKey(key,language())]||lengths[key]||8)
     }
    }
-   const text=active?.startsWith('lowBattery:')?batteryMessage(+active.split(':')[1]):lines[active]
+   const text=active?.startsWith('lowBattery:')?batteryMessage(+active.slice(11)):lines[active]
    return {id,active,text,hint:hintDue(heldAt??now,lastAction)}
   }
  }
@@ -151,9 +176,10 @@ export function radioDesk(sound,explore=false,language=()=> 'ja'){
 // Compare consecutive *received* readings. Do not inspect undisclosed events
 // on the Moon, or replay an old alarm on loading a save.
 export function operatorEvents(explore=false){
- let last,spillBase=[],sliding=[],dump=[]
+ let last,spillBase=[],sliding=[],dump=[],checked=[]
  const sent=new Map()
- return (w,notifications=[],now=performance.now())=>{
+ const warnings=new Map()
+ function observe(w,notifications=[],now=performance.now(),slides=[]){
   const frame=!!w.accounts.paid.frame,light=w.sun.vis,grid=w.grid,ships=w.landers.length
   const result=[]
   function add(type,where='base:base'){
@@ -176,7 +202,22 @@ export function operatorEvents(explore=false){
   w.rovers.forEach((r,i)=>{
    const spilled=r.spilled||0
    if(explore){
-    if(last&&r.sliding&&!sliding[i])add('guide-slide','rover:'+i)
+    const sample=slides[i],start=sample||r.sliding&&!sliding[i]
+    if(start||r.sliding&&w.t-checked[i]>=.5){
+     checked[i]=w.t
+     const prediction=sample?sample.prediction:predictSlide(w,i)
+     const warning=prediction?.reasons.length>0
+     const event={type:warning?'slideDanger':'guide-slide',where:'rover:'+i,i,t:sample?.t??w.t,prediction}
+     const key=event.type+i+(warning?prediction.reasons.join():'')
+     // An ordinary notice must never suppress a new collision warning.
+     const changed=warning&&warnings.get(i)?.prediction.reasons.join()!==prediction.reasons.join()
+     if(warning)warnings.set(i,{...event,until:now+5000})
+     else warnings.delete(i)
+     if(last&&(changed||start)&&now-(sent.get(key)??-Infinity)>=60000){
+      sent.set(key,now)
+      result.push(event)
+     }
+    }else if(!r.sliding&&now>=warnings.get(i)?.until)warnings.delete(i)
     if(spilled>(spillBase[i]??spilled)&&!dump[i]){
      add('guide-spill','rover:'+i)
      dump[i]=true
@@ -195,4 +236,6 @@ export function operatorEvents(explore=false){
   last={frame,light,grid,ships}
   return result
  }
+ observe.warnings=warnings
+ return observe
 }

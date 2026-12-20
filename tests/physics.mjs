@@ -1974,3 +1974,29 @@ await import('./clock41-physics.mjs')
 await import('./ryugu-craft41-physics.mjs')
 await import('./pods41-physics.mjs')
 await import('./route41-physics.mjs')
+await import('./voice42-physics.mjs')
+await import('./ryugu42-physics.mjs')
+{
+ const {couple,anchorDelta,groundRange}=await import('../src/gestures.mjs')
+ const {progressLimit}=await import('../src/field-orders.mjs')
+ // Twice (half turn + one width). 2(1+2), 2(2+4), 2(4+10) seconds.
+ assert.equal(progressLimit({yaw:Math.PI,blade:.5},1),6)
+ assert.equal(progressLimit({yaw:Math.PI/2,blade:.25},1),12)
+ assert.equal(progressLimit({yaw:Math.PI/4,blade:.2},2),28)
+ // Vertical drop / downward component of unit ray. 5/1, 6/(3/5), 3/(1/4).
+ assert.equal(groundRange(5,-1),5)
+ assert.equal(groundRange(6,-.6),10)
+ assert.equal(groundRange(3,-.25),12)
+ assert.equal(groundRange(3,-.01),null)
+ // A 10 px horizontal span doubles, turns 90° CCW, then reverses at half scale.
+ const o={x:0,y:0},b={x:10,y:0}
+ for(const [x,y,zoom,turn,tilt] of [[20,0,.5,0,0],[0,-10,1,-Math.PI/2,-5],[-5,0,2,Math.PI,0]]){
+  const q=couple(o,b,o,{x,y})
+  assert.equal(q.zoom,zoom);assert.equal(q.turn,turn);assert.equal(q.tilt,tilt)
+ }
+ // A point at (+6,-4) relative to the centre moves half way, stays, or moves back a full offset.
+ for(const [scale,x,y] of [[.5,3,-2],[1,0,0],[2,-6,4]]){
+  const p=anchorDelta({x:-2,y:3},{x:4,y:-1},scale)
+  assert.ok(p.x===x&&p.y===y)
+ }
+}

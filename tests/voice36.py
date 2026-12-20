@@ -36,7 +36,7 @@ with sync_playwright() as sw:
     press=page.keyboard.press
     click('liftoff')
     click('skip')
-    click('close')
+    assert page.locator('#firstSteps').is_visible()
     for obj in ['hopper','sieve','furnace','builder0','hopper']:
         click('machine:'+obj)
     press('i')
@@ -48,7 +48,10 @@ with sync_playwright() as sw:
     click('teachMenu')
     press('Escape')
     press('e')
-    expected=['opening-06']+['guide-'+s for s in ('welcome','hopper','sieve','kiln','builder','electric','map','rover','route','bucket')]
+    expected=['opening-06','guide-welcome']
+    if 'guide-first' in clips.values():
+        expected.append('guide-first')
+    expected+=['guide-'+s for s in ('hopper','sieve','kiln','builder','electric','map','rover','route','bucket')]
     try:
         page.wait_for_function("calls.some(e=>e.id==='guide-bucket'&&e.event==='ended')",timeout=160000)
     finally:
@@ -68,19 +71,22 @@ with sync_playwright() as sw:
     page.on('pageerror',lambda e:errors.append(str(e)))
     page.add_init_script(monitor)
     page.goto(Path('play/LunarRobotFactorySimulator.html').resolve().as_uri())
-    for k in ['planFlight','level:standard','launch','skip','close']:
+    for k in ['planFlight','level:standard','launch','skip']:
         click(k)
     click('machine:hopper')
     for k in ['1','e','Space']:
         page.keyboard.press(k)
-    pending=page.evaluate("JSON.parse(localStorage.getItem('lrfs31.pendingGuides'))")
+    operator=page.evaluate("JSON.parse(localStorage.getItem('lrfs37.world')).operator")
+    pending=operator['pending']
     print('Saved',pending)
     assert 'guide-hopper' in pending and 'guide-delay' in pending,pending
     page.reload()
     click('resume')
     page.wait_for_function("calls.some(e=>e.id==='guide-delay'&&e.event==='ended')",timeout=120000)
     ended=page.evaluate("calls.filter(e=>e.event==='ended').map(e=>e.id)")
-    assert ended[:pending.index('guide-delay')+1]==pending[:pending.index('guide-delay')+1],ended
+    audible=[id for id in pending[:pending.index('guide-delay')+1] if id in clips.values()]
+    assert ended[:len(audible)]==audible,ended
+    assert not set(ended).intersection(operator['spoken']),operator
     assert page.evaluate("calls.every(e=>e.count<=1&&e.event!=='error')")
     assert not errors,errors
     print('PASS resumed queue through first delayed operation',ended)

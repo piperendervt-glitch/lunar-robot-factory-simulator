@@ -50,7 +50,12 @@ def explore(browser, locale):
         for coord in expected:
             assert f'{coord:.1f} m' in info,info
         if index==7:
-            page.mouse.click(x,y,button='right')
+            page.mouse.click(x,y)
+            move=page.locator('#fieldMenu [data-key="menuOrder:move"]:visible')
+            assert move.inner_text()==('ここへ移動' if locale.startswith('ja') else 'Move here')
+            pending=read()
+            assert pending['open'] and not pending['goal'] and pending['pos']==start['pos'],pending
+            move.click()
             order=read()
             assert order['open'] and order['goal'] and math.dist(order['goal'],expected)<.8,order
         press('Escape')
@@ -68,4 +73,4 @@ with sync_playwright() as api:
     for locale in ['ja-JP','en-US']:
         explore(browser, locale)
     browser.close()
-print('PASS K, visit all six sites, inspect, optional right-click, Esc keeps the route and camera')
+print('PASS K, visit all six sites, inspect, optional left-click and Move here, Esc keeps the route and camera')

@@ -1,13 +1,18 @@
 import {PRELUDE,flightFrame} from './opening.mjs'
 import {TERMINAL} from './physics.mjs'
+import {takeKey} from './sound.mjs'
 
 // The track coordinates are the original camera edit. The playback clock
 // stretches only the countdown and the bay opening, never the 3.85 s fall.
 const lengths=typeof __LENGTHS__==='undefined'?{}:__LENGTHS__
 const takes=[6.8,2.96,7.1,11.6,8.5,5.6]
-const pad=(lengths['opening-01']||takes[0])+.7
+// Use the longer take for the two adjustable shots so that changing
+// languages during a pause cannot jump the flight to another position.
+const duration=(id,lang)=>lengths[takeKey(id,lang)]||lengths[id]||takes[Number(id.at(-1))-1]
+const windowFor=id=>Math.max(duration(id,'ja'),duration(id,'en'))
+const pad=windowFor('opening-01')+.7
 const delay=pad-3.5
-const end=PRELUDE+4+delay+(lengths['opening-06']||takes[5])+.65
+const end=PRELUDE+4+delay+windowFor('opening-06')+.65
 const cuts=[[0,0],[pad,3.5],[PRELUDE+4+delay,PRELUDE+4],[end,PRELUDE+9]]
 // Short repeat: liftoff, a glimpse of the transfer, then landing.
 const clips=[[pad,8.5+delay],[51+delay,55+delay],[PRELUDE+delay,end]]
@@ -43,8 +48,7 @@ export function flightEvent(f){
  if(f.phase==='deploy'&&f.altitude===0&&f.speed===0)return 'opening-06'
 }
 const repeat=id=>id==='opening-02'||id==='opening-06'
-const duration=id=>lengths[id]||takes[Number(id.at(-1))-1]
-export function flightRadio(){
+export function flightRadio(language=()=> 'ja'){
  const heard=new Set()
  let previous=-Infinity,until=-Infinity,active
  return (f,time,short=false)=>{
@@ -55,7 +59,7 @@ export function flightRadio(){
   if(id&&(!short||repeat(id))&&!heard.has(id)){
    heard.add(id)
    active=id
-   until=time+duration(id)
+   until=time+duration(id,language())
   }
   return time<until?active:undefined
  }

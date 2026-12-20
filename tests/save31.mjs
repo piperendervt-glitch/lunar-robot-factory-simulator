@@ -11,7 +11,7 @@ const load=(v,data)=>loadMission(key=>key===slot(v)?data:null)
 const bytes=w=>JSON.stringify(w)
 const current=init()
 assert.equal(MIN_SAVE,22)
-assert.equal(SAVE_VERSION,36)
+assert.equal(SAVE_VERSION,37)
 function check(v,data){
  const saved=JSON.parse(data)
  assert.equal(saved.v,v)
@@ -162,4 +162,4 @@ for(const [index,path] of paths.entries()){
  check(v,data)
  checked.push(v)
 }
-console.log('PASS save migration v19–36, reset, invalid slot, costs, stock, clock and replay. Historical files:',checked.join(', ')||'none')
+console.log('PASS save migration v19–37, reset, invalid slot, costs, stock, clock and replay. Historical files:',checked.join(', ')||'none')

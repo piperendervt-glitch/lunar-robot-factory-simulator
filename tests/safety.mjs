@@ -6,7 +6,8 @@ import {architectureQuote,installArchitecture} from '../src/architecture.mjs'
 import {instruments,recommendations,flareNotice,hazardText,limits} from '../src/safety.mjs'
 import {draw} from '../src/incidents.mjs'
 import {sky} from '../src/physics.mjs'
-import {stopReason} from '../src/playback.mjs'
+import {stopReason,playbackOptions} from '../src/playback.mjs'
+const safetyStops=playbackOptions({safety:false})
 import {simulate} from '../src/sim-batch.mjs'
 import {initRadio} from '../src/radio.mjs'
 import {initEarth} from '../src/earth.mjs'
@@ -97,14 +98,14 @@ for(const [preset,outcome,health] of [['intro','warning','well'],['standard','in
  // inside the exposure countdown, after the first signal but before harm.
  const w=bench(),h=w.habitats[0]
  h.hole=true;h.refill=false
- const first=simulate(w,{ticks:18000,speed:1000})
+ const first=simulate(w,{ticks:18000,speed:1000,off:safetyStops})
  assert.equal(first.reason,'crewWarning')
  assert.ok(first.used<18000&&!w.crew.reports.length)
  run(w,371.1)
  assert.ok(w.crew.warnings.find(a=>a.key==='depress').danger>0)
  const resumed=copy(w),uninterrupted=copy(w)
- const a=simulate(w,{ticks:4500,speed:1000})
- const b=simulate(resumed,{ticks:4500,speed:1000})
+ const a=simulate(w,{ticks:4500,speed:1000,off:safetyStops})
+ const b=simulate(resumed,{ticks:4500,speed:1000,off:safetyStops})
  assert.equal(a.reason,'crewReport');assert.equal(a.used,b.used)
  assert.deepEqual(copy(w),copy(resumed))
  const c=simulate(uninterrupted,{ticks:4500,speed:1000,off:{safety:true}})
@@ -139,7 +140,7 @@ for(const [preset,outcome,health] of [['intro','warning','well'],['standard','in
  assert.equal(w.downlink.report.crew.reports.length,0)
  const resumed=copy(w)
  resumed.earthHorizon=-Math.PI/2;resumed.span=null
- const result=simulate(resumed,{ticks:3600,speed:100})
+ const result=simulate(resumed,{ticks:3600,speed:100,off:safetyStops})
  assert.equal(result.reason,'crewReport')
  assert.equal(resumed.downlink.report.crew.reports.length,1)
 }

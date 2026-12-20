@@ -89,7 +89,7 @@ export function workDesk(root,menu,{D,button,send,note,duration,refresh,ui}){
   const place=q=>coords(q)+' · '+n(q.z,2)+' m'
   const telemetry='<div class="ryRead">'+row(D('Last report · '+age+' min ago','最後の報告 · '+age+' 分前'),phase(s))+
    '<small>'+place(s)+' · '+n(s.battery/3600,0)+' Wh</small></div>'+
-   row(D('Now · estimated','いまの推定'),phase(now))+'<b>'+place(now)+'</b>'+
+   row(D('Now · estimated','いまの推定'),now.phase===s.phase?D('Unchanged','変化なし'):phase(now))+'<b>'+place(now)+'</b>'+
    '<small>'+D('Latitude / longitude · height above local ground','緯度 / 経度 · 真下の地面・岩からの高さ')+'</small>'+
    row(D('Sun angle / ground temperature','太陽の高さ / 地表の温度'),n(p.elevation*180/Math.PI)+'° · '+n(sun.temperature,0)+' K')+
    row(D('Solar power / charge left','発電 / 電池の残り'),n(p.solar,0)+' W · '+n(now.battery/3600,0)+' Wh')+
@@ -113,7 +113,8 @@ export function workDesk(root,menu,{D,button,send,note,duration,refresh,ui}){
    row(D('Carbon / water','炭素 / 水'),n(now.carbon,4)+' / '+n(now.water,3)+' kg')+
    row(D('Grip / recoil','支える力 / 掘る反動'),n(forces(now).hold,2)+' / '+n(forces(now).reaction,2)+' N')+
    row(D('Rock held','つかんだ岩'),now.fixed?'#'+now.rock:'—')+
-   '<small>'+D('Left drag to pan, middle drag to rotate, wheel to zoom. Right-click rock or ground to add work.','左ドラッグで移動、中ボタンのドラッグで回転、ホイールで拡大。岩や地面を右クリックすると作業を追加します。')+'</small>'
+   '<small>'+D('Left drag to pan, middle or Alt + left drag to rotate, wheel to zoom. Right-click rock or ground to add work. Send the plan to start it.',
+    '左ドラッグで移動、中または Alt＋左ドラッグで回転、ホイールで拡大縮小。岩や地面を右クリックすると計画に作業を追加します。実行には送信が必要です。')+'</small>'
   const queue=orders.map((o,i)=>{
    const q=preview.rows[i]
    return '<li><div>'+button('ryUp:'+i,D('Move up','上へ'),'',i===0)+button('ryDown:'+i,D('Move down','下へ'),'',i===orders.length-1)+button('ryRemove:'+i,D('Remove','取り消す'))+
@@ -152,6 +153,8 @@ export function workDesk(root,menu,{D,button,send,note,duration,refresh,ui}){
  function pick(hit){
   if(!now)return
   const {kind,lat,lon,x,y,id,right}=hit
+  if(right&&!selected){note(D('Select the robot first.','まず機体を選んでください。'));return}
+  if(right&&kind==='robot'){note(D('Choose a rock or the ground.','岩か地面を選んでください。'));return}
   if(kind==='robot'){
    selected=true;menu.hidden=true;tab='state';log=false
   }else if(right){
@@ -167,7 +170,7 @@ export function workDesk(root,menu,{D,button,send,note,duration,refresh,ui}){
     (choices.map((a,i)=>'<section><b>'+([D('Low arc','低く'),D('High arc','高く')][i])+' · '+D('Stops off target by ','止まる所のずれ ')+n(a.miss,2)+' m</b>'+
      '<small>'+arcText(a)+'</small>'+group((s.z>0?'':button('ryJump:'+i,D('Jump ','脚で跳ぶ ')+n(a.energy,2)+' J'))+
       button('ryJet:'+i,D('Jet ','噴射 ')+fuel(a)))+'</section>').join('')||'<small>'+D('No path found','届く跳び方が見つかりません')+'</small>')+
-    group((kind==='rock'?addButton('grip-'+id,D('Grip','つかむ')):'')+button('ryCancel',D('Cancel','取り消し')))
+    group((kind==='rock'?addButton('grip-'+id,D('Grip','つかむ')):button('ryMineHere',D('Dig here','ここを掘る')))+button('ryCancel',D('Cancel','取り消し')))
    menu.hidden=false
    menu.style.left=Math.max(5,Math.min(x,innerWidth-root.offsetWidth-menu.offsetWidth-18))+'px'
    menu.style.top=Math.max(6,Math.min(y,innerHeight-menu.offsetHeight-10))+'px'
@@ -182,7 +185,8 @@ export function workDesk(root,menu,{D,button,send,note,duration,refresh,ui}){
    const params={grip:{id:+id},mine:{kg},touch:{speed},heat:{temperature,seconds:minutes*60,watts},
     wait:{seconds:wait*60},jet:{east,north,up},hop:{east,north,up},drive:{speed:rim,seconds:drive}}
    add({action,...params[action]})
-  }else if(cmd==='ryJump'||cmd==='ryJet')add({action:cmd==='ryJump'?'hop':'jet',...choices[i].velocity,target})
+  }else if(cmd==='ryMineHere'&&target)add({action:'mine',kg:fields.kg,point:{...target}})
+  else if(cmd==='ryJump'||cmd==='ryJet')add({action:cmd==='ryJump'?'hop':'jet',...choices[i].velocity,target})
   else if(cmd==='ryTools'){tab=value;log=false}
   else if(cmd==='ryPlan'){log=false;root.scrollTop=root.scrollHeight}
   else if(cmd==='rySend'){

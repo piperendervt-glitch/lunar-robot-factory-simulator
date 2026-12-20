@@ -8,8 +8,9 @@ import {launchQuote,defaultSite} from '../src/ryugu.mjs'
 import {craftEstimate,referencePlan,dayCheck} from '../src/ryugu-estimate.mjs'
 import {forecast} from '../src/ryugu-surface.mjs'
 
-const dir='logs/ryugu41/'
-const {base,efficient}=JSON.parse(readFileSync(dir+'search.json','utf8'))
+const verify=process.argv.includes('--verify42')
+const dir=verify?'logs/controls42/':'logs/ryugu41/'
+const {base,efficient}=JSON.parse(readFileSync('logs/ryugu41/search.json','utf8'))
 const key=process.argv[2],row={first:efficient.top[0],upper:efficient.top[1],lower:efficient.bottom.at(-1)}[key]
 assert.ok(row)
 let w=await startWorld('ready')
@@ -64,6 +65,11 @@ w=copy
 go(1887*DAY+3600)
 log('departed',{burns:w.ryugu.burns,spent:w.ryugu.spent,remaining:w.ryugu.leftBehind})
 assert.equal(w.ryugu.phase,'back')
+if(verify){
+ const {contracts}=await import('../src/contracts.mjs')
+ assert.deepEqual(Object.keys(w.accounts.paid).sort(),contracts.map(c=>c.id).sort())
+ log('all contracts',{count:contracts.length,credits:w.credits,paid:w.accounts.paid})
+}
 go(2137*DAY)
 log('landed',w.ryuguLog.landings)
 assert.equal(w.ryugu.phase,'home')

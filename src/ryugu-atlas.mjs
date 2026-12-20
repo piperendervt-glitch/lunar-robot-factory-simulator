@@ -159,7 +159,7 @@ export function atlas(q,b,ry){
  q.fillText(ja?'北 ↑　 東 →':'N ↑   E →',18,top-9)
  if(w>660){
   q.textAlign='center'
-  const hint=ry.mission.phase==='surface'?
+  const hint=ry.mission.phase==='surface'&&ry.selected?
    (ja?'ダブルクリックで拡大　・　右クリックで作業を追加':'Double-click to focus  ·  Right-click to add a task'):
    (ja?'ダブルクリックで拡大':'Double-click to focus')
   q.fillText(hint,w/2,top-9)
@@ -261,7 +261,8 @@ export function pointerLabel(q,ry,w,h,hover){
  const title=kind==='robot'?(active?(ja?'機体を見る':'Inspect robot'):(ja?'機体':'Robot')):kind==='rock'?
   (ja?'岩 ':'Rock ')+hover.id+' · '+hover.diameter.toFixed(1)+' m · '+(hover.mass/1e3).toFixed(1)+' t':
   coord(hover)+' · '+(ja?'がれき ':'Rubble ')+available(hover,s).toFixed(1)+' kg'
- const act=!active||kind==='robot'?'':kind==='rock'?(ja?'右クリックで「つかむ」を追加':'Right-click to add grip'):(ja?'右クリックで「ここを掘る」を追加':'Right-click to add digging here')
+ const act=!active?'':kind==='robot'?(ja?'左クリックで機体を選択':'Left-click to select'):!ry.selected?
+  (ja?'作業には機体を選択':'Select the robot to add work'):kind==='rock'?(ja?'右クリックで「つかむ」を追加':'Right-click to add grip'):(ja?'右クリックで「ここを掘る」を追加':'Right-click to add digging here')
  dot(q,x,y,8,kind==='robot'?mint:amber)
  const left=clamp(x+17,8,w-235),top=clamp(y+15,75,h-145)
  label(q,left,top,title,ice)

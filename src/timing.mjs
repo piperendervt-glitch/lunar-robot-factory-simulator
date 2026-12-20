@@ -82,7 +82,7 @@ function roverSeconds(w,r,grid){
 
 // Run only the speed controller along each straight, with a stop and a
 // turn at corners. No world mutations or speculative settlement solves.
-function carriageSeconds(w,j){
+export function carriageSeconds(w,j){
  const back=j.fixed||j.phase==='back'
  const {rail,spin,climb}=railRates(w,PLANT)
  if(j.stuck||!back&&j.warnings?.includes('rail'))return Infinity

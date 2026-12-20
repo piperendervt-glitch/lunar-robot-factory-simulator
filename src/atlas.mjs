@@ -1,3 +1,4 @@
+import {bindGestures} from './gestures.mjs'
 import {chartFrame,relief,atlasPlaces} from './atlas-terrain.mjs'
 import {surveyed,surveyCorner,surveyLimit} from './lola.mjs'
 import {terrainNodes,SCALE} from './terrain.mjs'
@@ -113,7 +114,7 @@ function raster(){
   return {patch:preview||patch,painting:!!work}
  }
 }
-function paint(g,f,w,patch,objects,D,index,mark,large){
+function paint(g,f,w,patch,objects,D,index,mark,large,selection,hot){
  const {width:W,height:H,scale:z,angle}=f,px=f.pixel,r=w.rovers[index]
  const hits=[]
  const stroke=(points,color,width=1,dash=[])=>{
@@ -189,6 +190,15 @@ function paint(g,f,w,patch,objects,D,index,mark,large){
   stroke(pts,ink,4);stroke(pts,yellow,2.4,[6,3])
  }
  const labels=[],vehicles=atlasSymbols(w,objects,D)
+ for(const j of [...w.jobs,...(w.railPlans||[])])if(j.dest&&!j.fixed&&!j.retreat&&!j.salvage){
+  const [x,y]=px(j.dest),d=Math.max(5,z)
+  g.save();g.translate(x,y);g.rotate(angle);g.fillStyle='#6dceff55';g.strokeStyle='#7cd9ff'
+  g.setLineDash([4,2]);g.fillRect(-d/2,-d/2,d,d);g.strokeRect(-d/2,-d/2,d,d);g.restore()
+  if(large){
+   const name=D('Planned ','予定 ')+(j.who?'B':'A')
+   labels.push({x:x+d/2,y,name,width:g.measureText(name).width,color:cyan})
+  }
+ }
  // There can be several levels at one footprint, notably the screen
  // immediately below the hopper. Keep a pick target for every level.
  const priority=s=>s.icon==='rover'?s.obj.id===index?0:1:s.icon==='hopper'?2:
@@ -202,13 +212,15 @@ function paint(g,f,w,patch,objects,D,index,mark,large){
    x=W/2+(x-W/2)*k;y=H/2+(y-H/2)*k
   }
   if(x< -8||y< -8||x>W+8||y>H+8)return
-  const selected=s.obj?.kind==='rover'&&s.obj.id===index
+  const match=o=>o&&o.kind===s.obj?.kind&&o.id===s.obj.id
+  const selected=s.obj?.kind==='rover'?selection.rovers.includes(s.obj.id):match(selection.object)
+  if(match(hot)){g.strokeStyle=white;g.beginPath();g.arc(x,y,13,0,2*pi);g.stroke()}
   const major=selected||edge||s.icon==='hopper'||s.icon==='ice'||s.icon==='sun'||s.icon==='power'
-  const hidden=!edge&&s.icon!=='rover'&&hits.some(h=>!h.hidden&&Math.hypot(h.x-x,h.y-y)<(large?21:13))
+  const hidden=!selected&&!edge&&s.icon!=='rover'&&hits.some(h=>!h.hidden&&Math.hypot(h.x-x,h.y-y)<(large?21:13))
   hits.push({x,y,s,hidden})
   if(hidden)return
   icon(s.icon,x,y,s.angle==null?0:pi/2+angle-s.angle,selected)
-  if(large&&s.name&&(major||z>20&&s.obj?.kind==='equipment')){
+  if(s.name&&(selected||large&&(major||z>20&&s.obj?.kind==='equipment'))){
    const name=(selected&&z<1&&distance(s,{x:-3,y:-1})*z<12?D('Base · ','基地 ・ '):'')+s.name.split(' · ')[0]
    labels.push({x,y,name,width:g.measureText(name).width,color:colors[s.icon]})
   }
@@ -244,8 +256,8 @@ function paint(g,f,w,patch,objects,D,index,mark,large){
  return hits
 }
 
-export function createAtlas(el,{D,select,go,onOpen,estimate}){
- let open=false,w,index,mark,objects,frame,hits=[],drag,language,dynamic,hasSoil,dirty=true,last=0,painting=false,queued=false
+export function createAtlas(el,{D,tap,box,onOpen,estimate,hoverHint,selection,closeMenu}){
+ let open=false,w,index,mark,objects,frame,hits=[],edge,hot,language,dynamic,hasSoil,dirty=true,last=0,painting=false,queued=false
  let hover,revision=0
  let mini={x:-2,y:-3,angle:0,span:16,follow:true},big={x:0,y:0,angle:0,span:1440}
  const state=()=>open?big:mini
@@ -277,14 +289,14 @@ export function createAtlas(el,{D,select,go,onOpen,estimate}){
   hasSoil=mappedSoil(w).length>0
   places.innerHTML=atlasPlaces(w,D).map(({name},i)=>button(i,name)).join('')+
    (hasSoil?button('soil',D('Zoom to disturbed ground','掘った跡・盛り土を拡大'),D('Zoom to the nearest cut or fill','近くの掘った跡・盛り土を拡大')):'')
-  key.innerHTML='<div>'+D('Click ground to drive · Click a machine to inspect · Drag to pan','地面をクリックで移動　機械をクリックで確認　ドラッグで地図を移動')+'</div>'+
+  key.innerHTML='<div>'+D('Left · select or move menu　Right · dig / unload　Shift · queue　Drag · pan','左で選択・移動メニュー　右で掘る・降ろす　Shift で予約　ドラッグで移動')+'</div>'+
    '<div>'+[['#b9a98a','Sun','日なた'],['#385374','Shade','日陰'],['#1e80aa','Permanent shadow','永久影'],['#bc7960','Steep slope','急斜面'],[cutColor,'Cut','掘った跡'],[fillColor,'Fill','盛り土'],[yellow,'Route','経路']].map(([c,e,j])=>'<span><b style="background:'+c+'"></b>'+D(e,j)+'</span>').join('')+'</div>'
  }
  function toggle(value=!open){
   clearTimeout(hover)
   open=!!value
   el.classList.toggle('wide',open)
-  drag=null;tip.hidden=picks.hidden=true;dirty=true
+  closeMenu();edge=hot=null;tip.hidden=picks.hidden=true;dirty=true
   if(open)onOpen?.()
   if(open&&w&&mark?.id?.startsWith('area')){
    big={x:mark.x,y:mark.y,span:mark.span,angle:0}
@@ -302,7 +314,8 @@ export function createAtlas(el,{D,select,go,onOpen,estimate}){
  function zoom(factor,mouse){
   clearTimeout(hover);tip.hidden=true
   const v=state(),span=clamp(v.span*factor,4,35000)
-  if(!v.follow&&mouse){
+  if(mouse){
+   if(v.follow){v.follow=false;controls()}
    v.x=mouse.x+(v.x-mouse.x)*span/v.span
    v.y=mouse.y+(v.y-mouse.y)*span/v.span
   }
@@ -335,35 +348,28 @@ export function createAtlas(el,{D,select,go,onOpen,estimate}){
   }
   return {x,y,p:frame.metres(x,y),hit}
  }
- canvas.addEventListener('contextmenu',e=>e.preventDefault())
- canvas.addEventListener('wheel',e=>{
-  e.preventDefault();e.stopPropagation()
-  if(frame)zoom(e.deltaY<0?.72:1/.72,at(e).p)
- },{passive:false})
- canvas.addEventListener('pointerdown',e=>{
+ function rotate(turn){
+  const v=state()
+  v.angle-=turn;v.follow=false;dirty=true;redraw()
+ }
+ function panKeys(dt,x,y){
   if(!frame)return
-  clearTimeout(hover);tip.hidden=true
-  picks.hidden=true
-  canvas.setPointerCapture(e.pointerId)
-  drag={...at(e),frame,button:e.button}
- })
- canvas.addEventListener('pointermove',e=>{
-  if(!frame)return
-  clearTimeout(hover)
-  const serial=++revision
-  const {x,y,p,hit}=at(e)
-  if(drag){
-   if(distance({x,y},drag)<4&&!drag.moved)return
-   const v=state(),b=drag.frame.metres(x,y)
-   v.x=drag.frame.x+drag.p.x-b.x;v.y=drag.frame.y+drag.p.y-b.y
-   if(!drag.moved){v.follow=false;controls()}
-   drag.moved=dirty=true;tip.hidden=true;redraw()
-  }else{
+  const p=frame.metres(frame.width/2+x*dt*frame.span*frame.scale*.55,frame.height/2-y*dt*frame.span*frame.scale*.55)
+  Object.assign(state(),p,{follow:false});dirty=true;redraw()
+ }
+ const hitAt=({x,y})=>at({clientX:x,clientY:y})
+ function hoverAt(pos){
+   const bounds=canvas.getBoundingClientRect()
+   edge={x:pos.x-bounds.left,y:pos.y-bounds.top,width:bounds.width,height:bounds.height}
+   clearTimeout(hover)
+   const serial=++revision
+   const {x,y,p,hit}=hitAt(pos)
+   hot=hit?.obj;canvas.style.cursor=hit?'pointer':'crosshair'
    if(!open&&!hit){tip.hidden=true;return}
    if(!picks.hidden)return
    if(hit)Object.assign(p,{x:hit.x,y:hit.y})
    const measured=surveyed(p.x,p.y)&&!w.terrain.estimated
-   let info=(hit?.name||'')+(open?'\nX '+number(p.x)+'　Y '+number(p.y):'')
+   let info=(hit?.name||D('Ground','地面'))+' · '+hoverHint(hit?.obj||p)+(open?'\nX '+number(p.x)+'　Y '+number(p.y):'')
    if(open&&measured){
     const {z,ice,light,shadow,grade,kelvin,dz}=groundObservation(w,p)
     info+='\n'+D('Height ','標高差 ')+number(z)+'　'+D('Slope ','勾配 ')+Math.round(grade*100)+'%　'+Math.round(kelvin)+' K'
@@ -387,20 +393,15 @@ export function createAtlas(el,{D,select,go,onOpen,estimate}){
      if(revision===serial&&!tip.hidden&&!el.hidden)show(info.trim()+'\n'+note)
     })
    },260)
-  }
- })
- canvas.addEventListener('pointerleave',()=>{clearTimeout(hover);tip.hidden=true})
- canvas.addEventListener('pointercancel',()=>{drag=null})
- canvas.addEventListener('pointerup',e=>{
-  const old=drag;drag=null
-  if(!old||old.moved||!frame)return
-  const {hit,p,x,y}=at(e)
+ }
+ function clickMap(e){
+  const {hit,p,x,y}=hitAt(e)
   const apply=s=>{
    picks.hidden=true
-   if(s?.obj&&(old.button!==2||s.obj.kind==='samplePod'))select(s.obj)
-   else go(old.button!==2&&s&&['ice','pin','sun'].includes(s.icon)?{x:s.x,y:s.y}:p)
+   const pt=s?{x:s.x,y:s.y,...s.obj}:p
+   tap(pt,e,true)
   }
-  if(hit?.obj&&old.button!==2){
+  if(hit?.obj&&!e.shift&&e.button!==2){
    const group=hits.filter(a=>a.s.obj&&(a.s===hit||a.hidden&&Math.hypot(x-a.x,y-a.y)<(open?21:13)))
    if(group.length>1){
     tip.hidden=true;picks.replaceChildren()
@@ -416,6 +417,19 @@ export function createAtlas(el,{D,select,go,onOpen,estimate}){
    }
   }
   apply(hit)
+ }
+ bindGestures(canvas,{enabled:()=>!!frame,
+  begin:()=>{clearTimeout(hover);closeMenu();tip.hidden=picks.hidden=true},
+  orbit:rotate,zoom:(factor,p)=>zoom(factor,hitAt(p).p),box:(rect,done)=>box(rect,done,r=>{
+   const [x,y]=frame.pixel(r),b=canvas.getBoundingClientRect()
+   return [x+b.left,y+b.top]
+  }),
+  pan:(a,b)=>{
+   const v=state(),p=hitAt(a).p,q=hitAt(b).p
+   v.x+=p.x-q.x;v.y+=p.y-q.y
+   if(v.follow){v.follow=false;controls()}
+   dirty=true;redraw()
+  },tap:clickMap,hover:hoverAt,leave:()=>{clearTimeout(hover);tip.hidden=true;edge=hot=null}
  })
  function draw(world,i=0,pin=null,items=[]){
   w=world;index=i;mark=pin;objects=items
@@ -437,9 +451,9 @@ export function createAtlas(el,{D,select,go,onOpen,estimate}){
   const {patch,painting:active}=renderTile(w,frame,open)
   painting=active
   g.setTransform(ratio,0,0,ratio,0,0)
-  hits=paint(g,frame,w,patch,items,D,index,mark,open)
+  hits=paint(g,frame,w,patch,items,D,index,mark,open,selection(),hot)
   last=now;dirty=false
   if(painting)redraw()
  }
- return {draw,toggle,focus,get open(){return open}}
+ return {draw,toggle,focus,rotate,panKeys,get edge(){return edge},get open(){return open}}
 }

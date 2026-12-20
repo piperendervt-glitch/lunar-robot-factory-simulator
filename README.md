@@ -24,7 +24,7 @@ For a buried store choose **Cut and cover**. Transfer chips under **More**. For 
 
 Under **More → Three control layers**, fit chips, request a plan and decide whether to cache it on the Moon. One chip saves imports but pauses the procedure during a blackout. Two keep the accepted plan running. [Test records and images](logs/deep30/index.html) are in Japanese.
 
-Save version 28 can import a version 25, 26 or 27 world and leaves the original slot intact.
+See the [control reference](docs/controls42.md), [operator scripts and recordings](docs/voice-todo.md) and [slide warnings](docs/slide42.md) for details in Japanese.
 
 ### Residents, investigations and spacewalks
 
@@ -34,9 +34,13 @@ Under **Spacewalk**, complete prebreathing and command the exit. Delegate a task
 
 ## Play offline
 
-Choose **Launch** for the standard cargo or **Launch details** to plan a different flight. The chart in the corner shows your trajectory, elapsed flight time and distance to each world. It switches to the landing site and altitude on descent. Earth Control speaks Japanese with subtitles in your display language. Open the gear to mute the voice or shorten repeat flights. At touchdown choose **Take control** to see the controls. You can explore immediately and reopen the guide with **K**. A hint can appear after 60 seconds without input.
+Choose **Launch** for the standard cargo or **Launch details** to plan a different flight. The chart in the corner shows your trajectory, elapsed flight time and distance to each world. It switches to the landing site and altitude on descent. You can also start at a developed base, a base ready for an expedition, or above Ryugu after a flight from the Moon or directly from Earth.
 
-Use **Esc** or the gear to pause, save, load, change settings, read the field guide, return to the title screen or quit. Saves made in flight resume at touchdown. [Flight chart and radio cues](docs/flight35.md) · [Controls and terms](docs/wording35.md)
+Choose **Take control** to explore the landing site. With standard cargo, left-click a mining rover, right-click soil to dig, then right-click the hopper to unload. Select the sieve and turn it on to separate the fine grains used for sintering. **First steps** suggests up to three things you can do with the equipment and materials you have. Pick any order, use **Where?** to mark a location, or dismiss the suggestions and mouse tips. **K** reopens the field guide, starting with a diagram of the flow from soil to finished parts and the current state of each stage.
+
+Earth Control plays each line once per world, in the selected language. English lines and a few new Japanese lines currently have subtitles only. Changing language stops the current voice and changes the subtitles. The next line uses the new language. Open the gear menu to mute the voice or shorten repeat flights.
+
+Use the gear to pause, save, load, change settings, read the guide, return to the title screen or quit. **Esc** closes a menu, clears a selection or exits placement. With nothing selected in Base, **Esc** opens the pause menu. Saves made in flight resume at touchdown. [Flight chart and radio cues](docs/flight35.md)
 
 [Download the single-file game](https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/raw/refs/heads/main/play/LunarRobotFactorySimulator.html). Save the HTML and open it locally in Chrome or Edge with WebGL 2 and HDR. If either is unavailable, the game explains why and switches to a 2D map. You can also download the repository ZIP, extract it and open `play/LunarRobotFactorySimulator.html`. No server or install is necessary. If the browser displays code, save the file with its .html extension. The game uses the browser language on first launch. Use the gear on the title screen to change it. After landing, press **J** or use **Settings → Language**.
 
@@ -61,12 +65,13 @@ Realism also sets contract payments, service rates, prices and launch fees. Befo
 **M** opens the terrain map. Select a vehicle or a machine there, or pick a destination for your rover. **K** opens the field guide with the controls, places you can visit, nearby machines and the materials they lack. Selecting a place marks it on the map and in the scene. **O** opens long-term questions about the base. Earth contracts are optional and can pay out in any order.
 
 - Click or tap an object to see its purpose, inputs, outputs and current state. Open the sieve itself to switch it on or off. The clock runs during inspection and pauses in dialogs. **Search** (**/**) finds items, equipment and vehicles by name.
-- Open **Build** (**Q**) and choose a part with **1–6** or browse **All parts** (**C**). Move the preview beside a frame. **X** rotates the direction of an extension. Red indicates a problem shown on the right. Click a green preview or press **B** to order the work. Strength and tilt warnings are advisory. **Esc** exits Build.
-- In **Field guide** (**K**), choose **Explore the region → Visit on map** to mark a place. Click the map to send a rover. The map stays open until you close it with **M** or **Esc**.
+- Open **Build** (**Q**) and choose a part with **1–6** or browse **All parts** (**C**). Move the preview beside a frame. **X** changes the direction. Click the preview or press **B** to order the work. A support is required. Rail, strength and tilt warnings are advisory. A planned part with no rail access waits for a new order. A translucent outline marks the site. **Plans** lists the builder, materials and estimated time, with options to retry or cancel. Material already in transit returns to stock when the builder gets back.
+- In **Field guide** (**K**), choose **Explore the region → Visit on map** to mark a place. To send a rover there, select it, left-click the ground and choose **Move here**. **M** closes the map.
 - **Flow** (**P**) shows mining, sieving, sintering, assembly and construction together. Sintering and assembly both use sinter feed. Check each machine’s inputs, outputs, current rate, utilization and reasons for waiting. Hourly projections assume the current conditions persist.
 - **Fleet** (**L**) shows each vehicle’s task, route, battery and condition where available. **Show location** takes you to the vehicle. To plan a trip, select a mining rover and task, choose **Add job**, then use ↑ to raise its priority or × to remove it. Choose **Send** for each instruction. Sending can replace a trip. Reloading clears unsent drafts. Open **Cargo routes** to review waypoints.
 - Select the base radio and choose **Earth desk**, or open **Earth** (**U**). Here you can order supplies, track a flight, review the launch record and contracts, and check **Links & relay** when radio interruptions are enabled.
-- **Notices** (**N**) lists events newest first. Select an entry to locate its subject. **Return to 1×** controls which events end fast-forward. Process alerts cover the current session.
+- **Notices** (**N**) lists recent events. Select **Completed tasks** to see jobs grouped by type and location. Select a row to visit its latest location, or **Dismiss all** to clear the list.
+- By default, selecting a speed leaves fast-forward running through completions, alerts and expedition reports. Under **Notices → Fast-forward settings**, choose which events return the clock to 1×. A separate Ryugu command lets you choose a target time and pauses there by default.
 
 ### Teleoperation and PCVR
 
@@ -78,7 +83,9 @@ For a seated Quest 3 test, run `node build.mjs` and then `node serve-vr.mjs`. Co
 
 ### What can you do on the surface?
 
-**Choose where to dig.** Select a mining rover or press its number. The camera follows it. Use **WASD** to drive, drag to look around or right-click on the ground to set a destination. Check the actual route and estimated arrival time. **Cancel** stops the trip. In Standard and Realistic, the position prediction helps you steer while commands are in transit.
+**Choose where to dig.** Drag the ground with the left button to pan. The wheel zooms toward the pointer. Left-click a mining rover or press its number to select it. Look for the ring and name tag. Left-click the ground to review distance, travel time, battery use and the return estimate. You can then choose to move, dig or cancel. Right-click the ground to send the rover to dig there immediately. In Standard and Realistic, the position prediction helps you steer while commands are in transit.
+
+**Queue work.** After giving a dig order, Shift + right-click the hopper to unload when the dig ends. Remove pending work with × in the rover panel. Shift + left-click rovers or Shift + drag a box to select several. A right-click sends an order to each selected rover. Each needs suitable hardware, power and a clear route.
 
 **Cut a trench.** Press **E** on loose ground. The bucket lowers and the rover moves forward. Steer during the cut. Press **E** again to lift the bucket, or let it rise when the cargo bed fills. Digging leaves a trench. Check the cut, wheel slip and load before deciding where to go next. Near the **hopper**, press **Z** to approach, turn and tip. Spilled sand stays on the ground. The sieve separates fine sinter feed from coarse grains.
 
@@ -146,10 +153,12 @@ Under **Build → Menu → Power**, place a **Solar furnace mirror** with clear 
 | Action | Input |
 |---|---|
 | Base view / Drive / Build | Home / G / Q |
-| Pan the camera in Base or Build | WASD or arrows |
-| Orbit / zoom | Drag / wheel or pinch |
-| Follow a mining rover / drive | Select the rover or press 1–9 outside Build, then use WASD |
-| Set a destination / cancel | Right-click the ground or pick a point on the map / press **Cancel** |
+| Pan | Left-drag the ground. WASD or arrows pan with nothing selected. Enable edge panning in Settings if desired. |
+| Orbit or tilt / zoom | Middle-drag, Alt + left-drag or Alt + arrows / wheel |
+| Touch | One finger pans. Two fingers rotate and zoom. Long-press for right-click. |
+| Select / zoom to an object / drive | Left-click or press 1–9 for a rover outside Build / double-click / WASD or arrows with a rover selected |
+| Plan a move | With a rover selected, left-click the ground and choose **Move here**, **Dig here** or **Cancel**. |
+| Give an immediate order | Right-click soil, the hopper, the dock or a stranded rover to dig, unload, charge or help. |
 | Start or stop digging / unload at the hopper | E / Z |
 | All parts / rotate / find space | C / X / R |
 | Position / place | Point and click, or use Previous / Next and the direction controls in Details, then press B. |
@@ -177,7 +186,17 @@ To see the Magellanic Clouds, press **V** after landing, select **Cold trap**, t
 
 At 1× everything runs in real time. The elapsed clock and countdowns always show time at 1×. Estimates before a job assume rated power. Countdown estimates change with the available power and cooling. Moving machinery can limit fast-forward speed, and the display shows when this happens. If a mining rover gets stuck, open **More** to retry.
 
-Rover details include wheel slip and sinkage. Switch shadows off for lower GPU cost. The current mission is saved in this browser when local storage is available. Save format 33 preserves the design, remaining charge and automatic charging preference from version 32, with an initial interior temperature of 293 K. It assigns existing vehicles the default hardware, preserves recorded charge (full if absent) from version 31 and preserves changes to the ground. It includes work on each route, loads in transit, transfer bins, pipe contents, temperatures and line faults. It also records core batches, component wear, calibration, connections, slag composition, glass temperature, consumables, panel and mirror wear, generator breakers and aiming. It retains lunar metals, thermal history, work in progress, fitted parts and cable extensions. It preserves control packets, observations, prediction errors, onboard stops, the mission, lights, selected rover camera, part condition, service orders, radio queue and event history. Versions before 22 remain in their original slots and cannot be loaded. Keep the same path and browser to resume on the Moon. Choose **Quit game** in the pause menu to save and leave fullscreen before closing the tab. The simulation stops when the tab is hidden. There is no account, analytics, remote hardware connection or automatic upload.
+Rover details include wheel slip and sinkage. Switch shadows off for lower GPU cost.
+
+### Save and resume
+
+The current mission is saved in this browser when local storage is available. Save format 37 imports versions 22–36 and leaves the original slots intact. It stores rover orders, construction plans, completed task counts, presented lines and the pending queue for Earth Control. Migrated saves start with zero completed task notices and recover recorded introductions and battery warnings where available. The browser retains your explicit fast-forward preferences.
+
+Migration preserves the design, remaining charge and automatic charging preference from version 32, with an initial interior temperature of 293 K. It assigns existing vehicles the default hardware, preserves recorded charge (full if absent) from version 31 and preserves changes to the ground.
+
+The save includes work on each route, loads in transit, transfer bins, pipe contents, temperatures and line faults. It also records core batches, component wear, calibration, connections, slag composition, glass temperature, consumables, panel and mirror wear, generator breakers and aiming. It retains lunar metals, thermal history, work in progress, fitted parts and cable extensions. It preserves control packets, observations, prediction errors, onboard stops, the mission, lights, selected rover camera, part condition, service orders, radio queue and event history.
+
+Versions before 22 remain in their original slots and cannot be loaded. Keep the same path and browser to resume on the Moon. Choose **Quit game** in the pause menu to save and leave fullscreen before closing the tab. The simulation stops when the tab is hidden. There is no account, analytics, remote hardware connection or automatic upload.
 
 ### Development
 
@@ -198,4 +217,4 @@ The Moon-made share is the lunar material in commissioned frames, machines, mini
 
 Forks and improvements are welcome. Please include a repeatable test for changes to the simulation, with the expected number derived by hand, and explain any new assumption. Original code and generated assets are provided under MIT. See [third-party notices](THIRD-PARTY.txt) for Three.js.
 
-To run the end-to-end browser test with Python Playwright, set `PW_CHANNEL=chrome` or `PW_CHANNEL=msedge` and run `python tests/browser.py`. It opens the release HTML in a fresh temporary browser context. It hauls three loads, builds the first factory, waits for a supply flight and reloads the saved mission.
+To run the end-to-end browser test with Python Playwright, set `PW_CHANNEL=chrome` and run `python tests/browser.py`. It opens the release HTML in a fresh temporary browser context. It hauls three loads, builds the first factory, waits for a supply flight and reloads the saved mission.

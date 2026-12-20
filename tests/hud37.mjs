@@ -54,7 +54,7 @@ const ui=D=>({D,button:(id,text)=>'<button data-key="'+id+'">'+text+'</button>',
 {
  const w=recovery(),r=w.rovers[0]
  const calls=[]
- const sound={sayBattery:(text,lang)=>calls.push({text,lang}),say(){},silence(){}}
+ const sound={say:(id,lang)=>calls.push({id,lang}),silence(){}}
  const desk=radioDesk(sound,true)
  desk.observe(w)
  r.kwh=.24001
@@ -65,7 +65,7 @@ const ui=D=>({D,button:(id,text)=>'<button data-key="'+id+'">'+text+'</button>',
  assert.equal(w.history.filter(e=>e.type==='lowBattery').length,1)
  const alert=desk.update(null,0)
  assert.equal(alert.text[1],'採掘ローバー 01 の電池が残り 20% です。')
- assert.deepEqual(calls,[{text:batteryMessage(0),lang:'ja'}])
+ assert.deepEqual(calls,[{id:'battery-01',lang:'ja'}])
  assert.match(notices(w,[],ui(jp)),/jump:rover:0.*採掘ローバー 01 の電池が残り 20%/)
  desk.observe(w,[])
  desk.update(null,60000)
@@ -89,26 +89,23 @@ const ui=D=>({D,button:(id,text)=>'<button data-key="'+id+'">'+text+'</button>',
 }
 {
  const calls=[],remote={lang:'ja-JP',localService:false},local={lang:'en-US',localService:true}
- // Simulate a machine with only a network Japanese voice. An installed
- // English voice is allowed. With no installed voice only captions remain.
+ // Neither a remote nor a locally installed voice may fill a missing take.
  globalThis.SpeechSynthesisUtterance=class{constructor(text){this.text=text}}
  globalThis.speechSynthesis={getVoices:()=>[remote,local],speak:v=>calls.push(v)}
  try{
   const audio=mixer({effects:1,voice:.7,music:.4},{})
   audio.start()
-  audio.sayBattery(batteryMessage(1),'ja')
-  assert.equal(calls.length,1)
-  assert.equal(calls[0].voice,local)
-  assert.equal(calls[0].volume,.7)
-  assert.match(calls[0].text,/Mining rover 02.*20%/)
-  calls[0].onend()
+  assert.equal(audio.say('battery-02','ja'),false)
+  assert.equal(audio.say('battery-02','en'),false)
+  assert.equal(calls.length,0)
+  assert.match(batteryMessage(1)[0],/Mining rover 02.*20%/)
   assert.equal(audio.speaking,false)
   audio.volume('voice',0)
-  audio.sayBattery(batteryMessage(0),'ja')
+  assert.equal(audio.say('battery-01','ja'),false)
   audio.volume('voice',.7)
   speechSynthesis.getVoices=()=>[remote]
-  audio.sayBattery(batteryMessage(0),'ja')
-  assert.equal(calls.length,1,'A remote voice is never selected')
+  assert.equal(audio.say('battery-01','ja'),false)
+  assert.equal(calls.length,0,'A remote voice is never selected')
  }finally{
   delete globalThis.speechSynthesis
   delete globalThis.SpeechSynthesisUtterance

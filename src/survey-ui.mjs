@@ -2,10 +2,80 @@ import {ground,inField} from './terrain.mjs'
 import {AIM_LIMIT,ejectaSample} from './impact.mjs'
 import {OPTICAL_RANGE} from './prospecting.mjs'
 import {impactForecast} from './sim.mjs'
+import {surfaceControls,rotatePlane,planeView} from './ryugu-controls.mjs'
 
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 const coord=h=>'X '+h.x+'　Y '+h.y+' m'
 const fixed=x=>x.toFixed(1)
+
+// A change to the draft can replace the SVG. The parent panel owns the
+// camera, never the world or the selected impact coordinates.
+const aimViews=new WeakMap()
+export function bindAim(map,regional,D,select){
+ if(!map)return
+ const root=map.parentElement,scene=map.querySelector('[data-terrain]'),span=+map.dataset.span
+ const info=root.querySelector('[data-coordinate]'),scale=map.querySelector('[data-distance]')
+ let view=aimViews.get(root)
+ const reset=()=>{
+  view={x:0,y:0,k:1,regional}
+  aimViews.set(root,view)
+ }
+ if(view?.regional!==regional)reset()
+ function draw(){
+  const k=view.k
+  scene.setAttribute('transform','translate('+view.x+' '+view.y+') scale('+k+' '+k*Math.cos(view.tilt||0)+') rotate('+((view.angle||0)*180/Math.PI)+')')
+  scale.textContent=Number((10*span/k).toFixed(1))+' m'
+ }
+ function point(x,y){
+  const p=new DOMPoint(x,y).matrixTransform(scene.getScreenCTM().inverse())
+  return {x:Math.round(p.x*span),y:-Math.round(p.y*span)}
+ }
+ const marker=(x,y)=>document.elementFromPoint(x,y)?.closest('#aimMap [data-mark]')
+ const delta=(x,y)=>new DOMPoint(x,y,0,0).matrixTransform(map.getScreenCTM().inverse())
+ map.style.touchAction='none'
+ map.tabIndex=0
+ map.oncontextmenu=e=>e.preventDefault()
+ let pending
+ function cancel(){clearTimeout(pending)}
+ root.querySelector('[data-aim-reset]').onclick=()=>{cancel();reset();draw()}
+ map.ondblclick=e=>{
+  const mark=marker(e.clientX,e.clientY)
+  if(!mark)return
+  cancel()
+  view.k=Math.min(10,view.k*2)
+  const [x,y]=planeView(view).forward(+mark.dataset.x/span,-mark.dataset.y/span)
+  view.x=-view.k*x;view.y=-view.k*y
+  draw()
+ }
+ surfaceControls(map,{
+  move(x,y){
+   const p=point(x,y),mark=marker(x,y)
+   map.style.cursor=mark?'pointer':'crosshair'
+   info.textContent=(mark?mark.dataset.mark+' · ':'')+coord(p)
+  },
+  select(x,y,right){
+   cancel()
+   if(right){info.textContent=D('Left-click to aim the stage.','衝突地点は左クリックで指定します。');return}
+   const p=point(x,y)
+   if(marker(x,y))pending=setTimeout(()=>{if(map.isConnected)select(p)},235)
+   else select(p)
+  },
+  pan(x,y){
+   cancel()
+   const d=delta(x,y)
+   view.x+=d.x;view.y+=d.y;draw()
+  },
+  zoom(f,x,y){
+   cancel()
+   const p=new DOMPoint(x,y).matrixTransform(map.getScreenCTM().inverse())
+   const k=Math.min(10,Math.max(.3,view.k*f)),step=1-k/view.k
+   view.x+=(p.x-view.x)*step;view.y+=(p.y-view.y)*step
+   view.k=k;draw()
+  },
+  rotate(x,y){cancel();rotatePlane(view,x,y);draw()}
+ })
+ draw()
+}
 
 // Contour the actual surface. Follow crossings on each triangle of a
 // 1 m grid, interpolating the end points at half-metre elevation steps.
@@ -54,20 +124,23 @@ export function surveyUI({D,button,tierName,elapsed,remaining}){
    (chosen?'<path d="M-3.3 0h2.5M.8 0h2.5M0-3.3v2.5M0 .8v2.5" stroke="#ff9577" stroke-width=".45"/>':'')+'</g>'
   const circle=(radius,color,style)=>'<circle transform="translate('+point(h)+')" r="'+radius/span+'" stroke="'+color+'" stroke-width=".3" '+style+'/>'
   const grid=Array.from({length:9},(_,i)=>'M'+((i-4)*10)+' -31v62M-46 '+((i-4)*10)+'h92').join('')
-  const dot=(p,r,color)=>'<circle transform="translate('+point(p)+')" r="'+r+'" fill="'+color+'" stroke="none"/>'
+  const dot=(p,r,color,name)=>'<circle transform="translate('+point(p)+')" r="'+r+'" fill="'+color+'" stroke="none"'+
+   (aim?' data-mark="'+name+'" data-x="'+p.x+'" data-y="'+p.y+'"':'')+'/>'
   return '<svg class="surveyChart" '+(aim?'id="aimMap"':'')+' data-span="'+span+'" viewBox="-46 '+(-height/2)+' 92 '+height+'" aria-label="'+D('Local XY map','探査地点の地図')+'">'+
+   '<g data-terrain>'+
    (regional?'':'<path transform="scale('+1/span+')" d="'+contours(w)+'" stroke="#7babc133" stroke-width=".17"/>')+
    '<path d="'+grid+'" stroke="#a6bcd635" stroke-width=".16"/>'+
    (regional?circle(h.reach,'#ff937c','fill="#ef694415" stroke-dasharray="1 .75"'):
     circle(ejectaSample(h,.1).range,'#ffcd76','stroke-dasharray="1 .75"')+
     circle(h.radius,'#ff997b','fill="#fa885822"'))+
    '<path d="M-1 -.1L'+point(h)+'" stroke="#a5f7e5" stroke-width=".23" stroke-dasharray=".5 .8"/>'+
-   (regional?dot({x:0,y:0},1.2,'#93fff4'):'<rect transform="scale('+1/span+')" x="-8" y="-1.5" width="7.5" height="3" rx="1" fill="#96c9d3" stroke="none"/>'+
-    w.sites.map(s=>dot(s,.64,'#ffc05d')).join('')+w.rovers.map(s=>dot(s,.48,'white')).join(''))+
+   (regional?dot({x:0,y:0},1.2,'#93fff4',labels.base):'<rect transform="scale('+1/span+')" x="-8" y="-1.5" width="7.5" height="3" rx="1" fill="#96c9d3" stroke="none" data-mark="'+labels.base+'" data-x="-4" data-y="0"/>'+
+    w.sites.map(s=>dot(s,.64,'#ffc05d',D('Dig site','採掘点'))).join('')+w.rovers.map((s,i)=>dot(s,.48,'white',labels.rover+' '+(i+1))).join(''))+
    '<text x="1" y="-2.5" fill="#a5f7e5">'+D('BASE','基地')+'</text>'+
    w.impacts.map((a,i)=>a===h?'':cross(a,false,i)).join('')+cross(h,true,w.impacts.indexOf(h))+
+   '<text x="36" y="'+(3-north)+'">N ↑</text></g>'+
    '<path d="M-42 '+north+'v-1m0 .5h10m0 .5v-1" stroke="#d5e6f2" stroke-width=".4"/>'+
-   '<text x="-42" y="'+(north-2)+'">'+Math.round(span*10)+' m</text><text x="36" y="'+(3-north)+'">N ↑</text></svg>'
+   '<text data-distance x="-42" y="'+(north-2)+'">'+Math.round(span*10)+' m</text></svg>'
  }
  function editor(point,impact){
   const input=k=>'<label>'+k.toUpperCase()+' <input type="number" id="aim-'+k+'" min="-'+AIM_LIMIT+'" max="'+AIM_LIMIT+'" required step="any" value="'+point[k]+'"></label>'
@@ -89,6 +162,8 @@ export function surveyUI({D,button,tierName,elapsed,remaining}){
   const f=impactForecast(w,h)
   const risks=Object.entries(f.risk).map(([k,d])=>labels[k]+' '+fixed(d)+' m').join(' · ')
   return chart(w,h,regional,true)+
+   '<div class="spread wrap"><output data-coordinate>'+coord(h)+'</output><button type="button" data-aim-reset>'+D('Reset view','視点を戻す')+'</button></div>'+
+   '<small>'+D('Left drag to pan, middle or Alt + left drag to rotate, wheel or pinch to zoom.','左ドラッグで移動、中または Alt＋左ドラッグで回転、ホイールかピンチで拡大縮小。')+'</small>'+
    '<small>'+D('Tap to aim · ','地図で指定・')+(regional?D('Dashed ring = maximum range','破線は最大到達距離'):D('Solid rim · dashed 90% mass','実線はクレーター縁、破線は質量の90%'))+'</small>'+
    fuel+'<div>'+D('Impact in ','衝突まで ')+remaining(h.time)+'　'+Math.round(h.speed)+' m/s · '+fixed(h.angle*180/Math.PI)+'°</div>'+
    '<div>'+D('Diameter ','直径 ')+fixed(h.radius*2)+' m　'+D('Ejecta ','噴出物 ')+Math.round(h.ejecta/1000)+' t　'+D('90% within ','90% が ')+fixed(ejectaSample(h,.1).range)+' m'+D('',' 内')+'</div>'+

@@ -7,25 +7,31 @@ folder = Path('logs/rover38/hud')
 env = dict(os.environ, PW_CHANNEL='chrome', PYTHONIOENCODING='utf-8')
 subprocess.run(['node', 'tests/hud37.mjs', '--shots'], check=True, env=env)
 url = Path(os.getenv('QA_HTML','play/qa.html')).resolve().as_uri() + '?manual'
-takes = (Path('src/audio/voice', name+'.ogg') for name in ('battery-01','battery-any'))
-take = next((path for path in takes if path.is_file()), None)
-if take:
-    data = 'data:audio/ogg;base64,' + base64.b64encode(take.read_bytes()).decode()
-    # Only count playback of the actual take. Pass the URL to Chrome unchanged.
-    monitor = """{
-        const Native=window.Audio, target=""" + json.dumps(data) + """;
-        window.batteryMedia=[]
-        window.Audio=function(src){
-            const player=new Native(src)
-            if(src===target)for(const event of ['playing','ended','error']){
+# A numbered call has its own recording in each language. Monitor both
+# languages and the generic take to catch an incorrect substitution.
+voice = Path('src/audio/voice')
+takes = {path.relative_to(voice).as_posix():
+         'data:audio/ogg;base64,' + base64.b64encode(path.read_bytes()).decode()
+         for folder in (voice, voice/'en') for path in folder.glob('battery-*.ogg')}
+monitor = """{
+    const Native=window.Audio, targets=""" + json.dumps(takes) + """;
+    window.batteryMedia=[]
+    window.batteryRequested=[]
+    window.Audio=function(src){
+        const player=new Native(src)
+        const id=Object.keys(targets).find(key=>targets[key]===src)
+        if(id){
+            batteryRequested.push(id)
+            for(const event of ['playing','ended','error']){
                 player.addEventListener(event,()=>batteryMedia.push({
-                    event, volume:player.volume, muted:player.muted,
+                    id, event, volume:player.volume, muted:player.muted,
                     at:player.currentTime, duration:player.duration
                 }))
             }
-            return player
         }
-    }"""
+        return player
+    }
+}"""
 point = """()=>{
  lab.cmd('pointForm')
  document.getElementById('to-x').value=0
@@ -73,17 +79,11 @@ with sync_playwright() as pw:
         errors=[]
         page.on('pageerror',lambda e:errors.append(str(e)))
         page.set_default_timeout(12000)
-        if take:
-            page.add_init_script(monitor)
+        page.add_init_script(monitor)
         page.add_init_script("""{
             window.calls=[]
-            const say=speechSynthesis.speak.bind(speechSynthesis)
             speechSynthesis.speak=msg=>{
-                calls.push([msg.text,msg.lang,msg.voice.localService])
-                msg.addEventListener('start',()=>calls.push('start'))
-                msg.addEventListener('end',()=>calls.push('end'))
-                msg.addEventListener('error',e=>calls.push('error:'+e.error))
-                say(msg)
+                calls.push([msg.text,msg.lang,msg.voice?.localService])
             }
         }""")
         page.goto(url)
@@ -136,34 +136,21 @@ with sync_playwright() as pw:
         expect(page.locator('#transmission')).to_be_visible()
         expect(page.locator('#transmission')).to_contain_text(caption)
         voices=page.evaluate("""speechSynthesis.getVoices().filter(v=>v.localService&&/^(ja|en)/.test(v.lang)).map(v=>v.lang)""")
-        if take:
+        take='battery-01.ogg' if ja else 'en/battery-01.ogg'
+        if take in takes:
             page.wait_for_function("batteryMedia.some(e=>e.event==='ended'||e.event==='error')")
             events=page.evaluate('batteryMedia')
-            print(locale,caption,take.name,events,flush=True)
+            print(locale,caption,take,events,flush=True)
+            assert page.evaluate('batteryRequested')==[take]
+            assert all(v['id']==take for v in events)
             assert [v['event'] for v in events]==['playing','ended'],events
             assert all(v['volume']>0 and not v['muted'] for v in events)
             assert events[-1]['at']==events[-1]['duration']>0
-            assert page.evaluate('calls')==[]
-        elif voices:
-            page.wait_for_function("calls.length>1")
-            assert page.evaluate("calls[0][2] && calls[0][0].includes('20%')")
-            assert page.evaluate("calls[0][0].includes('01')")
-            if locale in voices:
-                assert page.evaluate("calls[0][1]")==locale
-            if not page.evaluate("calls.includes('start')"):
-                # Confirm the headless host cannot play a native utterance,
-                # independently of the game's mixer and alert queue.
-                assert page.evaluate("calls[1]")=='error:synthesis-failed'
-                result=page.evaluate("""async()=>await new Promise(resolve=>{
-                    const voice=speechSynthesis.getVoices().find(v=>v.localService&&v.lang===calls[0][1])
-                    const m=new SpeechSynthesisUtterance('01')
-                    m.voice=voice;m.lang=voice.lang
-                    m.onstart=()=>resolve('start')
-                    m.onerror=e=>resolve(e.error)
-                    speechSynthesis.speak(m)
-                })""")
-                assert result=='synthesis-failed',result
-                print(locale,'Chrome local synthesis unavailable in standalone check')
+        else:
+            assert page.evaluate('batteryRequested')==[]
+            assert page.evaluate('batteryMedia')==[]
+            print(locale,caption,take,'missing, subtitle only',flush=True)
+        assert page.evaluate('calls')==[], 'No speech synthesis even when a local voice exists'
         expect(page.locator('#transmission')).to_be_visible()
         click('fleet')
         page.locator('#modal [data-section=rover0] > summary').click()

@@ -159,7 +159,7 @@ export function cockpit(w,i,eta,{D,key,button,duration},pending){
  const a=vehicle(r),kwh=r.kwh??capacity(r)
  const power='<span'+(kwh<=.2*capacity(r)?' class="red"':'')+'>'+D('Battery ','電池 ')+Math.round(100*kwh/capacity(r))+'% · '+kwh.toFixed(2)+' kWh</span>'
  const hint=pending?D('Waiting for confirmation','受信確認待ち')+(pending.dest?' · '+coords(pending.dest):''):r.load&&!r.unloading&&!r.operation&&range(r,dock)<=1.12?D('Unload here','ここで砂を降ろせます'):goal
- const line=delay?D('Delay ','片道 ')+delay.toFixed(1)+' s · '+D('Predicted ','予測 ')+coords(projectedFix(r,delay)):D('Right-click to drive','右クリックで移動')
+ const line=delay?D('Delay ','片道 ')+delay.toFixed(1)+' s · '+D('Predicted ','予測 ')+coords(projectedFix(r,delay)):D('Left · Move menu / Right · Dig','左で移動メニュー・右で掘る')
  const title=D('Mining rover ','採掘ローバー ')+num(i)
  return '<div class="pilotRead"><b>'+title+'　'+status+'</b><span>'+D('Tray ','積載 ')+r.load.toFixed(1)+' / '+a.cap+' kg · '+power+'</span><small>'+(hint||line)+'</small></div>'+
   (active?button('stop',D('Cancel','取り消す'),'main'):button('collect',a.width?(cut?D('Finish cut','掘るのをやめる'):D('Dig forward','前へ掘る'))+'　'+key('collect'):D('No bucket','バケットなし'),'hot',!!r.unloading||r.load>=a.cap||!a.width))+

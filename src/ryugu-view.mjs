@@ -14,7 +14,7 @@ import {ryuguSky,AU} from './ryugu-orbit.mjs'
 import {WORLD,rocks,lightAt,height,radius as envelope} from './ryugu-world.mjs'
 import {landscape,unit,groundPoint,latLon,tangent,bodyFrame} from './ryugu-landscape.mjs'
 import {atlas,chart,moveChart,zoomChart,surfaceMarks,pointerLabel,wrap,label,coord} from './ryugu-atlas.mjs'
-import {surfaceControls} from './ryugu-controls.mjs'
+import {surfaceControls,planeView,rotatePlane} from './ryugu-controls.mjs'
 import {tag} from './selection.mjs'
 export {rubble} from './ryugu-landscape.mjs'
 
@@ -438,6 +438,20 @@ function mapView(ry,q,controls,state,w,h){
   state.hit=atlas(layer.getContext('2d'),b,ry)
   state.key=key
  }
+ const plane=planeView(state)
+ const project=p=>{
+  const pos=b.project(p)
+  const [x,y]=plane.forward(pos.x-w/2,pos.y-h/2)
+  return {x:x+w/2,y:y+h/2}
+ }
+ const unproject=(x,y)=>{
+  const [dx,dy]=plane.inverse(x-w/2,y-h/2)
+  return [w/2+dx,h/2+dy]
+ }
+ q.fillStyle='#071019';q.fillRect(0,0,innerWidth,innerHeight)
+ q.save()
+ q.beginPath();q.rect(0,0,w,h);q.clip()
+ q.translate(w/2,h/2);q.scale(1,Math.cos(state.tilt||0));q.rotate(state.angle||0);q.translate(-w/2,-h/2)
  q.drawImage(state.chart,0,0)
  if(controls.hover?.kind==='rock'){
   const p=controls.hover,{x,y}=b.project(p)
@@ -445,17 +459,18 @@ function mapView(ry,q,controls,state,w,h){
   q.beginPath();q.ellipse(x,y,rx+3,ry+3,0,0,2*PI)
   q.strokeStyle='#ffe9a1';q.lineWidth=2;q.stroke()
  }
- const robot=s&&px(b.project(s),12)
- surfaceMarks(q,ry,w,h,b.project,robot,180*b.scale)
- const change=(dx,dy)=>moveChart(state,w,h,dx,dy)
- const hover=controls.set({view:state,pick:ry.pick,
-  hit:(x,y)=>robotHit(robot,x,y)?{kind:'robot',lat:s.lat,lon:s.lon}:state.hit(x,y),
+ q.restore()
+ const robot=s&&px(project(s),12)
+ surfaceMarks(q,ry,w,h,project,robot,180*b.scale)
+ const hover=controls.set({view:state,pick:ry.pick,selected:ry.selected,
+  hit:(x,y)=>robotHit(robot,x,y)?{kind:'robot',lat:s.lat,lon:s.lon}:state.hit(...unproject(x,y)),
   focus:p=>{
    state.lat=p.lat;state.lon=p.lon
    state.zoom=Math.min(500,Math.max(state.zoom*2,p.kind==='robot'?44:10))
   },
-  zoom:(f,x,y)=>zoomChart(state,w,h,x,y,f),
-  pan:change,rotate:change})
+  zoom:(f,x,y)=>zoomChart(state,w,h,...unproject(x,y),f),
+  pan:(dx,dy)=>moveChart(state,w,h,...plane.inverse(dx,dy)),
+  rotate:(dx,dy)=>rotatePlane(state,dx,dy)})
  pointerLabel(q,ry,w,h,hover)
 }
 
@@ -483,8 +498,8 @@ export function ryuguView(renderer,stars,environment,expose,articulate){
   const ry=m.phase==='surface'?u.ryugu:{...u.ryugu,t,selected:false,target:null,path:null,pick:null}
   const sky=u.observe==='ryuguSky',body=u.observe==='ryuguBody',map=u.observe==='ryuguMap'
   if(state?.view!==u.observe||state.id!==m.id||state.choice!==u.ryuguViewId){
-   state={view:u.observe,id:m.id,choice:u.ryuguViewId,pod:back,pan:V(),zoom:1,lon:s?.lon||0,lat:body?s?.lat||0:0}
-  }
+   state={view:u.observe,id:m.id,choice:u.ryuguViewId,pod:back,pan:V(),shift:new T.Vector2(),zoom:1,lon:s?.lon||0,lat:body?s?.lat||0:0}
+  }else controls.step(dt,ry.edgePan)
   const local=!!s&&(!state.pod||sky)&&!body
   const leg=body||local?null:back?m.back:m.out
   const data=ryuguSky(t,leg),frame=local||body?bodyFrame(t):new T.Matrix3()
@@ -616,7 +631,7 @@ export function ryuguView(renderer,stars,environment,expose,articulate){
   }
   camera.fov=fov;camera.aspect=aspect;camera.near=body?1:back?.01:.033
   camera.far=Math.max(6000,2*camera.position.length())
-  camera.setViewOffset(innerWidth,innerHeight,(innerWidth-w)/2,(innerHeight-h)/2,innerWidth,innerHeight)
+  camera.setViewOffset(innerWidth,innerHeight,(innerWidth-w)/2-state.shift.x,(innerHeight-h)/2-state.shift.y,innerWidth,innerHeight)
   camera.updateProjectionMatrix()
   camera.updateMatrixWorld()
   const intensity=SENSOR*lit/data.au**2
@@ -668,17 +683,34 @@ export function ryuguView(renderer,stars,environment,expose,articulate){
     u.alt=clamp(u.alt+dy*.006*fov/42,local&&!sky?-.62:-1.53,local&&!sky?.84:1.53)
    }
   }
-  const hover=controls.set(u.clean?null:{view:state,pick:ry.pick,hit,rotate,
-   zoom:f=>{
-    if(local&&!sky)state.zoom=clamp(state.zoom*f,.025,3)
-    else u.fov=clamp(u.fov/f,2,85)
+  const hover=controls.set(u.clean?null:{view:state,pick:ry.pick,hit,rotate,selected:ry.selected,
+   zoom:(f,x,y)=>{
+    if(local&&!sky){
+     const zoom=clamp(state.zoom*f,.025,3)
+     ray.setFromCamera({x:2*x/innerWidth-1,y:1-2*y/innerHeight},camera)
+     // Dolly toward the terrain under the pointer, using the same solid
+     // as selection. A point in space has no surface to anchor to.
+     const p=ray.intersectObject(land.object)[0]?.point
+     if(p&&!robotHit(robot,x,y)){
+      const offset=p.sub(goal).applyQuaternion(world.quaternion.clone().invert())
+      state.pan.addScaledVector(offset,1-state.zoom/zoom)
+     }
+     state.zoom=zoom
+    }else{
+     const prev=u.fov
+     u.fov=clamp(prev/f,2,85)
+     const step=1-Math.tan(rad*prev/2)/Math.tan(rad*u.fov/2)
+     state.shift.x+=(x-w/2-state.shift.x)*step
+     state.shift.y+=(y-h/2-state.shift.y)*step
+    }
    },pan:(dx,dy)=>{
-    if(!local||sky)return rotate(dx,dy)
+    if(!local||sky){state.shift.x+=dx;state.shift.y+=dy;return}
     const az=-1.07+u.az,el=clamp(.69+u.alt,.07,1.53)
     const k=2*camera.position.distanceTo(goal)*Math.tan(rad*fov/2)/innerHeight
     state.pan.x+=k*(sin(az)*dx-cos(az)*dy/sin(el))
     state.pan.y+=k*(-cos(az)*dx-sin(az)*dy/sin(el))
    },focus:p=>{
+    state.shift.set(0,0)
     if(body){
      state.lon=p.lon;state.lat=clamp(p.lat,-89.99,89.99);u.fov=clamp(u.fov*.46,2,42)
     }else if(local){
@@ -709,8 +741,9 @@ export function ryuguView(renderer,stars,environment,expose,articulate){
    else if(mine||s.raw)part([.53,0,.66],s.closed?D('閉じた袋','Closed bag'):D('がれきの袋','Rubble bag'),s.raw.toFixed(2)+' kg',1,-1)
    else if(s.fixed||s.phase==='grip')part([0,-.39,.33],D('岩をつかむ爪','Claw'),s.fixed?D('岩 ','Rock ')+s.rock:Math.round(s.progress*100)+' %',-1,.87)
    surfaceMarks(q,ry,w,h,visible,robot,Infinity,true)
-   label(q,16,h-110,coord(s)+'　'+D('真下の地面・岩から ','Above local surface ')+s.z.toFixed(2)+' m')
-   if(!lit)label(q,16,h-137,nightGain>1?D('夜・明るさを補った図','Night · brightness enhanced'):D('夜・太陽は地平線の下','Night · Sun below horizon'),'#8bb3e0')
+   const floor=innerWidth<=620&&ry.panelHeight?innerHeight-ry.panelHeight-158:h-110
+   label(q,16,floor,coord(s)+'　'+D('真下の地面・岩から ','Above local surface ')+s.z.toFixed(2)+' m')
+   if(!lit)label(q,16,floor-27,nightGain>1?D('夜・明るさを補った図','Night · brightness enhanced'):D('夜・太陽は地平線の下','Night · Sun below horizon'),'#8bb3e0')
    if(back)label(q,16,90,D('現地に残した機体 · 最後の報告','Robot left at site · last report'))
    else if(m.phase==='lost')label(q,16,90,D('最後の報告の位置','Last reported position'))
   }else if(back)labels.mark(goal,D('月へ戻す密閉容器','Sealed return pod'),D('中身 ','Contents ')+m.sample.cargo.toFixed(3)+' kg',1,-1)

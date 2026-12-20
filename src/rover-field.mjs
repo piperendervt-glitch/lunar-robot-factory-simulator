@@ -70,7 +70,7 @@ export function estimatePath(w,r,points){
   }
   return {wh,peak}
  }
- const stored=r.kwh*1000,first=leg(points,r.load,stored),distance=length
+ const stored=r.kwh*1000,first=leg(points,r.load,stored),distance=length,outSeconds=seconds
  // Sample the destination before integrating the return. The parked
  // estimate uses the last outbound heading and predicted panel fouling.
  const end=points.at(-1),prev=points.at(-2)??end
@@ -82,6 +82,6 @@ export function estimatePath(w,r,points){
  const stay=parkedHours(m,remaining/1000,surface,solar,cover)
  const second=leg([...points].reverse(),m.cap,remaining)
  const stranded=first.peak>stored
- return {distance,climb,sun:length?lit/length:0,out:first.peak,back:second.peak,seconds,
+ return {distance,climb,sun:length?lit/length:0,out:first.peak,back:second.peak,seconds,outSeconds,
   psr,stay,stranded,short:stranded||second.peak>Math.min(1000*capacity(r),remaining)}
 }

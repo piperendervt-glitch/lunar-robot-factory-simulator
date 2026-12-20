@@ -38,8 +38,17 @@ def remote(browser,preset):
     page.evaluate("()=>{lab.cmd('close');lab.plan()}")
     def click(cmd):
         page.locator('[data-key="'+cmd+'"]:visible').first.click()
-    for cmd in ['level:'+preset,'launch','skip','close']:
+    for cmd in ['level:'+preset,'launch','skip','hideMouse','hideFirst']:
         click(cmd)
+    def move_here(x,y):
+        before=page.evaluate("()=>lab.w.radio?.queue||lab.w.uplink||[]")
+        page.mouse.click(x,y)
+        menu=page.locator('#fieldMenu')
+        menu.wait_for(timeout=5000)
+        assert all(s in menu.inner_text() for s in ('ここへ移動','ここを掘る','取り消し'))
+        assert page.evaluate("()=>lab.w.radio?.queue||lab.w.uplink||[]")==before
+        click('menuOrder:move')
+        assert menu.is_hidden()
     page.keyboard.press('1')
     start=inspect(page,'select')
     # At landing the rover faces south and the overhead view looks north.
@@ -50,7 +59,7 @@ def remote(browser,preset):
     moving=inspect(page,'motion',32)
     inspect(page,'report',35)
     inspect(page,'brake',90)
-    page.mouse.click(385,505,button='right')
+    move_here(385,505)
     sent=inspect(page,'target')
     uplink=inspect(page,'uplink',25)
     arrived=inspect(page,'arrived',22)
@@ -63,7 +72,9 @@ def remote(browser,preset):
     page.keyboard.press('m')
     page.evaluate("()=>{lab.atlas.focus({x:-1,y:-5},22);lab.adapt()}")
     page.wait_for_timeout(250)
-    page.mouse.click(665,375)
+    move_here(665,375)
+    if page.evaluate('()=>lab.atlas.open'):
+        page.keyboard.press('m')
     map_sent=inspect(page,'map')
     map_wait=inspect(page,'map_wait',25)
     map_result=inspect(page,'map_report',75)
@@ -76,8 +87,9 @@ def remote(browser,preset):
     def waiting(sample,initial):
         assert '受信確認待ち' in sample['read'] and sample['cancel'],sample
         assert '経路の受信待ち' in (sample.get('sent') or ''),sample
-        assert sample['dest']==initial['queue'][0][2][3],sample
-        for coord in sample['dest'].values():
+        assert sample['dest']==initial['queue'][0][2][1],sample
+        assert sample['dest']['kind']=='move',sample
+        for coord in (sample['dest']['x'],sample['dest']['y']):
             assert f'{coord:.2f}' in sample['read'],sample
     for item in (sent,uplink):
         waiting(item,sent)
@@ -90,7 +102,8 @@ def remote(browser,preset):
     for item in (map_sent,map_wait):
         waiting(item,map_sent)
     for a,b in [(sent,result),(map_sent,map_result)]:
-        assert a['queue'] and a['queue'][0][0]=='target'
+        assert a['queue'] and a['queue'][0][0]=='field'
+        assert a['queue'][0][2]==[0,a['dest'],False]
         assert b.get('goal') and b.get('marker') and b.get('line'),b
         assert '受信確認待ち' not in b['read'] and not b.get('sent'),b
         assert '到着まで約' in b['read'] and ' m' in b['marker'],b
@@ -107,4 +120,4 @@ with sync_playwright() as sw:
             print('FAIL',level,str(err))
     browser.close()
     assert not failures,failures
-    print('PASS Chrome delayed controls, predictions, right-click and regional map targets')
+    print('PASS Chrome delayed controls, predictions and left-click move menus on surface and regional map')

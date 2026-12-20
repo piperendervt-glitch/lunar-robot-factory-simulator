@@ -15,7 +15,9 @@ legacy = '--legacy' in sys.argv
 hazards = ['event-power-low','event-night']
 reports = ['guide-landing','guide-spill']
 muted = ['event-supply','event-spill','event-teach','lesson-done']
-events = hazards + (muted[:2] if legacy else ['guide-landing','guide-slide','guide-spill'])
+events = hazards + (muted[:2] if legacy else reports)
+if not legacy:
+    muted.append('guide-slide')
 names = {base64.b64encode((root/'voice'/(k+'.ogg')).read_bytes()[:72]).decode():k for k in events+muted}
 with sync_playwright() as pw:
     b=pw.chromium.launch(channel=os.getenv('PW_CHANNEL','chrome'),args=['--enable-webgl','--ignore-gpu-blocklist'])
@@ -44,7 +46,8 @@ with sync_playwright() as pw:
     if legacy:
         expect(p.locator('.stepHint')).to_have_count(0)
     else:
-        click('close')
+        click('hideFirst')
+        click('hideMouse')
         p.evaluate('lab.run(0)')
         expect(p.locator('#lesson')).to_be_hidden()
     hint=p.locator('.stepHint' if legacy else '#lesson p')
@@ -100,8 +103,7 @@ with sync_playwright() as pw:
         assert p.evaluate('heard')==expected,p.evaluate('heard')
     listen(events)
     if not legacy:
-        # A second flight and dump must be heard even within 60 seconds.
-        # A repeated power drop, dusk and slide must be silent.
+        # Only the log repeats the landing and spill. Sliding is always text.
         p.evaluate("""()=>{
             const w=lab.w
             w.sun.vis=1
@@ -117,18 +119,23 @@ with sync_playwright() as pw:
             lab.run(0)
         }""")
         assert p.evaluate('performance.now()-firstPacket')<60000
-        listen(events+reports,len(events))
+        p.evaluate('delta+=60001;lab.run(0)')
+        assert p.evaluate('heard')==events
     click('notices')
     if not legacy:
         p.locator('details[data-section="older"] > summary').click()
         expect(p.locator('.noticeRows')).to_have_count(2)
     history='\n'.join(p.locator('.noticeRows').all_inner_texts())
     for k in events:
-        assert history.count(lines[k])==(2 if k in reports else 1),(k,history)
+        assert history.count(lines[k])==1,(k,history)
+        if not legacy:
+            row=p.locator('.noticeRows button').filter(has_text=lines[k])
+            assert ('×2' in row.locator('time').inner_text())==(k in reports),(k,history)
     if not legacy:
-        for k in muted:
+        assert history.count(lines['guide-slide'])==1,history
+        for k in muted[:-1]:
             assert lines[k] not in history,(k,history)
     assert not errors,errors
     print('PASS idle hint, replay reset, native alarm queue, duplicate suppression and notice text' if legacy else
-          'PASS free guide idle reset, native voice queue, repeated landing and spill, hazard cooldown, notice history')
+          'PASS free guide idle reset, single native voice, repeated landing and spill notices, slide text')
     b.close()

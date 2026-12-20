@@ -1,5 +1,6 @@
 import {vehicle,vehicleMass,roverSpec,roverModel,capacity} from './rover.mjs'
 import {estimatePath,roverSolar} from './rover-field.mjs'
+import {runField,orderField,clearOrders} from './field-orders.mjs'
 import {holdsGrade,awake,docked} from './realism.mjs'
 import {SETPOINT,PACK_LIMIT,BOARD_LIMIT,thermalRate} from './rover.mjs'
 // Game layer over the world in physics.mjs. World coordinates in metres: X east, Y north, Z up.
@@ -87,7 +88,7 @@ export const cell=(w,id)=>w.cells.find(c=>c.id===id)
 export const count=(w,k)=>w.cells.filter(c=>c.k===k).length
 const site=(w,x,y)=>({x,y,id:w.uid++,m:PLANT.site})
 const starter=()=>({x:0,y:0,z:1.18,h:1,id:0,k:'',cost:0,feet:0})
-export const SAVE_VERSION=36
+export const SAVE_VERSION=37
 // v22 introduced the measured polar terrain. A pre-22 footing has no
 // matching height field here. Never silently move it to a different site.
 export const MIN_SAVE=22
@@ -124,6 +125,8 @@ export function init({tier,items,roverSpec:single,roverSpecs:input=single,seed=G
  w.sites=[site(w,1.7,-3.55),site(w,-4.45,-4.6),site(w,4.3,-4.5)]
  w.sun=P.sky(0,undefined,w);w.temp=P.equilibrium((1-P.SOIL.albedo)*P.insolation(w.sun)+P.SOIL.deep)
  w.history=[]
+ w.operator={seen:{},spoken:[],pending:[]}
+ w.completions=[]
  newReliability(w)
  if(flags.radio)w.radio=initRadio(w)
  const bus=rates(w)
@@ -133,6 +136,8 @@ export function init({tier,items,roverSpec:single,roverSpecs:input=single,seed=G
 }
 // Earlier single-clock saves have neither per-circuit rates nor cargo.
 export function restorePower(w){
+ w.operator??={seen:{},spoken:[],pending:[]}
+ w.completions??=[]
  w.buildings??=[];w.habitats??=[];w.blueprints??=[]
  w.chipStore??=chipState()
  for(const k of Object.keys(fittings)){
@@ -484,7 +489,7 @@ function obstructed(a,b){
  return top>bottom&&b.z-b.h<a.z+3.36&&
   Math.hypot(Math.max(0,abs(a.x-b.x)-.5),Math.max(0,abs(a.y-b.y)-.5))<r
 }
-export function quote(w,id,dir,h=1,k='',shape='frame',tie=false,metal=''){
+export function quote(w,id,dir,h=1,k='',shape='frame',tie=false,metal='',surveyRail=false){
  const fiberTie=tie==='fiber',localTie=tie==='local'||fiberTie
  const structural=(w.realism.structure||!!metal||localTie)&&!k
  if(metal&&(k||h!==1||!['column','beam'].includes(metal)))return {err:h!==1?'metalHeight':'blocked',warnings:[]}
@@ -541,7 +546,7 @@ export function quote(w,id,dir,h=1,k='',shape='frame',tie=false,metal=''){
   return intersects(t,c)||c.k==='film'&&t.x===c.x&&eq(t.z,c.z)&&abs(t.y+filmOffset(t)-c.y-filmOffset(c))<3
  }))return fail('space')
  m.path=route(w,id)
- if(!m.path)return fail('blocked')
+ if(!m.path&&(!surveyRail||!passable(t)))return fail('blocked')
  if(!k&&z===0&&!headroom(w,a))return fail('space')
  if(structural){
   if(dir===5){
@@ -559,6 +564,9 @@ export function quote(w,id,dir,h=1,k='',shape='frame',tie=false,metal=''){
   if(m.fit.jam)m.warnings.push('jam')
   if(m.fit.loose)m.warnings.push('loose')
  }
+ // A supported face beyond a closed track can take an operator's plan,
+ // but cannot dispatch a carriage or reserve a single kilogram yet.
+ if(!m.path)return {...m,waitRail:true}
  // Compare approach, placement and release. Preview without changing the current world.
  const cargo=b?.imported?{...w.cargo,[k]:w.cargo[k]-1}:w.cargo
  m.packedFeed=Math.min(cost,w.packedFeed)
@@ -672,6 +680,58 @@ export function builderIssue(w,who){
  const service=w.maintenance?.active
  return w.jobs.some(j=>j.who===who)||service?.actor==='builder'+who||service?.target==='builder'+who?'busy':''
 }
+export function railPreview(w,q){
+ if(!q.dest||q.k&&q.k!=='film')return
+ if(q.waitRail||q.err==='detached'||q.warnings.includes('rail'))return 'gap'
+ if(!q.path)return
+ const t={...q.dest,id:q.k?q.id:-1}
+ const next=q.k?w:{...w,cells:[...w.cells,t]}
+ const path=route(next,t.id)
+ if(!path)return 'gap'
+ const pts=track(next,{path,dir:0,who:q.who})
+ if(pts.some((p,i)=>i>=3&&railBlocked(next,pts[i-1],p,carriageMass(w,q.who))))return 'gap'
+ // A neighbouring deck at a different level is not a through rail.
+ // A vertical stack at the same (x,y) has its own climbing rail.
+ if(!q.k&&w.cells.some(c=>passable(c)&&touch(c,t)&&(c.x!==t.x||c.y!==t.y)&&
+  (!joined(next,c,t)||railBlocked(next,[c.x,c.y,c.z],[t.x,t.y,t.z],carriageMass(w,q.who)))))return 'side'
+ return 'connected'
+}
+function waitForRail(w,args){
+ const [id,dir,h,k,who,shape,tie,metal]=args
+ const q=quote(future(w),id,dir,h,k,shape,tie,metal,true)
+ if(q.err)return q.err
+ if(!q.waitRail)return request(w,...args)
+ if(builderIssue(w,who))return 'busy'
+ const plans=w.railPlans??=[]
+ if(plans.some(j=>j.id===id&&(j.k||'')===k&&(k||j.dir===dir)))return 'taken'
+ plans.push({id,dir,k,dest:q.dest,who,args:[...args],cost:q.cost,waitRail:true})
+ return ''
+}
+// The builder and destination identify the job even if another carriage
+// finishes before this packet arrives. Never withdraw a replacement job.
+function editPlan(w,[who,id,dir,k,token],retry){
+ const list=token==='waiting'?w.railPlans||[]:w.jobs
+ const i=list.findIndex(j=>j.who===who&&j.id===id&&j.dir===dir&&(j.k||'')===k&&
+  (j.waitRail||j.dest?.id===token)&&!j.fixed&&!j.salvage&&!j.retreat)
+ if(i<0)return 'missing'
+ const j=list[i]
+ if(j.waitRail){
+  const err=retry?request(w,...j.args):''
+  if(!err&&list[i]===j)list.splice(i,1)
+  return err
+ }
+ if(retry)return 'invalid'
+ if(w.jobs.slice(i+1).some(b=>b.path?.includes(j.dest.id)||b.links?.includes(j.dest.id)))return 'dependent'
+ w.span=null
+ if(i||j.phase==='print'||j.phase==='grip'&&!j.q){
+  list.splice(i,1)
+  refund(w,j)
+ }else{
+  j.retreat=true;j.stuck=false
+  if(j.phase==='out')j.phase='back'
+ }
+ return ''
+}
 export function request(w,id,dir=0,h=1,k='',who=-1,shape='frame',tie=false,metal=''){
  if(w.lineWork?.phase==='print')return 'busy'
  const m=quote(future(w),id,dir,h,k,shape,tie,metal)
@@ -695,6 +755,10 @@ export function request(w,id,dir=0,h=1,k='',who=-1,shape='frame',tie=false,metal
  const coating=Array.isArray(rolled)?{plantDust:rolled}:rolled
  w.jobs.push({...m,who,p:m.cost?0:1,phase:m.cost?'print':'grip',q:0,s:0,v:0,a:0,len:0,fixed:false,
   ...coating,startTilt:deckTilt(w)})
+ // A new placement on the same attachment face can also fulfil a
+ // previously unreachable plan, without leaving a second ghost behind.
+ const waiting=w.railPlans?.findIndex(j=>j.id===id&&(j.k||'')===k&&(k||j.dir===dir))
+ if(waiting>=0)w.railPlans.splice(waiting,1)
  return ''
 }
 export function remove(w,id){
@@ -1435,6 +1499,9 @@ function drive(w,r,i,keys,grid,bus){
  // Automatic cutting is a forward command on the same wheel controller.
  // The blade travels first. The operator can still steer during a pass.
  if(r.operation==='cut'&&r.lift===1&&!kx&&!ky&&!r.goal){
+  // Count powered attempts only. A scheduled shutdown can last many
+  // slow intervals and must not be mistaken for impenetrable soil.
+  if(r.fieldTask?.cut)r.fieldTask.dry++
   kx=Math.cos(r.a);ky=Math.sin(r.a)
  }
  const auto=!r.retreat&&(!!r.haul||(w.fieldControl?!!r.quarry:i?!r.standby||r.load>0:w.aiAuto)||r.goal?.id===-4||!!r.freight),manual=!r.retreat&&!auto&&Math.hypot(kx,ky)>0
@@ -1747,7 +1814,12 @@ function build(w,dt){
  if(j.phase==='print'){j.phase='grip';j.q=0}
  const pts=track(w,j),at=distances(pts)
  j.len=at.at(-1)
- if(j.phase==='grip'){if((j.q+=dt)>=PLANT.grip){j.phase='out';j.q=0}}
+ if(j.phase==='grip'){
+  if(j.retreat){
+   j.q=Math.max(0,j.q-dt)
+   if(!j.q)arrive(w,j)
+  }else if((j.q+=dt)>=PLANT.grip){j.phase='out';j.q=0}
+ }
  else if(j.phase==='lock'){
   if(j.retreat){
    j.q=Math.max(0,j.q-dt)
@@ -2441,6 +2513,11 @@ export function advanceTicks(w,ticks,controls=[0,0],stop){
   const keys=w.radio&&!w.tip&&!localDesk(w)?radioSteer(w,controls):
    delayedField(w)?fieldSteer(w,controls):controls
   if(!w.tip&&w.maintenance)dispatchMaintenance(w)
+  if(w.fieldControl&&!w.tip)for(const [i,r] of w.rovers.entries())if(r.fieldTask||r.queue){
+   const steering=(keys[2]||0)===i&&(keys[0]||keys[1])&&!r.service&&!r.serviced&&!r.retreat&&!r.remote&&!r.unloading&&!r.aligning&&!r.freight&&!r.quarry
+   if(steering&&r.operation!=='cut')clearOrders(w,r)
+   else runField(w,i,r,executeCommand,event)
+  }
   if(!w.tip)for(const [i,r] of w.rovers.entries())if(r.retreat||r.autoCharge&&(r.kwh<=.2*capacity(r)||
    r.goal&&r.kwh<.8*capacity(r)&&Math.round(r.planned*30)===tick-1))manageCharge(w,r,i)
   if(!w.tip&&w.teaching)teachStep(w,keys,go,target,toolOrder,event)
@@ -2519,10 +2596,11 @@ export function command(w,cmd,args=[],rover=null){
  const terrestrial=cmd==='order'||cmd==='crew'&&['book','plan'].includes(args[0])
  const local=cmd==='eva'&&w.crew?.eva||cmd==='crew'&&['local','enable'].includes(args[0])||
   !terrestrial&&localDesk(w)
- if(delayedField(w)&&['operate','tool','target','stop','teach','collectPod'].includes(cmd))return queueField(w,cmd,args,rover)
+ if(delayedField(w)&&(['field','operate','tool','target','stop','teach','collectPod'].includes(cmd)||
+  cmd==='retry'&&w.rovers[rover]?.fieldTask))return queueField(w,cmd,args,rover)
  return w.radio&&!local?sendCommand(w,cmd,args,rover):executeCommand(w,{cmd,args,rover})
 }
-export function executeCommand(w,{cmd,args,rover}){
+export function executeCommand(w,{cmd,args,rover,field}){
  const [a,b,c]=args,r=w.rovers[0]
  if(w.tip&&!(w.crew?.people.length&&['crew','safety','eva'].includes(cmd)))return 'down'
  if(r?.remote&&(['auto','camera','stop','return'].includes(cmd)||cmd==='retry'&&!rover||
@@ -2543,7 +2621,12 @@ export function executeCommand(w,{cmd,args,rover}){
    if((a==='split'||a==='lean')&&trip&&reservedVehicle(w,trip.rover))return 'busy'
    return computeOrder(w,a,b,go)
   }
-  case 'operate':return operate(w,a,b)
+  case 'field':return orderField(w,a,b,c,executeCommand)
+  case 'operate':{
+   const err=operate(w,a,b)
+   if(!err&&!field)clearOrders(w,w.rovers[a])
+   return err
+  }
   case 'tool':{
    if(w.rovers[a]?.operation)return 'busy'
    const result=toolOrder(w,a,b)
@@ -2553,6 +2636,7 @@ export function executeCommand(w,{cmd,args,rover}){
   case 'target':{
    const v=w.rovers[a]
    if(!target(w,...args))return 'blocked'
+   if(!field)clearOrders(w,v)
    delete v.retreat;delete v.pausedTrip
    if(v.operation==='cut')endCut(w,v,a)
    delete v.operation
@@ -2565,6 +2649,7 @@ export function executeCommand(w,{cmd,args,rover}){
    if(!v||v.service||v.ramp||v.loading||v.installing||v.unloading||v.freight)return 'busy'
    if(w.offload?.rover===i)delete w.offload.trip
    if(v.aligning){delete v.aligning;v.watts=60}
+   clearOrders(w,v)
    if(v.operation==='cut')endCut(w,v,i)
    delete v.retreat;delete v.pausedTrip
    delete v.operation;delete v.stalled;delete v.quarry
@@ -2587,6 +2672,8 @@ export function executeCommand(w,{cmd,args,rover}){
    break
   }
   case 'request':return request(w,...args)
+  case 'waitRail':return waitForRail(w,args)
+  case 'cancelPlan':case 'retryPlan':return editPlan(w,args,cmd==='retryPlan')
   case 'remove':return remove(w,a)
   case 'salvage':return salvage(w,a)
   case 'retreat':return retreat(w)

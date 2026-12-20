@@ -100,7 +100,7 @@ const originals=JSON.parse(gunzipSync(readFileSync(new URL('./ryugu34.json.gz',i
 for(const name of ['hover','touch','mine','heat','water','return']){
  const old=originals[name],raw=JSON.stringify(old)
  const {world:w}=loadMission(k=>k==='lrfs34.world'?raw:null)
- assert.equal(w.v,36);assert.equal(w.t,old.t)
+ assert.equal(w.v,37);assert.equal(w.t,old.t)
  const s=w.ryugu.surface
  assert.equal(s.mass,old.ryugu.surface.mass)
  assert.equal(s.battery,old.ryugu.surface.battery)
@@ -149,7 +149,7 @@ for(const name of ['hover','touch','mine','heat','water','return']){
 }
 {
  const w=fixture(),spoken=[]
- const desk=radioDesk({sayBattery:text=>spoken.push(text),say(){},silence(){}},true)
+ const desk=radioDesk({say:id=>spoken.push(id),silence(){}},true)
  w.ryuguReport={mission:{id:1}}
  desk.observe(w)
  for(const t of [0,60000,120000]){
@@ -162,6 +162,7 @@ for(const name of ['hover','touch','mine','heat','water','return']){
  w.history.push({type:'lowBattery',id:'rover0',t:180000})
  desk.observe(w,[],180000,false)
  desk.update(null,180000)
- assert.equal(spoken.length,2)
+ assert.deepEqual(spoken,['battery-01'],'Returning to the lunar view must not reset the per-world record')
+ assert.equal(w.history.filter(e=>e.type==='lowBattery').length,4)
 }
 console.log('PASS v34 expedition migration, delayed queues, prediction, thermal limits, escape and playback')

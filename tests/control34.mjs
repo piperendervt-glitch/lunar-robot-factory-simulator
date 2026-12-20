@@ -48,7 +48,7 @@ for(const [s,thrust,pulse] of [[0,false],[6,true],[22,false,'separation'],[28,tr
  }
  desk.update(16,1400000,true)
  assert.equal(calls.at(-1),'lesson-17')
- assert.equal(calls.length,18)
+ assert.equal(calls.length,17,'Reopening an old step only redisplays its caption')
  desk.hold(true,1400100)
  desk.hold(false,1490100)
  assert.ok(!desk.update(16,1500000).hint)

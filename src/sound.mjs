@@ -1,5 +1,5 @@
-// Recorded takes are optional. Numbered battery reports fall back to
-// installed voices. Do not send a report to an online speech service.
+// Unrecorded IDs, including numbered battery reports, use subtitles only.
+export const takeKey=(id,language='ja')=>language==='en'?'en/'+id:id
 export const cues={
  title:['music',true],flight:['music',true],surface:['music',true],
  console:['effects',true],traction:['effects',true],drum:['effects',true],kiln:['effects',true],
@@ -16,23 +16,16 @@ export const reportCue=(reason,last)=>warnings.has(reason)||warnings.has(last)?'
 export const drivingSound=r=>!!r?.motor&&Math.abs(r.w)>.01
 export function mixer(levels,files=typeof __AUDIO__==='undefined'?{}:__AUDIO__){
  const playing=new Map()
- let enabled=false,speaker,held=false,phase,local
+ let enabled=false,speaker,held=false,phase
  const substitute={engine:'traction',separation:'tip',attitude:'assign'}
  function gain(key){
   const group=cues[key][0]
-  return levels[group]*(group==='music'&&(speaker||local)&&!held ? .48 : key==='engine' ? .58 : 1)
+  return levels[group]*(group==='music'&&speaker&&!held ? .48 : key==='engine' ? .58 : 1)
  }
  function adjust(){
   for(const [key,a] of playing)a.volume=gain(key)
  }
  function silence(){
-  if(local){
-   local.onend=local.onerror=null
-   local=null
-   speechSynthesis.cancel()
-   if(held)speechSynthesis.resume()
-   adjust()
-  }
   if(!speaker)return
   const a=speaker
   speaker=null;a.onended=a.onerror=null;a.pause()
@@ -59,36 +52,23 @@ export function mixer(levels,files=typeof __AUDIO__==='undefined'?{}:__AUDIO__){
   a.play().catch(()=>{})
  }
  return {
-  start(){if(!enabled)globalThis.speechSynthesis?.getVoices();enabled=true},
+  start(){enabled=true},
   set,levels,silence,
-  get speaking(){return !!(speaker||local)},
-  sayBattery(text,language){
-   if(!enabled||!levels.voice||!globalThis.speechSynthesis||!globalThis.SpeechSynthesisUtterance)return
-   const voices=speechSynthesis.getVoices().filter(v=>v.localService)
-   const find=code=>voices.find(v=>v.lang.split(/[-_]/)[0]==code)
-   const voice=find(language)||find('ja')||find('en')
-   if(!voice)return
+  get speaking(){return !!speaker},
+  say(id,language){
    silence()
-   const utterance=new SpeechSynthesisUtterance(text[voice.lang.startsWith('ja')?1:0])
-   utterance.voice=voice;utterance.lang=voice.lang
-   utterance.volume=levels.voice
-   utterance.onend=utterance.onerror=()=>{if(local===utterance){local=null;adjust()}}
-   local=utterance;adjust()
-   speechSynthesis.speak(utterance)
-  },
-  say(id){
-   silence()
-   if(!enabled||!files[id]||levels.voice===0)return
-   speaker=new Audio(files[id])
+   const file=files[takeKey(id,language)]
+   if(!enabled||!file||levels.voice===0)return false
+   speaker=new Audio(file)
    speaker.volume=levels.voice
    adjust()
    if(!held)playVoice(speaker)
+   return true
   },
   hold(on){
    if(held===on)return
    held=on
    if(speaker)on?speaker.pause():playVoice(speaker)
-   if(local)on?speechSynthesis.pause():speechSynthesis.resume()
    adjust()
   },
   stop(){
@@ -99,9 +79,9 @@ export function mixer(levels,files=typeof __AUDIO__==='undefined'?{}:__AUDIO__){
   volume(k,v){
    if(!Object.hasOwn(levels,k))return
    levels[k]=Math.min(1,Math.max(0,v))
-   if(speaker||local){
+   if(speaker){
     if(levels.voice===0)silence()
-    else (speaker||local).volume=levels.voice
+    else speaker.volume=levels.voice
    }
    adjust()
   },
@@ -129,5 +109,5 @@ export function volumeControls({levels},D){
  return '<fieldset id="mix"><legend>'+D('Sound','音量')+'</legend>'+
   Object.entries({music:D('Music','BGM'),effects:D('Effects','効果音'),voice:D('Voice','声')}).map(([k,name])=>
    '<label>'+name+'<input type="range" min="0" max="100" value="'+Math.round(levels[k]*100)+'" data-mix="'+k+'"><output>'+Math.round(levels[k]*100)+'%</output></label>').join('')+
-   '<small>'+D('Earth Control speaks Japanese. Missing battery recordings use a local Japanese or English voice if installed. Set Voice to 0 for subtitles only.','地球管制の声は日本語です。電池の知らせは録音がなければ端末にある日本語か英語の声を使います。声がない場合や音量が 0 の場合は字幕だけになります。')+'</small></fieldset>'
+   '<small>'+D('Earth Control speaks each line once per mission, in the selected language. Missing recordings and zero voice volume give subtitles only.','地球管制は選んだ言語で、同じ世界では各せりふを一度だけ話します。録音がない場合と音量が 0 の場合は字幕だけです。')+'</small></fieldset>'
 }

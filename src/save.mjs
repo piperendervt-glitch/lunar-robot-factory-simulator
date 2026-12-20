@@ -1,4 +1,5 @@
 import {MIN_SAVE,SAVE_VERSION,restorePower} from './sim.mjs'
+import {legacyOperator} from './control-voice.mjs'
 
 // A late polar survey can outgrow a browser's per-origin storage even
 // though the simulation still fits in memory. Keep the synchronous save
@@ -65,6 +66,12 @@ export function loadMission(read){
     if(v<MIN_SAVE)return {unavailable:v}
     const w=JSON.parse(data[0]==='~'?recode(data,true):data)
     if(w.v!==v||!w.teleop||!w.terrain||!w.accounts||!Array.isArray(w.rovers))return {unavailable:v}
+    if(v<37&&!w.operator){
+     // Use only the sidecars belonging to this save slot. An unrelated
+     // older mission's queue must never be carried into another world.
+     const sidecar=key=>{try{return JSON.parse(read(prefix+key))}catch{return null}}
+     w.operator=legacyOperator(sidecar('introductions'),sidecar('pendingGuides'),(w.downlink?.report||w).history)
+    }
     return {world:restorePower(w),source:v}
    }
    if(read(prefix+'migrated'+(v-1))==='true')break

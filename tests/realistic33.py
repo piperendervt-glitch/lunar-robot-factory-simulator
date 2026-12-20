@@ -1,4 +1,4 @@
-def run(page, click, button, wait_state, at_speed, open_supply, errors, browser):
+def run(page, click, button, wait_state, at_speed, open_supply, errors, browser, dismiss_steps):
     # Verify the same chain at physical rates, with the onboard pack.
     click('menu')
     click('settings')
@@ -16,7 +16,7 @@ def run(page, click, button, wait_state, at_speed, open_supply, errors, browser)
     assert page.locator('[data-feature="earthOnly"]').is_checked()
     click('launch')
     click('skip')
-    click('close')
+    dismiss_steps()
     page.wait_for_selector('#earthReadout')
     page.keyboard.press('t')
     assert page.locator('#pilotSetup [name=delay]').is_checked()
@@ -46,13 +46,15 @@ def run(page, click, button, wait_state, at_speed, open_supply, errors, browser)
     click('details')
     click('launch')
     click('skip')
-    click('close')
+    dismiss_steps()
     wait_state("w.realism.preset==='realistic'&&w.realism.battery&&w.credits>45&&w.credits<46&&!w.accounts.adjusted")
-    # Explicitly opt out of interruptions for the long near-reactor run.
-    # Arrival remains armed. Each group defaults on and is checked in run.mjs.
+    # Exercise opting in and out. Arrival remains armed from browser.py.
     click('notices')
     click('stopOptions')
+    assert '✓' in button('stop:arrival').inner_text()
     for group in ['incident', 'link', 'maintenance']:
+        assert '○' in button('stop:'+group).inner_text()
+        click('stop:'+group)
         assert '✓' in button('stop:'+group).inner_text()
         click('stop:'+group)
     click('close')

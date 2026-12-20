@@ -1,9 +1,10 @@
+import {bindGestures} from './gestures.mjs'
+
 // The lunar controller also owns this canvas. Only intercept events while
 // an expedition scene is actually drawn and the player has no dialog open.
-export function surfaceControls(canvas){
- let scene=null,hover=null,hold,click,previous
- const pointers=new Map()
- const active=()=>scene&&document.getElementById('modal')?.hidden
+export function surfaceControls(canvas,plot=null){
+ let scene=plot,hover=null,click,previous,mouse,dragging=false,interrupted=false
+ const active=()=>plot?canvas.isConnected:scene&&document.getElementById('modal')?.hidden
  const on=(event,fn,target=canvas)=>target.addEventListener(event,e=>{
   if(!active())return
   fn(e)
@@ -15,15 +16,15 @@ export function surfaceControls(canvas){
  }
  function clearGesture(){
   clearClick()
-  clearTimeout(hold)
-  pointers.clear()
-  hover=null
+  interrupted=dragging
+  mouse=hover=null
  }
  const hit=(x,y)=>{
   const pick=scene.hit(x,y)
   return pick?{...pick,x,y}:null
  }
  function choose(p,right,shift){
+  if(plot){plot.select(p.x,p.y,right);return}
   const obj=hit(p.x,p.y)
   if(!obj)return
   if(!right&&previous&&Math.hypot(p.x-previous.x,p.y-previous.y)<9){
@@ -37,81 +38,77 @@ export function surfaceControls(canvas){
   previous=p
   click=setTimeout(()=>{previous=null;if(active())send()},235)
  }
- on('pointerdown',e=>{
-  if(![0,1,2].includes(e.button))return
-  consume(e)
-  const x=e.clientX,y=e.clientY,p={x,y,sx:x,sy:y,button:e.button}
-  hover=null
-  canvas.setPointerCapture(e.pointerId)
-  pointers.set(e.pointerId,p)
-  clearTimeout(hold)
-  if(e.button!==0||pointers.size>1)clearClick()
-  if(pointers.size>1){
-   for(const touch of pointers.values())touch.moved=true
-  }else if(e.pointerType==='touch')hold=setTimeout(()=>{
-   if(p.moved||!active())return
-   p.moved=true
-   choose(p,true,e.shiftKey)
-  },530)
- })
- on('pointermove',e=>{
-  consume(e)
-  const x=e.clientX,y=e.clientY,p=pointers.get(e.pointerId)
-  if(!p){
+ bindGestures(canvas,{
+  enabled:()=>!interrupted&&active(),
+  begin(p){
+   if(plot)canvas.focus({preventScroll:true})
+   mouse=hover=null
+   dragging=true
+   if(p.button!==0||p.alt)clearClick()
+  },
+  orbit(turn,tilt){
+   clearClick()
+   canvas.style.cursor='grabbing'
+   scene.rotate(turn/.007,tilt)
+  },
+  pan(p,n){
+   clearClick()
+   canvas.style.cursor='grabbing'
+   scene.pan(n.x-p.x,n.y-p.y)
+  },
+  zoom(f,p){
+   hover=null;clearClick()
+   scene.zoom(1/f,p.x,p.y)
+  },
+  hover({x,y}){
+   if(plot){plot.move(x,y);return}
+   mouse={x,y}
    hover=hit(x,y)
    canvas.style.cursor=hover?.kind==='robot'?'pointer':hover?'crosshair':'grab'
-   return
-  }
-  if(!p.moved&&Math.hypot(x-p.sx,y-p.sy)<=5)return
-  p.moved=true;clearTimeout(hold);clearClick()
-  if(pointers.size===2){
-   const other=Array.from(pointers.values()).find(t=>t!==p)
-   const a=p.x-other.x,b=p.y-other.y,c=x-other.x,d=y-other.y
-   const length=Math.hypot(a,b),next=Math.hypot(c,d)
-   if(length>3&&next>3){
-    scene.zoom(next/length,(x+other.x)/2,(y+other.y)/2)
-    scene.rotate(Math.atan2(a*d-b*c,a*c+b*d)/.007,(y-p.y)*.5)
-   }
-  }else if(p.button===1)scene.rotate(x-p.x,y-p.y)
-  else if(p.button===0)scene.pan(x-p.x,y-p.y)
-  p.x=x;p.y=y
+  },
+  tap(p){
+   if(Math.hypot(p.x-p.start.x,p.y-p.start.y)<=5)choose(p,p.button===2,p.shift)
+  },
+  finish(){
+   dragging=interrupted=false
+   canvas.style.cursor=''
+  },
+  leave(){mouse=hover=null}
  })
- on('pointerleave',()=>{hover=null})
- const cancel=e=>{pointers.delete(e.pointerId);clearTimeout(hold)}
- // Release a gesture even if a dialog interrupted pointer capture.
- canvas.addEventListener('pointercancel',cancel)
- canvas.addEventListener('lostpointercapture',cancel)
- window.addEventListener('blur',clearGesture)
- on('pointerup',e=>{
-  consume(e)
-  const p=pointers.get(e.pointerId)
-  cancel(e)
-  if(!p||p.moved||p.button===1)return
-  choose(p,p.button===2,e.shiftKey)
- })
- on('wheel',e=>{
-  consume(e)
-  hover=null;clearClick()
-  scene.zoom(Math.exp(-e.deltaY*.0016),e.clientX,e.clientY)
- })
+ if(!plot)window.addEventListener('blur',clearGesture)
  on('keydown',e=>{
   if(e.code==='Escape'){
    // Esc during the double-click interval cancels the pending menu.
    // Otherwise the game closes the menu or deselects as usual.
-   if(previous||pointers.size)consume(e)
+   if(previous||dragging)consume(e)
    clearGesture()
    return
   }
-  if(e.altKey||e.ctrlKey||e.metaKey||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return
-  const dx=(e.code==='ArrowLeft')-(e.code==='ArrowRight')
-  const dy=(e.code==='ArrowUp')-(e.code==='ArrowDown')
+  if(e.ctrlKey||e.metaKey||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return
+  const arrow=e.code.startsWith('Arrow')
+  if(e.altKey&&!arrow)return
+  const dx=Number(e.code==='ArrowLeft'||e.code==='KeyA')-Number(e.code==='ArrowRight'||e.code==='KeyD')
+  const dy=Number(e.code==='ArrowUp'||e.code==='KeyW')-Number(e.code==='ArrowDown'||e.code==='KeyS')
   if(!dx&&!dy)return
   consume(e)
-  scene.rotate(dx*17,dy*17)
+  // The selected spacecraft has no live drive. Keep its existing arrow
+  // look-around shortcut. Deselecting returns arrows to camera movement.
+  if(e.altKey)scene.rotate(-dx*.09/.007,dy*10)
+  else if(arrow&&scene.selected)scene.rotate(dx*17,dy*17)
+  else scene.pan(dx*17,dy*17)
   hover=null;clearClick()
- },window)
+ },plot?canvas:window)
  return {
   get hover(){return hover},
+  step(dt,enabled){
+   if(!mouse||!active()||!enabled||dragging||!document.hasFocus())return
+   const dx=(mouse.x<14)-(mouse.x>innerWidth-14),dy=(mouse.y<14)-(mouse.y>innerHeight-14)
+   if(dx||dy){
+    const step=400*Math.min(.1,dt)
+    scene.pan(dx*step,dy*step)
+    hover=null
+   }
+  },
   set(next){
    if(next?.view!==scene?.view){
     clearGesture()
@@ -121,4 +118,18 @@ export function surfaceControls(canvas){
    return hover
   }
  }
+}
+
+// Planar inspectors keep their own coordinate units. With no tilt the
+// projection is exactly the original map. Labels stay in screen space.
+export function planeView(view){
+ const a=view.angle||0,c=Math.cos(a),s=Math.sin(a),k=Math.cos(view.tilt||0)
+ return {
+  forward:(x,y)=>[c*x-s*y,(s*x+c*y)*k],
+  inverse:(x,y)=>[c*x+s*y/k,-s*x+c*y/k]
+ }
+}
+export function rotatePlane(view,dx,dy){
+ view.angle=(view.angle||0)+dx*.007
+ view.tilt=Math.min(1,Math.max(0,(view.tilt||0)+dy*.006))
 }

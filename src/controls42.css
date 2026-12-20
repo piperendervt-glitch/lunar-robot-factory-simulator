@@ -1,0 +1,36 @@
+#game :is(#firstSteps,#fieldMenu,#hoverHint,#dragBox,#orderQueue){position:fixed;pointer-events:auto;font-size:13px;line-height:1.5}
+#firstSteps{top:calc(var(--edge) + 122px);left:var(--edge);width:min(250px,47vw);max-height:calc(100dvh - 300px);overflow:auto}
+#firstSteps section,#hoverHint,.selectedName,.plannedLabel{background:#091a25ee;border:1px solid #648991;border-radius:6px;box-shadow:0 4px 14px #0005;padding:9px 12px;color:#f1f6fc}
+#firstSteps section+section{margin-top:6px;color:#ccdae3}
+#firstSteps :is(strong,button),.materialFlow small{color:var(--ice)}
+#firstSteps strong{font-size:14px}
+#firstSteps div,#orderQueue section div{display:flex;justify-content:space-between;align-items:center;gap:6px}
+#firstSteps b{font-weight:400}
+#game :is(#firstSteps,#orderQueue) button{padding:4px 7px;min-height:27px;font-size:12px;white-space:nowrap;margin-block:1px}
+#game #orderQueue{right:var(--edge);bottom:145px;max-height:24vh;max-width:min(86vw,330px);overflow:auto;padding:7px 12px}
+#game #fieldMenu,#game #orderQueue{display:block}
+#game #fieldMenu{z-index:29;width:min(314px,94vw);max-height:85vh;overflow:auto;background:#0d2030f7;padding:10px}
+#fieldMenu small{display:block;white-space:pre-line;margin:6px 0;line-height:1.6}
+#game #fieldMenu button{width:100%;margin-top:3px}
+#game #hoverHint{white-space:pre-line;max-width:70vw;padding:4px 8px;z-index:25;pointer-events:none;font-size:12px}
+#game #dragBox{background:#6adcca26;border:1px solid #a0fef1;pointer-events:none;z-index:28}
+.materialFlow{display:flex;align-items:center;gap:4px;flex-wrap:wrap;color:var(--ice)}
+#modal .materialFlow .flowNode{padding:8px}
+.materialFlow small{display:block}
+#markers .selectRing{fill:#3bf3de1a;stroke:#61ffeb;stroke-width:3}
+#markers .selectRing.hoverRing{stroke:white;stroke-width:2;stroke-dasharray:5 4}
+#markers :is(.selectedName,.plannedLabel){position:absolute;transform:translate(-50%,-120%);pointer-events:none;white-space:nowrap;padding:3px 7px;color:#8fffea;border-color:#68dccf;font-weight:600;font-size:12px}
+#markers .plannedLabel{color:#aadeff;transform:translate(-50%,18px);border-color:#78bde9}
+#hud #markers .objectPin.dockPin{background:#102b40;color:#99caff;border-radius:2px}
+#markers .dockPin span{top:21px;bottom:auto}
+#markers .dockPin:after{top:11px;bottom:auto}
+#hud #markers .objectPin.chosen span,#hud #markers .objectPin.chosen:after{display:none}
+#hud #markers .objectPin.pointed{border-color:#f9cd66;box-shadow:0 0 0 6px #ffca7188}
+@media(max-width:700px),(max-height:540px){
+ #game #firstSteps{top:calc(var(--edge) + 126px);font-size:11px;max-height:calc(100dvh - 265px)}
+ #firstSteps section{padding:5px 7px}
+ #game #firstSteps button{font-size:11px;padding:3px 4px}
+ #game #orderQueue{bottom:123px;font-size:11px}
+ #game #hoverHint{font-size:11px}
+}
+@media(max-height:460px){#game #firstSteps{top:70px;max-height:calc(100dvh - 170px)}}

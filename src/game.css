@@ -303,6 +303,7 @@ input:invalid{border-color:#ff9278}
 .surveyChart{display:block;width:100%;background:#0a121b;border:1px solid #334757;border-radius:5px;overflow:hidden}
 .surveyChart text{font:600 2.7px var(--mono);fill:#b5d8e4;stroke:none}
 #aimMap{cursor:crosshair}
+#aimMap [data-mark]:hover{stroke:#ffda82;stroke-width:.4}
 .surveyChart [data-key]{cursor:pointer}
 .surveyChart [data-key]:hover circle{fill:var(--ice)}
 .hazard{padding:7px 10px;background:#392a24;color:#ffb094;border-left:2px solid #ed8966;margin:3px 0}
@@ -930,6 +931,7 @@ dialog.roverSheet::backdrop{background:#090d0bdd}
 }
 @media(max-width:620px){
  #ryWork{top:auto;bottom:126px;max-height:36vh;width:calc(100% - 2 * var(--edge))}
+ #hud:has(#ryWork:not([hidden])) #transmission{top:118px;max-height:12vh;overflow:auto}
  #game.observing #finder button{min-height:26px;padding:4px 6px;font-size:12px}
  #game.observing #finder{gap:3px}
 }

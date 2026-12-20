@@ -27,10 +27,17 @@ for(const ja of [true,false]){
  assert.ok(view.includes(ja?'まだ在りません':'No mass driver yet'))
  const driver=expeditionDesk(fixture('intro',true),{...newDraft(0),...plan,route:'driver'},'out',ctx)
  assert.ok(driver.includes(ja?'射出路の支えが、予測では耐えられません':'rail supports are predicted to fail'))
- const radio=radioDesk({say:assert.fail,sayBattery:assert.fail,silence(){}},true,()=>ja?'ja':'en')
- for(const suffix of ['route','launch','arrival','touch','home','loss'])radio.introduce('guide-ryugu-'+suffix)
- assert.deepEqual(radio.pending,[])
- assert.equal(radio.update(null,0).text,undefined)
+ const radio=radioDesk({say:()=>false,silence(){}},true,()=>ja?'ja':'en')
+ const ids=['route','launch','arrival','touch','home','loss'].map(s=>'guide-ryugu-'+s)
+ for(const id of ids)radio.introduce(id)
+ assert.deepEqual(radio.pending,ids)
+ for(const [i,id] of ids.entries()){
+  const caption=radio.update(null,i*9000)
+  assert.equal(caption.active,id)
+  assert.match(caption.text[ja?1:0],ja?/[あ-ん]/:/[A-Za-z]/)
+ }
+ assert.equal(radio.update(null,60000).text,undefined)
+ assert.equal(radio.pending.length,0)
 }
 const range=chartRange(direct,true,1500)
 centreChart(direct,true,1887,250)

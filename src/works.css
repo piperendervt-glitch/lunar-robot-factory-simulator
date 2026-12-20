@@ -119,6 +119,8 @@ body:has(#home) #surface{transform:translateX(15vw)}
 #game .mark.lit:after{background:#ffc248;box-shadow:0 0 0 4px #211d17,0 0 0 7px #ffc24866}
 #game .mark.lit span{color:#191d18;background:#ffce60;border-color:#ffda80;text-shadow:none}
 #game .mark.lit:hover span{background:white}
+#game .mark.slideDanger{z-index:3}
+#game .mark.slideDanger span{color:#fff7ec;background:#761f0d;border:2px solid #ffa678;max-width:46vw;white-space:normal;line-height:1.35}
 #game #mini{height:auto}
 #mini .points{display:flex;gap:2px;pointer-events:auto}
 #mini .points button{min-width:0;padding:3px 7px;flex:1}

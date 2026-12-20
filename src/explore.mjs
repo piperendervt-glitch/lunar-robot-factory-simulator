@@ -14,9 +14,14 @@ import {canAssign} from './dispatch-ui.mjs'
 export function basics({D,key}){
  const row=(a,b)=>'<div><kbd>'+a+'</kbd><span>'+b+'</span></div>'
  return '<div class="surfaceKeys">'+row('1 – 9',D('Select a rover to follow','走らせるローバーを選ぶ'))+
-  row(['up','left','down','right'].map(key).join(' '),D('Drive · right-click to set a destination','走る ・ 右クリックで行き先を指定'))+
-  row(D('Drag','ドラッグ'),D('Look around · scroll to zoom','見回す ・ ホイールで拡大'))+
-  row(D('Click','クリック'),D('Inspect a machine and operate it','機械の説明と操作画面を開く'))+
+  row(['up','left','down','right'].map(key).join(' ')+' / ↑←↓→',D('Pan or drive the selected rover','視点を移動、選択中は運転'))+
+  row(D('Left drag','左ドラッグ'),D('Pan · wheel to zoom at cursor','視点移動 ・ ホイールで指した所を拡大'))+
+  row(D('Middle / Alt + drag','中 / Alt＋左ドラッグ'),D('Orbit and tilt · also Alt + arrows','回転・傾き ・ Alt＋矢印でも操作'))+
+  row(D('Left-click','左クリック'),D('Select or open move menu · double-click to focus','選択・移動メニュー。ダブルクリックで寄る'))+
+  row(D('Right-click','右クリック'),D('Dig soil, unload at hopper, charge at dock or rescue','掘る・ホッパーに降ろす・ドックで充電・救出'))+
+  row('Shift',D('Left-click or box to add rovers · right-click to queue','左クリック・枠で追加選択、右クリックで予約'))+
+  row('Esc',D('Dismiss menu, clear selection or exit build','メニューを閉じる・選択解除・配置をやめる'))+
+  row(D('Touch','タッチ'),D('One finger to pan, two to turn and zoom. Hold for right-click.','1本で移動、2本で回転・拡大。長押しで右クリック。'))+
   row(key('collect')+' / '+key('unload'),D('Dig forward or stop / return and unload at hopper','前へ掘る・やめる ／ ホッパーへ戻って砂を降ろす'))+
   row(key('atlas')+' / '+key('guide'),D('Map / field guide','地図 ／ 案内を開く'))+
   row(key('pause')+' / '+key('faster'),D('Pause / speed up','一時停止 ／ 時間を速める'))+'</div>'
@@ -105,7 +110,7 @@ export function groundMarks(cam,w,u,items,{D,duration},arrival){
  function marker(p,text,cmd,style='',title=text){
   const [x,y,shown]=p
   if(!shown||x<4||x>innerWidth-4||y<4||y>innerHeight-4)return
-  const icon=style==='spot'||style==='screen'?machineSymbol(cmd.slice(8)):''
+  const icon=/^(spot|screen)\b/.test(style)?machineSymbol(cmd.slice(8)):''
   markers.push('<button class="objectPin '+style+'" data-key="'+cmd+'" style="left:'+x.toFixed(1)+'px;top:'+y.toFixed(1)+'px" aria-label="'+title+'" title="'+title+'">'+icon+'<span>'+text+'</span></button>')
  }
  function targetPin(p,label,style){
@@ -122,14 +127,16 @@ export function groundMarks(cam,w,u,items,{D,duration},arrival){
  if(hopper&&Math.hypot(hopper.x-(u.subject?.x??0),hopper.y-(u.subject?.y??0))<u.dist*2){
   const corners=[[-1,-1],[1,-1],[1,1],[-1,1],[-1,-1]].map(([x,y])=>cam.post(-2.7+x*.4405,-1.54+y*.2545,1.245))
   if(corners.every(p=>p[2]))path.push(svg(corners,'rim'))
-  marker(project(hopper),hopper.name,'machine:hopper','inlet',hopper.name+' · '+hopper.state)
+  marker(project(hopper),hopper.name,'machine:hopper','inlet'+(u.pin?.id==='hopper'?' pointed':u.selected?.id==='hopper'?' chosen':''),hopper.name+' · '+hopper.state)
  }
  for(const a of items){
   if(a.id==='hopper')continue
   const rover=a.id.startsWith('rover')
-  if(rover&&u.follow&&a.id==='rover'+i)continue
+  if(rover&&u.mode==='drive'&&(u.group||[i]).includes(+a.id.slice(5)))continue
+  if(a.id==='dock'&&u.mode!=='drive'&&u.pin?.id!=='dock')continue
   const style=a.id==='sieve'?'screen':rover?'vehiclePin':u.pin?.id===a.id?'pointed':'spot'
-  marker(project(a),a.id==='sieve'?a.name:a.name+' · '+a.state,'machine:'+a.id,style,a.name+' · '+a.state)
+  const pin=u.pin?.id===a.id?'pointed':a.id==='dock'?'dockPin':style
+  marker(project(a),a.id==='sieve'||a.id==='dock'?a.name:a.name+' · '+a.state,'machine:'+a.id,pin+(u.selected?.id===a.id?' chosen':''),a.name+' · '+a.state)
  }
  if(r?.goal){
   const points=[r,...(r.path||[]),r.goal],target=cam.ground(r.goal.x,r.goal.y,.04)

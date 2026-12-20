@@ -121,7 +121,7 @@ for(const size of ['small','medium','large']){
  w.v=31;w.realism.battery=false
  delete r.spec;delete r.autoCharge;delete r.solar;delete w.plan.roverSpec;delete w.roverSpec
  const a=roundTrip(w),b=roundTrip(a)
- assert.equal(a.v,36);assert.equal(a.realism.battery,true)
+ assert.equal(a.v,37);assert.equal(a.realism.battery,true)
  assert.deepEqual(a.rovers[0].spec,roverSpec())
  close(a.rovers[0].kwh,.401)
  assert.equal(a.rovers[0].autoCharge,true)

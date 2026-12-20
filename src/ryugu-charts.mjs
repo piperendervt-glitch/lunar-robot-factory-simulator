@@ -7,6 +7,7 @@ import {ground} from './terrain.mjs'
 import {returnClear,delivery} from './ryugu.mjs'
 import {podOnGround} from './town-space.mjs'
 import {inLandingField} from './supply.mjs'
+import {surfaceControls,planeView,rotatePlane} from './ryugu-controls.mjs'
 const teal='#6fe6d0',gold='#ffd478',white='#f1f6fb',blue='#6cbcff'
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 const plot=(canvas,width,height)=>{
@@ -29,33 +30,21 @@ function path(c,points,color,width=1.3){
  for(const p of points)c.lineTo(...p)
  c.strokeStyle=color;c.lineWidth=width;c.stroke()
 }
-function interact(canvas,W,H,{move,select,drag,zoom}){
- let origin,moved=false
- const pos=e=>{
+function interact(canvas,W,H,{move,select,drag,zoom,rotate,focus}){
+ const point=(x,y,delta=false)=>{
   const b=canvas.getBoundingClientRect()
-  return [(e.clientX-b.left-1)*W/(b.width-2),(e.clientY-b.top-1)*H/(b.height-2)]
+  return [(delta?x:x-b.left-1)*W/(b.width-2),(delta?y:y-b.top-1)*H/(b.height-2)]
  }
+ canvas.tabIndex=0
  canvas.oncontextmenu=e=>e.preventDefault()
- canvas.onpointerdown=e=>{
-  if(e.button!==0&&e.button!==2)return
-  origin=pos(e);moved=false;canvas.setPointerCapture(e.pointerId)
- }
- canvas.onpointermove=e=>{
-  const [x,y]=pos(e)
-  if(origin&&e.buttons===1){
-   const dx=x-origin[0],dy=y-origin[1]
-   if(moved||Math.hypot(dx,dy)>4){
-    moved=true;drag(dx,dy);origin=[x,y]
-   }
-  }else move?.(x,y)
- }
- canvas.onpointerup=e=>{
-  if(!origin)return
-  origin=null
-  if(!moved)select(...pos(e),e.button===2)
- }
- canvas.onpointercancel=()=>{origin=null}
- canvas.onwheel=e=>{e.preventDefault();zoom(e.deltaY<0?1.25:.8,...pos(e))}
+ surfaceControls(canvas,{
+  select:(x,y,right)=>select(...point(x,y),right),
+  move:(x,y)=>move?.(...point(x,y)),
+  pan:(x,y)=>drag(...point(x,y,true)),
+  zoom:(f,x,y)=>zoom(f,...point(x,y)),
+  rotate:(dx,dy)=>rotate?.(dx,dy)
+ })
+ if(focus)canvas.ondblclick=e=>focus(...point(e.clientX,e.clientY))
 }
 const times=(count,f)=>Array.from({length:count+1},(_,i)=>f(i/count))
 function orbit(root,d,leg,D,t){
@@ -63,11 +52,18 @@ function orbit(root,d,leg,D,t){
  const W=360,H=256,c=plot(canvas,W,H),output=root.querySelector('#ryEpochText')
  const state=d.scene??={x:0,y:0,scale:1}
  const trajectory=leg?times(144,k=>propagate(leg.r1,leg.v1,k*(leg.end-leg.start))):[]
- const loc=p=>[W/2+state.x+state.scale*83*p[0]/AU,H/2+state.y-state.scale*83*p[1]/AU]
+ const loc=p=>{
+  const [x,y]=planeView(state).forward(p[0]/AU,-p[1]/AU)
+  return [W/2+state.x+state.scale*83*x,H/2+state.y+state.scale*83*y]
+ }
+ const bodies=[]
+ const nearby=(x,y)=>bodies.find(p=>Math.hypot(p.x-x,p.y-y)<=10)
+ let hover
  const start=Math.min(Math.floor(t/DAY),leg?leg.start/DAY:Infinity)
  slider.min=start;slider.max=Math.max(start+1,leg?leg.end/DAY:start+475)
  function draw(){
   c.clearRect(0,0,W,H)
+  bodies.length=0
   const epoch=d.epoch??t,now=earthMoon(epoch)
   slider.value=epoch/DAY
   output.textContent=(epoch===t?D('Now','現在'):D('Preview','予測'))+' · '+D('Day ','')+Math.floor(epoch/DAY)+D('',' 日目')
@@ -80,7 +76,9 @@ function orbit(root,d,leg,D,t){
   }
   function body(p,r,col,name,dy){
    const [x,y]=loc(p)
+   bodies.push({x,y,name})
    dot(c,x,y,r,col)
+   if(hover===name)dot(c,x,y,r+4,white,true)
    text(c,x+(x>230?-9:9),y+dy,name,col,x>230?'right':'left')
   }
   body([0,0],6,gold,D('Sun','太陽'),4)
@@ -97,17 +95,38 @@ function orbit(root,d,leg,D,t){
  }
  interact(canvas,W,H,{
   drag(x,y){state.x+=x;state.y+=y;draw()},
-  zoom(f){state.scale=clamp(state.scale*f,.3,16);draw()},
+  rotate(x,y){rotatePlane(state,x,y);draw()},
+  zoom(f,x,y){
+   const scale=clamp(state.scale*f,.3,16),step=1-scale/state.scale
+   state.x+=(x-W/2-state.x)*step;state.y+=(y-H/2-state.y)*step
+   state.scale=scale;draw()
+  },
+  move(x,y){
+   const name=nearby(x,y)?.name
+   if(name!==hover){hover=name;draw()}
+   canvas.style.cursor=name?'pointer':'grab'
+  },
+  focus(x,y){
+   const p=nearby(x,y)
+   if(!p)return
+   const scale=Math.min(16,state.scale*2)
+   state.x=(W/2+state.x-p.x)*scale/state.scale
+   state.y=(H/2+state.y-p.y)*scale/state.scale
+   state.scale=scale;draw()
+  },
   select(x,y,right){
-   if(!leg||right){Object.assign(state,{x:0,y:0,scale:1});d.epoch=null}
-   else{
+   if(right){output.textContent=D('Left-click the flight path to preview a date.','飛行経路を左クリックすると、その日を確認できます。');return}
+   if(leg&&!nearby(x,y)){
     const dist=p=>{const a=loc(p);return Math.hypot(x-a[0],y-a[1])}
     const k=trajectory.reduce((best,p,i)=>dist(p)<dist(trajectory[best])?i:best,0)
-    d.epoch=leg.start+(leg.end-leg.start)*k/(trajectory.length-1)
+    if(dist(trajectory[k])<=10)d.epoch=leg.start+(leg.end-leg.start)*k/(trajectory.length-1)
    }
    draw()
   }
  })
+ root.querySelector('[data-orbit-reset]').onclick=()=>{
+  Object.assign(state,{x:0,y:0,scale:1,angle:0,tilt:0});draw()
+ }
  draw()
 }
 
@@ -129,7 +148,7 @@ function dates(root,w,d,back,q,first,list,D,dispatch){
  const direct=!back&&d.route==='earth',rail=!back&&d.route==='driver'
  const leg=(day,days)=>transfer(day*DAY,days,back,direct)
  const cost=a=>{
-  if(direct)return directLimit(a,d.tier).limit
+  if(direct)return directLimit(a,q.tier).limit
   if(back)return podBudget(q.sample,a.dv,q.kit)
   const injection=rail?Math.abs(atIntercept(a.moonExcess)-q.speed):a.capture
   const upper=upperBudget(q.mass,injection+trim+a.arrival,q.match)
@@ -143,7 +162,7 @@ function dates(root,w,d,back,q,first,list,D,dispatch){
  }
  function draw(){
   bounded()
-  const key=JSON.stringify([state,back,d.route,d.tier,first,q.mass,q.sample,q.reserve,q.kit?.podDry,q.match,q.speed])
+  const key=JSON.stringify([state,back,d.route,q.tier,first,q.mass,q.sample,q.reserve,q.kit?.podDry,q.match,q.speed])
   c.clearRect(0,0,W,H)
   if(fieldCache?.key!==key){
    // Cache only graphic samples. Pointer selection always solves the exact day pair.
@@ -189,10 +208,7 @@ function dates(root,w,d,back,q,first,list,D,dispatch){
   }
   const a=leg(day,days)
   out.textContent=day+' / '+days+' · '+(before(day)?D('Too early to prepare','準備が間に合いません'):!a?D('No flight path','この日程で結べる経路がありません'):Math.round(cost(a)).toLocaleString('en-US')+' kg')
-  if(click){
-   if(right){Object.assign(state,{x:day-20,y:days+25,dx:40,dy:50});draw()}
-   else dispatch('ryPick:'+day+','+days+','+Number(back))
-  }
+  if(click&&!right)dispatch('ryPick:'+day+','+days+','+Number(back))
  }
  interact(canvas,W,H,{
   move:(x,y)=>choose(x,y),select:(x,y,r)=>choose(x,y,true,r),
@@ -213,10 +229,27 @@ function lunar(root,w,d,D,refresh){
  const canvas=root.querySelector('#rySite'),W=420,H=236,c=plot(canvas,W,H)
  const view=d.lunar??={x:-12,y:-25,k:4}
  const info=root.querySelector('#ryLocation')
- const pos=p=>[W/2+(p.x-view.x)*view.k,H/2-(p.y-view.y)*view.k]
- const world=(x,y)=>({x:Math.round(view.x+(x-W/2)/view.k),y:Math.round(view.y-(y-H/2)/view.k)})
+ let plane=planeView(view)
+ const pos=p=>{
+  const [dx,dy]=plane.forward(p.x-view.x,view.y-p.y)
+  return [W/2+dx*view.k,H/2+dy*view.k]
+ }
+ const world=(x,y)=>{
+  const [dx,dy]=plane.inverse((x-W/2)/view.k,(y-H/2)/view.k)
+  return {x:Math.round(view.x+dx),y:Math.round(view.y-dy)}
+ }
+ const pan=(x,y)=>{
+  const [dx,dy]=plane.inverse(x,y)
+  view.x=clamp(view.x-dx/view.k,-610,610);view.y=clamp(view.y+dy/view.k,-610,0)
+ }
+ const markers=[]
+ let hover,pending
+ function inspect(x,y){
+  return markers.find(m=>Math.hypot(x-m.x,y-m.y)<=Math.max(5,m.r))
+ }
  function draw(){
   c.clearRect(0,0,W,H)
+  markers.length=0
   for(let x=0;x<W;x+=4)for(let y=0;y<H;y+=4){
    const p=world(x,y),z=ground(p.x,p.y,w)
    const shade=clamp(29+100*(z-ground(p.x-1,p.y+1,w)),14,56)
@@ -226,9 +259,16 @@ function lunar(root,w,d,D,refresh){
   for(const l of w.lines){
    path(c,l.points.map(pos),l.kind==='road'?'#bea787':'#f1c480',1.6)
   }
-  for(const p of [...w.cells,...w.landers,...w.rovers,...w.buildings,...w.habitats,...w.winter.towers,...(w.ryuguLog?.landings?.filter(podOnGround)??[]),w.fission,w.port,w.order]){
+  const sets=[[w.cells,D('Structure','構造物')],[w.landers,D('Lander','着陸機')],[w.rovers,D('Rover','ローバー')],
+   [w.buildings,D('Building','建物')],[w.habitats,D('Habitat','居住区')],[w.winter.towers,D('Tower','塔')],
+   [w.ryuguLog?.landings?.filter(podOnGround)??[],D('Sample pod','密閉容器')],[[w.fission],D('Reactor','原子炉')],
+   [[w.port],D('Spaceport','宇宙港')],[[w.order],D('Supply flight','補給便')]]
+  for(const [items,name] of sets)for(const p of items){
    if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y))continue
-   dot(c,...pos(p),Math.max(2,view.k*(p.tier?1.6:.65)),p.tier?blue:'#d6dad4')
+   const [x,y]=pos(p),r=Math.max(2,view.k*(p.tier?1.6:.65))
+   markers.unshift({p,x,y,r,name})
+   dot(c,x,y,r,p.tier?blue:'#d6dad4')
+   if(p===hover)dot(c,x,y,r+3,gold,true)
   }
   const [bx,by]=pos({x:0,y:0})
   text(c,bx,by-6,D('Base','基地'),white,'center')
@@ -238,19 +278,42 @@ function lunar(root,w,d,D,refresh){
   text(c,x+10,y-9,d.x+', '+d.y+' m',color)
   const metres=view.k<1?100:10
   path(c,[[14,H-14],[14+view.k*metres,H-14]],white,2)
-  text(c,14,H-21,metres+' m');text(c,W-12,20,D('N ↑','北 ↑'),white,'right')
+  text(c,14,H-21,metres+' m')
+  const [nx,ny]=plane.forward(0,-15)
+  text(c,W-24,18,D('N','北'),white,'center')
+  path(c,[[W-24,39],[W-24+nx,39+ny]],white,2)
+  dot(c,W-24+nx,39+ny,2.7,white)
  }
  interact(canvas,W,H,{
-  drag(x,y){view.x=clamp(view.x-x/view.k,-610,610);view.y=clamp(view.y+y/view.k,-610,0);draw()},
-  zoom(f){view.k=clamp(view.k*f,.3,10);draw()},
-  move(x,y){const p=world(x,y);info.textContent=p.x+', '+p.y+' m'},
+  drag(x,y){pan(x,y);draw()},
+  rotate(x,y){rotatePlane(view,x,y);plane=planeView(view);draw()},
+  zoom(f,x,y){
+   const k=clamp(view.k*f,.3,10),step=1-k/view.k
+   view.k=k;pan((x-W/2)*step,(y-H/2)*step);draw()
+  },
+  move(x,y){
+   const p=world(x,y),m=inspect(x,y)
+   info.textContent=(m?m.name+' · ':'')+p.x+', '+p.y+' m'
+   canvas.style.cursor=m?'pointer':'crosshair'
+   if(m?.p!==hover){hover=m?.p;draw()}
+  },
+  focus(x,y){
+   const m=inspect(x,y)
+   if(m){clearTimeout(pending);view.x=m.p.x;view.y=m.p.y;view.k=Math.min(10,view.k*2);draw()}
+  },
   select(x,y,right){
    const p=world(x,y)
-   if(right){Object.assign(view,p);view.k=Math.min(10,view.k*1.5);draw();return}
+   if(right){info.textContent=D('Left-click to pick a landing point.','着地点を選ぶには左クリックします。');return}
    if(!inLandingField(p)){info.textContent=D('Outside the landing area','着陸範囲の外です');return}
-   Object.assign(d,p);refresh()
+   const choose=()=>{if(canvas.isConnected){Object.assign(d,p);refresh()}}
+   clearTimeout(pending)
+   if(inspect(x,y))pending=setTimeout(choose,235)
+   else choose()
   }
  })
+ root.querySelector('[data-site-reset]').onclick=()=>{
+  Object.assign(view,{x:-12,y:-25,k:4,angle:0,tilt:0});plane=planeView(view);draw()
+ }
  draw()
 }
 export function bindCharts(root,w,d,tab,ui,dispatch,refresh){

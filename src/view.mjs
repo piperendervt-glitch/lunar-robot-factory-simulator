@@ -1,10 +1,12 @@
 // Renderer. Draws the simulation state and decides nothing. Light comes from where the world layer
 // puts the Sun, Earth and stars. The sky has no atmospheric glow.
 import * as T from 'three'
+import {groundRange} from './gestures.mjs'
 import {ascentCabin} from './resident-view.mjs'
 import {helmetView} from './helmet.mjs'
 import {remoteView} from './remote-view.mjs'
 import {tag,tagBase,inspect,envelope,sockets,chartFocus} from './selection.mjs'
+import {plans} from './build-plans.mjs'
 import {deckPoint} from './construction.mjs'
 import {roverWrist} from './actuation.mjs'
 import {trayPose,hubGround} from './collector.mjs'
@@ -744,6 +746,24 @@ export function view(canvas){
   color:0x51ffd6,opacity:.59,transparent:true,side:T.DoubleSide,forceSinglePass:true})))
  const previewTie=add(preview,new T.Mesh(new T.BufferGeometry(),new T.MeshBasicMaterial({color:0xffb43f})))
  const previewExtras=group3(preview)
+ const scheduledParts=group3(base)
+ const drawingInk=new T.MeshBasicMaterial({color:0x57c6ff,transparent:true,opacity:.43,depthWrite:false})
+ drawingInk.color.multiplyScalar(SENSOR/6)
+ function drawPlans(w,visible){
+  const orders=visible?plans(w):[]
+  for(let i=0;i<Math.max(orders.length,scheduledParts.children.length);i++){
+   const d=orders[i]?.dest
+   const mesh=scheduledParts.children[i]||add(scheduledParts,new T.Mesh(new T.BufferGeometry(),drawingInk))
+   mesh.visible=!!d
+   if(!d)continue
+   if(mesh.userData.kind!==part(d)){
+    mesh.geometry.dispose()
+    mesh.geometry=pack(()=>shape(d))
+    mesh.userData.kind=part(d)
+   }
+   loc(mesh,d.x,d.y+(d.k==='film'?filmOffset(d):0),d.z)
+  }
+ }
  // Reuse the same geometry as installed equipment. No new physical part
  // exists and these drawings have no pick identity for inspection.
  function previewPart(d,normal){
@@ -1203,6 +1223,7 @@ export function view(canvas){
   for(const o of equipment.values())if(o.wing)faceNormal(o.wing,n)
   shipEquipment(w,n,ramp)
   let sel=cell(w,u.sel)||w.cells[0]
+  drawPlans(w,land&&!u.clean&&!u.observe)
   preview.visible=false
   highlight.visible=ghost.visible=land&&!u.clean&&!w.tip&&u.mode==='build'&&!!sel
   reading.visible=highlight.visible&&sel.k==='block'&&Number.isFinite(sel.kelvin)
@@ -1220,7 +1241,7 @@ export function view(canvas){
     loc(ghost,volume.x,volume.y,volume.z)
     ghost.scale.set(volume.width,volume.depth,volume.h)
     if(q.k==='mirror'||foldout(q.k))faceNormal(ghost,normal)
-    ghost.material.color.set(q.err||q.issue?0xff3523:0x38ff89);outline.material.color.copy(ghost.material.color)
+    ghost.material.color.set(q.rail==='gap'||q.rail==='side'?0xffa321:q.err||q.issue?0xff3523:0x38ff89);outline.material.color.copy(ghost.material.color)
     preview.visible=true
     ghost.material.opacity=.19
     outline.material.opacity=.94
@@ -1859,7 +1880,17 @@ export function view(canvas){
    if(fleet.length)materials.push(fleet[0].feed.ridge)
    detector.prime(scene,cam,materials)
   }
-  return {project,post,ground:(x,y,h)=>project(V(x,y,road(x,y)+h)),r:r?project(fleet[u.rover||0].o.localToWorld(V(0,0,1.44))):[0,0,false]}
+  function panDelta(a,b){
+   const at=p=>{
+    ray.setFromCamera(new T.Vector2(2*p.x/W-1,1-2*p.y/Ht),cam)
+    const {origin,direction}=ray.ray
+    const range=groundRange(origin.z-road(goal.x,goal.y),direction.z)
+    if(range!=null)return ray.ray.at(range,V())
+   }
+   const p=at(a),q=at(b)
+   return p&&q&&p.sub(q)
+  }
+  return {project,post,panDelta,ground:(x,y,h)=>project(V(x,y,road(x,y)+h)),r:r?project(fleet[u.rover||0].o.localToWorld(V(0,0,1.44))):[0,0,false]}
  }
  let pictures
  return {draw,primeFlight,setAnimationLoop:remote.setAnimationLoop,startXR:remote.startXR,endXR:remote.endXR,
