@@ -6,7 +6,7 @@ import {restorePower,advanceTicks} from '../src/sim.mjs'
 
 const root=process.argv[2]
 assert.match(root,/^logs[\\/]ryugu39-intro-[a-z0-9]+$/i)
-let count=0
+let count=0,rails=0
 for(const section of readdirSync(root,{withFileTypes:true})){
  if(!section.isDirectory())continue
  const dir=root+'/'+section.name+'/intro/'
@@ -17,9 +17,19 @@ for(const section of readdirSync(root,{withFileTypes:true})){
   assert.equal(prior.v,34)
   assert.equal(prior.ryugu,undefined)
   const w=restorePower(JSON.parse(raw))
-  assert.equal(w.v,37)
-  // Compare every stored field except the deliberate version change.
-  assert.deepEqual(JSON.parse(JSON.stringify(w)),{...prior,v:37,operator:{seen:{},spoken:[],pending:[]},completions:[]},name)
+  assert.equal(w.v,38)
+  // These archived rails lack anchors. The very first bay fails the
+  // launch test. Migration records the forecast without damaging it.
+  const d=prior.driver
+  if(d){
+   assert.ok(d.length>0&&d.sections.length*100===d.length)
+   d.bucket=10
+   d.legacyRisk=true
+   for(const a of d.sections){a.banks=d.banks;a.supports=1}
+   rails++
+  }
+  // Compare all other fields, including paid work and in-flight cargo.
+  assert.deepEqual(JSON.parse(JSON.stringify(w)),{...prior,v:38,operator:{seen:{},spoken:[],pending:[]},completions:[]},name)
   const next=restorePower(JSON.parse(JSON.stringify(w)))
   advanceTicks(w,300)
   advanceTicks(next,117)
@@ -30,4 +40,5 @@ for(const section of readdirSync(root,{withFileTypes:true})){
  console.log('PASS',section.name,count)
 }
 assert.equal(count,132)
-console.log('PASS 132 lunar checkpoints v34 → v37, unchanged payload and ten-second split replay')
+assert.equal(rails,70)
+console.log('PASS 132 lunar checkpoints v34 → v38, 70 preserved rails with warnings, unchanged payload and ten-second split replay')

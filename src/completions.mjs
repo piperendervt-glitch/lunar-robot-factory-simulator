@@ -18,7 +18,7 @@ const charged=r=>r.kwh>=capacity(r)&&(!r.chargeOrder||docked(r))
 export function mergeWork(rows,items){
  for(const item of items){
   const group=rows.find(a=>a.type===item.type&&a.where===item.where&&a.id===item.id&&
-    a.action===item.action&&a.reason===item.reason&&a.phase===item.phase)
+    a.action===item.action&&a.reason===item.reason&&a.phase===item.phase&&a.at===item.at&&a.mode===item.mode)
   if(group)Object.assign(group,item,{count:group.count+(item.count||1)})
   else rows.push({count:1,...item})
  }
@@ -60,8 +60,12 @@ export function watchWork(w){
   // The simulation's ten-event buffer may also contain radio chatter.
   // Read durable incidents separately, once and only after downlink.
   while(history<shown.history?.length){
-   const {type,id,t,detail}=shown.history[history++]
+   const entry=shown.history[history++],{type,id,t,detail}=entry
    if(!danger.has(type)&&!finished.has(type))continue
+   if(id==='driver'&&type==='broken'){
+    reported({...entry,where:'driver'})
+    continue
+   }
    const match=/^(rover|builder|cell|tower)(\d+)$/.exec(id)
    const where=match?match[1]+':'+match[2]:type==='crewReport'?'inquiry':type==='crewWarning'?'safety':
     type.startsWith('crew')?'people':type==='evaDone'?'suits':['launchLost','landingLost'].includes(type)?'earth':

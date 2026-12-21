@@ -8,12 +8,13 @@ import {launchQuote,defaultSite} from '../src/ryugu.mjs'
 import {craftEstimate,referencePlan,dayCheck} from '../src/ryugu-estimate.mjs'
 import {forecast} from '../src/ryugu-surface.mjs'
 
-const verify=process.argv.includes('--verify42')
-const dir=verify?'logs/controls42/':'logs/ryugu41/'
+const run43=process.argv.includes('--run43')
+const verify=process.argv.includes('--verify42')||run43
+const dir=run43?'logs/driver43/':verify?'logs/controls42/':'logs/ryugu41/'
 const {base,efficient}=JSON.parse(readFileSync('logs/ryugu41/search.json','utf8'))
 const key=process.argv[2],row={first:efficient.top[0],upper:efficient.top[1],lower:efficient.bottom.at(-1)}[key]
 assert.ok(row)
-let w=await startWorld('ready')
+let w=run43?restorePower(JSON.parse(readFileSync(dir+'ready.json','utf8'))):await startWorld('ready')
 const t0=performance.now()
 const trace={key,plan:{...base,...row.config},timeline:[]}
 const log=(name,details)=>{

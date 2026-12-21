@@ -34,6 +34,7 @@ export function craftManifest(m,{D}){
   metric(D('Radio antenna','通信のアンテナ'),num(k.radio??1)+' ×')+
   metric(D('Sealed pods','密閉容器'),num(k.pod/pods)+' kg × '+num(pods))+
   metric(D('Jet fuel','姿勢を保つ燃料'),num(k.tank,3)+' kg')+
+  (m.route==='driver'?metric(D('Launch cradles','射出用の補強台'),num(m.parts?.launchBrace||0)+' × 12 kg'):'')+
   '</div></details>'
 }
 
@@ -121,7 +122,7 @@ export function craftDesk(w,d,{D,button,credits},leg,backLeg,quote){
     'アンテナの倍率でデータを送る速さが変わります。密閉容器はまとめて 1 便で帰ります。表示した質量は空の容器の合計です。')+'<br>'+
   D('Also aboard · Earth navigation & cruise power 3 kg, processor 0.025 kg, waste storage ',
     'このほかに地球製の航法機器と飛行用電源 3 kg、チップ 0.025 kg、かすを入れる箱 ')+num(q.components.bin)+' kg'+
-  D(' (holds ','（容量 ')+num(q.kit.bin)+D(' kg)',' kg）')+(q.components.brace?D(', launch support 12 kg','、射出用の補強台 12 kg'):'')+
+  D(' (holds ','（容量 ')+num(q.kit.bin)+D(' kg)',' kg）')+(q.components.brace?D(', launch cradles ','、射出用の補強台 ')+num(q.parts.launchBrace)+' × 12 kg':'')+
   '</small></details>'
  return intro+hypothetical+yieldText+lines+caution+controls+other+detail+'</section>'
 }

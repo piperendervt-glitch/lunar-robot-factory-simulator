@@ -30,7 +30,7 @@ function source(dir,deep=true){
 }
 for(const dir of ['src','tests'])source(new URL('../'+dir+'/',import.meta.url))
 for(const dir of ['','tools/'])source(new URL('../'+dir,import.meta.url),false)
-assert.equal(SAVE_VERSION,37)
+assert.equal(SAVE_VERSION,38)
 const point={x:-24,y:-38}
 const sample=products(18)
 const fixture=()=>{
@@ -56,7 +56,7 @@ const read=w=>{
  const b={...w}
  w.downlink={report:structuredClone(b),queue:[{body:structuredClone(b)}]}
  const n=read(w)
- assert.equal(n.v,37)
+ assert.equal(n.v,38)
  for(const world of [n,n.downlink.report,n.downlink.queue[0].body]){
   assert.deepEqual(pod(world),pod(fixture()))
   assert.equal(podOnGround(pod(world)),true)

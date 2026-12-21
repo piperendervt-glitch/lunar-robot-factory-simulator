@@ -28,7 +28,7 @@ with sync_playwright() as pw:
         page.locator('[data-key="' + name + '"]:visible').first.click()
 
     def saved():
-        return page.evaluate("JSON.parse(localStorage.getItem('lrfs37.world'))")
+        return page.evaluate("JSON.parse(localStorage.getItem('lrfs38.world'))")
 
     click('resume')
     click('earth')
@@ -41,7 +41,7 @@ with sync_playwright() as pw:
     click('ryDo:return')
     assert page.locator('#modal .ryDesk').is_visible()
     original = saved()
-    assert original['v'] == 37 and not original['ryugu']['back']
+    assert original['v'] == 38 and not original['ryugu']['back']
     assert original['ryuguReport']['pending']['action'] == 'return'
     order = original['ryugu']['uplink'][0]
     assert order['day'] == 1032 and order['days'] == 440 and order['due'] > original['t'] + 800

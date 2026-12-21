@@ -15,9 +15,16 @@ import {initEarth} from '../src/earth.mjs'
 
 export const plan={day:19,days:386,route:'lander',g:90,brace:true,gear:true,mirror:true,reserve:35}
 export const back={day:1032,days:440}
+// Commissioning rigs. "true" retains the unsafe bearing of request 39.
+// "rated" and "compact" include surveyed earthworks and anchors.
+const profiles={
+ rated:{x:12,y:-18,az:28,pitch:1,follow:true,rc:9000,levelAt:3800,fillHeight:100,supports:5},
+ compact:{x:12,y:-18,az:20,pitch:-5,follow:true,rc:9000,levelAt:0,fillHeight:20,supports:17,
+  length:1400,bucket:95,banks:30}
+}
 export function fixture(preset='intro',rail=false){
  const w=init({tier:'heavy',realism:{preset},items:{reactor:1,battery:1,rover:1,cable:1,earthCooler:1,
-  surveyPack:1,rockClaw:1,samplePod:1,processor:1,launchBrace:1}})
+  surveyPack:1,rockClaw:1,samplePod:1,processor:1,launchBrace:rail==='compact'?4:1}})
  if(w.realism.remote)w.fission={x:-300,y:-400,length:510,volt:2000,shield:0,ready:true,running:true,
   line:[{x:-2.7,y:-2.38,length:0},{x:-300,y:-400,length:510}],modules:8}
  w.port.cryo={hydrogen:40,oxygen:320,kwh:0,coldKwh:0,heat:0,ventH:0,ventO:0,made:360,shadow:false,on:false}
@@ -27,8 +34,9 @@ export function fixture(preset='intro',rail=false){
   const {oxygen,hydrogen}=hydroPlan(0,w.economy)
   w.port.own={...site,ready:true,oxygen,hydrogen,required:oxygen}
  }else{
-  const d=w.driver={...pilot,az:45,length:4200,banks:8,storage:'capacitor',z0:ground(pilot.x,pilot.y,w),
+  const d=w.driver={...pilot,az:45,length:4200,banks:8,bucket:25,storage:'capacitor',...profiles[rail],
    local:0,energy:0,loss:0,heat:0,hot:0,shots:0,shipments:[],cargo:{},customers:{},received:0,lost:0,fees:0}
+  d.z0=ground(d.x,d.y,w)
   const q=driverSurvey(w,d,d.length)
   assert.ok(q.ok)
   d.sections=q.segments.map((s,i)=>({...segmentBill(s,d,i===0),commissioned:0}))
@@ -41,7 +49,7 @@ export function fixture(preset='intro',rail=false){
 export function runCampaign(preset,route='lander',batches=1){
  const dir='logs/ryugu40/',shots=preset==='intro'&&route==='lander'&&batches===1
  mkdirSync(dir,{recursive:true})
- let w=fixture(preset,route==='driver')
+ let w=fixture(preset,route==='driver'?'rated':false)
  const begin=performance.now(),funds=w.credits
  const save=name=>{if(shots)writeFileSync(dir+name+'.json',JSON.stringify(w))}
  const log=(...args)=>console.log(preset,(w.t/DAY).toFixed(6),((performance.now()-begin)/1000).toFixed(1)+'s',...args)

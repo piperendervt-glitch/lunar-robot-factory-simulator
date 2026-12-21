@@ -639,7 +639,7 @@ if(!paid.hydroReuse){
 }
 // End of spaceport
 
-const alignment={x:-5,y:-27,az:176,pitch:2.5,who:1}
+const alignment={x:-5,y:-27,az:176,pitch:2.5,who:1,supports:2}
 if(!paid.ballistic){
  if(!w.driver){
   if(!e.pulser){

@@ -230,6 +230,7 @@ export function inspector(w,obj,ui){
 
 // Only the received event stream is sampled. The saved incident ledger and
 // contract receipts remain authoritative for their own timestamps.
+import {failure as railFailure} from './driver-ui.mjs'
 export function noticeRows(w,transient){
  const list=(w.history||[]).filter(e=>e.type!=='command').map(e=>{
   const part=/^(rover|builder|cell)(\d+)$/.exec(e.id)
@@ -255,7 +256,7 @@ export function notices(w,logs,{D,button,elapsed,txt,credits,workNotice,ryuguErr
  // messages is one line here, with the time and destination of the latest.
  const grouped=new Map()
  for(const e of noticeRows(w,logs)){
-  const key=JSON.stringify([e.type,e.where,e.id,e.c?.id,e.detail,e.action,e.reason,e.phase,e.prediction?.reasons])
+  const key=JSON.stringify([e.type,e.where,e.id,e.c?.id,e.detail,e.action,e.reason,e.phase,e.at,e.prediction?.reasons])
   const row=grouped.get(key)
   if(row)row.count++
   else grouped.set(key,{...e,count:1})
@@ -263,6 +264,7 @@ export function notices(w,logs,{D,button,elapsed,txt,credits,workNotice,ryuguErr
  const rows=[...grouped.values()]
  const render=e=>{
    const time=elapsed(e.t)+(e.count>1?' ×'+e.count:'')
+   if(e.type==='broken'&&e.id==='driver')return button('driver','<time>'+time+'</time><b>⚠ '+D('Broken rail · ','レール破損 ・ ')+railFailure(e,D)+'</b><small>→</small>','alarm')
    if(e.type==='slideDanger')return button('jump:'+e.where,'<time>'+time+'</time><b>'+slideLabel(e,D)+'</b><small>→</small>','alarm')
    if(e.type==='ryuguUpdate'&&e.phase)return button('ryugu','<time>'+time+'</time><b>'+workNotice(e,D)+'</b><small>→</small>')
    if(e.type==='ryuguLoaded')return button('ryugu','<time>'+time+'</time><b>'+txt(e.type)+'</b><small>→</small>')

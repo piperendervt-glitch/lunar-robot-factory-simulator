@@ -75,7 +75,7 @@ import {buyRelay,radioStatus,surfaceReadouts} from './radio.mjs'
 import {stationPanel,stationSummary,incidentLabel,stationEnabled,jobLabel} from './station-panel.mjs'
 const reactor=(w,kind,p)=>command(w,'reactor',[kind,p??null].filter(x=>x!==null),['stop','start'].includes(kind)?null:0)
 import {ICE_BASIN,NEAR_ICE} from './terrain.mjs'
-import {driverEditor,driverPanel,alignment} from './driver-ui.mjs'
+import {driverEditor,driverPanel,alignment,driverDraft,driverSurveyPanel,driverWork} from './driver-ui.mjs'
 import {bindCharts,centreChart} from './ryugu-charts.mjs'
 import {craftDraft} from './ryugu-craft.mjs'
 import {expeditionDesk,newDraft,phaseName,ryuguLink,viewLinks,ryuguError,ryuguGuide,launcherOptions} from './ryugu-ui.mjs'
@@ -1007,7 +1007,7 @@ function readout(){
  const prog=j?j.p<1?j.p*.5:j.phase==='back'?.8+.2*(1-j.s/(j.len||1)):j.phase==='lock'?.8+.2*clamp(j.q/(PLANT.place+unroll(j)+(j.fit?.units||j.undo||0))):.5+.3*j.s/(j.len||1):w.progress||undefined
  let action=''
  if(u.lineDraft){
-  action=meter(D('ROUTE','敷設経路'),D('Click to add a waypoint','地面をクリックで経由点を追加'))+
+  action=meter(D('ROUTE','敷設経路'),u.lineDraft.kind==='driver'?D('Mass driver','マスドライバー'):D('Click to add a waypoint','地面をクリックで経由点を追加'))+
    button('routeUndo','↶','',!u.lineDraft.points.length)+button('routeLay',D('Lay route','敷設'),'hot',!u.linePreview?.length||!!u.linePreview?.err)
  }else if(u.service&&w.maintenance?.active){
   action=meter(D('SERVICE','保守作業'),jobLabel(w.maintenance.active,D),w.maintenance.active.progress)+button('station:health',D('Schedule','保守の予定'),'main')
@@ -1434,7 +1434,7 @@ function dialog(k,returning=false){
  if(k!=='grade')u.grade=null
  u.gradePick=false
  if(!k){then=performance.now();html('modal','');return}
- let title='',s=''
+ let title='',s='',surveyPanel
  if(k==='menu'){
   title=D('Mission paused','一時停止')
   s=pauseMenu(widget(),!!readSlot().world,inFlight(),unsaved())
@@ -1525,9 +1525,14 @@ function dialog(k,returning=false){
  }else if(k==='spaceport'){
   title=D('Spaceport','宇宙港')
   s=spaceportHTML(w,ui())
+ }else if(k==='driverMap'&&u.lineDraft?.kind==='driver'){
+  title=D('Mass driver · route and construction','マスドライバーの計画と工事')
+  surveyPanel=driverSurveyPanel(w,u.lineDraft,shotSettings,ui())
+  s=surveyPanel.html
+  delete cache.modal
  }else if(k==='driver'||k==='driverMap'){
   title=D('Launch & recovery','射出と受け取り')
-  s=driverPanel(w,shotSettings,ui(),k==='driverMap'&&u.lineDraft?(w.driver||alignment(u.lineDraft)):null)
+  s=driverPanel(w,shotSettings,ui())
  }else if(['contracts','port','industry','ledger'].includes(k)){
   ;({title,s}=business(k))
   if(k==='port')s=button('spaceport',D('Spaceport · timetable & propellant','宇宙港・時刻表と推進剤'))+s
@@ -1644,6 +1649,7 @@ function dialog(k,returning=false){
  html('modal','<section class="modal"><div class="'+(supply?'shippingTitle':'spread')+'">'+(historyStack.length?button('back',ico('back')+D('Back','戻る')):'<span class="bolts" aria-hidden="true"></span>')+(supply?heading:'')+
   button('close',ico('close')+D('Close','閉じる'))+'</div>'+(supply?'':heading)+s+'</section>')
  if(same)restoreSections($('modal'),sections)
+ surveyPanel?.bind($('modal'),()=>{dialog('driverMap');readout()})
  if(k==='earth'&&ryTab)bindCharts($('modal'),w,ryDraft,ryTab,ui(),dispatch,()=>dialog('earth'))
  if(k==='people')bindPlan(w,ui())
  if(k==='search'){filterSearch();$('query').focus()}
@@ -2122,6 +2128,7 @@ function visitWork(item){
  workOpen=false
  atlas.toggle(false)
  if(!item)return
+ if(item.type==='broken'&&item.id==='driver'){dialog('driver');return}
  if(Number.isFinite(item.x)&&Number.isFinite(item.y)){
   // A rover may already be on its next assignment. Show the reported
   // location of the completed job, not a live vehicle or its destination.
@@ -2369,10 +2376,10 @@ function dispatch(key){
    else $('modal').firstElementChild.scrollTop=0
   }
  }else if(cmd==='ryDo'){
-  const {day,days,g,route,craft,brace,reserve,gear,mirror,backDay,backDays,grams,x,y}=ryDraft
+  const {day,days,g,route,craft,brace,braces,reserve,gear,mirror,backDay,backDays,grams,x,y}=ryDraft
   const tier=route==='earth'?launcherOptions(w,ryDraft).tier:ryDraft.tier
   const o=value==='return'?{day:backDay,days:backDays,kg:grams/1000,site:{x,y}}:
-   {day,days,tier,g,route,craft:{...craft},brace,reserve,gear,mirror}
+   {day,days,tier,g,route,craft:{...craft},brace,braces,reserve,gear,mirror}
   const issue=command(w,'ryugu',[value,o])
   ryDraft.issue=issue
   if(!issue){
@@ -2419,19 +2426,24 @@ function dispatch(key){
   dialog(err||w.radio||value==='fire'||value==='repeat'?'':'driver')
  }else if(cmd==='route'){
   dialog('');mode('base')
-  u.lineDraft={kind:value,points:[],options:{}}
+  u.lineDraft=value==='driver'?driverDraft(w):{kind:value,points:[],options:{}}
  }else if(cmd==='routeCancel'||cmd==='cancelBuild')mode('base')
  else if(cmd==='routePoint'){
   const p=({coords:{x:$('routeX')?.valueAsNumber,y:$('routeY')?.valueAsNumber},dock,ice:ICE_BASIN,
    near:NEAR_ICE,reactor:w.fission,port:w.port})[value]||w.winter.towers.find(t=>t.id===value)||
    w.lines.find(a=>'stop'+a.id===value)?.points.at(-1)
   addVertex(p)
- }else if(cmd==='routeUndo')u.lineDraft?.points.pop()
+ }else if(cmd==='routeUndo'){
+  u.lineDraft?.points.pop()
+  if(u.lineDraft?.kind==='driver')delete u.lineDraft.tool
+  if(modal==='driverMap')dialog(modal)
+ }
  else if(cmd==='routeLay'&&u.lineDraft){
   const {kind,points,options}=u.lineDraft
   err=kind==='driver'?command(w,'driver',['build',alignment(u.lineDraft)],0):
     command(w,'line',[kind,structuredClone(points),{...options}],0)
   if(!err){
+   if(modal==='driverMap')dialog('')
    mode('base')
    if(!w.radio&&kind!=='driver')u.selected={kind:'line',id:w.lines.at(-1).id}
    save()
@@ -2859,11 +2871,22 @@ H.addEventListener('change',e=>{
   }
   dialog('earth');return
  }
+ if(e.target.id==='railMetres'&&modal==='driverMap'){
+  u.lineDraft.metres=Number(e.target.value)
+  dialog(modal);return
+ }
  if(e.target.closest('#shotPlan')&&e.target.name){
   const {type,name,value}=e.target
   shotSettings[name]=type==='number'?Number(value):value
-  if(name==='target'&&value==='test')shotSettings.key='feed'
-  dialog('driver');return
+  if(name==='target'){
+   delete shotSettings.speed
+   if(value!=='surface')delete shotSettings.range
+   if(value==='test'){
+    shotSettings.key='feed'
+    delete shotSettings.receiverUnits
+   }
+  }
+  dialog(modal);return
  }
  if(u.town&&e.target.closest('#inspect .townFields')&&e.target.name){
   const {type,checked,name,value}=e.target
@@ -2878,7 +2901,11 @@ H.addEventListener('change',e=>{
    Object.assign(u.lineDraft.options,{x,y,az})
    u.lineDraft.points=[]
   }
-  u.lineDraft.options[name]=type==='checkbox'?checked:['fluid','storage','switching'].includes(name)?value:Number(value)
+  if(u.lineDraft.kind==='driver'&&(name==='work'||name==='at')){
+   const sel=u.lineDraft.selected
+   driverWork(w,u.lineDraft,name==='work'?value:u.lineDraft.options.work,name==='at'?+value:sel<w.driver.length?sel:0)
+  }else u.lineDraft.options[name]=type==='checkbox'?checked:['fluid','storage','switching'].includes(name)?value:Number(value)
+  if(modal==='driverMap')dialog(modal)
   readout();return
  }
  if(e.target.dataset.station){

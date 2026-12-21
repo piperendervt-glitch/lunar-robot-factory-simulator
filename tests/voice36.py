@@ -76,7 +76,7 @@ with sync_playwright() as sw:
     click('machine:hopper')
     for k in ['1','e','Space']:
         page.keyboard.press(k)
-    operator=page.evaluate("JSON.parse(localStorage.getItem('lrfs37.world')).operator")
+    operator=page.evaluate("JSON.parse(localStorage.getItem('lrfs38.world')).operator")
     pending=operator['pending']
     print('Saved',pending)
     assert 'guide-hopper' in pending and 'guide-delay' in pending,pending

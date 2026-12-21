@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import '../src/sim.mjs'
 import {economy} from '../src/economy.mjs'
-import {atIntercept,cruiseLoad,cruisePower,payloadCapacity,podBudget,upperBudget,expeditionPlan,returnBurns} from '../src/ryugu-flight.mjs'
+import {atIntercept,cruiseLoad,cruisePower,payloadCapacity,podBudget,upperBudget,upperLimit,expeditionPlan,returnBurns} from '../src/ryugu-flight.mjs'
+import {craftDraft,craftLoad} from '../src/ryugu-craft.mjs'
 
 const near=(x,y,tol=1e-6)=>assert.ok(Math.abs(x-y)<tol,x+' vs '+y)
 // At 60,000 km the gravitational contribution to v² is
@@ -89,7 +90,7 @@ for(const [day,days,g,length,reserve,mirror,gear,kg,speed,coast,ticks,injection,
  [1494,369,120,3300,67,false,true,225.025,1133.588679,47934.812078,1438111,1526.746011,4184.902977,184.406020],
  [50,176,30,11900,15,true,false,174.025,1133.639603,47927.270966,1438084,1120.261701,4263.361647,180.745105]
 ]){
- const driver={x:-5,y:-18,az:45,z0:0,pitch:0,length,banks:12,storage:'capacitor',switching:'silicon'}
+ const driver={x:-5,y:-18,az:45,z0:0,pitch:0,length,banks:12,bucket:25,storage:'capacitor',switching:'silicon'}
  const q=expeditionPlan({...w,driver},{route:'driver',day,days,g,gear,mirror,reserve,brace:g>30})
  assert.equal(q.err,'')
  const a=q.shot.prediction.nominal
@@ -99,5 +100,22 @@ for(const [day,days,g,length,reserve,mirror,gear,kg,speed,coast,ticks,injection,
  near(a.arrival,speed);near(a.time,coast);near(q.start,day*86400-ticks/30)
  near(q.upper.match,1115.461430397+speed)
  near(q.injection,injection);near(q.upper.dv,dv);near(q.upper.fee,fee)
+}
+// A loaded Earth stage weighs 1,900 kg after trim, dry mass 100 kg.
+// Undo positioning by factors 2, 1.25, 1.5. The 850, 1420, 1166 2/3
+// kg remaining are divided by the transfer ratios minus one, then dry
+// mass is deducted. These are receiver limits before checking the rail.
+for(const [match,dv,limit] of [
+ [2324.728514997,2324.728514997,750],
+ [748.395421963,1359.879005631,2740],
+ [1359.879005631,748.395421963,4566+2/3]
+])near(upperLimit({dv,match}),limit)
+// The 196.525 kg standard machine gains 12 kg and 90 g per cradle
+// supplied. A legacy single checkbox is equivalent to one cradle.
+for(const [braces,rating,kg] of [[0,30,196.525],[1,120,208.525],[2,210,220.525],[4,390,244.525]]){
+ const o={route:'driver',...craftDraft(),day:19,days:386,g:90,braces}
+ const q=expeditionPlan(w,o)
+ near(q.rating,rating);near(q.mass,kg);near(craftLoad(o).mass,kg)
+ near(q.parts.launchBrace||0,braces)
 }
 console.log('PASS Ryugu upper stage, pod budget, cruise power, lander and driver departure')

@@ -11,7 +11,8 @@ import {DAY} from '../src/ryugu-orbit.mjs'
 
 const early=process.argv.includes('--early')
 const verify=process.argv.includes('--verify42')
-const dir=verify?'logs/controls42/':early?'logs/starts40-early/':'logs/starts40-window/'
+const run43=process.argv.includes('--run43')
+const dir=run43?'logs/driver43/':verify?'logs/controls42/':early?'logs/starts40-early/':'logs/starts40-window/'
 mkdirSync(dir,{recursive:true})
 mkdirSync('src/starts',{recursive:true})
 const load=file=>JSON.parse(readFileSync(file,'utf8'))
@@ -24,9 +25,19 @@ assert.equal(source.seed,554)
 assert.equal(source.realism.preset,'intro')
 assert.ok(!source.accounts.adjusted&&source.driver.result.caught)
 assert.equal(Object.keys(source.accounts.paid).length,53)
-assert.equal(Math.round(source.t*30),2232932048)
-assert.equal(source.credits,7790.510605186423)
+if(run43){
+ assert.ok(campaign&&source.driver.sections.every(s=>!s.broken&&s.supports===2))
+ assert.equal(source.driver.length,700)
+ assert.ok(!source.driver.failures)
+}else{
+ assert.equal(Math.round(source.t*30),2232932048)
+ assert.equal(source.credits,7790.510605186423)
+}
 const pack=(name,world)=>{
+ if(run43){
+  writeFileSync(dir+name+'.json',JSON.stringify(world))
+  return
+ }
  if(verify){
   const {startWorld}=checkpoints
   assert.deepEqual(JSON.parse(JSON.stringify(restorePower(structuredClone(world)))),startWorld[name])
@@ -84,7 +95,7 @@ function make(id){
 }
 
 if(!early){
- for(let day=900;day<=1400;day+=50)waitUntil(day)
+ for(let day=900;day<=1400;day+=50)if(day*DAY>w.t)waitUntil(day)
  checkpoint('before')
 }
 function equip(){

@@ -1,7 +1,7 @@
 import {DAY,windows,transfer,ryuguSky,maxAu} from './ryugu-orbit.mjs'
 import {launchQuote,returnedCarbon,defaultSite,returnClear,delivery} from './ryugu.mjs'
 import {cruiseLoad,cruisePower,expeditionPlan,payloadCapacity,podBudget,trim} from './ryugu-flight.mjs'
-import {craftDraft,craftLoad} from './ryugu-craft.mjs'
+import {craftDraft,craftLoad,launchBraces} from './ryugu-craft.mjs'
 import {craftEstimate,arrivalSun} from './ryugu-estimate.mjs'
 import {craftDesk,craftManifest} from './ryugu-craft-ui.mjs'
 import {directLimit,lunarLimit} from './ryugu-direct.mjs'
@@ -18,7 +18,8 @@ const n=(v,d=1)=>Number.isFinite(v)?v.toLocaleString('en-US',{minimumFractionDig
 const line=(label,value)=>'<div class="bookLine"><span>'+label+'</span><b>'+value+'</b></div>'
 const group=body=>'<div class="flex wrap">'+body+'</div>'
 const metric=(label,val)=>'<div><small>'+label+'</small><b>'+val+'</b></div>'
-const field=(k,label,v,min,max)=>'<label>'+label+'<input type="number" name="'+k+'" min="'+min+'" max="'+max+'" value="'+(v??'')+'"></label>'
+const field=(k,label,v,min,max)=>'<label>'+label+'<input type="number" name="'+k+'" min="'+min+'"'+
+ (max==null?'':' max="'+max+'"')+(k==='g'?' step="any"':'')+' value="'+(v??'')+'"></label>'
 const warn=s=>s?'<p class="caution">'+s+'</p>':''
 const errors={
  directTank:['The arrival burn needs more than the upper stage can hold (1,800 kg).','到着時に速度を合わせる燃料が、上段のタンクに入る 1,800 kg を超えます。'],
@@ -48,7 +49,12 @@ const errors={
  length:['The guideway is too short for acceleration and braking.','加速と制動に必要な射出路の長さが足りません。'],
  capacity:['The rail sections cannot store enough electricity.','射出路の各区間に蓄えられる電力が足りません。'],
  peak:['The switches cannot supply enough power at once.','開閉器が一度に流せる電力を超えています。'],
- range:['Check the acceleration and the 300 kg rail limit.','加速の設定と射出路の上限 300 kg を確認してください。']
+ force:['The installed coils cannot push or brake this mass.','この重さの加速か制動には、区間のコイルが足りません。'],
+ bucket:['The sled is missing or too small. Fit a larger one at the rail head.','台車がないか、小さすぎます。射出路の始点で台車を交換してください。'],
+ broken:['A broken section needs repairs.','射出路に壊れた区間があります。修理が必要です。'],
+ railLoss:['The supports broke. The spacecraft and sled were lost.','射出路の支えが壊れ、機体と台車を失いました。'],
+ model:['This is outside the model’s range.','この先はモデルの範囲外です。'],
+ range:['Check the acceleration and payload.','加速の設定と荷物の重さを確認してください。']
 }
 const reason=(k,{D,txt})=>errors[k]?D(...errors[k]):txt(k)
 export {reason as ryuguError}
@@ -104,7 +110,10 @@ const name=(k,{D,ja})=>k==='lBuilder'?D('Moon-made builder','月で作った結�
 function shortages(q,ui){
  const {D}=ui
  const missing=q.need?.map(k=>name(k,ui)).join(' / ')
- return (q.err?reason(q.err,ui):D('Ready to book','予約できます'))+
+ const failure=q.shot?.structure?.first,impact=q.shot?.prediction&&!q.shot.prediction.nominal.capture
+ const warning=failure?D('Supports predicted to fail at ','支えが壊れる見込み　')+n(failure.at,0)+' m · '+n(failure.stress,2)+' ×':
+  impact?D('Predicted to miss the upper stage.','予測では上段ロケットと合流できません。'):''
+ return (q.err?reason(q.err,ui):D('Ready to book','予約できます'))+(warning?'　'+warning:'')+
   (missing?(q.err==='stock'?'　':'　'+reason('stock',ui)+'　')+missing:'')
 }
 const date=(day,D)=>D('Day ','')+n(day,0)+D('',' 日目')
@@ -165,23 +174,29 @@ function outbound(w,d,ui){
  const {D,button,ja,credits,elapsed}=ui,direct=d.route==='earth',rail=d.route==='driver'
  const launchers=launcherOptions(w,d)
  d={...d,tier:launchers.tier}
- const all=Object.keys(routes).map(route=>launchQuote(w,{...d,route}))
+ const all=Object.keys(routes).map(route=>{
+  const a=launchQuote(w,{...d,route})
+  if(a.out)a.limit??=lunarLimit(a,w)
+  return a
+ })
  const q=all[Object.keys(routes).indexOf(d.route)],{out,upper,shot}=q
  const back=backArc(d),load=craftLoad(d)
  const range=table(d,false,w.t+4*DAY,ui,direct)
  const options=group(Object.entries(routes).map(([k,label])=>button('ryRoute:'+k,D(...label),d.route===k?'sel':'')).join(''))
  const propulsion=direct?launcherChoice(d,launchers,ui):
-  rail?'<div class="ryFields">'+field('g',D('Acceleration · g','加速（地球の重力の何倍か）'),d.g,1,300)+
-   '<label><input type="checkbox" name="brace" '+(d.brace?'checked':'')+'>'+D('Add a reinforced cradle (120 g)','射出用の補強台を付ける（120 g）')+'</label></div>':''
+  rail?'<div class="ryFields">'+field('g',D('Acceleration · g','加速（地球の重力の何倍か）'),d.g,0)+
+   field('braces',D('Launch cradles · 12 kg each','射出用の補強台（1 台 12 kg）'),d.braces??launchBraces(d),0)+'</div>'+
+   '<small>'+D('Assumption · 30 g for the frame, plus 90 g per cradle from Earth. Include the load from bends.',
+    '仮定　機体は 30 g まで。地球から取り寄せた補強台 1 台ごとに 90 g 増えます。曲がる所でかかる力も含めます。')+'</small>':''
  const jump=group(button('ryScroll:craft',D('Choose hardware ↓','機体を選ぶ ↓'))+button('ryScroll:compare',D('Compare routes ↓','経路を比べる ↓'))+
   button('ryScroll:quote',D('Check costs & order ↓','費用と発注 ↓')))
  const top=options+propulsion+jump+charts(d,false,{mass:load.mass||1,tier:d.tier,match:upper?.match??927.8964,
   speed:rail&&out?q.interceptSpeed:0},ui,direct)
  const compare='<section class="ryCompare"><h3>'+D('Same dates and settings · choose a route','同じ日程と構成で比べる　経路を選択')+'</h3>'+
   all.map((a,i)=>{
-   const k=Object.keys(routes)[i],cap=a.out?(a.limit??lunarLimit(a)):0
+   const k=Object.keys(routes)[i],cap=a.limit??0
    const p=craftEstimate({...d,route:k},back)
-   const usable=a.out&&!a.err&&(!back||back.start>a.out.end)
+   const usable=a.out&&!a.err&&a.mass<=cap+1e-6&&(!back||back.start>a.out.end)
    const summary='<strong>'+D(...routes[k])+'</strong><span>'+D('Limit ','上限 ')+n(cap,1)+' kg</span><span>'+
     (a.upper?.tier?credits(a.upper.fee):'—')+'</span><span>'+D('Arrive ','到着 ')+(a.out?date(a.out.end/DAY,D):'—')+'</span><span>'+
     D('Sample ','試料 ')+(usable?n(p.cargo,3)+' kg':'—')+'</span><small>'+shortages(a,ui)+'</small>'
@@ -191,7 +206,7 @@ function outbound(w,d,ui){
  if(out){
   const p=arrivalSun(out.end,q.kit,w.winter?.assumptions)
   html+='<div class="ryMetrics">'+metric(D('Arrival','到着日'),date(out.end/DAY,D))+metric(D('Spacecraft','送り出す機体'),n(q.mass,3)+' kg')+
-   metric(D('Payload limit','届けられる上限'),n(q.limit??lunarLimit(q))+' kg')+metric(D('Cost now','今回の費用'),upper.tier?credits(upper.fee):'—')+'</div>'+
+   metric(D('Payload limit','届けられる上限'),n(q.limit)+' kg')+metric(D('Cost now','今回の費用'),upper.tier?credits(upper.fee):'—')+'</div>'+
    line(D('Distance from Sun on arrival','到着時の太陽からの距離'),n(p.au*149.5978707,1)+D(' million km',' 百万 km'))+
    line(D('Solar power above the equator on arrival','到着時の発電見込み（赤道上空）'),n(p.watts,0)+' W')+
    line(D('Daylight peak / daylight average','昼の最大 / 昼の平均'),n(p.peak,0)+' / '+n(p.mean,0)+' W')+
@@ -204,9 +219,11 @@ function outbound(w,d,ui){
  }
  if(rail){
   const stress=shot?.structure?.stress
-  html+=stress!=null?line(D('Support load ÷ limit','支えにかかる力 / 限界'),n(stress,2)+' ×')+
-   (stress>1?warn(D('The rail supports are predicted to fail. Breakage is not simulated.','射出路の支えが、予測では耐えられません。壊れる過程は計算していません。')):''):
-    warn(D('The supports are predicted to fail in the 4,200 m example at 90 g. The load is about 22,616 times the limit. This setup is unverified.','この条件の支えの強さは未確認です。4,200 m・90 g の試算では限界の約 22,616 倍。射出路の支えが、予測では耐えられません。'))
+  if(shot?.speed)html+=line(D('Spacecraft load / rating','機体にかかる加速 / 耐えられる加速'),n(shot.payloadG,2)+' / '+n(q.rating,0)+' g')+
+   line(D('Sled mass · fitted / needed','台車の重さ　現在 / 必要'),n(w.driver?.length?shot.bucket:0,0)+' / '+n(shot.requiredBucket,0)+' kg')
+  if(stress!=null)html+=line(D('Support load ÷ limit','支えにかかる力 / 限界'),n(stress,2)+' ×')+
+   (stress>1?warn(D('The rail supports are predicted to fail. Firing could cost you the spacecraft and sled.','射出路の支えが、予測では耐えられません。このまま射出すると機体と台車を失うおそれがあります。')):'')
+  else if(w.driver?.length&&w.terrain.estimated)html+=warn(D('The limit excludes support strength and terrain. Check the lunar survey.','上限には支えの強さと地形を含めていません。月の測量結果を確認してください。'))
   if(shot?.prediction&&!shot.prediction.nominal.capture)html+=warn(D('Predicted to miss the upper stage.','予測では上段ロケットと合流できません。'))
  }
  if(q.err)html+=warn(shortages(q,ui))
@@ -282,9 +299,10 @@ function status(w,m,d,ui){
  if(pending)html+='<p class="ryPrompt">'+(pending.action==='return'?D('Return plan sent.','帰りの計画を送りました。'):D('Plan sent.','計画を送りました。'))+
   D(' It reaches the spacecraft at ',' 機体に届くのは ')+elapsed(pending.due)+D('. The spacecraft will check it then.',' です。到着時の状態で実行できるか確かめ、返信します。')+'</p>'
  if(m.failure||m.reject)html+=warn(reason((m.failure||m.reject)==='lox'?'returnFuel':m.failure||m.reject,ui))
+ if(m.broken)html+=line(D('Section start / load ÷ limit','壊れた区間の始点 / 限界の何倍か'),n(m.broken.at,0)+' m / '+n(m.broken.stress,2)+' ×')
  if(m.phase==='preparing'){
   html+='<p class="ryPrompt">'+D('Booked. What happens next','予約しました。これから起きること')+'</p><p>'+
-   (m.route==='earth'?D('An Earth launch crew prepares the purchased spacecraft and rocket.','地球の打ち上げ担当が購入した機体とロケットを準備します。'):m.route==='driver'?D('The mass driver loads the spacecraft and charges its banks.','マスドライバーが機体を積み込み、射出路に電力を蓄えます。'):
+   (m.route==='earth'?D('An Earth launch crew prepares the purchased spacecraft and rocket.','地球の打ち上げ担当が購入した機体とロケットを準備します。'):m.route==='driver'?D('The rail head hoist loads equipment and fuel in batches of up to 100 kg. Base power charges each section.','始点の巻上機が機材と燃料を 100 kg 以内に分けて台車に載せます。基地の電力を区間ごとに蓄えます。'):
    D('Mining rover 01 carries the hardware and fuel in three trips. The upper stage comes from Earth.','採掘ローバー 01 が機材と燃料を 3 回に分けて運びます。上段ロケットは地球から届きます。'))+'</p>'+
    line(D('Lift-off','離陸または射出'),elapsed(m.start))+line(D('Departure for Ryugu','リュウグウへの出発'),elapsed(m.out.start))+
    '<small>'+D('Choose a time below to advance the clock.','下の時刻を押すと、その予定まで早送りします。')+'</small>'

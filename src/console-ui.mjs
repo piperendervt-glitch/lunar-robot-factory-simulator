@@ -81,7 +81,7 @@ export function catalog(w,u,section,kit,catalogShapes,{D,button,ico}){
  let cards=(groups[section]||[]).filter(k=>k!=='reactor'||!w.realism.remote).map(kit).join('')
  if(section==='architecture'||section==='living')cards=townCards(w,section,{D,button})
  if(section==='spaceport')cards=link('spaceport','Spaceport','宇宙港','Pads, propellant & timetable','パッド・推進剤・時刻表')+
-  link('route:driver','Lay a mass driver','マスドライバーを建設','Straight alignment · 100 m at a time','直線を指定・100 m 単位で延伸')+
+  link('route:driver','Lay a mass driver','マスドライバーを建設','Map and profile · 100 m at a time','地図と断面図で計画・100 mずつ延伸')+
   link('driver','Launch & recovery','射出と受け取り','Profile, danger area & shipments','縦断図・落下域・出荷')+
   link('port','Visiting landers','着陸場の運用','Power, pumping & reuse','給電・補給・再使用')+earth()
  if(section==='structure'){

@@ -365,6 +365,7 @@ export function ryuguStep(w,span,event,tick){
   delete m.buffer
  }
  if(done(m))return
+ if(m.phase==='preparing'&&m.route==='driver'&&m.broken)return groundLoss(w,m,'railLoss',event)
  if(m.phase==='out'||m.phase==='back'){
   if(m.warm>48*3600){
    m.phase='lost';m.failure='warm';packet(w,m,true)
@@ -381,7 +382,12 @@ export function ryuguStep(w,span,event,tick){
    if(m.route==='driver'){
     const a=w.driver.shot
     if(a.launch==null)delete a.fireAt
-    else m.shotSpeed=a.prediction.nominal.arrival
+    else{
+     // Reserve the arrival record before coast bookkeeping. A split tick
+     // between firing and release must serialize identically.
+     m.shotSpeed=a.prediction.nominal.arrival
+     m.intercept=null
+    }
    }
    if(m.route==='driver'?m.shotSpeed==null:m.lift==null){
     m.phase='missed';publish(w,m);event(w,'ryuguUpdate')
