@@ -63,7 +63,7 @@ export function boulders(focus){
  for(const rock of list){
   if(!focus&&rock.diameter<5)break
   const close=focus&&rock.gap<18,mid=focus&&rock.gap<64||rock.a>9
-  const slices=close?24:mid?10:6,rings=close?10:mid?4:2
+  const slices=close?18:mid?9:6,rings=close?6:mid?4:3
   const tilt=tangent(rock),u=V(...rock.u)
   const base=positions.length/3
   const add=(v,k)=>{
@@ -71,18 +71,24 @@ export function boulders(focus){
    ids.push(rock.id)
   }
   const shade=.88+.22*sin(rock.id*93.5)
+  // Drawn outline only: the block is broken into uneven faces inside the
+  // paraboloid the solver uses. The summit and the buried rim stay on it.
+  const ph=k=>6.2831853*((sin(rock.id*12.9898+k*78.233)*43758.5453)%1)
+  const p1=ph(1),p2=ph(2),p3=ph(3),p4=ph(4),p5=ph(5)
+  const reach=t=>1-.2*(1+cos(2*t+p1))/2-.13*(1+cos(3*t+p2))/2-.07*(1+cos(5*t+p3))/2
+  const lift=(t,j)=>1-.2*(1+cos(3*t+p4+1.7*j))/2-.1*(1+cos(7*t+p5))/2
   add(u.clone().multiplyScalar(rock.r+rock.a),shade)
   for(let j=1;j<=rings;j++){
-   const d=j*rock.a/rings,start=positions.length/3
+   const d0=rock.a*(j/rings)**.85,start=positions.length/3
    for(let i=0;i<slices;i++){
-    const theta=2*PI*i/slices+rock.id
+    const theta=2*PI*i/slices+rock.id,d=d0*reach(theta)
     const axis=V(-sin(theta),cos(theta),0).applyQuaternion(tilt)
     let r=rock.r,v
     for(let k=0;k<3;k++){
      v=u.clone().applyAxisAngle(axis,2*Math.asin(d/(r+rock.r)))
      r=radius(Math.asin(v.z)/rad)
     }
-    const h=j===rings?-.06:rock.a-d*d/rock.a
+    const h=j===rings?-.06:(rock.a-d0*d0/rock.a)*(1-(1-lift(theta,j))*Math.min(1,1.6*j/rings))
     add(v.multiplyScalar(r+h),shade*(1+.065*sin(rock.id*33+i*5+j*3)))
     const a=start+i,b=start+(i+1)%slices
     if(j===1)indices.push(base,a,b)
@@ -97,6 +103,55 @@ export function boulders(focus){
  g.setIndex(indices)
  g.computeVertexNormals()
  g.userData.rocks=ids
+ return g
+}
+
+// Loose stones below the 2 m limit of the catalogue. Drawn only: no
+// contact, no mass. Cells are fixed to the body so stones do not move
+// when the view is rebuilt.
+const hash=(i,j,k)=>{
+ let h=Math.imul(i*73856093^j*19349663^k*83492791,0x9e3779b1)
+ h=Math.imul(h^(h>>>15),0x85ebca6b)
+ return ((h^(h>>>13))>>>0)/4294967296
+}
+export function stones(focus,reach=48){
+ const positions=[],colours=[],indices=[]
+ const step=1.3,R0=radius(focus.lat),dlat=step/R0/rad
+ const i0=Math.round(focus.lat/dlat),n=Math.ceil(reach/step)
+ for(let i=i0-n;i<=i0+n;i++){
+  const lat=i*dlat
+  if(Math.abs(lat)>88)continue
+  const dlon=step/(radius(lat)*cos(lat*rad))/rad,j0=Math.round(focus.lon/dlon)
+  for(let j=j0-n;j<=j0+n;j++){
+   if(hash(i,j,0)<.25)continue
+   const p={lat:lat+(hash(i,j,1)-.5)*dlat,lon:(j+hash(i,j,2)-.5)*dlon}
+   if(height(p)>0)continue
+   const c=unit(p),r=radius(p.lat)
+   if(c.clone().multiplyScalar(r).distanceTo(groundPoint(focus))>reach)continue
+   const a=.07+.3*hash(i,j,3)**3,tall=a*(.45+.5*hash(i,j,4)),sides=5+Math.floor(3*hash(i,j,5))
+   const q=tangent(p),k=.8+.35*hash(i,j,6),base=positions.length/3
+   const put=(x,y,z,m)=>{
+    const v=V(x,y,z).applyQuaternion(q).add(c.clone().multiplyScalar(r))
+    positions.push(v.x,v.y,v.z);colours.push(.048*k*m,.047*k*m,.046*k*m)
+   }
+   put((hash(i,j,7)-.5)*a*.5,(hash(i,j,8)-.5)*a*.5,tall,1)
+   for(let s=0;s<sides;s++){
+    const t=2*PI*(s+hash(i,j,9+s)*.7)/sides,e=a*(.6+.4*hash(i,j,20+s))
+    put(e*.6*cos(t),e*.6*sin(t),tall*(.5+.4*hash(i,j,30+s)),1+.08*sin(s*5.1))
+    put(e*cos(t),e*sin(t),-.03,.92)
+   }
+   for(let s=0;s<sides;s++){
+    const a0=base+1+2*s,a1=base+1+2*((s+1)%sides)
+    indices.push(base,a0,a1,a0,a0+1,a1+1,a0,a1+1,a1)
+   }
+  }
+ }
+ const g=new T.BufferGeometry()
+ g.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+ g.setAttribute('color',new T.Float32BufferAttribute(colours,3))
+ g.setAttribute('blockId',new T.Float32BufferAttribute(new Float32Array(positions.length/3),1))
+ g.setIndex(indices)
+ g.computeVertexNormals()
  return g
 }
 
@@ -140,8 +195,9 @@ function stone(){
 export function landscape(scene){
  const mat=stone(),object=new T.Group()
  const ground=new T.Mesh(rubble(),mat),blocks=new T.Mesh(boulders(),mat)
- const distant=[ground.geometry,blocks.geometry]
- object.add(ground,blocks);scene.add(object)
+ const empty=new T.BufferGeometry(),loose=new T.Mesh(empty,mat)
+ const distant=[ground.geometry,blocks.geometry,empty]
+ object.add(ground,blocks,loose);scene.add(object)
  for(const mesh of object.children)mesh.castShadow=mesh.receiveShadow=true
  let key=''
  function refresh(focus){
@@ -151,6 +207,7 @@ export function landscape(scene){
   key=tag
   ground.geometry=focus?rubble(true,focus):distant[0]
   blocks.geometry=focus?boulders(focus):distant[1]
+  loose.geometry=focus?stones(focus):empty
  }
  function hit(ray,robot){
   const hits=ray.intersectObject(object)
