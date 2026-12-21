@@ -426,6 +426,7 @@ export function production(w,ui){
   '<div>'+button('metals:0',D('Metals','金属加工'))+button('metals:5',D('Glass & fibre','ガラス・繊維'))+button('metals:7',D('Vacuum coating','真空蒸着'))+
   button('metals:8',D('Drives','モーター'))+button('metals:9',D('Triodes','三極管'))+button('metals:10',D('Machines','機械組立'))+button('metals:11',D('Replication','工場複製'))+
    button('metals:12',D('Sensors & relays','検出・継電器'))+button('metals:13',D('Core control','コア制御'))+button('metals:14',D('Magnetic power','磁気増幅'))+button('notebook:lvdt',D('Experiment notes','実験ノート'))+
+  button('luna',D('Wave plate lab','波で判定する板の実験室'))+
   button('power',D('Power','電力'))+button('schedule',D('Shifts','時間割'))+
   (w.health?button('station:health',D('Service','保守')):'')+button('industry',D('Oxygen & computing','酸素と計算資源'))+'</div></div>')
  const current=w.metal.job

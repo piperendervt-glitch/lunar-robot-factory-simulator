@@ -11,7 +11,7 @@ import {spaceSky,surfaceSky} from './planets.mjs'
 import {SENSOR,optics} from './exposure.mjs'
 import {skyIrradiance} from './star-view.mjs'
 import {ryuguSky,AU} from './ryugu-orbit.mjs'
-import {WORLD,rocks,lightAt,height,radius as envelope} from './ryugu-world.mjs'
+import {WORLD,rockById,lightAt,height,radius} from './ryugu-world.mjs'
 import {landscape,unit,groundPoint,latLon,tangent,bodyFrame} from './ryugu-landscape.mjs'
 import {atlas,chart,moveChart,zoomChart,surfaceMarks,pointerLabel,wrap,label,coord} from './ryugu-atlas.mjs'
 import {surfaceControls,planeView,rotatePlane} from './ryugu-controls.mjs'
@@ -19,7 +19,7 @@ import {tag} from './selection.mjs'
 export {rubble} from './ryugu-landscape.mjs'
 
 const {sin,cos,PI,abs}=Math, V=(...p)=>new T.Vector3(...p), rad=PI/180
-const pole=V(0,0,1),{radius}=WORLD
+const pole=V(0,0,1)
 const obliquity=23.4393*rad
 // At t=0, Earth-to-Sun is -X in the orbital solver, -Y in the J2000
 // ecliptic used by the existing lunar sky. Rotate the same catalogue.
@@ -144,6 +144,28 @@ export function rockClaw(){
   R([i*.156,0,.061],[i*.068,0,.013],.019,alloy)
  }
 }
+
+// Wheel and tool contacts along the local Z axis of the tilted body.
+// Adding the radial gap directly to local Z can diverge on steep slopes.
+export function onBed(parent,x,y){
+ const base=V(x,y,0).applyQuaternion(parent.quaternion).add(parent.position)
+ const axis=pole.clone().applyQuaternion(parent.quaternion)
+ const gap=z=>{
+  const v=base.clone().addScaledVector(axis,z),p=latLon(v)
+  return radius(p.lat,p.lon)+height(p)-v.length()
+ }
+ const start=gap(0)
+ if(abs(start)<.00001)return 0
+ let a=0,b=start
+ while(start*gap(b)>0&&abs(b)<WORLD.max)b*=2
+ for(let i=0;i<24&&abs(a-b)>.00001;i++){
+  const z=(a+b)/2
+  if(start*gap(z)>0)a=z
+  else b=z
+ }
+ return (a+b)/2
+}
+
 function machine(parent){
  const metal=new T.MeshStandardMaterial({vertexColors:true,metalness:.24,roughness:.46})
  const make=(o,fn,...v)=>{
@@ -229,15 +251,6 @@ function machine(parent){
   o.quaternion.setFromUnitVectors(pole,d.normalize())
  }
  const localPoint=p=>groundPoint(p).sub(parent.position).applyQuaternion(parent.quaternion.clone().invert())
- const onBed=(x,y)=>{
-  let z=0
-  for(let i=0;i<6;i++){
-   const v=V(x,y,z).applyQuaternion(parent.quaternion).add(parent.position)
-   const p=latLon(v)
-   z+=envelope(p.lat)+height(p)-v.length()
-  }
-  return z
- }
  const wing=(mirror,y,inner)=>{
   const stand=make(bus,()=>{
    for(const s of signs){
@@ -299,7 +312,7 @@ function machine(parent){
   lathe([[-2.7,.243],[-2.7,.273],[-2.239,.119],[-2.17,.152],[-2.17,.103],[-2.7,.243]],iron,24)
  })
  let prev
- return ({back,local,m,s,sun,articulate})=>{
+ return ({back,local,m,s,sun,articulate,land})=>{
   bus.visible=local||!back
   capsule.visible=!local||!back
   capsule.position.set(...(back?[0,0,0]:[-.626,.02,.42]))
@@ -310,32 +323,38 @@ function machine(parent){
   const grip=local&&s.fixed
   const grounded=local&&s.z<.001
   for(const {i,j,strut,wheel} of feet){
-   const x=i*.395,y=j*.416,z=grounded?onBed(x,y):0
+   const x=i*.395,y=j*.416,z=grounded?onBed(parent,x,y):0
    wheel.position.set(x,y,z+.075)
    wheel.rotation.y=s?.phase==='drive'?s.progress*50:0
    extend(strut,wheel.position)
   }
   fingers.visible=clawArm.visible=!!(s?.kit?.claw??m.gear??s?.gear)
   fingers.position.set(.51,-.59,.128)
-  const rock=local&&s.rock&&rocks()[s.rock-1]
+  fingers.quaternion.identity()
+  const rock=local&&s.rock&&rockById(s.rock)
   if(rock){
-   const v=unit(s),delta=unit(rock).sub(v)
-   const gap=delta.length()*(envelope(s.lat)+rock.r)/2
-   const factor=clamp(1-(rock.a-.12)/gap)
-   const p=latLon(v.addScaledVector(delta,factor))
-   const contact=localPoint(p)
-   const progress=grip?1:s.progress
-   fingers.position.lerp(contact,progress)
+   const hit=land.gripPoint(s),progress=grip?1:s.progress
+   if(hit){
+    const inv=parent.quaternion.clone().invert()
+    fingers.position.lerp(hit.point.clone().sub(parent.position).applyQuaternion(inv),progress)
+    fingers.quaternion.slerp(new T.Quaternion().setFromUnitVectors(pole,hit.normal.clone().applyQuaternion(inv)),progress)
+   }else{
+    // A small rock may fall outside the detailed mesh when zoomed out.
+    const v=unit(s),delta=unit(rock).sub(v)
+    const gap=delta.length()*(radius(s.lat,s.lon)+rock.r)/2
+    const factor=clamp(1-(rock.a-.12)/gap)
+    fingers.position.lerp(localPoint(latLon(v.addScaledVector(delta,factor))),progress)
+   }
    fingers.position.z+=.28*sin(progress*PI)
   }
-  extend(clawArm,fingers.position.clone().add(V(0,0,.17)))
+  extend(clawArm,fingers.position.clone().add(V(0,0,.17).applyQuaternion(fingers.quaternion)))
   bag.scale.z=.038+.27*clamp((s?.raw||0)/(s?.kit?.bag||18))
   lid.rotation.y=s?.closed?0:-1.47
   const phase=active?s.progress*8%1:0
   const tip=V(.87,0,.74)
   if(active){
    const cut=localPoint(s.digPoint||s)
-   if(Math.hypot(cut.x,cut.y)<.78)cut.set(.85,0,onBed(.85,0))
+   if(Math.hypot(cut.x,cut.y)<.78)cut.set(.85,0,onBed(parent,.85,0))
    cut.z+=.132
    const amount=clamp((phase-.28)/.37)-clamp((phase-.77)/.23)
    tip.copy(cut).lerp(V(.49,0,.943),amount)
@@ -479,14 +498,14 @@ function mapView(ry,q,controls,state,w,h){
 export function ryuguView(renderer,stars,environment,expose,articulate){
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(42,1,.025,6000)
  const light=new T.DirectionalLight(0xfff6ea),fill=new T.AmbientLight(0xdbe6ff)
+ const bounce=new T.HemisphereLight(0x000000,0xfff6ea,0)
  const world=new T.Group(),poseMachine=machine(world)
  const far=distantSky(stars),near=spaceSky(stars)
  const labels=overlay(renderer.domElement,camera),{q}=labels
  const controls=surfaceControls(renderer.domElement)
  const ray=new T.Raycaster()
- scene.add(light,light.target,fill,world,far.mesh,near.mesh)
+ scene.add(light,light.target,fill,bounce,world,far.mesh,near.mesh)
  scene.environment=environment
- light.castShadow=true
  light.shadow.mapSize.set(2048,2048)
  light.shadow.bias=-.00019
  let land,state
@@ -509,7 +528,7 @@ export function ryuguView(renderer,stars,environment,expose,articulate){
   const sun=at(data.sun),earth=at(data.toEarth),moon=at(data.toMoon)
   const site=s?unit(s):V(1,0,0)
   const toRock=at(data.toRyugu)
-  const nearRock=!local&&(body||toRock.length()<2*radius*innerHeight/Math.tan(u.fov*rad/2))
+  const nearRock=!local&&(body||toRock.length()<2*WORLD.max*innerHeight/Math.tan(u.fov*rad/2))
   const w=Math.max(180,innerWidth-(ry.panelWidth||0))
   const h=Math.max(300,innerHeight-(ry.panelWidth?0:ry.panelHeight||0))
   labels.reset(u.clean&&!map)
@@ -545,8 +564,9 @@ export function ryuguView(renderer,stars,environment,expose,articulate){
    if(!body){
     const rot=bodyFrame(t).transpose()
     rock.quaternion.setFromRotationMatrix(new T.Matrix4().setFromMatrix3(rot))
-    if(!toRock.lengthSq())toRock.copy(site).negate()
-    toRock.setLength(toRock.length()+radius+20)
+    if(!toRock.lengthSq())toRock.copy(site).negate().applyQuaternion(rock.quaternion)
+    const subpoint=latLon(toRock.clone().negate().applyMatrix3(bodyFrame(t)))
+    toRock.setLength(toRock.length()+groundPoint(subpoint).length()+20)
    }
    // Compress distances beyond the far plane, preserving angular size.
    const k=body?1:Math.min(1,4500/toRock.length())
@@ -599,7 +619,7 @@ export function ryuguView(renderer,stars,environment,expose,articulate){
    goal.addScaledVector(up,1)
    point(goal,offset.multiplyScalar(range))
    const focus=latLon(goal)
-   land.refresh(s.z>160||range>180?null:focus)
+   land.refresh(s.z>160||range>180?null:focus,true)
    // A close foreground rock may reach above the eye. Keep the camera
    // outside the same solid used for landing and picking.
    const camSite=latLon(camera.position),clearance=groundPoint(camSite).length()+.22
@@ -614,7 +634,7 @@ export function ryuguView(renderer,stars,environment,expose,articulate){
    moon.setLength(moon.length()+MOON.radius+20)
    const target=nearRock?toRock:moon
    const toward=target.clone().normalize()
-   const angle=Math.asin(clamp((nearRock?radius:MOON.radius)/target.length()))*.84+.14
+   const angle=Math.asin(clamp((nearRock?WORLD.max:MOON.radius)/target.length()))*.84+.14
    const tangent=V().crossVectors(toward,abs(toward.z)<.97?pole:V(1,0,0)).normalize()
    const forward=toward.applyAxisAngle(tangent,angle)
    up.copy(tangent).cross(forward).normalize()
@@ -629,7 +649,7 @@ export function ryuguView(renderer,stars,environment,expose,articulate){
   }
   if(world.visible){
    const incident=sun.clone().applyQuaternion(world.quaternion.clone().invert())
-   poseMachine({back,local,m,s,sun:incident,articulate})
+   poseMachine({back,local,m,s,sun:incident,articulate,land})
   }
   camera.fov=fov;camera.aspect=aspect;camera.near=body?1:back?.01:.033
   camera.far=Math.max(6000,2*camera.position.length())
@@ -641,13 +661,29 @@ export function ryuguView(renderer,stars,environment,expose,articulate){
   // Boost the display of starlit surfaces in the reconstruction only.
   // The optical sky and the machine's physical light budget are untouched.
   const nightGain=local&&!lit&&!sky&&!u.optics?.photo?48:1
-  fill.intensity=intensity*(local?.045:.034)+nightGain*SENSOR*skyIrradiance(0,u.optics?.photo)
-  scene.environmentIntensity=intensity*(u.graphics?.bounce===false?0:local?.024:.008)
+  // Airless daylight. Do not light the local umbra with a fraction of
+  // the unoccluded Sun or the environment used for spacecraft in flight.
+  fill.intensity=(local?0:intensity*.034)+nightGain*SENSOR*skyIrradiance(0,u.optics?.photo)
+  scene.environmentIntensity=intensity*(local||u.graphics?.bounce===false?0:.008)
+  // One diffuse reflection from a horizontal half-space (black sky).
+  bounce.position.copy(site)
+  bounce.intensity=local&&u.graphics?.bounce!==false?intensity*.045*Math.max(0,site.dot(sun)):0
+  // Changing the shadow count also refreshes the materials when switching
+  // to or from a preset without a shadow pass. Never sample a retired map.
+  light.castShadow=renderer.shadowMap.enabled
+  const detail=local&&span<32
+  const pixels=Math.min(renderer.capabilities.maxTextureSize,detail?([1024,1536,3072,4096][u.graphics?.shadow]??3072):2048)
+  if(light.shadow.mapSize.x!==pixels){
+   light.shadow.map?.dispose()
+   light.shadow.map=null
+   light.shadow.mapSize.set(pixels,pixels)
+  }
+  light.shadow.bias=detail?-.000052:-.00019
   light.target.position.copy(goal)
   light.position.copy(goal).addScaledVector(sun,2*span)
   Object.assign(light.shadow.camera,{left:-span,right:span,bottom:-span,top:span,near:.1,far:4*span})
   light.shadow.camera.updateProjectionMatrix()
-  light.shadow.normalBias=span*.00095
+  light.shadow.normalBias=detail?2.25*span/pixels:span*.00095
   const close=!local&&!body&&moon.length()<1.6e9
   near.mesh.visible=close
   far.mesh.visible=!close

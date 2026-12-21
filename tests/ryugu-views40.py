@@ -10,7 +10,7 @@ from pathlib import Path
 from statistics import median
 from playwright.sync_api import sync_playwright
 
-out = Path("logs/ryugu40")
+out = Path(os.getenv("RYUGU_LOG", "logs/ryugu40"))
 qa = Path(os.getenv("QA_HTML", "play/qa.html")).resolve().as_uri()
 channel = os.getenv("PW_CHANNEL", "chrome")
 

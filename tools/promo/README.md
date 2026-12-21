@@ -10,7 +10,7 @@ video are written to `logs/promo/`, which is not tracked.
 2. `sh tools/promo/takes.sh` films six takes (`s3` to `s8`) with `cap.py`.
    It plays the game in headless Chrome with real mouse and keyboard input and
    saves every painted frame with its time. The game is muted while filming.
-3. `node tools/audiogen/eleven.mjs tools/promo/narration.json` records the six
+3. `node tools/audiogen/eleven.mjs tools/promo/narration.json` records the seven
    narration lines in the operator's voice. Then give each take the same radio
    sound as the in-game lines and save it as `logs/promo/voice/<id>.wav`:
 
@@ -23,9 +23,9 @@ video are written to `logs/promo/`, which is not tracked.
 ## What the edit does
 
 - Scenes: title, launch to touchdown, first steps on the surface, what can be
-  built, Ryugu, realism levels, the winter without a reactor, closing card.
+  built, the build menu's pictures, filters and search, Ryugu, realism levels, the winter without a reactor, closing card.
 - Voice: the game's own English lines (`opening-01`, `opening-06`,
-  `guide-welcome`, `guide-first`) and the six lines in `narration.json`.
+  `guide-welcome`, `guide-first`) and the seven lines in `narration.json`.
 - Captions are drawn in the edit in the style of the in-game radio captions.
   The in-game captions are hidden while filming so they do not appear twice.
 - Music: the game's flight, surface and title themes, each in its own part.

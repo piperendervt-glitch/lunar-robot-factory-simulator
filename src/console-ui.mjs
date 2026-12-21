@@ -123,6 +123,7 @@ export function catalogEntries(w,section,{D,ja,stone,name,descriptions={}}){
   link('metals:13','Core memory','磁気コア制御器','Material test and alignment','材料試験から専用回路へ')
   link('metals:14','Magnetic amplifier','磁気増幅器','Furnace, charging, motor','炉・充電・モーターの電力')
   link('notebook:lvdt','Bench notes','地上で確かめる','Four low voltage experiments','低電圧の実験ノートと測定値の比較')
+  link('luna','Wave plate lab','波で判定する板の実験室','Compare wave interference with a direct terrain calculation','波の重なりと地形からの直接計算を比較')
   link('metals:9','Triode racks','真空三極管の制御器','Amplify → heat a rack → drive a motor','増幅 → 架の予熱 → モーター制御')
   link('metals:10','Lunar machinery','月で作った機械','Specify components, then assemble','部品表で設計を選び組み立てる')
   link('metals:11','Replicate the factory','工場の複製','Furnaces, foundry and printer','電解炉・鋳造機・プリンタ・ガラス炉')

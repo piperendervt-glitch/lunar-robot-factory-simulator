@@ -21,7 +21,8 @@ const original='logs/starts44/fresh/intro/caught.json'
 // checkpoint. Regenerating the pair requires an actual campaign trace.
 const source=campaign||existsSync(original)||!verify?load(campaign||original):
  JSON.parse(gunzipSync(Buffer.from((await import('../src/starts/advanced.mjs')).default,'base64')))
-assert.equal(source.v,SAVE_VERSION)
+// Both lunar checkpoints and the original Intro trace predate the new shape.
+assert.ok(source.v===38||source.v===SAVE_VERSION)
 assert.equal(source.seed,554)
 assert.equal(source.realism.preset,'intro')
 assert.ok(!source.accounts.adjusted&&source.driver.result.caught)

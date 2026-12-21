@@ -25,7 +25,7 @@ function log(name,data){
  const r={name,day:w.t/DAY,wall:(performance.now()-started)/1000,phase:w.ryugu?.phase,data}
  console.log(name,r.day,r.wall,r.phase,data?.cargo)
  timeline.push(r)
- if(!process.argv.includes('--forecast'))writeFileSync('logs/ryugu41/heavy.json',JSON.stringify(record,null,2))
+ if(!process.argv.includes('--forecast'))writeFileSync('logs/ryugu46/starts/heavy.json',JSON.stringify(record,null,2))
 }
 const go=t=>advanceTicks(w,Math.round((t-w.t)*30))
 const send=(...args)=>assert.equal(command(w,'ryugu',args),'')
@@ -34,7 +34,10 @@ const second=(s,t)=>{
  const jobs=work(south)
  const arcs=jumps(s,{lat:-1.2,lon:.9},delivery(t,jobs.length+2,s.kit),
   {mass:s.mass,mirror:s.kit.mirror,area:s.kit.panel})
- return [{action:'release'},{action:'hop',...arcs[1].velocity},...jobs]
+ // The high hop reaches the target but rebounds 5 m down the new
+ // slope. The low hop settles within reach of the same seven plots.
+ assert.ok(arcs[0].miss<.1)
+ return [{action:'release'},{action:'hop',...arcs[0].velocity},...jobs]
 }
 if(process.argv.includes('--forecast')){
  let time=q.out.end
@@ -49,7 +52,7 @@ if(process.argv.includes('--forecast')){
  }
  assert.equal(surface.cargo,40)
 }else{
- mkdirSync('logs/ryugu41',{recursive:true})
+ mkdirSync('logs/ryugu46/starts',{recursive:true})
  send('launch',plan);log('ordered')
  go(q.out.start+1);log('departure')
  assert.equal(w.ryugu.phase,'out')

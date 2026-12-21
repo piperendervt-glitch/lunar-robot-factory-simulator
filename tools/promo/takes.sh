@@ -23,9 +23,10 @@ cap $D/s3 "$PROF" cursor:off rec:on mark:title wait:3000 rec:off cursor:on "btn:
 cap $D/s4 "$PROF" "btn:Ready for Ryugu" wait:2000 "btn:Start here" wait:16000 subs:off move:800,600 rec:on mark:base wait:800 \
   wheel:800,450,240,3 wait:900 mdrag:560,470,1040,440,6500 wait:700 drag:900,620,680,500,2600 wait:900 wheel:820,430,-240,2 wait:1500 rec:off
 
-# s5: the build menu, one category after another
-cap $D/s5 "$PROF" "btn:Ready for Ryugu" wait:2000 "btn:Start here" wait:16000 subs:off click:182,845 wait:1400 rec:on mark:menu "btn:All parts" wait:1500 \
-  xbtn:Production wait:1400 xbtn:Power wait:1400 xbtn:Logistics wait:1400 xbtn:Spaceport wait:1400 xbtn:Habitat wait:1400 xbtn:Structure wait:1400 rec:off
+# s5: the build menu with its pictures: categories, the enlarged picture, the two filters, search by name
+cap $D/s5 "$PROF" "btn:Ready for Ryugu" wait:2000 "btn:Start here" wait:16000 subs:off key:c wait:1800 move:800,300 rec:on mark:menu wait:1500 \
+  xbtn:Structure wait:1900 xbtn:Power wait:1900 xbtn:Logistics wait:1900 xbtn:Spaceport wait:1900 xbtn:Production wait:1300 mark:hover move:596,346 wait:2800 move:800,300 wait:500 \
+  mark:filter "xbtn:Materials in hand" wait:2400 "xbtn:Missing items" wait:2400 xbtn:All wait:700 mark:search click:640,144 wait:500 type:rail wait:2600 rec:off
 
 # s6: Ryugu as a whole, then the robot waiting above it
 cap $D/s6 "$PROF" "btn:Above Ryugu · direct from Earth" wait:2000 "btn:Start here" wait:16000 subs:off click:374,845 wait:2000 "sum:Ryugu" wait:1500 \

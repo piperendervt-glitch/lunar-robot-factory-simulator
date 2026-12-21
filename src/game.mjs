@@ -972,7 +972,7 @@ function readout(){
    const m=w.ryuguReport?.mission,panelHidden=$('ryWork').hidden
    html('finder',button('resetCam',D('Moon','月面に戻る'))+viewLinks(ui())+
     (panelHidden&&m?.phase==='surface'?button('rySelect',D('Robot 01','機体 01')):'')+
-    button('ryugu',D('Expedition','遠征計画'))+'<span>'+D('Ryugu · terrain based on assumptions','リュウグウ · 地形は仮定')+
+    button('ryugu',D('Expedition','遠征計画'))+'<span>'+D('Ryugu · measured shape (~11 m) · smaller rocks and pebbles assumed','リュウグウ · 実測の形状モデル（約11 m）· 細かな岩と小石は仮定')+
      (panelHidden?'　'+D('Last report · ','最後の報告 · ')+phaseName(m,D):'')+'</span>')
   }else html('finder','<span class="mono">'+names[u.observe]+'　'+(u.offline?D('No signal','信号なし'):'AZ '+az.toFixed(1)+'°　EL '+(-u.alt*deg).toFixed(1)+'°')+'</span>'+
    (u.walk?button('xr','VR'):'')+button('clean',D('Hide HUD','表示を消す')+' · '+key('clean'))+button('resetCam',D('Back to base','基地へ')))
@@ -1399,7 +1399,17 @@ function earthDesk(){
   ryuguLink(w,ui())+
   fold('terms',radio?D('Prices & notices','料金と知らせ'):D('Pricing details','料金の詳細'),economySummary(w,D)+(radio?button('notices',D('Notices','知らせ')):''))
 }
+let disposeLab
 function dialog(k,returning=false){
+ if(modal==='luna'){
+  if(k==='luna')return
+  disposeLab?.()
+  disposeLab=undefined
+  if($('home')){
+   $('home').inert=false
+   $('home').querySelector('[data-key=luna]')?.focus({preventScroll:true})
+  }
+ }
  hideProduct()
  if(k)closeMenu()
  const root=$('modal').firstElementChild
@@ -1422,7 +1432,7 @@ function dialog(k,returning=false){
  modal=k;$('modal').hidden=!k;keys={};joy=[0,0]
  // Keep the real surface tabs reachable. Other controls under the scrim
  // stay out of the focus order, including the neighbouring action strip.
- const tabs=!!k&&!$('game').hidden&&!u.observe&&!k.startsWith('confirm-')&&!['tutorial','menu','replace','reset','startSettings'].includes(k)
+ const tabs=!!k&&!$('game').hidden&&!u.observe&&!k.startsWith('confirm-')&&!['tutorial','menu','replace','reset','startSettings','luna'].includes(k)
  $('game').classList.toggle('tabsLive',tabs)
  $('modal').classList.toggle('tabsLive',tabs)
  $('game').inert=!!k&&!tabs
@@ -1446,6 +1456,20 @@ function dialog(k,returning=false){
  if(k!=='grade')u.grade=null
  u.gradePick=false
  if(!k){then=performance.now();html('modal','');return}
+ if(k==='luna'){
+  if($('home'))$('home').inert=true
+  html('modal','<section id="luna" class="modal" role="dialog" aria-modal="true" aria-label="'+
+   D('Wave plate lab','波で判定する板の実験室')+'">'+D('Loading examples…','例を読み込み中…')+'</section>')
+  const host=$('luna')
+  import('./luna.mjs').then(({mountLab})=>mountLab(host,ja,()=>dialog(''))).then(dispose=>{
+   if(host.isConnected)disposeLab=dispose
+   else dispose?.()
+  }).catch(error=>{
+   if(host.isConnected)host.innerHTML=D('Unable to open the wave lab.','実験室を開けませんでした。')+button('close',D('Close','閉じる'))
+   console.error(error)
+  })
+  return
+ }
  let title='',s='',surveyPanel
  if(k==='menu'){
   title=D('Mission paused','一時停止')
@@ -2164,6 +2188,7 @@ function dispatch(key){
   return dialog(modal)
  }
  if(key==='resume')return resume()
+ if(key==='luna')return dialog('luna')
  if(key==='liftoff')return launch()
  if(key.startsWith('startBase:'))return launch({baseStart:key.split(':')[1]})
  if(key==='confirmLaunch'){

@@ -166,3 +166,4 @@
 {"t":"2026-12-20T23:36:57.324Z","id":"received-d","kind":"sfx","characters":157,"seconds":0.7,"status":200,"code":"","bytes":12163}
 {"t":"2026-12-20T23:36:59.529Z","id":"received-e","kind":"sfx","characters":149,"seconds":0.8,"status":200,"code":"","bytes":13835}
 {"t":"2026-12-20T23:37:00.544Z","id":"received-f","kind":"sfx","characters":135,"seconds":0.7,"status":200,"code":"","bytes":12163}
+{"t":"2026-12-21T10:34:48.847Z","id":"promo-07","kind":"voice","characters":147,"seconds":null,"status":200,"code":"","bytes":152180}

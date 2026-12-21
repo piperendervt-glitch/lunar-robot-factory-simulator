@@ -17,14 +17,14 @@ channel = os.getenv("PW_CHANNEL", "chrome")
 
 def load(name):
     state = json.loads((directory / (name + ".json")).read_bytes())
-    if state["v"] in (35, 36):
+    if state["v"] in (35, 36, 37, 38):
         upgrade = """import {readFileSync} from 'node:fs'
 import {restorePower} from './src/sim.mjs'
 console.log(JSON.stringify(restorePower(JSON.parse(readFileSync(0,'utf8')))))"""
         state = json.loads(subprocess.run(
             ["node", "--input-type=module", "-e", upgrade], input=json.dumps(state).encode(),
             stdout=subprocess.PIPE, check=True).stdout)
-    assert state["v"] == 38
+    assert state["v"] == 39
     page.evaluate("""state => {
       lab.cmd('close')
       for (const key of Object.keys(lab.w)) delete lab.w[key]

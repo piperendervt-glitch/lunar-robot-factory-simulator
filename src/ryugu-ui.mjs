@@ -9,6 +9,7 @@ import {warpButtons} from './ryugu-clock.mjs'
 import {podInventory} from './ryugu-pods.mjs'
 import {fold} from './panel.mjs'
 import {products} from './ryugu-surface.mjs'
+import {WORLD} from './ryugu-world.mjs'
 import {itemName,tierName} from './manifest.mjs'
 import {FIRST_ROCKETS} from './physics.mjs'
 import {orbitalStock} from './orbit-market.mjs'
@@ -287,6 +288,13 @@ function returnPlan(w,d,m,ui){
   (m?.phase==='surface'?(!s.cargo||!s.fixed?warn(D('The spacecraft needs a sealed sample and a grip on a rock to leave.','出発には密閉した試料が必要です。機体が岩をつかんでいる時に出発できます。')):'')+
   button('ryDo:return',D('Send return plan','帰りの計画を送る'),'hot',!!w.ryuguReport.pending||!s.cargo):'')+'</section></div>'
 }
+export function shapeReport(s,D){
+ if(s?.releasedRock)return '<small>'+D('Shape updated. Released rock #','地形の更新で岩 #')+
+  s.releasedRock+D(' because it is now part of the terrain.',' が地形に含まれたため、爪を放しました。')+'</small>'
+ if(s?.raised)return '<small>'+D('The new ground covered the spacecraft. Moved it to 20 m above the surface.',
+  '地形の更新で機体が地面に埋まったため、上空 20 m に移しました。')+'</small>'
+ return ''
+}
 function status(w,m,d,ui){
  const {D,button,elapsed}=ui,r=w.ryuguReport,s=m.surface
  if(m.phase==='missed'){
@@ -294,7 +302,7 @@ function status(w,m,d,ui){
   return '<p>'+D('The payload remains on the Moon. Check loading and choose a new departure for another upper stage.','荷物は月に残っています。積み込みを確認し、別の上段の出発日を選べます。')+'</p>'+
    dateInput(d,false,D)+(q.err?reason(q.err,ui):button('ryDo:rebook',D('Order another stage','上段を再発注')+' '+ui.credits(q.upper.fee),'hot'))+table(d,false,w.t+4*DAY,ui)
  }
- let html='<h3>'+phaseName(m,D)+'</h3>'
+ let html='<h3>'+phaseName(m,D)+'</h3>'+shapeReport(s,D)
  const pending=r.pending
  if(pending)html+='<p class="ryPrompt">'+(pending.action==='return'?D('Return plan sent.','帰りの計画を送りました。'):D('Plan sent.','計画を送りました。'))+
   D(' It reaches the spacecraft at ',' 機体に届くのは ')+elapsed(pending.due)+D('. The spacecraft will check it then.',' です。到着時の状態で実行できるか確かめ、返信します。')+'</p>'
@@ -307,7 +315,8 @@ function status(w,m,d,ui){
    line(D('Lift-off','離陸または射出'),elapsed(m.start))+line(D('Departure for Ryugu','リュウグウへの出発'),elapsed(m.out.start))+
    '<small>'+D('Choose a time below to advance the clock.','下の時刻を押すと、その予定まで早送りします。')+'</small>'
  }
- if(m.phase==='surface')html+='<p>'+D('On the map, click a destination to descend or jump. Right-click a rock to grip it or the ground to dig. Arrange the work before sending it.','地図で行き先を押すと、降りる場所や跳ぶ先を選べます。岩を右クリックするとつかみ、地面なら掘る作業が計画に入ります。順番を決めてから送れます。')+'</p>'
+ if(m.phase==='surface')html+=line(D('Bulk density from mass and volume','質量と体積から求めたかさ密度'),n(WORLD.density,1)+' kg/m³')+
+  '<p>'+D('On the map, click a destination to descend or jump. Right-click a rock to grip it or the ground to dig. Arrange the work before sending it.','地図で行き先を押すと、降りる場所や跳ぶ先を選べます。岩を右クリックするとつかみ、地面なら掘る作業が計画に入ります。順番を決めてから送れます。')+'</p>'
  if(!['preparing','lost','home'].includes(m.phase))html+=group(viewLinks(ui))
  html+=warpButtons(w,ui)
  if(m.phase==='surface')html+=group(button('ryTab:back',D('Plan the return','帰りの計画を立てる')))
@@ -343,5 +352,5 @@ export function expeditionDesk(w,d,tab,ui){
   button('ryTab:back',D('Return','復路'),back?'sel':'')+button('ryTab:status',D('Status','状況'),ops?'sel':'',!m))+
   '<small>'+elapsed(w.t)+(ops&&m.phase!=='missed'?'':'　'+phaseName(m,D))+'</small></div>'+
   (d.issue?warn(reason(d.issue,ui)):'')+sent+
-  body+'<small class="ryBasis">'+D('Measured · orbit and sample composition. Assumptions · dates, terrain, equipment and yield. Long-term liquid hydrogen cooling remains unverified on every route.','実績あり　軌道の概数・試料の分析　　仮定　日付・地形・機材・回収率。どの経路でも液体水素を長期間保冷できるかは未検証です。')+'</small></div>'
+  body+'<small class="ryBasis">'+D('Measured · orbit, shape model (~11 m) and sample composition. Assumed · dates, smaller rocks and pebbles, equipment and yield. Long-term liquid hydrogen cooling remains unverified on every route.','実測　軌道の概数・形状モデル（約11 m）・試料の分析　　仮定　日付・細かな岩と小石・機材・回収率。どの経路でも液体水素を長期間保冷できるかは未検証です。')+'</small></div>'
 }

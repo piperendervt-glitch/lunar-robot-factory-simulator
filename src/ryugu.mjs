@@ -2,7 +2,7 @@
 // reports already received at the lunar station reach UI and contracts.
 import {craftLoad,craftCost} from './ryugu-craft.mjs'
 import {directPlan} from './ryugu-direct.mjs'
-import {recordPlan,updatePlan} from './ryugu-schedule.mjs'
+import {recordPlan,updatePlan,migrateTrack} from './ryugu-schedule.mjs'
 import {SUPPLY} from './physics.mjs'
 import {rates} from './power.mjs'
 import {podRadius} from './town-space.mjs'
@@ -21,16 +21,20 @@ import {spaceDoseRate} from './reactor.mjs'
 import {solarStorm} from './radio.mjs'
 import {expeditionPlan,attitude,podBudget,podDry,trim,cruiseLoad,cruisePower,returnBurns} from './ryugu-flight.mjs'
 import {DAY,ryuguSky,transfer} from './ryugu-orbit.mjs'
-import {advanceSurface,createSurface,surfaceCommand,validOrder,enqueue,migratePits,migrateSurface,equipment} from './ryugu-surface.mjs'
+import {advanceSurface,createSurface,surfaceCommand,validOrder,enqueue,migratePits,migrateSurface,migrateShape,equipment} from './ryugu-surface.mjs'
 
-export function migrateExpedition(w){
+export function migrateExpedition(w,version){
  const active=w.ryugu
- if(w.ryuguLog?.pits)Object.assign(w.ryuguLog,migratePits(w.ryuguLog.pits,active?.surface||{}))
+ if(version===34&&w.ryuguLog?.pits)Object.assign(w.ryuguLog,migratePits(w.ryuguLog.pits,active?.surface||{}))
  for(const m of [active,w.ryuguReport?.mission,active?.buffer?.mission,...(active?.downlink||[]).map(a=>a.mission)]){
   if(!m)continue
-  m.kit??=equipment({...m,fuel:attitude})
-  migrateSurface(m.surface)
+  if(version===34){
+   m.kit??=equipment({...m,fuel:attitude})
+   migrateSurface(m.surface)
+  }
+  migrateShape(m.surface,version)
  }
+ migrateTrack(w.ryuguReport)
 }
 
 const done=m=>!m||m.phase==='lost'||m.phase==='home'

@@ -1,11 +1,14 @@
 // Exercise the actual title payloads. Each branch starts by loading a new
 // copy, so a trial cannot change the next branch's stock, clock or heat.
 import assert from 'node:assert/strict'
+import {existsSync,readFileSync} from 'node:fs'
+import {gunzipSync} from 'node:zlib'
 import {startWorld,starts,arrivals} from '../src/starts/index.mjs'
-import {advanceTicks,command} from '../src/sim.mjs'
+import {advanceTicks,command,restorePower} from '../src/sim.mjs'
 import {shotPlan} from '../src/driver.mjs'
 import {driverPanel} from '../src/driver-ui.mjs'
 import {products} from '../src/ryugu-surface.mjs'
+import {gravityAt,height,nearby,radius} from '../src/ryugu-world.mjs'
 import {DAY} from '../src/ryugu-orbit.mjs'
 
 const ui={ja:true,D:(en,ja)=>ja,button:(id,title,css,off)=>off?'':id,credits:String,duration:String}
@@ -71,18 +74,42 @@ function dispatch(w){
 function processSample(w,id){
  const report=()=>w.ryuguReport.mission.surface
  assert.equal(w.ryugu.route,id==='arrival'?'lander':'earth')
- assert.equal(w.ryugu.surface.phase,'hover')
- assert.equal(report().phase,'hover')
+ for(const s of [w.ryugu.surface,report()]){
+  assert.equal(s.phase,'hover')
+  assert.deepEqual([s.lat,s.lon,s.z],[0,0,20])
+ }
+ const ground=radius(0,0)+height(report()),gap=nearby(report()).find(b=>b.id===691).gap
+ // Optional original flight records. Old saves retain the absolute
+ // position at r=522 m. A new flight hovers 20 m above the new terrain.
+ const file='logs/starts44/'+id+'.json'
+ if(existsSync(file)){
+  const old=JSON.parse(readFileSync(file,'utf8'))
+  assert.equal(old.v,38)
+  const moon=({v,ryugu,ryuguReport,...rest})=>JSON.stringify(rest)
+  const previous=moon(old)
+  const migrated=restorePower(old)
+  assert.ok(previous===moon(migrated)&&previous===moon(w),'lunar campaign changed for '+id)
+  for(const s of [migrated.ryugu.surface,migrated.ryuguReport.mission.surface])
+   assert.equal(ground+s.z,522)
+ }
  const orders=[{action:'touch',speed:.02},{action:'grip',id:691},{action:'mine',kg:20},
   {action:'seal'},{action:'heat',temperature:900,seconds:DAY,watts:0}]
  issue(w,'ryugu','plan',{orders})
  until(w,()=>report().results.at(-1)?.action==='heat')
  const s=report()
  assert.equal(s.phase,'fixed')
+ assert.equal(s.rock,691)
+ assert.deepEqual([s.lat,s.lon,s.z],[0,0,0])
+ assert.ok(Math.abs(s.pits['g234-0']-20)<1e-8)
+ assert.ok(s.closed)
  assert.deepEqual(s.results.map(a=>a.action),orders.map(a=>a.action))
  assert.ok(s.results.every(a=>!a.reason))
+ // Rock 691 now shades the mirror before the Earth craft completes
+ // its first heating cycle. Both craft finish after local sunrise.
+ assert.deepEqual(s.results.map(a=>a.seconds),[1000,120,1000,0,id==='arrival'?23450:22750])
  assert.equal(s.cargo,products(18).cargo)
- return {route:w.ryugu.route,phase:s.phase,sample:s.cargo}
+ return {route:w.ryugu.route,phase:s.phase,ground,gap,g:gravityAt(s).effective,
+  fuel:s.spent,solar:s.solarJ,seconds:s.results.map(r=>r.seconds),sample:s.cargo}
 }
 
 const points=[...starts,...arrivals]
@@ -90,7 +117,13 @@ assert.deepEqual(points.map(p=>p.id),['advanced','ready','arrival','direct'])
 for(const {id,day} of points){
  const w=await startWorld(id),d=w.driver
  assert.equal(day,Math.floor(w.t/DAY))
- assert.equal(w.v,38)
+ assert.equal(w.v,39)
+ // The lunar title data are the exact v38 campaign JSON. Loading only
+ // changes the version. The two newly flown starts must already be v39.
+ const data=(await import('../src/starts/'+id+'.mjs')).default
+ const raw=gunzipSync(Buffer.from(data,'base64'))
+ const version=starts.some(s=>s.id===id)?38:39
+ assert.ok(raw.equals(Buffer.from(JSON.stringify({...w,v:version}))),id+' changed on migration')
  assert.ok(!w.accounts.adjusted&&!d.legacyRisk)
  assert.equal(d.length,700)
  assert.ok(d.sections.every(s=>!s.broken))
@@ -122,4 +155,4 @@ for(const {id,day} of points){
  }
  if(process.argv[1]?.endsWith('starts44.mjs'))console.log(JSON.stringify({...summary,...result}))
 }
-console.log('PASS 44 four title starts, support loads, trial returns, orbital capture, launch order and both Ryugu samples')
+console.log('PASS 44/46 four title starts, unchanged lunar saves, support loads, trial returns, orbital capture, launch order and both Ryugu samples')

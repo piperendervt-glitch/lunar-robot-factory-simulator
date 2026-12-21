@@ -17,7 +17,7 @@ for(const section of readdirSync(root,{withFileTypes:true})){
   assert.equal(prior.v,34)
   assert.equal(prior.ryugu,undefined)
   const w=restorePower(JSON.parse(raw))
-  assert.equal(w.v,38)
+  assert.equal(w.v,39)
   // These archived rails lack anchors. The very first bay fails the
   // launch test. Migration records the forecast without damaging it.
   const d=prior.driver
@@ -29,7 +29,7 @@ for(const section of readdirSync(root,{withFileTypes:true})){
    rails++
   }
   // Compare all other fields, including paid work and in-flight cargo.
-  assert.deepEqual(JSON.parse(JSON.stringify(w)),{...prior,v:38,operator:{seen:{},spoken:[],pending:[]},completions:[]},name)
+  assert.deepEqual(JSON.parse(JSON.stringify(w)),{...prior,v:39,operator:{seen:{},spoken:[],pending:[]},completions:[]},name)
   const next=restorePower(JSON.parse(JSON.stringify(w)))
   advanceTicks(w,300)
   advanceTicks(next,117)
@@ -41,4 +41,4 @@ for(const section of readdirSync(root,{withFileTypes:true})){
 }
 assert.equal(count,132)
 assert.equal(rails,70)
-console.log('PASS 132 lunar checkpoints v34 → v38, 70 preserved rails with warnings, unchanged payload and ten-second split replay')
+console.log('PASS 132 lunar checkpoints v34 → v39, 70 preserved rails with warnings, unchanged payload and ten-second split replay')

@@ -87,6 +87,7 @@ async def main():
                     await p.mouse.click(x, y)
                 except Exception as e: print('NO', cmd, a, str(e)[:80], flush=True)
             elif cmd == 'key': await p.keyboard.press(a)
+            elif cmd == 'type': await p.keyboard.type(a, delay=150)
             elif cmd == 'dbl':
                 x, y = map(float, a.split(',')); await p.mouse.move(x, y, steps=18); await p.wait_for_timeout(150); await p.mouse.dblclick(x, y)
             elif cmd == 'waitbtn':

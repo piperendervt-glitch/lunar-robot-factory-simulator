@@ -17,6 +17,7 @@ export function departure(resume,{D,button,ico},starts=[]){
   button('planFlight',D('Launch details','打ち上げの詳細設定')+ico('settings'))+
   starts.map(({id,day})=>button('startBase:'+id,labels[id]+ico('base'))+
    '<small>'+D('Intro · Reached by automated play from the first flight (day '+day+').','初便から自動操作で到達した世界です（'+day+' 日目）。')+'</small>').join('')+
+  button('luna',D('Wave plate lab','波で判定する板の実験室')+ico('go'))+
   '</article>'+button('startSettings','⚙','gear',false,D('Settings','設定'))+'</div>'
 }
 export function displaySettings(sound,size,{D,button,shortOpening}){

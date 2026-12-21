@@ -1,0 +1,130 @@
+/* Field console controls, with a full-width work surface on a phone. */
+#hud #modal[data-screen=luna]{background:#10130ff0;touch-action:pan-y}
+#hud #modal #luna{
+ width:min(1480px,97vw);max-height:96dvh;padding:16px 20px;touch-action:pan-y;
+ font-size:.875rem;overscroll-behavior:contain;scrollbar-gutter:stable
+}
+#luna :is(.lu-top,.lu-nav,.lu-head,.lu-tools,.lu-examples,.lu-verdict,.lu-model,.lu-note,.lu-checks,.lu-check){
+ display:flex;align-items:center;gap:8px
+}
+#hud #modal #luna button{padding:7px 13px;min-height:36px;white-space:normal}
+#hud #modal #luna .lu-top{gap:16px;margin:0 0 15px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+#luna h2{line-height:1.3}
+#luna .lu-physical{margin-right:auto;white-space:nowrap}
+#luna .lu-nav{flex-wrap:wrap}
+#luna .lu-body{
+ display:grid;gap:12px 16px;align-items:stretch;
+ grid-template-columns:minmax(0,1fr) clamp(356px,29vw,414px);
+ grid-template-areas:"model examples" "scene side" "note note"
+}
+#luna .lu-model{grid-area:model;font-size:.86rem;color:var(--p)}
+#luna .lu-examples{grid-area:examples;gap:5px}
+#hud #modal #luna .lu-examples button{padding:5px 8px}
+#hud #modal #luna button.lu-arrow{font:700 22px/1 Arial;min-width:32px}
+#lu-case{flex:1;white-space:nowrap;text-align:center;line-height:1.3}
+#lu-case small{display:block;font-weight:400}
+#luna .lu-scene{grid-area:scene;display:flex;flex-direction:column;min-width:0;border:1px solid var(--line)}
+#lu-view{position:relative;overflow:hidden;flex:1;min-height:350px}
+#luna .lu-tools{padding:9px 10px;border-top:1px solid var(--line);flex-wrap:wrap}
+#luna .lu-tools small{margin-left:auto}
+#luna .lu-note{grid-area:note;color:var(--p);font-size:.81rem}
+#luna .lu-side{grid-area:side;display:grid;gap:10px;min-width:0}
+#lu-result,#lu-terrain{background:var(--ink);border:1px solid var(--line);padding:13px 15px}
+#luna .lu-tag{display:inline-block;white-space:nowrap;color:#cce8bf;background:#323f31;border:1px solid #52664e;padding:2px 6px;font:700 .73rem/1.35 var(--mono)}
+#luna .lu-assume{color:#ffe3a6;background:#433925;border-color:#76603b}
+#luna .lu-measured{color:#dddeda;background:#383d36;border-color:#686f63}
+#luna .lu-verdict{flex-wrap:wrap;gap:5px 9px}
+#luna .lu-verdict strong{font-size:1.28rem}
+#luna .lu-verdict b{margin-left:auto;color:var(--ice)}
+#luna .lu-error,#luna .lu-verdict b.lu-error{background:#552f28;color:#ffb9a5;padding:3px 6px}
+#luna .lu-answer,#luna .lu-power{display:grid;grid-template-columns:1fr 1fr;gap:13px;margin:10px 0 4px}
+#luna .lu-answer{grid-template-columns:1fr auto;gap:4px;padding:8px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);color:var(--p)}
+#luna .lu-answer b{color:var(--w);text-align:right}
+#luna .lu-power>div{color:#a9efc2;font-weight:bold}
+#luna .lu-power>div+div{color:#ff9778}
+#luna .lu-power b{display:block;font-size:1.43rem;line-height:1.4}
+#luna .lu-power div div{background:#353a33;margin:2px 0}
+#luna .lu-power i{display:block;background:currentColor;height:4px}
+#luna small{font-size:.78rem;line-height:1.45;color:var(--p)}
+#luna dialog{
+ width:min(570px,95vw);max-height:90dvh;overflow:auto;padding:0;overscroll-behavior:contain;
+ touch-action:pan-y;background:var(--plate);border:1px solid #70776a;border-top:5px solid var(--gold);
+ color:var(--w);box-shadow:0 10px 40px #090b08aa;scrollbar-color:#9c9d8a var(--ink)
+}
+#luna dialog::backdrop{background:#090b08aa}
+#luna .lu-head,#lu-live{position:sticky;z-index:2;padding:10px 16px;background:#32372f}
+#luna .lu-head{top:0;border-bottom:1px solid var(--line);justify-content:space-between}
+#hud #modal #luna h3{margin:0}
+#lu-live{bottom:0;border-top:1px solid var(--line);font-size:.83rem;display:flex;align-items:center;gap:5px 12px;flex-wrap:wrap}
+#lu-live span{white-space:nowrap}
+#lu-live b{margin-right:auto}
+#lu-pane{padding:15px 18px}
+#lu-pane :is(.lu-fields,.lu-filters,.lu-cell-select){display:grid;gap:9px;grid-template-columns:2fr 1fr;margin:12px 0 5px}
+#lu-pane :is(.lu-filters,.lu-cell-select){grid-template-columns:repeat(3,minmax(0,1fr));margin:0 0 12px}
+#lu-pane label{min-width:0;color:var(--p);font-size:.86rem}
+#lu-pane :is(select,input[type=search]){margin-top:4px;display:block;width:100%;min-width:0;border:1px solid var(--l);padding:7px 5px;font:inherit;user-select:text}
+#lu-pane :is(input,select,summary):focus-visible,#lu-view canvas:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
+#lu-pane .lu-checks{flex-wrap:wrap;gap:6px 16px;margin:9px 0}
+#lu-pane .lu-check{cursor:pointer;min-height:32px;gap:6px}
+#lu-pane input[type=checkbox]{width:18px;height:18px;margin:0;flex:none}
+#lu-pane .lu-range{display:grid;grid-template-columns:1fr auto;margin:8px 0}
+#lu-pane input[type=range]{grid-column:1/-1;min-width:0;width:100%;margin:1px 0;touch-action:pan-y;height:22px}
+#lu-pane output{color:var(--gold);font-weight:700}
+#lu-pane details{margin:10px 0}
+#hud #modal #lu-pane summary{padding:8px}
+#lu-gaps{padding:0 10px}
+#hud #modal #lu-pane p{color:var(--p);margin:8px 0;font-size:.86rem;line-height:1.58}
+#lu-pane h4{font-size:.93rem;margin:17px 0 5px}
+#lu-pane ul{color:var(--p);padding-left:1.15em}
+#lu-pane li{margin:6px 0}
+#lu-pane .lu-list{display:grid;gap:3px;margin-top:8px}
+#hud #modal #luna .lu-list button{display:grid;grid-template-columns:1fr 1.2fr 1.2fr 1.5fr;text-align:left;padding:5px 10px}
+#lu-pane .lu-list span:last-child{text-align:right}
+#lu-summary table{width:100%;margin:14px 0;border-collapse:collapse;text-align:right}
+#lu-summary :is(td,th){border:1px solid var(--line);padding:7px 9px}
+#lu-summary th:first-child{text-align:left}
+#lu-summary b{display:block;color:var(--ice)}
+#luna .lu-edit{display:grid;grid-template-columns:1fr 1fr;gap:15px;margin:15px 0}
+#lu-grid{position:static;width:100%;height:auto;cursor:crosshair;touch-action:manipulation}
+@media(max-width:1000px){
+ #hud #modal #luna{padding:12px}
+ #luna .lu-body{grid-template-columns:minmax(0,1fr) 345px;gap:9px}
+ #luna .lu-tools small{margin-left:0}
+ #hud #modal #luna button{padding:7px 9px}
+ #hud #modal #luna .lu-top{gap:8px}
+ #luna h2{font-size:1.1rem}
+ #lu-result,#lu-terrain{padding:10px}
+}
+@media(max-width:800px){
+ #hud #modal #luna{width:100%;max-height:100dvh;padding:10px;scrollbar-gutter:auto}
+ #hud #modal #luna .lu-top{flex-wrap:wrap;gap:7px;margin-bottom:9px;padding-bottom:8px}
+ #luna .lu-nav{order:2;width:100%;justify-content:space-between;gap:4px}
+ #luna .lu-nav button{flex:1 1 auto}
+ #luna .lu-body{grid-template-columns:minmax(0,1fr);grid-template-areas:"examples" "model" "scene" "side" "note"}
+ #luna .lu-model{font-size:.75rem}
+ #luna .lu-tools{padding:6px;justify-content:center}
+ #luna .lu-tools small{display:none}
+ #lu-view{min-height:clamp(225px,31dvh,360px)}
+ #hud #modal #luna button,#hud #modal #luna .lu-examples button{padding:5px 7px;font-size:.77rem;min-height:35px}
+ #luna .lu-examples{flex-wrap:wrap;gap:4px}
+ #luna .lu-verdict strong{font-size:1.05rem}
+ #lu-case{font-size:.8rem}
+ #luna .lu-power{margin-top:6px}
+ #lu-pane{padding:12px}
+ #lu-pane .lu-training{grid-template-columns:minmax(0,1fr) 75px;margin-top:8px}
+ #lu-pane .lu-checks{gap:4px 12px;margin:4px 0}
+ #lu-pane .lu-range{margin:5px 0}
+ #luna dialog{max-height:96dvh;scroll-padding-block:58px}
+ #luna .lu-head{padding:7px 12px}
+ #lu-pane .lu-edit{grid-template-columns:1fr}
+ #lu-grid{max-width:210px;margin:auto}
+ #lu-live{padding:8px;gap:4px 7px;font-size:.76rem}
+ #lu-pane .lu-filters{grid-template-columns:.85fr 1.1fr 1.2fr;font-size:12px}
+ #lu-pane .lu-filters label{font-size:.76rem}
+ #lu-summary :is(th,td){padding:6px}
+}
+@media(max-width:420px){
+ #luna h2:lang(ja){font-size:.96rem}
+ #luna dialog[data-pane=settings] .lu-check{font-size:.8rem}
+ #luna .lu-top .lu-physical{margin-left:auto}
+}

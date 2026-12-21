@@ -68,15 +68,15 @@ for(const [dt,inside,drain] of [
  near(s.solarJ,0);near(s.heaterJ,0);near(s.inside,inside)
  near(4320000-s.battery,drain,1e-8)
 }
-// Flat, constant-g check: flight times 2v/g = 107.60, 215.21, 430.42 s.
+// Flat, constant-g estimate at the new 503.44 m equator: 2v/g, g = 92.177 µm/s².
 // The solver also has varying gravity, rotation, and one-second contacts.
-for(const [vz,time] of [[.005,107.60],[.01,215.21],[.02,430.42]]){
+for(const [vz,time] of [[.005,108.49],[.01,216.97],[.02,433.95]]){
  const s={...createSurface({time:0,mass:400,fuel:2}),phase:'hop',z:0,vz}
  while(s.phase==='hop'&&s.t<500)advanceSurface(s,s.t+1)
  near(s.t,time,1+time*.01);assert.equal(s.phase,'landed')
 }
 // Beyond pad stroke velocity, halve vertical speed. The surface already
-// contributes .11479 m/s to the inertial escape criterion.
+// contributes .11512 m/s to the inertial escape criterion.
 for(const [v,b,lost] of [[.02,0,false],[.65,.325,false],[.66,.33,true],[.7,.35,true],[.71,.355,true],[1,.5,true]]){
  const q=rebound(0,-v)
  near(q.up,b);assert.equal(q.escape,lost)
@@ -84,11 +84,11 @@ for(const [v,b,lost] of [[.02,0,false],[.65,.325,false],[.66,.33,true],[.7,.35,t
 // Unlatched, one 12 t boulder, and a massive boulder with jaw slip:
 // F = 1 + c·.06 + .5·dm/dt; the jaw preload gives .5·40 = 20 N.
 for(const [fixed,kg,c,flow,hold,cut] of [[false,12000,.5,.02,.04,1.04],
- [true,12000,.5,.02,1.30519759657,1.04],[true,200000,1,.08,18.92662660946,1.1],[true,240000,1,.08,20.04,1.1]]){
+ [true,12000,.5,.02,1.29612417645,1.04],[true,200000,1,.08,18.77540294082,1.1],[true,240000,1,.08,20.04,1.1]]){
  const f=restraint(.04,fixed,kg,c,flow)
  near(f.hold,hold);near(f.reaction,cut)
 }
-near(RYUGU.effective*12000,1.11519759657)
+near(RYUGU.effective*12000,1.10612417645)
 
 // 1 au, 2 au and shadow. North component 0, east:up=1.26:.76
 // makes the optical path perpendicular to the ray. cos incidence=1/√2.
