@@ -8,7 +8,7 @@ import {barePair} from './bare-wire-view.mjs'
 
 // The carrier lays a flexible mosaic directly on the height field.
 // Retain one geometry per apron, including the partial rows of a job.
-function supplyAprons(scene){
+export function supplyAprons(scene){
  const list=[],width=SERVICE.tile*3,h=SERVICE.paving/(width*width*SOIL.rho)
  function mosaic(){
   const geometry=new T.PlaneGeometry(width,width,36,36)
@@ -55,6 +55,13 @@ function supplyAprons(scene){
  }
 }
 
+export function serviceReel(){
+ B(.09,0,0,.21,.47,.46,'4f6068',.04)
+ C(0,0,0,.174,.27,'ec991f',16)
+ for(const z of [-.16,.16])C(0,0,z,.19,.032,'dee8ef',16)
+ C(0,0,-.224,.071,.11,'48555e',12)
+}
+
 // The visitor's detector, its mast and antenna share the pallet between
 // the two pods. All coordinates here are local to the existing cargo deck.
 export function portView({scene,garage,add,make,group3,label,shipLevel,metal}){
@@ -78,12 +85,7 @@ export function portView({scene,garage,add,make,group3,label,shipLevel,metal}){
  marker.rotation.set(Math.PI/2,Math.PI,0);marker.scale.setScalar(.41)
  const hose=add(scene,new T.Mesh(new T.BufferGeometry(),new T.MeshStandardMaterial({color:0xe69127})))
  hose.castShadow=hose.receiveShadow=true
- const reel=make(garage,()=>{
-  B(.09,0,0,.21,.47,.46,'4f6068',.04)
-  C(0,0,0,.174,.27,'ec991f',16)
-  for(const z of [-.16,.16])C(0,0,z,.19,.032,'dee8ef',16)
-  C(0,0,-.224,.071,.11,'48555e',12)
- },-1.83,-2.46,.8)
+ const reel=make(garage,serviceReel,-1.83,-2.46,.8)
  const coupler=make(scene,()=>{
   B(0,0,.08,.28,.26,.15,'d8dfe1',.03)
   B(0,0,.12,.285,.17,.09,'313e47',.02)

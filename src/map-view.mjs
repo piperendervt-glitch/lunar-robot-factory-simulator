@@ -43,23 +43,6 @@ export function mapDeckPoint(post,x,y,z){
  return {x:((x-ox)*d-(y-oy)*b)/det,y:((y-oy)*a-(x-ox)*c)/det}
 }
 
-// Simplified sectional drawings for the existing parts picker.
-function sections(){
- const paths={
-  frame:'M18 14H102V86H18Z M28 24H92V76H28Z',
-  block:'M18 14H102V86H18Z M43 30H77V70H43Z',
-  column:'M18 14H102V26H76V74H102V86H18V74H44V26H18Z',
-  lintel:'M12 14H108V40H94V51H79V40H41V51H26V40H12Z',
-  arch:'M12 86V61A48 48 0 0 1 108 61V86H88V61A28 28 0 0 0 32 61V86Z',
-  corbel:'M12 14H108V35H86V52H64V69H42V86H12Z',
-  slab:'M12 67H108V86H12Z',
-  buttress:'M16 14H36L104 74V86H16Z'
- }
- return Object.fromEntries(Object.entries(paths).map(([k,d])=>[k,'data:image/svg+xml,'+encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 100" width="240" height="200">'+
-  '<path d="'+d+'" fill="#b8aba1" fill-rule="evenodd" stroke="#f6e4cf" stroke-width="2"/></svg>')]))
-}
-
 // Keep a little margin on the relief image so driving and dragging do not
 // require a fresh height-field sample on every frame.
 function reliefLayer(){
@@ -94,7 +77,7 @@ function focus(w,u){
 export function mapView(canvas){
  const g=canvas.getContext('2d',{alpha:false}),relief=reliefLayer()
  const info={render:{calls:0,triangles:0}}
- let pictures,stars,projection,targets=[],W,H
+ let stars,projection,targets=[],W,H
  function circle(x,y,r,fill,stroke){
   g.beginPath();g.arc(x,y,r,0,2*PI)
   if(fill){g.fillStyle=fill;g.fill()}
@@ -566,5 +549,5 @@ export function mapView(canvas){
   }
   return projection.point(x,y)
  }
- return {fallback:true,draw,pick,info,thumbnails:()=>pictures??=sections()}
+ return {fallback:true,draw,pick,info}
 }

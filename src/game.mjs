@@ -1,3 +1,7 @@
+import {catalogInput,catalogArrows} from './catalog-input.mjs'
+import {icon} from './icons.mjs'
+import {installIcons} from './icon-renderer.mjs'
+import {iconSheet} from './icon-qa.mjs'
 import {railPreview,steerStalled} from './sim.mjs'
 import {routeReport} from './route-report.mjs'
 import {plans,planStatus,railText,planMarks,planList} from './build-plans.mjs'
@@ -27,7 +31,7 @@ import {divisionHTML} from './compute-ui.mjs'
 import {evaTargets} from './eva.mjs'
 import {hazardText} from './safety.mjs'
 import {residentPanel,crewSummary,settingsHTML,bindPlan,readPlan,evaButtons,flightError} from './resident-ui.mjs'
-import {catalog,defaults,panBy,nextFace,keyPanel,keyText,rebind,toolbar,defaultBar,permitted,guide,searchIndex} from './console-ui.mjs'
+import {catalog,catalogResults,slotToken,defaults,panBy,nextFace,keyPanel,keyText,rebind,toolbar,defaultBar,permitted,guide,searchIndex,searchImage} from './console-ui.mjs'
 import {fleet,locate,canAssign,inspector,notices,noticeRows} from './dispatch-ui.mjs'
 import {mergeWork} from './completions.mjs'
 import {workSummary,workList} from './completion-ui.mjs'
@@ -168,6 +172,7 @@ const write=(k,d)=>{
 }
 const logs=[],series=[],plan=[],historyStack=[]
 let bindings={...defaults,...read('bindings',{})},slots=read('slots',defaultBar.slice())
+let slotDesigns=read('slotDesigns',[]),catalogFilter='all',catalogQuery=''
 let shotSettings={}
 let ryDraft,ryTab,warpEnd
 let metalTab=0,billTarget,notebook=''
@@ -456,6 +461,7 @@ try{
  surface.replaceWith(replacement)
  stage=mapView(replacement)
 }
+const productImages=installIcons(H,stage.iconRenderer,stage.iconHeap),hideProduct=catalogInput(H)
 function graphicsReason(){
  return stage.fallback?D('WebGL 2 or HDR unavailable · 2D map','WebGL 2 または HDR が使えないため地図表示'):
   slow?D('Very slow rendering · minimum quality','描画が非常に遅いため最低画質を選択'):''
@@ -801,7 +807,7 @@ function buildPanel(c,q,j,eta){
  const estimate=q.waitRail?D('No arrival estimate','到着見込みなし'):eta.place==null||invalid?D('Choose a location','位置を選んでください'):duration(attachmentSeconds(eta))
  const row=(title,value,cls='')=>'<div class="'+cls+'"><small>'+title+'</small><b>'+value+'</b></div>'
  const rail=railText(q,D)
- const summary=row(D('Build','置く物'),label+(rail&&q.rail==='connected'?' · '+rail:''))+
+ const summary=row(D('Build','置く物'),icon(slotToken(u),label,u.k||u.metal?undefined:{h:u.h,structure:w.realism.structure,tie:u.tie})+label+(rail&&q.rail==='connected'?' · '+rail:''))+
   row(D('Have / need','在庫 / 必要'),materialText(materials(w,u,ui())))+
   row(D('At full power','所要時間の目安'),estimate)+
   row(D('Power','電力'),q.waitRail?D('No dispatch','未手配'):rated?rated+' · '+powerState:D('Select a valid site','置ける場所を選ぶと表示'),blocked?'short':'')+
@@ -993,7 +999,7 @@ function readout(){
  $('desk').hidden=!build
  const quick=build||u.town&&u.town.kind!=='rooms'
  $('quick').hidden=!quick
- if(quick)html('quick',toolbar(w,u,slots,assignment,ui()))
+ if(quick)html('quick',toolbar(w,u,slots,assignment,ui(),slotDesigns))
  const routeForm=u.lineDraft&&(u.lineDraft.kind==='driver'?driverEditor:lineEditor)(w,u.lineDraft,ui())
  if(routeForm)u.linePreview=routeForm.preview
  const draft=u.town&&townEditor(w,u.town,ui())
@@ -1216,7 +1222,7 @@ function electricity(tab){
   line(D('Shortfall now / at full charge','現在の蓄電 / 満充電での不足'),energy(winter.shortfall)+' / '+energy(Math.max(0,winter.need-winter.cap))+' kWh')+'</div>'+
   '<small>'+D('Hourly terrain horizon at the base. No generation or other loads. Uses night shifts, present heat and battery reserves.',
    '基地の地形影を1時間刻みで推定。全発電源と他の負荷を止め、夜の時間割と現在の蓄熱・蓄電で試算。')+'</small>'
- return s+'<div class="row">'+button('fission',D('Fission','原子炉'))+button('catalog',D('Equipment','設備')+' ＋')+button('kit:film',D('Solar film · ','薄膜太陽電池　残り ')+w.cargo.film,'hot',!w.cargo.film||!w.cells.length||!w.equipment.builder||!w.equipment.rails)+'</div></details>'
+ return s+'<div class="row">'+button('fission',D('Fission','原子炉'))+button('catalog',D('Equipment','設備')+' ＋')+button('kit:film',icon('kit:film',name('film'))+D('Solar film · ','薄膜太陽電池　残り ')+w.cargo.film,'hot',!w.cargo.film||!w.cells.length||!w.equipment.builder||!w.equipment.rails)+'</div></details>'
 }
 const tierName=k=>classLabel(k,ja)
 const credits=x=>x.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+' Cr'
@@ -1270,7 +1276,7 @@ function supplyPanel(){
   const label=cargoName(k)+(k==='feed'?' (kg)':k==='tie'&&!w.realism.structure?D(' (inactive)','（使用不可）'):'')
   const price=w.economy.prices[k].toLocaleString('en-US',{maximumFractionDigits:6})
   const unit=k==='rover'?'<small id="supplyRoverUnit"></small>':'<small>'+f.mass+' kg · '+litres(f.volume)+' L · '+price+' Cr</small>'
-  return '<div class="spread"><label for="qty-'+k+'">'+label+unit+'</label>'+
+  return '<div class="spread"><label for="qty-'+k+'">'+icon('cargo:'+k,label,k==='rover'?supplyDesigns[0]:undefined)+label+unit+'</label>'+
    '<div class="buttons">'+button('minus:'+k,D('Remove','減らす'),'',!items[k],label+' −1')+
    '<input id="qty-'+k+'" name="'+k+'" aria-label="'+label+'" type="number" min="0" step="1" inputmode="numeric" value="'+(items[k]||0)+'">'+
    button('plus:'+k,D('Add','増やす'),'',false,label+' +1')+'</div></div>'
@@ -1366,10 +1372,11 @@ function back(){
   root.scrollTop=entry.scroll
  }
 }
+const catalogUI=()=>({...ui(),direction:tags[u.dir],descriptions:{pv:D('6 m² · 4.5% · lunar Al pair','6 m²・4.5%・月で作ったアルミ線'),reflector:D('4 m² · aim at kiln or ice','4 m²・焼結炉または採氷地点へ'),insulation:D('Reduce heat loss at this frame','設置セルの保温負荷を低減'),film:D('2.4 m² · mounts on #0 too · extends north','2.4 m²・初期セルも可・北へ展開'),mirror:D('4 m² · direct heat for sintering','4 m²・追尾して炉を直接加熱'),block:D('Place in sunlight near a cold frame','保温したいセルの隣の日なたに設置'),belt:D('Move parts','部品搬送'),coil:D('Make motor windings','巻線を作る'),fab:D('Assemble mining rovers','採掘ローバーを組み立てる'),solar:D('6 m², 2.45 kW in sunlight','6 m²、日照時 2.45 kW'),battery:D('+32 kWh storage','蓄電 +32 kWh'),reactor:D('+10 kW day and night, 1.5 t','昼夜 +10 kW、質量 1.5 t'),mill:D('+67% sieve throughput','ふるい分け能力 +67%')}})
 function filterSearch(){
  const query=$('query').value.normalize('NFKC').toLowerCase().trim()
  const matches=searchIndex(w,ui()).filter(row=>row.match.includes(query))
- $('results').innerHTML=matches.map(row=>button(row.cmd,'<span>'+row.title+'</span><small>'+row.tag+'　→</small>')).join('')||
+ $('results').innerHTML=matches.map(row=>button(row.cmd,'<span>'+searchImage(w,u,row)+row.title+'</span><small>'+row.tag+'　→</small>')).join('')||
   '<p>'+D('No matches. Try another name.','該当なし。別の名前を試してください。')+'</p>'
 }
 function earthDesk(){
@@ -1393,6 +1400,7 @@ function earthDesk(){
   fold('terms',radio?D('Prices & notices','料金と知らせ'):D('Pricing details','料金の詳細'),economySummary(w,D)+(radio?button('notices',D('Notices','知らせ')):''))
 }
 function dialog(k,returning=false){
+ hideProduct()
  if(k)closeMenu()
  const root=$('modal').firstElementChild
  const sections=expanded(root)
@@ -1406,7 +1414,7 @@ function dialog(k,returning=false){
   root?.scrollTo(0,0)
   capture=''
  }
- if(!k)historyStack.length=0
+ if(!k){historyStack.length=0;catalogQuery='';catalogFilter='all'}
  if(k!=='earth')ryTab=null
  if(k!=='production')notebook=''
  $('modal').dataset.screen=k
@@ -1562,20 +1570,14 @@ function dialog(k,returning=false){
   s='<p>'+D('This replaces the local mission save.','このブラウザーの現在の進行状況を置き換えます。')+'</p>'+button('restart',D('Start over','やり直す'),'hot')
  }else if(k==='shapes'){
   title=D('Sintered parts','焼結部材を選ぶ')
-  s=masonry().catalog(w,u,stage.thumbnails(),tags[u.dir])
+  s=masonry().catalog(w,u,tags[u.dir])
  }else if(k==='members'){
   title=D('Member stresses','設置済み部材の応力')
   s=masonry().details(w)
  }else if(k==='catalog'){
   title=D('Build menu','建設一覧')
-  let desc={pv:D('6 m² · 4.5% · lunar Al pair','6 m²・4.5%・月で作ったアルミ線'),reflector:D('4 m² · aim at kiln or ice','4 m²・焼結炉または採氷地点へ'),insulation:D('Reduce heat loss at this frame','設置セルの保温負荷を低減'),film:D('2.4 m² · mounts on #0 too · extends north','2.4 m²・初期セルも可・北へ展開'),mirror:D('4 m² · direct heat for sintering','4 m²・追尾して炉を直接加熱'),block:D('Place in sunlight near a cold frame','保温したいセルの隣の日なたに設置'),belt:D('Move parts','部品搬送'),coil:D('Make motor windings','巻線を作る'),fab:D('Assemble mining rovers','採掘ローバーを組み立てる'),solar:D('6 m², 2.45 kW in sunlight','6 m²、日照時 2.45 kW'),battery:D('+32 kWh storage','蓄電 +32 kWh'),reactor:D('+10 kW day and night, 1.5 t','昼夜 +10 kW、質量 1.5 t'),mill:D('+67% sieve throughput','ふるい分け能力 +67%')}
-  const kit=key=>{
-   const {print,kw,core,mass}=specs[key]
-   desc[key]??=D('Lunar machine · assemble in Production','月で作った機械・生産画面で組立')
-   return button('kit:'+key,name(key)+' <em>×'+count(w,key)+'</em><small>'+desc[key]+'</small><small>'+(specs[key].lunar?D('Ready to install','組立済み'):print+' kg')+(spareMass(key)?D(' + parts ',' + 部品 ')+spareMass(key)+' kg':'')+(core?'　◆ '+core:'')+(kw>0?'　'+kw+' kW':'')+'　'+D('installed ','設置後 ')+mass+' kg</small><small class="aqua">'+(specs[key].imported?D('Kits ','船内 ')+w.cargo[key]+'　':'')+(specs[key].lunar?D('Dock stock ','ドック在庫 ')+w.metal.stock[key]:print?D('Sinter ','焼結 ')+duration(sinterSeconds(print)):D('Deploy from hold','焼結不要'))+'</small>',attr(key,u.k),!w.cells.length)
-  }
-  s='<div class="mono">'+D('Sinter feed ','焼結材 ')+kg(w.feed)+' kg　◆ '+w.cores+'　'+D('Parts ','交換部品 ')+w.spares+' kg</div>'+
-   catalog(w,u,category,kit,()=>masonry().catalog(w,u,stage.thumbnails(),tags[u.dir]),ui())+'<p>'+D('A workshop needs spares, a conveyor, a winder and robot works.','工場・採掘ローバー予備品、ベルト、巻線機、組立機で1組です。')+'</p>'
+  s=catalog(w,u,category,catalogUI(),catalogFilter,catalogQuery)+
+   '<p>'+D('A workshop needs spares, a conveyor, a winder and robot works.','工場・採掘ローバー予備品、ベルト、巻線機、組立機で1組です。')+'</p>'
  }else if(k==='grade'){
   title=D('Grade with rover ','整地するローバー ')+two(u.rover+1)
   const field=(key,label,min,max)=>'<label>'+label+'<input type="number" name="'+key+'" required step="0.01" value="'+area[key]+'"'+(min==null?'':' min="'+min+'" max="'+max+'"')+'></label>'
@@ -1622,7 +1624,7 @@ function dialog(k,returning=false){
    group('parts',D('Chips & precision parts','チップ・精密部品の備蓄'),stockHTML(w,ui()))+
    group('services',D('Landing fees, services & accounts','着陸場・事業と収支'),business('ops'))+
    group('growth',D('Build, assemble a rover or record a trip','建設・ローバーの増車とお手本'),'<div class="grid">'+
-    button('assemblyDesign',D('Configure a rover','ローバーの構成')+'<small>'+D('Tray ','荷台 ')+design.cap+' kg · '+D('Battery ','電池 ')+design.pack+' kWh</small>','',!!w.progress)+
+    button('assemblyDesign',icon('cargo:rover',name('rover'),w.roverSpec)+D('Configure a rover','ローバーの構成')+'<small>'+D('Tray ','荷台 ')+design.cap+' kg · '+D('Battery ','電池 ')+design.pack+' kWh</small>','',!!w.progress)+
     button('assemble',(w.assembly?'✓ ':'')+D('Build mining rover · '+design.kit+' kg of sinter feed + '+design.parts+' kg of parts','採掘ローバーを増やす・焼結材 '+design.kit+' kg ＋ 部品 '+design.parts+' kg')+'<small>'+D('Rated time ','定格での目安 ')+duration(eta.assembly)+'</small>'+switchPower(w,'assembly',D),'',!w.assembly&&roverSlots(w)<=0||!!w.progress||!!nextKit(w))+
     button('catalog',ico('build')+D('Build menu','建設一覧'))+button('teachMenu',D('Record a trip / repeat','お手本の記録とくり返し'),'',!w.rovers.length)+button('m:build',ico('cell')+D('Extend grid','給電網を延長'),'',!w.cells.length)+'</div>')+'</div>'
   s+=fold('division',D('Processing on Earth and at the base','地球と基地での計算の分担'),divisionHTML(w,ui()))+
@@ -1649,7 +1651,7 @@ function dialog(k,returning=false){
 
   s+='</details>'
  }
- const heading='<h2>'+title+'</h2>',supply=k==='supply'||k==='survey'
+ const heading='<h2>'+title+'</h2>',supply=k==='supply'||k==='survey'||k==='catalog'
  html('modal','<section class="modal"><div class="'+(supply?'shippingTitle':'spread')+'">'+(historyStack.length?button('back',ico('back')+D('Back','戻る')):'<span class="bolts" aria-hidden="true"></span>')+(supply?heading:'')+
   button('close',ico('close')+D('Close','閉じる'))+'</div>'+(supply?'':heading)+s+'</section>')
  if(same)restoreSections($('modal'),sections)
@@ -2031,10 +2033,15 @@ function assign(i,k){
 function slot(i,register){
  if(register){
   if(u.mode!=='build'&&(!u.town||u.town.kind==='rooms'))return
-  slots[i]=u.town?'town:'+u.town.kind+(u.town.kind==='blueprint'?':'+u.town.index:''):u.k?'kit:'+u.k:'shape:'+u.shape
+  slots[i]=slotToken(u)
+  slotDesigns[i]=u.town?{...u.town}:null
+  write('slotDesigns',slotDesigns)
   assignment=false;write('slots',slots)
   note(D('Assigned to ','登録 ')+(i+1))
- }else if(permitted(w,slots[i]))dispatch(slots[i])
+ }else if(permitted(w,slots[i])){
+  dispatch(slots[i])
+  if(u.town&&slotDesigns[i])Object.assign(u.town,slotDesigns[i],{x:u.town.x,y:u.town.y})
+ }
  else note(w.cells.length?D('Unavailable with this equipment or realism.','搭載品または現実度の条件を確認してください。'):txt('starter'))
 }
 function addVertex(p){
@@ -2482,7 +2489,8 @@ function dispatch(key){
   }
   chooseObject(obj,cmd!=='inspect')
  }
- else if(['production','fleet','earth','guide','goals','keys','notices','stopOptions','search'].includes(cmd))dialog(cmd)
+ else if(cmd==='production'){dialog('production');$('modal').firstElementChild.scrollTop=0}
+ else if(['fleet','earth','guide','goals','keys','notices','stopOptions','search'].includes(cmd))dialog(cmd)
  else if(cmd==='notebook'){
   notebook=value;metalTab=value==='core'?13:value==='amp'?14:12
   dialog('production');$('modal').firstElementChild.scrollTop=0
@@ -2491,7 +2499,12 @@ function dispatch(key){
   notebook=''
   metalTab=+value;dialog('production')
   $('metalFlow').closest('details').open=true
-  $('metalFlow').scrollIntoView({block:'start'})
+  const recipe=$('recipe-'+key.split(':')[2])
+  if(recipe){
+   for(let d=recipe.closest('details');d;d=d.parentElement.closest('details'))d.open=true
+   recipe.focus({preventScroll:true})
+  }
+  ;(recipe||$('metalFlow')).scrollIntoView({block:'start'})
  }
  else if(cmd==='bill'||cmd==='exchange'){
   billTarget=key.split(':').slice(1)
@@ -2602,7 +2615,12 @@ function dispatch(key){
   u.sel=+value;u.k=''
   if(who!=null)u.who=+who
  }
- else if(cmd==='category'){category=value;dialog('catalog');$('modal').firstElementChild.scrollTop=0}
+ else if(cmd==='category'||cmd==='filterCatalog'){
+  if(cmd==='category'){category=value;catalogQuery='';catalogFilter='all'}
+  else catalogFilter=value
+  dialog('catalog');$('modal').firstElementChild.scrollTop=0
+  $('modal').querySelector('[data-key="'+key+'"]')?.focus({preventScroll:true})
+ }
  else if(cmd==='rotate'&&u.mode==='build'&&!u.k)u.dir=nextFace(u.dir)
  else if(cmd==='chain')u.chain=!u.chain
  else if(cmd==='register'){assignment=!assignment;if(assignment)note(D('Select slot 1–6','登録先を 1〜6 から選択'))}
@@ -2946,6 +2964,12 @@ H.addEventListener('input',e=>{
   e.target.nextElementSibling.textContent=e.target.value+'%'
   write('mix',sound.levels);return
  }
+ if(e.target.id==='catalogQuery'){
+  catalogQuery=e.target.value
+  $('catalogResults').innerHTML=catalogResults(w,u,category,catalogUI(),catalogFilter,catalogQuery)
+  for(const b of $('modal').querySelectorAll('.categories button'))b.classList.toggle('sel',!catalogQuery&&catalogFilter==='all'&&b.dataset.key==='category:'+category)
+  return
+ }
  if(e.target.id==='query'){filterSearch();return}
  if(e.target.id==='waitMinutes'){station.minutes=e.target.valueAsNumber;return}
  if(e.target.dataset.graphics){
@@ -3004,6 +3028,20 @@ window.addEventListener('keydown',e=>{
   if(map){bindings=map;capture='';write('bindings',map);dialog('keys')}
   else $('keyError').textContent=D('Reserved key. Try another.','予約済みのキーです。別のキーを選択。')
   return
+ }
+ if(modal==='catalog'&&!e.isComposing){
+  if(e.shiftKey&&/^Digit[1-6]$/.test(k)&&e.target.classList.contains('pickProduct')){
+   const token=e.target.dataset.key
+   if(/^(kit|town|shape|member):/.test(token)){
+    e.preventDefault()
+    const index=Number(k.slice(-1))-1
+    slots[index]=token;slotDesigns[index]=null
+    write('slots',slots);write('slotDesigns',slotDesigns)
+    $('catalogBind').textContent=D('Assigned to ','登録 ')+(index+1)+' · '+e.target.querySelector('b').textContent
+   }
+   return
+  }
+  if(catalogArrows(e,$('modal')))return
  }
  if(e.target.tagName==='SELECT'&&k!=='Escape')return
  if(e.target.tagName==='INPUT'&&k!=='Escape'){
@@ -3525,7 +3563,7 @@ if(__QA__){
   shortFlight=false
   showFilm(screenTime(s))
  }
- window.lab={home,get projection(){return lastProjection},get objects(){return visibleObjects},atlas,get w(){return world},u,adapt:render,plan:planFlight,launch(s){seek(s);render()},render(t){
+ window.lab={home,get iconStats(){return {count:productImages?.cache.size,waiting:productImages?.waiting.size,bytes:productImages?.bytes}},async iconSheet(jp){ja=jp;return iconSheet(H,world,ja,name,productImages)},get projection(){return lastProjection},get objects(){return visibleObjects},atlas,get w(){return world},u,adapt:render,plan:planFlight,launch(s){seek(s);render()},render(t){
    if(t===9){atGoal=false;setFlight(PRELUDE,t)}
    else if(t!=null)seek(PRELUDE+t)
    render()

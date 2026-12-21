@@ -54,7 +54,7 @@ export function rackState(m,type,power=m.kw){
  return {p,count:Math.floor(c.units*p),hot,kelvin}
 }
 
-function tray(type){
+export function tray(type){
  const {width:w,height:h,depth:d}=controllers[type]
  B(0,d/2-.003,0,w,.006,h,alu)
  B(0,d/2-.012,0,w-.045,.012,h-.056,dark)
@@ -86,7 +86,7 @@ function tray(type){
 
 // An open ceramic socket. View into the space between the collector
 // plates from the side, through the notch in the dust baffle.
-function valve(){
+export function valve(){
  B(0,-.001,0,.03,.01,.026,ink)
  for(const s of both){
   B(s*.009,-.012,0,.005,.017,.018,ceramic)
@@ -110,6 +110,16 @@ function lips(){
  }
 }
 
+export function populateSockets(parts,type,reflect,emitter){
+ const matrix=new T.Matrix4()
+ for(let i=0;i<controllers[type].units;i++){
+  const [a,,b]=socketAt(type,i)
+  parts.setMatrixAt(i,matrix.makeTranslation(a,0,b))
+  reflect?.setMatrixAt(i,matrix)
+  emitter?.setMatrixAt(i,matrix.makeTranslation(a,-.015,b))
+ }
+}
+
 function rack(root,api,type){
  const {make,group3,add}=api,{width,height,units}=controllers[type]
  const [x,z]=tests[type],place=tag(group3(root,x,-1.08,z),'equipment',rackIds[type])
@@ -127,13 +137,7 @@ function rack(root,api,type){
   new T.MeshStandardMaterial({color:0x492e20,roughness:.78}),units))
  const reflect=add(place,new T.InstancedMesh(api.pack(lips),
   new T.MeshStandardMaterial({vertexColors:true,roughness:.58}),units))
- const matrix=new T.Matrix4()
- for(let i=0;i<units;i++){
-  const [a,,b]=socketAt(type,i)
-  parts.setMatrixAt(i,matrix.makeTranslation(a,0,b))
-  reflect.setMatrixAt(i,matrix)
-  emitter.setMatrixAt(i,matrix.makeTranslation(a,-.015,b))
- }
+ populateSockets(parts,type,reflect,emitter)
  return (m,power)=>{
   const {p,count,hot,kelvin}=rackState(m,type,power)
   place.visible=p>0

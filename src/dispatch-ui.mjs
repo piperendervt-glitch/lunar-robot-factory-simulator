@@ -1,3 +1,4 @@
+import {icon,vehicleIcon} from './icons.mjs'
 import {itemName,items,tierName} from './manifest.mjs'
 import {available} from './reliability.mjs'
 import {packReadout,vehicleDetails,tripNote} from './rover-readout.mjs'
@@ -91,7 +92,7 @@ export function fleet(w,plan,ui){
  const {D,button}=ui,bus=rates(w)
  const row=(kind,i)=>{
   const v=vehicle(w,kind,i,ui,bus)
-  return '<article><div class="spread wrap"><b>'+v.title+'</b><em>'+v.state+'</em></div>'+
+  return '<article><div class="spread wrap"><b>'+vehicleIcon(w,kind,i,v.title)+v.title+'</b><em>'+v.state+'</em></div>'+
   '<small>'+v.battery+(kind==='rover'?' · '+D('Payload ','積載 ')+w.rovers[i].load.toFixed(1)+' / '+roverModel(w.rovers[i].spec).cap+' kg':'')+'</small>'+
    fold(kind+i,kind==='rover'?D('Configuration, controls & recovery','構成・操作と救出'):D('Controls, location & service','操作・位置と保守'),
    '<small>'+D('Wear ','摩耗 ')+v.wear+'</small><div class="mono">'+pos(v.position)+(v.route?' → '+v.route:'')+'</div>'+v.details+
@@ -223,7 +224,23 @@ export function inspector(w,obj,ui){
   if(id==='rails')actions+=button('m:build',D('Build','建設'),'',!w.cells.length)
   if(id==='reactor')actions+=button('fission',D('Reactor','原子炉'))
  }else return ''
- return '<div class="spread"><h2>'+title+'</h2>'+button('deselect','×','',false,D('Deselect','選択解除'))+'</div>'+
+ let picture=''
+ if(kind==='rover'||kind==='builder')picture=vehicleIcon(w,kind,id,title)
+ else if((kind==='cell'||kind==='debris')&&at){
+  picture=at.carriage!=null?vehicleIcon(w,'builder',at.carriage,title):at.k?icon('kit:'+at.k,title):
+   at.metal?icon('member:'+at.metal,title):icon('shape:'+(at.shape||'frame'),title,{h:at.h,structure:w.realism.structure,tie:at.fiberTie?'fiber':at.localTie?'local':!!at.tie})
+ }else if(kind==='line'){
+  const l=w.lines.find(l=>l.id===id)
+  picture=icon('route:'+l.kind,title,l.options)
+ }else if(kind==='equipment'){
+  const part=id==='radio'?'mast':String(id).startsWith('solar')?'solar':id
+  if(items[part])picture=icon('cargo:'+part,title)
+  else if(demoId(id))picture=icon('metal:'+id,title)
+ }else if(kind==='tower')picture=icon('route:tower',title,{height:at.height})
+ else if(kind==='base'||kind==='lander')picture=icon('route:'+kind,title)
+ else if(kind==='port')picture=icon('route:spaceport',title)
+ else if(kind==='fission'||kind==='cable')picture=icon(kind==='fission'?'cargo:reactor':'cargo:cable',title)
+ return '<div class="spread"><h2>'+picture+title+'</h2>'+button('deselect','×','',false,D('Deselect','選択解除'))+'</div>'+
   (at?'<small class="mono">'+pos(at)+'</small>':'')+'<div class="objectInfo">'+info+'</div>'+
   billShortcut(w,kind,id,ui)+machine(w,kind,id,ui)+'<div class="flex wrap">'+actions+service+'</div>'
 }

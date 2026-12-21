@@ -10,6 +10,8 @@ import {rates,plan} from './sim.mjs'
 import {powerChange,switchState} from './energy.mjs'
 import {levels,realism} from './realism.mjs'
 import {fold,overview} from './panel.mjs'
+import {icon} from './icons.mjs'
+import {partIcon,partSource} from './production-items.mjs'
 
 const num=(n,d=1)=>Number.isFinite(n)?n.toLocaleString('en-US',{maximumFractionDigits:d}):'—'
 const pct=n=>num(n*100,2)+'%'
@@ -71,35 +73,41 @@ function plantPanel(w,D,preview){
  const land=w.terrain.estimated?{...w,terrain:terrainState()}:w
  const q=towerQuote(land,tower,plan)
  const y=q.parts?towerYear(land,tower):{}
+ const towerPicture=t=>icon('route:tower',D('Ridge array','尾根の発電塔'),{height:t.height})
+ const parts=Object.entries(q.parts||{}).map(([k,n])=>{
+  const name=({pv:D('PV','セル'),column:D('Column','柱'),beam:D('Beam','梁'),cable:D('Cable 100 m','線 100 m')})[k]
+  const stock=w.metal.stock[k],label=partIcon(k,name)+name
+  const source=stock<n&&!preview?btn('jump:'+partSource(k),label+' ›'):label
+  return [source,n,stock<n?stock+' <small class="red">'+D('Short by ','不足 ')+(n-stock)+'</small>':stock]
+ })
  const modes={off:D('Hold','保管'),charge:D('Charge surplus','余剰で充填'),discharge:D('Discharge','放出'),cycle:D('Both','充填と放出')}
  const switches=(key,off)=>row(...Object.entries(modes).map(([id,label])=>btn('mode:'+key+':'+id,label,active(b[key]===id),preview||off)))+
   (off||preview?'':Object.entries(modes).filter(([id])=>id!==b[key]).map(([id,label])=>
    powerChange(bus,{...w,winter:{...b,[key]:id}},D,label)).join(''))
  const cause={length:D('Reel too short','ケーブル不足'),metal:D('Missing parts','月で作った部材不足'),site:D('Check site','敷地を確認'),rover:D('Mining rover unavailable','採掘ローバーが使用中・未設置'),grade:D('Too steep','傾斜超過'),route:D('No route','経路なし')}
- return '<div class="winterSplit"><div><h3>'+D('Regenerative fuel cell','再生型燃料電池')+' × '+e.rfc+'</h3>'+
-  row(tile(D('Water loop','循環水'),num(b.water,3)+' kg'),tile('H₂ / O₂',num(b.gas/9,2)+' / '+num(8*b.gas/9,2)+' kg'),tile(D('Usable','発電可能'),num(fuelKwh(w))+' kWh'))+
-  '<p>'+D('Pressure vessel pairs','高圧タンク対')+' × '+e.gasTank+' · '+num(b.gas)+' / '+18*e.gasTank+' kg　'+D('Ice','氷')+' '+num(w.ice,2)+' kg<br>'+
+ return '<div class="winterSplit"><div><h3>'+partIcon('rfc',D('Regenerative fuel cell','再生型燃料電池'))+D('Regenerative fuel cell','再生型燃料電池')+' × '+e.rfc+'</h3>'+
+  row(tile(partIcon('water',D('Water','水'))+D('Water loop','循環水'),num(b.water,3)+' kg'),tile(partIcon('gasTank',D('Pressure vessel pairs','高圧タンク対'))+'H₂ / O₂',num(b.gas/9,2)+' / '+num(8*b.gas/9,2)+' kg'),tile(D('Usable','発電可能'),num(fuelKwh(w))+' kWh'))+
+  '<p>'+D('Pressure vessel pairs','高圧タンク対')+' × '+e.gasTank+' · '+num(b.gas)+' / '+18*e.gasTank+' kg　'+partIcon('ice',D('Ice','氷'))+D('Ice','氷')+' '+num(w.ice,2)+' kg<br>'+
   D('Electrolysis / output','電解 / 発電')+' '+num(r.charge||0,3)+' / '+num(r.output||0,3)+' kW · '+D('Leak','漏れ')+' '+num(b.leaked,3)+' kg</p>'+
   switches('fuel',!e.rfc||!e.gasTank)+row(btn('recover',(b.recover?'✓ ':'')+D('Reuse waste heat','排熱を保温に使う'),active(b.recover),preview||!e.rfc||!e.gasTank),
   '<small>'+num(1000*(r.recovery||0))+' W</small>')+
   '<small>'+D('Bring ice to the hopper. The oxygen plant has first claim in ice mode. The closed loop uses dedicated pressure vessels.',
    '氷を掘ったら、ホッパーの近くで荷を降ろします。抽出装置の氷モードが優先です。循環系は専用の高圧容器を使います。')+'</small>'+
-  '<h3>'+D('Molten regolith','溶融蓄熱槽')+' × '+e.sandBath+'</h3>'+
+  '<h3>'+partIcon('sandBath',D('Molten regolith','溶融蓄熱槽'))+D('Molten regolith','溶融蓄熱槽')+' × '+e.sandBath+'</h3>'+
   '<p>'+num(b.bathKg)+' / 120 kg　'+num(b.bathKwh)+' kWh　'+num(bathTemperature(w),0)+' K　'+D('Coarse grains','粗い粒')+' '+num(w.tailings)+' kg</p>'+
   switches('sand',!e.sandBath)+'<small>'+D('The auger takes coarse grains from the sieve when the oxygen plant is not reserving them. Discharge feeds heaters only.',
    'ふるいに残った粗い粒のうち、抽出装置が使わない分をスクリューで運び入れます。放熱は保温専用です。')+'</small></div>'+
-  '<div><h3>'+D('Ridge array · mining rover 01','尾根の発電塔・採掘ローバー 01')+'</h3><div id="towerPlan">'+
+  '<div><h3 class="routeName">'+towerPicture(tower)+D('Ridge array · mining rover 01','尾根の発電塔・採掘ローバー 01')+'</h3><div id="towerPlan">'+
   [['x','X m',-610,610],['y','Y m',-610,-32],['height',D('Height m','高さ m'),1,10],['extra',D('Extra reels','追加巻数'),0,6]]
    .map(([k,label,min,max])=>'<label>'+label+'<input data-tower="'+k+'" type="number" min="'+min+'" max="'+max+'" value="'+tower[k]+'" required></label>').join('')+'</div>'+
   row(btn('probe',D('Check horizon','日照と経路を計算')),btn('tower',D('Deploy','建設を指示'),'hot',preview||!!q.err))+
   row(tile(D('Sunlight','年間日照率'),pct(y.lit)),tile(D('Longest shade','最長日陰'),num(y.darkHours)+' h'),tile(D('Line','必要線長'),num(q.required)+' m'))+
   '<p>'+D('Load','積載')+' '+num(q.kg)+' kg　'+D('Grade','勾配')+' '+pct(q.grade)+'　<em>'+(cause[q.err]||q.err||D('Ready','発注可能'))+'</em></p>'+
-  table([D('Lunar parts','月で作った部材'),D('Required','必要'),D('Stock','在庫')],Object.entries(q.parts||{}).map(([k,n])=>[
-   ({pv:D('PV','セル'),column:D('Column','柱'),beam:D('Beam','梁'),cable:D('Cable 100 m','線 100 m')})[k],n,w.metal.stock[k]]))+
+  table([D('Lunar parts','月で作った部材'),D('Required','必要'),D('Stock','在庫')],parts)+
   (w.terrain.estimated?'<small>'+D('Estimate from preflight survey. ','着陸前の地形で推定。')+'</small>':'')+
   '<small>'+D('One 100 m line comes with the tracker. The actual reel pays out along the driven route. Each tower needs its own tracker.',
     '追尾器には100 mの線が付属。敷設量は実際の走路で決まります。塔ごとに追尾器が必要です。')+'</small>'+
-  b.towers.map(t=>row('<b>'+t.id+'　'+t.height+' m</b>',num(t.length)+' m',t.ready?btn('locate:'+t.id,D('View','見る')):t.phase,
+  b.towers.map(t=>row('<b>'+towerPicture(t)+t.id+'　'+t.height+' m</b>',num(t.length)+' m',t.ready?btn('locate:'+t.id,D('View','見る')):t.phase,
    t.ready?btn('switch:'+t.id,w.policy['tower'+t.id]?.when==='off'?D('Connect','接続'):D('Isolate','切離')):'')+
    (t.ready&&!preview?powerChange(bus,switchState(w,'tower'+t.id,w.policy['tower'+t.id]?.when==='off'),D,D('After switching','切替後')):'')).join('')+
   (w.rovers[0]?.service==='tower'&&w.rovers[0].stalled?btn('recall',D('Rewind line','線を巻き取り基地に戻る')):'')+'</div></div>'+
@@ -275,7 +283,7 @@ export function mountWinter(root,w,{ja,tab='task',preview=false,seed,dispatch,be
   if(k==='map')layer=a
   if(k==='start')return begin()
   if(k==='warp')return warp()
-  if(k==='jump')return dispatch(a)
+  if(k==='jump')return dispatch(key.slice('jump:'.length))
   if(k==='locate')return dispatch('locate:tower:'+a)
   if(k==='off')return issue('onboardOff',[!w.onboardOff])
   if(k==='recover')return issue('winter',['recover',!w.winter.recover])

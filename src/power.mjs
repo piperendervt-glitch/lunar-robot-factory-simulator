@@ -239,6 +239,7 @@ function layout(w){
 // line have independent feeds but advance together at the slowest rate.
 // An optional meter records the individual contributions at the main bus.
 // Keep it out of the saved integration intervals and the fast simulation.
+export const builderKW=machine=>driveWatts(machine,300+(machine?.watts||0))/1000
 export function rates(w,sun=w.sun,temp=w.temp,half=0,sources){
  const {n,units,parts,faces}=layout(w)
  const loads=[],mirrors=[],tracking={},pv={},pass={}
@@ -338,7 +339,7 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0,sources){
   const id='builder'+i
   const busy=moving&&builder.who===i||work?.actor===id&&work.phase!=='print'||w.pilot?.kind==='builder'&&w.pilot.who===i
   const machine=w.metal?.builders?.[i]
-  car.push(load(id,'builder',busy&&operational(w,id)?driveWatts(machine,300+(machine?.watts||0))/1000:0))
+  car.push(load(id,'builder',busy&&operational(w,id)?builderKW(machine):0))
  }
  const accessories=w.rovers.map(r=>auxiliaries(w,r))
  const rovers=w.rovers.map((r,i)=>load(roverIDs[i]??'rover'+i,'rover',roverDemand(w,r,accessories[i].aux,i===w.camera)))

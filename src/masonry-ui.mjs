@@ -1,3 +1,4 @@
+import {icon} from './icons.mjs'
 // Display the solver's values. Changing a selection never edits the world.
 import {shapes,fitProgress,ceramicMass,TIE} from './masonry.mjs'
 import {sinterSeconds} from './timing.mjs'
@@ -10,6 +11,16 @@ const factor=s=>s.safety==null?'∞':s.safety>100?Math.round(s.safety):
  s.safety<1&&s.safety>.995?'&lt;1.00':s.safety.toFixed(2)
 const N=x=>Math.round(x)+' N'
 
+export const shapeGuide=D=>({
+   frame:D('Light, open frame','軽量の中空フレーム'),
+   block:D('Thick bearing walls','厚い壁で荷重を受ける'),
+   column:D('Vertical support','鉛直荷重を下へ伝える'),
+   lintel:D('Beam for a short opening','短い開口を梁で渡す'),
+   arch:D('Voussoirs between two supports','両側の支えへ迫石で荷重を逃がす'),
+   corbel:D('Stepped projection','段を付けて張り出す'),
+   slab:D('Low deck over firm ground','地盤の上に低く敷く'),
+   buttress:D('Brace for lateral thrust','アーチからの横力を受ける')
+  })
 export function masonryUI({D,button,duration}){
  const name=(k='frame')=>D(shapes[k].en,shapes[k].ja)
  const tie=D('Tie pair','タイロッド')
@@ -22,23 +33,14 @@ export function masonryUI({D,button,duration}){
  const failure=s=>s.open?D('Voussoirs may separate','迫石の目地が開く見込み'):s.mode==='slip'?D('Joint may slip','継手が滑る見込み'):
   s.mode==='joint'?D('Joint may fail','継手が壊れる見込み'):D('Likely fracture','割れる見込み')
 
- function catalog(w,u,images,direction){
-  const guide={
-   frame:D('Light, open frame','軽量の中空フレーム'),
-   block:D('Thick bearing walls','厚い壁で荷重を受ける'),
-   column:D('Vertical support','鉛直荷重を下へ伝える'),
-   lintel:D('Beam for a short opening','短い開口を梁で渡す'),
-   arch:D('Voussoirs between two supports','両側の支えへ迫石で荷重を逃がす'),
-   corbel:D('Stepped projection','段を付けて張り出す'),
-   slab:D('Low deck over firm ground','地盤の上に低く敷く'),
-   buttress:D('Brace for lateral thrust','アーチからの横力を受ける')
-  }
+ function catalog(w,u,direction){
+  const guide=shapeGuide(D)
   const next=future(w)
   const list=Object.keys(shapes).map(key=>{
    const mass=Number(ceramicMass(key,u.h).toFixed(2))
    const q=quote(next,u.sel,u.dir,u.h,'',key,u.tie),s=q.critical
    const safety=s?.open?D('Open arch joint','迫石の目地が開く'):s?D('Safety factor ','安全率 ')+factor(s):D('No forecast','予測なし')
-   return button('shape:'+key,'<img src="'+images[key]+'" alt=""><b>'+name(key)+'</b><span>'+guide[key]+
+   return button('shape:'+key,icon('shape:'+key,name(key),{h:u.h,structure:w.realism.structure,tie:u.tie})+'<b>'+name(key)+'</b><span>'+guide[key]+
     '</span><small>'+mass+' kg　'+duration(sinterSeconds(mass))+'</small>'+
     '<strong class="'+(s?.open||s?.ratio>1?'red':'')+'">'+safety+'</strong>',!u.k&&key===u.shape?'sel':'')
   }).join('')

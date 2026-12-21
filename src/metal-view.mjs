@@ -224,7 +224,7 @@ function smelter(){
  if(detailed)for(let j=0;j<11;j++)B(nozzleX,.264,.29+.032*j,.265,.061,.009,steel)
 }
 
-function die(){
+export function die(){
  B(nozzleX,nozzleY,.134,.306,.205,.018,alloy,.004)
  B(nozzleX,nozzleY,moldZ+.002,.261,.175,.004,'958676')
  for(const s of both){
@@ -234,6 +234,7 @@ function die(){
  }
 }
 
+export const ingotSize=[.187,.102,.047],ingotColor=0x948379
 // Shutter slats telescope behind the header as the work tray opens.
 // Handoff to the internal transfer arm takes place behind the shield.
 function shield(parent,make,x,width,z,h,header=z){
@@ -259,22 +260,22 @@ function shield(parent,make,x,width,z,h,header=z){
  }
 }
 
-function furnace(root,{add,make}){
+function furnace(root,{add,make},guard){
  make(root,smelter)
  const bath=add(root,new T.Mesh(new T.CylinderGeometry(.184,.184,.218,32),
   new T.MeshStandardMaterial({color:0x35251a,roughness:.57})),-.174,-.019,.421)
  bath.rotation.x=Math.PI/2
- const hot=new T.MeshStandardMaterial({color:0x948379,roughness:.34,metalness:.69})
+ const hot=new T.MeshStandardMaterial({color:ingotColor,roughness:.34,metalness:.69})
  const stream=add(root,new T.Mesh(new T.CylinderGeometry(.010,.007,1,12),hot),nozzleX,nozzleY,spout)
  stream.rotation.x=Math.PI/2
  const wash=add(root,new T.PointLight(0xffffff,0,.86,2),-.061,-.238,.431)
  const casting=make(root,die)
- const bar=add(casting,new T.Mesh(new T.BoxGeometry(.187,.102,1),hot),nozzleX,nozzleY,moldZ)
- const door=shield(root,make,nozzleX,.34,.581,.485,.774)
+ const bar=add(casting,new T.Mesh(new T.BoxGeometry(ingotSize[0],ingotSize[1],1),hot),nozzleX,nozzleY,moldZ)
+ const door=guard(root,make,nozzleX,.34,.581,.485,.774)
  return (m,power)=>{
   const cast=m.job?.stage==='cast'
   const p=cast?m.job.p:m.job?.id==='ingot'&&m.job.stage==='heat'?m.job.resume||0:0
-  const poured=clamp((p-.11)/.66),fill=.047*poured
+  const poured=clamp((p-.11)/.66),fill=ingotSize[2]*poured
   const open=swing(p/.08)*swing((1-p)/.13)
   door(open)
   casting.visible=p>0
@@ -293,7 +294,7 @@ function furnace(root,{add,make}){
  }
 }
 
-function printer(root,{make,add,group3,pack,wirePrint}){
+function printer(root,{make,add,group3,pack,wirePrint},guard){
  const bottom=.175
  make(root,()=>{
   B(0,0,.117,.675,.67,.043,alloy,.017)
@@ -359,7 +360,7 @@ function printer(root,{make,add,group3,pack,wirePrint}){
  work.material.clipShadows=true
  const pool=add(head,new T.Mesh(new T.SphereGeometry(.0075,14,8),new T.MeshStandardMaterial()),0,0,.002)
  const glowAt=add(head,new T.PointLight(0xffffff,0,.42,2),0,-.01,.019)
- const cover=shield(root,make,0,.74,.792,.674)
+ const cover=guard(root,make,0,.74,.792,.674)
  return (m,power,away)=>{
   gun.visible=!away
   const active=!away&&m.job?.stage==='print',p=active?m.job.p:0
@@ -396,7 +397,7 @@ function printer(root,{make,add,group3,pack,wirePrint}){
  }
 }
 
-function mill(root,{make,group3},latheMode){
+function mill(root,{make,group3},latheMode,guard){
  const motor=group3(root,-.147,0,.376)
  make(root,()=>{
   for(const s of both){
@@ -418,7 +419,7 @@ function mill(root,{make,group3},latheMode){
   for(let i=0;i<3;i++)group([0,0,0],tau*i/3,()=>B(.058,0,.119,.074,.032,.064,alloy,.007))
  }))
  const stock=make(motor,()=>R([.086,0,0],[.409,0,0],latheMode?.029:.009,steel,16))
- const screen=shield(root,make,0,.51,.795,.689)
+ const screen=guard(root,make,0,.51,.795,.689)
  return m=>{
   const p=m.job?.stage===(latheMode?'cut':'extrude')?m.job.p:0
   motor.rotation.x=tau*24*p
@@ -486,6 +487,11 @@ function loader({make,group3,base}){
  }}
 }
 
+export function radiatorLeaf(width){
+ B(0,0,0,width,.1,.004,steel,.002)
+ B(0,0,.003,width-.016,.096,.002,white)
+ for(const s of both)B((width/2+.001)*s,0,0,.009,.108,.012,tube)
+}
 function radiatorBank({base,make,group3},x,width,id){
  const mount=tag(group3(base,x,-1.596,2.56),'equipment',id)
  make(mount,()=>{
@@ -495,17 +501,24 @@ function radiatorBank({base,make,group3},x,width,id){
   }
   B(0,0,0,width+.05,.058,.056,alloy,.01)
  })
- const leaves=Array.from({length:10},()=>make(mount,()=>{
-  B(0,0,0,width,.1,.004,steel,.002)
-  B(0,0,.003,width-.016,.096,.002,white)
-  for(const s of both)B((width/2+.001)*s,0,0,.009,.108,.012,tube)
- }))
+ const leaves=Array.from({length:10},()=>make(mount,()=>radiatorLeaf(width)))
  return progress=>{
   mount.visible=progress>0
   for(const [i,part] of leaves.entries())part.position.set(0,-.05-i*.1*swing(progress),.004+i*.009)
  }
 }
 
+export function tankShell(){
+ lathe([[-.391,0],[-.382,.11],[-.346,.203],[-.275,.276],[-.193,.29],
+  [.193,.29],[.275,.276],[.346,.203],[.382,.11],[.391,0]],steel,36)
+ C(0,0,0,.291,.079,white,36)
+ for(const s of both){
+  C(0,0,s*.16,.299,.034,alloy,36)
+  B(.162*s,-.485,.167,.061,.59,.056,alu,.009)
+  R([.162*s,-.218,-.162],[.162*s,-.628,.167],.018,steel)
+ }
+ pipe([[0,0,.387],[0,0,.432],[0,-.42,.432]],.019,tube)
+}
 function additions(api){
  const {base,make,group3}=api
  let shell,bank,table
@@ -531,17 +544,7 @@ function additions(api){
   bank?.(radiator)
   if(tank&&!shell){
    shell=tag(group3(base,-5.45,1.67,.522),'equipment','tank')
-   make(shell,()=>{
-    lathe([[-.391,0],[-.382,.11],[-.346,.203],[-.275,.276],[-.193,.29],
-     [.193,.29],[.275,.276],[.346,.203],[.382,.11],[.391,0]],steel,36)
-    C(0,0,0,.291,.079,white,36)
-    for(const s of both){
-     C(0,0,s*.16,.299,.034,alloy,36)
-     B(.162*s,-.485,.167,.061,.59,.056,alu,.009)
-     R([.162*s,-.218,-.162],[.162*s,-.628,.167],.018,steel)
-    }
-    pipe([[0,0,.387],[0,0,.432],[0,-.42,.432]],.019,tube)
-   })
+   make(shell,tankShell)
   }
   if(shell){
    shell.visible=tank>0
@@ -550,24 +553,27 @@ function additions(api){
  }
 }
 
+export function equipmentBay(id,api,inspection=false){
+ // Park the shutters above the tray in the product view so the mill
+ // rollers and furnace are identifiable even at thumbnail resolution.
+ const guard=inspection?(...args)=>{shield(...args)(1);return ()=>{}}:shield
+ const root=tag(api.group3(api.base),'equipment',id)
+ api.make(root,()=>chassis(metalSockets[id][1],id))
+ const run=id==='mre'?furnace(root,api,guard):id==='ebm'?printer(root,api,guard):
+  id==='glassworks'?glassWorks(root,api,glow,guard):id==='coater'?vapourLine(root,api,glow,guard):
+  mill(root,api,id==='lathe',guard)
+ return {root,run}
+}
+
 export function metalWorks(api){
- const {base,group3,make}=api
  const mounts={},update=additions(api)
  let lift
- function bay(id,width){
-  const root=tag(group3(base),'equipment',id)
-  make(root,()=>chassis(width,id))
-  const run=id==='mre'?furnace(root,api):id==='ebm'?printer(root,api):
-   id==='glassworks'?glassWorks(root,api,glow,shield):id==='coater'?vapourLine(root,api,glow,shield):
-   mill(root,api,id==='lathe')
-  return {root,run,panel:id==='mre'?radiatorBank(api,-4.638,2,'mre'):null}
- }
  return (w,active,power,fleet)=>{
   const m=w.metal
   if(lift)lift.jib.visible=false
   update(w,active)
   for(const id in metalSockets){
-   const [x,width]=metalSockets[id],installed=!!w.equipment[id]
+   const [x]=metalSockets[id],installed=!!w.equipment[id]
    let p=0
    if(active&&!installed){
     const i=w.rovers.findIndex(r=>r.installing?.[0]===id)
@@ -578,7 +584,7 @@ export function metalWorks(api){
     }
    }
    if(!installed&&p<.86&&!mounts[id])continue
-   const {root,run,panel}=mounts[id]??=bay(id,width)
+   const {root,run,panel}=mounts[id]??={...equipmentBay(id,api),panel:id==='mre'?radiatorBank(api,-4.638,2,'mre'):null}
    root.visible=!!(m&&active&&(installed||p>=.86))
    panel?.(root.visible?installed?1:swing((p-.86)/.14):0)
    if(!root.visible)continue

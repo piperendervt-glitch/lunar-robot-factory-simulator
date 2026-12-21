@@ -17,6 +17,10 @@ export function winding(p){
  const radius=Math.sqrt(.05**2+(.105**2-.05**2)*p)
  return {radius,turn:tau*42*p,guide:.065*Math.sin(tau*7*p)}
 }
+export function platinumNozzle(){
+ B(spool,filamentY,.626,.265,.109,.021,'d9d7cf',.004)
+ for(let i=-5;i<=5;i++)C(spool+.022*i,filamentY,.614,.006,.017,steel,10)
+}
 function crucible(){
  // The service rail cantilevers from two hull saddles. The oblique supply
  // tube runs into the back of the pot, clear of the forehearth and take-up.
@@ -59,8 +63,7 @@ function crucible(){
   B(spool+.094*s,filamentY,.806,.053,.072,.046,blue,.008)
   pipe([[spool+.094*s,filamentY,.806],[spool+.094*s,.284,.806],[spool+.094*s,.29,.611]],.011,tube)
  }
- B(spool,filamentY,.626,.265,.109,.021,'d9d7cf',.004)
- for(let i=-5;i<=5;i++)C(spool+.022*i,filamentY,.614,.006,.017,steel,10)
+ platinumNozzle()
  // Take-up shaft and a linear guide with a ceramic eye.
  for(const s of both){
   const x=spool+.137*s
@@ -79,7 +82,7 @@ function crucible(){
   }
  }
 }
-function reel(){
+export function reel(){
  along([-.112,0,0],[.112,0,0],h=>{
   C(0,0,h/2,.05,h,iron,24)
   for(const z of [.007,h-.007]){
@@ -93,7 +96,7 @@ function reel(){
   }
  })
 }
-function roller(){
+export function roller(){
  along([-.098,0,0],[.098,0,0],h=>{
   C(0,0,h/2,.1,h,yarn,32)
   for(let i=-8;i<=8;i++)C(0,0,h/2+i*.011,.1005,.002,i%2?'d5ac76':'f9e7c5',32)
@@ -207,6 +210,12 @@ export function glassWorks(root,{add,group3,make},glow,shield){
  }
 }
 
+export function vapourCrucible(){
+ lathe([[-.072,0],[-.072,.072],[-.028,.095],[.048,.098],[.069,.079],[.069,.071],[.003,.056]],dark,36)
+ for(let j=0;j<4;j++)C(0,0,-.044+j*.023,.10,.012,tube,36)
+ C(0,0,.062,.09,.014,steel,32)
+}
+
 // A heated boat evaporates onto one inclined tile of the panel at a time.
 // Vacuum is provided by the site. The sliding cover is a transfer guard.
 export function vapourLine(root,{add,make,group3},glow,shield){
@@ -236,11 +245,7 @@ export function vapourLine(root,{add,make,group3},glow,shield){
    for(const z of [.116,.274])B(.29*s,-.214,z,.061,.107,.017,brass,.004)
    pipe([[.29*s,-.21,.226],[.111*s,-.253,.256],[.05*s,-.21,.244]],.008,alu)
   }
-  group([0,-.164,.174],0,()=>{
-   lathe([[-.072,0],[-.072,.072],[-.028,.095],[.048,.098],[.069,.079],[.069,.071],[.003,.056]],dark,36)
-   for(let j=0;j<4;j++)C(0,0,-.044+j*.023,.10,.012,tube,36)
-   C(0,0,.062,.09,.014,steel,32)
-  })
+  group([0,-.164,.174],0,vapourCrucible)
   B(0,.334,.431,.578,.047,.531,dark,.024)
   for(let i=-5;i<=5;i++)B(.048*i,.296,.431,.016,.038,.496,iron,.003)
   if(detailed){

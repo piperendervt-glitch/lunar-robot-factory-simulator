@@ -41,7 +41,7 @@ for(const preset of ['intro','standard','realistic']){
   }
   pages.push(goals(display,'','',ui))
   assert.ok(pages.at(-1).includes('machineRoad')&&pages.at(-1).includes(D('Doubling time','倍加時間')))
-  const cards=catalog(display,{},'production',k=>'kit:'+k,()=>'',ui)
+  const cards=catalog(display,{sel:0,dir:0,h:1,shape:'frame',who:-1},'production',{...ui,direction:'+X'})
   for(const cmd of ['metals:8','metals:9','metals:10','metals:11','kit:lMre','kit:lBelt','kit:lCoil'])assert.ok(cards.includes(cmd))
   const index=searchIndex(display,ui)
   for(const cmd of ['metals:8','metals:9','metals:10','metals:11','item:driver','item:bearing'])assert.ok(index.some(i=>i.cmd===cmd))

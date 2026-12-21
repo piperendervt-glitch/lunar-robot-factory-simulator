@@ -1,0 +1,89 @@
+.objectIcon{width:2.4em;height:2.4em;object-fit:contain;flex:none;vertical-align:middle;margin-inline-end:.4em}
+.objectIcon:not([src]){visibility:hidden}
+#hud #modal[data-screen=catalog] .modal{width:min(1110px,96%);scroll-padding-block:12px}
+#hud #modal[data-screen=catalog] .modal h2{margin:0 0 12px}
+.catalogTools{display:grid;grid-template-columns:minmax(10rem,1fr) auto auto auto;gap:6px}
+.catalogTools input{padding:9px 12px;border:1px solid var(--l);min-width:0;font-size:1rem}
+#hud .catalogTools button{white-space:normal;min-width:0}
+#hud #modal .modal .categories{margin:8px 0;grid-template-columns:repeat(5,minmax(0,1fr))}
+#hud #modal .catalogContext{font-size:.8rem;color:var(--p);margin:9px 0 12px}
+#catalogBind{color:var(--gold);padding-left:8px}
+#hud #modal .kitCards{display:grid;gap:6px;grid-template-columns:repeat(auto-fit,minmax(min(244px,100%),1fr))}
+#hud #modal .kitCards button{padding:10px;line-height:1.4}
+#hud .kitCards .ico{display:inline-block;vertical-align:middle;margin-right:.6em;color:var(--gold)}
+.productGrid{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(232px,100%),1fr))}
+.product{min-width:0;background:var(--ink);border:1px solid var(--line);border-radius:3px;display:flex;flex-direction:column;overflow-wrap:anywhere}
+.product:focus-within,.product:hover{border-color:var(--gold)}
+#hud #modal .product button{text-align:left;white-space:normal;padding:10px;min-width:0;overflow-wrap:anywhere}
+#hud #modal .pickProduct{display:flex;flex-direction:column;align-items:stretch;justify-content:start;flex:none;gap:.3rem;line-height:1.45}
+.productFace{display:flex;align-items:center;gap:.32rem;font-size:1rem}
+.productFace .objectIcon{width:40%;height:5.6rem;margin:0}
+#hud .product small,#hud .productStats{display:block;font-size:.8rem;font-weight:400;color:var(--p);line-height:1.4}
+#hud .productStats{font-variant-numeric:tabular-nums}
+#hud .product strong{color:var(--gold);font-size:.8rem}
+#hud .product .enough,#productDetail .enough{color:#caf0aa}
+#hud .product .short,#hud .product .short strong,#productDetail .short{color:#ffae94}
+.productBill{display:flex;flex-wrap:wrap;gap:2px 4px;padding:5px}
+#hud #modal .productBill>:is(button,span),#hud #modal .productBill details>:is(button,span){display:flex;align-items:center;text-align:left;gap:3px;line-height:1.35;font-size:.75rem;padding:3px;max-width:100%;font-weight:500}
+#hud #modal .productBill button{background:#412f28;border:1px solid #925d48}
+#hud #modal .productBill button:hover{background:#574035;border-color:var(--gold)}
+.productBill strong{display:inline;margin-left:.3em}
+#hud #modal .productBill details{width:100%;min-width:0;margin:0}
+#hud #modal .productBill details summary{font-size:.75rem;line-height:1.4;padding:6px;white-space:normal}
+.productBill .objectIcon{width:2.1rem;height:2.1rem;margin:0}
+#productDetail{position:fixed;z-index:500;background:#20241efa;border:1px solid #a89d78;border-top:3px solid var(--gold);padding:14px;width:min(330px,94vw);max-height:96vh;overflow:auto;pointer-events:none;box-shadow:0 6px 24px #0009;font-size:.86rem;line-height:1.55;overflow-wrap:anywhere}
+#productDetail>.objectIcon{width:100%;height:min(176px,23vh);margin:0 0 8px;display:block}
+#productDetail>b{font-size:1.1rem}
+#productDetail p{margin:7px 0}
+#productDetail small{display:block;color:var(--p)}
+#hud #quick .objectIcon{width:2.5em;height:2.5em;margin-right:3px}
+#hud #quick button>span{white-space:normal;overflow-wrap:anywhere;line-height:1.25}
+#game.building #quick button>span{display:flex;align-items:center}
+#hud #game.building #quick button{gap:1px;padding:5px}
+#hud #game.building #desk{bottom:calc(var(--edge) + 198px)}
+#hud #buildSummary>div:first-child{align-items:center}
+#manifest .objectIcon,.planRow .objectIcon{float:left;width:3.1em;height:3.1em}
+#hud .fleetRows .objectIcon,#hud #inspect h2 .objectIcon{width:3.8em;height:3.8em}
+#hud #manifest label{flex:1 1 9em;min-width:0;overflow-wrap:anywhere;line-height:1.4}
+#hud #manifest .buttons{flex:none}
+@media(max-width:740px){
+ #hud #modal[data-screen=catalog] .modal{scroll-padding-top:65px}
+ #hud #modal[data-screen=catalog] .modal>.shippingTitle:first-child{background:var(--plate)}
+ #hud .catalogTools{grid-template-columns:1fr 1fr 1.4fr;gap:4px}
+ #hud .catalogTools button{padding:7px 3px}
+ .catalogTools input{grid-column:1/-1}
+ #hud #modal .modal .categories{grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
+ #hud:lang(ja) #modal .modal .categories{grid-template-columns:repeat(5,minmax(0,1fr))}
+ #hud #modal[data-screen=catalog] .modal h2{margin:0}
+ #hud:lang(en) #modal .modal .categories{grid-template-columns:repeat(6,minmax(0,1fr))}
+ #hud:lang(en) #modal .modal .categories button{grid-column:span 2}
+ #hud:lang(en) #modal .modal .categories button:nth-last-child(-n+4){grid-column:span 3}
+ #hud #modal .catalogContext{font-size:.74rem;line-height:1.45}
+ #hud #modal .modal .categories button{font-size:.73rem;min-height:31px}
+ #hud #modal .modal .catalogTools button{font-size:.71rem;line-height:1.3}
+ #hud #modal[data-screen=catalog] .modal>.shippingTitle:first-child{margin-block:0 5px;padding-block:4px}
+ #hud #modal .productStats{margin:0}
+ #hud .categories button{font-size:.78rem;padding:5px 1px}
+ .productGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ #hud #modal .product .pickProduct{padding:7px}
+ .productFace{flex-direction:column;align-items:start;font-size:.9rem}
+ .productFace .objectIcon{align-self:center;width:100%;height:5rem}
+ #hud .product small,#hud .productStats,#hud .product strong{font-size:.76rem}
+ #hud #modal .productBill>:is(button,span),#hud #modal .productBill details>:is(button,span){flex:1 0 100%;width:100%;font-size:.72rem}
+ #productDetail{max-height:49vh;padding:9px}
+ #productDetail>.objectIcon{width:32%;height:105px;float:left;margin:0 10px 5px 0}
+ #hud #game.building #quick button>span{font-size:11px;padding-left:17px}
+ #hud #quick .objectIcon{width:2em;height:2em}
+ #hud #game.building #quick button{padding:4px 2px}
+ #hud #game.building #desk{bottom:calc(var(--edge) + 240px)}
+ #hud #manifest .spread{flex-wrap:wrap}
+ #hud #manifest .buttons{margin-left:auto}
+}
+@media(max-width:740px) and (min-height:680px){
+ #hud #game.building #quick{max-height:182px}
+ #hud #game.building #desk{bottom:calc(var(--edge) + 294px)}
+ #hud:has(.building) #transmission{bottom:304px}
+}
+@media(max-height:530px){
+ #hud #game.building #desk{bottom:calc(var(--edge) + 145px)}
+}

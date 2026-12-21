@@ -51,29 +51,31 @@ const purpose={
  reflector:['Reflect light to the kiln','日光を焼結炉に集める'],insulation:['Slow heat loss','熱を逃がしにくくする']
 }
 const amount=n=>String(+n.toFixed(2))
+// Large stores are rounded down and grouped, as on the status bar.
+const held=n=>n>=1000?Math.floor(n).toLocaleString('en-US'):amount(n)
 export function materials(w,{k,shape,h,metal,tie},{D,name,ja}){
  const list=[]
- const add=(label,have,need,kg=false)=>{
+ const add=(key,label,have,need,kg=false)=>{
   if(!need)return
-  list.push({label,have:have||0,need,unit:kg?' kg':D(' set',' 組'),ok:(have||0)>=need-1e-6})
+  list.push({key,label,have:have||0,need,unit:kg?' kg':D(' set',' 組'),ok:(have||0)>=need-1e-6})
  }
  const kit=specs[k]
- if(metal&&!k)add(metalName(metal,ja),w.metal.stock[metal],1)
- else add(name('feed'),w.feed,k?kit.print:ceramicMass(shape,h),true)
- if(kit?.lunar)add(name(k),w.metal.stock[k],1)
- if(kit?.imported)add(name(k),w.cargo[k],1)
+ if(metal&&!k)add('metal:'+metal,metalName(metal,ja),w.metal.stock[metal],1)
+ else add('cargo:feed',name('feed'),w.feed,k?kit.print:ceramicMass(shape,h),true)
+ if(kit?.lunar)add('metal:'+k,name(k),w.metal.stock[k],1)
+ if(kit?.imported)add('cargo:'+k,name(k),w.cargo[k],1)
  if(k){
-  add(D('Replacement parts','交換部品'),w.spares,spareMass(k),true)
-  add(name('core'),w.cores,kit.core)
+  add('cargo:spares',D('Replacement parts','交換部品'),w.spares,spareMass(k),true)
+  add('cargo:core',name('core'),w.cores,kit.core)
  }else if(tie){
   const id=tie==='fiber'?'brace':'tie'
-  add(tie===true?D('Tie rods','タイロッド'):metalName(id,ja),tie===true?w.ties:w.metal.stock[id],1)
+  add(tie===true?'cargo:tie':'metal:'+id,tie===true?D('Tie rods','タイロッド'):metalName(id,ja),tie===true?w.ties:w.metal.stock[id],1)
  }
  return list
 }
 export function materialText(list,stock=true){
  return list.map(m=>'<span class="'+(m.ok?'enough':'short')+'">'+m.label+' '+
-  (stock?amount(m.have)+' / ':'')+amount(m.need)+m.unit+'</span>').join(' · ')
+  (stock?held(m.have)+' / ':'')+amount(m.need)+m.unit+'</span>').join(' · ')
 }
 export function partCard(w,u,group,key,ui){
  const {D}=ui

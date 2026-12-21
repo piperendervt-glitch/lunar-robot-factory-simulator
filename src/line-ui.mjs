@@ -1,6 +1,7 @@
 import {lineQuote,stock} from './line-build.mjs'
 import {gradeLimit,boilingPoint,pipeHead} from './line-physics.mjs'
-import {metalName} from './metallurgy.mjs'
+import {icon} from './icons.mjs'
+import {routeBill} from './production-items.mjs'
 import {inkFor,routeAt} from './line-chart.mjs'
 import {gridOptions,gridInfo} from './line-grid-ui.mjs'
 import {siteList} from './line-dispatch.mjs'
@@ -8,6 +9,11 @@ import {siteList} from './line-dispatch.mjs'
 const names={road:['Sintered road','焼結舗装路'],rail:['Freight rail','貨物レール'],rope:['Ropeway','索道'],
  pipe:['Pipeline','配管'],grid:['Feeder','連系線']}
 export const lineName=(kind,D)=>D(...names[kind])
+const linePicture=(kind,D,o)=>{
+ const {gap,battery,tension,fluid,wrap,insulated,heated,buried,overhead,ac}=o
+ return icon('route:'+kind,lineName(kind,D),kind==='rail'?{gap,battery}:kind==='rope'?{tension}:
+  kind==='pipe'?{fluid,wrap,insulated:!!insulated,heated,buried}:kind==='grid'?{overhead:!!overhead,ac}:undefined)
+}
 const reasons={
  slip:['Insufficient adhesion','粘着不足'],curve:['Curve too tight','曲率半径不足'],clearance:['Cable hits ground','索が地表に接触'],
  buckled:['Joint closes · buckling','継ぎ目が閉じ座屈'],burst:['Burst pressure exceeded','耐圧不足・破裂'],snap:['Cable breaks','索の破断'],
@@ -55,7 +61,7 @@ export function lineEditor(w,d,{D,ja,button,duration}){
  if(kind==='rail'||kind==='rope')opts+=check('core',D('Core memory · full loads','磁気コア・満載発車'))
  opts+=choose('trip',D('Limit per run','1往復の施工長'),[[600,D('Payload limit','積載上限')],[200,'200 m'],[100,'100 m'],[40,'40 m'],[10,'10 m']])
  const q=points.length>=2?lineQuote(w,kind,points,o):null
- let html='<div class="spread"><h2>'+lineName(kind,D)+'</h2>'+button('routeCancel','×')+'</div>'+
+ let html='<div class="spread"><h2 class="routeName">'+linePicture(kind,D,o)+lineName(kind,D)+'</h2>'+button('routeCancel','×')+'</div>'+
   '<p>'+D('Click the ground in order. The last point is the terminus.','地面を順にクリック。最後の点が終点です。')+'</p>'+
   actions(pick('dock',D('Dock','ドック'))+pick('near',D('Near ice','近い氷'))+pick('ice',D('Ice 296 m','採氷点 296 m'))+
    pick('port',D('Pad','着陸場'))+(w.fission?pick('reactor',D('Reactor','原子炉')):'')+
@@ -77,7 +83,7 @@ export function lineEditor(w,d,{D,ja,button,duration}){
    (q.options.pressure>=22.064?'—':fmt(boilingPoint(q.options.pressure))+' K'))
   if(kind==='rope')html+=stat(D('Peak tension / sag','最大張力 / 垂れ'),fmt(Math.max(...q.spans.map(a=>a.tension)),0)+' N · '+fmt(Math.max(...q.spans.map(a=>a.sag)),2)+' m')
   if(kind==='grid')html+=gridInfo(w,q,ja)
-  html+='<div class="routeBill">'+Object.entries(q.parts).map(([k,n])=>'<span class="'+(q.missing.includes(k)?'red':'')+'">'+metalName(k,ja)+' '+fmt(n,2)+' / '+fmt(stock(w,k),2)+'</span>').join('')+'</div>'+
+  html+=routeBill(w,q,stock,n=>fmt(n,2),{D,button,ja})+
    '<small>'+D('Need / stock · mining rover 01 + builder','必要量 / 在庫　採掘ローバー 01＋結合ロボット')+(q.builder==null?'—':q.builder?'B':'A')+'</small>'
  }
  if(q?.err||q?.warn)html+='<div class="caution">'+[q.err,q.warn].filter(Boolean).map(a=>status(a,D)).join(' · ')+'</div>'
@@ -105,7 +111,8 @@ export function lineStatus(w,l,{D,ja,button},bus){
   stat(D('Power used / heat','消費電力積算 / 排熱'),fmt(l.energy,3)+' / '+fmt(l.heat,3)+' kWh')
  if(l.hopper){
   html+=stat(D('Transfer bin / sites','積替 / 採掘点'),fmt(l.hopper.kg)+' kg · '+siteList(w,l).length)+
-   l.carts.map((c,i)=>stat(D('Cart ','台車 ')+(i+1)+(c.dir>0?' →':' ←'),fmt(c.s)+' m · '+fmt(c.load)+' kg'+
+   l.carts.map((c,i)=>stat(icon(l.kind==='rope'?'route:gondola':'route:cart',D('Cart','台車'),{battery:l.options.battery})+
+    D('Cart ','台車 ')+(i+1)+(c.dir>0?' →':' ←'),fmt(c.s)+' m · '+fmt(c.load)+' kg'+
     (l.options.battery?' · '+fmt(c.kwh,2)+' kWh':''))).join('')
   if(l.queue)html+='<small class="caution">'+(l.queue==='site'?D('Survey another patch','次の採掘点を指定'):D('Transfer bin full','積替え場満杯'))+'</small>'
  }else html+=pressureRows(l,D)+stat('K',fmt(Math.min(...l.temperatures))+' – '+fmt(Math.max(...l.temperatures)))+
@@ -181,7 +188,7 @@ export function network(w,ui,dispatch=false,bus){
  const total=w.haulDay.filter(a=>w.t-a.t<=86400).reduce((m,a)=>m+a.kg,0)
  return '<h3>'+D('Routes · soil in 24 h','輸送区間・24時間の砂')+'　'+fmt(total)+' / 1,000 kg</h3>'+
   (dispatch?routeMap(w,D):'')+'<div class="fleetRows">'+
-  w.lines.map(l=>'<article style="border-left:3px solid '+inkFor(l)+'"><div class="spread"><b>'+lineName(l.kind,D)+'</b>'+
+  w.lines.map(l=>'<article style="border-left:3px solid '+inkFor(l)+'"><div class="spread"><b class="routeName">'+linePicture(l.kind,D,l.options)+lineName(l.kind,D)+'</b>'+
    button('locate:line:'+l.id,D('Locate','位置へ'))+'</div>'+lineStatus(w,l,ui,bus)+(dispatch?controls(w,l,ui):'')+'</article>').join('')+
   '</div>'+actions(button(dispatch?'category:logistics':'fleet',dispatch?D('Extend routes','物流設備を建設'):D('Dispatch','配車へ'))+button('schedule',D('Shifts','時間割')))
 }

@@ -3,6 +3,8 @@ import {elementMass,elementEarth,coreControllers,coreIds,alignment,relaySpec,mag
 import {metalName} from './metallurgy.mjs'
 import {rates} from './power.mjs'
 import {branchAmps} from './switchboard.mjs'
+import {rackIds} from './machines.mjs'
+import {partIcon} from './production-items.mjs'
 
 const n=(v,d=2)=>Number.isFinite(v)?Number(v.toFixed(d)):'—'
 const metric=(name,value)=>'<span><small>'+name+'</small><b>'+value+'</b></span>'
@@ -26,11 +28,11 @@ export function elementDetail(id,D,w){
  metric(D('Max output','最大出力'),n(magAmp(8000,{source:id,pair:w?.metal?.regulator?.part===id?w.metal.regulator.pair:w?.metal?.rotaryPairs?.[0]}).limit,1)+' W'))+'</div>'
 }
 
-export function latchPanel(r,{D,button},path='switch:relay:'){
+export function latchPanel(r,{D,button,ja},path='switch:relay:'){
  if(!r)return ''
  const dock=path.startsWith('switch'),spec=relaySpec(r.part),ready=!r.failure
  const cmd=(op,en,ja,on)=>button(path+op,D(en,ja),on?'sel':'',!ready)
- return '<div class="latch"><div class="spread wrap"><b>'+D('Contact','接点')+'　'+
+ return '<div class="latch"><div class="spread wrap"><b>'+partIcon(r.part,metalName(r.part,ja))+D('Contact','接点')+'　'+
  (r.closed?D('CLOSED · live','閉・給電可'):D('OPEN · isolated','開・切離し'))+'</b><strong>'+
  (r.failure?(r.failure==='stuck'?D('Stuck','固着'):D('Worn','寿命到達')):r.pending?D('Pulse pending','パルス待ち'):D('Latched','無通電保持'))+'</strong></div>'+
  '<div class="driveStats">'+metric(D('Switches','切替回数'),r.count+' / '+spec.life)+
@@ -68,7 +70,9 @@ function compare(w,ui){
    coreFe:'Fe–Si＋'+D('chip','基板'),coreFeTube:'Fe–Si＋'+D('tubes','管')})[key],
    valid?n(a.watts,3):'—',n(c.kg,3),valid?n(1000/a.hz,4):'—',n(c.hours),n(100*(1-(key==='chip'?c.kg:c.fittedKg)/c.kg),3),
    valid?n(a.turns,4):measured?D('Fail','不可'):D('Test first','未測定')]
-  return key==='direct'?'':'<tr>'+values.map(v=>'<td>'+v+'</td>').join('')+'</tr>'
+  if(key==='direct')return ''
+  values[0]=partIcon(coreIds[key]||rackIds[key]||key,values[0])+values[0]
+  return '<tr>'+values.map(v=>'<td>'+v+'</td>').join('')+'</tr>'
  }).join('')
  return '<section class="elementPanel" id="coreCompare"><div class="spread wrap"><h3>'+D('Alignment · 120 s','位置合わせ試験・120 秒')+'</h3>'+notebook(ui,'core',D('Core','磁気コア'))+'</div>'+
  '<p>'+D('Check −4…+3 → retain 3 bits → shift one wire → latch 4 bits. Invalid inputs retain the previous output.','−4〜＋3 の範囲検査 → 3 ビットを磁気記憶 → 配線で 1 ビット左へ → 出力保持。範囲外では前の出力を維持。')+'</p>'+
@@ -85,7 +89,7 @@ function amplify(w,ui){
  const reading=k=>live?n(live[k]*live.fraction*1000)+' W':'—'
  return '<section class="elementPanel" id="regulation"><div class="spread wrap"><h3>'+D('Saturable reactor','磁気増幅器・可飽和リアクトル')+'</h3>'+notebook(ui,'amp',D('Power','電力'))+'</div>'+
  '<small>'+D('Connect a converter. Choose one branch at the dock. The rotary set only drives a fraction of a furnace.','直流母線に交流変換器を取り付け、ドックで制御する負荷を一つ選択します。回転変流機は炉の定格をまかなえません。')+'</small>'+
- '<div class="prod-tools"><b>'+(a?metalName(a.part,ja):D('No converter mounted','変換器は未接続'))+'</b><div>'+
+ '<div class="prod-tools"><b>'+(a?partIcon(a.part,metalName(a.part,ja))+metalName(a.part,ja):D('No converter mounted','変換器は未接続'))+'</b><div>'+
  menu('target','off',D('Bypass','バイパス'))+menu('target','furnace',D('Furnace','焼結炉'))+menu('target','charge',D('First plugged pack','充電中の先頭車'))+menu('target','motor',D('Motor spin test','モーター試運転'))+'</div></div>'+
  '<div class="prod-tools"><b>'+D('Control current','制御電流')+'</b><div>'+[0,.025,.05,.08,.1].map(i=>menu('current',i,n(i*1000)+' mA')).join('')+'</div></div>'+
  '<div class="driveStats">'+metric(D('Bus input','母線入力'),reading('kw'))+metric(D('To load','負荷出力'),reading('out'))+metric(D('Heat rate','発熱'),reading('loss'))+

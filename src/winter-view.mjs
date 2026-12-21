@@ -62,20 +62,21 @@ function pump(){
  for(let i=0;i<11;i++)B(.134+i*.019,-.265,-.113,.012,.049,.09,steel)
  pipe([[.324,-.232,.074],[.348,-.232,.118],[.348,-.232,.198]],.011,bronze)
 }
+export function bottleNeck(k){
+ lathe([[0,.134],[.023,.130],[.048,.106],[.062,.069],[.071,.041],[.075,.035],[.077,0]],white)
+ C(0,0,.025,.132,.024,k,24)
+ C(0,0,.085,.039,.027,steel,12)
+ C(0,0,.101,.027,.016,bronze,6)
+ C(0,0,.113,.01,.011,ink,10)
+ B(0,0,.12,.097,.016,.014,k,.004)
+}
 function bottles(){
  // The front bulkhead exposes necks, regulators and the valve handles.
  // Cylinders and the liquid bladder occupy the recessed part of the bay.
  B(0,-.156,.015,.736,.061,.31,grey,.015)
  for(const s of both){
   const x=s*.185,k=s===1?blue:gold
-  along([x,-.184,.018],[x,-.31,.018],()=>{
-   lathe([[0,.134],[.023,.130],[.048,.106],[.062,.069],[.071,.041],[.075,.035],[.077,0]],white)
-   C(0,0,.025,.132,.024,k,24)
-   C(0,0,.085,.039,.027,steel,12)
-   C(0,0,.101,.027,.016,bronze,6)
-   C(0,0,.113,.01,.011,ink,10)
-   B(0,0,.12,.097,.016,.014,k,.004)
-  })
+  along([x,-.184,.018],[x,-.31,.018],()=>bottleNeck(k))
   pipe([[x+.029*s,-.266,.018],[x+s*.132,-.266,.018],[x+s*.155,-.266,.052],
    [x+s*.155,-.266,.162],[x+s*.137,-.238,.198]],.009,bronze)
  }
@@ -96,9 +97,7 @@ function sand(){
  B(0,-.254,.021,.163,.027,.166,grey,.009)
  dial(0,-.304,.044)
 }
-function bayModel(bay,{base,make,add,label}){
- const {id,x,y,z}=bay
- const face=tag(make(base,()=>{
+export function winterPanel(id){
   B(0,-.006,0,.796,.39,.49,steel,.024,.012)
   B(0,-.165,0,.755,.041,.451,ink,.02)
   const rail=id==='rfc'?blue:id==='sandBath'?orange:grey
@@ -111,7 +110,10 @@ function bayModel(bay,{base,make,add,label}){
   if(id==='rfc')pump()
   else if(id==='sandBath')sand()
   else bottles()
- }), 'equipment',id)
+}
+function bayModel(bay,{base,make,add,label}){
+ const {id,x,y,z}=bay
+ const face=tag(make(base,()=>winterPanel(id)), 'equipment',id)
  face.rotation.z=y>0?Math.PI:0
  const title=id==='gasTank'?'H₂   /   O₂      '+String(bay.index+1).padStart(2,'0'):
   id==='rfc'?'RFC    /    STACK':'THERMAL    /    STORE'
@@ -188,7 +190,7 @@ function pillar(){
   for(const z of [.042,.94])B(s*.028,-.074,z,.024,.026,.02,white,.003)
  }
 }
-function towerModel(t,api){
+export function towerModel(t,api){
  const {scene,base,metal,make,group3}=api
  const root=tag(group3(scene),'tower',t.id)
  const legs=foundation(root,api)

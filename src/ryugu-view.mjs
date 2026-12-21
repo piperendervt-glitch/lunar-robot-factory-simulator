@@ -124,6 +124,26 @@ export function landedPods(scene,metal){
   }
  }
 }
+export function surveyOven(){
+ B(-.1,.16,.415,.5,.34,.131,iron,.027)
+ C(0,0,.673,.178,.472,'a87752',24,.016)
+ for(let i=0;i<10;i++)group([0,0,0],i*PI/5,()=>B(.175,0,.66,.018,.065,.342,gold,.006))
+ for(const h of [.48,.54,.808,.868])C(0,0,h,.19,.025,alloy,24)
+ C(0,0,.91,.154,.05,dark,24)
+ C(0,0,.94,.13,.036,alloy,24)
+ R([0,-.122,.683],[0,-.194,.683],.112,iron,18)
+ for(const h of [.514,.57]){
+  R([-.156,0,h],[-.553,0,h],.013,alloy)
+  R([-.553,0,h],[-.553,.53,h],.013,alloy)
+ }
+}
+export function rockClaw(){
+ R([-.11,0,.17],[.11,0,.17],.04,orange,12)
+ for(const i of signs){
+  R([i*.086,0,.17],[i*.156,0,.061],.026,iron)
+  R([i*.156,0,.061],[i*.068,0,.013],.019,alloy)
+ }
+}
 function machine(parent){
  const metal=new T.MeshStandardMaterial({vertexColors:true,metalness:.24,roughness:.46})
  const make=(o,fn,...v)=>{
@@ -158,19 +178,7 @@ function machine(parent){
    B(.5+.124*i,0,.72,.02,.5,.04,gold)
   }
   // Bolted receiver and filter lines running to the return canister.
-  group([0,-.66,0],0,()=>{
-   B(-.1,.16,.415,.5,.34,.131,iron,.027)
-   C(0,0,.673,.178,.472,'a87752',24,.016)
-   for(let i=0;i<10;i++)group([0,0,0],i*PI/5,()=>B(.175,0,.66,.018,.065,.342,gold,.006))
-   for(const h of [.48,.54,.808,.868])C(0,0,h,.19,.025,alloy,24)
-   C(0,0,.91,.154,.05,dark,24)
-   C(0,0,.94,.13,.036,alloy,24)
-   R([0,-.122,.683],[0,-.194,.683],.112,iron,18)
-   for(const h of [.514,.57]){
-    R([-.156,0,h],[-.553,0,h],.013,alloy)
-    R([-.553,0,h],[-.553,.53,h],.013,alloy)
-   }
-  })
+  group([0,-.66,0],0,surveyOven)
   // Return cradle, mast and two narrow-band feed horns.
   B(-.51,.011,.344,.418,.521,.096,alloy,.028)
   C(-.626,.02,.397,.195,.048,iron,24)
@@ -209,13 +217,7 @@ function machine(parent){
  const sample=make(bus,()=>{
   for(let j=0;j<7;j++)C(.023*cos(j*5),.041*(j-3),.008*sin(j),.026,.036,'574e48',5)
  })
- const fingers=make(bus,()=>{
-  R([-.11,0,.17],[.11,0,.17],.04,orange,12)
-  for(const i of signs){
-   R([i*.086,0,.17],[i*.156,0,.061],.026,iron)
-   R([i*.156,0,.061],[i*.068,0,.013],.019,alloy)
-  }
- })
+ const fingers=make(bus,rockClaw)
  const clawArm=make(bus,()=>{
   R([0,0,0],[0,0,1],.034,alloy)
   R([0,0,.15],[0,0,.65],.045,iron)

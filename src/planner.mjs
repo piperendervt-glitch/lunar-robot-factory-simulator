@@ -1,3 +1,4 @@
+import {icon} from './icons.mjs'
 import {MANIFEST} from './power.mjs'
 import {levels,features,realism} from './realism.mjs'
 import {BASE,BAY_VOLUME,TANK,rockets,presets,items,firstQuote,outcomes,itemName,tierName} from './manifest.mjs'
@@ -151,7 +152,7 @@ export function planner(element,ja,handlers){
    const name=itemName(k,ja)
    const max=Number.isFinite(item.max)?`max="${item.max}"`:''
    return `<div class="planRow">
-    <label for="first-${k}">${name}${k==='tie'?'<small id="tieRequirement">'+D(' (requires member stress)','（部材の応力が必要）')+'</small>':''}</label>
+    <label for="first-${k}">${icon('cargo:'+k,name,k==='rover'?designs[0]:undefined)}${name}${k==='tie'?'<small id="tieRequirement">'+D(' (requires member stress)','（部材の応力が必要）')+'</small>':''}</label>
     <span${k==='rover'?' id="firstMass"':''}>${number(item.mass,2)}</span><span data-price="${k}"></span>
     <div class="quantity">
      ${button('minus:'+k,'−',`aria-label="${name} −"`)}

@@ -45,9 +45,9 @@ function coldHead(p,road){
  })
 }
 
-function beacons(p,road){
+function beacons(p,road,headOnly=false){
  const lens=p.lit?'74faff':'112333'
- for(const i of sides)for(const j of sides){
+ if(!headOnly)for(const i of sides)for(const j of sides){
   const x=p.x+i*1.95,y=p.y+j*1.95
   group([x,y,road(x,y)],0,()=>{
    C(0,0,.016,.148,.066,frame,8)
@@ -168,6 +168,15 @@ function manifold(unit,road,shipLevel,pumping){
    B(x,.67,.811,.224,.05,.043,tint,.009)
   }
  })
+}
+
+export function terminalSample(kind){
+ const p={x:0,y:0,guide:{}},flat=()=>0
+ if(kind==='earthCold')coldHead(p,flat)
+ else if(kind==='earthHydro')manifold(p,flat,flat,false)
+ else if(kind==='earthCollar')tube([0,0,0],[2,0,0])
+ else if(kind==='wall')revetment({...p,berm:[{x:0,y:1}]},(x,y)=>Math.max(0,y*.8))
+ else beacons(p,flat,kind==='earthBeacon')
 }
 
 export function spaceportView(scene,paint,shipLevel){

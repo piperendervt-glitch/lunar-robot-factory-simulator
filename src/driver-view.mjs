@@ -116,15 +116,15 @@ function coils(length,gap,detail){
  }
 }
 
-function bank(d,s,detail){
+function bank(d,s,detail,switchOnly=false){
  const sign=s%2?1:-1
  group([0,.76*sign,-.535],0,()=>{
-  B(0,0,0,.824,.382,.105,iron,.024)
-  if(d.storage==='flywheel'){
+  if(!switchOnly)B(0,0,0,.824,.382,.105,iron,.024)
+  if(!switchOnly&&d.storage==='flywheel'){
    C(-.212,0,.254,.176,.416,alu,16,.022)
    for(const h of [.108,.412])C(-.212,0,h,.182,.046,sea,16)
    C(-.212,0,.478,.132,.031,iron,16)
-  }else for(const a of sides)for(const b of sides){
+  }else if(!switchOnly)for(const a of sides)for(const b of sides){
    C(-.211+a*.086,.088*b,.25,.081,.39,steel,10)
    C(-.211+a*.086,.088*b,.451,.076,.032,b<0?sea:orange,10)
   }
@@ -155,11 +155,10 @@ function support(a,point,detail){
  B(foot[0],foot[1],foot[2]+Math.min(0,h-.255),1.5,1.5,.51,'988679',.14)
 }
 
-function guideway(w,d,lo,hi,level,road){
+function guideway(w,d,lo,hi,level,road,f=s=>driverPoint(w,d,s)){
  const yaw=Math.PI/2-d.az*rad,u=Math.cos(yaw),v=Math.sin(yaw)
  const point=(p,y,z)=>[p.x-y*v,p.y+y*u,p.z+z]
  const detailed=level===2
- const f=s=>driverPoint(w,d,s)
  for(let s=lo;s<hi;){
   const t=Math.min(hi,s+(level?1:10)),a=f(s),b=f(t),gap=(d.gap||4)*.001
   const frame=(y,z,width,height,c)=>beam(point(a,y,z),point(b,y,z),width,height,c)
@@ -221,7 +220,8 @@ function guideway(w,d,lo,hi,level,road){
  }
 }
 
-function sled(){
+export const bucketScale=kg=>Math.cbrt((kg||10)/10)
+export function sled(){
  B(0,0,-.174,.902,.601,.063,iron,.056,.012)
  for(const k of sides){
   B(0,k*.288,-.11,.925,.057,.134,alu,.018)
@@ -230,7 +230,7 @@ function sled(){
   for(const s of sides)B(k*.309,s*.302,-.185,.19,.06,.014,black)
  }
 }
-function capsule(){
+export function capsule(){
  along([-.31,0,.041],[.31,0,.041],()=>{
   lathe([[0,0],[0,.14],[.04,.183],[.502,.183],[.58,.143],[.62,.07],[.62,0]],white,20)
   for(const s of [.101,.463]){
@@ -244,7 +244,7 @@ function capsule(){
 // for 0.76 m from the capsule's tail to the front of the deck. It carries
 // at most 150 kg. Grow both lengths with the same cube-root convention.
 const cargoScale=kg=>kg>=100?.76/.62*Math.cbrt(kg/150):1
-function workTrain(){
+export function workTrain(){
  B(0,0,.209,1.34,1.23,.191,iron,.089)
  B(-.31,0,.492,.551,1.036,.421,white,.055,.048)
  for(const i of sides){
@@ -253,6 +253,14 @@ function workTrain(){
   R([.511,.482*i,1.087],[.934,.482*i,.621],.067,gold)
   C(.94,.482*i,.472,.079,.335,iron,10)
  }
+}
+// A single support and the adjacent stations, viewed outside the survey.
+export function driverSample(kind,design){
+ if(kind==='coilKit')coils(1,.004,true)
+ else if(kind==='driver'){
+  const line={...design,az:90,sections:[]}
+  guideway(null,line,0,3,2,()=>0,s=>({x:s,y:0,z:2.3,ground:0}))
+ }else bank({storage:kind==='rotorBank'?'flywheel':'capacitor'},0,true,kind==='pulser')
 }
 function loadingBay(){
  // Sealed end of the buried haul line. The lift rises behind the port
@@ -347,7 +355,7 @@ export function driverView(scene,metal){
   if(!bucket)bucket=add(root,withDetail(()=>pack(sled)),metal)
   const s=d.shot,time=s?.launch!=null?w.t-s.launch:0
   const car=s?driverMotion(w,d,s,time).bucket:driverPoint(w,d,0)
-  place(bucket,car,Math.cbrt((d.bucket||10)/10),.4625)
+  place(bucket,car,bucketScale(d.bucket),.4625)
   bucket.visible=d.bucket!==0
   let used=0
   if(s&&(s.target==='test'||s.launch==null||time<s.release)){

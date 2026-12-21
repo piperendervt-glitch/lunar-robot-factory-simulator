@@ -5,21 +5,12 @@ import {itemName} from './manifest.mjs'
 import {actors,localTargets,maintenanceQuote} from './maintenance.mjs'
 import {incidentLabel} from './station-panel.mjs'
 import {oxygenCapacity} from './industry.mjs'
-import {machineTabs,designIntro,recipeNote,demoId,partStock,partName,exchangeParts} from './machine-ui.mjs'
+import {designIntro,recipeNote,demoId,partStock,partName,exchangeParts} from './machine-ui.mjs'
 import {machineSpecs,role,vitamins,exchangePart,exchangeCount} from './machines.mjs'
 import {actions,fold,overview} from './panel.mjs'
+import {metalGroups as groups,recipePart,partIcon,partSource,sourceTitle} from './production-items.mjs'
+import {icon} from './icons.mjs'
 
-const groups=[
- ['Smelting','電解',['melt','deep','dump','anode','remelt']],
- ['Stock','鋳造・成形',['mold','ingot','rod','wire','plate','cable']],
- ['Construction','建設',['tie','beam','column','rail','wedge','bolt']],
- ['Vehicles','機体・工具',['wheel','link','frame','gear','blade','tool']],
- ['Plant','プラント',['radiator','shell']],
- ['Glass','ガラス',['glass','darkGlass','glassBlock','lens','blank']],
- ['Fibre','繊維',['fiber','glassFiber','cloth','brace','insulation','jacket','shellWrap','nozzle']],
- ['Vacuum coating','真空蒸着',['silicon','dose','pv','reflector','crucible']],
- ...machineTabs
-]
 const stages={heat:['Heat','予熱'],melt:['Smelt','溶融・電解'],cast:['Pour','鋳造'],sinter:['Sinter','焼結'],
  extrude:['Extrude','押出'],print:['Print','積層'],cut:['Machine','切削'],service:['Transfer','移載'],
  vitrify:['Melt glass','ガラス溶融'],form:['Form','鋳込み・成形'],anneal:['Anneal','徐冷・保温'],cool:['Cool','冷却'],
@@ -27,7 +18,7 @@ const stages={heat:['Heat','予熱'],melt:['Smelt','溶融・電解'],cast:['Pou
  wind:['Wind','巻線'],spin:['Spin test','回転試験'],amplify:['Gain test','増幅試験'],warm:['Heat cathodes','陰極予熱'],control:['Control trial','制御試験']}
 const num=(n,d=2)=>Number(n.toFixed(d))
 const amount=(id,n)=>['lowSi','coreStrip','silicon','residue','dose','feed','iron','aluminium','titanium','wire','plate','rod','ingot','chips','tailings','oxygen','slag','spent','fiber','insulators'].includes(id)?
- num(n,4)+' kg':'× '+num(n,4)
+ (n>0&&num(n,4)===0?'&lt;0.0001':num(n,4))+' kg':'× '+num(n,4)
 export const metalStage=(j,D)=>D(...stages[j.stage])
 export function metalFlow(w,bus,ui){
  const {D,button,ja,duration,metalTab=0}=ui
@@ -35,44 +26,69 @@ export function metalFlow(w,bus,ui){
  const name=id=>({silicon:D('Purified Si','精製 Si'),fiber:D('Fibre tow','繊維束'),dose:D('Dopant stock','装填材'),
   triode:D('Tested triode','増幅試験済み三極管'),insulators:D('Glass insulators','ガラス碍子材'),
   cable:D('Al pair · 100 m','月で作った電線 100 m'),nozzle:itemName('nozzle',ja),crucible:itemName('crucible',ja)})[id]||partName(id,ja)
- const material=(a,recipe)=>Object.entries(a).filter(([,n])=>n>0).map(([id,n])=>(recipe==='silicon'&&id==='iron'?D('Si in alloy','合金中 Si'):name(id))+' '+amount(id,n)).join(' · ')
- const job=j?metalName(j.id,ja)+'　'+metalStage(j,D)+' '+num(100*j.p,1)+'%':m.last?
-  D('Last batch · ','完了済み　')+metalName(m.last,ja):D('Idle','指示待ち')
+ const material=(key,n,recipe,shortages)=>{
+  const dissolved=recipe==='silicon'&&key==='iron'
+  const label=dissolved?D('Si in alloy','合金中 Si'):name(key)
+  const have=dissolved?Math.min(m.alloySi,m.stock.iron):partStock(w,key)
+  const content=partIcon(key,label)+'<span>'+label+' <b>'+amount(key,n)+'</b></span>'
+  if(!recipe||n<=have+1e-12)return '<div class="ingredient">'+content+'</div>'
+  const cmd=partSource(key)
+  const source=sourceTitle(cmd,D),deficit=amount(key,n-have)
+  ;(shortages[source]??=[]).push(label+' '+deficit)
+  return button(cmd,content+'<small>'+D('Short by ','不足 ')+deficit+' · '+source+' ›</small>','ingredient short')
+ }
+ const batch=id=>partIcon(recipePart(id),name(recipePart(id)))+metalName(id,ja)
+ const job=j?batch(j.id)+'　'+metalStage(j,D)+' '+num(100*j.p,1)+'%':m.last?
+  D('Last batch · ','完了済み　')+batch(m.last):D('Idle','指示待ち')
  const item=(title,n)=>'<span>'+title+' <b>'+n+'</b></span>'
  const factory=metalTab>=8,optical=metalTab>=5&&!factory
  const consumables=['anode','dopant','nozzle','crucible','controller','harness',...Object.keys(vitamins)]
- const chip=k=>button(e[k]&&!consumables.includes(k)?'metalView:'+k:'item:'+k,(e[k]?'✓ ':'＋ ')+itemName(k,ja)+(consumables.includes(k)?' × '+e[k]:''),
+ const chip=k=>button(e[k]&&!consumables.includes(k)?'metalView:'+k:'item:'+k,icon('cargo:'+k,itemName(k,ja))+(e[k]?'✓ ':'＋ ')+itemName(k,ja)+(consumables.includes(k)?' × '+e[k]:''),
   e[k]?'sel':'',!e[k]&&!w.free)
  const entry=([en,jp],i)=>button('metals:'+i,D(en,jp),i===metalTab?'sel':'')
  const group=groups[metalTab]||groups[0]
  const cards=group[2].map(id=>{
   const q=metalQuote(w,id)
-  const missing=q.machines.filter(k=>!e[k]).map(k=>itemName(k,ja))
-  if((id==='winding'||recipes[id].element)&&!w.cells.some(c=>role(c.k)==='coil'))missing.push(ui.name('coil'))
-  if(id==='lBuilder'&&!e.rails)missing.push(itemName('rails',ja))
-  const short=Object.entries(q.input).filter(([k,n])=>partStock(w,k)+1e-9<n).map(([k])=>name(k))
-  if(recipes[id].element){
-   if(recipes[id].steps.some(s=>s.stage==='warm')&&!m.amplified)short.unshift(D('Gain test','増幅試験'))
-   if(id.startsWith('rackCore')&&!q.motorId)short.unshift(D('Test motor','試験用モーター'))
-  }
-  if(recipes[id].rack){
-   if(!m.amplified&&!short.includes(name('triode')))short.unshift(D('Gain test','増幅試験'))
-   if(!q.motorId)short.unshift(D('Test motor','試験用モーター'))
-  }
-  const issue=({down:D('Offline','基地停止'),busy:D('Other work active','他の作業中'),missing:D('Need ','必要　')+missing.join(' · '),
+  const missing=q.machines.filter(k=>!e[k])
+  if((id==='winding'||recipes[id].element)&&!w.cells.some(c=>role(c.k)==='coil'))missing.push('coil')
+  if(id==='lBuilder'&&!e.rails)missing.push('rails')
+  const tools=missing.map(k=>{
+   const coil=k==='coil',title=coil?ui.name(k):itemName(k,ja)
+   return button(coil?'category:production':'item:'+k,icon((coil?'kit:':'cargo:')+k,title)+
+    '<span>'+title+' · '+(coil?D('Build','建設'):D('Earth','地球から補給'))+' ›</span>')
+  }).join('')
+  const card=recipes[id],tests=[]
+  if(!m.amplified&&(card.rack||card.element&&card.steps.some(s=>s.stage==='warm')))
+   tests.push(button(partSource('triode'),partIcon('triode',name('triode'))+D('Gain test required ›','増幅試験が必要 ›')))
+  if(!q.motorId&&(card.rack||id.startsWith('rackCore')))
+   tests.push(button(partSource('motor'),partIcon('motor',name('motor'))+D('Test motor required ›','試験用モーターが必要 ›')))
+  const issue=({down:D('Offline','基地停止'),busy:D('Other work active','他の作業中'),missing:D('Equipment missing','設備が不足'),
    slag:D('Slag bin full','スラグの排出が必要'),anode:D('Replace anode','電極交換が必要'),feed:D('Insufficient local material','月で作った原料が不足'),
-   metal:D('Need materials','材料待ち')+(factory&&short.length?' · '+short.join(' · '):''),spares:D('Import ','地球から輸入　')+Object.keys(q.input).filter(k=>consumables.includes(k)&&e[k]<q.input[k]).map(k=>itemName(k,ja)).join(' · '),
+   metal:D('Need materials','材料待ち'),spares:D('Earth parts needed','地球製の部品が不足'),
    slots:D('No free slot','空き枠なし'),blocked:D('Clear the bay','搬出口を空ける'),lock:D('Base offline','基地が停止しています'),
    impure:factory?D('Check material test or Si level','材料試験と Si 量を確認'):D('Too much Fe / Ti','鉄・チタン過多'),nozzle:D('Replace nozzle','ノズル交換が必要'),crucible:D('Replace crucible','るつぼ交換が必要'),
    invalid:factory?D('Direct control needs a lunar pickup','直接制御には差動変圧器が必要'):D('Outside print envelope','造形範囲外')})[q.err]||(q.err&&ui.txt?.(q.err))
-  const card=recipes[id],size=card.size?card.size.map(v=>1000*v).join(' × ')+' mm':''
+  const size=card.size?card.size.map(v=>1000*v).join(' × ')+' mm':''
   const timing=duration?duration(q.seconds):Math.round(q.seconds)+' s'
   const empty=!q.input.chips&&id==='remelt'||!q.input.slag&&id==='dump'
-  const input=empty?name(id==='remelt'?'chips':'slag')+' 0 kg':material(q.input,id)
-  const output=id==='remelt'?name('iron')+(empty?'':' '+amount('iron',q.output.iron)):
-   material(q.output)||(recipes[id].switchboard?D('Wired at dock','ドックに据付・結線'):consumables.includes(id)?D('New tool fitted','新品に交換'):D('Dock bin','ドック置き場'))
-  return '<article><b>'+(ja?card.ja:card.en)+'</b><small>'+input+'</small>'+
-   '<span>→ '+(id==='steelTest'?D('If passed · ','合格時　'):'')+output+'</span>'+
+  const part=recipePart(id),shortages={}
+  const input=Object.entries(q.input).map(([key,n])=>material(key,n,id,shortages)).join('')
+  const products=Object.entries(q.output).filter(([,n])=>n>0||id==='remelt')
+  const result=card.switchboard?D('Wired at dock','ドックに据付・結線'):consumables.includes(id)?D('New tool fitted','新品に交換'):D('Dock bin','ドック置き場')
+  const output=products.map(([key,n])=>material(key,n)).join('')||result
+  const rate=empty?'':'<small>'+num(q.kw)+' kW · '+timing+'</small>'
+  const preview='<template>'+partIcon(part,name(part))+'<b>'+D(card.en,card.ja)+'</b>'+rate+
+   '<div>→ '+(id==='steelTest'?D('If passed · ','合格時　'):'')+(products.map(([k,n])=>name(k)+' '+amount(k,n)).join(' · ')||result)+'</div>'+
+   (missing.length?'<small class="short">'+D('Equipment needed','必要な設備')+' · '+
+    missing.map(k=>k==='coil'?ui.name(k)+D(' (Build)','（建設）'):itemName(k,ja)+D(' (Earth)','（地球から補給）')).join(' · ')+'</small>':'')+
+   (Object.keys(shortages).length?Object.entries(shortages).map(([source,list])=>
+    '<small class="short">'+D('Short · ','不足 · ')+source+' → '+list.join(' / ')+'</small>').join(''):
+    '<small>'+D('Inputs','必要な材料')+' · '+Object.entries(q.input).map(([k,n])=>name(k)+' '+amount(k,n)).join(' · ')+'</small>')+
+   (issue&&!missing.length?'<small>'+issue+'</small>':'')+'</template>'
+  return '<article id="recipe-'+id+'" tabindex="0"><div class="recipeHead">'+partIcon(part,name(part))+
+   '<b>'+(ja?card.ja:card.en)+(Object.hasOwn(m.stock,part)?'<small>'+D('Stock ','在庫 ')+amount(part,m.stock[part])+'</small>':'')+'</b></div>'+
+   '<div class="recipeInput">'+input+'</div><div class="recipeOutput"><b>→ '+(id==='steelTest'?D('If passed','合格時'):D('Output','出来る物'))+'</b>'+output+'</div>'+
+   (tools||tests.length?'<div class="missingTools"><small>'+D('Equipment needed','必要な設備')+'</small>'+tools+tests.join('')+'</div>':'')+
    (factory?recipeNote(w,id,ui):'')+
    (!factory&&q.transmission!=null&&(id!=='glass'||m.slag>=q.input.slag)?'<small>'+D('Transmission ','透過率 ')+num(100*q.transmission,2)+'%</small>':'')+
    (q.anneal?'<small>'+card.mm+' mm · '+D('Hold ','徐冷保温 ')+q.anneal.seconds+' s × '+num(q.anneal.kw,3)+' kW</small>':'')+
@@ -80,12 +96,12 @@ export function metalFlow(w,bus,ui){
    (id==='pv'?'<small>'+D('6 m² · nominal 4.5% before losses','6 m²・効率は損失前 4.5% と仮定')+'</small>':'')+
    (size?'<small>'+size+'</small>':'')+
    (id==='melt'||id==='deep'?'<small>'+(id==='melt'?'1.5':'2.5')+' kWh/kg '+D('+ warmup & hold','＋ 昇温・保温')+'</small>':'')+
-   (empty?'':'<small>'+num(q.kw)+' kW · '+timing+'</small>')+
+   rate+
    (factory&&demoId(id)&&(m.stock[id]||m.job?.id===id||m.interlock?.part===id||m.regulator?.part===id)?button('metalView:'+id,D('View test bench','試験台を見る')):'')+
    (machineSpecs[id]&&m.stock[id]?button('bill:stock:'+id,D('Inspect stock & install','在庫の詳細と設置')+' × '+m.stock[id],'sel'):'')+
-   button('metal:'+id,issue||D('Start batch','1 回製造'),issue?'':'hot',!!q.err)+'</article>'
+   button('metal:'+id,issue||D('Start batch','1 回製造'),issue?'':'hot',!!q.err)+preview+'</article>'
  }).join('')
- const stock=Object.entries(m.stock).filter(([,n])=>n>1e-9).map(([id,n])=>item(name(id),amount(id,n))).join('')
+ const stock=Object.entries(m.stock).filter(([,n])=>n>1e-9).map(([id,n])=>item(partIcon(id,name(id))+name(id),amount(id,n))).join('')
  const heat=r?.body||0
  const winder=j?.stage==='wind'&&!m.paused?bus.loads?.find(l=>l.kind==='coil'&&l.work!=null):null
  const winding=j?.stage==='wind'&&!m.paused?'<div class="prod-tools"><b>'+
@@ -138,11 +154,11 @@ export function metalFlow(w,bus,ui){
   '<div class="prod-tools"><div>'+machines.map(chip).join('')+'</div></div>'+
   (!e.mre?'<p>'+D('One medium flight can carry the cell, extruder and machine tool. Mining rover arms fit each set at the hopper.',
    '中型便 1 回で電解炉・押出機・切削機を運べます。採掘ローバーがホッパーで据え付けます。')+'</p>':'')+
-  '<div class="prod-stock">'+item(D('Coarse grains','粗い粒'),num(w.tailings)+' kg')+item('Fe',num(w.tailingsFe)+'%')+
-  item('Ti',num(w.tailingsOre/2)+'%')+item(D('Moon-made sinter feed','月で作った焼結材'),num(w.feed-w.packedFeed)+' kg')+
-  item('O₂',num(w.oxygen)+' / '+oxygenCapacity(w)+' kg')+'</div>'+
+  '<div class="prod-stock">'+item(partIcon('tailings',name('tailings'))+D('Coarse grains','粗い粒'),num(w.tailings)+' kg')+item('Fe',num(w.tailingsFe)+'%')+
+  item('Ti',num(w.tailingsOre/2)+'%')+item(partIcon('feed',name('feed'))+D('Moon-made sinter feed','月で作った焼結材'),num(w.feed-w.packedFeed)+' kg')+
+  item(partIcon('oxygen',name('oxygen'))+'O₂',num(w.oxygen)+' / '+oxygenCapacity(w)+' kg')+'</div>'+
   (stock?'<div class="prod-stock">'+stock+'</div>':'')+
-  (m.ready?'<div class="prod-tools"><strong>'+name(m.ready.id)+'　'+(m.ready.id==='lRover'?
+  (m.ready?'<div class="prod-tools"><strong>'+partIcon(m.ready.id,name(m.ready.id))+name(m.ready.id)+'　'+(m.ready.id==='lRover'?
     D('Ready to roll. Clear the bay.','出庫待ち。搬出口を空けてください。'):
     D('Waiting for a clear rail slot. Finish work and release manual control.','据付待ち。作業の終了後に遠隔操作を解除してください。'))+
    '</strong><div>'+button('fleet',D('Fleet','配車'))+'</div></div>':'')+
@@ -162,7 +178,8 @@ export function metalFlow(w,bus,ui){
    (e.coater?item(D('Crucible','るつぼ'),num(m.crucible*100)+'%'):'')+item(D('Glass heater','ガラス保温・再加熱'),num(r?.reheat||0,3)+' kW')+'</div>':'')+
   (j?.stage==='control'?'<div class="prod-stock">'+item(D('Control commands','制御指令'),j.commands||0)+item(D('Motor turns','モーター回転数'),num(j.turns||0))+'</div>':'')+
   winding+'</details>'+(factory?fold('design',elements?D('Test circuits & controls','試験回路と制御'):D('Design and parts','設計と部品'),designIntro(w,ui)):'')+
-  '<details class="panelFold" data-section="make"><summary>'+D('Materials, time and manufacturing orders','必要な材料と時間・製造の指示')+'</summary>'+
+  '<details class="panelFold" data-section="make"><summary>'+D('Materials, time and manufacturing orders','必要な材料と時間・製造の指示')+
+   '<span class="recipePreview">'+[...new Set(group[2].map(recipePart))].map(k=>'<span>'+partIcon(k,name(k))+name(k)+'</span>').join('')+'</span></summary>'+
   '<div class="metal-recipes'+(factory?' machineRecipes':'')+'" data-tab="'+metalTab+'">'+cards+'</div><p><small>'+(factory?D(
    'Check input stocks and the circuit schedule. The reported times assume rated power. Power commutation uses imported electronics.',
    '材料の在庫と電力の時間割を確認してください。表示時間は定格時の目安。転流には地球製の電力変換器を使います。'):optical?D('One transfer arm and power circuit. The polar vacuum replaces a chamber. The builder delivers finished sets from the dock.',
@@ -182,22 +199,22 @@ function mounts(w,{D,ja,button,duration}){
   if(!b||w.health?.[id]?.stripped)return ''
   const part=exchangePart(b)
   return button('exchange:'+(builder?'builder:':'rover:')+index,
-   title(id)+' · '+num(100*b.wear)+'% · '+metalName(part,ja)+' × '+exchangeCount(b,part)+' ›',b.wear>=.8?'hot':'')
+   partIcon(part,metalName(part,ja))+title(id)+' · '+num(100*b.wear)+'% · '+metalName(part,ja)+' × '+exchangeCount(b,part)+' ›',b.wear>=.8?'hot':'')
  }).join('')
  if(active?.action==='local')rows.push('<p>'+title(active.actor)+' → '+title(active.target)+'　'+metalName(active.part,ja)+
   '　'+num(100*active.progress)+'% '+button('cancelFit:'+active.number,D('Cancel','中止'))+'</p>')
  for(const [part,n] of Object.entries(w.metal.stock)){
   if(n<1||exchangeParts.includes(part))continue
   if(machineSpecs[part]||['pv','reflector','insulation'].includes(part)){
-   rows.push(button('kit:'+part,metalName(part,ja)+' × '+n+' → '+D('Build','設置')))
+   rows.push(button('kit:'+part,partIcon(part,metalName(part,ja))+metalName(part,ja)+' × '+n+' → '+D('Build','設置')))
    continue
   }
   if(['beam','column','tie','brace'].includes(part)){
-   rows.push(button('member:'+part,metalName(part,ja)+' → '+D('Construction','建設'),'',!w.cells.length))
+   rows.push(button('member:'+part,partIcon(part,metalName(part,ja))+metalName(part,ja)+' → '+D('Construction','建設'),'',!w.cells.length))
    continue
   }
   if(part==='cable'){
-   rows.push(button('port',D('Al line → guest','月で作ったアルミ線で客機に給電する'))+(w.realism.remote&&!w.fission?.ready&&!w.fission?.extension?button('fission',D('Extend HV line','高圧線延長')):''))
+   rows.push(button('port',partIcon(part,metalName(part,ja))+D('Al line → guest','月で作ったアルミ線で客機に給電する'))+(w.realism.remote&&!w.fission?.ready&&!w.fission?.extension?button('fission',D('Extend HV line','高圧線延長')):''))
    continue
   }
   const targets=localTargets(w,part)
@@ -210,7 +227,7 @@ function mounts(w,{D,ja,button,duration}){
    options.push('<option '+(q.err?'disabled ':'')+'value="'+actor+':'+target+'">'+label+'</option>')
   }
   const label=metalName(part,ja)+' · '+metalMass[part]+' kg'
-  rows.push('<div class="prod-tools"><b>'+label+'</b><select aria-label="'+label+'" id="fit-'+part+'">'+options.join('')+'</select>'+
+  rows.push('<div class="prod-tools"><b>'+partIcon(part,metalName(part,ja))+label+'</b><select aria-label="'+label+'" id="fit-'+part+'">'+options.join('')+'</select>'+
    button('fitMetal:'+part,D('Install','組み込む'),'',!!active||!options.some(s=>!s.includes('disabled')))+'</div>')
  }
  return (service?'<div class="prod-tools"><b>'+D('Lunar vehicle service','月で作った機体の駆動・制御部品を交換する')+'</b><div>'+service+'</div></div>':'')+

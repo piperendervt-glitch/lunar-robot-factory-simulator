@@ -3,6 +3,7 @@ import {init,request,command} from '../src/sim.mjs'
 import {configure} from '../src/power.mjs'
 import {presets} from '../src/manifest.mjs'
 import {earthDisplay} from '../src/earth.mjs'
+import {metalQuote} from '../src/metallurgy.mjs'
 import {machine,production,samplePower,powerChart} from '../src/production-ui.mjs'
 
 const ui=ja=>({ja,D:(en,jp)=>ja?jp:en,elapsed:t=>'T+'+t,name:k=>k||'Frame',
@@ -40,6 +41,30 @@ for(const preset of ['intro','standard','realistic']){
  const w=init(presets.minimum)
  assert.match(production(w,en),/No mining rover/)
  assert.doesNotMatch(production(w,jp),/NaN|undefined|Infinity/)
+}
+{
+ // Packed feed is present, but this build requires material from the sieve.
+ // Prerequisites link to the right screens, and previews have no commands.
+ const w=init()
+ const {input}=metalQuote(w,'lRover')
+ w.feed=w.packedFeed=input.feed
+ w.metal.stock.motor=input.motor-1
+ const rover=lang=>production(w,{...lang,metalTab:10}).split('<article id="recipe-lRover"')[1].split('</article>')[0]
+ const before=JSON.stringify(w)
+ for(const lang of [en,jp]){
+  const card=rover(lang)
+  for(const cmd of ['item:mre','item:lathe','item:driver','production','metals:8:motor'])
+   assert.ok(card.includes('data-key="'+cmd+'"'),cmd)
+  assert.match(card,lang.ja?/不足 × 1 · 生産/:/Short by × 1 · Production/)
+  const preview=card.split('<template>')[1]
+  assert.doesNotMatch(preview,/<button|data-key=/)
+  assert.ok(preview.includes(lang.D('Equipment needed','必要な設備')))
+  assert.ok(preview.includes(lang.D('Production · sieve','生産・ふるい')))
+ }
+ assert.equal(JSON.stringify(w),before)
+ w.metal.stock.motor=input.motor
+ w.packedFeed=0
+ assert.doesNotMatch(rover(en),/data-key="(metals:8:motor|production)"/)
 }
 {
  const w=init()

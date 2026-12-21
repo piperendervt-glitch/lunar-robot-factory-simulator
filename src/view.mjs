@@ -36,6 +36,7 @@ import {metalWorks,fitWheels,bedJob} from './metal-view.mjs'
 import {machineWorks,fitBody,stockGuard} from './machine-view.mjs'
 import {foldout,opticalTracker,planarReflection,iceLighting} from './optical-view.mjs'
 import {portView} from './service-view.mjs'
+import {deckPanel,deckWidth} from './deck-panel.mjs'
 import {spaceportView} from './port-view.mjs'
 import {driverSlot,driverView} from './driver-view.mjs'
 import {flightView,approachCamera} from './flight-view.mjs'
@@ -48,7 +49,7 @@ import {RECEIVER,mirrorBeam,filmOffset} from './solar.mjs'
 import {unroll,rates} from './power.mjs'
 import {armTime,docked} from './realism.mjs'
 import {fitProgress,JOINT} from './masonry.mjs'
-import {member,memberKey,brokenMember,fittingTool,catalog,stays} from './masonry-view.mjs'
+import {member,memberKey,brokenMember,fittingTool,stays} from './masonry-view.mjs'
 const pi=Math.PI,V=(...p)=>new T.Vector3(...p),smooth=x=>clamp(x)**2*(3-2*clamp(x))
 const loc=(o,x=0,y=0,z=0)=>{o.position.set(x,y,z);return o}
 const tipRotation=({nx,ny,angle})=>new T.Quaternion().setFromAxisAngle(V(-ny,nx,0),angle)
@@ -468,34 +469,8 @@ export function view(canvas){
  // through the skin. Doors, bridge and collector lane stay unobstructed.
  const bays={}
  function socket(kind,x){
-  const dark='242d38',steel='a3acb8',white='e4e7e9',gold='edb84d'
-  const width=kind==='parcel'?.18:kind==='methane'?.58:.74
-  const panel=make(base,()=>{
-   B(0,0,0,width,.16,.46,steel,.014)
-   B(0,-.088,0,width-.03,.02,.434,dark)
-   if(kind==='rack'){
-    for(let i=0;i<6;i++){
-     const z=.17-i*.068
-     B(0,-.11,z,.64,.037,.056,white)
-     for(let j=-6;j<=6;j++)B(j*.035,-.133,z,.017,.01,.044,'111922')
-     B(-.28,-.135,z,.042,.012,.02,'de511b')
-    }
-   }else if(kind==='tank'||kind==='methane'){
-    for(const sign of [-1,1]){
-     const x=sign*width*.21
-     C(x,-.105,0,.098,.375,white,16,.024)
-     C(x,-.105,0,.1,.047,kind==='tank'?'377c94':gold,16)
-     for(const z of [-.136,.136])C(x,-.105,z,.1,.02,steel,16)
-    }
-   }else if(kind==='extractor'){
-    for(const sign of [-1,1]){
-     B(.22*sign,-.12,0,.192,.07,.36,white,.012)
-     for(let j=0;j<5;j++)B(.22*sign,-.165,.12-j*.06,.16,.03,.022,'586574')
-    }
-    C(0,-.14,0,.09,.36,gold,14)
-    for(let i=-1;i<=1;i++)C(0,-.14,i*.128,.101,.024,steel,14)
-   }else B(0,-.11,0,.102,.04,.128,gold)
-  },x,-1.43,1.295)
+  const width=deckWidth(kind)
+  const panel=make(base,()=>deckPanel(kind),x,-1.43,1.295)
   bind('socket-'+kind,[panel])
   tag(panel,'equipment',kind)
   const status=add(panel,new T.Mesh(new T.BoxGeometry(width*.74,.015,.014),
@@ -644,11 +619,7 @@ export function view(canvas){
   B(0,0,-.092,.31,.082,.047,'ffa128',.012)
   for(let i=-8;i<=8;i++)B(.017*i,0,-.144,.011,.072,.065,'edb84d')
  })
- const cartridge=make(scene,()=>{
-  B(0,0,-.08,.29,.18,.15,'586574',.024,.012)
-  for(const x of [-.093,.093])B(x,0,-.08,.03,.19,.158,'ffa128')
-  B(0,-.096,-.08,.098,.009,.061,'f3f1e8')
- })
+ const cartridge=make(scene,H.maintenanceCartridge)
  const towLine=make(scene,()=>C(0,0,0,.012,1,'edb84d',8))
  const jumper=make(scene,leadPair)
  const fixedParts=[]
@@ -1892,7 +1863,6 @@ export function view(canvas){
   }
   return {project,post,panDelta,ground:(x,y,h)=>project(V(x,y,road(x,y)+h)),r:r?project(fleet[u.rover||0].o.localToWorld(V(0,0,1.44))):[0,0,false]}
  }
- let pictures
  return {draw,primeFlight,setAnimationLoop:remote.setAnimationLoop,startXR:remote.startXR,endXR:remote.endXR,
   buildRay(x,y){
    if(remoteActive)return null
@@ -1901,7 +1871,11 @@ export function view(canvas){
    return z=>deckPoint(line.origin,line.direction,z)
   },
   get xr(){return renderer.xr.isPresenting},
-  info:__QA__?renderer.info:null,thumbnails:()=>pictures??=catalog(renderer),pick(x,y,build,groundOnly=false){
+  info:__QA__?renderer.info:null,iconRenderer:renderer,iconHeap(){
+   const material=looseSoil.clone()
+   material.onBeforeCompile=looseSoil.onBeforeCompile
+   return new T.Mesh(heapGeometry(),material)
+  },pick(x,y,build,groundOnly=false){
   if(remoteActive)return remote.pick(x,y,build,groundOnly)
   ray.setFromCamera(new T.Vector2(2*x/W-1,1-2*y/Ht),cam)
   if(build&&!groundOnly){

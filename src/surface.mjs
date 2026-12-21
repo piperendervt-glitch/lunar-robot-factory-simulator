@@ -146,6 +146,10 @@ function paintMaterial(glow,enable,sets,key,clip,finish){
  return material
 }
 
+// Detached objects have their original base pigment and finish, no dust,
+// powered emitters, exposure history or projected weathering.
+export const specimenPaint=()=>paintMaterial({value:0},{value:new T.Vector3(0,0,1)},[],'specimen',null)
+
 export function surfaces(glow,layer){
  const enable={value:new T.Vector3(1,1,1)},materials=new Map(),baked=new Map(),photos=new Map()
  for(const name of Object.keys(__TEXTURES__)){

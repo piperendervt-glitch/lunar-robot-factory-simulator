@@ -5,12 +5,14 @@ import {driverStructure} from './driver-structure.mjs'
 import {driverMap} from './driver-map.mjs'
 import {surveyPlots,bindSurvey} from './driver-survey-ui.mjs'
 import {townStock} from './town.mjs'
-import {townCargo} from './town-cargo.mjs'
-import {metalName} from './metallurgy.mjs'
+import {icon} from './icons.mjs'
+import {routeBill,shipmentIcon} from './production-items.mjs'
 import {fold,overview} from './panel.mjs'
 import {blockedWork} from './route-report.mjs'
 
 const fmt=(x,n=1)=>Number.isFinite(x)?x.toFixed(n):'—'
+const trackIcon=({gap,banks,storage,switching},D)=>icon('route:driver',D('Mass driver','マスドライバー'),{gap,banks,storage,switching})
+const bucketIcon=(bucket,D)=>icon('route:bucket',D('Launch cart','射出台車'),{bucket})
 const row=(k,v)=>'<div class="spread wrap"><small>'+k+'</small><b class="mono">'+v+'</b></div>'
 const num=(name,label,value,step=1)=>'<label>'+label+' <input type="number" step="'+step+'" name="'+name+'" value="'+value+'"></label>'
 const choose=(name,label,value,options)=>'<label>'+label+' <select name="'+name+'">'+Object.entries(options).map(([k,v])=>
@@ -85,6 +87,10 @@ export function driverWork(w,draft,work,at=0){
   fillHeight:seg?.fillHeight??d?.fillHeight??1,bucket:d?.bucket||10})
  if(work==='extend')delete draft.options.work
 }
+export function driverWorkTime(q,change=false,renew=false,at=0){
+ const s=q.seg
+ return q.eta+s.work*600+s.trips*(120+(change?0:renew?at+50:q.length-50)*4)
+}
 export function driverEditor(w,draft,ui,full=false){
  const {D,ja,button,duration}=ui
  const a=alignment(draft),q=driverPlan(w,a),l=w.driver||a
@@ -93,7 +99,8 @@ export function driverEditor(w,draft,ui,full=false){
  const actions={extend:D('Extend by 100 m','100 m 延ばす'),upgrade:D('Add equipment','設備を増やす'),repair:D('Repair','修理する'),bucket:D('Replace cart','台車を替える')}
  const title=actions[a.work]||(l.length?actions.extend:D('Build 100 m','100 m 施工'))
  const seg=renew&&l.sections?.[a.at/100]
- let html=full?'':'<div class="spread"><h2>'+D('Mass driver','マスドライバー')+'</h2>'+button('routeCancel','×')+'</div>'+
+ const picture=change?bucketIcon(a.bucket,D):trackIcon(q.line||l,D)
+ let html=full?'<b class="routeName">'+picture+title+'</b>':'<div class="spread"><h2 class="routeName">'+picture+D('Mass driver','マスドライバー')+'</h2>'+button('routeCancel','×')+'</div>'+
   button('driverMap',D('Plan on map & profile','地図と断面図で計画'),'main')
  html+='<p>'+(!w.driver?D('Pick a start within 30 m of the dock, at Y ≤ −5 m. Then pick a direction.','ドックから30 m以内、Y が −5 m 以下で始点を選び、次に方位を選びます。'):
   D('Built ','建設済み ')+l.length+' m　'+fmt(l.az,2)+'° / '+l.pitch+'°')+'</p>'+
@@ -131,7 +138,7 @@ export function driverEditor(w,draft,ui,full=false){
   button('routeLay',title,'hot',!!q.err)+button('earth',D('Order','調達'))+'</div>'
  if(q.seg){
   const s=q.seg
-  const eta=q.eta+s.work*600+s.trips*(120+(change?0:renew?a.at+50:q.length-50)*4)
+  const eta=driverWorkTime(q,change,renew,a.at)
   html+=row(D('Equipment / trips','機材 / 往復'),fmt(s.kg)+' kg / '+(q.trips??'—')+D(' runs','便'))+
    row(D('Work / rated time','工事 / 定格工期'),fmt(s.work,0)+' kWh · '+duration(eta))+
    (change?'':row(D('Cut / fill','切土 / 盛土'),fmt(s.cut)+' / '+fmt(s.fill)+' m³')+
@@ -139,8 +146,8 @@ export function driverEditor(w,draft,ui,full=false){
    fold('worksStructure',D('Support details','支えの詳細'),strength(q.structure,D)+
     row(D('Expansion at Δ250 K','伸び Δ250 K'),fmt(joint.metres,3)+' m'+(joint.buckled?D(' · buckle','・座屈') :'')))
  }
- if(q.parts&&Object.keys(q.parts).length)html+='<small>'+D('Parts · needed / in stock','部材・必要数 / 在庫')+'</small><div class="routeBill">'+Object.entries(q.parts).map(([k,n])=>'<span class="'+(q.missing?.includes(k)?'red':'')+'">'+
-  (townCargo[k]?.[ja?4:3]||metalName(k,ja))+' '+n+' / '+fmt(townStock(w,k),0)+'</span>').join('')+'</div>'
+ if(q.parts&&Object.keys(q.parts).length)html+='<small>'+D('Parts · needed / in stock','部材・必要数 / 在庫')+'</small>'+
+  routeBill(w,q,townStock,n=>fmt(n,Number.isInteger(n)?0:2),ui)
  return {html,preview:{...q,kind:'driver',waypoints:draft.points}}
 }
 const targets=D=>({test:D('Captive test','保持試射'),surface:D('Surface','弾道輸送'),orbit:D('Lunar orbit','月周回'),l1:'L1',escape:D('Escape','脱出'),asteroid:D('Asteroid transfer','小惑星移行')})
@@ -239,7 +246,7 @@ export function driverPanel(w,values,ui,preview){
  const title=D('Mass driver','マスドライバー')
  const l=preview||d||pilot
  const site=button('route:driver',D('Build, extend or repair','建設・延伸・修理'))+(d?button('watchDriver',D('View site','現地を見る')):'')+button('spaceport',D('Spaceport','宇宙港'))
- let html=overview('<b>'+title+'　'+(preview?D('Plan ','計画 ')+l.length+' m':!d?.length&&!d?.job?D('Not built','未建設'):
+ let html=overview('<b class="routeName">'+trackIcon(l,D)+title+'　'+(preview?D('Plan ','計画 ')+l.length+' m':!d?.length&&!d?.job?D('Not built','未建設'):
   D('Track length ','走路 ')+(d.length||0)+' m　'+phase(d?.job?.phase||d?.shot?.phase,D))+'</b>'+
   (!d?.length?'<small>'+D('An electric track accelerates cargo. A 100 m section allows a captive test. The map shows a possible alignment.','電力で荷物を加速する走路です。100 m で試射できます。地図には計画例を表示します。')+'</small>':''))
  if(w.lineWork?.plan?.kind==='driver')html+=blockedWork(w,D,button)
@@ -253,12 +260,12 @@ export function driverPanel(w,values,ui,preview){
  for(const [i,s] of d.sections.entries())if(s.broken)html+='<p class="caution">'+section(i*100)+'　'+D('Broken · needs repair','破損・修理が必要')+'</p>'
  if(d.failures?.length)html+=fold('breaks',D('Failures','破損の記録'),d.failures.slice().reverse().map(f=>row(duration(f.t),failure(f,D))).join(''))
  html+='<div class="mainActions">'+site+'</div>'+
-  '<p>'+D('Target ','目標 ')+labels[o.target]+D('　Cargo ','　積み荷 ')+goods[o.key]+' '+(q.net??o.kg)+' kg</p>'+
+  '<p>'+D('Target ','目標 ')+labels[o.target]+D('　Cargo ','　積み荷 ')+shipmentIcon(o.key,goods[o.key])+goods[o.key]+' '+(q.net??o.kg)+' kg</p>'+
   '<details class="panelFold" data-section="shot"><summary>'+D('Cargo, destination and acceleration','積み荷・行き先と加速の指定')+'</summary>'+
   '<div class="driverFields" id="shotPlan">'+targetFields(o,D)+
   (o.target==='test'?'':choose('key',D('Cargo','積み荷'),o.key,goods))+num('seconds',D('Period s','周期 s'),o.seconds)+
   num('braces',D('Braces','補強台'),o.braces)+(o.target==='test'?'':num('receiverUnits',D('Receiver sets to add','追加する受け手の組数'),o.receiverUnits))+'</div>'+
-  '<small>'+D('Each brace adds 12 kg and raises the cargo rating by 90 g. Available ','補強台 1 台につき 12 kg 増え、耐加速が 90 g 上がります。在庫 ')+(w.equipment.launchBrace??0)+'</small>'
+  '<small>'+icon('cargo:launchBrace',D('Brace','補強台'))+D('Each brace adds 12 kg and raises the cargo rating by 90 g. Available ','補強台 1 台につき 12 kg 増え、耐加速が 90 g 上がります。在庫 ')+(w.equipment.launchBrace??0)+'</small>'
  html+='</details>'
  if(remote)html+='<div class="flex wrap">'+button('shot:predict',D('Request site prediction','現地に予測を照会'))+
   '<small>'+(matched?D('Report at ','予測受信　T＋')+duration(report.t):D('Flat estimate. Request a site prediction to check the supports.','地形未観測。平面で概算しています。支えの強さは現地に予測を照会してください。'))+'</small></div>'
@@ -269,7 +276,7 @@ export function driverPanel(w,values,ui,preview){
   const ship=d.customers[o.target],incoming=ship?.incoming??ship
   const blocked=o.target==='surface'&&(!a.impact||a.err||Math.abs(a.range-q.range)>1)
   html+=throughput(w,d,q,D)+
-   row(D('Cart · needed / installed','台車の重さ・必要 / 現在'),fmt(q.requiredBucket,0)+' / '+fmt(q.bucket,0)+' kg')+
+   row(bucketIcon(q.bucket,D)+D('Cart · needed / installed','台車の重さ・必要 / 現在'),fmt(q.requiredBucket,0)+' / '+fmt(q.bucket,0)+' kg')+
    row(D('Loading · dock feeder and hoist','構内搬送機と巻き上げ機で積載'),q.lifts+D(' trips · ',' 便 · ')+duration(rate.load))+
    (o.target==='test'?'':row(D('Packed / receiver now','梱包後 / 現在の受取能力'),fmt(q.kg)+' / '+fmt(q.receiverKg)+' kg'))+
    fold('prediction',D('Speed, energy and strength','速度・電力量と強度の予測'),'<div class="driverData">'+row(D('Release','射出速度'),fmt(q.speed,2)+' m/s')+
@@ -307,7 +314,7 @@ export function driverPanel(w,values,ui,preview){
  }else html+='<p class="caution">'+reason(q.err,D)+'</p>'
  if(d.job)html+=row(D('Construction · cart runs','工事・敷設機往復'),d.job.trip+' / '+d.job.trips)
  for(const n of [...d.depots||[],d.net])if(n)html+=row(D('Depot','受取所')+' · '+fmt(n.range,0)+' m',
-  Object.entries(n.cargo).map(([k,v])=>goods[k]+' '+fmt(v)+' kg').join(' / ')||'—')
+  Object.entries(n.cargo).map(([k,v])=>shipmentIcon(k,goods[k])+goods[k]+' '+fmt(v)+' kg').join(' / ')||'—')
  if(d.result)html+=row(D('Last handoff','直近の受け取り'),(d.result.caught?D('Caught','捕集'):D('Lost','喪失'))+' · '+goods[d.result.key]+' '+fmt(d.result.net)+' kg · '+credits(d.result.revenue))
  if(d.flying?.length)html+=row(D('In flight / next arrival','飛行中 / 次の到着'),d.flying.length+' · '+duration(Math.min(...d.flying.map(f=>f.due))-w.t))
  if(d.blocked)html+='<p class="caution">'+reason(d.blocked,D)+'</p>'
@@ -316,6 +323,6 @@ export function driverPanel(w,values,ui,preview){
   row(D('Escape in 365 days','365日間の脱出量'),fmt(yearlyKg(w)/1000,3)+' / 1,000 t')+'</div>'+
   '<p>'+D('Trial uses sinter feed. Sealed liquids need a 1 kg flight tank. Machines ship whole.','試射は焼結材を保持。液体には密閉缶 1 kg が必要。機材は一式単位。')+
   '　'+D('Unbraced rating','補強前の耐加速')+' '+payloadLimits[o.key]+' g　'+D('At 3 g people would need','人は 3 g で')+' '+fmt(driverLength(2380,3)/1000)+' km'+D(' to escape. Use a lander.',' 必要なため着陸機を使用。')+'</p>'+
-  '<div class="flex wrap">'+button('shot:reserve',d.robot?goods[d.robot.id]:d.reserve?D('Cancel robot hold','発送保留を解除'):D('Hold next lunar robot','次の月で作ったロボットを発送用に保留'),d.reserve?'sel':'',!!d.robot)+button('winter:task',D('Annual projects','年間の取り組み'))+'</div>')
+  '<div class="flex wrap">'+button('shot:reserve',d.robot?shipmentIcon(d.robot.id,goods[d.robot.id])+goods[d.robot.id]:d.reserve?D('Cancel robot hold','発送保留を解除'):D('Hold next lunar robot','次の月で作ったロボットを発送用に保留'),d.reserve?'sel':'',!!d.robot)+button('winter:task',D('Annual projects','年間の取り組み'))+'</div>')
  return html
 }

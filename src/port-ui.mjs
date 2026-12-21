@@ -11,6 +11,9 @@ import {nextCrewWindow} from './crew.mjs'
 import {rates} from './power.mjs'
 import {scour} from './deposition.mjs'
 import {actions,overview,fold} from './panel.mjs'
+import {icon} from './icons.mjs'
+import {metalName} from './metallurgy.mjs'
+import {partIcon,partSource,shipmentIcon} from './production-items.mjs'
 
 const field=id=>document.getElementById('port29-'+id)
 const n=id=>field(id)?.valueAsNumber
@@ -49,12 +52,21 @@ export function spaceportHTML(w,{D,ja,button,credits,elapsed,cargoList}){
  const p=w.port,c=p.cryo,g=p.bridge,aprons=w.aprons||[]
  const action=(id,v,disabled=false,style='')=>button('spaceport:'+id,v,style,disabled)
  const kg=x=>(x||0).toFixed(2)+' kg'
+ const plate=partIcon('plate',D('Sheet','鋼板'))
+ const beacon=partIcon('earthBeacon',itemName('earthBeacon',ja))
+ const crane=icon('town:crane',D('Crane','クレーン'))
  const option=(k,t)=>'<option value="'+k+'">'+t+'</option>'
  const input=(id,v,min,max,step=1)=>'<input type="number" id="port29-'+id+'" style="width:84px" value="'+v+'" min="'+min+'" max="'+max+'" step="'+step+'" required>'
  const build=(task,o,id,label)=>{
   const q=terminalQuote(w,task,o)
+  const key={seal:'cargo:earthSeam',guide:'cargo:earthBeacon',cold:'cargo:earthCold',retrofit:'cargo:earthHydro',
+   bridge:'cargo:earthCollar',wall:'port:wall'}[task]
+  const part=k=>Object.hasOwn(w.metal.stock,k)?metalName(k,ja):itemName(k,ja)
+  const required=Object.entries(q.parts||{}).map(([k,n])=>partIcon(k,part(k))+part(k)+' '+(k==='plate'?n+' kg':'× '+n)).join(' · ')
+  const source=q.missing?button(partSource(q.missing),partIcon(q.missing,part(q.missing))+part(q.missing)+' · '+
+   (Object.hasOwn(w.metal.stock,q.missing)?D('Production','生産'):D('Earth','地球から補給'))+' ›'):''
   const err=q.missing?D('Need ','要 ')+(q.missing==='plate'?D('sheet','鋼板'):q.missing==='beam'?D('beams','梁'):q.missing==='bolt'?D('bolts','ボルト'):q.missing==='cable'?D('lunar cable','月で作った線'):itemName(q.missing,ja)):q.err?portError(q.err,D):''
-  return action(task+(id==null?'':'/'+id),label+(err?'<small>'+err+'</small>':''),!!err)
+  return action(task+(id==null?'':'/'+id),icon(key,label)+'<span>'+label+(err||required?'<small>'+(err||required)+'</small>':'')+'</span>',!!err,'portBuild')+source
  }
  const station=(a,i)=>{
   const open=i===-1?!p.guest:!w.landers.some(l=>l.x===a.x&&l.y===a.y)
@@ -63,11 +75,11 @@ export function spaceportHTML(w,{D,ja,button,credits,elapsed,cargoList}){
   if(a.paved&&!a.damage){
    if(!a.sealed)controls.push(build('seal',{pad:i},i,D('Seal joints · Earth kit','清掃・封止　輸入充填材')))
    if(!a.guide)controls.push(build('guide',{pad:i},i,D('Beacon · 2 kg sheet + wire + Earth kit','灯と標識　鋼板 2 kg ＋ 電線 ＋ 輸入標識')))
-   else controls.push(action('beacon/'+i,(a.lit?'● ':'○ ')+D('Guide lights · 60 W ','誘導灯・標識 60 W ')+(a.guide.on?'ON':'OFF'),false,a.guide.on?'sel':''))
+   else controls.push(action('beacon/'+i,beacon+(a.lit?'● ':'○ ')+D('Guide lights · 60 W ','誘導灯・標識 60 W ')+(a.guide.on?'ON':'OFF'),false,a.guide.on?'sel':''))
    if(i!==-1&&bermSections(a)===BERM_LOADS&&!a.wall)controls.push(build('wall',{pad:i},i,D('Revetment · 2 beams + 12 kg sheet + 4 bolts','土留め　梁 2 ＋ 鋼板 12 kg ＋ ボルト 4')))
    if(i!==-1){
-    if(a.crane)controls.push(action('crane/'+i,D('Release crane on rail #','クレーン解除・線路 #')+a.crane.line))
-    else for(const z of linkCranes(w,a))controls.push(action('crane/'+i+'/'+z.id+'/'+z.line,D('Crane #','クレーン #')+z.id+D(' → rail #',' → 線路 #')+z.line))
+    if(a.crane)controls.push(action('crane/'+i,crane+D('Release crane on rail #','クレーン解除・線路 #')+a.crane.line))
+    else for(const z of linkCranes(w,a))controls.push(action('crane/'+i+'/'+z.id+'/'+z.line,crane+D('Crane #','クレーン #')+z.id+D(' → rail #',' → 線路 #')+z.line))
    }
   }
   return '<p><b>'+(i<0?D('Crew & guest','有人・探査機'):'P'+(i+1))+'　'+a.x+' / '+a.y+' m</b>　'+
@@ -77,7 +89,7 @@ export function spaceportHTML(w,{D,ja,button,credits,elapsed,cargoList}){
    '<div class="flex wrap">'+controls.join('')+'</div>'
  }
  const slots=p.slots?.filter(s=>s.at>=w.t).length||0
- let html=overview(D('Crew and visitor pad · ','有人便・探査機の着陸場 ・ ')+
+ let html=overview(icon('route:spaceport',D('Landing pad','着陸場'))+D('Crew and visitor pad · ','有人便・探査機の着陸場 ・ ')+
   (p.damage?D('Damaged','損傷あり'):p.paved?D('Paved','舗装済み'):D('Unpaved','未舗装'))+
   (p.guest?D(' · In use',' ・ 使用中'):D(' · Vacant',' ・ 空き'))+
   '<small>'+D('Cargo pads ','補給便の着陸場 ')+aprons.length+D(' · Upcoming movements ',' か所　発着予定 ')+slots+D('',' 件')+'</small>')+
@@ -89,18 +101,18 @@ export function spaceportHTML(w,{D,ja,button,credits,elapsed,cargoList}){
  html+=fold('pads',D('Landing pads, guidance & cargo','着陸場の整備・誘導と荷運び'),button('earth',D('Earth desk','地球との窓口'))+'<p>'+D('Pick cargo coordinates under Supply. Sinter and lay 180 kg or reserve the same mass of lunar sheet and lay. The mining rover can fill a berm with 800 kg of soil.',
   '「補給便」で地点を指定し、180 kg を焼結・敷設。月で作った鋼板を選んだ場合は予約後に同じ画面で敷設します。土手には採掘ローバーで砂 800 kg を盛ります。')+'</p>'+
   '<div class="flex wrap">'+button('supply',D('Supply & earthworks','補給便と土工'))+
-  action('steel/0',D('Reserve 180 kg sheet at ','鋼板 180 kg を予約　')+site.x+' / '+site.y,w.metal.stock.plate<180)+
-  action('steel/-1',D('Crew pad · reserve sheet','有人用に鋼板を予約'),w.metal.stock.plate<180)+'</div>'+
+  action('steel/0',plate+D('Reserve 180 kg sheet at ','鋼板 180 kg を予約　')+site.x+' / '+site.y,w.metal.stock.plate<180)+
+  action('steel/-1',plate+D('Crew pad · reserve sheet','有人用に鋼板を予約'),w.metal.stock.plate<180)+'</div>'+
   station(p,-1)+aprons.map(station).join('')+'<p class="hint">'+
   D('Use a commissioned crane within 4 m of both the ramp and the end cart. Set direct single-cart rail to timed and park an empty rover with an arm at the dock. Unlink for larger crates.',
    'ランプと終端台車から各 4 m 以内の月で作ったクレーンを接続。直通の 1 台編成を定時運転し、ドックに腕のある採掘ローバーを空荷で待機させます。100 kg を超える箱は接続を解除して採掘ローバーへ。')+'</p>')
  const old=reusePlan(100,w.economy),q=hydroPlan(100,w.economy),bus=rates(w)
  const liq=bus.loads.find(l=>l.id==='liquefier')
  const charge=(k,shadow)=>liquidEnergy(k,shadow).kwh.toFixed(1)+' kWh'
- let fuel='<p>'+D('Ice ','回収氷 ')+kg(w.ice)+' ・ '+D('Electrolysis & liquefaction ','電解・液化 ')+((liq?.kw||0)*(liq?.fraction||0)).toFixed(2)+' / 6 kW<br>'+
-  'LH₂　'+kg(c?.hydrogen)+' / '+COLD.hydrogen+' kg　　LO₂　'+kg(c?.oxygen)+' / '+COLD.oxygen+' kg<br><small>'+
+ let fuel='<p>'+partIcon('ice',D('Ice','氷'))+D('Ice ','回収氷 ')+kg(w.ice)+' ・ '+D('Electrolysis & liquefaction ','電解・液化 ')+((liq?.kw||0)*(liq?.fraction||0)).toFixed(2)+' / 6 kW<br>'+
+  partIcon('hydrogen',D('Liquid hydrogen','液体水素'))+'LH₂　'+kg(c?.hydrogen)+' / '+COLD.hydrogen+' kg　　'+partIcon('oxygen',D('Liquid oxygen','液体酸素'))+'LO₂　'+kg(c?.oxygen)+' / '+COLD.oxygen+' kg<br><small>'+
   D('Boil-off H₂ / O₂ ','蒸発累計 H₂ / O₂ ')+kg(c?.ventH)+' / '+kg(c?.ventO)+' ・ '+D('Electrical / heat ','電力消費 / 排熱 ')+(c?.kwh||0).toFixed(1)+' / '+(c?.heat||0).toFixed(1)+' kWh</small></p>'+
-  '<div class="flex wrap">'+action('liquefy',!w.equipment.earthCooler?D('Import ice liquefier','氷電解・液化・貯槽一式が必要'):c?.on?D('Stop liquefier','液化を停止'):D('Liquefy ice','氷から製造'),!w.equipment.earthCooler,c?.on?'sel':'hot')+
+  '<div class="flex wrap">'+action('liquefy',partIcon('earthCooler',itemName('earthCooler',ja))+(!w.equipment.earthCooler?D('Import ice liquefier','氷電解・液化・貯槽一式が必要'):c?.on?D('Stop liquefier','液化を停止'):D('Liquefy ice','氷から製造')),!w.equipment.earthCooler,c?.on?'sel':'hot')+
   (!p.cold?build('cold',{},null,D('Deploy shadow precooler','永久影に予冷器を配置')):D('Precooler installed','予冷器設置済み'))+button('polar',D('Mine ice','採氷'))+'</div>'+
   '<p><small>'+D('Mark a new ice cut ≥ 1.75 m from other cuts. Dispatch from the polar menu.','他の採掘点から 1.75 m 以上離して採氷点を追加。南極域から配車。')+'</small></p>'+
   '<div class="flex wrap">X '+input('x',23,-620,620,.1)+'　Y '+input('y',-12.8,-620,-2,.1)+action('survey',D('Mark cut','採氷点を指定'))+'</div>'+
@@ -112,7 +124,7 @@ export function spaceportHTML(w,{D,ja,button,credits,elapsed,cargoList}){
  if(p.own?.hydro)fuel+='<p class="aqua">'+D('Transferred · LH₂ ','移送済み　LH₂ ')+kg(p.own.hydrogen)+'　LO₂ '+kg(p.own.oxygen)+' / '+kg(p.own.required)+'</p>'
  const keys=['oxygen','water','metal','propellant'],names=D(['Oxygen','Water','Sheet','Propellant'],['酸素','水','鋼板','推進剤'])
  let cargo='<p>'+D('Moon orbit / Earth LEO · net Cr per kg, remaining paid demand in this 30-day period. Assumed prices.','月周回 / 地球低軌道　1 kg の手取り Cr と 30 日枠の残り需要。仮定価格。')+'</p>'
- cargo+=keys.map((k,i)=>'<div class="spread"><b>'+names[i]+' '+kg(orbitalStock(w,k))+'</b><small>'+['orbit','leo'].map(dest=>{
+ cargo+=keys.map((k,i)=>'<div class="spread wrap"><b>'+shipmentIcon(k,names[i])+names[i]+' '+kg(orbitalStock(w,k))+'</b><small>'+['orbit','leo'].map(dest=>{
   const m=marketQuote(w,dest,k,1)
   return m.net.toFixed(4)+' × '+Math.floor(m.remaining)+' kg'
  }).join('　/　')+'</small></div>').join('')

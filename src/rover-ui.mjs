@@ -7,6 +7,7 @@ import {durationLabel} from './rover-readout.mjs'
 import {init} from './sim.mjs'
 import {assemblyWork} from './realism.mjs'
 import {kits,specs,ROVER_LIMIT} from './power.mjs'
+import {icon} from './icons.mjs'
 
 const num=(n,d=2)=>Number.isFinite(n)?n.toLocaleString('en-US',{maximumFractionDigits:d}):'—'
 const kg=m=>num(m)+' kg'
@@ -24,7 +25,8 @@ export function flightDesigns(list,economy,D,button,key){
  if(!list.length)return '<small>'+D('Set the rover quantity below to configure each one.','下の欄で採掘ローバーの台数を増やすと、1 台ずつ構成を選べます。')+'</small>'
  return list.map((s,i)=>{
   const {mass,volume,price}=roverCargo(s,economy)
-  return '<div class="flightDesign">'+button(i?key+':'+i:key,D('Configure rover ','ローバーの構成 ')+flightNumber(i))+
+  const title=D('Rover ','採掘ローバー ')+flightNumber(i)
+  return '<div class="flightDesign">'+button(i?key+':'+i:key,icon('cargo:rover',title,s)+D('Configure rover ','ローバーの構成 ')+flightNumber(i))+
    '<small>'+D('Tray ','荷台 ')+kg(s.cap)+' · '+s.pack+' kWh<br>'+kg(mass)+' · '+num(volume)+' m³ · '+num(price)+' Cr</small>'+
    (list.length<ROVER_LIMIT?button('copyRover:'+i,D('+ Copy','＋ 同じ構成')):'')+'</div>'
  }).join('')
@@ -58,7 +60,7 @@ export function editRover(host,{D,spec,list,index=0,realism,economy,world,site,r
   '</select></label>'
  host.className='roverEditor'
  host.innerHTML='<div class="roverChoices">'+Object.entries(presetNames).map(([k,t])=>
-   '<button type="button" data-fit="'+k+'">'+t+'</button>').join('')+
+   '<button type="button" data-fit="'+k+'">'+icon('cargo:rover',t,roverPresets[k])+t+'</button>').join('')+
   '<button type="button" data-fit="default">'+D('Restore default','既定に戻す')+'</button></div>'+
   '<div class="roverGrid"><div><div class="roverFields">'+fields.map(field).join('')+'</div>'+
   '<div class="roverOptions">'+Object.entries(equipment).map(([k,t])=>
@@ -74,8 +76,8 @@ export function editRover(host,{D,spec,list,index=0,realism,economy,world,site,r
  const all=host.querySelector('[data-all]')
  const selection=()=>list?list.map((s,i)=>(i===index||all?.checked)?roverSpec(draft):s):draft
  const row=(label,value)=>'<div class="roverValue"><span>'+label+'</span><b>'+value+'</b></div>'
- const stock=(label,need,available)=>row(label,kg(need)+' <small class="'+(available<need?'red':'')+'">'+
-  D('stock ','在庫 ')+kg(available)+'</small>')
+ const stock=(key,label,need,available)=>row(icon('cargo:'+key,label)+label,kg(need)+' <small>'+
+  D('stock ','在庫 ')+kg(available)+'</small>'+(available<need?'<small class="red"> '+D('short by ','不足 ')+kg(need-available)+'</small>':''))
  function update(){
   const model=roverModel(draft),p=roverPreview(draft,realism.drive)
   const {mass,volume,price}=roverCargo(draft,economy)
@@ -105,8 +107,8 @@ export function editRover(host,{D,spec,list,index=0,realism,economy,world,site,r
   const probe={x:at.x,y:at.y,a:at.a,spec:draft},sample=fieldSample(scene,probe)
   const here=scene.terrain.estimated||at.stale?D('No reading','未受信'):
    durationLabel(parkedHours(model,model.pack,sample.kelvin,roverSolar(scene,probe,scene.sun),sample.heatLoss),D)
-  summary.innerHTML='<div class="roverTotals">'+
-   row(D('Rover mass','機体の総質量'),kg(mass))+row(D('Payload per trip','1 往復で運べる量'),kg(draft.cap))+'</div>'+
+  summary.innerHTML='<div class="roverTotals">'+icon('cargo:rover',D('Rover','採掘ローバー'),draft)+'<div>'+
+   row(D('Rover mass','機体の総質量'),kg(mass))+row(D('Payload per trip','1 往復で運べる量'),kg(draft.cap))+'</div></div>'+
    row(D('Level speed · full','平地の速さ（満載）'),num(p.speed,3)+' m/s')+
    row(D('Grade limit · full','登れる勾配（満載）'),num(p.grade*100,1)+'%')+
    row(D('100 m out and back','片道 100 m の往復'),num(p.wh)+' Wh')+
@@ -114,7 +116,7 @@ export function editRover(host,{D,spec,list,index=0,realism,economy,world,site,r
    row(D('Driving in shade','日陰で走れる時間'),num(p.hours,1)+' h')+
    row(D('Parked in darkness','暗所での待機時間'),num(p.dark,1)+' h')+
    row(reference?D('At selected rover','選択中の機体の位置で待機'):D('At landing site','着陸地点で待機'),here)+
-   (world?stock(D('Sinter feed','焼結材'),model.kit,world.feed)+stock(D('Imported parts','地球製の交換部品'),model.parts,world.spares)+
+   (world?stock('feed',D('Sinter feed','焼結材'),model.kit,world.feed)+stock('spares',D('Imported parts','地球製の交換部品'),model.parts,world.spares)+
     row(D('Assembly · one line','1 ラインの組立時間'),num(assemblyWork({roverSpec:draft},model.kit)/lineWatts/3600)+' h'):
     row(D('Packed volume','積み込み容積'),num(volume,3)+' m³')+row(D('Price per rover','機体 1 台の価格'),num(price)+' Cr'))+
    '<small>'+D('Estimates for level driving, empty out and full back. Solar output assumes low Sun from the rear quarter.',

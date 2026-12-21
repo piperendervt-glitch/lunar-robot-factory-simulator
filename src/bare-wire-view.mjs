@@ -4,15 +4,17 @@ import {tag} from './selection.mjs'
 import {pack} from './assemblies.mjs'
 import {cyl as C} from './mesh.mjs'
 
+export function wirePedestal(){
+ C(0,0,.03,.0032,.06,'b4a79a',8)
+ for(const z of [.042,.048,.054])C(0,0,z,.007,.0015,'d0c1aa',8)
+}
+
 // Only the surveyed route is drawn. One ceramic pedestal per conductor
 // at metre stations. The unspooled remainder stays inside the transport kit.
 export function barePair(scene,id,material,metres=100,kind='cable'){
  const radius=CABLE.diameter/(2000*Math.SQRT2)
  const wire=pack(()=>C(0,0,0,radius,1,'bdc4c8',6))
- const pin=pack(()=>{
-  C(0,0,.03,.0032,.06,'b4a79a',8)
-  for(const z of [.042,.048,.054])C(0,0,z,.007,.0015,'d0c1aa',8)
- })
+ const pin=pack(wirePedestal)
  const conductor=tag(new T.InstancedMesh(wire,material,10*metres+40),kind,id)
  const posts=tag(new T.InstancedMesh(pin,material,2*metres+8),kind,id)
  const pair=tag(new T.Group(),kind,id)

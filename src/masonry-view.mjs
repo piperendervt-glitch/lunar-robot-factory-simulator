@@ -5,7 +5,7 @@ import {box as B,cyl as C,rod as R,group,tilt,loft} from './mesh.mjs'
 import {pack} from './assemblies.mjs'
 import {FOOT} from './sim.mjs'
 import {clamp} from './physics.mjs'
-import {JOINT,shapes} from './masonry.mjs'
+import {JOINT} from './masonry.mjs'
 import {archRise,tieDepth} from './structure.mjs'
 
 const both=[-1,1],pi=Math.PI,turn=[0,pi,pi/2,-pi/2,0,0]
@@ -219,7 +219,7 @@ function keys(d,drive){
 }
 
 // Cut lunar threads take the same socket as an imported anchor.
-export function stays(d,tighten){
+export function stays(d,tighten,spacing=.466){
  const brass=d.localTie||d.fiberTie?'c3c5c1':'edb84d'
  const cord=h=>{
   if(!d.fiberTie)return C(0,0,h/2,.005,h,steel,10)
@@ -248,7 +248,7 @@ export function stays(d,tighten){
    for(const z of [0,d.h-.066])B(0,.012,z,.070,.058,.029,steel,.006)
    C(0,0,d.h-.038+delta,.02,.019,brass,6)
   })
-  else group([-.470,.466*s,-tieDepth(d)],-pi/2,()=>tilt([0,0,0],-pi/2,anchor))
+  else group([-.470,spacing*s,-tieDepth(d)],-pi/2,()=>tilt([0,0,0],-pi/2,anchor))
  })
 }
 
@@ -388,40 +388,3 @@ export function brokenMember(d){
  return g
 }
 
-// Orthographic product views are rendered once, from the actual meshes.
-// A render target leaves the live world camera and canvas untouched.
-export function catalog(renderer){
- const w=420,h=345,canvas=document.createElement('canvas')
- canvas.width=w;canvas.height=h
- const ctx=canvas.getContext('2d'),img=ctx.createImageData(w,h)
- const rgba=new Uint8Array(w*h*4),pictures={}
- const scene=new T.Scene(),camera=new T.OrthographicCamera(-.90,.90,.90*h/w,-.90*h/w,.1,10)
- camera.up.set(0,0,1);camera.position.set(2,-5,1.45);camera.lookAt(0,0,-.49)
- const light=new T.DirectionalLight(0xfff1d9,2.3),fill=new T.DirectionalLight(0xb6d8ff,1.5)
- light.position.set(-2,-4,6);fill.position.set(4,.5,2)
- scene.add(light,fill,new T.AmbientLight(0xe4edff,.9))
- const mat=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.93})
- // Supersample on a single framebuffer. With MSAA a readback can leave
- // the previous resolve buffer bound while the next mesh is being drawn.
- const target=new T.WebGLRenderTarget(w,h)
- target.texture.colorSpace=T.SRGBColorSpace
- const previous=renderer.getRenderTarget(),alpha=renderer.getClearAlpha()
- renderer.setClearAlpha(0)
- try{
-  for(const shape of Object.keys(shapes)){
-   const mesh=new T.Mesh(pack(()=>member({shape,h:1,axis:'x',faces:[1]})),mat)
-   scene.add(mesh)
-   renderer.setRenderTarget(target)
-   renderer.render(scene,camera)
-   renderer.readRenderTargetPixels(target,0,0,w,h,rgba)
-   for(let y=0;y<h;y++)img.data.set(rgba.subarray(4*w*y,4*w*(y+1)),4*w*(h-y-1))
-   ctx.putImageData(img,0,0)
-   pictures[shape]=canvas.toDataURL()
-   scene.remove(mesh);mesh.geometry.dispose()
-  }
- }finally{
-  renderer.setRenderTarget(previous);renderer.setClearAlpha(alpha)
-  target.dispose();mat.dispose()
- }
- return pictures
-}
