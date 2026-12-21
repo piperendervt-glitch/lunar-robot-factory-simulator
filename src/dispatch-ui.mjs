@@ -1,3 +1,5 @@
+import {builderLabel} from './builder-berths.mjs'
+import {sidingStatus} from './build-plans.mjs'
 import {icon,vehicleIcon} from './icons.mjs'
 import {itemName,items,tierName} from './manifest.mjs'
 import {available} from './reliability.mjs'
@@ -10,7 +12,7 @@ import {roverState} from './cockpit.mjs'
 import {movingTool} from './machine-duty.mjs'
 import {rates} from './power.mjs'
 import {builderPoint,sockets,metalSockets} from './selection.mjs'
-import {cell} from './sim.mjs'
+import {cell,roverInventory} from './sim.mjs'
 import {contracts} from './contracts.mjs'
 import {incidentLabel,jobLabel} from './station-panel.mjs'
 import {machine} from './production-ui.mjs'
@@ -66,12 +68,12 @@ function vehicle(w,kind,i,ui,bus){
  const job=w.jobs.find(j=>j.who===i)
  const lunar=builder?w.metal.builders?.[i]:r.machine
  const condition=machineCondition(lunar,D)
- const title=(lunar?D('Moon-made ','月で作った'):'')+(builder?D('Builder ','結合ロボット ')+(i?'B':'A'):name('rover')+' '+num(i))
+ const title=(lunar?D('Moon-made ','月で作った'):'')+(builder?D('Builder ','結合ロボット ')+builderLabel(i):name('rover')+' '+num(i))
  const idle=D('Idle','待機中')
  const state=h?.stripped?D('Stripped','部品取り済み'):h?.failed?D('Failure','故障'):w.tip?D('Offline','停止中'):
   w.maintenance?.active?.actor===id?jobLabel(w.maintenance.active,D):condition?condition:!available(w,id)?D('Unavailable','使用不可'):
   builder?w.lineWork?.who===i?D('Laying route','敷設中'):w.lost.includes(i)?D('Lost','脱落'):!job?idle:
-   (job.stuck?D('Stopped','停止'):job.p<1?D('Firing','焼結中'):job.phase==='back'?D('Returning','基地に戻っています'):D('Handling','施工中'))+' #'+job.id:
+   (job.stuck?D('Stopped','停止'):job.p<1?D('Firing','焼結中'):job.phase==='back'?D('Returning','基地に戻っています'):sidingStatus(job,D)||D('Handling','施工中'))+' #'+job.id:
   r.stale?D('No signal','通信途絶'):r.remote?D('Under manual control','遠隔操縦中'):r.stalled?D('Stuck','立ち往生'):
   r.retreat||r.jumpIn!=null||r.kwh===0||r.sliding||movingTool(r)||r.operation||r.cutDepth?roverState(w,r,i,D):
   w.teaching?.run?.i===i?D('Repeating step ','くり返し中　操作 ')+w.teaching.run.pc:
@@ -82,7 +84,8 @@ function vehicle(w,kind,i,ui,bus){
   packReadout(r,(bus||rates(w)).lights.rovers[i],D)
  const wear=h||lunar?Math.round(100*Math.max(h?.worst||0,lunar?.wear||0))+'%':D('Off','無効')
  const position=locate(w,{kind,id:i})
- const route=builder?(job?.path||[]).map(n=>'#'+n).join(' → '):r.goal?pos(r.goal):''
+ const path=job?.phase==='fetch'?job.siding?.slice().reverse():job?.phase==='park'?job.siding:job?.path
+ const route=builder?(path||[]).map(n=>'#'+n).join(' → '):r.goal?pos(r.goal):''
  const via=!builder&&r.path?.length?r.path.map(pos).join(' → '):''
  const details=via||builder&&route?'<details><summary>'+D('Path','経路')+'</summary>'+ (via||route)+'</details>':
   route&&w.realism.earthOnly?'<small>'+D('Only the destination was reported.','目的地のみ受信。')+'</small>':''
@@ -108,7 +111,13 @@ export function fleet(w,plan,ui){
   button('issue:'+index,D('Send','指示を送る'),'hot',!canAssign(w,i))+'</div></div><small class="tripNote">'+tripNote(w,i,destination(k),D)+'</small>').join('')
  const sites=w.sites.filter(s=>s.m>0).map(s=>'<option value="'+s.id+'">'+task(s.id)+' · '+Math.floor(s.m)+' kg</option>').join('')
  const options=w.rovers.map((r,i)=>'<option value="'+i+'">'+D('Mining rover ','採掘ローバー ')+num(i)+'</option>').join('')
- return '<div class="fleetRows">'+(rovers+builders||D('No vehicles. Plan a supply flight.','機体がありません。補給便で手配できます。'))+'</div>'+
+ const count=roverInventory(w)
+ return overview(D('Mining rovers · deployed ','採掘ローバー・展開済み ')+count.deployed+
+  D(' · in assembly or queued ',' ・ 組立・出庫待ち ')+count.assembling+D(' · in flight ',' ・ 飛行中 ')+count.inFlight+
+  D(' · aboard landed craft ',' ・ 着陸機内 ')+count.packed+
+  '<small>'+(count.exitFree?D('Assembly exit clear','搬出口は空き'):D('Assembly exit blocked','搬出口に機体あり'))+
+  ' · '+(count.dockBusy?D('Charging dock access blocked','充電ドック付近に機体あり'):D('Charging dock clear','充電ドックは空き'))+'</small>')+
+  '<div class="fleetRows">'+(rovers+builders||D('No vehicles. Plan a supply flight.','機体がありません。補給便で手配できます。'))+'</div>'+
   actions(rovers?button('teachMenu',D('Record or repeat','お手本を記録・くり返す')):button('supply',D('Plan supply flight','補給便を計画')),
    button('polar',D('Cargo routes','運搬経路')),button('schedule',D('Power priority','給電優先度')))+
   (rovers?fold('dispatch',D('Dispatch a mining rover','採掘ローバーの配車')+(plan.length?D(' · Drafts ',' ・ 未送信 ')+plan.length+D('',' 件'):''),

@@ -61,9 +61,17 @@ async function count(src){
  advanceTicks(w,ticks,undefined,(_,fast)=>{if(fast)mechanical++})
  assert.equal(mechanical,ticks)
  assert.ok(!r.stalled&&!w.tip)
- // Check the version independently and retain the v38 baseline for every lunar byte.
- assert.equal(w.v,src===live?39:38)
- return {hash:createHash('sha256').update(JSON.stringify({...w,v:38})).digest('hex'),calls:globalThis.pace44Calls}
+ // Verify the two new meters before comparing all older fields byte for byte.
+ assert.equal(w.v,src===live?40:38)
+ const {growth,waitLog,...previous}=w
+ if(src===live){
+  const pv=4*1361*6*.045/1000
+  assert.deepEqual(growth,{samples:[
+   [2232932048/30,1,7,pv,185799.24931952637],[2232938266/30,1,7,pv,146727.79728823935]]})
+  assert.deepEqual(waitLog,{runs:[[2232932048,2232940281,'idle']],totals:{idle:8233}})
+ }
+ const bytes=JSON.stringify(src===live?{...previous,v:38}:w)
+ return {hash:createHash('sha256').update(bytes).digest('hex'),calls:globalThis.pace44Calls}
 }
 async function compare(){
  const hook=registerHooks({load:instrument})

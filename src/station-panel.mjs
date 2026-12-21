@@ -1,3 +1,4 @@
+import {builderLabel} from './builder-berths.mjs'
 import {actors,actions,maintenanceQuote,cartridgeFor} from './maintenance.mjs'
 import {available,efficiency,playMm,lifeLeft} from './reliability.mjs'
 import {radioStatus,relayPrice,relayWindow} from './radio.mjs'
@@ -48,7 +49,7 @@ const machine=(id,D)=>{
  const m=/^(rover|builder|cell|solar)(\d+)$/.exec(id)
  if(!m||id==='solar0')return label(id,D)
  const i=Number(m[2])
- return {rover:D('Mining rover ','採掘ローバー ')+String(i+1).padStart(2,'0'),builder:D('Builder ','結合ロボット ')+(i?'B':'A'),
+ return {rover:D('Mining rover ','採掘ローバー ')+String(i+1).padStart(2,'0'),builder:D('Builder ','結合ロボット ')+builderLabel(i),
   cell:D('Cell ','セル ')+i,solar:D('Array ','追尾パネル ')+i}[m[1]]
 }
 export const jobLabel=(j,D)=>machine(j.actor,D)+' → '+machine(j.target,D)+' · '+

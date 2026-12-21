@@ -38,6 +38,7 @@ export function snapPart(cells,u,pointAt){
 export function chooseBuilder(w,who){
  if(who>=0)return who
  const first=suggestedBuilder(w)
+ if(w.equipment.builder>2)return first
  return builderIssue(w,first)&&!builderIssue(w,1-first)?1-first:first
 }
 

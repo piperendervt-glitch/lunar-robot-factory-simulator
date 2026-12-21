@@ -1,7 +1,7 @@
 // The imported skid has one enclosed transfer arm. A charge, its assays and
 // the tools to be used travel together until the last machining pass.
 import {SIGMA,E_SINTER,clamp} from './physics.mjs'
-import {defaultDesign,componentMass} from './machines.mjs'
+import {defaultDesign,componentMass,sharedIds} from './machines.mjs'
 import {vitaminNames,vitaminMass} from './vitamins.mjs'
 import {driveRecipes,driveQuote,acceptDrive,testStand} from './drive-shop.mjs'
 import {reserveSteel,acceptSteel} from './steel.mjs'
@@ -142,7 +142,8 @@ export function metalState(){
   steelSi:{},steelLots:{},steelTest:null,
   design:{...defaultDesign},builders:{},proven:{},parked:[],ready:null,
   T:room,bed:room,kw:0,cycles:0,hold:false,paused:false,job:null,last:null,
-  stock:Object.fromEntries(Object.keys(metalMass).map(k=>[k,0])),installed:{},builderParts:{},
+  // New plant bins are sparse. An unopened bin occupies no saved state.
+  stock:Object.fromEntries(Object.keys(metalMass).filter(k=>!sharedIds.includes(k)).map(k=>[k,0])),installed:{},builderParts:{},
   slag:0,dumped:0,spent:0,anode:1,spentAnodes:0,vented:0,
   slagFe:0,slagTi:0,alloySi:0,glassT:room,glassMade:0,fiberMade:0,
   glassStock:{glass:[],darkGlass:[]},nozzle:1,crucible:1,spentNozzles:0,spentCrucibles:0,
@@ -353,7 +354,7 @@ function finish(m,j){
  else if(j.id==='crucible'){m.crucible=1;m.spentCrucibles++}
  else if(!recipes[j.id].wear&&j.id!=='remelt')for(const [k,v] of Object.entries(j.output)){
   if(k==='spent')m.spent+=v
-  else m.stock[k]+=v
+  else m.stock[k]=(m.stock[k]||0)+v
  }
  if(j.id==='tie')m.tiesMade++
  if(j.output.glass||j.output.darkGlass){

@@ -19,7 +19,7 @@ function readAt(dir,file){
  assert.ok(!world.accounts.adjusted)
  const original=world.v===38?JSON.stringify(world):null
  const w=restorePower(world),d=w.driver
- assert.equal(w.v,39)
+ assert.equal(w.v,40)
  if(original)assert.ok(JSON.stringify({...w,v:38})===original,'v38 lunar save bytes '+file)
  // Earlier test builds omitted these default-valued fields. Compare the
  // physical values, including every stage's remaining charge.

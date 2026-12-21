@@ -1,3 +1,4 @@
+import {builderLabel} from './builder-berths.mjs'
 import {annualChips,cardWear,earthQuote,localReflex,tasks,usable} from './offload.mjs'
 import {haulLines} from './compute-orders.mjs'
 import {actors} from './maintenance.mjs'
@@ -40,7 +41,7 @@ export function divisionHTML(w,{D,button}){
  const ready=c?.rover?D('Running','稼働可'):c?D('Procedure paused','手順停止'):D('Standby','待機')
  const units=w.rovers.map((r,i)=>[i,D('Mining rover ','採掘ローバー ')+number(i)+(r.damage?D(' · damaged','・損傷あり'):'')])
  const transport=haulLines(w).map(l=>[l.id,'#'+l.id])
- const tools=actors(w).sort().map(id=>[id,id.startsWith('rover')?D('Mining rover ','採掘ローバー ')+number(+id.slice(5)):D('Builder ','結合ロボット ')+(id==='builder0'?'A':'B')])
+ const tools=actors(w).sort().map(id=>[id,id.startsWith('rover')?D('Mining rover ','採掘ローバー ')+number(+id.slice(5)):D('Builder ','結合ロボット ')+builderLabel(+id.slice(7))])
  const working=w.maintenance?.active
  const tin=(slot,key,name)=>{
   const card=cards[slot]

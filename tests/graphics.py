@@ -31,8 +31,8 @@ with sync_playwright() as sw:
         assert page.evaluate('lab.u.graphics.preset')==level
         assert page.evaluate('JSON.stringify(lab.w)')==before
         if level=='photoreal':
-            assert page.evaluate("JSON.parse(localStorage.getItem('lrfs39.graphics')).level")==level
-            assert page.evaluate('lab.w.v===39')
+            assert page.evaluate("JSON.parse(localStorage.getItem('lrfs40.graphics')).level")==level
+            assert page.evaluate('lab.w.v===40')
             page.evaluate('()=>{for(let i=1;i<=31;i++)lab.benchmark(0,100*i)}')
             assert page.locator('#graphicsAlert').is_visible()
             assert page.evaluate("lab.u.graphics.level==='photoreal'&&lab.u.renderScale===lab.u.graphics.scale")
@@ -48,7 +48,7 @@ with sync_playwright() as sw:
     page.locator('[data-graphics="scale"]').press('End')
     page.evaluate("()=>{lab.u.optics.photo=true;lab.adapt()}")
     assert page.evaluate("document.querySelector('#surface').width")==1600
-    saved=page.evaluate("JSON.parse(localStorage.getItem('lrfs39.graphics'))")
+    saved=page.evaluate("JSON.parse(localStorage.getItem('lrfs40.graphics'))")
     assert saved['preset']=='custom' and saved['scale']==200 and saved['dof'] and saved['grain']
     assert page.evaluate('JSON.stringify(lab.w)')==before
     page.reload()
@@ -97,9 +97,9 @@ with sync_playwright() as sw:
     page.goto(url)
     page.locator('[data-key="liftoff"]').click()
     page.locator('[data-key="skip"]').click()
-    page.wait_for_function("()=>JSON.parse(localStorage.getItem('lrfs39.graphics'))?.preset==='auto'")
+    page.wait_for_function("()=>JSON.parse(localStorage.getItem('lrfs40.graphics'))?.preset==='auto'")
     page.evaluate("()=>{lab.cmd('gPreset:low');lab.cmd('gPreset:auto')}")
-    page.wait_for_function("()=>JSON.parse(localStorage.getItem('lrfs39.graphics')).preset==='auto'")
+    page.wait_for_function("()=>JSON.parse(localStorage.getItem('lrfs40.graphics')).preset==='auto'")
     page.close()
     page=new_page()
     page.add_init_script("""const get=HTMLCanvasElement.prototype.getContext
@@ -113,4 +113,4 @@ with sync_playwright() as sw:
     assert 'WebGL' in page.locator('#graphicsAlert').inner_text()
     browser.close()
 assert not errors, errors[:3]
-print('PASS graphic controls, remeasurement, v39 save equality across five qualities and Blob worker, no-WebGL map')
+print('PASS graphic controls, remeasurement, v40 save equality across five qualities and Blob worker, no-WebGL map')

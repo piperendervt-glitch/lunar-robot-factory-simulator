@@ -16,7 +16,8 @@ import {DT,HOME,traveller,pose,carrying,payload,diggingRate,chassis,dirs} from '
 const STOW=.025,TRAVEL=.6,ROTATE=ARM_SPEED/.3,VOLTS=48
 const move=(position,target,delta)=>position+clamp(target-position,-delta,delta)
 const axis=x=>clamp(x||0,-1,1)
-const builderIndex=w=>w.pilot?.kind==='builder'?w.pilot.who:w.jobs[0]?.who??(w.lost.includes(0)?1:0)
+import {builderHome} from './builder-berths.mjs'
+const builderIndex=w=>w.pilot?.kind==='builder'?w.pilot.who:w.jobs[0]?.who??Array.from({length:w.equipment.builder},(_,i)=>i).find(i=>!w.lost.includes(i))??0
 const mounted=(w,i)=>i>=0&&i<w.equipment.builder&&!w.lost.includes(i)
 const toolOn=p=>p.grip||p.tool||p.armTarget!=null||p.wristTarget!=null
 const controlWatts=p=>TOOL_WATTS*(Number(!!toolOn(p))+Math.abs(p.turn))
@@ -275,7 +276,7 @@ export function pilotBuilder(w,bus,build){
   if(!bus.builder||pilotContact(w,j.stuck&&j.phase==='out'?PLANT.motor:seatForce(j)))return
   const arm=j.phase==='grip'||j.phase==='lock'
   const input=arm?(p.grip?1:p.armTarget!=null?Number(p.armTarget>jobArm(j)):Math.max(0,p.tool)):
-   Math.max(0,p.drive*(j.phase==='back'?-1:1))
+   Math.max(0,p.drive*(j.phase==='back'||j.phase==='fetch'?-1:1))
   if(!input){j.v=0;return}
   const before=j.s,dt=DT*input*bus.builder
   if(blockedSeat(w,j,dt)){pilotContact(w,JOINT.limit);return}
@@ -320,7 +321,7 @@ export function pilotState(w,kind='rover',bus=rates(w)){
  if(!mounted(w,who))return null
  const j=w.jobs[0]?.who===who?w.jobs[0]:null,busy=j?.p>=1
  const shift=w.maintenance?.parks?.['builder'+who]||0
- const u=busy?traveller(w,j):{x:-1.23-shift,y:who?HOME:-HOME,z:1.19}
+ const u=busy?traveller(w,j):builderHome(w,who,shift)
  const power=builderPower(bus,who),v=busy?j.v:p?.v||0
  return {...data,...pose(w).point(u.x,u.y,u.z),who,a:j?.a||0,pitch:-w.pitch,roll:w.roll,v,w:v,
   arm:j?jobArm(j):p?.arm||0,wrist:p?.wrist||0,load:busy&&carrying(j)?payload(j):0,current:power*1000/VOLTS,

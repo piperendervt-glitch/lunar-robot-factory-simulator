@@ -160,7 +160,7 @@ import {foundation,grade,salvage,retreat,deckTilt,compaction,terrainNodes} from 
 import {STRIDE,pressureNodes,excavate,impactGround} from '../src/terrain.mjs'
 import {stain,supplyReach} from '../src/deposition.mjs'
 import {compare} from '../validation/compare.mjs'
-import {outlook,restorePower,flights,freight,freightBatch,shippingQuote,roverSlots,deposit} from '../src/sim.mjs'
+import {outlook,restorePower,flights,freight,freightBatch,shippingQuote,roverInventory,deposit} from '../src/sim.mjs'
 import {rates,configure,START_CARGO,MANIFEST} from '../src/power.mjs'
 import {mirrorBeam} from '../src/solar.mjs'
 import {presets} from '../src/manifest.mjs'
@@ -790,22 +790,25 @@ function resume(w,t){
  const w=init()
  w.free=true;w.credits=1000;w.assembly=true
  assert.equal(order(w,'medium',{rover:2,core:1}),'')
- const slots=roverSlots(w)
- assert.equal(slots,5)
+ const count=roverInventory(w).total
+ assert.equal(count,4)
+ assert.equal(roverInventory(w).inFlight,2)
  w.order.left=1
  run(w,1)
  assert.equal(w.rovers.length,1)
  assert.equal(w.landers[0].items.rover,2)
- assert.equal(roverSlots(w),slots)
+ assert.equal(roverInventory(w).total,count)
+ assert.equal(roverInventory(w).packed,2)
  step(w)
  const r=w.rovers[1],l=w.landers[0]
  assert.ok(r.ramp&&r.y>l.y&&r.y<l.y+.01&&!r.hold)
  resume(w,2)
  assert.ok(r.wheel>0&&r.y>l.y+.5&&w.rovers.length===2)
  until(w,()=>w.rovers.length===3)
- assert.ok(!r.ramp&&w.rovers[2].ramp&&roverSlots(w)===slots&&!l.items.rover)
+ assert.ok(!r.ramp&&w.rovers[2].ramp&&roverInventory(w).total===count&&!l.items.rover)
+ assert.equal(roverInventory(w).deployed,3)
  until(w,()=>w.cores===2)
- ok(w.landers[0]===l&&!w.made&&origin(w).share===0,'new collectors reserve slots through staging and drive down the ramp in sequence')
+ ok(w.landers[0]===l&&!w.made&&origin(w).share===0,'new collectors stay counted through staging and drive down the ramp in sequence')
 }
 {
  const w=init()
@@ -2123,6 +2126,11 @@ await import('./luna47.mjs')
 await import('./photo49.mjs')
 await import('./photo-finish49.mjs')
 await import('./photo-soil49.mjs')
+await import('./seed50.mjs')
+await import('./seed50-power.mjs')
+await import('./seed50-parallel.mjs')
+await import('./seed50-builders.mjs')
+await import('./seed50-fleet.mjs')
 // Run the comparison requiring the original survey after the self-contained
 // checks. Missing or mismatched survey data still fails the entire suite.
 await import('./ryugu-shape.mjs')

@@ -45,9 +45,9 @@ def check(page, preset, width):
     assert page.evaluate("""([preset,width])=>{
         const gl=document.querySelector('#surface').getContext('webgl2')
         return lab.modal==='graphics' && lab.u.graphics.preset===preset &&
-            JSON.parse(localStorage.getItem('lrfs39.graphics')).preset===preset &&
+            JSON.parse(localStorage.getItem('lrfs40.graphics')).preset===preset &&
             gl.drawingBufferWidth===width && !gl.getError() &&
-            JSON.stringify(lab.w)===initial && localStorage.getItem('lrfs39.world')===save
+            JSON.stringify(lab.w)===initial && localStorage.getItem('lrfs40.world')===save
     }""", [preset, width]), preset
     assert not page.locator('#gPreparing').is_visible()
     assert not errors, errors
@@ -69,11 +69,11 @@ with sync_playwright() as pw:
                 }""")
         page.goto(url)
         page.locator('#home [data-key="startBase:advanced"]').click()
-        page.wait_for_function("()=>lab.w?.v===39 && JSON.parse(localStorage.getItem('lrfs39.graphics'))?.preset==='auto'")
+        page.wait_for_function("()=>lab.w?.v===40 && JSON.parse(localStorage.getItem('lrfs40.graphics'))?.preset==='auto'")
         open_graphics(page)
         page.evaluate("""()=>{
             window.initial=JSON.stringify(lab.w)
-            window.save=localStorage.getItem('lrfs39.world')
+            window.save=localStorage.getItem('lrfs40.world')
             if(!save)throw Error('Missing base save')
         }""")
         page.locator('#modal [data-key="gPreset:ultra"]').click()
@@ -117,4 +117,4 @@ with sync_playwright() as pw:
         page.close()
     browser.close()
     assert not errors, errors
-print('PASS photoreal switches, cancellation, synchronous fallback and v39 save equality')
+print('PASS photoreal switches, cancellation, synchronous fallback and v40 save equality')

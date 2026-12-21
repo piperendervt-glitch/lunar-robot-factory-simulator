@@ -25,6 +25,7 @@ import {ICE_BASIN} from './terrain.mjs'
 import {geometry,withDetail,box as B,cyl as C,rod as R,mix} from './mesh.mjs'
 import * as H from './hardware.mjs'
 import {ground,terrainDelta,terrainNodes,clamp,cell,G,track,HOME,BAY,PLANT,freightBatch,dirs} from './sim.mjs'
+import {builderHome} from './builder-berths.mjs'
 import {lampIntensity} from './lighting.mjs'
 import {SCALE,STRIDE,pressureNodes,inField} from './terrain.mjs'
 import {pressureChanges} from './sim-bridge.mjs'
@@ -631,7 +632,8 @@ export function view(canvas){
   }
  }
  const intakeGlow=add(hopper,halo(0x46edff,.16),-2.7,-1.84,1.08)
- const workers=[0,1].map(i=>tag(add(base,assembly('builder',i)),'builder',i))
+ const worker=i=>tag(add(base,assembly('builder',i%2)),'builder',i)
+ const workers=[0,1].map(worker)
  // Service fittings stay attached to the wrist. Follow the same powered
  // stroke on a parked carriage or the short collector arm.
  const brush=make(scene,()=>{
@@ -1301,11 +1303,12 @@ export function view(canvas){
    layer.setFromNormalAndCoplanarPoint(V(0,0,-1).applyQuaternion(base.quaternion),base.localToWorld(V(0,0,z)))
    loc(spark,-2.7+.42*Math.sin(24*clock),.4*Math.sin(7.3*clock),z+.02)
   }
-  carrier.visible=!!j&&j.p>=1&&(j.salvage!=null?j.fixed:!j.fixed)
+  carrier.visible=!!j&&j.p>=1&&j.phase!=='fetch'&&j.phase!=='park'&&(j.salvage!=null?j.fixed:!j.fixed)
   if(carrier.tracker&&(!carrier.visible||j.k!==carrier.tracker.kind)){
    carrier.tracker.dispose();delete carrier.tracker
   }
   stopped.visible=driver.visible=false
+  while(workers.length<e.builder)workers.push(worker(workers.length))
   workers.forEach((o,i)=>{
    o.visible=i<e.builder&&!w.lost.includes(i)
    if(!o.visible)return
@@ -1317,6 +1320,7 @@ export function view(canvas){
    const side=i===0?-1:1,park=ramp(7.65,9)
    let v=[.24*(1-align)-1.23*park,side*HOME,1.19+.32*(1-align)]
    v[0]-=w.maintenance?.parks?.['builder'+i]||0
+   if(i>=2){const {x,y,z}=builderHome(w,i);v=[x,y,z]}
    const job=w.jobs.find(k=>k.who===i)
    o.rotation.set(0,0,0)
    const rest=()=>[v[0]-.014,v[1],v[2]+.59]
@@ -1425,7 +1429,7 @@ export function view(canvas){
      stopped.visible=!u.clean;stopped.rotation.copy(o.rotation)
      loc(stopped,v[0],v[1],v[2]+.15)
     }
-   }else if(job&&(job===j||j.phase==='back')){
+   }else if(i<2&&job&&(job===j||j.phase==='back')){
     const approach=Math.min((job.p-.76)/.24,job===j?1:1-j.s/.95)
     p=via([rest(),[v[0]-.4,v[1]-.15*side,pick[2]+.185],[pick[0],0,pick[2]+.185],pick],approach)
     // Finished anchors travel in the tool from the hold to the furnace.
@@ -1913,6 +1917,7 @@ export function view(canvas){
    yield
   }
   while(fleet.length<w.rovers.length){addRover();yield}
+  while(workers.length<w.equipment.builder){workers.push(worker(workers.length));yield}
   while(landers.length<w.landers.length){landers.push(supplyRig());yield}
  }
  function* prepareGraphics(w,u){

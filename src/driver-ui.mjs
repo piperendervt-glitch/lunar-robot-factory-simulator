@@ -1,3 +1,4 @@
+import {builderLabel} from './builder-berths.mjs'
 import {pilot,driverPlan,segmentBill} from './driver-work.mjs'
 import {flightDefaults,shotPlan,yearlyKg,payloadLimits,receiverCost,charger,driverRate} from './driver.mjs'
 import {driverLength,driverExpansion,driverSpeed,driverSurvey} from './driver-physics.mjs'
@@ -119,7 +120,7 @@ export function driverEditor(w,draft,ui,full=false){
     num('feeds',D('8 kW feeds','8 kW 給電系統'),a.feeds)+num('banks',D('Bank sets / 100 m','蓄電・出力の組数'),a.banks)+
     num('supports',D('Supports / 100 m','支えの組数'),a.supports??1))+
    choose('who',D('Builder','結合ロボット'),a.who??-1,{'-1':D('Auto','自動'),...Object.fromEntries(
-    Array.from({length:w.equipment.builder},(_,i)=>[i,(i?'B':'A')+' · '+(w.metal.builders[i]?.mass||60)+' kg']))})+
+    Array.from({length:w.equipment.builder},(_,i)=>[i,builderLabel(i)+' · '+(w.metal.builders[i]?.mass||60)+' kg']))})+
    (change||a.work==='upgrade'?'':'<label><input type="checkbox" name="local" '+(a.local?'checked':'')+'>'+D('Lunar guides & coils','月で作った案内軌道・コイル')+'</label>')+'</div>'
  if(w.lineWork?.plan?.kind==='driver')html+=blockedWork(w,D,button)
  if(seg)html+='<small>'+D('Enter totals. Installed · feeds / banks / supports ','工事後の合計を指定。現在の給電 / 蓄電・出力 / 支え ')+

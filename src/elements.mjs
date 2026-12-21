@@ -157,7 +157,7 @@ export const elementRecipes=Object.fromEntries(Object.entries(parts).map(([k,p])
 export function elementQuote(w,id){
  const m=w.metal,{stock}=m,r=elementRecipes[id],control=controls[id]
  const c=coreControllers[control]||pickups[id]
- let err=w.cells?.some(c=>c.k==='coil'||c.k==='lCoil')?'':'missing'
+ let err=w.cells?.some(c=>(w.independent||!c.factory)&&(c.k==='coil'||c.k==='lCoil'))?'':'missing'
  if(c?.heater&&!m.amplified)err||='metal'
  if(pickups[id]){
   const serial=(m.pickupCount||0)+1

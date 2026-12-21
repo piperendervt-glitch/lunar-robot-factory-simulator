@@ -140,6 +140,10 @@ Open **Production flow** to build and test inductive sensors, latching relays, m
 
 [Printable instructions in Japanese](docs/experiments.html) · [Measurement limits](docs/experiment-model.md) · [Core routes, controller comparisons and five contracts](MODEL.md#controls25)
 
+### Multiply workshops with a seed factory
+
+Assign twelve Moon-made machines to a seed factory, a workshop that can build the equipment for another like it. In **Flow**, open **Seed factories** to give each workshop a single order, or set stock targets in priority order to keep it producing. **Seed factory growth** shows doubling times, delays and the mass of parts needed from Earth. A workshop starts nothing until you order it. [Four-workshop trial and assumptions (Japanese)](docs/seed50.md)
+
 ### Lay a supply route
 
 Choose **Build → Logistics** for a sintered road, freight rail, ropeway or pipeline. Feeders appear under **Build → Power**. Select the start, any intermediate points and the end on the ground or by coordinates. Review the grade, material list and estimated construction time. Free mining rover 01 and a builder for the job. Once firing is complete you can recall the crew and resume later.

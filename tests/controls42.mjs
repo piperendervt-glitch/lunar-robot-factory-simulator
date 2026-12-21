@@ -19,7 +19,7 @@ const ui={D:jp,duration:String,button:(k,v)=>k+v,name:String}
  delete old.operator;delete old.completions;old.v=36
  const {source,world}=loadMission(k=>k==='lrfs36.world'?JSON.stringify(old):null)
  assert.equal(source,36)
- assert.deepEqual(copy(world),{...copy(old),v:39,operator:{seen:{},spoken:[],pending:[]},completions:[]})
+ assert.deepEqual(copy(world),{...copy(old),v:40,operator:{seen:{},spoken:[],pending:[]},completions:[]})
 }
 {
  const w=start(),r=w.rovers[0],before=copy(w)

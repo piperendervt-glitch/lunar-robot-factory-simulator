@@ -7,7 +7,7 @@ import {contactField} from '../src/shadows.mjs'
 import {init,SAVE_VERSION} from '../src/sim.mjs'
 import {writeMission} from '../src/save.mjs'
 
-assert.equal(SAVE_VERSION,39)
+assert.equal(SAVE_VERSION,40)
 assert.deepEqual(manualLevels,['low','medium','high','ultra','photoreal','vr'])
 assert.equal(automatic(0),'ultra')
 assert.ok(levels.includes(preferences({level:'photoreal',preset:'auto'}).level))
@@ -90,4 +90,4 @@ assert.equal(flags(),combined)
 terrain({})
 render.configure(scene,preset('ultra'))
 assert.deepEqual(soil.defines,new MeshStandardMaterial().defines)
-console.log('PASS 49  Manual Photoreal, legacy settings, independent controls, indirect-only occlusion and v39')
+console.log('PASS 49  Manual Photoreal, legacy settings, independent controls, indirect-only occlusion and v40')

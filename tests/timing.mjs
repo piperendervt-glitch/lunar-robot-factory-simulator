@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {init,quote,request,step,advanceTicks,target,grade} from '../src/sim.mjs'
 import {estimates,sieveSeconds,digSeconds} from '../src/timing.mjs'
 import {mission} from '../src/physics.mjs'
+import {bill} from '../src/machines.mjs'
 
 const left=(w,kind)=>estimates(w).active.find(a=>a.kind===kind).seconds
 {
@@ -25,6 +26,37 @@ const left=(w,kind)=>estimates(w).active.find(a=>a.kind===kind).seconds
  const back=left(w,'return'),placed=w.t
  while(w.jobs.length&&w.t-placed<15)step(w)
  assert.ok(Math.abs(back-(w.t-placed))<.12,'remaining release and return use the empty carriage')
+}
+{
+ // The third carriage runs empty from the siding, attaches one frame,
+ // returns to the bay and only then clears the shared rail by parking.
+ const w=init()
+ w.cells.push({...w.cells[0],id:w.uid++,x:1,berth:2,cost:30})
+ w.equipment.builder=3
+ w.metal.builders[2]=bill('lBuilder')
+ w.feed=30
+ const before=structuredClone(w),q=estimates(w,{...quote(w,0,2),who:2})
+ assert.deepEqual(w,before)
+ assert.equal(request(w,0,2,1,'',2),'')
+ const j=w.jobs[0]
+ advanceTicks(w,30*q.print)
+ const ready=w.t
+ assert.equal(left(w,'place'),q.place)
+ advanceTicks(w,30*5)
+ assert.equal(j.phase,'fetch')
+ const fetching=w.t+left(w,'place')
+ while(!j.fixed&&w.t-ready<90)step(w)
+ assert.ok(j.fixed)
+ assert.ok(Math.abs(w.t-ready-q.place)<.12)
+ assert.ok(Math.abs(w.t-fetching)<.12)
+ const returning=w.t+left(w,'return')
+ while(j.phase!=='park'&&w.t-ready<120)step(w)
+ assert.equal(j.phase,'park')
+ const parking=w.t+left(w,'return')
+ while(w.jobs.length&&w.t-ready<150)step(w)
+ assert.equal(w.jobs.length,0)
+ assert.ok(Math.abs(w.t-returning)<.12)
+ assert.ok(Math.abs(w.t-parking)<.12)
 }
 {
  // Concurrent work at full power, then with a depleted battery.

@@ -18,7 +18,7 @@ with sync_playwright() as pw:
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.add_init_script('localStorage.setItem(' + json.dumps(slot) + ',' + json.dumps(state) + ')')
     page.add_init_script("""{
-      localStorage.setItem('lrfs39.graphics',JSON.stringify({level:'high',preset:'high'}))
+      localStorage.setItem('lrfs40.graphics',JSON.stringify({level:'high',preset:'high'}))
       let submitted=false
       const gl=WebGL2RenderingContext.prototype,bind=gl.bindFramebuffer
       gl.bindFramebuffer=function(target,fb){

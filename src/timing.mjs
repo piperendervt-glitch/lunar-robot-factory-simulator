@@ -1,6 +1,8 @@
 // World seconds. Quotes assume rated power. Active ETAs hold the current
 // electrical and cooling fractions fixed until the next HUD update.
-import {DT,G,ROVER,PLANT,specs,kits,count,track,future,distances,vertical,carrying,payload,rates,diggingRate} from './sim.mjs'
+import {DT,G,ROVER,PLANT,specs,kits,count,track,route,future,distances,vertical,carrying,payload,rates,diggingRate} from './sim.mjs'
+import {parkedAt} from './builder-berths.mjs'
+import {machineSpeed} from './machine-duty.mjs'
 import {SOIL,E_SINTER,cruise,wheel} from './physics.mjs'
 import {vehicle,capacity,roverModel} from './rover.mjs'
 import {dock,packPower,plugged,driveRates,railRates,sieveWork,assemblyWork,armTime} from './realism.mjs'
@@ -82,27 +84,26 @@ function roverSeconds(w,r,grid){
 
 // Run only the speed controller along each straight, with a stop and a
 // turn at corners. No world mutations or speculative settlement solves.
-export function carriageSeconds(w,j){
- const back=j.fixed||j.phase==='back'
+function railSegment(w,j,back,t){
  const {rail,spin,climb}=railRates(w,PLANT)
- if(j.stuck||!back&&j.warnings?.includes('rail'))return Infinity
- const work=unroll(j)+(j.fit?.units||j.undo||0)
- if(!back&&j.phase==='lock')return (j.retreat?j.q:PLANT.place+work-j.q)*armTime(w)
+ // Match the rated controller step on the extra carriages. A branch
+ // receiving almost no power must not make the forecast loop unbounded.
+ const dt=j.who>=2?DT*(w.metal?.builders?.[j.who]?.speed||1):DT
  const pts=track(w,j)
  if(back)pts.reverse()
  const at=distances(pts),mass=(w.metal?.builders?.[j.who]?.mass||PLANT.carriage)+(carrying(j)?payload(j):0)
  const accel=Math.min(PLANT.adhesion*G,PLANT.motor/mass)
  const direction=i=>pts[i].map((p,k)=>(p-pts[i-1][k])/(at[i]-at[i-1]))
- let t=back?(j.phase==='lock'?PLANT.release+work-j.q:0):PLANT.place+work+(j.phase==='out'?0:PLANT.grip-(j.q||0))
- t*=armTime(w)
- let s=back?at.at(-1)-j.s:j.s||0,v=Math.abs(j.v||0),heading=j.a||0
+ let s=back?at.at(-1)-(j.s??at.at(-1)):j.s||0,v=Math.abs(j.v||0),heading=j.a||0
  for(let i=1;i<pts.length;i++){
   if(s>=at[i]-1e-6)continue
   const d=direction(i),up=vertical(pts[i-1],pts[i])
   if(!up){
    // The carriage may travel either way on a pair of rails.
    const angle=Math.atan2(d[1],d[0])
-   t+=Math.abs(Math.asin(Math.sin(angle-heading)))/spin
+   const turn=Math.abs(Math.asin(Math.sin(angle-heading)))
+   // build() stops turning at 1e-4 rad.
+   t+=j.who>=2?Math.ceil(Math.max(0,turn-1e-4)/(spin*dt))*dt:turn/spin
    heading=angle
   }
   while(i+1<pts.length){
@@ -111,11 +112,41 @@ export function carriageSeconds(w,j){
    i++
   }
   while(s<at[i]){
-   ;[s,v]=cruise(s,v,at[i],up?climb:rail,accel,DT)
-   t+=DT
+   ;[s,v]=cruise(s,v,at[i],up?climb:rail,accel,dt)
+   t+=dt
   }
  }
- return t
+ return {t,heading}
+}
+
+// Builders on a siding run empty to the pickup bay first. The placement
+// clock ends at attachment. The return clock ends back on the siding.
+const returning=j=>j.fixed||j.phase==='back'||j.phase==='park'||j.siding&&j.retreat
+export function carriageSeconds(w,j,pace){
+ const back=returning(j)
+ if(j.stuck||!back&&j.warnings?.includes('rail'))return Infinity
+ if(pace==null)pace=j.who>=2?machineSpeed(w.metal?.builders?.[j.who],w.temp)*efficiency(w,'builder'+j.who):1
+ if(!pace)return Infinity
+ const park=a=>railSegment(w,{...j,a,phase:'park',s:0,v:0},false,0).t
+ if(j.phase==='park')return railSegment(w,j,false,0).t/pace
+ if(j.siding&&j.phase==='grip'&&j.retreat)return (j.q*armTime(w)+park(j.a))/pace
+ let fetch=0
+ if(j.who>=2&&(!j.siding||j.phase==='fetch')){
+  if(!j.siding){
+   const siding=route(w,parkedAt(w,j.who)?.id,true)
+   if(!siding)return Infinity
+   j={...j,siding,phase:'fetch',s:undefined}
+  }
+  const {t,heading}=railSegment(w,j,true,0)
+  if(j.retreat)return (t+park(heading))/pace
+  fetch=t
+  j={...j,phase:j.salvage?'out':'grip',s:0,v:0,a:heading}
+ }
+ const work=unroll(j)+(j.fit?.units||j.undo||0)
+ if(!back&&j.phase==='lock')return (j.retreat?j.q:PLANT.place+work-j.q)*armTime(w)/pace
+ const handling=back?(j.phase==='lock'?j.retreat?j.q:PLANT.release+work-j.q:0):PLANT.place+work+(j.phase==='out'?0:PLANT.grip-(j.q||0))
+ const {t,heading}=railSegment(w,j,back,handling*armTime(w))
+ return (fetch+t+(back&&j.siding?park(heading):0))/pace
 }
 
 export function estimates(w,q){
@@ -124,7 +155,7 @@ export function estimates(w,q){
  const {lineKw,sieve,input,extractor,builder,rovers,print,ai,metal,lights}=rates(w)
  if(w.metal?.job)add('metal',metal?.recovery??metal?.seconds??(metal?.dT>0?(1873-w.metal.T)/metal.dT:Infinity))
  const j=w.jobs[0],printing=w.jobs.find(b=>b.p<1)
- if(j?.p>=1)add(j.fixed||j.phase==='back'?'return':'place',builder?carriageSeconds(w,j)/builder:Infinity,j.who)
+ if(j?.p>=1)add(returning(j)?'return':'place',carriageSeconds(w,j,builder),j.who)
  if(printing)add('print',seconds(printing.cost*(1-printing.p)*E_SINTER,print),printing.who)
  if(w.progress||lineKw)add('assembly',seconds((1-w.progress)*assemblyWork(w,roverModel(w.roverSpec).kit),lineKw)||Infinity)
  const sieving=seconds(w.raw*sieveWork(w),sieve)

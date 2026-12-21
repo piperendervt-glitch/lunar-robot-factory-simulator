@@ -1,3 +1,4 @@
+import {builderLabel} from './builder-berths.mjs'
 import {future,outlook,suggestedBuilder} from './sim.mjs'
 import {specs,rates} from './power.mjs'
 import {powerHistory} from './production-ui.mjs'
@@ -155,6 +156,6 @@ export function buildPower(w,q,D,who=-1,stages=[]){
  }
  const rated=specs[q.k]?.kw
  return '<div class="energy-build">'+(q.cost?stage(D('Sintering','焼結中'),{...state,jobs:[...w.jobs,{...job,p:0,phase:'print'}]},'furnace'):'')+
-  stage(D('Builder ','結合ロボット ')+(who?'B':'A'),assigned,'builder'+who)+
+  stage(D('Builder ','結合ロボット ')+builderLabel(who),assigned,'builder'+who)+
   stage(D('Installed','設置後')+(rated>0?D(' · rated ','・定格 ')+num(rated)+' kW':''),installed)+'</div>'
 }

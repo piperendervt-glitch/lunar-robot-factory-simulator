@@ -29,7 +29,7 @@ with sync_playwright() as sw:
         # Same submission criterion as frame43. Mark clicks and the paint
         # following the target DOM change using the page's monotonic clock.
         p.add_init_script("""{
-          localStorage.setItem('lrfs39.graphics',JSON.stringify({level:'high',preset:'high'}))
+          localStorage.setItem('lrfs40.graphics',JSON.stringify({level:'high',preset:'high'}))
           let submitted=false, waiting=null
           const gl=WebGL2RenderingContext.prototype,bind=gl.bindFramebuffer
           gl.bindFramebuffer=function(target,fb){

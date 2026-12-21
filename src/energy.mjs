@@ -1,5 +1,6 @@
 // Electrical instruments read the displayed station state, including in
 // Earth-only mode. A hypothetical switch must never enqueue a command.
+import {builderLabel} from './builder-berths.mjs'
 import {rates,rule,specs,PLANT} from './power.mjs'
 import {CHARGER,EFF,plugged,docked,packPower} from './realism.mjs'
 import {capacity as packCapacity} from './rover.mjs'
@@ -62,7 +63,7 @@ const labels={
  belt:['Conveyor','搬送ベルト'],coil:['Coil winder','コイル巻線機'],fab:['Robot works','ロボット組立機'],mill:['Extra sieve','追加ふるい分け機']
 }
 export function loadLabel({id,kind},D){
- if(kind==='builder')return D('Builder ','結合ロボット ')+(id==='builder0'?'A':'B')
+ if(kind==='builder')return D('Builder ','結合ロボット ')+builderLabel(+id.slice(7))
  if(kind==='rover')return D('Mining rover ','採掘ローバー ')+String(1+Number(id.slice(5))).padStart(2,'0')
  const ja=D(false,true)
  if(['science','rfc','sandBath','extractor','rack'].includes(kind))return itemName(kind,ja)

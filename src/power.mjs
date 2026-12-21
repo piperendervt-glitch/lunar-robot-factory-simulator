@@ -1,6 +1,7 @@
 import {metalLoad,metalRates,metalMass} from './metallurgy.mjs'
 import {machineSpecs,role} from './machines.mjs'
 import {machineSpeed} from './machine-duty.mjs'
+import {factoryLoads,factoryRates} from './factories.mjs'
 import * as P from './physics.mjs'
 import {efficiency,available as operational} from './reliability.mjs'
 import {controlled,relayLoad,driveWatts} from './switchboard.mjs'
@@ -52,14 +53,6 @@ export const panelExtension=(sun,temp)=>Math.max(0,.9*P.SIGMA*(330**4-.5*P.SOIL.
 export const rejection=(w,sun=w.sun,temp=w.temp)=>operational(w,'radiator')?
  Math.max(0,P.radiator(temp,sun,330,w))/1000*(1-(w.radiatorDamage||0))+
  (w.metal?.installed.radiator?panelExtension(sun,temp):0):0
-// A collector in transit and a collector in production each need a slot,
-// even if one is waiting for the other to clear the bay.
-export const ROVER_LIMIT=9
-const roverIDs=Array.from({length:ROVER_LIMIT},(_,i)=>'rover'+i)
-export const roverSlots=w=>ROVER_LIMIT-w.rovers.length-(w.order?.items?.rover||0)-
- Number(w.metal?.job?.id==='lRover'||w.metal?.ready?.id==='lRover')-
- (w.landers||[]).reduce((n,l)=>n+(l.items.rover||0),0)-Number(!!(w.assembly||w.progress))
-
 export const START_CARGO={film:3,mirror:0}
 // Reference flight at the tank limit (standard plus one mirror kit).
 export const MANIFEST={reactor:specs.reactor.mass,battery:PLANT.store/.2,rover:ROVER.mass,
@@ -106,22 +99,45 @@ export function lunarPanel(w,c,sun=w.sun,pass){
 // share the remaining bus power proportionally, as on the original bus.
 export function allocate(loads,available){
  const tiers=[0,0,0]
- let pulse
+ let pulses
  for(const l of loads){
   tiers[l.rank]+=l.kw
-  if(l.pulse)pulse=l
+  if(l.pulse)(pulses??=[]).push(l)
  }
  for(let i=2;i>=0;i--){
   let kw=tiers[i]
-  // The foundry's single transfer arm has at most one finishing pulse.
+  const group=pulses?.filter(l=>l.rank===i)
   // Under proportional shedding, an early cut in requested power can
   // starve the hot bath forever. Ask for x such that A*x/(other+x)
   // delivers the remaining joules, bounded by the circuit's normal draw.
-  if(pulse?.rank===i){
+  if(group?.length===1){
+   const pulse=group[0]
    const {target,peak}=pulse.pulse,other=kw-pulse.kw
    pulse.kw=available>=other+target?target:available<=target?peak:
     Math.min(peak,target*other/(available-target))
    kw=other+pulse.kw
+  }else if(group?.length){
+   // Each finishing circuit takes min(f * peak, target) at bus duty f.
+   // Starting from full duty, move one pulse at a time from the capped
+   // sum to the slope. Rebuild from the original ratings on each pass
+   // through the mirror solver, independent of earlier pulse requests.
+   kw=0
+   for(const l of loads)if(l.rank===i&&!l.pulse)kw+=l.kw
+   group.sort((a,b)=>a.pulse.target/a.pulse.peak-b.pulse.target/b.pulse.peak)
+   let capped=0,slope=kw
+   const sums=group.map(l=>capped+=l.pulse.target)
+   for(let j=group.length-1;j>=0;j--){
+    const {target,peak}=group[j].pulse
+    if(available>=capped+slope*(target/peak))break
+    slope+=peak
+    capped=sums[j-1]||0
+   }
+   const f=slope?P.clamp((available-capped)/slope):1
+   for(const l of group){
+    const {target,peak}=l.pulse
+    l.kw=f?Math.min(peak,target/f):peak
+    kw+=l.kw
+   }
   }
   tiers[i]=kw?P.clamp(available/kw):1
   available=Math.max(0,available-kw)
@@ -213,14 +229,14 @@ function layout(w){
   let i=0
   for(;i<w.cells.length;i++){
    const c=w.cells[i],a=saved.cells[i]
-   if(a.c!==c||a.k!==c.k||a.id!==c.id)break
+   if(a.c!==c||a.k!==c.k||a.id!==c.id||a.factory!==c.factory)break
   }
   if(i===w.cells.length)return saved
  }
  const n={},units=[],parts=kits.map(()=>[]),faces=[]
  const cells=w.cells.map((c,i)=>{
   const k=c.k
-  if(k){
+  if(k&&!c.factory){
    const key=role(k)
    n[key]=(n[key]||0)+1
    if(k==='film'||k==='solar'||k==='reactor'||k==='pv')faces.push(c)
@@ -229,7 +245,7 @@ function layout(w){
     list.push({c,id:'cell'+(c.id??i)})
    }
   }
-  return {c,k,id:c.id}
+  return {c,k,id:c.id,factory:c.factory}
  })
  const result={cells,n,units,parts,faces}
  layouts.set(w,result)
@@ -316,6 +332,7 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0,sources){
   (remote||w.onboardOff?0:(n.reactor||0)*-specs.reactor.kw)+panels*specs.solar.area*P.panel({vis:1})+film)+lunar
  const industry=industryLoads(w,sun,load,base)
  const metal=metalLoad(w,load,base)
+ const factories=w.factories?.length?factoryLoads(w,load,base,temp):null
  const board=w.metal,coil=board?.interlock&&relayLoad(board,load)
  let regulated,branch
  if(board?.regulator?.target==='motor'&&metal?.power&&board.job.stage==='spin'){
@@ -342,7 +359,7 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0,sources){
   car.push(load(id,'builder',busy&&operational(w,id)?builderKW(machine):0))
  }
  const accessories=w.rovers.map(r=>auxiliaries(w,r))
- const rovers=w.rovers.map((r,i)=>load(roverIDs[i]??'rover'+i,'rover',roverDemand(w,r,accessories[i].aux,i===w.camera)))
+ const rovers=w.rovers.map((r,i)=>load('rover'+i,'rover',roverDemand(w,r,accessories[i].aux,i===w.camera)))
  let charging=-1
  if(w.realism?.battery&&board?.regulator?.target==='charge'){
   charging=w.rovers.findIndex((r,i)=>rovers[i].enabled&&plugged(r)&&r.kwh<packCapacity(r))
@@ -352,7 +369,7 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0,sources){
    branch.kw+=regulated.kw-CHARGER
   }
  }
- const ready=!!(e.parts&&n.belt&&n.coil&&n.fab&&(!w.fieldControl&&!w.free||w.assembly||w.progress)&&roverSlots(w)>=0&&w.rovers.length<9)
+ const ready=!!(e.parts&&n.belt&&n.coil&&n.fab&&(!w.fieldControl&&!w.free||w.assembly||w.progress))
  const build=roverModel(w.roverSpec)
  const making=ready&&w.progress<1&&(w.progress>0||w.feed>=build.kit-1e-6&&w.spares>=build.parts)
  const wind=metal?.power&&w.metal.job?.stage==='wind'
@@ -391,12 +408,16 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0,sources){
    metal.helpers=[spindle]
   }
  }
- const assist={lMre:'melt',lCast:'cast',lEbm:'print',lLathe:'cut',lGlass:'vitrify'}
+ const assist={lMre:'melt',lCast:'cast',lEbm:'print',lLathe:'cut',lGlass:'vitrify',lFurnace:'sinter',lExtruder:'extrude',lArm:'service',lBench:'mount'}
  for(const {c,id} of units){
   const k=c.k
   if(machineSpecs[k]){
    const active=c.machine&&metal?.power&&assist[k]===w.metal.job?.stage
    const h=load(id,k,0)
+   if(k==='lSieve'&&w.raw>0&&h.enabled&&c.machine){
+    h.kw=driveWatts(c.machine,1000*specs[k].kw+c.machine.watts)/1000
+    h.sort=machineSpeed(c.machine,temp)*specs[k].kw
+   }
    if(active&&h.enabled){
     h.work=Math.min(specs[k].kw,metal.power)
     h.kw=driveWatts(c.machine,h.work*1000+c.machine.watts)/1000
@@ -470,6 +491,7 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0,sources){
  for(const l of loads){
   draw+=l.kw
   if(l.kind==='sieve')sieve+=l.kw*l.fraction
+  else if(l.sort)mill+=l.sort*l.fraction
   else if(l.kind==='mill')mill+=l.kw*l.fraction
   else if(l.kind==='rack')rack+=l.kw*l.fraction
  }
@@ -525,7 +547,9 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0,sources){
  }))
  // Spin stand output goes to the skid. The converter has its own sink.
  const skid=regulated?.target==='motor'?{...metal,l:{...branch,kw:metal.jacket+metal.power}}:metal
- return {...(coil?{coil}:{}),...(regulated?{regulated}:{}),hot,rejection:capacity,serviceKW:service*net,gen,cap,ready,fission,sieve:(sieve||0)*efficiency(w,'sieve')+(mill||0),
+ const parallel=factories?.map(factoryRates)
+ if(parallel)for(const line of parallel)mill+=line.sieve
+ return {...(parallel?{factories:parallel}:{}),...(coil?{coil}:{}),...(regulated?{regulated}:{}),hot,rejection:capacity,serviceKW:service*net,gen,cap,ready,fission,sieve:(sieve||0)*efficiency(w,'sieve')+(mill||0),
   ...outputRates,metal:metalRates(w,skid,base),rackDraw:rack||0,lineKw:procedures?lineKw*cores:0,cool,draw,grid,loads,
   ...(habitat?{habitat:output(habitat)}:{}),
   lights,camera:online?lights.rovers[w.camera]?.supply||0:0,

@@ -69,7 +69,7 @@ def setup(page, name):
         const {w,u,cmd}=lab
         window.photo49Landing??=JSON.stringify(w)
         const source=JSON.parse(developed?window.photo49Landed:window.photo49Landing)
-        if(source.v!==39||developed&&source.ryuguReport?.mission.surface.z!==0)
+        if(source.v!==40||developed&&source.ryuguReport?.mission.surface.z!==0)
           throw Error('Wrong photography fixture')
         cmd('close')
         if(u.clean)cmd('clean')

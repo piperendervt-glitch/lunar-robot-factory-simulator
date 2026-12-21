@@ -1,7 +1,7 @@
 // Integrated lunar workshop: orders reserve real mass, only work at
 // powered boundaries, and install the tested serial number exactly once.
 import assert from 'node:assert/strict'
-import {init,command,advanceTicks,restorePower,step,request,remove,roverSlots,rates,balance,freight} from '../src/sim.mjs'
+import {init,command,advanceTicks,restorePower,step,request,remove,roverInventory,rates,balance,freight} from '../src/sim.mjs'
 import {metalQuote,metalMass,METAL,bathCapacity} from '../src/metallurgy.mjs'
 import {machineIds,bill,options,gearIds,replication} from '../src/machines.mjs'
 import {scheduleMaintenance,maintenanceQuote,localTargets,cancelMaintenance} from '../src/maintenance.mjs'
@@ -110,7 +110,7 @@ for(const id of machineIds)for(const control of options.control)for(const bearin
 {
  const w=makeWorld(true)
  Object.assign(w.metal.stock,{motor:2,gearsSolid:2,hardware:1})
- const slots=roverSlots(w)
+ const before=roverInventory(w).total
  w.equipment.driver=1
  assert.equal(metalQuote(w,'lRover').err,'spares')
  w.equipment.driver=2
@@ -118,7 +118,8 @@ for(const id of machineIds)for(const control of options.control)for(const bearin
  assert.equal(metalQuote(w,'lRover').err,'feed')
  w.packedFeed=0
  issue(w,'lRover')
- assert.equal(roverSlots(w),slots-1)
+ assert.equal(roverInventory(w).total,before+1)
+ assert.equal(roverInventory(w).assembling,1)
  assert.equal(w.equipment.driver,0)
  assert.equal(w.metal.stock.motor,0)
  assert.equal(command(w,'assemble',[true]),'busy')

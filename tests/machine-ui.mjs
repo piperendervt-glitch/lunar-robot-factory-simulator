@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import {init,command,request} from '../src/sim.mjs'
-import {configure} from '../src/power.mjs'
+import {configure,rates} from '../src/power.mjs'
+import {builderChoices,planStatus} from '../src/build-plans.mjs'
+import {loadLabel} from '../src/energy.mjs'
+import {instruments} from '../src/cockpit.mjs'
 import {presets} from '../src/manifest.mjs'
 import {bill,machineIds,replication} from '../src/machines.mjs'
 import {controllers} from '../src/drives.mjs'
@@ -137,4 +140,31 @@ for(const preset of ['intro','standard','realistic']){
  configure(w,'cell2',0,'off')
  assert.match(production(w,ui),/すべての巻線機が OFF/)
 }
-console.log('PASS machine bills, service, winders, production tabs, controls, scoring and delayed telemetry')
+{
+ const w=init()
+ assert.deepEqual(builderChoices(w),[0,1])
+ w.cells.push({...w.cells[0],id:w.uid++,x:1,berth:2,cost:30})
+ w.equipment.builder=3
+ w.metal.builders[2]=bill('lBuilder')
+ w.metal.proven.lBuilder=w.metal.builders[2].local
+ assert.deepEqual(builderChoices(w),[0,1,2])
+ assert.deepEqual(builderChoices(w,2),[2,0,1])
+ assert.deepEqual(builderChoices({...w,lost:[1]},2),[2,0])
+ w.feed=30
+ assert.equal(request(w,0,2,1,'',2),'')
+ assert.equal(w.jobs.at(-1).who,2)
+ const before=JSON.stringify(w)
+ for(const ja of [true,false]){
+  const ui=view(ja),{D}=ui,suffix=D('Builder 03','結合ロボット 03')
+  assert.ok(inspector(w,{kind:'builder',id:2},ui).includes('anchor:0:2'))
+  assert.ok(fleet(w,[],ui).includes(suffix))
+  assert.ok(billPanel(w,'builder','2',ui).includes(metalName('lBuilder',ja)+' 03'))
+  assert.ok(production(w,{...ui,metalTab:10}).includes(metalName('lBuilder',ja)+' 03'))
+  assert.equal(searchIndex(w,ui).find(t=>t.cmd==='inspect:builder:2').title,suffix)
+  assert.equal(instruments(w,D,rates(w)).find(t=>t.id==='builder2').name,suffix)
+  assert.equal(loadLabel({id:'builder2',kind:'builder'},D),suffix)
+  assert.ok(planStatus(w,{active:[]},ui)[0].label.includes('03'))
+ }
+ assert.equal(JSON.stringify(w),before)
+}
+console.log('PASS machine bills, service, winders, production tabs, builder assignments, controls, scoring and delayed telemetry')

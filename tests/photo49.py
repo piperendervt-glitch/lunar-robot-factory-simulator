@@ -181,7 +181,7 @@ with sync_playwright() as pw:
         gpu = page.evaluate("""()=>{const g=document.querySelector('#surface').getContext('webgl2')
           return g.getParameter(g.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL)}""")
         views['setup'](page, scene)
-        page.evaluate("()=>{window.initial=JSON.stringify(lab.w);if(lab.w.v!==39)throw Error('version')}")
+        page.evaluate("()=>{window.initial=JSON.stringify(lab.w);if(lab.w.v!==40)throw Error('version')}")
         if mode=='layout':
             assert scene=='catalog'
             for level in ('ultra','photoreal'):

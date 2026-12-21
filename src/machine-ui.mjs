@@ -1,10 +1,11 @@
 // The console receives the very same station packet as the rest of production.
 // Use its selected design for quotes and the commissioned bill for inspections.
+import {builderLabel} from './builder-berths.mjs'
 import {amplifier,controllers,earthMotor,gearbox,motor,radiationLife} from './drives.mjs'
 import {elementTab,elementPanel,elementDetail,latchPanel} from './elements-ui.mjs'
 import {steelPanel} from './steel-ui.mjs'
 import {coreIds} from './elements.mjs'
-import {inductive,canCalibrate,readPosition,division,bill,machineIds,replication,gearIds,rackIds,options,exchangePart,exchangeCount} from './machines.mjs'
+import {inductive,canCalibrate,readPosition,division,bill,machineIds,replication,lineBill,gearIds,rackIds,options,exchangePart,exchangeCount} from './machines.mjs'
 import {vitaminMass} from './vitamins.mjs'
 import {actors,maintenanceQuote} from './maintenance.mjs'
 import {incidentLabel} from './station-panel.mjs'
@@ -50,11 +51,15 @@ function divisionInfo(b,D){
 }
 export function replicationStatus(w,D){
  const {closure,days,capacity,measured,local,mass}=replication(w)
+ const line=lineBill(w)
  return '<div class="replication">'+
-  caption(D('Factory closure','工場の閉鎖率'),pct(closure))+
+  caption(D('Factory closure · 9 designs','工場の閉鎖率・9 機種'),pct(closure))+
+  caption(D('Workshop · 12 machines','工場一式・設備 12 種'),pct(line.closure))+
+  caption(D('Including both robots','ロボット 2 種を含む'),pct(line.withRobots.closure))+
   caption(D('Electrolysis capacity','電解能力'),num(capacity,3)+' ×')+
   caption(D('Doubling time','倍加時間')+(days==null?'':measured?D(' · measured','・実測'):D(' · est.','・予測')),days==null?D('Pending','未確定'):num(days,2)+D(' days',' 日'))+
-  '</div><small>'+D('Lunar content proven across nine designs ','9 機種の製作で使った月の材料 ')+kg(local)+' / '+kg(mass)+
+  '</div><small>'+D('Workshop · proven lunar mass ','工場一式で使った月の材料 ')+kg(line.local)+' / '+kg(line.mass)+'<br>'+
+  D('Lunar content proven across nine designs ','9 機種の製作で使った月の材料 ')+kg(local)+' / '+kg(mass)+
   D(' · From first charge to 60 s at twice single-cell Fe–Si throughput.','　初回の電解開始から、鉄電解で単炉定格の 2 倍を 60 秒維持するまで。')+
   (w.metal.lastRate?'<br>'+D('Last hot 60 kg batch','直近の昇温後 60 kg 平均')+' '+num(w.metal.lastRate,2)+' kg/h · '+num(w.metal.lastRate/singleRate,2)+' ×':'')+
   (w.metal.sustained?D(' · First full batch at 2× in ','　全量で初めて 2 倍に達するまで ')+num((w.metal.sustained-w.metal.firstCharge)/86400,2)+D(' days',' 日'):'')+'</small>'+divisionInfo(division(w),D)
@@ -184,12 +189,14 @@ export function recipeNote(w,id,{D,button}){
   '<small>'+D('Earth ','地球製 ')+kg(b.earth)+' · '+D('Freight leverage ','補給効率 ')+num(b.leverage)+' ×</small>'+
   replacementWarning(w,id,D)+button('bill:plan:'+id,D('Bill of materials','部品表と性能'))
 }
+import {builderSeat} from './builder-berths.mjs'
 function replacementWarning(w,id,D){
  if(id!=='lBuilder'||w.equipment.builder<2)return ''
- const i=[0,1].find(k=>!w.metal.builders[k]||w.metal.builders[k].wear>=1)
- const note=i==null?D('Both rails have serviceable lunar builders.','月で作った結合ロボットが 2 台とも稼働可能です。'):
-  D('No free rail slot. At installation the new builder will replace and store builder ',
-    'レールに空きがないため、据付時に結合ロボット ')+(i?'B':'A')+D('.',' を取り外して保管します。')
+ const seat=builderSeat(w),i=seat?.i
+ const note=i==null?D('Provide an empty terminal frame on the rail.','レールの端に空き区画が必要です。'):
+  seat.berth?D('Additional builder · siding #','増設する結合ロボットの待機区画 #')+seat.berth:
+  D('On installation, replace and store builder ',
+    '据付時に結合ロボット ')+builderLabel(i)+D('.',' を取り外して保管します。')
  return '<small class="prod-pending">'+note+'</small>'
 }
 
@@ -207,6 +214,8 @@ export function exchangeLink(w,kind,id,{button,D}){
  return button('exchange:'+kind+':'+id,D('Drive service','駆動・制御の交換'),b.wear>=.8?'hot':'')
 }
 
+const actorLabel=(actor,D)=>actor.startsWith('builder')?D('Builder ','結合ロボット ')+builderLabel(+actor.slice(7)):
+ D('Mining rover ','採掘ローバー ')+String(+actor.slice(5)+1).padStart(2,'0')
 // Quote against this asset's original design, independent of the next assembly.
 function exchangePanel(w,b,kind,id,{D,button,ja,duration}){
  if(!b.design||!['rover','builder','cell'].includes(kind))return ''
@@ -217,8 +226,7 @@ function exchangePanel(w,b,kind,id,{D,button,ja,duration}){
  const source=button(partSource(part),part==='chip'?D('Order chip','半導体を補給'):D('Make part','交換品を作る'))
  const rows=actors(w).filter(a=>a!==target).map(actor=>{
   const q=maintenanceQuote(w,{action:'local',part,actor,target})
-  const label=actor.startsWith('builder')?D('Builder ','結合ロボット ')+(actor==='builder0'?'A':'B'):
-   D('Mining rover ','採掘ローバー ')+String(+actor.slice(5)+1).padStart(2,'0')
+  const label=actorLabel(actor,D)
   const info=q.err==='metal'?D('Part needed','部品不足'):q.err?incidentLabel(q.err,D)||q.err:
    duration?.(q.seconds)||Math.round(q.seconds)+' s'
   return {err:q.err,option:'<option value="'+actor+':'+target+'" '+(q.err?'disabled':'')+'>'+label+' · '+info+'</option>'}
@@ -289,7 +297,7 @@ function positionService(w,b,kind,id,ui){
  const target=kind+id
  const rows=actors(w).filter(k=>k!==target).map(actor=>{
   const q=maintenanceQuote(w,{actor,target,action:'calibrate'})
-  return {ok:!q.err,html:'<option value="'+actor+'" '+(q.err?'disabled':'')+'>'+actor+' · '+
+  return {ok:!q.err,html:'<option value="'+actor+'" '+(q.err?'disabled':'')+'>'+actorLabel(actor,D)+' · '+
    (q.err?incidentLabel(q.err,D)||q.err:q.seconds+' s')+'</option>'}
  })
  return panel+Array.from({length:b.input[b.design.sensor]},(_,i)=>{
@@ -330,7 +338,7 @@ export function billPanel(w,kind,id,ui){
    (machineCondition(b,D)?caption(D('Condition','状態'),machineCondition(b,D)):''))+'</div>'+
   '<small>'+D('Freight leverage compares Earth machine mass to the imported mass installed here. Excludes waste, packaging and service parts.',
    '補給質量あたり台数は地球製の完成機と搭載した地球製部品の質量比。加工で残った材料・梱包・運用中の交換分は別です。')+'</small>':''
- const index=kind==='cell'?'#'+id:kind==='rover'?String(+id+1).padStart(2,'0'):kind==='builder'?+id?'B':'A':''
+ const index=kind==='cell'?'#'+id:kind==='rover'?String(+id+1).padStart(2,'0'):kind==='builder'?builderLabel(+id):''
  const title=b.title||metalName(b.id,ja)
  const key=b.id?'metal:'+b.id:kind==='cell'?'kit:'+w.cells.find(c=>String(c.id)===String(id)).k:'cargo:'+(kind==='equipment'?id:kind)
  const picture=kind==='rover'||kind==='builder'?vehicleIcon(w,kind,+id,title):icon(key,title)

@@ -1,3 +1,4 @@
+import {builderLabel} from './builder-berths.mjs'
 import {routeBill} from './production-items.mjs'
 import {townIcon,escapeHTML} from './icons.mjs'
 import {blueprints,buildingKinds,materials} from './architecture.mjs'
@@ -98,7 +99,7 @@ export function townEditor(w,p,ui){
   options+check('chain',D('Repeat','連続'),p)+'</div>'
  if(q.incomplete)html+='<small>'+D('Select a valid area for a full estimate.','範囲内の干渉・寸法を解消すると全体の見積もりを表示します。')+'</small>'
  else if(q.parts){
-  html+=pair(D('Crew','担当'),D('Mining rover 01 + builder ','採掘ローバー 01 ＋ 結合ロボット ')+(q.who==null?'—':q.who?'B':'A')+(q.crane?' + '+title('crane',D):''))+
+  html+=pair(D('Crew','担当'),D('Mining rover 01 + builder ','採掘ローバー 01 ＋ 結合ロボット ')+(q.who==null?'—':builderLabel(q.who))+(q.crane?' + '+title('crane',D):''))+
    pair(D('Mass / runs','質量・往復'),num(q.kg)+' kg · '+q.trips+D(' trips',' 往復'))+
    pair(D('Nominal time','工期の目安'),duration(q.eta||0))+
    routeBill(w,q,townStock,n=>num(n,Number.isInteger(n)?0:2),ui)

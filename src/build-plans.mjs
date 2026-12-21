@@ -1,6 +1,16 @@
+import {builderLabel} from './builder-berths.mjs'
 import {future} from './sim.mjs'
 import {carriageSeconds,sinterSeconds} from './timing.mjs'
 export const plans=w=>[...w.jobs.filter(j=>!j.fixed&&!j.salvage&&!j.retreat),...w.railPlans||[]]
+// A and B are the original cradles. Include every commissioned siding
+// and put the chosen builder first in the assignment dialog.
+export function builderChoices(w,first){
+ const indexes=Array.from({length:Math.max(2,w.equipment.builder)},(_,i)=>i)
+ if(first==null)return indexes
+ return [first,...indexes.filter(i=>i!==first)].filter(i=>i>=0&&i<w.equipment.builder&&!w.lost.includes(i))
+}
+export const sidingStatus=(j,D)=>j?.phase==='fetch'?D('To pickup bay','格納庫へ移動中'):
+ j?.phase==='park'?D('Returning to siding','待機区画へ帰還中'):''
 export const planToken=j=>[j.who,j.id,j.dir,j.k||'',j.waitRail?'waiting':j.dest.id]
 export function railText(q,D){
  if(q.rail==='gap')return D('Rails do not connect. The builder cannot reach this point.','レールが繋がりません。結合ロボットはここへ来られません。')
@@ -19,8 +29,8 @@ export function planStatus(w,eta,{D,duration,name}){
   const {x,y,z}=j.dest
   const material=j.waitRail?D('No dispatch · track closed','レール不通・未手配'):
    j.stuck?D('Stopped','停止中'):j.p<1?D('Sintering ','焼結 ')+Math.floor(100*j.p)+'%':
-   j.phase==='lock'?D('Delivered','到着済み'):j.phase==='out'?D('In transit','運搬中'):D('Ready for pickup','搬出待ち')
-  const label=D('Plan ','予定 ')+(j.who?'B':'A')+' · '+material+' · '+time(j,i)
+   j.phase==='lock'?D('Delivered','到着済み'):j.phase==='out'?D('In transit','運搬中'):sidingStatus(j,D)||D('Ready for pickup','搬出待ち')
+  const label=D('Plan ','予定 ')+builderLabel(j.who)+' · '+material+' · '+time(j,i)
   const title=(j.k?name(j.k):D('Frame','フレーム'))+'　X '+x+' / Y '+y+' / Z '+z.toFixed(2)+' m'
   return {j,label,title,token:planToken(j)}
  })

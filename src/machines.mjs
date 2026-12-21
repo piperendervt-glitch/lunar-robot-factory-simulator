@@ -17,9 +17,16 @@ export const machineNames={
  lBelt:['Moon-made conveyor','月で作ったコンベヤ'],lCoil:['Moon-made winder','月で作った巻線機'],
  lLathe:['Moon-made lathe','月で作った旋盤'],lMre:['Moon-made electrolysis cell','月で作った電解炉'],
  lCast:['Moon-made foundry','月で作った鋳造機'],lEbm:['Moon-made wire printer','月で作った金属プリンタ'],
- lGlass:['Moon-made glass kiln','月で作ったガラス炉']
+ lGlass:['Moon-made glass kiln','月で作ったガラス炉'],
+ lSieve:['Moon-made sieve','月で作ったふるい'],lFurnace:['Moon-made sintering furnace','月で作った焼結炉'],
+ lArm:['Moon-made transfer arm','月で作った移載腕'],lExtruder:['Moon-made extruder','月で作った押出機'],
+ lBench:['Moon-made assembly bench','月で作った組立台']
 }
 export const machineIds=Object.keys(machineNames)
+// The nine-design contract remains independent of the installed workshop.
+const contractIds=machineIds.slice(0,9)
+export const lineIds=machineIds.slice(2)
+export const sharedIds=machineIds.slice(9)
 // Earth reference mass, built mass, working power excluding controls,
 // reference hours, drives, application-specific materials.
 const plans={
@@ -30,7 +37,10 @@ const plans={
  lMre:[190,215,8,3000,1,{lining:1,electrode:1}],
  lCast:[70,90,2,4000,1,{lining:1}],
  lEbm:[180,195,3,4000,1,{electrode:1}],
- lGlass:[150,174,4,3000,1,{lining:1,nozzle:1}]
+ lGlass:[150,174,4,3000,1,{lining:1,nozzle:1}],
+ lSieve:[160,184,1.5,6000,1,{}],lFurnace:[350,390,8,3000,1,{lining:1}],
+ lArm:[60,78,.3,2500,1,{cameraKit:1}],lExtruder:[140,162,3,4000,1,{tool:1}],
+ lBench:[110,128,2,5000,1,{}]
 }
 export const machineSpecs=Object.fromEntries(machineIds.slice(2).map(id=>{
  const [,mass,kw]=plans[id]
@@ -175,13 +185,21 @@ export function division(w){
 // The replication boundary is the staffed production set: one of each
 // machine, excluding the transport ship and common utility network.
 // Credit only the process designs actually built, at their as-built mass.
-export function replication(w){
- const m=w.metal
+function coverage(m,ids){
  let mass=0,local=0
- for(const id of machineIds){
+ for(const id of ids){
   mass+=componentMass[id]
   local+=m.proven?.[id]||0
  }
+ return {closure:local/mass,mass,local}
+}
+export function lineBill(w){
+ const m=w.metal
+ const earth=lineIds.reduce((kg,id)=>kg+bill(id,m.design).earth,0)
+ return {...coverage(m,lineIds),earth,withRobots:coverage(m,machineIds)}
+}
+export function replication(w){
+ const m=w.metal,{mass,local}=coverage(m,contractIds)
  const start=m.firstCharge
  let capacity=Number(!!w.equipment.mre)
  for(const c of w.cells)if(c.k==='lMre'&&c.machine&&c.machine.wear<1)capacity+=c.machine.speed

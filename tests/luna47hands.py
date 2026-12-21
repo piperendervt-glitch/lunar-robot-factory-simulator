@@ -29,7 +29,7 @@ def run(p, screenshot, lang, flat):
             expect(lab.locator('#lu-result')).to_contain_text(value)
         assert lab.evaluate('e=>e.scrollWidth<=e.clientWidth+1')
     def world():
-        return p.evaluate("localStorage.getItem('lrfs39.world')")
+        return p.evaluate("localStorage.getItem('lrfs40.world')")
     def to_control(selector):
         for _ in range(40):
             if lab.locator(selector+':focus').count():
@@ -77,7 +77,7 @@ def run(p, screenshot, lang, flat):
         p.locator('[data-key=luna]').scroll_into_view_if_needed()
         shot('production')
         before = world()
-        assert json.loads(before)['v']==39
+        assert json.loads(before)['v']==40
         elapsed = p.locator('#elapsed').inner_text()
         click('luna')
         opened()

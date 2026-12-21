@@ -1,9 +1,10 @@
 import {SUPPLY,SOIL} from './physics.mjs'
+import {sidings} from './builder-berths.mjs'
 import {vitaminFields} from './vitamins.mjs'
 import {townFields} from './town-cargo.mjs'
 import {townOccupied,podBlocked} from './town-space.mjs'
 import {TIE} from './masonry.mjs'
-import {specs,MANIFEST,ROVER,roverSlots} from './power.mjs'
+import {specs,MANIFEST,ROVER} from './power.mjs'
 import {roverSpec,roverModel} from './rover.mjs'
 import {supplyRing} from './deposition.mjs'
 import {ground} from './terrain.mjs'
@@ -109,7 +110,9 @@ export function packing(items,e,roverSpec){
 export function fittingSlots(w,key){
  const pending=ship=>ship.items[key]||0
  const connected=key==='methane'&&w.port?.own?.methane!=null&&!w.port.own.ready
- return fittings[key].max-w.equipment[key]-(w.unpacked[key]||0)-Number(connected)-Number(key==='builder'&&w.metal?.job?.id==='lBuilder')-
+ const slots=key==='builder'?Math.max(0,2-w.equipment.builder)+sidings(w).length:fittings[key].max-w.equipment[key]
+ const reserved=key==='builder'?[w,...w.factories||[]].filter(a=>a.metal?.job?.id==='lBuilder'||a.metal?.ready?.id==='lBuilder').length:0
+ return slots-(w.unpacked[key]||0)-Number(connected)-reserved-
   w.landers.reduce((n,l)=>n+pending(l),0)-w.rovers.reduce((n,r)=>n+(r.freight?.[key]||0),0)-
   (w.port?.extra?.items[key]||0)-(w.lines||[]).reduce((sum,l)=>sum+(l.carts||[]).reduce((a,c)=>a+(c.freight?.[key]||0),0),0)
 }
@@ -122,10 +125,15 @@ export function shippingQuote(w,tier,items,point=null,roverSpec){
  const discount=ship?(hydro?hydroPlan:reusePlan)(mass,w.economy).discount:0
  const total=goods+(f?launchCost(f,w.economy):0)-discount,remaining=w.credits-total
  const err=!valid||!f?'invalid':w.tip?'down':w.order?'busy':!w.free?'lock':!mass?'empty':
-  mass+(hydro?hydroKit:0)>f.cargo?'mass':volume>f.volume?'volume':(items.rover||0)>roverSlots(w)?'slots':
+  mass+(hydro?hydroKit:0)>f.cargo?'mass':volume>f.volume?'volume':
   items.mre&&[...w.cells,...w.jobs.map(j=>j.dest)].some(c=>c&&c.x>=-11&&c.x<=-10&&c.y===-1&&c.z-c.h<3.1)?'mounts':
   Object.keys(fittings).some(k=>items[k]&&items[k]>fittingSlots(w,k))?'mounts':stage?.err|| (remaining<0?'fund':'')
- return {mass,volume,goods,discount,total,remaining,err,stage}
+ // The + button adds one standard rover. A custom design is always
+ // weighed and packed individually by packing(), regardless of fleet size.
+ const roverRoom=f&&valid?Math.max(0,Math.floor(Math.min(
+  (f.cargo-(hydro?hydroKit:0)-mass)/freight.rover.mass,
+  (f.volume*SOIL.rho-Math.round(volume*SOIL.rho))/space(freight.rover)))):0
+ return {mass,volume,goods,discount,total,remaining,err,stage,roverRoom}
 }
 
 // Pack intact kits first and fill the remaining bin with feed. Collectors

@@ -50,10 +50,11 @@ export const metalSockets={mre:[-3.94,.94],extruder:[-4.80,.72],ebm:[-5.635,.89]
  glassworks:[-7.215,.90],coater:[-8.115,.84]}
 
 // Plan symbols for the existing rail carriages, using reported work only.
+import {builderHome} from './builder-berths.mjs'
 export function builderPoint(w,i){
  const job=w.jobs[0]
  return job?.who===i&&job.p>=1?traveller(w,job):
-  {x:-1.23-(w.maintenance?.parks?.['builder'+i]||0),y:i?HOME:-HOME,z:1.19}
+  builderHome(w,i)
 }
 
 // View shortcuts on the telemetry chart use the received positions only.

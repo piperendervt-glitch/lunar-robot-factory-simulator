@@ -30,7 +30,7 @@ function resume(state,check,phase='surface'){
  const {world:next,source}=loadMission(k=>k==='lrfs38.world'?bytes:null)
  assert.equal(source,38)
  const {v,ryugu:m,ryuguReport:r,ryuguLog,...moon}=next
- assert.equal(v,39)
+ assert.equal(v,40)
  assert.ok(json({v:38,...moon})===lunar,'lunar state changed')
  assert.deepEqual(ryuguLog,w.ryuguLog)
  assert.deepEqual(m.back,mission.back)

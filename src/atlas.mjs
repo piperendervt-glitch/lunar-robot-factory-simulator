@@ -1,3 +1,4 @@
+import {builderLabel} from './builder-berths.mjs'
 import {bindGestures} from './gestures.mjs'
 import {chartFrame,relief,atlasPlaces} from './atlas-terrain.mjs'
 import {surveyed,surveyCorner,surveyLimit} from './lola.mjs'
@@ -195,7 +196,7 @@ function paint(g,f,w,patch,objects,D,index,mark,large,selection,hot){
   g.save();g.translate(x,y);g.rotate(angle);g.fillStyle='#6dceff55';g.strokeStyle='#7cd9ff'
   g.setLineDash([4,2]);g.fillRect(-d/2,-d/2,d,d);g.strokeRect(-d/2,-d/2,d,d);g.restore()
   if(large){
-   const name=D('Planned ','予定 ')+(j.who?'B':'A')
+   const name=D('Planned ','予定 ')+builderLabel(j.who)
    labels.push({x:x+d/2,y,name,width:g.measureText(name).width,color:cyan})
   }
  }

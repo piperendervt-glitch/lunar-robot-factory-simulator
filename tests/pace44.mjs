@@ -37,7 +37,19 @@ async function measure(name,url){
   advanceTicks(w,ticks,undefined,(_,fast)=>{intervals++;if(fast)mechanical++})
   const ms=performance.now()-mark,us=ms*1000/ticks
   assert.ok(!w.tip&&!w.rovers[0].stalled)
-  return {ticks,intervals,mechanical,us,speed:1e6/(30*us),hash:digest(w)}
+  assert.equal(w.v,url===afterURL?40:38)
+  const {growth,waitLog,...previous}=w
+  if(url===afterURL){
+   // The shot removes the broken section, and no repair finishes in
+   // this timing window. The main workshop stays free for every tick.
+   const start=2232932048,end=Math.round(w.t*30),pv=4*1361*6*.045/1000
+   const samples=[[start/30,1,7,pv,185799.24931952637]]
+   if(w.driver.sections[0].broken)samples.push([2232938266/30,1,7,pv,146727.79728823935])
+   assert.deepEqual(growth,{samples})
+   assert.deepEqual(waitLog,{runs:[[start,end,'idle']],totals:{idle:end-start}})
+  }
+  // The v38 digest still covers the entire physical state and ledger.
+  return {ticks,intervals,mechanical,us,speed:1e6/(30*us),hash:digest(url===afterURL?{...previous,v:38}:w)}
  }
  run(world(false),hour)
  run(world(true),30*120)
