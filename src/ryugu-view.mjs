@@ -498,14 +498,14 @@ function mapView(ry,q,controls,state,w,h){
 export function ryuguView(renderer,stars,environment,expose,articulate){
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(42,1,.025,6000)
  const light=new T.DirectionalLight(0xfff6ea),fill=new T.AmbientLight(0xdbe6ff)
+ const bounce=new T.HemisphereLight(0x000000,0xfff6ea,0)
  const world=new T.Group(),poseMachine=machine(world)
  const far=distantSky(stars),near=spaceSky(stars)
  const labels=overlay(renderer.domElement,camera),{q}=labels
  const controls=surfaceControls(renderer.domElement)
  const ray=new T.Raycaster()
- scene.add(light,light.target,fill,world,far.mesh,near.mesh)
+ scene.add(light,light.target,fill,bounce,world,far.mesh,near.mesh)
  scene.environment=environment
- light.castShadow=true
  light.shadow.mapSize.set(2048,2048)
  light.shadow.bias=-.00019
  let land,state
@@ -619,7 +619,7 @@ export function ryuguView(renderer,stars,environment,expose,articulate){
    goal.addScaledVector(up,1)
    point(goal,offset.multiplyScalar(range))
    const focus=latLon(goal)
-   land.refresh(s.z>160||range>180?null:focus)
+   land.refresh(s.z>160||range>180?null:focus,true)
    // A close foreground rock may reach above the eye. Keep the camera
    // outside the same solid used for landing and picking.
    const camSite=latLon(camera.position),clearance=groundPoint(camSite).length()+.22
@@ -661,13 +661,29 @@ export function ryuguView(renderer,stars,environment,expose,articulate){
   // Boost the display of starlit surfaces in the reconstruction only.
   // The optical sky and the machine's physical light budget are untouched.
   const nightGain=local&&!lit&&!sky&&!u.optics?.photo?48:1
-  fill.intensity=intensity*(local?.045:.034)+nightGain*SENSOR*skyIrradiance(0,u.optics?.photo)
-  scene.environmentIntensity=intensity*(u.graphics?.bounce===false?0:local?.024:.008)
+  // Airless daylight. Do not light the local umbra with a fraction of
+  // the unoccluded Sun or the environment used for spacecraft in flight.
+  fill.intensity=(local?0:intensity*.034)+nightGain*SENSOR*skyIrradiance(0,u.optics?.photo)
+  scene.environmentIntensity=intensity*(local||u.graphics?.bounce===false?0:.008)
+  // One diffuse reflection from a horizontal half-space (black sky).
+  bounce.position.copy(site)
+  bounce.intensity=local&&u.graphics?.bounce!==false?intensity*.045*Math.max(0,site.dot(sun)):0
+  // Changing the shadow count also refreshes the materials when switching
+  // to or from a preset without a shadow pass. Never sample a retired map.
+  light.castShadow=renderer.shadowMap.enabled
+  const detail=local&&span<32
+  const pixels=Math.min(renderer.capabilities.maxTextureSize,detail?([1024,1536,3072,4096][u.graphics?.shadow]??3072):2048)
+  if(light.shadow.mapSize.x!==pixels){
+   light.shadow.map?.dispose()
+   light.shadow.map=null
+   light.shadow.mapSize.set(pixels,pixels)
+  }
+  light.shadow.bias=detail?-.000052:-.00019
   light.target.position.copy(goal)
   light.position.copy(goal).addScaledVector(sun,2*span)
   Object.assign(light.shadow.camera,{left:-span,right:span,bottom:-span,top:span,near:.1,far:4*span})
   light.shadow.camera.updateProjectionMatrix()
-  light.shadow.normalBias=span*.00095
+  light.shadow.normalBias=detail?2.25*span/pixels:span*.00095
   const close=!local&&!body&&moon.length()<1.6e9
   near.mesh.visible=close
   far.mesh.visible=!close
