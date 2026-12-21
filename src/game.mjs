@@ -97,7 +97,7 @@ import {groundTemperature} from './physics.mjs'
 import {trackingLight} from './solar.mjs'
 import {view} from './view.mjs'
 import {mapView} from './map-view.mjs'
-import {preset,preferences,graphicsPanel,framePacer,reduceScale,manualLevels as graphicsLevels} from './graphics.mjs'
+import {preset,preferences,graphicsPanel,framePacer,reduceScale,manualLevels as graphicsLevels,photoOptions} from './graphics.mjs'
 import {defaultOptics} from './exposure.mjs'
 import {skyPanel} from './sky-panel.mjs'
 import {skyMatrix} from './stars.mjs'
@@ -253,6 +253,7 @@ function resume(){
  control=radioDesk(sound,true,voiceLanguage,w.operator)
  if(loaded.source<SAVE_VERSION&&write('world',w))write('migrated'+(SAVE_VERSION-1),true)
  setFlight(PRELUDE,9)
+ if(usesPhoto(u.graphics))queueGraphics()
  refreshDisplay()
  control.observe(w)
  // Only a local mission may restore a live camera. The last received
@@ -447,7 +448,7 @@ H.insertAdjacentHTML('beforeend',`<div id="pilots" hidden>
  </div>
  <div id="pilButtons" class="panel"></div>
 </div><div id="earthReadout" hidden></div>`)
-H.insertAdjacentHTML('beforeend','<output id="frameStats" hidden></output><output id="graphicsAlert" hidden></output><aside id="transmission" role="status" hidden></aside>')
+H.insertAdjacentHTML('beforeend','<output id="frameStats" hidden></output><output id="graphicsAlert" hidden></output><output id="viewPreparing" hidden></output><aside id="transmission" role="status" hidden></aside>')
 explain(H,{read,write,language:()=>ja})
 let stage,slow=false,lastDraw=0
 try{
@@ -467,9 +468,31 @@ function graphicsReason(){
   slow==='photoreal'?D('Slow rendering · reduce render scale or turn off individual effects','描画が遅くなっています。描画解像度か個別の効果を調整できます'):
   slow?D('Very slow rendering · minimum quality','描画が非常に遅いため最低画質を選択'):''
 }
+const usesPhoto=g=>g&&photoOptions.some(key=>g[key])
+let preparingGraphics
+function preparationMessage(){
+ const label=$('gPreparing')||$('viewPreparing')
+ $('viewPreparing').hidden=true
+ label.hidden=!preparingGraphics
+ label.textContent=preparingGraphics?D('Preparing the photoreal view','写実の表示を準備しています'):''
+}
+function queueGraphics(){
+ // A new request replaces the old poller. Only the animation loop can
+ // commit a frame, so a cancelled request can never restore its preset.
+ if(manual||!w||stage.fallback||stage.xr)return
+ preparingGraphics?.return()
+ preparingGraphics=prepareFrames()
+ preparationMessage()
+}
+function* prepareFrames(){
+ // Even without KHR, give the status a full paint before a blocking draw.
+ yield
+ yield* drawFrame(0,true)
+}
 function applyGraphics(g,persist=true){
  pacer.reset()
  if(stage.fallback)g={...preset('low'),stats:g.stats}
+ if(preparingGraphics||usesPhoto(g)||usesPhoto(u.graphics))queueGraphics()
  u.graphics=g;u.renderScale=g.scale;u.lite=g.shadow===0
  productImages?.quality(g)
  $('frameStats').hidden=!g.stats
@@ -1465,7 +1488,12 @@ function dialog(k,returning=false){
  $('modal').classList.toggle('experiment',k==='lab')
  if(k!=='grade')u.grade=null
  u.gradePick=false
- if(!k){then=performance.now();html('modal','');return}
+ if(!k){
+  then=performance.now()
+  html('modal','')
+  if(preparingGraphics)preparationMessage()
+  return
+ }
  if(k==='luna'){
   if($('home'))$('home').inert=true
   html('modal','<section id="luna" class="modal" role="dialog" aria-modal="true" aria-label="'+
@@ -1688,6 +1716,7 @@ function dialog(k,returning=false){
  const heading='<h2>'+title+'</h2>',supply=k==='supply'||k==='survey'||k==='catalog'
  html('modal','<section class="modal"><div class="'+(supply?'shippingTitle':'spread')+'">'+(historyStack.length?button('back',ico('back')+D('Back','戻る')):'<span class="bolts" aria-hidden="true"></span>')+(supply?heading:'')+
   button('close',ico('close')+D('Close','閉じる'))+'</div>'+(supply?'':heading)+s+'</section>')
+ if(preparingGraphics)preparationMessage()
  if(same)restoreSections($('modal'),sections)
  surveyPanel?.bind($('modal'),()=>{dialog('driverMap');readout()})
  if(k==='earth'&&ryTab)bindCharts($('modal'),w,ryDraft,ryTab,ui(),dispatch,()=>dialog('earth'))
@@ -1760,6 +1789,9 @@ function unsaved(){
  }catch{return true}
 }
 function resetConsole(){
+ preparingGraphics?.return()
+ preparingGraphics=null
+ preparationMessage()
  workOpen=false
  ryDraft=ryTab=warpEnd=null;fieldDesk.reset()
  tripOrder++
@@ -1928,7 +1960,7 @@ function remotePacket(){
   report:{...world.downlink.report,realism:w.realism},pan:u.pan,inspectFocus:u.inspectFocus,preview:u.mode==='build'?u.preview:null,frames:p.frames,az:u.az,alt:u.alt,dist:u.dist}
  return null
 }
-function drawFrame(dt){
+function drawFrame(dt,prepare=false){
  if(u.observe?.startsWith('ryugu')){
   const r=w.ryuguReport,m=r?.mission
   if(m)u.ryugu={ja,edgePan,...fieldDesk.display(m,w.t),t:m.phase==='surface'?w.t:Math.min(w.t,(m.phase==='back'||m.phase==='home'?m.back:m.out).end)}
@@ -1949,6 +1981,7 @@ function drawFrame(dt){
  }
  u.remote=remotePacket()
  // Pass no simulation object through the remote render path.
+ if(prepare)return stage.prepareGraphics(u.remote?null:displayWorld(),u)
  const projection=stage.draw(u.remote?null:displayWorld(),u,dt)
  flightSubmitted()
  lastProjection=projection
@@ -3579,7 +3612,14 @@ function loop(now){
   u.flight?{phase:u.flight.phase,...cabinSignals(u.flight,u.intro)}:undefined,u.rover)
  if(now-uiTime>90||$('game').hidden&&!world.teleop.active&&!inFlight()){readout();uiTime=now}
  if(message<now)$('toast').hidden=true
- if(stage.xr||!document.hidden&&pacer.tick(now,u.graphics,display)){
+ if(preparingGraphics&&!document.hidden){
+  if(preparingGraphics.next().done){
+   drawFrame(0)
+   lastDraw=now
+   preparingGraphics=null
+   preparationMessage()
+  }
+ }else if(stage.xr||!document.hidden&&pacer.tick(now,u.graphics,display)){
   drawFrame(Math.min(.22,Math.max(0,(now-lastDraw)/1000)))
   lastDraw=now
   if(preparingFlight&&!modal){
@@ -3607,6 +3647,10 @@ if(__QA__){
    slow=false
    const g=preset(level)
    applyGraphics(Object.keys(changes).length?preferences({...g,preset:'custom',...changes}):g,false)
+  },
+  async prepareView(){
+   if(!manual||stage.fallback)return
+   for(const _ of drawFrame(0,true))await new Promise(requestAnimationFrame)
   },
   sampleCatalog(){return productImages.sample([...document.querySelectorAll('#shapeList img')])},
   run(s){if(!modal&&!paused)advance(Math.round(30*s));readout()},

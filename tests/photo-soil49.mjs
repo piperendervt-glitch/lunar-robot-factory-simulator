@@ -60,6 +60,7 @@ for(let i=0;i<16;i++){
    assert.equal(uniforms.discUV.value,discScale(1.3,globe))
   }
   const contact=g.indirectAO&&m===rock.bed.m
+  assert.equal(!!m.defines.PHOTO_CONTACT,contact)
   assert.equal(src.includes('diffuseColor.rgb/=bedVisibility'),contact)
   for(const term of ['Diffuse','Specular']){
    assert.equal(src.includes('reflectedLight.indirect'+term+'*=bedVisibility'),contact)

@@ -88,7 +88,7 @@ function disk(v,xyz,radius){
  return v.set(x/d,y/d,z/d,Math.asin(Math.min(1,radius/d)))
 }
 
-export function photoSky(renderer){
+export function photoSky(renderer,preparing=()=>false){
  let generator,dome,u,target,last,updated=0,frames=0
  function init(){
   generator=new T.PMREMGenerator(renderer)
@@ -143,7 +143,9 @@ export function photoSky(renderer){
    if(!g?.localSky||g.level==='vr'||renderer.xr.isPresenting||!source)return draw()
    if(!generator)init()
    const kind=source.f?2:source.site?1:0
-   update(source,kind)
+   // An offscreen warm-up needs the real cube layout, but must not
+   // advance the four-frame refresh cadence of the displayed scene.
+   if(!target||!preparing())update(source,kind)
    const {environment,environmentIntensity,environmentRotation}=scene
    const rotation=environmentRotation.clone()
    const irradiance=kind===2?SENSOR:kind===1?

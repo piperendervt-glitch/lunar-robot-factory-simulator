@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {ShaderLib,MeshStandardMaterial,PerspectiveCamera} from 'three'
 import {automatic,preset,preferences,manualLevels,levels,photoOptions} from '../src/graphics.mjs'
 import {localLight,nearLight} from '../src/photo-light.mjs'
+import {photoSoil} from '../src/photo-soil.mjs'
 import {contactField} from '../src/shadows.mjs'
 import {init,SAVE_VERSION} from '../src/sim.mjs'
 import {writeMission} from '../src/save.mjs'
@@ -67,4 +68,26 @@ render(scene,camera,preset('ultra'),1920,1080,()=>{})
 assert.equal(passes,1)
 assert.equal(soil.defines.PHOTO_ENV,undefined)
 assert.equal(soil.defines.PHOTO_FIELD,undefined)
+// A stereo view configures the receivers once, then draws both eyes.
+const lighting=render.configure(scene,g)
+for(let eye=0;eye<2;eye++)render(scene,camera,g,1920,1080,()=>assert.equal(dust.colorWrite,true),lighting)
+assert.equal(passes,3)
+// Three uses the insertion order of defines in the program cache key.
+const terrain=photoSoil(soil)
+const flags=()=>JSON.stringify(soil.defines)
+terrain(g)
+render.configure(scene,g)
+const combined=flags()
+terrain({...g,microRelief:false})
+scene.userData.distant=true
+render.configure(scene,g)
+assert.equal(soil.defines.PHOTO_FIELD,undefined)
+assert.equal(soil.defines.PHOTO_ENV,1)
+scene.userData.distant=false
+render.configure(scene,g)
+terrain(g)
+assert.equal(flags(),combined)
+terrain({})
+render.configure(scene,preset('ultra'))
+assert.deepEqual(soil.defines,new MeshStandardMaterial().defines)
 console.log('PASS 49  Manual Photoreal, legacy settings, independent controls, indirect-only occlusion and v39')

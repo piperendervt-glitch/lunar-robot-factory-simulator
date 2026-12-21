@@ -223,7 +223,7 @@ export function planarReflection({renderer,scene,sky,stars,earth},hide){
  const camera=new T.PerspectiveCamera(60,1,.01,1400)
  const pos=new T.Vector3(),look=new T.Vector3(),frustum=new T.Frustum(),pv=new T.Matrix4()
  let target,previous
- return (mirrors,cam,light,rotation,g)=>{
+ return (mirrors,cam,light,rotation,g,prepare)=>{
   if(previous){
    previous.planar22.value=false
    previous.image22.value=null
@@ -254,6 +254,7 @@ export function planarReflection({renderer,scene,sky,stars,earth},hide){
    renderer.shadowMap.autoUpdate=false
    earth.position.add(camera.position).sub(cam.position)
    sky.update(camera,light,false,solar)
+   if(prepare)return prepare(scene,camera,target)
    stars.draw(renderer,camera,rotation,g)
    stars.sky.uSize.value.set(size,size)
    renderer.setRenderTarget(target)

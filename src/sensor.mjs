@@ -152,7 +152,7 @@ export function sensor(renderer){
  const size=new T.Vector2()
  let ev,target=0,pending=false,age=0
  const read=()=>{target=exposureTarget(histogram(bytes),bytes[1]/255)}
- function draw(world,camera,light,peak,dt,{optics=defaultOptics,lite,graphics,ao,helmet},manual=false,viewport){
+ function draw(world,camera,light,peak,dt,{optics=defaultOptics,lite,graphics,ao,helmet},manual=false,viewport,lighting,warm){
   uniforms.visor.value=helmet?(helmet.visor?2:1):0
   uniforms.bracketed.value=!!camera.userData.bracketed
   uniforms.comfort.value=helmet?.stable?1:0
@@ -163,7 +163,11 @@ export function sensor(renderer){
   hdr.setSize(x,y)
   renderer.setRenderTarget(hdr)
   const settings=renderer.xr.isPresenting?null:graphics
-  indirect(world,camera,settings,x,y,()=>renderer.render(world,camera))
+  indirect(world,camera,settings,x,y,()=>renderer.render(world,camera),lighting)
+  if(warm){
+   renderer.setRenderTarget(null)
+   return
+  }
   uniforms.pitch.value.set(1/x,1/y)
   uniforms.planes.value.set(camera.near,camera.far)
   uniforms.ao.value=graphics?.ao===false||ao===false||settings?.indirectAO?0:1
@@ -231,5 +235,5 @@ export function sensor(renderer){
    renderer.compile(batch,camera,world)
   }finally{renderer.setRenderTarget(target)}
  }
- return {draw,prime}
+ return {draw,prime,configure:indirect.configure,hdr}
 }

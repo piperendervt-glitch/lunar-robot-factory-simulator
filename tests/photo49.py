@@ -107,6 +107,8 @@ def record(page, scene, name, changes, frames):
         page.evaluate("q=>{lab.cmd('gPreset:'+q);lab.cmd('close')}", name)
     else:
         page.evaluate('([name,g])=>lab.quality(name,g)', [name if name=='ultra' else 'photoreal', changes])
+        if mode == 'prepared':
+            page.evaluate('()=>lab.prepareView()')
     views['refresh'](page, scene)
     page.evaluate('()=>{lab.adapt(30);lab.adapt(30)}')
     image = snapshot(page, scene)
@@ -209,6 +211,21 @@ with sync_playwright() as pw:
             image, row = record(page, scene, name, changes, frames)
             assert not errors, errors
             assert page.evaluate("initial===JSON.stringify(lab.w)"), (scene, name, 'save changed')
+            if mode == 'prepared':
+                # Keep the original task 49 captures intact. A different
+                # driver or compositor can change individual pixels.
+                reference = root / 'final' / f'{scene}-{name}.png'
+                if reference.exists():
+                    with Image.open(reference) as original:
+                        assert original.size == image.size
+                        delta = ImageChops.difference(image, original.convert('RGB'))
+                    r, g, b = delta.split()
+                    peak = ImageChops.lighter(r, ImageChops.lighter(g, b))
+                    row['changedPixels'] = sum(peak.histogram()[1:])
+                    row['maxChannelDelta'] = peak.getextrema()[1]
+                    print('vs 49', row['changedPixels'], 'changed pixels, max', row['maxChannelDelta'])
+                else:
+                    print('Missing reference', reference)
             if previous is not None:
                 diff = ImageChops.difference(image, previous)
                 row['difference'] = round(statistics.mean(ImageStat.Stat(diff).mean), 5)

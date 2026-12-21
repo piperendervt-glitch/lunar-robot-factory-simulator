@@ -15,6 +15,7 @@ import {roverRig,trayWalls,trayGate,bedDepth,bedSoil,loadBed,leadPair,socketAt,c
 import {shower,fragments,intakeScale} from './discharge-view.mjs'
 import {SENSOR} from './exposure.mjs'
 import {sensor} from './sensor.mjs'
+import {prepareView} from './prepare-view.mjs'
 import {photoSoil} from './photo-soil.mjs'
 import {localLight} from './photo-light.mjs'
 import {photoSky} from './photo-sky.mjs'
@@ -380,7 +381,8 @@ export function view(canvas){
  cam.up.set(0,0,1);scene.background=new T.Color(0)
  const suitView=helmetView(scene,renderer)
  const {terrain,earth,reshape,contact,nearDetail,basin}=landscape(scene)
- const soilSettings=photoSoil(terrain.material),surround=photoSky(renderer)
+ let prepare,lighting,warm
+ const soilSettings=photoSoil(terrain.material),surround=photoSky(renderer,()=>prepare||warm)
  const stars=starField(),sky=surfaceSky(stars.sky),detector=sensor(renderer)
  scene.add(sky.mesh)
  // What polished metal sees: bright ground below, nothing above.
@@ -583,24 +585,36 @@ export function view(canvas){
   o.tracker?.dispose()
   o.removeFromParent();o.geometry.dispose();o.sheet?.geometry.dispose();o.wing?.geometry.dispose()
  }
+ const frameOf=(w,c)=>({...c,k:'',shape:w.realism.structure||c.metal||c.localTie||c.fiberTie?c.shape||'frame':null})
+ function frameMesh(w,c){
+  let f=frames.get(c.id)
+  if(!f){f=tag(make(noseDeck,()=>{}),'cell',c.id);frames.set(c.id,f)}
+  setup(f,frameOf(w,c))
+  return f
+ }
+ function installPart(cache,parent,d,attached){
+  const previous=cache.get(d.id)
+  if(previous)discard(previous)
+  const o=make(parent,()=>{})
+  setup(o,d);cache.set(d.id,o)
+  tag(o,attached?'cell':'debris',d.id)
+  if(foldout(d.k))o.tracker=tracker(o,d.k)
+  if(d.k==='solar')o.wing=mesh(o,wingGeom.clone(),0,0,1.94)
+  if(d.k==='film')blanket(o)
+  if(d.k==='mirror'){
+   mesh(o,component('mirrorMast'))
+   o.face=mesh(o,component('reflector'),0,0,1.94)
+  }
+  return o
+ }
  function syncParts(cache,parent,list,attached){
   const stale=new Set(cache.keys())
   for(const d of list){
    if(attached&&!d.k)continue
    stale.delete(d.id)
    let o=cache.get(d.id)
-   if(!o||o.userData.kind!==part(d)){
-    if(o)discard(o)
-    o=make(parent,()=>{});setup(o,d);cache.set(d.id,o)
-    tag(o,attached?'cell':'debris',d.id)
-    if(foldout(d.k))o.tracker=tracker(o,d.k)
-    if(d.k==='solar')o.wing=mesh(o,wingGeom.clone(),0,0,1.94)
-    if(d.k==='film')blanket(o)
-    if(d.k==='mirror'){
-     mesh(o,component('mirrorMast'))
-     o.face=mesh(o,component('reflector'),0,0,1.94)
-    }
-   }else coat(o,d)
+   if(!o||o.userData.kind!==part(d))o=installPart(cache,parent,d,attached)
+   else coat(o,d)
    if(o.sheet)stain(o.sheet.geometry,'plant',d)
    if(o.wing)stain(o.wing.geometry,'array',d)
    const mount=attached&&d.k==='film'?filmOffset(d):0
@@ -769,6 +783,42 @@ export function view(canvas){
  }
  const outline=add(ghost,new T.LineSegments(new T.EdgesGeometry(tileGeom),new T.LineBasicMaterial({color:0x73ffe7,transparent:true,opacity:.92})))
  const fleet=[],stakes=new Map()
+ function addRover(){
+  const o=add(scene,assembly('rover')),{wheels}=o.parts
+  tag(o,'rover',fleet.length)
+  const tray=group3(o),walls=make(tray,trayWalls),gate=make(tray,trayGate)
+  make(tray,()=>B(.278,0,-.012,.556,.563,.024,'586574'))
+  const fill=add(tray,new T.Mesh(bedSoil(),looseSoil),.28)
+  fill.castShadow=fill.receiveShadow=true
+  const jacks=[-1,1].map(s=>make(o,()=>{
+   C(0,0,.5,.022,1,'a3acb8',10)
+   C(0,0,.18,.032,.36,'de511b',10)
+  },-.31,s*.226,.531))
+  // The enclosed screw feeds the existing inlet roller. Its telescoping
+  // pickup follows the right-hand end of the scoop during a forward cut.
+  const bearing=[.474,-.338,.656]
+  const bearings=make(o,()=>{
+   for(const x of [.136,.45]){
+    B(x,-.321,.6,.041,.046,.09,'586574')
+    B(x,-.321,.67,.061,.112,.109,'edb84d',.016)
+   }
+  })
+  const intake=make(o,()=>{
+   for(const t of [.07,.41,.92])C(0,0,t,.056,.042,'edb84d',12)
+  },...bearing)
+  const feed=scoopView(o,intake,bearing,looseSoil)
+  const crate=mesh(o,cargo,-.25,0,.7)
+  caseScale(crate)
+  const lenses=[-1,1].map(sign=>add(o,halo(0xdff3ff,.16),.615,.23*sign,.42))
+  const beam=add(o,new T.SpotLight(0xeaf4ff,0,15,.57,.48,2),.615,0,.42)
+  add(o,beam.target,3.2,0,-.1)
+  const task=add(o,new T.SpotLight(0xffefce,0,8,.79,.48,2),.38,.35,1.18)
+  add(o,task.target,1.35,0,0)
+  const lampBody=add(o,new T.Mesh(new T.BoxGeometry(.035,.076,.042),soil),.362,.35,1.16)
+  const taskGlow=add(o,halo(0xffefce,.13),.38,.35,1.16)
+  const lead=tag(make(scene,leadPair),'rover',fleet.length)
+  fleet.push({o,wheels,tray,walls,gate,fill,jacks,intake,bearings,feed,crate,beam,lenses,task,taskGlow,lampBody,lead,equip:roverRig(o,make)})
+ }
  const boundary=new T.BufferGeometry(),edgePoints=new T.BufferAttribute(new Float32Array(4*64*3),3)
  boundary.setAttribute('position',edgePoints)
  const gradeOutline=add(scene,new T.LineLoop(boundary,new T.LineBasicMaterial({color:0x67f6fc})))
@@ -1024,9 +1074,13 @@ export function view(canvas){
   finally{scene.add(base,rover)}
  }
  function expose(world,camera,light,rotation,dt,u,viewport){
+  if(prepare){
+   if(!lighting)detector.configure(world,u.graphics)
+   return prepare(world,camera,detector.hdr)
+  }
   const peak=stars.draw(renderer,camera,rotation,u.graphics,viewport)
-  const result=detector.draw(world,camera,light,peak,dt,u,__QA__&&u.manual&&!u.benchmark,viewport)
-  if(__QA__)u.exposure=result
+  const result=detector.draw(world,camera,light,peak,dt,u,__QA__&&u.manual&&!u.benchmark,viewport,lighting,warm)
+  if(__QA__&&!warm)u.exposure=result
  }
  let prev='',W=0,Ht=0,Q,resolution,cameraPos=null,aim=null,lastT=-1,lastIntro=0
  const ray=new T.Raycaster()
@@ -1037,11 +1091,12 @@ export function view(canvas){
   if(W===innerWidth&&Ht===innerHeight&&Q===u.lite&&resolution===u.renderScale)return
   W=innerWidth;Ht=innerHeight;Q=u.lite;resolution=u.renderScale
   const ratio=Math.min(resolution/100,renderer.capabilities.maxTextureSize/Math.max(W,Ht))
-  if(!renderer.xr.isPresenting){renderer.setPixelRatio(ratio);renderer.setSize(W,Ht,false)}
+  if(!renderer.xr.isPresenting&&!prepare&&!warm){renderer.setPixelRatio(ratio);renderer.setSize(W,Ht,false)}
   cam.aspect=W/Ht;renderer.shadowMap.enabled=!Q
   metal.needsUpdate=soil.needsUpdate=terrain.material.needsUpdate=true
  }
  function draw(w,u,dt){
+  lighting=undefined
   if(__QA__){renderer.info.autoReset=false;renderer.info.reset()}
   if(u.ryugu?.mission&&u.observe?.startsWith('ryugu')&&!renderer.xr.isPresenting){
    if(remoteActive){remoteActive=false;W=0;canvas.style.objectFit=''}
@@ -1054,6 +1109,7 @@ export function view(canvas){
   }
   expedition?.hide()
   if(u.observe==='walk'&&u.walk){
+   if(prepare)return
    remoteActive=true
    tour??=townTour(renderer)
    tour(u.remote?u.remote.report:w,u,dt)
@@ -1064,7 +1120,7 @@ export function view(canvas){
    remoteActive=true
    const r=u.remote
    const chart=remote.render(r?.external&&r.report?
-    {...r,inspectFocus:chartFocus(r.report,u)??r.inspectFocus,grade:u.grade,linePreview:u.linePreview,buildPreview:u.clean?null:u.buildPreview}:r||{},dt,u.graphics)
+    {...r,inspectFocus:chartFocus(r.report,u)??r.inspectFocus,grade:u.grade,linePreview:u.linePreview,buildPreview:u.clean?null:u.buildPreview}:r||{},dt,u.graphics,prepare)
    const hidden=()=>[0,0,false]
    return chart||{project:hidden,post:hidden,ground:hidden,r:hidden()}
   }
@@ -1174,17 +1230,14 @@ export function view(canvas){
   stain(garage.geometry,'garage',w)
   shutter.forEach((o,index)=>stain(o.geometry,'shutter',w,{index}))
   stain(hopper.geometry,'hopper',w)
-  const frameOf=c=>({...c,k:'',shape:w.realism.structure||c.metal||c.localTie||c.fiberTie?c.shape||'frame':null})
-  const sig=w.cells.map(c=>[c.id,c.x,c.y,c.z,part(frameOf(c))].join(':')).join(',')
+  const sig=w.cells.map(c=>[c.id,c.x,c.y,c.z,part(frameOf(w,c))].join(':')).join(',')
   if(sig!==prev){
    prev=sig;lattice.clear();boxes.clear()
    for(const [id,o] of frames)if(!cell(w,id)){
     o.removeFromParent();o.geometry.dispose();frames.delete(id)
    }
    for(const c of w.cells){
-    let f=frames.get(c.id)
-    if(!f){f=tag(make(noseDeck,()=>{}),'cell',c.id);frames.set(c.id,f)}
-    setup(f,frameOf(c))
+    const f=frameMesh(w,c)
     loc(f,c.x,c.y,c.z)
     let o=add(lattice,new T.Mesh(tileGeom,tileMat),c.x,c.y,c.z-c.h/2)
     o.scale.z=c.h;o.userData.id=c.id;boxes.set(c.id,o)
@@ -1397,42 +1450,7 @@ export function view(canvas){
   // Mission time that passed since the last frame drives everything that flies or leaves a mark.
   const step=land?clamp(lastT<0?0:w.t-lastT,0,.6):clamp(t-lastIntro,0,.1)
   lastT=land?w.t:-1;lastIntro=t
-  while(fleet.length<w.rovers.length){
-   const o=add(scene,assembly('rover')),{wheels}=o.parts
-   tag(o,'rover',fleet.length)
-   const tray=group3(o),walls=make(tray,trayWalls),gate=make(tray,trayGate)
-   make(tray,()=>B(.278,0,-.012,.556,.563,.024,'586574'))
-   const fill=add(tray,new T.Mesh(bedSoil(),looseSoil),.28)
-   fill.castShadow=fill.receiveShadow=true
-   const jacks=[-1,1].map(s=>make(o,()=>{
-    C(0,0,.5,.022,1,'a3acb8',10)
-    C(0,0,.18,.032,.36,'de511b',10)
-   },-.31,s*.226,.531))
-   // The enclosed screw feeds the existing inlet roller. Its telescoping
-   // pickup follows the right-hand end of the scoop during a forward cut.
-   const bearing=[.474,-.338,.656]
-   const bearings=make(o,()=>{
-    for(const x of [.136,.45]){
-     B(x,-.321,.6,.041,.046,.09,'586574')
-     B(x,-.321,.67,.061,.112,.109,'edb84d',.016)
-    }
-   })
-   const intake=make(o,()=>{
-    for(const t of [.07,.41,.92])C(0,0,t,.056,.042,'edb84d',12)
-   },...bearing)
-   const feed=scoopView(o,intake,bearing,looseSoil)
-   const crate=mesh(o,cargo,-.25,0,.7)
-   caseScale(crate)
-   const lenses=[-1,1].map(sign=>add(o,halo(0xdff3ff,.16),.615,.23*sign,.42))
-   const beam=add(o,new T.SpotLight(0xeaf4ff,0,15,.57,.48,2),.615,0,.42)
-   add(o,beam.target,3.2,0,-.1)
-   const task=add(o,new T.SpotLight(0xffefce,0,8,.79,.48,2),.38,.35,1.18)
-   add(o,task.target,1.35,0,0)
-   const lampBody=add(o,new T.Mesh(new T.BoxGeometry(.035,.076,.042),soil),.362,.35,1.16)
-   const taskGlow=add(o,halo(0xffefce,.13),.38,.35,1.16)
-   const lead=tag(make(scene,leadPair),'rover',fleet.length)
-   fleet.push({o,wheels,tray,walls,gate,fill,jacks,intake,bearings,feed,crate,beam,lenses,task,taskGlow,lampBody,lead,equip:roverRig(o,make)})
-  }
+  while(fleet.length<w.rovers.length)addRover()
   fleet.forEach((f,i)=>{
    const {o,wheels,crate,beam}=f
    // Only the lead collector rides the exposed bay. Additional units
@@ -1841,7 +1859,10 @@ export function view(canvas){
   cam.updateProjectionMatrix()
   const sight=terrainLight(s,cam.position.x,cam.position.y,cam.position.z,w)
   sky.update(cam,direction,Q,sight)
-  reflect(reflectors,cam,direction,rotation,u.graphics)
+  // A mirror used to see the new finish with the previous frame's
+  // indirect-light defines, linking a set of one-frame-only programs.
+  lighting=detector.configure(scene,graphics)
+  reflect(reflectors,cam,direction,rotation,u.graphics,prepare)
   const noLink=w.radio&&(!w.radio.mbps||w.radio.report)
   u.offline=!!fixed&&(u.observe==='rover'?!!noLink||!busState.camera||!!w.radio&&!w.radio.local[w.camera]:u.observe==='mast'&&
    (!!noLink||w.tip||w.opticsDamage>=1||!busState.loads.some(l=>l.id==='science'&&l.fraction===1)))
@@ -1857,7 +1878,7 @@ export function view(canvas){
   // The faceted ridge at the cutting edge needs a separate program.
   // Submit it alongside the tray and falling soil while looking around.
   // Compile against the surface lights without drawing a fictitious load.
-  if(land&&!soilReady&&!u.helmet&&renderer.extensions.has('KHR_parallel_shader_compile')){
+  if(!prepare&&land&&!soilReady&&!u.helmet&&renderer.extensions.has('KHR_parallel_shader_compile')){
    soilReady=true
    if(!streams.length){
     const stream=makeStream()
@@ -1880,7 +1901,50 @@ export function view(canvas){
   }
   return {project,post,panDelta,ground:(x,y,h)=>project(V(x,y,road(x,y)+h)),r:r?project(fleet[u.rover||0].o.localToWorld(V(0,0,1.44))):[0,0,false]}
  }
- return {draw,primeFlight,setAnimationLoop:remote.setAnimationLoop,startXR:remote.startXR,endXR:remote.endXR,
+ // The first view of a developed site also builds the visibility maps
+ // for installed equipment and a pair of painted pods per supply ship.
+ // Complete one independent object at a time. Cancellation leaves only
+ // fully constructed cache entries, which the regular draw can reuse.
+ function* models(w){
+  for(const c of w.cells)if(!frames.has(c.id)){frameMesh(w,c);yield}
+  for(const c of w.cells)if(c.k&&!equipment.has(c.id)){installPart(equipment,noseDeck,c,true);yield}
+  for(const [k,x] of Object.entries(sockets))if(!bays[k]&&w.equipment[k]){
+   bays[k]=socket(k,x)
+   yield
+  }
+  while(fleet.length<w.rovers.length){addRover();yield}
+  while(landers.length<w.landers.length){landers.push(supplyRig());yield}
+ }
+ function* prepareGraphics(w,u){
+  if(renderer.xr.isPresenting||!renderer.extensions.has('KHR_parallel_shader_compile'))return
+  if(w&&u.intro>=9&&!u.observe){
+   const {density,texture}=u.graphics
+   if(detail(density,texture,u.graphics))rebuildHardware()
+   let start=performance.now()
+   for(const _ of models(w))if(performance.now()-start>16){yield;start=performance.now()}
+  }
+  const job=prepareView(renderer)
+  prepare=job.collect
+  try{draw(w,u,0)}
+  finally{prepare=null;resolution=null}
+  yield
+  const cold=yield* job.submit()
+  if(!cold||remoteActive||u.helmet||renderer.xr.isPresenting)return
+  // The driver can still specialize programs on their first draw.
+  // Exercise the real linear passes without replacing the canvas or
+  // metering a partial image. Release the fence even on cancellation.
+  warm=true
+  try{draw(w,u,0)}
+  finally{warm=false;resolution=null}
+  const gl=renderer.getContext()
+  const fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0)
+  if(!fence)return
+  try{
+   gl.flush()
+   do{yield}while(gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED)
+  }finally{gl.deleteSync(fence)}
+ }
+ return {draw,primeFlight,prepareGraphics,setAnimationLoop:remote.setAnimationLoop,startXR:remote.startXR,endXR:remote.endXR,
   buildRay(x,y){
    if(remoteActive)return null
    ray.setFromCamera(new T.Vector2(2*x/W-1,1-2*y/Ht),cam)

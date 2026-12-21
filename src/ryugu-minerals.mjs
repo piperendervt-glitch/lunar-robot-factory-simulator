@@ -146,6 +146,7 @@ export function minerals(){
   const bed=type==='bed',loose=type==='loose'
   const m=new T.MeshStandardMaterial({vertexColors:true,roughness:1})
   m.userData.soil=true
+  m.userData.bed=bed
   m.shadowSide=loose?T.BackSide:T.DoubleSide
   const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking})
   const vertex=(sh,visible)=>{

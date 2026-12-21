@@ -137,6 +137,7 @@ export function graphicsPanel(g,{D,button,measuring,reason,fullscreen}){
  return '<div class="gfx"><div class="spread"><b id="gCurrent">'+active+'</b>'+button('settings',D('Back to settings','設定へ戻る'))+'</div>'+
   '<div class="gPresets">'+['auto',...manualLevels].map(k=>button('gPreset:'+k,k==='auto'?D('Auto test','自動計測'):label(k),g.preset===k?'sel':'')).join('')+'</div>'+
   '<small>'+D('Device only · Auto measures this view again.','この端末だけに保存。自動計測で今の視点を再測定します。')+'</small>'+
+  '<output id="gPreparing" hidden></output>'+
   (reason?'<p>'+reason+'</p>':'')+rows.filter(([k])=>g.level!=='vr'||!photoOptions.includes(k)).map(args=>row(...args)).join('')+
   '<div class="spread"><span>'+D('Full screen','全画面表示')+' '+cost(1)+'<small>'+D('Fill the display · Esc to exit','画面いっぱいに表示・Esc で解除')+'</small></span>'+
   button('full',fullscreen?D('Exit','解除'):D('Enter','全画面'),'',!document.fullscreenEnabled)+'</div></div>'

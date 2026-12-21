@@ -82,9 +82,18 @@ export function localLight(sh,m){
    if(localImage.x==0.)gl_FragColor=vec4(${m.userData.soil?'sunlitSoil':'vec3(-1.)'},-vViewPosition.z);`)
 }
 
-function flag(m,key,on){
+// Three serializes defines in insertion order. Returning to the same set
+// via individual toggles must produce exactly the same program key.
+export function photoFlag(m,key,on){
  if(!!m.defines[key]===on)return
- if(on)m.defines[key]=1
+ if(on){
+  const d=m.defines
+  d[key]=1
+  for(const k of Object.keys(d).filter(k=>k.startsWith('PHOTO_')).sort()){
+   delete d[k]
+   d[k]=1
+  }
+ }
  else delete m.defines[key]
  m.needsUpdate=true
 }
@@ -92,7 +101,8 @@ function flag(m,key,on){
 export function nearLight(renderer){
  let target
  const touched=new Set(),transparent=new Set()
- return (scene,camera,g,width,height,draw)=>{
+ function configure(scene,g){
+  transparent.clear()
   const source=scene.userData.groundFlux
   const ao=!!g?.indirectAO&&g.ao!==false,reflect=!!g?.screenBounce&&g.bounce!==false&&source>0
   const active=source!=null&&!scene.userData.distant&&(ao||reflect)
@@ -100,8 +110,8 @@ export function nearLight(renderer){
   function update(m){
    if(active&&m?.transparent&&m.colorWrite)transparent.add(m)
    if(!m?.userData?.soil&&!m?.userData?.hardware)return
-   flag(m,'PHOTO_FIELD',active)
-   flag(m,'PHOTO_ENV',env)
+   photoFlag(m,'PHOTO_FIELD',active)
+   photoFlag(m,'PHOTO_ENV',env)
    touched.add(m)
   }
   if(active||env)scene.traverseVisible(o=>{
@@ -112,6 +122,10 @@ export function nearLight(renderer){
    for(const m of touched)update(m)
    touched.clear()
   }
+  return {source,active,ao,reflect}
+ }
+ function render(scene,camera,g,width,height,draw,lighting=configure(scene,g)){
+  const {source,active,ao,reflect}=lighting
   if(!active)return draw()
   target??=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,minFilter:T.NearestFilter,magFilter:T.NearestFilter})
   target.setSize(Math.ceil(width/4),Math.ceil(height/4))
@@ -127,8 +141,8 @@ export function nearLight(renderer){
     for(const m of transparent)m.colorWrite=false
     renderer.render(scene,camera)
    }finally{
+    // Both eyes share this set until configure() starts the next view.
     for(const m of transparent)m.colorWrite=true
-    transparent.clear()
    }
    renderer.shadowMap.autoUpdate=false
    field.value=target.texture
@@ -143,4 +157,6 @@ export function nearLight(renderer){
    renderer.setRenderTarget(previous)
   }
  }
+ render.configure=configure
+ return render
 }

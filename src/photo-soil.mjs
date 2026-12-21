@@ -1,3 +1,5 @@
+import {photoFlag} from './photo-light.mjs'
+
 // Defines participate in three's program cache key. Do not touch either
 // the material version or the original defines on legacy presets.
 export function photoSoil(materials,ryugu=false){
@@ -10,15 +12,10 @@ export function photoSoil(materials,ryugu=false){
   if(fine===relief&&grains===scatter&&sun===penumbra&&indirect===contact)return
   relief=fine;scatter=grains;penumbra=sun;contact=indirect
   for(const m of group){
-   if(relief)m.defines.PHOTO_RELIEF=1
-   else delete m.defines.PHOTO_RELIEF
-   if(scatter)m.defines.PHOTO_DISK=1
-   else delete m.defines.PHOTO_DISK
-   if(penumbra)m.defines.PHOTO_SUN=1
-   else delete m.defines.PHOTO_SUN
-   if(contact)m.defines.PHOTO_CONTACT=1
-   else delete m.defines.PHOTO_CONTACT
-   m.needsUpdate=true
+   photoFlag(m,'PHOTO_RELIEF',relief)
+   photoFlag(m,'PHOTO_DISK',scatter)
+   photoFlag(m,'PHOTO_SUN',penumbra)
+   photoFlag(m,'PHOTO_CONTACT',contact&&(!ryugu||m.userData.bed))
   }
  }
 }
