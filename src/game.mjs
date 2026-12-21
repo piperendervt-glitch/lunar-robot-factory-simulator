@@ -1,4 +1,5 @@
-import {railPreview} from './sim.mjs'
+import {railPreview,steerStalled} from './sim.mjs'
+import {routeReport} from './route-report.mjs'
 import {plans,planStatus,railText,planMarks,planList} from './build-plans.mjs'
 import {anchorDelta,bindGestures,inside} from './gestures.mjs'
 import {firstSteps,flowGuide,surfaceMarks,selectedRovers,rightOrder,actionName,labelOf,terrainHit,queuePanel,dockInstrument} from './surface-orders.mjs'
@@ -1044,6 +1045,9 @@ function readout(){
   action=cockpit(w,u.rover,eta.active,ui(),pending)
  }else if(r.unloading){
   action=meter(D('Mining rover 01','採掘ローバー 01'),D('Unloading','荷下ろし中'))
+ }else if(onSupplyRun(r)&&steerStalled(r)){
+  action=button('retryOne:'+u.rover,D('Retry delivery','運搬を再始動'),'hot')+button('notices',D('Notices','知らせ'))
+  if(!drive)action+=button('helm',D('Drive rover','ローバーを運転')+' '+two(u.rover+1),'main')
  }else if(onSupplyRun(r)){
   action=meter(D('Mining rover 01','採掘ローバー 01'),cargoTask(r))+button('ops',D('More','運営'),'main')
   if(!drive&&c)action+=button('m:build',D('Build','建設へ'),'hot')
@@ -1058,7 +1062,7 @@ function readout(){
   D('Point beside a frame · Click to place · Esc to exit','フレームのそばにマウスを動かす　クリックで設置　Esc で終了'):
   drive?['up','left','down','right'].map(key).join('')+D(' · Drive　Left · Move menu　Right · Dig / unload　',' で運転　左で移動メニュー　右で掘る・降ろす　')+key('atlas')+D(' · Map',' 地図'):'')
  $('trail').hidden=!!u.selected||(!drive&&!build)||!!u.gradePick
- $('joy').hidden=!drive||!!w.tip||onSupplyRun(r)
+ $('joy').hidden=!drive||!!w.tip||onSupplyRun(r)&&!steerStalled(r)
  $('mini').hidden=!!(u.gradePick||u.observe||w.tip||build||u.town||u.lineDraft)
 }
 function markers(cam){
@@ -3363,7 +3367,7 @@ function controls(ticks,budget){
  const x=joy[0]+Number(!!(keys[bindings.right]||keys.ArrowRight))-Number(!!(keys[bindings.left]||keys.ArrowLeft))
  const y=joy[1]+Number(!!(keys[bindings.up]||keys.ArrowUp))-Number(!!(keys[bindings.down]||keys.ArrowDown))
  const h=Math.max(1,Math.hypot(x,y)),a=Math.cos(u.az)/h,b=Math.sin(u.az)/h
- const steer=u.observe||u.mode!=='drive'||onSupplyRun(w.rovers[u.rover])?[0,0]:[x*a-y*b,y*a+x*b,u.rover]
+ const steer=u.observe||u.mode!=='drive'||onSupplyRun(w.rovers[u.rover])&&!steerStalled(w.rovers[u.rover])?[0,0]:[x*a-y*b,y*a+x*b,u.rover]
  if((steer[0]||steer[1])&&delaySeconds(w))introduce('guide-delay')
  return {ticks,steer,speed,off:stopOff,expedition:!!warpEnd,budget,helmet:!!u.helmet,focusTime:u.impact?.t}
 }
@@ -3404,7 +3408,8 @@ function report({used,free,paid,reason,last,focus,suggest,select,cutting,notific
   const low=last==='lowBattery'&&w.history?.findLast(e=>e.type==='lowBattery')
   const label=last==='ryuguUpdate'&&notifications.at(-1)?.phase?workNotice(notifications.at(-1),D):low?D(...batteryMessage(+low.id.slice(5))):last==='crewWarning'&&w.crew?.warnings.length?hazardText(w.crew.warnings[0].key,ja).name:last==='commandFailed'?D('Rejected · see event log','指示を実行できません。記録を確認'):last==='blocked'?D('No route to this site. Check the slope and clearance.','指定地点まで走れません。傾斜と通り道の幅を確認してください。'):txt(last)
   const receipt=paid!==w.accounts.latest&&w.accounts.paid[w.accounts.latest]
-  note((receipt?D('Contract paid ','地球から入金 ')+'+'+credits(receipt.cr)+'　':'')+(label||'')+(reason?D('  ·  Back to 1×','  ·  1× に戻しました'):''))
+  const stalled=last==='stalled'&&w.history?.findLast(e=>e.type==='stalled'&&e.x!=null)
+  note((receipt?D('Contract paid ','地球から入金 ')+'+'+credits(receipt.cr)+'　':'')+(stalled?routeReport(stalled,D):label||'')+(reason?D('  ·  Back to 1×','  ·  1× に戻しました'):''))
   sound.set(reportCue(reason,last))
  }
  const danger=calls.find(e=>e.type==='slideDanger')

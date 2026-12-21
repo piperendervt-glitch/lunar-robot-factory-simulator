@@ -151,6 +151,7 @@ function radio(w,{D,button,duration,elapsed}){
   D('Onboard controllers finish received orders. Rack control needs a local link. Cutting base power also cuts command reception.','車載制御は受領済みの作業を継続。ラック制御には月面回線が必要です。基地基本負荷を切ると管制指示も届きません。')+'</small></div></div>'
 }
 import {failure as railFailure} from './driver-ui.mjs'
+import {routeReport} from './route-report.mjs'
 function history(w,state,ui){
  const {D,button,elapsed,ja,txt,ryuguError}=ui
  const archive=w.history.filter(e=>state.all||e.type!=='command').reverse()
@@ -159,6 +160,7 @@ function history(w,state,ui){
   '<small>'+archive.length+' · '+D('Seed ','種 ')+w.seed+'</small><div class="buttons">'+button('page:-1','←','',!start)+button('page:1','→','',start+20>=archive.length)+'</div></div>'+
   (archive.length?archive.slice(start,start+20).map(e=>{
    const {type,id,detail,value}=e
+   if(type==='stalled'&&e.x!=null)return '<div class="logLine"><small>'+elapsed(e.t)+'</small><b class="red">'+routeReport(e,D)+'</b></div>'
    if(type==='broken'&&id==='driver')return '<div class="logLine"><small>'+elapsed(e.t)+'</small><b class="red">'+D('Broken rail','レール破損')+'</b><span>'+railFailure(e,D)+'</span></div>'
    const flight=type==='launchLost'||type==='landingLost'
    const reason=flight?'−'+number(value)+' Cr · '+Object.entries(e.cargo).filter(([,n])=>n).map(([k,n])=>itemName(k,ja)+' × '+n).join('　'):

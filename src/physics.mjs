@@ -95,22 +95,30 @@ export function horizon(x,y,z,az,w){
  const t=w?.terrain??bare
  let cache=tables.get(t)
  if(!cache||cache.rev!==t.rev){
-  cache={rev:t.rev,eyes:new Map(),profiles:cache?.profiles??new Map()}
+  cache={rev:t.rev,eyes:new Map(),order:[],profiles:cache?.profiles??new Map()}
   tables.set(t,cache)
  }
- const id=x+','+y+','+z
- let rays=cache.eyes.get(id)
+ // Numeric keys avoid formatting three doubles for every receiver on
+ // every tick. Preserve the existing 512-eye FIFO and ray sample order.
+ let rays=cache.eyes.get(x)?.get(y)?.get(z)
  if(!rays){
-  if(cache.eyes.size>=512)cache.eyes.delete(cache.eyes.keys().next().value)
-  cache.eyes.set(id,rays=[])
- }
- function ray(i){
-  i=(i%720+720)%720
-  if(rays[i]!=null)return rays[i]
-  return rays[i]=rayMask(cache,t,w,x,y,z,i)
+  if(cache.order.length>=512){
+   const old=cache.order.shift(),column=cache.eyes.get(old.x),site=column.get(old.y)
+   site.delete(old.z)
+   if(!site.size)column.delete(old.y)
+   if(!column.size)cache.eyes.delete(old.x)
+  }
+  if(!cache.eyes.has(x))cache.eyes.set(x,new Map())
+  const column=cache.eyes.get(x)
+  if(!column.has(y))column.set(y,new Map())
+  column.get(y).set(z,rays=[])
+  cache.order.push({x,y,z})
  }
  const bin=2*az/RAD,k=Math.floor(bin),f=bin-k
- return (1-f)*ray(k)+f*ray(k+1)
+ const i=(k%720+720)%720,j=((k+1)%720+720)%720
+ const a=rays[i]??=rayMask(cache,t,w,x,y,z,i)
+ const b=rays[j]??=rayMask(cache,t,w,x,y,z,j)
+ return (1-f)*a+f*b
 }
 // Uniform apparent disc cut by the local straight horizon.
 export function discFraction(el,mask){

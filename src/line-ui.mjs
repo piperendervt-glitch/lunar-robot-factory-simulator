@@ -86,12 +86,14 @@ export function lineEditor(w,d,{D,ja,button,duration}){
  return {html,preview:q?.points?.length?q:{waypoints:points}}
 }
 
-export function lineStatus(w,l,{D,ja},bus){
+import {blockedWork} from './route-report.mjs'
+export function lineStatus(w,l,{D,ja,button},bus){
  const rate=l.delivered*3600/Math.max(1,w.t-l.commissioned),unit=l.grid?' kWh':' kg'
  const why=status(l.fault||l.blocked,D)
  let html=stat('#'+l.id+' · '+xy(l.points.at(-1)),fmt(l.built)+' / '+fmt(l.length)+' m')
  if(!l.ready){
   const j=l.paused||w.lineWork
+  if(!l.paused&&j?.id===l.id)html+=blockedWork(w,D,button)
   return html+stat(D('Work','施工'),l.paused?D('Paused','中断中'):j?.phase==='recall'?D('Returning','撤収中'):
    j?.phase==='print'?D('Firing','焼結中')+' '+fmt(j.left/1e6)+' MJ':
    D('Trip ','運搬 ')+(j?.trip||0)+' / '+l.trips)+stat(D('At dock / installed','ドック / 据付済み'),fmt(j?.stored)+' / '+fmt(j?.installed)+' kg')

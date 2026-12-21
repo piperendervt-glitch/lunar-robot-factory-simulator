@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import {existsSync,readFileSync} from 'node:fs'
 import {startWorld,starts} from '../src/starts/index.mjs'
+import {advanced33} from './advanced33.mjs'
 import {advanceTicks,command,restorePower,SAVE_VERSION} from '../src/sim.mjs'
 import {loadMission,writeMission} from '../src/save.mjs'
 import {launchQuote,returnClear,defaultSite} from '../src/ryugu.mjs'
@@ -9,6 +10,7 @@ import {DAY,transfer} from '../src/ryugu-orbit.mjs'
 import {podBudget} from '../src/ryugu-flight.mjs'
 
 const json=JSON.stringify
+const caughtTick=2246468048
 const replay=(w,quota=false)=>{
  let encoded
  writeMission(s=>{
@@ -24,6 +26,20 @@ const replay=(w,quota=false)=>{
 }
 await assert.rejects(startWorld('standard'))
 await assert.rejects(startWorld('realistic'))
+{
+ // Keep checking migration of the previous Intro run independently
+ // of the title payloads generated with the new construction rules.
+ const old=advanced33()
+ assert.equal(Math.round(old.t*30),2232932048)
+ assert.equal(old.credits,7790.510605186423)
+ assert.equal(old.driver.legacyRisk,true)
+ const file='logs/rover38/mission/intro/caught.json'
+ if(existsSync(file)){
+  const original=JSON.parse(readFileSync(file,'utf8'))
+  assert.equal(original.v,33)
+  assert.ok(json(restorePower(original))===json(old),'not the original Intro campaign')
+ }
+}
 assert.deepEqual(starts.map(s=>s.id),['advanced','ready'])
 for(const {id,day} of starts){
  const w=await startWorld(id)
@@ -34,19 +50,19 @@ for(const {id,day} of starts){
  assert.equal(Object.keys(w.accounts.paid).length,53)
  assert.ok(w.free&&w.fieldControl&&!w.accounts.adjusted&&!w.ryugu)
  if(id==='advanced'){
-  assert.equal(Math.round(w.t*30),2232932048)
-  assert.equal(w.credits,7790.510605186423)
+  assert.equal(Math.round(w.t*30),caughtTick)
+  assert.equal(w.credits,7790.510610370944)
   assert.ok(w.driver.result.caught)
   for(const key of ['surveyPack','rockClaw','samplePod','launchBrace']){
    assert.equal(w.equipment[key],0)
    assert.ok(w.economy.prices[key]>0)
   }
   // Retain the whole campaign ledger, including unrounded thermal state.
-  const file='logs/rover38/mission/intro/caught.json'
+  const file='logs/starts44/fresh/intro/caught.json'
   if(existsSync(file)){
    const original=JSON.parse(readFileSync(file,'utf8'))
-   assert.equal(original.v,33)
-   assert.ok(json(restorePower(original))===json(w),'not the original Intro campaign')
+   assert.equal(original.v,38)
+   assert.ok(json(restorePower(original))===json(w),'not the request 44 Intro campaign')
   }
  }else{
   assert.equal(id,'ready')
@@ -74,7 +90,7 @@ const until=test=>{
  assert.ok(test()&&!w.tip&&!w.rovers[0].stalled,String(test))
 }
 const r=w.rovers[0],mass=w.delivered,count=w.cells.length
-assert.equal(Math.round(w.t*30),2232932048)
+assert.equal(Math.round(w.t*30),caughtTick)
 issue('target',0,'rock')
 until(()=>!r.goal&&!r.dig&&r.load>0)
 assert.equal(r.load,200)

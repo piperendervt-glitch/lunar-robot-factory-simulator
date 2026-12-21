@@ -1,22 +1,36 @@
-// Run after ryugu-search41.mjs. No inventory fixture or time jump.
+// "first --run44" uses the installed efficient preset. Older rankings
+// come from ryugu-search41.mjs. No inventory fixture or time jump.
 import assert from 'node:assert/strict'
-import {readFileSync,writeFileSync} from 'node:fs'
+import {mkdirSync,readFileSync,writeFileSync} from 'node:fs'
 import {startWorld} from '../src/starts/index.mjs'
 import {advanceTicks,command,restorePower} from '../src/sim.mjs'
 import {DAY} from '../src/ryugu-orbit.mjs'
 import {launchQuote,defaultSite} from '../src/ryugu.mjs'
 import {craftEstimate,referencePlan,dayCheck} from '../src/ryugu-estimate.mjs'
 import {forecast} from '../src/ryugu-surface.mjs'
+import {craftDraft} from '../src/ryugu-craft.mjs'
 
 const run43=process.argv.includes('--run43')
-const verify=process.argv.includes('--verify42')||run43
-const dir=run43?'logs/driver43/':verify?'logs/controls42/':'logs/ryugu41/'
-const {base,efficient}=JSON.parse(readFileSync('logs/ryugu41/search.json','utf8'))
-const key=process.argv[2],row={first:efficient.top[0],upper:efficient.top[1],lower:efficient.bottom.at(-1)}[key]
-assert.ok(row)
+const run44=process.argv.includes('--run44')
+assert.ok(!(run43&&run44))
+const verify=process.argv.includes('--verify42')||run43||run44
+const dir=run44?'logs/starts44/':run43?'logs/driver43/':verify?'logs/controls42/':'logs/ryugu41/'
+mkdirSync(dir,{recursive:true})
+const key=process.argv[2]
+function selectedPlan(){
+ if(run44&&key==='first')return {route:'lander',g:90,brace:false,day:1494,days:369,tier:'heavy',...craftDraft('efficient')}
+ const {base,efficient}=JSON.parse(readFileSync('logs/ryugu41/search.json','utf8'))
+ const row={first:efficient.top[0],upper:efficient.top[1],lower:efficient.bottom.at(-1)}[key]
+ assert.ok(row)
+ return {...base,...row.config}
+}
 let w=run43?restorePower(JSON.parse(readFileSync(dir+'ready.json','utf8'))):await startWorld('ready')
+if(run44){
+ assert.equal(Object.keys(w.accounts.paid).length,53)
+ assert.ok(w.driver.sections.every(s=>s.supports===2&&!s.broken))
+}
 const t0=performance.now()
-const trace={key,plan:{...base,...row.config},timeline:[]}
+const trace={key,plan:selectedPlan(),timeline:[]}
 const log=(name,details)=>{
  const r={name,day:w.t/DAY,wall:(performance.now()-t0)/1000,phase:w.ryugu?.phase,details}
  console.log(r)
@@ -68,6 +82,7 @@ log('departed',{burns:w.ryugu.burns,spent:w.ryugu.spent,remaining:w.ryugu.leftBe
 assert.equal(w.ryugu.phase,'back')
 if(verify){
  const {contracts}=await import('../src/contracts.mjs')
+ if(run44)assert.equal(contracts.length,58)
  assert.deepEqual(Object.keys(w.accounts.paid).sort(),contracts.map(c=>c.id).sort())
  log('all contracts',{count:contracts.length,credits:w.credits,paid:w.accounts.paid})
 }

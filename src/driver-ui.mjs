@@ -8,6 +8,7 @@ import {townStock} from './town.mjs'
 import {townCargo} from './town-cargo.mjs'
 import {metalName} from './metallurgy.mjs'
 import {fold,overview} from './panel.mjs'
+import {blockedWork} from './route-report.mjs'
 
 const fmt=(x,n=1)=>Number.isFinite(x)?x.toFixed(n):'—'
 const row=(k,v)=>'<div class="spread wrap"><small>'+k+'</small><b class="mono">'+v+'</b></div>'
@@ -113,6 +114,7 @@ export function driverEditor(w,draft,ui,full=false){
    choose('who',D('Builder','結合ロボット'),a.who??-1,{'-1':D('Auto','自動'),...Object.fromEntries(
     Array.from({length:w.equipment.builder},(_,i)=>[i,(i?'B':'A')+' · '+(w.metal.builders[i]?.mass||60)+' kg']))})+
    (change||a.work==='upgrade'?'':'<label><input type="checkbox" name="local" '+(a.local?'checked':'')+'>'+D('Lunar guides & coils','月で作った案内軌道・コイル')+'</label>')+'</div>'
+ if(w.lineWork?.plan?.kind==='driver')html+=blockedWork(w,D,button)
  if(seg)html+='<small>'+D('Enter totals. Installed · feeds / banks / supports ','工事後の合計を指定。現在の給電 / 蓄電・出力 / 支え ')+
   (seg.feeds??l.feeds??1)+' / '+(seg.banks??l.banks)+' / '+(seg.supports??1)+'</small>'
  if(!w.driver)html+='<small>'+D('The first order fixes the route. Each order covers 100 m.','最初の発注で線形が決まります。工事は100 mずつです。')+'</small>'
@@ -240,6 +242,7 @@ export function driverPanel(w,values,ui,preview){
  let html=overview('<b>'+title+'　'+(preview?D('Plan ','計画 ')+l.length+' m':!d?.length&&!d?.job?D('Not built','未建設'):
   D('Track length ','走路 ')+(d.length||0)+' m　'+phase(d?.job?.phase||d?.shot?.phase,D))+'</b>'+
   (!d?.length?'<small>'+D('An electric track accelerates cargo. A 100 m section allows a captive test. The map shows a possible alignment.','電力で荷物を加速する走路です。100 m で試射できます。地図には計画例を表示します。')+'</small>':''))
+ if(w.lineWork?.plan?.kind==='driver')html+=blockedWork(w,D,button)
  if(!d?.length||preview){
   if(d?.job)html+=row(D('Crew / train','採掘ローバー / 敷設機'),(w.lineWork?.trip||0)+' / '+(w.lineWork?.trips||0)+'　'+d.job.trip+' / '+d.job.trips)
   return html+'<div class="mainActions">'+site+'</div>'+fold('alignment',D('Map and track length','地形図と必要な走路の長さ'),driverMap(w,l,null,ui)+'<p>'+D('At 30 g, escape requires 9.63 km plus braking. People travel by lander.','脱出には 30 g で 9.63 km に加え制動路が必要です。人は着陸機で移動します。')+'</p>')

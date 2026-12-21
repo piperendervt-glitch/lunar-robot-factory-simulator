@@ -206,7 +206,7 @@ PowerShell で `npm.cmd test`（`npm test` と同じスクリプト）、`node b
 * `node tests/ryugu-regression.mjs --verify logs/ryugu40-intro-LxTfgs` は以前の 132 組の世界と台帳を比較します。`node tests/ryugu-moon40.mjs logs/ryugu39-intro-YIx0Iu` は保存 34 の 132 件を 38 に移行し、うち 70 件で既設線を保持して警告を出し、直後の 10 秒を分割した場合との一致を確認しました。
 * `node tests/driver43-shots.mjs` で旧保存の試射と破損、支柱案を用意しました。撮影は `python tests/shot.py logs/driver43` に [JSON の操作列](../tests/driver43-shots.json) を引数として渡します。上の実操作の画像は `hands43.py` から直接保存しています。
 
-全契約の再現は以下です。最後の 2 行では、配布用の出発点と別に `logs/driver43/` へ保存します。依頼41の既存探索結果 `logs/ryugu41/search.json` を使用します。
+以下は依頼 43 当時の全契約の再現手順です。最後の 2 行では、配布用の出発点と別に `logs/driver43/` へ保存しました。依頼 44 で出発点を更新したため、現在は [新しい手順](starts44.md#再現する手順) を使ってください。
 
 ```powershell
 $env:PASS31_DIR='logs/driver43/fresh'

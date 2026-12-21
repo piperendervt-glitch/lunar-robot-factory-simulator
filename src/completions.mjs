@@ -8,7 +8,7 @@ import {stopGroups} from './playback.mjs'
 const finished=new Set([...stopGroups.process,...stopGroups.arrival,'stored','podStored','ryuguLoaded',
  'earthResult','reclaim','maintained','crewArrived','crewReturn','evaDone','ryuguUpdate'])
 const danger=new Set(['crewWarning','crewReport','wearWarning','failure','coldPack','emptyPack','portDamage',
- 'tilt','down','broken','slip','launchLost','landingLost','chipFailed','meteor','spill'])
+ 'tilt','down','broken','slip','launchLost','landingLost','chipFailed','meteor','spill','stalled'])
 // In sunlight a moving rover can regain full charge several times on the
 // approach. Its explicit dock order also requires arrival and a full stop.
 const charged=r=>r.kwh>=capacity(r)&&(!r.chargeOrder||docked(r))
@@ -70,7 +70,7 @@ export function watchWork(w){
    const where=match?match[1]+':'+match[2]:type==='crewReport'?'inquiry':type==='crewWarning'?'safety':
     type.startsWith('crew')?'people':type==='evaDone'?'suits':['launchLost','landingLost'].includes(type)?'earth':
     shown.equipment[id]?'equipment:'+id:'base:base'
-   reported({type,id,where,t,detail})
+   reported(type==='stalled'?{...entry,where}:{type,id,where,t,detail})
   }
   // Automated runs deliberately suppress some manual operator prompts.
   if(raw>0&&!shown.raw&&!events.includes('refined'))reported({type:'refined',where:'equipment:sieve',t})

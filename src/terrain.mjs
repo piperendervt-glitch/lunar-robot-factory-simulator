@@ -128,6 +128,15 @@ function sample(field,x,y){
  return ((field[k]||0)*(1-u)+(field[k+1]||0)*u)*(1-v)+
         ((field[k+STRIDE]||0)*(1-u)+(field[k+STRIDE+1]||0)*u)*v
 }
+// The terrain archive keeps object keys for compatibility. Use numerical
+// keys for the hot read path, including negative grid coordinates.
+function numericSample(field,x,y){
+ if(Math.abs(x)*SCALE>=STRIDE/2-1)return 0
+ x*=SCALE;y*=SCALE
+ const i=Math.floor(x),j=Math.floor(y),k=key(i,j),u=x-i,v=y-j
+ return ((field.get(k)||0)*(1-u)+(field.get(k+1)||0)*u)*(1-v)+
+        ((field.get(k+STRIDE)||0)*(1-u)+(field.get(k+STRIDE+1)||0)*u)*v
+}
 // Replay compact crater records onto the 10 cm nodes. Keeping the raster
 // out of the save avoids tens of thousands of entries per impact.
 const grids=new WeakMap()
@@ -143,7 +152,7 @@ function stamp(grid,{x,y,radius,depth,escaped}){
  for(let i=west;i<=east;i++)for(let j=south;j<=north;j++){
   const X=i/SCALE,Y=j/SCALE,q=Math.hypot(X-x,Y-y)/radius
   if(q>=1.4)continue
-  const k=key(i,j),z=ground(X,Y)+(field[k]||0)
+  const k=key(i,j),z=ground(X,Y)+(field.get(k)||0)
   const bowl=Math.max(0,1-q*q)
   const rim=Math.abs(q-1)<.25?.5+.5*Math.cos((q-1)*Math.PI/.25):0
   const u=clamp((1.4-q)/.45),mix=.92*u*u*(3-2*u)
@@ -154,7 +163,7 @@ function stamp(grid,{x,y,radius,depth,escaped}){
  // soil. Normalize both the cut and the returning mass on the lattice.
  const volume=Math.PI*radius**2*depth/2*SCALE**2,mean=total/weight
  for(const {k,z,bowl,rim,mix} of nodes)
-  field[k]=(field[k]||0)+mix*(mean-z)+volume*((1-escaped)*rim/fill-bowl/cut)
+  field.set(k,(field.get(k)||0)+mix*(mean-z)+volume*((1-escaped)*rim/fill-bowl/cut))
 }
 // Negative lattice keys are string properties. Avoid four such lookups
 // at every distant horizon sample when all excavation is at the dock.
@@ -173,27 +182,28 @@ function earthworks(t,x,y){
  }
  let box=extents.get(t.dz)
  if(box?.rev!==t.rev){
-  box={rev:t.rev,left:Infinity,right:-Infinity,bottom:Infinity,top:-Infinity}
+  box={rev:t.rev,left:Infinity,right:-Infinity,bottom:Infinity,top:-Infinity,field:new Map()}
   for(const k of Object.keys(t.dz)){
    const j=Math.round(k/STRIDE)
+   box.field.set(+k,t.dz[k])
    include(box,k-j*STRIDE,j)
   }
   extents.set(t.dz,box)
  }
- return x*SCALE<box.left||x*SCALE>box.right||y*SCALE<box.bottom||y*SCALE>box.top?0:sample(t.dz,x,y)
+ return x*SCALE<box.left||x*SCALE>box.right||y*SCALE<box.bottom||y*SCALE>box.top?0:numericSample(box.field,x,y)
 }
 export function terrainDelta(x,y,w){
  const t=w?.terrain
  const z=earthworks(t,x,y)
  if(!t?.impacts)return z
- if(!grids.has(t))grids.set(t,{applied:0,field:{},left:Infinity,right:-Infinity,bottom:Infinity,top:-Infinity})
+ if(!grids.has(t))grids.set(t,{applied:0,field:new Map(),left:Infinity,right:-Infinity,bottom:Infinity,top:-Infinity})
  const grid=grids.get(t)
  // An impact can be hundreds of metres from every permanent receiver.
  // Cover the entire stamp rectangle plus one bilinear support node on
  // every side. Outside this union all four sampled heights are zero.
  while(grid.applied<t.impacts.length)stamp(grid,t.impacts[grid.applied++])
  if(x*SCALE<grid.left||x*SCALE>grid.right||y*SCALE<grid.bottom||y*SCALE>grid.top)return z
- return z+sample(grid.field,x,y)
+ return z+numericSample(grid.field,x,y)
 }
 export function impactGround(w,{x,y,radius,depth,escaped}){
  if(!inField(x,y))return
@@ -206,11 +216,29 @@ export function impactGround(w,{x,y,radius,depth,escaped}){
  changed(t,x,y,1.4*radius);t.trackRev++
 }
 export const stiffness=(x,y,w,b,D)=>reloadFactor(sample(w?.terrain?.pressure,x,y),b,D)
+// Four nodes determine each foot's bilinear pressure. A fresh tyre
+// impression elsewhere can advance footRev without touching any of them.
+export function watchPressure(t,feet){
+ const keys=new Set()
+ for(const {x,y} of feet){
+  const k=key(Math.floor(x*SCALE),Math.floor(y*SCALE))
+  keys.add(k);keys.add(k+1);keys.add(k+STRIDE);keys.add(k+STRIDE+1)
+ }
+ const indices=Array.from(keys,String),values=indices.map(k=>t.pressure?.[k])
+ let rev=t.trackRev
+ return ()=>{
+  if(rev===t.trackRev)return true
+  for(let i=0;i<indices.length;i++)if(t.pressure?.[indices[i]]!==values[i])return false
+  rev=t.trackRev
+  return true
+ }
+}
 function move(t,k,dz){
  if(!dz)return
  const box=extents.get(t.dz),j=Math.round(k/STRIDE)
  if(box)include(box,k-j*STRIDE,j)
  t.dz[k]=(t.dz[k]||0)+dz
+ if(box)box.field.set(k,t.dz[k])
  if(t.road)delete t.road[k]
  if(t.passes){
   delete t.passes[lane((k-j*STRIDE)/SCALE,j/SCALE)]

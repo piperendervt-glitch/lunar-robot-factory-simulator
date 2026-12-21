@@ -1,15 +1,15 @@
-// Inputs for tests/shot.py. Keep the shipped v37 route and let the new
-// rules break it during a player-requested shot, after the save is loaded.
+// Inputs for tests/shot.py. The former title payload predates the
+// support model. Only a player-requested shot should break the rail.
 import assert from 'node:assert/strict'
 import {mkdirSync,writeFileSync} from 'node:fs'
-import {startWorld} from '../src/starts/index.mjs'
+import {advanced33} from './advanced33.mjs'
 import {advanceTicks,executeCommand,ground} from '../src/sim.mjs'
 import {shotPlan} from '../src/driver.mjs'
 import {driverScene} from './driver-scenes.mjs'
 const dir='logs/driver43/'
 mkdirSync(dir,{recursive:true})
 const save=(name,w)=>writeFileSync(dir+name+'.json',JSON.stringify(w))
-const w=await startWorld('advanced')
+const w=advanced33()
 assert.equal(w.driver.legacyRisk,true)
 assert.equal(shotPlan(w).err,'')
 save('legacy',w)

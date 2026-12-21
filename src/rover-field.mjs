@@ -11,11 +11,24 @@ import {vehicle,vehicleMass,capacity,panelHeight,solarWatts,dustDepth,trackerWat
 
 // Sample the receiver position on the same grid as the driving lamps.
 // Do not turn a downlinked, estimated ground plane into an illuminated one.
-const samples=new WeakMap()
+const samples=new WeakMap(),receivers=new WeakMap()
 export function receiver(w,r,sun){
  const m=vehicle(r),x=Math.round(2*r.x)/2,y=Math.round(2*r.y)/2
- if(ATLAS.psr[polarIndex(x,y)]||shelter(w,x,y)||m.mount!=='side'&&mastStowed(r))return 0
- return terrainLight(sun,x,y,ground(x,y,w)+panelHeight(m),w)
+ if(m.mount!=='side'&&mastStowed(r))return 0
+ // Each vehicle retains only its current receiver site. Deck changes
+ // invalidate roofs, terrain edits invalidate height, and a buried room
+ // can lose cover on a foundation failure without changing the deck.
+ let p=receivers.get(r)
+ if(!p||p.x!==x||p.y!==y||p.m!==m||p.t!==w.terrain||p.rev!==w.terrain?.rev||
+    p.deck!==w.rev||p.parts!==w.buildings||p.n!==w.buildings?.length||
+    p.rooms!==w.habitats||p.count!==w.habitats?.length||p.room?.broken!==p.broken){
+  const room=w.habitats?.find(h=>h.method&&h.x===x&&h.y===y)
+  const dark=!!(ATLAS.psr[polarIndex(x,y)]||shelter(w,x,y))
+  p={x,y,m,t:w.terrain,rev:w.terrain?.rev,deck:w.rev,parts:w.buildings,n:w.buildings?.length,
+   rooms:w.habitats,count:w.habitats?.length,room,broken:room?.broken,dark,z:dark?0:ground(x,y,w)+panelHeight(m)}
+  receivers.set(r,p)
+ }
+ return p.dark?0:terrainLight(sun,x,y,p.z,w)
 }
 export function roverSolar(w,r,sun){
  if(w.terrain?.estimated)return r.solar||0
@@ -25,7 +38,8 @@ export function roverSolar(w,r,sun){
  if(!vis)return 0
  let p=samples.get(r)
  if(!p||p.t!==w.terrain||p.rev!==w.terrain.rev||p.deck!==w.rev||p.x!==r.x||p.y!==r.y||p.a!==r.a){
-  p={t:w.terrain,rev:w.terrain.rev,deck:w.rev,x:r.x,y:r.y,a:r.a,...chassisPlane(w,r)}
+  const {pitch,roll}=chassisPlane(w,r)
+  p={t:w.terrain,rev:w.terrain.rev,deck:w.rev,x:r.x,y:r.y,a:r.a,pitch,roll}
   samples.set(r,p)
  }
  return solarWatts(m,sun,r.a,vis,dustDepth(r),p.pitch,p.roll)

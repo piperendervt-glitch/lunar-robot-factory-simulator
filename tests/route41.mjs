@@ -65,9 +65,10 @@ assert.equal(launchQuote(w,{...direct,reserve:1600}).err,'directTank')
 for(const {id,day} of arrivals){
  const a=await startWorld(id)
  assert.equal(a.v,SAVE_VERSION)
- assert.equal(day,1863)
+ // Both titles fly four days less to avoid the hot pier at day 1863.
+ assert.equal(day,1859)
  assert.equal(a.ryugu.out.start,1494*DAY)
- assert.equal(a.ryugu.out.end,1863*DAY)
+ assert.equal(a.ryugu.out.end,1859*DAY)
  assert.equal(a.ryuguReport.mission.surface.phase,'hover')
  assert.equal(a.ryugu.route,id==='arrival'?'lander':'earth')
  assert.equal(!!a.ryuguLog.ryLaunch,id==='arrival')

@@ -155,7 +155,7 @@ export function habitatCommand(w,id,action,value){
 const pumping=h=>h.on&&h.refill&&!h.checking
 const filling=h=>h.o+h.n<h.targetO+h.targetN-.0001
 export const suited=(c,p)=>c.eva?.person===p.id&&c.eva.suited
-const occupants=(w,h)=>w.crew?.enabled?w.crew.people.reduce((n,p)=>n+Number(p.health!=='dead'&&p.room===h.id&&!suited(w.crew,p)),0):0
+const occupants=(w,h)=>w.crew?.enabled&&w.crew.people.length?w.crew.people.reduce((n,p)=>n+Number(p.health!=='dead'&&p.room===h.id&&!suited(w.crew,p)),0):0
 const kW=(w,h,n=occupants(w,h))=>h.broken?0:(h.motor?.06:0)+(h.repair?.15:0)+(h.inspection?.05:0)+(h.suitKW||0)+
  (h.on?.07+n*residentLoad(w.crew?.recycle)+(h.kelvin<292?.4:h.kelvin>294?.03:0)+(h.pressing?.35:0)+
  (h.method&&h.cooling?.045:0)+(h.proof?.05:0)+
@@ -196,9 +196,23 @@ export function habitatInterval(w,s,until){
  const minute=Math.floor(w.t/60),skySample={}
  const units=w.habitats.map(h=>{
   const q=environment(w,h,minute,skySample)
-  const dose=habitatDose(w,h,q.sand,storm,s.rates.fission?.kw||0)-
+  const kw=s.rates.fission?.kw||0
+  // With both sources off, the background term is subtracted from itself.
+  const dose=!kw&&!w.realism.radiation?0:habitatDose(w,h,q.sand,storm,kw)-
    (w.realism.radiation?0:spaceDoseRate(false,q.sand*SOIL.rho))
   const count=occupants(w,h)
+  // A mechanical interval ends in this tick, with no saved origin.
+  // Snapshot just the inputs used by a switched-off, empty room. In
+  // particular, wear and gas must still be their pre-integration values.
+  if(s.fast&&!count&&!h.on&&!h.fire&&!h.broken&&!h.motor&&!h.repair&&!h.inspection&&
+   !h.hole&&!h.proof&&!h.relief&&!h.vent&&!h.outer&&!h.pressing&&!h.checking&&!h.suitKW)
+   return {solar:q.solar,terrain:q.terrain,skin:q.skin,meteor:q.meteor,doseRate:dose,demand:kW(w,h,count),count,
+    on:h.on,kelvin:h.kelvin,checking:h.checking,test:h.test,energy:h.energy,extended:h.extended,
+    method:h.method,cooling:h.cooling,depth:h.depth,dose:h.dose,seam:h.seam,volume:h.volume,
+    o:h.o,n:h.n,co2:h.co2,vapour:h.vapour,leaked:h.leaked,nUsed:h.nUsed,oUsed:h.oUsed,
+    waterUsed:h.waterUsed,condensate:h.condensate,scrubbed:h.scrubbed,wear:h.wear,pressure:h.pressure,
+    sample:h.sample,shell:h.shell,insulated:h.insulated,mm:h.mm,kind:h.kind,repair:h.repair,
+    inflate:h.inflate,damage:h.damage}
   return {...h,solar:q.solar,terrain:q.terrain,skin:q.skin,sand:q.sand,meteor:q.meteor,
    doseRate:dose,demand:kW(w,h,count),count}
  })
@@ -308,6 +322,7 @@ function hazards(w,h,a,dt,end){
  }
  // A worn lead in the pump harness and an energised contact are
  // necessary. Inerting the room or cutting power prevents re-ignition.
+ if(!a.on&&!a.fire){h.fire=false;return 0}
  const index=fireIndex(a)
  h.fire=!!a.fire
  const fuel=a.fuel??.1
@@ -342,12 +357,14 @@ function advanceRoom(w,h,a,dt,f,end){
  const bleed=excess?Math.min(excess,.002*dt)/(a.o+a.n):0
  const normal=gasLoss(1,dt,roomLeak(a)),loss=normal+bleed*(1-normal)
  if(end&&a.relief&&excess<=.002*dt)h.relief=false
+ const remain=1-loss
  h.leaked=a.leaked
- for(const k of species){
-  h[k]=a[k]*(1-loss)
-  h.leaked+=a[k]*loss
- }
- for(const k of ['nUsed','oUsed','waterUsed','condensate','scrubbed'])h[k]=a[k]
+ h.o=a.o*remain;h.leaked+=a.o*loss
+ h.n=a.n*remain;h.leaked+=a.n*loss
+ h.co2=a.co2*remain;h.leaked+=a.co2*loss
+ h.vapour=a.vapour*remain;h.leaked+=a.vapour*loss
+ h.nUsed=a.nUsed;h.oUsed=a.oUsed;h.waterUsed=a.waterUsed
+ h.condensate=a.condensate;h.scrubbed=a.scrubbed
  const people=a.count?breathe(w,h,a,dt,active):0
  const fire=hazards(w,h,a,dt,end)
  const oxygen=charge(w,h,a,dt*active)

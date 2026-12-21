@@ -3,7 +3,7 @@ import os,re
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
-folder=Path('logs/ryugu41')
+folder=Path(os.getenv('SHOT_DIR','logs/ryugu41'))
 folder.mkdir(exist_ok=True,parents=True)
 with sync_playwright() as pw:
     browser=pw.chromium.launch(channel=os.getenv("PW_CHANNEL","chrome"),args=['--enable-webgl','--ignore-gpu-blocklist','--enable-gpu'])
@@ -77,7 +77,8 @@ with sync_playwright() as pw:
         page.wait_for_selector('.ryDesk')
         check()
         btn('ryTab:back')
-        plot('#ryDates',(42+29*418/180)/480,(10+130*211/220)/256)
+        # Direct now arrives on day 1859. The date axis starts five days earlier.
+        plot('#ryDates',(42+(1887-1854)*418/180)/480,(10+130*211/220)/256)
         print('Return',lang,get('backDay'),get('backDays'),errors,flush=True)
         assert get('backDay')=='1887' and get('backDays')=='250'
         plot('#rySite',.5,.5)

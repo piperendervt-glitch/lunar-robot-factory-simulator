@@ -1,6 +1,7 @@
 import {blueprints,buildingKinds,materials} from './architecture.mjs'
 import {townQuote,townStock,habKinds} from './town.mjs'
 import {fold} from './panel.mjs'
+import {blockedWork} from './route-report.mjs'
 import {habitatPreview,habitatHTML} from './habitat-ui.mjs'
 import {itemName} from './manifest.mjs'
 import {metalName} from './metallurgy.mjs'
@@ -108,6 +109,7 @@ export function townEditor(w,p,ui){
  if(q.err)html+='<small class="red">'+(errors[q.err]?D(...errors[q.err]):q.err)+'</small>'
  html+=row(button('townLay',D('Build','施工を指示'),'hot',!!q.err)+button('category:'+(hab?'living':'architecture'),D('Catalog','建設一覧'))+button('register',D('Assign','登録')))
  if(j)html+=pair(D('Site','施工中'),(j.plan.shell?D('Rigid vessel','剛体与圧区画'):title(j.plan.kind,D))+' · '+j.trip+' / '+j.trips)+pair(D('Phase','工程'),D(j.phase,phases[j.phase])+' · '+num(j.installed)+' / '+num(j.kg)+' kg')
+ if(j)html+=blockedWork(w,D,button)
  if(j?.plan.shell==='iron'||j?.dig)html+=pair(D('Tool / energy','機具・積算'),num(j.siteKW,2)+' kW · '+num(j.siteKWh,2)+' kWh')+
   (j.dig?pair(D('Excavated / wear','掘削量・刃の摩耗'),num(j.excavated/1000,2)+' t · '+num(100*j.wear)+'%'):'')
  if(j?.dig){

@@ -84,11 +84,17 @@ const land=w=>{w.ryuguLog={landings:[{...pod,carbon:.162}]}}
  assert.equal(w.landers.length,0)
 }
 {
- // An old route remains the player's order. The new body blocks it.
+ // The body arrives after dispatch. The same order now detours from
+ // actual contact and reaches the far side without crossing the shell.
  const w=world(),r=w.rovers[0]
  assert.ok(target(w,0,'point',null,east))
+ const planned=r.planned
  land(w)
- advanceTicks(w,500)
+ const check=()=>assert.ok(Math.hypot(r.x-pod.x,r.y-pod.y)>=.9)
+ advanceTicks(w,500,undefined,()=>{check();return r.planned>planned})
  assert.ok(r.x<=pod.x-.9&&r.x>pod.x-1)
+ assert.ok(r.planned>planned&&r.path.length>1)
+ advanceTicks(w,1200,undefined,()=>{check();return !r.goal})
+ assert.ok(!r.goal&&!r.stalled&&Math.hypot(r.x-east.x,r.y-east.y)<.67)
 }
 console.log('PASS sealed return pods block crossing, pad ramps, tools and new construction')

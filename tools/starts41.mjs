@@ -1,26 +1,35 @@
-// Generate both starts from the original automated base. No changes to its inventory or clock.
+// Generate both starts from the packed ready campaign. Only commands
+// and simulation time may change the inventory or clock.
 import assert from 'node:assert/strict'
 import {writeFileSync,mkdirSync} from 'node:fs'
 import {gzipSync} from 'node:zlib'
 import {startWorld} from '../src/starts/index.mjs'
 import {advanceTicks,command} from '../src/sim.mjs'
 import {DAY} from '../src/ryugu-orbit.mjs'
-const dir='logs/ryugu41/'
+import {shotPlan} from '../src/driver.mjs'
+const dir='logs/starts44/'
 mkdirSync(dir,{recursive:true})
 const earth=process.argv.includes('--earth'),id=earth?'direct':'arrival'
 const w=await startWorld('ready'),begin=performance.now()
-const o={...(earth?{craft:{pack:1.2,panels:1,mirrors:1,bag:18,oven:18,pod:5,pods:1,radio:1,legs:true,heater:true,wheels:false,attitude:2,cuts:1}}:{}),route:earth?'earth':'lander',tier:'heavy',g:90,gear:true,mirror:true,brace:false,reserve:65,day:1494,days:369}
+assert.ok(!w.driver.legacyRisk&&w.driver.sections.length===7&&w.driver.sections.every(s=>s.supports===2&&!s.broken))
+assert.ok(w.ryuguRobot&&w.port.own.ready&&!w.ryugu&&!w.accounts.adjusted)
+// At the old arrival date the last pier is hot enough to buckle even
+// without a moving load. Fly four days less on both routes (starts44.md).
+const o={...(earth?{craft:{pack:1.2,panels:1,mirrors:1,bag:18,oven:18,pod:5,pods:1,radio:1,legs:true,heater:true,wheels:false,attitude:2,cuts:1}}:{}),route:earth?'earth':'lander',tier:'heavy',g:90,gear:true,mirror:true,brace:false,reserve:65,day:1494,days:365}
+const end=o.day+o.days
 assert.equal(command(w,'ryugu',['launch',o]),'')
 console.log(id,w.t/DAY,w.ryugu.mass,w.credits)
-for(let d=1440;d<=1863;d=Math.min(d+25,1863)){
+for(let d=1440;d<=end;d=Math.min(d+25,end)){
  advanceTicks(w,d*DAY*30-Math.round(w.t*30))
  console.log(w.t/DAY,w.ryugu.phase,(performance.now()-begin)/1000,w.credits)
  assert.ok(['preparing','out','surface'].includes(w.ryugu.phase))
- if(d===1863)break
+ if(d===end)break
 }
 const tick=Math.round(w.ryugu.downlink[0].due*30)
 advanceTicks(w,tick-Math.round(w.t*30))
 assert.equal(w.ryuguReport.mission.surface.phase,'hover')
+assert.equal(w.ryugu.surface.phase,'hover')
+for(const params of [{},w.driver.last])assert.equal(shotPlan(w,params).structure.first,null)
 const json=JSON.stringify(w)
 writeFileSync(dir+id+'.json',json)
 const packed=gzipSync(json,{level:9}).toString('base64')

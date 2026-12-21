@@ -8,6 +8,7 @@ import {watchWork} from '../src/completions.mjs'
 import {stopReason,playbackOptions} from '../src/playback.mjs'
 import {collectorFree} from '../src/line-build.mjs'
 import {startWorld} from '../src/starts/index.mjs'
+import {advanced33} from './advanced33.mjs'
 
 const issue=(w,...args)=>executeCommand(w,{cmd:'driver',args})
 const ok=(w,...args)=>assert.equal(issue(w,...args),'',JSON.stringify(args))
@@ -207,13 +208,24 @@ const kit={rotorBank:1,coilKit:10,pulser:1,driverHead:1}
 {
  assert.equal(SAVE_VERSION,38)
  assert.ok(!init().driver)
+ const original=advanced33(a=>a)
+ assert.equal(original.v,33)
+ assert.ok(original.driver.sections.every(s=>s.supports==null))
  for(const id of ['advanced','ready','arrival','direct']){
   const w=await startWorld(id)
   assert.equal(w.driver.length,700)
-  assert.equal(w.driver.legacyRisk,true)
-  assert.ok(!w.driver.sections.some(s=>s.broken))
-  assert.ok(shotPlan(w).structure.first)
+  assert.ok(!w.driver.legacyRisk)
+  assert.ok(w.driver.sections.every(s=>s.supports===2&&!s.broken))
+  assert.equal(shotPlan(w).structure.first,null)
   assert.deepEqual(copy(w).driver,w.driver)
+  // The actual v33 payload and v37 fixtures for the other mission
+  // phases have the same unanchored rail. Import must preserve it.
+  const old=copy(id==='advanced'?original:{...w,v:37,driver:original.driver})
+  assert.equal(old.driver.length,700)
+  assert.equal(old.driver.legacyRisk,true)
+  assert.ok(old.driver.sections.every(s=>s.supports===1&&!s.broken))
+  assert.ok(shotPlan(old).structure.first)
+  assert.deepEqual(copy(old).driver,old.driver)
  }
  const w=driverScene()
  w.v=37

@@ -1581,7 +1581,12 @@ function coating(kind,owner,points,options){
  assert.equal(live.raw,200)
  assert.equal(r.load,0)
  const empty=r.kwh
- const dockAux=(8+P.heater(r.surface,2,293))/1000
+ // The new approach changes the time spent on each thermal patch.
+ // At the dock a tiny shortfall can remain below the 293 K set point.
+ const {vehicle}=await import('../src/rover.mjs')
+ assert.ok(r.surface<r.inside&&r.inside<=293)
+ const topUp=Math.min(P.heater(0,2),vehicle(r).mass*P.BLOCK.cp*(293-r.inside)/60)
+ const dockAux=(8+P.heater(r.surface,2,r.inside)+topUp)/1000
  assert.ok(Math.abs(rates(live).loads.find(l=>l.id==='rover0').kw-.5-dockAux)<1e-10)
  run(live,720)
  assert.ok(Math.abs(r.kwh-empty-.09)<1e-10)
@@ -2107,3 +2112,8 @@ await import('./field-scenarios42.mjs')
 await import('./voice42.mjs')
 await import('./ryugu42.mjs')
 await import('./time42.mjs')
+await import('./haul44.mjs')
+await import('./routes44.mjs')
+await import('./pace44-replay.mjs')
+await import('./pace44-counts.mjs')
+await import('./starts44.mjs')

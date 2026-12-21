@@ -5,7 +5,7 @@ import os,sys,re,traceback
 from playwright.sync_api import sync_playwright
 
 base='advanced' if '--advanced' in sys.argv else 'ready'
-out=Path('logs/hands41'+('-advanced' if base=='advanced' else ''))
+out=Path(os.getenv('SHOT_DIR','logs/hands41'+('-advanced' if base=='advanced' else '')))
 out.mkdir(exist_ok=True,parents=True)
 start=monotonic()
 def log(*a):
@@ -56,6 +56,7 @@ def canvas(selector,x,y):
     p.mouse.click(*xy)
     p.wait_for_timeout(650)
 def date(day,days,back=False):
+    # This run launches from ready for 369 days, independently of the title's hover starts.
     x0=1858 if back else 1437
     canvas('#ryDates',(42+(day-x0)*418/180)/480,(10+((380 if back else 480)-days)*211/(220 if back else 300))/256)
     for k,v in zip(('backDay','backDays') if back else ('day','days'),(day,days)):
@@ -78,7 +79,10 @@ def setup():
     btn('ryugu')
     if base=='advanced':
         btn('ryRoute:earth')
-        btn('ryPick:1064,282,0')
+        # Day 866 shifts the candidate rows. Keep the original flight dates.
+        btn('ryPick:1069,284,0')
+        edit('day',1064)
+        edit('days',282)
     else:
         date(1494,369)
     shot('03-flight')

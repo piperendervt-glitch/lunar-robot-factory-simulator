@@ -114,7 +114,7 @@ export function simulate(w,{ticks,steer,speed,off,focusTime,helmet=false,expedit
    if(!expedition&&speed>1&&!(speed===1000000&&w.trial))reason=stopReason(shown.events,off)
    // A later radio alert in the same frame must not bury an inquiry.
    if(shown.events.includes('crewReport'))last='crewReport'
-   else if(last!=='crewReport')last=reason||shown.events.at(-1)
+   else if(last!=='crewReport')last=reason||(last==='stalled'||shown.events.includes('stalled')?'stalled':shown.events.at(-1))
    shown.events.length=0
   }
   reactorJob=!!shown.fission?.work
