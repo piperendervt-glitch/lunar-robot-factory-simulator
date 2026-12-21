@@ -11,6 +11,8 @@
  "Roads, rail, ropeways and pipelines.": "道路、鉄道、ロープウェイ、パイプライン。",
  "A spaceport, and a mass driver.": "宇宙港、そしてマスドライバー。",
  "Land one factory, then build the machines that build the next one.": "工場を 1 つ降ろしたら、\n次の工場を作る機械を、そこで作ります。",
+ "Every part you can make has its own picture, drawn from its own model.": "作れる物には、どれにも絵が付いています。\n絵は、その物の 3D モデルから描いたものです。",
+ "Search by name. See what you can build right now, and what is still missing.": "名前で探せます。いま作れる物と、\n足りない材料も、ひと目で分かります。",
  "Then look further out.": "そして、もっと遠くへ。",
  "Choose your route on the orbit chart, cross to the asteroid Ryugu, and bring its carbon home.": "軌道の図で行き方を選び、小惑星リュウグウへ渡って、\n炭素を持ち帰ります。",
  "Here, the rules are physics.": "ここでは、物理が決まりです。",

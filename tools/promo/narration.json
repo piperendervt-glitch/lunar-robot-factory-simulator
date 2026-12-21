@@ -18,6 +18,14 @@
    "text": "Solar arrays, mirrors and heat stores. Roads, rail, ropeways and pipelines. A spaceport, and a mass driver. Land one factory, then build the machines that build the next one."
   },
   {
+   "id": "promo-07",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "Every part you can make has its own picture, drawn from its own model. Search by name. See what you can build right now, and what is still missing."
+  },
+  {
    "id": "promo-03",
    "kind": "voice",
    "voice": "s6FhDq97H7eRLQKp1m1u",
