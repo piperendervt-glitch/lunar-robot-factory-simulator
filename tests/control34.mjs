@@ -30,9 +30,12 @@ for(const [i,line] of broadcast.entries()){
  assert.equal(flightFrame(s,Math.max(0,s-PRELUDE)).phase,['pad','ignition','tli','approach','deorbit','deploy'][i])
  assert.ok(line.until<(broadcast[i+1]?.at??filmLength(false)))
 }
-for(const [s,thrust,pulse] of [[0,false],[6,true],[22,false,'separation'],[28,true,'separation'],[40,true],[47,false,'attitude'],[52,false],[77,true],[80,false,'received']]){
- const intro=Math.max(0,s-PRELUDE)
- assert.deepEqual(cabinSignals(flightFrame(s,intro),intro),{thrust,pulse})
+for(const [s,thrust,pulse] of [[0,false],[6,true],[22,false,'separation'],[28,true,'fairing'],[40,true],[44,false,'release'],
+ [47,false,'attitude'],[52,false],[77,true],[78.5,true,'gear'],[79.9,false,'touchdown'],[80,false,'received']]){
+ const intro=Math.max(0,s-PRELUDE),{air,...signals}=cabinSignals(flightFrame(s,intro),intro)
+ assert.deepEqual(signals,{thrust,pulse})
+ // Exhaust noise needs air: sea level on the pad, none by staging or at the Moon.
+ assert.ok(s<7?air>.99:s<20?air>0:air<.001,'air at '+s)
 }
 {
  const calls=[],sound={say:k=>calls.push(k),silence(){},hold(){}}
@@ -97,7 +100,7 @@ for(const [s,thrust,pulse] of [[0,false],[6,true],[22,false,'separation'],[28,tr
   play(){this.paused=false;return Promise.resolve()}
   pause(){this.paused=true}
  }
- const sound=mixer({music:.5,voice:.8,effects:.2},{flight:'music',a:'first',b:'second',traction:'engine'})
+ const sound=mixer({music:.5,voice:.8,effects:.2},{flight:'music',a:'first',b:'second',engine:'engine'})
  sound.start()
  sound.update('flight',null,false,false,{phase:'ignition',thrust:true})
  const [music,engine]=created
