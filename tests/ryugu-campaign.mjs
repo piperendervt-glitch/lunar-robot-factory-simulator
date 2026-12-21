@@ -47,7 +47,7 @@ export function fixture(preset='intro',rail=false){
  return w
 }
 export function runCampaign(preset,route='lander',batches=1){
- const dir='logs/ryugu40/',shots=preset==='intro'&&route==='lander'&&batches===1
+ const dir=(process.env.RYUGU_LOG||'logs/ryugu40')+'/',shots=preset==='intro'&&route==='lander'&&batches===1
  mkdirSync(dir,{recursive:true})
  let w=fixture(preset,route==='driver'?'rated':false)
  const begin=performance.now(),funds=w.credits

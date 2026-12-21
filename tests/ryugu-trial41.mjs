@@ -11,10 +11,11 @@ import {forecast} from '../src/ryugu-surface.mjs'
 import {craftDraft} from '../src/ryugu-craft.mjs'
 
 const run43=process.argv.includes('--run43')
-const run44=process.argv.includes('--run44')
+const run46=process.argv.includes('--run46')
+const run44=run46||process.argv.includes('--run44')
 assert.ok(!(run43&&run44))
 const verify=process.argv.includes('--verify42')||run43||run44
-const dir=run44?'logs/starts44/':run43?'logs/driver43/':verify?'logs/controls42/':'logs/ryugu41/'
+const dir=run46?'logs/ryugu46/starts/':run44?'logs/starts44/':run43?'logs/driver43/':verify?'logs/controls42/':'logs/ryugu41/'
 mkdirSync(dir,{recursive:true})
 const key=process.argv[2]
 function selectedPlan(){

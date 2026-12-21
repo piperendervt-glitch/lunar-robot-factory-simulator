@@ -61,7 +61,9 @@ async function count(src){
  advanceTicks(w,ticks,undefined,(_,fast)=>{if(fast)mechanical++})
  assert.equal(mechanical,ticks)
  assert.ok(!r.stalled&&!w.tip)
- return {hash:createHash('sha256').update(JSON.stringify(w)).digest('hex'),calls:globalThis.pace44Calls}
+ // Check the version independently and retain the v38 baseline for every lunar byte.
+ assert.equal(w.v,src===live?39:38)
+ return {hash:createHash('sha256').update(JSON.stringify({...w,v:38})).digest('hex'),calls:globalThis.pace44Calls}
 }
 async function compare(){
  const hook=registerHooks({load:instrument})

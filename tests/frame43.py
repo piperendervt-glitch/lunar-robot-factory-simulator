@@ -7,16 +7,18 @@ from playwright.sync_api import sync_playwright
 
 out = Path('logs/driver43')
 state = (out / 'scale-1000.json').read_text(encoding='utf8')
-assert json.loads(state)['driver']['length'] == 3200
+record = json.loads(state)
+assert record['driver']['length'] == 3200
+slot = 'lrfs' + str(record['v']) + '.world'
 with sync_playwright() as pw:
     browser = pw.chromium.launch(channel=os.getenv('PW_CHANNEL', 'chrome'),
                                  args=['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'])
     page = browser.new_page(offline=True, locale='ja-JP', viewport={'width': 1280, 'height': 720})
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
-    page.add_init_script('localStorage.setItem("lrfs38.world",' + json.dumps(state) + ')')
+    page.add_init_script('localStorage.setItem(' + json.dumps(slot) + ',' + json.dumps(state) + ')')
     page.add_init_script("""{
-      localStorage.setItem('lrfs38.graphics',JSON.stringify({level:'high',preset:'high'}))
+      localStorage.setItem('lrfs39.graphics',JSON.stringify({level:'high',preset:'high'}))
       let submitted=false
       const gl=WebGL2RenderingContext.prototype,bind=gl.bindFramebuffer
       gl.bindFramebuffer=function(target,fb){

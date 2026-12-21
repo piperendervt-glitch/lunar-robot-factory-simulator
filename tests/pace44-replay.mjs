@@ -27,7 +27,9 @@ let count=0
 function check(w,key){
  // The tick is a diagnostic alongside the hash. The actual save (including
  // fractional w.t, all work in progress and the ledger) is never rounded.
- const actual=[Math.round(w.t*30),digest(w)]
+ // Keep the v38 reference bytes for these Moon-only worlds. Check the version separately.
+ assert.equal(w.v,before?38:39)
+ const actual=[Math.round(w.t*30),digest({...w,v:38})]
  if(before)console.log(key,JSON.stringify(actual))
  assert.deepEqual(actual,expected[key],key+' entire save')
  count++

@@ -3,6 +3,19 @@
 import {forecast} from './ryugu-surface.mjs'
 
 const trace=path=>path?.map(({lat,lon,z})=>({lat,lon,z}))
+// Only the already received, ongoing arc can be recomputed at load.
+// Keep completed tracks and the original targets and orders.
+export function migrateTrack(report){
+ const s=report?.mission?.surface
+ if(!s?.flight||!s.job)return
+ const row=report.schedule?.find(r=>r.seq===s.sequence+1&&!r.reported)
+ if(!row)return
+ row.path=trace(s.flight.path)
+ row.receivedPath=true
+ if(s.flight.pending)delete row.end
+ else row.end=s.flight.start+s.flight.seconds
+}
+
 export function recordPlan(report,due,orders){
  const {rows,paths}=forecast(report,due,orders),s=report.mission.surface
  const start=s.sequence+Number(!!s.job)+s.queue.length+

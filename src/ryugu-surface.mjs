@@ -14,7 +14,7 @@ import {cycles,hitDamage,hitProbability} from './reliability.mjs'
 import {solarStorm} from './radio.mjs'
 import {draw} from './incidents.mjs'
 import {gearbox,motor,controllers} from './drives.mjs'
-import {WORLD,gravityAt,lightAt,nearby,distance,deposit,trajectory,positionAt,thruster,wheel} from './ryugu-world.mjs'
+import {WORLD,normal,impact,collision,oldGround,radius,height,gravityAt,lightAt,nearby,rockById,distance,deposit,trajectory,positionAt,thruster,wheel} from './ryugu-world.mjs'
 import {BOARD_LIMIT,PACK_LIMIT} from './rover.mjs'
 
 const G=6.67430e-11,c=299792458
@@ -76,9 +76,15 @@ export function restraint(weight,fixed,boulder,cohesion,flow,g=RYUGU.effective){
  return {weight,anchor,hold:weight+anchor,reaction}
 }
 export function forces(s,sun=illumination(s),pressure=power(s,sun).pressure){
- const g=gravityAt(s).effective
- const weight=s.mass*g+pressure*sun.up
- const b=s.fixed&&nearby(s,s.kit.reach).find(a=>a.id===s.rock)
+ const {effective,north}=gravityAt(s)
+ // Station keeping uses radial acceleration. At contact use the component
+ // pressing into the ground, including transverse centrifugal acceleration.
+ const n=s.z>0?{up:1,east:0,north:0}:normal(s)
+ const g=effective*n.up-north*n.north
+ const weight=s.mass*g+pressure*(sun.up*n.up+sun.east*n.east+sun.north*n.north)
+ // Reach is checked when the claw closes. A change of datum can move
+ // the nominal edge beyond that limit without releasing a saved grip.
+ const b=s.fixed&&rockById(s.rock)
  return {...restraint(weight,!!b,b?.mass||0,.5,batch/1000,g),pressure}
 }
 
@@ -224,7 +230,7 @@ function begin(s,o){
    if(p!=='hover')return 'ground'
    const speed=o.action==='slam'?1:o.speed??.02
    s.vz=-impulse(s,speed)
-   if(s.vz===-speed)phase(s,'descent')
+   if(s.vz===-speed){s.descentHeight=s.z;phase(s,'descent')}
    else fly(s,{east:0,north:0,up:s.vz})
    break
   }
@@ -324,16 +330,17 @@ export function surfaceCommand(s,action){
 }
 
 export function rebound(vx,vz){
- const up=Math.abs(vz)>.025?Math.abs(vz)*.5:0
- const east=Math.sign(vx)*Math.max(0,Math.abs(vx)-.5*(Math.abs(vz)+up))
+ // Flat-pad reference for comparing the spring and inertial speeds.
+ const [east,,up]=collision([vx,0,vz],[0,0,1])
  return {up,east:east||0,escape:Math.hypot(up,east-R*omega)>=RYUGU.escape}
 }
 function contact(s){
  s.z=0
- const q=rebound(s.vx,s.vz)
- s.vx=q.east;s.vz=q.up
- if(q.escape){phase(s,'lost');s.failure='escape'}
- else if(q.up||q.east)fly(s,{east:q.east,north:0,up:q.up})
+ const q=impact(s,{east:s.vx,north:s.vy,up:s.vz})
+ if(q.up||q.east||q.north){
+  fly(s,q)
+  if(s.job)s.job.arc=s.lastArc
+ }
  else land(s)
 }
 
@@ -367,7 +374,8 @@ function excavate(s,sun,pressure,dt){
  const {reaction,hold}=forces(s,sun,pressure)
  if(reaction>hold){
   s.fixed=false;s.rock=null;s.job.reason='recoil'
-  fly(s,{east:0,north:0,up:Math.sqrt(2*(reaction-hold)*.02/s.mass)})
+  const n=normal(s),v=Math.sqrt(2*(reaction-hold)*.02/s.mass)
+  fly(s,{east:n.east*v,north:n.north*v,up:n.up*v})
   s.job.arc=s.lastArc
   return
  }
@@ -430,7 +438,7 @@ function coast(s){
  const a=s.flight,age=s.at-a.start
  const p=positionAt(a,age)
  Object.assign(s,{lat:p.lat,lon:p.lon,z:p.z,vx:p.east,vy:p.north,vz:p.up})
- s.x=R*(s.lon-360*s.siteOffset/560)*toRad
+ s.x=radius(s.lat,s.lon)*(s.lon-360*s.siteOffset/560)*toRad
  s.progress=age/a.seconds
  if(age<a.seconds-1e-7)return
  if(a.pending){fly(s,{east:s.vx,north:s.vy,up:s.vz});return}
@@ -480,7 +488,7 @@ function integrate(s,end){
    const dv=Math.hypot(weight,pressure*sun.east-2*s.mass*omega*s.vz,pressure*sun.north)*dt/s.mass
    const powered=dv?dt*impulse(s,dv)/dv:dt
    s.z+=s.vz*powered
-   if(s.phase==='descent')s.progress=1-s.z/20
+   if(s.phase==='descent')s.progress=1-s.z/s.descentHeight
    if(s.z<=1e-9)contact(s)
    else if(powered<dt-1e-9){
     fly(s,{east:s.vx,north:s.vy,up:s.vz})
@@ -510,6 +518,9 @@ function stepSize(s){
 export function advanceSurface(s,until,flush=false){
  if(until<s.t)return
  s.t=until
+ // Migration may have ended a grip whose rock no longer exists.
+ // Start the remaining orders here without executing any on save load.
+ if(!s.job&&s.queue.length&&idle(s))pump(s)
  while(s.phase!=='lost'&&s.phase!=='failed'){
   if(s.phase==='hop'&&!s.flight)fly(s,{east:s.vx,north:s.vy,up:s.vz})
   const next=s.at+stepSize(s)
@@ -562,6 +573,32 @@ export function forecast(report,due,orders){
   })
  }
  return {rows,end:s,path,paths}
+}
+
+// v38 recorded clearance, not centre distance. Keep the instantaneous
+// state at the integration boundary s.at. The old future path intersects
+// a different solid, so integrate it again without a new impulse.
+export function migrateShape(s,version){
+ if(!s)return
+ if(s.rock!=null&&s.rock>=1&&s.rock<=349){
+  s.releasedRock=s.rock
+  s.fixed=false;s.rock=null
+  if(s.phase==='fixed')park(s)
+  if(s.phase==='grip'){park(s);finish(s,'removed')}
+ }
+ if(s.z>0){
+  const previous=version===34?450:oldGround(s)
+  const z=previous+s.z-(radius(s.lat,s.lon)+height(s))
+  if(z<0){s.z=20;s.raised=true}
+  else s.z=z
+  if(s.phase==='descent')s.descentHeight=s.z/(1-s.progress)||20
+ }
+ // A launch or a slide may already have a flight while still touching
+ // the surface. Reintegrate from z=0 without relocating the vehicle.
+ if(s.flight){
+  fly(s,{east:s.vx,north:s.vy,up:s.vz})
+  if(s.job)s.job.arc=s.lastArc
+ }
 }
 
 export function migratePits(pits={},prior={}){

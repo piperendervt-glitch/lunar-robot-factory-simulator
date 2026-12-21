@@ -7,7 +7,7 @@ import {startWorld} from '../src/starts/index.mjs'
 import {advanceTicks,command} from '../src/sim.mjs'
 import {DAY} from '../src/ryugu-orbit.mjs'
 import {shotPlan} from '../src/driver.mjs'
-const dir='logs/starts44/'
+const dir='logs/ryugu46/starts/'
 mkdirSync(dir,{recursive:true})
 const earth=process.argv.includes('--earth'),id=earth?'direct':'arrival'
 const w=await startWorld('ready'),begin=performance.now()
@@ -27,8 +27,10 @@ for(let d=1440;d<=end;d=Math.min(d+25,end)){
 }
 const tick=Math.round(w.ryugu.downlink[0].due*30)
 advanceTicks(w,tick-Math.round(w.t*30))
-assert.equal(w.ryuguReport.mission.surface.phase,'hover')
-assert.equal(w.ryugu.surface.phase,'hover')
+for(const s of [w.ryugu.surface,w.ryuguReport.mission.surface]){
+ assert.equal(s.phase,'hover')
+ assert.deepEqual([s.lat,s.lon,s.z],[0,0,20])
+}
 for(const params of [{},w.driver.last])assert.equal(shotPlan(w,params).structure.first,null)
 const json=JSON.stringify(w)
 writeFileSync(dir+id+'.json',json)

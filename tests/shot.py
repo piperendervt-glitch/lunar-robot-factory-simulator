@@ -3,7 +3,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 out=Path(sys.argv[1]);script=sys.argv[2] if len(sys.argv)>2 else ''
 steps=json.loads(script) if script else []
-if len(steps)==1 and steps[0].get('hands') in ('haul44','pace44','starts44','icons45'):
+if len(steps)==1 and steps[0].get('hands') in ('haul44','pace44','starts44','icons45','ryugu46'):
     # Use the unmodified title screen, offline and without the lab or JS hooks.
     if steps[0]['hands']=='haul44':
         from haul44 import run
@@ -11,6 +11,8 @@ if len(steps)==1 and steps[0].get('hands') in ('haul44','pace44','starts44','ico
         from pace44 import run
     elif steps[0]['hands']=='icons45':
         from icons45hands import run
+    elif steps[0]['hands']=='ryugu46':
+        from ryugu46hands import run
     else:
         from starts44 import run
     out.mkdir(exist_ok=True, parents=True)

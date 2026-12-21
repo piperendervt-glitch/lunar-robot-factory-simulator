@@ -36,6 +36,8 @@ Under **Spacewalk**, complete prebreathing and command the exit. Delegate a task
 
 Choose **Launch** for the standard cargo or **Launch details** to plan a different flight. The chart in the corner shows your trajectory, elapsed flight time and distance to each world. It switches to the landing site and altitude on descent. You can also start at a developed base, a base ready for an expedition, or above Ryugu after a flight from the Moon or directly from Earth.
 
+Ryugu’s globe, map and landing calculations share a [measured shape model](docs/ryugu46.md) with a resolution of about 11 m. The positions of smaller rocks and pebbles and the amount of recoverable material are assumptions.
+
 Choose **Take control** to explore the landing site. With standard cargo, left-click a mining rover, right-click soil to dig, then right-click the hopper to unload. Select the sieve and turn it on to separate the fine grains used for sintering. **First steps** suggests up to three things you can do with the equipment and materials you have. Pick any order, use **Where?** to mark a location, or dismiss the suggestions and mouse tips. **K** reopens the field guide, starting with a diagram of the flow from soil to finished parts and the current state of each stage.
 
 Earth Control plays each line once per world, in the selected language. English lines and a few new Japanese lines currently have subtitles only. Changing language stops the current voice and changes the subtitles. The next line uses the new language. Open the gear menu to mute the voice or shorten repeat flights.

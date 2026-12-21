@@ -206,7 +206,7 @@ const kit={rotorBank:1,coilKit:10,pulser:1,driverHead:1}
  assert.equal(w.driver.lost,400)
 }
 {
- assert.equal(SAVE_VERSION,38)
+ assert.equal(SAVE_VERSION,39)
  assert.ok(!init().driver)
  const original=advanced33(a=>a)
  assert.equal(original.v,33)

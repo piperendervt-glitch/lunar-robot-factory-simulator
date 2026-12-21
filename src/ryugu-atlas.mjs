@@ -1,7 +1,8 @@
 // Equirectangular chart in degrees. A single displayed longitude interval
 // is centred on the pan position, so a crossing of 180° stays continuous.
 import {clamp} from './physics.mjs'
-import {rocks,nearby,radius,deposit,skyAt} from './ryugu-world.mjs'
+import {WORLD,rocks,nearby,radius,deposit,skyAt} from './ryugu-world.mjs'
+import {STEP} from './ryugu-shape.mjs'
 
 const rad=Math.PI/180, {cos,sin,abs}=Math
 export const wrap=a=>a-360*Math.floor((a+180)/360)
@@ -46,6 +47,37 @@ function dot(q,x,y,r,color,fill=false){
  }
 }
 
+// Fixed cartographic light from the upper left, independent of sunlight.
+// Sample the slope at each cell centre, including both polar caps.
+let relief
+function hillshade(q,b){
+ if(!relief){
+  relief=document.createElement('canvas')
+  const width=relief.width=360/STEP,height=relief.height=180/STEP
+  const c=relief.getContext('2d'),image=c.createImageData(width,height)
+  for(let y=0;y<height;y++){
+   const lat=90-y*STEP,k=cos((lat-STEP/2)*rad)
+   let nw=radius(lat,-180),sw=radius(lat-STEP,-180)
+   for(let x=0;x<width;x++){
+    const lon=(x+1)*STEP-180,ne=radius(lat,lon),se=radius(lat-STEP,lon)
+    const d=(ne+se+nw+sw)*.5*rad*STEP
+    const east=(ne+se-nw-sw)/(d*k),north=(ne+nw-se-sw)/d
+    const grey=128+125*(east-north)/Math.hypot(1,east,north)
+    const i=(y*width+x)*4
+    image.data[i]=image.data[i+1]=image.data[i+2]=grey
+    image.data[i+3]=255
+    nw=ne;sw=se
+   }
+  }
+  c.putImageData(image,0,0)
+ }
+ const {x,y}=b.project({lat:90,lon:-180}),width=360*b.scale
+ q.save()
+ q.globalCompositeOperation='overlay'
+ for(const u of [x-width,x])q.drawImage(relief,u,y,width,width/2)
+ q.restore()
+}
+
 // The direction under the Sun is a point. The night is the opposite
 // hemisphere. Trace the visible interval row by row at the plotted scale.
 function daylight(q,b,sun){
@@ -65,6 +97,7 @@ function daylight(q,b,sun){
   q.closePath()
  }
  q.fillStyle='#615c51';q.fill()
+ hillshade(q,b)
  // A row in continuous daylight or darkness has no terminator. The
  // longitude seam of the enclosing polygon must not become a sun line.
  q.beginPath()
@@ -108,21 +141,20 @@ function blocks(q,b,sun){
  // Below a pixel, retain the population of large rocks as point symbols.
  // In close-up, query the same spatial index as the grapple.
  const center=b.point((left+right)/2,(top+bottom)/2)
- const reach=rad*502*Math.hypot(right-left,bottom-top)/(2*scale)
+ const reach=rad*WORLD.max*Math.hypot(right-left,bottom-top)/(2*scale)
  const list=reach<200?nearby(center,reach):rocks()
  const sx=sin(sun.lon*rad),cx=cos(sun.lon*rad),sz=sin(sun.lat*rad),cz=cos(sun.lat*rad)
  const marks=[]
  for(const a of list){
   if(a.diameter<5&&scale<4)break
   const {x,y}=project(a)
-  const ry=angle*a.diameter/(2*radius(a.lat))
+  const ry=angle*a.diameter/(2*a.r)
   if(y+ry<top||y-ry>bottom)continue
   const rx=ry/Math.max(.004,cos(a.lat*rad))
   if(x+rx<left||x-rx>right)continue
   const day=sz*sin(a.lat*rad)+cz*cos(a.lat*rad)*(sx*sin(a.lon*rad)+cx*cos(a.lon*rad))>0
   const u=Math.max(rx,.9),v=Math.max(ry,.9)
-  const glowing=a.diameter>=20
-  q.fillStyle=day?(glowing?'#dcc5a4':'#aa9f8d'):(glowing?'#8fabc8':'#4c6780')
+  q.fillStyle=day?'#aa9f8d':'#4c6780'
   if(u<1.4)q.fillRect(x-u,y-v,2*u,2*v)
   else{
    q.beginPath();q.ellipse(x,y,u,v,0,0,2*Math.PI);q.fill()
@@ -154,7 +186,7 @@ export function atlas(q,b,ry){
  }
  q.restore()
  const middle=point(w/2,h/2)
- const length=radius(middle.lat)*rad*cos(middle.lat*rad)*60/b.scale
+ const length=radius(middle.lat,middle.lon)*rad*cos(middle.lat*rad)*60/b.scale
  q.fillStyle='#8ca9c1';q.font='12px system-ui'
  q.fillText(ja?'北 ↑　 東 →':'N ↑   E →',18,top-9)
  if(w>660){

@@ -972,7 +972,7 @@ function readout(){
    const m=w.ryuguReport?.mission,panelHidden=$('ryWork').hidden
    html('finder',button('resetCam',D('Moon','月面に戻る'))+viewLinks(ui())+
     (panelHidden&&m?.phase==='surface'?button('rySelect',D('Robot 01','機体 01')):'')+
-    button('ryugu',D('Expedition','遠征計画'))+'<span>'+D('Ryugu · terrain based on assumptions','リュウグウ · 地形は仮定')+
+    button('ryugu',D('Expedition','遠征計画'))+'<span>'+D('Ryugu · measured shape (~11 m) · smaller rocks and pebbles assumed','リュウグウ · 実測の形状モデル（約11 m）· 細かな岩と小石は仮定')+
      (panelHidden?'　'+D('Last report · ','最後の報告 · ')+phaseName(m,D):'')+'</span>')
   }else html('finder','<span class="mono">'+names[u.observe]+'　'+(u.offline?D('No signal','信号なし'):'AZ '+az.toFixed(1)+'°　EL '+(-u.alt*deg).toFixed(1)+'°')+'</span>'+
    (u.walk?button('xr','VR'):'')+button('clean',D('Hide HUD','表示を消す')+' · '+key('clean'))+button('resetCam',D('Back to base','基地へ')))

@@ -3,7 +3,7 @@
 import {nearby,jumps,lightAt,thruster,positionAt} from './ryugu-world.mjs'
 import {forecast,estimate,forces,surfacePower,available,validOrder} from './ryugu-surface.mjs'
 import {delivery} from './ryugu.mjs'
-import {phaseName} from './ryugu-ui.mjs'
+import {phaseName,shapeReport} from './ryugu-ui.mjs'
 import {warpButtons} from './ryugu-clock.mjs'
 
 const n=(x,d=1)=>Number.isFinite(x)?x.toFixed(d):'—'
@@ -14,6 +14,7 @@ const actionText={
  hop:['Jump','脚で跳ぶ'],jet:['Use jets','噴射で動く'],drive:['Spin wheels','車輪を回す'],wait:['Wait','待つ']
 }
 const reasons={
+ removed:['Rock now part of terrain','地形に含まれた岩です'],
  air:['Too high to dig','地面に届きません'],busy:['Still working','作業中です'],ground:['Already on the ground','すでに地面にいます'],
  legs:['Jumping needs legs in contact with the ground','跳ぶには脚が地面に触れている必要があります'],held:['Rock still held','岩をつかんだままです'],battery:['Not enough battery power','電池の残量が足りません'],
  loose:['No rock held','岩をつかんでいません'],claw:['The claw must be free and the robot on the ground','つかむには、地面に降りて空いた爪を使います'],far:['Out of arm’s reach','腕が届きません'],
@@ -88,7 +89,7 @@ export function workDesk(root,menu,{D,button,send,note,duration,refresh,ui}){
   const phase=q=>phaseName({phase:'surface',surface:q},D)
   const place=q=>coords(q)+' · '+n(q.z,2)+' m'
   const telemetry='<div class="ryRead">'+row(D('Last report · '+age+' min ago','最後の報告 · '+age+' 分前'),phase(s))+
-   '<small>'+place(s)+' · '+n(s.battery/3600,0)+' Wh</small></div>'+
+   '<small>'+place(s)+' · '+n(s.battery/3600,0)+' Wh</small>'+shapeReport(s,D)+'</div>'+
    row(D('Now · estimated','いまの推定'),now.phase===s.phase?D('Unchanged','変化なし'):phase(now))+'<b>'+place(now)+'</b>'+
    '<small>'+D('Latitude / longitude · height above local ground','緯度 / 経度 · 真下の地面・岩からの高さ')+'</small>'+
    row(D('Sun angle / ground temperature','太陽の高さ / 地表の温度'),n(p.elevation*180/Math.PI)+'° · '+n(sun.temperature,0)+' K')+

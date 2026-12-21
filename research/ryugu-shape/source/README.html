@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html>
+    <head>
+        <title>Shape models, their derivatives,  and relating data and tools of the asteroid Ryugu used in the paper "Hayabusa2 observations of the top-shape carbonaceous asteroid 162173 Ryugu" by Watanabe et al. (2019).</title>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="created" content="2019-02-22T09:34:58+0900"/>
+        <meta name="modified" content="2019-03-04T14:20:21+0900"/>
+        <meta name="tags" content=""/>
+        <meta name="last device" content="amagi"/>
+    </head>
+    <body>
+        <div class="note-wrapper">
+            <h1>Shape models, their derivatives,  and relating data and tools of the asteroid Ryugu used in the paper "Hayabusa2 observations of the top-shape carbonaceous asteroid 162173 Ryugu" by Watanabe et al. (2019).</h1>
+<h2>Summary</h2>
+<p>This archive contains shape models and their derivatives of the asteroid Ryugu, together with tools, or pointers to tools used to produce the data. This archive prepared to reproduce the results presented in the paper "Hayabusa2 observations of the top-shape carbonaceous asteroid 162173 Ryugu" by Watanabe et al. (2019). It is provided "as is" without warranty of any kind, either express or implied.</p>
+<br>
+<h2>Shape models</h2>
+<ul><li><a href="SHAPE_SFM_3M_v20180804.obj">SHAPE_SFM_3M_v20180804.obj</a>
+</li><li><a href="SHAPE_SFM_800k_v20180804.obj">SHAPE_SFM_800k_v20180804.obj</a>
+</li><li><a href="SHAPE_SFM_200k_v20180804.obj">SHAPE_SFM_200k_v20180804.obj</a>
+</li><li><a href="SHAPE_SFM_49k_v20180804.obj">SHAPE_SFM_49k_v20180804.obj</a>
+</li><li><a href="SHAPE_SFM_49k_v20180804.dat">SHAPE_SFM_49k_v20180804.dat</a>
+</li></ul>
+<br>
+<p>The 3M polygon model (SHAPE_SFM_3M_v20180804.obj) is the initial output of our shape modeling procedure, and the 800k, 200k and 49k polygon models are reduced version. They are stored in in the Wavefront OBJ format. SHAPE_SFM_49k_v20180804.dat is the model identical to the 49k model (SHAPE_SFM_49k_v20180804.obj), but converted to use our gravitational analysis with GFandSlope. </p>
+<br>
+<h2>Derivatives from the shape models</h2>
+<ul><li><a href="Gravity_SHAPE_SFM_49k_v20180804_7.63_1200a.txt">Gravity_SHAPE_SFM_49k_v20180804_7.63_1200a.txt</a>
+</li><li><a href="Gravity_SHAPE_SFM_49k_v20180804_4.00_1200a.txt">Gravity_SHAPE_SFM_49k_v20180804_4.00_1200a.txt</a>
+</li><li><a href="Gravity_SHAPE_SFM_49k_v20180804_3.90_1200a.txt">Gravity_SHAPE_SFM_49k_v20180804_3.90_1200a.txt</a>
+</li><li><a href="Gravity_SHAPE_SFM_49k_v20180804_3.80_1200a.txt">Gravity_SHAPE_SFM_49k_v20180804_3.80_1200a.txt</a>
+</li><li><a href="Gravity_SHAPE_SFM_49k_v20180804_3.70_1200a.txt">Gravity_SHAPE_SFM_49k_v20180804_3.70_1200a.txt</a>
+</li><li><a href="Gravity_SHAPE_SFM_49k_v20180804_3.60_1200a.txt">Gravity_SHAPE_SFM_49k_v20180804_3.60_1200a.txt</a>
+</li><li><a href="Gravity_SHAPE_SFM_49k_v20180804_3.50_1200a.txt">Gravity_SHAPE_SFM_49k_v20180804_3.50_1200a.txt</a>
+</li><li><a href="Gravity_SHAPE_SFM_49k_v20180804_3.40_1200a.txt">Gravity_SHAPE_SFM_49k_v20180804_3.40_1200a.txt</a>
+</li></ul>
+<br>
+<p>Gravity_SHAPE_SFM_49k_v20180804_XXXX_1200a.txt, where XXXX is the rotation period. The file contains an ASCII table of gravity potential, slope and other auxiliary values computed by GFandSlope (see below) for every polygon plate of the 49k polygon shape model at a given rotation period and with an assumed uniform density of 1200 kg/m^3.</p>
+<br>
+<ul><li>	PlateID - ID of polygon plate.
+</li><li>	center_x<i>y</i>z – Coordinates of the center of the polygon plate in the asteroid body-fixed frame, expressed in km. All following values are computed at this point.
+</li><li>	lon/lat – Longitude and Latitude of the polygon plate center.
+</li><li>	CRefAccx<i>y</i>z – XYZ components of the centrifugal acceleration at the given rotation period, expressed in the SI unit.
+</li><li>	attract_x<i>y</i>z – XYZ components of the net gravitational acceleration (sum of the pure gravitational acceleration and the centrifugal acceleration), expressed in the SI unit.
+</li><li>	Gpotential - Geopotential without the centrifugal force, expressed in the SI unit.
+</li><li>	Rpotential - Potential of the centrifugal force at the given rotation period, expressed in the SI unit.
+</li><li>	Tpotential - Total potential of the geopotential and the rotational potential, expressed in the SI unit.
+</li><li>	GeopotentialSlope - Slope at the polygon plate center computed from the net gravitational acceleration vector and the normal vector, expressed in degrees.
+</li><li>	normal_x<i>y</i>z - Normal vector pointing the outward of the surface at the polygon plate center.
+</li><li>	area - Area of the polygon plate , expressed in km^3.
+</li></ul>
+<br>
+<ul><li><a href="Diff_SFM0804-SPC0829.txt">Diff_SFM0804-SPC0829.txt</a>
+</li></ul>
+<p>Differences in topography between the SfM model and the SPC model computed for every polygon plate of the 3M polygon model appeared in Fig. S2. Expressed in km.</p>
+<br>
+<ul><li><a href="SHAPE_SFM_3M_v20180804.csv">SHAPE_SFM_3M_v20180804.csv</a>
+</li></ul>
+<p>List of informations (polygon center coordinate, area, latitude and longitude, and radius from the origin, see the 1st line of the file for detail) of every polygon plates consisting the 3M shape model. It was used analysis on surface tilt angles. See below and <a href="README_TiltAngleAnalysis.docx">README_TiltAngleAnalysis.docx</a> for detailed usage of the file.</p>
+<br>
+<h2>ONC images</h2>
+<ul><li><a href="Watanabe_2019_ONC.zip">Watanabe_2019_ONC.zip</a>
+</li></ul>
+<p>ONC images and related files used in Fig. 1 and 4A. See <a href="README_TiltAngleAnalysis.docx">README_Fig4.docx</a> for detailed description of Fig. 4A. General description of the ONC data is found at  <a href="http://darts.isas.jaxa.jp/planet/project/hayabusa2/">http://darts.isas.jaxa.jp/planet/project/hayabusa2/</a></p>
+<br>
+<h2>Tools</h2>
+<h3>Package Tools (Not included in this archive)</h3>
+<ul><li>Agisoft PhotoScan 1.4
+</li></ul>
+<p>Agisoft PhotoScan was used to produce the SfM shape models.  It is a commercial software by Agisoft, available at  the Agisoft website (<a href="https://www.agisoft.com">https://www.agisoft.com</a>). PhotoScan currently renamed to Agisoft MetaShape 1.5.</p>
+<br>
+<ul><li>Stereophotoclinometry (SPC)
+</li></ul>
+<p>The SPC code was used to produce SPC shape models. It is developed and maintained by R. Gaskell and Planetary Science Institute. Distribution of the SPC software is legally restricted by the US International Traffic in Arms Regulation. US citizens (only) may request an SPC research licence, with appropriate restrictions, at  <a href="http://spc.psi.edu/">http://spc.psi.edu</a> .</p>
+<br>
+<ul><li>GMT
+</li></ul>
+<p>GMT (Generic Mapping Tools) is used to produce Fig. S4 from outputs of GFandSlope. GMT is available at the project site (<a href="http://gmt.soest.hawaii.edu/projects/gmt">http://gmt.soest.hawaii.edu/projects/gmt</a>).</p>
+<br>
+<ul><li>AiGIS
+</li></ul>
+<p>AiGIS is a visualization tool for small body exploration data developed by the University of Aizu, available at the developer’s website  (<a href="https://arcspace.jp/aigis/">https://arcspace.jp/aigis/</a>). It was used to produce pictures appeared in Figs. 2, 3B, and S2.</p>
+<br>
+<br>
+<h3>Script and tools internally developed by the authors</h3>
+<ul><li><a href="GFandSlope.cpp">GFandSlope.cpp</a>
+</li></ul>
+<p>C++ tool to compute gravitational potential and slope of the asteroid surface with the given rotational period and density. </p>
+<br>
+<p><b>How to Compile</b></p>
+<pre><code class='code-multiline'>$ g++ GFandSlope.cpp
+</code></pre>Attached header files (<a href="GF.h">GF.h</a> and <a href="vector3.h">vector3.h</a> by S. Zenitani, 2001) should be placed at the same directory. Also it requires the SPICE toolkit developed and distributed by NAIF<i>JPL</i>NASA (<a href="https://naif.jpl.nasa.gov/naif/">https://naif.jpl.nasa.gov/naif/</a>).
+
+<b>Usage</b>
+<pre><code class='code-multiline'>$ GFandSlope SHAPEMODEL.dat ROTATION_PERIOD DENSITY
+</code></pre>It will work by giving a shape model, rotation period (expressed in Hours), and density (expressed in the SI unit) as arguments.
+
+<ul><li><a href="Slope_Statistics_Watanabe+2019.ipynb">Slope_Statistics_Watanabe+2019.ipynb</a>
+</li></ul>
+<p>Jupyter Notebook script to compute and plot statistical information of the slope and gravitational potential that calculated by GFandSlope. It was used to produce plots appeared in Fig. 2A and S5.</p>
+<br>
+<ul><li><a href="WS2019_SM_tilt.R">WS2019_SM_tilt.R</a>
+</li></ul>
+<p>R script to compute surface tilt angles in Fig. S3. See <a href="README_TiltAngleAnalysis.docx">README_TiltAngleAnalysis.docx</a> for details.</p>
+<br>
+<ul><li><a href="ShapeAnalyses.txt">ShapeAnalyses.txt</a>
+</li></ul>
+<p>ImageJ script to compute equatorial aspect ratio and the circularity of asteroid bodies in SM7 and Table S3. See <a href="README_ShapeAnalyses.docx">README_ShapeAnalyses.docx</a> for details.</p>
+<br>
+<ul><li>Files for the FEM analyses
+</li></ul>
+<p>The input files to ANSYS Mechanical APDL are available at</p>
+<p>Auburn University ( <a href="http://hdl.handle.net/11200/49368">http://hdl.handle.net/11200/49368</a> ).</p>
+<br>
+<ul><li>Files for safety index map 
+</li></ul>
+<p>A tool to produce the safety index map in Fig. S7 is packaged in <a href="safety_index maps_source_codes.zip">safety_index maps_source_codes.zip</a>.  It requires a shape model in the STL format. The STL format shape model can be obtained by converting  from the OBJ format shape models with <a href="http://www.meshlab.net">MeshLab</a> or other major shape model handling tools. See <a href="How_to_generate_safety_index maps.pdf">How_to_generate_safety_index maps.pdf</a> for details of the tool.</p>
+<br>
+<h3>Note</h3>
+<p>This document was prepererd by Naru Hirata, the University of Aizu (<a href="mailto:naru@u-aizu.ac.jp">naru@u-aizu.ac.jp</a>) on Mar. 4, 2019.</p>
+        </div>
+        <script type="text/javascript">
+            (function() {
+
+    var doc_ols = document.getElementsByTagName("ol");
+
+    for ( i=0; i<doc_ols.length; i++) {
+
+        var ol_start = doc_ols[i].getAttribute("start") - 1;
+        doc_ols[i].setAttribute("style", "counter-reset:ol " + ol_start + ";");
+
+    }
+
+})();
+        </script>
+        <style>
+            html,body,div,span,applet,object,iframe,h1,h2,h3,h4,h5,h6,p,blockquote,pre,a,abbr,acronym,address,big,cite,code,del,dfn,em,img,ins,kbd,q,s,samp,small,strike,strong,sub,sup,tt,var,b,u,i,center,dl,dt,dd,ol,ul,li,fieldset,form,label,legend,table,caption,tbody,tfoot,thead,tr,th,td,article,aside,canvas,details,embed,figure,figcaption,footer,header,hgroup,menu,nav,output,ruby,section,summary,time,mark,audio,video{margin:0;padding:0;border:0;font:inherit;font-size:100%;vertical-align:baseline}html{line-height:1}ol,ul{list-style:none}table{border-collapse:collapse;border-spacing:0}caption,th,td{text-align:left;font-weight:normal;vertical-align:middle}q,blockquote{quotes:none}q:before,q:after,blockquote:before,blockquote:after{content:"";content:none}a img{border:none}article,aside,details,figcaption,figure,footer,header,hgroup,main,menu,nav,section,summary{display:block}*{-moz-box-sizing:border-box;-webkit-box-sizing:border-box;box-sizing:border-box}html{font-size:87.5%;line-height:1.57143em}html{font-size:14px;line-height:1.6em;-webkit-text-size-adjust:100%}body{background:#fcfcfc;color:#545454;text-rendering:optimizeLegibility;font-family:"AvenirNext-Regular"}a{color:#de4c4f;text-decoration:none}h1{font-family:"AvenirNext-Medium";color:#333;font-size:1.6em;line-height:1.3em;margin-bottom:.78571em}h2{font-family:"AvenirNext-Medium";color:#333;font-size:1.3em;line-height:1em;margin-bottom:.62857em}h3{font-family:"AvenirNext-Medium";color:#333;font-size:1.15em;line-height:1em;margin-bottom:.47143em}p{margin-bottom:1.57143em;hyphens:auto}hr{height:1px;border:0;background-color:#dedede;margin:-1px auto 1.57143em auto}ul,ol{margin-bottom:.31429em}ul ul,ul ol,ol ul,ol ol{margin-bottom:0px}ol li:before{content:counter(ol) ".";counter-increment:ol;color:#e06e73;text-align:right;display:inline-block;min-width:1em;margin-right:0.5em}b,strong{font-family:"AvenirNext-Bold"}i,em{font-family:"AvenirNext-Italic"}code{font-family:"Menlo-Regular"}.text-overflow-ellipsis{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sf_code_string,.sf_code_selector,.sf_code_attr-name,.sf_code_char,.sf_code_builtin,.sf_code_inserted{color:#D33905}.sf_code_comment,.sf_code_prolog,.sf_code_doctype,.sf_code_cdata{color:#838383}.sf_code_number,.sf_code_boolean{color:#0E73A2}.sf_code_keyword,.sf_code_atrule,.sf_code_rule,.sf_code_attr-value,.sf_code_function,.sf_code_class-name,.sf_code_class,.sf_code_regex,.sf_code_important,.sf_code_variable,.sf_code_interpolation{color:#0E73A2}.sf_code_property,.sf_code_tag,.sf_code_constant,.sf_code_symbol,.sf_code_deleted{color:#1B00CE}.sf_code_macro,.sf_code_entity,.sf_code_operator,.sf_code_url{color:#920448}.note-wrapper{max-width:84em;margin:0px auto;padding:1.57143em 3.14286em}.note-wrapper.spotlight-preview{overflow-x:hidden}u{text-decoration:none;background-image:linear-gradient(to bottom, rgba(0,0,0,0) 50%,#e06e73 50%);background-repeat:repeat-x;background-size:2px 2px;background-position:0 1.05em}s{color:#878787}p{margin-bottom:0.1em}hr{margin-bottom:0.7em;margin-top:0.7em}ul li{text-indent:-0.35em}ul li:before{content:"- ";color:#e06e73;display:inline-block;margin-right:0.3em}ul ul{margin-left:1.25714em}ol li{text-indent:-1.45em}ol ol{margin-left:1.25714em}blockquote{display:block;margin-left:-1em;padding-left:0.8em;border-left:0.2em solid #e06e73}.todo-list ul{margin-left:1.88571em}.todo-list li{text-indent:-1.75em}.todo-list li:before{content:"";display:static;margin-right:0px}.todo-checkbox{text-indent:-1.7em}.todo-checkbox svg{margin-right:0.3em;position:relative;top:0.2em}.todo-checkbox svg #check{display:none}.todo-checkbox.todo-checked #check{display:inline}.todo-checkbox.todo-checked .todo-text{text-decoration:line-through;color:#878787}.code-inline{display:inline;background:white;border:solid 1px #dedede;padding:0.2em 0.5em;font-size:0.9em}.code-multiline{display:block;background:white;border:solid 1px #dedede;padding:0.7em 1em;font-size:0.9em;overflow-x:auto}.hashtag{display:inline-block;color:white;background:#b8bfc2;padding:0.0em 0.5em;border-radius:1em;text-indent:0}.hashtag a{color:#fff}.address a{color:#545454;background-image:linear-gradient(to bottom, rgba(0,0,0,0) 50%,#0da35e 50%);background-repeat:repeat-x;background-size:2px 2px;background-position:0 1.05em}.address svg{position:relative;top:0.2em;display:inline-block;margin-right:0.2em}.color-preview{display:inline-block;width:1em;height:1em;border:solid 1px rgba(0,0,0,0.3);border-radius:50%;margin-right:0.1em;position:relative;top:0.2em;white-space:nowrap}.color-code{margin-right:0.2em;font-family:"Menlo-Regular";font-size:0.9em}.color-hash{opacity:0.4}.ordered-list-number{color:#e06e73;text-align:right;display:inline-block;min-width:1em}.arrow svg{position:relative;top:0.08em;display:inline-block;margin-right:0.15em;margin-left:0.15em}.arrow svg #rod{stroke:#545454}.arrow svg #point{fill:#545454}mark{color:inherit;display:inline;padding:0.2em 0.5em;background-color:#fcffc0}img{max-width:100%;height:auto}
+
+        </style>
+    </body>
+</html>

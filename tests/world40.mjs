@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {gunzipSync} from 'node:zlib'
 import {WORLD,radius,gravityAt,rocks,height,nearby,distance,deposit,skyAt,bodyVector,slabRate,
  lightAt,trajectory,jumps,positionAt,wheel,thruster} from '../src/ryugu-world.mjs'
 import {DAY,RYUGU_YEAR,ryuguPosition} from '../src/ryugu-orbit.mjs'
@@ -6,38 +8,47 @@ import {createSurface,surfacePower,advanceSurface,enqueue,available,forces,packL
 
 const near=(a,b,tol=1e-8)=>assert.ok(Math.abs(a-b)<tol,a+' vs '+b)
 const zero={lat:0,lon:0},rad=Math.PI/180
-// The mean is volume-equivalent. dV=2π·r³ d(sin φ)/3 per hemisphere.
+// Integrate both hemispheres and all longitudes. The old shape was
+// longitude-independent and north/south symmetric.
 let meanCube=0
-for(let i=0;i<4096;i++)meanCube+=radius(Math.asin((i+.5)/4096)/rad)**3/4096
-near(Math.cbrt(meanCube),448,.00001)
-near(4*Math.PI*meanCube/3e9,.377,.001)
+for(let lat=-89.875;lat<90;lat+=.25)for(let lon=.125;lon<360;lon+=.25)
+ meanCube+=radius(lat,lon)**3*Math.cos(lat*rad)*.25*rad/(2*1440)
+near(Math.cbrt(meanCube),448.25473,.001)
+near(4*Math.PI*meanCube/3e9,.37727953,.000002)
+near(WORLD.density,4.5e11/377279530)
 near(WORLD.mu,30.03435)
 near(WORLD.period,27477.432)
 near(WORLD.omega,.000228667122429,1e-15)
 // g=30.03435/r². Project the outward spin acceleration back on
 // the radius (ω²r cos²φ) and onto north (−ω²r sin φ cos φ).
 for(const [lat,r,g,down,north,escape,ground] of [
- [0,502,.1191820368,.0929331330,0,.3459172805,.1147908955],
- [45,423.32727089,.1675968084,.1565292020,-.0110676064,.3766916498,.0684486639],
- [90,438,.1565561081,.1565561081,0,.3703284362,0]
+ [0,503.44,.1185012141,.0921770147,0,.3454222090,.1151201761],
+ [45,398.76,.1888839528,.1784586412,-.0104253116,.3881220556,.0644763310],
+ [-45,433.20,.1600447165,.1487189943,.0113257222,.3723744653,.0700450060],
+ [90,441.62,.1540000177,.1540000177,0,.3688075048,0],
+ [-90,433.44,.1598675289,.1598675289,0,.3722713573,0]
 ]){
  const q=gravityAt({lat,lon:0})
- near(radius(lat),r);near(q.g*1000,g);near(q.effective*1000,down);near(q.north*1000,north)
+ near(radius(lat,0),r);near(q.g*1000,g);near(q.effective*1000,down);near(q.north*1000,north)
  near(q.escape,escape);near(q.spin,ground)
- near(gravityAt({lat:-lat,lon:0}).north,-q.north)
+ near(q.north,-r*WORLD.omega**2*Math.sin(lat*rad)*Math.cos(lat*rad))
 }
-// Cumulative N(5)=4400, N(20)=50 × 2.58, N(2)=4400(5/4)^2.65 × 2^1.8.
+// Captured from v38 before replacing the shape, in generation order.
+const registry=JSON.parse(gunzipSync(readFileSync(new URL('./ryugu-rocks38.json.gz',import.meta.url))))
 const stones=rocks()
-for(const [d,n] of [[5,4400],[20,129],[2,27676]])assert.equal(stones.filter(b=>b.diameter>=d).length,n)
-const exponent=4400/stones.slice(0,4400).reduce((s,b)=>s+Math.log(b.diameter/5),0)
-near(exponent,2.65,.05)
+assert.deepEqual(stones.map(b=>[b.id,b.lat,b.lon]),registry)
+assert.ok(stones.every((b,i)=>b.id===350+i&&b.diameter<13))
+for(const [d,n] of [[5,4051],[20,0],[13,0],[4,7599],[2,27327]])assert.equal(stones.filter(b=>b.diameter>=d).length,n)
+// Use the original ranks. A fit to the remaining 5–13 m interval
+// needs to account for the 349 missing objects at the large end.
+for(const b of stones.slice(0,4051))near(Math.log(b.id/4400),-2.65*Math.log(b.diameter/5))
 // V=πa³/2 for the cap. The peak is at radius r+a.
-for(const [id,a,kg] of [[1,62.58192925,458156318.406],[691,5.02720576,237490.817],[27676,1.00001904,1869.354]]){
- const rock=stones[id-1]
+for(const [id,a,kg] of [[350,6.49833557,512947.881],[691,5.02720576,237490.817],[27676,1.00001904,1869.354]]){
+ const rock=stones[id-350]
  near(rock.mass,kg,.001);near(height(rock),a)
  assert.equal(nearby(rock,0)[0].id,id)
 }
-near(height(zero),0);near(nearby(zero)[0].gap,3.39322388)
+near(height(zero),0);near(nearby(zero)[0].gap,3.42036185)
 for(const [lat,kg] of [[0,83.57118338],[45,30.30909809],[90,68.33056503]]){
  near(deposit({lat,lon:0}).kg,kg)
  assert.deepEqual(deposit({lat,lon:-180}),deposit({lat,lon:180}))
@@ -45,36 +56,48 @@ for(const [lat,kg] of [[0,83.57118338],[45,30.30909809],[90,68.33056503]]){
 assert.deepEqual(deposit({lat:90,lon:0}),deposit({lat:90,lon:120}))
 
 // Geographic east opposes the ground. Add spin before comparing with
-// escape. v_inertial=hypot(east−.1147908955, .24) at this point.
+// escape. v_inertial=hypot(east−.1151201761, .24) at this point.
 for(const [east,speed,lost] of [
- [.1,.24045534,false],[-.1,.32207938,false],[.21,.25819522,false],
- [-.21,.40384295,true],[.43,.39617771,true],[-.43,.59531262,true]
+ [.1,.24047582,false],[-.1,.32229907,false],[.21,.25807398,false],
+ [-.21,.40410782,true],[.43,.39591578,true],[-.43,.59561397,true]
 ]){
  near(Math.hypot(east-gravityAt(zero).spin,.24),speed)
  assert.equal(speed>gravityAt(zero).escape,lost)
  const a=trajectory(zero,{east,north:0,up:.24},0)
- assert.equal(a.escape,lost);assert.equal(a.pending,false)
+ // #691 is now high enough to intercept even the .24 m/s rise.
+ if(east===.43)assert.ok(a.first&&height(a.first)>0&&!a.escape)
+ else assert.equal(a.escape,lost)
+ assert.equal(a.pending,false)
 }
 // A rock can still be hit on a nominal escape trajectory at low elevation.
 const deflected=trajectory(zero,{east:.43,north:0,up:.16},0)
-assert.ok(Math.hypot(.43-.1147909,.16)>.345918&&height(deflected.first)>0&&!deflected.escape)
+assert.ok(Math.hypot(.43-.11512018,.16)>.345422&&height(deflected.first)>0&&!deflected.escape)
 
 // Flat range v²/g, time √2 v/g. Independent two-body check with
-// r=502, radial speed w=v/√2, transverse speed u=w−.1147908955:
+// r=503.44, radial speed w=v/√2, transverse speed u=w−.1151201761:
 // 1/a=2/r−(u²+w²)/μ, B=r w/√(μa), E=atan2(B,1−r/a).
 // Time to return to this radius = 2(π−E+B)√(a³/μ).
 // Sweep = 2 sign(u)[π−atan2(r|u|w/μ,r u²/μ−1)]+ω time.
-// At 0.05 m/s the first contact is 0.81 m above this reference surface.
+// Evaluate the independent Kepler orbit at the actual impact radius,
+// since the three landing sites are no longer on the launch sphere.
 for(const [v,flat,short,arc,time,d,t,bounces] of [
- [.05,20.8333,589.2557,24.6283,673.0994,23.7846,649.3293,1],
- [.10,83.3333,1178.5113,95.1716,1299.5873,95.1712,1299.5830,2],
- [.20,333.3333,2357.0226,416.7777,3074.3420,416.6729,3073.4359,3]
+ [.05,20.8333,589.2557,21.30467,580.08863,21.30436,580.08533,1],
+ [.10,83.3333,1178.5113,84.77751,1153.67196,84.77701,1153.66715,2],
+ [.20,333.3333,2357.0226,405.84765,2996.11864,405.77414,2995.46640,2]
 ]){
  near(v*v/.00012,flat,.0001);near(Math.SQRT2*v/.00012,short,.0001)
  const a=trajectory(zero,{east:v/Math.SQRT2,north:0,up:v/Math.SQRT2},0)
  const first=a.first
- near(first.lon*rad*502,d,.01);near(first.seconds,t,.02)
- near(first.lon*rad*502,arc,v===.05?.86:.11);near(first.seconds,time,v===.05?24:1)
+ const r=WORLD.radius,w=v/Math.SQRT2,u=w-r*WORLD.omega,mu=WORLD.mu
+ const major=1/(2/r-(w*w+u*u)/mu),B=r*w/Math.sqrt(mu*major),E=Math.atan2(B,1-r/major)
+ const e=Math.hypot(B,1-r/major),hit=radius(first.lat,first.lon)+height(first)
+ const F=2*Math.PI-Math.acos((1-hit/major)/e)
+ const flight=(F-E-e*(Math.sin(F)-Math.sin(E)))*Math.sqrt(major**3/mu)
+ const angle=x=>Math.atan2(Math.sqrt(1-e*e)*Math.sin(x),Math.cos(x)-e)
+ near(flight,time,.0001)
+ near(r*((angle(F)+2*Math.PI-angle(E))*Math.sign(u)+flight*WORLD.omega),arc,.0001)
+ near(first.lon*rad*r,d,.01);near(first.seconds,t,.02)
+ near(first.lon*rad*r,arc,.11);near(first.seconds,time,1)
  near(a.energy,500*v*v);assert.equal(a.bounces,bounces)
  near(positionAt(a,t).lon,first.lon,.001)
  assert.ok(a.maxHeight>0&&a.seconds>t&&a.path.length<200)
@@ -87,15 +110,15 @@ for(const [t,z,v] of [[1,2.25,.2],[2,2.4,.1],[3,2.45,0]]){
  const p=positionAt(radial,t)
  near(p.z,z);near(p.up,v)
 }
-// Wheel slip at g=92.933133 µm/s². Limit .5g for 10, 20, 30 s,
-// slide to rest ≈ v²/g. The jet burns 200(1−exp(−v/(420g₀))).
+// Wheel slip at g=92.177015 µm/s². Limit .5g cos(21.766°) for 10, 20, 30 s,
+// slide to rest on the sloping surface. The jet burns 200(1−exp(−v/(420g₀))).
 for(const [v,s,mmps,joules,metres,kg] of [
- [.1,10,.46466567,80.04646657,.00232333,.0048557325],
- [.2,20,.92933133,160.18586627,.00929331,.0097113472],
- [.3,30,1.39399700,240.41819910,.02090995,.0145668440]
+ [.1,10,.42802653,80.04280265,.00152792,.0048557325],
+ [.2,20,.85605306,160.17121061,.00621787,.0097113472],
+ [.3,30,1.28407958,240.38522387,.01409407,.0145668440]
 ]){
  const roll=wheel(zero,v,s,200)
- near(roll.east*1e3,mmps);near(roll.energy,joules);near(roll.slip,.99535334)
+ near(roll.east*1e3,mmps);near(roll.energy,joules);near(roll.slip,.99571973)
  near(distance(trajectory(zero,roll,0).end,zero),metres,.02*metres)
  near(thruster({east:v,north:0,up:0},200,2).burn,kg)
 }
@@ -165,17 +188,17 @@ for(let t=0;t<WORLD.period;t+=30){
  peak=Math.max(peak,temperature);bottom=Math.min(bottom,temperature)
 }
 near(peak,370,5);near(bottom,244.24,.1)
-// Rock 691 lies at (+7.92751,−2.83660,−.11930). Substitute the
+// Rock 691 lies at (+7.95587,−2.84675,+.23606). Substitute the
 // stationary distance d and perpendicular offset squared r² into
-// z_peak−z_ray=−.11930+5.02721−r²/5.02721−1.5−m d.
+// z_peak−z_ray=+.23606+5.02721−r²/5.02721−1.5−m d.
 for(const [seconds,m,d,r2,gap] of [
- [12000,.19660937,6.95460,15.65142,-1.07277],
- [12700,.03551484,7.36967,15.26394,.10991],
- [12800,.01283542,7.42698,15.25251,.27859]
+ [12000,.19660937,6.98125,15.76184,-.74462],
+ [12700,.03551484,7.39635,15.37328,.44257],
+ [12800,.01283542,7.45366,15.36182,.61186]
 ]){
  const s=lightAt(zero,405*DAY+seconds)
  near(s.up/Math.hypot(s.east,s.north),m)
- near(-.11930+5.02721-r2/5.02721-1.5-m*d,gap,.00002)
+ near(.23606+5.02721-r2/5.02721-1.5-m*d,gap,.00002)
  assert.equal(s.shadow,gap>0);assert.equal(s.flux>0,gap<0)
 }
 // Local noon wraps across the temperature table's first/last sample.
@@ -185,14 +208,14 @@ console.log('PASS Ryugu obliquity, daylight, thermal inertia, shadow and solar p
 
 // At midnight the panels and mirror contribute nothing. With the same
 // 200 kg robot, the three boulders within reach at 18.4°N give different
-// limits. g=0.000124724761; F=200g+min(20,Mg+.5×.3) when latched.
+// limits. g projected on the normal = 0.000121074416; F=200g+min(20,Mg+.5×.3) when latched.
 // A 2 cm stroke with 1.04 N of reaction gives v=√(.04(1.04−F)/200).
 const landed=(lat=0)=>({...createSurface({time:0,mass:200,fuel:2}),phase:'landed',z:0,lat})
 for(const [id,kg,hold,recoil] of [
- [20495,3084.020853,.559598715,.009802054],
- [21447,2859.255229,.531564877,.010083998],
- [5140,24494.013247,3.229954895,0],
- [null,0,.024944952,.014248193]
+ [20495,3084.020853,.547610906,.009517805],
+ [21447,2859.255229,.520397539,.009777283],
+ [5140,24494.013247,3.139813226,0],
+ [null,0,.024214883,.013670472]
 ]){
  const s=landed(18.4)
  if(id){
@@ -206,6 +229,7 @@ for(const [id,kg,hold,recoil] of [
  enqueue(s,[{action:'mine',kg:1}])
  advanceSurface(s,s.t+1)
  near(s.vz,recoil)
+ near(Math.hypot(s.vx,s.vy,s.vz),Math.sqrt(.04*Math.max(0,1.04-hold)/200))
  near(s.raw,recoil?0:.018)
  assert.equal(s.fixed,!recoil)
 }

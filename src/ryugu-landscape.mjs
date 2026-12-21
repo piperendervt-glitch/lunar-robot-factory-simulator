@@ -1,11 +1,12 @@
 // Coordinates, collision surface and rock IDs are shared with the solver.
 // Only the sampling density changes as the camera approaches a rock.
 import * as T from 'three'
-import {bodyVector,rocks,nearby,radius,height,normal} from './ryugu-world.mjs'
+import {WORLD,bodyVector,rocks,rockById,nearby,radius,height,normal} from './ryugu-world.mjs'
+import {STEP} from './ryugu-shape.mjs'
 
 const {sin,cos,PI}=Math,rad=PI/180,V=(...a)=>new T.Vector3(...a)
 export const unit=({lat,lon})=>V(cos(lat*rad)*cos(lon*rad),cos(lat*rad)*sin(lon*rad),sin(lat*rad))
-export const groundPoint=p=>unit(p).multiplyScalar(radius(p.lat)+height(p)+(p.z||0))
+export const groundPoint=p=>unit(p).multiplyScalar(radius(p.lat,p.lon)+height(p)+(p.z||0))
 export const latLon=v=>({lat:Math.atan2(v.z,Math.hypot(v.x,v.y))/rad,lon:Math.atan2(v.y,v.x)/rad})
 export const bodyFrame=t=>new T.Matrix3().fromArray([[1,0,0],[0,1,0],[0,0,1]].flatMap(v=>bodyVector(v,t)))
 export function tangent(p,feet=false){
@@ -18,38 +19,107 @@ export function tangent(p,feet=false){
  return q
 }
 
-// Sample the same curved envelope at both resolutions. The additional
-// bands near the observer are part of the mesh, not separate decal planes.
-function angles(from,to,origin){
- const values=new Set()
- for(let i=from;i<=to;i+=2)values.add(i)
- if(origin!=null)for(let i=-64;i<=64;i++){
-  const v=origin+i/32
-  if(v>from&&v<to)values.add(v)
+// For bilinear radii the mixed difference gives four times the error at
+// the centre of a diagonal. Split twisted cells and abrupt radial changes
+// further, even in the whole-body view. Adjacent cells share edge samples.
+export function rubble(near=false,p={lat:0,lon:0},base=null){
+ const w=360/STEP,h=180/STEP,cache=base?.userData.grid
+ const levels=cache?cache.levels.slice():new Uint8Array(w*h)
+ const twist=cache?.twist??new Float32Array(w*h),starts=cache?.starts??new Uint32Array(w*h+1)
+ const lon=Math.round(p.lon),lat=Math.round(p.lat),extra=new Map()
+ const geometry=new T.BufferGeometry(),pos=[],idx=[],changes=[]
+ const offset=base?.attributes.position.count??0
+ function vertex(x,y){
+  const a=x*STEP,b=y*STEP-90,r=radius(b,a),i=offset+pos.length/3
+  const d=y===0||y===h?0:r*cos(b*rad)
+  pos.push(d*cos(a*rad),d*sin(a*rad),r*sin(b*rad))
+  return i
  }
- return [...values].sort((a,b)=>a-b)
-}
-export function rubble(near=false,p={lat:0,lon:0}){
- const long=near?Math.round(p.lon):0
- const lats=angles(-90,90,near?Math.round(p.lat):null)
- const lons=angles(long-180,long+180,near?long:null)
- const geometry=new T.BufferGeometry(),pos=[],color=[],idx=[]
- for(const lat of lats){
-  const r=radius(lat)
-  for(const lon of lons){
-   const i=pos.length/3,n=lons.length
-   pos.push(...unit({lat,lon}).multiplyScalar(r).toArray())
-   color.push(.046,.045,.044)
-   if(i>=n&&i%n){
-    if(i>=2*n)idx.push(i-n-1,i-n,i-1)
-    if(lat!==90)idx.push(i-1,i-n,i)
+ if(!cache){
+  vertex(0,0);vertex(0,h)
+  for(let y=1;y<h;y++)for(let x=0;x<w;x++)vertex(x,y)
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+   const i=x+y*w,a=x*STEP,b=y*STEP-90
+   const sw=radius(b,a),se=radius(b,a+STEP),nw=radius(b+STEP,a),ne=radius(b+STEP,a+STEP)
+   const range=Math.max(sw,se,nw,ne)-Math.min(sw,se,nw,ne)
+   twist[i]=Math.abs(sw+ne-nw-se)
+   let n=1
+   while(n<32&&(range>6*n||twist[i]>.6*n*n))n*=2
+   levels[i]=n
+  }
+ }
+ const west=(lon-2)/STEP,south=(lat+90-2)/STEP,east=(lon+2)/STEP,north=(lat+90+2)/STEP
+ if(near)for(let y=Math.max(0,south);y<Math.min(h,north);y++)for(let x=west;x<east;x++){
+  const i=y*w+(x+w)%w
+  levels[i]=Math.max(16,levels[i])
+ }
+ function point(x,y){
+  if(y===0||y===h)return y===0?0:1
+  if(x===w)x=0
+  if(Number.isInteger(x)&&Number.isInteger(y))return 2+(y-1)*w+x
+  const key=y*64*w+x
+  let id=extra.get(key)??cache?.extra.get(key)
+  if(id===undefined){id=vertex(x,y);extra.set(key,id)}
+  return id
+ }
+ function edge(mid,x,y,dx,dy,n){
+  let a=point(x,y)
+  for(let i=1;i<=n;i++){
+   const b=point(x+dx*i/n,y+dy*i/n)
+   if(a!==b)idx.push(mid,a,b)
+   a=b
+  }
+ }
+ // A moving focus changes only the patch and its one-cell border.
+ // Reuse the other triangles and all existing samples of the globe.
+ const first=cache?Math.max(0,south-1):0,last=cache?Math.min(h,north+1):h
+ for(let y=first;y<last;y++)for(let x=0;x<w;x++){
+  if(cache&&(x-west+1+w)%w>east-west+1)continue
+  const i=y*w+x,n=levels[i],d=1/n
+  if(cache)changes.push({from:starts[i],to:starts[i+1],start:idx.length})
+  else starts[i]=idx.length
+  const left=levels[x?i-1:i+w-1],right=levels[x+1<w?i+1:i-w+1]
+  for(let a=0;a<n;a++)for(let b=0;b<n;b++){
+   const u=x+a*d,v=y+b*d
+   const l=a===0&&left>n?left/n:1,r=a===n-1&&right>n?right/n:1
+   const s=b===0&&levels[i-w]>n?levels[i-w]/n:1,t=b===n-1&&levels[i+w]>n?levels[i+w]/n:1
+   if(twist[i]>.12*n*n||l+r+s+t>4){
+    const mid=point(u+d/2,v+d/2)
+    edge(mid,u,v,d,0,s);edge(mid,u+d,v,0,d,r)
+    edge(mid,u+d,v+d,-d,0,t);edge(mid,u,v+d,0,-d,l)
+   }else{
+    const sw=point(u,v),se=point(u+d,v),nw=point(u,v+d),ne=point(u+d,v+d)
+    if(sw!==se)idx.push(sw,se,nw)
+    if(ne!==nw)idx.push(nw,se,ne)
    }
   }
  }
- geometry.setAttribute('position',new T.Float32BufferAttribute(pos,3))
- geometry.setAttribute('color',new T.Float32BufferAttribute(color,3))
- geometry.setAttribute('blockId',new T.Float32BufferAttribute(new Float32Array(pos.length/3),1))
- geometry.setIndex(idx)
+ const positions=new Float32Array(3*offset+pos.length)
+ if(cache)positions.set(base.attributes.position.array)
+ positions.set(pos,3*offset)
+ const color=new Float32Array(positions.length)
+ for(let i=0;i<color.length;i+=3){color[i]=.046;color[i+1]=.045;color[i+2]=.044}
+ geometry.setAttribute('position',new T.BufferAttribute(positions,3))
+ geometry.setAttribute('color',new T.BufferAttribute(color,3))
+ geometry.setAttribute('blockId',new T.BufferAttribute(new Float32Array(positions.length/3),1))
+ if(cache){
+  const raw=base.index.array,removed=changes.reduce((sum,c)=>sum+c.to-c.from,0)
+  const indices=new Uint32Array(raw.length+idx.length-removed)
+  let read=0,write=0
+  for(let i=0;i<changes.length;i++){
+   const {from,to,start}=changes[i]
+   indices.set(raw.subarray(read,from),write)
+   write+=from-read;read=to
+   const end=changes[i+1]?.start??idx.length
+   for(let j=start;j<end;j++)indices[write++]=idx[j]
+  }
+  indices.set(raw.subarray(read),write)
+  geometry.setIndex(new T.BufferAttribute(indices,1))
+ }else{
+  starts[w*h]=idx.length
+  if(!near)geometry.userData.grid={levels,twist,starts,extra}
+  geometry.setIndex(new T.Uint32BufferAttribute(idx,1))
+ }
  geometry.computeVertexNormals()
  return geometry
 }
@@ -62,7 +132,7 @@ export function boulders(focus){
  const list=focus?nearby(focus,160):rocks()
  for(const rock of list){
   if(!focus&&rock.diameter<5)break
-  const close=focus&&rock.gap<18,mid=focus&&rock.gap<64||rock.a>9
+  const close=focus&&rock.gap<18,mid=focus&&rock.gap<64
   const slices=close?18:mid?9:6,rings=close?6:mid?4:3
   const tilt=tangent(rock),u=V(...rock.u)
   const base=positions.length/3
@@ -86,7 +156,7 @@ export function boulders(focus){
     let r=rock.r,v
     for(let k=0;k<3;k++){
      v=u.clone().applyAxisAngle(axis,2*Math.asin(d/(r+rock.r)))
-     r=radius(Math.asin(v.z)/rad)
+     r=radius(Math.atan2(v.z,Math.hypot(v.x,v.y))/rad,Math.atan2(v.y,v.x)/rad)
     }
     const h=j===rings?-.06:(rock.a-d0*d0/rock.a)*(1-(1-lift(theta,j))*Math.min(1,1.6*j/rings))
     add(v.multiplyScalar(r+h),shade*(1+.065*sin(rock.id*33+i*5+j*3)))
@@ -116,22 +186,25 @@ const hash=(i,j,k)=>{
 }
 export function stones(focus,reach=48){
  const positions=[],colours=[],indices=[]
- const step=1.3,R0=radius(focus.lat),dlat=step/R0/rad
+ const step=1.3,dlat=step/WORLD.mean/rad,centre=groundPoint(focus)
  const i0=Math.round(focus.lat/dlat),n=Math.ceil(reach/step)
  for(let i=i0-n;i<=i0+n;i++){
   const lat=i*dlat
   if(Math.abs(lat)>88)continue
-  const dlon=step/(radius(lat)*cos(lat*rad))/rad,j0=Math.round(focus.lon/dlon)
-  for(let j=j0-n;j<=j0+n;j++){
+  const count=Math.round(360*cos(lat*rad)/dlat),dlon=360/count,j0=Math.round(focus.lon/dlon)
+  for(let column=j0-n;column<=j0+n;column++){
+   const j=(column%count+count)%count
    if(hash(i,j,0)<.25)continue
    const p={lat:lat+(hash(i,j,1)-.5)*dlat,lon:(j+hash(i,j,2)-.5)*dlon}
    if(height(p)>0)continue
-   const c=unit(p),r=radius(p.lat)
-   if(c.clone().multiplyScalar(r).distanceTo(groundPoint(focus))>reach)continue
+   const c=unit(p).multiplyScalar(radius(p.lat,p.lon))
+   if(c.distanceTo(centre)>reach)continue
    const a=.07+.3*hash(i,j,3)**3,tall=a*(.45+.5*hash(i,j,4)),sides=5+Math.floor(3*hash(i,j,5))
    const q=tangent(p),k=.8+.35*hash(i,j,6),base=positions.length/3
    const put=(x,y,z,m)=>{
-    const v=V(x,y,z).applyQuaternion(q).add(c.clone().multiplyScalar(r))
+    const v=V(x,y,0).applyQuaternion(q).add(c)
+    const {lat,lon}=latLon(v)
+    v.setLength(radius(lat,lon)+z)
     positions.push(v.x,v.y,v.z);colours.push(.048*k*m,.047*k*m,.046*k*m)
    }
    put((hash(i,j,7)-.5)*a*.5,(hash(i,j,8)-.5)*a*.5,tall,1)
@@ -155,8 +228,8 @@ export function stones(focus,reach=48){
  return g
 }
 
-function stone(){
- const m=new T.MeshStandardMaterial({vertexColors:true,roughness:1,flatShading:true})
+function stone(flatShading=true){
+ const m=new T.MeshStandardMaterial({vertexColors:true,roughness:1,flatShading})
  m.userData.over={value:-1}
  m.userData.pit={value:new T.Vector4(0,0,0,0)}
  // Object coordinates make the material stable at the date line and poles.
@@ -192,9 +265,35 @@ function stone(){
  return m
 }
 
+// The terrain is indexed in latitude strips. Reject stretches outside
+// the pointer ray before testing individual triangles against the mesh.
+function pickTerrain(pointer,hits){
+ const g=this.geometry,points=g.attributes.position,idx=g.index.array
+ if(!g.userData.spans){
+  const spans=g.userData.spans=[],p=V()
+  for(let i=0;i<idx.length;){
+   const start=i,end=Math.min(i+3*128,idx.length),box=new T.Box3()
+   while(i<end)box.expandByPoint(p.fromBufferAttribute(points,idx[i++]))
+   spans.push({start,count:end-start,box})
+  }
+ }
+ const ray=pointer.ray.clone().applyMatrix4(this.matrixWorld.clone().invert())
+ try{
+  for(const {start,count,box} of g.userData.spans)if(ray.intersectsBox(box)){
+   g.setDrawRange(start,count)
+   T.Mesh.prototype.raycast.call(this,pointer,hits)
+  }
+ }finally{
+  g.setDrawRange(0,Infinity)
+ }
+}
+
 export function landscape(scene){
  const mat=stone(),object=new T.Group()
- const ground=new T.Mesh(rubble(),mat),blocks=new T.Mesh(boulders(),mat)
+ const soil=stone(false)
+ soil.userData.pit=mat.userData.pit
+ const ground=new T.Mesh(rubble(),soil),blocks=new T.Mesh(boulders(),mat)
+ ground.raycast=pickTerrain
  const empty=new T.BufferGeometry(),loose=new T.Mesh(empty,mat)
  const distant=[ground.geometry,blocks.geometry,empty]
  object.add(ground,blocks,loose);scene.add(object)
@@ -205,7 +304,7 @@ export function landscape(scene){
   if(tag===key)return
   if(key)for(const mesh of object.children)mesh.geometry.dispose()
   key=tag
-  ground.geometry=focus?rubble(true,focus):distant[0]
+  ground.geometry=focus?rubble(true,focus,distant[0]):distant[0]
   blocks.geometry=focus?boulders(focus):distant[1]
   loose.geometry=focus?stones(focus):empty
  }
@@ -220,7 +319,24 @@ export function landscape(scene){
   const a=hits[0]
   if(!a)return null
   const id=a.object.geometry.userData.rocks?.[a.face.a]
-  return id?{kind:'rock',...rocks()[id-1]}:{kind:'ground',...latLon(a.point)}
+  return id?{kind:'rock',...rockById(id)}:{kind:'ground',...latLon(a.point)}
+ }
+ // The irregular outline is inset from the physical paraboloid. Aim
+ // the drawn jaws at the actual face, without changing grip eligibility.
+ let gripKey,contact
+ function gripPoint(s){
+  const rock=rockById(s.rock)
+  if(!rock)return null
+  const tag=[key,s.lat,s.lon,s.z,s.rock].join()
+  if(tag===gripKey)return contact
+  gripKey=tag
+  const from=groundPoint(s).addScaledVector(unit(s),.328)
+  const aim=unit(rock).multiplyScalar(rock.r+.2*rock.a)
+  const ray=new T.Raycaster(from,aim.sub(from).normalize())
+  blocks.updateWorldMatrix(true,false)
+  const hit=ray.intersectObject(blocks).find(h=>blocks.geometry.userData.rocks[h.face.a]===rock.id)
+  contact=hit?{point:hit.point,normal:hit.face.normal}:null
+  return contact
  }
  function detail(hover,s){
   mat.userData.over.value=hover?.kind==='rock'?hover.id:-1
@@ -235,5 +351,5 @@ export function landscape(scene){
    }
   }
  }
- return {object,refresh,hit,detail}
+ return {object,refresh,hit,detail,gripPoint}
 }

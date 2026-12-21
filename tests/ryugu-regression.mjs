@@ -30,14 +30,14 @@ function compare(dir,folder,key){
  const actual=read(dir+key+'.json'),expected=read(input(folder)+key+'.json')
  assert.equal(expected.v,33)
  assert.equal(expected.seed,554)
- assert.equal(actual.v,verify?37:38)
+ assert.equal(actual.v,verify?37:39)
  if(!verify&&expected.driver){
   const ref=read(reinforced+key+'.json')
   assert.equal(ref.v,38)
   assert.equal(ref.seed,554)
   assert.ok(!ref.accounts.adjusted&&ref.driver.sections.every(a=>a.supports===2&&!a.broken))
   for(const d of [actual.driver,ref.driver])for(const a of d.sections)a.feeds??=d.feeds
-  assert.deepEqual(actual,ref,key+' reinforced world')
+  assert.deepEqual(actual,{...ref,v:39},key+' reinforced world')
   assert.deepEqual(read(dir+key+'-rows.json'),read(reinforced+key+'-rows.json'),key+' ledger')
   return actual
  }
@@ -134,4 +134,4 @@ assert.equal(errors,0)
 // 27 checkpoints through lifeSupport, 90 more through surfaceAgain,
 // and the last 15, including the independent final orbital capture.
 assert.equal(checked,132)
-console.log(verify?'PASS v33 → v37':'PASS v38 reinforced replay',sections.length,'connected sections,',checked,'saved worlds and ledgers')
+console.log(verify?'PASS v33 → v37':'PASS v39 reinforced replay',sections.length,'connected sections,',checked,'saved worlds and ledgers')

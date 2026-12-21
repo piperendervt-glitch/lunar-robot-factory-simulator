@@ -91,7 +91,7 @@ export const cell=(w,id)=>w.cells.find(c=>c.id===id)
 export const count=(w,k)=>w.cells.filter(c=>c.k===k).length
 const site=(w,x,y)=>({x,y,id:w.uid++,m:PLANT.site})
 const starter=()=>({x:0,y:0,z:1.18,h:1,id:0,k:'',cost:0,feet:0})
-export const SAVE_VERSION=38
+export const SAVE_VERSION=39
 // v22 introduced the measured polar terrain. A pre-22 footing has no
 // matching height field here. Never silently move it to a different site.
 export const MIN_SAVE=22
@@ -162,9 +162,10 @@ export function restorePower(w){
   if(w.v<33)w.span=null
   const defaults=economy(w.realism)
   for(const b of [w,w.downlink?.report,...w.downlink?.queue.map(p=>p.body)||[]])if(b){
+   if(w.v>=34)migrateExpedition(b,w.v)
+   if(w.v===38)continue
    for(const k of ['prices','contracts','service'])b.economy[k]={...defaults[k],...b.economy[k]}
    for(const k of Object.keys(fittings)){b.equipment[k]??=0;b.plan.items[k]??=0}
-   if(w.v===34)migrateExpedition(b)
    migratePods(b)
    migrateDriver(b)
    if(w.v>=33)continue

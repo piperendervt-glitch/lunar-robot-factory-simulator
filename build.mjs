@@ -10,6 +10,7 @@ import {bakeVisibility} from './src/visibility.mjs'
 import {packCatalogue} from './src/stars.mjs'
 import {localAudio} from './tools/voice-length.mjs'
 import {voiceIds} from './src/control-voice.mjs'
+import {RYUGU_BYTES} from './src/ryugu-data.mjs'
 import {LOCAL,REGIONAL,SKYLINE,ATLAS_BYTES} from './src/lola-data.mjs'
 const load=p=>read(p,'utf8')
 const qa=process.argv.includes('--qa')
@@ -44,7 +45,7 @@ console.log('Surface images (embedded):',Math.ceil(total/3)*4,'base64 bytes, dep
 const options={bundle:true,format:'iife',target:'es2021',write:false,minify:true,charset:'utf8'}
 const worker=await build({...options,entryPoints:['src/sim-worker.mjs']})
 let source=worker.outputFiles[0].text
-const terrain={LOCAL,REGIONAL,SKYLINE,ATLAS_BYTES}
+const terrain={LOCAL,REGIONAL,SKYLINE,ATLAS_BYTES,RYUGU_BYTES}
 for(const [name,bytes] of Object.entries(terrain)){
  if(!source.includes(bytes))throw Error('Missing terrain in worker '+name)
  source=source.replaceAll(bytes,'__LRFS_'+name+'__')

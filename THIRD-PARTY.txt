@@ -1,3 +1,11 @@
+Ryugu shape model — ISAS/JAXA
+Hayabusa2, SHAPE_SFM_49k_v20180804.obj, Watanabe et al. (2019),
+Science 364, 268–272, https://doi.org/10.1126/science.aav8032
+https://data.darts.isas.jaxa.jp/pub/hayabusa2/paper/Watanabe_2019/
+Modified for the simulator (outer radial intersections, quantization and compression).
+Data supplied as is, without warranty.
+ISAS data policy: https://www.isas.jaxa.jp/en/researchers/data-policy/
+
 Yale Bright Star Catalogue, 5th revised edition (Hoffleit & Warren, 1991)
 Public-domain astronomical data. J2000 positions, V magnitudes and B-V colour indices.
 

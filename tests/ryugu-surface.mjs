@@ -60,6 +60,10 @@ const soft=s=>{
  assert.equal(s.z,20);assert.ok(s.fuel<2&&s.fuel>0)
  near(s.spent+s.fuel,2)
  send(s,'slam',20)
+ // The downhill component and rebound now follow the same ballistic
+ // trajectory as a jump. Confirm escape outside the 570 m boundary.
+ assert.ok(s.flight?.escape&&s.vz>.36&&s.vy<0)
+ wait(s,200)
  assert.equal(s.failure,'escape');assert.equal(s.phase,'lost')
  assert.ok(s.vz>.36&&!surfaceCommand(s,'touch'))
  balance(s)
@@ -82,7 +86,8 @@ for(const gear of [true,false]){
  send(s,'mine',2)
  assert.equal(s.phase,'hop');assert.ok(s.z>0)
  assert.equal(s.raw,0);assert.equal(s.scattered,0)
- wait(s,600);assert.equal(s.phase,'landed')
+ // The stroke acts along the normal. Sliding now finishes after 659.57 s.
+ wait(s,660);assert.equal(s.phase,'landed')
  balance(s)
 }
 {
@@ -92,7 +97,7 @@ for(const gear of [true,false]){
  assert.ok(s.z>5&&s.x>0&&s.phase==='hop')
  assert.equal(surfaceCommand(s,'grip'),false)
  wait(s,1500)
- assert.ok(s.x>19&&s.x<22&&s.phase==='landed')
+ assert.ok(Math.abs(s.x-18.3077)<.001&&s.phase==='landed')
  balance(s)
 }
 {
@@ -162,11 +167,11 @@ for(const gear of [true,false]){
  assert.ok(s.water>0);balance(s)
 }
 // Reproduce the field power comparison in docs/ryugu-surface.md. The
-// work lasts through darkness in both cases. A regulator cannot use
+// higher base of #691 changes the shadow interval. The work lasts through darkness in both cases. A regulator cannot use
 // cell charge to make up missing process heat.
 for(const [mirror,seconds,input,remaining] of [
- [true,14300,13745547.43326447,1084.259884375],
- [false,176340,16823038.12714699,215.880488063]
+ [true,14140,13737189.61266321,1083.279034969298],
+ [false,176510,16816149.186293755,205.8077757415202]
 ]){
  const s=craft({time:0,mirror})
  soft(s);send(s,'grip',120);send(s,'mine',1000)
