@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js'
+import {nearLight} from './photo-light.mjs'
 import {SENSOR,adapt,histogram,exposureTarget,meterSize,response,defaultOptics} from './exposure.mjs'
 
 const unit=SENSOR.toFixed(1)
@@ -139,6 +140,7 @@ void main(){
 }`
 
 export function sensor(renderer){
+ const indirect=nearLight(renderer)
  const hdr=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthTexture:new T.DepthTexture(1,1)})
  const meter=new T.WebGLRenderTarget(...meterSize,{depthBuffer:false})
  const bytes=new Uint8Array(meter.width*meter.height*4)
@@ -160,10 +162,11 @@ export function sensor(renderer){
   if(hdr.samples!==samples){hdr.dispose();hdr.samples=samples}
   hdr.setSize(x,y)
   renderer.setRenderTarget(hdr)
-  renderer.render(world,camera)
+  const settings=renderer.xr.isPresenting?null:graphics
+  indirect(world,camera,settings,x,y,()=>renderer.render(world,camera))
   uniforms.pitch.value.set(1/x,1/y)
   uniforms.planes.value.set(camera.near,camera.far)
-  uniforms.ao.value=graphics?.ao===false||ao===false?0:1
+  uniforms.ao.value=graphics?.ao===false||ao===false||settings?.indirectAO?0:1
   const sun=uniforms.sun.value
   sun.copy(light).transformDirection(camera.matrixWorldInverse)
   if(sun.z<0){

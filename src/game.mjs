@@ -464,12 +464,14 @@ try{
 const productImages=installIcons(H,stage.iconRenderer,stage.iconHeap),hideProduct=catalogInput(H)
 function graphicsReason(){
  return stage.fallback?D('WebGL 2 or HDR unavailable · 2D map','WebGL 2 または HDR が使えないため地図表示'):
+  slow==='photoreal'?D('Slow rendering · reduce render scale or turn off individual effects','描画が遅くなっています。描画解像度か個別の効果を調整できます'):
   slow?D('Very slow rendering · minimum quality','描画が非常に遅いため最低画質を選択'):''
 }
 function applyGraphics(g,persist=true){
  pacer.reset()
  if(stage.fallback)g={...preset('low'),stats:g.stats}
  u.graphics=g;u.renderScale=g.scale;u.lite=g.shadow===0
+ productImages?.quality(g)
  $('frameStats').hidden=!g.stats
  $('graphicsAlert').textContent=graphicsReason()
  $('graphicsAlert').hidden=!graphicsReason()
@@ -485,6 +487,14 @@ const display={
  },
  report(ms){
   const g=u.graphics
+  if(g.level==='photoreal'){
+   const warn=ms>Math.max(25,1250/(g.cap||60))
+   if(warn!==!!slow){
+    slow=warn&&'photoreal'
+    $('graphicsAlert').textContent=graphicsReason()
+    $('graphicsAlert').hidden=!warn
+   }
+  }
   if(g.adaptive)u.renderScale=reduceScale(u.renderScale,ms,g.cap)
   if(g.stats)$('frameStats').textContent=(1000/ms).toFixed(1)+' fps · '+ms.toFixed(1)+' ms · '+u.renderScale+'%'
  }
@@ -3593,6 +3603,12 @@ if(__QA__){
    else if(t!=null)seek(PRELUDE+t)
    render()
   },film(t){showFilm(t);render()},
+  quality(level,changes){
+   slow=false
+   const g=preset(level)
+   applyGraphics(Object.keys(changes).length?preferences({...g,preset:'custom',...changes}):g,false)
+  },
+  sampleCatalog(){return productImages.sample([...document.querySelectorAll('#shapeList img')])},
   run(s){if(!modal&&!paused)advance(Math.round(30*s));readout()},
   benchmark(dt,now=performance.now()){
    play(dt)

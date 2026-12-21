@@ -5,6 +5,8 @@ import {deckPoint} from './construction.mjs'
 import {cameraPose,defaultCamera,probe} from './predict.mjs'
 import {controllerInput} from './xr-controls.mjs'
 import {model,pack,scoopAt} from './assemblies.mjs'
+import {specimenPaint} from './surface.mjs'
+import {photoFinish} from './photo-finish.mjs'
 import {roverRig,trayWalls,trayGate,bedDepth} from './rover-view.mjs'
 import {arm} from './hardware.mjs'
 import {roverWrist} from './actuation.mjs'
@@ -103,7 +105,8 @@ function vehicle(scene,articulate,ghost){
  if(!ghost)tag(robot.rover,'rover',0)
  for(const item of Object.values(robot))scene.add(item)
  const estimate=new T.MeshLambertMaterial({color:cyan,toneMapped:false})
- return (s,full,forecast,report)=>{
+ let closeup
+ return (s,full,forecast,report,graphics)=>{
   for(const [type,item] of Object.entries(robot))item.visible=type===s?.kind
   const item=robot[s?.kind]
   if(!item)return
@@ -120,7 +123,10 @@ function vehicle(scene,articulate,ghost){
   }else body.visible=full
   for(const wheel of wheels)wheel.visible=full
   if(!moving.visible)return
-  moving.material=ghost?paint:forecast?estimate:normal
+  // The instrument reconstructs a range image. Only the observed tool
+  // is shaded as hardware. Keep the map, estimates and XR unchanged.
+  moving.material=ghost?paint:forecast?estimate:graphics?.photoFinish?
+   photoFinish(closeup??=specimenPaint(),graphics,'paint'):normal
   const extension=s.arm||0,yaw=s.wrist||0
   const key=extension+':'+yaw+':'+s.phase+':'+moving.userData.width
   if(key===moving.userData.key)return
@@ -514,7 +520,7 @@ function instrumentScene(renderer,articulate){
  key.position.set(3,-5,4)
  const canvas=renderer.domElement
  let last,fps,t0=0,n=0,selectable=false
- function draw(r,dt){
+ function draw(r,dt,graphics){
   const xr=renderer.xr.isPresenting,side=!!r.stereo&&!xr,external=!!r.external&&!xr
   selectable=external&&!!r.report
   const now=performance.now()
@@ -534,7 +540,7 @@ function instrumentScene(renderer,articulate){
   const recent=prior.at(-1)
   memory(keep?prior:[],[prior.length,recent?.x,recent?.y,recent?.a].join('/'),0)
   objects(o?(external?r.objects||s.objects||[]:s.objects||[]):[],external&&o?r:null)
-  observed(target,external,forecast&&!overlay,r.report)
+  observed(target,external,forecast&&!overlay,r.report,xr||side||external?null:graphics)
   phantom(overlay?future:null,external,false,r.report)
   envelope(forecast&&r.mode==='C'?p.samples:null,p?.contact)
   hud(r,xr||side,now,fps)
@@ -613,10 +619,10 @@ export function remoteView(renderer,articulate){
  const xr=renderer.xr
  xr.addEventListener('sessionend',()=>{xr.enabled=false;input=null})
  return {
-  render(r,dt){
+  render(r,dt,graphics){
    draw??=instrumentScene(renderer,articulate)
    if(xr.isPresenting)input?.(xr.getFrame(),xr.getReferenceSpace(),r,performance.now())
-   draw(r,dt)
+   draw(r,dt,graphics)
    if(r.external&&!xr.isPresenting)return draw.projection()
   },
   pick:(...args)=>draw?.pick(...args)??null,

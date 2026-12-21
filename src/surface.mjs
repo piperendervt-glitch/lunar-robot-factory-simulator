@@ -9,6 +9,7 @@ import {cameras} from './projection.mjs'
 import {decodeDepth,photoSize as size,farCode} from './depth.mjs'
 import {applyVisibility,bakeVisibility} from './visibility.mjs'
 import {hardwareFinish} from './finish.mjs'
+import {localLight} from './photo-light.mjs'
 
 // All views can decode while the scene is assembled, including references
 // for equipment that first appears during draw(). Keep file:// self-contained.
@@ -42,6 +43,10 @@ function bindPhotos(name,root,slot){
  map.generateMipmaps=true
  const depth=new T.DataArrayTexture(depths,size,size,layers.length)
  depth.format=T.RedIntegerFormat;depth.type=T.UnsignedShortType
+ // A first draw can precede image decoding. Even with paint weight zero,
+ // WebGL checks zRef's unsigned sampler against its bound texture. Upload
+ // the zero-filled integer array on demand, then refresh it after decode.
+ depth.needsUpdate=true
  const canvas=document.createElement('canvas')
  canvas.width=canvas.height=size
  const ctx=canvas.getContext('2d',{willReadFrequently:true})
@@ -107,6 +112,7 @@ export function indirectShader(src){
 
 function paintMaterial(glow,enable,sets,key,clip,finish){
  const material=finish?finish.panel():new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide})
+ material.userData.hardware=true
  material.defaultAttributeValues={visibility:[1,1],stowed:[1,1],dust:[0],finish:[0,0,0]}
  material.clippingPlanes=clip
  material.customProgramCacheKey=()=>key
@@ -142,8 +148,10 @@ function paintMaterial(glow,enable,sets,key,clip,finish){
    .replace('#include <emissivemap_fragment>','$&\ntotalEmissiveRadiance+=vColor.rgb*vSurf.z*uGlow*(1.-coating);')
   finish?.compile(sh,sets[0]?.slot)
   solarShader(sh)
+  localLight(sh,material)
  }
- return material
+ // New assemblies can enter after selecting a display preset.
+ return finish?finish.prepare(material):material
 }
 
 // Detached objects have their original base pigment and finish, no dust,
@@ -211,8 +219,8 @@ export function surfaces(glow,layer){
   })
   return o
  }
- function detail(density,texture){
-  finish.detail(density,texture)
+ function detail(density,texture,graphics){
+  finish.detail(density,texture,graphics)
   if(rich===!!density)return false
   rich=!!density
   for(const update of rigs)update()

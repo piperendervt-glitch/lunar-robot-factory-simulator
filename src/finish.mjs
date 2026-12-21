@@ -3,6 +3,7 @@
 import * as T from 'three'
 import {photoSize} from './depth.mjs'
 import {microMap,ceramicPaint,ceramicNormal} from './microstructure.mjs'
+import {finishMode,photoFinish} from './photo-finish.mjs'
 
 const span=.32
 export function foilHeight(u,v){
@@ -93,7 +94,7 @@ const finish=`
 
 export function hardwareFinish(){
  const materials=[],stones=[],map={value:null},micro={value:null},minLOD={value:0}
- let size=256
+ let size=256,graphics
  const anisotropy=()=>size?.44:0
  function panel(){
   const m=new T.MeshPhysicalMaterial({side:T.DoubleSide,vertexColors:true,
@@ -102,7 +103,12 @@ export function hardwareFinish(){
   materials.push(m)
   return m
  }
- function detail(quality,textureLevel=2){
+ const prepare=m=>photoFinish(m,graphics,'paint')
+ function detail(quality,textureLevel=2,g){
+  if(finishMode(g)!==finishMode(graphics)){
+   graphics={photoFinish:g?.photoFinish,specularAA:g?.specularAA}
+   for(const m of materials)prepare(m)
+  }
   minLOD.value=[2,1,0,0][textureLevel]
   const n=[0,128,256,512][quality]
   if(n===size)return
@@ -166,5 +172,5 @@ export function hardwareFinish(){
     .replace('material.iridescenceThickness = iridescenceThicknessMaximum;', 'material.iridescenceThickness = 315.+52.*grain.b+26.*grit;')
     .replace('vec2 anisotropyV = anisotropyVector;','vec2 anisotropyV = anisotropyVector * (clear * brushed);'))
  }
- return {detail,panel,compile,stone}
+ return {detail,panel,compile,stone,prepare}
 }

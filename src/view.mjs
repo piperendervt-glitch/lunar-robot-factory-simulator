@@ -15,6 +15,9 @@ import {roverRig,trayWalls,trayGate,bedDepth,bedSoil,loadBed,leadPair,socketAt,c
 import {shower,fragments,intakeScale} from './discharge-view.mjs'
 import {SENSOR} from './exposure.mjs'
 import {sensor} from './sensor.mjs'
+import {photoSoil} from './photo-soil.mjs'
+import {localLight} from './photo-light.mjs'
+import {photoSky} from './photo-sky.mjs'
 import {starField,flightMatrix,skyIrradiance,hemisphereGain} from './star-view.mjs'
 import {skyMatrix} from './stars.mjs'
 import {ICE_BASIN} from './terrain.mjs'
@@ -240,6 +243,7 @@ function landscape(s){
  const contact=contactField(),basin=basinShadows()
  const nearDetail={value:new T.Vector3()}
  const groundMat=new T.MeshStandardMaterial({map:load('regolith.jpg',true),normalMap:load('relief.jpg'),roughness:1,metalness:0})
+ groundMat.userData.soil=true
  groundMat.color.setRGB(.238,.228,.214) // times the 0.58 mean of the map: normal albedo 0.13
  // One program and a single world-space field through the outer rings.
  groundMat.onBeforeCompile=sh=>{
@@ -290,7 +294,8 @@ function landscape(s){
     mapN=normalize(vec3(reliefFade*(.42*mapN.xy+mapD.xy*.24)+.34*grit.xy+tg*.018,mapN.z));`))
    .replace('float disk=','float disk=smoothstep(0.,.018,dot(normalize(vNormal),directLight.direction))*')
   sh.fragmentShader=gravelShader+sh.fragmentShader
-  solarShader(sh);contact.bind(sh);basin.bind(sh);slot.bind(sh);clipCut(sh)
+  solarShader(sh);contact.bind(sh,groundMat.defines.PHOTO_CONTACT);basin.bind(sh);slot.bind(sh);clipCut(sh)
+  localLight(sh,groundMat)
  }
  const terrain=put(new T.Mesh(g,groundMat));terrain.receiveShadow=terrain.castShadow=true
  terrain.customDepthMaterial=slot.depth
@@ -375,6 +380,7 @@ export function view(canvas){
  cam.up.set(0,0,1);scene.background=new T.Color(0)
  const suitView=helmetView(scene,renderer)
  const {terrain,earth,reshape,contact,nearDetail,basin}=landscape(scene)
+ const soilSettings=photoSoil(terrain.material),surround=photoSky(renderer)
  const stars=starField(),sky=surfaceSky(stars.sky),detector=sensor(renderer)
  scene.add(sky.mesh)
  // What polished metal sees: bright ground below, nothing above.
@@ -389,7 +395,7 @@ export function view(canvas){
  const earthScatter=new T.AmbientLight(shine.color,0)
  const stellar=new T.HemisphereLight(0xd9e6ff,0,0)
  scene.add(sun,sun.target)
- const maps=solarMaps(scene,sun)
+ const maps=solarMaps(scene,sun,renderer.capabilities.maxTextureSize)
  scene.add(bounce,scatter,shine,earthScatter,stellar)
  const glowMap=glowTexture(),halos=[]
  const impact=impactView(scene,glowMap)
@@ -1041,7 +1047,7 @@ export function view(canvas){
    if(remoteActive){remoteActive=false;W=0;canvas.style.objectFit=''}
    viewport(u)
    cameraPos=null;u.offline=false
-   expedition??=ryuguView(renderer,stars.sky,scene.environment,expose,articulate)
+   expedition??=ryuguView(renderer,stars.sky,scene.environment,expose,articulate,surround)
    expedition.draw(u,dt)
    const hidden=()=>[0,0,false]
    return {project:hidden,post:hidden,ground:hidden,r:hidden()}
@@ -1058,7 +1064,7 @@ export function view(canvas){
    remoteActive=true
    const r=u.remote
    const chart=remote.render(r?.external&&r.report?
-    {...r,inspectFocus:chartFocus(r.report,u)??r.inspectFocus,grade:u.grade,linePreview:u.linePreview,buildPreview:u.clean?null:u.buildPreview}:r||{},dt)
+    {...r,inspectFocus:chartFocus(r.report,u)??r.inspectFocus,grade:u.grade,linePreview:u.linePreview,buildPreview:u.clean?null:u.buildPreview}:r||{},dt,u.graphics)
    const hidden=()=>[0,0,false]
    return chart||{project:hidden,post:hidden,ground:hidden,r:hidden()}
   }
@@ -1070,7 +1076,9 @@ export function view(canvas){
   const {density=2,reach=14,texture=2}=u.graphics||{}
   particleShare=(u.graphics?.particles??100)/100
   dust.visible=particleShare>0
-  if(detail(density,texture))rebuildHardware()
+  const graphics=renderer.xr.isPresenting?null:u.graphics
+  soilSettings(graphics)
+  if(detail(density,texture,graphics))rebuildHardware()
   nearDetail.value.set([0,.55,1,1.45][density],reach,[2,1,0,0][texture])
   enable.value.set(u.graphics?.ao===false||__QA__&&u.ao===false?0:1,__QA__&&u.dust===false?0:1,smooth((t-4.01)/1.46))
   const road=(x,y)=>deckGround(x,y,w)
@@ -1657,10 +1665,10 @@ export function view(canvas){
   const payload=(space||approaching)&&(w.rovers.length?[base,fleet[0].o]:[base])
   if(space){
    flight??=flightView(scene.environment,stars.sky)
-   flight.pose(f,aspect,Q)
+   flight.pose(f,aspect,Q,graphics)
    flight.payload.add(...payload)
    const ray=V(...f.sunlight)
-   expose(flight.scene,flight.camera,ray,flightMatrix(ray,V(...f.lunarAxis)),dt,u)
+   surround.withMap(flight.scene,graphics,{f},()=>expose(flight.scene,flight.camera,ray,flightMatrix(ray,V(...f.lunarAxis)),dt,u))
    scene.add(...payload)
    return
   }
@@ -1790,7 +1798,7 @@ export function view(canvas){
    earthlit=s.earthEl>horizon(goal.x,goal.y,z,Math.atan2(s.earthDir[0],s.earthDir[1]),w)
   }
   sun.intensity=SENSOR*(Q?light:high)
-  maps(direction,high>0&&!Q,u.graphics)
+  maps(direction,high>0&&!Q,renderer.xr.isPresenting?{...u.graphics,solarDisc:false}:u.graphics)
   if(land&&!Q)basin.update(w,goal,u.graphics.soft)
   contact.update(w,goal,fleet,land&&(!__QA__||u.contact!==false))
   const indirect=u.graphics?.bounce!==false
@@ -1804,7 +1812,12 @@ export function view(canvas){
    }
   }
   const reflected=indirect?fill*SOIL.albedo*(up+.12):0
-  bounce.intensity=SENSOR*reflected
+  // Divide the available ground return between a lower hemisphere and
+  // diffuse light from neighbouring slopes. Do not add an independent
+  // fraction of the unoccluded Sun on top of the ground budget.
+  const measured=land&&graphics?.screenBounce&&indirect
+  const slopes=measured?.055*SOIL.albedo*fill:0
+  bounce.intensity=SENSOR*(reflected-slopes)
   const earthshine=earthlit&&u.graphics?.earth!==false?1.19e-4*s.earth:0
   shine.position.set(...s.earthDir)
   shine.intensity=SENSOR*earthshine
@@ -1816,8 +1829,10 @@ export function view(canvas){
   moment.normalize()
   stellar.intensity=SENSOR*flux*hemisphereGain(moment.z)
   earthScatter.intensity=.055*shine.intensity
-  scatter.intensity=SENSOR*(.055*fill+(indirect&&land?rimBounce(w,goal):0))
+  scatter.intensity=SENSOR*((measured?slopes:.055*fill)+(indirect&&land?rimBounce(w,goal):0))
   scene.environmentIntensity=SENSOR*(reflected/pi+.17*earthshine)
+  scene.userData.groundFlux=land?bounce.intensity:null
+  scene.userData.distant=land&&cam.position.z-goal.z>32
   dust.material.color.setScalar(.05*sun.intensity+.16*shine.intensity+bus*.04)
   impact(latest,w.t,.115*sun.intensity+.16*shine.intensity,particleShare)
   earth.scale.setScalar(wide?11:1)
@@ -1832,11 +1847,13 @@ export function view(canvas){
    (!!noLink||w.tip||w.opticsDamage>=1||!busState.loads.some(l=>l.id==='science'&&l.fraction===1)))
   suitView.update(w,u,cam)
   if(u.offline)renderer.clear()
-  else if(u.helmet)suitView.draw(u,cam,(eye,viewport)=>{
-   sky.update(eye,direction,Q,sight)
-   expose(scene,eye,direction,rotation,viewport?dt/2:dt,u,viewport)
+  else surround.withMap(scene,graphics,land?{w,goal,fill,earthshine}:null,()=>{
+   if(u.helmet)suitView.draw(u,cam,(eye,viewport)=>{
+    sky.update(eye,direction,Q,sight)
+    expose(scene,eye,direction,rotation,viewport?dt/2:dt,u,viewport)
+   })
+   else expose(scene,cam,direction,rotation,dt,u)
   })
-  else expose(scene,cam,direction,rotation,dt,u)
   // The faceted ridge at the cutting edge needs a separate program.
   // Submit it alongside the tray and falling soil while looking around.
   // Compile against the surface lights without drawing a fictitious load.

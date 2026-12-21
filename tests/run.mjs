@@ -10,7 +10,6 @@ import './ryugu-obstacles.mjs'
 import './ryugu.mjs'
 await import('./start40.mjs')
 await import('./plans40.mjs')
-await import('./ryugu-shape.mjs')
 await import('./ryugu46.mjs')
 await import('./clock41.mjs')
 await import('./ryugu-craft41.mjs')
@@ -2121,3 +2120,9 @@ await import('./pace44-replay.mjs')
 await import('./pace44-counts.mjs')
 await import('./starts44.mjs')
 await import('./luna47.mjs')
+await import('./photo49.mjs')
+await import('./photo-finish49.mjs')
+await import('./photo-soil49.mjs')
+// Run the comparison requiring the original survey after the self-contained
+// checks. Missing or mismatched survey data still fails the entire suite.
+await import('./ryugu-shape.mjs')

@@ -22,7 +22,7 @@ export function rimBounce(w,goal){
 // Two overlapping light-space windows. A near receiver can have a very
 // distant caster, so both windows include the same long stretch along the ray.
 const params={value:new T.Vector4()}
-export function solarMaps(scene,sun){
+export function solarMaps(scene,sun,maxSize=4096){
  const distant=new T.DirectionalLight(0xffffff,0)
  scene.add(distant,distant.target)
  function window(light,width,height,range,n,m,bias){
@@ -37,14 +37,15 @@ export function solarMaps(scene,sun){
   Object.assign(c,{left:-width/2,right:width/2,top:height/2,bottom:-height/2,near:1,far:2*range+1})
   c.updateProjectionMatrix()
  }
- return (direction,enabled,{shadow=2,distance=600,soft=true}={})=>{
+ return (direction,enabled,{shadow=2,distance=600,soft=true,solarDisc=false}={})=>{
   const range=distance+40,n=[512,1024,2048,4096][shadow]
   sun.castShadow=distant.castShadow=enabled&&shadow>0
   if(!sun.castShadow)return
   sun.position.copy(sun.target.position).addScaledVector(direction,range+1)
   distant.position.copy(sun.position)
   distant.target.position.copy(sun.target.position)
-  window(sun,32,18,range,n,n,.004+14/n)
+  const near=solarDisc&&shadow===3?Math.min(5120,maxSize):n
+  window(sun,32,18,range,near,near,.004+14/near)
   window(distant,2*distance,96,range,Math.min(4096,2*n),n,.012+70/n)
   params.value.set(distance,2*range,soft?spread:0,shadow)
  }
@@ -206,10 +207,15 @@ export function contactField(){
   }
   texture.needsUpdate=true
  }
- return {update,bind(sh){
+ return {update,bind(sh,indirect=false){
   sh.uniforms.uFeet={value:texture};sh.uniforms.uCentre={value:origin}
-  sh.fragmentShader='uniform sampler2D uFeet;uniform vec2 uCentre;\n'+sh.fragmentShader
-   .replace('#include <opaque_fragment>',`outgoingLight*=1.-texture2D(uFeet,.5+(vWorld.xy-uCentre)/16.).r;
-    #include <opaque_fragment>`)
+  const contact='1.-texture2D(uFeet,.5+(vWorld.xy-uCentre)/16.).r'
+  sh.fragmentShader='uniform sampler2D uFeet;uniform vec2 uCentre;\n'+(indirect?
+   sh.fragmentShader.replace('#include <aomap_fragment>',`$&
+    float footing=${contact};
+    reflectedLight.indirectDiffuse*=footing;
+    reflectedLight.indirectSpecular*=footing;`):
+   sh.fragmentShader.replace('#include <opaque_fragment>',`outgoingLight*=${contact};
+    #include <opaque_fragment>`))
  }}
 }

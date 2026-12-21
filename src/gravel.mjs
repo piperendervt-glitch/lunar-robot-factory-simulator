@@ -1,3 +1,5 @@
+import {fineSoil} from './photo-soil.mjs'
+
 // World-locked optical relief. The vertex positions, ground picker and
 // collision field remain identical at every density and viewing distance.
 // Each lattice uses the same quadratic radius distribution at every
@@ -19,6 +21,7 @@ export const gravelShader=`
   p+=dot(p,p.yzx+33.33);
   return fract((p.x+p.y)*p.z);
  }
+ ${fineSoil}
  // Invented, world-locked subpixel relief for the polar survey. Shading
  // only: never displace a measured skyline or cast a new terrain shadow.
  vec3 erodedBowl(vec2 p,float fill,float blur){
@@ -76,8 +79,17 @@ export const surfaceDetail=`
   grit+=grainPatch(p*2.1,.14*density,1.,footprint*2.1)*loose;
   grit+=grainPatch(p*13.7,min(1.,(.32+.56*cut)*density),0.,footprint*13.7)*loose;
   grit+=grainPatch(p*59.1,density,0.,footprint*59.1);
-  float speck=seedAt(floor(p*400.))-.5;
-  grit.z+=speck*(.28+.38*cut)*(1.-smoothstep(.003,.012,footprint));
+  #ifdef PHOTO_RELIEF
+   const mat2 turn=mat2(.8,-.6,.6,.8);
+   vec3 sand=finesAt(p,.0025,footprint);
+   vec3 crumbs=finesAt(turn*p,.008,footprint);
+   // Height range one tenth of the pitch. Cancel the final grit gain.
+   grit.xy+=(.1/.34)*loose*(sand.xy+crumbs.xy*turn);
+   grit.z+=sand.z*(.28+.38*cut);
+  #else
+   float speck=seedAt(floor(p*400.))-.5;
+   grit.z+=speck*(.28+.38*cut)*(1.-smoothstep(.003,.012,footprint));
+  #endif
   vec3 tread=imprint(p,tr,footprint);
   grit.z+=tread.z;
   tg+=tread.xy*(nearby/.018);

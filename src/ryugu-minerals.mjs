@@ -2,6 +2,9 @@
 // passes share vertex offsets. Picking still uses the measured ground.
 import * as T from 'three'
 import {stoneRange} from './ryugu-stones.mjs'
+import {lunar} from './regolith.mjs'
+import {photoDisc} from './photo-disc.mjs'
+import {localLight} from './photo-light.mjs'
 
 // A tileable fracture field. RG hold slopes, B rough flakes and inclusions,
 // A the valleys between neighbouring grains. Mipmaps integrate subpixel detail.
@@ -116,8 +119,18 @@ const color=`
  diffuseColor.rgb*=max(.18,base*(1.-.85*vein)+.74*fleck);
  float band=length(rock-cut.xyz)+.09*(b.x-.5);
  diffuseColor.rgb*=1.-.61*cut.w*(1.-smoothstep(.27,.42,band));
+ #ifdef PHOTO_FIELD
+  if(localImage.x!=0.)
+ #endif
  diffuseColor.rgb*=mix(vec3(1.),vec3(2.3,1.7,.8),litBlock);
  vec3 slopes=(coarse*g0+fines*g1+.86*g2)*axes;
+ #ifdef PHOTO_RELIEF
+  // A fourth, mip-filtered octave on the same body-fixed projections.
+  vec3 g3;
+  vec2 spare;
+  layer((p+.009*sin(q.yzx*31.2))*8.,w,g3,spare);
+  slopes+=.65*(g3*axes)*(1.-smoothstep(.001,.008,length(fwidth(rock))));
+ #endif
 `
 const normals=`
  vec3 dir=mat3(viewMatrix)*slopes;
@@ -126,11 +139,13 @@ const normals=`
 
 let field
 export function minerals(){
+ const disc=photoDisc()
  const shared={cut:{value:new T.Vector4()},hoverId:{value:-1},
   focusPoint:{value:new T.Vector3()},foot:{value:new T.Vector3()},fractures:{value:field??=fractureField()}}
  function material(type){
   const bed=type==='bed',loose=type==='loose'
   const m=new T.MeshStandardMaterial({vertexColors:true,roughness:1})
+  m.userData.soil=true
   m.shadowSide=loose?T.BackSide:T.DoubleSide
   const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking})
   const vertex=(sh,visible)=>{
@@ -156,10 +171,24 @@ export function minerals(){
    sh.fragmentShader=(bed?'#define RYUGU_BED\n':'')+surface+sh.fragmentShader
     .replace('#include <color_fragment>','$&\n'+color)
     .replace('#include <normal_fragment_maps>','$&\n'+normals)
+   // Same granular phase-law assumption as lunar soil. Retain the
+   // asteroid's own albedo, geographic normals and incident irradiance.
+   if(m.defines.PHOTO_DISK)sh.fragmentShader=lunar(sh.fragmentShader)
+   disc.bind(sh,!!m.defines.PHOTO_SUN)
+   localLight(sh,m)
+   // The bed's RGB is a constant albedo times contactShade. Move
+   // the latter out of the directly lit paint and into indirect light.
+   if(bed&&m.defines.PHOTO_CONTACT)sh.fragmentShader=sh.fragmentShader
+    .replace('#include <color_fragment>',`$&
+     float bedVisibility=clamp(vColor.r/.046,1e-6,1.);
+     diffuseColor.rgb/=bedVisibility;`)
+    .replace('#include <aomap_fragment>',`$&
+     reflectedLight.indirectDiffuse*=bedVisibility;
+     reflectedLight.indirectSpecular*=bedVisibility;`)
   }
   depth.customProgramCacheKey=()=>'depth'+type
   depth.onBeforeCompile=sh=>vertex(sh,false)
   return {m,depth}
  }
- return {shared,bed:material('bed'),block:material('block'),loose:material('loose')}
+ return {shared,sunDisc:disc.update,bed:material('bed'),block:material('block'),loose:material('loose')}
 }

@@ -12,6 +12,7 @@ with sync_playwright() as sw:
         page=browser.new_page(viewport=dict(width=800,height=500))
         page.on('pageerror',lambda e:errors.append(str(e)))
         page.on('console',lambda m:errors.append(m.text[:1000]) if m.type=='error' else None)
+        page.on('console',lambda m:errors.append(m.text[:1000]) if 'GL_INVALID_' in m.text else None)
         return page
     page=new_page()
     page.goto(url+'?manual')
@@ -19,15 +20,26 @@ with sync_playwright() as sw:
     assert page.evaluate("lab.worker")
     before=page.evaluate("JSON.stringify(lab.w)")
     page.evaluate("()=>lab.cmd('graphics')")
-    assert page.locator('[data-graphics]').count()==20
+    # Twenty legacy controls and eight independent photographic options.
+    assert page.locator('[data-graphics]').count()==28
     for width in [320,800]:
         page.set_viewport_size(dict(width=width,height=500))
         assert page.locator('.modal').evaluate('m=>m.scrollWidth<=m.clientWidth+1')
-    for level in ['low','medium','high','ultra','vr','low','high']:
+    for level in ['low','medium','high','ultra','photoreal','ultra','photoreal','vr','low','high']:
         page.locator(f'[data-key="gPreset:{level}"]').click()
         page.evaluate('()=>lab.adapt()')
         assert page.evaluate('lab.u.graphics.preset')==level
         assert page.evaluate('JSON.stringify(lab.w)')==before
+        if level=='photoreal':
+            assert page.evaluate("JSON.parse(localStorage.getItem('lrfs39.graphics')).level")==level
+            assert page.evaluate('lab.w.v===39')
+            page.evaluate('()=>{for(let i=1;i<=31;i++)lab.benchmark(0,100*i)}')
+            assert page.locator('#graphicsAlert').is_visible()
+            assert page.evaluate("lab.u.graphics.level==='photoreal'&&lab.u.renderScale===lab.u.graphics.scale")
+            page.locator('[data-graphics="photoFinish"]').uncheck()
+            page.evaluate('()=>lab.adapt()')
+            assert page.evaluate("lab.u.graphics.preset==='custom'&&!lab.u.graphics.photoFinish")
+            assert page.evaluate('JSON.stringify(lab.w)')==before
     page.locator('[data-graphics="aa"]').select_option('2')
     page.locator('[data-graphics="adaptive"]').check()
     page.locator('[data-graphics="grain"]').check()
@@ -43,7 +55,7 @@ with sync_playwright() as sw:
     assert page.evaluate("lab.u.graphics")==saved
     # Compare actual render passes at fixed world ticks, including scores and soil.
     states=[]
-    for quality in ['low','medium','high','ultra']:
+    for quality in ['low','medium','high','ultra','photoreal']:
         page.reload()
         states.append(page.evaluate("""level=>{
           lab.render(9);lab.cmd('gPreset:'+level);lab.cmd('close');lab.cmd('m:drive');lab.cmd('collect')
@@ -65,7 +77,7 @@ with sync_playwright() as sw:
     # Open the eight product previews before the asynchronous meter's
     # fence can resolve. All eight used to read the same empty pixels.
     page.reload()
-    previews=page.evaluate("""()=>{
+    previews=page.evaluate("""async ()=>{
     lab.w.realism.structure=true
     lab.cmd('m:build');lab.render(9)
     lab.benchmark(.2)
@@ -73,6 +85,9 @@ with sync_playwright() as sw:
     const busy=!!gl.getParameter(gl.PIXEL_PACK_BUFFER_BINDING)
     lab.cmd('shapes')
     const imgs=[...document.querySelectorAll('#shapeList img')]
+    for(let i=0;i<300&&imgs.some(img=>!img.src);i++)await new Promise(requestAnimationFrame)
+    await Promise.all(imgs.map(img=>img.decode()))
+    lab.adapt()
     return [busy,imgs.length,new Set(imgs.map(img=>img.src)).size,gl.getError()]
 }""")
     assert previews==[False,8,8,0], previews
@@ -98,4 +113,4 @@ with sync_playwright() as sw:
     assert 'WebGL' in page.locator('#graphicsAlert').inner_text()
     browser.close()
 assert not errors, errors[:3]
-print('PASS graphic controls, remeasurement, v34 save equality across four qualities and Blob worker, no-WebGL map')
+print('PASS graphic controls, remeasurement, v39 save equality across five qualities and Blob worker, no-WebGL map')

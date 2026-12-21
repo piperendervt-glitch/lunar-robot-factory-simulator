@@ -9,6 +9,8 @@ import {arm,reflector} from './hardware.mjs'
 import {paneMaterial} from './optical-view.mjs'
 import {spaceSky,surfaceSky} from './planets.mjs'
 import {SENSOR,optics} from './exposure.mjs'
+import {photoFinish} from './photo-finish.mjs'
+import {localLight} from './photo-light.mjs'
 import {skyIrradiance} from './star-view.mjs'
 import {ryuguSky,AU} from './ryugu-orbit.mjs'
 import {WORLD,rockById,lightAt,height,radius} from './ryugu-world.mjs'
@@ -168,6 +170,8 @@ export function onBed(parent,x,y){
 
 function machine(parent){
  const metal=new T.MeshStandardMaterial({vertexColors:true,metalness:.24,roughness:.46})
+ metal.userData.hardware=true
+ metal.onBeforeCompile=sh=>localLight(sh,metal)
  const make=(o,fn,...v)=>{
   const part=add(o,new T.Mesh(withDetail(()=>pack(fn)),metal),...v)
   part.castShadow=part.receiveShadow=true
@@ -312,7 +316,8 @@ function machine(parent){
   lathe([[-2.7,.243],[-2.7,.273],[-2.239,.119],[-2.17,.152],[-2.17,.103],[-2.7,.243]],iron,24)
  })
  let prev
- return ({back,local,m,s,sun,articulate,land})=>{
+ return ({back,local,m,s,sun,articulate,land,graphics})=>{
+  photoFinish(metal,graphics)
   bus.visible=local||!back
   capsule.visible=!local||!back
   capsule.position.set(...(back?[0,0,0]:[-.626,.02,.42]))
@@ -495,7 +500,7 @@ function mapView(ry,q,controls,state,w,h){
  pointerLabel(q,ry,w,h,hover)
 }
 
-export function ryuguView(renderer,stars,environment,expose,articulate){
+export function ryuguView(renderer,stars,environment,expose,articulate,surround){
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(42,1,.025,6000)
  const light=new T.DirectionalLight(0xfff6ea),fill=new T.AmbientLight(0xdbe6ff)
  const bounce=new T.HemisphereLight(0x000000,0xfff6ea,0)
@@ -549,7 +554,7 @@ export function ryuguView(renderer,stars,environment,expose,articulate){
   world.quaternion.identity()
   if(local||nearRock)land??=landscape(scene)
   if(land)land.object.visible=local||nearRock
-  if(land?.object.visible)land.detail(controls.hover,s)
+  if(land?.object.visible)land.detail(controls.hover,s,u.graphics)
   if(local){
    world.position.copy(groundPoint(s))
    world.quaternion.copy(tangent(s,s.z<.01))
@@ -649,7 +654,7 @@ export function ryuguView(renderer,stars,environment,expose,articulate){
   }
   if(world.visible){
    const incident=sun.clone().applyQuaternion(world.quaternion.clone().invert())
-   poseMachine({back,local,m,s,sun:incident,articulate,land})
+   poseMachine({back,local,m,s,sun:incident,articulate,land,graphics:u.graphics})
   }
   camera.fov=fov;camera.aspect=aspect;camera.near=body?1:back?.01:.033
   camera.far=Math.max(6000,2*camera.position.length())
@@ -683,6 +688,8 @@ export function ryuguView(renderer,stars,environment,expose,articulate){
   light.position.copy(goal).addScaledVector(sun,2*span)
   Object.assign(light.shadow.camera,{left:-span,right:span,bottom:-span,top:span,near:.1,far:4*span})
   light.shadow.camera.updateProjectionMatrix()
+  if(land?.object.visible)land.sunDisc(data.au,light.shadow.camera)
+  scene.userData.groundFlux=local?bounce.intensity:null
   light.shadow.normalBias=detail?2.25*span/pixels:span*.00095
   const close=!local&&!body&&moon.length()<1.6e9
   near.mesh.visible=close
@@ -692,7 +699,7 @@ export function ryuguView(renderer,stars,environment,expose,articulate){
   // In the brightness-enhanced diagram a camera cut from the Moon
   // should not leave the instrument black while its meter adjusts.
   const cameraUI=nightGain>1?{...u,optics:{...u.optics,speed:150}}:u
-  expose(scene,camera,sun,frame.multiply(ecliptic),dt,cameraUI)
+  surround.withMap(scene,u.graphics,local?{site,sun,intensity}:null,()=>expose(scene,camera,sun,frame.multiply(ecliptic),dt,cameraUI))
   if(cameraUI!==u&&cameraUI.exposure)u.exposure=cameraUI.exposure
   const project=v=>{
    const p=v.clone().project(camera)
