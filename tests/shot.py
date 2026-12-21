@@ -3,6 +3,22 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 out=Path(sys.argv[1]);script=sys.argv[2] if len(sys.argv)>2 else ''
 steps=json.loads(script) if script else []
+if len(steps)==1 and steps[0].get('hands')=='luna47':
+    from luna47hands import run
+    out.mkdir(exist_ok=True,parents=True)
+    flat=steps[0].get('flat',False)
+    with sync_playwright() as sw:
+        args=['--disable-webgl'] if flat else ['--enable-webgl','--ignore-gpu-blocklist']
+        b=sw.chromium.launch(channel='chrome',args=args)
+        try:
+            for lang,width,height in [('ja-JP',1600,900),('en-US',390,844)]:
+                if steps[0].get('lang',lang[:2])!=lang[:2]:continue
+                page=b.new_page(offline=True,viewport={'width':width,'height':height},locale=lang)
+                run(page,lambda name:page.screenshot(path=out/(name+'.png'),timeout=60000),lang[:2],flat)
+                page.close()
+        finally:
+            b.close()
+    sys.exit()
 if len(steps)==1 and steps[0].get('hands') in ('haul44','pace44','starts44','icons45','ryugu46'):
     # Use the unmodified title screen, offline and without the lab or JS hooks.
     if steps[0]['hands']=='haul44':

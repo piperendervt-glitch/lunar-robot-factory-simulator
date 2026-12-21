@@ -1,3 +1,9 @@
+Project provenance (first-party)
+Wave plate lab — simulation and examples adapted from the project owner's
+separate LUNA 60 3D project. Rendering uses the Three.js version listed below.
+
+Third-party credits
+
 Ryugu shape model — ISAS/JAXA
 Hayabusa2, SHAPE_SFM_49k_v20180804.obj, Watanabe et al. (2019),
 Science 364, 268–272, https://doi.org/10.1126/science.aav8032

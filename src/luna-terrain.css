@@ -1,0 +1,12 @@
+.luna-terrain{font-size:.78rem;line-height:1.4;color:var(--p)}
+.luna-terrain :is(.lu-land-title,.lu-land-rule,.lu-land-scale){display:flex;align-items:center;gap:7px}
+.luna-terrain .lu-land-title{flex-wrap:wrap;color:var(--w);font-size:.86rem}
+.luna-terrain .lu-land-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:6px 0}
+.luna-terrain figure{margin:0;min-width:0}
+.luna-terrain figcaption{text-align:center}
+.luna-terrain canvas{position:static;display:block;width:min(100%,148px);height:auto;aspect-ratio:1;margin:4px auto 6px;image-rendering:pixelated;outline:1px solid var(--l);touch-action:pan-y}
+.luna-terrain figure div{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 3px}
+.luna-terrain figure b{font:700 .81rem/1.5 var(--mono);color:var(--w);margin-left:auto;white-space:nowrap}
+.luna-terrain b.lu-over{color:var(--gold)}
+.luna-terrain .lu-land-scale span{height:7px;flex:1;border:1px solid var(--l)}
+.luna-terrain .lu-land-rule{margin-top:6px}
