@@ -100,10 +100,17 @@ function compare(start,seconds){
 }
 {
  const w=init()
- target(w,0,'point',null,{x:-1,y:-1}) // inside the bay wall
+ // A known wall is refused before departure. Block a previously
+ // passable route in flight to exercise a real stall and manual retry.
+ assert.equal(target(w,0,'point',null,{x:-1,y:-1}),false)
+ const end={x:-1,y:-9}
+ assert.ok(target(w,0,'point',null,end))
+ w.landers.push({...end,tier:'small',items:{}})
  advanceTicks(w,60*30,undefined,w=>w.events.length)
  assert.equal(w.events.pop(),'stalled')
  assert.ok(w.rovers[0].stalled)
+ assert.equal(w.history.at(-1).detail,'lander')
+ w.landers.pop()
  retry(w)
  assert.equal(w.rovers[0].goal.id,-2)
  assert.ok(!w.rovers[0].stalled)

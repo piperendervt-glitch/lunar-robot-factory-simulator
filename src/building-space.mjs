@@ -26,12 +26,18 @@ function nearby(w,x,y,span=2){
   cache={buckets,n:parts.length,rev:w.rev}
   maps.set(parts,cache)
  }
+ // Adjacent wheels frequently use the very same buckets. Retain only
+ // the candidate references, never the exact deck or collision result.
+ const left=Math.floor((x-span)/4),right=Math.floor((x+span)/4)
+ const bottom=Math.floor((y-span)/4),top=Math.floor((y+span)/4)
+ if(cache.left===left&&cache.right===right&&cache.bottom===bottom&&cache.top===top)return cache.found
  const found=[]
- for(let i=Math.floor((x-span)/4);i<=Math.floor((x+span)/4);i++)
-  for(let j=Math.floor((y-span)/4);j<=Math.floor((y+span)/4);j++){
+ for(let i=left;i<=right;i++)
+  for(let j=bottom;j<=top;j++){
    const bucket=cache.buckets.get(4096*i+j)
    if(bucket)found.push(...bucket)
   }
+ cache.left=left;cache.right=right;cache.top=top;cache.bottom=bottom;cache.found=found
  return found
 }
 

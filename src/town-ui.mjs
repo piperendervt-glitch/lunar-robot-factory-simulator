@@ -1,6 +1,9 @@
+import {routeBill} from './production-items.mjs'
+import {townIcon,escapeHTML} from './icons.mjs'
 import {blueprints,buildingKinds,materials} from './architecture.mjs'
 import {townQuote,townStock,habKinds} from './town.mjs'
 import {fold} from './panel.mjs'
+import {blockedWork} from './route-report.mjs'
 import {habitatPreview,habitatHTML} from './habitat-ui.mjs'
 import {itemName} from './manifest.mjs'
 import {metalName} from './metallurgy.mjs'
@@ -13,26 +16,29 @@ import {comparison,siteMeter} from './deep-ui.mjs'
 const shells={pod:'earthPod',tunnel:'earthTunnel',lock:'earthLock'}
 const types={...blueprints,...buildingKinds}
 const title=(k,D)=>types[k]?D(types[k].en,types[k].ja):shells[k]?itemName(shells[k],D(false,true)):
- k==='probe'?D('Pilot bore','試掘'):k==='blueprint'?D('Blueprint','青写真'):k==='resupplyPatch'?D('Patch','補修材'):D('Electronics','電子部品')
+ k==='iron'?D('Lunar shell','月で作った殻'):k==='probe'?D('Pilot bore','試掘'):k==='blueprint'?D('Blueprint','青写真'):k==='resupplyPatch'?D('Patch','補修材'):D('Electronics','電子部品')
 export const townToken=(key,D)=>title(key,D)
 export const townDraft=(kind,x=6,y=-9)=>({kind,x,y,level:0,nx:1,ny:1,rot:0,material:'ceramic',
  shell:'cloth',method:'',depth:2,mm:1.5,use:'home',outlet:0,support:false,insulated:false,
  sand:kind==='store'?.08:kind==='shield'?.125:0,mode:'air',window:false,patch:false,extended:false,chain:false,index:0})
-export function townCards(w,section,{D,button}){
- const card=(k,label,hint)=>button(k,label+'<small>'+hint+'</small>')
- if(section==='living')return habKinds.map(k=>{
-  const [kg,m3]=townCargo[shells[k]]
-  return card('town:'+k,title(k,D),kg+' kg · '+m3+' m³ + '+D('rigid ring','連結枠'))
- }).join('')+card('town:iron',D('Lunar shell & underground','月で作った殻・地下室'),D('Beam weld · trench · adit','電子ビーム溶接・埋め戻し・横穴'))+
-  card('town:probe',D('Pilot bore','試掘'),D('Measure rock strength','地山の強さを測定'))+
-  card('town:shield',title('shield',D),D('Posts + roof + regolith','支柱・屋根・遮蔽砂'))+
-  card('rooms:0',D('Habitat control','居住区の管理'),D('Inflation, hatches, leak tests & readiness','展開・ハッチ・気密試験・点検表'))+
+export function townCards(w,section,{D},card){
+ if(section==='living'){
+  for(const k of habKinds){
+   const [kg,m3]=townCargo[shells[k]]
+   card('town:'+k,title(k,D),kg+' kg · '+m3+' m³ + '+D('rigid ring','連結枠'))
+  }
+  card('town:iron',D('Lunar shell & underground','月で作った殻・地下室'),D('Beam weld · trench · adit','電子ビーム溶接・埋め戻し・横穴'))
+  card('town:probe',D('Pilot bore','試掘'),D('Measure rock strength','地山の強さを測定'))
+  card('town:shield',title('shield',D),D('Posts + roof + regolith','支柱・屋根・遮蔽砂'))
+  card('rooms:0',D('Habitat control','居住区の管理'),D('Inflation, hatches, leak tests & readiness','展開・ハッチ・気密試験・点検表'))
   card('supply',D('Resupply','補給便'),D('Import shells, fittings, N₂ and water','殻・枠・窓・窒素・水を輸入'))
- return Object.keys(types).map(k=>card('town:'+k,title(k,D),blueprints[k]?
-  D('Example · ','手本 ・ ')+blueprints[k].pieces.length+D(' pieces',' 部材'):k==='crane'?D('4 m reach','作業半径 4 m'):D('2 m bay','2 m 区画'))).join('')+
-  w.blueprints.map((t,i)=>card('town:blueprint:'+i,D('Blueprint ','青写真 ')+t.name,t.pieces.length+D(' pieces',' 部材'))).join('')+
-  card('category:structure',D('Rail grid · 1 m','レール規格 ・ 1 m'),D('Frame, eight profiles, joints & ties','フレーム・8形状・継手・タイロッド'))+
-  card('ops',D('Electronics store','チップの備蓄'),D('Deliver to a finished store','完成した倉庫へ搬入'))
+  return
+ }
+ for(const k of Object.keys(types))card('town:'+k,title(k,D),blueprints[k]?
+  D('Example · ','手本 ・ ')+blueprints[k].pieces.length+D(' pieces',' 部材'):k==='crane'?D('4 m reach','作業半径 4 m'):D('2 m bay','2 m 区画'))
+ for(const [i,t] of w.blueprints.entries())card('town:blueprint:'+i,D('Blueprint ','青写真 ')+escapeHTML(t.name),t.pieces.length+D(' pieces',' 部材'))
+ card('category:structure',D('Rail grid · 1 m','レール規格 ・ 1 m'),D('Frame, eight profiles, joints & ties','フレーム・8形状・継手・タイロッド'))
+ card('ops',D('Electronics store','チップの備蓄'),D('Deliver to a finished store','完成した倉庫へ搬入'))
 }
 const num=(v,n=1)=>Number(v||0).toFixed(n)
 const pair=(k,v)=>'<div class="spread"><small>'+k+'</small><b class="mono">'+v+'</b></div>'
@@ -67,9 +73,9 @@ function shellOptions(w,p,D){
 }
 export function townEditor(w,p,ui){
  const {D,ja,button,duration}=ui,k=p.kind,hab=habKinds.includes(k),blue=k==='blueprint'
- const head=t=>'<div class="spread"><h2>'+t+'</h2>'+button('m:base',D('Close','閉じる'))+'</div>'
+ const head=t=>'<div class="spread"><h2>'+(k==='rooms'||k==='retrieve'||k==='stow'||k==='resupplyPatch'||k==='deliverSeals'?'':townIcon(w,p,t))+t+'</h2>'+button('m:base',D('Close','閉じる'))+'</div>'
  const rooms=row(button('rooms:0',D('Checklist','点検表'),p.room===0?'sel':'')+w.habitats.map(h=>
-  button('rooms:'+h.id,title(h.kind,D)+' #'+h.id,h.id===p.room?'sel':'',false,title(h.kind,D)+' · '+h.x+', '+h.y+' m')).join(''))
+  button('rooms:'+h.id,townIcon(w,h,title(h.kind,D))+title(h.kind,D)+' #'+h.id,h.id===p.room?'sel':'',false,title(h.kind,D)+' · '+h.x+', '+h.y+' m')).join(''))
  if(k==='rooms'){
   const h=w.habitats.find(t=>t.id===p.room)
   const actions=button('category:living',D('Build','建設一覧'))+(h?button('walk:'+h.id,D('Walk in','内部見学'),'',h.inflate<1)+
@@ -95,8 +101,7 @@ export function townEditor(w,p,ui){
   html+=pair(D('Crew','担当'),D('Mining rover 01 + builder ','採掘ローバー 01 ＋ 結合ロボット ')+(q.who==null?'—':q.who?'B':'A')+(q.crane?' + '+title('crane',D):''))+
    pair(D('Mass / runs','質量・往復'),num(q.kg)+' kg · '+q.trips+D(' trips',' 往復'))+
    pair(D('Nominal time','工期の目安'),duration(q.eta||0))+
-   '<div class="routeBill">'+Object.entries(q.parts).map(([k,n])=>'<span class="'+(q.missing?.includes(k)?'red':'')+'">'+
-   (townCargo[k]||k==='seal'?itemName(k,ja):metalName(k,ja))+' '+num(n,Number.isInteger(n)?0:2)+' / '+num(townStock(w,k),1)+'</span>').join('')+'</div>'
+   routeBill(w,q,townStock,n=>num(n,Number.isInteger(n)?0:2),ui)
  }
  if(!hab&&!q.incomplete&&q.pieces?.length)html+=pair(D('Stress / buckling','応力比 / 座屈比'),num(q.stress,2)+' × / '+num(q.buckling,2)+' ×')+
   pair(D('Stress / tilt / settlement','応力・傾き・沈下'),num(q.mpa,2)+' MPa · '+num(q.tilt,2)+'° · '+num(1000*q.settlement,1)+' mm')+
@@ -108,6 +113,7 @@ export function townEditor(w,p,ui){
  if(q.err)html+='<small class="red">'+(errors[q.err]?D(...errors[q.err]):q.err)+'</small>'
  html+=row(button('townLay',D('Build','施工を指示'),'hot',!!q.err)+button('category:'+(hab?'living':'architecture'),D('Catalog','建設一覧'))+button('register',D('Assign','登録')))
  if(j)html+=pair(D('Site','施工中'),(j.plan.shell?D('Rigid vessel','剛体与圧区画'):title(j.plan.kind,D))+' · '+j.trip+' / '+j.trips)+pair(D('Phase','工程'),D(j.phase,phases[j.phase])+' · '+num(j.installed)+' / '+num(j.kg)+' kg')
+ if(j)html+=blockedWork(w,D,button)
  if(j?.plan.shell==='iron'||j?.dig)html+=pair(D('Tool / energy','機具・積算'),num(j.siteKW,2)+' kW · '+num(j.siteKWh,2)+' kWh')+
   (j.dig?pair(D('Excavated / wear','掘削量・刃の摩耗'),num(j.excavated/1000,2)+' t · '+num(100*j.wear)+'%'):'')
  if(j?.dig){

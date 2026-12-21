@@ -3,7 +3,8 @@ import {levels} from './realism.mjs'
 import {launchCost} from './economy.mjs'
 import {flights} from './supply.mjs'
 import {rates} from './power.mjs'
-import {oxygenCapacity,TANK_H2,oxygenYield} from './industry.mjs'
+import {oxygenCapacity,TANK_H2,oxygenYield,extraction} from './industry.mjs'
+import {icon} from './icons.mjs'
 import {servicePanel} from './services-panel.mjs'
 import {replicationStatus} from './machine-ui.mjs'
 import {fold} from './panel.mjs'
@@ -91,20 +92,28 @@ export function economy(w,ui,tab){
  }else if(tab==='industry'){
   const r=rates(w)
   const supply=kind=>w.equipment[kind]?D('Installed','据付済み'):D('Not installed','未搭載')
+  const a=r.input||extraction(w),flow=w.tip?0:r.extractor*3.6e6/a.energy
+  const material=(id,label,rate)=>'<span>'+icon('metal:'+id,label)+label+' <b>'+num(rate,3)+' kg/h</b></span>'
+  const inlet=a.ice?a.melt?material('ice',D('Ice','氷'),flow):material('water',D('Water','水'),flow):
+   material('tailings',D('Coarse grains','粗い粒'),flow)
+  const outlet=a.melt?material('water',D('Water','水'),flow):material('oxygen',D('Oxygen','酸素'),flow*a.oxygen)+' + '+
+   (a.ice?material('hydrogen',D('Hydrogen','水素'),flow*a.hydrogen):material('slag',D('Slag','スラグ'),flow*(1-a.oxygen)))
+  const plant=(k,title)=>icon('cargo:'+k,title)+title
   s+=button('metals:0',D('Smelter & printer','溶融電解炉と金属3Dプリンタ'))+'<h3>'+D('Oxygen & hydrogen','酸素と水素')+'</h3>'+
-   line(D('Extractor','酸素抽出装置')+' · '+supply('extractor'),num(r.extractor)+' kW')+
+   line(plant('extractor',D('Extractor','酸素抽出装置'))+' · '+supply('extractor'),num(r.extractor)+' kW')+
+   '<div class="prod-stock prod-split">'+inlet+' → '+outlet+'</div>'+
    '<div class="row">'+button('iceInput:dry',D('Extract from coarse grains','粗い粒を電解'),!w.feedIce?'sel':'')+
    button('iceInput:ice',D('Melt & split','融解・水を電解'),w.feedIce?'sel':'')+button('polar',D('Mine ice','採氷'))+'</div>'+
-   line(D('Ice / water','氷 / 水'),num(w.ice,3)+' / '+num(w.water,3)+' kg')+
+   line(icon('metal:ice',D('Ice','氷'))+icon('metal:water',D('Water','水'))+D('Ice / water','氷 / 水'),num(w.ice,3)+' / '+num(w.water,3)+' kg')+
    line(D('Coarse grains','ふるいに残った粗い粒'),num(w.tailings)+' kg')+
    line(D('Ilmenite / O₂ yield','イルメナイト / 酸素収率'),num(w.tailingsOre)+'% / '+num(100*oxygenYield(w.tailingsOre))+'%')+
-   line(D('Cryogenic tanks','極低温タンク')+' · '+supply('tank'),num(w.oxygen,4)+' / '+oxygenCapacity(w)+' kg O₂')+
+   line(plant('tank',D('Cryogenic tanks','極低温タンク'))+' · '+supply('tank'),num(w.oxygen,4)+' / '+oxygenCapacity(w)+' kg O₂')+
    line(D('Extracted / boiled off','累計抽出 / 蒸発'),num(w.oxygenMade,4)+' / '+num(w.boiled,4)+' kg')+
-   line(D('Hydrogen · cryogenic','液体水素'),num(w.hydrogen)+' / '+TANK_H2+' kg H₂')
+   line(icon('metal:hydrogen',D('Hydrogen','水素'))+D('Hydrogen · cryogenic','液体水素'),num(w.hydrogen)+' / '+TANK_H2+' kg H₂')
   const reason=w.tip?D('Offline','基地停止'):!w.equipment.rack?supply('rack'):!w.sun.vis?D('Night','夜間'):
    !r.link?D('Link unavailable','回線停止'):r.cool<1?D('Cooling limit','放熱不足'):
    !r.compute?D('Check power and schedule','電力と時間割を確認'):D('Online','提供中')
-  s+='<div class="spread"><h3>'+D('AI compute rack','AI 計算機ラック')+'　<em>'+reason+'</em></h3>'+
+  s+='<div class="spread"><h3>'+plant('rack',D('AI compute rack','AI 計算機ラック'))+'　<em>'+reason+'</em></h3>'+
    (w.equipment.rack?button('watchRack',D('View rack','ラックを見る')):'')+'</div>'+
    line(D('Rack / door cooling capacity','ラック消費 / 扉の放熱能力'),num(r.rackDraw)+' / '+num(r.rejection)+' kW')+
    line(D('Earth link / guest use','地球回線 / 客の使用分'),num(r.link)+' / '+num(r.guestMbps)+' Mbps')+

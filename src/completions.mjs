@@ -8,7 +8,7 @@ import {stopGroups} from './playback.mjs'
 const finished=new Set([...stopGroups.process,...stopGroups.arrival,'stored','podStored','ryuguLoaded',
  'earthResult','reclaim','maintained','crewArrived','crewReturn','evaDone','ryuguUpdate'])
 const danger=new Set(['crewWarning','crewReport','wearWarning','failure','coldPack','emptyPack','portDamage',
- 'tilt','down','broken','slip','launchLost','landingLost','chipFailed','meteor','spill'])
+ 'tilt','down','broken','slip','launchLost','landingLost','chipFailed','meteor','spill','stalled'])
 // In sunlight a moving rover can regain full charge several times on the
 // approach. Its explicit dock order also requires arrival and a full stop.
 const charged=r=>r.kwh>=capacity(r)&&(!r.chargeOrder||docked(r))
@@ -18,7 +18,7 @@ const charged=r=>r.kwh>=capacity(r)&&(!r.chargeOrder||docked(r))
 export function mergeWork(rows,items){
  for(const item of items){
   const group=rows.find(a=>a.type===item.type&&a.where===item.where&&a.id===item.id&&
-    a.action===item.action&&a.reason===item.reason&&a.phase===item.phase)
+    a.action===item.action&&a.reason===item.reason&&a.phase===item.phase&&a.at===item.at&&a.mode===item.mode)
   if(group)Object.assign(group,item,{count:group.count+(item.count||1)})
   else rows.push({count:1,...item})
  }
@@ -60,13 +60,17 @@ export function watchWork(w){
   // The simulation's ten-event buffer may also contain radio chatter.
   // Read durable incidents separately, once and only after downlink.
   while(history<shown.history?.length){
-   const {type,id,t,detail}=shown.history[history++]
+   const entry=shown.history[history++],{type,id,t,detail}=entry
    if(!danger.has(type)&&!finished.has(type))continue
+   if(id==='driver'&&type==='broken'){
+    reported({...entry,where:'driver'})
+    continue
+   }
    const match=/^(rover|builder|cell|tower)(\d+)$/.exec(id)
    const where=match?match[1]+':'+match[2]:type==='crewReport'?'inquiry':type==='crewWarning'?'safety':
     type.startsWith('crew')?'people':type==='evaDone'?'suits':['launchLost','landingLost'].includes(type)?'earth':
     shown.equipment[id]?'equipment:'+id:'base:base'
-   reported({type,id,where,t,detail})
+   reported(type==='stalled'?{...entry,where}:{type,id,where,t,detail})
   }
   // Automated runs deliberately suppress some manual operator prompts.
   if(raw>0&&!shown.raw&&!events.includes('refined'))reported({type:'refined',where:'equipment:sieve',t})

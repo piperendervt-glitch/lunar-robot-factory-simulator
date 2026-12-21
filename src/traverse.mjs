@@ -3,9 +3,9 @@ import {movingTool} from './machine-duty.mjs'
 import {vehicle,heatLeak,sleepHeat,SETPOINT} from './rover.mjs'
 import {ground,roadFactor} from './terrain.mjs'
 import {surveyed} from './lola.mjs'
-import {townBlocked} from './town-space.mjs'
+import {townBlocked,townClearance} from './town-space.mjs'
 import {deckGround,shelter} from './building-space.mjs'
-import {railObstacles,railClearance} from './line-physics.mjs'
+import {position,railClearance} from './line-physics.mjs'
 import {LAMP_WATTS,lampRequest,roverLampWatts} from './lighting.mjs'
 
 // Vehicle centre clearance around the landing frame and the garage
@@ -64,34 +64,118 @@ export const auxiliaryPower=(w,r)=>auxiliaries(w,r).aux
 export const workLight=(w,r,supply)=>auxiliaries(w,r).work*supply
 const skyAtMinute=(t,w)=>sky(t*60,undefined,w)
 
+// The same contact radii as the wheel solver. Capture the current
+// positions for one search only, including vehicles that are moving.
+export const travelClearance={tower:1.3,fission:1.23,guest:2.13,walker:1.02,lander:.53}
+export const roverSeparation=(a,b)=>2*.418+(vehicle(a).D+vehicle(b).D)/2
+export function routeObstacles(w,r,footprint,guest){
+ const list=[]
+ const add=(p,kind,index,radius=travelClearance[kind])=>list.push({p,radius,kind,index})
+ w.landers.forEach((l,i)=>add(l,'lander',i,footprint(l.tier)+travelClearance.lander))
+ if(guest)add(guest,'guest')
+ if(w.fission)add(w.fission,'fission')
+ w.winter?.towers.forEach((p,i)=>add(p,'tower',i))
+ if(w.crew?.eva?.phase==='outside')add(w.crew.eva,'walker')
+ // A survey from an unassigned dock has no rover yet. Check traffic
+ // when dispatching the real one.
+ if(r)w.rovers.forEach((p,i)=>{if(p!==r)add(p,'rover',i,roverSeparation(r,p))})
+ w.lines?.forEach((l,i)=>{
+  if(l.kind==='rail'&&l.ready)for(const c of l.carts)add(position(l,c.s),'rail',i,railClearance)
+ })
+ return list
+}
+// The same 1 m square and rounded corners as the pilot's chassis sweep.
+function debrisGap(p,x,y){
+ const a=Math.abs(p.x-x)-.5,b=Math.abs(p.y-y)-.5
+ return a>0&&b>0?Math.hypot(a,b):Math.max(a,b)
+}
+export function debrisBlocked(w,r,x,y){
+ const radius=roverSeparation(r,r)/2
+ return w.debris.some(p=>p.landed&&debrisGap(p,x,y)<radius&&debrisGap(p,x,y)<debrisGap(p,r.x,r.y))
+}
+
+// Slab intersection against the hull and the two sides of the bay.
+// The last row of the grid represents the southern face, not its interior.
+export const routeY=(x,y)=>y===-2&&x> -8.8&&x<.75?-2.04:y
+function crossesHull(x,y,u,v){
+ if(Math.max(y,v)<=-3.45||Math.min(y,v)>=2.04||Math.min(x,u)>=.75||Math.max(x,u)<=-8.8)return false
+ function crosses(l,r,b,t){
+  const dx=u-x,dy=v-y
+  if(!dx&&(x<=l||x>=r)||!dy&&(y<=b||y>=t))return false
+  const enter=Math.max(0,dx?((dx>0?l:r)-x)/dx:0,dy?((dy>0?b:t)-y)/dy:0)
+  const exit=Math.min(1,dx?((dx>0?r:l)-x)/dx:1,dy?((dy>0?t:b)-y)/dy:1)
+  return enter<exit
+ }
+ return crosses(-8.8,.75,-2.04,2.04)||crosses(-2.2,-1.12,-3.45,-2)||crosses(-.88,.2,-3.45,-2)
+}
+
+// Each midpoint test covers the complete interval by adding its half
+// length to the swept radius. Subdivide only near a wall. This shares
+// the live door, bridge, work site, return pod and rail/debris shapes.
+const townMargin=.64-townClearance
+export function routeCheck(w,start,end,r,footprint,guest){
+ const obstacles=routeObstacles(w,r,footprint,guest)
+ const debris=w.debris?.filter(p=>p.landed)||[],body=roverSeparation(r,r)/2
+ const built=w.buildings?.length||w.habitats?.length||w.port?.bridge?.open||w.driver||
+  w.lineWork||w.ryuguLog?.landings?.length||debris.length
+ function occupied(x,y,margin){
+  return townBlocked(w,x,y,townClearance+margin)||debris.some(p=>debrisGap(p,x,y)<body+margin)
+ }
+ const escaping=built&&occupied(start.x,start.y,townMargin*2)
+ function town(x,y,u,v,half){
+  const a=(x+u)/2,b=(y+v)/2
+  // After a collision the actual start can be inside the extra margin.
+  // Rebuild that margin over the first half metre. Even at the first
+  // point the entire physical contact radius must remain clear.
+  const margin=escaping?townMargin*Math.min(1,Math.max(0,Math.hypot(a-start.x,b-start.y)-half)/.5):townMargin
+  if(!occupied(a,b,margin+half))return true
+  if(half<=(margin<townMargin?1e-6:townMargin/2)||occupied(a,b,margin))return false
+  return town(x,y,a,b,half/2)&&town(a,b,u,v,half/2)
+ }
+ return function clear(x,y,u,v){
+  if(crossesHull(x,y,u,v))return false
+  const dx=u-x,dy=v-y,d2=dx*dx+dy*dy
+  for(const {p,radius,kind} of obstacles){
+   const limit=radius+(kind==='tower'?.3:.25)
+   if(p.x<Math.min(x,u)-limit||p.x>Math.max(x,u)+limit||
+      p.y<Math.min(y,v)-limit||p.y>Math.max(y,v)+limit)continue
+   const a=p.x-x,b=p.y-y,k=a*dx+b*dy
+   // At a contact the only legal escape is a non-inward segment.
+   if(k<=0&&d2&&x===start.x&&y===start.y)continue
+   // Rail transfer points can be closer to the cart than a grid
+   // margin. Approach only if the nearest point is the safe endpoint.
+   if(kind==='rail'&&k>=d2&&u===end.x&&v===end.y&&Math.hypot(u-p.x,v-p.y)>radius)continue
+   const t=d2?Math.max(0,Math.min(1,k/d2)):0
+   if(Math.hypot(a-dx*t,b-dy*t)<=limit)return false
+  }
+  return !built||town(x,y,u,v,Math.sqrt(d2)/2)
+ }
+}
+
 // Sparse half-metre grid. For regional journeys outside the local work
 // zone use longer edges, sampling the same grade and obstacles all the
 // way along each edge. Keep short edges at the ends and near the lander.
 export function polarRoute(w,start,end,vehicle,footprint,guest){
  if(!surveyed(end.x,end.y)||landerWall(end.x,end.y))return null
- const obstacles=w.landers.map(l=>[l,footprint(l.tier)+.75])
- if(guest)obstacles.push([guest,footprint(guest.tier)+.75])
- if(w.fission)obstacles.push([w.fission,1.35])
- for(const t of w.winter?.towers||[])obstacles.push([t,1.6])
- for(const r of w.rovers)if(r!==vehicle&&!r.v&&!r.ramp&&!r.goal&&'v' in vehicle)obstacles.push([r,1.4])
- if(w.lines?.length)railObstacles(w,obstacles)
+ const clear=routeCheck(w,start,end,vehicle,footprint,guest)
  const cache=new Map(),heap=[]
  const tx=Math.round(2*end.x),ty=Math.round(2*end.y)
+ const sx=Math.round(2*start.x),sy=Math.round(2*start.y)
+ if(sx===tx&&sy===ty)return clear(start.x,start.y,end.x,end.y)?[]:null
  const regional=Math.hypot(start.x-end.x,start.y-end.y)>900
- const empty=!w.buildings?.length&&!w.habitats?.length&&!w.port?.bridge?.open&&!w.driver&&!w.lineWork
- const pristine=empty&&!w.terrain.rev&&!w.terrain.estimated&&!obstacles.length
- const blocked=(x,y)=>!surveyed(x,y)||landerWall(x,y===-2?-2.04:y)||townBlocked(w,x,y,.64)||
-  obstacles.some(([p,r])=>Math.abs(x-p.x)<r&&Math.hypot(x-p.x,y-p.y)<r&&
-    !(p.s!=null&&[start,end].some(q=>Math.abs(x-q.x)<=.25&&Math.abs(y-q.y)<=.25&&Math.hypot(q.x-p.x,q.y-p.y)>railClearance)))
+ const pristine=!w.buildings?.length&&!w.terrain.rev&&!w.terrain.estimated
  function node(i,j){
   const k=i+131072*j
   if(cache.has(k))return cache.get(k)
-  const x=i/2,y=j/2
-  if(blocked(x,y)){
+  let x=i/2,y=routeY(x,j/2)
+  const origin=i===sx&&j===sy
+  if(origin){x=start.x;y=start.y}
+  if(i===tx&&j===ty&&!clear(x,y,end.x,end.y)){x=end.x;y=end.y}
+  if(!surveyed(x,y)||!origin&&!clear(x,y,x,y)){
    cache.set(k,null);return null
   }
   const a=Math.abs(tx-i),b=Math.abs(ty-j)
-  const p={i,j,x,y,z:deckGround(x,y,w),cost:Infinity,h:(Math.max(a,b)+.41421356237*Math.min(a,b))*.6}
+  const p={i,j,x,y,z:deckGround(i/2,j/2,w),cost:Infinity,h:(Math.max(a,b)+.41421356237*Math.min(a,b))*.6}
   cache.set(k,p)
   return p
  }
@@ -100,7 +184,6 @@ export function polarRoute(w,start,end,vehicle,footprint,guest){
   let z=p.z
   for(let k=1;k<n;k++){
    const x=p.x+(q.x-p.x)*k/n,y=p.y+(q.y-p.y)*k/n
-   if(!pristine&&blocked(x,y))return false
    const h=pristine?ground(x,y):deckGround(x,y,w)
    if(Math.abs(h-z)>.2*d/n)return false
    z=h
@@ -132,7 +215,7 @@ export function polarRoute(w,start,end,vehicle,footprint,guest){
   }
   return p
  }
- const source=node(Math.round(start.x*2),Math.round(start.y*2)),dest=node(tx,ty)
+ const source=node(sx,sy),dest=node(tx,ty)
  if(!source||!dest)return null
  put(source,0,null)
  while(heap.length&&cache.size<(regional?42000:120000)){
@@ -141,8 +224,12 @@ export function polarRoute(w,start,end,vehicle,footprint,guest){
   if(p===dest){
    const path=[]
    for(let a=p,b;a.prev;b=a,a=a.prev){
-    if(!b||(b.i-a.i)*(a.j-a.prev.j)!==(b.j-a.j)*(a.i-a.prev.i))
-     path.push({x:a.x,y:a.y===-2&&a.x> -8.8&&a.x<.75?-2.04:a.y})
+    const last=path.at(-1)
+    if(!b||(b.i-a.i)*(a.j-a.prev.j)!==(b.j-a.j)*(a.i-a.prev.i)||
+       // An off-grid endpoint may turn a collinear shortcut into a chord.
+       (last.x-a.x)*(a.y-a.prev.y)!==(last.y-a.y)*(a.x-a.prev.x)&&
+       !clear(a.prev.x,a.prev.y,last.x,last.y))
+     path.push({x:a.x,y:a.y})
    }
    return path.reverse()
   }
@@ -155,7 +242,7 @@ export function polarRoute(w,start,end,vehicle,footprint,guest){
    const d=jump>1?Math.hypot(p.x-q.x,p.y-q.y):i&&j?Math.SQRT1_2:.5,grade=Math.abs(q.z-p.z)/d
    if(grade>.2)continue
    const cost=p.cost+d*(1+.6*grade-roadPreference(w,q.x,q.y))
-   if(cost<q.cost&&(jump===1||traversable(p,q,d)))put(q,cost,p)
+   if(cost<q.cost&&clear(p.x,p.y,q.x,q.y)&&(jump===1||traversable(p,q,d)))put(q,cost,p)
   }
  }
  return null

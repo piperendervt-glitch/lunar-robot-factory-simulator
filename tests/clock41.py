@@ -4,7 +4,7 @@ import json
 import os
 from playwright.sync_api import sync_playwright
 
-out = Path('logs/clock41')
+out = Path(os.getenv('SHOT_DIR', 'logs/clock41'))
 out.mkdir(parents=True, exist_ok=True)
 url = Path(os.getenv('QA_HTML', 'play/qa.html')).resolve().as_uri()
 with sync_playwright() as pw:

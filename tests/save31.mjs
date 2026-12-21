@@ -11,7 +11,7 @@ const load=(v,data)=>loadMission(key=>key===slot(v)?data:null)
 const bytes=w=>JSON.stringify(w)
 const current=init()
 assert.equal(MIN_SAVE,22)
-assert.equal(SAVE_VERSION,37)
+assert.equal(SAVE_VERSION,38)
 function check(v,data){
  const saved=JSON.parse(data)
  assert.equal(saved.v,v)

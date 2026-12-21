@@ -33,9 +33,17 @@ export function validCraft(o){
   Object.entries(craftChoices).every(([key,values])=>values.includes(c[key]))&&
   Number.isFinite(c.attitude)&&c.attitude>=0&&c.attitude<=100&&Number.isInteger(c.cuts)&&c.cuts>=1&&c.cuts<=128
 }
+// Older launch orders carry a single checkbox. New orders specify how
+// many 12 kg Earth cradles share the inertial load of the mounted gear.
+export function launchBraces(o){
+ if(o.route!=='driver')return 0
+ const n=o.braces??Number(!!o.brace)
+ return Number.isSafeInteger(n)&&n>=0&&Number.isSafeInteger(30+90*n)?n:NaN
+}
 export function craftLoad(o){
  if(!validCraft(o))return {err:'invalid'}
- const c=o.craft,earth=o.route==='earth',brace=o.route==='driver'&&o.brace
+ const c=o.craft,earth=o.route==='earth',braces=launchBraces(o)
+ if(!Number.isFinite(braces))return {err:'invalid'}
  const {gear,reserve}=o,{panels,mirrors,radio,legs,heater,pack,bag,oven,wheels,attitude,pods}=c
  const base=wheels?'lRover':'lBuilder',pod=pods*c.pod,podDry=pod/5*townCargo.samplePod[0]
  const modules={
@@ -45,10 +53,10 @@ export function craftLoad(o){
  const survey=Object.values(modules).reduce((a,b)=>a+b,0)
  const parts={surveyPack:Math.ceil(Math.max(pack/1.2,bag/18,oven/18,radio)),samplePod:Math.ceil(pod/5),processor:1}
  if(gear)parts.rockClaw=1
- if(brace)parts.launchBrace=1
+ if(braces)parts.launchBrace=braces
  const payload={
   ...modules,pod:podDry,processor:townCargo.processor[0],claw:gear?townCargo.rockClaw[0]:0,
-  brace:brace?townCargo.launchBrace[0]:0
+  brace:braces*townCargo.launchBrace[0]
  }
  const frame={base:earth?(wheels?ROVER.mass:PLANT.carriage):componentMass[base],
   panels:panels*(earth?specs.solar.mass:metalMass.pv),mirrors:mirrors*(earth?specs.mirror.mass:metalMass.reflector)}

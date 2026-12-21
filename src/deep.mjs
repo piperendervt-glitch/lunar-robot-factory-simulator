@@ -19,7 +19,7 @@ export function vessel(h,kpa=h.pressure,K=h.kelvin){
  const radius=h.kind==='pod'?.96:.925
  const load=membrane(kpa,radius,h.mm)
  const strength=h.shell==='glass'?2:weldLimit(h.strength??120,h.defect??.1,K,h.si)
- return {...load,strength,margin:strength-load.stress}
+ return {hoop:load.hoop,axial:load.axial,stress:load.stress,strength,margin:strength-load.stress}
 }
 export function weldLot(w,h){
  const u=draw(w.seed,'plate',h.id),v=draw(w.seed,'seam',h.id)

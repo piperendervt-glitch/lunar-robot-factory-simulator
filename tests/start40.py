@@ -4,10 +4,12 @@ from time import monotonic
 import os
 import sys
 from playwright.sync_api import sync_playwright, expect
+from starts44 import CURRENT
 
-out = Path("logs/hands40-base")
+out = Path(os.getenv("SHOT_DIR", "logs/hands40-base"))
 out.mkdir(parents=True, exist_ok=True)
 ready = "--ready" in sys.argv
+start_day, funds = CURRENT["ready" if ready else "advanced"]
 source = Path(next((a for a in sys.argv[1:] if not a.startswith("--")), "play/LunarRobotFactorySimulator.html"))
 with sync_playwright() as pw:
     browser = pw.chromium.launch(channel=os.getenv("PW_CHANNEL", "chrome"),
@@ -46,8 +48,8 @@ with sync_playwright() as pw:
             expect(button("startBase:ready")).to_have_text("送り出しの準備が整った基地から")
             shot("09-choices")
             click("startBase:ready")
-            expect(page.locator("#elapsed")).to_contain_text("1,439日", timeout=60000)
-            expect(page.locator("#stats")).to_contain_text("7,570 Cr")
+            expect(page.locator("#elapsed")).to_contain_text(f"{start_day:,}日", timeout=60000)
+            expect(page.locator("#stats")).to_contain_text(f"{funds:,} Cr")
             shot("10-ready")
             click("menu")
             click("store")
@@ -55,8 +57,8 @@ with sync_playwright() as pw:
             shot("11-ready-saved")
             click("title")
             click("resume")
-            expect(page.locator("#elapsed")).to_contain_text("1,439日", timeout=60000)
-            expect(page.locator("#stats")).to_contain_text("7,570 Cr")
+            expect(page.locator("#elapsed")).to_contain_text(f"{start_day:,}日", timeout=60000)
+            expect(page.locator("#stats")).to_contain_text(f"{funds:,} Cr")
             shot("12-ready-resumed")
             assert not errors, errors
             record("PASS departure-ready world, save and resume")
@@ -70,7 +72,8 @@ with sync_playwright() as pw:
                 break
             press("Escape")
         click("startBase:advanced")
-        expect(page.locator("#elapsed")).to_contain_text("861", timeout=30000)
+        expect(page.locator("#elapsed")).to_contain_text(f"{start_day:,}日", timeout=30000)
+        expect(page.locator("#stats")).to_contain_text(f"{funds:,} Cr")
         shot("02-base")
         press("1")
         press("e")
@@ -112,7 +115,7 @@ with sync_playwright() as pw:
         shot("07-saved")
         click("title")
         click("resume")
-        expect(page.locator("#elapsed")).to_contain_text("861", timeout=30000)
+        expect(page.locator("#elapsed")).to_contain_text(f"{start_day:,}日", timeout=30000)
         shot("08-resume")
         assert not errors, errors
         record("PASS start, collect, unload, frame, save, resume")

@@ -1,10 +1,34 @@
 import assert from 'node:assert/strict'
-import {init,rates} from '../src/sim.mjs'
+import {init,rates,balance,LEGS} from '../src/sim.mjs'
 import {architectureQuote,installArchitecture,checkBay} from '../src/architecture.mjs'
 import {lunarPanel} from '../src/power.mjs'
 import {trackingLight} from '../src/solar.mjs'
 import {excavate,tread} from '../src/terrain.mjs'
 import {sky} from '../src/physics.mjs'
+
+// The base footprint may reuse a solved pose when a tyre crosses the
+// yard. Compare every spring-dependent output against a cold solve.
+{
+ const w=init(),x=LEGS[0].x,y=1.69
+ function settle(){
+  const b=balance(w)
+  assert.deepEqual(b,balance(structuredClone(w)))
+  w.pitch=b.pitch;w.roll=b.roll;w.sink=b.sink
+  return b.sink
+ }
+ const first=settle()
+ tread(w,{x:8,y:-7,a:0},1500,.2,.1)
+ assert.equal(settle(),first)
+ tread(w,{x,y:y-.457,a:0},1500,.2,.1)
+ const pressed=settle()
+ assert.notEqual(pressed,first)
+ excavate(w,{x,y},.1,.3)
+ assert.notEqual(settle(),pressed)
+ w.water+=1
+ settle()
+ w.cells[0].h+=.01
+ settle()
+}
 
 // Compare the warm survey against a completely fresh solution. Both the
 // initial offsets and the loads can change without moving any terrain.

@@ -4,9 +4,9 @@ import * as T from 'three'
 import {tag} from './selection.mjs'
 import {pack} from './assemblies.mjs'
 import {box as B,cyl as C,rod as R,group,along,lathe,loft,withDetail} from './mesh.mjs'
-import {driverPoint,driverMotion,driverDrop} from './driver-physics.mjs'
-import {MOON} from './physics.mjs'
-import {legFor} from './driver-load.mjs'
+import {driverPoint,driverMotion,driverDrop,driverShoulder} from './driver-physics.mjs'
+import {driverAxis} from './driver-profile.mjs'
+import {loadingSeconds} from './driver-load.mjs'
 import {installed} from './driver-chart.mjs'
 
 const rad=Math.PI/180,sides=[-1,1],white='f2f0e6',orange='de511b',black='17202c',iron='586574',
@@ -17,18 +17,29 @@ const rad=Math.PI/180,sides=[-1,1],white='f2f0e6',orange='de511b',black='17202c'
 // into the simulation. The retaining faces meet the uncut shoulders.
 export function driverSlot(){
  const axis={value:new T.Vector4()},bed={value:new T.Vector3()}
+ // One metre samples of the built floor in horizontal map coordinates.
+ // The texture spans the entire diagonal of the measured DEM.
+ const heights=new Float32Array(256*256)
+ const floor=new T.DataTexture(heights,256,256,T.RedFormat,T.FloatType)
+ floor.needsUpdate=true
+ let last='',built=0
  const clip=`
    if(uBed.x>0.){
     vec2 offset=vWorld.xy-uAxis.xy;
     float along=dot(offset,uAxis.zw);
     float across=dot(offset,vec2(uAxis.w,-uAxis.z));
-    if(along>0.&&along<uBed.x&&abs(across)<.99&&
-     vWorld.z>uBed.y+along*(uBed.z+along/${2*MOON.radius}.))discard;
+    if(along>0.&&along<uBed.x&&abs(across)<.99){
+     int j=int(along);
+     float h0=texelFetch(uFloor,ivec2(j%256,j/256),0).r;
+     float h1=texelFetch(uFloor,ivec2((j+1)%256,(j+1)/256),0).r;
+     if(vWorld.z>uBed.y+mix(h0,h1,fract(along)))discard;
+    }
    }
  `
  function bind(shader){
   shader.uniforms.uAxis=axis;shader.uniforms.uBed=bed
-  shader.fragmentShader='uniform vec4 uAxis;uniform vec3 uBed;\n'+shader.fragmentShader
+  shader.uniforms.uFloor={value:floor}
+  shader.fragmentShader='uniform highp sampler2D uFloor;uniform vec4 uAxis;uniform vec3 uBed;\n'+shader.fragmentShader
    .replace('#include <clipping_planes_fragment>','$&\n'+clip)
  }
  const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking})
@@ -39,9 +50,23 @@ export function driverSlot(){
  }
  return {bind,depth,update(d){
   const length=installed(d)
-  if(!length){bed.value.x=0;return}
+  if(!length){bed.value.x=built=0;return}
   axis.value.set(d.x,d.y,Math.sin(d.az*rad),Math.cos(d.az*rad))
-  bed.value.set(length*Math.cos(d.pitch*rad),d.z0+.016,Math.tan(d.pitch*rad))
+  const end=driverAxis(d,length).d,signature=[d.x,d.y,d.az,d.pitch,d.rc,d.levelAt,d.follow].join()
+  if(last!==signature||built>end){last=signature;built=0}
+  if(built<end){
+   let s=length
+   for(let x=Math.ceil(end);x>=Math.floor(built);x--){
+    let p=driverAxis(d,s)
+    for(let i=0;i<4&&Math.abs(p.d-x)>1e-5;i++){
+     s+=(x-p.d)/Math.cos(p.beta*rad)
+     p=driverAxis(d,s)
+    }
+    heights[x]=p.h
+   }
+   built=end;floor.needsUpdate=true
+  }
+  bed.value.set(end,d.z0+.016,0)
  }}
 }
 
@@ -91,15 +116,15 @@ function coils(length,gap,detail){
  }
 }
 
-function bank(d,s,detail){
+function bank(d,s,detail,switchOnly=false){
  const sign=s%2?1:-1
  group([0,.76*sign,-.535],0,()=>{
-  B(0,0,0,.824,.382,.105,iron,.024)
-  if(d.storage==='flywheel'){
+  if(!switchOnly)B(0,0,0,.824,.382,.105,iron,.024)
+  if(!switchOnly&&d.storage==='flywheel'){
    C(-.212,0,.254,.176,.416,alu,16,.022)
    for(const h of [.108,.412])C(-.212,0,h,.182,.046,sea,16)
    C(-.212,0,.478,.132,.031,iron,16)
-  }else for(const a of sides)for(const b of sides){
+  }else if(!switchOnly)for(const a of sides)for(const b of sides){
    C(-.211+a*.086,.088*b,.25,.081,.39,steel,10)
    C(-.211+a*.086,.088*b,.451,.076,.032,b<0?sea:orange,10)
   }
@@ -116,7 +141,6 @@ function bank(d,s,detail){
 
 function support(a,point,detail){
  const z=a.z-a.ground
- if(z<=2)return
  const foot=point(a,0,-z),top=point(a,0,-.945)
  if(!detail){
   beam(foot,top,.321,.343,'ad9988')
@@ -128,36 +152,45 @@ function support(a,point,detail){
   beam(point(a,y,-z),point(a,y,-.93),.171,.171,'ad9988')
   for(let i=0;i<n;i++)beam(point(a,y,-z+i*h/n),point(a,-y,-z+(i+1)*h/n),.058,.058,alu)
  }
- B(foot[0],foot[1],foot[2],1.5,1.5,.51,'988679',.14)
+ B(foot[0],foot[1],foot[2]+Math.min(0,h-.255),1.5,1.5,.51,'988679',.14)
 }
 
-function guideway(w,d,lo,hi,level,road){
+function guideway(w,d,lo,hi,level,road,f=s=>driverPoint(w,d,s)){
  const yaw=Math.PI/2-d.az*rad,u=Math.cos(yaw),v=Math.sin(yaw)
  const point=(p,y,z)=>[p.x-y*v,p.y+y*u,p.z+z]
  const detailed=level===2
- const f=s=>driverPoint(w,d,s)
  for(let s=lo;s<hi;){
   const t=Math.min(hi,s+(level?1:10)),a=f(s),b=f(t),gap=(d.gap||4)*.001
   const frame=(y,z,width,height,c)=>beam(point(a,y,z),point(b,y,z),width,height,c)
   // The shoulder follows the sampled cut depth. Far blocks take the
   // same 10 m stations as the survey, with one equivalent pier per span.
-  if(Math.min(a.z-a.ground,b.z-b.ground)<2.05){
+  const seg=d.sections[Math.floor(s/100)]??d.job?.seg
+  const fill=seg?.fillHeight??1
+  if(Math.min(a.z-a.ground,b.z-b.ground)<=1.05+fill){
    const cross=p=>{
     const edge=y=>{
-     const [x0,y0]=point(p,y,0)
+     const [x0,y0]=point(p,y*(1+driverShoulder(p.z-p.ground,fill)),0)
      return (level?road(x0,y0):p.ground)-p.z
     }
     return [edge(-1),edge(1)]
    }
    const left=cross(a),right=cross(b)
    for(const [i,sign] of sides.entries()){
-    const face=(p,h)=>[point(p,sign-.023,-1),point(p,sign+.023,-1),
-     point(p,sign+.023,h),point(p,sign-.023,h)]
+    const face=(p,h)=>{
+     const toe=sign*(1+driverShoulder(p.z-p.ground,fill))
+     return [point(p,sign-.023,-1),point(p,sign+.023,-1),point(p,toe+.023,h),point(p,toe-.023,h)]
+    }
     loft([face(a,left[i]),face(b,right[i])],'958677')
    }
    frame(0,-.975,2,.057,'ad9988')
   }
-  if(Math.abs(s%10)<.01)support(a,point,level>0)
+  if(seg?.broken){
+   // The failed span lies on the bench or on the ground beneath it.
+   const down=p=>p.z-p.ground<=1+fill?-.86:p.ground-p.z+.12
+   for(const k of sides)beam(point(a,k*.4,down(a)),point(b,k*.55,down(b)),.17,.18,'ac5943')
+   s=t;continue
+  }
+  if(Math.abs(s%10)<.01&&a.z-a.ground>1+fill)support(a,point,level>0)
   for(const k of sides)frame(k*.469,-.773,.113,.387,iron)
   if(!level){
    frame(0,-.459,1.078,.192,insulator)
@@ -171,7 +204,7 @@ function guideway(w,d,lo,hi,level,road){
    beam(point(a,y,-.922),point(b,y,-.629),.045,.047,steel)
    beam(point(a,y,-.629),point(b,y,-.922),.045,.047,steel)
   }
-  const count=Math.min(d.banks||1,20)
+  const count=seg?.banks??d.banks??1
   const edge=m=>point(f(m),0,0)
   const start=edge(s+Math.min(gap/2,(t-s)/4)),end=edge(t-Math.min(gap/2,(t-s)/4))
   along(start,end,l=>{
@@ -187,7 +220,8 @@ function guideway(w,d,lo,hi,level,road){
  }
 }
 
-function sled(){
+export const bucketScale=kg=>Math.cbrt((kg||10)/10)
+export function sled(){
  B(0,0,-.174,.902,.601,.063,iron,.056,.012)
  for(const k of sides){
   B(0,k*.288,-.11,.925,.057,.134,alu,.018)
@@ -196,7 +230,7 @@ function sled(){
   for(const s of sides)B(k*.309,s*.302,-.185,.19,.06,.014,black)
  }
 }
-function capsule(){
+export function capsule(){
  along([-.31,0,.041],[.31,0,.041],()=>{
   lathe([[0,0],[0,.14],[.04,.183],[.502,.183],[.58,.143],[.62,.07],[.62,0]],white,20)
   for(const s of [.101,.463]){
@@ -206,7 +240,11 @@ function capsule(){
   C(0,0,.607,.086,.029,steel,16)
  })
 }
-function workTrain(){
+// Visual length only. The fixed gauge leaves room on the 10 kg sled
+// for 0.76 m from the capsule's tail to the front of the deck. It carries
+// at most 150 kg. Grow both lengths with the same cube-root convention.
+const cargoScale=kg=>kg>=100?.76/.62*Math.cbrt(kg/150):1
+export function workTrain(){
  B(0,0,.209,1.34,1.23,.191,iron,.089)
  B(-.31,0,.492,.551,1.036,.421,white,.055,.048)
  for(const i of sides){
@@ -215,6 +253,14 @@ function workTrain(){
   R([.511,.482*i,1.087],[.934,.482*i,.621],.067,gold)
   C(.94,.482*i,.472,.079,.335,iron,10)
  }
+}
+// A single support and the adjacent stations, viewed outside the survey.
+export function driverSample(kind,design){
+ if(kind==='coilKit')coils(1,.004,true)
+ else if(kind==='driver'){
+  const line={...design,az:90,sections:[]}
+  guideway(null,line,0,3,2,()=>0,s=>({x:s,y:0,z:2.3,ground:0}))
+ }else bank({storage:kind==='rotorBank'?'flywheel':'capacitor'},0,true,kind==='pulser')
 }
 function loadingBay(){
  // Sealed end of the buried haul line. The lift rises behind the port
@@ -253,7 +299,7 @@ export function driverView(scene,metal){
  }
  return (w,eye,road,goal)=>{
   const d=w?.driver,n=installed(d)
-  const revision=d&&[d.x,d.y,d.z0,d.pitch,d.az,d.storage,d.switching,d.banks,d.gap].join()
+  const revision=d&&[d.x,d.y,d.z0,d.pitch,d.az,d.storage,d.switching,d.banks,d.gap,d.follow,d.levelAt,d.rc].join()
   if(root&&(!n||key!==revision)){
    clear(root);blocks.clear();payloads.length=0
    root=train=bucket=null
@@ -273,13 +319,15 @@ export function driverView(scene,metal){
   const active=new Set()
   for(let s=0;s<n;){
    const width=near<70&&Math.abs(s-projected)<250?10:100
-   const t=Math.min(n,s+width),p=driverPoint(w,d,(s+t)/2)
+   // Keep every cached mesh inside a single repairable section.
+   const t=Math.min(n,s+width,(Math.floor(s/100)+1)*100),p=driverPoint(w,d,(s+t)/2)
    // Match the extra curvature on the existing outer LOLA annulus.
    const r=Math.max(Math.abs(p.x-goal.x),Math.abs(p.y-goal.y))
    if(r<6400){
     const dist=Math.hypot(p.x-eye.x,p.y-eye.y,p.z-eye.z)
     const level=dist<24?2:dist<85?1:0
-    const k=[s,t,level].join()
+    const seg=d.sections[Math.floor(s/100)]
+    const k=[s,t,level,seg?.commissioned,!!seg?.broken,seg?.banks,seg?.fillHeight].join()
     let mesh=blocks.get(k)
     if(!mesh){
      const build=()=>pack(()=>guideway(w,d,s,t,level,road))
@@ -292,10 +340,13 @@ export function driverView(scene,metal){
    s=t
   }
   for(const [k,m] of blocks)if(!active.has(k)){clear(m);blocks.delete(k)}
-  function place(o,p){
+  function place(o,p,scale=1,tail=0,heading=yaw){
    o.visible=true
    o.position.set(p.x,p.y,p.z)
-   o.rotation.set(0,-pitch,yaw,'ZYX')
+   o.rotation.set(0,p.beta==null?-pitch:-p.beta*rad,heading,'ZYX')
+   // Anchor the rear face. Longer equipment must clear the bay door.
+   o.scale.x=scale
+   if(scale!==1)o.translateX(tail*(scale-1))
   }
   if(d.job&&d.job.phase!=='deliver'){
    train??=add(root,pack(workTrain),metal)
@@ -304,18 +355,31 @@ export function driverView(scene,metal){
   if(!bucket)bucket=add(root,withDetail(()=>pack(sled)),metal)
   const s=d.shot,time=s?.launch!=null?w.t-s.launch:0
   const car=s?driverMotion(w,d,s,time).bucket:driverPoint(w,d,0)
-  place(bucket,car)
+  place(bucket,car,bucketScale(d.bucket),.4625)
+  bucket.visible=d.bucket!==0
   let used=0
   if(s&&(s.target==='test'||s.launch==null||time<s.release)){
-   if(s.phase==='load'){
-    const left=legFor(d).seconds-s.elapsed
+   if(s.phase!=='load')place(ensure(used++),car,cargoScale(s.kg),.31)
+   else if(s.kg<100){
+    const left=loadingSeconds(d,s.kg)-s.elapsed
     if(left<12)place(ensure(used++),driverPoint(w,d,-.9*left/12))
-   }else place(ensure(used++),car)
+   }else{
+    // Show the hoist packing one casing, extending it during the
+    // final 12 s of each lift. Power cuts freeze the hoist as well.
+    const on=s.onBucket||0,next=Math.min(s.kg,on+100)
+    const left=loadingSeconds(d,next)-s.elapsed
+    const start=on?cargoScale(on):0
+    const scale=start+(cargoScale(next)-start)*Math.max(0,Math.min(1,1-left/12))
+    if(scale>0)place(ensure(used++),car,scale,.31)
+   }
   }
   for(const f of d.flying||[]){
    if(f.launch==null||w.t>=f.due)continue
    const {payload}=driverMotion(w,d,f,w.t-f.launch)
-   if(Math.hypot(payload.x-eye.x,payload.y-eye.y,payload.z-eye.z)<1000)place(ensure(used++),payload)
+   if(Math.hypot(payload.x-eye.x,payload.y-eye.y,payload.z-eye.z)<1000){
+    payload.beta=driverAxis(d,f.length).beta+(f.dPitch||0)
+    place(ensure(used++),payload,cargoScale(f.kg),.31,yaw-(f.dAz||0)*rad)
+   }
   }
   for(let i=used;i<payloads.length;i++)payloads[i].visible=false
  }

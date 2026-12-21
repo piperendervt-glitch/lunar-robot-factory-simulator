@@ -4,7 +4,7 @@ import {SOLAR,MIRROR,BLOCK,clamp,EARTH_DIR,horizon,terrainLight,SUN_RADIUS} from
 import {ground,NEAR_ICE,SCALE} from './terrain.mjs'
 import {RADIUS,HINGE,OPEN,NOSE_BASE,NOSE_LENGTH,noseRadius} from './hatch.mjs'
 import {towerHub} from './ridge.mjs'
-import {buildingBoxes,habitatProfile} from './building-space.mjs'
+import {buildingBoxes} from './building-space.mjs'
 
 export const RECEIVER=[-2.7,0,2.45]
 // The traverser on cell zero projects farther north than a standard rail.
@@ -24,8 +24,8 @@ function surfacePoint({pitch=0,roll=0,sink=0},[x,y,z]){
 // retain full precision. Quantizing the eye keeps tiny changes of attitude
 // from invalidating an entire horizon table.
 function aperture(w,sun,point){
- const [x,y,z]=surfacePoint(w,point).map(v=>Math.round(v*100)/100)
- return terrainLight(sun,x,y,z,w)
+ const [x,y,z]=surfacePoint(w,point)
+ return terrainLight(sun,Math.round(x*100)/100,Math.round(y*100)/100,Math.round(z*100)/100,w)
 }
 const shipPanels=[[-1.93,2.07,2.46],[-4.43,2.77,2.07],[-7.55,2.77,2.07]]
 
@@ -73,13 +73,24 @@ const ridgePoint=(w,t,z=towerHub(w,t))=>deckSun(w,{x:t.x,y:t.y,z:z+(w.sink||0)})
 // and the receiver. An exactly opposed pair has zero projected area.
 function aim(origin,sun,target){
  const d=delta(target,origin),r=Math.hypot(...d)
- const n=d.map((a,i)=>a/r+sun[i]),l=Math.hypot(...n)
- return l>1e-12?n.map(a=>a/l):axes(sun)[0]
+ const x=d[0]/r+sun[0],y=d[1]/r+sun[1],z=d[2]/r+sun[2],l=Math.hypot(x,y,z)
+ return l>1e-12?[x/l,y/l,z/l]:axes(sun)[0]
+}
+const iceSites=new WeakMap()
+function iceHeight(w){
+ const terrain=w.terrain
+ if(!terrain)return ground(NEAR_ICE.x,NEAR_ICE.y,w)
+ let p=iceSites.get(terrain)
+ if(!p||p.rev!==terrain.rev||p.estimated!==terrain.estimated){
+  p={rev:terrain.rev,estimated:terrain.estimated,z:ground(NEAR_ICE.x,NEAR_ICE.y,w)}
+  iceSites.set(terrain,p)
+ }
+ return p.z
 }
 function destination(w,c){
  if(c.k!=='reflector'||c.aim!=='ice')return RECEIVER
  const {x,y}=NEAR_ICE
- return deckSun(w,{x,y,z:ground(x,y,w)+(w.sink||0)})
+ return deckSun(w,{x,y,z:iceHeight(w)+(w.sink||0)})
 }
 function axes(n){
  const l=Math.hypot(n[0],n[1])
@@ -89,7 +100,15 @@ function axes(n){
 
 // Reuse each occluder across the rays on a single face. The lattice is
 // treated as opaque. Test large tracked wings as oriented rectangles.
-function sight(w,source,sun,target,slot){
+function plateHit({o,n,u,v,half,height=1},p,d,end){
+ const cos=dot(n,d)
+ if(!cos)return false
+ const x=o[0]-p[0],y=o[1]-p[1],z=o[2]-p[2]
+ const t=(n[0]*x+n[1]*y+n[2]*z)/cos
+ return t>0&&t<end&&Math.abs((x*u[0]+y*u[1]+z*u[2])-t*dot(d,u))<=half&&
+  Math.abs((x*v[0]+y*v[1]+z*v[2])-t*dot(d,v))<=height
+}
+function sight(w,source,sun,target,slot,blocked){
  const boxes=[],plates=[]
  const buildings=buildingBoxes(w)
  if(w.equipment&&sun){
@@ -122,7 +141,7 @@ function sight(w,source,sun,target,slot){
    const o=center(c),mirror=k==='mirror'||k==='reflector'
    const n=!sun?up:mirror?aim(o,sun,destination(w,c)):sun
    const [u,v]=axes(n)
-   plates.push({o,n,u,v,half:mirror?1:1.5})
+   plates.push({o,n,u,v,half:mirror?1:1.5,panel:mirror?null:c})
    boxes.push([X-.08,Y-.08,z,X+.08,Y+.08,o[2]])
   }else boxes.push([X-.46,Y-.46,z,X+.46,Y+.46,z+(k==='block'?.3:.74)])
  }
@@ -138,11 +157,9 @@ function sight(w,source,sun,target,slot){
    ray[2]+=w.sink||0
    for(const box of buildings)if(hit(origin,ray,end,box))return false
   }
-  for(const {o,n,u,v,half,height=1} of plates){
-   const cos=dot(n,d)
-   if(!cos)continue
-   const a=delta(o,p),t=dot(n,a)/cos
-   if(t>0&&t<end&&Math.abs(dot(a,u)-t*dot(d,u))<=half&&Math.abs(dot(a,v)-t*dot(d,v))<=height)return false
+  for(const plate of plates)if(plateHit(plate,p,d,end)){
+   if(plate.panel&&blocked)blocked(plate.panel)
+   return false
   }
   return true
  }
@@ -167,23 +184,43 @@ export function earthVisible(w,sun=w.sun){
 const masks=new WeakMap()
 // Quantize tracker attitude to 10 microradians for the ship/plate
 // intersection only. The current solar disc is still tested on every
-// sample, including terrain edits. The key covers every moving occluder.
+// sample, including terrain edits. Compare the individual fields of
+// the previous scene instead of joining a long key on each tick.
+function sameScene(s,w,x,y,z){
+ const e=w.equipment||{}
+ if(!s||s.x!==x||s.y!==y||s.z!==z||s.roll!==w.roll||s.pitch!==w.pitch||s.sink!==w.sink||
+    s.solar!==e.solar||s.reactor!==e.reactor||s.remote!==w.realism?.remote||
+    s.furnace!==e.furnace||s.sieve!==e.sieve||s.rails!==e.rails||
+    s.cells.length!==w.cells.length||s.rev!==w.rev||s.terrain!==w.terrain?.rev||
+    s.buildings!==w.buildings?.length||s.rooms.length!==(w.habitats?.length||0)||
+    s.towers.length!==(w.winter?.towers.length||0))return false
+ for(let i=0;i<s.cells.length;i++){
+  const a=s.cells[i],b=w.cells[i]
+  if(a.id!==b.id||a.k!==b.k||a.x!==b.x||a.y!==b.y||a.z!==b.z||a.h!==b.h||
+     a.dx!==b.slide?.x||a.dy!==b.slide?.y||a.aim!==b.aim)return false
+ }
+ for(let i=0;i<s.towers.length;i++){
+  const a=s.towers[i],b=w.winter.towers[i]
+  if(a.ready!==b.ready||a.x!==b.x||a.y!==b.y||a.height!==b.height)return false
+ }
+ for(let i=0;i<s.rooms.length;i++)if(s.rooms[i]!==w.habitats[i].inflate)return false
+ return true
+}
+function scene(w,x,y,z){
+ const e=w.equipment||{}
+ return {x,y,z,roll:w.roll,pitch:w.pitch,sink:w.sink,rev:w.rev,terrain:w.terrain?.rev,
+  solar:e.solar,reactor:e.reactor,remote:w.realism?.remote,furnace:e.furnace,sieve:e.sieve,rails:e.rails,
+  cells:w.cells.map(b=>({id:b.id,k:b.k,x:b.x,y:b.y,z:b.z,h:b.h,dx:b.slide?.x,dy:b.slide?.y,aim:b.aim})),
+  towers:w.winter?.towers.map(t=>({x:t.x,y:t.y,height:t.height,ready:t.ready}))||[],
+  buildings:w.buildings?.length,rooms:w.habitats?.map(h=>h.inflate)||[]}
+}
 function trackerView(w,sun){
  let key
  if(sun.az!=null){
   const x=Math.round(sun.x*1e5),y=Math.round(sun.y*1e5),z=Math.round(sun.z*1e5)
-  const e=w.equipment||{}
-  key=x+','+y+','+z+','+w.roll+','+w.pitch+','+e.solar+','+e.reactor+','+w.realism?.remote+
-   ','+e.furnace+','+e.sieve+','+e.rails
-  for(const b of w.cells){
-   key+='|'+b.id+','+b.k+','+b.x+','+b.y+','+b.z+','+b.h+','+b.slide?.x+','+b.slide?.y
-   if(b.k==='reflector'&&b.aim==='ice')key+=',ice,'+w.sink+','+w.terrain?.rev
-  }
-  if(w.winter?.towers.length)for(const t of w.winter.towers)if(t.ready)
-   key+='|tower,'+t.x+','+t.y+','+t.height+','+w.sink+','+w.terrain?.rev
-  if(w.buildings?.length||w.habitats?.length)key+='|town,'+w.rev+','+w.buildings?.length+','+habitatProfile(w)+','+w.sink
   const saved=masks.get(w)
-  if(saved?.key===key)return saved
+  if(sameScene(saved?.key,w,x,y,z))return saved
+  key=scene(w,x,y,z)
   const len=Math.hypot(x,y,z)
   sun={x:x/len,y:y/len,z:z/len}
  }
@@ -208,10 +245,32 @@ function trackerMask(w,c,sun,slot,hub,pass){
  panels.set(id,mask)
  return mask
 }
+// Only the absolute receiver location is reusable. Keep the unrounded
+// hub for ray tests and the original centimetre query for deck panels.
+const sites=new WeakMap()
+function trackerSite(w,c,slot){
+ const key=c??shipPanels[slot]
+ let p=sites.get(key)
+ if(p&&p.roll===w.roll&&p.pitch===w.pitch&&p.sink===w.sink&&
+    p.x===c?.x&&p.y===c?.y&&p.z===c?.z&&p.dx===c?.slide?.x&&p.dy===c?.slide?.y&&
+    p.ridge===c?.ridge&&p.height===c?.height&&p.t===w.terrain&&p.rev===w.terrain?.rev)return p
+ p={roll:w.roll,pitch:w.pitch,sink:w.sink,x:c?.x,y:c?.y,z:c?.z,dx:c?.slide?.x,dy:c?.slide?.y,
+  ridge:c?.ridge,height:c?.height,t:w.terrain,rev:w.terrain?.rev}
+ if(c?.ridge){
+  p.Z=towerHub(w,c);p.X=c.x;p.Y=c.y
+  p.hub=ridgePoint(w,c,p.Z)
+ }else{
+  p.hub=c?center(c):shipPanels[slot]
+  const [x,y,z]=surfacePoint(w,p.hub)
+  p.X=Math.round(x*100)/100;p.Y=Math.round(y*100)/100;p.Z=Math.round(z*100)/100
+ }
+ sites.set(key,p)
+ return p
+}
 export function trackingLight(w,c,sun=w.sun,slot,pass){
  if(w.tip)return 0
- const hub=c?.ridge?ridgePoint(w,c):c?center(c):shipPanels[slot]
- const disc=c?.ridge?terrainLight(sun,c.x,c.y,towerHub(w,c),w):aperture(w,sun,hub)
+ const {hub,X,Y,Z}=trackerSite(w,c,slot)
+ const disc=terrainLight(sun,X,Y,Z,w)
  if(!disc)return 0
  return disc*trackerMask(w,c,sun,slot,hub,pass)
 }
@@ -248,14 +307,31 @@ function aboveGround(w,p,dest){
  }
  return z>min
 }
+// An occluder is only an ordering hint. Verify that the panel is still
+// installed and recompute the exact intersection with each current ray.
+// A miss runs the complete live scene, including buildings and terrain.
+const blockers=new WeakMap()
+function mirrorSight(w,c,light){
+ const prior=blockers.get(c)
+ let candidate,clear
+ if(prior&&prior!==c&&(prior.k==='solar'||prior.k==='pv')&&w.cells.includes(prior)){
+  const [u,v]=axes(light)
+  candidate={o:center(prior),n:light,u,v,half:1.5}
+ }
+ return (p,d,end=Infinity)=>{
+  if(candidate&&plateHit(candidate,p,d,end))return false
+  clear??=sight(w,c,light,null,undefined,panel=>blockers.set(c,panel))
+  return clear(p,d,end)
+ }
+}
 export function mirrorBeam(w,c,sun=w.sun){
  const points=[]
  const o=center(c),disc=aperture(w,sun,o),target=destination(w,c),distance=Math.hypot(...delta(target,o))
  if(!disc||w.tip)return {normal:up,cosine:0,visible:0,kw:0,points,target,distance,incident:0,absorbed:0,reflected:0,spill:0}
  const light=deckSun(w,sun),normal=aim(o,light,target)
- const cosine=clamp(dot(light,normal)),[u,v]=axes(normal),clear=sight(w,c,light)
+ const cosine=clamp(dot(light,normal)),[u,v]=axes(normal),clear=mirrorSight(w,c,light)
  const local=c.k==='reflector',ice=target!==RECEIVER
- const dest=ice?[NEAR_ICE.x,NEAR_ICE.y,ground(NEAR_ICE.x,NEAR_ICE.y,w)]:surfacePoint(w,target)
+ const dest=ice?[NEAR_ICE.x,NEAR_ICE.y,iceHeight(w)]:surfacePoint(w,target)
  const reflectance=local?.82*opticalClear(c.plantDust)*(1-(c.damage||0)):MIRROR.reflectance
  const projected=ice?ICE_AREA*clamp((surfacePoint(w,o)[2]-dest[2])/distance):.64
  const capture=local?interception(distance,projected):1
@@ -263,7 +339,7 @@ export function mirrorBeam(w,c,sun=w.sun){
  // reflection still heats the optic and goes into the spill budget.
  let lit=0
  for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
-  const p=o.map((x,k)=>x+(i*u[k]+j*v[k])*2/3)
+  const p=[o[0]+(i*u[0]+j*v[0])*2/3,o[1]+(i*u[1]+j*v[1])*2/3,o[2]+(i*u[2]+j*v[2])*2/3]
   if(!clear(p,light))continue
   lit++
   if(clear(p,delta(target,p),1)&&(!local||aboveGround(w,p,dest)))points.push(p)

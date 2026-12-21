@@ -1,3 +1,8 @@
+import {catalogStatus,isProduct,productCard} from './catalog-card.mjs'
+import {partIcon,recipePart} from './production-items.mjs'
+import {icon,escapeHTML,townIcon,vehicleIcon} from './icons.mjs'
+import {future} from './sim.mjs'
+import {shapeGuide} from './masonry-ui.mjs'
 import {glossary} from './terms.mjs'
 import {partCard} from './construction.mjs'
 import {specs,early} from './power.mjs'
@@ -41,20 +46,23 @@ export const nextFace=dir=>[2,3,1,0,5,4][dir]
 export const defaultBar=['shape:frame','kit:belt','kit:coil','kit:fab','kit:film','kit:block']
 export function permitted(w,token){
  const [kind,key]=token.split(':')
- if(kind==='town')return w.free&&(Object.hasOwn(buildingKinds,key)||Object.hasOwn(blueprints,key)||['pod','tunnel','lock'].includes(key)||
+ if(kind==='town')return w.free&&(Object.hasOwn(buildingKinds,key)||Object.hasOwn(blueprints,key)||['pod','tunnel','lock','iron','probe'].includes(key)||
   key==='blueprint'&&!!w.blueprints[+token.split(':')[2]])
  if(!w.cells.length)return false
+ if(kind==='member')return ['tie','brace','column','beam'].includes(key)
  return kind==='shape'?Object.hasOwn(shapes,key)&&(w.realism.structure||key==='frame'):
   kind==='kit'&&Object.hasOwn(specs,key)&&(w.free||early(key))&&!(key==='reactor'&&w.realism.remote)
 }
-export function toolbar(w,u,slots,register,ui){
+export const slotToken=u=>u.town?'town:'+(u.town.kind==='pod'&&u.town.shell==='iron'?'iron':u.town.kind)+(u.town.kind==='blueprint'?':'+u.town.index:''):u.k?'kit:'+u.k:u.metal?'member:'+u.metal:'shape:'+u.shape
+export function toolbar(w,u,slots,register,ui,designs=[]){
  const {D,button,name,stone}=ui
- const chosen=u.town?'town:'+u.town.kind+(u.town.kind==='blueprint'?':'+u.town.index:''):u.k?'kit:'+u.k:'shape:'+u.shape
+ const chosen=slotToken(u)
  return slots.map((token,i)=>{
   const [group,k]=token.split(':')
-  const title=group==='town'?townToken(k,D)+(k==='blueprint'?' #'+(1+Number(token.split(':')[2])):''):group==='kit'?name(k):stone.name(k)
-  const extra=u.mode==='build'&&group!=='town'?partCard(w,u,group,k,ui):''
-  return button((register?'bindSlot:':'slot:')+i,'<kbd>'+(i+1)+'</kbd><span>'+title+'</span>'+extra,token===chosen?'sel':'',!register&&!permitted(w,token),title)
+  const title=group==='town'?townToken(k,D)+(k==='blueprint'?' #'+(1+Number(token.split(':')[2])):''):group==='member'?metalName(k,ui.ja):group==='kit'?name(k):stone.name(k)
+  const extra=u.mode==='build'&&(group==='kit'||group==='shape')?partCard(w,u,group,k,ui):''
+  const picture=group==='town'?townIcon(w,designs[i]||{kind:k,index:+token.split(':')[2]},title):icon(token,title,group==='shape'?{h:u.h,structure:w.realism.structure,tie:u.tie}:undefined)
+  return button((register?'bindSlot:':'slot:')+i,'<kbd>'+(i+1)+'</kbd><span>'+picture+title+'</span>'+extra,token===chosen?'sel':'',!register&&!permitted(w,token),title)
  }).join('')
 }
 export function keyPanel(map,selected,{D,button}){
@@ -71,62 +79,132 @@ export const categories={
  architecture:['Building','建築'],living:['Habitat','居住'],spaceport:['Spaceport','宇宙港']
 }
 const groups={
- production:['coil','fab','mill'],power:['film','mirror','block','solar','battery','reactor','pv','reflector','insulation'],logistics:['belt','lBelt']
+ production:['coil','fab','mill','lBelt','lCoil','lLathe','lMre','lCast','lEbm','lGlass'],power:['film','mirror','block','solar','battery','reactor','pv','reflector','insulation'],logistics:['belt','lBelt']
 }
-export function catalog(w,u,section,kit,catalogShapes,{D,button,ico}){
- const link=(key,en,ja,hint,hintJa,off=false)=>button(key,D(en,ja)+'<small>'+D(hint,hintJa)+'</small>','',off)
+export const categoryOrder=['structure','production','power','logistics','spaceport','architecture','living','communications','maintenance','observation']
+const deck={
+ production:['sieve','furnace','mre','extruder','lathe','ebm','glassworks','coater','extractor','tank'],
+ power:['rfc','gasTank','sandBath'],communications:['mast','rack'],maintenance:['spares','parts','anode','nozzle','crucible'],
+ observation:['science','parcel'],spaceport:['earthBeacon','earthSeam','earthCollar','earthCooler','earthCold','earthHydro']
+}
+export function catalogEntries(w,section,{D,ja,stone,name,descriptions={}}){
+ const rows=[]
+ const card=(cmd,label,hint,off=false)=>{rows.push({cmd,label,hint,off,section});return ''}
+ const link=(cmd,en,jp,hint,hintJa,off)=>card(cmd,D(en,jp),D(hint,hintJa),off)
  const earth=()=>link('earth','Import equipment','船上設備を手配','Delivery and fitting via base radio','基地通信で発注・搬入と据付を確認')
- const nav=['structure','production','power','logistics','spaceport','architecture','living','communications','maintenance','observation']
-  .map(k=>button('category:'+k,D(...categories[k]),k===section?'sel':'')).join('')
- let cards=(groups[section]||[]).filter(k=>k!=='reactor'||!w.realism.remote).map(kit).join('')
- if(section==='architecture'||section==='living')cards=townCards(w,section,{D,button})
- if(section==='spaceport')cards=link('spaceport','Spaceport','宇宙港','Pads, propellant & timetable','パッド・推進剤・時刻表')+
-  link('route:driver','Lay a mass driver','マスドライバーを建設','Straight alignment · 100 m at a time','直線を指定・100 m 単位で延伸')+
-  link('driver','Launch & recovery','射出と受け取り','Profile, danger area & shipments','縦断図・落下域・出荷')+
-  link('port','Visiting landers','着陸場の運用','Power, pumping & reuse','給電・補給・再使用')+earth()
+ for(const k of groups[section]||[])if(k!=='reactor'||!w.realism.remote)card('kit:'+k,name(k),descriptions[k]||D('Lunar machine · assemble in Production','月で作った機械・生産画面で組立'))
+ if(section==='architecture'||section==='living')townCards(w,section,{D},card)
  if(section==='structure'){
-  if(w.realism.structure)cards=catalogShapes()
-  else cards=link('shape:frame','Open frame','中空フレーム','Intro · adjustable height, joint limit','入門・高さ調整と継手定格')
+  const guide=shapeGuide(D)
+  for(const k of Object.keys(shapes))if(k==='frame'||w.realism.structure)card('shape:'+k,stone.name(k),guide[k])
  }
- if(section==='structure')cards+='<div class="grid kitCards">'+
-  link('member:beam','Lunar beam','月で作った梁','One 1 m member · 10 kg','1 m・10 kg　残り '+w.metal.stock.beam)+
-  link('member:column','Lunar post','月で作った柱','One 1 m member · 10 kg','1 m・10 kg　残り '+w.metal.stock.column)+
-  link('member:tie','Lunar tie rods','月で作ったタイロッド','Reinforce a joint','継手を補強　残り '+w.metal.stock.tie)+
-  link('member:brace','Braided ties','繊維補強タイ','Braid + sintered seats + metal ends','引張補強・焼結座と金具　残り '+w.metal.stock.brace)+
-  link('metals:2','Make structural parts','金属部材を製造','Cast → extrude → machine','鋳造 → 押出 → 切削')+'</div>'
- if(section==='production')cards+=link('metals:0','Molten electrolysis','溶融電解炉','Coarse grains → oxygen, Fe–Si, Al, Ti','ふるいに残った粗い粒 → 酸素・鉄・アルミ・チタン')+
-  link('metals:1','Casting & extrusion','鋳造・押出','Ingot → rod, wire or sheet','鋳塊 → 棒・線・板')+
-  link('metals:5','Glass kiln','ガラス炉','Graded slag → annealed glass','スラグの組成 → 鋳込み・徐冷')+
-  link('metals:6','Fibre drawing','繊維の延伸','Pt nozzle → tow, cloth, ties','白金ノズル → 繊維束・織物・補強材')+
-  link('metals:7','Vacuum coating','真空蒸着','Silicon cells or Al mirrors','精製 Si のセル・アルミ鏡')+
-  link('metals:8','Motors & reducers','電動機・減速機','Wind Al and finish cast gears','アルミ線の巻線と鋳造歯車の仕上げ')+
-  link('metals:12','LVDT & latching relay','差動変圧器と保持型継電器','Position and independent shutdown','位置・角度と独立した非常停止')+
-  link('metals:13','Core memory','磁気コア制御器','Material test and alignment','材料試験から専用回路へ')+
-  link('metals:14','Magnetic amplifier','磁気増幅器','Furnace, charging, motor','炉・充電・モーターの電力')+
-  link('notebook:lvdt','Bench notes','地上で確かめる','Four low voltage experiments','低電圧の実験ノートと測定値の比較')+
-  link('metals:9','Triode racks','真空三極管の制御器','Amplify → heat a rack → drive a motor','増幅 → 架の予熱 → モーター制御')+
-  link('metals:10','Lunar machinery','月で作った機械','Specify components, then assemble','部品表で設計を選び組み立てる')+
-  link('metals:11','Replicate the factory','工場の複製','Furnaces, foundry and printer','電解炉・鋳造機・プリンタ・ガラス炉')+
-  ['lBelt','lCoil','lLathe','lMre','lCast','lEbm','lGlass'].map(kit).join('')+
-  link('metals:3','Metal 3D printer','金属3Dプリンタ','Electron beam → machining','ワイヤを積層して切削仕上げ')+link('industry','Oxygen & compute','酸素・計算','Extractor, tank and rack','抽出装置・タンク・ラック')+earth()
- if(section==='power')cards+=link('fission','Fission site','原子炉・線量','Power line and shielding','送電と遮蔽')+link('power','Grid','電力計画','Generation and storage','発電と蓄電')+
+ if(section==='spaceport'){
+  link('spaceport','Spaceport','宇宙港','Pads, propellant & timetable','パッド・推進剤・時刻表')
+  link('route:driver','Lay a mass driver','マスドライバーを建設','Map and profile · 100 m at a time','地図と断面図で計画・100 mずつ延伸')
+  link('driver','Launch & recovery','射出と受け取り','Profile, danger area & shipments','縦断図・落下域・出荷')
+  link('port','Visiting landers','着陸場の運用','Power, pumping & reuse','給電・補給・再使用')
+  earth()
+ }
+ if(section==='structure'){
+  link('member:beam','Lunar beam','月で作った梁','One 1 m member · 10 kg','1 m・10 kg')
+  link('member:column','Lunar post','月で作った柱','One 1 m member · 10 kg','1 m・10 kg')
+  link('member:tie','Lunar tie rods','月で作ったタイロッド','Reinforce a joint','継手を補強')
+  link('member:brace','Braided ties','繊維補強タイ','Braid + sintered seats + metal ends','引張補強・焼結座と金具')
+  link('metals:2','Make structural parts','金属部材を製造','Cast → extrude → machine','鋳造 → 押出 → 切削')
+ }
+ if(section==='production'){
+  link('metals:0','Molten electrolysis','溶融電解炉','Coarse grains → oxygen, Fe–Si, Al, Ti','ふるいに残った粗い粒 → 酸素・鉄・アルミ・チタン')
+  link('metals:1','Casting & extrusion','鋳造・押出','Ingot → rod, wire or sheet','鋳塊 → 棒・線・板')
+  link('metals:5','Glass kiln','ガラス炉','Graded slag → annealed glass','スラグの組成 → 鋳込み・徐冷')
+  link('metals:6','Fibre drawing','繊維の延伸','Pt nozzle → tow, cloth, ties','白金ノズル → 繊維束・織物・補強材')
+  link('metals:7','Vacuum coating','真空蒸着','Silicon cells or Al mirrors','精製 Si のセル・アルミ鏡')
+  link('metals:8','Motors & reducers','電動機・減速機','Wind Al and finish cast gears','アルミ線の巻線と鋳造歯車の仕上げ')
+  link('metals:12','LVDT & latching relay','差動変圧器と保持型継電器','Position and independent shutdown','位置・角度と独立した非常停止')
+  link('metals:13','Core memory','磁気コア制御器','Material test and alignment','材料試験から専用回路へ')
+  link('metals:14','Magnetic amplifier','磁気増幅器','Furnace, charging, motor','炉・充電・モーターの電力')
+  link('notebook:lvdt','Bench notes','地上で確かめる','Four low voltage experiments','低電圧の実験ノートと測定値の比較')
+  link('metals:9','Triode racks','真空三極管の制御器','Amplify → heat a rack → drive a motor','増幅 → 架の予熱 → モーター制御')
+  link('metals:10','Lunar machinery','月で作った機械','Specify components, then assemble','部品表で設計を選び組み立てる')
+  link('metals:11','Replicate the factory','工場の複製','Furnaces, foundry and printer','電解炉・鋳造機・プリンタ・ガラス炉')
+  link('metals:3','Metal 3D printer','金属3Dプリンタ','Electron beam → machining','ワイヤを積層して切削仕上げ')
+  link('industry','Oxygen & compute','酸素・計算','Extractor, tank and rack','抽出装置・タンク・ラック')
+  earth()
+ }
+ if(section==='power'){
+  link('fission','Fission site','原子炉・線量','Power line and shielding','送電と遮蔽')
+  link('power','Grid','電力計画','Generation and storage','発電と蓄電')
   link('route:grid','Feeder','連系線','Lunar Al · DC / AC','月で作ったアルミ線・地表 / 架空・直流 / 交流')
- if(section==='logistics')cards=link('route:road','Sintered road','焼結舗装路','Lunar feed · 8 kg/m','月で作った焼結材・8 kg/m')+
-  link('route:rail','Freight rail','貨物レール','Iron rails and sleepers','月で作ったレール・まくら・台車')+
-  link('route:rope','Ropeway','索道','Fibre and posts','玄武岩繊維・焼結支柱')+
-  link('route:pipe','Pipeline','配管','Water, oxygen or hydrogen','水・酸素・水素')+cards
- if(section==='logistics')cards+=link('port','Visiting landers','着陸場の運用','Paving and service cable','舗装・給電ケーブル')+
-  link('metals:10','Build Moon-made mining rovers','月で作った採掘ローバーを製造','Mining rover and builder bills','採掘ローバー・結合ロボットの部品表')+
-  link('polar','Cargo routes','運搬経路','Ice and waypoints','採氷と経由地')+earth()
- if(section==='communications')cards+=link('earth','Base radio','地球との窓口','Flights, contracts and relay','補給便・契約・中継')+
-  link('station:radio','Relay mast','月面中継マスト','Requires radio outages','通信障害の設定で有効',!w.radio)+link('industry','Compute rack','計算機ラック','Data link capacity','帯域と売上')
- if(section==='maintenance')cards+=link('metals:3','Fit lunar parts','月で作った部品を組み込む','Choose worker and target','担当機と取付先を選ぶ')+link('station:health','Maintenance','摩耗と保守','Requires equipment health','摩耗等の設定で有効',!w.health)+
-  link('ops','Recover debris','落下部材を回収','Use a builder in reach','アーム範囲内の結合ロボットで回収')+earth()
- if(section==='observation')cards+=link('sky','Sky & lights','星空と照明','Cameras and exposure','観測視点と露出')+
-  link('survey','Impact survey','衝突探査地図','After an impact','上段の衝突後に利用可',!w.impacts.length)+earth()
- return '<div class="categories">'+nav+'</div>'+(section==='structure'&&w.realism.structure?cards:'<div class="grid kitCards">'+cards+'</div>')+
-  '<p class="hint">'+ico('cell')+' '+D('Kits mount on the grid. Deck equipment must be delivered and fitted. Assign the current preview with Assign or Shift and 1–6.',
-  '設備はセルに設置。船上機器は輸送と据え付けが必要です。「登録」または Shift と 1〜6 で今の予告を登録します。')+'</p>'
+ }
+ if(section==='logistics'){
+  link('route:road','Sintered road','焼結舗装路','Lunar feed · 8 kg/m','月で作った焼結材・8 kg/m')
+  link('route:rail','Freight rail','貨物レール','Iron rails and sleepers','月で作ったレール・まくら・台車')
+  link('route:rope','Ropeway','索道','Fibre and posts','玄武岩繊維・焼結支柱')
+  link('route:pipe','Pipeline','配管','Water, oxygen or hydrogen','水・酸素・水素')
+ }
+ if(section==='logistics'){
+  link('port','Visiting landers','着陸場の運用','Paving and service cable','舗装・給電ケーブル')
+  link('metals:10','Build Moon-made mining rovers','月で作った採掘ローバーを製造','Mining rover and builder bills','採掘ローバー・結合ロボットの部品表')
+  link('polar','Cargo routes','運搬経路','Ice and waypoints','採氷と経由地')
+  earth()
+ }
+ if(section==='communications'){
+  link('earth','Base radio','地球との窓口','Flights, contracts and relay','補給便・契約・中継')
+  link('station:radio','Relay mast','月面中継マスト','Requires radio outages','通信障害の設定で有効',!w.radio)
+  link('industry','Compute rack','計算機ラック','Data link capacity','帯域と売上')
+ }
+ if(section==='maintenance'){
+  link('metals:3','Fit lunar parts','月で作った部品を組み込む','Choose worker and target','担当機と取付先を選ぶ')
+  link('station:health','Maintenance','摩耗と保守','Requires equipment health','摩耗等の設定で有効',!w.health)
+  link('ops','Recover debris','落下部材を回収','Use a builder in reach','アーム範囲内の結合ロボットで回収')
+  earth()
+ }
+ if(section==='observation'){
+  link('sky','Sky & lights','星空と照明','Cameras and exposure','観測視点と露出')
+  link('survey','Impact survey','衝突探査地図','After an impact','上段の衝突後に利用可',!w.impacts.length)
+  earth()
+ }
+
+ for(const k of deck[section]||[])card('item:'+k,itemName(k,ja),D('Check supply flights','補給便で手配'))
+ return rows
+}
+const normalized=s=>s.normalize('NFKC').toLowerCase().trim()
+export function catalogRows(w,u,section,ui,filter='all',query=''){
+ const needle=normalized(query),across=needle||filter!=='all'
+ const base=future(w),seen=new Set(),list=[]
+ for(const category of across?categoryOrder:[section]){
+  for(const row of catalogEntries(w,category,ui)){
+   const {cmd,label}=row
+   if(seen.has(cmd)||needle&&!normalized(label+' '+(cmd.split(':')[1]||'')).includes(needle))continue
+   seen.add(cmd)
+   if(isProduct(cmd)){
+    Object.assign(row,catalogStatus(w,u,cmd,ui,permitted(w,cmd),base))
+    if(filter==='ready'&&!row.ready||filter==='stocked'&&!row.stocked||filter==='short'&&!row.missing)continue
+   }else if(filter!=='all')continue
+   list.push(row)
+  }
+ }
+ return list
+}
+const linkSymbol=cmd=>({earth:'earth',supply:'earth',power:'power',fission:'power',sky:'sky',rooms:'base',station:'settings',metals:'lab',survey:'goal',industry:'lab'}[cmd.split(':')[0]]||'menu')
+export function catalogResults(w,u,section,ui,filter,query){
+ const {D,button,ico}=ui
+ const list=catalogRows(w,u,section,ui,filter,query)
+ const products=list.filter(r=>r.picture&&!r.cmd.startsWith('item:')),imports=list.filter(r=>r.cmd.startsWith('item:')),links=list.filter(r=>!r.picture)
+ const group=rows=>'<div class="productGrid">'+rows.map(row=>productCard(w,row,ui)).join('')+'</div>'
+ return (products.length?group(products):'')+(imports.length?'<h3>'+D('From Earth','地球から運ぶ機材')+'</h3>'+group(imports):'')+
+  (links.length?'<h3>'+D('Controls & workshops','操作と関連画面')+'</h3><div class="kitCards grid">'+links.map(({cmd,label,hint,off})=>
+   button(cmd,ico(linkSymbol(cmd))+label+'<small>'+hint+'</small>','',off)).join('')+'</div>':'')+
+  (!list.length?'<p>'+D('No matching items.','該当するものはありません。')+'</p>':'')
+}
+export function catalog(w,u,section,ui,filter='all',query=''){
+ const {D,button}=ui
+ const choices=[['all',D('All','すべて')],['stocked',D('Materials in hand','材料が揃っている物')],['short',D('Missing items','足りない物が在る物')]]
+ const nav=categoryOrder.map(k=>button('category:'+k,D(...categories[k]),!query&&filter==='all'&&k===section?'sel':'')).join('')
+ return '<div class="catalogTools"><input type="search" id="catalogQuery" aria-label="'+D('Find by name','名前で検索')+'" placeholder="'+D('Find across categories','全分類を名前で検索')+'" value="'+escapeHTML(query)+'">'+
+  choices.map(([key,title])=>button('filterCatalog:'+key,title,key===filter?'sel':'')).join('')+'</div>'+
+  '<div class="categories">'+nav+'</div><p class="catalogContext">'+
+  D('Current frame #','選択中のフレーム #')+u.sel+' · '+ui.direction+' · '+u.h.toFixed(2)+' m　'+D('Search and filters cover all categories. Shift + 1–6 assigns a part.','検索・絞り込みは全分類が対象です。Shift ＋ 1〜6 で登録。')+'<span id="catalogBind" role="status"></span></p>'+
+  '<div id="catalogResults">'+catalogResults(w,u,section,ui,filter,query)+'</div>'
 }
 
 // Each entry opens an existing panel or a preview. No action is issued.
@@ -273,9 +351,26 @@ export function guide(w,{D,button,profile,key}){
   '</dl></details>'
 }
 
+export function searchImage(w,u,row){
+ const {cmd,title,part}=row,[kind,type,id]=cmd.split(':')
+ if(kind==='metals')return partIcon(recipePart(part),title)
+ if(kind==='town'||kind==='kit')return icon(cmd,title)
+ if(kind==='shape')return icon(cmd,title,{h:u.h,structure:w.realism.structure,tie:u.tie})
+ if(kind==='item')return icon('cargo:'+type,title)
+ if(kind==='inspect'){
+  if(type==='rover'||type==='builder')return vehicleIcon(w,type,+id,title)
+  if(type==='lander')return icon('route:lander',title)
+  if(type==='equipment')return icon('cargo:'+(id==='radio'?'mast':id),title)
+  if(type==='cell'){
+   const c=w.cells.find(c=>c.id===+id)
+   if(c)return c.k?icon('kit:'+c.k,title):c.metal?icon('member:'+c.metal,title):icon('shape:'+(c.shape||'frame'),title,{h:c.h,structure:w.realism.structure,tie:c.fiberTie?'fiber':c.localTie?'local':!!c.tie})
+  }
+ }
+ return ''
+}
 export function searchIndex(w,{D,name,ja,stone}){
  const list=[]
- const add=(cmd,title,tag,alias='')=>list.push({cmd,title,tag,match:(title+' '+tag+' '+alias).normalize('NFKC').toLowerCase()})
+ const add=(cmd,title,tag,alias='',part)=>list.push({cmd,title,tag,part,match:(title+' '+tag+' '+alias).normalize('NFKC').toLowerCase()})
  for(const k of [...Object.keys(blueprints),...Object.keys(buildingKinds),'pod','tunnel','lock'])
   add('town:'+k,townToken(k,D),D('Building','建築'),k)
  add('rooms:0',D('Arrival checklist','受け入れ準備 点検表'),D('Habitat','居住'))
@@ -291,6 +386,6 @@ export function searchIndex(w,{D,name,ja,stone}){
  if(w.realism.structure&&w.cells.length)for(const k of Object.keys(shapes))add('shape:'+k,stone.name(k),D('Structure','構造'),k)
  for(const k of Object.keys(items))add('item:'+k,itemName(k,ja),D('Cargo','品目'),itemName(k,!ja)+' '+k)
  for(const [i,[en,jp,keys]] of machineTabs.entries())for(const key of keys)
-  add('metals:'+(8+i),metalName(key,ja),D(en,jp),metalName(key,!ja)+' '+key)
+  add('metals:'+(8+i),metalName(key,ja),D(en,jp),metalName(key,!ja)+' '+key,key)
  return list
 }

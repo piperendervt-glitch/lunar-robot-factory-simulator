@@ -4,8 +4,7 @@ import {SUPPLY,FIRST_ROCKETS,mission,launcherPayload,ROCKET,G0} from './physics.
 import {launchCost} from './economy.mjs'
 import {rocketFuel,hydroKit} from './port-physics.mjs'
 import {transfer,DAY,maxAu,earthBurn} from './ryugu-orbit.mjs'
-import {cruisePower,trim,upperBudget,upperTank} from './ryugu-flight.mjs'
-import {driverShot} from './driver-physics.mjs'
+import {cruisePower,trim,upperBudget,upperTank,upperLimit,expeditionShot} from './ryugu-flight.mjs'
 
 const reference=mission()
 export const launchLead=Math.ceil(reference.end.t*30)/30
@@ -39,16 +38,20 @@ export function directPlan(w,o,load,hardware){
 // Upper bound for the lunar launch hardware, independent of stock, funds
 // and rover duty. The upper-stage fuel ceiling includes positioning.
 
-export function lunarLimit(q){
- const rail=q.route==='driver'
- let high=rail?300:SUPPLY.small.cargo-hydroKit,low=0
- if(rail&&(!q.shot?.speed||q.err==='missing'||q.g>q.rating))return 0
+export function lunarLimit(q,w){
+ let high=upperLimit(q.upper),low=0
+ if(q.route!=='driver')return Math.min(high,SUPPLY.small.cargo-hydroKit)
+ if(!w?.driver?.length||!q.shot?.speed||q.shot.payloadG>q.rating||
+    q.shot.prediction&&!q.shot.prediction.nominal.capture)return 0
+ const fits=kg=>{
+  const shot=expeditionShot(w,kg,q.g)
+  return !shot.err&&!(shot.structure?.stress>1)
+ }
+ if(!high||fits(high))return high
  for(let i=0;i<28;i++){
   const kg=(low+high)/2
-  const budget=upperBudget(kg,q.upper.dv,q.upper.match)
-  if(budget.positioning+budget.fuel>upperTank||budget.tli>SUPPLY.large.tli||
-     rail&&driverShot({...q.shot,kg}).err)high=kg
-  else low=kg
+  if(fits(kg))low=kg
+  else high=kg
  }
  return low
 }

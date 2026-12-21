@@ -19,14 +19,14 @@ watch = """{
     const store=Storage.prototype.setItem
     Storage.prototype.setItem=function(key,value){
         store.call(this,key,value)
-        if(key==='lrfs37.world')window.firstSave??=value
+        if(key==='lrfs38.world')window.firstSave??=value
     }
 }"""
 reader = """
 import {readFileSync} from 'node:fs'
 import {loadMission} from './src/save.mjs'
 const data=readFileSync(0,'utf8')
-const {world:w,source}=loadMission(key=>key==='lrfs37.world'?data:null)
+const {world:w,source}=loadMission(key=>key==='lrfs38.world'?data:null)
 console.log(JSON.stringify({source,v:w.v,t:w.t,credits:w.credits,span:w.span,paid:w.accounts.paid,
     expedition:w.ryugu??null,kit:w.equipment.surveyPack,reward:w.economy.contracts.ryLaunch,
     rovers:w.rovers.map(({spec,kwh,inside,autoCharge})=>({spec,kwh,inside,autoCharge}))}))
@@ -55,9 +55,9 @@ with sync_playwright() as pw:
             page.locator('[data-key="resume"]:visible').first.click()
             expect(page.locator("#game")).to_be_visible()
             result=page.evaluate("""([key,s])=>{
-                const newer=localStorage.getItem('lrfs37.world')
+                const newer=localStorage.getItem('lrfs38.world')
                 return {original:localStorage.getItem(key)===s,
-                        migrated:localStorage.getItem('lrfs37.migrated36'),
+                        migrated:localStorage.getItem('lrfs38.migrated37'),
                         format:newer?.[0],size:newer?.length}
             }""",original)
             print(old,attempt,result,flush=True)
@@ -66,7 +66,7 @@ with sync_playwright() as pw:
                 data=page.evaluate("window.firstSave")
                 saved=json.loads(subprocess.run(["node","--input-type=module","-e",reader],
                     input=data.encode("utf8"),stdout=subprocess.PIPE,check=True).stdout)
-                assert saved["source"]==saved["v"]==37 and saved["t"]==base["t"]
+                assert saved["source"]==saved["v"]==38 and saved["t"]==base["t"]
                 assert saved["kit"]==0 and saved["reward"]==108 and saved["expedition"] is None
                 assert saved["paid"]==base["accounts"]["paid"] and saved["credits"]==base["credits"]
                 if version==33:
@@ -83,4 +83,4 @@ with sync_playwright() as pw:
             assert not errors,errors
         page.close()
     browser.close()
-print("PASS Chrome 31, 32 and 33 to 37, original and stored charge preserved, resumed twice")
+print("PASS Chrome 31, 32 and 33 to 38, original and stored charge preserved, resumed twice")

@@ -1,7 +1,8 @@
 // North-up range safety plot for the existing operations dialog.
 // Raster data are the mission survey. Overlays use only the displayed
 // world, or the last independent report when operated from Earth.
-import {elevation} from './lola.mjs'
+import {elevation,surveyLimit} from './lola.mjs'
+import {driverAxis} from './driver-profile.mjs'
 import {MOON,clamp} from './physics.mjs'
 import {driverOptions,driverPrediction,driverSurvey} from './driver-physics.mjs'
 import {assets,dangerRadius,dangerWidth} from './driver.mjs'
@@ -25,14 +26,14 @@ let cached=''
 // Invalidate even for a small edit to the surveyed terrain.
 const bearings=new WeakMap()
 function options(w,d){
- const key=[w.terrain.rev,d.x,d.y,d.z0,d.pitch].join()
+ const key=[w.terrain.rev,d.x,d.y,d.z0,d.pitch,d.follow,d.rc,d.levelAt].join()
  const current=bearings.get(w.terrain)
  if(current?.key===key)return current.rows
- const rows=driverOptions(w,d,12500)
+ const rows=driverOptions(w,d)
  bearings.set(w.terrain,{key,rows})
  return rows
 }
-const sx=252,sy=179,scale=.012
+const sx=252,sy=179,scale=155/(Math.SQRT2*surveyLimit)
 function relief(){
  if(typeof document==='undefined')return ''
  if(cached)return cached
@@ -42,7 +43,7 @@ function relief(){
  const s=sin(MOON.lon),c=cos(MOON.lon),step=1/scale
  for(let j=0;j<height;j++)for(let i=0;i<width;i++){
   const x=(i-sx)*step,y=(sy-j)*step
-  if(Math.max(Math.abs(c*x+s*y),Math.abs(s*x-c*y))>12500)continue
+  if(Math.max(Math.abs(c*x+s*y),Math.abs(s*x-c*y))>surveyLimit)continue
   const z=elevation(x,y),west=elevation(x-step,y),north=elevation(x,y+step)
   const line=Math.floor(z/150)!==Math.floor(west/150)||Math.floor(z/150)!==Math.floor(north/150)
   const f=clamp(.7+(2*z-west-north)/step,.25,1.5)*(line?.74:1)
@@ -75,7 +76,7 @@ function axis(w,d,shot,prediction,D){
   rays+='</g>'
  }
  const ray=v=>'M'+X+','+Y+'l'+sin(az)*v+','+(-cos(az)*v)
- const run=(d.length||0)*scale*cos(d.pitch*rad)
+ const run=driverAxis(d,d.length||0).d*scale
  art+=rays+path(ray(149),dark,4)+path(ray(149),gold,2,'8 4')
  if(run)art+=path(ray(run),white,3.2)
  const {nominal,short,long,failure}=prediction||{}
@@ -96,7 +97,7 @@ function axis(w,d,shot,prediction,D){
  }
  art+=text(16,25,'LOLA  /  A',white,14)+text(16,45,'↑ N',faint)+
   text(489,25,fmt(d.az)+'°',gold,17,'end')+text(489,45,D('Elevation ','仰角 ')+fmt(d.pitch,2)+'°',white,13,'end')+
-  path('M16,331v6h60v-6',white,2)+text(86,340,'5 km')+
+  path('M16,331v6h'+5000*scale+'v-6',white,2)+text(70,340,'5 km')+
   text(489,340,shot?.speed?fmt(shot.speed,0)+' m/s':'',white,14,'end')
  return graphic(D('Surveyed bearings and firing line','敷地 A の建設可能方位と射線'),2*sx,2*sy,art)
 }
@@ -179,8 +180,8 @@ export function driverMap(w,d,shot,{D}){
  const remote=w.terrain.estimated
  const q=shot?.prediction||(!remote&&shot?.speed?driverPrediction(w,d,shot):null)
  let note=remote?D('Unsampled terrain. Only reported positions are shown.','未観測地形。受信した位置だけを表示。'):
-  D('Teal rays show constructible runs up to 12.5 km at this elevation, every 15°. Markers are not to scale.',
-    '水色はこの仰角で引ける長さ（15° ごと、上限 12.5 km）。点の大きさは記号です。')
+  D('Teal rays show how far the terrain survey extends every 15°. Strength is checked separately.',
+    '水色は15° ごとに地形から測量できる長さです。支えの強度は別に計算します。')
  if(q?.failure?.impact)note+=D(' At ¼ energy, largest miss among eight corner cases ',' ¼ エネルギー時の誤差 8 通りで最大 ')+metres(q.failureMiss)+
   D('. Red shading shows the warning area.','。赤の網掛けは警戒域。')
  if(d.net||d.delivery)note+=D(' Teal squares mark receivers. A dashed square means in transit.',' 水色の四角は制動網。破線は輸送中。')

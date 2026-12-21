@@ -11,7 +11,7 @@ import {driverInterval,driverLoads,receiverCost} from '../src/driver.mjs'
 import {segmentBill,pilot} from '../src/driver-work.mjs'
 
 const days=86400,year=days*365
-export const combined={...pilot,x:-5,y:-27,az:176,pitch:2.5}
+export const combined={...pilot,x:-5,y:-27,az:176,pitch:2.5,supports:2}
 export const orders={
  trial:{target:'test'},surface:{target:'surface',range:10010},
  fast:{target:'orbit',kg:5,g:260},orbit:{target:'orbit',kg:10,g:30}

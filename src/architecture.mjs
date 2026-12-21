@@ -43,7 +43,7 @@ const ceramic={base:32,pile:24,floor:20,wall:19,post:14,beam:10,brace:8,roof:35,
 const iron={base:{plate:24},pile:{column:4},floor:{plate:32},wall:{plate:24},post:{column:3},beam:{beam:2},brace:{tie:4},
  roof:{plate:48},stairs:{plate:32},ramp:{plate:32},door:{column:6,beam:2}}
 const crane={column:12,beam:4,motor:1,driver:1,gears:1,hardware:1,feed:80}
-const canopy=[...sides.map(i=>unit('post',i)),unit('roof')]
+export const canopy=[...sides.map(i=>unit('post',i)),unit('roof')]
 const bayKey=p=>p.x+','+p.y
 const sameBay=(a,b)=>a.x===b.x&&a.y===b.y
 const overlaps=(a,b,r=2)=>Math.abs(a.x-b.x)<r&&Math.abs(a.y-b.y)<r
@@ -54,7 +54,7 @@ const occupied=(a,b)=>a.broken||a.kind==='crane'||b.kind==='crane'||a.level===b.
  ['brace','door'].includes(a.kind)&&['brace','door'].includes(b.kind)&&a.rot===b.rot||
  ['ramp','stairs'].includes(a.kind)&&['ramp','stairs'].includes(b.kind))
 const span=k=>['wall','door','brace','beam'].includes(k)
-function partsFor(kind,material,sand){
+export function partsFor(kind,material,sand){
  if(kind==='crane')return {...crane}
  const parts=material==='iron'?{...iron[kind]}:{feed:ceramic[kind]}
  if(material==='glass')parts.glass=1

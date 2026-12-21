@@ -1,7 +1,7 @@
 // Starts at the same completed dock used by the long campaign. Epoch
 // jumps here are isolated boundary tests, never used for campaign results.
 import assert from 'node:assert/strict'
-import {advanceTicks,command,restorePower} from '../src/sim.mjs'
+import {advanceTicks,command,restorePower,SAVE_VERSION} from '../src/sim.mjs'
 import {configure,rates} from '../src/power.mjs'
 import {sky} from '../src/physics.mjs'
 import {initEarth,earthDisplay} from '../src/earth.mjs'
@@ -12,6 +12,7 @@ import {DAY,ryuguSky} from '../src/ryugu-orbit.mjs'
 import {loadMission,writeMission} from '../src/save.mjs'
 import {contracts,account} from '../src/contracts.mjs'
 import {fixture,plan,back} from './ryugu-campaign.mjs'
+import './ryugu-driver43.mjs'
 
 const rail={...plan,route:'driver'}
 const issue=(w,...args)=>command(w,'ryugu',args)
@@ -19,7 +20,7 @@ const go=(w,t)=>advanceTicks(w,Math.round((t-w.t)*30))
 const roundtrip=w=>{
  let json
  writeMission(s=>json=s,w)
- return loadMission(k=>k==='lrfs37.world'?json:null).world
+ return loadMission(k=>k==='lrfs'+SAVE_VERSION+'.world'?json:null).world
 }
 const close=(x,y)=>assert.ok(Math.abs(x-y)<1e-7,x+' ≠ '+y)
 {
@@ -202,7 +203,7 @@ const close=(x,y)=>assert.ok(Math.abs(x-y)<1e-7,x+' ≠ '+y)
  const v29=fixture()
  v29.v=29;delete v29.equipment.samplePod;delete v29.economy.contracts.ryLaunch
  restorePower(v29)
- assert.equal(v29.v,37);assert.equal(v29.equipment.samplePod,0)
+ assert.equal(v29.v,SAVE_VERSION);assert.equal(v29.equipment.samplePod,0)
  assert.equal(v29.economy.contracts.ryLaunch,108)
 }
 console.log('PASS Ryugu inventory, release, missed flight, power, delayed plans, contracts and saves')

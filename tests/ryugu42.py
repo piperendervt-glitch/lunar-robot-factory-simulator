@@ -101,7 +101,9 @@ with sync_playwright() as pw:
     btn("confirmLaunch")
     p.locator(".ryDesk").wait_for()
     btn("ryTab:back")
-    p.mouse.click(*xy("#ryDates", (42+29*418/180)/480, (10+130*211/220)/256))
+    # Direct now arrives on day 1859. The date axis starts five days earlier.
+    p.mouse.click(*xy("#ryDates", (42+(1887-1854)*418/180)/480, (10+130*211/220)/256))
+    assert (field("backDay"), field("backDays")) == ("1887", "250")
     site = field("x"), field("y")
     chart("#rySite")
     assert (field("x"), field("y")) == site

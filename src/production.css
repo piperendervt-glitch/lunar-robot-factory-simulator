@@ -2,10 +2,55 @@
 #metalFlow>.prod-tools>b{font-size:.95rem}
 #metalFlow select{max-width:100%}
 .metal-route{padding:.6rem .85rem;line-height:1.75;background:#1b303b;border-left:3px solid var(--ice)}
-.metal-recipes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(13rem,100%),1fr));gap:.5rem}
-.metal-recipes article{background:#182735;border:1px solid var(--l);border-radius:.5rem;padding:.7rem;
+.metal-recipes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(15rem,100%),1fr));gap:.5rem}
+.metal-recipes article{background:var(--ink);border:1px solid var(--l);border-radius:.5rem;padding:.7rem;
  display:flex;flex-direction:column;gap:.3rem;font-variant-numeric:tabular-nums}
-.metal-recipes article span{color:var(--ice);flex:1}
+.metal-recipes article:focus{outline:2px solid var(--gold);outline-offset:-2px}
+.metal-recipes article>button[data-key^="metal:"]{margin-top:auto}
+.metal-recipes .recipeHead,.prod-step>span:first-child,.partsColumns span,#partsBill>.spread strong,.assembleNeeds button>span,.prod-split>span{
+ display:flex;align-items:center;gap:.5rem;min-width:0
+}
+.recipeHead>b{font-size:.94rem}
+.recipeHead small,.assembleNeeds button small{display:block;font-weight:400}
+.recipeHead .objectIcon,#partsBill>.spread .objectIcon{width:4.6rem;height:4.6rem}
+.recipeInput,.recipeOutput,.missingTools{display:grid;gap:.26rem}
+.recipeOutput,.missingTools{padding-top:.3rem;border-top:1px solid var(--line)}
+.recipeOutput{color:var(--ice)}
+.recipePreview{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(46%,8.7rem),1fr));gap:.4rem;margin-top:.5rem}
+.recipePreview>span{display:flex;flex-direction:column;align-items:center;text-align:center;color:var(--w);font-size:.8rem}
+[open]>summary .recipePreview,.recipePreview:empty{display:none}
+.recipePreview .objectIcon{width:4.5rem;height:4.5rem;margin:0}
+.metal-recipes .ingredient,.missingTools button{display:flex;gap:.36rem;text-align:left;justify-content:flex-start;align-items:center}
+.metal-recipes .ingredient{font-size:.8rem}
+.metal-recipes .ingredient b{white-space:nowrap}
+#metalFlow .metal-recipes .short{display:grid;grid-template-columns:auto 1fr;column-gap:.4rem;row-gap:0;padding:.24rem .34rem;font-weight:normal}
+#metalFlow .short .objectIcon{grid-row:1/3}
+#metalFlow .short span,#metalFlow .short small{grid-column:2}
+#metalFlow .short small,#metalFlow .missingTools>small{color:#ffcf89;font-weight:bold}
+#metalFlow .missingTools button{padding:.19rem .34rem;font-size:.78rem}
+#metalFlow .missingTools button:focus-visible,#metalFlow .short:focus-visible{outline-offset:0}
+.prod-stock.prod-split{justify-content:flex-start;color:var(--p);gap:.5rem;font-size:.82rem}
+.prod-split .objectIcon{width:2.65rem;height:2.65rem}
+.prod-step .objectIcon{width:4rem;height:4rem}
+.prod-row button .objectIcon{width:2.4rem;height:2.4rem}
+.prod-row button{flex-wrap:wrap;justify-content:flex-start}
+.roverTotals{display:flex;align-items:center;flex-wrap:wrap;gap:.3rem}
+.roverTotals>div{flex:1 1 11rem}
+.roverTotals>.objectIcon{width:6rem;height:6rem}
+.flightDesign button{min-width:0;white-space:normal;overflow-wrap:anywhere}
+.roverValue .objectIcon{width:1.8rem;height:1.8rem}
+.routeName{display:flex;align-items:center;gap:.5rem;overflow-wrap:anywhere}
+.routeName .objectIcon,#hud #inspect h2.routeName .objectIcon{width:4rem;height:4rem}
+.routeBill>*{max-width:100%;overflow-wrap:anywhere}
+.routeBill button,.portBuild{white-space:normal;text-align:left}
+.routeBill button small,.portBuild small{display:block}
+#inspect .routeBill button,.railDraft .routeBill button{padding:.24rem .36rem;font-size:inherit}
+#hud .portBuild>.objectIcon{width:3.4rem;height:3.4rem}
+#modal[data-screen=industry] .bookLine,#modal[data-screen=industry] .row{flex-wrap:wrap}
+#modal[data-screen=industry] button{white-space:normal}
+#partsBill{overflow-wrap:anywhere}
+#partsBill .partsColumns section>div{align-items:center}
+.assembleNeeds button>span{display:block}
 #metalFlow .metal-recipes button{padding:.45rem}
 #metalFlow .metal-recipes button:disabled{opacity:1;color:var(--p);background:#101b27}
 /* A shared process readout for the factory, object inspector and power plan. */
@@ -85,10 +130,17 @@
   .prod-meter{justify-content:flex-end}
 }
 @container (max-width:24rem){
-  .prod-stages{grid-template-columns:1fr}
+  /* A stage contains two readouts per row here. Keep it on a full row
+     even when the modal's general 160px rule would allow two cards. */
+  .prod-stages,#modal .modal .production .prod-stages{grid-template-columns:1fr}
   .prod-stages .prod-step{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.3rem}
   .prod-step strong,.prod-step>span:last-child{text-align:right}
+  .prod-step .objectIcon{width:3rem;height:3rem}
   .prod-step>span:first-child svg{display:none}
+}
+@container (max-width:20rem){
+  .prod-stages .prod-step{grid-template-columns:1fr}
+  .prod-step strong,.prod-step>span:last-child{text-align:left}
 }
 .prod-chart{border-block:1px solid var(--l);margin:.65rem 0;padding:.65rem 0}
 .prod-chart>div:first-child,.prod-chart .prod-axis{justify-content:space-between}
@@ -139,7 +191,7 @@
 .machineRecipes article>span{font-size:.82rem}
 .machineRecipes article>.driveStats,.objectInfo .driveStats{
   grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;
-  margin:.2rem 0;padding:.48rem;background:#0f1c28
+  margin:.2rem 0;padding:.48rem;background:var(--ink)
 }
 .machineRecipes .driveStats b,.objectInfo .driveStats b{font-size:.8rem}
 .machineRecipes .driveStats>span:last-child:nth-child(odd){grid-column:1/-1}

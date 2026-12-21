@@ -1,6 +1,7 @@
 import {SERVICE as S,lineLoss,serviceQuote,reusePlan,padSlope} from './services.mjs'
 import {rates} from './power.mjs'
 import {hydroPlan} from './port-physics.mjs'
+import {icon} from './icons.mjs'
 
 const messages={
  down:['Base offline','基地停止中'],
@@ -35,11 +36,12 @@ export function servicePanel(w,{D,button,credits,remaining}){
  }
  const action=(id,label,cls='')=>{
   const err=serviceQuote(w,id)
-  return button('service:'+id,label+(err?'<small>'+serviceError(err,D)+'</small>':''),cls,!!err)
+  const key={lay:'route:spaceport',pave:'cargo:feed',steel:'metal:plate',sell:'metal:oxygen',connect:'cargo:cable',localLine:'metal:cable',reuse:'route:lander'}[id]
+  return button('service:'+id,icon(key,label)+label+(err?'<small>'+serviceError(err,D)+'</small>':''),cls,!!err)
  }
  const watch=button('watchPort',D('View pad','着陸場を見る'))
  const group=s=>'<div class="grid">'+s+'</div>'
- let html='<div class="spread wrap"><b>'+D('Landing pad · ','着陸場 ・ ')+
+ let html='<div class="spread wrap"><b>'+icon('route:spaceport',D('Landing pad','着陸場'))+D('Landing pad · ','着陸場 ・ ')+
   (p.damage?D('Damaged','損傷あり'):p.paved?D('Paved','舗装済み'):D('Unpaved','未舗装'))+
   (g?D(' · In use',' ・ 使用中'):D(' · Vacant',' ・ 空き'))+'</b>'+watch+'</div>'
  if(p.damage)html+='<p class="red">'+serviceError('damaged',D)+'　'+D('Slope ','勾配 ')+(100*padSlope(w)).toFixed(1)+'%<br>'+

@@ -1,5 +1,6 @@
 // Read-only surface instruments. The world passed here can be an old
 // station packet. No hidden terrain samples or authoritative plant state.
+import {icon,vehicleIcon} from './icons.mjs'
 import {rule,scheduled,PLANT} from './power.mjs'
 import {dock,docked,mobileWatts} from './realism.mjs'
 import {vehicle,trackerWatts,capacity} from './rover.mjs'
@@ -146,7 +147,11 @@ export function instrumentPanel(w,item,{button,D},bus,preview){
    action('pointForm',D('Enter coordinates','座標で移動する'))+action('grade',D('Grade ground','整地する'),!a.width)+
    action('teachMenu',D('Record or repeat','お手本を記録・くり返す'))+action('track01',D('Follow rover','追尾する'))+'</div>'+controls
  }
- return '<div class="spread"><h2>'+name+'</h2>'+button('deselect','×','',false,D('Close','閉じる'))+'</div><p>'+description+'</p><h3>'+state+'</h3><p>'+flow+'</p>'+watts+
+ const device=id==='hopper'?'cargo:sieve':id==='lander'?'route:base':
+  id==='generator'?(w.equipment.reactor&&!w.realism.remote?'kit:reactor':'cargo:solar'):'cargo:'+id
+ const picture=rover?vehicleIcon(w,'rover',i,name):id.startsWith('builder')?
+  vehicleIcon(w,'builder',+id.slice(7),name):icon(device,name)
+ return '<div class="spread"><h2>'+picture+name+'</h2>'+button('deselect','×','',false,D('Close','閉じる'))+'</div><p>'+description+'</p><h3>'+state+'</h3><p>'+flow+'</p>'+watts+
   '<div class="flex wrap">'+controls+'</div>'+where+'<details><summary>'+(rover?D('Power & maintenance','給電と保守'):D('Details','詳細'))+'</summary>'+detail+'</details>'
 }
 export function cockpit(w,i,eta,{D,key,button,duration},pending){

@@ -7,16 +7,22 @@ import {pilot,segmentBill} from '../src/driver-work.mjs'
 import {driverSurvey,driverPoint,driverMotion} from '../src/driver-physics.mjs'
 import {shotPlan} from '../src/driver.mjs'
 
-export function driverScene(length=100,az=128){
+export function driverScene(length=100,az=128,design={}){
  const w=init()
  w.free=true
  w.feed=30
- const d=w.driver={...pilot,az,z0:ground(pilot.x,pilot.y,w),length,local:0,energy:0,loss:0,
+ const d=w.driver={...pilot,az,z0:ground(pilot.x,pilot.y,w),...design,length,local:0,energy:0,loss:0,
   heat:0,hot:0,shots:0,shipments:[],cargo:{},customers:{},received:0,lost:0,fees:0}
  const q=driverSurvey(w,d,length)
  assert.ok(q.ok)
  d.sections=q.segments.map((s,i)=>({...segmentBill(s,d,i===0),commissioned:0}))
  return w
+}
+// Retain the previous speeds, flight paths, charging loads and deadlines
+// for the independent flight checks. The unreinforced rig remains available
+// for the structural overload and actual crash tests.
+export function ratedScene(length=100,az=128){
+ return driverScene(length,az,{supports:3,fillHeight:800,bucket:10})
 }
 function shoot(w,target){
  const options={target}
@@ -38,7 +44,7 @@ if(process.argv[1]?.endsWith('driver-scenes.mjs')){
  const save=(name,data)=>writeFileSync(folder+name+'.json',JSON.stringify(data))
  const camera=(p,az,alt,dist)=>({focus:[p.x,p.y,p.z],az,alt,dist})
  const poses={}
- const test=driverScene(),d=test.driver
+ const test=ratedScene(),d=test.driver
  save('hundred',test)
  const hazard=driverScene()
  hazard.driver.switching='local'
@@ -52,7 +58,7 @@ if(process.argv[1]?.endsWith('driver-scenes.mjs')){
  const trial=shoot(test,'test')
  save('test',test)
  poses.test=camera(trial.bucket,2.23,.58,3.34)
- const orbit=driverScene(5000,45)
+ const orbit=ratedScene(5000,45)
  save('orbit-ready',orbit)
  const shot=shoot(orbit,'orbit')
  save('orbit',orbit)

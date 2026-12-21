@@ -48,7 +48,7 @@ if(!w.equipment.pulser||w.equipment.coilKit<10||r.installing){
 }
 
 if(!w.driver){
- issue('driver','build',{})
+ issue('driver','build',{supports:2})
  wait(()=>w.driver.length&& !w.lineWork,1600000)
  checkpoint('built')
 }

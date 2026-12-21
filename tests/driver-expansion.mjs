@@ -10,7 +10,7 @@ import {yearlyKg,shotPlan} from '../src/driver.mjs'
 const dir='logs/port29/',resume=process.argv[2]
 const w=restorePower(JSON.parse(readFileSync(dir+(resume?'expansion-'+resume:'standard-port-reused')+'.json')))
 assert.ok(w.accounts.paid.hydroReuse)
-const plan={...pilot,az:247,storage:'capacitor'}
+const plan={...pilot,az:247,storage:'capacitor',supports:2}
 const issue=(cmd,...args)=>executeCommand(w,{cmd,args})
 const r=w.rovers[0],save=k=>writeFileSync(dir+'expansion-'+k+'.json',JSON.stringify(w))
 function wait(f){

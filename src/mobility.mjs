@@ -325,6 +325,10 @@ export function bucketLiner(width=.6){
   for(const y of [-.218,-.109,0,.109,.218])
    lathe([[y*k-.006,.13],[y*k-.004,.12],[y*k+.004,.12],[y*k+.006,.13]],ti,10,pi/2,pi/2)
  })
+ bucketTeeth(width)
+}
+export function bucketTeeth(width){
+ const k=width/.6
  for(let i=-4;i<=4;i++){
   B(.132,.066*i*k,-.115,.026,.031,.02,ti,.004,.002)
   C(.125,.066*i*k,-.105,.0045,.004,dark,6)

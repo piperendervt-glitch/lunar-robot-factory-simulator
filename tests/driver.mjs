@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {driverScene} from './driver-scenes.mjs'
+import {ratedScene as driverScene} from './driver-scenes.mjs'
 import {init,restorePower,executeCommand,advanceTicks,rates,SAVE_VERSION} from '../src/sim.mjs'
 import {driverPlan} from '../src/driver-work.mjs'
 import {driverFootprint,driverPoint} from '../src/driver-physics.mjs'

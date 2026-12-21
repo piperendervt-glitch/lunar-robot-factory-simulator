@@ -1,5 +1,6 @@
 import {steelRecipes,steelQuote} from './steel.mjs'
 import {motor} from './drives.mjs'
+import {partIcon} from './production-items.mjs'
 
 // Only the last completed destructive test reveals magnetic properties.
 // A newly formed, untested lot carries the shop dimensions and yield.
@@ -32,16 +33,16 @@ export function steelPanel(w,D){
   const unit=m.steelLots?.[id]?.[0]
   if(!unit)return ''
   const p=motor(id==='motor'?'earth':'slide',1,unit)
-  return '<small>'+D('Tested motor','試運転済み')+' · '+(id==='motor'?D('rolling','転がり'):D('sleeve','すべり'))+
+  return '<small>'+partIcon(id,D('Tested motor','試運転済みモーター'))+D('Tested motor','試運転済み')+' · '+(id==='motor'?D('rolling','転がり'):D('sleeve','すべり'))+
    '　'+label(unit)+' · '+n(p.input,1)+' W → '+n(p.output,1)+' W · η '+n(100*p.efficiency)+'% · '+n(p.hours,1)+' h</small>'
  }).join('')
  return '<section id="steelTest"><h3>'+D('Fe–Si · choose a process','鉄心の工程選択と材料試験')+'</h3>'+
   '<small>'+D('Hypothesis · A standard melt can exceed 6.5% Si. Choose low-Si electrolysis, blend four parts of low-Si billet with one of hot alloy, or skip rolling with chill casting or powder pressing.',
    '仮説（未実証）　通常の電解では Si が 6.5% を超え、圧延で割れるおそれがあります。低 Si 電解、低 Si 鋳塊と溶湯を 4 対 1 で混ぜる温間圧延、圧延を省く急冷鋳造・粉末焼結から選べます。')+'</small>'+
   '<div class="prod-stock">'+
-  metric(D('Bath Si','溶湯の Si'),m.stock.iron>1e-9?n(100*m.alloySi/m.stock.iron)+'%':'—')+
-  metric(D('Billet Si','低 Si 鋳塊の Si'),m.stock.lowSi>1e-9&&m.steelSi?.lowSi!=null?n(m.steelSi.lowSi)+'%':'—')+
-  metric(D('Tested stock','試験済み鉄心材'),n((m.stock.coreStrip||0)*1000,1)+' g')+'</div>'+
+  metric(partIcon('iron',D('Fe–Si','鉄・ケイ素合金'))+D('Bath Si','溶湯の Si'),m.stock.iron>1e-9?n(100*m.alloySi/m.stock.iron)+'%':'—')+
+  metric(partIcon('lowSi',D('Low-Si billet','低 Si 鋳塊'))+D('Billet Si','低 Si 鋳塊の Si'),m.stock.lowSi>1e-9&&m.steelSi?.lowSi!=null?n(m.steelSi.lowSi)+'%':'—')+
+  metric(partIcon('coreStrip',D('Tested stock','試験済み鉄心材'))+D('Tested stock','試験済み鉄心材'),n((m.stock.coreStrip||0)*1000,1)+' g')+'</div>'+
   '<details><summary>'+D('Forecast · effective gauge and cracked fraction','工程別の予測・実効板厚と割れ率')+'</summary>'+routes+'</details>'+
   '<p>'+stock+'</p>'+assay+
   '<small>'+D('Use the first blank in a motor or sacrifice it to test three rings. A pass reserves 24 g for one rack. Remelt the rest, or all 4 kg on failure. Use the reserved set before testing another.',

@@ -35,7 +35,8 @@ function survey(w,rover){
   port:{guest:w.port.guest&&body(w.port.guest),bridge:w.port.bridge},
   lines:w.lines.filter(l=>l.kind==='road'||l.kind==='rail').map(({kind,ready,built,points,corners,carts})=>
    ({kind,ready,built,points,corners,carts:carts?.map(({s})=>({s}))})),
-  driver:d&&{x:d.x,y:d.y,z0:d.z0,az:d.az,pitch:d.pitch,length:d.length,job:d.job}
+  driver:d&&{x:d.x,y:d.y,z0:d.z0,az:d.az,pitch:d.pitch,length:d.length,job:d.job,follow:d.follow,
+   sections:d.sections.map(({arc,fillHeight,broken})=>({arc,fillHeight,broken:!!broken}))}
  })
 }
 

@@ -50,7 +50,7 @@ export function foot(h,near){
  }
 }
 
-function hatch(open,near,h){
+export function hatch(open,near,h){
  const c=h.kind==='lock'?orange:sea,hoop=h.kind!=='pod'
  // The cloth is cut around a rectangular coaming. Fill the remaining
  // annulus of a tunnel end with two accurately curved cheeks.
@@ -139,12 +139,18 @@ function flooring(width,length,near){
  }
 }
 
+export function pressureWindow(glass){
+ if(glass)return arc(.945,1.139,1.658,.61,.96,'417aaa')
+ for(const z of [1.128,1.668])arc(.963,z-.035,z+.035,.56,1.01,edge)
+ for(const a of [.584,.983])strap(a,.946,.59,.052,1.4,edge)
+}
+
 // A fabric sector between successive docking planes. At a glazed corner
 // cut the same opening out of both the inner liner and outer cloth.
 function podSector(i,h,open,near,glass){
  const a=.427,b=pi/2-a,window=h.window&&i===0
  if(glass){
-  if(window)arc(.945,1.139,1.658,.61,.96,'417aaa')
+  if(window)pressureWindow(true)
   return
  }
  const rigid=h.shell==='iron'||h.shell==='glass'
@@ -165,10 +171,7 @@ function podSector(i,h,open,near,glass){
   quilt(1.87,2.383,-a,a,near)
   quilt(.072,.331,-a,a,near)
  }
- if(window){
-  for(const z of [1.128,1.668])arc(.963,z-.035,z+.035,.56,1.01,edge)
-  for(const a of [.584,.983])strap(a,.946,.59,.052,1.4,edge)
- }
+ if(window)pressureWindow(false)
  hatch(open,near,h)
  if(!near)return
  for(const a of [.467,b-.04]){

@@ -5,7 +5,7 @@ import {elementTab,elementPanel,elementDetail,latchPanel} from './elements-ui.mj
 import {steelPanel} from './steel-ui.mjs'
 import {coreIds} from './elements.mjs'
 import {inductive,canCalibrate,readPosition,division,bill,machineIds,replication,gearIds,rackIds,options,exchangePart,exchangeCount} from './machines.mjs'
-import {vitamins,vitaminMass} from './vitamins.mjs'
+import {vitaminMass} from './vitamins.mjs'
 import {actors,maintenanceQuote} from './maintenance.mjs'
 import {incidentLabel} from './station-panel.mjs'
 import {metalMass,metalName,metalQuote,singleRate} from './metallurgy.mjs'
@@ -13,16 +13,10 @@ import {spaceDoseRate} from './reactor.mjs'
 import {items,itemName} from './manifest.mjs'
 import {PLANT,specs} from './power.mjs'
 import {roverModel} from './rover.mjs'
+import {icon,vehicleIcon} from './icons.mjs'
+import {machineTabs,partIcon,partSource,sourceTitle} from './production-items.mjs'
 
-export const machineTabs=[
- ['Drives','駆動',['lowSi','rollCore','blendCore','chillCore','laminations','steelTest','winding','motor','motorSlide',...gearIds,'hardware']],
- ['Triodes','三極管',['insulators','triode',...Object.values(rackIds)]],
- ['Machines','機械組立',machineIds.slice(0,5)],
- ['Replication','工場複製',machineIds.slice(5)],
- ['Sensors & relays','検出・継電器',['lvdtChip','lvdtTube','lvdtMag','relayFe','relayEarth','fitFe','fitEarth','fitHeater']],
- ['Core control','コア制御',Object.values(coreIds)],
- ['Magnetic power','磁気増幅',['inverter','rotary','fitInverter','fitRotary']]
-]
+export {machineTabs}
 const controls=Object.fromEntries(Object.entries(rackIds).map(([key,id])=>[id,key]))
 export const demoId=id=>!!elementTab(id)||Object.hasOwn(controls,id)||id==='motor'||id==='motorSlide'
 export function bench(id){
@@ -125,10 +119,15 @@ export function machineCondition(machine,D){
  return target>machine.warm&&machine.warm>0?D('Preheating ','予熱中 ')+pct(machine.warm/target):''
 }
 
-function designPicker(w,{D,button}){
+function designPicker(w,{D,button,ja}){
  const design=w.metal.design,terms=labels(D)
+ const picture=(key,v)=>{
+  const part=key==='bearing'?(v==='earth'?'motor':'motorSlide'):key==='surface'?gearIds[options.surface.indexOf(v)]:
+   key==='control'?coreIds[v]||rackIds[v]||v:key==='sensor'&&v==='earth'?'sensor':v
+  return part==='none'||part==='direct'?'':partIcon(part,partName(part,ja))
+ }
  const select=(label,key,options)=>'<div class="prod-tools"><b>'+label+'</b><div>'+
-  options.map(v=>button('design:'+key+':'+v,key==='sensor'&&v==='earth'?D('Earth encoder','地球製センサー'):terms[v],design[key]===v?'sel':'')).join('')+'</div></div>'
+  options.map(v=>button('design:'+key+':'+v,picture(key,v)+(key==='sensor'&&v==='earth'?D('Earth encoder','地球製センサー'):terms[v]),design[key]===v?'sel':'')).join('')+'</div></div>'
  return '<section id="machineDesign">'+
   select(D('Bearings','軸受'),'bearing',options.bearing)+
   select(D('Gear faces','歯面'),'surface',options.surface)+
@@ -149,7 +148,7 @@ export function designIntro(w,ui){
  if(metalTab===9)return '<b>'+D('Open triodes · lunar vacuum','月の真空を利用する外囲器なしの三極管')+'</b>'+
   '<small>'+D(' The hot cathode, grid and anode operate in vacuum. Local CaO is experimental. C needs imported BaO. Sequencing and positioning can continue without the Earth link. The processor cannot replace a compute rack.',
    '　熱陰極・格子・陽極を真空中で使います。月で作った CaO の性能は未実証。C は地球から BaO を補給。通信断の間も手順制御や位置決めを担えます。計算販売用のラックは別途必要です。')+'</small>'+
-  '<h3>'+D('Earth chip · reference','比較用の地球製半導体')+'</h3>'+controllerStats('chip',D)+
+  '<h3>'+partIcon('chip',D('Earth chip','地球製半導体'))+D('Earth chip · reference','比較用の地球製半導体')+'</h3>'+controllerStats('chip',D)+
   '<small>'+D('Dose-only lifetimes at ','線量だけの寿命は平常時の ')+num(spaceDoseRate(false)*1e6)+' µGy/h'+
   D(' exclude cathode and other failures. Mh = million hours.',' で比較。Mh は百万時間。陰極の劣化などは故障間隔に含めます。')+'</small>'
  return replicationStatus(w,D)+(metalTab===11?progressByType(w,ui):'')+designPicker(w,ui)
@@ -158,7 +157,7 @@ export function designIntro(w,ui){
 function progressByType(w,{D,button,ja}){
  const marks=machineIds.map(k=>{
   const local=w.metal.proven[k]
-  return button('bill:plan:'+k,'<span>'+(local?'✓ ':'○ ')+metalName(k,ja)+'</span><b>'+
+  return button('bill:plan:'+k,'<span>'+partIcon(k,metalName(k,ja))+(local?'✓ ':'○ ')+metalName(k,ja)+'</span><b>'+
    (local?kg(local):D('Unbuilt','未製造'))+' ›</b>',local?'sel':'')
  })
  return '<details><summary>'+D('Closure by machine · latest builds','閉鎖率の内訳・機種ごとの最終製作品')+'</summary>'+
@@ -196,12 +195,11 @@ function replacementWarning(w,id,D){
 
 export function partStock(w,id){
  return id==='feed'?w.feed-w.packedFeed:id==='tailings'?w.tailings:
-  Object.hasOwn(w.metal.stock,id)?w.metal.stock[id]:w.equipment[id]||0
+  id==='slag'?w.metal.slag:Object.hasOwn(w.metal.stock,id)?w.metal.stock[id]:w.equipment[id]||0
 }
 export function partName(key,ja){
  return key==='nozzle'?itemName(key,ja):metalName(key,ja)
 }
-const partTab=id=>elementTab(id)||(machineTabs[0][2].includes(id)?8:machineTabs[1][2].includes(id)?9:3)
 export const exchangeParts=['motor','motorSlide',...gearIds,'chip',rackIds.B,rackIds.C,...Object.values(coreIds),'lvdtTube','relayFe','relayEarth']
 export function exchangeLink(w,kind,id,{button,D}){
  const b=kind==='builder'?w.metal.builders[id]:kind==='rover'?w.rovers[id]?.machine:null
@@ -215,8 +213,8 @@ function exchangePanel(w,b,kind,id,{D,button,ja,duration}){
  const part=exchangePart(b),target=kind+id
  if(!part)return ''
  const active=w.maintenance?.active,qty=exchangeCount(b,part),stock=partStock(w,part)
- const title=partName(part,ja)+' × '+qty+' · '+kg(qty*(metalMass[part]||vitaminMass[part]))
- const source=part==='chip'?button('item:chip',D('Order chip','半導体を補給')):button('metals:'+partTab(part),D('Make part','交換品を作る'))
+ const title=partIcon(part,partName(part,ja))+partName(part,ja)+' × '+qty+' · '+kg(qty*(metalMass[part]||vitaminMass[part]))
+ const source=button(partSource(part),part==='chip'?D('Order chip','半導体を補給'):D('Make part','交換品を作る'))
  const rows=actors(w).filter(a=>a!==target).map(actor=>{
   const q=maintenanceQuote(w,{action:'local',part,actor,target})
   const label=actor.startsWith('builder')?D('Builder ','結合ロボット ')+(actor==='builder0'?'A':'B'):
@@ -252,26 +250,26 @@ function selectedBill(w,kind,id,{D,name,ja}){
  // Legacy kits record their local fraction and replacement parts separately.
  // Keep the unitemised Earth set together instead of guessing its composition.
  const rows=[]
- const add=(title,kg,local)=>{if(kg>0)rows.push({title,kg,local})}
+ const add=(title,kg,local,key)=>{if(kg>0)rows.push({title,kg,local,key})}
  let mass,title
  if(r||kind==='builder'){
   mass=r?roverModel(r.spec).mass:PLANT.carriage
   title=r?name('rover'):itemName('builder',ja)
-  add(D('Sintered kit','焼結部材'),r?.local,true)
-  add(D('Service part','交換部品'),w.health?.[kind+id]?.localPart,true)
+  add(D('Sintered kit','焼結部材'),r?.local,true,'feed')
+  add(D('Service part','交換部品'),w.health?.[kind+id]?.localPart,true,'spares')
   const parts=r?r.metal:w.metal.builderParts[kind+id]
-  for(const [k,used] of Object.entries(parts||{}))if(used)add(metalName(k,ja),metalMass[k],true)
+  for(const [k,used] of Object.entries(parts||{}))if(used)add(metalName(k,ja),metalMass[k],true,k)
  }else if(cell?.k&&['belt','coil','fab'].includes(cell.k)){
   const p=specs[cell.k]
   mass=p.mass
   title=name(cell.k)
-  add(D('Sintered kit','焼結部材'),p.print-(cell.devicePacked||0),true)
-  add(D('Packed sinter feed','持参焼結材'),cell.devicePacked,false)
+  add(D('Sintered kit','焼結部材'),p.print-(cell.devicePacked||0),true,'feed')
+  add(D('Packed sinter feed','持参焼結材'),cell.devicePacked,false,'feed')
  }else if(kind==='equipment'&&w.equipment[id]&&['glassworks','mre','lathe','ebm','extruder','coater'].includes(id)){
   mass=items[id].mass
   title=itemName(id,ja)
  }else return null
- add(D('Earth kit','地球製一式'),mass-rows.reduce((s,r)=>s+r.kg,0),false)
+ add(D('Earth kit','地球製一式'),mass-rows.reduce((s,r)=>s+r.kg,0),false,'parts')
  const local=rows.reduce((s,r)=>s+(r.local?r.kg:0),0)
  return {title,mass,local,earth:mass-local,share:local/mass,rows}
 }
@@ -315,7 +313,10 @@ export function billPanel(w,kind,id,ui){
   const heading=moon?D('Moon','月で製造'):D('Earth','地球製')
   const rows=b.rows.filter(r=>r.local===moon)
   return '<section class="'+(moon?'local':'earth')+'"><div><strong>'+heading+'</strong><b>'+kg(moon?local:earth)+'</b></div>'+
-   (rows.map(r=>'<div><span>'+(r.title||(r.key==='cathode'?D('Cathode coating · BaO','陰極被覆・BaO'):partName(r.key,ja)))+'</span><b>'+kg(r.kg)+'</b></div>').join('')||'—')+'</section>'
+   (rows.map(r=>{
+    const part=r.title||(r.key==='cathode'?D('Cathode coating · BaO','陰極被覆・BaO'):partName(r.key,ja))
+    return '<div><span>'+partIcon(r.key,part)+part+'</span><b>'+kg(r.kg)+'</b></div>'
+   }).join('')||'—')+'</section>'
  }
  const compare=design?'<div class="driveStats">'+
   caption(D('Earth mass','地球製の質量'),kg(b.earthMass))+
@@ -331,8 +332,10 @@ export function billPanel(w,kind,id,ui){
    '補給質量あたり台数は地球製の完成機と搭載した地球製部品の質量比。加工で残った材料・梱包・運用中の交換分は別です。')+'</small>':''
  const index=kind==='cell'?'#'+id:kind==='rover'?String(+id+1).padStart(2,'0'):kind==='builder'?+id?'B':'A':''
  const title=b.title||metalName(b.id,ja)
+ const key=b.id?'metal:'+b.id:kind==='cell'?'kit:'+w.cells.find(c=>String(c.id)===String(id)).k:'cargo:'+(kind==='equipment'?id:kind)
+ const picture=kind==='rover'||kind==='builder'?vehicleIcon(w,kind,+id,title):icon(key,title)
  return '<section id="partsBill">'+
-  '<div class="spread wrap"><strong>'+title+' '+index+'</strong><small>'+
+  '<div class="spread wrap"><strong>'+picture+title+' '+index+'</strong><small>'+
   (draft?D('Next build','次の組立'):kind==='stock'?D('Dock stock','ドック在庫'):D('Installed','搭載済み'))+'</small></div>'+
   (design?'<small>'+[terms[design.bearing],terms[design.surface],terms[design.control],design.sensor==='earth'?D('Earth encoder','地球製センサー'):terms[design.sensor],terms[design.contact]].join(' · ')+'</small>':'')+
   '<div class="massShare"><b>'+D('Share made on the Moon ','月で作った割合 ')+pct(share)+'</b><b>'+D('Total ','合計 ')+kg(mass)+'</b></div>'+
@@ -346,9 +349,10 @@ export function billPanel(w,kind,id,ui){
 function requirementList(w,id,{D,ja,button}){
  const {input}=metalQuote(w,id)
  const rows=Object.entries(input).map(([key,n])=>{
-  const have=partStock(w,key),imported=Object.hasOwn(vitamins,key)||key==='nozzle'
-  const cmd=imported?'item:'+key:key==='feed'?'fleet':'metals:'+partTab(key)
-  return button(cmd,'<span>'+partName(key,ja)+(key==='feed'?' (kg)':'')+'</span><b>'+num(have,3)+' / '+num(n,3)+' ›</b>',have+1e-9>=n?'sel':'')
+  const have=partStock(w,key),short=n-have>1e-12,cmd=partSource(key),name=partName(key,ja)
+  return button(cmd,'<span>'+partIcon(key,name)+name+(key==='feed'?' (kg)':'')+
+   (short?'<small class="red">'+D('Short by ','不足 ')+num(n-have,3)+' · '+sourceTitle(cmd,D)+' ›</small>':'')+
+   '</span><b>'+num(have,3)+' / '+num(n,3)+' ›</b>',short?'':'sel')
  })
  return '<h3>'+D('Assembly stock · available / needed','組立用の在庫・手持ち / 必要量')+'</h3><div class="assembleNeeds">'+rows.join('')+'</div>'
 }

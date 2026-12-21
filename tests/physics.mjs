@@ -6,6 +6,11 @@ import '../src/sim.mjs'
 import * as P from '../src/physics.mjs'
 import './driver-physics.mjs'
 import './driver31-physics.mjs'
+import './terrain43-physics.mjs'
+import {driverShot as sizeShot,bucketMass} from '../src/driver-physics.mjs'
+import {driverRate as launchRate} from '../src/driver.mjs'
+import {loadingSeconds} from '../src/driver-load.mjs'
+import {dock as feeder} from '../src/realism.mjs'
 import './lines31-physics.mjs'
 import './terrain31-physics.mjs'
 import './compute30-physics.mjs'
@@ -1999,4 +2004,34 @@ await import('./ryugu42-physics.mjs')
   const p=anchorDelta({x:-2,y:3},{x:4,y:-1},scale)
   assert.ok(p.x===x&&p.y===y)
  }
+}
+
+// 43. Independent values at fixed 10 kg for comparison, including the
+// small terminal slope L/R. Acceleration length v²/2a, kinetic energy
+// Mv²/7,200,000 and kW = Mv(a+1.624 L/1,737,400)/720.
+for(const [kg,speed,g,length,kinetic,peak,cart] of [
+ [300,2600,90,3829.6008887393,291.0555555556,988023.99471153,23],
+ [1000,2380,30,9626.8008613203,794.5894444444,982247.76194225,67],
+ [3000,2380,30,9626.8008613203,2368.0338888889,2927292.83509521,200],
+ [10000,2380,30,9626.8008613203,7875.0894444444,9734950.59113058,667]
+]){
+ const q=sizeShot({target:'escape',speed,kg,g,banks:500,line:{bucket:10,pitch:0}})
+ close(q.length,length,1e-7,'43 acceleration distance')
+ close(q.kinetic,kinetic,1e-7,'43 kinetic kWh')
+ close(q.peak,peak,1e-5,'43 peak kW')
+ close(bucketMass(kg,g),cart,0,'43 cradle kg, max of running frame, deck and clamps')
+ close(q.stages.reduce((sum,a)=>sum+a.energy,0),q.energy,1e-7,'43 sum of independent banks')
+}
+// At 100, 200 and 300 kg, use 1,2,3 lifts. A 5 m haul at 0.25 m/s
+// gives 20 s per one-way leg. For a 1 km line at the dock: 8 kW per
+// feeder minus 28.8768 W loss. Loading power .5 kW minus .1128 W.
+for(const [n,haul,period,daily] of [[1,100,4696.32009593,1839.73831074],
+ [2,220,4776.33814800,3617.83430414],[3,340,4856.35620008,5337.33501665]]){
+ const d={...feeder,feeds:n,length:1000,switching:'silicon'}
+ const q=launchRate({},d,{kg:100*n,energy:n*10,cycle:100},8*n)
+ close(loadingSeconds({...feeder,x:feeder.x+5},100*n),haul,1e-8,'43 multi-lift conveyor seconds')
+ close(q.charge,4516.3020438575,1e-7,'43 charge seconds')
+ close(q.cycle,period,1e-7,'43 load, charge and return')
+ close(q.perDay,daily,1e-7,'43 sustained handling kg/day')
+ close(q.energyDay,1920*n,1e-8,'43 generation-only kg/day')
 }

@@ -2,8 +2,10 @@
 // packet, including its own time, rather than the simulation under the clock.
 import {metalFlow,metalStage} from './metal-ui.mjs'
 import {fold,overview} from './panel.mjs'
-import {metalName} from './metallurgy.mjs'
-import {machineSpecs,role} from './machines.mjs'
+import {metalName,metalMass,recipes} from './metallurgy.mjs'
+import {machineSpecs,role,vitamins} from './machines.mjs'
+import {partKey,recipePart,partIcon} from './production-items.mjs'
+import {icon,vehicleIcon} from './icons.mjs'
 import {machineCondition} from './machine-ui.mjs'
 import {E_SINTER,filmPower,panel,SOLAR,MIRROR,clamp} from './physics.mjs'
 import {PLANT,kits,specs,rates,roverSlots} from './power.mjs'
@@ -20,6 +22,20 @@ import {EXTRACT_KW,RACK_KW,oxygenCapacity,TANK_H2} from './industry.mjs'
 import {sunFactor,trackingLight,mirrorBeam} from './solar.mjs'
 import {itemName} from './manifest.mjs'
 import {DIRECT_MBPS} from './radio.mjs'
+
+// Keep the coverage audit tied to the shop's actual inventory and recipe
+// tables. Dynamic machine bills can additionally draw any imported vitamin.
+export const productionIconKeys=[...new Set([
+ ...Object.keys(metalMass).map(partKey),...Object.keys(vitamins).map(partKey),
+ ...Object.keys(recipes).map(k=>partKey(recipePart(k))),
+ ...Object.values(recipes).flatMap(r=>[
+  ...Object.keys(r.input||{}).map(partKey),...Object.keys(r.output||{}).map(partKey),
+  ...r.machines.map(k=>'cargo:'+k)]),
+ ...['raw','tailings','oxygen','hydrogen','water','ice','slag','spent'].map(partKey),
+ ...['builder','rover','rails','feed','parts','spares','sieve','furnace','extractor','tank','rack',
+  'reactor','science','battery','solar'].map(k=>'cargo:'+k),
+ ...Object.keys(specs).map(k=>'kit:'+k)
+])]
 
 const formats=[]
 function num(v,places=2){
@@ -356,21 +372,52 @@ export function machine(w,kind,id,ui){
 }
 
 import {network} from './line-ui.mjs'
+function machinePicture(w,machines,{kind,id,title}){
+ if(kind==='rover'||kind==='builder')return vehicleIcon(w,kind,id,title)
+ if(kind==='cell'){
+  const k=machines.get(id)
+  return k?icon('kit:'+k,title):''
+ }
+ if(id==='radio')return '' // The telemetry line is the link, not a separate relay mast.
+ return icon(id==='radiator'?'metal:radiator':'cargo:'+(id.startsWith('solar')?'solar':id),title)
+}
+
 export function production(w,ui){
  const {D,button}=ui
  const {stages,rows,productionCount,bus,sending}=report(w,ui)
- const step=(s,i)=>button(s.key,'<span>'+s.title+
-  (ui.ico?.(['ore','feed','lab','bot','build'][i])||'')+'</span><strong>'+s.stock+
-  '</strong><span>'+s.speed+'</span><span class="prod-state '+(s.active?'run':'idle')+'">'+
-  (s.active?'▶ ':'○ ')+s.state+'</span>',s.active?'prod-step active':'prod-step')
- const stock=(label,value)=>'<span>'+label+' <b>'+value+'</b></span>'
+ const lead=w.rovers.findIndex(r=>vehicle(r).width)
+ const machines=new Map(w.cells.map(c=>[c.id,c.k]))
+ const mill=!w.equipment.sieve&&w.cells.some(c=>c.k==='mill')
+ const rover=icon('cargo:rover',ui.name('rover'),w.roverSpec)
+ const pictures=[lead<0?icon('cargo:rover',ui.name('rover')):vehicleIcon(w,'rover',lead,ui.name('rover')),
+  mill?icon('kit:mill',ui.name('mill')):icon('cargo:sieve',itemName('sieve',ui.ja)),
+  icon('cargo:furnace',itemName('furnace',ui.ja)),rover,vehicleIcon(w,'builder',w.jobs[0]?.who??0,itemName('builder',ui.ja))]
+ const needed=[lead<0&&'rover',!mill&&!w.equipment.sieve&&'sieve',!w.equipment.furnace&&'furnace',
+  !w.equipment.parts&&'parts',!w.equipment.builder&&'builder']
+ const step=(s,i)=>{
+  const need=needed[i],state=need?(i===0&&w.rovers.length?D('No digging bucket','掘削用バケットなし'):s.state)+
+   ' · '+itemName(need,ui.ja)+D(' from Earth ›','を地球から補給 ›'):s.state
+  return button(need?'item:'+need:s.key,'<span>'+pictures[i]+'<span>'+s.title+'</span></span><strong>'+s.stock+
+   '</strong><span>'+s.speed+'</span><span class="prod-state '+(s.active?'run':'idle')+'">'+
+   (s.active?'▶ ':'○ ')+state+'</span>',s.active?'prod-step active':'prod-step')
+ }
+ const stock=(label,value,id)=>'<span>'+(id?partIcon(id,label):'')+label+' <b>'+value+'</b></span>'
+ const feed=D('Sinter feed','焼結材'),coarse=D('Coarse grains','粗い粒'),parts=D('Parts','交換部品')
+ const soil=w.tip?0:perHour(bus.sieve,sieveWork(w)),model=roverModel(w.roverSpec)
+ const split='<div class="prod-stock prod-split">'+stock(D('Soil','砂'),flow(soil),'raw')+' → '+
+  stock(feed,flow(soil*PLANT.yield),'feed')+' + '+stock(coarse,flow(soil*(1-PLANT.yield)),'tailings')+'</div>'
+ const missing=kits.filter(k=>!w.cells.some(c=>role(c.k)===k))
+ const assembly='<div class="prod-stock prod-split">'+stock(feed,kg(model.kit),'feed')+' + '+
+  stock(parts,kg(model.parts),'spares')+' → <span>'+rover+ui.name('rover')+' × 1</span></div>'+
+  (missing.length?'<div class="prod-tools"><small>'+D('Build the missing equipment','未設置の設備を建設')+'</small><div>'+
+   missing.map(k=>button('category:production',icon('kit:'+k,ui.name(k))+ui.name(k)+' ›')).join('')+'</div></div>':'')
  const table=list=>{
   if(!list.length)return ''
   const label=D('Machine','設備')
   const header=[label,...values(list[0],D).map(a=>a[0])].map(t=>'<b>'+t+'</b>').join('')
   return '<div class="prod-list"><div class="prod-head">'+header+'</div>'+list.map(r=>{
    const key='inspect:'+r.kind+':'+r.id
-   return '<div class="prod-row">'+button(key,r.title+' ›')+fields(r,D)+'</div>'
+   return '<div class="prod-row">'+button(key,machinePicture(w,machines,r)+r.title+' ›')+fields(r,D)+'</div>'
   }).join('')+'</div>'
  }
  const extra=rows.slice(productionCount)
@@ -384,15 +431,15 @@ export function production(w,ui){
  const current=w.metal.job
  return '<section class="production">'+
   '<small>'+reportNote(w,ui)+(sending?D(' · commands pending',' ・ 通信待ちの指示あり'):'')+'</small>'+
-  '<div class="prod-stages">'+stages.slice(0,3).map(step).join('')+'</div>'+
+  '<div class="prod-stages">'+stages.slice(0,3).map(step).join('')+'</div>'+split+
   overview(D('Assembly','組立')+' ・ '+stages[3].state+'　'+D('Construction','建設')+' ・ '+stages[4].state+
-   (current?'<small>'+metalName(current.id,ui.ja)+' ・ '+metalStage(current,D)+' '+pct(current.p)+'</small>':''))+
+   (current?'<small>'+partIcon(recipePart(current.id),metalName(current.id,ui.ja))+metalName(current.id,ui.ja)+' ・ '+metalStage(current,D)+' '+pct(current.p)+'</small>':''))+
   '<div class="prod-fork">'+D('The sieve sorts soil from the hopper. The furnace fires the fine grains into parts. A builder carries and attaches them.',
    'ホッパーの砂をふるいにかけ、細かい粒を焼結材にします。焼結炉で部材を焼くと、結合ロボットが運んで取り付けます。')+'</div>'+
   fold('factory',D('Assembly, construction & stock','組立・建設と在庫'),'<div class="prod-stages">'+stages.slice(3).map((s,i)=>step(s,i+3)).join('')+'</div>'+
-  button('assemblyDesign',D('Configure a rover for assembly','月で組み立てるローバーの構成'),'',!!w.progress)+
-  '<div class="prod-stock">'+stock(D('Sinter feed','焼結材'),kg(w.feed))+stock(D('Imported sinter feed','うち輸入'),kg(w.packedFeed))+
-  stock(D('Parts','交換部品'),kg(w.spares))+stock(D('Coarse grains','粗い粒'),kg(w.tailings))+
+  assembly+button('assemblyDesign',D('Configure a rover for assembly','月で組み立てるローバーの構成'),'',!!w.progress)+
+  '<div class="prod-stock">'+stock(feed,kg(w.feed),'feed')+stock(D('Imported sinter feed','うち輸入'),kg(w.packedFeed))+
+  stock(parts,kg(w.spares),'spares')+stock(coarse,kg(w.tailings),'tailings')+
   stock(D('Cooling','放熱上限'),pct(bus.cool))+stock(D('Lunar power','月で作った太陽電池の発電'),kw(bus.lunar))+stock(D('Ice site','採氷地点'),kw(bus.iceBeam))+'</div>'+
   '<div class="prod-fork">'+D('Sinter feed splits between the furnace and the assembly line. Builders carry fired parts to the grid.',
    'ふるいを通った焼結材は、焼結炉と組立ラインで共用します。焼き上がった部材は結合ロボットが建設場所へ運びます。')+'</div>')+control+

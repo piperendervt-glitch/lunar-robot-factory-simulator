@@ -9,6 +9,8 @@ import {routeAt,inkFor,laidRoute} from './line-chart.mjs'
 import {installed} from './driver-chart.mjs'
 import {car,wheel,railHeight,pipeJoint,ropeMast,gridMast,gridEnd,sleeper} from './line-hardware.mjs'
 import {solarShader} from './shadows.mjs'
+import {catenary} from './line-physics.mjs'
+import {spanSag} from './line-grid.mjs'
 
 const sides=[-1,1]
 const clamp=v=>Math.min(1,Math.max(0,v))
@@ -141,6 +143,13 @@ function pavers(){
  return mat
 }
 
+export function railSection(strip,near){
+ if(near){
+  strip(.067,.073,.009,'989491')
+  strip(.09,.011,.04,'586574')
+ }
+ strip(near?.115:.093,.036,near?.014:.058,'c3c5c1')
+}
 function rail(l,lo,hi,near,road){
  const third=!l.options.battery
  const offset=s=>l.fault==='buckled'?.17*clamp(1-Math.abs(s-(l.faultAt??l.length/2))/2):0
@@ -153,11 +162,7 @@ function rail(l,lo,hi,near,road){
   for(const d of sides){
    const edge=.4*d
    const strip=(h,w,thick,color)=>beam(at(r,y+edge,h),at(t,z+edge,h),w,thick,color)
-   if(near){
-    strip(.067,.073,.009,'989491')
-    strip(.09,.011,.04,'586574')
-   }
-   strip(near?.115:.093,.036,near?.014:.058,'c3c5c1')
+   railSection(strip,near)
   }
   if(third)beam(at(p,y+.487,.092),at(q,z+.487,.092),.018,.019,'bdc4c8')
   if(!Number.isInteger(a))continue
@@ -416,6 +421,23 @@ function rig(parent,metal,soil,rope){
    for(const axle of axles)axle.rotation.y=s/.09
   }
  }}
+}
+
+// A flat survey profile cropped to a few stations. Use the same sleepers,
+// terminals, sagging cable, hanging bin, wheel pose and paving shader.
+export function sampleLine(kind,options,metal){
+ const root=new T.Group(),rope=kind==='rope'||kind==='gondola'
+ const n=kind==='pipe'?1:kind==='rail'?3:4
+ const a={x:0,y:0,z:0,s:0},b={x:n,y:0,z:0,s:n}
+ const sag=rope?catenary(n,options.tension||1200,120).sag:spanSag(n)
+ const l={kind:rope?'rope':kind,points:[a,b],length:n,built:n,grid:{reverse:true},
+  spans:[{a,b,sag}],options:{overhead:true,gap:4,fluid:'water',insulated:true,...options}}
+ if(kind!=='cart'&&kind!=='gondola'){
+  const surface=section(l,0,n,true,()=>0,{},null)
+  root.add(new T.Mesh(surface,kind==='road'?pavers():metal))
+ }
+ if(rope||kind==='rail'||kind==='cart')rig(root,metal,metal,rope).update(l,{s:n/2,load:0})
+ return root
 }
 
 function remove(o){

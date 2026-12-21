@@ -1,10 +1,14 @@
 import {contracts} from './contracts.mjs'
+import {failure as railFailure} from './driver-ui.mjs'
+import {routeReport} from './route-report.mjs'
 import {hazardText} from './safety.mjs'
 import {PACK_LIMIT,BOARD_LIMIT} from './rover.mjs'
 
 const number=i=>String(i+1).padStart(2,'0')
 function label(item,{D,txt,ja,credits,workNotice}){
  const {type,id,cr,where,detail}=item
+ if(type==='stalled'&&item.x!=null)return routeReport(item,D)
+ if(type==='broken'&&id==='driver')return D('Broken rail · ','レール破損 ・ ')+railFailure(item,D)
  if(type==='contractPaid'){
   const contract=contracts.find(c=>c.id===id)
   return D('Contract · ','契約 ・ ')+(contract?D(...contract.label):id)+'　+'+credits(cr)
