@@ -2079,6 +2079,7 @@ await import('./teaching33.mjs')
 await import('./field33.mjs')
 await import('./surface34.mjs')
 await import('./control34.mjs')
+await import('./sound-loops.mjs')
 await import('./cinema34.mjs')
 
 await import('./atlas35.mjs')

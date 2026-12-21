@@ -21,8 +21,21 @@ for name in text:
 prefix = 'data:audio/ogg;base64,'
 init = """(()=>{
  const Native=window.Audio, names="""+json.dumps(names)+"""
- const audio=[], played=[], frames=[], ended=[]
- window.run34={audio,played,frames,ended}
+ const audio=[], played=[], frames=[], ended=[], loops=[], live=new Set()
+ window.run34={audio,played,frames,ended,loops,live}
+ // Steady effects play from decoded buffers. Note each start and what is still sounding.
+ const tags=new WeakMap(), decode=AudioContext.prototype.decodeAudioData
+ AudioContext.prototype.decodeAudioData=function(buffer,...rest){
+  const id=names[btoa(String.fromCharCode(...new Uint8Array(buffer).subarray(0,72)))]
+  return decode.call(this,buffer,...rest).then(decoded=>(tags.set(decoded,id),decoded))
+ }
+ const begin=AudioBufferSourceNode.prototype.start
+ AudioBufferSourceNode.prototype.start=function(...a){
+  const id=tags.get(this.buffer)
+  loops.push(id);live.add(id)
+  this.addEventListener('ended',()=>live.delete(id))
+  return begin.apply(this,a)
+ }
  window.Audio=function(src){
   const a=new Native(src),id=names[src.split(',')[1].slice(0,96)]
   audio.push({id,a})
@@ -85,14 +98,15 @@ def stats(values):
 
 
 def results():
-    data=page.evaluate("""()=>({frames:run34.frames,start:run34.start,played:run34.played,ended:run34.ended,
+    data=page.evaluate("""()=>({frames:run34.frames,start:run34.start,played:run34.played,ended:run34.ended,loops:run34.loops,
         graphics:JSON.parse(localStorage['lrfs30.graphics']||'null')})""")
     (out/'playback.json').write_text(json.dumps(data,ensure_ascii=False),encoding='utf8')
     voices=[v for v in data['played'] if v['id'].startswith(('lesson-','opening-','event-'))]
     for v in voices:
         assert v['voices']==[v['id']] and v['level']==.8,v
     assert any(v.get('music')==.45*.48 for v in voices)
-    assert {v['id'] for v in data['played']} >= {'flight','surface','traction','tip','assign','received','console'}
+    assert {v['id'] for v in data['played']} >= {'flight','surface','tip','assign','received'}
+    assert set(data['loops']) >= {'engine','roar','traction','console'},data['loops']
     assert [v['id'] for v in voices]==[line for line in text if not line.startswith('event-')]+['event-teach'],voices
     frames=data['frames']
     for i,phase in enumerate(['夜間打ち上げ','点火','月遷移噴射','月に接近','降下軌道投入','格納庫を開放']):
@@ -121,6 +135,7 @@ with sync_playwright() as pw:
     # The flight music may continue, but the engine must stay off.
     page.wait_for_timeout(500)
     assert page.evaluate("""run34.audio.filter(v=>!v.a.paused).map(v=>v.id)""")==['flight']
+    assert page.evaluate("""[...run34.live]""")==[]
     assert not page.evaluate("localStorage.getItem('lrfs30.world')")
     press('begin')
     for n in range(1,18):

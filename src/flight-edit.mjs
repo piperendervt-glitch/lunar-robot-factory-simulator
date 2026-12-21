@@ -1,5 +1,5 @@
 import {PRELUDE,flightFrame} from './opening.mjs'
-import {TERMINAL} from './physics.mjs'
+import {TERMINAL,density} from './physics.mjs'
 import {takeKey} from './sound.mjs'
 
 // The track coordinates are the original camera edit. The playback clock
@@ -88,7 +88,13 @@ export const speakingAt=(clock,short)=>broadcast.find(({id,at,until})=>
 
 export function cabinSignals(f,intro){
  const thrust=!!f?.engine||f?.groundSpeed&&f.seconds==null&&intro<TERMINAL.duration
- const pulse=({stage:'separation',fairing:'separation',release:'separation',
-  deorbit:'attitude',earthbound:'attitude',approach:'attitude',gear:'attitude',deploy:'received'})[f?.phase]
- return {thrust:!!thrust,pulse}
+ // The legs lock early in the last cut. The pads meet the ground when the
+ // terminal descent ends, and the console confirms it at the next cut.
+ const pulse=f?.phase==='gear'&&intro>=TERMINAL.duration ? 'touchdown' :
+  ({stage:'separation',fairing:'fairing',release:'release',
+   deorbit:'attitude',earthbound:'attitude',approach:'attitude',gear:'gear',deploy:'received'})[f?.phase]
+ // Jet noise power scales with the density of the surrounding air, so the
+ // sound pressure at the vehicle does too. Relative to sea level, 0 at the Moon.
+ const air=f?.body==='earth'?density(f.altitude)/density(0):0
+ return {thrust:!!thrust,pulse,air}
 }
