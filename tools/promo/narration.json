@@ -10,6 +10,14 @@
    "text": "Sieve the soil. Sinter the fine grains into parts. Then extend the base, one cell at a time, with what the Moon gives you."
   },
   {
+   "id": "promo-07",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "Every part you can make has its own picture, drawn from its own model. Search by name. See what you can build right now, and what is still missing."
+  },
+  {
    "id": "promo-02",
    "kind": "voice",
    "voice": "s6FhDq97H7eRLQKp1m1u",
@@ -18,12 +26,12 @@
    "text": "Solar arrays, mirrors and heat stores. Roads, rail, ropeways and pipelines. A spaceport, and a mass driver. Land one factory, then build the machines that build the next one."
   },
   {
-   "id": "promo-07",
+   "id": "promo-08",
    "kind": "voice",
    "voice": "s6FhDq97H7eRLQKp1m1u",
    "model": "eleven_v4",
    "language": "en",
-   "text": "Every part you can make has its own picture, drawn from its own model. Search by name. See what you can build right now, and what is still missing."
+   "text": "Twelve kinds of Moon-built machines make one set. Gather a full set, and run it as a separate workshop. Give each workshop its own orders, or write a production plan to keep the stock filled. One workshop becomes two, and two become four. The gauges show how long each doubling took, and what each workshop is waiting for."
   },
   {
    "id": "promo-03",
@@ -34,28 +42,28 @@
    "text": "Then look further out. Choose your route on the orbit chart, cross to the asteroid Ryugu, and bring its carbon home."
   },
   {
-   "id": "promo-04",
+   "id": "promo-09",
    "kind": "voice",
    "voice": "s6FhDq97H7eRLQKp1m1u",
    "model": "eleven_v4",
    "language": "en",
-   "text": "Here, the rules are physics. Power, heat, wheel slip and orbits are all simulated. Raise the realism level, and wear, radio outages and radiation come with it. The harder the setting, the closer you are to the real Moon."
+   "text": "Power, heat and wheel grip all matter here. Choose how demanding you want it. Start on the intro setting, then switch on wear, radio outages and radiation when you want more to manage."
   },
   {
-   "id": "promo-05",
+   "id": "promo-10",
    "kind": "voice",
    "voice": "s6FhDq97H7eRLQKp1m1u",
    "model": "eleven_v4",
    "language": "en",
-   "text": "Some of these problems are unsolved in the real world too. How does a base survive the polar winter without a reactor? If you have an idea, try it here, and tell us."
+   "text": "And plan ahead for the long polar night. Check the sunlight map, then decide how much storage and how many towers your base will need."
   },
   {
-   "id": "promo-06",
+   "id": "promo-11",
    "kind": "voice",
    "voice": "s6FhDq97H7eRLQKp1m1u",
    "model": "eleven_v4",
    "language": "en",
-   "text": "The realer the game, the nearer the Moon."
+   "text": "Lunar Robot Factory Simulator. A factory automation game, still in development."
   }
  ]
 }

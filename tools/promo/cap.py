@@ -42,7 +42,8 @@ async def main():
             (out / f'f{i:06d}.jpg').write_bytes(base64.b64decode(ev['data']))
             frames.append(ev['metadata']['timestamp'])
         cdp.on('Page.screencastFrame', on_frame)
-        await p.goto((pathlib.Path(__file__).resolve().parents[2] / 'play/LunarRobotFactorySimulator.html').as_uri())
+        game = os.environ.get('CAP_HTML')   # another build of the game, to compare
+        await p.goto(pathlib.Path(game).resolve().as_uri() if game else (pathlib.Path(__file__).resolve().parents[2] / 'play/LunarRobotFactorySimulator.html').as_uri())
         await p.wait_for_timeout(4000)
         caps = []
         async def watch():
@@ -86,6 +87,52 @@ async def main():
                     await p.mouse.move(x, y, steps=18); await p.wait_for_timeout(180)
                     await p.mouse.click(x, y)
                 except Exception as e: print('NO', cmd, a, str(e)[:80], flush=True)
+            elif cmd == 'dkey':   # a button by its data-key, pressed with the mouse
+                try:
+                    loc = p.locator('[data-key="' + a + '"]:visible').first
+                    await loc.scroll_into_view_if_needed(timeout=15000); await p.wait_for_timeout(250)
+                    box = await loc.bounding_box(timeout=15000)
+                    x, y = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
+                    await p.mouse.move(x, y, steps=18); await p.wait_for_timeout(180)
+                    await p.mouse.click(x, y)
+                except Exception as e: print('NO', cmd, a, str(e)[:80], flush=True)
+            elif cmd == 'pick':   # pick:<css>=<value>: choose an option (headless Chrome paints no drop-down list)
+                sel, _, v = a.rpartition('=')
+                try:
+                    loc = p.locator(sel).first
+                    await loc.scroll_into_view_if_needed(timeout=15000); box = await loc.bounding_box(timeout=15000)
+                    await p.mouse.move(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2, steps=18); await p.wait_for_timeout(250)
+                    await loc.select_option(v)
+                except Exception as e: print('NO', cmd, a, str(e)[:80], flush=True)
+            elif cmd == 'fill':   # fill:<css>=<text>: click a field and type over what is in it
+                sel, _, v = a.rpartition('=')
+                try:
+                    loc = p.locator(sel).first
+                    await loc.scroll_into_view_if_needed(timeout=15000); box = await loc.bounding_box(timeout=15000)
+                    x, y = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
+                    await p.mouse.move(x, y, steps=18); await p.mouse.click(x, y, click_count=3); await p.keyboard.type(v, delay=150)
+                except Exception as e: print('NO', cmd, a, str(e)[:80], flush=True)
+            elif cmd == 'into':   # into:<css>: scroll so that the element is at the top of its panel
+                try: await p.locator(a).first.evaluate("e=>e.scrollIntoView({block:'start',behavior:'smooth'})")
+                except Exception as e: print('NO', cmd, a, str(e)[:80], flush=True)
+            elif cmd == 'load':   # load:<save.json>: put a saved world in the page's storage, as a player's own save would be, and reload
+                world = json.loads(pathlib.Path(a).read_text(encoding='utf-8'))
+                world = world.get('w', world)
+                # A large base can fill the storage of a profile that still holds saves of older versions: drop those and try again.
+                gone = await p.evaluate("""w=>{const k='lrfs'+w.v+'.world',s=JSON.stringify(w),gone=[]
+                  try{localStorage.setItem(k,s)}catch(e){
+                    for(const o of Object.keys(localStorage))if(/^lrfs\\d+\\.world$/.test(o)&&o!==k){localStorage.removeItem(o);gone.push(o)}
+                    localStorage.setItem(k,s)}
+                  return gone}""", world)
+                if gone: print('REMOVED OLD SAVES', gone, flush=True)
+                await p.reload(); await p.wait_for_timeout(4000)
+            elif cmd == 'until':   # until:<ms>,<js expression>: wait until the expression is true
+                ms, _, js = a.partition(',')
+                try: await p.wait_for_function(js, timeout=int(ms), polling=250)
+                except Exception: print('NOT REACHED', js[:60], flush=True)
+            elif cmd == 'eval':
+                try: print('EVAL:', str(await p.evaluate(a))[:int(os.environ.get('CAP_N', 1800))], flush=True)
+                except Exception as e: print('NO', cmd, str(e)[:120], flush=True)
             elif cmd == 'key': await p.keyboard.press(a)
             elif cmd == 'type': await p.keyboard.type(a, delay=150)
             elif cmd == 'dbl':

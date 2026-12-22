@@ -38,5 +38,5 @@ def make(lang, tag, line1, line2, size):
         if out.stat().st_size < 1_900_000 or q <= 70: break
         q -= 4
     print(out.name, im.size, out.stat().st_size, 'bytes, quality', q)
-make('en', 'PHYSICS-FIRST SIMULATION  ·  FREE', 'ROBOT FACTORY', 'ON THE MOON', 172)
-make('ja', '物理で動く月面開発シミュレーション｜無料', '月面に', 'ロボット工場を建てる', 148)
+make('en', 'FACTORY AUTOMATION SIM  ·  IN DEVELOPMENT', 'SELF-REPLICATING', 'LUNAR FACTORY', 150)
+make('ja', '工場自動化シミュレーションゲーム｜開発中', '自己増殖する', '月面工場', 190)
