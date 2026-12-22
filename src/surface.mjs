@@ -145,7 +145,9 @@ function paintMaterial(glow,enable,sets,key,clip,finish){
    bind+=`vRef${i}=reference${i};vFacing${i}=facing${i};`
    samplers+=`uniform highp sampler2DArray photo${i};uniform highp usampler2DArray zRef${i};
     uniform float ready${i};uniform vec3 centre${i};uniform vec2 scales${i}[${count}];`
-   paint+=`{
+   // This is a per-face flag. No depth registration or colour samples
+   // are needed on stock that cannot receive a photograph.
+   paint+=`${finish?.pressed()?'if(photoMask>0.)':''}{
     vec4 tint=vec4(0.);float weight=0.;
     ${stage?'vec2 heights=vec2(0.);':''}
     ${code(stage)}

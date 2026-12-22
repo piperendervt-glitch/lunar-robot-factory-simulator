@@ -60,6 +60,8 @@ const photograph=`
 
 // The 32 bit is reserved for broad reference paint registered to a JPEG.
 // Use the other bits as a material index, independent of tint and dust.
+const useTint=` diffuseColor.rgb*=mix(vec3(1.),vec3(.84,.57,.42),temper);
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.51,.49,.46),.52*abrasion);`
 const finish=`
  float id=mod(floor(vFinish.x+.5),32.);
  float gold=float(id==4.),silver=float(id==5.),foil=gold+silver;
@@ -76,8 +78,7 @@ const finish=`
  float score=texture(uMicro,vUv*vec2(.12,2.2)).b;
  float abrasion=clear*vFinish.y*smoothstep(.53,.79,score+.17*grit+.11*grain.b);
  float temper=vFinish.z*(1.-coating)*(.83+.17*grain.a);
- diffuseColor.rgb*=mix(vec3(1.),vec3(.84,.57,.42),temper);
- diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.51,.49,.46),.52*abrasion);
+${useTint}
  diffuseColor.rgb*=1.+clear*(.12*grit-.115*length(fold)*foil);
  roughnessFactor=clamp(roughnessFactor+strength*.10*grain.b+
    clear*(.16*grit+.075*length(fold)*foil)*(1.-glass)-.17*abrasion+.11*temper,.06,1.);
@@ -100,6 +101,7 @@ export function hardwareFinish(renderer,photos=[]){
  const ceramic={value:null}
  let size=256,graphics,limit=5,original,extended,filtered,filter=1
  const stage=()=>size&&graphics?.photoFinish?limit:0
+ const formed=g=>g?.level==='photoreal'&&!!g.photoFinish
  function setFilter(texture,value){
   if(texture&&texture.anisotropy!==value){
    texture.anisotropy=value
@@ -141,15 +143,21 @@ export function hardwareFinish(renderer,photos=[]){
    anisotropy:anisotropy(),anisotropyRotation:Math.PI/2,clearcoat:size?1:0,
    iridescence:size?1:0,iridescenceIOR:1.48})
   materials.push(m)
+  if(formed(graphics))m.defines.PRESSED_SHEET=1
   if(typeof __QA__!=='undefined'&&__QA__&&limit!==5)m.defines.QA_STAGE=limit
   return m
  }
  const prepare=m=>photoFinish(m,graphics,'paint')
  function detail(quality,textureLevel=2,g){
-  const switchMode=finishMode(g)!==finishMode(graphics)
+  const switchMode=finishMode(g)!==finishMode(graphics)||formed(g)!==formed(graphics)
   if(switchMode){
-   graphics={photoFinish:g?.photoFinish,specularAA:g?.specularAA}
-   for(const m of materials)prepare(m)
+   graphics={level:g?.level,photoFinish:g?.photoFinish,specularAA:g?.specularAA}
+   for(const m of materials){
+    if(formed(g))m.defines.PRESSED_SHEET=1
+    else delete m.defines.PRESSED_SHEET
+    prepare(m)
+    m.needsUpdate=true
+   }
   }
   minLOD.value=[2,1,0,0][textureLevel]
   const n=[0,128,256,512][quality]
@@ -229,9 +237,20 @@ export function hardwareFinish(renderer,photos=[]){
     .replace('material.iridescence = iridescence;', 'material.iridescence = (1.-coating)*(.12*gold+.14*cell+.23*glass+.09*temper*brushed);')
     .replace('material.iridescenceThickness = iridescenceThicknessMaximum;', 'material.iridescenceThickness = 315.+52.*grain.b+26.*grit;')
     .replace('vec2 anisotropyV = anisotropyVector;','vec2 anisotropyV = anisotropyVector * (clear * brushed);'))
-  if(stage())manufactured(sh,stage())
+  if(stage()){
+   const pressed=formed(graphics)
+   // On formed stock, apply existing wear and deposited dust over the
+   // painted numbers too. Other modes keep their original shader order.
+   let topcoat=''
+   if(pressed){
+    const dust='diffuseColor.rgb=mix(basePaint.rgb,vec3(.14,.134,.126),coating);'
+    sh.fragmentShader=sh.fragmentShader.replace(dust,'diffuseColor.rgb=basePaint.rgb;').replace(useTint,'')
+    topcoat=useTint+'\n'+dust.replace('basePaint.rgb','diffuseColor.rgb')+'\n'
+   }
+   manufactured(sh,stage(),pressed,topcoat)
+  }
  }
- const api={detail,panel,compile,stone,prepare,stage,prepareMaps}
+ const api={detail,panel,compile,stone,prepare,stage,prepareMaps,pressed:()=>formed(graphics)}
  if(typeof __QA__!=='undefined'&&__QA__)api.manufacture=({debug:view=0,stage:level=5})=>{
   debug.value=view
   if(limit===level)return

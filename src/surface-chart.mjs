@@ -2,6 +2,7 @@
 // The order of the non-indexed corners is also the address used by baked
 // exposure, the projection cameras, dust and moving links.
 import {BufferAttribute,Vector3} from 'three'
+import {panelCount,serial} from './panel-layout.mjs'
 
 const tau=2*Math.PI,sharp=Math.cos(Math.PI/6),far=1000
 const next=i=>i%3===2?i-2:i+1
@@ -153,7 +154,7 @@ function completeFan(faces,rim,uv,dist,crease){
  }
 }
 
-function planar(faces,p,normal,crease,uv,dist,cap){
+function planar(faces,p,normal,crease,uv,dist,cap,info){
  const a=new Vector3(),b=new Vector3(),u=new Vector3(),v=new Vector3(),axis=new Vector3()
  let longest=0,borders=0
  const rim=[]
@@ -181,6 +182,10 @@ function planar(faces,p,normal,crease,uv,dist,cap){
   bottom=Math.min(bottom,y);top=Math.max(top,y)
  }
  const w=right-left,h=top-bottom
+ // Local Z is up. Orient the stencil without changing either chart axis.
+ // On horizontal sheets retain the orientation of the reference edge.
+ const rotation=Math.abs(u.z)>Math.abs(v.z)?(u.z<0?3:4):(v.z<-.001?2:1)
+ if(Math.min(w,h)>=.22)info[12*faces[0]+3]=rotation
  let rectangle=borders===4&&rim.length===4
  for(const f of faces)for(let i=3*f;i<3*f+3;i++){
   a.fromArray(p,3*i)
@@ -276,15 +281,63 @@ export function attachCharts(g){
   const band=bands(turns),uv=new Float32Array(4*n),info=new Float32Array(4*n)
   const dist=new Float32Array(3*n).fill(far)
   const {groups,parts,normal,crease,recess}=topology(p,c,band,dist)
+  // Parallel equal rollers and a long orange side guard in one assembly.
+  // Limit the painted warning to the two guards next to the nip points.
+  const rollers=turns.filter(t=>t.caps&&t.profile.length===2&&
+   t.profile[0][1]===.05&&t.profile[1][1]===.05&&Math.abs(t.profile[1][0]-t.profile[0][0]-.64)<1e-5)
+  const labels=new Map()
   for(const faces of groups)if(faces){
    const f=faces[0],b=band[f]
    const cap=b&&b.turn.n>=5&&Math.abs(b.turn.sweep)===tau
-   const kind=(b&&!b.flat&&unwrap(faces,band,uv,info,crease,dist))||planar(faces,p,normal,crease,uv,dist,cap)
-   const seed=random(key^f),part=random(key^root(parts,f)^0x318b27)
+   const kind=(b&&!b.flat&&unwrap(faces,band,uv,info,crease,dist))||planar(faces,p,normal,crease,uv,dist,cap,info)
+   const component=root(parts,f),seed=random(key^f),part=random(key^component^0x318b27)
+   if((kind<2||kind===3)&&info[12*f+3]){
+    const id=g.attributes.finish?.array[9*f]%32
+    const w=uv[12*f+2],h=uv[12*f+3],short=Math.min(w,h)
+    const a=short<.35?w:w/panelCount(w),height=short<.35?h:h/panelCount(h)
+    const metal=g.attributes.surf?.array[9*f],emit=g.attributes.surf?.array[9*f+2]
+    const eligible=id===1?metal>.99&&kind<2&&short>.55:
+     id===3?c[9*f]<=.4:id===11?metal<=.9:id===7||id===13?!emit:[2,6,12,14].includes(id)
+    // Only a closed end or a fan reaching the pole can carry a full stencil.
+    const solid=kind!==3||short>.55&&(!b.step||b.step===3)
+    const rotation=info[12*f+3]
+    info[12*f+3]=0
+    if(eligible&&solid){
+     const big=Math.min(a,height)>=.45,area=a*height+(big?1:0)
+     const nx=Math.abs(normal[3*f]),ny=Math.abs(normal[3*f+1]),nz=Math.abs(normal[3*f+2])
+     const axis=nx>=ny&&nx>=nz?0:ny>=nz?1:2
+     const sign=normal[3*f+axis]<0?-1:1
+     const item={faces,rotation,part,big,area,light:id===6,side:2*axis+(sign<0?1:0),out:sign*p[9*f+axis]}
+     const best=labels.get(component)
+     if(!best||area>best.area+1e-6)labels.set(component,{area,items:[item]})
+     else if(Math.abs(area-best.area)<1e-6&&best.items.length<2)best.items.push(item)
+    }
+   }
    for(const t of faces)for(let j=t*12;j<t*12+12;j+=4){
     info[j]=seed;info[j+1]=kind;info[j+2]=part
-    if(kind===3)info[j+3]=b.turn.n
+    if(kind===1&&rollers.length===9&&g.attributes.finish?.array[9*f]===43&&
+            uv[f*12+2]>.85&&uv[f*12+3]>=.12)info[j+3]=-1
    }
+  }
+  // Flat plates and solid ends share the orientation lane. Curved
+  // walls retain their original interpolated distance to the rim.
+  // One two-digit serial per assembly, painted once on each of its six
+  // sides that has a large carrier: white paint first (dark ink reads
+  // furthest), then the outermost face, then the larger panel. The lane
+  // holds the orientation (1..4) plus 16 times the digits. Every other
+  // label keeps its plate and arrow (5..8).
+  const sides=new Map()
+  const better=(a,b)=>!b||(a.light!==b.light?a.light:
+   Math.abs(a.out-b.out)>.01?a.out>b.out:a.area>b.area+1e-6)
+  for(const {items} of labels.values())for(const item of items)
+   if(item.big&&better(item,sides.get(item.side)))sides.set(item.side,item)
+  let lead
+  for(const item of sides.values())
+   if(!lead||(item.light!==lead.light?item.light:item.area>lead.area+1e-6))lead=item
+  const numbered=new Set(sides.values()),digits=lead?16*serial(Math.fround(lead.part)):0
+  for(const {items} of labels.values())for(const item of items){
+   const lane=item.rotation+(numbered.has(item)?digits:4)
+   for(const t of item.faces)for(let j=t*12+3;j<t*12+12;j+=4)info[j]=lane
   }
   g.setAttribute('chart',new BufferAttribute(uv,4))
   g.setAttribute('chartInfo',new BufferAttribute(info,4))

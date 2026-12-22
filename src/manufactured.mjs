@@ -1,7 +1,8 @@
 // All lengths are metres on the unposed part. Keep the layout rules
 // independently testable, including the signed half-period at a joint.
-const pitch=.62
-export const panelCount=w=>Math.max(1,Math.round(w/pitch))
+import {pitch} from './panel-layout.mjs'
+import {tooling,sheetWork,returns} from './sheet-work.mjs'
+export {panelCount} from './panel-layout.mjs'
 export const seamDistance=(u,w)=>Math.abs(u/w-Math.floor(u/w+.5))*w
 
 const varying='varying vec4 vSheet,vSheetInfo;varying vec3 vEdge;\n'
@@ -143,7 +144,9 @@ const edgeLight=`
  #endif
 `
 
-const materials=`
+const toolTrack='float track=texture(uMicro,work).b*2.-1.;'
+const metalPores='vec2 pores=vec2(texture(uMicro,pits).b,texture(uMicro,pits+.38).b)*2.-1.;'
+const materials=formed=>`
  // Make the texture periodic in the unrolled circumference. The second
  // scale has a different repeat, so parallel bands do not form a grid.
  vec2 coord=uv/1.28;
@@ -162,12 +165,12 @@ const materials=`
   vec3 turns=uv.x/max(.0001,wh.x)*max(vec3(1.),floor(wh.x*vec3(.095,.81,.205)+.5));
   work.x=turns.x;pits.x=turns.y;peel.x=turns.z;
  }
- float track=texture(uMicro,work).b*2.-1.;
- vec2 pores=vec2(texture(uMicro,pits).b,texture(uMicro,pits+.38).b)*2.-1.;
+ ${formed?'':toolTrack+'\n '+metalPores}
  float process=.03*part;
  if(glass+cell==0.){
   diffuseColor.rgb*=1.+exposed*(.016*part+.004*(2.*seed-1.)*vec3(-1.,0.,1.));
   if(cut||anod||deck){
+   ${formed?toolTrack:''}
    float power=anod?.49:1.;
    vec2 acrossTool=cap?radial:vec2(0.,1.);
    localSlope+=acrossTool*power*(.043*track+.012*band);
@@ -186,6 +189,7 @@ const materials=`
    }
    tbn[0]=cap?axisU*radial.y-axisV*radial.x:axisU;
   }else if(blast||poly){
+   ${formed?metalPores:''}
    localSlope+=pores*(poly?.05:.037);
    process+=.046*wash+(poly?.05:-.08);
    metalnessFactor+=exposed*(blast?.92-vSurf.x:0.);
@@ -247,7 +251,7 @@ const coatingOptics=`
   material.specularColor+=exposed*seal*vec3(.71,.91,1.);
  }
 `
-const textileLight=`
+const textileLight=formed=>`
  if(cloth>.5){
   float tangentLight=1.-saturate(dot(geometryViewDir,normal));
   // Forward scattering through the fibres: a viewer above the cloth
@@ -257,7 +261,7 @@ const textileLight=`
    vec3 up=hemisphereLights[0].direction;
    nap=smoothstep(-.1,.65,dot(geometryViewDir,up));
   #endif
-  reflectedLight.indirectDiffuse*=1.+exposed*(.1+4.65*nap)*(1.+1.8*tangentLight*tangentLight);
+  reflectedLight.indirectDiffuse*=1.+exposed*(.1+4.65*nap${formed?'+(shortSide>.4?nap*nap*(loop?92.:47.):0.)':''})*(1.+1.8*tangentLight*tangentLight);
  }
  #if NUM_HEMI_LIGHTS > 0
  if(foil>.5){
@@ -302,19 +306,69 @@ const result=`
  normal=normalize(normal+exposed*(axisU*localSlope.x+axisV*localSlope.y+worldSlope*(1.-.9*(cell+glass))));
 `
 
-export function manufactured(sh,stage){
+export function manufactured(sh,stage,formed=false,topcoat=''){
  sh.vertexShader=varying+'attribute vec4 chart,chartInfo;attribute vec3 edgeDist;\n'+sh.vertexShader
-  .replace('#include <begin_vertex>','$&\nvSheet=chart;vSheetInfo=chartInfo;vEdge=edgeDist;')
- const body=layout+panels+(stage>=2?bevel:'')+(stage>=3?materials:'')+(stage>=4?photograph:'')+result
+  .replace('#include <begin_vertex>',`$&
+   vSheet=chart;vSheetInfo=chartInfo;vEdge=edgeDist;
+   #if defined(PRESSED_SHEET) && defined(USE_INSTANCING)
+    // The optical tracker stacks identical unit-square steel backs.
+    // Its deployment changes translation, not the pitch of a pane.
+    if(chartInfo.y==1.&&abs(normal.z)>.999&&min(chart.z,chart.w)>.22){
+     float pitch=length(instanceMatrix[0].xyz);
+     vSheet*=pitch;
+     vEdge*=pitch;
+     float pane=float(gl_InstanceID);
+     vSheetInfo.x=fract(chartInfo.x+pane*(.75487767+.01421*pane));
+     vSheetInfo.w=0.;
+    }
+   #endif`)
+ // The quarter-size local lighting pass only consumes depth and a
+ // negative RGB sentinel for opaque hardware. Preserve clipping and
+ // logarithmic depth but skip all colour, maps and lighting work there.
+ if(formed)sh.fragmentShader=sh.fragmentShader.replace('#include <logdepthbuf_fragment>',`$&
+  #ifdef PHOTO_FIELD
+   if(localImage.x==0.){
+    gl_FragColor=vec4(vec3(-1.),-vViewPosition.z);
+    return;
+   }
+  #endif`)
+ // The existing wear field vanishes on unused parts. Keep the UV
+ // gradients outside the branch as use can vary across a triangle.
+ if(formed)sh.fragmentShader=sh.fragmentShader
+  // Both dielectric lobes use the finished normal. On the far side of
+  // the sheet or in full shadow the direct BRDF is identically zero.
+  // The specular arc of the bevel is evaluated separately below.
+  .replace('float dotNL = saturate( dot( geometryNormal, directLight.direction ) );',
+   '$&\n if(dotNL==0.||all(equal(directLight.color,vec3(0.))))return;')
+  .replace('float score=texture(uMicro,vUv*vec2(.12,2.2)).b;',`
+  vec2 scrapeUV=vUv*vec2(.12,2.2);
+  vec2 sx=dFdx(scrapeUV),sy=dFdy(scrapeUV);
+  float score=0.;
+  if(vFinish.y>0.)score=textureGrad(uMicro,scrapeUV,sx,sy).b;`)
+  .replace('vec4 grain=(255.*texture(uFinish,vec3(vUv,foil+cloth))-128.)/127.;',`
+   vec4 grain=vec4(0.);
+   vec2 spanU=dFdx(vUv),spanV=dFdy(vUv);
+   if(foil+cell+glass+vFinish.y+vFinish.z>0.)
+    grain=(255.*textureGrad(uFinish,vec3(vUv,foil+cloth),spanU,spanV)-128.)/127.;`)
+ const edges=formed?bevel.replace('poly?.0019:plate?.0015:.001','(poly||anod)?.003:(plate||blast)?.0026:.001'):bevel
+ const body=layout+(formed?'':panels)+(stage>=2?edges:'')+(stage>=3?materials(formed):'')+
+  (formed?sheetWork(stage)+topcoat:'')+(stage>=4?photograph:'')+result
  sh.fragmentShader=varying+sh.fragmentShader
-  .replace('void main() {',helpers+'\n$&')
+  .replace('void main() {',helpers+(formed?tooling:'')+'\n$&')
   .replace('vec3 across=cross(normal,tbn[0]);',body+'\n$&')
  if(stage>=2)sh.fragmentShader=sh.fragmentShader
-  .replace(/getDirectionalLightInfo\( directionalLight,[\s\S]*?RE_Direct\( directLight,[^;]+;/,'$&\n'+edgeLight)
-  .replace('#include <aomap_fragment>',edgeBounce+'\n$&')
+  .replace(/getDirectionalLightInfo\( directionalLight,[\s\S]*?RE_Direct\( directLight,[^;]+;/,'$&\n'+edgeLight+(formed?`
+   #if UNROLLED_LOOP_INDEX == 0
+   if(machinery){
+    float turned=saturate(dot(normal,directLight.direction)+.18);
+    reflectedLight.directSpecular+=directLight.color*exposed*turned*(.046*glint+.024*pressLine);
+   }
+   #endif
+  `:''))
+  .replace('#include <aomap_fragment>',edgeBounce+(formed?returns:'')+'\n$&')
  if(stage>=3)sh.fragmentShader=sh.fragmentShader
   .replace('material.clearcoat = (1.-coating)',coatingOptics+'\n$&')
-  .replace('#include <aomap_fragment>',textileLight+'\n$&')
+  .replace('#include <aomap_fragment>',textileLight(formed)+'\n$&')
   .replace('float strength=clear*(foil+.42*cloth+brushed);','float strength=0.;')
   .replace('.16*grit+.075*length(fold)*foil','.032*grit+.045*length(fold)*foil')
   .replace('normal=normalize(normal+slope.x*tbn[0]+slope.y*tbn[1]);','')
@@ -327,6 +381,7 @@ export function manufactured(sh,stage){
     if(uSurfaceView==2.)show=plate&&printed==0.&&shortSide>=.12?.5+.5*stock:vec3(.008);
     if(uSurfaceView==3.)show=vec3(.02,.85,.52)*(1.-smoothstep(.007,.014,edge))+.003;
     if(uSurfaceView==4.)show=fract(id*vec3(.63,.37,.217));
+    ${formed?'if(uSurfaceView==5.)show=vec3(mark,pressLine,lidFace)*1.6+.006;':''}
     outgoingLight=show*show*3.;
    }
    $&`)

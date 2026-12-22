@@ -2144,6 +2144,8 @@ await import('./seed50-builders.mjs')
 await import('./seed50-fleet.mjs')
 await import('./surface-chart.mjs')
 await import('./material51.mjs')
+await import('./panel-layout53.mjs')
+await import('./finish53-regression.mjs')
 // Run the comparison requiring the original survey after the self-contained
 // checks. Missing or mismatched survey data still fails the entire suite.
 await import('./ryugu-shape.mjs')
