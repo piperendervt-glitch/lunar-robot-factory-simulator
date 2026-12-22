@@ -88,7 +88,7 @@ with sync_playwright() as pw:
             else:
                 assert '写実の表示を準備しています' in result['shown'], result
                 assert result['gap'] < 2000, result
-            check(page, preset, 1728 if preset == 'ultra' else 1472)
+            check(page, preset, 1728 if preset == 'ultra' else 1280)
         if not fallback:
             assert page.evaluate("!lab.u.graphics.photoFinish")
             # Hold a fresh shader's completion signal, even on a warm driver.

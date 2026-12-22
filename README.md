@@ -52,6 +52,8 @@ Photoreal enables **Manufactured surfaces** on lunar vehicles and equipment. Orb
 
 Photoreal also enables **Dust and wear marks**. As dust builds up, look for grains caught in seams. Driving and digging polish wheel treads and bucket edges. Turning this effect off restores the previous appearance without changing machine performance.
 
+Photoreal also enables **Ray tracing** for sunlight, light bounced between surfaces, and reflections. Look at the darkness under equipment and at sunlit panels brightening the ground beside them. It needs a browser with WebGPU and falls back to the previous method without it. Ray density adapts to keep the frame rate.
+
 The launch site on Earth and the view in flight look much the same on Photoreal and Ultra. Bloom is off by default and reflections on the vehicle change slightly. Possible future improvements include more accurate light scattering in the sky, reflections on waves, the glow of the exhaust through smoke and finer detail in Earth’s clouds and atmosphere. [Measurements and image comparisons](docs/photo49.md) are in Japanese.
 
 Lunar shadows are darker on Photoreal than on Ultra because Photoreal limits the light bouncing off the ground to an estimate based on the soil’s reflectance. If details are hard to see, turn off **Local reflections** or use the work lights. If rendering slows down, turning off both **Screen-space bounce** and **Indirect occlusion** skips an extra rendering pass. Each effect has its own switch. Frame statistics and dynamic resolution are optional. Depth of field and grain are off by default in Photoreal. Both require the photographic camera.

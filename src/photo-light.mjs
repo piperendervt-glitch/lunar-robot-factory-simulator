@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {rayLight,rayUniforms,rayDeclarations,rayRead} from './ray-light.mjs'
 
 // The small target contains the *current* camera's opaque receivers. Negative
 // alpha is axial depth in metres. Only regolith writes non-negative RGB,
@@ -56,6 +57,7 @@ export function localLight(sh,m){
  Object.assign(sh.uniforms,{localField:field,localImage:image,localSettings:settings})
  if(m.defines.PHOTO_ENV)sh.fragmentShader=sh.fragmentShader.replace(
   '#include <lights_fragment_maps>','$&\niblIrradiance=vec3(0.);')
+ if(m.defines.PHOTO_RAYS)traced(sh)
  if(!m.defines.PHOTO_FIELD)return
  sh.fragmentShader=sh.fragmentShader
   .replace('#include <lights_pars_begin>','$&\n'+sample)
@@ -82,6 +84,60 @@ export function localLight(sh,m){
    if(localImage.x==0.)gl_FragColor=vec4(${m.userData.soil?'sunlitSoil':'vec3(-1.)'},-vViewPosition.z);`)
 }
 
+// Exchange the assumed ground light, ambient light and environment map for
+// what the rays found. A camera without traced light (an inspection mirror)
+// has rayTile.w = 0 and keeps the assumptions.
+function traced(sh){
+ Object.assign(sh.uniforms,rayUniforms)
+ sh.fragmentShader=rayDeclarations+sh.fragmentShader
+  .replace('#include <lights_pars_begin>',`$&
+   ${rayRead}
+   vec3 rayGround=vec3(0.);
+   #if NUM_HEMI_LIGHTS > 0
+   vec3 rayHemisphere(HemisphereLight h,vec3 n){
+    // The light with a black sky is the assumed sunlit ground.
+    if(rayTile.w>0.&&rayMode.z>0.&&dot(h.skyColor,vec3(1.))==0.)return vec3(0.);
+    return getHemisphereLightIrradiance(h,n);
+   }
+   #endif`)
+  .replace('#include <lights_fragment_begin>',T.ShaderChunk.lights_fragment_begin)
+  .replace('IncidentLight directLight;',`float rayDistance=length(vViewPosition);
+   vec2 raySlope=vec2(dFdx(rayDistance),dFdy(rayDistance));
+   vec4 rayDiffuse=vec4(0.),rayGlossy=vec4(0.);
+   #if NUM_HEMI_LIGHTS > 0
+    vec3 rayUp=hemisphereLights[0].direction;
+    // Ratio of open ground seen by the detailed and by the plain normal.
+    float rayBelow=.62-.5*dot(nonPerturbedNormal,rayUp);
+    float rayDetail=clamp((.62-.5*dot(normal,rayUp))/rayBelow,.35,2.6);
+   #else
+    float rayBelow=.6,rayDetail=1.;
+   #endif
+   if(rayTile.w>0.){
+    rayTaps(inverseTransformDirection(nonPerturbedNormal,viewMatrix),rayDistance,raySlope,rayDiffuse,rayGlossy);
+   }
+   rayGround=rayMode.z>0.&&rayTile.w>0.?min(rayDiffuse.rgb/max(.3,rayBelow),hemisphereLights[0].groundColor):hemisphereLights[0].groundColor*RECIPROCAL_PI;
+   $&`)
+  .replace('getHemisphereLightIrradiance( hemisphereLights[ i ], geometryNormal )','rayHemisphere( hemisphereLights[ i ], geometryNormal )')
+  .replace('getAmbientLightIrradiance( ambientLightColor )','(rayTile.w>0.&&rayMode.z>0.?rayAmbient:getAmbientLightIrradiance( ambientLightColor ))')
+  .replace('#include <lights_fragment_maps>',`$&
+   if(rayTile.w>0.){
+    if(rayDiffuse.a>0.)irradiance+=PI*rayDiffuse.rgb*rayDetail;
+    #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
+    if(rayMode.x>0.){
+     // The map still supplies the relief that the coarse ray missed.
+     vec3 plainMap=getIBLRadiance(geometryViewDir,nonPerturbedNormal,material.roughness);
+     vec3 relief=radiance-plainMap;
+     float open=rayDiffuse.a>0.?clamp(dot(rayDiffuse.rgb,vec3(.33))/max(1e-6,rayBelow*dot(hemisphereLights[0].groundColor*RECIPROCAL_PI,vec3(.33))),0.,1.):1.;
+     vec3 found=rayGlossy.a>0.?rayGlossy.rgb:rayMode.z>0.?rayDiffuse.rgb:plainMap;
+     radiance=max(vec3(0.),found+relief*open);
+     #ifdef USE_CLEARCOAT
+      clearcoatRadiance=min(clearcoatRadiance,found+relief*open);
+     #endif
+    }
+    #endif
+   }`)
+}
+
 // Three serializes defines in insertion order. Returning to the same set
 // via individual toggles must produce exactly the same program key.
 export function photoFlag(m,key,on){
@@ -100,21 +156,25 @@ export function photoFlag(m,key,on){
 
 export function nearLight(renderer){
  let target
+ const rays=rayLight(renderer)
+ if(typeof __QA__!=='undefined'&&__QA__)globalThis.rtLight=rays
  const touched=new Set(),transparent=new Set()
  function configure(scene,g){
   transparent.clear()
   const source=scene.userData.groundFlux
   const ao=!!g?.indirectAO&&g.ao!==false,reflect=!!g?.screenBounce&&g.bounce!==false&&source>0
-  const active=source!=null&&!scene.userData.distant&&(ao||reflect)
+  const trace=!!g?.rayTracing&&source!=null&&!renderer.xr?.isPresenting&&rays.begin(scene)&&!!scene.userData.rays
+  const active=source!=null&&!scene.userData.distant&&(ao||reflect)&&!trace
   const env=source!=null&&!!(g?.localSky||g?.screenBounce)&&g.bounce!==false
   function update(m){
    if(active&&m?.transparent&&m.colorWrite)transparent.add(m)
    if(!m?.userData?.soil&&!m?.userData?.hardware)return
    photoFlag(m,'PHOTO_FIELD',active)
    photoFlag(m,'PHOTO_ENV',env)
+   photoFlag(m,'PHOTO_RAYS',trace)
    touched.add(m)
   }
-  if(active||env)scene.traverseVisible(o=>{
+  if(active||env||trace)scene.traverseVisible(o=>{
    if(Array.isArray(o.material))o.material.forEach(update)
    else update(o.material)
   })
@@ -122,10 +182,16 @@ export function nearLight(renderer){
    for(const m of touched)update(m)
    touched.clear()
   }
-  return {source,active,ao,reflect}
+  return {source,active,ao,reflect,trace}
  }
  function render(scene,camera,g,width,height,draw,lighting=configure(scene,g)){
-  const {source,active,ao,reflect}=lighting
+  const {source,active,ao,reflect,trace}=lighting
+  if(trace){
+   try{
+    rays.frame(scene,camera,width,height,scene.userData.rays)
+    return rays.raster(draw)
+   }finally{rays.stop()}
+  }
   if(!active)return draw()
   target??=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,minFilter:T.NearestFilter,magFilter:T.NearestFilter})
   target.setSize(Math.ceil(width/4),Math.ceil(height/4))
@@ -158,5 +224,6 @@ export function nearLight(renderer){
   }
  }
  render.configure=configure
+ render.rays=rays
  return render
 }

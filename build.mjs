@@ -52,7 +52,8 @@ for(const [name,bytes] of Object.entries(terrain)){
 }
 if(source.replace(/__LRFS_([A-Z_]+)__/g,(_,name)=>terrain[name])!==worker.outputFiles[0].text)
  throw Error('Worker changed during terrain deduplication')
-const define={__QA__:String(qa),__STARS__:JSON.stringify(stars),__VISIBILITY__:JSON.stringify(visibility),
+const rays=(await build({...options,entryPoints:['src/ray-worker.mjs']})).outputFiles[0].text
+const define={__QA__:String(qa),__RAY_WORKER__:JSON.stringify(rays),__STARS__:JSON.stringify(stars),__VISIBILITY__:JSON.stringify(visibility),
  __TEXTURES__:JSON.stringify(textures),__SIM_WORKER__:JSON.stringify(source)}
 // Only local files. A missing or unreadable take still has a subtitle.
 const {cues}=await import('./src/sound.mjs')

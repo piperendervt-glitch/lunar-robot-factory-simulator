@@ -277,7 +277,11 @@ const textileLight=formed=>`
 // plane reflects only black sky. Use the existing lower hemisphere.
 const edgeBounce=`
  #if NUM_HEMI_LIGHTS > 0
+  #ifdef PHOTO_RAYS
+  vec3 groundLight=rayGround*exposed;
+  #else
   vec3 groundLight=hemisphereLights[0].groundColor*RECIPROCAL_PI*access.y*exposed;
+  #endif
   float fromBelow=saturate(.5-.5*dot(reflect(-geometryViewDir,normalize(nonPerturbedNormal+.82*outward)),hemisphereLights[0].direction));
   float grazing=1.-saturate(dot(geometryViewDir,normal));
   vec3 shine=(material.specularColor+.17)*fromBelow;

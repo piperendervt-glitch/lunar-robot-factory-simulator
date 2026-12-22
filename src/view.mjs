@@ -195,9 +195,11 @@ function thermometer(){
  return tag
 }
 import {lunar} from './regolith.mjs'
-import {solarShader,solarMaps,contactField,rimBounce,basinShadows} from './shadows.mjs'
+import {solarShader,solarMaps,contactField,rimBounce,basinShadows,spread as solarSpread} from './shadows.mjs'
 import {gravelShader,surfaceDetail,surveyDetail} from './gravel.mjs'
 import {terrainMesh,N,putHeight} from './ground-grid.mjs'
+import {rayDevice,RayScene,probe} from './ray-trace.mjs'
+import {opaque} from './ray-scene.mjs'
 import {distantRelief,surveyNormals} from './winter-relief.mjs'
 import {winterView} from './winter-view.mjs'
 import {lineView} from './line-view.mjs'
@@ -384,6 +386,7 @@ export function view(canvas){
  renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1
  const scene=new T.Scene(),cam=new T.PerspectiveCamera(37,1,.047,1400)
  cam.up.set(0,0,1);scene.background=new T.Color(0)
+ if(__QA__)globalThis.rtScene={renderer,scene,cam,T,rayDevice,RayScene,probe,opaque}
  const suitView=helmetView(scene,renderer)
  const {terrain,earth,reshape,contact,nearDetail,basin}=landscape(scene)
  let prepare,lighting,warm
@@ -1898,7 +1901,8 @@ export function view(canvas){
    earthlit=s.earthEl>horizon(goal.x,goal.y,z,Math.atan2(s.earthDir[0],s.earthDir[1]),w)
   }
   sun.intensity=SENSOR*(Q?light:high)
-  maps(direction,high>0&&!Q,renderer.xr.isPresenting?{...u.graphics,solarDisc:false}:u.graphics)
+  const traced=!!u.graphics?.rayTracing&&land&&!Q&&!renderer.xr.isPresenting&&detector.rays.begin()
+  maps(direction,high>0&&!Q,renderer.xr.isPresenting?{...u.graphics,solarDisc:false}:{...u.graphics,traced:traced&&!!(detector.rays.state.features&2)})
   if(land&&!Q)basin.update(w,goal,u.graphics.soft)
   contact.update(w,goal,fleet,land&&(!__QA__||u.contact!==false))
   const indirect=u.graphics?.bounce!==false
@@ -1932,6 +1936,11 @@ export function view(canvas){
   scatter.intensity=SENSOR*((measured?slopes:.055*fill)+(indirect&&land?rimBounce(w,goal):0))
   scene.environmentIntensity=SENSOR*(reflected/pi+.17*earthshine)
   scene.userData.groundFlux=land?bounce.intensity:null
+  scene.userData.rays=traced?{sun:direction,disc:u.graphics.soft===false?0:solarSpread,
+   sunlight:sun.color.toArray().map(x=>x*sun.intensity),glow:uGlow.value,earth:new T.Vector3(...s.earthDir),
+   earthlight:shine.color.toArray().map(x=>x*shine.intensity),
+   below:bounce.groundColor.toArray().map(x=>x*bounce.intensity),around:scatter.color.toArray().map(x=>x*scatter.intensity),
+   ambient:earthScatter.color.toArray().map(x=>x*earthScatter.intensity)}:null
   scene.userData.distant=land&&cam.position.z-goal.z>32
   dust.material.color.setScalar(.05*sun.intensity+.16*shine.intensity+bus*.04)
   impact(latest,w.t,.115*sun.intensity+.16*shine.intensity,particleShare)
@@ -2009,15 +2018,20 @@ export function view(canvas){
    let start=performance.now()
    for(const _ of models(w))if(performance.now()-start>16){yield;start=performance.now()}
   }
+  const rays=w&&u.graphics?.rayTracing?detector.rays:null
+  if(rays)yield* rays.known()
   const job=prepareView(renderer)
   prepare=job.collect
+  if(rays)rays.state.preparing=true
   try{draw(w,u,0)}
-  finally{prepare=null;resolution=null}
+  finally{prepare=null;resolution=null;if(rays)rays.state.preparing=false}
   yield
   // Set up textures before the shader dictionary is created. Geometry
   // can then be charted while the links are running in the background.
   if(u.graphics?.photoFinish||weather)yield* prepareMaps()
   const cold=yield* job.submit(u.graphics?.photoFinish||weather?prepareSurfaces:null)
+  // The trees were being built in the worker meanwhile.
+  if(rays){yield* rays.finish(scene);rays.state.admitted=rays.state.ready}
   if(!cold||remoteActive||u.helmet||renderer.xr.isPresenting)return
   // The driver can still specialize programs on their first draw.
   // Exercise the real linear passes without replacing the canvas or
@@ -2033,7 +2047,7 @@ export function view(canvas){
    do{yield}while(gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED)
   }finally{gl.deleteSync(fence)}
  }
- return {draw,primeFlight,prepareGraphics,setAnimationLoop:remote.setAnimationLoop,startXR:remote.startXR,endXR:remote.endXR,
+ return {draw,primeFlight,prepareGraphics,rays:detector.rays.state,setAnimationLoop:remote.setAnimationLoop,startXR:remote.startXR,endXR:remote.endXR,
   buildRay(x,y){
    if(remoteActive)return null
    ray.setFromCamera(new T.Vector2(2*x/W-1,1-2*y/Ht),cam)

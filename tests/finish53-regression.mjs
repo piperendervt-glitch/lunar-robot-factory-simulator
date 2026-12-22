@@ -17,14 +17,15 @@ assert.deepEqual(levels,['low','medium','high','ultra'])
 assert.deepEqual(manualLevels,[...levels,'photoreal','vr'])
 // Request 52 adds one switch to the snapshot. All earlier keys, their order
 // and values, and the lower-tier draw and program expectations stay fixed.
-assert.deepEqual(photoOptions,['solarDisc','indirectAO','screenBounce','particulate','photoFinish','specularAA','localSky','microRelief','weathering'])
+assert.deepEqual(photoOptions,['solarDisc','indirectAO','screenBounce','particulate','photoFinish','specularAA','localSky','microRelief','weathering','rayTracing'])
 const low={scale:65,cap:30,shadow:0,distance:80,soft:false,ao:false,bounce:false,earth:true,texture:0,
  density:0,reach:4,particles:25,stars:1000,galaxy:false,bloom:false,aa:0,dof:false,grain:false,adaptive:false,stats:false}
 const medium={...low,scale:85,cap:60,shadow:1,distance:240,ao:true,bounce:true,texture:1,density:1,
  reach:8,particles:50,stars:4000,galaxy:true,bloom:true,aa:1}
 const high={...medium,scale:100,shadow:2,distance:600,soft:true,texture:2,density:2,reach:14,particles:75,stars:9096,aa:4}
 const ultra={...high,scale:135,cap:0,shadow:3,distance:800,density:3,reach:24,particles:100}
-const photoreal={...ultra,scale:115,bloom:false}
+// 1920 x 1080 without supersampling since ray tracing shares the frame.
+const photoreal={...ultra,scale:100,bloom:false}
 const vr={...low,scale:80,cap:0,stars:0,particles:0,stats:true}
 for(const [level,settings] of Object.entries({low,medium,high,ultra,photoreal,vr})){
  const switches=Object.fromEntries(photoOptions.map(k=>[k,level==='photoreal']))

@@ -235,5 +235,5 @@ export function sensor(renderer){
    renderer.compile(batch,camera,world)
   }finally{renderer.setRenderTarget(target)}
  }
- return {draw,prime,configure:indirect.configure,hdr}
+ return {draw,prime,configure:indirect.configure,rays:indirect.rays,hdr}
 }

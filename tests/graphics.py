@@ -21,7 +21,7 @@ with sync_playwright() as sw:
     before=page.evaluate("JSON.stringify(lab.w)")
     page.evaluate("()=>lab.cmd('graphics')")
     # Request 52 adds a ninth photographic option to the twenty base controls.
-    assert page.locator('[data-graphics]').count()==29
+    assert page.locator('[data-graphics]').count()==30  # 29 and the ray tracing switch
     for width in [320,800]:
         page.set_viewport_size(dict(width=width,height=500))
         assert page.locator('.modal').evaluate('m=>m.scrollWidth<=m.clientWidth+1')

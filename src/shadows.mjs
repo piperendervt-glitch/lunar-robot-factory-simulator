@@ -2,8 +2,9 @@ import * as T from 'three'
 import {SUN_RADIUS,SOIL,terrainLight} from './physics.mjs'
 import {NEAR_ICE,terrainNodes} from './terrain.mjs'
 import {LEGS,FOOT,foundation,pose,ground} from './sim.mjs'
+import {rayUniforms,rayDeclarations} from './ray-light.mjs'
 
-const spread=Math.tan(SUN_RADIUS)
+export const spread=Math.tan(SUN_RADIUS)
 export const penumbra=d=>2*d*spread
 export const shadowLength=(h,el)=>h/Math.tan(el)
 // Very weak diffuse return from the sunlit rim to the cold trap.
@@ -37,9 +38,9 @@ export function solarMaps(scene,sun,maxSize=4096){
   Object.assign(c,{left:-width/2,right:width/2,top:height/2,bottom:-height/2,near:1,far:2*range+1})
   c.updateProjectionMatrix()
  }
- return (direction,enabled,{shadow=2,distance=600,soft=true,solarDisc=false}={})=>{
+ return (direction,enabled,{shadow=2,distance=600,soft=true,solarDisc=false,traced=false}={})=>{
   const range=distance+40,n=[512,1024,2048,4096][shadow]
-  sun.castShadow=distant.castShadow=enabled&&shadow>0
+  sun.castShadow=distant.castShadow=enabled&&shadow>0&&!traced
   if(!sun.castShadow)return
   sun.position.copy(sun.target.position).addScaledVector(direction,range+1)
   distant.position.copy(sun.position)
@@ -95,12 +96,17 @@ const filters=`
 `
 export function solarShader(sh){
  sh.uniforms.sunDisk=params
- sh.fragmentShader=sh.fragmentShader
+ Object.assign(sh.uniforms,rayUniforms)
+ sh.fragmentShader=rayDeclarations+sh.fragmentShader
   .replace('#include <shadowmap_pars_fragment>','$&\n'+filters)
   .replace('#include <lights_fragment_begin>',T.ShaderChunk.lights_fragment_begin)
   .replace(/directLight\.color \*= .*getShadow\( directionalShadowMap.*;/,`
    #if NUM_DIR_LIGHT_SHADOWS >= 2 && UNROLLED_LOOP_INDEX == 0
     if(receiveShadow)directLight.color*=solarVisibility();
+   #endif`)
+  .replace('getDirectionalLightInfo( directionalLight, directLight );',`$&
+   #if UNROLLED_LOOP_INDEX == 0
+    if(rayTile.w>0.&&rayMode.y>0.&&receiveShadow)directLight.color*=texelFetch(rayAtlas,ivec2(gl_FragCoord.xy),0).r;
    #endif`)
 }
 

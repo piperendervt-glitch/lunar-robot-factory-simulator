@@ -502,6 +502,9 @@ function applyGraphics(g,persist=true){
  if(persist&&!stage.fallback)write('graphics',g)
 }
 applyGraphics(preferences(savedGraphics),false)
+// A saved profile starts with the previous lighting. Prepare the switch in
+// the background once the trees of the loaded base are built.
+if(!manual&&stage.rays)stage.rays.onready=queueGraphics
 if(!stage.fallback&&!manual&&!savedGraphics)pacer.start()
 const display={
  choose(level,ms){

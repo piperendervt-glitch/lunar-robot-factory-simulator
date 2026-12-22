@@ -3,7 +3,7 @@ export const levels=['low','medium','high','ultra']
 // Keep the automatic ladder separate from the two opt-in profiles.
 export const manualLevels=[...levels,'photoreal','vr']
 const names=['低','中','高','最高','写実','VR']
-export const photoOptions=['solarDisc','indirectAO','screenBounce','particulate','photoFinish','specularAA','localSky','microRelief','weathering']
+export const photoOptions=['solarDisc','indirectAO','screenBounce','particulate','photoFinish','specularAA','localSky','microRelief','weathering','rayTracing']
 const fields={
  scale:[65,85,100,135],cap:[30,60,60,0],shadow:[0,1,2,3],distance:[80,240,600,800],
  soft:[false,false,true,true],ao:[false,true,true,true],bounce:[false,true,true,true],
@@ -18,7 +18,7 @@ const choices={cap:[30,60,120,0],distance:[40,80,160,240,500,600,800],
 export function preset(level='high',auto=false){
  if(auto&&!levels.includes(level))return preset('high',true)
  if(level==='vr')return {...preset('low'),preset:'vr',level,scale:80,cap:0,stars:0,particles:0,stats:true}
- if(level==='photoreal')return {...preset('ultra'),level,preset:level,scale:115,bloom:false,
+ if(level==='photoreal')return {...preset('ultra'),level,preset:level,scale:100,bloom:false,
   ...Object.fromEntries(photoOptions.map(k=>[k,true]))}
  const i=levels.indexOf(level)
  if(i<0)throw new Error('Unknown graphics preset')
@@ -117,7 +117,8 @@ const rows=[
  ['specularAA',0,'鏡面のちらつき抑制','Specular filtering','画素内の法線のばらつきから反射を広げる','Filter reflections according to normal variation within a pixel'],
  ['localSky',1,'周囲の映り込み','Local reflections','場所と太陽の向きに応じて反射する景色を更新','Update reflections for the site and sunlight direction'],
  ['microRelief',1,'砂と岩の微細な凹凸','Fine surface relief','画素で区別できる近距離に小さな起伏を重ねる','Resolve finer relief on nearby soil and stone'],
- ['weathering',1,'砂ぼこりと使用の跡','Dust and wear marks','写実のみ。付着量や使用履歴に応じて継ぎ目の砂や角のすれを描く','Photoreal only. Show dust in seams and worn edges from recorded deposits and use']
+ ['weathering',1,'砂ぼこりと使用の跡','Dust and wear marks','写実のみ。付着量や使用履歴に応じて継ぎ目の砂や角のすれを描く','Photoreal only. Show dust in seams and worn edges from recorded deposits and use'],
+ ['rayTracing',2,'レイトレーシング','Ray tracing','太陽の影、照り返し、映り込みを光線で計算（WebGPU が必要。使えない時は今までの方式）','Trace sunlight, bounced light and reflections (needs WebGPU, otherwise the previous method)']
 ]
 export function graphicsPanel(g,{D,button,measuring,reason,fullscreen}){
  const name=i=>D(['Low','Medium','High','Ultra','Photoreal','VR'][i],names[i])
