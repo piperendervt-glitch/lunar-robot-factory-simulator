@@ -87,5 +87,16 @@ fonts that ship with Windows (the caption font paths are in `build.py`).
   still comes from `python tools/promo/film.py film thumb`: the yard of four
   workshops, with every screen element hidden.
 - `python tools/promo/page.py` writes `logs/promo/page/`: one page with a
-  1280x720 copy of the video at 60 pictures a second, the title and description texts, both
-  thumbnails and both subtitle files.
+  1280x720 copy of the video at 60 pictures a second, the two short films for X
+  with their post texts, the title and description texts, both thumbnails and
+  both subtitle files.
+
+## For X
+
+`python tools/promo/short.py` cuts a second, short film from the same clips:
+under 60 seconds, 1920x1080 at 30 pictures a second, no sound track at all. Most
+people see a post with the sound off, so large lines in the picture tell the
+story, once in Japanese and once in English. The first picture carries the
+headline, because it stands for the film until it plays. The lines, the shots
+and the post texts are at the top of `short.py`. The results are written to
+`logs/promo/x/`. It needs the Noto Sans JP font as well.

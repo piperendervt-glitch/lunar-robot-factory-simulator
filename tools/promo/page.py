@@ -1,6 +1,6 @@
 # The page that shows the finished promo: the video, the text for the video site, the thumbnails and the subtitles.
-# usage: python tools/promo/page.py   (after build.py, describe.py, subtitles.py and thumbnail.py)
-# Writes logs/promo/page (index.html, a 1280x720 copy of the video and the two thumbnails), ready to publish as one page.
+# usage: python tools/promo/page.py   (after build.py, short.py, describe.py, subtitles.py and thumbnail.py)
+# Writes logs/promo/page (index.html, a 1280x720 copy of the video, copies of the two short films for X and the pictures), ready to publish as one page.
 import html, json, pathlib, subprocess
 from PIL import Image
 P = pathlib.Path(__file__).resolve().parents[2] / 'logs/promo'; Y = P / 'youtube'; OUT = P / 'page'; OUT.mkdir(exist_ok=True)
@@ -15,6 +15,10 @@ def part(lang, key):
 def box(ident, label, text, rows):
     return (f'<div class="box"><div class="bar"><b>{label}</b><button type="button" data-copy="{ident}">コピー</button></div>'
             f'<textarea id="{ident}" readonly rows="{rows}">{html.escape(text)}</textarea></div>')
+def seconds(f): return float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', str(f)], capture_output=True, text=True, check=True).stdout)
+X = {lang: P / f'x/LunarRobotFactorySimulator-x-{lang}-1080p30.mp4' for lang in ('ja', 'en')}; short = seconds(X['ja'])
+for lang, f in X.items():   # the first picture of a film stands for it until it plays
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', str(f), '-frames:v', '1', '-vf', 'scale=1280:720:flags=lanczos', '-q:v', '3', str(OUT / f'x-{lang}.jpg')], check=True)
 srt = {lang: (Y / f'subtitles.{lang}.srt').read_text(encoding='utf-8') for lang in ('ja', 'en')}
 page = f'''<!DOCTYPE html>
 <html lang="ja">
@@ -22,7 +26,7 @@ page = f'''<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lunar Robot Factory Simulator 紹介動画</title>
-<meta name="claude:search" content="Lunar Robot Factory Simulator の紹介動画を再生するページです。動画は {length}、英語の音声と字幕入りで、再生ボタンを押して見ます。その下に、動画サイト用の題名と説明文、サムネイル 2 枚、日本語と英語の字幕があり、ボタンで文をコピーできます。暗い背景の 1 列のページです。">
+<meta name="claude:search" content="Lunar Robot Factory Simulator の紹介動画を再生するページです。動画は {length}、英語の音声と字幕入りで、再生ボタンを押して見ます。その下に、X に投稿する音声なしの短い動画 2 本（日本語と英語）と投稿文、動画サイト用の題名と説明文、サムネイル 2 枚、日本語と英語の字幕があり、ボタンで文をコピーできます。暗い背景の 1 列のページです。">
 <style>
 html,body{{margin:0;background:#0b1014;color:#e8eef2;font-family:system-ui,sans-serif}}
 main{{max-width:1100px;margin:0 auto;padding:16px}}
@@ -44,8 +48,21 @@ figure{{margin:0}} figcaption{{color:#8d9aa3;font-size:.8rem;margin-top:4px}}
 <body>
 <main>
 <h1>Lunar Robot Factory Simulator 紹介動画</h1>
-<video src="promo.mp4" controls playsinline preload="metadata" poster="thumbnail-ja.jpg"></video>
+<video src="promo.mp4" controls playsinline preload="metadata" poster="thumbnail-en.jpg"></video>
 <p>{length}。英語の音声と、画面に焼き込んだ英語の字幕入り（このページの動画は 1280×720・60 fps。動画サイトに上げる元の動画は 3840×2160・60 fps）。全画面にするには、動画の右下のボタンを押してください。</p>
+
+<h2>X に投稿する短い動画（音声なし）</h2>
+<p>{short:.0f} 秒。音がなくても伝わるように、短い文を画面に大きく出しています。60 秒以内なので、X では自動で繰り返し再生されます。画面の中のゲームの文字は、どちらも英語です。</p>
+<div class="two">
+<figure><video src="x-ja.mp4" controls playsinline muted loop preload="none" poster="x-ja.jpg"></video><figcaption>日本語の文</figcaption></figure>
+<figure><video src="x-en.mp4" controls playsinline muted loop preload="none" poster="x-en.jpg"></video><figcaption>英語の文</figcaption></figure>
+</div>
+<div style="height:14px"></div>
+<div class="two">
+{box('post-ja', '投稿文の案（日本語）', (P / 'x/post.ja.txt').read_text(encoding='utf-8').strip(), 8)}
+{box('post-en', '投稿文の案（英語）', (P / 'x/post.en.txt').read_text(encoding='utf-8').strip(), 8)}
+</div>
+<p>投稿するファイルは、このパソコンの <code>{html.escape(str(P / 'x'))}</code> にあります（1920×1080・30 fps、1 本 約 {X['ja'].stat().st_size / 1e6:.0f} MB）。このページの動画は、それを少し小さく圧縮したものです。</p>
 
 <h2>前の版から変えた点</h2>
 <ul>
@@ -101,6 +118,11 @@ document.addEventListener('click', async e => {{
 </html>
 '''
 (OUT / 'index.html').write_text(page, encoding='utf-8', newline='\n')
+for lang, f in X.items():
+    to = OUT / f'x-{lang}.mp4'
+    if to.exists() and to.stat().st_mtime > f.stat().st_mtime: continue
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', str(f), '-an', '-c:v', 'libx264', '-profile:v', 'high', '-crf', '21', '-maxrate', '4M', '-bufsize', '6M', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', str(to)], check=True)
+    print(to.name, to.stat().st_size)
 src = P / 'LunarRobotFactorySimulator-promo-en-1080p60.mp4'
 if not (OUT / 'promo.mp4').exists() or (OUT / 'promo.mp4').stat().st_mtime < src.stat().st_mtime:
     rate = int(31e6 * 8 / total / 1000) - 128   # one file of a page may hold 32 MiB
