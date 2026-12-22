@@ -10,7 +10,6 @@ import './ryugu-obstacles.mjs'
 import './ryugu.mjs'
 await import('./start40.mjs')
 await import('./plans40.mjs')
-await import('./ryugu-shape.mjs')
 await import('./ryugu46.mjs')
 await import('./clock41.mjs')
 await import('./ryugu-craft41.mjs')
@@ -85,6 +84,17 @@ import {levels as qualities,preset as displayPreset,preferences,framePacer,autom
  pacer.start()
  for(let i=0;i<24;i++)pacer.tick(20*i+1,displayPreset('low'),{choose(k){selected=k}})
  assert.equal(selected,'medium')
+ {
+  // The slow-rendering notice follows the typical frame. One long frame
+  // moves the mean past the limit but not the typical frame.
+  const seen=[],g={...displayPreset('photoreal'),cap:0},p=framePacer()
+  let t=1
+  p.tick(t,g,{report(){}})
+  for(const ms of [...Array(29).fill(33.3),300,...Array(30).fill(50)])p.tick(t+=ms,g,{report(mean,typical){seen.push([mean,typical])}})
+  assert.equal(seen.length,2)
+  assert.ok(seen[0][0]>41.7&&Math.abs(seen[0][1]-33.3)<1e-6)
+  assert.ok(Math.abs(seen[1][0]-50)<1e-6&&Math.abs(seen[1][1]-50)<1e-6)
+ }
  const saves=[]
  for(const level of qualities){
   const g=displayPreset(level),p=framePacer()
@@ -161,7 +171,7 @@ import {foundation,grade,salvage,retreat,deckTilt,compaction,terrainNodes} from 
 import {STRIDE,pressureNodes,excavate,impactGround} from '../src/terrain.mjs'
 import {stain,supplyReach} from '../src/deposition.mjs'
 import {compare} from '../validation/compare.mjs'
-import {outlook,restorePower,flights,freight,freightBatch,shippingQuote,roverSlots,deposit} from '../src/sim.mjs'
+import {outlook,restorePower,flights,freight,freightBatch,shippingQuote,roverInventory,deposit} from '../src/sim.mjs'
 import {rates,configure,START_CARGO,MANIFEST} from '../src/power.mjs'
 import {mirrorBeam} from '../src/solar.mjs'
 import {presets} from '../src/manifest.mjs'
@@ -791,22 +801,25 @@ function resume(w,t){
  const w=init()
  w.free=true;w.credits=1000;w.assembly=true
  assert.equal(order(w,'medium',{rover:2,core:1}),'')
- const slots=roverSlots(w)
- assert.equal(slots,5)
+ const count=roverInventory(w).total
+ assert.equal(count,4)
+ assert.equal(roverInventory(w).inFlight,2)
  w.order.left=1
  run(w,1)
  assert.equal(w.rovers.length,1)
  assert.equal(w.landers[0].items.rover,2)
- assert.equal(roverSlots(w),slots)
+ assert.equal(roverInventory(w).total,count)
+ assert.equal(roverInventory(w).packed,2)
  step(w)
  const r=w.rovers[1],l=w.landers[0]
  assert.ok(r.ramp&&r.y>l.y&&r.y<l.y+.01&&!r.hold)
  resume(w,2)
  assert.ok(r.wheel>0&&r.y>l.y+.5&&w.rovers.length===2)
  until(w,()=>w.rovers.length===3)
- assert.ok(!r.ramp&&w.rovers[2].ramp&&roverSlots(w)===slots&&!l.items.rover)
+ assert.ok(!r.ramp&&w.rovers[2].ramp&&roverInventory(w).total===count&&!l.items.rover)
+ assert.equal(roverInventory(w).deployed,3)
  until(w,()=>w.cores===2)
- ok(w.landers[0]===l&&!w.made&&origin(w).share===0,'new collectors reserve slots through staging and drive down the ramp in sequence')
+ ok(w.landers[0]===l&&!w.made&&origin(w).share===0,'new collectors stay counted through staging and drive down the ramp in sequence')
 }
 {
  const w=init()
@@ -2121,3 +2134,22 @@ await import('./pace44-replay.mjs')
 await import('./pace44-counts.mjs')
 await import('./starts44.mjs')
 await import('./luna47.mjs')
+await import('./photo49.mjs')
+await import('./photo-finish49.mjs')
+await import('./photo-soil49.mjs')
+await import('./seed50.mjs')
+await import('./seed50-power.mjs')
+await import('./seed50-parallel.mjs')
+await import('./seed50-builders.mjs')
+await import('./seed50-fleet.mjs')
+await import('./surface-chart.mjs')
+await import('./material51.mjs')
+await import('./panel-layout53.mjs')
+await import('./finish53-regression.mjs')
+await import('./weather52-settings.mjs')
+await import('./weather52-deposits.mjs')
+await import('./weather52.mjs')
+await import('./ray54.mjs')
+// Run the comparison requiring the original survey after the self-contained
+// checks. Missing or mismatched survey data still fails the entire suite.
+await import('./ryugu-shape.mjs')

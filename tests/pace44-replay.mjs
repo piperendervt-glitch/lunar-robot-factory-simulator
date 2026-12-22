@@ -27,9 +27,23 @@ let count=0
 function check(w,key){
  // The tick is a diagnostic alongside the hash. The actual save (including
  // fractional w.t, all work in progress and the ledger) is never rounded.
- // Keep the v38 reference bytes for these Moon-only worlds. Check the version separately.
- assert.equal(w.v,before?38:39)
- const actual=[Math.round(w.t*30),digest({...w,v:38})]
+ // The workshop has no orders throughout either run. Check both v40
+ // meters in full, then compare every existing field with its v38 SHA.
+ assert.equal(w.v,before?38:40)
+ const {growth,waitLog,...previous}=w
+ const [tick]=expected[key]
+ if(!before){
+  const intro=tick<=expected.intro[0],start=intro?0:2232932048
+  const pv=4*1361*6*.045/1000 // Three installed panels plus one tower.
+  // A frame adds 30 kg. The damaged section is removed from installed
+  // mass on the failed shot, and counted again after its repair.
+  const samples=intro?[[0,0,3,0,0],[207010,0,3,0,30]]:[
+   [start,1,7,pv,185799.24931952637],[2232938266,1,7,pv,146727.79728823935],
+   [2266318916,1,7,pv,186099.24931952637]]
+  assert.deepEqual(growth,{samples:samples.filter(([t])=>t<=tick).map(([t,...q])=>[t/30,...q])},key+' installed quantities')
+  assert.deepEqual(waitLog,{runs:[[start,tick,'idle']],totals:{idle:tick-start}},key+' workshop wait')
+ }
+ const actual=[Math.round(w.t*30),digest(before?w:{...previous,v:38})]
  if(before)console.log(key,JSON.stringify(actual))
  assert.deepEqual(actual,expected[key],key+' entire save')
  count++

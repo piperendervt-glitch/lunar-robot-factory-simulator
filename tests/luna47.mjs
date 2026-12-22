@@ -6,7 +6,7 @@ import {SAVE_VERSION} from '../src/sim.mjs'
 import {loadLab} from '../src/luna-engine.mjs'
 import answers from './luna47-reference.mjs'
 
-assert.equal(SAVE_VERSION,39)
+assert.equal(SAVE_VERSION,40)
 const {DB, Sim}=await loadLab()
 assert.equal(DB.items.length,103)
 assert.equal(Object.keys(DB.models).length,40)

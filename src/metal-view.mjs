@@ -237,8 +237,8 @@ export function die(){
 export const ingotSize=[.187,.102,.047],ingotColor=0x948379
 // Shutter slats telescope behind the header as the work tray opens.
 // Handoff to the internal transfer arm takes place behind the shield.
-function shield(parent,make,x,width,z,h,header=z){
- make(parent,()=>{
+function shield(parent,make,x,width,z,h,header=z,skin){
+ const casing=make(parent,()=>{
   for(const s of both){
    const a=x+s*(width/2+.006)
    const v=z-h-.011
@@ -255,6 +255,10 @@ function shield(parent,make,x,width,z,h,header=z){
   B(0,0,0,width,.006,h/8+.003,alloy,.002)
   B(0,-.004,-h/16+.004,width,.004,.008,i===7?orange:steel)
  },x,-.4-i*.007,z))
+ if(skin){
+  skin.push([casing,0,0,0])
+  blades.forEach((o,i)=>skin.push([o,x,o.position.y,z-(i+.5)*h/8]))
+ }
  return opening=>{
   for(const [i,blade] of blades.entries())blade.position.z=z+(header-z)*opening-(i+.5)*h/8*(1-opening)
  }
@@ -556,13 +560,16 @@ function additions(api){
 export function equipmentBay(id,api,inspection=false){
  // Park the shutters above the tray in the product view so the mill
  // rollers and furnace are identifiable even at thumbnail resolution.
- const guard=inspection?(...args)=>{shield(...args)(1);return ()=>{}}:shield
+ const skin=api.skin
+ const guard=inspection?(...args)=>{shield(...args)(1);return ()=>{}}:
+  skin?(p,make,x,width,z,h,header)=>shield(p,make,x,width,z,h,header,skin):shield
  const root=tag(api.group3(api.base),'equipment',id)
- api.make(root,()=>chassis(metalSockets[id][1],id))
+ const body=api.make(root,()=>chassis(metalSockets[id][1],id))
+ if(skin)skin.push([body,0,0,0])
  const run=id==='mre'?furnace(root,api,guard):id==='ebm'?printer(root,api,guard):
   id==='glassworks'?glassWorks(root,api,glow,guard):id==='coater'?vapourLine(root,api,glow,guard):
   mill(root,api,id==='lathe',guard)
- return {root,run}
+ return {root,run,skin}
 }
 
 export function metalWorks(api){
@@ -584,11 +591,13 @@ export function metalWorks(api){
     }
    }
    if(!installed&&p<.86&&!mounts[id])continue
-   const {root,run,panel}=mounts[id]??={...equipmentBay(id,api),panel:id==='mre'?radiatorBank(api,-4.638,2,'mre'):null}
+   const {root,run,panel,skin}=mounts[id]??={...equipmentBay(id,{...api,skin:[]}),panel:id==='mre'?radiatorBank(api,-4.638,2,'mre'):null}
    root.visible=!!(m&&active&&(installed||p>=.86))
    panel?.(root.visible?installed?1:swing((p-.86)/.14):0)
    if(!root.visible)continue
    root.position.set(x,-1.937,1.641)
+   if(installed&&api.weather?.())for(const [o,u,v,h] of skin)
+    api.attachedDeposit(o.geometry,'ship',w,x+u,-1.937+v,1.641+h)
    run(m,power,id==='ebm'&&w.lineWork?.gunAway)
   }
  }

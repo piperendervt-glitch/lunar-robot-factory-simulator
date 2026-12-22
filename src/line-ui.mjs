@@ -1,3 +1,4 @@
+import {builderLabel} from './builder-berths.mjs'
 import {lineQuote,stock} from './line-build.mjs'
 import {gradeLimit,boilingPoint,pipeHead} from './line-physics.mjs'
 import {icon} from './icons.mjs'
@@ -84,7 +85,7 @@ export function lineEditor(w,d,{D,ja,button,duration}){
   if(kind==='rope')html+=stat(D('Peak tension / sag','最大張力 / 垂れ'),fmt(Math.max(...q.spans.map(a=>a.tension)),0)+' N · '+fmt(Math.max(...q.spans.map(a=>a.sag)),2)+' m')
   if(kind==='grid')html+=gridInfo(w,q,ja)
   html+=routeBill(w,q,stock,n=>fmt(n,2),{D,button,ja})+
-   '<small>'+D('Need / stock · mining rover 01 + builder','必要量 / 在庫　採掘ローバー 01＋結合ロボット')+(q.builder==null?'—':q.builder?'B':'A')+'</small>'
+   '<small>'+D('Need / stock · mining rover 01 + builder ','必要量 / 在庫　採掘ローバー 01＋結合ロボット ')+(q.builder==null?'—':builderLabel(q.builder))+'</small>'
  }
  if(q?.err||q?.warn)html+='<div class="caution">'+[q.err,q.warn].filter(Boolean).map(a=>status(a,D)).join(' · ')+'</div>'
  if(w.terrain.estimated)html+='<small>'+D('Unsampled terrain. Checked on receipt.','未観測の地形は平面で概算。指示到着時に再判定。')+'</small>'

@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js'
+import {nearLight} from './photo-light.mjs'
 import {SENSOR,adapt,histogram,exposureTarget,meterSize,response,defaultOptics} from './exposure.mjs'
 
 const unit=SENSOR.toFixed(1)
@@ -139,6 +140,7 @@ void main(){
 }`
 
 export function sensor(renderer){
+ const indirect=nearLight(renderer)
  const hdr=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthTexture:new T.DepthTexture(1,1)})
  const meter=new T.WebGLRenderTarget(...meterSize,{depthBuffer:false})
  const bytes=new Uint8Array(meter.width*meter.height*4)
@@ -150,7 +152,7 @@ export function sensor(renderer){
  const size=new T.Vector2()
  let ev,target=0,pending=false,age=0
  const read=()=>{target=exposureTarget(histogram(bytes),bytes[1]/255)}
- function draw(world,camera,light,peak,dt,{optics=defaultOptics,lite,graphics,ao,helmet},manual=false,viewport){
+ function draw(world,camera,light,peak,dt,{optics=defaultOptics,lite,graphics,ao,helmet},manual=false,viewport,lighting,warm){
   uniforms.visor.value=helmet?(helmet.visor?2:1):0
   uniforms.bracketed.value=!!camera.userData.bracketed
   uniforms.comfort.value=helmet?.stable?1:0
@@ -160,10 +162,15 @@ export function sensor(renderer){
   if(hdr.samples!==samples){hdr.dispose();hdr.samples=samples}
   hdr.setSize(x,y)
   renderer.setRenderTarget(hdr)
-  renderer.render(world,camera)
+  const settings=renderer.xr.isPresenting?null:graphics
+  indirect(world,camera,settings,x,y,()=>renderer.render(world,camera),lighting)
+  if(warm){
+   renderer.setRenderTarget(null)
+   return
+  }
   uniforms.pitch.value.set(1/x,1/y)
   uniforms.planes.value.set(camera.near,camera.far)
-  uniforms.ao.value=graphics?.ao===false||ao===false?0:1
+  uniforms.ao.value=graphics?.ao===false||ao===false||settings?.indirectAO?0:1
   const sun=uniforms.sun.value
   sun.copy(light).transformDirection(camera.matrixWorldInverse)
   if(sun.z<0){
@@ -228,5 +235,5 @@ export function sensor(renderer){
    renderer.compile(batch,camera,world)
   }finally{renderer.setRenderTarget(target)}
  }
- return {draw,prime}
+ return {draw,prime,configure:indirect.configure,rays:indirect.rays,hdr}
 }

@@ -46,7 +46,19 @@ Use the gear to pause, save, load, change settings, read the guide, return to th
 
 [Download the single-file game](https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/raw/refs/heads/main/play/LunarRobotFactorySimulator.html). Save the HTML and open it locally in Chrome or Edge with WebGL 2 and HDR. If either is unavailable, the game explains why and switches to a 2D map. You can also download the repository ZIP, extract it and open `play/LunarRobotFactorySimulator.html`. No server or install is necessary. If the browser displays code, save the file with its .html extension. The game uses the browser language on first launch. Use the gear on the title screen to change it. After landing, press **J** or use **Settings → Language**.
 
-The game briefly measures frame times on first launch. Open **Settings → Graphics** and choose **Auto test** to measure again in the current view. Pick Low, Medium, High or Ultra and adjust individual options to create a custom profile. Frame statistics and dynamic resolution are optional. Depth of field and grain apply only in photographic mode. The browser stores graphics preferences separately from your mission. The HTML includes a simulation worker. Busy vehicles may limit the speed you can reach during fast-forward.
+The game briefly measures frame times on first launch. **Settings → Graphics & full screen → Auto test** repeats the measurement in the current view and chooses Low, Medium, High or Ultra. Select **Photoreal** manually to see finer shadows and ground detail on the Moon and Ryugu, especially around wheels and lander legs.
+
+Photoreal enables **Manufactured surfaces** on lunar vehicles and equipment. Orbit the lander to see panel joints, fasteners and bevels catch the light as reflections shift across machined metal and folded insulation.
+
+Photoreal also enables **Dust and wear marks**. As dust builds up, look for grains caught in seams. Driving and digging polish wheel treads and bucket edges. Turning this effect off restores the previous appearance without changing machine performance.
+
+Photoreal also enables **Ray tracing** for sunlight, light bounced between surfaces, and reflections. Look at the darkness under equipment and at sunlit panels brightening the ground beside them. It needs a browser with WebGPU and falls back to the previous method without it. Ray density adapts to keep the frame rate.
+
+The launch site on Earth and the view in flight look much the same on Photoreal and Ultra. Bloom is off by default and reflections on the vehicle change slightly. Possible future improvements include more accurate light scattering in the sky, reflections on waves, the glow of the exhaust through smoke and finer detail in Earth’s clouds and atmosphere. [Measurements and image comparisons](docs/photo49.md) are in Japanese.
+
+Lunar shadows are darker on Photoreal than on Ultra because Photoreal limits the light bouncing off the ground to an estimate based on the soil’s reflectance. If details are hard to see, turn off **Local reflections** or use the work lights. If rendering slows down, turning off both **Screen-space bounce** and **Indirect occlusion** skips an extra rendering pass. Each effect has its own switch. Frame statistics and dynamic resolution are optional. Depth of field and grain are off by default in Photoreal. Both require the photographic camera.
+
+The browser stores graphics preferences separately from your mission. The HTML includes a simulation worker. Busy vehicles may limit the speed you can reach during fast-forward.
 
 In **Plan your first flight**, choose a launcher and cargo within the displayed budget. Check the outlook for mining, sintering, assembly and the lunar night, then select **Launch**. Unspent credits carry over to the Moon. The **Standard** loadout includes one mining rover, two builders, three roll-out PV kits and no mirror kit.
 
@@ -133,6 +145,10 @@ Open **Production → Glass & fibre**. The example in [MODEL.md](MODEL.md#glass2
 Open **Production flow** to build and test inductive sensors, latching relays, magnetic memory and saturable reactors. Choose **Try on Earth** to enter readings for a separate 120-second alignment test. The browser keeps the notebook separate from the mission and its score.
 
 [Printable instructions in Japanese](docs/experiments.html) · [Measurement limits](docs/experiment-model.md) · [Core routes, controller comparisons and five contracts](MODEL.md#controls25)
+
+### Multiply workshops with a seed factory
+
+Assign twelve Moon-made machines to a seed factory, a workshop that can build the equipment for another like it. In **Flow**, open **Seed factories** to give each workshop a single order, or set stock targets in priority order to keep it producing. **Seed factory growth** shows doubling times, delays and the mass of parts needed from Earth. A workshop starts nothing until you order it. [Four-workshop trial and assumptions (Japanese)](docs/seed50.md)
 
 ### Lay a supply route
 

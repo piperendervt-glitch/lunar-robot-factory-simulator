@@ -15,12 +15,15 @@
  "Search by name. See what you can build right now, and what is still missing.": "名前で探せます。いま作れる物と、\n足りない材料も、ひと目で分かります。",
  "Then look further out.": "そして、もっと遠くへ。",
  "Choose your route on the orbit chart, cross to the asteroid Ryugu, and bring its carbon home.": "軌道の図で行き方を選び、小惑星リュウグウへ渡って、\n炭素を持ち帰ります。",
- "Here, the rules are physics.": "ここでは、物理が決まりです。",
- "Power, heat, wheel slip and orbits are all simulated.": "電力、熱、車輪の滑り、軌道まで、\nすべて計算しています。",
- "Raise the realism level, and wear, radio outages and radiation come with it.": "現実度を上げると、\n摩耗、通信の途絶、放射線も加わります。",
- "The harder the setting, the closer you are to the real Moon.": "設定を厳しくするほど、本物の月に近づきます。",
- "Some of these problems are unsolved in the real world too.": "この中には、現実でも\nまだ解かれていない問題があります。",
- "How does a base survive the polar winter without a reactor?": "原子炉なしで、月の南極の冬をどう越すか。",
- "If you have an idea, try it here, and tell us.": "案があれば、ここで試して、教えてください。",
- "The realer the game, the nearer the Moon.": "ゲームを現実に近づけるほど、月が近づく。"
+ "Twelve kinds of Moon-built machines make one set.": "月で作った 12 種類の設備で、\n工場の一式がそろいます。",
+ "Gather a full set, and run it as a separate workshop.": "一式がそろったら、\n独立した工場として動かせます。",
+ "Give each workshop its own orders, or write a production plan to keep the stock filled.": "工場ごとに指示を出すか、\n生産計画を書いて在庫を保たせます。",
+ "One workshop becomes two, and two become four.": "工場は 1 つから 2 つへ、\n2 つから 4 つへと増えていきます。",
+ "The gauges show how long each doubling took, and what each workshop is waiting for.": "倍になるまでの日数と、\n各工場が何を待っているかは、計器で分かります。",
+ "Power, heat and wheel grip all matter here.": "電力、熱、車輪の滑りに\n気を配る必要があります。",
+ "Choose how demanding you want it.": "難しさは自分で選べます。",
+ "Start on the intro setting, then switch on wear, radio outages and radiation when you want more to manage.": "まずは入門の設定で始めて、慣れてきたら\n摩耗、通信の途絶、放射線を加えられます。",
+ "And plan ahead for the long polar night.": "月の南極の長い夜にも、\n前もって備えます。",
+ "Check the sunlight map, then decide how much storage and how many towers your base will need.": "日当たりの地図を見て、\n蓄電の量と塔の数を決めましょう。",
+ "Lunar Robot Factory Simulator. A factory automation game, still in development.": "Lunar Robot Factory Simulator\n工場自動化シミュレーションゲーム、開発中です。"
 }

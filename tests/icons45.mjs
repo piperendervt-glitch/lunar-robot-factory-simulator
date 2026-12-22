@@ -44,7 +44,7 @@ for(const k of Object.keys(metalMass))requireKey('metal:'+k)
 for(const k of productionIconKeys)requireKey(k)
 assert.deepEqual(new Set(metalGroups.flatMap(([, ,ids])=>ids)),new Set(Object.keys(recipes)))
 assert.deepEqual(new Set(categoryOrder),new Set(Object.keys(categories)))
-assert.equal(SAVE_VERSION,39)
+assert.equal(SAVE_VERSION,40)
 
 const u={sel:0,dir:0,h:1,shape:'frame',k:'',metal:'',tie:false,who:-1}
 function view(ja){

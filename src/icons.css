@@ -1,4 +1,6 @@
-.objectIcon{width:2.4em;height:2.4em;object-fit:contain;flex:none;vertical-align:middle;margin-inline-end:.4em}
+/* A picture not drawn yet is laid out as its label text unless it is a box of its own.
+   Keep the final size from the start so rows do not move when the picture arrives. */
+.objectIcon{display:inline-block;width:2.4em;height:2.4em;object-fit:contain;flex:none;vertical-align:middle;margin-inline-end:.4em}
 .objectIcon:not([src]){visibility:hidden}
 #hud #modal[data-screen=catalog] .modal{width:min(1110px,96%);scroll-padding-block:12px}
 #hud #modal[data-screen=catalog] .modal h2{margin:0 0 12px}

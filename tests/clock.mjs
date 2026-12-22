@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {init,step,advanceTicks,request,target,retry,order,DT,balance,roverSlots,PLANT} from '../src/sim.mjs'
+import {init,step,advanceTicks,request,target,retry,order,DT,balance,roverInventory,PLANT} from '../src/sim.mjs'
 import {heat,sky,heater,MOON} from '../src/physics.mjs'
 import {stopReason} from '../src/playback.mjs'
 
@@ -136,10 +136,14 @@ console.log('PASS configurable stops, hazard priority and rover retry')
  w.free=true;w.credits=200
  while(w.rovers.length<8)w.rovers.push(copy(w.rovers[0]))
  w.assembly=true
- assert.equal(order(w,'small',{rover:1}),'slots')
- w.assembly=false
+ assert.equal(roverInventory(w).total,9)
+ assert.equal(order(w,'small',{rover:2}),'mass')
  assert.equal(order(w,'small',{rover:1}),'')
- assert.equal(roverSlots(w),0)
+ assert.equal(roverInventory(w).total,10)
+ assert.equal(roverInventory(w).inFlight,1)
+ assert.equal(roverInventory(w).assembling,1)
+ w.assembly=false
+ assert.equal(roverInventory(w).total,9)
 }
 
 // Run with --cycle for the full 76,543,290-tick independent thermal trace.

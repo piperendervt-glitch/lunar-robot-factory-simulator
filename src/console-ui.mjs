@@ -1,3 +1,4 @@
+import {builderLabel} from './builder-berths.mjs'
 import {catalogStatus,isProduct,productCard} from './catalog-card.mjs'
 import {partIcon,recipePart} from './production-items.mjs'
 import {icon,escapeHTML,townIcon,vehicleIcon} from './icons.mjs'
@@ -11,7 +12,7 @@ import {items,itemName} from './manifest.mjs'
 import {shapes} from './masonry.mjs'
 import {features} from './realism.mjs'
 import {machineRoad,machineTabs} from './machine-ui.mjs'
-import {role} from './machines.mjs'
+import {role,lineIds} from './machines.mjs'
 import {metalName} from './metallurgy.mjs'
 import {townCards,townToken} from './town-ui.mjs'
 import {blueprints,buildingKinds} from './architecture.mjs'
@@ -79,7 +80,7 @@ export const categories={
  architecture:['Building','建築'],living:['Habitat','居住'],spaceport:['Spaceport','宇宙港']
 }
 const groups={
- production:['coil','fab','mill','lBelt','lCoil','lLathe','lMre','lCast','lEbm','lGlass'],power:['film','mirror','block','solar','battery','reactor','pv','reflector','insulation'],logistics:['belt','lBelt']
+ production:['coil','fab','mill',...lineIds],power:['film','mirror','block','solar','battery','reactor','pv','reflector','insulation'],logistics:['belt','lBelt']
 }
 export const categoryOrder=['structure','production','power','logistics','spaceport','architecture','living','communications','maintenance','observation']
 const deck={
@@ -126,7 +127,7 @@ export function catalogEntries(w,section,{D,ja,stone,name,descriptions={}}){
   link('luna','Wave plate lab','波で判定する板の実験室','Compare wave interference with a direct terrain calculation','波の重なりと地形からの直接計算を比較')
   link('metals:9','Triode racks','真空三極管の制御器','Amplify → heat a rack → drive a motor','増幅 → 架の予熱 → モーター制御')
   link('metals:10','Lunar machinery','月で作った機械','Specify components, then assemble','部品表で設計を選び組み立てる')
-  link('metals:11','Replicate the factory','工場の複製','Furnaces, foundry and printer','電解炉・鋳造機・プリンタ・ガラス炉')
+  link('metals:11','Replicate the factory','工場の複製','Seed factory · from sieving to assembly','種工場・ふるいから組立台まで')
   link('metals:3','Metal 3D printer','金属3Dプリンタ','Electron beam → machining','ワイヤを積層して切削仕上げ')
   link('industry','Oxygen & compute','酸素・計算','Extractor, tank and rack','抽出装置・タンク・ラック')
   earth()
@@ -377,7 +378,7 @@ export function searchIndex(w,{D,name,ja,stone}){
  add('rooms:0',D('Arrival checklist','受け入れ準備 点検表'),D('Habitat','居住'))
  add('ops',D('Chip reserves','チップの備蓄'),D('More','運営'))
  for(const [i] of w.rovers.entries())add('inspect:rover:'+i,name('rover')+' '+String(i+1).padStart(2,'0'),D('Vehicle','機体'),'rover collector '+String(i+1).padStart(2,'0')+' 回収車 '+String(i+1).padStart(2,'0'))
- for(let i=0;i<w.equipment.builder;i++)add('inspect:builder:'+i,itemName('builder',ja)+' '+(i?'B':'A'),D('Builder','結合ロボット'),'builder 結合機 '+(i?'B':'A'))
+ for(let i=0;i<w.equipment.builder;i++)add('inspect:builder:'+i,itemName('builder',ja)+' '+builderLabel(i),D('Builder','結合ロボット'),'builder 結合機 '+builderLabel(i))
  add('inspect:equipment:radio',D('Base radio','基地通信'),D('Earth','地球との窓口'))
  for(const c of w.cells)add('inspect:cell:'+c.id,(c.k?name(c.k):stone.name(c.shape))+' #'+c.id,D('Cell','セル'),c.k)
  for(const [k,n] of Object.entries(w.equipment))if(n&&items[k])add('inspect:equipment:'+k,itemName(k,ja),D('Deck','船上'),itemName(k,!ja))

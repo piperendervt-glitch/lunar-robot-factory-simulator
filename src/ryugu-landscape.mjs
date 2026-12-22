@@ -5,6 +5,7 @@ import {bodyVector,rockById,radius,height,normal,nearby} from './ryugu-world.mjs
 import {boulders,footprint} from './ryugu-boulders.mjs'
 import {stones} from './ryugu-stones.mjs'
 import {minerals} from './ryugu-minerals.mjs'
+import {photoSoil} from './photo-soil.mjs'
 import {STEP} from './ryugu-shape.mjs'
 export {boulders,stones}
 
@@ -225,6 +226,7 @@ function pickTerrain(pointer,hits){
 
 export function landscape(scene){
  const object=new T.Group(),mat=minerals(),{shared}=mat
+ const soilSettings=photoSoil([mat.bed.m,mat.block.m,mat.loose.m],true)
  function prepare(mesh,{m,depth}){
   mesh.material=m
   mesh.customDepthMaterial=depth
@@ -325,7 +327,8 @@ export function landscape(scene){
   contact=hit?{point:hit.point,normal:hit.face.normal}:null
   return contact
  }
- function detail(hover,s){
+ function detail(hover,s,graphics){
+  soilSettings(graphics)
   shared.hoverId.value=hover?.kind==='rock'?hover.id:-1
   const pit=shared.cut.value
   if(s&&s.z<1)shared.foot.value.copy(groundPoint(s))
@@ -340,5 +343,5 @@ export function landscape(scene){
    }
   }
  }
- return {object,refresh,hit,detail,gripPoint}
+ return {object,refresh,hit,detail,gripPoint,sunDisc:mat.sunDisc}
 }

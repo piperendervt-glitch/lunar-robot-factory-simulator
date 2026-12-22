@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {init,command,advanceTicks,step,restorePower,balance,roverSlots,SAVE_VERSION} from '../src/sim.mjs'
+import {init,command,advanceTicks,step,restorePower,balance,roverInventory,SAVE_VERSION} from '../src/sim.mjs'
 import {fieldLaunch} from '../src/field.mjs'
 import {firstQuote,presets,outcomes} from '../src/manifest.mjs'
 import {shippingQuote,flights} from '../src/supply.mjs'
@@ -132,7 +132,9 @@ for(const bad of [[small],[truck,small,truck],[null,small],new Array(2)]){
   assert.deepEqual(r.spec,spec)
   assert.equal(l.items.rover,1-i)
   assert.deepEqual(l.roverSpecs,list.slice(i+1))
-  assert.equal(roverSlots(w),7)
+  assert.equal(roverInventory(w).total,2)
+  assert.equal(roverInventory(w).packed,1-i)
+  assert.equal(roverInventory(w).deployed,i+1)
   close(w.accounts.imported,start+(i?370.5:145.5))
   advanceTicks(w,30*20)
   assert.ok(!r.ramp&&r.y>l.y)

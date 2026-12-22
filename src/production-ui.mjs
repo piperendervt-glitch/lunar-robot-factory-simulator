@@ -1,6 +1,10 @@
 // Read only the displayed state. For Earth observers this is the last station
 // packet, including its own time, rather than the simulation under the clock.
+import {builderLabel} from './builder-berths.mjs'
+import {sidingStatus} from './build-plans.mjs'
 import {metalFlow,metalStage} from './metal-ui.mjs'
+import {factoryPanel} from './factory-ui.mjs'
+import {growthPanel} from './growth-ui.mjs'
 import {fold,overview} from './panel.mjs'
 import {metalName,metalMass,recipes} from './metallurgy.mjs'
 import {machineSpecs,role,vitamins} from './machines.mjs'
@@ -8,7 +12,7 @@ import {partKey,recipePart,partIcon} from './production-items.mjs'
 import {icon,vehicleIcon} from './icons.mjs'
 import {machineCondition} from './machine-ui.mjs'
 import {E_SINTER,filmPower,panel,SOLAR,MIRROR,clamp} from './physics.mjs'
-import {PLANT,kits,specs,rates,roverSlots} from './power.mjs'
+import {PLANT,kits,specs,rates} from './power.mjs'
 import {sieveWork,assemblyWork,docked} from './realism.mjs'
 import {roverModel,vehicle,capacity} from './rover.mjs'
 import {available,efficiency} from './reliability.mjs'
@@ -89,7 +93,7 @@ function report(w,{D,ja,name,stone,cargoTask},selected){
   return record
  }
  const deck=(id,...values)=>row('equipment',id,itemName(id,ja),...values)
- const cells=k=>w.cells.filter(c=>role(c.k)===k)
+ const cells=k=>w.cells.filter(c=>!c.factory&&role(c.k)===k)
  const stages=[]
  function stage(title,key,stock,speed,reason,active){
   stages.push({title,key,stock,speed:offline?'—':speed,
@@ -171,8 +175,7 @@ function report(w,{D,ja,name,stone,cargoTask},selected){
  const {kit,parts}=roverModel(w.roverSpec)
  const lineReason=!e.parts?D('No workshop kit','工場予備品なし'):
   !sets?name(kits.find((k,i)=>!groups[i].length))+D(' missing','が必要'):
-  w.progress===1?D('Exit blocked','搬出口待ち'):
-  roverSlots(w)<0||!w.progress&&!w.assembly&&roverSlots(w)===0?D('No vehicle slot','機体枠なし'):
+  w.progress===1||w.metal.ready?.id==='lRover'||w.factories?.some(f=>f.metal.ready?.id==='lRover')?D('Exit blocked','搬出口待ち'):
   w.free&&!w.assembly?queued('assemble')?link:D('No order','増車予約なし'):
   !w.progress&&w.feed<kit-1e-6?D('Sinter feed short ','焼結材不足 ')+kg(kit-w.feed):
   !w.progress&&w.spares<parts?D('Parts short ','部品不足 ')+kg(parts-w.spares):
@@ -214,9 +217,9 @@ function report(w,{D,ja,name,stone,cargoTask},selected){
    j.p<1?D('Waiting for furnace','焼結待ち'):j!==w.jobs[0]?D('Rail occupied','先行機待ち'):'')
   const duty=servicing?l.fraction*efficiency(w,id):j?.p>=1&&j===w.jobs[0]&&!j.stuck?bus.builder:0
   const phase=j?.phase==='back'?D('Returning','帰還中'):j?.phase==='lock'?D('Fastening','締結中'):
-   j?.phase==='grip'?D('Gripping','把持中'):D('Transporting','運搬中')
+   j?.phase==='grip'?D('Gripping','把持中'):sidingStatus(j,D)||D('Transporting','運搬中')
   const lunar=w.metal.builders?.[i]
-  workers.push(row('builder',i,(lunar?metalName('lBuilder',ja)+' ':D('Builder ','結合ロボット '))+(i?'B':'A'),kw(delivered(l)),
+  workers.push(row('builder',i,(lunar?metalName('lBuilder',ja)+' ':D('Builder ','結合ロボット '))+builderLabel(i),kw(delivered(l)),
    !j?'—':j.salvage?D('Recovery','回収'):name(j.k)+' #'+j.id,
    num(j?Math.abs(j.v)*duty:0,3)+' m/s',duty,machineCondition(lunar,D)||reason||phase,!!duty,pending(id)||queued('request')))
  }
@@ -254,12 +257,13 @@ function report(w,{D,ja,name,stone,cargoTask},selected){
    limit('metal')||(active?m.paused?D('Paused','中断中'):!work?power:metalStage(j,D):heater?D('Keep hot','保温中'):idle),
    !!work,pending('metal')||queued('metal'))
  }
- for(const {id,k,machine} of w.cells)if(machine&&machineSpecs[k]&&!kits.includes(role(k))){
+ for(const {id,k,machine,factory} of w.cells)if(machine&&machineSpecs[k]&&(factory||!kits.includes(role(k)))){
   const key='cell'+id,l=loads.get(key),draw=delivered(l)
-  const active=!!draw&&!!m.job,stop=machineCondition(machine,D)||limit(key)
-  row('cell',id,metalName(k,ja)+' #'+id,kw(draw),active?metalName(m.job.id,ja):'—',
-   active?pct(m.job.p):'—',utilization(draw,specs[k].kw+machine.watts/1000),
-   stop||(active?metalStage(m.job,D):idle),active,pending(key))
+  const job=factory?w.factories.find(f=>f.id===factory)?.metal.job:m.job
+  const active=!!draw&&!!job,stop=machineCondition(machine,D)||limit(key)
+  row('cell',id,metalName(k,ja)+' #'+id,kw(draw),active?metalName(job.id,ja):'—',
+   active?pct(job.p):'—',utilization(draw,specs[k].kw+machine.watts/1000),
+   stop||(active?metalStage(job,D):idle),active,pending(key))
  }
  const productionCount=rows.length
  if(e.tank)deck('tank','O₂ / H₂',kg(w.oxygen)+' / '+kg(w.hydrogen)+D(' · capacity ',' ・ 容量 ')+oxygenCapacity(w)+' / '+TANK_H2+' kg',
@@ -406,7 +410,7 @@ export function production(w,ui){
  const soil=w.tip?0:perHour(bus.sieve,sieveWork(w)),model=roverModel(w.roverSpec)
  const split='<div class="prod-stock prod-split">'+stock(D('Soil','砂'),flow(soil),'raw')+' → '+
   stock(feed,flow(soil*PLANT.yield),'feed')+' + '+stock(coarse,flow(soil*(1-PLANT.yield)),'tailings')+'</div>'
- const missing=kits.filter(k=>!w.cells.some(c=>role(c.k)===k))
+ const missing=kits.filter(k=>!w.cells.some(c=>!c.factory&&role(c.k)===k))
  const assembly='<div class="prod-stock prod-split">'+stock(feed,kg(model.kit),'feed')+' + '+
   stock(parts,kg(model.parts),'spares')+' → <span>'+rover+ui.name('rover')+' × 1</span></div>'+
   (missing.length?'<div class="prod-tools"><small>'+D('Build the missing equipment','未設置の設備を建設')+'</small><div>'+
@@ -437,6 +441,7 @@ export function production(w,ui){
    (current?'<small>'+partIcon(recipePart(current.id),metalName(current.id,ui.ja))+metalName(current.id,ui.ja)+' ・ '+metalStage(current,D)+' '+pct(current.p)+'</small>':''))+
   '<div class="prod-fork">'+D('The sieve sorts soil from the hopper. The furnace fires the fine grains into parts. A builder carries and attaches them.',
    'ホッパーの砂をふるいにかけ、細かい粒を焼結材にします。焼結炉で部材を焼くと、結合ロボットが運んで取り付けます。')+'</div>'+
+  growthPanel(w,bus,ui)+factoryPanel(w,bus,ui)+
   fold('factory',D('Assembly, construction & stock','組立・建設と在庫'),'<div class="prod-stages">'+stages.slice(3).map((s,i)=>step(s,i+3)).join('')+'</div>'+
   assembly+button('assemblyDesign',D('Configure a rover for assembly','月で組み立てるローバーの構成'),'',!!w.progress)+
   '<div class="prod-stock">'+stock(feed,kg(w.feed),'feed')+stock(D('Imported sinter feed','うち輸入'),kg(w.packedFeed))+

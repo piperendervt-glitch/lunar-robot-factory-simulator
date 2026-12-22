@@ -30,7 +30,11 @@ for(const [n,km,metres] of [
  model.vertices[n-1].forEach((x,i)=>close(x,metres[i],.0001))
 }
 const {stats:grid,data}=convert(model)
-assert.ok(data===readFileSync(new URL('../src/ryugu-data.mjs',import.meta.url),'utf8'),'Rebuild the radial grid with node tools/ryugu-shape.mjs')
+// Windows checkouts can use CRLF throughout. Compare every byte, including
+// the final newline, and reject mixed endings as well as changes to the grid.
+const checkedIn=readFileSync(new URL('../src/ryugu-data.mjs',import.meta.url),'utf8')
+const expected=checkedIn.includes('\r\n')?data.replaceAll('\n','\r\n'):data
+assert.ok(expected===checkedIn,'Rebuild the radial grid with node tools/ryugu-shape.mjs')
 assert.ok(grid.bytes<300000)
 assert.equal(grid.samplesCount,258482)
 assert.equal(VOLUME,Math.round(grid.volume))

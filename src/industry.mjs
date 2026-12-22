@@ -111,7 +111,7 @@ export function industryStep(w,s,dt,rejects,anodeGas=0){
  w.oxygenMade=s.oxygenMade+oxygen+anodeGas
  // The retort has a metering valve. The anode vents any excess past the inlet.
  const captured=anodeGas?Math.min(anodeGas,Math.max(0,oxygenCapacity(w)-s.oxygen-oxygen)):0
- if(anodeGas)w.metal.vented=s.metal.vented+(anodeGas-captured)
+ if(anodeGas)w.metal.vented=(s.metal||s.dock).vented+(anodeGas-captured)
  storeGas(w,s,dt,oxygen+captured,hydrogen)
  w.computeKwh=s.computeKwh+compute*dt/3600
  w.computeCredits=s.computeCredits+income*dt

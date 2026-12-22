@@ -1,5 +1,6 @@
 // A branch of the production flow. Forecasts and the local service picker
 // use the last received world, never the hidden surface state.
+import {builderLabel} from './builder-berths.mjs'
 import {metalName,metalMass,metalQuote,recipes,METAL,panelKW} from './metallurgy.mjs'
 import {itemName} from './manifest.mjs'
 import {actors,localTargets,maintenanceQuote} from './maintenance.mjs'
@@ -179,7 +180,7 @@ export function metalFlow(w,bus,ui){
   (j?.stage==='control'?'<div class="prod-stock">'+item(D('Control commands','制御指令'),j.commands||0)+item(D('Motor turns','モーター回転数'),num(j.turns||0))+'</div>':'')+
   winding+'</details>'+(factory?fold('design',elements?D('Test circuits & controls','試験回路と制御'):D('Design and parts','設計と部品'),designIntro(w,ui)):'')+
   '<details class="panelFold" data-section="make"><summary>'+D('Materials, time and manufacturing orders','必要な材料と時間・製造の指示')+
-   '<span class="recipePreview">'+[...new Set(group[2].map(recipePart))].map(k=>'<span>'+partIcon(k,name(k))+name(k)+'</span>').join('')+'</span></summary>'+
+   '<span class="recipePreview">'+[...new Set(group[2].map(recipePart))].map(k=>'<span>'+partIcon(k,name(k))+'<span>'+name(k)+'</span></span>').join('')+'</span></summary>'+
   '<div class="metal-recipes'+(factory?' machineRecipes':'')+'" data-tab="'+metalTab+'">'+cards+'</div><p><small>'+(factory?D(
    'Check input stocks and the circuit schedule. The reported times assume rated power. Power commutation uses imported electronics.',
    '材料の在庫と電力の時間割を確認してください。表示時間は定格時の目安。転流には地球製の電力変換器を使います。'):optical?D('One transfer arm and power circuit. The polar vacuum replaces a chamber. The builder delivers finished sets from the dock.',
@@ -189,7 +190,7 @@ export function metalFlow(w,bus,ui){
   '</details>'+fold('install',D('Installation & replacements','設置と部品の交換'),mounts(w,{D,ja,button,duration}))+'</section>'
 }
 function mounts(w,{D,ja,button,duration}){
- const title=id=>id.startsWith('builder')?D('Builder ','結合ロボット ')+(id==='builder0'?'A':'B'):
+ const title=id=>id.startsWith('builder')?D('Builder ','結合ロボット ')+builderLabel(+id.slice(7)):
   id.startsWith('rover')?D('Mining rover ','採掘ローバー ')+(Number(id.slice(5))+1):id==='tank'?D('Tank','タンク'):D('Radiator','放熱板')
  const rows=[]
  const active=w.maintenance?.active

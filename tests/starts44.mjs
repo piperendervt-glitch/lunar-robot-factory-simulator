@@ -117,9 +117,9 @@ assert.deepEqual(points.map(p=>p.id),['advanced','ready','arrival','direct'])
 for(const {id,day} of points){
  const w=await startWorld(id),d=w.driver
  assert.equal(day,Math.floor(w.t/DAY))
- assert.equal(w.v,39)
+ assert.equal(w.v,40)
  // The lunar title data are the exact v38 campaign JSON. Loading only
- // changes the version. The two newly flown starts must already be v39.
+ // changes the version. The two arrival records were saved in v39.
  const data=(await import('../src/starts/'+id+'.mjs')).default
  const raw=gunzipSync(Buffer.from(data,'base64'))
  const version=starts.some(s=>s.id===id)?38:39

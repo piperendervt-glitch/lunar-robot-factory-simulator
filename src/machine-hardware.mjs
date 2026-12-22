@@ -156,6 +156,113 @@ export function builderBody(){
  C(0,0,.334,.099,.039,dark,20)
 }
 
+// The inclined screen discharges coarse grains over its low front lip.
+// A separate bin below the mesh catches the sintering fraction.
+function sieve(){
+ B(0,0,.171,.553,.53,.12,firing,.032)
+ B(0,0,.232,.51,.494,.01,dark)
+ for(const s of both)for(const t of both){
+  const x=s*.254,y=t*.236,h=.222+.072*t
+  C(x,y,.11+h/2,.025,h,iron)
+  if(detailed)for(let i=1;i<=5;i++)C(x,y,.11+h*i/6,.036,.012,alu)
+ }
+ tilt([0,0,.359],.29,()=>{
+  for(const s of both){
+   B(s*.298,0,.045,.035,.74,.175,alloy,.006)
+   B(s*.298,0,.134,.045,.744,.014,steel)
+   R([s*.31,-.12,.037],[s*.38,-.12,.037],.078,iron,18)
+   R([s*.38,-.145,.037],[s*.39,-.145,.037],.042,oxide)
+  }
+  B(0,.352,.046,.579,.035,.175,ceramic)
+  B(0,-.344,0,.58,.064,.019,steel)
+  const pitch=detailed?.024:.06
+  for(let x=-.26;x<=.26;x+=pitch)B(x,0,0,.009,.657,.01,iron)
+  for(let y=-.31;y<=.33;y+=pitch)B(0,y,.009,.577,.011,.009,alu)
+ })
+}
+
+// Sliding firing tray between the guides of an insulated box furnace.
+function sinteringFurnace(){
+ B(0,.05,.375,.69,.542,.516,ceramic,.023,.012)
+ B(0,-.23,.375,.644,.032,.432,firing,.018)
+ B(0,-.252,.365,.538,.014,.288,black)
+ for(const s of both){
+  B(.31*s,-.252,.38,.039,.047,.477,alu,.004)
+  B(.236*s,-.32,.245,.035,.204,.041,iron)
+  for(const y of [-.16,.029,.215])B(.345*s,y,.377,.019,.038,.49,iron)
+  pipe([[.208*s,.16,.622],[.208*s,.16,.659],[.208*s,.367,.659],[.208*s,.367,.118]],.016,oxide)
+  if(detailed)for(let j=0;j<5;j++)B(.348*s,.036,.196+j*.083,.025,.449,.012,alloy)
+ }
+ for(let i=-2;i<=2;i++)B(0,-.263,.376+.046*i,.467,.017,.017,oxide)
+ B(0,-.329,.278,.493,.206,.027,steel,.009)
+ B(0,-.285,.543,.572,.064,.098,iron,.006)
+ if(detailed)for(let i=-3;i<=3;i++)R([i*.074,-.319,.538],[i*.074,-.327,.538],.012,alu,6)
+}
+
+// The links fold under the lifting crossbar, leaving the jaws open.
+function transferArm(){
+ C(-.192,-.112,.171,.172,.131,firing,18)
+ C(-.192,-.112,.244,.152,.032,alu,18)
+ B(-.192,-.112,.285,.219,.187,.072,iron,.018)
+ const joints=[[-.192,.316],[.153,.565],[.272,.309]]
+ for(const s of both){
+  const y=-.112+s*.074
+  strut([-.192,y,.316],[.153,y,.565],.051,.105,glass)
+  if(detailed)strut([-.192,y+s*.027,.316],[.153,y+s*.027,.565],.009,.039,oxide)
+  B(.272+s*.06,-.112,.197,.027,.099,.091,steel,.005)
+  B(.272+s*.048,-.112,.158,.05,.099,.017,dark)
+ }
+ strut([.153,-.112,.565],[.272,-.112,.309],.087,.094,alloy)
+ for(const [x,z] of joints){
+  R([x,-.224,z],[x,.004,z],.079,iron,18)
+  R([x,-.242,z],[x,-.222,z],.056,alu,16)
+  R([x,-.25,z],[x,-.241,z],.029,oxide,8)
+ }
+ B(.272,-.112,.244,.197,.115,.055,iron,.009)
+ B(.226,-.206,.426,.085,.117,.077,steel,.009)
+ C(.226,-.234,.377,.029,.037,dark,12)
+ C(.226,-.234,.357,.022,.005,'204968',12)
+ if(detailed)pipe([[-.29,-.075,.236],[-.29,-.075,.407],[.086,-.075,.63],[.202,-.075,.63],[.319,-.075,.359]],.009,seal)
+}
+
+function extruder(){
+ // Ram, heated barrel, die and exit rollers share the same centreline.
+ for(const x of [-.298,.137]){
+  B(x,-.076,.332,.104,.38,.433,iron,.019)
+  B(x,-.076,.555,.125,.401,.029,alloy,.006)
+ }
+ const tube=(a,b,r,c)=>R([a,-.076,.382],[b,-.076,.382],r,c,20)
+ tube(-.259,-.138,.081,alu)
+ tube(-.156,.098,.128,firing)
+ for(let i=-2;i<=2;i++)tube(i*.048-.045,i*.048-.02,.137,oxide)
+ tube(.181,.241,.087,steel)
+ tube(.23,.384,.023,dark)
+ for(const s of both){
+  for(const t of both)R([-.377,-.076+s*.149,.332+t*.167],[.222,-.076+s*.149,.332+t*.167],.017,alu)
+  B(.312,-.076+s*.101,.326,.11,.025,.415,alloy,.008)
+  const z=.382+s*.089
+  R([.312,-.166,z],[.312,.014,z],.066,steel,16)
+  if(detailed)R([.312,-.21,z],[.312,-.17,z],.026,iron,8)
+ }
+}
+
+function assemblyBench(){
+ // Slotted table, opposing jaws and a tool on a transverse slide.
+ for(const s of both){
+  for(const t of both)B(.288*s,.258*t,.188,.061,.073,.166,iron,.009)
+  B(.319*s,.194,.466,.052,.079,.326,iron)
+  B(.192*s,-.083,.344,.058,.243,.102,alloy,.008)
+  B(.152*s,-.083,.364,.027,.204,.057,oxide)
+  if(detailed)for(const t of both)C(.192*s,-.083+t*.083,.397,.014,.012,steel,6)
+ }
+ B(0,0,.273,.742,.672,.044,dark,.021)
+ for(let i=-4;i<=4;i++)B(0,.072*i,.299,.736,.057,.021,alu,.005)
+ B(0,.194,.615,.705,.105,.069,steel,.008)
+ B(.047,.101,.597,.152,.214,.081,iron,.01)
+ C(.047,.049,.51,.051,.167,firing)
+ C(.047,.049,.396,.021,.083,steel)
+}
+
 // Compact copies with a common pickup height, seated on the cell's
 // perimeter frame. Crossbars take the weight of the complete package.
 export const localPlants=Object.keys(machineSpecs)
@@ -208,7 +315,12 @@ export function localPlant(k){
   }
   B(0,.377,.377,.724,.052,.523,iron)
   if(detailed)for(let j=-6;j<=6;j++)B(0,.409,.378+j*.037,.714,.036,.008,alu)
- }else if(k==='lBelt'){
+ }else if(k==='lSieve')sieve()
+ else if(k==='lFurnace')sinteringFurnace()
+ else if(k==='lArm')transferArm()
+ else if(k==='lExtruder')extruder()
+ else if(k==='lBench')assemblyBench()
+ else if(k==='lBelt'){
   for(let i=-4;i<=4;i++)R([i*.097,-.349,.209],[i*.097,.349,.209],.046,alloy)
   for(const s of both){
    B(0,s*.352,.193,.872,.051,.154,iron,.006)

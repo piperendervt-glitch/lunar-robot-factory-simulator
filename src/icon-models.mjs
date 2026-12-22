@@ -30,7 +30,7 @@ import {samplePod} from './ryugu-view.mjs'
 // another branch that would draw something in its place.
 const keys=(group,list)=>list.split(' ').map(k=>group+':'+k)
 const members='beam column tie brace'
-const copied='lBelt lCoil lLathe lMre lCast lEbm lGlass pv reflector insulation'
+const copied='lBelt lCoil lLathe lMre lCast lEbm lGlass lSieve lFurnace lArm lExtruder lBench pv reflector insulation'
 const shipped='film mirror'
 const aliases=(from,to,list)=>keys(from,list).map(k=>[k,k.replace(from+':',to+':')])
 export const modelAliases={
@@ -95,7 +95,7 @@ function plant(k,api){
  const {base,make}=api
  make(base,()=>H.plant(k))
  // The foundry tap and the kiln window are on the front of the drum.
- if(k==='lCast'||k==='lGlass')base.rotation.z=.47
+ if(k==='lCast'||k==='lGlass'||k==='lFurnace')base.rotation.z=.47
  if(foldout(k))opticalTracker(base,k,api).pose(1,k==='reflector'?aluminium:sun,{plantDust:0})
  if(k==='solar')faceNormal(make(base,H.wing,0,0,1.94),sun)
  if(k==='mirror'){

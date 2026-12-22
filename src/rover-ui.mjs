@@ -1,12 +1,13 @@
 import {roverModel,roverSpec,roverPreview,roverPresets,CHARGE_EFF,DISCHARGE_EFF,CELL_EFF,PACK_WH_KG} from './rover.mjs'
-import {roverCargo} from './supply.mjs'
+import {roverCargo,flights} from './supply.mjs'
+import {BAY_VOLUME} from './manifest.mjs'
 import {parkedHours,RECEIVER,PACK_LIMIT,BOARD_LIMIT} from './rover.mjs'
 import {roverSolar} from './rover-field.mjs'
 import {fieldSample} from './traverse.mjs'
 import {durationLabel} from './rover-readout.mjs'
 import {init} from './sim.mjs'
 import {assemblyWork} from './realism.mjs'
-import {kits,specs,ROVER_LIMIT} from './power.mjs'
+import {kits,specs} from './power.mjs'
 import {icon} from './icons.mjs'
 
 const num=(n,d=2)=>Number.isFinite(n)?n.toLocaleString('en-US',{maximumFractionDigits:d}):'—'
@@ -14,21 +15,28 @@ const kg=m=>num(m)+' kg'
 const lineWatts=kits.reduce((sum,k)=>sum+specs[k].kw*1000,0)
 const flightNumber=i=>String(i+1).padStart(2,'0')
 
-// Quantities can be typed directly. Keep surviving slots in manifest
-// order, and never allocate an unchecked number of controls.
+// Guard the number of editors created from a typed quantity using the
+// largest physical hold and the smallest chassis. The actual flight
+// quote still checks each selected design against the chosen vehicle.
+const hold=Math.max(BAY_VOLUME,...Object.values(flights).map(f=>f.volume))
+const smallest=roverModel({size:'small'}).volume
+const fits=n=>n*smallest<=hold
 export function resizeRovers(list,n,copy){
- if(!Number.isSafeInteger(n)||n<0||n>ROVER_LIMIT)return
+ if(!Number.isSafeInteger(n)||n<0)return
+ if(!fits(n))return 'volume'
  if(n<list.length)list.length=n
  while(list.length<n)list.push(roverSpec(copy))
 }
-export function flightDesigns(list,economy,D,button,key){
+export function flightDesigns(list,economy,D,button,key,overflow){
+ if(overflow)return '<small class="red">'+D('Even the smallest rovers would not fit. Totals use standard rovers.',
+  '小型の機体でも貨物室に入りません。合計は標準機で計算しています。')+'</small>'
  if(!list.length)return '<small>'+D('Set the rover quantity below to configure each one.','下の欄で採掘ローバーの台数を増やすと、1 台ずつ構成を選べます。')+'</small>'
  return list.map((s,i)=>{
   const {mass,volume,price}=roverCargo(s,economy)
   const title=D('Rover ','採掘ローバー ')+flightNumber(i)
   return '<div class="flightDesign">'+button(i?key+':'+i:key,icon('cargo:rover',title,s)+D('Configure rover ','ローバーの構成 ')+flightNumber(i))+
    '<small>'+D('Tray ','荷台 ')+kg(s.cap)+' · '+s.pack+' kWh<br>'+kg(mass)+' · '+num(volume)+' m³ · '+num(price)+' Cr</small>'+
-   (list.length<ROVER_LIMIT?button('copyRover:'+i,D('+ Copy','＋ 同じ構成')):'')+'</div>'
+   (fits(list.length+1)?button('copyRover:'+i,D('+ Copy','＋ 同じ構成')):'')+'</div>'
  }).join('')
 }
 

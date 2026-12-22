@@ -1,8 +1,9 @@
 // Pure display preferences. Do not put these fields on the mission.
 export const levels=['low','medium','high','ultra']
-// Auto selects a desktop level. Only an explicit choice should target XR.
-export const manualLevels=[...levels,'vr']
-const names=['低','中','高','最高','VR']
+// Keep the automatic ladder separate from the two opt-in profiles.
+export const manualLevels=[...levels,'photoreal','vr']
+const names=['低','中','高','最高','写実','VR']
+export const photoOptions=['solarDisc','indirectAO','screenBounce','particulate','photoFinish','specularAA','localSky','microRelief','weathering','rayTracing']
 const fields={
  scale:[65,85,100,135],cap:[30,60,60,0],shadow:[0,1,2,3],distance:[80,240,600,800],
  soft:[false,false,true,true],ao:[false,true,true,true],bounce:[false,true,true,true],
@@ -15,16 +16,23 @@ const choices={cap:[30,60,120,0],distance:[40,80,160,240,500,600,800],
  shadow:[0,1,2,3],texture:[0,1,2],density:[0,1,2,3],particles:[0,25,50,75,100],
  stars:[0,1000,4000,9096],aa:[0,1,2,4]}
 export function preset(level='high',auto=false){
+ if(auto&&!levels.includes(level))return preset('high',true)
  if(level==='vr')return {...preset('low'),preset:'vr',level,scale:80,cap:0,stars:0,particles:0,stats:true}
+ if(level==='photoreal')return {...preset('ultra'),level,preset:level,scale:100,bloom:false,
+  ...Object.fromEntries(photoOptions.map(k=>[k,true]))}
  const i=levels.indexOf(level)
  if(i<0)throw new Error('Unknown graphics preset')
- return {preset:auto?'auto':level,level,...Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v[i]]))}
+ return {preset:auto?'auto':level,level,...Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v[i]])),
+  ...Object.fromEntries(photoOptions.map(k=>[k,false]))}
 }
 export function preferences(saved){
  if(!manualLevels.includes(saved?.level))return preset('high',true)
  const g=preset(saved.level,saved.preset==='auto')
  if(saved.preset==='custom'){
   g.preset='custom'
+  if(g.level!=='vr')for(const k of photoOptions)if(typeof saved[k]==='boolean')g[k]=saved[k]
+  // Old custom Photoreal profiles predate this switch. Keep their appearance.
+  g.weathering=g.level==='photoreal'&&saved.weathering===true
   for(const key in fields){
    const v=saved[key]
    if(key==='scale'||key==='reach'){
@@ -67,8 +75,11 @@ export function framePacer(){
      window.push(elapsed)
      if(window.length===30){
       const ms=window.reduce((a,b)=>a+b)/window.length
+      // One long frame, such as a new part's first appearance, moves the
+      // mean but not the middle frame. Sustained slowness moves both.
+      const typical=window.sort((a,b)=>a-b)[15]
       window=[]
-      display.report(ms)
+      display.report(ms,typical)
      }
     }
    }
@@ -97,15 +108,25 @@ const rows=[
  ['bloom',1,'にじみ','Bloom','高輝度部の散乱とレンズの映り込み','Scatter at bright edges and lens ghosts'],
  ['aa',2,'アンチエイリアス','Anti-aliasing','輪郭のぎざぎざを抑える','Smooth jagged edges'],
  ['dof',1,'被写界深度','Depth of field','写真機のみ。画面中央に合焦','Photographic mode only. Focus on centre'],
- ['grain',0,'粒状感','Film grain','写真機のみ。微細な粒を加える','Photographic mode only. Add fine grain']
+ ['grain',0,'粒状感','Film grain','写真機のみ。微細な粒を加える','Photographic mode only. Add fine grain'],
+ ['solarDisc',1,'太陽の影の細部','Solar disc shadows','月の4096 pxの近景影を最大5120 pxに。リュウグウの半影は日心距離に連動','Increase 4096 px near shadows to 5120 px on the Moon. Scale asteroid penumbrae by solar distance'],
+ ['indirectAO',2,'間接光の遮蔽','Indirect occlusion','接地と奥行きの陰を間接光だけに適用','Apply contact and depth occlusion to indirect light only'],
+ ['screenBounce',2,'画面内の照り返し','Screen-space bounce','反射光が有効なとき、周囲の日なたの地色を測る','Sample nearby sunlit ground when ground bounce is enabled'],
+ ['particulate',0,'粒状面の反射','Granular reflectance','リュウグウの砂と岩にも衝効果を適用','Extend the opposition effect to asteroid dust and rocks'],
+ ['photoFinish',1,'材質の作り','Manufactured surfaces','板の継ぎ目と留め具、角の面取り、加工の跡、断熱膜の折れ、材料ごとの反射','Panel joints and fasteners, bevels, machining marks, folded insulation and material reflections'],
+ ['specularAA',0,'鏡面のちらつき抑制','Specular filtering','画素内の法線のばらつきから反射を広げる','Filter reflections according to normal variation within a pixel'],
+ ['localSky',1,'周囲の映り込み','Local reflections','場所と太陽の向きに応じて反射する景色を更新','Update reflections for the site and sunlight direction'],
+ ['microRelief',1,'砂と岩の微細な凹凸','Fine surface relief','画素で区別できる近距離に小さな起伏を重ねる','Resolve finer relief on nearby soil and stone'],
+ ['weathering',1,'砂ぼこりと使用の跡','Dust and wear marks','写実のみ。付着量や使用履歴に応じて継ぎ目の砂や角のすれを描く','Photoreal only. Show dust in seams and worn edges from recorded deposits and use'],
+ ['rayTracing',2,'レイトレーシング','Ray tracing','太陽の影、照り返し、映り込みを光線で計算（WebGPU が必要。使えない時は今までの方式）','Trace sunlight, bounced light and reflections (needs WebGPU, otherwise the previous method)']
 ]
 export function graphicsPanel(g,{D,button,measuring,reason,fullscreen}){
- const name=i=>D(['Low','Medium','High','Ultra','VR'][i],names[i])
+ const name=i=>D(['Low','Medium','High','Ultra','Photoreal','VR'][i],names[i])
  const label=k=>k==='auto'?D('Auto','自動'):k==='custom'?D('Custom','カスタム'):name(manualLevels.indexOf(k))
  const costs=[D('Small','小'),D('Medium','中'),D('Large','大')]
  const cost=i=>'<small class="gCost">'+D('Cost ','負荷')+costs[i]+'</small>'
  const row=(k,i,ja,en,j,e)=>{
-  const v=g[k],attr=' data-graphics="'+k+'"'
+  const v=g[k],attr=' data-graphics="'+k+'"'+(k==='weathering'&&g.level!=='photoreal'?' disabled':'')
   const text=n=>{
    if(k==='cap')return n?n+' fps':D('Unlimited','無制限')
    if(k==='aa')return ['OFF','FXAA','MSAA 2×','','MSAA 4×'][n]
@@ -123,7 +144,8 @@ export function graphicsPanel(g,{D,button,measuring,reason,fullscreen}){
  return '<div class="gfx"><div class="spread"><b id="gCurrent">'+active+'</b>'+button('settings',D('Back to settings','設定へ戻る'))+'</div>'+
   '<div class="gPresets">'+['auto',...manualLevels].map(k=>button('gPreset:'+k,k==='auto'?D('Auto test','自動計測'):label(k),g.preset===k?'sel':'')).join('')+'</div>'+
   '<small>'+D('Device only · Auto measures this view again.','この端末だけに保存。自動計測で今の視点を再測定します。')+'</small>'+
-  (reason?'<p>'+reason+'</p>':'')+rows.map(args=>row(...args)).join('')+
+  '<output id="gPreparing" hidden></output>'+
+  (reason?'<p>'+reason+'</p>':'')+rows.filter(([k])=>g.level!=='vr'||!photoOptions.includes(k)).map(args=>row(...args)).join('')+
   '<div class="spread"><span>'+D('Full screen','全画面表示')+' '+cost(1)+'<small>'+D('Fill the display · Esc to exit','画面いっぱいに表示・Esc で解除')+'</small></span>'+
   button('full',fullscreen?D('Exit','解除'):D('Enter','全画面'),'',!document.fullscreenEnabled)+'</div></div>'
 }

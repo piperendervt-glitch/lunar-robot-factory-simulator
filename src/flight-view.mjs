@@ -2,6 +2,7 @@
 // metres. Only the astronomical distances go to the background ray shader.
 import * as T from 'three'
 import {launcher,jets,mount} from './launcher.mjs'
+import {photoFinish} from './photo-finish.mjs'
 import {spaceSky} from './planets.mjs'
 import {SENSOR} from './exposure.mjs'
 import {EARTH,MOON,density,clamp} from './physics.mjs'
@@ -61,8 +62,10 @@ export function flightView(environment,stars){
  sun.shadow.bias=-.00016;sun.shadow.normalBias=.032
  scene.add(root,pad,vehicle.lights,payload,sun,sun.target,fill,ambient,sky.mesh)
  scene.environment=environment
- function pose(f,aspect,lite){
+ function pose(f,aspect,lite,graphics){
   const {seconds:s,altitude:h,part:p,time:t,engine,scale}=f
+  // The stages, fairing and tower share this one material.
+  photoFinish(first.material,graphics,'launcher')
   vehicle.resize(scale,lite)
   const shift=(scale-1)*mount.deck,origin=mount.seat-mount.shoulder-3.5+shift
   const up=V(...f.up),east=V(...f.along),north=V(...f.pole)

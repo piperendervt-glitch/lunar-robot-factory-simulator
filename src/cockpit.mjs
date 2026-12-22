@@ -1,5 +1,6 @@
 // Read-only surface instruments. The world passed here can be an old
 // station packet. No hidden terrain samples or authoritative plant state.
+import {builderLabel} from './builder-berths.mjs'
 import {icon,vehicleIcon} from './icons.mjs'
 import {rule,scheduled,PLANT} from './power.mjs'
 import {dock,docked,mobileWatts} from './realism.mjs'
@@ -73,7 +74,7 @@ export function instruments(w,D,bus){
  for(let i=0;i<e.builder;i++)if(!w.lost.includes(i)){
   const p=builderPoint(w,i)
   const b=w.rovers.find(v=>v.lineBuilder===i)
-  add('builder'+i,D('Builder ','結合ロボット ')+String.fromCharCode(65+i),[p.x,p.y,p.z+.28],D('Carries and fastens parts. Contacts on the rail supply electricity while it travels.',
+  add('builder'+i,D('Builder ','結合ロボット ')+builderLabel(i),[p.x,p.y,p.z+.28],D('Carries and fastens parts. Contacts on the rail supply electricity while it travels.',
    '部材を運び、取り付けます。レールの接点から走行中も電気を受け取れます。'),
    D('Parts → base · orders ','部材 → 基地 ・ 担当件数 ')+w.jobs.filter(j=>j.who===i).length,'builder'+i,.3,D('Waiting for an assignment','作業の指示待ち'))
   if(b)Object.assign(items.at(-1),{deck:null,x:b.x,y:b.y,z:1.4})

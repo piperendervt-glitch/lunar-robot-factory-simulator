@@ -1,6 +1,37 @@
+.growthPanel{font-variant-numeric:tabular-nums;padding-inline:.35rem}
+.growthPanel h3,.growthTable td:first-of-type,.growthPanel strong{color:var(--ice)}
+.growthPanel small{display:block;margin:.28rem 0}
+.growthTable{border-collapse:collapse;width:100%;table-layout:fixed}
+.growthTable :is(th,td){text-align:right;padding:.37rem .45rem;border-bottom:1px solid var(--l)}
+.growthTable th:first-child{width:36%;text-align:left}
+.growthTable thead{background:var(--ink);color:var(--p)}
+.growthTable td small{display:none}
+.growthWait>div,.growthYield{display:flex;align-items:baseline;gap:.35rem 1rem;flex-wrap:wrap;border-block-end:1px solid var(--l);padding:.35rem 0}
+.growthWait b,.growthUses b{white-space:nowrap}
+.growthUses{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:.25rem 1.2rem}
+.growthUses button{margin-top:.15rem;padding:.38rem .65rem}
+.growthYield{margin-top:.75rem;border-top:1px solid var(--l);border-bottom:0}
+@container (max-width:32rem){
+ .growthTable,.growthTable tbody{display:block}
+ .growthTable thead{display:none}
+ .growthTable tbody tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:.45rem 0;border-bottom:1px solid var(--l)}
+ .growthTable :is(th,td){padding:0;border:0;text-align:left}
+ .growthTable th:first-child{grid-column:1/-1;width:100%}
+ .growthTable td small{display:block}
+ .growthWait strong{width:100%}
+}
 #metalFlow{margin:.8rem 0 1.3rem;padding:.8rem 0;border-block:1px solid var(--l);scroll-margin-top:.4rem}
 #metalFlow>.prod-tools>b{font-size:.95rem}
 #metalFlow select{max-width:100%}
+#seedDesk{display:grid;gap:.65rem;margin-block:.6rem;min-width:0;grid-template-columns:minmax(0,1fr)}
+#seedDesk>button{justify-self:start}
+#seedDesk>div{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .8rem}
+#seedDesk select,#seedDesk input{max-width:100%;min-width:0;padding:.5rem;border-radius:.32rem;background:var(--ink);color:inherit;border:1px solid var(--l)}
+.seedUnits{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.45rem;margin-bottom:.75rem}
+.seedUnits label,.seedStation>header,.seedStation>div{display:flex;align-items:center;flex-wrap:wrap;gap:.4rem}
+.seedUnits label,.seedStation>header{justify-content:space-between}
+.seedStation{display:grid;gap:.45rem;grid-template-columns:minmax(0,1fr);background:var(--ink);padding:.7rem;border:1px solid var(--l);border-radius:.5rem;font-variant-numeric:tabular-nums}
+.seedStation>header strong{color:var(--ice)}
 .metal-route{padding:.6rem .85rem;line-height:1.75;background:#1b303b;border-left:3px solid var(--ice)}
 .metal-recipes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(15rem,100%),1fr));gap:.5rem}
 .metal-recipes article{background:var(--ink);border:1px solid var(--l);border-radius:.5rem;padding:.7rem;
@@ -228,4 +259,26 @@
   .partsColumns{grid-template-columns:1fr;gap:.5rem}
   .partsColumns section>div{flex-wrap:wrap}
   .assembleNeeds button{flex-wrap:wrap}
+}
+.seedStation>header{position:static}
+.seedPlan{display:grid;grid-template-columns:minmax(0,1fr);gap:.45rem;border-top:1px solid var(--l);margin-top:.25rem;padding-top:.65rem}
+.seedPlan strong{color:var(--ice)}
+.seedPlan [role=status]:empty{display:none}
+.seedPlan ol{margin:0;padding:0;list-style:none}
+.seedPlan li{
+ display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:.45rem .65rem;align-items:center;
+ border-bottom:1px solid var(--l);padding:.45rem 0;scroll-margin-block:1rem
+}
+.seedPlan li>b{font:700 .88rem var(--mono);color:var(--ice)}
+.seedPlan li small{display:block}
+.seedPlan li button{padding:.35rem .55rem;min-width:2.25rem}
+.planFields{display:flex;flex-wrap:wrap;align-items:end;gap:.5rem}
+.planFields label{display:grid;gap:.2rem;min-width:0;max-width:100%;font-size:.8rem}
+.planFields label:first-child{flex:1 1 18rem}
+.planFields label:nth-child(2){width:8rem}
+.planFields select,.planFields input{width:100%;font-size:.85rem;min-height:2.25rem}
+@container(max-width:36rem){
+ .seedPlan li{grid-template-columns:auto minmax(0,1fr);align-items:baseline}
+ .seedPlan li>.flex{grid-column:2}
+ .planFields label:first-child{flex-basis:100%}
 }

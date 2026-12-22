@@ -1,5 +1,7 @@
 import * as T from 'three'
 import {specimenPaint} from './surface.mjs'
+import {hardwareFinish} from './finish.mjs'
+import {photoFinish,finishMode} from './photo-finish.mjs'
 import {pack} from './assemblies.mjs'
 import {drawModel,modelKeys,modelAliases} from './icon-models.mjs'
 import {drawMaterial,materialKeys,materialGroup,materialAliases} from './icon-materials.mjs'
@@ -37,11 +39,16 @@ function studio(renderer,heap){
  scene.environment=pm.fromScene(booth,.02).texture
  pm.dispose();wall.geometry.dispose();wall.material.dispose()
  const paint=specimenPaint()
+ let ceramic
  const eye=new T.Vector3(3,-5,3).normalize()
  camera.up.set(0,0,1);camera.position.copy(eye);camera.lookAt(0,0,0)
  const frame=new T.Group()
- return async(key,design)=>{
-  const model=key==='metal:raw'?heap():iconObject(key,design,paint)
+ return async(key,design,graphics)=>{
+  // The eight sintered samples use the same surface as installed blocks.
+  const sample=graphics?.photoFinish&&(modelAliases[key]||key).startsWith('shape:')
+   ?(ceramic??=hardwareFinish().stone(specimenPaint())):paint
+  photoFinish(sample,graphics,'paint')
+  const model=key==='metal:raw'?heap():iconObject(key,design,sample)
   // Bound the vertices in camera space. A world-axis box wastes most of
   // the image area on diagonal trusses, reels and thin plates.
   frame.quaternion.copy(camera.quaternion).invert()
@@ -74,13 +81,17 @@ function studio(renderer,heap){
    renderer.clear()
    renderer.render(scene,camera)
    read=renderer.readRenderTargetPixelsAsync(target,0,0,size,size,rgba)
+   // A synchronous exposure measurement may run before this fence resolves.
+   // r180 rebinds its own buffer when retrieving the result.
+   const gl=renderer.getContext()
+   gl.bindBuffer(gl.PIXEL_PACK_BUFFER,null)
   }finally{
    scene.remove(model)
    renderer.setRenderTarget(previous);renderer.setClearAlpha(alpha);renderer.xr.enabled=xr
    const disposed=new Set()
    model.traverse(o=>{
     if(o.isInstancedMesh)o.dispose()
-    if(o.material!==paint)o.material?.dispose?.()
+    if(o.material!==sample)o.material?.dispose?.()
     if(o.geometry&&!disposed.has(o.geometry)){o.geometry.dispose();disposed.add(o.geometry)}
    })
   }
@@ -95,7 +106,7 @@ export function installIcons(root,renderer,heap){
  enableIcons(!!renderer)
  if(!renderer)return
  const cache=new Map(),waiting=new Map(),pending=new Set()
- let draw,scheduled=false,bytes=0
+ let draw,scheduled=false,bytes=0,graphics
  const schedule=()=>{
   if(!scheduled&&pending.size&&waiting.size-pending.size<4){
    scheduled=true
@@ -108,13 +119,13 @@ export function installIcons(root,renderer,heap){
   for(const id of pending){
    if(waiting.size-pending.size>=4)break
    pending.delete(id)
-   const {key,design,nodes}=waiting.get(id)
+   const {key,design,nodes,settings}=waiting.get(id)
    if(![...nodes].some(el=>el.isConnected)){waiting.delete(id);continue}
    draw??=studio(renderer,heap)
-   draw(key,design).then(blob=>{
+   draw(key,design,settings).then(blob=>{
     const url=URL.createObjectURL(blob)
     cache.set(id,url);bytes+=blob.size
-    for(const node of nodes)if(node.isConnected)node.src=url
+    if(finishMode(settings)===finishMode(graphics))for(const node of nodes)if(node.isConnected)node.src=url
    }).catch(error=>{
     for(const node of nodes)node.remove()
     console.error(error)
@@ -124,13 +135,14 @@ export function installIcons(root,renderer,heap){
   schedule()
  }
  function register(node){
-  const {icon,design}=node.dataset,key=modelAliases[icon]||materialAliases[icon]||icon,id=key+'|'+(design||'')
+  const {icon,design}=node.dataset,key=modelAliases[icon]||materialAliases[icon]||icon
+  const mode=finishMode(graphics),id=key+'|'+(design||'')+(mode?'|'+mode:'')
   if(cache.has(id)){node.src=cache.get(id);return}
   for(let closed=node.closest('details:not([open])');closed;closed=closed.parentElement?.closest('details:not([open])')){
    if(!closed.querySelector(':scope > summary')?.contains(node))return
   }
   if(!waiting.has(id)){
-   waiting.set(id,{key,design:design&&JSON.parse(design),nodes:new Set()})
+   waiting.set(id,{key,design:design&&JSON.parse(design),nodes:new Set(),settings:graphics})
    pending.add(id)
   }
   waiting.get(id).nodes.add(node)
@@ -146,5 +158,20 @@ export function installIcons(root,renderer,heap){
   for(const change of records)for(const node of change.addedNodes)scan(node)
  }).observe(root,{childList:true,subtree:true})
  root.addEventListener('toggle',e=>scan(e.target),true)
- return {cache,waiting,get bytes(){return bytes}}
+ return {cache,waiting,get bytes(){return bytes},sample:__QA__?async nodes=>{
+  // Benchmark a cache miss separately from frames behind the modal.
+  const start=performance.now()
+  for(let i=0;i<nodes.length;i+=4)await Promise.all(nodes.slice(i,i+4).map(node=>{
+   const {icon,design}=node.dataset
+   return draw(modelAliases[icon]||materialAliases[icon]||icon,design&&JSON.parse(design),graphics)
+  }))
+  return performance.now()-start
+ }:null,quality(g){
+  if(finishMode(g)===finishMode(graphics))return
+  graphics=g
+  for(const node of root.querySelectorAll('img[data-icon]')){
+   node.removeAttribute('src')
+   register(node)
+  }
+ }}
 }

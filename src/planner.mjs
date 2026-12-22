@@ -220,11 +220,11 @@ export function planner(element,ja,handlers){
  function update(){
   const quantities=values()
   get('tieRequirement').hidden=settings.structure
-  resizeRovers(designs,quantities.rover)
-  const q=firstQuote(tier,quantities,settings,designs),f=rockets[tier],e=q.economy
-  get('firstDesign').innerHTML=flightDesigns(designs,e,D,button,'configureRover')
-  element.querySelector('[data-key="roverDetails"]').disabled=!designs.length
-  const vehicle=roverCargo(designs[0],e)
+  const overflow=resizeRovers(designs,quantities.rover)
+  const q=firstQuote(tier,quantities,settings,overflow?undefined:designs),f=rockets[tier],e=q.economy
+  get('firstDesign').innerHTML=flightDesigns(designs,e,D,button,'configureRover',overflow)
+  element.querySelector('[data-key="roverDetails"]').disabled=!!overflow||!designs.length
+  const vehicle=roverCargo(overflow?undefined:designs[0],e)
   get('firstMass').textContent=designs.length>1?'—':number(vehicle.mass,2)
   element.querySelector('[data-price="rover"]').textContent=designs.length>1?'—':number(vehicle.price,2)
   for(const b of get('presets').querySelectorAll('button')){
@@ -245,7 +245,7 @@ export function planner(element,ja,handlers){
    input.nextElementSibling.disabled=n>=items[input.name].max
    input.closest('.planRow').classList.toggle('packed',n>0)
   }
-  const exceeds=k=>q.errors.includes(k)
+  const exceeds=k=>k===overflow||q.errors.includes(k)
   const meter=(key,label,n,limit,unit,digits)=>`
    <div class="flightLimit ${exceeds(key)?'red':''}">
     <div class="spread"><span>${label}</span><b>${number(n,digits)} / ${number(limit,digits)} ${unit}</b></div>
@@ -263,7 +263,7 @@ export function planner(element,ja,handlers){
     ${reading(D('Trim','姿勢制御'),kg(q.trim))}
    </div>
    ${meter('mass',D('Wet lander · TLI','発射時の着陸船'),q.wet,f.tli,'kg',1)}`
-  get('outcomes').innerHTML=outcomes(quantities,ja,settings,designs).map(o=>
+  get('outcomes').innerHTML=outcomes(quantities,ja,settings,overflow?undefined:designs).map(o=>
    `<div><b class="${o.ok?'aqua':'caution'}">${o.ok?'✓':'△'} ${o.label}</b><span>${o.detail}</span></div>`).join('')
   get('planCost').innerHTML=[
    reading(D('Initial budget','初期資金'),cr(e.budget)),
@@ -283,7 +283,7 @@ export function planner(element,ja,handlers){
    fund:D('Over budget','予算超過')+' +'+cr(-q.remaining),
    flight:D('No viable trajectory','飛行が成立しません')
   }
-  get('planErrors').textContent=q.errors.map(k=>warnings[k]).join('　/　')
+  get('planErrors').textContent=overflow?warnings[overflow]:q.errors.map(k=>warnings[k]).join('　/　')
   element.querySelector('[data-key="winter"]').disabled=!!q.errors.length||!get('planSeed').validity.valid
   element.querySelector('[data-key="launch"]').disabled=!!q.errors.length||!get('planSeed').validity.valid
  }

@@ -12,7 +12,7 @@ export const add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],mul=(a,t)=>[a[0]*t,a[1]*
 const sub=(a,b)=>add(a,mul(b,-1)),norm=a=>mul(a,1/(Math.hypot(...a)||1)),cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2]
 export const mix=(a,b,f)=>a.map((x,i)=>x+(b[i]-x)*f)
 const origin=[0,0,0],I=[1,0,0],J=[0,1,0],K=[0,0,1]
-let collect=false,view,offset,A,B,C,light,triangles=new Float32Array(786432),pos=0,bands
+let collect=false,view,offset,A,B,C,light,triangles=new Float32Array(786432),pos=0,bands,turns
 const vec=(x,y,z)=>[x*A[0]+y*B[0]+z*C[0],x*A[1]+y*B[1]+z*C[1],x*A[2]+y*B[2]+z*C[2]]
 const point=(x,y,z)=>add(offset,vec(x,y,z))
 function push(p,x,y,z,fn){const old=[offset,A,B,C];offset=point(...p);[A,B,C]=[vec(...x),vec(...y),vec(...z)];fn();[offset,A,B,C]=old}
@@ -53,6 +53,12 @@ export function loft(rings,tint){
 }
 // Rows of an open surface. Repeat a column explicitly to close a tube.
 export function sheet(rings,tint){
+ // The foil wraps close each row explicitly around local Z. Preserve their
+ // common cut line through the small folds, including the unlit side.
+ if(turns&&rings[0]?.length>3&&rings.every(row=>row[0]===row.at(-1)&&row.every(p=>p[2]===row[0][2]))){
+  const profile=rings.map(row=>[row[0][2],Math.hypot(row[0][0],row[0][1])])
+  turns.push({start:pos/6,n:rings[0].length-1,profile,scale:Math.hypot(...C),sweep:TAU,wrap:true})
+ }
  let a
  for(const row of rings){
   const b=row.map(p=>point(...p))
@@ -71,12 +77,17 @@ export function box(x,y,z,w,l,h,tint,cut=0,bev=0){
 export function cyl(x,y,z,r,h,tint,n=16,bev=0){
  const ring=(a,R=r)=>Array.from({length:n},(_,i)=>point(x+R*Math.cos(TAU*i/n),y+R*Math.sin(TAU*i/n),z+a))
  let m=h/2;bev=Math.min(m*.86,bev)
+ if(turns){
+  const profile=bev?[[-m,r-bev],[-m+bev,r],[m-bev,r],[m,r-bev]]:[[-m,r],[m,r]]
+  turns.push({start:pos/6,n,profile,scale:Math.hypot(...C),sweep:TAU,caps:true})
+ }
  solid(bev?[ring(-m,r-bev),ring(-m+bev),ring(m-bev),ring(m,r-bev)]:[ring(-m),ring(m)],tint,true)
 }
 export function rod(a,b,r,col,n=12,pin){along(a,b,l=>cyl(0,0,l/2,r,l,col,n),pin)}
 // Revolve an open [height, radius] profile about local Z. Trace the outside
 // upwards, then come back down the inside for a hollow shell with a lip.
 export function lathe(profile,tint,n=24,start=0,sweep=TAU){
+ if(turns)turns.push({start:pos/6,n,profile,scale:Math.hypot(...C),sweep})
  const ring=([z,r])=>Array.from({length:n+1},(_,i)=>{
   const a=start+sweep*i/n
   return point(r*Math.cos(a),r*Math.sin(a),z)
@@ -95,9 +106,10 @@ export function lathe(profile,tint,n=24,start=0,sweep=TAU){
  }
 }
 // Emit unlit world-space triangles for the perspective renderer, including back faces.
-export function geometry(fn,smoothBands){
+export function geometry(fn,smoothBands,turnRanges){
  const oldCollect=collect
  bands=smoothBands
+ turns=turnRanges
  collect=true;[offset,A,B,C]=[origin,I,J,K];pos=0
- try{fn();return triangles.slice(0,pos)}finally{collect=oldCollect;bands=undefined}
+ try{fn();return triangles.slice(0,pos)}finally{collect=oldCollect;bands=turns=undefined}
 }

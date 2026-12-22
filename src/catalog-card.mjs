@@ -81,7 +81,7 @@ export function catalogStatus(w,u,cmd,ui,allowed,base){
   if(group==='shape')design={h,structure:w.realism.structure,tie}
   selected=kit?u.k===kit:!u.k&&(member?tiePart?u.tie===tie:u.metal===k:!u.metal&&u.shape===shape)
   quantity=installed(kit?count(w,k):w.cells.filter(c=>member?tiePart?c.localTie&&!!c.fiberTie===(k==='brace'):c.metal===k:!c.metal&&(c.shape||'frame')===k).length)
-  const inStock=type?.lunar?w.metal.stock[k]:type?.imported?w.cargo[k]:member?w.metal.stock[k]:null
+  const inStock=type?.lunar?w.metal.stock[k]||0:type?.imported?w.cargo[k]:member?w.metal.stock[k]:null
   if(inStock!=null)quantity+=' · '+D('Stock ','在庫 ')+inStock
   if(type?.mass)info.push(type.mass+' kg')
   if(type?.kw)info.push((type.kw<0?'+':'')+Math.abs(type.kw)+' kW')

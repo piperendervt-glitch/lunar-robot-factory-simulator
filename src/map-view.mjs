@@ -1,5 +1,6 @@
 // Canvas-only instrument view. Symbols denote actual inventory and work.
 // The layer offsets in Build separate stacked floors, never ground targets.
+import {builderLabel} from './builder-berths.mjs'
 import {pose,cell,dock} from './sim.mjs'
 import {builderPoint,envelope,sockets,metalSockets,chartFocus} from './selection.mjs'
 import {METAL} from './metallurgy.mjs'
@@ -497,13 +498,14 @@ export function mapView(canvas){
    if(w.lost.includes(i)||w.rovers.some(r=>r.lineBuilder===i))continue
    const p=builderPoint(w,i)
    const [x,y]=post(p.x,p.y,p.z)
-   circle(x,y,9,ink,w.jobs.some(j=>j.who===i&&j.stuck)?gold:ice)
-   text(x,y,i?'B':'A')
-   targets.push({kind:'builder',id:i,p:[x,y],radius:9})
+   const label=builderLabel(i),radius=Math.max(9,label.length*4+2)
+   circle(x,y,radius,ink,w.jobs.some(j=>j.who===i&&j.stuck)?gold:ice)
+   text(x,y,label)
+   targets.push({kind:'builder',id:i,p:[x,y],radius})
   }
   for(const [i,r] of w.rovers.entries())if(!u.clean){
    const [x,y]=project(r)
-   text(x,y+.7*pixels+10,'0'+(i+1)+(r.lineBuilder==null?'':r.lineBuilder?' + B':' + A'),i?ice:white)
+   text(x,y+.7*pixels+10,String(i+1).padStart(2,'0')+(r.lineBuilder==null?'':' + '+builderLabel(r.lineBuilder)),i?ice:white)
   }
   if(!u.clean&&u.linePreview){
    const {points,waypoints=u.linePreview.corners||[],err}=u.linePreview,color=err?'#ff927e':ice

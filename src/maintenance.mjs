@@ -4,6 +4,7 @@ import {clamp,cruise,E_SINTER,MOON,wheel} from './physics.mjs'
 import {dock,armTime,driveRates,railRates} from './realism.mjs'
 import {capacity,vehicle,vehicleMass,PACK_WH_KG,PACK_LIMIT} from './rover.mjs'
 import {MANIFEST,PLANT} from './power.mjs'
+import {builderHome} from './builder-berths.mjs'
 import {ground,tread} from './terrain.mjs'
 import {surveyed} from './lola.mjs'
 import {landerWall} from './traverse.mjs'
@@ -70,7 +71,7 @@ export function actors(w){
 // Builder shoulders in their parking cradles or at the actual failure point.
 function shoulder(w,id,shift=w.maintenance?.parks?.[id]||0){
  const i=builder(id),j=w.jobs[0]
- const p=j?.who===i&&j.p>=1?traveller(w,j):{x:-1.23-shift,y:i?.79:-.79,z:1.19}
+ const p=j?.who===i&&j.p>=1?traveller(w,j):builderHome(w,i,shift)
  return pose(w).point(p.x,p.y,p.z+.37)
 }
 

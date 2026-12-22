@@ -5,6 +5,7 @@ import {PACK,EFF} from './realism.mjs'
 import {steelRecipes,steelQuote,fitCores} from './steel.mjs'
 import {elementRecipes,elementQuote,acceptElement,elementStand,fitElement} from './elements.mjs'
 import {switchRecipes,switchQuote,acceptSwitch} from './switchboard.mjs'
+import {builderSeat} from './builder-berths.mjs'
 
 const job=(en,ja,input,steps,output,tools=[])=>({en,ja,input,steps,output,machines:['mre','lathe',...tools]})
 const op=(stage,kw,J,heat=0)=>({stage,kw,J,heat,chemical:0})
@@ -77,7 +78,7 @@ export function driveQuote(w,id,r){
   const steps=r.steps.map(s=>s.stage==='control'?{...run('control',a.input+power,120),stand:s.stand}:s)
   return {err,motorId,steps}
  }
- if(id==='winding')return {err:w.cells?.some(c=>role(c.k)==='coil')?'':'missing'}
+ if(id==='winding')return {err:w.cells?.some(c=>(w.independent||!c.factory)&&role(c.k)==='coil')?'':'missing'}
  if(!r.machine)return {}
  const machine=bill(id,m.design),{input,mass}=machine
  const part=input.motor?'motor':'motorSlide'
@@ -89,13 +90,12 @@ export function driveQuote(w,id,r){
  if(id==='lRover'){
   if(!w.free)err='lock'
   else if(w.assembly||w.progress||m.ready)err='busy'
-  else if(w.rovers.length+(w.order?.items.rover||0)+w.landers.reduce((n,l)=>n+(l.items.rover||0),0)>=9)err='slots'
   if(w.realism.battery)steps.push({...op('service',.5,PACK*3.6e6/EFF),charge:EFF})
  }
  if(id==='lBuilder'){
   if(!w.equipment.rails)err='missing'
   else if(w.jobs.length||w.maintenance?.active||w.pilot?.kind==='builder')err='busy'
-  else if(m.ready||w.ryuguHold!==true&&[0,1].every(i=>m.builders[i]?.wear<1)||w.lost.length||w.order?.items.builder||w.landers.some(l=>l.items.builder)||
+  else if(m.ready||w.ryuguHold!==true&&!w.driver?.reserve&&!builderSeat(w.baseWorld||w)||w.lost.length||w.order?.items.builder||w.landers.some(l=>l.items.builder)||
    w.unpacked.builder||w.rovers.some(r=>r.freight?.builder))err='slots'
  }
  return {machine,input,steps,err:machine.invalid?'invalid':err}

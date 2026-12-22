@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {existsSync,readFileSync} from 'node:fs'
-import {init,advanceTicks,rates,SAVE_VERSION,MIN_SAVE} from '../src/sim.mjs'
+import {init,advanceTicks,command,rates,SAVE_VERSION,MIN_SAVE} from '../src/sim.mjs'
 import {loadMission,writeMission} from '../src/save.mjs'
 import {earthDisplay} from '../src/earth.mjs'
 import {STRIDE} from '../src/terrain.mjs'
@@ -11,7 +11,7 @@ const load=(v,data)=>loadMission(key=>key===slot(v)?data:null)
 const bytes=w=>JSON.stringify(w)
 const current=init()
 assert.equal(MIN_SAVE,22)
-assert.equal(SAVE_VERSION,39)
+assert.equal(SAVE_VERSION,40)
 function check(v,data){
  const saved=JSON.parse(data)
  assert.equal(saved.v,v)
@@ -99,6 +99,26 @@ for(let v=19;v<=SAVE_VERSION;v++){
  }
  check(v,bytes(w))
 }
+// A pre-seed shop can be halfway through a charge. Loading it neither
+// resets its thermal interval nor allocates any additional equipment.
+{
+ const w=init()
+ w.equipment.mre=1
+ w.tailings=60
+ assert.equal(command(w,'metal',['melt']),'')
+ advanceTicks(w,71)
+ assert.ok(w.span&&w.metal.job?.stage==='heat'&&w.metal.T>300)
+ const previous=bytes({...w,v:39})
+ const saved=load(39,previous)
+ assert.equal(saved.source,39)
+ assert.equal(bytes(saved.world),bytes(w))
+ advanceTicks(saved.world,91)
+ const restored=load(40,bytes(saved.world))
+ assert.equal(restored.source,40)
+ advanceTicks(restored.world,73000)
+ advanceTicks(w,73091)
+ assert.equal(bytes(restored.world),bytes(w))
+}
 const older=bytes({...current,v:28})
 const slots={[slot(28)]:older,[slot(27)]:bytes({...current,v:27})}
 const read=()=>loadMission(key=>slots[key])
@@ -162,4 +182,4 @@ for(const [index,path] of paths.entries()){
  check(v,data)
  checked.push(v)
 }
-console.log('PASS save migration v19–39, reset, invalid slot, costs, stock, clock and replay. Historical files:',checked.join(', ')||'none')
+console.log('PASS save migration v19–40, reset, invalid slot, costs, stock, clock and replay. Historical files:',checked.join(', ')||'none')
