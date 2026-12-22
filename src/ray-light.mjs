@@ -62,10 +62,10 @@ export function rayLight(renderer){
    scene.updateMatrixWorld()
    world.update(scene)
    state.ready=world.complete
-   // Whoever prepares views in the background is told once. Without anyone
-   // to do so, as in the tests, the change takes effect at once.
-   if(state.ready&&!state.admitted&&!state.preparing)state.onready?state.onready():state.admitted=true
   }
+  // Whoever prepares views in the background is told. Without anyone to do
+  // so, as in the tests, the change takes effect at once.
+  if(scene&&state.ready&&!state.admitted&&!state.preparing)state.onready?state.onready():state.admitted=true
   return state.ready?state.admitted||state.preparing:state.preparing&&!!device&&!failed
  }
  function resize(W,H,w,h){
@@ -266,6 +266,8 @@ export function rayLight(renderer){
   try{return draw()}finally{gl.endQuery(clock.ext.TIME_ELAPSED_EXT);clock.busy=true}
  }
  const stop=()=>{rayUniforms.rayTile.value.w=0}
+ // Another base: wait for its trees with the previous lighting on screen.
+ state.renew=()=>{state.ready=state.admitted=false;history=0;if(world)world.complete=false}
  // Steps for the background preparation of a view.
  function* known(){begin();while(!device&&!failed)yield}
  function* finish(scene){while(!state.ready&&!failed){state.preparing=true;try{begin(scene)}finally{state.preparing=false}yield}}

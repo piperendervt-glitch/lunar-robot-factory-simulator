@@ -1,4 +1,4 @@
-# Thumbnails for the video page, in English and Japanese, from a still taken with thumbshot.py.
+# Thumbnails for the video page, in English and Japanese, from one picture of the film (film.py).
 # usage: python tools/promo/thumbnail.py <still.png> <out dir>
 import sys, pathlib
 from PIL import Image, ImageDraw, ImageFont, ImageEnhance, ImageFilter

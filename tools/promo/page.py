@@ -45,15 +45,15 @@ figure{{margin:0}} figcaption{{color:#8d9aa3;font-size:.8rem;margin-top:4px}}
 <main>
 <h1>Lunar Robot Factory Simulator 紹介動画</h1>
 <video src="promo.mp4" controls playsinline preload="metadata" poster="thumbnail-ja.jpg"></video>
-<p>{length}。英語の音声と、画面に焼き込んだ英語の字幕入り（このページの動画は 1280×720。動画サイトに上げる元の動画は 1920×1080）。全画面にするには、動画の右下のボタンを押してください。</p>
+<p>{length}。英語の音声と、画面に焼き込んだ英語の字幕入り（このページの動画は 1280×720・60 fps。動画サイトに上げる元の動画は 3840×2160・60 fps）。全画面にするには、動画の右下のボタンを押してください。</p>
 
 <h2>前の版から変えた点</h2>
 <ul>
-<li>紹介のしかたを「開発中の工場自動化シミュレーションゲーム」に変えました。現実にどれだけ近いかを言う文、リポジトリのリンク、「無料」、遊び方の案内、アイデア募集は、動画にも説明文にも入れていません。</li>
-<li>種工場の場面を足しました。月で作った 12 種類の設備を独立した工場として動かし、注文と生産計画を出し、工場が増えていく様子と計器を見せます。</li>
-<li>全場面を写実の描画モードで撮り直しました。</li>
-<li>設定の場面は「難しさを自分で選べる」という言い方にし、冬の計画の場面は「長い夜に前もって備える」にしました。</li>
-<li>パネルや計画画面は 1.2 倍に拡大して、スマートフォンでも字が読めるようにしました。</li>
+<li>全部の場面を、レイトレーシングを入れた写実の描画モードで撮り直しました。月面の場面では、太陽の影、照り返し、映り込みを光線で計算しています。打ち上げから月へ向かう場面と、リュウグウの場面は、ゲーム側がまだ対応していないので、今までの描き方です。</li>
+<li>1 フレームずつ撮影しました。ゲームの時計を 1/60 秒だけ進め、月面の場面では光線を 16 回分（メニューの後ろに薄く見える基地は 8 回分）足し合わせてから、1 枚を書き出します。画面の録画、同じ絵の使い回し、間の補間はしていません。1 枚に 1〜3 秒かけているので、実際に遊ぶ時の速さや画質と同じではありません。</li>
+<li>3840×2160・60 fps になりました（前の版は 1920×1080・30 fps）。輪郭は、同じ瞬間を 8 回描いて平均し、滑らかにしています（建設メニュー、計画画面、軌道図の場面を除く）。</li>
+<li>採掘、砂の積み下ろし、骨組みの焼き固めは、機体に寄る動くカメラに変えました。発展した基地の太陽電池、索道、マスドライバーを回り込む場面も足しました。</li>
+<li>語り、音楽、構成、長さ、題名、控えめな言い方は、前の版と同じです。</li>
 </ul>
 
 <h2>動画サイト用の題名と説明文</h2>
@@ -69,10 +69,11 @@ figure{{margin:0}} figcaption{{color:#8d9aa3;font-size:.8rem;margin-top:4px}}
 </div>
 
 <h2>動画サイトに上げるファイル</h2>
-<p>このパソコンの <code>C:\\dev\\lunar-robot-factory-simulator\\logs\\promo</code> にあります。</p>
+<p>このパソコンの <code>{html.escape(str(P))}</code> にあります。</p>
 <ul>
-<li><code>LunarRobotFactorySimulator-promo-en.mp4</code>　英語の字幕を画面に焼き込んだ動画（1920×1080）</li>
-<li><code>LunarRobotFactorySimulator-promo-en-nocaptions.mp4</code>　字幕なしの動画（1920×1080）。下の字幕ファイルと組にして使います。</li>
+<li><code>LunarRobotFactorySimulator-promo-en-4K60.mp4</code>　英語の字幕を画面に焼き込んだ動画（3840×2160・60 fps）。動画サイトにはこれを上げてください。</li>
+<li><code>LunarRobotFactorySimulator-promo-en-1080p60.mp4</code>　同じ動画の 1920×1080・60 fps 版</li>
+<li><code>LunarRobotFactorySimulator-promo-en-nocaptions-4K60.mp4</code>、<code>…-nocaptions-1080p60.mp4</code>　字幕なしの動画。下の字幕ファイルと組にして使います。</li>
 <li><code>youtube\\thumbnail-ja.jpg</code>、<code>youtube\\thumbnail-en.jpg</code>　サムネイル（1920×1080）</li>
 <li><code>youtube\\subtitles.ja.srt</code>、<code>youtube\\subtitles.en.srt</code>　字幕</li>
 <li><code>youtube\\title-description.ja.txt</code>、<code>youtube\\title-description.en.txt</code>　題名と説明文</li>
@@ -98,8 +99,10 @@ document.addEventListener('click', async e => {{
 </html>
 '''
 (OUT / 'index.html').write_text(page, encoding='utf-8', newline='\n')
-src = P / 'LunarRobotFactorySimulator-promo-en.mp4'
+src = P / 'LunarRobotFactorySimulator-promo-en-1080p60.mp4'
 if not (OUT / 'promo.mp4').exists() or (OUT / 'promo.mp4').stat().st_mtime < src.stat().st_mtime:
-  subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', str(src), '-vf', 'scale=1280:720:flags=lanczos', '-c:v', 'libx264', '-profile:v', 'high', '-crf', '23', '-preset', 'slow',
-                  '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-c:a', 'aac', '-b:a', '128k', str(OUT / 'promo.mp4')], check=True)
+    rate = int(31e6 * 8 / total / 1000) - 128   # one file of a page may hold 32 MiB
+    for n in (1, 2):
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', str(src), '-vf', 'scale=1280:720:flags=lanczos', '-c:v', 'libx264', '-profile:v', 'high', '-b:v', f'{rate}k', '-preset', 'slow', '-pass', str(n), '-passlogfile', str(P / 'work/page'),
+                        '-pix_fmt', 'yuv420p', *(['-an', '-f', 'null', '-'] if n == 1 else ['-movflags', '+faststart', '-c:a', 'aac', '-b:a', '128k', str(OUT / 'promo.mp4')])], check=True)
 print('page', (OUT / 'index.html').stat().st_size, 'video', (OUT / 'promo.mp4').stat().st_size, length)

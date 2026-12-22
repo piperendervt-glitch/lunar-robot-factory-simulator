@@ -254,6 +254,7 @@ function resume(){
  control=radioDesk(sound,true,voiceLanguage,w.operator)
  if(loaded.source<SAVE_VERSION&&write('world',w))write('migrated'+(SAVE_VERSION-1),true)
  setFlight(PRELUDE,9)
+ stage.rays?.renew()
  if(usesPhoto(u.graphics))queueGraphics()
  refreshDisplay()
  control.observe(w)
@@ -470,7 +471,7 @@ function graphicsReason(){
   slow?D('Very slow rendering · minimum quality','描画が非常に遅いため最低画質を選択'):''
 }
 const usesPhoto=g=>g&&photoOptions.some(key=>g[key])
-let preparingGraphics
+let preparingGraphics,homeSamples=0
 function preparationMessage(){
  const label=$('gPreparing')||$('viewPreparing')
  $('viewPreparing').hidden=true
@@ -480,7 +481,7 @@ function preparationMessage(){
 function queueGraphics(){
  // A new request replaces the old poller. Only the animation loop can
  // commit a frame, so a cancelled request can never restore its preset.
- if(manual||!w||stage.fallback||stage.xr)return
+ if(manual||!w&&!$('home')||stage.fallback||stage.xr)return
  preparingGraphics?.return()
  preparingGraphics=prepareFrames()
  preparationMessage()
@@ -488,7 +489,8 @@ function queueGraphics(){
 function* prepareFrames(){
  // Even without KHR, give the status a full paint before a blocking draw.
  yield
- yield* drawFrame(0,true)
+ if(w)yield* drawFrame(0,true)
+ else yield* stage.prepareGraphics(homePreview??=init(),homeView())
 }
 function applyGraphics(g,persist=true){
  pacer.reset()
@@ -504,7 +506,7 @@ function applyGraphics(g,persist=true){
 applyGraphics(preferences(savedGraphics),false)
 // A saved profile starts with the previous lighting. Prepare the switch in
 // the background once the trees of the loaded base are built.
-if(!manual&&stage.rays)stage.rays.onready=queueGraphics
+if(!manual&&stage.rays)stage.rays.onready=()=>{if(!preparingGraphics)queueGraphics()}
 if(!stage.fallback&&!manual&&!savedGraphics)pacer.start()
 const display={
  choose(level,ms){
@@ -1867,15 +1869,20 @@ function home(){
  planLanguage=null
  document.documentElement.lang=ja?'ja':'en'
  H.insertAdjacentHTML('afterbegin',departure(!!loaded.world,widget(),[...starts,...arrivals]))
+ stage.rays?.renew()
  drawHome()
+ // The title shows the ship of a new mission. What is prepared for it here
+ // also serves the landing, which follows without a pause.
+ if(u.graphics.rayTracing)queueGraphics()
  setTimeout(()=>{if($('home'))stage.primeFlight?.()},1250)
 }
+const homeView=()=>({...u,homeScene:true,pan:null,inspectFocus:null,mode:'base',intro:9,launch:PRELUDE,flight:null,snap:true,az:.63,alt:.28,dist:innerWidth/innerHeight>1.4?21:24})
 function drawHome(){
  if(!$('home'))return
  homePreview??=init()
- stage.draw(homePreview,{...u,homeScene:true,pan:null,inspectFocus:null,mode:'base',intro:9,launch:PRELUDE,flight:null,snap:true,az:.63,alt:.28,dist:innerWidth/innerHeight>1.4?21:24},0)
+ stage.draw(homePreview,homeView(),0)
 }
-window.addEventListener('resize',()=>requestAnimationFrame(drawHome))
+window.addEventListener('resize',()=>{homeSamples=Math.max(homeSamples,stage.rays?.admitted?60:0);requestAnimationFrame(drawHome)})
 async function launch(plan){
  if(loaded.world){pendingLaunch=plan;dialog('replace');return}
  if(plan?.baseStart){
@@ -3673,7 +3680,19 @@ function play(dt,sync=false){
 }
 function loop(now){
  const dt=Math.max(0,(now-then)/1000);then=now
- if(!w){sound.update('title',null,false,document.hidden||exited);if(!stage.setAnimationLoop)requestAnimationFrame(loop);return}
+ if(!w){
+  sound.update('title',null,false,document.hidden||exited)
+  if(preparingGraphics&&!document.hidden){
+   if(preparingGraphics.next().done){
+    preparingGraphics=null
+    preparationMessage()
+    // A still picture. Traced light needs a second to average, then rests.
+    homeSamples=stage.rays?.admitted?60:1
+   }
+  }else if(homeSamples&&!document.hidden){homeSamples--;drawHome()}
+  if(!stage.setAnimationLoop)requestAnimationFrame(loop)
+  return
+ }
  if(preparingFlight==='paint'){
   // Paint the controls and the preparation message before shader compilation.
   preparingFlight=true

@@ -22,8 +22,9 @@ Chapters
 {chapters}
 
 Notes
-- All footage is recorded from the game in development. Things may change.
-- The scene where the fourth workshop starts uses a save from a trial run that began at the game's developed base.
+- All footage comes from the game in development. Things may change.
+- It was filmed one picture at a time at the Photoreal graphics level, so it does not show how fast the game runs. Sunlight, bounced light and reflections are ray traced on the Moon's surface, but not during the flight or at Ryugu.
+- The views of the developed base and the start of the fourth workshop use saves from trial runs.
 - The operator's voice and the music were generated with ElevenLabs.
 - Terrain around the landing site is based on NASA LRO / LOLA elevation data. Smaller features, ice grades, the surface of Ryugu, and the masses and power of the machines are simulated or assumed.
 - This is an independent project. It is not affiliated with any space agency.
@@ -44,8 +45,9 @@ Lunar Robot Factory Simulator は、開発中の工場自動化シミュレー�
 {chapters}
 
 補足
-・映像はすべて開発中のゲームの画面を撮ったものです。内容は変わる事があります。
-・4 つ目の工場が動き出す場面は、ゲームの「発展した基地」から始めた試走の保存データを使っています。
+・映像はすべて開発中のゲームの画面です。内容は変わる事があります。
+・画質「写実」で、1 フレームずつ描いて書き出しました。動作の速さを示すものではありません。月面の場面では、日差し、照り返し、映り込みをレイトレーシングで描いています。打ち上げから月へ向かう場面と、リュウグウの場面では使っていません。
+・発展した基地の眺めと、4 つ目の工場が動き出す場面は、試走の保存データを使っています。
 ・管制官の声と音楽は ElevenLabs で作りました。
 ・着陸地点の周りの地形は NASA LRO / LOLA の標高データに基づきます。細かい起伏、氷の量、リュウグウの表面、機械の質量や電力は、計算または仮定です。
 ・独立した制作で、どの宇宙機関とも関係はありません。
