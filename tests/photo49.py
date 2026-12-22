@@ -19,8 +19,9 @@ out = root / mode
 out.mkdir(parents=True, exist_ok=True)
 legacy = mode in ('before', 'after', 'repeat')
 scenes = sys.argv[2:] or (['day', 'base', 'ryugu-close', 'launch'] if legacy else views['SCENES'])
+# Disable weathering in the reference as well, then measure it last.
 switches = ['solarDisc', 'indirectAO', 'screenBounce', 'particulate', 'photoFinish',
-            'specularAA', 'localSky', 'microRelief']
+            'specularAA', 'localSky', 'microRelief', 'weathering']
 
 # Finish the queue at each boundary, so this includes the GPU, unlike the
 # submission timer. The one-pixel readback cost is amortised over the burst.

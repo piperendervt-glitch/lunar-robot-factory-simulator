@@ -6,6 +6,7 @@ import {clamp,SOLAR} from './physics.mjs'
 import {SENSOR} from './exposure.mjs'
 import {opticalClear,ICE_AREA,interception} from './solar.mjs'
 import {solarShader} from './shadows.mjs'
+import {lunar} from './regolith.mjs'
 
 const edge='c3c5c1',oxide='de511b',steel='989491',both=[-1,1]
 const ease=t=>clamp(t)**2*(3-2*clamp(t))
@@ -54,6 +55,74 @@ export function foldPose(f){
  return {height:.435+1.505*lift,tilt:ease((f-.31)/.23),spread:ease((f-.54)/.36),level:ease((f-.90)/.10)}
 }
 
+// Each lattice contains every rank once. A covered prefix and one partial
+// site sum to exactly c*N. Periodic interpolation gives all N sites equal
+// area, including the ones crossing the boundary of the moving pane.
+const grains=`
+ varying float paneNumber;
+ uniform float paneCover;
+ vec2 powder(vec2 uv,float footprint,uint bits,uint seed){
+  uint n=1u<<bits,mask=n*n-1u;
+  float resolved=1.-smoothstep(.25,1.,footprint*float(n));
+  if(resolved<=0.)return vec2(paneCover,0.);
+  vec2 p=fract(uv)*float(n),f=fract(p);
+  uvec2 i=uvec2(floor(p));
+  uvec4 x=(i.x+uvec4(0,1,0,1))&(n-1u);
+  uvec4 y=(i.y+uvec4(0,0,1,1))&(n-1u);
+  // Xor shifts and odd multiplies are permutations modulo a power of two.
+  uvec4 r=(x+n*y+seed)&mask;
+  r^=r>>bits;
+  r=(r*3803u+seed)&mask;
+  r^=r>>bits;
+  r=(r*2711u)&mask;
+  r^=r>>bits;
+  vec4 rank=vec4(r);
+  vec4 cover=clamp(paneCover*float(n*n)-rank,0.,1.);
+  f=f*f*(3.-2.*f);
+  vec4 weights=vec4(1.-f.x,f.x,1.-f.x,f.x)*vec4(1.-f.y,1.-f.y,f.y,f.y);
+  float tint=2.*(dot(rank,weights)+.5)/float(n*n)-1.;
+  return vec2(mix(paneCover,dot(cover,weights),resolved),tint*resolved);
+ }
+`
+function grainShader(sh){
+ sh.vertexShader='varying float paneNumber;\n'+sh.vertexShader.replace('paneUV=uv;','$& paneNumber=float(gl_InstanceID);')
+ sh.fragmentShader=grains+lunar(sh.fragmentShader,true,'lunarCover')
+  .replace('#include <lights_physical_fragment>',`
+   lunarCover=0.;
+   float dustTint=0.;
+   if(paneCover>0.){
+    float index=floor(paneNumber+.5);
+    uint seed=uint(index)*137u+23u;
+    // Two periodic shears preserve area. A pane keeps its pattern when
+    // it slides in the stack or the whole carrier follows the sun.
+    vec2 uv52=paneUV;
+    uv52.x+=.027*sin(12.566371*uv52.y+index);
+    uv52.y+=.041*sin(6.2831853*uv52.x-index);
+    // Measure the unwarped footprint so the warp itself cannot bias
+    // coverage. Allow for its maximum stretch when fading each octave.
+    float pixel=1.35*max(length(dFdx(paneUV)),length(dFdy(paneUV)));
+    vec2 speck=.50*powder(uv52,pixel,8u,seed)+.34*powder(uv52,pixel,5u,seed)+.16*powder(uv52,pixel,2u,seed);
+    lunarCover=clamp(speck.x,0.,1.);
+    dustTint=speck.y;
+    vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition);
+    vec3 a=cross(dy,normal),b=cross(normal,dx);
+    float det=dot(dx,a);
+    vec3 grad=a*dFdx(dustTint)+b*dFdy(dustTint);
+    normal=normalize(normal-.00022*lunarCover*grad*sign(det)/max(abs(det),1.e-12));
+    roughnessFactor=mix(roughnessFactor,1.,lunarCover);
+    metalnessFactor*=1.-lunarCover;
+   }
+   $&
+   material.diffuseColor=mix(diffuseColor.rgb*(1.-metalness),vec3(.14,.134,.126)*(1.+.1*dustTint),lunarCover);`)
+  .replace('#include <lights_fragment_end>','$&\nreflectedLight.indirectSpecular*=1.-lunarCover;')
+  .replace('mix(.82*image,outgoingLight,.009)','mix(.82*image,outgoingLight,mix(.009,1.,lunarCover))')
+ if(typeof __QA__!=='undefined'&&__QA__)sh.fragmentShader='uniform float paneView;\n'+sh.fragmentShader
+  .replace('#include <opaque_fragment>',`
+   if(paneView==6.)outgoingLight=vec3(lunarCover);
+   if(paneView==7.)outgoingLight=vec3(0.);
+   $&`)
+}
+
 // A varying thin-film thickness t and internal incidence change the optical
 // path 2 n t cos(theta). Use three broad bands with destructive interference
 // at zero phase. The colour is illustrative and never changes cell output.
@@ -97,12 +166,13 @@ export function paneMaterial(mirror){
     outgoingLight=mix(.14*reflectedLight.indirectDiffuse+.1*reflectedLight.directDiffuse,
      outgoingLight,transmission22);
     #include <opaque_fragment>`)
+  if(panel.defines.PANE_GRAINS)grainShader(sh)
   solarShader(sh)
  }
  return panel
 }
 
-export function opticalTracker(parent,k,{add,make,group3,faceNormal}){
+export function opticalTracker(parent,k,{add,make,group3,faceNormal,weather,dustView}){
  const mirror=k==='reflector',nx=mirror?3:6,ny=mirror?3:4,pitch=2/ny
  const hub=group3(parent)
  const mast=make(parent,()=>{
@@ -147,6 +217,10 @@ export function opticalTracker(parent,k,{add,make,group3,faceNormal}){
  const shoes=add(hub,new T.InstancedMesh(shoe.geometry,shoe.material,count))
  shoe.removeFromParent()
  const face=add(hub,new T.InstancedMesh(new T.PlaneGeometry(1,1),paneMaterial(mirror),count))
+ const panel=face.material,optics=panel.userData.optics
+ // Keep these references for program cache hits in both directions.
+ optics.paneCover={value:0}
+ if(typeof __QA__!=='undefined'&&__QA__)optics.paneView={value:0}
  face.castShadow=face.receiveShadow=backs.castShadow=backs.receiveShadow=true
  const matrix=new T.Matrix4(),pin=new T.Vector3(),datum=new T.Vector3()
  const pose=(f,n,d)=>{
@@ -162,8 +236,17 @@ export function opticalTracker(parent,k,{add,make,group3,faceNormal}){
   mast.position.copy(datum)
   mast.lookAt(parent.localToWorld(pin.clone()))
   mast.scale.z=datum.distanceTo(pin)
-  const clear=opticalClear(d.plantDust)*(1-(d.damage||0))
-  face.material.userData.optics.transmission22.value=clear
+  const clear=opticalClear(d.plantDust),granular=!!weather?.()
+  if(granular!==!!panel.defines.PANE_GRAINS){
+   if(granular)panel.defines.PANE_GRAINS=1
+   else delete panel.defines.PANE_GRAINS
+   panel.needsUpdate=true
+  }
+  optics.transmission22.value=(granular?1:clear)*(1-(d.damage||0))
+  if(granular){
+   optics.paneCover.value=1-clear
+   if(typeof __QA__!=='undefined'&&__QA__)optics.paneView.value=dustView?.()??0
+  }
   if(pose.f===f)return
   pose.f=f
   beam.scale.y=.56*pitch+(2-pitch)*spread

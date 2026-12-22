@@ -11,6 +11,7 @@ import {car,wheel,railHeight,pipeJoint,ropeMast,gridMast,gridEnd,sleeper} from '
 import {solarShader} from './shadows.mjs'
 import {catenary} from './line-physics.mjs'
 import {spanSag} from './line-grid.mjs'
+import {coverage} from './deposition.mjs'
 
 const sides=[-1,1]
 const clamp=v=>Math.min(1,Math.max(0,v))
@@ -378,6 +379,34 @@ function section(l,lo,hi,near,road,w,base){
  return g
 }
 
+// Charged deposits are optical depths for the third rail and the grid
+// insulators. Keep the legacy rail film in dust for the other presets.
+function lineDeposit(g,rail,q){
+ const {position:p,finish,color}=g.attributes
+ let weather=g.attributes.weather
+ if(!weather){
+  weather=new T.BufferAttribute(new Uint16Array(4*p.count),4,true)
+  g.setAttribute('weather',weather)
+ }
+ // The rail's only aluminium strip is the pickup. Group its 40 mm
+ // ceramic support separately from the adjacent, darker sleeper.
+ // The grid shafts (including skirts) stand 144 mm, jumper posts 65 mm.
+ // Exclude the similarly coloured mast feet and transformer ceramics.
+ for(let i=0,j;i<p.count;i=j){
+  const id=finish.getX(i)
+  j=i+1
+  while(j<p.count&&finish.getX(j)===id&&(!rail||color.getX(j)===color.getX(i)))j++
+  if(id===16){
+   let lo=Infinity,hi=-Infinity
+   for(let k=i;k<j;k++){lo=Math.min(lo,p.getZ(k));hi=Math.max(hi,p.getZ(k))}
+   const h=hi-lo
+   if(rail?Math.abs(h-.04)>.0005:Math.min(Math.abs(h-.144),Math.abs(h-.065))>.0005)continue
+  }else if(!rail||id!==1)continue
+  for(let k=i;k<j;k++)weather.setXY(k,q/65535,1)
+ }
+ weather.needsUpdate=true
+}
+
 function rig(parent,metal,soil,rope){
  const root=new T.Group()
  parent.add(root)
@@ -472,6 +501,11 @@ export function lineView(scene,metal,soil,base){
     fill.scale.z=l.hopper.kg/400
    }
    const key=[l.fault,l.faultAt,l.grid?.mode,l.grid?.relay?.closed,l.grid?.burned].join()
+   let q=null
+   if(metal.defines?.WEATHERED&&(l.kind==='grid'||l.kind==='rail'&&!l.options.battery)){
+    const tau=l.kind==='grid'?l.grid.dust:l.dust
+    q=tau?Math.round(65535*coverage(tau)):0
+   }
    const raising=l.ready?null:l.spans.find(a=>a.b.s>l.built)?.a.s
    const count=Math.ceil(l.built/block)
    for(let i=0;i<count;i++){
@@ -492,13 +526,18 @@ export function lineView(scene,metal,soil,base){
     }
     const hi=Math.min((i+1)*block,l.built)
     const active=raising!=null&&hi>raising?raising:null
-    if(chunk.end===hi&&chunk.near===near&&chunk.key===key&&chunk.active===active)continue
-    if(chunk.mesh)remove(chunk.mesh)
-    const geometry=section(l,lo,hi,near,road,w,base)
-    const mesh=new T.Mesh(geometry,l.kind==='road'?(paving??=pavers()):metal)
-    mesh.receiveShadow=true;mesh.castShadow=l.kind!=='road'
-    root.add(mesh)
-    Object.assign(chunk,{mesh,end:hi,near,key,active})
+    if(chunk.end!==hi||chunk.near!==near||chunk.key!==key||chunk.active!==active){
+     if(chunk.mesh)remove(chunk.mesh)
+     const geometry=section(l,lo,hi,near,road,w,base)
+     const mesh=new T.Mesh(geometry,l.kind==='road'?(paving??=pavers()):metal)
+     mesh.receiveShadow=true;mesh.castShadow=l.kind!=='road'
+     root.add(mesh)
+     Object.assign(chunk,{mesh,end:hi,near,key,active,charge:0})
+    }
+    if(q!=null&&chunk.charge!==q){
+     lineDeposit(chunk.mesh.geometry,l.kind==='rail',q)
+     chunk.charge=q
+    }
    }
    while(cars.length>l.carts.length)remove(cars.pop().root)
    l.carts.forEach((c,i)=>{

@@ -154,7 +154,8 @@ function maps(limit){
  for(const t of [extended,uMicro.value,photo])assert.equal(t.anisotropy,Math.min(limit,16))
  assert.equal(stone.uniforms.uMicro.value,micro)
  assert.equal(micro.anisotropy,1)
- for(const off of [{...g,photoFinish:false},preset('ultra')]){
+ // The fourth layer also serves the independent dust option in 52.
+ for(const off of [{...g,photoFinish:false,weathering:false},preset('ultra')]){
   finish.detail(1,2,off)
   assert.equal(uFinish.value,original)
   assert.equal(uMicro.value,micro)

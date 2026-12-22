@@ -242,13 +242,13 @@ function unwrap(faces,band,uv,info,crease,dist){
 // geometries. Independent BufferAttributes let each GPU buffer be disposed.
 const cache=new Map()
 const reference=new WeakMap()
-// Keep the undeformed positions only for links and rolls that actually
-// move before the first use of the manufactured finish.
+// Keep the undeformed positions for moving links and rolls. Exposure
+// may first be requested after chart preparation and a change of pose.
 export function retainPose(g,full){
- if(g.userData.detailed&&!g.attributes.chart&&!reference.has(g))
+ if(g.userData.detailed&&!reference.has(g))
   reference.set(g,full||g.attributes.position.array.slice())
 }
-const positions=g=>reference.get(g)||g.attributes.position.array
+export const positions=g=>reference.get(g)||g.attributes.position.array
 function signature(p,c){
  const bits=new Int32Array(p.buffer,p.byteOffset,p.length)
  let h=p.length

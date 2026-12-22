@@ -143,7 +143,7 @@ export function model(name,material,i=0){
   const slides=[0,1,2].map(k=>make(base,()=>{
    for(let x of [-1.31,-.69])B(x,0,0,.079,.8,.03,k===1?'a3acb8':'586574')
   }))
-  make(garage,()=>{
+  const slideStops=make(garage,()=>{
    for(let x of [-1.31,-.69])B(x,-1.314,.219,.087,.052,.58,'586574')
   })
   const intakeRails=[0,1,2].map(k=>make(base,()=>{
@@ -153,7 +153,7 @@ export function model(name,material,i=0){
    for(let x of [-3.07,-2.33])C(x,0,0,.05-.015*k,.281,k?'a3acb8':'586574',8)
   }))
 
-  base.parts={hull,legs,garage,shutter,bridge,noseDeck,furnace,bed,hopper,traverser,guides}
+  base.parts={hull,legs,garage,shutter,bridge,noseDeck,furnace,bed,hopper,traverser,guides,slideStops,slides,intakeRails,intakeJacks}
   base.equip=({rails,furnace:oven,sieve})=>{
    bridge.visible=guides.visible=traverser.visible=!!rails
    furnace.visible=bed.visible=!!oven

@@ -8,9 +8,10 @@ export function lunarDisk(i,e,cosPhase){
  const t=s/Math.sqrt(Math.max(1e-8,(1+cosPhase)/2))
  return 2*i/Math.max(1e-6,i+e)*(1+B/(1+t/h))/(1+slope*s*(2-i-e))
 }
-export function lunar(src,paint=false){
+export function lunar(src,paint=false,perPixel=''){
+ const fraction=perPixel||'vExposure.z*uEnable.y'
  const response=`
-  float dustFraction=${paint?'vExposure.z*uEnable.y':'1.'};
+  float dustFraction=${paint?fraction:'1.'};
   float mu=saturate(dot(geometryNormal,geometryViewDir));
   float ca=clamp(dot(directLight.direction,geometryViewDir),-1.,1.);
   float sa=sqrt(.5*(1.-ca));
@@ -21,6 +22,6 @@ export function lunar(src,paint=false){
   reflectedLight.directDiffuse += directLight.color * RECIPROCAL_PI * material.diffuseColor * mix(dotNL,disk,dustFraction);`
  const physical=ShaderChunk.lights_physical_pars_fragment
   .replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );',response)
-  .replace('reflectedLight.directSpecular += irradiance * BRDF_GGX(',`reflectedLight.directSpecular += ${paint?'(1.-vExposure.z*uEnable.y)':'0.'} * irradiance * BRDF_GGX(`)
- return src.replace('#include <lights_physical_pars_fragment>',physical)
+  .replace('reflectedLight.directSpecular += irradiance * BRDF_GGX(',`reflectedLight.directSpecular += ${paint?'(1.-'+fraction+')':'0.'} * irradiance * BRDF_GGX(`)
+ return (perPixel?'float '+perPixel+';\n':'')+src.replace('#include <lights_physical_pars_fragment>',physical)
 }

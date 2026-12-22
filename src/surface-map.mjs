@@ -1,9 +1,9 @@
 // One additional RGBA layer in the existing array. RG are the gradient
 // of a folded sheet, B is the slow change in pigment/finish, A the feed
 // of a mill. Work in rows so a quality switch can yield between chunks.
-export function* surfaceMap(base){
+export function* surfaceMap(base,weather=false){
  const {width:n,data}=base.image
- const pixels=new Uint8ClampedArray(12*n*n),height=new Float32Array(n*n)
+ const pixels=new Uint8ClampedArray((weather?16:12)*n*n),height=new Float32Array(n*n)
  pixels.set(data)
  let seed=51321
  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/2147483648-1)
@@ -38,8 +38,39 @@ export function* surfaceMap(base){
   pixels[k]=128+scale*(height[at(i-1,j)]-height[at(i+1,j)])
   pixels[k+1]=128+scale*(height[at(i,j-1)]-height[at(i,j+1)])
  }
+ if(weather){
+  // An ensemble of nested footprints, in order of arrival. The histogram
+  // fixes the *area* of the first two deposits, including after mip filtering.
+  const patch=noise(7),clump=noise(53),grain=noise(363)
+  const bins=new Uint32Array(4096),rank=new Uint16Array(n*n)
+  for(let j=0;j<n;j++){
+   for(let i=0;i<n;i++){
+    const u=i/n,v=j/n,k=i+j*n
+    const a=patch(u,v),b=clump(u+.019*(1+a),v),d=grain(u,v)
+    height[k]=.35*a+.45*b+.52*d+.28*random()
+    bins[rank[k]=Math.floor(2048+1300*height[k])]++
+   }
+   if(j%32===31)yield
+  }
+  let total=0
+  for(let i=0;i<bins.length;i++){
+   const count=bins[i]
+   bins[i]=total
+   total+=count
+  }
+  for(let j=0;j<n;j++){
+   for(let i=0;i<n;i++){
+    const k=i+j*n,p=12*n*n+4*k,r=(bins[rank[k]]++ + .5)/(n*n)
+    pixels[p]=127.5+165*(height[at(i-1,j)]-height[at(i+1,j)])
+    pixels[p+1]=127.5+165*(height[at(i,j-1)]-height[at(i,j+1)])
+    pixels[p+2]=r>.9?255:0
+    pixels[p+3]=r>.5?255:0
+   }
+   if(j%64===63)yield
+  }
+ }
  const result=base.clone()
- result.source=new base.source.constructor({data:new Uint8Array(pixels.buffer),width:n,height:n,depth:3})
+ result.source=new base.source.constructor({data:new Uint8Array(pixels.buffer),width:n,height:n,depth:weather?4:3})
  result.needsUpdate=true
  return result
 }

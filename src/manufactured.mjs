@@ -2,6 +2,7 @@
 // independently testable, including the signed half-period at a joint.
 import {pitch} from './panel-layout.mjs'
 import {tooling,sheetWork,returns} from './sheet-work.mjs'
+import {deposits} from './weathering.mjs'
 export {panelCount} from './panel-layout.mjs'
 export const seamDistance=(u,w)=>Math.abs(u/w-Math.floor(u/w+.5))*w
 
@@ -306,7 +307,7 @@ const result=`
  normal=normalize(normal+exposed*(axisU*localSlope.x+axisV*localSlope.y+worldSlope*(1.-.9*(cell+glass))));
 `
 
-export function manufactured(sh,stage,formed=false,topcoat=''){
+export function manufactured(sh,stage,formed=false,topcoat='',weather=false){
  sh.vertexShader=varying+'attribute vec4 chart,chartInfo;attribute vec3 edgeDist;\n'+sh.vertexShader
   .replace('#include <begin_vertex>',`$&
    vSheet=chart;vSheetInfo=chartInfo;vEdge=edgeDist;
@@ -351,8 +352,33 @@ export function manufactured(sh,stage,formed=false,topcoat=''){
    if(foil+cell+glass+vFinish.y+vFinish.z>0.)
     grain=(255.*textureGrad(uFinish,vec3(vUv,foil+cloth),spanU,spanV)-128.)/127.;`)
  const edges=formed?bevel.replace('poly?.0019:plate?.0015:.001','(poly||anod)?.003:(plate||blast)?.0026:.001'):bevel
- const body=layout+(formed?'':panels)+(stage>=2?edges:'')+(stage>=3?materials(formed):'')+
-  (formed?sheetWork(stage)+topcoat:'')+(stage>=4?photograph:'')+result
+ if(weather){
+  // Move the two chart dimensions and its seed into flat storage. Reuse
+  // their old interpolators for the three independent inward distances.
+  const vary='flat varying vec4 vStock;\n'
+  sh.vertexShader=vary+sh.vertexShader
+   .replace('#include <project_vertex>',`$&
+    vStock=vec4(vSheet.zw,vSheetInfo.x,.49*fract(float(bank>>10)*.618034));
+    int foldBits=int(weather.w*65535.+.5);
+    vec3 inner=vec3(1.);
+    if(foldBits!=0){
+     inner=vec3(equal(ivec3(foldBits)&ivec3(1,2,4),ivec3(0)));
+     int q=foldBits>>3;
+     if(q>0)inner[gl_VertexID%3]=float(q)/float(max(1,8191-q));
+    }
+    vSheet.zw=inner.xy;vSheetInfo.x=inner.z;`)
+  sh.fragmentShader=vary+sh.fragmentShader
+   .replace('material.diffuseColor = diffuseColor.rgb * ( 1.0 - metalnessFactor );',
+    '$&\nif(coating>0.)material.diffuseColor=mixedDiffuse;')
+   .replace('#include <lights_fragment_end>','$&\nreflectedLight.indirectSpecular*=1.-coating;')
+   .replace('material.clearcoat = (1.-coating)','material.clearcoat = (1.-max(wearMask.r,wearMask.g))*(1.-coating)')
+   .replace('material.iridescence = (1.-coating)','material.iridescence = (1.-wearMask.g)*(1.-coating)')
+  if(typeof __QA__!=='undefined'&&__QA__)sh.fragmentShader='uniform float uTrialWear;\n'+sh.fragmentShader
+ }
+ const useLayout=weather?layout.replace('seed=vSheetInfo.x','seed=vStock.z').replace('wh=vSheet.zw','wh=vStock.xy'):layout
+ const body=useLayout+(formed||!stage?'':panels)+(stage>=2?edges:weather?'vec3 outward=vec3(0.);':'')+(stage>=3?materials(formed):'')+
+  (formed?sheetWork(stage):'')+topcoat+(stage>=4?photograph:'')+(stage?result:'')+
+  (weather?deposits(formed,!(typeof __QA__!=='undefined'&&__QA__&&stage===10)):'')
  sh.fragmentShader=varying+sh.fragmentShader
   .replace('void main() {',helpers+(formed?tooling:'')+'\n$&')
   .replace('vec3 across=cross(normal,tbn[0]);',body+'\n$&')
@@ -365,9 +391,20 @@ export function manufactured(sh,stage,formed=false,topcoat=''){
    }
    #endif
   `:''))
-  .replace('#include <aomap_fragment>',edgeBounce+(formed?returns:'')+'\n$&')
+  .replace('#include <aomap_fragment>',edgeBounce+(formed?returns:'')+(weather?`
+   #if NUM_HEMI_LIGHTS > 0
+    // On hardware in heavy fallout a rolled lip sees the neighbouring
+    // powder banks as well as the ground. Only the uncovered conductor
+    // reflects them. Use the existing occluded lower hemisphere.
+    if(vContact.x<.5&&vContact.z*uEnable.y>.05&&(cut||blast||deck||anod)){
+     float bank=smoothstep(.05,.9,vContact.z)*saturate(.5+fromBelow);
+     float lip=1.-smoothstep(.002,.013,edge);
+     reflectedLight.indirectSpecular+=groundLight*bank*(.045+1.18*lip)*vec3(.94,.95,.96);
+    }
+   #endif
+  `:'')+'\n$&')
  if(stage>=3)sh.fragmentShader=sh.fragmentShader
-  .replace('material.clearcoat = (1.-coating)',coatingOptics+'\n$&')
+  .replace('material.clearcoat = ',coatingOptics+'\n$&')
   .replace('#include <aomap_fragment>',textileLight(formed)+'\n$&')
   .replace('float strength=clear*(foil+.42*cloth+brushed);','float strength=0.;')
   .replace('.16*grit+.075*length(fold)*foil','.032*grit+.045*length(fold)*foil')
@@ -383,6 +420,7 @@ export function manufactured(sh,stage,formed=false,topcoat=''){
     if(uSurfaceView==4.)show=fract(id*vec3(.63,.37,.217));
     ${formed?'if(uSurfaceView==5.)show=vec3(mark,pressLine,lidFace)*1.6+.006;':''}
     outgoingLight=show*show*3.;
+    ${weather?'if(uSurfaceView==6.)outgoingLight=vec3(lunarCover);if(uSurfaceView==7.)outgoingLight=wearMask;':''}
    }
    $&`)
  }

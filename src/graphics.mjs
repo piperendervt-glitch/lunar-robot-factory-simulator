@@ -3,7 +3,7 @@ export const levels=['low','medium','high','ultra']
 // Keep the automatic ladder separate from the two opt-in profiles.
 export const manualLevels=[...levels,'photoreal','vr']
 const names=['低','中','高','最高','写実','VR']
-export const photoOptions=['solarDisc','indirectAO','screenBounce','particulate','photoFinish','specularAA','localSky','microRelief']
+export const photoOptions=['solarDisc','indirectAO','screenBounce','particulate','photoFinish','specularAA','localSky','microRelief','weathering']
 const fields={
  scale:[65,85,100,135],cap:[30,60,60,0],shadow:[0,1,2,3],distance:[80,240,600,800],
  soft:[false,false,true,true],ao:[false,true,true,true],bounce:[false,true,true,true],
@@ -31,6 +31,8 @@ export function preferences(saved){
  if(saved.preset==='custom'){
   g.preset='custom'
   if(g.level!=='vr')for(const k of photoOptions)if(typeof saved[k]==='boolean')g[k]=saved[k]
+  // Old custom Photoreal profiles predate this switch. Keep their appearance.
+  g.weathering=g.level==='photoreal'&&saved.weathering===true
   for(const key in fields){
    const v=saved[key]
    if(key==='scale'||key==='reach'){
@@ -114,7 +116,8 @@ const rows=[
  ['photoFinish',1,'材質の作り','Manufactured surfaces','板の継ぎ目と留め具、角の面取り、加工の跡、断熱膜の折れ、材料ごとの反射','Panel joints and fasteners, bevels, machining marks, folded insulation and material reflections'],
  ['specularAA',0,'鏡面のちらつき抑制','Specular filtering','画素内の法線のばらつきから反射を広げる','Filter reflections according to normal variation within a pixel'],
  ['localSky',1,'周囲の映り込み','Local reflections','場所と太陽の向きに応じて反射する景色を更新','Update reflections for the site and sunlight direction'],
- ['microRelief',1,'砂と岩の微細な凹凸','Fine surface relief','画素で区別できる近距離に小さな起伏を重ねる','Resolve finer relief on nearby soil and stone']
+ ['microRelief',1,'砂と岩の微細な凹凸','Fine surface relief','画素で区別できる近距離に小さな起伏を重ねる','Resolve finer relief on nearby soil and stone'],
+ ['weathering',1,'砂ぼこりと使用の跡','Dust and wear marks','写実のみ。付着量や使用履歴に応じて継ぎ目の砂や角のすれを描く','Photoreal only. Show dust in seams and worn edges from recorded deposits and use']
 ]
 export function graphicsPanel(g,{D,button,measuring,reason,fullscreen}){
  const name=i=>D(['Low','Medium','High','Ultra','Photoreal','VR'][i],names[i])
@@ -122,7 +125,7 @@ export function graphicsPanel(g,{D,button,measuring,reason,fullscreen}){
  const costs=[D('Small','小'),D('Medium','中'),D('Large','大')]
  const cost=i=>'<small class="gCost">'+D('Cost ','負荷')+costs[i]+'</small>'
  const row=(k,i,ja,en,j,e)=>{
-  const v=g[k],attr=' data-graphics="'+k+'"'
+  const v=g[k],attr=' data-graphics="'+k+'"'+(k==='weathering'&&g.level!=='photoreal'?' disabled':'')
   const text=n=>{
    if(k==='cap')return n?n+' fps':D('Unlimited','無制限')
    if(k==='aa')return ['OFF','FXAA','MSAA 2×','','MSAA 4×'][n]

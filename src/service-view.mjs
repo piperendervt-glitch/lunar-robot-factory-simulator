@@ -131,5 +131,5 @@ export function portView({scene,garage,add,make,group3,label,shipLevel,metal}){
   hose.geometry.dispose()
   hose.geometry=new T.TubeGeometry(new T.CatmullRomCurve3(points),points.length*2,.033,8,false)
  }
- return {visitor,umbilical}
+ return {visitor,umbilical,reel}
 }

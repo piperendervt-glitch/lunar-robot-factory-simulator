@@ -127,7 +127,7 @@ function paintMaterial(glow,enable,sets,key,clip,finish){
  const material=finish?finish.panel():new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide})
  material.userData.hardware=true
  material.defaultAttributeValues={visibility:[1,1],stowed:[1,1],dust:[0],finish:[0,0,0],
-  chart:[0,0,0,0],chartInfo:[0,0,0,0],edgeDist:[100,100,100]}
+  chart:[0,0,0,0],chartInfo:[0,0,0,0],edgeDist:[100,100,100],weather:[0,0,0,0]}
  material.clippingPlanes=clip
  material.customProgramCacheKey=()=>key
  material.onBeforeCompile=sh=>{
@@ -137,7 +137,7 @@ function paintMaterial(glow,enable,sets,key,clip,finish){
   let bind='vSurf=surf;vFinish=vec3(finish.x,finish.yz/255.);vExposure=vec3(mix(stowed,visibility,uEnable.z),dust);'
   let paint='vec4 basePaint=vec4(diffuseColor.rgb,vSurf.y);'
   const stage=finish?.stage()
-  if(stage)paint+='float printed=0.;vec2 relief=vec2(0.);'
+  if(stage||finish&&material.defines.WEATHERED)paint+='float printed=0.;vec2 relief=vec2(0.);'
   for(const {slot:i,uniforms,paint:code,count} of sets){
    Object.assign(sh.uniforms,uniforms)
    attributes+=`attribute vec3 reference${i},facing${i};`
@@ -156,8 +156,18 @@ function paintMaterial(glow,enable,sets,key,clip,finish){
     basePaint=mix(basePaint,tint/max(weight,1e-6),photoMask*smoothstep(0.,.08,weight));
    }`
   }
+  const weather=material.defines.WEATHERED
+  if(weather){
+   // Replace dust, keeping even a dual-pose assembly or instanced panel
+   // inside the 16 vertex attribute limit.
+   attributes=attributes.replace('float dust','vec4 weather')
+   vary+='varying vec3 vContact;'
+   bind=bind.replace(',dust);',`,weather.x);
+    int bank=int(weather.y*65535.+.5);
+    vContact=vec3(float(bank>>15),weather.z,float(bank&1023)/1023.);`)
+  }
   sh.vertexShader=attributes+vary+'\n'+sh.vertexShader.replace('#include <begin_vertex>','$&\n'+bind)
-  sh.fragmentShader=vary+samplers+'uniform float uGlow;uniform vec3 uEnable;\n'+lunar(indirectShader(sh.fragmentShader),true)
+  sh.fragmentShader=vary+samplers+'uniform float uGlow;uniform vec3 uEnable;\n'+lunar(indirectShader(sh.fragmentShader),true,weather?'lunarCover':'')
    .replace('#include <color_fragment>',`$&
     vec2 access=mix(vec2(1.),vExposure.xy,uEnable.x);
     float coating=vExposure.z*uEnable.y;

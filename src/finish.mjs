@@ -6,6 +6,7 @@ import {microMap,ceramicPaint,ceramicNormal} from './microstructure.mjs'
 import {finishMode,photoFinish} from './photo-finish.mjs'
 import {surfaceMap} from './surface-map.mjs'
 import {manufactured} from './manufactured.mjs'
+import {stoneDeposit} from './weathering.mjs'
 
 const span=.32
 export function foilHeight(u,v){
@@ -97,11 +98,17 @@ ${useTint}
 
 export function hardwareFinish(renderer,photos=[]){
  const materials=[],stones=[],map={value:null},micro={value:null},minLOD={value:0}
- const debug={value:0}
+ const debug={value:0},trial={value:-1}
  const ceramic={value:null}
  let size=256,graphics,limit=5,original,extended,filtered,filter=1
  const stage=()=>size&&graphics?.photoFinish?limit:0
  const formed=g=>g?.level==='photoreal'&&!!g.photoFinish
+ const weather=g=>g?.level==='photoreal'&&!!g.weathering
+ const mapped=()=>size&&(stage()||weather(graphics))
+ const mark=m=>{
+  if(size&&weather(graphics))m.defines.WEATHERED=1
+  else delete m.defines.WEATHERED
+ }
  function setFilter(texture,value){
   if(texture&&texture.anisotropy!==value){
    texture.anisotropy=value
@@ -109,9 +116,9 @@ export function hardwareFinish(renderer,photos=[]){
   }
  }
  function* prepareMaps(){
-  if(!stage()||extended)return
+  if(!mapped()||extended)return
   original=map.value??=finishMap(size)
-  const build=surfaceMap(original)
+  const build=surfaceMap(original,true)
   for(;;){
    const start=performance.now()
    let part
@@ -128,7 +135,7 @@ export function hardwareFinish(renderer,photos=[]){
  function selectMaps(){
   filter=stage()>=5?Math.min(16,renderer?.capabilities.getMaxAnisotropy()||1):1
   for(const photo of photos)setFilter(photo,filter)
-  if(original)map.value=stage()?extended||original:original
+  if(original)map.value=mapped()?extended||original:original
   setFilter(extended,filter)
   ceramic.value??=micro.value
   if(filter>1&&ceramic.value){
@@ -143,15 +150,25 @@ export function hardwareFinish(renderer,photos=[]){
    anisotropy:anisotropy(),anisotropyRotation:Math.PI/2,clearcoat:size?1:0,
    iridescence:size?1:0,iridescenceIOR:1.48})
   materials.push(m)
+  mark(m)
   if(formed(graphics))m.defines.PRESSED_SHEET=1
   if(typeof __QA__!=='undefined'&&__QA__&&limit!==5)m.defines.QA_STAGE=limit
   return m
  }
  const prepare=m=>photoFinish(m,graphics,'paint')
  function detail(quality,textureLevel=2,g){
-  const switchMode=finishMode(g)!==finishMode(graphics)||formed(g)!==formed(graphics)
+  const weatherChange=weather(g)!==weather(graphics)
+  const switchMode=finishMode(g)!==finishMode(graphics)||formed(g)!==formed(graphics)||weatherChange
+  const n=[0,128,256,512][quality]
+  const changed=!!size!==!!n
+  const resize=n!==size
+  size=n
+  if(changed||switchMode){
+   graphics={level:g?.level,photoFinish:g?.photoFinish,specularAA:g?.specularAA,weathering:g?.weathering}
+   if(weatherChange||changed)for(const m of stones){mark(m);m.needsUpdate=true}
+   for(const m of materials)mark(m)
+  }
   if(switchMode){
-   graphics={level:g?.level,photoFinish:g?.photoFinish,specularAA:g?.specularAA}
    for(const m of materials){
     if(formed(g))m.defines.PRESSED_SHEET=1
     else delete m.defines.PRESSED_SHEET
@@ -160,13 +177,10 @@ export function hardwareFinish(renderer,photos=[]){
    }
   }
   minLOD.value=[2,1,0,0][textureLevel]
-  const n=[0,128,256,512][quality]
-  if(n===size){
+  if(!resize){
    if(switchMode)selectMaps()
    return
   }
-  const changed=!!size!==!!n
-  size=n
   // Programs may be reused after switching back to a previous preset.
   for(const old of new Set([map.value,original,extended,micro.value,ceramic.value,filtered]))old?.dispose()
   original=extended=filtered=null
@@ -177,15 +191,16 @@ export function hardwareFinish(renderer,photos=[]){
    m.anisotropy=anisotropy()
    m.clearcoat=m.iridescence=size?1:0
   }
-  if(changed)for(const m of stones)m.needsUpdate=true
  }
  function stone(m){
   stones.push(m)
+  mark(m)
   m.customProgramCacheKey=()=>size?'ceramic':'ceramic-low'
   const prepare=m.onBeforeCompile
   m.onBeforeCompile=sh=>{
    prepare(sh)
    sh.uniforms.uMicro=ceramic
+   if(typeof __QA__!=='undefined'&&__QA__)sh.uniforms.uSurfaceView=debug
    if(!size)return
    ceramic.value??=microMap(size)
    micro.value??=ceramic.value
@@ -194,6 +209,7 @@ export function hardwareFinish(renderer,photos=[]){
    sh.fragmentShader='varying vec3 vStone,vAxis;uniform sampler2D uMicro;\n'+sh.fragmentShader
     .replace('diffuseColor.rgb=mix(basePaint',ceramicPaint+'\n$&')
     .replace('#include <normal_fragment_maps>',ceramicNormal)
+   if(weather(graphics))stoneDeposit(sh)
   }
   return m
  }
@@ -213,14 +229,17 @@ export function hardwareFinish(renderer,photos=[]){
   // without the sampler. Three reuses the last dictionary on cache hits.
   sh.uniforms.uFinish=map
   sh.uniforms.uMicro=micro
-  if(typeof __QA__!=='undefined'&&__QA__)sh.uniforms.uSurfaceView=debug
+  if(typeof __QA__!=='undefined'&&__QA__){
+   sh.uniforms.uSurfaceView=debug
+   sh.uniforms.uTrialWear=trial
+  }
   if(!size)return
   map.value??=finishMap(size)
   if(!micro.value){
    micro.value=ceramic.value??=microMap(size)
    selectMaps()
   }
-  if(stage()&&!extended)for(const _ of prepareMaps()){} // synchronous WebGL fallback
+  if(mapped()&&!extended)for(const _ of prepareMaps()){} // synchronous WebGL fallback
   sh.vertexShader=sh.vertexShader.replace('#include <uv_vertex>',`
    vec3 faceAxis=abs(${slot!=null?'facing'+slot:'normal'});
    vec3 part=${slot!=null?'reference'+slot:'position'};
@@ -237,22 +256,30 @@ export function hardwareFinish(renderer,photos=[]){
     .replace('material.iridescence = iridescence;', 'material.iridescence = (1.-coating)*(.12*gold+.14*cell+.23*glass+.09*temper*brushed);')
     .replace('material.iridescenceThickness = iridescenceThicknessMaximum;', 'material.iridescenceThickness = 315.+52.*grain.b+26.*grit;')
     .replace('vec2 anisotropyV = anisotropyVector;','vec2 anisotropyV = anisotropyVector * (clear * brushed);'))
-  if(stage()){
+  if(stage()||weather(graphics)){
    const pressed=formed(graphics)
    // On formed stock, apply existing wear and deposited dust over the
    // painted numbers too. Other modes keep their original shader order.
    let topcoat=''
-   if(pressed){
+   if(pressed||weather(graphics)){
     const dust='diffuseColor.rgb=mix(basePaint.rgb,vec3(.14,.134,.126),coating);'
     sh.fragmentShader=sh.fragmentShader.replace(dust,'diffuseColor.rgb=basePaint.rgb;').replace(useTint,'')
-    topcoat=useTint+'\n'+dust.replace('basePaint.rgb','diffuseColor.rgb')+'\n'
+    if(weather(graphics)){
+     // Evaluate the intact substrate first. Its colour, finish, print
+     // and thermal tint all lie below the exposed metal and dust.
+     sh.fragmentShader=sh.fragmentShader
+      .replace('float coating=vExposure.z*uEnable.y;','float coating=0.;')
+      .replace(/float score=texture\(uMicro,[^;]+;\s*float abrasion=[^;]+;/,'float abrasion=0.;')
+     topcoat=useTint.split('\n')[0]
+    }else topcoat=useTint+'\n'+dust.replace('basePaint.rgb','diffuseColor.rgb')+'\n'
    }
-   manufactured(sh,stage(),pressed,topcoat)
+   manufactured(sh,stage(),pressed,topcoat,weather(graphics))
   }
  }
  const api={detail,panel,compile,stone,prepare,stage,prepareMaps,pressed:()=>formed(graphics)}
- if(typeof __QA__!=='undefined'&&__QA__)api.manufacture=({debug:view=0,stage:level=5})=>{
+ if(typeof __QA__!=='undefined'&&__QA__)api.manufacture=({debug:view=0,stage:level=5,wear=-1})=>{
   debug.value=view
+  trial.value=wear
   if(limit===level)return
   limit=level
   selectMaps()

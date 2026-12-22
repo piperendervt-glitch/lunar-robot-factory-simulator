@@ -13,6 +13,13 @@ features = '太陽影 間接遮蔽 照り返し 粒状面 材質 鏡面 周囲 �
 def load(mode, scene):
     return json.loads((root/mode/(scene+'.json')).read_bytes())['rows']
 
+# Archived task 49 captures have eight switches. New captures must include
+# the ninth step before their settings can match the full Photoreal preset.
+last = 'microRelief'
+if 'weathering' in load('final','day')['photoreal']['settings']:
+    features.append('砂と摩耗')
+    last = 'weathering'
+
 def table(head):
     return ['| '+' | '.join(head)+' |', '|---|'+'---:|'*(len(head)-1)]
 
@@ -32,7 +39,7 @@ sheet = []
 for scene, name in names.items():
     a, b = load('final',scene).values()
     steps = load('steps',scene)
-    assert len(steps)==9 and (steps['microRelief']['settings']|{'preset':'photoreal'})==b['settings']
+    assert len(steps)==1+len(features) and (steps[last]['settings']|{'preset':'photoreal'})==b['settings']
     for entry in (a,b):
         assert len(entry['interval'])==90
     frames.append(row([f'[{name}](../logs/photo49/final/{scene}.jpg)',frame(a),frame(b),

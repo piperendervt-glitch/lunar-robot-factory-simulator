@@ -23,7 +23,9 @@ for(const level of manualLevels){
   assert.equal(old[k],false)
   if(level!=='photoreal')assert.equal(g[k],false)
   const custom=preferences({...g,preset:'custom',[k]:!g[k]})
-  assert.equal(custom[k],level==='vr'?false:!g[k])
+  // Only the ninth switch requires a Photoreal base, even in a custom profile.
+  const disabled=level==='vr'||(k==='weathering'&&level!=='photoreal')
+  assert.equal(custom[k],disabled?false:!g[k])
   for(const j of photoOptions)if(k!==j)assert.equal(custom[j],g[j])
  }
  assert.equal(save(),before)

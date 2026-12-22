@@ -20,8 +20,8 @@ with sync_playwright() as sw:
     assert page.evaluate("lab.worker")
     before=page.evaluate("JSON.stringify(lab.w)")
     page.evaluate("()=>lab.cmd('graphics')")
-    # Twenty legacy controls and eight independent photographic options.
-    assert page.locator('[data-graphics]').count()==28
+    # Request 52 adds a ninth photographic option to the twenty base controls.
+    assert page.locator('[data-graphics]').count()==29
     for width in [320,800]:
         page.set_viewport_size(dict(width=width,height=500))
         assert page.locator('.modal').evaluate('m=>m.scrollWidth<=m.clientWidth+1')
@@ -30,6 +30,11 @@ with sync_playwright() as sw:
         page.evaluate('()=>lab.adapt()')
         assert page.evaluate('lab.u.graphics.preset')==level
         assert page.evaluate('JSON.stringify(lab.w)')==before
+        dust=page.locator('[data-graphics="weathering"]')
+        if level=='vr':
+            assert dust.count()==0
+        else:
+            assert dust.is_enabled()==dust.is_checked()==(level=='photoreal')
         if level=='photoreal':
             assert page.evaluate("JSON.parse(localStorage.getItem('lrfs40.graphics')).level")==level
             assert page.evaluate('lab.w.v===40')
@@ -39,6 +44,10 @@ with sync_playwright() as sw:
             page.locator('[data-graphics="photoFinish"]').uncheck()
             page.evaluate('()=>lab.adapt()')
             assert page.evaluate("lab.u.graphics.preset==='custom'&&!lab.u.graphics.photoFinish")
+            assert dust.is_checked()
+            assert page.evaluate("JSON.parse(localStorage.getItem('lrfs40.graphics')).weathering===true")
+            dust.uncheck()
+            assert page.evaluate("JSON.parse(localStorage.getItem('lrfs40.graphics')).weathering===false")
             assert page.evaluate('JSON.stringify(lab.w)')==before
     page.locator('[data-graphics="aa"]').select_option('2')
     page.locator('[data-graphics="adaptive"]').check()

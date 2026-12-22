@@ -34,7 +34,9 @@ import {pack as packGeometry,scoopAt,boomAt,updateNormals} from './assemblies.mj
 import {surfaces} from './surface.mjs'
 import {attachCharts,retainPose} from './surface-chart.mjs'
 import {useFinish,scuff,settledDust} from './microstructure.mjs'
-import {stain,DESCENT_JETS,trailingAxle,onGarageFloor,supplyRing,scour,EJECTA} from './deposition.mjs'
+import {stain as deposit,DESCENT_JETS,trailingAxle,onGarageFloor,supplyRing,scour,EJECTA} from './deposition.mjs'
+import {weatherVertices,attachedDeposit} from './weather-vertices.mjs'
+import {attachRecess} from './weathering.mjs'
 import {terrainLight,horizon,EARTH_DIR,SOLAR,SOIL,RAIL,terminal,SUPPLY,supplyHeight,panel} from './physics.mjs'
 import {SERVICE,tileCentre} from './services.mjs'
 import {reactorView} from './reactor-view.mjs'
@@ -410,6 +412,12 @@ export function view(canvas){
  renderer.localClippingEnabled=true
  const hardware=surfaces(uGlow,layer,renderer)
  const {metal,bind,assembly,enable,detail,build,wirePrint,prepareMaps}=hardware
+ let weather=false,qaSpin=0,inspection=0
+ const optics={weather:()=>weather,...(__QA__?{dustView:()=>inspection}:{})}
+ function stain(g,kind,owner,opt){
+  deposit(g,kind,owner,opt)
+  if(weather)weatherVertices(g,kind,owner,opt)
+ }
  // Do this before Three uploads geometry. A newly installed machine may
  // first appear outside a quality switch. Ignore stone, icons and low LODs.
  function* prepareSurfaces(){
@@ -417,13 +425,14 @@ export function view(canvas){
   const pending=new Set()
   scene.traverseVisible(o=>{
    const g=o.geometry
-   if(g?.userData.detailed&&!g.attributes.chart&&o.material?.isMeshPhysicalMaterial&&o.material.userData.hardware)
+   if(g?.userData.detailed&&(!g.attributes.chart||weather&&!g.userData.packedRecess)&&o.material?.isMeshPhysicalMaterial&&o.material.userData.hardware)
     pending.add(g)
   })
   let start=performance.now()
   for(const g of [...pending].sort((a,b)=>a.attributes.position.count-b.attributes.position.count)){
    const at=__QA__?performance.now():0
    attachCharts(g)
+   if(weather)attachRecess(g)
    if(__QA__)performance.measure('surface charts',{start:at,end:performance.now()})
    if(performance.now()-start>9){yield;start=performance.now()}
   }
@@ -436,6 +445,7 @@ export function view(canvas){
  const make=(p,fn,...v)=>mesh(p,pack(fn),...v)
  const base=tagBase(add(scene,assembly('lander-open')))
  const {hull,legs,garage,shutter,noseDeck,hopper,bed}=base.parts
+ const radiators=['port','starboard'].map(k=>base.getObjectByName('hatch-'+k))
  let decal=add(base,label('01',103),-4.83,-1.492,1.642)
  decal.rotation.x=pi/2;decal.scale.set(.57,.86,1)
  // 30% radiant efficiency, a circular cone per beam and inverse-square falloff.
@@ -514,6 +524,10 @@ export function view(canvas){
    const fitted=e[k]||k==='methane'&&w.port.empty
    if(!fitted&&!bays[k])continue
    const {panel,status}=bays[k]??=socket(k,x)
+   if(weather&&fitted){
+    if(k==='rack'&&w.health?.rack)weatherVertices(panel.geometry,k,w.health.rack)
+    else attachedDeposit(panel.geometry,'ship',w,x,-1.43,1.295)
+   }
    panel.visible=!!fitted
    status.visible=!!(k==='rack'?bus?.rackDraw:k==='extractor'&&bus?.extractor)
   }
@@ -579,12 +593,13 @@ export function view(canvas){
    p.copyArray(full.array);stain(opening.sheet.geometry,'plant',j);opening.job=j
   }
   // Preserve the pitch of the rows as the sheet feeds out of the cassette.
+  if(weather)weatherVertices(opening.sheet.geometry,'plant',j)
   for(let i=0;i<p.count;i++)p.setY(i,Math.max(0,full.getY(i)-3+len))
   p.needsUpdate=true;opening.bar.position.y=len
   opening.sheet.geometry.computeBoundingSphere()
  }
  const equipment=new Map(),fallen=new Map(),reflectors=[]
- const tracker=(parent,k)=>opticalTracker(parent,k,{add,make,group3,faceNormal})
+ const tracker=(parent,k)=>opticalTracker(parent,k,{add,make,group3,faceNormal,...optics})
  const part=q=>q.carriage!=null?'carriage'+q.carriage:q.k||(q.shape?memberKey(q):'frame'+q.h)
  const shape=(q,clip)=>q.carriage!=null?H.carriage(q.carriage):q.k?H.plant(q.k):
   q.shape?member(q,clip?{drive:0,print:true}:undefined):H.frame(q.h)
@@ -606,6 +621,7 @@ export function view(canvas){
  }
  function discard(o){
   o.tracker?.dispose()
+  if(o.face?.userData.detached)o.face.geometry.dispose()
   o.removeFromParent();o.geometry.dispose();o.sheet?.geometry.dispose();o.wing?.geometry.dispose()
  }
  const frameOf=(w,c)=>({...c,k:'',shape:w.realism.structure||c.metal||c.localTie||c.fiberTie?c.shape||'frame':null})
@@ -640,6 +656,13 @@ export function view(canvas){
    else coat(o,d)
    if(o.sheet)stain(o.sheet.geometry,'plant',d)
    if(o.wing)stain(o.wing.geometry,'array',d)
+   if(weather&&o.face){
+    if(!o.face.userData.detached){
+     o.face.geometry=o.face.geometry.clone()
+     o.face.userData.detached=true
+    }
+    weatherVertices(o.face.geometry,'mirror',d)
+   }
    const mount=attached&&d.k==='film'?filmOffset(d):0
    loc(o,d.x+(d.slide?.x||0),d.y+(d.slide?.y||0)+mount,d.z)
    if(!attached){
@@ -811,7 +834,7 @@ export function view(canvas){
   const o=add(scene,assembly('rover')),{wheels}=o.parts
   tag(o,'rover',fleet.length)
   const tray=group3(o),walls=make(tray,trayWalls),gate=make(tray,trayGate)
-  make(tray,()=>B(.278,0,-.012,.556,.563,.024,'586574'))
+  const floor=make(tray,()=>B(.278,0,-.012,.556,.563,.024,'586574'))
   const fill=add(tray,new T.Mesh(bedSoil(),looseSoil),.28)
   fill.castShadow=fill.receiveShadow=true
   const jacks=[-1,1].map(s=>make(o,()=>{
@@ -841,7 +864,7 @@ export function view(canvas){
   const lampBody=add(o,new T.Mesh(new T.BoxGeometry(.035,.076,.042),soil),.362,.35,1.16)
   const taskGlow=add(o,halo(0xffefce,.13),.38,.35,1.16)
   const lead=tag(make(scene,leadPair),'rover',fleet.length)
-  fleet.push({o,wheels,tray,walls,gate,fill,jacks,intake,bearings,feed,crate,beam,lenses,task,taskGlow,lampBody,lead,equip:roverRig(o,make)})
+  fleet.push({o,wheels,tray,walls,gate,floor,fill,jacks,intake,bearings,feed,crate,beam,lenses,task,taskGlow,lampBody,lead,equip:roverRig(o,make)})
  }
  const boundary=new T.BufferGeometry(),edgePoints=new T.BufferAttribute(new Float32Array(4*64*3),3)
  boundary.setAttribute('position',edgePoints)
@@ -942,7 +965,7 @@ export function view(canvas){
   line.scale.z=jib.position.z-v.z-.54/k
  }
  const drawReactor=reactorView({scene,add,make:fixedPart,group3,label,metal})
- const drawWinter=winterView({scene,base,add,make,group3,label,faceNormal,metal})
+ const drawWinter=winterView({scene,base,add,make,group3,label,faceNormal,metal,...optics})
  const drawLines=lineView(scene,metal,soil,base)
  const portHardware=spaceportView(scene,metal,shipLevel)
  const drawDriver=driverView(scene,metal)
@@ -973,7 +996,7 @@ export function view(canvas){
  }
  const drawTown=townView(scene,metal,SENSOR/6)
  let tour
- const drawFoundry=metalWorks({base,add,group3,make:fixedPart,pack,wirePrint})
+ const drawFoundry=metalWorks({base,add,group3,make:fixedPart,pack,wirePrint,weather:optics.weather,attachedDeposit})
  const drawMachines=machineWorks({scene,add,group3,make:fixedPart,pack})
  const drawStock=stockGuard({base,make:fixedPart})
  // Shared components are used by multiple deployed leaves and supply
@@ -1005,7 +1028,7 @@ export function view(canvas){
   delete opening.job
   prev=''
  }
- const {visitor,umbilical}=portView({scene,garage,add,make,group3,label,shipLevel,metal})
+ const {visitor,umbilical,reel}=portView({scene,garage,add,make,group3,label,shipLevel,metal})
  let beltBoxes=[],pulse=add(base,halo(0xffc25c,1,2))
  const reflect=planarReflection({renderer,scene,sky,stars,earth},[rays,reading,ghost,preview,highlight,stopped,pulse,gradeOutline])
  // Dust is thrown, not blown: with no air each grain flies a parabola under 1.62 m/s² and stops where it lands.
@@ -1157,6 +1180,7 @@ export function view(canvas){
   particleShare=(u.graphics?.particles??100)/100
   dust.visible=particleShare>0
   const graphics=renderer.xr.isPresenting?null:u.graphics
+  weather=graphics?.level==='photoreal'&&!!graphics.weathering
   soilSettings(graphics)
   if(detail(density,texture,graphics))rebuildHardware()
   nearDetail.value.set([0,.55,1,1.45][density],reach,[2,1,0,0][texture])
@@ -1245,6 +1269,24 @@ export function view(canvas){
   useFinish(bed.geometry,0,wear('furnace','lining'))
   useFinish(base.parts.furnace.geometry,0,wear('furnace','lining'))
   useFinish(hopper.geometry,wear('sieve','mesh'))
+  if(weather){
+   if(w.health?.furnace)weatherVertices(base.parts.furnace.geometry,'furnace',w.health.furnace)
+   else if(bed.visible)attachedDeposit(base.parts.furnace.geometry,'ship',w)
+   // The fixed guides are on the hull. The moving bridge and the
+   // traverser extend beyond its receivers into the rail network.
+   if(base.parts.guides.visible)attachedDeposit(base.parts.guides.geometry,'ship',w)
+   // Sample each slide in its deployed pose, even during deployment.
+   // The sieve supports sit below the hopper, inside the hull receivers.
+   attachedDeposit(base.parts.slideStops.geometry,'garage',w)
+   base.parts.slides.forEach((o,k)=>attachedDeposit(o.geometry,'garage',w,0,.092-.708*k,.351+.03*k))
+   if(hopper.visible){
+    base.parts.intakeRails.forEach((o,k)=>attachedDeposit(o.geometry,'ship',w,0,.04-.56*k,.398+.037*k))
+    base.parts.intakeJacks.forEach((o,k)=>attachedDeposit(o.geometry,'ship',w,0,-1.066,.567+.193*k))
+   }
+   if(e.cable)attachedDeposit(reel.geometry,'garage',w,-1.83,-2.46,.8)
+   if(antenna.visible)attachedDeposit(antenna.geometry,'garage',w,-.43,-2.7,1.75)
+   for(const o of radiators)weatherVertices(o.geometry,'radiator',w.health?.radiator)
+  }
   stain(hull.geometry,'ship',w,{intro:t})
   if(bed.visible)stain(bed.geometry,'ship',w,{intro:t})
   for(const {root,shoe} of legs){
@@ -1461,7 +1503,10 @@ export function view(canvas){
    if(task?.actor==='builder'+i&&task.point&&['work','pickup'].includes(task.phase))p=servicePose(base,rest(),v)
    loc(o,...v)
    const {arm}=o.parts
-   for(const mesh of o.meshes)settledDust(mesh.geometry,w.health?.['builder'+i]?.coating)
+   for(const mesh of o.meshes){
+    settledDust(mesh.geometry,w.health?.['builder'+i]?.coating)
+    if(weather)weatherVertices(mesh.geometry,'builder')
+   }
    useFinish(o.parts.body.geometry,wear('builder'+i,'wheels'))
    useFinish(arm.geometry,wear('builder'+i,'joints'))
    // The spreader remains deck-aligned, even as the carriage turns.
@@ -1505,14 +1550,22 @@ export function view(canvas){
    }
    loc(o,x,y,z/6+garage.position.z+height-.02-r.sink)
    o.rotation.set(Math.atan(roll/(6*.457**2)),-Math.atan(pitch/(4*.418**2)),a,'ZYX')
-   const {m,shell,wrist:tool}=f.equip(r,s,!land)
+   const {m,shell,wrist:tool,pv}=f.equip(r,s,!land)
+   if(weather&&pv)weatherVertices(pv.geometry,'array')
    if(land&&docked(r)){
     const source=base.localToWorld(V(-2.7,-.415,.302))
     connectLead(f.lead,source,socketAt(o,source))
    }
    stain(shell.geometry,'rover',r)
+   if(weather){
+    const depth=bedDepth(m.cap)
+    attachedDeposit(f.floor.geometry,'rover',r,-.53,0,.6)
+    for(const o of [f.walls,f.gate])attachedDeposit(o.geometry,'rover',r,-.53,0,.6,depth)
+    attachedDeposit(f.bearings.geometry,'rover',r)
+   }
    for(const wheel of wheels){
     wheel.rotation.z=-r.wheel+(1-rollOut)*1.55/(m.D/2)
+    if(__QA__)wheel.rotation.z+=qaSpin
     stain(wheel.geometry,'wheel',r)
     useFinish(wheel.geometry,wear('rover'+i,'wheels'))
    }
@@ -1888,7 +1941,7 @@ export function view(canvas){
   cam.updateProjectionMatrix()
   const sight=terrainLight(s,cam.position.x,cam.position.y,cam.position.z,w)
   sky.update(cam,direction,Q,sight)
-  if(graphics?.photoFinish&&!prepare)for(const _ of prepareSurfaces()){}
+  if((graphics?.photoFinish||weather)&&!prepare)for(const _ of prepareSurfaces()){}
   lighting=detector.configure(scene,graphics)
   // A polished part in a mirror sees the same ground and sky as in the
   // main view. Sharing the PMREM layout also avoids a second set of links.
@@ -1963,8 +2016,8 @@ export function view(canvas){
   yield
   // Set up textures before the shader dictionary is created. Geometry
   // can then be charted while the links are running in the background.
-  if(u.graphics?.photoFinish)yield* prepareMaps()
-  const cold=yield* job.submit(u.graphics?.photoFinish?prepareSurfaces:null)
+  if(u.graphics?.photoFinish||weather)yield* prepareMaps()
+  const cold=yield* job.submit(u.graphics?.photoFinish||weather?prepareSurfaces:null)
   if(!cold||remoteActive||u.helmet||renderer.xr.isPresenting)return
   // The driver can still specialize programs on their first draw.
   // Exercise the real linear passes without replacing the canvas or
@@ -1988,7 +2041,11 @@ export function view(canvas){
    return z=>deckPoint(line.origin,line.direction,z)
   },
   get xr(){return renderer.xr.isPresenting},
-  info:__QA__?renderer.info:null,...(__QA__?{manufacture:hardware.manufacture}:{}),iconRenderer:renderer,iconHeap(){
+  info:__QA__?renderer.info:null,...(__QA__?{manufacture(options){
+   qaSpin=options.spin||0
+   inspection=options.debug||0
+   hardware.manufacture(options)
+  }}:{}),iconRenderer:renderer,iconHeap(){
    const material=looseSoil.clone()
    material.onBeforeCompile=looseSoil.onBeforeCompile
    return new T.Mesh(heapGeometry(),material)

@@ -15,7 +15,9 @@ import {attachCharts} from '../src/surface-chart.mjs'
 // Full preset snapshots at aaca0202, independent of property order.
 assert.deepEqual(levels,['low','medium','high','ultra'])
 assert.deepEqual(manualLevels,[...levels,'photoreal','vr'])
-assert.deepEqual(photoOptions,['solarDisc','indirectAO','screenBounce','particulate','photoFinish','specularAA','localSky','microRelief'])
+// Request 52 adds one switch to the snapshot. All earlier keys, their order
+// and values, and the lower-tier draw and program expectations stay fixed.
+assert.deepEqual(photoOptions,['solarDisc','indirectAO','screenBounce','particulate','photoFinish','specularAA','localSky','microRelief','weathering'])
 const low={scale:65,cap:30,shadow:0,distance:80,soft:false,ao:false,bounce:false,earth:true,texture:0,
  density:0,reach:4,particles:25,stars:1000,galaxy:false,bloom:false,aa:0,dof:false,grain:false,adaptive:false,stats:false}
 const medium={...low,scale:85,cap:60,shadow:1,distance:240,ao:true,bounce:true,texture:1,density:1,

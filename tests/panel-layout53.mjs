@@ -99,7 +99,8 @@ function program(g){
  return sh
 }
 const custom={...preset('ultra'),photoFinish:true,specularAA:true}
-const old=program(custom),formed=program(preset('photoreal'))
+// Keep checking the original 53 shader intact with the new overlay off.
+const old=program(custom),formed=program({...preset('photoreal'),weathering:false})
 assert.equal(old.vertexShader,formed.vertexShader)
 const shader=formed.fragmentShader
 const ink=shader.indexOf('mix(diffuseColor.rgb,ink')
