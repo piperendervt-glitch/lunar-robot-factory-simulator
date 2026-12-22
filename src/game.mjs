@@ -509,10 +509,10 @@ const display={
   applyGraphics(preset(level,true))
   if(modal==='graphics')dialog(modal)
  },
- report(ms){
+ report(ms,typical=ms){
   const g=u.graphics
   if(g.level==='photoreal'){
-   const warn=ms>Math.max(25,1250/(g.cap||60))
+   const warn=typical>Math.max(25,1250/(g.cap||60))
    if(warn!==!!slow){
     slow=warn&&'photoreal'
     $('graphicsAlert').textContent=graphicsReason()
@@ -1453,6 +1453,7 @@ function dialog(k,returning=false){
  const root=$('modal').firstElementChild
  const sections=expanded(root)
  const same=k===modal
+ const position=same&&root?root.scrollTop:0
  if(k!==modal){
   if(k&&modal&&!returning&&root){
    const prior=historyStack.findIndex(v=>v.modal===k)
@@ -1724,7 +1725,13 @@ function dialog(k,returning=false){
  html('modal','<section class="modal"><div class="'+(supply?'shippingTitle':'spread')+'">'+(historyStack.length?button('back',ico('back')+D('Back','戻る')):'<span class="bolts" aria-hidden="true"></span>')+(supply?heading:'')+
   button('close',ico('close')+D('Close','閉じる'))+'</div>'+(supply?'':heading)+s+'</section>')
  if(preparingGraphics)preparationMessage()
- if(same)restoreSections($('modal'),sections)
+ if(same){
+  restoreSections($('modal'),sections)
+  // The new page arrives with its sections folded, so it is shorter than
+  // the one on screen. Return to the same place once they are open again.
+  const page=$('modal').firstElementChild
+  if(position&&page)page.scrollTop=position
+ }
  surveyPanel?.bind($('modal'),()=>{dialog('driverMap');readout()})
  if(k==='earth'&&ryTab)bindCharts($('modal'),w,ryDraft,ryTab,ui(),dispatch,()=>dialog('earth'))
  if(k==='people')bindPlan(w,ui())

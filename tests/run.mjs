@@ -84,6 +84,17 @@ import {levels as qualities,preset as displayPreset,preferences,framePacer,autom
  pacer.start()
  for(let i=0;i<24;i++)pacer.tick(20*i+1,displayPreset('low'),{choose(k){selected=k}})
  assert.equal(selected,'medium')
+ {
+  // The slow-rendering notice follows the typical frame. One long frame
+  // moves the mean past the limit but not the typical frame.
+  const seen=[],g={...displayPreset('photoreal'),cap:0},p=framePacer()
+  let t=1
+  p.tick(t,g,{report(){}})
+  for(const ms of [...Array(29).fill(33.3),300,...Array(30).fill(50)])p.tick(t+=ms,g,{report(mean,typical){seen.push([mean,typical])}})
+  assert.equal(seen.length,2)
+  assert.ok(seen[0][0]>41.7&&Math.abs(seen[0][1]-33.3)<1e-6)
+  assert.ok(Math.abs(seen[1][0]-50)<1e-6&&Math.abs(seen[1][1]-50)<1e-6)
+ }
  const saves=[]
  for(const level of qualities){
   const g=displayPreset(level),p=framePacer()

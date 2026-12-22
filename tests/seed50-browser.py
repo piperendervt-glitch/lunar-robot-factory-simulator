@@ -73,8 +73,12 @@ def screens(browser, lang):
     show('seed')
     other=page.evaluate('lab.w.factories[0].id')
     for i in [0,other]:
+        # An order redraws the panel. It must stay where the player was reading.
+        page.locator('#station-'+str(i)).evaluate("e=>e.scrollIntoView({block:'start'})")
         page.locator('#batch-'+str(i)).select_option('mold')
+        before=page.locator('.modal').evaluate('m=>m.scrollTop')
         click('factory:once:'+str(i))
+        assert before>300 and page.locator('.modal').evaluate('m=>m.scrollTop')==before, (i,before)
     page.evaluate("()=>{lab.cmd('close');lab.advance(30*240);lab.adapt(0);lab.cmd('production')}")
     show('seed')
     assert page.evaluate("[lab.w,...lab.w.factories].every(f=>f.metal.job?.id==='mold'&&f.metal.job.p>0)")

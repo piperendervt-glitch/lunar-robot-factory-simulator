@@ -73,8 +73,11 @@ export function framePacer(){
      window.push(elapsed)
      if(window.length===30){
       const ms=window.reduce((a,b)=>a+b)/window.length
+      // One long frame, such as a new part's first appearance, moves the
+      // mean but not the middle frame. Sustained slowness moves both.
+      const typical=window.sort((a,b)=>a-b)[15]
       window=[]
-      display.report(ms)
+      display.report(ms,typical)
      }
     }
    }

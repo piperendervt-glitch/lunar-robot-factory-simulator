@@ -979,7 +979,7 @@ export function view(canvas){
    if(swaps.has(o.geometry))o.geometry=swaps.get(o.geometry)
   })
   for(const o of [...frames.values(),material,carrier,preview])delete o.userData.kind
-  for(const rig of landers)rig.ship=null
+  for(const rig of landers)rig.stand=null
   delete opening.job
   prev=''
  }
@@ -1643,14 +1643,17 @@ export function view(canvas){
     const p=jack.position
     jack.scale.z=(p.z+(z-road(x+k*p.x,y+k*p.y))/k)*(.2+.8*smooth(1-left/2.5))
    }
+   // Each snapshot from the simulation worker describes the ship with a
+   // new object. Refit the legs when the stand or the ground changes.
+   const stand=[x,y,tier,w.terrain.rev].join()
    for(const pod of pods){
     pod.deploy(left)
-    if(rig.ship===ship&&rig.rev===w.terrain.rev)continue
+    if(rig.stand===stand)continue
     const X=x+pod.position.x*k,Y=y+pod.position.y*k,d=k*pod.scale.x
     for(const [index,leg] of pod.parts.legs.entries())
      articulate(leg,()=>H.shipletLeg(index,(a,b)=>(road(X+a*d,Y+b*d)-z)/d))
    }
-   rig.ship=ship;rig.rev=w.terrain.rev
+   rig.stand=stand
    showManifest(rig,ship,k,w,i,road)
    plume.visible=h>0;plume.scale.y=Math.min(1.4,h/k+.15)
    if(h>0&&h<4)for(let n=Math.floor(40*step*30*(1-h/4)*scour(w,ship)+rnd());n>0;n--){
