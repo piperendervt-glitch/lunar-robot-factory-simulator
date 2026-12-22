@@ -18,7 +18,7 @@ const stages={heat:['Heat','予熱'],melt:['Smelt','溶融・電解'],cast:['Pou
  draw:['Draw fibre','繊維延伸'],weave:['Weave','製織'],refine:['Refine','精製'],coat:['Deposit','蒸着'],mount:['Mount','組付け'],
  wind:['Wind','巻線'],spin:['Spin test','回転試験'],amplify:['Gain test','増幅試験'],warm:['Heat cathodes','陰極予熱'],control:['Control trial','制御試験']}
 const num=(n,d=2)=>Number(n.toFixed(d))
-const amount=(id,n)=>['lowSi','coreStrip','silicon','residue','dose','feed','iron','aluminium','titanium','wire','plate','rod','ingot','chips','tailings','oxygen','slag','spent','fiber','insulators'].includes(id)?
+export const amount=(id,n)=>['lowSi','coreStrip','silicon','residue','dose','feed','iron','aluminium','titanium','wire','plate','rod','ingot','chips','tailings','oxygen','slag','spent','fiber','insulators'].includes(id)?
  (n>0&&num(n,4)===0?'&lt;0.0001':num(n,4))+' kg':'× '+num(n,4)
 export const metalStage=(j,D)=>D(...stages[j.stage])
 export function metalFlow(w,bus,ui){

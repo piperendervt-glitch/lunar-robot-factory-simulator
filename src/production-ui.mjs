@@ -441,7 +441,7 @@ export function production(w,ui){
    (current?'<small>'+partIcon(recipePart(current.id),metalName(current.id,ui.ja))+metalName(current.id,ui.ja)+' ・ '+metalStage(current,D)+' '+pct(current.p)+'</small>':''))+
   '<div class="prod-fork">'+D('The sieve sorts soil from the hopper. The furnace fires the fine grains into parts. A builder carries and attaches them.',
    'ホッパーの砂をふるいにかけ、細かい粒を焼結材にします。焼結炉で部材を焼くと、結合ロボットが運んで取り付けます。')+'</div>'+
-  growthPanel(w,bus,ui)+factoryPanel(w,bus,ui)+
+  factoryPanel(w,bus,ui)+growthPanel(w,bus,ui)+
   fold('factory',D('Assembly, construction & stock','組立・建設と在庫'),'<div class="prod-stages">'+stages.slice(3).map((s,i)=>step(s,i+3)).join('')+'</div>'+
   assembly+button('assemblyDesign',D('Configure a rover for assembly','月で組み立てるローバーの構成'),'',!!w.progress)+
   '<div class="prod-stock">'+stock(feed,kg(w.feed),'feed')+stock(D('Imported sinter feed','うち輸入'),kg(w.packedFeed))+

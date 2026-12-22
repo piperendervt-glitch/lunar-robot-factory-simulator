@@ -4,6 +4,7 @@ import {canAssign,locate} from './dispatch-ui.mjs'
 import {vehicle} from './rover.mjs'
 import {frameMass,rule} from './power.mjs'
 import {dock} from './realism.mjs'
+import {seedAside} from './seed-guide.mjs'
 
 export const selectedRovers=u=>u.mode==='drive'?u.group||[u.rover]:[]
 export const terrainHit=p=>!p?.kind||p.kind==='ground'||p.kind==='site'
@@ -91,7 +92,7 @@ export function firstChoices(w,i,D){
 export function firstSteps(w,u,{D,button}){
  const row=(cmd,label)=>'<div><b>'+label+'</b>'+button(cmd,D('Where?','どこ？'))+'</div>'
  const head=(label,cmd)=>'<div><strong>'+label+'</strong>'+button(cmd,'×','',false,D('Close','閉じる'))+'</div>'
- return (u.first?'<section>'+head(D('First steps','はじめの一歩'),'hideFirst')+
+ return (u.first==='seed'?seedAside(w,u.seedMemory?.seen||new Set(),{D,button}):u.first?'<section>'+head(D('First steps','はじめの一歩'),'hideFirst')+
   firstChoices(w,u.rover,D).map(({id,title})=>row('where:'+id,title)).join('')+'</section>':'')+
   (u.mouseHelp?'<section>'+head(D('Mouse · K for help','マウス操作　K で案内'),'hideMouse')+
    D('Drag left · pan<br>Left-click · select / move menu<br>Right-click · dig / unload','左ドラッグ　視点移動<br>左クリック　選択・移動メニュー<br>右クリック　掘る・降ろす')+'</section>':'')

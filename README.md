@@ -34,7 +34,7 @@ Under **Spacewalk**, complete prebreathing and command the exit. Delegate a task
 
 ## Play offline
 
-Choose **Launch** for the standard cargo or **Launch details** to plan a different flight. The chart in the corner shows your trajectory, elapsed flight time and distance to each world. It switches to the landing site and altitude on descent. You can also start at a developed base, a base ready for an expedition, or above Ryugu after a flight from the Moon or directly from Earth.
+Choose **Launch** for the standard cargo or **Launch details** to plan a different flight. The chart in the corner shows your trajectory, elapsed flight time and distance to each world. It switches to the landing site and altitude on descent. You can also start at a developed base, a base ready for an expedition, or above Ryugu after a flight from the Moon or directly from Earth. **Trial · seed factories** opens a base about to grow from one workshop to two, without touching your saved mission.
 
 Ryugu’s globe, map and landing calculations share a [measured shape model](docs/ryugu46.md) with a resolution of about 11 m. The positions of smaller rocks and pebbles and the amount of recoverable material are assumptions.
 
@@ -148,7 +148,7 @@ Open **Production flow** to build and test inductive sensors, latching relays, m
 
 ### Multiply workshops with a seed factory
 
-Assign twelve Moon-made machines to a seed factory, a workshop that can build the equipment for another like it. In **Flow**, open **Seed factories** to give each workshop a single order, or set stock targets in priority order to keep it producing. **Seed factory growth** shows doubling times, delays and the mass of parts needed from Earth. A workshop starts nothing until you order it. [Four-workshop trial and assumptions (Japanese)](docs/seed50.md)
+Assign twelve Moon-made machines to a seed factory, a workshop that can build the equipment for another like it. In **Flow**, open **Seed factories** to give each workshop a single order, or set stock targets in priority order to keep it producing. **Seed factory growth** shows doubling times, delays and the mass of parts needed from Earth. A workshop starts nothing until you order it. To see how it works first, choose **Trial · seed factories** on the title screen. The guide in the panel lists things to try in any order and points to each control. [Four-workshop trial and assumptions (Japanese)](docs/seed50.md) · [The trial and its guide (Japanese)](docs/seed55.md)
 
 ### Lay a supply route
 

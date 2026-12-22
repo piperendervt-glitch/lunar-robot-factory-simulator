@@ -6,6 +6,8 @@
 #firstSteps strong{font-size:14px}
 #firstSteps div,#orderQueue section div{display:flex;justify-content:space-between;align-items:center;gap:6px}
 #firstSteps b{font-weight:400}
+#firstSteps .tried b{color:var(--ice)}
+#firstSteps small{display:block;margin-top:5px;line-height:1.5;color:#ccdae3}
 #game :is(#firstSteps,#orderQueue) button{padding:4px 7px;min-height:27px;font-size:12px;white-space:nowrap;margin-block:1px}
 #game #orderQueue{right:var(--edge);bottom:145px;max-height:24vh;max-width:min(86vw,330px);overflow:auto;padding:7px 12px}
 #game #fieldMenu,#game #orderQueue{display:block}

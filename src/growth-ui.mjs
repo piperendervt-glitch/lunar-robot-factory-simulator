@@ -38,8 +38,8 @@ export function growthPanel(w,bus,{D,button,duration}){
  const design=w.metal.design,namesByPart=labels(D)
  const tubes=['B','C','standard'].includes(design.control)?D('Triodes ','三極管 '):''
  const chosen=namesByPart[design.bearing]+D('','軸受')+' · '+tubes+namesByPart[design.control]
- return fold('growth',D('Seed factory growth · doubling times and delays','増殖・倍加時間と待ち時間'),
-  '<div class="growthPanel"><h3>'+D('Expand · doubling times','増やす・倍加時間')+'</h3>'+table+
+ return fold('growth',D('Seed factory growth · doubling times and delays','種工場の増える速さと、待ち時間'),
+  '<div class="growthPanel"><h3>'+D('Expand · doubling times','増やす：倍になるまでの日数')+'</h3>'+table+
   '<small>'+D('Measured in Earth days since each quantity was at or below half its current value. Forecasts use growth since the first positive reading.',
    '実測は現在の半分以下だった最後の記録からの地球日数です。見込みは最初にゼロを超えた時からの伸びで計算します。')+'</small>'+
   '<h3>'+D('Waiting time · last 24 hours','いま足りないもの・直近 24 時間の待ち時間')+'</h3>'+
