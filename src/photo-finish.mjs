@@ -106,7 +106,9 @@ export function photoFinish(material,g,kind='pack'){
   material.customProgramCacheKey=()=>id
   material.onBeforeCompile=(sh,renderer)=>{
    compile.call(material,sh,renderer)
-   if(mode&1)addGrain(sh,kind)
+   // Physical lunar panels install their own finish while compiling.
+   // Detached samples, the launcher and the Ryugu pack keep the short waves.
+   if(mode&1&&!sh.fragmentShader.includes('vSheetInfo'))addGrain(sh,kind)
    if(mode&2)filterHighlights(sh)
   }
  }

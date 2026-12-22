@@ -7,7 +7,6 @@ steps, movement or re-aiming between variants.
 import json
 import subprocess
 from functools import lru_cache
-from pathlib import Path
 
 SCENES = ('day', 'low-sun', 'lamps', 'earthshine', 'base', 'base-close',
           'rover', 'remote', 'launch', 'flight', 'ryugu', 'ryugu-close',
@@ -42,19 +41,24 @@ def lighting():
 @lru_cache(None)
 def landed():
     # The lunar base and Ryugu surface are simultaneous in this campaign.
-    # Recreate the same record as tests/ryugu48.py on a fresh checkout.
-    saved = Path('logs/ryugu48/states/landed.json')
-    if saved.exists():
-        return saved.read_text(encoding='utf8')
+    # Preserve the old campaign file. Recreate it in memory when its schema
+    # predates the current simulator, as on a fresh checkout.
     return subprocess.check_output(['node', '--input-type=module', '-e', """
+        import {existsSync,readFileSync} from 'node:fs'
         import {startWorld} from './src/starts/index.mjs'
-        import {advanceTicks,command} from './src/sim.mjs'
-        const w=await startWorld('direct')
-        const orders=[{action:'touch',speed:.02}]
-        const error=command(w,'ryugu',['plan',{orders}])
-        if(error)throw Error(error)
-        advanceTicks(w,Math.round((160625800-w.t)*30))
-        process.stdout.write(JSON.stringify(w))
+        import {SAVE_VERSION,advanceTicks,command} from './src/sim.mjs'
+        const file='logs/ryugu48/states/landed.json'
+        const cached=existsSync(file)&&readFileSync(file,'utf8')
+        if(cached&&JSON.parse(cached).v===SAVE_VERSION){
+          process.stdout.write(cached)
+        }else{
+          const w=await startWorld('direct')
+          const orders=[{action:'touch',speed:.02}]
+          const error=command(w,'ryugu',['plan',{orders}])
+          if(error)throw Error(error)
+          advanceTicks(w,Math.round((160625800-w.t)*30))
+          process.stdout.write(JSON.stringify(w))
+        }
     """]).decode('utf8')
 
 
@@ -69,7 +73,7 @@ def setup(page, name):
         const {w,u,cmd}=lab
         window.photo49Landing??=JSON.stringify(w)
         const source=JSON.parse(developed?window.photo49Landed:window.photo49Landing)
-        if(source.v!==40||developed&&source.ryuguReport?.mission.surface.z!==0)
+        if(source.v!==w.v||developed&&source.ryuguReport?.mission.surface.z!==0)
           throw Error('Wrong photography fixture')
         cmd('close')
         if(u.clean)cmd('clean')

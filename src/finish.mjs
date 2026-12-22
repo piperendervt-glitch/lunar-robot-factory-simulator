@@ -4,6 +4,8 @@ import * as T from 'three'
 import {photoSize} from './depth.mjs'
 import {microMap,ceramicPaint,ceramicNormal} from './microstructure.mjs'
 import {finishMode,photoFinish} from './photo-finish.mjs'
+import {surfaceMap} from './surface-map.mjs'
+import {manufactured} from './manufactured.mjs'
 
 const span=.32
 export function foilHeight(u,v){
@@ -92,34 +94,77 @@ const finish=`
  tbn[0]=cross(tbn[1],normal);
 `
 
-export function hardwareFinish(){
+export function hardwareFinish(renderer,photos=[]){
  const materials=[],stones=[],map={value:null},micro={value:null},minLOD={value:0}
- let size=256,graphics
+ const debug={value:0}
+ const ceramic={value:null}
+ let size=256,graphics,limit=5,original,extended,filtered,filter=1
+ const stage=()=>size&&graphics?.photoFinish?limit:0
+ function setFilter(texture,value){
+  if(texture&&texture.anisotropy!==value){
+   texture.anisotropy=value
+   texture.needsUpdate=true
+  }
+ }
+ function* prepareMaps(){
+  if(!stage()||extended)return
+  original=map.value??=finishMap(size)
+  const build=surfaceMap(original)
+  for(;;){
+   const start=performance.now()
+   let part
+   do{part=build.next()}while(!part.done&&performance.now()-start<7)
+   if(typeof __QA__!=='undefined'&&__QA__)performance.measure('surface maps',{start,end:performance.now()})
+   if(part.done){
+    extended=map.value=part.value
+    setFilter(extended,filter)
+    break
+   }
+   yield
+  }
+ }
+ function selectMaps(){
+  filter=stage()>=5?Math.min(16,renderer?.capabilities.getMaxAnisotropy()||1):1
+  for(const photo of photos)setFilter(photo,filter)
+  if(original)map.value=stage()?extended||original:original
+  setFilter(extended,filter)
+  ceramic.value??=micro.value
+  if(filter>1&&ceramic.value){
+   filtered??=ceramic.value.clone()
+   setFilter(filtered,filter)
+   micro.value=filtered
+  }else micro.value=ceramic.value
+ }
  const anisotropy=()=>size?.44:0
  function panel(){
   const m=new T.MeshPhysicalMaterial({side:T.DoubleSide,vertexColors:true,
    anisotropy:anisotropy(),anisotropyRotation:Math.PI/2,clearcoat:size?1:0,
    iridescence:size?1:0,iridescenceIOR:1.48})
   materials.push(m)
+  if(typeof __QA__!=='undefined'&&__QA__&&limit!==5)m.defines.QA_STAGE=limit
   return m
  }
  const prepare=m=>photoFinish(m,graphics,'paint')
  function detail(quality,textureLevel=2,g){
-  if(finishMode(g)!==finishMode(graphics)){
+  const switchMode=finishMode(g)!==finishMode(graphics)
+  if(switchMode){
    graphics={photoFinish:g?.photoFinish,specularAA:g?.specularAA}
    for(const m of materials)prepare(m)
   }
   minLOD.value=[2,1,0,0][textureLevel]
   const n=[0,128,256,512][quality]
-  if(n===size)return
+  if(n===size){
+   if(switchMode)selectMaps()
+   return
+  }
   const changed=!!size!==!!n
   size=n
   // Programs may be reused after switching back to a previous preset.
-  const old=map.value
+  for(const old of new Set([map.value,original,extended,micro.value,ceramic.value,filtered]))old?.dispose()
+  original=extended=filtered=null
   map.value=size?finishMap(size):null
-  old?.dispose()
-  micro.value?.dispose()
-  micro.value=size?microMap(size):null
+  ceramic.value=micro.value=size?microMap(size):null
+  selectMaps()
   for(const m of materials){
    m.anisotropy=anisotropy()
    m.clearcoat=m.iridescence=size?1:0
@@ -132,9 +177,10 @@ export function hardwareFinish(){
   const prepare=m.onBeforeCompile
   m.onBeforeCompile=sh=>{
    prepare(sh)
-   sh.uniforms.uMicro=micro
+   sh.uniforms.uMicro=ceramic
    if(!size)return
-   micro.value??=microMap(size)
+   ceramic.value??=microMap(size)
+   micro.value??=ceramic.value
    sh.vertexShader='varying vec3 vStone,vAxis;\n'+sh.vertexShader
     .replace('#include <begin_vertex>','$&\nvStone=position;vAxis=normal;')
    sh.fragmentShader='varying vec3 vStone,vAxis;uniform sampler2D uMicro;\n'+sh.fragmentShader
@@ -147,14 +193,26 @@ export function hardwareFinish(){
   if(slot!=null){
    sh.uniforms.uPhotoLOD=minLOD
    sh.fragmentShader=photograph+sh.fragmentShader
+   if(stage())sh.fragmentShader=sh.fragmentShader.replace('vec4 readPaint',`
+    vec4 filteredPaint(highp sampler2DArray tex,vec3 uv,vec2 dx,vec2 dy){
+     float span=max(1e-8,length(dx)+length(dy));
+     float scale=max(1.,2.*exp2(uPhotoLOD)/(${photoSize}.*span));
+     return textureGrad(tex,uv,dx*scale,dy*scale);
+    }
+    vec4 readPaint`)
   }
   // Keep this uniform in the material's dictionary even for a program
   // without the sampler. Three reuses the last dictionary on cache hits.
   sh.uniforms.uFinish=map
   sh.uniforms.uMicro=micro
+  if(typeof __QA__!=='undefined'&&__QA__)sh.uniforms.uSurfaceView=debug
   if(!size)return
   map.value??=finishMap(size)
-  micro.value??=microMap(size)
+  if(!micro.value){
+   micro.value=ceramic.value??=microMap(size)
+   selectMaps()
+  }
+  if(stage()&&!extended)for(const _ of prepareMaps()){} // synchronous WebGL fallback
   sh.vertexShader=sh.vertexShader.replace('#include <uv_vertex>',`
    vec3 faceAxis=abs(${slot!=null?'facing'+slot:'normal'});
    vec3 part=${slot!=null?'reference'+slot:'position'};
@@ -171,6 +229,19 @@ export function hardwareFinish(){
     .replace('material.iridescence = iridescence;', 'material.iridescence = (1.-coating)*(.12*gold+.14*cell+.23*glass+.09*temper*brushed);')
     .replace('material.iridescenceThickness = iridescenceThicknessMaximum;', 'material.iridescenceThickness = 315.+52.*grain.b+26.*grit;')
     .replace('vec2 anisotropyV = anisotropyVector;','vec2 anisotropyV = anisotropyVector * (clear * brushed);'))
+  if(stage())manufactured(sh,stage())
  }
- return {detail,panel,compile,stone,prepare}
+ const api={detail,panel,compile,stone,prepare,stage,prepareMaps}
+ if(typeof __QA__!=='undefined'&&__QA__)api.manufacture=({debug:view=0,stage:level=5})=>{
+  debug.value=view
+  if(limit===level)return
+  limit=level
+  selectMaps()
+  for(const m of materials){
+   if(limit===5)delete m.defines.QA_STAGE
+   else m.defines.QA_STAGE=limit
+   m.needsUpdate=true
+  }
+ }
+ return api
 }

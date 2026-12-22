@@ -77,23 +77,36 @@ function bindPhotos(name,root,slot){
   ['scales'+slot]:{value:layers.map(([dir])=>new T.Vector2(cams[dir].span,cams[dir].far-cams[dir].near))}}
  const layout=layers.map(([dir,{rough}])=>dir+(rough?'*':'')).join(',')
  const vec=a=>'vec3('+a.join(',')+')'
- let paint=''
+ function paint(stage){
+ let code=''
  for(const [i,[dir,{rough}]] of layers.entries()){
   const {normal,right,up}=cams[dir]
-  paint+=`{
+  code+=`{
    vec3 p=vRef${slot}-centre${slot};
    vec2 dims=scales${slot}[${i}];
    float cosine=max(0.,dot(vFacing${slot},${vec(normal)}));
    vec3 uv=vec3(.5+vec2(dot(p,${vec(right)}),-dot(p,${vec(up)}))/dims.x,${i}.);
    float z=float(texture(zRef${slot},uv).r)/${farCode}.;
    float dz=(.5-dot(p,${vec(normal)})/dims.y-z)*dims.y;
-   vec4 pixel=readPaint(photo${slot},uv);
    float w=ready${slot}*step(z,1.)*pow(cosine,4.)*step(abs(dz)*cosine,dims.x*${1.5/size});
+   ${stage?`vec2 gx=dFdx(uv.xy),gy=dFdy(uv.xy);
+   if(w*photoMask>0.){
+   vec4 pixel=filteredPaint(photo${slot},uv,gx,gy);
+   ${stage>=4?`vec3 soft=textureLod(photo${slot},uv,3.).rgb;
+   float detail=dot(pixel.rgb-soft,vec3(.21,.72,.07));
+   // One projected texel at the scale of this camera. Reject differences
+   // coarser than the reference low pass.
+   float fade=1.-smoothstep(3.,8.,max(length(gx),length(gy))*${size}.);
+   heights+=vec2(min(.009,dims.x/${size}.),1.)*clamp(detail,-.35,.35)*w*fade;`:''}`
+    :`vec4 pixel=readPaint(photo${slot},uv);`}
    tint+=vec4(pixel.rgb,${rough?'pixel.a':'vSurf.y'})*w;
    weight+=w;
+   ${stage?'}':''}
   }\n`
  }
- return {refs,paint,slot,uniforms,layout,count:layers.length,done}
+ return code
+ }
+ return {refs,paint,slot,uniforms,layout,count:layers.length,done,map}
 }
 
 // Earth follows the Sun and its optional second shadow camera. Leave
@@ -113,7 +126,8 @@ export function indirectShader(src){
 function paintMaterial(glow,enable,sets,key,clip,finish){
  const material=finish?finish.panel():new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide})
  material.userData.hardware=true
- material.defaultAttributeValues={visibility:[1,1],stowed:[1,1],dust:[0],finish:[0,0,0]}
+ material.defaultAttributeValues={visibility:[1,1],stowed:[1,1],dust:[0],finish:[0,0,0],
+  chart:[0,0,0,0],chartInfo:[0,0,0,0],edgeDist:[100,100,100]}
  material.clippingPlanes=clip
  material.customProgramCacheKey=()=>key
  material.onBeforeCompile=sh=>{
@@ -122,6 +136,8 @@ function paintMaterial(glow,enable,sets,key,clip,finish){
   let vary='varying vec3 vSurf,vFinish;varying vec3 vExposure;',samplers=''
   let bind='vSurf=surf;vFinish=vec3(finish.x,finish.yz/255.);vExposure=vec3(mix(stowed,visibility,uEnable.z),dust);'
   let paint='vec4 basePaint=vec4(diffuseColor.rgb,vSurf.y);'
+  const stage=finish?.stage()
+  if(stage)paint+='float printed=0.;vec2 relief=vec2(0.);'
   for(const {slot:i,uniforms,paint:code,count} of sets){
    Object.assign(sh.uniforms,uniforms)
    attributes+=`attribute vec3 reference${i},facing${i};`
@@ -131,7 +147,10 @@ function paintMaterial(glow,enable,sets,key,clip,finish){
     uniform float ready${i};uniform vec3 centre${i};uniform vec2 scales${i}[${count}];`
    paint+=`{
     vec4 tint=vec4(0.);float weight=0.;
-    ${code}
+    ${stage?'vec2 heights=vec2(0.);':''}
+    ${code(stage)}
+    ${stage?`printed=max(printed,step(1e-7,weight));
+    relief=mix(relief,heights/max(weight,1e-6),smoothstep(0.,.08,weight));`:''}
     basePaint=mix(basePaint,tint/max(weight,1e-6),photoMask*smoothstep(0.,.08,weight));
    }`
   }
@@ -158,14 +177,14 @@ function paintMaterial(glow,enable,sets,key,clip,finish){
 // powered emitters, exposure history or projected weathering.
 export const specimenPaint=()=>paintMaterial({value:0},{value:new T.Vector3(0,0,1)},[],'specimen',null)
 
-export function surfaces(glow,layer){
+export function surfaces(glow,layer,renderer){
  const enable={value:new T.Vector3(1,1,1)},materials=new Map(),baked=new Map(),photos=new Map()
  for(const name of Object.keys(__TEXTURES__)){
   photos.set(name,bindPhotos(name,model(name),name==='lander-closed'?1:0))
  }
  photosReady=Promise.all(Array.from(photos.values(),p=>p.done))
  if(__QA__)photosReady.then(()=>performance.mark('surface images ready'))
- const finish=hardwareFinish(),rigs=[]
+ const finish=hardwareFinish(renderer,Array.from(photos.values(),s=>s.map)),rigs=[]
  let rich=true
  const build=fn=>rich?withDetail(fn):fn()
  const metal=paintMaterial(glow,enable,[],'metal',null,finish)
@@ -228,5 +247,6 @@ export function surfaces(glow,layer){
  }
  // The wire printer and the sintering bed can run concurrently.
  const wirePrint=plane=>paintMaterial(glow,enable,[],'metal',[plane],finish)
- return {enable,metal,bind,assembly,detail,build,wirePrint}
+ return {enable,metal,bind,assembly,detail,build,wirePrint,prepareMaps:finish.prepareMaps,
+  ...(__QA__?{manufacture:finish.manufacture}:{})}
 }

@@ -32,6 +32,7 @@ import {pressureChanges} from './sim-bridge.mjs'
 import {ejectaSample} from './impact.mjs'
 import {pack as packGeometry,scoopAt,boomAt,updateNormals} from './assemblies.mjs'
 import {surfaces} from './surface.mjs'
+import {attachCharts,retainPose} from './surface-chart.mjs'
 import {useFinish,scuff,settledDust} from './microstructure.mjs'
 import {stain,DESCENT_JETS,trailingAxle,onGarageFloor,supplyRing,scour,EJECTA} from './deposition.mjs'
 import {terrainLight,horizon,EARTH_DIR,SOLAR,SOIL,RAIL,terminal,SUPPLY,supplyHeight,panel} from './physics.mjs'
@@ -62,6 +63,7 @@ const tipRotation=({nx,ny,angle})=>new T.Quaternion().setFromAxisAngle(V(-ny,nx,
 // material, occlusion and coating on their original vertices.
 function articulate(mesh,fn){
  const g=mesh.geometry,p=g.attributes.position
+ retainPose(g)
  const data=geometry(g.userData.detailed?()=>withDetail(fn):fn)
  if(data.length!==6*p.count)throw new Error('Articulation changed the mesh topology')
  for(let i=0;i<p.count;i++)p.setXYZ(i,data[i*6],data[i*6+1],data[i*6+2])
@@ -406,7 +408,26 @@ export function view(canvas){
  const uGlow={value:1}
  const layer=new T.Plane(V(0,0,-1),0)
  renderer.localClippingEnabled=true
- const {metal,bind,assembly,enable,detail,build,wirePrint}=surfaces(uGlow,layer)
+ const hardware=surfaces(uGlow,layer,renderer)
+ const {metal,bind,assembly,enable,detail,build,wirePrint,prepareMaps}=hardware
+ // Do this before Three uploads geometry. A newly installed machine may
+ // first appear outside a quality switch. Ignore stone, icons and low LODs.
+ function* prepareSurfaces(){
+  yield* prepareMaps()
+  const pending=new Set()
+  scene.traverseVisible(o=>{
+   const g=o.geometry
+   if(g?.userData.detailed&&!g.attributes.chart&&o.material?.isMeshPhysicalMaterial&&o.material.userData.hardware)
+    pending.add(g)
+  })
+  let start=performance.now()
+  for(const g of [...pending].sort((a,b)=>a.attributes.position.count-b.attributes.position.count)){
+   const at=__QA__?performance.now():0
+   attachCharts(g)
+   if(__QA__)performance.measure('surface charts',{start:at,end:performance.now()})
+   if(performance.now()-start>9){yield;start=performance.now()}
+  }
+ }
  const pack=fn=>build(()=>packGeometry(fn))
  const soil=new T.MeshStandardMaterial({color:new T.Color(.14,.134,.126),roughness:1});soil.onBeforeCompile=sh=>{sh.fragmentShader=lunar(sh.fragmentShader);solarShader(sh)}
  const add=(p,o,...v)=>{p.add(o);return loc(o,...v)}
@@ -552,6 +573,7 @@ export function view(canvas){
   const d=j.dest,len=3*clamp((j.q-PLANT.place)/unroll(j))
   loc(opening,d.x,d.y+filmOffset(d),d.z)
   const p=opening.sheet.geometry.attributes.position,full=component('blanket').attributes.position
+  retainPose(opening.sheet.geometry,full.array)
   if(opening.job!==j){
    // A recovered roll keeps the dust already on each portion of the tape.
    p.copyArray(full.array);stain(opening.sheet.geometry,'plant',j);opening.job=j
@@ -1866,16 +1888,19 @@ export function view(canvas){
   cam.updateProjectionMatrix()
   const sight=terrainLight(s,cam.position.x,cam.position.y,cam.position.z,w)
   sky.update(cam,direction,Q,sight)
-  // A mirror used to see the new finish with the previous frame's
-  // indirect-light defines, linking a set of one-frame-only programs.
+  if(graphics?.photoFinish&&!prepare)for(const _ of prepareSurfaces()){}
   lighting=detector.configure(scene,graphics)
-  reflect(reflectors,cam,direction,rotation,u.graphics,prepare)
+  // A polished part in a mirror sees the same ground and sky as in the
+  // main view. Sharing the PMREM layout also avoids a second set of links.
+  const sharedSky=land&&graphics?.photoFinish&&graphics.localSky&&!fixed&&!u.helmet
+  if(!sharedSky)reflect(reflectors,cam,direction,rotation,u.graphics,prepare)
   const noLink=w.radio&&(!w.radio.mbps||w.radio.report)
   u.offline=!!fixed&&(u.observe==='rover'?!!noLink||!busState.camera||!!w.radio&&!w.radio.local[w.camera]:u.observe==='mast'&&
    (!!noLink||w.tip||w.opticsDamage>=1||!busState.loads.some(l=>l.id==='science'&&l.fraction===1)))
   suitView.update(w,u,cam)
   if(u.offline)renderer.clear()
   else surround.withMap(scene,graphics,land?{w,goal,fill,earthshine}:null,()=>{
+   if(sharedSky)reflect(reflectors,cam,direction,rotation,u.graphics,prepare)
    if(u.helmet)suitView.draw(u,cam,(eye,viewport)=>{
     sky.update(eye,direction,Q,sight)
     expose(scene,eye,direction,rotation,viewport?dt/2:dt,u,viewport)
@@ -1936,7 +1961,10 @@ export function view(canvas){
   try{draw(w,u,0)}
   finally{prepare=null;resolution=null}
   yield
-  const cold=yield* job.submit()
+  // Set up textures before the shader dictionary is created. Geometry
+  // can then be charted while the links are running in the background.
+  if(u.graphics?.photoFinish)yield* prepareMaps()
+  const cold=yield* job.submit(u.graphics?.photoFinish?prepareSurfaces:null)
   if(!cold||remoteActive||u.helmet||renderer.xr.isPresenting)return
   // The driver can still specialize programs on their first draw.
   // Exercise the real linear passes without replacing the canvas or
@@ -1960,7 +1988,7 @@ export function view(canvas){
    return z=>deckPoint(line.origin,line.direction,z)
   },
   get xr(){return renderer.xr.isPresenting},
-  info:__QA__?renderer.info:null,iconRenderer:renderer,iconHeap(){
+  info:__QA__?renderer.info:null,...(__QA__?{manufacture:hardware.manufacture}:{}),iconRenderer:renderer,iconHeap(){
    const material=looseSoil.clone()
    material.onBeforeCompile=looseSoil.onBeforeCompile
    return new T.Mesh(heapGeometry(),material)

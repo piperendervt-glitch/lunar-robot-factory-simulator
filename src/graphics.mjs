@@ -111,7 +111,7 @@ const rows=[
  ['indirectAO',2,'間接光の遮蔽','Indirect occlusion','接地と奥行きの陰を間接光だけに適用','Apply contact and depth occlusion to indirect light only'],
  ['screenBounce',2,'画面内の照り返し','Screen-space bounce','反射光が有効なとき、周囲の日なたの地色を測る','Sample nearby sunlit ground when ground bounce is enabled'],
  ['particulate',0,'粒状面の反射','Granular reflectance','リュウグウの砂と岩にも衝効果を適用','Extend the opposition effect to asteroid dust and rocks'],
- ['photoFinish',1,'材質の細部','Surface finish','金属・断熱膜・塗装などの微細な傾きと粗さ','Resolve fine slopes and roughness on metal, insulation and paint'],
+ ['photoFinish',1,'材質の作り','Manufactured surfaces','板の継ぎ目と留め具、角の面取り、加工の跡、断熱膜の折れ、材料ごとの反射','Panel joints and fasteners, bevels, machining marks, folded insulation and material reflections'],
  ['specularAA',0,'鏡面のちらつき抑制','Specular filtering','画素内の法線のばらつきから反射を広げる','Filter reflections according to normal variation within a pixel'],
  ['localSky',1,'周囲の映り込み','Local reflections','場所と太陽の向きに応じて反射する景色を更新','Update reflections for the site and sunlight direction'],
  ['microRelief',1,'砂と岩の微細な凹凸','Fine surface relief','画素で区別できる近距離に小さな起伏を重ねる','Resolve finer relief on nearby soil and stone']

@@ -75,21 +75,38 @@ export function prepareView(renderer){
   }finally{renderer.setRenderTarget(previous)}
   return programs
  }
- function* submit(){
+ function* submit(prepareSurfaces){
   const initial=renderer.info.programs.length
-  for(const pass of passes)for(const objects of [pass.batch,pass.clipped]){
-   while(objects.length){
-    const programs=batchOf(pass,objects,objects===pass.clipped)
-    for(const p of programs)while(p.program&&!p.isReady())yield
-    // ANGLE can still spend tens of milliseconds on the first uniform
-    // query after completion. Spread reflection over successive frames.
-    let start=performance.now()
-    for(const p of programs){
+  const pending=new Set()
+  // pop() the longest links first. A lander uses two projection sets.
+  const weight=o=>o.geometry?.attributes.reference1?3:o.geometry?.attributes.reference0?2:
+   o.material?.userData?.hardware&&o.material.isMeshPhysicalMaterial?1:0
+  function* finishBatch(){
+   while(pending.size){
+    const start=performance.now()
+    for(const p of pending){
+     if(p.program&&!p.isReady())continue
+     // Reflection can still block after ANGLE reports completion.
      if(p.program)p.getUniforms()
-     if(performance.now()-start>8){yield;start=performance.now()}
+     pending.delete(p)
+     if(performance.now()-start>8)break
     }
+    if(pending.size)yield
    }
   }
+  for(const pass of passes)for(const objects of [pass.batch,pass.clipped]){
+   if(prepareSurfaces)objects.sort((a,b)=>weight(a)-weight(b))
+   while(objects.length){
+    const before=renderer.info.programs.length
+    for(const p of batchOf(pass,objects,objects===pass.clipped))pending.add(p)
+    // Keep independent links in flight while ANGLE compiles the larger
+    // material programs. Still give the compositor a frame between bursts.
+    if(!prepareSurfaces)yield* finishBatch()
+    else if(renderer.info.programs.length!==before)yield
+   }
+  }
+  if(prepareSurfaces)yield* prepareSurfaces()
+  yield* finishBatch()
   return renderer.info.programs.length!==initial
  }
  return {collect,submit}

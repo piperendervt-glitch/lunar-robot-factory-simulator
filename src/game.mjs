@@ -3727,6 +3727,7 @@ if(__QA__){
    for(const _ of drawFrame(0,true))await new Promise(requestAnimationFrame)
   },
   sampleCatalog(){return productImages.sample([...document.querySelectorAll('#shapeList img')])},
+  manufacture(options){stage.manufacture(options)},
   run(s){if(!modal&&!paused)advance(Math.round(30*s));readout()},
   benchmark(dt,now=performance.now()){
    play(dt)

@@ -22,7 +22,9 @@ export const finishes={
  '112333':[0,.074,0,9],'050911':[0,.068,0,9],'07090a':[0,.83,0,7]
 }
 const legacy={a3acb8:1,'586574':2,c9cfd3:1,'8a949d':3,edb84d:4,f3f1e8:10,e4e7e9:6,
- '194388':8,'265098':8,ffa128:11,de511b:11,'377c94':11,ffd779:11}
+ '194388':8,'265098':8,ffa128:11,de511b:11,'377c94':11,ffd779:11,
+ '242d38':12,'17202c':12,'111922':13,'74faff':13,'4de3af':13,
+ '384351':14,'454e56':14,b77943:15}
 const palette=new Map()
 function surface(rgb){
  if(!palette.has(rgb)){
@@ -30,7 +32,7 @@ function surface(rgb){
   const [metal,rough,emit,id]=finishes[hex]||SURF[hex]||[0,.6,0]
   // Only the original broad paint and fabric surfaces receive the
   // registered picture. Never stamp a photograph onto new wire or foil.
-  const code=id??legacy[hex]??0
+  const code=id??legacy[hex]??16
   palette.set(rgb,[metal,rough,emit,code+(id==null&&[6,10,11].includes(code)?32:0)])
  }
  return palette.get(rgb)
@@ -70,8 +72,8 @@ function smoothLoad(g){
  corners.forEach((s,i)=>n.setXYZ(i,s.x,s.y,s.z))
 }
 export function pack(fn){
- const bands=detailed?[]:undefined
- const arr=geometry(fn,bands),n=arr.length/2,p=new Float32Array(n),c=new Float32Array(n),s=new Float32Array(n)
+ const bands=detailed?[]:undefined,turns=detailed?[]:undefined
+ const arr=geometry(fn,bands,turns),n=arr.length/2,p=new Float32Array(n),c=new Float32Array(n),s=new Float32Array(n)
  const finish=new Uint8Array(n)
  for(let i=0;i<n;i+=3){
   const m=surface((Math.round(arr[2*i+3]*255)<<16)|(Math.round(arr[2*i+4]*255)<<8)|Math.round(arr[2*i+5]*255))
@@ -81,6 +83,7 @@ export function pack(fn){
  let g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(p,3));g.setAttribute('color',new T.BufferAttribute(c,3))
  g.setAttribute('surf',new T.BufferAttribute(s,3))
  if(bands?.length)g.userData.bands=bands
+ if(turns?.length)g.userData.turns=turns
  updateNormals(g)
  if(detailed&&fn===H.loadHeap)smoothLoad(g)
  g.setAttribute('dust',new T.BufferAttribute(new Float32Array(n/3),1))
