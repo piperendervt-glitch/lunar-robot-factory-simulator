@@ -69,6 +69,7 @@ body:has(#home) #surface{transform:translateX(15vw)}
 #home .ico{width:1.4em;height:1.4em}
 #home article{grid-template-columns:minmax(0,1fr)}
 #hud #home article button{white-space:normal;text-align:left}
+@media(min-width:701px){#home article:has([data-key=resume])>svg{width:clamp(48px,4.4vw,96px)}#home article:has([data-key=resume])>p{line-height:1.6}}
 #home button small{font-size:.72em;font-weight:400;opacity:.8;margin-left:.5em}
 #home article>small{font-size:13px;line-height:1.5;color:#d5e2e8;max-width:36em}
 #home article:has(small){gap:clamp(5px,1vh,12px)}

@@ -41,7 +41,7 @@ export function seedTasks(w,seen,{D}){
  ]
 }
 export function seedAside(w,seen,{D,button}){
- return '<section><div><strong>'+D('Try the seed factories','種工場を試す')+'</strong>'+button('hideFirst','×','',false,D('Close','閉じる'))+'</div>'+
+ return '<section><div><strong>'+D('Try the seed factories','工場を増やしてみる')+'</strong>'+button('hideFirst','×','',false,D('Close','閉じる'))+'</div>'+
   seedTasks(w,seen,{D}).map(({id,title,done})=>'<div class="'+(done?'tried':'')+'"><b>'+(done?'✓ ':'')+title+'</b>'+button('seedWhere:'+id,D('Where?','どこ？'))+'</div>').join('')+
   '<small>'+D('In any order. This trial does not touch your saved mission.','好きな順でどうぞ。体験中も、いままでの記録はそのまま残ります。')+'</small></section>'
 }

@@ -20,6 +20,7 @@ for n, (sec, d, mark, _, out, speed, zoom, *name) in enumerate(CLIPS):
     vf = [f'settb=1/{FPS},setpts=N']
     if zoom == 2: vf.append(f'gblur=sigma={16 * K}')
     if zoom in (3, 4): vf.append('crop=iw/1.2:ih/1.2:(iw-ow)/2:' + ('(ih-oh)/2' if zoom == 3 else 'ih/30') + f',scale={WIDTH}:{HEIGHT}:flags=lanczos')
+    elif zoom == 5: vf.append(f'crop=iw/1.5:ih/1.5:(iw-ow)/2:ih*0.042,scale={WIDTH}:{HEIGHT}:flags=lanczos')   # one panel
     elif zoom:   # a slow push in, without rounding the frame to whole pixels
         m = f'(0.5-0.5/(1+0.035*on/{frames}))'
         vf.append('perspective=' + ':'.join(f"{k}='{v}'" for k, v in (('x0', f'W*{m}'), ('y0', f'H*{m}'), ('x1', f'W*(1-{m})'), ('y1', f'H*{m}'), ('x2', f'W*{m}'), ('y2', f'H*(1-{m})'), ('x3', f'W*(1-{m})'), ('y3', f'H*(1-{m})'))) + ':interpolation=cubic:sense=source:eval=frame')

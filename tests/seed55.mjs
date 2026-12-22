@@ -72,7 +72,7 @@ assert.match(factoryPanel(w,rates(w),ui(true)),/いま 2 \/ 目標 2 個 · 足�
 // The title says that nothing is lost, and leaving does not save.
 for(const ja of [true,false]){
  const title=departure(true,ui(ja),starts,trials)
- assert.ok(title.indexOf('startBase:workshop')>0&&title.includes(ja?'いまの記録は消えません':'Your saved mission stays as it is'))
+ assert.ok(title.indexOf('startBase:workshop')>0&&title.includes(ja?'いまの記録は消えません':'Your saved mission is kept'))
  const [,leave]=confirmExit(ui(ja),'title',true)
  assert.ok(leave.includes('discard:title')&&leave.includes('confirm:title'))
  assert.doesNotMatch(confirmExit(ui(ja),'title')[1],/discard:title/)

@@ -1621,7 +1621,7 @@ function dialog(k,returning=false){
   s='<div id="winterDesk"></div>'
  }else if(k==='guide'){
   title=D('Field guide','月面の案内')
-  s=(inFlight()?'':flowGuide(w,u.rover,ui(),visibleObjects)+button('seedWhere:split',D('Seed factories: grow from one workshop to many','種工場：工場を増やして、別々の仕事を頼む'))+ryuguGuide(w,ui())+guideList(w,u.rover,ui()))+guide(w,ui())
+  s=(inFlight()?'':flowGuide(w,u.rover,ui(),visibleObjects)+button('seedWhere:split',D('Seed factories: grow from one workshop to many','工場を増やす：工場ごとに別々の仕事を頼む'))+ryuguGuide(w,ui())+guideList(w,u.rover,ui()))+guide(w,ui())
  }else if(crewTabs.includes(k)){
   title=D('Operations　/　People & safety','運営　/　人と安全')
   s=residentPanel(w,k,ui(),brief)

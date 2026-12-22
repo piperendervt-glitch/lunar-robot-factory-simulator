@@ -57,8 +57,9 @@ launch, the flight and Ryugu are not, because the game does not trace them.
   text carry no link, no price and no claim about realism.
 - Voice: the game's own English lines (`opening-01`, `opening-06`,
   `guide-welcome`, `guide-first`) and the eight lines in `narration.json`.
-- Panels and dialogs are enlarged 1.2 times so their text can be read on a
-  phone (the `zoom` column of the clip list).
+- Panels and dialogs are enlarged 1.2 times, and the seed factory panel 1.5
+  times, so their text can be read on a phone (the `zoom` column of the clip
+  list).
 - Captions are drawn in the edit in the style of the in-game radio captions.
   The in-game captions are hidden while filming so they do not appear twice.
 - Music: the game's flight, surface and title themes, each in its own part.

@@ -32,6 +32,7 @@ def play(browser, lang, size):
     kept = slot()
     assert kept and page.locator('#home [data-key=resume]').count() == 1
     assert value("document.querySelector('#home').scrollWidth<=innerWidth+1")
+    if size[0] > 700: assert value("document.querySelector('#home article').lastElementChild.getBoundingClientRect().bottom<=innerHeight"), 'every start fits the title'
     shot('title')
     click('startBase:workshop')
     page.wait_for_function('lab.w?.t>916*86400&&lab.w.t<917*86400')

@@ -9,7 +9,7 @@ export function departure(resume,{D,button,ico},starts=[],trials=[]){
  const labels={advanced:D('From a developed base','発展した基地から'),ready:D('Ready for Ryugu','送り出しの準備が整った基地から'),
   arrival:D('Above Ryugu · from the Moon','リュウグウの上空に着いた所から'),
   direct:D('Above Ryugu · direct from Earth','地球から直接リュウグウの上空に着いた所から'),
-  workshop:D('Trial · seed factories','体験版：種工場を試す')}
+  workshop:D('Trial · seed factories','体験版：工場を増やしてみる')}
  const badge='<svg viewBox="0 0 98 72" aria-hidden="true"><path d="M6 57 Q46 -30 92 57 M3 61 H95 M20 69 H76" stroke-width="5"/><path d="M30 56 L47 22 L58 44 L63 34 L76 56 Z" fill="currentColor" stroke="none"/><circle cx="69" cy="10" r="6" fill="currentColor" stroke="none"/></svg>'
  return '<div id="home"><article>'+badge+'<h1>'+D('Lunar Robot<br>Factory <span>Simulator</span>','月面ロボット<br>工場<span>シミュレーター</span>')+'</h1>'+
   '<p>'+D('From Earth, 380,000 km away, drive robots and turn lunar soil into a base. Build a factory that can keep running without deliveries from Earth.','地球から38万km。ロボットを遠隔で動かし、月の砂から基地を育てよう。目指すのは、地球からの補給なしで動き続ける工場。')+'</p>'+
@@ -17,7 +17,7 @@ export function departure(resume,{D,button,ico},starts=[],trials=[]){
   button('liftoff',D('From the first landing','最初の着陸から')+ico('go'),resume?'':'hot')+
   button('planFlight',D('Launch details','打ち上げの詳細設定')+ico('settings'))+
   trials.map(({id})=>button('startBase:'+id,'<span>'+labels[id]+'</span>'+ico('go'))+
-   '<small>'+D('A base about to grow from one workshop to two. Your saved mission stays as it is.','工場が 1 つから 2 つに増える直前の基地です。いまの記録は消えません。')+'</small>').join('')+
+   '<small>'+D('One workshop is about to become two. Your saved mission is kept.','工場が 1 つから 2 つに増える直前の基地です。いまの記録は消えません。')+'</small>').join('')+
   starts.map(({id,day})=>button('startBase:'+id,'<span>'+labels[id]+' <small>'+D('Day '+day,day+' 日目')+'</small></span>'+ico('base'))).join('')+
   (starts.length?'<small>'+D('Intro setting. These worlds were reached by automated play from the first flight.','入門設定。どれも、初便から自動操作で到達した世界です。')+'</small>':'')+
   button('luna',D('Wave plate lab','波で判定する板の実験室')+ico('go'))+

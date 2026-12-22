@@ -63,7 +63,7 @@ function assembly(w,{D,button,ja,seed}){
  }).join('')
  const more=count===lineIds.length?D('The set is complete.','一式そろっています。'):
   D((lineIds.length-count)+' kinds are still missing.','あと '+(lineIds.length-count)+' 種類です。')
- return fold('connect',D('Add a workshop: assign installed machines','工場を増やす：使う設備を選ぶ')+' · '+count+' / '+lineIds.length,
+ return fold('connect',D('Add a workshop: assign installed machines','新しい工場に使う設備を選ぶ')+' · '+count+' / '+lineIds.length,
   '<div class="seedSet"><p>'+D('One of each of the 12 Moon-made machines can become a separate workshop. The main workshop stays as it is. A new workshop does nothing until you give it a job. ',
    '月で作った 12 種類の設備を 1 台ずつ使うと、独立した工場にできます。主工場は今のまま残ります。分けただけでは動き出さず、仕事を頼むと動きます。')+'<b>'+more+'</b></p>'+
    (seed?.hidden?'':seedArt('set',D('Twelve machines become one workshop','12 台の設備が、1 つの工場になる')))+'</div>'+
@@ -130,7 +130,7 @@ function workshop(w,f,r,ui){
 }
 export function factoryPanel(w,bus,ui){
  const {D,button,seed}=ui
- return fold('seed',D('Seed factories','種工場')+' · '+D('Add workshops, give each its own work','工場を増やして、別々の仕事を頼む'),
+ return fold('seed',D('Seed factories','工場を増やす')+' · '+D('Add workshops, give each its own work','工場ごとに別々の仕事を頼む'),
   '<div id="seedDesk">'+seedGuide(w,seed||{seen:new Set()},ui)+assembly(w,ui)+
    workshop(w,null,bus.metal,ui)+
    (w.factories||[]).map((f,i)=>workshop(w,f,bus.factories?.[i],ui)).join('')+

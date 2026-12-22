@@ -127,7 +127,7 @@ export function catalogEntries(w,section,{D,ja,stone,name,descriptions={}}){
   link('luna','Wave plate lab','波で判定する板の実験室','Compare wave interference with a direct terrain calculation','波の重なりと地形からの直接計算を比較')
   link('metals:9','Triode racks','真空三極管の制御器','Amplify → heat a rack → drive a motor','増幅 → 架の予熱 → モーター制御')
   link('metals:10','Lunar machinery','月で作った機械','Specify components, then assemble','部品表で設計を選び組み立てる')
-  link('metals:11','Replicate the factory','工場の複製','Seed factory · from sieving to assembly','種工場・ふるいから組立台まで')
+  link('metals:11','Replicate the factory','工場の複製','Seed factory · from sieving to assembly','次の工場に使う 12 種類の設備・ふるいから組立台まで')
   link('metals:3','Metal 3D printer','金属3Dプリンタ','Electron beam → machining','ワイヤを積層して切削仕上げ')
   link('industry','Oxygen & compute','酸素・計算','Extractor, tank and rack','抽出装置・タンク・ラック')
   earth()

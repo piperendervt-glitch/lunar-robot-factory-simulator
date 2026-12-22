@@ -8,7 +8,7 @@ def at(sec):
     t = 0 if sec == 'B' else round(S[sec]); return f'{t // 60}:{t % 60:02d}'
 CHAPTERS = [('B', 'Launch and landing', '打ち上げから着陸まで'), ('C', 'First steps on the surface', '月面での最初の作業'),
             ('I', 'A picture for every part', '絵で選ぶ建設一覧'), ('D', 'What you can build', '建てられる物'),
-            ('S', 'Seed factories: workshops that build workshops', '種工場：工場が次の工場を作る'), ('E', 'On to the asteroid Ryugu', '小惑星リュウグウへ'),
+            ('S', 'Seed factories: workshops that build workshops', '工場が次の工場を作る'), ('E', 'On to the asteroid Ryugu', '小惑星リュウグウへ'),
             ('F', 'Difficulty settings', '難しさの設定'), ('G', 'Planning for the polar night', '月の南極の長い夜に備える')]
 EN = '''[Title]
 A Self-Replicating Lunar Factory | Factory Automation Sim in Development
