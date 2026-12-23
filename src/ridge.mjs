@@ -1,6 +1,7 @@
 // Remote lunar PV. Collector 01 carries the structure, folded tracker
 // and reel in a single load. Cable follows the actual wheel route.
 import {capacity,vehicle} from './rover.mjs'
+import {lead,leadId,leadOnAuto,withLead} from './site-lead.mjs'
 import {MOON,SUPPLY,clamp,sky,terrainLight} from './physics.mjs'
 import {ground} from './terrain.mjs'
 import {metalMass} from './metallurgy.mjs'
@@ -33,8 +34,8 @@ export function towerQuote(w,p,plan){
  const parts={pv:1,column:height,beam:4,cable:extra}
  const kg=Object.entries(parts).reduce((m,[k,n])=>m+metalMass[k]*n,0)
  const t={x,y,height,extra},end=approach(t),z=ground(x,y,w)
- const probe={...w.rovers[0],...dock}
- const trial={...w,rovers:[probe,...w.rovers.slice(1)],winter:{...w.winter,towers:[...w.winter.towers,t]}}
+ const probe={...lead(w),...dock}
+ const trial={...w,rovers:withLead(w,probe),winter:{...w.winter,towers:[...w.winter.towers,t]}}
  const path=plan?plan(trial,probe,end):[]
  let grade=0,required=spare(t),prior=dock
  for(const point of [...(path||[]),end,t]){
@@ -42,19 +43,19 @@ export function towerQuote(w,p,plan){
   prior=point
  }
  for(const [u,v] of [[1,0],[-1,0],[0,1],[0,-1]])grade=Math.max(grade,Math.abs(ground(x+u,y+v,w)-z))
- const r=w.rovers[0],metres=100*(1+extra)
+ const r=lead(w),metres=100*(1+extra)
  const site=podBlocked(w,x,y,3)||w.winter.towers.some(a=>distance(t,a)<4)||w.fission&&distance(t,w.fission)<5||
   distance(w.port,t)<5||w.aprons?.some(a=>distance(t,a)<5)||w.rovers.some(a=>distance(t,a)<2)||
   [...w.landers,w.order].some(a=>a&&distance(t,a)<3+1.6*SUPPLY[a.tier].scale)
  const err=w.tip?'down':site?'site':grade>.2?'grade':required>metres?'length':!path?'route':
-  !r||!vehicle(r).arm||vehicle(r).cap<kg||!available(w,'rover0')||w.aiAuto||r.remote||r.service||r.serviced||r.waitDock||r.load||r.hold||r.goal||r.installing||r.loading||
+  !r||!vehicle(r).arm||vehicle(r).cap<kg||!available(w,leadId(w))||leadOnAuto(w)||r.remote||r.service||r.serviced||r.waitDock||r.load||r.hold||r.goal||r.installing||r.loading||
   r.ramp||r.unloading||r.recharging||r.dig||r.grade||Math.abs(r.v)>.04?'rover':
   Object.entries(parts).some(([k,n])=>n>w.metal.stock[k])?'metal':''
  return {err,kg,parts,metres,required,grade,hub:towerHub(w,t)}
 }
 
 export function startTower(w,p,send){
- const r=w.rovers[0],towers=w.winter.towers
+ const r=lead(w),towers=w.winter.towers
  if(p==='recall'){
   const t=towers.at(-1)
   if(r?.service!=='tower'||t?.phase!=='lay'||!r.stalled)return 'state'

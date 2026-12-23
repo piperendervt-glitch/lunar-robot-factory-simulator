@@ -1,5 +1,6 @@
 // The same station packet supplies the route estimate and power desk.
 import {transfer} from './line-grid.mjs'
+import {leadLabel} from './site-lead.mjs'
 import {rates} from './power.mjs'
 import {powerChange} from './energy.mjs'
 import {SOLAR} from './physics.mjs'
@@ -62,13 +63,13 @@ export function gridInfo(w,l,ja,bus){
  }
  if(work){
   const back=work.phase==='return'
-  html+='<small>'+D('Switch replacement','開閉器交換')+' · '+
-   (back?D('Returning','帰還中'):D('Mining rover 01 + builder','採掘ローバー 01 と結合ロボットが作業中'))+'</small>'
+  html+='<small>'+(work.fix&&work.fix!=='burned'?D('Cable repair','電線の修理'):D('Switch replacement','開閉器交換'))+' · '+
+   (back?D('Returning','帰還中'):leadLabel(w,D)+D(' + builder at work',' と結合ロボットが作業中'))+'</small>'
   if(!back)html+='<button data-key="dispatchLine:'+l.id+':recall:0">'+D('Recall and cancel','撤収して取消')+'</button>'
  }else if(g.burned){
-  html+='<small>'+D('Isolate first. Mining rover 01 and a builder need one lunar Fe relay. Stock ',
-   '電源を切って採掘ローバー 01 と結合ロボットで交換します。月で作った鉄接点の継電器が 1 台必要です。在庫 ')+w.metal.stock.relayFe+
-   D('. Cable faults remain.',' 台。短絡・断線は残ります。')+'</small>'
+  html+='<small>'+D('Isolate first. The site rover and a builder need one lunar Fe relay. Stock ',
+   '電源を切って工事担当の採掘ローバーと結合ロボットで交換します。月で作った鉄接点の継電器が 1 台必要です。在庫 ')+w.metal.stock.relayFe+
+   D('. Repair cable faults separately.',' 台。短絡・断線は別に修理します。')+'</small>'
   if(g.mode==='open')html+='<div class="row">'+action('replace','Replace switch','開閉器を交換')+'</div>'
  }
  if(r)html+='<small>'+D('Relay','保護継電器')+' · '+(r.pending?D('Pulse queued','通電待ち'):r.closed?D('Closed','閉路'):D('Open','開路'))+

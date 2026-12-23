@@ -1,13 +1,13 @@
 // Endpoint transfers are committed only at model boundaries. Between
 // them the motor integrates from the saved interval origin, like the kiln.
 import {clamp,MOON} from './physics.mjs'
-import {ground,lastEdit} from './terrain.mjs'
+import {lastEdit} from './terrain.mjs'
 import {armTime,PACK} from './realism.mjs'
 import {mixOre} from './geology.mjs'
 import {railForce,railJoint,lineClimate,dist,position,cartPotential,railClearance} from './line-physics.mjs'
 import {record} from './incidents.mjs'
 import {coreControllers,relaySpec} from './elements.mjs'
-import {fill,take} from './line-dispatch.mjs'
+import {fill,take,displaced} from './line-dispatch.mjs'
 import {pipeDemand,pipeInterval,pipeStep} from './line-pipe.mjs'
 import {rampJob,loadCart,unloadCart} from './port-ramp.mjs'
 
@@ -132,13 +132,13 @@ function block(w,l,c,next){
  const eva=w.crew?.eva
  if(eva?.phase==='outside'&&Math.abs(eva.z-p.z)<1.4&&dist(p,eva)<.85&&dist(p,eva)<dist(priorPoint,eva)){
   eva.collision=w.t
-  l.fault='collision'
+  l.fault='collision';l.faultAt=c.s
   return l.fault
  }
  for(const r of w.rovers){
   if(dist(p,r)<railClearance&&dist(p,r)<dist(priorPoint,r)){
    r.damage=1
-   l.fault='collision'
+   l.fault='collision';l.faultAt=c.s
    return l.fault
   }
  }
@@ -152,7 +152,11 @@ function block(w,l,c,next){
    const prior=same?Math.abs(b.s-c.s):dist(position(l,c.s),position(other,b.s))
    if(gap>=prior&&prior>0)continue
    if(protectedLine(l)&&gap<(same?10:2))return 'block'
-   if(gap<1){l.fault=other.fault='collision';return 'collision'}
+   if(gap<1){
+    l.fault=other.fault='collision'
+    other.faultAt=b.s;l.faultAt=c.s
+    return 'collision'
+   }
   }
  }
 }
@@ -191,7 +195,7 @@ function inspect(w,l){
   const edit=l.checkedRev==null?null:lastEdit(w.terrain,l.checkedRev)
   for(const p of supports){
    if(edit&&(Math.abs(p.x-edit.x)>edit.radius||Math.abs(p.y-edit.y)>edit.radius))continue
-   if(Math.abs(ground(p.x,p.y,w)-p.z)>.08){l.fault='foundation';break}
+   if(displaced(w,p)){l.fault='foundation';l.faultAt=p.s;break}
   }
   l.checkedRev=w.terrain.rev
  }

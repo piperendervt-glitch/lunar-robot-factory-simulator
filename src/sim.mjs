@@ -3,6 +3,7 @@ import {estimatePath,roverSolar} from './rover-field.mjs'
 import {runField,orderField,clearOrders} from './field-orders.mjs'
 import {holdsGrade,awake,docked} from './realism.mjs'
 import {SETPOINT,PACK_LIMIT,BOARD_LIMIT,thermalRate} from './rover.mjs'
+import {lead,leadIndex,chooseLead} from './site-lead.mjs'
 // Game layer over the world in physics.mjs. World coordinates in metres: X east, Y north, Z up.
 // One world clock, 30 Hz mechanics. Masses are kg, power kW, stored energy kWh.
 import {startReactor,reactorArm,payCable,reactorInterval,reactorTick} from './reactor.mjs'
@@ -40,7 +41,8 @@ import {localDesk,crewControl,residentInterval,residentStep,copyCrew} from './re
 import {habitatCommand,habitatInterval,habitatStep} from './habitat.mjs'
 import {winterState,winterInterval,winterStep,winterMass,winterCommand} from './winter-plant.mjs'
 import {startTower,towerArm,payTowerCable} from './ridge.mjs'
-import {startLine,lineArm,lineFurnace,sinterLine,changeCrew,replaceSwitch} from './line-build.mjs'
+import {startLine,lineArm,lineFurnace,sinterLine,changeCrew} from './line-build.mjs'
+import {repairLine,stripLine} from './line-repair.mjs'
 import {lineInterval,lineStep} from './logistics.mjs'
 import {railClearance,position as railPosition} from './line-physics.mjs'
 import {lineCommand,collect} from './line-dispatch.mjs'
@@ -348,12 +350,12 @@ function weights(w,extra){
   parkingMoment+=carriageMass(w,index)*shift
  }
  for(const b of Object.values(w.metal?.builders||{}))cargoMass+=b.mass-PLANT.carriage
- for(const c of w.cells)if(c.berth!=null&&!w.lost.includes(c.berth)&&w.rovers[0]?.lineBuilder!==c.berth&&
+ for(const c of w.cells)if(c.berth!=null&&!w.lost.includes(c.berth)&&lead(w)?.lineBuilder!==c.berth&&
    !(active&&(w.jobs[0]?.who??w.turn)===c.berth)){
   const mass=carriageMass(w,c.berth)
   cargoMass-=mass;add(c,mass,c.x,c.y,c.z+.37)
  }
- if(w.rovers[0]?.lineBuilder!=null)cargoMass-=carriageMass(w,w.rovers[0].lineBuilder)
+ if(lead(w)?.lineBuilder!=null)cargoMass-=carriageMass(w,lead(w).lineBuilder)
  const onDeck=cargoMass-w.lost.reduce((kg,i)=>kg+carriageMass(w,i),0)-(active?carriageMass(w,w.jobs[0]?.who??w.turn):0)
  add(null,onDeck,-4.14-parkingMoment/onDeck,0,1.61)
  for(const c of w.cells){
@@ -812,43 +814,28 @@ export function remove(w,id){
  const c=cell(w,id)
  if(!c||!id&&!c.k)return 'ship'
  if(c.factory||c.berth!=null)return 'busy'
- if(w.realism.structure||c.metal||c.localTie||specs[c.k]?.lunar){
-  const rest=w.cells.filter(b=>b!==c),support={...w,cells:rest}
-  if(!c.k&&tree(support).size!==rest.length)return 'bridge'
-  if(!c.k&&rest.some(b=>b.berth!=null&&!route(support,b.id,true)))return 'bridge'
-  // Park on the remaining structure. Use the side fixture for suspended
-  // pieces which cannot be lifted straight up.
-  const below=!c.k&&rest.find(b=>b.x===c.x&&b.y===c.y&&b.z>c.z&&joined(w,c,b))
-  const access=below?sideAccess(w,c):null
-  if(below?access==null:!headroom(w,c))return 'space'
-  const path=below?route(support,below.id):c.id?rest.filter(b=>joined(w,c,b)).map(b=>route(support,b.id))
-   .filter(Boolean).sort((a,b)=>a.length-b.length)[0]:[0]
-  if(!path)return 'blocked'
-  const who=builderOrder(w).find(i=>activeBuilder(w,i))
-  if(who==null)return 'blocked'
-  const spec=specs[c.k],part=spec?{}:partInfo(c)
-  const undo=spec?0:fitting(memberMass(c),rest.filter(b=>joined(w,c,b)).length,c.tie,.002,armTime(w)).units
-  w.jobs.push({...part,reclaim:true,salvage:id||-1,undo,who,id:path.at(-1),dir:below?5:0,access,path,
-   dest:{x:c.x,y:c.y,z:c.z},h:spec?0:c.h,k:c.k,mass:spec?.mass??memberMass(c),
-   cost:spec?.print??c.cost,core:spec?.core??0,packedFeed:(spec?c.devicePacked:c.packedFeed)||0,
-   p:1,phase:'out',q:0,s:0,v:0,a:0,len:0,fixed:false})
-  w.span=null
-  return ''
- }
- if(c.k){
-  w.feed+=specs[c.k].print;w.cores+=specs[c.k].core;repack(w,c)
-  w.packedFeed+=c.devicePacked||0;w.spares+=spareMass(c.k);delete c.devicePacked
-  delete w.policy['cell'+id]
-  c.k='';delete c.slide;delete c.plantDust;delete c.damage;delete c.kelvin
- }
- else{
-  let list=w.cells.filter(q=>q!==c),seen=new Set([list[0]])
-  for(let a of seen)for(let b of list)if(joined(w,a,b))seen.add(b)
-  if(seen.size!==list.length)return 'bridge'
-  w.feed+=c.cost;w.packedFeed+=c.packedFeed||0;w.cells=list
-  returnMetal(w,c)
- }
- w.span=null;w.rev++;event(w,'reclaim');return ''
+ // A builder unlocks, folds and carries every piece back at any realism.
+ const rest=w.cells.filter(b=>b!==c),support={...w,cells:rest}
+ if(!c.k&&tree(support).size!==rest.length)return 'bridge'
+ if(!c.k&&rest.some(b=>b.berth!=null&&!route(support,b.id,true)))return 'bridge'
+ // Park on the remaining structure. Use the side fixture for suspended
+ // pieces which cannot be lifted straight up.
+ const below=!c.k&&rest.find(b=>b.x===c.x&&b.y===c.y&&b.z>c.z&&joined(w,c,b))
+ const access=below?sideAccess(w,c):null
+ if(below?access==null:!headroom(w,c))return 'space'
+ const path=below?route(support,below.id):c.id?rest.filter(b=>joined(w,c,b)).map(b=>route(support,b.id))
+  .filter(Boolean).sort((a,b)=>a.length-b.length)[0]:[0]
+ if(!path)return 'blocked'
+ const who=builderOrder(w).find(i=>activeBuilder(w,i))
+ if(who==null)return 'blocked'
+ const spec=specs[c.k],part=spec?{}:partInfo(c)
+ const undo=spec?0:fitting(memberMass(c),rest.filter(b=>joined(w,c,b)).length,c.tie,.002,armTime(w)).units
+ w.jobs.push({...part,reclaim:true,salvage:id||-1,undo,who,id:path.at(-1),dir:below?5:0,access,path,
+  dest:{x:c.x,y:c.y,z:c.z},h:spec?0:c.h,k:c.k,mass:spec?.mass??memberMass(c),
+  cost:spec?.print??c.cost,core:spec?.core??0,packedFeed:(spec?c.devicePacked:c.packedFeed)||0,
+  p:1,phase:'out',q:0,s:0,v:0,a:0,len:0,fixed:false})
+ w.span=null
+ return ''
 }
 export const selectSite=(w,tier)=>landingSite(w,tier,p=>plan(w,dock,p))
 export function order(w,tier,items,point=null,input){
@@ -1406,7 +1393,7 @@ function stalled(w,r,cause,obstacle){
 // Release its power demand and publish the same incident as a road stop.
 function armEvent(w,type){
  if(type!=='stalled')return event(w,type)
- const r=w.rovers[0]
+ const r=lead(w)
  idleDrive(w,r)
  stallReport(w,r)
 }
@@ -1423,7 +1410,7 @@ function contactName(w,x,y){
 export function retry(w,vehicle=null){
  for(const [i,r] of w.rovers.entries())if(r.stalled&&(vehicle==null||vehicle===i)){
   if(r.stalled===true||r.stalled.id===-4&&r.stalled.pod==null)delete r.stalled
-  else if(!i&&r.stalled.id===-5&&w.lineWork?.town&&['unload','resumeDig'].includes(w.lineWork.phase)){
+  else if(i===leadIndex(w)&&r.stalled.id===-5&&w.lineWork?.town&&['unload','resumeDig'].includes(w.lineWork.phase)){
    // A parked collector may have moved since dispatch. On explicit
    // retry use the same bay and current access check as a fresh trip.
    const p=townStand(w,w.lineWork.bays[0])
@@ -1738,10 +1725,11 @@ function drive(w,r,i,keys,grid,bus){
  const walker=w.crew?.eva
  const contact=walker?.phase==='outside'&&blocked(walker,travelClearance.walker)&&Math.abs(walker.z-ground(nextX,nextY,w))<1.2
  if(contact){walker.collision=w.t;r.damage=1;record(w,'failure','rover'+i,'collision')}
- const hitRail=w.lines?.length&&w.lines.find(l=>l.kind==='rail'&&l.ready&&l.carts.some(c=>blocked(railPosition(l,c.s),railClearance)))
+ let struck
+ const hitRail=w.lines?.length&&w.lines.find(l=>l.kind==='rail'&&l.ready&&(struck=l.carts.find(c=>blocked(railPosition(l,c.s),railClearance))))
  if(hitRail){
   if(hitRail.fault!=='collision')record(w,'failure','line'+hitRail.id,'collision')
-  hitRail.fault='collision';r.damage=1
+  hitRail.fault='collision';hitRail.faultAt=struck.s;r.damage=1
  }
  const hit=contact?'walker':hitRail?'rail':townBlocked(w,nextX,nextY)?'town':
   w.rovers.length>1&&roverContact(w,r,nextX,nextY)?'rover':blocked(w.fission,travelClearance.fission)?'fission':
@@ -2817,6 +2805,7 @@ export function executeCommand(w,{cmd,args,rover,field}){
   }
   case 'grade':return grade(w,...args)
   case 'retry':retry(w,rover);break
+  case 'lead':return chooseLead(w,a)
   case 'standby':{
    const vehicle=w.rovers[a]
    if(!vehicle||!a)return 'invalid'
@@ -2862,8 +2851,9 @@ export function executeCommand(w,{cmd,args,rover,field}){
   case 'blueprint':return saveBlueprint(w,a)
   case 'crew':case 'safety':case 'eva':return crewControl(w,cmd,...args)
   case 'habitat':return habitatCommand(w,...args)
-  case 'dispatchLine':return b==='recall'||b==='resume'?changeCrew(w,a,b,sendService):lineCommand(w,a,b,c,plan)
-  case 'grid':return b==='replace'?replaceSwitch(w,a,sendService):gridCommand(w,a,b,c)
+  case 'dispatchLine':return b==='recall'||b==='resume'?changeCrew(w,a,b,sendService):
+   b==='repair'?repairLine(w,a,sendService):b==='strip'?stripLine(w,a,sendService):lineCommand(w,a,b,c,plan)
+  case 'grid':return b==='replace'?repairLine(w,a,sendService,'burned'):gridCommand(w,a,b,c)
   case 'serviceArray':
    if(typeof a!=='boolean'||w.equipment.reactor&&!w.realism.remote)return 'invalid'
    w.serviceIsolated=a;w.span=null;break

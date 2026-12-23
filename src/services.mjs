@@ -7,6 +7,7 @@ import {launchCost} from './economy.mjs'
 import {wire,CABLE} from './reactor.mjs'
 import {metalMass} from './metallurgy.mjs'
 import {vehicle} from './rover.mjs'
+import {lead,leadOnAuto} from './site-lead.mjs'
 import {location,apronAt,apronIndex,siteBlocked,bermBlocked,bermArm,embankment,bermSections,BERM_LOADS} from './apron.mjs'
 import {townOccupied} from './town-space.mjs'
 import {portLoads,portInterval,portTick,hydroPump,productFlow} from './port-plant.mjs'
@@ -66,8 +67,8 @@ export function serviceQuote(w,kind){
  const p=w.port,g=p.guest
  if(w.tip)return 'down'
  if(g?.crew&&['book','pave','lay','sell','steel','connect','localLine','depart'].includes(kind))return 'occupied'
- if(kind==='berm'&&!vehicle(w.rovers[0]).width)return 'bucket'
- if(['lay','freightLay'].includes(kind)&&vehicle(w.rovers[0]).cap<SERVICE.paving)return 'payload'
+ if(kind==='berm'&&!vehicle(lead(w)).width)return 'bucket'
+ if(['lay','freightLay'].includes(kind)&&vehicle(lead(w)).cap<SERVICE.paving)return 'payload'
  if((w.maintenance?.active?.phase==='print'||w.lineWork?.phase==='print')&&(kind==='pave'||kind==='freightPrint'))return 'busy'
  if(['freightPrint','freightLay','berm'].includes(kind)){
   const site=location(w),a=apronAt(w)
@@ -85,7 +86,7 @@ export function serviceQuote(w,kind){
    }
    if(!a?.ready)return 'notReady'
   }
-  return idle(w.rovers[0])&&!w.aiAuto?'':'rover'
+  return idle(lead(w))&&!leadOnAuto(w)?'':'rover'
  }
  if(kind==='book'){
   if(g)return 'occupied'
@@ -139,7 +140,7 @@ export function serviceQuote(w,kind){
  }else if(kind==='disconnect'){
   if(!p.receiver||p.receiver==='own'&&!p.own.ready)return 'notReady'
  }else return 'invalid'
- return idle(w.rovers[0])&&!w.aiAuto?'':'rover'
+ return idle(lead(w))&&!leadOnAuto(w)?'':'rover'
 }
 
 // "send" is the same terrain-aware path planner used for crate collection.
@@ -154,7 +155,7 @@ export function startService(w,kind,send,event){
   p.work={kind,phase:'print',local:SERVICE.paving-packed,joules:SERVICE.paving*E_SINTER}
   if(kind==='freightPrint')p.work.index=apronIndex(w)
  }else if(kind==='berm'||kind==='freightLay'){
-  const r=w.rovers[0]
+  const r=lead(w)
   const start=kind==='berm'?embankment(location(w),bermSections(apronAt(w))).from:dock
   if(!send(w,r,start))return 'site'
   p.work={kind,phase:'travel',timer:0,index:apronIndex(w)}
@@ -170,7 +171,7 @@ export function startService(w,kind,send,event){
  else if(kind==='pause')p.pumping=false
  else if(kind==='fly')p.reuse=!p.reuse
  else if(kind==='recall'){
-  const r=w.rovers[0]
+  const r=lead(w)
   if(!send(w,r,dock))return 'site'
   if(p.work.kind==='reuse')p.own=null
   r.service='disconnect'
@@ -183,7 +184,7 @@ export function startService(w,kind,send,event){
  }else{
   const ship=kind==='reuse'?smallPod(w):kind==='disconnect'&&p.receiver==='own'?p.own:p.guest
   const target=kind==='disconnect'?atRamp(ship):dock
-  const r=w.rovers[0]
+  const r=lead(w)
   if(!send(w,r,target))return 'site'
   if(kind==='localLine'){w.metal.stock.cable--;p.localLine=true;kind='connect'}
   if(kind==='steel')w.metal.stock.plate-=6

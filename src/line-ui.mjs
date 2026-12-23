@@ -6,6 +6,8 @@ import {routeBill} from './production-items.mjs'
 import {inkFor,routeAt} from './line-chart.mjs'
 import {gridOptions,gridInfo} from './line-grid-ui.mjs'
 import {siteList} from './line-dispatch.mjs'
+import {leadLabel} from './site-lead.mjs'
+import {repairQuote,stripQuote} from './line-repair.mjs'
 
 const names={road:['Sintered road','焼結舗装路'],rail:['Freight rail','貨物レール'],rope:['Ropeway','索道'],
  pipe:['Pipeline','配管'],grid:['Feeder','連系線']}
@@ -24,9 +26,16 @@ const reasons={
  power:['No power','停電'],empty:['Empty inlet','入口に在庫なし'],full:['Outlet full','出口満杯'],foundation:['Ground failure','地盤崩落'],
  site:['Check endpoints and obstacles','端点・障害物を確認'],switch:['Transfer blocked','積替え不可'],relay:['Contact failure','接点故障'],
  dock:['Start at the dock or a terminus','ドックまたは既設の終点から開始'],grade:['Slope or turn limit','勾配・曲率限界'],
- metal:['Missing materials','資材不足'],rover:['Free mining rover 01','作業できる採掘ローバー 01 が必要です'],builder:['Needs free builder','空き結合ロボットが必要'],
+ metal:['Missing materials','資材不足'],rover:['The site rover must be free','工事担当の採掘ローバーの手が空いていません'],builder:['Needs free builder','空き結合ロボットが必要'],
  motor:['Motor worn out','モーター摩耗'],short:['Short circuit','短絡'],break:['Open wire','断線'],charge:['Charging','充電中'],
- emptyPack:['Battery empty','電池切れ'],busy:['Busy','作業中'],range:['Check length / input','延長・入力を確認'],furnace:['Needs furnace','焼結炉が必要']}
+ emptyPack:['Battery empty','電池切れ'],
+ single:['Single track · two carts cannot pass','単線では台車2台がすれ違えず止まります'],
+ rebuild:['Parts alone cannot fix this. Take the route up and lay it again','部品の交換では直りません。撤去して敷き直してください'],
+ occupied:['Move the rover beside the cart first','先に台車のそばのローバーをどかしてください'],
+ dependent:['Take up the branches first','先に枝分かれした先の路線を撤去してください'],
+ loaded:['Empty the transfer bin and the line first','積替え場と路線の中身を先に空にしてください'],
+ assigned:['Release the rover or crane working here first','配車とクレーンの接続を先に解除してください'],
+ running:['Stop the route first','先に運転を止めてください'],busy:['Busy','作業中'],range:['Check length / input','延長・入力を確認'],furnace:['Needs furnace','焼結炉が必要']}
 const status=(a,D)=>a?reasons[a]?D(...reasons[a]):a:''
 const fmt=(v,n=1)=>Number(v||0).toFixed(n)
 const xy=p=>fmt(p.x)+', '+fmt(p.y)
@@ -85,7 +94,7 @@ export function lineEditor(w,d,{D,ja,button,duration}){
   if(kind==='rope')html+=stat(D('Peak tension / sag','最大張力 / 垂れ'),fmt(Math.max(...q.spans.map(a=>a.tension)),0)+' N · '+fmt(Math.max(...q.spans.map(a=>a.sag)),2)+' m')
   if(kind==='grid')html+=gridInfo(w,q,ja)
   html+=routeBill(w,q,stock,n=>fmt(n,2),{D,button,ja})+
-   '<small>'+D('Need / stock · mining rover 01 + builder ','必要量 / 在庫　採掘ローバー 01＋結合ロボット ')+(q.builder==null?'—':builderLabel(q.builder))+'</small>'
+   '<small>'+D('Need / stock · ','必要量 / 在庫　')+leadLabel(w,D)+D(' + builder ','＋結合ロボット ')+(q.builder==null?'—':builderLabel(q.builder))+'</small>'
  }
  if(q?.err||q?.warn)html+='<div class="caution">'+[q.err,q.warn].filter(Boolean).map(a=>status(a,D)).join(' · ')+'</div>'
  if(w.terrain.estimated)html+='<small>'+D('Unsampled terrain. Checked on receipt.','未観測の地形は平面で概算。指示到着時に再判定。')+'</small>'
@@ -101,6 +110,8 @@ export function lineStatus(w,l,{D,ja,button},bus){
  if(!l.ready){
   const j=l.paused||w.lineWork
   if(!l.paused&&j?.id===l.id)html+=blockedWork(w,D,button)
+  if(l.strip)return html+stat(D('Work','施工'),l.paused?D('Paused','中断中'):j?.phase==='recall'?D('Returning','撤収中'):D('Taking up · trip ','撤去中・運搬 ')+(j?.trip||0))+
+   stat(D('Returned to dock','ドックに回収済み'),fmt(j?.stored)+' / '+fmt(l.kg)+' kg')
   return html+stat(D('Work','施工'),l.paused?D('Paused','中断中'):j?.phase==='recall'?D('Returning','撤収中'):
    j?.phase==='print'?D('Firing','焼結中')+' '+fmt(j.left/1e6)+' MJ':
    D('Trip ','運搬 ')+(j?.trip||0)+' / '+l.trips)+stat(D('At dock / installed','ドック / 据付済み'),fmt(j?.stored)+' / '+fmt(j?.installed)+' kg')
@@ -120,6 +131,35 @@ export function lineStatus(w,l,{D,ja,button},bus){
   stat(D('Line / remote header','管内 / 末端槽'),fmt(l.transit,4)+' / '+fmt(l.tank,4)+' kg')+
   stat(D('Leaks / vapour','漏れ / 蒸発'),fmt(l.leaked,6)+' / '+fmt(l.vented,4)+' kg')+
   (l.options.fluid==='water'?stat(D('Ice sublimated','凍結後の昇華'),fmt((l.sublimed||0)*1e6,3)+' mg'):'')
+ return html
+}
+// Repairs and removal are orders to the same crew that lays routes.
+function upkeep(w,l,ui){
+ const {D,button,ja}=ui
+ if(!l.ready)return ''
+ const order=(k,label,q,main='')=>button('dispatchLine:'+l.id+':'+k+':0',label,main,!!q.err)
+ const why=q=>q.err?' <small class="caution">'+status(q.err,D)+'</small>':''
+ const crew=leadLabel(w,D)+D(' + builder','＋結合ロボット')
+ let html=''
+ if(w.lineWork?.replace&&w.lineWork.id===l.id){
+  if(l.grid)return ''
+  const back=w.lineWork.phase==='return'
+  return '<div>'+D('Repair · ','修理 ・ ')+(back?D('Returning','帰還中'):w.lineWork.phase==='print'?D('Firing','焼結中'):crew+D(' at work','が作業中'))+'</div>'+
+   (back?'':actions(button('dispatchLine:'+l.id+':recall:0',D('Recall and cancel','撤収して取消'))))
+ }
+ if(l.fault){
+  const q=repairQuote(w,l)
+  html+=q.err==='rebuild'?why(q):'<small>'+D('Repair by ','修理の担当　')+crew+'</small>'+
+   (Object.keys(q.parts).length?routeBill(w,q,stock,n=>fmt(n,2),{D,button,ja}):'')+
+   actions(order('repair',D('Repair','修理する'),q,'hot')+why(q))
+ }
+ const idle=l.fault||(l.grid?l.grid.mode!=='connect':l.mode==='off')
+ if(idle){
+  const q=stripQuote(w,l)
+  html+=actions(order('strip',D('Take up and recover parts','撤去して部品を回収'),q)+why(q))+
+   '<small>'+fmt(q.kg)+' kg · '+q.trips+D(' trips by ',' 往復　')+crew+
+   (q.lost?D('. Soil or water left inside is lost.','　中に残った砂や水は失われます。'):'')+'</small>'
+ }
  return html
 }
 function controls(w,l,{D,button}){
@@ -190,7 +230,7 @@ export function network(w,ui,dispatch=false,bus){
  return '<h3>'+D('Routes · soil in 24 h','輸送区間・24時間の砂')+'　'+fmt(total)+' / 1,000 kg</h3>'+
   (dispatch?routeMap(w,D):'')+'<div class="fleetRows">'+
   w.lines.map(l=>'<article style="border-left:3px solid '+inkFor(l)+'"><div class="spread"><b class="routeName">'+linePicture(l.kind,D,l.options)+lineName(l.kind,D)+'</b>'+
-   button('locate:line:'+l.id,D('Locate','位置へ'))+'</div>'+lineStatus(w,l,ui,bus)+(dispatch?controls(w,l,ui):'')+'</article>').join('')+
+   button('locate:line:'+l.id,D('Locate','位置へ'))+'</div>'+lineStatus(w,l,ui,bus)+(dispatch?controls(w,l,ui)+upkeep(w,l,ui):'')+'</article>').join('')+
   '</div>'+actions(button(dispatch?'category:logistics':'fleet',dispatch?D('Extend routes','物流設備を建設'):D('Dispatch','配車へ'))+button('schedule',D('Shifts','時間割')))
 }
 export function lineFocus(l){

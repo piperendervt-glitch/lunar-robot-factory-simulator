@@ -35,7 +35,7 @@ export function vehicleDetails(w,i,{D,button},light=rates(w).lights.rovers[i]){
    hours===0?D('Battery empty','空です'):durationLabel(hours,D)+(Number.isFinite(hours)?D(' to empty','で尽きます'):''))+
   '<br>'+D('At current sunlight and ground temperature. Receiver ','今の日照と地表温度が続く場合。待機 ')+RECEIVER+
   ' W · '+D('Heat at 293 K ','293 K の保温 ')+number(sleepHeat(a,light.surface,SETPOINT,light.cover))+' W'
- const damage=(r.coldPack?D('Cold damage · usable capacity halved','低温で電池の容量が半減'):'')+
+ const damage=(r.damage?(r.damage>=1?D('Wrecked in a collision · cannot drive','衝突で走行不能'):D('Chassis damage ','車体の損傷 ')+Math.round(100*r.damage)+'%'+D(' · slower',' ・ 動きが遅くなる'))+(r.coldPack||r.coldBoard?' ・ ':''):'')+(r.coldPack?D('Cold damage · usable capacity halved','低温で電池の容量が半減'):'')+
   (r.coldBoard?D(' · Controller failed',' ・ 制御基板が故障'):'')
  const tools=[a.relay?D('Relay antenna','中継アンテナ'):D('Basic antenna','通常アンテナ'),
   a.camera&&D('Camera','カメラ'),a.lamps&&D('Lights','照明'),a.heater&&D('Heater','保温'),a.arm&&D('Arm','ロボット腕')]
@@ -52,9 +52,9 @@ export function vehicleDetails(w,i,{D,button},light=rates(w).lights.rovers[i]){
 
 function rescueOptions(w,i,D,button){
  const r=w.rovers[i]
- if(r.kwh>.2*capacity(r)&&!r.coldPack&&!r.coldBoard||r.stale)return ''
+ if(r.kwh>.2*capacity(r)&&!r.coldPack&&!r.coldBoard&&!r.damage||r.stale)return ''
  const target='rover'+i
- const active=[w.maintenance?.active,...(w.maintenance?.queue||[])].find(j=>j?.target===target&&['jump','tow','refit'].includes(j.action))
+ const active=[w.maintenance?.active,...(w.maintenance?.queue||[])].find(j=>j?.target===target&&['jump','tow','refit','mend'].includes(j.action))
  const name=id=>id.startsWith('builder')?D('Builder ','組立ロボット ')+two(+id.slice(7)):two(+id.slice(5))
  if(active)return '<b>'+name(active.actor)+' → '+two(i)+' · '+incidentLabel(active.action,D)+'</b>'
  let actions=''
@@ -62,18 +62,21 @@ function rescueOptions(w,i,D,button){
   const fixed=actor.startsWith('builder'),j=fixed?actor:+actor.slice(5)
   const jobs=[]
   if(!fixed&&r.kwh<=.2*capacity(r))jobs.push('jump')
-  if(!fixed&&(!r.kwh||r.coldBoard))jobs.push('tow')
+  if(!fixed&&(!r.kwh||r.coldBoard||r.damage>=1))jobs.push('tow')
   if(r.coldPack||r.coldBoard)jobs.push('refit')
+  if(r.damage)jobs.push('mend')
   for(const action of jobs){
    const {err,spares}=maintenanceQuote(w,{action,actor,target})
    if(fixed&&err==='range')continue
    const label=action==='refit'?name(actor)+D(' · Replace damaged parts',' で低温故障の部品を交換')+' · '+spares+' kg':
+    action==='mend'?name(actor)+D(' · Repair the chassis',' で車体を修理')+' · '+spares+' kg':
     action==='jump'?D('Send ','')+two(j)+D(' to charge',' を現地充電に送る'):
     D('Tow with ','')+two(j)+D('',' で牽引する')
    actions+=button('rescue:'+i+':'+j+':'+action,label+(err?' · '+(incidentLabel(err,D)||err):''),'',!!err)
   }
  }
  return '<div class="roverRescue"><b>'+D('Recovery','救出')+'</b><small>'+
+  (r.damage?D('Chassis repair uses spare parts from the store.','車体の修理には、倉庫の交換部品を使います。')+' ':'')+
   D('On-site charging draws from the battery of a second rover with an arm.',
    '現地充電には、腕のある別のローバーの電池を使います。')+'</small>'+actions+'</div>'
 }

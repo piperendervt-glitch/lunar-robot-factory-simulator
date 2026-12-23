@@ -9,6 +9,7 @@ import {metalMass} from './metallurgy.mjs'
 import {elementEarth} from './elements.mjs'
 import {townCargo} from './town-cargo.mjs'
 import {dist} from './line-physics.mjs'
+import {others} from './site-lead.mjs'
 import {dock} from './realism.mjs'
 import {ground} from './terrain.mjs'
 
@@ -140,7 +141,7 @@ export function driverPlan(w,p={}){
  const q=missing.length&&seg.kg>1e6?{err:'stock',missing,parts:seg.parts,trips:seg.trips,eta:0}:
   townQuote(w,plan,{err:'',parts:seg.parts,seconds:12,who:p.who})
  const blocked=[...w.landers,...(w.ryuguLog?.landings?.filter(podOnGround)||[]),...w.buildings,...w.habitats,...w.cells,w.fission,...w.winter.towers,w.order,w.port.extra,
-  ...w.jobs.map(j=>j.dest),...w.rovers.slice(1)].filter(Boolean)
+  ...w.jobs.map(j=>j.dest),...others(w)].filter(Boolean)
  const points=survey.points.filter(a=>a.s>=from)
  const pads=[...(w.aprons||[]),...(w.port.ready||w.port.paved||w.port.guest?[w.port]:[])]
  if((extend||repair)&&points.some(a=>blocked.some(b=>dist(a,b)<(b.tier?3:2.1)+a.shoulder)||pads.some(b=>dist(a,b)<4+a.shoulder)||

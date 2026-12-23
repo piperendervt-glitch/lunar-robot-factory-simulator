@@ -1,4 +1,5 @@
 import {pose,selectSite} from './sim.mjs'
+import {leadLabel} from './site-lead.mjs'
 import {cargoSeconds} from './timing.mjs'
 import {sky,SUPPLY,MOON} from './physics.mjs'
 import {pickup} from './supply.mjs'
@@ -83,7 +84,7 @@ export function updateLanding(w,tier,D,button,duration){
   '<div class="flex wrap">'+(a?.ready?work('freightLay',D('Lay tiles','敷設')):a?.paved&&!a.damage?
    '<span class="aqua">'+D('Paved','舗装済み')+'</span>':work('freightPrint',D('Sinter 180 kg','舗装材焼結 180 kg')))+
    (bermSections(a)===BERM_LOADS?'<span class="aqua">'+D('Berm built','土手完成')+'</span>':work('berm',D('Berm 800 kg','土手 800 kg')))+watch+'</div>'+
-   '<small>'+D('Mining rover 01 · ','採掘ローバー 01・')+(a?.tiles||0)+'/9 '+D('tiles','枚')+' · '+(a?.berm.reduce((sum,b)=>sum+b.kg,0)||0)+
+   '<small>'+leadLabel(w,D)+D(' · ','・')+(a?.tiles||0)+'/9 '+D('tiles','枚')+' · '+(a?.berm.reduce((sum,b)=>sum+b.kg,0)||0)+
    D(' / 800 kg of local soil',' / 800 kg 盛土')+(task?.phase==='print'?' · '+(task.joules/1e6).toFixed(1)+' MJ':'')+'</small>'
  output.innerHTML='<div style="display:grid;gap:6px 20px;margin-top:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr))"><div>'+trajectory(dist,q,D)+
   '<small>'+D('Minimum per trip ','運搬 1 往復の下限 ')+duration(trip)+

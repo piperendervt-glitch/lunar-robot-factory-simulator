@@ -92,6 +92,8 @@ for(const preset of ['intro','standard','realistic']){
  assert.ok(c.damage>0)
  const damage=c.damage,dust=c.plantDust.slice()
  assert.equal(remove(w,id),'')
+ run(w,600)
+ assert.ok(!w.jobs.length)
  const saved=reload(w)
  assert.equal(request(saved,id,0,1,'mirror'),'')
  run(saved,2600)

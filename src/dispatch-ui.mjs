@@ -1,4 +1,5 @@
 import {builderLabel} from './builder-berths.mjs'
+import {leadIndex} from './site-lead.mjs'
 import {sidingStatus} from './build-plans.mjs'
 import {icon,vehicleIcon} from './icons.mjs'
 import {itemName,items,tierName} from './manifest.mjs'
@@ -71,8 +72,8 @@ function vehicle(w,kind,i,ui,bus){
  const title=(lunar?D('Moon-made ','月で作った'):'')+(builder?D('Builder ','結合ロボット ')+builderLabel(i):name('rover')+' '+num(i))
  const idle=D('Idle','待機中')
  const state=h?.stripped?D('Stripped','部品取り済み'):h?.failed?D('Failure','故障'):w.tip?D('Offline','停止中'):
-  w.maintenance?.active?.actor===id?jobLabel(w.maintenance.active,D):condition?condition:!available(w,id)?D('Unavailable','使用不可'):
-  builder?w.lineWork?.who===i?D('Laying route','敷設中'):w.lost.includes(i)?D('Lost','脱落'):!job?idle:
+  w.maintenance?.active?.actor===id?jobLabel(w.maintenance.active,D):!builder&&r.damage>=1?D('Wrecked in a collision · needs repair','衝突で走行不能・車体の修理が必要'):condition?condition:!available(w,id)?D('Unavailable','使用不可'):
+  builder?w.lineWork?.who===i?w.lineWork.replace?D('Repairing route','路線を修理中'):w.lineWork.strip?D('Taking up route','路線を撤去中'):D('Laying route','敷設中'):w.lost.includes(i)?D('Lost','脱落'):!job?idle:
    (job.stuck?D('Stopped','停止'):job.p<1?D('Firing','焼結中'):job.phase==='back'?D('Returning','基地に戻っています'):sidingStatus(job,D)||D('Handling','施工中'))+' #'+job.id:
   r.stale?D('No signal','通信途絶'):r.remote?D('Under manual control','遠隔操縦中'):r.stalled?D('Stuck','立ち往生'):
   r.retreat||r.jumpIn!=null||r.kwh===0||r.sliding||movingTool(r)||r.operation||r.cutDepth?roverState(w,r,i,D):
@@ -91,6 +92,11 @@ function vehicle(w,kind,i,ui,bus){
   route&&w.realism.earthOnly?'<small>'+D('Only the destination was reported.','目的地のみ受信。')+'</small>':''
  return {title,state,battery,wear,position,route,details:details+(builder?'':vehicleDetails(w,i,ui,bus?.lights.rovers[i]))}
 }
+// One vehicle drives the builder to every construction and repair site.
+function siteRole(w,i,{D,button}){
+ if(i===leadIndex(w))return w.rovers.length>1?button('siteLead:'+i,D('Site rover','工事担当'),'sel',true):''
+ return button('siteLead:'+i,D('Make site rover','工事担当にする'))
+}
 export function fleet(w,plan,ui){
  const {D,button}=ui,bus=rates(w)
  const row=(kind,i)=>{
@@ -100,7 +106,7 @@ export function fleet(w,plan,ui){
    fold(kind+i,kind==='rover'?D('Configuration, controls & recovery','構成・操作と救出'):D('Controls, location & service','操作・位置と保守'),
    '<small>'+D('Wear ','摩耗 ')+v.wear+'</small><div class="mono">'+pos(v.position)+(v.route?' → '+v.route:'')+'</div>'+v.details+
    '<div class="flex wrap">'+button('locate:'+kind+':'+i,D('Show location','位置を見る'))+button('inspect:'+kind+':'+i,D('Inspect','操作画面を開く'),'sel')+
-   exchangeLink(w,kind,i,ui)+(w.health?.[kind+i]?button('asset:'+kind+i,D('Service','保守')):'')+'</div>')+'</article>'
+   (kind==='rover'?siteRole(w,i,ui):'')+exchangeLink(w,kind,i,ui)+(w.health?.[kind+i]?button('asset:'+kind+i,D('Service','保守')):'')+'</div>')+'</article>'
  }
  const rovers=w.rovers.map((_,i)=>row('rover',i)).join('')
  const builders=Array.from({length:w.equipment.builder},(_,i)=>row('builder',i)).join('')

@@ -5,6 +5,7 @@ import {ground,iceGrade} from './terrain.mjs'
 import {surveyed} from './lola.mjs'
 import {dock,armTime} from './realism.mjs'
 import {available} from './reliability.mjs'
+import {lead} from './site-lead.mjs'
 import {dist} from './line-physics.mjs'
 import {mixOre} from './geology.mjs'
 import {PLANT} from './power.mjs'
@@ -20,6 +21,8 @@ export function take(h,kg){
  return {load:kg,ice,ore:h.ore,fe:h.fe}
 }
 const terminal=l=>l.points.at(-1)
+// A support rests on the soil, or on the block a repair crew put under it.
+export const displaced=(w,p)=>Math.abs(ground(p.x,p.y,w)+(p.shim||0)-p.z)>.08
 export const siteList=(w,l)=>w.sites.filter(s=>s.line===l.id&&s.m>0)
 function survey(w,l,plan,ice){
  const p=terminal(l)
@@ -42,7 +45,7 @@ export function lineCommand(w,id,action,value,plan){
  if(action==='skip'){
   // A failed outlet strands its own freight. Only material still at
   // this heading may change hands, and only on the player's order.
-  const j=w.lineWork,r=w.rovers[0]
+  const j=w.lineWork,r=lead(w)
   if(!l.hopper||!l.fault||!j?.town||!j.dig||j.outlet!==l.id||j.id!==value||j.phase!=='excavate'||
      r?.service!=='line'||r.lineBuilder!==j.who||r.goal||r.stalled||r.load!==j.builderKg)return 'busy'
   j.outlet=0

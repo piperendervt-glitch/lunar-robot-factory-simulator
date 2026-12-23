@@ -1,6 +1,7 @@
 // One work order at a time on the same hoist, furnace and collector
 // as the line crew. Keep the staged, on-board and installed masses separate.
 import {capacity,vehicle} from './rover.mjs'
+import {lead,others} from './site-lead.mjs'
 import {loadTrain} from './driver-load.mjs'
 import {architectureQuote,installArchitecture,shelter} from './architecture.mjs'
 import {habitatQuote,finishHabitat} from './habitat.mjs'
@@ -72,7 +73,7 @@ export function townStand(w,b){
  for(const [dx,dy] of sides){
   const p={x:b.x+dx,y:b.y+dy}
   if(surveyed(p.x,p.y)&&!landerWall(p.x,p.y)&&!townBlocked(w,p.x,p.y,.7)&&!w.landers.some(l=>dist(p,l)<footprint(l.tier)+.8)&&
-   !w.rovers.slice(1).some(r=>dist(r,p)<1.42))return p
+   !others(w).some(r=>dist(r,p)<1.42))return p
  }
 }
 export function townQuote(w,p,delivery){
@@ -97,13 +98,13 @@ export function townQuote(w,p,delivery){
   const loads=[]
   for(const [k,n] of Object.entries(q.parts)){
    if(Object.hasOwn(w.metal.stock,k)){
-    const m=n*metalMass[k],count=Math.ceil(m/Math.max(1,vehicle(w.rovers[0]).cap-builderKg))
+    const m=n*metalMass[k],count=Math.ceil(m/Math.max(1,vehicle(lead(w)).cap-builderKg))
     for(let i=0;i<count;i++)loads.push({kg:m/count,volume:m/count/SOIL.rho,earth:0})
    }else for(let i=0;i<n;i++)loads.push({kg:freight[k].mass,volume:freight[k].volume,earth:freight[k].mass})
   }
   bays.push({x,y,seconds:q.seconds,kg,loads})
  }else if(hab||patch||probe){
-  const loads=packHabitat(q.parts,vehicle(w.rovers[0]).cap-builderKg)
+  const loads=packHabitat(q.parts,vehicle(lead(w)).cap-builderKg)
   if(q.shell==='iron')loads.unshift({kg:gunKg,volume:.04,earth:0,gun:true})
   bays.push({x,y,seconds:q.seconds,kg,loads})
  }
@@ -121,26 +122,26 @@ export function townQuote(w,p,delivery){
  }
  let trips=0,travel=0
  for(const b of bays){
-  const n=b.loads?.length||Math.ceil(b.kg/Math.max(1,vehicle(w.rovers[0]).cap-builderKg))
-  if(b.loads?.some(l=>l.kg+builderKg>vehicle(w.rovers[0]).cap||l.volume>.25))q.err||='builder'
+  const n=b.loads?.length||Math.ceil(b.kg/Math.max(1,vehicle(lead(w)).cap-builderKg))
+  if(b.loads?.some(l=>l.kg+builderKg>vehicle(lead(w)).cap||l.volume>.25))q.err||='builder'
   const point=townStand(w,b)
   if(!surveyed(b.x,b.y))q.err||='range'
   if(!point)q.err||='route'
   trips+=n
   travel+=2*dist(dock,point||b)*n
   if(!transfer&&(w.order&&dist(w.order,b)<footprint(w.order.tier)+1.42||
-     w.rovers.slice(1).some(r=>Math.abs(r.x-b.x)<1.58&&Math.abs(r.y-b.y)<1.58)))q.err||='site'
+     others(w).some(r=>Math.abs(r.x-b.x)<1.58&&Math.abs(r.y-b.y)<1.58)))q.err||='site'
  }
  const missing=Object.entries(q.parts).filter(([k,n])=>!(townStock(w,k)+1e-9>=n)).map(([k])=>k)
  if(kind==='retrieve')missing.length=0
  const joules=(q.parts.feed||0)*E_SINTER
- const hauls=q.dig&&!p.outlet?Math.ceil(q.dig.spoil/Math.max(1,Math.min(140,vehicle(w.rovers[0]).cap-builderKg))):0
+ const hauls=q.dig&&!p.outlet?Math.ceil(q.dig.spoil/Math.max(1,Math.min(140,vehicle(lead(w)).cap-builderKg))):0
  const weld=q.shell==='iron'?(q.kind==='pod'?24:18)*q.mm*60:0
  const eta=joules/8000+(q.seconds+trips*12+hauls*4)*armTime(w)+(travel+2*hauls*dist(p,dock))/(w.realism.drive?.18:1.5)+
   (q.dig?q.dig.seconds+q.dig.fillSeconds:0)+weld+(probe?900:0)
  q.err||=!w.free?'lock':w.tip?'down':!bays.length?'site':w.lineWork||joules&&
   (w.jobs.some(j=>j.p<1)||w.port.work?.phase==='print'||w.maintenance?.active?.phase==='print')?'busy':
-  !w.equipment.rails||who==null||builderKg>=vehicle(w.rovers[0]).cap?'builder':joules&&!w.equipment.furnace?'furnace':
+  !w.equipment.rails||who==null||builderKg>=vehicle(lead(w)).cap?'builder':joules&&!w.equipment.furnace?'furnace':
   !collectorFree(w)?'rover':missing.length?'stock':''
  return {...q,bays,who,builderKg,kg,trips,hauls,joules,eta,missing,...(hab?{plan:p}:{})}
 }
@@ -158,7 +159,7 @@ export function saveBlueprint(w,p){
 export function startTown(w,p,send,quote){
  const q=quote??townQuote(w,p)
  if(q.err)return q.err
- const r=w.rovers[0]
+ const r=lead(w)
  if(!send(w,r,dock))return 'route'
  const j=w.lineWork={town:true,id:w.uid++,plan:{...p},who:q.who,builderKg:q.builderKg,bays:q.bays,
   onDeck:0,
@@ -242,7 +243,7 @@ export function townArm(w,r,seconds,send,event){
   return go('unload',townStand(w,b))
  }
  if(dist(r,b)>2.12)return go(j.phase,townStand(w,b))
- if(w.rovers.slice(1).some(a=>Math.abs(a.x-b.x)<1.58&&Math.abs(a.y-b.y)<1.58)){
+ if(others(w).some(a=>Math.abs(a.x-b.x)<1.58&&Math.abs(a.y-b.y)<1.58)){
   r.stalled=true;event(w,'stalled');return
  }
  if(j.phase==='fillSkip'||j.phase==='resumeDig')return moveSkip(w,j,r,arm,go,townStand,dock)

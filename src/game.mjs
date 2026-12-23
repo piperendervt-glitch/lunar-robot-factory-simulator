@@ -305,6 +305,11 @@ const name=k=>({
  '':D('Power cell','給電セル'),core:D('Precision cores','精密機器'),feed:D('Sinter feed','焼結材'),rover:D('Mining rover','採掘ローバー')
 })[k]||(specs[k]?.lunar?metalName(k,ja):undefined)
 const txt=k=>({
+ occupied:D('Move the rover beside the cart first.','先に台車のそばのローバーをどかしてください。'),
+ rebuild:D('Parts alone cannot fix this. Take the route up and lay it again.','部品の交換では直りません。撤去して敷き直してください。'),
+ loaded:D('Empty the transfer bin and the line first.','積替え場と路線の中身を先に空にしてください。'),
+ assigned:D('Release the rover or crane working here first.','配車とクレーンの接続を先に解除してください。'),
+ running:D('Stop the route first.','先に運転を止めてください。'),
  dependent:D('Cancel the dependent plan first.','この部材に依存する予定を先に取り消してください。'),
  noBlade:D('This rover has no bucket.','バケットを搭載していません。'),
  noSoil:D('The tray is empty.','荷台が空です。'),
@@ -1109,21 +1114,23 @@ function readout(){
  }else if(!r){
   action=button('earth',ico('go')+D('Earth desk','地球との窓口'),'hot')
  }else if(w.health?.['rover'+u.rover]?.failed){
-  action=button('station:health',D('Mining rover 01 stopped · service','採掘ローバー 01 故障停止・保守へ'),'hot')
+  action=button('station:health',roverName(u.rover)+D(' stopped · service',' 故障停止・保守へ'),'hot')
+ }else if(r.damage>=1){
+  action=button('fleet',roverName(u.rover)+D(' wrecked · arrange a repair',' 衝突で走行不能・修理を手配'),'hot')
  }else if(drive&&!onSupplyRun(r)){
   const pending=u.sent?.[u.rover]||[...(w.uplink||[]),...(w.radio?.queue||[])].some(c=>c.rover===u.rover&&['target','operate','tool','stop'].includes(c.cmd))
   action=cockpit(w,u.rover,eta.active,ui(),pending)
  }else if(r.unloading){
-  action=meter(D('Mining rover 01','採掘ローバー 01'),D('Unloading','荷下ろし中'))
+  action=meter(roverName(u.rover),D('Unloading','荷下ろし中'))
  }else if(onSupplyRun(r)&&steerStalled(r)){
   action=button('retryOne:'+u.rover,D('Retry delivery','運搬を再始動'),'hot')+button('notices',D('Notices','知らせ'))
   if(!drive)action+=button('helm',D('Drive rover','ローバーを運転')+' '+two(u.rover+1),'main')
  }else if(onSupplyRun(r)){
-  action=meter(D('Mining rover 01','採掘ローバー 01'),cargoTask(r))+button('ops',D('More','運営'),'main')
+  action=meter(roverName(u.rover),cargoTask(r))+button('ops',D('More','運営'),'main')
   if(!drive&&c)action+=button('m:build',D('Build','建設へ'),'hot')
  }else{
   const load=D('Load ','積載 ')+r.load.toFixed(1)+' kg'
-  action=meter(j?D('Builder','結合ロボット'):w.progress?D('ASSEMBLY','生産'):D('Mining rover 01','採掘ローバー 01'),j?work:w.progress?Math.floor(100*w.progress)+'%':load,prog)
+  action=meter(j?D('Builder','結合ロボット'):w.progress?D('ASSEMBLY','生産'):roverName(u.rover),j?work:w.progress?Math.floor(100*w.progress)+'%':load,prog)
   action=button('guide',D('Guide','案内')+'　'+key('guide'))+button('atlas',D('Map','地図')+'　'+key('atlas'))+
    button('helm',D('Drive rover','ローバーを運転')+' '+two(u.rover+1),'main')
  }
@@ -1303,8 +1310,9 @@ const tierName=k=>classLabel(k,ja)
 const credits=x=>x.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+' Cr'
 const litres=m3=>Number((1000*m3).toFixed(3))
 const serviceTask=k=>({terminal:D('Spaceport works','宇宙港の工事'),tower:D('Ridge PV','発電塔の敷設'),steel:D('Deliver steel','鋼材を搬入'),maintenance:D('Service','保守作業中'),reactor:D('Reactor work','原子炉の設置・遮蔽'),freightPrint:D('Firing cargo tiles','補給場の舗装板を焼結'),freightLay:D('Paving freight pad','補給場の敷設'),berm:D('Building berm','土手工事'),pave:D('Firing tiles','舗装板を焼結中'),lay:D('Paving','舗装中'),connect:D('Connecting cable','ケーブル接続中'),disconnect:D('Recovering cable','ケーブル回収中'),reuse:D('Refuelling setup','給油の準備中')})[k]
+const roverName=i=>D('Mining rover ','採掘ローバー ')+two(i+1)
 const onSupplyRun=r=>!!(r&&(r.service||r.freight||r.loading||r.installing||r.ramp||r.goal?.id===-4||r.stalled?.id===-4))
-const cargoTask=r=>podJob(r)!=null?podTask(r,D):r.service==='line'?(r.stalled?D('Stuck','立ち往生'):w.lineWork?.replace?D('Replacing switch','開閉器交換中'):w.lineWork?.phase==='print'?D('Sintering','焼結中'):w.lineWork?.town?D('Construction','建築中'):D('Laying line','敷設中'))+' #'+w.lineWork?.id:
+const cargoTask=r=>podJob(r)!=null?podTask(r,D):r.service==='line'?(r.stalled?D('Stuck','立ち往生'):w.lineWork?.replace?w.lineWork.fix&&w.lineWork.fix!=='burned'?D('Repairing route','路線を修理中'):D('Replacing switch','開閉器交換中'):w.lineWork?.strip?D('Taking up route','路線を撤去中'):w.lineWork?.phase==='print'?D('Sintering','焼結中'):w.lineWork?.town?D('Construction','建築中'):D('Laying line','敷設中'))+' #'+w.lineWork?.id:
  r.service==='terminal'&&w.port?.work?.task==='ryugu'?D('Loading the Ryugu flight','リュウグウへ送る機材と燃料を積み込み中'):
  r.haul?D('Transfer #','積替え #')+r.haul+' · '+kg(r.load)+' kg':
  r.service?serviceTask(r.service):r.waitDock?D('Waiting for the hopper','ホッパーの空き待ち'):r.stalled?D('Stopped','立ち往生'):r.ramp?D('Disembarking','降車中'):r.loading?D('Loading','積み込み中'):
@@ -2927,6 +2935,11 @@ function dispatch(key){
    if(!err)plan.splice(+value,1)
    else $('jobError').textContent=txt(err)
   }
+ }
+ else if(cmd==='siteLead'){
+  err=command(w,'lead',[+value],null)
+  if(!err)save()
+  dialog(w.radio||err?'':modal)
  }
  else if(cmd==='autoCharge'||cmd==='rescue'){
   const i=+value

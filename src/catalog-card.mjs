@@ -170,7 +170,7 @@ export function catalogStatus(w,u,cmd,ui,allowed,base){
   elsewhere?D('Materials in hand · pick another spot','材料あり · 設置先を選び直す'):D('Check site / crew','施工条件を確認')
  const reasons={lock:D('Check mission conditions','ミッション条件を確認'),missing:D('Choose the matching support or room','対応する支え・居住区を選択'),
   site:D('Check the site','敷地を確認'),taken:D('Position occupied','設置先に空きなし'),crane:D('Crane within 4 m required','4 m 以内にクレーンが必要'),
-  builder:D('Free a builder and check payload','結合ロボットの空きと積載を確認'),busy:D('Equipment busy','機材が作業中'),rover:D('Free mining rover 01','採掘ローバー 01 の空きが必要')}
+  builder:D('Free a builder and check payload','結合ロボットの空きと積載を確認'),busy:D('Equipment busy','機材が作業中'),rover:D('The site rover must be free','工事担当の採掘ローバーの空きが必要')}
  if(issue)details.push(reasons[issue]||ui.txt?.(issue)||issue)
  return {list,details,quantity,summary:info.filter(Boolean).join(' · '),ready,stocked,missing,state,design,picture,selected}
 }

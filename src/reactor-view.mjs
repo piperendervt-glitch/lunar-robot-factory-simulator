@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {lead} from './site-lead.mjs'
 import {box as B,cyl as C,rod,lathe,group,detailed,along} from './mesh.mjs'
 import {wrap,pipe,strip} from './plant-detail.mjs'
 import {CABLE,REACTOR,thickness,reelRadius} from './reactor.mjs'
@@ -308,7 +309,7 @@ export function reactorView({scene,add,make,group3,label,metal}){
   if(extension){
    bare??=barePair(scene,'fission',metal)
    bare.visible=true
-   const r=w.rovers[0],a0=a[last-1],a1=a[last]
+   const r=lead(w),a0=a[last-1],a1=a[last]
    const join=tip.clone().lerp(point(a1),(CABLE.length-a0.length)/(a1.length-a0.length))
    attach(tip,join)
    const end=connected?new T.Vector3(f.x,f.y+.64,plant.position.z+.22):new T.Vector3(r.x,r.y,road(r.x,r.y)+.68)
@@ -318,7 +319,7 @@ export function reactorView({scene,add,make,group3,label,metal}){
    attach(tip,toe)
    attach(toe,new T.Vector3(f.x,f.y+.64,plant.position.z+.22))
   }else{
-   const r=w.rovers[0]
+   const r=lead(w)
    attach(tip,new T.Vector3(r.x,r.y,road(r.x,r.y)+.68))
   }
   sheath.count=i;sheath.instanceMatrix.needsUpdate=true

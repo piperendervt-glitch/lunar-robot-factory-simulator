@@ -27,7 +27,7 @@ const reason=(err,D)=>err?D(...({
  stock:['Insufficient dock stock','ドックの在庫が不足'],load:['Exceeds cargo g rating','積荷の耐加速度を超過'],
  grade:['Beyond the limits of this model. Cut or pier too high.','この先はモデルの範囲外です。切土が深すぎるか、支柱が高すぎます。'],survey:['Beyond the limits of this model. Outside surveyed terrain.','この先はモデルの範囲外です。測量した地形の外です。'],
  down:['Base has fallen over','基地が転倒しています'],furnace:['A furnace is needed','焼結炉が必要です'],
- busy:['Already working','作業中'],rover:['Rover 01 needs an arm and must be free','腕のある採掘ローバー 01 が作業できる状態か確認してください'],builder:['The builder and each crate must fit on rover 01 together','結合ロボットと各箱を採掘ローバー 01 に一緒に積めるか確認してください'],
+ busy:['Already working','作業中'],rover:['The site rover needs an arm and must be free','工事担当の採掘ローバーに腕があり、手が空いているか確認してください'],builder:['The builder and each crate must fit on rover 01 together','結合ロボットと各箱を採掘ローバー 01 に一緒に積めるか確認してください'],
  site:['Foundation overlaps a structure','構造物と基礎が干渉'],lock:['Base offline','基地が停止しています'],
  route:['No vehicle route','経路なし'],fund:['Insufficient credit','資金不足'],missing:['Needs equipment','機材が必要']
  }[err]||[err,err])):''

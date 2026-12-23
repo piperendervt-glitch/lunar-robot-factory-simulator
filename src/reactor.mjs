@@ -2,6 +2,7 @@
 // modules and a dedicated power reel. Its inventory is separate from the
 // visitor's service hose. All quantities here use SI units except kW, Gy/h.
 import {capacity,vehicle} from './rover.mjs'
+import {lead,leadOnAuto,withLead} from './site-lead.mjs'
 import {clamp,SIGMA,SOLAR,SOIL,SUPPLY,groundTemperature,terrainLight} from './physics.mjs'
 import {ground} from './terrain.mjs'
 import {towerHub} from './ridge.mjs'
@@ -96,7 +97,7 @@ const socket=f=>({x:f.x,y:f.y+1.5})
 const spool=wire(CABLE.length).kg
 const room=f=>REACTOR.loads*200-f.shield
 export function reactorQuote(w,kind,p=REACTOR){
- const r=w.rovers[0],f=w.fission
+ const r=lead(w),f=w.fission
  if(w.tip)return 'down'
  if(!w.realism.remote)return 'intro'
  if(!w.equipment.reactor)return 'missing'
@@ -106,7 +107,7 @@ export function reactorQuote(w,kind,p=REACTOR){
  }
  if(kind==='recall')return f?.work?.phase==='lay'&&r.stalled?'':'state'
  if(f?.work||r?.remote)return 'busy'
- if(!r||!vehicle(r).arm||kind==='deploy'&&vehicle(r).cap<REACTOR.kg||w.aiAuto||r.service||r.serviced||r.load||r.hold||r.goal||r.installing||r.loading||r.ramp||r.unloading||
+ if(!r||!vehicle(r).arm||kind==='deploy'&&vehicle(r).cap<REACTOR.kg||leadOnAuto(w)||r.service||r.serviced||r.load||r.hold||r.goal||r.installing||r.loading||r.ramp||r.unloading||
    r.recharging||r.dig||r.grade||Math.abs(r.v)>.04)return 'rover'
  if(kind==='shield')return !f?.ready||!room(f)?'state':w.tailings>0?'':'soil'
  if(kind==='reel'||kind==='extend'){
@@ -132,7 +133,7 @@ export function reactorQuote(w,kind,p=REACTOR){
 export function startReactor(w,kind,p=REACTOR,send,event){
  const err=reactorQuote(w,kind,p)
  if(err)return err
- const r=w.rovers[0]
+ const r=lead(w)
  const f=w.fission||{x:p.x,y:p.y,volt:p.volt??CABLE.volt,modules:0,moved:0,wings:0,
   ready:false,running:false,shield:0,length:0,line:[]}
  if(kind==='start'||kind==='stop'){
@@ -150,7 +151,7 @@ export function startReactor(w,kind,p=REACTOR,send,event){
   // A dry path check prevents stranding a module at the dock when the
   // destination is physically inside a crater wall or blocked by a pod.
   const probe={...r,...dock}
-  const trial={...w,fission:f,rovers:[probe,...w.rovers.slice(1)]}
+  const trial={...w,fission:f,rovers:withLead(w,probe)}
   if(!send(trial,probe,socket(f)))return 'route'
  }
  if(!send(w,r,dock))return 'route'

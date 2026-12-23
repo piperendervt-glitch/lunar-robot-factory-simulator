@@ -8,6 +8,7 @@ import {rates} from './power.mjs'
 import {podRadius} from './town-space.mjs'
 import {dist} from './line-physics.mjs'
 import {vehicle} from './rover.mjs'
+import {lead} from './site-lead.mjs'
 import {dock} from './realism.mjs'
 import {collectorFree} from './line-build.mjs'
 import {vacant} from './spaceport.mjs'
@@ -73,7 +74,7 @@ export function launchQuote(w,o){
   if(!l?.hydro||l.damage||l.exportCargo||!p.own.ready||!p.own.hydro||!vacant(w,l)||p.reuse||p.receiver||p.work||p.own.expedition||
    !(Math.min(9*p.own.hydrogen,9*p.own.oxygen/8)>=q.ascent-q.extra-1e-8))q.err||='pod'
   else if(!collectorFree(w))q.err||='rover'
-  else if(Math.max(q.mass-q.reserve-(q.attitude??attitude),q.reserve+(q.attitude??attitude),q.extra)>vehicle(w.rovers[0]).cap)q.err||='payload'
+  else if(Math.max(q.mass-q.reserve-(q.attitude??attitude),q.reserve+(q.attitude??attitude),q.extra)>vehicle(lead(w)).cap)q.err||='payload'
  }else if(w.driver?.shot||w.driver?.job||w.driver?.repeat)q.err||='busy'
  return q
 }
@@ -84,7 +85,7 @@ function launch(w,o,send){
  if(q.err)return q.err
  const {shot,...plan}=q
  const rail=q.route==='driver',earth=q.route==='earth',p=w.port
- if(!earth&&!rail&&!send(w,w.rovers[0],dock))return 'site'
+ if(!earth&&!rail&&!send(w,lead(w),dock))return 'site'
  const base=q.base??'lBuilder',jets=q.attitude??attitude
  const robot=earth?null:held(w,base)
  const chip=earth?{key:'processor',dose:0}:takeChip(w,'processor')
@@ -115,7 +116,7 @@ function launch(w,o,send){
   const loads=[q.reserve+jets,q.extra]
   p.work={kind:'terminal',task:'ryugu',phase:'travel',timer:0,units:12,deck:q.imports+q.fuel,
    local:0,parts:{},ship:m.site,target:pickup(ship),kg:q.mass-q.reserve-jets,loads,fuelOnDeck:q.fuel}
-  w.rovers[0].service='terminal'
+  lead(w).service='terminal'
  }
  w.span=null
  publish(w,m)

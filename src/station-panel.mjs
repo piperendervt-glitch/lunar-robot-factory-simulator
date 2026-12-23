@@ -7,7 +7,8 @@ import {metalName} from './metallurgy.mjs'
 
 const labels={
  coldPack:['Cold damage · battery capacity halved','低温で電池の容量が半減'],coldBoard:['Frozen controller','低温で制御基板が故障'],
- refit:['Replace cold-damaged parts','低温故障の部品を交換'],warm:['Heating before replacement','交換のため加温中'],
+ refit:['Replace cold-damaged parts','低温故障の部品を交換'],mend:['Repair the chassis','車体の修理'],collision:['Collision','衝突'],
+ lead:['Site rover','工事担当の変更'],line:['Lay a route','路線の敷設'],dispatchLine:['Route orders','路線への指示'],warm:['Heating before replacement','交換のため加温中'],
  lowBattery:['Battery at 20%','電池が残り20%'],jump:['Charge on site','現地充電'],autoCharge:['Automatic recharge trips','自動退避'],roverSpec:['Rover configuration','ローバーの構成'],
  missing:['Check the arm and payload capacity','腕と荷台の容量を確認してください'],
  decision:['Fit decision card','現場判断用チップの取付'],offload:['Earth planning','地球での計算'],earthResult:['Plan received','地球から計算結果を受信'],chipFailed:['Decision chip failed','現場判断用チップが寿命に到達'],
@@ -39,6 +40,10 @@ const labels={
  configure:['Circuit','電力設定'],maintain:['Service','保守'],standby:['Standby','自動回収の切替'],steer:['Steer','操縦'],service:['Port','着陸場'],
  cancelMaintenance:['Cancel service','保守取消'],remove:['Remove','撤去'],auto:['Auto haul','自動回収'],assemble:['Assembly','増車'],lamp:['Lights','照明'],
  camera:['Camera','観測'],ice:['Ice','氷処理'],haul:['Haul','運搬'],via:['Waypoint','経由点'],retry:['Retry','再始動'],retreat:['Recall','引き戻し'],
+ grid:['Feeder','連系線の操作'],driver:['Mass driver','マスドライバー'],spaceport:['Spaceport','宇宙港'],crew:['Crew','有人滞在'],eva:['Spacewalk','船外活動'],safety:['Crew safety','住民の安全'],
+ factory:['Workshop','工場の指示'],productionPlan:['Production plan','生産計画'],design:['Robot design','ロボットの設計'],expandBuilders:['Builder stations','結合ロボットの増員'],
+ field:['Field order','現場の指示'],operate:['Rover controls','ローバーの操作'],switch:['Switchboard','配電盤'],contact:['Relay','継電器'],waitRail:['Build after the rail','レール待ちの建設'],
+ cancelPlan:['Cancel a plan','予定の取消'],retryPlan:['Retry a plan','予定の再指示'],serviceArray:['Service array','基本電源パネルの切替'],isolateBattery:['Battery isolation','蓄電池の切離し'],
  base:['Base','基地'],earth:['Earth','地球'],sun:['Sun','太陽'],terrain:['Terrain','地形遮蔽'],cycles:['cycles','回'],fraction:['area','面積比']
 }
 const label=(k,D)=>labels[k]?D(...labels[k]):k
@@ -81,7 +86,7 @@ function health(w,state,{D,button,duration,elapsed}){
  if(!parts.includes(part))part=h.failed||parts.sort((a,b)=>h.parts[b].wear-h.parts[a].wear)[0]||''
  const workers=actors(w).filter(id=>id!==target)
  if(!workers.includes(actor))actor=workers[0]||''
- const kinds=Object.keys(actions).filter(k=>k==='local'||k==='calibrate'||k==='decision'?false:k==='shield'?!!h.parts.board:k==='tow'||k==='salvage'||k==='jump'||k==='refit'?h.kind==='rover':
+ const kinds=Object.keys(actions).filter(k=>k==='local'||k==='calibrate'||k==='decision'?false:k==='shield'?!!h.parts.board:k==='tow'||k==='salvage'||k==='jump'||k==='refit'||k==='mend'?h.kind==='rover':
   k==='cartridge'?!!cartridgeFor(part):k==='forge'?['blade','lining'].includes(part):true)
  if(!kinds.includes(action))action='inspect'
  Object.assign(state,{target,actor,part,action})

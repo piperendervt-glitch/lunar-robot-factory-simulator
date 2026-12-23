@@ -8,6 +8,7 @@ import {builderHome} from './builder-berths.mjs'
 import {ground,tread} from './terrain.mjs'
 import {surveyed} from './lola.mjs'
 import {landerWall} from './traverse.mjs'
+import {railObstacles} from './line-physics.mjs'
 import {mixOre} from './geology.mjs'
 import {footprint} from './supply.mjs'
 import {landedGuest} from './services.mjs'
@@ -27,7 +28,7 @@ import {takeChip,useChip} from './chip-store.mjs'
 import {consumeChip,installCard} from './offload.mjs'
 
 // Numbers of standard 2.4 m strokes at the selected handling speed.
-export const actions={inspect:1,clean:2,repair:6,replace:4,cartridge:5,decision:5,forge:4,local:4,calibrate:3,jump:2,tow:2,refit:4,salvage:6,shield:3}
+export const actions={inspect:1,clean:2,repair:6,replace:4,cartridge:5,decision:5,forge:4,local:4,calibrate:3,jump:2,tow:2,refit:4,salvage:6,shield:3,mend:6}
 export const cartridgeFor=part=>part==='board'?'processor':['drive','grip','tracker','joints'].includes(part)?'precision':null
 const mass={wheels:8,bearings:2,drive:6,joints:4,blade:2,seals:1,rail:6,grip:3,
  mesh:4,lining:8,tracker:3,board:2,surface:4}
@@ -141,6 +142,8 @@ function check(w,j){
   const b=typeof target==='string'&&rover(w,target)
   if(!b?.coldPack&&!b?.coldBoard)return 'invalid'
   if(b.v||b.w||b.hold||b.ramp)return 'busy'
+ }else if(action==='mend'){
+  if(typeof target!=='string'||!(rover(w,target)?.damage>0))return 'invalid'
  }else if(action==='jump'||action==='tow'){
   if(typeof target!=='string'||!rover(w,target))return 'invalid'
  }else if(!w.health)return 'off'
@@ -149,11 +152,15 @@ function check(w,j){
  if(w.lineWork&&[actor,target].includes('builder'+w.lineWork.who))return 'busy'
  if(h?.stripped||!available(w,actor))return 'unavailable'
  const a=rover(w,actor),b=rover(w,target)
- const stopped=installed(w,target)?.wear>=1||lockedOpen(installed(w,target))||b?.coldBoard||action==='tow'&&b.kwh===0
+ // A bent chassis stops the drive just like a seized motor.
+ const stopped=installed(w,target)?.wear>=1||lockedOpen(installed(w,target))||b?.coldBoard||b?.damage>=1||action==='tow'&&b.kwh===0
+ if(a?.damage>=1)return 'unavailable'
  if(a&&(!vehicle(a).arm||massOf(j)>vehicle(a).cap))return 'missing'
  if(action==='jump'&&(!a||!a.kwh||b.kwh>.2*capacity(b)||b.hold||b.ramp||b.v||b.w))return 'busy'
  if(a?.remote||b?.remote||w.pilot?.kind==='builder'&&[actor,target].includes('builder'+w.pilot.who))return 'busy'
  if(action==='tow'&&!a||['tow','salvage'].includes(action)&&(!b||!h?.failed&&!stopped))return 'failed'
+ // Its job and the builder on its deck would be lost with the parts.
+ if(action==='salvage'&&(b.service||b.lineBuilder!=null))return 'busy'
  if(action==='tow'&&(b.service||b.loading||b.installing||b.unloading||b.waitDock))return 'busy'
  if(action==='shield'){
   if(!w.realism.radiation||!['core','rack'].includes(target)||(h.shield||0)>=4*SOIL_BAG)return 'invalid'
@@ -200,7 +207,8 @@ export function maintenanceQuote(w,job){
  const cold=action==='refit'&&typeof target==='string'&&rover(w,target)
  // Only the isolated half of the pack is replaced. The incoming cells
  // carry no available charge. A failed controller needs a board as well.
- const spares=cold?(vehicle(cold).pack-capacity(cold))*1000/PACK_WH_KG+(cold.coldBoard?mass.board:0):
+ const bent=action==='mend'&&typeof target==='string'&&rover(w,target)?.damage||0
+ const spares=bent?Math.max(1,Math.ceil(10*RECOVERY*bent)/10):cold?(vehicle(cold).pack-capacity(cold))*1000/PACK_WH_KG+(cold.coldBoard?mass.board:0):
   action==='decision'?0:cartridge?mass[part]-townCargo[cartridge][0]:action==='repair'?1:action==='replace'&&!cores?mass[part]||0:0
  const feed=action==='forge'?mass[part]||0:0
  const soil=action==='shield'?SOIL_BAG:0
@@ -294,11 +302,12 @@ function approach(w,j,a){
   if(!p||p.y> -1||p.z-ground(p.x,p.y,w)>1.32)return false
   return sendService(w,a,{x:p.x,y:Math.min(-2.1,p.y-.65)})
  }
- const angle=Math.atan2(dock.y-b.y,dock.x-b.x)
+ const angle=Math.atan2(dock.y-b.y,dock.x-b.x),carts=railObstacles(w,[])
  for(const i of [0,1,-1,2,-2,3,-3,4]){
   const t=angle+i*Math.PI/4
   const p={x:b.x+1.46*Math.cos(t),y:b.y+1.46*Math.sin(t)}
-  if(!surveyed(p.x,p.y)||landerWall(p.x,p.y))continue
+  // Keep the planner's own margin to a cart, or the last turn is too tight.
+  if(!surveyed(p.x,p.y)||landerWall(p.x,p.y)||carts.some(([q,radius])=>near(p,q)<radius))continue
   if(sendService(w,a,p))return true
  }
  return false
@@ -386,7 +395,7 @@ function finish(w,j){
 }
 function perform(w,j,a){
  const {action,target,part}=j,h=w.health?.[target],b=rover(w,target)
- if((!h&&!['local','calibrate','decision','tow','jump','refit'].includes(action))||!access(w,target,a||shoulder(w,j.actor)))return abort(w,j,'unavailable')
+ if((!h&&!['local','calibrate','decision','tow','jump','refit','mend'].includes(action))||!access(w,target,a||shoulder(w,j.actor)))return abort(w,j,'unavailable')
  if(action==='refit'){
   // Leave the contact tool attached until the chassis is warm enough
   // to install cells. Account for supplied joules in the thermal step.
@@ -474,7 +483,8 @@ function perform(w,j,a){
   if(a){a.load=0;delete a.tools}
  }else if(action==='clean')cleanDust(w,target)
  else{
-  if(action==='repair')repairPart(w,target,part)
+  if(action==='mend')delete b.damage
+  else if(action==='repair')repairPart(w,target,part)
   else{
    replacePart(w,target,part)
    if(j.tin){
@@ -487,7 +497,7 @@ function perform(w,j,a){
    if(part==='blade'||part==='lining')h.localPart=j.feed-j.packed
   }
   const {x,y}=j.point
-  w.maintenance.scrap.push({x,y,z:ground(x,y,w),kg:massOf(j),target,part,t:w.t})
+  w.maintenance.scrap.push({x,y,z:ground(x,y,w),kg:massOf(j),target,part:part||action,t:w.t})
   if(a){a.load=0;delete a.tools}
  }
  finish(w,j)
