@@ -26,19 +26,20 @@ class Tape:
     def __call__(self, f):
         a = self.a; k = len(f.cuts) - 1
         if a.only and k not in a.only: return
-        if k != self.k: self.close(); self.k, self.n, self.t0 = k, 0, time.time()
-        rays = f.p.evaluate("([views,samples])=>__film.expose(views,samples)", [a.views, a.samples])
-        data = base64.b64decode(f.cdp.send('Page.captureScreenshot', {'format': 'png', 'optimizeForSpeed': True, 'clip': {'x': 0, 'y': 0, 'width': W, 'height': H, 'scale': 1}})['data'])
+        if k != self.k: self.close(); self.k, self.n, self.t0, self.last, self.spent = k, 0, time.time(), 0, [0] * 4
+        T0 = time.time(); rays = f.p.evaluate("([views,samples])=>__film.expose(views,samples)", [a.views, a.samples]); T1 = time.time()
+        kind = {'format': 'jpeg', 'quality': 100} if a.jpeg else {'format': 'png'}
+        data = base64.b64decode(f.cdp.send('Page.captureScreenshot', {**kind, 'optimizeForSpeed': True, 'clip': {'x': 0, 'y': 0, 'width': W, 'height': H, 'scale': 1}})['data']); T2 = time.time()
         if a.every:
-            if self.n % a.every == 0: (self.folder / f'{self.scene}.{k:02d}.{self.n:05d}.png').write_bytes(data)
+            if self.n % a.every == 0: (self.folder / f'{self.scene}.{k:02d}.{self.n:05d}.{"jpg" if a.jpeg else "png"}').write_bytes(data)
         else:
-            if not self.p: self.p = subprocess.Popen(['ffmpeg', '-nostdin', '-v', 'error', '-y', '-f', 'image2pipe', '-framerate', '60', '-c:v', 'png', '-i', 'pipe:0',
-                '-vf', 'scale=in_range=full:out_range=tv:out_color_matrix=bt709:flags=accurate_rnd+full_chroma_int,format=yuv444p', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '10', '-g', '30',
+            if not self.p: self.p = subprocess.Popen(['ffmpeg', '-nostdin', '-v', 'error', '-y', '-f', 'image2pipe', '-framerate', '60', '-c:v', 'mjpeg' if a.jpeg else 'png', '-i', 'pipe:0',
+                '-vf', 'scale=' + ('in_color_matrix=bt601:' if a.jpeg else '') + 'in_range=full:out_range=tv:out_color_matrix=bt709:flags=accurate_rnd+full_chroma_int,format=yuv444p', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '10', '-g', '30',
                 '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-color_range', 'tv', '-fps_mode', 'passthrough', str(self.path(k).with_suffix('.part.mkv'))], stdin=subprocess.PIPE)
             self.p.stdin.write(data)
-        self.n += 1
+        self.n += 1; T3 = time.time(); self.spent = [x + y for x, y in zip(self.spent, (T0 - self.last if self.n > 1 else 0, T1 - T0, T2 - T1, T3 - T2))]; self.last = T3
         if a.limit and self.n >= a.limit: raise Enough
-        if self.n % 60 == 0: print(f'  {self.scene}.{k:02d} {self.n} pictures {(time.time() - self.t0) / self.n:.2f} s each, views and rays {rays}', flush=True)
+        if self.n % 60 == 0: print(f'  {self.scene}.{k:02d} {self.n} pictures {(time.time() - self.t0) / self.n:.2f} s each (play %.2f, trace %.2f, read %.2f, write %.2f), views and rays {rays}' % tuple(x / self.n for x in self.spent), flush=True)
     def close(self):
         if not self.p: return
         self.p.stdin.close(); assert self.p.wait() == 0; self.p = None
@@ -48,7 +49,7 @@ class Tape:
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument('mode', choices=['try', 'film']); ap.add_argument('scene'); ap.add_argument('--lang', default='en'); ap.add_argument('--size', type=int, default=3840)
     ap.add_argument('--views', type=int, default=4); ap.add_argument('--samples', type=int, default=12); ap.add_argument('--grid', type=float, default=.5); ap.add_argument('--every', type=int, default=0, help='film: save every so many pictures as stills instead of a video')
-    ap.add_argument('--limit', type=int, default=0, help='film: stop after so many pictures of the first stretch'); ap.add_argument('--only', default=''); ap.add_argument('--still', type=float, default=4, help='try: seconds between stills'); ap.add_argument('--stub', action='store_true'); ap.add_argument('--html', default='play/qa.html'); a = ap.parse_args()
+    ap.add_argument('--jpeg', action='store_true', help='film: read the pictures as JPEG at full quality, which is faster'); ap.add_argument('--limit', type=int, default=0, help='film: stop after so many pictures of the first stretch'); ap.add_argument('--only', default=''); ap.add_argument('--still', type=float, default=4, help='try: seconds between stills'); ap.add_argument('--stub', action='store_true'); ap.add_argument('--html', default='play/qa.html'); a = ap.parse_args()
     a.only = {int(x) for x in a.only.split(',') if x}; dry = a.mode == 'try'; a.exact = not dry; a.draft = 0
     if dry: a.size = W; a.mode = 'plan'
     folder = OUT / a.lang; folder.mkdir(parents=True, exist_ok=True)
@@ -75,7 +76,7 @@ def main():
         finally:
             if tape: tape.close()
         if f.rolling: f.cut()
-        name = a.scene + ('.try' if dry else '')
+        name = a.scene + ('.try' if dry else '.test' if a.limit or a.every else '')
         (folder / (name + '.json')).write_text(json.dumps(dict(scene=a.scene, lang=a.lang, cuts=f.cuts, trace=f.trace, end=f.t), ensure_ascii=False, indent=1), encoding='utf-8')
         (folder / (name + '.sound.json')).write_text(json.dumps(p.evaluate('()=>__heard')), encoding='utf-8')
         print('END', a.scene, a.lang, 'game page %.1f s' % (f.t / 1000), 'filmed %.1f s in %d stretches' % (sum(c[2] - c[1] for c in f.cuts) / 1000, len(f.cuts)), 'took %.0f s' % (time.time() - T), 'errors', len(errors), errors[:3], flush=True); b.close()

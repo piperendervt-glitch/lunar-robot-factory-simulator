@@ -22,3 +22,5 @@ python tools/gameplay/build.py --lang ja                    logs/gameplay/ja/fil
 Without a GPU set `CHROME` to a Chrome or Chromium and add `--stub` to `try`: the 3D picture is then drawn only for the stills.
 
 The list a browser opens for a `<select>` lies outside the page and is not in the picture.
+
+`film_all.py` films all scenes in both languages, a few at a time, and skips what is done. A picture in 4K takes about a second, so allow a night.
