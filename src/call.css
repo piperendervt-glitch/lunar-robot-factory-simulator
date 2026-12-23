@@ -5,11 +5,11 @@
 #call .callButton{gap:9px;padding:7px 11px;min-height:34px;background:#0b1922d9;border:1px solid #57808c;color:#dcebf2;font-weight:600}
 #call .callButton:hover{border-color:var(--ice);background:#12303b}
 #call .callButton kbd{font:700 11px var(--mono);color:var(--ice);border:1px solid #57808c;border-radius:3px;padding:0 5px}
-#call section{width:min(372px,calc(100vw - 2 * var(--edge)));max-height:min(62vh,520px);overflow-y:auto;scrollbar-width:thin;padding:10px 13px 12px;background:#071620f2;border:1px solid #5b8894;border-left:3px solid var(--ice);border-radius:7px;box-shadow:0 8px 26px #0008;color:#f2f7fa}
-#call section.offer{width:min(330px,calc(100vw - 2 * var(--edge)));background:#071620d9;border-left-color:#8fb7c2}
+#call section{width:min(372px,calc(100vw - 2 * var(--edge)));max-height:min(62vh,520px);overflow-y:auto;scrollbar-width:thin;padding:10px 13px 12px;background:#071620;border:1px solid #5b8894;border-left:3px solid var(--ice);border-radius:7px;box-shadow:0 8px 26px #0008;color:#f2f7fa}
+#call section.offer{width:min(330px,calc(100vw - 2 * var(--edge)));border-left-color:#8fb7c2}
 #call section.done{border-left-color:#7ee0a0}
 #call header{position:static;display:flex;justify-content:flex-start;align-items:center;gap:8px;color:var(--ice);font-size:13px}
-#call header button{margin-left:auto;padding:0 7px;min-height:24px;background:none;border-color:transparent}
+#call header button{margin-left:auto;padding:0 7px;min-height:24px;background:none;border-color:transparent;box-shadow:none}
 #call p{margin:7px 0 0;text-wrap:pretty}
 #call .said{font-size:15px}
 #call .said~.said{border-top:1px solid #ffffff1c;padding-top:7px;font-size:14px}
@@ -37,4 +37,10 @@
  #call .said{font-size:14px}
  #call section{padding:8px 10px;max-height:46vh}
  #call .callButton span{display:none}
+}
+/* On a phone the buttons of the current mode have their own row above the tabs. */
+@media(max-width:700px) and (orientation:portrait){
+ #call{bottom:123px}
+ #game.building~#call{bottom:calc(32vh + 186px)}
+ #game.building~#call section{max-height:calc(68vh - 306px)}
 }

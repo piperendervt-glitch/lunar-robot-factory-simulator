@@ -10,6 +10,7 @@ with sync_playwright() as sw:
     page.on('pageerror',lambda e:errors.append(str(e)))
     page.set_default_timeout(60000)
     page.add_init_script("""
+    localStorage.setItem('lrfs40.guideMode','"all"')
     {const now=performance.now.bind(performance);window.delta=0;performance.now=()=>now()+window.delta;}
     """)
     page.goto(Path('play/qa.html').resolve().as_uri()+'?manual')
@@ -35,7 +36,7 @@ with sync_playwright() as sw:
     assert opening[1] in (['opening-06'],['opening-01','opening-06'])
     assert switched[1]==opening[1]
     expected=opening[1][:]
-    for entry,clip in [(welcome,'guide-welcome'),(first,'guide-first'),(hopper,'guide-hopper')]:
+    for entry,clip in [(welcome,'ask-welcome'),(first,'guide-first'),(hopper,'guide-hopper')]:
         if Path('src/audio/voice/en',clip+'.ogg').exists():
             expected.append(clip)
         assert entry[1]==expected

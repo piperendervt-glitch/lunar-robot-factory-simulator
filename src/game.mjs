@@ -68,18 +68,21 @@ function command(_display,cmd,args=[],i=null){
   const packet=(world.radio?.queue||world.uplink)?.at(-1)
   if(packet?.cmd===cmd&&packet.rover===i){
    const dest=cmd==='field'&&args[1]?.x!=null?args[1]:cmd==='target'?args[3]:cmd==='operate'&&args[1]==='unload'?dock:null
-   ;(u.sent??={})[i]={cmd,dest,time:packet.sent}
+   ;(u.sent??={})[i]={cmd,dest,time:packet.sent,action:args[1]}
   }
  }
  return result
 }
+// The plant answers "missing" for several reasons. Name the one that applies.
+const toolIssue=(issue,action,r)=>issue!=='missing'||!r?issue:
+ action==='cut'?'trayFull':action==='down'?'noBlade':['unload','dump'].includes(action)&&!r.load?'noSoil':issue
 function acknowledge(){
  for(const [index,request] of Object.entries(u.sent||{})){
   const receipt=w.history?.findLast(h=>h.rover===+index&&h.id===request.cmd&&h.sent===request.time)
   if(!receipt)continue
   delete u.sent[index]
   if(receipt.type==='commandFailed'){
-   const text=receipt.detail==='blocked'&&request.dest?D(...routeReason(w,w.rovers[index],request.dest)):txt(receipt.detail)
+   const text=receipt.detail==='blocked'&&request.dest?D(...routeReason(w,w.rovers[index],request.dest)):txt(toolIssue(receipt.detail,request.action,w.rovers[index]))
    note(text)
    turnedDown(text)
   }
@@ -2623,6 +2626,7 @@ function dispatch(key){
  }else if(cmd==='tool'||cmd==='collect'||cmd==='unload'){
   if(!vehicle||u.mode!=='drive'||onSupplyRun(vehicle))return
   err=cmd==='tool'?command(w,'tool',[u.rover,value],u.rover):command(w,'operate',[u.rover,cmd==='collect'?'cut':'unload'],u.rover)
+  err=toolIssue(err,cmd==='tool'?value:cmd==='collect'?'cut':cmd,vehicle)
   if(!err&&cmd!=='tool')control.dismiss('guide-first')
   if(!err){if(value==='dump')sound.set('tip');save()}
  }else if(cmd==='sieveOn'){
@@ -4076,7 +4080,7 @@ if(__QA__){
    return {physics,draw:performance.now()-end,calls,triangles,worker:simulation.active}
   },
   get worker(){return simulation.active},get busy(){return simulation.busy},
-  frame(s){play(s,true);readout()},cmd:dispatch,advance,get modal(){return modal},get shown(){return shown},get speed(){return speed}}
+  frame(s){play(s,true);readout()},cmd:dispatch,advance,get modal(){return modal},get shown(){return shown},get speed(){return speed},get call(){return {...guideContext(),reason:lost.offered,offer:room.offer}}}
 }
 readout();if(!w){home();photosReady.then(drawHome)}
 if(!manual)photosReady.then(()=>{then=performance.now();if(stage.setAnimationLoop)stage.setAnimationLoop(loop);else requestAnimationFrame(loop)})

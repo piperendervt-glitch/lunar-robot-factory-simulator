@@ -7,12 +7,21 @@ export const limits={
  places:6,placeSpan:75000,        // pages and machines opened without an order
  idle:MINUTE,firstIdle:40000,     // no input at all while nothing is under way
  waiting:25000,                   // time sped up although nothing is under way
- rest:4*MINUTE,longest:32*MINUTE,declined:10*MINUTE,stays:20000
+ rest:4*MINUTE,longest:32*MINUTE, // before the same kind of offer comes again
+ between:2*MINUTE,declined:10*MINUTE,stays:20000
 }
 export function lostDetector(now=0){
- let input=now,ordered=false,refused=[],visited=[],fast,quiet=now+limits.firstIdle,rest=limits.rest,offered
+ let input=now,ordered=false,refused=[],visited=[],fast,quiet=now+limits.firstIdle,offered
+ const again={}
  const clear=()=>{refused=[];visited=[];fast=undefined}
- const settle=(now,time)=>{offered=undefined;quiet=now+time;clear()}
+ const settle=(now,time=limits.between)=>{offered=undefined;quiet=Math.max(quiet,now+time);clear()}
+ // An offer nobody wanted comes less often each time.
+ function unwanted(now){
+  const kind=offered?.reason
+  if(!kind)return
+  const rest=Math.min(limits.longest,2*(again[kind]?.rest||limits.rest))
+  again[kind]={rest,until:now+rest}
+ }
  return {
   get offered(){return offered?.reason},
   // Any key, click or camera movement.
@@ -20,7 +29,7 @@ export function lostDetector(now=0){
   // An order the base accepted. The player knows what to do.
   order(now){
    input=now;ordered=true;clear()
-   if(offered)settle(now,rest)
+   if(offered)settle(now)
   },
   refuse(now){
    input=now
@@ -34,8 +43,8 @@ export function lostDetector(now=0){
   // is open, the clock is stopped, or the operator is already speaking.
   check(now,{free=true,busy=false,speed=1}={}){
    if(offered){
-    // Ignoring an offer is an answer too. Ask less often each time.
-    if(now-offered.at>=limits.stays){rest=Math.min(limits.longest,2*rest);settle(now,rest);input=now}
+    // Ignoring an offer is an answer too.
+    if(now-offered.at>=limits.stays){unwanted(now);settle(now);input=now}
     return offered?.reason
    }
    if(busy||speed<=1)fast=undefined
@@ -44,15 +53,18 @@ export function lostDetector(now=0){
    if(!free||now<quiet)return
    refused=refused.filter(t=>now-t<limits.refusalSpan)
    visited=visited.filter(v=>now-v.t<limits.placeSpan)
-   const reason=refused.length>=limits.refusals?'refused':
-    visited.length>=limits.places?'search':
-    fast!=null&&now-fast>=limits.waiting||!busy&&now-input>=(ordered?limits.idle:limits.firstIdle)?'idle':undefined
+   const signs={refused:refused.length>=limits.refusals,search:visited.length>=limits.places,
+    idle:fast!=null&&now-fast>=limits.waiting||!busy&&now-input>=(ordered?limits.idle:limits.firstIdle)}
+   const reason=Object.keys(signs).find(kind=>signs[kind]&&now>=(again[kind]?.until??0))
    if(reason)offered={reason,at:now}
    return reason
   },
-  // Accepted, declined, or answered by calling control without being asked.
-  accept(now){rest=limits.rest;settle(now,rest);input=now},
-  decline(now){rest=Math.min(limits.longest,2*rest);settle(now,Math.max(limits.declined,rest));input=now},
+  // Accepted, or the player called without being asked.
+  accept(now){
+   for(const kind in again)delete again[kind]
+   settle(now);input=now
+  },
+  decline(now){unwanted(now);settle(now,limits.declined);input=now},
   // Time spent away from the game is not hesitation.
   resume(now){input=now;clear();quiet=Math.max(quiet,now+limits.firstIdle)}
  }
