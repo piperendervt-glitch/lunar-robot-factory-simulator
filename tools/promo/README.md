@@ -94,8 +94,8 @@ fonts that ship with Windows (the caption font paths are in `build.py`).
 ## For X
 
 `python tools/promo/short.py` cuts a second, short film from the same clips:
-under 60 seconds, 1920x1080 at 30 pictures a second, no sound track at all. Most
-people see a post with the sound off, so large lines in the picture tell the
+under 60 seconds, 1920x1080 at 30 pictures a second, with the game's music but
+no voice. Most people see a post with the sound off, so large lines in the picture tell the
 story, once in Japanese and once in English. The first picture carries the
 headline, because it stands for the film until it plays. The lines, the shots
 and the post texts are at the top of `short.py`. The results are written to

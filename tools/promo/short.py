@@ -1,8 +1,8 @@
-# The short film for X (Twitter): no sound at all, the story told by large lines in the picture. One film per language.
+# The short film for X (Twitter): music but no voice, the story told by large lines in the picture. One film per language.
 # usage: python tools/promo/short.py [ja|en ...]   (after film.py has filmed every clip of clips.py)
 # Limits it keeps to, from help.x.com "How to share and watch videos on X" (read in December 2026): 140 seconds and 512 MB without a paid plan,
 # 1920x1200, 40 pictures a second and 25 Mbit/s on the web. Up to 60 seconds a video starts again by itself, so this one stays below that.
-import json, pathlib, subprocess, sys
+import json, pathlib, re, subprocess, sys
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from clips import CLIPS, FPS
@@ -89,6 +89,18 @@ if not base.exists() or (W / 'base.txt').read_text(encoding='utf-8') != '\n'.joi
     run(['ffmpeg', '-v', 'error', '-y', *inputs, '-filter_complex', ';'.join(graph), '-map', '[v]', '-r', str(RATE), '-c:v', 'libx264', '-crf', '8', '-preset', 'veryfast', *BT, str(base)])
     (W / 'base.txt').write_text('\n'.join(graph), encoding='utf-8')
 print('pictures', TOTAL, 'seconds', TOTAL / RATE)
+# ---- the music: the game's own three themes, as in the long film, each cut in under the end of the one before. No voice.
+def listen(f):   # loudness (LUFS) and true peak (dBFS)
+    r = subprocess.run(['ffmpeg', '-hide_banner', '-nostats', '-i', str(f), '-af', 'ebur128=peak=true', '-f', 'null', '-'], capture_output=True, text=True, encoding='utf-8', errors='replace').stderr
+    return float(re.findall(r'I:\s+(-?[\d.]+) LUFS', r)[-1]), float(re.findall(r'Peak:\s+(-?[\d.]+) dBFS', r)[-1])
+END_AT = TOTAL / RATE; work, last = spans[3][0] / RATE, spans[-2][0] / RATE   # the first digging, and the last scene before the closing card
+THEMES = [('flight', 2.3, 0.0, work + 1.2, 0.3, 2.2), ('surface', 0.7, work - 1.2, last + 0.9, 0.8, 2.2), ('title', 2.0, last - 1.2, END_AT, 0.8, 1.6)]   # skipped at its start, from, to, fade in, fade out
+fc = [f"[{i}:a]aformat=channel_layouts=stereo:sample_rates=48000,atrim={skip}:{skip + b - a:.3f},asetpts=PTS-STARTPTS,afade=t=in:st=0:d={fin},afade=t=out:st={b - a - fout:.3f}:d={fout},adelay={round(a * 1000)}:all=1[m{i}]" for i, (_, skip, a, b, fin, fout) in enumerate(THEMES)]
+fc.append(f'[m0][m1][m2]amix=inputs=3:normalize=0:duration=longest,apad=whole_dur={END_AT:.3f},atrim=0:{END_AT:.3f}[a]')
+AUDIO = pathlib.Path(__file__).resolve().parents[2] / 'src/audio'
+run(['ffmpeg', '-v', 'error', '-y', *[x for name, *_ in THEMES for x in ('-i', str(AUDIO / f'{name}.ogg'))], '-filter_complex', ';'.join(fc), '-map', '[a]', '-c:a', 'pcm_f32le', str(W / 'mix.wav')])
+gain = -16 - listen(W / 'mix.wav')[0]
+run(['ffmpeg', '-v', 'error', '-y', '-i', str(W / 'mix.wav'), '-af', f'volume={gain:.2f}dB,alimiter=limit=0.8:level=0:attack=4:release=60', '-c:a', 'pcm_s16le', str(W / 'music.wav')])
 # ---- the lines, one film per language
 def weight(s): return sum(1 if ord(c) <= 4351 or 8192 <= ord(c) <= 8205 or 8208 <= ord(c) <= 8223 or 8242 <= ord(c) <= 8247 else 2 for c in s)   # how X counts a post (280 at most)
 for lang in sys.argv[1:] or ['ja', 'en']:
@@ -104,13 +116,14 @@ for lang in sys.argv[1:] or ['ja', 'en']:
         fc.append(f'[{cur}][o{i}]overlay=0:0:eof_action=pass:enable=\'lt(n,{b})\'[v{i}]'); cur = f'v{i}'
     fc.append(f'[{cur}]format=yuv420p,setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709[vout]')
     out = OUT / f'LunarRobotFactorySimulator-x-{lang}-1080p30.mp4'
-    run(['ffmpeg', '-v', 'error', '-y', '-i', str(base), *inputs, '-filter_complex', ';'.join(fc), '-map', '[vout]', '-an', '-r', str(RATE), '-c:v', 'libx264', '-crf', '17', '-preset', 'slow', '-maxrate', '20M', '-bufsize', '20M',
+    run(['ffmpeg', '-v', 'error', '-y', '-i', str(base), *inputs, '-i', str(W / 'music.wav'), '-filter_complex', ';'.join(fc), '-map', '[vout]', '-map', f'{len(SCENES) + 2}:a', '-c:a', 'aac', '-b:a', '192k', '-r', str(RATE), '-c:v', 'libx264', '-crf', '17', '-preset', 'slow', '-maxrate', '20M', '-bufsize', '20M',
          '-g', '60', '-profile:v', 'high', '-level:v', '4.1', *BT, '-pix_fmt', 'yuv420p', '-movflags', '+faststart', str(out)])
     info = json.loads(run(['ffprobe', '-v', 'error', '-show_streams', '-show_format', '-of', 'json', str(out)])); v = info['streams'][0]
-    assert len(info['streams']) == 1 and v['codec_type'] == 'video', 'there must be no sound track'
+    assert [s['codec_type'] for s in info['streams']] == ['video', 'audio'] and abs(float(info['streams'][1]['duration']) - END_AT) < 0.05, info['streams']
+    loud, peak = listen(out); assert -17 < loud < -15 and peak < -1, (loud, peak)
     assert (v['width'], v['height'], v['avg_frame_rate'], int(v['nb_frames'])) == (WIDTH, HEIGHT, f'{RATE}/1', TOTAL), v
-    t = sorted(map(float, run(['ffprobe', '-v', 'error', '-show_entries', 'packet=pts_time', '-of', 'csv=p=0', str(out)]).replace(',', '').split()))
+    t = sorted(map(float, run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'packet=pts_time', '-of', 'csv=p=0', str(out)]).replace(',', '').split()))
     assert len(t) == TOTAL and max(abs(x - i / RATE) for i, x in enumerate(t)) < 1e-4
     assert int(info['format']['size']) < 512e6 and weight(POST[lang]) <= 280, (info['format']['size'], weight(POST[lang]))
     (OUT / f'post.{lang}.txt').write_text(POST[lang] + '\n', encoding='utf-8', newline='\n')
-    print('checked', out.name, info['format']['size'], 'bytes', int(info['format']['bit_rate']) // 1000, 'kbit/s, post text', weight(POST[lang]), 'of 280')
+    print('checked', out.name, info['format']['size'], 'bytes', int(info['format']['bit_rate']) // 1000, 'kbit/s', loud, 'LUFS, peak', peak, 'dBFS, post text', weight(POST[lang]), 'of 280')
