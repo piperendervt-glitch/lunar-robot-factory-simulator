@@ -25,10 +25,9 @@
 #metalFlow select{max-width:100%}
 #seedDesk{display:grid;gap:.65rem;margin-block:.6rem;min-width:0;grid-template-columns:minmax(0,1fr)}
 #seedDesk>button{justify-self:start}
-#seedDesk>div{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .8rem}
 #seedDesk select,#seedDesk input{max-width:100%;min-width:0;padding:.5rem;border-radius:.32rem;background:var(--ink);color:inherit;border:1px solid var(--l)}
 .seedUnits{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.45rem;margin-bottom:.75rem}
-.seedUnits label,.seedStation>header,.seedStation>div{display:flex;align-items:center;flex-wrap:wrap;gap:.4rem}
+.seedUnits label,.seedStation>header,.seedMore,.seedOrder,[data-section=seedRules]>div{display:flex;align-items:center;flex-wrap:wrap;gap:.4rem .6rem}
 .seedUnits label,.seedStation>header{justify-content:space-between}
 .seedStation{display:grid;gap:.45rem;grid-template-columns:minmax(0,1fr);background:var(--ink);padding:.7rem;border:1px solid var(--l);border-radius:.5rem;font-variant-numeric:tabular-nums}
 .seedStation>header strong{color:var(--ice)}
@@ -261,6 +260,47 @@
   .assembleNeeds button{flex-wrap:wrap}
 }
 .seedStation>header{position:static}
+.seedStation>header b.run{color:var(--gold)}
+.seedStation>header b{flex:1;text-align:right}
+.seedStation>header button{padding:.3rem .6rem;min-height:0;font-size:.78rem}
+.seedStation>header b.idle{font-weight:400}
+.seedOrder{align-items:end}
+.seedOrder label{display:grid;gap:.2rem;flex:1 1 16rem;font-size:.8rem;min-width:0}
+.seedOrder select{width:100%;min-height:2.5rem}
+.seedStation output{display:block}
+.seedStation output:empty{display:none}
+.seedFlow{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .8rem;font-size:.85rem}
+.seedFlow>span{display:inline-flex;align-items:center;gap:.3rem}
+.seedFlow>i{font-style:normal;color:var(--gold);font-weight:700}
+.seedLevel{height:7px;border-radius:4px;background:#0c141b;border:1px solid var(--l);overflow:hidden;margin-block:.3rem}
+.seedLevel i{display:block;height:100%;background:var(--gold)}
+.seedArt{position:relative;background:#2b2d2c center/cover no-repeat;border-radius:.5rem;border:1px solid var(--l);overflow:hidden}
+.seedArt-overview{aspect-ratio:1280/545;background-image:url(seed-overview.webp)}
+.seedArt-set{aspect-ratio:720/250;background-image:url(seed-set.webp)}
+.seedArt-stock{aspect-ratio:560/331;background-image:url(seed-stock.webp)}
+.seedArt span{position:absolute;padding:.12rem .45rem;border-radius:.3rem;background:#10191fe0;color:#ffe2a0;font-size:.74rem;font-weight:700;line-height:1.35;max-width:45%}
+.seedArt .a{left:2%;top:4%}
+.seedArt .b{left:36%;top:4%}
+.seedArt .c{left:14%;bottom:4%}
+.seedArt .d{right:2%;bottom:4%;max-width:60%}
+.seedGuide{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:.9rem;padding:.8rem;border:1px solid #6f6138;border-radius:.5rem;background:#1a1d16}
+.seedTasks{display:grid;gap:.35rem;align-content:start}
+.seedTasks>strong{color:var(--gold)}
+#seedDesk .seedTasks button{display:flex;align-items:center;gap:.6rem;text-align:left;width:100%;font-weight:400;padding:.45rem .6rem;white-space:normal}
+.seedTasks button>i{flex:none;width:1.25rem;height:1.25rem;line-height:1.2rem;border:1px solid var(--l);border-radius:50%;font-style:normal;text-align:center;color:#0f1610;font-weight:900}
+.seedTasks button.tried>i{background:var(--ice);border-color:var(--ice)}
+.seedTasks button>span{flex:1;font-weight:700}
+.seedTasks small{display:block;font-weight:400;margin-top:.1rem;line-height:1.5}
+.seedTasks em{flex:none;font-style:normal;color:var(--ice);font-size:.78rem}
+.seedGuide p{margin:.5rem 0;font-size:.86rem;line-height:1.7}
+.seedSet{display:flex;gap:.9rem;align-items:center;justify-content:space-between}
+.seedSet>:first-child{flex:1 1 60%;min-width:0}
+.seedSet button+small{margin-left:.6rem}
+.seedSet p{margin:.35rem 0;font-size:.86rem;line-height:1.7}
+.seedSet .seedArt-set{flex:0 1 17rem}
+.seedSet .seedArt-stock{flex:0 0 10rem}
+.guideRing{position:fixed;z-index:99;pointer-events:none;border:3px solid var(--gold,#ffc94a);border-radius:9px;box-shadow:0 0 0 3px #0008,0 0 18px #ffc94a;animation:guideRing 1s ease-in-out infinite alternate}
+@keyframes guideRing{to{opacity:.35}}
 .seedPlan{display:grid;grid-template-columns:minmax(0,1fr);gap:.45rem;border-top:1px solid var(--l);margin-top:.25rem;padding-top:.65rem}
 .seedPlan strong{color:var(--ice)}
 .seedPlan [role=status]:empty{display:none}
@@ -278,6 +318,11 @@
 .planFields label:nth-child(2){width:8rem}
 .planFields select,.planFields input{width:100%;font-size:.85rem;min-height:2.25rem}
 @container(max-width:36rem){
+ .seedGuide{grid-template-columns:minmax(0,1fr)}
+ .seedGuide>div:last-child{order:-1}
+ .seedArt span{font-size:.62rem;padding:.08rem .3rem}
+ .seedSet{flex-wrap:wrap}
+ .seedSet>:first-child{flex-basis:100%}
  .seedPlan li{grid-template-columns:auto minmax(0,1fr);align-items:baseline}
  .seedPlan li>.flex{grid-column:2}
  .planFields label:first-child{flex-basis:100%}

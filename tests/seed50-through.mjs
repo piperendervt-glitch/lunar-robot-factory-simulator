@@ -1,4 +1,4 @@
-// node tests/seed50-through.mjs [--save]
+// node tests/seed50-through.mjs [--save] [--trial]
 // Start with the unmodified advanced title save every time. Only commands
 // and the simulation clock change the world. --save also writes snapshots
 // immediately after each new production line is connected.
@@ -173,6 +173,8 @@ for(let y=3;y<=8;y++){
  build(cell(-1,y).id,1,Math.round((h+.02)*100)/100)
 }
 for(const [i,k] of byMass.entries())build(cell(-2+i%2,3+Math.floor(i/2)).id,0,1,k)
+// The world of the title's trial: one complete set installed, not yet split.
+if(process.argv.includes('--trial')){save('ready2',{w,commands});process.exit()}
 connect(2)
 
 // Reserve one set of components per machine before either shop starts it.

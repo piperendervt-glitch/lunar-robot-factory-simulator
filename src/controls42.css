@@ -6,6 +6,8 @@
 #firstSteps strong{font-size:14px}
 #firstSteps div,#orderQueue section div{display:flex;justify-content:space-between;align-items:center;gap:6px}
 #firstSteps b{font-weight:400}
+#firstSteps .tried b{color:var(--ice)}
+#firstSteps small{display:block;margin-top:5px;line-height:1.5;color:#ccdae3}
 #game :is(#firstSteps,#orderQueue) button{padding:4px 7px;min-height:27px;font-size:12px;white-space:nowrap;margin-block:1px}
 #game #orderQueue{right:var(--edge);bottom:145px;max-height:24vh;max-width:min(86vw,330px);overflow:auto;padding:7px 12px}
 #game #fieldMenu,#game #orderQueue{display:block}
@@ -13,6 +15,8 @@
 #fieldMenu small{display:block;white-space:pre-line;margin:6px 0;line-height:1.6}
 #game #fieldMenu button{width:100%;margin-top:3px}
 #game #hoverHint{white-space:pre-line;max-width:70vw;padding:4px 8px;z-index:25;pointer-events:none;font-size:12px}
+#game #hoverHint.refused{border-color:#ff9d7a}
+#game #hoverHint.refused,#fieldMenu small.refused{color:#ffc4ad}
 #game #dragBox{background:#6adcca26;border:1px solid #a0fef1;pointer-events:none;z-index:28}
 .materialFlow{display:flex;align-items:center;gap:4px;flex-wrap:wrap;color:var(--ice)}
 #modal .materialFlow .flowNode{padding:8px}
@@ -24,6 +28,12 @@
 #hud #markers .objectPin.dockPin{background:#102b40;color:#99caff;border-radius:2px}
 #markers .dockPin span{top:21px;bottom:auto}
 #markers .dockPin:after{top:11px;bottom:auto}
+#hud #markers .objectPin.inlet.labelRight span{left:0;top:auto;bottom:38px;transform:translateX(-3%)}
+#hud #markers .objectPin.inlet.labelHigh span{left:50%;top:auto;bottom:70px;transform:translateX(-50%)}
+#hud #markers .objectPin.inlet.labelBelow span{left:50%;top:45px;bottom:auto;transform:translateX(-50%)}
+#hud #markers .objectPin.inlet.labelRight:after{top:auto;left:4px;bottom:10px;height:28px;transform:none}
+#hud #markers .objectPin.inlet.labelHigh:after{top:auto;left:4px;bottom:10px;height:60px;transform:none}
+#hud #markers .objectPin.inlet.labelBelow:after{top:11px;left:4px;bottom:auto;height:35px;transform:none}
 #hud #markers .objectPin.chosen span,#hud #markers .objectPin.chosen:after{display:none}
 #hud #markers .objectPin.pointed{border-color:#f9cd66;box-shadow:0 0 0 6px #ffca7188}
 @media(max-width:700px),(max-height:540px){

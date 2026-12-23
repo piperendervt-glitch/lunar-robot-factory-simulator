@@ -971,7 +971,7 @@ dialog.roverSheet::backdrop{background:#090d0bdd}
 #hud:has(#modal[data-screen=replace]:not([hidden])) #home article{visibility:hidden}
 #home article:has([data-key="startBase:arrival"]){gap:5px}
 #home article:has([data-key="startBase:arrival"])>small{font-size:12px}
-#hud #home article:has([data-key="startBase:arrival"]) button{padding:6px 14px;min-height:clamp(36px,5.2vh,60px)}
+#hud #home article:has([data-key="startBase:arrival"]) button{padding:5px 14px;min-height:clamp(34px,4.6vh,60px)}
 #modal[data-screen=earth] .modal:has(.ryDesk){width:min(1120px,97%);scrollbar-gutter:stable}
 .ryDesk{overflow-wrap:anywhere}
 .ryDesk .ryPlots,.ryDesk .rySplit{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:20px}

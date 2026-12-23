@@ -34,7 +34,7 @@ Under **Spacewalk**, complete prebreathing and command the exit. Delegate a task
 
 ## Play offline
 
-Choose **Launch** for the standard cargo or **Launch details** to plan a different flight. The chart in the corner shows your trajectory, elapsed flight time and distance to each world. It switches to the landing site and altitude on descent. You can also start at a developed base, a base ready for an expedition, or above Ryugu after a flight from the Moon or directly from Earth.
+Choose **Launch** for the standard cargo or **Launch details** to plan a different flight. The chart in the corner shows your trajectory, elapsed flight time and distance to each world. It switches to the landing site and altitude on descent. You can also start at a developed base, a base ready for an expedition, or above Ryugu after a flight from the Moon or directly from Earth. **Trial · seed factories** opens a base about to grow from one workshop to two, without touching your saved mission.
 
 Ryugu’s globe, map and landing calculations share a [measured shape model](docs/ryugu46.md) with a resolution of about 11 m. The positions of smaller rocks and pebbles and the amount of recoverable material are assumptions.
 
@@ -52,7 +52,7 @@ Photoreal enables **Manufactured surfaces** on lunar vehicles and equipment. Orb
 
 Photoreal also enables **Dust and wear marks**. As dust builds up, look for grains caught in seams. Driving and digging polish wheel treads and bucket edges. Turning this effect off restores the previous appearance without changing machine performance.
 
-Photoreal also enables **Ray tracing** for sunlight, light bounced between surfaces, and reflections. Look at the darkness under equipment and at sunlit panels brightening the ground beside them. It needs a browser with WebGPU and falls back to the previous method without it. Ray density adapts to keep the frame rate.
+Photoreal also enables **Ray tracing** for sunlight, light bounced between surfaces, and reflections. Look at the darkness under equipment and at sunlit panels brightening the ground beside them. It covers the title screen, the descent and the lunar surface; the launch, the flight and Ryugu use the previous method. It needs a browser with WebGPU and falls back to the previous method without it. Ray density adapts to keep the frame rate.
 
 The launch site on Earth and the view in flight look much the same on Photoreal and Ultra. Bloom is off by default and reflections on the vehicle change slightly. Possible future improvements include more accurate light scattering in the sky, reflections on waves, the glow of the exhaust through smoke and finer detail in Earth’s clouds and atmosphere. [Measurements and image comparisons](docs/photo49.md) are in Japanese.
 
@@ -148,7 +148,7 @@ Open **Production flow** to build and test inductive sensors, latching relays, m
 
 ### Multiply workshops with a seed factory
 
-Assign twelve Moon-made machines to a seed factory, a workshop that can build the equipment for another like it. In **Flow**, open **Seed factories** to give each workshop a single order, or set stock targets in priority order to keep it producing. **Seed factory growth** shows doubling times, delays and the mass of parts needed from Earth. A workshop starts nothing until you order it. [Four-workshop trial and assumptions (Japanese)](docs/seed50.md)
+Assign twelve Moon-made machines to a seed factory, a workshop that can build the equipment for another like it. In **Flow**, open **Seed factories** to give each workshop a single order, or set stock targets in priority order to keep it producing. **Seed factory growth** shows doubling times, delays and the mass of parts needed from Earth. A workshop starts nothing until you order it. To see how it works first, choose **Trial · seed factories** on the title screen. The guide in the panel lists things to try in any order and points to each control. [Four-workshop trial and assumptions (Japanese)](docs/seed50.md) · [The trial and its guide (Japanese)](docs/seed55.md)
 
 ### Lay a supply route
 
@@ -189,6 +189,7 @@ Under **Build → Menu → Power**, place a **Solar furnace mirror** with clear 
 | Hide the HUD for a photo | H or **Hide HUD** in Sky & lights. Press H or tap the view to restore it. |
 | Slower / faster | `[` / `]` or select 1×, 10×, 100×, 1,000× or 10,000× |
 | Pause / resume | Space |
+| Close the open window / Switch window | Press its key again / Press another window key (Flow, Fleet, Earth, More, Power, Notices, Search, Field guide, Build menu, Sky, Long-term questions) |
 | Back / Pause menu | Esc goes back one level. With no windows or selection open, Esc opens the pause menu. |
 | Language | J or **Settings → Language** |
 

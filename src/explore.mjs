@@ -103,6 +103,27 @@ export function questions(w,{D,button}){
   '<h3>'+D('Can the base last through darkness?','日が当たらない間も電力が持つか')+'</h3><p>'+D('Stored ','蓄電量 ')+w.store.toFixed(2)+' kWh · '+D('Predicted at sunrise ','次の日の出の予測 ')+(night.night?.store??0).toFixed(2)+' kWh · '+D('Forecast shortfall ','夜間に不足する電力量 ')+(night.night?.unmet??0).toFixed(2)+' kWh</p>'+
   '<div class="row wrap">'+button('power',D('View forecast','電力の見通しを見る'))+button('winter:task',D('Annual projects','年間の取り組み'))+button('contracts',D('Earth contracts','地球の契約一覧を見る'))+'</div>'
 }
+// The hopper label is always shown, while the machines beside it have only an
+// icon. Leave the label where the style sheet puts it unless it covers one of
+// them, then take the first side that is clear.
+export function labelSide([x,y],text,others,driving=false,compact=false){
+ const width=[...text].reduce((n,c)=>n+(c>'\u2e7f'?12:7),18)
+ const sides={
+  '':!driving?[-5-.97*width,-59]:compact?[43,29]:[-width/2,-59],
+  ' labelRight':[-5-.03*width,-59],
+  ' labelHigh':[-width/2,-91],
+  ' labelBelow':[-width/2,40]
+ }
+ const covers=([left,top])=>others.some(([a,b])=>a+12>x+left&&a-12<x+left+width&&b+12>y+top&&b-12<y+top+26)
+ return Object.keys(sides).find(side=>!covers(sides[side]))??''
+}
+// An icon that would sit on the hopper pin moves just far enough to be seen.
+export function besidePin([x,y,shown],pin,gap=21){
+ const dx=x-pin[0],dy=y-pin[1],d=Math.hypot(dx,dy)
+ if(!shown||!pin[2]||d>=gap)return [x,y,shown]
+ // Straight above both, the map shows them at one point.
+ return d<2?[pin[0],pin[1]+gap,shown]:[pin[0]+dx*gap/d,pin[1]+dy*gap/d,shown]
+}
 export function groundMarks(cam,w,u,items,{D,duration},arrival){
  const i=u.rover||0,r=w.rovers[i],path=[],markers=[]
  const xy=([x,y])=>x.toFixed(1)+','+y.toFixed(1)
@@ -124,10 +145,15 @@ export function groundMarks(cam,w,u,items,{D,duration},arrival){
  }
  const project=a=>a.deck?cam.post(...a.deck):cam.ground(a.x,a.y,(a.z||.05)+(w.terrain.estimated&&a.id.startsWith('rover')?w.rovers[+a.id.slice(5)].z||0:0))
  const hopper=items.find(a=>a.id==='hopper')
+ let inlet
+ const place=a=>inlet&&u.dist<40&&!a.id.startsWith('rover')?besidePin(project(a),inlet):project(a)
  if(hopper&&Math.hypot(hopper.x-(u.subject?.x??0),hopper.y-(u.subject?.y??0))<u.dist*2){
   const corners=[[-1,-1],[1,-1],[1,1],[-1,1],[-1,-1]].map(([x,y])=>cam.post(-2.7+x*.4405,-1.54+y*.2545,1.245))
   if(corners.every(p=>p[2]))path.push(svg(corners,'rim'))
-  marker(project(hopper),hopper.name,'machine:hopper','inlet'+(u.pin?.id==='hopper'?' pointed':u.selected?.id==='hopper'?' chosen':''),hopper.name+' · '+hopper.state)
+  inlet=project(hopper)
+  // Vehicles pass by. Only what stands still moves the label.
+  const others=items.filter(a=>!/^(hopper|rover|builder)/.test(a.id)&&(a.id!=='dock'||u.mode==='drive')).map(place).filter(p=>p[2])
+  marker(inlet,hopper.name,'machine:hopper','inlet'+labelSide(inlet,hopper.name,others,u.mode==='drive',innerWidth<=1440||innerHeight<=680)+(u.pin?.id==='hopper'?' pointed':u.selected?.id==='hopper'?' chosen':''),hopper.name+' · '+hopper.state)
  }
  for(const a of items){
   if(a.id==='hopper')continue
@@ -136,7 +162,7 @@ export function groundMarks(cam,w,u,items,{D,duration},arrival){
   if(a.id==='dock'&&u.mode!=='drive'&&u.pin?.id!=='dock')continue
   const style=a.id==='sieve'?'screen':rover?'vehiclePin':u.pin?.id===a.id?'pointed':'spot'
   const pin=u.pin?.id===a.id?'pointed':a.id==='dock'?'dockPin':style
-  marker(project(a),a.id==='sieve'||a.id==='dock'?a.name:a.name+' · '+a.state,'machine:'+a.id,pin+(u.selected?.id===a.id?' chosen':''),a.name+' · '+a.state)
+  marker(place(a),a.id==='sieve'||a.id==='dock'?a.name:a.name+' · '+a.state,'machine:'+a.id,pin+(u.selected?.id===a.id?' chosen':''),a.name+' · '+a.state)
  }
  if(r?.goal){
   const points=[r,...(r.path||[]),r.goal],target=cam.ground(r.goal.x,r.goal.y,.04)

@@ -3,11 +3,14 @@ import advanced,{day as advancedDay} from './advanced.mjs'
 import ready,{day as readyDay} from './ready.mjs'
 import arrival,{day as arrivalDay} from './arrival.mjs'
 import direct,{day as directDay} from './direct.mjs'
+import workshop,{day as workshopDay} from './workshop.mjs'
 
 // The embedded JSON is decompressed only after the player chooses a start.
 // Always pass through the same migration as an old local save.
-const payloads={advanced,ready,arrival,direct}
+const payloads={advanced,ready,arrival,direct,workshop}
 export const starts=[{id:'advanced',day:advancedDay},{id:'ready',day:readyDay}]
+// A trial shows one feature. It starts without replacing the saved mission.
+export const trials=[{id:'workshop',day:workshopDay}]
 export const arrivals=[{id:'arrival',day:arrivalDay},{id:'direct',day:directDay}]
 export async function startWorld(id='advanced'){
  if(!Object.hasOwn(payloads,id))throw Error('Unknown starting world')

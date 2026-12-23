@@ -1,75 +1,41 @@
-# Assemble the promo: clips from captured frames, captions, music and voice.
-# usage: python tools/promo/build.py [--nocaptions]   (after takes.sh has filmed s3..s9 and narration.json has been recorded)
-# Clip times are seconds after a mark that takes.sh set in the take; a frame stays on screen until the next one was painted.
-import json, bisect, subprocess, os, sys, textwrap, pathlib
+# Assemble the promo: the clips film.py made, captions, music and voice.
+# usage: python tools/promo/build.py [--nocaptions]   (after film.py has filmed every clip of clips.py and narration.json has been recorded)
+# Writes the 3840x2160 film at 60 pictures a second and a 1920x1080 copy of it. Every picture is one that film.py finished on its own:
+# none is repeated, left out or interpolated here.
+import hashlib, json, subprocess, os, sys, textwrap, pathlib
 from PIL import Image, ImageDraw, ImageFont
 ROOT = pathlib.Path(__file__).resolve().parents[2]; P = ROOT / 'logs/promo'; W = P / 'work'; W.mkdir(parents=True, exist_ok=True)   # takes, narration and the result live in logs/promo (not tracked)
-FPS = 30
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from clips import CLIPS, FPS
+WIDTH, HEIGHT = 3840, 2160; K = WIDTH // 1920   # sizes below are for a 1920x1080 picture
+BT = ['-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-color_range', 'tv']
 def run(cmd):
     r = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace')
     if r.returncode: print(' '.join(map(str, cmd))[:400]); print(r.stderr[-1500:]); sys.exit(1)
     return r
-takes = {}
-def take(d):   # frame times, the first frame's time, and the time of every mark in seconds from the first frame
-    if d not in takes:
-        j = json.loads((P / d / 'frames.json').read_text()); t = j['t']; marks = {}
-        for name, i, _ in j['marks']:
-            if name not in ('on', 'off'): marks.setdefault(name, t[min(i, len(t) - 1)] - t[0])
-        takes[d] = (t, t[0], marks)
-    return takes[d]
-# section, take, mark, from, to (seconds after the mark), seconds on screen, zoom[, name for the voice list]
-# zoom: 0 the whole view, 1 a slow push in, 2 the same blurred (behind a text card), 3 the middle of the view (a dialog) enlarged 1.2 times,
-#       4 the same for a panel that hangs from the top of the view
-CLIPS = [
- ('A', 's3', 'title', 0.1, 3.1, 3.0, 1),
- ('B', 's3', 'flight', 3.0, 8.6, 5.6, 0), ('B', 's3', 'flight', 8.6, 11.4, 2.6, 0), ('B', 's3', 'flight', 17.8, 19.4, 1.5, 0), ('B', 's3', 'flight', 40.6, 42.4, 1.7, 0),
- ('B', 's3', 'flight', 50.6, 52.3, 1.6, 0), ('B', 's3', 'flight', 63.0, 64.7, 1.6, 0), ('B', 's3', 'flight', 73.6, 75.2, 1.6, 0), ('B', 's3', 'flightend', -7.4, -0.5, 6.9, 0, 'touchdown'),
- ('C', 's3', 'surface', 0.5, 11.9, 8.6, 0), ('C', 's3', 'select', -1.0, 2.2, 2.8, 0, 'select'), ('C', 's3', 'dig', -0.1, 8.3, 3.2, 0), ('C', 's3', 'unload', 0.2, 8.5, 3.2, 0),
- ('C', 's3', 'sieve', 0.5, 5.7, 3.2, 0, 'sieve'), ('C', 's3', 'build', 0.7, 10.7, 5.2, 0), ('C', 's3', 'sinter', 1.1, 13.1, 4.0, 0),
- ('I', 's5', 'hover', -0.9, 3.4, 4.3, 0), ('I', 's5', 'search', 0.0, 4.4, 2.6, 0), ('I', 's5', 'filter', 0.5, 7.3, 3.6, 0),
- ('D', 's5', 'power', 1.4, 4.8, 3.4, 0), ('D', 's5', 'logistics', 1.3, 4.7, 3.4, 0), ('D', 's5', 'spaceport', 1.5, 4.2, 2.7, 0), ('D', 's4', 'base', 1.0, 10.6, 4.4, 0),
- ('S', 's9', 'set', 0.2, 3.2, 3.4, 4), ('S', 's9', 'run', 0.0, 4.5, 3.6, 4), ('S', 's9', 'order', 0.2, 3.4, 2.6, 4), ('S', 's9', 'plan', 0.2, 4.8, 3.0, 4),
- ('S', 's9', 'yard', 1.2, 13.2, 4.0, 0), ('S', 's9', 'gauges', 0.2, 6.6, 5.8, 4),
- ('E', 's8', 'desk', 1.7, 5.7, 4.0, 0), ('E', 's6', 'body', 0.6, 7.8, 4.2, 0), ('E', 's6', 'close', 3.0, 9.6, 2.6, 0),
- ('F', 's3', 'dig', 4.8, 8.3, 3.4, 0), ('F', 's7', 'realism', 1.4, 7.2, 2.8, 0), ('F', 's7', 'details', 0.9, 6.8, 6.6, 0),
- ('G', 's7', 'winter', 0.1, 1.5, 1.3, 3), ('G', 's7', 'night', 1.2, 3.4, 1.7, 3), ('G', 's7', 'atlas', 1.2, 3.4, 2.0, 3), ('G', 's7', 'storage', 1.2, 4.8, 4.0, 3),
- ('H', 's3', 'title', 0.1, 3.1, 7.0, 2),
-]
 starts = []; T = 0.0; files = []; NAMED = {}
-for n, (sec, d, mark, a, b, out, zoom, *name) in enumerate(CLIPS):
-    t, t0, marks = take(d); a += marks[mark]; b += marks[mark]; speed = (b - a) / out
-    i0 = max(0, bisect.bisect_right(t, t0 + a) - 1); i1 = bisect.bisect_left(t, t0 + b)
-    lst = W / f'c{n:02d}.txt'; lines = ['ffconcat version 1.0']
-    for i in range(i0, i1):
-        s = max(t[i], t0 + a); e = min(t[i + 1] if i + 1 < len(t) else t0 + b, t0 + b)
-        if e <= s: continue
-        lines += [f"file '{(P / d / f'f{i:06d}.jpg').as_posix()}'", f'duration {(e - s) / speed:.6f}']
-    lines.append(lines[-2]); lst.write_text('\n'.join(lines))
-    frames = round(out * FPS)
+for n, (sec, d, mark, _, out, speed, zoom, *name) in enumerate(CLIPS):
+    src = P / f'film/clip{n:02d}.mkv'; frames = round(out * FPS)
     first = n == 0 or CLIPS[n - 1][0] != sec; last = n == len(CLIPS) - 1 or CLIPS[n + 1][0] != sec
-    vf = f'fps={FPS}'
-    if zoom == 2: vf += ',gblur=sigma=16'
-    if zoom in (3, 4): vf += ',crop=iw/1.2:ih/1.2:(iw-ow)/2:' + ('(ih-oh)/2' if zoom == 3 else 'ih/30') + ',scale=1920:1080:flags=lanczos'
-    elif zoom: vf += f",scale=w='2*trunc(960*(1.0+0.035*t/{out}))':h='2*trunc(540*(1.0+0.035*t/{out}))':eval=frame:flags=lanczos,crop=1920:1080"
-    else: vf += ',scale=1920:1080:force_original_aspect_ratio=increase:flags=lanczos,crop=1920:1080'
-    vf += ',setsar=1'   # the screencast is 1920x1079; without this the scaled clip is flagged as having non-square pixels
-    if first: vf += ',fade=t=in:st=0:d=' + ('0.8' if n == 0 else '0.25')
-    if last: vf += f",fade=t=out:st={out - (1.6 if n == len(CLIPS) - 1 else 0.25):.3f}:d={1.6 if n == len(CLIPS) - 1 else 0.25}"
-    vf += ',format=yuv420p'
-    import hashlib
-    filmed = os.path.getmtime(P / d / 'frames.json')
-    f = W / ('k' + hashlib.sha1(repr((3, d, filmed, a, b, out, vf)).encode()).hexdigest()[:14] + '.mp4')   # cached by what the clip contains
+    vf = [f'settb=1/{FPS},setpts=N']
+    if zoom == 2: vf.append(f'gblur=sigma={16 * K}')
+    if zoom in (3, 4): vf.append('crop=iw/1.2:ih/1.2:(iw-ow)/2:' + ('(ih-oh)/2' if zoom == 3 else 'ih/30') + f',scale={WIDTH}:{HEIGHT}:flags=lanczos')
+    elif zoom == 5: vf.append(f'crop=iw/1.5:ih/1.5:(iw-ow)/2:ih*0.042,scale={WIDTH}:{HEIGHT}:flags=lanczos')   # one panel
+    elif zoom:   # a slow push in, without rounding the frame to whole pixels
+        m = f'(0.5-0.5/(1+0.035*on/{frames}))'
+        vf.append('perspective=' + ':'.join(f"{k}='{v}'" for k, v in (('x0', f'W*{m}'), ('y0', f'H*{m}'), ('x1', f'W*(1-{m})'), ('y1', f'H*{m}'), ('x2', f'W*{m}'), ('y2', f'H*(1-{m})'), ('x3', f'W*(1-{m})'), ('y3', f'H*(1-{m})'))) + ':interpolation=cubic:sense=source:eval=frame')
+    if first: vf.append('fade=t=in:st=0:d=' + ('0.8' if n == 0 else '0.25'))
+    if last: vf.append(f"fade=t=out:st={out - (1.6 if n == len(CLIPS) - 1 else 0.25):.3f}:d={1.6 if n == len(CLIPS) - 1 else 0.25}")
+    vf = ','.join(vf + ['setsar=1', 'format=yuv420p'])
+    f = W / ('c' + hashlib.sha1(repr((5, n, os.path.getmtime(src), vf)).encode()).hexdigest()[:14] + '.mp4')   # cached by what the clip contains
     if not f.exists():
-        # The still taken when recording starts or stops is one pixel larger than the screencast frames.
-        # Without -reinit_filter 0 that change of size restarts the filters and the clip comes out short.
-        run(['ffmpeg', '-v', 'error', '-y', '-reinit_filter', '0', '-f', 'concat', '-safe', '0', '-i', str(lst), '-vf', vf, '-frames:v', str(frames), '-r', str(FPS),
-             '-c:v', 'libx264', '-crf', '15', '-preset', 'medium', '-pix_fmt', 'yuv420p', '-color_range', 'tv', str(f)])
-    got = int(run(['ffprobe', '-v', 'error', '-count_frames', '-select_streams', 'v:0', '-show_entries', 'stream=nb_read_frames', '-of', 'csv=p=0', str(f)]).stdout.strip().strip(','))
+        run(['ffmpeg', '-v', 'error', '-y', '-i', str(src), '-vf', vf, '-r', str(FPS), '-c:v', 'libx264', '-crf', '10', '-preset', 'veryfast', '-g', '60', *BT, str(f)])
+    got = int(run(['ffprobe', '-v', 'error', '-count_packets', '-select_streams', 'v:0', '-show_entries', 'stream=nb_read_packets', '-of', 'csv=p=0', str(f)]).stdout.strip().strip(','))
     if got != frames: print(f'clip {n:02d} has {got} frames, expected {frames}'); sys.exit(1)   # a short clip would put every later scene ahead of its voice
     starts.append((sec, T)); files.append(f)
     if name: NAMED[name[0]] = T
     T += frames / FPS
-    print(f'clip {n:02d} {sec} {d} {mark} {a:.1f}-{b:.1f} x{speed:.2f} -> {frames / FPS:.2f}s at {starts[-1][1]:.2f}', flush=True)
+    print(f'clip {n:02d} {sec} {d} {mark} x{speed:.2f} {frames} pictures at {starts[-1][1]:.2f}', flush=True)
 TOTAL = T; print('total', TOTAL)
 S = {}
 for sec, t in starts: S.setdefault(sec, t)
@@ -93,9 +59,9 @@ VO = [
 ]
 def dur(f): return float(run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', str(f)]).stdout)
 # ---- captions
-F1 = ImageFont.truetype('C:/Windows/Fonts/segoeui.ttf', 36); F2 = ImageFont.truetype('C:/Windows/Fonts/seguisb.ttf', 36)
+F1 = ImageFont.truetype('C:/Windows/Fonts/segoeui.ttf', 36 * K); F2 = ImageFont.truetype('C:/Windows/Fonts/seguisb.ttf', 36 * K)
 def caption(text, name):
-    label = 'Earth Control'; pad = 26; maxw = 1240
+    label = 'Earth Control'; pad = 26 * K; maxw = 1240 * K
     d = ImageDraw.Draw(Image.new('RGBA', (10, 10)))
     lw = d.textlength(label + '  ', font=F2); words = text.split(); rows = []; cur = ''
     for w in words:
@@ -103,15 +69,15 @@ def caption(text, name):
         if d.textlength(trial, font=F1) + (lw if not rows else 0) > maxw and cur: rows.append(cur); cur = w
         else: cur = trial
     rows.append(cur)
-    width = int(max(d.textlength(r, font=F1) + (lw if k == 0 else 0) for k, r in enumerate(rows))) + pad * 2 + 6
-    height = 50 * len(rows) + pad * 2 - 8
+    width = int(max(d.textlength(r, font=F1) + (lw if k == 0 else 0) for k, r in enumerate(rows))) + pad * 2 + 6 * K
+    height = 50 * K * len(rows) + pad * 2 - 8 * K
     im = Image.new('RGBA', (width, height), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
-    d.rectangle([0, 0, width, height], fill=(9, 20, 28, 226)); d.rectangle([0, 0, 5, height], fill=(152, 216, 160, 255))
-    y = pad - 6
+    d.rectangle([0, 0, width, height], fill=(9, 20, 28, 226)); d.rectangle([0, 0, 5 * K, height], fill=(152, 216, 160, 255))
+    y = pad - 6 * K
     for k, r in enumerate(rows):
-        x = pad + 6
+        x = pad + 6 * K
         if k == 0: d.text((x, y), label, font=F2, fill=(170, 226, 176, 255)); x += lw
-        d.text((x, y), r, font=F1, fill=(240, 244, 246, 255)); y += 50
+        d.text((x, y), r, font=F1, fill=(240, 244, 246, 255)); y += 50 * K
     im.save(W / name); return width, height
 import re
 overlays = []  # file, x, y, t0, t1
@@ -141,14 +107,15 @@ for f, start, cut, text in VO:
         CUES.append((round(a, 3), round(b, 3), g)); print('caption %.2f-%.2f %s' % (a, b, g))
         if not burn: continue
         name = f'cap{k:02d}.png'; w, h = caption(g, name)
-        overlays.append((W / name, (1920 - w) // 2, 1080 - 96 - h, a, b)); k += 1
+        overlays.append((W / name, (WIDTH - w) // 2, HEIGHT - 96 * K - h, a, b)); k += 1
 (W / 'cues.json').write_text(json.dumps(CUES, ensure_ascii=False, indent=1), encoding='utf-8')
 # ---- text cards
-def card(lines, name, width=1920, height=1080, shade=0):
-    im = Image.new('RGBA', (width, height), (4, 8, 12, shade)); d = ImageDraw.Draw(im); y = lines[0][3] if len(lines[0]) > 3 else 0
+def card(lines, name, width=WIDTH, height=HEIGHT, shade=0):
+    im = Image.new('RGBA', (width, height), (4, 8, 12, shade)); d = ImageDraw.Draw(im); y = 0
     for text, size, color, *rest in lines:
-        if rest: y = rest[0]
-        font = ImageFont.truetype('C:/Windows/Fonts/' + ('seguisb.ttf' if size >= 40 else 'segoeui.ttf'), size)
+        size *= K
+        if rest: y = rest[0] * K
+        font = ImageFont.truetype('C:/Windows/Fonts/' + ('seguisb.ttf' if size >= 40 * K else 'segoeui.ttf'), size)
         w = d.textlength(text, font=font); d.text(((width - w) / 2, y), text, font=font, fill=color); y += int(size * 1.5)
     im.save(W / name)
 card([('A self-replicating', 84, (255, 255, 255, 255), 330), ('lunar factory', 84, (255, 214, 120, 255)),
@@ -163,11 +130,11 @@ cmd += ['-i', str(A / 'flight.ogg'), '-i', str(A / 'surface.ogg'), '-i', str(A /
 for f, *_ in VO: cmd += ['-i', str(f)]
 fc = []; cur = '0:v'
 for i, (f, x, y, a, b) in enumerate(overlays):
-    fade = 0.5 if f.name == 'end.png' else 0.18
-    fc.append(f"[{i + 1}:v]format=rgba,loop=loop=-1:size=1,fps={FPS},fade=t=in:st={a:.3f}:d={fade}:alpha=1,fade=t=out:st={b - 0.18:.3f}:d=0.18:alpha=1[o{i}]") if f.name != 'end.png' else \
-    fc.append(f"[{i + 1}:v]format=rgba,loop=loop=-1:size=1,fps={FPS},fade=t=in:st={a:.3f}:d={fade}:alpha=1[o{i}]")
-    fc.append(f"[{cur}][o{i}]overlay={x}:{y}:enable='between(t,{a:.3f},{b:.3f})':shortest=0[v{i}]"); cur = f'v{i}'
-fc.append(f"[{cur}]fade=t=out:st={TOTAL - 1.2:.3f}:d=1.2,format=yuv420p[vout]")
+    fade = 0.5 if f.name == 'end.png' else 0.18; first = round(a * FPS); count = min(round(b * FPS), round(TOTAL * FPS)) - first   # only the pictures it is needed for
+    leave = '' if f.name == 'end.png' else f',fade=t=out:st={count / FPS - 0.18:.3f}:d=0.18:alpha=1'
+    fc.append(f"[{i + 1}:v]format=rgba,loop=loop={count - 1}:size=1,setpts=N/{FPS}/TB,fps={FPS},fade=t=in:st=0:d={fade}:alpha=1{leave},scale=out_color_matrix=bt709:out_range=tv,format=yuva420p,setpts=PTS+{first / FPS:.6f}/TB[o{i}]")
+    fc.append(f"[{cur}][o{i}]overlay={x}:{y}:eof_action=pass[v{i}]"); cur = f'v{i}'
+fc.append(f"[{cur}]fade=t=out:st={TOTAL - 1.2:.3f}:d=1.2,format=yuv420p,setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709[vout]")
 nm = len(overlays) + 1
 # Music: the game's own three themes, each where it belongs. Every track starts with a little silence, so skip it.
 def music(idx, skip, a, b, fin, fout, label):
@@ -186,9 +153,21 @@ fc.append(''.join(vs) + f"amix=inputs={len(VO)}:normalize=0:duration=longest,vol
 fc.append("[music][key]sidechaincompress=threshold=0.03:ratio=3:attack=80:release=900[duck]")
 fc.append(f"[duck][vo]amix=inputs=2:normalize=0:duration=longest,alimiter=limit=0.8:level=0:attack=4:release=60,atrim=0:{TOTAL:.3f},afade=t=out:st={TOTAL - 1.5:.3f}:d=1.5[aout]")
 (W / 'filter.txt').write_text(';\n'.join(fc), encoding='utf-8')
-out = P / ('LunarRobotFactorySimulator-promo-en-nocaptions.mp4' if NOCAP else 'LunarRobotFactorySimulator-promo-en.mp4')
+stem = 'LunarRobotFactorySimulator-promo-en' + ('-nocaptions' if NOCAP else '')
+out = P / f'{stem}-4K60.mp4'; small = P / f'{stem}-1080p60.mp4'
 cmd += ['-filter_complex_script', str(W / 'filter.txt'), '-map', '[vout]', '-map', '[aout]', '-t', f'{TOTAL:.3f}', '-r', str(FPS),
-        '-c:v', 'libx264', '-crf', '18', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-c:a', 'aac', '-b:a', '192k', str(out)]
+        '-c:v', 'libx264', '-crf', '17', '-preset', 'medium', '-maxrate', '88M', '-bufsize', '140M', '-g', '120', '-profile:v', 'high', '-level:v', '5.2', *BT, '-pix_fmt', 'yuv420p', '-movflags', '+faststart',
+        '-c:a', 'aac', '-b:a', '256k', '-ar', '48000', str(out)]
 run(cmd)
+run(['ffmpeg', '-v', 'error', '-y', '-i', str(out), '-vf', 'scale=1920:1080:flags=lanczos+accurate_rnd', '-c:v', 'libx264', '-crf', '17', '-preset', 'medium', '-g', '120', '-profile:v', 'high', '-level:v', '4.2', *BT,
+     '-pix_fmt', 'yuv420p', '-c:a', 'copy', '-movflags', '+faststart', str(small)])
+def audit(f, width):   # the right size and rate, every picture present and evenly spaced
+    v = json.loads(run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_streams', '-of', 'json', str(f)]).stdout)['streams'][0]; count = round(TOTAL * FPS)
+    assert [v.get('color_' + k) for k in ('primaries', 'transfer', 'space', 'range')] == ['bt709'] * 3 + ['tv'], v
+    assert (v['width'], v['height'], v['avg_frame_rate'], int(v['nb_frames'])) == (width, width * 9 // 16, f'{FPS}/1', count), v
+    t = sorted(map(float, run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'packet=pts_time', '-of', 'csv=p=0', str(f)]).stdout.replace(',', '').split()))
+    assert len(t) == count and max(abs(x - i / FPS) for i, x in enumerate(t)) < 2e-5
+    print('checked', f.name, count, 'pictures', f.stat().st_size, 'bytes', flush=True)
+audit(out, WIDTH); audit(small, 1920)
 (W / 'timeline.json').write_text(json.dumps({'sections': S, 'total': TOTAL, 'vo': [(str(f.name), s, c, t) for f, s, c, t in VO], 'overlays': [(f.name, x, y, a, b) for f, x, y, a, b in overlays]}, indent=1))
-print('wrote', out, os.path.getsize(out))
+print('wrote', out.name, 'and', small.name)

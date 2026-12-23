@@ -54,7 +54,7 @@ export function changePlan(w,action,id,index,recipe,target){
  p.reason='';w.span=null
  return ''
 }
-const shortage=err=>['spares','anode','nozzle','crucible'].includes(err)?'earth':
+export const shortage=err=>['spares','anode','nozzle','crucible'].includes(err)?'earth':
  ['slots','busy','slag','blocked'].includes(err)?'outlet':err==='down'?'failure':'material'
 function dispatch(w,f,p,bayFree){
  if(!p)return

@@ -1901,7 +1901,9 @@ export function view(canvas){
    earthlit=s.earthEl>horizon(goal.x,goal.y,z,Math.atan2(s.earthDir[0],s.earthDir[1]),w)
   }
   sun.intensity=SENSOR*(Q?light:high)
-  const traced=!!u.graphics?.rayTracing&&land&&!Q&&!renderer.xr.isPresenting&&detector.rays.begin()
+  // The descent is traced too once the ship and the ground are prepared, but
+  // it never starts a change of lighting itself.
+  const traced=!!u.graphics?.rayTracing&&(land||detector.rays.state.admitted)&&!Q&&!renderer.xr.isPresenting&&detector.rays.begin()
   maps(direction,high>0&&!Q,renderer.xr.isPresenting?{...u.graphics,solarDisc:false}:{...u.graphics,traced:traced&&!!(detector.rays.state.features&2)})
   if(land&&!Q)basin.update(w,goal,u.graphics.soft)
   contact.update(w,goal,fleet,land&&(!__QA__||u.contact!==false))
@@ -1919,7 +1921,8 @@ export function view(canvas){
   // Divide the available ground return between a lower hemisphere and
   // diffuse light from neighbouring slopes. Do not add an independent
   // fraction of the unoccluded Sun on top of the ground budget.
-  const measured=land&&graphics?.screenBounce&&indirect
+  const lit=land||traced
+  const measured=lit&&graphics?.screenBounce&&indirect
   const slopes=measured?.055*SOIL.albedo*fill:0
   bounce.intensity=SENSOR*(reflected-slopes)
   const earthshine=earthlit&&u.graphics?.earth!==false?1.19e-4*s.earth:0
@@ -1935,7 +1938,7 @@ export function view(canvas){
   earthScatter.intensity=.055*shine.intensity
   scatter.intensity=SENSOR*((measured?slopes:.055*fill)+(indirect&&land?rimBounce(w,goal):0))
   scene.environmentIntensity=SENSOR*(reflected/pi+.17*earthshine)
-  scene.userData.groundFlux=land?bounce.intensity:null
+  scene.userData.groundFlux=lit?bounce.intensity:null
   scene.userData.rays=traced?{sun:direction,disc:u.graphics.soft===false?0:solarSpread,
    sunlight:sun.color.toArray().map(x=>x*sun.intensity),glow:uGlow.value,earth:new T.Vector3(...s.earthDir),
    earthlight:shine.color.toArray().map(x=>x*shine.intensity),
@@ -1954,14 +1957,14 @@ export function view(canvas){
   lighting=detector.configure(scene,graphics)
   // A polished part in a mirror sees the same ground and sky as in the
   // main view. Sharing the PMREM layout also avoids a second set of links.
-  const sharedSky=land&&graphics?.photoFinish&&graphics.localSky&&!fixed&&!u.helmet
+  const sharedSky=lit&&graphics?.photoFinish&&graphics.localSky&&!fixed&&!u.helmet
   if(!sharedSky)reflect(reflectors,cam,direction,rotation,u.graphics,prepare)
   const noLink=w.radio&&(!w.radio.mbps||w.radio.report)
   u.offline=!!fixed&&(u.observe==='rover'?!!noLink||!busState.camera||!!w.radio&&!w.radio.local[w.camera]:u.observe==='mast'&&
    (!!noLink||w.tip||w.opticsDamage>=1||!busState.loads.some(l=>l.id==='science'&&l.fraction===1)))
   suitView.update(w,u,cam)
   if(u.offline)renderer.clear()
-  else surround.withMap(scene,graphics,land?{w,goal,fill,earthshine}:null,()=>{
+  else surround.withMap(scene,graphics,lit?{w,goal,fill,earthshine}:null,()=>{
    if(sharedSky)reflect(reflectors,cam,direction,rotation,u.graphics,prepare)
    if(u.helmet)suitView.draw(u,cam,(eye,viewport)=>{
     sky.update(eye,direction,Q,sight)

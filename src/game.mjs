@@ -32,7 +32,8 @@ import {divisionHTML} from './compute-ui.mjs'
 import {evaTargets} from './eva.mjs'
 import {hazardText} from './safety.mjs'
 import {residentPanel,crewSummary,settingsHTML,bindPlan,readPlan,evaButtons,flightError} from './resident-ui.mjs'
-import {catalog,catalogResults,slotToken,defaults,panBy,nextFace,keyPanel,keyText,rebind,toolbar,defaultBar,permitted,guide,searchIndex,searchImage} from './console-ui.mjs'
+import {catalog,catalogResults,slotToken,defaults,panBy,nextFace,keyPanel,keyText,rebind,toolbar,defaultBar,permitted,guide,searchIndex,searchImage,windowKey} from './console-ui.mjs'
+import {digRefusal} from './field-orders.mjs'
 import {fleet,locate,canAssign,inspector,notices,noticeRows} from './dispatch-ui.mjs'
 import {mergeWork} from './completions.mjs'
 import {workSummary,workList} from './completion-ui.mjs'
@@ -42,6 +43,8 @@ import {experimentPanel,bindExperiments} from './experiments.mjs'
 import {bench,billPanel,demoId} from './machine-ui.mjs'
 import {vitamins} from './vitamins.mjs'
 import {production,samplePower} from './production-ui.mjs'
+import {orderPreview,planNow} from './factory-ui.mjs'
+import {watchSeed,seedTasks} from './seed-guide.mjs'
 import {landingEditor,updateLanding,chooseLanding} from './landing-ui.mjs'
 import {apronAt} from './apron.mjs'
 import {polarPanel} from './polar-panel.mjs'
@@ -160,7 +163,7 @@ const brand='<div class="brand">'+ico('logo')+'<div><strong>LUNAR</strong><small
 const button=(k,s,cls='',off=false,tt='')=>'<button data-key="'+k+'" class="'+cls+'" '+(off?'disabled ':'')+(tt?'aria-label="'+tt+'" title="'+tt+'"':'')+'>'+s+'</button>'
 const attr=(k,sel)=>k===sel?'sel':''
 import {loadMission,writeMission,matchesSave} from './save.mjs'
-import {starts,arrivals,startWorld} from './starts/index.mjs'
+import {starts,trials,arrivals,startWorld} from './starts/index.mjs'
 const prefix='lrfs'+SAVE_VERSION+'.'
 const read=(k,d)=>{try{for(let v=SAVE_VERSION;v>=29;v--){const data=localStorage.getItem('lrfs'+v+'.'+k);if(data!==null)return JSON.parse(data)??d}}catch{}return d}
 const write=(k,d)=>{
@@ -176,7 +179,10 @@ let bindings={...defaults,...read('bindings',{})},slots=read('slots',defaultBar.
 let slotDesigns=read('slotDesigns',[]),catalogFilter='all',catalogQuery=''
 let shotSettings={}
 let ryDraft,ryTab,warpEnd
-let metalTab=0,billTarget,notebook=''
+let metalTab=0,billTarget,notebook='',seedHidden=read('seedHidden',false)
+// A trial from the title stays in memory. The saved mission is untouched
+// until the player saves the trial on purpose.
+let trialRun=false
 let textSize=read('textSize',100),capture='',category='production',assignment=false,unread=0
 const key=cmd=>keyText(bindings[cmd])
 function applySize(){
@@ -203,6 +209,7 @@ const widget=()=>({D,button,ico,key,shortOpening})
 const initialView=()=>({manual,optics:{...defaultOptics,...read('optics',{})},fov:52,mode:'base',rover:0,sel:0,dir:0,h:1,k:'',shape:'frame',tie:false,metal:'',who:-1,snap:true,az:.4,alt:.48,dist:21,lite:read('lite',false)})
 const u=initialView()
 const inFlight=()=>u.intro<9||atGoal
+const seedMemory=()=>u.seedMemory??={seen:new Set()}
 // The factory clock stays at zero throughout both parts of a new mission.
 // Resuming or skipping bypasses trajectory sampling entirely.
 function setFlight(launch,intro=0){
@@ -254,6 +261,7 @@ function resume(){
  control=radioDesk(sound,true,voiceLanguage,w.operator)
  if(loaded.source<SAVE_VERSION&&write('world',w))write('migrated'+(SAVE_VERSION-1),true)
  setFlight(PRELUDE,9)
+ stage.rays?.renew()
  if(usesPhoto(u.graphics))queueGraphics()
  refreshDisplay()
  control.observe(w)
@@ -470,7 +478,7 @@ function graphicsReason(){
   slow?D('Very slow rendering · minimum quality','描画が非常に遅いため最低画質を選択'):''
 }
 const usesPhoto=g=>g&&photoOptions.some(key=>g[key])
-let preparingGraphics
+let preparingGraphics,homeSamples=0
 function preparationMessage(){
  const label=$('gPreparing')||$('viewPreparing')
  $('viewPreparing').hidden=true
@@ -480,7 +488,7 @@ function preparationMessage(){
 function queueGraphics(){
  // A new request replaces the old poller. Only the animation loop can
  // commit a frame, so a cancelled request can never restore its preset.
- if(manual||!w||stage.fallback||stage.xr)return
+ if(manual||!w&&!$('home')||stage.fallback||stage.xr)return
  preparingGraphics?.return()
  preparingGraphics=prepareFrames()
  preparationMessage()
@@ -488,7 +496,8 @@ function queueGraphics(){
 function* prepareFrames(){
  // Even without KHR, give the status a full paint before a blocking draw.
  yield
- yield* drawFrame(0,true)
+ if(w)yield* drawFrame(0,true)
+ else yield* stage.prepareGraphics(homePreview??=init(),homeView())
 }
 function applyGraphics(g,persist=true){
  pacer.reset()
@@ -504,7 +513,7 @@ function applyGraphics(g,persist=true){
 applyGraphics(preferences(savedGraphics),false)
 // A saved profile starts with the previous lighting. Prepare the switch in
 // the background once the trees of the loaded base are built.
-if(!manual&&stage.rays)stage.rays.onready=queueGraphics
+if(!manual&&stage.rays)stage.rays.onready=()=>{if(!preparingGraphics)queueGraphics()}
 if(!stage.fallback&&!manual&&!savedGraphics)pacer.start()
 const display={
  choose(level,ms){
@@ -709,7 +718,7 @@ function timeline(active){
  }
  const labels={melt:D('Melt','融解'),travel:D('Route','走行'),grade:D('Grade','整地'),print:D('Sinter','焼結'),place:D('Install','設置'),return:D('Return','帰還'),sieve:D('Sieve','ふるい'),
   metal:D('Materials','材料加工'),assembly:D('Assembly','組立'),extractor:D('Oxygen','酸素抽出'),chargeRover:D('Charge','充電'),unload:D('Unload','荷下ろし'),flight:D('Flight','補給便'),dig:D('Dig','掘削'),loading:D('Loading','積込'),fit:D('Fit','据付')}
- html('elapsed','<span class="cap">'+(paused?D('PAUSED','一時停止'):D('ELAPSED','経過時間'))+'</span><b>'+elapsed(world.t)+'</b>')
+ html('elapsed','<span class="cap">'+(paused||modal?D('PAUSED','一時停止'):D('ELAPSED','経過時間'))+'</span><b>'+elapsed(world.t)+'</b>')
  html('rates',button('pause',ico(paused?'play':'pause'),paused?'sel':'',false,D('Play / Pause','再生・一時停止')+' ('+key('pause')+')')+
   SPEEDS.map(v=>button('speed:'+v,fmt(v)+'×',attr(v,speed),false,D('Speed ','倍率 ')+fmt(v)+'×')).join(''))
  let s=limited&&!paused?'<em>'+D('Limited to ','計算上限 ')+Number(limited.toFixed(1))+'×</em>':''
@@ -976,6 +985,7 @@ function readout(){
  const preview=r&&dumpPreview(w,r)
  acknowledge()
  visibleObjects=instruments(w,D,live)
+ watchSeed(w,seedMemory())
  if(w.rovers.length)visibleObjects.push(dockInstrument(D))
  $('firstSteps').hidden=!(u.first||u.mouseHelp)||!!u.observe||!!u.selected||build||!!u.pin
  if(!$('firstSteps').hidden)html('firstSteps',firstSteps(w,u,ui()))
@@ -1440,6 +1450,47 @@ function earthDesk(){
   ryuguLink(w,ui())+
   fold('terms',radio?D('Prices & notices','料金と知らせ'):D('Pricing details','料金の詳細'),economySummary(w,D)+(radio?button('notices',D('Notices','知らせ')):''))
 }
+// What the selected job needs, makes and how long it takes. Selecting an
+// item changes only this text.
+function showOrders(){
+ for(const output of document.querySelectorAll('#seedDesk output[id^=order-]')){
+  const id=+output.id.slice(6),f=id?w.factories?.find(a=>a.id===id):null,select=$('batch-'+id)
+  output.innerHTML=select.disabled?'':orderPreview(w,f,select.value,ui())
+  $('plan-now-'+id).textContent=planNow(w,f,$('plan-recipe-'+id).value,ui())
+ }
+}
+// Ring a control for a few seconds. The player presses it.
+let ring
+function pointAt(find){
+ ring?.remove()
+ const mark=ring=document.createElement('div'),until=performance.now()+6000
+ let target
+ mark.className='guideRing'
+ document.body.append(mark)
+ document.addEventListener('pointerdown',event=>{if(target?.contains(event.target))mark.remove()},{once:true,capture:true})
+ const follow=()=>{
+  const e=document.querySelector(find),box=e?.getBoundingClientRect()
+  if(mark!==ring||performance.now()>until||!box?.width||e.disabled)return mark.remove()
+  target=e
+  // Do not draw over the rest of the page while the control is scrolled away.
+  const top=document.elementFromPoint(box.left+box.width/2,box.top+Math.min(box.height/2,40)),seen=top&&(e.contains(top)||top.contains(e)&&top.closest('.modal'))
+  mark.style.cssText='visibility:'+(seen?'visible':'hidden')+';left:'+(box.left-6)+'px;top:'+(box.top-6)+'px;width:'+(box.width+12)+'px;height:'+(box.height+12)+'px'
+  requestAnimationFrame(follow)
+ }
+ follow()
+}
+function showSeed(id){
+ const memory=seedMemory(),task=seedTasks(w,memory.seen,ui()).find(t=>t.id===id)
+ if(!task)return
+ if(!task.open)dialog('')
+ else{
+  if(id==='grow')memory.seen.add(id)
+  dialog('production')
+  for(const key of task.open)$('modal').querySelector('[data-section='+key+']').open=true
+  document.querySelector(task.at)?.scrollIntoView({block:'center'})
+ }
+ pointAt(task.at)
+}
 let disposeLab
 function dialog(k,returning=false){
  if(modal==='luna'){
@@ -1457,6 +1508,7 @@ function dialog(k,returning=false){
  const sections=expanded(root)
  const same=k===modal
  const position=same&&root?root.scrollTop:0
+ const chosen=k==='production'&&root?[...root.querySelectorAll('#seedDesk select[id]')].map(({id,value})=>[id,value]):[]
  if(k!==modal){
   if(k&&modal&&!returning&&root){
    const prior=historyStack.findIndex(v=>v.modal===k)
@@ -1481,7 +1533,7 @@ function dialog(k,returning=false){
  for(const child of $('game').children)if(child.tagName!=='FOOTER')child.inert=tabs
  $('action').inert=tabs
  $('pilots').inert=$('earthReadout').inert=$('intro').inert=!!k
- if(k==='power')introduce('guide-electric')
+ if(k==='power'){introduce('guide-electric');control.dismiss('guide-first-power')}
  if(k==='teachMenu')introduce('guide-route')
  if(holdRadio(k))control.hold(true,performance.now())
  else{
@@ -1520,9 +1572,9 @@ function dialog(k,returning=false){
  let title='',s='',surveyPanel
  if(k==='menu'){
   title=D('Mission paused','一時停止')
-  s=pauseMenu(widget(),!!readSlot().world,inFlight(),unsaved())
+  s=pauseMenu(widget(),!!readSlot().world,inFlight(),unsaved(),trialRun)
  }else if(k.startsWith('confirm-')){
-  ;[title,s]=confirmExit(widget(),k.slice(8))
+  ;[title,s]=confirmExit(widget(),k.slice(8),trialRun)
  }else if(k==='tutorial'){
   title=D('Surface controls','月面での操作')
   s=basics(widget())+'<div class="row wrap">'+button('guide',D('Explore the guide','案内を見る'))+button('close',D('Explore freely','月面を見に行く'),'hot')+'</div>'
@@ -1560,7 +1612,7 @@ function dialog(k,returning=false){
   title=D('Fleet & logistics','機体と物流');s=fleet(w,plan,ui())
  }else if(k==='production'){
   title=notebook?D('Bench notebook','実験ノート'):D('Production flow','生産の流れ')
-  s=notebook?button('metals:'+metalTab,D('Back to production','生産の流れに戻る'))+experimentPanel({ja},notebook):production(w,{...ui(),metalTab})
+  s=notebook?button('metals:'+metalTab,D('Back to production','生産の流れに戻る'))+experimentPanel({ja},notebook):production(w,{...ui(),metalTab,seed:{seen:seedMemory().seen,hidden:seedHidden}})
  }else if(k==='bill'){
   title=D('Bill of materials','部品表');s=billPanel(w,...billTarget,ui())
  }else if(k==='goals'){
@@ -1570,7 +1622,7 @@ function dialog(k,returning=false){
   s='<div id="winterDesk"></div>'
  }else if(k==='guide'){
   title=D('Field guide','月面の案内')
-  s=(inFlight()?'':flowGuide(w,u.rover,ui(),visibleObjects)+ryuguGuide(w,ui())+guideList(w,u.rover,ui()))+guide(w,ui())
+  s=(inFlight()?'':flowGuide(w,u.rover,ui(),visibleObjects)+button('seedWhere:split',D('Seed factories: grow from one workshop to many','工場を増やす：工場ごとに別々の仕事を頼む'))+ryuguGuide(w,ui())+guideList(w,u.rover,ui()))+guide(w,ui())
  }else if(crewTabs.includes(k)){
   title=D('Operations　/　People & safety','運営　/　人と安全')
   s=residentPanel(w,k,ui(),brief)
@@ -1728,6 +1780,14 @@ function dialog(k,returning=false){
  html('modal','<section class="modal"><div class="'+(supply?'shippingTitle':'spread')+'">'+(historyStack.length?button('back',ico('back')+D('Back','戻る')):'<span class="bolts" aria-hidden="true"></span>')+(supply?heading:'')+
   button('close',ico('close')+D('Close','閉じる'))+'</div>'+(supply?'':heading)+s+'</section>')
  if(preparingGraphics)preparationMessage()
+ if(k==='production'){
+  // A redraw keeps what was chosen in the other workshops.
+  if(same)for(const [id,value] of chosen){
+   const field=$(id)
+   if(field&&!field.disabled&&[...field.options].some(o=>o.value===value))field.value=value
+  }
+  showOrders()
+ }
  if(same){
   restoreSections($('modal'),sections)
   // The new page arrives with its sections folded, so it is shorter than
@@ -1795,7 +1855,8 @@ function dialog(k,returning=false){
  }
 }
 function save(explicit=false){
- if(!world||inFlight()&&explicit!==true)return false
+ if(!world||(inFlight()||trialRun)&&explicit!==true)return false
+ trialRun=false
  stored=write('world',world)
  saveTime=performance.now()
  return stored
@@ -1817,7 +1878,7 @@ function resetConsole(){
  dialog('')
  sound.stop()
  control=radioDesk(sound,true,voiceLanguage)
- atGoal=shortFlight=preparingFlight=paused=assignment=stereo=false
+ atGoal=shortFlight=preparingFlight=paused=assignment=stereo=trialRun=false
  caption=lastProgress=undefined
  speed=1;limited=fraction=filmTime=unread=0
  logs.length=series.length=plan.length=0
@@ -1835,7 +1896,7 @@ function saveFromMenu(){
  $('menuStatus').textContent=ok?D('Mission saved','保存しました'):D('Save failed. Check browser storage. Your mission is still open.','保存できません。ブラウザの空き容量と権限を確認してください。ミッションは開いたままです。')
  return ok
 }
-async function leaveMission(action){
+async function leaveMission(action,discard=false){
  if(action==='load'){
   const slot=readSlot()
   if(!slot.world){
@@ -1846,12 +1907,12 @@ async function leaveMission(action){
   resume()
   return
  }
- if(action!=='discard'&&!saveFromMenu())return
+ if(!discard&&!saveFromMenu())return
  exited=action==='quit'
  home()
  if(!exited)return
  $('home').querySelector('article').insertAdjacentHTML('afterbegin','<div id="exitNotice" role="status">'+
-  D('Saved. You can close this tab to quit.','保存しました。このタブを閉じて終了できます')+'</div>')
+  (discard?D('You can close this tab to quit.','このタブを閉じて終了できます'):D('Saved. You can close this tab to quit.','保存しました。このタブを閉じて終了できます'))+'</div>')
  if(document.fullscreenElement)await document.exitFullscreen().catch(()=>{})
  // Let the browser decide whether this tab may close. The persistent title
  // message is already visible if close() has no effect.
@@ -1866,18 +1927,24 @@ function home(){
  world=w=null
  planLanguage=null
  document.documentElement.lang=ja?'ja':'en'
- H.insertAdjacentHTML('afterbegin',departure(!!loaded.world,widget(),[...starts,...arrivals]))
+ H.insertAdjacentHTML('afterbegin',departure(!!loaded.world,widget(),[...starts,...arrivals],trials))
+ stage.rays?.renew()
  drawHome()
+ // The title shows the ship of a new mission. What is prepared for it here
+ // also serves the landing, which follows without a pause.
+ if(u.graphics.rayTracing)queueGraphics()
  setTimeout(()=>{if($('home'))stage.primeFlight?.()},1250)
 }
+const homeView=()=>({...u,homeScene:true,pan:null,inspectFocus:null,mode:'base',intro:9,launch:PRELUDE,flight:null,snap:true,az:.63,alt:.28,dist:innerWidth/innerHeight>1.4?21:24})
 function drawHome(){
  if(!$('home'))return
  homePreview??=init()
- stage.draw(homePreview,{...u,homeScene:true,pan:null,inspectFocus:null,mode:'base',intro:9,launch:PRELUDE,flight:null,snap:true,az:.63,alt:.28,dist:innerWidth/innerHeight>1.4?21:24},0)
+ stage.draw(homePreview,homeView(),0)
 }
-window.addEventListener('resize',()=>requestAnimationFrame(drawHome))
+window.addEventListener('resize',()=>{homeSamples=Math.max(homeSamples,stage.rays?.admitted?60:0);requestAnimationFrame(drawHome)})
 async function launch(plan){
- if(loaded.world){pendingLaunch=plan;dialog('replace');return}
+ const trial=trials.some(a=>a.id===plan?.baseStart)
+ if(loaded.world&&!trial){pendingLaunch=plan;dialog('replace');return}
  if(plan?.baseStart){
   const screen=$('home')
   if(!screen||screen.inert)return
@@ -1888,7 +1955,9 @@ async function launch(plan){
    loaded={source:SAVE_VERSION,world:base}
    resume()
    paused=true
+   trialRun=trial
    save()
+   if(trial){u.first='seed';introduce('guide-seed')}
    readout()
    if(base.ryuguReport)dispatch('ryugu')
   }catch(error){
@@ -2260,6 +2329,8 @@ function dispatch(key){
  if((!w||inFlight())&&key==='close')return dialog('')
  if((!w||inFlight())&&key==='back')return back()
  if(!w&&!/^(lang|graphics|gPreset:|textSize:|full)/.test(key))return
+ if(key==='seedHelp'){seedHidden=!seedHidden;write('seedHidden',seedHidden);return dialog('production')}
+ if(key.startsWith('seedWhere:'))return showSeed(key.slice(10))
  invalidateBatch()
  let [cmd,value]=key.split(':'),r=w?.rovers[0],err=''
  if(['advise','rotate','shape','kit','d','cell','next','prev','adjust','anchor'].includes(cmd))delete u.detached
@@ -2267,7 +2338,7 @@ function dispatch(key){
  if(cmd==='continue'){paused=false;return dialog('')}
  if(cmd==='store')return saveFromMenu()
  if(['load','title','quit'].includes(cmd))return unsaved()?dialog('confirm-'+cmd):leaveMission(cmd)
- if(cmd==='confirm'||cmd==='discard')return leaveMission(value||cmd)
+ if(cmd==='confirm'||cmd==='discard')return leaveMission(value||cmd,cmd==='discard')
  if(cmd==='guide')return dialog('guide')
  const vehicle=w?.rovers[u.rover]
  if(cmd==='firstSteps'){u.first=u.mouseHelp=true;delete u.pin;mode('base');dialog('')}
@@ -2349,6 +2420,7 @@ function dispatch(key){
  }else if(cmd==='tool'||cmd==='collect'||cmd==='unload'){
   if(!vehicle||u.mode!=='drive'||onSupplyRun(vehicle))return
   err=cmd==='tool'?command(w,'tool',[u.rover,value],u.rover):command(w,'operate',[u.rover,cmd==='collect'?'cut':'unload'],u.rover)
+  if(!err&&cmd!=='tool')control.dismiss('guide-first')
   if(!err){if(value==='dump')sound.set('tip');save()}
  }else if(cmd==='sieveOn'){
   err=command(w,'configure',['sieve',rule(w,'sieve').rank,'all'])
@@ -2685,7 +2757,14 @@ function dispatch(key){
   else err=command(w,'factory',[action==='once'?'order':action,id,action==='connect'?units():part||selected])
   if(!err)save()
   dialog('production')
-  if($('batch-'+id))$('batch-'+id).value=selected
+  const added=action==='connect'&&!err&&!w.radio?.queue.length&&w.factories?.at(-1)
+  if(added){
+   $('modal').querySelector('[data-section=connect]').open=false
+   $('station-'+added.id).scrollIntoView({block:'start'})
+   pointAt('#station-'+added.id+' .seedOrder')
+  }
+  if($('batch-'+id)&&selected)$('batch-'+id).value=selected
+  showOrders()
  }
  else if(cmd==='metal'||cmd==='fitMetal'||cmd==='cancelFit'){
   if(cmd==='fitMetal'){
@@ -3022,6 +3101,7 @@ H.addEventListener('click',e=>{
  else if(e.target===$('modal'))dialog('')
 })
 H.addEventListener('change',e=>{
+ if(/^(batch|plan-recipe)-/.test(e.target.id))return showOrders()
  if(e.target.closest('.ryDesk')&&e.target.name){
   const {name,type,value,checked}=e.target
   const [key,part]=name.split('.')
@@ -3198,7 +3278,13 @@ window.addEventListener('keydown',e=>{
  if(e.repeat)return
  if(k===bindings.clean&&modal==='sky'){dispatch('clean');return}
  if(modal){
+  const cmd=!inFlight()&&windowKey(bindings,modal,k)
   if(k==='Escape')back()
+  else if(cmd){
+   e.preventDefault()
+   if(cmd===modal)dialog('')
+   else dispatch(cmd)
+  }
   return
  }
  if(k==='Escape'&&workOpen){workOpen=false;readout();return}
@@ -3281,11 +3367,16 @@ function placePopup(el,x,y){
  el.style.left=clamp(x+12,6,innerWidth-el.offsetWidth-6)+'px'
  el.style.top=clamp(y+14,6,innerHeight-el.offsetHeight-6)+'px'
 }
+const orderText=(err,i,p)=>err==='blocked'&&p.x!=null?D(...routeReason(w,w.rovers[i],p)):txt(err)
+function digReason(p){
+ const no=digRefusal(w,selectedRovers(u),p)
+ return no?orderText(no.issue,no.i,p):''
+}
 function showMenu(p,e){
  const menu=$('fieldMenu')
- const point=u.menuPoint={x:p.x,y:p.y}
+ const point=u.menuPoint={x:p.x,y:p.y},reason=digReason(point)
  menu.innerHTML=button('menuOrder:move',actionName('move',D),'main')+'<small>…</small>'+
-  button('menuOrder:dig',actionName('dig',D))+button('menuOrder:cancel',D('Cancel','取り消し'))
+  button('menuOrder:dig',actionName('dig',D),'',!!reason)+(reason?'<small class="refused">'+reason+'</small>':'')+button('menuOrder:cancel',D('Cancel','取り消し'))
  placePopup(menu,e.x,e.y)
  estimateTrip(w,u.rover,point,D,text=>{
   if(point!==u.menuPoint)return
@@ -3301,10 +3392,14 @@ function issueOrders(make,append=false){
   const o=make(i)
   if(!o)continue
   const err=command(w,'field',[i,o,append],i)
-  if(err)errors.push(two(i+1)+' · '+(err==='blocked'&&o.x!=null?D(...routeReason(w,w.rovers[i],o)):txt(err)))
-  else count++
+  if(err)errors.push(two(i+1)+' · '+orderText(err,i,o))
+  else{
+   count++
+   control.dismiss({move:'guide-rover',dig:'guide-first',unload:'guide-first'}[o.kind])
+  }
  }
- if(count){save();sound.set('assign')}
+ // An accepted order clears the reason the last one was refused.
+ if(count){save();sound.set('assign');$('toast').hidden=true}
  if(errors.length)note(errors.join(' / '))
  else if(!count)note(u.mode==='drive'?actionName('',D):D('Select a rover first.','ローバーを選んでください。'))
  else if(append||count>1)note(D('Orders sent · ','指示を送信 ・ ')+count)
@@ -3334,6 +3429,9 @@ function selectBox(rect,done,project){
 }
 function hoverHint(obj){
  const order=selectedRovers(u).map(i=>rightOrder(w,i,obj)).find(Boolean)
+ const reason=order?.kind==='dig'?digReason(order):''
+ $('hoverHint').classList.toggle('refused',!!reason)
+ if(reason)return D('Cannot dig here · ','ここは掘れません ・ ')+reason
  return D('Right · ','右 ・ ')+(u.mode==='drive'?actionName(order?.kind,D):D('Select a rover first','ローバーを選択'))
 }
 function surfaceTap(obj,e,onMap=false){
@@ -3673,7 +3771,19 @@ function play(dt,sync=false){
 }
 function loop(now){
  const dt=Math.max(0,(now-then)/1000);then=now
- if(!w){sound.update('title',null,false,document.hidden||exited);if(!stage.setAnimationLoop)requestAnimationFrame(loop);return}
+ if(!w){
+  sound.update('title',null,false,document.hidden||exited)
+  if(preparingGraphics&&!document.hidden){
+   if(preparingGraphics.next().done){
+    preparingGraphics=null
+    preparationMessage()
+    // A still picture. Traced light needs a second to average, then rests.
+    homeSamples=stage.rays?.admitted?60:1
+   }
+  }else if(homeSamples&&!document.hidden){homeSamples--;drawHome()}
+  if(!stage.setAnimationLoop)requestAnimationFrame(loop)
+  return
+ }
  if(preparingFlight==='paint'){
   // Paint the controls and the preparation message before shader compilation.
   preparingFlight=true

@@ -63,6 +63,7 @@ export const lines={
  ...Object.fromEntries(script.lines.map(({id,text})=>[id,[english[id],text]])),
  'guide-first':['Unsure where to start? Select a mining rover and right-click the ground to dig. Right-click the hopper to unload the soil for the sieve.','迷ったら、まず採掘ローバーを選んで、地面を右クリックして砂を掘ってみましょう。ホッパーを右クリックして砂を降ろすと、ふるいにかけられます。'],
  'guide-first-power':['Unsure where to start? Open Base power to check what your lander can run. The field guide shows where each machine fits in.','迷ったら、まず「基地の電力」を開いて、最初の便の電気で何が動かせるか見てみましょう。機械の役割は案内でも確認できます。'],
+ 'guide-seed':['Control here. A full set of Moon-built machines is ready. Run it as its own workshop, and two workshops can do two different jobs at once. Where you start is up to you.','管制です。月で作った設備が、一式そろいました。独立した工場にすると、二つの工場で別々の仕事を同時に進められます。どこから試すかは、お任せします。'],
  'guide-ryugu-route':['Earth Control here. Try different departure dates on the chart to compare payloads and fuel needs.','こちら地球管制です。図で出発日を動かすと、運べる重さや必要な燃料を比べられます。'],
  'guide-ryugu-launch':['We’ve confirmed departure for Ryugu. We’ll keep receiving reports from the lunar base during the flight.','リュウグウへの出発を確認しました。飛行中も、月の基地からの報告はここに届きます。'],
  'guide-ryugu-arrival':['We’ve received the first report from above Ryugu. The map also shows our estimate of the spacecraft’s current position.','リュウグウの上空から、最初の報告が届きました。地図には、報告をもとに推定した現在の位置も出ています。'],
@@ -129,6 +130,13 @@ export function radioDesk(sound,explore=false,language=()=> 'ja',state={seen:{},
  }
  return {
   introduce:enqueue,present,
+  // The player has already done what this prompt explains.
+  dismiss(id){
+   if(!fresh(id))return
+   const at=queue.indexOf(id)
+   if(at>=0)queue.splice(at,1)
+   state.seen[take(id)]=true
+  },
   get warnings(){return events.warnings},
   get pending(){return [...(active?[active]:[]),...queue]},
   observe(w,notices,now,expedition,slides){
