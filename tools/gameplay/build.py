@@ -10,7 +10,7 @@ import argparse, base64, json, pathlib, subprocess, sys
 import numpy as np
 HERE = pathlib.Path(__file__).resolve().parent; ROOT = HERE.parents[1]; OUT = ROOT / 'logs/gameplay'
 SCENES = ['first', 'night', 'seed', 'base', 'ryugu']
-SOFT = {'ascent', 'cruise', 'descent', 'sample'}      # time passes within a scene: a dissolve. Everything else dips to black.
+SOFT = {'ascent', 'cruise', 'sample'}      # time passes within a scene: a dissolve. Everything else dips to black.
 FPS, RATE = 60, 48000
 
 
@@ -73,21 +73,23 @@ def main():
     total = at; print(f'{total / FPS:.1f}s, {total} pictures')
     size = round(total * RATE / FPS); mix = np.zeros((size, 2), np.float32); score = []     # score: when, which music, how loud
     for i, p in enumerate(parts):
-        n = round(p['n'] * RATE / FPS); t0, t1 = p['page'], p['page'] + p['n'] * 1000 / FPS; buf = np.zeros((n, 2), np.float32)
+        n = round(p['n'] * RATE / FPS); t0, t1 = p['page'], p['page'] + p['n'] * 1000 / FPS; buf, once = np.zeros((n, 2), np.float32), np.zeros((n, 2), np.float32)
         for s in p['plays']:
             end = s['end'] if s['end'] is not None else 1e15
             if end <= t0 or s['start'] >= t1: continue
             long = p['files'][s['file']]['seconds'] > 1.5
             if s['music']: score.append((p, s, max(t0, s['start']), min(t1, end))); continue
-            if not s['loop'] and s['start'] < t0 - 1: continue                       # no sentence starts in the middle
+            if not s['loop']:
+                if s['start'] < t0 - 600: continue                                   # no sentence starts in the middle
+                late = max(0, t0 + 350 - s['start']) if long else 0; s = dict(s, start=s['start'] + late, end=end + late, level=[(t + late, v, c) for t, v, c in s['level']]); end += late
             if not s['loop'] and long and end > t1: print(f"  {p['name']}: a sound of {p['files'][s['file']]['seconds']:.1f} s is cut {(end - t1) / 1000:.1f} s short")
             x = load(cache, p['files'][s['file']]['url']); a0 = max(0, round((s['start'] - t0) * RATE / 1000)); b0 = min(n, round((min(end, t1) - t0) * RATE / 1000)); m = b0 - a0
             if m <= 0: continue
             off = round(s['at'] * RATE) + max(0, round((t0 - s['start']) * RATE / 1000)); idx = np.arange(off, off + m)
             y = x[idx % len(x)] if s['loop'] else x[np.minimum(idx, len(x) - 1)] * (idx < len(x))[:, None]
-            buf[a0:b0] += y * curve(s['level'], t0 + a0 * 1000 / RATE, m)[:, None]
+            (buf if s['loop'] else once)[a0:b0] += y * curve(s['level'], t0 + a0 * 1000 / RATE, m)[:, None]
         nxt = parts[i + 1]['over'] / FPS if i + 1 < len(parts) else 1.6
-        edge(buf, max(.02, p['over'] / FPS), nxt); q = round(p['at'] * RATE / FPS); mix[q:q + n] += buf[:max(0, size - q)]
+        edge(buf, max(.02, p['over'] / FPS), nxt); edge(once, 0, .12); buf += once; q = round(p['at'] * RATE / FPS); mix[q:q + n] += buf[:max(0, size - q)]
     # Music: one long take for as long as it is the same piece
     runs = []
     for p, s, t, e in score:

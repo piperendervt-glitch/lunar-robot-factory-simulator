@@ -47,9 +47,9 @@ class Player(Film):
         if filming: self.sink(self)
         if self.rolling: self.n += 1
 
-    def roll(self, name=''):   # start filming
+    def roll(self, name='', settle=True):   # start filming
         self.quality(True)
-        if self.sink and self.a.exact: self.idle(45 * FRAME)
+        if settle and self.sink and self.a.exact: self.idle(45 * FRAME)
         self.rolling = True; self.cuts.append([name, self.t, None, self.n, self.p.evaluate('()=>performance.now()')]); self.say('ROLL ' + name)
 
     def cut(self):
@@ -176,6 +176,9 @@ class Player(Film):
             if self.t > end: self.say('NOT REACHED ' + (what or js)); self.p.screenshot(path=str(OUT / 'not-reached.png')); raise RuntimeError('not reached: ' + js)
             self.idle(300) if idle else self.run(100)
         self.say('reached ' + (what or js)[:60])
+    def hear(self, more=400):
+        """Lets Mission Control finish the sentence."""
+        self.until('!__speaking()', 30000, True, 'end of the sentence'); self.idle(more)
     def shot(self, name): self.p.screenshot(path=str(OUT / f'{name}.png'))
 
 

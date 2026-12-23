@@ -4,6 +4,8 @@
 (()=>{
  const files=new Map(),events=window.__heard={files:[],events:[]}
  let serial=0
+ const speaking=new Set()
+ window.__speaking=()=>speaking.size
  const now=()=>performance.now()
  const log=(id,op,...a)=>{events.events.push([now(),id,op,...a])}
  function known(bytes,url){
@@ -32,12 +34,13 @@
    this.paused=false;this.since=now()
    log(this.id,'play',this.file.n,this.loop,this.at,this.level)
    clearTimeout(this.timer)
-   if(!this.loop)this.timer=setTimeout(()=>{this.paused=true;this.at=0;this.onended?.()},Math.max(1,1000*(this.file.seconds-this.at)))
+   if(!this.loop&&this.file.seconds>1.5)speaking.add(this)
+   if(!this.loop)this.timer=setTimeout(()=>{speaking.delete(this);this.paused=true;this.at=0;this.onended?.()},Math.max(1,1000*(this.file.seconds-this.at)))
    return Promise.resolve()
   }
   pause(){
    if(this.paused)return
-   this.at=this.currentTime;this.paused=true;clearTimeout(this.timer);log(this.id,'stop',0)
+   this.at=this.currentTime;this.paused=true;speaking.delete(this);clearTimeout(this.timer);log(this.id,'stop',0)
   }
  }
  // The looped effects: one source, one gain, short ramps.

@@ -16,11 +16,10 @@ def land(f):
     f.roll('title'); f.idle(1500); f.travel(330, 560, 40); f.idle(1100); f.point('key=planFlight'); f.idle(900); f.click('key=liftoff')
     f.run(60); f.travel(1180, 640, 80); f.idle(17500); f.cut()
     # The ascent, a look back at the stage, the way to the Moon
-    f.run(17000); f.roll('ascent'); f.idle(9000); f.cut()
-    f.run(12000); f.roll('cruise'); f.idle(8000); f.cut()
-    f.until("[...document.querySelectorAll('button')].some(b=>b.offsetParent&&/Skip|スキップ/.test(b.innerText))&&lab.u.flight&&/descent|land|terminal|brak/i.test(lab.u.flight.phase||'')", 90000, what='descent')
-    f.roll('descent')
-    f.until("document.querySelector('[data-key=\"machine:rover0\"]')?.offsetParent||[...document.querySelectorAll('button')].some(b=>b.offsetParent&&/Take control|操作を始める/.test(b.innerText))", 60000, what='touchdown')
+    f.run(17000); f.roll('ascent'); f.idle(9000); f.hear(); f.cut()
+    f.run(6000); f.roll('cruise'); f.idle(4000)
+    f.until("[...document.querySelectorAll('button')].some(b=>b.offsetParent&&/Skip|スキップ/.test(b.innerText))&&lab.u.flight&&/descent|land|terminal|brak/i.test(lab.u.flight.phase||'')", 90000, True, 'descent')
+    f.until("document.querySelector('[data-key=\"machine:rover0\"]')?.offsetParent||[...document.querySelectorAll('button')].some(b=>b.offsetParent&&/Take control|操作を始める/.test(b.innerText))", 60000, True, 'touchdown')
     f.idle(1700)
     b = f.p.locator('button:visible').filter(has_text='操作を始める' if f.lang == 'ja' else 'Take control')
     if b.count(): x, y, s = f.spot(b.first); f.tap(x, y, size=s)
@@ -64,9 +63,12 @@ def drive(f):
     f.until(STATE + '.goal==null&&Math.abs(' + STATE + '.v)<.05', 40000, True, 'arrived'); f.idle(600); f.key('h'); f.click('key=speed:1'); f.travel(820, 560); f.key('h'); f.idle(900); f.pan(-300, 10, 3200, (960, 480)); f.idle(3500); f.cut()
 
 
-def start(f, key):
-    """Off camera: takes one of the starting points on the title screen and lets the page settle."""
-    f.click('key=startBase:' + key); f.until('window.lab&&lab.w&&lab.w.t>86400*100', 60000, what='world'); f.run(1500); f.mouse = (900, 600); f.p.mouse.move(900, 600); f.run(300)
+def start(f, key, roll=''):
+    """Off camera: takes one of the starting points on the title screen and lets the page settle, or films at once."""
+    if roll: f.quality(True)
+    f.click('key=startBase:' + key); f.until('window.lab&&lab.w&&lab.w.t>86400*100', 60000, what='world')
+    if roll: return f.roll(roll, False)
+    f.run(1500); f.mouse = (900, 600); f.p.mouse.move(900, 600); f.run(300)
 
 
 def ryugu(f):
@@ -112,7 +114,7 @@ def night(f):
 
 def seed(f):
     """Day 916: a second workshop made of machines the first one built."""
-    start(f, 'workshop'); f.roll('seed'); f.idle(1200); f.click('key=pause'); f.idle(5200); f.turn(-110, -26, 1700, (1000, 560)); f.idle(1500); f.click('key=seedWhere:split'); f.idle(2600)
+    start(f, 'workshop', 'seed'); f.idle(2600); f.click('key=pause'); f.idle(3800); f.turn(-110, -26, 1700, (1000, 560)); f.idle(1500); f.click('key=seedWhere:split'); f.idle(2600)
     f.travel(1000, 260); f.idle(1200); f.click('key=factory:connect:0'); f.idle(2400); f.click('key=factory:once:166'); f.idle(1500); f.click('key=factory:once:0'); f.idle(1700)
     f.click('key=jump:cell:166'); f.idle(1500); f.click('key=speed:10'); f.turn(-90, -20, 1500, (560, 520)); f.idle(1800); f.wheel(280, (700, 480)); f.turn(-120, 6, 1600, (640, 480)); f.idle(1800); f.click('key=speed:100'); f.idle(5200)
     f.key('Escape'); f.idle(700); f.click('key=seedWhere:grow'); f.idle(4200); f.key('Escape'); f.idle(700); f.click('key=speed:1'); f.idle(900); f.cut()
