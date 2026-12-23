@@ -118,7 +118,7 @@ function workshop(w,f,r,ui){
   D('Idle · give it a job to start it','待機中 ・ 仕事を頼むと動きます')
  const choices=j?'<option value="'+j.id+'">'+metalName(j.id,ja)+'</option>':products(w,f,()=>true,k=>metalName(k,ja),ui)
  return '<article class="seedStation" id="station-'+id+'"><header><strong>'+title+'</strong>'+(f?button('jump:cell:'+id,D('Show me','場所を見る')):'')+'<b class="'+(j&&!m.paused?'run':'idle')+'">'+state+'</b></header>'+
-  (j?'<div class="seedLevel"><i style="width:'+(100*j.p).toFixed(1)+'%"></i></div><small>'+D('Time stands still while this page is open. Close it to let the work go on.','この画面を開いている間、時間は止まっています。閉じると作業が進みます。')+'</small>':'')+
+  (j?'<div class="seedLevel"><i style="width:'+(100*j.p).toFixed(1)+'%"></i></div>'+(ui.liveWindows?'':'<small>'+D('Time stands still while this page is open. Close it to let the work go on.','この画面を開いている間、時間は止まっています。閉じると作業が進みます。')+'</small>'):'')+
   '<div class="seedOrder"><label>'+D('What to make','作る物')+'<select aria-label="'+title+'" id="batch-'+id+'"'+(j?' disabled':'')+'>'+choices+'</select></label>'+
   (j?button(cmd+'pause',m.paused?D('Resume','再開'):D('Pause','一時停止'),m.paused?'sel':''):button('factory:once:'+id,D('Make once','1 回だけ作る'),'hot'))+'</div>'+
   '<output id="order-'+id+'"></output>'+planEditor(w,f,ui)+

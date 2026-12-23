@@ -44,3 +44,13 @@
  #game #hoverHint{font-size:11px}
 }
 @media(max-height:460px){#game #firstSteps{top:70px;max-height:calc(100dvh - 170px)}}
+/* A window that leaves the clock running keeps the pause and speed buttons
+   in reach, in a strip above it. Messages use the other end of the strip. */
+#hud.clockLive #game #timeline{z-index:auto;transform:none;top:var(--edge)}
+#hud.clockLive #clock{position:relative;z-index:33}
+#hud.clockLive #modal{padding-top:var(--clock)}
+#hud.clockLive #modal .modal{max-height:100%}
+#hud.clockLive #toast{top:var(--edge);left:var(--edge);transform:none;max-width:min(42%,620px);text-align:left;font-size:13px;z-index:33;pointer-events:none}
+@media(max-width:1000px){
+ #hud.clockLive #toast{top:auto;bottom:calc(72px + var(--edge));max-width:80%}
+}

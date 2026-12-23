@@ -33,6 +33,7 @@ import {evaTargets} from './eva.mjs'
 import {hazardText} from './safety.mjs'
 import {residentPanel,crewSummary,settingsHTML,bindPlan,readPlan,evaButtons,flightError} from './resident-ui.mjs'
 import {catalog,catalogResults,slotToken,defaults,panBy,nextFace,keyPanel,keyText,rebind,toolbar,defaultBar,permitted,guide,searchIndex,searchImage,windowKey} from './console-ui.mjs'
+import {keepsTime,followsBase,refreshPage,windowNote} from './windows.mjs'
 import {digRefusal} from './field-orders.mjs'
 import {fleet,locate,canAssign,inspector,notices,noticeRows} from './dispatch-ui.mjs'
 import {mergeWork} from './completions.mjs'
@@ -200,7 +201,7 @@ function applySize(){
 }
 applySize()
 const stopOff=playbackOptions(read('stopOff',{}))
-let edgePan=read('edgePan',false),workOpen=false,hoverFrame
+let edgePan=read('edgePan',false),liveWindows=read('liveWindows',true),workOpen=false,hoverFrame
 let brief=read('brief',false)
 const crewTabs=['people','safety','inquiry','suits']
 const manual=__QA__&&location.search.includes('manual')
@@ -408,8 +409,11 @@ const txt=k=>({
  
  missing:D('Pick a frame.','セルを選択してください。')
 })[k]||podMessage(k,D)||(lines[k]?D(...lines[k]):incidentLabel(k,D)||k)
-const ui=()=>({D,button,ico,name,stone:masonry(),ja,duration,elapsed,credits,txt,key,profile:profileName(),reading:equipmentReading,cargoList,cargoTask,onSupplyRun,workNotice,ryuguError,pauseAtEvent:!stopOff.ryuguTime})
-function note(str,ms=2550){if(modal)return;$('toast').hidden=false;$('toast').textContent=str;message=performance.now()+ms}
+const ui=()=>({D,button,ico,name,stone:masonry(),ja,duration,elapsed,credits,txt,key,profile:profileName(),reading:equipmentReading,liveWindows,cargoList,cargoTask,onSupplyRun,workNotice,ryuguError,pauseAtEvent:!stopOff.ryuguTime})
+// True while an open window stops the clock. Direct piloting and the flight
+// always wait, because the player's hands are on the window.
+const held=()=>!!modal&&!(liveWindows&&w&&keepsTime(modal)&&!world.teleop.active&&!u.helmet&&!inFlight())
+function note(str,ms=2550){if(held())return;$('toast').hidden=false;$('toast').textContent=str;message=performance.now()+ms}
 let cache={}
 // Live readings change while the pointer is held down. Retain the
 // controls and the scroll position even when the measured values move.
@@ -727,7 +731,7 @@ function timeline(active){
  }
  const labels={melt:D('Melt','融解'),travel:D('Route','走行'),grade:D('Grade','整地'),print:D('Sinter','焼結'),place:D('Install','設置'),return:D('Return','帰還'),sieve:D('Sieve','ふるい'),
   metal:D('Materials','材料加工'),assembly:D('Assembly','組立'),extractor:D('Oxygen','酸素抽出'),chargeRover:D('Charge','充電'),unload:D('Unload','荷下ろし'),flight:D('Flight','補給便'),dig:D('Dig','掘削'),loading:D('Loading','積込'),fit:D('Fit','据付')}
- html('elapsed','<span class="cap">'+(paused||modal?D('PAUSED','一時停止'):D('ELAPSED','経過時間'))+'</span><b>'+elapsed(world.t)+'</b>')
+ html('elapsed','<span class="cap">'+(paused||held()?D('PAUSED','一時停止'):D('ELAPSED','経過時間'))+'</span><b>'+elapsed(world.t)+'</b>')
  html('rates',button('pause',ico(paused?'play':'pause'),paused?'sel':'',false,D('Play / Pause','再生・一時停止')+' ('+key('pause')+')')+
   SPEEDS.map(v=>button('speed:'+v,fmt(v)+'×',attr(v,speed),false,D('Speed ','倍率 ')+fmt(v)+'×')).join(''))
  let s=limited&&!paused?'<em>'+D('Limited to ','計算上限 ')+Number(limited.toFixed(1))+'×</em>':''
@@ -944,11 +948,12 @@ function telemetry(){
  $('velocity').textContent=(speed<100?speed.toFixed(1):fmt(Math.round(speed)))+' m/s'
  $('flight').style.width=(filmTime*100/filmLength(shortFlight)).toFixed(2)+'%'
 }
-const holdRadio=k=>!!k&&k!=='power'&&k!=='teachMenu'
+const holdRadio=k=>!!k&&k!=='power'&&k!=='teachMenu'&&held()
 function readout(){
  refreshDisplay()
  document.documentElement.lang=ja?'ja':'en'
  if(!w)return
+ followWindow()
  const active=world.teleop.active&&u.intro>=9
  const call=!inFlight()&&control.update(null,performance.now())
  $('transmission').hidden=!call.active||holdRadio(modal)
@@ -1205,6 +1210,17 @@ function stopSettings(){
   '<h3>'+D('Advance to a selected time','時刻を指定した早送り')+'</h3>'+ryuguSetting()+
   '<p>'+D('Scheduled jumps and the one-year recording ignore event stops.','時刻指定と1年間の計測の早送りは、途中の出来事では止まりません。')+'</p>'
 }
+// Running the plant ahead to the next sunrise is by far the longest part of a
+// power page. An open page that follows the base keeps its forecast for a while.
+let night,following=false
+function nightForecast(){
+ const start=performance.now()
+ if(!following||start>night.until){
+  const f=outlook(w,true),end=performance.now()
+  night={f,until:end+Math.max(5000,100*(end-start))}
+ }
+ return night.f
+}
 function electricity(tab){
  const r=rates(w),energy=x=>x.toLocaleString('en-US',{maximumFractionDigits:2,minimumFractionDigits:2})
  const shiftsTitle=D('Priorities & shifts','優先順位と時間割')
@@ -1232,7 +1248,7 @@ function electricity(tab){
   }
   return s+'</div>'
  }
- const f=outlook(w,true)
+ const f=nightForecast()
  let s=powerPanel(w,r,series,{D,label,elapsed,guided:false},f)
  s+='<details class="powerAdvanced"><summary>'+D('Power management and details','電力の管理と詳細')+'</summary>'+
   '<div class="flex wrap polarLinks">'+button('schedule',shiftsTitle,'sel')+button('winter:forecast',D('Winter outlook','越冬の見通し'))+
@@ -1531,16 +1547,22 @@ function dialog(k,returning=false){
  if(k!=='earth')ryTab=null
  if(k!=='production')notebook=''
  $('modal').dataset.screen=k
- if(k){releaseWalk();clean(false);$('toast').hidden=true}
+ if(k){releaseWalk();clean(false);if(!same)$('toast').hidden=true}
  modal=k;$('modal').hidden=!k;keys={};joy=[0,0]
  // Keep the real surface tabs reachable. Other controls under the scrim
  // stay out of the focus order, including the neighbouring action strip.
  const tabs=!!k&&!$('game').hidden&&!u.observe&&!k.startsWith('confirm-')&&!['tutorial','menu','replace','reset','startSettings','luna'].includes(k)
+ // While the clock runs behind the window, its pause and speed buttons
+ // stay above the scrim too.
+ const clock=!!k&&!held()
  $('game').classList.toggle('tabsLive',tabs)
  $('modal').classList.toggle('tabsLive',tabs)
- $('game').inert=!!k&&!tabs
- for(const child of $('game').children)if(child.tagName!=='FOOTER')child.inert=tabs
+ $('hud').classList.toggle('clockLive',clock)
+ $('game').inert=!!k&&!tabs&&!clock
+ for(const child of $('game').children)child.inert=child.id==='timeline'?tabs&&!clock:child.tagName==='FOOTER'?clock&&!tabs:tabs||clock
+ for(const id of ['workSummary','workList','eta'])$(id).inert=clock
  $('action').inert=tabs
+ if(clock)clearClock()
  $('pilots').inert=$('earthReadout').inert=$('intro').inert=!!k
  if(k==='power'){introduce('guide-electric');control.dismiss('guide-first-power')}
  if(k==='teachMenu')introduce('guide-route')
@@ -1578,6 +1600,10 @@ function dialog(k,returning=false){
   })
   return
  }
+ show(k,same,sections,position,chosen)
+}
+// The heading and the body of a window, as HTML.
+function contents(k){
  let title='',s='',surveyPanel
  if(k==='menu'){
   title=D('Mission paused','一時停止')
@@ -1625,7 +1651,7 @@ function dialog(k,returning=false){
  }else if(k==='bill'){
   title=D('Bill of materials','部品表');s=billPanel(w,...billTarget,ui())
  }else if(k==='goals'){
-  title=D('Long-term questions','長い目で考える');s=questions(w,ui())
+  title=D('Long-term questions','長い目で考える');s=questions(w,ui(),nightForecast())
  }else if(k==='winter'){
   title=D('Winter and power planning','越冬と電力の計画')
   s='<div id="winterDesk"></div>'
@@ -1689,7 +1715,9 @@ function dialog(k,returning=false){
   title=D('Mission settings','ミッション設定')
 
   s=displaySettings(sound,textSize,widget())+actions(button('stopOptions',D('Fast-forward settings','早送りの設定')),
-   button('edgePan',(edgePan?'✓ ':'○ ')+D('Pan at screen edges','端で視点を動かす'),edgePan?'sel':''))+
+   button('edgePan',(edgePan?'✓ ':'○ ')+D('Pan at screen edges','端で視点を動かす'),edgePan?'sel':''),
+   button('liveWindows',(liveWindows?'✓ ':'○ ')+D('Keep time running while a window is open','画面を開いている間も時間を進める'),liveWindows?'sel':''))+
+   '<p class="hint">'+windowNote(D)+'</p>'+
    fold('rules',D('Mission conditions · ','現実度と住民 ・ ')+profileName(),settingsHTML(w,ui(),brief)+economySummary(w,D)+Object.entries(features).map(([k,f])=>'<p>'+(w.realism[k]?'✓ ':'○ ')+D(...f.name)+'<br><small>'+D(...f.detail)+'</small></p>').join(''))+
    fold('input',D('Controls, camera & field guide','操作・視点と月面の案内'),button('sky',ico('sky')+D('Sky, exposure & lights','星空・露出・照明')+' · '+key('sky'))+button('tutorial',D('Surface controls','月面での操作'))+
    '<div class="grid">'+button('keys',D('Key bindings','キー割り当て'))+button('guide',D('Field guide','手引きと用語集'))+
@@ -1786,8 +1814,16 @@ function dialog(k,returning=false){
   s+='</details>'
  }
  const heading='<h2>'+title+'</h2>',supply=k==='supply'||k==='survey'||k==='catalog'
- html('modal','<section class="modal"><div class="'+(supply?'shippingTitle':'spread')+'">'+(historyStack.length?button('back',ico('back')+D('Back','戻る')):'<span class="bolts" aria-hidden="true"></span>')+(supply?heading:'')+
-  button('close',ico('close')+D('Close','閉じる'))+'</div>'+(supply?'':heading)+s+'</section>')
+ return {surveyPanel,page:'<section class="modal"><div class="'+(supply?'shippingTitle':'spread')+'">'+(historyStack.length?button('back',ico('back')+D('Back','戻る')):'<span class="bolts" aria-hidden="true"></span>')+(supply?heading:'')+
+  button('close',ico('close')+D('Close','閉じる'))+'</div>'+(supply?'':heading)+s+'</section>'}
+}
+// The window starts below the clock, whatever the text size and the screen.
+function clearClock(){$('modal').style.setProperty('--clock',Math.ceil($('clock').getBoundingClientRect().bottom)+8+'px')}
+window.addEventListener('resize',()=>{if(modal&&!held())clearClock()})
+let shown={}
+function show(k,same,sections,position,chosen){
+ const {page,surveyPanel}=contents(k)
+ html('modal',page)
  if(preparingGraphics)preparationMessage()
  if(k==='production'){
   // A redraw keeps what was chosen in the other workshops.
@@ -1797,6 +1833,8 @@ function dialog(k,returning=false){
   }
   showOrders()
  }
+ wire(k)
+ shown=drawn(performance.now())
  if(same){
   restoreSections($('modal'),sections)
   // The new page arrives with its sections folded, so it is shorter than
@@ -1806,7 +1844,6 @@ function dialog(k,returning=false){
  }
  surveyPanel?.bind($('modal'),()=>{dialog('driverMap');readout()})
  if(k==='earth'&&ryTab)bindCharts($('modal'),w,ryDraft,ryTab,ui(),dispatch,()=>dialog('earth'))
- if(k==='people')bindPlan(w,ui())
  if(k==='search'){filterSearch();$('query').focus()}
  // The operator knows when recording was requested, but receives the
  // result (including any loss) only in the next successful transmission.
@@ -1835,9 +1872,7 @@ function dialog(k,returning=false){
   download:()=>world
  })
  }
- if(k==='fission')bindReactor(w,{D,button,duration,reactor,save,dialog})
  if(k==='pilot')bindPilot($('pilotSetup'),world.teleop,D)
- if(k==='polar')$('via').onsubmit=e=>e.preventDefault()
  if(k==='grade')gradePreview()
  if(k==='supply'&&!w.order)updateShipping()
  if(k==='supplyDesign'||k==='assemblyDesign'){
@@ -1859,8 +1894,49 @@ function dialog(k,returning=false){
     back()
    }})
  }
+}
+// What a page needs once its HTML is in place, when it opens and after every
+// refresh.
+function wire(k){
+ if(k==='people')bindPlan(w,ui())
+ if(k==='fission')bindReactor(w,{D,button,duration,reactor,save,dialog})
+ if(k==='polar')$('via').onsubmit=e=>e.preventDefault()
  if(k==='station'&&station.tab==='history'&&!$('station').querySelector('[data-key=notices]')){
   $('station').insertAdjacentHTML('afterbegin',button('notices',D('All notices','すべての知らせ')))
+ }
+}
+// Follow the base about once a second. A page that takes long to write waits
+// longer, so that an open window costs at most a few percent of the time.
+function drawn(start){
+ const at=performance.now(),cost=at-start
+ return {t:w?.t,at,cost,wait:Math.max(1000,25*cost),order:!!w?.order}
+}
+function followWindow(){
+ const k=modal,start=performance.now()
+ if(!k||held()||w.t===shown.t||start-shown.at<shown.wait||$('modal').matches(':active'))return
+ if(k==='supply'){
+  if(!shown.order)return
+  // The flight has landed. The order form takes the place of its countdown.
+  if(!w.order){dialog(k);return}
+ }else if(!followsBase(k)||k==='earth'&&ryTab||k==='production'&&notebook)return
+ try{
+  following=true
+  const {page}=contents(k)
+  following=false
+  if(page!==cache.modal){
+   const next=document.createElement('template')
+   next.innerHTML=page
+   refreshPage($('modal').firstElementChild,next.content.firstElementChild)
+   cache.modal=page
+  }
+  if(k==='production')showOrders()
+  wire(k)
+  shown=drawn(start)
+ }catch(error){
+  // Leave the page as it was. The clock and the base must not stop with it.
+  following=false
+  console.error(error)
+  shown.wait=Infinity
  }
 }
 // An order on a large base waits for the next committed tick, a fraction of a
@@ -1868,7 +1944,7 @@ function dialog(k,returning=false){
 // save always writes at once.
 function save(explicit=false,now=explicit){
  if(!world||(inFlight()||trialRun)&&explicit!==true)return false
- if(!now&&saveMs>20&&simulation.active&&!paused&&!modal&&!document.hidden&&!world.teleop.active&&!u.helmet){
+ if(!now&&saveMs>20&&simulation.active&&!paused&&!held()&&!document.hidden&&!world.teleop.active&&!u.helmet){
   saveDue=true
   return stored
  }
@@ -2044,6 +2120,7 @@ function planFlight(){
    overlay.showModal()
    mountWinter(overlay.querySelector('#winterDesk'),init(plan),{ja,preview:true,seed:plan.seed})
   },
+  windows:{get running(){return liveWindows},set(on){liveWindows=on;write('liveWindows',on)}},
   language(value){ja=value;write('ja',ja);document.documentElement.lang=ja?'ja':'en';$('graphicsAlert').textContent=graphicsReason()},
   launch
  })
@@ -3009,6 +3086,7 @@ function dispatch(key){
  else if(cmd==='resetCam'){mode('base',true);dialog('')}
  else if(cmd==='pause'){paused=!paused;if(paused)save();else then=performance.now()}
  else if(cmd==='speed'&&SPEEDS.includes(+value)){warpEnd=null;speed=+value;limited=0;paused=false;then=performance.now()}
+ else if(cmd==='liveWindows'){liveWindows=!liveWindows;write('liveWindows',liveWindows);dialog('settings')}
  else if(cmd==='edgePan'){edgePan=!edgePan;write('edgePan',edgePan);dialog('settings')}
  else if(cmd==='stop'&&value){stopOff[value]=!stopOff[value];write('stopOff',stopOff);dialog('stopOptions')}
  else if(cmd==='retry'){
@@ -3266,6 +3344,7 @@ for(const event of ['pointerdown','keydown','wheel'])window.addEventListener(eve
     (e.type==='wheel'||!e.target.closest('button')))return
  control.input(performance.now())
 },{capture:true,passive:true})
+const stepSpeed=by=>dispatch('speed:'+SPEEDS[clamp(SPEEDS.indexOf(speed)+by,0,SPEEDS.length-1)])
 window.addEventListener('keydown',e=>{
  if(!w){if(e.key==='Escape')modal?back():home();return}
  if(e.target===$('objective')&&e.code==='Enter'){dispatch('guide');return}
@@ -3314,6 +3393,8 @@ window.addEventListener('keydown',e=>{
  if(modal){
   const cmd=!inFlight()&&windowKey(bindings,modal,k)
   if(k==='Escape')back()
+  else if(!held()&&k===bindings.pause)dispatch('pause')
+  else if(!held()&&(k===bindings.faster||k===bindings.slower))stepSpeed(k===bindings.faster?1:-1)
   else if(cmd){
    e.preventDefault()
    if(cmd===modal)dialog('')
@@ -3365,21 +3446,19 @@ window.addEventListener('keydown',e=>{
  if(/^Digit[1-6]$/.test(k)){e.preventDefault();dispatch((e.shiftKey||assignment?'bindSlot:':'slot:')+(+k.slice(-1)-1));return}
  const cmd=Object.keys(bindings).find(c=>bindings[c]===k)
  if(cmd)e.preventDefault()
- if(cmd==='faster'||cmd==='slower'){
-  const index=clamp(SPEEDS.indexOf(speed)+(cmd==='faster'?1:-1),0,SPEEDS.length-1)
-  dispatch('speed:'+SPEEDS[index])
- }else if(cmd&&!['up','left','down','right'].includes(cmd))dispatch(cmd)
+ if(cmd==='faster'||cmd==='slower')stepSpeed(cmd==='faster'?1:-1)
+ else if(cmd&&!['up','left','down','right'].includes(cmd))dispatch(cmd)
  else keys[k]=true
 })
 window.addEventListener('keyup',e=>delete keys[e.code])
-window.addEventListener('blur',()=>{keys={};joy=[0,0];releaseWalk();if(!modal)save()})
+window.addEventListener('blur',()=>{keys={};joy=[0,0];releaseWalk();if(!held())save()})
 document.addEventListener('visibilitychange',()=>{
  if(stage.xr)return
  control.hold(document.hidden||holdRadio(modal),performance.now())
  then=performance.now()
  if(document.hidden){
   invalidateBatch()
-  if(!modal){save();if(!inFlight())paused=true}
+  if(!held()){save();if(!inFlight())paused=true}
   sound.update('',null,false,true)
  }
 })
@@ -3654,7 +3733,7 @@ function invalidateBatch(){
  const live=pendingRealTime,elapsed=waiting
  pendingRealTime=null;waiting=0
  if(live)report(simulate(world,live))
- if(elapsed&&speed===1&&w&&!paused&&!modal){
+ if(elapsed&&speed===1&&w&&!paused&&!held()){
   const wanted=fraction+elapsed/DT,ticks=Math.floor(wanted)
   fraction=wanted-ticks
   if(ticks)report(simulate(world,controls(ticks,Infinity)))
@@ -3745,8 +3824,8 @@ function report({used,free,paid,reason,last,focus,suggest,select,cutting,notific
  // A full base save on every reported step can interrupt rendering five
  // times in a single jump. Share the three-second periodic save used by
  // fast-forward. Manual pause, page exit and reaching a target still save.
- if(reached||paused||modal){
-  if(reached||modal||saveDue||performance.now()-saveTime>3000)save()
+ if(reached||paused||held()){
+  if(reached||held()||saveDue||performance.now()-saveTime>3000)save()
  }else if(saveDue||performance.now()-saveTime>Math.max(3000,30*saveMs)||!warpEnd&&!observingFast()&&
    (reason||last||paid!==w.accounts.latest||progress!==lastProgress))saveMs>20||!saveMs?saveBehind():save()
  lastProgress=progress
@@ -3758,7 +3837,7 @@ function advance(ticks=1,deadline=Infinity){
  return report(simulate(world,controls(ticks,deadline-performance.now())))
 }
 function play(dt,sync=false){
- if(paused||modal||inFlight()||document.hidden&&!stage.xr||dt<=0)return
+ if(paused||held()||inFlight()||document.hidden&&!stage.xr||dt<=0)return
  // A pilot session keeps the receive buffer on this thread. Do not
  // structured-clone multiple frames per eye or lose a hand sample.
  if(world.teleop.active||u.helmet)sync=true
@@ -3790,9 +3869,9 @@ function play(dt,sync=false){
   world=next;committedAt=performance.now()
   if(__QA__)physicsMs+=result.ms
   const used=report(result)
-  if(background&&observingFast()&&!paused&&!modal&&used<ticks)waiting+=(ticks-used)*DT/speed
-  limited=speed>1&&!modal&&used<ticks?used*DT/dt:0
-  if(result.reason||modal||paused){
+  if(background&&observingFast()&&!paused&&!held()&&used<ticks)waiting+=(ticks-used)*DT/speed
+  limited=speed>1&&!held()&&used<ticks?used*DT/dt:0
+  if(result.reason||held()||paused){
    waiting=0;then=performance.now()
    readout()
   }else if(background&&simulation.active&&waiting>0){
@@ -3808,7 +3887,7 @@ function play(dt,sync=false){
 function loop(now){
  const dt=Math.max(0,(now-then)/1000);then=now
  // The clock stopped before the postponed save found a tick to follow.
- if(saveDue&&w&&(paused||modal))save(false,true)
+ if(saveDue&&w&&(paused||held()))save(false,true)
  if(!w){
   sound.update('title',null,false,document.hidden||exited)
   if(preparingGraphics&&!document.hidden){
@@ -3833,7 +3912,7 @@ function loop(now){
   showFilm(filmTime+Math.min(dt,.25))
  }
  else play(dt)
- if(now-uiTime>90)sound.update(inFlight()?'flight':'surface',w,u.mode==='drive'||u.mode==='build',document.hidden||paused||!!modal||preparingFlight,
+ if(now-uiTime>90)sound.update(inFlight()?'flight':'surface',w,u.mode==='drive'||u.mode==='build',document.hidden||paused||held()||preparingFlight,
   u.flight?{phase:u.flight.phase,...cabinSignals(u.flight,u.intro)}:undefined,u.rover)
  if(now-uiTime>90||$('game').hidden&&!world.teleop.active&&!inFlight()){readout();uiTime=now}
  if(message<now)$('toast').hidden=true
@@ -3879,9 +3958,11 @@ if(__QA__){
   },
   sampleCatalog(){return productImages.sample([...document.querySelectorAll('#shapeList img')])},
   manufacture(options){stage.manufacture(options)},
-  run(s){if(!modal&&!paused)advance(Math.round(30*s));readout()},
+  run(s){if(!held()&&!paused)advance(Math.round(30*s));readout()},
   benchmark(dt,now=performance.now()){
    play(dt)
+   // The page's own readouts and an open window, at the rate of the live loop.
+   if(now-uiTime>90){readout();uiTime=now}
    const physics=physicsMs,end=performance.now()
    physicsMs=0
    if(!pacer.tick(now,u.graphics,display))return {skip:true,physics,worker:simulation.active}
@@ -3892,7 +3973,7 @@ if(__QA__){
    return {physics,draw:performance.now()-end,calls,triangles,worker:simulation.active}
   },
   get worker(){return simulation.active},get busy(){return simulation.busy},
-  frame(s){play(s,true);readout()},cmd:dispatch,advance,get modal(){return modal},get speed(){return speed}}
+  frame(s){play(s,true);readout()},cmd:dispatch,advance,get modal(){return modal},get shown(){return shown},get speed(){return speed}}
 }
 readout();if(!w){home();photosReady.then(drawHome)}
 if(!manual)photosReady.then(()=>{then=performance.now();if(stage.setAnimationLoop)stage.setAnimationLoop(loop);else requestAnimationFrame(loop)})

@@ -6,6 +6,7 @@ import {economy,launchCost} from './economy.mjs'
 import {GEO_SEED} from './geology.mjs'
 import {siteLabel} from './winter-record.mjs'
 import {roverCargo} from './supply.mjs'
+import {windowNote} from './windows.mjs'
 import {editRover,resizeRovers,flightDesigns} from './rover-ui.mjs'
 
 const number=(n,places=0)=>Number.isFinite(n)?n.toLocaleString('en-US',{maximumFractionDigits:places}):'—'
@@ -114,7 +115,9 @@ export function planner(element,ja,handlers){
    <b>${D(...f.name)}</b><small>${D(...f.detail)}</small></label>`).join('')+
    '<p>'+D('Check to use the realistic setting. Unchecked items use Intro. The choice is saved at launch.','オンは現実の設定、オフは入門の設定です。出発時の選択を保存します。')+'</p>'+
    '<label><input id="robotsOnly" type="checkbox" '+(settings.residents===false?'checked':'')+'><b>'+D('Robots only','ロボット専用')+'</b><small>'+
-   D('Disable residents and personal incidents. You can change this in Settings.','住民と人的事故を無効にします。出発後は設定で切り替えられます。')+'</small></label>'
+   D('Disable residents and personal incidents. You can change this in Settings.','住民と人的事故を無効にします。出発後は設定で切り替えられます。')+'</small></label>'+
+   '<label><input id="liveWindows" type="checkbox" '+(handlers.windows.running?'checked':'')+'><b>'+D('Keep time running while a window is open','画面を開いている間も時間を進める')+'</b><small>'+
+   windowNote(D)+D(' You can change this in Settings.','出発後は設定で切り替えられます。')+'</small></label>'
   showEconomy()
  }
  function showEconomy(){
@@ -290,6 +293,7 @@ export function planner(element,ja,handlers){
  element.oninput=e=>{
   e.stopPropagation()
   const {feature:k,multiplier}=e.target.dataset
+  if(e.target.id==='liveWindows'){handlers.windows.set(e.target.checked);return}
   if(e.target.id==='planSeed'&&e.target.validity.valid)seed=e.target.valueAsNumber
   if(e.target.id==='robotsOnly'){
    settings.residents=!e.target.checked;options();update();get('robotsOnly').focus({preventScroll:true})
