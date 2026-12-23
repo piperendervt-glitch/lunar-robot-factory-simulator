@@ -76,12 +76,13 @@ def play(browser, lang, size):
     assert ('ほかの工場が作っています' if lang == 'ja' else 'Another workshop is making it') in row, row
     assert page.locator(f'#plan-recipe-{station} optgroup').first.locator('option').count() > 5, 'ready products stay listed while it works'
 
-    # Time runs only after the page is closed.
+    # The trial starts paused. The clock is in reach above the open page, and
+    # the work goes on behind it.
     before = value('lab.w.t'); page.wait_for_timeout(600)
     assert value('lab.w.t') == before
     click('seedWhere:time')
     page.wait_for_selector('.guideRing')
-    assert page.locator('#modal').is_hidden() and value('lab.w.t') == before
+    assert page.locator('#seedDesk').is_visible() and value('lab.w.t') == before
     click('speed:1000')
     page.wait_for_function('(lab.w.metal.stock.mold||0)>=2&&![lab.w,...lab.w.factories].some(f=>f.metal.job)', timeout=120000)
     hours = (value('lab.w.t') - before) / 3600

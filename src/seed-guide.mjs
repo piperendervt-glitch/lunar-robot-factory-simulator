@@ -15,7 +15,7 @@ export function watchSeed(w,memory){
  }
  memory.jobs=now
 }
-export function seedTasks(w,seen,{D}){
+export function seedTasks(w,seen,{D,liveWindows}){
  const all=stations(w),set=Object.values(availableSet(w)).filter(Boolean).length,full=set===lineIds.length
  const free=all.filter(a=>!a.f.metal.job).at(-1)||all.at(-1)
  const planned=all.find(({f})=>(f===w?w.productionPlan:f.schedule)?.rows.length)
@@ -33,24 +33,27 @@ export function seedTasks(w,seen,{D}){
    text:D('Choose a product and how many to keep. The workshop makes more until the store holds that many.','作る物と「この数まで」を決めます。倉庫の数がそこに届くまで、工場が続けて作ります。'),
    done:!!planned||seen.has('plan'),open:['seed'],at:'#station-'+(planned||all.at(-1)).id+' .planFields'},
   {id:'time',title:D('Speed up time and see the result','時間を速めて、でき上がりを見る'),
-   text:D('Time stands still while this page is open. Close it, then press 100× at the top.','この画面を開いている間、時間は止まっています。閉じてから、上の 100× を押します。'),
-   done:seen.has('time'),at:'[data-key="speed:100"]'},
+   text:liveWindows?D('Press 100× at the top. The work goes on while this page is open.','上の 100× を押します。この画面を開いたままでも作業が進みます。'):
+    D('Time stands still while this page is open. Close it, then press 100× at the top.','この画面を開いている間、時間は止まっています。閉じてから、上の 100× を押します。'),
+   done:seen.has('time'),open:liveWindows?[]:undefined,at:'[data-key="speed:100"]'},
   {id:'grow',title:D('See how fast the workshops multiply','工場がどれくらいの速さで増えるか見る'),
    text:D('The table shows how many days the last doubling took and what each workshop waited for.','倍になるまでに何日かかったか、工場が何を待っていたかを表で見られます。'),
    done:seen.has('grow'),open:['growth'],at:'.growthTable'}
  ]
 }
-export function seedAside(w,seen,{D,button}){
+export function seedAside(w,seen,ui){
+ const {D,button}=ui
  return '<section><div><strong>'+D('Try the seed factories','工場を増やしてみる')+'</strong>'+button('hideFirst','×','',false,D('Close','閉じる'))+'</div>'+
-  seedTasks(w,seen,{D}).map(({id,title,done})=>'<div class="'+(done?'tried':'')+'"><b>'+(done?'✓ ':'')+title+'</b>'+button('seedWhere:'+id,D('Where?','どこ？'))+'</div>').join('')+
+  seedTasks(w,seen,ui).map(({id,title,done})=>'<div class="'+(done?'tried':'')+'"><b>'+(done?'✓ ':'')+title+'</b>'+button('seedWhere:'+id,D('Where?','どこ？'))+'</div>').join('')+
   '<small>'+D('In any order. This trial does not touch your saved mission.','好きな順でどうぞ。体験中も、いままでの記録はそのまま残ります。')+'</small></section>'
 }
 export const seedArt=(kind,label,inner='')=>'<div class="seedArt seedArt-'+kind+'" role="img" aria-label="'+label+'">'+inner+'</div>'
-export function seedGuide(w,{seen,hidden},{D,button}){
+export function seedGuide(w,{seen,hidden},ui){
+ const {D,button}=ui
  if(hidden)return button('seedHelp',D('Show the picture and things to try','図と、試せることを表示'))
  const tag=(at,text)=>'<span class="'+at+'">'+text+'</span>'
  return '<section class="seedGuide"><div class="seedTasks"><strong>'+D('Things to try, in any order','試せること（好きな順に）')+'</strong>'+
-  seedTasks(w,seen,{D}).map(({id,title,text,done})=>button('seedWhere:'+id,'<i>'+(done?'✓':'')+'</i><span>'+title+'<small>'+text+'</small></span><em>'+D('Where?','どこ？')+'</em>',done?'tried':'')).join('')+'</div>'+
+  seedTasks(w,seen,ui).map(({id,title,text,done})=>button('seedWhere:'+id,'<i>'+(done?'✓':'')+'</i><span>'+title+'<small>'+text+'</small></span><em>'+D('Where?','どこ？')+'</em>',done?'tried':'')).join('')+'</div>'+
   '<div>'+seedArt('overview',D('Three workshops around one shared store. Each makes something different, and the third is about to be completed.','1 つの倉庫を囲む 3 つの工場。それぞれ別の物を作り、3 つ目はもうすぐ完成する'),
    tag('a',D('Makes molds','砂型を作る'))+tag('b',D('Makes bolts','ボルトを作る'))+tag('c',D('One store for all','倉庫は共用'))+tag('d',D('A full set becomes a new workshop','設備がそろうと、工場が増える')))+
   '<p>'+D('A workshop is a set of 12 machines, and it does one job at a time. With more workshops, more jobs run at once. They all share one store.',

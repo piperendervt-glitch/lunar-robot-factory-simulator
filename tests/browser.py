@@ -148,7 +148,7 @@ with sync_playwright() as sw:
     page.locator('#mult-income').fill('0.5')
     click('level:intro')
     assert page.locator('#mult-income').input_value() == '1'
-    assert page.locator('#features input:checked').count() == 0
+    assert page.locator('#features input[data-feature]:checked').count() == 0
     page.locator('#robotsOnly').check()
     assert page.locator('#robotsOnly').is_checked()
     page.locator('#robotsOnly').uncheck()
