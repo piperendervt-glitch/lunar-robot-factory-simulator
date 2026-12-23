@@ -1,4 +1,5 @@
 import {SITES} from './lola-data.mjs'
+import {lead,leadLabel} from './site-lead.mjs'
 import {terrainState} from './terrain.mjs'
 import {workerSource} from './worker-source.mjs'
 import {drawWinterMap} from './winter-map.mjs'
@@ -97,7 +98,7 @@ function plantPanel(w,D,preview){
   '<p>'+num(b.bathKg)+' / 120 kg　'+num(b.bathKwh)+' kWh　'+num(bathTemperature(w),0)+' K　'+D('Coarse grains','粗い粒')+' '+num(w.tailings)+' kg</p>'+
   switches('sand',!e.sandBath)+'<small>'+D('The auger takes coarse grains from the sieve when the oxygen plant is not reserving them. Discharge feeds heaters only.',
    'ふるいに残った粗い粒のうち、抽出装置が使わない分をスクリューで運び入れます。放熱は保温専用です。')+'</small></div>'+
-  '<div><h3 class="routeName">'+towerPicture(tower)+D('Ridge array · mining rover 01','尾根の発電塔・採掘ローバー 01')+'</h3><div id="towerPlan">'+
+  '<div><h3 class="routeName">'+towerPicture(tower)+D('Ridge array · ','尾根の発電塔・')+leadLabel(w,D)+'</h3><div id="towerPlan">'+
   [['x','X m',-610,610],['y','Y m',-610,-32],['height',D('Height m','高さ m'),1,10],['extra',D('Extra reels','追加巻数'),0,6]]
    .map(([k,label,min,max])=>'<label>'+label+'<input data-tower="'+k+'" type="number" min="'+min+'" max="'+max+'" value="'+tower[k]+'" required></label>').join('')+'</div>'+
   row(btn('probe',D('Check horizon','日照と経路を計算')),btn('tower',D('Deploy','建設を指示'),'hot',preview||!!q.err))+
@@ -110,7 +111,7 @@ function plantPanel(w,D,preview){
   b.towers.map(t=>row('<b>'+towerPicture(t)+t.id+'　'+t.height+' m</b>',num(t.length)+' m',t.ready?btn('locate:'+t.id,D('View','見る')):t.phase,
    t.ready?btn('switch:'+t.id,w.policy['tower'+t.id]?.when==='off'?D('Connect','接続'):D('Isolate','切離')):'')+
    (t.ready&&!preview?powerChange(bus,switchState(w,'tower'+t.id,w.policy['tower'+t.id]?.when==='off'),D,D('After switching','切替後')):'')).join('')+
-  (w.rovers[0]?.service==='tower'&&w.rovers[0].stalled?btn('recall',D('Rewind line','線を巻き取り基地に戻る')):'')+'</div></div>'+
+  (lead(w)?.service==='tower'&&lead(w).stalled?btn('recall',D('Rewind line','線を巻き取り基地に戻る')):'')+'</div></div>'+
   (preview?'':row(btn('jump:polar',D('Ice & routes','採氷と経路')),btn('jump:schedule',D('Shifts','時間割')),btn('jump:earth',D('Resupply','補給')),btn('jump:production',D('Production','生産'))))
 }
 function gridPanel(D){

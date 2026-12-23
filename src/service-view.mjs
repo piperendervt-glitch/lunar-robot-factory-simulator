@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {lead} from './site-lead.mjs'
 import {box as B,cyl as C} from './mesh.mjs'
 import {rates} from './power.mjs'
 import {SERVICE} from './services.mjs'
@@ -124,7 +125,7 @@ export function portView({scene,garage,add,make,group3,label,shipLevel,metal}){
   if(p.localLine){
    bare??=barePair(scene,'port',metal)
    bare.visible=true
-   const r=w.rovers[0]
+   const r=lead(w)
    const terminal=unit?points.at(-3):new T.Vector3(r.x,r.y,road(r.x,r.y)+.68)
    bare.route(line,0,source,terminal,road)
   }

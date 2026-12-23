@@ -1,4 +1,5 @@
 import {SUPPLY} from './physics.mjs'
+import {leadLabel} from './site-lead.mjs'
 import {itemName,tierName} from './manifest.mjs'
 import {location,bermSections,BERM_LOADS} from './apron.mjs'
 import {hydroPlan,liquidEnergy,COLD,DAY} from './port-physics.mjs'
@@ -94,8 +95,8 @@ export function spaceportHTML(w,{D,ja,button,credits,elapsed,cargoList}){
   (p.guest?D(' · In use',' ・ 使用中'):D(' · Vacant',' ・ 空き'))+
   '<small>'+D('Cargo pads ','補給便の着陸場 ')+aprons.length+D(' · Upcoming movements ',' か所　発着予定 ')+slots+D('',' 件')+'</small>')+
   actions(button('port',D('Landing services','着陸場の運用')),button('driver',D('Mass driver','マスドライバー')),button('watchPort',D('View site','現地を見る')))
- if(p.work?.task==='ryugu')html+='<p class="aqua">'+D('Mining rover 01 · loading the Ryugu flight · this trip ','採掘ローバー 01 がリュウグウ便に積み込み中　今回の荷物 ')+kg(p.work.kg)+'</p>'
- else if(p.work?.kind==='terminal')html+='<p class="aqua">'+D('Mining rover 01 · installation ','採掘ローバー 01・据付 ')+kg(p.work.kg)+
+ if(p.work?.task==='ryugu')html+='<p class="aqua">'+leadLabel(w,D)+D(' · loading the Ryugu flight · this trip ',' がリュウグウ便に積み込み中　今回の荷物 ')+kg(p.work.kg)+'</p>'
+ else if(p.work?.kind==='terminal')html+='<p class="aqua">'+leadLabel(w,D)+D(' · installation ','・据付 ')+kg(p.work.kg)+
   (p.work.taut?D(' · Limit of reel','・巻線長さ超過'):'')+(p.work.phase!=='return'&&!p.work.cargo?action('cancel',D('Return materials','資材を戻す')):'')+'</p>'
  const site=location(w)
  html+=fold('pads',D('Landing pads, guidance & cargo','着陸場の整備・誘導と荷運び'),button('earth',D('Earth desk','地球との窓口'))+'<p>'+D('Pick cargo coordinates under Supply. Sinter and lay 180 kg or reserve the same mass of lunar sheet and lay. The mining rover can fill a berm with 800 kg of soil.',

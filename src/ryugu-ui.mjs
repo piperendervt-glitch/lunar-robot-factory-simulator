@@ -27,9 +27,9 @@ const errors={
  returnFuel:['There was not enough fuel for the return flight.','帰りの燃料が足りませんでした。'],
  stock:['Parts missing at the lunar dock','月の倉庫に足りない物'],load:['Acceleration exceeds the frame rating. Check the cradle and acceleration.','加速に機体が耐えられません。射出用の補強台と加速度を確認してください。'],
  lox:['The lunar tanks lack oxygen and hydrogen.','月の貯槽の酸素と水素が足りません。'],
- payload:['One load exceeds the capacity of mining rover 01.','1 回の荷物が採掘ローバー 01 の最大積載量を超えています。'],
+ payload:['One load exceeds the capacity of the site rover.','1 回の荷物が工事担当の採掘ローバーの最大積載量を超えています。'],
  pod:['No small lander is ready yet. Convert an empty one to hydrogen, refuel, stow the hose and cancel reuse.','使える小型着陸機がまだ在りません。空の機体を水素用に改装し、給油後にホースを回収して、再使用の予約を外します。'],
- rover:['Mining rover 01 needs an arm and an empty tray. Check its current task.','腕付きの採掘ローバー 01 が必要です。作業と荷台の空きを確認してください。'],
+ rover:['The site rover needs an arm and an empty tray. Check its current task.','工事担当の採掘ローバーに腕が必要です。作業と荷台の空きを確認してください。'],
  stage:['The upper stage cannot carry this load on these dates.','この日程では上段ロケットに積める燃料か、打ち上げられる重さを超えます。'],
  launchFailed:['Launch from Earth failed.','地球からの打ち上げに失敗しました。'],
  mass:['This spacecraft is too heavy for this flight.','この便には機体が重すぎます。'],
@@ -311,7 +311,7 @@ function status(w,m,d,ui){
  if(m.phase==='preparing'){
   html+='<p class="ryPrompt">'+D('Booked. What happens next','予約しました。これから起きること')+'</p><p>'+
    (m.route==='earth'?D('An Earth launch crew prepares the purchased spacecraft and rocket.','地球の打ち上げ担当が購入した機体とロケットを準備します。'):m.route==='driver'?D('The rail head hoist loads equipment and fuel in batches of up to 100 kg. Base power charges each section.','始点の巻上機が機材と燃料を 100 kg 以内に分けて台車に載せます。基地の電力を区間ごとに蓄えます。'):
-   D('Mining rover 01 carries the hardware and fuel in three trips. The upper stage comes from Earth.','採掘ローバー 01 が機材と燃料を 3 回に分けて運びます。上段ロケットは地球から届きます。'))+'</p>'+
+   D('The site rover carries the hardware and fuel in three trips. The upper stage comes from Earth.','工事担当の採掘ローバーが機材と燃料を 3 回に分けて運びます。上段ロケットは地球から届きます。'))+'</p>'+
    line(D('Lift-off','離陸または射出'),elapsed(m.start))+line(D('Departure for Ryugu','リュウグウへの出発'),elapsed(m.out.start))+
    '<small>'+D('Choose a time below to advance the clock.','下の時刻を押すと、その予定まで早送りします。')+'</small>'
  }

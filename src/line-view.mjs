@@ -359,12 +359,21 @@ function transfer(parent,l,road,metal,soil){
  parent.add(root)
  return fill
 }
+// Fired blocks set below the supports that a repair has shored up.
+function shims(l,lo,hi){
+ for(const p of l.kind==='rope'?[l.points[0],...l.spans.map(a=>a.b)]:l.points){
+  if(!(p.shim>.01)||p.s<lo||p.s>=hi&&hi!==l.length)continue
+  const a=station(l,p.s)
+  group(at(a),a.az,()=>B(0,0,-p.shim/2,.3,.3,p.shim,'b4a79a',.02))
+ }
+}
 function section(l,lo,hi,near,road,w,base){
  if(l.kind==='road')return pavement(l,lo,hi,near,road)
  const build=()=>{
   if(l.kind==='rail')rail(l,lo,hi,near,road)
   else if(l.kind==='pipe')pipe(l,lo,hi,near)
   else wires(l,lo,hi,near,road,w,base)
+  if(near)shims(l,lo,hi)
  }
  const g=pack(near?()=>withDetail(build):build)
  if(l.kind==='rail'&&near){
@@ -539,6 +548,8 @@ export function lineView(scene,metal,soil,base){
      chunk.charge=q
     }
    }
+   // A route that is being taken up gets shorter from its far end.
+   for(const chunk of chunks.splice(count))if(chunk.mesh)remove(chunk.mesh)
    while(cars.length>l.carts.length)remove(cars.pop().root)
    l.carts.forEach((c,i)=>{
     cars[i]??=rig(root,metal,soil,l.kind==='rope')

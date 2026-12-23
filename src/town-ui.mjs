@@ -1,4 +1,5 @@
 import {builderLabel} from './builder-berths.mjs'
+import {leadLabel} from './site-lead.mjs'
 import {routeBill} from './production-items.mjs'
 import {townIcon,escapeHTML} from './icons.mjs'
 import {blueprints,buildingKinds,materials} from './architecture.mjs'
@@ -53,7 +54,7 @@ const errors={
  slope:['Use an uphill face with ≥3% grade','3%以上の斜面で上り側へ施工'],vent:['Depressurise the heading below 1 kPa','切羽に接する室を1 kPa以下に減圧'],
  portal:['Start at a sloping lock, extend uphill','横穴は斜面のエアロックから上り側へ'],outlet:['Provide a hopper within 4 m','4 m以内の輸送線ホッパーが必要'],
  site:['Occupied site','敷地に干渉'],range:['Outside limits','範囲外'],length:['Extend the umbilical','延長配管が必要'],grade:['Too steep','高低差超過'],
- taken:['Bay occupied','既設部材と干渉'],builder:['Free a builder','結合ロボットが必要'],rover:['Free and charge 01','採掘ローバー 01の待機・充電が必要'],
+ taken:['Bay occupied','既設部材と干渉'],builder:['Free a builder','結合ロボットが必要'],rover:['Free and charge the site rover','工事担当の採掘ローバーの待機・充電が必要'],
  lock:['Base offline','基地が停止しています'],missing:['No matching bay','対象区画なし'],stock:['Missing stock','資材不足'],
  furnace:['Furnace required','焼結炉が必要'],busy:['Shared tools busy','共用機器が稼働中'],route:['No access','現場の進入路なし'],
  invalid:['Check material and dimensions','材料と寸法を確認'],crane:['Crane required within 4 m','4 m 以内にクレーンが必要'],space:['Interference','設備と干渉']}
@@ -70,7 +71,7 @@ function shellOptions(w,p,D){
   (p.kind==='pod'&&p.shell!=='cloth'?choices('use',D('Use','用途'),[['home',D('Quarters','居住')],['refuge',D('Refuge','退避室')],['store',D('Vault','地下備蓄庫')],['shop',D('Seal press','封止材加工')]],p.use):'')+
   (p.method?choices('depth',D('Initial cover','起点の土被り'),[.5,1,2,...(p.method==='adit'?[3,4,5]:[])].map(z=>[z,z+' m']),p.depth)+
    (p.method==='adit'?check('support',D('Shoring','支保工'),p):'')+
-   choices('outlet',D('Spoil','ずり'),[[0,D('Mining rover 01','採掘ローバー 01')],...line.map(l=>[l.id,'#'+l.id])],p.outlet):'')
+   choices('outlet',D('Spoil','ずり'),[[0,leadLabel(w,D)],...line.map(l=>[l.id,'#'+l.id])],p.outlet):'')
 }
 export function townEditor(w,p,ui){
  const {D,ja,button,duration}=ui,k=p.kind,hab=habKinds.includes(k),blue=k==='blueprint'
@@ -99,7 +100,7 @@ export function townEditor(w,p,ui){
   options+check('chain',D('Repeat','連続'),p)+'</div>'
  if(q.incomplete)html+='<small>'+D('Select a valid area for a full estimate.','範囲内の干渉・寸法を解消すると全体の見積もりを表示します。')+'</small>'
  else if(q.parts){
-  html+=pair(D('Crew','担当'),D('Mining rover 01 + builder ','採掘ローバー 01 ＋ 結合ロボット ')+(q.who==null?'—':builderLabel(q.who))+(q.crane?' + '+title('crane',D):''))+
+  html+=pair(D('Crew','担当'),leadLabel(w,D)+D(' + builder ',' ＋ 結合ロボット ')+(q.who==null?'—':builderLabel(q.who))+(q.crane?' + '+title('crane',D):''))+
    pair(D('Mass / runs','質量・往復'),num(q.kg)+' kg · '+q.trips+D(' trips',' 往復'))+
    pair(D('Nominal time','工期の目安'),duration(q.eta||0))+
    routeBill(w,q,townStock,n=>num(n,Number.isInteger(n)?0:2),ui)
@@ -119,10 +120,10 @@ export function townEditor(w,p,ui){
   (j.dig?pair(D('Excavated / wear','掘削量・刃の摩耗'),num(j.excavated/1000,2)+' t · '+num(100*j.wear)+'%'):'')
  if(j?.dig){
   const line=w.lines.find(l=>l.id===j.outlet)
-  html+=pair(D('Spoil route','搬出先'),line?'#'+line.id:D('Mining rover 01','採掘ローバー 01'))
+  html+=pair(D('Spoil route','搬出先'),line?'#'+line.id:leadLabel(w,D))
   if(line?.fault&&j.phase==='excavate')html+='<p class="red">'+D('Line failed. Material already in the hopper or cart stays there.',
    '輸送線が故障。ホッパーと搬器に積んだ分はそのまま残ります。')+'</p>'+
-   row(button('dispatchLine:'+line.id+':skip:'+j.id,D('Haul remaining spoil with 01','残りのずりを採掘ローバー 01 で搬出')))
+   row(button('dispatchLine:'+line.id+':skip:'+j.id,D('Haul remaining spoil with ','残りのずりを')+leadLabel(w,D)+D('',' で搬出')))
  }
  if(hab)html+=comparison(w,p,D)+habitatPreview(w,p,ja)
  else if(k==='probe'){
@@ -154,5 +155,5 @@ export function stockHTML(w,{D,button,ja}){
   (options.length?'<div class="townFields flex wrap">'+select+field({processor:w.equipment.processor},'processor',D('Chips','チップ'),0,64)+
   field({precision:w.equipment.precision},'precision',D('Parts','精密'),0,64)+button('transfer:stow',D('Store','搬入'))+button('transfer:retrieve',D('Retrieve','取出'))+'</div>':'')+
   row(button('town:store',D('Shielded store','遮蔽つき倉庫'))+button('supply',D('Order','補給便'))+button('rooms:0',D('Checklist','受入点検')))+
-  '<small>'+D('Up to 125 per trip. Return parts with mining rover 01 for service.','合計125個／便まで。交換時は採掘ローバー 01 で基地に取り出し、保守で「備蓄品で交換・較正」を選択。')+'</small></div>'
+  '<small>'+D('Up to 125 per trip. Return parts with the site rover for service.','合計125個／便まで。交換時は工事担当の採掘ローバーで基地に取り出し、保守で「備蓄品で交換・較正」を選択。')+'</small></div>'
 }

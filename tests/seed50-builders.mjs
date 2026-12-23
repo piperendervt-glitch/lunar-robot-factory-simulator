@@ -40,20 +40,18 @@ assert.equal(w.cells.length,3)
 assert.equal(parkedAt(w,2).id,c.id)
 assert.ok(!w.tip)
 {
- // Removing a bare frame in the introductory world is instantaneous.
- // Even when the next job starts at once, the very next mechanical tick
- // must report the mass change, independently of the caller's step size.
+ // A bare frame leaves the structure on a builder, at every realism. The
+ // mass report follows the job, independently of the caller's step size.
  const frame=w.cells.find(a=>a.id&&a.berth==null)
  const mass=w.growth.samples.at(-1)[4]
- const tick=Math.round(w.t*30)
  assert.equal(remove(w,frame.id),'')
- assert.equal(request(w,0,0,1.18,'',0),'')
+ assert.ok(w.cells.includes(frame)&&w.jobs[0].reclaim)
  const copy=restorePower(JSON.parse(JSON.stringify(w)))
- advanceTicks(w,300)
+ const ticks=advanceTicks(w,30*3600,[0,0],()=>!w.jobs.length)
+ assert.ok(!w.jobs.length&&!w.cells.includes(frame))
  advanceTicks(copy,1)
- advanceTicks(copy,299)
+ advanceTicks(copy,ticks-1)
  assert.deepEqual(w,copy)
- assert.equal(w.growth.samples.at(-1)[0],(tick+1)/30)
  assert.ok(Math.abs(w.growth.samples.at(-1)[4]-(mass-frame.cost))<1e-8)
 }
 console.log('PASS 50 · third builder manufactured, rail berth protected, travel and return replay')

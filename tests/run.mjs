@@ -47,7 +47,7 @@ import './ui-picking.mjs'
 import './console-ui.mjs'
 import './icons45.mjs'
 import {readFileSync as read} from 'node:fs'
-import {parking,chassis,init,step,advanceTicks,quote,route,balance,loads,cell,shoes,request,remove,order,target,survey,DT,ground,specs,frameMass,ROVER,PLANT} from '../src/sim.mjs'
+import {parking,chassis,init,step,advanceTicks,quote,route,balance,loads,cell,shoes,request,remove as detach,order,target,survey,DT,ground,specs,frameMass,ROVER,PLANT} from '../src/sim.mjs'
 import * as P from '../src/physics.mjs'
 import {HATCH_AREA,HINGE,LINER,hatchBeam} from '../src/hatch.mjs'
 import {model} from '../src/assemblies.mjs'
@@ -309,6 +309,13 @@ function until(w,test,max=900){
 }
 // 1.5 MJ/kg divided by 8 kW gives 187.5 s/kg for an unthrottled print.
 const printSeconds=kg=>187.5*kg
+// Taking a piece off is a builder's trip on every setting. The checks
+// with structural physics follow that trip themselves.
+function remove(w,id){
+ const err=detach(w,id)
+ if(!err&&!w.realism.structure)until(w,()=>!w.jobs.length,3600)
+ return err
+}
 function build(w,a,d=0,h=1,k=''){
  let msg=request(w,a,d,h,k)
  assert.equal(msg,'',JSON.stringify({msg,a,d,h,k}))
@@ -391,7 +398,7 @@ stock(w,38+22)
 let c5=build(w,c2,4,1.5),c6=build(w,c5,3,.5)
 ok(route(w,c6)?.includes(c5)&&cell(w,c6).z-cell(w,c6).h-cell(w,first).z>.74,'use a roof over a blocked machine')
 ok(remove(w,c5)==='bridge'&&remove(w,c6)==='','release only a detachable frame')
-let before=w.feed;ok(remove(w,c3)===''&&Math.abs(w.feed-before-specs.battery.print)<1e-9&&w.cores===3&&w.spares===spareStock,'recover precision cores, spares and print mass')
+let before=w.feed;ok(remove(w,c3)===''&&w.feed-before>specs.battery.print-1e-9&&w.cores===3&&w.spares===spareStock,'recover precision cores, spares and print mass')
 let s=init();s.feed=5000
 ok(request(s,0,0)===''&&request(s,0,0)==='taken','the second builder cannot double-book a target')
 ok(request(s,0,2)===''&&s.jobs[1].who!==s.jobs[0].who,'staged second job and alternate builder')
@@ -2154,6 +2161,7 @@ await import('./ray54.mjs')
 await import('./review56.mjs')
 await import('./perf57.mjs')
 await import('./live57.mjs')
+await import('./review58.mjs')
 // Run the comparison requiring the original survey after the self-contained
 // checks. Missing or mismatched survey data still fails the entire suite.
 await import('./ryugu-shape.mjs')

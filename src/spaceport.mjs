@@ -1,5 +1,6 @@
 import {dock} from './realism.mjs'
 import {vehicle} from './rover.mjs'
+import {lead} from './site-lead.mjs'
 import {ground,NEAR_ICE,iceGrade} from './terrain.mjs'
 import {PLANT} from './power.mjs'
 import {dist} from './line-physics.mjs'
@@ -110,13 +111,13 @@ export function terminalQuote(w,task,o={}){
   job.kg+=kg;job[earth?'deck':'local']+=kg
  }
  // The terminal crew transports the whole installation in one trip.
- if(job.kg>vehicle(w.rovers[0]).cap)return {err:'payload'}
+ if(job.kg>vehicle(lead(w)).cap)return {err:'payload'}
  return job
 }
 function build(w,task,o,send){
  const j=terminalQuote(w,task,o)
  if(j.err)return j.err
- const r=w.rovers[0]
+ const r=lead(w)
  if(!send(w,r,dock))return 'site'
  if(j.cargo)withdrawOrbital(w,j.cargo.key,j.cargo.kg)
  for(const [k,n] of Object.entries(j.parts)){
@@ -134,7 +135,7 @@ function connect(w,o,send){
  if(!collectorFree(w))return 'rover'
  const q=hydroPlan(0,w.economy,l.exportCargo?.kg||0)
  if((p.cryo?.hydrogen||0)<q.hydrogen||p.cryo.oxygen<q.oxygen)return 'lox'
- const r=w.rovers[0]
+ const r=lead(w)
  if(!send(w,r,dock))return 'site'
  p.own={x:l.x,y:l.y,tier:l.tier,hydro:true,oxygen:0,hydrogen:0,required:q.oxygen,exportCargo:l.exportCargo||null}
  p.work={kind:'reuse',phase:'travel',timer:0}
@@ -202,7 +203,7 @@ export function spaceportCommand(w,action,o={},send,event){
    a.crane=ref
   }
  }else if(action==='cancel'){
-  const j=p.work,r=w.rovers[0]
+  const j=p.work,r=lead(w)
   if(j?.kind!=='terminal'||j.phase==='return'||j.cargo||j.task==='ryugu')return 'state'
   if(!send(w,r,dock))return 'site'
   j.phase='return';j.cancelled=true

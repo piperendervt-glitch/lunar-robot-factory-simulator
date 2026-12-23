@@ -12,7 +12,7 @@ Version 0.10 builds its game rules on a physics model of the lunar surface. Rove
 
 [Building walkthrough](docs/build36.md) · [Screen comparisons](docs/screens36.md) · [Excavation and tracks](docs/surface36.md) · [Rover range and power](docs/range36.md) (reports in Japanese)
 
-Open **Build menu → Building** to place a hangar on the 1 m grid. Leave room at the entrance for mining rover 01. Save a group of finished bays as a blueprint to reuse it. Under **More**, move imported chips and precision parts into a store with at least 8 cm of roof cover. Bring them back to the dock for servicing.
+Open **Build menu → Building** to place a hangar on the 1 m grid. Leave room at the entrance for the site rover (01 unless you choose another). Save a group of finished bays as a blueprint to reuse it. Under **More**, move imported chips and precision parts into a store with at least 8 cm of roof cover. Bring them back to the dock for servicing.
 
 Under **Habitat**, place Earth-made rooms, passages and an airlock on 2 m centres. Choose the pressure before building. Close the hatches and start life support to inflate the rooms and test their seals. Add a supported roof over each bay and check the arrival list. Use **Walk in**, WASD and drag to explore, then press Esc to leave.
 
@@ -107,7 +107,7 @@ For a seated Quest 3 test, run `node build.mjs` and then `node serve-vr.mjs`. Co
 
 **Extend the base.** A 1 m frame takes 30 kg of sinter feed and 1 h 33 min 45 s to fire at 8 kW (45 MJ). An available builder carries it along the rail and attaches it. Open **Details** to pick a specific builder, select an upper or lower face, set the height from 0.30 to 1.50 m in 1 cm steps and check corner gaps, tilt and joint loads.
 
-**Make another rover.** The build menu (**C**) lists the conveyor under **Logistics** and the coil winder and robot works under **Production**. Mount these on free cells. A module blocks through traffic. Removing it recovers material and can open another route.
+**Make another rover.** The build menu (**C**) lists the conveyor under **Logistics** and the coil winder and robot works under **Production**. Mount these on free cells. A module blocks through traffic. A builder takes it off and carries the material back, which can open another route.
 The assembly order under **More** uses 60 kg of sinter feed and 120 kg of workshop spares. Assembly takes about 3 h 49 min on one line at full power, or 4 h 11 min including the initial charge in Realistic. A vehicle at the hopper can block another rover’s return.
 
 **Plan a supply flight.** The price and mass of your order depend on the cargo and launcher. A medium launcher can carry a service cable, oxygen plant, cryogenic tanks and a client dosimeter together. The journey takes about three days and 24 minutes. The goods enter stock when a mining rover delivers them.
@@ -116,7 +116,7 @@ The assembly order under **More** uses 60 kg of sinter feed and 120 kg of worksh
 
 **Sell computation.** The rack comes from Earth. The base can sell daytime work when power, cooling and the Earth link are available. Check the credit ledger under **Accounts** before ordering a flight.
 
-**Explore the energy budget.** Press **I** to compare generation, storage and the power drawn by the sieve, furnace and charging circuit. The Sun sets about 13.7 days after landing and stays down for 14.9 days. Tracking arrays deliver 2.45 kW each in sunlight. A fission unit weighs 1.5 t. If you brought a remote unit, open **More → Fission / dose** to inspect cable losses and dose before assigning rover 01 to the installation. Start the reactor once connected.
+**Explore the energy budget.** Press **I** to compare generation, storage and the power drawn by the sieve, furnace and charging circuit. The Sun sets about 13.7 days after landing and stays down for 14.9 days. Tracking arrays deliver 2.45 kW each in sunlight. A fission unit weighs 1.5 t. If you brought a remote unit, open **More → Fission / dose** to inspect cable losses and dose before assigning the site rover to the installation. Start the reactor once connected.
 
 **Experiment with a roof.** Build a 1.5 m column with +Z and extend 0.5 m frames over a machine. A warning lets you proceed at your own risk. A joint above 3.6 kN·m breaks. A wheel can stop at a rail step, loose equipment can slide and an overturned base stops working. Use **More** to recover fallen parts within a builder’s reach.
 
@@ -152,7 +152,7 @@ Assign twelve Moon-made machines to a seed factory, a workshop that can build th
 
 ### Lay a supply route
 
-Choose **Build → Logistics** for a sintered road, freight rail, ropeway or pipeline. Feeders appear under **Build → Power**. Select the start, any intermediate points and the end on the ground or by coordinates. Review the grade, material list and estimated construction time. Free mining rover 01 and a builder for the job. Once firing is complete you can recall the crew and resume later.
+Choose **Build → Logistics** for a sintered road, freight rail, ropeway or pipeline. Feeders appear under **Build → Power**. Select the start, any intermediate points and the end on the ground or by coordinates. Review the grade, material list and estimated construction time. Free the site rover and a builder for the job. Once firing is complete you can recall the crew and resume later. The site rover is mining rover 01 until you pick another one with an arm under **Fleet**. A failed route shows the part it needs, and the same crew can repair it or take it up and bring the parts back to the store ([notes in Japanese](docs/review58.md)).
 
 For a first freight run, start at the dock. In **Fleet**, survey soil or ice near the far end and assign a mining rover. Select timed trips, full loads with a core card, or dispatch with a computer rack and a live link. Survey another patch when the first runs out. To send water back, leave ice in a transfer bin within 2 m of the pipe end and select **To base**. Watch pipe temperature, available power and tank space. If a fault trips a feeder, you can switch back to the dedicated pair manually.
 
@@ -195,7 +195,7 @@ Under **Build → Menu → Power**, place a **Solar furnace mirror** with clear 
 
 Use **Settings → Key bindings** to select an action and press its new key. Occupied keys swap. Esc cancels. Numbers 1–6, arrows and teleoperation controls are fixed. Change **Text size** in Settings. Text size, bindings and hotbar slots are stored in this browser separately from the mission.
 
-**Wear and communications.** Intro leaves wear and radio interruptions off. Standard enables wear and models driving delay. Open **More → Service** to check remaining life and assign another robot to a job. The standard load leaves just 3 kg of spare parts after the first local mining rover. Keep a robot available to bring tools or tow a failed mining rover.
+**Wear and communications.** Intro leaves wear and radio interruptions off. Standard enables wear and models driving delay. Open **More → Service** to check remaining life and assign another robot to a job. The standard load leaves just 3 kg of spare parts after the first local mining rover. Keep a robot available to bring tools or tow a failed mining rover. A rover bent by a collision or by landing debris is repaired by another robot from **Fleet**, using up to 20 kg of spares, on every setting.
 
 Realistic also enables radio interruptions, space radiation, micrometeoroids, charged dust, electronics ageing and supply flight losses. The first flight is guaranteed. Open **Earth → Links & relay** to see the age of the downlink, pending commands and relay passes. Orders wait for contact. Turning off base power also cuts the link needed to switch it back on. Open **Notices → Incident & command records** to review failures and rejected orders.
 

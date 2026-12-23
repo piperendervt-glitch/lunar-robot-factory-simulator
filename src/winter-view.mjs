@@ -1,6 +1,7 @@
 // Nothing here dispatches a load. Mechanical gauges reflect the inventories
 // in the visible world, including a paused or unpowered plant.
 import * as T from 'three'
+import {lead,leadIndex} from './site-lead.mjs'
 import {box as B,cyl as C,rod as R,group,along,lathe} from './mesh.mjs'
 import {plant} from './hardware.mjs'
 import {tag} from './selection.mjs'
@@ -209,7 +210,7 @@ export function towerModel(t,api){
  function update(w,t,road,sun,fleet){
   const z=road(t.x,t.y),{placed,height,open}=towerPose(t)
   root.position.set(t.x,t.y,z)
-  const r=w.rovers[0],vehicle=fleet[0]
+  const r=lead(w),vehicle=fleet[leadIndex(w)]
   const placing=t.phase==='place',onJack=t.ready||t.phase==='raise'
   legs(t,placed,z,road)
   for(const [i,o] of columns.entries()){

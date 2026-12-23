@@ -28,6 +28,7 @@ export const projectedFix=(r,seconds)=>({x:r.x+r.v*seconds*Math.cos(r.a),y:r.y+r
 export function roverState(w,r,i,D){
  if(r.stale)return D('Last known position','通信が途切れた地点')
  if(!available(w,'rover'+i))return D('Needs repair','故障・修理が必要')
+ if(r.damage>=1)return D('Wrecked in a collision','衝突で走行不能')
  if(r.sliding)return D('Sliding downhill','斜面を滑っています')
  if(!scheduled(w,'rover'+i))return D('Power off','電源が切れています')
  if(r.jumpIn!=null)return D('Receiving charge from rover ','現地充電中 ・ 採掘ローバー ')+num(r.jumpIn)+D('',' から')

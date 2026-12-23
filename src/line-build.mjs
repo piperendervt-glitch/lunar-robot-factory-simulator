@@ -12,7 +12,8 @@ import {vitaminMass} from './vitamins.mjs'
 import {takeCores} from './steel.mjs'
 import {elementEarth,takeElement} from './elements.mjs'
 import {available,serviceTravel} from './reliability.mjs'
-import {maintenanceState} from './maintenance.mjs'
+import {lead,leadId,leadOnAuto} from './site-lead.mjs'
+import {repairArm,stripArm} from './line-repair.mjs'
 import {motor} from './drives.mjs'
 import {gridQuote} from './line-grid.mjs'
 import {gradeLimit,railJoint,tube,pipeHead,catenary,dist,position,turnRadius,constructionTime} from './line-physics.mjs'
@@ -26,9 +27,9 @@ export function crewFree(w,i){
   !w.jobs.some(j=>j.who===i)&&![job?.actor,job?.target].includes('builder'+i)&&!(w.pilot?.kind==='builder'&&w.pilot.who===i)
 }
 export function collectorFree(w){
- const r=w.rovers[0]
+ const r=lead(w)
  return r&&vehicle(r).arm&&!r.remote&&!r.serviced&&!r.service&&!r.load&&!r.hold&&!r.goal&&!r.ramp&&!r.loading&&!r.installing&&
-  !r.unloading&&!r.waitDock&&!r.grade&&!r.dig&&!r.recharging&&!r.tools&&!w.aiAuto&&available(w,'rover0')&&Math.abs(r.v)<=.04
+  !r.unloading&&!r.waitDock&&!r.grade&&!r.dig&&!r.recharging&&!r.tools&&!leadOnAuto(w)&&available(w,leadId(w))&&Math.abs(r.v)<=.04
 }
 export function stock(w,k){
  return k==='feed'?w.feed-w.packedFeed:vitaminMass[k]?w.equipment[k]:w.metal.stock[k]
@@ -126,6 +127,8 @@ export function lineQuote(w,kind,waypoints,options={}){
   l.tare=kind==='rail'?15.5+(o.battery?8:0):12
   if(!Number.isInteger(n)||n<1||n>2)return invalid
   parts={motor:n,driver:n,relayFe:o.signals?2:1,cable:reels}
+  // Two carts on one track have no loop to pass each other.
+  if(n===2)l.warn='single'
   if(o.core)parts.rackCore=1
   if(kind==='rail'){
    if(![o.mu,o.gap].every(Number.isFinite)||o.mu<.05||o.mu>.3||o.gap<0||o.gap>10)return invalid
@@ -163,14 +166,14 @@ export function lineQuote(w,kind,waypoints,options={}){
   l.local+=mass-(vitaminMass[k]||elementEarth[k]||(k==='motor'?.5:0))*n
   if(!(stock(w,k)+1e-9>=n))l.missing.push(k)
  }
- l.builder=who;l.builderKg=builderKg;l.trips=Math.ceil(l.kg/(vehicle(w.rovers[0]).cap-builderKg))
+ l.builder=who;l.builderKg=builderKg;l.trips=Math.ceil(l.kg/(vehicle(lead(w)).cap-builderKg))
  if(options.trip!=null){
   if(!Number.isInteger(options.trip)||options.trip<5||options.trip>600)return invalid
   l.trips=Math.max(l.trips,Math.ceil(l.length/options.trip))
  }
  l.joules=(parts.feed||0)*E_SINTER
  l.seconds=constructionTime(l.joules,length,l.trips,dist(first,dock),w.realism.drive?.18:1.5,armTime(w),o.buried)
- l.err||=w.tip?'down':!e.rails||who==null||builderKg>=vehicle(w.rovers[0]).cap?'builder':parts.feed&&!e.furnace?'furnace':
+ l.err||=w.tip?'down':!e.rails||who==null||builderKg>=vehicle(lead(w)).cap?'builder':parts.feed&&!e.furnace?'furnace':
   !collectorFree(w)?'rover':
   w.lineWork||parts.feed&&(w.jobs.some(j=>j.p<1)||w.port.work?.phase==='print'||busy?.phase==='print')?'busy':
   l.missing.length?'metal':''
@@ -180,7 +183,7 @@ export function lineQuote(w,kind,waypoints,options={}){
 export function startLine(w,kind,waypoints,o,send){
  const l=lineQuote(w,kind,waypoints,o)
  if(l.err)return l.err
- const r=w.rovers[0]
+ const r=lead(w)
  if(!send(w,r,dock))return 'route'
  for(const [k,n] of Object.entries(l.parts)){
   if(k==='feed')w.feed-=n
@@ -198,33 +201,14 @@ export function startLine(w,kind,waypoints,o,send){
  return ''
 }
 
-// Use the laying crew and its single dispatch slot. Only the failed
-// common switch is changed. A short and the trip relay belong to the line.
-export function replaceSwitch(w,id,send){
- const l=w.lines.find(a=>a.ready&&a.id===id&&a.grid)
- if(!l?.grid.burned)return 'missing'
- if(l.grid.mode!=='open'||w.lineWork||!collectorFree(w))return 'busy'
- if(!(w.metal.stock.relayFe>=1))return 'metal'
- const who=Array.from({length:w.equipment.builder},(_,i)=>i).find(i=>crewFree(w,i))
- const builderKg=w.metal.builders[who]?.mass||60
- if(!w.equipment.rails||who==null||builderKg+metalMass.relayFe>vehicle(w.rovers[0]).cap)return 'builder'
- const r=w.rovers[0]
- if(!send(w,r,dock))return 'route'
- w.metal.stock.relayFe--
- w.lineWork={id,who,builderKg,replace:true,phase:'dock',stored:metalMass.relayFe,q:0}
- r.service='line'
- w.span=null
- return ''
-}
-
-function driveRating(lot){
+export function driveRating(lot){
  const {input,output,hours}=motor('earth',1,lot)
  return {input,output,hours}
 }
 // A recall returns the unused part of the current load to its reserved
 // pile. Nothing already fired, installed or in transit is refunded.
 export function changeCrew(w,id,action,send){
- const l=w.lines.find(a=>a.id===id&&!a.ready),r=w.rovers[0]
+ const l=w.lines.find(a=>a.id===id&&!a.ready),r=lead(w)
  const job=w.lineWork
  if(action==='recall'&&job?.replace&&job.id===id){
   if(job.phase==='return')return 'busy'
@@ -237,7 +221,11 @@ export function changeCrew(w,id,action,send){
  if(action==='resume'){
   if(!l.paused||w.lineWork||!collectorFree(w)||!crewFree(w,l.builder)||
      (w.metal.builders[l.builder]?.mass||60)!==l.builderKg)return 'busy'
+  const room=vehicle(r).cap-l.builderKg
+  if(room<=0)return 'builder'
   if(!send(w,r,dock))return 'route'
+  // Another vehicle can have a smaller tray than the one that started.
+  if(w.lead!=null&&!l.strip)l.trips=Math.max(l.trips,l.paused.trip+Math.ceil(l.paused.stored/room-1e-9))
   w.lineWork=l.paused
   delete l.paused
   r.service='line'
@@ -261,7 +249,7 @@ export function sinterLine(w,s,dt,end){
  job.left=Math.max(0,s.lineJ-1000*s.rates.print*dt)
  if(end&&job.left<1e-6){
   job.phase='dock'
-  if(job.town)return
+  if(job.town||job.replace)return
   const l=w.lines.find(a=>a.id===job.id)
   l.sinterKwh=l.joules/3.6e6
  }
@@ -279,9 +267,9 @@ export function lineArm(w,r,seconds,send,event){
  if(r.stalled)return
  r.w=r.pull=r.v=0
  r.watts=60
- const goto=(phase,p)=>{
+ const goto=(phase,p,drive=goal=>send(w,r,goal))=>{
   j.phase=phase;j.q=0
-  if(!send(w,r,siteGoal(w,p)))event(w,'stalled')
+  if(!drive(siteGoal(w,p)))event(w,'stalled')
  }
  const work=units=>{
   r.watts=460
@@ -291,39 +279,8 @@ export function lineArm(w,r,seconds,send,event){
   return true
  }
  if(j.phase==='print')return
- if(j.replace){
-  if(j.phase==='return'){
-   if(r.lineBuilder!=null&&!work(4))return
-   if(j.cancel)w.metal.stock.relayFe++
-   else event(w,'installed')
-   delete w.lineWork;delete r.service;delete r.lineBuilder
-   r.load=0;r.watts=60;w.fixedRev=-1
-   return
-  }
-  if(!available(w,'builder'+j.who))return
-  const g=l.grid,p=l.points.at(g.reverse?0:-1)
-  if(j.phase==='dock'){
-   if(w.realism.battery&&r.kwh<capacity(r)){r.recharging=true;return}
-   j.phase='load'
-  }
-  if(j.phase==='load'){
-   if(!work(4))return
-   r.lineBuilder=j.who;r.load=j.builderKg+j.stored;j.stored=0;w.fixedRev=-1
-   return goto('replace',p)
-  }
-  if(dist(r,p)>2.05){r.stalled=true;event(w,'stalled');return}
-  if(!work(8))return
-  const {x,y}=p
-  maintenanceState(w).scrap.push({x,y,z:ground(x,y,w),kg:metalMass.relayFe,target:'grid'+l.id,part:'switch',t:w.t})
-  if(!g.replaced){
-   l.kg+=metalMass.relayFe;l.local+=metalMass.relayFe
-   l.parts.relayFe=(l.parts.relayFe||0)+1
-  }
-  g.replaced=(g.replaced||0)+1
-  g.burned=false;g.damage=0
-  r.load=j.builderKg
-  return goto('return',dock)
- }
+ if(j.replace)return repairArm(w,r,j,l,{goto,work,send,event})
+ if(j.strip)return stripArm(w,r,j,l,{goto,work,send,event})
  if(j.phase==='recall'){
   if(r.lineBuilder!=null){
    if(!work(4))return

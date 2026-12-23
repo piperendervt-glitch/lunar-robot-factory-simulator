@@ -1,6 +1,7 @@
 // A construction bay borrows the EB gun (returned on 01) or receives
 // a cutter/skip. Drill the pilot hole before deciding whether to drive.
 import {capacity,vehicle} from './rover.mjs'
+import {lead,leadId} from './site-lead.mjs'
 import {available,efficiency} from './reliability.mjs'
 import {scheduled} from './power.mjs'
 import {digging,groundReport,rock,oreAt} from './deep.mjs'
@@ -10,7 +11,7 @@ import {mixOre} from './geology.mjs'
 export const gunKg=12
 const sitePhases=['excavate','weld','backfill','sample']
 export const siteRunning=j=>!!j?.town&&sitePhases.includes(j.phase)
-const powered=(w,j)=>available(w,'builder'+j.who)&&scheduled(w,'builder'+j.who)&&scheduled(w,'rover0')&&available(w,'rover0')
+const powered=(w,j)=>available(w,'builder'+j.who)&&scheduled(w,'builder'+j.who)&&scheduled(w,leadId(w))&&available(w,leadId(w))
 const link=(w,id)=>w.lines.find(l=>l.id===id&&l.ready&&l.hopper&&!l.freight&&l.carts.length)
 export function excavationQuote(w,q,p){
  const l=p.outlet&&link(w,p.outlet)
@@ -30,7 +31,7 @@ export function deployTools(w,j,q){
  j.grade=oreAt(w,p)
  j.outlet=p.outlet||0
 }
-const skip=w=>Math.min(vehicle(w.rovers?.[0]).cap-w.lineWork.builderKg,140)
+const skip=w=>Math.min(vehicle(lead(w)).cap-w.lineWork.builderKg,140)
 function free(w,j){
  const l=link(w,j.outlet)
  return j.outlet?l&&!l.fault?Math.max(0,400-l.hopper.kg):0:skip(w)
