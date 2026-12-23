@@ -112,9 +112,9 @@ def main():
     if a.dry or a.sound: return
     chain, label = [f'[{i}:v]settb=1/{FPS},setpts=N,format=yuv420p[p{i}]' for i in range(len(parts))], '[p0]'
     for i, p in enumerate(parts[1:], 1): chain.append(f"{label}[p{i}]xfade=transition={'fade' if p['soft'] else 'fadeblack'}:duration={p['over'] / FPS:.6f}:offset={p['at'] / FPS:.6f}[x{i}]"); label = f'[x{i}]'
-    end = total / FPS; chain.append(f'{label}fade=t=in:st=0:d=.6,fade=t=out:st={end - 1.6:.3f}:d=1.5,split[full][q];[q]scale=1920:1080:flags=lanczos[hd]')
+    end = total / FPS; chain.append(f'{label}fade=t=in:st=0:d=0.6,fade=t=out:st={end - 1.6:.3f}:d=1.5,split[full][q];[q]scale=1920:1080:flags=lanczos[hd]')
     color = ['-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-color_range', 'tv']; enc = lambda cq, rate: (['-c:v', 'h264_nvenc', '-preset', 'p7', '-tune', 'hq', '-rc', 'vbr', '-cq', str(cq), '-b:v', '0', '-maxrate', rate, '-bufsize', rate, '-spatial-aq', '1', '-temporal-aq', '1', '-bf', '3'] if a.encoder == 'h264_nvenc' else ['-c:v', 'libx264', '-preset', 'medium', '-crf', str(cq - 2)])
-    inputs = [x for p in parts for x in ('-i', str(p['file']))]; audio = ['-map', f'{len(parts)}:a', '-c:a', 'aac', '-b:a', '320k']
+    inputs = [x for p in parts for x in ('-threads', '4', '-i', str(p['file']))]; audio = ['-map', f'{len(parts)}:a', '-c:a', 'aac', '-b:a', '320k']
     subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-stats', '-y', *inputs, '-i', str(wav), '-filter_complex', ';'.join(chain), '-map', '[full]', *audio, *enc(19, '160M'), '-g', '30', *color, '-r', str(FPS), '-movflags', '+faststart', str(folder / 'film.mp4'),
         '-map', '[hd]', *audio, *enc(21, '24M'), '-g', '60', *color, '-r', str(FPS), '-movflags', '+faststart', str(folder / 'film-1080.mp4')], check=True)
 
