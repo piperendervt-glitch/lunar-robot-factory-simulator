@@ -36,7 +36,7 @@
  #call{font-size:13px}
  #call .said{font-size:14px}
  #call section{padding:8px 10px;max-height:46vh}
- #call .callButton span{display:none}
+ #call .callButton kbd{display:none}
 }
 /* Lying on its side, a phone has the tabs and the mode's buttons in one row. */
 @media(max-width:930px) and (max-height:510px){
