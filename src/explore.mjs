@@ -95,8 +95,8 @@ export function guideList(w,i,ui){
   group(D('What is missing','足りないもの・止まっている理由'),items.filter(a=>a.why))+
   '<details><summary>'+D('Controls and goals','操作と目標')+'</summary><div class="row wrap">'+button('tutorial',D('Controls','操作を見る'))+button('goals',D('Long-term questions','長い目で考える'))+button('contracts',D('Earth contracts','地球の契約一覧'))+'</div></details>'
 }
-export function questions(w,{D,button}){
- const p=origin(w),night=outlook(w,true),frame=frameMass(1)
+export function questions(w,{D,button},night=outlook(w,true)){
+ const p=origin(w),frame=frameMass(1)
  return '<h3>'+D('Can the base grow using only local soil?','月の砂だけで基地を広げられるか')+'</h3><p>'+
   D('One 1 m frame needs ','高さ 1 m の部材に必要な焼結材 ')+frame+' kg · '+D('Short of local feed ','月の砂から作った焼結材の不足 ')+Math.max(0,frame-w.feed+w.packedFeed).toFixed(1)+' kg</p>'+
   '<h3>'+D('How much can we make here?','地球からの補給をどこまで減らせるか')+'</h3><p>'+D('Locally made mass ','月で作った材料 ')+p.local.toFixed(1)+' kg · '+(p.share*100).toFixed(2)+' %</p>'+
