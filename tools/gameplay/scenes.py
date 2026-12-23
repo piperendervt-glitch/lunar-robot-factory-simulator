@@ -59,8 +59,8 @@ def drive(f):
     f.turn(-240, -4, 1300, (1050, 500)); f.turn(-225, 0, 1200, (1040, 510)); f.idle(300); f.hold(['w'], 3400); f.hold(['w', 'a'], 500); f.hold(['w'], 3400); f.idle(900)
     # Too far to drive by hand: the map
     f.key('m'); f.idle(1700); f.travel(890, 560); f.idle(1100); f.tap(772, 640); f.idle(2600); f.click('key=menuOrder:move'); f.idle(1300); f.key('m'); f.idle(1800); f.click('key=speed:10'); f.idle(3500)
-    f.key('v'); f.idle(1000); f.click('key=look:0'); f.idle(500); f.key('h'); f.idle(7000); f.key('h'); f.idle(300); f.click('key=speed:100'); f.travel(800, 560); f.key('h')
-    f.until(STATE + '.goal==null&&Math.abs(' + STATE + '.v)<.05', 40000, True, 'arrived'); f.idle(600); f.key('h'); f.click('key=speed:1'); f.travel(820, 560); f.key('h'); f.idle(900); f.pan(-300, 10, 3200, (960, 480)); f.idle(3500); f.cut()
+    f.key('v'); f.idle(1000); f.click('key=look:0'); f.run(250); f.key('h'); f.idle(7000); f.key('h'); f.run(120); f.key(']'); f.run(150); f.key('h')
+    f.until(STATE + '.goal==null&&Math.abs(' + STATE + '.v)<.05', 40000, True, 'arrived'); f.idle(500); f.key('h'); f.run(120); f.key('['); f.run(120); f.key('['); f.run(150); f.key('h'); f.idle(1200); f.pan(-300, 10, 3200, (960, 480)); f.idle(3500); f.cut()
 
 
 def start(f, key, roll=''):
@@ -109,7 +109,7 @@ def night(f):
     start(f, 'advanced'); f.click('key=pause'); f.run(1500); f.roll('night'); f.idle(1700); f.turn(-90, 18, 1500, (980, 540)); f.idle(900)
     f.key('v'); f.idle(1300); f.click('key=lamp:all:0:true'); f.idle(900); f.key('Escape'); f.idle(1300); f.turn(-130, -44, 2000, (1000, 560)); f.idle(2200)
     f.key('Home'); f.idle(900); f.click('key=m:drive'); f.idle(1500); f.turn(40, -40, 1300, (960, 560)); f.idle(500); f.hold(['s'], 2500); f.idle(1500); f.turn(-60, -14, 1700, (980, 540)); f.idle(1600); f.cut()
-    f.roll('earth'); f.idle(300); f.key('v'); f.idle(900); f.click('key=look:earth'); f.idle(500); f.key('h'); f.idle(3600); f.wheel(-420, (850, 460), 1800); f.idle(4200); f.wheel(900, (850, 460), 2600); f.idle(1200); f.pan(70, -200, 3800, (760, 560)); f.idle(6500); f.cut()
+    f.roll('earth'); f.idle(300); f.key('v'); f.idle(900); f.click('key=look:earth'); f.run(250); f.key('h'); f.idle(3600); f.wheel(-420, (850, 460), 1800); f.idle(4200); f.wheel(900, (850, 460), 2600); f.idle(1200); f.pan(70, -200, 3800, (760, 560)); f.idle(6500); f.cut()
 
 
 def seed(f):
