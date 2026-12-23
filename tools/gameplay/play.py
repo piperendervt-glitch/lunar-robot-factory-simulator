@@ -16,6 +16,9 @@ STUB = """()=>{const g=WebGL2RenderingContext.prototype;window.__draw=false
  const R=rtScene.renderer,o=R.render;R.render=function(s,c){if(window.__draw)return o.call(this,s,c);s.updateMatrixWorld?.();c.updateMatrixWorld?.()}}"""
 
 
+class Enough(Exception): pass
+
+
 class Tape:
     """One video file for each stretch between roll() and cut()."""
     def __init__(self, folder, scene, a): self.folder, self.scene, self.a, self.k, self.p, self.done = folder, scene, a, -1, None, []
@@ -34,6 +37,7 @@ class Tape:
                 '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-color_range', 'tv', '-fps_mode', 'passthrough', str(self.path(k).with_suffix('.part.mkv'))], stdin=subprocess.PIPE)
             self.p.stdin.write(data)
         self.n += 1
+        if a.limit and self.n >= a.limit: raise Enough
         if self.n % 60 == 0: print(f'  {self.scene}.{k:02d} {self.n} pictures {(time.time() - self.t0) / self.n:.2f} s each, views and rays {rays}', flush=True)
     def close(self):
         if not self.p: return
@@ -44,7 +48,7 @@ class Tape:
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument('mode', choices=['try', 'film']); ap.add_argument('scene'); ap.add_argument('--lang', default='en'); ap.add_argument('--size', type=int, default=3840)
     ap.add_argument('--views', type=int, default=4); ap.add_argument('--samples', type=int, default=12); ap.add_argument('--grid', type=float, default=.5); ap.add_argument('--every', type=int, default=0, help='film: save every so many pictures as stills instead of a video')
-    ap.add_argument('--only', default=''); ap.add_argument('--still', type=float, default=4, help='try: seconds between stills'); ap.add_argument('--stub', action='store_true'); ap.add_argument('--html', default='play/qa.html'); a = ap.parse_args()
+    ap.add_argument('--limit', type=int, default=0, help='film: stop after so many pictures of the first stretch'); ap.add_argument('--only', default=''); ap.add_argument('--still', type=float, default=4, help='try: seconds between stills'); ap.add_argument('--stub', action='store_true'); ap.add_argument('--html', default='play/qa.html'); a = ap.parse_args()
     a.only = {int(x) for x in a.only.split(',') if x}; dry = a.mode == 'try'; a.exact = not dry; a.draft = 0
     if dry: a.size = W; a.mode = 'plan'
     folder = OUT / a.lang; folder.mkdir(parents=True, exist_ok=True)
@@ -65,6 +69,7 @@ def main():
                 if a.stub: p.evaluate("()=>{window.__draw=false}")
             f.sink = still if a.still else None
         try: getattr(scenes, a.scene)(f)
+        except Enough: pass
         except Exception:
             p.screenshot(path=str(folder / (a.scene + '.failed.png'))); print(' '.join(p.locator('body').inner_text().split())[:1500]); raise
         finally:
