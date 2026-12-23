@@ -2,7 +2,7 @@ import {builderLabel} from './builder-berths.mjs'
 import {bindGestures} from './gestures.mjs'
 import {chartFrame,relief,atlasPlaces} from './atlas-terrain.mjs'
 import {surveyed,surveyCorner,surveyLimit} from './lola.mjs'
-import {terrainNodes,SCALE} from './terrain.mjs'
+import {terrainNodes,changedNodes,SCALE} from './terrain.mjs'
 import {clamp} from './physics.mjs'
 import {vehicle,capacity} from './rover.mjs'
 import {groundObservation} from './atlas-route.mjs'
@@ -25,6 +25,48 @@ export function mappedSoil(w){
   changes.set(t.dz,layer)
  }
  return layer.points
+}
+// A developed base has tens of thousands of disturbed 10 cm nodes. Join
+// neighbours of one sign along each row, so that the map draws a strip
+// instead of every node. The covered area is the union of the same squares.
+// While a rover digs, only the rows it touched are joined again.
+const strata=new WeakMap()
+function joinRow(row,j){
+ const strips=[]
+ let last
+ for(const i of [...row.keys()].sort((a,b)=>a-b)){
+  const cut=row.get(i)
+  if(last&&last.cut===cut&&i===last.i+1)last.end=(last.i=i)/SCALE
+  else strips.push(last={i,x:i/SCALE,end:i/SCALE,y:j/SCALE,cut})
+ }
+ return strips
+}
+export function soilStrips(w){
+ const t=w.terrain,start=performance.now()
+ if(!t?.dz||t.estimated)return []
+ let layer=strata.get(t.dz)
+ if(layer?.rev===t.rev)return layer.strips
+ const known=layer&&changedNodes(t,layer.rev)
+ // Without a record of the edits, survey a large field a few times a second.
+ if(layer&&!known&&start-layer.at<20*layer.cost)return layer.strips
+ if(!known)layer={rows:new Map(),joined:new Map()}
+ const touched=new Set()
+ for(const [x,y,dz] of terrainNodes(known?{terrain:{dz:known}}:w)){
+  const i=Math.round(x*SCALE),j=Math.round(y*SCALE)
+  let row=layer.rows.get(j)
+  if(!row)layer.rows.set(j,row=new Map())
+  if(dz){
+   if(row.get(i)===dz<0)continue
+   row.set(i,dz<0)
+  }else if(!row.delete(i))continue
+  touched.add(j)
+ }
+ for(const j of touched)layer.joined.set(j,joinRow(layer.rows.get(j),j))
+ if(touched.size||!layer.strips)layer.strips=[...layer.joined.values()].flat()
+ layer.rev=t.rev
+ if(!known){layer.at=performance.now();layer.cost=layer.at-start}
+ strata.set(t.dz,layer)
+ return layer.strips
 }
 const number=n=>Math.abs(n)>=1000?(n/1000).toFixed(2)+' km':n.toFixed(1)+' m'
 const colors={ice:'#91eaff',sun:yellow,hopper:yellow,power:yellow,goal:yellow,rover:cyan,site:'#f8bc85',pin:'#ffc35f'}
@@ -82,7 +124,10 @@ function raster(){
   const {x,y,scale,width,height}=frame,diameter=Math.hypot(width,height)/scale
   const n=large?550:192,span=diameter*1.32,sun=Math.floor(w.t/120)
   const stale=a=>!a||a.span!==span||a.n!==n||Math.max(Math.abs(a.x-x),Math.abs(a.y-y))>(a.span-diameter)/2
-  if(stale(patch)||patch.rev!==w.terrain.rev||patch.sun!==sun||patch.estimated!==w.terrain.estimated){
+  // Cuts are drawn live over the shaded tile, so the tile itself follows a
+  // digging rover every other second instead of being traced all the time.
+  const now=performance.now(),recut=patch&&patch.rev!==w.terrain.rev&&(work||now-patch.at>2000)
+  if(stale(patch)||recut||patch.sun!==sun||patch.estimated!==w.terrain.estimated){
    // Complete the in-flight tile even when successive cuts change the
    // ground. Dirty nodes are drawn live over it until the next tile.
    if(!work||work.span!==span||work.n!==n||distance(work,frame)>span/2){
@@ -107,7 +152,7 @@ function raster(){
    do{
     if(work.render.next().done){
      work.finish()
-     patch=work;work=preview=null
+     patch=work;patch.at=performance.now();work=preview=null
      break
     }
    }while(performance.now()<until)
@@ -162,18 +207,18 @@ function paint(g,f,w,patch,objects,D,index,mark,large,selection,hot){
  if(z>.25){
   const s=Math.max(1.5,z/SCALE)
   const visible=[]
-  for(const p of mappedSoil(w)){
-   const [u,v]=px(p)
-   if(u< -s||u>W+s||v< -s||v>H+s)continue
+  for(const p of soilStrips(w)){
+   const [u,v]=px({x:(p.x+p.end)/2,y:p.y}),r=s+(p.end-p.x)*z/2
+   if(u< -r||u>W+r||v< -r||v>H+r)continue
    visible.push(p)
   }
   // A one-pixel keyline keeps the outline legible on both sun and
   // shade. Fill the actual grid points last so the rim never erases a cut.
   g.save();g.translate(...px({x:0,y:0}));g.rotate(angle);g.scale(z,-z)
-  for(const border of [true,false])for(const {x,y,dz} of visible){
+  for(const border of [true,false])for(const {x,end,y,cut} of visible){
    const h=(s/2+(border?1:.5))/z
-   g.fillStyle=border?'#b8cbd6':dz<0?cutColor:fillColor
-   g.fillRect(x-h,y-h,2*h,2*h)
+   g.fillStyle=border?'#b8cbd6':cut?cutColor:fillColor
+   g.fillRect(x-h,y-h,end-x+2*h,2*h)
   }
   g.restore()
  }
@@ -258,7 +303,7 @@ function paint(g,f,w,patch,objects,D,index,mark,large,selection,hot){
 }
 
 export function createAtlas(el,{D,tap,box,onOpen,estimate,hoverHint,selection,closeMenu}){
- let open=false,w,index,mark,objects,frame,hits=[],edge,hot,language,dynamic,hasSoil,dirty=true,last=0,painting=false,queued=false
+ let open=false,w,index,mark,objects,frame,hits=[],edge,hot,language,dynamic,hasSoil,dirty=true,last=0,traced=0,painting=false,queued=false
  let hover,revision=0
  let mini={x:-2,y:-3,angle:0,span:16,follow:true},big={x:0,y:0,angle:0,span:1440}
  const state=()=>open?big:mini
@@ -287,7 +332,7 @@ export function createAtlas(el,{D,tap,box,onOpen,estimate,hoverHint,selection,cl
    button('out',open?D('Zoom out','縮小'):'−',D('Zoom out','縮小'))+button('in',open?D('Zoom in','拡大'):'＋',D('Zoom in','拡大'))
   canvas.setAttribute('aria-label',open?D('Regional map','広域地図'):D('Local map','周辺地図'))
   if(!open)return
-  hasSoil=mappedSoil(w).length>0
+  hasSoil=soilStrips(w).length>0
   places.innerHTML=atlasPlaces(w,D).map(({name},i)=>button(i,name)).join('')+
    (hasSoil?button('soil',D('Zoom to disturbed ground','掘った跡・盛り土を拡大'),D('Zoom to the nearest cut or fill','近くの掘った跡・盛り土を拡大')):'')
   key.innerHTML='<div>'+D('Left · select or move menu　Right · dig / unload　Shift · queue　Drag · pan','左で選択・移動メニュー　右で掘る・降ろす　Shift で予約　ドラッグで移動')+'</div>'+
@@ -436,10 +481,19 @@ export function createAtlas(el,{D,tap,box,onOpen,estimate,hoverHint,selection,cl
   w=world;index=i;mark=pin;objects=items
   if(el.hidden||!w?.terrain)return
   const now=performance.now(),lang=D('en','ja')
-  if(lang!==language||dynamic!==!!w.fission||open&&hasSoil!==(mappedSoil(w).length>0)){
+  if(lang!==language||dynamic!==!!w.fission||open&&hasSoil!==(soilStrips(w).length>0)){
    language=lang;dynamic=!!w.fission;controls();dirty=true
   }
-  if(!dirty&&!painting&&now-last<70)return
+  if(!dirty&&now-last<70){
+   // Keep tracing the tile, once per display frame, without a repaint.
+   if(painting&&now-traced>5){
+    painting=renderTile(w,frame,open).painting
+    traced=performance.now()
+    if(painting)redraw()
+    else dirty=true
+   }
+   return
+  }
   const width=plot.clientWidth,height=plot.clientHeight
   if(!width||!height)return
   const ratio=Math.min(devicePixelRatio||1,2)
@@ -450,7 +504,7 @@ export function createAtlas(el,{D,tap,box,onOpen,estimate,hoverHint,selection,cl
   if(v.follow&&r){v.x=r.x;v.y=r.y;v.angle=r.a-pi/2}
   frame=chartFrame(v,width,height)
   const {patch,painting:active}=renderTile(w,frame,open)
-  painting=active
+  painting=active;traced=performance.now()
   g.setTransform(ratio,0,0,ratio,0,0)
   hits=paint(g,frame,w,patch,items,D,index,mark,open,selection(),hot)
   last=now;dirty=false

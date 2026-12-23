@@ -2152,6 +2152,7 @@ await import('./weather52-deposits.mjs')
 await import('./weather52.mjs')
 await import('./ray54.mjs')
 await import('./review56.mjs')
+await import('./perf57.mjs')
 await import('./live57.mjs')
 // Run the comparison requiring the original survey after the self-contained
 // checks. Missing or mismatched survey data still fails the entire suite.

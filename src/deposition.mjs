@@ -354,6 +354,41 @@ function sample(q,b,x,y,z){
 }
 export const coverage=tau=>1-Math.exp(-tau)
 const stamps=new WeakMap()
+// Every wheel turn adds a trace of dust, but repainting thousands of
+// vertices is only visible once coverage can move by a half of one 8-bit
+// step. Coverage never changes faster than dose, so comparing the dose with
+// the last painted one bounds the error. Cleaning is always shown at once.
+const VISIBLE_DOSE=1/512
+const unseen=(prev,next)=>prev?.length===next.length&&
+ next.every((v,i)=>v===prev[i]||v>0&&prev[i]>0)&&
+ next.reduce((n,v,i)=>n+Math.abs(v-prev[i]),0)<VISIBLE_DOSE
+// The share of each dose that a vertex receives never changes. Vertices of one
+// share have one coverage: thousands on a wheel need only some dozens.
+const shares=new WeakMap()
+function doseShares(p,kind){
+ const known=shares.get(p)
+ if(known?.kind===kind)return known
+ const part=[],index=new Uint32Array(p.count),seen=new Map()
+ for(let i=0;i<p.count;i++){
+  let a,b,c=0
+  if(kind==='wheel')a=b=clamp(Math.hypot(p.getX(i),p.getY(i))/.16)
+  else if(kind==='scoop'){a=b=0;c=1}
+  else{
+   // Local +X points forward. The lower tub and trailing bogies see most
+   // wheel splash. The front and the cargo rim collect bucket spill.
+   const x=p.getX(i),z=p.getZ(i),low=clamp((.71-z)/.53),aft=clamp(.5-x)
+   a=low*(.25+.75*aft);b=low*(1-.75*aft)
+   c=.5*low*(1-aft)+.3*clamp(1-Math.abs(z-.64)/.12)*aft
+  }
+  const key=a+','+b+','+c
+  let k=seen.get(key)
+  if(k==null){seen.set(key,k=part.length/3);part.push(a,b,c)}
+  index[i]=k
+ }
+ const next={kind,part,index}
+ shares.set(p,next)
+ return next
+}
 export function stain(geometry,kind,owner,opt={}){
  if(kind==='array'){
   const tau=owner.plantDust?.[0]||0
@@ -375,7 +410,8 @@ export function stain(geometry,kind,owner,opt={}){
  const stamp=kind==='wheel'?'wheel,'+(rear+front):kind==='scoop'?'scoop,'+scoop:
   rover?[kind,rear,front,scoop].join():[location,t,q].join()
  const prev=stamps.get(geometry)
- if(prev?.stamp===stamp)return
+ const doses=rover?kind==='wheel'?[rear+front]:kind==='scoop'?[scoop]:[rear,front,scoop]:null
+ if(prev?.stamp===stamp||rover&&unseen(prev?.doses,doses))return
  const {position:p,dust}=geometry.attributes
  // Each articulated mesh has one fixed landing exposure in its deployed
  // pose. During the film only the integrated emission changes.
@@ -388,30 +424,25 @@ export function stain(geometry,kind,owner,opt={}){
     jets[i]+=jet(Math.max(0,Math.hypot(x-a,y-b)-.24),z,12,.16)
   }
  }
- stamps.set(geometry,{stamp,location,jets})
+ stamps.set(geometry,{stamp,location,jets,doses})
  if(hull&&!q){
   for(let i=0;i<p.count;i++)dust.setX(i,t?coverage(t*jets[i]):0)
   dust.needsUpdate=true
   return
  }
+ if(rover){
+  const {part,index}=doseShares(p,kind),values=new Float64Array(part.length/3)
+  for(let j=0;j<values.length;j++)values[j]=coverage(rear*part[3*j]+front*part[3*j+1]+scoop*part[3*j+2])
+  for(let i=0;i<index.length;i++)dust.setX(i,values[index[i]])
+  dust.needsUpdate=true
+  return
+ }
  for(let i=0;i<p.count;i++){
-  let x=p.getX(i),y=p.getY(i),z=p.getZ(i),dose
-  if(rover){
-   if(kind==='wheel')dose=(rear+front)*clamp(Math.hypot(x,y)/.16)
-   else if(kind==='scoop')dose=scoop
-   else{
-    // Local +X points forward. The lower tub and trailing bogies see most
-    // wheel splash. The front and the cargo rim collect bucket spill.
-    const low=clamp((.71-z)/.53),aft=clamp(.5-x)
-    dose=low*(rear*(.25+.75*aft)+front*(1-.75*aft))
-      +scoop*(.5*low*(1-aft)+.3*clamp(1-Math.abs(z-.64)/.12)*aft)
-   }
-  }else{
-   if(kind==='shutter'){x-=1;y-=2.9;z+=(opt.index+.5)*.089}
-   if(hull){x+=opt.x||0;y+=opt.y||0;z+=opt.z||0}
-   dose=sample(q,b,x,y,z)
-   if(hull&&t>0)dose+=t*jets[i]
-  }
+  let x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+  if(kind==='shutter'){x-=1;y-=2.9;z+=(opt.index+.5)*.089}
+  if(hull){x+=opt.x||0;y+=opt.y||0;z+=opt.z||0}
+  let dose=sample(q,b,x,y,z)
+  if(hull&&t>0)dose+=t*jets[i]
   dust.setX(i,coverage(dose))
  }
  dust.needsUpdate=true

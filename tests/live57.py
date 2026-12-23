@@ -27,6 +27,11 @@ def play(browser, lang, size):
         before = time(); page.wait_for_timeout(ms)
         return time() > before
 
+    def halted():
+        # The clock stops at once. Its label follows at the next readout.
+        page.wait_for_function("text=>document.querySelector('#elapsed').innerText.includes(text)", arg=STOPPED[lang], timeout=5000)
+        return stopped() and not runs()
+
     # The choice is on when nobody has touched it. It is with the launch details.
     click('planFlight')
     click('details')
@@ -93,7 +98,7 @@ def play(browser, lang, size):
 
     # Settings and questions stop it, and it goes on afterwards.
     click('close', '#modal'); click('menu')
-    assert stopped() and not runs()
+    assert halted()
     click('settings', '#modal'); assert stopped() and not runs()
     page.screenshot(path=str(out / f'{lang}-{size[0]}-settings.png'))
     click('liveWindows', '#modal')
@@ -101,7 +106,7 @@ def play(browser, lang, size):
 
     # With the choice off, every window stops the clock as it used to.
     for key in ('production', 'fleet'):
-        click(key, '#tabs'); assert stopped() and not runs(), key
+        click(key, '#tabs'); assert halted(), key
     page.keyboard.press('Space'); assert stopped() and not runs()
     page.keyboard.press('Escape')
     if page.locator('#modal').is_visible(): page.keyboard.press('Escape')

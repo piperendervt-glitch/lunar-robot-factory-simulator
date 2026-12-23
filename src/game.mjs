@@ -163,14 +163,23 @@ const ico=k=>'<svg class="ico" viewBox="0 0 24 24"><path d="'+path[k]+'"/></svg>
 const brand='<div class="brand">'+ico('logo')+'<div><strong>LUNAR</strong><small>ROBOT FACTORY SIMULATOR</small></div></div>'
 const button=(k,s,cls='',off=false,tt='')=>'<button data-key="'+k+'" class="'+cls+'" '+(off?'disabled ':'')+(tt?'aria-label="'+tt+'" title="'+tt+'"':'')+'>'+s+'</button>'
 const attr=(k,sel)=>k===sel?'sel':''
-import {loadMission,writeMission,matchesSave} from './save.mjs'
+import {loadMission,writeMission,storeMission,matchesSave} from './save.mjs'
 import {starts,trials,arrivals,startWorld} from './starts/index.mjs'
 const prefix='lrfs'+SAVE_VERSION+'.'
 const read=(k,d)=>{try{for(let v=SAVE_VERSION;v>=29;v--){const data=localStorage.getItem('lrfs'+v+'.'+k);if(data!==null)return JSON.parse(data)??d}}catch{}return d}
+// A save of a developed base takes over 100 ms to write as text. While the
+// game runs, the simulation worker writes it. Every write made here is newer
+// than a text still on its way from the worker, which is then dropped.
+let saveSerial=0,saveDue=false,saveMs=0,savePacked=false
 const write=(k,d)=>{
  try{
   const store=value=>localStorage.setItem(prefix+k,value)
-  if(k==='world')writeMission(store,d)
+  if(k==='world'){
+   saveSerial++;saveDue=false
+   const start=performance.now()
+   savePacked=writeMission(store,d)
+   saveMs=performance.now()-start
+  }
   else store(JSON.stringify(d))
   return true
  }catch{return false}
@@ -1931,14 +1940,38 @@ function followWindow(){
   shown.wait=Infinity
  }
 }
-function save(explicit=false){
+// An order on a large base waits for the next committed tick, a fraction of a
+// second, instead of holding up the picture. Leaving, pausing or an explicit
+// save always writes at once.
+function save(explicit=false,now=explicit){
  if(!world||(inFlight()||trialRun)&&explicit!==true)return false
+ if(!now&&saveMs>20&&simulation.active&&!paused&&!held()&&!document.hidden&&!world.teleop.active&&!u.helmet){
+  saveDue=true
+  return stored
+ }
  trialRun=false
  stored=write('world',world)
  saveTime=performance.now()
  return stored
 }
+// Only right after a commit, when the worker holds this exact world.
+function saveBehind(){
+ if(inFlight()||trialRun)return
+ if(simulation.saving){saveDue=true;return}
+ const serial=saveSerial
+ if(!simulation.save(world,{pack:savePacked},(text,ms)=>{
+  if(serial!==saveSerial)return
+  saveMs=ms
+  try{
+   savePacked=storeMission(value=>localStorage.setItem(prefix+'world',value),text)
+   stored=true
+  }catch{stored=false}
+ }))return save(false,true)
+ saveDue=false
+ saveTime=performance.now()
+}
 function unsaved(){
+ if(saveDue)save(false,true)
  try{
   return !matchesSave(localStorage.getItem(prefix+'world'),world)
  }catch{return true}
@@ -1950,6 +1983,7 @@ function resetConsole(){
  workOpen=false
  ryDraft=ryTab=warpEnd=null;fieldDesk.reset()
  tripOrder++
+ saveSerial++;saveDue=false
  atlas.toggle(false)
  invalidateBatch()
  dialog('')
@@ -3038,7 +3072,7 @@ function dispatch(key){
   tier='small';items={};supplyDesigns=[];impact=regional=false;point={x:16,y:-4};dialog('');paused=false;speed=1;limited=fraction=0;mode('base');Object.assign(u,{sel:0,k:'',shape:'frame',tie:false,metal:'',dir:0,h:1,who:-1,snap:true})
   loaded.unavailable=null
   loaded.world=null;write('migrated'+(SAVE_VERSION-1),true);write('world',null);return home()
- }else if(cmd==='save'){save();paused=true;dialog('');note(stored?D('Mission saved','保存しました'):D('Storage unavailable','保存先にアクセスできません'))}
+ }else if(cmd==='save'){save(false,true);paused=true;dialog('');note(stored?D('Mission saved','保存しました'):D('Storage unavailable','保存先にアクセスできません'))}
  else if(cmd==='graphics')dialog(cmd)
  else if(cmd==='gPreset'){
   slow=false
@@ -3429,7 +3463,7 @@ document.addEventListener('visibilitychange',()=>{
   sound.update('',null,false,true)
  }
 })
-window.addEventListener('pagehide',()=>{invalidateBatch();save()})
+window.addEventListener('pagehide',()=>{invalidateBatch();save(false,true)})
 const canvas=$('surface')
 let edge=null,previousTap
 function closeMenu(){
@@ -3791,8 +3825,10 @@ function report({used,free,paid,reason,last,focus,suggest,select,cutting,notific
  // A full base save on every reported step can interrupt rendering five
  // times in a single jump. Share the three-second periodic save used by
  // fast-forward. Manual pause, page exit and reaching a target still save.
- if(reached||performance.now()-saveTime>3000||!warpEnd&&!observingFast()&&
-   (reason||last||paid!==w.accounts.latest||held()||progress!==lastProgress))save()
+ if(reached||paused||held()){
+  if(reached||held()||saveDue||performance.now()-saveTime>3000)save()
+ }else if(saveDue||performance.now()-saveTime>Math.max(3000,30*saveMs)||!warpEnd&&!observingFast()&&
+   (reason||last||paid!==w.accounts.latest||progress!==lastProgress))saveMs>20||!saveMs?saveBehind():save()
  lastProgress=progress
  return used
 }
@@ -3851,6 +3887,8 @@ function play(dt,sync=false){
 }
 function loop(now){
  const dt=Math.max(0,(now-then)/1000);then=now
+ // The clock stopped before the postponed save found a tick to follow.
+ if(saveDue&&w&&(paused||held()))save(false,true)
  if(!w){
   sound.update('title',null,false,document.hidden||exited)
   if(preparingGraphics&&!document.hidden){
@@ -3924,6 +3962,8 @@ if(__QA__){
   run(s){if(!held()&&!paused)advance(Math.round(30*s));readout()},
   benchmark(dt,now=performance.now()){
    play(dt)
+   // The page's own readouts and an open window, at the rate of the live loop.
+   if(now-uiTime>90){readout();uiTime=now}
    const physics=physicsMs,end=performance.now()
    physicsMs=0
    if(!pacer.tick(now,u.graphics,display))return {skip:true,physics,worker:simulation.active}
