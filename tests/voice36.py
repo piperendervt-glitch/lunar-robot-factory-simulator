@@ -50,9 +50,9 @@ with sync_playwright() as sw:
     click('teachMenu')
     press('Escape')
     press('e')
+    # The player digs before “Unsure where to start?” gets its turn, so that
+    # line is dropped (review56).
     expected=['opening-06','ask-welcome']
-    if 'guide-first' in clips.values():
-        expected.append('guide-first')
     expected+=['guide-'+s for s in ('hopper','sieve','kiln','builder','electric','map','rover','route','bucket')]
     try:
         page.wait_for_function("calls.some(e=>e.id==='guide-bucket'&&e.event==='ended')",timeout=160000)
