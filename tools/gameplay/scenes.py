@@ -55,9 +55,9 @@ def build(f):
 def drive(f):
     """Out for a drive, first by hand, then on the map and through the rover's own camera."""
     f.key('Home'); f.run(1200); f.roll('drive'); f.idle(500); f.click('key=m:drive'); f.idle(1200); f.turn(50, -56, 1300, (900, 520)); f.idle(400)
-    f.hold(['w'], 3000); f.hold(['w', 'd'], 900); f.hold(['w'], 7600)
-    # Looks round to see where it is going, without letting go of the key
-    f.p.keyboard.down('w'); f.turn(-240, -4, 1300, (1050, 500)); f.turn(-225, 0, 1200, (1040, 510)); f.run(2600); f.p.keyboard.up('w'); f.hold(['w', 'a'], 500); f.hold(['w'], 3000); f.idle(900)
+    f.hold(['s'], 9000); f.idle(300)
+    # Swings the view round to look where it is going
+    f.turn(-240, -4, 1300, (1050, 500)); f.turn(-225, 0, 1200, (1040, 510)); f.idle(300); f.hold(['w'], 3400); f.hold(['w', 'a'], 500); f.hold(['w'], 3400); f.idle(900)
     # Too far to drive by hand: the map
     f.key('m'); f.idle(1700); f.travel(890, 560); f.idle(1100); f.tap(772, 640); f.idle(2600); f.click('key=menuOrder:move'); f.idle(1300); f.key('m'); f.idle(1800); f.click('key=speed:10'); f.idle(3500)
     f.key('v'); f.idle(1000); f.click('key=look:0'); f.idle(500); f.key('h'); f.idle(7000); f.key('h'); f.idle(300); f.click('key=speed:100'); f.travel(800, 560); f.key('h')
