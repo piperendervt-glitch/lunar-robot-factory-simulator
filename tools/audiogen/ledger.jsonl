@@ -467,3 +467,4 @@
 {"t":"2026-12-23T09:42:31.021Z","id":"ask-offerRefused","kind":"voice","characters":29,"seconds":null,"status":200,"code":"","bytes":79037}
 {"t":"2026-12-23T09:42:32.767Z","id":"ask-offerSearch","kind":"voice","characters":27,"seconds":null,"status":200,"code":"","bytes":79037}
 {"t":"2026-12-23T09:42:32.885Z","id":"ask-offerTrouble","kind":"voice","characters":30,"seconds":null,"status":401,"code":"quota_exceeded","bytes":0}
+{"t":"2026-12-23T09:44:41.079Z","id":"ask-offerTrouble","kind":"voice","characters":30,"seconds":null,"status":200,"code":"","bytes":77783}
