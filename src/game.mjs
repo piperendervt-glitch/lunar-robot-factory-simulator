@@ -1907,13 +1907,14 @@ function wire(k){
 }
 // Follow the base about once a second. A page that takes long to write waits
 // longer, so that an open window costs at most a few percent of the time.
+// The clock is the base's own: orders on their way change between two reports.
 function drawn(start){
  const at=performance.now(),cost=at-start
- return {t:w?.t,at,cost,wait:Math.max(1000,25*cost),order:!!w?.order}
+ return {t:world?.t,at,cost,wait:Math.max(1000,25*cost),order:!!w?.order}
 }
 function followWindow(){
  const k=modal,start=performance.now()
- if(!k||held()||w.t===shown.t||start-shown.at<shown.wait||$('modal').matches(':active'))return
+ if(!k||held()||world.t===shown.t||start-shown.at<shown.wait||$('modal').matches(':active'))return
  if(k==='supply'){
   if(!shown.order)return
   // The flight has landed. The order form takes the place of its countdown.
