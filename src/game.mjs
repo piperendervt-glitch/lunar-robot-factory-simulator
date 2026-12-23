@@ -165,6 +165,7 @@ const button=(k,s,cls='',off=false,tt='')=>'<button data-key="'+k+'" class="'+cl
 const attr=(k,sel)=>k===sel?'sel':''
 import {loadMission,writeMission,storeMission,matchesSave} from './save.mjs'
 import {starts,trials,arrivals,startWorld} from './starts/index.mjs'
+import {clearAzimuth} from './clear-view.mjs'
 const prefix='lrfs'+SAVE_VERSION+'.'
 const read=(k,d)=>{try{for(let v=SAVE_VERSION;v>=29;v--){const data=localStorage.getItem('lrfs'+v+'.'+k);if(data!==null)return JSON.parse(data)??d}}catch{}return d}
 // A save of a developed base takes over 100 ms to write as text. While the
@@ -2265,6 +2266,7 @@ function chooseObject(obj,focus=false){
    const a=visibleObjects.find(p=>p.id===id)
    delete u.pan
    u.inspectFocus={x:a.x,y:a.y,z:a.z};u.dist=7;u.snap=true
+   u.az=clearAzimuth(w,u.inspectFocus,u.az,u.alt,u.dist)
   }
   return
  }
@@ -2279,6 +2281,7 @@ function chooseObject(obj,focus=false){
    u.inspectFocus={x:p.x,y:p.y,z:p.z}
    u.dist=obj.kind==='tower'?1.85*(p.height+3):obj.kind==='lander'?13:6
    u.alt=obj.kind==='tower'?.16:.55;u.snap=true
+   u.az=clearAzimuth(w,u.inspectFocus,u.az,u.alt,u.dist)
   }
  }
 }

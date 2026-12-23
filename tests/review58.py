@@ -24,6 +24,11 @@ def play(browser, lang, size):
         # An open section stays open when its window is shown again.
         if not page.locator(f'details[data-section="{name}"]').evaluate('e=>e.open'): page.locator(f'[data-section="{name}"]>summary').click()
 
+    def look(point):
+        # Close enough to judge one support of the route on the ground.
+        value(f'(p=>{{lab.u.inspectFocus={{x:p.x,y:p.y,z:p.z}};lab.u.dist=3.5;lab.u.alt=.35;lab.u.snap=true}})({point})')
+        page.wait_for_timeout(1500)
+
     page.locator('[data-key="startBase:advanced"]:visible').first.click()
     page.wait_for_function('lab.w?.t>866*86400')
 
@@ -66,7 +71,8 @@ def play(browser, lang, size):
     page.wait_for_function(f'!{line}.fault&&!lab.w.lineWork', timeout=60000)
     assert value(f'{line}.points.some(p=>p.shim>0)')
     value(f"lab.cmd('locate:line:{pipe}')")
-    page.wait_for_timeout(1500); shot('blocks')
+    page.wait_for_timeout(1500); shot('locate')
+    look(f'{line}.points.find(p=>p.shim>0)'); shot('blocks')
     value("lab.cmd('fleet')")
     unfold('network')
     page.wait_for_function(f'document.querySelector(\'[data-key="dispatchLine:{pipe}:strip:0"]\')?.disabled===false')
@@ -74,7 +80,7 @@ def play(browser, lang, size):
     page.wait_for_function(f'{line}.built<{line}.length-8', timeout=60000)
     click('speed:1', '#clock')
     value(f"lab.cmd('locate:line:{pipe}')")
-    page.wait_for_timeout(1500); shot('strip')
+    look(f'{line}.points.find(p=>p.s>={line}.built)'); shot('strip')
     value("lab.cmd('speed:1000')")
     page.wait_for_function(f'!{line}&&!lab.w.lineWork', timeout=60000)
     assert not errors, errors

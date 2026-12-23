@@ -13,6 +13,7 @@ import {roverSpec} from '../src/rover.mjs'
 import {lead,leadIndex} from '../src/site-lead.mjs'
 import {realism} from '../src/realism.mjs'
 import {presets} from '../src/manifest.mjs'
+import {clearAzimuth} from '../src/clear-view.mjs'
 import {startWorld} from '../src/starts/index.mjs'
 
 const near=(a,b,t=1e-6)=>assert.ok(Math.abs(a-b)<t,a+' ≠ '+b)
@@ -239,5 +240,15 @@ const rail=lay('rail'),rope=lay('rope')
  replay(clone(w),900)
  secs(w,30000,()=>!w.lineWork)
  assert.ok(!w.lineWork&&!w.lines.includes(l)&&!w.rovers[0].stalled)
+}
+{
+ // "Show location" must not put the camera inside a bay beside the subject.
+ const w=init(),p={x:0,y:-8,z:.3},look=()=>clearAzimuth(w,p,.4,.55,6)
+ assert.equal(look(),.4)
+ w.buildings=[{x:2,y:-13,z:.4}]
+ const turned=look()
+ assert.ok(turned!==.4&&Math.abs(turned-.4)<1)
+ w.buildings=Array.from({length:36},(_,i)=>({x:3*Math.sin(i/6*Math.PI),y:-8-3*Math.cos(i/6*Math.PI),z:.4}))
+ assert.equal(look(),.4)
 }
 console.log('review58 ok')
