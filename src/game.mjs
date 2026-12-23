@@ -33,7 +33,7 @@ import {evaTargets} from './eva.mjs'
 import {hazardText} from './safety.mjs'
 import {residentPanel,crewSummary,settingsHTML,bindPlan,readPlan,evaButtons,flightError} from './resident-ui.mjs'
 import {catalog,catalogResults,slotToken,defaults,panBy,nextFace,keyPanel,keyText,rebind,toolbar,defaultBar,permitted,guide,searchIndex,searchImage,windowKey} from './console-ui.mjs'
-import {keepsTime,followsBase,refreshPage,windowNote} from './windows.mjs'
+import {keepsTime,followsBase,refreshPage,still,windowNote} from './windows.mjs'
 import {digRefusal} from './field-orders.mjs'
 import {fleet,locate,canAssign,inspector,notices,noticeRows} from './dispatch-ui.mjs'
 import {mergeWork} from './completions.mjs'
@@ -46,6 +46,9 @@ import {vitamins} from './vitamins.mjs'
 import {production,samplePower} from './production-ui.mjs'
 import {orderPreview,planNow} from './factory-ui.mjs'
 import {watchSeed,seedTasks} from './seed-guide.mjs'
+import {controlRoom,guideModes,lessons} from './control-room.mjs'
+import {lostDetector} from './lost.mjs'
+import {underWay} from './advice.mjs'
 import {landingEditor,updateLanding,chooseLanding} from './landing-ui.mjs'
 import {apronAt} from './apron.mjs'
 import {polarPanel} from './polar-panel.mjs'
@@ -59,6 +62,7 @@ import {pilotSettings,bindPilot,pilotValues,pilotHUD,pilotControls,metrics} from
 // A gap in the queue means only that the packet left Earth.
 function command(_display,cmd,args=[],i=null){
  const result=send(world,cmd,args,i)
+ if(!result)carriedOut(cmd,args)
  if(!result&&i!=null&&['field','target','operate','stop','tool','collectPod'].includes(cmd)){
   if(delaySeconds(w))introduce('guide-delay')
   const packet=(world.radio?.queue||world.uplink)?.at(-1)
@@ -77,6 +81,7 @@ function acknowledge(){
   if(receipt.type==='commandFailed'){
    const text=receipt.detail==='blocked'&&request.dest?D(...routeReason(w,w.rovers[index],request.dest)):txt(receipt.detail)
    note(text)
+   turnedDown(text)
   }
  }
 }
@@ -202,6 +207,7 @@ function applySize(){
 }
 applySize()
 const stopOff=playbackOptions(read('stopOff',{}))
+let landedAt=0
 let edgePan=read('edgePan',false),liveWindows=read('liveWindows',true),workOpen=false,hoverFrame
 let brief=read('brief',false)
 const crewTabs=['people','safety','inquiry','suits']
@@ -216,6 +222,25 @@ let preparingFlight=false
 const voiceLanguage=()=>ja?'ja':'en'
 let radioFlight=flightRadio(voiceLanguage)
 let control=radioDesk(sound,true,voiceLanguage,w?.operator)
+// Whether Earth Control may speak first. The player can always call.
+let guideMode=read('guideMode','lost')
+if(!Object.hasOwn(guideModes,guideMode))guideMode='lost'
+const lost=lostDetector(performance.now()),room=controlRoom(control,lost,w?.operator)
+let activity=[]
+const turnedDown=text=>{lost.refuse(performance.now());room.refused(text,performance.now())}
+// An accepted order shows that the player knows the way. After the first
+// round trip from the ground to the hopper, the opening cards are done.
+function carriedOut(cmd,args){
+ lost.order(performance.now());room.accepted()
+ const unloading=cmd==='field'&&args[1]?.kind==='unload'||cmd==='operate'&&args[1]==='unload'
+ if(unloading&&guideMode!=='all'&&u.first===true)u.first=u.mouseHelp=false
+}
+function guideContext(now=performance.now()){
+ const machine=u.selected&&machineId(u.selected)
+ return {i:u.rover,mode:guideMode,speed:paused||held()?1:speed,busy:underWay(w,activity),
+  subject:modal||(atlas.open?'atlas':machine||(u.mode==='build'?'build':u.mode==='drive'?'rover'+u.rover:undefined)),
+  free:!modal&&!paused&&!u.observe&&!u.clean&&!atlas.open&&!u.menuPoint&&!control.speaking&&document.hasFocus()&&now-landedAt>40000}
+}
 const widget=()=>({D,button,ico,key,shortOpening})
 const initialView=()=>({manual,optics:{...defaultOptics,...read('optics',{})},fov:52,mode:'base',rover:0,sel:0,dir:0,h:1,k:'',shape:'frame',tie:false,metal:'',who:-1,snap:true,az:.4,alt:.48,dist:21,lite:read('lite',false)})
 const u=initialView()
@@ -254,9 +279,10 @@ function beginSurface(){
  u.snap=true;then=performance.now()
  write('seenOpening',true)
  introduce('opening-06')
- introduce('guide-welcome')
+ introduce('ask-welcome')
  introduce(w.equipment.sieve&&w.rovers.some(r=>roverModel(r.spec).width)?'guide-first':'guide-first-power')
  control.input(performance.now())
+ room.reset(control,w.operator);lost.resume(landedAt=performance.now())
  save()
  u.first=u.mouseHelp=true
  dialog('')
@@ -270,6 +296,7 @@ function resume(){
  world=w=loaded.world
  w.fieldControl=w.free=true
  control=radioDesk(sound,true,voiceLanguage,w.operator)
+ room.reset(control,w.operator);lost.resume(landedAt=performance.now())
  if(loaded.source<SAVE_VERSION&&write('world',w))write('migrated'+(SAVE_VERSION-1),true)
  setFlight(PRELUDE,9)
  stage.rays?.renew()
@@ -463,10 +490,10 @@ const estimateTrip=tripReader(workerSource)
 let tripOrder=0
 const atlas=createAtlas($('mini'),{
  D,estimate:(p,show)=>estimateTrip(w,u.rover,p,D,show),
- onOpen:()=>introduce('guide-map'),tap:surfaceTap,box:selectBox,closeMenu,hoverHint,
+ onOpen:()=>{introduce('guide-map');if(room.step?.id==='explore')room.close()},tap:surfaceTap,box:selectBox,closeMenu,hoverHint,
  selection:()=>({rovers:selectedRovers(u),object:u.selected})
 })
-const introduce=id=>control.introduce(id)
+const introduce=id=>{if(guideMode==='all'||!lessons.has(id))control.introduce(id)}
 const savedGraphics=read('graphics',null),pacer=framePacer()
 H.insertAdjacentHTML('beforeend',`<div id="pilots" hidden>
  <div id="pilHud">
@@ -476,7 +503,7 @@ H.insertAdjacentHTML('beforeend',`<div id="pilots" hidden>
  </div>
  <div id="pilButtons" class="panel"></div>
 </div><div id="earthReadout" hidden></div>`)
-H.insertAdjacentHTML('beforeend','<output id="frameStats" hidden></output><output id="graphicsAlert" hidden></output><output id="viewPreparing" hidden></output><aside id="transmission" role="status" hidden></aside>')
+H.insertAdjacentHTML('beforeend','<output id="frameStats" hidden></output><output id="graphicsAlert" hidden></output><output id="viewPreparing" hidden></output><aside id="transmission" role="status" hidden></aside><aside id="call" aria-live="polite" hidden></aside>')
 explain(H,{read,write,language:()=>ja})
 let stage,slow=false,lastDraw=0
 try{
@@ -955,6 +982,41 @@ function telemetry(){
  $('flight').style.width=(filmTime*100/filmLength(shortFlight)).toFixed(2)+'%'
 }
 const holdRadio=k=>!!k&&k!=='power'&&k!=='teachMenu'&&held()
+// Earth Control's own corner. It stays out of the way while the player pilots,
+// looks at the sky or has the whole screen.
+function callPanel(bus){
+ const now=performance.now(),ctx={...guideContext(now),bus}
+ $('call').hidden=!!u.observe||!!u.clean||!!modal&&(held()||!$('game').classList.contains('tabsLive'))
+ $('call').classList.toggle('open',room.open)
+ $('call').classList.toggle('over',!!modal)
+ room.update(w,ctx,now)
+ if(!$('call').hidden&&!$('call').matches(':active'))html('call',room.html(w,ctx,ui()))
+}
+// Show a machine on the ground, or put a ring around the control.
+function showAdvice({spot,ring}){
+ if(!spot){
+  if(modal)dialog('')
+  readout()
+  return pointAt(ring)
+ }
+ const p=visibleObjects.find(a=>a.id===spot)
+ if(!p)return
+ dispatch('where:'+spot)
+ if(u.pin)delete u.pin.help // the answer is already on the screen
+ readout()
+}
+// Open the page an answer is about, and find the control on it.
+function openAdvice({open,point,pick}){
+ dispatch(open)
+ readout()
+ const slot=pick?slots.indexOf(pick):-1
+ const find=pick?slot<0?'[data-key="catalog"]':'#quick [data-key="slot:'+slot+'"]':point
+ const control=find&&document.querySelector(find)
+ if(!control)return
+ for(let fold=control.closest('details');fold;fold=fold.parentElement.closest('details'))fold.open=true
+ control.scrollIntoView({block:'nearest'})
+ pointAt(find)
+}
 function readout(){
  refreshDisplay()
  document.documentElement.lang=ja?'ja':'en'
@@ -963,6 +1025,7 @@ function readout(){
  const active=world.teleop.active&&u.intro>=9
  const call=!inFlight()&&control.update(null,performance.now())
  $('transmission').hidden=!call.active||holdRadio(modal)
+ if(active||inFlight())$('call').hidden=true
  if(call.active){
   const line=D(...call.text)+(ja&&call.active==='guide-rover'?' 〔地面を左クリック → ここへ移動〕':'')
   html('transmission','<strong>'+D('Earth Control','地球管制')+'</strong> '+line)
@@ -1012,7 +1075,7 @@ function readout(){
  const queued=queuePanel(w,u,ui())
  $('orderQueue').hidden=!queued||!!u.observe||!!u.selected
  if(queued)html('orderQueue',queued)
- const help=u.pin?.help||$('firstSteps').hidden&&call.hint&&!paused&&!r?.goal&&!r?.operation&&D('Click a machine to check its status. The guide shows places and available work.','機械をクリックすると、今の状態が分かります。案内で周辺の地形や、いまできることを調べられます。')
+ const help=u.pin?.help
  $('lesson').hidden=!help||!!u.observe||!!u.selected||build
  if(help)html('lesson','<strong>'+(u.pin?.name||D('Field guide','案内'))+'</strong><p>'+help+'</p>'+
    button(u.pin?.cmd||'guide',D('Open','開く'))+button('unpin',D('Close','閉じる')))
@@ -1052,6 +1115,8 @@ function readout(){
  const eta=estimates(w,build?q:null)
  u.plans=planStatus(w,eta,ui())
  timeline(eta.active)
+ activity=eta.active
+ callPanel(live)
  arrival=eta.active.find(a=>a.kind==='travel'&&a.who===u.rover)
  $('objective').hidden=!$('firstSteps').hidden||!$('lesson').hidden||!!u.selected||build||!!u.observe
  $('objective').dataset.key='guide'
@@ -1556,6 +1621,7 @@ function dialog(k,returning=false){
  if(k!=='earth')ryTab=null
  if(k!=='production')notebook=''
  $('modal').dataset.screen=k
+ if(k&&k!==modal&&!still.has(k))lost.visit(performance.now(),'page:'+k)
  if(k){releaseWalk();clean(false);if(!same)$('toast').hidden=true}
  modal=k;$('modal').hidden=!k;keys={};joy=[0,0]
  // Keep the real surface tabs reachable. Other controls under the scrim
@@ -1723,7 +1789,7 @@ function contents(k){
  }else if(k==='settings'){
   title=D('Mission settings','ミッション設定')
 
-  s=displaySettings(sound,textSize,widget())+actions(button('stopOptions',D('Fast-forward settings','早送りの設定')),
+  s=displaySettings(sound,textSize,widget())+actions(button('guideMode',D('Calls from Earth Control · ','管制室の声かけ ・ ')+D(...guideModes[guideMode])),button('stopOptions',D('Fast-forward settings','早送りの設定')),
    button('edgePan',(edgePan?'✓ ':'○ ')+D('Pan at screen edges','端で視点を動かす'),edgePan?'sel':''),
    button('liveWindows',(liveWindows?'✓ ':'○ ')+D('Keep time running while a window is open','画面を開いている間も時間を進める'),liveWindows?'sel':''))+
    '<p class="hint">'+windowNote(D)+'</p>'+
@@ -2008,7 +2074,7 @@ function resetConsole(){
  releaseWalk();clean(false)
  for(const k of Object.keys(u))if(!['graphics','renderScale','lite','optics'].includes(k))delete u[k]
  Object.assign(u,initialView(),{lite:u.lite,optics:u.optics})
- $('pilots').hidden=$('earthReadout').hidden=$('toast').hidden=$('transmission').hidden=true
+ $('pilots').hidden=$('earthReadout').hidden=$('toast').hidden=$('transmission').hidden=$('call').hidden=true
 }
 function saveFromMenu(){
  const ok=save(true)
@@ -2091,6 +2157,7 @@ async function launch(plan){
  sound.start()
  world=fieldLaunch(init(plan))
  control=radioDesk(sound,true,voiceLanguage,world.operator)
+ room.reset(control,world.operator);lost.resume(landedAt=performance.now())
  refreshDisplay()
  control.observe(w)
  $('planner')?.remove()
@@ -2258,6 +2325,7 @@ function chooseObject(obj,focus=false){
  if(id?.startsWith('rover'))return selectRover(+id.slice(5),focus)
  if(visibleObjects.some(a=>a.id===id)){
   dialog('');mode('base');delete u.pin
+  lost.visit(performance.now(),'machine:'+id)
   u.selected={kind:'equipment',id}
   // The operator describes a machine the first time it is opened.
   const first={hopper:'guide-hopper',sieve:'guide-sieve',furnace:'guide-kiln'}[id]||(id.startsWith('builder')&&'guide-builder')
@@ -2464,7 +2532,19 @@ function dispatch(key){
  if(cmd==='confirm'||cmd==='discard')return leaveMission(value||cmd,cmd==='discard')
  if(cmd==='guide')return dialog('guide')
  const vehicle=w?.rovers[u.rover]
- if(cmd==='firstSteps'){u.first=u.mouseHelp=true;delete u.pin;mode('base');dialog('')}
+ if(cmd==='call'||cmd==='ask'){
+  const now=performance.now(),ctx={...guideContext(now),bus:rates(w)},action=key.slice(4),step=room.step
+  if(cmd==='call')room.call(w,ctx,now)
+  else if(action==='where'){if(step)showAdvice(step)}
+  else if(action==='open'){if(step?.open)return openAdvice(step)}
+  else room.press(action,w,ctx,now)
+ }
+ else if(cmd==='guideMode'){
+  const list=Object.keys(guideModes)
+  guideMode=list[(list.indexOf(guideMode)+1)%list.length];write('guideMode',guideMode)
+  if(modal)dialog(modal)
+ }
+ else if(cmd==='firstSteps'){u.first=u.mouseHelp=true;delete u.pin;mode('base');dialog('')}
  else if(cmd==='hideFirst')u.first=false
  else if(cmd==='hideMouse')u.mouseHelp=false
  else if(cmd==='where'){
@@ -3207,7 +3287,7 @@ function dispatch(key){
    save()
   }
  }
- if(err)note(txt(err))
+ if(err){note(txt(err));turnedDown(txt(err))}
  if(!modal&&(world?.radio?.queue.length||world?.uplink?.length))save()
  readout()
 }
@@ -3356,6 +3436,7 @@ H.addEventListener('input',e=>{
  else if(e.target.closest('#manifest,#landingFields'))updateShipping()
 })
 for(const event of ['pointerdown','keydown','wheel'])window.addEventListener(event,e=>{
+ lost.input(performance.now())
  // Reading a long hint on a narrow display must not dismiss the hint.
  if(modal||e.type!=='keydown'&&e.target.closest?.('#lesson')&&
     (e.type==='wheel'||!e.target.closest('button')))return
@@ -3411,6 +3492,7 @@ window.addEventListener('keydown',e=>{
   const cmd=!inFlight()&&windowKey(bindings,modal,k)
   if(k==='Escape')back()
   else if(!held()&&k===bindings.pause)dispatch('pause')
+  else if(!held()&&k===bindings.call)dispatch('call')
   else if(!held()&&(k===bindings.faster||k===bindings.slower))stepSpeed(k===bindings.faster?1:-1)
   else if(cmd){
    e.preventDefault()
@@ -3472,6 +3554,7 @@ window.addEventListener('blur',()=>{keys={};joy=[0,0];releaseWalk();if(!held())s
 document.addEventListener('visibilitychange',()=>{
  if(stage.xr)return
  control.hold(document.hidden||holdRadio(modal),performance.now())
+ lost.resume(performance.now())
  then=performance.now()
  if(document.hidden){
   invalidateBatch()
@@ -3522,7 +3605,10 @@ function issueOrders(make,append=false){
   const o=make(i)
   if(!o)continue
   const err=command(w,'field',[i,o,append],i)
-  if(err)errors.push(two(i+1)+' · '+orderText(err,i,o))
+  if(err){
+   errors.push(two(i+1)+' · '+orderText(err,i,o))
+   turnedDown(orderText(err,i,o))
+  }
   else{
    count++
    control.dismiss({move:'guide-rover',dig:'guide-first',unload:'guide-first'}[o.kind])

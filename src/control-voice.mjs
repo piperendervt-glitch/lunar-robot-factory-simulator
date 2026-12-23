@@ -1,6 +1,7 @@
 import script from './audio/voice-script.json' with {type:'json'}
 import {takeKey} from './sound.mjs'
 import {predictSlide} from './slide-warning.mjs'
+import {calledLines} from './advice-text.mjs'
 
 // Keep the delivered Japanese script intact. New takes can be added in
 // either language independently, without modifying the supplied audio.
@@ -61,6 +62,7 @@ const english={
 }
 export const lines={
  ...Object.fromEntries(script.lines.map(({id,text})=>[id,[english[id],text]])),
+ ...calledLines,
  'guide-first':['Unsure where to start? Select a mining rover and right-click the ground to dig. Right-click the hopper to unload the soil for the sieve.','迷ったら、まず採掘ローバーを選んで、地面を右クリックして砂を掘ってみましょう。ホッパーを右クリックして砂を降ろすと、ふるいにかけられます。'],
  'guide-first-power':['Unsure where to start? Open Base power to check what your lander can run. The field guide shows where each machine fits in.','迷ったら、まず「基地の電力」を開いて、最初の便の電気で何が動かせるか見てみましょう。機械の役割は案内でも確認できます。'],
  'guide-seed':['Control here. A full set of Moon-built machines is ready. Run it as its own workshop, and two workshops can do two different jobs at once. Where you start is up to you.','管制です。月で作った設備が、一式そろいました。独立した工場にすると、二つの工場で別々の仕事を同時に進められます。どこから試すかは、お任せします。'],
@@ -106,6 +108,12 @@ export function legacyOperator(introductions,pending,history=[]){
 export function radioDesk(sound,explore=false,language=()=> 'ja',state={seen:{},spoken:[],pending:[]}){
  const events=operatorEvents(explore),queue=state.pending
  let lesson,active,until=0,lastAction=0,heldAt,historyLength
+ // Answers the player asked for. They are not part of the mission's record,
+ // may be heard again, and go before anything that is still waiting.
+ let asked=[],answering=false
+ function speak(){
+  while(asked.length&&!sound.speaking)answering=sound.say(asked.shift(),language())!==false
+ }
  const valid=id=>typeof id==='string'&&id!=='guide-slide'&&
   (Object.hasOwn(lines,id)||/^lowBattery:\d+$/.test(id))
  const fresh=id=>valid(id)&&!state.seen[take(id)]&&!state.spoken.includes(take(id))
@@ -130,6 +138,22 @@ export function radioDesk(sound,explore=false,language=()=> 'ja',state={seen:{},
  }
  return {
   introduce:enqueue,present,
+  answer(ids){
+   asked=ids.filter(id=>Object.hasOwn(lines,id))
+   if(active){
+    // Finish an interrupted report on screen, without its voice.
+    if(sound.speaking)sound.silence()
+   }else sound.silence()
+   answering=false
+   if(heldAt==null)speak()
+  },
+  hush(){
+   asked=[]
+   if(answering)sound.silence()
+   answering=false
+  },
+  get speaking(){return !!sound.speaking||queue.length>0||!!active},
+  get talking(){return heldAt==null&&(asked.length>0||answering&&!!sound.speaking)},
   // The player has already done what this prompt explains.
   dismiss(id){
    if(!fresh(id))return
@@ -166,8 +190,10 @@ export function radioDesk(sound,explore=false,language=()=> 'ja',state={seen:{},
    const id=step==null?undefined:lessonId(step)
    if(lesson!==id||replay)instruct(id,now)
    if(heldAt==null){
-    if(active&&now>=until&&!sound.speaking)active=undefined
-    while(!active&&queue.length&&!sound.speaking){
+    if(asked.length)speak()
+    if(answering&&!sound.speaking&&!asked.length)answering=false
+    if(active&&now>=until&&(answering||!sound.speaking))active=undefined
+    while(!active&&queue.length&&!sound.speaking&&!answering){
      const next=queue.shift()
      if(!present(next))continue
      active=next
