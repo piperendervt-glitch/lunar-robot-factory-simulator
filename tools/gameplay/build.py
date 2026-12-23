@@ -97,22 +97,25 @@ def main():
         if not runs or runs[-1]['url'] != url: runs.append(dict(url=url, start=t + off, spans=[], at=s['at'] + (t - s['start']) / 1000 if len(runs) == 0 else 0))
         runs[-1]['spans'].append((t + off, e + off, s['level'], off)); runs[-1]['end'] = e + off
     for k, r in enumerate(runs):
-        fade = 1200; r0 = max(0, r['start'] - (fade / 2 if k else 0)); r1 = min(total * 1000 / FPS, r['end'] + (fade if k + 1 < len(runs) else 0)); a0 = round(r0 * RATE / 1000); m = min(size - a0, round((r1 - r0) * RATE / 1000)); x = load(cache, r['url'])
+        fade = 1200; r0 = r['start'] - fade / 2 if k else 0; r1 = min(total * 1000 / FPS, r['end'] + (fade if k + 1 < len(runs) else 0)); a0 = round(r0 * RATE / 1000); m = min(size - a0, round((r1 - r0) * RATE / 1000)); x = load(cache, r['url'])
         g = np.zeros(m, np.float32); last = 0
         for t, e, level, off in r['spans']:
             u = max(0, round((t - r0) * RATE / 1000)); v = min(m, round((e - r0) * RATE / 1000))
             if v <= u: continue
-            g[u:v] = curve(level, t - off, v - u); g[last:u] = g[last - 1] if last else g[min(u + 200, v - 1)]; last = v      # nothing playing, as in a paused world: go on as before
+            g[u:v] = curve(level, t - off, v - u)
+            if not last and not k: h = min(v, u + 2 * RATE); g[:h] = np.maximum(g[:h], g[h - 1])      # a browser is silent up to the first click, a film should not be
+            else: g[last:u] = g[last - 1] if last else g[min(u + 200, v - 1)]
+            last = v      # nothing playing, as in a paused world: go on as before
         g[last:] = g[last - 1]
         w = 2400; g = np.convolve(np.pad(g, (w, w), 'edge'), np.ones(2 * w + 1, np.float32) / (2 * w + 1), 'valid')[:m]     # 50 ms: no clicks
-        y = x[(np.arange(m) + round(r['at'] * RATE)) % len(x)] * g[:, None]; edge(y, fade / 1000 if k else .4, fade / 1000 if k + 1 < len(runs) else 2.5); mix[a0:a0 + m] += y; print(f'  music {k}: {r0 / 1000:.1f} to {r1 / 1000:.1f} s')
+        y = x[(np.arange(m) + (round(r['at'] * RATE) if k else 0)) % len(x)] * g[:, None]; edge(y, fade / 1000 if k else 1.2, fade / 1000 if k + 1 < len(runs) else 2.5); mix[a0:a0 + m] += y; print(f'  music {k}: {r0 / 1000:.1f} to {r1 / 1000:.1f} s')
     raw = folder / f'film{tag}.f32'; mix.tofile(raw); wav = folder / f'film{tag}.wav'; src = ['-f', 'f32le', '-ar', str(RATE), '-ac', '2', '-i', str(raw)]
     text = subprocess.run(['ffmpeg', '-nostdin', '-hide_banner', *src, '-af', 'ebur128=peak=true', '-f', 'null', '-'], capture_output=True, text=True).stderr; now = float(text.rsplit('I:', 1)[1].split('LUFS')[0]); gain = a.loud - now
     subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-y', *src, '-af', f'volume={gain:.2f}dB,aresample=192000,alimiter=limit=0.84:attack=3:release=80:level=disabled,aresample={RATE}', '-c:a', 'pcm_s16le', str(wav)], check=True); raw.unlink(); print(f'sound {now:.1f} LUFS, {gain:+.1f} dB')
     if a.dry or a.sound: return
-    chain, label = [f'[{i}:v]settb=1/{FPS},setpts=N,format=yuv420p[p{i}]' for i in range(len(parts))], '[p0]'
+    chain, label = [f'[{i}:v]settb=1/{FPS},setpts=N[p{i}]' for i in range(len(parts))], '[p0]'
     for i, p in enumerate(parts[1:], 1): chain.append(f"{label}[p{i}]xfade=transition={'fade' if p['soft'] else 'fadeblack'}:duration={p['over'] / FPS:.6f}:offset={p['at'] / FPS:.6f}[x{i}]"); label = f'[x{i}]'
-    end = total / FPS; chain.append(f'{label}fade=t=in:st=0:d=0.6,fade=t=out:st={end - 1.6:.3f}:d=1.5,split[full][q];[q]scale=1920:1080:flags=lanczos[hd]')
+    end = total / FPS; chain.append(f'{label}fade=t=in:st=0:d=0.6,fade=t=out:st={end - 1.6:.3f}:d=1.5,split[f][q];[f]format=yuv420p[full];[q]scale=1920:1080:flags=lanczos,format=yuv420p[hd]')
     color = ['-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-color_range', 'tv']; enc = lambda cq, rate: (['-c:v', 'h264_nvenc', '-preset', 'p7', '-tune', 'hq', '-rc', 'vbr', '-cq', str(cq), '-b:v', '0', '-maxrate', rate, '-bufsize', rate, '-spatial-aq', '1', '-temporal-aq', '1', '-bf', '3'] if a.encoder == 'h264_nvenc' else ['-c:v', 'libx264', '-preset', 'medium', '-crf', str(cq - 2)])
     inputs = [x for p in parts for x in ('-threads', '4', '-i', str(p['file']))]; audio = ['-map', f'{len(parts)}:a', '-c:a', 'aac', '-b:a', '320k']
     subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-stats', '-y', *inputs, '-i', str(wav), '-filter_complex', ';'.join(chain), '-map', '[full]', *audio, *enc(19, '160M'), '-g', '30', *color, '-r', str(FPS), '-movflags', '+faststart', str(folder / 'film.mp4'),
