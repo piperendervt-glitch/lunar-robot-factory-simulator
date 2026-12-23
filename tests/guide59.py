@@ -43,7 +43,7 @@ with sync_playwright() as sw:
         box = page.locator('#call>*').first.bounding_box()
         assert box['x'] >= 0 and box['y'] >= 0 and box['x'] + box['width'] <= size[0] and box['y'] + box['height'] <= size[1], box
         # It never covers the tabs or the buttons of the current mode.
-        for other in ['#tabs', '#action', '#quick'] + (['#inspect', '#desk', '#mini', '#lesson'] if has('call') else []):
+        for other in ['#tabs', '#action', '#quick'] + (['#inspect', '#desk', '#mini', '#lesson', '#trail', '#steps'] if has('call') else []):
             b = page.locator(other).bounding_box() if page.locator(other).is_visible() else None
             if b:
                 assert box['x'] + box['width'] <= b['x'] + 1 or b['x'] + b['width'] <= box['x'] + 1 or \

@@ -38,9 +38,14 @@
  #call section{padding:8px 10px;max-height:46vh}
  #call .callButton span{display:none}
 }
+/* Lying on its side, a phone has the tabs and the mode's buttons in one row. */
+@media(max-width:930px) and (max-height:510px){
+ #call section{width:min(352px,calc(100vw - 2 * var(--edge)))}
+ /* The first-steps cards reach down to the tabs here. */
+ #game:not(.building)~#call:not(.over):has(.callButton){left:calc(var(--edge) + 262px)}
+}
 /* On a phone the buttons of the current mode have their own row above the tabs. */
 @media(max-width:700px) and (orientation:portrait){
- #call{bottom:123px}
- #game.building~#call{bottom:calc(32vh + 186px)}
- #game.building~#call section{max-height:calc(68vh - 306px)}
+ #call{bottom:166px}
+ #game.building~#call{bottom:290px}
 }
