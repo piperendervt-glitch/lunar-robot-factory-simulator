@@ -99,11 +99,9 @@ def main():
         g = np.zeros(m, np.float32); last = 0
         for t, e, level, off in r['spans']:
             u = max(0, round((t - r0) * RATE / 1000)); v = min(m, round((e - r0) * RATE / 1000))
-            if v > u: g[u:v] = curve(level, t - off, v - u); last = v
-            if u and not g[:u].any(): g[:u] = g[min(u + 200, m - 1)]
-        if last < m: g[last:] = g[last - 1]
-        z = np.flatnonzero(g == 0)
-        if len(z): print(f'  music {k}: {len(z) / RATE:.1f} s without a level')
+            if v <= u: continue
+            g[u:v] = curve(level, t - off, v - u); g[last:u] = g[last - 1] if last else g[min(u + 200, v - 1)]; last = v      # nothing playing, as in a paused world: go on as before
+        g[last:] = g[last - 1]
         w = 2400; g = np.convolve(np.pad(g, (w, w), 'edge'), np.ones(2 * w + 1, np.float32) / (2 * w + 1), 'valid')[:m]     # 50 ms: no clicks
         y = x[(np.arange(m) + round(r['at'] * RATE)) % len(x)] * g[:, None]; edge(y, fade / 1000 if k else .4, fade / 1000 if k + 1 < len(runs) else 2.5); mix[a0:a0 + m] += y; print(f'  music {k}: {r0 / 1000:.1f} to {r1 / 1000:.1f} s')
     raw = folder / f'film{tag}.f32'; mix.tofile(raw); wav = folder / f'film{tag}.wav'; src = ['-f', 'f32le', '-ar', str(RATE), '-ac', '2', '-i', str(raw)]

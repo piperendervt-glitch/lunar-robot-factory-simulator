@@ -55,7 +55,7 @@ def build(f):
 def drive(f):
     """Out for a drive, first by hand, then on the map and through the rover's own camera."""
     f.key('Home'); f.run(1200); f.roll('drive'); f.idle(500); f.click('key=m:drive'); f.idle(1200); f.turn(50, -56, 1300, (900, 520)); f.idle(400)
-    f.hold(['w'], 3000); f.hold(['w', 'd'], 900); f.hold(['w'], 2600)
+    f.hold(['w'], 3000); f.hold(['w', 'd'], 900); f.hold(['w'], 7600)
     # Looks round to see where it is going, without letting go of the key
     f.p.keyboard.down('w'); f.turn(-240, -4, 1300, (1050, 500)); f.turn(-225, 0, 1200, (1040, 510)); f.run(2600); f.p.keyboard.up('w'); f.hold(['w', 'a'], 500); f.hold(['w'], 3000); f.idle(900)
     # Too far to drive by hand: the map
@@ -76,7 +76,7 @@ def ryugu(f):
     f.turn(-230, 40, 1900, (760, 430)); f.idle(900); f.wheel(-300, (640, 440)); f.idle(1200)
     f.click('key=ryView:ryugu'); f.idle(1700); f.turn(-95, 14, 1300, (700, 560)); f.idle(1500); f.click('key=pause'); f.idle(700)
     # The obvious plan: go down, dig, close the bag. The forecast says what the gravity here does to that.
-    f.click('key=ryAdd:touch'); f.idle(700); f.click('key=ryAdd:mine'); f.idle(500); f.click('key=ryAdd:seal'); f.idle(900); f.click('key=ryPlan'); f.idle(1500); f.point('text=' + ('反動で浮上' if ja else 'Lifted by recoil')); f.idle(2600)
+    f.click('key=ryAdd:touch'); f.idle(700); f.click('key=ryAdd:mine'); f.idle(500); f.click('key=ryAdd:seal'); f.idle(900); f.click('key=ryPlan'); f.idle(1500); f.point('text=' + ('反動で浮きました' if ja else 'Lifted by recoil')); f.idle(2600)
     f.click('key=ryRemove:2'); f.idle(350); f.click('key=ryRemove:1'); f.idle(900)
     # Take hold of a rock first
     f.click('css=[data-key^="ryAdd:grip"]'); f.idle(700); f.click('key=ryAdd:mine'); f.idle(450); f.click('key=ryAdd:seal'); f.idle(400); f.click('key=ryAdd:heat'); f.idle(700); f.click('key=ryPlan'); f.idle(2200)
@@ -88,7 +88,6 @@ def ryugu(f):
 
 def base(f):
     """A base four years on, just before the Sun goes down: store heat for the night, then test the mass driver."""
-    ja = f.lang == 'ja'
     start(f, 'ready'); f.roll('base'); f.idle(1300); f.click('key=pause'); f.idle(900); f.turn(-260, -60, 2000, (1000, 560)); f.idle(1400); f.wheel(-520, (960, 470), 900); f.idle(900)
     f.turn(-120, 10, 1600, (980, 520)); f.idle(1500); f.click('key=power'); f.idle(3400); f.key('Escape'); f.idle(500)
     # A heat block for the night. It needs a frame that is still empty.
@@ -98,9 +97,9 @@ def base(f):
     f.until("!lab.w.jobs[0]||lab.w.jobs[0].p>=1", 40000, what='fired'); f.click('key=speed:10'); f.travel(1010, 640); f.until('!lab.w.jobs.length', 60000, True, 'in place'); f.idle(900); f.click('key=speed:1'); f.idle(1500); f.cut()
     # The 700 m track, first with a cargo that comes back
     f.key('Home'); f.run(1200); f.roll('driver'); f.idle(500); f.key('c'); f.idle(900); f.click('key=category:spaceport'); f.idle(900); f.click('key=driver'); f.idle(1200); f.click('key=watchDriver'); f.idle(1800); f.turn(-60, -8, 1300, (760, 560)); f.idle(1300)
-    f.click('key=driver'); f.idle(900); f.click('text=' + ('荷・行き先・加速度' if ja else 'Cargo, destination and acceleration')); f.idle(900); f.pick('#modal select[name=target]', 'test'); f.idle(700); f.fill('#modal input[name=speed]', 120); f.idle(700); f.click('key=shot:fire'); f.idle(900)
+    f.click('key=driver'); f.idle(900); f.click('css=#modal details[data-section="shot"] summary'); f.idle(900); f.pick('#modal select[name=target]', 'test'); f.idle(700); f.fill('#modal input[name=speed]', 120); f.idle(700); f.click('key=shot:fire'); f.idle(900)
     shot = 'lab.w.driver.shot'; f.wheel(-420, (840, 430)); f.turn(120, -46, 1500, (700, 560)); f.click('key=speed:100'); f.until(f"!{shot}||{shot}.phase!=='load'||{shot}.elapsed>90", 20000, what='loading'); f.click('key=speed:10'); f.travel(1050, 600)
-    f.until(f"!{shot}||{shot}.phase!=='load'", 20000, what='charging'); f.idle(500); f.click('key=speed:1'); f.travel(1000, 640); f.until(f"!{shot}||!/load|charge/.test({shot}.phase)", 40000, True, 'fired'); f.idle(5200); f.click('key=speed:10'); f.until('!' + shot, 60000, True, 'back'); f.idle(1500); f.click('key=speed:1'); f.idle(1300); f.cut()
+    f.until(f"!{shot}||{shot}.phase!=='load'&&!({shot}.phase==='charge'&&{shot}.elapsed<13)", 20000, what='nearly charged'); f.click('key=speed:1'); f.travel(1000, 640); f.until(f"!{shot}||!/load|charge/.test({shot}.phase)", 40000, True, 'fired'); f.idle(5200); f.click('key=speed:10'); f.until('!' + shot, 60000, True, 'back'); f.idle(1500); f.click('key=speed:1'); f.idle(1300); f.cut()
 
 
 def night(f):
