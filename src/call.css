@@ -1,0 +1,51 @@
+/* Earth Control on call: one quiet button until the player wants an answer. */
+#call{position:absolute;left:var(--edge);bottom:calc(var(--edge) + 73px);z-index:4;pointer-events:none;font-size:14px;line-height:1.6}
+#game.building~#call{bottom:calc(var(--edge) + 176px)}
+#call>*{pointer-events:auto}
+#call .callButton{gap:9px;padding:7px 11px;min-height:34px;background:#0b1922d9;border:1px solid #57808c;color:#dcebf2;font-weight:600}
+#call .callButton:hover{border-color:var(--ice);background:#12303b}
+#call .callButton kbd{font:700 11px var(--mono);color:var(--ice);border:1px solid #57808c;border-radius:3px;padding:0 5px}
+#call section{width:min(372px,calc(100vw - 2 * var(--edge)));max-height:min(62vh,520px);overflow-y:auto;scrollbar-width:thin;padding:10px 13px 12px;background:#071620;border:1px solid #5b8894;border-left:3px solid var(--ice);border-radius:7px;box-shadow:0 8px 26px #0008;color:#f2f7fa}
+#call section.offer{width:min(330px,calc(100vw - 2 * var(--edge)));border-left-color:#8fb7c2}
+#call section.done{border-left-color:#7ee0a0}
+#call header{position:static;display:flex;justify-content:flex-start;align-items:center;gap:8px;color:var(--ice);font-size:13px}
+#call header button{margin-left:auto;padding:0 7px;min-height:24px;background:none;border-color:transparent;box-shadow:none}
+#call p{margin:7px 0 0;text-wrap:pretty}
+#call .said{font-size:15px}
+#call .said~.said{border-top:1px solid #ffffff1c;padding-top:7px;font-size:14px}
+#call .detail{margin-top:4px;color:#ffdc98;font-size:13px}
+#call .aim{display:block;margin-top:5px;color:#a9c3cd}
+#call h3{margin:12px 0 0;font-size:12px;color:#a9c3cd;font-weight:600}
+#call .replies{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+#call .replies button,#call footer button{padding:6px 10px;min-height:32px;font-size:13px;font-weight:600;background:#15303c;border-color:#4a707c}
+#call .replies button.hot{background:#1d5562;border-color:var(--ice);color:#fff}
+#call .replies button.sel{border-color:var(--gold);color:#ffe2a8}
+#call :is(.replies .quiet,footer button){background:transparent;border-color:#385763;color:#bcd0d9;font-weight:500}
+#call footer{position:static;display:flex;flex-wrap:wrap;gap:6px;margin-top:11px;padding-top:9px;border-top:1px solid #ffffff1c}
+#call footer button{padding:4px 8px;min-height:27px;font-size:12px}
+/* The level meter moves only while Earth Control is speaking. */
+#call .level{display:inline-flex;align-items:center;gap:2px;height:14px}
+#call .level b{width:3px;height:4px;border-radius:1px;background:var(--ice);opacity:.7}
+#call .level.on b{animation:callLevel .52s ease-in-out infinite alternate;opacity:1}
+#call .level b:nth-child(2){animation-delay:-.31s}#call .level b:nth-child(3){animation-delay:-.13s}#call .level b:nth-child(4){animation-delay:-.44s}
+@keyframes callLevel{to{height:14px}}
+/* Beside an open window it takes the free place next to the footer tabs. */
+#call.over{z-index:34}
+@media(prefers-reduced-motion:reduce){#call .level.on b{animation:none;height:10px}}
+@media(max-width:760px),(max-height:510px){
+ #call{font-size:13px}
+ #call .said{font-size:14px}
+ #call section{padding:8px 10px;max-height:46vh}
+ #call .callButton kbd{display:none}
+}
+/* Lying on its side, a phone has the tabs and the mode's buttons in one row. */
+@media(max-width:930px) and (max-height:510px){
+ #call section{width:min(352px,calc(100vw - 2 * var(--edge)))}
+ /* The first-steps cards reach down to the tabs here. */
+ #game:not(.building)~#call:not(.over):has(.callButton){left:calc(var(--edge) + 262px)}
+}
+/* On a phone the buttons of the current mode have their own row above the tabs. */
+@media(max-width:700px) and (orientation:portrait){
+ #call{bottom:166px}
+ #game.building~#call{bottom:290px}
+}

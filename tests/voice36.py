@@ -12,7 +12,9 @@ with sync_playwright() as sw:
     errors = []
     page.on('pageerror',lambda e:errors.append(str(e)))
     page.set_default_timeout(60000)
+    # First-use explanations are an option now. This test is about their queue.
     monitor="""{
+       localStorage.setItem('lrfs40.guideMode','"all"')
        const Native=window.Audio, ids="""+json.dumps(clips)+"""
        const active=new Set()
        window.calls=[]
@@ -48,9 +50,9 @@ with sync_playwright() as sw:
     click('teachMenu')
     press('Escape')
     press('e')
-    expected=['opening-06','guide-welcome']
-    if 'guide-first' in clips.values():
-        expected.append('guide-first')
+    # The player digs before “Unsure where to start?” gets its turn, so that
+    # line is dropped (review56).
+    expected=['opening-06','ask-welcome']
     expected+=['guide-'+s for s in ('hopper','sieve','kiln','builder','electric','map','rover','route','bucket')]
     try:
         page.wait_for_function("calls.some(e=>e.id==='guide-bucket'&&e.event==='ended')",timeout=160000)

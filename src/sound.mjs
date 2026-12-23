@@ -164,5 +164,5 @@ export function volumeControls({levels},D){
  return '<fieldset id="mix"><legend>'+D('Sound','音量')+'</legend>'+
   Object.entries({music:D('Music','BGM'),effects:D('Effects','効果音'),voice:D('Voice','声')}).map(([k,name])=>
    '<label>'+name+'<input type="range" min="0" max="100" value="'+Math.round(levels[k]*100)+'" data-mix="'+k+'"><output>'+Math.round(levels[k]*100)+'%</output></label>').join('')+
-   '<small>'+D('Earth Control speaks each line once per mission, in the selected language. Missing recordings and zero voice volume give subtitles only.','地球管制は選んだ言語で、同じ世界では各せりふを一度だけ話します。録音がない場合と音量が 0 の場合は字幕だけです。')+'</small></fieldset>'
+   '<small>'+D('Earth Control reports each event once per mission and answers whenever you call. Missing recordings and zero voice volume give text only.','地球管制からの報告は、同じ世界では一度ずつです。呼んだ時は、何度でも答えます。録音がない場合と音量が 0 の場合は文字だけです。')+'</small></fieldset>'
 }

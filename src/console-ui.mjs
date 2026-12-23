@@ -26,6 +26,7 @@ export const bindings={
  search:['Slash','Search','検索'],notices:['KeyN','Notices','知らせ'],goals:['KeyO','Long-term questions','長い目で考える'],
  earth:['KeyU','Earth','地球との窓口'],power:['KeyI','Power','電力'],guide:['KeyK','Field guide','案内'],
  sky:['KeyV','Sky & lights','星空と照明'],pilot:['KeyT','Teleoperation','遠隔操作'],
+ call:['KeyY','Ask Mission Control','管制室に聞く'],
  clean:['KeyH','Hide HUD','表示切替'],lang:['KeyJ','Language','言語'],
  pause:['Space','Pause','一時停止'],slower:['BracketLeft','Slower','減速'],faster:['BracketRight','Faster','加速'],
  up:['KeyW','Forward','前進'],left:['KeyA','Left','左'],down:['KeyS','Back','後退'],right:['KeyD','Right','右']
@@ -272,6 +273,14 @@ function nextAction(w,step){
  if(w.order?.items?.[kit])return ['flight','earth','Equipment in flight','輸送中の設備','Check arrival time and a clear unloading route.','到着予定と荷下ろし経路を確認できます。',kit]
  if(id==='iron')return ['delivery','earth','Supply flight','金属設備の補給','One medium flight fits the extruder, machine tool and cell.','中型便なら押出機・切削加工機と同じ便に載せられます。',kit]
  return ['delivery','earth','Supply flight','補給便','Check flight costs and the unloading route.','費用と荷下ろし経路を確認できます。',kit]
+}
+// The first unpaid step of one line of work, for a player who has said what
+// they are after. The entry can point to an order or a flight instead, while
+// the machine the step needs is still missing.
+const tracks={metal:productionSteps,people:settlementSteps,all:path}
+export function trackStep(w,name='all'){
+ const step=tracks[name].find(([id])=>!w.accounts.paid[id]&&(w.crew?.enabled||!crewGoals.includes(id)))
+ return step&&{id:step[0],entry:nextAction(w,step)}
 }
 export const allContractsPaid=w=>contracts.every(c=>w.accounts.paid[c.id])
 export function suggestions(w){

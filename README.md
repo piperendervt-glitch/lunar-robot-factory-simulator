@@ -38,9 +38,11 @@ Choose **Launch** for the standard cargo or **Launch details** to plan a differe
 
 Ryugu’s globe, map and landing calculations share a [measured shape model](docs/ryugu46.md) with a resolution of about 11 m. The positions of smaller rocks and pebbles and the amount of recoverable material are assumptions.
 
-Choose **Take control** to explore the landing site. With standard cargo, left-click a mining rover, right-click soil to dig, then right-click the hopper to unload. Select the sieve and turn it on to separate the fine grains used for sintering. **First steps** suggests up to three things you can do with the equipment and materials you have. Pick any order, use **Where?** to mark a location, or dismiss the suggestions and mouse tips. **K** reopens the field guide, starting with a diagram of the flow from soil to finished parts and the current state of each stage.
+Choose **Take control** to explore the landing site. With standard cargo, left-click a mining rover, right-click soil to dig, then right-click the hopper to unload. Select the sieve and turn it on to separate the fine grains used for sintering. **First steps** suggests up to three things you can do with the equipment and materials you have. Pick any order, use **Where?** to mark a location, or dismiss the suggestions and mouse tips. They also put themselves away after the first unloaded tray. **K** reopens the field guide, starting with a diagram of the flow from soil to finished parts and the current state of each stage.
 
-Earth Control plays each line once per world, in the selected language. English lines and a few new Japanese lines currently have subtitles only. Changing language stops the current voice and changes the subtitles. The next line uses the new language. Open the gear menu to mute the voice or shorten repeat flights.
+**Not sure what to do next? Press Ask Mission Control (Y), bottom left.** Earth Control looks at your base and answers in one sentence: a next step, or the reason something has stopped. **How do I do that?**, **Where is it?** and **Why?** tell you more, only as far as you ask. You can also name a goal, such as getting more power. Nothing is explained until you call. If you stop giving orders, or several are refused in a row, Earth Control asks once whether you want help. Change this under **Settings → Calls from Earth Control**. [How it decides](docs/guide59.md) (Japanese)
+
+Earth Control speaks in the selected language and reports each kind of event on the Moon once per world. Changing language stops the current voice and changes the subtitles. The next line uses the new language. Open the gear menu to mute the voice or shorten repeat flights.
 
 Use the gear to pause, save, load, change settings, read the guide, return to the title screen or quit. **Esc** closes a menu, clears a selection or exits placement. With nothing selected in Base, **Esc** opens the pause menu. Saves made in flight resume at touchdown. [Flight chart and radio cues](docs/flight35.md)
 
@@ -185,6 +187,7 @@ Under **Build → Menu → Power**, place a **Solar furnace mirror** with clear 
 | Flow / Fleet / Earth / More | P / L / U / F |
 | Search / Notices / Power plan | `/` / N / I |
 | Map / Field guide / Long-term questions | M / K / O |
+| Ask Mission Control | Y |
 | Teleoperation / Sky & lights | T / V |
 | Hide the HUD for a photo | H or **Hide HUD** in Sky & lights. Press H or tap the view to restore it. |
 | Slower / faster | `[` / `]` or select 1×, 10×, 100×, 1,000× or 10,000× |
