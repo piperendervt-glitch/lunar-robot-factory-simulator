@@ -92,6 +92,18 @@ with sync_playwright() as sw:
     page.keyboard.press('y'); read()
     cmd('m:base')
 
+    # After the first unloaded tray the opening cards put themselves away.
+    # The step they would have shown next is one call away.
+    assert page.locator('#firstSteps').is_visible()
+    value('lab.run(16)'); cmd('rover:0', 'unload'); value('lab.run(30)'); cmd('m:base')
+    assert value('lab.w.raw') > 0 and not page.locator('#firstSteps').is_visible()
+    page.keyboard.press('y'); read()
+    if has('ask:menu'): click('ask:menu')
+    click('ask:aim:none')
+    if has('ask:next'): click('ask:next')
+    assert T('ふるい', 'sieve') in text(), text()
+    click('ask:close')
+
     # An open window is explained when the player asks there.
     cmd('production'); assert has('call')
     page.keyboard.press('y'); read()

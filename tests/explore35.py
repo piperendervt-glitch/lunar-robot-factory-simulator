@@ -13,6 +13,9 @@ with sync_playwright() as p:
         errors=[]
         page.on('pageerror',lambda e:errors.append(str(e)))
         page.on('console',lambda e:errors.append(e.text[:300]) if e.type=='error' else None)
+        # By default the opening cards close after the first unloaded tray
+        # (guide59.py). This run follows them further, so it keeps them.
+        page.add_init_script("localStorage.setItem('lrfs40.guideMode','\"all\"')")
         page.goto(Path('play/qa.html').resolve().as_uri()+'?manual')
         ev=page.evaluate
         actions=[]
