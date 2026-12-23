@@ -189,6 +189,7 @@ Under **Build → Menu → Power**, place a **Solar furnace mirror** with clear 
 | Hide the HUD for a photo | H or **Hide HUD** in Sky & lights. Press H or tap the view to restore it. |
 | Slower / faster | `[` / `]` or select 1×, 10×, 100×, 1,000× or 10,000× |
 | Pause / resume | Space |
+| Close the open window / Switch window | Press its key again / Press another window key (Flow, Fleet, Earth, More, Power, Notices, Search, Field guide, Build menu, Sky, Long-term questions) |
 | Back / Pause menu | Esc goes back one level. With no windows or selection open, Esc opens the pause menu. |
 | Language | J or **Settings → Language** |
 

@@ -47,6 +47,22 @@ export function cutIssue(w,i,p){
  if(!edge.depth)return edge.reach?'hardCut':'lowCut'
  return ''
 }
+// What a dig order at this point would answer, before it is sent. Several
+// rovers can be selected, so one that can dig is enough. A tray that is full
+// now may be empty by the time a queued order starts, and ground that has not
+// been reported yet is not judged.
+export function digRefusal(w,ids,p){
+ if(w.terrain.estimated||![p.x,p.y].every(Number.isFinite))return
+ let first
+ for(const i of ids){
+  const r=w.rovers[i]
+  if(!r||r.stale)return
+  const issue=cutIssue(w,i,p)
+  if(!issue||issue==='trayFull'&&(r.fieldTask||r.queue?.length))return
+  first??={i,issue}
+ }
+ return first
+}
 export function recovery(w,i,target){
  const r=w.rovers[target]
  if(!r||target===i)return

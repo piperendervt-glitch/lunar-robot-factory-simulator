@@ -130,6 +130,13 @@ export function radioDesk(sound,explore=false,language=()=> 'ja',state={seen:{},
  }
  return {
   introduce:enqueue,present,
+  // The player has already done what this prompt explains.
+  dismiss(id){
+   if(!fresh(id))return
+   const at=queue.indexOf(id)
+   if(at>=0)queue.splice(at,1)
+   state.seen[take(id)]=true
+  },
   get warnings(){return events.warnings},
   get pending(){return [...(active?[active]:[]),...queue]},
   observe(w,notices,now,expedition,slides){

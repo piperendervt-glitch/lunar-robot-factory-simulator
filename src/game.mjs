@@ -32,7 +32,8 @@ import {divisionHTML} from './compute-ui.mjs'
 import {evaTargets} from './eva.mjs'
 import {hazardText} from './safety.mjs'
 import {residentPanel,crewSummary,settingsHTML,bindPlan,readPlan,evaButtons,flightError} from './resident-ui.mjs'
-import {catalog,catalogResults,slotToken,defaults,panBy,nextFace,keyPanel,keyText,rebind,toolbar,defaultBar,permitted,guide,searchIndex,searchImage} from './console-ui.mjs'
+import {catalog,catalogResults,slotToken,defaults,panBy,nextFace,keyPanel,keyText,rebind,toolbar,defaultBar,permitted,guide,searchIndex,searchImage,windowKey} from './console-ui.mjs'
+import {digRefusal} from './field-orders.mjs'
 import {fleet,locate,canAssign,inspector,notices,noticeRows} from './dispatch-ui.mjs'
 import {mergeWork} from './completions.mjs'
 import {workSummary,workList} from './completion-ui.mjs'
@@ -717,7 +718,7 @@ function timeline(active){
  }
  const labels={melt:D('Melt','融解'),travel:D('Route','走行'),grade:D('Grade','整地'),print:D('Sinter','焼結'),place:D('Install','設置'),return:D('Return','帰還'),sieve:D('Sieve','ふるい'),
   metal:D('Materials','材料加工'),assembly:D('Assembly','組立'),extractor:D('Oxygen','酸素抽出'),chargeRover:D('Charge','充電'),unload:D('Unload','荷下ろし'),flight:D('Flight','補給便'),dig:D('Dig','掘削'),loading:D('Loading','積込'),fit:D('Fit','据付')}
- html('elapsed','<span class="cap">'+(paused?D('PAUSED','一時停止'):D('ELAPSED','経過時間'))+'</span><b>'+elapsed(world.t)+'</b>')
+ html('elapsed','<span class="cap">'+(paused||modal?D('PAUSED','一時停止'):D('ELAPSED','経過時間'))+'</span><b>'+elapsed(world.t)+'</b>')
  html('rates',button('pause',ico(paused?'play':'pause'),paused?'sel':'',false,D('Play / Pause','再生・一時停止')+' ('+key('pause')+')')+
   SPEEDS.map(v=>button('speed:'+v,fmt(v)+'×',attr(v,speed),false,D('Speed ','倍率 ')+fmt(v)+'×')).join(''))
  let s=limited&&!paused?'<em>'+D('Limited to ','計算上限 ')+Number(limited.toFixed(1))+'×</em>':''
@@ -1532,7 +1533,7 @@ function dialog(k,returning=false){
  for(const child of $('game').children)if(child.tagName!=='FOOTER')child.inert=tabs
  $('action').inert=tabs
  $('pilots').inert=$('earthReadout').inert=$('intro').inert=!!k
- if(k==='power')introduce('guide-electric')
+ if(k==='power'){introduce('guide-electric');control.dismiss('guide-first-power')}
  if(k==='teachMenu')introduce('guide-route')
  if(holdRadio(k))control.hold(true,performance.now())
  else{
@@ -2419,6 +2420,7 @@ function dispatch(key){
  }else if(cmd==='tool'||cmd==='collect'||cmd==='unload'){
   if(!vehicle||u.mode!=='drive'||onSupplyRun(vehicle))return
   err=cmd==='tool'?command(w,'tool',[u.rover,value],u.rover):command(w,'operate',[u.rover,cmd==='collect'?'cut':'unload'],u.rover)
+  if(!err&&cmd!=='tool')control.dismiss('guide-first')
   if(!err){if(value==='dump')sound.set('tip');save()}
  }else if(cmd==='sieveOn'){
   err=command(w,'configure',['sieve',rule(w,'sieve').rank,'all'])
@@ -3276,7 +3278,13 @@ window.addEventListener('keydown',e=>{
  if(e.repeat)return
  if(k===bindings.clean&&modal==='sky'){dispatch('clean');return}
  if(modal){
+  const cmd=!inFlight()&&windowKey(bindings,modal,k)
   if(k==='Escape')back()
+  else if(cmd){
+   e.preventDefault()
+   if(cmd===modal)dialog('')
+   else dispatch(cmd)
+  }
   return
  }
  if(k==='Escape'&&workOpen){workOpen=false;readout();return}
@@ -3359,11 +3367,16 @@ function placePopup(el,x,y){
  el.style.left=clamp(x+12,6,innerWidth-el.offsetWidth-6)+'px'
  el.style.top=clamp(y+14,6,innerHeight-el.offsetHeight-6)+'px'
 }
+const orderText=(err,i,p)=>err==='blocked'&&p.x!=null?D(...routeReason(w,w.rovers[i],p)):txt(err)
+function digReason(p){
+ const no=digRefusal(w,selectedRovers(u),p)
+ return no?orderText(no.issue,no.i,p):''
+}
 function showMenu(p,e){
  const menu=$('fieldMenu')
- const point=u.menuPoint={x:p.x,y:p.y}
+ const point=u.menuPoint={x:p.x,y:p.y},reason=digReason(point)
  menu.innerHTML=button('menuOrder:move',actionName('move',D),'main')+'<small>…</small>'+
-  button('menuOrder:dig',actionName('dig',D))+button('menuOrder:cancel',D('Cancel','取り消し'))
+  button('menuOrder:dig',actionName('dig',D),'',!!reason)+(reason?'<small class="refused">'+reason+'</small>':'')+button('menuOrder:cancel',D('Cancel','取り消し'))
  placePopup(menu,e.x,e.y)
  estimateTrip(w,u.rover,point,D,text=>{
   if(point!==u.menuPoint)return
@@ -3379,10 +3392,14 @@ function issueOrders(make,append=false){
   const o=make(i)
   if(!o)continue
   const err=command(w,'field',[i,o,append],i)
-  if(err)errors.push(two(i+1)+' · '+(err==='blocked'&&o.x!=null?D(...routeReason(w,w.rovers[i],o)):txt(err)))
-  else count++
+  if(err)errors.push(two(i+1)+' · '+orderText(err,i,o))
+  else{
+   count++
+   control.dismiss({move:'guide-rover',dig:'guide-first',unload:'guide-first'}[o.kind])
+  }
  }
- if(count){save();sound.set('assign')}
+ // An accepted order clears the reason the last one was refused.
+ if(count){save();sound.set('assign');$('toast').hidden=true}
  if(errors.length)note(errors.join(' / '))
  else if(!count)note(u.mode==='drive'?actionName('',D):D('Select a rover first.','ローバーを選んでください。'))
  else if(append||count>1)note(D('Orders sent · ','指示を送信 ・ ')+count)
@@ -3412,6 +3429,9 @@ function selectBox(rect,done,project){
 }
 function hoverHint(obj){
  const order=selectedRovers(u).map(i=>rightOrder(w,i,obj)).find(Boolean)
+ const reason=order?.kind==='dig'?digReason(order):''
+ $('hoverHint').classList.toggle('refused',!!reason)
+ if(reason)return D('Cannot dig here · ','ここは掘れません ・ ')+reason
  return D('Right · ','右 ・ ')+(u.mode==='drive'?actionName(order?.kind,D):D('Select a rover first','ローバーを選択'))
 }
 function surfaceTap(obj,e,onMap=false){

@@ -30,6 +30,12 @@ export const bindings={
  pause:['Space','Pause','一時停止'],slower:['BracketLeft','Slower','減速'],faster:['BracketRight','Faster','加速'],
  up:['KeyW','Forward','前進'],left:['KeyA','Left','左'],down:['KeyS','Back','後退'],right:['KeyD','Right','右']
 }
+// Windows that open from a key. While one of them is open its own key closes
+// it and another of these keys switches to that window.
+const windows=['catalog','ops','production','fleet','search','notices','goals','earth','power','guide','sky']
+export function windowKey(map,open,code){
+ if(windows.includes(open))return windows.find(cmd=>map[cmd]===code)
+}
 export const defaults=Object.fromEntries(Object.entries(bindings).map(([k,[code]])=>[k,code]))
 export const keyText=k=>({BracketLeft:'[',BracketRight:']',Slash:'/',Comma:',',Period:'.',Minus:'-',Equal:'='}[k]||k.replace(/^Key/,''))
 export function rebind(map,cmd,code){
@@ -373,19 +379,20 @@ export function searchImage(w,u,row){
 export function searchIndex(w,{D,name,ja,stone}){
  const list=[]
  const add=(cmd,title,tag,alias='',part)=>list.push({cmd,title,tag,part,match:(title+' '+tag+' '+alias).normalize('NFKC').toLowerCase()})
- for(const k of [...Object.keys(blueprints),...Object.keys(buildingKinds),'pod','tunnel','lock'])
-  add('town:'+k,townToken(k,D),D('Building','建築'),k)
- add('rooms:0',D('Arrival checklist','受け入れ準備 点検表'),D('Habitat','居住'))
- add('ops',D('Chip reserves','チップの備蓄'),D('More','運営'))
+ // What already stands in this world comes first, then what can be made.
  for(const [i] of w.rovers.entries())add('inspect:rover:'+i,name('rover')+' '+String(i+1).padStart(2,'0'),D('Vehicle','機体'),'rover collector '+String(i+1).padStart(2,'0')+' 回収車 '+String(i+1).padStart(2,'0'))
  for(let i=0;i<w.equipment.builder;i++)add('inspect:builder:'+i,itemName('builder',ja)+' '+builderLabel(i),D('Builder','結合ロボット'),'builder 結合機 '+builderLabel(i))
- add('inspect:equipment:radio',D('Base radio','基地通信'),D('Earth','地球との窓口'))
- for(const c of w.cells)add('inspect:cell:'+c.id,(c.k?name(c.k):stone.name(c.shape))+' #'+c.id,D('Cell','セル'),c.k)
  for(const [k,n] of Object.entries(w.equipment))if(n&&items[k])add('inspect:equipment:'+k,itemName(k,ja),D('Deck','船上'),itemName(k,!ja))
- for(const s of w.sites)if(s.m)add('inspect:site:'+s.id,D('Dig site','採掘点')+' #'+s.id,(s.ice?D('Ice ','氷 '):'')+Math.floor(s.m)+' kg')
+ add('inspect:equipment:radio',D('Base radio','基地通信'),D('Earth','地球との窓口'))
  for(const [i] of w.landers.entries())add('inspect:lander:'+i,D('Lander ','着陸船 ')+(i+1),D('Logistics','物流'))
+ for(const c of w.cells)add('inspect:cell:'+c.id,(c.k?name(c.k):stone.name(c.shape))+' #'+c.id,D('Cell','セル'),c.k)
+ for(const s of w.sites)if(s.m)add('inspect:site:'+s.id,D('Dig site','採掘点')+' #'+s.id,(s.ice?D('Ice ','氷 '):'')+Math.floor(s.m)+' kg')
+ add('rooms:0',D('Arrival checklist','受け入れ準備 点検表'),D('Habitat','居住'))
+ add('ops',D('Chip reserves','チップの備蓄'),D('More','運営'))
  for(const k of Object.keys(specs))add(permitted(w,'kit:'+k)?'kit:'+k:k==='reactor'&&w.realism.remote?'fission':'goals',name(k),D('Build','建設'),k)
  if(w.realism.structure&&w.cells.length)for(const k of Object.keys(shapes))add('shape:'+k,stone.name(k),D('Structure','構造'),k)
+ for(const k of [...Object.keys(blueprints),...Object.keys(buildingKinds),'pod','tunnel','lock'])
+  add('town:'+k,townToken(k,D),D('Building','建築'),k)
  for(const k of Object.keys(items))add('item:'+k,itemName(k,ja),D('Cargo','品目'),itemName(k,!ja)+' '+k)
  for(const [i,[en,jp,keys]] of machineTabs.entries())for(const key of keys)
   add('metals:'+(8+i),metalName(key,ja),D(en,jp),metalName(key,!ja)+' '+key,key)
