@@ -1,7 +1,7 @@
 // The map's soil strips, and dust that is repainted only when it can show.
 import assert from 'node:assert/strict'
 import {soilStrips,mappedSoil} from '../src/atlas.mjs'
-import {STRIDE,SCALE} from '../src/terrain.mjs'
+import {STRIDE,SCALE,replayEdits} from '../src/terrain.mjs'
 import {stain,coverage} from '../src/deposition.mjs'
 import {model} from '../src/assemblies.mjs'
 {
@@ -17,6 +17,15 @@ import {model} from '../src/assemblies.mjs'
  assert.equal(count,nodes.size)
  assert.ok(strips.length<nodes.size)
  assert.deepEqual(soilStrips({terrain:{dz,rev:1,estimated:true}}),[])
+ // Edits from the worker rejoin the touched rows to the same strips.
+ for(let n=1;n<40;n++){
+  const writes={}
+  for(let k=0;k<30;k++)writes[(k*n*7)%70-35+STRIDE*((k*k+n)%50-25)]=[-.03,.01,0][(k+n)%3]
+  replayEdits(dz,writes,w.terrain.rev,n+1)
+  w.terrain.rev=n+1
+  const order=(a,b)=>a.y-b.y||a.x-b.x,plain=({x,end,y,cut})=>({x,end,y,cut})
+  assert.deepEqual(soilStrips(w).map(plain).sort(order),soilStrips({terrain:{dz:{...dz},rev:1}}).map(plain).sort(order))
+ }
  console.log('PASS map strips cover exactly the disturbed nodes and keep cut and fill apart')
 }
 {
