@@ -214,7 +214,10 @@ export function workDesk(root,menu,{D,button,send,note,duration,refresh,ui}){
   display(m,t){
    // Interpolate the predicted orbit for display, including at 1× between
    // the equipment's ten-second energy samples. No live poses cross the link.
-   const s=now?.flight?{...now,...positionAt(now.flight,t-now.flight.start)}:now
+   // A powered descent goes on at its set speed between two panel updates;
+   // without this it drops in steps when time runs fast.
+   const s=now?.flight?{...now,...positionAt(now.flight,t-now.flight.start)}:
+    now?.phase==='descent'?{...now,z:Math.max(0,now.z+now.vz*(t-now.at))}:now
    const sent=m.phase==='surface'?report?.schedule?.filter(o=>o.path):null
    const path=choices[0]?.path||preview?.path||(!sent?.length&&now?.flight?.path)
    return {selected,path,target,sent,pick,panelWidth:innerWidth>620?root.offsetWidth:0,panelHeight:root.offsetHeight,
