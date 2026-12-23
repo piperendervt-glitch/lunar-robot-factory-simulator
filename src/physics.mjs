@@ -91,6 +91,7 @@ function rayMask(cache,t,w,x,y,z,i){
  p.z=z;p.rev=t.rev
  return p.mask=Math.atan(slope)
 }
+export const continueHorizons=(from,to)=>{if(tables.has(from))tables.set(to,tables.get(from))}
 export function horizon(x,y,z,az,w){
  const t=w?.terrain??bare
  let cache=tables.get(t)

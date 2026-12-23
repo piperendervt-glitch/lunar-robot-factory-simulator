@@ -181,7 +181,9 @@ function earthworks(t,x,y){
   return 0
  }
  let box=extents.get(t.dz)
- if(box?.rev!==t.rev){
+ // The bridge edits a height field in place. An older record of the same
+ // field then reads the current ground, without indexing every node again.
+ if(!box||box.rev<t.rev){
   box={rev:t.rev,left:Infinity,right:-Infinity,bottom:Infinity,top:-Infinity,field:new Map()}
   for(const k of Object.keys(t.dz)){
    const j=Math.round(k/STRIDE)
@@ -233,11 +235,72 @@ export function watchPressure(t,feet){
   return true
  }
 }
+// A worker reply is the same ground with a few more cuts. Keep the rasterized
+// craters and the bounds of recent edits with the new terrain record.
+export const editsSince=(t,rev)=>(edits.get(t)||[]).filter(a=>a.rev>rev).map(({rev,x,y,radius})=>({rev,x,y,radius}))
+export function continueTerrain(from,to,trail){
+ if(grids.has(from))grids.set(to,grids.get(from))
+ edits.set(to,[...(edits.get(from)||[]),...trail].slice(-16))
+}
+// The worker reports only the nodes changed by one batch. Heights are final
+// values, in the order of their first change.
+let journal
+export function recordEdits(t){
+ const dz=t.dz,writes={}
+ journal={dz,writes}
+ return ()=>{
+  journal=null
+  return t.dz===dz?writes:null
+ }
+}
+// Recent changes of one height field, for views that follow it. A view last
+// drawn at any revision from "from" on needs just these nodes.
+const recent=new WeakMap()
+export function changedNodes(t,since){
+ const a=recent.get(t.dz)
+ return a&&a.to===t.rev&&a.from<=since?a.writes:null
+}
+// Last revision that can have changed the ground within r of a place, so that
+// a model standing there is not refitted for a cut elsewhere. Edits are kept
+// per 4 m square. Without a record every revision counts.
+const squares=new WeakMap(),SQUARE=4*SCALE
+export function groundRev(t,x,y,r){
+ const a=squares.get(t.dz),hits=t.impacts?.length||0
+ if(!a||a.rev!==t.rev)return t.rev+'/'+hits
+ let rev=a.base
+ const side=v=>Math.floor(v*SCALE/SQUARE)
+ for(let i=side(x-r-.2);i<=side(x+r+.2);i++)for(let j=side(y-r-.2);j<=side(y+r+.2);j++)
+  rev=Math.max(rev,a.cells.get(key(i,j))||0)
+ return rev+'/'+hits
+}
+export function replayEdits(dz,writes,from,to){
+ const box=extents.get(dz),fresh=box?.rev===from,keys=Object.keys(writes)
+ for(const k of keys){
+  dz[k]=writes[k]
+  if(!fresh)continue
+  const j=Math.round(k/STRIDE)
+  include(box,k-j*STRIDE,j)
+  box.field.set(+k,writes[k])
+ }
+ if(fresh)box.rev=to
+ let places=squares.get(dz)
+ if(places?.rev!==from)squares.set(dz,places={base:from,cells:new Map()})
+ places.rev=to
+ for(const k of keys){
+  const j=Math.round(k/STRIDE)
+  places.cells.set(key(Math.floor((k-j*STRIDE)/SQUARE),Math.floor(j/SQUARE)),to)
+ }
+ let a=recent.get(dz)
+ if(!a||a.to!==from||a.size>4000)recent.set(dz,a={from,to,size:0,writes:{}})
+ Object.assign(a.writes,writes)
+ a.size+=keys.length;a.to=to
+}
 function move(t,k,dz){
  if(!dz)return
  const box=extents.get(t.dz),j=Math.round(k/STRIDE)
  if(box)include(box,k-j*STRIDE,j)
  t.dz[k]=(t.dz[k]||0)+dz
+ if(journal?.dz===t.dz)journal.writes[k]=t.dz[k]
  if(box)box.field.set(k,t.dz[k])
  if(t.road)delete t.road[k]
  if(t.passes){

@@ -26,6 +26,31 @@ export function mappedSoil(w){
  }
  return layer.points
 }
+// A developed base has tens of thousands of disturbed 10 cm nodes. Join
+// neighbours of one sign along each row, so that the map draws a strip
+// instead of every node. The covered area is the union of the same squares.
+// While a rover digs, a large survey is redrawn a few times per second.
+const strata=new WeakMap()
+export function soilStrips(w){
+ const t=w.terrain,start=performance.now()
+ if(!t?.dz||t.estimated)return []
+ let layer=strata.get(t.dz)
+ if(!layer||layer.rev!==t.rev&&start-layer.at>20*layer.cost){
+  const points=mappedSoil(w)
+  const rows=points.map(({x,y,dz})=>({i:Math.round(x*SCALE),j:Math.round(y*SCALE),cut:dz<0}))
+  rows.sort((a,b)=>a.j-b.j||a.i-b.i)
+  const strips=[]
+  let last
+  for(const {i,j,cut} of rows){
+   if(last&&last.j===j&&last.cut===cut&&i===last.end+1)last.end=i
+   else strips.push(last={i,j,end:i,cut})
+  }
+  const at=performance.now()
+  layer={rev:t.rev,at,cost:at-start,strips:strips.map(({i,j,end,cut})=>({x:i/SCALE,end:end/SCALE,y:j/SCALE,cut}))}
+  strata.set(t.dz,layer)
+ }
+ return layer.strips
+}
 const number=n=>Math.abs(n)>=1000?(n/1000).toFixed(2)+' km':n.toFixed(1)+' m'
 const colors={ice:'#91eaff',sun:yellow,hopper:yellow,power:yellow,goal:yellow,rover:cyan,site:'#f8bc85',pin:'#ffc35f'}
 const lineColors={road:'#eeddad',rope:'#c8d2d9',pipe:'#6cc8ff',grid:yellow,rail:cyan}
@@ -162,18 +187,18 @@ function paint(g,f,w,patch,objects,D,index,mark,large,selection,hot){
  if(z>.25){
   const s=Math.max(1.5,z/SCALE)
   const visible=[]
-  for(const p of mappedSoil(w)){
-   const [u,v]=px(p)
-   if(u< -s||u>W+s||v< -s||v>H+s)continue
+  for(const p of soilStrips(w)){
+   const [u,v]=px({x:(p.x+p.end)/2,y:p.y}),r=s+(p.end-p.x)*z/2
+   if(u< -r||u>W+r||v< -r||v>H+r)continue
    visible.push(p)
   }
   // A one-pixel keyline keeps the outline legible on both sun and
   // shade. Fill the actual grid points last so the rim never erases a cut.
   g.save();g.translate(...px({x:0,y:0}));g.rotate(angle);g.scale(z,-z)
-  for(const border of [true,false])for(const {x,y,dz} of visible){
+  for(const border of [true,false])for(const {x,end,y,cut} of visible){
    const h=(s/2+(border?1:.5))/z
-   g.fillStyle=border?'#b8cbd6':dz<0?cutColor:fillColor
-   g.fillRect(x-h,y-h,2*h,2*h)
+   g.fillStyle=border?'#b8cbd6':cut?cutColor:fillColor
+   g.fillRect(x-h,y-h,end-x+2*h,2*h)
   }
   g.restore()
  }
@@ -287,7 +312,7 @@ export function createAtlas(el,{D,tap,box,onOpen,estimate,hoverHint,selection,cl
    button('out',open?D('Zoom out','縮小'):'−',D('Zoom out','縮小'))+button('in',open?D('Zoom in','拡大'):'＋',D('Zoom in','拡大'))
   canvas.setAttribute('aria-label',open?D('Regional map','広域地図'):D('Local map','周辺地図'))
   if(!open)return
-  hasSoil=mappedSoil(w).length>0
+  hasSoil=soilStrips(w).length>0
   places.innerHTML=atlasPlaces(w,D).map(({name},i)=>button(i,name)).join('')+
    (hasSoil?button('soil',D('Zoom to disturbed ground','掘った跡・盛り土を拡大'),D('Zoom to the nearest cut or fill','近くの掘った跡・盛り土を拡大')):'')
   key.innerHTML='<div>'+D('Left · select or move menu　Right · dig / unload　Shift · queue　Drag · pan','左で選択・移動メニュー　右で掘る・降ろす　Shift で予約　ドラッグで移動')+'</div>'+
@@ -436,7 +461,7 @@ export function createAtlas(el,{D,tap,box,onOpen,estimate,hoverHint,selection,cl
   w=world;index=i;mark=pin;objects=items
   if(el.hidden||!w?.terrain)return
   const now=performance.now(),lang=D('en','ja')
-  if(lang!==language||dynamic!==!!w.fission||open&&hasSoil!==(mappedSoil(w).length>0)){
+  if(lang!==language||dynamic!==!!w.fission||open&&hasSoil!==(soilStrips(w).length>0)){
    language=lang;dynamic=!!w.fission;controls();dirty=true
   }
   if(!dirty&&!painting&&now-last<70)return

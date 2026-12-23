@@ -1,5 +1,7 @@
 import {simulate} from './sim-batch.mjs'
 import {rememberTracks} from './wheel-marks.mjs'
+import {replayEdits,continueTerrain} from './terrain.mjs'
+import {continueHorizons} from './physics.mjs'
 
 // View-only incremental dirtiness, keyed by the map reused between snapshots.
 export const pressureChanges=new WeakMap()
@@ -7,25 +9,39 @@ export const pressureChanges=new WeakMap()
 // One outstanding batch. Commands operate immediately on the last committed
 // tick. A reply started before the command must never undo that command.
 export function simulationBridge(worker){
- let pending,mirror
+ let pending,mirror,saving
  function invalidate(){
   if(mirror)pressureChanges.delete(mirror.terrain.pressure)
   mirror=null
   if(pending)pending.cancelled=true
  }
  function receive({data}){
+  if(data.saved!=null){
+   const done=saving
+   saving=null
+   return done?.(data.saved,data.ms)
+  }
   const current=pending
   pending=null
   if(!current||current.cancelled)return
   const {world,commit}=current,next=data.world
   next.operator=world.operator // UI audio can finish while a worker batch is in flight.
   if(next.journal?.initial===null)next.journal.initial=world.journal.initial
+  for(const k of data.changes.same)next[k]=world[k]
   const terrain=next.terrain,pressure=world.terrain.pressure
+  if(data.changes.passes)terrain.passes=world.terrain.passes
   pressureChanges.set(pressure,{from:world.terrain.trackRev,...data.changes})
   for(const key of data.changes.deletes)delete pressure[key]
   terrain.pressure=Object.assign(pressure,data.changes.writes)
   rememberTracks(terrain,data.changes.tracks)
-  terrain.dz??=world.terrain.dz
+  if(terrain.dz===null){
+   terrain.dz=world.terrain.dz
+   if(terrain.rev!==world.terrain.rev){
+    replayEdits(terrain.dz,data.changes.dz,world.terrain.rev,terrain.rev)
+    continueTerrain(world.terrain,terrain,data.changes.edits)
+    continueHorizons(world.terrain,terrain)
+   }
+  }
   // Keep the landscape's height-field caches on pressure-only updates.
   if(terrain.rev===world.terrain.rev)next.terrain=Object.assign(world.terrain,terrain)
   if(next.fission?.ready&&next.fission.line===null)next.fission.line=world.fission.line
@@ -42,7 +58,7 @@ export function simulationBridge(worker){
   console.warn('Simulation worker unavailable. Continuing on the main thread.',error.message)
   worker?.terminate()
   if(mirror)pressureChanges.delete(mirror.terrain.pressure)
-  worker=mirror=null
+  worker=mirror=saving=null
   const current=pending
   pending=null
   if(current&&!current.cancelled)current.commit(current.world,simulate(current.world,current.request))
@@ -55,6 +71,17 @@ export function simulationBridge(worker){
   invalidate,
   get active(){return !!worker},
   get busy(){return !!pending},
+  get saving(){return !!saving},
+  // Turn the last committed world into a save off the main thread. False if
+  // the worker does not hold exactly this world, or is still writing one.
+  save(world,options,done){
+   if(!worker||pending||saving||mirror!==world)return false
+   saving=done
+   const {operator,completions}=world
+   try{worker.postMessage({save:{...options,operator,completions}})}
+   catch{saving=null;return false}
+   return true
+  },
   run(world,request,commit){
    if(pending)throw new Error('Previous simulation batch is still in progress')
    if(!worker)return commit(world,simulate(world,request))

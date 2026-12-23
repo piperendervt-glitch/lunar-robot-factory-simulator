@@ -6,6 +6,9 @@ import {switchLamp,switchCamera} from '../src/lighting.mjs'
 import {motionBetween} from '../src/sim-batch.mjs'
 import {playbackOptions} from '../src/playback.mjs'
 import {simulationBridge,pressureChanges} from '../src/sim-bridge.mjs'
+import {ground,groundRev,changedNodes} from '../src/terrain.mjs'
+import {horizon} from '../src/physics.mjs'
+import {writeMission,matchesSave} from '../src/save.mjs'
 
 if(!isMainThread){
  // Exercise the browser entry point with actual cross-thread structured clones.
@@ -50,9 +53,43 @@ if(!isMainThread){
   }
   for(const w of [reference,screen])target(w,0)
   for(const n of [1,7,54,91,38,1])await compare(n)
+  // Cuts arrive as single nodes. The mirror keeps its height field, reads the
+  // same ground as a fresh copy and knows which places were left alone.
+  const soil=screen.terrain.dz,fresh=structuredClone(screen)
+  const around=[...Array(80)].map((_,i)=>[-10+i%10*2+.03,-8+Math.floor(i/10)*2+.07])
+  const heights=()=>around.map(([x,y])=>ground(x,y,screen)),places=()=>around.map(([x,y])=>groundRev(screen.terrain,x,y,.1))
+  assert.deepEqual(heights(),around.map(([x,y])=>ground(x,y,fresh)))
+  let z=heights(),r=places(),from=screen.terrain.rev
+  for(let i=0;i<400&&screen.terrain.rev<from+20;i++){
+   await compare(41)
+   const h=heights(),q=places()
+   q.forEach((rev,j)=>{if(rev===r[j])assert.equal(h[j],z[j])})
+   z=h;r=q
+  }
+  assert.ok(screen.terrain.rev>from&&screen.terrain.dz===soil)
+  assert.ok(changedNodes(screen.terrain,screen.terrain.rev-1))
+  const clean=structuredClone(screen)
+  assert.deepEqual(z,around.map(([x,y])=>ground(x,y,clean)))
+  for(let az=0;az<6;az+=.5)assert.equal(horizon(-3,1,2,az,screen),horizon(-3,1,2,az,clean))
+
   const stop=await compare(300000,10000)
   assert.equal(stop.reason,'pickup')
   assert.ok(stop.used<300000&&screen.terrain.rev>0&&screen.terrain.trackRev>0)
+
+  // The worker writes the same bytes as a save here, also after the main
+  // thread has edited the lists that the worker does not follow.
+  screen.completions=[...(screen.completions||[]),{key:'test',n:1}]
+  const saved=pack=>new Promise(resolve=>assert.ok(bridge.save(screen,{pack},resolve)))
+  let text;writeMission(s=>text=s,screen)
+  assert.equal(await saved(false),text)
+  const packed=await saved(true)
+  assert.equal(packed[0],'~')
+  assert.ok(matchesSave(packed,screen)&&packed.length<text.length)
+  assert.equal(bridge.save({...screen},{},()=>{}),false)
+  if(reference.completions===undefined)delete screen.completions
+  else screen.completions=structuredClone(reference.completions)
+  bridge.invalidate()
+  assert.equal(bridge.save(screen,{},()=>{}),false)
 
   // A command received during a batch must survive its late reply.
   const response=once(thread,'message')

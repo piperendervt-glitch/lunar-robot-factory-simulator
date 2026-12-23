@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {SUN_RADIUS,SOIL,terrainLight} from './physics.mjs'
-import {NEAR_ICE,terrainNodes} from './terrain.mjs'
+import {NEAR_ICE,terrainNodes,changedNodes} from './terrain.mjs'
 import {LEGS,FOOT,foundation,pose,ground} from './sim.mjs'
 import {rayUniforms,rayDeclarations} from './ray-light.mjs'
 
@@ -129,8 +129,9 @@ export function basinShadows(){
    // or new crater requires a full pass, a scoop only changes sparse dz.
    // Every 0.5 m texel is exactly a 0.1 m grid node (no interpolation).
    const full=source!==id||count!==impacts
+   const known=full?null:changedNodes(t,rev)
    const next=new Set()
-   for(const [a,b] of terrainNodes(w)){
+   for(const [a,b] of terrainNodes(known?{terrain:{dz:known}}:w)){
     const i=100+2*(a-x),j=100+2*(b-y)
     if(Number.isInteger(i)&&Number.isInteger(j)&&i>=0&&i<n&&j>=0&&j<n)next.add(i+n*j)
    }
@@ -141,7 +142,8 @@ export function basinShadows(){
    if(full)for(let k=0;k<data.length;k++)refresh(k)
    else{
     for(const k of next)refresh(k)
-    for(const k of edited)if(!next.has(k))refresh(k)
+    for(const k of edited)if(known)next.add(k)
+     else if(!next.has(k))refresh(k)
    }
    edited=next;source=id;rev=t.rev;impacts=count
    texture.needsUpdate=true

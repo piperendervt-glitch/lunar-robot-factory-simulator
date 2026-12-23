@@ -1,11 +1,12 @@
 import {advanceTicks,clamp} from './sim.mjs'
-import {inField} from './terrain.mjs'
+import {inField,recordEdits,editsSince} from './terrain.mjs'
 import {localDesk} from './residency.mjs'
 import {stopReason} from './playback.mjs'
 import {watchWork} from './completions.mjs'
 import {recipes} from './metallurgy.mjs'
 import {predictSlide} from './slide-warning.mjs'
 import {switchCamera} from './lighting.mjs'
+import {missionText} from './save-text.mjs'
 import {travelRecorder,rememberTracks} from './wheel-marks.mjs'
 
 // Both the worker and synchronous QA stepping drain exactly the same events
@@ -150,10 +151,18 @@ function logPressure(map,changes){
 
 // The worker retains the committed world between requests, including the
 // origin of an unfinished interval. New player commands send a fresh copy.
+// These records are large on a developed base and change on few ticks. Send
+// one only if its saved form differs from the last one sent.
+const settledRecords=['history','ryugu','winter','buildings','cells','landers','crew']
 export function integrator(){
  let w
+ const sent=new Map()
  return request=>{
-  if(request.world)w=request.world
+  if(request.save){
+   const start=performance.now(),saved=missionText(w,request.save)
+   return {saved,ms:performance.now()-start}
+  }
+  if(request.world){w=request.world;sent.clear()}
   const {rev,pressure}=w.terrain
   const connected=w.fission?.ready
   // Survey arrays are immutable. They outlive many changes in laid length,
@@ -161,12 +170,15 @@ export function integrator(){
   const routes=w.lines?.map(({points,spans})=>({points,spans}))
   const changes={writes:{},deletes:[],tracks:[]}
   let result
+  const edits=recordEdits(w.terrain)
   w.terrain.pressure=logPressure(pressure,changes)
   try{result=simulate(w,request,changes.tracks)}
-  finally{w.terrain.pressure=pressure}
+  finally{w.terrain.pressure=pressure;changes.dz=edits();changes.edits=editsSince(w.terrain,rev)}
   // Send road strips even when there was no cut or change of revision.
   const terrain={...w.terrain,pressure:null}
-  if(terrain.rev===rev)terrain.dz=null
+  // An excavated base holds tens of thousands of nodes. Do not copy them all
+  // for every scoop. A replaced height field is still sent whole.
+  if(terrain.rev===rev||changes.dz)terrain.dz=null
   const world={...w,terrain}
   if(w.journal&&!request.world)world.journal={...w.journal,initial:null}
   if(connected&&w.fission?.ready)world.fission={...w.fission,line:null}
@@ -177,6 +189,17 @@ export function integrator(){
    if(old.spans&&line.spans===old.spans)copy.spans=null
    return copy
   })
+  const same=(name,value)=>{
+   if(value==null)return false
+   const text=JSON.stringify(value)
+   if(sent.get(name)===text)return true
+   sent.set(name,text)
+   return false
+  }
+  changes.same=settledRecords.filter(k=>same(k,w[k]))
+  for(const k of changes.same)world[k]=null
+  changes.passes=same('passes',terrain.passes)
+  if(changes.passes)terrain.passes=null
   return {...result,world,changes}
  }
 }

@@ -67,7 +67,9 @@ export function weatherVertices(g,kind,owner,opt){
  const fixed=kind==='mirror'?1-opticalClear(owner?.plantDust):
   kind==='radiator'||kind==='rack'||kind==='furnace'?coverage(owner?.coating||0):null
  const polish=contact(kind,owner),previous=cached.get(g)
- if(previous?.dust===dust&&previous.version===dust.version&&previous.kind===kind&&previous.fixed===fixed&&previous.polish===polish)return
+ if(previous?.dust===dust&&previous.version===dust.version&&previous.kind===kind&&previous.fixed===fixed&&
+  // Wear grows with every turn. Repaint when it could show in 8 bits.
+  (previous.polish===polish||polish>0&&polish<1&&previous.polish>0&&Math.abs(previous.polish-polish)<1/1024))return
  cached.set(g,{dust,version:dust.version,kind,fixed,polish})
  const p=positions(g),n=(kind==='builder'&&facing0||normal).array
  const [dx,dy]=arrival(kind,owner,opt)

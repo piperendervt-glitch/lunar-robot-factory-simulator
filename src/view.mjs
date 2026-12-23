@@ -27,7 +27,7 @@ import * as H from './hardware.mjs'
 import {ground,terrainDelta,terrainNodes,clamp,cell,G,track,HOME,BAY,PLANT,freightBatch,dirs} from './sim.mjs'
 import {builderHome} from './builder-berths.mjs'
 import {lampIntensity} from './lighting.mjs'
-import {SCALE,STRIDE,pressureNodes,inField} from './terrain.mjs'
+import {SCALE,STRIDE,pressureNodes,changedNodes,groundRev,inField} from './terrain.mjs'
 import {pressureChanges} from './sim-bridge.mjs'
 import {ejectaSample} from './impact.mjs'
 import {pack as packGeometry,scoopAt,boomAt,updateNormals} from './assemblies.mjs'
@@ -231,7 +231,16 @@ function landscape(s){
    disturbed.setX(i,0)
   }
   normals();g.computeBoundingSphere()
-  g.attributes.uv.needsUpdate=p.needsUpdate=disturbed.needsUpdate=true
+  g.attributes.uv.needsUpdate=true
+  upload(0,p.count-1)
+ }
+ // Send the vertices between the first and the last change, not all 148,225.
+ // Pending ranges add up until the next draw, so a full pass must add its own.
+ function upload(first,last){
+  for(const a of [p,g.attributes.normal,disturbed]){
+   a.addUpdateRange(first*a.itemSize,(last-first+1)*a.itemSize)
+   a.needsUpdate=true
+  }
  }
  centre(0,0)
  // Keep the exact physical grid. Only visual pressure uses a smoother basis.
@@ -343,9 +352,13 @@ function landscape(s){
   }
   if(field===w.terrain&&version===field.rev)return
   const hits=w.terrain.impacts?.length||0
-  const rebuild=hits!==craters||hits&&w.terrain!==field
+  // Worker replies replace the terrain record after every cut, but keep the
+  // same height field. Only a different field or impact needs the full mesh.
+  const known=field&&field.dz===w.terrain.dz?changedNodes(w.terrain,version):null
+  const rebuild=hits!==craters||hits&&w.terrain!==field&&!known
+  const local=known&&!rebuild
   field=w.terrain;version=field.rev;craters=hits
-  const active=new Set(),dirty=new Set()
+  const active=local?edited:new Set(),dirty=new Set()
   const lift=(i,dz)=>{
    if(!putHeight(p,disturbed,base,i,dz))return
    dirty.add(i).add(i-1).add(i+1).add(i-N).add(i+N)
@@ -354,13 +367,13 @@ function landscape(s){
   // or reload. Subsequent scoop cuts still update just their own nodes.
   const refresh=i=>lift(i,terrainDelta(p.getX(i),p.getY(i),w))
   if(rebuild)for(let i=0;i<p.count;i++)refresh(i)
-  for(const [x,y,dz] of terrainNodes(w)){
+  for(const [x,y,dz] of terrainNodes(local?{terrain:{dz:known}}:w)){
    if(Math.abs(x-ox)>13||Math.abs(y-oy)>13)continue
    const i=mid+Math.round((x-ox)*SCALE)+(mid-Math.round((y-oy)*SCALE))*N
    if(!rebuild)lift(i,hits?terrainDelta(x,y,w):dz)
    active.add(i)
   }
-  if(!rebuild)for(const i of edited)if(!active.has(i))refresh(i)
+  if(!rebuild&&!local)for(const i of edited)if(!active.has(i))refresh(i)
   edited=active
   if(!dirty.size)return
   const n=g.attributes.normal
@@ -370,7 +383,12 @@ function landscape(s){
    const ny=(p.getZ(i+N)-p.getZ(i-N))/(p.getY(i-N)-p.getY(i+N)),len=Math.hypot(nx,ny,1)
    n.setXYZ(i,nx/len,ny/len,1/len)
   }
-  p.needsUpdate=n.needsUpdate=disturbed.needsUpdate=true
+  if(rebuild)upload(0,p.count-1)
+  else{
+   let first=Infinity,last=0
+   for(const i of dirty){first=Math.min(first,i);last=Math.max(last,i)}
+   upload(first,last)
+  }
  }
  // Behind the terrain. Its centre follows the camera without parallax.
  const earth=distantEarth(1000*Math.tan(.95*pi/180))
@@ -1723,7 +1741,7 @@ export function view(canvas){
    }
    // Each snapshot from the simulation worker describes the ship with a
    // new object. Refit the legs when the stand or the ground changes.
-   const stand=[x,y,tier,w.terrain.rev].join()
+   const stand=[x,y,tier,groundRev(w.terrain,x,y,5*k)].join()
    for(const pod of pods){
     pod.deploy(left)
     if(rig.stand===stand)continue
