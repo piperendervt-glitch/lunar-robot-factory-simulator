@@ -20,7 +20,7 @@
 
 歯車で一時停止して、保存・読み込み、設定、案内、タイトルへの移動、終了を選べます。**Esc** は窓を閉じる、選択や配置を解除する、といった操作を一段ずつ戻します。基地で何も選んでいなければ一時停止メニューが開きます。飛行中の保存からは着陸直後に再開します。[航路図と初便の発声表](flight35.md)
 
-[ゲーム本体を保存](https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/raw/refs/heads/main/play/LunarRobotFactorySimulator.html)し、PC版のChromeまたはEdgeで開きます。3D表示には WebGL 2 と HDR が必要です。使えない場合は理由を表示し、平面地図に切り替えます。GitHub の Code → Download ZIP から入手した場合は、展開して play フォルダー内のHTMLを開きます。初期表示はブラウザーの言語に従います。右上の歯車から日本語・英語を変更できます。着陸後は **J** または「Settings → Language」で切り替えられます。
+[ゲーム本体を保存](https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/releases/download/v0.10.0-beta.1/LunarRobotFactorySimulator.html)し、PC版のChromeまたはEdgeで開きます。3D表示には WebGL 2 と HDR が必要です。使えない場合は理由を表示し、平面地図に切り替えます。GitHub の Code → Download ZIP から入手した場合は、展開して play フォルダー内のHTMLを開きます。初期表示はブラウザーの言語に従います。右上の歯車から日本語・英語を変更できます。着陸後は **J** または「Settings → Language」で切り替えられます。
 
 初回は描画の速さを短時間測り、低・中・高・最高から画質を選びます。**設定 → 画質・全画面 → 自動計測** で現在の視点を再計測できます。手動で **写実** を選ぶと、月面やリュウグウの地表の凹凸、車輪や着陸脚の下の陰、機体や設備の断熱膜・塗装・金属の反射をより細かく描きます。
 

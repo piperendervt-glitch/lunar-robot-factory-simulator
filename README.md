@@ -18,7 +18,7 @@ A factory-automation game for the browser, built on a simulation of the lunar su
 
 ## Play
 
-1. [Download the game](https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/raw/refs/heads/main/play/LunarRobotFactorySimulator.html), one HTML file of about 43 MB. If the browser shows code instead, save the page with the .html extension.
+1. [Download the game](https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/releases/download/v0.10.0-beta.1/LunarRobotFactorySimulator.html), one HTML file of about 43 MB.
 2. Open the file in Chrome on a computer. There is nothing to install, no account, and the game makes no network requests.
 3. Choose **From the first landing**.
 
