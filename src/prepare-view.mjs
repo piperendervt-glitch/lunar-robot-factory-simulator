@@ -3,7 +3,8 @@ import * as T from 'three'
 // Capture the visible draws while the mirror masks, camera, environment
 // and light rig are in place. Both linear passes use the same programs.
 // Do not clone geometries or detach anything from the live scene.
-export function prepareView(renderer){
+// `around` also takes what lies outside the camera's view.
+export function prepareView(renderer,around=false){
  const passes=[]
  function collect(scene,camera,target){
   scene.updateMatrixWorld()
@@ -20,7 +21,7 @@ export function prepareView(renderer){
    if(!o.material||!o.layers.test(camera.layers)||o.material.visible===false)return
    // Unlit sky and particle programs do not depend on the light count.
    if(!o.material.isMeshStandardMaterial&&renderer.properties.get(o.material).currentProgram?.isReady())return
-   if(o.frustumCulled&&!(o.isSprite?frustum.intersectsSprite(o):frustum.intersectsObject(o)))return
+   if(!around&&o.frustumCulled&&!(o.isSprite?frustum.intersectsSprite(o):frustum.intersectsObject(o)))return
    if(o.material.clippingPlanes?.length)clipped.push(o)
    else batch.push(o)
   })

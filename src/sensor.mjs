@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js'
 import {nearLight} from './photo-light.mjs'
+import {headset} from './graphics.mjs'
 import {SENSOR,adapt,histogram,exposureTarget,meterSize,response,defaultOptics} from './exposure.mjs'
 
 const unit=SENSOR.toFixed(1)
@@ -162,8 +163,8 @@ export function sensor(renderer){
   if(hdr.samples!==samples){hdr.dispose();hdr.samples=samples}
   hdr.setSize(x,y)
   renderer.setRenderTarget(hdr)
-  const settings=renderer.xr.isPresenting?null:graphics
-  indirect(world,camera,settings,x,y,()=>renderer.render(world,camera),lighting)
+  const settings=renderer.xr.isPresenting?headset(graphics):graphics
+  indirect(world,camera,settings,x,y,()=>renderer.render(world,camera),lighting,viewport?.eye)
   if(warm){
    renderer.setRenderTarget(null)
    return
@@ -179,7 +180,9 @@ export function sensor(renderer){
    sun.set(.5+.5*sun.x,.5+.5*sun.y,inside?2/camera.projectionMatrix.elements[5]:0)
   }else sun.z=0
   age+=dt
-  if(manual||ev==null||!pending&&age>=.1){
+  // Reading the meter back waits for the GPU's queue, which a headset feels.
+  const every=renderer.xr.isPresenting?.5:.1
+  if(manual||ev==null||!pending&&age>=every){
    renderer.setRenderTarget(meter)
    sample.render(renderer)
   }
@@ -187,7 +190,7 @@ export function sensor(renderer){
    renderer.readRenderTargetPixels(meter,0,0,...meterSize,bytes)
    read()
    ev??=target
-  }else if(!pending&&age>=.1){
+  }else if(!pending&&age>=every){
    age=0;pending=true
    renderer.readRenderTargetPixelsAsync(meter,0,0,...meterSize,bytes).then(read).finally(()=>{pending=false})
    // r180 leaves the pack buffer bound while waiting for its fence, then

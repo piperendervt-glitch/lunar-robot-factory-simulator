@@ -25,6 +25,8 @@ export function preset(level='high',auto=false){
  return {preset:auto?'auto':level,level,...Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v[i]])),
   ...Object.fromEntries(photoOptions.map(k=>[k,false]))}
 }
+// Of the photographic options a headset can only afford traced sunlight.
+export const headset=g=>g?.rayTracing&&g.shadow>0?{rayTracing:true,headset:true}:null
 export function preferences(saved){
  if(!manualLevels.includes(saved?.level))return preset('high',true)
  const g=preset(saved.level,saved.preset==='auto')
