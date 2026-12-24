@@ -18,7 +18,7 @@
 
 ## 遊び方
 
-1. [ゲーム本体](https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/raw/refs/heads/main/play/LunarRobotFactorySimulator.html)（約 43 MB の HTML 1 個）を保存します。文字の羅列が表示されたら、拡張子 .html で保存してください。
+1. [ゲーム本体](https://github.com/piperendervt-glitch/lunar-robot-factory-simulator/releases/download/v0.10.0-beta.1/LunarRobotFactorySimulator.html)（約 43 MB の HTML 1 個）を保存します。
 2. パソコンの Chrome でファイルを開きます。インストールも登録も不要で、ゲームは通信をしません。
 3. **最初の着陸から** を選びます。
 
