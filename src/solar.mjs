@@ -5,6 +5,7 @@ import {ground,NEAR_ICE,SCALE} from './terrain.mjs'
 import {RADIUS,HINGE,OPEN,NOSE_BASE,NOSE_LENGTH,noseRadius} from './hatch.mjs'
 import {towerHub} from './ridge.mjs'
 import {buildingBoxes} from './building-space.mjs'
+import {yardView} from './yards.mjs'
 
 export const RECEIVER=[-2.7,0,2.45]
 // The traverser on cell zero projects farther north than a standard rail.
@@ -16,9 +17,15 @@ function deckSun({pitch=0,roll=0},{x=0,y=0,z}){
  const cp=Math.cos(pitch),sp=Math.sin(pitch),cr=Math.cos(roll),sr=Math.sin(roll),v=z*cr-y*sr
  return [x*cp-v*sp,y*cr+z*sr,x*sp+v*cp]
 }
-function surfacePoint({pitch=0,roll=0,sink=0},[x,y,z]){
+function surfacePoint({pitch=0,roll=0,sink=0,yard:o},[x,y,z]){
  const cp=Math.cos(pitch),sp=Math.sin(pitch),cr=Math.cos(roll),sr=Math.sin(roll),v=cp*z-sp*x
- return [cp*x+sp*z,cr*y-sr*v,sr*y+cr*v-sink]
+ return o?[cp*x+sp*z+o.x,cr*y-sr*v+o.y,sr*y+cr*v-sink+o.z]:[cp*x+sp*z,cr*y-sr*v,sr*y+cr*v-sink]
+}
+const worldRay=({pitch,roll},d)=>surfacePoint({pitch,roll},d)
+// A world point in the axes of the lander's deck or of a yard.
+function bodyPoint(w,[x,y,z]){
+ const o=w.yard
+ return deckSun(w,o?{x:x-o.x,y:y-o.y,z:z-o.z+(w.sink||0)}:{x,y,z:z+(w.sink||0)})
 }
 // Centimetre terrain query at a fixed receiver. Ray/box tests above deck
 // retain full precision. Quantizing the eye keeps tiny changes of attitude
@@ -68,7 +75,7 @@ function hit(p,d,end,box){
  return true
 }
 const center=c=>[c.x+(c.slide?.x||0),c.y+(c.slide?.y||0),c.z+1.94]
-const ridgePoint=(w,t,z=towerHub(w,t))=>deckSun(w,{x:t.x,y:t.y,z:z+(w.sink||0)})
+const ridgePoint=(w,t,z=towerHub(w,t))=>bodyPoint(w,[t.x,t.y,z])
 // For specular reflection the normal bisects the directions to the Sun
 // and the receiver. An exactly opposed pair has zero projected area.
 function aim(origin,sun,target){
@@ -109,16 +116,30 @@ function plateHit({o,n,u,v,half,height=1},p,d,end){
   Math.abs((x*v[0]+y*v[1]+z*v[2])-t*dot(d,v))<=height
 }
 function sight(w,source,sun,target,slot,blocked){
+ const own=occluders(w,source,sun,target,slot,blocked)
+ // Joined frames exchange heat within one body. Sunlight can be cut off
+ // by the lander or by any other yard, each at its own attitude.
+ if(!w.yards?.length||target)return own
+ const ray=sun&&worldRay(w,sun)
+ const rest=[...(w.yard?[w.host]:[]),...w.yards.filter(y=>y!==w.yard).map(y=>yardView(w.host||w,y))].map(v=>
+  ({v,clear:occluders(v,null,ray&&deckSun(v,{x:ray[0],y:ray[1],z:ray[2]}),null,undefined,null,true)}))
+ return (p,d,end=Infinity)=>{
+  if(!own(p,d,end))return false
+  const a=surfacePoint(w,p),[x,y,z]=worldRay(w,d)
+  return rest.every(({v,clear})=>clear(bodyPoint(v,a),deckSun(v,{x,y,z}),end))
+ }
+}
+function occluders(w,source,sun,target,slot,blocked,alone){
  const boxes=[],plates=[]
- const buildings=buildingBoxes(w)
- if(w.equipment&&sun){
+ const buildings=alone?null:buildingBoxes(w)
+ if(w.equipment&&sun&&!w.yard){
   const [u,v]=axes(sun)
   for(let i=w.equipment.reactor&&!w.realism?.remote?1:0;i<=w.equipment.solar;i++)if(i!==slot){
    const scale=i?1:Math.sqrt(1000/(6*.3*SOLAR))
    plates.push({o:shipPanels[i],n:sun,u,v,half:1.5*scale,height:scale})
   }
  }
- if(w.winter?.towers.length)for(const t of w.winter.towers){
+ if(w.winter?.towers.length&&!alone)for(const t of w.winter.towers){
   if(!t.ready||t===source)continue
   const o=ridgePoint(w,t),foot=ridgePoint(w,t,ground(t.x,t.y,w))
   const n=sun||up,[u,v]=axes(n)
@@ -147,14 +168,13 @@ function sight(w,source,sun,target,slot,blocked){
  }
  return (p,d,end=Infinity)=>{
   // All lander components are west of the starter rail.
-  if(p[0]<0||d[0]<0)for(const [i,box] of ship.entries()){
+  if(!w.yard&&(p[0]<0||d[0]<0))for(const [i,box] of ship.entries()){
    if(w.equipment&&((i===3&&!w.equipment.rails)||(i===5&&!w.equipment.sieve)||(i===6&&!w.equipment.furnace)))continue
    if(hit(p,d,end,box))return false
   }
   for(const box of boxes)if(hit(p,d,end,box))return false
   if(buildings){
-   const origin=surfacePoint(w,p),ray=surfacePoint(w,d)
-   ray[2]+=w.sink||0
+   const origin=surfacePoint(w,p),ray=worldRay(w,d)
    for(const box of buildings)if(hit(origin,ray,end,box))return false
   }
   for(const plate of plates)if(plateHit(plate,p,d,end)){
@@ -192,7 +212,7 @@ function sameScene(s,w,x,y,z){
     s.solar!==e.solar||s.reactor!==e.reactor||s.remote!==w.realism?.remote||
     s.furnace!==e.furnace||s.sieve!==e.sieve||s.rails!==e.rails||
     s.cells.length!==w.cells.length||s.rev!==w.rev||s.terrain!==w.terrain?.rev||
-    s.buildings!==w.buildings?.length||s.rooms.length!==(w.habitats?.length||0)||
+    s.buildings!==w.buildings?.length||s.yards!==attitudes(w)||s.rooms.length!==(w.habitats?.length||0)||
     s.towers.length!==(w.winter?.towers.length||0))return false
  for(let i=0;i<s.cells.length;i++){
   const a=s.cells[i],b=w.cells[i]
@@ -206,19 +226,20 @@ function sameScene(s,w,x,y,z){
  for(let i=0;i<s.rooms.length;i++)if(s.rooms[i]!==w.habitats[i].inflate)return false
  return true
 }
+const attitudes=w=>w.yards?.length?[w.host||w,...w.yards].map(y=>[y.pitch,y.roll,y.sink,!!y.tip]).join():undefined
 function scene(w,x,y,z){
  const e=w.equipment||{}
  return {x,y,z,roll:w.roll,pitch:w.pitch,sink:w.sink,rev:w.rev,terrain:w.terrain?.rev,
   solar:e.solar,reactor:e.reactor,remote:w.realism?.remote,furnace:e.furnace,sieve:e.sieve,rails:e.rails,
   cells:w.cells.map(b=>({id:b.id,k:b.k,x:b.x,y:b.y,z:b.z,h:b.h,dx:b.slide?.x,dy:b.slide?.y,aim:b.aim})),
   towers:w.winter?.towers.map(t=>({x:t.x,y:t.y,height:t.height,ready:t.ready}))||[],
-  buildings:w.buildings?.length,rooms:w.habitats?.map(h=>h.inflate)||[]}
+  buildings:w.buildings?.length,yards:attitudes(w),rooms:w.habitats?.map(h=>h.inflate)||[]}
 }
 function trackerView(w,sun){
  let key
  if(sun.az!=null){
   const x=Math.round(sun.x*1e5),y=Math.round(sun.y*1e5),z=Math.round(sun.z*1e5)
-  const saved=masks.get(w)
+  const saved=masks.get(w.yard||w)
   if(sameScene(saved?.key,w,x,y,z))return saved
   key=scene(w,x,y,z)
   const len=Math.hypot(x,y,z)
@@ -226,7 +247,7 @@ function trackerView(w,sun){
  }
  const light=deckSun(w,sun),[u,v]=axes(light)
  const view={key,light,u,v,panels:new Map()}
- if(key)masks.set(w,view)
+ if(key)masks.set(w.yard||w,view)
  return view
 }
 function trackerMask(w,c,sun,slot,hub,pass){

@@ -14,6 +14,7 @@ import {movingTool} from './machine-duty.mjs'
 import {rates} from './power.mjs'
 import {builderPoint,sockets,metalSockets} from './selection.mjs'
 import {cell,roverInventory} from './sim.mjs'
+import {placed} from './yards.mjs'
 import {contracts} from './contracts.mjs'
 import {incidentLabel,jobLabel} from './station-panel.mjs'
 import {machine} from './production-ui.mjs'
@@ -50,7 +51,7 @@ export function locate(w,{kind,id,x,y}){
    if(Object.hasOwn(metalSockets,id))return {x:metalSockets[id][0],y:-1.94,z:2.09}
    return Object.hasOwn(sockets,id)?{x:sockets[id],y:-1.43,z:1.295}:deckPoints[id]||winterBays.find(b=>b.id===id)
   case 'rover':return w.rovers[id]
-  case 'cell':return cell(w,id)
+  case 'cell':return placed(w,cell(w,id))
   case 'builder':return builderPoint(w,id)
   case 'site':return w.sites.find(a=>a.id===id)
   case 'lander':return w.landers[id]||w.order
@@ -73,7 +74,7 @@ function vehicle(w,kind,i,ui,bus){
  const idle=D('Idle','待機中')
  const state=h?.stripped?D('Stripped','部品取り済み'):h?.failed?D('Failure','故障'):w.tip?D('Offline','停止中'):
   w.maintenance?.active?.actor===id?jobLabel(w.maintenance.active,D):!builder&&r.damage>=1?D('Wrecked in a collision · needs repair','衝突で走行不能・車体の修理が必要'):condition?condition:!available(w,id)?D('Unavailable','使用不可'):
-  builder?w.lineWork?.who===i?w.lineWork.replace?D('Repairing route','路線を修理中'):w.lineWork.strip?D('Taking up route','路線を撤去中'):D('Laying route','敷設中'):w.lost.includes(i)?D('Lost','脱落'):!job?idle:
+  builder?w.lineWork?.who===i?w.lineWork.replace?D('Repairing route','路線を修理中'):w.lineWork.strip?D('Taking up route','路線を撤去中'):D('Laying route','敷設中'):w.lost.includes(i)?D('Lost','脱落'):w.driver?.shot?.who===i?D('Loading the mass driver','マスドライバーに積み込み中'):!job?idle:
    (job.stuck?D('Stopped','停止'):job.p<1?D('Firing','焼結中'):job.phase==='back'?D('Returning','基地に戻っています'):sidingStatus(job,D)||D('Handling','施工中'))+' #'+job.id:
   r.stale?D('No signal','通信途絶'):r.remote?D('Under manual control','遠隔操縦中'):r.stalled?D('Stuck','立ち往生'):
   r.retreat||r.jumpIn!=null||r.kwh===0||r.sliding||movingTool(r)||r.operation||r.cutDepth?roverState(w,r,i,D):
@@ -174,7 +175,7 @@ export function inspector(w,obj,ui){
  }else if(kind==='cell'&&at){
   title='#'+id+' · '+(at.k?name(at.k):stone.name(at.shape))
   info=line(D('Height','高さ'),at.h.toFixed(2)+' m')+line(D('Member','部材'),stone.name(at.shape))+
-   line(D('Sinter feed / imported','焼結材 / うち輸入'),Number((at.cost||0).toFixed(3))+' / '+Number((at.packedFeed||0).toFixed(3))+' kg')+reading(at)
+   line(D('Sinter feed / imported','焼結材 / うち輸入'),Number((at.cost||0).toFixed(3))+' / '+Number((at.packedFeed||0).toFixed(3))+' kg')+reading(cell(w,id))
   actions=view+button('anchor:'+id,D('Build / detach','建設・取り外し'),'hot')+
    (w.realism.structure?button('members',D('Stresses','応力一覧')):'')+(at.k?power:'')
   if(at.k==='reflector')actions+=button('aim:'+id+':'+(at.aim==='ice'?'furnace':'ice'),
@@ -307,7 +308,7 @@ export function notices(w,logs,{D,button,elapsed,txt,credits,workNotice,ryuguErr
     return button(e.id==='collectPod'?'pods':'ryugu','<time>'+time+'</time><b>⚠ '+message+'</b><small>→</small>','alarm')
    }
    if(e.type==='podStored')return button('pods','<time>'+time+'</time><b>'+txt(e.type)+'</b><small>→</small>')
-   const alarm=['lowBattery','coldPack','emptyPack','crewReport','crewWarning','crewWithdraw','broken','down','stalled','tilt','failure','jam','rail','power','linkDown','commandFailed','wearWarning','launchLost','landingLost'].includes(e.type)
+   const alarm=['lowBattery','coldPack','emptyPack','crewReport','crewWarning','crewWithdraw','broken','down','yardDown','stalled','tilt','failure','jam','rail','power','linkDown','commandFailed','wearWarning','launchLost','landingLost'].includes(e.type)
    if(e.type==='lowBattery'&&e.id)return button('jump:'+e.where,'<time>'+time+'</time><b>⚠ '+D(...batteryMessage(+e.id.slice(5)))+'</b><small>→</small>','alarm')
    return button('jump:'+e.where,'<time>'+time+'</time><b>'+(alarm?'⚠ ':e.c?'✓ ':'')+
     (e.c?D(...e.c.label)+'　+'+credits(e.cr):e.type==='blocked'?D('Rover route blocked','採掘ローバーの経路なし'):txt(e.type))+'</b><small>'+(e.id?incidentLabel(e.id,D)||e.id:'')+'　→</small>',alarm?'alarm':'')

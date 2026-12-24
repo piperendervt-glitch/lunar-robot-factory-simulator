@@ -83,7 +83,7 @@ function axis(w,d,shot,prediction,D){
  const valid=p=>p?.impact&&Number.isFinite(p.x+p.y)
  if(valid(short)&&valid(long))art+=path('M'+x(short)+','+y(short)+'L'+x(long)+','+y(long),danger+'a0',10)
  for(const p of [...d.depots||[],d.net,d.delivery])if(p){
-  const title=p===d.delivery?D('Net in transit','制動網を輸送中'):D('Receiver','制動網')
+  const title=p===d.delivery?D('Receiving gear in transit','受け取り設備を輸送中'):D('Receiving site','受け取り場所')
   art+='<g><title>'+title+' · '+metres(p.range)+'</title>'+
    path('M'+x(p)+','+y(p)+'m-11,-11h22v22h-22Z',ice,2,p===d.delivery?'4 3':'')+'</g>'
  }
@@ -184,7 +184,7 @@ export function driverMap(w,d,shot,{D}){
     '水色は15° ごとに地形から測量できる長さです。支えの強度は別に計算します。')
  if(q?.failure?.impact)note+=D(' At ¼ energy, largest miss among eight corner cases ',' ¼ エネルギー時の誤差 8 通りで最大 ')+metres(q.failureMiss)+
   D('. Red shading shows the warning area.','。赤の網掛けは警戒域。')
- if(d.net||d.delivery)note+=D(' Teal squares mark receivers. A dashed square means in transit.',' 水色の四角は制動網。破線は輸送中。')
+ if(d.net||d.delivery)note+=D(' Teal squares mark receiving sites. A dashed square means in transit.',' 水色の四角は受け取り場所。破線は輸送中。')
  return '<div class="driverMap" style="background:'+dark+';border:1px solid #2a4054;border-radius:7px;overflow:hidden;margin:12px 0">'+
   '<div style="display:flex;flex-wrap:wrap;align-items:center"><div style="flex:1.72 1 365px">'+axis(w,d,shot,q,D)+
   '</div><div style="flex:1 1 220px">'+closeUp(w,d,q,D)+'</div></div>'+

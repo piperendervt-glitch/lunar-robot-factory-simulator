@@ -470,13 +470,15 @@ function move(w,ctx,p,quiet){
 const testShot={kg:10,cargo:'feed',target:'test'}
 const shot={
  title:['Fire a test shot','試し撃ちをする'],
- gives:['Launches 10 kg of sintered material on the rail and catches it again at the end. Nothing leaves the base.','材料 10 kg をレールの上で加速し、端で受け止めます。外へは飛びません。'],
+ gives:['Speeds 10 kg of sintered material up on the rail and brakes it again. The cargo stays on the cart and comes back.','材料 10 kg を台車に載せて加速し、止めます。荷物は飛ばず、台車と一緒に戻ります。'],
  next(w,memo){
   const d=w.driver
   if(!d?.length)return need('There is no mass driver yet.','マスドライバーがまだありません。',['driverMap','Choose where to build it','建てる場所を選ぶ'])
-  if(d.shot)return wait({load:'Loading.',charge:'Charging the coils.',hold:'Ready to fire.'}[d.shot.phase]||'Firing.',{load:'積み込んでいます。',charge:'コイルに充電しています。',hold:'発射を待っています。'}[d.shot.phase]||'発射しました。')
-  if(memo.fired)return done('The test shot is over.','試し撃ちが終わりました。')
+  if(d.shot?.phase==='load'&&d.shot.who==null)return wait('Waiting for a builder robot to load the cargo.','荷物を積む建設ロボットの手が空くのを待っています。')
+  if(d.shot)return wait({cask:'Firing a shell for the cargo.',load:'A builder robot is loading the cargo.',charge:'Charging the coils.',hold:'Ready to fire.'}[d.shot.phase]||'On the rail.',{cask:'荷物を入れる容器を焼いています。',load:'建設ロボットが荷物を積み込んでいます。',charge:'コイルに充電しています。',hold:'発射を待っています。'}[d.shot.phase]||'レールの上を走っています。')
+  if(memo.fired)return done('The test is over and the cargo is back. For a real shot, first send a net from the detailed side.','試し撃ちが終わり、荷物が戻りました。実際に飛ばすには、詳細操作で先に受け取りの網を送ります。')
   const q=shotPlan(w,testShot)
+  if(q.err==='builder')return need('A builder robot has to load the cargo.','荷物を積む建設ロボットが必要です。',['easy:start:bring/builder','Order from Earth','地球から取り寄せる'])
   if(q.err)return need('The driver cannot fire now.','いまは発射できません。',['detail:driver','See the details','詳細を見る'])
   return send('driver',['fire',testShot],null,['Loading the test shot.','試し撃ちの準備を始めます。'],{mark:'fired'})
  }

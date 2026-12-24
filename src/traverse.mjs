@@ -117,7 +117,7 @@ export function routeCheck(w,start,end,r,footprint,guest){
  const obstacles=routeObstacles(w,r,footprint,guest)
  const debris=w.debris?.filter(p=>p.landed)||[],body=roverSeparation(r,r)/2
  const built=w.buildings?.length||w.habitats?.length||w.port?.bridge?.open||w.driver||
-  w.lineWork||w.ryuguLog?.landings?.length||debris.length
+  w.yards?.length||w.lineWork||w.ryuguLog?.landings?.length||debris.length
  function occupied(x,y,margin){
   return townBlocked(w,x,y,townClearance+margin)||debris.some(p=>debrisGap(p,x,y)<body+margin)
  }

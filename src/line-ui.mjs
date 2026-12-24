@@ -76,7 +76,8 @@ export function lineEditor(w,d,{D,ja,button,duration}){
   actions(pick('dock',D('Dock','ドック'))+pick('near',D('Near ice','近い氷'))+pick('ice',D('Ice 296 m','採氷点 296 m'))+
    pick('port',D('Pad','着陸場'))+(w.fission?pick('reactor',D('Reactor','原子炉')):'')+
    w.winter.towers.filter(t=>t.ready).map(t=>pick(t.id,D('Tower ','塔 ')+t.id)).join('')+
-   w.lines.filter(a=>a.ready&&a.hopper).map(a=>pick('stop'+a.id,'↳ #'+a.id)).join(''))+
+   w.lines.filter(a=>a.ready&&a.hopper).map(a=>pick('stop'+a.id,'↳ #'+a.id)).join('')+
+   (kind==='grid'?(w.yards||[]).filter(y=>!y.tip).map(y=>pick('yard'+y.id,D('Separate frame ','離れたフレーム ')+y.id)).join(''):''))+
   '<div class="routeXY"><input type="number" step=".1" aria-label="X" id="routeX" placeholder="X">'+
   '<input type="number" step=".1" aria-label="Y" id="routeY" placeholder="Y">'+pick('coords','＋')+
   button('routeUndo','↶','',!points.length,D('Remove last','末尾を削除'))+'</div>'+

@@ -596,6 +596,33 @@ export function carriage(i){
  C(0,0,.267,.177,.044,S);C(0,0,.302,.13,.039,col)
  C(0,0,.334,.099,.039,D)
 }
+// The set at right angles to the running wheels. It slides as one piece on
+// four screws in the end lips, so it stays apart from the photographed body.
+// Treads stand over the cross rails at x = +-.405 m of every frame.
+export function crossGear(){
+ for(let s of both){
+  B(s*.337,0,.205,.036,.62,.07,D,.008)
+  for(let j of both){
+   const y=RAIL.half*j,z=RAIL.radius
+   R([s*.342,y,z],[s*.372,y,z],.052,P,12)
+   R([s*.364,y,z],[s*.378,y,z],RAIL.flange,S,detailed?24:12)
+   R([s*.374,y,z],[s*.443,y,z],RAIL.radius,K,detailed?24:12)
+   R([s*.443,y,z],[s*.455,y,z],.048,P,10)
+   B(s*.337,y,.142,.036,.056,.128,P)
+   B(s*.402,.118*j,.037,.04,.046,.074,Z)
+   B(s*.37,.118*j,.09,.04,.03,.05,P)
+   C(s*.337,.105*j,.263,.013,.11,S,detailed?20:10)
+  }
+ }
+}
+// Fixed nut housings and the shared jack motor under each end lip.
+export function crossJack(){
+ for(let s of both){
+  for(let j of both)C(s*.337,.105*j,.262,.029,.034,D,detailed?24:12)
+  B(s*.337,0,.268,.05,.12,.046,'edb84d',.008)
+  R([s*.337,-.1,.268],[s*.337,.1,.268],.011,S,detailed?16:8)
+ }
+}
 // A quarter-cylinder cutting bucket, pivoted about its full-width torque tube.
 function bucket(b,width){
  if(!width){

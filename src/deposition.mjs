@@ -5,6 +5,7 @@ import {ground,excavate,paved} from './terrain.mjs'
 import {filmOffset,mirrorBeam} from './solar.mjs'
 import {fallout} from './impact.mjs'
 import {towerHub} from './ridge.mjs'
+import {bodies} from './yards.mjs'
 
 export const DESCENT_JETS=[[-6.2,-1.03],[-6.2,1.03],[-.85,-1.03],[-.85,1.03]]
 export const supplyRing=scale=>.6*scale
@@ -91,9 +92,8 @@ export function startPlume(w,l){
 // same receiver definitions for the quote and the moving world.
 function fastSheet(w,body,q,sun,apply){
  const risk={pv:0,film:0,radiator:0,optics:0,rover:0}
- const up=body.point(0,0,0)
- const rotate=n=>{
-  const p=body.point(...n)
+ const rotate=(n,at=body)=>{
+  const up=at.point(0,0,0),p=at.point(...n)
   return [p.x-up.x,p.y-up.y,p.z-up.z]
  }
  const light=[sun.x,sun.y,sun.z],v=EJECTA.speed
@@ -130,10 +130,10 @@ function fastSheet(w,body,q,sun,apply){
  }
  for(let i=0;i<=w.equipment.solar;i++)if(i||!w.equipment.reactor||w.realism?.remote)
   face('pv',body.point([-1.93,-4.43,-7.55][i],i?2.77:2.07,i?2.07:2.46),i?2:1.28,i?6:2.45,light,1000,i)
- for(const c of w.cells){
+ for(const {cells,body:at} of bodies(w,body))for(const c of cells){
   const x=c.x+(c.slide?.x||0),y=c.y+(c.slide?.y||0)
-  if(c.k==='solar'||c.k==='pv')face('pv',body.point(x,y,c.z+1.94),2,6,light,1000,c)
-  if(c.k==='film')face('film',body.point(x,y+filmOffset(c)+1.5,c.z+.2),.02,2.4,rotate([0,0,1]),50,c)
+  if(c.k==='solar'||c.k==='pv')face('pv',at.point(x,y,c.z+1.94),2,6,light,1000,c)
+  if(c.k==='film')face('film',at.point(x,y+filmOffset(c)+1.5,c.z+.2),.02,2.4,rotate([0,0,1],at),50,c)
   if(c.k==='mirror'||c.k==='reflector')face('optics',body.point(x,y,c.z+1.94),2,4,rotate(mirrorBeam(w,c,sun).normal),200,c)
  }
  if(w.winter?.towers.length)for(const t of w.winter.towers)if(t.ready)
@@ -217,13 +217,13 @@ function spray(w,body,x,y,z,dose,v,scale=0){
  if(!(dose>0))return
  const source=body.local(x,y,z),rise=v*v/(2*g)
  const range=scale?supplyReach(scale):2*rise
- function expose(owner,key,b,X=0,Y=0,Z=0){
+ function expose(owner,key,b,X=0,Y=0,Z=0,at=body,from=source){
   // Reject distant objects before testing each corner in world coordinates.
-  const dx=Math.max(0,Math.abs(source.x-X-b[0]-b[3]/2)-b[3]/2)
-  const dy=Math.max(0,Math.abs(source.y-Y-b[1]-b[4]/2)-b[4]/2)
-  if(dx*dx+dy*dy>(range+Math.max(0,source.z-Z-b[2]))**2)return
+  const dx=Math.max(0,Math.abs(from.x-X-b[0]-b[3]/2)-b[3]/2)
+  const dy=Math.max(0,Math.abs(from.y-Y-b[1]-b[4]/2)-b[4]/2)
+  if(dx*dx+dy*dy>(range+Math.max(0,from.z-Z-b[2]))**2)return
   for(let i=0;i<8;i++){
-   const p=body.point(X+b[0]+(i&1?b[3]:0),Y+b[1]+(i&2?b[4]:0),Z+b[2]+(i&4?b[5]:0))
+   const p=at.point(X+b[0]+(i&1?b[3]:0),Y+b[1]+(i&2?b[4]:0),Z+b[2]+(i&4?b[5]:0))
    const d=Math.hypot(p.x-x,p.y-y),h=p.z-z
    const fraction=scale?lowFan(w,x,y,z,p,d,v,scale):clamp((envelope(v,d)-h)/rise)/(1+d*d+h*h)
    if(fraction>0)(owner[key]??=Array(8).fill(0))[i]+=dose*fraction
@@ -236,9 +236,12 @@ function spray(w,body,x,y,z,dose,v,scale=0){
   const p=body.local(t.x,t.y,towerHub(w,t))
   expose(t,'plantDust',[-1.5,-.1,-1,3,.2,2],p.x,p.y,p.z)
  }
- for(const c of w.cells){
-  expose(c,'dust',frame(c.h),c.x,c.y,c.z)
-  if(c.k)expose(c,'plantDust',c.k==='film'?blanket:plant,c.x+(c.slide?.x||0),c.y+(c.slide?.y||0)+(c.k==='film'?filmOffset(c):0),c.z)
+ for(const {cells,body:at} of bodies(w,body)){
+  const from=at===body?source:at.local(x,y,z)
+  for(const c of cells){
+   expose(c,'dust',frame(c.h),c.x,c.y,c.z,at,from)
+   if(c.k)expose(c,'plantDust',c.k==='film'?blanket:plant,c.x+(c.slide?.x||0),c.y+(c.slide?.y||0)+(c.k==='film'?filmOffset(c):0),c.z,at,from)
+  }
  }
 }
 
@@ -290,18 +293,18 @@ export function supplyDust(w,body,left,dt){
 // The annuli cross the horizontal footprints of the receivers. Test the
 // live positions each step: a moving collector can miss or enter a ring.
 function receivers(w,body,visit){
- const deck=(type,key,x,y,z,owner=w)=>visit(type,key,body.point(x,y,z),owner)
+ const deck=(type,key,x,y,z,owner=w,at=body)=>visit(type,key,at.point(x,y,z),owner)
  deck('base','ship',-4.4,0,1.61)
  deck('base','garage',-1,-2.1,.8)
  if(w.equipment.sieve)deck('base','hopper',-2.7,-1.54,1.245)
  for(let i=0;i<=w.equipment.solar;i++)if(i||!w.equipment.reactor||w.realism?.remote)
   deck('pv',i,[-1.93,-4.43,-7.55][i],i?2.77:2.07,i?2.07:2.46)
- for(const c of w.cells){
-  deck('base','dust',c.x,c.y,c.z-c.h/2,c)
+ for(const {cells,body:at} of bodies(w,body))for(const c of cells){
+  deck('base','dust',c.x,c.y,c.z-c.h/2,c,at)
   if(!c.k)continue
   const film=c.k==='film',solar=c.k==='solar'||c.k==='pv'||c.k==='reflector'
   deck(film||solar?'pv':'base','plantDust',c.x+(c.slide?.x||0),
-   c.y+(c.slide?.y||0)+(film?filmOffset(c)+1.5:0),c.z+(film?.2:solar?1.94:.37),c)
+   c.y+(c.slide?.y||0)+(film?filmOffset(c)+1.5:0),c.z+(film?.2:solar?1.94:.37),c,at)
  }
  if(w.winter?.towers.length)for(const t of w.winter.towers)if(t.ready)visit('pv','plantDust',t,t)
  for(const r of w.rovers)visit('rover','',r,r)

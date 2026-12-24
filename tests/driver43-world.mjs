@@ -7,7 +7,7 @@ import {init,executeCommand,advanceTicks,restorePower,quote,rates} from '../src/
 import {collectorFree} from '../src/line-build.mjs'
 import {driverPlan} from '../src/driver-work.mjs'
 import {shotPlan,charger} from '../src/driver.mjs'
-import {parallelFeeds} from '../src/driver-load.mjs'
+import {parallelFeeds,cask} from '../src/driver-load.mjs'
 
 const dir='logs/driver43/',day=86400,start=performance.now()
 mkdirSync(dir,{recursive:true})
@@ -18,7 +18,8 @@ const w=state.w=load?restorePower(state.w):init({tier:'heavy',items:{
  reactor:1,battery:1,rover:1,builder:1,starter:1,rails:1,furnace:1,parts:1,core:4
 },realism:{preset:'intro'}})
 if(!load){
- w.feed=4560 // 4,300 kg payload + 260 kg for extra generation.
+ // 4,300 kg payload, 260 kg for extra generation and the cargo shells.
+ w.feed=4560+[10,300,1000,3000].reduce((kg,n)=>kg+cask(n),0)
  w.spares+=1200
  w.credits=5000
 }
@@ -98,7 +99,7 @@ function fly(kg){
  const p=trial?{target:'test'}:{target:'escape',kg,g:99.25}
  if(!trial){
   const c=d.customers.escape
-  const count=Math.ceil(kg/300)-(c?.units||0)-(c?.incoming?.units||0)
+  const count=Math.ceil((kg+cask(kg))/300)-(c?.units||0)-(c?.incoming?.units||0)
   if(count>0)issue('receiver',{...p,receiverUnits:count})
   until(()=>(d.customers.escape.incoming||d.customers.escape).ready<=w.t,5)
  }
@@ -136,7 +137,7 @@ function run(){
   if((w.driver?.length||0)<100*n)work({...alignment,banks:n<=3?1:9,supports:n<=3?2:12})
   if(n===3&&!rows.length)fly(10)
  }
- for(const [kg,bucket,banks,supports,feeds] of [[300,73,9,12,1],[1000,243,28,40,2],[3000,729,80,110,3]]){
+ for(const [kg,bucket,banks,supports,feeds] of [[300,77,10,13,1],[1000,251,29,42,2],[3000,745,82,114,3]]){
   if(rows.some(r=>r.kg===kg))continue
   if(w.driver.bucket!==bucket)work({work:'bucket',bucket})
   for(let at=0;at<3200;at+=100)if(w.driver.sections[at/100].banks<banks)work({work:'upgrade',at,banks,supports,feeds})
@@ -144,7 +145,7 @@ function run(){
   fly(kg)
  }
  assert.equal(w.driver.received,4300)
- assert.equal(w.feed,0)
+ assert.ok(Math.abs(w.feed)<1e-6)
  assert.equal(w.spares,200)
  assert.equal(w.cores,0)
  log('PASS 300 m to 3.2 km in a single settlement, 4.3 t received')

@@ -19,6 +19,9 @@ import {gunKg,siteRunning,deployTools,excavationQuote,beginSite,moveSkip} from '
 import {rock} from './deep.mjs'
 import {surveyed} from './lola.mjs'
 import {landerWall} from './traverse.mjs'
+import {yardKinds,yardStand,crewQuote,placeMember,liftMember,abandon,register} from './yard-build.mjs'
+import {yardOf} from './yards.mjs'
+import {issue,receive} from './sim.mjs'
 
 export const habKinds=['pod','tunnel','lock']
 export function advanceDraft(w,p){
@@ -69,6 +72,7 @@ function patchQuote(w,p){
 // Stand next to the bay, even when the centre is an uninflated envelope.
 // The crew works from the perimeter. Do not drive through completed bays.
 export function townStand(w,b){
+ if(b.plan)return yardStand(w,b)
  const sides=b.access==null?[[0,2],[2,0],[-2,0],[0,-2]]:[quarter(0,-2,b.access)]
  for(const [dx,dy] of sides){
   const p={x:b.x+dx,y:b.y+dy}
@@ -77,10 +81,18 @@ export function townStand(w,b){
  }
 }
 export function townQuote(w,p,delivery){
+ const frame=yardKinds.includes(p?.kind)
+ // An order for an existing yard names its frame, not a place on the map.
+ if(frame&&p.kind!=='yard'){
+  const y=yardOf(w,p.id),c=y?.cells.find(c=>c.id===p.id)
+  if(!c)return {err:'missing'}
+  p={...p,x:y.x+c.x,y:y.y+c.y}
+ }
  if(!p||![p.x,p.y].every(Number.isInteger)||!surveyed(p.x,p.y))return {err:'range'}
  const {kind,x,y}=p,hab=habKinds.includes(kind),transfer=['stow','retrieve'].includes(kind)
  const patch=kind==='resupplyPatch'||kind==='deliverSeals',probe=kind==='probe'
- const q=delivery??(probe?{parts:{earthBorer:1},seconds:6,err:townBlocked(w,x,y,1)||dist(dock,p)>95?'site':''}:
+ const carrier=w.metal.builders[Array.from({length:w.equipment.builder},(_,i)=>i).find(i=>crewFree(w,i))]?.mass||60
+ const q=delivery??(frame?crewQuote(w,p,vehicle(lead(w)).cap-carrier):probe?{parts:{earthBorer:1},seconds:6,err:townBlocked(w,x,y,1)||dist(dock,p)>95?'site':''}:
   hab?habitatQuote(w,p):patch?patchQuote(w,p):transfer?storageQuote(w,p):architectureQuote(w,p))
  if(!q.parts)return q
  if(q.method)excavationQuote(w,q,p)
@@ -88,21 +100,26 @@ export function townQuote(w,p,delivery){
  const assigned=delivery?.who??-1
  const who=Array.from({length:w.equipment.builder},(_,i)=>i).find(i=>(assigned===-1||i===assigned)&&crewFree(w,i))
  const builderKg=w.metal.builders[who]?.mass||60
- const kg=mass(q.parts),bays=[]
- if(transfer){
+ const kg=frame?q.kg:mass(q.parts),bays=[]
+ if(frame)bays.push(...q.bays||[])
+ else if(transfer){
   const door=w.buildings.find(a=>a.kind==='door'&&!a.level&&!a.broken&&a.x===x&&a.y===y)||
    w.habitats.find(a=>a.use==='store'&&a.method&&!a.broken&&a.x===x&&a.y===y)
   if(!door)q.err||='site'
   bays.push({x,y,seconds:q.seconds+(door?.method?4:0),kg,access:door?.method?undefined:door?.rot})
  }else if(delivery){
-  const loads=[]
-  for(const [k,n] of Object.entries(q.parts)){
+  const loads=[],crate=q.track??q.parts
+  if(q.run){
+   bays.push(...q.run)
+   q.seconds+=q.run.reduce((s,b)=>s+b.seconds,0)
+  }
+  for(const [k,n] of Object.entries(crate)){
    if(Object.hasOwn(w.metal.stock,k)){
     const m=n*metalMass[k],count=Math.ceil(m/Math.max(1,vehicle(lead(w)).cap-builderKg))
     for(let i=0;i<count;i++)loads.push({kg:m/count,volume:m/count/SOIL.rho,earth:0})
    }else for(let i=0;i<n;i++)loads.push({kg:freight[k].mass,volume:freight[k].volume,earth:freight[k].mass})
   }
-  bays.push({x,y,seconds:q.seconds,kg,loads})
+  bays.push({x,y,seconds:12,kg:mass(crate),loads})
  }else if(hab||patch||probe){
   const loads=packHabitat(q.parts,vehicle(lead(w)).cap-builderKg)
   if(q.shell==='iron')loads.unshift({kg:gunKg,volume:.04,earth:0,gun:true})
@@ -159,7 +176,7 @@ export function saveBlueprint(w,p){
 export function startTown(w,p,send,quote){
  const q=quote??townQuote(w,p)
  if(q.err)return q.err
- const r=lead(w)
+ const r=lead(w),frame=yardKinds.includes(p.kind)
  if(!send(w,r,dock))return 'route'
  const j=w.lineWork={town:true,id:w.uid++,plan:{...p},who:q.who,builderKg:q.builderKg,bays:q.bays,
   onDeck:0,
@@ -170,6 +187,8 @@ export function startTown(w,p,send,quote){
   j.plan={...site,outlet:p.outlet||0}
   deployTools(w,j,q)
  }
+ if(frame&&p.kind!=='yardStrip')register(w,j,q)
+ if(q.takes){j.kit=issue(w,q);j.onDeck=q.earth}
  if(p.kind!=='retrieve')for(const [k,n] of Object.entries(q.parts)){
   if(k==='feed'||k==='tailings')w[k]=Math.max(0,w[k]-n)
   else if(Object.hasOwn(w.metal.stock,k)){
@@ -217,6 +236,7 @@ export function townArm(w,r,seconds,send,event){
    if(p.kind==='retrieve')for(const tin of j.tins){
     w.equipment[tin.key]++;s.dock.push(tin)
    }
+   if(j.taken){receive(w,j.taken);delete j.taken}
    delete r.lineBuilder
    r.load=0;r.watts=60;w.fixedRev=-1
    if(!b){
@@ -242,7 +262,7 @@ export function townArm(w,r,seconds,send,event){
   else j.stored-=kg
   return go('unload',townStand(w,b))
  }
- if(dist(r,b)>2.12)return go(j.phase,townStand(w,b))
+ if(dist(r,b)>(b.reach||2.12))return go(j.phase,townStand(w,b))
  if(others(w).some(a=>Math.abs(a.x-b.x)<1.58&&Math.abs(a.y-b.y)<1.58)){
   r.stalled=true;event(w,'stalled');return
  }
@@ -275,14 +295,23 @@ export function townArm(w,r,seconds,send,event){
   j.phase='handover'
  }
  if(j.phase==='handover'){
-  if(p.kind==='probe'){
+  if(b.member){
+   // Something hit the frame while the part was on its way.
+   if(!placeMember(w,j,b))r.load+=abandon(w,j,b)
+  }else if(b.back){
+   if(!liftMember(w,j,b)){j.bays.shift();return go('return',dock)}
+   r.load+=b.back
+  }else if(p.kind==='probe'){
    const {bearing,hard}=rock(w,{x:p.x,y:p.y,depth:2,support:false})
    ;(w.bores??=[]).push({x:p.x,y:p.y,bearing,hard,t:w.t})
    j.returnProbe=true;r.load+=freight.earthBorer.mass
+  }else if(b.feeder){
+   w.driver.feeder++
+   w.rev++
   }else if(p.kind==='driver'){
    const job=w.driver.job
    job.installed=w.driver.length?0:130
-   job.stored=j.kg-job.installed
+   job.stored=b.kg-job.installed
    loadTrain(w.driver)
    if(j.pairs)job.pairs=j.pairs
   }else if(p.kind==='deliverSeals'){

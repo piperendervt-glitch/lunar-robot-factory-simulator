@@ -17,6 +17,7 @@ import {driverPoint} from './driver-physics.mjs'
 import {installed} from './driver-chart.mjs'
 import {dangerRadius} from './driver.mjs'
 import {podRadius,podOnGround} from './town-space.mjs'
+import {yardPose} from './yards.mjs'
 
 const {sin,cos,PI}=Math
 const ice='#8ff2ee',gold='#ffbf63',white='#ecf6ff',ink='#101d2a',edge='#879eaa'
@@ -213,6 +214,14 @@ export function mapView(canvas){
    if(build)p[1]-=pixels*(z-(centre.z||0))*cos(u.alt)
    return p
   }
+  const yardPost=y=>{
+   const at=yardPose(y)
+   return (x,Y,z)=>{
+    const p=project(at.point(x,Y,z))
+    if(build)p[1]-=pixels*(y.z+z-(centre.z||0))*cos(u.alt)
+    return p
+   }
+  }
   const extent=2*Math.hypot(Math.max(W-x0,x0),Math.max(H-y0,y0))/pixels
   const grid=[.5,1,2,5,10,20,50].find(n=>pixels*n>=44)||50
   g.save()
@@ -251,11 +260,17 @@ export function mapView(canvas){
    else box(0,0,2,2,ghost?null:p.sand?'#614e39':'#464749',col)
    g.restore()
   }
+  function frameSymbol(x,y){
+   g.save();g.setLineDash([.12,.06])
+   box(x,y,.96,.96,null,u.buildPreview.err?'#ff846d':ice)
+   g.restore()
+  }
   for(const p of w.buildings||[])planSymbol(p)
   for(const h of w.habitats||[])planSymbol(h)
   if(!u.clean&&u.buildPreview){
    const q=u.buildPreview
-   for(const p of q.pieces||(q.plan?[q.plan]:[]))planSymbol(p,true)
+   if(q.yard?.cells)for(const c of q.yard.cells)frameSymbol(q.yard.x+c.x,q.yard.y+c.y)
+   else for(const p of q.pieces||(q.plan?[q.plan]:[]))planSymbol(p,true)
   }
   if(w.rovers.length)for(const s of w.sites){
    if(s.m<=0)continue
@@ -475,11 +490,14 @@ export function mapView(canvas){
   g.restore()
   // Plan view with a small vertical offset for each level in Build.
   const cells=[...w.cells].sort((a,b)=>a.z-b.z)
+  const tops=(w.yards||[]).map(y=>({y,cells:[...y.cells].sort((a,b)=>a.z-b.z),post:yardPost(y)}))
+  const site=u.preview?.yard!=null&&tops.find(t=>t.y.id===u.preview.yard)
   for(const j of [...w.jobs,...w.railPlans||[]])if(j.dest&&!j.salvage&&!j.retreat&&!j.fixed){
    const {x,y,z}=j.dest,[a,b]=post(x,y,z)
    g.save();g.setLineDash([5,3]);box(a,b,pixels,pixels,'#7cd9ff55','#7cd9ff');g.restore()
   }
-  for(const c of [...cells,build&&u.preview?.dest]){
+  const drawn=[...cells.map(c=>[c,post]),...tops.flatMap(t=>t.cells.map(c=>[c,t.post])),[build&&u.preview?.dest,site?.post||post]]
+  for(const [c,post] of drawn){
    if(!c)continue
    const ghost=c===u.preview?.dest,selected=c.id===u.sel&&build
    const b=ghost?envelope(c):c
@@ -528,7 +546,10 @@ export function mapView(canvas){
    line([{x,y:y-32},{x:x-10*sin(a),y:y-32-10*cos(a)}],ice)
    text(x-15*sin(a),y-32-15*cos(a),'N',ice)
   }
-  const buildRay=(x,y)=>z=>mapDeckPoint(post,x,y,z+(u.k?0:u.h/2))
+  const buildRay=(x,y,yard)=>{
+   const y0=yard==null?null:w.yards?.find(a=>a.id===yard)
+   return yard!=null&&!y0?null:z=>mapDeckPoint(y0?yardPost(y0):post,x,y,z+(u.k?0:u.h/2))
+  }
   return {project,post,buildRay,ground:(x,y)=>project({x,y}),r:w.rovers.length?project(w.rovers[0]):[0,0,false]}
  }
  function pick(x,y,build,groundOnly=false){

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {cask} from '../src/driver-load.mjs'
 import {init,command,advanceTicks,plan,chassis,restorePower} from '../src/sim.mjs'
 import {fieldLaunch} from '../src/field.mjs'
 import {advanced33} from './advanced33.mjs'
@@ -166,13 +167,13 @@ for(const tier of ['small','medium','large']){
  assert.equal(d.bucket,10)
  const feed=w.feed
  issue(w,'driver',['fire',shot])
- assert.equal(w.feed,feed-10)
+ assert.ok(Math.abs(w.feed-(feed-10-cask(10)))<1e-9)
  until(w,day,()=>!d.shot)
  assert.equal(d.shots,shots+2)
  assert.equal(d.failures.length,1)
  assert.ok(!d.last.failure&&d.last.phase==='return')
  assert.equal(d.bucket,10)
- assert.equal(w.feed,feed)
+ assert.ok(Math.abs(w.feed-(feed-cask(10)))<1e-9)
  assert.equal(d.lost,10)
 }
 console.log('PASS 44 diagonal clearance, rerouting, idle blocked crew, notice, retry and old advanced repair through bucket return')

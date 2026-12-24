@@ -18,11 +18,14 @@ import {comparison,siteMeter} from './deep-ui.mjs'
 const shells={pod:'earthPod',tunnel:'earthTunnel',lock:'earthLock'}
 const types={...blueprints,...buildingKinds}
 const title=(k,D)=>types[k]?D(types[k].en,types[k].ja):shells[k]?itemName(shells[k],D(false,true)):
- k==='iron'?D('Lunar shell','月で作った殻'):k==='probe'?D('Pilot bore','試掘'):k==='blueprint'?D('Blueprint','青写真'):k==='resupplyPatch'?D('Patch','補修材'):D('Electronics','電子部品')
+ k==='yard'?D('Separate frame','離れたフレーム'):k==='iron'?D('Lunar shell','月で作った殻'):k==='probe'?D('Pilot bore','試掘'):k==='blueprint'?D('Blueprint','青写真'):k==='resupplyPatch'?D('Patch','補修材'):D('Electronics','電子部品')
 export const townToken=(key,D)=>title(key,D)
 export const townDraft=(kind,x=6,y=-9)=>({kind,x,y,level:0,nx:1,ny:1,rot:0,material:'ceramic',
  shell:'cloth',method:'',depth:2,mm:1.5,use:'home',outlet:0,support:false,insulated:false,
- sand:kind==='store'?.08:kind==='shield'?.125:0,mode:'air',window:false,patch:false,extended:false,chain:false,index:0})
+ sand:kind==='store'?.08:kind==='shield'?.125:0,mode:'air',window:false,patch:false,extended:false,chain:false,index:0,
+ ...(kind==='yard'?{nx:2,ny:2,h:1}:{})})
+export const yardCard=(D,card)=>card('town:yard',title('yard',D),
+ D('Start frames away from the lander · foundation or bare ground','着陸船から離れた場所に始める・基礎か地面の上'))
 export function townCards(w,section,{D},card){
  if(section==='living'){
   for(const k of habKinds){
@@ -36,6 +39,7 @@ export function townCards(w,section,{D},card){
   card('supply',D('Resupply','補給便'),D('Import shells, fittings, N₂ and water','殻・枠・窓・窒素・水を輸入'))
   return
  }
+ yardCard(D,card)
  for(const k of Object.keys(types))card('town:'+k,title(k,D),blueprints[k]?
   D('Example · ','手本 ・ ')+blueprints[k].pieces.length+D(' pieces',' 部材'):k==='crane'?D('4 m reach','作業半径 4 m'):D('2 m bay','2 m 区画'))
  for(const [i,t] of w.blueprints.entries())card('town:blueprint:'+i,D('Blueprint ','青写真 ')+escapeHTML(t.name),t.pieces.length+D(' pieces',' 部材'))
@@ -57,6 +61,8 @@ const errors={
  taken:['Bay occupied','既設部材と干渉'],builder:['Free a builder','結合ロボットが必要'],rover:['Free and charge the site rover','工事担当の採掘ローバーの待機・充電が必要'],
  lock:['Base offline','基地が停止しています'],missing:['No matching bay','対象区画なし'],stock:['Missing stock','資材不足'],
  furnace:['Furnace required','焼結炉が必要'],busy:['Shared tools busy','共用機器が稼働中'],route:['No access','現場の進入路なし'],
+ ship:['Too close to the lander','着陸船に近すぎます'],pad:['Keep the landing area clear','着陸の場所を空けてください'],high:['Too high for the arm on the rover','ローバーに乗ったロボットのアームが届きません'],
+ down:['Base tipped','基地が転倒しています'],
  invalid:['Check material and dimensions','材料と寸法を確認'],crane:['Crane required within 4 m','4 m 以内にクレーンが必要'],space:['Interference','設備と干渉']}
 const failureModes={
  foundation:['Missing foundation','基礎なし'],support:['Missing bearing','支持不足'],buckling:['Buckling','柱の座屈'],
@@ -73,6 +79,34 @@ function shellOptions(w,p,D){
    (p.method==='adit'?check('support',D('Shoring','支保工'),p):'')+
    choices('outlet',D('Spoil','ずり'),[[0,leadLabel(w,D)],...line.map(l=>[l.id,'#'+l.id])],p.outlet):'')
 }
+// A foundation is level and hard. Bare ground gives way until enough feet
+// bear, and the player decides whether that lean is acceptable.
+function yardEditor(w,p,ui){
+ const {D,button,duration}=ui
+ const q=townQuote(w,p),deg=x=>num(x*180/Math.PI,2)+'°'
+ let html='<small>'+D('Click the ground for the first corner. The crew sets one frame at a time.','地面をクリックして最初の角を決めます。フレームは1つずつ運んで組みます。')+'</small>'+
+  '<div class="routeOpts townFields">'+field(p,'x','X',-17678,17678)+field(p,'y','Y',-17678,17678)+
+  field(p,'nx',D('Frames X','東西の数'),1,6)+field(p,'ny',D('Frames Y','南北の数'),1,6)+
+  '<label>'+D('Height','高さ')+' <input name="h" type="number" value="'+p.h+'" min="0.3" max="1.5" step="0.1"> m</label></div>'
+ if(!q.incomplete&&q.bays){
+  html+=pair(D('Crew','担当'),leadLabel(w,D)+D(' + builder ',' ＋ 結合ロボット ')+(q.who==null?'—':builderLabel(q.who)))+
+   pair(D('Mass / runs','質量・往復'),num(q.kg)+' kg · '+q.trips+D(' trips',' 往復'))+
+   pair(D('Nominal time','工期の目安'),duration(q.eta||0))+routeBill(w,q,townStock,n=>num(n,Number.isInteger(n)?0:2),ui)+
+   pair(D('Widest gap under a foot','足の下の最大の隙間'),num(q.gap*1000,0)+' mm')+
+   pair(D('Lean when it rests','置いたあとの傾き'),deg(q.tilt))+pair(D('Peak load','最大負荷率'),num(100*q.load,0)+'%')
+  const bad=q.warnings.map(k=>({tip:D('Tipping over is predicted.','倒れる予測です。'),load:D('A part is predicted to break.','部材が壊れる予測です。')})[k]).filter(Boolean)
+  if(bad.length)html+='<div class="caution">'+bad.join(' ')+'</div>'
+  if(q.gap>.01)html+='<small>'+D('To stand level, grade the ground and lay a foundation first.','水平に置くには、先に地面をならして基礎を敷きます。')+'</small>'
+ }
+ if(q.err)html+='<small class="red">'+(errors[q.err]?D(...errors[q.err]):q.err)+'</small>'
+ html+=row(button('townLay',D('Build','施工を指示'),'hot',!!q.err)+button('town:base',D('Lay a foundation','基礎を敷く'))+button('category:structure',D('Catalog','建設一覧')))+
+  '<small>'+D('Once the first frame stands, add frames, solar panels, batteries and heat blocks in Build. Join it to the base with a power link to share electricity.',
+   '最初のフレームが立てば、「建設」から隣のフレーム、太陽電池、蓄電池、蓄熱ブロックを足せます。基地と電気をやり取りするには連系線でつなぎます。')+'</small>'
+ return {html,q}
+}
+// Parts of a yard under way. The order names the part, not a building.
+const siteTitle=(j,D)=>j.plan.shell?D('Rigid vessel','剛体与圧区画'):j.plan.kind==='yardPart'?D('Part for a separate frame','離れたフレームの部材'):
+ j.plan.kind==='yardStrip'?D('Taking a part off','離れたフレームの取り外し'):title(j.plan.kind,D)
 export function townEditor(w,p,ui){
  const {D,ja,button,duration}=ui,k=p.kind,hab=habKinds.includes(k),blue=k==='blueprint'
  const head=t=>'<div class="spread"><h2>'+(k==='rooms'||k==='retrieve'||k==='stow'||k==='resupplyPatch'||k==='deliverSeals'?'':townIcon(w,p,t))+t+'</h2>'+button('m:base',D('Close','閉じる'))+'</div>'
@@ -88,7 +122,13 @@ export function townEditor(w,p,ui){
    (h?fold('visit',D('Construction and visits','建設と内部見学'),row(actions)):row(actions))+
    (w.habitats.length?fold('rooms',D('Select room or checklist','部屋や点検表を選ぶ'),rooms):'')}
  }
- const q=townQuote(w,p),j=w.lineWork?.town?w.lineWork:null
+ const j=w.lineWork?.town?w.lineWork:null
+ const crew=()=>j?pair(D('Site','施工中'),siteTitle(j,D)+' · '+j.trip+' / '+j.trips)+pair(D('Phase','工程'),D(j.phase,phases[j.phase])+' · '+num(j.installed)+' / '+num(j.kg)+' kg')+blockedWork(w,D,button):''
+ if(k==='yard'){
+  const {html,q}=yardEditor(w,p,ui)
+  return {html:head(title(k,D))+html+crew(),preview:q}
+ }
+ const q=townQuote(w,p)
  const material=choices('material',D('Material','材料'),Object.entries(materials).map(([k,m])=>[k,D(m.en,m.ja)]),p.material)
  const options=hab?choices('mode',D('Pressure','内圧'),[['air','101.3 kPa'],['mix','70 kPa'],['oxygen','34.45 kPa · O₂']],p.mode)+
   check('patch',D('Patch','補修材'),p)+check('window',D('Window','窓'),p)+check('extended',D('95 m service','配管延長'),p)+shellOptions(w,p,D):k==='probe'?'':
@@ -114,8 +154,7 @@ export function townEditor(w,p,ui){
  if(hab&&q.dig)html+=siteMeter(w,q,D)
  if(q.err)html+='<small class="red">'+(errors[q.err]?D(...errors[q.err]):q.err)+'</small>'
  html+=row(button('townLay',D('Build','施工を指示'),'hot',!!q.err)+button('category:'+(hab?'living':'architecture'),D('Catalog','建設一覧'))+button('register',D('Assign','登録')))
- if(j)html+=pair(D('Site','施工中'),(j.plan.shell?D('Rigid vessel','剛体与圧区画'):title(j.plan.kind,D))+' · '+j.trip+' / '+j.trips)+pair(D('Phase','工程'),D(j.phase,phases[j.phase])+' · '+num(j.installed)+' / '+num(j.kg)+' kg')
- if(j)html+=blockedWork(w,D,button)
+ html+=crew()
  if(j?.plan.shell==='iron'||j?.dig)html+=pair(D('Tool / energy','機具・積算'),num(j.siteKW,2)+' kW · '+num(j.siteKWh,2)+' kWh')+
   (j.dig?pair(D('Excavated / wear','掘削量・刃の摩耗'),num(j.excavated/1000,2)+' t · '+num(100*j.wear)+'%'):'')
  if(j?.dig){

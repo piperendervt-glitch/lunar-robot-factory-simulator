@@ -372,7 +372,8 @@ The two flight planners share unit masses and packing volumes in `src/supply.mjs
 | 120 g launch cradle | 12 | 0.04 | 11 | 64 | 0 | 1 |
 | Excavation head, skip & shaft hoist | 92 | 0.22 | 41 | 64 | 0 | 1 |
 | Sealed flight tank | 1 | 0.01 | 0.5 | 64 | 0 | 1 |
-| Erector, bucket and dock feeder | 130 | 0.24 | 25 | 64 | 0 | 1 |
+| Erector, bucket and loading hoists | 130 | 0.24 | 25 | 64 | 0 | 1 |
+| Buried conveyor, 5 m | 42 | 0.1 | 3 | 64 | 0 | 1 |
 | Coils and guides, 10 m | 99 | 0.12 | 2 | 64 | 0 | 1 |
 | Solid-state switching rack | 25 | 0.04 | 8 | 64 | 0 | 1 |
 | Flywheel bank | 100 | 0.18 | 10 | 64 | 0 | 1 |
@@ -731,7 +732,7 @@ Related research on electrical connections in robotic lattice assembly is availa
 
 - The final nine seconds of the camera timeline keep the vehicle horizontal. Four downward-facing engines brake the descent. The axial vacuum bell stays cold. The struts swing away from the hull and the shoes deploy before touchdown at 3.85 s. Both the drawing and the solver put the forward shoes at x = −1.93 m to clear the hopper and bay. The simulation takes over when the player starts operations.
 - Both halves of the ogive and cargo shell open on dorsal hinges and travel aft on a lifting rail. Folding supports separate the hinge axes and the doors rotate farther to expose the lined faces to space. The rover rides inside its bay on a lateral slide. The hopper moves out from under the furnace. Once clear, the bay lowers, the bridge and starter frame settle onto their guides and the two loaded carriages roll to their cradles. The furnace has two sliding side beams and an open top.
-- A fixed-size part is revealed at the sintering plane. The next print waits on the bed while the other carriage returns. The flanged wheels follow the deck, traverser and frame rails, turning at the crossings. The shoulder and wrist bearings move two rigid 1.2 m links. The spreader grips both frame rails or seats on a module. Pickup takes 4 s, placement 4 s and release 1.5 s.
+- A fixed-size part is revealed at the sintering plane. The next print waits on the bed while the other carriage returns. The flanged wheels follow the deck, traverser and frame rails. At a crossing the carriage stops, two screw jacks lower a second wheel set at right angles and the first set lifts clear. The body keeps its heading. The shoulder and wrist bearings move two rigid 1.2 m links. The spreader grips both frame rails or seats on a module. Pickup takes 4 s, placement 4 s and release 1.5 s.
 - The first rover and newly built rovers leave through the same opening. Individual shutter slats turn onto a guide under the roof. Six grouser wheels rotate with rim travel. The chassis follows a plane fitted to the six contact patches. The rocker and bogie pivots have fixed relative angles. The wheel force model still samples one slope and omits the grousers.
 - The scoop uses two rigid 0.4 m links. At the dock a powered roller throws material from the bin to the grate along lunar gravity arcs. This is a visual illustration of transfer. The game credits the deposit immediately.
 - Supply vehicles unfold their legs and ramp during the final approach. They stay on site. A hoist transfers one load to a waiting collector. The game abstracts internal packing, assembly inside the bay and removal of installed parts. It does not solve collisions between arbitrary structures and the arms.
@@ -761,6 +762,8 @@ Use the modeled wheel geometry from `hardware.carriage`. Tread radius r = 80 mm,
 1. On a rail with vertical component s per metre of travel, remaining force divided by normal weight is μ' = min(0.30, 60 N / (mg n_z)) − |s|/n_z. A negative value stops the carriage. The friction coefficient and motor force are the existing limits. This checks adhesion at a seam in both directions.
 2. At step height d, the load moment arm about the corner is √(2rd − d²) and the horizontal push arm is r − d. Requiring √(2rd − d²) ≤ μ'(r − d) gives d_max = min(e, r(1 − 1/√(1 + μ'²))). At μ' = 0.30 this is 3.37 mm.
 3. At a symmetric change of direction in elevation through angle α, the assumed clearance condition is l tan(α/2) ≤ e. Thus α_max = 2 atan(e/l) = 0.09085 rad. Connected frame faces rotate together, so a uniform tilt produces no kink. At an offset seam the effective axle pitch change is atan(|ΔZ|/(2l)) while the axles straddle it. The step limit usually governs first. The exterior climbing face has its own clamped travel mode.
+
+Flanged wheels cannot steer, so the carriage carries two sets of four at right angles, as grid-storage robots do ([US 11772892](https://patents.google.com/patent/US11772892B2/en)). Each set has its own drive and only one is on a rail. Screw jacks with a **20 mm** clear height (assumed, twice the 10 mm flange) trade the sets at a crossing. The body rises 20 mm while the crossing set carries it and never yaws. A full stroke takes 15.7 s in Standard and Realistic, 1.57 s in Intro. Lifting 60 kg with a 60 kg load needs 120 × 1.624 × 0.02 = 3.9 J, 0.25 W over the Standard stroke, so it is inside the 0.3 kW active load. The second set, jacks and drives are inside the assumed 60 kg (78 kg cast on the Moon). `src/carriage.mjs` holds the stroke. The clearance conditions above apply to either set.
 
 The builder prefers a level route. If only a stepped route exists it brakes with its leading axle at the first impassable seam. An outbound job can return with its payload for reclamation. A blocked return requires the physical condition to change. The builders draw the existing 0.3 kW active load from the base bus.
 
@@ -3172,7 +3175,7 @@ PCではWASDで歩き、ドラッグで視線、Vで日よけ、Rで帰路を指
 * 敷地 A 東西・南北座標のまま、北から時計回りに方位を取る。地形は依頼 24 の `ground`。20 m 標本から 200 m 標本へ切り替わる既存の補間を使い、広域 DEM の極平射座標の両軸 ±12,500 m の外へ延長しない。方位候補は 15° 刻みで、同じ仰角を保ち、施工可能な 100 m 単位の長さを示す。地図の候補は地形による上限。建設時には既存の機体・建物を別途調べる。近傍地形の改変を含まない地球側の推定平面は、実測の根拠に使わない。
 * 起点はドックから 30 m 以内、南 5 m 以遠の整数座標、仰角 β は −5〜45°。基準地盤の 1 m 上から、直線上の長さ s に対する水平距離を d = s cos β とする。地形標高と比べる軸高は起点の標高＋1＋s sin β＋d²/(2R)。R は 1,737,400 m。月の曲率だけで 10 km 先では 28.78 m 沈む。最初の 200 m は 1 m ごと、3 km まで 5 m ごと、その先は 10 m ごとに調べ、地表からの軸高と 1 m の差を両端で平均する。負なら幅 2 m の掘割、0〜1 m なら同幅の盛土、それ以上は 10 m あたり 1 本相当の高架。掘割の深さ 12 m、高架の高さ 800 m までを想定。施工断面は専用の層に保持し、同じ土を備蓄に加えない。斜面の崩落、土留め、既存の地形格子全体の再生成は省略。
 * 100 m 区間ごとに 3,000 kg の基礎と橋脚延べ 1 m あたり 100 kg を焼結。切土・盛土は 1,500 kg/m³。切土を同じ区間の基礎や盛土にまわし、不足は脇の採土帯から掘り、余りは残土とする。掘削と盛土の各 1 kg に 2.5 kJ、焼結材 1 kg に 1.5 MJ、搬入機材 1 kg の取付けに 0.02 kWh を見込む。電動敷設機に掘削・成形・焼成・据付けの機構を含めた。高架は全高に比例させた簡略な見積もり。杭の支持力、風化、ばね変形、座屈、発射の反力に耐えるかを構造解析していない。
-* 機材をドックから既存の建築と同じ回収車・結合機で起点へ運ぶ。最初に地球製の敷設機、バケット、構内搬送機一式 130 kg。以降、地球製コイルと案内軌道の 10 m 箱を 10 箱、または月の板 600 kg、アルミ往復線 90 巻、ガラス 3 枚、繊維 12 kg で 100 m、どちらも 990 kg。敷設機がバケットの走路を使って 100 kg ずつ現場に送り、最後の端数を各便に均等配分する。敷設済みの端まで 0.5 m/s、0.6 kW、発着準備各 60 秒。6 kW で施工し、その便の資材に比例した長さを延ばして新しい端から戻る。走行と施工を同時には行わない。
+* 機材をドックから既存の建築と同じ回収車・結合機で起点へ運ぶ。最初に地球製の敷設機、バケット、積み込み用の巻上機一式 130 kg と、起点までの地下搬送機。以降、地球製コイルと案内軌道の 10 m 箱を 10 箱、または月の板 600 kg、アルミ往復線 90 巻、ガラス 3 枚、繊維 12 kg で 100 m、どちらも 990 kg。敷設機がバケットの走路を使って 100 kg ずつ現場に送り、最後の端数を各便に均等配分する。敷設済みの端まで 0.5 m/s、0.6 kW、発着準備各 60 秒。6 kW で施工し、その便の資材に比例した長さを延ばして新しい端から戻る。走行と施工を同時には行わない。
 * 100 m ごとに蓄電と開閉器を 1〜20 組。1 組は地球製のコンデンサ 4 箱または地球製のフライホイール 1 台で 2 kWh。効率は充放電込みで 90 % / 80 %。質量は 400 / 100 kg。一時放電の電流・回転応力・部品寿命は未検証。開閉は地球製半導体 25 kg または月の磁気増幅器・回転変流機 1 台と鉄接点継電器 10 台、計 24.1 kg。後者にも地球製の軸受と駆動器が計 3 kg 入る。継電器は励磁区間を予選択し、飽和磁心と回転機で同期する仮定。機械接点だけで最終パルスを高速に切る方式は、例えば 1 m を 2,380 m/s で通過する 0.42 ms に整定・消弧できる見通しがなく採用していない。地球製 / 月産でコイル込みの効率を 80 % / 55 %、1 組の瞬時入力限界を 1,000 / 150 MW と置く。区間は順に励磁し、連続 100 m で最も負担が大きい末尾の加速仕事と低速帰還の電力をその組で賄えるか調べる。遠い未使用区間にある蓄電だけで上限が増えることはない。
 * 直流 5 kV の給電は依頼 26 の断面積 5 mm² のアルミ往復線。ドックから起点と工事または運転の末端までの距離を合算し、電流の二乗に抵抗を掛けた分だけ電力を失う。初期 1 系統は設備に含み、2〜64 系統は追加ごとに全区間の往復線 1 巻ずつと起点に変換器 1 台を要する。並列化は充電時だけ。母線要求は 1 系統あたり 8 kW、月産方式ではさらに変流機 1 台あたり 350 W 以下。線損または割当不足の分だけ進みが遅くなる。装荷は 0.5 kW、積降 80 秒とドックから 0.25 m/s の片道に相当する仕事。充電、発射、回収を経て次を装荷する。試射は焼結用原料だけを載せて回収する。
 
@@ -3199,7 +3202,8 @@ PCではWASDで歩き、ドラッグで視線、Vで日よけ、Rで帰路を指
 |地球からの品目|kg|m³|基準 Cr|
 |---|---:|---:|---:|
 |射出用密閉缶|1|0.01|0.5|
-|敷設機、運搬台、構内搬送機|130|0.24|25|
+|敷設機、バケット、積み込み用の巻上機|130|0.24|25|
+|地下搬送機 5 m|42|0.1|3|
 |コイルと案内軌道 10 m|99|0.12|2|
 |半導体開閉器|25|0.04|8|
 |フライホイール 2 kWh|100|0.18|10|
@@ -3207,7 +3211,7 @@ PCではWASDで歩き、ドラッグで視線、Vで日よけ、Rで帰路を指
 
 運用条件も**仮定**。搭載品は基地在庫から装填開始時に引き落とす。積荷の初期値は焼結材 10 kg、30 g、指令間隔 3,600 秒。液体は 1 発につき密閉缶 1 個を消費し、缶を含めて加速する。推進剤は 1 対 8 の両液を同時に引き渡す。モーターは 6.5 kg 単位。月産機は製造前に保留を指示し、完成した個体の実質量で送る。設置済みの回収車を複製しない。試射だけは積荷が台に載って戻る。定期射出を選ぶと、指定間隔を過ぎて台が戻った時点で次の装荷を試み、在庫不足等で中断する。最短周期は定格での荷役と充電の各所要秒数に台の回収までの時間を加える。線損を含め、他系統との電力競合、日陰、故障の影響は実行時に生じる。
 
-* 月面の目標は 100 m～20 km、既設線の外で測量範囲内。射出前に地球から 250 kg の無人制動網を発注できる。小型便の費用に機器代 18 Cr × 価格倍率、到着まで小型便の飛行時間。失敗ありなら小型便の初回の打上げ・着陸失敗率で抽選。途中で山に当たるなど、予測の初回接地が指定から 1 m 超離れていればその地点への受取設備の発注は成立しない。着陸・展開は現地の契約者が行う仮定。衝撃は網の繰出しで受ける。複数の受取所に品目ごとの在庫が残る。遠隔地点のその後の採掘や基地内での消費までは扱わない。
+* 月面の目標は 100 m～20 km、既設線の外で測量範囲内。射出前に地球から 250 kg の受け取り設備（網、支柱、小型ロボット、巻き取り機）を発注できる。小型便の費用に機器代 18 Cr × 価格倍率、到着まで小型便の飛行時間。失敗ありなら小型便の初回の打上げ・着陸失敗率で抽選。途中で山に当たるなど、予測の初回接地が指定から 1 m 超離れていればその地点への受取設備の発注は成立しない。着陸後の展開と荷物の回収は、同じ便で届いたロボットが行う（[依頼61](#ground61)）。衝撃は網の繰出しで受ける。複数の受取所に品目ごとの在庫が残る。遠隔地点のその後の採掘や基地内での消費までは扱わない。
 * 月周回に 90 Cr、L1・脱出・小惑星への移行には各 160 Cr に価格倍率を掛け、地球製の捕集船を目的別に契約する。配備時間は小型便の飛行時間。予定点から 200 km 未満、到着速度差 10 m/s 未満なら船が追って受け取れると仮定。月周回の売却は実際の受け取り時点の残需要で清算。捕集できない場合にも射出はでき、束縛軌道なら後の再落下までを追う。小惑星については発送・引渡しだけを記録する。
 * 半導体 0.5%、月産開閉器 2% の不調率を失敗ありで適用する。継ぎ目閉塞と過熱による失敗は設定にかかわらず起こる。抽選は種、射出通番と誤差の種類で独立に決まる。射線の警戒半幅は 4 m ＋軸方向距離×方位誤差（rad）、落下の警戒半径は 40 m ＋位置誤差。施設の近接判定は半径 3 m、地表から 4 m までの簡易包絡。設備本体・工事中の占有と、先の射線の警告を区別する。射線上への設置や警告を承知した射出はできる。居住区への命中は依頼 28 の穿孔・漏気へ、パッド等の命中は損傷と事故記録へ接続する。飛行中の荷は母線が停止しても進む。
 * 公開課題は直近 365 地球日のうち、脱出エネルギーを持ち、衝突せず引渡し半径まで達する軌道へ分離した積荷の正味質量を数える。通過見込みを射出時刻で集計し、缶・台・月周回・L1・失敗分を除く。売上や捕集契約の有無とは独立。最高記録を残すが報奨金はない。
@@ -4673,3 +4677,32 @@ Nodeで各3回の実時間の中央値。走行は出発70秒後、滞在は5時
 ### 考え方の出典
 
 依頼で示された要旨の範囲に限る。NASA の 1980 年夏季研究 [Advanced Automation for Space Missions, NASA CP-2255](https://ntrs.nasa.gov/citations/19830007081) は遠隔操作と作り替えができる自動工場が複製を作り、その複製も同じ機能を持つ構想。Metzger, Muscatello, Mueller, Mantovani (2013), *Journal of Aerospace Engineering* 26(2), 18–29, [arXiv:1612.03238](https://arxiv.org/abs/1612.03238) は地球からの供給に依存する初期段階から自立へ移る考え方を扱う。ここでは世代ごとの地球製質量と倍加時間を観測する。文献の規模・年数をこの世界の定数や目標には採用していない。
+
+<a id="ground61"></a>
+## 依頼61　運ぶ・建てる・載せる・受け取るの担い手
+
+操作の説明は [docs/ground61.md](docs/ground61.md)。結合ロボットの 2 組目の車輪は「近接模型」の節に記す。以下の質量、寸法、時間は、式を示したものを除いて**仮定**。
+
+### 離れたフレーム
+
+- 1 群は自分の原点を持つ独立した剛体。基地と同じ支点・沈下・傾き・部材強度の計算を群ごとに解く。基地とは力も熱も渡し合わない。範囲は原点から 14 m、180 区画まで。
+- 担当のローバーがクレートを荷台に積み、結合ロボットを同乗させる。結合ロボットは停車した荷台から部材を置く。腕は 1.2 m × 2、肩は車輪の下端から 1.19 m。届かない高さは指示の時に断る。1 往復に部材 1 個、荷台に入らない機器は複数のクレートに分ける。
+- 置ける機器は、発電（フィルム、追尾式パネル、月産太陽電池）、蓄電池、蓄熱ブロック、断熱材。電力は連系線が健全で投入されている間だけ基地と合算する。材料の出し入れが要る機器は、運ぶ担い手が無いので置けない。
+- 高さ 1.9 m 未満の床の下はローバーが通れない。
+
+### マスドライバーの積み込み
+
+- 容器は焼結材を炉で焼いたもの。質量は 0.3 × kg^(2/3) kg。厚さ約 3 mm の殻が荷の表面積に比例するとした。10 kg で 1.39 kg、100 kg で 6.46 kg。焼く仕事は通常の焼結と同じ 1 kg 当たりの熱量で、定格 8 kW。容器込みの質量を加速し、受け取り側の上限とも比べる。試射で戻った容器は、同じ重さの荷に使い回す。
+- 搬送機は 5 m の樋 1 本 42 kg、0.1 m³、3 Cr。月産は 1 本あたり板 36 kg と繊維 3 kg。本数は直線の区間ごとに長さを 5 m で割った切り上げ。1 本ごとに 1 往復と、12 秒＋1 m あたり 3 秒の溝掘り・埋戻しを行う。設備から 1.4 m、着陸場から 3.4 m、着陸機の脚の半径＋0.4 m より内側は掘れない。ドックと起点を結ぶ直線がふさがるときは、1 m 間隔の点を通る最短路を求め、見通せる区間をまとめて曲がり角を減らす。角では上流のベルトから次のベルトへ荷を落とす。道が無ければ、その起点は選べない。
+- 100 kg までの荷ごとに、結合ロボットの腕 40 秒、巻上機 40 秒。搬送は従来の 0.25 m/s。結合ロボットは腕の作業中だけ通常の作業電力を使い、給電率と摩耗が速さに効く。積み込み中はほかの組立を受けない。
+- 以前の保存で完成している走路には、搬送機があるものとして扱う。飛行中と装填中の荷には容器を足さない。
+
+### 受け取り場所
+
+- 1 組 250 kg の内訳は、網 75 kg、支柱とアンカー 8 組 80 kg、ロボット 45 kg、巻き取り機とマット 30 kg、索と予備 20 kg。
+- 網は半径 40 m、支柱の高さ 6.2 m。置き場は中心から 46 m、射線に直角の側。
+- ロボットの走行は 0.18 m/s。支柱 1 本に 600 秒、網は 0.05 m/s で引いて張る。合計 8 × (31.4 / 0.18 ＋ 600) ＋ 80 / 0.05 ≒ 7,796 秒。
+- 荷物 1 個の回収は、距離 m メートルについて 2m / 0.18 ＋ 240 ＋ m / 0.05 秒。46 m で約 1,671 秒。1 か所で同時に 1 個だけ扱い、組を増やしても作業は並行しない。
+- 作業 150 W、待機 10 W、太陽電池 350 W、蓄電池 3 kWh（着陸時は満充電）。日照は基地ではなく現地の地平線で判定する。電池が切れて発電が足りなければ、作業は発電の割合まで遅れるか止まり、進み具合は残る。低温による故障は扱わない。
+- 網の受け止められる残りは、張り終えた組数 × 300 kg から、網に残る荷の質量を引いた値。定期射出では、飛行中の荷も差し引き、足りなければ 60 秒ごとに確かめ直す。手動の射出は止めず、失う見込みを表示する。
+- 以前の保存の網は、張り終えた 1 組として扱う。最初の荷物が届いた時からロボットを扱う。

@@ -9,6 +9,7 @@ import {towerHub} from './ridge.mjs'
 import {armTime,dock} from './realism.mjs'
 import {solarStorm} from './radio.mjs'
 import {podBlocked} from './town-space.mjs'
+import {standing,everyCell} from './yards.mjs'
 
 export const REACTOR={x:-300,y:-400,modules:8,kg:180,kw:10,base:.3,height:.8,loads:4}
 export const CABLE={length:600,diameter:Math.sqrt(4*10/Math.PI),ohmMetres:2.82e-8,volt:2000,slack:4}
@@ -60,7 +61,7 @@ export function reactorInterval(w,s){
   core:w.coreDose||0,rack:w.rackDose||0,optics:w.opticsDose||0}
  // Like the unshielded camera, a mounted film receives direct reactor
  // dose even if the optional wear and space-weather ledgers are off.
- if(s.rates.pv)for(const c of w.cells)if(c.k==='pv')(s.dose.pv??={})[c.id]=c.pvDose||0
+ if(s.rates.pv)for(const c of everyCell(w))if(c.k==='pv')(s.dose.pv??={})[c.id]=c.pvDose||0
  for(const t of w.winter?.towers||[])if(t.ready){
   const pv=s.dose.pv??={}
   pv[t.id]=t.pvDose||0
@@ -80,7 +81,7 @@ export function reactorTick(w,s,dt){
  w.coreDose=core+coreRate*dt/3600
  if(w.equipment.rack)w.rackDose=rack+rackRate*dt/3600
  if(w.equipment.science)w.opticsDose=optics+rate*dt/3600
- if(s.dose.pv)for(const c of w.cells)if(c.k==='pv'&&s.dose.pv[c.id]!=null){
+ if(s.dose.pv)for(const c of everyCell(w))if(c.k==='pv'&&s.dose.pv[c.id]!=null){
   c.pvDose=s.dose.pv[c.id]+rate*dt/3600
   const h=w.health?.['cell'+c.id]
   if(h)h.dose=c.pvDose
@@ -123,7 +124,7 @@ export function reactorQuote(w,kind,p=REACTOR){
  for(const dx of [-.5,.5])for(const dy of [-.5,.5]){
   if(Math.abs(ground(p.x+dx,p.y+dy,w)-z)>.2*Math.hypot(dx,dy))return 'grade'
  }
- if(podBlocked(w,p.x,p.y,3)||[...w.cells,...w.jobs.map(j=>j.dest)].some(c=>c&&separation(c,p)<3.2)||
+ if(podBlocked(w,p.x,p.y,3)||[...standing(w),...w.jobs.map(j=>j.dest)].some(c=>c&&separation(c,p)<3.2)||
    w.winter?.towers.some(t=>separation(t,p)<5)||
    w.rovers.some(a=>separation(a,p)<1.5)||separation(p,w.port)<5||
    [...w.landers,w.order].some(l=>l&&separation(p,l)<3+1.6*SUPPLY[l.tier].scale))return 'site'

@@ -5,6 +5,7 @@ import {readiness} from './habitat.mjs'
 import {metalMass} from './metallurgy.mjs'
 import {replication} from './machines.mjs'
 import {PLANT,MANIFEST,specs,frameMass} from './power.mjs'
+import {everyCell} from './yards.mjs'
 
 // Stock transferred from the Earth-made workshop set. Reels have their own inventory.
 export const spareMass=k=>!k||specs[k].imported||specs[k].lunar?0:specs[k].mass-specs[k].print-specs[k].core*MANIFEST.core
@@ -31,7 +32,7 @@ export function origin(w){
  if(w.port?.localLine&&w.port.guest?.connected)local+=metalMass.cable
  if(w.fission?.ready&&w.fission.extension)local+=Math.max(0,w.fission.length-600)*metalMass.cable/100
  local+=(w.health?.core?.shield||0)+(w.health?.rack?.shield||0)
- for(const c of w.cells){
+ for(const c of everyCell(w)){
   local+=(c.cost||0)-(c.packedFeed||0)+(c.localTie?metalMass.tie:0)+(c.metal?metalMass[c.metal]:0)
   if(c.k)local+=specs[c.k].print-(c.devicePacked||0)
   if(specs[c.k]?.lunar)local+=c.machine?.local??(metalMass[c.k]-(c.k==='pv'?3.05:c.k==='reflector'?3:0))
@@ -50,7 +51,7 @@ export const contracts=[
  {id:'sieve',label:['Sieve 60 kg of lunar soil','掘った砂を 60 kg ふるい分ける'],
   done:w=>sifted(w)>=frameMass(1)/PLANT.yield-1e-6},
  {id:'frame',label:['Join a frame using only Moon-made sinter feed','月で作った焼結材だけでセルを作り結合する'],
-  done:w=>w.cells.some(c=>c.id&&c.cost>=frameMass(.3)&&!c.packedFeed)},
+  done:w=>everyCell(w).some(c=>c.id&&c.cost>=frameMass(.3)&&!c.packedFeed)},
  {id:'robot',label:['Assemble a mining rover with 60 kg of lunar parts','月で作った部品 60 kg で採掘ローバーを組み立てる'],
   done:w=>w.rovers.some(r=>r.local===PLANT.kit)},
  {id:'pad',label:['Pave a landing pad','着陸場に焼結材を敷設する'],done:w=>w.port?.paved||w.aprons?.some(p=>p.paved&&!p.damage)},

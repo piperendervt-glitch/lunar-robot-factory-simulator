@@ -10,6 +10,7 @@ import {REGOLITH,LUNAR_IRON,FIBER_TENSION,sectionStress,thermalStress,jointStres
 import {corners,quarter,memberInterference,blocksEntry} from './building-space.mjs'
 import {driverFootprint} from './driver-physics.mjs'
 import {podBlocked} from './town-space.mjs'
+import {raftLoads,standing} from './yards.mjs'
 export {buildingBlocked,shelter} from './building-space.mjs'
 
 const named=(ja,en)=>({ja,en})
@@ -156,7 +157,7 @@ export function architectureQuote(w,options){
   if(k==='base'||k==='pile'||k==='crane'||site.hab&&k==='post')p.feet=site.feet
   if(site.hab)p.habitat=site.hab.id
   if(s.hole)p.hole=true
-  if(w.cells?.some(c=>memberInterference(p,c))||w.jobs?.some(j=>j.dest&&memberInterference(p,j.dest)))return fail('space')
+  if(w.cells&&standing(w).some(c=>memberInterference(p,c))||w.jobs?.some(j=>j.dest&&memberInterference(p,j.dest)))return fail('space')
   if(k!=='crane'&&p.level>0){
    q.crane=true
    const hoist=cranes.find(c=>!(c.wear>=1)&&Math.hypot(c.x-p.x,c.y-p.y)<=4&&c.z+12>=p.z+3)
@@ -225,10 +226,13 @@ export function checkBay(w,pieces,acceleration=0){
  const mobile=pieces.some(p=>p.kind==='base'||p.kind==='floor'&&!p.level)?
   w.rovers?.filter(r=>Math.abs(r.x-x)<1&&Math.abs(r.y-y)<1)||[]:[]
  const mass=r=>(r.machine?.mass||180)+r.load
- const payload=mobile.reduce((kg,r)=>kg+mass(r),0)
+ // Feet of a separate frame bear on the same slab as a parked rover.
+ const feetOn=w.yards&&pieces.some(p=>p.kind==='base'||p.kind==='floor'&&!p.level)?raftLoads(w,x,y):[]
+ const payload=mobile.reduce((kg,r)=>kg+mass(r),0)+feetOn.reduce((kg,f)=>kg+f.n/MOON.g,0)
  const total=pieces.reduce((v,p)=>v+p.kg,payload),N=total*MOON.g
  let cx=0,cy=0
  for(const r of mobile){cx+=(r.x-x)*mass(r);cy+=(r.y-y)*mass(r)}
+ for(const f of feetOn){cx+=(f.x-x)*f.n/MOON.g;cy+=(f.y-y)*f.n/MOON.g}
  function test(p,ratio,mode){
   if(ratio>out.stress){out.stress=ratio;out.mode=mode}
   if(ratio>1&&!out.failed.includes(p))out.failed.push(p)

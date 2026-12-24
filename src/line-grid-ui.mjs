@@ -7,7 +7,7 @@ import {SOLAR} from './physics.mjs'
 
 const watts=kw=>(kw*1000).toFixed(1)+' W'
 const row=(name,value)=>'<div class="spread"><span>'+name+'</span><b class="mono">'+value+'</b></div>'
-const label=(id,ja)=>id==='fission'?(ja?'原子炉':'Reactor'):(ja?'発電塔 ':'Tower ')+id
+const label=(id,ja)=>id==='fission'?(ja?'原子炉':'Reactor'):String(id).startsWith('yard')?(ja?'離れたフレーム ':'Separate frame ')+String(id).slice(4):(ja?'発電塔 ':'Tower ')+id
 
 export function gridOptions(o,ja){
  const check=(id,en,jp)=>'<label><input type="checkbox" name="'+id+'"'+(o[id]?' checked':'')+'> '+(ja?jp:en)+'</label>'
@@ -16,8 +16,8 @@ export function gridOptions(o,ja){
   check('ac','AC transformers','交流・変圧器一対')+
   '<select name="volt" aria-label="'+(ja?'交流電圧':'AC voltage')+'"><option value="1000">1 kV</option>'+
   '<option value="2000"'+(Number(o.volt)===2000?' selected':'')+'>2 kV</option></select></div>'+
-  '<small>'+(ja?'地表置き・直流が初期値。ドックから 5 m 以内と発電塔か原子炉から 3 m 以内を結びます。完成時に専用線から切り替えます。':
-   'Surface DC by default. Link within 5 m of the dock and 3 m of a tower or reactor. On completion, transfer from the dedicated pair.')+'</small>'
+  '<small>'+(ja?'地表置き・直流が初期値。ドックから 5 m 以内と発電塔・原子炉・離れたフレームから 3 m 以内を結びます。完成時に専用線から切り替えます。':
+   'Surface DC by default. Link within 5 m of the dock and 3 m of a tower, reactor or separate frame. On completion, transfer from the dedicated pair.')+'</small>'
 }
 
 export function gridInfo(w,l,ja,bus){
@@ -29,6 +29,8 @@ export function gridInfo(w,l,ja,bus){
  // bench comparison always uses the same nominal core at both voltages.
  const dcQ=transfer(rated,g.metres,g.dc),acQ=transfer(rated,g.metres,ac,true)
  const actual=l.options.ac?acQ:dcQ
+ // Towers and the reactor came with a pair of their own. A yard did not.
+ const own=!String(l.source).startsWith('yard')
  let html='<small>'+D('Pair ','往復線の片道 ')+g.metres.toFixed(1)+' m · '+actual.ohms.toFixed(3)+' Ω · '+
   (l.options.overhead?D('Max sag ','最大の垂れ ')+g.maxSag.toFixed(2)+' m':D('Surface','地表置き'))+'</small>'
  if(!l.source)return html
@@ -54,10 +56,10 @@ export function gridInfo(w,l,ja,bus){
   (l.options.ac?row(D('Core / winding / converter','鉄損 / 巻線損 / 変換損'),[q.core,q.winding,q.conversion].map(watts).join(' / ')):'')+
   row(D('Received / heat','積算受電 / 発熱'),[l.delivered||0,g.heat].map(x=>x.toFixed(3)).join(' / ')+' kWh')+
   '<div class="row">'+action('connect','Feeder','連系線',g.mode==='connect')+action('open','Isolate','切離',g.mode==='open')+
-  action('bypass','Dedicated pair','専用線に戻す',g.mode==='bypass')+'</div>'
+  (own?action('bypass','Dedicated pair','専用線に戻す',g.mode==='bypass'):'')+'</div>'
  const work=w.lineWork?.replace&&w.lineWork.id===l.id?w.lineWork:null
  for(const [mode,label] of [['connect',D('Feeder','連系線')],['open',D('Isolate','切離')],['bypass',D('Dedicated pair','専用線')]]){
-  if(mode===g.mode||work&&work.phase!=='return'&&mode!=='open')continue
+  if(mode===g.mode||mode==='bypass'&&!own||work&&work.phase!=='return'&&mode!=='open')continue
   const lines=w.lines.map(a=>a.id===l.id?{...a,grid:{...g,mode}}:a)
   html+=powerChange(before,{...w,lines},D,label)
  }

@@ -32,7 +32,7 @@ function wait(test,seconds=600000){
   throw Error(JSON.stringify({test:String(test),t:w.t,tip:w.tip,rovers:w.rovers,events:w.events,driver:w.driver,work:w.lineWork,order:w.order,landers:w.landers}))
  }
 }
-const cargo={driverHead:1,coilKit:10,rotorBank:1,pulser:1}
+const cargo={driverHead:1,feeder:4,coilKit:10,rotorBank:1,pulser:1}
 if(!resume){
  if(viaPort){
   assert.ok(w.accounts.paid.cleanPad&&w.accounts.paid.hydroReuse)
@@ -61,12 +61,12 @@ if(!w.driver.tested){
 const shot={target:'surface',range:10010}
 if(!w.driver.net){
  issue('driver','receiver',shot)
- wait(()=>!w.driver.delivery)
+ wait(()=>w.driver.net?.units)
  assert.ok(w.driver.net)
  checkpoint('receiver')
 }
 issue('driver','fire',shot)
-wait(()=>!w.driver.shot&&!w.driver.flying?.length)
+wait(()=>!w.driver.shot&&!w.driver.flying?.length&&!w.driver.net.waiting.length)
 checkpoint('ballistic')
 assert.equal(w.driver.net.cargo.feed,10)
 assert.ok(w.driver.delivered)

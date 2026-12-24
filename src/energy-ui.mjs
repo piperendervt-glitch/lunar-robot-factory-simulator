@@ -1,6 +1,7 @@
 import {builderLabel} from './builder-berths.mjs'
 import {future,outlook,suggestedBuilder} from './sim.mjs'
 import {specs,rates} from './power.mjs'
+import {yardLine} from './yards.mjs'
 import {powerHistory} from './production-ui.mjs'
 import {measuredBus,curtailed,num,powerChange,loadLabel,switchState} from './energy.mjs'
 export {powerChange,loadLabel,circuitPreview} from './energy.mjs'
@@ -21,10 +22,15 @@ function eta(clock,D){
 const sourceNames={
  onboard:['Onboard generator','船内発電機'],service:['Service array','船内用太陽電池'],array:['Deck array','機体パネル'],
  solar:['Tracking array','追尾式パネル'],film:['Solar film','薄膜太陽電池'],reactor:['Fission unit','小型核分裂電源'],
- fission:['Remote reactor','遠隔原子炉'],pv:['Lunar PV','月で作った太陽電池'],tower:['Ridge PV','発電塔'],rfc:['Fuel cell','燃料電池']
+ fission:['Remote reactor','遠隔原子炉'],pv:['Lunar PV','月で作った太陽電池'],tower:['Ridge PV','発電塔'],rfc:['Fuel cell','燃料電池'],
+ yard:['Separate frame','離れたフレーム']
 }
 function pathName(w,r,src,D){
  const dark=D('Isolated','切離'),remote=src.kind==='fission',tower=src.kind==='tower'
+ if(src.kind==='yard'){
+  const l=yardLine(w,{id:src.id})
+  return D('Feeder #','連系線 #')+l.id+' · '+num(r.feeders[l.id].amps)+' A'
+ }
  if(w.lunarOnly&&!['pv','tower','rfc'].includes(src.kind))return dark
  if(['reactor','onboard'].includes(src.kind)&&w.onboardOff)return D('Offline','停止')
  if(remote&&!w.fission?.ready)return D('Not installed','未設置')
@@ -142,6 +148,17 @@ export function buildPower(w,q,D,who=-1,stages=[]){
  if(who<0)who=suggestedBuilder(w)
  if(who>=w.equipment.builder||w.lost.includes(who))return '<span class="energy-alert">'+D('Assign an available builder.','使用できる結合ロボットを選択してください。')+'</span>'
  const before=rates(w)
+ if(q.yard!=null){
+  const live=!!yardLine(w,{id:q.yard}),rated=specs[q.k]?.kw
+  return '<div class="energy-build">'+(q.cost?(()=>{
+   const state={...w,feed:Math.max(0,w.feed-q.cost)},after={...state,lineWork:{town:true,phase:'print',left:1,plan:{},bays:[],who}}
+   const l=rates(after).loads.find(v=>v.id==='furnace')
+   stages.push({id:'furnace',kw:l?.kw||0,blocked:!l?.enabled,limited:l?.fraction<1})
+   return powerChange(before,after,D,D('Sintering','焼結中'))
+  })():'')+(!q.k?'':'<small>'+(live?D('Joins the base supply through the power link.','連系線を通して基地とつながります。'):
+   D('Not connected to the base yet. Lay a power link to this frame to use it.','まだ基地と電線がつながっていません。使うには、このフレームまで連系線を敷きます。'))+
+   (rated<0?' '+D('Rated ','定格 ')+num(-rated)+' kW':'')+'</small>')+'</div>'
+ }
  const coat=q.k==='film'?w.rolledDust?.at(-1):q.k==='mirror'?w.mirrorDust?.at(-1):null
  const job={...q,who,p:1,phase:'grip',dest:{...q.dest,id:q.k?q.id:w.uid},
   ...w.metal?.returns?.[q.k]?.at(-1),...(Array.isArray(coat)?{plantDust:coat}:coat)}

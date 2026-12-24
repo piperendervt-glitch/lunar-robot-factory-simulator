@@ -35,6 +35,7 @@ const errors={
  mass:['This spacecraft is too heavy for this flight.','この便には機体が重すぎます。'],
  fund:['There is not enough money to place this order.','発注に必要な資金が足りません。'],
  busy:['Another mission or loading job is in progress.','別の遠征か積み込みが進行中です。'],
+ builder:['A builder is needed to load the mass driver.','マスドライバーへの積み込みに結合ロボットが必要です。'],
  site:['No route to the loading point.','積み込み場所まで走れる道がありません。'],
  invalid:['Check the load, landing site and dates. A flight takes 60–730 whole days.','機材と着地点、日付を確認してください。飛行日数は 60〜730 日の整数です。'],
  late:['Departure has passed or there is too little time to prepare.','出発時刻を過ぎたか、準備が間に合いません。'],

@@ -35,7 +35,7 @@ if(!resume){
  save('stock')
 }
 if(!w.driver){
- if(w.equipment.capBank<4)buy('small',{capBank:1},-3,-10)
+ if(w.equipment.capBank<4)buy('small',{capBank:1,feeder:4},-3,-10)
  save('first')
  assert.equal(issue('driver','build',plan),'')
  wait(()=>w.driver.length===100&&!w.lineWork)

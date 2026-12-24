@@ -96,7 +96,7 @@ export function problemText(w,q,issue,{D,button,txt}){
  if(issue==='taken'){
   if(q.k)return D('Choose an empty frame for this device.','設備を載せる空きフレームが必要です。')
   const p=q.dest
-  const installed=p&&w.cells.some(c=>c.x===p.x&&c.y===p.y&&c.z===p.z)
+  const installed=p&&(w.yards?.find(y=>y.id===q.yard)||w).cells.some(c=>c.x===p.x&&c.y===p.y&&c.z===p.z)
   return installed?D('Frame installed. Choose another spot to extend it.','取り付け済みです。隣に延ばせます。'):D('Another part occupies this space.','別の部材と重なります。')
  }
  if(issue==='metal')return D('Make the part in the metal or glass workshop.','金属加工かガラス加工で部材を作れます。')

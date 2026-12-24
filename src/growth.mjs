@@ -4,6 +4,7 @@ import {defaultAssumptions} from './winter-plant.mjs'
 import {specs,allocate} from './power.mjs'
 import {lineBill,lineIds,role} from './machines.mjs'
 import {windowTicks} from './production-plan.mjs'
+import {everyCell} from './yards.mjs'
 
 const day=86400
 export function quantities(w){
@@ -21,7 +22,7 @@ export function quantities(w){
  }
  let robots=e.builder-w.lost.length
  for(let i=0;i<w.rovers.length;i++)if(!w.health?.['rover'+i]?.stripped)robots++
- const panels=w.cells.filter(c=>c.k==='pv').length+(w.winter?.towers||[]).filter(t=>t.ready).length
+ const panels=everyCell(w).filter(c=>c.k==='pv').length+(w.winter?.towers||[]).filter(t=>t.ready).length
  // A layout without a mass ledger (e.g. an isolated road test) has no
  // reading. Store it explicitly so a missing value stays equal on replay.
  const local=origin(w).local

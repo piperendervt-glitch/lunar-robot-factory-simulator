@@ -13,6 +13,7 @@ import {portReserved,reusePlan,reuseShip} from './services.mjs'
 import {launchCost} from './economy.mjs'
 import {hydroPlan,hydroKit} from './port-physics.mjs'
 import {FIELD_SOUTH,inLandingField,freightField} from './apron.mjs'
+import {standing} from './yards.mjs'
 export {FIELD_SOUTH,inLandingField,freightField}
 
 export const flights=SUPPLY
@@ -173,7 +174,7 @@ function* candidates(w,tier){
  const lanes=Array.from({length:22},(_,i)=>i-10).sort((a,b)=>Math.abs(a+2)-Math.abs(b+2))
  for(let y=-13.5;y>=-26;y-=.5)for(const x of lanes){
   if(-2.9-y<suggested(tier))continue
-  if(w.cells.some(c=>Math.hypot(Math.max(0,Math.abs(x-c.x)-.5),Math.max(0,Math.abs(y-c.y)-.5))<suggested(tier)))continue
+  if(standing(w).some(c=>Math.hypot(Math.max(0,Math.abs(x-c.x)-.5),Math.max(0,Math.abs(y-c.y)-.5))<suggested(tier)))continue
   yield {x,y}
  }
 }
@@ -187,7 +188,7 @@ export function landingSite(w,tier,reachable){
   if(portReserved(w)&&Math.hypot(x-w.port.x,y-w.port.y)<r+3.1)continue
   if(w.fission&&Math.hypot(x-w.fission.x,y-w.fission.y)<r+2.5)continue
   if(w.winter?.towers.some(t=>Math.hypot(x-t.x,y-t.y)<r+2.5))continue
-  if(w.cells.some(c=>tooClose(l,c))||w.jobs.some(j=>j.dest&&tooClose(l,j.dest)))continue
+  if(standing(w).some(c=>tooClose(l,c))||w.jobs.some(j=>j.dest&&tooClose(l,j.dest)))continue
   if(podBlocked(w,x,y,r+1.5)||w.landers.some(a=>Math.hypot(x-a.x,y-a.y)<r+footprint(a.tier)+1.5))continue
   const extra=w.port?.extra
   if(extra&&Math.hypot(x-extra.x,y-extra.y)<r+footprint(extra.tier)+1.5)continue
