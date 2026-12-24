@@ -2127,7 +2127,9 @@ export function view(canvas){
   const noLink=w.radio&&(!w.radio.mbps||w.radio.report)
   u.offline=!!fixed&&(u.observe==='rover'?!!noLink||!busState.camera||!!w.radio&&!w.radio.local[w.camera]:u.observe==='mast'&&
    (!!noLink||w.tip||w.opticsDamage>=1||!busState.loads.some(l=>l.id==='science'&&l.fraction===1)))
-  suitView.update(w,u,cam)
+  // Sunlight and ground light at the wearer's visor, for what lies inside it.
+  suitView.update(w,u,cam,prepare||warm?0:dt,u.helmet&&{sun:direction,sunlight:sun.color.toArray().map(x=>x*sun.intensity/SENSOR),
+   around:bounce.groundColor.toArray().map(x=>x*Math.max(0,bounce.intensity)/(pi*SENSOR))})
   if(u.offline)renderer.clear()
   else surround.withMap(scene,graphics,lit?{w,goal,fill,earthshine}:null,()=>{
    if(sharedSky)reflect(reflectors,cam,direction,rotation,u.graphics,prepare)

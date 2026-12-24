@@ -186,6 +186,7 @@ const attr=(k,sel)=>k===sel?'sel':''
 import {loadMission,writeMission,storeMission,matchesSave} from './save.mjs'
 import {starts,trials,arrivals,startWorld} from './starts/index.mjs'
 import {vrCard,headsetPictures} from './vr-demo.mjs'
+import {suitBreath,breathModes,breathHint} from './breath.mjs'
 import {clearAzimuth} from './clear-view.mjs'
 const prefix='lrfs'+SAVE_VERSION+'.'
 const read=(k,d)=>{try{for(let v=SAVE_VERSION;v>=29;v--){const data=localStorage.getItem('lrfs'+v+'.'+k);if(data!==null)return JSON.parse(data)??d}}catch{}return d}
@@ -290,6 +291,23 @@ const readSlot=()=>loadMission(key=>localStorage.getItem(key))
 let loaded=manual?{}:readSlot()
 let w=manual?fieldLaunch(init()):null,ja=read('ja',navigator.language.startsWith('ja')),winterTab='task'
 const sound=mixer(read('mix',{music:.45,effects:.65,voice:.8}))
+// The breath of a first-person wearer. Its choice is kept, its sound is not.
+const breath=suitBreath(()=>{
+ if(modal==='vrDemo')dialog('vrDemo')
+ else if(breath.state.error&&u.helmet)note(D('The microphone cannot be used. Breathing is automatic.','マイクを使えません。自動の息にしました。'),4000)
+})
+function chooseBreath(k){
+ if(!u.helmet)return
+ if(k==='next')k=breathModes[(breathModes.indexOf(breath.state.mode)+1)%breathModes.length]
+ write('breath',k);breath.set(k)
+}
+function breathe(dt){
+ if(!u.helmet){breath.close();return}
+ u.helmet.breath=breath.tick(dt,{eva:world.crew?.eva,volume:sound.levels.effects,
+  active:!paused&&!held()&&(stage.xr||!document.hidden)})
+ const bar=modal==='vrDemo'&&$('breathLevel')
+ if(bar){bar.value=breath.state.level;const s=breathHint(D,breath.state);if($('breathHeard').textContent!==s)$('breathHeard').textContent=s}
+}
 let homePreview,planLanguage,pendingLaunch
 let shortOpening=read('shortOpening',false),shortFlight=false,filmTime=0,atGoal=false,caption,exited=false
 let preparingFlight=false
@@ -350,7 +368,7 @@ function flightSubmitted(){
 }
 function beginSurface(){
  clean(false);atGoal=preparingFlight=false;caption=undefined
- sound.stop()
+ sound.stop();breath.close()
  setFlight(PRELUDE,9)
  u.snap=true;then=performance.now()
  write('seenOpening',true)
@@ -1813,7 +1831,7 @@ function contents(k){
  const page=k==='driverMap'&&u.lineDraft?.kind==='driver'?'':windowPage(k),face=page&&faceOf(page)
  if(k==='vrDemo'){
   title=D('Walk on the Moon in VR','VR体験：月面を歩く')
-  s=vrCard(widget(),vrDemo)
+  s=vrCard(widget(),vrDemo,breath.state)
  }else if(k==='menu'){
   title=D('Mission paused','一時停止')
   s=pauseMenu(widget(),!!readSlot().world,inFlight(),unsaved(),trialRun)
@@ -2207,7 +2225,7 @@ function resetConsole(){
  atlas.toggle(false)
  invalidateBatch()
  dialog('')
- sound.stop()
+ sound.stop();breath.close()
  control=radioDesk(sound,true,voiceLanguage)
  atGoal=shortFlight=preparingFlight=paused=assignment=stereo=trialRun=false
  if(vrDemo){vrDemo=null;applyGraphics(preferences(read('graphics',null)),false)}
@@ -2546,6 +2564,7 @@ function groupHelmet(v){
  return '<div class="residentActions">'+button('xr','VR')+button('comfort:stereo',D('Stereo','両眼'),v.stereo?'sel':'')+
   button('comfort:step',v.step?D('Stepped','段階表示'):D('Smooth','滑らか'))+
   button('comfort:stable',D('Stable view','揺れ軽減'),v.stable?'sel':'')+
+  button('breath:next',D('Breath: ','息：')+{mic:D('microphone','マイク'),auto:D('automatic','自動'),off:D('none','なし')}[breath.state.mode])+
   button('clean',D('Hide HUD','表示を消す'))+button('resetCam',D('Leave view','視点終了'))+'</div>'
 }
 function releaseWalk(){
@@ -2579,6 +2598,7 @@ function residentAction(cmd,k,index){
   Object.assign(u,{observe:'eva',az:Math.atan2(-x,y),alt:.055,fov:70,snap:true,
    helmet:{ja,stable:read('stable',true),step:read('step',false),stereo:false,
     action:key=>dispatch('suit:'+(key==='part'?(world.crew.eva?.part?'replace':'pickup'):key))}})
+  breath.set(read('breath','auto'))
   refreshDisplay()
   // With a headset connected, get its picture ready before it is put on.
   const suit=u.helmet
@@ -2748,6 +2768,7 @@ function carryOut(key){
  if((!w||inFlight())&&key==='back')return back()
  if(!w&&!/^(lang|graphics|gPreset:|textSize:|full)/.test(key))return
  if(key.startsWith('vrDemo:'))return vrDemoAction(key.slice(7))
+ if(key.startsWith('breath:'))return chooseBreath(key.slice(7))
  if(key==='seedHelp'){seedHidden=!seedHidden;write('seedHidden',seedHidden);return dialog('production')}
  if(key.startsWith('seedWhere:'))return showSeed(key.slice(10))
  invalidateBatch()
@@ -4439,6 +4460,7 @@ function loop(now){
   showFilm(filmTime+Math.min(dt,.25))
  }
  else play(dt)
+ breathe(dt)
  if(now-soundTime>90){
   sound.update(inFlight()?'flight':'surface',w,u.mode==='drive'||u.mode==='build',document.hidden||paused||held()||preparingFlight,
    u.flight?{phase:u.flight.phase,...cabinSignals(u.flight,u.intro)}:undefined,u.rover)

@@ -133,7 +133,7 @@ flowchart LR
 | 通信と地球からの操作 | `radio` `teleop` `predict` `remote-*` |
 | プレイヤーの手助け | `easy` と `easy-*`（おまかせ）、`advice` `control-room` `control-voice` |
 | 画面と窓 | `game` `console-ui` `production-ui` `dispatch-ui` `windows` `icons` |
-| 描画 | `view` `hardware` `mesh` `surface` `shadows` `photo-*` `ray-*` `planets` `stars` `helmet` `suit-*` |
+| 描画 | `view` `hardware` `mesh` `surface` `shadows` `photo-*` `ray-*` `planets` `stars` `helmet*` `breath` `suit-*` |
 | 別の実験 | `luna` `luna-*`：波の実験室。世界には影響しません |
 
 `npm run build` は `build.mjs` を動かし、コード、2 つの作業スレッド、画像、音、データを 1 つの HTML にまとめます。`sim-worker.mjs` と `ray-worker.mjs` は先にまとめ、文字列として埋め込みます。

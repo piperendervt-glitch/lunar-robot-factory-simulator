@@ -39,7 +39,7 @@ This is a game in development, not an engineering tool.
 - **Measured data**: the south-pole terrain comes from NASA’s LRO / LOLA survey at 20 m, the shape of Ryugu from Hayabusa2, and the stars from the Yale catalogue.
 - **Calculated**: gravity, wheel slip, sunlight, power, heat, structural loads and orbits. `tests/physics.mjs` checks them against values worked out by hand.
 - **Assumed**: prices, process efficiencies, joint strength, detail finer than the survey, and the amount of ice. [MODEL.md](MODEL.md) lists each assumption with its source (partly in Japanese).
-- **Not yet checked**: VR has been tested with a simulated headset only, not on real hardware.
+- **Not yet checked**: VR, and the breath from its microphone, have been tested with a simulated headset only, not on real hardware.
 
 Most development notes in [docs](docs/README.md) are in Japanese.
 
