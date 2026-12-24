@@ -64,8 +64,8 @@ assert.equal(mono[0].viewport,undefined)
 u.helmet.stereo=true
 const preview=draw()
 assert.deepEqual(preview.map(c=>c.viewport),[
- {x:0,y:0,width:639,height:720,target:null},
- {x:639,y:0,width:640,height:720,target:null}
+ {x:0,y:0,width:639,height:720,target:null,eye:0},
+ {x:639,y:0,width:640,height:720,target:null,eye:1}
 ])
 close(preview[1].eye.position.x-preview[0].eye.position.x,.064)
 const disparity=d=>{
@@ -92,7 +92,7 @@ close(u.helmet.forward,1)
 close(u.helmet.yaw,angle)
 for(const [i,{eye,viewport}] of eyes.entries()){
  const [x,y,width,height]=viewports[i]
- assert.deepEqual(viewport,{x,y,width,height,target:framebuffer})
+ assert.deepEqual(viewport,{x,y,width,height,target:framebuffer,eye:i})
  assert.deepEqual(eye.projectionMatrix.elements,Array.from(views[i].projectionMatrix))
  close(eye.near,.047)
  close(eye.far/13000,1,.02) // Float32 depth coefficient near −1

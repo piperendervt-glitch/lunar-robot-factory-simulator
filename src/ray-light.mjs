@@ -29,11 +29,17 @@ const LADDER=[.28,.32,.36,.4,.45,.5,.56,.63]
 const TARGET=14.8
 // Milliseconds between frames above which one was missed at 60 fps.
 const LATE=20.5
+// A headset wants two pictures within 13.9 ms (72 Hz). It traces sunlight
+// alone, on coarser grids. The edge of a shadow is resolved per pixel anyway.
+const HEADSET={ladder:[.14,.17,.2,.24,.28,.32,.36],scale:.24,budget:11.5,late:16.2,features:FEATURES.shadow|FEATURES.temporal}
+const SCREEN={ladder:LADDER,scale:.36,budget:TARGET,late:LATE}
 
 export function rayLight(renderer){
- let device,failed=false,pending,world,pipelines,buffers,canvas,context,texture,size='',index=0,last=null,history=0
- let queries,resolved,timing=null,grid=null,clock=null
+ let device,failed=false,pending,world,pipelines
+ let queries,resolved,timing=null,clock=null,pace=SCREEN
  let previous=0,calm=0,late=0,trial=-1,wait=0,ceiling=LADDER.length-1
+ // Each eye has its own past and its own images.
+ const eyes=[],blank=()=>({size:'',index:0,last:null,history:0,grid:null})
  const state={uniforms:rayUniforms,ready:false,admitted:false,preparing:false,ms:{},stats:null,features:63,samples:6,scale:.36,timed:true,dynamic:true,history:HISTORY,budget:TARGET,raster:0}
  const uniform=new Float32Array(72),words=new Uint32Array(uniform.buffer)
  async function start(){
@@ -65,29 +71,32 @@ export function rayLight(renderer){
   }
   // Whoever prepares views in the background is told. Without anyone to do
   // so, as in the tests, the change takes effect at once.
-  if(scene&&state.ready&&!state.admitted&&!state.preparing)state.onready?state.onready():state.admitted=true
+  // A headset has no background preparation either.
+  if(scene&&state.ready&&!state.admitted&&!state.preparing)state.onready&&!renderer.xr?.isPresenting?state.onready():state.admitted=true
   return state.ready?state.admitted||state.preparing:state.preparing&&!!device&&!failed
  }
- function resize(W,H,w,h){
-  const key=[W,H,w,h].join()
-  if(size===key)return
-  size=key;history=0;last=null;grid=null
-  if(buffers)for(const b of Object.values(buffers).flat())b.destroy()
+ const release=v=>{if(v.buffers)for(const b of Object.values(v.buffers).flat())b.destroy();v.buffers=null}
+ // Without gathered light the canvas holds the sunlight alone.
+ function resize(v,W,H,w,h,plain){
+  const key=[W,H,w,h,plain].join()
+  if(v.size===key)return
+  Object.assign(v,{size:key,history:0,last:null,grid:null})
+  release(v)
   const n=w*h,{STORAGE,UNIFORM,COPY_DST,COPY_SRC,MAP_READ}=GPUBufferUsage
   const store=bytes=>device.createBuffer({size:bytes,usage:STORAGE|COPY_DST|COPY_SRC})
-  buffers={g:[store(16*n),store(16*n)],motion:[store(16*n)],raw:[store(48*n)],light:[store(48*n),store(48*n)],
+  v.buffers={g:[store(16*n),store(16*n)],motion:[store(16*n)],raw:[store(48*n)],light:[store(48*n),store(48*n)],
    frame:[device.createBuffer({size:uniform.byteLength,usage:UNIFORM|COPY_DST})],
    edges:[store(4*W*H)],shiny:[store(4*n)],
    work:[store(48*n),store(48*n)],
    counts:[0,1].map(()=>device.createBuffer({size:16,usage:STORAGE|COPY_DST|COPY_SRC|GPUBufferUsage.INDIRECT})),
    steps:ITERATIONS.map(s=>{const b=device.createBuffer({size:16,usage:UNIFORM|COPY_DST});device.queue.writeBuffer(b,0,new Uint32Array([s,0,0,0]));return b})}
-  canvas??=new OffscreenCanvas(1,1)
-  canvas.width=Math.max(W,2*w);canvas.height=H+h
-  context??=canvas.getContext('webgpu')
-  context.configure({device,format:'rgba16float',alphaMode:'opaque',usage:GPUTextureUsage.STORAGE_BINDING|GPUTextureUsage.COPY_SRC|GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING})
+  const canvas=v.canvas??=new OffscreenCanvas(1,1)
+  canvas.width=plain?W:Math.max(W,2*w);canvas.height=plain?H:H+h
+  v.context??=canvas.getContext('webgpu')
+  v.context.configure({device,format:'rgba16float',alphaMode:'opaque',usage:GPUTextureUsage.STORAGE_BINDING|GPUTextureUsage.COPY_SRC|GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING})
   const gl=renderer.getContext()
-  texture??=new T.Texture()
-  const p=renderer.properties.get(texture)
+  v.texture??=new T.Texture()
+  const p=renderer.properties.get(v.texture)
   if(p.__webglTexture)gl.deleteTexture(p.__webglTexture)
   p.__webglTexture=gl.createTexture();p.__webglInit=true
   renderer.state.activeTexture(gl.TEXTURE0)
@@ -95,16 +104,15 @@ export function rayLight(renderer){
   gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA16F,canvas.width,canvas.height)
   for(const k of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,k,gl.NEAREST)
   for(const k of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,k,gl.CLAMP_TO_EDGE)
-  rayUniforms.rayAtlas.value=texture
  }
- function pack(camera,W,H,w,h,light){
+ function pack(v,features,camera,W,H,w,h,light){
   const e=camera.matrixWorld.elements,p=camera.projectionMatrix.elements,u=uniform
   const right=[0,1,2].map(k=>e[k]/p[0]),up=[0,1,2].map(k=>e[4+k]/p[5])
   const ahead=[0,1,2].map(k=>-e[8+k]+right[k]*p[8]+up[k]*p[9])
   u.set([e[12],e[13],e[14],0],0);u.set([...right,0],4);u.set([...up,0],8);u.set([...ahead,0],12)
   const clip=new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
-  u.set((last?.clip??clip).elements,16)
-  u.set([...(last?.eye??[e[12],e[13],e[14]]),0],32)
+  u.set((v.last?.clip??clip).elements,16)
+  u.set([...(v.last?.eye??[e[12],e[13],e[14]]),0],32)
   u.set([light.sun.x,light.sun.y,light.sun.z,light.disc],36)
   u.set([...light.sunlight,light.glow],40)
   u.set([light.earth.x,light.earth.y,light.earth.z,0],44)
@@ -112,30 +120,43 @@ export function rayLight(renderer){
   words.set([W,H,w,h],52)
   const eye=[e[12],e[13],e[14]]
   // A cut to another view has no usable past.
-  if(last&&Math.hypot(...eye.map((x,k)=>x-last.eye[k]))>3)history=0
-  words.set([index,Math.min(history,state.history),state.features,state.debug||0],56)
-  words.set([...(grid??[w,h]),state.scale<.34?2:state.scale<.39?4:state.samples],60);grid=[w,h]
+  if(v.last&&Math.hypot(...eye.map((x,k)=>x-v.last.eye[k]))>3)v.history=0
+  words.set([v.index,Math.min(v.history,state.history),features,state.debug||0],56)
+  words.set([...(v.grid??[w,h]),state.scale<.34?2:state.scale<.39?4:state.samples],60);v.grid=[w,h]
   u.set([...light.below,0],64);u.set([...light.around,0],68)
-  last={clip,eye}
+  v.last={clip,eye}
  }
  // Returns false when the previous lighting method has to be used.
- function frame(scene,camera,W,H,light){
+ function frame(scene,camera,W,H,light,{eye=0,headset=false}={}){
   if(!begin(scene)||!state.ready)return false
-  if(typeof __QA__!=='undefined'&&__QA__)state.again=()=>{frame(scene,camera,W,H,light);stop();return device.queue.onSubmittedWorkDone()}
-  if(state.dynamic)steer()
+  if(typeof __QA__!=='undefined'&&__QA__)state.again=()=>{frame(scene,camera,W,H,light,{eye,headset});stop();return device.queue.onSubmittedWorkDone()}
+  const next=headset?HEADSET:SCREEN
+  if(pace!==next){
+   // Into or out of the headset. The other picture's times mean nothing here.
+   pace=next;state.scale=pace.scale;state.budget=pace.budget;state.raster=0;state.ms={}
+   if(clock)clock.recent=[]
+   for(const v of eyes.splice(1)){release(v);if(v.texture){renderer.getContext().deleteTexture(renderer.properties.get(v.texture).__webglTexture);renderer.properties.remove(v.texture)}}
+   previous=calm=late=wait=0;trial=-1;ceiling=pace.ladder.length-1
+  }
+  // Both eyes show one moment: one step of the grid, one step of the world.
+  if(state.dynamic&&!eye)steer()
+  const v=eyes[eye]??=blank(),features=pace.features??state.features
   const w=Math.ceil(W*state.scale),h=Math.ceil(H*state.scale)
-  if(state.hold&&last){rayUniforms.rayTile.value.w=1;return true}
+  if(state.hold&&v.last){rayUniforms.rayAtlas.value=v.texture;rayUniforms.rayTile.value.w=1;return true}
   // Room for the finest grid, so that a change of scale keeps the history.
-  const most=state.dynamic?LADDER.at(-1):state.scale
-  resize(W,H,Math.ceil(W*most),Math.ceil(H*most))
+  const most=state.dynamic?pace.ladder.at(-1):state.scale
+  resize(v,W,H,Math.ceil(W*most),Math.ceil(H*most),headset)
   scene.updateMatrixWorld();if(camera.parent===null)camera.updateMatrixWorld()
-  const t0=performance.now()
-  world.update(scene)
-  state.cpu=performance.now()-t0;state.stats=world.stats
-  pack(camera,W,H,w,h,light)
+  if(!eye){
+   const t0=performance.now()
+   world.update(scene)
+   state.cpu=performance.now()-t0;state.stats=world.stats
+  }
+  pack(v,features,camera,W,H,w,h,light)
+  const {buffers,texture,context}=v
   const q=device.queue
   q.writeBuffer(buffers.frame[0],0,uniform)
-  const now=index&1,old=now^1
+  const now=v.index&1,old=now^1
   const g=buffers.g[now],before=buffers.g[old],motion=buffers.motion[0],raw=buffers.raw[0],past=buffers.light[old],fresh=buffers.light[now]
   const buffer=(binding,b)=>({binding,resource:{buffer:b}})
   const encoder=device.createCommandEncoder()
@@ -163,7 +184,7 @@ export function rayLight(renderer){
    pass.setBindGroup(0,device.createBindGroup({layout:pipelines.arrange.getBindGroupLayout(0),entries:[buffer(0,buffers.counts[k])]}))
    pass.dispatchWorkgroups(1);pass.end()
   }
-  const f=buffer(0,buffers.frame[0]),{features}=state,[edge,shiny]=buffers.counts
+  const f=buffer(0,buffers.frame[0]),[edge,shiny]=buffers.counts
   for(const b of buffers.counts)encoder.clearBuffer(b)
   run('visible',[f,buffer(1,g),buffer(2,motion),buffer(3,raw),buffer(4,shiny),buffer(5,buffers.shiny[0])],[w,h],true)
   let light2=fresh
@@ -186,7 +207,7 @@ export function rayLight(renderer){
    listed(0)
    run('penumbra',[f,buffer(1,g),buffer(3,edge),buffer(4,buffers.edges[0]),atlas,buffer(6,light2)],edge,true)
   }
-  run('copy',[f,buffer(3,light2),atlas],[w,h])
+  if(!headset)run('copy',[f,buffer(3,light2),atlas],[w,h])
   if(time){
    const count=slot,read=device.createBuffer({size:272,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST})
    encoder.resolveQuerySet(queries,0,count,resolved,0)
@@ -213,12 +234,13 @@ export function rayLight(renderer){
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false)
   gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.NONE)
   gl.pixelStorei(gl.UNPACK_ALIGNMENT,4)
-  gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,gl.RGBA,gl.HALF_FLOAT,canvas)
+  gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,gl.RGBA,gl.HALF_FLOAT,v.canvas)
+  rayUniforms.rayAtlas.value=texture
   rayUniforms.rayScale.value.set(w/W,h/H)
   rayUniforms.rayMode.value.set(+!!(features&FEATURES.reflection),+!!(features&FEATURES.shadow),+!!(features&FEATURES.diffuse))
   rayUniforms.rayAmbient.value.fromArray(light.ambient)
   rayUniforms.rayTile.value.set(w,h,H,1)
-  index++;history++
+  v.index++;v.history++
   return true
  }
  // Choose the grid by whether frames arrive late. GPU time alone misleads:
@@ -228,21 +250,22 @@ export function rayLight(renderer){
   const gap=now-previous
   previous=now
   if(!(gap<250)){calm=late=0;return}
-  const at=LADDER.reduce((a,x,i)=>Math.abs(x-state.scale)<Math.abs(LADDER[a]-state.scale)?i:a,0)
-  const busy=(state.ms.total||0)+state.raster>state.budget*.8
+  const {ladder}=pace,at=ladder.reduce((a,x,i)=>Math.abs(x-state.scale)<Math.abs(ladder[a]-state.scale)?i:a,0)
+  // The times are those of one picture.
+  const busy=((state.ms.total||0)+state.raster)*(pace===HEADSET?2:1)>state.budget*.8
   calm++
-  if(gap>LATE&&busy)late++
+  if(gap>pace.late&&busy)late++
   if(calm>=24&&late>=3||late>=6){
    // Too fine. Remember it: half a minute after a failed trial, a quarter
    // after the scene itself became heavier. Many at once: two steps.
    ceiling=Math.max(0,at-1);wait=trial===at?1800:900
-   state.scale=LADDER[Math.max(0,at-(late>=6&&calm<24?2:1))]
+   state.scale=ladder[Math.max(0,at-(late>=6&&calm<24?2:1))]
    calm=late=0;trial=-1
    return
   }
-  if(wait&&!--wait)ceiling=LADDER.length-1
+  if(wait&&!--wait)ceiling=ladder.length-1
   if(calm<90)return
-  if(late<=1&&at<Math.min(ceiling,LADDER.length-1)){trial=at+1;state.scale=LADDER[trial]}
+  if(late<=1&&at<Math.min(ceiling,ladder.length-1)){trial=at+1;state.scale=ladder[trial]}
   else trial=-1
   calm=late=0
  }
@@ -267,11 +290,12 @@ export function rayLight(renderer){
  }
  const stop=()=>{rayUniforms.rayTile.value.w=0}
  // Another base: wait for its trees with the previous lighting on screen.
- state.renew=()=>{state.ready=state.admitted=false;history=0;if(world)world.complete=false}
+ const forget=()=>{for(const v of eyes)if(v)v.history=0}
+ state.renew=()=>{state.ready=state.admitted=false;forget();if(world)world.complete=false}
  // Steps for the background preparation of a view.
  function* known(){begin();while(!device&&!failed)yield}
  function* finish(scene){while(!state.ready&&!failed){state.preparing=true;try{begin(scene)}finally{state.preparing=false}yield}}
- return {frame,begin,stop,raster,known,finish,state,reset(){history=0},get failed(){return failed}}
+ return {frame,begin,stop,raster,known,finish,state,reset:forget,get failed(){return failed}}
 }
 
 // Reads the traced images from a lit fragment.

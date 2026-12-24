@@ -15,6 +15,7 @@ import {roverRig,trayWalls,trayGate,bedDepth,bedSoil,loadBed,leadPair,socketAt,c
 import {shower,fragments,intakeScale} from './discharge-view.mjs'
 import {SENSOR} from './exposure.mjs'
 import {sensor} from './sensor.mjs'
+import {headset} from './graphics.mjs'
 import {prepareView} from './prepare-view.mjs'
 import {photoSoil} from './photo-soil.mjs'
 import {localLight} from './photo-light.mjs'
@@ -1921,8 +1922,8 @@ export function view(canvas){
   sun.intensity=SENSOR*(Q?light:high)
   // The descent is traced too once the ship and the ground are prepared, but
   // it never starts a change of lighting itself.
-  const traced=!!u.graphics?.rayTracing&&(land||detector.rays.state.admitted)&&!Q&&!renderer.xr.isPresenting&&detector.rays.begin()
-  maps(direction,high>0&&!Q,renderer.xr.isPresenting?{...u.graphics,solarDisc:false}:{...u.graphics,traced:traced&&!!(detector.rays.state.features&2)})
+  const traced=!!u.graphics?.rayTracing&&(land||detector.rays.state.admitted)&&!Q&&detector.rays.begin()
+  maps(direction,high>0&&!Q,renderer.xr.isPresenting?{...u.graphics,solarDisc:false,traced}:{...u.graphics,traced:traced&&!!(detector.rays.state.features&2)})
   if(land&&!Q)basin.update(w,goal,u.graphics.soft)
   contact.update(w,goal,fleet,land&&(!__QA__||u.contact!==false))
   const indirect=u.graphics?.bounce!==false
@@ -1972,7 +1973,7 @@ export function view(canvas){
   const sight=terrainLight(s,cam.position.x,cam.position.y,cam.position.z,w)
   sky.update(cam,direction,Q,sight)
   if((graphics?.photoFinish||weather)&&!prepare)for(const _ of prepareSurfaces()){}
-  lighting=detector.configure(scene,graphics)
+  lighting=detector.configure(scene,renderer.xr.isPresenting?headset(u.graphics):graphics)
   // A polished part in a mirror sees the same ground and sky as in the
   // main view. Sharing the PMREM layout also avoids a second set of links.
   const sharedSky=lit&&graphics?.photoFinish&&graphics.localSky&&!fixed&&!u.helmet

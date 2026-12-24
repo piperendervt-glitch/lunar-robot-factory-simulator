@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js'
 import {nearLight} from './photo-light.mjs'
+import {headset} from './graphics.mjs'
 import {SENSOR,adapt,histogram,exposureTarget,meterSize,response,defaultOptics} from './exposure.mjs'
 
 const unit=SENSOR.toFixed(1)
@@ -162,8 +163,8 @@ export function sensor(renderer){
   if(hdr.samples!==samples){hdr.dispose();hdr.samples=samples}
   hdr.setSize(x,y)
   renderer.setRenderTarget(hdr)
-  const settings=renderer.xr.isPresenting?null:graphics
-  indirect(world,camera,settings,x,y,()=>renderer.render(world,camera),lighting)
+  const settings=renderer.xr.isPresenting?headset(graphics):graphics
+  indirect(world,camera,settings,x,y,()=>renderer.render(world,camera),lighting,viewport?.eye)
   if(warm){
    renderer.setRenderTarget(null)
    return
