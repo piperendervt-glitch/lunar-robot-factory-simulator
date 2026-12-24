@@ -195,7 +195,7 @@ npm test                   # 全部。15 分よりかなり長い
 
 **電力を使うものを増やす。** `rates()` で `load()` を呼び、返ってきた `fraction` を使います。
 
-**ボタンを増やす。** `名前:値` の形の `data-key` を付けると、`game.mjs` の `carryOut()` に届きます。
+**ボタンを増やす。** `名前:値` の形の `data-key` を付けると、`game.mjs` の `carryOut()` に届きます。`carryOut()` は、`driveButtons()`、`townButtons()`、`supplyButtons()` など分野ごとの関数へ順に渡します。合う分野の関数に `else if(cmd==='名前')` の行を足してください。今あるボタンの働きは `cmd==='名前'` で検索すると見つかります。
 
 ## 読みやすさが先、速さは要る所だけ
 
