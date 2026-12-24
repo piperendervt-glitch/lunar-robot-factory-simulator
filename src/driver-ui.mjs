@@ -145,7 +145,7 @@ export function driverEditor(w,draft,ui,full=false){
   const eta=driverWorkTime(q,change,renew,a.at)
   html+=row(D('Equipment / trips','機材 / 往復'),fmt(s.kg)+' kg / '+(q.trips??'—')+D(' runs','便'))+
    row(D('Work / rated time','工事 / 定格工期'),fmt(s.work,0)+' kWh · '+duration(eta))+
-   (q.feeders?row(D('Buried conveyor from the dock','ドックからの地下搬送機'),q.feeders.length+' × '+fmt(q.feeders[0].length)+' m'):'')+
+   (q.feeders?row(D('Buried conveyor from the dock','ドックからの地下搬送機'),fmt(q.feeders.reduce((n,m)=>n+m.length,0))+' m · '+q.feeders.length+D(' sections',' 本')+(q.line.bends?' · '+q.line.bends.length+D(' corners around obstacles',' か所で曲げて障害物を避けます'):'')):'')+
    (change?'':row(D('Cut / fill','切土 / 盛土'),fmt(s.cut)+' / '+fmt(s.fill)+' m³')+
     row(D('Piers / sinter','支柱 / 現地焼結'),fmt(s.pier)+' m / '+fmt(s.base/1000,2)+' t'))+
    fold('worksStructure',D('Support details','支えの詳細'),strength(q.structure,D)+

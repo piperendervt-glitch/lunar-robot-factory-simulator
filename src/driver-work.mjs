@@ -1,6 +1,6 @@
 import {E_SINTER,SOIL} from './physics.mjs'
 import {podOnGround} from './town-space.mjs'
-import {loadTrain,feederModules} from './driver-load.mjs'
+import {loadTrain,feederModules,feederBends} from './driver-load.mjs'
 import {driverSurvey,driverShot} from './driver-physics.mjs'
 import {driverStructure} from './driver-structure.mjs'
 import {townQuote,townStock,startTown} from './town.mjs'
@@ -148,6 +148,12 @@ export function driverPlan(w,p={}){
    if(!from){result.kg+=130;result.parts={...seg.parts,driverHead:1}}
   }
  }
+ const blocked=[...w.landers,...(w.ryuguLog?.landings?.filter(podOnGround)||[]),...w.buildings,...w.habitats,...standing(w),w.fission,...w.winter.towers,w.order,w.port.extra,
+  ...w.jobs.map(j=>j.dest),...others(w)].filter(Boolean)
+ const pads=[...(w.aprons||[]),...(w.port.ready||w.port.paved||w.port.guest?[w.port]:[])]
+ const bends=extend&&!from?feederBends(line,trench(blocked.filter(b=>!w.rovers.includes(b)),pads)):null
+ if(bends?.length)line.bends=bends
+ else if(d?.bends)line.bends=d.bends
  const run=extend&&!from?feederRun(line,p.local===true):null
  const parts={...seg.parts}
  if(run)for(const [k,n] of Object.entries(run.parts))parts[k]=(parts[k]||0)+n
@@ -155,26 +161,31 @@ export function driverPlan(w,p={}){
  // Do not expand an unavailable order into millions of fictitious crates.
  const q=missing.length&&seg.kg>1e6?{err:'stock',missing,parts,trips:seg.trips,eta:0}:
   townQuote(w,plan,{err:'',parts,track:seg.parts,run:run?.bays,seconds:12,who:p.who})
- const blocked=[...w.landers,...(w.ryuguLog?.landings?.filter(podOnGround)||[]),...w.buildings,...w.habitats,...standing(w),w.fission,...w.winter.towers,w.order,w.port.extra,
-  ...w.jobs.map(j=>j.dest),...others(w)].filter(Boolean)
  const points=survey.points.filter(a=>a.s>=from)
- const pads=[...(w.aprons||[]),...(w.port.ready||w.port.paved||w.port.guest?[w.port]:[])]
  if((extend||repair)&&points.some(a=>blocked.some(b=>dist(a,b)<(b.tier?3:2.1)+a.shoulder)||pads.some(b=>dist(a,b)<4+a.shoulder)||
    w.lines.some(l=>!l.options?.buried&&l.points.some(b=>dist(a,b)<1.6+a.shoulder))))q.err='site'
- if(run&&feederBlocked(line,blocked.filter(b=>!w.rovers.includes(b)),pads))q.err='site'
+ if(run&&!bends)q.err='site'
  if(d?.sections.some((s,i)=>s.broken&&i*100<from))q.err='broken'
  if(d?.job||d?.shot)q.err='busy'
  if(!Number.isSafeInteger(Math.ceil(seg.work*18000)))q.err='model'
  return {...q,points,length,line,seg,result,plan,work,at:from,feeders:run?.modules,structure:result&&driverStructure(w,line,[result],null,from)}
 }
 // The trough cannot be dug in beneath a footing, a pad or a parked ship.
-function feederBlocked(line,blocked,pads){
- const n=Math.ceil(2*dist(line,dock))
- for(let i=0;i<=n;i++){
-  const a={x:dock.x+(line.x-dock.x)*i/n,y:dock.y+(line.y-dock.y)*i/n}
-  if(blocked.some(b=>dist(a,b)<(b.tier?footprint(b.tier)+.4:1.4))||pads.some(b=>dist(a,b)<3.4))return true
+function trench(sites,pads){
+ const near=new Map()
+ for(const b of sites){
+  const r=b.tier?footprint(b.tier)+.4:1.4,k=b.x+' '+b.y
+  if(!(near.get(k)?.r>=r))near.set(k,{x:b.x,y:b.y,r})
  }
- return false
+ for(const b of pads)near.set('pad '+b.x+' '+b.y,{x:b.x,y:b.y,r:3.4})
+ const discs=[...near.values()]
+ return (a,b)=>{
+  const dx=b.x-a.x,dy=b.y-a.y,q=dx*dx+dy*dy
+  return discs.some(c=>{
+   const t=q?Math.max(0,Math.min(1,((c.x-a.x)*dx+(c.y-a.y)*dy)/q)):0
+   return Math.hypot(a.x+dx*t-c.x,a.y+dy*t-c.y)<c.r
+  })
+ }
 }
 export function buildSegment(w,p,send){
  const q=driverPlan(w,p)

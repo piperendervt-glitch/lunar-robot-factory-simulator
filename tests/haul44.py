@@ -184,7 +184,7 @@ def run(p, screenshot, previous=False):
         shot('12-retry')
         before = p.locator('#stats').inner_text()
         fire()
-        wait_notice('バケットを回収', 45)
+        wait_notice('荷物は台車に載ったまま戻りました', 45)
         click('speed:1')
         log('stock at retry and recovery', before, p.locator('#stats').inner_text())
         shot('13-recovered')

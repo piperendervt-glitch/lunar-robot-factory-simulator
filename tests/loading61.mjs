@@ -5,7 +5,7 @@ import {init,executeCommand,advanceTicks,restorePower,rates,builderIssue} from '
 import {driverScene,ratedScene} from './driver-scenes.mjs'
 import {driverPlan} from '../src/driver-work.mjs'
 import {shotPlan,driverRate} from '../src/driver.mjs'
-import {cask,netFor,feederCount,feederModules,packing} from '../src/driver-load.mjs'
+import {cask,netFor,feederCount,feederModules,haul,packing} from '../src/driver-load.mjs'
 import {driverPanel,driverEditor,driverDraft} from '../src/driver-ui.mjs'
 import {E_SINTER} from '../src/physics.mjs'
 import {dock} from '../src/realism.mjs'
@@ -46,8 +46,27 @@ near(netFor(100+cask(100)),100)
  const run=feederModules(p)
  near(run.reduce((s,m)=>s+m.length,0),span(p))
  w.buildings.push({x:-4,y:-10,kind:'floor',level:0,rot:0})
- assert.equal(driverPlan(w,p).err,'site')
+ // The run goes round it. Corners cost more trough and the packs take longer.
+ {
+  const q=driverPlan(w,p),turned={...p,bends:q.line.bends}
+  assert.ok(q.line.bends.length&&haul(turned)>haul(p)+.1&&q.err!=='site')
+  assert.equal(q.feeders.length,feederCount(turned))
+  const path=[dock,...q.line.bends,p]
+  for(let i=1;i<path.length;i++)for(let k=0;k<=20;k++){
+   const f=k/20,a=path[i-1],b=path[i]
+   assert.ok(Math.hypot(a.x+(b.x-a.x)*f+4,a.y+(b.y-a.y)*f+10)>=1.4-1e-9)
+  }
+  for(const m of q.feeders)near(Math.hypot(m.dx,m.dy),1)
+  near(q.feeders.reduce((s,m)=>s+m.length,0),haul(turned))
+  assert.ok(driverEditor(w,{...driverDraft(w),options:p,points:[]},JP).html.includes('曲げて障害物を避けます'))
+ }
  w.buildings.pop()
+ assert.equal(driverPlan(w,p).line.bends,undefined)
+ // Nothing gets through to a start that is shut in.
+ const wall=Array.from({length:12},(_,i)=>({x:Math.round(-5+4*Math.cos(i*Math.PI/6)),y:Math.round(-18+4*Math.sin(i*Math.PI/6)),kind:'floor',level:0,rot:0}))
+ w.buildings.push(...wall)
+ assert.equal(driverPlan(w,p).err,'site')
+ w.buildings.length-=wall.length
  assert.ok(driverEditor(w,{...driverDraft(w),options:p,points:[]},JP).html.includes('ドックからの地下搬送機'))
  // The lunar option rolls the trough and weaves the belt.
  const local=driverPlan(w,{...p,local:true})

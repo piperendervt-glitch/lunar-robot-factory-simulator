@@ -90,7 +90,7 @@ def run(p, screenshot, previous=False):
         expect(stock).to_contain_text(f'焼結材 {before:,} kg', timeout=45000)
         click('speed:1')
         click('workList', '#workSummary')
-        expect(p.locator('#workList')).to_contain_text('バケットを回収')
+        expect(p.locator('#workList')).to_contain_text('荷物は台車に載ったまま戻りました')
         assert 'レール破損' not in p.locator('#workList').inner_text()
         log('recovered', stock.inner_text(), p.locator('#workList').inner_text())
         shot('advanced-recovered')

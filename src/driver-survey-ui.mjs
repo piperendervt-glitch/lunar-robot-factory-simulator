@@ -149,6 +149,8 @@ export function bindSurvey(root,w,draft,plan,{D},refresh,work){
    text(a+7,b<19?b+16:b-6,D('Dock','ドック'))
   }
   const head=pos(line.x,line.y)
+  // The conveyor to be dug in, or the one in the ground.
+  if(map.k>.3)stroke([dock,...line.bends||[],line].map(p=>pos(p.x,p.y)),'#92d5d4cc',2)
   c.setLineDash([7,5])
   stroke([head,pos(line.x+40000*Math.sin(dir),line.y+40000*Math.cos(dir))],gold,1.5)
   c.setLineDash([])

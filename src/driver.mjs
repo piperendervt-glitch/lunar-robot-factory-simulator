@@ -1,5 +1,5 @@
 import {driverPrediction,driverShot,driverFlight,driverMiss,driverAim,driverCatch,driverExpansion,driverEnergy,driverMotion} from './driver-physics.mjs'
-import {legFor,charger,loadingSeconds,liftCount,parallelFeeds,cask,netFor} from './driver-load.mjs'
+import {legFor,charger,haul,loadingSeconds,liftCount,parallelFeeds,cask,netFor} from './driver-load.mjs'
 import {crewFree} from './line-build.mjs'
 import {kilnBusy,PLANT} from './power.mjs'
 import {available,efficiency,serviceTravel} from './reliability.mjs'
@@ -320,7 +320,7 @@ export function driverStep(w,s,dt,end,event){
    a.elapsed=Math.min(b.leg.seconds,b.elapsed+dt*b.rate)
    if(a.phase==='charge')for(const stage of a.stages||[])stage.charged=stage.energy*(a.elapsed/b.leg.seconds)
    if(a.phase==='load'){
-    const trip=80+distance(d,dock)/.25
+    const trip=80+haul(d)/.25
     const count=Math.max(0,1+Math.floor((a.elapsed-trip)/(2*trip-80)))
     a.onBucket=Math.min(a.kg,100*count)
    }

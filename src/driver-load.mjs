@@ -49,19 +49,64 @@ export function netFor(packed){
 }
 // One 42 kg trough of belt, rollers and side rails spans up to 5 m.
 export const FEEDER=5
-export const feederCount=d=>Math.max(1,Math.ceil(distance(d,dock)/FEEDER-1e-9))
-export function feederModules(d){
- const n=feederCount(d)
+// From the dock to the first pier. A run that meets a lander or a building
+// turns at corners, where one belt drops its pack onto the next.
+const legs=d=>[...d.bends||[],{x:d.x,y:d.y}].reduce((all,b)=>[...all,[all.at(-1)?.[1]??dock,b]],[])
+export const haul=d=>legs(d).reduce((sum,[a,b])=>sum+distance(a,b),0)
+export const feederModules=d=>legs(d).flatMap(([a,b])=>{
+ const metres=distance(a,b),n=Math.max(1,Math.ceil(metres/FEEDER-1e-9)),dx=(b.x-a.x)/metres,dy=(b.y-a.y)/metres
  return Array.from({length:n},(_,i)=>{
   const f=(i+.5)/n
-  return {x:dock.x+(d.x-dock.x)*f,y:dock.y+(d.y-dock.y)*f,length:distance(d,dock)/n}
+  return {x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f,length:metres/n,dx,dy}
  })
+})
+export const feederCount=d=>feederModules(d).length
+// Shortest way on a 1 m grid beyond the ship's side, then pulled straight
+// between corners. blocked(a,b) tests the ground between two points.
+export function feederBends(line,blocked){
+ const end={x:line.x,y:line.y}
+ if(!blocked(dock,end))return []
+ const pad=14,x0=Math.floor(Math.min(dock.x,line.x))-pad,x1=Math.ceil(Math.max(dock.x,line.x))+pad
+ const y0=line.y-pad,y1=-3,W=x1-x0+1,open=new Map(),done=new Map()
+ const key=p=>p.x-x0+W*(p.y-y0)
+ for(let x=Math.floor(dock.x)-3;x<=dock.x+4;x++)for(let y=y1;y>=y1-3;y--){
+  const p={x,y}
+  if(!blocked(dock,p))open.set(key(p),{p,g:distance(dock,p),from:null})
+ }
+ let last
+ while(open.size&&!last){
+  let best,k
+  for(const [i,n] of open){
+   const f=n.g+distance(n.p,end)
+   if(!best||f<best){best=f;k=i}
+  }
+  const n=open.get(k)
+  open.delete(k);done.set(k,n)
+  if(n.p.x===end.x&&n.p.y===end.y){last=n;break}
+  for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
+   const p={x:n.p.x+dx,y:n.p.y+dy},i=key(p),g=n.g+Math.hypot(dx,dy)
+   if(p.x<x0||p.x>x1||p.y<y0||p.y>y1||done.has(i)||open.get(i)?.g<=g||blocked(n.p,p))continue
+   open.set(i,{p,g,from:n})
+  }
+ }
+ if(!last)return null
+ const path=[]
+ for(let n=last;n;n=n.from)path.unshift(n.p)
+ path.unshift(dock)
+ const bends=[]
+ for(let i=0;i<path.length-1;){
+  let j=path.length-1
+  while(j>i+1&&blocked(path[i],path[j]))j--
+  if(j<path.length-1)bends.push({x:path[j].x,y:path[j].y})
+  i=j
+ }
+ return bends
 }
 // The buried dock conveyor and the head hoist handle the same 100 kg
 // packs as the erector. The empty feeder returns between lifts.
 export const liftCount=kg=>Math.ceil(kg/100)
 export function loadingSeconds(d,kg){
- const trips=liftCount(kg),oneWay=distance(d,dock)/.25
+ const trips=liftCount(kg),oneWay=haul(d)/.25
  return 80*trips+(2*trips-1)*oneWay
 }
 // The arm needs 40 s to set a pack on the conveyor and the hoist another
@@ -69,7 +114,7 @@ export function loadingSeconds(d,kg){
 export const PACK=40
 export function packing(d,s){
  if(s?.phase!=='load')return null
- const period=80+2*distance(d,dock)/.25
+ const period=80+2*haul(d)/.25
  const n=Math.min(liftCount(s.kg)-1,Math.floor(s.elapsed/period)),t=(s.elapsed-n*period)/PACK
  return {n,t:Math.min(1,t),kg:Math.min(100,s.kg-100*n),idle:t>=1}
 }

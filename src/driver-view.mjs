@@ -340,17 +340,21 @@ function feederView(scene,metal){
    if(done){
     root=tag(new T.Group(),'driver')
     scene.add(root)
-    const list=all.slice(0,done).map(m=>({...m,dx:(d.x-dock.x)/m.length/all.length,dy:(d.y-dock.y)/m.length/all.length}))
-    add(root,pack(()=>list.forEach((m,i)=>feederTop(m,i,road))),metal)
+    add(root,pack(()=>{
+     all.slice(0,done).forEach((m,i)=>feederTop(m,i,road))
+     // A round cover closes the pit where one belt drops onto the next.
+     for(const b of d.bends||[])if(all.slice(0,done).some(m=>Math.hypot(m.x+m.dx*m.length/2-b.x,m.y+m.dy*m.length/2-b.y)<.01))C(b.x,b.y,road(b.x,b.y)+.03,.4,.05,iron,24)
+    }),metal)
    }
   }
   const show=!!(bay&&bay.feeder&&w.lineWork.phase==='assemble')
   if(show){
+   const m=all[Math.min(done,all.length-1)]
    trough??=tag(add(scene,pack(()=>feederTrough(1)),metal),'driver')
    const q=w.lineWork.q,z=road(bay.x,bay.y)
    trough.position.set(bay.x,bay.y,z+.17-.55*Math.max(0,Math.min(1,(q-.55)/.35)))
-   trough.rotation.z=Math.atan2(d.y-dock.y,d.x-dock.x)
-   trough.scale.x=all[0].length
+   trough.rotation.z=Math.atan2(m.dy,m.dx)
+   trough.scale.x=m.length
   }
   if(trough)trough.visible=show
  }
