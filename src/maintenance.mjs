@@ -1,7 +1,7 @@
 // Jobs are explicit orders, never generated from a wear threshold. One shared
 // tool set. The parts store is at the intake, not at the vehicle in the field.
 import {clamp,cruise,E_SINTER,MOON,wheel} from './physics.mjs'
-import {dock,armTime,driveRates,railRates} from './realism.mjs'
+import {dock,docked,armTime,driveRates,railRates} from './realism.mjs'
 import {capacity,vehicle,vehicleMass,PACK_WH_KG,PACK_LIMIT} from './rover.mjs'
 import {MANIFEST,PLANT} from './power.mjs'
 import {builderHome} from './builder-berths.mjs'
@@ -12,7 +12,8 @@ import {railObstacles} from './line-physics.mjs'
 import {mixOre} from './geology.mjs'
 import {footprint} from './supply.mjs'
 import {landedGuest} from './services.mjs'
-import {pose,sendService,traveller,chassis} from './sim.mjs'
+import {estimatePath} from './rover-field.mjs'
+import {pose,plan,sendService,traveller,chassis} from './sim.mjs'
 import {available,efficiency,cleanDust,repairPart,replacePart,serviceTravel} from './reliability.mjs'
 import {metalMass} from './metallurgy.mjs'
 import {lockedOpen} from './switchboard.mjs'
@@ -394,17 +395,48 @@ function finish(w,j){
  j.reserved=false
  release(w,j)
 }
+// Heating a frozen chassis from the field can take several packs. Keep the
+// energy for the way home, and never less than the automatic recharge does.
+function tripReserve(w,a){
+ const path=plan(w,a,dock),out=path?estimatePath(w,a,[a,...path,dock]).out/1000:0
+ return Math.max(.2*capacity(a),Number.isFinite(out)?1.25*out:0)
+}
+function warmUp(w,j,a,b){
+ // Every visit after the first starts on a full pack. A chassis that lost
+ // as much in between as the visit gave will never get there. Allow for one
+ // long wait at a dock without power before giving up.
+ if(j.visits){
+  if(b.inside>=(j.reached||0)+1)delete j.missed
+  else if(j.missed)return abort(w,j,'warmth')
+  else j.missed=true
+  j.reached=b.inside
+ }
+ phase(j,'warm')
+ delete j.waiting
+ if(!a)return
+ a.watts=60+vehicle(a).pmax
+ j.reserve=tripReserve(w,a)
+}
+// Same dock stop as the route crew. Work goes on where it was left. While
+// another vehicle holds the dock the heating rests, down to half the reserve.
+function recharge(w,j,a){
+ if(!a.kwh)return abort(w,j,'power')
+ if(sendService(w,a,dock)){
+  j.visits=(j.visits||0)+1
+  a.watts=60
+  return phase(j,'topup')
+ }
+ delete a.stalled
+ if(a.kwh<=.5*j.reserve)return abort(w,j,'route')
+ j.waiting=true;a.watts=60
+}
 function perform(w,j,a){
  const {action,target,part}=j,h=w.health?.[target],b=rover(w,target)
  if((!h&&!['local','calibrate','decision','tow','jump','refit','mend'].includes(action))||!access(w,target,a||shoulder(w,j.actor)))return abort(w,j,'unavailable')
  if(action==='refit'){
   // Leave the contact tool attached until the chassis is warm enough
   // to install cells. Account for supplied joules in the thermal step.
-  if(b.inside<PACK_LIMIT+1){
-   phase(j,'warm')
-   if(a)a.watts=60+vehicle(a).pmax
-   return
-  }
+  if(b.inside<PACK_LIMIT+1)return warmUp(w,j,a,b)
   delete b.coldPack
   if(j.board)delete b.coldBoard
   const {x,y}=j.point
@@ -417,6 +449,7 @@ function perform(w,j,a){
   // Local plugs are connected by the service arm. Limit charge to a
   // quarter of the receiver's pack, drawing at the dock converter rating.
   a.watts=60;a.jumpOut=true;b.jumpIn=w.rovers.indexOf(a)
+  j.reserve=Math.min(tripReserve(w,a),.5*a.kwh)
   phase(j,'jump',Math.max(1/30,(.25*capacity(b)-b.kwh)*3600/.45))
   return
  }
@@ -523,7 +556,7 @@ export function maintenanceInterval(w,s,until){
   return
  }
  if(j.phase==='warm'){
-  const b=rover(w,j.target),heat=(a?vehicle(a).pmax:300)*Math.min(1,speed)
+  const b=rover(w,j.target),heat=j.waiting?0:(a?vehicle(a).pmax:300)*Math.min(1,speed)
   r.lights.rovers[w.rovers.indexOf(b)].serviceHeat=heat
   return
  }
@@ -535,7 +568,10 @@ export function maintenanceTick(w,s,dt,end){
  if(!j)return
  const a=rover(w,j.actor)
  if(j.phase==='warm'){
-  if(end&&rover(w,j.target).inside>=PACK_LIMIT+1)perform(w,j,a)
+  if(!end)return
+  if(rover(w,j.target).inside>=PACK_LIMIT+1)return perform(w,j,a)
+  // At the dock the base supplies the heat. Older saves have no reserve.
+  if(a&&w.realism.battery&&!docked(a)&&a.kwh<=(j.reserve??=tripReserve(w,a)))recharge(w,j,a)
   return
  }
  if(j.rail){
@@ -558,6 +594,8 @@ export function maintenanceTick(w,s,dt,end){
    const turn=driveRates(w,vehicle(a)).yaw*j.elapsed
    a.a=j.heading+clamp(j.angle,-turn,turn)
   }
+  // A lead stops early rather than flatten the vehicle that brought it.
+  if(end&&j.phase==='jump'&&w.realism.battery&&a.kwh<=(j.reserve??=Math.min(tripReserve(w,a),.5*a.kwh)))return finish(w,j)
   if(!end||j.elapsed<j.duration-1e-9)return
   if(j.phase==='print')return pickup(w,j)
   if(j.phase==='pickup'){
@@ -583,6 +621,11 @@ export function maintenanceTick(w,s,dt,end){
  if(j.phase==='return'){
   j.point=access(w,'sieve',a)
   phase(j,'return',hand(w));faceTool(w,j,a);return
+ }
+ if(j.phase==='topup'){
+  if(a.kwh<capacity(a)){a.recharging=true;return}
+  delete a.recharging
+  return travel(w,j)
  }
  if(j.phase==='tow')return finish(w,j)
  beginWork(w,j,a)

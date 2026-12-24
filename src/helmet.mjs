@@ -157,7 +157,7 @@ function guideBoard(scene){
   const v=u.helmet
   if(!xr||!v?.guide){board.visible=false;return}
   if(!v.guide.at){
-   const a=u.az+(v.yaw||0)-.6
+   const a=u.az+(v.yaw||0)-.45
    v.guide.at=eye.clone()
    board.position.copy(eye).add(new T.Vector3(0,1.7,-.12).applyAxisAngle(up,a))
    board.rotation.set(Math.PI/2,0,a,'ZXY')
