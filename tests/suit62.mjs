@@ -1,0 +1,155 @@
+import assert from 'node:assert/strict'
+import * as T from 'three'
+import {suitModel,soilSuit} from '../src/suit-model.mjs'
+import {residentView} from '../src/resident-view.mjs'
+import {tapes} from '../src/suit-material.mjs'
+import {init} from '../src/sim.mjs'
+import {openSuit} from '../src/eva-physics.mjs'
+import {opaque} from '../src/ray-scene.mjs'
+import {inspect,tag} from '../src/selection.mjs'
+
+const V=()=>new T.Vector3()
+const close=(a,b,t=1e-6)=>assert.ok(Math.abs(a-b)<t,a+' vs '+b)
+const origin=link=>V().setFromMatrixPosition(link.matrix)
+function checkMesh(mesh){
+ const {position,normal}=mesh.geometry.attributes
+ assert.equal(position.count%3,0)
+ for(const [k,attr] of Object.entries(mesh.geometry.attributes)){
+  assert.equal(attr.count,position.count,k)
+  assert.ok(attr.array.every(Number.isFinite),k)
+ }
+ const a=V(),b=V(),c=V(),v=V()
+ for(let i=0;i<position.count;i+=3){
+  a.fromBufferAttribute(position,i)
+  b.fromBufferAttribute(position,i+1).sub(a)
+  c.fromBufferAttribute(position,i+2).sub(a)
+  b.cross(c)
+  assert.ok(b.lengthSq()>1e-22,'degenerate face '+i/3)
+  for(let j=i;j<i+3;j++){
+   v.fromBufferAttribute(normal,j)
+   close(v.length(),1,1e-4)
+   assert.ok(v.dot(b)>0,'winding disagrees with normal '+j)
+  }
+ }
+ return position.count/3
+}
+
+// A shared pivot alone does not prove the surfaces meet. Intersect
+// actual triangle edges with the other member, in either direction.
+function crosses(a,b){
+ const {position:p}=a.geometry.attributes
+ const ray=new T.Raycaster(),start=V(),end=V(),box=b.geometry.boundingBox
+ for(let i=0;i<p.count;i+=3)for(let j=0;j<3;j++){
+  start.fromBufferAttribute(p,i+j)
+  end.fromBufferAttribute(p,i+(j+1)%3)
+  ray.far=start.distanceTo(end)
+  ray.set(start,end.sub(start).normalize())
+  if(ray.ray.intersectsBox(box)&&ray.intersectObject(b,false).length)return true
+ }
+ return false
+}
+function joints(root,fallen){
+ const links=root.userData.links,parts={},frames={}
+ const {position:p}=root.children[0].geometry.attributes
+ for(const link of links){
+  const {name,parent,first,end,offset}=link
+  if(parent)close(V().fromArray(offset).applyMatrix4(frames[parent].matrix).distanceTo(origin(link)),0)
+  frames[name]=link
+  if(first===end)continue
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.BufferAttribute(p.array.subarray(3*first,3*end),3))
+  g.computeBoundingBox()
+  parts[name]=new T.Mesh(g,new T.MeshBasicMaterial({side:T.DoubleSide}))
+ }
+ const contact=(a,b)=>{
+  const u=parts[a],v=parts[b]
+  assert.ok(crosses(u,v)||crosses(v,u),a+' disconnected from '+b)
+ }
+ for(const k of ['pelvis','helmet','console','hatch'])contact('hut',k)
+ contact('hatch','plss')
+ for(const s of [-1,1]){
+  for(const [top,chain] of [['hut',['shoulder','arm','elbow','forearm','hand']],['pelvis',['thigh','knee','shin','boot']]]){
+   let prev=top
+   for(const part of chain){contact(prev,part+s);prev=part+s}
+  }
+  const box=k=>parts[k+s].geometry.boundingBox
+  close(box('boot').min.z,0)
+  if(fallen)close(box('knee').min.z,0,.003)
+  assert.ok(box('hand').min.z>0)
+  const glove=parts['hand'+s],leg=parts['thigh'+s]
+  assert.ok(!crosses(glove,leg)&&!crosses(leg,glove),'hand passes through thigh')
+ }
+ close(origin(frames.helmet).z,fallen?.65:1.57)
+ if(root.children.length===2&&!fallen){
+  // The clear pressure wall is separate. Trace only the opaque rim,
+  // stowed shade and HUT, starting outside the simplified head.
+  const frame=frames.helmet,eye=origin(frame)
+  const free=degrees=>{
+   const a=degrees*Math.PI/180
+   const d=V().set(0,Math.cos(a),Math.sin(a)).transformDirection(frame.matrix)
+   const hits=new T.Raycaster(eye,d,.086,.5).intersectObjects([parts.helmet,parts.hut,parts.console],false)
+   return !hits.length
+  }
+  let up=0,down=0
+  while(up<90&&free(up+1))up++
+  while(down<90&&free(-down-1))down++
+  console.log('clear vertical aperture',-down,up)
+  assert.ok(free(0)&&up+down>=120)
+  const dome=root.children[1].geometry.clone().applyMatrix4(frame.matrix.clone().invert())
+  dome.computeBoundingBox()
+  const size=dome.boundingBox.getSize(V())
+  close(size.x,.254)
+  close(size.z,.330)
+ }
+}
+
+for(const far of [false,true])for(const fallen of [false,true])for(const visor of [false,true]){
+ const root=suitModel({far,fallen,visor,tape:tapes[0]})
+ const [body,glass]=root.children
+ assert.ok(opaque(body)&&body.castShadow&&body.receiveShadow)
+ assert.equal(root.children.length,visor?1:2)
+ if(!visor)assert.ok(glass.material.transparent&&!glass.castShadow&&!opaque(glass))
+ const count=root.children.map(checkMesh).reduce((a,b)=>a+b)
+ console.log({far,fallen,visor,count})
+ assert.ok(count<=(far?8000:80000))
+ close(new T.Box3().setFromObject(root,true).min.z,0)
+ joints(root,fallen)
+ const {dust,position:p}=body.geometry.attributes
+ soilSuit(root,1)
+ const full=dust.array.slice()
+ assert.ok(full.some(x=>x>.55))
+ soilSuit(root,.25)
+ for(let i=0;i<full.length;i++){
+  close(dust.getX(i),.25*full[i])
+  if(!fallen&&p.getZ(i)>.64)close(dust.getX(i),0)
+ }
+ soilSuit(root,0)
+ assert.ok(dust.array.every(x=>x===0))
+}
+
+// Render-state changes and the LOD cache never enter the save.
+const w=init(),scene=new T.Scene(),render=residentView(scene,new T.MeshStandardMaterial())
+const e={person:1,phase:'outside',suit:openSuit(),x:1,y:2,z:3,move:{x:0,y:1}}
+Object.assign(w.crew,{enabled:true,people:[{id:1,health:'well'}],eva:e})
+for(const [distance,visor,fallen,first] of [[2,true,false,false],[2,false,false,false],[23,true,true,false],[2,true,false,true],[2,true,false,false]]){
+ Object.assign(e,{visor,fallen})
+ e.suit.grit+=.1
+ const save=JSON.stringify(w)
+ render(w,{x:1,y:distance+2,z:4},()=>3,first)
+ scene.updateMatrixWorld()
+ assert.equal(JSON.stringify(w),save)
+ const visible=scene.children.filter(o=>o.visible)
+ assert.equal(visible.length,first?0:1)
+ if(!first){
+  const solid=visible[0].children[0]
+  assert.ok(solid.castShadow&&solid.receiveShadow)
+  assert.equal(solid.geometry.attributes.position.count/3<8000,distance>10)
+ }
+}
+const instrument=tag(new T.Mesh(new T.BoxGeometry(.5,.2,.5),new T.MeshStandardMaterial()),'equipment','test')
+instrument.position.set(1,1,4.2)
+scene.add(instrument)
+scene.updateMatrixWorld()
+const ray=new T.Raycaster(V().set(1,4,4.2),V().set(0,-1,0))
+assert.equal(inspect(ray,scene).id,'test')
+console.log('PASS EVA surfaces, centres, contacts, dust, shadow flags, LOD and save invariance')

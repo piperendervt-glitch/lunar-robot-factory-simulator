@@ -1,6 +1,8 @@
 import * as T from 'three'
-import {box as B,cyl as C,rod as R} from './mesh.mjs'
+import {box as B,cyl as C,rod as R,group} from './mesh.mjs'
 import {pack} from './assemblies.mjs'
+import {forearmLength,forearmParts,gloveParts} from './suit-glove.mjs'
+import {suitMeshes,tapes} from './suit-material.mjs'
 import {stick,yaw} from './xr-controls.mjs'
 import {evaStatus} from './eva.mjs'
 import {SUIT} from './eva-physics.mjs'
@@ -19,44 +21,39 @@ function cuff(){
   for(const j of [-1,1])C(i*.155,j*.059,.008,.0045,.005,metal,8)
   B(i*.157,0,.006,.008,.034,.006,i<0?'de511b':'e8aa42')
  }
- R([-.68,-.33,.045],[-.382,.06,-.18],.099,white,20)
- R([-.47,-.055,-.113],[-.441,-.018,-.138],.103,trim,20)
- R([-.445,-.02,-.142],[-.428,.004,-.16],.103,'de511b',20)
- R([-.446,.035,-.18],[-.369,.059,-.18],.102,white,20)
- R([-.409,.056,-.185],[-.124,0,-.092],.088,white,20)
- for(let i=0;i<8;i++){
-  const x=-.18-i*.026
-  R([x,.022*i/4,-.111-.009*i],[x+.016,.022*i/4,-.105-.009*i],.088,metal,20)
- }
- R([-.135,0,-.092],[.119,0,-.092],.077,seal,20)
- R([.106,0,-.091],[.171,0,-.091],.083,metal,20)
- R([.165,0,-.091],[.18,0,-.091],.083,'de511b',20)
- B(.229,0,-.088,.135,.137,.102,white,.033,.019)
- R([.209,.042,-.075],[.272,.091,-.066],.029,white)
- for(let k=0;k<4;k++){
-  const y=.049-.032*k,x=.302+.009*Math.sin(1.4*k)
-  B(x,y,-.079,.084,.032,.053,metal,.011,.01)
-  B(x+.038,y,-.062,.037,.03,.055,trim,.012,.009)
- }
+ for(const x of [-.045,.112])B(x,-.012,-.051,.032,.094,.032,trim,.008,.004)
 }
 // The powered service tool is part of the landed suit kit. Its optical
 // head is active during the gauge, inspection and calibration steps.
 function serviceTool(){
- R([.39,.09,-.78],[.33,.31,-.47],.092,white,20)
- R([.34,.27,-.53],[.32,.33,-.446],.095,trim,20)
- R([.32,.33,-.446],[.316,.346,-.428],.093,'de511b',20)
- B(.31,.398,-.392,.123,.152,.151,white,.038,.025)
- B(.29,.468,-.388,.06,.077,.229,seal,.015,.006)
- for(let i=0;i<4;i++){
-  B(.314,.493,-.339-.035*i,.103,.053,.034,metal,.013,.006)
-  B(.275,.469,-.339-.035*i,.046,.048,.034,white,.012,.005)
- }
- R([.266,.373,-.38],[.239,.45,-.336],.031,white,12)
- B(.293,.483,-.235,.147,.251,.145,trim,.023,.017)
- B(.293,.487,-.234,.157,.14,.154,'e8aa42',.021,.013)
- B(.293,.353,-.235,.12,.027,.095,seal,.009,.006)
- B(.293,.337,-.223,.081,.01,.034,'479887',.005)
- for(const side of [-1,1])R([.293+.035*side,.59,-.238],[.293+.035*side,.657,-.238],.03,metal,12)
+ C(.293,.468,-.35,.025,.245,seal,20,.004)
+ for(const z of [-.295,-.463])C(.293,.468,z,.031,.013,trim,20,.003)
+ group([.293,.49,-.198],0,()=>{
+  B(0,0,0,.147,.251,.145,trim,.023,.017)
+  B(0,.004,.001,.157,.14,.154,'e8aa42',.021,.013)
+  B(0,-.13,0,.12,.027,.095,seal,.009,.006)
+  B(0,-.146,.012,.081,.01,.034,'479887',.005)
+  for(const side of [-1,1])R([.035*side,.107,-.003],[.035*side,.174,-.003],.03,metal,12)
+ },.76)
+}
+function raisedArm(side,tape){
+ const right=side===1,m=new T.Matrix4()
+ const joint=right?new T.Vector3(.337,.384,-.39):new T.Vector3(.158,-.02,-.117)
+ const forearm=forearmParts(false,side,tape,true),hand=gloveParts(false,side,right)
+ // Keep the display basis fixed. The right palm curls around the handle,
+ // whose axis lies 44 mm inwards and 84 mm beyond the wrist bearing.
+ if(right)m.makeRotationX(Math.PI/2+.55)
+ else m.makeBasis(new T.Vector3(0,0,-1),new T.Vector3(0,-1,0),new T.Vector3(-1,0,0))
+ for(const [,g] of forearm)g.translate(0,0,forearmLength).applyMatrix4(m).translate(...joint)
+ if(right)m.makeRotationX(Math.PI/2)
+ else m.premultiply(new T.Matrix4().makeRotationZ(-.34))
+ for(const [,g] of hand)g.applyMatrix4(m).translate(...joint)
+ if(right)for(const [,g] of [...forearm,...hand])
+  g.translate(-.293,-.468,0).rotateZ(.36).translate(.293,.468,0)
+ const arm=suitMeshes([...forearm,...hand,['shell',pack(right?serviceTool:cuff)]])
+ if(right)arm.position.set(.008,.012,0)
+ arm.children[0].castShadow=false
+ return arm
 }
 const hhmm=t=>{
  const s=Math.max(0,Math.floor(t))
@@ -70,14 +67,10 @@ function wrist(scene){
  texture.anisotropy=4
  texture.generateMipmaps=false
  texture.minFilter=T.LinearFilter
- const box=new T.Group()
- const paint=new T.MeshStandardMaterial({vertexColors:true,roughness:.74,side:T.DoubleSide})
- const casework=new T.Mesh(pack(cuff),paint)
- const tool=new T.Mesh(pack(serviceTool),paint)
- scene.add(tool)
+ const box=new T.Group(),tool=new T.Group(),left=new T.Group()
  const screen=new T.Mesh(new T.PlaneGeometry(.295,.1194),new T.MeshBasicMaterial({map:texture,color:new T.Color().setScalar(SENSOR/5)}))
- screen.position.z=.01;box.add(casework,screen);scene.add(box)
- let last=''
+ screen.position.z=.01;box.add(left,screen);scene.add(box,tool)
+ let last='',tape
  const print=(x,y,text,n=34,color='#b3cdcf')=>{
   ctx.font='bold '+n+'px Consolas,monospace';ctx.fillStyle=color;ctx.fillText(text,x,y)
  }
@@ -86,6 +79,14 @@ function wrist(scene){
   tool.visible=!!q&&['inspect','calibrate','replace'].includes(w.crew.eva.task?.action)
   if(!q)return
   const e=w.crew.eva,s=e.suit,v=u.helmet
+  const assignment=tapes[(e.person-1)%tapes.length]
+  if(assignment!==tape){
+   tape=assignment
+   for(const [group,side] of [[left,-1],[tool,1]]){
+    group.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose()}})
+    group.clear().add(raisedArm(side,tape))
+   }
+  }
   const scale=(v.stereo||xr)?.84:1
   const a=u.az
   tool.position.copy(eye);tool.rotation.z=a;tool.scale.setScalar(scale)
