@@ -640,15 +640,15 @@ export function towStep(tug,trailer,cable){
  return {x:trailer.x+f*(tug.x-trailer.x),y:trailer.y+f*(tug.y-trailer.y),travel:d-cable}
 }
 export function towResistance(w,r){
- const b=w.rovers[r.towing],ROVER=vehicle(b),d=near(r,b),m=vehicleMass(b)+b.load
+ const b=w.rovers[r.towing],spec=vehicle(b),d=near(r,b),m=vehicleMass(b)+b.load
  const hx=(r.x-b.x)/d,hy=(r.y-b.y)/d
  const slope=(ground(b.x+.3*hx,b.y+.3*hy,w)-ground(b.x-.3*hx,b.y-.3*hy,w))/.6
- const W=m*MOON.g/Math.hypot(1,slope)/ROVER.wheels
- const contact=wheel(W,0,ROVER.D,ROVER.b)
- return {m,force:Math.max(0,ROVER.wheels*(contact.Rc+W*slope)),W,contact}
+ const W=m*MOON.g/Math.hypot(1,slope)/spec.wheels
+ const contact=wheel(W,0,spec.D,spec.b)
+ return {m,force:Math.max(0,spec.wheels*(contact.Rc+W*slope)),W,contact}
 }
 export function pullTow(w,r,x,y,drag){
- const b=w.rovers[r.towing],ROVER=vehicle(b),p=towStep({x,y},b,w.maintenance.active.cable)
+ const b=w.rovers[r.towing],spec=vehicle(b),p=towStep({x,y},b,w.maintenance.active.cable)
  if(!p)return true
  const obstacle=(o,d)=>o&&near(p,o)<d&&near(p,o)<near(b,o)
  if(p.y> -3.45&&Math.abs(p.x+1)<1.2&&Math.abs(p.x+1)>.12||
@@ -657,7 +657,7 @@ export function pullTow(w,r,x,y,drag){
   w.landers.some(l=>obstacle(l,footprint(l.tier)+.53))||obstacle(landedGuest(w),2.13)||
   Math.abs(ground(p.x,p.y,w)-ground(b.x,b.y,w))>p.travel*.2+1e-9)return false
  b.x=p.x;b.y=p.y;b.a=Math.atan2(y-p.y,x-p.x)
- b.wheel+=p.travel/(ROVER.D/2);b.sink=drag.contact.z
- tread(w,b,drag.W,drag.contact.L,ROVER.b)
+ b.wheel+=p.travel/(spec.D/2);b.sink=drag.contact.z
+ tread(w,b,drag.W,drag.contact.L,spec.b)
  return true
 }

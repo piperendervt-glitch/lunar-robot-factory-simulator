@@ -28,11 +28,11 @@ export function cargoSeconds(w,ramp){
 
 // Estimate the current route on level ground, without changing the path.
 // Use full-slip thrust for acceleration and solve H = Rc for cruising slip.
-function roverSeconds(w,r,grid){
- const ROVER=vehicle(r)
- if(!grid)return Infinity
- const g=r.grade,{wheels,D,b,scoop}=ROVER,mass=(r.machine?.mass||ROVER.mass)+r.load
- const {vmax,yaw,blade}=driveRates(w,ROVER)
+function roverSeconds(w,r,powerShare){
+ const spec=vehicle(r)
+ if(!powerShare)return Infinity
+ const g=r.grade,{wheels,D,b,scoop}=spec,mass=(r.machine?.mass||spec.mass)+r.load
+ const {vmax,yaw,blade}=driveRates(w,spec)
  const load=mass*G/wheels,{H,Rc}=wheel(load,1,D,b),accel=(H-Rc)*wheels/mass
  let lo=0,hi=1
  for(let i=0;i<12;i++){
@@ -42,7 +42,7 @@ function roverSeconds(w,r,grid){
  }
  const precise=g||r.goal?.id===-4||r.goal?.id===-5||w.fieldControl&&r.goal?.id===-2
  const far=r.goal&&Math.max(Math.abs(r.goal.x),Math.abs(r.goal.y))>26&&Math.hypot(r.goal.x-r.x,r.goal.y-r.y)>3
- const rim=vmax*grid,speed=rim*(1-hi)*(precise&&!far?.55:1)
+ const rim=vmax*powerShare,speed=rim*(1-hi)*(precise&&!far?.55:1)
  const turn=angle=>Math.abs(Math.atan2(Math.sin(angle),Math.cos(angle)))/yaw
  // Accelerate, cruise if there is room, then brake to rest.
  const travel=(d,v=0)=>{
@@ -58,7 +58,7 @@ function roverSeconds(w,r,grid){
   for(const p of [...(r.path||[]),goal]){
    const dx=p.x-prev.x,dy=p.y-prev.y,d=Math.hypot(dx,dy)
    // Skip waypoints inside the controller's capture radius.
-   const capture=goal.tight?ROVER.D/2:.55
+   const capture=goal.tight?spec.D/2:.55
    if(p!==goal&&(d<capture||Math.hypot(p.x-goal.x,p.y-goal.y)<capture))continue
    if(p===goal&&d<radius)break
    const angle=Math.atan2(dy,dx)
@@ -167,15 +167,15 @@ export function estimates(w,q){
  }
  if(w.order)add('flight',w.tip?Infinity:w.order.left||Infinity)
  for(const [i,r] of w.rovers.entries()){
-  const grid=!i&&w.aiAuto&&!ai?0:rovers[i]*(1-(r.damage||0))
-  if(r.installing)add('fit',grid?(r.installing.length*PLANT.place-r.fitTime)*armTime(w)/grid:Infinity,i)
-  else if(r.loading)add('loading',grid?(1-r.loading.p)*PLANT.grip*armTime(w)/grid:Infinity,i)
-  else if(r.unloading)add('unload',r.unloading/grid,i)
+  const powerShare=!i&&w.aiAuto&&!ai?0:rovers[i]*(1-(r.damage||0))
+  if(r.installing)add('fit',powerShare?(r.installing.length*PLANT.place-r.fitTime)*armTime(w)/powerShare:Infinity,i)
+  else if(r.loading)add('loading',powerShare?(1-r.loading.p)*PLANT.grip*armTime(w)/powerShare:Infinity,i)
+  else if(r.unloading)add('unload',r.unloading/powerShare,i)
   else if(r.waitDock)add('travel',Infinity,i)
-  else if(r.grade||r.goal)add(r.grade?'grade':'travel',roverSeconds(w,r,grid),i)
+  else if(r.grade||r.goal)add(r.grade?'grade':'travel',roverSeconds(w,r,powerShare),i)
   else if(r.dig){
    const kg=Math.min(vehicle(r).cap-r.load,w.sites.find(s=>s.id===r.dig)?.m||0)
-   if(kg>0)add('dig',digSeconds(kg,w,r)/grid,i)
+   if(kg>0)add('dig',digSeconds(kg,w,r)/powerShare,i)
   }else if(w.realism?.battery&&plugged(r)&&r.kwh<capacity(r)){
    const l=lights.rovers[i]
    const kw=packPower(r,l.supply,false,false,l.charger,l.solar,l.backup)

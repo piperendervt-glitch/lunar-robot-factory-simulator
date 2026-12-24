@@ -179,13 +179,13 @@ function driveStep(s,dt,soil,gain,height,t){
    Math.min(PLANT.adhesion*g,PLANT.motor/(PLANT.carriage+s.load)),dt)
   s.v=v;s.x+=distance*Math.cos(travel(s));s.y+=distance*Math.sin(travel(s))
  }else{
-  const ROVER=vehicle(s)
-  s.a+=s.turn*.3*ROVER.scale*dt
+  const spec=vehicle(s)
+  s.a+=s.turn*.3*spec.scale*dt
   const hx=Math.cos(s.a),hy=Math.sin(s.a)
   const f=height(s.x+.3*hx,s.y+.3*hy),b=height(s.x-.3*hx,s.y-.3*hy)
   if(f!=null&&b!=null)s.pitch=Math.atan((f-b)/.6)
-  const mass=ROVER.mass+s.load,n=ROVER.wheels
-  s.w+=clamp(.18*ROVER.scale*drive-s.w,-3*dt,2*dt)
+  const mass=spec.mass+s.load,n=spec.wheels
+  s.w+=clamp(.18*spec.scale*drive-s.w,-3*dt,2*dt)
   const c=tyre(s,weight(s),slip(s.w,s.v),soil)
   let F=n*gain*c.H-mass*g*Math.sin(s.pitch)
   if(s.force)F-=s.v>0?s.force:clamp(F,0,s.force)
@@ -258,8 +258,8 @@ function rollout(last,previous,commands,horizon,model,gain,delta,height){
    if(ref?.tilt&&s.reflexes?.tilt&&Math.cos(s.pitch)*Math.cos(s.roll)<=Math.cos(ref.tilt*rad))s.stopped='tilt'
    if(s.stopped)s.v=s.w=0
    else if(coarse){
-    const ROVER=vehicle(s)
-  s.a+=s.turn*.3*ROVER.scale*dt
+    const spec=vehicle(s)
+  s.a+=s.turn*.3*spec.scale*dt
     if(!s.drive&&!s.remaining)s.v=0
     else if(!s.v)s.v=(s.remaining?1:s.drive)*(s.kind==='builder'?.09:.18)
     const d=s.remaining?Math.min(s.remaining,Math.abs(s.v)*dt):s.v*dt

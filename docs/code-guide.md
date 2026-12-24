@@ -152,7 +152,8 @@ The code uses short names. The same letter can mean different things in differen
 | `u` | View state: camera, selection, mode |
 | `P` | Everything exported by `physics.mjs` |
 | `D(en, ja)` | Picks the text for the current language |
-| `grid` | Share of requested power that arrives, 0 to 1 |
+| `w.grid`, `powerShare` | Share of requested power that arrives, 0 to 1. Saves keep the name `grid`, local variables use `powerShare` |
+| `ROVER`, `spec` | `ROVER` is the standard rover. `spec` is the size and tools of the rover in hand, from `vehicle(r)` |
 | `r.v`, `r.w`, `r.a` | Speed, rim speed of the wheels, heading |
 | `solar`, `pv` | Panels from Earth, panels made on the Moon |
 | `driver` | Usually the mass driver |
