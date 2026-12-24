@@ -84,12 +84,14 @@ with sync_playwright() as sw:
     auto = page.evaluate(WATCH, 40 if opt.soft else 8)
     assert auto['flow'] > .3 and auto['rms'] > .002, auto
     assert not errors, errors[:4]
-    page.evaluate(CLICK, 'breath:off')
+    # The button walks through microphone, automatic, none.
     page.evaluate('()=>{window.refuse=true}')
-    page.evaluate(CLICK, 'breath:mic')
-    page.wait_for_function("()=>document.querySelector('[data-key=\"breath:next\"]')?.textContent.includes('自動')")
+    page.evaluate(CLICK, 'breath:next')
+    page.evaluate(CLICK, 'breath:next')
+    page.wait_for_function("()=>asked.length===2&&document.querySelector('[data-key=\"breath:next\"]')?.textContent.includes('自動')")
     page.evaluate('()=>{window.refuse=false}')
-    page.evaluate(CLICK, 'breath:mic')
+    page.evaluate(CLICK, 'breath:next')
+    page.evaluate(CLICK, 'breath:next')
     page.wait_for_function("()=>streams.at(-1).getTracks()[0].readyState==='live'")
     page.evaluate(CLICK, 'resetCam')
     page.wait_for_function("()=>streams.every(s=>s.getTracks().every(t=>t.readyState==='ended'))")
