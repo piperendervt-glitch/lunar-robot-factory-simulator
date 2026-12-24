@@ -645,7 +645,7 @@ if(!paid.ballistic){
   if(!e.pulser){
    // The second builder (60 kg) fits alongside the undivided 130 kg erector.
    recharge()
-   order({coilKit:10,driverHead:1,pulser:1,rotorBank:1},all?6:10,all?-26:-24,'large')
+   order({coilKit:10,driverHead:1,feeder:5,pulser:1,rotorBank:1},all?6:10,all?-26:-24,'large')
    recharge()
    save('erector')
   }

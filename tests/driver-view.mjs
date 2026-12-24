@@ -58,9 +58,9 @@ assert.ok(live.every(o=>o.parent.userData.selection.kind==='driver'))
  const [cart,cargo]=onSled
  assert.equal(cart.scale.x,1)
  assert.equal(cargo.scale.x,1)
- const rig=driverScene(100,128,{bucket:200,supports:22})
+ const rig=driverScene(100,128,{bucket:230,supports:22})
  rig.driver.sections[0].banks=20
- rig.feed=3000
+ rig.feed=3100
  const rail=rig.driver,s=shotPlan(rig,{target:'surface',kg:3000})
  assert.equal(s.err,'')
  const head=driverPoint(rig,rail,0)

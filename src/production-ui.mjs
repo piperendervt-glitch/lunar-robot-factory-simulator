@@ -157,9 +157,10 @@ function report(w,{D,ja,name,stone,cargoTask},selected){
 
  const job=w.jobs.find(j=>j.p<1)
  const paving=w.port?.work?.phase==='print',repair=w.maintenance?.active?.phase==='print'
- const firing=job||paving||repair
+ const shell=w.driver?.shot?.phase==='cask'&&!job&&!paving&&!repair
+ const firing=job||paving||repair||shell
  const product=job?(job.shape&&stone?stone.name(job.shape):name(job.k)):
-  paving?D('Paving slabs','舗装板'):repair?D('Repair parts','保守部品'):'—'
+  paving?D('Paving slabs','舗装板'):repair?D('Repair parts','保守部品'):shell?D('Cargo shell','射出する荷物の容器'):'—'
  const printRate=flow(perHour(bus.print,E_SINTER))
  const kilnReason=!e.furnace?missing:limit('furnace')||(!firing?queued('request')?link:!w.feed?partsWait:idle:
   !bus.print?power:efficiency(w,'furnace')<1?D('Wear limits speed','摩耗で低速'):'')

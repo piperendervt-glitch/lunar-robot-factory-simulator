@@ -108,14 +108,18 @@ export function townQuote(w,p,delivery){
   if(!door)q.err||='site'
   bays.push({x,y,seconds:q.seconds+(door?.method?4:0),kg,access:door?.method?undefined:door?.rot})
  }else if(delivery){
-  const loads=[]
-  for(const [k,n] of Object.entries(q.parts)){
+  const loads=[],crate=q.track??q.parts
+  if(q.run){
+   bays.push(...q.run)
+   q.seconds+=q.run.reduce((s,b)=>s+b.seconds,0)
+  }
+  for(const [k,n] of Object.entries(crate)){
    if(Object.hasOwn(w.metal.stock,k)){
     const m=n*metalMass[k],count=Math.ceil(m/Math.max(1,vehicle(lead(w)).cap-builderKg))
     for(let i=0;i<count;i++)loads.push({kg:m/count,volume:m/count/SOIL.rho,earth:0})
    }else for(let i=0;i<n;i++)loads.push({kg:freight[k].mass,volume:freight[k].volume,earth:freight[k].mass})
   }
-  bays.push({x,y,seconds:q.seconds,kg,loads})
+  bays.push({x,y,seconds:12,kg:mass(crate),loads})
  }else if(hab||patch||probe){
   const loads=packHabitat(q.parts,vehicle(lead(w)).cap-builderKg)
   if(q.shell==='iron')loads.unshift({kg:gunKg,volume:.04,earth:0,gun:true})
@@ -301,10 +305,13 @@ export function townArm(w,r,seconds,send,event){
    const {bearing,hard}=rock(w,{x:p.x,y:p.y,depth:2,support:false})
    ;(w.bores??=[]).push({x:p.x,y:p.y,bearing,hard,t:w.t})
    j.returnProbe=true;r.load+=freight.earthBorer.mass
+  }else if(b.feeder){
+   w.driver.feeder++
+   w.rev++
   }else if(p.kind==='driver'){
    const job=w.driver.job
    job.installed=w.driver.length?0:130
-   job.stored=j.kg-job.installed
+   job.stored=b.kg-job.installed
    loadTrain(w.driver)
    if(j.pairs)job.pairs=j.pairs
   }else if(p.kind==='deliverSeals'){

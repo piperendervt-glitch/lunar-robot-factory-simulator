@@ -74,7 +74,7 @@ function vehicle(w,kind,i,ui,bus){
  const idle=D('Idle','待機中')
  const state=h?.stripped?D('Stripped','部品取り済み'):h?.failed?D('Failure','故障'):w.tip?D('Offline','停止中'):
   w.maintenance?.active?.actor===id?jobLabel(w.maintenance.active,D):!builder&&r.damage>=1?D('Wrecked in a collision · needs repair','衝突で走行不能・車体の修理が必要'):condition?condition:!available(w,id)?D('Unavailable','使用不可'):
-  builder?w.lineWork?.who===i?w.lineWork.replace?D('Repairing route','路線を修理中'):w.lineWork.strip?D('Taking up route','路線を撤去中'):D('Laying route','敷設中'):w.lost.includes(i)?D('Lost','脱落'):!job?idle:
+  builder?w.lineWork?.who===i?w.lineWork.replace?D('Repairing route','路線を修理中'):w.lineWork.strip?D('Taking up route','路線を撤去中'):D('Laying route','敷設中'):w.lost.includes(i)?D('Lost','脱落'):w.driver?.shot?.who===i?D('Loading the mass driver','マスドライバーに積み込み中'):!job?idle:
    (job.stuck?D('Stopped','停止'):job.p<1?D('Firing','焼結中'):job.phase==='back'?D('Returning','基地に戻っています'):sidingStatus(job,D)||D('Handling','施工中'))+' #'+job.id:
   r.stale?D('No signal','通信途絶'):r.remote?D('Under manual control','遠隔操縦中'):r.stalled?D('Stuck','立ち往生'):
   r.retreat||r.jumpIn!=null||r.kwh===0||r.sliding||movingTool(r)||r.operation||r.cutDepth?roverState(w,r,i,D):

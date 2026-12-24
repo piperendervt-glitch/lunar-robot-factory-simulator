@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
+import {cask} from '../src/driver-load.mjs'
 import {ratedScene as driverScene} from './driver-scenes.mjs'
+import {E_SINTER} from '../src/physics.mjs'
 import {init,restorePower,executeCommand,advanceTicks,rates,SAVE_VERSION} from '../src/sim.mjs'
 import {driverPlan} from '../src/driver-work.mjs'
 import {driverFootprint,driverPoint} from '../src/driver-physics.mjs'
@@ -13,7 +15,10 @@ const issue=(w,...args)=>executeCommand(w,{cmd:'driver',args})
 const run=(w,sec,stop)=>advanceTicks(w,Math.round(sec*30),undefined,stop)
 const off=(w,paused)=>executeCommand(w,{cmd:'configure',args:['driver',1,paused?'off':'all']})
 const launch=(w,options)=>assert.equal(issue(w,'fire',options),'')
-const stock={driverHead:1,coilKit:10,rotorBank:1,pulser:1}
+const stock={driverHead:1,coilKit:10,rotorBank:1,pulser:1,feeder:4}
+// Every shell that flies is fired first.
+const kiln=kg=>cask(kg)*E_SINTER/8000
+const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-9,a+' '+b)
 {
  const w=init({tier:'heavy',items:{solar:2,rover:1,builder:1,rails:1,battery:1,...stock}})
  const m=origin(w)
@@ -23,8 +28,8 @@ const stock={driverHead:1,coilKit:10,rotorBank:1,pulser:1}
  assert.equal(issue(w,'build',{banks:2}),'stock')
  assert.deepEqual(driverPlan(w).parts,stock)
  assert.equal(issue(w,'build',{}),'')
- assert.equal(w.lineWork.stored,1245)
- assert.equal(w.lineWork.trips,13)
+ assert.equal(w.lineWork.stored,1245+4*42)
+ assert.equal(w.lineWork.trips,13+4)
  for(const k in stock)assert.equal(w.equipment[k],0)
  assert.equal(w.driver.length,0)
  assert.ok(issue(w,'build',{}))
@@ -64,15 +69,18 @@ const stock={driverHead:1,coilKit:10,rotorBank:1,pulser:1}
  assert.ok(w.driver.forecast.q.prediction.failureMiss>0)
  assert.equal(w.driver.shots,0)
  launch(w,{})
- assert.equal(w.feed,20)
+ near(w.feed,20-cask(10))
+ assert.equal(w.driver.shot.phase,'cask')
  assert.equal(issue(w,'fire',{}),'busy')
- run(w,149)
+ run(w,149+kiln(10))
  assert.equal(w.driver.shot.phase,'charge')
  const b=copy(w)
  for(let i=0;i<3000;i++)advanceTicks(w,1)
  run(b,100)
  assert.deepEqual(copy(w),copy(b))
- assert.equal(w.feed,30)
+ // The cargo and its shell are both back on the cart.
+ near(w.feed,30-cask(10))
+ assert.deepEqual(w.driver.casks,[cask(10)])
  assert.equal(w.driver.last.phase,'return')
  assert.ok(w.driver.tested&&w.driver.hot>0)
  assert.equal(w.accounts.paid.driverTest.cr,w.economy.contracts.driverTest)
@@ -82,7 +90,7 @@ const stock={driverHead:1,coilKit:10,rotorBank:1,pulser:1}
 {
  const w=driverScene(),p={target:'surface'}
  launch(w,p)
- run(w,500)
+ run(w,500+kiln(10))
  assert.equal(w.driver.lost,10)
  assert.ok(!w.accounts.paid.ballistic)
  const before=w.credits
@@ -92,12 +100,12 @@ const stock={driverHead:1,coilKit:10,rotorBank:1,pulser:1}
  run(w,270000)
  assert.ok(w.driver.net)
  launch(w,p)
- run(w,300,()=>w.driver.flying?.length)
+ run(w,300+kiln(10),()=>w.driver.flying?.length)
  const b=copy(w)
  run(w,95);run(b,21.3);run(b,73.7)
  assert.deepEqual(copy(w),copy(b))
  assert.equal(w.driver.net.cargo.feed,10)
- assert.equal(w.feed,10)
+ near(w.feed,10-2*cask(10))
  assert.equal(w.accounts.paid.ballistic.cr,w.economy.contracts.ballistic)
  assert.equal(yearlyKg(w),0)
 }
@@ -105,12 +113,12 @@ const stock={driverHead:1,coilKit:10,rotorBank:1,pulser:1}
  // Commissioning rig with an already built 5 km line. The clock, launch,
  // power consumption and contract settlement run as in a normal world.
  for(const [preset,cr] of [['intro',1080],['standard',900],['realistic',1125]]){
-  const w=init({tier:'heavy',items:{solar:2,battery:1},realism:{preset}})
+  const w=init({tier:'heavy',items:{solar:2,battery:1,builder:1,rails:1,furnace:1},realism:{preset}})
   w.driver=driverScene(5000,45).driver
   w.feed=30;w.free=true
   launch(w,{target:'orbit'})
   run(w,12000,()=>w.driver.orbital)
-  assert.deepEqual(w.accounts.paid.orbital,{cr,t:172978/30})
+  assert.deepEqual(w.accounts.paid.orbital,{cr,t:192537/30})
   assert.ok(w.driver.shot.actual>=1680)
   assert.equal(w.driver.received,0)
  }
@@ -143,6 +151,7 @@ const stock={driverHead:1,coilKit:10,rotorBank:1,pulser:1}
 {
  const w=driverScene(10000,45)
  const d=w.driver
+ w.feed=3*(10+cask(10))
  assert.equal(issue(w,'repeat',{target:'escape',seconds:13000}),'')
  run(w,60000)
  assert.equal(d.shots,3)
@@ -152,7 +161,7 @@ const stock={driverHead:1,coilKit:10,rotorBank:1,pulser:1}
  assert.equal(yearlyKg(w),30)
  assert.equal(d.best,30)
  assert.equal(yearlyKg({...w,t:w.t+365*86400}),0)
- assert.equal(w.feed,0)
+ near(w.feed,0)
 }
 {
  const w=driverScene(),p={target:'surface'}
@@ -161,7 +170,7 @@ const stock={driverHead:1,coilKit:10,rotorBank:1,pulser:1}
  w.driver.hot=30
  assert.ok(shotPlan(w,p).hazards.some(v=>v.kind==='habitat'))
  launch(w,p)
- run(w,500)
+ run(w,500+kiln(10))
  assert.ok(w.driver.last.failure&&w.driver.last.actualHeat>w.driver.last.heat)
  assert.ok(h.hole&&h.puncture==='driver')
  assert.ok(w.history.some(e=>e.detail==='driver'))

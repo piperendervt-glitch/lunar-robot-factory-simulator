@@ -27,7 +27,7 @@ import {teach,teachStep,teachInput,reservedVehicle,mayRoute} from './teaching.mj
 import {offloadInterval,offloadStep} from './offload.mjs'
 import {ryuguCommand,ryuguInterval,ryuguStep,migrateExpedition} from './ryugu.mjs'
 import {collectPod,migratePods,findPod,podMass,pickupReach} from './ryugu-pickup.mjs'
-import {driverCommand,driverInterval,driverStep,migrateDriver} from './driver.mjs'
+import {driverCommand,driverInterval,driverStep,migrateDriver,migrateShells} from './driver.mjs'
 import {spaceportCommand,spaceportMass,railPickup,dispatchFlights,registerSlot} from './spaceport.mjs'
 import {townBlocked,townClearance,podBlocked,podOnGround,workBlocked} from './town-space.mjs'
 import {driverFootprint} from './driver-physics.mjs'
@@ -172,6 +172,12 @@ export function restorePower(w){
   w.economy={...economy({preset:'standard'}),legacy:true}
   w.realism.multipliers=w.economy.multipliers
   w.accounts.adjusted=false
+ }
+ // Goods added since the save was written, also in reports on their way.
+ for(const b of [w,w.downlink?.report,...w.downlink?.queue.map(p=>p.body)||[]])if(b?.economy){
+  b.economy.prices.feeder??=economy(b.realism||w.realism).prices.feeder
+  if(b.equipment)b.equipment.feeder??=0
+  migrateShells(b)
  }
  if(w.v>=MIN_SAVE&&w.v<SAVE_VERSION){
   // Start the new interval at the saved clock and inventory. Old pipe
@@ -718,11 +724,13 @@ function railBlocked(w,a,b,mass){
  return traction<0||step>limit.step||kink>limit.kink
 }
 export function builderIssue(w,who){
- if(w.lineWork?.phase==='print'||w.jobs.length>=w.equipment.builder-w.lost.length||w.jobs[0]?.salvage||w.jobs[0]?.stuck)return 'busy'
+ // A builder loading the mass driver finishes its packs first.
+ const loader=w.driver?.shot?.who
+ if(w.lineWork?.phase==='print'||w.jobs.length>=w.equipment.builder-w.lost.length-Number(loader!=null)||w.jobs[0]?.salvage||w.jobs[0]?.stuck)return 'busy'
  if(!Number.isInteger(who)||who<0||!activeBuilder(w,who))return 'blocked'
  if(who>=2&&!route(w,parkedAt(w,who)?.id,true))return 'blocked'
  const service=w.maintenance?.active
- return w.jobs.some(j=>j.who===who)||service?.actor==='builder'+who||service?.target==='builder'+who?'busy':''
+ return loader===who||w.jobs.some(j=>j.who===who)||service?.actor==='builder'+who||service?.target==='builder'+who?'busy':''
 }
 export function railPreview(w,q){
  if(!q.dest||q.yard!=null||q.k&&q.k!=='film')return
@@ -2680,7 +2688,7 @@ function integrate(w,s,tick,keys){
 function canCommission(w,m){
  if(!m.ready)return false
  return m.ready.id==='lRover'?bayFree(w):
-  !w.jobs.length&&!w.lineWork&&!w.maintenance?.active&&w.pilot?.kind!=='builder'&&!w.lost.length&&builderSeat(w)
+  !w.jobs.length&&!w.lineWork&&!w.maintenance?.active&&w.pilot?.kind!=='builder'&&!w.lost.length&&w.driver?.shot?.who==null&&builderSeat(w)
 }
 // Each bench holds its own completed machine. Only the actual handoff
 // competes for the common hoist or the remaining carriage berths.
@@ -2701,7 +2709,7 @@ function commission(w,bench){
   w.rovers.push({...rover(w,BAY.x,BAY.y,PLANT.hoist),local:b.local,machine:b})
   w.made++;event(w,'newbot')
  }else{
-  if(w.jobs.length||w.lineWork||w.maintenance?.active||w.pilot?.kind==='builder'||w.lost.length)return
+  if(w.jobs.length||w.lineWork||w.maintenance?.active||w.pilot?.kind==='builder'||w.lost.length||w.driver?.shot?.who!=null)return
   const seat=builderSeat(w)
   if(!seat)return
   const {i,berth}=seat,replace=i<w.equipment.builder

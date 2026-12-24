@@ -23,7 +23,7 @@ const profiles={
   length:1400,bucket:95,banks:30}
 }
 export function fixture(preset='intro',rail=false){
- const w=init({tier:'heavy',realism:{preset},items:{reactor:1,battery:1,rover:1,cable:1,earthCooler:1,
+ const w=init({tier:'heavy',realism:{preset},items:{reactor:1,battery:1,rover:1,builder:1,rails:1,cable:1,earthCooler:1,
   surveyPack:1,rockClaw:1,samplePod:1,processor:1,launchBrace:rail==='compact'?4:1}})
  if(w.realism.remote)w.fission={x:-300,y:-400,length:510,volt:2000,shield:0,ready:true,running:true,
   line:[{x:-2.7,y:-2.38,length:0},{x:-300,y:-400,length:510}],modules:8}
@@ -35,7 +35,7 @@ export function fixture(preset='intro',rail=false){
   w.port.own={...site,ready:true,oxygen,hydrogen,required:oxygen}
  }else{
   const d=w.driver={...pilot,az:45,length:4200,banks:8,bucket:25,storage:'capacitor',...profiles[rail],
-   local:0,energy:0,loss:0,heat:0,hot:0,shots:0,shipments:[],cargo:{},customers:{},received:0,lost:0,fees:0}
+   local:0,energy:0,loss:0,heat:0,hot:0,shots:0,shipments:[],cargo:{},customers:{},received:0,lost:0,fees:0,casks:[]}
   d.z0=ground(d.x,d.y,w)
   const q=driverSurvey(w,d,d.length)
   assert.ok(q.ok)

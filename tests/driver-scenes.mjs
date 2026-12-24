@@ -12,7 +12,7 @@ export function driverScene(length=100,az=128,design={}){
  w.free=true
  w.feed=30
  const d=w.driver={...pilot,az,z0:ground(pilot.x,pilot.y,w),...design,length,local:0,energy:0,loss:0,
-  heat:0,hot:0,shots:0,shipments:[],cargo:{},customers:{},received:0,lost:0,fees:0}
+  heat:0,hot:0,shots:0,shipments:[],cargo:{},customers:{},received:0,lost:0,fees:0,casks:[]}
  const q=driverSurvey(w,d,length)
  assert.ok(q.ok)
  d.sections=q.segments.map((s,i)=>({...segmentBill(s,d,i===0),commissioned:0}))

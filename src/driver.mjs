@@ -1,5 +1,8 @@
 import {driverPrediction,driverShot,driverFlight,driverMiss,driverAim,driverCatch,driverExpansion,driverEnergy,driverMotion} from './driver-physics.mjs'
-import {legFor,charger,loadingSeconds,liftCount,parallelFeeds} from './driver-load.mjs'
+import {legFor,charger,loadingSeconds,liftCount,parallelFeeds,cask,netFor} from './driver-load.mjs'
+import {crewFree} from './line-build.mjs'
+import {kilnBusy,PLANT} from './power.mjs'
+import {available,efficiency,serviceTravel} from './reliability.mjs'
 export {driverLoads,charger} from './driver-load.mjs'
 import {buildSegment,workStep,breakSection,legacyRisk} from './driver-work.mjs'
 import {driverStructure} from './driver-structure.mjs'
@@ -8,7 +11,7 @@ import {dock} from './realism.mjs'
 import {ground} from './terrain.mjs'
 import {surveyed} from './lola.mjs'
 import {driverAxis} from './driver-profile.mjs'
-import {SUPPLY} from './physics.mjs'
+import {SUPPLY,E_SINTER} from './physics.mjs'
 import {draw,record,flightRisk} from './incidents.mjs'
 import {launchCost} from './economy.mjs'
 import {orbitalStock,withdrawOrbital,orbitalSale,marketQuote} from './orbit-market.mjs'
@@ -27,7 +30,17 @@ export function migrateDriver(w){
  }
  if(d.length&&!w.terrain?.estimated)d.legacyRisk=legacyRisk(w,d)
 }
+// Loose cargo used to fly without the mass of its shell. A saved series
+// keeps the packed mass its receivers and cart were chosen for.
+export function migrateShells(w){
+ const d=w.driver,o=d?.repeat?.options
+ if(!d||d.casks)return
+ d.casks=[]
+ if(o&&['feed','metal'].includes(o.key??'feed')&&o.kg>0)o.kg=netFor(o.kg)
+}
 const liquid=k=>['oxygen','water','propellant'].includes(k)
+// A shell that came back from a captive test fits only the same load again.
+const kept=(d,kg)=>(d.casks||[]).findIndex(m=>Math.abs(m-kg)<1e-6)
 export const payloadLimits={feed:300,metal:300,oxygen:300,water:300,propellant:300,motor:30,lBuilder:30,lRover:30}
 function netAt(d,a,rating,t){
  return [d.net,...d.depots||[]].find(n=>n&&n.arrival<=t&&driverCatch(n,a,rating).caught)
@@ -47,6 +60,11 @@ function withdraw(w,s){
  else withdrawOrbital(w,k,s.net)
  if(liquid(k))w.equipment.flightCan--
  if(s.braces)w.equipment.launchBrace-=s.braces
+ if(s.cask){
+  const d=w.driver,i=kept(d,s.cask)
+  if(i>=0){d.casks.splice(i,1);s.fired=true}
+  else w.feed-=s.cask
+ }
  w.fixedRev=-1
 }
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
@@ -58,8 +76,10 @@ export function driverRate(w,d,q,kw=w.gen){
  const loadKW=transfer(Math.min(kw,.5),run,5000).net
  const charge=netKW?3600*q.energy/netKW:Infinity
  const load=loadKW ? .5*loadingSeconds(d,q.kg)/loadKW : Infinity
- const cycle=load+charge+q.cycle,kg=q.net??q.kg
- return {kw,netKW,charge,load,cycle,perDay:kg*86400/cycle,energyDay:kg*24*kw/q.energy}
+ // A captive test keeps its shell, so only shells that fly are fired anew.
+ const firing=q.cask&&q.target!=='test'?q.cask*E_SINTER/(1000*PLANT.print):0
+ const cycle=firing+load+charge+q.cycle,kg=q.net??q.kg
+ return {kw,netKW,charge,load,firing,cycle,perDay:kg*86400/cycle,energyDay:kg*24*kw/(q.energy+firing*PLANT.print/3600)}
 }
 export function shotPlan(w,options={}){
  const d=w.driver
@@ -73,7 +93,8 @@ export function shotPlan(w,options={}){
  if(machine(key)&&!net)return {err:'stock'}
  if(target==='surface'&&!surveyed(d.x+range*Math.sin(d.az*rad),d.y+range*Math.cos(d.az*rad)))return {err:'survey'}
  const speed=target==='surface'?driverAim(w,d,range,g):options.speed
- const q=driverShot({target,kg:net+Number(liquid(key))+12*braces,storage,switching,banks,g,seconds,pitch,built:d.length,speed,line:d})
+ const shell=liquid(key)?0:cask(net)
+ const q=driverShot({target,kg:net+Number(liquid(key))+shell+12*braces,storage,switching,banks,g,seconds,pitch,built:d.length,speed,line:d})
  if(q.err==='model')return q
  if(q.err==='range')return {err:machine(key)&&!net?'stock':target==='surface'&&g>0&&!Number.isFinite(speed)?'model':'range'}
  const prediction=driverPrediction(w,d,q),a=prediction.nominal
@@ -81,11 +102,13 @@ export function shotPlan(w,options={}){
  const thermal=driverExpansion(d.length,250,d.gap)
  const structure=driverStructure(w,d,d.sections,q)
  const rating=payloadLimits[key]+90*braces
- const err=q.err||(!w.free?'lock':d.shot||d.job?'busy':stock(w,key)+1e-9<net||liquid(key)&&!w.equipment.flightCan||
-  braces>w.equipment.launchBrace?'stock':q.payloadG>rating?'load':'')
+ const clay=shell&&kept(d,shell)<0?shell:0
+ const err=q.err||(!w.free?'lock':d.shot||d.job?'busy':stock(w,key)+1e-9<net+(key==='feed'?clay:0)||
+  clay&&stock(w,'feed')+1e-9<clay||liquid(key)&&!w.equipment.flightCan||braces>w.equipment.launchBrace?'stock':
+  clay&&!w.equipment.furnace?'furnace':q.payloadG>rating?'load':!w.equipment.builder||w.lost.length>=w.equipment.builder?'builder':'')
  const receiverKg=target==='test'?q.kg:target==='surface'?ratedKg(netAt(d,a,rating,w.t)):shipKg(d.customers[target],w.t)
  const overload=q.kg>receiverKg
- return {...q,key,net,range,braces,rating,receiverKg,overload,receiverUnits,lifts:liftCount(q.kg),
+ return {...q,key,net,cask:shell,range,braces,rating,receiverKg,overload,receiverUnits,lifts:liftCount(q.kg),
   prediction,thermal,structure,sale,err,hazards:dangerArea(w,d,q,prediction),catchable:target==='surface'&&!overload}
 }
 export function assets(w){
@@ -147,13 +170,23 @@ export function driverCommand(w,action,p,send){
   }else if(action==='fire'||action==='repeat'){
    if(q.err)return q.err
    withdraw(w,q)
-   d.blocked='';d.shot={...q,phase:'load',elapsed:0,loaded:w.t}
+   d.blocked='';d.shot={...q,phase:q.cask&&!q.fired?'cask':'load',elapsed:0,loaded:w.t}
+   crew(w,d.shot)
    if(action==='repeat')d.repeat={options:{...p},due:w.t+q.seconds}
    else delete d.repeat
   }else return 'invalid'
  }
  w.span=null
  return ''
+}
+// One of the two builders at the deck lifts each pack from the stores and
+// sets it on the conveyor. It takes no other job until the last pack is on.
+const fits=(w,i)=>i<w.equipment.builder&&!w.lost.includes(i)&&available(w,'builder'+i)
+function crew(w,a){
+ if(a?.phase!=='load'||a.who!=null&&fits(w,a.who))return
+ delete a.who
+ const i=[0,1].find(i=>crewFree(w,i)&&w.lineWork?.who!==i)
+ if(i!=null)a.who=i
 }
 export function driverInterval(w,s,until){
  const d=w.driver,a=d.shot
@@ -164,7 +197,15 @@ export function driverInterval(w,s,until){
   const run=distance(d,dock)+(d.job?(d.job.at??d.length)+(d.job.work==='bucket'?0:100):d.length)
   const parallel=a?.phase==='charge'?parallelFeeds(d)||1:1
   const net=transfer(kw/parallel,run,5000).net*parallel
-  const elapsed=(d.job||a).elapsed,rate=net/leg.kw
+  const elapsed=(d.job||a).elapsed
+  let rate=net/leg.kw
+  if(!d.job&&a.phase==='cask')rate=kilnBusy(w)?0:(s.rates?.print||0)/PLANT.print
+  else if(!d.job&&a.phase==='load'){
+   // The conveyor waits for the arm, and the arm for the conveyor.
+   const id='builder'+a.who,b=a.who==null?null:s.rates?.loads.find(q=>q.id===id)
+   rate=Math.min(rate,b?b.fraction*efficiency(w,id):0)
+   if(a.who==null)until(60)
+  }
   Object.assign(state,{elapsed,leg,kw,net,rate})
   if(rate>0)until((leg.seconds-elapsed)/rate)
  }else if(a?.phase==='hold'){
@@ -278,7 +319,13 @@ export function driverStep(w,s,dt,end,event){
    }
    if(end&&a.elapsed>=b.leg.seconds-1e-9){
     a.elapsed=0
-    if(a.phase==='load'){a.onBucket=a.kg;a.phase='charge'}
+    if(a.phase==='cask'){a.phase='load';a.loaded=w.t}
+    else if(a.phase==='load'){
+     // Each pack is picked from the stores and carried to the hatch.
+     if(a.who!=null)serviceTravel(w,'builder'+a.who,2*liftCount(a.kg))
+     delete a.who
+     a.onBucket=a.kg;a.phase='charge'
+    }
     else if(a.expedition)a.phase='hold'
     else launch(w,d,a)
    }
@@ -296,6 +343,7 @@ export function driverStep(w,s,dt,end,event){
   if(d.shot&&t>=a.cycle){
    if(a.target==='test'){
     w.feed+=a.net
+    if(a.cask)(d.casks??=[]).push(a.cask)
     if(a.braces)w.equipment.launchBrace+=a.braces
     if(!a.failure&&a.total<=100)d.tested=true
    }
@@ -303,6 +351,7 @@ export function driverStep(w,s,dt,end,event){
   }
  }
  if(!end)return
+ crew(w,d.shot)
  if(d.delivery?.arrival<=w.t){
   const {launch,landing}=flightRisk('small'),n=(d.receivers||0)+1
   d.receivers=n

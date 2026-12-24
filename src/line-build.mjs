@@ -25,7 +25,7 @@ const valid=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&surveyed(p.x,p.y)
 export function crewFree(w,i){
  const job=w.maintenance?.active
  return i<w.equipment.builder&&!w.lost.includes(i)&&available(w,'builder'+i)&&
-  !w.jobs.some(j=>j.who===i)&&![job?.actor,job?.target].includes('builder'+i)&&!(w.pilot?.kind==='builder'&&w.pilot.who===i)
+  !w.jobs.some(j=>j.who===i)&&![job?.actor,job?.target].includes('builder'+i)&&!(w.pilot?.kind==='builder'&&w.pilot.who===i)&&w.driver?.shot?.who!==i
 }
 export function collectorFree(w){
  const r=lead(w)

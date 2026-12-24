@@ -277,6 +277,9 @@ function yardRates(w,y,sun,temp,half,load,pv,clear){
 // An optional meter records the individual contributions at the main bus.
 // Keep it out of the saved integration intervals and the fast simulation.
 export const builderKW=machine=>driveWatts(machine,300+(machine?.watts||0))/1000
+// Shells for the mass driver are fired only between other batches.
+export const kilnBusy=w=>w.jobs.some(j=>j.p<1)||w.port?.work?.phase==='print'||
+ w.maintenance?.active?.phase==='print'||w.lineWork?.phase==='print'
 export function rates(w,sun=w.sun,temp=w.temp,half=0,sources){
  const {n,units,parts,faces}=layout(w)
  const loads=[],mirrors=[],tracking={},pv={},pass={}
@@ -380,7 +383,7 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0,sources){
  for(let i=0;i<Math.floor(e.builder);i++){
   if(w.lost.includes(i)){car.push(null);continue}
   const id='builder'+i
-  const busy=moving&&builder.who===i||work?.actor===id&&work.phase!=='print'||w.pilot?.kind==='builder'&&w.pilot.who===i
+  const busy=moving&&builder.who===i||w.driver?.shot?.phase==='load'&&w.driver.shot.who===i||work?.actor===id&&work.phase!=='print'||w.pilot?.kind==='builder'&&w.pilot.who===i
   const machine=w.metal?.builders?.[i]
   car.push(load(id,'builder',busy&&operational(w,id)?builderKW(machine):0))
  }
@@ -468,7 +471,7 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0,sources){
   l.kw*=cool
   if(l.work!=null)l.work*=cool
  }
- const burning=w.jobs.some(j=>j.p<1)||w.port?.work?.phase==='print'||work?.phase==='print'||w.lineWork?.phase==='print'
+ const burning=kilnBusy(w)||w.driver?.shot?.phase==='cask'
  const credit=Math.min(PLANT.print,solarHeat)
  const connected=!!(e.furnace&&burning&&operational(w,'furnace')&&(!board?.interlock||board.interlock.closed))
  const furnace=e.furnace?load('furnace','furnace',connected?PLANT.print-credit:0):{enabled:false,kw:0,fraction:0}

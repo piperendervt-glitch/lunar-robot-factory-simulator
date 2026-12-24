@@ -47,7 +47,8 @@ import {foldout,opticalTracker,planarReflection,iceLighting} from './optical-vie
 import {portView} from './service-view.mjs'
 import {deckPanel,deckWidth} from './deck-panel.mjs'
 import {spaceportView} from './port-view.mjs'
-import {driverSlot,driverView} from './driver-view.mjs'
+import {driverSlot,driverView,loadHatch,HATCH,capsule,cargoScale} from './driver-view.mjs'
+import {packing} from './driver-load.mjs'
 import {flightView,approachCamera} from './flight-view.mjs'
 import {ryuguView,landedPods,samplePod} from './ryugu-view.mjs'
 import {podOnGround} from './town-space.mjs'
@@ -1072,6 +1073,7 @@ export function view(canvas){
  const drawLines=lineView(scene,metal,soil,base)
  const portHardware=spaceportView(scene,metal,shipLevel)
  const drawDriver=driverView(scene,metal)
+ const loadPort=tag(mesh(base,pack(loadHatch)),'driver'),parcel=tag(mesh(base,pack(capsule)),'driver')
  const drawPods=landedPods(scene,metal)
  // Use the same shell from the surface, with its feet stowed in the
  // cradle. The two arm timers stop whenever the rover loses power.
@@ -1517,6 +1519,9 @@ export function view(canvas){
    loc(o,x,y,z/6+garage.position.z+height-.02-r.sink)
    o.rotation.set(Math.atan(roll/(6*.457**2)),-Math.atan(pitch/(4*.418**2)),a,'ZYX')
   }
+  const drive=w.driver,feeding=drive?.shot,lift=feeding?.who!=null&&packing(drive,feeding)
+  loadPort.visible=!!(drive&&e.rails&&(drive.feeders==null||drive.feeder>=drive.feeders))
+  parcel.visible=false
   workers.forEach((o,i)=>{
    o.visible=i<e.builder&&!w.lost.includes(i)
    if(!o.visible)return
@@ -1654,6 +1659,17 @@ export function view(canvas){
     // Finished anchors travel in the tool from the hold to the furnace.
     // They are never revealed by the ceramic sintering plane.
     if(job.fit)toolAt(job,p,0,0,1-smooth((approach-.94)/.06),0,true)
+   }
+   if(lift&&feeding.who===i&&!lift.idle){
+    // Take the packed shell off the furnace bed and lower it into the hatch.
+    const [x,y,z]=HATCH,grip=.215,from=[-2.7,0,BED+grip],over=1.92,to=[x,y,z+.02+grip]
+    const up=[from[0],from[1],over],down=[to[0],to[1],over],size=cargoScale(lift.kg)
+    const a=lift.t/.3,b=(lift.t-.3)/.45,c=(lift.t-.75)/.25
+    p=a<1?via([rest(),up,from],a):b<1?via([from,up,down,to],b):via([to,down,rest()],c)
+    parcel.visible=c<=.12
+    const at=a<1?from:b<1?p:[to[0],to[1],to[2]-4*Math.max(0,c)]
+    parcel.position.set(at[0],at[1],at[2]-grip)
+    parcel.scale.x=size
    }
    if(task?.actor==='builder'+i&&task.point&&['work','pickup'].includes(task.phase))p=servicePose(base,rest(),v)
    loc(o,...v)

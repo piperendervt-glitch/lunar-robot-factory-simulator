@@ -19,8 +19,8 @@ assert.ok(w.driver.sections[0].broken)
 save('broken',w)
 console.log(w.driver.failures.at(-1))
 const piers=driverScene(3200,38,{x:17,y:-12,z0:ground(17,-12),follow:true,rc:2100,levelAt:2900,pitch:-2,
- bucket:729,supports:110,banks:80,feeds:3})
-piers.feed=3000
+ bucket:760,supports:114,banks:84,feeds:3})
+piers.feed=3100
 const shot=shotPlan(piers,{target:'escape',kg:3000,g:99.25})
 assert.equal(shot.err,'')
 assert.equal(shot.structure.first,null)
