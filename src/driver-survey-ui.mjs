@@ -5,6 +5,7 @@ import {clamp} from './physics.mjs'
 import {ground} from './terrain.mjs'
 import {dock} from './realism.mjs'
 import {surveyed} from './lola.mjs'
+import {standing} from './yards.mjs'
 
 const ice='#6befe0',gold='#ffd071',white='#f0f7fd',danger='#ff7b69',cut='#f8a45a',fill='#a1a1fa'
 const fmt=(v,n=1)=>Number.isFinite(v)?v.toFixed(n):'—'
@@ -140,7 +141,7 @@ export function bindSurvey(root,w,draft,plan,{D},refresh,work){
   if(map.k>.3){
    dot(pos(dock.x,dock.y),30*map.k,'#92d5d457',true)
    for(const item of w.lines)stroke(item.points.map(p=>pos(p.x,p.y)),'#bac6cc99',1.5)
-   for(const p of [...w.cells,...w.landers,...w.habitats,...w.buildings,...w.rovers,w.order,...w.aprons||[]]){
+   for(const p of [...standing(w),...w.landers,...w.habitats,...w.buildings,...w.rovers,w.order,...w.aprons||[]]){
     if(p&&Number.isFinite(p.x+p.y))dot(pos(p.x,p.y),Math.max(2,map.k*(p.tier?1.8:.65)),p.tier?'#dcad79':'#bfd0dc')
    }
    const [a,b]=pos(dock.x,dock.y)

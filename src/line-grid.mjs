@@ -8,6 +8,7 @@ import {draw,record} from './incidents.mjs'
 import {magneticProperties} from './drives.mjs'
 import {relaySpec} from './element-physics.mjs'
 import {newRelay,pulse,relayCommand} from './switchboard.mjs'
+import {yardSource,yardLine} from './yards.mjs'
 
 const spanLimit=40,post=3,ampsLimit=12.5,damageJ=2000
 const gap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
@@ -72,6 +73,11 @@ export function gridQuote(w,l){
  const reverse=gap(dock,p[0])>gap(dock,p.at(-1)),near=reverse?p.at(-1):p[0],far=reverse?p[0]:p.at(-1)
  const sources=(w.winter?.towers||[]).filter(t=>t.ready)
  if(w.fission?.ready)sources.push({...w.fission,id:'fission'})
+ // Any frame of a yard can take the cable. Its bus runs through the keys.
+ for(const y of w.yards||[]){
+  const id=yardSource(y)
+  for(const c of y.cells)sources.push({x:y.x+c.x,y:y.y+c.y,id})
+ }
  const station=sources.filter(s=>gap(s,far)<=3).sort((a,b)=>gap(a,far)-gap(b,far))[0]
  l.source=station?.id||''
  o.ac=flag(o.ac);o.protect=flag(o.protect);o.overhead=flag(o.overhead)
@@ -96,6 +102,29 @@ export function gridQuote(w,l){
  const err=gap(near,dock)>5||!station?'site':
   w.lines?.some(a=>a.kind==='grid'&&a.source===l.source&&a!==l)?'busy':''
  return {parts,err}
+}
+
+// The cable of a yard carries the difference between what the yard makes
+// and uses. Whatever its batteries take or give goes through it as well.
+export function yardFlow(w,y,feeders,kw){
+ const l=yardLine(w,y),g=l.grid,ac=l.options.ac
+ let q
+ if(kw>=0)q=transfer(kw,g.metres,g.volt,ac,l.cores)
+ else{
+  // The base sends enough to deliver the need at the far end.
+  let sent=-kw
+  for(let i=0;i<24;i++){
+   q=transfer(sent,g.metres,g.volt,ac,l.cores)
+   const short=-kw-q.net
+   if(Math.abs(short)<1e-9)break
+   sent=Math.min(-3*kw+.2,sent+short)
+  }
+ }
+ q.coil=feeders[l.id].coil
+ q.overload=q.amps>ampsLimit
+ q.faultW=q.overload?(q.amps**2-ampsLimit**2)*q.ohms:0
+ feeders[l.id]=q
+ return q
 }
 
 export function gridCommand(w,id,action){

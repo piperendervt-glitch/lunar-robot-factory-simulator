@@ -1,6 +1,7 @@
 import {builderLabel} from './builder-berths.mjs'
 import {future,outlook,suggestedBuilder} from './sim.mjs'
 import {specs,rates} from './power.mjs'
+import {yardLine} from './yards.mjs'
 import {powerHistory} from './production-ui.mjs'
 import {measuredBus,curtailed,num,powerChange,loadLabel,switchState} from './energy.mjs'
 export {powerChange,loadLabel,circuitPreview} from './energy.mjs'
@@ -21,10 +22,15 @@ function eta(clock,D){
 const sourceNames={
  onboard:['Onboard generator','船内発電機'],service:['Service array','船内用太陽電池'],array:['Deck array','機体パネル'],
  solar:['Tracking array','追尾式パネル'],film:['Solar film','薄膜太陽電池'],reactor:['Fission unit','小型核分裂電源'],
- fission:['Remote reactor','遠隔原子炉'],pv:['Lunar PV','月で作った太陽電池'],tower:['Ridge PV','発電塔'],rfc:['Fuel cell','燃料電池']
+ fission:['Remote reactor','遠隔原子炉'],pv:['Lunar PV','月で作った太陽電池'],tower:['Ridge PV','発電塔'],rfc:['Fuel cell','燃料電池'],
+ yard:['Separate frame','離れたフレーム']
 }
 function pathName(w,r,src,D){
  const dark=D('Isolated','切離'),remote=src.kind==='fission',tower=src.kind==='tower'
+ if(src.kind==='yard'){
+  const l=yardLine(w,{id:src.id})
+  return D('Feeder #','連系線 #')+l.id+' · '+num(r.feeders[l.id].amps)+' A'
+ }
  if(w.lunarOnly&&!['pv','tower','rfc'].includes(src.kind))return dark
  if(['reactor','onboard'].includes(src.kind)&&w.onboardOff)return D('Offline','停止')
  if(remote&&!w.fission?.ready)return D('Not installed','未設置')

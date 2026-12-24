@@ -3,6 +3,7 @@ import {SUN_RADIUS,SOIL,terrainLight} from './physics.mjs'
 import {NEAR_ICE,terrainNodes,changedNodes} from './terrain.mjs'
 import {LEGS,FOOT,foundation,pose,ground} from './sim.mjs'
 import {rayUniforms,rayDeclarations} from './ray-light.mjs'
+import {bodies} from './yards.mjs'
 
 export const spread=Math.tan(SUN_RADIUS)
 export const penumbra=d=>2*d*spread
@@ -199,8 +200,8 @@ export function contactField(){
     const p=body.point(leg.x,y,0)
     imprint(p.x,p.y,p.z-ground(p.x,p.y,w),leg.r)
    }
-   for(const cell of w.cells)for(const p of foundation(cell,w,body).points)
-    imprint(p.x,p.y,p.gap,FOOT.r)
+   for(const {w:v,yard,cells} of bodies(w,body))for(const cell of cells)
+    for(const p of foundation(cell,v,yard?pose(v):body).points)imprint(p.x+(yard?.x||0),p.y+(yard?.y||0),p.gap,FOOT.r)
    for(const {o,wheels} of fleet)if(o.visible){
     const p=new T.Vector3()
     o.updateWorldMatrix(true,false)

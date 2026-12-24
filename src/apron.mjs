@@ -5,6 +5,7 @@ import {SOIL,MOON,SUPPLY,blade,wheel,clamp} from './physics.mjs'
 import {armTime,scoopRate,BUCKET,TOOL_WATTS} from './realism.mjs'
 import {vehicleMass} from './rover.mjs'
 import {ground,excavate,addSoil} from './terrain.mjs'
+import {standing} from './yards.mjs'
 
 export const FIELD_SOUTH=-620
 export const freightField={x:-2,y:-500}
@@ -24,7 +25,7 @@ function occupied(w,p){
  return (w.port.paved||w.port.ready||w.port.work)&&near(w.port,p)<5||
   !!w.fission&&near(w.fission,p)<5.1||
   w.winter?.towers.some(t=>near(t,p)<5.1)||
-  w.cells.some(c=>near(c,p)<3.2)||w.jobs.some(j=>j.dest&&near(j.dest,p)<3.2)||
+  standing(w).some(c=>near(c,p)<3.2)||w.jobs.some(j=>j.dest&&near(j.dest,p)<3.2)||
   w.landers.some(l=>near(l,p)<3.1+1.6*SUPPLY[l.tier].scale)
 }
 export function siteBlocked(w,p){

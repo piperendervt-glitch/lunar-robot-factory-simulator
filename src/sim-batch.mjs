@@ -94,6 +94,7 @@ export function simulate(w,{ticks,steer,speed,off,focusTime,helmet=false,expedit
     const where=type==='arrival'?'lander:'+(shown.landers.length-1):
      type==='impact'?'crater:'+(shown.impacts.length-1):
      type==='newbot'?'rover:'+(shown.rovers.length-1):
+     type==='yardDown'?'cell:'+shown.yards?.find(y=>y.tip)?.cells[0]?.id:
      type==='joined'?'cell:'+shown.cells.at(-1)?.id:
      type==='installed'&&fitted?'equipment:'+fitted:
      type==='installed'&&reactorJob&&!shown.fission?.work?'fission:0':
@@ -153,7 +154,7 @@ function logPressure(map,changes){
 // origin of an unfinished interval. New player commands send a fresh copy.
 // These records are large on a developed base and change on few ticks. Send
 // one only if its saved form differs from the last one sent.
-const settledRecords=['history','ryugu','winter','buildings','cells','landers','crew']
+const settledRecords=['history','ryugu','winter','buildings','cells','yards','landers','crew']
 export function integrator(){
  let w
  const sent=new Map()

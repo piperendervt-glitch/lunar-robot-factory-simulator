@@ -12,6 +12,7 @@ import {dist} from './line-physics.mjs'
 import {others} from './site-lead.mjs'
 import {dock} from './realism.mjs'
 import {ground} from './terrain.mjs'
+import {standing} from './yards.mjs'
 
 export const pilot={x:-5,y:-18,az:128,pitch:0,feeds:1,banks:1,supports:1,fillHeight:1,follow:false,switching:'silicon',storage:'flywheel',gap:4}
 export const driverMass=k=>metalMass[k]||townCargo[k][0]
@@ -140,7 +141,7 @@ export function driverPlan(w,p={}){
  // Do not expand an unavailable order into millions of fictitious crates.
  const q=missing.length&&seg.kg>1e6?{err:'stock',missing,parts:seg.parts,trips:seg.trips,eta:0}:
   townQuote(w,plan,{err:'',parts:seg.parts,seconds:12,who:p.who})
- const blocked=[...w.landers,...(w.ryuguLog?.landings?.filter(podOnGround)||[]),...w.buildings,...w.habitats,...w.cells,w.fission,...w.winter.towers,w.order,w.port.extra,
+ const blocked=[...w.landers,...(w.ryuguLog?.landings?.filter(podOnGround)||[]),...w.buildings,...w.habitats,...standing(w),w.fission,...w.winter.towers,w.order,w.port.extra,
   ...w.jobs.map(j=>j.dest),...others(w)].filter(Boolean)
  const points=survey.points.filter(a=>a.s>=from)
  const pads=[...(w.aprons||[]),...(w.port.ready||w.port.paved||w.port.guest?[w.port]:[])]

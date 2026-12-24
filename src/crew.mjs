@@ -11,6 +11,7 @@ import {townBlocked,townOccupied} from './town-space.mjs'
 import {polarRoute} from './traverse.mjs'
 import {record} from './incidents.mjs'
 import {registerSlot} from './port-traffic.mjs'
+import {standing} from './yards.mjs'
 
 export const CREW_WINDOW=7*DAY,SHIP_LIFE=120*DAY
 export const cabinKWh=seconds=>.5*seconds/3600
@@ -85,7 +86,7 @@ function site(w){
  }
  const {x,y}=p
  const blocked=[...w.landers,w.order].some(l=>l&&distance(l,p)<3.1+footprint(l.tier))||
-  townOccupied(w,p,1.8)||w.cells.some(a=>distance(a,p)<3.2)||w.jobs.some(a=>a.dest&&distance(a.dest,p)<3.2)||
+  townOccupied(w,p,1.8)||standing(w).some(a=>distance(a,p)<3.2)||w.jobs.some(a=>a.dest&&distance(a.dest,p)<3.2)||
   w.fission&&distance(w.fission,p)<4.1||w.winter.towers.some(a=>distance(a,p)<4.1)
  return {x,y,tier:'small',port:true,err:p.guest||p.work?'occupied':blocked?'site':padSlope(w)>.2?'steep':''}
 }

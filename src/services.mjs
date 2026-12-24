@@ -14,6 +14,7 @@ import {portLoads,portInterval,portTick,hydroPump,productFlow} from './port-plan
 import {registerSlot} from './port-traffic.mjs'
 import {startPlume,supplyDust} from './deposition.mjs'
 import {terminalArm,terminalPayout} from './terminal-work.mjs'
+import {standing} from './yards.mjs'
 
 export const SERVICE={
  x:3.8,y:-13.5,tier:'small',tile:1.2,paving:180,length:25,
@@ -104,7 +105,7 @@ export function serviceQuote(w,kind){
   if(w.jobs.length)return 'busy'
   if(w.feed<SERVICE.paving)return 'feed'
   if([...w.landers,...(w.order?[w.order]:[])].some(l=>near(p,l)<3.1+1.6*SUPPLY[l.tier].scale)||
-     [...w.cells,...w.jobs.map(j=>j.dest)].some(c=>c&&near(p,c)<3.2))return 'site'
+     [...standing(w),...w.jobs.map(j=>j.dest)].some(c=>c&&near(p,c)<3.2))return 'site'
   return ''
  }
  if(kind==='fly')return p.own?.ready&&!p.own.expedition&&!p.receiver&&!p.work?'':'notReady'
