@@ -106,11 +106,11 @@ export function roverSupply(w,r,circuit,aux=r.aux||0,camera=false,standby=false,
  const watts=mobileWatts(r,camera,aux,standby)
  return circuit.enabled?clamp(((r.kwh??PACK)*3.6e6*30*DISCHARGE_EFF+solar-trackerWatts(vehicle(r),solar))/watts):0
 }
-export function packPower(r,grid,camera=false,standby=false,charger=CHARGER,solar=0,backup=0){
+export function packPower(r,powerShare,camera=false,standby=false,charger=CHARGER,solar=0,backup=0){
  const pv=solar-trackerWatts(vehicle(r),solar)
  const full=(r.kwh??PACK)>=capacity(r)
  const watts=docked(r)?(plugged(r)?-charger*1000:0):mobileWatts(r,camera,r.aux||0,standby)
- const kw=batteryKW(pv-watts*grid-backup)
+ const kw=batteryKW(pv-watts*powerShare-backup)
  return full?Math.min(0,kw):kw
 }
 export const storedEnergy=(initial,kw,seconds,cap=PACK)=>clamp(initial+kw*seconds/3600,0,cap)

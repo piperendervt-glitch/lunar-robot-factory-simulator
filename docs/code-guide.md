@@ -152,7 +152,8 @@ The code uses short names. The same letter can mean different things in differen
 | `u` | View state: camera, selection, mode |
 | `P` | Everything exported by `physics.mjs` |
 | `D(en, ja)` | Picks the text for the current language |
-| `grid` | Share of requested power that arrives, 0 to 1 |
+| `w.grid`, `powerShare` | Share of requested power that arrives, 0 to 1. Saves keep the name `grid`, local variables use `powerShare` |
+| `ROVER`, `spec` | `ROVER` is the standard rover. `spec` is the size and tools of the rover in hand, from `vehicle(r)` |
 | `r.v`, `r.w`, `r.a` | Speed, rim speed of the wheels, heading |
 | `solar`, `pv` | Panels from Earth, panels made on the Moon |
 | `driver` | Usually the mass driver |
@@ -194,7 +195,7 @@ Browser tests need Python Playwright. `node build.mjs --qa` writes `play/qa.html
 
 **Add something that uses power.** Call `load()` for it in `rates()`, and use the `fraction` it is given.
 
-**Add a button.** Give it a `data-key` such as `name:value`. `carryOut()` in `game.mjs` receives it.
+**Add a button.** Give it a `data-key` such as `name:value`. It arrives at `carryOut()` in `game.mjs`, which asks one group of buttons after another: `driveButtons()`, `townButtons()`, `supplyButtons()` and so on. Add a line such as `else if(cmd==='name')` to the group it belongs to. To find what an existing button does, search for `cmd==='name'`.
 
 ## Readable first, fast where it counts
 

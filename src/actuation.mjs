@@ -191,31 +191,31 @@ export function pilotBlocked(w,r,x,y){
  return pilotObstacle(w,body,next,chassis/2)||
   vehicle(r).width>0&&pilotObstacle(w,cuttingEdge(body,r.arm,r.wrist),cuttingEdge(next,r.arm,r.wrist),vehicle(r).width/2,true)
 }
-export function pilotDrive(w,r,grid,bus,scoop){
- const p=w.pilot,body=roverPose(w,r),ROVER=vehicle(r)
+export function pilotDrive(w,r,powerShare,bus,scoop){
+ const p=w.pilot,body=roverPose(w,r),spec=vehicle(r)
  if(reflex(w,bus,body))return
- if(!ROVER.width)return {throttle:p.drive,turn:p.turn,watts:controlWatts(p)}
- const dt=grid*DT
+ if(!spec.width)return {throttle:p.drive,turn:p.turn,watts:controlWatts(p)}
+ const dt=powerShare*DT
  const start=r.arm,wrist=r.wrist,before=cuttingEdge(body,start,wrist)
  if(p.wristTarget!=null)r.wrist=move(r.wrist,p.wristTarget,ROTATE*dt)
  const target=p.armTarget??(p.tool?r.arm+p.tool*ARM_SPEED*dt:p.grip?TRAVEL:r.arm)
  r.arm=move(r.arm,clamp(target,0,TRAVEL),ARM_SPEED*dt)
  const edge=cuttingEdge({...body,a:r.a+p.turn*.3*dt},r.arm,r.wrist)
- if(pilotObstacle(w,before,edge,ROVER.scoop.w/2,true)){
+ if(pilotObstacle(w,before,edge,spec.scoop.w/2,true)){
   r.arm=start;r.wrist=wrist
-  const {wheels,D,b,mass}=ROVER
+  const {wheels,D,b,mass}=spec
   if(pilotContact(w,wheels*wheel((mass+r.load)*MOON.g/wheels,1,D,b).H))return
   return {throttle:p.drive,turn:0,watts:controlWatts(p)}
  }
- const depth=clamp(ground(edge.x,edge.y,w)-edge.z,0,ROVER.scoop.d)
- const force=blade(depth,ROVER.scoop.w)
+ const depth=clamp(ground(edge.x,edge.y,w)-edge.z,0,spec.scoop.d)
+ const force=blade(depth,spec.scoop.w)
  if(pilotContact(w,force))return
- if(p.grip&&depth&&r.load<ROVER.cap){
+ if(p.grip&&depth&&r.load<spec.cap){
   // A manual cut belongs to this tool position. Survey markers are a
   // planning aid. Debit the changed grid, ore and local ice as for a scoop.
-  const dm=Math.min(ROVER.cap-r.load,manualCut(diggingRate(r),dt,depth))
+  const dm=Math.min(spec.cap-r.load,manualCut(diggingRate(r),dt,depth))
   const cut={...edge,m:dm,ice:iceGrade(edge.x,edge.y,w.seed)}
-  scoop(w,r,cut,dm,ROVER.scoop.w/2)
+  scoop(w,r,cut,dm,spec.scoop.w/2)
  }
  return {throttle:p.drive,turn:p.turn,watts:controlWatts(p)}
 }

@@ -214,7 +214,7 @@ export function operatorEvents(explore=false){
  const sent=new Map()
  const warnings=new Map()
  function observe(w,notifications=[],now=performance.now(),slides=[]){
-  const frame=!!w.accounts.paid.frame,light=w.sun.vis,grid=w.grid,ships=w.landers.length
+  const frame=!!w.accounts.paid.frame,light=w.sun.vis,powerShare=w.grid,ships=w.landers.length
   const result=[]
   function add(type,where='base:base'){
    if((!explore||type==='event-night'||type==='event-power-low'||type==='guide-slide')&&
@@ -229,7 +229,7 @@ export function operatorEvents(explore=false){
     add('lesson-done',c?'cell:'+c.id:'base:base')
     add('event-teach','rover:0')
    }
-   if(has('power')||last.grid===1&&grid<1&&!w.tip)add('event-power-low')
+   if(has('power')||last.grid===1&&powerShare<1&&!w.tip)add('event-power-low')
    if(last.light>=.98&&light<.98||has('dusk')&&last.light>=.98)add('event-night')
    if(ships>last.ships||explore&&has('arrival'))add(explore?'guide-landing':'event-supply','lander:'+(ships-1))
   }
@@ -267,7 +267,7 @@ export function operatorEvents(explore=false){
    }
    if(!r.tipping||spillBase[i]==null)spillBase[i]=spilled
   })
-  last={frame,light,grid,ships}
+  last={frame,light,grid:powerShare,ships}
   return result
  }
  observe.warnings=warnings

@@ -152,7 +152,8 @@ flowchart LR
 | `u` | 画面の状態。カメラ、選択、モード |
 | `P` | `physics.mjs` が公開するものすべて |
 | `D(en, ja)` | 今の言語の文を選ぶ |
-| `grid` | 求めた電力のうち届く割合（0〜1） |
+| `w.grid`、`powerShare` | 求めた電力のうち届く割合（0〜1）。セーブデータでは `grid`、関数の中では `powerShare` と呼ぶ |
+| `ROVER`、`spec` | `ROVER` は標準のローバー。`spec` は `vehicle(r)` で得る、そのローバー自身の寸法と道具 |
 | `r.v`、`r.w`、`r.a` | 速さ、車輪の周速、向き |
 | `solar`、`pv` | 地球製のパネル、月で作ったパネル |
 | `driver` | たいていはマスドライバー |
@@ -194,7 +195,7 @@ npm test                   # 全部。15 分よりかなり長い
 
 **電力を使うものを増やす。** `rates()` で `load()` を呼び、返ってきた `fraction` を使います。
 
-**ボタンを増やす。** `名前:値` の形の `data-key` を付けると、`game.mjs` の `carryOut()` に届きます。
+**ボタンを増やす。** `名前:値` の形の `data-key` を付けると、`game.mjs` の `carryOut()` に届きます。`carryOut()` は、`driveButtons()`、`townButtons()`、`supplyButtons()` など分野ごとの関数へ順に渡します。合う分野の関数に `else if(cmd==='名前')` の行を足してください。今あるボタンの働きは `cmd==='名前'` で検索すると見つかります。
 
 ## 読みやすさが先、速さは要る所だけ
 

@@ -471,10 +471,10 @@ export function powerHistory(series,t){
 }
 export function samplePower(series,w){
  if(!w||w.radio?.report)return
- const {t,gen,draw,grid,store}=w
- if(![t,gen,draw,grid,store].every(Number.isFinite))return
+ const {t,gen,draw,grid:powerShare,store}=w
+ if(![t,gen,draw,powerShare,store].every(Number.isFinite))return
  if(t<series.at(-1)?.t)series.length=0
- const point={t,gen,used:draw*grid,store}
+ const point={t,gen,used:draw*powerShare,store}
  if(!series.length||!daily.has(series))daily.set(series,[])
  const history=daily.get(series)
  if(t===history.at(-1)?.t)history[history.length-1]=point
