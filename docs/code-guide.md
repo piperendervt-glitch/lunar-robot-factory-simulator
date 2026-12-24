@@ -195,7 +195,7 @@ Browser tests need Python Playwright. `node build.mjs --qa` writes `play/qa.html
 
 **Add something that uses power.** Call `load()` for it in `rates()`, and use the `fraction` it is given.
 
-**Add a button.** Give it a `data-key` such as `name:value`. `carryOut()` in `game.mjs` receives it.
+**Add a button.** Give it a `data-key` such as `name:value`. It arrives at `carryOut()` in `game.mjs`, which asks one group of buttons after another: `driveButtons()`, `townButtons()`, `supplyButtons()` and so on. Add a line such as `else if(cmd==='name')` to the group it belongs to. To find what an existing button does, search for `cmd==='name'`.
 
 ## Readable first, fast where it counts
 
