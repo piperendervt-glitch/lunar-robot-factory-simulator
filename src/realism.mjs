@@ -85,7 +85,7 @@ export function scoopRate(hold,force,watts,g){
 // arm runs on the dock supply. Charging uses the same scheduled circuit.
 export const docked=r=>!r.jumpOut&&!r.goal&&!r.dig&&!r.grade&&!r.ramp&&(!r.service||r.service==='reactor'||r.service==='tower'||r.service==='line'||r.service==='haul'||r.service==='maintenance')&&!r.v&&!r.w&&
  Math.hypot(r.x-dock.x,r.y-dock.y)<=1.12
-export const plugged=r=>docked(r)&&!movingTool(r)&&!r.installing&&!r.unloading&&!r.fissionArm&&!r.towerArm&&r.service!=='maintenance'&&!(r.service==='line'&&r.watts>60)
+export const plugged=r=>docked(r)&&!movingTool(r)&&!r.installing&&!r.unloading&&!r.fissionArm&&!r.towerArm&&(r.service!=='maintenance'||r.recharging)&&!(r.service==='line'&&r.watts>60)
 export const tractionDraw=(r,aux=r.aux||0)=>r.machine?.relay&&roverActive(r)?aux+60+driveWatts(r.machine,r.watts-60+r.machine.watts):
  r.watts-60+controlWatts(vehicle(r))+aux+(r.machine&&roverActive(r)?r.machine.watts:0)
 export const awake=r=>movingTool(r)||r.goal||r.dig||r.grade||r.service||r.loading||r.waitDock||r.ramp||r.v||r.w||r.hold||r.installing||r.unloading

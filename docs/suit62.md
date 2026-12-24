@@ -1,5 +1,7 @@
 # 船外活動の宇宙服
 
+> `logs/` へのリンク先は開発用パソコンに残した測定記録と画像で、このリポジトリには入っていません。 / Links to `logs/` point to test records kept on the development computer. They are not in this repository.
+
 [変更前](../logs/suit62/before/index.jpg)、[第4回（62）](../logs/suit62/round4/index.jpg)、[第8回（62b）](../logs/suit62/round8/index.jpg)は同じ画角で比較できる。実ゲームの[基地近景](../logs/suit62/round8/base-near.png)、[一人称での工具作業](../logs/suit62/round8/helmet-tool.png)、[レイトレーシング時の反射](../logs/suit62/quality/photoreal-standing.png)も保存した。画像と撮影台は作業用の `logs/suit62/` にだけ置く。
 
 ## 外皮の内側と支点

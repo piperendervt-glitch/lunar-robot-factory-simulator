@@ -2647,7 +2647,7 @@ function integrate(w,s,tick,keys){
     target(w,i,r.load?'dock':'rock')
    r.v=r.w=r.pull=0
    const job=w.maintenance?.active
-   r.watts=60+(job?.actor==='rover'+i&&job.phase==='warm'?vehicle(r).pmax:0)
+   r.watts=60+(job?.actor==='rover'+i&&job.phase==='warm'&&!job.waiting?vehicle(r).pmax:0)
    r.suspended=true;if(w.fieldControl)r.motor=false
   }else if(s.fast){
    const x=r.x,y=r.y

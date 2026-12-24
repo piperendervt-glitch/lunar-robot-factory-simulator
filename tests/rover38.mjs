@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {init,rates,dock,command,advanceTicks,restorePower,tripEstimate,SAVE_VERSION} from '../src/sim.mjs'
 import {fieldLaunch} from '../src/field.mjs'
 import {sky} from '../src/physics.mjs'
-import {capacity,vehicle,parkedHours} from '../src/rover.mjs'
+import {capacity,vehicle,parkedHours,heatCapacity} from '../src/rover.mjs'
 import {maintenanceQuote} from '../src/maintenance.mjs'
 import {vehicleDetails,tripNote} from '../src/rover-readout.mjs'
 import {docked} from '../src/realism.mjs'
@@ -210,4 +210,95 @@ for(const [x,y,t,remaining] of [[168,-244,0,.6624232752],[-3,-6,1500000,.6624232
  for(const s of [11,97,1812,2080])run(copy,s)
  assert.deepEqual(copy.rovers,w.rovers);assert.deepEqual(copy.history,w.history)
 }
-console.log('PASS 38 parked survival, cooling, retreat, refit, forecasts and v32 migration')
+// One pack cannot heat a chassis from 180 to 234 K. The helper keeps the
+// charge for the way home, refills at the dock and carries on.
+{
+ const heat=()=>{
+  const w=start({mount:'none'},'intro',2),[a,b]=w.rovers
+  Object.assign(b,{x:2,y:-6,kwh:0,coldPack:true,coldBoard:true,inside:180,autoCharge:false})
+  assert.equal(command(w,'maintain',[{actor:'rover0',target:'rover1',action:'refit'}]),'')
+  return [w,a,b]
+ }
+ const [w,a,b]=heat(),C=156600,visits=[]
+ near(heatCapacity(b),C,1e-6)
+ let low=a.kwh,phase='',begun
+ run(w,86400,()=>{
+  const j=w.maintenance.active
+  low=Math.min(low,a.kwh)
+  if(j?.phase!==phase){
+   if(phase==='warm')visits.push([w.t-begun.t,b.inside-begun.inside,a.kwh])
+   begun={t:w.t,inside:b.inside};phase=j?.phase
+  }
+  return w.maintenance.count===1
+ })
+ assert.equal(w.maintenance.count,1);assert.ok(!b.coldPack&&!b.coldBoard)
+ // 54 K at about 17 K a visit takes four. 500 W for 1.51 h is 2.7 MJ, of
+ // which the hull loses under two percent on the way.
+ assert.equal(visits.length,4)
+ for(const [s,rise,left] of visits.slice(0,3)){
+  near(s,1.51*3600,60);near(rise,500*s/C,.35);near(left,.24,.011)
+ }
+ assert.ok(low>.228&&a.kwh>.24)
+ // The same work in uneven steps and through a save in every stage.
+ let [x]=heat(),saved=new Set
+ for(const s of [97,1811,4003,2080,5003,977]){
+  for(let k=0;k<4&&!x.maintenance.count;k++){
+   run(x,s,()=>x.maintenance.count===1)
+   saved.add(x.maintenance.active?.phase)
+   x=restorePower(JSON.parse(JSON.stringify(x)))
+  }
+ }
+ assert.ok(saved.has('warm')&&saved.has('topup'))
+ near(x.t,w.t,1e-6);near(x.rovers[0].kwh,a.kwh);near(x.rovers[1].inside,b.inside)
+}
+{
+ // Another vehicle on the dock. The heating rests until it has left.
+ const w=start({mount:'none'},'intro',3),[a,b,c]=w.rovers
+ Object.assign(b,{x:2,y:-6,kwh:0,coldPack:true,inside:200,autoCharge:false})
+ Object.assign(c,{x:-6,y:-6,standby:true})
+ const job={actor:'rover0',target:'rover1',action:'refit'}
+ assert.equal(command(w,'maintain',[job]),'')
+ run(w,600);assert.equal(w.maintenance.active.phase,'warm')
+ Object.assign(c,dock)
+ run(w,7200,()=>w.maintenance.active.waiting)
+ const inside=b.inside,kwh=a.kwh
+ run(w,900)
+ assert.ok(w.maintenance.active.waiting&&b.inside<inside&&a.kwh<kwh)
+ Object.assign(c,{x:-6,y:-6})
+ run(w,120);assert.equal(w.maintenance.active.phase,'topup')
+ // A chassis that is no warmer after two visits in a row is given up.
+ for(let n=0;n<3;n++){
+  run(w,20000,()=>w.maintenance.active?.phase==='warm'||!w.maintenance.active)
+  if(!w.maintenance.active)break
+  run(w,20000,()=>w.maintenance.active.phase==='topup')
+  b.inside=150
+ }
+ assert.ok(!w.maintenance.active&&!w.maintenance.count&&b.coldPack&&!b.serviced)
+ assert.equal(w.history.findLast(e=>e.type==='maintenanceBlocked').detail,'warmth')
+ // A save made while the old rule had flattened the helper frees both.
+ Object.assign(a,{x:dock.x,y:dock.y,kwh:1.2,load:0});delete a.tools
+ w.span=null
+ assert.equal(command(w,'maintain',[job]),'')
+ run(w,900,()=>w.maintenance.active?.phase==='warm')
+ delete w.maintenance.active.reserve;a.kwh=0;w.span=null
+ run(w,120)
+ assert.ok(!w.maintenance.active&&!a.service&&!b.serviced)
+}
+{
+ // At the dock the base supplies the heat and the pack is not used.
+ const w=start({mount:'none'},'intro',2),[a,b]=w.rovers
+ Object.assign(b,{x:dock.x,y:dock.y-1.5,kwh:0,coldPack:true,inside:180,autoCharge:false})
+ assert.equal(command(w,'maintain',[{actor:'rover0',target:'rover1',action:'refit'}]),'')
+ run(w,86400,()=>w.maintenance.count===1)
+ assert.equal(w.maintenance.count,1);assert.ok(a.kwh>1.19)
+}
+{
+ // A lead ends before it flattens the vehicle that brought it.
+ const w=start({mount:'none',pack:5.42},'intro',2),[a,b]=w.rovers
+ a.kwh=.4;Object.assign(b,{x:2,y:-6,kwh:0,autoCharge:false})
+ assert.equal(command(w,'maintain',[{actor:'rover0',target:'rover1',action:'jump'}]),'')
+ run(w,7200,()=>w.maintenance.count===1)
+ assert.equal(w.maintenance.count,1)
+ near(a.kwh,.195,.01);assert.ok(b.kwh>.1)
+}
+console.log('PASS 38 parked survival, cooling, retreat, refit in several visits, forecasts and v32 migration')
