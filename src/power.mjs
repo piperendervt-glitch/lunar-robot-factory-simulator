@@ -550,7 +550,7 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0,sources){
   else if(l.kind==='mill')mill+=l.kw*l.fraction
   else if(l.kind==='rack')rack+=l.kw*l.fraction
  }
- const grid=draw?Math.min(1,available/draw):1
+ const powerShare=draw?Math.min(1,available/draw):1
  let received=0,iceBeam=0
  const optics={}
  for(const {id,l,kw,ice,beam,local} of mirrors){
@@ -605,7 +605,7 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0,sources){
  const parallel=factories?.map(factoryRates)
  if(parallel)for(const line of parallel)mill+=line.sieve
  return {...(parallel?{factories:parallel}:{}),...(coil?{coil}:{}),...(regulated?{regulated}:{}),hot,rejection:capacity,serviceKW:service*net,gen,cap,ready,fission,sieve:(sieve||0)*efficiency(w,'sieve')+(mill||0),
-  ...outputRates,metal:metalRates(w,skid,base),rackDraw:rack||0,lineKw:procedures?lineKw*cores:0,cool,draw,grid,loads,
+  ...outputRates,metal:metalRates(w,skid,base),rackDraw:rack||0,lineKw:procedures?lineKw*cores:0,cool,draw,grid:powerShare,loads,
   ...(habitat?{habitat:output(habitat)}:{}),
   lights,camera:online?lights.rovers[w.camera]?.supply||0:0,
   builder:moving?!procedures&&w.pilot?.kind!=='builder'?0:car[builder.who].fraction*cores*efficiency(w,'builder'+builder.who)*machineSpeed(w.metal?.builders?.[builder.who],temp):1,
