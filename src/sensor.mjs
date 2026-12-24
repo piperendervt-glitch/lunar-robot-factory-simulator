@@ -180,7 +180,9 @@ export function sensor(renderer){
    sun.set(.5+.5*sun.x,.5+.5*sun.y,inside?2/camera.projectionMatrix.elements[5]:0)
   }else sun.z=0
   age+=dt
-  if(manual||ev==null||!pending&&age>=.1){
+  // Reading the meter back waits for the GPU's queue, which a headset feels.
+  const every=renderer.xr.isPresenting?.5:.1
+  if(manual||ev==null||!pending&&age>=every){
    renderer.setRenderTarget(meter)
    sample.render(renderer)
   }
@@ -188,7 +190,7 @@ export function sensor(renderer){
    renderer.readRenderTargetPixels(meter,0,0,...meterSize,bytes)
    read()
    ev??=target
-  }else if(!pending&&age>=.1){
+  }else if(!pending&&age>=every){
    age=0;pending=true
    renderer.readRenderTargetPixelsAsync(meter,0,0,...meterSize,bytes).then(read).finally(()=>{pending=false})
    // r180 leaves the pack buffer bound while waiting for its fence, then

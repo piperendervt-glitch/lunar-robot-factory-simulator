@@ -494,11 +494,17 @@ export const classify=frame+grid+`
   let at=atomicAdd(&work.count,1u);
   // The top bit: the four nearest texels do not share one flat surface.
   var edge=0u;
-  let first=g[u32(clamp(base.y,0,i32(half.y)-1))*half.x+u32(clamp(base.x,0,i32(half.x)-1))];
+  let start=clamp(base,vec2i(0),vec2i(half)-1);
+  let first=g[u32(start.y)*half.x+u32(start.x)];
+  let n=normalOf(first);
+  let t=depthOf(first);
+  let level=t*dot(pixelRay(vec2f(start)+.5,half),n);
   for(var j=1;j<4;j++){
    let q=clamp(base+vec2i(j&1,j>>1),vec2i(0),vec2i(half)-1);
    let s=g[u32(q.y)*half.x+u32(q.x)];
-   if(s.w!=first.w||dot(normalOf(s),normalOf(first))<.995){edge=0x80000000u;}
+   // A plate and the wall behind it are parallel, and one part.
+   let step=abs(depthOf(s)*dot(pixelRay(vec2f(q)+.5,half),n)-level);
+   if(s.w!=first.w||dot(normalOf(s),n)<.995||step>.002+.0015*t){edge=0x80000000u;}
   }
   list[at]=id.x|(id.y<<15u)|edge;
   return;
