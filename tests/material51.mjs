@@ -48,15 +48,16 @@ function hardware(){
  }
  return {counts,arrays:arrays.digest('hex'),visible:visible.digest('hex')}
 }
+// The carriage has carried a second wheel set and its jacks since request 61.
 assert.deepEqual(hardware(),{
- counts:[108672,108672,30108,7836,5568,8316],
- arrays:'48db7457547bb161e593a41b5e058a8ea03a6830fa31d89a0f4aa358080aef85',
- visible:'2d1cc868208fa4d9fb0d2bd328a1ed2b679ceb4127a34e237256b29434666224'
+ counts:[108672,108672,30108,11748,5568,8316],
+ arrays:'5962f63d17d649944cdc26f88bfb4aff5b562ebccbafc4693ec72e7c5e104c83',
+ visible:'45f75ef6d13f69d6f29f6507f266eed877507bd34f2f38abc715219b8c3011e8'
 })
 assert.deepEqual(withDetail(hardware),{
- counts:[163368,163368,151608,41076,8352,40332],
- arrays:'905576eab653d0c368675bbe0a2a1ef65fb8016e55894d3b05b24c238595fbdd',
- visible:'e1198ceca88f4f4e3b9f34bf6ff5fc90b30d1d9b9133ed0b0f17a7e610d229f5'
+ counts:[163368,163368,151608,47388,8352,40332],
+ arrays:'d1159dabdb0e5f33e71ce1319b83a6bf9a66330ad7fc2e39bd64aecf2ddb7a8b',
+ visible:'47c793f67494016d9edbe1818d4a6ff0e58f768d508cad1cb2c17850e99892f8'
 })
 console.log('PASS 51 · hardware triangle streams, vertex order and baked visibility at both densities')
 

@@ -16,7 +16,7 @@ import {draw,record,flightRisk} from './incidents.mjs'
 import {launchCost} from './economy.mjs'
 import {orbitalStock,withdrawOrbital,orbitalSale,marketQuote} from './orbit-market.mjs'
 import {puncture} from './habitat.mjs'
-import {room,cleared,fetchSeconds,STORE,landReceiver,lostReceiver,catchParcel,receiverInterval,receiverStep} from './driver-receiver.mjs'
+import {receivers,room,cleared,fetchSeconds,STORE,landReceiver,lostReceiver,catchParcel,receiverInterval,receiverStep} from './driver-receiver.mjs'
 
 const year=365*86400,rad=Math.PI/180
 export const yearlyKg=w=>(w.driver?.shipments||[]).reduce((sum,a)=>sum+(w.t-a.t<year?a.kg:0),0)
@@ -221,7 +221,7 @@ export function driverInterval(w,s,until){
  }
  for(const f of d.flying||[])until(f.due-w.t)
  if(d.delivery)until(d.delivery.arrival-w.t)
- if(d.net)state.receivers=receiverInterval(w,until)
+ if(receivers(d).some(n=>n.robot))state.receivers=receiverInterval(w,until)
  if(!w.tip&&!a&&d.repeat)until(d.repeat.due-w.t)
 }
 function launch(w,d,s){
