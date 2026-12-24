@@ -3,45 +3,31 @@
 import * as T from 'three'
 import {box as B,cyl as C,rod as R,lathe} from './mesh.mjs'
 import {pack} from './assemblies.mjs'
+import {tapes} from './suit-material.mjs'
+import {suitModel,soilSuit} from './suit-model.mjs'
 
 const white='f2f0e6',fabric='bdc4c8',blue='284862',edge='586574',black='17202c'
-const tapes=['e8aa42','377c94','de511b','4de3af']
-function body(out,tape,low=false){
- const drop=low?.46:0
+function body(tape){
  for(const i of [-1,1]){
   const a=i*.118
-  if(low){
-   B(a,-.32,.08+drop,.149,.22,.16,black,.03,.018)
-   R([a,-.32,.103+drop],[a,.08,.103+drop],.103,fabric)
-   R([a,.08,.103+drop],[a,-.02,.83],.105,white)
-  }else{
-   B(a,.038,.07,.149,.264,.14,black,.03,.018)
-   R([a,0,.11],[a,.014,.45],.092,blue)
-   R([a,.014,.45],[a,-.02,.83],.103,out?white:blue)
-   C(a,.015,.43,.096,.123,edge,12,.02)
-   for(let j=0;j<4&&out;j++)C(a,0,.155+j*.066,.111,.064,fabric,12,.013)
-  }
-  R([i*.19,0,1.23],[i*.254,.032,1],.078,out?white:blue)
-  R([i*.254,.032,1],[i*.223,.122,.82],.067,out?fabric:blue)
+  B(a,.038,.07,.149,.264,.14,black,.03,.018)
+  R([a,0,.11],[a,.014,.45],.092,blue)
+  R([a,.014,.45],[a,-.02,.83],.103,blue)
+  C(a,.015,.43,.096,.123,edge,12,.02)
+  R([i*.19,0,1.23],[i*.254,.032,1],.078,blue)
+  R([i*.254,.032,1],[i*.223,.122,.82],.067,blue)
   C(i*.219,.128,.793,.062,.129,fabric,10,.018)
   C(i*.218,0,1.156,.081,.063,tape,12)
  }
- B(0,0,1.029,.433,.304,.572,out?white:blue,.075,.046)
+ B(0,0,1.029,.433,.304,.572,blue,.075,.046)
  B(0,0,.89,.447,.316,.071,black,.05)
  B(0,.152,1.16,.367,.016,.078,tape,.008)
  B(-.085,.165,1.16,.072,.012,.04,white)
  C(0,0,1.304,.157,.089,fabric)
- if(out){
-  B(0,-.209,1.101,.398,.231,.577,white,.045,.025)
-  B(0,-.327,1.256,.361,.02,.034,tape)
-  lathe([[1.32,.12],[1.368,.19],[1.54,.184],[1.625,.116],[1.65,0]],white,20)
-  B(0,.143,1.494,.295,.123,.17,'112333',.061,.049)
- }else{
-  // Plain neutral headform. No face, injury state or reaction poses.
-  lathe([[1.315,.068],[1.371,.103],[1.515,.108],[1.581,.081],[1.601,0]],'ad9988',16)
-  C(0,0,1.546,.114,.085,edge,16,.024)
-  for(const i of [-1,1])R([i*.097,0,1.459],[i*.125,0,1.459],.051,black)
- }
+ // Plain neutral headform. No face, injury state or reaction poses.
+ lathe([[1.315,.068],[1.371,.103],[1.515,.108],[1.581,.081],[1.601,0]],'ad9988',16)
+ C(0,0,1.546,.114,.085,edge,16,.024)
+ for(const i of [-1,1])R([i*.097,0,1.459],[i*.125,0,1.459],.051,black)
 }
 // Pressurised ascent module on the landing deck. Its footprint fits
 // between the tank pods and clears the folded ramp and aft handling post.
@@ -74,6 +60,8 @@ function cabin(){
 }
 export function residentView(scene,paint){
  const people=[],geometries=new Map()
+ const suits=new Map()
+ let exterior,assignment
  function place(n,key,make,x,y,z,angle){
   if(!geometries.has(key))geometries.set(key,pack(make))
   const g=geometries.get(key)
@@ -88,6 +76,7 @@ export function residentView(scene,paint){
  }
  return (w,eye,ground,firstPerson)=>{
   const c=w?.crew
+  if(exterior)exterior.visible=false
   let n=0
   if(c?.enabled){
    const j=c.transfer
@@ -100,15 +89,33 @@ export function residentView(scene,paint){
     const tape=tapes[(p.id-1)%4]
     if(e?.phase==='outside'){
      if(!firstPerson){
-      place(n++,(e.fallen?'kneel':'suit')+tape,()=>body(true,tape,e.fallen),e.x,e.y,
-       e.z-(e.fallen?.46:0),Math.atan2(-e.move.x,e.move.y))
+      if(assignment!==tape){
+       for(const root of suits.values()){
+        scene.remove(root)
+        for(const m of root.children){m.geometry.dispose();m.material.dispose()}
+       }
+       suits.clear()
+       assignment=tape
+      }
+      const far=Math.hypot(e.x-eye.x,e.y-eye.y,e.z+.9-eye.z)>10
+      const key=[far,!!e.visor,!!e.fallen].join()
+      if(!suits.has(key)){
+       const root=suitModel({far,tape,visor:!!e.visor,fallen:e.fallen})
+       scene.add(root)
+       suits.set(key,root)
+      }
+      exterior=suits.get(key)
+      soilSuit(exterior,e.suit?.grit??0)
+      exterior.visible=true
+      exterior.position.set(e.x,e.y,e.z)
+      exterior.rotation.z=Math.atan2(-e.move.x,e.move.y)
      }
     }else if(h&&!h.broken&&h.inflate===1&&h.kind==='pod'){
      const k=index.get(h.id)||0
      index.set(h.id,k+1)
      const x=h.x+(k%2?.294:-.294),y=h.y+(k<2?.278:-.278)
      if(Math.hypot(eye.x-x,eye.y-y)>.254)
-      place(n++,tape,()=>body(false,tape),x,y,h.z+.338,Math.atan2(x-h.x,h.y-y))
+      place(n++,tape,()=>body(tape),x,y,h.z+.338,Math.atan2(x-h.x,h.y-y))
     }
    }
   }
