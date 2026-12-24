@@ -343,7 +343,7 @@ function landscape(s){
     i-=ox*SCALE;j-=oy*SCALE
     if(Math.abs(i)<mid&&Math.abs(j)<mid)pressure[mid+i+(mid+j)*N]=Math.round(255*clamp(pa/10000))
    }
-   if(field&&trackSource===source&&changes?.from===trackVersion){
+   if(field&&trackSource===source&&changes?.from===trackVersion&&changes.to===w.terrain.trackRev){
     for(const k of [...changes.deletes,...Object.keys(changes.writes)]){
      const j=Math.round(k/STRIDE)
      mark(k-j*STRIDE,j,source[k]||0)

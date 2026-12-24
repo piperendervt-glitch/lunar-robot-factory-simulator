@@ -1,10 +1,27 @@
-import {simulate} from './sim-batch.mjs'
+import {simulate,logPressure} from './sim-batch.mjs'
 import {rememberTracks} from './wheel-marks.mjs'
-import {replayEdits,continueTerrain} from './terrain.mjs'
+import {recordEdits,replayEdits,continueTerrain} from './terrain.mjs'
 import {continueHorizons} from './physics.mjs'
 
 // View-only incremental dirtiness, keyed by the map reused between snapshots.
 export const pressureChanges=new WeakMap()
+
+// Inside the helmet the page steps the world itself, up to 30 times a second.
+// Note which nodes a batch touched, as a worker reply does. Without that the
+// views read every node of the base again after each turn of a wheel.
+export function simulateHere(w,request){
+ const {rev,trackRev,dz,pressure}=w.terrain
+ const changes={writes:{},deletes:[]},tracks=[]
+ const edits=recordEdits(w.terrain)
+ let result,cuts
+ w.terrain.pressure=logPressure(pressure,changes)
+ try{result=simulate(w,request,tracks)}
+ finally{w.terrain.pressure=pressure;cuts=edits()}
+ rememberTracks(w.terrain,tracks)
+ pressureChanges.set(pressure,{from:trackRev,to:w.terrain.trackRev,...changes})
+ if(cuts&&w.terrain.rev!==rev)replayEdits(dz,cuts,rev,w.terrain.rev)
+ return result
+}
 
 // One outstanding batch. Commands operate immediately on the last committed
 // tick. A reply started before the command must never undo that command.
@@ -30,7 +47,7 @@ export function simulationBridge(worker){
   for(const k of data.changes.same)next[k]=world[k]
   const terrain=next.terrain,pressure=world.terrain.pressure
   if(data.changes.passes)terrain.passes=world.terrain.passes
-  pressureChanges.set(pressure,{from:world.terrain.trackRev,...data.changes})
+  pressureChanges.set(pressure,{from:world.terrain.trackRev,to:terrain.trackRev,...data.changes})
   for(const key of data.changes.deletes)delete pressure[key]
   terrain.pressure=Object.assign(pressure,data.changes.writes)
   rememberTracks(terrain,data.changes.tracks)

@@ -141,7 +141,7 @@ import {stagePlan} from './impact.mjs'
 import {inField} from './terrain.mjs'
 import {surveyUI,bindAim} from './survey-ui.mjs'
 import {simulate,motionBetween} from './sim-batch.mjs'
-import {startSimulation} from './sim-bridge.mjs'
+import {startSimulation,simulateHere} from './sim-bridge.mjs'
 import {warpTicks,remainingTicks} from './ryugu-clock.mjs'
 import {rule,unroll,lunarPanel,winterOutlook} from './power.mjs'
 import {filmPower,MIRROR,insolation} from './physics.mjs'
@@ -178,6 +178,7 @@ const button=(k,s,cls='',off=false,tt='')=>'<button data-key="'+k+'" class="'+cl
 const attr=(k,sel)=>k===sel?'sel':''
 import {loadMission,writeMission,storeMission,matchesSave} from './save.mjs'
 import {starts,trials,arrivals,startWorld} from './starts/index.mjs'
+import {vrCard,headsetPictures} from './vr-demo.mjs'
 import {clearAzimuth} from './clear-view.mjs'
 const prefix='lrfs'+SAVE_VERSION+'.'
 const read=(k,d)=>{try{for(let v=SAVE_VERSION;v>=29;v--){const data=localStorage.getItem('lrfs'+v+'.'+k);if(data!==null)return JSON.parse(data)??d}}catch{}return d}
@@ -207,6 +208,57 @@ let metalTab=0,billTarget,notebook='',seedHidden=read('seedHidden',false)
 // A trial from the title stays in memory. The saved mission is untouched
 // until the player saves the trial on purpose.
 let trialRun=false
+// The spacewalk trial: whether a headset is ready, and the picture it gets.
+let vrDemo=null,vrWatch=0
+async function lookForHeadset(){
+ clearTimeout(vrWatch)
+ if(!vrDemo||modal!=='vrDemo')return
+ const demo=vrDemo,ready=!!await navigator.xr?.isSessionSupported?.('immersive-vr').catch(()=>false)
+ if(demo!==vrDemo||modal!=='vrDemo')return
+ if(demo.ready!==ready){demo.ready=ready;dialog('vrDemo')}
+ vrWatch=setTimeout(lookForHeadset,2500)
+}
+function vrPicture(k){
+ vrDemo.picture=k;write('vrPicture',k)
+ applyGraphics(headsetPictures[k](),false)
+}
+function startVRDemo(){
+ vrDemo={picture:read('vrPicture','smooth')}
+ if(!Object.hasOwn(headsetPictures,vrDemo.picture))vrDemo.picture='smooth'
+ residentAction('helmet')
+ u.az=VR_VIEW;u.helmet.guide={}
+ vrPicture(vrDemo.picture)
+ dialog('vrDemo')
+ lookForHeadset()
+}
+async function vrDemoAction(k){
+ if(!vrDemo||!u.helmet)return
+ if(k==='flat'){vrDemo.begun=true;return dialog('')}
+ if(k!=='enter'){
+  vrPicture(k);dialog('vrDemo')
+  return
+ }
+ const demo=vrDemo
+ try{
+  if(!stage.startXR)throw Error('WebGL 2')
+  await stage.startXR()
+  if(demo!==vrDemo)return
+  demo.begun=true;demo.error='';demo.inside=true
+  dialog('')
+ }catch(error){
+  console.warn('VR',error)
+  if(demo!==vrDemo)return
+  demo.error=D('VR could not start. Check that the headset shows the Link screen, then try again.','VR を始められませんでした。ヘッドセットに Link の画面が出ているか確かめて、もう一度押してください。')+' ('+String(error?.message||error).replace(/[<>&]/g,'')+')'
+  dialog('vrDemo');lookForHeadset()
+ }
+}
+// Taking the headset off stops the clock and brings the card back.
+function watchVRDemo(){
+ if(!vrDemo?.inside||stage.xr)return
+ vrDemo.inside=false
+ if(!u.helmet)return
+ dialog('vrDemo');lookForHeadset()
+}
 let textSize=read('textSize',100),capture='',category='production',assignment=false,unread=0
 const key=cmd=>keyText(bindings[cmd])
 function applySize(){
@@ -259,6 +311,8 @@ function guideContext(now=performance.now()){
 const widget=()=>({D,button,ico,key,shortOpening})
 const initialView=()=>({manual,optics:{...defaultOptics,...read('optics',{})},fov:52,mode:'base',rover:0,sel:0,dir:0,h:1,k:'',shape:'frame',tie:false,metal:'',who:-1,snap:true,az:.4,alt:.48,dist:21,lite:read('lite',false)})
 const u=initialView()
+// Towards the crew's ship and the base, with Earth to the right.
+const VR_VIEW=.35
 const inFlight=()=>u.intro<9||atGoal
 const seedMemory=()=>u.seedMemory??={seen:new Set()}
 // The factory clock stays at zero throughout both parts of a new mission.
@@ -1750,7 +1804,10 @@ const windowTitle=k=>({production:D('Production','生産'),catalog:D('Build','�
 function contents(k){
  let title='',s='',surveyPanel
  const page=k==='driverMap'&&u.lineDraft?.kind==='driver'?'':windowPage(k),face=page&&faceOf(page)
- if(k==='menu'){
+ if(k==='vrDemo'){
+  title=D('Walk on the Moon in VR','VR体験：月面を歩く')
+  s=vrCard(widget(),vrDemo)
+ }else if(k==='menu'){
   title=D('Mission paused','一時停止')
   s=pauseMenu(widget(),!!readSlot().world,inFlight(),unsaved(),trialRun)
  }else if(k.startsWith('confirm-')){
@@ -2146,6 +2203,7 @@ function resetConsole(){
  sound.stop()
  control=radioDesk(sound,true,voiceLanguage)
  atGoal=shortFlight=preparingFlight=paused=assignment=stereo=trialRun=false
+ if(vrDemo){vrDemo=null;applyGraphics(preferences(read('graphics',null)),false)}
  caption=lastProgress=undefined
  speed=1;limited=fraction=filmTime=unread=0
  logs.length=series.length=plan.length=0
@@ -2224,7 +2282,8 @@ async function launch(plan){
    paused=true
    trialRun=trial
    save()
-   if(trial){u.first='seed';introduce('guide-seed')}
+   if(plan.baseStart==='moonwalk'){paused=false;startVRDemo()}
+   else if(trial){u.first='seed';introduce('guide-seed')}
    readout()
    if(base.ryuguReport)dispatch('ryugu')
   }catch(error){
@@ -2678,6 +2737,7 @@ function carryOut(key){
  if((!w||inFlight())&&key==='close')return dialog('')
  if((!w||inFlight())&&key==='back')return back()
  if(!w&&!/^(lang|graphics|gPreset:|textSize:|full)/.test(key))return
+ if(key.startsWith('vrDemo:'))return vrDemoAction(key.slice(7))
  if(key==='seedHelp'){seedHidden=!seedHidden;write('seedHidden',seedHidden);return dialog('production')}
  if(key.startsWith('seedWhere:'))return showSeed(key.slice(10))
  invalidateBatch()
@@ -4002,7 +4062,7 @@ function moveStick(e){
 }
 stick.onpointermove=e=>{if(stick.hasPointerCapture(e.pointerId))moveStick(e)}
 stick.onpointerup=stick.onpointercancel=()=>{joy=[0,0];stick.firstChild.style.transform=''}
-let limited=0,then=performance.now(),fraction=0,uiTime=-1
+let limited=0,then=performance.now(),fraction=0,uiTime=-1,soundTime=-1
 const simulation=startSimulation(workerSource)
 let previous,committedAt,lastProgress,waiting=0,physicsMs=0,pendingRealTime
 function invalidateBatch(){
@@ -4165,11 +4225,13 @@ function play(dt,sync=false){
    play(elapsed)
   }
  }
- if(sync)done(world,simulate(world,job))
+ if(sync)done(world,(u.helmet&&!world.teleop.active?simulateHere:simulate)(world,job))
  else simulation.run(world,job,done)
 }
 function loop(now){
- const dt=Math.max(0,(now-then)/1000);then=now
+ watchVRDemo()
+ // A headset that was laid down sends no frames. Do not make up for them.
+ const dt=Math.min(stage.xr?.25:Infinity,Math.max(0,(now-then)/1000));then=now
  // The clock stopped before the postponed save found a tick to follow.
  if(saveDue&&w&&(paused||held()))save(false,true)
  if(!w){
@@ -4196,9 +4258,14 @@ function loop(now){
   showFilm(filmTime+Math.min(dt,.25))
  }
  else play(dt)
- if(now-uiTime>90)sound.update(inFlight()?'flight':'surface',w,u.mode==='drive'||u.mode==='build',document.hidden||paused||held()||preparingFlight,
-  u.flight?{phase:u.flight.phase,...cabinSignals(u.flight,u.intro)}:undefined,u.rover)
- if(now-uiTime>90||$('game').hidden&&!world.teleop.active&&!inFlight()){readout();uiTime=now}
+ if(now-soundTime>90){
+  sound.update(inFlight()?'flight':'surface',w,u.mode==='drive'||u.mode==='build',document.hidden||paused||held()||preparingFlight,
+   u.flight?{phase:u.flight.phase,...cabinSignals(u.flight,u.intro)}:undefined,u.rover)
+  soundTime=now
+ }
+ // Nobody reads the monitor's panels from inside a headset. Keep them near the
+ // world, but not at the cost of a missed picture ten times a second.
+ if(now-uiTime>(stage.xr?1000:90)||$('game').hidden&&!world.teleop.active&&!inFlight()){readout();uiTime=now}
  if(message<now)$('toast').hidden=true
  if(preparingGraphics&&!document.hidden){
   if(preparingGraphics.next().done){
@@ -4260,4 +4327,6 @@ if(__QA__){
   frame(s){play(s,true);readout()},cmd:dispatch,advance,get modal(){return modal},get shown(){return shown},get speed(){return speed},get call(){return {...guideContext(),reason:lost.offered,offer:room.offer}}}
 }
 readout();if(!w){home();photosReady.then(drawHome)}
+// The VR launcher opens the page at the trial itself.
+if(!w&&location.hash==='#moonwalk')photosReady.then(()=>{if($('home'))launch({baseStart:'moonwalk'})})
 if(!manual)photosReady.then(()=>{then=performance.now();if(stage.setAnimationLoop)stage.setAnimationLoop(loop);else requestAnimationFrame(loop)})

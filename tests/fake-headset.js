@@ -3,6 +3,8 @@
 // size, a tracked head and a 'local' space. Add it before the page loads.
 // window.fakeHeadset={width,height,ipd,rate,pose(t)} changes it. rate 0 asks
 // for the next frame at once, so frame times show what the PC can do.
+// Set window.fakeLayers=true before this script for a browser with WebXR Layers
+// (Chrome 147 and later). three.js then draws into textures, not a framebuffer.
 (()=>{
  const S=window.fakeHeadset={width:2064,height:2208,ipd:.064,rate:0,pose:()=>({yaw:0,pitch:0,x:0,y:0,z:0}),frames:0}
  const mat=(yaw,pitch,p)=>{
@@ -30,6 +32,21 @@
   }
   getViewport(view){return {x:view.eye==='right'?this.w:0,y:0,width:this.w,height:this.h}}
  }
+ // One side-by-side texture for both eyes, the default of createProjectionLayer.
+ class Binding{
+  constructor(session,gl){this.gl=gl}
+  createProjectionLayer({scaleFactor:k=1}={}){
+   const gl=this.gl,w=Math.round(S.width*k),h=Math.round(S.height*k),bound=gl.getParameter(gl.TEXTURE_BINDING_2D)
+   const texture=format=>{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texStorage2D(gl.TEXTURE_2D,1,format,2*w,h);return t}
+   const color=texture(gl.RGBA8),depth=texture(gl.DEPTH_COMPONENT24)
+   gl.bindTexture(gl.TEXTURE_2D,bound)
+   const fbo=gl.getParameter(gl.FRAMEBUFFER_BINDING),framebuffer=gl.createFramebuffer()
+   gl.bindFramebuffer(gl.FRAMEBUFFER,framebuffer);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,color,0)
+   gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);S.gl=gl
+   return S.layer={w,h,color,depth,framebuffer,textureWidth:2*w,textureHeight:h,ignoreDepthValues:false,fixedFoveation:0}
+  }
+  getViewSubImage({w,h,color,depth},view){return {colorTexture:color,depthStencilTexture:depth,viewport:{x:view.eye==='right'?w:0,y:0,width:w,height:h}}}
+ }
  class Session extends EventTarget{
   constructor(){super();Object.assign(this,{inputSources:[],renderState:{depthNear:.1,depthFar:1000},environmentBlendMode:'opaque',visibilityState:'visible',enabledFeatures:['local']});this.waiting=new Map();this.id=0}
   updateRenderState(s){Object.assign(this.renderState,s)}
@@ -44,16 +61,27 @@
      return {eye,transform:transform(p.yaw,p.pitch,p.x+d*Math.cos(p.yaw),p.y,p.z-d*Math.sin(p.yaw)),projectionMatrix:project(i,n,far)}
     })}
     f(now,{session:this,getViewerPose:()=>pose,getPose:()=>null})
+    S.log?.push([now,p.yaw,performance.now()-now])
     // Like a compositor, keep at most one picture waiting on the GPU.
     this.before=this.fence;this.fence=S.gl?.fenceSync(S.gl.SYNC_GPU_COMMANDS_COMPLETE,0);S.gl?.flush()
    }
    this.waiting.set(id,go)
    if(S.manual)S.step=go
-   else if(S.rate)setTimeout(go,Math.max(0,1000/S.rate-(performance.now()-(this.last||0))))
    else{
-    const c=new MessageChannel()
+    // With a rate, a picture starts on a beat of the display. One that is not
+    // done by then waits for the next beat, as in a headset.
+    const c=new MessageChannel(),period=S.rate?1000/S.rate:0
+    const next=t=>{this.beat+=period*(1+Math.floor((t-this.beat)/period))}
+    let asked
     c.port1.onmessage=()=>{
-     if(this.before&&S.gl.clientWaitSync(this.before,0,0)===S.gl.TIMEOUT_EXPIRED&&!this.ended)return c.port2.postMessage(0)
+     const t=performance.now()
+     if(period&&!asked){asked=true;this.beat??=t;if(t>this.beat)next(t)}
+     if(period&&t<this.beat&&!this.ended)return c.port2.postMessage(0)
+     if(this.before&&S.gl.clientWaitSync(this.before,0,0)===S.gl.TIMEOUT_EXPIRED&&!this.ended){
+      if(period)next(t)
+      return c.port2.postMessage(0)
+     }
+     if(period)next(t)
      if(this.before)S.gl.deleteSync(this.before)
      this.before=null;c.port1.close();go()
     }
@@ -65,7 +93,7 @@
   async end(){this.ended=true;this.dispatchEvent(Object.assign(new Event('end'),{session:this}))}
  }
  Object.defineProperty(Navigator.prototype,'xr',{configurable:true,get:()=>({isSessionSupported:async()=>true,requestSession:async()=>S.session=new Session()})})
- window.XRWebGLLayer=Layer;window.XRWebGLBinding=undefined
+ window.XRWebGLLayer=Layer;window.XRWebGLBinding=window.fakeLayers?Binding:undefined
  WebGL2RenderingContext.prototype.makeXRCompatible=async()=>{}
  // What one eye was shown, as a picture for a file or a comparison.
  S.picture=eye=>{

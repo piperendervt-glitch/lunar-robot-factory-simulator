@@ -3,3 +3,5 @@
 *.html text eol=lf
 # The survey file as published by ISAS/JAXA uses CRLF.
 research/ryugu-shape/source/*.obj text eol=crlf
+# Windows batch files need CRLF.
+*.cmd text eol=crlf

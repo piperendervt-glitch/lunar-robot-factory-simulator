@@ -2,7 +2,7 @@
 // Synthetic poses cannot verify tracking comfort or a physical headset.
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import {helmetView} from '../src/helmet.mjs'
+import {helmetView,lean,bodyYaw,LEAN} from '../src/helmet.mjs'
 
 const close=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<eps,a+' ≠ '+b)
 const camera=new T.PerspectiveCamera(70,1279/720,.047,13000)
@@ -32,7 +32,8 @@ const xr={enabled:true,isPresenting:false,getFrame:()=>frame,getReferenceSpace:(
  getCamera:()=>({cameras:viewports.map(p=>({viewport:new T.Vector4(...p)}))})}
 const framebuffer={}
 let target=framebuffer
-const renderer={xr,domElement:{width:1279,height:720},getRenderTarget:()=>target,
+const shadowMap={autoUpdate:true}
+const renderer={xr,shadowMap,domElement:{width:1279,height:720},getRenderTarget:()=>target,
  setRenderTarget:value=>{target=value}}
 const headset=helmetView(new T.Scene(),renderer)
 const u={az:0,helmet:{action:k=>actions.push(k)}}
@@ -42,6 +43,7 @@ function draw(){
   assert.ok(eye.isPerspectiveCamera)
   if(xr.isPresenting){
    assert.equal(xr.enabled,false)
+   assert.equal(shadowMap.autoUpdate,viewport.eye===0,'one set of shadow maps for both eyes')
    assert.equal(viewport.target,framebuffer)
    renderer.setRenderTarget({}) // model an intermediate depth or exposure pass
   }
@@ -52,6 +54,7 @@ function draw(){
   calls.push({viewport,eye:eye.clone()})
  })
  assert.equal(xr.enabled,true)
+ assert.equal(shadowMap.autoUpdate,true)
  assert.equal(target,framebuffer)
  return calls
 }
@@ -77,8 +80,9 @@ assert.ok(disparity(.5)>0&&disparity(5)<0)
 assert.equal(states.length,0)
 
 // The headset's two off-axis projections and physical 68 mm baseline
-// must win over the preview settings. Seated tracking removes only the
-// viewer origin. Head rotation and both per-eye offsets are preserved.
+// must win over the preview settings. The first pose is the walking position
+// and faces the view that was on the monitor, whichever way the wearer faces
+// in the room. Both per-eye offsets are preserved.
 xr.isPresenting=true
 viewer=null
 assert.equal(draw().length,0)
@@ -90,6 +94,7 @@ assert.deepEqual(states,[{depthNear:.047,depthFar:13000}])
 close(u.helmet.across,.5)
 close(u.helmet.forward,1)
 close(u.helmet.yaw,angle)
+close(u.az,-angle)
 for(const [i,{eye,viewport}] of eyes.entries()){
  const [x,y,width,height]=viewports[i]
  assert.deepEqual(viewport,{x,y,width,height,target:framebuffer,eye:i})
@@ -97,20 +102,42 @@ for(const [i,{eye,viewport}] of eyes.entries()){
  close(eye.near,.047)
  close(eye.far/13000,1,.02) // Float32 depth coefficient near −1
  close(eye.fov,2*Math.atan(.05/.047)*180/Math.PI,.00001)
- close(eye.position.x,camera.position.x+offsets[i]*Math.cos(angle))
- close(eye.position.y,camera.position.y+offsets[i]*Math.sin(angle))
+ close(eye.position.x,camera.position.x+offsets[i])
+ close(eye.position.y,camera.position.y)
  close(eye.position.z,camera.position.z)
  const direction=eye.getWorldDirection(new T.Vector3())
- close(direction.x,-Math.sin(angle));close(direction.y,Math.cos(angle));close(direction.z,0)
+ close(direction.x,0);close(direction.y,1);close(direction.z,0)
 }
 close(eyes[0].eye.position.distanceTo(eyes[1].eye.position),.068)
+
+// Leaning moves the eyes by the same distance, up to a limit. Stepping
+// further in the room does not carry the wearer through a wall.
+const middle=()=>{const [a,b]=draw();return a.eye.position.clone().add(b.eye.position).multiplyScalar(.5).sub(camera.position)}
+const shift=(x,y,z)=>{for(const v of views){v.transform.matrix[12]+=x;v.transform.matrix[13]+=y;v.transform.matrix[14]+=z}origin.x+=x;origin.y+=y;origin.z+=z}
+shift(0,.1,0);close(middle().z,.1)
+shift(0,-.1,0)
+const ahead=[-.2*Math.sin(angle),-.2*Math.cos(angle)]
+shift(ahead[0],0,ahead[1])
+const leaned=middle();close(leaned.x,0);close(leaned.y,.2);close(leaned.z,0)
+shift(ahead[0]*10,0,ahead[1]*10);close(middle().y,LEAN.side)
+shift(-ahead[0],0,-ahead[1]);close(middle().y,LEAN.side-.2)
+shift(-ahead[0]*10,0,-ahead[1]*10);middle()
+{
+ const anchor={x:0,y:1,z:0}
+ close(lean(anchor,{x:0,y:-1,z:0}).y,-LEAN.down)
+ close(lean(anchor,{x:0,y:3,z:0}).y,LEAN.up)
+}
+// The arms stay with the body until the head turns far, also past 180°.
+assert.equal(bodyYaw(0,.9),0)
+close(bodyYaw(0,2,1),1)
+close(bodyYaw(3,-2.5,.5),-3)
 
 // A held stick turns once. Releasing and turning the opposite way
 // restores the heading. Buttons likewise act on the rising edge only.
 right.axes[2]=1
-draw();draw();close(u.az,-Math.PI/6)
+draw();draw();close(u.az,-angle-Math.PI/6)
 right.axes[2]=0;draw()
-right.axes[2]=-1;draw();close(u.az,0)
+right.axes[2]=-1;draw();close(u.az,-angle)
 right.axes[2]=0
 for(const [controller,index,name] of [
  [right,4,'visor'],[right,5,'return'],[right,0,'inspect'],[right,1,'part'],
@@ -134,6 +161,7 @@ assert.throws(()=>headset.draw(u,camera,()=>{
  if(++passes===2)throw new Error('interrupted eye pass')
 }),/interrupted eye pass/)
 assert.equal(xr.enabled,true)
+assert.equal(shadowMap.autoUpdate,true)
 assert.equal(target,framebuffer)
 assert.equal(draw().length,2)
 console.log('PASS helmet preview and simulated WebXR projections, seated pose, controls and framebuffer recovery')

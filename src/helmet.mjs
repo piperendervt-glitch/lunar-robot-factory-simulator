@@ -11,6 +11,25 @@ import {SENSOR} from './exposure.mjs'
 
 const white='f2f0e6',metal='bdc4c8',seal='242d38',trim='586574'
 const radians=Math.PI/180
+const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
+const up=new T.Vector3(0,0,1)
+// How far the head may lean out of the walking position, in metres. Further
+// steps in the room are not followed, so nobody can lean through a wall.
+export const LEAN={side:.35,down:.6,up:.25}
+// The anchor is the point of the room that lies at the walking position. It
+// trails a head that leaves the range, and returns the offset inside it.
+export function lean(anchor,{x,y,z}){
+ const dx=x-anchor.x,dz=z-anchor.z,d=Math.hypot(dx,dz)
+ if(d>LEAN.side){anchor.x+=dx*(1-LEAN.side/d);anchor.z+=dz*(1-LEAN.side/d)}
+ anchor.y=Math.min(y+LEAN.down,Math.max(y-LEAN.up,anchor.y))
+ return new T.Vector3(x-anchor.x,y-anchor.y,z-anchor.z)
+}
+// The arms belong to the body. It follows a head turned beyond a comfortable
+// angle, so a wearer who turns round in the room keeps the wrist display.
+export function bodyYaw(body,head,limit=65*radians){
+ const d=wrap(head-body)
+ return Math.abs(d)>limit?wrap(head-Math.sign(d)*limit):body
+}
 function cuff(){
  // A raised forearm supports the display. The rear case, fasteners,
  // arm, cuff, palm and articulated finger pads share its local basis.
@@ -88,7 +107,7 @@ function wrist(scene){
    }
   }
   const scale=(v.stereo||xr)?.84:1
-  const a=u.az
+  const a=u.az+(xr?v.body||0:0)
   tool.position.copy(eye);tool.rotation.z=a;tool.scale.setScalar(scale)
   const offset=new T.Vector3(-.055,.51,-.234).applyAxisAngle(new T.Vector3(0,0,1),a)
   box.position.copy(eye).add(offset)
@@ -119,8 +138,45 @@ function wrist(scene){
   texture.needsUpdate=true
  }
 }
+// The buttons, on a board to the right of the first view in VR. It stays
+// where it was put, and goes when they walk off or press the right stick.
+const lines={
+ ja:['左スティック　歩く（見ている方向へ）','右スティック 左右　30 度ずつ向きを変える','右 A　日よけを上げる・下ろす','左 X　転んだ時に起き上がる','右 B　エアロックへ歩いて帰る','右スティックを押す　この案内を出す・消す'],
+ en:['Left stick: walk where you look','Right stick, sideways: turn by 30 degrees','Right A: raise or lower the sun visor','Left X: get up after a fall','Right B: walk back to the airlock','Press the right stick: show or hide this']
+}
+function guideBoard(scene){
+ const canvas=document.createElement('canvas')
+ canvas.width=1200;canvas.height=640
+ const ctx=canvas.getContext('2d'),texture=new T.CanvasTexture(canvas)
+ texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4
+ const board=new T.Mesh(new T.PlaneGeometry(1.2,.64),new T.MeshBasicMaterial({map:texture,color:new T.Color().setScalar(SENSOR/5)}))
+ board.visible=false
+ scene.add(board)
+ let shown
+ return (eye,u,xr)=>{
+  const v=u.helmet
+  if(!xr||!v?.guide){board.visible=false;return}
+  if(!v.guide.at){
+   const a=u.az+(v.yaw||0)-.45
+   v.guide.at=eye.clone()
+   board.position.copy(eye).add(new T.Vector3(0,1.7,-.12).applyAxisAngle(up,a))
+   board.rotation.set(Math.PI/2,0,a,'ZXY')
+  }
+  if(v.guide.at.distanceTo(eye)>1){v.guide=null;board.visible=false;return}
+  board.visible=true
+  const language=v.ja?'ja':'en'
+  if(shown===language)return
+  shown=language
+  ctx.fillStyle='#07131a';ctx.fillRect(0,0,1200,640)
+  ctx.fillStyle='#ffc374';ctx.fillRect(0,0,1200,10)
+  ctx.font='bold 58px sans-serif';ctx.fillText(v.ja?'操作':'Controls',56,96)
+  ctx.font='42px sans-serif';ctx.fillStyle='#edf3ec'
+  for(const [i,line] of lines[language].entries())ctx.fillText(line,56,184+80*i,1090)
+  texture.needsUpdate=true
+ }
+}
 export function helmetView(scene,renderer){
- let hud,last={},stepped
+ let hud,board,last={},stepped
  const camera=new T.PerspectiveCamera(),pair=new T.StereoCamera()
  pair.aspect=.5
  const xr=renderer.xr
@@ -133,6 +189,8 @@ export function helmetView(scene,renderer){
  function update(w,u,cam){
   if(u.helmet)hud??=wrist(scene)
   hud?.(w,cam.position,u,u.helmet?evaStatus(w):null,xr.isPresenting)
+  if(u.helmet?.guide)board??=guideBoard(scene)
+  board?.(cam.position,u,xr.isPresenting)
   if(!u.helmet)stepped=null
  }
  function draw(u,cam,render){
@@ -157,31 +215,44 @@ export function helmetView(scene,renderer){
   }
   const frame=xr.getFrame(),pose=frame?.getViewerPose(xr.getReferenceSpace())
   if(!pose)return
+  v.yaw=yaw(pose.transform.orientation)
   if(v.session!==frame.session){
    v.session=frame.session
+   // Whichever way the wearer faces in the room, begin with the view that
+   // was on the monitor, with the head at the walking position.
+   const {x,y,z}=pose.transform.position
+   v.anchor={x,y,z}
+   v.body=v.yaw
+   u.az-=v.yaw
+   if(v.guide)delete v.guide.at
    frame.session.updateRenderState({depthNear:.047,depthFar:13000})
   }
   const pads=Array.from(frame.session.inputSources)
   const hand=side=>pads.find(p=>p.handedness===side)?.gamepad
   const left=hand('left'),right=hand('right')
   v.across=stick(left?.axes.at(-2));v.forward=stick(-(left?.axes.at(-1)||0))
-  v.yaw=yaw(pose.transform.orientation)
+  v.body=bodyYaw(v.body,v.yaw)
   const turn=stick(right?.axes.at(-2))
   if(Math.abs(turn)>.75&&!last.turn)u.az-=Math.sign(turn)*Math.PI/6
   const active={visor:right?.buttons[4]?.pressed,return:right?.buttons[5]?.pressed,inspect:right?.buttons[0]?.pressed,
    rise:left?.buttons[4]?.pressed,sample:left?.buttons[5]?.pressed,
    part:right?.buttons[1]?.pressed,patch:left?.buttons[1]?.pressed,calibrate:left?.buttons[0]?.pressed}
   for(const [key,down] of Object.entries(active))if(down&&!last[key])v.action(key)
-  last={...active,turn:Math.abs(turn)>.45}
+  const board=right?.buttons[3]?.pressed
+  if(board&&!last.board)v.guide=v.guide?null:{}
+  last={...active,board,turn:Math.abs(turn)>.45}
   const eyes=xr.getCamera().cameras,target=renderer.getRenderTarget()
   const rig=new T.Matrix4().makeRotationFromEuler(new T.Euler(Math.PI/2,0,u.az,'ZXY'))
-  const origin=pose.transform.position
-  rig.setPosition(cam.position.clone().sub(new T.Vector3(origin.x,origin.y,origin.z).applyMatrix4(rig)))
+  const origin=pose.transform.position,offset=lean(v.anchor,origin)
+  rig.setPosition(cam.position.clone().add(offset.sub(new T.Vector3(origin.x,origin.y,origin.z)).applyMatrix4(rig)))
   // Retain the WebXR framebuffer across the HDR, metering and star passes.
   // Render each asymmetric projection once, with its own depth map.
+  // The Sun's shadow maps do not depend on the eye, so draw them once.
+  const shadows=renderer.shadowMap,every=shadows.autoUpdate
   xr.enabled=false
   try{
    for(const [i,view] of pose.views.entries()){
+    if(i)shadows.autoUpdate=false
     const {x,y,z:width,w:height}=eyes[i].viewport
     const transform=new T.Matrix4().fromArray(view.transform.matrix).premultiply(rig)
     transform.decompose(camera.position,camera.quaternion,camera.scale)
@@ -192,7 +263,7 @@ export function helmetView(scene,renderer){
     camera.near=m[14]/(m[10]-1);camera.far=m[14]/(m[10]+1)
     render(camera,{x,y,width,height,target,eye:i})
    }
-  }finally{renderer.setRenderTarget(target);xr.enabled=true}
+  }finally{renderer.setRenderTarget(target);xr.enabled=true;shadows.autoUpdate=every}
  }
  return {draw,position,update}
 }

@@ -136,7 +136,7 @@ export function simulate(w,{ticks,steer,speed,off,focusTime,helmet=false,expedit
 // and removals made by tread, excavation, grading and impacts. Replay deletes
 // first and retain insertion order even if a wheel crossed disturbed ground
 // again in the same request (v17 JSON enumerates the sparse map in order).
-function logPressure(map,changes){
+export function logPressure(map,changes){
  return new Proxy(map,{
   set(target,key,value){
    target[key]=changes.writes[key]=value
