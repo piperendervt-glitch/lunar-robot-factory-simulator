@@ -15,6 +15,7 @@ import {roverRig,trayWalls,trayGate,bedDepth,bedSoil,loadBed,leadPair,socketAt,c
 import {shower,fragments,intakeScale} from './discharge-view.mjs'
 import {SENSOR} from './exposure.mjs'
 import {sensor} from './sensor.mjs'
+import {headset} from './graphics.mjs'
 import {prepareView} from './prepare-view.mjs'
 import {photoSoil} from './photo-soil.mjs'
 import {localLight} from './photo-light.mjs'
@@ -407,7 +408,9 @@ export function view(canvas){
  if(__QA__)globalThis.rtScene={renderer,scene,cam,T,rayDevice,RayScene,probe,opaque}
  const suitView=helmetView(scene,renderer)
  const {terrain,earth,reshape,contact,nearDetail,basin}=landscape(scene)
- let prepare,lighting,warm
+ let prepare,lighting,warm,goggles=false
+ // Drawing for a headset, or getting its programs ready beforehand.
+ const headed=()=>goggles||renderer.xr.isPresenting
  const soilSettings=photoSoil(terrain.material),surround=photoSky(renderer,()=>prepare||warm)
  const stars=starField(),sky=surfaceSky(stars.sky),detector=sensor(renderer)
  scene.add(sky.mesh)
@@ -1200,7 +1203,7 @@ export function view(canvas){
   const {density=2,reach=14,texture=2}=u.graphics||{}
   particleShare=(u.graphics?.particles??100)/100
   dust.visible=particleShare>0
-  const graphics=renderer.xr.isPresenting?null:u.graphics
+  const graphics=headed()?null:u.graphics
   weather=graphics?.level==='photoreal'&&!!graphics.weathering
   soilSettings(graphics)
   if(detail(density,texture,graphics))rebuildHardware()
@@ -1921,8 +1924,8 @@ export function view(canvas){
   sun.intensity=SENSOR*(Q?light:high)
   // The descent is traced too once the ship and the ground are prepared, but
   // it never starts a change of lighting itself.
-  const traced=!!u.graphics?.rayTracing&&(land||detector.rays.state.admitted)&&!Q&&!renderer.xr.isPresenting&&detector.rays.begin()
-  maps(direction,high>0&&!Q,renderer.xr.isPresenting?{...u.graphics,solarDisc:false}:{...u.graphics,traced:traced&&!!(detector.rays.state.features&2)})
+  const traced=!!u.graphics?.rayTracing&&(land||detector.rays.state.admitted)&&!Q&&detector.rays.begin()
+  maps(direction,high>0&&!Q,headed()?{...u.graphics,solarDisc:false,traced}:{...u.graphics,traced:traced&&!!(detector.rays.state.features&2)})
   if(land&&!Q)basin.update(w,goal,u.graphics.soft)
   contact.update(w,goal,fleet,land&&(!__QA__||u.contact!==false))
   const indirect=u.graphics?.bounce!==false
@@ -1972,7 +1975,7 @@ export function view(canvas){
   const sight=terrainLight(s,cam.position.x,cam.position.y,cam.position.z,w)
   sky.update(cam,direction,Q,sight)
   if((graphics?.photoFinish||weather)&&!prepare)for(const _ of prepareSurfaces()){}
-  lighting=detector.configure(scene,graphics)
+  lighting=detector.configure(scene,headed()?headset(u.graphics):graphics)
   // A polished part in a mirror sees the same ground and sky as in the
   // main view. Sharing the PMREM layout also avoids a second set of links.
   const sharedSky=lit&&graphics?.photoFinish&&graphics.localSky&&!fixed&&!u.helmet
@@ -2031,6 +2034,18 @@ export function view(canvas){
   while(workers.length<w.equipment.builder){workers.push(worker(workers.length));yield}
   while(landers.length<w.landers.length){landers.push(supplyRig());yield}
  }
+ // Linking the headset's programs on its first frame would leave the wearer
+ // in the dark for seconds. The head turns, so take what is out of view too.
+ function* prepareHeadset(w,u){
+  const job=prepareView(renderer,true)
+  goggles=true;prepare=job.collect
+  try{
+   try{draw(w,u,0)}
+   finally{prepare=null}
+   yield
+   yield* job.submit(function*(){})
+  }finally{goggles=false;resolution=null}
+ }
  function* prepareGraphics(w,u){
   if(renderer.xr.isPresenting||!renderer.extensions.has('KHR_parallel_shader_compile'))return
   if(w&&u.intro>=9&&!u.observe){
@@ -2053,6 +2068,7 @@ export function view(canvas){
   const cold=yield* job.submit(u.graphics?.photoFinish||weather?prepareSurfaces:null)
   // The trees were being built in the worker meanwhile.
   if(rays){yield* rays.finish(scene);rays.state.admitted=rays.state.ready}
+  if(rays?.state.ready&&u.helmet?.headset&&headset(u.graphics))yield* prepareHeadset(w,u)
   if(!cold||remoteActive||u.helmet||renderer.xr.isPresenting)return
   // The driver can still specialize programs on their first draw.
   // Exercise the real linear passes without replacing the canvas or

@@ -150,7 +150,7 @@ export function helmetView(scene,renderer){
     camera.projectionMatrix.copy(eye.projectionMatrix)
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
     const x=Math.floor(i*width/2)
-    render(camera,{x,y:0,width:Math.floor((i+1)*width/2)-x,height,target:null})
+    render(camera,{x,y:0,width:Math.floor((i+1)*width/2)-x,height,target:null,eye:i})
    }
    return
   }
@@ -189,7 +189,7 @@ export function helmetView(scene,renderer){
     const m=view.projectionMatrix
     camera.fov=2*Math.atan(1/m[5])/radians
     camera.near=m[14]/(m[10]-1);camera.far=m[14]/(m[10]+1)
-    render(camera,{x,y,width,height,target})
+    render(camera,{x,y,width,height,target,eye:i})
    }
   }finally{renderer.setRenderTarget(target);xr.enabled=true}
  }

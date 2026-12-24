@@ -112,7 +112,7 @@ function traced(sh){
    #else
     float rayBelow=.6,rayDetail=1.;
    #endif
-   if(rayTile.w>0.){
+   if(rayTile.w>0.&&rayMode.x+rayMode.z>0.){
     rayTaps(inverseTransformDirection(nonPerturbedNormal,viewMatrix),rayDistance,raySlope,rayDiffuse,rayGlossy);
    }
    rayGround=rayMode.z>0.&&rayTile.w>0.?min(rayDiffuse.rgb/max(.3,rayBelow),hemisphereLights[0].groundColor):hemisphereLights[0].groundColor*RECIPROCAL_PI;
@@ -163,7 +163,7 @@ export function nearLight(renderer){
   transparent.clear()
   const source=scene.userData.groundFlux
   const ao=!!g?.indirectAO&&g.ao!==false,reflect=!!g?.screenBounce&&g.bounce!==false&&source>0
-  const trace=!!g?.rayTracing&&source!=null&&!renderer.xr?.isPresenting&&rays.begin(scene)&&!!scene.userData.rays
+  const trace=!!g?.rayTracing&&source!=null&&rays.begin(scene)&&!!scene.userData.rays
   const active=source!=null&&!scene.userData.distant&&(ao||reflect)&&!trace
   const env=source!=null&&!!(g?.localSky||g?.screenBounce)&&g.bounce!==false
   function update(m){
@@ -184,11 +184,11 @@ export function nearLight(renderer){
   }
   return {source,active,ao,reflect,trace}
  }
- function render(scene,camera,g,width,height,draw,lighting=configure(scene,g)){
+ function render(scene,camera,g,width,height,draw,lighting=configure(scene,g),eye=0){
   const {source,active,ao,reflect,trace}=lighting
   if(trace){
    try{
-    rays.frame(scene,camera,width,height,scene.userData.rays)
+    rays.frame(scene,camera,width,height,scene.userData.rays,{eye,headset:!!g.headset})
     return rays.raster(draw)
    }finally{rays.stop()}
   }
