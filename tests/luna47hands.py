@@ -40,6 +40,8 @@ def run(p, screenshot, lang, flat):
         return dlg.locator('[name="'+name+'"]')
 
     try:
+        # This run works the single controls, so windows open on that side.
+        p.add_init_script("localStorage.setItem('lrfs40.menus','\"detail\"')")
         p.goto(Path('play/LunarRobotFactorySimulator.html').resolve().as_uri(), timeout=90000)
         assert not world()
         if not flat:

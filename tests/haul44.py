@@ -115,6 +115,8 @@ def run(p, screenshot, previous=False):
 
     try:
         folder = 'logs/starts44/before' if previous else 'play'
+        # This run works the single controls, so windows open on that side.
+        p.add_init_script("localStorage.setItem('lrfs40.menus','\"detail\"')")
         p.goto(Path(folder,'LunarRobotFactorySimulator.html').resolve().as_uri(), timeout=90000)
         click('startBase:advanced')
         expect(p.locator('#elapsed')).to_contain_text('861', timeout=60000)

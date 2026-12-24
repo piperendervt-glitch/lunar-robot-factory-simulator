@@ -161,6 +161,8 @@ with sync_playwright() as sw:
     p=browser.new_page(offline=True,viewport={'width':1600,'height':900},locale='ja-JP')
     p.set_default_timeout(40000)
     p.on('pageerror',lambda e:log('PAGE ERROR',str(e)[:540]))
+    # This run works the single controls, so windows open on that side.
+    p.add_init_script("localStorage.setItem('lrfs40.menus','\"detail\"')")
     p.goto(Path('play/LunarRobotFactorySimulator.html').resolve().as_uri(),timeout=90000)
     p.wait_for_selector('#home')
     try:

@@ -9,7 +9,7 @@ export const windowNote=D=>D('Applies to Production, Fleet, Power and the other 
 // Windows written whole from the state of the base. The others hold a form, a
 // chart or a map that looks after itself.
 const reports=new Set(['production','fleet','power','schedule','ops','earth','notices','goals','guide','contracts','port','industry','ledger',
- 'spaceport','plans','pods','polar','station','fission','driver','people','safety','inquiry','suits','members','teachMenu','bill','catalog','sky'])
+ 'spaceport','plans','pods','polar','station','fission','driver','people','safety','inquiry','suits','members','teachMenu','bill','catalog','sky','easy'])
 export const followsBase=k=>reports.has(k)
 
 const mark=node=>node.id||node.getAttribute('data-key')||node.getAttribute('data-section')||node.getAttribute('data-icon')||node.getAttribute('name')||''
