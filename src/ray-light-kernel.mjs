@@ -3,7 +3,7 @@ import {traversal} from './ray-kernel.mjs'
 // Every image is indexed bottom-up, as WebGL does. Lighting is traced on a
 // grid of size.zw (normally half of size.xy in each axis). Radiance is in
 // the renderer's units, before exposure.
-export const FEATURES={reflection:1,shadow:2,diffuse:4,temporal:8,spatial:16,chequer:32}
+export const FEATURES={reflection:1,shadow:2,diffuse:4,temporal:8,spatial:16,chequer:32,outline:64}
 const frame=`
 struct Frame{
  eye:vec4f,right:vec4f,up:vec4f,ahead:vec4f,
@@ -38,6 +38,8 @@ const DIFFUSE=${FEATURES.diffuse}u;
 const TEMPORAL=${FEATURES.temporal}u;
 const SPATIAL=${FEATURES.spatial}u;
 const CHEQUER=${FEATURES.chequer}u;
+// For grids several pixels wide: leave every outline to the full resolution.
+const OUTLINE=${FEATURES.outline}u;
 fn on(k:u32)->bool{return (f.state.z&k)!=0u;}
 fn oct(n:vec3f)->vec2f{
  let p=n.xy/(abs(n.x)+abs(n.y)+abs(n.z));
@@ -159,7 +161,9 @@ export const visible=rays+frame+grid+needsGlossy+`
  var lit=3.;
  if(on(SHADOW)){
   let from_=leave(p+s.lift,s.normal,h.t);
-  if(dot(s.normal,f.sun.xyz)<=-.02){lit=0.;}
+  // Turned away from the Sun is the surface's own matter. Where a grid is
+  // coarse, calling it shaded ground would darken its sunlit neighbours.
+  if(dot(s.normal,f.sun.xyz)<=-.02){lit=select(0.,2.,on(OUTLINE));}
   else{
    let near=blockedBy(from_,f.sun.xyz,CASTS|GROUND,CASTS);
    if(near>=0.){
@@ -167,6 +171,17 @@ export const visible=rays+frame+grid+needsGlossy+`
     // Fraction below one half: does the penumbra outgrow one texel?
     let texel=h.t*length(f.up.xyz)*2./f32(size.y);
     if(2.*near*f.sun.w>1.2*texel){lit+=.25;}
+   }
+   if(on(OUTLINE)){
+    // Two more points of the texel, on the plane of its surface, find the
+    // shadow of a strut that passes between the centres. One half: mixed.
+    for(var j=0;j<2;j++){
+     let d=pixelRay(vec2f(id.xy)+vec2f(.2,.3)+f32(j)*vec2f(.6,.4),size);
+     let t=h.t*dot(dir,s.normal)/min(-1e-4,dot(d,s.normal));
+     if(t<=0.||t>2.*h.t){continue;}
+     let q=leave(f.eye.xyz+t*d+s.lift,s.normal,t);
+     if((blockedBy(q,f.sun.xyz,CASTS|GROUND,CASTS)>=0.)!=(near>=0.)){lit+=.5;break;}
+    }
    }
    // Relief below two centimetres is drawn by the normal map. At a solar
    // elevation of one degree it would also throw metre-long mesh shadows.
@@ -282,7 +297,8 @@ fn luma(c:vec3f)->f32{return dot(c,vec3f(.2126,.7152,.0722));}
   // A sample that is not a number would stay in the history for good.
   if(!all(abs(fresh.rgb)<vec3f(1e9))){fresh=vec4f(0.,0.,0.,fresh.a);}
   let waiting=layer==0u&&fresh.a<0.&&on(CHEQUER)&&on(DIFFUSE)&&depthOf(k)>=0.;
-  if(fresh.a<0.&&!waiting){now[3u*i+layer]=vec4f(0.);continue;}
+  // Nothing here. The sky hides no Sun from the outlines in front of it.
+  if(fresh.a<0.&&!waiting){now[3u*i+layer]=vec4f(select(0.,1.,layer==2u),0.,0.,0.);continue;}
   var past=vec3f(0.);
   var count=0.;
   if(on(TEMPORAL)&&f.state.y>0u&&all(m.xy>=vec2f(0.))&&all(m.xy<vec2f(1.))){
@@ -443,6 +459,9 @@ export const classify=frame+grid+`
  var wide=false;
  var ringLow=1.;
  var ringHigh=0.;
+ var mixed=false;
+ var dim=1.;
+ var bright=0.;
  for(var y=-1;y<=2;y++){for(var x=-1;x<=2;x++){
   let at=clamp(base+vec2i(x,y),vec2i(0),vec2i(half)-1);
   let j=u32(at.y)*half.x+u32(at.x);
@@ -453,14 +472,25 @@ export const classify=frame+grid+`
   if(e>.01){
    if(x>=0&&x<2&&y>=0&&y<2){low=min(low,v);high=max(high,v);}
    ringLow=min(ringLow,v);ringHigh=max(ringHigh,v);
-   if(fract(bits)>.1){wide=true;}
+   var more=fract(bits);
+   if(more>=.5){more-=.5;mixed=mixed||(x>=0&&x<2&&y>=0&&y<2);}
+   if(more>.1){wide=true;}
   }
   if(x>=0&&x<2&&y>=0&&y<2){
    let w=mix(1.-r.x,r.x,f32(x))*mix(1.-r.y,r.y,f32(y));
    lit+=w*v;ground+=w*e;
+   dim=min(dim,e);bright=max(bright,e);
   }
  }}
- if(high-low>.5||(wide&&ringHigh-ringLow>.5)){
+ // The terrain's shadow on one thing must not spill onto what is behind it.
+ if(on(OUTLINE)&&!mixed&&bright-dim>.3){
+  let first=g[u32(clamp(base.y,0,i32(half.y)-1))*half.x+u32(clamp(base.x,0,i32(half.x)-1))].w;
+  for(var j=1;j<4;j++){
+   let q=clamp(base+vec2i(j&1,j>>1),vec2i(0),vec2i(half)-1);
+   if(g[u32(q.y)*half.x+u32(q.x)].w!=first){mixed=true;}
+  }
+ }
+ if(high-low>.5||mixed||(wide&&ringHigh-ringLow>.5)){
   let at=atomicAdd(&work.count,1u);
   // The top bit: the four nearest texels do not share one flat surface.
   var edge=0u;

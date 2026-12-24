@@ -19,23 +19,20 @@ args.add_argument('--size', default='2064x2208')
 args.add_argument('--secs', type=float, default=6)
 args.add_argument('--soft', action='store_true')
 args.add_argument('--scenes', nargs='+', default=['first', 'base'])
-args.add_argument('--levels', nargs='+', default=['vr', 'ultra', 'photoreal'])
+args.add_argument('--levels', nargs='+', default=['vr', 'ultra', 'photoreal'], help='a preset, or a changed one such as photoreal:aa=2,reach=8')
 args.add_argument('--grid', type=float, help='fixed grid of the rays instead of the automatic one')
 args.add_argument('--name', default='timing')
+args.add_argument('--look', type=float, nargs=2, default=[.12, 0], help='heading and pitch of the head')
 opt = args.parse_args()
 width, height = map(int, opt.size.split('x'))
 out = Path(opt.out)
-SOFT = """(()=>{const P=WebGL2RenderingContext.prototype,ext=P.getExtension,get=P.getProgramParameter,list=P.getSupportedExtensions
-P.getExtension=function(n){return n==='KHR_parallel_shader_compile'?{COMPLETION_STATUS_KHR:37297}:ext.call(this,n)}
-P.getSupportedExtensions=function(){return [...list.call(this),'KHR_parallel_shader_compile']}
-P.getProgramParameter=function(p,k){return k===37297?true:get.call(this,p,k)}})()"""
 # Enter a world outside in the suit, facing the base.
-ENTER = """async([w,level])=>{
+ENTER = """async([w,level,az,changes])=>{
  if(fakeHeadset.session&&!fakeHeadset.session.ended){await fakeHeadset.session.end();rtScene.renderer.setAnimationLoop(null)}
  lab.cmd('close');if(lab.u.observe)lab.cmd('resetCam')
  for(const k of Object.keys(lab.w))delete lab.w[k];Object.assign(lab.w,w)
- lab.cmd('m:base');lab.render(9);lab.cmd('gPreset:'+level);lab.cmd('close');lab.u.graphics.cap=0
- lab.cmd('helmet');Object.assign(lab.u,{az:.12,alt:-.08})
+ lab.cmd('m:base');lab.render(9);lab.quality(level,changes);lab.u.graphics.cap=0
+ lab.cmd('helmet');Object.assign(lab.u,{az,alt:-.08})
  lab.adapt(40);lab.adapt(40)
  return [lab.u.observe,!!lab.u.helmet]}"""
 READY = "async()=>{while(!rtLight.state.ready&&!rtLight.failed){lab.adapt(0);await new Promise(r=>setTimeout(r,20))}return [rtLight.state.ready,rtLight.state.error]}"
@@ -43,10 +40,12 @@ START = """async([mode,grid])=>{
  const S=fakeHeadset;S.manual=mode==='manual';S.times=[];S.steps=[]
  lab.cmd('xr')
  while(!S.session||S.session.ended||!lab.u.helmet)await new Promise(r=>setTimeout(r,5))
- Object.assign(rtLight.state,grid?{dynamic:false,scale:grid}:{dynamic:true})
+ rtLight.state.dynamic=!grid
  let before=performance.now()
  rtScene.renderer.setAnimationLoop(()=>{
   const a=performance.now()
+  // Entering chooses a grid of its own, so ask again for a fixed one.
+  if(grid)rtLight.state.scale=grid
   // Pictures come from a stopped clock with settled exposure.
   if(S.manual)return lab.adapt(.2)
   lab.benchmark(Math.min(.2,(a-before)/1000),a);S.steps.push(performance.now()-a);S.times.push(a);before=a})
@@ -73,24 +72,29 @@ with sync_playwright() as sw:
     page.add_init_script(path='tests/fake-headset.js')
     page.add_init_script(f'Object.assign(fakeHeadset,{{width:{width},height:{height}}})')
     if opt.soft:
-        page.add_init_script(SOFT)
+        page.add_init_script(path='tests/soft-gpu.js')
     page.goto(Path(opt.html).resolve().as_uri() + '?manual')
     page.wait_for_function('()=>!!window.lab')
     for scene in opt.scenes:
         world = json.loads((out / (scene + '.json')).read_text(encoding='utf8'))
         for level in opt.levels:
-            name = scene + '-' + level
-            assert page.evaluate(ENTER, [world, level]) == ['eva', True]
+            name = scene + '-' + level.replace(':', '-').replace(',', '-').replace('=', '')
+            level, _, rest = level.partition(':')
+            changes = {k: int(v) for k, v in (x.split('=') for x in rest.split(',') if x)}
+            assert page.evaluate(ENTER, [world, level, opt.look[0], changes]) == ['eva', True]
             if level == 'photoreal':
                 ready, error = page.evaluate(READY)
                 assert ready, error
+                t = page.evaluate("async()=>{const t=performance.now();lab.u.helmet.headset=true;await lab.prepareView();return Math.round(performance.now()-t)}")
+                print(name, 'prepared in', t, 'ms', flush=True)
             if opt.what == 'pictures':
+                page.evaluate("p=>{fakeHeadset.pose=()=>({yaw:0,pitch:p,x:0,y:0,z:0})}", opt.look[1])
                 page.evaluate(START, ['manual', opt.grid or .24])
-                page.evaluate("""async n=>{for(let i=0;i<n;i++){fakeHeadset.step();await new Promise(r=>setTimeout(r,60))}}""", 14)
+                page.evaluate("""async n=>{for(let i=0;i<n;i++){fakeHeadset.step();do await new Promise(r=>setTimeout(r,20));while(window.softPending)}}""", 14)
                 # Reading back must follow a draw in the same task.
                 page.evaluate('()=>fakeHeadset.step()')
                 save(page, name)
-                print(name, page.evaluate('()=>[rtScene.renderer.xr.isPresenting,rtLight.state.scale,rtLight.uniforms?.rayMode?.value]'), flush=True)
+                print(name, page.evaluate('()=>[rtScene.renderer.xr.isPresenting,rtLight.state.scale,rtLight.state.uniforms.rayMode.value]'), flush=True)
             else:
                 page.evaluate("()=>{fakeHeadset.pose=t=>({yaw:.5*Math.sin(1.6*t),pitch:.12*Math.sin(1.1*t),x:.03*Math.sin(t),y:.02*Math.sin(1.7*t),z:0})}")
                 page.evaluate(START, ['free', opt.grid])
@@ -104,7 +108,7 @@ with sync_playwright() as sw:
                   const gl=S.gl
                   return {fps:+(1000*gaps.length/(S.times.at(-1)-S.times[0])).toFixed(1),frame:{p50:q(gaps,.5),p95:q(gaps,.95),max:q(gaps,1)},cpu:{p50:q(S.steps,.5),p95:q(S.steps,.95)},
                    entering:first,eye:[S.layer.w,S.layer.h],calls:rtScene.renderer.info.render.calls,
-                   rays:Object.fromEntries(['visible','temporal','spatial','classify','penumbra','total','raster','edge'].map(k=>[k,mean(k)])),grid:state.scale,samples:(state.log||[]).length,
+                   rays:Object.fromEntries(['visible','temporal','spatial','classify','penumbra','total','raster','edge'].map(k=>[k,mean(k)])),grid:state.scale,trees:+state.cpu?.toFixed(2),samples:(state.log||[]).length,
                    gpu:gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL)}
                 }""", opt.secs)
                 print(name, json.dumps(r), flush=True)

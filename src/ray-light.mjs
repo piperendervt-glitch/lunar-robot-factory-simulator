@@ -31,7 +31,7 @@ const TARGET=14.8
 const LATE=20.5
 // A headset wants two pictures within 13.9 ms (72 Hz). It traces sunlight
 // alone, on coarser grids. The edge of a shadow is resolved per pixel anyway.
-const HEADSET={ladder:[.14,.17,.2,.24,.28,.32,.36],scale:.24,budget:11.5,late:16.2,features:FEATURES.shadow|FEATURES.temporal}
+const HEADSET={ladder:[.2,.24,.28,.32,.36],scale:.24,budget:11.5,late:16.2,features:FEATURES.shadow|FEATURES.temporal|FEATURES.outline}
 const SCREEN={ladder:LADDER,scale:.36,budget:TARGET,late:LATE}
 
 export function rayLight(renderer){

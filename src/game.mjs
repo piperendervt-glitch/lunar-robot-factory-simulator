@@ -2436,6 +2436,11 @@ function residentAction(cmd,k,index){
    helmet:{ja,stable:read('stable',true),step:read('step',false),stereo:false,
     action:key=>dispatch('suit:'+(key==='part'?(world.crew.eva?.part?'replace':'pickup'):key))}})
   refreshDisplay()
+  // With a headset connected, get its picture ready before it is put on.
+  const suit=u.helmet
+  if(u.graphics.rayTracing)navigator.xr?.isSessionSupported?.('immersive-vr').then(ready=>{
+   if(ready&&u.helmet===suit){suit.headset=true;queueGraphics()}
+  }).catch(()=>{})
   return
  }
  if(cmd==='comfort'){
