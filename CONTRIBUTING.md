@@ -8,7 +8,7 @@ Open an issue with the browser and its version, the graphics card, the realism s
 
 ## Run and build
 
-The game itself needs no install: open `play/LunarRobotFactorySimulator.html` in Chrome. To change it, use **Node.js 24**. The rules are the same on Node.js 22, but one recorded comparison (`tests/pace44-replay.mjs`) gives a different hash there.
+The game itself needs no install: open `play/LunarRobotFactorySimulator.html` in Chrome. To change it, use **Node.js 24**. On Node.js 22 the game builds and runs the same way, but `npm test` stops at `tests/balance.mjs`, because recorded times differ by up to 0.3 s there. `tests/pace44-replay.mjs` fails for a similar reason.
 
 ```sh
 npm ci
