@@ -83,11 +83,12 @@ def run(p, screenshot, previous=False):
         # event reappears on the first tick of the old mission.
         before = int(re.search(r'焼結材 ([\d,]+) kg', stock.inner_text())[1].replace(',', ''))
         click('shot:fire', '#modal')
-        expect(stock).to_contain_text(f'焼結材 {before-10:,} kg')
+        # 10 kg and the 1.39 kg shell leave the store. The shell stays fired.
+        expect(stock).to_contain_text(f'焼結材 {before-12:,} kg')
         log('loaded', stock.inner_text())
         shot('advanced-loaded')
         click('speed:100')
-        expect(stock).to_contain_text(f'焼結材 {before:,} kg', timeout=45000)
+        expect(stock).to_contain_text(f'焼結材 {before-2:,} kg', timeout=45000)
         click('speed:1')
         click('workList', '#workSummary')
         expect(p.locator('#workList')).to_contain_text('荷物は台車に載ったまま戻りました')
@@ -101,7 +102,7 @@ def run(p, screenshot, previous=False):
         p.add_init_script("localStorage.setItem('lrfs40.menus','\"detail\"')")
         p.goto(Path(folder, 'LunarRobotFactorySimulator.html').resolve().as_uri(), timeout=90000)
         for name, (day, _) in data.items():
-            expect(p.locator(f'#home [data-key="startBase:{name}"] + small')).to_contain_text(f'（{day} 日目）')
+            expect(p.locator(f'#home [data-key="startBase:{name}"]')).to_contain_text(f'{day} 日目')
         log('title', p.locator('#home article').inner_text())
         shot('title')
         for index, name in enumerate(('ready', 'arrival', 'direct', 'advanced')):
