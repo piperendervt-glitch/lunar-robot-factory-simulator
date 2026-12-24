@@ -1,0 +1,78 @@
+/* Two sides of a window: whole jobs with one button each, or every control. */
+.easyTabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:4px 0 12px}
+#hud .easyTabs button{flex-direction:column;gap:1px;min-height:46px;padding:6px 10px;white-space:normal;background:#0003;border-color:var(--line,#5b6b72)}
+#hud .easyTabs button b{font-size:15px}
+#hud .easyTabs button small{font-size:11.5px;font-weight:400;opacity:.85}
+#hud .easyTabs button.sel{background:#4a3a17;border-color:var(--gold);box-shadow:inset 0 -4px 0 var(--gold);color:#fff}
+/* An easy page shows a few cards, so it needs no more than two columns. */
+#hud #modal[data-face=easy] .modal{width:min(840px,95%)}
+.easyCards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(330px,100%),1fr));gap:10px;margin:10px 0}
+.easyCard{display:flex;flex-direction:column;gap:7px;padding:11px 13px;background:#ffffff0b;border:1px solid #ffffff24;border-left:3px solid #7f9aa3;border-radius:6px;min-width:0}
+#hud .easyCard p{margin:0;font-size:13px;line-height:1.6;color:#dbe4ea}
+/* The window headings stick to the top. A card's own heading does not. */
+#hud .easyCard header{position:static;display:flex;justify-content:space-between;align-items:baseline;gap:8px;background:none;padding:0;margin:0;inset:auto;width:auto}
+.easyCard header b{font-size:16px;color:#fff}
+.easyCard header i{flex:none;font:700 11.5px/1.7 inherit;font-style:normal;padding:0 8px;border-radius:9px;background:#1d5562;color:#dffcff}
+.easyFacts{display:flex;flex-wrap:wrap;gap:3px 16px;font-size:12.5px;color:#b9c8cf}
+.easyFacts b{color:#fff;font-variant-numeric:tabular-nums}
+.panelNow .easyFacts{font-size:13.5px}
+.easyDo{display:flex;flex-wrap:wrap;gap:7px;margin-top:auto;padding-top:3px}
+#hud .easyDo button{flex:0 1 auto;white-space:normal;min-height:38px;font-size:14px;padding:8px 14px}
+#hud .easyDo button.hot{flex:1 1 60%}
+.easyCard.on{border-color:#57a3ad;border-left-color:var(--ice);background:#0e3038a6}
+#hud .easyCard .easyNow{color:#fff;font-size:14px}
+.easyNow small{display:block;color:#ffd9a0;margin-top:3px}
+.easyCard.need{border-color:#b98a3d;border-left-color:var(--gold);background:#3a2c10a6}
+.easyCard.need header i{background:var(--gold);color:#241a05}
+#hud .easyCard .easyWhy{color:#ffcf9c}
+#hud .easyCard .easyFirst{color:#ffe6b0}
+#hud .easyCard .easyIdle{color:#a8d9b4}
+.easyCard.idle{opacity:.86}
+.easyElse{font-size:13px}
+#hud .easyElse button{min-height:28px;padding:3px 9px;font-size:12px}
+.easyPast{margin:6px 0}
+/* The page with everything on it. */
+.easyTiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr));gap:8px;margin:8px 0 14px}
+#hud .easyTiles button{justify-content:flex-start;text-align:left;gap:12px;min-height:62px;padding:9px 13px;white-space:normal;position:relative}
+.easyTiles .ico{width:26px;height:26px;flex:none;color:var(--gold)}
+.easyTiles span{display:grid;gap:2px;min-width:0}
+.easyTiles b{font-size:15px}
+#hud .easyTiles small{font-size:12px;font-weight:400;color:#c3d0d6;line-height:1.4}
+.easyTiles i{position:absolute;top:5px;right:7px;font:700 11px/1.6 inherit;font-style:normal;padding:0 7px;border-radius:8px;background:#1d5562;color:#dffcff}
+.easyTiles .busy{border-color:#57a3ad}
+/* On the main screen, above Earth Control's button. */
+#call .easyChip{display:flex;justify-content:flex-start;gap:9px;padding:6px 12px;min-height:38px;margin-bottom:7px;max-width:min(372px,calc(100vw - 2 * var(--edge)));background:#3b2f13e8;border:1px solid var(--gold);color:#fff;text-align:left;white-space:normal}
+#call .easyChip:hover{background:#574519}
+#call .easyChip .ico{width:19px;height:19px;flex:none;color:var(--gold)}
+#call .easyChip span{display:grid;min-width:0}
+#call .easyChip b{font-size:14px}
+#call .easyChip small{font-size:12px;font-weight:400;color:#e6dcc4;line-height:1.35;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+#call .easyChip.on{background:#0d2f38ec;border-color:var(--ice)}
+#call .easyChip.on .ico{color:var(--ice)}
+#call .easyChip.need{background:#4a3513f2;border-color:var(--gold)}
+#call.over .easyChip.on small{display:none}
+.easyRow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0;padding:8px 0;border-block:1px solid #ffffff1c}
+.easyRow small{flex:1 0 100%;color:var(--gold);font-weight:700}
+#hud .easyRow button{min-height:32px;padding:5px 10px;font-size:12.5px;border-color:#8b6d2c;white-space:normal}
+#hud .easyRow button.sel{border-color:var(--ice)}
+/* Beside the view of Ryugu. */
+#ryWork .easyCards{grid-template-columns:minmax(0,1fr)}
+#hud #game #ryWork .easyTabs button{min-height:40px}
+#hud #game #ryWork .easyDo button{min-height:36px;font-size:13px}
+#ryWork .ryShut{flex:none!important;margin-left:auto}
+@media(max-width:700px){
+ #ryWork .easyTabs small{display:none}
+ #hud #game #ryWork .easyTabs button{min-height:34px}
+ #call.over .easyChip,#game.inspecting~#call .easyChip{display:none}
+ #call .easyChip{min-height:34px;padding:4px 10px}
+ #call .easyChip b{font-size:13px}
+ .easyCard{padding:9px 11px}
+ .easyTiles{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ #hud .easyTiles button{gap:8px;padding:8px;min-height:56px}
+ .easyTiles .ico{width:20px;height:20px}
+ #hud .easyTiles small{display:none}
+}
+@media(max-width:930px) and (max-height:510px){
+ #call .easyChip.on small{display:none}
+ #call .easyChip{display:inline-flex;margin:0 6px 0 0;vertical-align:bottom;min-height:34px;padding:4px 10px}
+}

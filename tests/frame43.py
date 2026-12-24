@@ -33,6 +33,8 @@ with sync_playwright() as pw:
       }
       requestAnimationFrame(paint)
     }""")
+    # This run works the single controls, so windows open on that side.
+    page.add_init_script("localStorage.setItem('lrfs40.menus','\"detail\"')")
     page.goto(Path('play/LunarRobotFactorySimulator.html').resolve().as_uri(), timeout=90000)
 
     def click(key):

@@ -47,6 +47,8 @@ with sync_playwright() as pw:
         errors=[]
         page.on("pageerror",lambda e: errors.append(str(e)))
         page.add_init_script(watch)
+        # This run works the single controls, so windows open on that side.
+        page.add_init_script("localStorage.setItem('lrfs40.menus','\"detail\"')")
         page.goto(url)
         original=[f"lrfs{version}.world",source]
         page.evaluate("([key,s])=>localStorage.setItem(key,s)",original)
