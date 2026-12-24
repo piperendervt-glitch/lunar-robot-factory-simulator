@@ -138,7 +138,7 @@ function wrist(scene){
   texture.needsUpdate=true
  }
 }
-// The buttons, on a board in front of the wearer when VR begins. It stays
+// The buttons, on a board to the right of the first view in VR. It stays
 // where it was put, and goes when they walk off or press the right stick.
 const lines={
  ja:['左スティック　歩く（見ている方向へ）','右スティック 左右　30 度ずつ向きを変える','右 A　日よけを上げる・下ろす','左 X　転んだ時に起き上がる','右 B　エアロックへ歩いて帰る','右スティックを押す　この案内を出す・消す'],
@@ -157,8 +157,8 @@ function guideBoard(scene){
   const v=u.helmet
   if(!xr||!v?.guide){board.visible=false;return}
   if(!v.guide.at){
-   const a=u.az+(v.yaw||0)
-   v.guide.at=eye.clone();v.guide.az=a
+   const a=u.az+(v.yaw||0)-.6
+   v.guide.at=eye.clone()
    board.position.copy(eye).add(new T.Vector3(0,1.7,-.12).applyAxisAngle(up,a))
    board.rotation.set(Math.PI/2,0,a,'ZXY')
   }
