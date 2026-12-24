@@ -17,7 +17,7 @@ import {advanceTicks,executeCommand} from './src/sim.mjs'
 import {writeFileSync} from 'node:fs'
 const w=workflow('intro',false,w=>w)
 for(const [n,x] of [[1,6],[2,-12]]){
- const items={...(n===1?{driverHead:1}:{}),coilKit:10,pulser:1,rotorBank:1}
+ const items={...(n===1?{driverHead:1,feeder:4}:{}),coilKit:10,pulser:1,rotorBank:1}
  assert.equal(executeCommand(w,{cmd:'order',args:['large',items,null,{x,y:-16}]}),'')
  const ready=()=>w.equipment.rotorBank>=n&&w.equipment.pulser>=n&&w.equipment.coilKit>=10*n&&!w.rovers[0].recharging
  advanceTicks(w,30*600000,undefined,ready)

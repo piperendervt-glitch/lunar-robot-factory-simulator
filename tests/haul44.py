@@ -1,8 +1,12 @@
-"""Historical normal build, before replacing the title starts.
+"""Break the first section, order parts, repair it, replace the cart, fire again.
 
-PW_CHANNEL=chrome python tests/shot.py logs/haul44 '[{"hands":"haul44","previous":true}]'
-No lab, JS, storage edits, save injection or clock control.
+PW_CHANNEL=chrome python tests/shot.py logs/haul44 '[{"hands":"haul44"}]'
+The title's present advanced start does not break, so its former save is put in
+the browser's storage first. After that only visible controls are used.
+"previous":true plays the archived build whose title still has that start.
 """
+import gzip
+import json
 from pathlib import Path
 from time import monotonic
 
@@ -85,7 +89,7 @@ def run(p, screenshot, previous=False):
         log('quote', ' '.join(p.locator('#modal .railDraft aside').inner_text().split()))
 
     def fire():
-        expect(p.locator('#modal')).to_contain_text('目標 試射（荷物は戻ります）')
+        expect(p.locator('#modal')).to_contain_text('目標 '+('保持試射' if previous else '試射（荷物は戻ります）'))
         for name, value in (('kg', '10'), ('g', '30'), ('speed', '120')):
             expect(p.locator(f'#shotPlan input[name="{name}"]')).to_have_value(value)
         click('shot:fire', '#modal')
@@ -117,8 +121,11 @@ def run(p, screenshot, previous=False):
         folder = 'logs/starts44/before' if previous else 'play'
         # This run works the single controls, so windows open on that side.
         p.add_init_script("localStorage.setItem('lrfs40.menus','\"detail\"')")
+        if not previous:
+            old = gzip.decompress(Path('tests/advanced33.json.gz').read_bytes()).decode('utf8')
+            p.add_init_script(f"localStorage.setItem('lrfs{json.loads(old)['v']}.world',{json.dumps(old)})")
         p.goto(Path(folder,'LunarRobotFactorySimulator.html').resolve().as_uri(), timeout=90000)
-        click('startBase:advanced')
+        click('startBase:advanced' if previous else 'resume')
         expect(p.locator('#elapsed')).to_contain_text('861', timeout=60000)
         for k in ('hideMouse', 'hideFirst'):
             if button(k).count():
@@ -186,7 +193,7 @@ def run(p, screenshot, previous=False):
         shot('12-retry')
         before = p.locator('#stats').inner_text()
         fire()
-        wait_notice('荷物は台車に載ったまま戻りました', 45)
+        wait_notice('バケットを回収' if previous else '荷物は台車に載ったまま戻りました', 45)
         click('speed:1')
         log('stock at retry and recovery', before, p.locator('#stats').inner_text())
         shot('13-recovered')
