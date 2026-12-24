@@ -133,7 +133,7 @@ The name usually tells the role:
 | Signals and control from Earth | `radio` `teleop` `predict` `remote-*` |
 | Help for the player | `easy` and `easy-*` (Leave it to us), `advice` `control-room` `control-voice` |
 | Page and windows | `game` `console-ui` `production-ui` `dispatch-ui` `windows` `icons` |
-| Picture | `view` `hardware` `mesh` `surface` `shadows` `photo-*` `ray-*` `planets` `stars` `helmet` `suit-*` |
+| Picture | `view` `hardware` `mesh` `surface` `shadows` `photo-*` `ray-*` `planets` `stars` `helmet*` `breath` `suit-*` |
 | Separate experiment | `luna` `luna-*`: a wave laboratory with no effect on the world |
 
 `npm run build` runs `build.mjs`, which puts the code, the two workers, pictures, sound and data into the single HTML file. `sim-worker.mjs` and `ray-worker.mjs` are bundled first and embedded as text.
