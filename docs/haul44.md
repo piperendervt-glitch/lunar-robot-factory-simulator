@@ -92,6 +92,8 @@ $env:PYTHONUTF8 = '1'
 python tests/shot.py logs/haul44/recheck '[{\"hands\":\"haul44\",\"previous\":true}]'
 ```
 
+依頼 61 からは、`previous` を外すと今の通常版で同じ操作を試せる。旧出発点の保存 `tests/advanced33.json.gz` を「続きから」で開き、破損、部品の発注、修理、台車の交換、もう一度の試射までを画面の操作だけで進める。
+
 ## 検査の範囲
 
 0 の時点で [npm test](../logs/haul44/pass.log)、通常版と QA 版のビルド、Chrome の [ブラウザ検査](../logs/haul44/browser.log) と [オープニング音声検査](../logs/haul44/sound.log) が通った。新しい経路で資材が届くことを通常版で確認し、後からの通行止めと復旧は Node で確認した。

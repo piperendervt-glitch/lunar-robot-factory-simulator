@@ -165,7 +165,11 @@ with sync_playwright() as sw:
     # Ryugu, seen from the robot: one button, and the full desk behind the tab.
     page.evaluate('localStorage.clear()'); page.reload(); value('lab.home()')
     page.locator('[data-key="startBase:arrival"]').first.evaluate('e=>e.click()')
-    page.wait_for_function('lab.w?.t>1000', timeout=90000)
+    # Leaving the page saved the world again, so the title may ask first.
+    page.wait_for_function('lab.w?.t>1000||!!document.querySelector(\'[data-key="confirmLaunch"]\')', timeout=90000)
+    if page.locator('[data-key="confirmLaunch"]').count():
+        page.locator('[data-key="confirmLaunch"]').first.evaluate('e=>e.click()')
+        page.wait_for_function('lab.w?.t>1000', timeout=90000)
     value("lab.quality('low',{scale:30});lab.run(1)")
     cmd('ryugu')
     assert face() == 'easy' and page.locator('#modal [data-key="easy:start:ryTrip"]').is_visible()
