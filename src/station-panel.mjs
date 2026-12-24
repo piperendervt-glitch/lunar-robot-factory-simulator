@@ -8,7 +8,8 @@ import {metalName} from './metallurgy.mjs'
 const labels={
  coldPack:['Cold damage · battery capacity halved','低温で電池の容量が半減'],coldBoard:['Frozen controller','低温で制御基板が故障'],
  refit:['Replace cold-damaged parts','低温故障の部品を交換'],mend:['Repair the chassis','車体の修理'],collision:['Collision','衝突'],
- lead:['Site rover','工事担当の変更'],line:['Lay a route','路線の敷設'],dispatchLine:['Route orders','路線への指示'],warm:['Heating before replacement','交換のため加温中'],
+ lead:['Site rover','工事担当の変更'],line:['Lay a route','路線の敷設'],dispatchLine:['Route orders','路線への指示'],warm:['Heating before replacement','交換のため加温中'],topup:['Heating paused · recharging at the dock','加温を中断し、ドックで充電中'],
+ warmth:['It cools faster than this rover can heat it. Tow it to the dock first','温めるより早く冷えます。先にドックまで牽引してください'],
  lowBattery:['Battery at 20%','電池が残り20%'],jump:['Charge on site','現地充電'],autoCharge:['Automatic recharge trips','自動退避'],roverSpec:['Rover configuration','ローバーの構成'],
  missing:['Check the arm and payload capacity','腕と荷台の容量を確認してください'],
  decision:['Fit decision card','現場判断用チップの取付'],offload:['Earth planning','地球での計算'],earthResult:['Plan received','地球から計算結果を受信'],chipFailed:['Decision chip failed','現場判断用チップが寿命に到達'],
