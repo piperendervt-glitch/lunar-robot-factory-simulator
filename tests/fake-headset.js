@@ -61,16 +61,27 @@
      return {eye,transform:transform(p.yaw,p.pitch,p.x+d*Math.cos(p.yaw),p.y,p.z-d*Math.sin(p.yaw)),projectionMatrix:project(i,n,far)}
     })}
     f(now,{session:this,getViewerPose:()=>pose,getPose:()=>null})
+    S.log?.push([now,p.yaw,performance.now()-now])
     // Like a compositor, keep at most one picture waiting on the GPU.
     this.before=this.fence;this.fence=S.gl?.fenceSync(S.gl.SYNC_GPU_COMMANDS_COMPLETE,0);S.gl?.flush()
    }
    this.waiting.set(id,go)
    if(S.manual)S.step=go
-   else if(S.rate)setTimeout(go,Math.max(0,1000/S.rate-(performance.now()-(this.last||0))))
    else{
-    const c=new MessageChannel()
+    // With a rate, a picture starts on a beat of the display. One that is not
+    // done by then waits for the next beat, as in a headset.
+    const c=new MessageChannel(),period=S.rate?1000/S.rate:0
+    const next=t=>{this.beat+=period*(1+Math.floor((t-this.beat)/period))}
+    let asked
     c.port1.onmessage=()=>{
-     if(this.before&&S.gl.clientWaitSync(this.before,0,0)===S.gl.TIMEOUT_EXPIRED&&!this.ended)return c.port2.postMessage(0)
+     const t=performance.now()
+     if(period&&!asked){asked=true;this.beat??=t;if(t>this.beat)next(t)}
+     if(period&&t<this.beat&&!this.ended)return c.port2.postMessage(0)
+     if(this.before&&S.gl.clientWaitSync(this.before,0,0)===S.gl.TIMEOUT_EXPIRED&&!this.ended){
+      if(period)next(t)
+      return c.port2.postMessage(0)
+     }
+     if(period)next(t)
      if(this.before)S.gl.deleteSync(this.before)
      this.before=null;c.port1.close();go()
     }

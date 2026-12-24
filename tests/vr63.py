@@ -2,8 +2,10 @@
 After node build.mjs:
 python tests/vr63.py [--layers] [--soft] [--size 640x684] [--picture smooth|fine]
 
-python tests/vr63.py --timing [--size 2064x2208] [--secs 6]
-for frame times of every picture on a real graphics card.
+python tests/vr63.py --timing [--size 2064x2208] [--secs 13] [--rate 72]
+for frame times of every picture on a real graphics card. Without --rate a new
+frame starts as soon as the last one is done. With it frames start on the beat
+of a headset, and "over" is the share of beats that were missed.
 
 --layers is a browser with WebXR Layers (Chrome 147 and later).
 Real tracking, lenses, the video link and comfort are not covered.
@@ -18,7 +20,8 @@ args.add_argument('--out', default='logs/vr63')
 args.add_argument('--size', default='640x684')
 args.add_argument('--picture', default='smooth')
 args.add_argument('--timing', action='store_true')
-args.add_argument('--secs', type=float, default=6)
+args.add_argument('--secs', type=float, default=13)
+args.add_argument('--rate', type=float, default=0)
 args.add_argument('--layers', action='store_true')
 args.add_argument('--soft', action='store_true')
 opt = args.parse_args()
@@ -34,16 +37,21 @@ STEP = "async n=>{for(let i=0;i<n;i++){fakeHeadset.step();await new Promise(r=>s
 
 # The page runs by itself, the head sways, and a new frame starts at once.
 TIMING = """async secs=>{
- const S=fakeHeadset,wait=ms=>new Promise(r=>setTimeout(r,ms)),times=[]
+ const S=fakeHeadset,wait=ms=>new Promise(r=>setTimeout(r,ms)),log=S.log=[]
  const q=(a,f)=>+[...a].sort((x,y)=>x-y)[Math.min(a.length-1,Math.floor(a.length*f))].toFixed(1)
- S.pose=t=>{times.push(performance.now());return {yaw:1.4*Math.sin(.5*t),pitch:.12*Math.sin(1.1*t),x:.03*Math.sin(t),y:.02*Math.sin(1.7*t),z:0}}
- const start=performance.now()
- while(times.length<4)await wait(5)
- const entering=times.slice(1,4).map((t,i)=>Math.round(t-times[i]))
- await wait(3000);times.length=0
+ S.pose=t=>({yaw:1.4*Math.sin(.5*t),pitch:.12*Math.sin(1.1*t),x:.03*Math.sin(t),y:.02*Math.sin(1.7*t),z:0})
+ while(log.length<4)await wait(5)
+ const entering=log.slice(1,4).map((a,i)=>Math.round(a[0]-log[i][0]))
+ await wait(3000);log.length=0
  await wait(1000*secs)
- const gaps=times.slice(1).map((t,i)=>t-times[i]),gl=S.gl
- return {fps:+(1000*gaps.length/(times.at(-1)-times[0])).toFixed(1),p50:q(gaps,.5),p95:q(gaps,.95),max:q(gaps,1),over:+(100*gaps.filter(x=>x>13.9).length/gaps.length).toFixed(0),entering,
+ const frames=log.slice(1).map((a,i)=>({ms:a[0]-log[i][0],yaw:log[i][1],cpu:log[i][2]})),gaps=frames.map(f=>f.ms),gl=S.gl
+ // Where the wearer looks, left to right: middle frame, slowest twentieth, and the page's own part.
+ const looks=[1.4,.7,.23,-.23,-.7].map(top=>{
+  const part=frames.filter(f=>f.yaw<=top&&f.yaw>(top===1.4?.7:top===.7?.23:top===.23?-.23:top===-.23?-.7:-1.5))
+  return part.length?[q(part.map(f=>f.ms),.5),q(part.map(f=>f.ms),.95),q(part.map(f=>f.cpu),.5),q(part.map(f=>f.cpu),.95)]:null
+ })
+ S.log=null
+ return {fps:+(1000*gaps.length/(log.at(-1)[0]-log[0][0])).toFixed(1),p50:q(gaps,.5),p95:q(gaps,.95),max:q(gaps,1),over:+(100*gaps.filter(x=>x>(S.rate?1500/S.rate:13.9)).length/gaps.length).toFixed(1),looks,entering,
   eye:[S.layer.w,S.layer.h],gpu:gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL)}}"""
 
 def timing(page):
@@ -70,7 +78,7 @@ with sync_playwright() as sw:
     page.on('console', lambda m: errors.append(m.text[:400]) if m.type == 'error' or m.text.startswith('VR') else None)
     page.add_init_script(f'window.fakeLayers={str(opt.layers).lower()}')
     page.add_init_script(path='tests/fake-headset.js')
-    page.add_init_script(f"Object.assign(fakeHeadset,{{width:{width},height:{height},manual:true}})")
+    page.add_init_script(f"Object.assign(fakeHeadset,{{width:{width},height:{height},manual:true,rate:{opt.rate}}})")
     page.goto(Path(opt.html).resolve().as_uri() + '#moonwalk')
     if opt.timing:
         timing(page)
