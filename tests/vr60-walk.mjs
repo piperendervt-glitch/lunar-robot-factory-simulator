@@ -15,7 +15,7 @@ const file=new URL('../logs/vr60/'+name+'.json',import.meta.url)
 if(!existsSync(file))execFileSync(process.execPath,['tests/vr60-worlds.mjs','logs/vr60',name],{cwd:new URL('..',import.meta.url),stdio:'inherit'})
 const world=readFileSync(file,'utf8'),prefix='lrfs'+SAVE_VERSION+'.',id=name+Date.now()
 const seed=`<script>if(sessionStorage.walk!=='${id}'){
- const store=${JSON.stringify({[prefix+'world']:recode(world,false),[prefix+'graphics']:JSON.stringify(preset('photoreal'))}).replaceAll('<','\\u003c')}
+ const store=${JSON.stringify({[prefix+'world']:recode(world,false),[prefix+'graphics']:JSON.stringify(preset('photoreal')),[prefix+'menus']:'"detail"'}).replaceAll('<','\\u003c')}
  localStorage.clear()
  for(const k in store)localStorage[k]=store[k]
  sessionStorage.walk='${id}'

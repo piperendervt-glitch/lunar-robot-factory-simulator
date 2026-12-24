@@ -18,6 +18,8 @@ with sync_playwright() as pw:
     page.add_init_script("""if (!localStorage.getItem('lrfs34.world')) {
         localStorage.setItem('lrfs34.world', """ + json.dumps(source) + """)
     }""")
+    # This run works the single controls, so windows open on that side.
+    page.add_init_script("localStorage.setItem('lrfs40.menus','\"detail\"')")
     page.goto(url)
 
     def click(name):

@@ -54,6 +54,8 @@ import {apronAt} from './apron.mjs'
 import {polarPanel} from './polar-panel.mjs'
 import {reactorPanel,bindReactor,runReactor} from './reactor-panel.mjs'
 import {command as send} from './sim.mjs'
+import {advance as automate,answered,begin as entrust,context as easyContext,runsOf,stop as leaveOff} from './easy.mjs'
+import {easyChip,easyDesk,easyFor,faces,pageOf,taskTitle} from './easy-ui.mjs'
 import {openPilot,closePilot,pilotFrame,transmit} from './teleop.mjs'
 import {earthDisplay,externalFrame} from './earth.mjs'
 import {propagation} from './remote-clock.mjs'
@@ -64,6 +66,7 @@ function command(_display,cmd,args=[],i=null){
  const result=send(world,cmd,args,i)
  if(!result)carriedOut(cmd,args)
  if(!result&&i!=null&&['field','target','operate','stop','tool','collectPod'].includes(cmd)){
+  steered={i,at:performance.now()}
   if(delaySeconds(w))introduce('guide-delay')
   const packet=(world.radio?.queue||world.uplink)?.at(-1)
   if(packet?.cmd===cmd&&packet.rover===i){
@@ -213,6 +216,13 @@ const stopOff=playbackOptions(read('stopOff',{}))
 let landedAt=0
 let edgePan=read('edgePan',false),liveWindows=read('liveWindows',true),workOpen=false,hoverFrame
 let brief=read('brief',false)
+// Most windows have two faces: whole jobs with one button each, or every
+// control. The player's last choice is kept for each window. Test pages start
+// with the controls that the older scripts expect.
+const plainStart=!__QA__||location.search.includes('easy')?'easy':'detail'
+let menus=read('menus',plainStart),faceChoice=read('faces',{}),faceNow,shownPage='',deepLink=false
+const windowPage=k=>w&&!inFlight()?pageOf(k,ryTab):''
+const faceOf=page=>faceNow?.page===page?faceNow.face:faceChoice[page]||menus
 const crewTabs=['people','safety','inquiry','suits']
 const manual=__QA__&&location.search.includes('manual')
 const readSlot=()=>loadMission(key=>localStorage.getItem(key))
@@ -318,6 +328,8 @@ let world=w,labTab='errors',stereo=false
 function refreshDisplay(){
  w=world&&(localDesk(world)||u.observe==='eva'?world:earthDisplay(world))
  if(w&&w!==world)Object.defineProperty(w,'landing',{get:()=>world.landing,set:p=>{world.landing=p},enumerable:true})
+ // The list of running jobs is kept on Earth, so it is never out of date.
+ if(w&&w!==world)Object.defineProperty(w,'operator',{get:()=>world.operator})
 }
 refreshDisplay()
 let speed=1,paused=false,modal='',saveTime=performance.now(),stored=true,keys={},joy=[0,0],message=0
@@ -480,7 +492,12 @@ H.innerHTML='<div id="game" hidden><div class="shade"></div><div id="markers"></
 import {workDesk,workNotice} from './ryugu-desk.mjs'
 $('eta').insertAdjacentHTML('beforebegin','<div id="workSummary" aria-live="polite"></div><aside id="workList" class="panel" hidden></aside>')
 $('game').insertAdjacentHTML('beforeend','<aside id="ryWork" hidden></aside><aside id="ryTarget" hidden></aside>')
-const fieldDesk=workDesk($('ryWork'),$('ryTarget'),{D,button,duration,note,ui,refresh:readout,send(orders){
+const fieldDesk=workDesk($('ryWork'),$('ryTarget'),{D,button,duration,note,ui,refresh:readout,easy:{
+ on:()=>faceOf('ryugu')==='easy',
+ tabs:()=>faces(faceOf('ryugu'),ui()),
+ html:w=>easyDesk(w,'ryugu',ui(),easyView()),
+ stamp:()=>faceOf('ryugu')+runsOf(world).map(r=>r.id+r.say?.[1]+!!r.need)
+},send(orders){
  const issue=command(w,'ryugu',['plan',{orders}])
  if(issue){note(ryuguError(issue,ui()));return false}
  save()
@@ -993,7 +1010,22 @@ function callPanel(bus){
  $('call').classList.toggle('open',room.open)
  $('call').classList.toggle('over',!!modal)
  room.update(w,ctx,now)
- if(!$('call').hidden&&!$('call').matches(':active'))html('call',room.html(w,ctx,ui()))
+ if(!$('call').hidden&&!$('call').matches(':active'))html('call',(room.open?'':easyChip(w,ui()))+room.html(w,ctx,{...ui(),handOver}))
+}
+// The job that does what the answer describes.
+// The jobs a selected machine belongs to. Looking them up takes a moment on a
+// large base, so once a second is enough.
+let rowCache={}
+function easyRow(id){
+ const now=performance.now(),runs=runsOf(world).map(r=>r.id).join()
+ if(rowCache.id!==id||rowCache.runs!==runs||rowCache.ja!==ja||now-rowCache.at>1000)rowCache={id,runs,ja,at:now,html:easyFor(w,id,ui())}
+ return rowCache.html
+}
+const jobOf={power:'power',drain:'power',film:'film',towardFilm:'power',reactor:'reactor',reactorStart:'reactor',roverBroken:'mend',roverOff:'mend',roverStuck:'mend',
+ roverEmpty:'mend',failed:'mend',roverLow:'charge',dig:'soil',unload:'soil',sieveOn:'soil',frame:'frames',kit:'rover',assemble:'rover',roverSpares:'rover',towardRover:'rover',fetch:'haul'}
+const handOver=step=>{
+ const id=jobOf[step.toward]||jobOf[step.id]
+ return id&&!runsOf(w).some(r=>r.id===id)&&id
 }
 // Show a machine on the ground, or put a ring around the control.
 function showAdvice({spot,ring}){
@@ -1010,7 +1042,9 @@ function showAdvice({spot,ring}){
 }
 // Open the page an answer is about, and find the control on it.
 function openAdvice({open,point,pick}){
- dispatch(open)
+ // Advice about one control needs the side that has it.
+ if((point||pick)&&pageOf(open))openFace(open,'detail')
+ else dispatch(open)
  readout()
  const slot=pick?slots.indexOf(pick):-1
  const find=pick?slot<0?'[data-key="catalog"]':'#quick [data-key="slot:'+slot+'"]':point
@@ -1141,7 +1175,7 @@ function readout(){
  const draft=u.town&&townEditor(w,u.town,ui())
  if(draft)u.buildPreview=draft.preview
  const current=u.selected&&visibleObjects.find(a=>a.id===machineId(u.selected))
- const detail=draft?.html||routeForm?.html||(current?instrumentPanel(w,current,ui(),live,preview):u.selected&&inspector(w,u.selected,ui()))
+ const detail=draft?.html||routeForm?.html||(current?instrumentPanel(w,current,ui(),live,preview,menus==='easy'?easyRow(current.id):''):u.selected&&inspector(w,u.selected,ui()))
  $('inspect').hidden=!detail
  $('game').classList.toggle('inspecting',!!detail)
  if(detail)updateInspector(detail+(drive?queued:''))
@@ -1509,6 +1543,7 @@ function back(){
  const entry=historyStack.pop()
  if(!entry){dialog('');return}
  if(entry.modal==='earth')ryTab=entry.ryTab
+ faceNow=entry.faceNow
  dialog(entry.modal,true)
  const root=$('modal').firstElementChild
  if(root){
@@ -1615,7 +1650,7 @@ function dialog(k,returning=false){
   if(k&&modal&&!returning&&root){
    const prior=historyStack.findIndex(v=>v.modal===k)
    if(prior>=0)historyStack.splice(prior)
-   else historyStack.push({modal,ryTab,sections,scroll:root.scrollTop,values:[...root.querySelectorAll('input,select')].map(({id,name,value,checked})=>({id,name,value,checked}))})
+   else historyStack.push({modal,ryTab,faceNow,sections,scroll:root.scrollTop,values:[...root.querySelectorAll('input,select')].map(({id,name,value,checked})=>({id,name,value,checked}))})
   }
   root?.scrollTo(0,0)
   capture=''
@@ -1623,6 +1658,11 @@ function dialog(k,returning=false){
  if(!k){historyStack.length=0;catalogQuery='';catalogFilter='all'}
  if(k!=='earth')ryTab=null
  if(k!=='production')notebook=''
+ // A link to one certain control or subject opens the detailed side.
+ const page=windowPage(k),turned=page!==shownPage
+ if(faceNow?.page!==page)faceNow=page&&deepLink&&turned?{page,face:'detail'}:undefined
+ shownPage=page
+ $('modal').dataset.face=k==='easy'?'easy':page&&faceOf(page)
  $('modal').dataset.screen=k
  if(k&&k!==modal&&!still.has(k))lost.visit(performance.now(),'page:'+k)
  if(k){releaseWalk();clean(false);if(!same)$('toast').hidden=true}
@@ -1680,9 +1720,17 @@ function dialog(k,returning=false){
  }
  show(k,same,sections,position,chosen)
 }
+const onEasy=()=>$('modal').dataset.face==='easy'
+// A rover the player has just steered or sent somewhere is left alone.
+const easyView=()=>({helm:steered&&performance.now()-steered.at<20000?steered.i:null})
+const windowTitle=k=>({production:D('Production','生産'),catalog:D('Build','建設'),power:D('Power','電力'),fleet:D('Fleet','機体'),supply:D('Supply flight','補給便'),
+ spaceport:D('Spaceport','宇宙港'),port:D('Landing pad','着陸場'),people:D('People & safety','人と安全'),safety:D('People & safety','人と安全'),suits:D('People & safety','人と安全'),
+ earth:ryTab?D('Ryugu expedition','リュウグウ遠征'):D('Earth desk','地球との窓口'),polar:D('Ice and cargo','採氷と荷物'),driver:D('Mass driver','マスドライバー'),driverMap:D('Mass driver','マスドライバー'),
+ fission:D('Fission power','核分裂電源'),industry:D('Oxygen & hydrogen','酸素と水素'),station:D('Mission control','機体管理と通信'),ops:D('Operations','運営')})[k]
 // The heading and the body of a window, as HTML.
 function contents(k){
  let title='',s='',surveyPanel
+ const page=k==='driverMap'&&u.lineDraft?.kind==='driver'?'':windowPage(k),face=page&&faceOf(page)
  if(k==='menu'){
   title=D('Mission paused','一時停止')
   s=pauseMenu(widget(),!!readSlot().world,inFlight(),unsaved(),trialRun)
@@ -1719,6 +1767,12 @@ function contents(k){
   s='<p>'+D('Your saved progress under Continue will be lost.','「続きから」で開ける、いまの進行記録が消えます。')+'</p>'+
    button('close',D('Keep current save','いまの記録を残す'))+
    button('confirmLaunch',pendingLaunch?.baseStart?D('Start here','選んだ時点から始める'):D('Launch a new mission','新しく打ち上げる'),'hot')
+ }else if(k==='easy'){
+  title=D('Leave it to us','おまかせ')
+  s=easyDesk(w,'ops',ui())
+ }else if(face==='easy'){
+  title=windowTitle(k)
+  s=easyDesk(w,page,ui(),easyView())
  }else if(k==='earth'){
   title=ryTab?D('Earth　/　Ryugu expedition','地球　/　リュウグウ遠征'):D('Earth desk','地球との窓口');s=earthDesk()
  }else if(k==='fleet'){
@@ -1794,6 +1848,7 @@ function contents(k){
 
   s=displaySettings(sound,textSize,widget())+actions(button('guideMode',D('Calls from Earth Control · ','管制室の声かけ ・ ')+D(...guideModes[guideMode])),button('stopOptions',D('Fast-forward settings','早送りの設定')),
    button('edgePan',(edgePan?'✓ ':'○ ')+D('Pan at screen edges','端で視点を動かす'),edgePan?'sel':''),
+   button('easy:default:'+(menus==='easy'?'detail':'easy'),D('Windows open with · ','画面を開いたとき ・ ')+(menus==='easy'?D('Leave it to us','おまかせ'):D('Detailed controls','詳細操作'))),
    button('liveWindows',(liveWindows?'✓ ':'○ ')+D('Keep time running while a window is open','画面を開いている間も時間を進める'),liveWindows?'sel':''))+
    '<p class="hint">'+windowNote(D)+'</p>'+
    fold('rules',D('Mission conditions · ','現実度と住民 ・ ')+profileName(),settingsHTML(w,ui(),brief)+economySummary(w,D)+Object.entries(features).map(([k,f])=>'<p>'+(w.realism[k]?'✓ ':'○ ')+D(...f.name)+'<br><small>'+D(...f.detail)+'</small></p>').join(''))+
@@ -1891,7 +1946,8 @@ function contents(k){
 
   s+='</details>'
  }
- const heading='<h2>'+title+'</h2>',supply=k==='supply'||k==='survey'||k==='catalog'
+ if(page)s=faces(face,ui())+s
+ const heading='<h2>'+title+'</h2>',supply=face!=='easy'&&(k==='supply'||k==='survey'||k==='catalog')
  return {surveyPanel,page:'<section class="modal"><div class="'+(supply?'shippingTitle':'spread')+'">'+(historyStack.length?button('back',ico('back')+D('Back','戻る')):'<span class="bolts" aria-hidden="true"></span>')+(supply?heading:'')+
   button('close',ico('close')+D('Close','閉じる'))+'</div>'+(supply?'':heading)+s+'</section>'}
 }
@@ -1920,6 +1976,7 @@ function show(k,same,sections,position,chosen){
   const page=$('modal').firstElementChild
   if(position&&page)page.scrollTop=position
  }
+ if(onEasy())return
  surveyPanel?.bind($('modal'),()=>{dialog('driverMap');readout()})
  if(k==='earth'&&ryTab)bindCharts($('modal'),w,ryDraft,ryTab,ui(),dispatch,()=>dialog('earth'))
  if(k==='search'){filterSearch();$('query').focus()}
@@ -1976,6 +2033,7 @@ function show(k,same,sections,position,chosen){
 // What a page needs once its HTML is in place, when it opens and after every
 // refresh.
 function wire(k){
+ if(onEasy())return
  if(k==='people')bindPlan(w,ui())
  if(k==='fission')bindReactor(w,{D,button,duration,reactor,save,dialog})
  if(k==='polar')$('via').onsubmit=e=>e.preventDefault()
@@ -1993,7 +2051,8 @@ function drawn(start){
 function followWindow(){
  const k=modal,start=performance.now()
  if(!k||held()||world.t===shown.t||start-shown.at<shown.wait||$('modal').matches(':active'))return
- if(k==='supply'){
+ if(onEasy()){}
+ else if(k==='supply'){
   if(!shown.order)return
   // The flight has landed. The order form takes the place of its countdown.
   if(!w.order){dialog(k);return}
@@ -2507,6 +2566,78 @@ function visitWork(item){
  dispatch('jump:'+(where||'base:base'))
 }
 function dispatch(key){
+ const before=deepLink
+ deepLink=key.includes(':')&&!key.startsWith('easy:')
+ try{return carryOut(key)}
+ finally{deepLink=before}
+}
+// Open a window on one of its two sides.
+function openFace(key,face){
+ faceNow={page:pageOf(key),face}
+ dispatch(key)
+ const root=$('modal').firstElementChild
+ if(root)root.scrollTop=0
+}
+function easyAction(action,value,id){
+ if(!action){
+  dialog('easy')
+  return
+ }
+ if(action==='open')return openFace(value,'easy')
+ if(action==='face'){
+  // Beside the view of Ryugu the same choice belongs to the robot's desk.
+  const page=windowPage(modal)||(u.observe==='ryugu'?'ryugu':'')
+  if(!page)return
+  faceNow=undefined;faceChoice[page]=value;write('faces',faceChoice)
+  if(!modal)return readout()
+  dialog(modal)
+  $('modal').firstElementChild.scrollTop=0
+  return
+ }
+ if(action==='default'){
+  menus=value;faceChoice={};faceNow=undefined
+  write('menus',menus);write('faces',faceChoice)
+  dialog(modal)
+  return
+ }
+ if(action==='stop'){
+  const order=leaveOff(world,value)
+  if(order)send(world,...order.do)
+  note(D('Stopped: ','やめました：')+taskTitle(value,ui()))
+ }else if(action==='start'&&!runsOf(world).some(r=>r.id===value)){
+  steered=undefined
+  const {blocked,answer}=entrust(world,w,value,easyContext(w,easyView()))
+  if(blocked||answer.done)note(D(...(blocked||answer).say),6000)
+  else{
+   note(D('Leave it to us: ','おまかせを始めました：')+taskTitle(value,ui()),5000)
+   easyAt=0;easyStep()
+  }
+ }
+ save()
+ refreshDisplay()
+ if(modal)dialog(modal)
+ else readout()
+}
+// Give the next order of the running jobs. Only between two batches, and never
+// for more than a few percent of the time.
+let easyAt=0,steered
+function easyStep(){
+ const start=performance.now()
+ if(!world||inFlight()||start<easyAt||!runsOf(world).length)return
+ const {events,run,order}=automate(world,w,easyView())
+ if(run){
+  answered(world,w,run,order,send(world,...order.do))
+  simulation.invalidate()
+ }
+ for(const e of events){
+  note((e.ok?'✓ ':'× ')+taskTitle(e.id,ui())+(e.say?'　'+D(...e.say):''),6000)
+  sound.set('received')
+ }
+ if(run||events.length)saveDue=true
+ const end=performance.now()
+ easyAt=end+Math.max(50,15*(end-start))
+}
+function carryOut(key){
  exited=false
  sound.start()
  sound.set('select')
@@ -2532,6 +2663,8 @@ function dispatch(key){
  if(key.startsWith('seedWhere:'))return showSeed(key.slice(10))
  invalidateBatch()
  let [cmd,value]=key.split(':'),r=w?.rovers[0],err=''
+ if(cmd==='easy'&&w&&!inFlight())return easyAction(value,key.split(':')[2])
+ if(cmd==='detail'&&w&&!inFlight())return openFace(value,'detail')
  if(['advise','rotate','shape','kit','d','cell','next','prev','adjust','anchor'].includes(cmd))delete u.detached
  if(cmd==='menu')return dialog('menu')
  if(cmd==='continue'){paused=false;return dialog('')}
@@ -3874,6 +4007,7 @@ function controls(ticks,budget){
  const y=joy[1]+Number(!!(keys[bindings.up]||keys.ArrowUp))-Number(!!(keys[bindings.down]||keys.ArrowDown))
  const h=Math.max(1,Math.hypot(x,y)),a=Math.cos(u.az)/h,b=Math.sin(u.az)/h
  const steer=u.observe||u.mode!=='drive'||onSupplyRun(w.rovers[u.rover])&&!steerStalled(w.rovers[u.rover])?[0,0]:[x*a-y*b,y*a+x*b,u.rover]
+ if(steer[0]||steer[1])steered={i:steer[2],at:performance.now()}
  if((steer[0]||steer[1])&&delaySeconds(w))introduce('guide-delay')
  return {ticks,steer,speed,off:stopOff,expedition:!!warpEnd,budget,helmet:!!u.helmet,focusTime:u.impact?.t}
 }
@@ -3946,7 +4080,9 @@ function report({used,free,paid,reason,last,focus,suggest,select,cutting,notific
 // Preserve synchronous manual QA stepping for existing scripts.
 function advance(ticks=1,deadline=Infinity){
  invalidateBatch()
- return report(simulate(world,controls(ticks,deadline-performance.now())))
+ const used=report(simulate(world,controls(ticks,deadline-performance.now())))
+ easyStep()
+ return used
 }
 function play(dt,sync=false){
  if(paused||held()||inFlight()||document.hidden&&!stage.xr||dt<=0)return
@@ -3981,6 +4117,7 @@ function play(dt,sync=false){
   world=next;committedAt=performance.now()
   if(__QA__)physicsMs+=result.ms
   const used=report(result)
+  easyStep()
   if(background&&observingFast()&&!paused&&!held()&&used<ticks)waiting+=(ticks-used)*DT/speed
   limited=speed>1&&!held()&&used<ticks?used*DT/dt:0
   if(result.reason||held()||paused){
