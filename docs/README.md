@@ -1,12 +1,13 @@
 # Documents / 文書の案内
 
-Start with the player guide. Everything below it is a development record, mostly in Japanese. A number such as 依頼42 is the order in which the work was requested.
+Start with the player guide, or with the code guide to change the game. Everything below the table is a development record, mostly in Japanese. A number such as 依頼42 is the order in which the work was requested.
 
-まず「遊び方の手引き」をご覧ください。その下は開発の記録です。「依頼42」などの番号は、作業を頼まれた順番です。
+遊ぶ方は「遊び方の手引き」、ソースを読む方は「ソースコードの案内」からご覧ください。表の下は開発の記録です。「依頼42」などの番号は、作業を頼まれた順番です。
 
 | | English | 日本語 |
 |---|---|---|
 | Player guide | [manual.md](manual.md) | [manual.ja.md](manual.ja.md) |
+| Code guide: where to start, physics models, files, tests | [code-guide.md](code-guide.md) | [code-guide.ja.md](code-guide.ja.md) |
 | World model, formulas and assumptions | [MODEL.md](../MODEL.md) (partly Japanese) | [MODEL.md](../MODEL.md) |
 
 ## Development records / 開発の記録

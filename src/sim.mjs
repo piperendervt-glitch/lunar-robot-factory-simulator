@@ -6,6 +6,10 @@ import {SETPOINT,PACK_LIMIT,BOARD_LIMIT,thermalRate} from './rover.mjs'
 import {lead,leadIndex,chooseLead} from './site-lead.mjs'
 // Game layer over the world in physics.mjs. World coordinates in metres: X east, Y north, Z up.
 // One world clock, 30 Hz mechanics. Masses are kg, power kW, stored energy kWh.
+// From top to bottom: a new world and old saves, placing and removing parts,
+// routes and digging, drive() for one rover, build() for the carriage, falling
+// and tipping, interval()/plant()/integrate() for time, then command().
+// docs/code-guide.md explains the time steps and lists the short names.
 import {startReactor,reactorArm,payCable,reactorInterval,reactorTick,survival} from './reactor.mjs'
 import {polarRoute,landerWall,roadSoil,roadPreference,routeCheck,routeY,routeObstacles,
  travelClearance,roverSeparation,debrisBlocked} from './traverse.mjs'
@@ -120,6 +124,18 @@ function flightRovers(input){
  if(Array.isArray(input)&&input.length>1)return {roverSpecs:input.map(roverSpec)}
  return {roverSpec:roverSpec(Array.isArray(input)?input[0]:input)}
 }
+// The whole world is this one plain object. It is what a save holds, so it
+// carries no functions, class instances or caches. Common short names:
+//  t seconds since touchdown   cells  parts of the frame, k = kind of machine
+//  temp ground slab, K         jobs   parts being sintered or carried, p = 0..1
+//  store battery, kWh          sites  surveyed patches, m = kg left to dig
+//  raw, feed kg of soil        order  the supply flight under way
+//  grid  share of the requested power delivered, 0..1 (not a map grid)
+//  span  the interval being integrated. Set it to null after changing
+//        anything that alters power, heat or work, so that it is solved again.
+//  rev   bumped when the frame changes, which re-solves the structure.
+// A new field also needs a default in restorePower() for old saves and, if a
+// screen shows it, its name in the channels of earth.mjs.
 export function init({tier,items,roverSpec:single,roverSpecs:input=single,seed=GEO_SEED,realism:settings}=presets.standard){
  const flags=realism(settings?.preset,settings)
  const q=firstQuote(tier,items,flags,input)
@@ -538,6 +554,11 @@ export const rollBlocked=(cells,t,k)=>cells.some(c=>{
  if(k!=='film')return false
  return intersects(t,c)||c.k==='film'&&t.x===c.x&&eq(t.z,c.z)&&abs(t.y+filmOffset(t)-c.y-filmOffset(c))<3
 })
+// Would this part fit here, and what would it do to the base? Changes nothing.
+// w, the anchor cell's id, the face as an index into dirs, height in m, kind of
+// machine ('' for a structural part), then shape, tie rod and metal section.
+// err names what forbids the order. warnings are only told to the player, who
+// may still go ahead: the world does not protect a base from a bad idea.
 export function quote(w,id,dir,h=1,k='',shape='frame',tie=false,metal='',surveyRail=false){
  const fiberTie=tie==='fiber',localTie=tie==='local'||fiberTie
  const structural=(w.realism.structure||!!metal||localTie)&&!k
@@ -1508,7 +1529,14 @@ function operate(w,i,action){
  delete r.stalled
  return ''
 }
+// One 1/30 s step of rover r, which is number i. grid is the share of its power
+// that arrives, 0..1. bus is the result of rates().
+// In order: timed handling that needs no wheels, the job in hand, steering (by
+// hand or along the path), the bucket, forces on the wheels, the move with its
+// collisions, then tracks and dust, and last the check for being stuck.
+// Hot: runs for every rover on every tick while anything moves.
 function drive(w,r,i,keys,grid,bus){
+ // This rover's own size and tools, not the standard ROVER of power.mjs.
  const ROVER=vehicle(r)
  if(r.cutDepth)r.cutDepth=0
  if(w.fieldControl){r.motor=false;r.sliding=false}
@@ -2458,6 +2486,10 @@ function weatherTicks(w,start,width=1800){
  }
  return (vis>0&&vis<1||end>0&&end<1)&&abs(end-vis)>.02?Math.min(width/60,hi):hi
 }
+// Decide how long the present rates may be held, and store them in s. fast
+// means something is moving, so the step is one tick. Otherwise every system
+// calls until(seconds) with the time to its own next change (a store running
+// empty, a batch finished) and the shortest one wins.
 // The interval is chosen by the model, independent of how many ticks the
 // caller asks for. Save its origin, including the midpoint heat flux, so
 // a frame, speed change or reload inside it cannot restart integration.
@@ -2609,6 +2641,8 @@ function plant(w,s,dt,end){
  }
 }
 
+// Bring the world to this tick: the slow stores from the origin of interval s,
+// then, if s.fast, one step of everything that moves.
 function integrate(w,s,tick,keys){
  const dt=(tick-s.start)/30,was=w.sun.vis>0
  w.t=tick/30;w.sun=P.sky(w.t,undefined,w);w.temp=s.temp+s.slope*dt;w.pulse=Math.max(0,s.pulse-dt)
@@ -2726,8 +2760,6 @@ function commission(w,bench){
  m.stock[b.id]--;bench.ready=null;w.fixedRev=-1
 }
 
-// stop is called at every mechanical tick and every slow boundary, including
-// the final partial interval. The UI can stop here without draining a backlog.
 // A yard's batteries join the base bank when its cable closes. When it
 // opens they leave with their share of the charge and keep it.
 function switchYards(w){
@@ -2744,6 +2776,10 @@ function switchYards(w){
   w.span=null
  }
 }
+// The only way time passes. Give it any number of ticks: the result must not
+// depend on how they are divided between calls (tests/clock.mjs).
+// stop is called at every mechanical tick and every slow boundary, including
+// the final partial interval. The UI can stop here without draining a backlog.
 export function advanceTicks(w,ticks,controls=[0,0],stop){
  let used=0,tick=Math.round(w.t*30)
  if(ticks&&!w.growth)observeGrowth(w)
@@ -2846,6 +2882,9 @@ export function command(w,cmd,args=[],rover=null){
   cmd==='retry'&&w.rovers[rover]?.fieldTask))return queueField(w,cmd,args,rover)
  return w.radio&&!local?sendCommand(w,cmd,args,rover):executeCommand(w,{cmd,args,rover})
 }
+// Carry out an order that has reached the Moon. Returns '' when it was accepted,
+// otherwise a short reason ('busy', 'missing', 'blocked') that the screens turn
+// into a sentence. The arguments a, b, c mean something different in each case.
 export function executeCommand(w,{cmd,args,rover,field}){
  const [a,b,c]=args,r=w.rovers[0]
  if(w.tip&&!(w.crew?.people.length&&['crew','safety','eva'].includes(cmd)))return 'down'

@@ -96,6 +96,7 @@ export function lunarPanel(w,c,sun=w.sun,pass){
  return {light,incident,reflected,gross,drive,loss:line.loss,busLoss:line.net-net,net,efficiency:eta,
   heat:incident-reflected-gross}
 }
+// Rank 2 is served first, then 1 (the default), then 0. Sets l.fraction.
 // Consume stored kWh before shedding. Within the marginal priority tier
 // share the remaining bus power proportionally, as on the original bus.
 export function allocate(loads,available){
@@ -272,6 +273,12 @@ function yardRates(w,y,sun,temp,half,load,pv,clear){
  const ids=new Set(['yardHeat'+y.id,...y.cells.map(c=>'cell'+c.id)])
  return {y,ids,own,lunar,blocks,saved,insulated,kwh:(n.battery||0)*specs.battery.kwh}
 }
+// Everything electrical at one moment: who makes power, who asks for it, who
+// gets it. In order: solar and reactor sources, one load() per circuit, cooling
+// limits, yards and the winter plant, allocate(), then what each machine can do
+// with its share. Nothing in w changes. Hot: solved for every interval, and on
+// every tick while something moves, so create no objects it can do without.
+// draw = kW requested, gen = kW made, grid = min(1, available/draw).
 // Instantaneous kW. The three synchronised stages of each production
 // line have independent feeds but advance together at the slowest rate.
 // An optional meter records the individual contributions at the main bus.
