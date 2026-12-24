@@ -1,3 +1,6 @@
+// Runs in a Web Worker so that a slow batch of ticks never holds up the picture.
+// Plain messages are ticks to play. Those with an experiment are forecasts.
+// build.mjs bundles this file and embeds it in the page as text.
 import {integrator} from './sim-batch.mjs'
 import {tripEstimate} from './sim.mjs'
 import {annual,readArchive,planningCopy,sensitivity,matches} from './winter-record.mjs'

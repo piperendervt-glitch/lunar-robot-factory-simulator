@@ -17,7 +17,7 @@ node tests/physics.mjs          # one test on its own
 npm test                        # everything, well over 15 minutes
 ```
 
-Most files in `tests/` run on their own, so start with the ones near your change. The `.py` files are browser tests for Python Playwright.
+The [code guide](docs/code-guide.md) explains how the source is laid out and which tests fit which change. Most files in `tests/` run on their own, so start with the ones near your change. The `.py` files are browser tests for Python Playwright.
 
 ## Rules for the simulation
 
@@ -29,4 +29,4 @@ Most files in `tests/` run on their own, so start with the ones near your change
 
 ## 日本語
 
-不具合の報告、提案、プルリクエストは日本語でも歓迎します。報告には、ブラウザーと版、グラフィックボード、現実度の設定、行った操作、期待した結果と実際の結果を書いてください。開発には Node.js 24 を使います。シミュレーションを変えるときは、手計算した値と比べるテストを加え、新しい数値には出典か「仮定」の表示をつけてください。
+不具合の報告、提案、プルリクエストは日本語でも歓迎します。報告には、ブラウザーと版、グラフィックボード、現実度の設定、行った操作、期待した結果と実際の結果を書いてください。開発には Node.js 24 を使います。ソースの読み方は[ソースコードの案内](docs/code-guide.ja.md)にあります。シミュレーションを変えるときは、手計算した値と比べるテストを加え、新しい数値には出典か「仮定」の表示をつけてください。

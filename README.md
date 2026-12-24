@@ -53,7 +53,7 @@ npm run build    # writes play/LunarRobotFactorySimulator.html
 npm test         # everything, well over 15 minutes
 ```
 
-`src/physics.mjs` is the world layer in SI units. `src/sim.mjs` advances motion at 30 Hz and integrates quiet intervals in larger steps, independently of the graphics. `src/timing.mjs` estimates job durations, `src/view.mjs` draws the state, `src/hardware.mjs` generates the machines and `src/game.mjs` handles input. `npm run validate` runs the separate [contact study](validation/README.md).
+**New to the code?** The [code guide](docs/code-guide.md) says where to start reading, how the physics models work, what each file does and which tests to run. `npm run validate` runs the separate [contact study](validation/README.md).
 
 For the end-to-end browser test with Python Playwright, set `PW_CHANNEL=chrome` and run `python tests/browser.py`. For the optional Windows x64 launcher, run `./win/build.ps1` in PowerShell with Zig 0.13 on PATH, and keep the launcher and the game HTML together.
 

@@ -61,6 +61,13 @@ import {openPilot,closePilot,pilotFrame,transmit} from './teleop.mjs'
 import {earthDisplay,externalFrame} from './earth.mjs'
 import {propagation} from './remote-clock.mjs'
 import {pilotSettings,bindPilot,pilotValues,pilotHUD,pilotControls,metrics} from './pilot-panel.mjs'
+// The page: input, menus, saving and the frame loop. No physics here.
+// world  the true state on the Moon, advanced by sim.mjs
+// w      what the player may see: world itself, or the last report to reach
+//        Earth. Read w for display. Send changes through command().
+// u      camera, selection and other view state. Never saved with the world.
+// D(en,ja) picks the language. Every button has a data-key such as "speed:10",
+// which goes through dispatch() to carryOut().
 // Remember our own transmission until the acknowledgement comes back.
 // A gap in the queue means only that the packet left Earth.
 function command(_display,cmd,args=[],i=null){
@@ -2715,6 +2722,8 @@ function easyStep(){
  const end=performance.now()
  easyAt=end+Math.max(50,15*(end-start))
 }
+// Every button and shortcut ends here. key is "cmd:value:more". Screens of the
+// title and the opening are handled first, then one branch per cmd.
 function carryOut(key){
  exited=false
  sound.start()
@@ -4228,6 +4237,8 @@ function play(dt,sync=false){
  if(sync)done(world,(u.helmet&&!world.teleop.active?simulateHere:simulate)(world,job))
  else simulation.run(world,job,done)
 }
+// One display frame: play() asks for the ticks that are due, usually in the
+// worker, and drawFrame() shows the latest world that came back.
 function loop(now){
  watchVRDemo()
  // A headset that was laid down sends no frames. Do not make up for them.
