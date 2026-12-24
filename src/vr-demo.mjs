@@ -1,6 +1,7 @@
 // The title's spacewalk trial: what the wearer reads before putting the
 // headset on, and the picture each choice gives. Display only.
 import {preset} from './graphics.mjs'
+import {breathControls} from './breath.mjs'
 
 // Drawn twice, 72 times a second. "smooth" drops what costs most per part.
 // Traced shadows stop a base of this size for seconds (docs/vr63.md), so the
@@ -9,7 +10,7 @@ export const headsetPictures={
  smooth:()=>({...preset('high'),preset:'custom',scale:100,cap:0,shadow:2,distance:240,soft:false,aa:2,density:1,particles:50,stars:4000}),
  fine:()=>({...preset('ultra'),preset:'custom',scale:100,cap:0})
 }
-export function vrCard({D,button},{ready,begun,error,picture}){
+export function vrCard({D,button},{ready,begun,error,picture},breath){
  const state=ready===undefined?D('Looking for a headset…','ヘッドセットを探しています…'):
   ready?D('A headset is ready.','ヘッドセットの準備ができています。'):
   D('No headset found yet. This line changes when one is connected.','ヘッドセットがまだ見つかりません。つながると、この表示が変わります。')
@@ -21,6 +22,7 @@ export function vrCard({D,button},{ready,begun,error,picture}){
   (error?'<p class="refused">'+error+'</p>':'')+
   '<div class="row wrap">'+button('vrDemo:enter',D('Enter in VR','VR で入る'),'hot')+button('vrDemo:flat',D('Walk on this screen','この画面で歩く'))+'</div>'+
   '<div class="vrPictures"><small>'+D('Picture in the headset','ヘッドセットの絵')+'</small>'+Object.entries(names).map(([k,name])=>button('vrDemo:'+k,name,k===picture?'sel':'')).join('')+'</div>'+
+  (breath?breathControls({D,button},breath):'')+
   (ready?'':'<ol class="vrSteps">'+
    step(1,D('On the headset: Settings → Quest Link, switch it on, choose this PC and launch it (cable or Wi-Fi). SteamVR works too.','Quest 3 の「設定」→「Quest Link」をオンにし、この PC を選んで起動する（ケーブルでも Wi-Fi でも可）。SteamVR でもつながります。'))+
    step(2,D('On the PC: in the Meta Horizon Link app, Settings → General → OpenXR Runtime, set Meta Horizon Link as active. Only needed once.','PC の Meta Horizon Link アプリの「設定」→「一般」→「OpenXR ランタイム」で、Meta Horizon Link をアクティブにする（初回だけ）。'))+

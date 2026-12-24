@@ -5,9 +5,10 @@ import {forearmLength,forearmParts,gloveParts} from './suit-glove.mjs'
 import {suitMeshes,tapes} from './suit-material.mjs'
 import {stick,yaw} from './xr-controls.mjs'
 import {evaStatus} from './eva.mjs'
-import {SUIT} from './eva-physics.mjs'
+import {SUIT,stride} from './eva-physics.mjs'
 import {propagation} from './remote-clock.mjs'
 import {SENSOR} from './exposure.mjs'
+import {helmetAirView} from './helmet-air-view.mjs'
 
 const white='f2f0e6',metal='bdc4c8',seal='242d38',trim='586574'
 const radians=Math.PI/180
@@ -176,25 +177,30 @@ function guideBoard(scene){
  }
 }
 export function helmetView(scene,renderer){
- let hud,board,last={},stepped
+ let hud,board,air,last={},stepped
  const camera=new T.PerspectiveCamera(),pair=new T.StereoCamera()
  pair.aspect=.5
- const xr=renderer.xr
+ const xr=renderer.xr,gaze=new T.Vector3()
  function position(w,u){
   const v=u.helmet,e=w.crew.eva,q=evaStatus(w)
   const point=new T.Vector3(e.x,e.y,e.z+(e.fallen?.65:1.57)+(v.stable||v.step?0:q.bob))
   if(!v.step||!stepped||stepped.distanceTo(point)>.65||!v.moving&&!e.auto)stepped=point
   return stepped.clone()
  }
- function update(w,u,cam){
+ function update(w,u,cam,dt=0,light){
   if(u.helmet)hud??=wrist(scene)
   hud?.(w,cam.position,u,u.helmet?evaStatus(w):null,xr.isPresenting)
   if(u.helmet?.guide)board??=guideBoard(scene)
   board?.(cam.position,u,xr.isPresenting)
-  if(!u.helmet)stepped=null
+  if(!u.helmet){stepped=null;air?.hide();return}
+  air??=helmetAirView(scene)
+  const e=w.crew.eva,{flow=0,active=true}=u.helmet.breath||{}
+  air.update(dt,{light,flow,active,eva:e,stride:stride(e.exertion,e.sample).length})
+  if(typeof __QA__!=='undefined'&&__QA__)globalThis.helmetAir=air
  }
  function draw(u,cam,render){
   const v=u.helmet
+  if(!xr.isPresenting)air?.place(cam.position,u.az,u.az,Math.asin(Math.max(-1,Math.min(1,cam.getWorldDirection(gaze).z))))
   if(!xr.isPresenting&&!v.stereo)return render(cam)
   cam.updateMatrixWorld()
   if(!xr.isPresenting){
@@ -245,6 +251,8 @@ export function helmetView(scene,renderer){
   const rig=new T.Matrix4().makeRotationFromEuler(new T.Euler(Math.PI/2,0,u.az,'ZXY'))
   const origin=pose.transform.position,offset=lean(v.anchor,origin)
   rig.setPosition(cam.position.clone().add(offset.sub(new T.Vector3(origin.x,origin.y,origin.z)).applyMatrix4(rig)))
+  gaze.set(0,0,-1).applyQuaternion(pose.transform.orientation)
+  air?.place(new T.Vector3(origin.x,origin.y,origin.z).applyMatrix4(rig),u.az+v.body,u.az+v.yaw,Math.asin(Math.max(-1,Math.min(1,gaze.y))))
   // Retain the WebXR framebuffer across the HDR, metering and star passes.
   // Render each asymmetric projection once, with its own depth map.
   // The Sun's shadow maps do not depend on the eye, so draw them once.
