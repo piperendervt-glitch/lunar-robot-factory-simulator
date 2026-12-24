@@ -252,7 +252,7 @@ const portSteps=[
  ['cleanPad','spaceport','Spaceport','宇宙港','Pave and seal the pad. Check the footprint of the incoming flight.','着陸場を舗装・封止。飛来する機体の噴射範囲を確認します。'],
  ['hydroReuse','spaceport','Refly a lander','着陸機の再使用','Mine ice, electrolyse, liquefy and refuel a converted vehicle.','採氷・電解・液化の電力と蒸発量を確認し、改装した機体へ移送します。'],
  ['driverTest','route:driver','First 100 m','マスドライバーの試射','Check piers and foundation reaction. Pick a builder that fits with the 130 kg erector.','高架と基礎反力を確認。敷設機130 kgと同乗できる結合ロボットを選び、100 mで試射します。'],
- ['ballistic','driver','Surface delivery','10 km先へ弾道輸送','Deploy a receiver at the predicted landing point before firing.','着地点と危険域を予測し、射出前に受取地点へ制動網を運びます。'],
+ ['ballistic','driver','Surface delivery','10 km先へ弾道輸送','First send a net and its robot to the predicted landing point. The robot sets it up and collects the cargo.','着地点と危険域を予測し、先に受け取りの網とロボットを送ります。網を張るのも荷物を集めるのも、現地のロボットです。'],
 ]
 const undergroundSteps=[
  ['proof','town:iron','Pressure test','金属殻の加圧試験','Check plate thickness and welds. Preheat, leak-test and proof-test.','板厚と溶接を確認。予熱と気密試験の後に加圧試験を行えます。'],

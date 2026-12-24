@@ -16,6 +16,7 @@ import {draw,record,flightRisk} from './incidents.mjs'
 import {launchCost} from './economy.mjs'
 import {orbitalStock,withdrawOrbital,orbitalSale,marketQuote} from './orbit-market.mjs'
 import {puncture} from './habitat.mjs'
+import {room,cleared,fetchSeconds,STORE,landReceiver,lostReceiver,catchParcel,receiverInterval,receiverStep} from './driver-receiver.mjs'
 
 const year=365*86400,rad=Math.PI/180
 export const yearlyKg=w=>(w.driver?.shipments||[]).reduce((sum,a)=>sum+(w.t-a.t<year?a.kg:0),0)
@@ -78,8 +79,10 @@ export function driverRate(w,d,q,kw=w.gen){
  const load=loadKW ? .5*loadingSeconds(d,q.kg)/loadKW : Infinity
  // A captive test keeps its shell, so only shells that fly are fired anew.
  const firing=q.cask&&q.target!=='test'?q.cask*E_SINTER/(1000*PLANT.print):0
- const cycle=firing+load+charge+q.cycle,kg=q.net??q.kg
- return {kw,netKW,charge,load,firing,cycle,perDay:kg*86400/cycle,energyDay:kg*24*kw/(q.energy+firing*PLANT.print/3600)}
+ // The next parcel needs an empty net, so the robot there sets a limit too.
+ const fetch=q.target==='surface'?fetchSeconds(STORE):0
+ const cycle=Math.max(fetch,firing+load+charge+q.cycle),kg=q.net??q.kg
+ return {kw,netKW,charge,load,firing,fetch,cycle,perDay:kg*86400/cycle,energyDay:kg*24*kw/(q.energy+firing*PLANT.print/3600)}
 }
 export function shotPlan(w,options={}){
  const d=w.driver
@@ -106,9 +109,12 @@ export function shotPlan(w,options={}){
  const err=q.err||(!w.free?'lock':d.shot||d.job?'busy':stock(w,key)+1e-9<net+(key==='feed'?clay:0)||
   clay&&stock(w,'feed')+1e-9<clay||liquid(key)&&!w.equipment.flightCan||braces>w.equipment.launchBrace?'stock':
   clay&&!w.equipment.furnace?'furnace':q.payloadG>rating?'load':!w.equipment.builder||w.lost.length>=w.equipment.builder?'builder':'')
- const receiverKg=target==='test'?q.kg:target==='surface'?ratedKg(netAt(d,a,rating,w.t)):shipKg(d.customers[target],w.t)
+ const site=target==='surface'&&netAt(d,a,rating,w.t)
+ const receiverKg=target==='test'?q.kg:target==='surface'?room(site):shipKg(d.customers[target],w.t)
  const overload=q.kg>receiverKg
- return {...q,key,net,cask:shell,range,braces,rating,receiverKg,overload,receiverUnits,lifts:liftCount(q.kg),
+ const sent=site?(d.flying||[]).reduce((n,f)=>n+(f.target==='surface'?f.kg:0),0):0
+ const clearing=!!site&&cleared(site)>=q.kg&&sent+q.kg>receiverKg
+ return {...q,key,net,cask:shell,range,braces,rating,receiverKg,overload,clearing,receiverUnits,lifts:liftCount(q.kg),
   prediction,thermal,structure,sale,err,hazards:dangerArea(w,d,q,prediction),catchable:target==='surface'&&!overload}
 }
 export function assets(w){
@@ -215,6 +221,7 @@ export function driverInterval(w,s,until){
  }
  for(const f of d.flying||[])until(f.due-w.t)
  if(d.delivery)until(d.delivery.arrival-w.t)
+ if(d.net)state.receivers=receiverInterval(w,until)
  if(!w.tip&&!a&&d.repeat)until(d.repeat.due-w.t)
 }
 function launch(w,d,s){
@@ -276,7 +283,7 @@ function receive(w,d,f,event){
  const {flight:a,target,key,net}=f
  const surface=target==='surface'
  const receiver=surface&&netAt(d,a,f.rating??payloadLimits[key],f.due)
- const limit=surface?ratedKg(receiver):shipKg(d.customers[target],f.due)
+ const limit=surface?room(receiver):shipKg(d.customers[target],f.due)
  const caught=limit>=f.kg&&(surface||a.capture&&Math.abs(a.arrival-f.expected.arrival)<10&&driverMiss(a,f.expected)<200000)
  if(limit&&limit<f.kg&&!f.overload){
   f.overload=true
@@ -286,7 +293,7 @@ function receive(w,d,f,event){
  if(caught){
   d.received+=net
   if(surface){
-   receiver.cargo[key]=(receiver.cargo[key]||0)+net
+   catchParcel(receiver,f,d.az)
    if(a.range>=10000)d.delivered=true
   }else if(target==='orbit')revenue=orbitalSale(w,'orbit',key,net).net||0
   event(w,'driverCaught')
@@ -347,26 +354,17 @@ export function driverStep(w,s,dt,end,event){
     if(a.braces)w.equipment.launchBrace+=a.braces
     if(!a.failure&&a.total<=100)d.tested=true
    }
-   d.last=a;d.shot=null;event(w,'bucketHome')
+   d.last=a;d.shot=null;event(w,a.target==='test'?'testHome':'bucketHome')
   }
  }
+ if(b.receivers)receiverStep(w,b.receivers,dt,end,event)
  if(!end)return
  crew(w,d.shot)
  if(d.delivery?.arrival<=w.t){
   const {launch,landing}=flightRisk('small'),n=(d.receivers||0)+1
   d.receivers=n
-  if(w.realism.failures&&draw(w.seed,'net',n)<launch+(1-launch)*landing)record(w,'landingLost','driver','net',d.delivery.kg)
-  else{
-   const site=[d.net,...d.depots||[]].find(v=>v&&distance(v,d.delivery)<1)
-   if(site){
-    site.units=(site.units??1)+(d.delivery.units??1)
-    site.kg+=d.delivery.kg
-   }else{
-    if(d.net)(d.depots??=[]).push(d.net)
-    d.net={...d.delivery,cargo:{}}
-   }
-   event(w,'netReady')
-  }
+  if(w.realism.failures&&draw(w.seed,'net',n)<launch+(1-launch)*landing)lostReceiver(w,d.delivery.kg)
+  else landReceiver(w,d,d.delivery,event)
   delete d.delivery
  }
  if(d.flying?.length){
@@ -374,7 +372,10 @@ export function driverStep(w,s,dt,end,event){
   d.flying=d.flying.filter(f=>f.due>w.t)
  }
  if(!w.tip&&!d.shot&&d.repeat&&w.t>=d.repeat.due){
-  const err=driverCommand(w,'repeat',d.repeat.options)
+  // A series does not throw cargo at a net which its robot is still emptying.
+  const wait=shotPlan(w,d.repeat.options).clearing
+  const err=wait?'':driverCommand(w,'repeat',d.repeat.options)
+  if(wait){d.repeat.wait=true;d.repeat.due=w.t+60}
   if(err){delete d.repeat;d.blocked=err;event(w,'blocked')}
  }
 }

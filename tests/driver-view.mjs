@@ -98,7 +98,7 @@ const q=shotPlan(w,{target:'surface'}),ui={D:(en,ja)=>ja}
 const map=driverMap(w,d,q,ui)
 assert.ok(map.includes('警戒半径')&&map.includes('10.01 km')&&!map.includes('NaN'))
 const pending=driverMap(w,{...d,delivery:q.prediction.nominal},q,ui)
-assert.ok(pending.includes('制動網を輸送中')&&!pending.includes('NaN'))
+assert.ok(pending.includes('受け取り設備を輸送中')&&!pending.includes('NaN'))
 const unknown=driverMap({...w,terrain:{estimated:true}},d,null,ui)
 assert.ok(unknown.includes('未観測')&&!unknown.includes('切土'))
 {

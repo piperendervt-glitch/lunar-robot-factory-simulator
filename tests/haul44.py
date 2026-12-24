@@ -85,7 +85,7 @@ def run(p, screenshot, previous=False):
         log('quote', ' '.join(p.locator('#modal .railDraft aside').inner_text().split()))
 
     def fire():
-        expect(p.locator('#modal')).to_contain_text('目標 保持試射')
+        expect(p.locator('#modal')).to_contain_text('目標 試射（荷物は戻ります）')
         for name, value in (('kg', '10'), ('g', '30'), ('speed', '120')):
             expect(p.locator(f'#shotPlan input[name="{name}"]')).to_have_value(value)
         click('shot:fire', '#modal')

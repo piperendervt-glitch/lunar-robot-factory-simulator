@@ -94,7 +94,8 @@ import {buyRelay,radioStatus,surfaceReadouts} from './radio.mjs'
 import {stationPanel,stationSummary,incidentLabel,stationEnabled,jobLabel} from './station-panel.mjs'
 const reactor=(w,kind,p)=>command(w,'reactor',[kind,p??null].filter(x=>x!==null),['stop','start'].includes(kind)?null:0)
 import {ICE_BASIN,NEAR_ICE} from './terrain.mjs'
-import {driverEditor,driverPanel,alignment,driverDraft,driverSurveyPanel,driverWork} from './driver-ui.mjs'
+import {receivers} from './driver-receiver.mjs'
+import {driverEditor,driverPanel,receiverState,alignment,driverDraft,driverSurveyPanel,driverWork} from './driver-ui.mjs'
 import {bindCharts,centreChart} from './ryugu-charts.mjs'
 import {craftDraft} from './ryugu-craft.mjs'
 import {expeditionDesk,newDraft,phaseName,ryuguLink,viewLinks,ryuguError,ryuguGuide,launcherOptions} from './ryugu-ui.mjs'
@@ -197,7 +198,7 @@ const write=(k,d)=>{
 const logs=[],series=[],plan=[],historyStack=[]
 let bindings={...defaults,...read('bindings',{})},slots=read('slots',defaultBar.slice())
 let slotDesigns=read('slotDesigns',[]),catalogFilter='all',catalogQuery=''
-let shotSettings={}
+let shotSettings={},testAgain=false
 let ryDraft,ryTab,warpEnd
 let metalTab=0,billTarget,notebook='',seedHidden=read('seedHidden',false)
 // A trial from the title stays in memory. The saved mission is untouched
@@ -446,9 +447,11 @@ const txt=k=>({
  installed:D('Module online','設備の稼働開始'),
  reclaim:D('Lock released  •  Parts recovered','楔を解除  /  部材を回収'),
  newbot:D('Mining rover online','採掘ローバーを生産'),
- netReady:D('Braking net deployed','制動網を展開'),
+ netLanded:D('Receiving gear landed. Its robot is setting up the net','受け取り設備が着陸しました。ロボットが網を広げます'),
+ netReady:D('Receiving net is up','受け取りの網が張れました'),
  driverReady:D('Mass driver section ready','マスドライバーの区間が完成'),
- bucketHome:D('Bucket returned','バケットを回収'),
+ testHome:D('Test done. The cargo came back on the cart','試射が終わり、荷物は台車に載ったまま戻りました'),
+ bucketHome:D('Launched. The empty cart is back','射出を終え、空の台車が戻りました'),
  driverCaught:D('Shipment received','射出貨物を捕集'),
  arrival:D('Cargo lander touched down','地球からの補給便が着陸'),
  
@@ -691,6 +694,10 @@ function tip(){
   const {x,y,kind}=u.outpost
   const here=Math.round(groundTemperature(w.sun,x,y,w))
   if(kind==='driver')return [6,D('Mass driver','マスドライバー'),(w.driver?.length||0)+' m　'+here+' K']
+  if(kind==='receiver'){
+   const n=receivers(w.driver).find(n=>n.x===x&&n.y===y)
+   return [6,D('Receiving site','受け取り場所'),D('From the mass driver ','マスドライバーから ')+Math.round(n?.range||0)+' m<br>'+(n?receiverState(w,n,ui()):'')]
+  }
   if(kind==='supply')return [6,D('Supply pad','補給着陸場'),landingStatus(u.outpost)+'<br>X '+x+'　Y '+y+' m　'+here+' K']
   return [6,kind==='ice'?D('Permanent shadow','永久影のクレーター'):kind==='fission'?D('Fission power','核分裂電源'):D('Supply pad','補給着陸場'),
    D('From base ','基地から ')+Math.round(Math.hypot(x,y))+' m　'+here+' K<br>X '+x+'　Y '+y+' m']
@@ -1172,7 +1179,7 @@ function readout(){
   action=button('asset:rover'+u.truck,D('Stopped · schedule service','故障停止・保守の予定へ'),'hot')
  }else if(u.outpost){
   const kind=u.outpost.kind
-  action=button('m:base',ico('home')+D('Base','基地へ'))+button(kind==='ice'?'polar':kind==='supply'?'earth':kind,kind==='ice'?D('Ice','採氷'):kind==='fission'?D('Reactor','原子炉'):kind==='driver'?D('Launch','射出'):D('Supply','補給便'),'hot')
+  action=button('m:base',ico('home')+D('Base','基地へ'))+button(kind==='ice'?'polar':kind==='supply'?'earth':kind==='receiver'?'driver':kind,kind==='ice'?D('Ice','採氷'):kind==='fission'?D('Reactor','原子炉'):kind==='driver'||kind==='receiver'?D('Launch','射出'):D('Supply','補給便'),'hot')
  }else if(u.impact){
   const i=w.impacts.indexOf(u.impact)
   action=button('m:base',ico('home')+D('Return','基地へ'))+(i<0?'':button('survey:'+i,ico('goal')+D('Survey map','探査地図'),'hot'))
@@ -1285,7 +1292,7 @@ function stopSettings(){
   rover:D('Rover arrival, dig, full tray, charge or delivery','ローバー到着・掘削終了・満杯・充電・補給品搬入'),
   crew:D('Crew flights & EVA','有人便と船外活動'),safety:D('Crew warnings & reports','住民への警告と調査報告'),
   impact:D('Stage impact','上段の衝突'),
-  process:D('Process, construction & unloading','生産・建設・荷役の完了'),arrival:D('Cargo or visitor arrival, net deployment','補給便・客機の到着・制動網の展開'),power:D('Low power','電力不足'),
+  process:D('Process, construction & unloading','生産・建設・荷役の完了'),arrival:D('Cargo or visitor arrival, receiving net','補給便・客機の到着・受け取りの網の設置'),power:D('Low power','電力不足'),
   dusk:D('Sunset','日没'),dawn:D('Sunrise','日の出'),tilt:D('Tilt or sliding equipment','傾きの進行・設備の滑落'),
   broken:w.realism.structure?D('Structural failure','部材・継手の破損'):D('Joint break','継手の破断'),down:D('Base tipping','転倒の開始'),
   blocked:D('Blocked rover, empty pack or pad damage','立ち往生・電池切れ・着陸場の損傷'),
@@ -2802,9 +2809,16 @@ function dispatch(key){
   Object.assign(u,{inspectFocus:{x,y},alt:.42,az:.75,dist:2.8,snap:true})
  }else if(cmd==='watchDriver'&&w.driver){
   outpost(w.driver,'driver');Object.assign(u,{az:2.4,dist:27})
+ }else if(cmd==='watchReceiver'&&receivers(w.driver)[+value]){
+  outpost(receivers(w.driver)[+value],'receiver');Object.assign(u,{az:.7,alt:.42,dist:92})
  }else if(cmd==='driver'){
   if(value)shotSettings={target:value}
-  else if(!Object.keys(shotSettings).length&&w.driver?.last)shotSettings={target:w.driver.last.target}
+  else if((shotSettings.target??'test')==='test'&&!testAgain){
+   // Tested once: go on to real shots, unless the player asks for a test.
+   const last=w.driver?.last?.target
+   if(last&&last!=='test')shotSettings={target:last}
+   else if(w.driver?.tested)shotSettings={target:'surface'}
+  }
   dialog('driver')
  }else if(cmd==='driverMap'||cmd==='spaceport')dialog(cmd)
  else if(cmd==='shot'){
@@ -3355,7 +3369,8 @@ H.addEventListener('change',e=>{
   if(name==='target'){
    delete shotSettings.speed
    if(value!=='surface')delete shotSettings.range
-   if(value==='test'){
+   testAgain=value==='test'
+   if(testAgain){
     shotSettings.key='feed'
     delete shotSettings.receiverUnits
    }
@@ -3710,7 +3725,7 @@ function displace(delta){
 function zoom(factor,mouse){
  if(u.observe){u.fov=clamp(u.fov*factor,8,85);return}
  const dist=u.dist
- u.dist=clamp(dist*factor,3,u.impact||u.outpost?65:1100)
+ u.dist=clamp(dist*factor,3,u.impact||u.outpost?u.outpost?.kind==='receiver'?160:65:1100)
  const anchor=mouse&&stage.pick(mouse.x,mouse.y,false,true),origin=u.subject
  if(anchor&&origin){
   const centre={x:origin.x+(u.pan?.x||0),y:origin.y+(u.pan?.y||0)}

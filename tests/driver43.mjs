@@ -165,7 +165,7 @@ const kit={rotorBank:1,coilKit:10,pulser:1,driverHead:1}
  w.feed=2*(400+cask(400));w.credits=2000
  const d=w.driver,p={target:'surface',kg:400}
  ok(w,'receiver',p)
- until(w,()=>!d.delivery)
+ until(w,()=>d.net?.units===1)
  assert.equal(shotPlan(w,p).receiverKg,300)
  assert.ok(shotPlan(w,p).overload)
  ok(w,'fire',p)
@@ -173,7 +173,7 @@ const kit={rotorBank:1,coilKit:10,pulser:1,driverHead:1}
  assert.ok(!d.result.caught&&d.lost===400)
  ok(w,'receiver',p)
  assert.ok(shotPlan(w,p).overload)
- until(w,()=>!d.delivery)
+ until(w,()=>d.net.units===2)
  assert.equal(shotPlan(w,p).receiverKg,600)
  ok(w,'fire',p)
  until(w,()=>d.shot.onBucket===200)
@@ -182,6 +182,7 @@ const kit={rotorBank:1,coilKit:10,pulser:1,driverHead:1}
  until(w,()=>!d.shot&&!d.flying?.length)
  advanceTicks(other,Math.round((w.t-other.t)*30))
  assert.deepEqual(copy(other),copy(w))
+ until(w,()=>!d.net.waiting.length)
  assert.equal(d.net.cargo.feed,400)
  assert.ok(Math.abs(w.feed)<1e-9)
 }

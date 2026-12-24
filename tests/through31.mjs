@@ -662,7 +662,7 @@ if(!paid.ballistic){
  const shot={target:'surface',range:10010}
  if(!w.driver.net){
   issue('driver','receiver',shot)
-  wait(()=>!w.driver.delivery)
+  wait(()=>w.driver.net?.units)
   assert.ok(w.driver.net)
   save('receiver')
  }

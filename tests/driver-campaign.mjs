@@ -61,12 +61,12 @@ if(!w.driver.tested){
 const shot={target:'surface',range:10010}
 if(!w.driver.net){
  issue('driver','receiver',shot)
- wait(()=>!w.driver.delivery)
+ wait(()=>w.driver.net?.units)
  assert.ok(w.driver.net)
  checkpoint('receiver')
 }
 issue('driver','fire',shot)
-wait(()=>!w.driver.shot&&!w.driver.flying?.length)
+wait(()=>!w.driver.shot&&!w.driver.flying?.length&&!w.driver.net.waiting.length)
 checkpoint('ballistic')
 assert.equal(w.driver.net.cargo.feed,10)
 assert.ok(w.driver.delivered)

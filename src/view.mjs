@@ -49,6 +49,7 @@ import {deckPanel,deckWidth} from './deck-panel.mjs'
 import {spaceportView} from './port-view.mjs'
 import {driverSlot,driverView,loadHatch,HATCH,capsule,cargoScale} from './driver-view.mjs'
 import {packing} from './driver-load.mjs'
+import {receiverView,landerSites} from './receiver-view.mjs'
 import {flightView,approachCamera} from './flight-view.mjs'
 import {ryuguView,landedPods,samplePod} from './ryugu-view.mjs'
 import {podOnGround} from './town-space.mjs'
@@ -1072,7 +1073,7 @@ export function view(canvas){
  const drawWinter=winterView({scene,base,add,make,group3,label,faceNormal,metal,...optics})
  const drawLines=lineView(scene,metal,soil,base)
  const portHardware=spaceportView(scene,metal,shipLevel)
- const drawDriver=driverView(scene,metal)
+ const drawDriver=driverView(scene,metal),drawReceivers=receiverView(scene,metal)
  const loadPort=tag(mesh(base,pack(loadHatch)),'driver'),parcel=tag(mesh(base,pack(capsule)),'driver')
  const drawPods=landedPods(scene,metal)
  // Use the same shell from the surface, with its feet stowed in the
@@ -1856,6 +1857,7 @@ export function view(canvas){
   const present=land&&guest&&guest.left<=7
   visitor.visible=!!present&&!guest.crew
   if(present)sites.push(guest)
+  if(land&&w.driver)sites.push(...landerSites(w.driver,w.t))
   portHardware.draw(land?w:null,road)
   while(landers.length<sites.length)landers.push(supplyRig())
   landers.forEach((rig,i)=>{
@@ -1863,6 +1865,7 @@ export function view(canvas){
    o.visible=!!ship
    if(!ship)return
    if(ship===guest||ship===w.port.extra)tag(o,'port')
+   else if(ship.receiver)tag(o,'driver')
    else tag(o,'lander',Math.min(i,w.landers.length))
    const {x,y,tier}=ship,left=(ship===guest||ship.crew)&&ship.departure?w.t-ship.departure:ship.left||0
    const k=SUPPLY[tier].scale,z=shipLevel(ship,k,road),h=supplyHeight(left)
@@ -2043,6 +2046,7 @@ export function view(canvas){
   reshape(w,land?goal:{x:0,y:0},density,wide)
   drawLines(land?w:null,land&&!fixed&&!u.clean?u.linePreview:null,cam.position,road)
   drawDriver(land?w:null,cam.position,road,goal)
+  drawReceivers(land?w:null,cam.position,road)
   drawPods(land?w.ryuguLog?.landings?.filter(p=>podOnGround(p)&&
    !w.rovers.some(r=>r.loading?.pod===p.id&&r.loading.p>.2)):null,road)
   drawTown(land?w:null,land&&!fixed&&!u.clean?u.buildPreview:null,cam.position,road,!!u.helmet,portHardware.hooks)

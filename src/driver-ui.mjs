@@ -4,6 +4,7 @@ import {flightDefaults,shotPlan,yearlyKg,payloadLimits,receiverCost,charger,driv
 import {driverLength,driverExpansion,driverSpeed,driverSurvey} from './driver-physics.mjs'
 import {driverStructure} from './driver-structure.mjs'
 import {driverMap} from './driver-map.mjs'
+import {task,ROBOT,receivers,siteSun,deploySeconds} from './driver-receiver.mjs'
 import {surveyPlots,bindSurvey} from './driver-survey-ui.mjs'
 import {townStock} from './town.mjs'
 import {icon} from './icons.mjs'
@@ -154,7 +155,17 @@ export function driverEditor(w,draft,ui,full=false){
   routeBill(w,q,townStock,n=>fmt(n,Number.isInteger(n)?0:2),ui)
  return {html,preview:{...q,kind:'driver',waypoints:draft.points}}
 }
-const targets=D=>({test:D('Captive test','保持試射'),surface:D('Surface','弾道輸送'),orbit:D('Lunar orbit','月周回'),l1:'L1',escape:D('Escape','脱出'),asteroid:D('Asteroid transfer','小惑星移行')})
+const targets=D=>({test:D('Test · cargo comes back','試射（荷物は戻ります）'),surface:D('Surface','弾道輸送'),orbit:D('Lunar orbit','月周回'),l1:'L1',escape:D('Escape','脱出'),asteroid:D('Asteroid transfer','小惑星移行')})
+// The robot at the landing point, in words. It works from its own panel.
+export function receiverState(w,n,{D,duration}){
+ const t=task(n),r=n.robot
+ if(!t)return n.units===0?D('No net','網なし'):D('Ready to catch','受け取れます')
+ const left=duration(t.seconds-(r?.done||0))
+ const dark=r&&r.kwh<=1e-9&&ROBOT.panel*siteSun(w,n)<ROBOT.kw
+ return (t.kind==='deploy'?D('Its robot is setting up the net · ','現地のロボットが網を張っています　あと '):
+  D('Its robot is bringing cargo in from the net · ','現地のロボットが網から荷物を運び込み中　あと '))+left+
+  (dark?D(' · waiting for sunlight',' ・日光を待っています'):'')
+}
 const targetFields=(o,D)=>choose('target',D('Target','目標'),o.target,targets(D))+
  (o.target==='surface'?num('range',D('Range m','距離 m'),o.range):num('speed',D('Speed m/s','速さ m/s'),o.speed??driverSpeed[o.target],.1))+
  num('kg',D('Cargo kg','積み荷 kg'),o.kg,.5)+num('g',D('Acceleration g','加速 g'),o.g,.1)
@@ -243,6 +254,7 @@ const phase=(v,D)=>D(...({
 // Who has the pack in hand, and what a waiting shot is waiting for.
 function shotPhase(w,s,D){
  if(s?.phase==='cask')return kilnBusy(w)?D('Waiting for the furnace','焼結炉が空くのを待機'):D('Furnace is firing the shell','焼結炉で容器を焼成中')
+ if(s?.phase==='return')return s.target==='test'?D('Cart is bringing the cargo back','荷物を載せた台車が戻っています'):D('Empty cart is coming back','空の台車が戻っています')
  if(s?.phase==='load')return s.who==null?D('Waiting for a free builder to load','積み込む結合ロボットの手が空くのを待機'):
   D('Builder '+builderLabel(s.who)+' is loading','結合ロボット '+builderLabel(s.who)+' が積み込み中')
  return phase(s?.phase,D)
@@ -259,7 +271,7 @@ export function driverPanel(w,values,ui,preview){
  const site=button('route:driver',D('Build, extend or repair','建設・延伸・修理'))+(d?button('watchDriver',D('View site','現地を見る')):'')+button('spaceport',D('Spaceport','宇宙港'))
  let html=overview('<b class="routeName">'+trackIcon(l,D)+title+'　'+(preview?D('Plan ','計画 ')+l.length+' m':!d?.length&&!d?.job?D('Not built','未建設'):
   D('Track length ','走路 ')+(d.length||0)+' m　'+(d?.job?phase(d.job.phase,D):shotPhase(w,d?.shot,D)))+'</b>'+
-  (!d?.length?'<small>'+D('An electric track accelerates cargo. A 100 m section allows a captive test. The map shows a possible alignment.','電力で荷物を加速する走路です。100 m で試射できます。地図には計画例を表示します。')+'</small>':''))
+  (!d?.length?'<small>'+D('An electric track accelerates cargo. A 100 m section allows a test that brings the cargo back. The map shows a possible alignment.','電力で荷物を加速する走路です。100 m で試射できます。地図には計画例を表示します。')+'</small>':''))
  if(w.lineWork?.plan?.kind==='driver')html+=blockedWork(w,D,button)
  if(!d?.length||preview){
   if(d?.job)html+=row(D('Crew / train','採掘ローバー / 敷設機'),(w.lineWork?.trip||0)+' / '+(w.lineWork?.trips||0)+'　'+d.job.trip+' / '+d.job.trips)
@@ -271,6 +283,7 @@ export function driverPanel(w,values,ui,preview){
  for(const [i,s] of d.sections.entries())if(s.broken)html+='<p class="caution">'+section(i*100)+'　'+D('Broken · needs repair','破損・修理が必要')+'</p>'
  if(d.failures?.length)html+=fold('breaks',D('Failures','破損の記録'),d.failures.slice().reverse().map(f=>row(duration(f.t),failure(f,D))).join(''))
  html+='<div class="mainActions">'+site+'</div>'+
+  (d.tested&&!d.delivered&&!d.orbital?'<p class="aqua">'+D('The test worked. From now on the cargo flies to its target and only the empty cart comes back.','試射は成功しました。次からは荷物が行き先へ飛び、戻るのは空の台車だけです。')+'</p>':'')+
   '<p>'+D('Target ','目標 ')+labels[o.target]+D('　Cargo ','　積み荷 ')+shipmentIcon(o.key,goods[o.key])+goods[o.key]+' '+(q.net??o.kg)+' kg</p>'+
   '<details class="panelFold" data-section="shot"><summary>'+D('Cargo, destination and acceleration','積み荷・行き先と加速の指定')+'</summary>'+
   '<div class="driverFields" id="shotPlan">'+targetFields(o,D)+
@@ -305,18 +318,20 @@ export function driverPanel(w,values,ui,preview){
    row(D('Expansion for 250 K rise','温度が 250 K 上がったときの伸び'),fmt(q.thermal.metres,2)+' m')+
    row(D('Velocity / azimuth / elevation error','速度・方位・仰角の誤差'),'±'+fmt(p.dv,3)+' m/s　±'+fmt(p.dAz,3)+'°　±'+fmt(p.dPitch,3)+'°　→ '+fmt(p.miss)+' m'))
   html+=stages(q,D)+warning(q.structure,D,true)
-  if(q.overload)html+='<p class="caution">'+D('With the receivers now in place, this cargo will be lost. Each set handles 300 kg.','現在の受け手では荷物を失います。網・捕集船は 1 組 300 kg まで受け取れます。')+'</p>'
+  if(q.overload)html+='<p class="caution">'+(q.clearing?D('The net there is not ready for this cargo yet. If you launch now, the cargo will be lost.','向こうの網がまだ空いていません。いま撃つと荷物を失います。ロボットの作業が終わるまで待ちましょう。'):D('With the receivers now in place, this cargo will be lost. Each set handles 300 kg.','現在の受け手では荷物を失います。網・捕集船は 1 組 300 kg まで受け取れます。'))+'</p>'
   if(q.thermal.buckled)html+='<p class="caution">'+D('Heating may buckle the track.','熱で走路が曲がる恐れがあります。')+'</p>'
   if(blocked)html+='<p class="caution">'+D('Terrain or guideway intercepts the trajectory before the target.','地形・走路と干渉し指定地点に届きません。')+'</p>'
   if(q.seconds<fastest||q.heatKW>.01*d.length)html+='<p class="caution">'+D('Requested period exceeds handling, power or cooling capacity.','指定周期では搬送・電力・放熱のいずれかが不足します。')+'</p>'
   if(q.err)html+='<b class="caution">'+(q.err==='builder'?D('A builder is needed to load the cargo','積み込みに結合ロボットが必要です'):reason(q.err,D))+'</b>'
   html+='<div class="flex wrap">'+button('shot:fire',D('Fire once','1 発射出'),'hot',!!q.err)+
    (d.repeat?button('shot:stop',D('End series','定期射出停止')):button('shot:repeat',D('Repeat','定期射出'),'',!!q.err))+
-   (o.target==='test'?'':button('shot:receiver',(o.target==='surface'?D('Land net','制動網を送る'):D('Hire catcher','捕集船を契約'))+' × '+o.receiverUnits+'　'+credits(receiverCost(w,o.target,o.receiverUnits)),'',!!(o.target==='surface'?blocked||d.delivery:incoming?.ready>w.t)))+
+   (o.target==='test'?'':button('shot:receiver',(o.target==='surface'?D('Send net and robot','受け取りの網とロボットを送る'):D('Hire catcher','捕集船を契約'))+' × '+o.receiverUnits+'　'+credits(receiverCost(w,o.target,o.receiverUnits)),'',!!(o.target==='surface'?blocked||d.delivery:incoming?.ready>w.t)))+
    '</div>'
   html+=fold('map',D('Flight and landing map','飛行と着地点の地図'),driverMap(w,d,remote&&!matched?(d.shot||d.last):q,ui))
-  if(o.target==='surface')html+=row(D('Receiver · 10 m stroke','制動網・制動長 10 m'),fmt(a.arrival)+' m/s　'+
-   (d.delivery?duration(d.delivery.arrival-w.t):!d.net?D('No net','未設置'):q.catchable?D('In range','捕集圏内'):D('Will miss','捕集圏外')))
+  if(o.target==='surface')html+=row(D('Receiving net · 10 m stroke','受け取りの網・10 m で止める'),fmt(a.arrival)+' m/s　'+
+   (d.delivery?D('Lander arrives in ','着陸機の到着まで ')+duration(d.delivery.arrival-w.t):!d.net?D('No net','未設置'):q.catchable?D('In range','捕集圏内'):q.receiverKg?D('Will miss','捕集圏外'):D('Not ready','準備中')))+
+   (!d.net&&!d.delivery?'<small>'+D('A lander brings the net, its masts and a robot. The robot sets the net up in about '+Math.round(deploySeconds/3600)+' hours, then brings each parcel in to the store beside it.',
+    '着陸機が網と支柱、ロボット 1 台を運びます。ロボットが約 '+Math.round(deploySeconds/3600)+' 時間で網を張り、届いた荷物を横の置き場へ運び込みます。')+'</small>':'')
   if(!['surface','test'].includes(o.target)){
    html+=row(D('Capture','捕集'),!ship?D('No contract','未契約'):incoming.ready>w.t?duration(incoming.ready-w.t):D('On station','配置済み'))+
     '<p>'+D('A single impulse leaves the launch point on the trajectory. A ship must capture the payload before its return.','単発加速では軌道が射出点を通ります。再落下する前に捕集船が必要です。')+
@@ -326,10 +341,14 @@ export function driverPanel(w,values,ui,preview){
   }
  }else html+='<p class="caution">'+reason(q.err,D)+'</p>'
  if(d.job)html+=row(D('Construction · cart runs','工事・敷設機往復'),d.job.trip+' / '+d.job.trips)
- for(const n of [...d.depots||[],d.net])if(n)html+=row(D('Depot','受取所')+' · '+fmt(n.range,0)+' m',
-  Object.entries(n.cargo).map(([k,v])=>shipmentIcon(k,goods[k])+goods[k]+' '+fmt(v)+' kg').join(' / ')||'—')
+ for(const [i,n] of receivers(d).entries())html+='<div class="receiverSite">'+row(D('Receiving site','受け取り場所')+' · '+fmt(n.range,0)+' m',
+  (n.units??1)*300+' kg　'+receiverState(w,n,ui))+row(D('In its store','置き場の荷物'),
+  Object.entries(n.cargo).map(([k,v])=>shipmentIcon(k,goods[k])+goods[k]+' '+fmt(v)+' kg').join(' / ')||'—')+
+  (n.waiting?.length?row(D('Still in the net','網の中'),n.waiting.length+D(' parcels',' 個')):'')+
+  button('watchReceiver:'+i,D('View receiving site','受け取り場所を見る'))+'</div>'
  if(d.result)html+=row(D('Last handoff','直近の受け取り'),(d.result.caught?D('Caught','捕集'):D('Lost','喪失'))+' · '+goods[d.result.key]+' '+fmt(d.result.net)+' kg · '+credits(d.result.revenue))
  if(d.flying?.length)html+=row(D('In flight / next arrival','飛行中 / 次の到着'),d.flying.length+' · '+duration(Math.min(...d.flying.map(f=>f.due))-w.t))
+ if(d.repeat?.wait&&!d.shot)html+='<p class="muted">'+D('The series is waiting for the net to be cleared.','向こうの網が空くのを待って、次を撃ちます。')+'</p>'
  if(d.blocked)html+='<p class="caution">'+reason(d.blocked,D)+'</p>'
  html+=fold('history',D('Usage, shipping and records','使用量と輸送・記録'),'<div class="driverData">'+row(D('Used / hot','消費積算 / 残熱'),fmt(d.energy)+' / '+fmt(d.hot)+' kWh')+
   row(D('Received / lost','受領 / 損失'),fmt(d.received)+' / '+fmt(d.lost)+' kg')+

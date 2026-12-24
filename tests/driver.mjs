@@ -97,17 +97,25 @@ const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-9,a+' '+b)
  assert.equal(issue(w,'receiver',p),'')
  assert.ok(w.credits<before&&!w.driver.net)
  assert.equal(issue(w,'receiver',p),'busy')
- run(w,270000)
- assert.ok(w.driver.net)
+ run(w,270000,()=>w.driver.net)
+ // The lander brings a folded net. Its robot needs a while to set it up.
+ assert.equal(w.driver.net.units,0)
+ assert.ok(shotPlan(w,p).overload&&shotPlan(w,p).clearing)
+ run(w,40000,()=>w.driver.net.units)
+ assert.ok(!shotPlan(w,p).overload)
  launch(w,p)
  run(w,300+kiln(10),()=>w.driver.flying?.length)
  const b=copy(w)
  run(w,95);run(b,21.3);run(b,73.7)
  assert.deepEqual(copy(w),copy(b))
- assert.equal(w.driver.net.cargo.feed,10)
+ // Caught, but still in the net until the robot has winched it in.
+ assert.equal(w.driver.net.cargo.feed,undefined)
+ assert.equal(w.driver.net.waiting.length,1)
  near(w.feed,10-2*cask(10))
  assert.equal(w.accounts.paid.ballistic.cr,w.economy.contracts.ballistic)
  assert.equal(yearlyKg(w),0)
+ run(w,40000,()=>!w.driver.net.waiting.length)
+ assert.equal(w.driver.net.cargo.feed,10)
 }
 {
  // Commissioning rig with an already built 5 km line. The clock, launch,
@@ -211,6 +219,9 @@ const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-9,a+' '+b)
  assert.equal(w.oxygen,9)
  assert.equal(w.equipment.flightCan,0)
  run(w,600)
+ // A net from an older save gets its robot with the first parcel.
+ assert.equal(w.driver.depots[0].waiting.length,1)
+ run(w,40000,()=>!w.driver.depots[0].waiting.length)
  assert.equal(w.driver.depots[0].cargo.oxygen,9)
  assert.deepEqual(w.driver.net.cargo,{})
 }
