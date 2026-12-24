@@ -1251,6 +1251,10 @@ export function view(canvas){
   cam.aspect=W/Ht;renderer.shadowMap.enabled=!Q
   metal.needsUpdate=soil.needsUpdate=terrain.material.needsUpdate=true
  }
+ // One picture of world w with view state u, dt seconds after the last. Ryugu,
+ // the indoor walk and the remote screen return early with their own scenes.
+ // Then in order: ship and equipment, frame and yards, builders, rovers, supply
+ // and dust, the camera, and last the light and the passes.
  function draw(w,u,dt){
   lighting=undefined
   if(__QA__){renderer.info.autoReset=false;renderer.info.reset()}

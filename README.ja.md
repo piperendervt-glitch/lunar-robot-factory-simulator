@@ -53,7 +53,7 @@ npm run build    # play/LunarRobotFactorySimulator.html を作る
 npm test         # 全部のテスト。15 分以上かかる
 ```
 
-ソースの構成、ブラウザーでのテスト、Windows 用ランチャーの作り方は[英語版の README](README.md#build-from-source) に載せています。不具合の報告、提案、プルリクエストを歓迎します。[CONTRIBUTING.md](CONTRIBUTING.md) をご覧ください。
+**ソースを読む方へ：**[ソースコードの案内](docs/code-guide.ja.md)に、読み始める場所、物理モデル、ファイルの役割、テストの選び方をまとめました。ブラウザーの通しテストと Windows 用ランチャーの作り方は[英語版の README](README.md#build-from-source) に載せています。不具合の報告、提案、プルリクエストを歓迎します。[CONTRIBUTING.md](CONTRIBUTING.md) をご覧ください。
 
 ## ライセンス
 
