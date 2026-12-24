@@ -1,5 +1,7 @@
 # 依頼 34　電力と最初の往復
 
+> `logs/` へのリンク先は開発用パソコンに残した測定記録と画像で、このリポジトリには入っていません。 / Links to `logs/` point to test records kept on the development computer. They are not in this repository.
+
 ## 表示のモデル
 
 既存の 9 列 × 16 回の粒群を、各群の質量・時刻・放物線・到着判定をそのまま使って表示する。以降はすべて描画上の**仮定**。砂の粒度分布や投入口の実測値ではない。

@@ -1,5 +1,7 @@
 # 依頼40　リュウグウの全体を移動する
 
+> `logs/` へのリンク先は開発用パソコンに残した測定記録と画像で、このリポジトリには入っていません。 / Links to `logs/` point to test records kept on the development computer. They are not in this repository.
+
 [配布版](../play/LunarRobotFactorySimulator.html) ・ [出発点の作成と費用](start40.md) ・ [地形と手計算](world40.md) ・ [視点、入力、描画時間](ryugu-view40.md) ・ [出典と定数](../MODEL.md)
 
 ## すぐに試す場合

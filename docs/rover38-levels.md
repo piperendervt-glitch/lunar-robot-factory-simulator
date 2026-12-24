@@ -1,5 +1,7 @@
 # 依頼38　標準・現実での確認
 
+> `logs/` へのリンク先は開発用パソコンに残した測定記録と画像で、このリポジトリには入っていません。 / Links to `logs/` point to test records kept on the development computer. They are not in this repository.
+
 [標準の台帳](../logs/rover38/levels/standard/ledger.json) と [現実の台帳](../logs/rover38/levels/realistic/ledger.json) は、それぞれ標準の初便（着陸時 4,191 kg）から始めた一つの世界の記録。計算途中の保存を同じ版で再開した。機体は既定の中型 1.2 kWh で、完成した月産車はその製法の仕様を使う。試験の指示は [通し実走](../tests/through31.mjs) が月面で受信した時点に出す。地球との往復通信や画面操作はこの比較に含めない。
 
 標準は 20 件、現実は 17 件までの部分試走。表は契約の入金時刻とその時点の残高。どちらも遠隔の原子炉を設置し、掘削のお手本を再生した。3 件目の最初の組立までの時刻・残高は [依頼37](rover37.md) と一致した。

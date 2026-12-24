@@ -1,5 +1,7 @@
 # 依頼 36　画面の点検
 
+> `logs/` へのリンク先は開発用パソコンに残した測定記録と画像で、このリポジトリには入っていません。 / Links to `logs/` point to test records kept on the development computer. They are not in this repository.
+
 [建設の新旧画面と操作](build36.md)・[採掘の前後](surface36.md)・[地図と遠出](range36.md)・[2回のプレイ感想への対応](playtest-status36.md)
 
 着陸直後の同じ入門の世界で22画面を開き、Chrome の 1280 × 720 で撮影した。旧は依頼 36 の作業前、新は今回の日本語版。英語も同じ設定で撮影した。中盤以降の7画面を含めて計87枚。各行のリンクで画像を開ける。

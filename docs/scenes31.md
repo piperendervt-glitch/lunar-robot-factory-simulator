@@ -1,5 +1,7 @@
 # 標準初便から地下居住まで
 
+> `logs/` へのリンク先は開発用パソコンに残した測定記録と画像で、このリポジトリには入っていません。 / Links to `logs/` point to test records kept on the development computer. They are not in this repository.
+
 [契約ごとの日数・残高・月産比率](through31.md) ・ [計算と試験の条件](../MODEL.md)
 
 最初の12枚は同じ入門の実走。日付は契約成立後、作業や移送が終わって保存した時点。画像から原寸を開ける。延伸を先に行った経路は同じ100 mの射出設備から分かれる。53件を達成した経路は格納庫と客機の位置が違う。

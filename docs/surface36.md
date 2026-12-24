@@ -1,5 +1,7 @@
 # 依頼36　掘った跡を確かめる
 
+> `logs/` へのリンク先は開発用パソコンに残した測定記録と画像で、このリポジトリには入っていません。 / Links to `logs/` point to test records kept on the development computer. They are not in this repository.
+
 入門で採掘ローバー01を選び、最初の向きのまま掘ってホッパーに降ろした。車が離れると、日陰の中にも黒い溝と明るい縁が残る。曲がってホッパーまで続く二本の帯がわだち。溝の中央付近で地面が **12.3 cm** 下がった。
 
 |同じ視点で見る|地面の変化|

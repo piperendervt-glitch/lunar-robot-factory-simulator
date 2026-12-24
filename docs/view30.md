@@ -1,3 +1,5 @@
+> `logs/` へのリンク先は開発用パソコンに残した測定記録と画像で、このリポジトリには入っていません。 / Links to `logs/` point to test records kept on the development computer. They are not in this repository.
+
 ### 依頼30　圧力殻と地下区画の近景・内部見学
 
 外装の色、造形、取り付け方、点検視点には次の**描画上の仮定**を置く。耐圧、断面積、遮蔽、電力の計算には模型の三角形を使わない。

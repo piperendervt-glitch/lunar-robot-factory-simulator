@@ -1,0 +1,5 @@
+# These tests hash the files byte by byte, so their line endings must not depend on the computer.
+*.css text eol=lf
+*.html text eol=lf
+# The survey file as published by ISAS/JAXA uses CRLF.
+research/ryugu-shape/source/*.obj text eol=crlf
