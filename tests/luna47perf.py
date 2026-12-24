@@ -63,6 +63,8 @@ with sync_playwright() as sw:
           requestAnimationFrame(paint)
         }""")
         target = previous if build=='A' else game
+        # This run works the single controls, so windows open on that side.
+        p.add_init_script("localStorage.setItem('lrfs40.menus','\"detail\"')")
         p.goto(target.resolve().as_uri(), timeout=90000)
         def click(k):
             p.locator(f'[data-key="{k}"]:visible').first.click()

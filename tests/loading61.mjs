@@ -9,6 +9,7 @@ import {cask,netFor,feederCount,feederModules,haul,packing} from '../src/driver-
 import {driverPanel,driverEditor,driverDraft} from '../src/driver-ui.mjs'
 import {E_SINTER} from '../src/physics.mjs'
 import {dock} from '../src/realism.mjs'
+import {advance,answered,runsOf,start} from '../src/easy.mjs'
 
 const issue=(w,...args)=>executeCommand(w,{cmd:'driver',args})
 const ok=(w,...args)=>assert.equal(issue(w,...args),'',JSON.stringify(args))
@@ -178,5 +179,20 @@ near(netFor(100+cask(100)),100)
  assert.deepEqual(b.driver.casks,[])
  assert.equal(b.driver.feeders,undefined)
  assert.equal(copy(b).driver.repeat.options.kg,b.driver.repeat.options.kg)
+}
+{
+ // The ready-made job says who is busy with the shot and how it ends.
+ const w=ratedScene(),said=new Set(),done=[]
+ w.feed=100
+ start(w,'shot')
+ for(let i=0;i<4000&&!done.length;i++){
+  const {events,run,order}=advance(w,w,{helm:null})
+  done.push(...events)
+  if(run)answered(w,w,run,order,executeCommand(w,{cmd:order.do[0],args:order.do[1]}))
+  for(const r of runsOf(w))if(r.say)said.add(r.say[1])
+  advanceTicks(w,60)
+ }
+ assert.ok(done[0]?.ok&&w.driver.tested,JSON.stringify(done))
+ for(const k of ['容器を焼いて','荷物を積み込んで','充電して'])assert.ok([...said].some(t=>t.includes(k)),[...said].join())
 }
 console.log('PASS 61 a dug-in conveyor, fired shells and a builder loading the mass driver')

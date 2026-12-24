@@ -1,5 +1,6 @@
 // Read-only surface instruments. The world passed here can be an old
 // station packet. No hidden terrain samples or authoritative plant state.
+import {fold} from './panel.mjs'
 import {builderLabel} from './builder-berths.mjs'
 import {icon,vehicleIcon} from './icons.mjs'
 import {rule,scheduled,PLANT} from './power.mjs'
@@ -99,7 +100,9 @@ export function instruments(w,D,bus){
  return items
 }
 export const machineId=o=>o?.kind==='equipment'?o.id:o?.kind==='builder'||o?.kind==='rover'?o.kind+o.id:o?.kind==='base'?'lander':null
-export function instrumentPanel(w,item,{button,D},bus,preview){
+// `jobs` are the buttons for whole jobs. With them the single controls move
+// into a section of their own.
+export function instrumentPanel(w,item,{button,D},bus,preview,jobs=''){
  const {id,name,description,state,circuit,flow,power,nominal}=item
  const rover=id.startsWith('rover'),i=rover?+id.slice(5):0,r=w.rovers[i]
  const row=(a,b)=>'<div class="spread wrap"><small>'+a+'</small><b>'+b+'</b></div>'
@@ -153,7 +156,9 @@ export function instrumentPanel(w,item,{button,D},bus,preview){
   id==='generator'?(w.equipment.reactor&&!w.realism.remote?'kit:reactor':'cargo:solar'):'cargo:'+id
  const picture=rover?vehicleIcon(w,'rover',i,name):id.startsWith('builder')?
   vehicleIcon(w,'builder',+id.slice(7),name):icon(device,name)
- return '<div class="spread"><h2>'+picture+name+'</h2>'+button('deselect','×','',false,D('Close','閉じる'))+'</div><p>'+description+'</p><h3>'+state+'</h3><p>'+flow+'</p>'+watts+
+ const head='<div class="spread"><h2>'+picture+name+'</h2>'+button('deselect','×','',false,D('Close','閉じる'))+'</div><p>'+description+'</p><h3>'+state+'</h3><p>'+flow+'</p>'
+ if(jobs)return head+watts+jobs+fold('hands',D('Detailed controls','詳細操作'),'<div class="flex wrap">'+controls+'</div>'+where+detail)
+ return head+watts+
   '<div class="flex wrap">'+controls+'</div>'+where+'<details><summary>'+(rover?D('Power & maintenance','給電と保守'):D('Details','詳細'))+'</summary>'+detail+'</details>'
 }
 export function cockpit(w,i,eta,{D,key,button,duration},pending){

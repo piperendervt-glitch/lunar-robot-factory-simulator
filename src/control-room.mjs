@@ -187,9 +187,11 @@ export function controlRoom(desk,detector,state={}){
    if(step.kits)detail+='<p class="detail">'+D('Still missing: ','まだ無い物：')+step.kits.map(name).join(D(', ','、'))+'</p>'
    if(step.kit)detail+='<p class="detail">'+D('Needed from Earth: ','地球から必要な物：')+itemName(step.kit,ja)+'</p>'
    const has=part=>shown.includes(part)&&text[part]
+   const job=ui.handOver?.(step)
    const list=kind==='trouble'?troubles(w,ctx.bus).length:kind==='refused'?0:listed(w,ctx).length
    return '<section>'+head+extra.join('')+(step.toward?line(phrases[step.toward]):'')+line(text.say[1])+detail+(has('how')?line(text.how[1]):'')+(has('why')?line(text.why[1]):'')+
     row(text.how&&!has('how')&&reply('how','How do I do that?','どうやるの？','hot'),
+     job&&button('easy:start:'+job,D('Leave it to us','おまかせで進める')),
      (step.spot||step.ring)&&reply('where','Where is it?','どこ？'),
      has('how')&&step.open&&reply('open',...openLabel(step),'hot'),
      text.why&&!has('why')&&reply('why','Why?','なぜ？'),

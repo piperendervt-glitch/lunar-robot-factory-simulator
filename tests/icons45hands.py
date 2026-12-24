@@ -216,6 +216,8 @@ def run(p, screenshot, lang, inspection=False):
         shot('type130')
 
     try:
+        # This run works the single controls, so windows open on that side.
+        p.add_init_script("localStorage.setItem('lrfs40.menus','\"detail\"')")
         p.goto(Path('play/LunarRobotFactorySimulator.html').resolve().as_uri(), timeout=90000)
         expect(p.locator('html')).to_have_attribute('lang', lang)
         click('startBase:advanced', '#home')

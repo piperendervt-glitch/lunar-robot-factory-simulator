@@ -17,6 +17,8 @@ with sync_playwright() as sw:
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.on('console', lambda m: errors.append(m.text[:300]) if m.type == 'error' else None)
+    # This run works the single controls, so windows open on that side.
+    page.add_init_script("localStorage.setItem('lrfs40.menus','\"detail\"')")
     page.goto(Path('play/LunarRobotFactorySimulator.html').resolve().as_uri())
     page.set_default_timeout(60000)
     def button(name):

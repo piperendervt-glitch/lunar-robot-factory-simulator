@@ -77,6 +77,8 @@ def start(browser, path):
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.on('console', lambda m: errors.append(m.text[:200]) if m.type=='error' else None)
     page.add_init_script(init)
+    # This run works the single controls, so windows open on that side.
+    page.add_init_script("localStorage.setItem('lrfs40.menus','\"detail\"')")
     page.goto(path.as_uri())
     page.wait_for_selector('#home')
     return page

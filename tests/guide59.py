@@ -40,7 +40,11 @@ with sync_playwright() as sw:
         fits()
 
     def fits():
-        box = page.locator('#call>*').first.bounding_box()
+        # The gold button for whole jobs stands above Earth Control's own.
+        for part in page.locator('#call>*:visible').all():
+            clear(part.bounding_box())
+
+    def clear(box):
         assert box['x'] >= 0 and box['y'] >= 0 and box['x'] + box['width'] <= size[0] and box['y'] + box['height'] <= size[1], box
         # It never covers the tabs or the buttons of the current mode.
         for other in ['#tabs', '#action', '#quick'] + (['#inspect', '#desk', '#mini', '#lesson', '#trail', '#steps'] if has('call') else []):

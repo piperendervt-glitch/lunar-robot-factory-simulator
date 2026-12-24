@@ -197,6 +197,8 @@ def check_terms(browser, report):
     page.on('pageerror', lambda exc: report['errors'].append(str(exc)))
     page.route('https://**/*', lambda route: route.abort())
     page.route('http://**/*', lambda route: route.abort())
+    # This run works the single controls, so windows open on that side.
+    page.add_init_script("localStorage.setItem('lrfs40.menus','\"detail\"')")
     page.goto(APP.resolve().as_uri())
     for key in ['startSettings', 'graphics', 'full', 'close', 'liftoff', 'skip', 'pause']:
         click(page, key)
@@ -227,6 +229,8 @@ def check_mode(browser, mode, report, args):
     page.on('pageerror', lambda exc: report['errors'].append(str(exc)))
     page.route('https://**/*', lambda route: route.abort())
     page.route('http://**/*', lambda route: route.abort())
+    # This run works the single controls, so windows open on that side.
+    page.add_init_script("localStorage.setItem('lrfs40.menus','\"detail\"')")
     page.goto(APP.resolve().as_uri())
     page.locator('#home').wait_for()
     cdp = page.context.new_cdp_session(page)
