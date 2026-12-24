@@ -1,5 +1,7 @@
 # 依頼41　リュウグウへの行き方、機体と帰還
 
+> `logs/` へのリンク先は開発用パソコンに残した測定記録と画像で、このリポジトリには入っていません。 / Links to `logs/` point to test records kept on the development computer. They are not in this repository.
+
 **地球から直接送ると、この日程では月から出す場合より重い機体を運べる。** 1,494 日目に出て 369 日飛ぶ例で、月の改装着陸機は 247.39 kg、地球の特大型は 1,411.85 kg まで。地球から送った 1,006.525 kg の機体で、密閉した試料 40 kg、うち炭素 5.680329 kg が月に着いた。炭素 100 kg はこの 1 便では届かない。同じ回収量を毎回確保できた場合で最少 18 往復。月発の既定なら最少 282 往復。どちらも連続して 100 kg を回収した実績ではない。
 
 [配布 HTML](../play/LunarRobotFactorySimulator.html) ・ [前回の世界と地図](ryugu40.md) ・ [最初の往復](ryugu39.md) ・ [仮定と出典](../MODEL.md) ・ [日本語と英語の一覧、変更前後](ryugu41-wording.md) ・ [録音待ちの原稿](voice-todo.md)

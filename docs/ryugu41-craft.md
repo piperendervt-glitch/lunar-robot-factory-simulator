@@ -1,5 +1,7 @@
 # 依頼41　リュウグウへ送る機体の比較
 
+> `logs/` へのリンク先は開発用パソコンに残した測定記録と画像で、このリポジトリには入っていません。 / Links to `logs/` point to test records kept on the development computer. They are not in this repository.
+
 月で機材を用意した基地から、既定の構成で**試料 2.5 kg、うち炭素 0.35502 kg** を月に持ち帰れた。1,494 日目に出発、1,863 日目に到着、1,887 日目に帰りの便が出発し、2,137 日目に月に着いた。試料は密閉したまま。含まれる炭素の実際の分離や精製には別の設備が要る。
 
 [月発の構成](../logs/ryugu41/craft-ja.png) ・ [地球発の構成](../logs/ryugu41/craft-heavy-ja.png) ・ [英語 800 × 560](../logs/ryugu41/craft-en.png) ・ [英語 390 × 760](../logs/ryugu41/craft-en-small.png) ・ [仮定と式](../MODEL.md) ・ [探索結果](../logs/ryugu41/search.json)

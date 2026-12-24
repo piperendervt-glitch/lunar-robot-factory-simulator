@@ -1,5 +1,7 @@
 # 依頼51　月面の機体と設備の材質
 
+> `logs/` へのリンク先は開発用パソコンに残した測定記録と画像で、このリポジトリには入っていません。 / Links to `logs/` point to test records kept on the development computer. They are not in this repository.
+
 写実の「材質の作り」（英語は Manufactured surfaces、保存キーは `photoFinish`）を入れると、新品の板の割り付け、留め具、角の丸み、加工の目や布と膜の反射が見える。太陽に対する機体の向きや視線で見え方が変わる。最高以下と VR は既定で切、自動選択の候補も従来どおり。世界の計算、保存版40、写真原本、形状と衝突判定に変更はない。
 
 ## 参考にした作り方

@@ -2,7 +2,17 @@ Project provenance (first-party)
 Wave plate lab — simulation and examples adapted from the project owner's
 separate LUNA 60 3D project. Rendering uses the Three.js version listed below.
 
+Audio (not under the MIT License)
+Music, sound effects and voices in src/audio were made with ElevenLabs. They may be
+shared as part of this game, not extracted for other uses or sound libraries.
+Terms: src/audio/LICENSE.txt in the source repository.
+
 Third-party credits
+
+Lunar south pole terrain — NASA / LRO / LOLA
+Lunar Reconnaissance Orbiter, Lunar Orbiter Laser Altimeter, PDS data set
+LRO-L-LOLA-4-GDR-V1.0, product LDEM_875S_20M. Public data, resampled for the simulator.
+https://imbrium.mit.edu/DATA/LOLA_GDR/POLAR/IMG/
 
 Ryugu shape model — ISAS/JAXA
 Hayabusa2, SHAPE_SFM_49k_v20180804.obj, Watanabe et al. (2019),

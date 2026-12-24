@@ -1,5 +1,7 @@
 # 依頼 34　初便から最初の月産部材まで
 
+> `logs/` へのリンク先は開発用パソコンに残した測定記録と画像で、このリポジトリには入っていません。 / Links to `logs/` point to test records kept on the development computer. They are not in this repository.
+
 [配布用 HTML](../play/LunarRobotFactorySimulator.html) · [新旧の画像と全 17 段](comparison34.html) · [全契約の結果](through34.md) · [音源と追加希望](audio-list.md)
 
 2026 年 12 月 20 日。Windows 版 Chrome 159.0.8154.110、GeForce RTX 5060 Ti、1,280 × 720 でローカルの単一 HTML を検査した。映像、管制音声と手ほどきの計測には配布版を使用。画像は同じ飛行位置で静止できる検査版を使った。

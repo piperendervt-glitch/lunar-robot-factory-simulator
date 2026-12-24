@@ -1,5 +1,7 @@
 # 永久影へ送って、電池の減りと救出を確かめる
 
+> `logs/` へのリンク先は開発用パソコンに残した測定記録と画像で、このリポジトリには入っていません。 / Links to `logs/` point to test records kept on the development computer. They are not in this repository.
+
 配布用 HTML をオフラインの Chrome で開き、マウスとキーで操作した。操作の記録と画像は [自動退避を入れた便](../logs/hands38/on.txt)、自動退避を切って [電池切れ直後に救出した便](../logs/hands38/off.txt)、[電池が傷むまで待った便](../logs/hands38/cold.txt) に分けた。各行の先頭はブラウザーを操作し始めてからの実時間で、月面の経過時間は `body:` の「経過時間」にある。
 
 ## 再現方法

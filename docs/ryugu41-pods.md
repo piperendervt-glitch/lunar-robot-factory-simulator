@@ -1,5 +1,7 @@
 # リュウグウから月へ届いた密閉容器
 
+> `logs/` へのリンク先は開発用パソコンに残した測定記録と画像で、このリポジトリには入っていません。 / Links to `logs/` point to test records kept on the development computer. They are not in this repository.
+
 月に届いた時点で、年間の取り組みの炭素量に含まれる。基地の倉庫にはまだ届いていない。着地点、運ぶ機体、倉庫のどこにある場合も、同じ帰還便の番号で中身を調べられる。
 
 ## 運ぶ

@@ -1,5 +1,7 @@
 # 初便の出来事、飛行経路と建設の初回描画
 
+> `logs/` へのリンク先は開発用パソコンに残した測定記録と画像で、このリポジトリには入っていません。 / Links to `logs/` point to test records kept on the development computer. They are not in this repository.
+
 ## 発声表
 
 旧版は映像の時計が 8.00 秒を指すと「上昇を確認」と読み上げた。標準積荷の計算では点火から 1.0 秒、高度はまだ [約 2.1 m](../logs/35/flight/rising.png)。追尾するカメラでは発射台や水煙と機体の下端が重なって見える。さらに、描画を間引いたフレームでも音を開始できた。

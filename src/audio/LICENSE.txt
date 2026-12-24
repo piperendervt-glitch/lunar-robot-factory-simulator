@@ -1,0 +1,26 @@
+Audio license
+
+The music, sound effects and voices in this folder were made for Lunar Robot
+Factory Simulator with ElevenLabs. They are NOT covered by the MIT License of
+this repository.
+
+You may:
+- copy and share them, unchanged, as part of this game or of a modified version
+  of it, including inside the built HTML file.
+
+You may not:
+- extract them for use in other works, or offer them on their own or as part of
+  a sound or music library.
+
+Use is also subject to the ElevenLabs terms: https://elevenlabs.io/terms-of-use
+If you need other audio in a fork, replace the files and run "npm run build".
+
+Provided as is, without warranty.
+Copyright (c) 2026 piperendervt-glitch
+
+音声の利用条件
+
+このフォルダーのBGM、効果音、声は、このゲームのためにElevenLabsで作ったものです。
+リポジトリのMIT Licenseの対象外です。このゲーム（改造版を含む）の一部として、その
+まま配布できます。取り出して別の作品に使うこと、単独または素材集として配ることは
+できません。

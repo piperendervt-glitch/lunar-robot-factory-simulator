@@ -1,5 +1,7 @@
 # 依頼38　永久影での待機と救出、便ごとのローバーの選択
 
+> `logs/` へのリンク先は開発用パソコンに残した測定記録と画像で、このリポジトリには入っていません。 / Links to `logs/` point to test records kept on the development computer. They are not in this repository.
+
 既定の 01 を地図で (168, −244) m へ送った。**約 15 時間半後は 55%、0.66 / 1.20 kWh**。同じとき日なたに停めた 02 は 100%。自動退避を切った 01 は到着を確認してから約 34.52 時間で空になった。さらに約 174.78 時間放置すると電池の容量が半減した。
 
 [地図の予測](../logs/rover38/stay.png) ・ [現在地での予測](../logs/rover38/fleet.png) ・ [実操作、全画像と録音の確認](rover38-hands.md) ・ [機体ごとの積み込み](rover38-config.md) ・ [機体の比較](rover38-search.md)

@@ -1,3 +1,5 @@
+> `logs/` へのリンク先は開発用パソコンに残した測定記録と画像で、このリポジトリには入っていません。 / Links to `logs/` point to test records kept on the development computer. They are not in this repository.
+
 ### 依頼31　後半基地での負荷測定
 
 入門の測定専用基地。初便からの達成記録には使わない。居住区の覆い25部材、格納庫139棟、敷板2枚で合計1,000部材。連結した軌道5本は各2,000 m、合計10 km。住民4人が滞在し、回収車9台、結合機2台、軌道台車9台で機体20台。台車は待機、回収車は採掘・走行を含む。保存は [測定用データ](../logs/perf31/base.json)。`node tests/perf31.mjs after` と `python tests/perf31.py after` で再測定できる。測定用データも作り直すときだけ前者に `--rebuild` を付ける。

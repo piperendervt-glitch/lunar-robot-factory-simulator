@@ -1,5 +1,7 @@
 # 写実の描画と比較
 
+> `logs/` へのリンク先は開発用パソコンに残した測定記録と画像で、このリポジトリには入っていません。 / Links to `logs/` point to test records kept on the development computer. They are not in this repository.
+
 **設定 → 画質・全画面 → 写実（Photoreal）** で選ぶ。最初の自動計測も再計測も低・中・高・最高の4段階から選ぶ。VR は従来通り独立した手動設定。画質は端末の `lrfs40.graphics` にだけ記録する。9番目の「砂ぼこりと使用の跡」は写実を選ぶと入になる。追加前のカスタム設定を読み込んだ場合は切のまま。
 
 [全14画角と機能別の比較を開く](../logs/photo49/index.html)　各組の左が変更前、右が変更後。画質名から原寸の PNG、各表の増分からその機能だけを切り替えた比較を開ける。

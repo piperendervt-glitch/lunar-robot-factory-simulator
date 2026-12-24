@@ -1,5 +1,7 @@
 # 依頼38　同じ仕事でローバーを比較する
 
+> `logs/` へのリンク先は開発用パソコンに残した測定記録と画像で、このリポジトリには入っていません。 / Links to `logs/` point to test records kept on the development computer. They are not in this repository.
+
 初便の既定は依頼37と同じ中型のまま。近場で繰り返し掘る機体、永久影で長く待つ機体、補給便の荷物を取りに行く機体を別々に選んだ。どれも通信の中継、カメラ、照明、保温、腕を装備する。選択後も各項目を変更できる。
 
 | 構成 | 車体 | 荷台 kg | 刃幅 cm | 駆動 W | 電池 kWh | 太陽電池 m² | 質量 kg | 78 K で満充電から休眠 h |

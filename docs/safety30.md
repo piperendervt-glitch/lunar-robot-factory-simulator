@@ -1,3 +1,5 @@
+> `logs/` へのリンク先は開発用パソコンに残した測定記録と画像で、このリポジトリには入っていません。 / Links to `logs/` point to test records kept on the development computer. They are not in this repository.
+
 ### 受け入れ点検と居住区の使い分け
 
 依頼27・28の基準を次のように更新した。いずれも**ゲーム上の仮定**で、実際の防護基準や医学的判定ではない。発注、工事、退避、補給、再開を自動では行わない。

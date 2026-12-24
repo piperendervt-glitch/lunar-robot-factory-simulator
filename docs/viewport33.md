@@ -1,5 +1,7 @@
 # 全画面と拡大表示の検査
 
+> `logs/` へのリンク先は開発用パソコンに残した測定記録と画像で、このリポジトリには入っていません。 / Links to `logs/` point to test records kept on the development computer. They are not in this repository.
+
 2026-12-20、Windows の Chrome 159.0.8154.110 をヘッドレスで使用。日本語、通常版 `play/LunarRobotFactorySimulator.html`、新しいブラウザープロファイルで、最初の画面 → 打ち上げの詳細設定 → 戻る → 打ち上げ → スキップ → 着陸直後の手ほどきへ進んだ。
 
 ## 検査範囲

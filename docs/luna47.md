@@ -1,5 +1,7 @@
 # 依頼47　波で判定する板の実験室
 
+> `logs/` へのリンク先は開発用パソコンに残した測定記録と画像で、このリポジトリには入っていません。 / Links to `logs/` point to test records kept on the development computer. They are not in this repository.
+
 [通常版](../play/LunarRobotFactorySimulator.html) のタイトル、月面の「生産 → 材料の加工・機械の製造と実験ノート」、建設一覧の生産分類で「波で判定する板の実験室」を選ぶ。英語では Wave plate lab。どの入口からも同じ初期設定で開く。
 
 ## 最初に見る例

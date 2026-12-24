@@ -1,5 +1,7 @@
 # 依頼46　上空の出発点と試料の回収
 
+> `logs/` へのリンク先は開発用パソコンに残した測定記録と画像で、このリポジトリには入っていません。 / Links to `logs/` point to test records kept on the development computer. They are not in this repository.
+
 ## タイトルの4地点
 
 「発展した基地」「送り出しの準備が整った基地」の収録データは版38のまま。読み込んだ世界の版番号だけを元に戻して JSON にし、同梱データを展開したバイト列と全体を照合した。発展した基地から準備済みの基地までの[再走でも保存内容が一致した](../logs/ryugu46/starts/verify.log)。

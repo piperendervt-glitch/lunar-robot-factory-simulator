@@ -1,5 +1,7 @@
 # World model, rules and evidence
 
+> `logs/` へのリンク先は開発用パソコンに残した測定記録と画像で、このリポジトリには入っていません。 / Links to `logs/` point to test records kept on the development computer. They are not in this repository.
+
 Version 0.10 is built world first. `src/physics.mjs` is a small simulation of the place: where the Sun and Earth are, how warm the ground is, how a wheel grips regolith, what a footing or a joint carries, what it costs in energy to sinter a kilogram. It knows nothing about scores or unlocks. `src/sim.mjs` is the game: it owns the robots, the factory and the tutorial, and wherever it can it asks the world layer instead of using a tuned timer or a unit count. `src/solar.mjs` traces light in deck coordinates. `src/power.mjs` builds the electrical loads and the thermal links. `src/masonry.mjs` handles section mass, tolerances and assembly work. `src/structure.mjs` resolves forces, moments, temperatures and failure. `src/view.mjs` draws the result.
 
 The world layer uses SI units. Every expected number in `tests/physics.mjs` is worked out by hand in a comment next to the check.

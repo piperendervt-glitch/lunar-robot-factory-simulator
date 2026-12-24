@@ -1,5 +1,7 @@
 # ローバーの構成と航続距離　依頼37
 
+> `logs/` へのリンク先は開発用パソコンに残した測定記録と画像で、このリポジトリには入っていません。 / Links to `logs/` point to test records kept on the development computer. They are not in this repository.
+
 最初の画面で「打ち上げ」を押すと、**中型、荷台200 kg、幅60 cmのバケット、電池1.2 kWh、側面と後面の計3枚、駆動500 W** で始まる。南極の低い太陽に合わせ、左右と後ろに太陽電池を立てた。着陸直後の同じ姿勢で、側面3枚は約223 W、上向き1枚は約3 W。正面から光が来れば後面は発電しない。
 
 [初便の構成](../logs/rover37/rover-config.png)・[補給便](../logs/rover37/rover-supply.png)・[月の組立機](../logs/rover37/rover-moon.png)・[各機体の外形と撮影手順](rover37-view.md)・[設計値の仮定と出典](../MODEL.md)
