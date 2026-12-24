@@ -1689,6 +1689,7 @@ export function view(canvas){
    const rollOut=ramp(7.5,9)
    let {x,y,a}=r
    if(!land){y=BAY.y+garage.position.y+(y-BAY.y)*rollOut;a=-pi/2}
+   const hx=Math.cos(a),hy=Math.sin(a),ship=r.ramp&&w.landers[r.ramp.index]
    stance(f,r,x,y,a)
    const {m,shell,wrist:tool,pv}=f.equip(r,s,!land)
    if(weather&&pv)weatherVertices(pv.geometry,'array')

@@ -232,7 +232,7 @@ function event(w,s){w.events.push(s);if(w.events.length>10)w.events.shift()}
 const abs=Math.abs,eq=(a,b)=>abs(a-b)<.001,near=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 import {touch,jointId,joined} from './frame-links.mjs'
 import {pose} from './deck-pose.mjs'
-import {level,onRaft,yardView,yardPose,yardOf,yardCells,yardBlocked,everyCell,linked,raftLoads} from './yards.mjs'
+import {level,onRaft,yardView,yardPose,yardOf,yardCells,yardBlocked,linked} from './yards.mjs'
 export {pose}
 export const headroom=(w,c)=>!w.cells.some(b=>b!==c&&b.x===c.x&&b.y===c.y&&b.z>c.z&&b.z-b.h<c.z+.74)
 export const FOOT={offset:.445,r:.085}, LEGS=[{x:-1.93,r:.254},{x:-6.88,r:.29}]
