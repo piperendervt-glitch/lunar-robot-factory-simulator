@@ -2858,8 +2858,9 @@ function guideButtons(cmd,value,key){
  else return false
  return finish()
 }
-// Finding things: the map, pins and what is selected.
-function findButtons(cmd,value,key){
+// Finding things: the map, pins and what is selected. key() in here is the helper
+// that names a shortcut, so there is no parameter of that name.
+function findButtons(cmd,value){
  if(cmd==='where'){
   const frame=value==='build'&&w.cells[0]
   const p=frame||visibleObjects.find(a=>a.id===value)
