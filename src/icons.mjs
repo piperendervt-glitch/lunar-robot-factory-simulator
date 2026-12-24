@@ -12,6 +12,7 @@ export function icon(key,label,design){
 
 export function townIcon(w,p,label){
  const {kind,material,shell,window,insulated,sand,method,depth,rot,entryFace,support,use,index}=p
+ if(kind==='yard')return icon('shape:frame',label,{h:p.h||1,structure:w.realism.structure})
  const pieces=kind==='blueprint'?w.blueprints[index]?.pieces:undefined
  if(kind==='blueprint'&&!pieces)return ''
  return icon('town:'+kind,label,{kind,material,shell,window,insulated,sand,method,depth,rot,entryFace,support,use,pieces})

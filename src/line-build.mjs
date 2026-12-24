@@ -151,7 +151,7 @@ export function lineQuote(w,kind,waypoints,options={}){
   l.hopper={kg:0,ice:0}
  }
  if(kind==='rope'&&(podBlocked(w,first.x,first.y,.6)||l.spans.some(({b})=>podBlocked(w,b.x,b.y,.6))))l.err='site'
- if(kind!=='rope'&&points.some(p=>podBlocked(w,p.x,p.y,.6)||kind!=='grid'&&yardBlocked(w,p.x,p.y,.6)||p.x> -8.4&&p.x<.35&&Math.abs(p.y)<1.84||
+ if(kind!=='rope'&&points.some(p=>podBlocked(w,p.x,p.y,.6)||yardBlocked(w,p.x,p.y,.6)||p.x> -8.4&&p.x<.35&&Math.abs(p.y)<1.84||
    !o.buried&&driverFootprint(w,p.x,p.y,.6,true)||w.landers.some(b=>dist(p,b)<1.6)||
    w.winter.towers.some(t=>dist(p,t)<1.25&&Math.min(dist(end,t),dist(first,t))>2)||
    w.fission&&dist(p,w.fission)<1.2&&Math.min(dist(end,w.fission),dist(first,w.fission))>2))l.err='site'

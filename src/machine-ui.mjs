@@ -14,6 +14,7 @@ import {spaceDoseRate} from './reactor.mjs'
 import {items,itemName} from './manifest.mjs'
 import {PLANT,specs} from './power.mjs'
 import {roverModel} from './rover.mjs'
+import {everyCell} from './yards.mjs'
 import {icon,vehicleIcon} from './icons.mjs'
 import {machineTabs,partIcon,partSource,sourceTitle} from './production-items.mjs'
 
@@ -250,7 +251,7 @@ function exchangePanel(w,b,kind,id,{D,button,ja,duration}){
 function selectedBill(w,kind,id,{D,name,ja}){
  if(kind==='plan')return metalQuote(w,id).machine
  if(kind==='stock')return w.metal.returns?.[id]?.at(-1)?.machine
- const cell=kind==='cell'&&w.cells.find(c=>String(c.id)===String(id))
+ const cell=kind==='cell'&&everyCell(w).find(c=>String(c.id)===String(id))
  const r=kind==='rover'&&w.rovers[id]
  if(w.health?.[kind+id]?.stripped||kind==='builder'&&w.lost.includes(Number(id)))return null
  const built=r?.machine||cell?.machine||kind==='builder'&&w.metal.builders[id]
@@ -340,7 +341,7 @@ export function billPanel(w,kind,id,ui){
    '補給質量あたり台数は地球製の完成機と搭載した地球製部品の質量比。加工で残った材料・梱包・運用中の交換分は別です。')+'</small>':''
  const index=kind==='cell'?'#'+id:kind==='rover'?String(+id+1).padStart(2,'0'):kind==='builder'?builderLabel(+id):''
  const title=b.title||metalName(b.id,ja)
- const key=b.id?'metal:'+b.id:kind==='cell'?'kit:'+w.cells.find(c=>String(c.id)===String(id)).k:'cargo:'+(kind==='equipment'?id:kind)
+ const key=b.id?'metal:'+b.id:kind==='cell'?'kit:'+everyCell(w).find(c=>String(c.id)===String(id)).k:'cargo:'+(kind==='equipment'?id:kind)
  const picture=kind==='rover'||kind==='builder'?vehicleIcon(w,kind,+id,title):icon(key,title)
  return '<section id="partsBill">'+
   '<div class="spread wrap"><strong>'+picture+title+' '+index+'</strong><small>'+

@@ -27,6 +27,8 @@ export const bodies=(w,base)=>[{w,cells:w.cells,body:base??pose(w)},
 // World footprints for sites, routes and maps. Tilt is far below a wheel.
 const world=(y,c)=>({...c,x:c.x+y.x,y:c.y+y.y,z:c.z+y.z})
 export const yardCells=w=>(w.yards||[]).flatMap(y=>y.cells.map(c=>world(y,c)))
+// Where one cell is on the ground, whichever frame it belongs to.
+export const placed=(w,c)=>{const y=c&&yardOf(w,c.id);return y?world(y,c):c}
 export const standing=w=>w.yards?.length?w.cells.concat(yardCells(w)):w.cells
 // A rover drives under a deck only where its mast clears it.
 export const HEADROOM=1.9
@@ -38,6 +40,12 @@ export function yardBlocked(w,x,y,r){
   if(dx<r&&dy<r&&Math.hypot(dx,dy)<r)return true
  }
  return false
+}
+// Where the crew ends a cable: beside the frame, on the side it comes from.
+export function yardEnd(w,y,from){
+ const far=p=>Math.hypot(p.x-from.x,p.y-from.y)
+ return y.cells.flatMap(c=>[[1.3,0],[-1.3,0],[0,1.3],[0,-1.3]].map(([dx,dy])=>({x:y.x+c.x+dx,y:y.y+c.y+dy})))
+  .filter(p=>!yardBlocked(w,p.x,p.y,.7)).sort((a,b)=>far(a)-far(b))[0]
 }
 // Bare feet and rafts take their share of a yard's weight. The raft is
 // checked with it, so a soft footing sinks under what was put on it.

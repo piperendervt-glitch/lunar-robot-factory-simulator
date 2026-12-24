@@ -148,6 +148,17 @@ export function buildPower(w,q,D,who=-1,stages=[]){
  if(who<0)who=suggestedBuilder(w)
  if(who>=w.equipment.builder||w.lost.includes(who))return '<span class="energy-alert">'+D('Assign an available builder.','使用できる結合ロボットを選択してください。')+'</span>'
  const before=rates(w)
+ if(q.yard!=null){
+  const live=!!yardLine(w,{id:q.yard}),rated=specs[q.k]?.kw
+  return '<div class="energy-build">'+(q.cost?(()=>{
+   const state={...w,feed:Math.max(0,w.feed-q.cost)},after={...state,lineWork:{town:true,phase:'print',left:1,plan:{},bays:[],who}}
+   const l=rates(after).loads.find(v=>v.id==='furnace')
+   stages.push({id:'furnace',kw:l?.kw||0,blocked:!l?.enabled,limited:l?.fraction<1})
+   return powerChange(before,after,D,D('Sintering','焼結中'))
+  })():'')+(!q.k?'':'<small>'+(live?D('Joins the base supply through the power link.','連系線を通して基地とつながります。'):
+   D('Not connected to the base yet. Lay a power link to this frame to use it.','まだ基地と電線がつながっていません。使うには、このフレームまで連系線を敷きます。'))+
+   (rated<0?' '+D('Rated ','定格 ')+num(-rated)+' kW':'')+'</small>')+'</div>'
+ }
  const coat=q.k==='film'?w.rolledDust?.at(-1):q.k==='mirror'?w.mirrorDust?.at(-1):null
  const job={...q,who,p:1,phase:'grip',dest:{...q.dest,id:q.k?q.id:w.uid},
   ...w.metal?.returns?.[q.k]?.at(-1),...(Array.isArray(coat)?{plantDust:coat}:coat)}

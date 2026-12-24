@@ -208,6 +208,8 @@ import {townView} from './town-view.mjs'
 import {openTrench} from './underground-view.mjs'
 import {deckGround} from './building-space.mjs'
 import {townTour} from './town-walk.mjs'
+import {yardOf,everyCell} from './yards.mjs'
+import {inHand} from './yard-build.mjs'
 import {printing,trackShader} from './track-surface.mjs'
 function landscape(s){
  const put=(o,x,y,z)=>{s.add(o);return loc(o,x,y,z)}
@@ -490,6 +492,8 @@ export function view(canvas){
   add(o,halo(0x72cfff,1.15,3))
   return o
  }
+ // A yard keeps its own attitude. Its parts hang from a group of their own.
+ const decks=new Map(),yardPlan=group3(scene),firstSeat=new T.Object3D()
  const lattice=group3(base),boxes=new Map(),tileGeom=new T.BoxGeometry(.975,.975,1)
  const tileMat=new T.MeshBasicMaterial({visible:false})
  let cargo=pack(H.cargo),wingGeom=pack(H.wing)
@@ -646,17 +650,37 @@ export function view(canvas){
   if(o.face?.userData.detached)o.face.geometry.dispose()
   o.removeFromParent();o.geometry.dispose();o.sheet?.geometry.dispose();o.wing?.geometry.dispose()
  }
+ function poseDeck(o,b){
+  o.position.set(0,0,-(b.sink||0));o.rotation.set(b.roll||0,b.pitch||0,0)
+  if(b.tip){
+   const pivot=V(b.tip.x,b.tip.y,b.tip.z),q=tipRotation(b.tip)
+   o.position.sub(pivot).applyQuaternion(q).add(pivot)
+   o.quaternion.premultiply(q)
+  }
+  o.position.add(V(b.x,b.y,b.z));o.updateMatrixWorld()
+ }
+ function yardDecks(w){
+  for(const [id,o] of decks)if(!w.yards?.some(y=>y.id===id)){o.removeFromParent();decks.delete(id)}
+  for(const y of w.yards||[]){
+   if(!decks.has(y.id)){
+    const o=group3(scene)
+    o.lattice=group3(o);decks.set(y.id,o)
+   }
+   poseDeck(decks.get(y.id),y)
+  }
+ }
+ const seatOf=(w,c)=>decks.get(yardOf(w,c.id)?.id)||noseDeck
  const frameOf=(w,c)=>({...c,k:'',shape:w.realism.structure||c.metal||c.localTie||c.fiberTie?c.shape||'frame':null})
  function frameMesh(w,c){
   let f=frames.get(c.id)
-  if(!f){f=tag(make(noseDeck,()=>{}),'cell',c.id);frames.set(c.id,f)}
+  if(!f){f=tag(make(seatOf(w,c),()=>{}),'cell',c.id);frames.set(c.id,f)}
   setup(f,frameOf(w,c))
   return f
  }
  function installPart(cache,parent,d,attached){
   const previous=cache.get(d.id)
   if(previous)discard(previous)
-  const o=make(parent,()=>{})
+  const o=make(typeof parent==='function'?parent(d):parent,()=>{})
   setup(o,d);cache.set(d.id,o)
   tag(o,attached?'cell':'debris',d.id)
   if(foldout(d.k))o.tracker=tracker(o,d.k)
@@ -773,22 +797,60 @@ export function view(canvas){
   o.userData.work=key
   articulate(o,()=>member(d,progress))
  }
- function toolAt(job,p,drive,tighten,release,travel=0,staged=false){
-  driver.visible=true
-  loc(driver,p[0],p[1],p[2]-.069)
+ function toolAt(job,p,drive,tighten,release,travel=0,staged=false,tool=driver){
+  tool.visible=true
+  loc(tool,p[0],p[1],p[2]-.069)
   const kit=staged&&job.tie
   const kind=['tool',memberKey(job),job.access,kit].join(':'),work=[drive,tighten,release,travel].join()
   const makeTool=()=>{
    fittingTool(job,drive,tighten,release,travel)
    if(kit)stays(job,0)
   }
-  if(driver.userData.kind!==kind){
-   driver.geometry.dispose()
-   driver.geometry=pack(makeTool)
-   bind(kind,[driver])
-   driver.userData.kind=kind
-  }else if(driver.userData.work!==work)articulate(driver,makeTool)
-  driver.userData.work=work
+  if(tool.userData.kind!==kind){
+   tool.geometry.dispose()
+   tool.geometry=pack(makeTool)
+   bind(kind,[tool])
+   tool.userData.kind=kind
+  }else if(tool.userData.work!==work)articulate(tool,makeTool)
+  tool.userData.work=work
+ }
+ // The crew arm on the rover. It holds the part ahead of its shoulder on the
+ // road, turns it into the frame's axes, lets it down and drives the keys.
+ const held=make(scene,()=>{}),heldTool=make(scene,()=>{})
+ function crewArm(hand,o,v,rest){
+  const d=hand.part,top=d.k?0:d.h,[offset,grip]=H.grasp(d),s=hand.step
+  const hold=[v[0]+.72,0,v[2]+.62+top]
+  let at=hold,turn=new T.Quaternion(),p
+  const shown=!hand.off||s<.4
+  if(hand.yard){
+   // Before the first frame is down there is only the place meant for it.
+   const deck=decks.get(hand.yard.id)||firstSeat
+   if(deck===firstSeat)poseDeck(firstSeat,hand.yard)
+   o.updateMatrixWorld()
+   const film=d.k==='film'?filmOffset(d):0
+   const to=o.worldToLocal(deck.localToWorld(V(d.x,d.y+film,d.z))).toArray()
+   const end=o.quaternion.clone().invert().multiply(deck.quaternion),f=clamp(s/.4)
+   at=via([hold,[to[0],to[1],Math.max(hold[2],to[2]+.35)],to],f)
+   turn.slerp(end,smooth(f))
+  }
+  const wrist=at=>V(offset,0,grip-top).applyQuaternion(turn).add(V(...at)).toArray()
+  p=wrist(at)
+  if(s>.7)p=via([p,[p[0],p[1],p[2]+.3],rest],(s-.7)/.3)
+  held.visible=shown
+  if(held.parent!==o)o.add(held,heldTool)
+  if(held.tracker&&(!shown||d.k!==held.tracker.kind)){held.tracker.dispose();delete held.tracker}
+  const work=clamp((s-.4)/.3)
+  if(shown){
+   setup(held,d)
+   loc(held,...at);held.quaternion.copy(turn)
+   if(d.shape&&!d.k&&d.links?.length)actuate(held,d,{drive:clamp(2*work),tighten:clamp(2*work-1)})
+   if(foldout(d.k))(held.tracker??=tracker(held,d.k)).pose(work,V(0,0,1),d)
+  }
+  if(d.shape&&!d.k&&s<=.7){
+   toolAt(d,p,clamp(2*work),clamp(2*work-1),0,0,false,heldTool)
+   heldTool.quaternion.copy(turn)
+  }
+  return p
  }
  let door=0
  // Point at fraction s of the way along a polyline, by length.
@@ -822,6 +884,25 @@ export function view(canvas){
     mesh.userData.kind=part(d)
    }
    loc(mesh,d.x,d.y+(d.k==='film'?filmOffset(d):0),d.z)
+  }
+ }
+ // The whole rectangle of a separate frame, as it will come to rest.
+ function drawYardPlan(q){
+  const cells=q?.yard?.cells||[]
+  yardPlan.visible=cells.length>0
+  if(!cells.length)return
+  poseDeck(yardPlan,{...q.yard,...q.pose})
+  yardPlan.ink??=new T.MeshBasicMaterial({transparent:true,opacity:.4,depthWrite:false})
+  yardPlan.ink.color.set(q.err?0xff3523:q.warnings.length?0xffa321:0x38ff89).multiplyScalar(SENSOR/6)
+  const kind=part(cells[0])
+  if(yardPlan.kind!==kind){
+   yardPlan.shape?.dispose()
+   yardPlan.shape=pack(()=>shape(cells[0]));yardPlan.kind=kind
+  }
+  for(let i=0;i<Math.max(cells.length,yardPlan.children.length);i++){
+   const o=yardPlan.children[i]||add(yardPlan,new T.Mesh(yardPlan.shape,yardPlan.ink)),c=cells[i]
+   o.visible=!!c;o.geometry=yardPlan.shape
+   if(c)loc(o,c.x,c.y,c.z)
   }
  }
  // Reuse the same geometry as installed equipment. No new physical part
@@ -1318,21 +1399,32 @@ export function view(canvas){
   stain(garage.geometry,'garage',w)
   shutter.forEach((o,index)=>stain(o.geometry,'shutter',w,{index}))
   stain(hopper.geometry,'hopper',w)
-  const sig=w.cells.map(c=>[c.id,c.x,c.y,c.z,part(frameOf(w,c))].join(':')).join(',')
+  yardDecks(w)
+  const all=everyCell(w),hand=land&&w.yards||land&&w.lineWork?.frame?inHand(w):null
+  held.visible=heldTool.visible=false
+  // A part on its way off is drawn in the gripper, not in its old place.
+  const lifted=hand?.off&&hand.step<.4?hand.part:null
+  const sig=all.map(c=>[c.id,c.x,c.y,c.z,part(frameOf(w,c))].join(':')).join(',')
   if(sig!==prev){
    prev=sig;lattice.clear();boxes.clear()
+   for(const o of decks.values())o.lattice.clear()
    for(const [id,o] of frames)if(!cell(w,id)){
     o.removeFromParent();o.geometry.dispose();frames.delete(id)
    }
-   for(const c of w.cells){
+   for(const c of all){
     const f=frameMesh(w,c)
     loc(f,c.x,c.y,c.z)
-    let o=add(lattice,new T.Mesh(tileGeom,tileMat),c.x,c.y,c.z-c.h/2)
+    let o=add(seatOf(w,c).lattice||lattice,new T.Mesh(tileGeom,tileMat),c.x,c.y,c.z-c.h/2)
     o.scale.z=c.h;o.userData.id=c.id;boxes.set(c.id,o)
    }
   }
-  for(const c of w.cells)stain(frames.get(c.id).geometry,'frame',c)
-  syncParts(equipment,noseDeck,w.cells,true)
+  for(const c of all){
+   const f=frames.get(c.id)
+   f.visible=lifted!==c||!!c.k
+   stain(f.geometry,'frame',c)
+  }
+  syncParts(equipment,d=>seatOf(w,d),all,true)
+  for(const [id,o] of equipment)o.visible=lifted?.id!==id
   syncParts(fallen,scene,w.debris,false)
   deployFilm(j)
   // Arrays face the Sun while any of the disc is up, then park flat.
@@ -1340,9 +1432,20 @@ export function view(canvas){
   const incident=mirrors(w,busState,j,n)
   relay.render(u.graphics)
   if(u.clean)rays.visible=false
-  for(const o of equipment.values())if(o.wing)faceNormal(o.wing,n)
+  // Each yard tracks the Sun in its own axes.
+  const sunward=new Map([[noseDeck,n]])
+  for(const y of w.yards||[]){
+   const o=decks.get(y.id)
+   sunward.set(o,y.tip?V(0,0,1):V(s.x,s.y,s.z).normalize().applyQuaternion(o.quaternion.clone().invert()))
+   for(const c of y.cells)equipment.get(c.id)?.tracker?.pose(1,sunward.get(o),c)
+  }
+  for(const o of equipment.values())if(o.wing)faceNormal(o.wing,sunward.get(o.parent)||n)
   shipEquipment(w,n,ramp)
   let sel=cell(w,u.sel)||w.cells[0]
+  const seat=sel?seatOf(w,sel):noseDeck,rail=seat===noseDeck?base:seat
+  if(highlight.parent!==rail)rail.add(highlight,ghost,preview)
+  if(reading.parent!==seat)seat.add(reading)
+  drawYardPlan(land&&!u.observe&&!u.clean?u.buildPreview:null)
   drawPlans(w,land&&!u.clean&&!u.observe)
   preview.visible=false
   highlight.visible=ghost.visible=land&&!u.clean&&!w.tip&&u.mode==='build'&&!!sel
@@ -1356,7 +1459,7 @@ export function view(canvas){
    const q=u.preview,d=q?.dest
    if(!d||!u.detached&&(j&&u.sel===j.id&&q.dir===j.dir&&q.k===j.k||q.k&&q.k===sel.k))ghost.visible=false
    else{
-    const volume=envelope(d),normal=q.k==='mirror'||q.k==='reflector'?V(...mirrorBeam(w,d).normal):n
+    const volume=envelope(d),normal=q.k==='mirror'||q.k==='reflector'?V(...mirrorBeam(w,d).normal):sunward.get(seat)||n
     ghost.quaternion.identity()
     loc(ghost,volume.x,volume.y,volume.z)
     ghost.scale.set(volume.width,volume.depth,volume.h)
@@ -1395,6 +1498,25 @@ export function view(canvas){
   }
   stopped.visible=driver.visible=false
   while(workers.length<e.builder)workers.push(worker(workers.length))
+  // An arm on the deck works from this pose, so it is set before the arm.
+  const stance=({o,wheels},r,x,y,a)=>{
+   // Fit one plane to all six contact patches, including the depression left
+   // by the scoop. Preserve the axle coordinates in rover space.
+   const hx=Math.cos(a),hy=Math.sin(a)
+   const ship=r.ramp&&w.landers[r.ramp.index]
+   const scale=ship&&SUPPLY[ship.tier].scale
+   const deck=ship&&shipLevel(ship,scale,road)+.6*scale
+   const toe=ship&&road(ship.x,ship.y+2.75*scale)
+   let z=0,pitch=0,roll=0
+   for(const wheel of wheels){
+    const {x:u,y:v}=wheel.position,X=x+hx*u-hy*v,Y=y+hy*u+hx*v
+    const h=ship&&Y<=ship.y+2.75*scale?deck+(toe-deck)*clamp(((Y-ship.y)/scale-.75)/2):
+     hubGround(X,Y,road(X,Y))
+    z+=h;pitch+=u*h;roll+=v*h
+   }
+   loc(o,x,y,z/6+garage.position.z+height-.02-r.sink)
+   o.rotation.set(Math.atan(roll/(6*.457**2)),-Math.atan(pitch/(4*.418**2)),a,'ZYX')
+  }
   workers.forEach((o,i)=>{
    o.visible=i<e.builder&&!w.lost.includes(i)
    if(!o.visible)return
@@ -1414,8 +1536,11 @@ export function view(canvas){
    let p=rest()
    if(ride){
     v=[-.22,0,.82]
-    const job=w.lineWork
-    if(job?.town&&!ride.goal&&['unload','assemble'].includes(job.phase)){
+    const job=w.lineWork,truck=hand&&fleet[w.rovers.indexOf(ride)]
+    if(truck){
+     stance(truck,ride,ride.x,ride.y,ride.a)
+     p=crewArm(hand,truck.o,v,rest())
+    }else if(job?.town&&!ride.goal&&['unload','assemble'].includes(job.phase)){
      const bay=job.bays[0],a=Math.atan2(bay.y-ride.y,bay.x-ride.x)-ride.a
      const hand=job.phase==='unload'?.38:.43+1.48*job.q
      p=mix(rest(),[1.13*Math.cos(a),1.13*Math.sin(a),hand],Math.sin(pi*job.q))
@@ -1564,22 +1689,7 @@ export function view(canvas){
    const rollOut=ramp(7.5,9)
    let {x,y,a}=r
    if(!land){y=BAY.y+garage.position.y+(y-BAY.y)*rollOut;a=-pi/2}
-   // Fit one plane to all six contact patches, including the depression left
-   // by the scoop. Preserve the axle coordinates in rover space.
-   const hx=Math.cos(a),hy=Math.sin(a)
-   const ship=r.ramp&&w.landers[r.ramp.index]
-   const scale=ship&&SUPPLY[ship.tier].scale
-   const deck=ship&&shipLevel(ship,scale,road)+.6*scale
-   const toe=ship&&road(ship.x,ship.y+2.75*scale)
-   let z=0,pitch=0,roll=0
-   for(const wheel of wheels){
-    const {x:u,y:v}=wheel.position,X=x+hx*u-hy*v,Y=y+hy*u+hx*v
-    const h=ship&&Y<=ship.y+2.75*scale?deck+(toe-deck)*clamp(((Y-ship.y)/scale-.75)/2):
-     hubGround(X,Y,road(X,Y))
-    z+=h;pitch+=u*h;roll+=v*h
-   }
-   loc(o,x,y,z/6+garage.position.z+height-.02-r.sink)
-   o.rotation.set(Math.atan(roll/(6*.457**2)),-Math.atan(pitch/(4*.418**2)),a,'ZYX')
+   stance(f,r,x,y,a)
    const {m,shell,wrist:tool,pv}=f.equip(r,s,!land)
    if(weather&&pv)weatherVertices(pv.geometry,'array')
    if(land&&docked(r)){
@@ -1631,7 +1741,7 @@ export function view(canvas){
    if(f.bridge)f.bridge.visible=laying
    const payload=laying&&r.load-(w.lineWork?.builderKg??w.lines.find(l=>l.id===w.lineWork?.id)?.builderKg??60)
    const podWrist=podHandling(w,f,r,road)
-   crate.visible=!!(r.tools||r.freight&&r.freight.pod==null||r.installing||payload>.01||(tower||kit||r.service==='lay'||r.service==='freightLay'||r.service==='reactor'&&!w.fission?.work?.soil)&&r.load)
+   crate.visible=!!(r.tools||r.freight&&r.freight.pod==null||r.installing||payload>.01&&!(laying&&hand)||(tower||kit||r.service==='lay'||r.service==='freightLay'||r.service==='reactor'&&!w.fission?.work?.soil)&&r.load)
    if(crate.visible){
     caseScale(crate,kit?1.6:r.tools&&r.load<10?2.5:1)
     if(laying)crate.scale.z=.36
@@ -2030,8 +2140,9 @@ export function view(canvas){
  // Complete one independent object at a time. Cancellation leaves only
  // fully constructed cache entries, which the regular draw can reuse.
  function* models(w){
-  for(const c of w.cells)if(!frames.has(c.id)){frameMesh(w,c);yield}
-  for(const c of w.cells)if(c.k&&!equipment.has(c.id)){installPart(equipment,noseDeck,c,true);yield}
+  yardDecks(w)
+  for(const c of everyCell(w))if(!frames.has(c.id)){frameMesh(w,c);yield}
+  for(const c of everyCell(w))if(c.k&&!equipment.has(c.id)){installPart(equipment,d=>seatOf(w,d),c,true);yield}
   for(const [k,x] of Object.entries(sockets))if(!bays[k]&&w.equipment[k]){
    bays[k]=socket(k,x)
    yield
@@ -2078,10 +2189,11 @@ export function view(canvas){
   }finally{gl.deleteSync(fence)}
  }
  return {draw,primeFlight,prepareGraphics,rays:detector.rays.state,setAnimationLoop:remote.setAnimationLoop,startXR:remote.startXR,endXR:remote.endXR,
-  buildRay(x,y){
-   if(remoteActive)return null
+  buildRay(x,y,yard){
+   const frame=yard==null?base:decks.get(yard)
+   if(remoteActive||!frame)return null
    ray.setFromCamera(new T.Vector2(2*x/W-1,1-2*y/Ht),cam)
-   const line=ray.ray.clone().applyMatrix4(base.matrixWorld.clone().invert())
+   const line=ray.ray.clone().applyMatrix4(frame.matrixWorld.clone().invert())
    return z=>deckPoint(line.origin,line.direction,z)
   },
   get xr(){return renderer.xr.isPresenting},

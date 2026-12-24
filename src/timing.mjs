@@ -185,5 +185,6 @@ export function estimates(w,q){
  const lines=Math.max(1,Math.min(...kits.map(k=>count(w,k))))
  const assembly=seconds(assemblyWork(w,roverModel(w.roverSpec).kit),lines*kits.reduce((sum,k)=>sum+specs[k].kw,0))
  return {active,assembly,flight:PLANT.flight,print:q&&q.cost?sinterSeconds(q.cost)/efficiency(w,'furnace'):q&&0,
-  place:q?.path?carriageSeconds(w.jobs.length?future(w):w,q):undefined}
+  // A rover crew carries parts to a separate frame, not a deck carriage.
+  place:q?.yard!=null?q.eta==null?undefined:Math.max(0,q.eta-(q.cost?sinterSeconds(q.cost):0)):q?.path?carriageSeconds(w.jobs.length?future(w):w,q):undefined}
 }

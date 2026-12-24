@@ -6,7 +6,7 @@ import {origin} from '../src/contracts.mjs'
 import {architectureQuote,installArchitecture} from '../src/architecture.mjs'
 import {townQuote} from '../src/town.mjs'
 import {townBlocked} from '../src/town-space.mjs'
-import {linked} from '../src/yards.mjs'
+import {linked,yardEnd} from '../src/yards.mjs'
 import {register,placeMember} from '../src/yard-build.mjs'
 import {lineQuote} from '../src/line-build.mjs'
 const close=(a,b,e=1e-8,m)=>assert.ok(Math.abs(a-b)<=e,(m||'')+' '+a+' vs '+b)
@@ -156,7 +156,8 @@ const lean=y=>Math.acos(Math.cos(y.pitch)*Math.cos(y.roll))
  // Power crosses only through a cable. The panels stand in their own
  // light, the frames need their own heat, and the cable takes its loss.
  const w=base(),y=stand(w,{...site,nx:3,ny:1},[[0,0,'solar'],[2,0,'battery']])
- advanceTicks(w,2)
+ // Loaded all at once it rocks onto its next feet and stays there.
+ advanceTicks(w,600)
  const alone=rates(w)
  assert.ok(!alone.yards&&!linked(w,y))
  const route=[dock,{x:8,y:-12.4}]
@@ -179,6 +180,18 @@ const lean=y=>Math.acos(Math.cos(y.pitch)*Math.cos(y.roll))
  assert.ok(architectureQuote(w,{kind:'base',x:8,y:-14}).err!=='')
  assert.equal(townQuote(w,{...site,x:10,y:-13}).err,'space')
  assert.equal(townQuote(w,{...site,x:-5,y:0}).err,'ship')
+}
+{
+ // The cable crew stops beside the frame. It never drives through it.
+ const w=base(),y=stand(w,{...site,nx:3,ny:1},[[0,0,'solar']])
+ w.metal.stock.cable=5
+ assert.equal(lineQuote(w,'grid',[dock,{x:8,y:-14}],{}).err,'site')
+ const end=yardEnd(w,y,dock)
+ assert.ok(!townBlocked(w,end.x,end.y))
+ assert.equal(command(w,'line',['grid',[dock,end],{}],0),'')
+ finish(w)
+ advanceTicks(w,2)
+ assert.ok(w.lines[0].ready&&linked(w,y))
 }
 {
  // A world that has no yard keeps the same records as before.

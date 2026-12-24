@@ -102,7 +102,7 @@ function yardQuote(w,p){
   const fit=member(w,v,t,last,last&&last.x<i?0:last?.y<j?2:3,w.batch+1+y.cells.length,{shape:'frame'})
   y.cells.push(t)
   const b=bay(y,t,plan,cost,[{kg:cost,volume:0,earth:0}],setting(fit))
-  b.member=t
+  b.member=t;b.trips=1
   q.pieces.push(b)
   q.kg+=cost;q.seconds+=b.seconds
  }
@@ -111,6 +111,7 @@ function yardQuote(w,p){
  q.gap=Math.max(...y.cells.map(c=>foundation(c,v,pose(v)).high))
  const rest=judge(w,q,v)
  q.foundation=y.cells.map(c=>foundation(c,v,pose(rest)))
+ q.pose={pitch:rest.pitch,roll:rest.roll,sink:rest.sink}
  return {...q,yard:y,bays:q.pieces}
 }
 
@@ -164,8 +165,10 @@ export function partQuote(w,id,dir,h=1,k='',shape='frame',tie=false,metal=''){
   Array.from({length:crates},()=>({kg:mass/crates,volume:0,earth:q.earth/crates})),q.seconds)]
  q.bays[0].member=t
  q.bays[0].trips=crates
+ if(k)q.bays[0].deck=y.z+t.z
  if(!crates||mass>w.crewRoom&&!k)q.err='heavy'
  else if(q.takes.cargo&&!w.cargo[k])q.err='cargo'
+ else if((metal||spec?.lunar)&&!w.metal.stock[metal||k])q.err='metal'
  else if(q.takes.ties&&!w.ties)q.err='tie'
  else if(w.cores<q.core)q.err='cores'
  else if(w.spares<q.spares)q.err='spares'
@@ -182,7 +185,7 @@ function stripQuote(w,id){
  const b=bay(y,c,yardCells(w).filter(b=>y.cells.some(o=>o.id===b.id)),0,[{kg:0,volume:0,earth:0}],PLANT.release+undo)
  b.back=mass/crates
  const err=y.tip?'down':!headroom(v,c)?'space':!c.k&&rest.length&&connected(v,rest)<rest.length?'bridge':mass/crates>w.crewRoom?'heavy':''
- return {err,parts:{},kg:0,seconds:b.seconds*crates,warnings:[],bays:Array.from({length:crates},(_,i)=>({...b,loads:[{kg:0,volume:0,earth:0}],last:i===crates-1}))}
+ return {err,parts:{},kg:0,seconds:b.seconds*crates,warnings:[],bays:Array.from({length:crates},(_,i)=>({...b,crates,loads:[{kg:0,volume:0,earth:0}],last:i===crates-1}))}
 }
 function connected(v,cells){
  const seen=new Set([cells[0]])
@@ -233,7 +236,7 @@ export function liftMember(w,j,b){
  if(!c)return false
  if(!b.last)return true
  const spec=specs[c.k]
- j.taken={...(c.k?{}:partInfo(c)),salvage:c.id,k:c.k,h:c.h,cost:spec?.print??c.cost,core:spec?.core??0}
+ j.taken={...(c.k?{}:partInfo(c)),...(b.crates>1?{crates:b.crates}:{}),salvage:c.id,k:c.k,h:c.h,cost:spec?.print??c.cost,core:spec?.core??0}
  if(c.k)unseat(w,j.taken)
  else{
   if(c.dust)j.taken.dust=c.dust
@@ -254,7 +257,9 @@ export function register(w,j,q){
    if(c.links)c.links=c.links.map(i=>ids.get(i))
    if(c.anchor!=null)c.anchor=ids.get(c.anchor)
   }
-  j.frame={...site,id:w.uid++}
+  // The first frame is let down until its own feet bear.
+  const first=yardRest({...yardView(w,site),cells:cells.slice(0,1)})
+  j.frame={...site,id:w.uid++,pitch:first.pitch,roll:first.roll,sink:first.sink}
   j.yard=j.frame.id
   if(cells[0].links)w.batch+=cells.length
  }else{
@@ -262,4 +267,19 @@ export function register(w,j,q){
   if(!q.k)q.dest.id=w.uid++
   if(q.fit)w.batch++
  }
+}
+
+// What the arm on the rover holds, for the drawing: a part on its way out,
+// one that is being set or taken off, or one on its way home. Goods in
+// several crates ride in the tray like any other cargo.
+export function inHand(w){
+ const j=w.lineWork,b=j?.bays?.[0]
+ if(!j?.town||!yardKinds.includes(j.plan.kind)||!w.rovers.some(r=>r.lineBuilder===j.who))return null
+ const y=w.yards?.find(y=>y.id===j.yard)||j.frame
+ if(j.phase==='return')return j.taken&&!j.taken.crates?{part:j.taken,step:0}:null
+ if(!b||(b.trips||1)>1||!['unload','assemble'].includes(j.phase))return null
+ if(b.member)return {part:b.member,yard:y,step:j.phase==='assemble'?j.q:0}
+ const at=yardOf(w,j.plan.id)
+ const c=at?.cells.find(c=>c.id===j.plan.id)
+ return b.crates===1&&c?{part:c,yard:at,step:j.phase==='assemble'?1-j.q:1,off:true}:null
 }

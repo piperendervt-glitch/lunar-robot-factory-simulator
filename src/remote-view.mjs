@@ -14,6 +14,7 @@ import {tag,tagBase,inspect,builderPoint,envelope,sockets,metalSockets} from './
 import {winterBays,towerPose} from './winter-rig.mjs'
 import {stationLines} from './line-view.mjs'
 import {townView} from './town-view.mjs'
+import {yardCells} from './yards.mjs'
 import {routeAt} from './line-chart.mjs'
 import {landedGuest,tileCentre,SERVICE} from './services.mjs'
 
@@ -150,6 +151,12 @@ export function reportSymbols(w){
    const b=envelope(c)
    deck('cell',c.id,b.x,b.y,b.z-b.h/2,b.width,b.depth,b.h)
   }
+ }
+ for(const c of yardCells(w)){
+  result.push({type:'cell',id:c.id,x:c.x,y:c.y,z:c.z-c.h,h:c.h,shape:c.shape})
+  if(!c.k)continue
+  const b=envelope(c)
+  result.push({type:'cell',id:c.id,x:b.x,y:b.y,z:b.z-b.h/2,width:b.width,depth:b.depth,h:b.h})
  }
  for(const {x,y,z,id} of w.sites)result.push({type:'site',x,y,z,id,h:.03})
  for(const [id,{x,y}] of w.landers.entries())result.push({type:'lander',id,x,y,z:0,h:1.5})
@@ -600,8 +607,8 @@ function instrumentScene(renderer,articulate){
    v.project(camera)
    return [(v.x+1)*innerWidth/2,(1-v.y)*innerHeight/2,v.z>=-1&&v.z<1]
   }
-  const buildRay=(x,y)=>{
-   if(!selectable)return null
+  const buildRay=(x,y,yard)=>{
+   if(!selectable||yard!=null)return null
    const ray=new T.Raycaster()
    ray.setFromCamera(new T.Vector2(2*x/innerWidth-1,1-2*y/innerHeight),camera)
    return objects.buildRay(ray.ray)

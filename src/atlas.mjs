@@ -9,6 +9,7 @@ import {groundObservation} from './atlas-route.mjs'
 import {position} from './line-physics.mjs'
 import {location} from './apron.mjs'
 import {podOnGround} from './town-space.mjs'
+import {standing} from './yards.mjs'
 
 const pi=Math.PI,ink='#071520',cyan='#7ff9e6',yellow='#ffd282',white='#eef6fc'
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
@@ -199,7 +200,7 @@ function paint(g,f,w,patch,objects,D,index,mark,large,selection,hot){
  if(z>.15){
   box(-8.35,-1.5,8.35,3,'#86a9b9')
   box(-1.8,-3.05,1.6,1.55,'#618294')
-  for(const c of w.cells)box(c.x-.5,c.y-.5,1,1,c.k?'#9ebdcd':'#b1cbd3')
+  for(const c of standing(w))box(c.x-.5,c.y-.5,1,1,c.k?'#9ebdcd':'#b1cbd3')
   for(const c of [...(w.buildings||[]),...(w.habitats||[])])box(c.x-1,c.y-1,2,2,c.broken?'#ac7164':'#b1cbd3')
   for(const p of [w.port,...(w.aprons||[])])if(p.tiles)box(p.x-2,p.y-2,4,4,'#567583')
  }

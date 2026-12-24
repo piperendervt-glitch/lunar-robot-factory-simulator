@@ -4,6 +4,7 @@ import {icon} from './icons.mjs'
 import {installIcons} from './icon-renderer.mjs'
 import {iconSheet} from './icon-qa.mjs'
 import {railPreview,steerStalled} from './sim.mjs'
+import {everyCell,yardOf,yardView,yardEnd} from './yards.mjs'
 import {routeReport} from './route-report.mjs'
 import {builderChoices,sidingStatus,plans,planStatus,railText,planMarks,planList} from './build-plans.mjs'
 import {anchorDelta,bindGestures,inside} from './gestures.mjs'
@@ -377,6 +378,14 @@ const txt=k=>({
  height:D('Set 0.30–1.50 m in 0.01 m steps.','高さは 0.30〜1.50 m を 1 cm 刻みで指定します。'),
  broken:w.failure?.open?D('Arch joint opened. Recover the stones under More.','迫石の目地が開き、アーチが脱落。「運営」で回収できます。'):w.realism.structure?D('Structural failure. Recover fallen parts under More.','構造が破損。落下部材は「運営」から回収できます。'):D('Joint broke. Recover fallen parts under More.','継手が破損。落下部材は「運営」から回収できます。'),
  tie:D('No tie rods in stock. Import one from Earth.','タイロッドの在庫がありません。地球から取り寄せてください。'),
+ yardModule:D('A separate frame takes frames, solar panels, batteries, heat blocks and insulation. Machines need the rails beside the base stores.','離れたフレームに載るのは、フレーム・太陽電池・蓄電池・蓄熱ブロック・断熱材です。機械は材料を運ぶ基地のレール上に置きます。'),
+ yardGap:D('Leave 2 m between the base and a separate frame.','離れたフレームとの間は 2 m 空けてください。'),
+ yardDown:D('A separate frame tipped over','離れたフレームが倒れました'),
+ high:D('Too high for the arm on the rover.','ローバーに乗ったロボットのアームが届かない高さです。'),
+ reach:D('The rover crew cannot set a part from below.','ローバーからは下側に部材を付けられません。'),
+ heavy:D('Too heavy for the rover to carry with a builder on board.','結合ロボットを乗せたローバーには重すぎます。'),
+ route:D('The rover cannot get beside this spot.','ローバーがこの場所の横まで行けません。'),
+ rover:D('Free and charge the site rover.','工事担当の採掘ローバーの待機・充電が必要です。'),
  jam:D('Tenon will not seat within the arm limit.','アームの上限を超え、ほぞが入りません。'),
  loose:D('Loose tenon fit','ほぞにがたつき'),
  slip:D('Equipment slipped off the frame.','設備がフレームから滑り落ちました。'),
@@ -589,7 +598,7 @@ function mode(m,reset=false,focus=true){
  closeMenu()
  delete u.group
  delete u.hover
- if(m==='drive'&&!w.rovers.length||m==='build'&&!w.cells.length){
+ if(m==='drive'&&!w.rovers.length||m==='build'&&!everyCell(w).length){
   note(m==='drive'?D('No rover. Order one from Earth.','採掘ローバーがありません。「地球」から発注できます。'):txt('starter'))
   return
  }
@@ -825,7 +834,8 @@ function forecast(q){
 }
 function equipmentReading(c,preview=false){
  if(!c||w.tip)return ''
- const light=preview?{...w,cells:w.cells.map(b=>b.id===c.id?c:b)}:w
+ const y=yardOf(w,c.id),own=y?yardView(w,y):w
+ const light=preview?{...own,cells:own.cells.map(b=>b.id===c.id?c:b)}:own
  const prefix=preview?D('At current Sun','現在の日照での予測'):D('Installed','設置済み')
  if(c.k==='film'){
   const angle=sunFactor(light,c),full=filmPower({vis:1},angle),kw=filmPower({vis:1},angle,c.plantDust)
@@ -887,9 +897,9 @@ function buildPanel(c,q,j,eta){
   input.dataset.value=u.h
  }
  const invalid=input&&!input.validity.valid
- const issue=builderIssue(w,q.who)
+ const apart=q.yard!=null,issue=apart?'':builderIssue(w,q.who)
  q.issue=invalid?'height':u.detached?'detached':q.err||(issue==='blocked'?'worker':issue)
- $('buildOptions').querySelector('[data-key=assignBuilder]').disabled=!!q.issue
+ $('buildOptions').querySelector('[data-key=assignBuilder]').disabled=!!q.issue||apart
  const stages=[],power=q.waitRail?'':buildPower(w,q,D,q.who,stages)
  const label=u.k?name(u.k):u.metal?metalName(u.metal,ja):masonry().name(u.shape)
  const assignmentHere=q.issue==='taken'&&w.jobs.find(t=>!t.retreat&&!t.salvage&&t.id===c.id&&t.k===q.k&&(t.k||t.dir===q.dir))
@@ -913,7 +923,7 @@ function buildPanel(c,q,j,eta){
     q.waitRail?D('Record a plan','予定のみ登録できます'):D('Click to place','クリックで設置できます')) )+'</div>'
  const summaryEl=$('buildSummary')
  if(summaryEl.last!==summary&&!summaryEl.matches(':active')){summaryEl.innerHTML=summary;summaryEl.last=summary}
- let status=q.err==='detached'?problem:q.err?txt(q.err):q.k==='film'?D('Extends 3 m north. Track stays open.','北へ3 m展開。レールは通行可。'):q.k?D('This module closes the track.','設置後は通行不可。'):''
+ let status=q.err==='detached'?problem:q.err?txt(q.err):q.k==='film'?D('Extends 3 m north. Track stays open.','北へ3 m展開。レールは通行可。'):apart?D('The site rover carries it out. A builder sets it by arm from the rover.','工事担当のローバーが運び、その上の結合ロボットがアームで取り付けます。'):q.k?D('This module closes the track.','設置後は通行不可。'):''
  if(j?.stuck&&j.id===c.id)status=txt(j.phase==='lock'?'jam':'rail')
  else if(q.err==='taken'&&j&&j.id===c.id&&!j.fixed)status=w.jobs.length<w.equipment.builder-w.lost.length?
   D('Reserved. Stage the other builder on a different face.','ここは作業中です。別の面を選ぶと次の焼結を予約できます。'):txt('busy')
@@ -929,7 +939,8 @@ function buildPanel(c,q,j,eta){
  const prediction=invalid?'<span class="red">'+txt('height')+'</span>':
   bill+power+(reading?'<div class="estimate">'+reading+'</div>':'')+timing+forecast(q)+warnings+'<span class="'+(q.err&&!opening?'red':'aqua')+'">'+status+'</span>'+orderTie+
   (stone?stone.forecast(q,j):'')
- const actual=(stone?stone.actual(w):D('Peak bending moment','接合部の最大曲げ')+'　<span class="'+(w.stress>.7?'red':'aqua')+'">'+Math.round(w.stress*PLANT.joint)+' N·m ('+Math.round(100*w.stress)+'%)</span><br>')+D('Deck tilt','作業台の傾き')+' '+(deckTilt(w)*1000).toFixed(2)+' mrad'+(j?.contacts?'　'+D('Live ','通電 ')+j.contacts+'/2':'')
+ const home=yardOf(w,c.id),frame=home?yardView(w,home):w
+ const actual=(stone?stone.actual(frame):D('Peak bending moment','接合部の最大曲げ')+'　<span class="'+(frame.stress>.7?'red':'aqua')+'">'+Math.round(frame.stress*PLANT.joint)+' N·m ('+Math.round(100*frame.stress)+'%)</span><br>')+D('Deck tilt','作業台の傾き')+' '+(deckTilt(frame)*1000).toFixed(2)+' mrad'+(j?.contacts?'　'+D('Live ','通電 ')+j.contacts+'/2':'')
  for(const [id,s] of [['prediction',prediction],['actual',actual]]){
   const el=$(id)
   if(el.last!==s){el.innerHTML=s;el.last=s}
@@ -1051,13 +1062,14 @@ function readout(){
  }
  $('intro').hidden=true;$('game').hidden=false
  if(!w.realism.structure){u.shape='frame';if(u.tie!=='local'&&u.tie!=='fiber')u.tie=false}
- if(!cell(w,u.sel))u.sel=0
+ if(!cell(w,u.sel))u.sel=w.cells[0]?.id??everyCell(w)[0]?.id??0
  const score=origin(w)
  if(!w.rovers[u.rover])u.rover=0
  let r=w.rovers[u.rover],build=u.mode==='build',drive=u.mode==='drive',c=cell(w,u.sel),b=future(w),j=w.jobs[0]
  let q=u.preview=quote(b,u.sel,u.dir,u.h,u.k,u.shape,u.tie,u.k?'':u.metal,build)
  if(build){
-  q.who=chooseBuilder(w,u.who)
+  // A crew of its own sets the parts of a separate frame.
+  if(q.yard==null)q.who=chooseBuilder(w,u.who)
   if(u.detached)q={...q,err:'detached',k:u.k,dest:u.detached===true?null:{...u.detached,shape:u.shape,metal:u.metal},path:null,foundation:null,warnings:[]}
   q.rail=railPreview(b,q)
   u.preview=q
@@ -2804,7 +2816,8 @@ function dispatch(key){
   u.lineDraft=value==='driver'?driverDraft(w):{kind:value,points:[],options:{}}
  }else if(cmd==='routeCancel'||cmd==='cancelBuild')mode('base')
  else if(cmd==='routePoint'){
-  const p=({coords:{x:$('routeX')?.valueAsNumber,y:$('routeY')?.valueAsNumber},dock,ice:ICE_BASIN,
+  const yard=w.yards?.find(y=>'yard'+y.id===value)
+  const p=yard?yardEnd(w,yard,u.lineDraft?.points.at(-1)||dock):({coords:{x:$('routeX')?.valueAsNumber,y:$('routeY')?.valueAsNumber},dock,ice:ICE_BASIN,
    near:NEAR_ICE,reactor:w.fission,port:w.port})[value]||w.winter.towers.find(t=>t.id===value)||
    w.lines.find(a=>'stop'+a.id===value)?.points.at(-1)
   addVertex(p)
@@ -3206,8 +3219,8 @@ function dispatch(key){
  else if(cmd==='stop'){err=command(w,'stop',[],u.rover);save()}
  else if(cmd==='grade'){
   if(value==='frame'){
-   const {x,y}=u.preview.dest
-   area={...area,x,y}
+   const {x,y}=u.preview.dest,at=w.yards?.find(y=>y.id===u.preview.yard)||{x:0,y:0}
+   area={...area,x:at.x+x,y:at.y+y}
   }
   dialog('grade')
  }else if(cmd==='gradePick'){
@@ -3267,8 +3280,8 @@ function dispatch(key){
  }
  else if(cmd==='who')u.who=+value
  else if(cmd==='buildDetails')u.buildDetails=!u.buildDetails
- else if(cmd==='next'||cmd==='prev'){let i=w.cells.findIndex(c=>c.id===u.sel);u.sel=w.cells[(i+(cmd==='next'?1:-1)+w.cells.length)%w.cells.length].id}
- else if(cmd==='remove'){err=command(w,'remove',[u.sel]);if(!cell(w,u.sel))u.sel=w.cells.at(-1).id}
+ else if(cmd==='next'||cmd==='prev'){const all=everyCell(w),i=all.findIndex(c=>c.id===u.sel);u.sel=all[(i+(cmd==='next'?1:-1)+all.length)%all.length].id}
+ else if(cmd==='remove'){err=command(w,'remove',[u.sel]);if(!cell(w,u.sel))u.sel=everyCell(w).at(-1).id}
  else if(cmd==='plans')dialog('plans')
  else if(cmd==='cancelPlan'||cmd==='retryPlan'){
   const [op,who,id,dir,k,token]=key.split(':')
@@ -3283,7 +3296,8 @@ function dispatch(key){
   dialog('')
   err=command(w,u.preview.waitRail?'waitRail':'request',[u.sel,u.dir,u.h,u.k,who,u.shape,u.tie,u.k?'':u.metal])
   if(!err){sound.set('assign');save()}
-  if(!err&&u.preview.waitRail)note(railText(u.preview,D))
+  if(!err&&u.preview.yard!=null)note(D('The site rover and a builder carry it out and set it.','工事担当のローバーと結合ロボットが運んで取り付けます。'))
+  else if(!err&&u.preview.waitRail)note(railText(u.preview,D))
   else if(!err&&!w.radio){
    const p=w.jobs.at(-1),label=p.metal?metalName(p.metal,ja):w.realism.structure&&!p.k?masonry().name(p.shape):name(p.k)
    note(D('Builder ','結合ロボット ')+builderLabel(p.who)+'  /  '+label+(p.metal||specs[p.k]?.lunar?'　−1':p.cost?'　−'+rounded(p.cost)+' kg':D(' · roll from hold','　船内から1組'))+
@@ -3350,7 +3364,7 @@ H.addEventListener('change',e=>{
  }
  if(u.town&&e.target.closest('#inspect .townFields')&&e.target.name){
   const {type,checked,name,value}=e.target
-  u.town[name]=type==='checkbox'?checked:['mm','depth','outlet'].includes(name)?Number(value):type==='number'?(name==='sand'?Number(value)/100:Math.round(Number(value))):value
+  u.town[name]=type==='checkbox'?checked:['mm','depth','outlet'].includes(name)?Number(value):type==='number'?(name==='sand'?Number(value)/100:name==='h'?rounded(Number(value)):Math.round(Number(value))):value
   if(name==='method'&&value==='cut'&&u.town.depth>2)u.town.depth=2
   readout();return
  }
@@ -3713,14 +3727,20 @@ function panPointer(a,b){
  if(p&&q)displace({x:p.x-q.x,y:p.y-q.y})
 }
 let cursorFrame,buildPointer
-function aimPart(x,y){
+function aimPart(x,y0){
  if(!w||u.mode!=='build'||u.buildDetails||modal||u.observe||u.clean||u.alt<0)return
- const pointAt=stage.buildRay?.(x,y)??lastProjection?.buildRay?.(x,y)
+ const pointAt=stage.buildRay?.(x,y0)??lastProjection?.buildRay?.(x,y0)
  if(!pointAt)return
- const pick=snapPart(w.cells,u,pointAt)
+ // Each separate frame has its own floor plane under the pointer.
+ let pick=snapPart(w.cells.length?w.cells:everyCell(w),u,pointAt)
+ for(const y of w.yards||[])if(!y.tip&&pick.detached){
+  const at=stage.buildRay?.(x,y0,y.id)??lastProjection?.buildRay?.(x,y0,y.id)
+  const near=at&&snapPart(y.cells,u,at)
+  if(near&&!near.detached)pick=near
+ }
  // Keep the attachment point when the pointer is over a tall module
  // or the deployed end of a panel, beyond its mounting frame.
- if(u.k&&pick.detached&&!u.detached&&stage.pick(x,y,true)?.place)return
+ if(u.k&&pick.detached&&!u.detached&&stage.pick(x,y0,true)?.place)return
  if(!pick.detached&&!u.detached&&pick.sel===u.sel&&pick.dir===u.dir)return
  delete u.detached
  Object.assign(u,pick)

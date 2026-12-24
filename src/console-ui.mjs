@@ -14,7 +14,8 @@ import {features} from './realism.mjs'
 import {machineRoad,machineTabs} from './machine-ui.mjs'
 import {role,lineIds} from './machines.mjs'
 import {metalName} from './metallurgy.mjs'
-import {townCards,townToken} from './town-ui.mjs'
+import {townCards,townToken,yardCard} from './town-ui.mjs'
+import {everyCell,yardOf} from './yards.mjs'
 import {blueprints,buildingKinds} from './architecture.mjs'
 
 // The table describes the surface console. Pilot controls have their own context.
@@ -104,7 +105,10 @@ export function catalogEntries(w,section,{D,ja,stone,name,descriptions={}}){
  if(section==='architecture'||section==='living')townCards(w,section,{D},card)
  if(section==='structure'){
   const guide=shapeGuide(D)
-  for(const k of Object.keys(shapes))if(k==='frame'||w.realism.structure)card('shape:'+k,stone.name(k),guide[k])
+  for(const k of Object.keys(shapes)){
+   if(k==='frame'||w.realism.structure)card('shape:'+k,stone.name(k),guide[k])
+   if(k==='frame')yardCard(D,card)
+  }
  }
  if(section==='spaceport'){
   link('spaceport','Spaceport','宇宙港','Pads, propellant & timetable','パッド・推進剤・時刻表')
@@ -371,6 +375,7 @@ export function guide(w,{D,button,profile,key}){
 export function searchImage(w,u,row){
  const {cmd,title,part}=row,[kind,type,id]=cmd.split(':')
  if(kind==='metals')return partIcon(recipePart(part),title)
+ if(cmd==='town:yard')return icon('shape:frame',title,{h:1,structure:w.realism.structure})
  if(kind==='town'||kind==='kit')return icon(cmd,title)
  if(kind==='shape')return icon(cmd,title,{h:u.h,structure:w.realism.structure,tie:u.tie})
  if(kind==='item')return icon('cargo:'+type,title)
@@ -379,7 +384,7 @@ export function searchImage(w,u,row){
   if(type==='lander')return icon('route:lander',title)
   if(type==='equipment')return icon('cargo:'+(id==='radio'?'mast':id),title)
   if(type==='cell'){
-   const c=w.cells.find(c=>c.id===+id)
+   const c=everyCell(w).find(c=>c.id===+id)
    if(c)return c.k?icon('kit:'+c.k,title):c.metal?icon('member:'+c.metal,title):icon('shape:'+(c.shape||'frame'),title,{h:c.h,structure:w.realism.structure,tie:c.fiberTie?'fiber':c.localTie?'local':!!c.tie})
   }
  }
@@ -394,13 +399,13 @@ export function searchIndex(w,{D,name,ja,stone}){
  for(const [k,n] of Object.entries(w.equipment))if(n&&items[k])add('inspect:equipment:'+k,itemName(k,ja),D('Deck','船上'),itemName(k,!ja))
  add('inspect:equipment:radio',D('Base radio','基地通信'),D('Earth','地球との窓口'))
  for(const [i] of w.landers.entries())add('inspect:lander:'+i,D('Lander ','着陸船 ')+(i+1),D('Logistics','物流'))
- for(const c of w.cells)add('inspect:cell:'+c.id,(c.k?name(c.k):stone.name(c.shape))+' #'+c.id,D('Cell','セル'),c.k)
+ for(const c of everyCell(w))add('inspect:cell:'+c.id,(c.k?name(c.k):stone.name(c.shape))+' #'+c.id,yardOf(w,c.id)?D('Separate frame','離れたフレーム'):D('Cell','セル'),c.k)
  for(const s of w.sites)if(s.m)add('inspect:site:'+s.id,D('Dig site','採掘点')+' #'+s.id,(s.ice?D('Ice ','氷 '):'')+Math.floor(s.m)+' kg')
  add('rooms:0',D('Arrival checklist','受け入れ準備 点検表'),D('Habitat','居住'))
  add('ops',D('Chip reserves','チップの備蓄'),D('More','運営'))
  for(const k of Object.keys(specs))add(permitted(w,'kit:'+k)?'kit:'+k:k==='reactor'&&w.realism.remote?'fission':'goals',name(k),D('Build','建設'),k)
  if(w.realism.structure&&w.cells.length)for(const k of Object.keys(shapes))add('shape:'+k,stone.name(k),D('Structure','構造'),k)
- for(const k of [...Object.keys(blueprints),...Object.keys(buildingKinds),'pod','tunnel','lock'])
+ for(const k of [...Object.keys(blueprints),...Object.keys(buildingKinds),'pod','tunnel','lock','yard'])
   add('town:'+k,townToken(k,D),D('Building','建築'),k)
  for(const k of Object.keys(items))add('item:'+k,itemName(k,ja),D('Cargo','品目'),itemName(k,!ja)+' '+k)
  for(const [i,[en,jp,keys]] of machineTabs.entries())for(const key of keys)

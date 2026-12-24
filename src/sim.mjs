@@ -660,8 +660,10 @@ export function quote(w,id,dir,h=1,k='',shape='frame',tie=false,metal='',surveyR
  if(w.feed<cost-1e-6)return fail('stock')
  return m
 }
+// A projection dusts, wires and fits its own copy of every cell.
+const copyYards=w=>w.yards?{yards:w.yards.map(y=>({...y,cells:y.cells.map(c=>({...c}))}))}:{}
 export function future(w){
- let f={...w,cells:w.cells.map(x=>({...x}))}
+ let f={...w,cells:w.cells.map(x=>({...x})),...copyYards(w)}
  for(let j of w.jobs)if(!j.fixed&&!j.retreat&&!j.salvage)install(f,j)
  return f
 }
@@ -3014,7 +3016,7 @@ export function executeCommand(w,{cmd,args,rover,field}){
 // parked vehicles and no new arrivals, installation or material deliveries.
 // Reuse the plant solver on a private copy with 30-minute weather samples.
 export function outlook(world,detailed=false){
- const w={...world,lines:structuredClone(world.lines),history:[],winter:structuredClone(world.winter),metal:structuredClone(world.metal),cells:world.cells.map(c=>({...c})),events:[],order:null,
+ const w={...world,lines:structuredClone(world.lines),history:[],winter:structuredClone(world.winter),metal:structuredClone(world.metal),cells:world.cells.map(c=>({...c})),...copyYards(world),events:[],order:null,
   rovers:world.rovers.map(r=>({...r,watts:60})),jobs:world.jobs.filter(j=>j.p<1).map(j=>({...j}))}
  const dawn=w.sun.vis?w.t:P.nextLightChange(w.t,w)
  if(world.factories)w.factories=structuredClone(world.factories)

@@ -17,6 +17,8 @@ import {dock} from './realism.mjs'
 import {SERVICE,serviceQuote} from './services.mjs'
 import {partSource} from './production-items.mjs'
 import {icon,townIcon} from './icons.mjs'
+import {ceramicMass} from './masonry.mjs'
+import {everyCell} from './yards.mjs'
 
 const fmt=n=>String(+n.toFixed(3))
 // Stores are never rounded up. Group thousands as the status bar does.
@@ -37,6 +39,7 @@ function catalogDraft(w,u,cmd){
 // A collision can stop the site survey before the first piece. Show the
 // drawing's bill in that case, but never present it as a buildable quote.
 function drawingParts(w,p){
+ if(p.kind==='yard')return {feed:p.nx*p.ny*ceramicMass('frame',p.h)}
  const pieces=p.kind==='blueprint'?w.blueprints[p.index].pieces:p.kind==='shield'?canopy:blueprints[p.kind]?.pieces||[p]
  const result={}
  for(const piece of pieces){
@@ -70,9 +73,9 @@ export function catalogStatus(w,u,cmd,ui,allowed,base){
   const kit=group==='kit'?k:'',type=specs[kit],member=group==='member',tiePart=member&&['tie','brace'].includes(k)
   const metal=member?(tiePart?u.metal:k):''
   const shape=group==='shape'?k:tiePart?u.shape:'frame',tie=tiePart?k==='brace'?'fiber':'local':u.tie,h=metal?1:u.h
-  const who=chooseBuilder(w,u.who)
   const q=quote(base??future(w),u.sel,u.dir,h,kit,shape,tie,metal)
-  issue=q.err||builderIssue(w,who)
+  const who=q.yard!=null?q.who:chooseBuilder(w,u.who)
+  issue=q.err||(q.yard!=null?'':builderIssue(w,who))
   if(!allowed&&!issue)issue='lock'
   list=materials(w,{k:kit,shape,tie,h,metal},ui)
   machine('starter');machine('rails');machine('builder')
@@ -80,7 +83,7 @@ export function catalogStatus(w,u,cmd,ui,allowed,base){
   if(kits.includes(kit))machine('parts')
   if(group==='shape')design={h,structure:w.realism.structure,tie}
   selected=kit?u.k===kit:!u.k&&(member?tiePart?u.tie===tie:u.metal===k:!u.metal&&u.shape===shape)
-  quantity=installed(kit?count(w,k):w.cells.filter(c=>member?tiePart?c.localTie&&!!c.fiberTie===(k==='brace'):c.metal===k:!c.metal&&(c.shape||'frame')===k).length)
+  quantity=installed(kit?count(w,k):everyCell(w).filter(c=>member?tiePart?c.localTie&&!!c.fiberTie===(k==='brace'):c.metal===k:!c.metal&&(c.shape||'frame')===k).length)
   const inStock=type?.lunar?w.metal.stock[k]||0:type?.imported?w.cargo[k]:member?w.metal.stock[k]:null
   if(inStock!=null)quantity+=' · '+D('Stock ','在庫 ')+inStock
   if(type?.mass)info.push(type.mass+' kg')
@@ -88,7 +91,8 @@ export function catalogStatus(w,u,cmd,ui,allowed,base){
   if(!type?.kw&&q.cost)info.push(firing(q.cost))
   fit(who)
   const print=q.cost?sinterSeconds(q.cost)/efficiency(w,'furnace'):0
-  if(q.path)seconds=print+carriageSeconds(base??future(w),{...q,who})
+  if(q.yard!=null)seconds=q.eta
+  else if(q.path)seconds=print+carriageSeconds(base??future(w),{...q,who})
   else if(print)info.push((type?.kw?D('Sinter ','焼結 '):'')+duration(print))
   else info.push(D('Time after site selection','工期は場所選択後'))
   if(q.cost&&q.path)details.push(firing(q.cost)+' · '+duration(print))
@@ -103,7 +107,7 @@ export function catalogStatus(w,u,cmd,ui,allowed,base){
   issue=q.err||(!allowed?'lock':'')
   const parts=q.incomplete?drawingParts(w,p):q.parts
   list=requirements(w,parts,townStock,ui)
-  const n=habKinds.includes(p.kind)?w.habitats.filter(h=>h.kind===p.kind&&(k==='iron'?h.shell==='iron':!h.shell||h.shell==='cloth')).length:
+  const n=p.kind==='yard'?w.yards?.length||0:habKinds.includes(p.kind)?w.habitats.filter(h=>h.kind===p.kind&&(k==='iron'?h.shell==='iron':!h.shell||h.shell==='cloth')).length:
    w.buildings.filter(b=>b.kind===p.kind).length
   if(!['hangar','tower','store','blueprint','probe','shield'].includes(k))quantity=installed(n)
   if(q.incomplete){
