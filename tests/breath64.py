@@ -67,22 +67,24 @@ with sync_playwright() as sw:
     page.wait_for_function("()=>document.getElementById('breathHeard')?.textContent==='息が聞こえています。'")
     audio = page.evaluate('()=>asked[0].audio')
     assert [audio[k] for k in ('echoCancellation', 'noiseSuppression', 'autoGainControl')] == [False] * 3
+    page.wait_for_function("()=>document.getElementById('breathLevel').value>.5")
     card = page.evaluate(WATCH, 5)
     page.screenshot(path=str(out / 'card.png'))
-    assert card['meter'] > .5 and card['rms'] < 1e-4, ('meter moves, nothing is played yet', card)
+    assert card['rms'] < 1e-4, ('nothing is played yet', card)
     page.evaluate(CLICK, 'vrDemo:flat')
-    walk = page.evaluate(WATCH, 10)
+    # With slow pictures the sound can be looked at only between two of them.
+    walk = page.evaluate(WATCH, 40 if opt.soft else 10)
     page.screenshot(path=str(out / 'walk.png'))
     assert walk['flow'] > .4 and walk['rms'] > .005 and walk['quiet'] < 1e-3, walk
     # Software 3D draws less than one picture a second, too few for a full film.
     assert walk['film'] > (.01 if opt.soft else .1), walk
     # Automatic breath: the microphone is released, the sound goes on.
     page.evaluate(CLICK, 'breath:next')
-    page.evaluate(CLICK, 'breath:next')
     assert page.evaluate("()=>streams.every(s=>s.getTracks().every(t=>t.readyState==='ended'))")
-    auto = page.evaluate(WATCH, 8)
+    auto = page.evaluate(WATCH, 40 if opt.soft else 8)
     assert auto['flow'] > .3 and auto['rms'] > .002, auto
     assert not errors, errors[:4]
+    page.evaluate(CLICK, 'breath:off')
     page.evaluate('()=>{window.refuse=true}')
     page.evaluate(CLICK, 'breath:mic')
     page.wait_for_function("()=>document.querySelector('[data-key=\"breath:next\"]')?.textContent.includes('自動')")

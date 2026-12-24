@@ -101,7 +101,8 @@ export function suitBreath(changed=()=>{}){
  function tick(dt,{eva,active=true,volume=.65}={}){
   let flow=0
   if(mode==='mic'&&state.mic==='open'){
-   const fresh=seen&&performance.now()-seenAt<400
+   // The latest report may be as old as a slow picture took to draw.
+   const fresh=seen&&performance.now()-seenAt<400+1000*dt
    state.level=fresh?seen.level:0
    state.howls=seen?.howl||0
    if(state.level>.35)state.heard=true
