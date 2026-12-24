@@ -76,6 +76,7 @@ export function launchQuote(w,o){
   else if(!collectorFree(w))q.err||='rover'
   else if(Math.max(q.mass-q.reserve-(q.attitude??attitude),q.reserve+(q.attitude??attitude),q.extra)>vehicle(lead(w)).cap)q.err||='payload'
  }else if(w.driver?.shot||w.driver?.job||w.driver?.repeat)q.err||='busy'
+ else if(!(w.equipment.builder>w.lost.length))q.err||='builder'
  return q
 }
 

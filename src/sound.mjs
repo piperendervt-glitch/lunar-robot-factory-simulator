@@ -156,7 +156,7 @@ export function mixer(levels,files=typeof __AUDIO__==='undefined'?{}:__AUDIO__){
    set('console',!quiet&&scene==='surface')
    set('traction',drivingSound(r))
    set('drum',drivingSound(r)&&r.lift===1&&r.v>0)
-   set('kiln',!quiet&&scene==='surface'&&monitor&&w.jobs.some(j=>j.p<1)&&w.span?.rates?.print>0)
+   set('kiln',!quiet&&scene==='surface'&&monitor&&(w.jobs.some(j=>j.p<1)||w.driver?.shot?.phase==='cask')&&w.span?.rates?.print>0)
   }
  }
 }

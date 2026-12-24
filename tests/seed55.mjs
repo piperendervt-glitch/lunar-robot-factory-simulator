@@ -2,6 +2,7 @@
 // it never orders, and each result it ticks off is really there.
 import assert from 'node:assert/strict'
 import {gunzipSync} from 'node:zlib'
+import {before61} from './additions61.mjs'
 import {starts,trials,startWorld} from '../src/starts/index.mjs'
 import {advanceTicks,command,rates} from '../src/sim.mjs'
 import {lineIds} from '../src/machines.mjs'
@@ -20,7 +21,7 @@ assert.deepEqual(trials.map(t=>t.id),['workshop'])
 assert.ok(starts.every(s=>s.id!=='workshop'))
 const w=await startWorld('workshop')
 const raw=gunzipSync(Buffer.from((await import('../src/starts/workshop.mjs')).default,'base64'))
-assert.ok(raw.equals(Buffer.from(JSON.stringify(w))),'the trial loads unchanged')
+assert.ok(raw.equals(Buffer.from(JSON.stringify(before61(w)))),'the trial loads unchanged')
 assert.equal(trials[0].day,Math.floor(w.t/86400))
 assert.ok(!w.factories?.length&&!w.metal.job&&!w.jobs.length&&!w.accounts.adjusted)
 assert.equal(Object.values(availableSet(w)).filter(Boolean).length,lineIds.length)

@@ -120,6 +120,8 @@ def exercise(browser, branch):
 
     try:
         record("Chrome", browser.version, "auto", branch)
+        # This run works the single controls, so windows open on that side.
+        p.add_init_script("localStorage.setItem('lrfs40.menus','\"detail\"')")
         p.goto(Path("play/LunarRobotFactorySimulator.html").resolve().as_uri())
         for k in ("startSettings", "graphics", "gPreset:low", "close"):
             click(k)

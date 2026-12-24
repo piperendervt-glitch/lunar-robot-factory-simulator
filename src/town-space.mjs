@@ -1,5 +1,6 @@
 import {driverFootprint} from './driver-physics.mjs'
 import {buildingBlocked} from './building-space.mjs'
+import {yardBlocked} from './yards.mjs'
 
 // Landing coordinates are historical. Only a pod still resting on its
 // legs blocks this spot. The collecting rover has its own footprint.
@@ -23,9 +24,9 @@ export function townBlocked(w,x,y,r=townClearance,inside=false){
   if(Math.hypot(x-a.x-u*t,y-a.y-v*t)<r+.7)return true
  }
  if(workBlocked(w,x,y,r)||podBlocked(w,x,y,r))return true
- return !!w.driver&&driverFootprint(w,x,y,r)||buildingBlocked(w,x,y,r)||!!w.habitats?.some(h=>Math.abs(h.x-x)<1+r&&Math.abs(h.y-y)<1+r)
+ return !!w.driver&&driverFootprint(w,x,y,r)||yardBlocked(w,x,y,r)||buildingBlocked(w,x,y,r)||!!w.habitats?.some(h=>Math.abs(h.x-x)<1+r&&Math.abs(h.y-y)<1+r)
 }
 export function townOccupied(w,p,r){
  const overlap=a=>Math.hypot(Math.max(0,Math.abs(p.x-a.x)-1),Math.max(0,Math.abs(p.y-a.y)-1))<r
- return podBlocked(w,p.x,p.y,r)||!!w.driver&&driverFootprint(w,p.x,p.y,r,true)||w.buildings?.some(overlap)||w.habitats?.some(overlap)||w.lineWork?.bays?.some(overlap)
+ return podBlocked(w,p.x,p.y,r)||yardBlocked(w,p.x,p.y,r)||!!w.driver&&driverFootprint(w,p.x,p.y,r,true)||w.buildings?.some(overlap)||w.habitats?.some(overlap)||w.lineWork?.bays?.some(overlap)
 }

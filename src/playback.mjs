@@ -8,8 +8,8 @@ export const stopGroups={
  link:['flare','flareEnd','linkDown','linkUp','localDown','localUp','commandFailed','earthResult'],
  maintenance:['maintained','maintenanceBlocked','maintenanceCancelled'],
  down:['down'],broken:['broken'],tilt:['tilt','slip'],power:['power'],
- blocked:['stalled','blocked','emptyPack','portDamage'],rail:['rail','jam'],arrival:['arrival','hosted','netReady'],impact:['impact'],dusk:['dusk'],dawn:['dawn'],
- process:['driverReady','bucketHome','driverCaught','metalDone','steelSold','newbot','paved','portReady','connected','fuelled','departed','unplugged','joined','installed','sintered','refined','extracted','salvage','graded','pickup','unload'],
+ blocked:['stalled','blocked','emptyPack','portDamage'],rail:['rail','jam'],arrival:['arrival','hosted','netLanded','netReady'],impact:['impact'],dusk:['dusk'],dawn:['dawn'],
+ process:['driverReady','bucketHome','testHome','driverCaught','metalDone','steelSold','newbot','paved','portReady','connected','fuelled','departed','unplugged','joined','installed','sintered','refined','extracted','salvage','graded','pickup','unload'],
  rover:['fullLoad','moveDone','cutDone','chargeDone','cargoStored'],contract:['contractPaid']
 }
 export function playbackOptions(stored={}){

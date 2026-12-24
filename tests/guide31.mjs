@@ -64,7 +64,7 @@ assert.deepEqual(w,before)
 const a=init()
 a.free=true
 a.metal.builders[0]={mass:78,wear:0}
-Object.assign(a.equipment,{driverHead:1,coilKit:10,pulser:1,rotorBank:1})
+Object.assign(a.equipment,{driverHead:1,coilKit:10,pulser:1,rotorBank:1,feeder:8})
 // A + the undivided 130 kg head = 208 kg. B + head = 190 kg.
 assert.equal(driverPlan(a,{...combined,who:0}).err,'builder')
 assert.equal(driverPlan(a,{...combined,who:2}).err,'builder')

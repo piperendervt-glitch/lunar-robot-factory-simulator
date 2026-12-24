@@ -1,6 +1,6 @@
 import {E_SINTER,SOIL} from './physics.mjs'
 import {podOnGround} from './town-space.mjs'
-import {loadTrain} from './driver-load.mjs'
+import {loadTrain,feederModules,feederBends} from './driver-load.mjs'
 import {driverSurvey,driverShot} from './driver-physics.mjs'
 import {driverStructure} from './driver-structure.mjs'
 import {townQuote,townStock,startTown} from './town.mjs'
@@ -11,7 +11,9 @@ import {townCargo} from './town-cargo.mjs'
 import {dist} from './line-physics.mjs'
 import {others} from './site-lead.mjs'
 import {dock} from './realism.mjs'
+import {footprint} from './supply.mjs'
 import {ground} from './terrain.mjs'
+import {standing} from './yards.mjs'
 
 export const pilot={x:-5,y:-18,az:128,pitch:0,feeds:1,banks:1,supports:1,fillHeight:1,follow:false,switching:'silicon',storage:'flywheel',gap:4}
 export const driverMass=k=>metalMass[k]||townCargo[k][0]
@@ -49,6 +51,16 @@ function bill(seg,parts,base,first=false){
  const trips=Math.ceil((kg-(first?130:0))/100)
  return {...seg,parts,kg,lunar,base,fillKg:fill,borrow,spoil,earthwork,firing,trips,
   work:earthwork+firing+kg*.02}
+}
+// The conveyor from the dock is dug in by the rover and its builder, one
+// trough at a time and starting at the dock, before the track arrives.
+function feederRun(line,local){
+ const modules=feederModules(line),n=modules.length
+ const parts=local?{plate:36*n,fiber:3*n}:{feeder:n}
+ const kg=driverMass('feeder'),mine=local?39:kg
+ const bays=modules.map(m=>({x:m.x,y:m.y,kg:mine,seconds:12+3*m.length,feeder:true,
+  loads:[{kg:mine,volume:townCargo.feeder[1],earth:local?0:kg}]}))
+ return {parts,bays,modules}
 }
 const blank={cut:0,fill:0,pier:0,high:0,deep:0}
 const intact=a=>a.lunar+a.base+a.fillKg
@@ -136,20 +148,44 @@ export function driverPlan(w,p={}){
    if(!from){result.kg+=130;result.parts={...seg.parts,driverHead:1}}
   }
  }
- const missing=Object.entries(seg.parts).filter(([k,n])=>!(townStock(w,k)+1e-9>=n)).map(([k])=>k)
- // Do not expand an unavailable order into millions of fictitious crates.
- const q=missing.length&&seg.kg>1e6?{err:'stock',missing,parts:seg.parts,trips:seg.trips,eta:0}:
-  townQuote(w,plan,{err:'',parts:seg.parts,seconds:12,who:p.who})
- const blocked=[...w.landers,...(w.ryuguLog?.landings?.filter(podOnGround)||[]),...w.buildings,...w.habitats,...w.cells,w.fission,...w.winter.towers,w.order,w.port.extra,
+ const blocked=[...w.landers,...(w.ryuguLog?.landings?.filter(podOnGround)||[]),...w.buildings,...w.habitats,...standing(w),w.fission,...w.winter.towers,w.order,w.port.extra,
   ...w.jobs.map(j=>j.dest),...others(w)].filter(Boolean)
- const points=survey.points.filter(a=>a.s>=from)
  const pads=[...(w.aprons||[]),...(w.port.ready||w.port.paved||w.port.guest?[w.port]:[])]
+ const bends=extend&&!from?feederBends(line,trench(blocked.filter(b=>!w.rovers.includes(b)),pads)):null
+ if(bends?.length)line.bends=bends
+ else if(d?.bends)line.bends=d.bends
+ const run=extend&&!from?feederRun(line,p.local===true):null
+ const parts={...seg.parts}
+ if(run)for(const [k,n] of Object.entries(run.parts))parts[k]=(parts[k]||0)+n
+ const missing=Object.entries(parts).filter(([k,n])=>!(townStock(w,k)+1e-9>=n)).map(([k])=>k)
+ // Do not expand an unavailable order into millions of fictitious crates.
+ const q=missing.length&&seg.kg>1e6?{err:'stock',missing,parts,trips:seg.trips,eta:0}:
+  townQuote(w,plan,{err:'',parts,track:seg.parts,run:run?.bays,seconds:12,who:p.who})
+ const points=survey.points.filter(a=>a.s>=from)
  if((extend||repair)&&points.some(a=>blocked.some(b=>dist(a,b)<(b.tier?3:2.1)+a.shoulder)||pads.some(b=>dist(a,b)<4+a.shoulder)||
    w.lines.some(l=>!l.options?.buried&&l.points.some(b=>dist(a,b)<1.6+a.shoulder))))q.err='site'
+ if(run&&!bends)q.err='site'
  if(d?.sections.some((s,i)=>s.broken&&i*100<from))q.err='broken'
  if(d?.job||d?.shot)q.err='busy'
  if(!Number.isSafeInteger(Math.ceil(seg.work*18000)))q.err='model'
- return {...q,points,length,line,seg,result,plan,work,at:from,structure:result&&driverStructure(w,line,[result],null,from)}
+ return {...q,points,length,line,seg,result,plan,work,at:from,feeders:run?.modules,structure:result&&driverStructure(w,line,[result],null,from)}
+}
+// The trough cannot be dug in beneath a footing, a pad or a parked ship.
+function trench(sites,pads){
+ const near=new Map()
+ for(const b of sites){
+  const r=b.tier?footprint(b.tier)+.4:1.4,k=b.x+' '+b.y
+  if(!(near.get(k)?.r>=r))near.set(k,{x:b.x,y:b.y,r})
+ }
+ for(const b of pads)near.set('pad '+b.x+' '+b.y,{x:b.x,y:b.y,r:3.4})
+ const discs=[...near.values()]
+ return (a,b)=>{
+  const dx=b.x-a.x,dy=b.y-a.y,q=dx*dx+dy*dy
+  return discs.some(c=>{
+   const t=q?Math.max(0,Math.min(1,((c.x-a.x)*dx+(c.y-a.y)*dy)/q)):0
+   return Math.hypot(a.x+dx*t-c.x,a.y+dy*t-c.y)<c.r
+  })
+ }
 }
 export function buildSegment(w,p,send){
  const q=driverPlan(w,p)
@@ -157,7 +193,8 @@ export function buildSegment(w,p,send){
  const problem=startTown(w,q.plan,send,q)
  if(problem)return problem
  const d=w.driver??={...q.line,bucket:10,length:0,sections:[],local:0,energy:0,loss:0,heat:0,hot:0,shots:0,
-  shipments:[],cargo:{},customers:{},received:0,lost:0,fees:0}
+  shipments:[],cargo:{},customers:{},received:0,lost:0,fees:0,casks:[]}
+ if(q.feeders)Object.assign(d,{feeder:0,feeders:q.feeders.length})
  d.job={seg:q.seg,work:q.work,at:q.at,phase:'deliver',trip:0,trips:q.seg.trips,stored:0,s:0,installed:0,elapsed:0}
  if(q.seg!==q.result&&q.result)d.job.result=q.result
  return ''

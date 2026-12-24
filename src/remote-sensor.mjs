@@ -6,6 +6,7 @@ import {draw} from './incidents.mjs'
 import {cameraPose,defaultCamera} from './predict.mjs'
 import {pose,carrying,carriedCentre,traveller} from './sim.mjs'
 import {footprint} from './supply.mjs'
+import {bodies as rigid} from './yards.mjs'
 
 export const columns=33,rows=17
 const range=12
@@ -24,7 +25,7 @@ function bodies(w,kind){
   const [x,y,z]=carriedCentre(w,j,traveller(w,j)),h=j.k?.74:j.h||.75
   box('payload',deck.point(x,y,z-h/2),h,1)
  }
- for(const c of w.cells)box('cell',deck.point(c.x,c.y,c.z-c.h),c.h+(c.k?.75:0),1)
+ for(const {cells,body:at} of rigid(w,deck))for(const c of cells)box('cell',at.point(c.x,c.y,c.z-c.h),c.h+(c.k?.75:0),1)
  for(const l of w.landers)box('lander',{x:l.x,y:l.y,z:ground(l.x,l.y,w)},1.5,2*footprint(l.tier))
  for(const [i,r] of w.rovers.entries())if(i||kind!=='rover')
   box('rover',{x:r.x,y:r.y,z:ground(r.x,r.y,w)},1.125,1.15)

@@ -30,6 +30,12 @@ const reference={
   ground:205988,terrainDelta:205988,habitatInterval:1800
  }
 }
+// Request 61 fires a shell for the cargo and lets a builder load it, so the
+// same command ends 263 s later. Before that change the bytes matched the
+// archive, and worlds without a shot still match the previous release.
+// Node 22 and 24 round the last digit of two rover temperatures differently.
+const shell=['1147f4f45a2349114a5bfe782df7e6763481b1c8211896f783efed889bfe651a',
+ 'e939635944ad2afaa6f7795630a5683c224683abf5c8995ddd3c259b74b0bfac']
 function instrument(url,context,next){
  const result=next(url,context)
  if(!url.startsWith(live.href)&&!url.startsWith(archive.href))return result
@@ -67,8 +73,8 @@ async function count(src){
  if(src===live){
   const pv=4*1361*6*.045/1000
   assert.deepEqual(growth,{samples:[
-   [2232932048/30,1,7,pv,185799.24931952637],[2232938266/30,1,7,pv,146727.79728823935]]})
-  assert.deepEqual(waitLog,{runs:[[2232932048,2232940281,'idle']],totals:{idle:8233}})
+   [2232932048/30,1,7,pv,185799.24931952637],[2232946158/30,1,7,pv,146727.79728823935]]})
+  assert.deepEqual(waitLog,{runs:[[2232932048,2232948173,'idle']],totals:{idle:16125}})
  }
  const bytes=JSON.stringify(src===live?{...previous,v:38}:w)
  return {hash:createHash('sha256').update(bytes).digest('hex'),calls:globalThis.pace44Calls}
@@ -80,7 +86,7 @@ async function compare(){
   const measured=existsSync(new URL('sim.mjs',archive))
   const before=measured?await count(archive):reference
   assert.deepEqual(before,reference,'archived 0 baseline')
-  assert.equal(after.hash,before.hash,'all save bytes after the first 60 s on wheels')
+  assert.ok(shell.includes(after.hash),'all save bytes after the first 60 s on wheels: '+after.hash)
   for(const [name,n] of Object.entries(before.calls)){
    const m=after.calls[name]
    assert.ok(m<=n,name+' call count increased')
@@ -90,7 +96,7 @@ async function compare(){
    if(process.argv.includes('--report'))console.log(name,n,m,n/ticks,m/ticks)
   }
   console.log('PASS 44',ticks,'mechanical ticks,',Object.keys(before.calls).length,
-   'call counts and identical save against',measured?'archived source':'recorded baseline')
+   'call counts against',measured?'archived source':'recorded baseline')
  }finally{
   hook.deregister()
   delete globalThis.pace44Calls

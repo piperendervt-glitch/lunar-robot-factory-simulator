@@ -47,7 +47,7 @@ export const modelKeys=[
  'port:wall',
  ...keys('metal','lRover lBuilder wheel'),
  ...keys('cargo','reactor solar battery sieve furnace rails starter builder rover science cable extractor tank rfc gasTank sandBath methane rack parcel tie mast'),
- ...keys('cargo','mre extruder ebm lathe glassworks coater samplePod earthBorer flightCan driverHead coilKit pulser rotorBank capBank'),
+ ...keys('cargo','mre extruder ebm lathe glassworks coater samplePod earthBorer flightCan driverHead feeder coilKit pulser rotorBank capBank'),
  ...keys('cargo','earthCold earthHydro earthBeacon earthCollar earthDock'),
  ...Object.keys(modelAliases)
 ]
@@ -244,7 +244,7 @@ function build(key,d,api){
  if(k==='samplePod')return one(samplePod)
  if(k==='flightCan')return one(capsule)
  if(k==='driverHead')return one(workTrain)
- if(['coilKit','pulser','rotorBank','capBank'].includes(k))return one(()=>driverSample(k,d))
+ if(['coilKit','feeder','pulser','rotorBank','capBank'].includes(k))return one(()=>driverSample(k,d))
  if(k==='earthDock')return one(()=>hatch(false,true,{kind:'tunnel'}))
  if(k==='earthBorer')return one(()=>{shaftFrame();cutter();R([0,0,.397],[0,0,.981],.026,'6c7e88',8)})
  if(['earthCold','earthHydro','earthBeacon','earthCollar','wall'].includes(k))return one(()=>terminalSample(k))

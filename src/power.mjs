@@ -18,7 +18,8 @@ import {reactorOutput,survival,CABLE,wire} from './reactor.mjs'
 import {winterRates,defaultAssumptions} from './winter-plant.mjs'
 import {driverLoads} from './driver-load.mjs'
 import {lineLoads} from './logistics.mjs'
-import {gridRates} from './line-grid.mjs'
+import {gridRates,yardFlow} from './line-grid.mjs'
+import {yardView,liveYards} from './yards.mjs'
 import {habitatLoad} from './habitat.mjs'
 import {sitePower} from './site-work.mjs'
 import {advanced} from './chip-store.mjs'
@@ -48,7 +49,7 @@ export const frameMass=h=>14+16*h
 export const ROVER={mass:180,cap:200,wheels:6,D:.32,b:.144,vmax:1.5,pmax:500,yaw:1.8,scoop:{w:.6,d:.15,v:.15}}
 export const PLANT={lander:4200,firm:10,store:20,base:1,print:8,sieve:1.5,yield:.5,site:570,
  kit:60,flight:P.SUPPLY.small.flight,
- joint:3600,carriage:60,adhesion:.3,motor:60,rail:.6,climb:.15,spin:1,grip:4,place:4,release:5.5,hoist:3,unroll:12}
+ joint:3600,carriage:60,adhesion:.3,motor:60,rail:.6,climb:.15,swap:1,grip:4,place:4,release:5.5,hoist:3,unroll:12}
 export const panelExtension=(sun,temp)=>Math.max(0,.9*P.SIGMA*(330**4-.5*P.SOIL.emissivity*temp**4)-.1*P.SOLAR*sun.vis)/1000
 export const rejection=(w,sun=w.sun,temp=w.temp)=>operational(w,'radiator')?
  Math.max(0,P.radiator(temp,sun,330,w))/1000*(1-(w.radiatorDamage||0))+
@@ -213,7 +214,9 @@ export function winterOutlook(world){
    for(const [i,b] of blocks.entries())b.kelvin=r.blocks[i].initial+dh*3600*r.blocks[i].slope
   }
  }
- const cap=w.equipment.battery*PLANT.store+w.cells.filter(c=>c.k==='battery').length*
+ const live=liveYards(w)
+ for(const y of live)if(scheduled(w,'heater'))need+=P.heater(temp)*y.cells.length*(1-.4*y.cells.filter(c=>c.k==='insulation').length/y.cells.length)*darkHours/1000
+ const cap=w.equipment.battery*PLANT.store+w.cells.concat(...live.map(y=>y.cells)).filter(c=>c.k==='battery').length*
   specs.battery.kwh*survival(w.coreDose)*efficiency(w,'core')
  const store=Math.min(w.store,cap)
  return {start,darkHours,need,store,heatSaved,shortfall:Math.max(0,need-store),cap}
@@ -224,7 +227,7 @@ export function winterOutlook(world){
 // and repairs can change the cell kind without replacing its object.
 const layouts=new WeakMap()
 function layout(w){
- const saved=layouts.get(w)
+ const key=w.yard||w,saved=layouts.get(key)
  if(saved&&saved.cells.length===w.cells.length){
   let i=0
   for(;i<w.cells.length;i++){
@@ -248,14 +251,35 @@ function layout(w){
   return {c,k,id:c.id,factory:c.factory}
  })
  const result={cells,n,units,parts,faces}
- layouts.set(w,result)
+ layouts.set(key,result)
  return result
+}
+// A yard wired to the base. Its panels see their own sky from their own
+// attitude, its frames need the same joint heaters, and its machines are
+// loads on the base bus. The cable between them is settled afterwards.
+function yardRates(w,y,sun,temp,half,load,pv,clear){
+ const v=yardView(w,y),{n,units,faces}=layout(v),pass={}
+ let own=0,lunar=0
+ for(const c of faces){
+  if(c.k==='film'&&!w.lunarOnly&&operational(w,'cell'+c.id))own+=P.filmPower({vis:1},sunFactor(v,c,sun),c.plantDust)*(1-(c.damage||0))
+  if(c.k==='solar'&&!w.lunarOnly)own+=clear(c)*trackingLight(v,c,sun,undefined,pass)*efficiency(w,'cell'+c.id)*specs.solar.area*P.panel({vis:1})
+  if(c.k==='pv'){pv[c.id]=lunarPanel(v,c,sun,pass);lunar+=pv[c.id].net}
+ }
+ own*=1-(w.damage||0)
+ const {blocks,saved,heat,insulated}=thermal(v,sun,temp,half,n.insulation||0,!!n.block)
+ load('yardHeat'+y.id,'yardHeat',heat)
+ for(const {c,id} of units)load(id,c.k,0)
+ const ids=new Set(['yardHeat'+y.id,...y.cells.map(c=>'cell'+c.id)])
+ return {y,ids,own,lunar,blocks,saved,insulated,kwh:(n.battery||0)*specs.battery.kwh}
 }
 // Instantaneous kW. The three synchronised stages of each production
 // line have independent feeds but advance together at the slowest rate.
 // An optional meter records the individual contributions at the main bus.
 // Keep it out of the saved integration intervals and the fast simulation.
 export const builderKW=machine=>driveWatts(machine,300+(machine?.watts||0))/1000
+// Shells for the mass driver are fired only between other batches.
+export const kilnBusy=w=>w.jobs.some(j=>j.p<1)||w.port?.work?.phase==='print'||
+ w.maintenance?.active?.phase==='print'||w.lineWork?.phase==='print'
 export function rates(w,sun=w.sun,temp=w.temp,half=0,sources){
  const {n,units,parts,faces}=layout(w)
  const loads=[],mirrors=[],tracking={},pv={},pass={}
@@ -299,8 +323,8 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0,sources){
   sources?.push({kind:'array',id:i,kw:factor*specs.solar.area*P.panel({vis:1})*net})
  }
  const cores=survival(w.coreDose)*efficiency(w,'core'),compute=survival(w.rackDose)*efficiency(w,'rack')
- const cap=e.battery*PLANT.store+(n.battery||0)*specs.battery.kwh*cores
- const {blocks,saved,heat,insulated}=thermal(w,sun,temp,half,n.insulation||0,!!n.block)
+ let cap=e.battery*PLANT.store+(n.battery||0)*specs.battery.kwh*cores
+ let {blocks,saved,heat,insulated}=thermal(w,sun,temp,half,n.insulation||0,!!n.block)
  const hold=w.crew?.holdUntil>w.t
  const load=(id,kind,kw)=>{
   const policy=w.policy?.[id]||defaultRule
@@ -319,6 +343,11 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0,sources){
   load('holdCoil','holdCoil',thermostat.pending?relaySpec(thermostat.part,thermostat.serial).joules*.03:0)
  }
  const field=managed(w)&&load('field','field',cardKW*controllers(w))
+ const yards=liveYards(w).map(y=>yardRates(w,y,sun,temp,half,load,pv,clear))
+ for(const a of yards){
+  cap+=a.kwh*cores
+  blocks=blocks.concat(a.blocks);saved+=a.saved;insulated+=a.insulated
+ }
  const habitat=habitatLoad(w,load)
  sitePower(w,load)
  let feeders
@@ -354,7 +383,7 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0,sources){
  for(let i=0;i<Math.floor(e.builder);i++){
   if(w.lost.includes(i)){car.push(null);continue}
   const id='builder'+i
-  const busy=moving&&builder.who===i||work?.actor===id&&work.phase!=='print'||w.pilot?.kind==='builder'&&w.pilot.who===i
+  const busy=moving&&builder.who===i||w.driver?.shot?.phase==='load'&&w.driver.shot.who===i||work?.actor===id&&work.phase!=='print'||w.pilot?.kind==='builder'&&w.pilot.who===i
   const machine=w.metal?.builders?.[i]
   car.push(load(id,'builder',busy&&operational(w,id)?builderKW(machine):0))
  }
@@ -442,7 +471,7 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0,sources){
   l.kw*=cool
   if(l.work!=null)l.work*=cool
  }
- const burning=w.jobs.some(j=>j.p<1)||w.port?.work?.phase==='print'||work?.phase==='print'||w.lineWork?.phase==='print'
+ const burning=kilnBusy(w)||w.driver?.shot?.phase==='cask'
  const credit=Math.min(PLANT.print,solarHeat)
  const connected=!!(e.furnace&&burning&&operational(w,'furnace')&&(!board?.interlock||board.interlock.closed))
  const furnace=e.furnace?load('furnace','furnace',connected?PLANT.print-credit:0):{enabled:false,kw:0,fraction:0}
@@ -454,6 +483,25 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0,sources){
   return regulated?.kw||0
  }
  if(regulateHeat)furnace.kw=heatDemand(furnace.kw)
+ // What a yard cannot use itself comes home through its cable, and what it
+ // lacks goes out the same way. Its share of the battery bank is charged
+ // or drained through the cable too, and the loss is taken from the bus.
+ if(yards.length){
+  let surplus=gen
+  for(const a of yards)surplus+=a.own+a.lunar
+  for(const l of loads)surplus-=l.kw
+  const buffered=!w.batteryIsolated&&cap&&(surplus>0?w.store<cap:w.store>0)
+  for(const a of yards){
+   const made=a.own+a.lunar,need=loads.reduce((s,l)=>a.ids.has(l.id)?s+l.kw:s,0)
+   const kw=made-need-(buffered?surplus*a.kwh*cores/cap:0)
+   const q=yardFlow(w,a.y,feeders,kw),lost=kw<0?q.sent+kw:kw-q.net
+   Object.assign(a,{made,need,kw,lost})
+   gen+=made-lost
+   lunar+=made>0?a.lunar*Math.max(0,1-lost/made):0
+   sources?.push({kind:'yard',id:a.y.id,kw:made-lost})
+  }
+  gen=Math.max(0,gen)
+ }
  const winter=winterRates(w,load,loads,heater,gen,Math.max(0,capacity-demand),2*half)
  if(winter)gen+=winter.output
  if(sources){
@@ -556,6 +604,6 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0,sources){
   builder:moving?!procedures&&w.pilot?.kind!=='builder'?0:car[builder.who].fraction*cores*efficiency(w,'builder'+builder.who)*machineSpeed(w.metal?.builders?.[builder.who],temp):1,
   rovers:lights.rovers.map((a,i)=>control&&!control.rover&&w.offload.rover===i&&!w.rovers[i].remote&&w.rovers[i].service!=='maintenance'?0:
    a.supply*a.speed*(!i&&w.aiAuto?compute:1)*efficiency(w,rovers[i].id)*machineSpeed(w.rovers[i].machine,temp)),
-  ...(winter?{winter}:{}),...(feeders?{feeders}:{}),pv,lunar,optics,iceBeam,iceHeat:iceBeam*(1-P.SOIL.albedo),insulated,
+  ...(winter?{winter}:{}),...(feeders?{feeders}:{}),...(yards.length?{yards}:{}),pv,lunar,optics,iceBeam,iceHeat:iceBeam*(1-P.SOIL.albedo),insulated,
   film,blocks,saved,tracking,received,direct,print:(direct+hot)*efficiency(w,'furnace')}
 }

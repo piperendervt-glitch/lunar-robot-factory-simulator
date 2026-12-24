@@ -4,6 +4,8 @@ import assert from 'node:assert/strict'
 import {existsSync,readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import {startWorld,starts,arrivals} from '../src/starts/index.mjs'
+import {before61} from './additions61.mjs'
+import {cask} from '../src/driver-load.mjs'
 import {advanceTicks,command,restorePower} from '../src/sim.mjs'
 import {shotPlan} from '../src/driver.mjs'
 import {driverPanel} from '../src/driver-ui.mjs'
@@ -29,19 +31,23 @@ function forecast(w,params){
  assert.ok(html.includes('shot:fire'))
  return q
 }
+const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,a+' '+b)
+// The cargo travels in a shell fired from the same feed. A test brings both
+// back, and the shell stays on the shelf for the next equal load.
 function trial(w){
  const {driver:d,feed}=w,shots=d.shots
  issue(w,'driver','fire',{})
- assert.equal(w.feed,feed-10)
+ near(w.feed,feed-10-cask(10))
  until(w,()=>!d.shot)
  assert.equal(d.shots,shots+1)
  assert.equal(d.last.target,'test')
- assert.equal(d.last.onBucket,10)
+ near(d.last.onBucket,10+cask(10))
+ assert.equal(d.casks.length,1)
  assert.equal(d.last.phase,'return')
  assert.equal(d.last.failure,false)
  assert.equal(d.last.structure.first,null)
  assert.equal(d.bucket,10)
- assert.equal(w.feed,feed)
+ near(w.feed,feed-cask(10))
  assert.ok(!d.lost&&!d.failures?.length&&d.sections.every(s=>!s.broken))
  return d.last.structure.stress
 }
@@ -59,7 +65,7 @@ function orbit(w,saved){
  until(w,()=>!d.shot&&d.result?.id===id)
  assert.ok(d.result.caught&&d.result.target==='orbit'&&!d.last.failure)
  assert.equal(d.received,received+saved.kg)
- assert.equal(w.feed,feed-saved.kg)
+ near(w.feed,feed-saved.kg-cask(saved.kg))
  assert.equal(d.bucket,10)
  assert.ok(!d.lost&&!d.failures?.length&&d.sections.every(s=>!s.broken))
  return {requiredAt30g:length,received:d.received-received,actualOrbit:d.last.structure.stress}
@@ -88,7 +94,7 @@ function processSample(w,id){
   const moon=({v,ryugu,ryuguReport,...rest})=>JSON.stringify(rest)
   const previous=moon(old)
   const migrated=restorePower(old)
-  assert.ok(previous===moon(migrated)&&previous===moon(w),'lunar campaign changed for '+id)
+  assert.ok(previous===moon(before61(migrated))&&previous===moon(before61(w)),'lunar campaign changed for '+id)
   for(const s of [migrated.ryugu.surface,migrated.ryuguReport.mission.surface])
    assert.equal(ground+s.z,522)
  }
@@ -123,7 +129,7 @@ for(const {id,day} of points){
  const data=(await import('../src/starts/'+id+'.mjs')).default
  const raw=gunzipSync(Buffer.from(data,'base64'))
  const version=starts.some(s=>s.id===id)?38:39
- assert.ok(raw.equals(Buffer.from(JSON.stringify({...w,v:version}))),id+' changed on migration')
+ assert.ok(raw.equals(Buffer.from(JSON.stringify({...before61(w),v:version}))),id+' changed on migration')
  assert.ok(!w.accounts.adjusted&&!d.legacyRisk)
  assert.equal(d.length,700)
  assert.ok(d.sections.every(s=>!s.broken))
@@ -133,7 +139,7 @@ for(const {id,day} of points){
  const saved={target,key,kg,speed,g}
  assert.deepEqual(saved,{target:'orbit',key:'feed',kg:5,speed:1680,g:260})
  const orbitPlan=forecast(w,saved),testPlan=forecast(w,{})
- assert.deepEqual([testPlan.target,testPlan.key,testPlan.kg,testPlan.speed,testPlan.g],['test','feed',10,120,30])
+ assert.deepEqual([testPlan.target,testPlan.key,testPlan.net,testPlan.speed,testPlan.g],['test','feed',10,120,30])
  const summary={id,days:w.t/DAY,credits:w.credits,contracts:Object.keys(w.accounts.paid).length,
   feed:w.feed,ice:w.ice,supports,orbit:orbitPlan.structure.stress,test:testPlan.structure.stress}
  summary.actualTest=trial(w)

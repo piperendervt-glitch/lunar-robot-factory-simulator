@@ -12,6 +12,7 @@ import {origin} from '../src/contracts.mjs'
 import {metalQuote} from '../src/metallurgy.mjs'
 import {NEAR_ICE} from '../src/terrain.mjs'
 import {townQuote} from '../src/town.mjs'
+import {driverPlan} from '../src/driver-work.mjs'
 import {shelter} from '../src/building-space.mjs'
 import {readiness} from '../src/habitat.mjs'
 import {crewQuote} from '../src/crew.mjs'
@@ -639,13 +640,15 @@ if(!paid.hydroReuse){
 }
 // End of spaceport
 
-const alignment={x:-5,y:-27,az:176,pitch:2.5,who:1,supports:2}
+// From here the buried conveyor needs one corner around the parked lander.
+const alignment={x:-2,y:-27,az:176,pitch:2.5,who:1,supports:2}
 if(!paid.ballistic){
  if(!w.driver){
   if(!e.pulser){
    // The second builder (60 kg) fits alongside the undivided 130 kg erector.
    recharge()
-   order({coilKit:10,driverHead:1,pulser:1,rotorBank:1},all?6:10,all?-26:-24,'large')
+   // The conveyor goes round whatever this base has put in its way.
+   order({coilKit:10,driverHead:1,feeder:driverPlan(w,alignment).feeders.length,pulser:1,rotorBank:1},all?6:10,all?-26:-24,'large')
    recharge()
    save('erector')
   }
@@ -662,7 +665,7 @@ if(!paid.ballistic){
  const shot={target:'surface',range:10010}
  if(!w.driver.net){
   issue('driver','receiver',shot)
-  wait(()=>!w.driver.delivery)
+  wait(()=>w.driver.net?.units)
   assert.ok(w.driver.net)
   save('receiver')
  }

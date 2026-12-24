@@ -137,7 +137,7 @@ with sync_playwright() as sw:
         click('shot:fire', '#modal')
         click('speed:100')
         click('workList', '#workSummary')
-        expect(p.locator('#workList')).to_contain_text('を回収',timeout=35000)
+        expect(p.locator('#workList')).to_contain_text('荷物は台車に載ったまま戻りました',timeout=35000)
         click('speed:1')
         shot('07-return')
         assert not errors, errors

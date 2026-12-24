@@ -53,6 +53,7 @@ const labels={
  site30:['Excavator / beam','坑内工事・電子ビーム'],habitat:['Life support','居住区・環境維持'],
  base:['Base services','基地基本負荷'],heater:['Heaters','保温ヒーター'],sieve:['Sieve','ふるい分け'],
  trip:['Trip winding','継電器・非常停止巻線'],furnace:['Sintering furnace','焼結炉'],
+ yardHeat:['Yard heaters','離れたフレームの保温'],
  holdCoil:['Heater relay','保温用継電器'],field:['Field decision cards','現場制御チップ'],
  metal:['Foundry, glass & machine shop','電解・ガラス・蒸着・機械製造'],radio:['Earth link','地球通信'],
  guestPower:['Client power','客機への給電'],guestHeat:['Client heater','客機の保温'],guestPump:['Propellant pump','燃料ポンプ'],

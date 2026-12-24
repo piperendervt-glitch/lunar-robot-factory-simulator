@@ -23,13 +23,14 @@ const failure=w=>w.realism.scatter?.03:w.realism.structure?.01:0
 
 import {driverFootprint} from './driver-physics.mjs'
 import {podBlocked} from './town-space.mjs'
+import {standing} from './yards.mjs'
 function clearance(w,p){
  if(podBlocked(w,p.x,p.y,1.42)||driverFootprint(w,p.x,p.y,1.42,true))return 'site'
  if(distance(p,dock)>(p.extended?95:32))return 'length'
  if(w.crew?.eva?.phase==='outside'&&overlap(w.crew.eva,p,1.21))return 'site'
  if(p.entryFace!=null&&(w.habitats?.some(a=>blocksEntry(p,a))||w.buildings?.some(a=>blocksEntry(p,a))))return 'portal'
  if(w.habitats?.some(a=>overlap(a,p,2))||w.buildings?.some(a=>overlap(a,p,2)))return 'site'
- if(p.x>-9&&p.x<2.4&&Math.abs(p.y)<3.9||[...w.cells,...w.jobs.map(j=>j.dest)].some(c=>c&&memberInterference({...p,sand:0},c))||
+ if(p.x>-9&&p.x<2.4&&Math.abs(p.y)<3.9||[...standing(w),...w.jobs.map(j=>j.dest)].some(c=>c&&memberInterference({...p,sand:0},c))||
   w.rovers.some(r=>overlap(r,p,1.58))||w.fission&&distance(p,w.fission)<3||
   w.winter.towers.some(a=>distance(p,a)<3)||w.port.ready&&distance(p,w.port)<3.5||
   [...w.landers,w.order].some(l=>l&&distance(p,l)<1.42+1.6*SUPPLY[l.tier].scale)||

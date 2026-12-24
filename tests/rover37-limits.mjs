@@ -95,7 +95,7 @@ for(const spec of [{arm:false},{cap:100},{cap:150}]){
 // Driver segments go through the town work order. The 130 kg machine
 // and the 60 kg builder must both fit in one trip.
 for(const spec of [{arm:false},{cap:150},{cap:200}]){
- const stock={driverHead:1,coilKit:10,rotorBank:1,pulser:1}
+ const stock={driverHead:1,feeder:4,coilKit:10,rotorBank:1,pulser:1}
  const w=init({tier:'heavy',items:{solar:2,rover:1,builder:1,rails:1,battery:1,...stock},roverSpec:spec})
  const err=spec.arm===false?'rover':spec.cap===150?'builder':''
  assert.equal(driverPlan(w).err,err)

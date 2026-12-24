@@ -68,7 +68,9 @@ export function assemblyWork(w,kg){
 export const armTime=w=>w.realism?.arm?2.4/ARM_SPEED/4:1
 export const driveRates=(w,r)=>w.realism?.drive?{vmax:.18*(r?.scale||1),yaw:.18*(r?.scale||1)/.6,blade:ARM_SPEED}:
  {vmax:r.vmax,yaw:r.yaw,blade:r.scoop.v}
-export const railRates=(w,p)=>w.realism?.arm?{rail:.09,climb:ARM_SPEED,spin:ARM_SPEED/.3}:p
+// swap is the rate of the wheel jacks, in rad of travel axis per second. A
+// quarter turn is one full stroke, 1.6 s in Intro and 15.7 s otherwise.
+export const railRates=(w,p)=>w.realism?.arm?{rail:.09,climb:ARM_SPEED,swap:ARM_SPEED/.3}:p
 // Invert the wheel controller's slip=(rim-ground)/max(rim,0.15).
 export const rimAtSlip=(speed,slip)=>Math.max(speed+slip*.15,speed/(1-slip))
 // SI units. Hold is maximum available traction. Reduce the bite when the

@@ -128,7 +128,7 @@ function checkCatalogue(w,state,ui){
     continue
    }
    catalogued.add(cmd)
-   const img=cmd==='spaceport'?'route:spaceport':cmd==='town:iron'?'town:pod':cmd.replace(/^item:/,'cargo:').replace(/^(town:blueprint):\d+$/,'$1')
+   const img=cmd==='spaceport'?'route:spaceport':cmd==='town:iron'?'town:pod':cmd==='town:yard'?'shape:frame':cmd.replace(/^item:/,'cargo:').replace(/^(town:blueprint):\d+$/,'$1')
    if(cmd==='town:iron')assert.match(buttons.get(cmd),/&quot;shell&quot;:&quot;iron&quot;/)
    assert.equal(images(buttons.get(cmd))[0],img,cmd)
    const ready=canPlace(w,state,cmd)

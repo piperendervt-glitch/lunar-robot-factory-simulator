@@ -4,7 +4,7 @@ const obstacles={
  lander:['Supply lander','補給着陸機'],guest:['Visiting lander','来訪船'],wall:['Lander wall','着陸機の壁'],
  rover:['Rover','ローバー'],tower:['Tower','塔'],fission:['Reactor','原子炉'],walker:['EVA crew','船外活動中の乗員'],
  rail:['Rail cart','レール台車'],driver:['Mass driver','マスドライバー'],pod:['Sample pod','試料容器'],
- site:['Work site','工事区画'],building:['Building','建物'],bridge:['Boarding bridge','連絡橋'],debris:['Debris','残骸'],
+ site:['Work site','工事区画'],building:['Building','建物'],yard:['Separate frame','離れたフレーム'],bridge:['Boarding bridge','連絡橋'],debris:['Debris','残骸'],
  terrain:['Terrain or traction','地形・車輪の空転'],route:['No passable route','通行できる経路なし']
 }
 const number=i=>String(i+1).padStart(2,'0')

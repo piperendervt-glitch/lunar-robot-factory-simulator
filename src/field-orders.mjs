@@ -20,7 +20,7 @@ import {landedGuest} from './services.mjs'
 export const cutRun=6
 export const progressLimit=({yaw,blade},width)=>2*(Math.PI/yaw+width/blade)
 const distance=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y)
-const busy=r=>r.goal||r.operation||r.aligning||r.unloading||r.loading||r.installing||r.service||
+export const busy=r=>r.goal||r.operation||r.aligning||r.unloading||r.loading||r.installing||r.service||
  r.serviced||r.hold||r.grade||r.retreat||r.dig||r.ramp||r.waitDock||movingTool(r)||r.v||r.w
 function occupied(w,p){
  const {x,y}=p

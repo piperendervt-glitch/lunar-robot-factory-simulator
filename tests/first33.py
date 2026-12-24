@@ -8,6 +8,8 @@ with sync_playwright() as p:
     for warp in (True,False):
         page = b.new_page(locale="ja-JP",viewport={"width":1280,"height":720})
         page.set_default_timeout(60000)
+        # This run works the single controls, so windows open on that side.
+        page.add_init_script("localStorage.setItem('lrfs40.menus','\"detail\"')")
         page.goto(Path("play/LunarRobotFactorySimulator.html").resolve().as_uri())
         n=0
         lesson=page.locator('#lesson h2')

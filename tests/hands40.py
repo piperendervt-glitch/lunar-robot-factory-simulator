@@ -86,6 +86,8 @@ with sync_playwright() as sw:
         pages.append(page)
         page.on("pageerror",lambda e:say("ERROR",str(e)[:300]))
         page.set_default_timeout(14000)
+        # This run works the single controls, so windows open on that side.
+        page.add_init_script("localStorage.setItem('lrfs40.menus','\"detail\"')")
         page.goto(url,timeout=90000)
         page.wait_for_selector('#home',timeout=90000)
         return page

@@ -33,7 +33,7 @@ export function projectPixel(s,point){
 
 // Keep the interchange format closed, including the returned state. A stray
 // property added to a packet cannot serve as a back channel to the simulator.
-const fields='t kind x y z a pitch roll v w arm wrist force current load sink slip drive turn tool grip armTarget wristTarget remaining phase powered stopped fps contactTime'.split(' ')
+const fields='t kind x y z a axis pitch roll v w arm wrist force current load sink slip drive turn tool grip armTarget wristTarget remaining phase powered stopped fps contactTime'.split(' ')
 const itemFields='id type x y z h r width depth vx vy vz a pitch omega landed'.split(' ')
 function primitive(source,keys){
  const result={}
@@ -66,6 +66,8 @@ export function probe(s){
  return [s.x+x*Math.cos(s.a)-y*Math.sin(s.a),s.y+x*Math.sin(s.a)+y*Math.cos(s.a),
   s.z+z+x*Math.tan(s.pitch)+y*Math.tan(s.roll)]
 }
+// A builder keeps its heading at a crossing and only the driven wheels change.
+const travel=s=>s.a+(s.kind==='builder'?s.axis||0:0)
 // Index the measured point cloud once. No default ground if a ray or
 // neighbourhood is missing. Near the blind spot retain the last IMU grade.
 function scan(points=[]){
@@ -175,7 +177,7 @@ function driveStep(s,dt,soil,gain,height,t){
   const goal=waypoint?s.remaining:Math.sign(drive)*100
   const [distance,v]=cruise(0,s.v,goal,.09*Math.abs(drive),
    Math.min(PLANT.adhesion*g,PLANT.motor/(PLANT.carriage+s.load)),dt)
-  s.v=v;s.x+=distance*Math.cos(s.a);s.y+=distance*Math.sin(s.a)
+  s.v=v;s.x+=distance*Math.cos(travel(s));s.y+=distance*Math.sin(travel(s))
  }else{
   const ROVER=vehicle(s)
   s.a+=s.turn*.3*ROVER.scale*dt
@@ -261,11 +263,11 @@ function rollout(last,previous,commands,horizon,model,gain,delta,height){
     if(!s.drive&&!s.remaining)s.v=0
     else if(!s.v)s.v=(s.remaining?1:s.drive)*(s.kind==='builder'?.09:.18)
     const d=s.remaining?Math.min(s.remaining,Math.abs(s.v)*dt):s.v*dt
-    s.x+=d*Math.cos(s.a);s.y+=d*Math.sin(s.a)
+    s.x+=d*Math.cos(travel(s));s.y+=d*Math.sin(travel(s))
     if(s.remaining){s.remaining-=d;if(!s.remaining)s.drive=0}
    }else if(s.v||s.drive||s.turn||s.w||s.remaining||s.pitch)driveStep(s,dt,soil,gain,height,t)
   }else if(!physical){
-   s.x+=s.v*dt*Math.cos(s.a);s.y+=s.v*dt*Math.sin(s.a)
+   s.x+=s.v*dt*Math.cos(travel(s));s.y+=s.v*dt*Math.sin(travel(s))
    s.z+=s.v*dt*Math.tan(s.pitch)
    s.arm=clamp(s.arm+da*dt,0,.6)
   }

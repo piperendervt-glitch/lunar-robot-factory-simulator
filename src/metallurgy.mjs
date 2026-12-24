@@ -46,7 +46,7 @@ export const metalMass={
  glass:15,darkGlass:15,glassBlock:15,lens:10,blank:10,residue:1,
  fiber:1,cloth:.1,brace:3,insulation:1,shellWrap:2,silicon:1,dose:1,pv:28,reflector:19
 }
-const imported={...vitaminMass,anode:METAL.anode,nozzle:1,crucible:2,controller:2,harness:1,dopant:1}
+export const imported={...vitaminMass,anode:METAL.anode,nozzle:1,crucible:2,controller:2,harness:1,dopant:1}
 const names={
  ...vitaminNames,
  lowSi:['Low-Si billet','低 Si 鋳塊'],laminations:['Core blank','鉄心素材'],coreStrip:['Tested Fe–Si','試験済み鉄心材'],

@@ -3,6 +3,7 @@ import {init,executeCommand,advanceTicks,restorePower,SAVE_VERSION} from '../src
 import {driverShot} from '../src/driver-physics.mjs'
 import {driverPlan} from '../src/driver-work.mjs'
 import {shotPlan,charger} from '../src/driver.mjs'
+import {cask} from '../src/driver-load.mjs'
 import {driverScene,ratedScene} from './driver-scenes.mjs'
 import {watchWork} from '../src/completions.mjs'
 import {stopReason,playbackOptions} from '../src/playback.mjs'
@@ -32,7 +33,7 @@ const kit={rotorBank:1,coilKit:10,pulser:1,driverHead:1}
  until(w,()=>!!d.failures)
  advanceTicks(b,Math.round(30*w.t))
  assert.deepEqual(copy(w),copy(b))
- assert.equal(w.feed,20)
+ assert.equal(w.feed,20-cask(10))
  assert.equal(d.bucket,0)
  assert.equal(d.local,0)
  assert.equal(shotPlan(w).capacity,0)
@@ -67,7 +68,9 @@ const kit={rotorBank:1,coilKit:10,pulser:1,driverHead:1}
  ok(w,'fire',{})
  until(w,()=>!d.shot)
  assert.ok(d.tested&&w.accounts.paid.driverTest)
- assert.equal(w.feed,20)
+ // The first shell broke with the cart. The second came back.
+ assert.ok(Math.abs(w.feed-(20-2*cask(10)))<1e-9)
+ assert.deepEqual(d.casks,[cask(10)])
  assert.equal(d.failures.length,1)
  assert.equal(d.lostBucket,10)
  const installed=d.local
@@ -104,7 +107,7 @@ const kit={rotorBank:1,coilKit:10,pulser:1,driverHead:1}
  // Self-weight: the train can get back on temporary works. Release of
  // the shoring never commissions the unstable stage.
  const w=init()
- w.free=true;Object.assign(w.equipment,kit)
+ w.free=true;Object.assign(w.equipment,kit,{feeder:4})
  const p={pitch:20,az:45}
  assert.equal(driverPlan(w,p).structure.first.phase,'dead')
  ok(w,'build',p)
@@ -137,7 +140,7 @@ const kit={rotorBank:1,coilKit:10,pulser:1,driverHead:1}
  assert.equal(rotary.err,'peak')
  assert.ok(rotary.stage<2&&rotary.peak>rotary.peakLimit)
  const w=ratedScene(3200,45),d=w.driver
- w.feed=3000;d.bucket=25
+ w.feed=3000;d.bucket=27
  const p={kg:300,target:'escape',g:100}
  for(const seg of d.sections)seg.banks=8
  assert.equal(shotPlan(w,p).err,'')
@@ -159,10 +162,10 @@ const kit={rotorBank:1,coilKit:10,pulser:1,driverHead:1}
 {
  // Two 300 kg nets at the same landing point combine only on arrival.
  const w=driverScene(100,128,{bucket:30,supports:6,banks:10})
- w.feed=800;w.credits=2000
+ w.feed=2*(400+cask(400));w.credits=2000
  const d=w.driver,p={target:'surface',kg:400}
  ok(w,'receiver',p)
- until(w,()=>!d.delivery)
+ until(w,()=>d.net?.units===1)
  assert.equal(shotPlan(w,p).receiverKg,300)
  assert.ok(shotPlan(w,p).overload)
  ok(w,'fire',p)
@@ -170,17 +173,18 @@ const kit={rotorBank:1,coilKit:10,pulser:1,driverHead:1}
  assert.ok(!d.result.caught&&d.lost===400)
  ok(w,'receiver',p)
  assert.ok(shotPlan(w,p).overload)
- until(w,()=>!d.delivery)
+ until(w,()=>d.net.units===2)
  assert.equal(shotPlan(w,p).receiverKg,600)
  ok(w,'fire',p)
  until(w,()=>d.shot.onBucket===200)
  const other=copy(w)
- assert.equal(d.shot.lifts,4)
+ assert.equal(d.shot.lifts,5)
  until(w,()=>!d.shot&&!d.flying?.length)
  advanceTicks(other,Math.round((w.t-other.t)*30))
  assert.deepEqual(copy(other),copy(w))
+ until(w,()=>!d.net.waiting.length)
  assert.equal(d.net.cargo.feed,400)
- assert.equal(w.feed,0)
+ assert.ok(Math.abs(w.feed)<1e-9)
 }
 {
  const w=driverScene(3200,45,{banks:12,bucket:40,supports:8,fillHeight:800})
@@ -188,7 +192,7 @@ const kit={rotorBank:1,coilKit:10,pulser:1,driverHead:1}
  assert.equal(issue(w,'fire',{key:'lBuilder',target:'escape',g:100,braces:1}),'stock')
  assert.equal(w.metal.stock.lBuilder,0)
  const p={target:'escape',kg:400,g:100}
- w.feed=800;w.credits=2000
+ w.feed=2*(400+cask(400));w.credits=2000
  ok(w,'receiver',p)
  until(w,()=>w.t>=w.driver.customers.escape.ready)
  assert.ok(shotPlan(w,p).overload)

@@ -6,7 +6,7 @@ import {SETPOINT,PACK_LIMIT,BOARD_LIMIT,thermalRate} from './rover.mjs'
 import {lead,leadIndex,chooseLead} from './site-lead.mjs'
 // Game layer over the world in physics.mjs. World coordinates in metres: X east, Y north, Z up.
 // One world clock, 30 Hz mechanics. Masses are kg, power kW, stored energy kWh.
-import {startReactor,reactorArm,payCable,reactorInterval,reactorTick} from './reactor.mjs'
+import {startReactor,reactorArm,payCable,reactorInterval,reactorTick,survival} from './reactor.mjs'
 import {polarRoute,landerWall,roadSoil,roadPreference,routeCheck,routeY,routeObstacles,
  travelClearance,roverSeparation,debrisBlocked} from './traverse.mjs'
 import {surveyed} from './lola.mjs'
@@ -27,13 +27,13 @@ import {teach,teachStep,teachInput,reservedVehicle,mayRoute} from './teaching.mj
 import {offloadInterval,offloadStep} from './offload.mjs'
 import {ryuguCommand,ryuguInterval,ryuguStep,migrateExpedition} from './ryugu.mjs'
 import {collectPod,migratePods,findPod,podMass,pickupReach} from './ryugu-pickup.mjs'
-import {driverCommand,driverInterval,driverStep,migrateDriver} from './driver.mjs'
+import {driverCommand,driverInterval,driverStep,migrateDriver,migrateShells} from './driver.mjs'
 import {spaceportCommand,spaceportMass,railPickup,dispatchFlights,registerSlot} from './spaceport.mjs'
 import {townBlocked,townClearance,podBlocked,podOnGround,workBlocked} from './town-space.mjs'
 import {driverFootprint} from './driver-physics.mjs'
 import {buildingBlocked} from './building-space.mjs'
 import {buildingInterference,deckGround,onDeck} from './building-space.mjs'
-import {townArm,startTown,saveBlueprint,townStand} from './town.mjs'
+import {townArm,startTown,saveBlueprint,townStand,townQuote} from './town.mjs'
 import {siteRunning,siteInterval,siteStep} from './site-work.mjs'
 import {architectureStep} from './architecture.mjs'
 import {newCrew} from './crew.mjs'
@@ -48,7 +48,7 @@ import {railClearance,position as railPosition} from './line-physics.mjs'
 import {lineCommand,collect} from './line-dispatch.mjs'
 import {gridInterval,gridStep,gridCommand} from './line-grid.mjs'
 import {trialOrigin,trialTick,steerInput,recordInput,beginTrial} from './winter-trial.mjs'
-import {cycles,caseTemperature,pvAmbient,chargedTau} from './reliability.mjs'
+import {cycles,caseTemperature,pvAmbient,chargedTau,efficiency} from './reliability.mjs'
 import {roadFactor,ICE_BASIN,NEAR_ICE,iceGrade,paved,watchPressure} from './terrain.mjs'
 import {startPlume,advancePlumes} from './deposition.mjs'
 import * as P from './physics.mjs'
@@ -106,7 +106,7 @@ export const suggestedBuilder=w=>w.equipment.builder>2?
  w.jobs.length?1-w.jobs[0].who:activeBuilder(w,w.turn)?w.turn:1-w.turn
 const rover=({lights:{head,work}=defaultLights(),fieldControl},x,y,hold=0,spec=roverSpec())=>({x,y,hold,spec:{...spec},autoCharge:true,kwh:spec.pack,solar:0,...(fieldControl?{standby:true}:{}),lights:{head,work},a:hold?-Math.PI/2:0,v:0,w:0,load:0,goal:null,path:null,
  dig:0,grade:null,grip:0,wheel:0,sink:0,slip:0,pull:0,watts:60,inside:SETPOINT})
-export const cell=(w,id)=>w.cells.find(c=>c.id===id)
+export const cell=(w,id)=>w.cells.find(c=>c.id===id)||w.yards?.flatMap(y=>y.cells).find(c=>c.id===id)
 export const count=(w,k)=>w.cells.filter(c=>c.k===k).length
 const site=(w,x,y)=>({x,y,id:w.uid++,m:PLANT.site})
 const starter=()=>({x:0,y:0,z:1.18,h:1,id:0,k:'',cost:0,feet:0})
@@ -173,6 +173,12 @@ export function restorePower(w){
   w.realism.multipliers=w.economy.multipliers
   w.accounts.adjusted=false
  }
+ // Goods added since the save was written, also in reports on their way.
+ for(const b of [w,w.downlink?.report,...w.downlink?.queue.map(p=>p.body)||[]])if(b?.economy){
+  b.economy.prices.feeder??=economy(b.realism||w.realism).prices.feeder
+  if(b.equipment)b.equipment.feeder??=0
+  migrateShells(b)
+ }
  if(w.v>=MIN_SAVE&&w.v<SAVE_VERSION){
   // Start the new interval at the saved clock and inventory. Old pipe
   // intervals lack the pressure head and exposure at their origin.
@@ -231,33 +237,18 @@ export function restorePower(w){
 function event(w,s){w.events.push(s);if(w.events.length>10)w.events.shift()}
 const abs=Math.abs,eq=(a,b)=>abs(a-b)<.001,near=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 import {touch,jointId,joined} from './frame-links.mjs'
-const headroom=(w,c)=>!w.cells.some(b=>b!==c&&b.x===c.x&&b.y===c.y&&b.z>c.z&&b.z-b.h<c.z+.74)
-// Rigid transforms use the same XYZ Euler convention as the deck in view.mjs.
+import {pose} from './deck-pose.mjs'
+import {level,onRaft,yardView,yardPose,yardOf,yardCells,yardBlocked,linked} from './yards.mjs'
+export {pose}
+export const headroom=(w,c)=>!w.cells.some(b=>b!==c&&b.x===c.x&&b.y===c.y&&b.z>c.z&&b.z-b.h<c.z+.74)
 export const FOOT={offset:.445,r:.085}, LEGS=[{x:-1.93,r:.254},{x:-6.88,r:.29}]
 export const FRICTION=.3
-export function pose(w){
- const cr=Math.cos(w.roll||0),sr=Math.sin(w.roll||0),cp=Math.cos(w.pitch||0),sp=Math.sin(w.pitch||0)
- const tip=w.tip,C=tip?Math.cos(tip.angle):1,S=tip?Math.sin(tip.angle):0
- const point=(x,y,z)=>{
-  const X=cp*x+sp*z,Y=cr*y-sr*(cp*z-sp*x),Z=sr*y+cr*(cp*z-sp*x)-(w.sink||0)
-  if(!tip)return {x:X,y:Y,z:Z}
-  const d=tip.nx*(X-tip.x)+tip.ny*(Y-tip.y),u=d*(C-1)+(Z-tip.z)*S
-  return {x:X+tip.nx*u,y:Y+tip.ny*u,z:tip.z+(Z-tip.z)*C-d*S}
- }
- const o=point(0,0,0)
- const gx=o.z-point(1,0,0).z,gy=o.z-point(0,1,0).z,normal=point(0,0,1).z-o.z
- const local=(x,y,z)=>{
-  const dot=p=>(p.x-o.x)*(x-o.x)+(p.y-o.y)*(y-o.y)+(p.z-o.z)*(z-o.z)
-  return {x:dot(point(1,0,0)),y:dot(point(0,1,0)),z:dot(point(0,0,1))}
- }
- return {point,local,gx,gy,normal}
-}
 export const deckTilt=w=>Math.acos(clamp(pose(w).normal,-1,1))
 const corners=[-FOOT.offset,FOOT.offset]
 export function foundation(c,w={},body=pose(w)){
  const points=[]
  for(const i of corners)for(const j of corners){
-  const p=body.point(c.x+i,c.y+j,c.z-c.h),h=ground(p.x,p.y,w)
+  const p=body.point(c.x+i,c.y+j,c.z-c.h),h=level(p.x,p.y,w)
   points.push({...p,ground:h,gap:p.z-h})
  }
  const levels=points.map(p=>p.gap)
@@ -306,6 +297,41 @@ const fallenMass=d=>specs[d.k]?.mass??(d.h?memberMass(d):d.carriageKg||PLANT.car
 function weights(w,extra){
  const list=[]
  const add=(c,m,x,y,z)=>list.push({c,m,x,y,z})
+ if(!w.yard)hullWeights(w,extra,add)
+ for(const c of w.cells){
+  add(c,memberMass(c),c.x,c.y,c.z-c.h/2)
+  if(c.k==='lMre'){
+   const bath=c.factory?w.factories?.find(f=>f.id===c.factory)?.metal:c.machine?.bath
+   if(bath)add(c,metalPayload(bath),c.x,c.y,c.z+.37)
+  }
+  if(c.k)add(c,specs[c.k].mass,c.x+(c.slide?.x||0),c.y+(c.slide?.y||0)+(c.k==='film'?filmOffset(c)+1.5:0),c.z+(c.k==='film'?.2:.37))
+  if(extra?.has(c.id)){
+   add(c,extra.get(c.id),c.x,c.y,c.z+.37)
+   if(extra.reach)add(c,extra.reach.mass,extra.reach.x,extra.reach.y,extra.reach.z)
+  }
+ }
+ // A loose object can still load a surviving member, including through a
+ // pile of other fallen parts. No keyed link or travel route is created.
+ if(w.realism.structure&&w.debris.length){
+  const body=pose(w)
+  for(const d of w.debris)if(d.landed&&d.support!=null){
+   const c=w.cells.find(c=>c.id===d.support)
+   if(!c)continue
+   const at=w.yard||{x:0,y:0,z:0}
+   const p=body.local(d.x-at.x,d.y-at.y,d.z-at.z+(d.h?-d.h/2:.37))
+   add(c,fallenMass(d),p.x,p.y,p.z)
+  }
+ }
+ const j=w.jobs?.[0]
+ if(j?.p>=1&&!extra){
+  const {c,x,y,z}=traveller(w,j)
+  add(c,carriageMass(w,j.who),x,y,z+.37)
+  if(carrying(j))add(c,payload(j),...carriedCentre(w,j,{x,y,z}))
+ }
+ return list
+}
+// Everything that rides on the lander's own legs.
+function hullWeights(w,extra,add){
  // Transfer imported rolls/drives from the hold to their mounts. The
  // rover is on its own wheels and the starter lattice has separate feet.
  const initial=w.plan.items
@@ -358,36 +384,6 @@ function weights(w,extra){
  if(lead(w)?.lineBuilder!=null)cargoMass-=carriageMass(w,lead(w).lineBuilder)
  const onDeck=cargoMass-w.lost.reduce((kg,i)=>kg+carriageMass(w,i),0)-(active?carriageMass(w,w.jobs[0]?.who??w.turn):0)
  add(null,onDeck,-4.14-parkingMoment/onDeck,0,1.61)
- for(const c of w.cells){
-  add(c,memberMass(c),c.x,c.y,c.z-c.h/2)
-  if(c.k==='lMre'){
-   const bath=c.factory?w.factories?.find(f=>f.id===c.factory)?.metal:c.machine?.bath
-   if(bath)add(c,metalPayload(bath),c.x,c.y,c.z+.37)
-  }
-  if(c.k)add(c,specs[c.k].mass,c.x+(c.slide?.x||0),c.y+(c.slide?.y||0)+(c.k==='film'?filmOffset(c)+1.5:0),c.z+(c.k==='film'?.2:.37))
-  if(extra?.has(c.id)){
-   add(c,extra.get(c.id),c.x,c.y,c.z+.37)
-   if(extra.reach)add(c,extra.reach.mass,extra.reach.x,extra.reach.y,extra.reach.z)
-  }
- }
- // A loose object can still load a surviving member, including through a
- // pile of other fallen parts. No keyed link or travel route is created.
- if(w.realism.structure&&w.debris.length){
-  const body=pose(w)
-  for(const d of w.debris)if(d.landed&&d.support!=null){
-   const c=cell(w,d.support)
-   if(!c)continue
-   const p=body.local(d.x,d.y,d.z+(d.h?-d.h/2:.37))
-   add(c,fallenMass(d),p.x,p.y,p.z)
-  }
- }
- const j=w.jobs?.[0]
- if(j?.p>=1&&!extra){
-  const {c,x,y,z}=traveller(w,j)
-  add(c,carriageMass(w,j.who),x,y,z+.37)
-  if(carrying(j))add(c,payload(j),...carriedCentre(w,j,{x,y,z}))
- }
- return list
 }
 // Horizontal travel follows the arm's transport pose. Use the same
 // interpolated load point if a carriage is lost during the reach.
@@ -417,13 +413,15 @@ function moments(w,body,items,springs){
  }
  return {joint,stress:peak/PLANT.joint}
 }
+const RAFT=5e6
 function contacts(w,body){
  const all=[]
  function add(p,h,rest,r,c){
-  const k=P.footing(r)*compaction(p.x,p.y,w)
+  // On a raft the shoe bears on ceramic. The raft's own pads take the soil.
+  const k=onRaft(p.x,p.y,w)?RAFT:P.footing(r)*(w.yard?compaction(p.x+w.yard.x,p.y+w.yard.y,w):compaction(p.x,p.y,w))
   all.push({...p,k,c,gap:rest/body.normal-h,clearance:p.z-h,force:k*Math.max(0,h-p.z)})
  }
- for(const leg of LEGS)for(const y of [-1.69,1.69]){
+ if(!w.yard)for(const leg of LEGS)for(const y of [-1.69,1.69]){
   const p=body.point(leg.x,y,0)
   add(p,ground(p.x,p.y,w),0,leg.r,null)
  }
@@ -455,7 +453,8 @@ export function balance(w,extra){
   // may enter the active set during settlement, never by a prescribed reach.
   const active=springs.filter(s=>s.clearance<=1e-9)
   if(active.length>=3&&(pivot=P.overhang(active,cg.x,cg.y)))break
-  const candidates=springs.filter(s=>!s.c||s.clearance<=1e-9)
+  // A yard is set down whole, so any of its feet may be the next to bear.
+  const candidates=springs.filter(s=>w.yard||!s.c||s.clearance<=1e-9)
   let r
   for(;;){
    r=P.settle(candidates,mass*G,cg.x,cg.y)
@@ -475,13 +474,13 @@ export function balance(w,extra){
  if(!body){
   body=pose({pitch,roll,sink});cg=body.point(...com);springs=contacts(w,body)
  }
- if(w.terrain&&bed?.springs!==springs)beds.set(w,{terrain:w.terrain,rev:w.terrain.rev,pitch,roll,sink,springs,
+ if(w.terrain&&!w.yard&&bed?.springs!==springs)beds.set(w,{terrain:w.terrain,rev:w.terrain.rev,pitch,roll,sink,springs,
   cells:w.cells.map(c=>({c,x:c.x,y:c.y,z:c.z,h:c.h})),unchanged:watchPressure(w.terrain,springs)})
  const items=list.map(p=>({...body.point(p.x,p.y,p.z),c:p.c,m:p.m}))
  const L=w.realism?.structure?memberLoads(w,body,items,springs,joined):moments(w,body,items,springs)
  const feet={}
  for(const s of springs)if(s.c&&s.force>0)feet[s.c.id]=(feet[s.c.id]||0)+1
- return {...L,pitch,roll,sink,feet,ok:!pivot,pivot,cg,items,mass,tilt:Math.acos(clamp(body.normal,-1,1))}
+ return {...L,pitch,roll,sink,feet,springs,ok:!pivot,pivot,cg,items,mass,tilt:Math.acos(clamp(body.normal,-1,1))}
 }
 export function loads(w,extra){
  const {stress,joint,items}=balance(w,extra)
@@ -491,7 +490,7 @@ export function loads(w,extra){
 }
 // The new unit carries its own keys. Only actual mating surfaces are
 // included, in fitting order, starting with the selected anchor.
-function interfaces(w,t,a,dir){
+export function interfaces(w,t,a,dir){
  const links=[],faces=[],overlaps=[]
  for(const b of [a,...w.cells]){
   if(!touch(t,b)||links.includes(b.id))continue
@@ -523,7 +522,7 @@ const tracker=k=>k==='pv'||k==='reflector'
 // Reserve the swept volume, not only the face visible at placement time.
 // The sun tracker is nearly upright. A heliostat may tilt in either axis.
 const sweep=k=>k==='pv'||k==='solar'?1.5:k==='reflector'||k==='mirror'?Math.SQRT2:0
-function obstructed(a,b){
+export function obstructed(a,b){
  const r=sweep(a.k),other=sweep(b.k)
  if(!tracker(a.k)&&!tracker(b.k))return false
  if(!r)return obstructed(b,a)
@@ -532,6 +531,13 @@ function obstructed(a,b){
  return top>bottom&&b.z-b.h<a.z+3.36&&
   Math.hypot(Math.max(0,abs(a.x-b.x)-.5),Math.max(0,abs(a.y-b.y)-.5))<r
 }
+export const rollBlocked=(cells,t,k)=>cells.some(c=>{
+ const intersects=(f,s)=>f.x===s.x&&f.y+filmOffset(f)<s.y+.5&&f.y+filmOffset(f)+3>s.y-.5&&
+  f.z+.2>s.z-s.h&&f.z+.2<s.z+(s.k?.75:0)
+ if(c.k==='film'&&intersects(c,t))return true
+ if(k!=='film')return false
+ return intersects(t,c)||c.k==='film'&&t.x===c.x&&eq(t.z,c.z)&&abs(t.y+filmOffset(t)-c.y-filmOffset(c))<3
+})
 export function quote(w,id,dir,h=1,k='',shape='frame',tie=false,metal='',surveyRail=false){
  const fiberTie=tie==='fiber',localTie=tie==='local'||fiberTie
  const structural=(w.realism.structure||!!metal||localTie)&&!k
@@ -539,6 +545,7 @@ export function quote(w,id,dir,h=1,k='',shape='frame',tie=false,metal='',surveyR
  if(metal)shape=metal==='beam'?'lintel':'column'
  if(!w.realism.structure&&!metal&&shape!=='frame')return {err:'blocked',warnings:[]}
  if(!Number.isInteger(dir)||!dirs[dir]||!Object.hasOwn(shapes,shape)||!k&&!structural&&(tie||shape!=='frame'))return {err:'blocked',warnings:[]}
+ if(yardOf(w,id))return townQuote(w,{kind:'yardPart',id,dir,h,k,shape,tie,metal})
  const a=cell(w,id),b=specs[k],cost=k?b.print:metal?0:ceramicMass(shape,h),core=b?.core||0
  const m={id,dir,h,k,cost,core,err:'',warnings:[]},fail=err=>({...m,err})
  if(k==='reactor'&&w.realism.remote)return fail('remote')
@@ -568,6 +575,8 @@ export function quote(w,id,dir,h=1,k='',shape='frame',tie=false,metal='',surveyR
     w.landers.some(l=>l.items.mre)||w.rovers.some(r=>r.freight?.mre)))return fail('ship')
   if(podBlocked(w,t.x,t.y,.75)||w.order&&tooClose(w.order,t)||w.landers.some(l=>near(l,t)<footprint(l.tier)+.75))return fail('pad')
   if(portReserved(w)&&near(t,w.port)<3.2)return fail('pad')
+  // The base and a yard keep a rover's width between them.
+  if(yardCells(w).concat(w.lineWork?.bays?.filter(b=>b.member)||[]).some(c=>abs(c.x-t.x)<2&&abs(c.y-t.y)<2))return fail('yardGap')
   if(Math.max(abs(t.x),abs(t.y),t.z)>14)return fail('range')
   if(w.cells.some(c=>t.x===c.x&&t.y===c.y&&Math.min(c.z+(c.k?.75:0),t.z)-Math.max(c.z-c.h,t.z-t.h)>.001))return fail('taken')
   if(w.cells.length>=180)return fail('range')
@@ -581,13 +590,7 @@ export function quote(w,id,dir,h=1,k='',shape='frame',tie=false,metal='',surveyR
  }
  if(w.cells.some(c=>!(k&&c===a)&&obstructed(t,c)))return fail('space')
  // Keep the full horizontal sweep clear, including other deployed rolls.
- if(w.cells.some(c=>{
-  const intersects=(f,s)=>f.x===s.x&&f.y+filmOffset(f)<s.y+.5&&f.y+filmOffset(f)+3>s.y-.5&&
-   f.z+.2>s.z-s.h&&f.z+.2<s.z+(s.k?.75:0)
-  if(c.k==='film'&&intersects(c,t))return true
-  if(k!=='film')return false
-  return intersects(t,c)||c.k==='film'&&t.x===c.x&&eq(t.z,c.z)&&abs(t.y+filmOffset(t)-c.y-filmOffset(c))<3
- }))return fail('space')
+ if(rollBlocked(w.cells,t,k))return fail('space')
  m.path=route(w,id)
  if(!m.path&&(!surveyRail||!passable(t)))return fail('blocked')
  if(!k&&z===0&&!headroom(w,a))return fail('space')
@@ -663,8 +666,10 @@ export function quote(w,id,dir,h=1,k='',shape='frame',tie=false,metal='',surveyR
  if(w.feed<cost-1e-6)return fail('stock')
  return m
 }
+// A projection dusts, wires and fits its own copy of every cell.
+const copyYards=w=>w.yards?{yards:w.yards.map(y=>({...y,cells:y.cells.map(c=>({...c}))}))}:{}
 export function future(w){
- let f={...w,cells:w.cells.map(x=>({...x}))}
+ let f={...w,cells:w.cells.map(x=>({...x})),...copyYards(w)}
  for(let j of w.jobs)if(!j.fixed&&!j.retreat&&!j.salvage)install(f,j)
  return f
 }
@@ -676,7 +681,7 @@ function condition(part,health=part?.opticalHealth){
  for(const k of conditionKeys)if(part?.[k]!=null)result[k]=part[k]
  return result
 }
-function install(w,j,actual=false){
+export function install(w,j,actual=false){
  if(j.k){
   const c=cell(w,j.id)
   c.k=j.k;c.devicePacked=j.packedFeed
@@ -719,14 +724,16 @@ function railBlocked(w,a,b,mass){
  return traction<0||step>limit.step||kink>limit.kink
 }
 export function builderIssue(w,who){
- if(w.lineWork?.phase==='print'||w.jobs.length>=w.equipment.builder-w.lost.length||w.jobs[0]?.salvage||w.jobs[0]?.stuck)return 'busy'
+ // A builder loading the mass driver finishes its packs first.
+ const loader=w.driver?.shot?.who
+ if(w.lineWork?.phase==='print'||w.jobs.length>=w.equipment.builder-w.lost.length-Number(loader!=null)||w.jobs[0]?.salvage||w.jobs[0]?.stuck)return 'busy'
  if(!Number.isInteger(who)||who<0||!activeBuilder(w,who))return 'blocked'
  if(who>=2&&!route(w,parkedAt(w,who)?.id,true))return 'blocked'
  const service=w.maintenance?.active
- return w.jobs.some(j=>j.who===who)||service?.actor==='builder'+who||service?.target==='builder'+who?'busy':''
+ return loader===who||w.jobs.some(j=>j.who===who)||service?.actor==='builder'+who||service?.target==='builder'+who?'busy':''
 }
 export function railPreview(w,q){
- if(!q.dest||q.k&&q.k!=='film')return
+ if(!q.dest||q.yard!=null||q.k&&q.k!=='film')return
  if(q.waitRail||q.err==='detached'||q.warnings.includes('rail'))return 'gap'
  if(!q.path)return
  const t={...q.dest,id:q.k?q.id:-1}
@@ -779,6 +786,7 @@ function editPlan(w,[who,id,dir,k,token],retry){
 }
 export function request(w,id,dir=0,h=1,k='',who=-1,shape='frame',tie=false,metal=''){
  if(w.lineWork?.phase==='print')return 'busy'
+ if(yardOf(w,id))return startTown(w,{kind:'yardPart',id,dir,h,k,shape,tie,metal},sendService)
  const m=quote(future(w),id,dir,h,k,shape,tie,metal)
  if(m.err)return m.err
  if(who<0)who=suggestedBuilder(w)
@@ -810,6 +818,7 @@ export function remove(w,id){
  if(w.tip)return 'down'
  if(w.maintenance?.active)return 'busy'
  if(!w.equipment.rails||w.lost.length>=w.equipment.builder)return 'blocked'
+ if(yardOf(w,id))return startTown(w,{kind:'yardStrip',id},sendService)
  if(w.jobs.length)return 'busy'
  const c=cell(w,id)
  if(!c||!id&&!c.k)return 'ship'
@@ -1404,6 +1413,7 @@ function contactName(w,x,y){
  if(podBlocked(w,x,y,townClearance))return 'pod'
  if(workBlocked(w,x,y,townClearance))return 'site'
  if(driverFootprint(w,x,y,townClearance))return 'driver'
+ if(yardBlocked(w,x,y,townClearance))return 'yard'
  if(buildingBlocked(w,x,y)||w.habitats?.some(h=>abs(h.x-x)<1+townClearance&&abs(h.y-y)<1+townClearance))return 'building'
  return 'bridge'
 }
@@ -1847,7 +1857,7 @@ function returnMetal(w,c){
  if(c.localTie)w.metal.stock[c.fiberTie?'brace':'tie']++
  else if(c.tie)w.ties++
 }
-function partInfo(c){
+export function partInfo(c){
  if(!c?.shape)return {}
  const {shape,axis,faces,overlaps,tie,cracked=false}=c
  return {shape,axis,faces,overlaps,tie,cracked,...(c.metal?{metal:c.metal}:{}),...(c.localTie?{localTie:true}:{}),...(c.fiberTie?{fiberTie:true}:{})}
@@ -1874,6 +1884,21 @@ export function salvage(w,id){
   p:1,phase:'out',q:0,s:0,v:0,a:0,len:0,fixed:false})
  return ''
 }
+function restock(w,j){
+ w.feed+=j.cost;w.cores+=j.core;w.packedFeed+=j.packedFeed||0;w.spares+=spareMass(j.k);repack(w,j)
+}
+// A yard part on its way out is debited, and on its way back credited, on
+// the same books as one that rides the base's rails.
+export function issue(w,{k,takes}){
+ w.cores-=takes.cores;w.spares-=takes.spares;w.ties-=takes.ties
+ if(takes.cargo)w.cargo[k]--
+ const rolled=k==='film'?w.rolledDust?.pop():null
+ return {...(specs[k]?.lunar?w.metal.returns?.[k]?.pop():{}),...(Array.isArray(rolled)?{plantDust:rolled}:rolled)}
+}
+export function receive(w,part){
+ restock(w,part)
+ returnMetal(w,part)
+}
 function arrive(w,j){
  if(j.siding&&j.phase!=='park'){
   j.phase='park';j.s=0;j.v=0;j.q=0
@@ -1883,11 +1908,11 @@ function arrive(w,j){
  if(j.retreat)refund(w,j)
  if(!j.salvage||!j.fixed)return
  if(j.carriage!=null)w.lost=w.lost.filter(i=>i!==j.carriage)
- else{w.feed+=j.cost;w.cores+=j.core;w.packedFeed+=j.packedFeed||0;w.spares+=spareMass(j.k);repack(w,j)}
+ else restock(w,j)
  returnMetal(w,j)
  event(w,j.reclaim?'reclaim':'salvage')
 }
-function unseat(w,j){
+export function unseat(w,j){
  const c=cell(w,j.salvage===-1?0:j.salvage)
  if(!c||c.k!==j.k)return false
  if(j.k){
@@ -1971,11 +1996,12 @@ function build(w,dt){
   let k=1;while(k<pts.length-1&&at[k]<=j.s+(out?1e-6:-1e-6))k++
   const unit=i=>{const l=at[i]-at[i-1]||1;return [0,1,2].map(n=>(pts[i][n]-pts[i-1][n])/l)}
   const d=unit(k),up=vertical(pts[k-1],pts[k])
-  // Flanged wheels cannot steer. At a corner the carriage stops and turns on the spot to the next rail pair.
+  // Flanged wheels cannot steer. At a corner the carriage stops and its jacks lower the
+  // other wheel set onto the crossing rails. j.a is the axis of the set that carries it.
   if(!up){
    const want=Math.atan2(d[1],d[0]);let e=turn(j.a,want)
    if(Math.abs(e)>Math.PI/2)e=turn(j.a,want+Math.PI)
-   if(Math.abs(e)>1e-4){if(j.contacts)j.a+=clamp(e,-speeds.spin*dt,speeds.spin*dt);return}
+   if(Math.abs(e)>1e-4){if(j.contacts)j.a+=clamp(e,-speeds.swap*dt,speeds.swap*dt);return}
   }
   // Run to the next corner or the next change between rail and climbing face.
   let goal=out?j.len:0
@@ -2010,6 +2036,7 @@ function build(w,dt){
 function drop(w,p,h,k='',velocity={},carriage=null,part=null){
  const key=k?'plantDust':'dust'
  if(k==='film'&&part?.z!=null)p=pose(w).point(part.x+(part.slide?.x||0),part.y+(part.slide?.y||0)+filmOffset(part),part.z)
+ if(w.yard)p={...p,x:p.x+w.yard.x,y:p.y+w.yard.y,z:p.z+w.yard.z}
  w.debris.push({...p,...(h?partInfo(part):{}),h,k,carriage,id:w.uid++,cost:k?specs[k].print:h&&!part?.metal?ceramicMass(part?.shape||'frame',h):0,
   packedFeed:(k&&part?.z!=null?part.devicePacked:part?.packedFeed)||0,
   ...(part?.[key]?{[key]:part[key]}:{}),
@@ -2024,6 +2051,12 @@ function drop(w,p,h,k='',velocity={},carriage=null,part=null){
 function fall(w){
  let changed=false
  const structural=w.realism.structure,deck=structural&&w.debris.length?pose(w):null
+ // A piece can also come to rest on a yard, which has its own attitude.
+ const seats=deck?w.cells.map(c=>[c,deck]):[]
+ if(deck)for(const y of w.yards||[]){
+  const body=yardPose(y)
+  for(const c of y.cells)seats.push([c,body])
+ }
  // Resolve a pile from bottom to top so lifting its base releases the
  // rest this tick, regardless of the order in which the pieces broke.
  const pieces=deck&&w.debris.length>1?[...w.debris].sort((a,b)=>(a.z-a.h)-(b.z-b.h)):w.debris
@@ -2037,8 +2070,8 @@ function fall(w){
    const p=body.point(x,y,-d.h)
    stop=Math.max(stop,ground(d.x+p.x,d.y+p.y,w)-p.z)
   }
-  if(deck)for(const c of w.cells){
-   const p=deck.point(c.x,c.y,c.z+(c.k?.75:0))
+  for(const [c,body] of seats){
+   const p=body.point(c.x,c.y,c.z+(c.k?.75:0))
    const same=d.landed&&d.below==null&&d.support===c.id&&d.mount===c.k
    if(Math.max(abs(p.x-d.x),abs(p.y-d.y))<.98&&(same||p.z<=prior+1e-6)&&p.z+d.h>stop){
     stop=p.z+d.h;support=c.id;mount=c.k;resting=same
@@ -2151,7 +2184,7 @@ function startTip(w,b){
  w.tip={...p,height:b.cg.z-p.z,inertia:I/b.mass,angle:0,omega:0,rest:false}
  w.aiAuto=false
  for(const j of w.jobs)j.v=0
- event(w,'down')
+ if(!w.yard)event(w,'down')
 }
 function rotate(w){
  const t=w.tip
@@ -2163,12 +2196,12 @@ function rotate(w){
   const u=pose(w)
   function hit(x,y,z){
    const p=initial.point(x,y,z),q=u.point(x,y,z)
-   return t.nx*(p.x-t.x)+t.ny*(p.y-t.y)>1e-6&&q.z<=ground(q.x,q.y,w)
+   return t.nx*(p.x-t.x)+t.ny*(p.y-t.y)>1e-6&&q.z<=level(q.x,q.y,w)
   }
-  for(const leg of LEGS)for(const y of [-1.69,1.69])if(hit(leg.x,y,0))return true
+  if(!w.yard)for(const leg of LEGS)for(const y of [-1.69,1.69])if(hit(leg.x,y,0))return true
   for(const c of w.cells)for(const x of corners)for(const y of corners)
    if(hit(c.x+x,c.y+y,c.z-c.h))return true
-  for(const x of [-7.6,-.31])for(const y of [-1.48,1.48])if(hit(x,y,1.61))return true
+  if(!w.yard)for(const x of [-7.6,-.31])for(const y of [-1.48,1.48])if(hit(x,y,1.61))return true
   return t.angle>=Math.PI/2
  }
  if(strike()){
@@ -2182,6 +2215,7 @@ function structure(w){
   for(;;){
    const b=balance(w)
    w.stress=b.stress;w.pitch=b.pitch;w.roll=b.roll;w.sink=b.sink
+   if(w.yard)w.footing=b.springs
    if(b.members)w.members=b.members
    for(const c of w.cells)c.feet=b.feet[c.id]||0
    if(!b.ok){startTip(w,b);break}
@@ -2195,6 +2229,52 @@ function structure(w){
   for(const c of w.cells)c.feet=foundation(c,w,body).feet
  }
 }
+// A frame on uneven ground can rock from one set of feet to the next. If
+// the feet that catch it hold its weight it simply stands there. Hand the
+// lean over only where the attitude itself carries every foot across.
+const ROCKS=20
+function caught(v){
+ const u=pose(v),o=u.point(0,0,0),n=u.point(0,0,1)
+ const next={...v,tip:null,pitch:Math.asin(clamp(n.x-o.x,-1,1)),roll:Math.atan2(o.y-n.y,n.z-o.z),sink:0}
+ const at=pose(next),pairs=v.cells.flatMap(c=>corners.map(x=>[at.point(c.x+x,c.y+x,c.z-c.h),u.point(c.x+x,c.y+x,c.z-c.h)]))
+ next.sink=pairs.reduce((s,[a,b])=>s+a.z-b.z,0)/pairs.length
+ return pairs.every(([a,b])=>Math.hypot(a.x-b.x,a.y-b.y)<.005)?next:null
+}
+// Where a yard comes to rest with everything on it. For the preview.
+export function yardRest(v){
+ let b=balance(v)
+ for(let n=0;!b.ok&&n<ROCKS;n++){
+  v={...v,tip:null}
+  startTip(v,b)
+  while(!v.tip.rest)rotate(v)
+  v=caught(v)
+  if(!v)return {...b,ok:false}
+  b=balance(v)
+ }
+ return b
+}
+// One yard at a time, with the same solver. Its solution stands until its
+// parts, the ground or the frame temperature change.
+function yardStructure(w,y){
+ const a=y.fixed,skin=w.realism.structure?skinTemperature(w):0
+ if(a&&a.rev===w.rev&&a.ground===w.terrain.rev&&a.tracks===(w.terrain.footRev||0)&&abs(a.temp-w.temp)<1&&abs(a.skin-skin)<1)return false
+ const v=yardView(w,y),tipped=!!y.tip,rested=y.tip?.rest
+ structure(v)
+ if(v.tip?.rest&&!rested){
+  const next=(y.rocks=(y.rocks||0)+1)<=ROCKS&&caught(v)
+  if(next)Object.assign(v,next)
+  else event(w,'yardDown')
+ }else if(!v.tip)delete y.rocks
+ const sliding=!v.tip&&slide(v)
+ for(const k of ['cells','pitch','roll','sink','tip','stress','members','failure'])if(v[k]!==undefined)y[k]=v[k]
+ w.uid=v.uid;w.rev=v.rev
+ // The rafts below read these shares at their next check.
+ y.pads=y.tip||!v.footing?[]:v.footing.filter(s=>s.force>0&&onRaft(s.x,s.y,v)).map(s=>({x:s.x+y.x,y:s.y+y.y,n:s.force}))
+ for(const c of y.cells)c.feet??=0
+ const falling=!!y.tip&&!y.tip.rest||tipped&&!y.tip
+ y.fixed=falling||sliding?null:{rev:w.rev,ground:w.terrain.rev,tracks:w.terrain.footRev||0,temp:w.temp,skin}
+ return falling||sliding||!tipped&&!!y.tip
+}
 // A static solution remains valid until a support, load or contact changes.
 function settled(w){
  return w.fixedRev===w.rev&&w.fixedGround===w.terrain.rev&&w.fixedTracks===(w.terrain.footRev||0)
@@ -2203,7 +2283,8 @@ function mechanics(w){
  const j=w.jobs[0],tilt=deckTilt(w)
  structure(w)
  const sliding=slide(w)
- const shifted=fall(w)||sliding
+ let shifted=fall(w)||sliding
+ if(w.yards)for(const y of w.yards)if(yardStructure(w,y))shifted=true
  if(!w.tip){
   const next=deckTilt(w)
   const warned=j?.warnings?.some(x=>x==='tip'||x==='slide')
@@ -2504,7 +2585,7 @@ function plant(w,s,dt,end){
  lineStep(w,s,dt,end)
  siteStep(w,s,dt,end)
  if(end&&abs(w.water+w.oxygen+w.hydrogen+winterMass(w)+spaceportMass(w)-(w.fixedCryo||0))>=1)w.fixedRev=-1
- if(end&&w.realism.structure&&w.cells.length>1&&
+ if(end&&w.realism.structure&&(w.cells.length>1||w.yards?.length)&&
   (abs(w.temp-w.fixedTemp)>=1||abs(skinTemperature(w)-w.fixedSkin)>=1))w.fixedRev=-1
  const b=w.jobs.find(j=>j.p<1)
  if(b){
@@ -2607,7 +2688,7 @@ function integrate(w,s,tick,keys){
 function canCommission(w,m){
  if(!m.ready)return false
  return m.ready.id==='lRover'?bayFree(w):
-  !w.jobs.length&&!w.lineWork&&!w.maintenance?.active&&w.pilot?.kind!=='builder'&&!w.lost.length&&builderSeat(w)
+  !w.jobs.length&&!w.lineWork&&!w.maintenance?.active&&w.pilot?.kind!=='builder'&&!w.lost.length&&w.driver?.shot?.who==null&&builderSeat(w)
 }
 // Each bench holds its own completed machine. Only the actual handoff
 // competes for the common hoist or the remaining carriage berths.
@@ -2628,7 +2709,7 @@ function commission(w,bench){
   w.rovers.push({...rover(w,BAY.x,BAY.y,PLANT.hoist),local:b.local,machine:b})
   w.made++;event(w,'newbot')
  }else{
-  if(w.jobs.length||w.lineWork||w.maintenance?.active||w.pilot?.kind==='builder'||w.lost.length)return
+  if(w.jobs.length||w.lineWork||w.maintenance?.active||w.pilot?.kind==='builder'||w.lost.length||w.driver?.shot?.who!=null)return
   const seat=builderSeat(w)
   if(!seat)return
   const {i,berth}=seat,replace=i<w.equipment.builder
@@ -2647,6 +2728,22 @@ function commission(w,bench){
 
 // stop is called at every mechanical tick and every slow boundary, including
 // the final partial interval. The UI can stop here without draining a backlog.
+// A yard's batteries join the base bank when its cable closes. When it
+// opens they leave with their share of the charge and keep it.
+function switchYards(w){
+ for(const y of w.yards){
+  const on=linked(w,y)
+  if(on===!!y.live)continue
+  const bank=y.cells.filter(c=>c.k==='battery').length*specs.battery.kwh*survival(w.coreDose)*efficiency(w,'core')
+  if(on){w.store+=Math.min(y.kwh||0,bank);y.kwh=0}
+  else{
+   y.kwh=w.cap?w.store*Math.min(1,bank/w.cap):0
+   w.store-=y.kwh
+  }
+  y.live=on
+  w.span=null
+ }
+}
 export function advanceTicks(w,ticks,controls=[0,0],stop){
  let used=0,tick=Math.round(w.t*30)
  if(ticks&&!w.growth)observeGrowth(w)
@@ -2667,6 +2764,7 @@ export function advanceTicks(w,ticks,controls=[0,0],stop){
   if(!w.tip&&w.port?.timetable)dispatchFlights(w,order)
   if(!w.tip&&w.landers.length)dispatchFreight(w)
   if(!w.tip&&!w.span&&(w.productionPlan||w.factories?.length))runPlans(w,bayFree)
+  if(w.yards)switchYards(w)
   let fast=moving(w,keys)
   let s=w.span
   if(!s||fast||s.at!==tick||!w.tip&&(s.auto!==w.aiAuto||s.assembly!==w.assembly)){
@@ -2926,7 +3024,7 @@ export function executeCommand(w,{cmd,args,rover,field}){
 // parked vehicles and no new arrivals, installation or material deliveries.
 // Reuse the plant solver on a private copy with 30-minute weather samples.
 export function outlook(world,detailed=false){
- const w={...world,lines:structuredClone(world.lines),history:[],winter:structuredClone(world.winter),metal:structuredClone(world.metal),cells:world.cells.map(c=>({...c})),events:[],order:null,
+ const w={...world,lines:structuredClone(world.lines),history:[],winter:structuredClone(world.winter),metal:structuredClone(world.metal),cells:world.cells.map(c=>({...c})),...copyYards(world),events:[],order:null,
   rovers:world.rovers.map(r=>({...r,watts:60})),jobs:world.jobs.filter(j=>j.p<1).map(j=>({...j}))}
  const dawn=w.sun.vis?w.t:P.nextLightChange(w.t,w)
  if(world.factories)w.factories=structuredClone(world.factories)

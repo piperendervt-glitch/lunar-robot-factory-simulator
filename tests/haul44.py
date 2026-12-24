@@ -85,7 +85,7 @@ def run(p, screenshot, previous=False):
         log('quote', ' '.join(p.locator('#modal .railDraft aside').inner_text().split()))
 
     def fire():
-        expect(p.locator('#modal')).to_contain_text('目標 保持試射')
+        expect(p.locator('#modal')).to_contain_text('目標 試射（荷物は戻ります）')
         for name, value in (('kg', '10'), ('g', '30'), ('speed', '120')):
             expect(p.locator(f'#shotPlan input[name="{name}"]')).to_have_value(value)
         click('shot:fire', '#modal')
@@ -115,6 +115,8 @@ def run(p, screenshot, previous=False):
 
     try:
         folder = 'logs/starts44/before' if previous else 'play'
+        # This run works the single controls, so windows open on that side.
+        p.add_init_script("localStorage.setItem('lrfs40.menus','\"detail\"')")
         p.goto(Path(folder,'LunarRobotFactorySimulator.html').resolve().as_uri(), timeout=90000)
         click('startBase:advanced')
         expect(p.locator('#elapsed')).to_contain_text('861', timeout=60000)
@@ -184,7 +186,7 @@ def run(p, screenshot, previous=False):
         shot('12-retry')
         before = p.locator('#stats').inner_text()
         fire()
-        wait_notice('バケットを回収', 45)
+        wait_notice('荷物は台車に載ったまま戻りました', 45)
         click('speed:1')
         log('stock at retry and recovery', before, p.locator('#stats').inner_text())
         shot('13-recovered')

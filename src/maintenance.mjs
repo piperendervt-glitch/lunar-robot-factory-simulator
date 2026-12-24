@@ -150,6 +150,7 @@ function check(w,j){
  else if(!Object.hasOwn(actions,action)||!Object.hasOwn(w.health,target)||!h)return 'invalid'
  if(actor===target||!actors(w).includes(actor))return 'invalid'
  if(w.lineWork&&[actor,target].includes('builder'+w.lineWork.who))return 'busy'
+ if(w.driver?.shot?.who!=null&&[actor,target].includes('builder'+w.driver.shot.who))return 'busy'
  if(h?.stripped||!available(w,actor))return 'unavailable'
  const a=rover(w,actor),b=rover(w,target)
  // A bent chassis stops the drive just like a seized motor.

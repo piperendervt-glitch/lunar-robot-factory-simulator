@@ -17,6 +17,7 @@ import {repairArm,stripArm} from './line-repair.mjs'
 import {motor} from './drives.mjs'
 import {gridQuote} from './line-grid.mjs'
 import {gradeLimit,railJoint,tube,pipeHead,catenary,dist,position,turnRadius,constructionTime} from './line-physics.mjs'
+import {yardBlocked} from './yards.mjs'
 
 export const kinds=['road','rail','rope','pipe','grid']
 const anchor=(w,p)=>w.lines.find(l=>l.ready&&l.carts.length&&dist(p,l.points.at(-1))<.1)
@@ -24,7 +25,7 @@ const valid=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&surveyed(p.x,p.y)
 export function crewFree(w,i){
  const job=w.maintenance?.active
  return i<w.equipment.builder&&!w.lost.includes(i)&&available(w,'builder'+i)&&
-  !w.jobs.some(j=>j.who===i)&&![job?.actor,job?.target].includes('builder'+i)&&!(w.pilot?.kind==='builder'&&w.pilot.who===i)
+  !w.jobs.some(j=>j.who===i)&&![job?.actor,job?.target].includes('builder'+i)&&!(w.pilot?.kind==='builder'&&w.pilot.who===i)&&w.driver?.shot?.who!==i
 }
 export function collectorFree(w){
  const r=lead(w)
@@ -150,7 +151,7 @@ export function lineQuote(w,kind,waypoints,options={}){
   l.hopper={kg:0,ice:0}
  }
  if(kind==='rope'&&(podBlocked(w,first.x,first.y,.6)||l.spans.some(({b})=>podBlocked(w,b.x,b.y,.6))))l.err='site'
- if(kind!=='rope'&&points.some(p=>podBlocked(w,p.x,p.y,.6)||p.x> -8.4&&p.x<.35&&Math.abs(p.y)<1.84||
+ if(kind!=='rope'&&points.some(p=>podBlocked(w,p.x,p.y,.6)||yardBlocked(w,p.x,p.y,.6)||p.x> -8.4&&p.x<.35&&Math.abs(p.y)<1.84||
    !o.buried&&driverFootprint(w,p.x,p.y,.6,true)||w.landers.some(b=>dist(p,b)<1.6)||
    w.winter.towers.some(t=>dist(p,t)<1.25&&Math.min(dist(end,t),dist(first,t))>2)||
    w.fission&&dist(p,w.fission)<1.2&&Math.min(dist(end,w.fission),dist(first,w.fission))>2))l.err='site'

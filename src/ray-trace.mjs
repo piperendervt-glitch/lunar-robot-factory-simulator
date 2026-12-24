@@ -1,6 +1,6 @@
-import {buildTree,refit} from './ray-bvh.mjs'
+import {buildTree} from './ray-bvh.mjs'
 import {Parts,Placement,WIDE,TRI,INSTANCE} from './ray-scene.mjs'
-import {widen} from './ray-wide.mjs'
+import {widen,refitWide} from './ray-wide.mjs'
 import {traversal} from './ray-kernel.mjs'
 
 // Room for the instance tree at the start of the node buffer, so that it
@@ -81,7 +81,7 @@ export class RayScene{
     this.instances?.destroy()
     this.instances=device.createBuffer({size:Math.ceil(this.f.byteLength*1.5/112)*112,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST})
    }
-   this.branch(true)
+   this.branch()
   }
   let reshaped=false
   for(const [tree,slot] of slots)if(tree.changes){
@@ -93,15 +93,15 @@ export class RayScene{
    tree.changes=null;reshaped=true
   }
   if(!added){
-   let changed=false
+   const changed=[]
    for(const [i,slot] of list.entries()){
     const grown=slot.tree.reshaped===frame
     if(!slot.dirty&&!grown)continue
-    if(slot.moving===slot.seen||grown){Placement.bounds(slot,this.boxes,6*i);changed=true}
+    if(slot.moving===slot.seen||grown){Placement.bounds(slot,this.boxes,6*i);changed.push(this.wide.home[slot.at])}
     if(slot.dirty)this.instance(slot)
     slot.dirty=false
    }
-   if(changed){refit(this.top,this.boxes);this.branch(false)}
+   if(changed.length)this.follow(changed)
   }
   let unique=0
   for(const tree of slots.keys()){unique+=tree.size;depth=Math.max(depth,tree.depth)}
@@ -114,19 +114,23 @@ export class RayScene{
   this.device.queue.writeBuffer(this.instances,4*o,this.f,o,INSTANCE)
  }
  // Eight-wide tree over the instances, and their order in its leaves.
- branch(all){
-  const before=this.wide?.order,{list}=this.place
+ branch(){
+  const {list}=this.place
   this.wide=widen(this.top)
   if(this.wide.count>TOP)throw Error('Too many instances')
   this.nodeStore.write(0,this.wide.nodes)
-  // Another box may now be opened first, which moves the leaves.
-  if(!all&&before.every((k,i)=>k===this.wide.order[i]))return
   this.wide.order.forEach((k,i)=>{
    const slot=list[this.top.order[k]]
    slot.at=i;slot.dirty=false
    Placement.write(slot,this.f,this.u,INSTANCE*i,this.slots.get(slot.tree),0)
   })
   this.device.queue.writeBuffer(this.instances,0,this.f)
+ }
+ // The same tree around the parts that moved, until one comes or goes.
+ follow(homes){
+  const {boxes,top,wide}=this
+  refitWide(wide,(i,out)=>{const o=6*top.order[wide.order[i]];for(let k=0;k<6;k++)out[k]=boxes[o+k]},homes)
+  this.nodeStore.write(0,wide.nodes)
  }
  entries(){return [this.nodes,this.tris,this.instances].map((buffer,binding)=>({binding,resource:{buffer}}))}
 }

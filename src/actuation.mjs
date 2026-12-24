@@ -55,7 +55,7 @@ export function actuate(w,c){
      r.waitDock||r.freight||r.goal?.id===-4)return 'busy'
  }else{
   if(!mounted(w,who))return 'missing'
-  if([work?.target,work?.actor].includes('builder'+who)||w.lineWork?.who===who)return 'busy'
+  if([work?.target,work?.actor].includes('builder'+who)||w.lineWork?.who===who||w.driver?.shot?.who===who)return 'busy'
  }
  if(w.pilot?.kind!==kind)release(w)
  const p=w.pilot??={kind,who,prevCamera:w.camera,force:0,contactTime:null,stopped:'',v:0,arm:0,wrist:0}
@@ -323,7 +323,7 @@ export function pilotState(w,kind='rover',bus=rates(w)){
  const shift=w.maintenance?.parks?.['builder'+who]||0
  const u=busy?traveller(w,j):builderHome(w,who,shift)
  const power=builderPower(bus,who),v=busy?j.v:p?.v||0
- return {...data,...pose(w).point(u.x,u.y,u.z),who,a:j?.a||0,pitch:-w.pitch,roll:w.roll,v,w:v,
+ return {...data,...pose(w).point(u.x,u.y,u.z),who,a:0,axis:j?.a||0,pitch:-w.pitch,roll:w.roll,v,w:v,
   arm:j?jobArm(j):p?.arm||0,wrist:p?.wrist||0,load:busy&&carrying(j)?payload(j):0,current:power*1000/VOLTS,
   powered:!!power&&!w.tip&&available(w,'core'),phase:j?.phase||'parked'}
 }

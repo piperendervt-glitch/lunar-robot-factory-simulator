@@ -1,0 +1,81 @@
+// A stand-in for a PC headset, for the browser checks. It provides what the
+// game and three.js use of WebXR: two asymmetric eyes, a framebuffer of any
+// size, a tracked head and a 'local' space. Add it before the page loads.
+// window.fakeHeadset={width,height,ipd,rate,pose(t)} changes it. rate 0 asks
+// for the next frame at once, so frame times show what the PC can do.
+(()=>{
+ const S=window.fakeHeadset={width:2064,height:2208,ipd:.064,rate:0,pose:()=>({yaw:0,pitch:0,x:0,y:0,z:0}),frames:0}
+ const mat=(yaw,pitch,p)=>{
+  const a=Math.cos(yaw),b=Math.sin(yaw),c=Math.cos(pitch),d=Math.sin(pitch)
+  return Float32Array.of(a,0,-b,0,b*d,c,a*d,0,b*c,-d,a*c,0,...p,1)
+ }
+ const transform=(yaw,pitch,x,y,z)=>({matrix:mat(yaw,pitch,[x,y,z]),position:{x,y,z,w:1},
+  orientation:{x:Math.cos(yaw/2)*Math.sin(pitch/2),y:Math.sin(yaw/2)*Math.cos(pitch/2),z:-Math.sin(yaw/2)*Math.sin(pitch/2),w:Math.cos(yaw/2)*Math.cos(pitch/2)}})
+ // Tangents of a Quest 3 eye: wider towards the temple than the nose.
+ const project=(right,near,far)=>{
+  const [l,r]=right?[-.84,1.38]:[-1.38,.84],b=-1.43,t=1
+  return Float32Array.of(2/(r-l),0,0,0,0,2/(t-b),0,0,(r+l)/(r-l),(t+b)/(t-b),-(far+near)/(far-near),-1,0,0,-2*far*near/(far-near),0)
+ }
+ class Layer{
+  constructor(session,gl,{framebufferScaleFactor:k=1}={}){
+   this.w=Math.round(S.width*k);this.h=Math.round(S.height*k)
+   Object.assign(this,{framebufferWidth:2*this.w,framebufferHeight:this.h,ignoreDepthValues:true,fixedFoveation:0,antialias:false})
+   const fbo=gl.getParameter(gl.FRAMEBUFFER_BINDING),rb=gl.getParameter(gl.RENDERBUFFER_BINDING)
+   this.framebuffer=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,this.framebuffer)
+   for(const [at,format] of [[gl.COLOR_ATTACHMENT0,gl.RGBA8],[gl.DEPTH_ATTACHMENT,gl.DEPTH_COMPONENT24]]){
+    const b=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,b)
+    gl.renderbufferStorage(gl.RENDERBUFFER,format,2*this.w,this.h);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,at,gl.RENDERBUFFER,b)
+   }
+   gl.bindRenderbuffer(gl.RENDERBUFFER,rb);gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);S.layer=this;S.gl=gl
+  }
+  getViewport(view){return {x:view.eye==='right'?this.w:0,y:0,width:this.w,height:this.h}}
+ }
+ class Session extends EventTarget{
+  constructor(){super();Object.assign(this,{inputSources:[],renderState:{depthNear:.1,depthFar:1000},environmentBlendMode:'opaque',visibilityState:'visible',enabledFeatures:['local']});this.waiting=new Map();this.id=0}
+  updateRenderState(s){Object.assign(this.renderState,s)}
+  async requestReferenceSpace(){return new EventTarget()}
+  requestAnimationFrame(f){
+   const id=++this.id,go=()=>{
+    if(!this.waiting.delete(id)||this.ended)return
+    const now=performance.now(),p=S.pose(now/1000),{depthNear:n,depthFar:far}=this.renderState
+    this.last=now;S.frames++
+    const pose={transform:transform(p.yaw,p.pitch,p.x,p.y,p.z),views:['left','right'].map((eye,i)=>{
+     const d=(i-.5)*S.ipd
+     return {eye,transform:transform(p.yaw,p.pitch,p.x+d*Math.cos(p.yaw),p.y,p.z-d*Math.sin(p.yaw)),projectionMatrix:project(i,n,far)}
+    })}
+    f(now,{session:this,getViewerPose:()=>pose,getPose:()=>null})
+    // Like a compositor, keep at most one picture waiting on the GPU.
+    this.before=this.fence;this.fence=S.gl?.fenceSync(S.gl.SYNC_GPU_COMMANDS_COMPLETE,0);S.gl?.flush()
+   }
+   this.waiting.set(id,go)
+   if(S.manual)S.step=go
+   else if(S.rate)setTimeout(go,Math.max(0,1000/S.rate-(performance.now()-(this.last||0))))
+   else{
+    const c=new MessageChannel()
+    c.port1.onmessage=()=>{
+     if(this.before&&S.gl.clientWaitSync(this.before,0,0)===S.gl.TIMEOUT_EXPIRED&&!this.ended)return c.port2.postMessage(0)
+     if(this.before)S.gl.deleteSync(this.before)
+     this.before=null;c.port1.close();go()
+    }
+    c.port2.postMessage(0)
+   }
+   return id
+  }
+  cancelAnimationFrame(id){this.waiting.delete(id)}
+  async end(){this.ended=true;this.dispatchEvent(Object.assign(new Event('end'),{session:this}))}
+ }
+ Object.defineProperty(Navigator.prototype,'xr',{configurable:true,get:()=>({isSessionSupported:async()=>true,requestSession:async()=>S.session=new Session()})})
+ window.XRWebGLLayer=Layer;window.XRWebGLBinding=undefined
+ WebGL2RenderingContext.prototype.makeXRCompatible=async()=>{}
+ // What one eye was shown, as a picture for a file or a comparison.
+ S.picture=eye=>{
+  const {gl,layer:{w,h,framebuffer}}=S,data=new Uint8ClampedArray(4*w*h),fbo=gl.getParameter(gl.READ_FRAMEBUFFER_BINDING)
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER,framebuffer);gl.readPixels(eye*w,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,data);gl.bindFramebuffer(gl.READ_FRAMEBUFFER,fbo)
+  const c=document.createElement('canvas'),x=c.getContext('2d');c.width=w;c.height=h
+  const image=x.createImageData(w,h)
+  for(let y=0;y<h;y++)image.data.set(data.subarray(4*w*(h-1-y),4*w*(h-y)),4*w*y)
+  for(let i=3;i<image.data.length;i+=4)image.data[i]=255
+  x.putImageData(image,0,0)
+  return c.toDataURL('image/png')
+ }
+})()

@@ -83,9 +83,9 @@ function roverSeconds(w,r,grid){
 }
 
 // Run only the speed controller along each straight, with a stop and a
-// turn at corners. No world mutations or speculative settlement solves.
+// wheel change at corners. No world mutations or speculative settlement solves.
 function railSegment(w,j,back,t){
- const {rail,spin,climb}=railRates(w,PLANT)
+ const {rail,swap,climb}=railRates(w,PLANT)
  // Match the rated controller step on the extra carriages. A branch
  // receiving almost no power must not make the forecast loop unbounded.
  const dt=j.who>=2?DT*(w.metal?.builders?.[j.who]?.speed||1):DT
@@ -102,8 +102,8 @@ function railSegment(w,j,back,t){
    // The carriage may travel either way on a pair of rails.
    const angle=Math.atan2(d[1],d[0])
    const turn=Math.abs(Math.asin(Math.sin(angle-heading)))
-   // build() stops turning at 1e-4 rad.
-   t+=j.who>=2?Math.ceil(Math.max(0,turn-1e-4)/(spin*dt))*dt:turn/spin
+   // build() ends the jack stroke at 1e-4 rad.
+   t+=j.who>=2?Math.ceil(Math.max(0,turn-1e-4)/(swap*dt))*dt:turn/swap
    heading=angle
   }
   while(i+1<pts.length){
@@ -185,5 +185,6 @@ export function estimates(w,q){
  const lines=Math.max(1,Math.min(...kits.map(k=>count(w,k))))
  const assembly=seconds(assemblyWork(w,roverModel(w.roverSpec).kit),lines*kits.reduce((sum,k)=>sum+specs[k].kw,0))
  return {active,assembly,flight:PLANT.flight,print:q&&q.cost?sinterSeconds(q.cost)/efficiency(w,'furnace'):q&&0,
-  place:q?.path?carriageSeconds(w.jobs.length?future(w):w,q):undefined}
+  // A rover crew carries parts to a separate frame, not a deck carriage.
+  place:q?.yard!=null?q.eta==null?undefined:Math.max(0,q.eta-(q.cost?sinterSeconds(q.cost):0)):q?.path?carriageSeconds(w.jobs.length?future(w):w,q):undefined}
 }

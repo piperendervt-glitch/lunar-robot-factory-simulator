@@ -3,6 +3,7 @@ import * as T from 'three'
 import {geometry,box as B,cyl as C,detailed} from './mesh.mjs'
 import {LEGS,BAY,clamp} from './sim.mjs'
 import * as H from './hardware.mjs'
+import {CLEAR} from './carriage.mjs'
 import {mountHatches} from './hatch-view.mjs'
 const pi=Math.PI,smooth=x=>clamp(x)**2*(3-2*clamp(x))
 const loc=(o,x=0,y=0,z=0)=>{o.position.set(x,y,z);return o}
@@ -113,7 +114,9 @@ export function model(name,material,i=0){
  }else if(name==='builder'){
   const body=make(base,()=>H.carriage(i))
   const arm=make(base,()=>boomAt([0,0,.37],[-.014,0,.59],i))
-  base.parts={body,arm}
+  // At rest the running wheels carry it and the crossing set is raised.
+  const cross=make(base,H.crossGear,0,0,CLEAR),jack=make(base,H.crossJack)
+  base.parts={body,arm,cross,jack}
  }else if(name==='frame'){
   make(base,()=>H.frame(1))
  }else if(name==='supply'){

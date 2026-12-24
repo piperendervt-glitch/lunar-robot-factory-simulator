@@ -8,7 +8,7 @@ import {stopGroups} from './playback.mjs'
 const finished=new Set([...stopGroups.process,...stopGroups.arrival,'stored','podStored','ryuguLoaded',
  'earthResult','reclaim','maintained','crewArrived','crewReturn','evaDone','ryuguUpdate'])
 const danger=new Set(['crewWarning','crewReport','wearWarning','failure','coldPack','emptyPack','portDamage',
- 'tilt','down','broken','slip','launchLost','landingLost','chipFailed','meteor','spill','stalled'])
+ 'tilt','down','yardDown','broken','slip','launchLost','landingLost','chipFailed','meteor','spill','stalled'])
 // In sunlight a moving rover can regain full charge several times on the
 // approach. Its explicit dock order also requires arrival and a full stop.
 const charged=r=>r.kwh>=capacity(r)&&(!r.chargeOrder||docked(r))

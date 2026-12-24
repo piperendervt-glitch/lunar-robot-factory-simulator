@@ -7,6 +7,7 @@ import {draw,record} from './incidents.mjs'
 import {solarStorm} from './radio.mjs'
 import {paved} from './terrain.mjs'
 import {shelter} from './building-space.mjs'
+import {everyCell} from './yards.mjs'
 
 const ratings={
  rover:{wheels:[70000,'m'],bearings:[52000,'m'],drive:[80000,'m'],joints:[10000,'cycles'],blade:[18000,'kg'],seals:[650,'τ']},
@@ -32,7 +33,7 @@ function component(w,id,key,nominal,unit,serial=0){
  return {wear:0,used:0,unit,limit,nominal,serial}
 }
 const vehicle=(w,id)=>w.rovers?.[Number(id.slice(5))]
-const array=(w,id)=>id.startsWith('cell')?w.cells.find(c=>c.id===Number(id.slice(4))):
+const array=(w,id)=>id.startsWith('cell')?everyCell(w).find(c=>c.id===Number(id.slice(4))):
  id.startsWith('tower')?w.winter.towers.find(t=>'tower'+t.id===id):
  ((w.arrays??={})[Number(id.slice(5))]??={})
 const surfaceDamage=(w,id)=>id==='radiator'?w.radiatorDamage:
@@ -90,8 +91,8 @@ function sync(w){
  install(w,'core','core')
  install(w,'radiator','radiator',22)
  for(let i=0;i<=e.solar;i++)if(i||!e.reactor||w.realism.remote)install(w,'solar'+i,'solar',i?6:2.45)
- for(const id in w.health)if(id.startsWith('cell')&&!w.cells.some(c=>'cell'+c.id===id&&c.k===w.health[id].kind))delete w.health[id]
- for(const c of w.cells)if(exposedPanel(c.k))
+ for(const id in w.health)if(id.startsWith('cell')&&!everyCell(w).some(c=>'cell'+c.id===id&&c.k===w.health[id].kind))delete w.health[id]
+ for(const c of everyCell(w))if(exposedPanel(c.k))
   install(w,'cell'+c.id,c.k,c.k==='film'?2.4:c.k==='reflector'?4:6)
  for(const t of w.winter?.towers||[])if(t.ready)install(w,'tower'+t.id,'pv',6)
  w.exposure.rev=w.rev;w.exposure.count=w.rovers.length

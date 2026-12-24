@@ -35,7 +35,9 @@ export function workNotice(e,D){
   taskResult(e.reason,e.action,D):phaseName({phase:e.phase},D)
  return D('Ryugu · ','リュウグウ · ')+detail
 }
-export function workDesk(root,menu,{D,button,send,note,duration,refresh,ui}){
+// `easy` is the side with whole jobs: `on()` when it is chosen, `tabs()` and
+// `html(w)` its content, `stamp()` what makes it out of date.
+export function workDesk(root,menu,{D,button,send,note,duration,refresh,ui,easy}){
  let orders=[],selected=true,target,choices=[],report,t=0,now,preview,stamp,mission,log=false,tab='tools',rev=0
  const fields={kg:20,temperature:900,minutes:1440,watts:0,wait:30,east:.02,north:0,up:.04,speed:.02,rim:.5,drive:10}
  const label=a=>D(...(actionText[a]||['Operation','作業']))
@@ -77,12 +79,20 @@ export function workDesk(root,menu,{D,button,send,note,duration,refresh,ui}){
   }
   if(mission!==r.mission.id){reset();mission=r.mission.id}
   t=w.t;report=r
-  const id=[r.t,Math.floor(t/2),rev,r.pending?.due,D('en','ja'),ui().pauseAtEvent].join('/')
+  const id=[r.t,Math.floor(t/2),rev,r.pending?.due,D('en','ja'),ui().pauseAtEvent,easy?.stamp()].join('/')
   if(id===stamp)return
   now=estimate(r,t)
   if(root.matches(':active')||root.contains(document.activeElement)&&document.activeElement.tagName==='INPUT')return
   stamp=id
   const s=r.mission.surface
+  if(easy?.on()){
+   const previous=root.scrollTop
+   preview=null;menu.hidden=true
+   root.innerHTML=group('<b>'+D('Robot 01','機体 01')+'</b>'+button('ryHide','×','ryShut',false,D('Close','閉じる')))+easy.tabs()+easy.html(w)
+   root.scrollTop=previous
+   root.hidden=!selected
+   return
+  }
   const due=Math.max(delivery(t,orders.length,r.mission.kit),r.sent?.at(-1)?.due+1/30||0)
   preview=forecast(r,due,orders)
   const age=n((t-r.t)/60),p=surfacePower(now),sun=lightAt(now,t)
@@ -134,7 +144,7 @@ export function workDesk(root,menu,{D,button,send,note,duration,refresh,ui}){
   const previous=root.scrollTop
   const scroll=root.querySelector('.rySchedule')?.scrollTop||0
   root.hidden=false
-  root.innerHTML=group(button('rySelect',(selected?'◉ ':'○ ')+D('Robot 01','機体 01'),selected?'sel':'')+
+  root.innerHTML=(easy?.tabs()||'')+group(button('rySelect',(selected?'◉ ':'○ ')+D('Robot 01','機体 01'),selected?'sel':'')+
    button('ryLog',D('Reports','届いた報告')+' '+s.sequence,log?'sel':'')+
    (orders.length?button('ryPlan',D('Plan ','計画 ')+orders.length+' ↓','hot'):'')+button('ryHide','×'))+
    telemetry+(log?recent:schedule(w)+group(Object.entries({tools:D('Work','作業'),fly:D('Move','移動'),state:D('Equipment','機体の状態')}).map(([k,v])=>button('ryTools:'+k,v,k===tab?'sel':'')).join(''))+
@@ -154,6 +164,11 @@ export function workDesk(root,menu,{D,button,send,note,duration,refresh,ui}){
  function pick(hit){
   if(!now)return
   const {kind,lat,lon,x,y,id,right}=hit
+  if(easy?.on()){
+   if(kind==='robot'){selected=true;rev++;refresh()}
+   else if(right)note(D('Choose “Detailed controls” to plan each move yourself.','自分で動きを計画するには「詳細操作」を選んでください。'))
+   return
+  }
   if(right&&!selected){note(D('Select the robot first.','まず機体を選んでください。'));return}
   if(right&&kind==='robot'){note(D('Choose a rock or the ground.','岩か地面を選んでください。'));return}
   if(kind==='robot'){

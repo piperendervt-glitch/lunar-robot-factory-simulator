@@ -6,7 +6,8 @@ import {pack} from './assemblies.mjs'
 import {box as B,cyl as C,rod as R,group,along,lathe,loft,withDetail} from './mesh.mjs'
 import {driverPoint,driverMotion,driverDrop,driverShoulder} from './driver-physics.mjs'
 import {driverAxis} from './driver-profile.mjs'
-import {loadingSeconds} from './driver-load.mjs'
+import {loadingSeconds,feederModules} from './driver-load.mjs'
+import {dock} from './realism.mjs'
 import {installed} from './driver-chart.mjs'
 
 const rad=Math.PI/180,sides=[-1,1],white='f2f0e6',orange='de511b',black='17202c',iron='586574',
@@ -243,7 +244,7 @@ export function capsule(){
 // Visual length only. The fixed gauge leaves room on the 10 kg sled
 // for 0.76 m from the capsule's tail to the front of the deck. It carries
 // at most 150 kg. Grow both lengths with the same cube-root convention.
-const cargoScale=kg=>kg>=100?.76/.62*Math.cbrt(kg/150):1
+export const cargoScale=kg=>kg>=100?.76/.62*Math.cbrt(kg/150):1
 export function workTrain(){
  B(0,0,.209,1.34,1.23,.191,iron,.089)
  B(-.31,0,.492,.551,1.036,.421,white,.055,.048)
@@ -254,9 +255,36 @@ export function workTrain(){
   C(.94,.482*i,.472,.079,.335,iron,10)
  }
 }
+// The loading hatch lies between the rails on the bridge, within reach of
+// both builders. A slide takes each pack down to the conveyor at the dock.
+export const HATCH=[-1.6,0,1.086]
+export function loadHatch(){
+ const [x,y,z]=HATCH,foot=[dock.x+.12,dock.y+.26,-.31],top=[x,y,z-.17]
+ B(x,y,z+.002,.98,.54,.006,black)
+ for(const i of sides){
+  B(x,y+.285*i,z+.016,1.04,.045,.034,orange,.008)
+  B(x+.51*i,y,z+.016,.045,.61,.034,orange,.008)
+ }
+ for(let i=0;i<7;i++)R([x-.42+.14*i,y-.262,z+.011],[x-.42+.14*i,y+.262,z+.011],.012,alu,8)
+ along(top,foot,l=>{
+  B(0,0,l/2,.5,.03,l,steel)
+  for(const i of sides)B(.255*i,.09,l/2,.028,.2,l,iron)
+ },[0,0,1])
+}
+// One trough: side rails, rollers and a return belt under a removable lid.
+export function feederTrough(length=1.6){
+ for(const i of sides){
+  B(0,.27*i,0,length,.035,.24,alu)
+  B(0,.27*i,.128,length,.062,.022,iron)
+ }
+ B(0,0,.062,length,.46,.014,black)
+ B(0,0,-.075,length,.46,.01,black)
+ for(let x=-length/2+.1;x<length/2;x+=.25)R([x,-.26,.036],[x,.26,.036],.026,steel,10)
+}
 // A single support and the adjacent stations, viewed outside the survey.
 export function driverSample(kind,design){
  if(kind==='coilKit')coils(1,.004,true)
+ else if(kind==='feeder')feederTrough()
  else if(kind==='driver'){
   const line={...design,az:90,sections:[]}
   guideway(null,line,0,3,2,()=>0,s=>({x:s,y:0,z:2.3,ground:0}))
@@ -290,14 +318,57 @@ function clear(o){
  o.removeFromParent()
 }
 
+// Loose fill over each buried trough, and the trough still being dug in.
+function feederTop(m,i,road){
+ const dx=m.dx*m.length/2,dy=m.dy*m.length/2,n=5
+ const at=k=>[m.x+dx*k,m.y+dy*k,road(m.x+dx*k,m.y+dy*k)+.012]
+ for(let k=0;k<n;k++)beam(at(-1+2*k/n),at(-1+2*(k+1)/n),.62,.03,k%2?'67625b':'6c6760')
+ const [x,y,z]=at(i?-1:-.72)
+ group([x,y,z],Math.atan2(m.dy,m.dx),()=>{
+  B(0,0,.022,.42,.56,.03,iron,.012)
+  B(0,0,.038,.33,.45,.01,i?steel:orange,.01)
+ })
+}
+function feederView(scene,metal){
+ let root,key,trough
+ return (w,road)=>{
+  const d=w?.driver,all=d?feederModules(d):[],done=d?.feeders?d.feeder:d?.length?all.length:0,bay=w?.lineWork?.plan?.kind==='driver'&&w.lineWork.bays[0]
+  const k=done?[d.x,d.y,done].join():''
+  if(k!==key){
+   if(root)clear(root)
+   root=null;key=k
+   if(done){
+    root=tag(new T.Group(),'driver')
+    scene.add(root)
+    add(root,pack(()=>{
+     all.slice(0,done).forEach((m,i)=>feederTop(m,i,road))
+     // A round cover closes the pit where one belt drops onto the next.
+     for(const b of d.bends||[])if(all.slice(0,done).some(m=>Math.hypot(m.x+m.dx*m.length/2-b.x,m.y+m.dy*m.length/2-b.y)<.01))C(b.x,b.y,road(b.x,b.y)+.03,.4,.05,iron,24)
+    }),metal)
+   }
+  }
+  const show=!!(bay&&bay.feeder&&w.lineWork.phase==='assemble')
+  if(show){
+   const m=all[Math.min(done,all.length-1)]
+   trough??=tag(add(scene,pack(()=>feederTrough(1)),metal),'driver')
+   const q=w.lineWork.q,z=road(bay.x,bay.y)
+   trough.position.set(bay.x,bay.y,z+.17-.55*Math.max(0,Math.min(1,(q-.55)/.35)))
+   trough.rotation.z=Math.atan2(m.dy,m.dx)
+   trough.scale.x=m.length
+  }
+  if(trough)trough.visible=show
+ }
+}
 export function driverView(scene,metal){
  let root,key,bucket,train
+ const run=feederView(scene,metal)
  const blocks=new Map(),payloads=[]
  const ensure=(i)=>{
   if(!payloads[i])payloads[i]=add(root,withDetail(()=>pack(capsule)),metal)
   return payloads[i]
  }
  return (w,eye,road,goal)=>{
+  run(w,road)
   const d=w?.driver,n=installed(d)
   const revision=d&&[d.x,d.y,d.z0,d.pitch,d.az,d.storage,d.switching,d.banks,d.gap,d.follow,d.levelAt,d.rc].join()
   if(root&&(!n||key!==revision)){

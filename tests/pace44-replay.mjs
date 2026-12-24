@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import {advanced33} from './advanced33.mjs'
+import {before61} from './additions61.mjs'
 
 const before=process.argv.includes('--before')
 const src=new URL(before?'../logs/pace44/before/src/':'../src/',import.meta.url)
@@ -22,6 +23,17 @@ const expected={
  erector:[2241007375,'637f9748eec0dfac49941cc892dd09ea13459eabd2e5693908275179d2ce20bc'],
  repair:[2266318916,'de6b0537473e8b45da424fa609e2f595553903ee54b1f0ffdd875facd692e141']
 }
+// Request 61: the first shot now fires a shell and waits for a builder, so
+// everything after it runs 7,892 ticks later with 1.39 kg less feed. The run
+// without a shot still gives the older digests above.
+if(!before)Object.assign(expected,{
+ cargo:[2240910285,'3c801435dd60cd737765bdafe7dd7786249679383c02a87f53b52fe40d911055'],
+ warehouse:[2240928383,'57d46a24c0a12af0a7a7ddf6e6fc4ebd80d05fbcee22c5e033e7c676e1a74fa3'],
+ carry:[2240929954,'8b555327254d1e1a1ffce6cd6252daa72355660330bc0e2311621311df3d516d'],
+ erector:[2241015269,'5932332db095d66402d7579ca56575d7bfbf0da1e9d6909598d4f34182b66263'],
+ repair:[2266326810,'35e8f3b9dc2194c315b4513000e76e84d1908c7390e757c7fe068dd748e96d31']
+})
+const unchanged={cut:1,unload:1,frame:1,pickup:1,intro:1}
 const digest=w=>createHash('sha256').update(JSON.stringify(w)).digest('hex')
 let count=0
 function check(w,key){
@@ -38,12 +50,13 @@ function check(w,key){
   // A frame adds 30 kg. The damaged section is removed from installed
   // mass on the failed shot, and counted again after its repair.
   const samples=intro?[[0,0,3,0,0],[207010,0,3,0,30]]:[
-   [start,1,7,pv,185799.24931952637],[2232938266,1,7,pv,146727.79728823935],
-   [2266318916,1,7,pv,186099.24931952637]]
+   [start,1,7,pv,185799.24931952637],[2232946158,1,7,pv,146727.79728823935],
+   [expected.repair[0],1,7,pv,186099.24931952637]]
   assert.deepEqual(growth,{samples:samples.filter(([t])=>t<=tick).map(([t,...q])=>[t/30,...q])},key+' installed quantities')
   assert.deepEqual(waitLog,{runs:[[start,tick,'idle']],totals:{idle:tick-start}},key+' workshop wait')
  }
- const actual=[Math.round(w.t*30),digest(before?w:{...previous,v:38})]
+ const older=key in unchanged?before61({...previous,v:38}):{...previous,v:38}
+ const actual=[Math.round(w.t*30),digest(before?w:older)]
  if(before)console.log(key,JSON.stringify(actual))
  assert.deepEqual(actual,expected[key],key+' entire save')
  count++

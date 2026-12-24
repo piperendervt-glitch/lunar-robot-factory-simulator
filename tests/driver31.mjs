@@ -3,6 +3,7 @@ import {init,executeCommand,restorePower} from '../src/sim.mjs'
 import {driverScene} from './driver-scenes.mjs'
 import {driverPlan} from '../src/driver-work.mjs'
 import {shotPlan} from '../src/driver.mjs'
+import {cask} from '../src/driver-load.mjs'
 import {driverPanel} from '../src/driver-ui.mjs'
 import {driverSupport} from '../src/driver-structure.mjs'
 
@@ -15,7 +16,8 @@ assert.equal(trial.pulse.down,trial.brake.down)
 const hit=shotPlan(w,{target:'surface'}).structure
 assert.equal(hit.phase,'brake')
 assert.ok(hit.stress>trial.stress)
-assert.equal(hit.brake.down*2,trial.brake.down)
+// The test brings a 10 kg load in its shell back to rest with the cart.
+assert.ok(Math.abs(hit.brake.down*(20+cask(10))/10-trial.brake.down)<1e-9)
 assert.equal(shotPlan({...w,terrain:{estimated:true}}).structure,null)
 assert.deepEqual(w,before)
 assert.equal(ask(w,'predict',{target:'surface'}),'')
