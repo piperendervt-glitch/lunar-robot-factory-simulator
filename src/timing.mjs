@@ -83,9 +83,9 @@ function roverSeconds(w,r,grid){
 }
 
 // Run only the speed controller along each straight, with a stop and a
-// turn at corners. No world mutations or speculative settlement solves.
+// wheel change at corners. No world mutations or speculative settlement solves.
 function railSegment(w,j,back,t){
- const {rail,spin,climb}=railRates(w,PLANT)
+ const {rail,swap,climb}=railRates(w,PLANT)
  // Match the rated controller step on the extra carriages. A branch
  // receiving almost no power must not make the forecast loop unbounded.
  const dt=j.who>=2?DT*(w.metal?.builders?.[j.who]?.speed||1):DT
@@ -102,8 +102,8 @@ function railSegment(w,j,back,t){
    // The carriage may travel either way on a pair of rails.
    const angle=Math.atan2(d[1],d[0])
    const turn=Math.abs(Math.asin(Math.sin(angle-heading)))
-   // build() stops turning at 1e-4 rad.
-   t+=j.who>=2?Math.ceil(Math.max(0,turn-1e-4)/(spin*dt))*dt:turn/spin
+   // build() ends the jack stroke at 1e-4 rad.
+   t+=j.who>=2?Math.ceil(Math.max(0,turn-1e-4)/(swap*dt))*dt:turn/swap
    heading=angle
   }
   while(i+1<pts.length){

@@ -48,7 +48,7 @@ export const frameMass=h=>14+16*h
 export const ROVER={mass:180,cap:200,wheels:6,D:.32,b:.144,vmax:1.5,pmax:500,yaw:1.8,scoop:{w:.6,d:.15,v:.15}}
 export const PLANT={lander:4200,firm:10,store:20,base:1,print:8,sieve:1.5,yield:.5,site:570,
  kit:60,flight:P.SUPPLY.small.flight,
- joint:3600,carriage:60,adhesion:.3,motor:60,rail:.6,climb:.15,spin:1,grip:4,place:4,release:5.5,hoist:3,unroll:12}
+ joint:3600,carriage:60,adhesion:.3,motor:60,rail:.6,climb:.15,swap:1,grip:4,place:4,release:5.5,hoist:3,unroll:12}
 export const panelExtension=(sun,temp)=>Math.max(0,.9*P.SIGMA*(330**4-.5*P.SOIL.emissivity*temp**4)-.1*P.SOLAR*sun.vis)/1000
 export const rejection=(w,sun=w.sun,temp=w.temp)=>operational(w,'radiator')?
  Math.max(0,P.radiator(temp,sun,330,w))/1000*(1-(w.radiatorDamage||0))+

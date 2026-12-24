@@ -111,7 +111,7 @@ function vehicle(scene,articulate,ghost){
   const item=robot[s?.kind]
   if(!item)return
   item.position.copy(pos(s));turn(item,s)
-  const {body,tool,arm:boom,wheels=[]}=item.parts
+  const {body,tool,arm:boom,wheels=[],cross,jack}=item.parts
   let moving=boom
   if(tool){
    const actual=report?.rovers[0]||s
@@ -121,7 +121,7 @@ function vehicle(scene,articulate,ghost){
    tray.scale.z=bedDepth(m.cap)
    moving=wrist
   }else body.visible=full
-  for(const wheel of wheels)wheel.visible=full
+  for(const part of [...wheels,cross,jack])if(part)part.visible=full
   if(!moving.visible)return
   // The instrument reconstructs a range image. Only the observed tool
   // is shaded as hardware. Keep the map, estimates and XR unchanged.

@@ -26,6 +26,7 @@ import {geometry,withDetail,box as B,cyl as C,rod as R,mix} from './mesh.mjs'
 import * as H from './hardware.mjs'
 import {ground,terrainDelta,terrainNodes,clamp,cell,G,track,HOME,BAY,PLANT,freightBatch,dirs} from './sim.mjs'
 import {builderHome} from './builder-berths.mjs'
+import {crossDrive,CLEAR} from './carriage.mjs'
 import {lampIntensity} from './lighting.mjs'
 import {SCALE,STRIDE,pressureNodes,changedNodes,groundRev,inField} from './terrain.mjs'
 import {pressureChanges} from './sim-bridge.mjs'
@@ -1402,6 +1403,7 @@ export function view(canvas){
    if(o.original||w.metal.builders?.[i])fitBody(o,w.metal.builders?.[i],'builder',pack,bind)
    if(!e.rails&&!o.bracket)o.bracket=mesh(o,component('builderBracket'))
    if(o.bracket)o.bracket.visible=!e.rails
+   o.parts.cross.position.z=CLEAR
    const side=i===0?-1:1,park=ramp(7.65,9)
    let v=[.24*(1-align)-1.23*park,side*HOME,1.19+.32*(1-align)]
    v[0]-=w.maintenance?.parks?.['builder'+i]||0
@@ -1429,7 +1431,8 @@ export function view(canvas){
     for(let k=1;k<path.length;k++)at.push(at[k-1]+Math.hypot(path[k][0]-path[k-1][0],path[k][1]-path[k-1][1],path[k][2]-path[k-1][2]))
     let k=1;while(k<path.length-1&&at[k]<j.s)k++
     const f=clamp((j.s-at[k-1])/(at[k]-at[k-1]||1))
-    v=mix(path[k-1],path[k],f);o.rotation.z=j.a
+    v=mix(path[k-1],path[k],f)
+    let gripped=0
     if(k>=3&&Math.hypot(path[k][0]-path[k-1][0],path[k][1]-path[k-1][1])>.01){
      // Until the leading axle reaches the seam both axles are on one level.
      const edge=(at[k]+at[k-1])/2,crossing=clamp(.5+(j.s-edge)/(2*RAIL.half))
@@ -1438,7 +1441,13 @@ export function view(canvas){
      const climb=smooth(f*4)*smooth((1-f)*4)
      v[0]+=.61*climb
      o.rotation.y=pi/2*climb
+     gripped=climb
     }
+    // The body keeps its heading. The jacks trade one wheel set for the
+    // other. On a climbing face the clamps hold it with that set raised.
+    const {drop,lift}=crossDrive(j.a)
+    o.parts.cross.position.z=drop+gripped*(CLEAR-drop)
+    v[2]+=lift*(1-gripped)
     // Carry inboard of the shoulder, never directly over it. Keep .6 m
     // lateral clearance when slewing a frame from one side to the other.
     const high=[v[0]+.62+offset,v[1]-.58*side,v[2]+grip+(j.k?.65:.621)]
@@ -1530,7 +1539,7 @@ export function view(canvas){
    }
    useFinish(o.parts.body.geometry,wear('builder'+i,'wheels'))
    useFinish(arm.geometry,wear('builder'+i,'joints'))
-   // The spreader remains deck-aligned, even as the carriage turns.
+   // The spreader remains deck-aligned while the carriage climbs.
    const local=V(...p).sub(o.position).applyQuaternion(o.quaternion.clone().invert())
    const key=[...local.toArray(),o.rotation.y,o.rotation.z].join()
    if(arm.userData.pose!==key){

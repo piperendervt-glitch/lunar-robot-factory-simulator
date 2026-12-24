@@ -1971,11 +1971,12 @@ function build(w,dt){
   let k=1;while(k<pts.length-1&&at[k]<=j.s+(out?1e-6:-1e-6))k++
   const unit=i=>{const l=at[i]-at[i-1]||1;return [0,1,2].map(n=>(pts[i][n]-pts[i-1][n])/l)}
   const d=unit(k),up=vertical(pts[k-1],pts[k])
-  // Flanged wheels cannot steer. At a corner the carriage stops and turns on the spot to the next rail pair.
+  // Flanged wheels cannot steer. At a corner the carriage stops and its jacks lower the
+  // other wheel set onto the crossing rails. j.a is the axis of the set that carries it.
   if(!up){
    const want=Math.atan2(d[1],d[0]);let e=turn(j.a,want)
    if(Math.abs(e)>Math.PI/2)e=turn(j.a,want+Math.PI)
-   if(Math.abs(e)>1e-4){if(j.contacts)j.a+=clamp(e,-speeds.spin*dt,speeds.spin*dt);return}
+   if(Math.abs(e)>1e-4){if(j.contacts)j.a+=clamp(e,-speeds.swap*dt,speeds.swap*dt);return}
   }
   // Run to the next corner or the next change between rail and climbing face.
   let goal=out?j.len:0
