@@ -48,9 +48,9 @@ TIMING = """async secs=>{
 
 def timing(page):
     page.locator('.vrState.on').wait_for()
-    for picture in ('smooth', 'fine', 'traced'):
+    for picture in ('smooth', 'fine'):
         page.evaluate("k=>document.querySelector(`[data-key=\"vrDemo:${k}\"]`).click()", picture)
-        # New programs and the trees of the rays are made on the monitor first.
+        # New programs are made on the monitor first.
         page.wait_for_timeout(9000)
         page.evaluate("()=>{fakeHeadset.manual=false;document.querySelector('[data-key=\"vrDemo:enter\"]').click()}")
         print(picture, json.dumps(page.evaluate(TIMING, opt.secs)), flush=True)

@@ -32,7 +32,8 @@ const xr={enabled:true,isPresenting:false,getFrame:()=>frame,getReferenceSpace:(
  getCamera:()=>({cameras:viewports.map(p=>({viewport:new T.Vector4(...p)}))})}
 const framebuffer={}
 let target=framebuffer
-const renderer={xr,domElement:{width:1279,height:720},getRenderTarget:()=>target,
+const shadowMap={autoUpdate:true}
+const renderer={xr,shadowMap,domElement:{width:1279,height:720},getRenderTarget:()=>target,
  setRenderTarget:value=>{target=value}}
 const headset=helmetView(new T.Scene(),renderer)
 const u={az:0,helmet:{action:k=>actions.push(k)}}
@@ -42,6 +43,7 @@ function draw(){
   assert.ok(eye.isPerspectiveCamera)
   if(xr.isPresenting){
    assert.equal(xr.enabled,false)
+   assert.equal(shadowMap.autoUpdate,viewport.eye===0,'one set of shadow maps for both eyes')
    assert.equal(viewport.target,framebuffer)
    renderer.setRenderTarget({}) // model an intermediate depth or exposure pass
   }
@@ -52,6 +54,7 @@ function draw(){
   calls.push({viewport,eye:eye.clone()})
  })
  assert.equal(xr.enabled,true)
+ assert.equal(shadowMap.autoUpdate,true)
  assert.equal(target,framebuffer)
  return calls
 }
@@ -158,6 +161,7 @@ assert.throws(()=>headset.draw(u,camera,()=>{
  if(++passes===2)throw new Error('interrupted eye pass')
 }),/interrupted eye pass/)
 assert.equal(xr.enabled,true)
+assert.equal(shadowMap.autoUpdate,true)
 assert.equal(target,framebuffer)
 assert.equal(draw().length,2)
 console.log('PASS helmet preview and simulated WebXR projections, seated pose, controls and framebuffer recovery')

@@ -3,16 +3,17 @@
 import {preset} from './graphics.mjs'
 
 // Drawn twice, 72 times a second. "smooth" drops what costs most per part.
+// Traced shadows stop a base of this size for seconds (docs/vr63.md), so the
+// card does not offer them. The graphics settings still do.
 export const headsetPictures={
  smooth:()=>({...preset('high'),preset:'custom',scale:100,cap:0,shadow:2,distance:240,soft:false,aa:2,density:1,particles:50,stars:4000}),
- fine:()=>({...preset('ultra'),preset:'custom',scale:100,cap:0}),
- traced:()=>({...preset('photoreal'),cap:0})
+ fine:()=>({...preset('ultra'),preset:'custom',scale:100,cap:0})
 }
 export function vrCard({D,button},{ready,begun,error,picture}){
  const state=ready===undefined?D('Looking for a headset…','ヘッドセットを探しています…'):
   ready?D('A headset is ready.','ヘッドセットの準備ができています。'):
   D('No headset found yet. This line changes when one is connected.','ヘッドセットがまだ見つかりません。つながると、この表示が変わります。')
- const names={smooth:D('Smooth','なめらか優先'),fine:D('Finer','きれいさ優先'),traced:D('Ray-traced shadows','光線の影')}
+ const names={smooth:D('Smooth','なめらか優先'),fine:D('Finer','きれいさ優先')}
  const step=(n,s)=>'<li><b>'+n+'</b><span>'+s+'</span></li>'
  return '<div class="vrCard"><p>'+(begun?D('The clock is stopped. Enter again to go on from here.','時間は止まっています。もう一度入ると、続きから始まります。'):
    D('You stand outside the base in a spacesuit. Earth hangs low over the landers, a rover fetches ice and the mass driver is being loaded.','宇宙服で基地の外に立っています。着陸船の向こうに地球が低く見え、ローバーが氷を運び、マスドライバーが試し撃ちの準備をしています。'))+'</p>'+

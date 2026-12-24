@@ -247,9 +247,12 @@ export function helmetView(scene,renderer){
   rig.setPosition(cam.position.clone().add(offset.sub(new T.Vector3(origin.x,origin.y,origin.z)).applyMatrix4(rig)))
   // Retain the WebXR framebuffer across the HDR, metering and star passes.
   // Render each asymmetric projection once, with its own depth map.
+  // The Sun's shadow maps do not depend on the eye, so draw them once.
+  const shadows=renderer.shadowMap,every=shadows.autoUpdate
   xr.enabled=false
   try{
    for(const [i,view] of pose.views.entries()){
+    if(i)shadows.autoUpdate=false
     const {x,y,z:width,w:height}=eyes[i].viewport
     const transform=new T.Matrix4().fromArray(view.transform.matrix).premultiply(rig)
     transform.decompose(camera.position,camera.quaternion,camera.scale)
@@ -260,7 +263,7 @@ export function helmetView(scene,renderer){
     camera.near=m[14]/(m[10]-1);camera.far=m[14]/(m[10]+1)
     render(camera,{x,y,width,height,target,eye:i})
    }
-  }finally{renderer.setRenderTarget(target);xr.enabled=true}
+  }finally{renderer.setRenderTarget(target);xr.enabled=true;shadows.autoUpdate=every}
  }
  return {draw,position,update}
 }
