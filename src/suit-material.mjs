@@ -10,18 +10,44 @@ const finish={
  cloth:[0,.94,0],pad:[0,.84,0],rubber:[0,.68,0],shell:[.035,.45,0],
  metal:[.76,.31,0],lamp:[.09,.16,.18],gold:[.998,.087,0],glass:[0,.084,0]
 }
+// Two neighbouring slices of a 3-D deposit, four corners at a time.
+// Interpolate them in local metres so dust stays put under camera motion.
+const sediment=`
+ vec4 dustCorners(float z){
+  vec4 h=fract((z+vec4(0.,1.,71.,72.))*.1031);
+  h*=h+33.33;
+  return fract(h*(h+h));
+ }
+ float grains(vec3 p){
+  vec3 f=fract(p);
+  f=f*f*(3.-2.*f);
+  float i=dot(floor(p),vec3(1.,71.,173.));
+  vec4 a=mix(dustCorners(i),dustCorners(i+173.),f.z);
+  vec2 b=mix(a.xz,a.yw,f.x);
+  return mix(b.x,b.y,f.y)-.5;
+ }
+`
 function material(clear){
  const m=new T.MeshStandardMaterial({vertexColors:true,transparent:clear,
   opacity:clear?.09:1,depthWrite:!clear,roughness:clear?.084:1})
+ m.defines.SUIT_CONTACT_SHADOW=1
  m.userData.hardware=true
  m.customProgramCacheKey=()=>'suit'
  m.onBeforeCompile=sh=>{
   const vary='varying vec4 vSuit; varying vec3 vCut;\n'
-  sh.vertexShader=vary+'attribute vec3 surf; attribute float dust;\n'+sh.vertexShader
-   .replace('#include <begin_vertex>','$&\nvSuit=vec4(surf,dust);vCut=position;')
-  sh.fragmentShader=vary+'uniform mat3 normalMatrix;\n'+lunar(sh.fragmentShader,true,'coverage')
+  sh.vertexShader=vary+'attribute vec3 surf; attribute float weather;\n'+sh.vertexShader
+   .replace('#include <begin_vertex>','$&\nvSuit=vec4(surf,weather);vCut=position;')
+  sh.fragmentShader=vary+sediment+'uniform mat3 normalMatrix;\n'+lunar(sh.fragmentShader,true,'coverage')
    .replace('#include <color_fragment>',`$&
     coverage=vSuit.w;
+    // Break up the edge of a deposit in garment coordinates. Resolve
+    // the fine grains only close up, keeping the mean ray coverage.
+    float span=length(fwidth(vCut));
+    if(coverage>0. && span<.015){
+     float uneven=(1.68*grains(57.*vCut)+1.1*grains(167.*vCut))*(1.-smoothstep(.003,.015,span))
+                  +1.1*grains(690.*vCut)*(1.-smoothstep(.001,.005,span));
+     coverage=saturate(coverage+coverage*(1.-coverage)*uneven);
+    }
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.14,.134,.126),coverage);`)
    .replace('#include <aomap_fragment>',`$&
     // Preserve the horizon in the gold film at the game's low solar
@@ -67,6 +93,9 @@ export function suitMeshes(parts){
    const size=key==='dust'?1:3
    geom.setAttribute(key,new T.BufferAttribute(new Float32Array(size*count),size))
   }
+  // Keep deposited amount linear in grit. The fraction of the substrate
+  // obscured by overlapping grains is what both lighting paths consume.
+  geom.setAttribute('weather',new T.BufferAttribute(new Uint16Array(count),1,true))
   const a=geom.attributes
   let first=0
   for(const [kind,g] of list){
@@ -76,7 +105,7 @@ export function suitMeshes(parts){
    for(let i=first;i<end;i++){
     a.surf.setXYZ(i,metal,rough,glow)
     if(kind==='gold')a.color.setXYZ(i,1,.62,.163)
-    if((kind==='cloth'||kind==='shell')&&Math.min(a.color.getX(i),a.color.getY(i),a.color.getZ(i))>.42)
+    if((kind==='cloth'||kind==='shell')&&Math.min(a.color.getX(i),a.color.getY(i),a.color.getZ(i))>.27)
      for(let j=3*i;j<3*i+3;j++)a.color.array[j]*=.78
    }
    first=end

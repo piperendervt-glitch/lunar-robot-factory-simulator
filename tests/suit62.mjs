@@ -114,17 +114,43 @@ for(const far of [false,true])for(const fallen of [false,true])for(const visor o
  assert.ok(count<=(far?8000:80000))
  close(new T.Box3().setFromObject(root,true).min.z,0)
  joints(root,fallen)
- const {dust,position:p}=body.geometry.attributes
+ const {dust,weather,surf,position:p}=body.geometry.attributes
  soilSuit(root,1)
  const full=dust.array.slice()
+ const coated=weather.array.slice()
  assert.ok(full.some(x=>x>.55))
  soilSuit(root,.25)
  for(let i=0;i<full.length;i++){
   close(dust.getX(i),.25*full[i])
   if(!fallen&&p.getZ(i)>.64)close(dust.getX(i),0)
  }
+ // The amount deposited is proportional to grit, while overlapping
+ // grains obscure a decreasing fraction of the remaining clean cloth.
+ soilSuit(root,.35)
+ const mean={}
+ for(const {name,first,end,matrix} of root.userData.links){
+  const inverse=matrix.clone().invert(),point=V()
+  let sum=0
+  for(let i=first;i<end;i++){
+   const c=weather.getX(i)
+   assert.ok(c>=0&&weather.array[i]<=coated[i])
+   if(!/^(boot|shin|knee)/.test(name))assert.equal(c,0)
+   sum+=c
+   if(!far&&name.startsWith('thigh')&&surf.getY(i)>.9){
+    point.fromBufferAttribute(p,i).applyMatrix4(inverse)
+    // The soft cut and the side seam must stay inside the twist race.
+    if(Math.abs(point.z+.154)<.013)assert.ok(Math.hypot(point.x,point.y)<.112)
+   }
+  }
+  mean[name]=sum/(end-first)
+ }
+ for(const s of [-1,1]){
+  const boot=mean['boot'+s],shin=mean['shin'+s],knee=mean['knee'+s]
+  assert.ok(boot>.5&&boot>shin&&shin>knee&&knee>.1)
+ }
  soilSuit(root,0)
  assert.ok(dust.array.every(x=>x===0))
+ assert.ok(weather.array.every(x=>x===0))
 }
 
 // Render-state changes and the LOD cache never enter the save.

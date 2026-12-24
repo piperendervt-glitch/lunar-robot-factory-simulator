@@ -60,12 +60,12 @@ export function suitModel({fallen=false,far=false,visor=true,tape=tapes[0]}={}){
    .multiply(new T.Matrix4().makeRotationY(-s*p.spread*rad))
   const arm=link('arm'+s,shoulder,[0,0,-.049],swing,upperArm(far,s))
   const elbow=[0,0,-upperLength]
-  link('elbow'+s,arm,elbow,[p.elbow/2,s*p.inward/2,0],jointPad(far,false))
+  link('elbow'+s,arm,elbow,[p.elbow/2,s*p.inward/2,0],jointPad(far,false,p.elbow,s,p.inward))
   const forearm=link('forearm'+s,arm,elbow,[p.elbow,s*p.inward,0],forearmParts(far,s,tape))
   link('hand'+s,forearm,[0,0,-forearmLength],[p.wrist,0,s*p.roll],gloveParts(far,s))
   const leg=link('thigh'+s,hip,[s*.128,0,0],[p.thigh,0,-s*p.toe],thigh(far,s,tape))
   const knee=[0,0,-thighLength]
-  link('knee'+s,leg,knee,[(p.shin-p.thigh)/2,0,0],jointPad(far,true,p.thigh-p.shin))
+  link('knee'+s,leg,knee,[(p.shin-p.thigh)/2,0,0],jointPad(far,true,p.thigh-p.shin,s))
   const calf=link('shin'+s,leg,knee,[p.shin-p.thigh,0,0],shin(far,s))
   link('boot'+s,calf,[0,0,-shinLength],[p.foot-p.shin,0,0],boot(far,s))
  }
@@ -75,22 +75,55 @@ export function suitModel({fallen=false,far=false,visor=true,tape=tapes[0]}={}){
  return root
 }
 
-// Follow the garment, even when the shin is nearly horizontal. Keep a
-// separate attribute so that the ray worker can repaint the same tree.
-export function soilSuit(root,grit){
- if(root.userData.grit===grit)return
- root.userData.grit=grit
- const {dust,position}=root.children[0].geometry.attributes
+// Compute the traps once per cut and pose. Use distance up the leg,
+// even when the shin is laid flat. Wear polishes the crowns of the
+// tread and the fabric ridges while their recesses retain fines.
+const traps=new WeakMap()
+function deposits(root){
+ const {position,surf,color}=root.children[0].geometry.attributes
+ const sections=[]
  const v=new T.Vector3()
  for(const {name,matrix,first,end} of root.userData.links){
   if(!/^(boot|shin|knee)/.test(name))continue
-  const inverse=matrix.clone().invert()
+  const inverse=matrix.clone().invert(),mask=new Float32Array(end-first)
+  const boot=name.startsWith('boot'),knee=name.startsWith('knee')
   for(let i=first;i<end;i++){
    v.fromBufferAttribute(position,i).applyMatrix4(inverse)
-   const h=name.startsWith('boot')?ankleHeight+v.z:
-    name.startsWith('shin')?ankleHeight+shinLength+v.z:.495+v.z
-   dust.setX(i,.68*grit*Math.max(0,1-h/.6)**1.5)
+   const h=ankleHeight+v.z+(boot?0:shinLength)
+   const grain=.92+.08*sin(79*v.x+35*v.z)*cos(107*v.y-48*v.z)
+   let amount
+   if(boot){
+    const groove=h>.006&&h<.023||Math.abs(h-.05)<.006
+    amount=groove?1:h<.006?.56:.98-2.45*h
+    if(surf.getX(i)>.5)amount*=.55
+   }else if(knee){
+    const pad=surf.getY(i)<.9
+    const crease=Math.max(0,1-color.getX(i)/.061)
+    amount=(pad?.29+.47*crease:.16)*Math.max(0,1-(v.z+.046)/.17)
+   }else{
+    const radius=.094-.005*(v.z+shinLength-.023)/.286
+    const valley=T.MathUtils.clamp((radius+.002-hypot(v.x,v.y))/.005,0,1)
+    amount=(.62-h)*(.85+1.26*valley)
+   }
+   mask[i-first]=Math.min(1,grain*amount)
+  }
+  sections.push({first,mask})
+ }
+ traps.set(root,sections)
+ return sections
+}
+
+export function soilSuit(root,grit){
+ if(root.userData.grit===grit)return
+ root.userData.grit=grit
+ const {dust,weather}=root.children[0].geometry.attributes
+ for(const {first,mask} of traps.get(root)??deposits(root)){
+  for(let i=0;i<mask.length;i++){
+   const amount=grit*mask[i]
+   dust.setX(first+i,amount)
+   weather.setX(first+i,1-Math.exp(-4.7*amount))
   }
  }
  dust.needsUpdate=true
+ weather.needsUpdate=true
 }

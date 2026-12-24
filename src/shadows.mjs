@@ -73,6 +73,20 @@ const filters=`
   d=max(d,blockerGap(tex,p,vec2(-search.x,search.y)));
   if(d<=.004)return 1.;
   vec2 radius=max(.72/size,sunDisk.z*d/span);
+  #ifdef SUIT_CONTACT_SHADOW
+   // Filter a narrow penumbra continuously in shadow texels. A rotated
+   // sample disc can turn a palm shadow into notches across a fingertip.
+   if(sunDisk.w>1.5 && max(radius.x*size.x,radius.y*size.y)<1.65){
+    vec2 f=fract(p.xy*size-.5);
+    float vis=0.;
+    for(int iy=-1;iy<=2;++iy)for(int ix=-1;ix<=2;++ix){
+     vec2 offset=vec2(float(ix),float(iy))-f;
+     vec2 w=1.-smoothstep(vec2(0.),vec2(2.),abs(offset));
+     vis+=w.x*w.y*step(blockerGap(tex,p,offset/size),.004);
+    }
+    return .25*vis; // the four weights on each axis sum to two
+   }
+  #endif
   float a=6.283185*fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
   vec2 r=vec2(cos(a),sin(a));
   float n=sunDisk.w>2.5?24.:sunDisk.w>1.5?12.:6.;

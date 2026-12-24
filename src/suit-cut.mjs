@@ -41,37 +41,86 @@ export function section(kind,tint,n,rows,p=1,adjust){
  },true)
 }
 
-// Bias folds die out on the taut side of a bend. The two diagonal
-// ridges go in opposite directions from the side seam. A little fullness
-// at the tight stitched ends gives longitudinal gathers between them.
-function cut(a,v,end0,end1,r0,r1,fold,inside,side){
- const sn=sin(a),cs=cos(a),q=(1+sn*inside)*.5
- const t=v+.042*side*cs*sin(PI*v)
- const bias=turn*(4.35*t+.38*cs+.15*sn)
- const slack=(.47+.53*q*q)*sin(PI*v)**.7
- const crease=1.42*fold*slack*(sin(bias)+.45*sin(bias*2-.4)+.41*sin(20*t-3*cs))
- const gather=.0025*(.25+Math.abs(2*v-1)**3)*sin(11*a+1.6*v)
- const r=r0+(r1-r0)*v+crease+gather+.004*sin(PI*v)
- return [r*cs,r*sn,end0+(end1-end0)*v,.91+Math.max(-.43,Math.min(.09,55*crease))-.22*(2*v-1)**8]
+// A tuck has a narrow valley and a broader lip on the unloaded side.
+// Its centre line can terminate at a seam rather than circling the limb.
+export function tuck(t){
+ return .64*Math.exp(-.52*(t-1.47)**2)-Math.exp(-t*t)
 }
-
-export function sleeve(far,side,start,end,r0,r1,inside,fold=.006,stripe=false){
- const at=(a,v)=>cut(a,v,start,end,r0,r1,far?0:fold,inside,side)
- const parts=[patch('cloth',chalk,far?10:32,far?4:32,(u,v)=>at(u*turn,v),true)]
- if(!far){
-  // Lapped, turned edge on the outboard seam.
-  if(stripe)parts.push(patch('cloth',red,3,18,(u,v)=>{
-   const a=1.5*PI+(u-.5)*.23
-   const [x,y,z]=at(a,v*.69)
-   return [x,y-.002,z]
-  }))
-  parts.push(patch('cloth',piping,3,32,(u,v)=>{
-   const a=(side<0?PI:0)+.15*side*sin(v*PI)+.071*(u-.5)
-   const [x,y,z]=at(a,v),r=.0004+.0016*sin(PI*u)
-   return [x+cos(a)*r,y+sin(a)*r,z]
-  }))
+const fade=t=>Math.exp(-t*t)
+export function sleeve(far,side,start,end,r0,r1,part){
+ const arm=part==='arm',shin=part==='shin',thigh=part==='thigh'
+ const rows=far?4:arm?26:38,n=far?10:32
+ function at(a,v){
+  const sn=sin(a),cs=cos(a),x=cs*side
+  // Ease the last part of the thigh panel into the canted hip race.
+  // Keep all rows level through the lower bearing and the role tape.
+  const rise=thigh?Math.max(0,(v-.69)/.31):0
+  const z=start+(end-start)*v+.058*x*rise
+  // The arm bends forward and inwards. The leg compresses behind
+  // the knee. Measure along the grain from the flexure towards the cuff.
+  const y=arm?.8*sn-.6*x:-sn,t=shin?1-v:v
+  const slack=(1+y)*.5,edge=sin(PI*v)
+  const bias=x*(arm?-.11:.12)+.042*y
+  const bunch=slack**1.45
+  let r=r0+(r1-r0)*v+.003*edge,light=.96
+  if(!far){
+   const fold=
+    .0073*bunch*tuck((t-.22+bias)/.058)+
+    .0074*slack*fade((x-.45)/.94)*tuck((t-.405-.09*x+.071*y)/.048)+
+    .0055*bunch*tuck((t-.53+.085*x+.056*y)/.068)+
+    .0051*(1-.67*slack)*fade((x+.25)/1.05)*tuck((t-.36+.146*x-.03*y)/.053)+
+    (shin?.0059*fade((y+.24)/.90)*tuck((.826+.126*x+.052*y-t)/.056)
+      +.0039*fade((x-.62)/.61)*tuck((t-.657+.14*x-.102*y)/.054):
+     .0047*fade((y-.23)/.95)*tuck((t-.76-.098*x-.07*y)/.071))
+   // Narrow radial gathers pulled out of the fixed hems. Ease the
+   // fullness into the clamp before either lip of the race.
+   const gather=.0023*sin(7*a+2*t)*cos(3*a-3*t)*(.42+fade((t-.8)/.19))
+   const ease=1-(2*v-1)**8
+   const dr=ease*(fold+gather)
+   r+=dr
+   light+=Math.max(-.45,Math.min(.07,dr*78))-.11*(2*v-1)**8
+   if(arm)r-=(.007+.009*bunch)*(1-v)**2
+   if(thigh){
+    const drag=fade((x-.76)/.64)*tuck((rise-.64-.21*sn)/.135)
+    r+=.0039*drag-.006*fade((z+.154)/.027)
+    light+=.23*drag
+   }
+  }
+  return [r*cs,r*sn,z,light]
  }
- return parts
+ // Cut the seam and the rear tape into the same surface. The extra
+ // narrow columns share normals with the cloth and cannot poke through.
+ const seam=(side<0?PI:0)
+ const cols=far?[]:[-.041,0,.041]
+ let strip
+ if(!far)for(let i=1;i<n;i++){
+  const a=i*turn/n
+  if(shin&&i===(side<0?1:3)*n/4){
+   strip=cols.length
+   cols.push(a-.114,a+.114)
+  }
+  else cols.push(a)
+ }
+ const count=far?n:cols.length
+ const body=patch('cloth',chalk,count,rows,(u,v)=>{
+  if(far)return at(turn*u,v)
+  const i=Math.round(u*count),a=seam+cols[i]+side*.086*sin(PI*v)*cos(cols[i])**4
+  const p=at(a,v)
+  if(i===1){
+   p[0]+=.0016*cos(a)
+   p[1]+=.0016*sin(a)
+   p[3]*=.58
+  }
+  return p
+ },true)
+ if(shin&&!far){
+  const colors=body[1].attributes.color,c=new T.Color('#'+red)
+  for(let j=1;j<Math.round(.71*rows);j++)for(let k=0;k<6;k++){
+   const i=6*(j*count+strip)+k,l=colors.getX(i)
+   colors.setXYZ(i,c.r*l,c.g*l,c.b*l)
+  }
+ }
+ return [body]
 }
 
 // Stepped ferrule, with the seal recessed behind the turned lips.

@@ -1,13 +1,67 @@
+import {CircleGeometry,Color,Float32BufferAttribute} from 'three'
 import {box as B,cyl as C,tilt,group,rod as R} from './mesh.mjs'
 import {patch,section,rigid,bearing,round,chalk,piping,ivory,alloy,seal,red} from './suit-cut.mjs'
 
-const {sin,cos,PI}=Math
+const {sin,cos,PI,abs,exp}=Math
+const focus=t=>exp(-t*t)
+const crease=t=>(2*t*t-1)*focus(t)
+
+// Shape the double-folded seams in the same mesh as the cover. Within
+// each quarter, concentrate three narrow bays on the seam and run six
+// more around to the side. Keep the stitching in the recessed return.
+function cover(far,rows,centre,seam,relief){
+ if(far)return section('cloth',chalk,12,rows,.8)
+ const quarter=centre+9
+ return patch('cloth',chalk,4*quarter,rows.length-1,(u,v,i)=>{
+  const [z,r,s,y=0,p=.8]=rows[i],line=seam(z,r,p)
+  const j=Math.round(4*quarter*u)%(2*quarter)-quarter,k=abs(j)-centre
+  const off=k<=0?(line-.016)*abs(j)/centre:k===1?line-.007:k===2?line+.007:
+   line+.016+(PI/2-line-.016)*(k-3)/6
+  const a=(u<.5?.5:1.5)*PI+Math.sign(j)*off
+  const x=round(cos(a),p),b=round(sin(a),p)
+  const [fold,light]=relief(x*r,b,z,off-line)
+  const hem=k===1?.00055:k===2?-.00035:0
+  return [(r+fold+hem)*x,y+(s+fold+hem)*b,z,
+   Math.max(.58,light-(k===2?.34:k===1?.18:0))]
+ },true)
+}
+
 export function pelvis(far,lean){
- // Load from the waist divides at the two bias-cut leg openings.
+ // The top turn of the cover laps the lower race right around the
+ // ellipse. The centre of either panel hangs below its side tacks.
  const n=far?12:36
- const pieces=[section('cloth',chalk,n,[
-  [-.127,.007,.041],[-.113,.055,.082],[-.062,.113,.116],[-.005,.185,.14],
-  [.046,.22,.154],[.084,.219,.161],[.124,.2,.15]],.83),
+ const rows=far?[
+  [-.127,.007,.041],[-.113,.055,.082],[-.062,.135,.124],[-.005,.198,.145],
+  [.046,.22,.154],[.084,.219,.161],[.121,.209,.16],[.126,.18,.14]]:[
+  [-.127,.014,.041],[-.115,.056,.081],[-.1,.082,.098],[-.086,.104,.111],
+  [-.072,.125,.12],[-.059,.141,.126],[-.047,.157,.131],[-.036,.171,.135],
+  [-.024,.186,.139],[-.014,.194,.142],[-.004,.202,.145],[.006,.209,.148],
+  [.016,.215,.151],[.026,.219,.153],[.036,.221,.155],[.046,.222,.157],
+  [.056,.222,.159],[.066,.221,.16],[.076,.22,.161],[.086,.219,.162],
+  [.096,.218,.163],[.108,.215,.163],[.121,.208,.16,0,.91],[.126,.193,.149,0,1]]
+ const line=(z,r,p)=>{
+  const width=.087+.014*focus((z-.127)/.028)-.025*focus((z+.116)/.045)
+  return Math.asin(Math.min(.62,width/r)**(1/p))
+ }
+ const coverall=cover(far,rows,7,line,
+  (x,b,z,d)=>{
+   const w=abs(x)
+   const sag=.0038*focus((x+.043*b)/.082)*crease((z-.075-.19*x+.009*sin(34*x-b))/.014)
+    +.0048*focus((w-.138)/.062)*crease((z-.058+.37*(w-.1)-.075*x+.004*b)/.015)
+   // Short folds diverge from the inside of the inclined race. Fade
+   // the steepest one first where the centre of the panel is taut.
+   const span=w-.028,rise=z+.094+.052*x*b
+   const tension=.0062*focus((w-.09)/.062)*crease((rise-.58*span)/.013)
+    +.0053*focus((w-.109)/.049)*crease((rise-.95*span+.13*x)/.014)
+    +.0043*focus((w-.07)/.031)*crease((rise-1.44*span-.11*x)/.018)
+   const tuck=focus(d/.22)*.0026*sin(183*z-12*d+23*x+b)*focus(z/.062)
+   const fold=(sag+tension+tuck)*focus((z-.005)/.115)
+   // Bound seams gather the panel at their fixed upper ends. Keep
+   // the centre taut, with the deepest crease just under the race.
+   const gather=focus(d/.13)*sin(173*z+29*x+4*b)*focus((z-.061)/.061)
+   return [fold+.0014*gather,.93+fold*81+.1*gather-.33*focus((z-.11)/.025)-.035*focus((d-.45)/.35)]
+  })
+ const pieces=[coverall,
   ...bearing(far,.128,.2,.049,n).map(([kind,g])=>[kind,g.scale(1,.77,1)])]
  // Pressure restraint around the lumbar flexure. The rear pleats spread
  // as the wearer bows and stay covered by the PLSS lower flange.
@@ -19,12 +73,38 @@ export function pelvis(far,lean){
 
 export function hut(far){
  const n=far?12:36
- const profile=[
+ const profile=far?[
   [.004,.19,.151],[.022,.218,.162],[.072,.222,.172],[.131,.22,.175],
   [.205,.216,.175],[.3,.215,.174],[.364,.211,.173,.005],
+  [.398,.194,.16,.01],[.412,.165,.147,.015],[.416,.13,.12,.015]]:[
+  [.004,.19,.151],[.022,.218,.162],[.062,.221,.171],[.073,.222,.172],
+  [.085,.222,.173],[.099,.222,.174],[.116,.221,.175],[.132,.22,.175],
+  [.15,.219,.175],[.175,.218,.175],[.205,.216,.175],[.242,.215,.175],
+  [.274,.215,.175],[.299,.215,.174],[.319,.215,.174,.001],
+  [.335,.214,.174,.002],[.35,.213,.174,.003],[.364,.211,.173,.005],
+  [.381,.206,.169,.007],
   [.398,.194,.16,.01],[.412,.165,.147,.015],[.416,.13,.12,.015]]
- const parts=[section('shell',chalk,n,profile,.8),
-  section('cloth',ivory,n,[[.011,.211,.16],[.015,.224,.17],[.064,.226,.175],[.069,.22,.171]],.8)]
+ // The outer fabric bears on the four DCU corners. Short ripples pull
+ // away from those stops and from the binding just over the waist.
+ const jacket=cover(far,profile,7,z=>.46+.155*sin((z-.055)*PI/.33),(x,b,z,d)=>{
+  const w=abs(x),front=Math.max(0,b)
+  const hem=.0036*focus((z-.088)/.032)*sin(153*x+23*z+1.1*sin(57*x))
+  const chest=.0042*focus((w-.087)/.067)*(
+   crease((z-.294-.44*w+.044*x)/.017)-.85*crease((z-.184+.47*w)/.018))
+  const dart=.0031*focus(d/.43)*sin(89*z-6*d+x*10)*focus((z-.232)/.149)
+  const gather=.0014*focus(d/.127)*sin(138*z+7*d+33*x)*focus((z-.161)/.127)
+  const fold=hem+front*chest+dart+gather
+  return [fold,.94+fold*74-.17*focus((z-.067)/.013)-.04*focus((d-.2)/.26)]
+ })
+ const hem=far?[[.011,.211,.16],[.015,.224,.17],[.064,.226,.175],[.069,.22,.171]]:
+  [[.011,.211,.16],[.014,.224,.17],[.019,.225,.171],[.024,.224,.171],
+   [.042,.225,.173],[.056,.225,.174],[.064,.226,.175],[.069,.22,.171]]
+ const parts=[jacket,section('cloth',ivory,far?n:60,hem,.8,([x,y,z],a)=>{
+  if(far)return [x,y,z]
+  const roll=focus((z-.014)/.009)+.71*focus((z-.064)/.011)
+  const gather=roll*sin(23*a+z*42+sin(7*a))*cos(4*a-18*z)
+  return [x*(1+.006*gather),y*(1+.006*gather),z+.001*gather,1-.08*roll+.18*gather]
+ })]
  // A raised rear yoke runs from the entry flange to the hood.
  // Open on the inside, so no white wall crosses the helmet liner.
  const yoke=[[.232,.19,.12,-.048],[.39,.201,.121,-.047],[.52,.183,.113,-.053],
@@ -39,12 +119,6 @@ export function hut(far){
   parts.push(patch('cloth',piping,3,5,(u,v,j)=>{
    const [x,y,z]=gore(.5+side*(.28+.039*v)+.006*(u-.5),j+1)
    return [x+side*.002,y,z,.73+.27*sin(PI*u)]
-  }))
-  // Front princess seams run from the skirt to the neck, around the
-  // shoulder ports. A small standing welt covers the joined panels.
-  parts.push(patch('cloth',piping,3,7,(u,v,j)=>{
-   const [z,r,s,y=0]=profile[j+1],a=PI/2+side*(.44+.17*sin(v*PI))+.022*(u-.5)
-   return [(r+.002)*round(cos(a),.8),y+(s+.002)*round(sin(a),.8),z,.59+.41*sin(u*PI)]
   }))
  }
  parts.push(section('cloth',piping,n,[[.062,.224,.175],[.065,.226,.176],[.068,.223,.173]],.8))
@@ -130,13 +204,26 @@ export function hatch(far){
 
 export function backpack(far){
  const n=far?12:40
+ // Carry the rounded side wall over the shoulder of the pack, around
+ // the recessed joint and onto the lid. Close on the same perimeter,
+ // so the corners never clip a separately bevelled box.
+ const top=[.356,.151,.044,-.086]
+ const lid=new CircleGeometry(1,n),colour=new Color('#'+ivory),tints=[]
+ for(let i=0;i<=n+1;i++){
+  const a=2*PI*((i-1)%n)/n
+  lid.attributes.position.setXYZ(i,i?top[1]*round(cos(a),.35):0,
+   top[3]+(i?top[2]*round(sin(a),.35):0),top[0])
+  tints.push(colour.r,colour.g,colour.b)
+ }
+ lid.setAttribute('color',new Float32BufferAttribute(tints,3))
  const pieces=[
   section('shell',ivory,n,[
    [-.344,.157,.05,-.082],[-.341,.203,.078,-.087],[-.324,.22,.086,-.092],
    [-.29,.226,.091,-.094],[.287,.226,.091,-.094],[.327,.219,.085,-.09],
-   [.35,.203,.077,-.087],[.356,.16,.055,-.082]],.35),
+   [.345,.207,.079,-.087],[.351,.19,.07,-.086],
+   [.349,.184,.064,-.086,0,.49],[.355,.178,.058,-.086],top],.35),
+  ['shell',lid.toNonIndexed()],
   rigid('shell',()=>{
-   B(0,-.082,.349,.386,.143,.014,ivory,.036,.005)
    B(0,-.083,-.337,.391,.142,.014,piping,.028,.004)
    B(0,-.185,0,.386,.014,.589,piping,.006,.004)
    B(0,-.193,0,.376,.013,.578,chalk,.006,.004)
@@ -146,7 +233,7 @@ export function backpack(far){
  // Tensioned outer blanket. The edge binding is held by the corner
  // fasteners. Leave clearance for the removable lower battery cover.
  for(const s of [-1,1]){
-  pieces.push(patch('cloth',chalk,18,24,(u,v)=>{
+  pieces.push(patch('cloth',chalk,18,9,(u,v)=>{
    const x=s*.088+(u-.5)*.147,z=-.158+.419*v
    const tight=sin(PI*u)*sin(PI*v)
    const folds=.0012*cos(24*u+3*v)*cos(4*v)*(1-tight)

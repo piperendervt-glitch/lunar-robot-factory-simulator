@@ -91,9 +91,9 @@ export function forearmParts(far,side,tape,raised=false){
  // Pleats shorten on the inside of the elbow and open out over the
  // extensor side. The reinforced strip follows the longitudinal seam.
  const profile=far?[[0,77],[75,77],[158,73],[210,69]]:[
-  [0,76],[10,78],[17,73],[24,79],[32,78],[37,73],[46,78],[58,79],
-  [66,74],[70,75],[80,78],[93,77],[106,73],[113,75],[126,76],
-  [138,74],[146,71],[153,73],[165,72],[177,70],[179,72],[197,71],
+  [0,73],[22,74],[39,71],[51,75],[62,70],[69,71],[80,77],[89,76],
+  [102,69],[110,73],[121,76],[135,72],[143,69],[154,74],[164,73],
+  [177,70],[179,72],[197,71],
   [199,69],[207,70],[210,69],[211,63]
  ]
  const start=far?1:4
@@ -101,18 +101,22 @@ export function forearmParts(far,side,tape,raised=false){
   // Keep the same cut width when the silhouette drops to eight sides.
   if(far&&i===1)a=.90
   if(far&&i===2)a=1.12
-  const x=Math.cos(a),y=Math.sin(a),bend=(1+y)/2
+  const x=Math.cos(a),y=Math.sin(a)
   const seam=i===start||i===start+1
-  const h=far?0:Math.sin(Math.PI*d/211)
-  const radius=(r+(seam?1.5:0)+h*(1.1*Math.sin(4*a+d/46)+.85*Math.cos(7*a-d/68)
-   +(1-bend)*(80-.05*d-r)*.43))*.001
-  const z=-(d+h*(x*(6+4*bend)+4*Math.sin(2*a+d/40)))*.001
-  return V(radius*x,radius*y,z)
+  // Flexion is forwards and medially in the forearm frame. The
+  // uncompressed cut fits under the turned edge of the elbow pad.
+  const h=far||d>=177?0:Math.sin(Math.PI*d/177)
+  const slack=Math.max(0,.4+.54*(.78*y-.62*x)+.22*Math.sin(2*a+d/32))
+  const base=74-.025*Math.max(0,d-70)
+  const fold=h*(1.05*Math.sin(5*a+d/46)+.8*Math.cos(7*a-d/68))
+  const radius=(h?base+slack*(r-base)+fold:r)+(seam?1.5:0)
+  const z=d+h*(9*x+5*Math.sin(2*a+d/30)+6*Math.cos(a-d/35))
+  return V(radius*x,radius*y,-z).multiplyScalar(.001)
  })),(r,i)=>{
   // Start below the elbow gusset so that no coloured fragments peek
   // through between folds when the arm flexes.
-  if(i===start&&profile[r-1][0]>=75&&profile[r][0]<=210)return ['cloth',tape]
-  if(!far&&(r===20||r===22||r===24))return ['cloth',hem]
+  if(i===start&&profile[r-1][0]>=(far?75:102)&&profile[r][0]<=210)return ['cloth',tape]
+  if(!far&&[179,199,210].includes(profile[r][0]))return ['cloth',hem]
   return ['cloth',white]
  })
  // Two bevelled halves meet at the dark quick-disconnect seal. The
@@ -130,7 +134,7 @@ export function forearmParts(far,side,tape,raised=false){
 // Finger lengths include the cap, whose hemisphere starts on the last
 // phalanx. The folded textile ends at the lip of the moulded rubber.
 function digit(sweep,far,curve,radius,roll=0){
- const n=far?6:12
+ const thumb=roll!==0,n=far?6:thumb?18:12
  const sections=far?[[0,1.06],[.46,1],[.83,.96],[1,.95],[1,.51,.8]]:[
   [0,1.10],[.12,1.07],[.22,1.04],[.26,.98],[.31,1.06],[.37,1.01],
   [.40,.93],[.44,1.055],[.49,1.04],[.53,.955],[.58,1.035],[.63,1],
@@ -143,8 +147,15 @@ function digit(sweep,far,curve,radius,roll=0){
   return circle(n,a=>{
    // The concave side bunches up at the joints. On the back the same
    // panels stretch, so the folds there are shallower.
-   const x=Math.cos(a),y=Math.sin(a),w=tip||far?r:r+(1-r)*.3*x
-   const bias=.0025*y*Math.sin(2*Math.PI*t)
+   const x=Math.cos(a),y=Math.sin(a)
+   // The thumb bends across the palm. Rotate the crease with the
+   // gripping face and ease the cloth on the stretched outer edge.
+   const back=Math.cos(a-roll)
+   // The first third of the thumb is supported by the broad web of
+   // the palm. Let the creases emerge nearer the free joint.
+   const gather=thumb?(.50-.32*back)*T.MathUtils.smoothstep(t,.21,.59):1-.3*back
+   const w=tip||far||thumb&&t>=.875?r:1+(r-1)*gather
+   const bias=.0025*Math.sin(a-roll)*Math.sin(2*Math.PI*t)
    return c.clone().addScaledVector(u,w*radius*x).addScaledVector(v,w*radius*y)
     .addScaledVector(axis,tip*radius+bias)
   })
@@ -198,7 +209,7 @@ export function gloveParts(far,side,holding=false){
  const thumb=holding?[
   [-.008,.025,-.025],[-.041,.049,-.042],[-.073,.047,-.048],[-.086,.033,-.066]
  ]:[
-  [-.010,.028,-.03],[-.023,.055,-.054],[-.042,.072,-.078],[-.064,.072,-.097]
+  [-.010,.028,-.03],[-.021,.058,-.054],[-.037,.078,-.078],[-.057,.078,-.098]
  ]
  digit(sweep,far,new T.CatmullRomCurve3(thumb.map(p=>V(...p))),.0175,Math.PI*(holding?.75:.5))
  return parts()

@@ -8,7 +8,7 @@ export function helmetParts(far,visor){
  const pieces=new Map()
  // Sweep a profile around an arc. Smooth across meridians but split the
  // normals between profile steps on turned metal. Collapse the polar fans.
- function sweep(kind,colour,n,profile,point,{a=0,b=2*PI,smooth=false,normal}={}){
+ function sweep(kind,colour,n,profile,point,{a=0,b=2*PI,smooth=false,normal,cap}={}){
   if(!pieces.has(kind))pieces.set(kind,{position:[],normal:[],color:[]})
   const g=pieces.get(kind),rgb=new T.Color('#'+colour).toArray()
   const closed=b-a===2*PI,angles=range(n,b-a).map(x=>x+a)
@@ -43,20 +43,29 @@ export function helmetParts(far,visor){
     l=t;r=s
    }
   }
+  // Close the exposed ends of a rail with the exact boundary vertices.
+  // The return face has its own normals, independent of the outer bevel.
+  if(cap)for(const j of [0,n]){
+   const centre=new T.Vector3(...point(angles[j],cap))
+   const points=grid.map(row=>row[j])
+   if(!j)points.reverse()
+   for(let i=0;i<points.length;i++){
+    const p=points[i],q=points[(i+1)%points.length]
+    const v=diff(q,p).cross(diff(centre,p)).normalize()
+    tri({p,v},{p:q,v},{p:centre,v})
+   }
+  }
  }
  // Tilt the face opening back at the forehead, as on a rear-entry
  // garment. The pressure bubble is 254 by 330 mm in frontal projection.
  const slope=.22,eye=.009,n=far?20:64
+ function bubble(a,t,dr){
+  const z=(.165+dr)*sin(t)*cos(a)
+  return [(.127+dr)*sin(t)*sin(a),(.146+dr)*cos(t)-slope*z,eye+z]
+ }
  function dome(kind,colour,dr,profile,count=n,arc){
   const w=.127+dr,d=.146+dr,h=.165+dr
-  // Round the corners of the side shields back towards their hinges.
-  const trim=(a,t)=>t+(arc?.side?(.5*PI-t)*.44*((a-arc.side*82*rad)/(26*rad))**8:0)
-  sweep(kind,colour,count,profile,(a,q)=>{
-   const t=trim(a,q)
-   const z=h*sin(t)*cos(a)
-   return [w*sin(t)*sin(a),d*cos(t)-slope*z,eye+z]
-  },{...arc,normal:(a,q)=>{
-   const t=trim(a,q)
+  sweep(kind,colour,count,profile,(a,t)=>bubble(a,t,dr),{...arc,normal:(a,t)=>{
    return [sin(t)*sin(a)/w,cos(t)/d,sin(t)*cos(a)/h+slope*cos(t)/d]
   }})
  }
@@ -75,17 +84,26 @@ export function helmetParts(far,visor){
   [[-.008,.147,.178,slope],[-.018,.155,.185,slope],[-.043,.165,.19,.19],
    [-.08,.171,.19,.15],[-.117,.167,.177,.12],[-.153,.151,.146,.09],
    [-.18,.12,.113,.06],[-.196,.077,.073,.03],[-.202,0,0,0]]
- sweep('cloth',white,far?16:60,shroud,hood,{smooth:true})
+ sweep('cloth',white,far?16:48,shroud,hood,{smooth:true})
  if(!far){
   const welt=shroud.slice(1).map(([y,w,h,k])=>[y*1.006,w*1.006,h*1.006,k])
   for(const a of [0,1.42,-1.42])sweep('cloth','c7c6c2',2,welt,hood,{a:a-.014,b:a+.014,smooth:true})
  }
  if(!visor)sweep('rubber',liner,far?12:32,
   [[-.19,0,0,0],[-.162,.124,.12,.05],[-.082,.145,.165,.15],[-.006,.13,.168,slope]],hood,{smooth:true})
- const neck=(a,[z,r])=>[r*sin(a),-.048+.92*r*cos(a),z]
- sweep('metal',alu,far?12:44,far?[[-.174,.151],[-.145,.151],[-.14,.109]]:
-  [[-.174,.147],[-.17,.151],[-.149,.151],[-.143,.145],[-.143,.111],[-.149,.107]],neck)
- if(!far)sweep('rubber',seal,44,[[-.162,.1515],[-.158,.1515]],neck)
+ // A fixed socket rises around the sides of the hood, dipping under the
+ // chin to leave the downward view clear. Its lower lip seats on the HUT.
+ const neck=(a,[z,r,lift=0])=>{
+  const side=Math.min(1,Math.max(0,(.82-cos(a))/.52))
+  return [r*sin(a),-.048+.92*r*cos(a),z+lift*side*side*(3-2*side)]
+ }
+ const ring=far?12:40
+ sweep('metal',alu,ring,far?[[-.177,.152],[-.154,.152]]:
+  [[-.177,.147],[-.17,.153],[-.157,.153],[-.154,.150],[-.154,.142]],neck)
+ if(!far)sweep('rubber',seal,ring,[[-.154,.148],[-.150,.148]],neck)
+ sweep('shell',white,ring,far?[[-.154,.152],[-.148,.133,.048],[-.148,.095,.048]]:
+  [[-.150,.148],[-.148,.151,.005],[-.147,.139,.038],[-.147,.133,.049],[-.148,.127,.05]],neck,{smooth:true})
+ if(!far)sweep('rubber','555c62',ring,[[-.148,.127,.05],[-.148,.119,.054],[-.15,.086,.056]],neck)
  const bezel=(a,[y,r])=>{
   const z=(r+.036)*cos(a)
   return [-r*sin(a),y-slope*z,eye+z]
@@ -96,6 +114,12 @@ export function helmetParts(far,visor){
  if(!far){
   sweep('rubber',iron,n,[[-.006,.1525],[-.002,.1525]],bezel)
   sweep('metal',iron,n,[[.0135,.141],[.0135,.139]],bezel)
+  // Two ferrules tie the inclined bezel into the low front of the socket.
+  for(const side of [-1,1]){
+   const a=PI+side*32*rad
+   sweep('metal',iron,6,[[-.02,.158],[.012,.158],[.018,.152],[.018,.138],[.014,.135],[.008,.135]],
+    bezel,{a:a-6*rad,b:a+6*rad,cap:[.007,.148]})
+  }
   // Locking tab on the lower right, with its captive slider and the
   // forward row of fasteners clamping the transparent shell to the seal.
   const tab={a:232*rad,b:249*rad}
@@ -112,12 +136,12 @@ export function helmetParts(far,visor){
  // A continuous equipment rail above the seal carries two work-light
  // pods and the central inspection camera. Its ends tuck into the rim.
  const cap=(a,[y,r])=>{
-  const swell=sin(a*2.2)**2,fade=Math.min(1,(74*rad-Math.abs(a))/.3)
+  const swell=sin(a*2.2)**2,fade=1-.42*(a/(73*rad))**8
   return bezel(a,[y-.022*(1-fade),.145+(r-.145+.023*swell)*fade])
  }
  const arc={a:-73*rad,b:73*rad}
- sweep('shell',white,far?14:40,far?[[-.091,.102],[-.073,.166],[.039,.166],[.039,.135]]:
-  [[-.096,.101],[-.092,.142],[-.076,.163],[-.023,.169],[.029,.169],[.044,.162],[.044,.133],[.033,.127],[-.033,.127]],cap,arc)
+ sweep('shell',white,far?14:40,far?[[-.091,.124],[-.073,.166],[.039,.166],[.039,.135]]:
+  [[-.096,.124],[-.092,.142],[-.076,.163],[-.023,.169],[.029,.169],[.044,.162],[.044,.133],[.033,.127],[-.033,.127]],cap,{...arc,cap:[-.019,.145]})
  if(!far){
   sweep('metal',iron,40,[[.017,.17],[.021,.17]],cap,arc)
   sweep('cloth','ae192f',6,[[-.078,.1645],[-.023,.171],[.029,.171],[.041,.166]],cap,{a:-.135,b:.135})
@@ -125,9 +149,11 @@ export function helmetParts(far,visor){
  for(const s of [-1,1]){
   // The side blinders extend only 21 degrees forward of the rim. Their
   // outboard hinge pins also carry the sliding sun filter.
-  const shade={a:(s*82-26)*rad,b:(s*82+26)*rad,side:s}
-  dome(far?'shell':'rubber',far?'d9dbe0':seal,.012,[69*rad,PI/2],far?3:16,shade)
-  if(!far)dome('shell','d9dbe0',.014,[72*rad,81*rad,PI/2],16,shade)
+  const shade={a:(s*82-26)*rad,b:(s*82+26)*rad,cap:[79,.012]}
+  const blind=(a,[t,dr])=>bubble(a,(t+(90-t)*.34*((a-s*82*rad)/(26*rad))**8)*rad,dr)
+  // Turn the leading edge back under the shield before closing the ends.
+  sweep('shell','d9dbe0',far?3:16,far?[[90,.009],[69,.009],[69,.015],[90,.015]]:
+   [[90,.009],[81,.009],[70,.009],[69,.012],[71,.015],[81,.015],[90,.015]],blind,shade)
   const hinge=(a,[x,r])=>[s*x,.008+s*r*sin(a),eye+r*cos(a)]
   sweep('metal',alu,far?8:20,far?[[.13,.017],[.166,.017],[.166,0]]:
    [[.127,.013],[.146,.013],[.15,.018],[.16,.018],[.164,.014],[.164,0]],hinge)
@@ -135,20 +161,24 @@ export function helmetParts(far,visor){
    sweep('rubber',seal,20,[[.153,.0184],[.155,.0184]],hinge)
    sweep('metal',iron,6,[[.163,.01],[.167,.01],[.169,.008],[.169,0]],hinge)
   }
-  for(const t of [35,53])optic(s*.163*sin(t*rad),eye+.199*cos(t*rad),false)
+  for(const t of [35,53])optic(s*.168*sin(t*rad),eye+.204*cos(t*rad),false)
  }
  optic(0,.195,true)
  function optic(x,z,camera){
-  const y=.047-slope*(z-eye),n=far?6:16
-  const lens=(a,[d,r])=>[x-r*sin(a),y+d,z+r*cos(a)]
-  sweep('metal',alu,far?6:8,far?[[-.033,.018],[.018,.018]]:
-   [[-.033,.021],[.002,.021],[.006,.018],[.015,.018],[.018,.015],[.018,.013]],lens)
+  const y=.047-slope*(z-eye),n=far?10:24
+  const lens=(a,[d,r,k=0])=>[x-r*sin(a),y+d-k*r*cos(a),z+r*cos(a)]
+  // The base follows the sloping brow. The machined barrel projects
+  // straight forward, ending in a recessed, convex optical element.
+  const aperture=camera?.012:.010,base=camera?.020:.022
+  sweep('shell','c7c9c8',n,far?[[-.021,.019],[.018,.016]]:
+   [[-.024,base,slope],[-.0007,base,slope],[.005,.018],[.005,.016]],lens)
   if(!far){
-   sweep('rubber',seal,n,[[.013,.014],[.019,.014],[.019,.011]],lens)
-   sweep('metal',iron,n,[[.019,.011],[.016,.009]],lens)
+   sweep('metal',camera?iron:alu,n,[[.005,.016],[.018,.016],[.020,.0145],[.020,aperture+.001]],lens)
+   sweep('rubber',seal,n,[[.020,aperture+.001],[.018,aperture],[.014,aperture]],lens)
   }
-  sweep(camera?'shell':'lamp',camera?'102234':'c7e0f1',n,
-   far?[[.018,.018],[.018,0]]:[[.016,.009],[.018,.007],[.019,0]],lens)
+  sweep('lamp',camera?'112842':'c7e0f1',n,
+   far?[[.018,.016],[.018,0]]:[[.014,aperture],[.0166,.6*aperture],[.018,0]],lens,
+   {normal:(a,[d,r])=>[-sin(a)*r,.014,cos(a)*r]})
  }
  function face(){
   // Communications hood, jaw, cheeks and brow. The eye line is at local
