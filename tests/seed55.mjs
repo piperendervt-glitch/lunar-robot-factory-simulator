@@ -17,12 +17,12 @@ const done=(w,memory)=>seedTasks(w,memory.seen,ui(true)).map(t=>t.done)
 const options=(html,id)=>html.split('id="'+id+'"')[1].split('</select>')[0]
 const ready=html=>[...(html.match(/<optgroup label="いま作れる物">(.*?)<\/optgroup>/)?.[1]||'').matchAll(/<option value="(\w+)"( selected)?>/g)]
 
-assert.deepEqual(trials.map(t=>t.id),['workshop'])
+assert.ok(trials.some(t=>t.id==='workshop'))
 assert.ok(starts.every(s=>s.id!=='workshop'))
 const w=await startWorld('workshop')
 const raw=gunzipSync(Buffer.from((await import('../src/starts/workshop.mjs')).default,'base64'))
 assert.ok(raw.equals(Buffer.from(JSON.stringify(before61(w)))),'the trial loads unchanged')
-assert.equal(trials[0].day,Math.floor(w.t/86400))
+assert.equal(trials.find(t=>t.id==='workshop').day,Math.floor(w.t/86400))
 assert.ok(!w.factories?.length&&!w.metal.job&&!w.jobs.length&&!w.accounts.adjusted)
 assert.equal(Object.values(availableSet(w)).filter(Boolean).length,lineIds.length)
 

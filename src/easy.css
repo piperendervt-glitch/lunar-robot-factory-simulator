@@ -76,3 +76,13 @@
  #call .easyChip.on small{display:none}
  #call .easyChip{display:inline-flex;margin:0 6px 0 0;vertical-align:bottom;min-height:34px;padding:4px 10px}
 }
+/* The spacewalk trial, before the headset goes on. */
+.vrCard{display:grid;gap:12px;max-width:640px}
+.vrState{padding:9px 13px;border:1px solid #b98a3d;border-left:4px solid var(--gold);border-radius:5px;background:#3a2c10a6;color:#ffe6b0}
+.vrState.on{border-color:#57a3ad;border-left-color:var(--ice);background:#0e3038a6;color:#dffcff}
+#hud .vrCard .row button{min-height:52px;font-size:17px;padding:10px 24px;white-space:normal}
+.vrPictures{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.vrPictures small{flex:1 0 100%}
+.vrSteps{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.vrSteps li{display:flex;gap:10px;line-height:1.6}
+.vrSteps b{flex:none;width:24px;height:24px;border-radius:50%;background:var(--gold);color:#241a05;text-align:center;line-height:24px}
