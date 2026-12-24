@@ -141,7 +141,7 @@ import {stagePlan} from './impact.mjs'
 import {inField} from './terrain.mjs'
 import {surveyUI,bindAim} from './survey-ui.mjs'
 import {simulate,motionBetween} from './sim-batch.mjs'
-import {startSimulation} from './sim-bridge.mjs'
+import {startSimulation,simulateHere} from './sim-bridge.mjs'
 import {warpTicks,remainingTicks} from './ryugu-clock.mjs'
 import {rule,unroll,lunarPanel,winterOutlook} from './power.mjs'
 import {filmPower,MIRROR,insolation} from './physics.mjs'
@@ -4062,7 +4062,7 @@ function moveStick(e){
 }
 stick.onpointermove=e=>{if(stick.hasPointerCapture(e.pointerId))moveStick(e)}
 stick.onpointerup=stick.onpointercancel=()=>{joy=[0,0];stick.firstChild.style.transform=''}
-let limited=0,then=performance.now(),fraction=0,uiTime=-1
+let limited=0,then=performance.now(),fraction=0,uiTime=-1,soundTime=-1
 const simulation=startSimulation(workerSource)
 let previous,committedAt,lastProgress,waiting=0,physicsMs=0,pendingRealTime
 function invalidateBatch(){
@@ -4225,7 +4225,7 @@ function play(dt,sync=false){
    play(elapsed)
   }
  }
- if(sync)done(world,simulate(world,job))
+ if(sync)done(world,(u.helmet&&!world.teleop.active?simulateHere:simulate)(world,job))
  else simulation.run(world,job,done)
 }
 function loop(now){
@@ -4258,9 +4258,14 @@ function loop(now){
   showFilm(filmTime+Math.min(dt,.25))
  }
  else play(dt)
- if(now-uiTime>90)sound.update(inFlight()?'flight':'surface',w,u.mode==='drive'||u.mode==='build',document.hidden||paused||held()||preparingFlight,
-  u.flight?{phase:u.flight.phase,...cabinSignals(u.flight,u.intro)}:undefined,u.rover)
- if(now-uiTime>90||$('game').hidden&&!world.teleop.active&&!inFlight()){readout();uiTime=now}
+ if(now-soundTime>90){
+  sound.update(inFlight()?'flight':'surface',w,u.mode==='drive'||u.mode==='build',document.hidden||paused||held()||preparingFlight,
+   u.flight?{phase:u.flight.phase,...cabinSignals(u.flight,u.intro)}:undefined,u.rover)
+  soundTime=now
+ }
+ // Nobody reads the monitor's panels from inside a headset. Keep them near the
+ // world, but not at the cost of a missed picture ten times a second.
+ if(now-uiTime>(stage.xr?1000:90)||$('game').hidden&&!world.teleop.active&&!inFlight()){readout();uiTime=now}
  if(message<now)$('toast').hidden=true
  if(preparingGraphics&&!document.hidden){
   if(preparingGraphics.next().done){

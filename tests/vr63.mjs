@@ -7,6 +7,9 @@ import {advance,answered,runsOf} from '../src/easy.mjs'
 import {evaStatus} from '../src/eva.mjs'
 import {preferences} from '../src/graphics.mjs'
 import {departure} from '../src/departure.mjs'
+import {simulate} from '../src/sim-batch.mjs'
+import {simulateHere,pressureChanges} from '../src/sim-bridge.mjs'
+import {changedNodes} from '../src/terrain.mjs'
 import {headsetPictures,vrCard} from '../src/vr-demo.mjs'
 
 const fresh=()=>startWorld('moonwalk')
@@ -53,6 +56,39 @@ w=await fresh()
 assert.equal(command(w,'eva',['return']),'')
 play(w,3600,5,()=>w.crew.eva?.phase!=='outside'&&w.crew.eva?.phase!=='enter')
 assert.ok(w.crew.people.every(p=>p.health==='well'&&p.room))
+
+// Noting what a tick changed, so that a view need not read the whole base
+// again, must not change the world. The notes must hold every change.
+w=await fresh()
+const plain=await fresh(),request={ticks:1,steer:[0,0],speed:1,off:{},helmet:true}
+const seen={track:w.terrain.trackRev,rev:w.terrain.rev,pressure:{...w.terrain.pressure},dz:{...w.terrain.dz}}
+let noted=0,whole=0
+for(let n=0;n<30*150;n++){
+ if(n%30===0)for(const a of [w,plain]){
+  const {run,order}=advance(a,a)
+  if(order)answered(a,a,run,order,command(a,...order.do))
+ }
+ simulate(plain,request);simulateHere(w,request)
+ const t=w.terrain,c=pressureChanges.get(t.pressure)
+ if(t.trackRev!==seen.track){
+  if(c.from===seen.track&&c.to===t.trackRev){
+   noted++
+   for(const k of c.deletes)delete seen.pressure[k]
+   Object.assign(seen.pressure,c.writes)
+  }else{whole++;seen.pressure={...t.pressure}}
+  seen.track=t.trackRev
+ }
+ if(t.rev!==seen.rev){
+  const cuts=changedNodes(t,seen.rev)
+  if(cuts){noted++;Object.assign(seen.dz,cuts)}
+  else{whole++;seen.dz={...t.dz}}
+  seen.rev=t.rev
+ }
+}
+assert.deepEqual(seen.pressure,w.terrain.pressure)
+assert.deepEqual(seen.dz,w.terrain.dz)
+assert.equal(JSON.stringify(w),JSON.stringify(plain),'the same world')
+assert.ok(noted>100&&whole<5,'noted '+noted+', read whole '+whole)
 
 const ui=ja=>({ja,D:(en,jp)=>ja?jp:en,ico:()=>'',button:(id,s,css='')=>'<button data-key="'+id+'" class="'+css+'">'+s+'</button>'})
 for(const [k,make] of Object.entries(headsetPictures)){
