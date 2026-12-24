@@ -56,7 +56,8 @@ TIMING = """async secs=>{
 
 def timing(page):
     page.locator('.vrState.on').wait_for()
-    for picture in ('smooth', 'fine'):
+    # Twice: the first minute also holds the browser's own warming up.
+    for picture in ('smooth', 'fine') * 2:
         page.evaluate("k=>document.querySelector(`[data-key=\"vrDemo:${k}\"]`).click()", picture)
         # New programs are made on the monitor first.
         page.wait_for_timeout(9000)
