@@ -1763,7 +1763,7 @@ function drive(w,r,i,keys,powerShare,bus){
  }
  const walker=w.crew?.eva
  const contact=walker?.phase==='outside'&&blocked(walker,travelClearance.walker)&&Math.abs(walker.z-ground(nextX,nextY,w))<1.2
- if(contact){walker.collision=w.t;r.damage=1;record(w,'failure','rover'+i,'collision')}
+ if(contact&&!walker.unlimited){walker.collision=w.t;r.damage=1;record(w,'failure','rover'+i,'collision')}
  let struck
  const hitRail=w.lines?.length&&w.lines.find(l=>l.kind==='rail'&&l.ready&&(struck=l.carts.find(c=>blocked(railPosition(l,c.s),railClearance))))
  if(hitRail){
@@ -2506,7 +2506,7 @@ function interval(w,start,fast,forecast=false){
  const until=seconds=>{ticks=Math.min(ticks,Math.max(1,Math.ceil(seconds*30-1e-7)))}
  if(!forecast&&w.ryugu)ryuguInterval(w,until)
  if(w.tip&&!forecast&&w.driver)driverInterval(w,s,until)
- if(w.tip&&!forecast&&w.crew?.people.length){
+ if(w.tip&&!forecast&&(w.crew?.people.length||w.crew?.eva?.unlimited)){
   s.rates={habitat:0,loads:[{id:'base',fraction:0}]}
   s.credits=w.credits;s.water=w.water
   habitatInterval(w,s,until)
@@ -2888,7 +2888,7 @@ export function command(w,cmd,args=[],rover=null){
 // into a sentence. The arguments a, b, c mean something different in each case.
 export function executeCommand(w,{cmd,args,rover,field}){
  const [a,b,c]=args,r=w.rovers[0]
- if(w.tip&&!(w.crew?.people.length&&['crew','safety','eva'].includes(cmd)))return 'down'
+ if(w.tip&&!(w.crew?.people.length&&['crew','safety','eva'].includes(cmd)||cmd==='eva'&&w.crew?.eva?.unlimited))return 'down'
  if(r?.remote&&(['auto','camera','stop','return'].includes(cmd)||cmd==='retry'&&!rover||
     ['grade','target'].includes(cmd)&&!a))return 'busy'
  if(w.teaching?.run&&['operate','tool','target','grade','return','standby'].includes(cmd)&&w.teaching.run.i===(cmd==='return'?0:a))return 'busy'

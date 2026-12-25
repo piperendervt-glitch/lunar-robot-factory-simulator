@@ -131,6 +131,7 @@ function block(w,l,c,next){
  const p=position(l,next),priorPoint=position(l,c.s)
  const eva=w.crew?.eva
  if(eva?.phase==='outside'&&Math.abs(eva.z-p.z)<1.4&&dist(p,eva)<.85&&dist(p,eva)<dist(priorPoint,eva)){
+  if(eva.unlimited)return 'block'
   eva.collision=w.t
   l.fault='collision';l.faultAt=c.s
   return l.fault

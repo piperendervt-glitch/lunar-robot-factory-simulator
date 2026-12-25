@@ -53,6 +53,8 @@ npm run build    # play/LunarRobotFactorySimulator.html を作る
 npm test         # 全部のテスト。15 分以上かかる
 ```
 
+**開発者モード**では、ミッションの複製を制限のない宇宙服で歩けます。直したい所をマウスか Quest 3 のコントローラーで指して、修正依頼を残せます。ビルド後に Windows で `start-vr-debug.cmd` を開くか、`node serve-vr.mjs 8089 --debug` を実行して [PC 内のページ](http://127.0.0.1:8089/#debug)を開きます。`debug-reports/REPORT.md` から、その時の絵と世界を参照できます。[操作とレポートの読み方](docs/debug66.md)に、ブラウザー内に保存した場合の手順もあります。
+
 **ソースを読む方へ：**[ソースコードの案内](docs/code-guide.ja.md)に、読み始める場所、物理モデル、ファイルの役割、テストの選び方をまとめました。ブラウザーの通しテストと Windows 用ランチャーの作り方は[英語版の README](README.md#build-from-source) に載せています。不具合の報告、提案、プルリクエストを歓迎します。[CONTRIBUTING.md](CONTRIBUTING.md) をご覧ください。
 
 ## ライセンス

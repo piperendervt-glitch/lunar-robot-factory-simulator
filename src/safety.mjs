@@ -201,6 +201,7 @@ export function safetyStep(w,s,dt,end){
  const year=Math.floor(start/(365*HAB_DAY))
  let sheltered=c.sheltering
  for(const p of c.people){
+  if(c.eva?.unlimited&&c.eva.person===p.id)continue
   if(p.health==='dead'){sheltered=false;continue}
   const h=room(w,p.room),eva=suited(c,p)
   const place=h||(eva?c.eva:c.ship)||{x:0,y:0}

@@ -1,34 +1,43 @@
-// Local, read-only preview. Serve one built file, never a directory tree.
+// Local preview. Serve one built file, never a directory tree.
 //   node serve-vr.mjs [port]        the game, by default at port 8080
 //   node serve-vr.mjs 8088 --walk   open the spacewalk trial in Chrome at once
+//   node serve-vr.mjs 8089 --debug  enable local reports and open developer mode
 import {createServer} from 'node:http'
 import {readFileSync} from 'node:fs'
 import {spawn} from 'node:child_process'
 
-const page=readFileSync(new URL('./play/LunarRobotFactorySimulator.html',import.meta.url))
+const debug=process.argv.includes('--debug')
+const reports=debug&&(await import('./tools/debug-http.mjs')).debugRequest
+const qa=debug&&process.argv.includes('--qa')
+const page=readFileSync(new URL(qa?'./play/qa.html':'./play/LunarRobotFactorySimulator.html',import.meta.url))
 const walk=process.argv.includes('--walk')
 const port=Number(process.argv.slice(2).find(a=>/^\d+$/.test(a))||8080)
-const address='http://127.0.0.1:'+port+'/'+(walk?'#moonwalk':'')
+const launch=debug?!process.argv.includes('--no-open'):walk
 const server=createServer((req,res)=>{
- if(!['127.0.0.1:'+port,'localhost:'+port].includes(req.headers.host)||
-    !['GET','HEAD'].includes(req.method)||req.url!=='/'){
+ const here=server.address().port
+ const local=['127.0.0.1:'+here,'localhost:'+here].includes(req.headers.host)
+ if(debug&&local&&req.url==='/favicon.ico'&&req.method==='GET')return res.writeHead(204).end()
+ if(reports&&local&&req.url.startsWith('/debug/'))return reports(req,res)
+ if(!local||!['GET','HEAD'].includes(req.method)||req.url!=='/'){
   res.writeHead(404).end()
   return
  }
+ if(debug)res.setHeader('X-Frame-Options','DENY')
  res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store',
   'Content-Length':page.length,'X-Content-Type-Options':'nosniff'})
  res.end(req.method==='GET'?page:undefined)
 })
 // Windows finds Chrome by its registered name, wherever it is installed.
 function open(){
+ const address='http://127.0.0.1:'+(server.address()?.port||port)+'/'+(debug?'#debug':walk?'#moonwalk':'')
  console.log('PCVR · '+address)
- if(!walk||process.platform!=='win32')return
+ if(!launch||process.platform!=='win32')return
  spawn('cmd',['/c','start','','chrome','--new-window',address],{stdio:'ignore',windowsHide:true})
   .on('exit',code=>{if(code)console.log('Open the address above in Chrome.')})
 }
 // Started twice: the first window still serves the page.
 server.on('error',error=>{
- if(error.code!=='EADDRINUSE'||!walk)throw error
+ if(error.code!=='EADDRINUSE'||!launch)throw error
  open()
 })
 server.listen(port,'127.0.0.1',open)
