@@ -2,7 +2,7 @@
 // from the pickable world, both shadow maps and the pixels saved on a tag.
 import * as T from 'three'
 import {debugKeyboard} from './debug-keyboard.mjs'
-import {pickTarget,debugPlot} from './debug-target.mjs'
+import {pickTarget,pickSky,debugPlot} from './debug-target.mjs'
 
 export const debugGuide={
  ja:['左スティック　歩く　／　右スティック　向きを変える','右の引き金　タグを付ける・札を開く','左右の引き金　板のキーを押す','左 X　タグ一覧　／　右 B　速さ 1 倍・3 倍','右 A　日よけを上げる・下ろす','右スティックを押す　この案内を出す・消す'],
@@ -116,9 +116,9 @@ export function debugView(actions){
  function select(ray,scene,w,vr){
   const found=hitFlag(ray)
   if(found){actions.edit(found.tag);return found.tag.position}
-  const hit=pickTarget(scene,w,ray,true)
-  if(hit)actions.tag(hit,camera(vr))
-  return hit?.position
+  const hit=pickTarget(scene,w,ray,true)||pickSky(ray,w)
+  actions.tag(hit,camera(vr))
+  return hit.position
  }
  function point(scene,w){
   tick++

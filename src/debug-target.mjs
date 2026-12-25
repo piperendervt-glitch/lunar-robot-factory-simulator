@@ -18,7 +18,8 @@ export const targets={
  fission:['原子炉','Reactor','reactor-view'],cable:['ケーブル','Cable','view'],
  suit:['宇宙服','Spacesuit','suit-model'],wrist:['宇宙服の腕','Suit arm','helmet'],
  site:['採掘地点','Dig site','view'],ground:['月面','Ground','view'],rock:['岩','Rock','gravel'],
- tower:['タワー','Tower','winter-view']
+ tower:['タワー','Tower','winter-view'],
+ earth:['地球','Earth','planets'],sun:['太陽','Sun','view'],sky:['空','Sky','star-view']
 }
 const machine={sieve:['ふるい','Sieve'],furnace:['焼結炉','Furnace'],rails:['レール','Rails'],
  radiator:['放熱板','Radiator'],radio:['アンテナ','Antenna'],science:['分光カメラ','Spectral camera']}
@@ -209,6 +210,16 @@ export function pickTarget(scene,w,ray,exact=false){
  const normal=hit.face.normal.clone().applyNormalMatrix(new T.Matrix3().getNormalMatrix(matrix))
  if(normal.dot(ray.direction)>0)normal.negate()
  return {position:hit.point.toArray(),normal:normal.toArray(),distance:hit.distance,target:identify(hit,w)}
+}
+
+// Nothing solid on the line: the wearer means the sky. The flag stands a short
+// way along the line, so that it is seen in the direction they pointed.
+export function pickSky({origin,direction},w,distance=40){
+ const {earthDir,x,y,z}=w.sun
+ const near=v=>v[0]*direction.x+v[1]*direction.y+v[2]*direction.z>Math.cos(3*Math.PI/180)
+ const kind=near(earthDir)?'earth':near([x,y,z])?'sun':'sky',[ja,en,source]=targets[kind]
+ return {position:origin.clone().addScaledVector(direction,distance).toArray(),normal:direction.clone().negate().toArray(),distance,
+  target:{kind,id:unknown,part:unknown,name:{ja,en},source:'src/'+source+'.mjs'}}
 }
 
 export function makeTag(hit,id,{camera,w,start,quality}){

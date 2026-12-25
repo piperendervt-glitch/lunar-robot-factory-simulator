@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {existsSync} from 'node:fs'
 import * as T from 'three'
 import {tag} from '../src/selection.mjs'
-import {identify,makeTag,pickTarget,targets,rockAt,debugPlot} from '../src/debug-target.mjs'
+import {identify,makeTag,pickTarget,pickSky,targets,rockAt,debugPlot} from '../src/debug-target.mjs'
 import {debugWorld} from '../src/debug-suit.mjs'
 import {packWorld,worldFile} from '../src/debug-store.mjs'
 import {drawMember} from '../src/town-hardware.mjs'
@@ -33,6 +33,12 @@ assert.equal(pick().target.id,12)
 near.visible=true
 wheel.material.clippingPlanes=[new T.Plane(new T.Vector3(0,0,-1),0)]
 assert.equal(pick().target.id,12)
+// A line that ends in the sky still makes a tag, and Earth is told apart.
+const up=pickSky(new T.Ray(new T.Vector3(1,2,3),new T.Vector3(0,0,1)),w)
+assert.deepEqual(up.position,[1,2,43])
+assert.equal(up.target.kind,'sky')
+assert.equal(pickSky(new T.Ray(new T.Vector3(),new T.Vector3(...w.sun.earthDir)),w).target.kind,'earth')
+assert.equal(pickSky(new T.Ray(new T.Vector3(),new T.Vector3(w.sun.x,w.sun.y,w.sun.z).normalize()),w).target.kind,'sun')
 const unknown=identify({object:cube()},w)
 assert.equal(unknown.source,'不明')
 assert.equal(unknown.part,'不明')
