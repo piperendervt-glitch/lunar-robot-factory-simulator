@@ -24,8 +24,8 @@ const medium={...low,scale:85,cap:60,shadow:1,distance:240,ao:true,bounce:true,t
  reach:8,particles:50,stars:4000,galaxy:true,bloom:true,aa:1}
 const high={...medium,scale:100,shadow:2,distance:600,soft:true,texture:2,density:2,reach:14,particles:75,stars:9096,aa:4}
 const ultra={...high,scale:135,cap:0,shadow:3,distance:800,density:3,reach:24,particles:100}
-// 1920 x 1080 without supersampling since ray tracing shares the frame.
-const photoreal={...ultra,scale:100,bloom:false}
+// 1920 x 1080 without supersampling since ray tracing shares the frame. Averaged over time.
+const photoreal={...ultra,scale:100,bloom:false,aa:8}
 const vr={...low,scale:80,cap:0,stars:0,particles:0,stats:true}
 for(const [level,settings] of Object.entries({low,medium,high,ultra,photoreal,vr})){
  const switches=Object.fromEntries(photoOptions.map(k=>[k,level==='photoreal']))

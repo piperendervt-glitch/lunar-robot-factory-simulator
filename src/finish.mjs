@@ -262,7 +262,7 @@ export function hardwareFinish(renderer,photos=[]){
    // painted numbers too. Other modes keep their original shader order.
    let topcoat=''
    if(pressed||weather(graphics)){
-    const dust='diffuseColor.rgb=mix(basePaint.rgb,vec3(.14,.134,.126),coating);'
+    const dust='diffuseColor.rgb=mix(basePaint.rgb,vec3(.1375,.1345,.1295),coating);'
     sh.fragmentShader=sh.fragmentShader.replace(dust,'diffuseColor.rgb=basePaint.rgb;').replace(useTint,'')
     if(weather(graphics)){
      // Evaluate the intact substrate first. Its colour, finish, print

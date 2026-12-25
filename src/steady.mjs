@@ -1,0 +1,128 @@
+import * as T from 'three'
+import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js'
+import {SENSOR} from './exposure.mjs'
+
+// Average the picture over time. Each frame looks through a slightly
+// different point of every pixel, so that edges, wires and the borders of
+// traced shadows are sampled many times without drawing more per frame.
+const PHASES=32
+const halton=(i,b)=>{let f=1,r=0;for(;i>0;i=Math.floor(i/b)){f/=b;r+=f*(i%b)}return r}
+export const offsets=Array.from({length:PHASES},(_,i)=>i?[halton(i,2)-.5,halton(i,3)-.5]:[0,0])
+// Frames averaged while the camera rests, and while it moves.
+export const REST=32,MOVE=9
+
+const code=`
+uniform sampler2D now,past,range;
+uniform mat4 motion;
+uniform vec2 pitch,jitter;
+uniform bool resting,first;
+varying vec2 at;
+// Average what is seen, not what is emitted: one glint must not outweigh
+// all the darker samples of its pixel.
+// The past itself stays linear: half floats would lose the faint sky.
+vec3 squeeze(vec3 c){c=max(c,vec3(0.))*${(20/SENSOR).toFixed(8)};return c/(1.+max(c.r,max(c.g,c.b)));}
+vec3 release(vec3 c){return c*${(SENSOR/20).toFixed(4)}/max(1e-4,1.-max(c.r,max(c.g,c.b)));}
+vec3 seen(vec2 p){vec4 c=textureLod(now,p,0.);return squeeze(min(c.rgb,vec3(65504.)));}
+// Sharp interpolation of the past. Bilinear steps would blur it frame by frame.
+vec4 before(vec2 p){
+ vec2 q=p/pitch-.5,b=floor(q),f=q-b;
+ vec2 w0=f*(-.5+f*(1.-.5*f)),w1=1.+f*f*(-2.5+1.5*f),w2=f*(.5+f*(2.-1.5*f)),w3=f*f*(-.5+.5*f);
+ vec2 w=w1+w2,m=w2/w;
+ vec2 a=(b-.5)*pitch,c=(b+.5+m)*pitch,d=(b+2.5)*pitch;
+ vec4 s=textureLod(past,c,0.)*w.x*w.y;
+ float k=w.x*w.y;
+ vec4 t;
+ t=textureLod(past,vec2(c.x,a.y),0.);s+=t*w.x*w0.y;k+=w.x*w0.y;
+ t=textureLod(past,vec2(c.x,d.y),0.);s+=t*w.x*w3.y;k+=w.x*w3.y;
+ t=textureLod(past,vec2(a.x,c.y),0.);s+=t*w0.x*w.y;k+=w0.x*w.y;
+ t=textureLod(past,vec2(d.x,c.y),0.);s+=t*w3.x*w.y;k+=w3.x*w.y;
+ return max(vec4(0.),s/k);
+}
+void main(){
+ vec3 sum=vec3(0.),low=vec3(1e9),high=vec3(-1e9),mean=vec3(0.),square=vec3(0.);
+ float weight=0.,z=2.;
+ vec2 nearest=at;
+ for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
+  vec2 o=vec2(x,y),p=at+o*pitch;
+  vec3 c=seen(p);
+  // Distance between this sample and the centre of the pixel.
+  vec2 d=o+jitter;
+  float w=exp(-2.29*dot(d,d));
+  sum+=w*c;weight+=w;
+  low=min(low,c);high=max(high,c);
+  mean+=c;square+=c*c;
+  float r=textureLod(range,p,0.).r;
+  if(r<z){z=r;nearest=p;}
+ }
+ vec3 c=sum/weight;
+ float count=0.;
+ vec3 old=c;
+ if(!first){
+  vec4 h;
+  bool known=true;
+  if(resting)h=texelFetch(past,ivec2(gl_FragCoord.xy),0);
+  else{
+   vec4 q=motion*vec4(vec3(nearest,z)*2.-1.,1.);
+   vec2 p=at-nearest+.5+.5*q.xy/q.w;
+   known=q.w>0.&&all(greaterThan(p,vec2(0.)))&&all(lessThan(p,vec2(1.)));
+   if(known)h=before(p);
+  }
+  if(known){
+   vec3 kept=squeeze(h.rgb);
+   old=kept;count=h.a;
+   mean/=9.;
+   vec3 spread=1.25*sqrt(max(vec3(0.),square/9.-mean*mean));
+   vec3 a=resting?low:max(low,mean-spread),b=resting?high:min(high,mean+spread);
+   vec3 bound=clamp(old,a,b);
+   // With the camera at rest a wire thinner than a pixel leaves its
+   // neighbourhood in some frames. Let go slowly: a moving machine still
+   // clears its own trail within a tenth of a second.
+   old=mix(old,bound,resting?.3:1.);
+   count*=1.-.5*smoothstep(.05,.4,length(old-kept));
+  }
+ }
+ count=min(count+1.,resting?${REST}.:${MOVE}.);
+ gl_FragColor=vec4(min(vec3(65504.),release(mix(old,c,1./count))),count);
+}`
+
+export function steady(renderer){
+ const target=()=>new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false})
+ let kept,blend,index=0,last=null
+ const uniforms={now:{value:null},past:{value:null},range:{value:null},motion:{value:new T.Matrix4()},
+  pitch:{value:new T.Vector2()},jitter:{value:new T.Vector2()},resting:{value:false},first:{value:true}}
+ const make=fragmentShader=>new FullScreenQuad(new T.ShaderMaterial({uniforms,depthTest:false,depthWrite:false,toneMapped:false,
+  vertexShader:'varying vec2 at;void main(){at=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader}))
+ const clip=new T.Matrix4(),shift=[0,0]
+ return {
+  get index(){return index},
+  get out(){return kept[index&1]},
+  reset(){last=null;index=0},
+  // Move the picture by a fraction of a pixel. Undo it before anything else
+  // uses the camera.
+  aim(camera,W,H){
+   clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
+   const e=camera.projectionMatrix.elements,kept=[e[8],e[9]]
+   if(!last||last.W!==W||last.H!==H||last.far!==camera.far)index=0
+   const [x,y]=offsets[index%PHASES]
+   shift[0]=x;shift[1]=y
+   // The sample taken for pixel p lies at p+(x,y) of the unshifted picture.
+   e[8]+=2*x/W;e[9]+=2*y/H
+   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
+   return ()=>{[e[8],e[9]]=kept;camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()}
+  },
+  resolve(source,camera,W,H){
+   kept??=[target(),target()];blend??=make(code)
+   for(const t of kept)t.setSize(W,H)
+   const now=clip.elements
+   const resting=!!last&&now.every((x,i)=>Math.abs(x-last.clip.elements[i])<=1e-9*Math.max(1,Math.abs(x)))
+   uniforms.now.value=source.texture;uniforms.range.value=source.depthTexture
+   uniforms.pitch.value.set(1/W,1/H);uniforms.jitter.value.set(...shift)
+   uniforms.first.value=!index;uniforms.resting.value=resting
+   if(last)uniforms.motion.value.multiplyMatrices(last.clip,clip.clone().invert())
+   uniforms.past.value=kept[index&1].texture
+   renderer.setRenderTarget(kept[~index&1]);blend.render(renderer)
+   last={clip:clip.clone(),W,H,far:camera.far}
+   return kept[++index&1].texture
+  }
+ }
+}

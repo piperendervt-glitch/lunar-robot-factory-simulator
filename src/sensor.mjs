@@ -2,6 +2,7 @@ import * as T from 'three'
 import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js'
 import {nearLight} from './photo-light.mjs'
 import {headset} from './graphics.mjs'
+import {steady} from './steady.mjs'
 import {SENSOR,adapt,histogram,exposureTarget,meterSize,response,defaultOptics} from './exposure.mjs'
 
 const unit=SENSOR.toFixed(1)
@@ -39,7 +40,7 @@ void main(){
 
 const display=`
 uniform float gain,knee,eye,bloom,visor,comfort;
-uniform bool bracketed;
+uniform bool bracketed,film;
 uniform sampler2D zMap;
 uniform float ao;
 uniform vec2 planes;
@@ -97,6 +98,22 @@ vec3 spread(vec2 p){
  float y=luminance(c);
  return c*max(0.,y-.4)/((y+.01)*(y+1.));
 }
+// The response of motion picture film, after AgX (Troy Sobotka). One curve for
+// the whole picture, unlike the eye above: shade stays shade, sunlit white
+// keeps its texture and strong colours fade towards white.
+vec3 develop(vec3 c){
+ // Hold back what is brighter than sunlit ground, lift what is far below it.
+ float y=luminance(c)+1e-9;
+ c*=(y>.22?pow(y/.22,-.3):y<.03?pow(y/.03,-.15):1.);
+ const mat3 into=mat3(.842479062,.042328242,.042375655,.0784336,.878468636,.0784336,.079223745,.079166127,.879142974);
+ const mat3 back=mat3(1.196879005,-.052896852,-.052971636,-.098020881,1.15190313,-.09804345,-.099029744,-.098961177,1.151073673);
+ vec3 v=clamp((log2(max(into*c,vec3(1e-10)))+12.47393)/16.5,0.,1.);
+ vec3 q=v*v,w=q*q;
+ v=15.5*w*q-40.14*w*v+31.96*w-6.868*q*v+.4298*q+.1191*v-.00232;
+ v=pow(max(v,vec3(0.)),vec3(1.1));
+ v=mix(vec3(luminance(v)),v,1.15);
+ return pow(clamp(back*v,0.,1.),vec3(2.2));
+}
 void main(){
  vec3 c=photograph(uvFrame);
  float y=luminance(c);
@@ -110,6 +127,7 @@ void main(){
  // Compress luminance without bleaching stellar colours until saturation.
  vec3 chroma=c/max(1.e-12,y);
  vec3 colour=(x/(.78+x)+toe)*mix(chroma,vec3(1.),.8*smoothstep(.45,4.,x));
+ if(film)colour=develop(1.1*gain*c)+toe;
  if(bloom>0.){
   vec2 a=pitch*vec2(1.4,0.),b=pitch*vec2(2.3,2.3);
   vec2 d=vec2(b.x,-b.y);
@@ -137,18 +155,20 @@ void main(){
  }
  float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))-.5;
  gl_FragColor=vec4(colour*cavity(uvFrame,rangeAt(uvFrame))*(1.+.105*grain*noise),1.);
+ // Shade spans few steps of the screen. Scatter the rounding.
+ if(film)gl_FragColor.rgb+=noise*.00035*step(1e-7,luminance(c));
  #include <colorspace_fragment>
 }`
 
 export function sensor(renderer){
- const indirect=nearLight(renderer)
+ const indirect=nearLight(renderer),average=steady(renderer)
  const hdr=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthTexture:new T.DepthTexture(1,1)})
  const meter=new T.WebGLRenderTarget(...meterSize,{depthBuffer:false})
  const bytes=new Uint8Array(meter.width*meter.height*4)
  const frame={value:hdr.texture}
  const uniforms={frame,pitch:{value:new T.Vector2()},sun:{value:new T.Vector3()},
   zMap:{value:hdr.depthTexture},planes:{value:new T.Vector2()},ao:{value:1},grain:{value:0},dof:{value:0},fxaa:{value:0},
-  visor:{value:0},comfort:{value:0},gain:{value:6},knee:{value:1},eye:{value:1},bloom:{value:1},bracketed:{value:false}}
+  visor:{value:0},comfort:{value:0},gain:{value:6},knee:{value:1},eye:{value:1},bloom:{value:1},bracketed:{value:false},film:{value:false}}
  const sample=quad(uniforms,measure),output=quad(uniforms,display)
  const size=new T.Vector2()
  let ev,target=0,pending=false,age=0
@@ -156,19 +176,26 @@ export function sensor(renderer){
  function draw(world,camera,light,peak,dt,{optics=defaultOptics,lite,graphics,ao,helmet},manual=false,viewport,lighting,warm){
   uniforms.visor.value=helmet?(helmet.visor?2:1):0
   uniforms.bracketed.value=!!camera.userData.bracketed
+  uniforms.film.value=graphics?.level==='photoreal'&&!renderer.xr.isPresenting
   uniforms.comfort.value=helmet?.stable?1:0
   const {x,y}=viewport?size.set(viewport.width,viewport.height):renderer.getDrawingBufferSize(size)
-  const aa=graphics?.aa??(lite?0:4),samples=aa>1?Math.min(renderer.capabilities.maxSamples,aa):0
+  const aa=graphics?.aa??(lite?0:4),still=aa===8&&!viewport&&!renderer.xr.isPresenting
+  const samples=aa>1&&aa<8?Math.min(renderer.capabilities.maxSamples,aa):0
   uniforms.fxaa.value=aa===1?1:0
   if(hdr.samples!==samples){hdr.dispose();hdr.samples=samples}
   hdr.setSize(x,y)
   renderer.setRenderTarget(hdr)
   const settings=renderer.xr.isPresenting?headset(graphics):graphics
-  indirect(world,camera,settings,x,y,()=>renderer.render(world,camera),lighting,viewport?.eye)
+  if(!still)average.reset()
+  const back=still&&!warm&&average.aim(camera,x,y)
+  try{indirect(world,camera,settings,x,y,()=>renderer.render(world,camera),lighting,viewport?.eye,back?average.index:0)}
+  finally{if(back)back()}
   if(warm){
    renderer.setRenderTarget(null)
    return
   }
+  frame.value=back?average.resolve(hdr,camera,x,y):hdr.texture
+  if(__QA__)globalThis.rtPicture={renderer,target:back?average.out:hdr}
   uniforms.pitch.value.set(1/x,1/y)
   uniforms.planes.value.set(camera.near,camera.far)
   uniforms.ao.value=graphics?.ao===false||ao===false||settings?.indirectAO?0:1

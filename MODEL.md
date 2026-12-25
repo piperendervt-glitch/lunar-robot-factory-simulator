@@ -652,7 +652,7 @@ The usable capacity is max(0, Q)/1000 kW. Assume each kW drawn on this circuit b
 
 ## Picture
 
-The Sun moves with mission time. Even in vacuum its finite angular size gives a penumbra. Fill light is sunlight bounced off ground of albedo 0.12, and at night earthshine at its true ratio to sunlight (about 1 : 8400 at full Earth) plus the lander's lamps. A centre-weighted histogram drives one exposure for the whole image. Eye mode also uses local adaptation. Photographic mode uses global exposure and a soft shoulder.
+The Sun moves with mission time. Even in vacuum its finite angular size gives a penumbra. Fill light is sunlight bounced off ground of albedo 0.12, and at night earthshine at its true ratio to sunlight (about 1 : 8400 at full Earth) plus the lander's lamps. A centre-weighted histogram drives one exposure for the whole image. Eye mode also uses local adaptation. Photographic mode uses global exposure and a soft shoulder. Photoreal graphics replace both responses by one film curve (AgX, with luminance above 0.22 compressed by the power −0.3 and below 0.03 lifted by −0.15) and average the picture over 32 sub-pixel offsets. This is display only. With ray tracing, slopes that the mesh does not resolve are assumed to see 0.4% of a hemisphere of sunlit ground, so that far shade is not perfectly black. See docs/film65.md.
 
 Regolith uses the Lommel–Seeliger disk function described in §17 below. Albedo and relief textures carry no baked light. Metals reflect a bright ground and a black sky. The renderer uses the same 10 cm peak-pressure nodes as excavation and grading. Section 19 describes the quadratic reconstruction, 30% darkening at 10 kPa, 18 mm optical relief and contact history. The pressure mark adds no second physical depression.
 

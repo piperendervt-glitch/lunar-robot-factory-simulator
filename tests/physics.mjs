@@ -1526,9 +1526,9 @@ await import('./winter24-physics.mjs')
 {
  const {rubbleBands,rockRadius}=await import('../src/gravel.mjs')
  // The optical rock radius spans 11, 16.5 and 33 percent of the
- // lattice at hash 0, 1/2 and 1. For a 0.6 m lattice this gives
- // 0.066, 0.099 and 0.198 m. Other lattices scale by 3 and 8.
- for(const [h,expected] of [[0,[.066,.198,.528]],[.5,[.099,.297,.792]],[1,[.198,.594,1.584]]]){
+ // lattice at hash 0, 1/2 and 1. For a 0.24 m lattice this gives
+ // 0.0264, 0.0396 and 0.0792 m, three times that at 0.72 m.
+ for(const [h,expected] of [[0,[.0264,.0792,.209]],[.5,[.0396,.1188,.3135]],[1,[.0792,.2376,.627]]]){
   for(const [i,{pitch}] of rubbleBands.entries())assert.ok(Math.abs(rockRadius(pitch,h)-expected[i])<1e-12)
  }
 }

@@ -285,12 +285,7 @@ const edgeBounce=`
   float fromBelow=saturate(.5-.5*dot(reflect(-geometryViewDir,normalize(nonPerturbedNormal+.82*outward)),hemisphereLights[0].direction));
   float grazing=1.-saturate(dot(geometryViewDir,normal));
   vec3 shine=(material.specularColor+.17)*fromBelow;
-  reflectedLight.indirectSpecular+=groundLight*shine*(bevelWeight*(1.-cell-glass)+.84*rolledRim);
-  if(anod||deck){
-   float broaden=deck?.34:.135;
-   reflectedLight.indirectSpecular+=groundLight*vec3(.83,.94,1.)*broaden*
-     (.26+grazing*grazing)*(.98+.38*stock.z+.22*stock.y);
-  }
+  reflectedLight.indirectSpecular+=groundLight*shine*.3*(bevelWeight*(1.-cell-glass)+.5*rolledRim);
  #endif
 `
 
@@ -391,7 +386,7 @@ export function manufactured(sh,stage,formed=false,topcoat='',weather=false){
    #if UNROLLED_LOOP_INDEX == 0
    if(machinery){
     float turned=saturate(dot(normal,directLight.direction)+.18);
-    reflectedLight.directSpecular+=directLight.color*exposed*turned*(.046*glint+.024*pressLine);
+    reflectedLight.directSpecular+=directLight.color*exposed*turned*(.02*glint+.01*pressLine);
    }
    #endif
   `:''))
@@ -403,7 +398,7 @@ export function manufactured(sh,stage,formed=false,topcoat='',weather=false){
     if(vContact.x<.5&&vContact.z*uEnable.y>.05&&(cut||blast||deck||anod)){
      float bank=smoothstep(.05,.9,vContact.z)*saturate(.5+fromBelow);
      float lip=1.-smoothstep(.002,.013,edge);
-     reflectedLight.indirectSpecular+=groundLight*bank*(.045+1.18*lip)*vec3(.94,.95,.96);
+     reflectedLight.indirectSpecular+=groundLight*bank*(.03+.15*lip)*vec3(.94,.95,.96);
     }
    #endif
   `:'')+'\n$&')

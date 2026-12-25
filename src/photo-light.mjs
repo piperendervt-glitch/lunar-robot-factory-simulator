@@ -184,11 +184,11 @@ export function nearLight(renderer){
   }
   return {source,active,ao,reflect,trace}
  }
- function render(scene,camera,g,width,height,draw,lighting=configure(scene,g),eye=0){
+ function render(scene,camera,g,width,height,draw,lighting=configure(scene,g),eye=0,turn=0){
   const {source,active,ao,reflect,trace}=lighting
   if(trace){
    try{
-    rays.frame(scene,camera,width,height,scene.userData.rays,{eye,headset:!!g.headset})
+    rays.frame(scene,camera,width,height,scene.userData.rays,{eye,headset:!!g.headset,turn})
     return rays.raster(draw)
    }finally{rays.stop()}
   }

@@ -113,7 +113,7 @@ function grainShader(sh){
     metalnessFactor*=1.-lunarCover;
    }
    $&
-   material.diffuseColor=mix(diffuseColor.rgb*(1.-metalness),vec3(.14,.134,.126)*(1.+.1*dustTint),lunarCover);`)
+   material.diffuseColor=mix(diffuseColor.rgb*(1.-metalness),vec3(.1375,.1345,.1295)*(1.+.1*dustTint),lunarCover);`)
   .replace('#include <lights_fragment_end>','$&\nreflectedLight.indirectSpecular*=1.-lunarCover;')
   .replace('mix(.82*image,outgoingLight,.009)','mix(.82*image,outgoingLight,mix(.009,1.,lunarCover))')
  if(typeof __QA__!=='undefined'&&__QA__)sh.fragmentShader='uniform float paneView;\n'+sh.fragmentShader

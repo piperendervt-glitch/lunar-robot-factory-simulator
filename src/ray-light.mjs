@@ -105,7 +105,7 @@ export function rayLight(renderer){
   for(const k of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,k,gl.NEAREST)
   for(const k of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,k,gl.CLAMP_TO_EDGE)
  }
- function pack(v,features,camera,W,H,w,h,light){
+ function pack(v,features,camera,W,H,w,h,light,turn){
   const e=camera.matrixWorld.elements,p=camera.projectionMatrix.elements,u=uniform
   const right=[0,1,2].map(k=>e[k]/p[0]),up=[0,1,2].map(k=>e[4+k]/p[5])
   const ahead=[0,1,2].map(k=>-e[8+k]+right[k]*p[8]+up[k]*p[9])
@@ -122,12 +122,12 @@ export function rayLight(renderer){
   // A cut to another view has no usable past.
   if(v.last&&Math.hypot(...eye.map((x,k)=>x-v.last.eye[k]))>3)v.history=0
   words.set([v.index,Math.min(v.history,state.history),features,state.debug||0],56)
-  words.set([...(v.grid??[w,h]),state.scale<.34?2:state.scale<.39?4:state.samples],60);v.grid=[w,h]
+  words.set([...(v.grid??[w,h]),state.scale<.34?2:state.scale<.39?4:state.samples,turn],60);v.grid=[w,h]
   u.set([...light.below,0],64);u.set([...light.around,0],68)
   v.last={clip,eye}
  }
  // Returns false when the previous lighting method has to be used.
- function frame(scene,camera,W,H,light,{eye=0,headset=false}={}){
+ function frame(scene,camera,W,H,light,{eye=0,headset=false,turn=0}={}){
   if(!begin(scene)||!state.ready)return false
   if(typeof __QA__!=='undefined'&&__QA__)state.again=()=>{frame(scene,camera,W,H,light,{eye,headset});stop();return device.queue.onSubmittedWorkDone()}
   const next=headset?HEADSET:SCREEN
@@ -152,7 +152,7 @@ export function rayLight(renderer){
    world.update(scene)
    state.cpu=performance.now()-t0;state.stats=world.stats
   }
-  pack(v,features,camera,W,H,w,h,light)
+  pack(v,features,camera,W,H,w,h,light,turn)
   const {buffers,texture,context}=v
   const q=device.queue
   q.writeBuffer(buffers.frame[0],0,uniform)

@@ -5,9 +5,9 @@ import {fineSoil} from './photo-soil.mjs'
 // Each lattice uses the same quadratic radius distribution at every
 // world position. Filtering changes only what the display can resolve.
 export const rubbleBands=[
- {pitch:.6,fill:.35,weight:.68},
- {pitch:1.8,fill:.23,weight:.86},
- {pitch:4.8,fill:.12,weight:.94}
+ {pitch:.24,fill:.2,weight:.55},
+ {pitch:.72,fill:.05,weight:.7},
+ {pitch:1.9,fill:.015,weight:.8}
 ]
 const minimum=.11,spread=.22
 export const rockRadius=(pitch,h)=>pitch*(minimum+spread*h*h)
@@ -28,14 +28,29 @@ export const gravelShader=`
   vec2 cell=floor(p);
   float seed=seedAt(cell);
   vec2 jitter=vec2(seedAt(cell+11.),seedAt(cell+37.))-.5;
-  float radius=.05+.34*seed*seed;
+  // Many small, few large.
+  float radius=.045+.35*seed*seed*seed;
   vec2 q=(fract(p)-.5-jitter*(1.-2.3*radius))/radius;
   q.y*=1.+.22*jitter.x;
   float r=length(q);
-  float rim=smoothstep(.67,.94,r);
   float show=step(1.-fill,seedAt(cell-23.))*(1.-smoothstep(.83,1.13,r))*
     (1.-smoothstep(.13,.68,blur/radius));
-  return vec3(q*(1.82*rim-1.),.4*rim-.16)*show;
+  // Small impacts wear a crater down for as long as it exists. Most are old:
+  // a shallow dish with no rim. Only a few still have a sharp edge.
+  float fresh=seedAt(cell+71.);
+  fresh*=fresh*fresh*fresh;
+  float rim=smoothstep(.67,.94,r);
+  vec3 sharp=vec3(q*(1.82*rim-1.),.4*rim-.16);
+  vec3 worn=vec3(-.34*q*exp(-2.4*r*r),-.03*(1.-r));
+  return mix(worn,sharp,fresh)*show;
+ }
+ // Gentle undulation: the slope of a smooth surface through random heights.
+ vec2 swell(vec2 p){
+  vec2 k=floor(p),s=fract(p),t=s*s*(3.-2.*s);
+  vec2 a=vec2(seedAt(k),seedAt(k+vec2(1.,0.)));
+  vec2 b=vec2(seedAt(k+vec2(0.,1.)),seedAt(k+1.));
+  vec2 row=mix(a,b,t.y);
+  return 6.*s*(1.-s)*vec2(row.x-row.y,mix(a.x-b.x,a.y-b.y,t.x));
  }
  // One irregular grain or eroded pit per selected cell. Its rim and the
  // occluded soil directly below a pebble both survive in indirect light.
@@ -76,15 +91,20 @@ export const surfaceDetail=`
   float density=uDetail.x;
   float cut=4.*moved*(1.-moved);
   float loose=1.-.82*tr;
+  const mat2 across=mat2(.8,-.6,.6,.8);
   grit+=grainPatch(p*2.1,.14*density,1.,footprint*2.1)*loose;
-  grit+=grainPatch(p*13.7,min(1.,(.32+.56*cut)*density),0.,footprint*13.7)*loose;
-  grit+=grainPatch(p*59.1,density,0.,footprint*59.1);
+  // Crumbs and pebbles of several sizes on lattices that never line up.
+  grit+=.8*grainPatch(across*p*4.7+.3,min(.4,(.03+.1*cut)*density),0.,footprint*4.7)*loose;
+  grit+=grainPatch(p*13.7,min(.8,(.05+.2*cut)*density),0.,footprint*13.7)*loose;
+  grit+=.8*grainPatch(across*across*p*29.3+.7,min(.8,(.08+.2*cut)*density),0.,footprint*29.3)*loose;
+  grit+=.7*grainPatch(across*p*59.1,.17*density,0.,footprint*59.1);
   #ifdef PHOTO_RELIEF
    const mat2 turn=mat2(.8,-.6,.6,.8);
    vec3 sand=finesAt(p,.0025,footprint);
    vec3 crumbs=finesAt(turn*p,.008,footprint);
-   // Height range one tenth of the pitch. Cancel the final grit gain.
-   grit.xy+=(.1/.34)*loose*(sand.xy+crumbs.xy*turn);
+   // Height range of 1.5 percent of the pitch: packed fines with a low Sun
+   // almost along them. Cancel the final grit gain.
+   grit.xy+=(.015/.34)*loose*(sand.xy+crumbs.xy*turn);
    grit.z+=sand.z*(.28+.38*cut);
   #else
    float speck=seedAt(floor(p*400.))-.5;
@@ -93,6 +113,10 @@ export const surfaceDetail=`
   vec3 tread=imprint(p,tr,footprint);
   grit.z+=tread.z;
   tg+=tread.xy*(nearby/.018);
+  // Ripples from a hand to a stride across, turned against one another.
+  grit.xy+=loose*(.12*swell(p/.09)*(1.-smoothstep(.2,.8,footprint/.09))
+    +.13*swell(across*p/.31)*(1.-smoothstep(.2,.8,footprint/.31))
+    +.12*(swell(across*across*p/.83)*(1.-smoothstep(.2,.8,footprint/.83))));
   grit*=nearby;
   diffuseColor.rgb*=max(.24,1.+grit.z);
   roughnessFactor=clamp(1.-abs(grit.z)*.24,.7,1.);
@@ -104,8 +128,11 @@ export const surveyDetail=`
   // their screen-space footprint determines the unresolved fraction.
   mat2 rotate=mat2(.8,-.6,.6,.8);
   vec2 g=rotate*vWorld.xy;
-  vec3 middle=.78*erodedBowl(g/7.4,.52,footprint/7.4)
-    +.54*erodedBowl((g+3.2)/2.6,.63,footprint/2.6);
+  vec3 middle=.78*erodedBowl(g/7.4,.5,footprint/7.4)
+    +.54*erodedBowl((g+3.2)/2.6,.5,footprint/2.6);
+  middle.xy+=.11*swell(g/1.7)*(1.-smoothstep(.2,.8,footprint/1.7))
+    +.1*swell(rotate*g/6.1)*(1.-smoothstep(.2,.8,footprint/6.1))
+    +.09*swell(g/23.7+.4)*(1.-smoothstep(.2,.8,footprint/23.7));
   vec3 chips=vec3(0.);
   ${field}
   middle+=chips;
@@ -115,10 +142,10 @@ export const surveyDetail=`
   vec2 p=rotate*vWorld.xy;
   vec2 a=readGround(normalMap,p/419.).rg-.5;
   p+=a*12.;
-  vec3 relief=erodedBowl(p/186.,.39,footprint/186.);
+  vec3 relief=erodedBowl(p/186.,.42,footprint/186.);
   p=rotate*p+17.;
-  relief+=.84*erodedBowl(p/71.,.47,footprint/71.);
-  relief+=.66*erodedBowl((rotate*p)/23.,.65,footprint/23.);
+  relief+=.84*erodedBowl(p/71.,.45,footprint/71.);
+  relief+=.66*erodedBowl((rotate*p)/23.,.5,footprint/23.);
   // Break the repeated fine-ground tile at kilometre scales. The two
   // larger slopes remain mip-filtered during both zoom and camera pans.
   vec2 b=readGround(normalMap,(rotate*p)/133.).rg-.5;

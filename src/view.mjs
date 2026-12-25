@@ -267,7 +267,7 @@ function landscape(s){
  const nearDetail={value:new T.Vector3()}
  const groundMat=new T.MeshStandardMaterial({map:load('regolith.jpg',true),normalMap:load('relief.jpg'),roughness:1,metalness:0})
  groundMat.userData.soil=true
- groundMat.color.setRGB(.238,.228,.214) // times the 0.58 mean of the map: normal albedo 0.13
+ groundMat.color.setRGB(.232,.2285,.221) // times the 0.58 mean of the map: normal albedo 0.13
  // One program and a single world-space field through the outer rings.
  groundMat.onBeforeCompile=sh=>{
   sh.uniforms.uOrigin=origin;sh.uniforms.uTrack={value:marks}
@@ -285,9 +285,9 @@ function landscape(s){
     float moved=smoothstep(0.,.04,abs(deltaZ));
     float floorCut=smoothstep(.02,.078,-deltaZ);
     float rim=smoothstep(.001,.018,-deltaZ)*(1.-smoothstep(.018,.046,-deltaZ));
-    vec3 soilTone=mix(vec3(1.),vec3(1.84,1.56,1.29),smoothstep(0.,.035,deltaZ));
-    soilTone=mix(soilTone,vec3(1.62,1.43,1.22),rim);
-    soilTone=mix(soilTone,vec3(.27,.34,.42),floorCut);
+    vec3 soilTone=mix(vec3(1.),vec3(1.55,1.5,1.43),smoothstep(0.,.035,deltaZ));
+    soilTone=mix(soilTone,vec3(1.42,1.38,1.32),rim);
+    soilTone=mix(soilTone,vec3(.32,.335,.35),floorCut);
     diffuseColor.rgb*=sampledDiffuseColor.rgb*mix(1.,fine/.58,.55)*(1.-.66*tr)*soilTone;
     // Thin sintered mosaics lie on the actual terrain triangles. Unroll
     // each section in the same serpentine order the arm installs it.
@@ -314,7 +314,7 @@ function landscape(s){
     float reliefFade=1.-.62*smoothstep(.03,.5,length(fwidth(vWorld.xy)));
     ${surfaceDetail}
     ${surveyDetail}
-    mapN=normalize(vec3(reliefFade*(.42*mapN.xy+mapD.xy*.24)+.34*grit.xy+tg*.018,mapN.z));`))
+    mapN=normalize(vec3(reliefFade*(.3*mapN.xy+mapD.xy*.13)+.34*grit.xy+tg*.018,mapN.z));`))
    .replace('float disk=','float disk=smoothstep(0.,.018,dot(normalize(vNormal),directLight.direction))*')
   sh.fragmentShader=gravelShader+sh.fragmentShader
   solarShader(sh);contact.bind(sh,groundMat.defines.PHOTO_CONTACT);basin.bind(sh);slot.bind(sh);clipCut(sh)
@@ -424,8 +424,8 @@ export function view(canvas){
   vertexShader:'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
   fragmentShader:'varying vec3 d;void main(){gl_FragColor=vec4(vec3(smoothstep(.04,-.1,normalize(d).z)),1.);}'})))
   const pm=new T.PMREMGenerator(renderer);scene.environment=pm.fromScene(env,.02).texture;pm.dispose()}
- const sun=new T.DirectionalLight(0xfff6ea,1);sun.target.position.set(-1,-2,0)
- const bounce=new T.HemisphereLight(0x000000,0xfff3e6,0),scatter=new T.AmbientLight(0xfff3e6,0)
+ const sun=new T.DirectionalLight(0xfffbf5,1);sun.target.position.set(-1,-2,0)
+ const bounce=new T.HemisphereLight(0x000000,0xfffaf2,0),scatter=new T.AmbientLight(0xfffaf2,0)
  bounce.position.set(0,0,1)
  const shine=new T.DirectionalLight(0x9fc2ff,0);shine.position.set(...EARTH_DIR)
  const earthScatter=new T.AmbientLight(shine.color,0)
@@ -467,7 +467,7 @@ export function view(canvas){
   }
  }
  const pack=fn=>build(()=>packGeometry(fn))
- const soil=new T.MeshStandardMaterial({color:new T.Color(.14,.134,.126),roughness:1});soil.onBeforeCompile=sh=>{sh.fragmentShader=lunar(sh.fragmentShader);solarShader(sh)}
+ const soil=new T.MeshStandardMaterial({color:new T.Color(.1375,.1345,.1295),roughness:1});soil.onBeforeCompile=sh=>{sh.fragmentShader=lunar(sh.fragmentShader);solarShader(sh)}
  const add=(p,o,...v)=>{p.add(o);return loc(o,...v)}
  const group3=(p,...v)=>add(p,new T.Group(),...v)
  const mesh=(p,g,...v)=>{let o=add(p,new T.Mesh(g,metal),...v);o.castShadow=o.receiveShadow=true;return o}
@@ -2108,7 +2108,9 @@ export function view(canvas){
    sunlight:sun.color.toArray().map(x=>x*sun.intensity),glow:uGlow.value,earth:new T.Vector3(...s.earthDir),
    earthlight:shine.color.toArray().map(x=>x*shine.intensity),
    below:bounce.groundColor.toArray().map(x=>x*bounce.intensity),around:scatter.color.toArray().map(x=>x*scatter.intensity),
-   ambient:earthScatter.color.toArray().map(x=>x*earthScatter.intensity)}:null
+   // The traced ground is smooth between its nodes. Assume its finer slopes
+   // see 0.4 percent of a hemisphere of ground in the prevailing light.
+   ambient:earthScatter.color.toArray().map(x=>x*earthScatter.intensity+.004*SENSOR*SOIL.albedo*fill)}:null
   scene.userData.distant=land&&cam.position.z-goal.z>32
   dust.material.color.setScalar(.05*sun.intensity+.16*shine.intensity+bus*.04)
   impact(latest,w.t,.115*sun.intensity+.16*shine.intensity,particleShare)

@@ -106,7 +106,7 @@ const shader=formed.fragmentShader
 const ink=shader.indexOf('mix(diffuseColor.rgb,ink')
 assert.ok(ink>0)
 assert.ok(shader.indexOf('.52*abrasion')>ink)
-assert.ok(shader.indexOf('vec3(.14,.134,.126),coating)')>ink)
+assert.ok(shader.indexOf('vec3(.1375,.1345,.1295),coating)')>ink)
 // The 120, 220, 400 and 450 mm gates keep a 0.1 mm margin, and the aspect
 // step a 0.001 one: an exact size must not flip from pixel to pixel.
 assert.ok(shader.includes('shortSide>=.1199&&printed==0.'))

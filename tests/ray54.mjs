@@ -121,11 +121,14 @@ function sound(part,epsilon=1e-6){
  assert.equal(preset('photoreal').rayTracing,true)
  assert.equal(photoOptions.at(-1),'rayTracing')
  // Every switch has its own row on the settings screen, in both languages.
+ // Later tests of the same run must not find this stand-in.
+ const page=globalThis.document
  globalThis.document??={}
  for(const D of [en=>en,(en,ja)=>ja]){
   const html=graphicsPanel(preset('photoreal'),{D,button:(...a)=>a.join(' '),measuring:false,reason:'',fullscreen:false})
   for(const k of photoOptions)assert.ok(html.includes(k),k)
  }
+ if(!page)delete globalThis.document
  // A profile saved before the option existed starts from its level.
  const saved={...preset('photoreal'),preset:'custom'};delete saved.rayTracing
  assert.equal(preferences(saved).rayTracing,true)

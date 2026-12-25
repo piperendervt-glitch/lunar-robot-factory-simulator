@@ -51,12 +51,12 @@ function hardware(){
 // The carriage has carried a second wheel set and its jacks since request 61.
 assert.deepEqual(hardware(),{
  counts:[108672,108672,30108,11748,5568,8316],
- arrays:'5962f63d17d649944cdc26f88bfb4aff5b562ebccbafc4693ec72e7c5e104c83',
+ arrays:'4c11888650a96f8e16d268923f1d5bc44c226c8b99b85b0c7a98ffe9338f04ba',
  visible:'45f75ef6d13f69d6f29f6507f266eed877507bd34f2f38abc715219b8c3011e8'
 })
 assert.deepEqual(withDetail(hardware),{
  counts:[163368,163368,151608,47388,8352,40332],
- arrays:'d1159dabdb0e5f33e71ce1319b83a6bf9a66330ad7fc2e39bd64aecf2ddb7a8b',
+ arrays:'3768426d33672d6cac43fc960c5dd20b6f8c9331f0dd92495779d6082b212087',
  visible:'47c793f67494016d9edbe1818d4a6ff0e58f768d508cad1cb2c17850e99892f8'
 })
 console.log('PASS 51 · hardware triangle streams, vertex order and baked visibility at both densities')

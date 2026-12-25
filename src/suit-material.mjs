@@ -48,7 +48,7 @@ function material(clear){
                   +1.1*grains(690.*vCut)*(1.-smoothstep(.001,.005,span));
      coverage=saturate(coverage+coverage*(1.-coverage)*uneven);
     }
-    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.14,.134,.126),coverage);`)
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.1375,.1345,.1295),coverage);`)
    .replace('#include <aomap_fragment>',`$&
     // Preserve the horizon in the gold film at the game's low solar
     // elevations. Both the environment and the direct glint are live.

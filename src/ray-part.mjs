@@ -7,13 +7,13 @@ const byte=x=>Math.max(0,Math.min(255,Math.round(255*x)))
 const root=x=>Math.max(0,Math.min(1023,Math.round(1023*Math.sqrt(Math.max(0,x)))))
 export const packColour=(r,g,b)=>(root(r)|root(g)<<10|root(b)<<20)>>>0
 export const packSurface=(metal,rough,glow)=>(byte(metal)|byte(rough)<<8|byte(glow)<<16)>>>0
-const DUST=[.14,.134,.126]
+const DUST=[.1375,.1345,.1295]
 
 // a: {position, index, normal, color, surf, dust, tint, metal, rough, soil}
 export function shade(a){
  if(a.soil){
   // Mean of the surface map times the tint: the measured normal albedo.
-  const s=packColour(.138,.132,.124),q=packSurface(0,1,0)
+  const s=packColour(.1345,.1325,.128),q=packSurface(0,1,0)
   return ()=>[s,q]
  }
  return i=>{
