@@ -29,18 +29,19 @@ export const gravelShader=`
   float seed=seedAt(cell);
   vec2 jitter=vec2(seedAt(cell+11.),seedAt(cell+37.))-.5;
   // Many small, few large.
-  float radius=.045+.35*seed*seed*seed;
-  vec2 q=(fract(p)-.5-jitter*(1.-2.3*radius))/radius;
+  float radius=.045+.26*seed*seed*seed;
+  vec2 q=(fract(p)-.5-jitter*(1.-3.2*radius))/radius;
   q.y*=1.+.22*jitter.x;
   float r=length(q);
-  float show=step(1.-fill,seedAt(cell-23.))*(1.-smoothstep(.83,1.13,r))*
+  float show=step(1.-fill,seedAt(cell-23.))*(1.-smoothstep(1.15,1.55,r))*
     (1.-smoothstep(.13,.68,blur/radius));
   // Small impacts wear a crater down for as long as it exists. Most are old:
   // a shallow dish with no rim. Only a few still have a sharp edge.
   float fresh=seedAt(cell+71.);
   fresh*=fresh*fresh*fresh;
-  float rim=smoothstep(.67,.94,r);
-  vec3 sharp=vec3(q*(1.82*rim-1.),.4*rim-.16);
+  // A bowl up to its crest, then a blanket of thrown-out soil that thins out.
+  float rim=smoothstep(.62,1.02,r);
+  vec3 sharp=vec3(q*mix(-.95,.6*exp(-3.*max(0.,r-.95)),rim),.2*rim*exp(-3.*max(0.,r-.95))-.1);
   vec3 worn=vec3(-.34*q*exp(-2.4*r*r),-.03*(1.-r));
   return mix(worn,sharp,fresh)*show;
  }
@@ -94,7 +95,7 @@ export const surfaceDetail=`
   const mat2 across=mat2(.8,-.6,.6,.8);
   grit+=grainPatch(p*2.1,.14*density,1.,footprint*2.1)*loose;
   // Crumbs and pebbles of several sizes on lattices that never line up.
-  grit+=.8*grainPatch(across*p*4.7+.3,min(.4,(.03+.1*cut)*density),0.,footprint*4.7)*loose;
+  grit+=.8*grainPatch(across*p*4.7+.3,min(.4,(.03*step(density,.9)+.1*cut)*density),0.,footprint*4.7)*loose;
   grit+=grainPatch(p*13.7,min(.8,(.05+.2*cut)*density),0.,footprint*13.7)*loose;
   grit+=.8*grainPatch(across*across*p*29.3+.7,min(.8,(.08+.2*cut)*density),0.,footprint*29.3)*loose;
   grit+=.7*grainPatch(across*p*59.1,.17*density,0.,footprint*59.1);
@@ -135,9 +136,12 @@ export const surveyDetail=`
     +.09*swell(g/23.7+.4)*(1.-smoothstep(.2,.8,footprint/23.7));
   vec3 chips=vec3(0.);
   ${field}
-  middle+=chips;
+  // Where stones stand on the ground, no pictures of stones beside them.
+  middle+=chips*(uDetail.x>.9?smoothstep(32.,46.,distance(vWorld.xy,uOrigin)):1.);
   float substrate=(1.-.82*tr)*(1.-.85*moved);
-  grit.xy+=middle.xy*substrate;
+  // The slopes a 1 degree Sun picks out are gentle: about 3 degrees between
+  // neighbouring hollows. Steeper ones turn half of the ground black.
+  grit.xy+=.3*middle.xy*substrate;
   diffuseColor.rgb*=max(.24,1.+middle.z*substrate);
   vec2 p=rotate*vWorld.xy;
   vec2 a=readGround(normalMap,p/419.).rg-.5;
@@ -149,7 +153,7 @@ export const surveyDetail=`
   // Break the repeated fine-ground tile at kilometre scales. The two
   // larger slopes remain mip-filtered during both zoom and camera pans.
   vec2 b=readGround(normalMap,(rotate*p)/133.).rg-.5;
-  grit.xy+=substrate*(.55*relief.xy+.73*a+.45*b);
+  grit.xy+=substrate*(.22*relief.xy+.29*a+.18*b);
   diffuseColor.rgb*=max(.24,1.+substrate*(relief.z-.26*length(a)+.32*b.y));
  }
 `

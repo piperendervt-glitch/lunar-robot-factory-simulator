@@ -29,7 +29,7 @@ import {ground,terrainDelta,terrainNodes,clamp,cell,G,track,HOME,BAY,PLANT,freig
 import {builderHome} from './builder-berths.mjs'
 import {crossDrive,CLEAR} from './carriage.mjs'
 import {lampIntensity} from './lighting.mjs'
-import {SCALE,STRIDE,pressureNodes,changedNodes,groundRev,inField} from './terrain.mjs'
+import {SCALE,STRIDE,eachNode,changedNodes,groundRev,inField} from './terrain.mjs'
 import {pressureChanges} from './sim-bridge.mjs'
 import {ejectaSample} from './impact.mjs'
 import {pack as packGeometry,scoopAt,boomAt,updateNormals} from './assemblies.mjs'
@@ -201,10 +201,11 @@ function thermometer(){
 import {lunar} from './regolith.mjs'
 import {solarShader,solarMaps,contactField,rimBounce,basinShadows,spread as solarSpread} from './shadows.mjs'
 import {gravelShader,surfaceDetail,surveyDetail} from './gravel.mjs'
-import {terrainMesh,N,putHeight} from './ground-grid.mjs'
+import {terrainMesh,N,putHeight,drawnHeight,faceNormals} from './ground-grid.mjs'
+import {stoneField} from './stones.mjs'
 import {rayDevice,RayScene,probe} from './ray-trace.mjs'
 import {opaque} from './ray-scene.mjs'
-import {distantRelief,surveyNormals} from './winter-relief.mjs'
+import {distantRelief,surveyNormals,surveySlope} from './winter-relief.mjs'
 import {winterView} from './winter-view.mjs'
 import {lineView} from './line-view.mjs'
 import {townView} from './town-view.mjs'
@@ -224,15 +225,32 @@ function landscape(s){
  // Keep the 10 cm mesh under the subject even on a remote haul.
  const origin={value:new T.Vector2()}
  let ox=0,oy=0
+ const slopes=new Float32Array(2*p.count)
  function normals(){
-  g.computeVertexNormals()
-  surveyNormals(g)
+  faceNormals(g)
+  surveyNormals(g,undefined,slopes)
+ }
+ // The survey heights around the next centre, a few milliseconds a frame.
+ let next=null
+ function survey(x0,y0,ms){
+  if(next?.x!==x0||next.y!==y0)next={x:x0,y:y0,n:0,z:next?.z||new Float32Array(p.count),slopes:next?.slopes||new Float32Array(2*p.count)}
+  const start=performance.now()
+  while(next.n<p.count){
+   for(const end=Math.min(p.count,next.n+1000);next.n<end;next.n++){
+    const x=x0+xy[2*next.n],y=y0+xy[2*next.n+1]
+    next.z[next.n]=ground(x,y);surveySlope(x,y,next.slopes,next.n)
+   }
+   if(performance.now()-start>ms)break
+  }
+  return next.n===p.count
  }
  function centre(x0,y0){
+  survey(x0,y0,Infinity)
+  base.set(next.z);slopes.set(next.slopes);next.x=NaN
   ox=x0;oy=y0;origin.value.set(ox,oy)
   for(let i=0;i<p.count;i++){
    const x=ox+xy[2*i],y=oy+xy[2*i+1]
-   base[i]=ground(x,y);p.setXYZ(i,x,y,base[i])
+   p.setXYZ(i,x,y,base[i])
    g.attributes.uv.setXY(i,x/140+.5,y/140+.5)
    disturbed.setX(i,0)
   }
@@ -316,17 +334,27 @@ function landscape(s){
     ${surveyDetail}
     mapN=normalize(vec3(reliefFade*(.3*mapN.xy+mapD.xy*.13)+.34*grit.xy+tg*.018,mapN.z));`))
    .replace('float disk=','float disk=smoothstep(0.,.018,dot(normalize(vNormal),directLight.direction))*')
+   // Grains too small to draw stand out of a slope that has just turned away
+   // from the Sun and still catch some light: slopes of 0.02 rad (assumed).
+   .replace('float disk=','float grainNL=.02*log(1.+exp(min(40.,dot(geometryNormal,directLight.direction)/.02)));\nfloat disk=')
+   .replace('2.*dotNL/max(1e-6,dotNL+mu)','2.*grainNL/max(1e-6,grainNL+mu)')
   sh.fragmentShader=gravelShader+sh.fragmentShader
   solarShader(sh);contact.bind(sh,groundMat.defines.PHOTO_CONTACT);basin.bind(sh);slot.bind(sh);clipCut(sh)
   localLight(sh,groundMat)
  }
  const terrain=put(new T.Mesh(g,groundMat));terrain.receiveShadow=terrain.castShadow=true
  terrain.customDepthMaterial=slot.depth
- const distant=distantRelief(terrain)
+ const distant=distantRelief(terrain),stones=stoneField(s)
+ const drawn=(x,y)=>drawnHeight(p,x-ox,y-oy)
  let field=null,version,trackVersion,trackSource,edited=new Set(),craters=0
  function reshape(w,goal,density,wide){
-  if(Math.abs(goal.x-ox)>11||Math.abs(goal.y-oy)>11){
-   centre(Math.round(goal.x/10)*10,Math.round(goal.y/10)*10)
+  shape(w,goal,density,wide)
+  stones.update(w,ox,oy,density,drawn)
+ }
+ function shape(w,goal,density,wide){
+  const far=Math.max(Math.abs(goal.x-ox),Math.abs(goal.y-oy)),x=Math.round(goal.x/10)*10,y=Math.round(goal.y/10)*10
+  if(far>11||far>6&&survey(x,y,4)){
+   centre(x,y)
    field=null;edited.clear()
   }
   distant(wide,ox,oy)
@@ -350,7 +378,7 @@ function landscape(s){
     }
    }else{
     pressure.fill(0)
-    for(const [x,y,pa] of pressureNodes(w))mark(Math.round(x*SCALE),Math.round(y*SCALE),pa)
+    eachNode(w.terrain.pressure,mark)
    }
    trackSource=source
    marks.needsUpdate=true
@@ -373,12 +401,12 @@ function landscape(s){
   // or reload. Subsequent scoop cuts still update just their own nodes.
   const refresh=i=>lift(i,terrainDelta(p.getX(i),p.getY(i),w))
   if(rebuild)for(let i=0;i<p.count;i++)refresh(i)
-  for(const [x,y,dz] of terrainNodes(local?{terrain:{dz:known}}:w)){
-   if(Math.abs(x-ox)>13||Math.abs(y-oy)>13)continue
-   const i=mid+Math.round((x-ox)*SCALE)+(mid-Math.round((y-oy)*SCALE))*N
-   if(!rebuild)lift(i,hits?terrainDelta(x,y,w):dz)
+  eachNode(local?known:w.terrain.dz,(a,b,dz)=>{
+   if(Math.abs(a-ox*SCALE)>13*SCALE||Math.abs(b-oy*SCALE)>13*SCALE)return
+   const i=mid+a-ox*SCALE+(mid-b+oy*SCALE)*N
+   if(!rebuild)lift(i,hits?terrainDelta(a/SCALE,b/SCALE,w):dz)
    active.add(i)
-  }
+  })
   if(!rebuild&&!local)for(const i of edited)if(!active.has(i))refresh(i)
   edited=active
   if(!dirty.size)return

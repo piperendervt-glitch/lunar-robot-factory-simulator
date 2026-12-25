@@ -33,7 +33,8 @@ export class Parts{
     const job=this.waiting.get(id);this.waiting.delete(id)
     if(!job)return
     if(error){console.warn('Ray tracing part:',error);job.record.part={size:0};return}
-    Object.assign(job.record,{part,busy:false,old:job.position})
+    // Every new part rebuilds the tree over all of them: take several at once.
+    job.record.next={part,busy:false,old:job.position,next:null}
    }
    this.worker.onerror=()=>{this.worker=null;for(const {record} of this.waiting.values())record.busy=false;this.waiting.clear()}
   }
@@ -50,6 +51,7 @@ export class Parts{
  get(g,m){
   let r=this.records.get(g)
   if(!r){this.records.set(g,r={});this.build(r,g,m);return r.part??null}
+  if(r.next&&(this.frame??0)%8===0)Object.assign(r,r.next)
   if(!r.part||r.busy||!r.part.size)return r.part??null
   const p=g.attributes.position
   if(r.version!==p.version){

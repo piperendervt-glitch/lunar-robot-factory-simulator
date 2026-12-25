@@ -12,7 +12,13 @@ const segments=128,count=segments*4,start=768,last=6400
 // wide shot. Average the diffuse *normal* across a source pixel. Retain
 // geometric normals on all visible procedural relief and edited soil.
 // This leaves heights, silhouette, shadow casters and pick rays unchanged.
-export function surveyNormals(geometry,height=elevation){
+export function surveySlope(x,y,out,i,height=elevation){
+ out[2*i]=(height(x-10,y)-height(x+10,y))/20
+ out[2*i+1]=(height(x,y-10)-height(x,y+10))/20
+}
+// slopes: worked out beforehand with surveySlope, for every vertex.
+export function surveyNormals(geometry,height=elevation,slopes){
+ const own=slopes||new Float64Array(2)
  const {position:p,normal:n,disturbed}=geometry.attributes
  for(let i=0;i<p.count;i++){
   const x=p.getX(i),y=p.getY(i)
@@ -21,8 +27,8 @@ export function surveyNormals(geometry,height=elevation){
    (x-NEAR_ICE.x)**2+(y-NEAR_ICE.y)**2-NEAR_ICE.r**2)
   if(outside<=0)continue
   const f=Math.min(1,outside/(32**2-22**2))
-  const a=(height(x-10,y)-height(x+10,y))/20
-  const b=(height(x,y-10)-height(x,y+10))/20
+  if(!slopes)surveySlope(x,y,own,0,height)
+  const a=own[slopes?2*i:0],b=own[slopes?2*i+1:1]
   const z=n.getZ(i)
   if(z<=0)continue
   const dx=a*f+n.getX(i)*(1-f)/z,dy=b*f+n.getY(i)*(1-f)/z

@@ -20,6 +20,40 @@ export function axis(i){
  const d=Math.abs(i)-13*SCALE
  return d<=0?i/SCALE:Math.sign(i)*(13+.5*d+d*d/961)
 }
+// The fractional index of a distance from the centre, the inverse of axis().
+export function indexAt(v){
+ const s=Math.abs(v)-13
+ return s<=0?v*SCALE:Math.sign(v)*(13*SCALE+480.5*(Math.sqrt(.25+4*s/961)-.5))
+}
+// Height of the triangles as they are drawn, which differ from the survey
+// between two nodes. x and y count from the centre of the grid.
+export function drawnHeight(p,x,y){
+ const u=indexAt(x)+mid,v=mid-indexAt(y)
+ const i=Math.max(0,Math.min(N-2,Math.floor(u))),j=Math.max(0,Math.min(N-2,Math.floor(v)))
+ const X=k=>axis(k-mid),Y=k=>axis(mid-k)
+ const s=(x-X(i))/(X(i+1)-X(i)),t=(Y(j)-y)/(Y(j)-Y(j+1)),at=i+N*j
+ const a=p.getZ(at),b=p.getZ(at+N),c=p.getZ(at+N+1),d=p.getZ(at+1)
+ return s+t<=1?a+s*(d-a)+t*(b-a):c+(1-s)*(b-c)+(1-t)*(d-c)
+}
+// Three's computeVertexNormals for plain arrays of a mesh this large.
+export function faceNormals({index,attributes:{position,normal}}){
+ const t=index.array,p=position.array,n=normal.array
+ n.fill(0)
+ for(let i=0;i<t.length;i+=3){
+  const a=3*t[i],b=3*t[i+1],c=3*t[i+2]
+  const ux=p[c]-p[b],uy=p[c+1]-p[b+1],uz=p[c+2]-p[b+2]
+  const vx=p[a]-p[b],vy=p[a+1]-p[b+1],vz=p[a+2]-p[b+2]
+  const x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx
+  n[a]+=x;n[a+1]+=y;n[a+2]+=z
+  n[b]+=x;n[b+1]+=y;n[b+2]+=z
+  n[c]+=x;n[c+1]+=y;n[c+2]+=z
+ }
+ for(let i=0;i<n.length;i+=3){
+  const k=1/(Math.sqrt(n[i]*n[i]+n[i+1]*n[i+1]+n[i+2]*n[i+2])||1)
+  n[i]*=k;n[i+1]*=k;n[i+2]*=k
+ }
+ normal.needsUpdate=true
+}
 export function terrainMesh(){
  const mesh=new PlaneGeometry(1,1,N-1,N-1)
  const indices=Array.from(mesh.index.array),xy=[]

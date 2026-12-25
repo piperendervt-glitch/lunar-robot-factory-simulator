@@ -91,6 +91,13 @@ function* nodes(field){
   yield [(index-j*STRIDE)/SCALE,j/SCALE,value]
  }
 }
+// The same without an object for each node, for a view that starts afresh.
+export function eachNode(field,visit){
+ for(const index in field){
+  const j=Math.round(index/STRIDE)
+  visit(index-j*STRIDE,j,field[index])
+ }
+}
 export const terrainNodes=w=>nodes(w.terrain?.dz)
 export const pressureNodes=w=>nodes(w.terrain?.pressure)
 // The 1.6 m wide slab follows each surveyed leg. The end of a partly
@@ -217,6 +224,8 @@ export function impactGround(w,{x,y,radius,depth,escaped}){
   delete t.passes[lane(5*a,5*b)]
  changed(t,x,y,1.4*radius);t.trackRev++
 }
+// Greatest pressure, Pa, that a wheel or foot has left at a place.
+export const pressed=(w,x,y)=>sample(w.terrain?.pressure,x,y)
 export const stiffness=(x,y,w,b,D)=>reloadFactor(sample(w?.terrain?.pressure,x,y),b,D)
 // Four nodes determine each foot's bilinear pressure. A fresh tyre
 // impression elsewhere can advance footRev without touching any of them.
