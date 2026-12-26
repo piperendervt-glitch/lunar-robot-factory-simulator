@@ -34,6 +34,7 @@ function component(w,id,key,nominal,unit,serial=0){
 }
 const vehicle=(w,id)=>w.rovers?.[Number(id.slice(5))]
 const array=(w,id)=>id.startsWith('cell')?everyCell(w).find(c=>c.id===Number(id.slice(4))):
+ id.startsWith('towerp')?w.park?.units.find(t=>t.id===id.slice(5)):
  id.startsWith('tower')?w.winter.towers.find(t=>'tower'+t.id===id):
  ((w.arrays??={})[Number(id.slice(5))]??={})
 const surfaceDamage=(w,id)=>id==='radiator'?w.radiatorDamage:
@@ -95,6 +96,8 @@ function sync(w){
  for(const c of everyCell(w))if(exposedPanel(c.k))
   install(w,'cell'+c.id,c.k,c.k==='film'?2.4:c.k==='reflector'?4:6)
  for(const t of w.winter?.towers||[])if(t.ready)install(w,'tower'+t.id,'pv',6)
+ for(const t of w.park?.units||[])if(t.ready)install(w,'tower'+t.id,'pv',240)
+ for(const id in w.health)if(id.startsWith('towerp')&&!array(w,id))delete w.health[id]
  w.exposure.rev=w.rev;w.exposure.count=w.rovers.length
 }
 export function newReliability(w){

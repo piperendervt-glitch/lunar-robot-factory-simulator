@@ -1,3 +1,4 @@
+import {parkObstacles} from './park-space.mjs'
 import {E_SINTER,SOIL} from './physics.mjs'
 import {podOnGround} from './town-space.mjs'
 import {loadTrain,feederModules,feederBends} from './driver-load.mjs'
@@ -148,7 +149,7 @@ export function driverPlan(w,p={}){
    if(!from){result.kg+=130;result.parts={...seg.parts,driverHead:1}}
   }
  }
- const blocked=[...w.landers,...(w.ryuguLog?.landings?.filter(podOnGround)||[]),...w.buildings,...w.habitats,...standing(w),w.fission,...w.winter.towers,w.order,w.port.extra,
+ const blocked=[...w.landers,...(w.ryuguLog?.landings?.filter(podOnGround)||[]),...w.buildings,...w.habitats,...standing(w),w.fission,...w.winter.towers,...parkObstacles(w),w.order,w.port.extra,
   ...w.jobs.map(j=>j.dest),...others(w)].filter(Boolean)
  const pads=[...(w.aprons||[]),...(w.port.ready||w.port.paved||w.port.guest?[w.port]:[])]
  const bends=extend&&!from?feederBends(line,trench(blocked.filter(b=>!w.rovers.includes(b)),pads)):null

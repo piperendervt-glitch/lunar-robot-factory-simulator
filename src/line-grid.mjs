@@ -72,6 +72,7 @@ export function gridQuote(w,l){
  const {points:p,options:o}=l
  const reverse=gap(dock,p[0])>gap(dock,p.at(-1)),near=reverse?p.at(-1):p[0],far=reverse?p[0]:p.at(-1)
  const sources=(w.winter?.towers||[]).filter(t=>t.ready)
+ for(const t of w.park?.units||[])if(t.ready)sources.push({...t.approach,id:t.id,park:true,cell:t.cell})
  if(w.fission?.ready)sources.push({...w.fission,id:'fission'})
  // Any frame of a yard can take the cable. Its bus runs through the keys.
  for(const y of w.yards||[]){
@@ -81,10 +82,10 @@ export function gridQuote(w,l){
  const station=sources.filter(s=>gap(s,far)<=3).sort((a,b)=>gap(a,far)-gap(b,far))[0]
  l.source=station?.id||''
  o.ac=flag(o.ac);o.protect=flag(o.protect);o.overhead=flag(o.overhead)
- const dc=l.source==='fission'?station.volt:200,ac=Number(o.volt??1000)
+ const dc=l.source==='fission'?station.volt:station?.park?2000:200,ac=Number(o.volt??1000)
  if(o.ac&&![1000,2000].includes(ac))return {parts:{},err:'invalid'}
  l.spans=[]
- const metres=(o.overhead?supports(l):l.length)+gap(near,dock)+(station?gap(station,far):0)
+ const metres=(o.overhead?supports(l):l.length)+gap(near,dock)+(station?gap(station,far)+(station.park?5.94:0):0)
  const parts={cable:Math.ceil(metres/100)}
  if(o.overhead)parts.column=post*(1+l.spans.length)
  if(o.ac)Object.assign(parts,{laminations:2,winding:8,inverter:2})
@@ -147,7 +148,7 @@ export function gridCommand(w,id,action){
 // output of an isolated nuclear set, but never count its old pair twice.
 export function gridRates(w,pv,fission,load){
  const feeders={}
- let delta=0
+ let delta=0,imported=0
  for(const l of w.lines){
   if(l.kind!=='grid'||!l.ready)continue
   const g=l.grid,r=g.relay
@@ -165,6 +166,7 @@ export function gridRates(w,pv,fission,load){
   const net=q.net*(1-(w.damage||0))
   if(nuclear)Object.assign(src,{ohms:q.ohms,amps:q.amps,loss:q.loss,net:q.net})
   else{
+   if(w.park?.units.some(t=>t.id===l.source&&t.cell==='earth'))imported+=net-src.net
    delta+=net-src.net
    // Curtail at the panel. Unconverted light heats the panel locally.
    src.heat+=src.gross-src.drive-q.sent
@@ -173,7 +175,7 @@ export function gridRates(w,pv,fission,load){
   q.loss=q.sent-net
   q.net=net
  }
- return {feeders,delta}
+ return imported?{feeders,delta,imported}:{feeders,delta}
 }
 
 export function gridInterval(w,s,until){

@@ -22,7 +22,7 @@ export function quantities(w){
  }
  let robots=e.builder-w.lost.length
  for(let i=0;i<w.rovers.length;i++)if(!w.health?.['rover'+i]?.stripped)robots++
- const panels=everyCell(w).filter(c=>c.k==='pv').length+(w.winter?.towers||[]).filter(t=>t.ready).length
+ const panels=everyCell(w).filter(c=>c.k==='pv').length+(w.winter?.towers||[]).filter(t=>t.ready).length+40*(w.park?.units.filter(t=>t.ready&&t.cell==='moon').length||0)
  // A layout without a mass ledger (e.g. an isolated road test) has no
  // reading. Store it explicitly so a missing value stays equal on replay.
  const local=origin(w).local

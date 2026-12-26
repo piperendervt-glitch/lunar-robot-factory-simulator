@@ -1,3 +1,4 @@
+import {parksAndTowers} from './park-space.mjs'
 // A passive meter. It neither dispatches plant nor changes an integration
 // boundary. As with plant(), partial samples replace the previous reading.
 import {MOON} from './physics.mjs'
@@ -8,13 +9,13 @@ export const YEAR_TICKS=MOON.year*30
 const DAY=86400*30
 export const nuclear=w=>w.realism.remote?!!w.fission?.running:
  !w.onboardOff&&!!(w.equipment.reactor||w.cells.some(c=>c.k==='reactor'))
-const assets=w=>w.cells.length+w.rovers.length+w.winter.towers.filter(t=>t.ready).length
+const assets=w=>w.cells.length+w.rovers.length+parksAndTowers(w).filter(t=>t.ready).length
 const live=w=>w.trial&&!w.trial.done
 export function inventory(w){
  const {earth,local,share}=origin(w)
  return {earth,local,share,mass:earth+local,cost:w.plan.total+w.accounts.freight,
   equipment:{...w.equipment},cells:w.cells.map(({id,x,y,z,h,k,shape,metal})=>({id,x,y,z,h,k,shape,metal})),
-  towers:w.winter.towers.map(({x,y,height,parts,ready,length})=>({x,y,height,parts,ready,length})),
+  towers:parksAndTowers(w).map(({x,y,height,parts,ready,length})=>({x,y,height,parts,ready,length})),
   lines:(w.lines||[]).map(({id,kind,length,ready,parts,mode})=>({id,kind,length,ready,parts,mode})),
   rovers:w.rovers.length,policy:structuredClone(w.policy),stock:{...w.metal.stock},
   storage:{battery:w.store,gas:w.winter.gas,water:w.winter.water,sand:w.winter.bathKwh},

@@ -4,10 +4,12 @@ import {leadLabel} from './site-lead.mjs'
 import {rates} from './power.mjs'
 import {powerChange} from './energy.mjs'
 import {SOLAR} from './physics.mjs'
+import {parkRated} from './park.mjs'
 
 const watts=kw=>(kw*1000).toFixed(1)+' W'
 const row=(name,value)=>'<div class="spread"><span>'+name+'</span><b class="mono">'+value+'</b></div>'
-const label=(id,ja)=>id==='fission'?(ja?'原子炉':'Reactor'):String(id).startsWith('yard')?(ja?'離れたフレーム ':'Separate frame ')+String(id).slice(4):(ja?'発電塔 ':'Tower ')+id
+const label=(id,ja)=>id==='fission'?(ja?'原子炉':'Reactor'):String(id).startsWith('yard')?(ja?'離れたフレーム ':'Separate frame ')+String(id).slice(4):
+ String(id).startsWith('p')?(ja?'太陽光発電所 ':'Solar park ')+id:(ja?'発電塔 ':'Tower ')+id
 
 export function gridOptions(o,ja){
  const check=(id,en,jp)=>'<label><input type="checkbox" name="'+id+'"'+(o[id]?' checked':'')+'> '+(ja?jp:en)+'</label>'
@@ -16,15 +18,16 @@ export function gridOptions(o,ja){
   check('ac','AC transformers','交流・変圧器一対')+
   '<select name="volt" aria-label="'+(ja?'交流電圧':'AC voltage')+'"><option value="1000">1 kV</option>'+
   '<option value="2000"'+(Number(o.volt)===2000?' selected':'')+'>2 kV</option></select></div>'+
-  '<small>'+(ja?'地表置き・直流が初期値。ドックから 5 m 以内と発電塔・原子炉・離れたフレームから 3 m 以内を結びます。完成時に専用線から切り替えます。':
-   'Surface DC by default. Link within 5 m of the dock and 3 m of a tower, reactor or separate frame. On completion, transfer from the dedicated pair.')+'</small>'
+  '<small>'+(ja?'地表置き・直流が初期値。ドックから 5 m 以内と発電塔・原子炉・離れたフレーム・発電所の接続点から 3 m 以内を結びます。発電所の接続点は各基の北 7 m、直流 2 kV。完成時に専用線から切り替えます。':
+   'Surface DC by default. Link within 5 m of the dock and 3 m of a tower, reactor, separate frame or park connection. Park connections sit 7 m north of each tracker at 2 kV DC. On completion, transfer from the dedicated pair.')+'</small>'
 }
 
 export function gridInfo(w,l,ja,bus){
  const D=(a,b)=>ja?b:a,g=l.grid
  if(!g)return ''
  const r=g.relay,ac=l.options.ac?g.volt:1000
- const rated=l.source==='fission'?10:SOLAR*6*w.winter.assumptions.pv/1000-.008
+ const unit=w.park?.units.find(t=>t.id===l.source)
+ const rated=l.source==='fission'?10:unit?parkRated(unit.cell,w.winter.assumptions.pv):SOLAR*6*w.winter.assumptions.pv/1000-.008
  // Quotations use measured material only in the operating circuit. The
  // bench comparison always uses the same nominal core at both voltages.
  const dcQ=transfer(rated,g.metres,g.dc),acQ=transfer(rated,g.metres,ac,true)
@@ -82,9 +85,9 @@ export function gridInfo(w,l,ja,bus){
 
 export function gridOverview(w,bus,ja){
  const D=(a,b)=>ja?b:a,lines=(w.lines||[]).filter(l=>l.kind==='grid'&&l.ready)
- if(!lines.length&&!w.winter?.towers?.some(t=>t.ready))return ''
+ if(!lines.length&&!w.winter?.towers?.some(t=>t.ready)&&!w.park?.units.some(t=>t.ready))return ''
  const power=k=>bus.loads.filter(l=>l.kind===k).reduce((sum,l)=>sum+l.kw*l.fraction,0)
- const rows=w.winter.towers.filter(t=>t.ready).map(t=>row(label(t.id,ja),watts(bus.pv[t.id]?.net||0))).join('')
+ const rows=[...w.winter.towers,...(w.park?.units||[])].filter(t=>t.ready).map(t=>row(label(t.id,ja),watts(bus.pv[t.id]?.net||0))).join('')
  const pv=w.cells.reduce((n,c)=>n+(c.k==='pv'?bus.pv[c.id].net:0),0)
  return '<h3>'+D('Main bus · delivered power','基地母線・受電と負荷')+'</h3><div class="powerLines">'+rows+
   row(D('Lunar cells','月で作った太陽電池'),watts(pv))+

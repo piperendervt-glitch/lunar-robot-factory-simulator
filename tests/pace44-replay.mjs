@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import {advanced33} from './advanced33.mjs'
 import {before61} from './additions61.mjs'
+import {before67} from './additions67.mjs'
 
 const before=process.argv.includes('--before')
 const src=new URL(before?'../logs/pace44/before/src/':'../src/',import.meta.url)
@@ -55,8 +56,8 @@ function check(w,key){
   assert.deepEqual(growth,{samples:samples.filter(([t])=>t<=tick).map(([t,...q])=>[t/30,...q])},key+' installed quantities')
   assert.deepEqual(waitLog,{runs:[[start,tick,'idle']],totals:{idle:tick-start}},key+' workshop wait')
  }
- const older=key in unchanged?before61({...previous,v:38}):{...previous,v:38}
- const actual=[Math.round(w.t*30),digest(before?w:older)]
+ const compare=key in unchanged?before61:before67
+ const actual=[Math.round(w.t*30),digest(before?w:compare({...previous,v:38}))]
  if(before)console.log(key,JSON.stringify(actual))
  assert.deepEqual(actual,expected[key],key+' entire save')
  count++

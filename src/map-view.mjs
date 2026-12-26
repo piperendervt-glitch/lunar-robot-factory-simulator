@@ -387,6 +387,20 @@ export function mapView(canvas){
    }
    dot('tower',t.id,t,Math.max(1.1,5/pixels))
   }
+  for(const t of w.park?.units||[]){
+   cable(t.line,t.id,gold,'park')
+   const color=t.fallen?'#ef8169':t.ready?gold:ice
+   if(t.fallen)line([t,{x:t.x+t.reach*t.fallX,y:t.y+t.reach*t.fallY}],color)
+   if(t.foundation||t.ready||t.installedKg||t.fallen){
+    for(const p of t.feet||[]){line([t,p],color);box(p.x,p.y,1.5,1.5,ink,color)}
+   }else circle(t.x,t.y,5,null,color)
+   if(!t.fallen&&(t.ready||t.panels)){
+    g.save();g.translate(t.x,t.y);g.rotate(-w.sun.az)
+    box(0,1.2,12,Math.max(.2,2/pixels),'#225276',color)
+    g.restore()
+   }
+   dot('park',t.id,t,Math.max(5,5/pixels))
+  }
   const f=w.fission
   if(f?.modules){
    cable(f.line,'fission',gold)

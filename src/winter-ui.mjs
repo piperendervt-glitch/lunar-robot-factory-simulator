@@ -57,9 +57,9 @@ function summary(q,D){
   tile(D('Minimum battery','最低残量'),num(q.lowest,2)+' kWh'),tile(D('Received link','通信可能'),num(q.contact)+' h'))+
   '<p>'+shortfall(q,D)+'　·　'+num(q.generated)+' / '+num(q.used)+' kWh '+D('generated / used','発電 / 消費')+'</p>'+traces(q,D)
 }
-function mapPanel(D){
+function mapPanel(D,preview){
  return row(...Object.entries({light:D('Annual sunlight','年間日照率'),dark:D('Longest night','最長日陰'),psr:D('Permanent shadow','永久影と氷'),height:D('Elevation','地形')})
-  .map(([k,v])=>btn('map:'+k,v,active(layer===k))))+
+  .map(([k,v])=>btn('map:'+k,v,active(layer===k))),preview?'':btn('park',D('Solar park','太陽光発電所')))+
   '<div class="winterAtlas"><canvas></canvas><div><h3>'+D('Candidate sites','敷地候補')+'</h3>'+
   table([D('Site','候補'),D('Sun','日照'),D('Dark','日陰'),D('Earth','地球'),D('Ice direct','氷直線')],SITES.map((s,i)=>[
    (i?'':'● ')+s.name,pct(s.light),num(s.dark)+' h',pct(s.earth),num(Math.hypot(s.ice.x,s.ice.y),0)+' m']))+
@@ -218,7 +218,7 @@ export function mountWinter(root,w,{ja,tab='task',preview=false,seed,dispatch,be
  const tabs={task:D('Annual projects','年間の取り組み'),map:D('Solar atlas','日照地図'),plant:D('Storage & towers','貯蔵と発電塔'),forecast:D('Winter outlook','越冬の見通し'),grid:D('Compare assumptions','仮定を比べる'),records:D('Records','記録')}
  const find=s=>root.querySelector(s)
  function render(){
-  const body=tab==='task'?challenge(w,D,preview):tab==='map'?mapPanel(D):tab==='plant'?plantPanel(w,D,preview):
+  const body=tab==='task'?challenge(w,D,preview):tab==='map'?mapPanel(D,preview):tab==='plant'?plantPanel(w,D,preview):
    tab==='grid'?gridPanel(D):tab==='records'?records(w,D):forecast(w,D)
   const options='<div class="polarBar">'+Object.entries(tabs).map(([k,v])=>btn('tab:'+k,v,active(k===tab))).join('')+'</div>'
   const conditions=fold('survey',D('Location & calculation details','地点と計算の詳細'),
@@ -285,6 +285,10 @@ export function mountWinter(root,w,{ja,tab='task',preview=false,seed,dispatch,be
   if(k==='start')return begin()
   if(k==='warp')return warp()
   if(k==='jump')return dispatch(key.slice('jump:'.length))
+  if(k==='park'){
+   const {x,y}=find('canvas').dataset
+   return dispatch(x==null?'solarPark':'solarPark:map:'+x+':'+y)
+  }
   if(k==='locate')return dispatch('locate:tower:'+a)
   if(k==='off')return issue('onboardOff',[!w.onboardOff])
   if(k==='recover')return issue('winter',['recover',!w.winter.recover])

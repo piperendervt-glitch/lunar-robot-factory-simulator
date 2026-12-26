@@ -14,7 +14,7 @@ const labels={
  missing:['Check the arm and payload capacity','腕と荷台の容量を確認してください'],
  decision:['Fit decision card','現場判断用チップの取付'],offload:['Earth planning','地球での計算'],earthResult:['Plan received','地球から計算結果を受信'],chipFailed:['Decision chip failed','現場判断用チップが寿命に到達'],
  cartridge:['Replace from electronics stock','備蓄品で交換・較正'],town:['Construction','建築'],habitat:['Habitat','居住区'],blueprint:['Blueprint','青写真'],
- tower:['Ridge tower','尾根の発電塔'],winter:['Seasonal stores','越冬設備'],onboardOff:['Reactor switch','船内炉の切替'],
+ tower:['Ridge tower','尾根の発電塔'],park:['Solar park','太陽光発電所'],winter:['Seasonal stores','越冬設備'],onboardOff:['Reactor switch','船内炉の切替'],
  wheels:['Wheels','車輪'],bearings:['Bearings','軸受'],drive:['Drive','駆動部'],joints:['Joints','アーム関節'],
  blade:['Cutting edge','スコップの刃'],seals:['Seals','シール'],rail:['Rail','レール'],grip:['Gripper','把持部'],
  mesh:['Screen','網'],lining:['Lining','炉の内張り'],tracker:['Tracker','追尾機構'],board:['Electronics','電子基板'],
@@ -51,6 +51,7 @@ const label=(k,D)=>labels[k]?D(...labels[k]):k
 const number=(x,d=2)=>Number(x.toFixed(d)).toLocaleString('en-US',{maximumFractionDigits:d})
 const percent=x=>number(100*x,2)+'%'
 const machine=(id,D)=>{
+ if(typeof id==='string'&&id.startsWith('towerp'))return D('Solar park ','太陽光発電所 ')+id.slice(5)
  if(typeof id==='string'&&id.startsWith('towert'))return D('Ridge tower ','発電塔 ')+id.slice(6)
  const m=/^(rover|builder|cell|solar)(\d+)$/.exec(id)
  if(!m||id==='solar0')return label(id,D)

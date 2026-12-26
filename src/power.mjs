@@ -1,3 +1,4 @@
+import {parkLights,parkLoss,parkRated,PARK} from './park.mjs'
 import {metalLoad,metalRates,metalMass} from './metallurgy.mjs'
 import {machineSpecs,role} from './machines.mjs'
 import {machineSpeed} from './machine-duty.mjs'
@@ -17,6 +18,8 @@ import {serviceLoads} from './services.mjs'
 import {reactorOutput,survival,CABLE,wire} from './reactor.mjs'
 import {winterRates,defaultAssumptions} from './winter-plant.mjs'
 import {driverLoads} from './driver-load.mjs'
+import {parkCut} from './park-parts.mjs'
+import {leadId} from './site-lead.mjs'
 import {lineLoads} from './logistics.mjs'
 import {gridRates,yardFlow} from './line-grid.mjs'
 import {yardView,liveYards} from './yards.mjs'
@@ -287,10 +290,55 @@ export const builderKW=machine=>driveWatts(machine,300+(machine?.watts||0))/1000
 // Shells for the mass driver are fired only between other batches.
 export const kilnBusy=w=>w.jobs.some(j=>j.p<1)||w.port?.work?.phase==='print'||
  w.maintenance?.active?.phase==='print'||w.lineWork?.phase==='print'
+// The common unregulated case can reuse a static group of PV readings
+// over many wheel ticks. A feeder rewrites its own PV entry, so bypass
+// this cache whenever a new circuit, yard or cell can share the object.
+const meterCache=new WeakMap()
+function reusableMeters(w,light,sun){
+ if(w.health||w.lines?.length||w.yards?.length||w.maintenance?.active||w.crew?.eva?.task)return
+ const q=meterCache.get(light)
+ if(!q||q.damage!==w.damage||q.local!==w.lunarOnly||q.eta!==w.winter.assumptions.pv||
+    q.aging!==w.winter.assumptions.aging||q.day!==!!sun.vis)return
+ for(let i=0;i<q.rows.length;i++){
+  const t=w.park.units[i],r=q.rows[i]
+  if(t.id!==r.id||t.cell!==r.cell||t.metres!==r.metres||t.pvDose!==r.dose||t.pvCycles!==r.cycles||
+     t.damage!==r.damage||t.plantDust||w.policy?.[r.key]?.when!==r.when)return
+ }
+ return q
+}
+function parkMeters(w,sun,light){
+ const cached=reusableMeters(w,light,sun)
+ if(cached)return cached
+ const pv={},a=w.winter.assumptions
+ let imported=0,local=0
+ for(let i=0;i<w.park.units.length;i++){
+  const t=w.park.units[i]
+  if(!t.ready)continue
+  const key='tower'+t.id,earth=t.cell==='earth',incident=P.SOLAR*PARK.area*light[i].light/1000
+  const eta=parkRated(t.cell,a.pv)/(P.SOLAR*PARK.area/1000)
+  const aged=Math.exp((-(t.pvDose||0)/25-(t.pvCycles||0)/500)*a.aging)
+  const factor=eta*aged*opticalClear(t.plantDust)*(1-(t.damage||0))
+  const gross=scheduled(w,key,sun)&&!(earth&&w.lunarOnly)?incident*factor*efficiency(w,key):0
+  const drive=Math.min(gross,PARK.drive),loss=parkLoss(gross-drive,t.metres)
+  const sent=gross-drive-loss,net=sent*(1-(w.damage||0)),reflected=incident*.12
+  pv[t.id]={...light[i],incident,gross,reflected,heat:incident-reflected-gross,drive,loss,net,busLoss:sent-net,efficiency:factor}
+  if(earth)imported+=net
+  else local+=net
+ }
+ const q={pv,imported,lunar:local}
+ if(!w.health&&!w.lines?.length&&!w.yards?.length&&!w.maintenance?.active&&!w.crew?.eva?.task&&
+   !w.park.units.some(t=>t.plantDust)){
+  const rows=w.park.units.map(t=>({id:t.id,cell:t.cell,metres:t.metres,dose:t.pvDose,cycles:t.pvCycles,
+   damage:t.damage,key:'tower'+t.id,when:w.policy?.['tower'+t.id]?.when}))
+  meterCache.set(light,{...q,rows,damage:w.damage,local:w.lunarOnly,eta:a.pv,aging:a.aging,day:!!sun.vis})
+ }
+ return q
+}
 export function rates(w,sun=w.sun,temp=w.temp,half=0,sources){
  const {n,units,parts,faces}=layout(w)
- const loads=[],mirrors=[],tracking={},pv={},pass={}
- let film=0,solarHeat=0,panels=0,lunar=0
+ const loads=[],mirrors=[],tracking={},pass={}
+ let pv={}
+ let film=0,solarHeat=0,panels=0,lunar=0,earthPark=0
  const clear=c=>(1-(c?.damage||0))*Math.exp(-(c?.plantDust?.[0]||0))
  const net=w.lunarOnly?0:1-(w.damage||0)
  for(const c of faces){
@@ -313,6 +361,12 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0,sources){
  for(const t of w.winter?.towers||[])if(t.ready){
   pv[t.id]=lunarPanel(w,t,sun,pass)
   lunar+=pv[t.id].net
+ }
+ if(w.park?.units.some(t=>t.ready)){
+  const park=parkMeters(w,sun,parkLights(w,sun))
+  if(!lunar&&!Object.keys(pv).length)pv=park.pv
+  else Object.assign(pv,park.pv)
+  lunar+=park.lunar;earthPark=park.imported
  }
  const capacity=rejection(w,sun,temp)
  // The onboard set occupies the service array bay in Intro. A packaged
@@ -361,11 +415,11 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0,sources){
  if(w.lines?.length){
   const tie=gridRates(w,pv,fission,load)
   feeders=tie.feeders
-  lunar+=tie.delta
+  lunar+=tie.delta-(tie.imported||0);earthPark+=tie.imported||0
   lineLoads(w,load)
  }
  let gen=w.lunarOnly?lunar:(1-(w.damage||0))*(service+(fission?.net||0)+
-  (remote||w.onboardOff?0:(n.reactor||0)*-specs.reactor.kw)+panels*specs.solar.area*P.panel({vis:1})+film)+lunar
+  (remote||w.onboardOff?0:(n.reactor||0)*-specs.reactor.kw)+panels*specs.solar.area*P.panel({vis:1})+film)+lunar+earthPark
  const industry=industryLoads(w,sun,load,base)
  const metal=metalLoad(w,load,base)
  const factories=w.factories?.length?factoryLoads(w,load,base,temp):null
@@ -381,6 +435,12 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0,sources){
  if(industry.rack&&!operational(w,'rack'))industry.rack.kw=0
  serviceLoads(w,sun,load)
  if(w.driver)driverLoads(w,load)
+ if(w.lineWork?.park&&w.lineWork.phase==='assemble'){
+  const j=w.lineWork,t=w.park.units.find(t=>t.id===j.id),builder='builder'+j.who
+  const live=scheduled(w,leadId(w))&&operational(w,leadId(w))&&scheduled(w,builder)&&operational(w,builder)
+  const kw=live?.4+builderKW(w.metal.builders[j.who])+(t.phase==='fill'?parkCut(w,j.builderKg).watts/1000:0):0
+  load('parkBuild','builder',kw+parkLoss(kw,t.length))
+ }
  if(w.ryugu?.phase==='missed'||w.ryugu?.phase==='preparing'&&w.ryugu.route!=='earth'&&w.t<w.ryugu.start)load('expedition','expedition',.025)
  if(e.sieve)load('sieve','sieve',w.raw>0&&operational(w,'sieve')?PLANT.sieve:0)
  if(e.science)load('science','science',.05)
@@ -516,6 +576,7 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0,sources){
   if(remote&&e.reactor)sources.push({kind:'fission',kw:(fission?.net||0)*net})
   for(const c of w.cells)if(c.k==='pv')sources.push({kind:'pv',id:c.id,kw:pv[c.id].net})
   for(const t of w.winter?.towers||[])if(t.ready)sources.push({kind:'tower',id:t.id,kw:pv[t.id].net})
+  for(const t of w.park?.units||[])if(t.ready)sources.push({kind:'park',id:t.id,kw:pv[t.id].net})
   if(e.rfc)sources.push({kind:'rfc',kw:winter?.output||0})
  }
  // Subtracting recovered heat and adding fuel power can leave a one-ulp

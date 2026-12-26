@@ -1,3 +1,4 @@
+import {parkContact} from './park-space.mjs'
 // An observer's short, unpowered roll-out from a received reading. No
 // control, terrain write, power draw, route selection or clock advance.
 import {wheel,sky,terrainLight} from './physics.mjs'
@@ -29,7 +30,7 @@ function contact(w,p,x,y){
  if(person?.phase==='outside'&&inward(person,1.02)&&Math.abs(person.z-ground(x,y,w))<1.2)return 'person'
  if(w.lines?.some(l=>l.kind==='rail'&&l.ready&&l.carts.some(c=>inward(position(l,c.s),railClearance))))return 'rail'
  if(w.rovers.length>1&&roverContact(w,p,x,y))return 'vehicle'
- if(landerWall(x,y)||townBlocked(w,x,y)||inward(w.fission,1.23)||w.winter?.towers.some(t=>inward(t,1.3))||
+ if(landerWall(x,y)||townBlocked(w,x,y)||inward(w.fission,1.23)||parkContact(w,x,y,.55,p)||w.winter?.towers.some(t=>inward(t,1.3))||
   w.landers.some(l=>inward(l,footprint(l.tier)+.53))||inward(landedGuest(w),2.13))return 'structure'
 }
 

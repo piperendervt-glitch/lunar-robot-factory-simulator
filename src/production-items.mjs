@@ -23,7 +23,7 @@ export const metalGroups=[
  ['Plant','プラント',['radiator','shell']],
  ['Glass','ガラス',['glass','darkGlass','glassBlock','lens','blank']],
  ['Fibre','繊維',['fiber','glassFiber','cloth','brace','insulation','jacket','shellWrap','nozzle']],
- ['Vacuum coating','真空蒸着',['silicon','dose','pv','reflector','crucible']],
+ ['Vacuum coating','真空蒸着',['silicon','dose','pv','sailPV','reflector','crucible']],
  ...machineTabs
 ]
 const products={rollCore:'laminations',blendCore:'laminations',chillCore:'laminations',steelTest:'coreStrip',

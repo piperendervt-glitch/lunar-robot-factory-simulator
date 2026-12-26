@@ -44,7 +44,7 @@ export const metalMass={
  cable:3.7,wheel:8,link:4,frame:12,gear:4,rail:6,beam:10,column:10,tie:3,
  bolt:.5,wedge:.5,radiator:4,shell:8,tool:1,blade:2,
  glass:15,darkGlass:15,glassBlock:15,lens:10,blank:10,residue:1,
- fiber:1,cloth:.1,brace:3,insulation:1,shellWrap:2,silicon:1,dose:1,pv:28,reflector:19
+ fiber:1,cloth:.1,brace:3,insulation:1,shellWrap:2,silicon:1,dose:1,pv:28,sailPV:16.3,reflector:19
 }
 export const imported={...vitaminMass,anode:METAL.anode,nozzle:1,crucible:2,controller:2,harness:1,dopant:1}
 const names={
@@ -132,6 +132,9 @@ export const recipes={
  pv:process('Thin-film PV · 6 m²','薄膜セル・追尾架台 6 m²',['coater','lathe'],
   {glass:1,silicon:.1,aluminium:.1,dose:.05,cloth:1,rod:6,cable:1,controller:1,harness:1},
   [step('coat',3,18e6,.7),step('cut',1.5,2.7e6),mount],{output:{pv:1,residue:.05}}),
+ sailPV:process('Hanging solar panel · 6 m²','つり下げパネル 6 m²',['coater','lathe'],
+  {glass:1,silicon:.1,aluminium:.1,dose:.05,cloth:1,rod:1},
+  [step('coat',3,18e6,.7),step('cut',1.5,.45e6),mount],{output:{sailPV:1,residue:.05}}),
  reflector:process('Al mirror · 4 m²','アルミ鏡・追尾架台 4 m²',['coater','lathe'],
   {blank:1,aluminium:.02,rod:5.99,controller:1,harness:1},
   [step('coat',3,3.6e6,.7),step('cut',1.5,5.99*.45e6),mount],{output:{reflector:1,residue:.01}})

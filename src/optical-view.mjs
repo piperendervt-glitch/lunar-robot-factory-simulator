@@ -126,7 +126,7 @@ function grainShader(sh){
 // A varying thin-film thickness t and internal incidence change the optical
 // path 2 n t cos(theta). Use three broad bands with destructive interference
 // at zero phase. The colour is illustrative and never changes cell output.
-export function paneMaterial(mirror){
+export function paneMaterial(mirror,gridFilter=''){
  const panel=new T.MeshStandardMaterial({color:mirror?0xedf0f1:0x1b2030,
   metalness:mirror?.94:0,roughness:mirror?.105:.22})
  const uniforms={transmission22:{value:1},image22:{value:null},planar22:{value:false}}
@@ -152,8 +152,8 @@ export function paneMaterial(mirror){
     float path=2.*t*sqrt(1.8*1.8-1.+mu*mu);
     vec3 coating=.5-.5*cos(path*6.2831853/vec3(650.,550.,450.));
     vec2 pitch=paneUV*vec2(28.,4.);
-    vec2 line=abs(fract(pitch+.5)-.5),aa=min(vec2(.45),fwidth(pitch));
-    vec2 grid=(1.-smoothstep(vec2(.004),vec2(.015)+aa,line))*(1.-smoothstep(vec2(.07),vec2(.32),aa));
+    ${gridFilter||`vec2 line=abs(fract(pitch+.5)-.5),aa=min(vec2(.45),fwidth(pitch));
+    vec2 grid=(1.-smoothstep(vec2(.004),vec2(.015)+aa,line))*(1.-smoothstep(vec2(.07),vec2(.32),aa));`}
     // A coated cell gives back only a few percent of the light: nearly black,
     // with a trace of blue. The fine metal grid is what one sees.
     diffuseColor.rgb=vec3(.008,.009,.012)+coating*vec3(.013,.017,.027);

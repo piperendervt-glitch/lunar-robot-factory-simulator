@@ -201,12 +201,14 @@ function thermometer(){
 import {lunar} from './regolith.mjs'
 import {solarShader,solarMaps,contactField,rimBounce,basinShadows,spread as solarSpread} from './shadows.mjs'
 import {gravelShader,surfaceDetail,surveyDetail} from './gravel.mjs'
-import {terrainMesh,N,putHeight,drawnHeight,faceNormals} from './ground-grid.mjs'
+import {terrainMesh,N,putHeight,drawnHeight,ringHeight,faceNormals} from './ground-grid.mjs'
 import {stoneField} from './stones.mjs'
 import {rayDevice,RayScene,probe} from './ray-trace.mjs'
 import {opaque} from './ray-scene.mjs'
 import {distantRelief,surveyNormals,surveySlope} from './winter-relief.mjs'
 import {winterView} from './winter-view.mjs'
+import {parkView} from './park-view.mjs'
+import {parkClimb,parkRack} from './park-pose.mjs'
 import {lineView} from './line-view.mjs'
 import {townView} from './town-view.mjs'
 import {openTrench} from './underground-view.mjs'
@@ -427,7 +429,8 @@ function landscape(s){
  // Behind the terrain. Its centre follows the camera without parallax.
  const earth=distantEarth(1000*Math.tan(.95*pi/180))
  put(earth)
- return {terrain,earth,reshape,contact,nearDetail,basin}
+ const support=(x,y,z)=>ringHeight(p,terrain.children[0]?.geometry.attributes.position,x-ox,y-oy,z)
+ return {terrain,earth,reshape,contact,nearDetail,basin,support}
 }
 export function view(canvas){
  let seed=554;const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
@@ -440,7 +443,7 @@ export function view(canvas){
  cam.up.set(0,0,1);scene.background=new T.Color(0)
  if(__QA__)globalThis.rtScene={renderer,scene,cam,T,rayDevice,RayScene,probe,opaque}
  const suitView=helmetView(scene,renderer)
- const {terrain,earth,reshape,contact,nearDetail,basin}=landscape(scene)
+ const {terrain,earth,reshape,contact,nearDetail,basin,support}=landscape(scene)
  let prepare,lighting,warm,goggles=false
  // Drawing for a headset, or getting its programs ready beforehand.
  const headed=()=>goggles||renderer.xr.isPresenting
@@ -1102,6 +1105,7 @@ export function view(canvas){
  }
  const drawReactor=reactorView({scene,add,make:fixedPart,group3,label,metal})
  const drawWinter=winterView({scene,base,add,make,group3,label,faceNormal,metal,...optics})
+ const drawPark=parkView({scene,metal,looseSoil,base,support})
  const drawLines=lineView(scene,metal,soil,base)
  const portHardware=spaceportView(scene,metal,shipLevel)
  const drawDriver=driverView(scene,metal),drawReceivers=receiverView(scene,metal)
@@ -1576,11 +1580,20 @@ export function view(canvas){
    const rest=()=>[v[0]-.014,v[1],v[2]+.59]
    let p=rest()
    if(ride){
-    v=[-.22,0,.82]
+    v=[-.22,0,.82+parkRack(ride)]
     const job=w.lineWork,truck=hand&&fleet[w.rovers.indexOf(ride)]
     if(truck){
      stance(truck,ride,ride.x,ride.y,ride.a)
      p=crewArm(hand,truck.o,v,rest())
+    }else if(job?.park&&job.phase==='assemble'){
+     const unit=w.park?.units.find(t=>t.id===job.id)
+     if(unit&&parkClimb(unit)!=null){
+      // Local travel is up the rail. Reach the splice shoe after the
+      // hoist clears the previous bay, then withdraw to climb past it.
+      const p0=unit.progress
+      const press=smooth((p0-.53)/.23)*(1-smooth((p0-.91)/.09))
+      p=mix(rest(),[v[0]+.562,.414,v[2]+.044],press)
+     }else p=rest()
     }else if(job?.town&&!ride.goal&&['unload','assemble'].includes(job.phase)){
      const bay=job.bays[0],a=Math.atan2(bay.y-ride.y,bay.x-ride.x)-ride.a
      const hand=job.phase==='unload'?.38:.43+1.48*job.q
@@ -1791,7 +1804,10 @@ export function view(canvas){
      }
     })
    }
-   if(f.bridge)f.bridge.visible=laying
+   if(f.bridge){
+    f.bridge.visible=laying
+    f.bridge.position.z=parkRack(r)
+   }
    const payload=laying&&r.load-(w.lineWork?.builderKg??w.lines.find(l=>l.id===w.lineWork?.id)?.builderKg??60)
    const podWrist=podHandling(w,f,r,road)
    crate.visible=!!(r.tools||r.freight&&r.freight.pod==null||r.installing||payload>.01&&!(laying&&hand)||(tower||kit||r.service==='lay'||r.service==='freightLay'||r.service==='reactor'&&!w.fission?.work?.soil)&&r.load)
@@ -2080,6 +2096,7 @@ export function view(canvas){
   cam.near=land&&!fixed?clamp(dist/72,.047,.36):.047
   reshape(w,land?goal:{x:0,y:0},density,wide)
   drawLines(land?w:null,land&&!fixed&&!u.clean?u.linePreview:null,cam.position,road)
+  drawPark(land?w:null,cam.position,road,direction,density,workers,fleet)
   drawDriver(land?w:null,cam.position,road,goal)
   drawReceivers(land?w:null,cam.position,road)
   drawPods(land?w.ryuguLog?.landings?.filter(p=>podOnGround(p)&&
@@ -2091,13 +2108,20 @@ export function view(canvas){
    light=terrainLight(s,goal.x,goal.y,z,w)
    const tower=w.winter?.towers.find(t=>t.ready&&Math.hypot(goal.x-t.x,goal.y-t.y)<3)
    high=light===1?1:terrainLight(s,goal.x,goal.y,z+Math.max(4.5,(tower?.height||0)+1.44),w)
+   if(high<1&&w.park?.units.length){
+    for(const t of w.park.units){
+     if(t.fallen||!t.ready&&!t.stages)continue
+     high=Math.max(high,terrainLight(s,t.x,t.y,t.baseZ+(t.ready?34:t.builtHeight),w))
+     if(high===1)break
+    }
+   }
    earthlit=s.earthEl>horizon(goal.x,goal.y,z,Math.atan2(s.earthDir[0],s.earthDir[1]),w)
   }
   sun.intensity=SENSOR*(Q?light:high)
   // The descent is traced too once the ship and the ground are prepared, but
   // it never starts a change of lighting itself.
   const traced=!!u.graphics?.rayTracing&&(land||detector.rays.state.admitted)&&!Q&&detector.rays.begin()
-  maps(direction,high>0&&!Q,headed()?{...u.graphics,solarDisc:false,traced}:{...u.graphics,traced:traced&&!!(detector.rays.state.features&2)})
+  maps(direction,high>0&&!Q,headed()?{...u.graphics,solarDisc:false,traced}:{...u.graphics,traced:traced&&!!(detector.rays.state.features&2)},land&&w.park?.units)
   if(land&&!Q)basin.update(w,goal,u.graphics.soft)
   contact.update(w,goal,fleet,land&&(!__QA__||u.contact!==false))
   const indirect=u.graphics?.bounce!==false

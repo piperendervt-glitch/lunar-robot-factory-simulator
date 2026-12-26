@@ -1,3 +1,4 @@
+import {parkFootprint} from './park-space.mjs'
 import * as T from 'three'
 import {lunar} from './regolith.mjs'
 import {solarShader} from './shadows.mjs'
@@ -153,7 +154,7 @@ export function covered(w,x,y){
  const pad=w.port
  if(pad&&Math.abs(x-pad.x)<1.6*SERVICE.tile&&Math.abs(y-pad.y)<1.6*SERVICE.tile)return true
  return landerWall(x,y)||townBlocked(w,x,y,.12)||w.landers?.some(l=>Math.hypot(l.x-x,l.y-y)<1.5)||
-  w.winter?.towers.some(t=>Math.hypot(t.x-x,t.y-y)<1)||!!w.fission&&Math.hypot(w.fission.x-x,w.fission.y-y)<1
+  parkFootprint(w,x,y,.12)||w.winter?.towers.some(t=>Math.hypot(t.x-x,t.y-y)<1)||!!w.fission&&Math.hypot(w.fission.x-x,w.fission.y-y)<1
 }
 
 export function stoneField(scene){
@@ -198,7 +199,7 @@ export function stoneField(scene){
   group.visible=show&&density>1
   if(!group.visible)return
   const now=[ox,oy,density,w.terrain.impacts?.length||0,w.buildings?.length||0,w.habitats?.length||0,w.landers?.length||0,
-   w.port?.x,w.port?.y,!!w.driver,w.winter?.towers.length||0].join()
+   w.port?.x,w.port?.y,!!w.driver,w.winter?.towers.length||0,w.park?.units.length?w.rev:0].join()
   if(now!==key){
    key=now
    const wanted=new Set()

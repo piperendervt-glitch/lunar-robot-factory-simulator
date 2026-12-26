@@ -1,3 +1,4 @@
+import {panelSections} from './park-space.mjs'
 // Direct sunlight and sight lines in deck coordinates. No camera state or
 // render-time mesh queries enter the heat or electrical balance.
 import {SOLAR,MIRROR,BLOCK,clamp,EARTH_DIR,horizon,terrainLight,SUN_RADIUS} from './physics.mjs'
@@ -139,6 +140,18 @@ function occluders(w,source,sun,target,slot,blocked,alone){
    plates.push({o:shipPanels[i],n:sun,u,v,half:1.5*scale,height:scale})
   }
  }
+ if(!alone&&w.park?.units.length){
+  const ray=sun?worldRay(w,sun):[w.sun.x,w.sun.y,w.sun.z]
+  const az=Math.atan2(ray[0],ray[1]),a=Math.sin(az),b=Math.cos(az)
+  const local=(x,y,z)=>deckSun(w,{x,y,z})
+  for(const t of w.park.units)if(!t.fallen&&(t.panels||t.ready)){
+   for(const [mid,half,low,high] of panelSections(t)){
+    const z=(low+high)/2
+    const o=bodyPoint(w,[t.x+1.2*a+mid*b+z*(t.tiltX||0),t.y+1.2*b-mid*a+z*(t.tiltY||0),t.baseZ+z])
+    plates.push({o,n:local(a,b,0),u:local(b,-a,0),v:local(0,0,1),half,height:(high-low)/2})
+   }
+  }
+ }
  if(w.winter?.towers.length&&!alone)for(const t of w.winter.towers){
   if(!t.ready||t===source)continue
   const o=ridgePoint(w,t),foot=ridgePoint(w,t,ground(t.x,t.y,w))
@@ -213,11 +226,16 @@ function sameScene(s,w,x,y,z){
     s.furnace!==e.furnace||s.sieve!==e.sieve||s.rails!==e.rails||
     s.cells.length!==w.cells.length||s.rev!==w.rev||s.terrain!==w.terrain?.rev||
     s.buildings!==w.buildings?.length||s.yards!==attitudes(w)||s.rooms.length!==(w.habitats?.length||0)||
-    s.towers.length!==(w.winter?.towers.length||0))return false
+    s.park.length!==(w.park?.units.length||0)||s.towers.length!==(w.winter?.towers.length||0))return false
  for(let i=0;i<s.cells.length;i++){
   const a=s.cells[i],b=w.cells[i]
   if(a.id!==b.id||a.k!==b.k||a.x!==b.x||a.y!==b.y||a.z!==b.z||a.h!==b.h||
      a.dx!==b.slide?.x||a.dy!==b.slide?.y||a.aim!==b.aim)return false
+ }
+ for(let i=0;i<s.park.length;i++){
+  const a=s.park[i],b=w.park.units[i]
+  if(a.ready!==b.ready||a.panels!==b.panels||a.fallen!==b.fallen||a.x!==b.x||a.y!==b.y||
+     a.baseZ!==b.baseZ||a.tiltX!==b.tiltX||a.tiltY!==b.tiltY)return false
  }
  for(let i=0;i<s.towers.length;i++){
   const a=s.towers[i],b=w.winter.towers[i]
@@ -232,6 +250,7 @@ function scene(w,x,y,z){
  return {x,y,z,roll:w.roll,pitch:w.pitch,sink:w.sink,rev:w.rev,terrain:w.terrain?.rev,
   solar:e.solar,reactor:e.reactor,remote:w.realism?.remote,furnace:e.furnace,sieve:e.sieve,rails:e.rails,
   cells:w.cells.map(b=>({id:b.id,k:b.k,x:b.x,y:b.y,z:b.z,h:b.h,dx:b.slide?.x,dy:b.slide?.y,aim:b.aim})),
+  park:w.park?.units.map(({x,y,ready,panels,fallen,baseZ,tiltX,tiltY})=>({x,y,ready,panels,fallen,baseZ,tiltX,tiltY}))||[],
   towers:w.winter?.towers.map(t=>({x:t.x,y:t.y,height:t.height,ready:t.ready}))||[],
   buildings:w.buildings?.length,yards:attitudes(w),rooms:w.habitats?.map(h=>h.inflate)||[]}
 }

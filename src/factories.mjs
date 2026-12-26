@@ -11,7 +11,8 @@ const localKeys=('T bed kw cycles hold paused job ready last slag dumped spent a
  'nozzle spentNozzles processed ironMade oxygenMade glassMade fiberMade tiesMade energy firstCharge doubled lastRate sustained').split(' ')
 const local=new Set([...localKeys,'stock'])
 function privateMetal(m){
- const out={stock:{iron:m.stock.iron}}
+ // Saves include the panel bin on every line. The panels themselves stay at the dock.
+ const out={stock:{iron:m.stock.iron,sailPV:0}}
  for(const k of localKeys)if(m[k]!==undefined)out[k]=m[k]
  if(!out.ready)delete out.ready
  return out
@@ -107,7 +108,7 @@ export function factoryCommand(w,action,id,value){
    const c=w.cells.find(a=>a.id===ids[k])
    c.factory=f.id
    if(k==='lMre'&&c.machine.bath){
-    Object.assign(f.metal,cooledBath(c.machine,w.t))
+    Object.assign(f.metal,privateMetal(cooledBath(c.machine,w.t)))
     delete c.machine.bath;delete c.machine.bathAt
    }
    if(k==='lGlass'&&c.machine.tipLeft!=null)f.metal.nozzle=c.machine.tipLeft

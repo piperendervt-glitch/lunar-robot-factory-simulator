@@ -144,6 +144,7 @@ export function catalogEntries(w,section,{D,ja,stone,name,descriptions={}}){
   earth()
  }
  if(section==='power'){
+  link('solarPark','Solar park','太陽光発電所','34 m trackers · compare shade and output','高さ34 mの追尾パネル・配置と影を比較')
   link('fission','Fission site','原子炉・線量','Power line and shielding','送電と遮蔽')
   link('power','Grid','電力計画','Generation and storage','発電と蓄電')
   link('route:grid','Feeder','連系線','Lunar Al · DC / AC','月で作ったアルミ線・地表 / 架空・直流 / 交流')
@@ -198,7 +199,7 @@ export function catalogRows(w,u,section,ui,filter='all',query=''){
  }
  return list
 }
-const linkSymbol=cmd=>({earth:'earth',supply:'earth',power:'power',fission:'power',sky:'sky',rooms:'base',station:'settings',metals:'lab',survey:'goal',industry:'lab'}[cmd.split(':')[0]]||'menu')
+const linkSymbol=cmd=>({earth:'earth',supply:'earth',power:'power',solarPark:'power',fission:'power',sky:'sky',rooms:'base',station:'settings',metals:'lab',survey:'goal',industry:'lab'}[cmd.split(':')[0]]||'menu')
 export function catalogResults(w,u,section,ui,filter,query){
  const {D,button,ico}=ui
  const list=catalogRows(w,u,section,ui,filter,query)
@@ -398,9 +399,11 @@ export function searchIndex(w,{D,name,ja,stone}){
  for(let i=0;i<w.equipment.builder;i++)add('inspect:builder:'+i,itemName('builder',ja)+' '+builderLabel(i),D('Builder','結合ロボット'),'builder 結合機 '+builderLabel(i))
  for(const [k,n] of Object.entries(w.equipment))if(n&&items[k])add('inspect:equipment:'+k,itemName(k,ja),D('Deck','船上'),itemName(k,!ja))
  add('inspect:equipment:radio',D('Base radio','基地通信'),D('Earth','地球との窓口'))
+ for(const t of w.park?.units||[])add('inspect:park:'+t.id,D('Solar park ','太陽光発電所 ')+t.id,D('Power','電力'))
  for(const [i] of w.landers.entries())add('inspect:lander:'+i,D('Lander ','着陸船 ')+(i+1),D('Logistics','物流'))
  for(const c of everyCell(w))add('inspect:cell:'+c.id,(c.k?name(c.k):stone.name(c.shape))+' #'+c.id,yardOf(w,c.id)?D('Separate frame','離れたフレーム'):D('Cell','セル'),c.k)
  for(const s of w.sites)if(s.m)add('inspect:site:'+s.id,D('Dig site','採掘点')+' #'+s.id,(s.ice?D('Ice ','氷 '):'')+Math.floor(s.m)+' kg')
+ add('solarPark',D('Solar park','太陽光発電所'),D('Build','建設'),'太陽光発電所 大型パネル ソーラーパネル solar park farm 34 m')
  add('rooms:0',D('Arrival checklist','受け入れ準備 点検表'),D('Habitat','居住'))
  add('ops',D('Chip reserves','チップの備蓄'),D('More','運営'))
  for(const k of Object.keys(specs))add(permitted(w,'kit:'+k)?'kit:'+k:k==='reactor'&&w.realism.remote?'fission':'goals',name(k),D('Build','建設'),k)

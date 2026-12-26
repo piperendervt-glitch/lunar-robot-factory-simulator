@@ -183,6 +183,17 @@ export function reportSymbols(w){
   deck('equipment',key,x,-1.92,1.61,width,.8,.92)
  for(const {id,index=0,x,y,z} of winterBays)if(w.equipment[id]>index)
   deck('equipment',id,x,y,z-.25,.8,.5,.5)
+ for(const t of w.park?.units||[])if(t.installedKg||t.ready){
+  const {x,y,id,baseZ:z}=t
+  result.push({type:'tower',id,x,y,z,h:1,width:9,depth:9})
+  if(t.fallen){
+   const d=t.reach/2
+   result.push({type:'tower',id,x:x+t.fallX*d,y:y+t.fallY*d,z,h:1.4,width:12,depth:2*d,a:-Math.atan2(t.fallX,t.fallY)})
+  }else{
+   result.push({type:'tower',id,x,y,z,h:t.builtHeight||1.4,width:1.2,depth:1.2})
+   if(t.panels)result.push({type:'tower',id,x,y,z:z+30-t.panels/2,width:12,depth:.12,h:t.panels/2,a:-w.sun.az})
+  }
+ }
  for(const t of w.winter?.towers||[]){
   const pose=towerPose(t)
   if(!pose.placed)continue

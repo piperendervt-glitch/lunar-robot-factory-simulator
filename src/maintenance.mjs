@@ -1,3 +1,4 @@
+import {parkContact,parkHandle} from './park-space.mjs'
 // Jobs are explicit orders, never generated from a wear threshold. One shared
 // tool set. The parts store is at the intake, not at the vehicle in the field.
 import {clamp,cruise,E_SINTER,MOON,wheel} from './physics.mjs'
@@ -86,6 +87,13 @@ function access(w,id,from){
  if(r){
   const d=near(r,from)||1
   return {x:r.x+.51*(from.x-r.x)/d,y:r.y+.51*(from.y-r.y)/d,z:ground(r.x,r.y,w)+.66}
+ }
+ if(id.startsWith('towerp')){
+  const t=w.park?.units.find(t=>t.ready&&'tower'+t.id===id)
+  if(!t)return null
+  // Service drawer on the outward face of the NE ballast bin.
+  const foot=t.feet?.[3],x=t.x+4,y=t.y+4
+  return {x,y:y+parkHandle.y,z:(foot?.z??ground(x,y,w))+parkHandle.z}
  }
  if(id.startsWith('cell')){
   const c=w.cells.find(c=>c.id===Number(id.slice(4)))
@@ -185,7 +193,7 @@ function check(w,j){
  if(a){
   if(!b){
    const port=access(w,target,a)
-   if(!port||port.y> -1||port.z-ground(port.x,port.y,w)>1.32)return 'range'
+   if(!port||!target.startsWith('towerp')&&port.y> -1||port.z-ground(port.x,port.y,w)>1.32)return 'range'
   }
   // An explicit service order can wake a parked helper. Do not lose a
   // suspended digging pass, haul, or demonstration to a rescue order.
@@ -301,6 +309,9 @@ function approach(w,j,a){
  const b=rover(w,j.target)
  if(!b){
   const p=access(w,j.target,a)
+  // The chassis stops north of the bin. From 0.91 m the arm pivot is
+  // 0.62 m away horizontally, before steering error and cross-slope.
+  if(p&&j.target.startsWith('towerp'))return sendService(w,a,{x:p.x,y:p.y+.91,tight:true})
   if(!p||p.y> -1||p.z-ground(p.x,p.y,w)>1.32)return false
   return sendService(w,a,{x:p.x,y:Math.min(-2.1,p.y-.65)})
  }
@@ -653,7 +664,7 @@ export function pullTow(w,r,x,y,drag){
  const obstacle=(o,d)=>o&&near(p,o)<d&&near(p,o)<near(b,o)
  if(p.y> -3.45&&Math.abs(p.x+1)<1.2&&Math.abs(p.x+1)>.12||
   w.rovers.some(o=>o!==r&&o!==b&&obstacle(o,chassis))||obstacle(w.fission,1.23)||
-  w.winter?.towers.some(t=>obstacle(t,1.3))||podBlocked(w,p.x,p.y,.53)||
+  parkContact(w,p.x,p.y,.55,b)||w.winter?.towers.some(t=>obstacle(t,1.3))||podBlocked(w,p.x,p.y,.53)||
   w.landers.some(l=>obstacle(l,footprint(l.tier)+.53))||obstacle(landedGuest(w),2.13)||
   Math.abs(ground(p.x,p.y,w)-ground(b.x,b.y,w))>p.travel*.2+1e-9)return false
  b.x=p.x;b.y=p.y;b.a=Math.atan2(y-p.y,x-p.x)

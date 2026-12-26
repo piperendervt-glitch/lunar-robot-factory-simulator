@@ -1,3 +1,5 @@
+import {parkState,parkStep,checkPark} from './park.mjs'
+import {parkContact} from './park-space.mjs'
 import {vehicle,vehicleMass,roverSpec,roverModel,capacity} from './rover.mjs'
 import {estimatePath,roverSolar} from './rover-field.mjs'
 import {runField,orderField,clearOrders} from './field-orders.mjs'
@@ -45,6 +47,7 @@ import {localDesk,crewControl,residentInterval,residentStep,copyCrew} from './re
 import {habitatCommand,habitatInterval,habitatStep} from './habitat.mjs'
 import {winterState,winterInterval,winterStep,winterMass,winterCommand} from './winter-plant.mjs'
 import {startTower,towerArm,payTowerCable} from './ridge.mjs'
+import {startPark,dispatchPark,parkArm,parkCable,parkInterval,parkWorkStep} from './park-work.mjs'
 import {startLine,lineArm,lineFurnace,sinterLine,changeCrew} from './line-build.mjs'
 import {repairLine,stripLine} from './line-repair.mjs'
 import {lineInterval,lineStep} from './logistics.mjs'
@@ -151,7 +154,7 @@ export function init({tier,items,roverSpec:single,roverSpecs:input=single,seed=G
  realism:flags,economy:q.economy,accounts:newAccounts(initial,q.landed,q.economy.adjusted),port:newPort(),
  spares:initial.parts*freight.parts.mass+initial.spares*freight.spares.mass,kitLocal:0,
  ties:initial.tie,batch:0,members:[],
- winter:winterState(),kwh:0,lunarOnly:false,lunar:0,lunarKwh:0,iceBeam:0,iceKwh:0,store:equipment.battery*PLANT.store,cool:1,temp:0,sun:null,
+ winter:winterState(),park:parkState(),kwh:0,lunarOnly:false,lunar:0,lunarKwh:0,iceBeam:0,iceKwh:0,store:equipment.battery*PLANT.store,cool:1,temp:0,sun:null,
  cargo:{film:initial.film,mirror:initial.mirror},policy:{},tracking:{},credits:q.remaining,cores:initial.core,order:null,landers:[],
  made:0,free:!canTrain(initial,rovers[0]?.spec),delivered:0,finish:0,aiAuto:false,progress:0,
  roll:0,pitch:0,sink:0,tip:null,debris:[],lost:[],broken:[],stress:0,pulse:0,rev:0,events:[],assembly:false}
@@ -175,6 +178,7 @@ export function init({tier,items,roverSpec:single,roverSpecs:input=single,seed=G
 }
 // Earlier single-clock saves have neither per-circuit rates nor cargo.
 export function restorePower(w){
+ w.park??=parkState()
  w.operator??={seen:{},spoken:[],pending:[]}
  w.completions??=[]
  w.buildings??=[];w.habitats??=[];w.blueprints??=[]
@@ -192,6 +196,13 @@ export function restorePower(w){
  }
  // Goods added since the save was written, also in reports on their way.
  for(const b of [w,w.downlink?.report,...w.downlink?.queue.map(p=>p.body)||[]])if(b?.economy){
+  if(b.metal?.stock)b.metal.stock.sailPV??=0
+  for(const f of b.factories||[])if(f.metal?.stock)f.metal.stock.sailPV??=0
+  for(const key of ['earthFeet','earthHub','earthMast','earthWing','earthArray']){
+   b.economy.prices[key]??=economy(b.realism||w.realism).prices[key]
+   if(b.equipment)b.equipment[key]??=0
+   if(b.plan?.items)b.plan.items[key]??=0
+  }
   b.economy.prices.feeder??=economy(b.realism||w.realism).prices.feeder
   if(b.equipment)b.equipment.feeder??=0
   migrateShells(b)
@@ -1598,7 +1609,8 @@ function drive(w,r,i,keys,powerShare,bus){
   if(!r.goal&&!r.dig)return collect(w,r,i,DT*powerShare,go,plan,event)
  }else if(service==='line'){
   if(!r.goal&&!scheduled(w,'builder'+w.lineWork.who)){r.watts=60;return}
-  if(!r.goal)return (w.lineWork.town?townArm:lineArm)(w,r,DT*powerShare,sendService,armEvent)
+  if(!r.goal)return (w.lineWork.park?parkArm:w.lineWork.town?townArm:lineArm)(w,r,DT*powerShare,sendService,armEvent)
+  if(w.lineWork.park)parkCable(w,r)
  }else if(service==='tower'){
   if(!r.goal)return towerArm(w,r,DT*powerShare,sendService,armEvent)
   if(payTowerCable(w,r)===false){r.v=r.w=r.pull=0;r.watts=60;return stalled(w,r)}
@@ -1770,11 +1782,16 @@ function drive(w,r,i,keys,powerShare,bus){
   if(hitRail.fault!=='collision')record(w,'failure','line'+hitRail.id,'collision')
   hitRail.fault='collision';hitRail.faultAt=struck.s;r.damage=1
  }
+ const foundation=parkContact(w,nextX,nextY,.55,r)
  const hit=contact?'walker':hitRail?'rail':townBlocked(w,nextX,nextY)?'town':
   w.rovers.length>1&&roverContact(w,r,nextX,nextY)?'rover':blocked(w.fission,travelClearance.fission)?'fission':
-  w.winter?.towers.some(t=>blocked(t,travelClearance.tower))?'tower':
+  w.winter?.towers.some(t=>blocked(t,travelClearance.tower))?'tower':foundation?'park':
   w.landers.some(l=>blocked(l,footprint(l.tier)+travelClearance.lander))?'lander':
   blocked(landedGuest(w),travelClearance.guest)?'guest':w.debris.length&&!r.remote&&debrisBlocked(w,r,nextX,nextY)?'debris':''
+ if(hit==='park'&&impactSpeed){
+  const force=impactForce(m,impactSpeed)*Math.sign(impactSpeed)
+  checkPark(w,foundation,force*hx,force*hy)
+ }
  if(hit||r.remote&&impactSpeed&&pilotBlocked(w,r,nextX,nextY)||tow&&!pullTow(w,r,nextX,nextY,tow))r.v=0
  else{r.x=nextX;r.y=nextY}
  if(depth){
@@ -1813,7 +1830,10 @@ function drive(w,r,i,keys,powerShare,bus){
  }else if(r.goal){
   // Allow detours and turning. Detect both wheelspin and circling without
   // getting one terrain sample closer to the destination.
-  const destination=w.fieldControl&&r.path?.length?r.path[0]:r.path?.find(p=>p.via)||r.goal
+  // A construction trip may spend minutes following a crater rim away
+  // from its ultimate destination. Test progress against the next bend.
+  const waypoint=w.fieldControl||w.lineWork?.park&&r.service==='line'
+  const destination=waypoint&&r.path?.length?r.path[0]:r.path?.find(p=>p.via)||r.goal
   const progress=near(r.check,destination)-near(r,destination)
   const wall=nextX!==freeX||nextY!==freeY
   if(progress>=1/SCALE||depth&&progress>0)r.check={x:r.x,y:r.y,t:w.t}
@@ -2464,7 +2484,7 @@ function moving(w,keys,sampled){
  const live=id=>!w.health&&!w.metal?.proven?.lBuilder&&!w.metal?.proven?.lRover||available(w,id)
  return !!(j?.p>=1&&!j.stuck&&live('builder'+j.who)&&live('core')&&scheduled(w,'builder'+j.who)&&(!need||(bus??=rates(w)).builder)||
   w.rovers.some((r,i)=>!r.coldBoard&&!r.serviced&&(r.service!=='maintenance'||r.goal)&&
-   r.retreat!=='wait'&&!r.waitDock&&!r.recharging&&(!r.unloading||r.tipping)&&!(r.service==='line'&&!r.goal&&(w.lineWork?.phase==='print'||siteRunning(w.lineWork)||!scheduled(w,'builder'+w.lineWork.who)&&r.watts===60))&&
+   r.retreat!=='wait'&&!r.waitDock&&!r.recharging&&(!r.unloading||r.tipping)&&!(r.service==='line'&&!r.goal&&(w.lineWork?.phase==='print'||siteRunning(w.lineWork)||w.lineWork?.park&&w.lineWork.phase==='assemble'||!scheduled(w,'builder'+w.lineWork.who)&&r.watts===60))&&
    (!(r.dig&&r.stroke!=null)||i===(keys[2]||0)&&!r.service&&!w.aiAuto&&(keys[0]||keys[1]))&&
    live('rover'+i)&&scheduled(w,'rover'+i)&&
    (movingTool(r)||r.operation||i===(keys[2]||0)&&(keys[0]||keys[1])||r.service&&!r.stalled||r.v||r.w||r.pull||r.hold||r.ramp||r.loading||r.installing||r.goal||r.dig||r.grade||r.grip||
@@ -2539,6 +2559,7 @@ function interval(w,start,fast,forecast=false){
   if(!forecast&&w.lines?.length)lineInterval(w,s,until)
   if(!forecast)lineFurnace(w,s,until)
   if(!forecast)siteInterval(w,s,until)
+  if(!forecast&&w.lineWork?.park)parkInterval(w,s,until)
   if(!forecast&&w.driver)driverInterval(w,s,until)
   if(!forecast){
    habitatInterval(w,s,until)
@@ -2691,6 +2712,7 @@ function integrate(w,s,tick,keys){
    if(r.machine&&r.w&&Math.hypot(x-r.x,y-r.y)>0)r.travelled=true
   }
  }
+ if(s.parkWork)parkWorkStep(w,s,dt,tick===s.end,sendService,event)
  if(carriage&&!s.rates.builder)w.jobs[0].v=0
  if(s.fast){
   if(w.pilot?.kind==='builder'&&(carriage||!(w.jobs[0]?.p>=1)))pilotBuilder(w,s.rates,build)
@@ -2789,6 +2811,7 @@ export function advanceTicks(w,ticks,controls=[0,0],stop){
   const keys=w.radio&&!w.tip&&!localDesk(w)?radioSteer(w,controls):
    delayedField(w)?fieldSteer(w,controls):controls
   if(!w.tip&&w.maintenance)dispatchMaintenance(w)
+  if(!w.span&&!w.lineWork&&(w.park?.job||w.park?.queue?.length))dispatchPark(w,sendService)
   if(w.fieldControl&&!w.tip)for(const [i,r] of w.rovers.entries())if(r.fieldTask||r.queue){
    const steering=(keys[2]||0)===i&&(keys[0]||keys[1])&&!r.service&&!r.serviced&&!r.retreat&&!r.remote&&!r.unloading&&!r.aligning&&!r.freight&&!r.quarry
    if(steering&&r.operation!=='cut')clearOrders(w,r)
@@ -2819,6 +2842,7 @@ export function advanceTicks(w,ticks,controls=[0,0],stop){
   if(w.health&&!w.tip)beginReliability(w,s)
   recordShifts(w,s,tick)
   integrate(w,s,tick,keys)
+  if(w.park?.units.length)parkStep(w)
   if(w.health&&!w.tip)finishReliability(w,s)
   if(!w.tip&&s.offload)offloadStep(w,s,tick,solveOrder,event)
   if(w.chipStore&&tick===s.end&&tick%1800===0)stockStep(w)
@@ -2980,6 +3004,7 @@ export function executeCommand(w,{cmd,args,rover,field}){
   case 'reactor':return reactor(w,...args)
   case 'winter':return winterCommand(w,...args)
   case 'tower':return startTower(w,a,sendService)
+  case 'park':return startPark(w,a,plan,sendService)
   case 'spaceport':return spaceportCommand(w,a,b,sendService,event)
   case 'ryugu':return ryuguCommand(w,a,b,sendService)
   case 'collectPod':return collectPod(w,a,b,plan,go)
@@ -3064,7 +3089,7 @@ export function executeCommand(w,{cmd,args,rover,field}){
 // parked vehicles and no new arrivals, installation or material deliveries.
 // Reuse the plant solver on a private copy with 30-minute weather samples.
 export function outlook(world,detailed=false){
- const w={...world,lines:structuredClone(world.lines),history:[],winter:structuredClone(world.winter),metal:structuredClone(world.metal),cells:world.cells.map(c=>({...c})),...copyYards(world),events:[],order:null,
+ const w={...world,park:structuredClone(world.park),lines:structuredClone(world.lines),history:[],winter:structuredClone(world.winter),metal:structuredClone(world.metal),cells:world.cells.map(c=>({...c})),...copyYards(world),events:[],order:null,
   rovers:world.rovers.map(r=>({...r,watts:60})),jobs:world.jobs.filter(j=>j.p<1).map(j=>({...j}))}
  const dawn=w.sun.vis?w.t:P.nextLightChange(w.t,w)
  if(world.factories)w.factories=structuredClone(world.factories)
@@ -3115,7 +3140,7 @@ export function staticYear(world,assumptions){
  for(const r of w.rovers)Object.assign(r,{v:0,w:0,goal:null,path:null,dig:0,grade:null,
   service:null,hold:0,loading:0,unloading:0,installing:0,ramp:null,waitDock:false})
  beginTrial(w,'screen')
- const pv=[...w.cells.filter(c=>c.k==='pv'),...w.winter.towers.filter(c=>c.ready)]
+ const pv=[...w.cells.filter(c=>c.k==='pv'),...w.winter.towers.filter(c=>c.ready),...(w.park?.units||[]).filter(c=>c.ready)]
  let tick=w.trial.start
  while(tick<w.trial.end){
   const s=interval(w,tick,false,true)
@@ -3130,8 +3155,8 @@ export function staticYear(world,assumptions){
    reactorTick(w,s,dt)
    for(const c of pv){
     if(w.realism.wear||w.realism.life){
-     const ambient=pvAmbient(s.rates.pv[c.id].heat)
-     const prior=c.kelvin??w.health?.[(c.ridge?'tower':'cell')+c.id]?.kelvin??ambient
+     const ambient=pvAmbient(s.rates.pv[c.id].heat,c.cell?240:6)
+     const prior=c.kelvin??w.health?.[(c.ridge||c.cell?'tower':'cell')+c.id]?.kelvin??ambient
      c.kelvin=caseTemperature(prior,ambient,dt)
      c.pvCycles=(c.pvCycles||0)+cycles(c.kelvin-prior)
     }

@@ -6,6 +6,7 @@ import {existsSync} from 'node:fs'
 import {execFileSync} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
 import {createHash} from 'node:crypto'
+import {before67} from './additions67.mjs'
 
 const live=new URL('../src/',import.meta.url)
 const archive=new URL('../logs/pace44/before/src/',import.meta.url)
@@ -76,7 +77,7 @@ async function count(src){
    [2232932048/30,1,7,pv,185799.24931952637],[2232946158/30,1,7,pv,146727.79728823935]]})
   assert.deepEqual(waitLog,{runs:[[2232932048,2232948173,'idle']],totals:{idle:16125}})
  }
- const bytes=JSON.stringify(src===live?{...previous,v:38}:w)
+ const bytes=JSON.stringify(src===live?before67({...previous,v:38}):w)
  return {hash:createHash('sha256').update(bytes).digest('hex'),calls:globalThis.pace44Calls}
 }
 async function compare(){

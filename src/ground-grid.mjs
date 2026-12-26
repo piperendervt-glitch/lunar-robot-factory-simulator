@@ -35,6 +35,30 @@ export function drawnHeight(p,x,y){
  const a=p.getZ(at),b=p.getZ(at+N),c=p.getZ(at+N+1),d=p.getZ(at+1)
  return s+t<=1?a+s*(d-a)+t*(b-a):c+(1-s)*(b-c)+(1-t)*(d-c)
 }
+// Elevation on the actual triangle under a distant jack. Between the
+// square survey rings the angular and radial interpolation coordinates
+// are not Cartesian. Split on the same diagonal as terrainMesh.
+export function ringHeight(p,outer,x,y,survey){
+ const r=Math.max(Math.abs(x),Math.abs(y))
+ if(r<50||r>=6400||r>=768&&!outer)return survey
+ let origin=50,spacing=2,row=0,first=N*N
+ if(r>=768){
+  p=outer;first=0;origin=768;spacing=16
+  if(r>=1280){row=32;origin=1280;spacing=64}
+ }else if(r>=600){row=150;origin=600;spacing=12}
+ else if(r>=100){row=25;origin=100;spacing=4}
+ const band=Math.floor((r-origin)/spacing),low=origin+band*spacing
+ const side=y===r?0:x===r?1:y===-r?2:3
+ const u=(1+[x,-y,-x,y][side]/r)*segments/2
+ const i=Math.floor(u),s=u-i,t=(r-low)/spacing
+ const n=segments*4,k=(side*segments+i)%n,j=(k+1)%n
+ const base=first+n*(row+band)
+ const a=p.getZ(base+n+k),d=p.getZ(base+j)
+ const along=s*r/low
+ if(along+t<=1)return p.getZ(base+k)*(1-along-t)+d*along+a*t
+ const back=(1-s)*r/(low+spacing)
+ return a*back+d*(1-t)+p.getZ(base+n+j)*(t-back)
+}
 // Three's computeVertexNormals for plain arrays of a mesh this large.
 export function faceNormals({index,attributes:{position,normal}}){
  const t=index.array,p=position.array,n=normal.array

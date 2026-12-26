@@ -80,3 +80,67 @@ button>.energy-preview .energy-alert{color:inherit}
 @media(max-width:700px){
  #game #action .machineRead .pointNote br{display:none}
 }
+/* 34 m solar park. The chart stays independent of the surface camera. */
+#modal[data-screen=park] .modal{width:min(1020px,96%);max-height:96%;padding:14px 21px 18px;scrollbar-gutter:stable}
+#modal[data-screen=park] .modal>h2{font-size:20px;width:fit-content;margin:-34px auto 13px}
+#parkDesk{font-size:13px;overflow-wrap:anywhere}
+#parkDesk button{white-space:normal;min-height:33px;padding:6px 10px}
+.parkNav{padding:9px 0;border-top:1px solid var(--l)}
+#parkLive{color:var(--gold)}
+.parkSplit{display:grid;grid-template-columns:minmax(0,1.32fr) minmax(340px,1fr);gap:20px;align-items:start;margin-bottom:10px}
+#parkDesk canvas{display:block;position:static;width:100%;height:clamp(218px,38dvh,434px);cursor:crosshair;border:1px solid #577083;background:#081520}
+#parkDesk canvas:active{cursor:grabbing}
+.parkTools{margin-bottom:6px}
+#parkCursor,#parkStep,#parkPlot output{font-weight:700}
+#parkStep,#parkNotice:not(:empty){margin:7px 0}
+.parkFields,.parkMetrics,.parkShifts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px;margin:0 0 6px;align-items:end}
+#parkDesk label{display:grid;gap:2px;color:var(--p);font-size:12px}
+#parkDesk input,#parkDesk select,.parkShifts select{font:inherit;font-size:13px;text-align:left;color:var(--w);background:#0b121b;border:1px solid var(--l);border-radius:4px;padding:5px 7px;min-width:0;width:100%;height:32px}
+#parkDesk input:focus,#parkDesk select:focus{outline:1px solid var(--ice)}
+#parkDesk input:invalid:not(:focus):not([value=""]){border-color:#ff8869}
+#parkDesk input::placeholder{color:var(--p)}
+.parkFields button{width:100%}
+#parkPoints,.parkSubmit{margin:9px 0}
+.parkSubmit button{flex:1 1 auto}
+.parkMetrics{margin:8px 0;align-items:stretch}
+.parkMetrics>div{background:#1e2d37;padding:7px 10px;border-left:2px solid var(--ice)}
+.parkMetrics b{display:block;font-size:18px;color:var(--w)}
+#parkQuote .spread,#parkReport .spread{padding:3px 0;border-top:1px solid var(--l)}
+#parkReport{margin-top:12px}
+#parkReport>.flex{margin-top:10px}
+#parkPlot:not(:empty),#parkYear:not(:empty){margin:10px 0 2px;padding-top:8px;border-top:1px solid var(--l)}
+#parkPlot svg{display:block;width:100%;height:88px;background:#0b121b;margin-top:6px}
+#parkPlot [data-bearing]{padding:0;height:22px;margin:0;accent-color:var(--gold);cursor:pointer}
+.parkLoss{display:flex;justify-content:space-between;flex-wrap:wrap;color:var(--p);margin:6px 0}
+.parkLoss b{color:var(--gold)}
+.parkTable{overflow-x:auto}
+.parkTable table{width:100%;border-collapse:collapse;text-align:right}
+.parkTable th,.parkTable td{padding:5px 10px;border-bottom:1px solid var(--l);white-space:nowrap}
+.parkTable :is(th,td):first-child{text-align:left}
+#modal .parkNeed,#modal #manifest .parkNeed{display:block;flex:1 0 100%;font:inherit;font-size:12px;line-height:1.5;color:var(--ice);font-variant-numeric:tabular-nums}
+#modal #manifest .spread:has(.parkNeed){row-gap:3px}
+.parkUnit{padding:5px 0;border-top:1px solid var(--l)}
+.parkShifts label{display:grid;grid-template-columns:auto auto minmax(90px,1fr);align-items:center;gap:8px;padding:4px 0}
+@media(max-width:1490px){
+ #hud:has(#call.over:not([hidden]) .callButton) #modal.tabsLive:is([data-screen=park],[data-screen=supply]:has(.parkNeed)){padding-bottom:calc(120px + var(--edge))}
+ #hud #modal:is([data-screen=park],[data-screen=supply]:has(.parkNeed)):not([hidden])~#call.over:has(.callButton){bottom:calc(71px + var(--edge));display:flex;align-items:center;gap:8px}
+ #hud #modal:is([data-screen=park],[data-screen=supply]:has(.parkNeed))~#call.over .easyChip{margin:0}
+}
+@media(max-width:800px){
+ #modal[data-screen=park] .modal{padding:11px}
+ .parkSplit,.parkShifts{grid-template-columns:minmax(0,1fr)}
+ #parkDesk canvas{height:clamp(210px,36dvh,330px)}
+ .parkTable :is(table,tbody){display:block}
+ .parkTable thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ .parkTable tr{display:grid;grid-template-columns:repeat(4,1fr) 7.9em;align-items:center;border-bottom:1px solid var(--l);padding:6px 0}
+ .parkTable td{border:0;padding:2px 3px;white-space:normal;text-align:center}
+ .parkTable td:first-child{grid-column:1/-1}
+ .parkTable td[data-label]::before{display:block;content:attr(data-label);font-size:11px;color:var(--p)}
+ #parkDesk .parkTable button{font-size:12px;width:100%}
+}
+@media(max-width:540px){
+ #modal #manifest .parkNeed{font-size:11px}
+ #modal[data-screen=park] .modal>h2{margin:5px 0}
+ #parkDesk button{padding:5px 7px}
+ .parkShifts{font-size:12px}
+}

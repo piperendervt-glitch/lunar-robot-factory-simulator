@@ -73,7 +73,8 @@ export function machineInterval(w,s,until){
  }
  for(const key in metal.builders){
   const i=Number(key)
-  if(!w.lost.includes(i))sample(w,s,until,'builder',i,metal.builders[key],power('builder'+i))
+  const site=w.lineWork?.park&&w.lineWork.who===i&&w.lineWork.phase==='assemble'
+  if(!w.lost.includes(i))sample(w,s,until,'builder',i,metal.builders[key],power(site?'parkBuild':'builder'+i))
  }
  for(const c of w.cells)if(c.machine)sample(w,s,until,'cell',c.id,c.machine,power('cell'+c.id))
 }

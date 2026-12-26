@@ -25,6 +25,7 @@ export function origin(w){
  for(const h of w.habitats||[])if(!h.broken)local+=h.local||0
  for(const l of w.lines||[])if(l.ready)local+=l.local
  for(const t of w.winter?.towers||[])if(t.ready)local+=t.kg-3.05
+ for(const t of w.park?.units||[])if(t.ready)local+=t.kg-t.imported+t.soil
  const parts=record=>Object.keys(record||{}).reduce((n,k)=>n+(record[k]?metalMass[k]:0),0)
  local+=parts(w.metal?.installed)+installedLocal(w.metal)
  for(const [i,b] of Object.entries(w.metal?.builders||{}))if(!w.lost.includes(Number(i)))local+=b.local

@@ -29,6 +29,7 @@ The 3D view needs WebGL 2 with HDR. Without them the game explains why and shows
 - Left-click a mining rover, then right-click the soil to dig.
 - Right-click the hopper to unload.
 - Select the sieve and switch it on. It separates the fine grains that the kiln sinters into parts.
+- Later, open **Power → Solar park** to compare shadows and build [rows of 34 m tracking arrays](docs/park67.md).
 
 Too many buttons? Press **Leave it to us**, bottom left, and pick a whole job. Not sure what to do next? Press **Ask Mission Control** (Y). The [player guide](docs/manual.md) covers everything else, from metal parts and solar cells to crews, seed factories and Ryugu.
 

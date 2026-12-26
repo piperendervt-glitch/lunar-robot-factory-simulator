@@ -39,10 +39,21 @@ export function solarMaps(scene,sun,maxSize=4096){
   Object.assign(c,{left:-width/2,right:width/2,top:height/2,bottom:-height/2,near:1,far:2*range+1})
   c.updateProjectionMatrix()
  }
- return (direction,enabled,{shadow=2,distance=600,soft=true,solarDisc=false,traced=false}={})=>{
-  const range=distance+40,n=[512,1024,2048,4096][shadow]
+ return (direction,enabled,{shadow=2,distance=600,soft=true,solarDisc=false,traced=false}={},park)=>{
+  let range=distance+40
+  const n=[512,1024,2048,4096][shadow]
   sun.castShadow=distant.castShadow=enabled&&shadow>0&&!traced
   if(!sun.castShadow)return
+  // At grazing incidence a 34 m tower can shade a receiver more than a
+  // kilometre away. Extend both depth intervals, preserving texel pitch.
+  if(park?.length){
+   const p=sun.target.position
+   for(const t of park)if(t.ready||t.stages){
+    const x=t.x-p.x,y=t.y-p.y
+    if(Math.abs(x*direction.y-y*direction.x)<distance+40)
+     range=Math.max(range,Math.abs(x*direction.x+y*direction.y)+40)
+   }
+  }
   sun.position.copy(sun.target.position).addScaledVector(direction,range+1)
   distant.position.copy(sun.position)
   distant.target.position.copy(sun.target.position)
@@ -227,6 +238,8 @@ export function contactField(){
    }
    const f=w.fission
    if(f?.modules)for(const x of [-.46,.46])for(const y of [-.46,.46])imprint(f.x+x,f.y+y,0,.12)
+   for(const t of w.park?.units||[])if((t.ready||t.footing)&&Math.abs(t.x-goal.x)<14&&Math.abs(t.y-goal.y)<14)
+    for(const p of t.feet||[])imprint(p.x,p.y,p.z-ground(p.x,p.y,w),.7)
   }
   texture.needsUpdate=true
  }

@@ -16,6 +16,7 @@ await import('./ryugu-craft41.mjs')
 await import('./pods41.mjs')
 await import('./route41.mjs')
 import './plant24.mjs'
+import './park67.mjs'
 import './line-grid.mjs'
 import './road26.mjs'
 import './line-view.mjs'
@@ -710,7 +711,7 @@ function resume(w,t){
 {
  const w=init()
  assert.equal(order(w,'small',{core:1}),'lock')
- assert.deepEqual(Object.values(freight).map(f=>f.mass),[1,60,180,12,9,1500,55,100,160,350,145,30,60,230,20,25,70,180,90,80,65,75,80,10,12,260,140,180,90,8,150,100,1,2,1,2,1,.5,.05,.5,1,.01,.1,.5,6,8,.1,8,1,8,.015,.01,2,24,6,8,12,92,1,130,42,99,25,100,100,98,86,42,3,6,92,150,55,28,90,6,30,12,1,.025,.04,120,3])
+ assert.deepEqual(Object.values(freight).map(f=>f.mass),[1,60,180,12,9,1500,55,100,160,350,145,30,60,230,20,25,70,180,90,80,65,75,80,10,12,260,140,180,90,8,150,100,1,2,1,2,1,.5,.05,.5,1,.01,.1,.5,6,8,.1,8,1,8,.015,.01,2,20,49,10,20,10,24,6,8,12,92,1,130,42,99,25,100,100,98,86,42,3,6,92,150,55,28,90,6,30,12,1,.025,.04,120,3])
  w.free=true;w.credits=150
  assert.equal(rates(w).income,0)
  const before=structuredClone(w)
