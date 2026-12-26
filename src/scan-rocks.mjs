@@ -106,8 +106,8 @@ export function rockBatches(parent,relief,sun){
  const pool=new T.Group(),batches=[]
  const axis=new T.Vector3(),q=new T.Quaternion(),spin=new T.Quaternion(),direction=new T.Vector3()
  const scale=new T.Vector3(),position=new T.Vector3()
- let focal=0,cone=0,rev=0,install
- function select(camera,idle){
+ let focal=0,cone=0,rev=0,install,trailMode
+ function select(camera,idle,trail=false){
   if(!camera||!ready){
    pool.visible=false
    focal=0
@@ -120,6 +120,13 @@ export function rockBatches(parent,relief,sun){
     install?.(m)
     for(const form of sample.forms)batches.push({sample,form,m,matrices:[]})
    }
+  }
+  // The pressure bank intersects the specimen. Its biased receiver
+  // can be just inside the closed fracture, beyond the back face.
+  // Use the sun-facing surface as the blocker on the excursion.
+  if(trail!==trailMode){
+   trailMode=trail
+   for(const {m} of batches)m.shadowSide=trail?T.FrontSide:null
   }
   pool.visible=true
   const slope=Math.tan(camera.fov*Math.PI/360)/camera.zoom
@@ -173,6 +180,9 @@ export function rockBatches(parent,relief,sun){
   }
   const {item,span}=batch.sample
   scale.set(sx/span.x,sy/span.y,s.trail?thickness/span.z:top/(span.z*(1-item.buryFraction)))
+  // The outer few millimetres are loose powder. Let the scanned
+  // fracture seat into it instead of balancing on the lowest chip.
+  if(s.trail&&s.d>=.3)sink+=Math.min(.014,.06*thickness)
   position.set(s.x,s.y,s.z-sink)
   if(s.trail)position.add(axis.set(0,0,(item.buryFraction-buried)*thickness).applyQuaternion(q))
   const matrix=new T.Matrix4().compose(position,q,scale)

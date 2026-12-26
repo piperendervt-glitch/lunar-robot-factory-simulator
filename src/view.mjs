@@ -212,7 +212,6 @@ import {stoneField} from './stones.mjs'
 import {rayDevice,RayScene,probe} from './ray-trace.mjs'
 import {opaque} from './ray-scene.mjs'
 import {distantRelief,surveyNormals,terrainSurvey,surveySchedule} from './winter-relief.mjs'
-import {tourSurvey} from './future-survey.mjs'
 import {winterView} from './winter-view.mjs'
 import {parkView} from './park-view.mjs'
 import {heavyView,chassisPose} from './heavy-view.mjs'
@@ -228,7 +227,7 @@ import {inHand} from './yard-build.mjs'
 import {printing,trackShader,pressureMap,trackRange} from './track-surface.mjs'
 import {earthShader,earthLighting} from './earth-shader.mjs'
 import {workingSurface} from './earth-surface.mjs'
-function landscape(s,grade,start){
+function landscape(s,grade,start,channel){
  s.userData.lunarGround=true
  const layers=strata()
  const put=(o,x,y,z)=>{s.add(o);return loc(o,x,y,z)}
@@ -251,8 +250,13 @@ function landscape(s,grade,start){
  function centre(x0,y0,next){
   ox=x0;oy=y0;origin.value.set(ox,oy)
   if(next.horizon){
+   const spare={base,slopes}
    base=next.base;slopes=next.slopes
-   for(const name of ['position','normal','uv'])g.attributes[name].array=next[name]
+   for(const name of ['position','normal','uv']){
+    spare[name]=g.attributes[name].array
+    g.attributes[name].array=next[name]
+   }
+   channel.recycle(spare)
   }else{
    base.set(next.base);slopes.set(next.slopes)
    p.array.set(next.position.array)
@@ -396,7 +400,6 @@ function landscape(s,grade,start){
   stones.update(w,ox,oy,density,drawn,true,eye,lens,headset&&performance.now()-began>1)
   fragments(eye,density,drawn,w.terrain)
  }
- const channel=grade&&tourSurvey()
  const shift=surveySchedule(survey,distant,channel)
  const neighbours=grade&&centreChanges()
  function shape(w,goal,density,wide,roadDetail,headset){
@@ -1317,7 +1320,7 @@ export function view(canvas){
   }
   for(;n<streams.length;n++)streams[n].visible=false
  }
- let soilReady=false
+ let soilReady=false,titleQueued=false
  let flight,expedition,launchLinks,tileLinks
  // The soil worker can finish just after the first landing image. Link
  // the two fine relief variants against the title's actual surface lights
@@ -2302,6 +2305,19 @@ export function view(canvas){
     if(!prepare&&!warm)u.helmet.debug?.draw(renderer,scene,w,eye,viewport)
    })
    else{
+    // Queue the long optical link and the title's visible materials
+    // together. Only the title needs to finish here. No terrain worker
+    // or second scene draw runs before the visitor asks for a tour.
+    if(!titleQueued&&u.homeScene&&!prepare&&!warm&&!u.manual&&graphics?.level==='high'&&
+       renderer.extensions.has('KHR_parallel_shader_compile')){
+     titleQueued=true
+     excursion(true,null,true)
+     const job=prepareView(renderer)
+     job.collect(scene,cam,detector.hdr)
+     const links=job.submit(null,true)
+     links.next()
+     links.return() // render() below consumes those same programs
+    }
     expose(scene,cam,direction,rotation,dt,u)
     if(u.homeScene&&!prepare&&!warm&&!u.manual&&graphics?.level==='high')primeTerrain()
    }
@@ -2428,9 +2444,9 @@ export function view(canvas){
  let future,pendingView
  // Preparation can yield between model batches. An early entry drains
  // the same iterator, so the first rendered frame has the whole site.
- function excursion(incremental=false,preview){
+ function excursion(incremental=false,preview,prime=false){
   if(future)return future
-  pendingView??=futureView({renderer,hardware,preview,landscape,stars,detector,expose,viewport,
+  pendingView??=futureView({renderer,hardware,preview,prime,landscape,stars,detector,expose,viewport,
    detail(g){
     if(detail(g.density,g.texture,g))rebuildHardware()
     enable.value.set(1,1,1)

@@ -2220,6 +2220,8 @@ await import('./future72g-links.mjs')
 await import('./future72g-print.mjs')
 await import('./future72g-return.mjs')
 await import('./future72g-service.mjs')
+await import('./future72i-light.mjs')
+await import('./future72i-stock.mjs')
 await import('./lander85.mjs')
 await import('./scan.mjs')
 // Run the comparison requiring the original survey after the self-contained

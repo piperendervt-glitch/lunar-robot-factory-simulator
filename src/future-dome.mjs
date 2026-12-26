@@ -10,7 +10,7 @@ import {suitModel,soilSuit} from './suit-model.mjs'
 import {domeSpec as spec} from './future-dome-spec.mjs'
 import {glazing} from './future-glazing.mjs'
 import {glass} from './future-glass.mjs'
-import {lintel,reflectedBeds} from './future-spill.mjs'
+import {lintel,reflectedBeds,entranceSpill} from './future-spill.mjs'
 import {structuralFinish,profileEdges} from './future-cladding.mjs'
 import {crops,shapeLeaves,canopyShader} from './future-crops.mjs'
 
@@ -169,11 +169,12 @@ export function growingHouses(plan,kit){
   solarShader(sh)
   structuralFinish(sh,kit.scans,skin.defines.SURFACE_SCANS)
   const centres=domes.map(p=>'vec3('+[p.x,p.y,p.z].map(x=>x.toFixed(3))+')')
-  sh.fragmentShader=reflectedBeds+sh.fragmentShader.replace('#include <lights_fragment_maps>',`$&
+  sh.fragmentShader=reflectedBeds+entranceSpill+'\n'+sh.fragmentShader.replace('#include <lights_fragment_maps>',`$&
    {
     vec3 pos=cameraPosition-vViewPosition*mat3(viewMatrix);
     vec3 local=pos-(pos.x>${(.5*(domes[0].x+domes[1].x)).toFixed(2)}?${centres[0]}:${centres[1]});
     vec3 face=geometryNormal*mat3(viewMatrix);
+    irradiance+=capLight(local,face);
     // Only ribs touching the pressure envelope see the beds directly.
     float radius=length(local+vec3(0.,0.,${drop.toFixed(2)}));
     if(abs(radius-${r.toFixed(2)})<.22&&local.z>.32)

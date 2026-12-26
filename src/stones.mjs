@@ -211,7 +211,8 @@ const forms=[],form0=(n,trail)=>forms[n+(trail?4:0)]??=shapes(n,trail)
 const caps=[]
 function stoneForm(s,n){
  if(!s.clod)return form0(n,s.trail)[s.shape]
- if(caps[s.shape])return caps[s.shape]
+ const index=s.windrow?s.shape+SHAPES:s.shape
+ if(caps[index])return caps[index]
  // The lower half is buried. An offset summit and a rolled shoulder
  // follow the sloping bed. Keep the same outline in the shadow pass.
  const rnd=random(127,s.shape),v=[],nSide=10+s.shape%3
@@ -220,8 +221,16 @@ function stoneForm(s,n){
   const phi=(i+.38*rnd())*2*Math.PI/nSide,r=.92+.08*rnd()
   return [r*Math.cos(phi),r*Math.sin(phi),-.028-.048*rnd()]
  })
- for(let i=0;i<nSide;i++)v.push(...summit,...ring[i],...ring[(i+1)%nSide])
- return caps[s.shape]=Float32Array.from(v)
+ if(s.windrow){
+  // A broken crust has an irregular ledge below the crest, rather
+  // than a pointed peak on every piece.
+  const crust=ring.map(([x,y])=>[x*(.35+.47*rnd()),y*(.35+.47*rnd()),summit[2]*(.49+.48*rnd())])
+  for(let i=0;i<nSide;i++){
+   const j=(i+1)%nSide
+   v.push(...summit,...crust[i],...crust[j],...ring[i],...ring[j],...crust[i],...crust[i],...ring[j],...crust[j])
+  }
+ }else for(let i=0;i<nSide;i++)v.push(...summit,...ring[i],...ring[(i+1)%nSide])
+ return caps[index]=Float32Array.from(v)
 }
 // Fine soil banked against the exposed perimeter. The outer vertices
 // follow the drawn terrain and end just below it. Include the bank in
@@ -232,7 +241,7 @@ function bank(s,r,height,vertex,sun){
  // block on the lee side, with the mound crest against the buried edge.
  const drift=s.trail&&s.d>=.3&&sun
  const x0=drift?s.x-.43*r*sun.x:s.x,y0=drift?s.y-.43*r*sun.y:s.y
- const z0=drift?height(x0,y0)+r*.24:s.z+.05*r
+ const z0=drift?height(x0,y0)+r*.16:s.z+.05*r
  function edge(i){
   const a=2*Math.PI*i/sides,b=r*(1.17+.16*Math.sin(5*a+s.shape))
   const x=b*Math.cos(a),y=b*s.long*Math.sin(a),c=Math.cos(s.turn),d=Math.sin(s.turn)
@@ -242,12 +251,23 @@ function bank(s,r,height,vertex,sun){
    u-=lee*.68*sun.x;v-=lee*.68*sun.y
   }
   const nx=.07*u/b,ny=.07*v/b
-  return [s.x+u,s.y+v,height(s.x+u,s.y+v)-.025*r,nx,ny,Math.sqrt(1-nx*nx-ny*ny),.133,.13,.126]
+  return [s.x+u,s.y+v,height(s.x+u,s.y+v)-(drift?.066:.025)*r,nx,ny,Math.sqrt(1-nx*nx-ny*ny),.133,.13,.126]
  }
  let prev=edge(0)
  for(let i=1;i<=sides;i++){
   const next=edge(i)
-  vertex(x0,y0,z0,0,0,1,.087,.085,.082)
+  let nx=0,ny=0,nz=1
+  if(drift){
+   // Use the actual faces of the lee bank. An upward normal on a
+   // steep downslope admits grazing sunlight along a buried fracture.
+   const a=prev[0]-x0,b=prev[1]-y0,c=prev[2]-z0
+   const u=next[0]-x0,v=next[1]-y0,w=next[2]-z0
+   nx=b*w-c*v;ny=c*u-a*w;nz=a*v-b*u
+   const k=1/Math.max(1e-9,Math.hypot(nx,ny,nz))
+   nx*=k;ny*=k;nz*=k
+   for(const p of [prev,next]){p[3]=nx;p[4]=ny;p[5]=nz}
+  }
+  vertex(x0,y0,z0,nx,ny,nz,.087,.085,.082)
   vertex(...prev);vertex(...next)
   prev=next
  }
@@ -470,6 +490,7 @@ export function stoneField(scene,relief,sunlight,layers){
    // vertical relief between the centre and the nearest corner.
    const dz=height(x,y)-eye.z
    const d=Math.hypot(dx,dy,Math.max(0,Math.abs(dz)-TILE))
+   if(d<28&&w.treads?.wheelLips)nearby=nearby.concat(tile.lips??=w.treads.wheelLips(tile.i,tile.j,TILE))
    const facing=(x-eye.x)*axis.x+(y-eye.y)*axis.y+dz*axis.z
    const minSize=3000*d/(facing+1.5*TILE<cone*d?Math.min(935,projection):projection)
    const crumbs=tile.clods??=[]
@@ -498,13 +519,20 @@ export function stoneField(scene,relief,sunlight,layers){
    if(s.trail&&d>32)scale*=T.MathUtils.smoothstep(40-d,0,8)
    if(scale<.04)continue
    if(gone(w,s.x,s.y)||w.underBoot?.(s))continue
+   if(s.windrow){
+    if(!w.cleared(s.x,s.y,true))list.push({...s,z,near:d,d:s.d*scale,albedo:.121})
+    continue
+   }
    if(covered(w,s.x,s.y,density>=2?s:null)){
     // Small friable lumps survive between the current tread rows,
     // especially just outside the contact edge. No intact road rocks.
-    if(w.trail&&density>=2&&s.d<.09&&!s.clod&&!w.cleared(s.x,s.y,true)){
+    if(w.trail&&density>=2&&s.d<.09&&!w.cleared(s.x,s.y,true)){
      const offset=w.trail(s.x,s.y)
      const gap=Math.abs(offset-1.075)
-     if(offset<3.28&&gap>.24&&(gap<.57||s.tone<(offset<.78?.63:.27)))
+     if(s.clod){
+      if(gap>.21+.5*s.d&&(gap<.38||offset<.8&&s.tone<.46))
+       list.push({...s,z,near:d,d:s.d*scale,sunk:.49,albedo:.117})
+     }else if(offset<3.28&&gap>.24&&(gap<.57||s.tone<(offset<.78?.63:.27)))
       list.push({...s,z,near:d,d:s.d*scale,flat:.22+.23*s.flat,sunk:.63})
     }
     continue
@@ -565,7 +593,7 @@ export function stoneField(scene,relief,sunlight,layers){
  function update(w,ox,oy,density,height,show=true,camera={x:ox,y:oy,z:height(ox,oy)},optic,postpone=false){
   group.visible=show&&(density>1||!!w.cleared)
   if(!group.visible)return
-  lens=scans.select(optic,!queue.length)
+  lens=scans.select(optic,!queue.length,!!w.cleared)
   // Use the same 1080-line projection as the scanned specimens.
   // The range survey and the headset retain their existing extent.
   projection=w.cleared&&optic&&density>=2?540*optic.zoom/Math.tan(optic.fov*Math.PI/360):0

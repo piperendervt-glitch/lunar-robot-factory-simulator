@@ -39,7 +39,7 @@ export function printedSkin(out,p,coarse=false){
   const extent=cap?PI*r:2*half,columns=round(extent/width)
   const front=cap&&sign<0&&opening,flip=cap?sign>0:sign<0
   const partial=p.building&&!cap&&sign<0
-  function point(i,j,lap=0){
+  function point(i,j,lap=0,top=false){
    const u=extent*(i/columns-.5),height=course(j)
    const taper=cos(max(0,height-w)/r)
    const deck=hall&&front&&abs(u/r)<1.1?
@@ -61,13 +61,15 @@ export function printedSkin(out,p,coarse=false){
     const seam=lap<0?rise/max(.022,reach):0
     const h=height+.64*lap*reach/neck,angle=max(0,h-w)/r
     const outer=R+.5*lap*reach,t=outer*cos(angle)
-    return [x,y,z,12+seam,u,z,edge,cap?t*sin(u/r):sign*t,cap?sign*(half+t*cos(u/r)):u,min(w,h)+outer*sin(angle)*roofScale]
+    return [x,y,z,12+seam,u,z,edge,cap?t*sin(u/r):sign*t,cap?sign*(half+t*cos(u/r)):u,min(w,h)+outer*sin(angle)*roofScale,0,0,0,top?rise:0]
    }
    const h=height+.64*lap*reach/neck,a=max(0,h-w)/r
    const peak=(1+lap)*.5,R=baseRadius+reach*peak,d=R*cos(a)
    const z=min(w,h)+R*sin(a)*roofScale
    const x=cap?d*sin(u/r):sign*d,y=cap?sign*(half+d*cos(u/r)):u
-   return [x,y,z,9+peak,u,z,edge+height-h]
+   // Signed distance along the rise from the projecting diagonal.
+   // Interpolate it through the cuts around the lock and the hoist.
+   return [x,y,z,9+peak,u,z,edge+height-h,top?rise-1.28*reach:lap>0?0:-.64*reach]
   }
   function triangle(a,b,c,tone){
    const emit=poly=>{
@@ -89,8 +91,10 @@ export function printedSkin(out,p,coarse=false){
    const rim=i===0||i===columns
    if(j===rows&&cap)continue
    const top=j===rows,bottom=!j
-   const tone=.105*(1+.028*sin(19.73*i+2.17*j)+.013*cos(3.11*j))
-   const low=point(i,max(0,j-1),1),high=point(i,min(j+1,rows),-1)
+   // Pairs of lifts share one firing batch. Both cuts through a
+   // folded plate use the same batch of low-albedo sinter.
+   const tone=.105+.0031*sin(19.73*i+2.17*j)+.0016*cos(2.11*Math.floor(j/2))
+   const low=point(i,max(0,j-1),1),high=point(i,min(j+1,rows),-1,true)
    if(coarse){
     // The underside normal comes from the same folded triangle as
     // the close geometry. It rotates around the vault with the course.
@@ -114,12 +118,14 @@ export function printedSkin(out,p,coarse=false){
    const base=point(i,max(0,j-1))
    if(i>0){
     const left=point(i-.5,j),back=point(i-.5,j,-1)
+    left[7]=0
     triangle(low,high,left,tone)
     triangle(low,left,back,tone)
     triangle(low,back,base,tone)
    }
    if(i<columns){
     const right=point(i+.5,j),back=point(i+.5,j,-1)
+    right[7]=0
     triangle(low,right,high,tone)
     triangle(low,base,back,tone)
     triangle(low,back,right,tone)
@@ -165,9 +171,9 @@ export function gateSeat(out,p){
  beam(-width/2-1.95,width/2+1.95,height,height+1.95)
 }
 
-// The 100 mm courses have a slightly rolled edge. Resolve the normal
-// only when a full rise spans more than two pixels. Powder settles in
-// the trough, on upward faces and in the lowest two metres.
+// The 100 mm extrusions have an 18 mm crown-to-groove depth. Resolve
+// the rolled normal only above Nyquist. Integrate the dark joint and
+// its visibility from the adjacent lips even at several runs per pixel.
 export const printedFinish=`
  if(faceUV.z>=8.99){
   vec3 up=viewMatrix[2].xyz;
@@ -189,21 +195,41 @@ export const printedFinish=`
   float recess=smoothstep(.28,.61,-incline);
   diffuseColor.rgb*=1.-recess*(atan(.5/.64)/3.14159265);
   float z=faceUV.y;
-  float stepZ=z*10.;
+  float grit=texture2D(kiln,faceUV.xy*.618).r;
+  float slip=texture2D(kiln,faceUV.xy*vec2(.22,.039)).r;
+  float stepZ=z*10.+.14*(slip-.58)+.036*sin(faceUV.x*1.72+z*.57);
   float pixel=max(.0001,fwidth(stepZ));
   float resolved=1.-smoothstep(.2,.48,pixel);
   float under=smoothstep(.01,.4,-incline);
-  float phase=fract(stepZ+.05*sin(4.798*floor(stepZ)));
-  float gap=abs(phase-.5);
-  float lap=1.-smoothstep(.026,.092+pixel*.52,gap);
-  float roll=sin(6.2831853*phase)*(.115+.285*under);
+  float phase=fract(stepZ);
+  float gap=.5-abs(phase-.5);
+  float lap=mix(.14,1.-smoothstep(.026,.114,gap),resolved);
+  // d[.009 (1-cos(2 pi z / .1))] / dz, projected into the
+  // tangent plane. A discontinuity in the bead is a start/stop.
+  float roll=-.56549*sin(6.2831853*phase);
   normal=normalize(normal+(up-normal*incline)*resolved*roll);
   float turn=abs(fract((faceUV.x+.38*z)/5.3)-.5)*5.3;
   float weld=1.-smoothstep(.008,.022+fwidth(turn),turn);
-  float grit=texture2D(kiln,faceUV.xy*.618).r;
   float chip=smoothstep(.69,.88,grit)*smoothstep(9.77,9.96,faceUV.z)*step(faceUV.z,10.);
   float coat=.34*max(0.,incline)+.5*(1.-smoothstep(0.,2.,z));
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.124,.121,.114),coat*(.44+.46*grit));
-  diffuseColor.rgb*=1.+.059*sin(3.23*floor(z*1.25))+.13*(grit-.58)
-    -.38*chip-resolved*((.15+.34*under)*lap+.23*weld);
+  float stain=smoothstep(.55,.79,slip+.21*(grit-.58))*
+    (.24+.46*(1.-smoothstep(0.,3.5,z))+.22*under);
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.026,.024,.022),stain);
+  diffuseColor.rgb*=(1.-.38*chip)*(1.-(.46+.26*under)*lap)*(1.-.28*resolved*weld);
+  // Each diagonal return is the end of a set of extrusions. A shallow
+  // chamfer adjoins the seam. Project its gradient onto the inclined
+  // face and integrate the narrow recess over the pixel footprint.
+  float d=lipRise;
+  float width=max(.0001,fwidth(d));
+  vec3 tr=clamp((vec3(.122,.076,-.046)-d)/width+.5,0.,1.);
+  float bead=tr.x-tr.z;
+  vec3 a=cross(dFdy(-vViewPosition),normal);
+  vec3 b=cross(normal,dFdx(-vViewPosition));
+  vec3 tangent=(a*dFdx(d)+b*dFdy(d))*faceDirection;
+  tangent*=inversesqrt(max(1.e-20,dot(tangent,tangent)));
+  normal=normalize(normal+tangent*(tr.y-tr.x)*1.08);
+  // The lower bead shades the fire-darkened joint.
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.036,.034,.031),bead);
+  diffuseColor.rgb*=1.-.43*(tr.y-tr.z);
  }`

@@ -15,7 +15,8 @@ import {withDetail} from './mesh.mjs'
 import {weatherVertices} from './weather-vertices.mjs'
 import {attachCharts} from './surface-chart.mjs'
 import {attachRecess} from './weathering.mjs'
-import {airlock} from './future-airlock.mjs'
+import {airlock,cover} from './future-airlock.mjs'
+import {tourSurvey} from './future-survey.mjs'
 import {stationSigns} from './future-signs.mjs'
 import {tourCar} from './future-car.mjs'
 import {fixtureLight} from './future-visor.mjs'
@@ -33,7 +34,8 @@ import {growingHouses} from './future-dome.mjs'
 import {machines} from './future-machines.mjs'
 import {ports} from './future-ports.mjs'
 import {field} from './future-field.mjs'
-import {plan,futureGround,rideAt,cleared} from './future-plan.mjs'
+import {lightingLayout} from './future-network.mjs'
+import {plan as sitePlan,futureGround,rideAt,cleared} from './future-plan.mjs'
 import {lunarSky,distantPhase,earthDistance} from './future-sky.mjs'
 import {distanceFromTrail,gradedApron} from './future-relief.mjs'
 import {screenedAlbedo} from './future-sun-grid.mjs'
@@ -45,6 +47,7 @@ import {detailScale} from './optical-scale.mjs'
 import {scanSet,scanLevel} from './scan-assets.mjs'
 import {prepareRocks} from './scan-rocks.mjs'
 
+const plan=lightingLayout(sitePlan,futureGround)
 const V=(...v)=>new T.Vector3(...v)
 export function place(o,p){
  o.position.set(p.x,p.y,p.z)
@@ -126,19 +129,14 @@ function limitTourDepth(terrain,origin,sun){
  }
 }
 
-export function* futureView({renderer,hardware,landscape,stars,detector,expose,viewport,detail,preview}){
+export function* futureView({renderer,hardware,landscape,stars,detector,expose,viewport,detail,preview,prime}){
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(58,1,.055,13000)
  scene.userData.lensHood=true
  scene.background=new T.Color(0)
  camera.up.set(0,0,1)
- const helmet=helmetView(scene,renderer)
  const entry={x:plan.airlock.x-5,y:plan.airlock.y+1.65}
- yield
- const ground=landscape(scene,futureGround,entry),soil=photoSoil(ground.terrain.material)
- // Dry fines: 0.12 at normal incidence for a map of mean 0.58.
- ground.terrain.material.color.setRGB(.21,.207,.201)
+ if(!prime)yield
  const s=lunarSky(plan.utc),direction=V(s.x,s.y,s.z),sky=surfaceSky(stars.sky)
- const depthLimit=limitTourDepth(ground.terrain,ground.origin.value,direction)
  const rotation=new T.Matrix3().set(...skyMatrix(Date.parse(plan.utc)/1000))
  const site={terrain:terrainState(),port:{x:0,y:0,tiles:0},sun:{...s,vis:1},cleared,trail:distanceFromTrail,rovers:[],heavy:[]}
  site.footings=[plan.hall,...plan.homes,...plan.greenhouses]
@@ -154,25 +152,11 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  const previousTarget=V()
  let lastPair=-Infinity,nearTurn=false
  let parkedQuality,parkedTime=-Infinity
- const {earth}=ground
- distantPhase(earth,s,SENSOR)
- yield
- const fieldLight=bounceField(renderer,scene,sun,futureGround,direction,plan,ground.channel)
- // Both the surveyed rock samples and their distant substitutes share
- // the film response of the fines around them on this excursion.
- ground.lightStones(m=>{
-  fieldLight.install(m)
-  const compile=m.onBeforeCompile
-  m.onBeforeCompile=(shader,renderer)=>{
-   compile(shader,renderer)
-   shader.fragmentShader=stoneResponse(shader.fragmentShader)
-   kit.stonePool?.(shader)
-  }
- })
+ const fieldLight=bounceField(renderer,scene,sun,futureGround,direction,plan)
  const metal=hardware.tourMetal(fieldLight.tune)
  const scans=scanSet(renderer)
  const kit={metal,scans,slabs:[],grains:fieldLight.grains,sheets:fieldLight.sheets,
-  terrain:ground.terrain.material,ground:futureGround,mesh(fn,fine=true){
+  ground:futureGround,mesh(fn,fine=true){
   const g=fine?withDetail(()=>pack(fn)):pack(fn)
   openGround(g)
   const f=g.attributes.finish
@@ -181,7 +165,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   mesh.castShadow=mesh.receiveShadow=true
   return mesh
  }}
- yield
+ if(!prime)yield
  const lock=airlock(plan.airlock,kit),auto=tourCar(plan.car,kit)
  const drive=scene.userData.drive={root:auto.root,radius:plan.car.radius}
  const signs=stationSigns(plan,kit,renderer)
@@ -194,21 +178,58 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  // Link the pressure vessel, its light rig, passengers and displays
  // while the buildings outside are still being made. The outer cover
  // gets the final soil shader only after the road has been graded.
- const skin=lock.root.children.find(o=>o.material===kit.terrain)
  const indoor=[lock.root,auto.root,signs.root]
- if(preview&&renderer.extensions.has('KHR_parallel_shader_compile')){
-  detail(preview)
-  maps(direction,true,preview)
+ if((prime||preview)&&renderer.extensions.has('KHR_parallel_shader_compile')){
+  // Only the light and shadow counts enter the program key. Leave the
+  // title's projection, exposure and hardware quality alone.
+  if(prime)sun.castShadow=distantSun.castShadow=true
+  else{
+   detail(preview)
+   maps(direction,true,preview)
+  }
   const objects=[]
-  for(const root of indoor)root.traverseVisible(o=>{
-   if(!o.material||o===skin||o.isInstancedMesh)return
+  for(const root of [auto.root,lock.root,signs.root])root.traverseVisible(o=>{
+   if(!o.material)return
    finish(o)
    objects.push(o)
   })
-  detector.prime(scene,camera,objects)
+  // The lightweight boarding cut uses the same metal without scan
+  // layers. Match that exact cache key without switching the main rig.
+  const scanned=metal.defines.SURFACE_SCANS
+  if(prime)delete metal.defines.SURFACE_SCANS
+  try{detector.prime(scene,camera,objects)}
+  finally{if(scanned)metal.defines.SURFACE_SCANS=scanned}
   renderer.getContext().flush()
   yield
  }
+ const helmet=helmetView(scene,renderer)
+ const channel=tourSurvey()
+ fieldLight.prepareRooms(channel)
+ // Give the compositor the card and its exit action before surveying
+ // the first terrain mesh, even when the title already linked the cab.
+ if(prime)yield
+ // Survey the exterior in parallel with the slowest link, the optical
+ // material in the cab. The regolith cover needs this same road shader.
+ const ground=landscape(scene,futureGround,entry,channel),soil=photoSoil(ground.terrain.material)
+ kit.terrain=ground.terrain.material
+ kit.terrain.color.setRGB(.21,.207,.201)
+ const skin=cover(plan.airlock,kit)
+ lock.root.add(skin)
+ const depthLimit=limitTourDepth(ground.terrain,ground.origin.value,direction)
+ const {earth}=ground
+ distantPhase(earth,s,SENSOR)
+ // Both the surveyed rock samples and their distant substitutes share
+ // the film response of the fines around them on this excursion.
+ ground.lightStones(m=>{
+  fieldLight.install(m)
+  const compile=m.onBeforeCompile
+  m.onBeforeCompile=(shader,renderer)=>{
+   compile(shader,renderer)
+   shader.fragmentShader=stoneResponse(shader.fragmentShader)
+   kit.stonePool?.(shader)
+  }
+ })
+ yield
  const traffic=convoy(scene,site,kit,place)
  drive.lead=traffic.fleet.children[0]
  kit.lock=lock.root
@@ -225,8 +246,8 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   terraces.root,domes,...base.root.children.filter(unit=>unit.isGroup).map(unit=>unit.children[1]),
   works.root.getObjectByName('stage4'),works.root.getObjectByName('shed')
  ])
- fieldLight.facades(sunlight.patches)
  const levels=apronLight(fieldLight.survey,plan,sunlight)
+ fieldLight.facades(sunlight.patches,levels)
  const bankDisc=firedRoad(ground.terrain,plan,direction,fieldLight.sheets,levels)
  yield
  const docks=ports(plan,kit)
@@ -366,6 +387,10 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  function cabinOnly(fn){
   const hidden=scene.children.filter(o=>o.visible&&!o.isLight&&!indoor.includes(o))
   if(skin?.visible)hidden.push(skin)
+  // Only the three signs fixed to the inside of the pressure shell
+  // can be seen here. In particular, never wait for the instanced
+  // vestibule housings and their rims to link before showing the cab.
+  for(const o of signs.root.children)if(o.visible&&!['lock','exit','check'].includes(o.name))hidden.push(o)
   for(const o of hidden)o.visible=false
   try{return fn()}
   finally{for(const o of hidden)o.visible=true}
@@ -376,6 +401,9 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   if(entryReady&&sealed(u)){
    const entry=prepareView(renderer,true)
    cabinOnly(()=>entry.collect(scene,camera,detector.hdr))
+   // Link the exterior surface concurrently. Only the cabin programs
+   // and the irradiance grids must be ready to enter the closed lock.
+   if(renderer.extensions.has('KHR_parallel_shader_compile'))detector.prime(scene,camera,[ground.terrain])
    yield* entry.submit(fieldLight.prepare,true)
    entryReady()
    yield

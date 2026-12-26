@@ -3,6 +3,8 @@ import './future-machines.mjs'
 import * as T from 'three'
 import {pack} from '../src/assemblies.mjs'
 import {car,carSpec} from '../src/future-car.mjs'
+import {suitModel} from '../src/suit-model.mjs'
+import {fixtureLight} from '../src/future-visor.mjs'
 import {plan,rideAt,futureGround} from '../src/future-plan.mjs'
 import {rideState,traffic,rideDuration,grain} from '../src/future-ride.mjs'
 import {curtain,distantDiggers} from '../src/future-traffic.mjs'
@@ -45,6 +47,18 @@ for(const [name,index] of [['EVA',0],['passenger',3]]){
   near(heel,0,.001)
  }
 }
+// The same linked program serves the lock and open ground. Neither
+// updating the door nor rendering a passenger can transfer its bounds.
+const observer=suitModel({far:true}).children[0],driver=vehicle.root.getObjectByName('EVA').children[0]
+fixtureLight(observer)
+fixtureLight(driver)
+assert.equal(observer.material.customProgramCacheKey(),driver.material.customProgramCacheKey())
+const outside={...T.ShaderLib.standard,uniforms:{}}
+observer.material.onBeforeCompile(outside)
+vehicle.cabin(plan.airlock,1)
+assert.deepEqual(outside.uniforms.lockBounds.value.toArray(),[0,0])
+assert.notEqual(outside.uniforms.lockAxis,driver.material.userData.optical.enclosure.uniforms.lockAxis)
+vehicle.cabin(plan.airlock,0)
 const front=new T.Raycaster(new T.Vector3(...carSpec.seats[2]),new T.Vector3(1,0,0))
 assert.equal(front.intersectObject(vehicle.root).length,0,'the rear passenger can see straight ahead')
 for(let i=0;i<10;i++){

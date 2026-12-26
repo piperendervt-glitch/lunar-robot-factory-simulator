@@ -256,7 +256,7 @@ export function streetlights(plan,kit){
       vec2 uv=(d+20.)/40.;
       float occ=textureLod(streetMask,.5*(uv+vec2(j%2,j/2)),0.).a;
       float aperture=1.-smoothstep(0.,streetXY[j].z>.5?13.5:20.,length(d));
-      float pool=(1.-occ)*aperture/(1.+.00085*dot(d,d));
+      float pool=(1.-occ)*aperture*(1.+min(0.,streetXY[j].z))/(1.+.00085*dot(d,d));
       vec3 ray=streetPole[j]-atBed;
       bedFlux+=pool*ray/max(1.,ray.z);
      }
@@ -286,7 +286,7 @@ export function streetlights(plan,kit){
       vec2 uv=(d+20.)/40.;
       float occ=textureLod(streetMask,.5*(uv+vec2(j%2,j/2)),0.).a;
       float cover=smoothstep(0.,streetXY[j].z>.5?13.5:20.,length(d));
-      float pool=(1.-cover)/(1.+.00085*dot(d,d));
+      float pool=(1.+min(0.,streetXY[j].z))*(1.-cover)/(1.+.00085*dot(d,d));
       street.z+=occ*.627*pool;
       #ifdef BROAD_BANKS
        // The cached illuminance is measured on a horizontal plane.
@@ -333,7 +333,7 @@ export function streetlights(plan,kit){
    const a=lights[i]
    aim(i,kit.lock,a.x-kit.lock.position.x,a.y-kit.lock.position.y,a.z+12.8-kit.lock.position.z,
     a.x+(a.aimX||0)-kit.lock.position.x,a.y+(a.aimY||0)-kit.lock.position.y,(a===cross?z:a.z)-kit.lock.position.z,
-    0xfffdfa,a.aimY?focus:7.4,a.aimY?cone:1.05,a.aimY?range+13.5:31)
+    0xfffdfa,a.aimY?focus:7.4*a.watts/30000,a.aimY?cone:1.05,a.aimY?range+13.5:31)
   }
   return true
  }
@@ -392,7 +392,7 @@ export function streetlights(plan,kit){
    positions.forEach((p,i)=>{
     const a=close[i]
     if(lights.length){
-     p.set(a.x+(a.aimX||0),a.y+(a.aimY||0),+(a===cross))
+     p.set(a.x+(a.aimX||0),a.y+(a.aimY||0),a===cross?1:a.watts/30000-1)
      sources[i].set(a.x,a.y,a.z+a.height-.7)
     }
     else p.set(1e5,1e5,0)

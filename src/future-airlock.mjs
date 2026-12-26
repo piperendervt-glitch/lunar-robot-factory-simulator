@@ -409,7 +409,7 @@ function coaming(e,r){
 // of an excavated-and-backfilled tunnel. Reuse the terrain material and
 // bedding attributes on the upper surface. Beyond each return the loose
 // fill tapers down into the existing cut; neither surface crosses the bore.
-function cover(spec,kit){
+export function cover(spec,kit){
  const r=spec.diameter/2,xEnd=spec.length/2-.46
  const xyz=[],uv=[],bed=[],index=[],n=152,m=124
  function vertex(x,y,z,h){

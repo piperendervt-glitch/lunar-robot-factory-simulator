@@ -44,7 +44,7 @@ export function cropRows(){
 }
 // The six leaf pigments convert to 4–6% red and blue and 10–15% green.
 const leaves=['3a683b','416a3d','425e3a','3d5b41','405f44','44663e']
-const steel='717673',oxide='353a3a',pipe='456563',ivory='adb0a2'
+const steel='717673',oxide='353a3a',pipe='456563',ivory='adb0a2',hood='525753'
 
 // Bent sprays support five to six alternating leaflets. Narrower
 // shoots carry three long blades, unfurling either side of the stem.
@@ -163,7 +163,7 @@ export function crops(index,lit,distant=false){
  }
  for(const east of signs)for(const north of signs)for(let j=0;j<rows.length;j++){
   const y=north*(1.2+2.4*j)
-  let begin=aisle
+  let begin=aisle,previous
   for(const [end,z,kind] of rows[j]){
    const left=max(.7,begin),right=min(.7+lampLength[j],end)
    const x0=east*left,x1=east*right,m=(x0+x1)*.5
@@ -178,7 +178,12 @@ export function crops(index,lit,distant=false){
     continue
    }
    const x=(a+b)/2,length=b-a
-   box(m,y,height+.038,right-left,.122,.064,steel)
+   // One folded reflector follows the stepped rail. The two returns
+   // extend 6 mm past the diffuser to intercept grazing lamp rays.
+   box(m,y,height+.038,right-left,.122,.064,hood)
+   for(const sign of signs)box(m,y+sign*.055,height-.007,right-left,.012,.028,hood)
+   if(previous)box(x0,y,(height+previous)/2+.038,.054,.092,Math.abs(previous-height)+.06,hood)
+   previous=height
    box(x,y,z-.103,length,width,.195,'494642')
    if(!distant)for(const edge of [a+.08,b-.08]){
     for(const side of signs)box(edge,y+side*.93,(z-.15)/2,.094,.1,z-.15,oxide)
@@ -189,7 +194,7 @@ export function crops(index,lit,distant=false){
     box(x,side,z-.078,length,.052,.183,steel)
     if(!distant)rod([a,side,z-.174],[b,side,z-.174],.044,pipe,6)
     const post=m+sign*(right-left)*.43
-    cyl(post,y,(z+height)*.5,.021,height-z,steel,5)
+    cyl(post,y,(z+height)*.5,.021,height-z,oxide,5)
    }
    if(distant)clusters(a,b,y,z,kind)
    else if(kind==='tree')orchard(x,y,z)
@@ -248,6 +253,7 @@ export function shapeLeaves(g){
   i+=3
  }
  const depth=new Float32Array(w*h)
+ const shell=(parseInt(hood.slice(0,2),16)/255)**2.17
  for(const sign of signs){
   const cell=projected(sign)
   depth.fill(-Infinity)
@@ -256,6 +262,9 @@ export function shapeLeaves(g){
    depth[k]=max(depth[k],p.getZ(i))
   }
   for(let i=0;i<p.count;i++){
+   // Only the canopy and racks are underneath the diffusers. Keep
+   // sunlight and bounced light on the back of each reflector.
+   if(Math.abs(c.getX(i)-shell)<.000001)continue
    const k=cell(i),z=p.getZ(i)+.11
    const hits=(depth[k]>z)*2+(depth[k-1]>z)+(depth[k+1]>z)+(depth[k-w]>z)+(depth[k+w]>z)
    lit.array[2*i+(sign>0?0:1)]=Math.round(255*(1-hits/6))

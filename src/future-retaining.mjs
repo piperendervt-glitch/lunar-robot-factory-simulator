@@ -10,12 +10,14 @@ import {terracePower} from './future-solar.mjs'
 import {facades} from './future-facade.mjs'
 import {hangars,loadingBay} from './future-hangars.mjs'
 import {solarShader} from './shadows.mjs'
-import {serviceCourt,shelfLevels,envelope} from './future-terraces.mjs'
+import {serviceCourt,shelfLevels,envelope,serviceRows} from './future-terraces.mjs'
 import {profileEdges,structuralFinish} from './future-cladding.mjs'
 import {laneLights} from './future-lane-lights.mjs'
 
-const iron='343639',steel='686b6a',aluminium='a8aaa9',soot='232529',dust='52514d'
-const cast=['50514f','535453','4d4e4d','52514e','555452','4b4c4c']
+const iron='505354',steel='989491',aluminium='a3acb8',soot='353738',dust='5d5c57'
+// Facing blocks and removable, paint-coated spandrels. These values
+// decode in pack() to 0.10–0.12 and 0.30–0.48 respectively.
+const cast=['5e5b56','999d9c','5a5956','aba798','605e59','b3b3ad']
 const both=[-1,1]
 
 const front=q=>q.y-q.length/2
@@ -195,7 +197,7 @@ function industrial(q){
   for(let k=0;k<=n;k++)B(x+length*(k/n-.5),a-offset,v+.63,.1,.13,1.09,iron)
  }
  if(h>15){
-  B(spine,a-reach*.54,z+h*.48,3.93,reach*1.12,h*.96,iron)
+  B(spine,a-reach*.54,z+h*.48,3.93,reach*1.12,h*.96,'8a949d')
   B(spine,a-1.12*reach,z+h*.48,2.15,.4,h*.96,soot)
   for(const s of both){
    B(spine+s*1.28,a-reach*1.16,z+h*.48,.22,.69,h*.96,steel)
@@ -206,7 +208,7 @@ function industrial(q){
   // Longitudinal heat loops and a common vertical chase.
   for(let k=0;k<4;k++){
    const u=x-sign*(.5*w-2.14-k*.58)
-   const shade=k%2?iron:steel
+   const shade=k%2?iron:k===0?steel:'b9b9b3'
    R([u,a-.49,z],[u,a-.49,roof-.88],.224,shade,7)
    R([x-.5*w,a-1.14,service+1.55+k*.54],[x+.5*w,a-1.14,service+1.55+k*.54],.218,shade,6)
   }
@@ -306,7 +308,47 @@ function pipeChase(q,neighbor){
   }
  }
 }
+function inspectionRails(plan,lit){
+ for(const {x,y,z,n,span,yaw=0} of serviceRows(plan)){
+  group([x,y,z],yaw,()=>rail(n,span))
+ }
+ function rail(n,span){
+  const doors=span===6
+  if(!doors&&!lit){
+   // Cantilevers meet the printed spring line. Keep the swept width
+   // of the vehicle opening clear, including all grab-rail stanchions.
+   B(5,.94,.235,14.4,1.92,.18,iron)
+   for(const h of [.83,1.37])B(5,0,h,14.4,.078,.08,steel)
+   for(let j=0;j<7;j++)B(-2+j*2.33,0,.82,.085,.1,1.13,iron)
+   for(const d of [1.4,8.6]){
+    B(d,1.7,.01,.18,3.54,.29,steel)
+    R([d,.21,.06],[d,3.23,-1.13],.099,iron,7)
+   }
+   for(const h of [.56,1.14])R([-2,1.22,h],[12,1.22,h],.17,steel,8)
+  }
+  for(let j=0;j<n;j++){
+   const u=j*span,w=doors?3.64:2.17
+   if(!lit){
+    B(u,0,.104,w+.22,.52,.199,iron)
+    if(doors){
+     B(u,.81,3.08,2.61,.31,.14,steel)
+     for(const s of both)B(u+s*1.23,.81,2.63,.11,.14,.91,iron)
+    }else{
+     // Raise the inspection bar above the rail to see the far
+     // surfaces of the lines without looking into the doorway.
+     for(const side of both)B(u+side,0,2.22,.089,.16,2.19,steel)
+     B(u,0,3.42,w+.18,.37,.39,iron)
+    }
+   }else{
+    B(u,0,0,w,.409,.036,'fff6e7')
+    if(doors)B(u,.81,2.99,2.32,.193,.049,'ffe4bf')
+    else B(u,.24,3.42,w,.131,.226,'fff6ea')
+   }
+  }
+ }
+}
 function structure(plan,cells){
+ inspectionRails(plan,false)
  processing(plan)
  laneLights(plan,false)
  for(const q of plan.terraces){
@@ -328,7 +370,12 @@ function structure(plan,cells){
     for(const t of [.82,1.47])B(x,a-1.1*shelf,landing+t,w,.081,.083,steel)
     for(let k=0;k<w;k+=3){
      B(x-w/2+k+.25,a-1.1*shelf,landing+.86,.098,.115,1.31,iron)
-     if(k%6===0)R([x-w/2+k+.27,a,landing-2.56],[x-w/2+k+.27,a-shelf,landing],.16,steel,6)
+     if(k%6===0){
+      const u=x-w/2+k+.27
+      R([u,a,landing-2.56],[u,a-shelf,landing],.16,steel,6)
+      B(u,a-.159,landing-2.52,.51,.16,.93,iron)
+      for(const t of both)B(u,a-.27,landing-2.52+t*.33,.14,.11,.12,steel)
+     }
     }
     for(let k=0;k<3;k++){
      const u=a-1.3,ln=landing+1.15+k*.84
@@ -370,9 +417,12 @@ function structure(plan,cells){
    const line=a+(j+.5)*pitch
    for(let k=0;k<w/6;k++){
     const u=x+.5*(6-w)+6*k
-    const tint=['756f65','6b685f','78756b','64645e'][(k+3*j+Math.floor(x))%4]
-    B(u,line,roof-.035,5.974,pitch-.02,.097,tint)
-    B(u,line+.5*pitch-.041,roof+.02,5.98,.08,.06,'807b70')
+    const lot=(k+3*j+Math.floor(x))%4
+    const tint=['989491','9a9992','5e5b56','8a949d'][lot]
+    tilt([u,line,roof],(.2+.1*lot)*Math.PI/180,()=>{
+     B(0,0,-.035,5.974,pitch-.02,.097,tint)
+     B(0,.5*pitch-.041,.02,5.98,.08,.06,'77736b')
+    })
    }
   }
   for(let j=1;j<w;j+=.74){
@@ -575,8 +625,11 @@ function serviceLighting(root,kit,cells,plan){
  g.setAttribute('bayPoint',new T.BufferAttribute(local,3))
  const m=sculpt.material=new T.MeshStandardMaterial({vertexColors:true,roughness:.77})
  m.defines.PLANE_RECEIVER=1
+ if(kit.scans)profileEdges(g,plan.terraces)
+ kit.slabs?.push(m)
  m.onBeforeCompile=sh=>{
   solarShader(sh)
+  structuralFinish(sh,kit.scans,m.defines.SURFACE_SCANS)
   sh.vertexShader='attribute vec3 bayPoint; varying vec3 shop;\n'+sh.vertexShader.replace('#include <begin_vertex>','$&\nshop=bayPoint;')
   sh.fragmentShader='varying vec3 shop;\n'+sh.fragmentShader.replace('#include <lights_fragment_maps>',`$&
    {
@@ -596,6 +649,7 @@ function serviceLighting(root,kit,cells,plan){
  sculpt.name='service-shops'
  root.add(sculpt)
  const lamps=kit.mesh(()=>{
+  inspectionRails(plan,true)
   laneLights(plan,true)
   for(const {x,y,z,lights,lift,panel} of lit){
    B(x+.98,y-.79,z+5.39,2.07,.055,.14,'fff2cf')
@@ -624,6 +678,7 @@ export function terraceBuildings(plan,kit){
  const walls=add('retaining-walls',()=>structure(plan,cells))
  const skin=walls.material=new T.MeshStandardMaterial({vertexColors:true,roughness:.88})
  skin.defines.PLANE_RECEIVER=1
+ skin.defines.SERVICE_COURTS=1
  if(kit.scans)profileEdges(walls.geometry,plan.terraces)
  kit.slabs?.push(skin)
  skin.onBeforeCompile=sh=>{

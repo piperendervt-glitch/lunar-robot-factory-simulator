@@ -69,7 +69,30 @@ export function spillField({domes,store},data,w,h,start){
    if(min(spillPosition.x,spillPosition.y)>0.&&spillPosition.x<${width-1}.&&spillPosition.y<${rows-1}.){
     vec2 lightUV=(spillPosition+vec2(${base+.5},${start+.5}))/vec2(${w}.,${h}.);
     vec2 lux=textureLod(earlyBed,lightUV,0.).ba*255.;
-    reflectedSolar+=(lux.x*vec3(${spectrum.map(c=>c/Y)})+lux.y*vec3(${shell.tint}))*${SENSOR/(136000*PI)};
+    diffuseReturn+=(lux.x*vec3(${spectrum.map(c=>c/Y)})+lux.y*vec3(${shell.tint}))*${SENSOR/(136000*PI)};
    }
  `
 }
+
+// Side faces of the vestibule see a segment of the cap above the
+// compression ring. Use equal-area patches (dA = R dh dφ). The lamp
+// above the door has its own circuit and cosine distribution.
+export const entranceSpill=`
+ vec3 capLight(vec3 p,vec3 N){
+  if(abs(p.x)>3.||p.y> -13.6||p.y< -17.7||p.z>3.3)return vec3(0.);
+  float integral=0.;
+  for(int j=0;j<6;j++){
+   float h=(float(j)+.5)*7./6.;
+   float z=h+10.5,r=sqrt(17.5*17.5-z*z);
+   for(int i=0;i<10;i++){
+    float a=(float(i)+.5)*.112;
+    vec3 rim=vec3(sign(p.x)*r*sin(a),-r*cos(a),z);
+    if(abs(rim.x)<2.17)continue;
+    vec3 d=vec3(rim.xy,h)-p;
+    float d2=dot(d,d);
+    float view=max(0.,dot(N,d))*max(0.,-dot(rim,d));
+    integral+=view/(d2*(d2+17.5*.112*7./(6.*3.141593)));
+   }
+  }
+  return vec3(.05,.13,.05)*integral*${(shell.leakLumens/shell.skin/PI*.112*7/6*SENSOR/136000/(.05*.2848+.13*.7152)).toFixed(7)};
+ }`

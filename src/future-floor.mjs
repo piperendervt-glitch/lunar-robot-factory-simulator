@@ -31,6 +31,11 @@ export function firedFloor(kit,p,samples){
  const end=radius?straight+radius:p.length/2
  const length=2*end,rows=Math.round(length/4),pitchY=length/rows
  const width=radius?2*radius:p.width,columns=Math.round(width/3.65),pitchX=width/columns
+ // Assembly aisles have a grey abrasion-resistant wearing coat.
+ // The chips range from 0.33 to 0.45 in linear diffuse reflectance
+ // before powder and tread wear. The firing bed remains exposed at cuts.
+ // The hall carries a lighter ceramic grit for inspection work.
+ const stock=radius?['c1c0bc','bdbcb9','b9b8b5','c6c5bf','c2c1bd']:['a6a5a2','a1a09c','9f9d9b','b4b3ad','acabaa']
  const o=kit.mesh(()=>{
   for(let i=0;i<rows;i++){
    const y=(i+.5)*pitchY-end
@@ -41,8 +46,7 @@ export function firedFloor(kit,p,samples){
    for(let j=0;j<columns;j++){
     const l=Math.max(-edge,j*pitchX-width/2),r=Math.min(edge,(j+1)*pitchX-width/2)
     if(r-l<.045)continue
-    B((l+r)/2,y,-.071,r-l-.013,pitchY-.014,.166,
-     ['878682','82817e','858581','838281','898884'][(i*11+j*31+i*j)%5],.043,.014)
+    B((l+r)/2,y,-.071,r-l-.013,pitchY-.014,.166,stock[(i*11+j*31+i*j)%5],.043,.014)
    }
   }
  },false)
@@ -77,10 +81,33 @@ export function firedFloor(kit,p,samples){
    tint*=1.-(.174+.39*teeth)*run*(.73+.17*sin(pos.y*1.42)+soil)+.139*lip;
    tint*=.945+.055*pad+.033*seam;
    diffuseColor.rgb*=mix(vec3(tint),vec3(1.73,1.176,.472)*tint,line*(.62+.33*mark));
+   ${radius?'':`
+   // Sintered soil, polished by repeated departures. Grime collects
+   // in the 32 grouser impressions and beneath the shaft bearings.
+   float rut=abs(across+.073*soil);
+   float wheel=1.-smoothstep(.29,.433+px*.5,rut);
+   float older=1.-smoothstep(.264,.48,abs(across-.47-.26*sin(pos.y*.097)));
+   float stepWear=clamp(.37+.52*teeth-.19*soil,.08,.93);
+   float wax=clamp(wheel*stepWear+older*.23,0.,1.);
+   float foot=texture2D(uFeet,.5+vWorld.xy/16.).r;
+   float leak=smoothstep(.058,.22,grain*.42+soil+.34*dust+.28*foot);
+   float oil=leak*clamp(foot+wax+.31*older,0.,1.);
+   // Drips under the loading cylinders and at the hopper skids.
+   vec2 dripBay=vec2(abs(pos.x)-20.,mod(pos.y,28.)-14.);
+   vec2 jack=vec2(abs(dripBay.x)-4.3,abs(dripBay.y)-6.17);
+   float pool=min(length(jack*vec2(.83,1.29)),length(vec2(abs(pos.x)-30.7,abs(dripBay.y)-6.534)));
+   pool=min(pool,length(vec2(across*.78,pos.y-77.4)));
+   float broken=pool+.81*soil+.55*grain+.87*dust;
+   oil=max(oil,1.-smoothstep(.49,1.13,broken));
+   oil=max(oil,.72*smoothstep(.03,.35,foot+.24*soil));
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.028,.028,.026),wax);
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.013,.011,.009),oil);`}
   `)
+  if(!radius)sh.fragmentShader=sh.fragmentShader.replace('#include <roughnessmap_fragment>',
+   '$&\nroughnessFactor=mix(roughnessFactor-.18*wax,.27,oil);')
   solarShader(sh)
   localLight(sh,m)
-  contacts.bind(sh)
+  contacts.bind(sh,!radius)
   bindScans(sh,kit.scans)
   if(m.defines.SURFACE_SCANS)scanCeramic(sh,kit.scans)
  }

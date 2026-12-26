@@ -5,8 +5,8 @@ import {withTerrain} from './worker-source.mjs'
 // late reply, which must never reset the live survey to its old origin.
 export function tourSurvey(){
  if(typeof __SURVEY_WORKER__==='undefined'||typeof Worker==='undefined')return
- const channel={ready:false,poll,prepareRooms}
- let worker,busy=false,result,receive
+ const channel={ready:false,poll,prepareRooms,recycle(grid){spare=grid}}
+ let worker,busy=false,result,receive,spare
  function failed(){
   worker?.terminate()
   channel.ready=false
@@ -42,7 +42,11 @@ export function tourSurvey(){
   if(!busy){
    result=null
    busy=true
-   worker.postMessage({x,y})
+   // Only the retired arrays of the near mesh travel back. A survey
+   // awaiting handoff, a cancelled prediction and the live horizon
+   // can all still be read by the renderer.
+   worker.postMessage({x,y,spare},spare?Object.values(spare).map(a=>a.buffer):[])
+   spare=null
   }
   return null
  }

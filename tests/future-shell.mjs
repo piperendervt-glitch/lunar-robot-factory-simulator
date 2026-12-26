@@ -63,7 +63,16 @@ for(const [i,p] of specs.entries()){
  const bounds=new T.Box3().setFromObject(mesh,true)
  check(bounds.min.z,z)
  check(bounds.max.z,z+p.height-.15)
- check(bounds.max.x-bounds.min.x,p.width+2*(lift-.15))
+ // The exposed radiator stands outside the printed stock. Check
+ // both the unchanged shell envelope and the assembled clearance.
+ const shell=bounds.clone()
+ if(p.store){
+  shell.makeEmpty()
+  for(const child of mesh.children)if(child.name!=='storeCooling')shell.expandByObject(child,true)
+  check(bounds.min.x,shell.min.x,.001)
+  check(bounds.max.x-shell.max.x,.614,.02)
+ }
+ check(shell.max.x-shell.min.x,p.width+2*(lift-.15))
  check(bounds.max.y,y+p.length/2+lift-.15)
  // The crest tapers back to the supporting radius. Check every
  // vertex above the independent sill, arch and lock collar geometries.

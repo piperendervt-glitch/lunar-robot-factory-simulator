@@ -11,9 +11,10 @@ import {crane,carrier} from './future-machines.mjs'
 import {digger,excavationFinish} from './future-digger.mjs'
 import {access} from './future-vehicle-visibility.mjs'
 import {firedFloor} from './future-floor.mjs'
+import {lineServices,shopServices,shopStock} from './future-foundry.mjs'
 import {moduleRows,solarBox} from './future-batches.mjs'
 import {jigs as assembly,bayRows,eaves,arcOutput,weldPoint,dispatchYaw,glass,shutter,visor,
- trolleyX,bridgeY,runwayRate,traverseRate} from './future-room-light.mjs'
+ auxiliary,workLens,workBeam,trolleyX,bridgeY,runwayRate,traverseRate} from './future-room-light.mjs'
 import {heavyMoving} from './future-sign-state.mjs'
 import {digits} from './panel-layout.mjs'
 import {SHOP} from './heavy-shop.mjs'
@@ -158,6 +159,7 @@ function shopParts(l){
  shop.intake(l)
  shop.cooling(l)
  shop.mill(l)
+ shopServices(l)
  if(l)for(let i=-2;i<=2;i++)for(let j=0;j<3;j++){
   group([-5.712,2.811+i*.106,.014+j*.14],0,()=>shop.stock('beam',l))
  }
@@ -168,7 +170,7 @@ function works(kit,hot){
  const open=hot.material.emissive.clone()
  function pattern(l){
   return patterns[l]??={
-   fixed:finish(kit.mesh(()=>shopParts(l),l===2).geometry,.71),
+   fixed:finish(shopStock(kit.mesh(()=>shopParts(l),l===2).geometry),.71),
    crane:finish(kit.mesh(()=>shop.bridge(l),l===2).geometry,.43)
   }
  }
@@ -232,6 +234,7 @@ function rail(x,y,length){
  group([x,y,.926],0,()=>{
   for(let i=0;i<length;i++)group([i,0,0],0,()=>H.frame(.96))
  })
+ lineServices(x,y,length)
 }
 // A cassette moves with the wrist of the stock two-link arm. During
 // transfer the joint angles remain locked and the turntable slews.
@@ -240,6 +243,11 @@ function fitter(kit){
  const tool=kit.mesh(()=>{
   H.arm([0,0,.37],[1.31,0,.762],red,1.2,.181)
   group([1.31,0,.415],0,H.cargo)
+  // The cable follows the locked joint angles as the whole arm slews.
+  M.cable([[0,-.055,.37],[.105,-.129,.62],[.358,-.127,1.42],
+   [.372,-.049,1.51],[.392,.086,1.64],[.597,.114,1.904],
+   [.739,.116,1.815],[1.531,.114,1.14],[1.612,.077,1.059],
+   [1.437,.091,.814],[1.31,.054,.762]],.02,seal)
  },false)
  finish(cart.geometry,.48)
  finish(tool.geometry,.36)
@@ -306,11 +314,23 @@ function assemblyStand(stage){
   B(s*5.94,0,.123,.491,28,.294,steel)
   B(s*5.94,0,.304,.174,27.99,.105,rim)
   for(let i=-2;i<=2;i++){
-   B(s*5.94,i*6.75,4.42,.46,.46,8.82,edge)
-   beam([s*5.94,i*6.75,6.41],[s*4.012,i*6.75,8.65],.218,.235,alloy)
-   if(s>0)B(0,i*6.75,8.76,12.46,.45,.452,steel)
+   const x=s*5.94,y=i*6.75
+   B(x,y,4.42,.46,.46,8.82,i%2?steel:'999d99')
+   beam([x,y,6.41],[s*4.012,y,8.65],.218,.235,edge)
+   if(s>0)B(0,y,8.76,12.46,.45,.452,steel)
+   B(x,y,.426,.671,.693,.623,'51473b')
+   B(x,y,.804,.552,.552,.16,dark)
+   for(const h of [1.06,6.45,8.62]){
+    B(x,y+.245,h,.445,.102,.58,edge)
+    for(const u of both)for(const v of both)
+     B(x+.135*u,y+.32,h+.17*v,.085,.064,.085,dark)
+   }
+   B(x+s*.279,y,7.77,.211,.241,.761,dark)
+   if(i===-2||i===2)R([x+s*.294,y,.862],[x+s*.294,y,7.95],.063,steel,7)
   }
-  B(s*5.94,0,9.14,.43,27.96,.362,alloy)
+  for(const v of both)R([s*6.22,-13.55,7.77+.21*v],[s*6.22,13.55,7.77+.21*v],.091,v===1?steel:'895035',8)
+  B(s*5.94,0,9.14,.43,27.96,.362,edge)
+  B(s*5.94,0,9.36,.216,27.96,.098,rim)
  }
  group([0,6,0],half,trolley)
  group([0,-6,0],half,()=>M.chassis(1))
@@ -326,8 +346,8 @@ function portal(width,height,aisle){
   B(base,0,.397,2.944,2.824,.983,'646362',.162,.103)
   B(base,0,1.126,2.77,2.376,.674,'777573',.154,.083)
   B(x+s*.101,0,1.516,1.561,1.972,.266,dark,.104)
-  B(x,0,lower/2,1.012,1.205,lower,'dfd6b9')
-  for(const t of both)B(x+t*.527,0,lower/2,.118,1.331,lower,alloy)
+  B(x,0,lower/2,1.012,1.205,lower,'96958f')
+  for(const t of both)B(x+t*.527,0,lower/2,.118,1.331,lower,steel)
   for(const z of [1.82,6,12,16.44,lower-.39]){
    B(x,0,z,1.284,1.52,.227,steel)
    for(const t of both)B(x,0,z+t*.167,1.187,1.399,.092,rim)
@@ -372,15 +392,22 @@ function sunbreak(x,h,span,i){
    const grille=(j===ventilator||j===ventilator+1)&&k>0
    const stencil=j===number&&k===1
    const newSkin=j===replacement&&k===n%3
-   const stand=.237+.071*k+.053*Math.sin(j*7+i*8)
-   const finish=grille?'1e2224':newSkin?'c2c4c2':
-    ['4b4f52','81827e','6c7074','656764','3e4347'][(4*n+3*k+Math.floor(j/3))%5]
-   group([x+stand,y,z],.009*Math.sin(1.7*j+2.7*k+n),()=>B(0,0,0,.282,pitch-.058,strip-.087,finish,.039))
+   const stand=grille?.218:.237+.071*k+.053*Math.sin(j*7+i*8)
+   const finish=grille?'444649':newSkin?'b9b9b5':
+    [steel,'989b95',edge,'605d56',steel,'a3acb8','a3a6a3'][(4*n+3*k+Math.floor(j/2))%7]
+   const angle=(.2+.1*((n+j+3*k)%4))*pi/180
+   group([x+stand,y,z],(j%3?1:-1)*angle,()=>B(0,0,0,.282,pitch-.058,strip-.087,finish,.039))
    B(x+stand+.187,at(j+1)-.054,z,.221,.157,strip-.11,'4d5358')
    if(stencil){
     group([x+.614,y,z],pi,()=>bay(station,'182129'),2.362)
    }else if(grille){
-    for(let f=-5;f<=5;f++)B(x+.641,y,z+.473*f,.405,pitch-.174,.162,'575c60')
+    // Keep the north side of each leaf open to space and the other
+    // side behind its neighbour. Only three transverse stays cross
+    // each 5.5 m radiator, bolted into the recessed header.
+    const rake=.21+.054*(n%3)
+    for(let f=-3;f<=3;f++)group([x+.59,y+.383*f,z],rake,
+     ()=>B(0,0,0,.514,.033,strip-.219,'484a4a'))
+    for(const f of [-1,0,1])B(x+.587,y,z+f*(strip/2-.16),.531,pitch-.174,.123,'575c60')
    }else if(j===0||j===9){
     beam([x+.629,y-pitch*.397,z-2.41],[x+.629,y+pitch*.397,z+2.41],.156,.216,'484a4a')
     B(x+.619,y-pitch*.391,z,.175,.221,strip-.084,'57575a')
@@ -426,7 +453,7 @@ function screens(w,h,span,x){
      const u=centre+k*reach/5
      // Seams follow the common purlins, but roof cassettes are replaced
      // by bay. Each sits at a slightly different angle on its cleats.
-    const panel=['939592','b4b5ae','76808a','a59479','bdbdb8','c2c4c2'][(k*k+7*(i+3)+j*(s+2)+j*k+24)%6]
+     const panel=['939592',steel,'76808a',edge,'b9b8b3','a3acb8'][(k*k+7*(i+3)+j*(s+2)+j*k+24)%6]
      tilt([u,y,h-.251],.008*Math.cos(u*.13+y),()=>B(0,0,0,reach/5-.036,span/6-.049,.389,panel))
      B(u-reach/10+.079,y,h-.189,.139,span/6-.016,.378,alloy)
      B(u,y,h-.511,.16,span/6,.181,edge)
@@ -439,10 +466,10 @@ function screens(w,h,span,x){
  }
  for(const y of both)for(const s of both){
   const u=span*3*y
-  B(s*(w-reach)/2,u,h-2.021,reach,1.271,3.916,'b0b1ae',.037)
+  B(s*(w-reach)/2,u,h-2.021,reach,1.271,3.916,'5e5d59',.037)
   for(let k=0;k<12;k++){
    const a=(w/2-(k+.5)*reach/12)*s
-   B(a,u+.689*y,h-2.07,reach/12-.073,.141,3.61,k%4?'bcbcb7':'9c9b98')
+   B(a,u+.689*y,h-2.07,reach/12-.073,.141,3.61,[steel,'939993',edge,'a4a397','605d58'][k%5])
    B(a,u+.806*y,h-3.3,reach/12-.047,.13,.354,k<3?red:blueGrey)
   }
   if(y>0){
@@ -860,7 +887,7 @@ function illumination(kit,benchSite,hall,bridge,load){
  diffuser(benchSite,0xffecd7,.92,()=>{
   for(const x of bench)B(x,.755,3.304,.921,.315,.051,'ffffff')
  })
- diffuser(bridge,0xf3f8ff,.73,()=>{
+ diffuser(bridge,0xf3f8ff,workLens(auxiliary.bridge,1.576*.568),()=>{
   for(const s of both)B(s*3.5,3.27,.052,1.576,.568,.093,'ffffff')
  })
  diffuser(load,0xff8014,.54,()=>{
@@ -905,7 +932,7 @@ function illumination(kit,benchSite,hall,bridge,load){
    // inspection floods at the loading apron. The jigs retain their
    // fixed task lights even as the moving spots fade out of range.
    if(full&&k>=142){
-    if(!kit.street?.(eye,aim))aim(0,hall,4.824,79.971,6.799,.78,75,1.39,0xfffaf3,8*f,.96,23)
+    if(!kit.street?.(eye,aim))aim(0,hall,4.824,79.971,6.799,.78,75,1.39,0xfffaf3,workBeam(auxiliary.jig,.96)*f,.96,23)
     const fade=f*Math.min(1,(k-142)/7)
     for(const [i,p] of inspection.entries())aim(i+1,hall,...p,0xfffcf7,41*fade,.89,64)
     active=true
@@ -913,12 +940,12 @@ function illumination(kit,benchSite,hall,bridge,load){
    }
    const fade=full?Math.min(1,(142-k)/7):f
    if(k<142||!kit.baseLighting?.(eye,t,aim)){
-    aim(0,hall,-4.824,assembly[0][1]-4.971,6.799,1.71,-5,1.6,0xfff3e5,fade*(full?6:18.7),1.12,34)
+    aim(0,hall,-4.824,assembly[0][1]-4.971,6.799,1.71,-5,1.6,0xfff3e5,fade*workBeam(auxiliary.jig+(full?0:95),1.12),1.12,34)
     // The desktop lighting pass already projects both crane lamps.
-    aim(1,hall,-3.5,y+3.27,17.237,load.position.x,y,10,0xf5f8ff,full?0:fade*62,1.186,46)
+    aim(1,hall,-3.5,y+3.27,17.237,load.position.x,y,10,0xf5f8ff,full?0:fade*workBeam(2*auxiliary.bridge,1.186),1.186,46)
    }
    const [x,v]=assembly[eye.y-hall.position.y>48?3:2]
-   aim(2,hall,4.824,v+4.971,6.799,x,v,1.39,0xfff1df,fade*(full?8:36.8),.96,23)
+   aim(2,hall,4.824,v+4.971,6.799,x,v,1.39,0xfff1df,fade*workBeam(auxiliary.jig+(full?0:95),.96),.96,23)
   }else if(!kit.baseLighting?.(eye,t,aim)){
    if(active)for(const [i,m] of lamps.entries()){
     const [source,target,color,intensity,angle,distance,penumbra]=defaults[i]
@@ -994,8 +1021,21 @@ export function factories(plan,kit){
   [14,82.73,.698,.694],[12.54,81.4,.312,.923],[13.76,81.16,.35,.925]]
  const lane=part(hall,()=>loadLane(samples))
  const jigs=assemblyStages(hall,part,samples)
- for(let j=-3;j<=3;j++)for(const s of both)for(const x of [11.4,p.width/2-1.42])
-  samples.push([x*s,j*(p.length-3.18)/6,1.603,.83])
+ for(const s of both){
+  for(let j=-3;j<=3;j++)for(const x of [11.484,p.width/2-1.484]){
+   const y=j*(p.length-3.18)/6
+   samples.push([x*s,y,1.603,.83])
+   for(let k=-1;k<=1;k++)for(const t of both){
+    samples.push([x*s+t*1.37,y+k*1.24,.646,.89],[x*s+k*.87,y+t*1.32,.646,.89])
+   }
+  }
+  for(let j=-3;j<3;j++){
+   const y=(j+.5)*28
+   for(let k=-8;k<=8;k++)for(const t of both)
+    samples.push([20*s+k,y+t*5.91,.68,.85])
+   for(const t of both)samples.push([s*30.70,y+t*6.534,1.11,.85])
+  }
+ }
  const floor=add(hall,firedFloor(kit,p,samples))
  for(const part of [structure,cabinets,lane,floor])solarBox(part)
  // Keep the two inspectors together at the dispatch point. All other
@@ -1015,7 +1055,7 @@ export function factories(plan,kit){
  load.rotation.z=half
  const lighting=illumination(kit,stage2,hall,bridge,load)
  const lamps=kit.mesh(()=>serviceLights(p),false)
- lamps.material=new T.MeshBasicMaterial({color:new T.Color(0xfffaf2).multiplyScalar(SENSOR*.475)})
+ lamps.material=new T.MeshBasicMaterial({color:new T.Color(0xfffaf2).multiplyScalar(SENSOR*workLens(180,.326*1.31))})
  lamps.castShadow=false
  hall.add(lamps)
  // The lighting structure spans the indoor service rails and the

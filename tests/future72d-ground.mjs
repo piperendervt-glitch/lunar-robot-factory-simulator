@@ -2,9 +2,10 @@ import assert from 'node:assert/strict'
 import {Mesh,BufferGeometry,BufferAttribute,Vector3} from 'three'
 import {trailStones,stoneMesh,trailClods,trailScale,trailSplinters} from '../src/stones.mjs'
 import {ejecta} from '../src/soil-relief.mjs'
-import {fragmentShadows,pitSection,trailSection,fragmentBed,looseBed,hollowPenumbra,hollowReturn} from '../src/future-road.mjs'
+import {fragmentShadows,pitSection,trailSection,fragmentBed,looseBed,impactBed,hiddenFraction,hollowPenumbra,hollowReturn} from '../src/future-road.mjs'
+import {lipHeight,wheelLips} from '../src/future-tracks.mjs'
 import {soleStrip,pressedByBoot} from '../src/future-dressing.mjs'
-import {soleHeight} from '../src/track-surface.mjs'
+import {soleHeight,trackRange} from '../src/track-surface.mjs'
 import {bankHorizon,horizonSize} from '../src/future-trail-light.mjs'
 import {soleShadow,crossingOptics} from '../src/future-lighting.mjs'
 import {crewAt,crew,walkingPath} from '../src/future-crew.mjs'
@@ -60,6 +61,20 @@ for(let i=1;i<4;i++)assert.ok(Math.abs(Math.log2(sizes[i-1]/sizes[i])-2.7)<.01)
 // The reduced-resolution shadow field must tile across the margin
 // without corrupting the other two channels of the road texture.
 const width=416,data=new Uint8Array(width*width*4)
+// Verify the new outer crater horizon with an independent exhaustive
+// walk over one period, including the seam at the edge of the tile.
+{
+ const z=impactBed(),n=384
+ assert.ok(z.some(a=>a>0)&&z.some(a=>a<0))
+ fragmentShadows(data,width,0,z,true)
+ for(let j=0;j<n;j+=17)for(let i=0;i<n;i+=11){
+  let peak=0
+  for(let k=1;k<=n;k++)peak=Math.max(peak,(z[j*n+(i+n-k)%n]-z[j*n+i])/k)
+  const expected=Math.min(1,peak/.56)*255
+  assert.ok(Math.abs(expected-data[4*((j+16)*width+i+16)+2])<=.5001)
+ }
+ data.fill(0)
+}
 const floors=fragmentShadows(data,width,0)
 let umbra=0,lip=0
 let dark=0,rim=0,shaded=0,paired=0
@@ -132,7 +147,24 @@ const sunlight=lunarSky(plan.utc),gradeIncidence=sunlight.el+Math.PI/60
  assert.equal(hollowReturn(.5,-.2),0)
  assert.ok(Math.abs(hollowReturn(.5,.4)-.0048)<1e-12)
  const smooth=t=>t<=0?0:t>=1?1:t*t*(3-2*t)
- const mask=fragmentShadows(data,width,0,looseBed())
+ const powder=looseBed(),mask=fragmentShadows(data,width,0,powder)
+ // The exposed-scree profile uses this measured 95th-percentile
+ // tangent as the slope at which the loose fines start to move.
+ const inclines=new Float32Array(384*384)
+ for(let i=0;i<384;i++)for(let j=0;j<384;j++){
+  const dx=powder[(i+1)%384+j*384]-powder[(i+383)%384+j*384]
+  const dy=powder[i+(j+1)%384*384]-powder[i+(j+383)%384*384]
+  inclines[i+j*384]=.5*Math.hypot(dx,dy)
+ }
+ assert.ok(Math.abs(inclines.sort()[Math.floor(.95*inclines.length)]-.353)<.0005)
+ // Independent ray counts over the tile without its periodic border.
+ // 45, 63, 92 correspond to tangents .099, .138 and .202 at full scale.
+ const mean=hiddenFraction(mask)
+ for(const level of [0,45,63,92,255]){
+  let behind=0
+  for(let j=16;j<400;j++)for(let i=16;i<400;i++)behind+=mask[i+j*width]>level
+  assert.ok(Math.abs(mean[level]/255-behind/(384*384))<=.5/255)
+ }
  for(const angle of [sunlight.el,gradeIncidence]){
   const rise=Math.tan(angle),sun=Math.tan(.2666*Math.PI/180)*(1+rise*rise)
   function count(depth,rms){
@@ -481,6 +513,50 @@ const g=new BufferGeometry()
 g.setAttribute('position',new BufferAttribute(new Float32Array(3*N*N),3))
 const surface=workingSurface(g,{texture:{image:{data:new Uint8Array(321**2),width:321}}})
 const world={terrain:terrainState(),treads:{contacts:[]}}
+// A loaded shuttle leaves four 10 cm samples across each tyre.
+// Two triangular 16 cm lips share its displaced cross-section.
+{
+ const count=321,mid=(count-1)/2,bytes=new Uint8Array(count*count)
+ const image={data:bytes,width:count}
+ const trail=workingSurface(g,{texture:{image}})
+ const {car}=plan
+ const pressure=Math.round(255*car.pressure/trackRange)
+ assert.equal(pressure,59)
+ assert.ok(Math.abs(.16*lipHeight-.4*car.sink)<1e-7)
+ const c=Math.abs(car.wheels[0][1])
+ for(let y=-15;y<=15;y++)if(Math.abs(Math.abs(y/SCALE)-c)<car.tread/2)
+  bytes.fill(pressure,(mid+y)*count,(mid+y+1)*count)
+ trail.begin({...world,treads:{contacts:[],onSlab:()=>false}},0,0,null,false)
+ for(const side of [-1,1])for(let x=-10;x<=10;x++){
+  const floor=[]
+  for(let y=0;y<=15;y++){
+   const k=(N*N-1)/2+x-side*y*N
+   g.attributes.position.setXYZ(k,x/SCALE,side*y/SCALE,0)
+   const dz=trail.write(k,0)
+   if(dz<0)floor.push(y)
+   assert.ok(dz<=0) // never force the displaced soil onto a 10 cm grid
+  }
+  assert.deepEqual(floor,[9,10,11,12])
+ }
+ // Independent check on the straight, due south at x = 1052 m.
+ // Test the actual vertex heights of each of the four shoulders.
+ const lips=wheelLips(105,-186,10),edges=new Set(),crestEdges=new Set()
+ assert.ok(lips.length>50&&lips.length<150)
+ assert.ok(lips.some(s=>s.d<.06)&&lips.some(s=>s.d>.20))
+ for(const s of lips){
+  assert.ok(!cleared(s.x,s.y,true))
+  const side=s.x-1052,offset=Math.abs(side)-c
+  assert.ok(Math.abs(offset)>.21&&Math.abs(offset)<.37)
+  const edge=2*Math.sign(side)+Math.sign(offset)
+  edges.add(edge)
+  const mesh=stoneMesh([{...s,near:1,z:0}])
+  const crest=Math.max(...mesh.position.filter((_,i)=>i%3===2))
+  assert.ok(crest>0&&crest<=.05)
+  if(crest>=.03)crestEdges.add(edge)
+ }
+ assert.equal(edges.size,4)
+ assert.deepEqual(crestEdges,edges)
+}
 surface.begin(world,0,0,null,false)
 for(let n=0;n<32;n++){
  const a=n*Math.PI/16,x=.049*Math.sin(17*a),y=.049*Math.cos(13*a)

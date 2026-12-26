@@ -210,7 +210,7 @@ function gantry(q,lit){
 // Long members share the same batched geometry as the control tower.
 function gallery(q,lit){
  const {a,b,span:d,deck,reach}=q
- const wall='525252',chord='484a4b',soffit='33383c'
+ const wall='5f5e5b',chord='989491',soffit='464b4c'
  const n=Math.round(d/5),step=d/n
  if(!lit)for(const p of [a,b]){
   B(p.x,p.y+reach/2,deck+1.58,3.5,reach,3.16,wall)
@@ -234,7 +234,7 @@ function gallery(q,lit){
    for(let i=0;i<=n;i++){
     const x=i*step
     if(i<n){
-     const tint=['555552','51524f','54524e','50514d'][(i+Math.round(a.x))%4]
+     const tint=['989491','a6aaa8','5f5c56','939392'][(i+Math.round(a.x))%4]
      B(x+.5*step,-1.78,.64,step-.032,.064,1.105,tint)
      B(x+.5*step,-1.81,2.85,step-.018,.134,.67,tint)
      B(x+.5*step,-1.97,3.171,step,.39,.074,'716f66')

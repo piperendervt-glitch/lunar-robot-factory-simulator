@@ -8,6 +8,7 @@ import {bindScans,scanCeramic} from './scan-finish.mjs'
 import {scanLevel} from './scan-assets.mjs'
 import {moduleRows,solarBox} from './future-batches.mjs'
 import {printedSkin,printedFinish,pressureSeat,gateSeat,printEdge,chamber,plateWidth} from './future-print.mjs'
+import {storeCooling} from './future-processing.mjs'
 
 const {abs,ceil,cos,sin,PI,max,min}=Math
 const half=PI/2
@@ -18,15 +19,15 @@ function facets(){
   xyz.push(x,y,z)
   uv.push(v[4]??x+.41*y-.35*z,v[5]??.89*y+.73*z-.4*x)
   joint.push(v[3]||0)
-  if(v.length>10)folds.push(v[10],v[11],v[12])
-  else if(folds.length)folds.push(0,0,0)
+  if(v.length>10)folds.push(v[10],v[11],v[12],v[13])
+  else if(v[3]>=9)folds.push(0,0,0,v[7]??1)
   const dust=clamp(1-z/2.75)
   const a=tint*(1-.31*dust)
   if(v[3]>=9)colors.push(a,a*.988,a*.973)
   else colors.push(a,a*(.92+.05*dust),a*(.835+.09*dust))
  }
  function face(a,b,c,k,reverse=false){
-  if(a.length>7){
+  if(a.length>10){
    const P=v=>new T.Vector3(v[7],v[8],v[9])
    const n=P(b).sub(P(a)).cross(P(c).sub(P(a)))
    if(n.lengthSq()>1e-16)slopes.push([joint.length,n.normalize().multiplyScalar(reverse?-1:1)])
@@ -42,7 +43,7 @@ function facets(){
    g.setAttribute(name,new T.Float32BufferAttribute(list,size))
   g.setAttribute('joint',cladding?new T.Float32BufferAttribute(joint,1):new T.Uint8BufferAttribute(joint,1,true))
   g.computeVertexNormals()
-  g.setAttribute('lipSlope',folds.length?new T.Float32BufferAttribute(folds,3):g.attributes.normal)
+  g.setAttribute('lipSlope',folds.length?new T.Float32BufferAttribute(folds,4):g.attributes.normal)
   for(const [start,n] of slopes)for(let i=start;i<start+3;i++)g.attributes.normal.setXYZ(i,n.x,n.y,n.z)
   g.computeBoundingBox()
   return g
@@ -57,8 +58,9 @@ function baked(map,scans){
  m.onBeforeCompile=sh=>{
   solarShader(sh)
   sh.uniforms.kiln={value:map}
-  sh.vertexShader='attribute float joint;attribute vec3 lipSlope;varying vec3 faceUV,lipNormal;\n'+sh.vertexShader.replace('#include <begin_vertex>','$&\nfaceUV=vec3(uv,joint);lipNormal=normalMatrix*lipSlope;')
-  sh.fragmentShader='varying vec3 faceUV,lipNormal;uniform sampler2D kiln;\n'+sh.fragmentShader.replace(
+  const vars='varying vec3 faceUV,lipNormal;varying float lipRise;\n'
+  sh.vertexShader=vars+'attribute float joint;attribute vec4 lipSlope;\n'+sh.vertexShader.replace('#include <begin_vertex>','$&\nfaceUV=vec3(uv,joint);lipNormal=normalMatrix*lipSlope.xyz;lipRise=lipSlope.w;')
+  sh.fragmentShader=vars+'uniform sampler2D kiln;\n'+sh.fragmentShader.replace(
    '#include <color_fragment>',`$&
     float grit=texture2D(kiln,faceUV.xy*.83).r;
     diffuseColor.rgb*=clamp(.956+grit*.105,.96,1.04);`)
@@ -107,7 +109,9 @@ export function shellGeometry(p,fine=true,coarse=false){
      }
      for(let k=0;k<M/2;k++){
       const u=k/ceil(M/2),v=(k+1)/ceil(M/2)
-      const lining=hall?.49+.018*(j%2):.13+.028*(j%2)
+      // Light ceramic enamel on the inside only. The mean used
+      // by the return grid includes the warm tint and joints.
+      const lining=hall?.707+.023*(j%2):.13+.028*(j%2)
       skin.quad(at(u,h),at(v,h),at(v,h1),at(u,h1),lining,flip!==(side>0))
      }
      if(cut){
@@ -190,6 +194,12 @@ export function shells(plan,kit){
   const skin=wrap(g.skin,mat),plates=wrap(g.plates,mat)
   if(p===plan.hall){solarBox(skin);solarBox(plates)}
   o.add(skin,plates)
+  if(p.store&&kit.mesh){
+   const cooler=kit.mesh(storeCooling,false)
+   cooler.name='storeCooling'
+   cooler.position.y=-p.length/2
+   o.add(cooler)
+  }
   if(g.hot)o.add(wrap(g.hot,burn))
   root.add(o)
   units.push({p,skin,plates,coarse:false})

@@ -211,12 +211,17 @@ const instant=tourGeneration(p)
 near(instant.area,517.817139/610,.000001)
 near(instant.output,14.7*.95*517.294738,.002)
 const facesKW=Math.PI*(25.2+130+88+57+1.9175+6.097+23*1.96*.69)*500/100/1000-.23
-near(power.operation,4111.58067);near(power.lights,2200.428+facesKW)
-near(power.demand,6312.00867+facesKW);near(power.average,last.power)
-near(power.margin,5.42217-facesKW);assert.ok(power.margin>0)
-near(power.peak,6422.842+facesKW);near(power.shortfall,105.41116+facesKW)
-assert.ok(power.peak-384<power.average)
-assert.ok(tiered.costs.power.average<power.demand)
+// Two handling floors already have 2 kW each in the construction plan.
+const dockSigns=23*(Math.PI*1.96*.69*500/100000-.01)
+near(tiered.costs.power.lights-before.costs.power.lights,dockSigns+2*(5*.6-2))
+near(power.operation,4111.58067);near(power.lights,537.096+facesKW)
+near(power.demand,4648.67667+facesKW);near(power.average,last.power)
+near(power.margin,1668.75417-facesKW);assert.ok(power.margin>0)
+near(power.peak,4759.510+facesKW);near(power.shortfall,0)
+// The 610 towers and the construction schedule stay fixed. Even
+// with both grow lamps and one pad operating there is reserve.
+near(power.average-power.peak,1557.92084-facesKW)
+assert.ok(tiered.costs.power.average>power.peak)
 assert.ok(required.diggers<=p.excavators.length&&required.carriers<=p.carriers.length)
 assert.equal(required.trains,1)
 assert.ok(required.trips<=haul.trips)

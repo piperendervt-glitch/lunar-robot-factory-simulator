@@ -4,7 +4,7 @@ import {nearLight} from './photo-light.mjs'
 import {headset} from './graphics.mjs'
 import {steady} from './steady.mjs'
 import {exposureMotion,motionShader} from './shutter.mjs'
-import {SENSOR,adapt,histogram,exposureTarget,meterSize,response,defaultOptics} from './exposure.mjs'
+import {SENSOR,adapt,histogram,exposureTarget,printAim,meterSize,response,defaultOptics} from './exposure.mjs'
 
 const unit=SENSOR.toFixed(1)
 // The integral of a triangular one-pixel reconstruction filter over
@@ -51,15 +51,25 @@ void main(){
 
 const display=`
 uniform float filmTone;
-// A chromatic adaptation on the positive only. Match linear luminance
-// exactly and taper it off on saturated pigments and light sources.
+// Split tone of the print in display code values. Grade the neutral
+// axis only. Preserve chromatic inks and the luminance of the negative.
 vec3 filmColour(vec3 colour){
  float Y=luminance(colour);
- float sat=(max(colour.r,max(colour.g,colour.b))-min(colour.r,min(colour.g,colour.b)))/max(Y,.0001);
- float amount=(1.-smoothstep(.16,.43,sat))*(1.-smoothstep(.42,.83,Y));
- vec3 graded=colour*vec3(.810,1.,.955);
- graded*=Y/max(1.e-10,luminance(graded));
- return mix(colour,graded,amount);
+ vec3 ink=255.*sRGBTransferOETF(vec4(max(colour,vec3(0.)),1.)).rgb;
+ float code=luminance(ink);
+ float chroma=max(ink.r,max(ink.g,ink.b))-min(ink.r,min(ink.g,ink.b));
+ float neutral=1.-smoothstep(.09,.36,chroma/max(13.,code));
+ float dye=6.*smoothstep(0.,30.,code)+5.4*smoothstep(29.,66.,code)
+   -4.*smoothstep(74.,104.,code)-10.4*smoothstep(109.,153.,code);
+ float balance=neutral*(dye-.82*(ink.b-ink.r))*(1.-smoothstep(203.,250.,code));
+ ink+=vec3(-.55,.118,.45)*balance;
+ // The neutral strip on the reference print also has a small
+ // green component, most visible on weathered grey surfaces.
+ float green=(1.45*smoothstep(0.,33.,code)+4.5*smoothstep(70.,134.,code)
+    -1.48*smoothstep(73.,89.,code)*(1.-smoothstep(134.,150.,code)));
+ ink+=neutral*green*(1.-smoothstep(193.,244.,code))*vec3(-1.,.398,-1.);
+ vec3 graded=sRGBTransferEOTF(vec4(max(ink,vec3(0.))/255.,1.)).rgb;
+ return graded*(Y/max(1.e-10,luminance(graded)));
 }
 uniform float gain,knee,eye,bloom,visor,comfort;
 uniform bool bracketed,film,surfaceView,photo,lensHood;
@@ -423,6 +433,17 @@ export function sensor(renderer){
    let top=255,hits=0
    while(top>0&&(hits+=bins[top])<bytes.length*.03/4)top--
    highlightEV=Math.log2(6.4)+30-top/8
+   // Interpolate the quantiles within the 1/8-stop bins. Count
+   // the entire frame, including unilluminated pixels and sky.
+   function whiteLux(p){
+    let n=p*bytes.length/4
+    for(let j=0;j<256;j++){
+     if(n>bins[j]){n-=bins[j];continue}
+     return Math.PI*136000*2**((j+n/bins[j]-.5)/8-30)
+    }
+    return 0
+   }
+   printTarget=printAim(printTarget,whiteLux(.5),whiteLux(.9))
   }
  }
  function draw(world,camera,light,peak,dt,{optics=defaultOptics,lite,graphics,ao,helmet},manual=false,viewport,lighting,warm){

@@ -25,12 +25,13 @@ export function rimBounce(w,goal){
 // Two overlapping light-space windows. A near receiver can have a very
 // distant caster, so both windows include the same long stretch along the ray.
 const params={value:new T.Vector4()}
+const farHeight={value:96}
 const blendCentre={value:new T.Vector4(.5,.5,.5,.5)}
 export function solarMaps(scene,sun,maxSize=4096,tour=false){
  const distant=new T.DirectionalLight(0xffffff,0)
  scene.add(distant,distant.target)
  const reuse=cacheShadows(scene,sun,distant,blendCentre.value)
- function window(light,width,height,range,n,m,bias){
+ function window(light,width,height,range,n,m,bias,lift=0){
   const s=light.shadow,c=s.camera
   c.up.set(0,0,1)
   if(s.mapSize.x!==n||s.mapSize.y!==m){
@@ -39,7 +40,7 @@ export function solarMaps(scene,sun,maxSize=4096,tour=false){
   }
   s.normalBias=bias
   s.bias=-.004/(2*range)
-  Object.assign(c,{left:-width/2,right:width/2,top:height/2,bottom:-height/2,near:1,far:2*range+1})
+  Object.assign(c,{left:-width/2,right:width/2,top:lift+height/2,bottom:lift-height/2,near:1,far:2*range+1})
   c.updateProjectionMatrix()
  }
  return (direction,enabled,{shadow=2,distance=600,soft=true,solarDisc=false,traced=false,level,tourVR}={},park,world)=>{
@@ -65,7 +66,13 @@ export function solarMaps(scene,sun,maxSize=4096,tour=false){
   // For a 26 m throw the full penumbra measures only 24 cm. Give
   // the long axis of the wide tour window a sub-penumbra sample.
   const columns=tour&&!tourVR&&shadow>=2?Math.min(maxSize,8192):Math.min(4096,2*n)
-  window(distant,2*distance,96,range,columns,n,.012+70/n)
+  // The upper process decks are 70 m above the station. A symmetric
+  // 96 m window cut them in half when viewed from a passenger seat,
+  // reporting full sunlight above the cut. Keep the wider window on
+  // the elevation range of the survey, with a guard around the eye.
+  farHeight.value=tour?128:96
+  const lift=tour?Math.max(-32,Math.min(32,-174-sun.target.position.z)):0
+  window(distant,2*distance,farHeight.value,range,columns,n,.012+70/n,lift)
   reuse(level==='high'&&shadow===2&&world&&!world.lineWork,direction,range,distance)
   params.value.set(distance,2*range,soft?spread:0,shadow)
  }
@@ -74,6 +81,7 @@ export function solarMaps(scene,sun,maxSize=4096,tour=false){
 const filters=`
  #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS >= 2
  uniform vec4 sunDisk,sunBlendCentre;
+ uniform float farHeight;
  #ifdef PLANE_RECEIVER
  // Long flat walls can span metres of depth within the filter kernel.
  // Compare each sampled depth with the plane at that texel centre.
@@ -149,6 +157,44 @@ const filters=`
   if(any(greaterThan(abs(p-.5),vec3(.5))))return 1.;
   float gap=blockerGap(tex,p,vec2(0.));
   if(sunDisk.z==0.)return step(gap,.004);
+  #ifdef PLANE_RECEIVER
+   // An oblique wall silhouette may cover only one of the wide map's
+   // columns. Integrate in texel space, with the solar radius of each
+   // *individual* blocker. A single maximum distance switches abruptly
+   // at the edge of a rail or boom. Here a missed tap contributes zero
+   // occultation and never changes the width of its neighbours.
+   vec2 pitch=span/size;
+   if(span.x>33.&&sunDisk.w>=2.){
+    vec2 f=fract(p.xy*size-.5);
+    float depth=max(0.,gap);
+    // Cover a short throw even on the lit side of the silhouette.
+    for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
+     vec2 delta=vec2(float(i),float(j))*vec2(1.,ceil(.12/pitch.y));
+     depth=max(depth,blockerGap(tex,p,delta/size));
+    }
+    if(depth>.004&&depth*sunDisk.z<6.*pitch.y){
+     float covered=0.,area=0.;
+     // Variance along one axis of a uniform disc is R²/4. Add the
+     // variance of the triangular texel reconstruction (pitch²/6).
+     vec2 r=vec2(sunDisk.z*depth)/pitch;
+     vec2 sigma2=.25*r*r+1./6.;
+     int extent=min(8,int(ceil(2.8*sqrt(sigma2.y))));
+     for(int j=-extent;j<=extent+1;j++)for(int i=-2;i<=3;i++){
+      vec2 dp=vec2(float(i),float(j))-f;
+      vec2 q=dp*dp;
+      float w=exp(-.5*dot(q,1./sigma2));
+      float dz=blockerGap(tex,p,dp/size);
+      float visibility=step(dz,.004);
+      float relative=clamp(dz/depth,0.,1.);
+      vec2 local=.25*r*r*relative*relative+1./6.;
+      float shadow=exp(-.5*dot(q,1./local));
+      covered+=(1.-visibility)*shadow;
+      area+=mix(shadow,w,visibility);
+     }
+     return 1.-covered/max(.0001,area);
+    }
+   }
+  #endif
   // Estimate blocker depth on either side of a silhouette, then integrate
   // equal areas on the projected solar disc (orthographic PCSS).
   vec2 search=max(vec2(1.)/size,.065/span);
@@ -243,13 +289,14 @@ const filters=`
   vec3 q=vDirectionalShadowCoord[1].xyz;
   vec3 frontPlane=receiverPlane(p),rearPlane=receiverPlane(q);
   if(border<end)nearLight=solarWindow(directionalShadowMap[0],p,vec2(32.,18.),directionalLightShadows[0].shadowMapSize,frontPlane);
-  if(border>start)farLight=solarWindow(directionalShadowMap[1],q,vec2(2.*sunDisk.x,96.),directionalLightShadows[1].shadowMapSize,rearPlane);
+  if(border>start)farLight=solarWindow(directionalShadowMap[1],q,vec2(2.*sunDisk.x,farHeight),directionalLightShadows[1].shadowMapSize,rearPlane);
   return mix(nearLight,farLight,smoothstep(start,end,border));
  }
  #endif
 `
 export function solarShader(sh,soil=false){
  sh.uniforms.sunDisk=params
+ sh.uniforms.farHeight=farHeight
  sh.uniforms.sunBlendCentre=blendCentre
  Object.assign(sh.uniforms,rayUniforms)
  sh.fragmentShader=rayDeclarations+sh.fragmentShader

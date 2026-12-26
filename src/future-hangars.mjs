@@ -1,18 +1,20 @@
 // Two unpressurised handling floors. Socket height, rails and the
 // offset of the lift depend on the width of the main truss.
 import * as T from 'three'
-import {box as B,cyl as C,rod as R,along,group,lathe} from './mesh.mjs'
+import {box as B,cyl as C,rod as R,along,group,lathe,tilt} from './mesh.mjs'
 import {beam,ring} from './heavy-geometry.mjs'
 import {SENSOR} from './exposure.mjs'
 import {solarShader} from './shadows.mjs'
 import {profileEdges,structuralFinish} from './future-cladding.mjs'
 import {serviceCourt} from './future-terraces.mjs'
 import {solarBox} from './future-batches.mjs'
-const plate='51504d',iron='26282a',steel='505555',sill='646662',orange='684631'
+const plate='999895',iron='47494b',steel='989491',sill='a3acb8',orange='875035'
 const both=[-1,1]
-// A 2 kW lighting circuit per shed, five 120 lm/W diffusers. Use the same
-// area for the lens luminance and the cosine-weighted downward beam.
-const lamp={step:4.43,y:-4.23,z:13.42,width:3.24,length:1.15,flux:48000}
+import {shedWatts,efficiency} from './future-task-lights.mjs'
+// Five broad cos² diffusers on the projecting beam. Aim their optical
+// axes into the shed, between the working face and the end panels.
+export const hangarLamp={step:4.43,y:-6.2,z:13.42,slope:.8,width:3.24,length:1.15,flux:shedWatts*efficiency/1000,areaTerm:.75}
+const lamp=hangarLamp
 const radiance=lamp.flux/(Math.PI*lamp.width*lamp.length)
 export const loadingBay=q=>!!q.hangar
 
@@ -29,7 +31,7 @@ function kiln(){
    }
   }
   along([-9,0,6.18],[9,0,6.18],()=>{
-   lathe([[0,0],[0,3.2],[1.3,4],[12.6,4],[12.6,3.48],[.9,3.48],[.9,0]],steel,16)
+   lathe([[0,0],[0,3.2],[1.3,4],[12.6,4],[12.6,3.48],[.9,3.48],[.9,0]],'b0aea9',16)
    for(const u of [2.1,10.9,17])ring(u-.38,u+.38,4.31,.67,iron,16)
    for(const u of [6.5,12.52])ring(u-.12,u+.12,4.12,.61,sill,16)
    // The bore is clear. Axial ribs pick up the load behind the flange.
@@ -74,7 +76,7 @@ function section(q,lit){
  group([x,y-d/2,z+top],0,()=>{
   if(lit){
    for(let i=-2;i<=2;i++){
-    B(i*lamp.step,lamp.y,lamp.z+.14,lamp.width,lamp.length,.28,'ffe4a4')
+    tilt([i*lamp.step,lamp.y,lamp.z],Math.atan(lamp.slope),()=>B(0,0,.14,lamp.width,lamp.length,.28,'fff8ef'))
     for(const j of both)B(i*4.43+j*1.02,-5.92,18.95,1.77,.12,.98,(j+i)%2?'85b5ad':'edbd82')
    }
    for(const s of both){
@@ -157,14 +159,14 @@ function section(q,lit){
   }
   for(let j=-2;j<=2;j++){
    const u=j*lamp.step
-   B(u,lamp.y,14.62,.43,.47,1.75,iron)
-   B(u,lamp.y,13.94,3.63,1.58,.48,iron)
+   B(u,lamp.y-.33,14.62,.43,.47,1.75,iron)
+   tilt([u,lamp.y,lamp.z],Math.atan(lamp.slope),()=>B(0,0,.52,3.63,1.58,.48,iron))
    B(j*4.4,-6.21,18.95,.13,.23,3.18,steel)
-   B(u,9.7,7.54,4.29,.76,15.04,'202427')
+   B(u,9.7,7.54,4.29,.76,15.04,'d3d2cf')
   }
   for(let i=-2.5;i<=2.5;i++){
-   B(i*lamp.step,1.71,14.69,.49,14.51,1.14,iron)
-   B(i*lamp.step,8.74,7.46,.58,.96,14.91,'373938')
+   B(i*lamp.step,.911,14.69,.49,16.11,1.14,iron)
+   B(i*lamp.step,8.74,7.46,.58,.96,14.91,'777776')
   }
   for(const v of [3.6,10.55,11.29])B(0,8.11,v,width,.7,.56,'434645')
   if(w>30){
@@ -212,11 +214,18 @@ export function hangars(rows,kit){
     sh.vertexShader='attribute vec3 spanPoint;varying vec3 cradle;\n'+sh.vertexShader.replace('#include <begin_vertex>','$&\ncradle=spanPoint;')
     sh.fragmentShader='varying vec3 cradle;\n'+sh.fragmentShader.replace('#include <lights_fragment_maps>',`$&
      if(cradle.z>-.2&&cradle.z<${lamp.z}){
-      vec3 vn=geometryNormal*mat3(viewMatrix);
       for(int j=-2;j<=2;j++){
        vec3 ray=vec3(float(j)*${lamp.step},${lamp.y},${lamp.z})-cradle;
-       float r2=dot(ray,ray)+.75;
-       irradiance+=vec3(1.,.76,.41)*${(SENSOR*lamp.flux/(136000*Math.PI)).toFixed(4)}*ray.z*max(0.,dot(vn,ray))/(r2*r2);
+       float r2=dot(ray,ray)+${lamp.areaTerm};
+       float projected=max(0.,dot(ray,normalize(vec3(0.,-${lamp.slope},1.))));
+       // A cos² lobe integrates to 2 pi / 3. Keep the flux in
+       // the rating and add the material's specular response.
+       float inv=inversesqrt(max(.0001,dot(ray,ray)));
+       IncidentLight beam;
+       beam.direction=mat3(viewMatrix)*(ray*inv);
+       beam.color=vec3(1.042,1.,.875)*${(SENSOR*lamp.flux*3/(136000*2*Math.PI)).toFixed(4)}*projected*projected*inv*inv/r2;
+       beam.visible=true;
+       RE_Direct(beam,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight);
       }
      }`)
    }

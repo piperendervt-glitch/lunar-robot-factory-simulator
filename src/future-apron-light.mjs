@@ -1,4 +1,5 @@
-import {roofGrid} from './future-sun-grid.mjs'
+import {roofGrid,screenedAlbedo} from './future-sun-grid.mjs'
+import {gradedApron} from './future-relief.mjs'
 
 // A static solar projection for the indirect path. The real-time shadow
 // windows follow the observer and cannot see the full length of the ridge.
@@ -103,6 +104,29 @@ export function sunPatches(sun,survey,roots){
 // Previously the last column was west of that entire leg, so clamping
 // to the unlit border erased every return from the surrounding slopes.
 export const footprint={x:200,y:-2280,step:8,w:118,h:74}
+// Complete the soil exitance *after* the first-bounce survey. Do not
+// feed the added light back into itself or into the road's direct pass.
+export function returnApron(survey,plan,levels){
+ const {x,y,step,w,h}=footprint,{data,width}=survey.image
+ const roof=roofGrid([...plan.terraces,plan.hall,...plan.homes,...plan.greenhouses],survey)
+ const g=gradedApron
+ for(let j=0;j<(h-1)*step;j+=2)for(let i=0;i<(w-1)*step;i+=2){
+  const u=x+i,v=y+j,k=(u-120)/2+width*((v+2480)/2)
+  const a=floor(i/step),b=floor(j/step),q=a+w*b
+  const s=i/step-a,t=j/step-b
+  const E=(1-t)*((1-s)*levels[q]+s*levels[q+1])+t*((1-s)*levels[q+w]+s*levels[q+w+1])
+  const rho=abs(u-g.x)<g.halfWidth&&abs(v-g.y)<g.halfLength?screenedAlbedo:.12
+  // Opaque footprints are not open terrain. Their diffuse surfaces
+  // are separate sources in the wall and workshop integrals.
+  if(roof[k]>data[4*k]+.1){
+   data[4*k+1]=data[4*k+2]=0
+   continue
+  }
+  data[4*k+1]*=rho/screenedAlbedo
+  data[4*k+2]=rho*(data[4*k+2]/screenedAlbedo+E/solarLux)
+ }
+ survey.needsUpdate=true
+}
 export function apronLight(survey,plan,{patches,shaded}){
  const {x,y,step,w,h}=footprint,data=survey.image.data
  const top=roofGrid([...plan.terraces,plan.hall,...plan.homes,...plan.greenhouses],survey)

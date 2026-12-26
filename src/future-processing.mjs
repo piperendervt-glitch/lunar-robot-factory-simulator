@@ -1,8 +1,8 @@
 // Equipment is built into the same static batch as its bearing walls.
 // SI coordinates relative to the service face of each process block.
-import {box as B,cyl as C,group,rod as R,lathe,along} from './mesh.mjs'
+import {box as B,cyl as C,group,rod as R,lathe,along,tilt} from './mesh.mjs'
 import {beam,both,ring} from './heavy-geometry.mjs'
-const steel='6c6d69',iron='3a3c3b',lag='abaeaa',frost='cccac1',oxide='714222'
+const steel='989491',iron='46494a',lag='a3acb8',frost='b9b8b3',oxide='824823'
 export function panels(plan){
  const locate=(x,name,w,h,z,depth)=>{
   const q=plan.terraces.find(r=>r.x===x&&r.tier===2)
@@ -84,12 +84,38 @@ function water(){
  R([-9,-3.65,5.42],[9,-3.65,5.42],.54,lag,10)
  for(const x of [-5,2])valve(x,-3.65,5.42,.52)
 }
+// One cold-room exchanger. Only the mounting feet and two short feeds
+// enter the fired backing. The flat cassette clears even the outermost
+// 2.70 m printed rib. Its seven leaves radiate from both faces.
+export function storeCooling(){
+ group([2.83,21.17,1.56],Math.PI/2,()=>{
+  B(0,0,0,12.84,.105,2.57,'aaa99f')
+  for(const s of both){
+   B(0,-.21,s*1.236,13.03,.542,.137,steel)
+   B(s*6.42,-.211,0,.184,.545,2.39,lag)
+   for(const u of [-6.16,-2.05,2.05,6.16])
+    B(u,.266,s*1.17,.347,.567,.22,iron)
+   const x=s*6.784
+   R([x,.63,-.94],[x,-.13,-.94],.108,steel,8)
+   R([x,-.13,-.94],[x,-.13,.94],.106,steel,8)
+   R([x,-.13,.94],[6.41*s,-.13,.94],.108,steel,8)
+   B(x,-.13,.27,.318,.28,.34,iron)
+   R([x,-.23,.27],[x,-.402,.27],.114,oxide,8)
+  }
+  for(let k=-3;k<=3;k++)tilt([0,-.252,k*.314],.226,()=>{
+   B(0,0,0,12.72,.415,.044,'535959')
+   B(0,-.206,0,12.72,.039,.051,steel)
+  })
+  for(const u of [-2.05,2.05])B(u,-.248,0,.081,.372,2.37,steel)
+ })
+}
 export function processing(plan){
  const depot=plan.store
  group([depot.x,depot.y-depot.length/2,depot.z],0,()=>{
   B(0,.25,1.23,2.26,.54,2.5,steel)
   for(const s of both)B(1.17*s,.08,1.29,.226,.83,2.59,iron)
-  for(let i=0;i<10;i++)B(0,-.058,.11+.25*i,2.13,.109,.213,i%4?steel:'77766e')
+  for(let i=0;i<10;i++)B(0,-.058,.11+.25*i,2.13,.109,.213,
+   i===3||i===7?steel:i<3?'5c5752':'999995')
   B(0,-.135,3.08,3.18,.486,.83,iron)
   B(0,-.14,2.56,2.73,.763,.21,steel)
   B(0,-.24,.099,2.29,.25,.18,oxide)

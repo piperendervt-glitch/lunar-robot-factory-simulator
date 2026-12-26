@@ -11,7 +11,7 @@ import {model} from './assemblies.mjs'
 import {firedFloor} from './future-floor.mjs'
 import {hallRoof} from './future-hall-roof.mjs'
 import {moduleRows,solarBox} from './future-batches.mjs'
-import {serviceRows,hallSignLamps,hallEnd} from './future-room-light.mjs'
+import {serviceRows,hallSignLamps,hallEnd,hallLamps,auxiliary,workBeam,workLens} from './future-room-light.mjs'
 import {weatherVertices} from './weather-vertices.mjs'
 import {suitModel} from './suit-model.mjs'
 import {SENSOR} from './exposure.mjs'
@@ -387,23 +387,26 @@ function entranceLights(lit){
   })
  }
 }
-function strips(p){
- group([0,-p.length/2,0],0,()=>entranceLights(true))
- for(const {x,y,u,v} of hallEnd)group([x,y,15.95],-Math.atan2(u,v),()=>{
-  for(const s of both)B(0,0,.22*s,1.373,.372,.063,white)
- })
- for(const s of both){
-  for(const y of serviceRows){
-   B(s*6.36,y,10.272,.643,2.994,.19,'ffffff')
-   B(s*6.36,y-1.482,10.272,.646,.052,.31,'ffffff')
+// Put all diffusers in a single batch. The reference Lambertian
+// exitance is that of the upward head on the bridge rail. Encode the
+// per-head ratio for the mesh packer's 2.17 decoding exponent.
+const overhead=960/(.54*1.68)
+function strips(){
+ for(const [x,y,z,a,b,,kw] of hallLamps){
+  function lens(w,d){
+   const value=Math.round(255*(1000*kw/(w*d*overhead))**(1/2.17))
+   return value.toString(16).padStart(2,'0').repeat(3)
   }
-  for(const a of [3.462,7.251])B(s*a,-p.length/2-1.973,p.opening.height-.392,2.663,.652,.091,'ffffff')
-  for(let j=-5;j<=5;j++){
-   const y=.179*(p.length/2-p.radius)*j
-   B(s*runway,y,14.913,.571,2.177,.093,'ffffff')
-   B(s*(runway+1.2),y,5.19,.343,1.279,.081,'ffffff')
-   if(!(j%2))B(s*(runway+.96),y,16.27,.54,1.68,.159,'ffffff')
-  }
+  if(z===15.73||z===16.17){
+   group([x,y,z],-Math.atan2(a,b),()=>B(0,0,0,1.373,.372,.063,lens(1.373,.372)))
+  }else if(z===10.27){
+   const tint=lens(.643,2.994)
+   B(x,y,z,.643,2.994,.19,tint)
+   B(x,y-1.482,z,.646,.052,.31,tint)
+  }else if(z===12.61)B(x,y,z,2.663,.652,.091,lens(2.663,.652))
+  else if(z===14.91)B(x,y,z,.571,2.177,.093,lens(.571,2.177))
+  else if(z===5.19)B(x,y,z,.343,1.279,.081,lens(.343,1.279))
+  else B(x,y,z,.54,1.68,.159,lens(.54,1.68))
  }
 }
 function fittings(root,plan,mesh){
@@ -544,16 +547,16 @@ function lighting(plan,root,hall,mesh,kit){
   if(d>=116&&d<194&&kit.street){
    // Keep the inspection bay lit through the open door from the stop.
    kit.street(eye,aim)
-   aim(1,hall,-6.36,-46,10.09,1,-37,1.3,0xfffaf3,14,1.13,28)
+   aim(1,hall,-6.36,-46,10.09,1,-37,1.3,0xfffaf3,workBeam(auxiliary.hall,1.13,.65),1.13,28)
    return true
   }
   if(d<116){
    const f=Math.min(1,(116-d)/26)
    const y=-7.768+7.63*Math.sin(.099*t)
    const pitch=.179*(plan.hall.length/2-plan.hall.radius)
-   aim(0,hall,-6.36,-46,10.09,1,-37,1.3,0xfffaf3,14,1.13,28)
-   aim(1,hall,runway,-pitch,14.849,-3,5,4.6,0xfff6ea,25*f,1.071,42)
-   aim(2,hall,5.06,y+1.67,track-.036,-2.5,y,4.6,0xdce9ff,18*f,.913,33)
+   aim(0,hall,-6.36,-46,10.09,1,-37,1.3,0xfffaf3,workBeam(auxiliary.hall,1.13,.65),1.13,28)
+   aim(1,hall,runway,-pitch,14.849,-3,5,4.6,0xfff6ea,workBeam(auxiliary.hall,1.071,.65)*f,1.071,42)
+   aim(2,hall,5.06,y+1.67,track-.036,-2.5,y,4.6,0xdce9ff,workBeam(2*auxiliary.crane,.913,.65)*f,.913,33)
    return true
   }
   if(!fixtures.length)return false
@@ -592,8 +595,10 @@ export function ports(plan,kit){
  bridge.name='hallCrane';load.name='hallLoad'
  add(bridge,mesh(()=>{
   for(const s of both)B(s*5.06,1.67*s,.074,1.791,.713,.104,'ffffff')
- },false,0xe6efff,.62))
- add(hall,mesh(()=>strips(p),false,0xfffbf4,.72))
+ },false,0xe6efff,workLens(auxiliary.crane,1.791*.713)))
+ const lenses=add(hall,mesh(strips,false,0xfffbf4,workLens(overhead,1)))
+ lenses.material.vertexColors=true
+ add(hall,mesh(()=>entranceLights(true),false,0xfffbf3,.72),0,end)
  add(hall,mesh(()=>{
   for(const s of both)for(const h of [2.139,10.224,12.151])
    B(s*(p.opening.width/2-.231),end-2.882,h,.238,.217,.712,'ffffff')
@@ -617,7 +622,7 @@ export function ports(plan,kit){
   const d=eye.distanceTo(hall.position)
   crown.visible=d<(g.tourVR?255:540)
   inside.visible=bridge.visible=load.visible=d<(g.density?536:211)
-  floor.visible=d<(g.density?217:121)
+  floor.visible=d<(g.density?260:121)
   cargo.visible=d<(g.tourVR?91:g.density?217:121)
   tender.visible=d<90
   for(const o of entrants)o.visible=eye.distanceToSquared(o.position)<85**2

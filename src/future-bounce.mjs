@@ -8,7 +8,9 @@ import {directions} from './future-bounce-samples.mjs'
 import {reflectors,collectFlux,integrateFlux} from './future-reflectors.mjs'
 import {lockSun,lockReturns,panelLight} from './future-lock-light.mjs'
 import {sunGrid,apronFlux} from './future-sun-grid.mjs'
-import {bakeWalls,wallShader,exits} from './future-wall-light.mjs'
+import {returnApron} from './future-apron-light.mjs'
+import {bakeWalls,wallShader,wallSpots,exits,courtShader,courtLight} from './future-wall-light.mjs'
+import {serviceRows} from './future-terraces.mjs'
 import {bays} from './future-retaining.mjs'
 import {grainLight,dustSheets} from './future-dust.mjs'
 import {cargoLighting} from './future-lighting.mjs'
@@ -60,20 +62,25 @@ const cabinFlux=`
 `
 const layers=7
 const lookup=`
- uniform vec3 soilGrid[3];
+ uniform vec3 soilGrid[4];
+ // The fourth field covers the long row of workshops. It spans
+ // two adjacent tiles with no filtering boundary in the middle.
+ vec2 aspect(int k){return vec2(k==3?2.:1.,1.);}
  vec2 soilCoord(vec2 xy,int k){
   vec3 field=soilGrid[k];
-  return (xy-field.xy)/field.z+.5;
+  return (xy-field.xy)/field.z+.5*aspect(k);
  }
  int soilLevel(vec2 xy){
   vec2 q=abs(soilCoord(xy,0)-.5);
   if(max(q.x,q.y)<.48)return 0;
   q=abs(soilCoord(xy,1)-.5);
-  return max(q.x,q.y)<.48?1:2;
+  if(max(q.x,q.y)<.48)return 1;
+  q=abs(soilCoord(xy,3)-vec2(1.,.5));
+  return q.x<.98&&q.y<.48?3:2;
  }
  vec2 soilUV(vec2 xy,float layer,int k){
-  vec2 p=clamp(soilCoord(xy,k),vec2(.013),vec2(.987));
-  return (p+vec2(float(k),layer))/vec2(3.,${layers}.);
+  vec2 p=clamp(soilCoord(xy,k),vec2(.013),aspect(k)-.013);
+  return (p+vec2(float(k),layer))/vec2(5.,${layers}.);
  }
 `
 const collect=lookup+`
@@ -107,9 +114,9 @@ const collect=lookup+`
    gl_FragColor=vec4(i<PATCH_COUNT?reflectedFlux(i):0.);
    return;
   }
-  int k=int(uv.x);
+  int k=min(3,int(uv.x));
   vec3 grid=soilGrid[k];
-  vec2 xy=grid.xy+(fract(uv)-.5)*grid.z;
+  vec2 xy=grid.xy+(uv-vec2(float(k),0.)-.5*aspect(k))*grid.z;
   vec3 field=sampleSoil(xy);
   float z=field.x,lit=sunAt(vec3(xy,field.x+.064));
   vec2 slope=vec2(dFdx(z),dFdy(z))*resolution/grid.z;
@@ -123,8 +130,8 @@ const integrate=lookup+`
  ${integrateFlux}
  vec4 groundAt(vec2 xy){
   int k=soilLevel(xy);
-  vec2 p=clamp(soilCoord(xy,k),vec2(.007),vec2(.993));
-  return textureLod(groundFlux,vec2((p.x+float(k))/3.,p.y*cells/(cells+.5)),0.);
+  vec2 p=clamp(soilCoord(xy,k),vec2(.007),aspect(k)-.007);
+  return textureLod(groundFlux,vec2((p.x+float(k))/5.,p.y*cells/(cells+.5)),0.);
  }
  void main(){
   vec2 uv=gl_FragCoord.xy/cells;
@@ -132,8 +139,9 @@ const integrate=lookup+`
    gl_FragColor=vec4(uv.x<1.?exchanged(fract(uv)):0.);
    return;
   }
-  vec3 grid=soilGrid[int(uv.x)];
-  vec2 xy=grid.xy+(fract(uv)-.5)*grid.z;
+  int k=min(3,int(uv.x));
+  vec3 grid=soilGrid[k];
+  vec2 xy=grid.xy+(uv-vec2(float(k),floor(uv.y))-.5*aspect(k))*grid.z;
   vec4 base=groundAt(xy);
   int layer=int(uv.y);
   if(layer==0){gl_FragColor=base;return;}
@@ -144,9 +152,21 @@ const integrate=lookup+`
    vec3 d=rays[i];
    float drop=dot(base.zw,d.xy)-d.z;
    if(drop<=.01)continue;
-   vec2 hit=xy+d.xy*min(height/drop,layer==5?160.:64.);
+   // Retain the shallow rays that see past the shaded strip below
+   // the eaves. Beyond the local cell refine the tangent plane hit
+   // against the surveyed height rather than extending a kerb to infinity.
+   float travel=min(height/drop,256.);
+   vec2 hit=xy+d.xy*travel;
    vec4 q=groundAt(hit);
-   float flux=q.y*step(q.x,base.x+height+.3);
+   if(travel>6.){
+    float fall=dot(q.zw,d.xy)-d.z;
+    if(fall>.01){
+     float error=base.x+height+travel*d.z-q.x;
+     travel=clamp(travel+error/fall,.5*travel,min(2.*travel,256.));
+     q=groundAt(xy+d.xy*travel);
+    }
+   }
+   float flux=q.y*step(q.x,base.x+height+.3)*step(.0,dot(q.zw,d.xy)-d.z);
    sides+=flux*max(vec4(0.),vec4(d.xy,-d.xy));
   }
   gl_FragColor=sides*(2./float(count));
@@ -192,7 +212,7 @@ const panFlux=`
   vec3 at=(p-panFrame[3].xyz)*mat3(panFrame);
   float height=.382-at.z;
   if(height<=0.||height>2.||dot(at.xy,at.xy)>34.)return vec3(0.);
-  vec2 lookupUV=(at.xy/12.+vec2(.5,6.5))/vec2(3.,${layers}.);
+  vec2 lookupUV=(at.xy/12.+vec2(.5,6.5))/vec2(5.,${layers}.);
   vec3 flux=textureLod(tourFlux,lookupUV,0.).rgb*${SENSOR.toFixed(1)};
   vec2 radius=vec2(1.994,.66);
   vec2 delta=clamp(at.xy,-radius,radius)-at.xy;
@@ -213,11 +233,12 @@ function quad(uniforms,fragmentShader){
 function target(w,h){
  return new T.WebGLRenderTarget(w,h,{type:T.HalfFloatType,depthBuffer:false})
 }
-export function bounceField(renderer,scene,sun,ground,direction,plan,survey){
+export function bounceField(renderer,scene,sun,ground,direction,plan){
  const far=scene.children.find(o=>o.isDirectionalLight&&o!==sun&&!o.intensity)
  const source=target(1,1),result=target(1,1)
- const soilGrid={value:[32,160,1536].map(d=>new T.Vector3(0,0,d))}
+ const soilGrid={value:[32,160,1536,192].map(d=>new T.Vector3(0,0,d))}
  soilGrid.value[2].set(632,-1840,1536)
+ soilGrid.value[3].set(510,-2034,192)
  const map={soilGrid,survey:{value:sunGrid(ground,direction,plan)},nearMap:{value:null},farMap:{value:null},
   nearMatrix:{value:new T.Matrix4()},farMatrix:{value:new T.Matrix4()},resolution:{value:128},depthReady:{value:false}}
  const table=n=>new Float32Array([...directions(n).flat(),...Array(3*(96-n)).fill(0)])
@@ -235,14 +256,17 @@ export function bounceField(renderer,scene,sun,ground,direction,plan,survey){
  const workshop={value:null},workLights={value:false}
  // Reuse the terrain worker while the vehicle and buildings are made.
  // Late replies cannot overwrite an already installed fallback grid.
- survey?.prepareRooms(roomInput(lock),data=>{
-  if(workshop.value)return
-  volume.return()
-  workshop.value=roomTexture(data)
- })
+ function prepareRooms(survey){
+  survey?.prepareRooms(roomInput(lock),data=>{
+   if(workshop.value)return
+   volume.return()
+   workshop.value=roomTexture(data)
+  })
+ }
  const walls={value:null}
  let outside
- function facades(patches){
+ function facades(patches,levels){
+  returnApron(map.survey.value,plan,levels)
   outside=bakeWalls(plan,patches.concat(exits(bays(plan),plan.terraces)),map.survey.value)
  }
  function* prepareWalls(){
@@ -259,7 +283,12 @@ export function bounceField(renderer,scene,sun,ground,direction,plan,survey){
  }
  const doorWidth={value:0},lockCar={value:0}
  const processLight={value:new T.Vector4()}
- const uniforms={doorWidth,lockCar,soilGrid,tourFlux:{value:result.texture},workshop,workLights,processLight,walls}
+ const wallHeads={value:plan.lamps.map(p=>new T.Vector4(p.x,p.y,p.z+p.height-.7,
+  (p.watts/30000)*SENSOR*5000/136000))}
+ const rows=serviceRows(plan)
+ const rowHeads={value:rows.map(p=>new T.Vector4(p.x,p.y,p.z,p.n*(p.span===5?-1:1)))}
+ const rowAxes={value:rows.map(({yaw=0})=>new T.Vector2(Math.cos(yaw),Math.sin(yaw)))}
+ const uniforms={wallHeads,rowHeads,rowAxes,doorWidth,lockCar,soilGrid,tourFlux:{value:result.texture},workshop,workLights,processLight,walls}
  uniforms.lockReturns={value:new Float32Array(lockReturns(direction).flat())}
  const grains=grainLight(sun,far,lookup,uniforms),sheets=dustSheets(direction,ground)
  // The card preparation can be interrupted. Retain the partially
@@ -306,8 +335,8 @@ export function bounceField(renderer,scene,sun,ground,direction,plan,survey){
   const body=scene.userData.drive.root
   body.updateMatrix()
   map.reflectorFrame.value.copy(body.matrix)
-  source.setSize(6*cells,2*cells+1)
-  result.setSize(3*cells,layers*cells)
+  source.setSize(10*cells,2*cells+1)
+  result.setSize(5*cells,layers*cells)
   const old=renderer.getRenderTarget()
   try{
    renderer.setRenderTarget(source);floor.render(renderer)
@@ -335,8 +364,12 @@ export function bounceField(renderer,scene,sun,ground,direction,plan,survey){
      }
      vec3 vault=pos-vec3(${hall.x}.,${hall.y}.,${hall.z});
      vec3 cap=vec3(vault.x,max(abs(vault.y)-30.,0.),max(vault.z-8.,0.));
-     if(dot(cap,cap)<411.&&vault.z>=0.){
-      skyReturn+=indoorLight(vault,true,N,viewRay*mat3(viewMatrix),material.roughness);
+     bool apron=abs(vault.x)<9.&&vault.y< -46.&&vault.y>= -53.&&vault.z<13.;
+     if((dot(cap,cap)<411.||apron)&&vault.z>=0.){
+      // A machine's view of the soil does not mask the overhead rails.
+      vec4 overhead=indoorLight(vault,true,N,viewRay*mat3(viewMatrix),material.roughness);
+      irradiance+=overhead.rgb;
+      skyReturn.a+=overhead.a;
      }
     }else`:''
   const origin=`vec3(${lock.x}.,${lock.y}.,${lock.z})`
@@ -366,8 +399,9 @@ export function bounceField(renderer,scene,sun,ground,direction,plan,survey){
   // The surveyed apron already integrates diffuse return from soil and
   // buildings onto the road. Keep its rough specular return separate.
   if(road)shader.uniforms.panFrame={value:scene.userData.drive.root.matrixWorld}
-  const outsideLight=road?'skyReturn.rgb+=trayReturn(pos,N);':'skyReturn.rgb+=wallReturn(pos,N);'
-  const field=road?'#define ROAD_RETURN\n'+receive+panFlux:receive+wallShader
+  const courts=shader.defines?.SERVICE_COURTS
+  const outsideLight=road?'skyReturn.rgb+=trayReturn(pos,N);':'skyReturn.rgb+=wallReturn(pos,N);'+wallSpots+(courts?courtLight(plan.terraces):'')
+  const field=road?'#define ROAD_RETURN\n'+receive+panFlux:receive+'uniform vec4 wallHeads['+plan.lamps.length+'],rowHeads['+rows.length+'];uniform vec2 rowAxes['+rows.length+'];\n'+wallShader+(courts?courtShader+'\n':'')
   shader.fragmentShader=field+(room?panelLight+roomFunctions:'')+'\n'+shader.fragmentShader.replace('#include <lights_fragment_maps>',`$&
    {
     vec3 viewRay=reflect(-geometryViewDir,geometryNormal);
@@ -382,9 +416,13 @@ export function bounceField(renderer,scene,sun,ground,direction,plan,survey){
      float sx=bay.x<0.?-1.:1.;
      float f=abs(bay.x)>21.?.0:1.;
      vec3 toward=vec3(sx*mix(31.94,10.68,f),7.*clamp(round(bay.y/7.),-12.,12.),mix(11.518,16.361,f))-bay;
-     float incidence=max(dot(N,normalize(toward)),0.);
+     vec3 ray=normalize(toward);
+     vec3 axis=normalize(vec3(sx*mix(.73,.63,f),f*.22,1.));
+     float incidence=max(dot(N,ray),0.)*pow(max(0.,dot(ray,axis)),mix(5.,9.,f));
+     // Single nearest 160 / 180 W head on low detail.
+     float peak=mix(${(160*150*6/(2*Math.PI*136000)).toFixed(5)},${(180*150*10/(2*Math.PI*136000)).toFixed(5)},f);
      float edge=1.-smoothstep(84.,95.,abs(bay.y));
-     skyReturn.rgb+=vec3(1.,.935,.816)*${SENSOR.toFixed(1)}*edge*incidence*3.8/(20.+dot(toward,toward));
+     skyReturn.rgb+=vec3(1.,.935,.816)*${SENSOR.toFixed(1)}*edge*incidence*peak/(1.35+dot(toward,toward));
     }
     ${room?`
     vec3 cabin=lockPoint;
@@ -430,5 +468,5 @@ export function bounceField(renderer,scene,sun,ground,direction,plan,survey){
     $&`)
   }
  }
- return {...(__QA__?{result,soilGrid}:{}),tune,install,update,prepare,grains,sheets,facades,survey:map.survey.value}
+ return {...(__QA__?{result,source,soilGrid}:{}),tune,install,update,prepare,prepareRooms,grains,sheets,facades,survey:map.survey.value}
 }

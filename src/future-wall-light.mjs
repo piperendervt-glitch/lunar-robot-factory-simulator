@@ -4,9 +4,109 @@
 import * as T from 'three'
 import {SENSOR} from './exposure.mjs'
 import {roofGrid} from './future-sun-grid.mjs'
+import {shedWatts,efficiency} from './future-task-lights.mjs'
+import {serviceCourt} from './future-terraces.mjs'
 
 const x0=256,y0=-2152,z0=-216,pitch=8,X=75,Y=48,Z=15
 const {min,max,abs,PI,ceil,floor}=Math
+// Inset decks have an opaque landing half way up. Integrate the
+// projected opening as two strips, clipped above the actual sill.
+// Each down-facing aperture is 1.40 x .47 m at 1260 cd/m².
+export function courtLight(rows){
+ const apertures=[]
+ for(const q of rows){
+  const c=serviceCourt(q)
+  if(!c)continue
+  const origin=[q.x,q.y-q.length/2,q.z+c.low].map(n=>n.toFixed(4))
+  apertures.push(`court(pos-vec3(${origin}),N,${(c.width/2).toFixed(3)},${c.depth.toFixed(3)},${(c.high-c.low).toFixed(3)},skyReturn);`)
+ }
+ return apertures.join('\n')
+}
+export const courtShader=`
+ void court(vec3 p,vec3 n,float w,float depth,float h,inout vec4 light){
+  if(abs(p.x)>w+.02||p.y<0.||p.y>depth+.02||p.z<0.||p.z>h)return;
+  float deck=.52*h;
+  float height=max(.0,p.z-(p.z>deck?deck+.31:0.));
+  vec2 sides=max(vec2(.0),w+vec2(p.x,-p.x));
+  float opening=.5*dot(sides,inversesqrt(sides*sides+p.y*p.y+.001));
+  light*=opening*height*inversesqrt(height*height+p.y*p.y+.001);
+  if(p.z<deck)return;
+  for(int i=-1;i<=1;i++){
+   vec3 d=vec3(float(i)*6.,depth-2.,h-.925)-p;
+   float r=dot(d,d)+.658/3.14159;
+   float omega=max(0.,dot(n,d))*max(0.,d.z)/(r*r);
+   light.rgb+=vec3(1.,.831,.597)*omega*${(1260*1.4*.47*SENSOR/136000).toFixed(6)};
+  }
+ }`
+// Project the measured horizontal footprint back to the source plane.
+// For the same direction E scales with inverse squared distance and the
+// ratio of the two receiving cosines. The twin emitters cover 3.03 m².
+export const wallSpots=`
+ #if defined(PLANE_RECEIVER) || defined(USE_INSTANCING)
+ {
+  ivec3 cell=ivec3(floor((pos-vec3(${x0}.,${y0}.,${z0}.))/${pitch}.+.5));
+  if(all(greaterThanEqual(cell,ivec3(0)))&&all(lessThan(cell,ivec3(${X},${Y},${Z})))){
+   for(int head=0;head<2;head++){
+    int lamp=int(texelFetch(walls,cell+ivec3(${X}*head,0,0),0).a)-1;
+    if(lamp<0)continue;
+    vec4 emitter=wallHeads[lamp];
+    vec3 d=emitter.xyz-pos;
+    float cosine=max(0.,dot(d,N));
+    if(d.z<.02||cosine<=0.)continue;
+    float scale=12.8/d.z;
+    float r=length(d.xy)*scale;
+    if(r>=20.)continue;
+    // Near an active spot, Three already evaluated the direct ray.
+    bool activeHead=false;
+    #if NUM_SPOT_LIGHTS > 0
+     vec3 inView=(viewMatrix*vec4(emitter.xyz,1.)).xyz;
+     for(int j=0;j<NUM_SPOT_LIGHTS;j++){
+      if(distance(inView,spotLights[j].position)<.1)activeHead=true;
+     }
+    #endif
+    if(activeHead)continue;
+    float pool=(1.-smoothstep(0.,20.,r))/(1.+.00085*r*r);
+    float incidence=cosine/d.z;
+    float disk=dot(d,d)/(dot(d,d)+3.03*RECIPROCAL_PI);
+    skyReturn.rgb+=vec3(1.,.982,.956)*emitter.w*pool*scale*scale*incidence*disk;
+   }
+  }
+ }
+ // Two lobes on the rails face the floor and the pipe manifold.
+ // Integrate the closest strip and both neighbours along the row.
+ if(pos.y< -2044.&&pos.y> -2096.&&pos.x>420.&&pos.x<559.){
+  for(int i=0;i<rowHeads.length();i++){
+   vec4 row=rowHeads[i];
+   bool rail=row.w<0.;
+   float span=rail?5.:6.;
+   vec2 along=rowAxes[i],across=vec2(-along.y,along.x);
+   vec3 q=pos-row.xyz;
+   q.xy=vec2(dot(along,q.xy),dot(across,q.xy));
+   float idx=round(q.x/span);
+   if(q.y< -14.||q.y>(rail?9.:2.7)||idx< -1.||idx>abs(row.w))continue;
+   vec3 face=vec3(dot(along,N.xy),dot(across,N.xy),N.z);
+   for(int j=-1;j<=1;j++){
+    float k=idx+float(j);
+    if(k<0.||k>=abs(row.w))continue;
+    vec3 d=vec3(k*span,0.,0.)-q;
+    // Both diffusers are recessed and point vertically downward.
+    if(d.z>0.&&q.y<2.65){
+     float r=dot(d,d)+(rail?.89:1.49)*RECIPROCAL_PI;
+     float w=(rail?500.:1500.)*max(0.,dot(face,d))*d.z/(r*r);
+     skyReturn.rgb+=vec3(1.,.92,.798)*w*${(120*SENSOR/(Math.PI*136000)).toFixed(6)};
+    }
+    vec3 v=d+(rail?vec3(0.,.24,3.42):vec3(0.,.81,2.99));
+    float cone=rail?-v.y:v.z;
+    if(cone>0.&&q.z>(rail?.28:1.18)){
+     float r=dot(v,v)+.43*RECIPROCAL_PI;
+     float w=(rail?1300.:225.)*max(0.,dot(face,v))*cone/(r*r);
+     skyReturn.rgb+=vec3(1.,.92,.798)*w*${(120*SENSOR/(Math.PI*136000)).toFixed(6)};
+    }
+   }
+  }
+ }
+ #endif
+`
 export const wallShader=`
  uniform highp sampler3D walls;
  vec3 wallReturn(vec3 p,vec3 n){
@@ -31,9 +131,9 @@ export function exits(cells,rows=[]){
   out.push({x,y:y-.3,z:z+lift*.5,nx:0,ny:-1,nz:0,area,flux})
  }
  for(const q of rows)if(q.hangar){
-  // Each loading floor has five 48 klm heads and a 15 m deep bay.
+  // Each loading floor has five 90 klm heads and a 15 m deep bay.
   const w=min(q.width-2.5,29),area=w*15
-  const flux=5*48000*.18*area/(2*(area+(w+15)*15))/136000
+  const flux=5*shedWatts*efficiency/1000*.18*area/(2*(area+(w+15)*15))/136000
   out.push({x:q.x,y:q.y-q.length/2-5.9,z:q.z+q.height-15,nx:0,ny:-1,nz:0,area,flux})
  }
  return out
@@ -86,6 +186,39 @@ export function* bakeWalls(plan,patches,survey){
     light[idx+2+(dz<0?4*X:0)]+=gain*abs(dz)
    }
   }
+ }
+ // The unused alpha channels hold the two nearest unoccluded
+ // downlights, not interpolated lux. Leave the crossing beam to
+ // its own projector. Reject any intervening wall or ground rise.
+ for(const [id,p] of (plan.lamps||[]).entries()){
+  if(p.aimY)continue
+  const x=(p.x-x0)/pitch,y=(p.y-y0)/pitch,z=p.z+p.height-.7
+  for(let j=max(0,ceil(y-4));j<=min(Y-1,y+4);j++)
+   for(let i=max(0,ceil(x-4));i<=min(X-1,x+4);i++){
+    const dx=pitch*(i-x),dy=pitch*(j-y),r=Math.hypot(dx,dy)
+    if(r>32)continue
+    const count=ceil(r/2)
+    for(let k=max(0,ceil((p.z-8-z0)/pitch));k<=min(Z-1,(z+4-z0)/pitch);k++){
+     const dz=z0+k*pitch-z
+     let l=1
+     for(;l<count-2;l++){
+      const t=l/count
+      const u=floor((p.y+2481+t*dy)/2)*512+floor((p.x-119+t*dx)/2)
+      if(roof[u]>z+t*dz)break
+     }
+     if(l<count-2)continue
+     let next=id+1
+     for(let slot=4*(2*X*(k*Y+j)+i)+3,h=0;h<2;h++,slot+=4*X){
+      const old=light[slot]
+      if(!old){light[slot]=next;break}
+      const a=plan.lamps[old-1],b=plan.lamps[next-1],u=x0+i*pitch,v=y0+j*pitch
+      if((u-a.x)**2+(v-a.y)**2>(u-b.x)**2+(v-b.y)**2){
+       light[slot]=next
+       next=old
+      }
+     }
+    }
+   }
  }
  const packed=new Uint16Array(light.length)
  for(let i=0;i<light.length;i++)if(light[i])packed[i]=T.DataUtils.toHalfFloat(light[i])

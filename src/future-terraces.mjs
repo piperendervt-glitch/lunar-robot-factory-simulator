@@ -80,6 +80,21 @@ function yard(x,y,z,width,length,height){
 function rack(west,east,y,top,height,panels){
  return {x:(west+east)/2,y,z:top-height,width:east-west,length:3,height,panels}
 }
+// West workshops, and the inspection rail over each adjoining
+// airlock. Coordinates refer to the centre of the first diffuser.
+export function serviceRows(plan){
+ const doors=(plan.terraces||[]).filter(q=>q.tier===1&&q.x<=519)
+  .map(q=>({x:q.x-q.width/2+3,y:q.y-q.length/2-2.34,z:q.z+5.66,n:q.width/6,span:6,watts:1500}))
+ const rails=(plan.homes||[]).filter(q=>q.y< -2000&&q.x<600)
+  .map(q=>{
+   // The west rail follows the tangent of the round end cap on
+   // the approach side, keeping the cantilever clear of the road.
+   const west=q.x===473,yaw=west?-Math.atan(1/3):0
+   return {x:q.x-5*Math.cos(yaw),y:q.y-q.length/2-(west?1.05:2.2)-5*Math.sin(yaw),
+    z:q.z+5.52,n:3,span:5,watts:500,yaw}
+  })
+ return doors.concat(rails)
+}
 const galleries=[gallery(2,333,379,-163,7),gallery(2,434,479,-165,12),
  gallery(3,376,424,-147,6.5),gallery(3,499,550,-158,5.5)]
 import {control} from './future-control.mjs'

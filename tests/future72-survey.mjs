@@ -50,10 +50,21 @@ const bake=workLightVolume(lock)
 let lighting
 do{lighting=bake.next()}while(!lighting.done)
 assert.deepEqual(packet.rooms,lighting.value.image.data)
-for(let i=0;i<2;i++){
- channel.onmessage({data:{x,y}})
+let spare
+for(let i=0;i<3;i++){
+ const transfer=spare?Object.values(spare).map(a=>a.buffer):[]
+ const request=structuredClone({x,y,spare},{transfer})
+ channel.onmessage({data:request})
+ // Returning the same storage detaches it in both directions. The
+ // worker must overwrite every element, including displaced ground.
+ if(spare)for(const name in spare){
+  assert.equal(spare[name].byteLength,0)
+  assert.equal(request.spare[name].byteLength,0)
+ }
  const arrays=[packet.base,packet.slopes,...['position','uv','normal'].flatMap(k=>[packet[k],packet.horizon[k]])]
  assert.deepEqual(arrays,flat)
+ spare={}
+ for(const name of ['base','slopes','position','normal','uv'])spare[name]=packet[name].fill(NaN)
 }
 
 // Replay the actual rear-seat positions. Charge the measured number of

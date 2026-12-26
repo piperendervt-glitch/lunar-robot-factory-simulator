@@ -273,7 +273,7 @@ const benches=[
  ...cranes.slice(0,2).map(q=>({...q,w:5,l:5})),
  {...point(430,-2022,-199),w:21,l:9}
 ]
-const forecourt={...point(factory.x,(stop.y+factory.y+factory.length/2)/2,stop.z),half:36}
+export const forecourt={...point(factory.x,(stop.y+factory.y+factory.length/2)/2,stop.z),half:36}
 const shopsAndFactory=[factory,...stages]
 // Only inspect hardstands within reach of the current survey cell.
 // Include the whole 64 m slope apron, even for a point on a cell edge.

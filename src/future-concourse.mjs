@@ -7,14 +7,24 @@ import {SENSOR} from './exposure.mjs'
 import {welding} from './future-weld.mjs'
 import {beacons} from './future-depot.mjs'
 import {solarBox} from './future-batches.mjs'
+import {lunarSky} from './future-sky.mjs'
 const {PI,cos,sin}=Math
 const pos=q=>[q.x,q.y,q.z]
-const ochre='bc5928',shell='d7d3c9'
+const ochre='bc5928',shell='989491'
+// Replaceable jackets, in metre lengths measured between the actual
+// bands. Brushed, blasted and painted stock share the same pressure tube.
+const jackets=[shell,edge,'989491','9d9d94','a3acb8','989491',edge,'b8b7ae']
 function barrel(link,fine,lit){
  along(pos(link.a),pos(link.b),l=>{
   const n=fine?32:12
   if(!lit){
-   C(0,0,l/2,1.508,l+.15,shell,n)
+   let start=-.075
+   for(let i=0;start<l+.075;i++){
+    const end=Math.min(l+.075,.48+4*i)
+    const stock=jackets[(i+Math.round(Math.abs(link.a.y)))%jackets.length]
+    lathe([[start,1.508],[end,1.508]],stock,n)
+    start=end
+   }
    // Insulation bands and a pair of service raceways below the windows.
    for(let z=.48;z<l;z+=4){
     C(0,0,z,1.544,.142,edge,n)
@@ -81,18 +91,20 @@ function legs(plan){
   })
  })
 }
-function mast(h,lit){
+function mast(h,lit,yaw){
  group([0,0,0],.41,()=>{
   if(!lit){
    C(0,0,-.105,1.04,1.09,steel,8)
-   lathe([[.32,.662],[.58,.662],[1.27,.364],[h-.45,.195]],alloy,8)
+   lathe([[.32,.662],[.58,.662],[1.27,.364],[h-.45,.195]],dark,8)
    for(const z of [1.7,6.69,11.43,h-.72])C(0,0,z,.381,.23,z===1.7?ochre:dark,8)
    B(0,0,h-1.09,4.89,.31,.29,dark)
    // Each open bank has six narrow heat pipes between two manifolds.
    // Both enamelled faces radiate through the gaps, with no back plate.
    for(const s of both){
     for(const end of both)B(s*1.39,.35,h-3.84+end*2.45,1.95,.09,.072,steel)
-    for(let j=0;j<6;j++)group([s*(.515+j*.35),.35,h-3.84],-.21,
+    // Fit the black leaves edge-on to the solar beam to minimise
+    // absorbed power. Lamp aiming rotates the entire crossing fixture.
+    for(let j=0;j<6;j++)group([s*(.515+j*.35),.35,h-3.84],yaw,
      ()=>B(0,0,0,.028,.36,4.85,'d4d6d6'))
     beam([0,0,h-3.8],[2.22*s,.35,h-1.39],.116,.137,steel)
     beam([.55*s,.35,h-1.39],[.55*s,0,h-1.09],.1,.096,rim)
@@ -140,15 +152,18 @@ export function concourse(plan,kit){
  solarBox(attach(root,kit.mesh(()=>legs({...plan,elevation:kit.ground}),false),'columns'))
  attach(root,kit.mesh(()=>plan.links.forEach(q=>barrel(q,false,true)),false),'portholes',0xffb471,.143)
  // Rotate the twin heads, support and both lens glints together.
+ const sun=lunarSky(plan.utc),finYaw=Math.atan2(sun.y,sun.x)+PI/2-.41
  const bearing=q=>q.aimX?Math.atan2(q.aimX,-q.aimY)-.41:0
  function masts(lit){
-  const template=kit.mesh(()=>mast(plan.lamps[0].height,lit),false)
+  const template=kit.mesh(()=>mast(plan.lamps[0].height,lit,finYaw),false)
   const bank=new T.InstancedMesh(template.geometry,template.material,plan.lamps.length)
   bank.castShadow=template.castShadow
   bank.receiveShadow=template.receiveShadow
   const matrix=new T.Matrix4()
-  for(const [i,q] of plan.lamps.entries())
+  for(const [i,q] of plan.lamps.entries()){
    bank.setMatrixAt(i,matrix.makeRotationZ(bearing(q)).setPosition(...pos(q)))
+   if(lit)bank.setColorAt(i,new T.Color().setScalar(q.watts/30000))
+  }
   return bank
  }
  const poles=attach(root,masts(false),'floodlights')
@@ -160,10 +175,11 @@ export function concourse(plan,kit){
   finish.setY(i,11)
  }
  attach(root,masts(true),'lenses',0xfffaf3,6.4)
- beacons(root,plan.lamps.flatMap(q=>both.map(s=>{
+ for(const watts of new Set(plan.lamps.map(q=>q.watts)))
+  beacons(root,plan.lamps.filter(q=>q.watts===watts).flatMap(q=>both.map(s=>{
   const a=bearing(q),x=s*1.13+.25,y=s*.49-.53
   return [q.x+x*cos(a)-y*sin(a),q.y+x*sin(a)+y*cos(a),q.z+q.height-.87]
- })),0xfffdfa,14).multiplyScalar(9)
+  })),0xfffdfa,14).multiplyScalar(9*watts/30000)
  return {root,update(eye,frame,g,lod=1){
   service(eye,frame)
   for(const item of bank){

@@ -1,5 +1,6 @@
 // The excursion uses a separate survey. Coordinates are in metres.
 import {clamp} from './physics.mjs'
+import {serviceRows} from './future-terraces.mjs'
 const {abs,hypot,PI,sin,cos,max,min}=Math
 export function freightLine(stop,factory){
  // Tangent track and a 26 m quarter circle into the receiving bay.
@@ -124,4 +125,18 @@ export function utilities(p,ground){
  const seam=links[0].at(20/links[0].length)
  const welder={...node(seam.x,seam.y-7,ground(seam.x,seam.y-7)),seam}
  return {links,hubs,elbows,supports,lamps,pairs,teams,welder}
+}
+
+// Four circuits feed eight stands and the new inspection strips.
+// The original construction schedule and supply are unchanged.
+export function lightingLayout(site,ground){
+ const lamps=site.lamps.slice()
+ const service=serviceRows(site).reduce((sum,r)=>sum+r.n*(r.watts+(r.span===6?225:1300)),0)
+ for(const [a,b,x,y] of [[435,-2067,465,-2067],[561,-2098,528,-2081],
+  [427,-1982,451,-2011],[550,-2000,492,-2011]]){
+  const i=lamps.findIndex(p=>p.x===a&&p.y===b),q=lamps[i]
+  lamps[i]={...q,watts:q.watts/2-service/8}
+  lamps.push({...lamps[i],x,y,z:ground(x,y)})
+ }
+ return {...site,lamps}
 }

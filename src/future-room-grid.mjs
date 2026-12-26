@@ -8,7 +8,7 @@ const both=[-1,1]
 // occupy the two halves of X, the two rooms consecutive rows along Y.
 const X=38,Y=158+lockRows,Z=16,row=2*X,plane=row*Y
 export const dimensions=[row,Y,Z]
-function* room(data,hall,{hallLamps,worksLamps,efficiency,jigs}){
+function* room(data,hall,{hallLamps,worksLamps,efficiency,jigs,stock}){
  const start=hall?102:0,height=hall?56:102
  const origin=hall?54:94
  const at=(x,y,z)=>4*(19+x/2+row*(start+(y+origin)/2)+plane*z/2)
@@ -41,6 +41,19 @@ function* room(data,hall,{hallLamps,worksLamps,efficiency,jigs}){
      data[index+(dx>0?0:4*X)]+=Math.abs(dx)*E
      data[index+(dy>0?1:4*X+1)]+=Math.abs(dy)*E
      data[index+(dz>0?2:4*X+2)]+=Math.abs(dz)*E
+     // Keep the incident lux for photometry and record only the
+     // obstructed fraction in the two unused alpha channels. Follow
+     // each work light independently, excluding its own bracket.
+     if(!hall&&!area&&dz>0&&l<6&&dz*E>.5){
+      const n=max(1,ceil(3*max(Math.abs(dx),Math.abs(dy))))
+      const u=dx*4/n,v=dy*4/n,h=dz*10/n
+      for(let q=2;q<n-1;q++){
+       if(stock[floor(8+8*i+u*q)+320*floor(24+8*j+v*q)]<=20*l+h*q)continue
+       data[index+3]+=dz*E
+       data[index+4*X+3]+=(Math.abs(dx)+Math.abs(dy))*E
+       break
+      }
+     }
     }
    }
   }
@@ -55,35 +68,37 @@ function* room(data,hall,{hallLamps,worksLamps,efficiency,jigs}){
  const secondary=[]
  function patch(x,y,z,a,b,c,area,rho){
   const i=at(x,y,z)
-  const E=data[i+(a>0?0:4*X)]*a*a+data[i+(b>0?1:4*X+1)]*b*b+data[i+(c>0?2:4*X+2)]*c*c
+  const E=data[i+(a>0?0:4*X)]*a*a+data[i+(b>0?1:4*X+1)]*b*b+
+   (c>0?data[i+2]-data[i+3]:data[i+4*X+2])*c*c
   if(E>1)secondary.push([x,y,z,a,b,c,E*rho*area,1,area])
  }
  if(hall){
   for(let y=-48;y<=48;y+=4)for(let x=-18;x<=18;x+=4){
    if(x*x+max(0,Math.abs(y)-30)**2>400)continue
    const storage=Math.abs(x)===10&&Math.abs(y)<30
-   patch(x,y,storage?2:0,0,0,1,16,storage?.27:.20)
+   patch(x,y,storage?2:0,0,0,1,16,storage?.27:.47)
   }
   for(const s of both){
    for(let y=-28;y<=28;y+=4){
-    patch(20*s,y,4,-s,0,0,32,.48)
+    patch(20*s,y,4,-s,0,0,32,.66)
     // Approximate the curved soffit by strips of tangent patches.
     for(const [x,z] of [[20,12],[16,20],[10,26],[4,28]]){
      const r=Math.hypot(x,z-8)
-     patch(s*x,y,z,-s*x/r,0,(8-z)/r,30,.48)
+     patch(s*x,y,z,-s*x/r,0,(8-z)/r,30,.66)
     }
    }
    for(const x of [-12,-6,0,6,12])for(const z of [4,12,20]){
     if(s<0&&z<=12&&Math.abs(x)<9)continue
     const y=30+2*Math.round(sqrt(400-x*x-max(0,z-8)**2)/2)
-    patch(x,y*s,z,0,-s,0,48,.48)
+    patch(x,y*s,z,0,-s,0,48,.66)
    }
   }
  }else{
   for(let y=-88;y<=88;y+=4)for(let x=-30;x<=30;x+=4){
    const line=Math.abs(x)>12&&Math.abs(x)<28&&Math.abs(y-28*(floor(y/28)+.5))<10
    const onJig=Math.abs(x)<4&&jigs.some(p=>Math.abs(p[1]-y)<4)
-   patch(x,y,line?4:onJig?2:0,0,0,1,16,line||onJig?.29:.20)
+   // Grey wearing course, averaged over joints, oil and tyre lanes.
+   patch(x,y,line?4:onJig?2:0,0,0,1,16,line||onJig?.29:.34)
    if(Math.abs(x)>8)patch(x,y,24,0,0,-1,16,.45)
    if(x===30)for(const z of [10,16,22])patch(32,y,z,-1,0,0,24,.35)
   }

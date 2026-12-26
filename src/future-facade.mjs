@@ -36,7 +36,9 @@ function paint(cells){
  const albedo=canvas(),bump=canvas()
  let seed=1824
  const rand=()=>((seed=Math.imul(1664525,seed)+1013904223)>>>0)/4294967296
- const palette=['#525350','#515252','#53504c','#565654','#51534f','#4c4e4d','#555451','#565653']
+ // Enamelled roller doors, repaired in sections. Keep the identification
+ // strip below independent of the shutter pigment.
+ const palette=['#979995','#858b8b','#a6a29b','#a8a8a4','#909799','#6c7170','#aaa69f','#9c9d97']
  const frame='#464c50',panel='#a7a59b',joint='#222728',teal='#4f5556'
  function rect(x,y,w,h,c,height=127,rough=175,lamp=0){
   albedo.fillStyle=c;albedo.fillRect(x,y,w,h)
@@ -63,6 +65,7 @@ function paint(cells){
    rect(0,0,256,512,palette[i])
    for(let j=0;j<12;j++){
     const y=j*43
+    if((7*i+5*j)%9===0)rect(0,y,256,43,'#777a77',129,143)
     rect(0,y,256,5,joint,81)
     rect(0,y+5,256,3,'#a8abaa',161)
     for(const x of [11,124,236]){
@@ -117,6 +120,7 @@ function paint(cells){
 export function facades(cells,kit){
  const {map,relief}=paint(cells)
  const p=[],uv=[],idx=[],course=[],edges=[],shelf=[]
+ const shutters=[]
  let floor,stock,levels
  let state=376329
  const sample=()=>((state=Math.imul(state,1664525)+1013904223)>>>0)/4294967296
@@ -132,7 +136,9 @@ export function facades(cells,kit){
   for(let k=0;k<4;k++){
    const s=k===1||k===2?length:0,t=k>=2?h:0
    edges.push(s,t,length,h)
-   course.push(lot,back,floor,1)
+   // Fired backers are overlapped by coated access panels and
+   // removable bare covers in the recessed equipment courts.
+   course.push(lot,back>0?2:lot>.84?2:lot>.38?1:0,floor,1)
    shelf.push(level?z+t-level.z:100,level?.reach||0,back>0?-back:run*s/length)
   }
   // Close the folded leaf against the backing. The return flange is
@@ -146,19 +152,23 @@ export function facades(cells,kit){
    uv.push(.03,.93)
    if(k<4)edges.push(k===1||k===2?run:0,k<2?0:h,run,h)
    else edges.push(1,1,2,2)
-   course.push(lot,back,floor,2)
+   course.push(lot,2,floor,2)
    shelf.push(100,0,0)
   }
  }
  function sheet(x,y,z,w,h,col,top,bottom,side=false){
   if(stock){
-   const layout=sample(),cols=layout<.17?1:layout<.70?2:4
+   // On the service line the folded shields run west of the fixed
+   // solar azimuth. Keep their 35 cm return inside the pipe supports.
+   // The exposed ends and the access courts remain flush.
+   const layout=sample(),shade=!side&&y<stock&&layout>.24
+   const cols=shade?4:layout<.17?1:layout<.70?2:4
    const rows=Math.max(1,Math.round(h/(cols===1?3:6)))
    for(let j=0;j<rows;j++){
     const lot=sample()
     for(let k=0;k<cols;k++){
      const a=w*((k+.5)/cols-.5)
-     const reach=.05+.05*sample()
+     const reach=w/cols*Math.tan(((shade?12.5:0)+.2+.3*sample())*Math.PI/180)
      plate(x+(side?0:a),y+(side?a:0),z+h*j/rows,w/cols,h/rows,side,
        reach,lot+.54*(sample()-.5),side?0:Math.max(0,y-stock-.2))
     }
@@ -182,7 +192,10 @@ export function facades(cells,kit){
   floor=z
   levels=shelfLevels(q)
   if(q.tier===1){
-   if(lift<5)sheet(x,y+.285,z+lift,5,5-lift,col,lift*100,512)
+   if(lift<5){
+    shutters.push([p.length,x+.98,y-.76,z+5.43])
+    sheet(x,y+.285,z+lift,5,5-lift,col,lift*100,512)
+   }
    const top=512+102*Math.floor(i/8)
    sheet(x-1.36,y-.607,z+5.055,1.96,.69,i%8,top,top+102)
   }else{
@@ -204,6 +217,13 @@ export function facades(cells,kit){
   }
  }
  const g=new T.BufferGeometry()
+ // The doors below the lintel see the same exterior strip that lights
+ // the apron. Interpolate the vector to the diffuser over each leaf.
+ const toStrip=new Float32Array(p.length)
+ for(const [i,u,v,w] of shutters)for(let j=i;j<i+12;j+=3){
+  toStrip.set([u-p[j],v-p[j+1],w-p[j+2]],j)
+ }
+ g.setAttribute('towardStrip',new T.BufferAttribute(toStrip,3))
  g.setAttribute('position',new T.Float32BufferAttribute(p,3))
  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
  g.setAttribute('course',new T.Float32BufferAttribute(course,4))
@@ -213,11 +233,26 @@ export function facades(cells,kit){
  g.computeVertexNormals()
  const m=new T.MeshStandardMaterial({map})
  m.defines.PLANE_RECEIVER=1
+ m.defines.SERVICE_COURTS=1
  kit.slabs.push(m)
  m.onBeforeCompile=sh=>{
   solarShader(sh)
   sh.uniforms.finishMap={value:relief}
-  sh.fragmentShader='uniform sampler2D finishMap;\n'+sh.fragmentShader
+  sh.vertexShader='attribute vec3 towardStrip; varying vec3 stripRay;\n'+sh.vertexShader
+   .replace('#include <begin_vertex>','$&\nstripRay=towardStrip;')
+  sh.fragmentShader='uniform sampler2D finishMap; varying vec3 stripRay;\n'+sh.fragmentShader
+   .replace('#include <lights_fragment_maps>',`$&
+    if(stripRay.z>0.){
+     // Integrate the 2.07 m, 400 W, 120 lm/W downlight along its
+     // length. The 5 m frame masks rays above the opening.
+     float pass=smoothstep(.00,.14,.76*stripRay.z/1.045-.43);
+     for(int i=-1;i<=1;i++){
+      vec3 d=stripRay+vec3(.69*float(i),0.,0.);
+      float r2=dot(d,d)+.69*.055*RECIPROCAL_PI;
+      float cosines=max(0.,dot(d,geometryNormal*mat3(viewMatrix)))*d.z;
+      irradiance+=vec3(1.,.81,.54)*pass*cosines*${(16000*SENSOR/(136000*Math.PI)).toFixed(6)}/(r2*r2);
+     }
+    }`)
    .replace('#include <roughnessmap_fragment>',`$&
     vec4 finishLayer=texture2D(finishMap,vMapUv);
     roughnessFactor=finishLayer.b;`)

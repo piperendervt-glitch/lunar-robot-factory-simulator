@@ -41,7 +41,8 @@ function inner(g){
     vec3 n=normalize(cross(dFdx(panel),dFdy(panel))),v=normalize(look);
     vec3 ray=reflect(-v,n);
     vec2 rt=glazeRT(abs(dot(v,n)));
-    float spread=max(.0007,length(fwidth(v)));
+    // Same specular half-width as the outer .12 roughness coating.
+    float spread=max(2.*.12*.12,length(fwidth(v)));
     vec2 u=ray.yz;
     float q=max(.000001,dot(u,u)),hit=0.;
     // 30 degree emitters. Project their apparent combined width on
@@ -69,11 +70,13 @@ function inner(g){
      for(int k=-1;k<=1;k+=2){
       vec2 d=vec2(float(k)*light.z,light.w)-panel.yz;
       float t=dot(d,u)/q,x=abs(panel.x+t*ray.x);
-      if(t<=0.||x<light.x||x>light.y)continue;
+      if(t<=0.)continue;
       float crossTrack=abs(d.y*u.x-d.x*u.y);
       float footprint=max(.001,t*spread);
-      float cover=clamp(.5+(.5*width-crossTrack)/footprint,0.,1.);
-      hit=max(hit,min(cover,width/footprint));
+      float end=smoothstep(-footprint,footprint,min(x-light.x,light.y-x));
+      float cover=smoothstep(-footprint,footprint,crossTrack+.5*width)
+                 -smoothstep(-footprint,footprint,crossTrack-.5*width);
+      hit=max(hit,end*cover);
      }
     }
     vec3 lamp=vec3(${spec.tint.join(',')})*${(SENSOR*spec.lampCd/136000).toFixed(6)};
@@ -109,13 +112,20 @@ export function glass(grid,plan,ground){
  g.computeVertexNormals()
  const poles=plan.lamps.filter(p=>domes.some(q=>Math.hypot(p.x-q.x,p.y-q.y)<70))
   .map(p=>new T.Vector3(p.x,p.y,p.z+p.height-.563))
- // Survey the distant rim at 32 azimuths. Retain inclination and
- // surface normal for the reflected ray and actual solar direction.
+ // A ring sampled at 65 m misses the sunward hills behind it. Survey
+ // the skyline from mid-cap, retaining the range for parallax and
+ // the actual east and north slopes for direct solar incidence.
  const horizon=[]
  for(const q of domes)for(let i=0;i<32;i++){
-  const a=i*Math.PI/16,x=q.x+65*Math.cos(a),y=q.y+65*Math.sin(a)
-  const n=new T.Vector3(ground(x-1,y)-ground(x+1,y),ground(x,y-1)-ground(x,y+1),2).normalize()
-  horizon.push(new T.Vector4(n.x,n.y,n.z,(ground(x,y)-q.z)/65))
+  const a=i*Math.PI/16,u=Math.cos(a),v=Math.sin(a),mid=.5*spec.height
+  let rise=-Infinity,d=65
+  for(let j=65;j<=1420;j*=1.072){
+   const slope=(ground(q.x+u*j,q.y+v*j)-q.z-mid)/j
+   if(slope>rise){rise=slope;d=j}
+  }
+  const x=q.x+d*u,y=q.y+d*v
+  horizon.push(new T.Vector4((ground(x-2,y)-ground(x+2,y))/4,
+   (ground(x,y-2)-ground(x,y+2))/4,1/d,rise+mid/d))
  }
  const m=new T.MeshStandardMaterial({transparent:true,depthWrite:false,flatShading:true,roughness:.12,color:0x605f5b})
  m.onBeforeCompile=sh=>{
@@ -159,9 +169,11 @@ export function glass(grid,plan,ground){
     float sector=mod(atan(ray.y,ray.x)*5.09295818,32.);
     int first=paneP.x>${(.5*(domes[0].x+domes[1].x)).toFixed(4)}?0:32;
     vec4 slope=mix(rimHeight[first+int(sector)],rimHeight[first+(int(sector)+1)%32],fract(sector));
-    float land=1.-smoothstep(slope.w-.012,slope.w+.012,ray.z+localZ/65.);
+    float elevation=ray.z/max(.001,length(ray.xy))+localZ*slope.z;
+    float width=max(.006,2.*roughnessFactor*roughnessFactor);
+    float land=1.-smoothstep(slope.w-width,slope.w+width,elevation);
     vec3 outside=directionalLights[0].color*vec3(.12,.115,.108)*RECIPROCAL_PI*
-     max(0.,dot(sun,normalize(slope.xyz)))*land;
+     max(0.,dot(sun,normalize(vec3(slope.xy,1.))))*land;
     // Resolve nearby reflected soil against the same sun and work-light
     // survey as the walls. The rim takes over beyond the 65 m probe.
     float reach=localZ/max(.0001,-ray.z);
@@ -177,8 +189,12 @@ export function glass(grid,plan,ground){
      vec3 offset=rel-ray*t;
      float a=abs(dot(offset.xy,vec2(.91712,.39861)));
      float b=abs(dot(offset,vec3(.28315,-.65146,.70385)));
-     float blur=.04+.002*t;
-     float bank=(1.-smoothstep(.9185-blur,.9185+blur,abs(a-1.25)))*(1.-smoothstep(.4125-blur,.4125+blur,b));
+     // Integrate each reflected diffuser over the width of the
+     // rough specular lobe. Preserve flux for sub-lobe fixtures.
+     float blur=.04+2.*roughnessFactor*roughnessFactor*t;
+     vec2 halfSize=vec2(.9185,.4125),dXY=vec2(abs(a-1.25),b);
+     vec2 cover=smoothstep(-blur,blur,dXY+halfSize)-smoothstep(-blur,blur,dXY-halfSize);
+     float bank=cover.x*cover.y;
      outside+=bank*${(6.4*SENSOR).toFixed(2)}*vec3(1.,.956,.90);
     }
     float single=.04+.96*pow(1.-abs(dot(geometryNormal,geometryViewDir)),5.);

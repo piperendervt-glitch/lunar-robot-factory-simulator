@@ -3,6 +3,7 @@
 // A is the height of the surveyed terrain horizon along a solar ray.
 import {DataTexture,FloatType,NearestFilter,RGBAFormat} from 'three'
 import {landingFlood,luxStep} from './future-lighting.mjs'
+import {serviceRows} from './future-terraces.mjs'
 import {ENGINES} from './cargo-lander.mjs'
 
 export const screenedAlbedo=.151
@@ -71,7 +72,7 @@ function pools(data,lamps){
     const d2=((i-x)**2+(j-y)**2)*step**2
     const r=sqrt(d2),u=max(0,1-r/reach)
     const k=4*(i+j*width)+2
-    data[k]=min(peak*255,data[k]+peak*Math.round(160*poolWeight(r,p.aimY)))
+    data[k]=min(peak*255,data[k]+peak*Math.round(160*poolWeight(r,p.aimY)*((p.watts??30000)/30000)))
     if(p.aimY)data[k+1]=1.56*u*u*(3-2*u)
    }
   }
@@ -95,6 +96,23 @@ export function servicePools(plan,x0,y0,width,height,step,add){
      if(lux>=15.625)add(i+j*width,Math.round(lux*160/5000))
     }
    }
+  }
+ }
+ // Additional hoods and inspection rail lights use the same pool on
+ // both grids. The hooded inspection lamp faces the pipes, clear of the soil.
+ for(const row of serviceRows(plan)){
+  const {n,span,watts,yaw=0}=row,top=span===6?5.66:5.52,h2=top*top
+  const c=Math.cos(yaw),s=Math.sin(yaw)
+  for(let k=0;k<n;k++){
+   const x=row.x+span*k*c,y=row.y+span*k*s
+   for(let j=max(0,ceil((y-20-y0)/step));j<height&&y0+j*step<y+20;j++)
+    for(let i=max(0,ceil((x-20-x0)/step));i<width&&x0+i*step<x+20;i++){
+     const dx=x0+i*step-x,dy=y0+j*step-y
+     if(dy*c-dx*s>=2.3)continue
+     const d2=h2+dx*dx+dy*dy
+     const lux=watts*120*h2/(Math.PI*d2*d2)
+     if(lux>=15.625)add(i+j*width,Math.round(lux*160/5000))
+    }
   }
  }
 }

@@ -5,12 +5,14 @@ import {SENSOR} from './exposure.mjs'
 import {dimensions,integrateRooms} from './future-room-grid.mjs'
 import {lockShader} from './future-lock-light.mjs'
 import {incandescence} from './metal-view.mjs'
+import {inspectionReach} from './heavy-light.mjs'
 import {SHOP} from './heavy-shop.mjs'
 import {EXCAVATOR} from './heavy.mjs'
 
-const {PI}=Math
-const both=[-1,1]
-export const jigs=[[1.7,-10],[2.5,4],[0,20],[.78,75]]
+import {worksLamps,hallLamps,hallSignLamps,jigs,serviceRows,hallEnd,bayRows,eaves,auxiliary,efficiency} from './future-task-lights.mjs'
+
+const {PI}=Math,both=[-1,1]
+export {worksLamps,hallLamps,hallSignLamps,jigs,serviceRows,hallEnd,bayRows,eaves,auxiliary}
 export const dispatchYaw=.145
 // The outer flange of the right-hand lift arm, in the last jig.
 export const weldPoint=[
@@ -26,75 +28,12 @@ export const glass=.424
 // Measured from the port centre, normal to the port and vertically.
 export const visor={reach:.57,rise:.42,halfWidth:.65,reflectance:.79}
 const bath=[650,550,450].map(w=>glass*SENSOR*incandescence(SHOP.hot,w))
-export const serviceRows=Array.from({length:14},(_,j)=>7*j-46)
-// Shared by the bake and the actual brackets and diffusers. Each end
-// bracket follows the curved shell, 6.9 m from the next along the arc.
-export const hallEnd=Array.from({length:6},(_,j)=>{
- const a=(j-2.5)*.54,u=Math.sin(a),v=Math.cos(a)
- return {x:12.8*u,y:30+12.8*v,u,v}
-})
-export const bayRows=Array.from({length:25},(_,j)=>7*(j-12))
-export const eaves=[3.5,10.5,17.5,24.5,31.5]
-const ends=5.37
-// x,y,z, axis towards the lit area, electrical kW, cosine exponent.
-// The gantries and the two close inspection floods use live spots.
-function sources(hall){
- const lights=[]
- if(hall)for(const {x,y,u,v} of hallEnd){
-  // Broad forward and upward lobes for the end of the runway. The
-  // opposite heads on the same bracket graze down the curved wall.
-  lights.push([x,y,16.17,.29*u,.29*v,1,.49,2])
-  lights.push([x,y,15.73,.81*u,.81*v,-1,.36,4])
- }
- for(const s of both){
-  if(hall){
-   for(const y of serviceRows)lights.push([s*6.36,y,10.27,-s*.28,0,-1,3.6,6])
-   for(let i=-5;i<=5;i++){
-    lights.push([s*14.41,i*ends,14.91,-s*.54,0,-1,2.4,4])
-    lights.push([s*15.61,i*ends,5.19,-s*.48,0,-1,.45,3])
-    // Light the vault from the fixed runway, clear of the travelling crane.
-    if(!(i%2))lights.push([s*15.37,i*ends,16.27,-s*.81,0,1,2.2,2])
-   }
-   for(const x of [3.462,7.251])lights.push([s*x,-54.97,12.61,0,.18,-1,2.7,5])
-   continue
-  }
-  for(const [i,y] of bayRows.entries()){
-   // Aim alternating service bays down the centre of the traffic
-   // lane to light the path from the rear jigs to the exit.
-   lights.push([s*10.68,y,16.36,-s*.63,i%2?.41:-.22,-1,5.8,9])
-   lights.push([s*31.94,y,11.52,-s*.73,0,-1,3.8,5])
-   lights.push([s*21,y,20.12,0,0,-1,6,6])
-   // A wide reflector mounted beside each pendant picks out the
-   // underside of the roof and the next set of transverse stiffeners.
-   lights.push([s*20.43,y,20.83,-s*.54,-.55,1,1.8,1])
-   // Cross-light the moving hoist and the sunbreak from alternate
-   // brackets. Angle the hoist beams along the runway towards the load.
-   if(!(i%2)){
-    lights.push([s*9.91,y,16.13,-s*9.91,-6,1.1,5.8,7])
-    lights.push([s*29.79,y,11.44,s*2.21,-5,8.56,3.4,4])
-   }
-  }
-  // Paired work lights on the jigs, facing the actual frame being built.
-  for(const [x,y] of jigs)lights.push([s*4.824,y+s*4.971,6.88,x-s*4.824,-s*4.971,-5.5,3.8,8])
-  // Outriggers on the front portals wash the nameplates and the truss.
-  for(const x of eaves){
-   lights.push([x*s,93.5,18.5,0,-4,4,3.4,4])
-   // The lower heads cross-light the arriving loads and the front
-   // faces of the two machine shops from beyond the roof line.
-   lights.push([x*s,93.5,17.84,-s*4,-14,-9,12,4])
-   lights.push([x*s,93.5,16.68,-s*2,-17,-15,7.2,4])
-  }
-  lights.push([10.5*s,93.5,18.98,-s*9,-5,4.5,6.9,5])
-  lights.push([10.68*s,90.8,12.3,-s,-.38,-1.04,9,5])
- }
- return lights
-}
-export const worksLamps=sources(false),hallLamps=sources(true)
-const efficiency=150000 // lm/kW
+// Integrate Three's cubic falloff over the cone, where p is penumbra.
+// Convert the rated electrical power to peak candela in solar units.
+export const workBeam=(watts,angle,p=.93)=>watts*150/
+ (136000*PI*(2-Math.cos(angle)-Math.cos((1-p)*angle)))
+export const workLens=(watts,area)=>watts*150/(PI*area*136000)
 
-// Seven projectors on cantilever arms outside the hall. The sign is
-// beyond the volume's near plane, so evaluate their lobes on the enamel.
-export const hallSignLamps=Array.from({length:7},(_,i)=>[2*(i-3),-4.10,13.20,0,1,1,.64,5])
 export function hallSignLight(hall){
  const [,y,z,,,,kw,n]=hallSignLamps[0]
  return `{
@@ -117,7 +56,42 @@ export function hallSignLight(hall){
 // Pass the same lamp specifications to the survey worker and to the
 // incremental fallback. Only the packed irradiance grid comes back.
 const [row,Y,Z]=dimensions
-export const roomInput=lock=>({lock,worksLamps,hallLamps,jigs,efficiency})
+// Quarter-metre solid footprints, decimetres above the apron. The open
+// space below the crane rails and the service galleries stays clear.
+function worksStock(){
+ const stock=new Uint8Array(320*840)
+ function box(x,y,w,d,h){
+  for(let j=Math.round((100+y-d/2)*4);j<Math.round((100+y+d/2)*4);j++)
+   for(let i=Math.round((40+x-w/2)*4);i<Math.round((40+x+w/2)*4);i++){
+    const a=320*j+i
+    stock[a]=Math.max(stock[a],h)
+   }
+ }
+ for(const s of both){
+  for(let k=-3;k<=3;k++){
+   const y=k*29.47
+   for(const x of [10.68,32.118]){
+    box(s*x,y,1.17,1.33,210)
+    box(s*(x<20?11.484:31.516),y,2.94,2.82,15)
+   }
+  }
+  for(let k=-3;k<3;k++){
+   const y=(k+.5)*28,x=20*s
+   box(31.12*s,y,1.73,6.72,33)
+   box(x+4.6,y,2.78,2.78,38)
+   box(x-.49,y,5.71,2.04,7)
+   for(const j of [-1.571,.654])box(x+j,y,.88,2.65,27)
+   box(x,y-4.77,12.78,.14,34)
+   for(const t of both){
+    box(s*30.7,y+6.534*t,2.17,2.17,42)
+    for(let i=-2;i<=2;i++)box(x+4.3*i,y+5.61*t,.414,.386,68)
+   }
+  }
+ }
+ for(const [x,y] of jigs)box(x,y,4.11,3.81,22)
+ return stock
+}
+export const roomInput=lock=>({lock,worksLamps,hallLamps,jigs,efficiency,stock:worksStock()})
 export function* workLightVolume(lock){
  return roomTexture(yield* integrateRooms(roomInput(lock)))
 }
@@ -129,6 +103,7 @@ export function roomTexture(packed){
  return map
 }
 export const roomFunctions=`
+ ${inspectionReach}
  uniform highp sampler3D workshop;
  uniform bool workLights;
  uniform vec4 processLight;
@@ -139,8 +114,15 @@ export const roomFunctions=`
  vec4 indoorLight(vec3 p,bool hall,vec3 n,vec3 ray,float rough){
   vec3 at=.5*p+vec3(19.5,hall?129.5:47.5,.5);
   vec3 uv=at/vec3(${row}.,${Y}.,${Z}.);
-  vec3 plus=textureLod(workshop,uv,0.).rgb;
-  vec3 minus=textureLod(workshop,uv+vec3(.5,0.,0.),0.).rgb;
+  vec4 a=textureLod(workshop,uv,0.);
+  vec4 b=textureLod(workshop,uv+vec3(.5,0.,0.),0.);
+  vec3 plus=a.rgb,minus=b.rgb;
+  if(!hall){
+   plus.z=max(0.,plus.z-a.w);
+   float pass=1.-min(1.,b.w/max(.0001,a.x+a.y+b.x+b.y));
+   plus.xy*=pass;
+   minus.xy*=pass;
+  }
   float E=cubeLight(n,plus,minus);
   float gloss=mix(cubeLight(ray,plus,minus),E,rough*rough);
   // Both inspection heads move with the bridge and track the trolley.
@@ -157,7 +139,7 @@ export const roomFunctions=`
     beam*=beam;
     beam*=beam;
     beam*=beam;
-    float flux=${(11000*150*9*SENSOR/(2*PI*136000)).toFixed(4)}*beam*apron/(d+.36);
+    float flux=${(auxiliary.bridge*150*9*SENSOR/(2*PI*136000)).toFixed(4)}*beam*apron/(d+.36);
     float diffuse=max(0.,dot(n,l));
     E+=flux*diffuse;
     gloss+=flux*mix(max(0.,dot(ray,l)),diffuse,rough*rough);
@@ -171,16 +153,16 @@ export const roomFunctions=`
    float d2=dot(arc,arc)+.012;
    if(d2<16.)light+=vec3(.656,1.039,1.612)*${(100000*SENSOR/(136000*4*PI)).toFixed(5)}
     *processLight.x*max(0.,dot(arc,n)*inversesqrt(d2))*(1.-smoothstep(9.,16.,d2))/d2;
-   // The twelve inspection ports face +Y. Their 6 m pools do not
+   // The twelve inspection ports face +Y. Their 2 m pools do not
    // overlap. Project the nearest opening onto the grating and floor
    // with the same band radiance as the melt behind the shutter.
    if(abs(p.x)>9.){
     vec3 port=vec3(sign(p.x)*20.+4.6,clamp(28.*floor(p.y/28.)+14.,-70.,70.)+1.579,2.035);
     vec3 r=port-p;
     float rr=dot(r,r)+.16;
-    if(rr<36.&&r.y<0.){
+    if(dot(r.xy,r.xy)<4.&&r.y<0.){
      float projected=.329*processLight.y*(-r.y)*max(0.,dot(r,n));
-     light+=vec3(${bath})*projected*(1.-smoothstep(16.,36.,rr))/(rr*rr);
+     light+=vec3(${bath})*projected*inspectionReach(-r,.8255)/(rr*rr);
      // Mirror the port in the underside of the visor. Intersect the
      // reflected ray with the finite metal sheet before counting it.
      float h=${visor.rise};
@@ -190,7 +172,7 @@ export const roomFunctions=`
       float coverage=1.-smoothstep(.75,1.25,max(hit.x/${visor.halfWidth},hit.y/${visor.reach}));
       float d=dot(r,r)+.16;
       float mirror=.329*processLight.y*(-r.y)*max(0.,dot(r,n));
-      light+=vec3(${bath})*mirror*${visor.reflectance}*coverage*(1.-smoothstep(16.,36.,d))/(d*d);
+      light+=vec3(${bath})*mirror*${visor.reflectance}*coverage*inspectionReach(-r,.8255+2.*h)/(d*d);
      }
     }
    }

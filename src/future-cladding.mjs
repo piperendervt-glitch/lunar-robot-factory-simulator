@@ -21,8 +21,8 @@ const finish=`
   h+=dot(h,h.yzx+33.33);
   return fract((h.xxy+h.yzz)*h.zyx);
  }
- float firedSurface(vec2 uv,vec2 dx,vec2 dy,vec3 u,vec3 v,vec3 N,
-                    vec4 edge,vec3 rack,float height,float lot,inout vec3 paint,
+ float facingSurface(vec2 uv,vec2 dx,vec2 dy,vec3 u,vec3 v,vec3 N,
+                    vec4 edge,vec3 rack,float height,float lot,float kind,inout vec3 paint,
                     inout float rough,inout float metal,inout vec3 norm){
   vec2 px=max(vec2(.0001),abs(dx)+abs(dy));
   float pitch=max(length(dx),length(dy));
@@ -49,24 +49,41 @@ const finish=`
   // Recessed strap below the top edge and lock washers on the
   // corners. Keep their area when a joint becomes sub-pixel.
   float flange=lip(d-.062,px,.047).y;
-  vec2 spacing=vec2(1.46,.86);
-  vec2 offset=abs(mod(edge.xy-.168+.5*spacing,spacing)-.5*spacing);
-  float stud=lip(vec2(length(offset)),vec2(max(px.x,px.y)),.055).x*rounding;
+  // A 310 x 265 mm anchor plate with a raised nut in each corner.
+  // Distances refer to the two nearest cut edges, in metres.
+  vec2 anchor=clamp((vec2(.31,.265)-d)/px+.5,0.,1.);
+  float clip=anchor.x*anchor.y;
+  float rad=length(d-vec2(.17,.148)),span=max(px.x,px.y);
+  float stud=clamp((.062-rad)/span+.5,0.,1.)*clip;
   // Mould radius 34 mm. With variable bedding, a receding plate
   // exposes a little more of the dark joint on the opposite side.
   float cover=1.-smoothstep(.15,.73,pitch);
   float crown=seed.y-.5;
-  vec2 bow=(f*crown*.32+(seed.zx-.5)*.121)*cover;
-  vec2 slope=bow+sign(f)*b*.62+(stone.xy-.5)*1.7*fine;
-  slope+=vec2(fines.r-.5,grit.g-.295)*.284+vec2(burn.r-.5,clay.r-.5)*.47;
+  vec2 bow=f*crown*.058*cover;
+  vec2 slope=bow+sign(f)*b*.62;
+  vec2 pits=(stone.xy-.5)*fine+vec2(fines.r-.5,grit.g-.295)*.078+vec2(burn.r-.5,clay.r-.5)*.11;
+  slope+=pits*(kind>1.5?.07:kind>.5?.31:1.);
+  slope-=sign(f)*(d-vec2(.17,.148))*stud*11.;
   norm=normalize(mat3(viewMatrix)*(N+u*slope.x+v*slope.y));
-  float density=.073+.023*(lot-.5)+.041*(burn.b-.63)+.031*(grit.r-.5);
-  float rho=clamp(density+.11*(clay.r-.5)+.047*(fines.r-.5),.07,.09);
-  paint=vec3(1.066,.979,.973)*rho;
-  paint=mix(paint,vec3(.132,.127,.119),deposit);
+  float grade=clamp(.79*lot+.21*seed.x,0.,1.);
+  float rho=kind>1.5?.25+.20*seed.z:kind>.5?.30+.20*grade:.10+.02*seed.y;
+  vec3 coating=kind>1.5?vec3(.97,.997,1.):kind>.5?vec3(1.,.994,.955):vec3(1.,.97,.933);
+  paint=coating*rho;
+  // Material changes at a maintenance joint. Fine powder descends
+  // from the clips, with broad soot patches below service platforms.
+  float heightBelow=edge.w-edge.y;
+  float streak=1.-smoothstep(.038,.18+.23*px.x,abs(.17-d.x+.09*(fines.r-.5)));
+  float drag=(1.-smoothstep(.22,1.1+2.7*seed.y,heightBelow))*streak;
+  float soot=(.21+.32*spill)*smoothstep(.43,.75,fines.r+.12*(grit.r-.5));
+  paint=mix(paint,vec3(.115,.111,.103),deposit);
+  paint=mix(paint,vec3(.024,.023,.021),clamp(soot+.66*drag+.44*traffic*pocket,0.,1.));
   paint=mix(paint,vec3(.016,.015,.014),max(seam,.53*flange));
-  paint=mix(paint,vec3(.31,.30,.28),stud);
-  rough=clamp(.79+.26*(fines.r-.5)+.35*(stone.b-.52)-.24*rounding,.38,.96);
+  paint=mix(paint,vec3(.08,.084,.086),clip);
+  float abrasion=rounding*smoothstep(.37,.67,pocket)*step(.5,kind);
+  paint=mix(paint,vec3(.31,.30,.28),max(abrasion,stud));
+  metal=max(.91*max(abrasion,stud),.96*step(1.5,kind)*(1.-.48*traffic-.25*drag-.18*spill));
+  float stock=kind>1.5?.34+.26*seed.x:kind>.5?.61+.11*seed.z:.83;
+  rough=clamp(stock+.26*(fines.r-.5)+.35*(stone.b-.52)-.18*rounding,.26,.96);
   // Cosine integral of an infinitely long overhang.
   float reach=max(0.,rack.y-rack.z),a=max(.001,abs(rack.x)-.345);
   float blocked=.5*(1.-a*inversesqrt(a*a+reach*reach));
@@ -113,15 +130,18 @@ const finish=`
    float roof=smoothstep(.78,.96,N.z);
    float sand=smoothstep(.42,.76,oxide.z+.17*(mill.x-.5));
    float groove=max(join.x,join.y);
-   slope+=visible*(sign(f)*.79*bend+.13*(mill.xy-.5))*(1.-roof);
+   // Sheet normals vary by 0.2 to 0.5 degrees. The accumulated
+   // offset peaks at the rolled return instead of forming steps.
+   float tilt=.00349+.00524*mill.x;
+   slope+=visible*(sign(f)*.79*bend+tilt*vec2(cos(6.283*mill.y),sin(6.283*mill.y)))*(1.-roof);
    colour=mix(colour,vec3(.12,.114,.103),roof*sand*groove);
    dust*=1.-roof*groove*(1.-sand);
    colour*=1.+visible*(.19*(mill.z-.5)-.68*max(join.x,join.y));
   }
   norm=normalize(mat3(viewMatrix)*(N+u*slope.x+v*slope.y));
-  rough=clamp(.64+.14*(oxide.z-.58)-.23*edge+.24*dust+.16*scuff,.24,.88);
-  metal=mix(.22,.77,chip)*(1.-dust);
-  colour=mix(colour,vec3(.24,.228,.209),chip);
+  rough=clamp(rough+.14*(oxide.z-.58)-.23*edge+.24*dust+.16*scuff,.24,.92);
+  metal=mix(metal,.91,chip)*(1.-dust);
+  colour=mix(colour,vec3(.29,.283,.269),chip);
   // Drawn stock has axial polishing marks. Its short axis varies
   // faster than the length of the extrusion.
   vec2 grain=cut.z>cut.w?vec2(.16,13.):vec2(13.,.16);
@@ -167,9 +187,9 @@ export function structuralFinish(sh,set,enabled){
  // uniform dictionary. Keep stockMaps bound across both variants.
  bindScans(sh,set)
  if(!enabled)return
- const vars='varying vec4 rim; varying vec3 partPos; varying float baseLevel;\n'
- sh.vertexShader=vars+'attribute vec4 panelEdge;attribute float datum;\n'+sh.vertexShader
-  .replace('#include <begin_vertex>','$&\nrim=panelEdge;partPos=position;baseLevel=datum;')
+ const vars='varying vec4 rim; varying vec3 partPos,stockSurface;\n'
+ sh.vertexShader=vars+'attribute vec4 panelEdge;attribute float datum;attribute vec3 surf;\n'+sh.vertexShader
+  .replace('#include <begin_vertex>','$&\nrim=panelEdge;partPos=position;stockSurface=vec3(surf.xy,datum);')
  sh.fragmentShader=vars+finish+sh.fragmentShader
   .replace('#include <normal_fragment_maps>',`$&
   {
@@ -179,7 +199,10 @@ export function structuralFinish(sh,set,enabled){
    vec3 v=up?vec3(0.,1.,0.):vec3(0.,0.,1.);
    vec2 st=vec2(dot(partPos,u),dot(partPos,v));
    vec2 dx=dFdx(st),dy=dFdy(st);
+   float baseLevel=stockSurface.z;
    if(stockReady&&baseLevel!=0.){
+    metalnessFactor=stockSurface.x;
+    roughnessFactor=stockSurface.y;
     vec4 edge=rim.z>0.?rim:vec4(1.,1.,2.,2.);
     metalSurface(st,dx,dy,u,v,N,edge,partPos.z-baseLevel,diffuseColor.rgb,roughnessFactor,metalnessFactor,normal);
    }
@@ -199,10 +222,12 @@ export function cladding(sh,set){
     vec2 st=vec2(abs(N.x)>.65?panelPoint.y:panelPoint.x,panelPoint.z);
     vec2 dx=dFdx(st),dy=dFdy(st);
     if(stockReady&&courseInfo.w>1.5){
-     diffuseColor.rgb=vec3(.047,.045,.041);
+     diffuseColor.rgb=vec3(.31,.30,.284);
+     metalnessFactor=.96;
+     roughnessFactor=.47;
      metalSurface(st,dx,dy,u,v,N,cut,st.y-courseInfo.z,diffuseColor.rgb,roughnessFactor,metalnessFactor,normal);
     }else if(stockReady&&courseInfo.w>.5){
-     localAccess=firedSurface(st,dx,dy,u,v,N,cut,rack,st.y-courseInfo.z,courseInfo.x,
+     localAccess=facingSurface(st,dx,dy,u,v,N,cut,rack,st.y-courseInfo.z,courseInfo.x,courseInfo.y,
        diffuseColor.rgb,roughnessFactor,metalnessFactor,normal);
     }
    }`)
