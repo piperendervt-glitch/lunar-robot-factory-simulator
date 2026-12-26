@@ -12,7 +12,8 @@ import {contactField,solarShader} from './shadows.mjs'
 import {localLight} from './photo-light.mjs'
 
 import {axis,halfDoor,travel,diffusers} from './future-airlock-spec.mjs'
-const lining=[white,'d4d6d6',rim,'dcdddb','e0dfdb']
+import {lockSpots} from './future-lock-light.mjs'
+const lining=[white,'d4d6d6','d7dad9','dcdddb','e0dfdb']
 // Put the axis of a turned part along X. The outer face of the vessel
 // stays at diameter/2, including its end flanges.
 const axial=(h,fn)=>group([0,0,h],tau/4,()=>tilt([0,0,0],tau/4,fn))
@@ -42,10 +43,21 @@ export function pressureTube({length,diameter},height=axis,detail=true,pockets=f
    // Folded, individually seated liners on the inside of each bay.
    for(let j=-2;j<10;j++){
     const d=tau/16,k=(i*11+j*7+16)%5
-    const a=r-.119-.003*k,b=r-.113-.002*(4-k)
+    const a=r-.119,b=r-.117,gap=.0024/a
     const end=x+pitch-(pockets&&i===n-1?.577:.122)
-    lathe([[end,b],[x,a]],lining[k],4,d*j+.0011,d-.0022)
-    lathe([[end,b-.012],[x,a-.012]],rim,1,d*j-.0011,.0022)
+    // 4.8 mm of open joint, backed by the return 7 mm deeper in the
+    // vessel. A smaller radius here would be a protruding bright strip.
+    lathe([[end,b],[x,a]],lining[k],6,d*j+gap,d-2*gap)
+    lathe([[end,b+.007],[x,a+.007]],'a2a5a4',1,d*j-.001, .002)
+    // Captive heads sit just inside the folded corners. The backing is
+    // segmented, so the washers follow the first or last chord.
+    if(pockets)for(const t of [d*j+.021,d*(j+1)-.021]){
+     const at=(l,u)=>[u*Math.cos(t),u*Math.sin(t),l]
+     for(const l of [x+.091,end-.091]){
+      R(at(l,a+.001),at(l,a-.005),.017,steel,8)
+      R(at(l,a-.005),at(l,a-.009),.0105,alloy,6)
+     }
+    }
    }
   }
  })
@@ -98,11 +110,11 @@ function deck(e){
 // evaluated on the floor panels themselves, including the shallow lips.
 function sill(e,kit){
  const o=kit.mesh(()=>{
-  B(0,0,-.103,e*2,6.38,.166,dark)
+  B(0,0,-.091,e*2,6.38,.166,'7e807c')
   const pitch=e/6
   for(let i=0;i<12;i++)for(let j=-2;j<=2;j++){
-   B(pitch*(i-5.5),1.266*j,-.013,pitch-.016,1.252,.026,
-    ['777975','858681','838584','767775'][(2*i+j+4)%4],.026,.006)
+   B(pitch*(i-5.5),1.266*j,-.013,pitch-.005,1.261,.026,
+    ['90928f','989995','979896','939593'][(2*i+j+4)%4],.011,.001)
   }
  },false)
  const contact=contactField()
@@ -118,8 +130,9 @@ function sill(e,kit){
  texture.generateMipmaps=true
  texture.wrapS=T.RepeatWrapping
  texture.needsUpdate=true
- const plate=o.material=new T.MeshStandardMaterial({vertexColors:true,metalness:.29,roughness:.72})
+ const plate=o.material=new T.MeshStandardMaterial({vertexColors:true,metalness:.08,roughness:.72})
  plate.userData.hardware=true
+ plate.userData.room=true
  const track=Math.abs(carSpec.wheels[0][1])
  plate.onBeforeCompile=sh=>{
   sh.uniforms.plateMark={value:texture}
@@ -132,7 +145,17 @@ function sill(e,kit){
    float pass=1.-smoothstep(.18,.27,abs(edge)+.009*dust);
    float bank=1.-smoothstep(.01,.071,abs(abs(edge)-.237)+.009*dust);
    float used=.73+.18*sin(1.43*vWorld.x+2.15*vWorld.y)+.09*dust;
-   diffuseColor.rgb*=1.-pass*used*(.19+.62*cut)+bank*used*.24+.036*dust;`)
+   // The wire weave polishes two crossing sets of scratches. Fines
+   // swept off these bands collect at the edges and inside the lip.
+   vec2 meshUV=vec2(vWorld.x+edge,vWorld.x-edge)*357.;
+   float weave=(sin(meshUV.x)+sin(meshUV.y))*.5*(1.-smoothstep(1.,4.,length(fwidth(meshUV))));
+   float swept=pass*used*(.31+.46*cut+.12*weave);
+   float grit=fract(sin(dot(floor(vWorld.xy*273.),vec2(43.1,17.3)))*457.61);
+   float streak=sin(vWorld.y*13.+sin(vWorld.x*2.4))*.13+.22*dust+.24*grit;
+   float ingress=smoothstep(5.4,10.,vWorld.x+.64*streak)*(1.-smoothstep(2.,2.6,abs(vWorld.y)));
+   float deposit=clamp((ingress+bank*.7)*(.6+streak)*(1.-swept),0.,1.);
+   diffuseColor.rgb=mix(diffuseColor.rgb*(1.-.51*swept+.055*dust),vec3(.135),deposit);`)
+   .replace('#include <roughnessmap_fragment>','$&\nroughnessFactor=clamp(.68-.42*swept+.25*deposit,.21,.99);')
   solarShader(sh)
   localLight(sh,plate)
   contact.bind(sh)
@@ -162,7 +185,11 @@ function runs(e,r){
    const a=.105+i*.084
    around(axis,s>0?a:tau/2-a,()=>{
     const y=r-.432,u=i===0?.127:i===1?.103:.061
-    R([-end,y,0],[end,y,0],u,[foil,edge,dark,alloy,seal][i],12)
+    R([-end,y,0],[end,y,0],u,[cloth,edge,'68727b',alloy,seal][i],24)
+    if(!i)for(let j=-10;j<=10;j++){
+     const x=j*.84+.18
+     R([x-.013,y,0],[x+.013,y,0],u+.004,alloy,20)
+    }
     for(let j=-4;j<=4;j++){
      const x=j*e/5
      R([x-.046,y,0],[x+.046,y,0],u+.021,j%2?steel:rim,10)
@@ -197,11 +224,11 @@ function runs(e,r){
     })
    }
    // Cable tray and recessed aisle lights low on the side wall.
-   B(x,3.31*s,.756,.148,.354,1.598,dark)
+   B(x,3.31*s,.756,.148,.354,1.598,'68727b',.01,.005)
    B(x,3.139*s,.746,.114,.092,1.49,steel)
    B(x,3.072*s,.579,.123,.109,.46,edge,.011)
   }
-  for(const z of [1.58,1.711])R([-end,3.402*s,z],[end,3.402*s,z],.052,z<1.6?foil:seal,10)
+  for(const z of [1.58,1.711])R([-end,3.402*s,z],[end,3.402*s,z],.052,z<1.6?cloth:seal,16)
   for(const x of [-7.36,3.9]){
    B(x,3.45*s,1.048,.855,.408,1.782,edge,.048,.026)
    B(x,3.236*s,1.062,.781,.056,1.677,'d4d6d6',.012)
@@ -525,6 +552,10 @@ export function airlock(spec,kit){
  const wall=hull.geometry.attributes.finish
  if(wall)for(let i=0;i<wall.count;i++)wall.setX(i,wall.getX(i)|128)
  const floor=sill(e,kit),leaves=both.map(s=>kit.mesh(()=>leaf(e,s)))
+ for(const leaf of leaves){
+  const f=leaf.geometry.attributes.finish
+  for(let i=0;i<f.count;i++)f.setX(i,f.getX(i)|128)
+ }
  root.add(hull,floor.o)
  if(kit.terrain&&kit.ground)root.add(cover(spec,kit))
  // Regolith carried in by traffic accumulates beside the wheel paths and
@@ -558,10 +589,10 @@ export function airlock(spec,kit){
  // falls inside the foot of the wall.
  // Cross-light the rear cargo deck and the driver's shoulders. From
  // the boarding position the dry-end beam used to land behind us.
- for(const x of diffusers.stations){
-  const light=new T.SpotLight(0xfffcf6,SENSOR*2.5*(x?.35:.49),12,.59,.71,2)
-  light.position.set(x,x?1.68:-1.68,5.33)
-  light.target.position.set(x<0?-2.82:x>0?5.78:-.35,x?-.35:.48,x<0?.75:x>0?.15:1.14)
+ for(const {at,aim,intensity} of lockSpots){
+  const light=new T.SpotLight(0xfffcf6,SENSOR*intensity,12,.59,.71,2)
+  light.position.set(...at)
+  light.target.position.set(...aim)
   root.add(light,light.target)
  }
  const distant=kit.mesh(()=>{

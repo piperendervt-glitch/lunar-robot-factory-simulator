@@ -6,6 +6,7 @@ import {clamp} from './physics.mjs'
 import {SENSOR} from './exposure.mjs'
 import {bindScans,scanCeramic} from './scan-finish.mjs'
 import {scanLevel} from './scan-assets.mjs'
+import {moduleRows,solarBox} from './future-batches.mjs'
 
 const {abs,ceil,round,sqrt,cos,sin,PI,max,min}=Math
 const half=PI/2
@@ -246,11 +247,13 @@ export function shells(plan,kit){
   o.name=p.building?'building':p===plan.hall?'hall':p.diameter?'greenhouse':'home'
   o.userData.tiles=g.tiles
   const skin=wrap(g.skin,mat),plates=wrap(g.plates,mat)
+  if(p===plan.hall){solarBox(skin);solarBox(plates)}
   o.add(skin,plates)
   if(g.hot)o.add(wrap(g.hot,burn))
   root.add(o)
   units.push({p,o,skin,plates})
  }
+ const group=moduleRows(root,units.flatMap(({skin,plates})=>[skin,plates]))
  function update(eye,frame,g,lod=1){
   const active=!!kit.scans&&scanLevel(g)
   if(active!==!!mat.defines.SURFACE_SCANS){
@@ -263,11 +266,13 @@ export function shells(plan,kit){
    const model=shape(p,d*lod<(g.density>1?(p.building?36:30):12))
    skin.geometry=model.skin
    plates.geometry=model.plates
+   skin.visible=true
    plates.visible=d<(g.tourVR?240:1400)
    // The backing shell alone closes the silhouette for low-angle shadows.
    plates.castShadow=!g.tourVR
    skin.castShadow=!g.tourVR||d<175
   }
+  group()
  }
  return {root,update}
 }

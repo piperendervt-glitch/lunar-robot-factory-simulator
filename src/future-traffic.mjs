@@ -29,7 +29,7 @@ export function curtain(sun){
    void main(){
     float t=now-launch.w;
     float h=t*(launch.z-${MOON.g*.5}*t);
-    if(t<0.||t>expiry||h>=.97||launch.z>=2.25){
+    if(t<0.||t>expiry||launch.z>=2.25){
      gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;axis=scatter=vec2(0.);return;
     }
     vec3 p=position+t*launch.xyz;
@@ -41,26 +41,28 @@ export function curtain(sun){
     vec2 motion=v.xy+q.xy*v.z/max(.28,-q.z);
     axis=normalize(motion*vec2(1.,-1.)+vec2(.0001,0.));
     gl_Position=projectionMatrix*q;
-    // A spray the width of one tread. A small spread in launch speeds
-    // widens the packet. Conserve projected grain area as it opens.
-    float r=.112+.061*t;
+    // Each packet represents one narrow strand leaving the wire mesh.
+    // Its width only grows by the transverse launch-speed dispersion.
+    float r=.034+.008*t;
     float diameter=r*height*projectionMatrix[1][1]/max(.28,-q.z);
     spread=1.+exposure*length(motion)/max(.01,2.*r);
     gl_PointSize=clamp(1.68*diameter*spread,1.,102.);
     float area=min(1.,diameter*diameter);
-    // At 15 km/h a 1.25 m/s vertical throw lasts 1.54 s and travels
-    // about 8 m behind the wheel. Above that only sparse grains remain.
-    float mass=(1.-smoothstep(1.32,2.25,launch.z))*(1.-smoothstep(.494,.97,h));
-    float alpha=.082*share*mass*area*.012544/(r*r*spread);
+    float mass=1.-.68*smoothstep(.78,1.24,launch.z);
+    float alpha=min(.79,.61*share*mass*area*.001156/(r*r*spread));
     alpha*=smoothstep(.38,1.86,-q.z)*smoothstep(0.,.106,expiry-t);
     float forward=max(0.,dot(normalize(p-cameraPosition),source));
-    scatter=vec2(alpha,.82+1.32*pow(forward,5.));
+    // The projected cross section of a spherical grain is one quarter
+    // of its surface. A packet emerges into sunlight as it recedes
+    // from the tread and can then be seen over the shadow on the road.
+    float clear=mix(.53,.74,smoothstep(.01,.39,t));
+    scatter=vec2(alpha,.25*clear*(.88+.36*pow(forward,5.)));
    }`,
   fragmentShader:`varying float spread;varying vec2 scatter,axis;void main(){
    vec2 v=gl_PointCoord*2.-1.;
    float across=dot(v,vec2(-axis.y,axis.x));
-   float f=max(0.,1.-dot(v,v)-(2.82*spread*spread-1.)*across*across);
-   float profile=f*f*f*f;
+   float f=max(0.,1.-dot(v,v)-(3.2*spread*spread-1.)*across*across);
+   float profile=f*f;
    gl_FragColor=vec4(vec3(.132,.130,.126)*${(SENSOR/Math.PI).toFixed(2)}*scatter.y,scatter.x*profile);
   }`})
  const root=new T.Points(g,mat)
@@ -105,8 +107,10 @@ export function curtain(sun){
      if(!q||i>=size){limit.setX(id,-1);continue}
      // Most material comes off at a shallow angle. A few fast grains
      // from the outer edges reach the full 4–6 m/s launch speeds.
-     const up=i<3?4+i:.45+1.86*rnd()**1.11
-     const side=q.side*(rnd()*1.21-.36)*(.45+.16*up),back=.17+.16*up+.66*rnd()
+     // Most of the visible mass returns to level ground after 0.55
+     // to 1.53 s. The faster, optically sparse grains fly independently.
+     const up=i<3?4+i:.45+.79*rnd()**1.38
+     const side=q.side*(rnd()*.83-.26)*(.47+.16*up),back=.31+.24*up+.74*rnd()
      const dx=-q.c*back-q.s*side,dy=-q.s*back+q.c*side
      const lag=rnd()/hz,x=q.x+q.c*q.v*lag,y=q.y+q.s*q.v*lag,z=q.z+.022+lag*hz*rise
      let end=2*up/MOON.g
@@ -140,6 +144,54 @@ export function curtain(sun){
  return {root,update}
 }
 
+// The distant cut has identical stock and geometry across the fleet.
+// Keep all rig transforms (including independent tyre contact heights)
+// and submit each part just once per eye. Restore source visibility
+// before posing the next frame, even for a parked rig that skips posing.
+export function distantDiggers(group,capacity){
+ const batches=new Map(),hidden=[]
+ group.addEventListener('childadded',({child})=>{
+  const key=child.name.match(/^heavy-\d+-(chassis|upper|wheel|arm|pins|motor|screw|drum)0$/)?.[1]
+  if(!key)return
+  if(!batches.has(key)){
+   const count=capacity*(child.instanceMatrix?.count??1)
+   const mesh=new T.InstancedMesh(child.geometry,child.material,count)
+   mesh.visible=false
+   mesh.castShadow=mesh.receiveShadow=true
+   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+   batches.set(key,{mesh,parts:[]})
+   group.add(mesh)
+  }
+  batches.get(key).parts.push(child)
+ })
+ return {
+  restore(){
+   for(const o of hidden)o.visible=true
+   hidden.length=0
+  },
+  show(active){
+   for(const {mesh,parts} of batches.values()){
+    mesh.visible=false
+    if(!active)continue
+    let n=0
+    for(const o of parts)if(o.visible){
+     if(o.isInstancedMesh){
+      mesh.instanceMatrix.array.set(o.instanceMatrix.array.subarray(0,16*o.count),16*n)
+      n+=o.count
+     }else mesh.setMatrixAt(n++,o.matrix)
+     hidden.push(o)
+     o.visible=false
+    }
+    if(!n)continue
+    mesh.visible=true
+    mesh.count=n
+    mesh.instanceMatrix.needsUpdate=true
+    mesh.boundingBox=mesh.boundingSphere=null
+   }
+  }
+ }
+}
+
 export function convoy(scene,site,kit,place){
  const lead=car(plan.car,kit,true,false,true),empty=car(plan.car,kit,false,false)
  const dust=curtain(site.sun),fleet=new T.Group()
@@ -158,7 +210,9 @@ export function convoy(scene,site,kit,place){
   if(part!=='arm')access(child.geometry,'excavator',part)
  })
  scene.add(dig)
+ const grouped=distantDiggers(dig,plan.excavators.length)
  const work=heavyView({scene:dig,metal:kit.metal,support:(x,y,z)=>z,
+  fixedDisplay:id=>!plan.excavators[id-1].moving,
   looseSoil:new T.MeshStandardMaterial({map:kit.terrain.map,roughness:1})})
  site.heavy=plan.excavators.map(({x,y,yaw:a},i)=>Object.assign(
   initializeChassis({id:i+1,kind:'excavator',x,y,a}),{dust:i?.24:.04,hours:i?4:0}))
@@ -169,7 +223,9 @@ export function convoy(scene,site,kit,place){
   for(const [i,h] of column.entries())Object.assign(site.heavy[i],{x:h.x,y:h.y,a:h.yaw,phase:h.v?'drive':'ready',kw:h.v?.86:0,
    v:h.v,sink:roadDust,wheelAngle:h.angle,metres:h.s})
   site.t=frame.time
+  grouped.restore()
   work(site,eye,futureGround,g.density,0,dust.root.material,[],lod)
+  grouped.show(g.tourVR&&frame.stopped)
   dust.update(frame.elapsed,g.density,motion,onboard&&frame.car)
  }
  return {fleet,dig,update}

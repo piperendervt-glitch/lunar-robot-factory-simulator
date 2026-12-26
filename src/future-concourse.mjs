@@ -1,10 +1,12 @@
 // Tube axis is local Z, local Y points to the roof even on a stepped run.
 import * as T from 'three'
+import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {box as B,cyl as C,rod as R,group,tilt,along,lathe} from './mesh.mjs'
 import {beam,both,steel,rim,dark,seal,white,safety,edge,alloy} from './heavy-geometry.mjs'
 import {SENSOR} from './exposure.mjs'
 import {welding} from './future-weld.mjs'
 import {beacons} from './future-depot.mjs'
+import {solarBox} from './future-batches.mjs'
 const {PI,cos,sin}=Math
 const pos=q=>[q.x,q.y,q.z]
 const ochre='bc5928',shell='d7d3c9'
@@ -116,14 +118,28 @@ function attach(root,o,name,tint,flux){
 
 export function concourse(plan,kit){
  const root=new T.Group(),service=welding(root,kit,plan)
+ const zones=[]
  const bank=plan.links.map(link=>{
   const low=attach(root,kit.mesh(()=>barrel(link,false,false),false),'tube')
   low.castShadow=false
+  const {a,b}=link,x=(a.x+b.x)*.5,y=(a.y+b.y)*.5
+  let zone=zones.find(q=>(x-q.x)**2+(y-q.y)**2<96**2)
+  if(!zone)zones.push(zone={x,y,pipes:[]})
+  zone.pipes.push(low)
   return {link,low}
  })
- attach(root,kit.mesh(()=>legs({...plan,elevation:kit.ground}),false),'columns')
+ // The tube coordinates are already in the site frame. Submit whole
+ // runs together except where a detail or shadow boundary cuts a run.
+ const runs=zones.filter(zone=>zone.pipes.length>1)
+ for(const run of runs){
+  const pipe=run.pipes[0].clone()
+  pipe.geometry=mergeGeometries(run.pipes.map(o=>o.geometry))
+  run.batch=solarBox(attach(root,pipe,'serviceRun'))
+ }
+ solarBox(attach(root,kit.mesh(()=>legs({...plan,elevation:kit.ground}),false),'columns'))
  attach(root,kit.mesh(()=>plan.links.forEach(q=>barrel(q,false,true)),false),'portholes',0xffb471,.143)
  const poles=attach(root,kit.mesh(()=>plan.lamps.forEach(q=>mast(q,false)),false),'floodlights')
+ solarBox(poles)
  const {color,finish,position}=poles.geometry.attributes
  for(let i=0;i<color.count;i++)if((finish.getX(i)&31)===6){
   const f=.061+.003*sin(Math.floor(position.getZ(i)+.5)*9)
@@ -142,6 +158,11 @@ export function concourse(plan,kit){
    item.low.visible=!close
    item.low.castShadow=d<212&&g.density>1
    if(item.fine)item.fine.visible=close
+  }
+  for(const {batch,pipes} of runs){
+   batch.castShadow=pipes[0].castShadow
+   batch.visible=pipes.every(o=>o.visible&&o.castShadow===batch.castShadow)
+   if(batch.visible)for(const o of pipes)o.visible=false
   }
  }}
 }

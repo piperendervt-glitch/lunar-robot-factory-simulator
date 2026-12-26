@@ -6,11 +6,18 @@ import {preset} from './graphics.mjs'
 // Keep the native display rectangle. Use single-sample HDR in the tour.
 const smoothRide=()=>({...headsetPictures.smooth(),tourVR:true,aa:0,shadow:1,reach:8})
 export function excursionDesk({D,button},stage,hud,dialog,home,settings){
- const help=()=>D('Space or trigger to board · drag or use arrow keys to look · H for controls · Esc or B to leave',
-  'スペースかトリガーで後席へ　ドラッグ・矢印で視線移動　H で操作表示　Esc か B で終了')
+ const help=()=>D('Space or trigger to board · drag or use arrow keys to look · F for film colour · H for controls · Esc or B to leave',
+  'スペースかトリガーで後席へ　ドラッグ・矢印で視線移動　F で映画の色調を切替　H で操作表示　Esc か B で終了')
  let active=false,mark=1,error='',ride,view,u,warm,entered=false,pending=false,vr=false,drag,notice
  const next=()=>new Promise(requestAnimationFrame)
- let blur=true,links,preview
+ let blur=true,filmTone=true,links,preview
+ // Share the device's quality but never mutate its colour preference.
+ const picture=g=>({...g,filmTone})
+ function switchTone(){
+  filmTone=!filmTone
+  u.graphics.filmTone=filmTone
+  if(preview)preview.filmTone=filmTone
+ }
 
  function card(){
   const label=D('Tour the base about 12 years from now','約 12 年後の基地を見学する')
@@ -18,14 +25,15 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
   return [label,'<div class="vrCard"><p>'+D('This is a projection. These facilities cannot yet be built in play.','計算で見積もった将来の姿です。まだ遊びでは建てられません')+'</p>'+
    '<small>'+D('Choose a starting point. Your driver takes about four minutes. You control where you look.','出発する所を選びます。運転は運転手に任せ、約4分、自由に見回せます。')+'</small>'+
    '<div class="row wrap">'+steps.map((x,i)=>button('future:'+(i+1),(i+1)+'　'+x,mark===i+1?'sel':'')).join('')+'</div>'+
-   button('future:blur',D('Motion blur · screen only','走行時のぼけ・画面のみ')+' '+(blur?'ON':'OFF'),blur?'sel':'')+
+   '<div class="row wrap">'+button('future:blur',D('Motion blur · screen only','走行時のぼけ・画面のみ')+' '+(blur?'ON':'OFF'),blur?'sel':'')+
+   button('future:filmTone',D('Film colour','映画の色調')+' '+(filmTone?'ON':'OFF'),filmTone?'sel':'')+'</div>'+
    '<p>'+help()+'</p><div class="row wrap">'+button('future:flat',D('Enter on this screen','この画面で入る'),'hot',!stage.excursion)+
    button('future:vr',D('Enter in VR · smooth','VR で入る・なめらか優先'),'',!stage.excursion)+'</div>'+
    '<small role="status">'+(stage.excursion?error:D('WebGL 2 is required.','WebGL 2 が必要です。'))+'</small></div>']
  }
  function reset(){
   ride=rideState(plan.car,mark)
-  u={frame:ride.frame,graphics:smoothRide(),renderScale:100,
+  u={frame:ride.frame,graphics:picture(smoothRide()),renderScale:100,
    alt:-.075,az:ride.frame.car.yaw-Math.PI/2,helmet:{stable:true,action(k){
     if(k==='inspect'||k==='visor')ride.sit()
     if(k==='return')stage.endXR()
@@ -46,8 +54,9 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
  }
  function* prepare(){
   view=stage.excursion()
-  view.preload(settings())
-  yield* view.prepare(u)
+  const desktop=picture(settings())
+  view.preload(desktop)
+  yield* view.prepare(u,desktop)
  }
  async function action(k){
   if(!active){
@@ -58,9 +67,9 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
    return
   }
   if(entered||pending)return
-  if(k==='blur'){
-   blur=!blur
-
+  if(k==='blur'||k==='filmTone'){
+   if(k==='blur')blur=!blur
+   else switchTone()
    dialog('future');return
   }
   if(+k>=1&&+k<=4){
@@ -77,7 +86,7 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
    if(!vr){
     preview=u.graphics
     u.blur=blur
-    u.graphics=settings()
+    u.graphics=picture(settings())
     u.renderScale=u.graphics.scale
     delete u.helmet
     view.preload(u.graphics)
@@ -112,7 +121,13 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
  }
  function key(e){
   if(e.code==='Escape'){e.preventDefault();exit();return}
-  if(!entered||vr)return
+  if(!entered)return
+  if(e.code==='KeyF'&&!e.altKey&&!e.metaKey&&!e.ctrlKey){
+   if(!e.repeat)switchTone()
+   e.preventDefault()
+   return
+  }
+  if(vr)return
   if(e.code==='Space'||e.code==='Enter')ride.sit()
   else if(e.code==='KeyH'){
    if(notice){notice.remove();notice=null}
@@ -150,7 +165,7 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
    advance(dt){ride.advance(dt);view.draw(u,.2)},
    async photo(camera,level,n=6){
     u.freeze=u.manual=true;u.camera=camera
-    u.graphics=level==='smooth'?smoothRide():preset(level);u.renderScale=100
+    u.graphics=picture(level==='smooth'?smoothRide():preset(level));u.renderScale=100
     await view.preload(u.graphics)
     for(const _ of view.prepare(u))await next()
     for(let i=0;i<n||view.ground.busy()&&i<70;i++)view.draw(u,2)

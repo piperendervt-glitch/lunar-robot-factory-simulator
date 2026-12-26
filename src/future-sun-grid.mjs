@@ -1,6 +1,7 @@
 // Fixed once for the excursion. Absolute metres in R, diffuse fractions
 // of normal solar irradiance in G (sunlit ground) and B (street lighting).
 import {DataTexture,FloatType,NearestFilter,RGBAFormat} from 'three'
+import {landingFlood,luxStep} from './future-lighting.mjs'
 
 const width=512,height=640,x0=120,y0=-2480,step=2,albedo=.145
 const {abs,min,max,floor,ceil,sqrt}=Math
@@ -64,11 +65,32 @@ function pools(data,lamps){
   data[k+1]=0
  }
 }
+// Aperture sees the approach road past the sill, not the ground under
+// the pressure shell. Use the same illuminated survey as the rover.
+export function apronFlux(texture,lock){
+ const data=texture.image.data
+ let sum=0,n=0
+ for(let x=2;x<=20;x+=2)for(let y=-2;y<=2;y+=2){
+  const i=Math.round((lock.x+lock.length/2+x-x0)/step),j=Math.round((lock.y+y-y0)/step)
+  const flux=data[4*(j*width+i)+1]
+  if(flux>0){sum+=flux;n++}
+ }
+ return sum/(n||1)
+}
 export function sunGrid(ground,sun,plan){
  const data=new Float32Array(width*height*4)
  for(let j=0,k=0;j<height;j++)for(let i=0;i<width;i++,k+=4)data[k]=ground(x0+i*step,y0+j*step)
  daylight(data,sun)
  pools(data,plan.lamps)
+ if(plan.lander){
+  const p=plan.pads[plan.lander.pad],bank=landingFlood(p)
+  for(let y=-bank.reach;y<=bank.reach;y+=step)for(let x=-bank.reach;x<=bank.reach;x+=step){
+   const i=(x+p.x-x0)/step,j=(y+p.y-y0)/step
+   if(i<0||i>=width||j<0||j>=height)continue
+   const rho=x*x+y*y<p.core*p.core?.113:.13
+   data[4*(i+width*j)+2]+=rho*bank.sample(x,y)*luxStep/136000
+  }
+ }
  const texture=new DataTexture(data,width,height,RGBAFormat,FloatType)
  texture.minFilter=texture.magFilter=NearestFilter
  texture.generateMipmaps=false

@@ -1,7 +1,7 @@
 // Local metres, +Y along the suit's chest, +Z up. The tour has its
 // own clock. Selecting a filming mark must give the same foot contacts.
 import * as T from 'three'
-import {stride,footLift} from './eva-physics.mjs'
+import {stride} from './eva-physics.mjs'
 import {soilSuit,suitModel} from './suit-model.mjs'
 import {wearer} from './suit-optics.mjs'
 import {ankleHeight,thighLength,shinLength} from './suit-limbs.mjs'
@@ -12,21 +12,30 @@ import {rideDuration} from './future-ride.mjs'
 
 const {sin,cos,PI,atan2,acos,hypot,min,max}=Math
 const sides=[-1,1],rad=PI/180
-const pace=stride(0,5),run=12*pace.length,ramp=pace.seconds
+const pace=stride(0,5),steps=12,run=steps*pace.length,ramp=pace.seconds
 const walk=run/pace.speed+ramp,leg=walk+2.1
 const travelAngle=atan2(-.8,.6)
 // Seconds from the start of the spotting signals to the shuttle stop.
 const signalOffset=9
 const smooth=t=>T.MathUtils.smoothstep(t,0,1)
 
-// A planted boot moves backwards at body speed. The beam projection
-// and the moving skeleton use the same stride and ground coordinates.
+// The existing route and step timing belong to the loaded tool party.
+// Keep one boot at a fixed print throughout support. Only the other
+// boot swings to the next print on its side, landing with zero speed.
+const sink=.015
 export function bootAt({x,y,yaw,side,metres,speed},s){
- const k=PI*metres/pace.length,phase=s*side
- const forward=-phase*sin(k)*pace.length/PI,lateral=.128*s
- const swing=speed/pace.speed*.13*max(0,-phase*cos(k))**2
- return {forward,swing,x:x+cos(yaw)*(.018+forward)+sin(yaw)*lateral,
-  y:y+sin(yaw)*(.018+forward)-cos(yaw)*lateral}
+ const step=metres/pace.length,n=Math.round(step),f=step-n
+ let offset=-f,swing=0
+ if(s!==side*(n%2?-1:1)){
+  // Both feet are together before the first and after the last step.
+  const a=n===0?0:-1,b=n===steps?0:1,t=(2*f-a)/(b-a)
+  offset+=a+(b-a)*smooth(t)
+  swing=speed/pace.speed*.13*sin(PI*t)**2
+ }
+ const forward=offset*pace.length,lateral=.128*s
+ const px=x+cos(yaw)*(.018+forward)+sin(yaw)*lateral
+ const py=y+sin(yaw)*(.018+forward)-cos(yaw)*lateral
+ return {forward,swing,x:px,y:py,ground:futureGround(px,py),level:swing-sink}
 }
 
 // The route is traversed in both directions, twelve steps per pass.
@@ -36,7 +45,17 @@ export function walkingPath(plan){
  return {step:pace.length,count:run/pace.length,u,v,starts:sides.map(s=>
   [x+.66-u*run/2+.71*s,y+1.42-v*run/2+.49*s])}
 }
-export const bootRise=p=>footLift(p.metres,pace)
+// Flex the knee on transfer. The hip rises over the supporting
+// leg, within the reach of both limbs even on the sloping apron.
+export function hipOffset(person,feet){
+ const step=person.metres/pace.length,u=4*(step-Math.round(step))**2
+ let h=.838-.06*u*(1.5-.5*u*u)
+ for(const foot of feet){
+  const drop=Math.sqrt((thighLength+shinLength-.002)**2-foot.forward**2)
+  h=min(h,foot.ground-person.z+foot.level+ankleHeight+drop)
+ }
+ return h-.853
+}
 
 // The tool party walks between the level crossing and the dispatch
 // apron. One stride to start and one to brake, then turn on the spot.
@@ -168,27 +187,32 @@ function actor(links,near,far,material,caseTemplate,carrying,hand){
   mesh.position.set(x,y,z)
   mesh.rotation.z=yaw-PI/2
   const k=PI*metres/pace.length,weight=speed/pace.speed
-  const bounce=bootRise(person)
+  const feet=[bootAt(person,-1),bootAt(person,1)]
+  const hip=.853+hipOffset(person,feet)
+  // The two stationary spotters stand across the access ramp. Their
+  // ankles share a transverse grade even though each knee bends alone.
+  const grade=person.pair?atan2(feet[0].ground-feet[1].ground,.256):0
   const lean=(8+weight*3)*rad
   joints.pelvis.quaternion.identity()
-  joints.pelvis.position.z=.853+bounce
+  joints.pelvis.position.z=hip
   joints.hut.quaternion.copy(pitch(-lean))
   // The pressure helmet turns at the collar, below the eye.
   const look=carrying?.08+.072*sin(.84*time+side):.21+.26*smooth(sin(.49*time+side))
   joints.helmet.rotation.set(look,0,.19*sin(.68*time+2*side),'ZXY')
   joints.helmet.position.copy(pivot).applyQuaternion(joints.helmet.quaternion).add(neck)
   for(const s of sides){
-   const phase=s*side,{forward,swing,x:px,y:py}=bootAt(person,s)
-   const ground=futureGround(px,py)
+   const phase=s*side,{forward,ground,level,x:px,y:py}=feet[s>0?1:0]
    const toe=futureGround(px+.18*cos(yaw),py+.18*sin(yaw))
-   const drop=.853-ankleHeight-(ground-z)-swing
+   const drop=hip-ankleHeight-(ground-z)-level
    const reach=min(thighLength+shinLength,hypot(drop,forward))
    const bend=acos((reach*reach-thighLength**2-shinLength**2)/(2*thighLength*shinLength))
    const thigh=atan2(forward,drop)+atan2(shinLength*sin(bend),thighLength+shinLength*cos(bend))
    joints['thigh'+s].quaternion.copy(pitch(thigh))
    joints['knee'+s].quaternion.copy(pitch(-bend*.5))
    joints['shin'+s].quaternion.copy(pitch(-bend))
-   joints['boot'+s].quaternion.copy(pitch(atan2(toe-ground,.18)-thigh+bend))
+   const boot=joints['boot'+s].quaternion
+   boot.copy(pitch(atan2(toe-ground,.18)-thigh+bend))
+   if(grade)boot.multiply(spread(grade))
 
    const loaded=carrying&&s===hand
    const wave=!carrying&&s===side?smooth(1.63*sin(.79*time+side)+.31):0
@@ -231,7 +255,10 @@ export function crew(plan,kit){
   const t=frame.elapsed-rideDuration()
   for(const [i,p] of crewAt(plan,t).entries()){
    const range=Math.hypot(eye.x-p.x,eye.y-p.y,eye.z-p.z)
-   const fine=range*Math.min(1,lod)<25&&detailed
+   // The ordinary cut retains the whole skeleton and sole contacts.
+   // At 1080 lines the close-up pattern takes over at a standing
+   // height of about 225 pixels. A longer lens brings it in earlier.
+   const fine=range*Math.min(1,lod)<7.6&&detailed
    team[i].pose(p,t+signalOffset,range*lod,g,fine)
   }
  }

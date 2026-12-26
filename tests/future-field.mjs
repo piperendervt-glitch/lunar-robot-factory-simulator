@@ -134,4 +134,29 @@ check(p.airlock,1)
 check(p.pads[2],3)
 check(p.driver,3)
 check(p.stop,1)
+// Both eyes see the same 3200 m guideway down to each corrected vertex.
+// Move the curvature origin, approach the track, and then return.
+function railVertices(eye,stopped){
+ update(eye,{stopped},{tourVR:true,density:1})
+ const spans=rail.children.filter(m=>m.visible&&m.name.startsWith('rail-'))
+ spans.sort((a,b)=>a.userData.from-b.userData.from)
+ const xyz=[]
+ let at=0
+ for(const m of spans){
+  assert.equal(m.userData.from,at)
+  at=m.userData.to
+  const q=m.geometry.attributes.position
+  for(let i=0;i<q.count;i++)xyz.push(q.getX(i),q.getY(i),Math.fround(q.getZ(i)+m.position.z))
+ }
+ assert.equal(at,3200)
+ return {count:spans.length,xyz}
+}
+for(const site of [p.stop,p.airlock,p.driver,p.stop]){
+ const separate=railVertices(site,false),joined=railVertices(site,true)
+ assert.equal(joined.xyz.length,separate.xyz.length)
+ assert.ok(joined.xyz.every((v,i)=>v===separate.xyz[i]))
+ if(site===p.stop){assert.equal(separate.count,32);assert.equal(joined.count,4)}
+ if(site===p.driver)assert.ok(joined.count>10)
+}
+check(p.stop,1)
 console.log('PASS future field',JSON.stringify({far,close,skipped,height:p.lander.height}))

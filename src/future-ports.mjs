@@ -1,13 +1,14 @@
 // Shell fittings. Local Y is positive into the building, with the
 // outside pole of the southern end cap at zero for each entrance.
 import * as T from 'three'
-import {group,tilt,box as B,rod as R,cyl as C} from './mesh.mjs'
+import {group,tilt,along,box as B,rod as R,cyl as C} from './mesh.mjs'
 import {both,tau,beam,ring,cable,steel,alloy,white,edge,foil,seal,dark,rim,drum,wheel} from './heavy-geometry.mjs'
 import {pressureTube} from './future-airlock.mjs'
 import {hoist} from './future-machines.mjs'
 import {model} from './assemblies.mjs'
 import {firedFloor} from './future-floor.mjs'
-import {serviceRows} from './future-room-light.mjs'
+import {moduleRows,solarBox} from './future-batches.mjs'
+import {serviceRows,hallSignLamps,hallEnd} from './future-room-light.mjs'
 import {weatherVertices} from './weather-vertices.mjs'
 import {suitModel} from './suit-model.mjs'
 import {SENSOR} from './exposure.mjs'
@@ -139,22 +140,33 @@ export function hallDoor(p){
   for(const x of [s*3.462,s*7.251])B(x,-1.975,h-.189,2.861,.838,.371,steel,.047)
  }
  handrail(-w/2,w/2,-2.645,top+.103)
+ // Trim channels on the folded shutter cassette carry the enamel sign.
+ for(const s of both){
+  B(0,-2.747,14.51+s*.681,13.92,.154,.119,steel)
+  for(let j=-2;j<=2;j++)B(j*3.05,-2.529,14.51+s*.681,.168,.344,.182,alloy)
+ }
+ entranceLights(false)
  for(const y of [-2.73,-2.47,5.82])B(0,y,.074,w-.6,.147,.029,rim)
 }
 
 // A free-standing runway keeps the bridge loads off the sintered vault.
 const runway=14.41,track=16.352
 function hallRails(p){
+ for(const {x,y,u,v} of hallEnd)group([x,y,15.95],-Math.atan2(u,v),()=>{
+  // Brackets extend to the curved lining, beyond the bridge's travel.
+  B(0,2.72,0,.159,5.294,.153,steel)
+  B(0,5.29,0,.624,.211,.568,alloy)
+  beam([0,.24,.051],[0,5.01,1.036],.083,.104,alloy)
+  B(0,0,0,1.54,.624,.393,dark,.042)
+  B(0,-.294,0,1.556,.088,.461,alloy)
+ })
  for(const s of both){
   // Side brackets, rather than hangers through the travelling bridge.
-  B(s*6.36,-4,10.59,.817,88,.339,steel)
+  B(s*6.36,-.55,10.59,.817,94.9,.339,steel)
   for(const y of serviceRows){
    B(s*6.36,y,10.451,.848,3.315,.241,dark)
   }
-  B(s*6.36,47.016,15.33,.243,1.64,.178,steel)
-  B(s*6.36,46.32,15.194,1.54,.684,.284,dark)
-  B(s*6.36,46.021,15.033,1.56,.076,.184,alloy)
-  for(const y of [-46,-39,38]){
+  for(const y of [-46,-39,38,45]){
    const h=p.wall+Math.sqrt((p.radius-p.thickness)**2-6.36**2-(Math.abs(y)-30)**2)
    C(s*6.36,y,(h+10.59)/2,.062,h-10.59,edge,6)
   }
@@ -248,6 +260,10 @@ export function vestibule(p,rover,length,fine){
  B(0,-2.334,2.181,3.994,.231,4.369,alloy,.091)
  B(0,-.619,4.611,5.014,4.127,.319,dark,.149)
  B(0,-.681,4.805,4.931,4.263,.14,alloy,.138)
+ for(const s of both){
+  B(s*.434,-2.627,5.296,.099,.159,1.056,steel)
+  beam([s*.434,-2.606,5.436],[s*.434,-2.049,4.827],.072,.071,alloy)
+ }
  B(0,-1.543,.252,4.491,2.496,.612,steel,.131)
  for(const s of both){
   B(s*1.991,-2.137,2.349,.426,.825,4.41,dark)
@@ -332,6 +348,10 @@ function plantEnd(p,fine){
  })
  B(0,-.861,4.584,4.803,1.308,.181,alloy,.109)
  for(const s of both){
+  B(s*.434,-1.201,5.094,.099,.159,1.024,steel)
+  beam([s*.434,-1.164,5.367],[s*.434,-.637,4.634],.079,.075,alloy)
+ }
+ for(const s of both){
   B(2.327*s,-.842,2.287,.364,.479,4.651,edge)
   B(2.327*s,-1.135,2.283,.161,.149,4.671,rim)
  }
@@ -347,9 +367,29 @@ function growLight(){
   }
  })
 }
+// Sign projectors are below the plate but above the clear opening.
+function entranceLights(lit){
+ for(const [x,y,z] of hallSignLamps){
+  if(!lit){
+   B(x,-3.233,13.061,.096,1.843,.082,steel)
+   B(x,-2.422,13.196,.211,.319,.391,alloy)
+   for(const s of both)B(x+s*.375,y-.058,13.112,.041,.119,.186,steel)
+  }
+  along([x,y,z],[x,y+1,z+1],()=>{
+   if(lit)B(0,0,0,.647,.149,.023,white)
+   else{
+    B(0,0,-.066,.738,.206,.112,dark,.022)
+    B(0,-.095,.017,.721,.031,.067,alloy)
+   }
+  })
+ }
+}
 function strips(p){
+ group([0,-p.length/2,0],0,()=>entranceLights(true))
+ for(const {x,y,u,v} of hallEnd)group([x,y,15.95],-Math.atan2(u,v),()=>{
+  for(const s of both)B(0,0,.22*s,1.373,.372,.063,white)
+ })
  for(const s of both){
-  B(s*6.36,46.32,14.98,1.39,.493,.17,'ffffff')
   for(const y of serviceRows){
    B(s*6.36,y,10.272,.643,2.994,.19,'ffffff')
    B(s*6.36,y-1.482,10.272,.646,.052,.31,'ffffff')
@@ -384,15 +424,18 @@ function fittings(root,plan,mesh){
   const a=bank.get(key)
   const part=add(f,a.body.clone(),0,y)
   const tube=a.tube?add(f,a.tube.clone()):null
-  add(f,a.lens.clone(),0,y)
-  ports.push({part,tube,a,v:new T.Vector3(p.x,p.y+y,p.z+2.42)})
+  const lens=add(f,a.lens.clone(),0,y)
+  ports.push({part,lens,tube,a,v:new T.Vector3(p.x,p.y+y,p.z+2.42)})
  }
+ const batch=moduleRows(root,ports.flatMap(({part,lens})=>[part,lens]))
  return (eye,g)=>{
-  for(const {part,tube,a,v} of ports){
+  for(const {part,lens,tube,a,v} of ports){
    const d=eye.distanceTo(v)
+   part.visible=lens.visible=true
    part.geometry=d<(g.density>1?62:27)?a.near.geometry:a.body.geometry
    if(tube)tube.visible=d<80
   }
+  batch()
  }
 }
 
@@ -516,6 +559,7 @@ export function ports(plan,kit){
  for(const s of both)for(let i=-3;i<=3;i++)samples.push([runway*s,i*(p.length/2-p.radius-.71)/3,1.257,.88])
  const cargo=add(hall,mesh(()=>maintenance(samples)))
  const floor=add(hall,firedFloor(kit,p,samples))
+ for(const part of [inside,cargo,floor])solarBox(part)
  const tender=add(hall,model('rover',kit.metal),-5.3,-26.61,.001,1.36)
  const bridge=add(hall,mesh(hallBridge,true))
  const load=add(hall,mesh(spreader,true))

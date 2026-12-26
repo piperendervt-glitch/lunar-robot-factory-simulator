@@ -22,7 +22,7 @@ export function preset(level='high',auto=false){
   ...Object.fromEntries(photoOptions.map(k=>[k,true]))}
  const i=levels.indexOf(level)
  if(i<0)throw new Error('Unknown graphics preset')
- return {preset:auto?'auto':level,level,...Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v[i]])),
+ return {preset:auto?'auto':level,level,filmTone:false,...Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v[i]])),
   ...Object.fromEntries(photoOptions.map(k=>[k,false]))}
 }
 // Of the photographic options a headset can only afford traced sunlight.
@@ -30,6 +30,8 @@ export const headset=g=>g?.rayTracing&&g.shadow>0?{rayTracing:true,headset:true}
 export function preferences(saved){
  if(!manualLevels.includes(saved?.level))return preset('high',true)
  const g=preset(saved.level,saved.preset==='auto')
+ // A colour preference is independent of the quality ladder, even in Auto.
+ g.filmTone=saved.filmTone===true
  if(saved.preset==='custom'){
   g.preset='custom'
   if(g.level!=='vr')for(const k of photoOptions)if(typeof saved[k]==='boolean')g[k]=saved[k]
@@ -102,6 +104,7 @@ const rows=[
  ['cap',0,'フレーム上限','Frame limit','描画頻度を制限して負荷を抑制','Limit frames per second'],
  ['adaptive',1,'解像度の自動低下','Dynamic resolution','目標未達が続くと50%まで低下。無制限時は60 fps基準','Lower to 50% on sustained misses. Uncapped targets 60 fps'],
  ['stats',0,'fps とフレーム時間','Frame statistics','実効速度とミリ秒を表示','Show fps and milliseconds'],
+ ['filmTone',0,'映画の色調','Film colour','砂と影を映画のような青緑がかった色にします。','Give soil and shadows a cool blue-green film tint.'],
  ['shadow',2,'影の品質','Shadow quality','太陽の影の精細さ','Resolution of solar shadows'],
  ['distance',1,'影の描画距離','Shadow distance','遠くの地形と機体の影を描画','Extend coverage around the subject'],
  ['soft',2,'半影','Penumbra','光を遮る物から離れるほど柔らかく','Soften edges with distance from the caster'],
@@ -147,7 +150,8 @@ export function graphicsPanel(g,{D,button,measuring,reason,fullscreen}){
   const control=typeof v==='boolean'?'<input type="checkbox"'+attr+(v?' checked':'')+'>':
    choices[k]?'<select'+attr+'>'+choices[k].map(n=>'<option value="'+n+'"'+(n===v?' selected':'')+'>'+text(n)+'</option>').join('')+'</select>':
    '<span><output>'+v+(k==='scale'?'%':' m')+'</output><input type="range"'+attr+(k==='scale'?' min="50" max="200"':' min="2" max="32"')+' value="'+v+'"></span>'
-  return '<label><span>'+D(en,ja)+' '+cost(i)+'<small>'+D(e,j)+'</small></span>'+control+'</label>'
+  const entry=k==='filmTone'?'<span><output>'+(v?'ON':'OFF')+'</output>'+control+'</span>':control
+  return '<label><span>'+D(en,ja)+' '+cost(i)+'<small>'+D(e,j)+'</small></span>'+entry+'</label>'
  }
  const active=measuring?D('Measuring…','計測中…'):label(g.preset)+(g.preset==='auto'?' · '+label(g.level):'')
  return '<div class="gfx"><div class="spread"><b id="gCurrent">'+active+'</b>'+button('settings',D('Back to settings','設定へ戻る'))+'</div>'+

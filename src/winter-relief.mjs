@@ -134,14 +134,15 @@ export function terrainSurvey(mesh,xy,grade){
 // 72 Hz. On a bend, aim one handoff ahead in both axes. Waiting
 // for each axis to cross 5 m separately can force a second full
 // rebuild before its draft is ready. Only the grid is predicted.
-export function surveySchedule(survey,distant){
+export function surveySchedule(survey,distant,background){
  let staging,lastX,lastY
  const snap=x=>Math.round(x/10)*10
  return (w,ox,oy,goal,wide,headset)=>{
   const {x,y}=goal,range=(a,b)=>Math.max(Math.abs(x-a),Math.abs(y-b))
   const far=range(ox,oy),dx=x-(lastX??x),dy=y-(lastY??y)
   lastX=x;lastY=y
-  if(!headset||far>11){
+  const parallel=background?.ready&&wide&&w.treads&&!w.terrain.rev&&!w.terrain.impacts?.length
+  if(!(headset||parallel)||far>11){
    staging=null
    return far>6?survey(snap(x),snap(y),w,far>11,headset):null
   }
@@ -153,6 +154,16 @@ export function surveySchedule(survey,distant){
    if((a!==ox||b!==oy)&&range(a,b)<11)staging={x:a,y:b}
    else if(far>6)staging={x:snap(x),y:snap(y)}
    else return null
+  }
+  if(parallel){
+   const {x:a,y:b}=staging
+   if(!staging.grid)staging.grid=background.poll(a,b)
+   // Don't move the observer's high-resolution patch early just because
+   // the worker finished early. Recheck the predicted corner at handoff.
+   if(!staging.grid||far<5)return null
+   const {grid}=staging
+   staging=null
+   return far<9&&range(a,b)>far+1?null:grid
   }
   if(wide)distant.prime(staging.x,staging.y,w)
   const next=survey(staging.x,staging.y,w,false,true)
@@ -218,12 +229,24 @@ export function distantRelief(terrain,grade){
  }
  // The annulus can obscure the Sun from any ground view. It never
  // accepts construction picks beyond the editable terrain.
- function display(show,x,y,w){
+ function display(show,x,y,w,incoming){
   if(mesh)mesh.visible=show
   const rev=w?.terrain?.works?.some(e=>Math.max(Math.abs(e.x-x)+e.width/2,Math.abs(e.y-y)+e.height/2)>=start)?w.terrain.workRev:0
   if(show&&(!mesh||lastX!==x||lastY!==y||workRev!==rev)){
    workRev=rev
    let geometry
+   if(incoming&&mesh&&!rev){
+    // Topology never changes. Keep the GPU buffers and the VAO, swap
+    // only the three surveyed arrays. The shared row is already joined.
+    const g=mesh.geometry
+    for(const name of ['position','normal','uv']){
+     g.attributes[name].array=incoming[name]
+     g.attributes[name].needsUpdate=true
+    }
+    g.boundingSphere=incoming.bounds
+    pending=null;lastX=x;lastY=y
+    return
+   }
    if(pending&&pending.x===x&&pending.y===y&&pending.t===w?.terrain&&!rev){
     while(!pending.geometry)prime(x,y,w)
     geometry=pending.geometry

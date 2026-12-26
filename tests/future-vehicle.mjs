@@ -5,7 +5,7 @@ import {pack} from '../src/assemblies.mjs'
 import {car,carSpec} from '../src/future-car.mjs'
 import {plan,rideAt,futureGround} from '../src/future-plan.mjs'
 import {rideState,traffic,rideDuration,grain} from '../src/future-ride.mjs'
-import {curtain} from '../src/future-traffic.mjs'
+import {curtain,distantDiggers} from '../src/future-traffic.mjs'
 import {suspension,contactHeight} from '../src/future-suspension.mjs'
 import {updateTracks,roadDust} from '../src/future-tracks.mjs'
 import {terrainState} from '../src/terrain.mjs'
@@ -159,10 +159,17 @@ const {position:source,launch,expiry}=dust.root.geometry.attributes
 for(const t of [134,rideDuration(),134]){
  dust.update(t)
  const found=new Set()
+ let low=0,total=0
  for(let i=0;i<expiry.count;i++){
   const flight=expiry.getX(i)
   if(flight<0)continue
   const up=launch.getZ(i)
+  total++
+  if(up<4){
+   // At lunar gravity the low band peaks below half a metre.
+   assert.ok(up*up/(2*1.624)<.48)
+   low++
+  }
   if(Number.isInteger(up))found.add(up)
   assert.ok(up>0&&up<=6&&flight>0&&flight<8.1)
   const x=source.getX(i)+launch.getX(i)*flight
@@ -170,5 +177,29 @@ for(const t of [134,rideDuration(),134]){
   near(source.getZ(i)+grain(up,flight),futureGround(x,y),.003)
  }
  for(const v of [4,5,6])assert.ok(found.has(v))
+ assert.ok(low>.8*total)
+}
+{
+ const group=new T.Group(),batch=distantDiggers(group,3)
+ const parts=[0,1,2].map(i=>{
+  const o=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial(),4)
+  o.name='heavy-'+(i+1)+'-wheel'+(i===2?1:0)
+  for(let j=0;j<4;j++)o.setMatrixAt(j,new T.Matrix4().makeTranslation(i,j,i+j/16))
+  group.add(o)
+  return o
+ })
+ const combined=group.children.find(o=>!o.name)
+ batch.show(true)
+ assert.deepEqual(parts.map(o=>o.visible),[false,false,true])
+ assert.equal(combined.count,8)
+ for(let i=0;i<2;i++)assert.deepEqual(combined.instanceMatrix.array.slice(i*64,(i+1)*64),parts[i].instanceMatrix.array)
+ batch.restore()
+ parts[1].visible=false
+ batch.show(true)
+ assert.equal(combined.count,4)
+ batch.restore()
+ batch.show(false)
+ assert.deepEqual(parts.map(o=>o.visible),[true,false,true])
+ assert.equal(combined.visible,false)
 }
 console.log('PASS tender dimensions, suspension, crew, signed impressions and rewind',{gap,stroke,pitch,roll,accel,sway})

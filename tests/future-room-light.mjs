@@ -3,7 +3,7 @@ import {DataUtils} from 'three'
 import {workLightVolume,worksLamps,hallLamps} from '../src/future-room-light.mjs'
 import {SENSOR} from '../src/exposure.mjs'
 
-for(const [lamps,count,kW] of [[worksLamps,196,941.8],[hallLamps,86,190.2]]){
+for(const [lamps,count,kW] of [[worksLamps,294,1397.4],[hallLamps,98,201.4]]){
  assert.equal(lamps.length,count)
  assert.ok(Math.abs(lamps.reduce((s,a)=>s+a[6],0)-kW)<1e-6)
 }
@@ -29,7 +29,7 @@ assert.ok(lux(0,76,4,2+2*width)>0)
 assert.ok(lux(4,-34,0,2,true)>lux(14,-34,0,2,true))
 assert.ok(lux(4,-34,0,2,true)>9000)
 assert.ok(lux(0,0,28,2+2*width,true)>0)
-// The two lights on the end wall send separate, downwards beams.
+// Separate beams graze the curved end wall at the end of each rail.
 for(const side of [-1,1]){
  assert.ok(lux(6*side,48,12,1+2*width,true)>lux(0,48,12,1+2*width,true))
  assert.ok(lux(20*side,0,24,2+2*width)>0)

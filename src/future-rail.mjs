@@ -23,19 +23,27 @@ function travel(t,duration,distance,up,down){
  const left=max(0,duration-t)
  return [distance-.5*speed*left*left/down,speed*left/down]
 }
-export function trainAt(plan,t){
+// Times relative to the stop. The same cycle drives both the freight
+// movement and the platform's dispatch board, including the two dwells.
+export function trainSchedule(plan,t){
  const line=plan.rail,west=line.cars*spacing+4,east=line.length-4
  const d=east-west,loaded=d/speed+(start+brake)/2,light=d/speed+empty
  const mark=(645-420+line.offset-west)/speed+start/2
  const period=86400/4,u=((t-12+mark)%period+period)%period
  const back=u-loaded-1800
+ const inbound=u<loaded||back>=light
+ const depart=inbound?t-u+(back>=light?period:0):t-back
  const [run,v]=back<0?travel(u,loaded,d,start,brake):travel(back,light,d,empty,empty)
  const front=back<0?west+run:east-run
+ return {front,v:back<0?v:-v,loaded,period,u,back,inbound,depart}
+}
+export function trainAt(plan,t){
+ const {front,v,loaded,period,u,back}=trainSchedule(plan,t),line=plan.rail
  return Array.from({length:line.cars+1},(_,i)=>{
   const s=front-spacing*i,a=line.sample(s-axle),b=line.sample(s+axle)
   const yaw=atan2(b.y-a.y,b.x-a.x),pitch=atan2(b.z-a.z,hypot(b.x-a.x,b.y-a.y))
   const load=i?back<0?clamp((loaded+i*300-u)/300):clamp(1+(u-period+(line.cars-i)*300)/300):0
-  return {s,v:back<0?v:-v,load,yaw,pitch,x:(a.x+b.x)/2,y:(a.y+b.y)/2,z:(a.z+b.z)/2+railTop}
+  return {s,v,load,yaw,pitch,x:(a.x+b.x)/2,y:(a.y+b.y)/2,z:(a.z+b.z)/2+railTop}
  })
 }
 
@@ -157,8 +165,11 @@ function wheels(){
   C(0,0,0,.086,2.15,dark,8)
   for(const j of both){
    C(0,0,.9*j,radius-.016,.138,'494647',24)
-   C(0,0,.899*j,radius,.099,rim,24,.005)
-   C(0,0,.967*j,radius-.024,.018,rim,24)
+   C(0,0,.899*j,radius-.0015,.099,'45494a',32,.004)
+   // Only the 67 mm rail head scours a polished band. The neighbouring
+   // shoulders and the flange carry the same dark dust as the web.
+   C(0,0,.9*j,radius,.067,rim,36,.002)
+   C(0,0,.967*j,radius-.024,.018,steel,24)
    C(0,0,.821*j,radius+.026,.027,dark,20)
    C(0,0,.972*j,.269,.032,'312f2b',16)
    for(let a=0;a<PI;a+=PI/3)group([0,0,.992*j],a,()=>B(0,0,0,.53,.044,.053,edge))
@@ -166,6 +177,37 @@ function wheels(){
  })
 }
 const ring=(x,y,z)=>[[-x,-y,z],[x,-y,z],[x,y,z],[-x,y,z]]
+// One rolled outer skin, welded to the ribs. A loader impact flexes
+// the sheet between supports, leaving the inner volume and rim intact.
+const skin='606566',exposed='92999c',cols=60,rows=13
+const faceRed=hex=>(parseInt(hex.slice(0,2),16)/255)**2.17
+const skinRed=faceRed(skin),bareRed=faceRed(exposed)
+function sideSheet(side){
+ const at=(u,t)=>{
+  const f=u-Math.floor(u),seed=1.77*side+3.58*Math.floor(u)
+  const dx=(f-.49-.13*sin(seed))/.25,dz=(t-.53-.14*cos(seed))/.19
+  const flex=sin(PI*f)**2*sin(PI*clamp((t-.09)/.78))**2
+  const hit=.024*Math.exp(-dx*dx-dz*dz)
+  const bend=flex*(hit+.006*sin(4*t+seed))
+  return [side*(1-u/3)*(2.37+.508*t),side*(.953+.339*t-bend),.724+1.163*t]
+ }
+ const grid=Array.from({length:rows+1},(_,v)=>
+  Array.from({length:cols+1},(_,h)=>at(6*h/cols,v/rows)))
+ sheet(grid,skin)
+ // Chips scraped down from the loading lip and the sill. Their edges
+ // taper along the length of a pass and break up below a pixel.
+ for(let i=0;i<12;i++){
+  const upper=i%3,seed=i*4.78+side*1.96
+  const start=.08+4.98*(.5+.5*sin(seed)),width=.09+.56*(.5+.5*cos(seed*3.1))
+  const h=(upper?.923:.048)+.026*sin(seed*1.39)
+  sheet(both.map(s=>Array.from({length:9},(_,k)=>{
+   const t=k/8,q=h+.012*(t-.5)+.003*sin(3.16*k+seed)
+   const point=at(start+width*t,q+s*(.008+.004*cos(1.91*k+seed))*(.08+.92*sin(t*PI)))
+   point[1]+=side*.003
+   return point
+  })),exposed)
+ }
+}
 function hopper(){
  chassis(false)
  // The inner frustum holds 9.55 cubic metres, with 3.78 above the
@@ -174,7 +216,13 @@ function hopper(){
  const floor=ring(2.1,.71,.88),lip=ring(2.79,1.207,1.887)
  for(let i=0;i<4;i++){
   const j=(i+1)%4
-  loft([[bottom[i],bottom[j],floor[j],floor[i]],[top[i],top[j],lip[j],lip[i]]],'7a7771')
+  if(i%2)loft([[bottom[i],bottom[j],floor[j],floor[i]],[top[i],top[j],lip[j],lip[i]]],skin)
+  else{
+   sideSheet(i===0?-1:1)
+   sheet([[floor[j],floor[i]],[lip[j],lip[i]]],skin)
+   sheet([[top[i],top[j]],[lip[i],lip[j]]],skin)
+   sheet([[floor[i],floor[j]],[bottom[i],bottom[j]]],skin)
+  }
  }
  // Twin discharge doors, longitudinal hinge shaft and two links per
  // door. The lugs clear the flanges even at full suspension travel.
@@ -197,33 +245,12 @@ function hopper(){
   for(let i=-3;i<=3;i++){
    beam([i*.78,j*.973,.749],[i*.91,j*1.287,1.86],.11,.076,edge)
    B(i*.91,j*1.331,1.899,.261,.022,.104,i%2?steel:alloy)
-   if(i<3&&i!==1){
-    const x=i+.5
-    tilt([.867*x,1.183*j,1.49],-j*.285,()=>{
-     B(0,0,0,.68,.048,.273,'605e59')
-     B(0,.031*j,0,.61,.019,.211,'6b6963')
-     for(const s of both)B(.24*s,.042*j,0,.034,.019,.184,steel)
-    })
-   }
   }
   // Exposed seam beads at the panel overlaps. The steel beneath the
   // top rail wears where a loaded bucket passed over the side.
   for(const z of [.829,1.732]){
    const a=(z-.724)/1.163,x=2.37+.508*a,y=j*(.953+.339*a)
-   R([-x,y,z],[x,y,z],.018,steel,6)
-  }
-  for(let i=-2;i<=2;i++){
-   const x=i*.893-.442
-   // Small deposits sit on the bead and collect below the outer lip.
-   tilt([x,j*1.239,1.719],-j*.284,()=>{
-    for(let k=0;k<3;k++){
-     const f=.5+.5*cos(i*4.831+k*5.138)
-     B(k*.081-.104,j*.011,.084-.094*f,.033+.035*f,.017,.099+.19*f,'544f49')
-    }
-   })
-   group([x,j*1.234,1.937],i,()=>loft([
-    ring(.136,.085,0),ring(.091,.051,.057+.032*sin(i)),ring(.027,.021,.102)
-   ],'514c46'))
+   R([-x,y,z],[x,y,z],.011,exposed,8)
   }
   for(const x of [-2.35,2.35]){
    B(x,j*1.196,.974,.224,.158,.186,edge,.026)
@@ -301,12 +328,36 @@ function crest(g){
 }
 function worn(mesh,hopper=false,rolling=false){
  const g=mesh.geometry,{position:p,dust,finish,normal,color,surf}=g.attributes
+ // Join duplicate vertices only in the rolled sheet. Keep weld crowns
+ // and the folds at the ends sharp.
+ const sums=[],points=[],keys=[]
  for(let i=0;i<p.count;i++){
   const x=p.getX(i),z=p.getZ(i),up=normal.getZ(i)
   // Specify the finish for the unpainted custom steel shades too.
   // Treating the broad inclined sheets as matte paint overexposes
   // their sunward side and loses the contrast at the seam welds.
   const kind=finish.getX(i)&31
+  const red=color.getX(i)
+  if(hopper&&kind===16&&(abs(red-skinRed)<.00001||abs(red-bareRed)<.00001)){
+   const bare=abs(red-bareRed)<.00001
+   const t=clamp((z-.724)/1.163),side=Math.sign(p.getY(i))
+   if(!bare&&normal.getY(i)*side>.83){
+    const row=Math.round(rows*t),col=Math.round(.5*cols*(1-side*x/(2.37+.508*t)))
+    const id=(col+(cols+1)*row)*2+(side===1?1:0)
+    const n=sums[id]??=new T.Vector3()
+    n.x+=normal.getX(i);n.y+=normal.getY(i);n.z+=up
+    points.push(i);keys.push(id)
+   }
+   // Brushed steel under worn grey paint. Dust collects on the seam
+   // and washes down in narrow streaks from each bucket spill.
+   const spill=max(0,cos(6*x+side*1.93+.37*sin(17*x)))**4
+   const grit=.023+.11*t**8+.14*t**3*spill+.09*clamp(1-abs(z-1.739)*19)
+   finish.setX(i,(finish.getX(i)&~31)|(bare?23:22))
+   finish.setY(i,bare?223:0)
+   surf.setXY(i,bare?.92:.49,bare?.32:.54)
+   dust.setX(i,bare?.018:grit)
+   continue
+  }
   if(kind===16&&abs(color.getX(i)-paintRed)<.00001){
    surf.setXY(i,.07,.53)
    finish.setX(i,(finish.getX(i)&~31)|21)
@@ -322,24 +373,43 @@ function worn(mesh,hopper=false,rolling=false){
    surf.setXY(i,.89,.61)
    finish.setX(i,(finish.getX(i)&~31)|2)
   }
-  // The tractor takes ejecta from the leading axles. Its running boards
-  // catch dust on top and underneath. Wheel wear follows the flange,
-  // not the height of the wheel when it was modelled.
+  if(rolling){
+   const tread=abs(abs(p.getY(i))-.9)<=.0336&&hypot(x,z)>radius-.0003&&abs(normal.getY(i))<.4
+   finish.setX(i,(finish.getX(i)&~31)|(tread?23:2))
+   finish.setY(i,tread?255:12)
+   dust.setX(i,tread?.008:.34+.11*(.5+.5*cos(37*x-19*z)))
+   surf.setXY(i,tread?.97:.79,tread?.14:.62)
+   if(tread)color.setXYZ(i,.49,.51,.52)
+   else color.setXYZ(i,.11,.115,.118)
+   continue
+  }
+  // Sand thrown tangentially from the wheels reaches the spring boxes
+  // and lower edge of the sill. Directional streaks use the brushed
+  // sheet stock, with local coverage highest beside each leading axle.
   if(!hopper){
    const axleDust=clamp(1.-abs(abs(x)-axle)/1.3)
    const bank=clamp((1.69-z)*.94)
-   const edge=clamp((hypot(x,z)-radius+.038)*29)
    const housing=clamp((.65-z)*4)
-   const amount=rolling?.38-.33*edge:kind===9?.012:
-    .029+.07*max(up,0)+bank*(.44+.24*axleDust+.13*max(up,0))*(1-.48*housing)
+   const spray=clamp(1-abs(abs(x+.34*(z-.34))-axle)/.85)*clamp((.92-z)*4)
+   if(z<.745&&abs(p.getY(i))>.88&&kind!==9){
+    finish.setX(i,(finish.getX(i)&~31)|22)
+    surf.setXY(i,.66,.58)
+   }
+   const amount=kind===9?.012:
+    .029+.07*max(up,0)+bank*(.44+.24*axleDust+.13*max(up,0))*(1-.48*housing)+.24*spray
    dust.setX(i,amount*(.92+.08*cos(7.8*x+z*14)))
-   finish.setY(i,Math.round(255*(rolling?.64*edge:.4*bank)))
+   finish.setY(i,Math.round(255*.4*bank))
    continue
   }
   const bank=clamp((z-1.15)*1.22)
   const age=(.83+.13*cos(17*x+z*3))*(.011+.25*clamp(1-z)+.15*bank)
   dust.setX(i,age*(1+.41*up))
   finish.setY(i,Math.round(176*age))
+ }
+ for(const n of sums)if(n)n.normalize()
+ for(let j=0;j<points.length;j++){
+  const n=sums[keys[j]]
+  normal.setXYZ(points[j],n.x,n.y,n.z)
  }
  dust.needsUpdate=true
  weatherVertices(g,'heavy',{})
@@ -361,7 +431,7 @@ function stock(engine){
    B(.01,j*1.198,.879,6.069,.133,.196,enamel)
   }
  }else{
-  loft([ring(2.37,.953,.724),ring(2.878,1.292,1.887)],'7a7771')
+  loft([ring(2.37,.953,.724),ring(2.878,1.292,1.887)],skin)
   for(const j of both){
    B(0,j*1.24,1.9,5.847,.153,.126,rim)
    for(let i=-1;i<=1;i++)beam([i*1.51,j*.971,.749],[i*1.81,j*1.292,1.857],.138,.106,edge)
@@ -396,6 +466,9 @@ export function railway(plan,kit){
    return o
   })
   const plate=kit.mesh(()=>serial(i),false)
+  // Alternate the two outer skins across the consist. Counter-reflect
+  // the serial plate so the cast number still reads from either side.
+  if(i%2)body.scale.y=plate.scale.y=-1
   plate.castShadow=false
   body.add(pile,plate)
   root.add(body)

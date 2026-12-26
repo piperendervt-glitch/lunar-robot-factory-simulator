@@ -5,6 +5,7 @@ import {terrainState} from '../src/terrain.mjs'
 import {distantRelief,surveySchedule,terrainSurvey} from '../src/winter-relief.mjs'
 import {futureGround,plan} from '../src/future-plan.mjs'
 import {rideState,rideDuration} from '../src/future-ride.mjs'
+import {surveyWorker} from '../src/future-survey-worker.mjs'
 
 // Compare a complete grid at the bend with its incremental XR counterpart.
 // The common edge of the far mesh must acquire the new normals at commit.
@@ -32,6 +33,18 @@ function survey(headset){
 }
 const flat=survey(false),stereo=survey(true)
 for(const [i,a] of flat.entries())assert.deepEqual(stereo[i],a)
+
+// Emulate real postMessage transfer, including sender-side detachment.
+// A second dispatch must still be able to use the cached survey.
+let packet
+const channel={postMessage(data,transfer){packet=structuredClone(data,{transfer})}}
+surveyWorker(channel)
+assert.equal(packet.ready,true)
+for(let i=0;i<2;i++){
+ channel.onmessage({data:{x,y}})
+ const arrays=[packet.base,packet.slopes,...['position','uv','normal'].flatMap(k=>[packet[k],packet.horizon[k]])]
+ assert.deepEqual(arrays,flat)
+}
 
 // Replay the actual rear-seat positions. Charge the measured number of
 // batches to every shift instead of recomputing millions of vertices.

@@ -376,11 +376,11 @@ for(const t of towers){
  t.baseZ=.12+max(t.z,...t.feet.map(a=>a.z+(a.x-t.x)*t.tiltX+(a.y-t.y)*t.tiltY))
 }
 const cars=[rideAt(0),rideAt(125),point(456,-1986,-188),point(669,-2256,stop.z)]
-export function cleared(x,y){
+export function cleared(x,y,loose=false){
  if(abs(x-forecourt.x)<=factory.width/2&&abs(y-forecourt.y)<=forecourt.half)return true
  if(abs(x-airlock.x)<11&&abs(y-airlock.y)<5.5)return true
  if(stands.get(key(x,y))?.some(p=>abs(x-p.x)<=p.w&&abs(y-p.y)<=p.l))return true
- if(distanceFromTrail(x,y)<3.28)return true
+ if(!loose&&distanceFromTrail(x,y)<3.28)return true
  if(abs(x-factory.x)<36&&abs(y-factory.y)<93)return true
  if(y>=padSouth&&pads.some(p=>hypot(x-p.x,y-p.y)<82))return true
  if(stages.some(p=>abs(x-p.x)<p.width/2&&abs(y-p.y)<p.length/2))return true

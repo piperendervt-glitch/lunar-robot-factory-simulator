@@ -7,6 +7,27 @@ import {SCALE} from './terrain.mjs'
 // slope supporting the remote reactor, even when its feet were correct.
 export const N=385
 const mid=(N-1)/2,segments=128
+// Reuse a compact membership table on the excursion. Each wheel can
+// touch the same 10 cm cell several times in one frame. This set holds
+// only indices of the square centre and its neighbours, never the rings.
+export function centreChanges(){
+ const present=new Uint8Array(N*N),list=new Uint32Array(N*N)
+ let epoch=1,size=0
+ return {
+  reset(){
+   if(++epoch===256){present.fill(0);epoch=1}
+   size=0
+   return this
+  },
+  get size(){return size},
+  has(i){return present[i]===epoch},
+  add(i){
+   if(present[i]!==epoch){present[i]=epoch;list[size++]=i}
+   return this
+  },
+  [Symbol.iterator](){return list.subarray(0,size).values()}
+ }
+}
 // Signed metres, relative to the original survey. The shader receives
 // the same displacement as the geometry, including when a cut is filled.
 export function putHeight(p,disturbed,base,i,dz){

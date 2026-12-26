@@ -9,6 +9,7 @@ import {MOON,clamp} from './physics.mjs'
 import {rolling} from './heavy.mjs'
 import {weatherVertices} from './weather-vertices.mjs'
 import {cabin,glazing} from './future-rover.mjs'
+import {solarBox} from './future-batches.mjs'
 
 const {sin,cos,sqrt,hypot,atan2}=Math
 const paint=[white,'d4d6d6','e0dfdb'],half=tau/4
@@ -443,6 +444,7 @@ function batch(root,kit,name,sites,draw){
    const piece=kit.mesh(()=>draw(l,sites[0]),l===2)
    dress(piece.geometry,sites[0],l)
    const a=levels[l]=new T.InstancedMesh(piece.geometry,piece.material,sites.length)
+   if(sites.length>1)solarBox(a)
    a.castShadow=a.receiveShadow=true
    a.count=0;a.name=name
    root.add(a)
@@ -468,6 +470,7 @@ function batch(root,kit,name,sites,draw){
   for(const a of levels)if(a){
    a.visible=!!a.count
    a.instanceMatrix.needsUpdate=true
+   a.boundingBox=null
    if(a.visible)a.computeBoundingSphere()
   }
  }

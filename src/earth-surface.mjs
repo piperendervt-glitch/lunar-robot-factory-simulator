@@ -3,7 +3,7 @@ import {EXCAVATOR as spec} from './heavy.mjs'
 import {SCALE,STRIDE,paved} from './terrain.mjs'
 import {worksDelta,face,faceAtMass} from './earthworks.mjs'
 import {SOIL} from './physics.mjs'
-import {N} from './ground-grid.mjs'
+import {N,centreChanges} from './ground-grid.mjs'
 import {trackRange} from './track-surface.mjs'
 
 const mid=(N-1)/2
@@ -113,11 +113,11 @@ export function workingSurface(g,marks,height){
   }
  }
  const {data:b,width:n}=marks.texture.image
- let last,rev,ox,oy,wheels=[],works,tracks=false,fronts=[],veneer,footings,onSlab
+ let last,rev,ox,oy,wheels=[],works,tracks=false,fronts=[],veneer,footings,onSlab,contactCells
  function begin(w,x,y,changes,reset,headset=false){
   const t=w.terrain,now=[],tRev=t.rev
   footings=w.footings?.filter(e=>Math.abs(x-e.x)<e.radius+49&&Math.abs(y-e.y)<e.length/2+49)
-  const dirty=new Set(),had=tracks
+  const dirty=w.treads?(contactCells??=centreChanges()).reset():new Set(),had=tracks
   works=t.works?.filter(e=>Math.abs(x-e.x)<=e.width/2+49&&Math.abs(y-e.y)<=e.height/2+49)
   tips()
   fronts=works?.filter(e=>!e.fill&&e.kg<e.total&&e.at).map(e=>({...face(e),pitch:e.pitch}))
@@ -145,10 +145,20 @@ export function workingSurface(g,marks,height){
   }
   let full=(tracks||had)&&(reset||last!==t.pressure||had!==tracks||x!==ox||y!==oy||
     rev!==t.trackRev&&(changes?.from!==rev||changes.to!==t.trackRev))
-  const mark=(a,d,r)=>{
+  const mark=(a,d,r,h=r)=>{
    const lo=Math.max(-130,a-r),hi=Math.min(130,a+r)
-   for(let j=Math.max(-130,d-r);j<=Math.min(130,d+r);j++)
+   for(let j=Math.max(-130,d-h);j<=Math.min(130,d+h);j++)
     for(let i=lo;i<=hi;i++)dirty.add(mid+i+N*(mid-j))
+  }
+  function footprint(v){
+   const i=Math.round((v.x-x)*SCALE),j=Math.round((v.y-y)*SCALE)
+   if(!w.treads||!v.D||!v.b||v.lift)return mark(i,j,10)
+   // The side lip of contactBed ends 0.32 m beyond the wheel patch
+   // and 0.219 m beyond the sidewall. Include both rotated corners
+   // and the half-cell uncertainty of the rounded hub index.
+   const u=Math.sqrt(v.h*(v.D-v.h))+.32,l=v.b*.5+.219
+   const c=Math.abs(v.c),s=Math.abs(v.s)
+   mark(i,j,Math.min(10,Math.floor((u*c+l*s)*SCALE+.51)),Math.min(10,Math.floor((u*s+l*c)*SCALE+.51)))
   }
   if(headset&&reset&&w.treads&&!footings?.length&&!works?.length&&!t.rev&&!t.impacts?.length){
    // The new grid already contains the complete unmodified survey.
@@ -164,7 +174,7 @@ export function workingSurface(g,marks,height){
      if(b[k]||b[k-1]||b[k+1]||b[k-n]||b[k+n])dirty.add(mid+i+N*(mid-j))
     }
    }
-   for(const v of now)mark(Math.round((v.x-x)*SCALE),Math.round((v.y-y)*SCALE),10)
+   for(const v of now)footprint(v)
   }else if(!full&&tracks){
    if(rev!==t.trackRev)for(const k of [...changes.deletes,...Object.keys(changes.writes)]){
     const j=Math.round(k/STRIDE)
@@ -173,7 +183,7 @@ export function workingSurface(g,marks,height){
    for(let i=0;i<Math.max(now.length,wheels.length);i++){
     const a=wheels[i],q=now[i]
     if(a&&q&&a.x===q.x&&a.y===q.y&&a.h===q.h&&a.c===q.c&&a.s===q.s&&a.lift===q.lift)continue
-    for(const v of [a,q])if(v)mark(Math.round((v.x-x)*SCALE),Math.round((v.y-y)*SCALE),10)
+    for(const v of [a,q])if(v)footprint(v)
    }
   }
   wheels=now;last=t.pressure;rev=t.trackRev;ox=x;oy=y

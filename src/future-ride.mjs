@@ -5,6 +5,7 @@ import {suspension,localFrame} from './future-suspension.mjs'
 import {seatedEye} from './future-car.mjs'
 
 export const speed=15/3.6
+export const convoyLead=110
 const ease=t=>clamp(t)**2*(3-2*clamp(t))
 const length=()=>plan.route.at(-1).s
 // Four seconds of uniform acceleration at each end. Positions depend
@@ -82,7 +83,7 @@ export function traffic(t){
  const lead=suspension(s)
  lead.metres=s-start
  lead.v=s<=start||s>=distance?0:Math.min(1,leadTime/4,Math.sqrt((distance-s)/(2*speed)))*speed
- const column=returning.map((home,i)=>convoyMember(home,i,t-rideDuration()+110))
+ const column=returning.map((home,i)=>convoyMember(home,i,t-rideDuration()+convoyLead))
  return {lead,heavy:column[0],column}
 }
 export function rideCar(t){

@@ -117,6 +117,28 @@ with sync_playwright() as pw:
                     print('Rear seat',mark,sample,flush=True)
                     assert sample['quality']==quality and sample['pixels']==[1920,1080]
                     assert sample['metres']>0 if mark==1 else sample['metres']==0
+                    # Record the actual sun windows, including the first frame
+                    # after a delay and two fresh frames for a stationary photo.
+                    depth=p.evaluate("""()=>{
+                      const f=lab.future,r=f.view.renderer.shadowMap,draw=r.render
+                      const log=[]
+                      r.render=function(lights,...args){
+                        const sun=lights.filter(o=>o.isDirectionalLight)
+                        if(sun.length===2){
+                          const far=sun.find(o=>!o.intensity).shadow
+                          const near=sun.find(o=>o.intensity).shadow
+                          log.push([near.autoUpdate,far.autoUpdate])
+                        }
+                        return draw.call(this,lights,...args)
+                      }
+                      try{
+                        for(const dt of [.1,.014,.014,.014,.1])f.advance(dt)
+                        f.u.freeze=true
+                        f.advance(.014);f.advance(.014)
+                      }finally{r.render=draw;f.u.freeze=false}
+                      return log
+                    }""")
+                    assert depth==[[True,mark!=4 or i not in (1,3)] for i in range(7)],(quality,mark,depth)
         p.keyboard.press('Escape')
         p.locator('#home').wait_for()
         same(p)

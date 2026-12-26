@@ -2198,6 +2198,13 @@ await import('./future72.mjs')
 await import('./future72b.mjs')
 await import('./future72-survey.mjs')
 await import('./future-room-light.mjs')
+await import('./future72d-airlock.mjs')
+await import('./future-sign-road.mjs')
+await import('./future-signs.mjs')
+await import('./future-film-tone.mjs')
+await import('./future72d-landing.mjs')
+await import('./future72d-factory.mjs')
+await import('./future72d-ground.mjs')
 await import('./scan.mjs')
 // Run the comparison requiring the original survey after the self-contained
 // checks. Missing or mismatched survey data still fails the entire suite.

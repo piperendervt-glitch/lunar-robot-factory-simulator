@@ -246,7 +246,7 @@ function openDeveloper(){
    loaded={source:SAVE_VERSION,world:base}
    resume();trialRun=true
    residentAction('helmet');u.az=VR_VIEW
-   applyGraphics(headsetPictures.smooth(),false)
+   selectProfile(headsetPictures.smooth(),false)
   },
   exit(){
    home();developer=null
@@ -265,7 +265,7 @@ async function lookForHeadset(){
 }
 function vrPicture(k){
  vrDemo.picture=k;write('vrPicture',k)
- applyGraphics(headsetPictures[k](),false)
+ selectProfile(headsetPictures[k](),false)
 }
 function startVRDemo(){
  vrDemo={picture:read('vrPicture','smooth')}
@@ -713,6 +713,9 @@ function applyGraphics(g,persist=true){
  $('graphicsAlert').hidden=!graphicsReason()
  if(persist&&!stage.fallback)write('graphics',g)
 }
+function selectProfile(g,persist){
+ applyGraphics({...g,filmTone:u.graphics.filmTone},persist)
+}
 applyGraphics(preferences(savedGraphics),false)
 // A saved profile starts with the previous lighting. Prepare the switch in
 // the background once the trees of the loaded base are built.
@@ -732,7 +735,7 @@ const display={
  choose(level,ms,frames,warmup){
   if(__QA__)performance.mark('surface graphics measured',{detail:{firstSurface,warmup,frames,ms,level}})
   slow=ms>100
-  applyGraphics(preset(level,true))
+  selectProfile(preset(level,true))
   if(modal==='graphics')dialog(modal)
  },
  report(ms,typical=ms){
@@ -3017,8 +3020,8 @@ function displayButtons(cmd,value){
  else if(cmd==='graphics')dialog(cmd)
  else if(cmd==='gPreset'){
   slow=false
-  if(value==='auto'&&!stage.fallback){applyGraphics(preset('high',true),false);measureGraphics()}
-  else if(graphicsLevels.includes(value))applyGraphics(preset(value))
+  if(value==='auto'&&!stage.fallback){selectProfile(preset('high',true),false);measureGraphics()}
+  else if(graphicsLevels.includes(value))selectProfile(preset(value))
   dialog('graphics')
  }
  else if(cmd==='clean'){if(modal)dialog('');clean(!u.clean)}
@@ -4102,6 +4105,14 @@ H.addEventListener('input',e=>{
    else input.value=u.graphics[k]
    return
   }
+  if(k==='filmTone'){
+   // The sensor reads this uniform each frame. Leave Auto and any
+   // in-progress preparation alone when just the colour changes.
+   u.graphics.filmTone=value
+   input.previousElementSibling.textContent=value?'ON':'OFF'
+   write('graphics',u.graphics)
+   return
+  }
   slow=false
   applyGraphics(preferences({...u.graphics,preset:'custom',[k]:value}))
   if(input.type==='range')input.previousElementSibling.textContent=value+(k==='scale'?'%':' m')
@@ -4799,7 +4810,7 @@ if(__QA__){
   },film(t){showFilm(t);render()},
   quality(level,changes){
    slow=false
-   const g=preset(level)
+   const g={...preset(level),filmTone:u.graphics.filmTone}
    applyGraphics(Object.keys(changes).length?preferences({...g,preset:'custom',...changes}):g,false)
   },
   async prepareView(){

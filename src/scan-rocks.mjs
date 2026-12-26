@@ -106,7 +106,7 @@ export function rockBatches(parent,relief,sun){
  const pool=new T.Group(),batches=[]
  const axis=new T.Vector3(),q=new T.Quaternion(),spin=new T.Quaternion(),direction=new T.Vector3()
  const scale=new T.Vector3(),position=new T.Vector3()
- let focal=0,cone=0,rev=0
+ let focal=0,cone=0,rev=0,install
  function select(camera,idle){
   if(!camera||!ready){
    pool.visible=false
@@ -117,6 +117,7 @@ export function rockBatches(parent,relief,sun){
    parent.add(pool)
    for(const sample of ready){
     const m=rockMaterial(sample,relief,sun)
+    install?.(m)
     for(const form of sample.forms)batches.push({sample,form,m,matrices:[]})
    }
   }
@@ -145,27 +146,36 @@ export function rockBatches(parent,relief,sun){
   const dy=height(s.x,s.y+r)-height(s.x,s.y-r)
   q.setFromUnitVectors(up,axis.set(-dx,-dy,2*r).normalize()).multiply(spin.setFromAxisAngle(up,s.turn))
   const top=.37*s.d*s.flat
+  // Use the same long axis and the same bedding depth as the distant
+  // fractures. Spread the two tilts independently, with flatter slabs
+  // settling closer to the local tangent.
+  const sx=s.trail?s.d:s.d*s.long,sy=s.trail?s.d*s.long:s.d
+  if(s.trail){
+   q.multiply(spin.setFromUnitVectors(up,axis.set(-s.flat*s.lean,-s.flat*s.roll,1).normalize()))
+  }
   // A tilted tangent through the centre can bridge a hollow. Test a
   // plane above the sawn end over the entire footprint, including its
   // corners. On a sharp rim use a naturally broken specimen instead
   // of either exposing a cut or burying more than 40% of the stone.
   const {buryFraction,cutType}=batch.sample.item
+  const buried=s.trail?s.sunk:buryFraction,thickness=s.trail?.83*s.d*s.flat:top/(1-buried)
   let sink=0
   if(cutType==='plane'){
    const n=s.d>.4?8:4
-   const depth=top/(1-buryFraction)
    for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){
-    axis.set((i/n-.5)*s.d*s.long,(j/n-.5)*s.d,(.067-buryFraction)*depth).applyQuaternion(q)
+    axis.set((i/n-.5)*sx,(j/n-.5)*sy,(.067-buried)*thickness).applyQuaternion(q)
     sink=Math.max(sink,s.z+axis.z-height(s.x+axis.x,s.y+axis.y)+.0002)
    }
-   if(sink>(.4-buryFraction)*depth){
+   if(sink>(s.trail?0:.4-buried)*thickness){
     batch=batches[3*ready.findIndex(o=>o.item.cutType==='none')+level]
     sink=0
    }
   }
   const {item,span}=batch.sample
-  scale.set(s.d*s.long/span.x,s.d/span.y,top/(span.z*(1-item.buryFraction)))
-  const matrix=new T.Matrix4().compose(position.set(s.x,s.y,s.z-sink),q,scale)
+  scale.set(sx/span.x,sy/span.y,s.trail?thickness/span.z:top/(span.z*(1-item.buryFraction)))
+  position.set(s.x,s.y,s.z-sink)
+  if(s.trail)position.add(axis.set(0,0,(item.buryFraction-buried)*thickness).applyQuaternion(q))
+  const matrix=new T.Matrix4().compose(position,q,scale)
   return {batch,matrix,x:s.x,y:s.y}
  }
  function publish(tiles){
@@ -190,5 +200,5 @@ export function rockBatches(parent,relief,sun){
    o.boundingBox=o.boundingSphere=null
   }
  }
- return {select,place,publish}
+ return {select,place,publish,light(fn){install=fn}}
 }

@@ -109,6 +109,28 @@ const side=(hall.x+hall.radius-x)/(hall.y-hall.length/2-y)
 assert.ok(!clear(12,side)&&clear(32,side)&&clear(39,Math.tan(Math.PI/6)*16/9))
 const kit={mesh:fn=>new T.Mesh(pack(fn))}
 const line=railway(plan,kit),eye=new T.Vector3(x,y,plan.stop.z+2.47)
+// The welded outer skins flex between ribs. The rim and sill remain
+// on the original frustum and chips expose metal along both edges.
+{
+ const {position:p,normal:n,finish,surf}=line.root.children[3].geometry.attributes
+ const dents=[0,0],bare=[0,0]
+ for(let i=0;i<p.count;i++){
+  const id=finish.getX(i)&31
+  if(id!==22&&id!==23)continue
+  const y=p.getY(i),z=p.getZ(i),side=+(y>0)
+  near(hypot(n.getX(i),n.getY(i),n.getZ(i)),1,.00001)
+  if(id===23){
+   assert.ok(surf.getX(i)>.9)
+   if(z>1.77||z<.82)bare[side]++
+  }else if(n.getY(i)*Math.sign(y)>.83){
+   const inset=.953+.339*(z-.724)/1.163-Math.abs(y)
+   if(z>1.88||z<.73)near(inset,0,.00001)
+   assert.ok(inset>-.007&&inset<.031)
+   if(inset>.01)dents[side]++
+  }
+ }
+ assert.ok(dents.every(count=>count>0)&&bare.every(count=>count>0))
+}
 // Seeking to the stop and riding the entire route must agree, regardless
 // of how long the visitor spent looking around before taking the seat.
 const team=crew(plan,kit),ride=rideState(car,1),mark=rideState(car,4)

@@ -3,6 +3,8 @@
 import {G0,MOON,ROCKET,clamp} from './physics.mjs'
 
 const height=250,duration=80,arrival=1,dry=42000,initial=90000
+// Final descent begins this many seconds before arrival at the stop.
+export const arrivalLead=12,touchdown=duration
 const brake=2*(height-arrival*duration)/duration**2
 const exhaust=ROCKET.belly.isp*G0
 const ascent=dry*Math.expm1(1900/(ROCKET.main.isp*G0))
@@ -22,6 +24,12 @@ export const inventory={
 }
 export const horizon=h=>Math.sqrt(2*MOON.radius*h+h*h)
 export const portCycle=832
+// Assume 0.04 lumen of visible downward flux per watt of exhaust
+// kinetic power. Integral of the profile (1 + r² / s²)^-2 is πs².
+export function plumeLight({height,thrust}){
+ const spread=9+height*.39,flux=.04*.5*thrust*exhaust
+ return {spread,lux:flux/(Math.PI*spread*spread)}
+}
 export function descent(t){
  const left=duration-t
  const speed=arrival+brake*left

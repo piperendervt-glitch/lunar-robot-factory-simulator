@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict'
+import {plan,futureGround} from '../src/future-plan.mjs'
+import {rideState} from '../src/future-ride.mjs'
+import {signLayout,legends,displayState,lockPressure,refreshLegends,pigmentKg,displayWatts,signBill} from '../src/future-signs.mjs'
+
+const boards=signLayout(plan),art=legends(boards)
+const near=(v,w)=>assert.ok(Math.abs(v-w)<1e-6,[v,w])
+assert.equal(boards.length,50)
+near(pigmentKg(120),1.5)
+near(displayWatts(4*1.2,5000,.3),226.194671)
+near(displayWatts(1.2*.4,400),6.031858)
+const bill=signBill(boards)
+near(bill.enamel,2.6+3.2*1.4+18*.3*.45+14*1.8+20*1.4**2)
+near(bill.kg,.923875)
+near(bill.stripWatts,(4800*2.88+8400*14+8000*9.6)/90)
+near(bill.watts,bill.stripWatts+Math.PI*(1050*2.88*.22+1850*(1.44+14*.22+9.6*.24)+4400*2.4*.24+850*20*5.6*.022)/100)
+assert.deepEqual(boards.filter(b=>b.descentCd).map(b=>b.key),['pad'+(plan.lander.pad+1)])
+for(const [k,t] of art){
+ const text=t.lines.map(q=>q[0]).join(' ')
+ assert.match(text,/^[\x20-\x7e]*$/)
+ assert.doesNotMatch(text,/Lunar Path|91-56F/i)
+ if(!/^[GH]-/.test(k))assert.doesNotMatch(text,/住居|温室|宇宙港|RESIDENCE|GREENHOUSE|SPACEPORT/i)
+}
+assert.equal(art.get('road70').lines[1][0],'0.9 km')
+assert.equal(art.get('road690').lines[1][0],'300 m')
+for(const b of boards){
+ for(const foot of b.feet||[]){
+  near(futureGround(foot.x,foot.y),foot.z)
+  assert.ok(foot.z<b.z-b.h/2)
+  if(b.key==='board'){
+   assert.ok(foot.x-plan.stop.x>3)
+   assert.ok(plan.factory.x-foot.x>4.9)
+   assert.ok(Math.min(...plan.rail.points.map(p=>Math.hypot(p.x-foot.x,p.y-foot.y)))>5)
+  }
+ }
+}
+const start=rideState(plan.car)
+assert.equal(displayState(plan,start.advance(5))[0],'vacuum')
+assert.equal(displayState(plan,start.advance(2))[0],'open')
+assert.equal(lockPressure(7),0)
+const previous=[]
+let count=0
+const draw=(i,k)=>{assert.ok(art.has(k),k);count++}
+for(const seconds of [0,12,67.99,68,150,820,1720,2240,86400]){
+ const tick=rideState(plan.car,4).advance(seconds)
+ const keys=displayState(plan,tick)
+ assert.equal(keys.length,34)
+ assert.equal(keys.slice(5,10).map(x=>x[0]).join(''),new Date(Date.parse(plan.utc)+1000*tick.elapsed).toISOString().slice(11,16))
+ refreshLegends(previous,keys,draw)
+ const before=count
+ assert.equal(refreshLegends(previous,displayState(plan,tick),draw),0)
+ assert.equal(count,before)
+}
+console.log('PASS station displays, distance, UTC, clearance, unchanged legends, power and pigment',bill)

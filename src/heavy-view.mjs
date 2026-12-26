@@ -280,7 +280,7 @@ export function chassisPose(t,road,support){
  return {contacts,z,dx,dy,frame}
 }
 
-function rig({scene,metal,looseSoil,support},id){
+function rig({scene,metal,looseSoil,support,fixedDisplay},id){
  const cache=new Map()
  const clods=looseSoil.clone()
  clods.onBeforeCompile=looseSoil.onBeforeCompile
@@ -517,6 +517,9 @@ function rig({scene,metal,looseSoil,support},id){
   const plant=t.kind==='shop',p=t.ready?1:t.progress
   const d=Math.hypot(t.x-cam.x,t.y-cam.y,cam.z-road(t.x,t.y)-(plant?3.7:1.7))
   l=density>=2&&d*lod<(plant?29:18)+(prior===2?3:0)?2:d*lod<(density?88:38)+(prior?7:0)?1:0
+  // Only the tour opts in, for machines standing on immutable surveyed
+  // ground. The game must continue to solve tyre and drum contacts.
+  if(l===prior&&fixedDisplay?.(id))return
   prior=l;display=t;drawRoad=road
   soil=plant?apronDust(w,t):clamp(1-Math.exp(-3.6*(t.dust||0)
    -.73*clamp((t.metres||0)/800)-.54*clamp((t.hours||0)/8)))

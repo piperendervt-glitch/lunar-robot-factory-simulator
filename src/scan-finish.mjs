@@ -184,16 +184,7 @@ const finish=(tour,heavy)=>`
     roughnessFactor=mix(roughnessFactor,.94,bankS);
     metalnessFactor*=1.-bankS;
    }`:''}
-   ${tour?`if(vFinish.x>=128.&&abs(stockPoint.y)>2.9&&id<=6.&&foil==0.){
-    // Paint laps over the pressed grooves. Bare metal is only visible
-    // across the narrow return, not the entire width of the flange.
-    pigment=mix(pigment,basePaint.rgb,.61);
-    metalnessFactor*=.44;
-    roughnessFactor=mix(roughnessFactor,.61,.62);
-    n0=normalize(mix(nonPerturbedNormal,n0,.36));
-    access=mix(access,vec2(1.),.52);
-    slopes*=.46;
-   }`:''}
+
    slopes*=foil>.5?.58:woven?.73:.35;
   }
   float clean=1.-coating;
@@ -217,6 +208,32 @@ const finish=(tour,heavy)=>`
    #endif
    diffuseColor.rgb=pigment;
   }
+  ${tour?`if(vFinish.x>=128.&&stockPoint.x<9.56){
+   // Pressure-rated liners have no stamped joints in addition to the
+   // physical folds. Restrict the scan to paint, cloth and machining.
+   bool wrap=id==10.&&abs(stockPoint.y)>3.;
+   bool grip=abs(abs(stockPoint.y)-2.14)<.036&&abs(stockPoint.z-1.093)<.036;
+   float rub=grip?smoothstep(.18,.58,.46+.21*sin(8.*stockPoint.x)+.4*soil):0.;
+   // Wrapping is wound round the pipe. Pleats and weave scatter the
+   // light, whereas chips expose the underlying metal on the grab rail.
+   float fold=wrap?.159*resolved*sin(83.*stockPoint.x+5.*metres.y+2.*a.b):0.;
+   slopes=slopes*(wrap?.46:.18)+vec2(fold,0.);
+   n0=nonPerturbedNormal;
+   float corner=step(abs(abs(stockPoint.y)-3.24),.065)*step(abs(stockPoint.x-3.9),.43)
+     *smoothstep(.36,.40,abs(stockPoint.x-3.9))*smoothstep(.65,.96,b.g);
+   float bare=max(rub,corner);
+   vec3 base=mix(basePaint.rgb,vec3(.135),dustS);
+   if(id==6.)base*=.66;
+   diffuseColor.rgb=mix(base,vec3(.48,.49,.49),bare)*clamp(1.+.32*(detailS-1.)+.06*soil+.28*fold,.9,1.1);
+   metalnessFactor=mix(vSurf.x*(1.-dustS),.91,bare);
+   roughnessFactor=mix(clamp(vSurf.y+.36*(a.z-mean),.28,.87),.24,bare);
+   access=mix(access,vec2(1.),.82);
+   #ifdef WEATHERED
+    mixedDiffuse=diffuseColor.rgb*(1.-metalnessFactor);
+    lunarCover=dustS;
+    wearMask=vec3(0.,bare,0.);
+   #endif
+  }`:''}
   normal=normalize(n0+(tu*slopes.x+tv*slopes.y)*(.25+.75*clean));
  }
  }

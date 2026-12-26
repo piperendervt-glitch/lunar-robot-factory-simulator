@@ -5,8 +5,10 @@ import * as T from 'three'
 import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js'
 import {SENSOR} from './exposure.mjs'
 import {directions} from './future-bounce-samples.mjs'
-import {sunGrid} from './future-sun-grid.mjs'
-import {workLightVolume,roomFunctions} from './future-room-light.mjs'
+import {lockSun,panelLight} from './future-lock-light.mjs'
+import {sunGrid,apronFlux} from './future-sun-grid.mjs'
+import {cargoLighting} from './future-lighting.mjs'
+import {workLightVolume,roomFunctions,arcOutput,shutter,trolleyX,bridgeY} from './future-room-light.mjs'
 
 // One diffuse return from the nearby sunlit patches. Use their actual
 // pose and the solar depth map, never the visibility of the observer.
@@ -177,14 +179,15 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
  const full=table(96),light=table(48)
  const sample={soilGrid,groundFlux:{value:source.texture},cells:{value:64},rays:{value:full},count:{value:96}}
  const floor=quad(map,collect),sum=quad(sample,integrate)
- const volume=workLightVolume()
+ const volume=workLightVolume({sun:direction,apron:apronFlux(map.survey.value,plan.airlock)})
  const workshop={value:null},workLights={value:false}
  const doorWidth={value:0}
- const uniforms={doorWidth,soilGrid,tourFlux:{value:result.texture},workshop,workLights}
+ const processLight={value:new T.Vector4()}
+ const uniforms={doorWidth,soilGrid,tourFlux:{value:result.texture},workshop,workLights,processLight}
  // The card preparation can be interrupted. Retain the partially
  // integrated grid, and resume only when a desktop view needs it.
- function advance(){
-  const end=performance.now()+4
+ function advance(budget=4){
+  const end=performance.now()+budget
   while(!workshop.value&&performance.now()<end){
    const q=volume.next()
    if(q.done)workshop.value=q.value
@@ -193,11 +196,13 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
  function* prepare(){
   while(!workshop.value){advance();yield}
  }
- function update(eye,g,door=0){
+ function update(eye,g,door=0,time=0){
+  processLight.value.set(arcOutput(time),shutter(time),trolleyX(time),bridgeY(time))
   doorWidth.value=4.7*door
   const fullRoom=!g.tourVR&&g.density>=2
-  if(fullRoom&&!workshop.value)advance()
-  workLights.value=fullRoom&&!!workshop.value
+  const nearLock=Math.abs(eye.x-plan.airlock.x)<13&&Math.abs(eye.y-plan.airlock.y)<7
+  if(!workshop.value&&(fullRoom||nearLock))advance(fullRoom?3:1)
+  workLights.value=(fullRoom||nearLock)&&!!workshop.value
   const cells=g.tourVR?40:64
   // Snap the survey to its own grid, not the two independently moving eyes.
   for(const v of soilGrid.value.slice(0,2)){
@@ -237,7 +242,40 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
       skyReturn+=indoorLight(vault,true,N,viewRay*mat3(viewMatrix),material.roughness);
      }
     }else`:''
-  shader.fragmentShader=receive+(room?roomFunctions:'')+'\n'+shader.fragmentShader.replace('#include <lights_fragment_maps>',`$&
+  const origin=`vec3(${lock.x}.,${lock.y}.,${lock.z})`
+  if(metal){
+   // Preserve finish contrast on the solar image of the opening. Roll
+   // off the lining highlights before scatter integrates nearby taps.
+   shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+    if(vFinish.x>=128.){
+     float L=luminance(outgoingLight)/${SENSOR.toFixed(1)};
+     vec3 lining=cameraPosition-vViewPosition*mat3(viewMatrix)-${origin};
+     if(L>.005&&lining.y>.7&&lining.x>1.&&lining.z<4.9){
+      // Keep the mid-slope of the sunlit lining. Saturating all bright
+      // luminances alike would erase the screws and folds of the wrap.
+      float roll=.005+.0092*(1.-exp(-8.6*(L-.005)));
+      float tooth=clamp(1.+.32*(luminance(diffuseColor.rgb)-.62),.88,1.07);
+      roll*=mix(1.,tooth,smoothstep(.005,.044,L));
+      float span=smoothstep(.7,1.6,lining.y)*smoothstep(1.,2.2,lining.x)
+       *(1.-smoothstep(4.54,4.9,lining.z));
+      outgoingLight*=mix(1.,roll/L,span);
+     }
+    }
+    $&
+   `)
+  }
+  if(room){
+   shader.fragmentShader=shader.fragmentShader
+    .replace('float solarVisibility(){',lockSun+'\n$&')
+    .replace('if(receiveShadow)directLight.color*=solarVisibility();',`if(receiveShadow){
+     vec3 local=cameraPosition-vViewPosition*mat3(viewMatrix)-${origin};
+     float vis=solarVisibility();
+     if(local.x<9.48&&local.x> -9.5&&abs(local.y)<3.91&&local.z<6.17&&local.z>=-.04)
+      vis=lockDisc(local,directLight.direction*mat3(viewMatrix),doorWidth/4.7,vis);
+     directLight.color*=vis;
+    }`)
+  }
+  shader.fragmentShader=receive+(room?panelLight+roomFunctions:'')+'\n'+shader.fragmentShader.replace('#include <lights_fragment_maps>',`$&
    {
     vec3 viewRay=reflect(-geometryViewDir,geometryNormal);
     vec3 pos=cameraPosition-vViewPosition*mat3(viewMatrix);
@@ -249,33 +287,22 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
     ${indoor} if(abs(bay.x)<34.&&abs(bay.y)<95.&&bay.z<24.){
      float sx=bay.x<0.?-1.:1.;
      float f=abs(bay.x)>21.?.0:1.;
-     vec3 toward=vec3(sx*mix(31.94,10.68,f),10.*clamp(round(.1*bay.y),-8.,8.),mix(11.518,16.361,f))-bay;
+     vec3 toward=vec3(sx*mix(31.94,10.68,f),7.*clamp(round(bay.y/7.),-12.,12.),mix(11.518,16.361,f))-bay;
      float incidence=max(dot(N,normalize(toward)),0.);
-     float edge=1.-smoothstep(80.,95.,abs(bay.y));
+     float edge=1.-smoothstep(84.,95.,abs(bay.y));
      skyReturn.rgb+=vec3(1.,.935,.816)*${SENSOR.toFixed(1)}*edge*incidence*3.8/(20.+dot(toward,toward));
     }
-    vec3 cabin=pos-vec3(${lock.x}.,${lock.y}.,${lock.z});
-    if(abs(cabin.x)<10.&&abs(cabin.y)<3.45&&cabin.z<6.){
-     vec3 wall=vec3(cabin.x,sign(cabin.y)*2.53,2.61)-cabin;
-     float k=max(0.,dot(N,normalize(wall)));
-     // The pressure shell intercepts rays to sunlit ground outside.
-     // Preserve the view down the aisle towards the opening.
-     vec3 R=viewRay*mat3(viewMatrix);
-     float lip=smoothstep(1.9,2.65,abs(cabin.y));
-     skyReturn.a*=1.-lip*(1.-.16*smoothstep(.64,.94,R.x));
-     // Area of the open doorway seen from a liner or threshold. Sample
-     // the lit apron just outside, behind the actual edge of the door.
-     if(doorWidth>.001&&cabin.x>0.){
-      vec3 toDoor=vec3(10.1,-.21*doorWidth,1.08)-cabin;
-      vec3 outRay=normalize(toDoor);
-      float area=doorWidth*2.16;
-      float window=area*outRay.x/(3.14159*dot(toDoor,toDoor)+area);
-      vec2 edgeXY=pos.xy+toDoor.xy+vec2(2.,-1.);
-      float apron=textureLod(tourFlux,soilUV(edgeXY,0.,soilLevel(edgeXY)),0.).y;
-      skyReturn.rgb+=vec3(${SENSOR.toFixed(1)}*apron*window*saturate(dot(N,outRay)));
-     }
-     skyReturn.rgb+=vec3(1.,.97,.91)*${SENSOR.toFixed(1)}*(.024*k/(1.+dot(wall,wall)));
-    }
+    ${room?`
+    vec3 cabin=pos-${origin};
+    if(abs(cabin.x)<9.68&&abs(cabin.y)<3.94&&cabin.z<6.19&&cabin.z>=-.04){
+     float open=doorWidth/4.7;
+     if(workLights)skyReturn=lockLight(cabin,N,viewRay*mat3(viewMatrix),material.roughness,open);
+     else skyReturn*=open;
+     skyReturn.rgb+=panelLight(cabin,N,vec3(9.27,0.,5.27),vec3(-1.,0.,0.),1.92,vec3(261.,378.,566.));
+     skyReturn.rgb+=panelLight(cabin,N,vec3(2.55,-2.93,2.04),vec3(0.,1.,0.),.48,vec3(244.,487.,339.));
+     skyReturn.rgb+=panelLight(cabin,N,vec3(.83,-2.93,2.04),vec3(0.,1.,0.),.48,vec3(249.,354.,557.));
+    }`:''}
+    ${metal&&plan.lander?'if(workLights)'+cargoLighting(plan.pads[plan.lander.pad]):''}
     irradiance+=skyReturn.rgb${metal?'*access.y':''};
     radiance+=vec3(skyReturn.a*RECIPROCAL_PI);
    }`)
@@ -288,7 +315,7 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
   m.customProgramCacheKey=()=>key+(m.userData.cabMatrix?'-tour-cabin':'-tour-return')
   m.onBeforeCompile=(shader,r)=>{
    old.call(m,shader,r)
-   tune(shader,false,!!m.userData.room)
+   tune(shader,false,!!(m.userData.room||m.userData.optical))
    if(!m.userData.optical)return
    shader.fragmentShader='#define TOUR_IRRADIANCE\n'+shader.fragmentShader
    if(!m.userData.cabMatrix)return

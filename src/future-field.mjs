@@ -2,7 +2,9 @@
 // surveyed height datum. Only the rendering transforms follow the
 // curvature of the outer relief rings.
 import * as T from 'three'
-import {box as B,cyl as C,rod as R,group,tilt,stock} from './mesh.mjs'
+import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import {solarBox} from './future-batches.mjs'
+import {box as B,cyl as C,rod as R,group,tilt,stock,lathe} from './mesh.mjs'
 import {MOON,clamp} from './physics.mjs'
 import {SENSOR} from './exposure.mjs'
 import {brokenBed} from './earth-surface.mjs'
@@ -12,7 +14,8 @@ import {guideway,loadingBay} from './driver-view.mjs'
 import {driverAxis} from './driver-profile.mjs'
 import * as ship from './hardware.mjs'
 import {lunarSky} from './future-sky.mjs'
-import {flight,hoist} from './future-flight.mjs'
+import {flight,hoist,arrivalLead,plumeLight} from './future-flight.mjs'
+import {padMarkers,rimLight,taxiLight,taxi,landingFlood} from './future-lighting.mjs'
 import {rideDuration} from './future-ride.mjs'
 import {beacons,depot,tug} from './future-depot.mjs'
 
@@ -239,39 +242,48 @@ function unloading(apron,p,origin,kit){
  }
 }
 
-// Only the unpaved rim can shed fines. The outer toes of the berm
-// start beyond 70 m, so restrain these low arcs to less than 9 m.
+// Only the unpaved rim can shed fines. Resolve each narrow fan as
+// multiple short tracks of grains on straight radial ballistic paths.
+export function rimLaunch(i){
+ const u=i*.31237%1,v=i*.76189%1,speed=7.5+3.5*u
+ return [speed,speed*Math.tan((1+2*v)*PI/180)]
+}
 function rimDust(apron,p){
- const count=2304,xyz=new Float32Array(count*3)
+ const count=4096,rays=new Float32Array(count*4)
  for(let i=0;i<count;i++){
   const a=i*2.3999632297
-  xyz.set([cos(a),sin(a),i],3*i)
+  rays.set([cos(a),sin(a),...rimLaunch(i)],4*i)
  }
- const g=new T.BufferGeometry()
- g.setAttribute('position',new T.BufferAttribute(xyz,3))
+ const g=new T.InstancedBufferGeometry()
+ g.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,1,-1,0,1,1,0,-1,1,0],3))
+ g.setIndex([0,1,2,0,2,3])
+ g.setAttribute('ray',new T.InstancedBufferAttribute(rays,4))
+ g.instanceCount=count
  g.boundingSphere=new T.Sphere(new T.Vector3(),p.bermRadius)
  const pulse={value:0},time={value:0}
  const material=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{time,pulse},
-  vertexShader:`uniform float time,pulse; varying float opacity;
+  vertexShader:`uniform float time,pulse; attribute vec4 ray; varying float opacity; varying vec2 beamUV;
    void main(){
-    float i=position.z;
-    float speed=.42+.77*fract(.6184281*i);
+    float speed=ray.w;
     float duration=2.*speed/${MOON.g};
-    float age=fract(time/duration+.76189*i)*duration;
-    vec2 xy=position.xy*(${(p.diameter/2).toFixed(1)}+(2.7+3.3*fract(.31237*i))*age);
-    vec4 p=modelViewMatrix*vec4(xy,.01+age*(speed-${MOON.g/2}*age),1.);
-    gl_Position=projectionMatrix*p;
-    gl_PointSize=clamp(414.*projectionMatrix[1][1]/max(.1,-p.z),1.,22.);
+    float seed=fract(61.789*speed);
+    float age=fract(time/duration+seed)*duration;
+    float radius=${(p.diameter/2).toFixed(1)}+age*ray.z;
+    float extent=min(age,duration-age)*ray.z;
+    vec2 xy=ray.xy*(radius+position.x*min(.74,extent))
+             +vec2(-ray.y,ray.x)*position.y*(.12+.09*seed);
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(xy,.012+age*(speed-${MOON.g/2}*age),1.);
+    beamUV=position.xy;
     float launch=time-age;
     float powered=launch<80.||launch>=160.?1.:0.;
-    opacity=.083*pulse*sin(3.14159*age/duration)*powered;
+    float bank=.62+.38*cos(46.*ray.x+13.*ray.y);
+    opacity=.17*pulse*bank*sin(3.14159*age/duration)*powered;
    }`,
-  fragmentShader:`varying float opacity;void main(){
-   vec2 d=2.*gl_PointCoord-1.;
-   float q=max(0.,1.-dot(d,d));
-   gl_FragColor=vec4(vec3(.066,.064,.061)*${SENSOR.toFixed(1)},q*q*opacity);
+  fragmentShader:`varying vec2 beamUV; varying float opacity;void main(){
+   float q=max(0.,1.-dot(beamUV,beamUV));
+   gl_FragColor=vec4(vec3(.037,.036,.035)*${SENSOR.toFixed(1)},q*q*opacity);
   }`})
- const dust=add(apron,'rim-dust',new T.Points(g,material))
+ const dust=add(apron,'rim-dust',new T.Mesh(g,material))
  return state=>{
   dust.visible=state.height<45&&(!!state.thrust||state.t<81.5)
   pulse.value=clamp(1-state.height/45)
@@ -279,43 +291,117 @@ function rimDust(apron,p){
  }
 }
 
+// The rack faces the centre. Each row of heads shares a reflector
+// angle. Two 2.1 x 4 m radiator panels carry waste heat below the rack.
+function floodRacks(parent,p,kit){
+ const {poles,beams}=landingFlood(p),root=add(parent,'flood-racks')
+ function batch(name,draw,lens=false){
+  const m=kit.mesh(draw,false)
+  const surface=lens?new T.MeshBasicMaterial({color:new T.Color(1,.986,.967).multiplyScalar(.36*SENSOR)}):m.material
+  const mesh=add(root,name,new T.InstancedMesh(m.geometry,surface,poles.length))
+  for(const [j,{x,y,a}] of poles.entries())mesh.setMatrixAt(j,new T.Matrix4().makeRotationZ(a-PI/2).setPosition(x,y,0))
+  mesh.castShadow=mesh.receiveShadow=!lens
+ }
+ function bank(glass){
+  const h=poles[0].z
+  if(!glass){
+   C(0,.49,.19,.94,.53,'736c64',10)
+   C(0,.49,h/2,.203,h,'989491',10)
+   for(const z of [.58,3.61,7.1,h-1.21])C(0,.49,z,.34,.195,'384351',10)
+   for(const s of both){
+    B(s*1.406,.49,h-3.74,2.1,.121,4,'586574')
+    for(let j=-2;j<=2;j++)B(s*1.406,.404,h-3.74+j*.8,2.03,.074,.763,'989491')
+    R([0,.49,h-4],[s*2.04,.49,h-1.03],.072,'bdc4c8',6)
+    B(s*1.53,.43,h,.153,.163,2.74,'586574')
+   }
+  }
+  for(const [i,b] of beams.entries()){
+   const z=h+.97*(1-i)
+   if(!glass)B(0,.422,z,4.77,.291,.228,'384351')
+   for(let j=0;j<b.count;j++)tilt([.794*(j-(b.count-1)/2),0,z],b.slope,()=>{
+    if(glass)B(0,-.151,0,.629,.021,.584,'ffffff')
+    else{
+     B(0,.082,0,.732,.449,.724,'586574')
+     B(0,-.14,.376,.762,.746,.042,'26313b')
+    }
+   })
+  }
+ }
+ batch('flood-frames',()=>bank(false))
+ batch('flood-lenses',()=>bank(true),true)
+ return root
+}
+
+// One mould for each size of inset lens. Concentrate light in the
+// central prism, keeping the integral over the emitting band unchanged.
+function markerLens(light){
+ const rings=[.16,.84,.38,1.26,.54,1.5,.72,2.13,3.58]
+ rings.push(...rings.slice(0,-1).reverse())
+ const mean=(rings.reduce((a,b)=>a+b)-rings[0])/(rings.length-1)
+ const g=new T.CylinderGeometry(light.r,light.r,light.h,24,rings.length-1,true).rotateX(PI/2)
+ const vertex=[]
+ for(const y of rings)for(let i=0;i<=24;i++)vertex.push(y/mean,y/mean,y/mean)
+ g.setAttribute('color',new T.Float32BufferAttribute(vertex,3))
+ const color=new T.Color(...light.tint).multiplyScalar(SENSOR*light.cd/136000)
+ return new T.Mesh(g,new T.MeshBasicMaterial({color,vertexColors:true}))
+}
+function markerMount(green){
+ const body='384351',rim='989491',bolts='bdc4c8'
+ if(green){
+  C(0,0,-1.887,.34,.64,'736c64',12)
+  C(0,0,-.94,.11,1.72,'dcdcd8',12)
+  C(0,0,-1.54,.22,.087,body,12)
+  lathe([[-.7,0],[-.7,.235],[-.557,.46],[-.37,.46],[-.34,.53],[-.244,.53],[-.244,0]],body,16)
+  C(0,0,.33,.53,.18,body,16,.027)
+  C(0,0,-.563,.47,.06,rim,16)
+ }else{
+  // Sintered ballast, breakaway collar, gland and top retaining ring.
+  C(0,0,-taxi.height,.26,.28,'736c64',16,.029)
+  C(0,0,-.427,.191,.034,body,16,.006)
+  C(0,0,-.388,.092,.064,rim,16)
+  C(0,0,-.267,.068,.226,'dcdcd8',16)
+  C(0,0,-.249,.077,.019,body,16)
+  C(0,0,-.201,.084,.036,rim,16)
+  lathe([[-.188,0],[-.188,.1],[-.156,.166],[-.111,.166],[-.101,.155],[-.101,0]],body,24)
+  C(0,0,-.117,.17,.013,rim,24)
+  C(0,0,.117,.17,.032,body,24,.006)
+  C(0,0,.14,.118,.022,rim,16,.006)
+  for(let i=0;i<6;i++)group([0,0,0],i*PI/3,()=>C(.147,0,-.4,.016,.023,bolts,6))
+ }
+ const {r,h}=green?rimLight:taxiLight
+ for(let i=0;i<4;i++)group([0,0,0],i*PI/2,()=>{
+  C(r*1.065,0,0,.042*r,h,body,6)
+  C(r*1.065,0,h/2+(green?.181:.034),r*.082,r*.109,bolts,6)
+ })
+}
+function entranceLights(parent,p,kit,moulds){
+ const {rim,lane}=padMarkers(p,kit.ground),detail=add(parent,'marker-racks')
+ function batch(name,points,unit,shadow){
+  const mesh=add(detail,name,new T.InstancedMesh(unit.geometry,unit.material,points.length))
+  for(const [i,at] of points.entries())mesh.setMatrixAt(i,new T.Matrix4().makeTranslation(...at))
+  mesh.castShadow=mesh.receiveShadow=shadow
+ }
+ for(const [name,points,light] of [['lamps',rim,rimLight],['taxi',lane,taxiLight]]){
+  const green=light===rimLight
+  const {stand,lens}=moulds[name]??={stand:kit.mesh(()=>markerMount(green),false),lens:markerLens(light)}
+  batch('stand',points,stand,true)
+  batch(name,points,lens,false)
+  beacons(parent,points,new T.Color(...light.tint),green?13:6).multiplyScalar(.21)
+ }
+ return d=>{detail.visible=d<480}
+}
 function landingField(parent,plan,kit){
- const root=add(parent,'pads')
+ const root=add(parent,'pads'),moulds={}
  const list=plan.pads.map((p,i)=>{
   const group=add(root,'pad-'+(i+1))
   group.position.set(p.x,p.y,p.z)
   group.userData.diameter=p.diameter
   const dirt=add(group,'berm',berm(p,kit.terrain))
-  return {p,group,dirt}
+  return {p,group,dirt,markers:entranceLights(group,p,kit,moulds)}
  })
  const origin=plan.lander,lander=add(parent,'lander')
  const {p,group:apron}=list[origin.pad]
- const lights=new T.MeshBasicMaterial({color:new T.Color(0xffba59).multiplyScalar(.64*SENSOR)})
- const signal=lights.clone()
- for(const lens of [false,true])for(const active of [false,true]){
-  const markers=kit.mesh(()=>{
-   for(let j=0;j<p.lamps;j++)group([0,0,0],2*PI*(j+.5)/p.lamps,()=>{
-    const x=p.diameter/2+1
-    if(active){
-     const r=p.bermRadius
-     if(lens)C(r,0,p.berm+1.8,.426,.49,'f2f0e6',10)
-     else{
-      C(r,0,p.berm-.087,.34,.64,'736c64',8)
-      C(r,0,p.berm+.86,.11,1.72,'dcdcd8',8)
-      C(r,0,p.berm+1.35,.71,.435,'26313b',12)
-      C(r,0,p.berm+2.13,.71,.18,'26313b',12)
-     }
-    }else if(lens)C(x,0,.487,.115,.113,'e8aa42',8)
-    else{
-     C(x,0,.11,.246,.25,'736c64',8)
-     C(x,0,.32,.083,.3,'989491',8)
-     C(x,0,.418,.144,.05,'586574',8)
-    }
-   })
-  },false)
-  if(lens){markers.material=active?signal:lights;markers.castShadow=false}
-  for(const item of list)if((item.p===p)===active)add(item.group,lens?'lamps':'stand',markers.clone())
- }
+ const floods=floodRacks(apron,p,kit)
  lander.position.set(origin.x,origin.y,origin.z)
  const hull=add(lander,'supply',cargoLander(origin,kit))
  const truck=tug(apron,kit)
@@ -362,30 +448,26 @@ function landingField(parent,plan,kit){
   stream.position.set(side*1.02*origin.scale,side?.25*origin.scale:0,side?.37:.65)
   if(side)stream.scale.setScalar(.56)
  }
- const guidance=beacons(apron,Array.from({length:p.lamps},(_,i)=>{
-  const a=2*PI*(i+.5)/p.lamps,r=p.bermRadius
-  return [r*cos(a),r*sin(a),p.berm+1.8]
- }),0xffc167,13)
  let detailed,nearShip
  return (eye,g,focus,time)=>{
   for(const a of list){
    a.group.position.z=a.p.z-drop(a.p,focus)
-   const close=distance(a.p,eye)<(a.fine?.visible?465:410)
+   const d=distance(a.p,eye),close=d<(a.fine?.visible?465:410)
+   a.markers(d)
    a.dirt.visible=!close
    if(close&&!a.fine)a.fine=add(a.group,'berm-detail',berm(a.p,kit.terrain,true))
    if(a.fine)a.fine.visible=close
   }
   lander.position.z=list[origin.pad].group.position.z
+  floods.visible=distance(p,eye)<520
   const state=flight(time)
   approach.position.z=state.height
-  guidance.setHex(state.thrust?0xff790b:0x25ffac).multiplyScalar(7.8)
-  signal.color.copy(guidance).multiplyScalar(.64*SENSOR)
   truck.move(state.truckY,distance(p,eye))
   unload(time)
   spray(state)
   engines.visible=!!state.thrust
-  const spread=9+state.height*.39
-  kit.terrain.userData.plume?.value.set(spread,1.47*state.thrust/150000*(9/spread)**2)
+  const {spread,lux}=plumeLight(state)
+  kit.terrain.userData.plume?.value.set(spread,lux/136000)
   const close=g.density>0&&distance(origin,eye)<(detailed?.visible?174:144)
   hull.visible=!close
   if(close&&!detailed)detailed=add(lander,'supply-detail',cargoLander(origin,kit,true))
@@ -404,6 +486,44 @@ export function station(d,s,ground,width){
  const pier=d.crossings.every(v=>abs(y-v)>width/2+.85)
  return {x,y,z,pier,ground:ground(x,y)}
 }
+// At the stop both eyes can see the entire guideway. Reuse its exact
+// surveyed vertices in longer runs while the terrain origin is fixed.
+// Curvature is still applied per 100 m span, including the transition
+// across the 768 m radius. Never accumulate offsets between visits.
+function joinRails(root,blocks){
+ const runs=[]
+ for(let i=0;i<blocks.length;i+=8){
+  const group=blocks.slice(i,i+8),first=group[0].mesh
+  const geometry=mergeGeometries(group.map(b=>b.mesh.geometry))
+  const rail=solarBox(new T.Mesh(geometry,first.material))
+  rail.castShadow=first.castShadow
+  rail.receiveShadow=first.receiveShadow
+  rail.userData.from=first.userData.from
+  rail.userData.to=group.at(-1).mesh.userData.to
+  rail.visible=false
+  add(root,first.name+'-run',rail)
+  runs.push({group,rail})
+ }
+ return (active,focus)=>{
+  for(const run of runs){
+   const {rail,group}=run
+   rail.visible=!!active&&group.every(b=>b.mesh.visible)
+   if(!rail.visible)continue
+   if(run.x!==focus.x||run.y!==focus.y){
+    const g=rail.geometry,p=g.attributes.position
+    let offset=0
+    for(const {mesh} of group){
+     const src=mesh.geometry.attributes.position
+     for(let i=0;i<src.count;i++)p.setZ(offset++,src.getZ(i)+mesh.position.z)
+    }
+    p.needsUpdate=true
+    g.boundingBox=g.boundingSphere=null
+    run.x=focus.x;run.y=focus.y
+   }
+   for(const b of group)b.mesh.visible=false
+  }
+ }
+}
 function massDriver(parent,plan,kit){
  const d=plan.driver,root=add(parent,'driver'),blocks=[]
  const at=s=>station(d,s,kit.ground,plan.road.width)
@@ -416,14 +536,17 @@ function massDriver(parent,plan,kit){
   return add(root,'rail-'+lo+'-'+level,m)
  }
  for(let s=0;s<d.length;s+=100){
-  blocks.push({s,p:at(s+50),mesh:span(s,s+100,0)})
+  blocks.push({s,p:at(s+50),mesh:span(s,s+100,0),coarse:true})
  }
- return (eye,g,focus)=>{
+ let runs
+ return (eye,g,focus,stopped)=>{
+  // Allocate during headset preparation, not as the shuttle brakes.
+  if(g.tourVR)runs??=joinRails(root,blocks)
   bay.position.z=d.z-drop(d,focus)
   for(const b of blocks){
    const m=b.mesh,dist=distance(b.p,eye)
    m.position.z=-drop(b.p,focus)
-   m.visible=dist>(m.visible?112:123)
+   m.visible=b.coarse=dist>(b.coarse?112:123)
    if(m.visible&&!b.parts)continue
    b.parts??=Array.from({length:10},(_,i)=>({s:b.s+10*i,p:at(b.s+10*i+5),meshes:[]}))
    for(const a of b.parts){
@@ -433,6 +556,7 @@ function massDriver(parent,plan,kit){
     a.meshes.forEach((o,l)=>{o.visible=!m.visible&&l===a.lod})
    }
   }
+  runs?.(g.tourVR&&stopped,focus)
  }
 }
 
@@ -442,10 +566,10 @@ export function field(plan,kit){
  const power=arrays(root,plan,kit),land=landingField(root,plan,kit),rail=massDriver(root,plan,kit)
  const stores=depot(root,plan,kit,drop)
  return {root,update(eye,frame,g,goal=eye){
-  const time=(frame.elapsed??rideDuration())-rideDuration()+12
+  const time=(frame.elapsed??rideDuration())-rideDuration()+arrivalLead
   power(eye,g,goal)
   land(eye,g,goal,time)
   stores(eye,g,goal,time)
-  rail(eye,g,goal)
+  rail(eye,g,goal,frame.stopped)
  }}
 }

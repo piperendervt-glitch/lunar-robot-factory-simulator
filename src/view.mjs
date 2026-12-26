@@ -206,11 +206,12 @@ import {lunar} from './regolith.mjs'
 import {solarShader,solarMaps,contactField,rimBounce,basinShadows,spread as solarSpread} from './shadows.mjs'
 import {gravelShader,surfaceDetail,surveyDetail,soilTexture,strata,soilReady} from './gravel.mjs'
 import {reliefFunctions,reliefSurface} from './soil-shader.mjs'
-import {terrainMesh,N,putHeight,drawnHeight,ringHeight,faceNormals} from './ground-grid.mjs'
+import {terrainMesh,N,putHeight,drawnHeight,ringHeight,faceNormals,centreChanges} from './ground-grid.mjs'
 import {stoneField} from './stones.mjs'
 import {rayDevice,RayScene,probe} from './ray-trace.mjs'
 import {opaque} from './ray-scene.mjs'
 import {distantRelief,surveyNormals,terrainSurvey,surveySchedule} from './winter-relief.mjs'
+import {tourSurvey} from './future-survey.mjs'
 import {winterView} from './winter-view.mjs'
 import {parkView} from './park-view.mjs'
 import {heavyView,chassisPose} from './heavy-view.mjs'
@@ -226,19 +227,20 @@ import {inHand} from './yard-build.mjs'
 import {printing,trackShader,pressureMap,trackRange} from './track-surface.mjs'
 import {earthShader,earthLighting} from './earth-shader.mjs'
 import {workingSurface} from './earth-surface.mjs'
-function landscape(s,grade){
+function landscape(s,grade,start){
  s.userData.lunarGround=true
  const layers=strata()
  const put=(o,x,y,z)=>{s.add(o);return loc(o,x,y,z)}
  const load=(name,srgb)=>{const t=new T.TextureLoader().load(name);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(5.5,5.5);t.anisotropy=8;if(srgb)t.colorSpace=T.SRGBColorSpace;return t}
  const mid=(N-1)/2,{mesh:g,xy}=terrainMesh(!!grade)
- const p=g.attributes.position,base=new Float32Array(p.count)
+ const p=g.attributes.position
+ let base=new Float32Array(p.count)
  const disturbed=new T.BufferAttribute(new Float32Array(p.count),1)
  g.setAttribute('disturbed',disturbed)
  // Keep the 10 cm mesh under the subject even on a remote haul.
  const origin={value:new T.Vector2()}
  let ox=0,oy=0
- const slopes=new Float32Array(2*p.count)
+ let slopes=new Float32Array(2*p.count)
  function normals(){
   faceNormals(g)
   surveyNormals(g,undefined,slopes)
@@ -246,11 +248,16 @@ function landscape(s,grade){
  }
  const survey=terrainSurvey(g,xy,grade)
  function centre(x0,y0,next){
-  base.set(next.base);slopes.set(next.slopes)
   ox=x0;oy=y0;origin.value.set(ox,oy)
-  p.array.set(next.position.array)
-  g.attributes.uv.array.set(next.uv.array)
-  g.attributes.normal.array.set(next.normal.array)
+  if(next.horizon){
+   base=next.base;slopes=next.slopes
+   for(const name of ['position','normal','uv'])g.attributes[name].array=next[name]
+  }else{
+   base.set(next.base);slopes.set(next.slopes)
+   p.array.set(next.position.array)
+   g.attributes.uv.array.set(next.uv.array)
+   g.attributes.normal.array.set(next.normal.array)
+  }
   disturbed.array.fill(0)
   g.boundingSphere=next.bounds.clone()
   g.attributes.uv.needsUpdate=true
@@ -266,7 +273,10 @@ function landscape(s,grade){
  }
  const surfaceHeight=grade||ground
  const marks=pressureMap(trackRange),site=workingSurface(g,marks,surfaceHeight),fragments=site.fragments(s)
- centre(0,0,survey(0,0,null,true))
+ // Only the main mission opens at the origin. Start the excursion
+ // survey under its actual launch position and reuse it at first draw.
+ const x0=start?Math.round(start.x/10)*10:0,y0=start?Math.round(start.y/10)*10:0
+ centre(x0,y0,survey(x0,y0,null,true,!!grade))
  const prints=printing()
  const padUniform={value:new T.Vector4()}
  const slot=driverSlot()
@@ -380,18 +390,20 @@ function landscape(s,grade){
   photoFlag(groundMat,'BROAD_BANKS',!!(lens&&w.treads))
   photoFlag(stones.material,'PHOTO_TILES',!!groundMat.defines.PHOTO_TILES)
   sunlight.value.set(w.sun.x,w.sun.y,w.sun.z,soft===false?0:solarSpread)
+  const began=headset?performance.now():0
   shape(w,goal,density,wide,!!(lens&&w.treads),headset)
-  stones.update(w,ox,oy,density,drawn,true,eye,lens)
+  stones.update(w,ox,oy,density,drawn,true,eye,lens,headset&&performance.now()-began>1)
   fragments(eye,density,drawn,w.terrain)
  }
- const shift=surveySchedule(survey,distant)
+ const shift=surveySchedule(survey,distant,grade&&tourSurvey())
+ const neighbours=grade&&centreChanges()
  function shape(w,goal,density,wide,roadDetail,headset){
   const next=shift(w,ox,oy,goal,wide,headset)
   if(next){
    centre(next.x,next.y,next)
    field=null;edited.clear()
   }
-  distant(wide,ox,oy,w)
+  distant(wide,ox,oy,w,next?.horizon)
   slot.update(w.driver)
   const trench=openTrench(w.lineWork)
   cut.value.set(trench?.x||0,trench?.y||0,trench?1:0)
@@ -400,7 +412,9 @@ function landscape(s,grade){
   const source=w.terrain.pressure
   prints.update(source,goal,density,w,roadDetail||!!groundMat.defines.PHOTO_TILES,headset)
   marks.update(w.terrain,ox,oy,pressureChanges.get(source))
-  const surface=site.begin(w,ox,oy,pressureChanges.get(source),!!next,headset)
+  const ready=!!grade&&!field
+  const staged=headset||!!next?.horizon||ready
+  const surface=site.begin(w,ox,oy,pressureChanges.get(source),!!next||ready,staged)
   const same=field===w.terrain&&version===field.rev
   if(same&&!surface.full&&!surface.dirty.size)return
   const hits=w.terrain.impacts?.length||0
@@ -413,7 +427,7 @@ function landscape(s,grade){
   workRev=works
   const local=known&&!rebuild
   field=w.terrain;version=field.rev;craters=hits
-  const active=local?edited:new Set(),dirty=new Set()
+  const active=local?edited:new Set(),dirty=neighbours?neighbours.reset():new Set()
   const lift=(i,dz)=>{
    if(!putHeight(p,disturbed,base,i,site.write(i,dz))&&!surface.dirty.has(i))return
    dirty.add(i).add(i-1).add(i+1).add(i-N).add(i+N)
@@ -433,7 +447,8 @@ function landscape(s,grade){
    normals();upload(0,p.count-1)
    return
   }
-  for(const i of surface.dirty)refresh(i)
+  if(grade&&!hits&&!works&&!w.terrain.rev)for(const i of surface.dirty)lift(i,0)
+  else for(const i of surface.dirty)refresh(i)
   if(patch){
    const {x,y,radius}=patch
    // The fine grid has fixed strides. A change on a stretched row
@@ -458,7 +473,7 @@ function landscape(s,grade){
   if(!dirty.size)return
   const n=g.attributes.normal
   for(const i of dirty){
-   if(headset&&next&&!disturbed.getX(i))continue
+   if(staged&&(next||ready)&&!disturbed.getX(i))continue
    const nx=(p.getZ(i-1)-p.getZ(i+1))/(p.getX(i+1)-p.getX(i-1))
    const ny=(p.getZ(i+N)-p.getZ(i-N))/(p.getY(i-N)-p.getY(i+N)),len=Math.hypot(nx,ny,1)
    n.setXYZ(i,nx/len,ny/len,1/len)
@@ -472,7 +487,8 @@ function landscape(s,grade){
  const earth=distantEarth(1000*Math.tan(.95*pi/180))
  put(earth)
  const support=(x,y,z)=>ringHeight(p,terrain.children[0]?.geometry.attributes.position,x-ox,y-oy,z,!!grade)
- return {terrain,earth,reshape,contact,nearDetail,basin,support,busy:stones.busy,stoneMaterial:stones.material}
+ return {terrain,earth,reshape,contact,nearDetail,basin,support,busy:stones.busy,stoneMaterial:stones.material,lightStones:stones.light,
+  origin,get base(){return base}}
 }
 export function view(canvas){
  let seed=554;const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)

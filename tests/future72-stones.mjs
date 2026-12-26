@@ -3,17 +3,20 @@ import {trailStones,stoneMesh} from '../src/stones.mjs'
 
 // Candidate blocks before the wheel paths and graded pads are cleared.
 // The site is patchy, so sample 4 ha rather than a single close-up.
-const counts=[0,0,0,0],sizes=[.05,.10,.30,.50]
+const counts=[0,0,0,0,0],sizes=[.03,.05,.10,.30,.50]
 let burial=0
 for(let i=800;i<1000;i++)for(let j=-2150;j< -1950;j++)for(const s of trailStones(i,j)){
- assert.ok(s.d>=.05&&s.d<=1&&s.sunk>=.45&&s.sunk<=.55)
+ assert.ok(s.d>=.03&&s.d<=1)
+ if(s.d>=.30)assert.equal(s.sunk,1/3)
+ else assert.ok(s.sunk>=.52&&s.sunk<=.74)
  for(const [k,d] of sizes.entries())if(s.d>=d)counts[k]++
  burial+=s.sunk
 }
-assert.ok(Math.abs(counts[0]/40000-.94)<.05)
-assert.ok(Math.abs(burial/counts[0]-.50)<.001)
+const expected=.26*(.03**-2.1-1)/(.1**-2.1-1)
+assert.ok(Math.abs(counts[0]/40000-expected)<.05)
+assert.ok(Math.abs((burial-counts[3]/3)/(counts[0]-counts[3])-.63)<.001)
 for(const [k,d] of sizes.entries()){
- const fraction=(d**-1.77-1)/(.05**-1.77-1)
+ const fraction=(d**-2.1-1)/(.03**-2.1-1)
  assert.ok(Math.abs(counts[k]/counts[0]-fraction)<.007)
 }
 assert.deepEqual(trailStones(825,-1923),trailStones(825,-1923))
