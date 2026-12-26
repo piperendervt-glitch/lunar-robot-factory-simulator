@@ -79,7 +79,7 @@ for(const eye of [plan.stop,plan.cranes[0],plan.rovers[1],plan.pavers[0],plan.ca
  })
  for(const k of types)assert.equal(seen[k].size,plan[k].length,k)
 }
-// One of the six cabins drives clear of its dock. Keep its glass,
+// One of the six cabins advances to the junction. Keep its glass,
 // hubs and rolling distance together through both detail changes.
 const dock=plan.rovers[0],unit=rig.root.getObjectByName('departingRover')
 const glass=rig.root.getObjectByName('windshields'),panel=new T.Matrix4()

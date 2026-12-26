@@ -53,7 +53,7 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
   stop();home()
  }
  function* prepare(){
-  view=stage.excursion()
+  while(!(view=stage.excursion(true)))yield
   const desktop=picture(settings())
   view.preload(desktop)
   yield* view.prepare(u,desktop)

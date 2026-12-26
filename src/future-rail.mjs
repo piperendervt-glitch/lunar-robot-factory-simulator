@@ -91,6 +91,33 @@ function track(line,fine){
  // Shared level crossing for the two traffic lanes, with flangeways.
  group([p.x,p.y,p.z],0,()=>{
   const step=fine?1:2
+  // Continue the buried approach on the low abutment with a solid
+  // ballast curb. The ties previously broke through the sloping
+  // shoulder individually as the deck dipped below sleeper depth.
+  const west=-p.width/2
+  // At 0.88 m of rise the pier-supported deck takes over. Continue
+  // the solid approach down the 3.7% grade to that transition.
+  const toe=west-1-.88*19/1.16
+  const level=x=>.037*min(0,x-west+10)
+  const course=x=>[[-2.42,-.92],[2.42,-.92],[2.42,-.095],[-2.42,-.095]]
+   .map(([y,z])=>[x,y,z+level(x)])
+  loft([course(toe),course(west-10),course(west)],edge)
+  for(const sign of both){
+   // Retaining upstand with a battered outside face and a sloping
+   // cap. Allow a full metre beside the loaded wagon on either side.
+   const end=west-.12,section=(x,h)=>{
+    const ring=[[2.42,-.92],[2.99,-.92],[2.97,-.12],[2.79,h-.075],
+     [2.68,h],[2.46,h],[2.42,h-.04]].map(([y,z])=>[x,sign*y,z+level(x)])
+    return sign>0?ring:ring.reverse()
+   }
+   loft([section(toe,.07),section(toe+.94,.24),section(west-10,.24),
+    section(end-.88,.24),section(end,.08)],'575450')
+   // Coping dowel sockets.
+   if(fine)for(let i=0;i<7;i++){
+    const x=west-2*i-1.25
+    B(x,2.566*sign,.241+level(x),.1,.068,.006,'413f3a')
+   }
+  }
   for(let i=0;i<p.width;i+=step){
    const x=i+step/2-p.width/2,k=i%3?'847f79':'908c87'
    B(x,0,-.018,step-.01,1.58,.076,k)

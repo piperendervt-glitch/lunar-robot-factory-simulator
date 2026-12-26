@@ -17,7 +17,7 @@ import './future-clearance.mjs'
 const {hypot,abs,atan2,PI,sin,cos}=Math
 const near=(a,b,e=1e-6)=>assert.ok(abs(a-b)<e,a+' vs '+b)
 const shells=[p.hall,...p.homes,...p.greenhouses]
-const vertices=[...shells,...p.hubs],graph=new Map(vertices.map(o=>[o,new Set()]))
+const vertices=[...shells,...p.hubs,...p.elbows],graph=new Map(vertices.map(o=>[o,new Set()]))
 function endpoint(a){
  if(graph.has(a))return a
  // A wall penetration must enter a single shell, below the vault,
@@ -39,6 +39,7 @@ for(const link of p.links){
 }
 assert.equal(shells.length,21)
 assert.equal(p.hubs.length,8)
+for(const q of p.elbows)assert.equal(graph.get(q).size,2)
 for(const source of shells){
  const open=new Set([source])
  for(const a of open)for(const b of graph.get(a))open.add(b)
@@ -91,23 +92,27 @@ const kit={mesh:fn=>new T.Mesh(pack(fn)),ground:futureGround}
 const view=concourse(p,kit)
 const terraces=terraceBuildings(p,{...kit,metal:new T.MeshStandardMaterial()}).root
 const top=terraces.getObjectByName('skyline')
-near(new T.Box3().setFromObject(top).max.z,Math.fround(p.terraceTower.z+p.terraceTower.height))
+near(new T.Box3().setFromObject(top).max.z,Math.fround(Math.max(...p.radioPoles.map(q=>q.z+q.height))))
 assert.ok(p.terraceTower.height>=12)
 assert.equal(p.terraceDishes.length,2)
 assert.equal(p.terraceCranes.length,2)
-const footprints=[...p.terraces.filter(r=>r.tier===3),p.terraceTower,...p.terraceDishes,...p.terraceCranes,...p.galleries]
+const footprints=[...[...p.watchPoles,...p.radioPoles].map(q=>({...q,width:3.5,length:3.5})),...p.terraces.filter(r=>r.tier===3),p.terraceTower,...p.terraceDishes,...p.terraceCranes,...p.galleries]
 const tower=p.terraceTower
-// Raising the loading bay must not hide the cabin from the rear seat.
+// The new cabin faces the apron. Check actual front mullions from the rear seat.
 // Sample left, centre and right along the sloping observation glass.
 const observer=new T.Vector3(x,y,z),axis=new T.Vector3(0,0,1)
-for(const u of [-6,0,6]){
- const target=new T.Vector3(u,-6,33).multiplyScalar(tower.height/41)
-  .applyAxisAngle(axis,-.15).add(new T.Vector3(tower.x,tower.y,tower.z))
+for(const u of [-5.8,0,5.8]){
+ const target=new T.Vector3(u,-5.75,36).multiplyScalar(tower.height/41)
+  .applyAxisAngle(axis,tower.yaw).add(new T.Vector3(tower.x,tower.y,tower.z))
  const ray=new T.Raycaster(observer,target.clone().sub(observer).normalize())
  const hit=ray.intersectObject(terraces)[0]
- assert.ok(hit&&hit.object.parent===top&&hit.point.distanceTo(target)<.6)
+ assert.ok(hit&&hit.object.parent===top&&hit.point.distanceTo(target)<.6,JSON.stringify([hit?.point,target]))
 }
-footprints.push({x:tower.x,y:tower.y+4,z:tower.z-9.5,width:12,length:16,height:10})
+// Include the southern lock and the embedded edges of its flange.
+footprints.push({x:tower.x,y:tower.y,z:tower.z-.12,width:17,length:17,height:tower.height+.12})
+// Only the overhead head extends beyond the threshold. The 680 mm
+// housing is centred 8.92 m out on the cantilever at 3.859 m high.
+footprints.push({x:tower.x,y:tower.y-8.92,z:tower.z+3.69,width:1.73,length:.68,height:.29})
 for(const r of p.terraceRacks){
  const bottom=Math.min(...[-1,1].map(s=>futureGround(r.x+s*(r.width/2-1),r.y)))-.2
  footprints.push({...r,z:bottom,height:r.z+r.height-bottom})

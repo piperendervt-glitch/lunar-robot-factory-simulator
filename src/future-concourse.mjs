@@ -57,7 +57,8 @@ function legs(plan){
  for(const q of plan.hubs)group(pos(q),0,()=>{
   const h=q.z-plan.elevation(q.x,q.y)
   C(0,0,-h/2,1.712,h+.24,edge,12)
-  lathe([[-2.19,1.43],[-1.81,2.61],[-.95,3.13],[1.16,3.13],[2.08,2.223],[2.42,.97],[2.42,0]],white,20)
+  // Metal base below the fired chamber skirt at z = -0.95.
+  lathe([[-2.19,1.43],[-1.81,2.61],[-.95,3.13]],white,16)
   for(const z of [-1.16,1.08])C(0,0,z,3.165,.197,steel,20)
   C(0,0,2.51,1.073,.197,dark,12)
   // Outboard pressure lock. Close against a round seal and a dog wheel.

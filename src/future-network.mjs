@@ -49,7 +49,7 @@ export function freightLine(stop,factory){
 }
 
 export function utilities(p,ground){
- const links=[],hubs=[],supports=[],lamps=[]
+ const links=[],hubs=[],elbows=[],supports=[],lamps=[]
  const node=(x,y,z)=>({x,y,z})
  const junction=(x,y,z)=>{
   const a=node(x,y,z)
@@ -65,7 +65,7 @@ export function utilities(p,ground){
   const count=Math.ceil(length/10)
   for(let i=1;i<count;i++){
    const q=at(i/count)
-   if(abs(q.x-590)<6.5)continue
+   if(abs(q.x-590)<6.5||abs(q.y+1987)<8.5)continue
    supports.push({...q,base:ground(q.x,q.y)})
   }
  }
@@ -80,7 +80,15 @@ export function utilities(p,ground){
    const first=row[0],port=(o,s)=>node(o.x+s*7.7,o.y,o.z+(o===homes[6]?6.5:4.25))
    // Branch through the wall at the spring line of the cylindrical roof.
    const next=junction(j===2&&side>0?642:x,first.y,first.z+(side<0||j===2?9:5.1))
-   pipe(last,next)
+   // Span the full depot aisle with a raised chord for the 8 m
+   // straddle carriers. Keep both piers beyond the swept paths.
+   if(j===1){
+    const south=node(x,-1996.5,-170),north=node(x,-1977.5,-170)
+    const approach=node(x,-2019,side===1?-181.8:-181)
+    elbows.push(approach,south,north)
+    pipe(last,approach);pipe(approach,south);pipe(south,north);pipe(north,next)
+    for(const q of [south,north])supports.push({...q,base:ground(q.x,q.y)})
+   }else pipe(last,next)
    pipe(next,port(first,-side))
    for(let i=1;i<row.length;i++)pipe(port(row[i-1],side),port(row[i],-side))
    last=next
@@ -88,17 +96,19 @@ export function utilities(p,ground){
  }
  const mast=(x,y)=>lamps.push({...node(x,y,ground(x,y)),height:13.5,watts:30000})
  for(const [x,y] of [[620,-2194],[690,-2199],[589,-2181],[732,-2140],[552,-2130],
-  [479,-1788],[548,-1787],[652,-1784],[747,-1785],[553,-2098],
-  [554,-2057],[491,-2070],[455,-2067],[714,-2010],[752,-2070],
+  [479,-1788],[548,-1787],[652,-1784],[747,-1785],[561,-2098],
+  [554,-2057],[497,-2070],[435,-2067],[714,-2010],[772,-2064],
   [583,-2005],[607,-1959],[667,-1953],[779,-1980],[427,-1982],
-  [472,-1932],[550,-1993],[690,-1931],[754,-1930],[602,-1894],
-  [452,-1866],[519,-1860],[560,-1889],[634,-1868],[712,-1860],[774,-1857],
-  [558,-2109],[494,-2109],[424,-2109],[361,-2060],[361,-1976],[361,-1810],
+  [458,-1929],[550,-2000],[690,-1931],[754,-1930],[602,-1894],
+  [452,-1866],[519,-1860],[567,-1891],[634,-1868],[712,-1860],[774,-1857],
+  [560,-2109],[497,-2109],[424,-2109],[361,-2060],[361,-1976],[361,-1810],
   [361,-1669],[326,-1541],[181,-1494]])mast(x,y)
- // Keep the pedestrian approach lit from the west of the crossing.
- lamps[0].aimX=12
- lamps[0].aimY=-3
  const pairs=[{x:634,y:-2199,task:'carry'},{x:667,y:-2164,task:'signal'}]
+ // Centre the west flood on the walking route between the passenger
+ // step and the tool carriers. The illumination grid uses whole metres.
+ const west=lamps[0]
+ west.aimX=Math.round(.5*(pairs[0].x+p.stop.x-p.car.width/2)-west.x)
+ west.aimY=Math.round(.5*(pairs[0].y+p.stop.y)-west.y)
  // Local inspector stations and occupied seats. The viewer is the
  // observation point on the right rear seat and has no extra suit.
  const teams={
@@ -108,5 +118,5 @@ export function utilities(p,ground){
  }
  const seam=links[0].at(20/links[0].length)
  const welder={...node(seam.x,seam.y-7,ground(seam.x,seam.y-7)),seam}
- return {links,hubs,supports,lamps,pairs,teams,welder}
+ return {links,hubs,elbows,supports,lamps,pairs,teams,welder}
 }

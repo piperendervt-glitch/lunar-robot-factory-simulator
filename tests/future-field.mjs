@@ -62,8 +62,8 @@ function check(pov,density,focus=pov){
    }
   }
  })
- assert.equal(panels.size,600)
- assert.equal(poles.size,600)
+ assert.equal(panels.size,610)
+ assert.equal(poles.size,610)
  assert.deepEqual(poles,panels)
  const hull=lander.children.filter(q=>q.visible)
  assert.equal(hull.length,1)
@@ -103,7 +103,7 @@ const small=SUPPLY.small,tli=launcherPayload(p.lander.booster)
 near(tli*small.landed/small.tli-60-.2*tli,p.lander.cargo)
 near(Math.cbrt(p.lander.booster/small.booster),p.lander.scale)
 assert.ok(p.lander.height>10)
-assert.equal(p.towers.length,600)
+assert.equal(p.towers.length,610)
 for(const [i,t] of p.towers.entries()){
  assert.equal(t.row,Math.floor(i/100))
  if(i%100)near(t.x,p.towers[i-1].x-60)

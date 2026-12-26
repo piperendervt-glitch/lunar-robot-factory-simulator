@@ -28,11 +28,12 @@ import {convoy} from './future-traffic.mjs'
 import {factories} from './future-factory.mjs'
 import {shells} from './future-shell.mjs'
 import {terraceBuildings} from './future-retaining.mjs'
+import {growingHouses} from './future-dome.mjs'
 import {machines} from './future-machines.mjs'
 import {ports} from './future-ports.mjs'
 import {field} from './future-field.mjs'
 import {plan,futureGround,rideAt,cleared} from './future-plan.mjs'
-import {lunarSky} from './future-sky.mjs'
+import {lunarSky,distantPhase,earthDistance} from './future-sky.mjs'
 import {distanceFromTrail} from './future-relief.mjs'
 import {firedRoad} from './future-road.mjs'
 import {sunPatches,apronLight} from './future-apron-light.mjs'
@@ -123,13 +124,14 @@ function limitTourDepth(terrain,origin,sun){
  }
 }
 
-export function futureView({renderer,hardware,landscape,stars,detector,expose,viewport,detail}){
+export function* futureView({renderer,hardware,landscape,stars,detector,expose,viewport,detail}){
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(58,1,.055,13000)
  scene.userData.lensHood=true
  scene.background=new T.Color(0)
  camera.up.set(0,0,1)
  const helmet=helmetView(scene,renderer)
  const entry={x:plan.airlock.x-5,y:plan.airlock.y+1.65}
+ yield
  const ground=landscape(scene,futureGround,entry),soil=photoSoil(ground.terrain.material)
  // Dry fines: 0.12 at normal incidence for a map of mean 0.58.
  ground.terrain.material.color.setRGB(.21,.207,.201)
@@ -148,13 +150,8 @@ export function futureView({renderer,hardware,landscape,stars,detector,expose,vi
  let lastPair=-Infinity,nearTurn=false
  let parkedQuality,parkedTime=-Infinity
  const {earth}=ground
- earth.material.uniforms.uSun.value.copy(direction)
- earth.material.uniforms.uGain.value=SENSOR*.3
- // The night-side urban return of the orbital close-up overwhelms a
- // narrow crescent at this phase on the surface. Mask that return only.
- earth.material.fragmentShader=earth.material.fragmentShader.replace('uGain*c,1.',
-  'uGain*c*mix(.045,1.,smoothstep(-.035,.04,dot(a,uSun))),1.')
- earth.scale.setScalar(11)
+ distantPhase(earth,s,SENSOR)
+ yield
  const fieldLight=bounceField(renderer,scene,sun,futureGround,direction,plan)
  // Both the surveyed rock samples and their distant substitutes share
  // the film response of the fines around them on this excursion.
@@ -178,26 +175,33 @@ export function futureView({renderer,hardware,landscape,stars,detector,expose,vi
   mesh.castShadow=mesh.receiveShadow=true
   return mesh
  }}
+ yield
  const lock=airlock(plan.airlock,kit),auto=tourCar(plan.car,kit)
  const drive=scene.userData.drive={root:auto.root,radius:plan.car.radius}
  const traffic=convoy(scene,site,kit,place)
  drive.lead=traffic.fleet.children[0]
  kit.lock=lock.root
+ yield
  const works=factories(plan,kit)
  scene.add(works.root)
  const base=shells(plan,kit),equipment=machines(plan,kit)
+ yield
  const terraces=terraceBuildings(plan,kit)
- scene.add(terraces.root)
+ const domes=growingHouses(plan,kit)
+ scene.add(terraces.root,domes)
+ yield
  const sunlight=sunPatches(direction,fieldLight.survey,[
-  terraces.root,...base.root.children.map(unit=>unit.children[1]),
+  terraces.root,domes,...base.root.children.filter(unit=>unit.isGroup).map(unit=>unit.children[1]),
   works.root.getObjectByName('stage4'),works.root.getObjectByName('shed')
  ])
  fieldLight.facades(sunlight.patches)
  const levels=apronLight(fieldLight.survey,plan,sunlight)
  const bankDisc=firedRoad(ground.terrain,plan,direction,fieldLight.sheets,levels)
+ yield
  const docks=ports(plan,kit)
  const power=field(plan,kit)
  const flood=streetlights(plan,kit)
+ yield
  const signs=stationSigns(plan,kit,renderer)
  const village=[concourse(plan,kit),crew(plan,kit),railway(plan,kit),haul(plan,kit),signs]
  for(const part of village)scene.add(part.root)
@@ -213,6 +217,7 @@ export function futureView({renderer,hardware,landscape,stars,detector,expose,vi
  Object.assign(models,{shells:base.root,equipment:equipment.root,docks:docks.root})
  models.field=power.root
  models.terraces=terraces.root
+ models.domes=domes
  models.concourse=village[0].root;models.crew=village[1].root
  models.train=village[2].root;models.haul=village[3].root
  models.signs=signs.root
@@ -261,7 +266,7 @@ export function futureView({renderer,hardware,landscape,stars,detector,expose,vi
   flood(eye,frame,g)
   traffic.update(eye,frame,g,lod,motion,drive.onboard)
   works.update(eye,frame,g)
-  base.update(eye,frame,g,lod)
+  domes.userData.update(eye)
 
   equipment.update(eye,frame,g,lod)
   docks.update(eye,frame,g)
@@ -269,6 +274,12 @@ export function futureView({renderer,hardware,landscape,stars,detector,expose,vi
   else camera.rotation.set(Math.PI/2+u.alt,0,u.az,'ZXY')
   camera.aspect=innerWidth/innerHeight
   camera.updateProjectionMatrix()
+  // Use one eye's native height and vertical projection for both eyes,
+  // including asymmetric XR frusta. A flat preview uses the canvas.
+  const lens=renderer.xr.isPresenting&&renderer.xr.getCamera().cameras[0]
+  const pixelsPerRad=lens?.viewport?.w?lens.viewport.w*lens.projectionMatrix.elements[5]/2:
+   renderer.domElement.height*camera.projectionMatrix.elements[5]/2
+  base.update(eye,frame,g,lod,pixelsPerRad)
   const goal=flat?.focus?V(...flat.focus):eye.clone()
   goal.z=futureGround(goal.x,goal.y)+2
   power.update(eye,frame,g,goal)
@@ -279,9 +290,14 @@ export function futureView({renderer,hardware,landscape,stars,detector,expose,vi
   if(scanLevel(g))bankDisc(ground)
   depthLimit(g)
   if(__QA__)performance.measure('tour terrain',{start:terrainTime,end:performance.now()})
-  earth.position.set(...s.earthDir).multiplyScalar(11000).add(eye)
+  earth.position.set(...s.earthDir).multiplyScalar(earthDistance).add(eye)
   sun.target.position.copy(goal)
-  sun.position.copy(goal).addScaledVector(direction,600)
+  // For an elevated observer the ground is outside the narrow
+  // shadow window. Centre it on the near field along the view axis.
+  if(eye.z>goal.z+7){
+   camera.getWorldDirection(sun.target.position).multiplyScalar(18).add(eye)
+  }
+  sun.position.copy(sun.target.position).addScaledVector(direction,600)
   maps(direction,true,g)
   const path=Math.max(0,(start.x+start.length/2-eye.x)/direction.x)
   const visible=!inside||Math.abs(eye.y-start.y+direction.y*path)<2.35*door&&eye.z-start.z+direction.z*path<4.54
@@ -399,14 +415,13 @@ export function futureView({renderer,hardware,landscape,stars,detector,expose,vi
   // On the platform a stationary observer has an identical far projection.
   // The train moves under 8.8 cm in 40 ms, less than a third of
   // a distant texel (at least 29 cm). Reuse each fresh map just
-  // once. The near map, stills and seeks always get current depth.
+  // for up to 40 ms. The near map, stills and seeks get current depth.
   const parked=!renderer.xr.isPresenting&&frame.stopped&&!u.freeze&&!u.camera&&
    u.graphics.distance>=600&&u.graphics.shadow>=2&&distantSun.castShadow
   if(parked){
    const age=frame.time-parkedTime
    if(parkedQuality===u.graphics&&age>0&&age<.040&&previousTarget.equals(sun.target.position)){
     reuse=distantSun.shadow
-    parkedTime=-Infinity
    }else parkedTime=frame.time
    previousTarget.copy(sun.target.position)
    parkedQuality=u.graphics

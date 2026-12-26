@@ -3,13 +3,16 @@
 import * as T from 'three'
 import {box as B,cyl as C,rod as R,group,tilt} from './mesh.mjs'
 import {solarBox} from './future-batches.mjs'
+import {processing} from './future-processing.mjs'
 import {skyline} from './future-skyline.mjs'
 import {SENSOR} from './exposure.mjs'
 import {terracePower} from './future-solar.mjs'
 import {facades} from './future-facade.mjs'
 import {hangars,loadingBay} from './future-hangars.mjs'
 import {solarShader} from './shadows.mjs'
-import {serviceCourt} from './future-terraces.mjs'
+import {serviceCourt,shelfLevels,envelope} from './future-terraces.mjs'
+import {profileEdges,structuralFinish} from './future-cladding.mjs'
+import {laneLights} from './future-lane-lights.mjs'
 
 const iron='343639',steel='686b6a',aluminium='a8aaa9',soot='232529',dust='52514d'
 const cast=['50514f','535453','4d4e4d','52514e','555452','4b4c4c']
@@ -26,6 +29,7 @@ export function bays(plan){
    lift:q.tier===1?(x===685||x===607?5:open<.47?0:open<.71?sample()*3.6+.2:5):0,
    panel:sample(),lights:sample(),kit:sample()})
  }
+ for(const bay of rows)if(bay.q.tier===1&&[448,516,578].includes(bay.x)){bay.lift=5;bay.kit=.4}
  for(const bay of rows)bay.available=bay.lift===5&&bay.kit<.65&&bay.x!==685
  return rows
 }
@@ -86,6 +90,14 @@ function baffles(q,bottom){
    if(hi-lo<7)continue
    B(u,a-depth/2,(hi+lo)/2,.59,depth,hi-lo,iron)
    B(u,a-depth,(hi+lo)/2,.76,.72,hi-lo,'424341')
+   for(let j=0;j<2;j++){
+    const line=a-depth*(.24+.45*j)
+    C(u+.537,line,(hi+lo)/2,.151,hi-lo-.32,j?iron:steel,7)
+    for(let v=lo+.91;v<hi;v+=5.3){
+     C(u+.537,line,v,.19,.164,iron,7)
+     B(u+.37,line,v,.238,.49,.29,steel)
+    }
+   }
    for(let v=lo+.6;v<hi;v+=5.3){
     B(u,a-depth/2,v,.86,depth+.29,.24,dust)
     B(u,a-depth-.33,v,.92,.16,.31,steel)
@@ -139,13 +151,35 @@ function industrial(q){
    B(x+s*(w+width)/4,a+depth/2,mid,(w-width)/2,depth,span,tile)
    for(let i=0;i<3;i++){
     const u=x+s*(width/2-1.41),v=a+1.56+i*1.34
-    R([u,v,z+low],[u,v,z+high],.44,i===0?steel:iron,9)
-    for(const level of [low+1,high-2])C(u,v,z+level,.56,.43,dust,9)
+    R([u,v,z+low],[u,v,z+high],.44,i===0?steel:iron,12)
+    for(let level=low+1;level<high;level+=5.4){
+     C(u,v,z+level,.54,.22,iron,12)
+     B(u+s*.79,v,z+level,1.38,.52,.35,iron)
+     for(const t of both)B(u+s*(.68+t*.27),v-.3,z+level,.093,.09,.093,steel)
+    }
    }
   }
   const lift=low+span*.52
   B(x,a+depth/2,z+lift,width,depth,.62,iron)
   B(x,a+.15,z+lift+.25,width,.69,.51,steel)
+  // Header connections lie behind the service walk. Set the chain
+  // block off-centre so the operator can still use the inspection deck.
+  const deck=z+high-6.4
+  B(x,a+4,deck,width,1.86,.22,steel)
+  for(let i=-4;i<=4;i++)B(x+i*2,a+3.12,deck+.59,.072,.072,1.19,iron)
+  for(const h of [.59,1.17])B(x,a+3.12,deck+h,width,.078,.076,steel)
+  for(let i=0;i<5;i++){
+   const v=deck+1.86+.57*i,t=a+depth-1.5
+   R([x-9,t,v],[x+9,t,v],.225,i===1?'654228':steel,9)
+   for(const s of [-6,-2,5])R([x+s,t,v],[x+s+.19,t,v],.282,iron,9)
+  }
+  B(x,a+2,z+high-.44,width,.68,.8,iron)
+  B(x+2,a+2,z+high-1.12,2.47,1.39,.76,'82471d')
+  for(const s of both){
+   R([x+2+s*.74,a+2,z+high-1.32],[x+2+s*1.13,a+2,deck-2.31],.048,steel,6)
+   B(x+2+s*1.13,a+2,deck-2.77,.16,1.91,1.89,iron)
+  }
+  B(x+2,a+2,deck-2.77,3.18,1.84,1.78,'414840')
   for(let j=-2;j<=2;j++){
    B(x+j*3.11,a+depth-2.33,z+low+2.35,2.69,3.86,4.66,iron)
    for(let k=0;k<5;k++)B(x+j*3.11,a+depth-4.32,z+low+.71+k*.8,2.37,.44,.26,dust)
@@ -198,6 +232,8 @@ function industrial(q){
 function observation(plan,kit){
  const windows=kit.mesh(()=>{
   for(const q of plan.terraces){
+   const court=serviceCourt(q)
+   if(court)for(const s of [-1,0,1])B(q.x+s*6,front(q)+court.depth-2,q.z+court.high-.83,1.4,.47,.19,'ffebcb')
    if(q.tier===1||q.height<16||loadingBay(q))continue
    const {x,width:w,height:h}=q,s=x%4>1?1:-1
    const z=q.z+h-4.41
@@ -226,23 +262,67 @@ function tankFarm(plan){
   for(let j=0;j<2;j++)R([x-w/2,y-r-.24,z+.52+j*.37],[x+w/2,y-r-.24,z+.52+j*.37],.15,j?steel:iron,6)
  }
 }
+// Sun shields on the exposed return. Leave a passage between the
+// pipe shoes and the back of each shield for inspection and repair.
+function pipeChase(q,neighbor){
+ const w=q.width,a=front(q),side=q.x+w/2
+ const span=neighbor?front(neighbor)-a:q.length
+ const short=span>=6||!neighbor
+ const d=short?Math.min(q.length,span):q.length,b=a+d
+ const z=short?q.z:Math.max(q.z,neighbor.z+neighbor.height+1)
+ const h=q.z+q.height-z
+ if(h<6)return
+ const rise=h/Math.max(2,Math.round(h/7.5))
+ const offset=(q.x%5)*.031
+ const lines=q.hangar?4:3
+ for(let j=0;j<lines;j++){
+  const v=a+d*(q.hangar?.72:.38)+j*.63
+  C(side+.68,v,z+h*.48,.238,h*.94,j%3?iron:steel,8)
+  for(let t=1;t<h*.94;t+=5.73){
+   C(side+.68,v,z+t,.295,.16,dust,8)
+   B(side+.28,v,z+t,.47,.22,.22,iron)
+  }
+ }
+ for(let k=0;k<h/rise;k++){
+  const level=z+k*rise
+  const reach=1.2+.63*((q.x+k)%4)
+  const v=a+.37*d
+  B(side+.51,v,level+.16,.91,.72*d,.31,iron)
+  B(side+.95,v,level+.42,.14,.72*d,.26,steel)
+  const shift=(q.x+k)%3===2?3.64:1.23
+  B(side+reach/2,a+shift,level+rise*.5,reach,.23,rise,iron)
+  B(side+reach,a+shift,level+rise*.51,.22,.36,rise*.95,dust)
+  for(let i=0;i<3;i++){
+   const u=level+.93+i*.51
+   R([side+.43,a,u],[side+.43,b,u],.164,i===2?'7c786f':steel,7)
+   for(let t=2.1+offset;t<d;t+=4.91)R([side+.43,a+t,u],[side+.43,a+t+.17,u],.206,iron,7)
+  }
+  // Edge lips of the staggered cooling panels cast shadows across
+  // the next panel at low solar elevations.
+  if((q.x+k)%3!==1){
+   const y=a+d*.61
+   B(side+.38,y,level+rise*.58,.57,d*.35,rise*.46,iron)
+   for(let j=-2;j<=2;j++)B(side+.74,y,level+rise*.58+j*.66,.58,d*.35+.11,.16,steel)
+  }
+ }
+}
 function structure(plan,cells){
+ processing(plan)
+ laneLights(plan,false)
  for(const q of plan.terraces){
   const {x,y,z,width:w,length:d,height:h,tier}=q
   const a=front(q),roof=z+h
   B(x,y,z-4.12,w,d,8.21,dust)
   B(x,y,z-.21,w,d+.35,.42,'807e77')
   B(x,a-.46,z-1.34,w+1,.94,2.6,'756e66')
+  if(tier>1&&h>15)
+   pipeChase(envelope(q),plan.terraces.find(r=>r.tier===tier&&r.x-r.width/2===x+w/2))
   // Work levels below the suspended loading floor. No backing plates
   // in front of the clear opening or the two travel rails.
   if(h>=35){
    const bottom=h-(loadingBay(q)?23:12)
    baffles(q,bottom)
-   const levels=Math.max(1,Math.floor(bottom/8))
-   for(let j=0;j<levels;j++){
-    if(omitShelf(q,j))continue
-    const landing=z+bottom-(j+.4)*bottom/levels
-    const shelf=2.49+((x+7*j)%4)*.62
+   for(const {z:landing,reach:shelf} of shelfLevels(q)){
     B(x,a-.54*shelf,landing,w,1.16*shelf,.69,iron)
     B(x,a-1.13*shelf,landing+.28,w,.33,.28,steel)
     for(const t of [.82,1.47])B(x,a-1.1*shelf,landing+t,w,.081,.083,steel)
@@ -256,11 +336,49 @@ function structure(plan,cells){
     }
    }
   }
+  if(tier>1&&h>14){
+   const period=3*(2+x%2)
+   for(let i=1;i*period<w;i++){
+    const u=x-w*.5+period*i
+    const bottom=z+(i%2?1.47:4.11),top=roof-(q.hangar?23.8:9)
+    if(top-bottom<5||serviceCourt(q)&&Math.abs(x-u)<10)continue
+    // The side of a deep web needs stiffeners as well as end flanges.
+    const stand=1.13+(i%3)*1.2
+    if(stand>2){
+     B(u+.142,a-stand*.57,(top+bottom)/2,.175,.235,top-bottom,steel)
+     for(let t=bottom+1.01;t<top;t+=3.4){
+      B(u+.14,a-stand*.81,t,.166,.82,.57,iron)
+      B(u+.238,a-stand*.81,t,.091,.69,.32,(t-bottom<2)?'80502e':dust)
+     }
+    }
+    B(u,a-stand/2,(top+bottom)/2,.185,stand,top-bottom,iron)
+    B(u,a-stand,(top+bottom)/2,.36,.327,top-bottom,dust)
+    for(let v=bottom+.55;v<top;v+=3.4){
+     B(u,a-stand*.52,v,.58,stand+.48,.136,steel)
+     B(u+.29,a-stand,v,.15,.27,.28,iron)
+    }
+   }
+  }
   if(loadingBay(q))continue
-  if(tier!==1){industrial(q);continue}
+  if(tier!==1){industrial(envelope(q));continue}
   B(x,a+d-.30,z+h*.5,w,.6,h,dust)
   B(x,y,roof-.25,w,d,.5,cast[Math.floor(x)%6])
-  B(x,y-.26,roof-.08,w+.24,d+.74,.2,aluminium)
+  // Shallow laps in the pressure-free garage roof retain a line
+  // of dust on the uphill lip. Keep the inspection strip clear.
+  const courses=Math.ceil(d/2.8),pitch=d/courses
+  for(let j=0;j<courses;j++){
+   const line=a+(j+.5)*pitch
+   for(let k=0;k<w/6;k++){
+    const u=x+.5*(6-w)+6*k
+    const tint=['756f65','6b685f','78756b','64645e'][(k+3*j+Math.floor(x))%4]
+    B(u,line,roof-.035,5.974,pitch-.02,.097,tint)
+    B(u,line+.5*pitch-.041,roof+.02,5.98,.08,.06,'807b70')
+   }
+  }
+  for(let j=1;j<w;j+=.74){
+   const u=x-w/2+j,v=a+2.71+.24*Math.sin(j*.46)+(Math.floor(j/.74)%2?.12:-.12)
+   B(u,v,roof+.019,.297,.143,.019,'4a4944')
+  }
   B(x,y,z+(h+5.04)/2,w,d-.12,h-5.04,iron)
   B(x,a-.13,z+5.39,w,.88,.74,dust)
   B(x,a-.71,z+5.86,w+.14,1.82,.25,steel)
@@ -299,8 +417,8 @@ function fittings(root,kit,cells){
  const stands=[],flights=[],trays=[],stacks=[],tanks=[]
  for(const {q,x,y,z,i,h,kit:k,panel} of cells){
   if(q.tier===1){
-   if(i%2)flights.push([x+2.87,y,z])
-   if(k<.3)stacks.push([x-1.7,y-2.4,z])
+   if(i%2)flights.push([x+2.87,y+7,z+h])
+   if(k<.3)stacks.push([x-1.7,y+6,z+h])
    if(panel>.68&&q.extra>=4)stands.push([x,y+5,z+h,q.extra/8.3])
    else if(k>.52&&q.extra>=3)tanks.push([x,y+4,z+h,q.extra/5])
   }
@@ -309,7 +427,7 @@ function fittings(root,kit,cells){
  }
  // Spare cartridges tucked into the interstices of the eastern tanks.
  for(const q of new Set(cells.map(c=>c.q)))if(q.tier===1&&q.x>650){
-  for(const u of [-1,1])stacks.push([q.x+u*(.5*q.width-1.53),front(q)-2.81,q.z])
+  for(const u of [-1,1])stacks.push([q.x+u*(.5*q.width-1.53),front(q)+9.81,q.z+q.height])
  }
  copies('pipe-gallery',trays,()=>{
   for(const x of [-2.95,.05]){
@@ -432,7 +550,7 @@ function workshops(cells){
  }
 }
 
-function serviceLighting(root,kit,cells){
+function serviceLighting(root,kit,cells,plan){
  const lit=cells.filter(a=>a.q.tier===1)
  const sculpt=solarBox(kit.mesh(()=>{
   workshops(lit)
@@ -478,6 +596,7 @@ function serviceLighting(root,kit,cells){
  sculpt.name='service-shops'
  root.add(sculpt)
  const lamps=kit.mesh(()=>{
+  laneLights(plan,true)
   for(const {x,y,z,lights,lift,panel} of lit){
    B(x+.98,y-.79,z+5.39,2.07,.055,.14,'fff2cf')
    if(lift)for(const s of both)B(x+.81*s,y+4.86,z+4.653,.58,3.06,.065,'ffdc9a')
@@ -505,9 +624,14 @@ export function terraceBuildings(plan,kit){
  const walls=add('retaining-walls',()=>structure(plan,cells))
  const skin=walls.material=new T.MeshStandardMaterial({vertexColors:true,roughness:.88})
  skin.defines.PLANE_RECEIVER=1
- skin.onBeforeCompile=sh=>solarShader(sh)
+ if(kit.scans)profileEdges(walls.geometry,plan.terraces)
+ kit.slabs?.push(skin)
+ skin.onBeforeCompile=sh=>{
+  solarShader(sh)
+  if(skin.defines.SURFACE_SCANS)structuralFinish(sh,kit.scans)
+ }
  fittings(root,kit,cells)
- serviceLighting(root,kit,cells)
+ serviceLighting(root,kit,cells,plan)
  if(typeof document!=='undefined')root.add(facades(cells,kit))
  root.add(skyline(plan,kit),terracePower(plan,kit),hangars(plan.terraces,kit),observation(plan,kit))
  // Fixed survey coordinates, including the batched fittings. The eye

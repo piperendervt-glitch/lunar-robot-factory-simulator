@@ -172,6 +172,7 @@ function touches(a,b){
  if(k==='lock'&&j==='hub')return q===r
  if(k==='road'){
   if(j==='road')return true
+  if(r.transit&&q===p.roads[3])return abs(r.x-a.x)<.01&&r.width+2<=p.road.width
   if(r===p.airlock)return q===p.route&&abs(a.y-r.y)<.1
   if(j==='rail'){
    const c=p.rail.crossing

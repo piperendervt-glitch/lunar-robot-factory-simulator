@@ -3,6 +3,8 @@
 import * as T from 'three'
 import {group,tilt,along,box as B,rod as R,cyl as C} from './mesh.mjs'
 import {both,tau,beam,ring,cable,steel,alloy,white,edge,foil,seal,dark,rim,drum,wheel} from './heavy-geometry.mjs'
+import {pressureLock,lockLights,entryPane,handling} from './future-hatch.mjs'
+import {lockTopLm,lockSideLm} from './future-hatch-spec.mjs'
 import {pressureTube} from './future-airlock.mjs'
 import {hoist} from './future-machines.mjs'
 import {model} from './assemblies.mjs'
@@ -407,20 +409,25 @@ function strips(p){
 function fittings(root,plan,mesh){
  const ports=[],bank=new Map(),r=plan.rovers[0]
  for(const p of [...plan.homes,...plan.greenhouses]){
-  if(!p.opening)continue
+  if(!p.opening&&!p.building)continue
   const greenhouseEnd=!!p.diameter
   const f=frame(root,p,greenhouseEnd?'greenhouseEnd':'vestibule')
   const y=-p.length/2
-  const rover=plan.rovers.find(q=>q.x===p.x&&Math.abs(q.y-p.y-y)<10)
+  const rover=p.rover&&plan.rovers.find(q=>q.x===p.x&&Math.abs(q.y-p.y-y)<10)
   const d=rover?p.y+y-rover.y-rover.length/2:2.973
   const key=greenhouseEnd?'plant':rover?'dock':'free'
   if(!bank.has(key)){
-   const pattern=fine=>mesh(()=>greenhouseEnd?plantEnd(p,fine):vestibule(p,r,d,fine))
+   const pattern=fine=>mesh(()=>greenhouseEnd?plantEnd(p,fine):rover?vestibule(p,r,d,fine):pressureLock(fine))
    bank.set(key,{body:pattern(false),near:pattern(true),
     tube:greenhouseEnd?mesh(()=>greenhouse(p)):null,
-    lens:greenhouseEnd?mesh(growLight,false,0xffac80,.195):mesh(()=>{
+    lens:greenhouseEnd?mesh(growLight,false,0xffac80,.195):!rover?mesh(lockLights,false,0xfff4e1,lockTopLm/(Math.PI*1.48*.46*136000)):mesh(()=>{
      for(const s of both)B(s*1.571,-2.861,3.578,.527,.086,.195,'ffffff')
     },false,0xffeed4,.58)})
+   if(key==='free'){
+    const {near,lens}=bank.get(key)
+    handling(near.geometry)
+    entryPane(lens.material,SENSOR/136000)
+   }
   }
   const a=bank.get(key)
   const part=add(f,a.body.clone(),0,y)
@@ -517,6 +524,22 @@ function lighting(plan,root,hall,mesh,kit){
   add(root,mesh(()=>B(.125,0,-.403,.632,.948,.082,white),false,0xedf5ff,.92),x,y,z,a)
  }
  return (eye,t,aim)=>{
+  // Three live spot slots. Combine the three diffusers of a side
+  // bracket into one source at their centroid. The cubic penumbra
+  // integrates to half the cosine interval between the inner and
+  // outer cones. aim() measures intensity in solar units.
+  for(const h of plan.homes){
+   if(h.rover)continue
+   const {x,z}=h,y=h.y-h.length/2
+   const range=Math.hypot(eye.x-x,eye.y-y+5,eye.z-z-2)
+   if(range>=26)continue
+   const power=(lm,a)=>lm*Math.min(1,(26-range)/6)/
+    (136000*Math.PI*(2-Math.cos(a)-Math.cos(.35*a)))
+   aim(0,root,x,y-8.92,z+3.69,x,y-7.21,z+1.18,0xfff4e1,power(lockTopLm,.78),.78,12)
+   for(const s of both)
+    aim(s<0?1:2,root,x+s*3.23,y-3.313,z+2.28,x+s*1.79,y-3.04,z+1.96,0xfff4e1,power(lockSideLm,1.13),1.13,10)
+   return true
+  }
   const d=eye.distanceTo(hall.position)
   if(d>=116&&d<194&&kit.street){
    // Keep the inspection bay lit through the open door from the stop.
@@ -577,6 +600,12 @@ export function ports(plan,kit){
  },false,0xff8124,.51))
  const inspector=suitModel({far:true,person:5})
  const team=plan.teams.hall.map(q=>add(hall,inspector.clone(),...q))
+ const lobby=plan.homes[0]
+ const entrants=[[-.34,-6.47,.211,-.29],[.56,-7.89,0,.51]].map(([x,y,z,a])=>{
+  const o=add(root,inspector.clone(),lobby.x+x,lobby.y-lobby.length/2+y,lobby.z+z,a)
+  o.name='boarder'
+  return o
+ })
  const observer=new T.Vector3()
  function update(eye,frame,g){
   rooms(eye,g)
@@ -591,6 +620,7 @@ export function ports(plan,kit){
   floor.visible=d<(g.density?217:121)
   cargo.visible=d<(g.tourVR?91:g.density?217:121)
   tender.visible=d<90
+  for(const o of entrants)o.visible=eye.distanceToSquared(o.position)<85**2
   for(const o of team){
    observer.addVectors(hall.position,o.position)
    o.visible=eye.distanceToSquared(observer)<(g.density?158:83)**2

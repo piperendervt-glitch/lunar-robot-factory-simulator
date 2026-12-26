@@ -7,6 +7,7 @@ import {lunarSky} from '../src/future-sky.mjs'
 import {suspension,localFrame} from '../src/future-suspension.mjs'
 import {seatedEye} from '../src/future-car.mjs'
 import './future72-horizon.mjs'
+import './future72g-links.mjs'
 
 const {abs,cos,sin,atan,atan2,hypot,max,PI}=Math,deg=180/PI
 const near=(a,b,tol=1e-6)=>assert.ok(abs(a-b)<=tol,[a,b,tol].join(' '))

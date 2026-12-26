@@ -7,6 +7,12 @@ import {exposureMotion,motionShader} from './shutter.mjs'
 import {SENSOR,adapt,histogram,exposureTarget,meterSize,response,defaultOptics} from './exposure.mjs'
 
 const unit=SENSOR.toFixed(1)
+// The integral of a triangular one-pixel reconstruction filter over
+// the central pixel and the two neighbours is [1/8, 3/4, 1/8]. The
+// separable 2-D filter assigns 9/16 to the centre, 3/32 to each face
+// and 1/64 to each corner. Transfer from intense sources is additive
+// in linear light, independently of the print's tone curve.
+export const photosite={centre:9/16,side:3/32,corner:1/64,white:1/Math.PI,leak:.00078}
 const common=`
 uniform sampler2D frame;
 uniform sampler2D zMap;
@@ -183,8 +189,19 @@ vec3 scatterAt(vec2 p,vec2 offset,float scale,vec3 core){
  vec3 sum=sampleAt(p+pitch*offset)+sampleAt(p-pitch*offset)+sampleAt(p+pitch*b)+sampleAt(p-pitch*b);
  return printFilm(sum*(.25*scale)+core);
 }
+// Even white diffuse stock facing the sun reaches only E / pi.
+// Take only the excess radiance for the weak outer scatter lobe.
+vec3 sourceExcess(vec3 v){
+ return v*max(0.,1.-${photosite.white.toFixed(8)}/max(.0001,luminance(v)));
+}
+vec3 scatterWing(vec2 p){
+ vec2 a=vec2(2.71,.89),b=vec2(-a.y,a.x);
+ return ${(.25*photosite.leak).toFixed(8)}*(sourceExcess(sampleAt(p+pitch*a))+sourceExcess(sampleAt(p-pitch*a))
+      +sourceExcess(sampleAt(p+pitch*b))+sourceExcess(sampleAt(p-pitch*b)));
+}
 void main(){
  vec3 c=photograph(uvFrame);
+ vec3 scatterLight=vec3(0.);
  float y=luminance(c);
  vec2 h=vec2(4.5*pitch.x,0.),v=vec2(0.,4.5*pitch.y);
  float local=.25*luminance(sampleAt(uvFrame+h)+sampleAt(uvFrame-h)+sampleAt(uvFrame+v)+sampleAt(uvFrame-v));
@@ -239,16 +256,28 @@ void main(){
   // the same lens glow. Do not blur the exposed disc into a black sky.
   float halo=luminance(light);
   vec3 core=light*(halo*halo/(halo*halo+3.));
-  vec3 nearGlow=scatterAt(uvFrame,vec2(.96,.62),scale,core);
-  vec3 farGlow=scatterAt(uvFrame,vec2(1.2,3.4),scale,core);
-  print+=.218*(nearGlow-print)+.047*max(vec3(0.),farGlow-print);
   if(lensHood){
-   // Integrate each photosite in print space. This broadens an edge
-   // without bleeding a single HDR highlight across the whole footprint.
-   vec2 u=.68*pitch,v=vec2(u.x,-u.y);
-   vec3 soft=printFilm(sampleAt(uvFrame+u)*scale+core)+printFilm(sampleAt(uvFrame-u)*scale+core)
-            +printFilm(sampleAt(uvFrame+v)*scale+core)+printFilm(sampleAt(uvFrame-v)*scale+core);
-   print=mix(print,.25*soft,.45*(1.-smoothstep(.0,.015,driveTravel.x))*smoothstep(.01,.35,level));
+   // Integrate the projected area of the photosite after response.
+   // A bright subpixel line against black should contribute only
+   // its covered fraction, even if it saturates the photosites it hits.
+   vec2 u=vec2(pitch.x,0.),v=vec2(0.,pitch.y);
+   vec3 e=sampleAt(uvFrame+u),w=sampleAt(uvFrame-u),n=sampleAt(uvFrame+v),s=sampleAt(uvFrame-v);
+   vec3 sides=printFilm(e*scale+core)+printFilm(w*scale+core)+printFilm(n*scale+core)+printFilm(s*scale+core);
+   vec3 diagonals=printFilm(sampleAt(uvFrame+u+v)*scale+core)+printFilm(sampleAt(uvFrame-u-v)*scale+core)
+                 +printFilm(sampleAt(uvFrame+u-v)*scale+core)+printFilm(sampleAt(uvFrame-u+v)*scale+core);
+   vec3 area=${photosite.centre}*print+${photosite.side}*sides+${photosite.corner}*diagonals;
+   // The two flanks of a ridge sample its background. Retain full
+   // broad highlights and avoid a second blur on moving terrain.
+   float flank=min(max(luminance(e),luminance(w)),max(luminance(n),luminance(s)));
+   float thin=smoothstep(.38,.93,1.-flank/max(y,1.e-9))*smoothstep(.27,.89,level);
+   thin*=smoothstep(21.,48.,rangeAt(uvFrame));
+   float still=1.-smoothstep(.0,.015,driveTravel.x);
+   print=mix(print,area,mix(.48+.48*still*smoothstep(.01,.35,level),1.43,thin));
+   scatterLight=scatterWing(uvFrame);
+  }else{
+   vec3 nearGlow=scatterAt(uvFrame,vec2(.96,.62),scale,core);
+   vec3 farGlow=scatterAt(uvFrame,vec2(1.2,3.4),scale,core);
+   print+=.218*(nearGlow-print)+.047*max(vec3(0.),farGlow-print);
   }
   // Retain the hue of the negative. The shoulder sets the range
   // between the darkest and lightest channels. Interpolate the third
@@ -270,12 +299,13 @@ void main(){
   if(lensHood){
    float grey=luminance(print);
    float lower=smoothstep(.33,.51,grey)*(1.-smoothstep(.52,.65,grey));
-   // Steeper slope in the first four percent of print density.
-   // This is a gain on recorded light and has no black pedestal.
-   float toeGain=.034/(.0038+grey)*(1.-smoothstep(.007,.074,grey));
+   // A 4 lx return on 13% diffuse stock at exposure 29 records
+   // about .001 before the toe. Keep this part of the negative above
+   // the first few code values. With no input the product stays zero.
+   float toeGain=.034/(.00024+grey)*(1.-smoothstep(.007,.074,grey));
    print*=1.+toeGain+mix(.051,.106,shoulderRange)*(1.-smoothstep(.17,.38,grey))-.117*(1.-shoulderRange)*lower;
   }
-  colour=sRGBTransferEOTF(vec4(print,1.)).rgb+toe*.32;
+  colour=sRGBTransferEOTF(vec4(print,1.)).rgb+toe*.32+scatterLight;
  }else if(film){
   vec3 exposed=1.1*gain*c;
   // Keep the response increasing through the dark ground. Previously
@@ -285,7 +315,7 @@ void main(){
   float lift=pow(max(1.,.13/level),.56);
   colour=develop(exposed*mix(1.,lift,ground))+toe*(1.-.84*ground);
  }
- if(bloom>0.){
+ if(bloom>0.&&!(emulsion&&lensHood)){
   vec2 a=pitch*vec2(1.4,0.),b=pitch*vec2(2.3,2.3);
   vec2 d=vec2(b.x,-b.y);
   vec2 v=vec2(0.,1.4*pitch.y);

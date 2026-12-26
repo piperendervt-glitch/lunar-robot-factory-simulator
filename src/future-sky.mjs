@@ -1,7 +1,7 @@
 // Low precision calendar for the film. All arguments below are degrees.
 // IAU lunar pole and prime meridian, periodic terms E1..E13. The input
 // vectors are in the J2000 equatorial frame, not the camera frame.
-import {MOON} from './physics.mjs'
+import {EARTH,MOON} from './physics.mjs'
 const rad=Math.PI/180,S=a=>Math.sin(a*rad),C=a=>Math.cos(a*rad)
 const rx=([x,y,z],a)=>[x,y*C(a)-z*S(a),y*S(a)+z*C(a)]
 const rz=([x,y,z],a)=>[x*C(a)-y*S(a),x*S(a)+y*C(a),z]
@@ -32,6 +32,49 @@ export function lunarSky(utc){
  const sol=polar(280.46646+.98564736*d+1.9146*S(M)+.02*S(2*M),0,149597871*(1-.01671*C(M)))
  const eye=moon.map((x,i)=>x+(i===2?MOON.radius/1000:0))
  const earthDir=unit(eye.map(x=>-x)),sun=unit(sol.map((x,i)=>x-eye[i]))
+ // Use the Sun as seen from the centre of the illuminated body.
+ const earthSun=unit(sol),earthSine=EARTH.radius/(1000*Math.hypot(...eye))
  const [x,y,z]=sun
- return {x,y,z,el:Math.asin(z),az:Math.atan2(x,y),earthDir,earthEl:Math.asin(earthDir[2]),earth:(1-dot(earthDir,sun))/2}
+ return {x,y,z,el:Math.asin(z),az:Math.atan2(x,y),earthDir,earthEl:Math.asin(earthDir[2]),
+  earthSun,earthSine,earth:(1-dot(earthDir,earthSun))/2}
+}
+
+// At low phase the largest sunlit width can be less than one pixel.
+// Integrate along the local radius across the pixel, including a thin
+// scattering layer above the tangent. Use the mesh only as a ray bound.
+export const earthDistance=11000
+export function distantPhase(mesh,sky,sensor){
+ const {uniforms:u}=mesh.material
+ u.uSun.value.set(...sky.earthSun)
+ u.uAxis={value:u.uSun.value.clone().set(...sky.earthDir)}
+ u.uRadius={value:sky.earthSine}
+ u.uGain.value=sensor/Math.PI
+ mesh.scale.setScalar(1.16*earthDistance*sky.earthSine/mesh.geometry.parameters.radius)
+ mesh.material.fragmentShader=`
+  uniform vec3 uSun,uAxis;
+  uniform float uGain,uRadius;
+  varying vec3 ray;
+  void main(){
+   vec3 d=normalize(ray);
+   vec3 foot=(d*dot(d,uAxis)-uAxis)/uRadius;
+   float r=length(foot);
+   float pixel=max(.00001,length(vec2(dFdx(r),dFdy(r))));
+   float lo=max(0.,r-.5*pixel),hi=r+.5*pixel;
+   const float skyTop=1.+40000./${EARTH.radius}.;
+   if(lo>=skyTop)discard;
+   // On the visible hemisphere the cosine of incidence is
+   // radial*r + front*sqrt(1-r*r). Its zero is the terminator.
+   float radial=dot(foot,uSun)/max(.00001,r),front=-dot(d,uSun);
+   float edge=abs(front)/max(.00001,length(vec2(radial,front)));
+   float first=front<0.?(radial>0.?edge:1.):0.;
+   float last=front>=0.&&radial<0.?edge:1.;
+   float a=max(lo,first),b=min(hi,last),mid=.5*(a+b);
+   float mu=max(0.,radial*mid+front*sqrt(max(0.,1.-mid*mid)));
+   float day=max(0.,b-a)*mu;
+   float air=max(0.,min(hi,skyTop)-max(lo,1.))*smoothstep(0.,.112,radial);
+   vec3 c=(vec3(.29,.31,.34)*day+vec3(.18,.39,.73)*air)/pixel;
+   gl_FragColor=vec4(uGain*c,1.);
+   #include <tonemapping_fragment>
+   #include <colorspace_fragment>
+  }`
 }

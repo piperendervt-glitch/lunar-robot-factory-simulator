@@ -109,6 +109,27 @@ const side=(hall.x+hall.radius-x)/(hall.y-hall.length/2-y)
 assert.ok(!clear(12,side)&&clear(32,side)&&clear(39,Math.tan(Math.PI/6)*16/9))
 const kit={mesh:fn=>new T.Mesh(pack(fn))}
 const line=railway(plan,kit),eye=new T.Vector3(x,y,plan.stop.z+2.47)
+// The approach retaining curb ends outside the clear crossing. The
+// inner edge must clear both the tractor and each loaded wagon.
+let half=0
+for(const o of line.root.children.slice(2))o.traverse(part=>{
+ if(!part.isMesh)return
+ const p=part.geometry.attributes.position
+ for(let i=0;i<p.count;i++)half=max(half,abs(p.getY(i)+part.position.y))
+})
+for(const o of line.root.children.slice(0,2)){
+ const p=o.geometry.attributes.position,west=c.x-c.width/2
+ let inner=Infinity,end=-Infinity,toe=Infinity
+ for(let i=0;i<p.count;i++){
+  const x=p.getX(i),y=abs(p.getY(i)-c.y)
+  if(x<west-17||x>=west+.1)continue
+  const q=r.sample(x-420+r.offset)
+  if(p.getZ(i)<q.z+.045)continue
+  inner=min(inner,y);end=max(end,x);toe=min(toe,x)
+ }
+ assert.ok(inner-half>=1.06&&end<west)
+ near(r.sample(toe-420+r.offset).rise,.88,.001)
+}
 // The welded outer skins flex between ribs. The rim and sill remain
 // on the original frustum and chips expose metal along both edges.
 {

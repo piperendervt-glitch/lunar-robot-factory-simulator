@@ -7,6 +7,7 @@ import {box as B,rod as R} from './mesh.mjs'
 import {both,alloy,edge,steel,seal,beam} from './heavy-geometry.mjs'
 import {SENSOR} from './exposure.mjs'
 import {solarShader} from './shadows.mjs'
+import {panels} from './future-processing.mjs'
 import {roadside} from './future-sign-road.mjs'
 import {signState,timetable} from './future-sign-state.mjs'
 import {hallSignLight} from './future-room-light.mjs'
@@ -45,7 +46,14 @@ export function signLayout(plan){
   free(b)
  }
  for(const [i,p] of plan.homes.entries())
-  add('H-'+String(i+1).padStart(2,'0'),p,0,-p.length/2-(p.building?.21:2.82),5.74,south,1.4,1.4).rim=true
+  add('H-'+String(i+1).padStart(2,'0'),p,0,-p.length/2-(p.rover?2.82:.59),5.74,south,1.4,1.4).rim=true
+ for(const p of panels(plan))add(p.name,p,0,0,0,south,p.w,p.h).inset=true
+ add('CROP STORE',plan.store,0,-plan.store.length/2-.391,3.08,south,2.95,.65).inset=true
+ add('CONTROL TOWER',plan.terraceTower,0,-3.63,4.64,south,4,.7).inset=true
+ for(const p of plan.homes)if(!p.rover)
+  add('KEEP CLEAR',p,.644,-p.length/2-5.581,2.24,south,.44,.18).inset=true
+ for(const [i,p] of plan.domes.entries())
+  add('garden'+i,p,0,-16.413,2.78,south,4.55,.67).inset=true
  for(const [i,p] of plan.greenhouses.entries())
   add('G-'+(i+1),p,0,-p.length/2-1.39,5.5,south,1.4,1.4).rim=true
  return boards
@@ -80,6 +88,12 @@ export function legends(boards){
    ['WORKS ENTRANCE',31,76,50,452],[round(p.metres/100)*100+' m',505,76,43],
    ['HEAVY VEHICLES',35,190,40],['FREIGHT CROSSING',101,250,36]],'train')
   if(k.startsWith('post'))tile(k,80,120,'blue',[[String(p.metres),6,48,44,68],['m',26,89,26]])
+  if(p.inset&&!k.startsWith('garden')){
+   const height=k==='KEEP CLEAR'?42:82
+   tile(k,Math.round(p.w/p.h*height),height,k==='WATER PLANT'||k==='CROP STORE'?'green':'blue',
+    [[k,9,height*.52,height*.81,Math.round(p.w/p.h*height)-18]])
+  }
+  if(k.startsWith('garden'))tile(k,812,120,'green',[['GREENHOUSE '+(9+Number(k.slice(6))),34,62,89,743]])
   if(p.rim)tile(k,133,133,k[0]==='G'?'green':'blue',[[k,12,60,47,109]],k[0]==='G'?'leaf':null)
   if(k.startsWith('pad'))for(const status of ['LANDING','CLEAR'])tile(k+status,331,138,'blue',[
    ['PAD '+k.slice(3),18,42,55],[status,18,104,37]])
@@ -392,11 +406,12 @@ export function stationSigns(plan,kit,renderer){
   group.name=b.key;group.position.copy(b);group.rotation.z=b.yaw
   const face=sheet(b)
   root.add(group)
-  if(b.rim||b.key.startsWith('post')){
+  if(b.rim||b.inset||b.key.startsWith('post')){
    group.updateMatrix()
    face.geometry.applyMatrix4(group.matrix)
    fixed.push({group,face})
   }else group.add(face)
+  if(b.inset){list.push({b,group,face});continue}
   if(!b.rim)group.add(cabinet(b,kit,false))
   else if(!frames){
    frames=copies(cabinet(b,kit,false),kit.metal)
@@ -440,7 +455,7 @@ export function stationSigns(plan,kit,renderer){
    group.visible=d<(b.w<.5?130:b.w<1.5?226:535)**2
    if(!group.visible)continue
    entry.face.visible=(eye.x-b.x)*cos(b.yaw)+(eye.y-b.y)*sin(b.yaw)>-.08
-   if(d<12**2&&!entry.detail){
+   if(!b.inset&&d<12**2&&!entry.detail){
     entry.detail=cabinet(b,kit,true)
     group.add(entry.detail)
    }

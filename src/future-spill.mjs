@@ -1,0 +1,57 @@
+import {domeSpec as shell} from './future-dome-spec.mjs'
+import {SENSOR} from './exposure.mjs'
+
+const {sqrt,cos,PI,min,round,floor}=Math
+// Constant radiance on the transmitting area. A strip of height dh
+// has area 2 pi R dh. Integrate in azimuth and height, putting more
+// quadrature points beside the rim where inverse-square changes fastest.
+export function spillLux(d,n=24){
+ const {radius:R,height,leakLumens}=shell
+ if(d<=shell.span)return 0
+ let sum=0
+ for(let j=0;j<n;j++){
+  const v=(j+.5)/n,h=height*v*v,z=R-height+h,r=sqrt(R*R-z*z)
+  for(let i=0;i<n;i++){
+   const u=(i+.5)/n,t=cos(PI*u*u),face=r*(d*t-r)-z*h
+   if(face<=0)break
+   const l2=h*h+d*d+r*r-2*d*r*t
+   sum+=4*u*v*face*h/(l2*l2)
+  }
+ }
+ return leakLumens*sum/(PI*R*n*n)
+}
+
+// A second lux field in the unused BA channels. Use the horizontal
+// receiving plane of the ring foundation, clipping at the first wall.
+// The aperture lights are separate downward Lambertian panels.
+export function spillField({domes,store},data,w,h,start){
+ const x=min(...domes.map(p=>p.x))-42,y=min(...domes.map(p=>p.y))-39
+ const width=118,rows=80,base=w-width
+ const end=store.x-store.width/2
+ const lux=Array.from({length:129},(_,i)=>spillLux(shell.span+i*.25))
+ for(let j=0;j<rows;j++)for(let i=0;i<width;i++){
+  if(i+x>end)continue
+  let green=0,lamp=0
+  for(const p of domes){
+   const u=x+i-p.x,v=y+j-p.y,d=sqrt(u*u+v*v)-shell.span
+   if(d<=0||d>=32)continue
+   const a=floor(4*d)
+   green+=lux[a]+(4*d-a)*(lux[a+1]-lux[a])
+   const panel=(dx,dy,z,area)=>shell.outdoorCd*area*z*z/(dx*dx+dy*dy+z*z)**2
+   lamp+=panel(u,v+16.39,2.29,1.7*.16)
+    +panel(u-7.33,v+14.23,3.27,.48*.28)+panel(u+7.33,v+14.23,3.27,.48*.28)
+  }
+  const k=4*(base+i+w*(start+j))
+  data[k+2]=min(255,round(green))
+  data[k+3]=min(255,round(lamp))
+ }
+ const spectrum=[.05,.13,.05],Y=.05*.2848+.13*.7152
+ return `
+   vec2 spillPosition=vWorld.xy-vec2(${x}.,${y}.);
+   if(min(spillPosition.x,spillPosition.y)>0.&&spillPosition.x<${width-1}.&&spillPosition.y<${rows-1}.){
+    vec2 lightUV=(spillPosition+vec2(${base+.5},${start+.5}))/vec2(${w}.,${h}.);
+    vec2 lux=textureLod(earlyBed,lightUV,0.).ba*255.;
+    reflectedSolar+=(lux.x*vec3(${spectrum.map(c=>c/Y)})+lux.y*vec3(${shell.tint}))*${SENSOR/(136000*PI)};
+   }
+ `
+}

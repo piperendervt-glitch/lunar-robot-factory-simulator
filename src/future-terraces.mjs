@@ -4,13 +4,33 @@ function row(tier,west,south,z,bays,length,height,extra=4,hangar=false){
  const width=bays*6
  return {tier,x:west+width/2,y:south+length/2,z,width,length,height,extra,hangar}
 }
+// A setback at the rear of the water plant leaves a 4 m inspection
+// aisle beside the hot section and clears the sight line to the apron.
+// Keep the full bearing slab and hold the south facade at its station.
+export function envelope(q){
+ return q.tier===2&&q.x===471?{...q,y:q.y-2,length:q.length-4}:q
+}
 // Set two equipment courts into the unpressurised process blocks.
 // Keep the shell and service walk at the full width of the bench.
 export function serviceCourt(q){
+ if(q.hangar&&q.width>30){
+  const pitch=(q.height-22.5)/3
+  return {depth:9.6,width:24,low:pitch,high:pitch*2}
+ }
  if(q.tier!==2||!(q.x===441||q.x===471))return null
  const pitch=q.height/Math.round(q.height/12)
  const west=q.x===441
- return {depth:west?7.8:9.4,low:pitch*(west?2:1),high:pitch*(west?4:3),width:18}
+ return {depth:west?7.8:11.4,low:pitch*(west?2:1),high:pitch*4,width:18}
+}
+export function shelfLevels(q){
+ if(q.height<35)return []
+ const bottom=q.height-(q.hangar?23:12),n=Math.floor(bottom/8)
+ const levels=[]
+ for(let j=0;j<n;j++){
+  if((Math.floor(q.x/3)+j)%3===1||(q.hangar&&j===3))continue
+  levels.push({j,z:q.z+bottom-(j+.4)*bottom/n,reach:2.49+((q.x+7*j)%4)*.62})
+ }
+ return levels
 }
 const terraces=[
  row(1,439,-2050,-203,4,14,8),
@@ -62,11 +82,12 @@ function rack(west,east,y,top,height,panels){
 }
 const galleries=[gallery(2,333,379,-163,7),gallery(2,434,479,-165,12),
  gallery(3,376,424,-147,6.5),gallery(3,499,550,-158,5.5)]
-// The tower stands on the reinforced west landing of the second
-// bridge. Keep the room in front of the loading floor's high roof.
+import {control} from './future-control.mjs'
+// The liquefier reuses the reinforced landing of the second bridge.
 const west=galleries[1]
 export const terraceSite={
- terraces,galleries,terraceTower:{x:west.a.x,y:west.a.y+1,z:west.deck+3.4,width:16,length:16,height:29},
+ terraces,galleries,terraceTower:control,
+ liquefier:{x:west.a.x,y:west.a.y+1,z:west.deck+3.4,width:16,length:16,height:29},
  terraceDishes:[{x:694,y:-2091,z:-194,width:10,length:10,height:8.5},
   {x:717,y:-2047.7,z:-192.5,width:8,length:8,height:8.7}],
  terraceSolar:{x:746,y:-2082.5,z:-195.1,width:42,length:13,height:1.5,rows:6,columns:20},
@@ -86,7 +107,7 @@ export const terraceSite={
  ],
  // Keep the west crane below the ray to the centre of the apron.
  terraceCranes:[{x:557,y:-2065,z:-192,width:24,length:8.8,height:9.6},
-  {x:714,y:-2076,z:-195.75,width:21,length:7.7,height:8.4}]
+  {x:714,y:-2078,z:-195.75,width:21,length:7.7,height:8.4}]
 }
 
 // Keep the cut face within the retaining wall. Extend the level floor

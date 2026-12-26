@@ -1,0 +1,174 @@
+import * as T from 'three'
+import {SENSOR} from './exposure.mjs'
+import {solarShader} from './shadows.mjs'
+import {lampLines,cropRows} from './future-crops.mjs'
+import {domeSpec as spec} from './future-dome-spec.mjs'
+
+// Six uncoated vacuum/glass interfaces, index 1.5. Multiple incoherent
+// reflections give R6 = 6R/(1+5R). The remaining flux traverses the
+// glass with 95% survival at normal incidence, giving T = .76.
+const layers=6,survival=spec.glassTransmission/(1-layers/(25+layers-1))
+const fresnel=`
+ vec2 glazeRT(float c){
+  float t=sqrt(1.-(1.-c*c)/2.25);
+  vec2 a=vec2(c,1.5*c),b=vec2(1.5*t,t);
+  vec2 ratio=(a-b)/(a+b);
+  float r=.5*dot(ratio,ratio);
+  float R=${layers}.0*r/(1.+${layers-1}.0*r);
+  return vec2(R,(1.-R)*pow(${survival.toFixed(6)},1./t));
+ }`
+
+// Inner faces are depth-tested against actual plants and fittings. A
+// reflected ray may see either inclined emitting face of the strip.
+function inner(g){
+ const lines=lampLines().map(line=>new T.Vector4(...line))
+ const m=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.BackSide,
+  uniforms:{lines:{value:lines},tops:{value:cropRows().map(q=>new T.Vector4(...q))}},
+  vertexShader:`
+   attribute vec3 chamberP;
+   varying vec3 panel,look;
+   void main(){
+    panel=chamberP;
+    look=cameraPosition-position;
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+   }`,
+  fragmentShader:`
+   varying vec3 panel,look;
+   uniform vec4 lines[${lines.length}],tops[${lines.length}];
+   ${fresnel}
+   void main(){
+    vec3 n=normalize(cross(dFdx(panel),dFdy(panel))),v=normalize(look);
+    vec3 ray=reflect(-v,n);
+    vec2 rt=glazeRT(abs(dot(v,n)));
+    float spread=max(.0007,length(fwidth(v)));
+    vec2 u=ray.yz;
+    float q=max(.000001,dot(u,u)),hit=0.;
+    // 30 degree emitters. Project their apparent combined width on
+    // the plane perpendicular to the reflected sightline.
+    float width=${(.5*spec.lampWidth).toFixed(4)}*
+      (max(0.,.8660254*ray.z+.5*ray.y)+max(0.,.8660254*ray.z-.5*ray.y));
+    float bed=0.;
+    for(int i=0;i<${lines.length};i++){
+     // A downward reflection can see the illuminated canopy. Test
+     // the footprint and height of each tread, leaving the aisles dark.
+     vec4 row=tops[i];
+     float reach=(panel.z-row.w)/max(.0001,-ray.z);
+     if(ray.z<0.&&reach>0.){
+      vec2 qBed=abs(panel.xy+reach*ray.xy);
+      float boundary=min(min(qBed.x-row.x,row.y-qBed.x),1.05-abs(qBed.y-row.z));
+      bed=max(bed,smoothstep(-.16,.16,boundary));
+     }
+     vec4 light=lines[i];
+     for(int k=-1;k<=1;k+=2){
+      vec2 d=vec2(float(k)*light.z,light.w)-panel.yz;
+      float t=dot(d,u)/q,x=abs(panel.x+t*ray.x);
+      if(t<=0.||x<light.x||x>light.y)continue;
+      float crossTrack=abs(d.y*u.x-d.x*u.y);
+      float footprint=max(.001,t*spread);
+      float cover=clamp(.5+(.5*width-crossTrack)/footprint,0.,1.);
+      hit=max(hit,min(cover,width/footprint));
+     }
+    }
+    vec3 lamp=vec3(${spec.tint.join(',')})*${(SENSOR*spec.lampCd/136000).toFixed(6)};
+    vec3 leaves=vec3(.052,.127,.049)*${(SENSOR*spec.bedLux/(Math.PI*136000)).toFixed(6)};
+    gl_FragColor=vec4(mix(leaves*bed,lamp,hit)*(rt.x/(1.-rt.y)),1.-rt.y);
+   }`})
+ const back=new T.Mesh(g,m)
+ back.name='inner-glazing'
+ back.renderOrder=-1
+ return back
+}
+
+export function glass(grid,plan,ground){
+ const {domes}=plan,points=[],dist=[],local=[]
+ const panel=grid.points.map(p=>new T.Vector3(...p))
+ // Three interpolated distances in metres to the retaining bars.
+ for(const {x,y,z} of domes)for(const face of grid.faces){
+  for(let i=0;i<3;i++){
+   const a=panel[face[i]],b=panel[face[(i+1)%3]],c=panel[face[(i+2)%3]]
+   const h=new T.Line3(b,c).closestPointToPoint(a,false,new T.Vector3()).distanceTo(a)
+   dist.push(i===0?h:0,i===1?h:0,i===2?h:0)
+   local.push(a.x,a.y,a.z)
+   points.push(x+a.x,y+a.y,z+a.z)
+  }
+ }
+ const g=new T.BufferGeometry()
+ for(const [key,list] of Object.entries({position:points,edgeM:dist,chamberP:local}))
+  g.setAttribute(key,new T.Float32BufferAttribute(list,3))
+ g.computeVertexNormals()
+ const poles=plan.lamps.filter(p=>domes.some(q=>Math.hypot(p.x-q.x,p.y-q.y)<70))
+  .map(p=>new T.Vector3(p.x,p.y,p.z+p.height-.563))
+ // Survey the distant rim at 32 azimuths. Retain inclination and
+ // surface normal for the reflected ray and actual solar direction.
+ const horizon=[]
+ for(const q of domes)for(let i=0;i<32;i++){
+  const a=i*Math.PI/16,x=q.x+65*Math.cos(a),y=q.y+65*Math.sin(a)
+  const n=new T.Vector3(ground(x-1,y)-ground(x+1,y),ground(x,y-1)-ground(x,y+1),2).normalize()
+  horizon.push(new T.Vector4(n.x,n.y,n.z,(ground(x,y)-q.z)/65))
+ }
+ const m=new T.MeshStandardMaterial({transparent:true,depthWrite:false,flatShading:true,roughness:.12,color:0x605f5b})
+ m.onBeforeCompile=sh=>{
+  solarShader(sh)
+  Object.assign(sh.uniforms,{poles:{value:poles},rimHeight:{value:horizon}})
+  const vary='varying vec3 paneP,rims;varying float localZ;\n'
+  sh.vertexShader='attribute vec3 edgeM,chamberP;\n'+vary+sh.vertexShader
+   .replace('#include <begin_vertex>','$&\npaneP=position;rims=edgeM;localZ=chamberP.z;')
+  sh.fragmentShader=vary+fresnel+`
+    uniform vec3 poles[${poles.length}];
+    uniform vec4 rimHeight[64];
+   `+sh.fragmentShader
+   .replace('#include <roughnessmap_fragment>',`$&
+    float d=min(rims.x,min(rims.y,rims.z));
+    float pixel=max(.0001,fwidth(d));
+    float skirt=1.-smoothstep(.45,1.76,localZ);
+    vec3 cells=fract(floor(paneP*66.)*vec3(.143,.411,.715));
+    float grit=fract(dot(cells,cells.yzx+13.));
+    float rim=1.-smoothstep(.062,.122+pixel,d);
+    // A projected fraction of the fallout remains on the upper facets.
+    float upward=max(0.,normalize(cross(dFdx(paneP),dFdy(paneP))).z);
+    float dust=clamp((.68*skirt+.41*rim+.115*upward)*(.62+.38*grit),0.,.9);
+    roughnessFactor+=.22*dust;`)
+   .replace('#include <normal_fragment_maps>',`$&
+    // Polished radius outside the 57 mm frame. Roll toward the edge,
+    // integrating the unresolved part into a wider specular lobe.
+    vec3 along=dFdx(vViewPosition)*dFdy(d)-dFdy(vViewPosition)*dFdx(d);
+    vec3 tilt=cross(normal,along);
+    float bevel=1.-smoothstep(.057,.105+pixel*.5,d);
+    float roll=1.22*bevel;
+    normal=normalize(normal*cos(roll)+tilt*inversesqrt(max(1.e-18,dot(tilt,tilt)))*sin(roll));
+    roughnessFactor+=bevel*min(.28,4.*pixel);`)
+   .replace('#include <opaque_fragment>',`
+    vec2 rt=glazeRT(abs(dot(geometryNormal,geometryViewDir)));
+    vec3 ray=reflect(-geometryViewDir,geometryNormal)*mat3(viewMatrix);
+    vec3 sun=directionalLights[0].direction*mat3(viewMatrix);
+    float sector=mod(atan(ray.y,ray.x)*5.09295818,32.);
+    int first=paneP.x>${(.5*(domes[0].x+domes[1].x)).toFixed(4)}?0:32;
+    vec4 slope=mix(rimHeight[first+int(sector)],rimHeight[first+(int(sector)+1)%32],fract(sector));
+    float land=1.-smoothstep(slope.w-.012,slope.w+.012,ray.z+localZ/65.);
+    vec3 outside=directionalLights[0].color*vec3(.12,.115,.108)*RECIPROCAL_PI*
+     max(0.,dot(sun,normalize(slope.xyz)))*land;
+    for(int k=0;k<${poles.length};k++){
+     vec3 lightN=vec3(.28054,-.64545,-.71035);
+     vec3 rel=poles[k]+.264*lightN-paneP;
+     float toward=-dot(ray,lightN);
+     float t=-dot(rel,lightN)/max(.0001,toward);
+     if(t<=0.||toward<=0.)continue;
+     vec3 offset=rel-ray*t;
+     float a=abs(dot(offset.xy,vec2(.91712,.39861)));
+     float b=abs(dot(offset,vec3(.28315,-.65146,.70385)));
+     float blur=.04+.002*t;
+     float bank=(1.-smoothstep(.9185-blur,.9185+blur,abs(a-1.25)))*(1.-smoothstep(.4125-blur,.4125+blur,b));
+     outside+=bank*${(6.4*SENSOR).toFixed(2)}*vec3(1.,.956,.90);
+    }
+    float single=.04+.96*pow(1.-abs(dot(geometryNormal,geometryViewDir)),5.);
+    vec3 coat=rt.x*(outside+reflectedLight.directSpecular/single);
+    diffuseColor.a=1.-rt.y*(1.-dust);
+    outgoingLight=mix(coat,reflectedLight.directDiffuse+reflectedLight.indirectDiffuse,dust)/diffuseColor.a;
+    $&`)
+ }
+ const mesh=new T.Mesh(g,m)
+ mesh.receiveShadow=true
+ mesh.name='laminated-glazing'
+ mesh.add(inner(g))
+ return mesh
+}

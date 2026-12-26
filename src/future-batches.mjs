@@ -40,9 +40,9 @@ export function moduleRows(root,parts,animated=false){
   row.items.push(mesh)
  }
  const groups=rows.filter(row=>row.items.length>1),matrix=new T.Matrix4()
- return ()=>{
+ return (matchCurrent=false)=>{
   for(const row of groups){
-   const {items,pattern}=row,first=items[0]
+   const {items}=row,first=items[0],pattern=matchCurrent?first.geometry:row.pattern
    const active=items.every(o=>o.visible&&o.geometry===pattern&&o.castShadow===first.castShadow)
    if(active&&!row.batch){
     const batch=row.batch=solarBox(new T.InstancedMesh(pattern,first.material,items.length))
@@ -53,6 +53,12 @@ export function moduleRows(root,parts,animated=false){
    if(!row.batch)continue
    row.batch.visible=active
    if(active){
+    // A whole row of shells can change resolution together. Its local
+    // transforms still apply, but the projecting lips change the bounds.
+    if(row.batch.geometry!==pattern){
+     row.batch.geometry=pattern
+     row.batch.boundingBox=row.batch.boundingSphere=null
+    }
     // Bridge cranes share a structural template but move on separate
     // rails. Preserve each local transform in both depth projections.
     if(animated){

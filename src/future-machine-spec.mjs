@@ -18,9 +18,8 @@ export const roverSpec={...running(8000,1.52,.57,[-1.948,0,1.948],2.052),
  length:6.24,width:4.85,height:4.85,port:2.58,diameter:2.2,
  seats:[[1.493,.642,2.86],[1.493,-.642,2.86]]}
 
-// Departure and docking check on the short level apron. The first
-// cabin undocks for eight seconds, waits fourteen, then backs into its
-// collar. The same distance drives the wheels and the contact record.
+// Advance to the give-way line and back clear of crossing traffic.
+// The same distance drives the wheels and the contact record.
 export function roverAt(plan,t){
  const m=plan.rovers[0],u=((t-8)%72+72)%72
  const a=Math.PI*Math.max(0,Math.min(8,u,30-u))/8

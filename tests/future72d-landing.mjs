@@ -54,22 +54,29 @@ near(PI*rimLight.cd*PI*.852*.49,15000)
 near(PI*taxiLight.cd*PI*.28*.21,2400)
 
 // At the centre all twelve groups have the same slant range.
-// The middle and outer beams miss it by 12.13 and 36.27 degrees.
+// The middle and outer beams miss it by 12.13 and 44.22 degrees.
 const p=plan.pads[plan.lander.pad],bank=landingFlood(p)
 assert.equal(bank.poles.length,12)
 assert.equal(bank.watts,384000)
 assert.equal(watts+bank.watts,393120)
 const d=hypot(63,13.5),axis=Math.atan(13.5/63)
 const mid=Math.cos(Math.atan(13.5/30)-axis)**32
-const outer=Math.cos(Math.atan(13.5/12)-axis)**8
-const I=300000*(4*129+6*33*mid+6*9*outer)/(2*PI)
+const outer=Math.cos(Math.atan(13.5/9)-axis)**32
+const I=300000*(4*129+6*33*mid+6*33*outer)/(2*PI)
 const centre=12*I*13.5/d**3
-near(centre,17980.18,.01)
+near(centre,17701.566,.01)
 near(bank.lux(0,0),centre)
-near(bank.lux(22,26),5068.36,.01)
-near(bank.sample(22,-26)*luxStep,bank.lux(22,-26),40)
+near(bank.lux(22,26),4299.73,.01)
+near(bank.sample(22,-26)*luxStep,bank.lux(22,-26),luxStep/2)
+// The six outer lenses form a compact pool 9 m inboard of each pole.
+const direct=6*300000*33/(2*PI)*13.5/hypot(13.5,9)**3
+for(const {a} of bank.poles){
+ const edge=bank.lux(54*Math.cos(a),54*Math.sin(a))
+ near(edge,30182.598,.01)
+ assert.ok(edge>direct&&edge<1.1*direct)
+}
 const E=bank.sample(0,0)*luxStep
-near(E,18000)
+near(E,17664)
 assert.equal(bank.sample(70,0),0)
 // Integrate 1 m² cells on the baked disc. Off-apron spill and rays
 // above the horizon must not be counted as light on the pavement.
@@ -77,11 +84,12 @@ let flux=0,cells=0
 for(let x=-60;x<=60;x++)for(let y=-60;y<=60;y++){
  if(x*x+y*y>=60*60)continue
  const lux=bank.sample(x,y)*luxStep
- assert.ok(lux<=E)
+ near(lux,bank.lux(x,y),luxStep/2)
+ assert.ok(lux<=31744)
  flux+=lux;cells++
 }
-near(flux/(bank.watts*150),.922,.001)
-near(flux/cells,4708,1)
+near(flux/(bank.watts*150),.948,.001)
+near(flux/cells,4841,1)
 const sky=lunarSky(plan.utc),map=sunGrid(()=>0,sky,plan)
 const {data,width}=map.image
 near(data[4*((p.x-120)/2+(p.y+2480)/2*width)+2],.113*E/136000,1e-8)
@@ -100,9 +108,9 @@ near(twelve,3730.59,.01)
 near(print(twelve),.00394,.00001)
 assert.ok(print(16705)<.05&&print(16706)>=.05)
 assert.ok(print(centre/2)<.05&&print(centre)>=.05)
-near(print(E),.05621,.00001)
-near(print(E+far.lux),.08609,.00001)
-near(print(E+close.lux),.11373,.00001)
+near(print(E),.05458,.00001)
+near(print(E+far.lux),.08430,.00001)
+near(print(E+close.lux),.11187,.00001)
 for(let i=0;i<4096;i++){
  const [horizontal,vertical]=rimLaunch(i)
  const angle=180/PI*Math.atan2(vertical,horizontal)

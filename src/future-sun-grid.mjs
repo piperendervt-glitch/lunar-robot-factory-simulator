@@ -4,7 +4,8 @@
 import {DataTexture,FloatType,NearestFilter,RGBAFormat} from 'three'
 import {landingFlood,luxStep} from './future-lighting.mjs'
 
-const width=512,height=640,x0=120,y0=-2480,step=2,albedo=.145
+export const screenedAlbedo=.151
+const width=512,height=640,x0=120,y0=-2480,step=2,albedo=screenedAlbedo
 const {abs,min,max,floor,ceil,sqrt}=Math
 
 function daylight(data,sun){

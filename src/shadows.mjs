@@ -172,6 +172,12 @@ const filters=`
    }else
   #endif
   {
+   #ifdef PLANE_RECEIVER
+    // A narrow pole can fall wholly between the four diagonals.
+    vec2 axis=.99/size;
+    d=max(d,max(blockerGap(tex,p,vec2(axis.x,0.)),blockerGap(tex,p,vec2(-axis.x,0.))));
+    d=max(d,max(blockerGap(tex,p,vec2(0.,axis.y)),blockerGap(tex,p,vec2(0.,-axis.y))));
+   #endif
    d=max(d,blockerGap(tex,p,search));
    d=max(d,blockerGap(tex,p,-search));
    d=max(d,blockerGap(tex,p,vec2(search.x,-search.y)));
@@ -197,7 +203,7 @@ const filters=`
     return mix(smallDisc,solarDisc(tex,p,size,radius),smoothstep(1.45,2.1,w));
    }
   #endif
-  #if defined(SUIT_CONTACT_SHADOW) || (defined(WHEEL_TRAIL) && defined(BROAD_BANKS))
+  #if defined(SUIT_CONTACT_SHADOW) || defined(PLANE_RECEIVER) || (defined(WHEEL_TRAIL) && defined(BROAD_BANKS))
    // Filter a narrow penumbra continuously in shadow texels. A rotated
    // sample disc can turn a palm shadow into notches across a fingertip.
    if(sunDisk.w>1.5 && max(radius.x*size.x,radius.y*size.y)<1.65){

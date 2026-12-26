@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import {Mesh,BufferGeometry,BufferAttribute,Vector3} from 'three'
 import {trailStones,stoneMesh} from '../src/stones.mjs'
 import {ejecta} from '../src/soil-relief.mjs'
-import {fragmentShadows,pitSection} from '../src/future-road.mjs'
+import {fragmentShadows,pitSection,trailSection} from '../src/future-road.mjs'
+import {soleStrip} from '../src/future-dressing.mjs'
+import {soleHeight} from '../src/track-surface.mjs'
 import {bankHorizon,horizonSize} from '../src/future-trail-light.mjs'
 import {soleShadow} from '../src/future-lighting.mjs'
 import {crewAt,crew} from '../src/future-crew.mjs'
@@ -174,11 +176,46 @@ for(let x=490;x<776;x+=5)for(let y=-2210;y< -2084;y+=4){
  assert.ok(cleared(x,y))
  assert.ok(cleared(x,y,true))
 }
+// Existing physical blocks stay cleared. Load only a subset of the
+// 30–90 mm trail population, avoiding the tyre contact.
+let chips=0,candidates=0
+for(let x=626;x<647;x++)for(let y=-2208;y< -2193;y++)for(const s of trailStones(x,y)){
+ if(s.d<.09)candidates++
+ if(!cleared(s.x,s.y,false,s)){
+  assert.ok(s.d<.09)
+  assert.ok(Math.abs(Math.abs(s.x-640)-1.075)>.23)
+  chips++
+ }
+}
+assert.ok(chips>.28*candidates&&chips<.63*candidates)
+// Six boot variants are packed into the right hand 80 columns of
+// the wheel map. At 4 mm per sample the real sole spans 74.5 rows.
+const bytes=new Uint8Array(4*96*800).fill(33)
+soleStrip(bytes,96,16)
+let prints=0
+for(let i=0;i<bytes.length;i+=4){
+ const x=i/4%96,y=Math.floor(i/(4*96))
+ if(x<16||y<16||y>=784){
+  assert.equal(bytes[i]+bytes[i+1]+bytes[i+2]+bytes[i+3],132)
+ }else if(y<144){
+  const dx=(y-79.5)*.004,dy=(x-55.5)*.004
+  const h=soleHeight(dx,dy,1,{roll:.61,lean:0,phase:0})
+  assert.ok(Math.abs(h-.005*(bytes[i+2]-128)/127)<.000020)
+  if(bytes[i+3]>127)prints++
+ }
+}
+assert.ok(prints>1900&&prints<3300)
+let outer
+trailSection(plan.car,0,0,()=>{},q=>outer=q)
+assert.ok(Math.abs(outer-(-.887+.17*.44*.25))<1e-9)
+console.log('PASS graded soil, retained chips and loaded boot texels',{chips,candidates,prints,outer})
 for(let y=-2158;y<=-2134;y++){
  const centre=futureGround(652,y)
  for(let x=620;x<=700;x++){
   const fall=.008*Math.sign(x-652)*Math.max(0,Math.abs(x-652)-5)
-  assert.ok(Math.abs(futureGround(x,y)-centre+fall)<1e-6)
+  const grade=centre-fall
+  const q=plan.store,limit=.6*Math.max(0,Math.abs(x-q.x)-q.width/2-.26)
+  assert.ok(Math.abs(futureGround(x,y)-Math.min(q.z+limit,Math.max(grade,q.z-limit)))<1e-6)
  }
 }
 

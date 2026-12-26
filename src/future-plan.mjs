@@ -5,6 +5,11 @@ import {remotePads,accessRoads} from './future-access.mjs'
 import {freightLine,utilities} from './future-network.mjs'
 import {pits} from './future-balance.mjs'
 import {terraceSite,terraceBed} from './future-terraces.mjs'
+import {domeSpec} from './future-dome-spec.mjs'
+import {motorPool} from './future-motorpool.mjs'
+import {passageBed,streets} from './future-lanes.mjs'
+import {serviceLanes} from './future-service-lanes.mjs'
+import {towerRoad,watchNetwork} from './future-control.mjs'
 import {earthHeight} from './earthworks.mjs'
 import {natural,distanceFromTrail,gradedApron} from './future-relief.mjs'
 import {trail} from './future-trail.mjs'
@@ -35,22 +40,27 @@ function shell(x,y,z,radius,wall,length){
   opening:radius===23?{width:18,height:13}:{width:4.4,height:4.6}}
 }
 const hall=shell(stop.x,stop.y+104+53,yard,23,8,106)
+const store={...shell(622,-2149,-196.8,2.5,5.5,39),thickness:.9,store:true,opening:{width:2.2,height:2.5}}
+const domes=[[596,-2146,-197.1],[563,-2147,-198.6]].map(([x,y,z])=>({
+ x,y,z,radius:domeSpec.span,height:domeSpec.height,width:2*domeSpec.span,length:2*domeSpec.span
+}))
 // Individual steps. The gap west of the hall keeps the approach lights
 // clear of the arched roofs, the haul road runs along that same gap.
 const dwellings=[
- [700,-2042,-186],[734,-2038,-187],[768,-2040,-189],
+ [700,-2042,-186],[734,-2038,-187],[768,-2037,-189],
  [704,-1914,-167],[736,-1914,-170],[768,-1914,-174],
  [535,-2041,-191],[504,-2038,-193],[473,-2041,-195],
- [557,-1925,-169],[525,-1917,-172],[493,-1910,-175]]
+ [557,-1912,-169],[525,-1912,-172],[493,-1910,-175]]
 const homes=dwellings.map(q=>shell(q[0],q[1],q[2]-3,8,5,46))
+for(const i of [7,8])homes[i].rover=true
 const greenhouses=[[468,-1828,-155],[501,-1820,-154],[534,-1824,-155],[563,-1839,-154],
  [664,-1840,-155],[696,-1832,-154],[728,-1820,-155],[760,-1826,-157]]
  .map(q=>({...shell(q[0],q[1],q[2]-(q[0]>550?13:6),8,5,56),diameter:8,tubeLength:40}))
-const tanks=point(310,-1634,-136),comms=point(776,-1998,-185)
+const tanks=point(310,-1634,-136),comms=point(788,-1998,-185)
 const build=homes.at(-1)
 build.building=true
 build.opening=null
-const towers=count(600,i=>({...point(800-60*(i%100),-1680+400*Math.floor(i/100)),...PARK,
+const towers=count(610,i=>({...point(800-60*(i%100),-1680+400*Math.floor(i/100)),...PARK,
  id:i+1,row:Math.floor(i/100),panels:40,soil:9000,ready:true}))
 const pads=[remotePads[0],remotePads[1],[192,-1400,-99],remotePads[2]].map(q=>({...point(...q),diameter:120,core:12,
  berm:2.5,bermRadius:75,crown:1.5,grade:.7,gate:11,lamps:12}))
@@ -78,7 +88,6 @@ function guideway(){
  return d
 }
 const driver=guideway()
-const rovers=[6,7,8,0,1,2].map(i=>({...point(homes[i].x,homes[i].y-30,homes[i].z,-half),...roverSpec}))
 const cranes=[[build.x-16,build.y-16],[build.x-16,build.y+12],
  [465,-1996],[491,-1996],[520,-1996],[704,-1996],[727,-1996],[750,-1996]]
  .map(([x,y],i)=>({...point(x,y,i<2?build.z:i<5?-189:-183),...craneSpec}))
@@ -138,7 +147,7 @@ export const trailStations=[
 const {line:route,dress}=trail(trailStations,airlock,stop)
 const length=route.at(-1).s
 const climb=path(point(factory.x,factory.y+90,factory.z,half)).draw(162).line
-level(climb,[[0,stop.z],[94,stop.z],[108,-200.11],[116,-199.80],[130,-199.52],[144,-197.91],[155,-196.14],[162,-196.14]],2)
+level(climb,[[0,stop.z],[94,stop.z],[108,-200.11],[116,-199.35],[155,-193.08],[162,-193.08]],2)
 const excavators=count(6,i=>({
  ...(i===0?point(factory.x,factory.y+86,factory.z,half):
     i<3?rideAt(i===1?54:90,climb):point(699+20*(i-3),-1986,-183,half)),
@@ -191,13 +200,37 @@ function access(start,length,end,crossings=[],bias=0){
  return line
 }
 const rail=freightLine(stop,factory,rideAt)
-const west=access({...climb.at(-1),yaw:PI},302,-218,[62])
+// A common level at each street crossing leaves space to turn into
+// the hall. The western landing still joins the northern haul road.
+const west=path({...climb.at(-1),yaw:PI}).draw(302,0,1).line
+level(west,[[652,-193.08],[633,-193.08],[616,-194.66],[598,-195.11],
+ [595,-195.52],[585,-195.52],[569,-196.23],[557,-197.6],[545,-198.35],
+ [525,-199.63],[513,-200.03],[494,-200.6],[482,-201.28],[469,-202.13],
+ [439,-205.35],[355,-218],[350,-218]].map(([x,z])=>[652-x,z]))
+roads.push(west)
 const ascent=access({...rideAt(62,west),yaw:half},348,-171.5)
+// The last two wheelbases before the give-way line are level.
+for(let i=1;i<=4;i++)ascent[i].z=ascent[0].z
+for(let i=5;i<ascent.length;i++)ascent[i].z=min(ascent[i].z,ascent[i-1].z+.162*(ascent[i].s-ascent[i-1].s))
 const yardRoad=access({...west.at(-1),yaw:half},568,-131)
 const bend=access({...yardRoad.at(-1),yaw:PI},158,-108.5)
 const gate=access({...bend.at(-1),yaw:half},70,-99)
 const transport=[west,yardRoad,bend,gate]
 driver.crossings=accessRoads({pads,roads,road,access,rideAt,spineStart:ascent.at(-1)})
+const {lanes,laneLights}=streets(homes,hall,terraceSite.terraces,west,rideAt)
+const shuttle=point(447,-2000,-184.4,half)
+const depot=motorPool(lanes,ascent,yardRoad,rideAt,cranes,carriers,pavers,parking,shuttle)
+const linksBed=passageBed(lanes)
+const service=serviceLanes(tanks,ascent,yardRoad,rideAt)
+const controlAccess=towerRoad(pads[lander.pad])
+pads[lander.pad].turnout=true
+lanes.push(...service.lanes,controlAccess.access)
+const rovers=[
+ {...rideAt(16,ascent),yaw:-half,transit:true},
+ ...homes.filter(o=>o.rover).map(o=>point(o.x,o.y-30,o.z,-half)),
+ point(448,-2055.5,-203,-half),point(516,-2078.5,-198,-half),
+ {...point(578,-2095.5,-195,-half),charging:true}
+].map(q=>({...q,...roverSpec}))
 
 // Retain the original relief outside the cut/fill toes. The angle of the
 // exposed slopes is limited by the angle of repose of the granular soil.
@@ -229,9 +262,10 @@ function slab(z,x,y,o,w,l){
 const benches=[
  {...hall,w:23.4,l:55},
  ...[...homes,...greenhouses].map(q=>({...q,w:8.4,l:q.length/2+1})),
- ...rovers.map(q=>({...q,w:4,l:7})),{...comms,w:5,l:5},{...tanks,w:16,l:12},
- ...cranes.map(q=>({...q,w:5,l:5})),...carriers.map(q=>({...q,w:5,l:6})),
- {...point(456,-1986,-188),w:2.5,l:2},...pavers.map(q=>({...q,w:5,l:3})),...parking.map(q=>({...q,w:4,l:5})),
+ ...rovers.filter(q=>!q.transit).map(q=>({...q,w:3.5,l:4})),
+ ...homes.filter(q=>!q.rover).map(q=>({...q,y:q.y-q.length/2-3,w:3,l:3.3})),
+ {...comms,w:5,l:5},{...tanks,w:16,l:12},
+ ...cranes.slice(0,2).map(q=>({...q,w:5,l:5})),
  {...point(430,-2022,-199),w:21,l:9}
 ]
 const forecourt={...point(factory.x,(stop.y+factory.y+factory.length/2)/2,stop.z),half:36}
@@ -337,7 +371,40 @@ export function futureGround(x,y,z=ground(x,y)){
  z=gradeTrack+(z-gradeTrack)*recover*recover*(3-2*recover)
  z=roadBed(x,y,z)
  z=terraceBed(x,y,z)
- return x>=airlock.x-10.5&&x<airlock.x+10&&abs(y-airlock.y)<5.2?airlock.z-.14:z
+ if(y> -2130&&y< -1880&&x>349&&x<800&&(y> -2113||x>652&&y>=-2122.5||x>657)){
+  const lane=linksBed(x,y,z)
+  if(lane!==z){
+   let wall=min(2*(abs(x-350)-4.5),max(abs(x-comms.x)-5,abs(y-comms.y)-5),2*(abs(x-590)-4.5),max(abs(x-hall.x)-hall.width/2,abs(y-hall.y)-hall.length/2))
+   for(const q of homes)wall=min(wall,3*max(abs(x-q.x)-q.width/2,abs(y-q.y)-q.length/2))
+   for(const q of terraceSite.terraces)if(q.tier!==1||y>q.y-q.length/2)
+    wall=min(wall,3*max(abs(x-q.x)-q.width/2,abs(y-q.y)-q.length/2))
+   z+=clamp(wall)*(lane-z)
+  }
+ }
+ // Circular ring seats and flat access steps stop short of both rail
+ // and road. Reuse the 60% cut and fill envelope for the loose toes.
+ if(x>535&&x<620&&y> -2186&&y< -2124){
+  const d=hypot(max(0,552-x,x-609),max(0,abs(y+2169)-2))
+  const lane=-199.52+.039*clamp(x-567,-15,42)
+  z=bed(z,lane,d)
+  for(const p of domes){
+   const a=abs(x-p.x),b=p.y-y
+   const step=hypot(max(0,a-6.5),max(0,11-b,b-17.65))
+   z=bed(z,p.z,min(hypot(a,b)-p.radius-.47,step))
+   if(b>17.65&&y> -2167&&a<9){
+    const ramp=(b-17.65)/(p.y+2167-17.65)
+    z+=clamp((9-a)/2.5)*(p.z+(lane-p.z)*ramp-z)
+   }
+  }
+ }
+ if(y> -2179&&y< -2123&&x>530&&x<552)z=linksBed(x,y,z)
+ if(abs(x-store.x)<14&&abs(y-store.y)<30){
+  const u=max(0,abs(x-store.x)-store.width/2-.26)
+  const v=max(0,abs(y-store.y)-store.length/2-.27)
+  z=bed(z,store.z,hypot(u,v))
+ }
+ if(y> -1550&&y< -1230)return controlAccess.bed(x,y,z)
+ return x>=airlock.x-10.5&&x<airlock.x+10&&abs(y-airlock.y)<5.2?airlock.z-.14:service.bed(x,y,z)
 }
 
 // Index only the road sections that can affect each local mesh patch.
@@ -378,6 +445,7 @@ function roadBed(x,y,z){
  return z===undefined?false:clamp(z,lo,hi)
 }
 roads.slice(1).forEach(index)
+for(const p of laneLights)p.z=futureGround(p.x,p.y)
 for(const p of route)p.z=p.s<road.threshold?airlock.z:futureGround(p.x,p.y)
 
 for(const t of towers){
@@ -388,19 +456,33 @@ for(const t of towers){
  for(const a of t.feet)a.z=futureGround(a.x,a.y)
  t.baseZ=.12+max(t.z,...t.feet.map(a=>a.z+(a.x-t.x)*t.tiltX+(a.y-t.y)*t.tiltY))
 }
-const cars=[rideAt(0),rideAt(125),point(456,-1986,-188),point(669,-2256,stop.z)]
-export function cleared(x,y,loose=false){
- if(abs(x-gradedApron.x)<gradedApron.halfWidth&&abs(y-gradedApron.y)<gradedApron.halfLength)return true
+const cars=[rideAt(0),rideAt(125),shuttle,point(669,-2256,stop.z)]
+export function cleared(x,y,loose=false,fragment){
+ if(abs(x-store.x)<store.width/2+.26&&abs(y-store.y)<store.length/2+.27)return true
+ if(linksBed(x,y)||service.bed(x,y)||controlAccess.bed(x,y))return true
+ const graded=abs(x-gradedApron.x)<gradedApron.halfWidth&&abs(y-gradedApron.y)<gradedApron.halfLength
+ if(graded){
+  // Screening removes intact blocks. Subsequent traffic scatters a
+  // subset of the same friable chips along each shoulder, outside the
+  // compacted contact. Leave the civil clearance test unchanged.
+  if(!fragment||fragment.d>=.09)return true
+  if(domes.some(p=>hypot(x-p.x,y-p.y)<p.radius+.56))return true
+  const gap=abs(distanceFromTrail(x,y)-abs(carSpec.wheels[0][1]))
+  const keep=gap<carSpec.tread/2+.04?0:gap<carSpec.tread/2+.35?.91:.45
+  // Millimetre digits are independent of size, tilt and shape.
+  const sample=x*1024+y*233
+  if(sample-Math.floor(sample)>=keep)return true
+ }
  if(terraceBed(x,y))return true
  if(abs(x-forecourt.x)<=factory.width/2&&abs(y-forecourt.y)<=forecourt.half)return true
  if(abs(x-airlock.x)<11&&abs(y-airlock.y)<5.5)return true
  if(stands.get(key(x,y))?.some(p=>abs(x-p.x)<=p.w&&abs(y-p.y)<=p.l))return true
- if(!loose&&distanceFromTrail(x,y)<3.28)return true
+ if(!loose&&!graded&&distanceFromTrail(x,y)<3.28)return true
  if(abs(x-factory.x)<36&&abs(y-factory.y)<93)return true
  if(y>=padSouth&&pads.some(p=>hypot(x-p.x,y-p.y)<82))return true
  if(stages.some(p=>abs(x-p.x)<p.width/2&&abs(y-p.y)<p.length/2))return true
  return roadBed(x,y)
 }
-export const plan={rail,tanks,comms,transport,utc:'2036-05-08T23:45:00Z',airlock,car:carSpec,cars,hall,factory,shops,stages,homes,greenhouses,towers,pads,lander,driver,borrow,pits,
- cranes,carriers,pavers,heads,excavators,rovers,stop,route,roads,length,road}
-Object.assign(plan,utilities(plan,futureGround),terraceSite)
+export const plan={rail,tanks,comms,transport,utc:'2036-05-08T23:45:00Z',airlock,car:carSpec,cars,hall,factory,shops,stages,homes,greenhouses,domes,towers,pads,lander,driver,borrow,pits,
+ cranes,carriers,pavers,heads,excavators,rovers,lanes,depot,laneLights,stop,route,roads,length,road,store}
+Object.assign(plan,utilities(plan,futureGround),terraceSite,watchNetwork(pads,futureGround))

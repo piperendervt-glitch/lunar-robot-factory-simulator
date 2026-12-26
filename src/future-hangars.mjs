@@ -5,6 +5,8 @@ import {box as B,cyl as C,rod as R,along,group,lathe} from './mesh.mjs'
 import {beam,ring} from './heavy-geometry.mjs'
 import {SENSOR} from './exposure.mjs'
 import {solarShader} from './shadows.mjs'
+import {profileEdges,structuralFinish} from './future-cladding.mjs'
+import {serviceCourt} from './future-terraces.mjs'
 import {solarBox} from './future-batches.mjs'
 const plate='51504d',iron='26282a',steel='505555',sill='646662',orange='684631'
 const both=[-1,1]
@@ -82,8 +84,65 @@ function section(q,lit){
    return
   }
   B(0,d/2+5,11.25-top*.5,w,d-10,h,plate)
-  B(0,5.6,-top/2,w,12.26,top,plate)
+  const court=serviceCourt(q)
+  if(!court)B(0,5.6,-top/2,w,12.26,top,plate)
+  else{
+   // Remove a complete middle storey from the facade, preserving
+   // the lower supports of the handling floor at each jamb.
+   const {low,high,width:span,depth}=court
+   B(0,5.6,low/2-top,w,12.26,low,plate)
+   B(0,5.6,(high-top)/2,w,12.26,top-high,plate)
+   for(const s of both){
+    B(s*(w+span)/4,5.6,(low+high)/2-top,(w-span)/2,12.26,high-low,plate)
+    for(const v of [1,2.7,4.4]){
+     C(s*10.2,v,(low+high)/2-top,.581,high-low,steel,10)
+     for(let j=1;j<13;j+=3.8)C(s*10.2,v,low+j-top,.68,.21,iron,10)
+    }
+   }
+   B(0,depth+1.3,(low+high)/2-top,span,3.66,high-low,plate)
+   B(0,2.1,low-top+4.5,span,2.3,.53,steel)
+   for(let i=-5;i<=5;i++)B(i*2.1,1,low-top+5.2,.14,.14,1.23,iron)
+   B(0,1,low-top+5.81,span,.12,.12,sill)
+   for(let i=0;i<4;i++)R([-11,6,low-top+7+i],[11,6,low-top+7+i],.35,i?steel:orange,9)
+  }
   B(0,2.4,18.91,w,15.5,7.18,plate)
+  // Heat shields wrap the return of the rolling door. The hydraulic
+  // lines and access ladder continue past the projecting machinery.
+  const face=Math.max(k+2.11,w/2)+.12
+  for(const s of both){
+   const side=face*s
+   for(let j=0;j<3;j++){
+    const v=-4.46+j*1.34
+    C(side,v,9.62,.216,23.8,j===1?steel:iron,8)
+    for(let t=-1+j*.32;t<21;t+=4.25)C(side,v,t,.279,.17,sill,8)
+   }
+   for(const v of [-5.64,-.82]){
+    B(side,v,9.6,.72,.61,24.3,iron)
+    B(side+.38*s,v,9.6,.23,.687,24.3,steel)
+   }
+   for(let j=0;j<6;j++){
+    const v=-1.28+3.98*j
+    B(side,-3.03,v,1.12,5.71,.21,steel)
+    if(j%3===0)continue
+    B(side+s*.38,-3.14,v+1.93,.41,3.23,2.94,iron)
+    for(let i=0;i<5;i++)B(side+s*.65,-3.14,v+.77+i*.578,.39,3.12,.14,sill)
+   }
+   for(let i=-15;i<=-1;i++){
+    const v=i*2.61
+    if(v< -top+1||v>-.9)continue
+    B(s*(w/2+.28),1.25,v,.84,4.2,.23,iron)
+   }
+  }
+  for(let i=0;i<8;i++){
+   const v=-top+2.13+i*4.59
+   if(v>=-1)break
+   for(const side of both){
+    const u=side*(w*.5-2.48)
+    B(u,-.92,v,3.76,.64,.23,steel)
+    B(u,-1.06,v+1.84,2.67,.71,3.01,iron)
+    for(let k=0;k<3;k++)B(u,-1.48,v+1+k*.74,2.52,.25,.31,sill)
+   }
+  }
   B(0,-4.8,18.46,width+4.24,2.14,3.5,iron)
   B(0,-4.75,20.62,width+4.37,3.04,.48,steel)
   B(0,-4.38,15.56,width+4.2,4.55,.76,sill)
@@ -108,7 +167,20 @@ function section(q,lit){
    B(i*lamp.step,8.74,7.46,.58,.96,14.91,'373938')
   }
   for(const v of [3.6,10.55,11.29])B(0,8.11,v,width,.7,.56,'434645')
-  if(w>30)kiln()
+  if(w>30){
+   kiln()
+   B(1,-4.52,3.35,12,1.72,.31,steel)
+   for(let i=-2;i<=2;i++){
+    B(1+i*2.8,-5.28,2.31,.12,.12,4.46,iron)
+    B(1+i*2.8,-3.88,1.74,.14,.14,3.48,iron)
+   }
+   B(1,-5.26,4.49,12,.1,.11,sill)
+   for(const x of [2.6,6.2])R([x,-3.42,14],[4.4,-3.42,9.75],.069,sill,6)
+   B(4.4,-3.42,9.56,.63,.56,.66,orange)
+   B(-1,-4.53,3.9,1.25,.81,.74,iron)
+   C(-1,-4.53,4.67,.098,.95,sill,8)
+   B(-1,-4.53,5.16,.38,.6,.32,orange)
+  }
   else press()
   for(let i=-5;i<=5;i++)B(i*2.22,-5.49,.65,.078,.067,1.3,steel)
   B(0,-5.49,1.3,22.4,.099,.1,sill)
@@ -132,8 +204,11 @@ export function hangars(rows,kit){
    }
    bay.geometry.setAttribute('spanPoint',new T.BufferAttribute(local,3))
    m.defines.PLANE_RECEIVER=1
+   if(kit.scans)profileEdges(bay.geometry,sheds)
+   kit.slabs?.push(m)
    m.onBeforeCompile=sh=>{
     solarShader(sh)
+    if(m.defines.SURFACE_SCANS)structuralFinish(sh,kit.scans)
     sh.vertexShader='attribute vec3 spanPoint;varying vec3 cradle;\n'+sh.vertexShader.replace('#include <begin_vertex>','$&\ncradle=spanPoint;')
     sh.fragmentShader='varying vec3 cradle;\n'+sh.fragmentShader.replace('#include <lights_fragment_maps>',`$&
      if(cradle.z>-.2&&cradle.z<${lamp.z}){

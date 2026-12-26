@@ -2424,13 +2424,21 @@ export function view(canvas){
    do{yield}while(gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED)
   }finally{gl.deleteSync(fence)}
  }
- let future
- function excursion(){
-  return future??=futureView({renderer,hardware,environment:scene.environment,landscape,stars,detector,expose,viewport,
+ let future,pendingView
+ // Preparation can yield between model batches. An early entry drains
+ // the same iterator, so the first rendered frame has the whole site.
+ function excursion(incremental=false){
+  if(future)return future
+  pendingView??=futureView({renderer,hardware,environment:scene.environment,landscape,stars,detector,expose,viewport,
    detail(g){
     if(detail(g.density,g.texture,g))rebuildHardware()
     enable.value.set(1,1,1)
    }})
+  do{
+   const step=pendingView.next()
+   if(step.done){future=step.value;pendingView=null}
+  }while(!future&&!incremental)
+  return future
  }
  return {draw,primeFlight,prepareGraphics,excursion,rays:detector.rays.state,setAnimationLoop:remote.setAnimationLoop,startXR:remote.startXR,endXR:remote.endXR,
   get surfacePending(){return scanPending||!!tileLinks?.length},

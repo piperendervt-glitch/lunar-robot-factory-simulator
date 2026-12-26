@@ -6,7 +6,7 @@ import {grainShadow,grainShadows} from './grain-shadow.mjs'
 // One point is a small bundle of ballistic traces. Four widths share
 // identical centres in each layer so a change of range cannot rearrange
 // the grains. Mip levels integrate the traces into an unresolved wisp.
-export const strands=16,patterns=12
+export const strands=9,patterns=12
 export function grainTraces(){
  const width=64,pixels=width*width,bytes=new Uint8Array(pixels*patterns*4)
  const mass=Math.PI/(12*Math.sqrt(3.2))
@@ -16,20 +16,24 @@ export function grainTraces(){
  for(let i=0;i<patterns;i++){
   work.fill(0)
   for(let j=0;j<strands;j++){
-   const x=.14+.72*((j+rand())/strands),y=.22+.56*rand()
-   const tilt=.13*(rand()-.5),length=.17+.27*rand(),weight=.16+rand()**2
-   const taper=.49+rand()*.45
+   // Leave clear gaps between long traces. At the smallest footprint
+   // the faintest trails merge first, preserving a few resolved lines.
+   const x=.076+.848*(j+.16+.68*rand())/strands
+   const length=.35+.36*rand(),y=.5+(.86-length)*(rand()-.5)
+   const tilt=.09*(rand()-.5),weight=rand(),taper=.88+.27*rand()
    for(let row=1;row<width-1;row++){
     const d=(row+.5)/width-y,t=d/length+.5
     if(t<=0||t>=1)continue
-    const ramp=Math.min(t*8,(1-t)*3,1)*(.46+.54*rand())*weight
+    const ramp=Math.min(t*4,(1-t)*8,1)*(.67+.33*rand())
     const centre=x+tilt*d
     for(let k=0;k<4;k++){
-     // Width at half maximum on 8, 16, 32 and 64 pixel footprints.
-     const radius=width*(1.42+.51*taper)*(.62+.38*t)/(8<<k),a=centre*width-.5
+     // Triangular cross sections, about one pixel at half maximum
+     // before reconstruction. Reduce the width before mip filtering.
+     const radius=width*taper*(.75+.42*t+.045*k)/(8<<k),a=centre*width-.5
+     const density=ramp*(.025+.046*k+weight**(4-k))
      const end=Math.min(width-2,a+radius)
      for(let col=Math.max(1,Math.ceil(a-radius));col<=end;col++)
-      work[(row*width+col)*4+k]+=ramp*(1-Math.abs(col-a)/radius)
+      work[(row*width+col)*4+k]+=density*(1-Math.abs(col-a)/radius)
     }
    }
   }
@@ -38,7 +42,18 @@ export function grainTraces(){
   for(let k=0;k<4;k++){
    let sum=0
    for(let j=k;j<work.length;j+=4)sum+=work[j]
-   const scale=255*mass*pixels/(4*sum)
+   let scale=255*mass*pixels/(4*sum)
+   // Return any overflow of bright cores to the unclipped samples.
+   for(let pass=0;pass<5;pass++){
+    let clipped=0,rest=0
+    for(let j=k;j<work.length;j+=4){
+     if(work[j]*scale>=255)clipped++
+     else rest+=work[j]
+    }
+    const next=255*(mass*pixels*.25-clipped)/rest
+    if(next<=scale*1.0005)break
+    scale=next
+   }
    for(let j=k;j<work.length;j+=4)bytes[work.length*i+j]=Math.min(255,Math.round(work[j]*scale))
   }
  }

@@ -4,11 +4,14 @@ import * as T from 'three'
 import {box as B,cyl as C,group,lathe,along,loft} from './mesh.mjs'
 import {beam,both,steel,rim,alloy,dark,seal,edge} from './heavy-geometry.mjs'
 import {lunarSky} from './future-sky.mjs'
+import {pressureLock,lockLights} from './future-hatch.mjs'
+import {structuralFinish,profileEdges} from './future-cladding.mjs'
+import {solarShader} from './shadows.mjs'
 import {solarBox} from './future-batches.mjs'
 import {SENSOR} from './exposure.mjs'
 
 const {PI,hypot}=Math
-const sand='b2aca0',orange='983609',oxidised='692407',glass='204968'
+const sand='b2aca0',orange='754626',oxidised='503526',glass='204968'
 const pos=q=>[q.x,q.y,q.z]
 const mid=(a,b,t)=>a.map((x,i)=>x+(b[i]-x)*t)
 function railing(x,y,z,length){
@@ -18,24 +21,23 @@ function railing(x,y,z,length){
 }
 
 function tower(q,lit){
- if(!lit){
-  // Tie the tripod into the bridge truss and the adjacent bearing wall.
-  const {x,y,z}=q
-  B(x,y,z+.13,11.5,6.2,.26,dark,.52)
-  for(const dx of [-4.75,4.75]){
-   B(x+dx,y+4,z-.13,.57,14,.26,edge)
-   beam([x+dx,y+11,z-8.84],[x+dx,y+.1,z-.34],.52,.81,dark)
+ group(pos(q),0,()=>{
+  if(lit)lockLights(false)
+  else{
+   B(0,0,2.13,6.51,5.7,4.26,dark,.44)
+   B(0,-3.44,4.64,4.18,.34,.89,steel)
+   pressureLock(true)
   }
- }
- group(pos(q),-.15,()=>{
+ })
+ group(pos(q),q.yaw,()=>{
   if(lit){
    C(4.65,.6,40.79,.27,.42,'ff3521',6)
-   for(const s of both)B(6.42*s,-6.31,34.75,1.73,.13,.16,'ffdfa6')
-   for(const x of [-5.45,-2.4,2.15,6.55])B(x,-5.64,31.95,.87,.085,.19,'ffd189')
+   for(const s of both)B(6.42*s,-6.31,37.75,1.73,.13,.16,'ffdfa6')
+   for(const x of [-5.45,-2.4,2.15,6.55])B(x,2.83,36.24,1.08,.085,.19,'826953')
    return
   }
   // A folded tripod with an internal service lift. The front two
-  // buttresses flare below the bridge, leaving the shaft accessible.
+  // buttresses leave the lift shaft accessible from the lock.
   const feet=[[-7,-2.7,0],[6.3,-2.7,0],[.1,3.2,0]]
   const head=[[-3.7,-1.85,29],[3.3,-1.85,29],[.1,2.58,29]]
   for(let i=0;i<3;i++){
@@ -59,11 +61,17 @@ function tower(q,lit){
   B(0,0,28.65,16.9,9.8,1.56,dark,1.25)
   B(0,-.29,29.71,18.7,11.45,.6,edge,1.8)
   B(0,-.19,30.71,17.83,10.74,1.45,sand,1.37)
-  loft([0,1].map(i=>{
-   const x=7.1+i*.25,y=-5.52-i*.36,w=x+1.53,z=31.43+i*3.04
-   return [[-x,y,z],[x,y,z],[w,y+1.49,z],[w,3.51,z],
-    [x,4.99,z],[-x,4.99,z],[-w,3.51,z],[-w,y+1.49,z]]
-  }),glass)
+  // The observation slot is open between mullions. Recess the
+  // consoles behind the sill and leave an unobstructed sight fan.
+  B(0,0,32.95,16.99,10.7,2.99,dark,1.37)
+  B(0,4.32,35.97,17.3,.68,3.25,glass,.29)
+  for(const s of both)B(s*8.46,-.33,35.97,.55,9.87,3.19,glass)
+  for(const x of [-5.4,-2.6,2.59,5.51]){
+   B(x,-2.21,35.03,2.1,1.21,1.08,seal)
+   B(x,-2.53,35.98,1.82,.36,1.24,dark)
+   B(x,-2.77,35.98,1.43,.15,.74,glass)
+  }
+  group([0,0,3],0,()=>{
   for(let i=-5;i<=5;i++)beam([1.42*i,-5.57,31.42],[1.47*i,-5.93,34.57],.17,.19,dark)
   for(const s of both){
    for(let j=0;j<5;j++)beam([s*8.67,-3.96+j*1.86,31.42],
@@ -78,21 +86,32 @@ function tower(q,lit){
   B(0,-6.17,29.79,14.93,.34,.22,dark)
   B(0,-.55,34.72,18.75,11.48,.51,dark,1.52)
   B(0,-.35,35.36,18.54,11.09,.92,sand,1.48)
-  B(-1.93,.8,36.91,9.62,5.44,2.71,steel,.41)
-  B(-1.93,.8,38.38,10.23,6.11,.36,rim,.39)
-  B(-2.54,-1.97,37.1,6.1,.23,1.61,dark)
-  for(let i=0;i<5;i++)B(-2.54,-2.13,36.46+i*.31,5.99,.21,.121,steel)
-  B(5.63,.39,36.51,3.25,3.54,1.51,'818583',.27)
-  for(const i of [-1,0,1])B(5.56+i*.88,-1.48,36.48,.42,.44,1.11,alloy)
   railing(0,-5.64,35.82,14.97)
+  })
   for(const x of [-5.75,2.53,4.65]){
    const top=x>4?40.77:x>0?39.2:39.79
-   C(x,.6,17.85+(top/2),.121,top-35.7,dark,6)
-   C(x,.6,37.32,.381,3.28,alloy,6)
+   C(x,.6,19.3+(top/2),.121,top-38.6,dark,6)
+   C(x,.6,38.99,.242,.69,alloy,6)
   }
   B(4.65,.6,39.1,2.68,.13,.18,alloy)
   B(4.65,.6,40.1,1.27,.15,.09,steel)
  },q.height/41)
+}
+
+function relay(q,lit){
+ group(pos(q),q.yaw||0,()=>{
+  const h=q.height
+  if(lit){C(0,0,h-.12,.156,.24,'ff3619',6);return}
+  C(0,0,.34,1.26,.68,steel,8)
+  C(0,0,h*.5,.22,h-.44,alloy,7)
+  for(const s of both){
+   beam([.6,s*.81,.44],[0,0,h*.51],.13,.15,dark)
+   B(.36,s*.56,h-1.33,.27,.73,1.42,steel)
+  }
+  B(.34,0,h-2.97,.99,.61,.67,sand)
+  B(.93,0,h-2.97,.23,.51,.42,seal)
+  B(0,0,h-3.59,2.21,1.51,.16,dark)
+ })
 }
 
 function reflector(q,axis,r){
@@ -202,29 +221,44 @@ function gallery(q,lit){
  }
  group([a.x,a.y,deck],Math.atan2(b.y-a.y,b.x-a.x),()=>{
   if(!lit){
-   B(d/2,0,1.61,d+2.6,3.5,3.22,wall)
+   B(d/2,.51,1.61,d+2.6,2.48,3.22,wall)
+   B(d/2,-1.21,.62,d+2.6,1.08,1.24,wall)
+   B(d/2,-1.21,2.84,d+2.6,1.08,.76,wall)
    B(d/2,0,3.28,d+2.91,4.14,.24,chord)
    B(d/2,0,-.04,d+2.88,3.82,.38,soffit)
-   B(d/2,-1.77,1.84,d-.57,.12,1.14,'141a1e')
+   B(d/2,-.79,1.84,d-.57,.12,1.29,'141a1e')
+   B(d/2,-1.72,2.43,d,.43,.11,soffit)
    B(d/2,-1.89,1.22,d,.31,.14,'5d5f5d')
    B(d/2,-2.06,3.33,d+2.89,.12,.15,'666663')
    for(const side of both)B(d/2,side*1.48,-2.27,d+.18,.34,.31,chord)
    for(let i=0;i<=n;i++){
     const x=i*step
+    if(i<n){
+     const tint=['555552','51524f','54524e','50514d'][(i+Math.round(a.x))%4]
+     B(x+.5*step,-1.78,.64,step-.032,.064,1.105,tint)
+     B(x+.5*step,-1.81,2.85,step-.018,.134,.67,tint)
+     B(x+.5*step,-1.97,3.171,step,.39,.074,'716f66')
+     B(x+.5*step,-1.835,.988,step*.72,.052,.082,'4a4742')
+    }
     B(x,0,-2.28,.24,3.16,.29,chord)
     B(x,-1.48,-1.21,.23,.28,2.04,chord)
-    B(x,-1.78,1.6,.23,.17,2.94,chord)
+    B(x,-1.34,1.81,.28,1.01,1.33,chord)
+    if(i<n)for(const s of [-1,1]){
+     B(x+(.5+s*.16)*step,-1.62,1.84,.081,.36,1.24,soffit)
+     B(x+(.5+s*.16)*step,-1.83,1.84,.06,.08,1.16,steel)
+    }
     if(i<n)beam([x,-1.48,i%2?-.19:-2.25],[x+step,-1.48,i%2?-2.25:-.19],.27,.24,chord)
    }
   }else{
    let seed=(a.x*3287+b.x)>>>0
    for(let i=0;i<n;i++){
     seed=(Math.imul(seed,1664525)+1013904223)>>>0
-    if((seed&7)===1||seed%11===0)continue
+    if(seed/4294967296>=.40)continue
     const tone=['ffcb8a','b7aaaa','e4a861','a07958'][seed>>9&3]
     for(const j of [-1,0,1]){
      if(j===1&&seed&16)continue
-     B((i+.5+j*.298)*step,-1.842,1.84,step*.262,.045,.64,tone)
+     B((i+.5+j*.298)*step,-.88,2.16,step*.21,.045,.14,tone)
+     B((i+.5+j*.298)*step,-.86,1.58,step*.223,.022,.36,'68472e')
     }
    }
   }
@@ -282,6 +316,7 @@ export function skyline(plan,kit){
  for(const lit of [false,true]){
   const mesh=kit.mesh(()=>{
    tower(plan.terraceTower,lit)
+   for(const p of [...plan.radioPoles,...plan.watchPoles])relay(p,lit)
    for(const q of plan.terraceCranes)gantry(q,lit)
    for(const q of plan.galleries)gallery(q,lit)
    for(const q of plan.terraceRacks)rack(q,lit,kit.ground)
@@ -298,6 +333,14 @@ export function skyline(plan,kit){
    // Use the common polished glazing finish with a blue-green tint.
    const {finish,color}=mesh.geometry.attributes
    for(let i=0;i<color.count;i++)if((finish.getX(i)&31)===9)color.setXYZ(i,.003,.037,.042)
+   const skin=mesh.material=new T.MeshStandardMaterial({vertexColors:true,roughness:.73})
+   skin.defines.PLANE_RECEIVER=1
+   if(kit.scans)profileEdges(mesh.geometry,[...plan.galleries,...plan.terraceRacks,plan.terraceTower])
+   kit.slabs?.push(skin)
+   skin.onBeforeCompile=sh=>{
+    solarShader(sh)
+    if(skin.defines.SURFACE_SCANS)structuralFinish(sh,kit.scans)
+   }
    solarBox(mesh)
   }
   root.add(mesh)

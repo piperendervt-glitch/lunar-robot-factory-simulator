@@ -5,6 +5,7 @@ import * as T from 'three'
 import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js'
 import {SENSOR} from './exposure.mjs'
 import {directions} from './future-bounce-samples.mjs'
+import {reflectors,collectFlux,integrateFlux} from './future-reflectors.mjs'
 import {lockSun,panelLight} from './future-lock-light.mjs'
 import {sunGrid,apronFlux} from './future-sun-grid.mjs'
 import {bakeWalls,wallShader,exits} from './future-wall-light.mjs'
@@ -57,7 +58,7 @@ const cabinFlux=`
  }
  #endif
 `
-const layers=6
+const layers=7
 const lookup=`
  uniform vec3 soilGrid[3];
  vec2 soilCoord(vec2 xy,int k){
@@ -90,22 +91,28 @@ const collect=lookup+`
     mix(texelFetch(survey,a+ivec2(0,1),0).rgb,texelFetch(survey,a+ivec2(1,1),0).rgb,f.x),f.y);
  }
  bool covers(vec3 q){return all(lessThan(abs(q-.5),vec3(.498)));}
+ float sunAt(vec3 p){
+  if(!depthReady)return 1.;
+  vec3 q=(nearMatrix*vec4(p,1.)).xyz;
+  if(covers(q))return step(q.z,unpackRGBAToDepth(textureLod(nearMap,q.xy,0.))+.00001);
+  q=(farMatrix*vec4(p+vec3(0.,0.,.11),1.)).xyz;
+  if(covers(q))return step(q.z,unpackRGBAToDepth(textureLod(farMap,q.xy,0.))+.00003);
+  return 1.;
+ }
+ ${collectFlux}
  void main(){
   vec2 uv=gl_FragCoord.xy/resolution;
+  if(uv.y>=1.){
+   int i=int(gl_FragCoord.x);
+   gl_FragColor=vec4(i<PATCH_COUNT?reflectedFlux(i):0.);
+   return;
+  }
   int k=int(uv.x);
   vec3 grid=soilGrid[k];
   vec2 xy=grid.xy+(fract(uv)-.5)*grid.z;
   vec3 field=sampleSoil(xy);
-  float z=field.x,lit=1.;
+  float z=field.x,lit=sunAt(vec3(xy,field.x+.064));
   vec2 slope=vec2(dFdx(z),dFdy(z))*resolution/grid.z;
-  if(depthReady){
-   vec3 q=(nearMatrix*vec4(xy,z+.064,1.)).xyz;
-   if(covers(q))lit=step(q.z,unpackRGBAToDepth(textureLod(nearMap,q.xy,0.))+.00001);
-   else{
-    q=(farMatrix*vec4(xy,z+.174,1.)).xyz;
-    if(covers(q))lit=step(q.z,unpackRGBAToDepth(textureLod(farMap,q.xy,0.))+.00003);
-   }
-  }
   gl_FragColor=vec4(z,field.g*lit+field.b,clamp(slope,vec2(-.6),vec2(.6)));
  }`
 const integrate=lookup+`
@@ -113,13 +120,18 @@ const integrate=lookup+`
  uniform vec3 rays[96];
  uniform int count;
  uniform float cells;
+ ${integrateFlux}
  vec4 groundAt(vec2 xy){
   int k=soilLevel(xy);
   vec2 p=clamp(soilCoord(xy,k),vec2(.007),vec2(.993));
-  return textureLod(groundFlux,vec2((p.x+float(k))/3.,p.y),0.);
+  return textureLod(groundFlux,vec2((p.x+float(k))/3.,p.y*cells/(cells+.5)),0.);
  }
  void main(){
   vec2 uv=gl_FragCoord.xy/cells;
+  if(uv.y>=6.){
+   gl_FragColor=vec4(uv.x<1.?exchanged(fract(uv)):0.);
+   return;
+  }
   vec3 grid=soilGrid[int(uv.x)];
   vec2 xy=grid.xy+(fract(uv)-.5)*grid.z;
   vec4 base=groundAt(xy);
@@ -179,7 +191,9 @@ const panFlux=`
  vec3 trayReturn(vec3 p,vec3 n){
   vec3 at=(p-panFrame[3].xyz)*mat3(panFrame);
   float height=.382-at.z;
-  if(height<=0.||height>2.||dot(at.xy,at.xy)>25.)return vec3(0.);
+  if(height<=0.||height>2.||dot(at.xy,at.xy)>34.)return vec3(0.);
+  vec2 lookupUV=(at.xy/12.+vec2(.5,6.5))/vec2(3.,${layers}.);
+  vec3 flux=textureLod(tourFlux,lookupUV,0.).rgb*${SENSOR.toFixed(1)};
   vec2 radius=vec2(1.994,.66);
   vec2 delta=clamp(at.xy,-radius,radius)-at.xy;
   vec3 axis=mat3(panFrame)*vec3(delta,height);
@@ -190,7 +204,7 @@ const panFlux=`
   vec4 limit=d*inversesqrt(d*d+height*height);
   vec2 f=.5*(limit.xy+limit.zw);
   float view=clamp(f.x*f.y*max(0.,dot(n,axis)/height),0.,1.);
-  return vec3(.05951,.07619,.09306)*(${(SENSOR*.2).toFixed(1)}*incoming*view);
+  return flux+vec3(.05951,.07619,.09306)*(${(SENSOR*.2).toFixed(1)}*incoming*view);
  }`
 function quad(uniforms,fragmentShader){
  return new FullScreenQuad(new T.ShaderMaterial({uniforms,fragmentShader,
@@ -209,7 +223,13 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
  const table=n=>new Float32Array([...directions(n).flat(),...Array(3*(96-n)).fill(0)])
  const full=table(96),light=table(48)
  const sample={soilGrid,groundFlux:{value:source.texture},cells:{value:64},rays:{value:full},count:{value:96}}
- const floor=quad(map,collect),sum=quad(sample,integrate)
+ const patches=reflectors(plan.car)
+ const define='#define PATCH_COUNT '+patches.length+'\n'
+ const positions={value:new Float32Array(patches.flatMap(q=>q.position))}
+ const normals={value:new Float32Array(patches.flatMap(q=>q.normal))}
+ Object.assign(sample,{patchPosition:positions,patchNormal:normals,contactHeight:{value:plan.car.sink}})
+ Object.assign(map,{patchPosition:positions,patchNormal:normals,reflectorFrame:{value:new T.Matrix4()},solarDirection:{value:direction}})
+ const floor=quad(map,define+collect),sum=quad(sample,define+integrate)
  const volume=workLightVolume({sun:direction,apron:apronFlux(map.survey.value,plan.airlock)})
  const workshop={value:null},workLights={value:false}
  const walls={value:null}
@@ -218,9 +238,13 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
   outside=bakeWalls(plan,patches.concat(exits(bays(plan),plan.terraces)),map.survey.value)
  }
  function* prepareWalls(){
+  let end=performance.now()+5
   while(outside){
    const q=outside.next()
-   if(!q.done){yield;continue}
+   if(!q.done){
+    if(performance.now()>=end){yield;end=performance.now()+5}
+    continue
+   }
    walls.value=q.value
    outside=null
   }
@@ -270,7 +294,10 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
   sample.count.value=fine?96:48
   sample.cells.value=cells
   map.resolution.value=2*cells
-  source.setSize(6*cells,2*cells)
+  const body=scene.userData.drive.root
+  body.updateMatrix()
+  map.reflectorFrame.value.copy(body.matrix)
+  source.setSize(6*cells,2*cells+1)
   result.setSize(3*cells,layers*cells)
   const old=renderer.getRenderTarget()
   try{

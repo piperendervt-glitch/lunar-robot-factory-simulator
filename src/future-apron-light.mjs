@@ -96,7 +96,10 @@ export function sunPatches(sun,survey,roots){
 
 // Surveyed surface normals and the heights of the intervening roofs
 // control which part of each lit wall is visible from the valley.
-export const footprint={x:200,y:-2280,step:8,w:84,h:63}
+// Include the eastern leg of the trail and the high ground beyond it.
+// Previously the last column was west of that entire leg, so clamping
+// to the unlit border erased every return from the surrounding slopes.
+export const footprint={x:200,y:-2280,step:8,w:118,h:74}
 export function apronLight(survey,plan,{patches,shaded}){
  const {x,y,step,w,h}=footprint,data=survey.image.data
  const top=roofGrid([...plan.terraces,plan.hall,...plan.homes,...plan.greenhouses],survey)
@@ -117,7 +120,7 @@ export function apronLight(survey,plan,{patches,shaded}){
   }
  }
  for(const p of sources){
-  const reach=min(p.nz>.9?72:188,sqrt(p.flux*solarLux/(PI*2)))
+  const reach=min(p.nz>.9?96:188,sqrt(p.flux*solarLux/(PI*2)))
   const x0=max(1,ceil((p.x-reach-x)/step)),x1=min(w-2,(p.x+reach-x)/step)
   const y0=max(1,ceil((p.y-reach-y)/step)),y1=min(h-2,(p.y+reach-y)/step)
   for(let j=y0;j<=y1;j++)for(let i=x0;i<=x1;i++){

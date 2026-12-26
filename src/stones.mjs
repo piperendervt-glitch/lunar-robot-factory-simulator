@@ -371,8 +371,8 @@ function material(relief,sunlight,layers){
 export function gone(w,x,y){
  return pressed(w,x,y)>500||Math.abs(terrainDelta(x,y,w))>.008||paved(w,x,y)||onDeck(x,y,w)
 }
-export function covered(w,x,y){
- if(w.cleared)return w.cleared(x,y)
+export function covered(w,x,y,fragment){
+ if(w.cleared)return w.cleared(x,y,false,fragment)
  const pad=w.port
  if(pad&&Math.abs(x-pad.x)<1.6*SERVICE.tile&&Math.abs(y-pad.y)<1.6*SERVICE.tile)return true
  return landerWall(x,y)||townBlocked(w,x,y,.12)||w.landers?.some(l=>Math.hypot(l.x-x,l.y-y)<1.5)||
@@ -409,7 +409,7 @@ export function stoneField(scene,relief,sunlight,layers){
    if(s.trail&&d>32)scale*=T.MathUtils.smoothstep(40-d,0,8)
    if(scale<.04)continue
    if(gone(w,s.x,s.y))continue
-   if(covered(w,s.x,s.y)){
+   if(covered(w,s.x,s.y,density>=2?s:null)){
     // Small friable lumps survive between the current tread rows,
     // especially just outside the contact edge. No intact road rocks.
     if(w.trail&&density>=2&&s.d<.09&&!w.cleared(s.x,s.y,true)){
