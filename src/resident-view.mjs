@@ -4,6 +4,7 @@ import * as T from 'three'
 import {box as B,cyl as C,rod as R,lathe} from './mesh.mjs'
 import {pack} from './assemblies.mjs'
 import {tapes} from './suit-material.mjs'
+import {wearer,survey} from './suit-optics.mjs'
 import {suitModel,soilSuit} from './suit-model.mjs'
 
 const white='f2f0e6',fabric='bdc4c8',blue='284862',edge='586574',black='17202c'
@@ -61,7 +62,7 @@ function cabin(){
 export function residentView(scene,paint){
  const people=[],geometries=new Map()
  const suits=new Map()
- let exterior,assignment
+ let exterior,assignment,environment
  function place(n,key,make,x,y,z,angle){
   if(!geometries.has(key))geometries.set(key,pack(make))
   const g=geometries.get(key)
@@ -92,6 +93,7 @@ export function residentView(scene,paint){
       if(assignment!==tape){
        for(const root of suits.values()){
         scene.remove(root)
+        root.children[0].material.userData.optical.self.value?.dispose()
         for(const m of root.children){m.geometry.dispose();m.material.dispose()}
        }
        suits.clear()
@@ -101,10 +103,18 @@ export function residentView(scene,paint){
       const key=[far,!!e.visor,!!e.fallen].join()
       if(!suits.has(key)){
        const root=suitModel({far,tape,visor:!!e.visor,fallen:e.fallen})
+       if(!far){
+        const texture=wearer(root)
+        for(const mesh of root.children)mesh.material.userData.optical.self.value=texture
+       }
        scene.add(root)
        suits.set(key,root)
       }
       exterior=suits.get(key)
+      if(!far){
+       environment??=survey()
+       environment(exterior,w,e,ground)
+      }
       soilSuit(exterior,e.suit?.grit??0)
       exterior.visible=true
       exterior.position.set(e.x,e.y,e.z)

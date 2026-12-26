@@ -1,8 +1,8 @@
 import * as T from 'three'
 import {box as B,cyl as C,rod as R,group} from './mesh.mjs'
 import {pack} from './assemblies.mjs'
-import {forearmLength,forearmParts,gloveParts} from './suit-glove.mjs'
-import {suitMeshes,tapes} from './suit-material.mjs'
+import {forearmLength,forearmParts,gloveParts,gloveDust} from './suit-glove.mjs'
+import {suitMeshes,tapes,applyGrit} from './suit-material.mjs'
 import {stick,yaw} from './xr-controls.mjs'
 import {evaStatus} from './eva.mjs'
 import {SUIT,stride} from './eva-physics.mjs'
@@ -60,6 +60,13 @@ function raisedArm(side,tape){
  const right=side===1,m=new T.Matrix4()
  const joint=right?new T.Vector3(.337,.384,-.39):new T.Vector3(.158,-.02,-.117)
  const forearm=forearmParts(false,side,tape,true),hand=gloveParts(false,side,right)
+ const count=list=>list.reduce((sum,[,g])=>sum+g.attributes.position.count,0)
+ const mask=new Float32Array(count(hand))
+ let next=0
+ for(const [kind,g] of hand){
+  const p=g.attributes.position
+  for(let i=0;i<p.count;i++)mask[next++]=gloveDust(p.getX(i),p.getY(i),p.getZ(i),side,kind==='resin')
+ }
  // Keep the display basis fixed. The right palm curls around the handle,
  // whose axis lies 44 mm inwards and 84 mm beyond the wrist bearing.
  if(right)m.makeRotationX(Math.PI/2+.55)
@@ -70,7 +77,14 @@ function raisedArm(side,tape){
  for(const [,g] of hand)g.applyMatrix4(m).translate(...joint)
  if(right)for(const [,g] of [...forearm,...hand])
   g.translate(-.293,-.468,0).rotateZ(.36).translate(.293,.468,0)
- const arm=suitMeshes([...forearm,...hand,['shell',pack(right?serviceTool:cuff)]])
+ const arm=suitMeshes([...forearm,...hand,['shell',pack(right?serviceTool:cuff)]],true)
+ const sections=[{first:count(forearm),mask}]
+ let previous
+ arm.soil=grit=>{
+  if(grit===previous)return
+  previous=grit
+  applyGrit(arm,sections,grit)
+ }
  if(right)arm.position.set(.008,.012,0)
  arm.children[0].castShadow=false
  return arm
@@ -107,6 +121,8 @@ function wrist(scene){
     group.clear().add(raisedArm(side,tape))
    }
   }
+  left.children[0].soil(s.grit??0)
+  if(tool.visible)tool.children[0].soil(s.grit??0)
   const scale=(v.stereo||xr)?.84:1
   const a=u.az+(xr?v.body||0:0)
   tool.position.copy(eye);tool.rotation.z=a;tool.scale.setScalar(scale)
