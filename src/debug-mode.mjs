@@ -8,9 +8,19 @@ import {debugStore,packWorld,worldFile} from './debug-store.mjs'
 import {debugLabels} from './debug-keyboard.mjs'
 import {debugView,screenshot} from './debug-view.mjs'
 import {makeTag} from './debug-target.mjs'
+import {destinations,warpDestination} from './debug-destinations.mjs'
 
 const escape=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const button=(key,text,css='')=>'<button type="button" data-debug="'+key+'" class="'+css+'">'+escape(text)+'</button>'
+
+// A slot or file name can be reused for an unrelated mission. Compare the
+// starting copy once, before the first tick, without altering the save.
+async function startKey(key,base){
+ if(key!=='file'&&key!=='saved')return key
+ const bytes=new TextEncoder().encode(JSON.stringify(base))
+ const digest=await crypto.subtle.digest('SHA-256',bytes)
+ return key+':'+Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')
+}
 
 export function debugMode({ja,D,stage,u,readSlot,start,exit,stop}){
  const style=document.createElement('style'),root=document.createElement('div')
@@ -27,6 +37,7 @@ export function debugMode({ja,D,stage,u,readSlot,start,exit,stop}){
  const get=s=>root.querySelector(s)
  let w,worldName,startId,session,screen,draft,assets,shot,busy=false,all=false,returnTo,view
  let status='',alive=true,entering=false,wasInside=false,resting=false
+ let transit,places=[],notice
  const store=debugStore(refresh)
  const storage=()=>store.online&&!store.dirty()?D('Connected to PC','PC に接続中'):D('Browser only','ブラウザの中だけ')
  const speedText=()=>D('Walk ','歩く速さ ')+w.crew.eva.speed+'×'
@@ -36,8 +47,9 @@ export function debugMode({ja,D,stage,u,readSlot,start,exit,stop}){
   if(get('output'))get('output').textContent=s
   if(stage.xr)view?.board.message(s)
  }
+ const sameWorld=t=>!!w&&(t.startId?t.startId===startId:t.start===worldName)
  function flags(){
-  if(view)view.setFlags([...store.tags().filter(t=>t.startId?t.startId===startId:t.start===worldName),...(assets?[draft]:[])])
+  if(view)view.setFlags([...store.tags().filter(sameWorld),...(assets?[draft]:[])])
  }
  function refresh(sent){
   if(!alive)return
@@ -47,6 +59,7 @@ export function debugMode({ja,D,stage,u,readSlot,start,exit,stop}){
   else if(!status||status===D('Browser only','ブラウザの中だけ'))message(storage())
  }
  function panel(key,heading,content){
+  view?.cancelAim()
   screen=key
   stop()
   root.innerHTML='<div class="debugShade"><section role="dialog" aria-modal="true" aria-labelledby="debugTitle"><div class="spread"><h2 id="debugTitle">'+
@@ -76,13 +89,15 @@ export function debugMode({ja,D,stage,u,readSlot,start,exit,stop}){
    if(!source)return message(D('Choose a save file first.','保存ファイルを選んでください。'))
    message(D('Opening a copy…','複製を開いています…'))
    const base=await debugWorld(source)
+   const id=tag?tag.startId:await startKey(key,base)
    await store.ready
    if(!alive)return
    worldName=tag?.start||starts.find(s=>s.id===key)?.name||source.name||D('Saved mission','保存したミッション')
-   startId=tag?.startId??(key==='file'?'file:'+source.name:key)
+   startId=id
    view?.dispose()
    start(base);w=base
-   view=debugView({ja,list,save,cancel,edit,remove,tag:create,capture,speed,busy:()=>busy,
+   view=debugView({ja,list,save,cancel,edit,remove,tag:create,capture,speed,busy:()=>busy||!!transit,
+    stop,warp,warpTag,sameWorld,places:()=>destinations(w,ja),visit,heading:()=>u.az+(stage.xr?u.helmet.yaw:0),
     visor:()=>command(w,'eva',['visor'])})
    u.helmet.debug=session
    u.helmet.step=false;u.helmet.stable=true
@@ -107,11 +122,12 @@ export function debugMode({ja,D,stage,u,readSlot,start,exit,stop}){
   root.innerHTML='<div class="debugBar flex wrap"><strong>'+title+'</strong>'+
    button('vr',D('Enter in VR','VR で入る'))+button('speed',speedText())+button('list',listTitle)+
    button('choose',D('Worlds','世界を選ぶ'))+button('exit',D('Title','題名へ'))+suffix()+'</div>'+
-   '<div class="debugHint">'+D('WASD to walk · Drag to look · Click to tag · V for visor','WASD で歩く　ドラッグで見回す　クリックでタグ　V で日よけ')+'</div>'
+   '<div class="debugHint">'+D('WASD to walk · Drag to look · Click to tag · Hold T and click to warp · V for visor','WASD で歩く　ドラッグで見回す　クリックでタグ　T を押しながらクリックでワープ　V で日よけ')+'</div>'
   get('output').textContent=status||storage()
  }
  async function enter(){
   if(entering||stage.xr)return
+  view.cancelAim()
   entering=true
   stop()
   try{
@@ -123,8 +139,11 @@ export function debugMode({ja,D,stage,u,readSlot,start,exit,stop}){
   }finally{entering=false}
  }
  function watch(){
+  if(transit)fade()
   if(!wasInside||stage.xr||entering)return
   wasInside=false
+  transit=null;view.shade(0)
+  view.cancelAim()
   const v=u.helmet
   u.az+=v.yaw||0
   v.yaw=v.body=v.across=v.forward=0
@@ -132,6 +151,49 @@ export function debugMode({ja,D,stage,u,readSlot,start,exit,stop}){
   view.board.close()
   if(text)editor(text)
   else if(!busy)choose()
+ }
+ function warn(text=D('You cannot stand there.','そこには立てません')){
+  if(stage.xr)return view.board.message(text,1600)
+  clearTimeout(notice)
+  message(text)
+  notice=setTimeout(()=>{if(alive&&status===text)message(storage())},1800)
+ }
+ function visit(point){
+  const {site,angle,error}=warpDestination(w,point,ja)
+  if(error)return warn(error)
+  view.board.close()
+  if(screen)toolbar()
+  const height=Number.isFinite(point.z)?point.z:site.z+.9
+  warp(site,angle,Math.atan2(site.z+1.57-height,Math.hypot(site.x-point.x,site.y-point.y)))
+ }
+ function warpTag(t){
+  if(!sameWorld(t))return
+  const [x,y,z]=t.position
+  visit({x,y,z})
+ }
+ function warp(site,angle,tilt){
+  if(!site)return warn()
+  if(transit||!w.crew.eva.unlimited)return
+  stop()
+  transit={site,angle,tilt,start:performance.now()}
+ }
+ // One timestamp and one opacity for the entire eye pair. Commit before
+ // the camera, wrist and scene are placed, and show that frame fully black.
+ function fade(){
+  const now=performance.now(),t=transit
+  if(t.moved){
+   if(t.align&&stage.xr)return
+   view.shade(Math.max(0,1-(now-t.start)/150))
+   if(now-t.start>=150)transit=null
+   return
+  }
+  view.shade(Math.min(1,(now-t.start)/100))
+  if(now-t.start<100)return
+  t.start=now;t.moved=true
+  if(command(w,'eva',['warp',t.site]))return warn()
+  session.replay=null;resting=false;u.snap=true
+  if(stage.xr)t.align=true
+  else if(t.angle!=null){u.az=t.angle;u.alt=t.tilt}
  }
  function speed(){
   command(w,'eva',['speed',w.crew.eva.speed===3?1:3])
@@ -148,10 +210,16 @@ export function debugMode({ja,D,stage,u,readSlot,start,exit,stop}){
   const rows=tags.map(t=>'<article data-id="'+t.id+'" data-uid="'+escape(t.uid)+'"><img alt="#'+t.id+'" loading="lazy" src="'+escape(store.image(t))+'"><div>'+
    '<b>#'+t.id+'　'+escape(name(t))+'</b>　'+labels.status[t.status]+'<br><small>'+labels.category[t.category]+' · '+labels.priority[t.priority]+' · '+escape(t.start)+'</small>'+
    '<p>'+escape(t.text)+'</p>'+(t.note?'<p class="aqua">'+escape(t.note)+'</p>':'')+
-   '<div class="flex wrap">'+button('go',D('Go to this spot','この場所へ行く'))+button('edit',D('Edit','編集'))+
+   '<div class="flex wrap">'+(sameWorld(t)?button('warp',D('Warp · current world','ワープ（今の世界）'),'hot'):'')+
+   button('go',D('Go to this spot · saved world','この場所へ行く（記録時の世界）'))+button('edit',D('Edit','編集'))+
    button('done',t.status==='open'?labels.status.done:labels.status.open)+button('remove',D('Delete','削除'))+'</div></div></article>').join('')
   panel('list',listTitle,'<div class="flex wrap">'+button('open',labels.status.open,all?'':'sel')+button('all',D('All','全部'),all?'sel':'')+
-   button('export',D('Export report','レポートを書き出す'))+'</div>'+ (rows||'<p>'+D('No matching tags.','該当するタグはありません。')+'</p>'))
+   (w?button('places',D('Places','場所')):'')+button('export',D('Export report','レポートを書き出す'))+'</div>'+ (rows||'<p>'+D('No matching tags.','該当するタグはありません。')+'</p>'))
+ }
+ function showPlaces(){
+  places=destinations(w,ja)
+  panel('places',D('Places · warp in this world','場所・今の世界でワープ'),'<div>'+button('list',listTitle)+'</div><div class="flex wrap">'+
+   places.map((p,i)=>button('place'+i,p.name)).join('')+'</div>')
  }
  function editor(tag){
   const select=(k,text)=>'<label>'+text+'<select name="'+k+'">'+Object.entries(labels[k]).map(([value,s])=>
@@ -221,13 +289,14 @@ export function debugMode({ja,D,stage,u,readSlot,start,exit,stop}){
   if(stage.xr||confirm(D('Delete this tag?','このタグを削除しますか？')))return change(tag,true)
  }
  function leave(){
+  clearTimeout(notice)
   alive=false;store.dispose();view?.dispose()
   root.remove();style.remove();hud.inert=false
   if(location.hash==='#debug')history.replaceState(null,'',location.pathname+location.search)
   exit()
  }
  function back(){
-  if(busy||entering)return
+  if(busy||entering||transit)return
   if(screen==='edit'){
    const next=form()
    if(Object.keys(next).some(k=>next[k]!==draft[k])&&!confirm(D('Discard this draft?','書きかけを取り消しますか？')))return
@@ -239,7 +308,8 @@ export function debugMode({ja,D,stage,u,readSlot,start,exit,stop}){
  }
  root.onclick=async e=>{
   const key=e.target.closest('button')?.dataset.debug
-  if(!key||busy||entering||stage.xr)return
+  if(!key||busy||entering||stage.xr||transit)return
+  if(/^place\d+$/.test(key))return visit(places[Number(key.slice(5))])
   const uid=e.target.closest('article')?.dataset.uid
   const tag=uid?store.tags().find(t=>t.uid===uid):draft
   switch(key){
@@ -247,6 +317,8 @@ export function debugMode({ja,D,stage,u,readSlot,start,exit,stop}){
    case 'vr':return enter()
    case 'all':case 'open':all=key==='all';return list()
    case 'list':return list()
+   case 'places':return showPlaces()
+   case 'warp':return warpTag(tag)
    case 'speed':return speed()
    case 'choose':return choose()
    case 'exit':return leave()
@@ -269,7 +341,15 @@ export function debugMode({ja,D,stage,u,readSlot,start,exit,stop}){
  }
  choose()
  session={watch,
-  get blocked(){return !!(busy||screen||view?.board.visible||entering)},
+  align(v,{position:{x,y,z}}){
+   if(!transit?.align)return
+   transit.align=false;transit.start=performance.now()
+   v.anchor={x,y,z};v.body=v.yaw
+   if(transit.angle!=null)u.az=transit.angle-v.yaw
+   if(v.guide)v.guide={}
+  },
+  get aiming(){return !!view?.aiming},
+  get blocked(){return !!(busy||screen||view?.board.visible||entering||transit||session.aiming)},
   get held(){
    if(session.blocked||view?.clicking)return true
    if(resting&&(u.helmet.across||u.helmet.forward))resting=false
@@ -279,12 +359,13 @@ export function debugMode({ja,D,stage,u,readSlot,start,exit,stop}){
    if(e.isComposing||stage.xr)return false
    if(e.code==='Escape'){e.preventDefault();back();return false}
    if(session.blocked||e.metaKey||e.altKey||e.ctrlKey)return false
+   if(e.code==='KeyT'&&!e.repeat){view.aimMouse();return false}
    if(e.code==='KeyV'&&!e.repeat)command(w,'eva',['visor'])
    if(/^(Key[WASD]|Arrow(Up|Down|Left|Right))$/.test(e.code)){resting=false;return true}
    return false
   },
-  tap(e){if(!session.blocked&&!stage.xr)view.tap(e)},
-  get guide(){return view.guide},get plot(){return view.plot},
+  tap(e){if((!session.blocked||view?.aiming)&&!stage.xr)view.tap(e)},
+  get guide(){return view.guide},placeGuide(board){view.placeGuide(board)},get plot(){return view.plot},
   draw(...a){view.draw(...a)},frame(...a){view.frame(...a)},
   qa:()=>view.qa()}
  return session

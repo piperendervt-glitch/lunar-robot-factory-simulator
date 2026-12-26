@@ -3,10 +3,11 @@
 import * as T from 'three'
 import {debugKeyboard} from './debug-keyboard.mjs'
 import {pickTarget,pickSky,debugPlot} from './debug-target.mjs'
+import {warpView} from './debug-warp-view.mjs'
 
 export const debugGuide={
- ja:['左スティック　歩く　／　右スティック　向きを変える','右の引き金　タグを付ける・札を開く','左右の引き金　板のキーを押す','左 X　タグ一覧　／　右 B　速さ 1 倍・3 倍','右 A　日よけを上げる・下ろす','右スティックを押す　この案内を出す・消す'],
- en:['Left stick to walk, right stick to turn','Right trigger to add or open a tag','Either trigger to type on the board','Left X for tags, right B for 1× / 3× speed','Right A to raise or lower the visor','Press the right stick for this guide']
+ ja:['左スティックで歩く　右で旋回・押すと案内','左の引き金で狙い、離してワープ','左スティックで向き　右の引き金か X で中止','右の引き金でタグ　板は左右の引き金で操作','左 X でタグ一覧・場所へワープ','右 A で日よけ　右 B で速さ 1 倍・3 倍'],
+ en:['Left stick to walk · Right to turn or press for help','Hold left trigger to aim, release to warp','Face with left stick · Right trigger or X cancels','Right trigger to tag · Either to use a board','Left X for tags and warp destinations','Right A for visor · Right B for 1× / 3× speed']
 }
 const forward=new T.Vector3(0,0,-1)
 const material=options=>new T.MeshBasicMaterial({transparent:true,depthTest:false,depthWrite:false,toneMapped:false,...options})
@@ -46,11 +47,24 @@ function dispose(o){
 }
 export function debugView(actions){
  const overlay=new T.Scene(),board=debugKeyboard(overlay,actions)
+ const warp=warpView(overlay,actions)
  const hands={left:pointer(overlay,0x54ffef),right:pointer(overlay,0xffbb39)}
  const eye=new T.Vector3(),head=new T.Quaternion(),rig=new T.Matrix4()
  const transform=new T.Matrix4(),cast=new T.Raycaster()
  const flags=new Map()
  let click,pressX=false,pressB=false,pressA=false,tick=0
+ // Draw the helmet's six lines above both nearby equipment and signs.
+ // The original board owns the shared texture and remains in the scene.
+ let guide
+ function placeGuide(source){
+  if(!guide){
+   guide=new T.Mesh(source.geometry.clone(),material({map:source.material.map}))
+   guide.renderOrder=90
+   overlay.add(guide)
+  }
+  guide.position.copy(source.position)
+  guide.quaternion.copy(source.quaternion)
+ }
  function setFlags(tags){
   const active=new Set(tags.map(t=>t.uid))
   for(const [uid,f] of flags)if(!active.has(uid)||!tags.includes(f.tag)){
@@ -76,12 +90,6 @@ export function debugView(actions){
   const left=sources.find(s=>s.handedness==='left')?.gamepad
   const right=sources.find(s=>s.handedness==='right')?.gamepad
   const x=!!left?.buttons[4]?.pressed,b=!!right?.buttons[5]?.pressed,a=!!right?.buttons[4]?.pressed
-  if(!board.visible){
-   if(x&&!pressX){v.guide=null;actions.list()}
-   else if(b&&!pressB)actions.speed()
-   else if(a&&!pressA)actions.visor()
-  }
-  pressX=x;pressB=b;pressA=a
   for(const side of ['left','right']){
    const h=hands[side],source=sources.find(s=>s.handedness===side)
    const get=s=>s&&frame.getPose(s,space)?.transform.matrix
@@ -98,6 +106,19 @@ export function debugView(actions){
    h.ray.direction.copy(forward).applyQuaternion(h.line.quaternion)
    if(h.pressed)v.guide=null
   }
+  if(board.visible||actions.busy())v.across=v.forward=0
+  else{
+   const aiming=warp.active||hands.left.pressed
+   if(hands.left.pressed)board.clearMessage()
+   warp.input(v,hands.left,hands.right,x&&!pressX)
+   if(!aiming){
+    if(x&&!pressX){v.guide=null;actions.list()}
+    else if(b&&!pressB)actions.speed()
+    else if(a&&!pressA)actions.visor()
+   }
+  }
+  pressX=x;pressB=b;pressA=a
+  if(guide)guide.visible=!!v.guide?.at
   board.place(eye,head)
  }
  const transformScale=new T.Vector3()
@@ -157,11 +178,15 @@ export function debugView(actions){
   if(!viewport?.eye){
    const vr=!!viewport
    if(!vr){
+    if(guide)guide.visible=false
     eye.copy(cam.position);head.copy(cam.quaternion)
     for(const {line,grip,dot} of Object.values(hands))line.visible=grip.visible=dot.visible=false
    }
    placeFlags()
-   if(vr)point(scene,w)
+   if(warp.active||actions.busy()&&!board.visible){
+    for(const h of Object.values(hands))h.dot.visible=h.line.visible=false
+    if(warp.active&&!actions.busy())warp.update(scene,w,eye,cam,hands.left)
+   }else if(vr)point(scene,w)
    else if(click){
     cast.setFromCamera(click,cam)
     click=null
@@ -169,17 +194,25 @@ export function debugView(actions){
    }
   }
   actions.capture(renderer,cam,viewport)
-  if(!viewport&&!flags.size)return
+  if(!viewport&&!flags.size&&!warp.visible)return
   const clear=renderer.autoClear
   renderer.autoClear=false
   try{renderer.render(overlay,cam)}finally{renderer.autoClear=clear}
  }
- return {draw,frame,board,plot:debugPlot,setFlags,guide:debugGuide,
+ return {draw,frame,board,plot:debugPlot,setFlags,placeGuide,guide:debugGuide,
+  get aiming(){return warp.active},
+  aimMouse:warp.mouse,cancelAim:warp.cancel,shade:warp.shade,
   get clicking(){return !!click},
-  tap({x,y,button}){if(!button)click=new T.Vector2(2*x/innerWidth-1,1-2*y/innerHeight)},
-  qa(){return {keys:board.qa(),rig:rig.toArray(),eye:eye.toArray(),hands:Object.fromEntries(Object.entries(hands).map(([side,h])=>[side,h.line.position.toArray()]))}},
+  tap(e){
+   if(e.button)return
+   if(warp.active)return warp.click(e)
+   click=new T.Vector2(2*e.x/innerWidth-1,1-2*e.y/innerHeight)
+  },
+  qa(){return {warp:warp.qa(),keys:board.qa(),rig:rig.toArray(),eye:eye.toArray(),hands:Object.fromEntries(Object.entries(hands).map(([side,h])=>[side,h.line.position.toArray()]))}},
   dispose(){
+   warp.dispose()
    board.dispose()
+   if(guide)guide.material.map=null
    for(const {grip} of Object.values(hands))dispose(grip.children[0])
    for(const o of [...overlay.children])dispose(o)
   }}

@@ -10,6 +10,7 @@ import {SUIT,openSuit,stride,gripForce,footLift,walkSeconds,prebreath,packRates,
 import {metres,outerLanding,stepSite,machinery,stumble,walking,walkSuit,supportBelow} from './eva-walk.mjs'
 import {nearest,startWork,finishWork,assignWork,partsPort,advanceCoupler} from './eva-work.mjs'
 import {debugStatus,debugWalk} from './debug-walk.mjs'
+import {debugWarp} from './debug-landing.mjs'
 export {evaTargets} from './eva-work.mjs'
 
 const room=(w,id)=>w.habitats.find(h=>h.id===id)
@@ -110,6 +111,7 @@ function recall(w,e,p){
 export function evaCommand(w,action,value){
  const c=w.crew,e=c?.eva
  if(!c?.enabled)return 'off'
+ if(action==='warp')return debugWarp(w,e,value)
  if(e?.unlimited){
   if(action==='speed'&&(value===1||value===3)){e.speed=value;return ''}
   if(!['move','stop','visor'].includes(action))return 'state'

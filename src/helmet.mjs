@@ -96,7 +96,7 @@ function wrist(scene){
   ctx.font='bold '+n+'px Consolas,monospace';ctx.fillStyle=color;ctx.fillText(text,x,y)
  }
  return (w,eye,u,q,xr)=>{
-  box.visible=!!q
+  box.visible=!!q&&!u.helmet.debug?.aiming
   tool.visible=!!q&&['inspect','calibrate','replace'].includes(w.crew.eva.task?.action)
   if(!q)return
   const e=w.crew.eva,s=e.suit,v=u.helmet
@@ -166,7 +166,8 @@ function guideBoard(scene){
    board.rotation.set(Math.PI/2,0,a,'ZXY')
   }
   if(v.guide.at.distanceTo(eye)>1){v.guide=null;board.visible=false;return}
-  board.visible=true
+  board.visible=!v.debug
+  v.debug?.placeGuide(board)
   const language=v.ja?'ja':'en'
   const guide=(v.debug?.guide||lines)[language]
   if(shown===guide)return
@@ -238,6 +239,7 @@ export function helmetView(scene,renderer){
    if(v.guide)delete v.guide.at
    frame.session.updateRenderState({depthNear:.047,depthFar:13000})
   }
+  v.debug?.align(v,pose.transform)
   const pads=Array.from(frame.session.inputSources)
   const hand=side=>pads.find(p=>p.handedness===side)?.gamepad
   const left=hand('left'),right=hand('right')

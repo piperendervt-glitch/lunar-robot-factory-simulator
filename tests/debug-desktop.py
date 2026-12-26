@@ -99,6 +99,20 @@ def desktop(page, folder):
     show_list()
     if not row.is_visible():
         button('all').click()
+    # A warp approaches the placard in the running world. The adjacent
+    # replay action below must still open the originally recorded copy.
+    page.evaluate('()=>{window.liveDebugWorld=lab.w}')
+    assert '記録時' in row.locator('[data-debug=go]').inner_text()
+    assert '今の世界' in row.locator('[data-debug=warp]').inner_text()
+    row.locator('[data-debug=warp]').click()
+    page.wait_for_function('()=>!lab.u.helmet.debug.blocked')
+    assert page.evaluate("""([x,y])=>{
+      const e=lab.w.crew.eva
+      return lab.w===liveDebugWorld&&Math.hypot(e.x-x,e.y-y)<=12.001&&
+        Math.cos(lab.u.az-Math.atan2(e.x-x,y-e.y))>.99999
+    }""", tag['position'])
+    show_list()
+
     page.evaluate('()=>{window.previousDebugWorld=lab.w}')
     row.locator('[data-debug=go]').click()
     page.wait_for_function('()=>lab.w!==previousDebugWorld&&lab.w?.crew?.eva?.unlimited&&lab.u.helmet')
@@ -150,6 +164,11 @@ def desktop(page, folder):
     button('start').click()
     button('vr').wait_for()
     assert page.evaluate('()=>!lab.w.crew.people.length&&!lab.w.rovers.length&&lab.w.crew.eva.unlimited')
+    show_list()
+    button('all').click()
+    rows.wait_for()
+    assert not rows.locator('[data-debug=warp]').count()
+    button('close').click()
     button('speed').click()
     assert page.evaluate('()=>lab.w.crew.eva.speed') == 3
     button('exit').click()
@@ -187,4 +206,19 @@ def desktop(page, folder):
     assert entry['tag']['start'] == 'empty.json.gz' and entry['tag']['category'] == 'sound' and not entry['tag']['text']
     assert base64.b64decode(entry['view']).startswith(b'\xff\xd8')
     assert json.loads(gzip.decompress(base64.b64decode(entry['world'])))['v'] == 40
+    # Reusing a filename for a different save cannot make a stale sign
+    # eligible for a live warp. An identical starting copy still matches.
+    button('close').click()
+    for offset in (0, 100):
+        data = json.loads(ordinary)
+        data['t'] += offset
+        panel.locator('input[type=file]').set_input_files(dict(
+            name='empty.json.gz', mimeType='application/gzip', buffer=gzip.compress(json.dumps(data).encode())))
+        button('start').click()
+        button('vr').wait_for()
+        show_list()
+        rows.wait_for()
+        assert rows.locator('[data-debug=warp]').count() == int(offset == 0)
+        button('close').click()
+        button('choose').click()
     print('PASS 66 · desktop, same place, protected mission, IndexedDB and export', flush=True)

@@ -17,14 +17,21 @@
 
 | 操作 | できること |
 | --- | --- |
-| 左スティック | 見ている向きに歩く |
+| 左スティック | 見ている向きに歩く。ワープを狙っている間は、着いた後に向く方向を選ぶ |
+| 左の引き金を押し続ける | 左手から放物線を出す。水色の輪に着き、矢印の方向を向く |
+| 左の引き金を離す | ワープする。赤い × の時は移動しない |
+| 狙っている間に右の引き金か左 X | ワープをやめる |
 | 右スティックを左右に倒す | 30 度ずつ向きを変える |
 | 右スティックを押す | 案内を出す、消す |
 | 右 B | 歩く速さを 1 倍と 3 倍で切り替える |
 | 右 A | 日よけを上げる、下ろす |
 | 右の引き金 | 場所にタグを付ける。番号の札ならそのタグを開く |
-| 左 X | タグ一覧を開く |
+| 左 X | タグ一覧を開く。「場所」から基地の設備なども選べる |
 | 左右どちらかの引き金 | 板のキーや一覧の行を押す |
+
+少し上を指すと、平らな所では 30 m 以上先まで届きます。左スティックを倒さなければ、今の向きのまま着きます。狙っている間は歩行と基地の時計が止まり、輪を見やすくするため腕の表示が隠れます。板を閉じた後は、左の引き金を新しく引いてください。
+
+地面や歩ける床、階段、甲板に着けます。足元がふさがっている時は 0.6 m 以内で立てる所を探し、実際に着く所に輪を出します。壁や機械、屋根、動くローバーや荷台のそば、測量範囲の外など、着けない所では輪に赤い × が付きます。ここで離すと「そこには立てません」と出ます。移動時は両眼を 0.1 秒で暗くし、位置を切り替えた後に 0.15 秒で明るさを戻します。
 
 板は開いた時の目の前 1.02 m に留まります。板を出している間は歩行と基地の時計が止まります。引き金を一度離してから次の字を押します。振動に対応する機器では軽く振動します。
 
@@ -38,7 +45,34 @@
 
 「この画面で歩く」を選びます。WASD または矢印キーで歩き、左ドラッグで見回します。「歩く速さ」で速さを変えます。V で日よけを動かします。直したい所を左クリックし、入力欄に書きます。PC の日本語入力が使えます。
 
-「タグ一覧」で「未対応」と「全部」を切り替えられます。絵と物の名前を見てタグを選びます。「この場所へ行く」で当時の世界を開き、記録した位置と向きから見直せます。歩き出すまで時間は止まっています。文章の修正、対応済みの印、覚え書き、削除もできます。
+**T を押している間**はマウスの先に輪が出ます。左クリックでワープします。クリックせずに T を離すと取り消せます。
+
+「タグ一覧」で「未対応」と「全部」を切り替えられます。絵と物の名前を見てタグを選びます。文章の修正、対応済みの印、覚え書き、削除もできます。
+
+## 一覧から遠くへ移る
+
+| 選ぶもの | 着く所 |
+| --- | --- |
+| ワープ（今の世界） | 今の世界と時刻を保ち、札の近くで札を向きます。別の世界のタグには出ません |
+| 場所 | 今の世界にある着陸船、居住区、ローバー、採掘地点などから選びます。近くでその物を向きます |
+| この場所へ行く（記録時の世界） | PC でタグに保存した世界を開き、当時の視点に戻ります。歩き出すまで時計も止まります |
+
+ワープは VR と PC の両方で使えます。VR では左 X で一覧を開き、行の右端でワープします。タグの番号や本文を押すと編集できます。札や物から 1.5～12 m の範囲に足場が見つからなければ、理由が出てその場に残ります。
+
+### Warp controls in English
+
+| Input | Action |
+| --- | --- |
+| Hold the left trigger, then release | Aim along the arc and warp to the cyan ring. A red × means you cannot stand there. Aim slightly up for a range of over 30 m on level ground. |
+| Left stick while aiming | Choose the direction to face on arrival. Leave the stick centred to keep your heading. Walking stops while aiming. |
+| Right trigger or left X while aiming | Cancel the warp. |
+| Either trigger on a board | Select a key or row. After closing the board, press the left trigger again to start aiming. |
+| Hold T and left-click on desktop | Warp to the ring under the pointer. Release T without clicking to cancel. |
+| Tags → Warp · current world | Stay in the live world and face the nearby sign. Only matching tags offer this action. In VR, open Tags with left X. |
+| Tags → Places | Pick an object in the current world to warp near it and face it. |
+| Go to this spot · saved world (desktop) | Open the world and camera saved with the tag. |
+
+The ring shows the actual landing point, adjusted by up to 0.6 m for safe footing. Aim at a walkable surface such as soil, a deck or a stair tread. Keep clear of machinery, moving vehicles and roofs. Both eyes fade out over 0.10 s and back in over 0.15 s.
 
 ## 保存先を確かめる
 
@@ -87,6 +121,22 @@ node tools/debug-report.mjs reopen 3
 
 ## 確認した範囲
 
+### ワープ（依頼 67）
+
+`node build.mjs` と `node build.mjs --qa` の後、`tests/` の `debug66.mjs`、`vr63.mjs`、`eva.mjs`、`helmet.mjs`、`clock.mjs`、`worker.mjs` を実行しました。`debug66.mjs` から呼ぶ `debug-warp.mjs` では、下の手計算 4 例、全 6 基地の地面、床、壁、居住区、機械、測量範囲外、不正な値を調べました。全 313 行の「場所」で、対象を向いて立てる位置へ移れました。周囲をふさいだ試験用の居住区では理由が返りました。
+
+上階の開口部、階段の踏み板、屋根、タンク、動くローバーと荷台、補正後の三次元距離、ワープ後の歩行も検査しました。通常の世界で命令を断り、通信待ちの列や操作記録を含めて世界が変わらないことを確認しました。
+
+`python tests/debug66.py` では、模擬 Quest 3 の左手から水平方向に **39.41 m** 先まで届きました。頭をずらした状態と、左スティックで右へ 90 度向いた状態の 2 回とも、最後の輪の中心と移動後の足元の差は **0 m** でした。両眼の中央の横一列が移動時に同時に黒くなること、頭の真下と足元のずれが 1 mm 未満になることも調べました。赤い × での拒否、右の引き金と左 X での中止、板を閉じた直後の誤移動防止、タグと場所への移動、PC での T とクリック、同名の別ファイルの除外を確認しました。
+
+模擬の左手を毎フレーム動かし、8 フレームの準備後に 60 フレームを測りました。Chrome の WebXR Layers、片眼 1,651 × 1,766 で、入力、交点と足場の判定、両眼への重ね描きを合わせた JavaScript は最終計測で 1 フレーム平均 **0.74 ms**、95 パーセンタイル **1.00 ms** でした。初回の準備や GPU の描画完了待ちは含みません。`logs/debug67/` に計測値と両眼の絵を保存しました。写真で左手から伸びる放物線、地面に沿う水色の輪と矢印、壁の赤い ×、着地後の案内板と腕を確認しました。
+
+地形は高さの関数、物体は描画用の面と床板の範囲で調べます。地面や物の際で 0.6 m 以内に寄せる時と、札・場所の周囲で足場を探す時は、限られた候補を調べるため、極端に狭い隙間は見落とすことがあります。
+
+**Warp verification.** The automated checks covered all six bases and 313 destinations. The simulated Quest 3 reached 39.41 m. Both landings matched the preview exactly, including the turn. Input, picking and overlay submission for both eyes averaged 0.74 ms per frame over 60 frames. The desktop checks covered T, click, tags, places and save identity. Very narrow gaps can fall between search points. A physical headset has not been tested.
+
+### タグと宇宙服（依頼 66）
+
 `node build.mjs` と `node build.mjs --qa` で作りました。`node tests/debug66.mjs` と、同じフォルダの `vr63`、`eva`、`helmet`、`breath64`、`clock`、`worker`、`radio`、`easy60` の各 mjs が通りました。用意された 6 基地と無人の世界で外に出られました。12 時間分の計算でも残量と傷は変わりません。印のない体験版では歩行距離、残量、疲労が以前と同じでした。
 
 `python tests/debug66.py` は一時フォルダを使います。模擬の Quest 3 からローバー 2 を指し、左右の手で「ローバーがういている」と「動きが変」を入力しました。保存、札からの再編集と取り消し、手元の一覧、削除を確認しました。`logs/debug66/` の両眼の絵では、線が左右のコントローラーから伸び、板の文字が読めました。建物や腕でキーが隠れる所はありませんでした。記録用の JPEG には目印があり、入力板と札は入りません。
@@ -115,6 +165,17 @@ PC でも文字の入力、対応メモ、絵の表示、取り消しと削除�
 
 線は毎フレーム動きます。先端の目印は左右を交互に調べます。手が止まっている時は 6 枚ごとです。地面の高さで仮の位置を求め、引き金を引いた時は描画した三角形で調べ直します。細い物や動く物では目印と確定位置に差が出ます。月面の岩は地面の模様です。模様の配置から区別し、位置と面の向きは地面のものを残します。独立した物体番号はありません。部品名も形状に名前がない時は「不明」です。
 
-同じ名前のファイルを別の世界に使った場合や、保存スロットを別のミッションに替えた場合、以前の札も見えます。「この場所へ行く」はタグごとの世界を読みます。
+用意された基地は基地の識別子で、保存スロットとファイルは開いた時点の複製の内容で、同じ世界かを判別します。保存を進めてから読み直すと、以前の版の札は世界の中に立たず、ワープの候補からも外れます。一覧には残ります。内容の識別子を持たない旧版の保存・ファイルのタグも「この場所へ行く」で当時の世界を開けます。
 
 **実機の Quest 3 では試していません。** レンズを通した読みやすさ、実際の手と線のずれ、引き金の振動、Link を通した遅れや酔いにくさは実機での確認が必要です。
+
+## ワープの放物線と実装前の手計算
+
+東・北・上の順に、左手の位置を `p`（m）、指す単位ベクトルを `d` とします。時刻 `t`（秒）での点は `p + 20 t d − (0, 0, 5 t²)` です。初速 20 m/s、見た目のための下向き加速度 10 m/s² を使います。平面 z = 0 での手計算では、手の高さが 1.25 m なら `1.25 + 20 d_z t − 5 t² = 0` の正の根を使います。
+
+| 手の位置 p | 向き d | 高さの検算 | 時刻 t | 着地点（m） |
+| --- | --- | --- | ---: | --- |
+| (0, 0, 1.25) | (0, 1, 0) | 1.25 − 1.25 = 0 | 0.5 | (0, 10, 0) |
+| (2, −3, 1.25) | (0.8, 0, 0.6) | 1.25 + 30 − 31.25 = 0 | 2.5 | (42, −3, 0) |
+| (4, 7, 1.25) | (0, −0.8, −0.6) | 1.25 − 1.2 − 0.05 = 0 | 0.1 | (4, 5.4, 0) |
+| (−3, 2, 1.25) | (−0.6, 0.8, 0) | 1.25 − 1.25 = 0 | 0.5 | (−9, 10, 0) |

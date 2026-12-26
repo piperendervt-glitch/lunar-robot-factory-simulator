@@ -45,7 +45,12 @@ function check(ja){
  const head=new T.Quaternion().setFromEuler(new T.Euler(1.32,0,-1.05,'ZXY'))
  const tag={id:1,target:{name:{ja:'ローバー 1',en:'Rover 1'}},text:'',category:'other',priority:'normal',status:'open',note:''}
  let saved,deleted,edits=0,cancels=0,pulses=0
+ const place={name:ja?'発着場':'Spaceport'}
+ let destination
  const keyboard=debugKeyboard(scene,{ja,
+  sameWorld:t=>t.id===1,places:()=>[place],
+  warpTag(t){destination=t;keyboard.close()},
+  visit(p){destination=p;keyboard.close()},
   save(t){saved=t;keyboard.close()},
   cancel(){cancels++;keyboard.close()},
   remove(t){deleted=t;keyboard.close()},
@@ -115,6 +120,17 @@ function check(ja){
   press('Save')
   assert.equal(saved.text,'Ab 1\nRover 1 Floating')
  }
+ boxes.length=labels.length=0
+ keyboard.list([tag,{...tag,id:2}])
+ keyboard.place(eye,head)
+ angles(scene.children[0],eye,head)
+ assert.ok('#2' in keyboard.qa()&&!('warp#2' in keyboard.qa()))
+ press('warp#1','left')
+ assert.equal(destination,tag)
+ keyboard.list([])
+ press(ja?'場所':'Places')
+ press(place.name)
+ assert.equal(destination,place)
  keyboard.message(ja?'PC に保存しました':'Saved to PC')
  keyboard.place(eye,head)
  assert.equal(scene.children.filter(o=>o.visible).length,1)

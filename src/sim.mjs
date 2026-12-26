@@ -2875,6 +2875,7 @@ function fieldSteer(w,keys){
 // Ground control sends data, never a callback or an optimistic mutation.
 // Resolve mounts, funds, actors and routes again at actual reception.
 export function command(w,cmd,args=[],rover=null){
+ if(cmd==='eva'&&args[0]==='warp'&&!w.crew?.eva?.unlimited)return 'state'
  if(w.journal)recordInput(w,'cmd',[cmd,args,rover])
  const terrestrial=cmd==='order'||cmd==='crew'&&['book','plan'].includes(args[0])
  const local=cmd==='eva'&&w.crew?.eva||cmd==='crew'&&['local','enable'].includes(args[0])||

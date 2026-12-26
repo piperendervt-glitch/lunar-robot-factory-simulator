@@ -71,7 +71,7 @@ function buzz(pad){
  }catch{} // Haptics can disappear when a controller goes to sleep.
 }
 
-export function debugKeyboard(scene,{ja,save,cancel,edit,remove}){
+export function debugKeyboard(scene,{ja,save,cancel,edit,remove,sameWorld,warpTag,places,visit}){
  const D=(en,jp)=>ja?jp:en,labels=debugLabels(ja)
  const name=tag=>tag.target.name[ja?'ja':'en']
  const {ctx,map,mesh}=panel(scene,W,H,100),toast=panel(scene,880,90,103)
@@ -87,6 +87,7 @@ export function debugKeyboard(scene,{ja,save,cancel,edit,remove}){
  const plane=new T.Plane(),normal=new T.Vector3(),hit=new T.Vector3(),local=new T.Vector3()
  const keys=[]
  let placed=false,layout,original,draft,isNew,field,cursor,confirm,tags,page,openOnly,waiting,until=0
+ let locations
 
  function box(x,y,w,h,color,border){
   ctx.beginPath();ctx.roundRect(x,y,w,h,7)
@@ -194,25 +195,33 @@ export function debugKeyboard(scene,{ja,save,cancel,edit,remove}){
   }
  }
  function listing(){
-  const rows=openOnly?tags.filter(t=>t.status==='open'):tags
+  const rows=locations||(openOnly?tags.filter(t=>t.status==='open'):tags)
   const pages=Math.max(1,Math.ceil(rows.length/5))
-  print(D('Tags','タグ一覧')+'  ·  '+rows.length,28,55,445,gold,44)
-  button(670,21,224,labels.status.open,()=>{openOnly=true;page=0},openOnly?'selected':'')
-  button(904,21,224,D('All','全部'),()=>{openOnly=false;page=0},openOnly?'':'selected')
+  print((locations?D('Places','場所'):D('Tags','タグ一覧'))+'  ·  '+rows.length,28,55,370,gold,44)
+  if(places)button(410,21,234,D('Places','場所'),()=>{locations=places();page=0},locations?'selected':'')
+  button(670,21,224,labels.status.open,()=>{locations=null;openOnly=true;page=0},!locations&&openOnly?'selected':'')
+  button(904,21,224,D('All','全部'),()=>{locations=null;openOnly=false;page=0},!locations&&!openOnly?'selected':'')
   button(1154,21,224,D('Close','閉じる'),cancel,'hot')
   if(!rows.length)print(D('No tags','タグはありません'),700,420,1000,muted,44,'center')
   for(const [i,t] of rows.slice(5*page,5*page+5).entries()){
    const y=108+i*125
    box(22,y,1356,114,'#1c3140','#526576')
+   if(locations){
+    print(t.name,48,y+57,930,white,42)
+    button(1016,y+25,337,D('Warp here','ここへワープ'),()=>visit(t),'hot',36,t.name)
+    continue
+   }
    const id='#'+t.id
+   const canWarp=sameWorld?.(t)
    print(id,44,y+32,132,gold)
-   print(name(t),192,y+32,420)
-   print(labels.category[t.category],635,y+32,240,ice)
-   print(labels.priority[t.priority],906,y+32,176,t.priority==='urgent'?red:muted)
-   print(labels.status[t.status],1116,y+32,210,ice)
+   print(name(t),172,y+32,320)
+   print(labels.category[t.category],510,y+32,196,ice)
+   print(labels.priority[t.priority],720,y+32,144,t.priority==='urgent'?red:muted)
+   print(labels.status[t.status],880,y+32,135,ice)
    const text=(t.text||t.note||'—').split('\n')[0]
-   print(text.length>34?text.slice(0,33)+'…':text,44,y+82,1280,muted)
-   keys.push({id,x:22,y,w:1356,h:114,press:()=>edit(t)})
+   print(text.length>26?text.slice(0,25)+'…':text,44,y+82,canWarp?936:1280,muted)
+   keys.push({id,x:22,y,w:canWarp?980:1356,h:114,press:()=>edit(t)})
+   if(canWarp)button(1016,y+25,337,D('Warp · this world','ワープ（今の世界）'),()=>warpTag(t),'hot',34,'warp'+id)
   }
   if(page)button(304,751,244,D('Previous','前へ'),()=>page--)
   print((page+1)+' / '+pages,700,783,255,muted,38,'center')
@@ -231,7 +240,7 @@ export function debugKeyboard(scene,{ja,save,cancel,edit,remove}){
   draw()
  }
  function close(){
-  mesh.visible=false;tags=original=draft=null
+  mesh.visible=false;tags=original=draft=locations=null
   keys.length=0
   for(const light of Object.values(lights)){light.visible=false;light.userData.until=0}
  }
@@ -286,21 +295,22 @@ export function debugKeyboard(scene,{ja,save,cancel,edit,remove}){
   }
   return hit.clone()
  }
- function message(text){
+ function message(text,duration=4200){
   const {ctx,map,mesh}=toast
   ctx.fillStyle=dark;ctx.fillRect(0,0,880,90)
   ctx.fillStyle=ice;ctx.fillRect(0,0,8,90)
   ctx.fillStyle=white;ctx.font=font(39);ctx.textAlign='center';ctx.fillText(text,440,46,830)
-  until=performance.now()+4200;map.needsUpdate=true;mesh.visible=true
+  until=performance.now()+duration;map.needsUpdate=true;mesh.visible=true
  }
  return {
   get visible(){return mesh.visible},
+  clearMessage(){toast.mesh.visible=false},
   get draft(){return mesh.visible&&!tags?draft:null},
   open(tag,fresh){
    original=tag;isNew=fresh;draft={...tag};tags=null
    layout=ja?'hiragana':'lower';choose('text');show()
   },
-  list(items){tags=items;page=0;openOnly=false;show()},
+  list(items){tags=items;locations=null;page=0;openOnly=false;show()},
   close,place,point,message,
   qa(){
    return Object.fromEntries(keys.map(({id,x,y,w,h})=>[id,

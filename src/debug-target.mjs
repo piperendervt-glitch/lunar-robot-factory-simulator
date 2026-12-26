@@ -123,8 +123,8 @@ function boxes(g){
 }
 // Eliminate empty space inside the large combined meshes (for instance
 // between the two legs of a gantry). Keep original triangle order.
-const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3()
-function previewMesh(o,cache,ray,limit){
+const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3(),span=new T.Box3()
+function previewMesh(o,cache,ray,limit,near=.015,normal){
  const g=o.geometry,p=g.attributes.position,{start,count}=g.drawRange
  if(!cache.blocks){
   cache.blocks=[]
@@ -135,7 +135,7 @@ function previewMesh(o,cache,ray,limit){
   }
  }
  for(let k=0;k<cache.blocks.length;k++){
-  if(!local.intersectsBox(cache.blocks[k]))continue
+  if(normal&&!span.intersectsBox(cache.blocks[k])||!local.intersectsBox(cache.blocks[k]))continue
   const end=Math.min(p.count,start+count,(k+1)*chunk)
   for(let i=Math.max(start,k*chunk);i+2<end;i+=3){
    a.fromBufferAttribute(p,i);b.fromBufferAttribute(p,i+1);c.fromBufferAttribute(p,i+2)
@@ -145,10 +145,41 @@ function previewMesh(o,cache,ray,limit){
    hit.applyMatrix4(o.matrixWorld)
    if(o.material.clippingPlanes?.some(plane=>plane.distanceToPoint(hit)<0))continue
    const d=hit.distanceTo(ray.origin)
-   if(d>=.015&&d<limit)limit=d
+   if(d>=near&&d<limit){
+    limit=d
+    if(normal)T.Triangle.getNormal(a,b,c,normal)
+   }
   }
  }
  return limit
+}
+// A single bounded segment of the developer's arc. Use the same triangle
+// blocks as the tag pointers, retaining the normal for the landing ring.
+const segment=new T.Raycaster(),hits=[],face=new T.Vector3(),basis=new T.Matrix3()
+export function segmentHit(o,ray,near,far){
+ const g=o.geometry,matrix=o.matrixWorld
+ let distance
+ if(!g.index){
+  local.copy(ray).applyMatrix4(inv.copy(matrix).invert())
+  const cache=boxes(g)
+  span.makeEmpty().expandByPoint(local.origin).expandByPoint(ray.at(far,temp).applyMatrix4(inv))
+  if(!span.intersectsBox(cache.box)||!local.intersectsBox(cache.box))return
+  distance=previewMesh(o,cache,ray,far,near,face)
+  if(distance>=far)return
+ }else{
+  segment.ray.copy(ray);segment.near=near;segment.far=far
+  hits.length=0
+  o.raycast(segment,hits)
+  const first=hits.sort((a,b)=>a.distance-b.distance).find(h=>
+   !o.material.clippingPlanes?.some(p=>p.distanceToPoint(h.point)<0))
+  hits.length=0
+  if(!first)return
+  distance=first.distance
+  face.copy(first.face.normal)
+ }
+ const normal=face.clone().applyNormalMatrix(basis.getNormalMatrix(matrix))
+ if(normal.dot(ray.direction)>0)normal.negate()
+ return {object:o,point:ray.at(distance,new T.Vector3()),normal,distance}
 }
 // The preview uses the height field. On a click use the displayed terrain
 // triangles, including deformations. A headset never scans them on idle rays.
