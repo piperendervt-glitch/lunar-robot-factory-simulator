@@ -7,11 +7,14 @@ export {backpack,hatch} from './suit-pack.mjs'
 const {PI,sin,cos,exp,abs,max}=Math
 const fall=x=>exp(-x*x)
 const graphite='303233'
-const boxY=.202,boxZ=.223
+// Move the plate, both ends of each supply line and the console together.
+// Keep the route and all of the couplers in their shared fitting frame.
+const boxY=.202,boxZ=.223,rise=.05
+export const consoleMount=[0,boxY,boxZ+rise],hatchMount=[0,-.177,.025+rise]
 
 // A pair of continuous lines from the side glands to the underside of
 // the chest panel. Follow the ribs beneath the elbows, emerging from
-// the webbing very close to the ports. Coordinates in the HUT frame.
+// the webbing very close to the ports. Coordinates in the fitting frame.
 function routeCurve(s,fallen){
  const head=inlet(s)
  // Bending deeply moves the lap up under the quick disconnects.
@@ -177,7 +180,7 @@ export function lining(parts){
    const x=abs(p.getX(i)),y=p.getY(i),z=p.getZ(i)
    let shade
    if(y>0){
-    const dx=max(0,x-.072),dz=max(0,abs(z-boxZ)-.042)
+    const dx=max(0,x-.072),dz=max(0,abs(z-consoleMount[2])-.042)
     const edge=max(0,Math.hypot(dx,dz)-.006)
     const web=max(0,abs(x-.135-.23*max(0,z-.29))-.016)
     shade=.49*fall(edge/.016)+.27*fall(web/.011)*fall((z-.222)/.23)

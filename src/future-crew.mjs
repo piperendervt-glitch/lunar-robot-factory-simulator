@@ -2,9 +2,8 @@
 // own clock. Selecting a filming mark must give the same foot contacts.
 import * as T from 'three'
 import {stride} from './eva-physics.mjs'
-import {soilSuit,suitModel} from './suit-model.mjs'
+import {soilSuit,suitModel,suitFit} from './suit-model.mjs'
 import {wearer} from './suit-optics.mjs'
-import {ankleHeight,thighLength,shinLength} from './suit-limbs.mjs'
 import {box,rod} from './mesh.mjs'
 import {edge,rim,alloy,safety,seal,steel} from './heavy-geometry.mjs'
 import {futureGround} from './future-plan.mjs'
@@ -19,10 +18,12 @@ const travelAngle=atan2(-.8,.6)
 const signalOffset=9
 const smooth=t=>T.MathUtils.smoothstep(t,0,1)
 
-// The existing route and step timing belong to the loaded tool party.
+const {ankleHeight,thighLength,shinLength,hipHeight,hipHalf,hipY}=suitFit
+// The tool party follows the same prints as before. The legs splay
+// slightly from the narrower hip bearings to reach those prints.
+const sink=.015,track=suitFit.walkTrack,offsetToBoot=track/2-hipHalf
 // Keep one boot at a fixed print throughout support. Only the other
 // boot swings to the next print on its side, landing with zero speed.
-const sink=.015
 export function bootAt({x,y,yaw,side,metres,speed},s){
  const step=metres/pace.length,n=Math.round(step),f=step-n
  let offset=-f,swing=0
@@ -32,9 +33,9 @@ export function bootAt({x,y,yaw,side,metres,speed},s){
   offset+=a+(b-a)*smooth(t)
   swing=speed/pace.speed*.13*sin(PI*t)**2
  }
- const forward=offset*pace.length,lateral=.128*s
- const px=x+cos(yaw)*(.018+forward)+sin(yaw)*lateral
- const py=y+sin(yaw)*(.018+forward)-cos(yaw)*lateral
+ const forward=offset*pace.length,lateral=track/2*s
+ const px=x+cos(yaw)*(hipY+forward)+sin(yaw)*lateral
+ const py=y+sin(yaw)*(hipY+forward)-cos(yaw)*lateral
  return {forward,swing,x:px,y:py,ground:futureGround(px,py),level:swing-sink}
 }
 
@@ -42,19 +43,19 @@ export function bootAt({x,y,yaw,side,metres,speed},s){
 // The packing pattern stays in world coordinates when the pair turn.
 export function walkingPath(plan){
  const {x,y}=plan.pairs[0],u=cos(travelAngle),v=sin(travelAngle)
- return {step:pace.length,count:run/pace.length,u,v,starts:sides.map(s=>
+ return {step:pace.length,count:run/pace.length,track,u,v,starts:sides.map(s=>
   [x+.66-u*run/2+.71*s,y+1.42-v*run/2+.49*s])}
 }
 // Flex the knee on transfer. The hip rises over the supporting
 // leg, within the reach of both limbs even on the sloping apron.
 export function hipOffset(person,feet){
  const step=person.metres/pace.length,u=4*(step-Math.round(step))**2
- let h=.838-.06*u*(1.5-.5*u*u)
+ let h=hipHeight-sink-.06*u*(1.5-.5*u*u)
  for(const foot of feet){
-  const drop=Math.sqrt((thighLength+shinLength-.002)**2-foot.forward**2)
+  const drop=Math.sqrt((thighLength+shinLength-.002)**2-foot.forward**2-offsetToBoot**2)
   h=min(h,foot.ground-person.z+foot.level+ankleHeight+drop)
  }
- return h-.853
+ return h-hipHeight
 }
 
 // The tool party walks between the level crossing and the dispatch
@@ -152,6 +153,7 @@ function actor(links,near,far,material,caseTemplate,carrying,hand){
   anchor.add(joint)
  }
  mesh.bind(new T.Skeleton(Object.values(joints)))
+ const ports=sides.map(s=>joints['shoulder'+s].quaternion.clone().invert())
  mesh.boundingSphere=new T.Sphere(new T.Vector3(0,0,1),1.55)
  mesh.receiveShadow=true
  const bag=carrying?caseTemplate.clone():null
@@ -188,11 +190,11 @@ function actor(links,near,far,material,caseTemplate,carrying,hand){
   mesh.rotation.z=yaw-PI/2
   const k=PI*metres/pace.length,weight=speed/pace.speed
   const feet=[bootAt(person,-1),bootAt(person,1)]
-  const hip=.853+hipOffset(person,feet)
+  const hip=hipHeight+hipOffset(person,feet)
   // The two stationary spotters stand across the access ramp. Their
   // ankles share a transverse grade even though each knee bends alone.
-  const grade=person.pair?atan2(feet[0].ground-feet[1].ground,.256):0
-  const lean=(8+weight*3)*rad
+  const grade=person.pair?atan2(feet[0].ground-feet[1].ground,track):0
+  const lean=(suitFit.lean+weight*3)*rad
   joints.pelvis.quaternion.identity()
   joints.pelvis.position.z=hip
   joints.hut.quaternion.copy(pitch(-lean))
@@ -201,25 +203,30 @@ function actor(links,near,far,material,caseTemplate,carrying,hand){
   joints.helmet.rotation.set(look,0,.19*sin(.68*time+2*side),'ZXY')
   joints.helmet.position.copy(pivot).applyQuaternion(joints.helmet.quaternion).add(neck)
   for(const s of sides){
-   const phase=s*side,{forward,ground,level,x:px,y:py}=feet[s>0?1:0]
+   const i=s>0?1:0,phase=s*side,{forward,ground,level,x:px,y:py}=feet[i]
    const toe=futureGround(px+.18*cos(yaw),py+.18*sin(yaw))
-   const drop=hip-ankleHeight-(ground-z)-level
+   // Solve in the plane through the hip and the planted ankle.
+   // Undo its tilt at the boot before matching the terrain slope.
+   const height=hip-ankleHeight-(ground-z)-level
+   const tilt=atan2(s*offsetToBoot,height),drop=hypot(height,offsetToBoot)
    const reach=min(thighLength+shinLength,hypot(drop,forward))
    const bend=acos((reach*reach-thighLength**2-shinLength**2)/(2*thighLength*shinLength))
    const thigh=atan2(forward,drop)+atan2(shinLength*sin(bend),thighLength+shinLength*cos(bend))
-   joints['thigh'+s].quaternion.copy(pitch(thigh))
+   joints['thigh'+s].quaternion.copy(spread(-tilt)).multiply(pitch(thigh))
    joints['knee'+s].quaternion.copy(pitch(-bend*.5))
    joints['shin'+s].quaternion.copy(pitch(-bend))
    const boot=joints['boot'+s].quaternion
-   boot.copy(pitch(atan2(toe-ground,.18)-thigh+bend))
+   boot.copy(pitch(bend-thigh)).multiply(spread(tilt)).multiply(pitch(atan2(toe-ground,.18)))
    if(grade)boot.multiply(spread(grade))
 
    const loaded=carrying&&s===hand
    const wave=!carrying&&s===side?smooth(1.63*sin(.79*time+side)+.31):0
-   const arm=(loaded?2+3*phase*sin(k):8+weight*phase*21*sin(k)+61*wave)*rad
+   const swing=phase*sin(k)
+   const arm=(loaded?2+3*swing:8+weight*21*swing+61*wave)*rad
    const elbow=(loaded?15:26+58*wave)*rad
-   const out=(loaded?24:19+14*wave)*rad
-   joints['arm'+s].quaternion.copy(spread(s*54*rad)).multiply(pitch(arm+lean)).multiply(spread(-s*out))
+   // Clear the bent knee with the case and the thigh on the backswing.
+   const out=(loaded?29:19+14*wave+6*weight*max(0,-swing))*rad
+   joints['arm'+s].quaternion.copy(ports[i]).multiply(pitch(arm+lean)).multiply(spread(-s*out))
    joints['elbow'+s].quaternion.copy(pitch(.5*elbow))
    joints['forearm'+s].quaternion.copy(pitch(elbow)).multiply(spread(s*((loaded?20:22)*rad+wave*.36*sin(time*4))))
    if(loaded){

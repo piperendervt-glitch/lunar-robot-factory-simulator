@@ -7,6 +7,7 @@ import {withDetail} from './mesh.mjs'
 export const chalk='dddfde',piping='c5c4bd',ivory='f0eee6',alloy='a7afb2',seal='36383f'
 const {sin,cos,PI}=Math,turn=2*PI
 export const rad=PI/180
+export const restSpread=16
 export function rigid(kind,fn){
  const g=withDetail(()=>pack(fn))
  if(kind==='paint'){
@@ -83,6 +84,6 @@ export function shoulderShell(far){
   [-.069,.076],[-.033,.101],[.003,.101],[.057,.068],[.105,.046]]:[
   [-.069,.076],[-.052,.094],[-.033,.101],[-.012,.103],[.003,.101],
   [.017,.097],[.028,.091],[.04,.083],[.057,.068],[.087,.056],[.105,.046]],1,
-  ([x,y,z,l],a)=>[x*.77,y*.87,z-.011,.91+.041*sin(7*a+z*41)])]
+  ([x,y,z,l],a)=>[x*.51,y*.87,z-.053,.91+.041*sin(7*a+z*41)])]
 }
 

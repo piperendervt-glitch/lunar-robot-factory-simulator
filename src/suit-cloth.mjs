@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {cloth} from './suit-cloth-data.mjs'
 import {courses} from './suit-weave.mjs'
-import {patch,section,sealEnd,chalk,piping} from './suit-cut.mjs'
+import {patch,section,sealEnd,chalk,piping,rad,restSpread} from './suit-cut.mjs'
 
 // Take up the remaining ease between the real seams on the posed
 // patterns. These broad rolls move the mesh, including its cast shadow
@@ -101,6 +101,83 @@ function tailor(name,side,fallen,u,t,p){
  p[0]+=.001*x*lift
  p[1]+=.001*y*lift
  return p
+}
+
+// Finish the woven chest at the neck dam. The last eight courses climb
+// towards the tapes on either side of the shallow V. The return above
+// the chest box is a trough and a full roll, both in the cloth itself.
+function yoke(p,u,j){
+ const a=2*Math.PI*u,x=Math.cos(a),y=Math.sin(a)
+ const front=step(y,.56,.91)*(1-step(Math.abs(p[0]),.078,.144)),t=(j-40)/8
+ const r=Math.hypot(x,.07)-.07
+ p[2]-=t*step(y,.31,.84)*Math.max(0,y)**3*(.044-.065*r)
+ const back=Math.max(0,-y)
+ p[2]+=t*(.01*back**6-.014*back-.012*step(Math.abs(p[0]),.097,.177))
+ const bias=.32*x+4*x*x+.46*Math.sin(8*x)
+ const fold=5.3*bell((j-44.3-bias)/1.25)-9.6*bell((j-42.4-bias)/1.05)
+ p[1]+=.001*front*((40-10*x*x)*t+fold)
+ p[1]-=.035*back**3*t
+ p[3]+=t*(.79-p[3])
+}
+
+// Shape the sleeve head on the arm, leaving the underarm and the
+// elbow darts in their original courses. The outward meridian has to
+// turn down sooner than the short inside edge under the shoulder tape.
+const capCos=Math.cos(restSpread*rad),capSin=Math.sin(restSpread*rad)
+function sleeveHead(p,side,u,j){
+ const x=side*Math.cos(2*Math.PI*u),y=Math.sin(2*Math.PI*u)
+ const a=(j-33)*Math.PI/32,b=Math.max(0,a)
+ const r=Math.cos(b),t=step(j,22,36)
+ const across=.009*(1-Math.sin(b))+.098*r*x
+ const h=-.004+.064*Math.sin(a)-.022*r*x
+ // A diagonal tuck where the armhole pulls across the front.
+ const dart=j-36+6*x+side
+ const tuck=(.004*bell((dart-2)/1.8)-.005*bell(dart/1.35))*bell((x-.48)/.32)
+ const depth=r*y*(.098-.012*y+.018*x)+Math.max(y,0)*tuck
+ p[0]+=t*(side*(capCos*across+capSin*h)-p[0])
+ p[1]+=t*(depth-p[1])
+ p[2]+=t*(capCos*h-capSin*across-p[2])
+}
+
+// Fair the outer meridian through the change of curvature from the
+// long sleeve to the cap. Keep the separate darts across the front.
+function roundCap(points,n,side){
+ for(let i=0;i<n;i++){
+  const weight=step(side*Math.cos(2*Math.PI*i/n),.32,.8)
+  if(!weight)continue
+  const column=Array.from({length:points.length/n},(_,j)=>points[j*n+i])
+  for(let j=20;j<39;j++){
+   const w=weight*step(j,20,25)*(1-step(j,33,39))
+   const p=points[j*n+i]=column[j].slice()
+   for(let k=-8;k<=8;k++){
+    const t=w*(9-Math.abs(k))/81
+    for(let d=0;d<3;d++)p[d]+=t*(column[j+k][d]-column[j][d])
+   }
+  }
+ }
+}
+
+// The two layers meet along the front of the armhole. Ease both
+// tangents over the seam allowance as it rolls over the shoulder.
+function armhole(geometry,arm){
+ const {position:p,normal:n}=geometry.attributes
+ const v=new T.Vector3(),d=v.clone(),target=v.clone()
+ const local=arm?.clone().invert()
+ for(let i=0;i<p.count;i++){
+  v.fromBufferAttribute(p,i)
+  if(arm)v.applyMatrix4(arm)
+  const x=Math.abs(v.x),z=v.z
+  if(z<.199||v.y<.028)continue
+  const centre=.198-.01*step(z,.26,.38)
+  const weight=(1-step(Math.abs(x-centre),.013,.043))*step(z,.199,.255)*step(v.y,.028,.09)
+  if(!weight)continue
+  d.fromBufferAttribute(n,i)
+  target.set(Math.sign(v.x)*.06,Math.max(.015,v.y-.02),Math.max(0,z-.33)*1.23)
+  if(arm)target.transformDirection(local)
+  else target.normalize()
+  d.lerp(target,.94*weight*step(d.dot(target),.05,.56)).normalize()
+  n.setXYZ(i,d.x,d.y,d.z)
+ }
 }
 
 // Overlap the two cuts inside the garment. Ease the tangents through
@@ -221,7 +298,7 @@ export function thread(count,corner){
 // The two cuts of each panel share their silhouette, dart locations and
 // anchor points. A point is addressed in columns (around) and rows (up).
 // Attachments sample the actual triangles so that they follow the cloth.
-export function panel(name,side,fallen,far,sampleOnly=false,fit=null,legFrame){
+export function panel(name,side,fallen,far,sampleOnly=false,fit=null,jointFrame,seated=false){
  const [native,m,packed]=cloth[name+side+Number(!!fallen)]
  const bytes=atob(packed)
  const octet=i=>bytes.charCodeAt(i)
@@ -240,7 +317,10 @@ export function panel(name,side,fallen,far,sampleOnly=false,fit=null,legFrame){
    const q=raw(10*((b+1)%native+j*native))
    p=fit(name,i/n,j,m,p.map((x,k)=>x+(a-b)*(q[k]-x)))
   }
-  fitted.push(tailor(name,side,fallen,i/n,j/m,p))
+  tailor(name,side,fallen,i/n,j/m,p)
+  // The rear gusset settles onto the sloped saddle behind the thighs.
+  if(seated)p[2]-=.029*(1-step(p[2],-.12,-.015))*(1-step(p[1],0,.125))
+  fitted.push(p)
  }
  // Let the waist drape over the hip instead of pinching in along the
  // former dart. Smooth across the cut, not down the leg, so that the
@@ -270,6 +350,21 @@ export function panel(name,side,fallen,far,sampleOnly=false,fit=null,legFrame){
   }
   for(let i=0;i<smooth.length;i++)fitted[i]=smooth[i]
  }
+ if(!sampleOnly&&(name==='hut'||name==='upper'||name==='elbow')){
+  for(let j=0;j<=m;j++)for(let i=0;i<n;i++){
+   const p=fitted[index(i,j)]
+   if(name==='hut'&&j>40)yoke(p,i/n,j)
+   if(name==='upper'&&j>23)sleeveHead(p,side,i/n,j)
+   // Flatten just the inside of the sleeve where the elbow bears on
+   // the hose keeper. The outer canvas and the pipe stay round.
+   if(!fallen&&(name==='upper'||name==='elbow')){
+    const h=p[2]*1000
+    const w=name==='upper'?step(h,-270,-230)*(1-step(h,-176,-74)):step(h,-61,42)
+    p[0]+=side*.025*w*step(-side*p[0],.012,.078)
+   }
+  }
+ }
+ if(!sampleOnly&&name==='upper')roundCap(fitted,n,side)
  const vertex=k=>fitted[k]
  const count=far?(side?12:16):n,rows=far?Math.ceil(m/5):m
  const band=tension(name,side,n,m,count,rows,fitted)
@@ -332,7 +427,8 @@ export function panel(name,side,fallen,far,sampleOnly=false,fit=null,legFrame){
   geometry.normalizeNormals()
  }
  if(!far&&!fallen&&(name==='thigh'||name==='shin'||name==='hut'))rollNormals(geometry,n,m,name==='hut')
- if(!fallen&&(name==='hips'||name==='thigh'&&legFrame))hipTangent(geometry,legFrame)
+ if(name==='hut'||name==='upper'&&jointFrame)armhole(geometry,jointFrame)
+ if(!fallen&&(name==='hips'||name==='thigh'&&jointFrame))hipTangent(geometry,jointFrame)
  const parts=[['cloth',geometry.toNonIndexed()]]
  if(!far)courses(parts[0],name,side,count,rows)
  // The turn of a half-millimetre thread cannot catch the sun from

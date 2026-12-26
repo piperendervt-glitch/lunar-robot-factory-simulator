@@ -81,12 +81,14 @@ function legWear(root,s){
     continue
    }
    if(Math.abs(x)>.075)continue
-   if(h>.815&&h<.86&&y<-.06)bands[5].push(w)
+   // Keep the front and seat samples the same distance below the hip (+32 mm).
+   if(h>.847&&h<.892&&y<-.06)bands[5].push(w)
    if(y<.06)continue
-   if(h>.57&&h<.613)bands[0].push(w)
-   if(h>.64&&h<.694)bands[1].push(w)
-   if(h>.742&&h<.8)bands[2].push(w)
-   if(h>.815&&h<.86)bands[3].push(w)
+   // Sample the same strips relative to the raised knee bearing (+13 mm).
+   if(h>.583&&h<.626)bands[0].push(w)
+   if(h>.653&&h<.707)bands[1].push(w)
+   if(h>.755&&h<.813)bands[2].push(w)
+   if(h>.847&&h<.892)bands[3].push(w)
    if(rub.getY(i)<-.22){
     left||=rub.getX(i)<-.35
     right||=rub.getX(i)>.35
@@ -280,6 +282,19 @@ for(const name of ['helmet','plss','hand-1','hand1','boot-1','boot1']){
  const arms=[]
  xrScene.traverseVisible(o=>{if(o.material?.defines?.EVA_WRIST)arms.push(o.geometry.attributes)})
  assert.equal(arms.length,2)
+ // The extra 4 mm of forearm length go towards the elbow. In XR the
+ // equipment scales to 84%, but the display stays at reading distance.
+ const [box,tool]=xrScene.children.filter(o=>o.userData.debugArm)
+ const screen=box.children.find(o=>o.isMesh)
+ assert.deepEqual(box.position.toArray(),[-.055,.51,-.234])
+ assert.deepEqual(box.rotation.toArray(),[Math.PI/2-.45,0,.045,'ZXY'])
+ assert.deepEqual(screen.position.toArray(),[0,0,.01])
+ const size=screen.getWorldScale(new Vector3())
+ assert.ok(Math.abs(size.x*screen.geometry.parameters.width-.84*.295)<1e-6)
+ assert.ok(Math.abs(size.y*screen.geometry.parameters.height-.84*.1194)<1e-6)
+ assert.deepEqual(tool.position.toArray(),[0,0,0])
+ assert.deepEqual(tool.scale.toArray(),[.84,.84,.84])
+ assert.deepEqual(tool.children[0].position.toArray(),[.008,.012,0])
  for(const {surf,wear,weather} of arms){
   let sleeves=0,tips=0,tool=0
   for(let i=0;i<surf.count;i++){
