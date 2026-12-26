@@ -101,7 +101,7 @@ function arm(t,lift,dt){
  t.lift+=dz
  return 12*Math.abs(dz)/dt
 }
-function destination(w,j){
+export function destination(w,j){
  if(j.shop){
   const t=find(w,j.shop)
   return t&&{x:t.x+14.65,y:t.y,a:Math.PI}
@@ -143,7 +143,7 @@ function afterDump(w,t,j,cut){
   j.cycling=true;t.phase='return'
  }else t.phase='approach'
 }
-function approach(e){
+export function approach(e){
  const f=face(e)
  return {x:f.x,y:f.y-spec.reach*f.dir,a:f.dir*Math.PI/2}
 }

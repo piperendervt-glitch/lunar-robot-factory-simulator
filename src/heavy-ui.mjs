@@ -1,7 +1,8 @@
 // A draft stays on the desk. Only the explicit dispatch buttons send work
 // to the Moon. Recompute the bill and live readings from the latest report.
-import {heavyEstimate,heavyDock} from './heavy-work.mjs'
+import {heavyEstimate,heavyDock,approach,destination} from './heavy-work.mjs'
 import {chargePoint} from './heavy.mjs'
+import {heavyClearance,clearancePanel,routeWarning} from './heavy-clearance.mjs'
 import {heavyQuote,heavyImports,heavyName} from './heavy-build.mjs'
 import {SHOP,kitKg,shopKit,shopLoss} from './heavy-shop.mjs'
 import {METAL,splitCharge,singleRate} from './metallurgy.mjs'
@@ -99,9 +100,16 @@ function production(w,t,d,ui){
   '<small>'+D('Counts are 20 kg sections. Select this workshop as the source under Build.',
    '数は20 kgの分割部材ごとです。「作る」でこの重工場を部材の出所に選びます。')+'</small>'
 }
-function service(w,t,d,{D,button}){
+function workTarget(w,t,cut,fill,dump){
+ if(!t.load)return cut&&approach(cut)
+ return fill?approach(fill):destination(w,dump)
+}
+function service(w,t,d,room,{D,button}){
  const port=chargePoint(w,t)
+ const j=t.job,works=w.terrain.works
+ const next=j&&workTarget(w,t,works?.[j.cut],works?.[j.fill],j)
  return '<div class="parkMetrics">'+tile(D('Battery','電池'),energy(t.kwh))+tile(D('Load','積載'),kg(t.load))+'</div>'+
+  (next?routeWarning(w,t,room,next,D,D('Resume work','作業を再開')):'')+
   '<div class="flex wrap parkSubmit">'+btn('dig',D('Plan earthworks','土工を指示'),'hot')+button('heavyDrive:'+t.id,D('Drive','自分で運転'),'main',!!t.fault)+
   btn('stop',D('Stop','止める'))+btn('resume',D('Resume work','作業を再開'),'',!t.job)+'</div>'+
   (t.job||t.last?line(D('Round trips','運んだ回数'),number((t.job||t.last).trips)):'')+
@@ -116,6 +124,7 @@ function service(w,t,d,{D,button}){
    '点検には空いたローバーを機体の中心から4 m以内に止めます。故障の修理には予備品2 kgと充電できる場所が必要です。')+'</small>'+
   line(D('Connection / power','接続先 / 充電電力'),(port==='base'?D('Base','基地'):port||'—')+' / '+number(t.chargeKW||0)+' kW')+
   '<small>'+D('Up to 60 kW within 15 m of the base or a solar park connection.','基地か発電所の接続箱から15 m以内で最大60 kW。')+'</small>'+
+  routeWarning(w,t,room,heavyDock,D,D('Drive to base','基地へ移動'))+
   '<div class="flex wrap parkSubmit">'+btn('charge',t.charging?D('Disconnect','接続を外す'):D('Connect here','ここで充電'))+
   btn('goBase',D('Drive to base','基地へ移動')+' · '+point(heavyDock))+btn('go',D('Drive to map point','地図で行き先を選ぶ'))+'</div>'
 }
@@ -240,7 +249,7 @@ export function mountHeavy(root,world,draft,ui,{issue,task}){
   input('centre').disabled=!t
   find('#heavyCount').textContent=D('Ready ','完成 ')+units.filter(p=>p.ready).length+' / '+units.length
   const step=find('#heavyStep')
-  let panel='',bill='',tools='',list='',layout
+  let panel='',bill='',tools='',list='',layout,room
   if(mode==='build'){
    step.textContent=D('Click the centre of the assembly site.','地図で組み立て場所の中心を押します。')
    const shop=build.kind==='shop',sources={0:D('Base metalworks','基地の金属加工')}
@@ -263,6 +272,10 @@ export function mountHeavy(root,world,draft,ui,{issue,task}){
     bill=oreEstimate(q.kg-q.imported,build.source,D)+'<h3>'+D('Parts and stock','部品と在庫')+'</h3>'+materials(q.rows,ui)
    }
    if(placed&&q.err)panel+='<div class="red">'+message(q.err,ui)+'</div>'
+   if(placed&&!q.err&&!shop){
+    room=heavyClearance(w,build)
+    panel+=clearancePanel(w,build,room,D)
+   }
    panel+='<div class="flex wrap parkSubmit">'+btn('order',D('Order construction','組み立てを指示'),'hot',!placed||!!q.err)+
     button('supply',D('Order imports','輸入品を手配'))+'</div>'
   }else{
@@ -275,6 +288,10 @@ export function mountHeavy(root,world,draft,ui,{issue,task}){
    }else{
     panel='<div class="spread wrap"><b>'+machine(t,D)+'</b>'+button('heavyView:'+t.id,D('View','位置を見る'))+'</div>'+
      line(status(t,D),point(t))+(t.wait?'<div class="red">'+message(t.wait,ui)+'</div>':'')
+    if(t.ready&&t.kind==='excavator'){
+     room=heavyClearance(w,t)
+     panel+=clearancePanel(w,t,room,D)
+    }
     if(mode==='list'){
      if(!t.ready){
       panel+=line(D('Installed','据え付け済み'),kg(t.installedKg||0))+'<p>'+D('A rover carries parts and a builder assembles them outdoors.','ローバーが部材を運び、結合ロボットが屋外で組み立てます。')+'</p>'
@@ -285,10 +302,11 @@ export function mountHeavy(root,world,draft,ui,{issue,task}){
        const imports=heavyImports(w)
        if(imports)bill='<h3>'+D('Remaining imports · all orders','残りの輸入品・全件')+'</h3>'+materials(imports.rows,ui)
       }
-     }else panel+=t.kind==='shop'?production(w,t,control,ui):service(w,t,control,ui)
+     }else panel+=t.kind==='shop'?production(w,t,control,ui):service(w,t,control,room,ui)
     }else if(mode==='go'){
      step.textContent=D('Click a destination.','地図で行き先を押します。')
      layout={...go,id:t.id}
+     if(location(go))panel+=routeWarning(w,t,room,go,D,D('Drive here','ここへ移動'))
      panel+='<div class="parkFields">'+xy(go,D)+btn('move',D('Drive here','ここへ移動'),'hot',!location(go))+btn('list',D('Back','一覧へ'))+'</div>'
     }else{
      const texts={cut:D('1 · Click the centre of the cut.','1 · 掘る範囲の中心を押します。'),
@@ -309,12 +327,13 @@ export function mountHeavy(root,world,draft,ui,{issue,task}){
      }
      const q=quote
      panel+=workForm(w,cut,D)+(q?.err?'<div class="red">'+message(q.err,ui)+'</div>':q?forecast(q,ui,t,cut):'')+
+      (q&&!q.err?routeWarning(w,t,room,workTarget(w,t,q.cut,q.fill,layout.dump),D,D('First leg','最初の移動')):'')+
       '<div class="flex wrap parkSubmit">'+btn('start',D('Send work order','土工を指示'),'hot',!q||!!q.err)+btn('list',D('Back to fleet','一覧へ'))+'</div>'
     }
    }
   }
   replace('heavyPanel',panel);replace('heavyTools',tools);replace('heavyList',list);replace('heavyParts',bill)
-  map.update(land,layout,t)
+  map.update(land,layout,t,room)
  }
  root.oninput=e=>{
   const n=e.target
@@ -370,14 +389,15 @@ export function mountHeavy(root,world,draft,ui,{issue,task}){
  return {refresh,dispose:map.dispose}
 }
 
-export function heavyDriving(t,cab,{D,button,key}){
+export function heavyDriving(w,t,cab,{D,button,key}){
  const action=(k,title,sel=false)=>button('heavyTool:'+k,title,sel?'sel':'')
  const spin=cab.spin,blink=cab.lift!==t.lift||spin!==t.spin
- return '<span class="mono">'+machine(t,D)+' · '+status(t,D)+' · '+number(t.v,2)+' m/s · '+energy(t.kwh)+' · '+kg(t.load)+
+ return clearancePanel(w,t,heavyClearance(w,t),D)+
+  '<div class="heavyControls"><span class="mono">'+machine(t,D)+' · '+status(t,D)+' · '+number(t.v,2)+' m/s · '+energy(t.kwh)+' · '+kg(t.load)+
   ' · '+['up','left','down','right'].map(key).join('')+D(' to drive','で運転')+
   (spin>0&&cab.lift?D(' · Lower the drums to dig',' ・ 掘るにはドラムを下ろします'):blink?D(' · awaiting response',' ・ 応答待ち'):'')+'</span>'+
   action('lift',cab.lift?D('Lower drums','ドラムを下ろす'):D('Raise drums','ドラムを上げる'))+
   action('dig',key('collect')+' '+D('Dig','掘る'),spin>0)+action('dump',key('unload')+' '+D('Unload','降ろす'),spin<0)+
   action('idle',D('Stop drums','回転を止める'),!spin)+action('ahead',D('Look ahead','正面を見る'))+
-  button('heavyExit',D('End drive','運転を終える'),'main')
+  button('heavyExit',D('End drive','運転を終える'),'main')+'</div>'
 }

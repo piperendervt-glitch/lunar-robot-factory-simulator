@@ -156,10 +156,26 @@ button>.energy-preview .energy-alert{color:inherit}
 #heavyList button{text-align:left}
 #heavyList small{display:block;font-weight:400}
 #heavyDesk button.sel{border-color:var(--ice)}
+.heavySpace{display:flex;align-items:center;gap:10px;padding:5px 9px;margin:6px 0;background:#0b1620;border:1px solid #384956;border-radius:5px;font-size:12px;line-height:1.55;font-variant-numeric:tabular-nums}
+.heavySpace svg{width:72px;height:72px;flex:none}
+.heavySpace .flex{gap:0 14px}
+.heavyAlert{padding:5px 9px;background:#321f1a;border-left:2px solid currentColor}
+#finder .heavySpace{margin:0;max-width:min(100%,414px);padding:1px 8px}
 #finder:has([data-key=heavyExit]){background:#101e2aea;gap:5px}
-#finder:has([data-key=heavyExit])>span{flex-basis:100%;text-align:center}
+#finder .heavyControls{display:flex;flex-wrap:wrap;justify-content:center;gap:5px;max-width:min(100%,632px);flex:1 0 min(530px,100%)}
+#finder .heavyControls>span{flex-basis:100%;text-align:center}
 #finder:has([data-key=heavyExit]) button{font-size:12px;min-height:30px;padding:5px 8px}
+@media(max-width:700px),(max-height:540px){
+ #finder:has([data-key=heavyExit]){anchor-name:--heavy-controls}
+ #finder:has([data-key=heavyExit]):not([hidden])~#joy{bottom:230px;bottom:calc(anchor(--heavy-controls top) + 8px)}
+}
+@media(max-height:540px) and (min-width:525px){
+ #finder:has([data-key=heavyExit]){max-width:calc(100% - 135px);right:var(--edge);left:auto;transform:none}
+ #finder:has([data-key=heavyExit]):not([hidden])~#joy{bottom:74px}
+}
 @media(max-width:800px){
+ .heavySpace{padding:4px;gap:5px;line-height:1.4}
+ .heavySpace svg{width:55px;height:55px}
  #heavyDesk .heavyBill tr{grid-template-columns:repeat(4,minmax(0,1fr))}
  #heavyDesk canvas{height:clamp(168px,32dvh,300px)}
 }

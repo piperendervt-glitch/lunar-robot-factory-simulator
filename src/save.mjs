@@ -2,6 +2,18 @@ import {MIN_SAVE,SAVE_VERSION,restorePower} from './sim.mjs'
 import {legacyOperator} from './control-voice.mjs'
 import {recode} from './save-text.mjs'
 
+// Estimate the pressure on the whole origin, including older slots and
+// other applications. This is advisory only. A write can still succeed
+// above the estimate or fail earlier in a restricted browser profile.
+export function storageTight(storage,knownKey,knownSize){
+ let used=0
+ for(let i=0;i<storage.length;i++){
+  const key=storage.key(i)
+  if(key!==null)used+=key.length+(key===knownKey?knownSize:storage.getItem(key)?.length??0)
+ }
+ return used>=4*1024*1024
+}
+
 // Store a finished text. Returns true if it only fitted in packed form.
 export function storeMission(store,text){
  try{store(text)}

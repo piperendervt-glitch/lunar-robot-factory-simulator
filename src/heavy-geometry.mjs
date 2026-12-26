@@ -19,7 +19,7 @@ function around(n,fn){
 export function wheel(l){
  const fine=l===2,n=[10,16,36][l]
  if(!l){
-  C(0,0,0,1.1,.8,steel,n)
+  C(0,0,0,1.1,.8,steel,32)
   C(0,0,.406,.48,.02,alloy,n)
   return
  }
@@ -34,7 +34,7 @@ export function wheel(l){
    ring(z-.019,z+.019,.892,.033,edge,n)
   }
  }
- const k=fine?32:12
+ const k=32
  for(let i=0;i<(fine?9:3);i++){
   const z=(i-(fine?4:1))*(fine?.073:.178)
   lathe([[z-.011,1.047],[z+.011,1.047]],steel,n)

@@ -131,7 +131,7 @@ export const surfaceDetail=`
   vec2 p=vWorld.xy;
   float density=uDetail.x;
   float cut=4.*moved*(1.-moved);
-  float loose=1.-.82*tr;
+  float loose=1.-.53*tr;
   // Clods on broken edges and several grades of fines. The compacted
   // bottom of a tyre mark retains dust, but loses the loose pebbles.
   grit+=.72*grainPatch(across*p*4.7+.3,min(.4,(.03*step(density,.9)+.1*cut)*density),0.,width*4.7)*loose;
@@ -167,7 +167,7 @@ export const surveyDetail=`
   if(width<.3){
    ${field}
   }
-  float substrate=(1.-.82*tr)*(1.-.85*moved);
+  float substrate=(1.-.53*tr)*(1.-.22*moved);
   vec2 p=vWorld.xy;
   vec2 uv=soilUV(p);
   float lod=max(0.,log2(width/${STEP}));
@@ -195,7 +195,8 @@ export const surveyDetail=`
   vec2 slope=.46*(reg.gb-.5)+.28*bedding+.34*facets;
   grit.xy+=substrate*(slope/.34+chips.xy*.17);
   float face=dot(slope+.014*tg,uSunSoil.xy);
-  soilReturn=clamp(1.+14.*face+.8*(reg.r-.5)+.5*(hill.r-.5)-.2*tr,.32,2.15);
+  soilReturn=clamp(1.+substrate*(10.*face+.8*(reg.r-.5)+.5*(hill.r-.5)),.32,2.15);
+  soilReturn*=mix(.58,1.,smoothstep(.03,.20,uSunSoil.z));
   float distant=smoothstep(.06,1.1,width);
   // Unresolved shadowing on inclined facets. The projected cover
   // approaches Smith's mean as the last slopes average to zero.

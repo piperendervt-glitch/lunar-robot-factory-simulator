@@ -83,7 +83,8 @@ export function prepareView(renderer,around=false){
   const initial=renderer.info.programs.length
   const pending=new Set()
   // pop() the longest links first. A lander uses two projection sets.
-  const weight=o=>o.geometry?.attributes.reference1?3:o.geometry?.attributes.reference0?2:
+  const weight=o=>o.isInstancedMesh&&o.material?.userData?.hardware?4:
+   o.geometry?.attributes.reference1?3:o.geometry?.attributes.reference0?2:
    o.material?.userData?.hardware&&o.material.isMeshPhysicalMaterial?1:0
   function* finishBatch(){
    while(pending.size){
@@ -99,14 +100,13 @@ export function prepareView(renderer,around=false){
    }
   }
   for(const pass of passes)for(const objects of [pass.batch,pass.clipped]){
-   if(prepareSurfaces)objects.sort((a,b)=>weight(a)-weight(b))
+   objects.sort((a,b)=>weight(a)-weight(b))
    while(objects.length){
     const before=renderer.info.programs.length
     for(const p of batchOf(pass,objects,objects===pass.clipped))pending.add(p)
     // Keep independent links in flight while ANGLE compiles the larger
     // material programs. Still give the compositor a frame between bursts.
-    if(!prepareSurfaces)yield* finishBatch()
-    else if(renderer.info.programs.length!==before)yield
+    if(renderer.info.programs.length!==before)yield
    }
   }
   if(prepareSurfaces)yield* prepareSurfaces()

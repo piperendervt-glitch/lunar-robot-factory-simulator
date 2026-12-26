@@ -108,6 +108,18 @@ export function face(e,at=e.at){
  const i=Math.min(e.lanes-1,Math.floor(at/e.steps)),dir=i%2?-1:1
  return {x:e.x-e.width/2+(i+.5)*e.pitch,y:e.y+dir*e.height*(at/e.steps-i-.5),dir,i}
 }
+// Read-only inverse of the same mass table used by moveEarth. A view
+// can locate a nominal load without storing a separate history of tips.
+export function faceAtMass(e,kg){
+ const q=curve(e)
+ let lo=0,hi=e.lanes*e.steps
+ while(hi-lo>1){
+  const mid=(lo+hi)>>1
+  if(q[mid]<=kg)lo=mid
+  else hi=mid
+ }
+ return face(e,lo+(q[hi]===q[lo]?0:Math.min(1,Math.max(0,(kg-q[lo])/(q[hi]-q[lo])))))
+}
 // No credit for cutting ahead of the drum. A swath can include empty
 // travel (especially outside the circular rim) at either end.
 export function moveEarth(w,e,kg,metres=Infinity){

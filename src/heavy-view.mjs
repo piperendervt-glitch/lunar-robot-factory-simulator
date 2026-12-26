@@ -3,7 +3,9 @@
 import * as T from 'three'
 import {pack} from './assemblies.mjs'
 import {withDetail,box as B,cyl as C,rod as R,loft,sheet} from './mesh.mjs'
-import {MOON,SOIL,clamp} from './physics.mjs'
+import {MOON,SOIL,SOLAR,clamp} from './physics.mjs'
+import {SENSOR} from './exposure.mjs'
+import {lampRequest,lampIntensity} from './lighting.mjs'
 import {tag} from './selection.mjs'
 import {glow} from './metal-view.mjs'
 import {weatherVertices} from './weather-vertices.mjs'
@@ -24,34 +26,89 @@ const {both,reach,drop,pivot,lug,eye}=mobile
 // Bucketed in display space only. Do not re-upload the paint and powder
 // arrays at frame rate, or share an array between machines of different age.
 function weather(g,s,t,amount){
- const use=Math.round(255*clamp(t.hours/240||t.processed/1e5||0))
+ const tyre=s==='wheel',drum=s==='drum',arm=s==='arm'
+ const hours=t.hours||0,km=t.metres/1000||0
+ const use=Math.round(255*clamp(t.kind==='shop'?t.processed/1e5:
+  hours/240+(tyre?km/16:drum?(t.cutKg||0)/2e6:km/90)))
  const coat=Math.round(255*clamp(amount))
+ // Settled fines from material handling inside the workshop accumulate
+ // fastest near the feet of equipment and on upward-facing flanges.
+ const fines=t.kind==='shop'?.21*use/255:0
  if(g.userData.use===use&&g.userData.coat===coat)return
  Object.assign(g.userData,{use,coat})
- const {finish,dust,position:p}=g.attributes
+ const {finish,dust,position:p,normal:n}=g.attributes
  for(let i=0;i<dust.count;i++){
-  const r=Math.hypot(p.getX(i),p.getY(i))
-  const wear=s==='wheel'?clamp((r-.72)*2.9):s==='drum'?clamp((r-.72)*5):
-   .16+.55*clamp((1.8-p.getZ(i))/1.5)
+  const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+  const r=Math.sqrt(x*x+y*y)
+  const bottom=arm?clamp((x*.6-z)*.38):clamp(1-z/2.5)
+  const wear=tyre?clamp((r-.72)*2.9):drum?clamp((r-.72)*5):.16+.55*bottom
   finish.setY(i,Math.round(use*wear))
-  if(s==='furnace')finish.setZ(i,Math.round(144*clamp((p.getZ(i)-2)/1.8)*use/255))
-  const load=s==='wheel'||s==='drum'?.153+.14*wear:.061+.24*clamp(1-p.getZ(i)/2.5)
-  dust.setX(i,coat/255*load)
+  if(s==='furnace')finish.setZ(i,Math.round(144*clamp((z-2)/1.8)*use/255))
+  // Thrown grit reaches the underside and the rotating edges. It is
+  // scoured away at the cutting edge and the crown of each grouser.
+  const blade=tyre?clamp((r-1.068)*34):drum?clamp((r-.881)*30):0
+  const load=tyre||drum?(.13+.59*wear)*(1-.97*blade)*(1-.57*Math.abs(n.getZ(i))):
+   arm||s==='chassis'?.12+.48*bottom+.25*clamp(-n.getZ(i)):.061+.24*bottom
+  dust.setX(i,clamp(coat/255*load+fines*(.24+.49*bottom+.27*clamp(n.getZ(i)))))
+  if(s==='floor'&&z>0&&x>5&&x<7&&y>3.3){
+   // Cumulative traffic proxy, not a trail of invented EVA steps. The
+   // two scuffed lanes sweep the fines into their shared outer shoulder.
+   const lane=Math.abs(x-5.63-.088*(y-3.7)-.036*Math.sin(5*y))
+   const path=clamp((y-3.3)*2.2)*clamp((.79-lane)*2.8)
+   const scuff=clamp(1.25-6*Math.abs(lane-.173))
+   const used=clamp(use/90)*path
+   finish.setY(i,Math.round(255*used*(.19+.75*scuff)))
+   dust.setX(i,clamp(dust.getX(i)+used*(.51-.39*scuff+.11*Math.sin(27*x+13*y))))
+  }
  }
  dust.needsUpdate=finish.needsUpdate=true
  weatherVertices(g,'heavy',t)
  const a=g.attributes.weather
- if(s==='wheel'||s==='drum')for(let i=0;i<dust.count;i++){
+ if(tyre||drum)for(let i=0;i<dust.count;i++){
   const r=Math.hypot(p.getX(i),p.getY(i))
-  a.setZ(i,use/255*clamp((r-(s==='wheel'?1.075:.877))*50))
+  a.setZ(i,use/255*clamp((r-(tyre?1.068:.881))*40))
+  // This is impaction from the moving tool, not vertical fallout. The
+  // wheel's local +Z points along the axle, not towards the sky.
+  a.setX(i,dust.getX(i))
  }
 }
 
-function soilGeometry(build){
+function soilGeometry(build,slot){
  const g=pack(build),p=g.attributes.position
  const uv=new T.BufferAttribute(new Float32Array(2*p.count),2)
- for(let i=0;i<p.count;i++)uv.setXY(i,p.getX(i),p.getY(i))
+ for(let i=0;i<p.count;i++){
+  // Finer than the stock soil in the tray. Rotate in the scoop plane
+  // so neither texture axis follows the straight lip of the blade.
+  const y=p.getY(i),z=p.getZ(i)
+  if(slot)uv.setXY(i,2.7*z+1.4*y,2.7*y-1.4*z)
+  else uv.setXY(i,p.getX(i),y)
+ }
  return g.setAttribute('uv',uv)
+}
+// Trim the outer corners of the two chevrons to the common rolling
+// cylinder. A flat bar tangent at its centre protrudes at either end.
+function trimGrousers(g){
+ const p=g.attributes.position,tips=[],seen=new Set()
+ for(let i=0;i<p.count;i++){
+  const x=p.getX(i),y=p.getY(i),r=Math.sqrt(x*x+y*y)
+  if(r>spec.D/2)p.setXY(i,x*spec.D/(2*r),y*spec.D/(2*r))
+  if(r<spec.D/2-1e-5)continue
+  const v=V().fromBufferAttribute(p,i),key=v.toArray().join()
+  if(!seen.has(key)){seen.add(key);tips.push(v)}
+ }
+ g.userData.tips=tips
+}
+function restTyre(g,m,road,support,sink){
+ const h=V(),a=m.elements
+ let clearance=Infinity
+ // Use the actual corners of each grouser. The edge of the tread on a
+ // bank can be several centimetres above its nominal contact plane.
+ for(const v of g.userData.tips){
+  if(a[2]*v.x+a[6]*v.y+a[10]*v.z>-.55)continue
+  h.copy(v).applyMatrix4(m)
+  clearance=Math.min(clearance,h.z-support(h.x,h.y,road(h.x,h.y)))
+ }
+ a[14]-=clearance+sink
 }
 // Circular segment area inverted for the mass in one drum. Material
 // stays horizontal as the shell turns. Only granular fill changes shape.
@@ -77,40 +134,120 @@ function grit(w,h){
  sheet(points,mobile.steel)
 }
 
+// A row of four filled scoops. The lips rotate with the shell, while
+// the main load inside remains level. Terminate on the steel ramp.
+function mouths(l){
+ const n=l===2?12:3
+ for(let k=0;k<4;k++){
+  const row=[-.14,-.033,.099].map((y,i)=>Array.from({length:n+1},(_,j)=>{
+   // Narrow piles hang up behind individual teeth. Bring both ends
+   // and the low points between the heaps back inside the rolled shell.
+   const t=j/n,phase=17.33*k+2.1*j
+   const taper=clamp(5*Math.min(t,1-t))
+   const pile=taper*clamp(.63+.36*Math.sin(phase)+.29*Math.cos(5.73*j-7.6*k))
+   const x=i===1?.768+.147*pile:i===2?.791+.063*pile:.748
+   const edge=.036*Math.sin(phase+2*i)+.015*Math.cos(17.9*j+5*k)
+   return [x,y*(.35+.65*pile)+edge,(k-1.5)*.85+.816*(.5-t)+.017*taper*Math.sin(phase+i)]
+  }))
+  sheet(row,mobile.steel)
+ }
+}
+
 // Each rig owns one fragment buffer. The velocity is set at release.
 // Vacuum flight ends at the local surface, not a timeout fade in air.
 function stream(scene,material){
- const g=new T.BufferGeometry(),pos=new T.BufferAttribute(new Float32Array(648*3),3)
- g.setAttribute('position',pos)
+ const size=4352,g=new T.BufferGeometry()
+ const pos=new T.BufferAttribute(new Float32Array(size*2*3),3)
+ const pigment=new T.BufferAttribute(new Float32Array(size*2*3),3)
+ const velocity=new T.BufferAttribute(new Float32Array(size*2*3),3)
+ g.setAttribute('position',pos.setUsage(T.DynamicDrawUsage))
+ g.setAttribute('color',pigment.setUsage(T.DynamicDrawUsage))
+ g.setAttribute('velocity',velocity.setUsage(T.DynamicDrawUsage))
  const powder=material.clone()
- powder.size=.074
+ powder.size=.195;powder.opacity=.73;powder.vertexColors=true
+ powder.map=null
+ // Short chains of fines follow each ballistic tangent. Project the
+ // velocity at this point into the current eye, including perspective.
+ powder.onBeforeCompile=sh=>{
+  sh.vertexShader='attribute vec3 velocity;varying vec2 vFlow;\n'+sh.vertexShader
+   .replace('#include <project_vertex>',`$&
+    vec3 jet=mat3(modelViewMatrix)*velocity;
+    vec2 tangent=jet.xy-mvPosition.xy*jet.z/mvPosition.z;
+    vFlow=normalize(tangent*vec2(1.,-1.)+vec2(1e-6));`)
+   .replace('gl_PointSize = size;', 'gl_PointSize = size*(.38+.8*fract(color.r*16.57));')
+  sh.fragmentShader='varying vec2 vFlow;\n'+sh.fragmentShader.replace('#include <map_particle_fragment>',`
+   vec2 cell=gl_PointCoord-.5;
+   float grain=fract(19.7*vColor.r);
+   float rough=fract(dot(cell,vec2(12.98,49.21))+grain);
+   float across=dot(cell,vec2(-vFlow.y,vFlow.x));
+   float rim=dot(cell,cell)+(3.+6.*grain)*across*across+.052*rough;
+   if(rim>.08+.133*grain)discard;
+   diffuseColor.rgb*=.68+.69*rough-.85*cell.y;
+   diffuseColor.a*=(.52+.48*grain)*(1.-smoothstep(.08,.23,rim));`)
+ }
  const points=new T.Points(g,powder)
  points.frustumCulled=false
  // The larger grains are opaque and receive the same penumbra as the
  // drum. Use octahedra for the irregular fragments at close range.
- const rocks=new T.InstancedMesh(new T.OctahedronGeometry(1),new T.MeshStandardMaterial({color:0x595651,roughness:1}),216)
+ const rocks=new T.InstancedMesh(new T.OctahedronGeometry(1),new T.MeshStandardMaterial({color:0x595651,roughness:1}),208)
  rocks.frustumCulled=false;rocks.receiveShadow=rocks.castShadow=true
  rocks.instanceMatrix.setUsage(T.DynamicDrawUsage)
  scene.add(points,rocks)
+ // Hash once per nozzle and grain. A paused machine keeps the entire
+ // cloud, including the colour variation, fixed in world coordinates.
+ const hash=i=>Math.abs(Math.sin(52.987*i)*4019.1371)%1
+ const grains=Array.from({length:size},(_,j)=>{
+  const i=j+1,nozzle=i%24
+  // A few loaded scoops carry more than their neighbours. Most of the
+  // soil falls together with a smaller number of freely scattered grains.
+  const tooth=nozzle<16?nozzle:[1,2,4,5,5,10,12,14][nozzle-16]
+  const segment=Math.floor(tooth/4),core=hash(i*63)<.74
+  const drift=core?.29:1
+  return {rear:hash(7*i-31),front:hash(7*i+31),u:hash(i),
+   v:drift*hash(43*i)+(1-drift)*hash(tooth*29),
+   y:(segment-1.5)*.85+(tooth%4-1.5)*.201+(hash(157*i)-.5)*.177*drift,
+   shift:.07*(segment-1.5),lateral:(hash(i*71)-.5)*drift,tint:.1+1.46*hash(i*421)}
+ })
+ const surface=new Float32Array(48*48)
  let count=0,solids=0
- function throwSoil(w,t,m,road,share,near){
-  const dump=t.spin<0,n=Math.floor(share*(dump?324:187)),p=V()
-  const hash=i=>Math.abs(Math.sin(52.987*i)*4019.1371)%1
-  const matrix=M()
-  for(let i=1;i<=n;i++){
+ function throwSoil(w,t,m,road,share,near,s){
+  const dump=t.spin<0,n=Math.floor(clamp(share)*(near?1:.32)*(dump?size:size/2)),p=V()
+  const matrix=M(),scale=V(),slot=mobile.tau/8
+  const light=w.sun.vis*(.008+.032*clamp(w.sun.z))+(w.sun.earthVis?.000004:0)
+  powder.color.setScalar(SENSOR*light)
+  const a0=m.elements,shade=.42+.58*clamp(.5+.5*(w.sun.x*a0[0]+w.sun.y*a0[1]))
+  surface.fill(NaN)
+  for(let i=0;i<n;i++){
    // Resolve from absolute time, so a stopped clock also stops every
    // grain. Assume a locally constant chassis speed over the short arc.
-   const time=1.72*((w.t/1.72+hash(7*i))%1),u=hash(i),v=hash(i*43),f=hash(i*157)
-   const y=3.264*(f-.5)+(v-.5)*.72*time
-   const x=(dump?.772:.847)+time*((dump?.36:.49)+.82*v-(t.v||0))
-   p.set(x,y,dump?-.421:-.321).applyMatrix4(m)
-   p.z+=(dump?-.21:.29+1.037*u)*time-MOON.g*time*time*.5
-   if(p.z<=road(p.x,p.y))continue
+   const {front,rear,u,v,y,shift,lateral,tint}=grains[i]
+   const time=2.1*((w.t/2.1+(s===1?front:rear))%1)
+   const phase=(t.drumAngle||0)-.8*t.spin*time
+   const target=(dump?.33:.68)+shift
+   const a=phase+slot*Math.round((target-phase)/slot)
+   const speed=dump?.45+.21*v:.37+.74*v
+   const x=.907*Math.cos(a)+time*speed
+   const vy=lateral*(dump?.19:.61),vz=dump?-.22-.4*u:-.21+1.21*u
+   p.set(x,y+vy*time,-.91*Math.sin(a)).applyMatrix4(m)
+   // Chassis velocity at release cancels its displacement since release.
+   // Add the ballistic vertical motion in world coordinates on any slope.
+   p.z+=vz*time-MOON.g*time*time*.5
+   // Reuse heights well away from the surface. At the possible contact
+   // band sample the exact terrain again, including the advancing face.
+   const ix=Math.round(4*(p.x-m.elements[12])),iy=Math.round(4*(p.y-m.elements[13]))
+   const idx=ix+24+48*(iy+24)
+   let height=surface[idx]
+   if(Number.isNaN(height))height=surface[idx]=road(m.elements[12]+ix/4,m.elements[13]+iy/4)
+   if(Math.abs(p.z-height)<.18)height=road(p.x,p.y)
+   if(p.z<=height)continue
+   velocity.setXYZ(count,a0[0]*speed+a0[4]*vy,a0[1]*speed+a0[5]*vy,
+    a0[2]*speed+a0[6]*vy+vz-MOON.g*time)
+   pigment.setXYZ(count,tint*shade,tint*shade*.983,tint*shade*.952)
    pos.setXYZ(count++,p.x,p.y,p.z)
-   if(near&&i%3===0){
-    const d=.003+.012*hash(i*17)
+   if(near&&i%23===0&&solids<rocks.instanceMatrix.count){
+    const d=.007+.021*hash(i*17)
     matrix.makeRotationX(9*v+time*8)
-    matrix.scale(V(d,d*1.236,d*.88))
+    matrix.scale(scale.set(d,d*1.236,d*.88))
     matrix.setPosition(p)
     rocks.setMatrixAt(solids++,matrix)
    }
@@ -118,7 +255,7 @@ function stream(scene,material){
  }
  return {throwSoil,flush(){
   g.setDrawRange(0,count);points.visible=count>0
-  if(count)pos.needsUpdate=true
+  if(count)pos.needsUpdate=pigment.needsUpdate=velocity.needsUpdate=true
   rocks.visible=!!solids;rocks.count=solids
   if(solids)rocks.instanceMatrix.needsUpdate=true
   count=solids=0
@@ -145,13 +282,32 @@ export function chassisPose(t,road,support){
 
 function rig({scene,metal,looseSoil,support},id){
  const cache=new Map()
+ const clods=looseSoil.clone()
+ clods.onBeforeCompile=looseSoil.onBeforeCompile
+ clods.color.multiplyScalar(.42)
+ const lodged=looseSoil.clone()
+ lodged.onBeforeCompile=looseSoil.onBeforeCompile
+ lodged.color.setRGB(.166,.165,.163)
  const bath=new T.MeshStandardMaterial({color:0x2a1c17,roughness:.53})
- let l,prior,soil,air,display
+ const lamps=new T.MeshStandardMaterial({color:0xe4e4db,roughness:.24})
+ bath.onBeforeCompile=sh=>{
+  sh.vertexShader='varying vec3 vOven;\n'+sh.vertexShader
+   .replace('#include <begin_vertex>','$&\nvOven=position;')
+  sh.fragmentShader='varying vec3 vOven;\n'+sh.fragmentShader
+   .replace('#include <emissivemap_fragment>',`$&
+    vec2 aperture=vOven.z>3.?vOven.xy/.78:vec2(vOven.x/.387,(vOven.z-1.865)/.179);
+    float radius=vOven.z>3.?length(aperture):length(pow(abs(aperture),vec2(2.)));
+    float hot=1.-smoothstep(.01,1.07,radius);
+    // The refractory edge of the sight port absorbs the shorter bands.
+    totalEmissiveRadiance*=mix(vec3(.009,.001,.00025),vec3(.197,.232,.24),hot*hot);`)
+ }
+ let l,prior,soil,air,display,drawRoad
  function piece(s,m,draw,material=metal,capacity=1,key=0){
   const name=s+l
   let part=cache.get(name)
   if(!part){
-   const geometry=material===looseSoil?soilGeometry(draw):l===2?withDetail(()=>pack(draw)):pack(draw)
+   const geometry=material===looseSoil||material===clods||material===lodged?soilGeometry(draw,s==='mouth'):l===2?withDetail(()=>pack(draw)):pack(draw)
+   if(s==='wheel')trimGrousers(geometry)
    const o=tag(capacity>1?new T.InstancedMesh(geometry,material,capacity):new T.Mesh(geometry,material),'heavy',id)
    o.matrixAutoUpdate=false
    o.name='heavy-'+id+'-'+name
@@ -161,12 +317,19 @@ function rig({scene,metal,looseSoil,support},id){
    cache.set(name,part)
   }
   const {o}=part,i=part.count++
+  if(s==='wheel')restTyre(o.geometry,m,drawRoad,support,display.sink||0)
   if(part.key!==key){
    o.geometry.dispose()
-   o.geometry=material===looseSoil?soilGeometry(draw):pack(draw)
+   o.geometry=material===looseSoil||material===clods||material===lodged?soilGeometry(draw,s==='mouth'):pack(draw)
    part.key=key
   }
-  if(i===0&&material===metal&&l)weather(o.geometry,s,display,soil)
+  if(i===0&&material===metal&&l){
+   const {finish}=o.geometry.attributes
+   // Reserve bit 6 for work-site receivers. Bits 0–4 retain the stock
+   // identity used by the wear, finish and ray tracing passes.
+   if(finish.getX(0)<64)for(let j=0;j<finish.count;j++)finish.setX(j,finish.getX(j)|64)
+   weather(o.geometry,s,display,soil)
+  }
   if(!o.isInstancedMesh){
    if(!o.matrix.equals(m)){
     o.matrix.copy(m)
@@ -191,7 +354,7 @@ function rig({scene,metal,looseSoil,support},id){
    }
   },metal,1,[a.x,a.y,a.z,b.x,b.y,b.z,rev].join())
  }
- function works(w,t,road,p){
+ function works(w,t,road,p,cam){
   // The finished deck sits on the original ten survey points. Its feet
   // take up residual relief, without stretching the machine or its frame.
   const seats=[]
@@ -203,6 +366,9 @@ function rig({scene,metal,looseSoil,support},id){
   }
   const deck=translate(t.x,t.y,z+.17)
   piece('floor',deck,()=>shop.floor(l))
+  const edge=seats.flat().join()
+  piece('skirt',deck,()=>shop.skirt(l,t,z+.17,road),metal,1,edge)
+  if(l)piece('shoulders',deck,()=>shop.skirt(l,t,z+.17,road,true),clods,1,edge)
   for(const [x,y,h] of seats){
    const f=translate(x,y,support(x,y,h))
    piece('foot',f,()=>B(0,0,-.046,.813,.782,.146,mobile.steel),metal,10)
@@ -220,7 +386,8 @@ function rig({scene,metal,looseSoil,support},id){
    const pot=shift(deck,4.6,0,0)
    piece('furnace',pot,()=>shop.furnace(l))
    piece('intake',deck,()=>shop.intake(l))
-   glow(bath,t.T||300,.034)
+   glow(bath,t.T||300,.424)
+   metal.heavyLight?.window(cam,V(0,1.579,1.865).applyMatrix4(pot),bath.emissive)
    piece('melt',pot,()=>{
     C(0,0,3.537,.803,.084,mobile.dark,l?24:8)
     B(0,1.55,1.865,.881,.059,.466,mobile.dark)
@@ -246,17 +413,6 @@ function rig({scene,metal,looseSoil,support},id){
   piece('chassis',frame,()=>mobile.chassis(l))
   for(const [i,{a,b}] of contacts.entries()){
    const hub=shift(frame,a*spec.axle,b*spec.track,spec.D/2)
-   // Sample the same radial envelope that the grousers sweep. In a
-   // cross-slope the hub's projection can lie on the other side of a
-   // metre-high break. A sample under its centre is then insufficient.
-   const contact=V()
-   let clearance=Infinity
-   for(const u of [-.42,-.2,0,.2,.42])for(const v of [-.36,0,.36]){
-    contact.set(u,v,-Math.sqrt((spec.D/2)**2-u*u)).applyMatrix4(hub)
-    const {x,y,z}=contact
-    clearance=Math.min(clearance,z-support(x,y,road(x,y)))
-   }
-   hub.elements[14]-=clearance+(t.sink||0)
    if(p<.122+i*.083){
     piece('support',shift(frame,a*spec.axle,b*1.11,0),()=>B(0,0,.426,.472,.396,.967,mobile.steel),metal,4)
    }else{
@@ -266,6 +422,17 @@ function rig({scene,metal,looseSoil,support},id){
   }
   if(p<.415)return
   piece('upper',frame,()=>mobile.upper(l))
+  if(l&&t.ready&&!t.fault&&t.kwh>0&&t.kw>=.16){
+   const powered=lampRequest(w.lights?.head??'linked',!!(t.v||t.spin||t.phase==='drive'),w.sun.vis)
+   if(powered>0){
+    // One 15 W head circuit of the 160 W running auxiliaries, divided
+    // between two lamps with a 0.6 radian half-angle.
+    lamps.emissive.setRGB(1,.96,.89).multiplyScalar(powered*SENSOR*lampIntensity('head',.6)/SOLAR/(2*Math.PI*.123**2))
+    piece('lamps',frame,()=>{
+     for(const s of both)R([1.065,1.04*s,2.64],[1.07,1.04*s,2.64],.123,mobile.rim,16)
+    },lamps)
+   }
+  }
   if(l&&t.ballast>0)
    piece('ballast',shift(frame,0,0,1.534+t.ballast/(4.3*2.24*SOIL.rho)),()=>grit(4.28,2.231),looseSoil)
   for(const s of both){
@@ -304,10 +471,16 @@ function rig({scene,metal,looseSoil,support},id){
    if(l&&t.load>0){
     const kg=Math.ceil(t.load/100)*100
     piece('load',axis,()=>fill(kg,l),looseSoil,2,kg)
+    for(let j=0;j<8;j++){
+     const angle=j*mobile.tau/8
+     const depth=Math.sin(angle+t.drumAngle)
+     if(depth>1-1.13*Math.sqrt(t.load/spec.limit)-(t.spin?.39:0))
+      piece('mouth',drum.clone().multiply(yaw(angle)),()=>mouths(l),lodged,16)
+    }
    }
-   if(l&&t.spin&&t.kw>0&&share&&(t.spin>0||s>0||t.phase==='drive')){
+   if(l&&t.spin&&t.kw>0&&t.load>0&&share&&(t.spin>0||s>0||t.phase==='drive')){
     air??=stream(scene,dust)
-    air.throwSoil(w,t,axis,road,share,l===2)
+    air.throwSoil(w,t,axis,road,share,l===2,s)
    }
   }
   if(t.charging&&l){
@@ -344,10 +517,11 @@ function rig({scene,metal,looseSoil,support},id){
   const plant=t.kind==='shop',p=t.ready?1:t.progress
   const d=Math.hypot(t.x-cam.x,t.y-cam.y,cam.z-road(t.x,t.y)-(plant?3.7:1.7))
   l=density>=2&&d<(plant?29:18)+(prior===2?3:0)?2:d<(density?88:38)+(prior?7:0)?1:0
-  prior=l;display=t
-  soil=plant?apronDust(w,t):clamp((t.dust||0)+.09*clamp((t.metres||0)/220))
+  prior=l;display=t;drawRoad=road
+  soil=plant?apronDust(w,t):clamp(1-Math.exp(-3.6*(t.dust||0)
+   -.73*clamp((t.metres||0)/800)-.54*clamp((t.hours||0)/8)))
   if(p>0){
-   if(plant)works(w,t,road,p)
+   if(plant)works(w,t,road,p,cam)
    else chassis(w,t,road,p,share,dust)
   }
   const j=w.lineWork
@@ -364,7 +538,7 @@ function rig({scene,metal,looseSoil,support},id){
    a.changed=false;a.count=0
   }
  },dispose(){
-  air?.dispose();bath.dispose()
+  air?.dispose();bath.dispose();lamps.dispose();clods.dispose();lodged.dispose()
   for(const {o} of cache.values()){
    scene.remove(o);o.geometry.dispose()
    if(o.isInstancedMesh)o.dispose()
@@ -375,6 +549,7 @@ function rig({scene,metal,looseSoil,support},id){
 export function heavyView(api){
  const fleet=new Map()
  return (w,cam,road,density,particles,dust,rovers)=>{
+  api.metal.heavyLight?.reset()
   if(!w?.heavy?.length&&!fleet.size)return
   const active=new Set()
   for(const t of w?.heavy||[])if(t.ready||t.progress>0||w.lineWork?.plan?.id===t.id){

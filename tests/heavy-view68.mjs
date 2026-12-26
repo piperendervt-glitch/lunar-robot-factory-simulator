@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {init} from '../src/sim.mjs'
-import {initializeChassis} from '../src/heavy.mjs'
+import {MOON} from '../src/physics.mjs'
+import {initializeChassis,rolling,heavyMass} from '../src/heavy.mjs'
 import {initializeShop,SHOP} from '../src/heavy-shop.mjs'
 import {heavyView} from '../src/heavy-view.mjs'
+import {heavyLight} from '../src/heavy-light.mjs'
 import {opaque,Parts,Placement} from '../src/ray-scene.mjs'
 import {inspect} from '../src/selection.mjs'
 
 const w=init(),scene=new T.Scene(),metal=new T.MeshStandardMaterial({vertexColors:true})
+metal.heavyLight=heavyLight()
 const draw=heavyView({scene,metal,looseSoil:new T.MeshStandardMaterial(),support:(x,y,z)=>z})
 const V=(...p)=>new T.Vector3(...p)
 const powder=new T.PointsMaterial()
@@ -71,9 +74,57 @@ for(const t of [excavator,shop]){
 }
 {
  const melt=()=>part(render(shop,8),'melt2').material.emissive.r
+ const shader={uniforms:{},fragmentShader:'#include <aomap_fragment>'}
+ metal.heavyLight.compile(shader)
  const low=melt()
+ assert.equal(shader.uniforms.uPorts.value,0)
  shop.T=SHOP.hot
  assert.ok(melt()>low)
+ assert.equal(shader.uniforms.uPorts.value,1)
+ assert.equal(shader.uniforms.uBath.value[0].x,melt())
+ assert.equal(render(null,8).length,0)
+ assert.equal(shader.uniforms.uPorts.value,0)
+}
+{
+ const t=initializeChassis({id:61,kind:'excavator',x:0,y:0})
+ for(const load of [0,12000]){
+  t.load=load;t.sink=rolling(heavyMass(t)).z
+  for(const [d,l,tolerance] of [[8,2,.0005],[47,1,.0005],[130,0,.0054]]){
+   // Sample the mechanical envelope between successive grouser centres.
+   for(let step=0;step<=16;step++){
+    t.wheelAngle=step*Math.PI/256
+    const wheel=part(render(t,d),'wheel'+l)
+    assert.ok(Math.abs(bottom(wheel)+t.sink)<tolerance)
+   }
+  }
+ }
+ const wheel=part(render(t,8),'wheel2')
+ const attrs=wheel.geometry.attributes
+ assert.ok(!attrs.dust.array.some(Boolean))
+ Object.assign(t,{phase:'dump',spin:-1,kw:6.16,metres:9500,hours:80})
+ w.lights.head=true
+ const pieces=render(t,8)
+ assert.ok(part(pieces,'mouth2').count>0)
+ assert.ok(part(pieces,'lamps2').material.emissive.r>0)
+ assert.ok(attrs.dust.array.some(v=>v>.35))
+ assert.ok(attrs.weather.array.some((v,i)=>i%4===2&&v>0))
+ const spray=scene.children.find(o=>o.isPoints&&o.visible)
+ assert.ok(spray.geometry.drawRange.count>500)
+ const points=spray.geometry.attributes.position
+ const frozen=points.array.slice()
+ render(t,8)
+ assert.deepEqual(points.array,frozen)
+ const dt=.016,velocity=spray.geometry.attributes.velocity.array.slice()
+ w.t+=dt;t.drumAngle+=.8*t.spin*dt
+ render(t,8)
+ assert.ok(points.array.some((v,i)=>v!==frozen[i]))
+ for(let k=0;k<3;k++){
+  const dz=k===2?-.5*MOON.g*dt*dt:0
+  assert.ok(Math.abs(points.array[k]-frozen[k]-velocity[k]*dt-dz)<1e-6)
+ }
+ t.load=0;t.kw=0
+ const empty=render(t,8)
+ assert.ok(!part(empty,'mouth2')&&!part(empty,'lamps2')&&!spray.visible)
  assert.equal(render(null,8).length,0)
 }
 {

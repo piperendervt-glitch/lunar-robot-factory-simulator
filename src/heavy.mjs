@@ -2,7 +2,7 @@
 import {MOON,SOIL,clamp,wheel,BLOCK,SUPPLY} from './physics.mjs'
 import {CHARGE_EFF,DISCHARGE_EFF,SETPOINT,PACK_LIMIT,BOARD_LIMIT,heatLeak,sleepHeat} from './rover.mjs'
 import {SCALE,STRIDE,ground,paved,stiffness} from './terrain.mjs'
-import {surveyed} from './lola.mjs'
+import {surveyLimit,surveyRadius} from './lola.mjs'
 import {townBlocked} from './town-space.mjs'
 import {parkContact} from './park-space.mjs'
 import {heavyContact} from './heavy-space.mjs'
@@ -90,24 +90,34 @@ function tread(w,t,m,c,s,pressure){
   }
  }
 }
-function collision(w,t,x,y,a){
+const endOffset=3.3,endRadius=1.78
+export const sweepRadius=endOffset+endRadius
+export const sectionRadius=u=>Math.abs(u)>2?endRadius:2.3
+// The display can enlarge each section to rule out a whole interval
+// in one query. Motion always uses the unmodified contact surfaces.
+export function heavyCollision(w,t,x,y,a,pad=0){
  // Cover the frame with overlapping transverse sections. The two drums
  // have narrower end caps than the wheel arches.
  const c=Math.cos(a),s=Math.sin(a)
- for(const u of [0,-1.65,1.65,-3.3,3.3]){
-  const X=x+c*u,Y=y+s*u,r=Math.abs(u)>2?1.78:2.3
+ for(const u of [0,-1.65,1.65,-endOffset,endOffset]){
+  const X=x+c*u,Y=y+s*u,r=sectionRadius(u)+pad
   const near=(p,d)=>p&&Math.abs(X-p.x)<d+r&&Math.abs(Y-p.y)<d+r&&Math.hypot(X-p.x,Y-p.y)<d+r
   const rover=w.rovers.find(p=>near(p,.6))
-  if(rover)return {rover}
+  if(rover)return {u,rover}
   const other=heavyContact(w,X,Y,r,t)
-  if(other)return {other}
-  const park=parkContact(w,X,Y,r)
-  if(park)return {park}
-  if(w.crew?.eva?.phase==='outside'&&near(w.crew.eva,.46))return {walker:w.crew.eva}
-  if(!surveyed(X,Y)||X<.75+r&&X> -8.8-r&&Math.abs(Y)<2.04+r||townBlocked(w,X,Y,r,false,t)||
-   near(w.fission,1)||w.landers.some(p=>near(p,1.6*SUPPLY[p.tier].scale))||
-   w.cells.some(p=>near(p,.71))||w.winter?.towers.some(p=>near(p,.85))||
-   w.debris.some(p=>p.landed&&near(p,.71))||w.lines?.some(l=>l.kind==='rail'&&l.carts?.some(q=>near(railPosition(l,q.s),.7))))return {}
+  if(other)return {u,other}
+  const park=parkContact(w,X,Y,r,undefined,pad)
+  if(park)return {u,park}
+  if(w.crew?.eva?.phase==='outside'&&near(w.crew.eva,.46))return {u,walker:w.crew.eva}
+  if(!(surveyRadius(X,Y)<=surveyLimit-pad))return {u,kind:'edge'}
+  if(X<.75+r&&X> -8.8-r&&Math.abs(Y)<2.04+r)return {u,kind:'base'}
+  if(townBlocked(w,X,Y,r,false,t))return {u,kind:'site'}
+  if(near(w.fission,1))return {u,kind:'reactor'}
+  if(w.landers.some(p=>near(p,1.6*SUPPLY[p.tier].scale)))return {u,kind:'lander'}
+  if(w.cells.some(p=>near(p,.71)))return {u,kind:'frame'}
+  if(w.winter?.towers.some(p=>near(p,.85)))return {u,kind:'tower'}
+  if(w.debris.some(p=>p.landed&&near(p,.71)))return {u,kind:'debris'}
+  if(w.lines?.some(l=>l.kind==='rail'&&l.carts?.some(q=>near(railPosition(l,q.s),.7))))return {u,kind:'cart'}
  }
 }
 export function travel(w,t,target,turn,dt){
@@ -137,7 +147,7 @@ export function travel(w,t,target,turn,dt){
  t.slip=Math.sign(force)*lo;t.sink=max.z
  const yaw=clamp(turn,-1,1)*.18*dt,d=(speed+t.v)*.5*dt
  const x=t.x+c*d,y=t.y+s*d,a=t.a+yaw
- const hit=(d||yaw)&&collision(w,t,x,y,a)
+ const hit=(d||yaw)&&heavyCollision(w,t,x,y,a)
  if(hit){
   if(hit.rover)hit.rover.damage=1
   if(hit.walker)hit.walker.collision=w.t

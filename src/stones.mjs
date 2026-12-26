@@ -282,7 +282,10 @@ function material(relief,sunlight,layers){
      // A dusty fracture is porous. Reduce the brilliant side-facing
      // facets under low light without lifting unilluminated faces.
      float facing=max(0.,dot(normal,mat3(viewMatrix)*uSunSoil.xyz));
-     diffuseColor.rgb*=mix(.95,.32,smoothstep(.06,.59,facing));
+     // The edge exposed above a shallow regolith bank catches the
+     // grazing sun. Keep that small facet distinct from its long shadow.
+     float exposed=smoothstep(.0004,.004,vBed.z);
+     diffuseColor.rgb*=mix(.95+.37*exposed,.32+.32*exposed,smoothstep(.06,.59,facing));
      stoneDust=mix(stoneDust,.94,.47);
      float chips=.55;
     #else
@@ -332,9 +335,16 @@ export function stoneField(scene,relief,sunlight,layers){
    if(gone(w,s.x,s.y)||covered(w,s.x,s.y))continue
    // A few nearly buried fragments and some exposed splinters, keeping
    // the measured diameter law and the same centre in world space.
-   const sunk=embedded?.39+.84*(s.sunk-.30):s.sunk
-   const flat=embedded?s.flat*(.36+.43*s.long):s.flat
-   list.push({...s,z,near:d,d:s.d*scale,sunk,flat})
+   // A slender chip resting in fines shows its upper fracture. A
+   // tall, narrow splinter at 2 degrees throws a line tens of times
+   // its exposed height, while its unlit side hides the chip itself.
+   const sunk=embedded?.51+.53*(s.sunk-.30):s.sunk
+   // Limit the exposed roof by the short axis, not just the diameter.
+   // The highest roof plane is .85 radii above the centre before tilt.
+   // A chip lying nearly flush with the bed has little room to lean.
+   const flat=embedded?Math.min(s.flat*(.22+.25*s.long),.15*s.long/(1.85-2*sunk)):s.flat
+   const lean=embedded?s.lean*.24*s.long:s.lean
+   list.push({...s,z,near:d,d:s.d*scale,sunk,flat,lean})
   }
   pending.push({tile,...stoneMesh(list,height)})
  }

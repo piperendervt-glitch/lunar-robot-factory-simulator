@@ -220,7 +220,9 @@ import {deckGround} from './building-space.mjs'
 import {townTour} from './town-walk.mjs'
 import {yardOf,everyCell} from './yards.mjs'
 import {inHand} from './yard-build.mjs'
-import {printing,trackShader,pressureMap} from './track-surface.mjs'
+import {printing,trackShader,pressureMap,trackRange} from './track-surface.mjs'
+import {earthShader,earthLighting} from './earth-shader.mjs'
+import {workingSurface} from './earth-surface.mjs'
 function landscape(s){
  s.userData.lunarGround=true
  const layers=strata()
@@ -237,6 +239,7 @@ function landscape(s){
  function normals(){
   faceNormals(g)
   surveyNormals(g,undefined,slopes)
+  site.normals(slopes)
  }
  const survey=terrainSurvey(g,xy)
  function centre(x0,y0,next){
@@ -253,14 +256,13 @@ function landscape(s){
  // Send the vertices between the first and the last change, not all 148,225.
  // Pending ranges add up until the next draw, so a full pass must add its own.
  function upload(first,last){
-  for(const a of [p,g.attributes.normal,disturbed]){
+  for(const a of [p,g.attributes.normal,disturbed,site.bed]){
    a.addUpdateRange(first*a.itemSize,(last-first+1)*a.itemSize)
    a.needsUpdate=true
   }
  }
+ const marks=pressureMap(trackRange),site=workingSurface(g,marks,ground),fragments=site.fragments(s)
  centre(0,0,survey(0,0,null,true))
- // Keep the exact physical grid. Only visual pressure uses a smoother basis.
- const marks=pressureMap()
  const prints=printing()
  const padUniform={value:new T.Vector4()}
  const slot=driverSlot()
@@ -286,24 +288,22 @@ function landscape(s){
   sh.uniforms.uStrata=layers
   sh.uniforms.uOrigin=origin;sh.uniforms.uTrack={value:marks.texture}
   prints.bind(sh)
-  sh.vertexShader='attribute float disturbed;varying float deltaZ;varying vec3 vWorld;\n'+sh.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\ndeltaZ=disturbed;vWorld=(modelMatrix*vec4(transformed,1.)).xyz;')
+  sh.vertexShader='attribute vec4 bedForm;varying vec4 vBed;attribute float disturbed;varying float deltaZ;varying vec3 vWorld;\n'+sh.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nvBed=bedForm;deltaZ=disturbed;vWorld=(modelMatrix*vec4(transformed,1.)).xyz;')
   sh.uniforms.uPad=padUniform
   sh.uniforms.uDetail=nearDetail
   sh.uniforms.uSunSoil=sunlight;sh.uniforms.uRelief=relief
-  sh.fragmentShader=trackShader+'uniform vec2 uOrigin;uniform vec4 uPad;varying float deltaZ;varying vec3 vWorld;\n'+lunar(sh.fragmentShader)
+  sh.fragmentShader=trackShader+earthShader+'uniform vec2 uOrigin;uniform vec4 uPad;varying float deltaZ;varying vec3 vWorld;\n'+lunar(sh.fragmentShader)
    .replace('#include <map_fragment>',`vec4 sampledDiffuseColor=readGround(map,vMapUv);
     float fine=readGround(map,vMapUv*9.7+.37).g;
     vec3 trail=pressureField(vWorld.xy-uOrigin);
-    float tr=trail.x;
-    // Fresh, pale crumbs on the lip and spoil. The exposed floor is
-    // darker and cooler. Neither surface emits light in the shadows.
-    float moved=smoothstep(0.,.04,abs(deltaZ));
-    float floorCut=smoothstep(.02,.078,-deltaZ);
-    float rim=smoothstep(.001,.018,-deltaZ)*(1.-smoothstep(.018,.046,-deltaZ));
-    vec3 soilTone=mix(vec3(1.),vec3(1.55,1.5,1.43),smoothstep(0.,.035,deltaZ));
-    soilTone=mix(soilTone,vec3(1.42,1.38,1.32),rim);
-    soilTone=mix(soilTone,vec3(.32,.335,.35),floorCut);
-    diffuseColor.rgb*=mix(vec3(.58),sampledDiffuseColor.rgb,.65)*mix(1.,fine/.58,.38)*(1.-.66*tr)*soilTone;
+    float tr=smoothstep(.0,1.53,trail.x);
+    float moved=smoothstep(0.,.064,abs(deltaZ));
+    float fresh=smoothstep(.0,.16,abs(vBed.x));
+    float treadReturn=0.;
+    // Slightly darker dry regolith newly exposed by the drum. Do not
+    // tint the pressure history: compaction changes the grain relief.
+    vec3 soilTone=mix(vec3(1.),vec3(.875,.879,.89),fresh);
+    diffuseColor.rgb*=mix(vec3(.58),sampledDiffuseColor.rgb,.65)*mix(1.,fine/.58,.38)*soilTone;
     // Thin sintered mosaics lie on the actual terrain triangles. Unroll
     // each section in the same serpentine order the arm installs it.
     bool paved=false;
@@ -324,10 +324,12 @@ function landscape(s){
    .replace('#include <normal_fragment_maps>',T.ShaderChunk.normal_fragment_maps.replace('vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
     `vec3 mapN=readGround(normalMap,vNormalMapUv).xyz*2.-1.;
     vec3 mapD=readGround(normalMap,vNormalMapUv*9.7+.37).xyz*2.-1.;
-    vec2 tg=paved?vec2(0.):trail.yz;
+    vec2 tg=paved?vec2(0.):clamp(trail.yz,vec2(-3.),vec2(3.))*
+      (1.-smoothstep(.3,1.,trail.x))*(1.-smoothstep(.012,.052,length(fwidth(vWorld.xy))))*(1.-fresh);
     // At 10 kPa peak pressure, use 18 mm nominal loaded sinkage for relief.
     float reliefFade=1.-.62*smoothstep(.03,.5,length(fwidth(vWorld.xy)));
     ${grains?reliefSurface:surfaceDetail+surveyDetail}
+    ${earthLighting}
     mapN=normalize(vec3(reliefFade*(.05*mapN.xy+mapD.xy*.039)+.34*grit.xy+tg*.018,1.));`))
    // Unresolved grains have a spread of inclinations. Integrate the
    // positive part smoothly and preserve the response on steep slopes.
@@ -341,6 +343,10 @@ function landscape(s){
     // from a handful of paths hitting saturated parts in the dark.
     vec3 bounce=reflectedLight.indirectDiffuse;
     reflectedLight.indirectDiffuse=mix(bounce,vec3(luminance(bounce)),${grains?'.89':'.56'})*soilReturn;
+    #if NUM_HEMI_LIGHTS > 0
+     reflectedLight.indirectDiffuse+=hemisphereLights[0].groundColor*RECIPROCAL_PI*
+       material.diffuseColor*treadReturn;
+    #endif
     #ifdef PHOTO_TILES
      // The unresolved ground sees more of the sunlit bank opposite
      // an incline. Let broad slopes and the existing pressure field
@@ -348,11 +354,11 @@ function landscape(s){
      vec3 facing=inverseTransformDirection(normalize(vNormal),viewMatrix);
      float grade=dot(facing.xy,uSunSoil.xy);
      float slopeView=smoothstep(.015,.145,-grade);
-     float bankView=clamp(1.+2.45*(soilReturn-1.)-9.*grade-2.55*tr+1.31*moved,.09,3.15);
+     float bankView=clamp(1.+1.18*(soilReturn-1.)-3.2*grade+.34*fresh,.52,2.65);
      reflectedLight.indirectDiffuse*=bankView;
      #if NUM_HEMI_LIGHTS > 0
       reflectedLight.indirectDiffuse+=hemisphereLights[0].groundColor*RECIPROCAL_PI*
-       material.diffuseColor*(.033+.91*slopeView)*bankView;
+       material.diffuseColor*(.033+.91*slopeView+fresh*(.48+2.14*slopeView))*bankView;
      #endif
     #endif`)
   sh.fragmentShader=(grains?reliefFunctions:gravelShader)+sh.fragmentShader
@@ -371,6 +377,7 @@ function landscape(s){
   sunlight.value.set(w.sun.x,w.sun.y,w.sun.z,soft===false?0:solarSpread)
   shape(w,goal,density,wide)
   stones.update(w,ox,oy,density,drawn,true,eye)
+  fragments(eye,density,drawn,w.terrain)
  }
  function shape(w,goal,density,wide){
   const far=Math.max(Math.abs(goal.x-ox),Math.abs(goal.y-oy)),x=Math.round(goal.x/10)*10,y=Math.round(goal.y/10)*10
@@ -388,20 +395,22 @@ function landscape(s){
   const source=w.terrain.pressure
   prints.update(source,goal,density,w,!!groundMat.defines.PHOTO_TILES)
   marks.update(w.terrain,ox,oy,pressureChanges.get(source))
-  if(field===w.terrain&&version===field.rev)return
+  const surface=site.begin(w,ox,oy,pressureChanges.get(source),!!next)
+  const same=field===w.terrain&&version===field.rev
+  if(same&&!surface.full&&!surface.dirty.size)return
   const hits=w.terrain.impacts?.length||0
   // Worker replies replace the terrain record after every cut, but keep the
   // same height field. Only a different field or impact needs the full mesh.
-  const known=field&&field.dz===w.terrain.dz?changedNodes(w.terrain,version):null
+  const known=same?{}:field&&field.dz===w.terrain.dz?changedNodes(w.terrain,version):null
   const works=w.terrain.workRev||0,large=works!==workRev||works&&(!field||w.terrain.dz!==field.dz)
   const patch=large&&field&&field.dz===w.terrain.dz&&lastEdit(w.terrain,version)
-  const rebuild=hits!==craters||hits&&w.terrain!==field&&!known||large&&!patch
+  const rebuild=surface.full||hits!==craters||hits&&w.terrain!==field&&!known||large&&!patch
   workRev=works
   const local=known&&!rebuild
   field=w.terrain;version=field.rev;craters=hits
   const active=local?edited:new Set(),dirty=new Set()
   const lift=(i,dz)=>{
-   if(!putHeight(p,disturbed,base,i,dz))return
+   if(!putHeight(p,disturbed,base,i,site.write(i,dz))&&!surface.dirty.has(i))return
    dirty.add(i).add(i-1).add(i+1).add(i-N).add(i+N)
   }
   // Crater profiles span stretched rows. Resample those only on impact
@@ -412,13 +421,14 @@ function landscape(s){
    // nodes directly instead of enumerating the excavation archive twice.
    for(let i=0;i<p.count;i++){
     const dz=next?.delta?next.delta[i]:terrainDelta(p.getX(i),p.getY(i),w)
-    putHeight(p,disturbed,base,i,dz)
+    putHeight(p,disturbed,base,i,site.write(i,dz))
     if(dz!==0)active.add(i)
    }
    edited=active
    normals();upload(0,p.count-1)
    return
   }
+  for(const i of surface.dirty)refresh(i)
   if(patch){
    const {x,y,radius}=patch
    // The fine grid has fixed strides. A change on a stretched row
@@ -447,6 +457,7 @@ function landscape(s){
    const ny=(p.getZ(i+N)-p.getZ(i-N))/(p.getY(i-N)-p.getY(i+N)),len=Math.hypot(nx,ny,1)
    n.setXYZ(i,nx/len,ny/len,1/len)
   }
+  site.normals(slopes,dirty)
   let first=Infinity,last=0
   for(const i of dirty){first=Math.min(first,i);last=Math.max(last,i)}
   upload(first,last)
@@ -2295,6 +2306,22 @@ export function view(canvas){
   if(w&&u.intro>=9&&!u.observe){
    const {density,texture}=u.graphics
    if(detail(density,texture,u.graphics))rebuildHardware()
+   // A sunlit base with more rovers needs new links for every lit
+   // material. Build the actual lamp rig first. With conventional
+   // lighting the driver can then compile the long links while we
+   // construct the rest of the site. The normal pass still checks
+   // every variant, including any late changes to visible lights.
+   if(w.heavy?.length&&u.graphics.level==='high'&&!u.graphics.photoFinish&&
+      !u.graphics.rayTracing&&!u.graphics.screenBounce&&!u.graphics.localSky&&
+      w.sun.vis&&!w.rovers.some(r=>r.installing)){
+    while(fleet.length<w.rovers.length){addRover();yield}
+    drawFoundry(w,true,rates(w).metal?.use||0,fleet)
+    maps(V(w.sun.x,w.sun.y,w.sun.z),!u.lite,u.graphics,w.park?.units,w)
+    const shape=new T.BufferGeometry()
+    detector.prime(scene,cam,[new T.InstancedMesh(shape,metal,1),new T.Mesh(shape,metal),
+     new T.Mesh(shape,looseSoil),base.parts.hull,...(fleet.length?[fleet[0].o.parts.body]:[])])
+    yield
+   }
    let start=performance.now()
    for(const _ of models(w))if(performance.now()-start>16){yield;start=performance.now()}
   }

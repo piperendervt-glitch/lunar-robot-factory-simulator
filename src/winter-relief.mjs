@@ -120,6 +120,7 @@ export function distantRelief(terrain){
   result.setAttribute('uv',new T.BufferAttribute(uv,2))
   result.setAttribute('normal',new T.BufferAttribute(new Float32Array(position.length),3))
   result.setAttribute('disturbed',new T.BufferAttribute(new Float32Array(position.length/3),1))
+  result.setAttribute('bedForm',new T.BufferAttribute(new Float32Array(4*position.length/3),4))
   result.setIndex(new T.BufferAttribute(indices,1));faceNormals(result)
   // The shared row is duplicated in the two draw calls. Copy its
   // optically filtered lighting normals in the same clockwise order.

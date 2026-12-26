@@ -187,7 +187,7 @@ const ico=k=>'<svg class="ico" viewBox="0 0 24 24"><path d="'+path[k]+'"/></svg>
 const brand='<div class="brand">'+ico('logo')+'<div><strong>LUNAR</strong><small>ROBOT FACTORY SIMULATOR</small></div></div>'
 const button=(k,s,cls='',off=false,tt='')=>'<button data-key="'+k+'" class="'+cls+'" '+(off?'disabled ':'')+(tt?'aria-label="'+tt+'" title="'+tt+'"':'')+'>'+s+'</button>'
 const attr=(k,sel)=>k===sel?'sel':''
-import {loadMission,writeMission,storeMission,matchesSave} from './save.mjs'
+import {loadMission,writeMission,storeMission,matchesSave,storageTight} from './save.mjs'
 import {starts,trials,arrivals,startWorld} from './starts/index.mjs'
 import {vrCard,headsetPictures} from './vr-demo.mjs'
 import {suitBreath,breathModes,breathHint} from './breath.mjs'
@@ -197,17 +197,32 @@ const read=(k,d)=>{try{for(let v=SAVE_VERSION;v>=29;v--){const data=localStorage
 // A save of a developed base takes over 100 ms to write as text. While the
 // game runs, the simulation worker writes it. Every write made here is newer
 // than a text still on its way from the worker, which is then dropped.
-let saveSerial=0,saveDue=false,saveMs=0,savePacked=false
+let saveSerial=0,saveDue=false,saveMs=0,savePacked=false,lowStorage=false
+function storeWorld(value){
+ const key=prefix+'world'
+ // A failed setItem leaves the previous slot in place. Never delete
+ // it to make space, even when retrying a quota error in packed form.
+ localStorage.setItem(key,value)
+ try{lowStorage=storageTight(localStorage,key,value.length)}catch{}
+}
+function storageWarning(compact=false){
+ if(trialRun||stored&&!lowStorage)return ''
+ let warning
+ if(compact)warning=stored?D('Storage low','保存容量が残りわずか'):D('Save failed','保存できません')
+ else warning=stored?
+  D('Browser storage is nearly full. Saving may fail if even the compressed data no longer fits.','ブラウザーの空き容量が少なくなりました。データを詰めても入り切らない場合は保存できません。'):
+  D('Progress is unsaved. Existing saves are unchanged.','今回の進行は未保存です。保存済みの記録は変わりません。')
+ return '<em class="warning" role="status">⚠ '+warning+'</em>'
+}
 const write=(k,d)=>{
  try{
-  const store=value=>localStorage.setItem(prefix+k,value)
   if(k==='world'){
    saveSerial++;saveDue=false
    const start=performance.now()
-   savePacked=writeMission(store,d)
+   savePacked=writeMission(storeWorld,d)
    saveMs=performance.now()-start
   }
-  else store(JSON.stringify(d))
+  else localStorage.setItem(prefix+k,JSON.stringify(d))
   return true
  }catch{return false}
 }
@@ -395,10 +410,15 @@ function resume(){
  w.fieldControl=w.free=true
  control=radioDesk(sound,true,voiceLanguage,w.operator)
  room.reset(control,w.operator);lost.resume(landedAt=performance.now())
- if(loaded.source<SAVE_VERSION&&write('world',w))write('migrated'+(SAVE_VERSION-1),true)
+ if(loaded.source<SAVE_VERSION){
+  stored=write('world',w)
+  if(stored)write('migrated'+(SAVE_VERSION-1),true)
+ }else try{lowStorage=storageTight(localStorage)}catch{}
  setFlight(PRELUDE,9)
  stage.rays?.renew()
- if(usesPhoto(u.graphics))queueGraphics()
+ // A developed yard has many visible material variants, even on High.
+ // Submit them together before the first frame waits on any one link.
+ if(usesPhoto(u.graphics)||w.heavy?.length||w.park?.units.length||w.landers.length)queueGraphics()
  refreshDisplay()
  control.observe(w)
  // Only a local mission may restore a live camera. The last received
@@ -646,7 +666,8 @@ function preparationMessage(){
  const label=$('gPreparing')||$('viewPreparing')
  $('viewPreparing').hidden=true
  label.hidden=!preparingGraphics
- label.textContent=preparingGraphics?D('Preparing the photoreal view','写実の表示を準備しています'):''
+ label.textContent=!preparingGraphics?'':usesPhoto(u.graphics)?
+  D('Preparing the photoreal view','写実の表示を準備しています'):D('Preparing the base view','基地の表示を準備しています')
 }
 function queueGraphics(){
  // A new request replaces the old poller. Only the animation loop can
@@ -906,7 +927,7 @@ function timeline(active){
  html('elapsed','<span class="cap">'+(paused||held()?D('PAUSED','一時停止'):D('ELAPSED','経過時間'))+'</span><b>'+elapsed(world.t)+'</b>')
  html('rates',button('pause',ico(paused?'play':'pause'),paused?'sel':'',false,D('Play / Pause','再生・一時停止')+' ('+key('pause')+')')+
   SPEEDS.map(v=>button('speed:'+v,fmt(v)+'×',attr(v,speed),false,D('Speed ','倍率 ')+fmt(v)+'×')).join(''))
- let s=limited&&!paused?'<em>'+D('Limited to ','計算上限 ')+Number(limited.toFixed(1))+'×</em>':''
+ let s=storageWarning(true)+(limited&&!paused?'<em>'+D('Limited to ','計算上限 ')+Number(limited.toFixed(1))+'×</em>':'')
  if(speed===1000000&&warpEnd){
   const m=w.ryuguReport?.mission,eta=warpEnd
   s+=button('ryugu',D('Ryugu · ','リュウグウ　')+phaseName(m,D)+'　'+
@@ -1260,7 +1281,8 @@ function readout(){
    html('finder',evaButtons(w,ui(),true)+groupHelmet(v))
   }else if(u.observe==='heavy'){
    const t=w.heavy?.find(t=>t.id===u.heavyCab.id)
-   html('finder',t?heavyDriving(t,u.heavyCab,ui()):button('resetCam',D('Back to base','基地へ')))
+   // The distance changes while a button is held. Keep its click target.
+   if(!$('finder').matches(':active'))html('finder',t?heavyDriving(w,t,u.heavyCab,ui()):button('resetCam',D('Back to base','基地へ')))
   }else if(u.observe.startsWith('ryugu')){
    const m=w.ryuguReport?.mission,panelHidden=$('ryWork').hidden
    html('finder',button('resetCam',D('Moon','月面に戻る'))+viewLinks(ui())+
@@ -1905,7 +1927,7 @@ function contents(k){
   s=vrCard(widget(),vrDemo,breath.state)
  }else if(k==='menu'){
   title=D('Mission paused','一時停止')
-  s=pauseMenu(widget(),!!readSlot().world,inFlight(),unsaved(),trialRun)
+  s=pauseMenu(widget(),!!readSlot().world,inFlight(),unsaved(),trialRun)+storageWarning()
  }else if(k.startsWith('confirm-')){
   ;[title,s]=confirmExit(widget(),k.slice(8),trialRun)
  }else if(k==='tutorial'){
@@ -2314,7 +2336,7 @@ function saveBehind(){
   if(serial!==saveSerial)return
   saveMs=ms
   try{
-   savePacked=storeMission(value=>localStorage.setItem(prefix+'world',value),text)
+   savePacked=storeMission(storeWorld,text)
    stored=true
   }catch{stored=false}
  }))return save(false,true)
@@ -2335,6 +2357,7 @@ function resetConsole(){
  ryDraft=ryTab=warpEnd=null;fieldDesk.reset()
  tripOrder++
  saveSerial++;saveDue=false
+ stored=true;lowStorage=savePacked=false
  atlas.toggle(false)
  invalidateBatch()
  dialog('')
@@ -2355,7 +2378,7 @@ function resetConsole(){
 }
 function saveFromMenu(){
  const ok=save(true)
- if(ok&&modal==='menu')dialog('menu')
+ if(modal==='menu')dialog('menu')
  $('menuStatus').textContent=ok?D('Mission saved','保存しました'):D('Save failed. Check browser storage. Your mission is still open.','保存できません。ブラウザの空き容量と権限を確認してください。ミッションは開いたままです。')
  return ok
 }

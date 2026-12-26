@@ -10,6 +10,7 @@ import {decodeDepth,photoSize as size,farCode} from './depth.mjs'
 import {applyVisibility,bakeVisibility} from './visibility.mjs'
 import {hardwareFinish} from './finish.mjs'
 import {localLight} from './photo-light.mjs'
+import {heavyLight} from './heavy-light.mjs'
 
 // All views can decode while the scene is assembled, including references
 // for equipment that first appears during draw(). Keep file:// self-contained.
@@ -125,6 +126,8 @@ export function indirectShader(src){
 
 function paintMaterial(glow,enable,sets,key,clip,finish){
  const material=finish?finish.panel():new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide})
+ const workLight=key==='metal'?heavyLight():null
+ if(workLight)material.heavyLight=workLight
  material.userData.hardware=true
  material.defaultAttributeValues={visibility:[1,1],stowed:[1,1],dust:[0],finish:[0,0,0],
   chart:[0,0,0,0],chartInfo:[0,0,0,0],edgeDist:[100,100,100],weather:[0,0,0,0]}
@@ -134,7 +137,11 @@ function paintMaterial(glow,enable,sets,key,clip,finish){
   sh.uniforms.uGlow=glow;sh.uniforms.uEnable=enable
   let attributes='attribute vec3 surf,finish;attribute vec2 visibility,stowed;attribute float dust;uniform vec3 uEnable;'
   let vary='varying vec3 vSurf,vFinish;varying vec3 vExposure;',samplers=''
-  let bind='vSurf=surf;vFinish=vec3(finish.x,finish.yz/255.);vExposure=vec3(mix(stowed,visibility,uEnable.z),dust);'
+  // Constant vertex attributes are context state, not saved in the VAO.
+  // After switching presets an unbaked mesh can see the previous edgeDist
+  // default (100 m) in the visibility slot. Bound both light fractions
+  // before interpolation, preserving the full range of the distance.
+  let bind='vSurf=surf;vFinish=vec3(finish.x,finish.yz/255.);vExposure=vec3(clamp(mix(stowed,visibility,uEnable.z),0.,1.),dust);'
   let paint='vec4 basePaint=vec4(diffuseColor.rgb,vSurf.y);'
   const stage=finish?.stage()
   if(stage||finish&&material.defines.WEATHERED)paint+='float printed=0.;vec2 relief=vec2(0.);'
@@ -180,6 +187,7 @@ function paintMaterial(glow,enable,sets,key,clip,finish){
   finish?.compile(sh,sets[0]?.slot)
   solarShader(sh)
   localLight(sh,material)
+  workLight?.compile(sh)
  }
  // New assemblies can enter after selecting a display preset.
  return finish?finish.prepare(material):material
@@ -234,8 +242,9 @@ export function surfaces(glow,layer,renderer){
    for(const set of sets)for(const [name,attr] of Object.entries(set.refs(rich)[j]))o.geometry.setAttribute(name,attr)
   })
  }
+ const podShapes=[[],[]]
  function assembly(name,i){
-  const create=()=>build(()=>model(name,metal,i)),o=create()
+  const create=()=>build(()=>model(name,metal,i,podShapes[+rich])),o=create()
   bind(name,o.meshes)
   // Keep every joint, lamp and attached payload in its current transform.
   // Only replace vertex buffers, then drive the new joints from this tick.

@@ -19,6 +19,7 @@ import {dangerRadius} from './driver.mjs'
 import {podRadius,podOnGround} from './town-space.mjs'
 import {yardPose} from './yards.mjs'
 import {heavySize} from './heavy-seat.mjs'
+import {sweepRadius} from './heavy.mjs'
 
 const {sin,cos,PI}=Math
 const ice='#8ff2ee',gold='#ffbf63',white='#ecf6ff',ink='#101d2a',edge='#879eaa'
@@ -480,6 +481,7 @@ export function mapView(canvas){
    g.save();g.translate(t.x,t.y);g.rotate(t.a||0)
    box(0,0,width,depth,t.ready?ink:null,hue)
    if(t.ready&&t.kind==='excavator'){
+    if(!u.clean){g.setLineDash([.4,.25]);circle(0,0,sweepRadius,null,gold);g.setLineDash([])}
     for(const side of [-1,1])box(4.1*side,0,1.8,3.5,t.load?gold:edge,white)
     line([{x:0,y:0},{x:3,y:0}],ice)
    }

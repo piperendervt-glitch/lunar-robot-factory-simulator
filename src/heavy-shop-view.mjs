@@ -8,11 +8,41 @@ export const columns=[-8.6,-4.3,0,4.3,8.6]
 export function floor(l){
  B(0,0,-.081,18,12,.157,dark)
  B(0,6,.236,1.151,.34,.49,steel)
+ // Both chords bear on the same screw-jack axes as the portal posts.
+ // The box beams and bracing stay inside the 18 by 12 metre footprint.
+ for(const s of both){
+  B(0,5.61*s,-.285,17.78,.306,.404,steel)
+  B(8.61*s,0,-.284,.291,10.936,.386,steel)
+ }
  if(!l)return
+ for(const s of both){
+  for(const z of [-.176,-.482]){
+   B(0,5.61*s,z,17.841,.484,.052,edge)
+   B(8.61*s,0,z,.441,11.013,.052,edge)
+  }
+  for(const x of columns.slice(1)){
+   const y=s*5.61
+   beam([x-4.048,y,-.213],[x-.252,y,-.801],.112,.148,steel)
+   if(l===2){
+    beam([x-4.048,y,-.801],[x-.252,y,-.213],.092,.093,edge)
+    for(let i=0;i<5;i++){
+     const u=x-.434-i*.86
+     B(u,y,-.327,.038,.468,.278,alloy)
+     for(const z of [-.237,-.417])R([u,y+.223*s,z],[u,y+.254*s,z],.02,rim,6)
+    }
+   }
+  }
+ }
+ for(const x of columns.slice(1,-1))B(x,0,-.246,.271,11.017,.216,dark)
  for(let i=0;i<9;i++)for(let j=0;j<6;j++){
   const x=2*i-8,y=2*j-5
-  B(x,y,-.006,1.985,1.985,.04,(i+j)%3?'666966':'616463')
-   if(l===2){
+  const coat=(i+j)%3?'666966':'616463',landing=l===2&&x===6&&y>=3
+  B(x,y,-.006,1.985,1.985,landing?.036:.04,coat)
+  // The two plates at the foot of the inspection ladder carry a finer
+  // wear field. Keep the same stock thickness and hole pattern.
+  if(landing)sheet(Array.from({length:17},(_,a)=>Array.from({length:17},(_,b)=>
+   [x+1.985*(b/16-.5),y+1.985*(a/16-.5),.014])),coat)
+  if(l===2){
    for(const s of both){
     B(x+.93*s,y,.016,.04,1.875,.007,edge)
     for(const t of both)C(x+.93*s,y+.911*t,.02,.021,.017,rim,6)
@@ -22,6 +52,32 @@ export function floor(l){
  if(l===2)for(let j=0;j<3;j++){
   R([.29*j-.29,6.144,.233],[.29*j-.29,6.213,.233],.092,alloy,12)
   R([.29*j-.29,6.212,.233],[.29*j-.29,6.247,.233],.063,seal,12)
+ }
+}
+
+// Folded side plates close the bays between the screw-jack seats. Survey
+// the lower cut of the plates and the shoulder of disturbed soil along
+// the entire edge, keeping the rigid deck on its ten original bearings.
+export function skirt(l,t,z,road,soil=false){
+ for(const side of both)for(const long of [true,false]){
+  const span=long?9:6
+  const n=span*[1,2,16][l]
+  const rows=soil?[1,.73,.4,.17,0]:[1,0]
+  sheet(rows.map(f=>Array.from({length:n+1},(_,i)=>{
+   const along=(i/n*2-1)*(long===soil?-side:side)
+   const a=along*span,b=(long?6:9)*side
+   const fold=l===2&&i%4<2?.028:0
+   const c=i===0||i===n?.48:.48+.23*Math.sin(a*8.1+b)+.16*Math.sin(a*21.2-b)+.13*Math.cos(3.14*a+b*5)
+   const r=soil?-.16+f*(.69+.31*c):-.098+fold
+   const x=long?along*(span+r):side*(9+r)
+   const y=long?side*(6+r):along*(span+r)
+   const h=road(t.x+x,t.y+y)-z
+   // Keep the apron below the coping on the uphill side. Where more
+   // of the skirt is exposed the shoulder reaches 20 to 30 cm.
+   const crest=Math.max(.025,Math.min(.2+.1*c,-h-.091))
+   const edge=f===1?-.026:f===0?.9*crest:crest*(1-f)*1.16
+   return [x,y,soil?h+edge:f?-.124:h-.027]
+  })),soil?steel:dark)
  }
 }
 export function portal(l){
@@ -38,8 +94,10 @@ export function portal(l){
     B(.209*t,y,z,.019,.364,.174,alloy)
    }
    if(l<2)continue
-   for(const z of [2.56,2.69,4.64,4.77,6.35,6.47])for(const d of both)
+   for(const z of [2.56,2.69,4.64,4.77,6.35,6.47])for(const d of both){
+    R([.217*t,y+.122*d,z],[.225*t,y+.122*d,z],.036,dark,6)
     R([.222*t,y+.122*d,z],[.243*t,y+.122*d,z],.022,steel,6)
+   }
    for(const d of both)C(.256*t,y+.251*d,.447,.039,.076,alloy,6)
   }
   if(l===2){
@@ -140,7 +198,7 @@ export function furnace(l){
  lathe([[.49,1.07],[.81,1.391],[3.551,1.391],[3.797,1.165],[3.797,.837],[3.636,.801]],cloth,n)
  // Retain an open mouth in the top.
  ring(3.632,3.854,.981,.198,steel,n)
- B(0,1.369,1.865,1.092,.347,.691,edge,l?.059:0)
+ B(0,1.369,1.865,1.092,.347,.691,edge,l?.059:0,l===2?.017:0)
  if(!l)return
  // Refractory blocks and the protective grille remain cold in front
  // of the ceramic window. Both faces have their own thickness.
@@ -157,7 +215,10 @@ export function furnace(l){
    B(1.406,0,2.151,.081,.13,2.525,i%2?rim:steel)
    if(l===2)for(const z of [1.002,1.246,2.493,3.363]){
     B(1.463,0,z,.056,.191,.121,edge)
-    for(const s of both)R([1.49,.052*s,z],[1.525,.052*s,z],.028,rim,6)
+    for(const s of both){
+     R([1.49,.052*s,z],[1.502,.052*s,z],.044,dark,8)
+     R([1.5,.052*s,z],[1.525,.052*s,z],.028,rim,6)
+    }
    }
   })
  }
@@ -220,22 +281,32 @@ export function intake(l){
 }
 export function mill(l){
  const n=[6,12,20][l]
- B(-.488,0,.354,5.708,2.039,.676,steel)
+ B(-.488,0,.354,5.708,2.039,.676,steel,l===2?.045:0,l===2?.019:0)
  for(const x of [-1.571,.654]){
   for(const s of both){
-   B(x,1.072*s,1.263,.877,.431,2.492,white,l?.056:0)
-   B(x,1.072*s,2.574,1.193,.491,.309,alloy)
+   B(x,1.072*s,1.263,.877,.431,2.492,white,l?.056:0,l===2?.028:0)
+   B(x,1.072*s,2.574,1.193,.491,.309,alloy,l===2?.047:0,l===2?.018:0)
+   if(l===2){
+    B(x,1.072*s,.049,.98,.59,.079,edge,.035,.011)
+    for(const d of both)for(const z of [.81,1.444,2.153]){
+     const u=x+.31*d
+     R([u,1.285*s,z],[u,1.3*s,z],.041,dark,8)
+     R([u,1.297*s,z],[u,1.327*s,z],.026,steel,6)
+    }
+   }
    C(x,1.072*s,2.834,.264,.32,dark,n)
   }
-  B(x,0,2.566,.865,2.593,.311,edge)
+  B(x,0,2.566,.865,2.593,.311,edge,l===2?.036:0,l===2?.018:0)
   for(const z of [1.053,1.851]){
    R([x,-1.428,z],[x,1.428,z],.348,rim,n)
    if(l)for(const s of both){
+    if(l===2)R([x,1.284*s,z],[x,1.302*s,z],.375,dark,24)
     R([x,1.302*s,z],[x,1.453*s,z],.284,edge,n)
     R([x,1.446*s,z],[x,1.498*s,z],.188,alloy,n)
     if(l===2)for(let j=0;j<6;j++){
      const u=x+.233*Math.cos(tau*j/6),v=z+.233*Math.sin(tau*j/6)
-     R([u,1.441*s,v],[u,1.487*s,v],.03,steel,6)
+     R([u,1.45*s,v],[u,1.46*s,v],.048,dark,8)
+     R([u,1.458*s,v],[u,1.487*s,v],.03,steel,6)
     }
    }
   }
@@ -250,8 +321,8 @@ export function mill(l){
   if(Math.abs(x+1.571)>.58&&Math.abs(x-.654)>.58)R([x,-.952,1.252],[x,.952,1.252],.156,alloy,n)
  }
  // Weld head and its return braid at the end of the runout table.
- B(-4.16,-1.119,1.261,.411,.361,2.521,white)
- B(-4.16,-.586,2.429,.298,1.702,.254,edge)
+ B(-4.16,-1.119,1.261,.411,.361,2.521,white,l===2?.035:0,l===2?.015:0)
+ B(-4.16,-.586,2.429,.298,1.702,.254,edge,l===2?.031:0,l===2?.014:0)
  C(-4.16,0,2.098,.158,.726,alloy,n)
  C(-4.16,0,1.649,.076,.184,steel,n)
  cable([[-4.16,0,2.521],[-4.28,-.321,2.921],[-4.38,-1.03,2.883],[-4.31,-1.391,2.431],[-4.31,-1.354,.63]],.055)

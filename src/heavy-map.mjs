@@ -2,12 +2,13 @@
 // the solar park. Geometry drawn here is a draft. It never stamps the ground.
 import {parkMap} from './park-map.mjs'
 import {heavySize} from './heavy-seat.mjs'
+import {sweepOnMap} from './heavy-clearance.mjs'
 
 const ice='#83fff1',amber='#ffcd73',red='#ff907a'
 const located=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)
 const near=(p,t)=>Math.hypot(p.x-t.x,p.y-t.y)
 export function heavyMap(canvas,view,{D,cursor,task,pick}){
- let plan,units=[],active,scale
+ let plan,units=[],active,scale,room
  const map=parkMap(canvas,view,{D,cursor,task,
   pick(p,park){
    const hit=units.find(t=>{
@@ -50,11 +51,19 @@ export function heavyMap(canvas,view,{D,cursor,task,pick}){
     const hue=t.fault?red:t.id===active?.id?'#ffffff':'#a8bcc8'
     area({...t,...heavySize(t)},hue,'#'+t.id,t.a||0)
    }
+   const site=plan?.work==='build'?plan:active
+   if(site?.kind==='excavator'&&located(site)){
+    sweepOnMap(g,F,site,room)
+    for(const rover of new Set([room?.left?.rover,room?.right?.rover]))if(rover){
+     g.beginPath();g.arc(...F.pixel(rover),Math.max(3,z*.6),0,Math.PI*2)
+     g.fillStyle=red;g.fill();g.strokeStyle='#061622';g.lineWidth=1.5;g.stroke()
+    }
+   }
    g.restore()
   }
  })
- return {zoom:map.zoom,dispose:map.dispose,update(w,draft,t){
-  units=w.heavy||[];active=t;plan=draft
+ return {zoom:map.zoom,dispose:map.dispose,update(w,draft,t,space){
+  units=w.heavy||[];active=t;plan=draft;room=space
   if(plan?.dump?.park||plan?.dump?.shop!=null){
    const target=plan.dump.park?w.park?.units.find(p=>p.id===plan.dump.park):units.find(p=>p.id===plan.dump.shop)
    if(target)plan={...plan,dump:{x:target.x,y:target.y}}

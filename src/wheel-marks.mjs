@@ -31,9 +31,16 @@ export function travelRecorder(w,out){
  const prev=[],poses=[],large=new Map()
  function sample(){
   for(const r of w.heavy||[])if(r.ready&&r.kind==='excavator'){
-   const tooth=Math.floor(r.wheelAngle*32/(2*Math.PI))
-   if(large.has(r.id)&&large.get(r.id)!==tooth)out.push(r.x,r.y,r.a,-1)
-   large.set(r.id,tooth)
+   const p=large.get(r.id),phase=r.wheelAngle*32/(2*Math.PI)
+   if(p&&phase!==p.phase){
+    const sign=Math.sign(phase-p.phase)
+    for(let k=Math.floor(sign*p.phase)+1;k<=phase*sign;k++){
+     const f=(k*sign-p.phase)/(phase-p.phase)
+     out.push(p.x+f*(r.x-p.x),p.y+f*(r.y-p.y),p.a+f*(r.a-p.a),-1)
+    }
+    if(out.length>8*limit)out.splice(0,out.length-4*limit)
+   }
+   large.set(r.id,{x:r.x,y:r.y,a:r.a,phase})
   }
   for(let i=0;i<w.rovers.length;i++){
    const r=w.rovers[i],p=prev[i]??={}
@@ -78,7 +85,7 @@ export function rememberTracks(terrain,out){
   for(const u of big?[-1.65,1.65]:[-.418,0,.418])for(const v of big?[-1.85,1.85]:[-.457,.457]){
    const x=out[i]+c*u-s*v,y=out[i+1]+s*u+c*v
    const node=Math.round(x*SCALE)+STRIDE*Math.round(y*SCALE)
-   if(pressure[node]&&!onGarageFloor(x,y))marks.push({x,y,c,s,node,scale:big?.8/.144:scale})
+   if(pressure[node]&&!onGarageFloor(x,y))marks.push(big?{x,y,c,s,node,heavy:true,scale:.8/.144}:{x,y,c,s,node,scale})
   }
  }
  // Trim in blocks so a long haul doesn't force a redraw every tick.

@@ -14,15 +14,17 @@ export const spline=[[.125,.75,.125],[-.5,0,.5],[.5,-1,.5]]
 
 // Cache the 10 cm pressure archive in 16 m blocks. Moving the centre
 // copies rows of bytes, without scanning the entire mission's tracks.
-export function pressureMap(){
+export const trackRange=45000
+export function pressureMap(range=10000){
  const span=16*SCALE,half=4*span,n=2*half+1,tiles=new Map()
  const bytes=new Uint8Array(n*n),texture=new T.DataTexture(bytes,n,n,T.RedFormat)
+ texture.magFilter=texture.minFilter=T.LinearFilter
  let source,rev,x0,y0
  function write(i,j,pa){
   const a=Math.floor(i/span),b=Math.floor(j/span),key=a+b*STRIDE
   let block=tiles.get(key)
   if(!block)tiles.set(key,block=new Uint8Array(span*span))
-  const value=Math.round(255*clamp(pa/10000))
+  const value=Math.round(255*clamp(pa/range))
   block[i-a*span+(j-b*span)*span]=value
   const x=i-x0,y=j-y0
   if(x>=0&&x<n&&y>=0&&y<n)bytes[x+y*n]=value
@@ -87,7 +89,7 @@ export const trackShader=`
    row[j]=dot(v,x);slope[j]=dot(v,dx);
   }
   float fade=1.-smoothstep(52.,63.,max(abs(p.x),abs(p.y))/${SCALE}.);
-  return fade*vec3(dot(row,y),${SCALE}.*vec2(dot(slope,y),dot(row,dy)));
+  return (${trackRange/10000}*fade)*vec3(dot(row,y),${SCALE}.*vec2(dot(slope,y),dot(row,dy)));
  }
  // An additional shallow imprint is visible only inside the pressure
  // history. Suppress it beyond Nyquist and blend out at the cache edges.
@@ -103,7 +105,7 @@ export const trackShader=`
   vec2 grad=vec2(texture2D(uPrint,uv+d).r-texture2D(uPrint,uv-d).r,
                  texture2D(uPrint,uv+d.yx).r-texture2D(uPrint,uv-d.yx).r);
   if(uPrintFocus.z>0.)return fade*vec3(-grad/(2.*uWindow.w),68.*c);
-  return fade*vec3(grad*(.005/(2.*uWindow.w)),-.34*c);
+  return fade*vec3(grad*(.005/(2.*uWindow.w)),-.12*c);
  }
  // R16F contains signed heights in metres, zero on undisturbed soil.
  // Separate from the slowly varying wheel pressure gradient.
@@ -135,7 +137,7 @@ export const trackShader=`
     q=max(q,(dz-r*incidence)/(.00465*r+.00018+.075*width));
    }
   }
-  float tone=h*(h<0.?72.:126.);
+  float tone=clamp(h*(h<0.?32.:96.),-.14,.27);
   return vec4(fade*vec3(slope,tone),1.-fade*smoothstep(-1.,1.,q));
  }
 `
@@ -153,6 +155,8 @@ export function printDepth(old,x,y){
 // The pressure law gives loaded penetration. Assume 48% remains at
 // release. No change to the simulation's contact or ground height.
 export const residual=(pa,width)=>Math.min(markLimit,.48*(pa/(SOIL.kc/width+SOIL.kphi))**(1/SOIL.n))
+// Additional penetration of an excavator tooth into the residual bed.
+export const toothDepth=pa=>Math.min(.012,.18*1.5*pa/(SOIL.kc/.8+SOIL.kphi))
 const gait=stride()
 const bootDepth=residual(MOON.g*gait.kg/(.144*.277),.144)
 // A stable variant per contact. The nominal ankle remains on the trail,
@@ -270,19 +274,31 @@ export function printing(){
   }
   return {left,right,top,bottom}
  }
- function stamp({x,y,c,s,scale=1,step,node},pressure,overlap){
+ function stamp({x,y,c,s,scale=1,step,node,heavy},pressure,overlap){
   const X=(x-window.x)*ppm+size/2-.5,Y=(y-window.y)*ppm+size/2-.5
-  const r=Math.ceil((step?.23:fine?.112:.09)*ppm*scale)
+  const r=heavy?Math.ceil(.435*ppm):Math.ceil((step?.23:fine?.112:.09)*ppm*scale)
   if(X< -r||X>=size+r||Y< -r||Y>=size+r)return false
   if(overlap&&X-r>=overlap.left&&X+r<overlap.right&&Y-r>=overlap.top&&Y+r<overlap.bottom)return false
-  const depth=step?bootDepth:residual(pressure[node]||0,ROVER.b*scale)
+  const depth=step?bootDepth:heavy?toothDepth(pressure[node]||0):residual(pressure[node]||0,ROVER.b*scale)
   if(!depth)return false
   const load=step?contact(step):null
   for(let j=Math.max(0,Math.ceil(Y-r));j<=Math.min(size-1,Y+r);j++)
    for(let i=Math.max(0,Math.ceil(X-r));i<=Math.min(size-1,X+r);i++){
     if(overlap&&i>=overlap.left&&i<overlap.right&&j>=overlap.top&&j<overlap.bottom)continue
     const u=(i-X)/ppm,v=(j-Y)/ppm,k=j*size+i
-    const a=(c*u+s*v)/(scale>2?1.8:scale),b=(c*v-s*u)/scale
+    if(heavy){
+     const across=Math.abs(c*v-s*u)
+     // The 64 mm grouser is mounted at 0.29 radians to the axle.
+     const d=Math.abs(c*u+s*v+.298*(across-.192))
+     if(across>=.4||d>=.057)continue
+     const cut=clamp((.4-across)/.033)*clamp((.057-d)/.035)
+     if(fine){
+      const old=T.DataUtils.fromHalfFloat(bytes[k])
+      bytes[k]=T.DataUtils.toHalfFloat(old+cut*(-depth-old))
+     }else bytes[k]=Math.round(bytes[k]+(255-bytes[k])*cut)
+     continue
+    }
+    const a=(c*u+s*v)/scale,b=(c*v-s*u)/scale
     if(!fine){
      bytes[k]=Math.round(255*printDepth(bytes[k]/255,a,b))
     }else if(step){

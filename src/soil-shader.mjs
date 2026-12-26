@@ -69,7 +69,7 @@ export const reliefSurface=`
   float incidence=dot(plane,uSunSoil.xyz)/max(.2,plane.z);
   float flatten;
   vec4 printRelief=imprint(p,tr,width,uSunSoil.xyz,incidence,flatten);
-  float loose=(1.-.82*tr)*(1.-.85*moved)*(1.-flatten);
+  float loose=(1.-.53*tr)*(1.-.22*moved)*(1.-flatten);
   float lod=max(0.,log2(width*80.));
   float micro=max(0.,log2(width*682.667));
   const mat2 turn=mat2(.8,-.6,.6,.8);
@@ -119,6 +119,10 @@ export const reliefSurface=`
   // and the survey. Suppress sub-pixel facets on these enlarged copies.
   vec4 bankSlope=tapSoil(vec2(-q.x,q.y),0.,max(1.95,lod-1.))-.5;
   float bankLight=dot(bankSlope.gb*vec2(-1.,1.)*turn,uSunSoil.xy);
+  // In a plan view a small crater and its shadow fit in a handful of
+  // pixels. Keep their paired slopes, limited to a fifth of the light.
+  float aerial=smoothstep(.54,.82,eye.z)*smoothstep(.068,.116,width);
+  soilSun*=1.+aerial*clamp(2.3*bankLight,-.20,.20);
   // A raking line of sight exposes the sides of clumps that overlap
   // a long rim. Vary the return with the cross-track slope, retaining
   // its sign symmetry for the opposite viewing direction.
@@ -140,13 +144,24 @@ export const reliefSurface=`
   // silhouettes are clearer than the small surface facets below.
   float coarseBed=smoothstep(-.19,.18,b.a+c.a);
   soilSun*=1.-loose*(1.-bank)*crumb*(.38+.38*coarseBed+.19*lowView);
+  // The long footprints on the distant hills have lost the scale of
+  // individual grains. Retain outcrops at two longer baselines.
+  if(width>.085){
+   float distant=smoothstep(.085,.67,width);
+   vec4 hill=tapSoil(turn*p/187.+.23,0.,max(0.,lod-3.87))-.5;
+   vec4 scarp=tapSoil(turn*turn*p/1271.+.51,0.,max(0.,lod-6.63))-.5;
+   vec2 rock=(hill.gb*turn+scarp.gb*turn*turn);
+   tone+=distant*(1.87*hill.a+2.11*scarp.a+1.9*scarp.r);
+   slope+=distant*rock*.29;
+   soilSun*=mix(1.,clamp(1.+3.5*dot(rock,uSunSoil.xy),.42,1.14),distant);
+  }
   // Displaced grains partly shade and partly fill the bottom of a rut.
   float chips=smoothstep(-.04,.21,dust.a+.5*reg.a);
   soilSun+=.11*chips*flatten*(1.-soilSun);
   diffuseColor.rgb*=1.-.24*lowView;
   grit.xy=(loose*(1.-.41*shallow)*slope+printRelief.xy)/.34;
   float face=dot(slope+.014*tg,uSunSoil.xy);
-  soilReturn=clamp(1.+9.*face+.52*reg.r-.25*tr,.39,1.94);
+  soilReturn=clamp(1.+9.*face+.52*reg.r,.39,1.94);
   diffuseColor.rgb*=max(.2,1.+tone*(.5+.55*loose)*(1.-.26*shallow)+printRelief.z);
  }
 `
