@@ -74,7 +74,7 @@ export function suitModel({fallen=false,far=false,visor=true,tape=tapes[0],drivi
   for(const [kind,g] of pieces){
    g.applyMatrix4(matrix)
    parts.push([kind,g])
-   if(kind!=='glass')first+=g.attributes.position.count
+   if(kind!=='glass'&&!g.userData.film)first+=g.attributes.position.count
   }
   frame.end=first
   links.push(frame)
@@ -116,6 +116,8 @@ export function suitModel({fallen=false,far=false,visor=true,tape=tapes[0],drivi
   link('boot'+s,calf,[0,0,-shinLength],sagittal.invert().multiply(new T.Matrix4().makeRotationX(p.foot*rad)),boot(far,s))
  }
  const root=suitMeshes(parts)
+ const pivot=root.children[0].material.userData.optical.pivot
+ if(pivot)pivot.value.applyMatrix4(links.find(l=>l.name==='helmet').matrix)
  root.name='EVA'
  root.userData.links=links
  wearSuit(root,person,links)

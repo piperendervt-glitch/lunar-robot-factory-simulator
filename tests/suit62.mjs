@@ -81,8 +81,8 @@ function joints(root,fallen){
  }
  close(origin(frames.helmet).z,fallen?.65:1.57)
  if(root.children.length===2&&!fallen){
-  // The clear pressure wall is separate. Trace only the opaque rim,
-  // stowed shade and HUT, starting outside the simplified head.
+  // The clear pressure wall is separate even with the near shade down.
+  // Trace the opaque rim, stowed shade and HUT from outside the head.
   const frame=frames.helmet,eye=origin(frame)
   const free=degrees=>{
    const a=degrees*Math.PI/180
@@ -96,8 +96,10 @@ function joints(root,fallen){
   console.log('clear vertical aperture',-down,up)
   assert.ok(free(0)&&up+down>=120)
   const dome=root.children[1].geometry.clone().applyMatrix4(frame.matrix.clone().invert())
-  dome.computeBoundingBox()
-  const size=dome.boundingBox.getSize(V())
+  // 84d batches both transparent layers. Measure only the inner wall.
+  const box=new T.Box3(),{position,surf}=dome.attributes
+  for(let i=0;i<position.count;i++)if(surf.getX(i)<.95)box.expandByPoint(V().fromBufferAttribute(position,i))
+  const size=box.getSize(V())
   close(size.x,.254)
   close(size.z,.330)
  }
@@ -107,8 +109,8 @@ for(const far of [false,true])for(const fallen of [false,true])for(const visor o
  const root=suitModel({far,fallen,visor,tape:tapes[0]})
  const [body,glass]=root.children
  assert.ok(opaque(body)&&body.castShadow&&body.receiveShadow)
- assert.equal(root.children.length,visor?1:2)
- if(!visor)assert.ok(glass.material.transparent&&!glass.castShadow&&!opaque(glass))
+ assert.equal(root.children.length,far&&visor?1:2)
+ if(glass)assert.ok(glass.material.transparent&&!glass.castShadow&&!opaque(glass))
  const count=root.children.map(checkMesh).reduce((a,b)=>a+b)
  console.log({far,fallen,visor,count})
  // 82 adds the solved outer cover, optical shell and finger caps. These

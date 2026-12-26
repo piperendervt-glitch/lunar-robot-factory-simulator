@@ -43,14 +43,15 @@ function unused(parts,name){
  return [mesh,{name,first:0,end:mesh.geometry.attributes.surf.count}]
 }
 const helmet=unused(helmetParts(false,true),'helmet')
-swatch(...helmet,.299,.78,.84,.9)
+// Satin helmet enamel is distinct from the XR tool's .299 finish.
+swatch(...helmet,.406,.78,.84,.9)
 swatch(...helmet,.91,.03,.05,.95)
 swatch(...helmet,.43,.03,.05)
 for(const fallen of [false,true]){
  const root=suitModel({fallen})
  const [mesh]=root.children
  const links=Object.fromEntries(root.userData.links.map(l=>[l.name,l]))
- swatch(mesh,links.helmet,.299,.67,.77,.9)
+ swatch(mesh,links.helmet,.406,.67,.77,.9)
  swatch(mesh,links.helmet,.91,.052,.074,.95)
  swatch(mesh,links.helmet,.43,.051,.072)
  soilSuit(root,.35)
