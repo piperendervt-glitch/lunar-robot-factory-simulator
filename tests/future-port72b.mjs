@@ -3,6 +3,7 @@ import * as T from 'three'
 import {plan as p,futureGround} from '../src/future-plan.mjs'
 import {rideDuration} from '../src/future-ride.mjs'
 import {field} from '../src/future-field.mjs'
+import {cargoPose,ENGINES} from '../src/cargo-lander.mjs'
 import {haul,truckAt,truckHubs} from '../src/future-haul.mjs'
 import {haulSpec} from '../src/future-machine-spec.mjs'
 import {dishSites,inspectAt,platform} from '../src/future-depot.mjs'
@@ -114,14 +115,30 @@ const kit={terrain:new T.MeshStandardMaterial(),metal:new T.MeshStandardMaterial
  mesh(fn,fine=true){return new T.Mesh(fine?withDetail(()=>pack(fn)):pack(fn),this.metal)}}
 const model=field(p,kit),hauler=haul(p,kit)
 const get=n=>model.root.getObjectByName(n)
-for(const [eye,t] of [[p.stop,0],[p.tanks,24],[p.comms,40],[pad,80],[pad,118],[pad,180]]){
+const plumes=get('engines').children.filter(q=>q.name==='exhaust')
+assert.deepEqual(plumes.map(q=>q.position.toArray()),ENGINES)
+for(const [eye,t] of [[p.stop,0],[p.tanks,24],[p.comms,40],[pad,80],[pad,95],[pad,118],[pad,129],[pad,150],[pad,180]]){
  const frame={elapsed:rideDuration()+t-12},g={density:2}
  model.update(eye,frame,g)
  hauler.update(eye,frame,g)
  near(get('approach').position.z,flight(t).height)
  assert.equal(get('engines').visible,!!flight(t).thrust)
- near(get('apron-tug').position.y,flight(t).truckY)
- near(get('cargo-jib').rotation.z,hoist(t).angle)
+ // The tug now approaches the parked L27's +Y lane. The legacy
+ // single-pallet hoist above has a different clock and coordinate frame.
+ near(get('apron-tug').position.x,p.lander.x-pad.x)
+ near(get('apron-tug').position.y,-flight(t).truckY)
+ const rig=get('unloading'),pose=cargoPose(flight(t).t)
+ const parts=new Map()
+ rig.traverseVisible(o=>parts.set(o.name,o))
+ near(parts.get('cargo-jib').rotation.z,pose.angle)
+ model.root.updateMatrixWorld(true)
+ const truck=new T.Box3().setFromObject(get('apron-tug'),true)
+ for(const [i,box] of pose.boxes.entries()){
+  const crate=parts.get('cargo-'+i)
+  assert.ok(!truck.intersectsBox(new T.Box3().setFromObject(crate,true)))
+  const position=rig.worldToLocal(crate.getWorldPosition(new T.Vector3()))
+  for(const [j,d] of position.toArray().entries())near(d,box[j])
+ }
  if(eye===p.tanks){
   const yard=get('depot'),assembly=yard.getObjectByName('assembly')
   assembly.geometry.computeBoundingBox()
