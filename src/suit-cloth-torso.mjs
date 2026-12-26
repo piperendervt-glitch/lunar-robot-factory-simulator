@@ -1,10 +1,10 @@
 import {panel} from './suit-cloth.mjs'
-import {section,patch,chalk,ivory,rigid} from './suit-cut.mjs'
+import {section,patch,chalk,rigid} from './suit-cut.mjs'
 import {box,group} from './mesh.mjs'
 import {webbing} from './suit-weave.mjs'
 
-export function pelvis(far,lean){
- const {n,m,parts,seam}=panel('hips',0,lean>30,far)
+export function pelvis(far,lean,seated){
+ const {n,m,parts,seam}=panel('hips',0,lean>30,far,false,null,undefined,seated)
  // Side seams disappear under the belt. Keep the join of the two
  // trouser fronts low between the thighs, without a bound leg opening.
  for(const i of [1,41,55,71])seam(i,3,m-2)
@@ -16,7 +16,7 @@ export function pelvis(far,lean){
 }
 
 export function hut(far,fallen=false){
- const {n,m,parts,point,seam}=panel('hut',0,fallen,far)
+ const {n,m,parts,point,seam,topstitch}=panel('hut',0,fallen,far)
  for(const i of [12,26,49,65])seam(i,4,m-1)
  // The bottom edge folds back inside the trousers under the belt.
  const count=far?16:n
@@ -24,12 +24,16 @@ export function hut(far,fallen=false){
   const [x,y,z]=point(Math.round(n*u),0)
   return v?[x,y,z,.94]:[x*.8,y*.8,z+.008,.62]
  },true))
- // The narrow return laps the black neck dam, leaving an open throat.
- parts.push(section('cloth',ivory,far?16:n,far?[
-   [.385,.2,.16,.008],[.411,.181,.148,.008],[.416,.14,.12,.008]]:[
-   [.382,.193,.16,.008],[.399,.191,.155,.008],[.409,.186,.15,.008],
-   [.414,.178,.146,.008],[.416,.151,.123,.008],[.41,.14,.115,.008]],.85,
-  ([x,y,z])=>[x,y,z,.98-.59*Math.exp(-((z-.417)**2)/.00032)]))
+ // Fold the actual panel edge back under the seal, starting exactly
+ // on its last course. Only the narrow stitched welt clears the weave.
+ const lip=far?[[0,0,.8],[-2,4,.9],[-31,1,.5]]:
+  [[0,0,.79],[.5,1,.93],[.25,2,.64],[.45,3,.91],[-.4,4,.93],[-2,4.5,.8],[-30,0,.43]]
+ parts.push(patch('cloth',chalk,count,lip.length-1,(u,v,j)=>{
+  const [d,h,l]=lip[j]
+  const [x,y,z]=point(Math.round(n*u),m,d)
+  return [x,y,z+.001*h,l]
+ },true))
+ topstitch(m-.66,.52)
  const rows=far?[[-12.5,4,.82],[12.5,4,1]]:[
   [-12.5,.2,.46],[-12,4.4,.78],[-11,5.6,.96],[-9.5,5.1,.74],[-8.5,5.7,1],
   [0,5.6,1],[8.5,5.7,1],[9.5,5.1,.74],[11,5.6,.96],[12,4.4,.78],[12.5,.2,.46]]

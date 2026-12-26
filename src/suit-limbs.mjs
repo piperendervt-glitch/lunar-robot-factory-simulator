@@ -5,7 +5,9 @@ import {weave} from './suit-weave.mjs'
 export {boot} from './suit-boot.mjs'
 
 const {PI,cos,sin}=Math
-export const thighLength=.385,shinLength=.346,ankleHeight=.15,upperLength=.278
+export const thighLength=.402,shinLength=.405,ankleHeight=.104,upperLength=.304
+// The overshoe was drafted around the cuff, above the ankle pivot.
+export const cuffRise=.15-ankleHeight
 
 // The standing trouser is one surface, divided into three UV charts
 // and transforms. Bring both copies of a cut edge to the very same
@@ -108,21 +110,21 @@ function grounded(far){
  // folded thigh. Close each end with a fan, keeping its own normal.
  const parts=[patch('cloth',chalk,far?12:38,far?8:23,(u,v)=>{
   const a=2*PI*u,b=(v-.5)*3.11
-  return [.105*cos(a)*cos(b),.105*sin(a)*cos(b),.105*sin(b)]
+  return [.101*cos(a)*cos(b),.105*sin(a)*cos(b),.105*sin(b)]
  },true,'both')]
  // Spread the same sewn facing around the folded knee. Compress the
  // padding to the 112 mm bearing radius wherever it takes the load.
  function point(i,j,h,l=1){
-  const a=(i-12)*1.305/9.12,b=(j-14)*1.41/10.68
+  const a=(i-12)*1.305/9.12,b=(j-14)*1.41/10.68-.031
   const d=.105+.001*Math.min(7,h*1.56)
-  return [-d*sin(a),d*cos(a)*cos(b),d*cos(a)*sin(b),l]
+  return [-(d-.005)*sin(a),d*cos(a)*cos(b),d*cos(a)*sin(b),l]
  }
  return {parts,n:48,m:28,point}
 }
 
-export function jointPad(far,knee,flexion,side,fit=null){
+export function jointPad(far,knee,flexion,side,fit=null,fallen=false){
  const contact=knee&&flexion>90
- const cut=contact?grounded(far):panel(knee?'knee':'elbow',side,!knee&&flexion<23,far,false,knee?fit:null)
+ const cut=contact?grounded(far):panel(knee?'knee':'elbow',side,fallen,far,false,knee?fit:null)
  const {parts,n,m,point}=cut
  if(knee&&!contact)inseams(cut,side,0,m)
  const center=(knee?1:3)*n/4,half=knee?9.12:7
@@ -190,8 +192,8 @@ export function jointPad(far,knee,flexion,side,fit=null){
  return parts
 }
 
-export function upperArm(far,side,fallen=false){
- const {parts,n,point,sewn,topstitch}=panel('upper',side,fallen,far)
+export function upperArm(far,side,fallen=false,armFrame){
+ const {parts,n,point,sewn,topstitch}=panel('upper',side,fallen,far,false,null,armFrame)
  if(!far){
   // Continue the inner sleeve under the armhole. Its thickness keeps
   // the seam allowance in shade even where sleeve and body touch.
@@ -202,12 +204,15 @@ export function upperArm(far,side,fallen=false){
   // elbow gusset overlaps the plain lower sleeve at different heights
   // around the arm, so do not run a longitudinal seam into that overlap.
   const cap=(u,d,h,l)=>{
-   const a=PI*u
-   return sewn(inner+n/2-side-(5+.078*d)*cos(a),23+(14+.143*d)*sin(a),h,l)
+   const a=PI*u,c=cos(a)
+   const i=inner+n/2-(12.4+.125*d)*c/Math.sqrt(.09+.91*c*c)
+   const p=sewn(i,23+(23.1+.12*d)*sin(a),0,l)
+   for(let k=0;k<3;k++)p[k]+=.001*h*p[4].getComponent(k)
+   return p
   }
-  const edge=[[-1,.03,.72],[-.68,.31,.94],[0,.24,.66],[.67,.33,.97],[1,.05,.72]]
+  const edge=[[-1.7,.08,.57],[-1.1,.67,.93],[0,.56,.44],[1.1,.75,.97],[1.7,.06,.55]]
   parts.push(patch('cloth',chalk,80,4,(u,v,j)=>cap(u,...edge[j])))
-  parts.push(thread(66,(j,u,v)=>cap((j+.12+.72*u)/66,.46*(v-.5),.45,.85)))
+  parts.push(thread(66,(j,u,v)=>cap((j+.12+.72*u)/66,.64*(v-.5),.84,.89)))
   const roll=[[-.14,.04,.72],[-.09,.27,.95],[0,.24,.67],[.08,.29,.96],[.14,.05,.72]]
   parts.push(patch('cloth',chalk,n,roll.length-1,(u,v,j)=>{
    const [row,h,l]=roll[j]

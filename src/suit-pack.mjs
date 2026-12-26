@@ -9,8 +9,8 @@ const bell=x=>exp(-x*x)
 const graphite='333737'
 const point=(x,y,z)=>new T.Vector3(x,y,z)
 
-// Locations on the pressure hatch are in its own frame. The enclosed
-// supply couplers and the load straps have to reach the upper torso.
+// The hatch and the supply lines share a fitting frame. Lower the
+// webbing tails in this frame to keep them sewn under the waist belt.
 const hinge=new T.Matrix4().makeRotationX(-PI/120).setPosition(0,-.177,.025)
 export const inlet=s=>point(s*.213,-.081,.012).applyMatrix4(hinge)
 
@@ -19,13 +19,13 @@ export const inlet=s=>point(s*.213,-.081,.012).applyMatrix4(hinge)
 // tape's width across the body as it turns over the shoulder.
 function brace(far,s){
  const path=new T.CatmullRomCurve3([
-  [136,-186,251],[139,-165,331],[154,-138,375],[165,-119,391],
-  [174,-89,398],[181,-45,407],[182,10,410],[178,64,407],
-  [168,100,402],[160,125,394],[151,144,381],[146,155,357],
-  [140,160,316],[133,161,274],[133,159,214],[134,157,140],
+  [136,-186,251],[139,-165,314],[154,-138,350],[165,-119,366],
+  [171,-89,372],[176,-45,381],[176,10,387],[174,64,385],
+  [166,100,377],[160,125,364],[151,146,344],[146,157,321],
+  [140,162,274],[133,161,224],[133,159,164],[134,157,90],
   // Let both tails run under the belt. The right-hand web used to
   // end on the chest, 15 mm short of the overlap in the standing cut.
-  [127,152,89],[118,146,50+s*6],[111,133,-13]
+  [127,152,39],[118,146,s*6],[111,133,-63]
  ].map(([x,y,z])=>point(s*x,y,z).multiplyScalar(.001)))
  const shape=far?[[-12,-3],[12,-3],[12,3],[-12,3]]:
   [[-11,-3,.58],[11,-3,.58],[12.5,-1.5,.7],[12.5,1.5,.77],[11.7,2.55,.92],

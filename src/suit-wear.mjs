@@ -133,6 +133,7 @@ export function wearSuit(root,person,links){
  loose.set(root,wearParts(root.children[0].geometry,person,links))
 }
 function wearParts(mesh,person,links){
+ const beltHeight=links.find(l=>l.name==='hut')?.offset[2]
  const {position,normal,surf,color,clothUV}=mesh.attributes
  const wear=new BufferAttribute(new Int16Array(4*position.count),4,true)
  mesh.setAttribute('wear',wear)
@@ -184,24 +185,27 @@ function wearParts(mesh,person,links){
     old=.149+.635*below+.135*heel+.16*fold+.144*lip+
      (.25-.13*heel)*mottling+.048*(inside+rear)
     let wipe=0
+    // Keep the wear chart anchored at the knee as the inseam changes.
+    // Its origin was 496 mm below the bearing on the original last.
+    const h=z-(shinLength+ankleHeight-.496)
     if(z>.39&&r===940){
      // Cloth above the facing is pressed into the same soil as the
      // lower lip. Let the high-water mark break up along the courses.
-     const climb=z-.052*mottled-.049*patch-.025*inside-.023*rear
+     const climb=h-.052*mottled-.049*patch-.025*inside-.023*rear
      const packed=1-step(climb,.592,.757)
-     old=blend(old,.132+.755*packed+.103*fold+.065*lip+.108*patch+.056*mottled,step(z,.39,.57))
-     if(part==='thigh'&&z>.62){
+     old=blend(old,.132+.755*packed+.103*fold+.065*lip+.108*patch+.056*mottled,step(h,.39,.57))
+     if(part==='thigh'&&h>.62){
       // The seat film runs under the packed dust, filling only the
       // gaps it leaves. Keep the four finger tracks on top of both.
-      const seat=.275+.081*step(.89-z,0,.19)+.092*rear+.093*broad
-      old+=seat*(1-packed)*step(z,.62,.687)
+      const seat=.275+.081*step(.89-h,0,.19)+.092*rear+.093*broad
+      old+=seat*(1-packed)*step(h,.62,.687)
      }
-     const drag=z-.69-.013*side
+     const drag=h-.69-.013*side
      across=side*x-.003-(.43+.13*side)*drag+.016*broad+.005*mottled
-     const reach=step(y,.041,.083)*step(z,.59,.65)*
+     const reach=step(y,.041,.083)*step(h,.59,.65)*
       (1-step(abs(drag-.34*across+.019*patch),.009,max(.042,.084-12*across*across)))
      // Only a trace of dry grit at the overlap with the hip film.
-     pressure=reach>0?-reach:step(z,.783,.841)*step(y,.01,.086)*(.085+.09*lip)
+     pressure=reach>0?-reach:step(h,.783,.841)*step(y,.01,.086)*(.085+.09*lip)
      // The worker sees the broad four contact strips. Resolve the
      // fraying edges between vertices in the colour pass.
      wipe=reach*(.72*bell((across+.031)/.009)+bell((across+.011)/.009)
@@ -218,7 +222,7 @@ function wearParts(mesh,person,links){
     // On canvas keep the original traps on the four pressure pleats.
     // Raise only the cloth minimum up to the amount on the thigh cut.
     if(part==='knee'&&r===940)fresh=.198*step(z,.413,.554)
-    if(part==='thigh')fresh=.198+step(z,.62,.72)*(.132+.112*mottling+.095*wipe-.116*step(z,.73,.885))
+    if(part==='thigh')fresh=.198+step(h,.62,.72)*(.132+.112*mottling+.095*wipe-.116*step(h,.73,.885))
    }else if(part==='hand'){
     const grip=step(-x*side,-.024,.032),tips=step(-z,.074,.164)
     old=.51+.24*grip+.11*tips+.23*mottling
@@ -255,9 +259,9 @@ function wearParts(mesh,person,links){
      old=.163+.184*step(-z,-.018,.185)+.124*outside+.186*pit
     }
    }else if(part==='hut'||part==='pelvis'){
-    const h=part==='hut'?z:z-.135
+    const h=part==='hut'?z:z-beltHeight
     const web=bell((u-.134-.22*max(0,h-.286))/.026)
-    const panel=bell(max(0,u-.075)/.032)*bell(max(0,abs(h-.221)-.046)/.031)
+    const panel=bell(max(0,u-.075)/.032)*bell(max(0,abs(h-.271)-.046)/.031)
     const front=step(y,.038,.123)
     const belly=bell((h-.096)/.071)
     old=.189+.18*(1-step(h,.028,.365))+.11*step(u,.157,.211)+
@@ -324,7 +328,7 @@ function wearParts(mesh,person,links){
    if(jacket){
     // Align the large-scale film at the belt and elbow. Soften the
     // variation where the two sleeve cuts slide over each other.
-    const h=part==='pelvis'?z-.135:part==='arm'?z+upperLength:z
+    const h=part==='pelvis'?z-beltHeight:part==='arm'?z+upperLength:z
     const wash=field(5*x+1.6*h,5*y,5*h,a+31)
     const edge=field(12*x,14*y,15*h+3*y,a-76)
     old+=(.29*wash+.157*edge)*(sleeve?.5+.5*step(abs(h),.07,.153):1)+.114*fold+.047*lip

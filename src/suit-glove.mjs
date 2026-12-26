@@ -5,7 +5,7 @@ import {patch,section,round,chalk,seal,alloy} from './suit-cut.mjs'
 import {panel,sleeve} from './suit-cloth.mjs'
 import {courses,weave} from './suit-weave.mjs'
 
-export const forearmLength=.235
+export const forearmLength=.239
 const {sin,cos,PI,abs,exp,max,min}=Math,turn=2*PI
 const V=(...args)=>new T.Vector3(...args)
 // Linear reflectance before contact and dust: knit .063, cap .53.

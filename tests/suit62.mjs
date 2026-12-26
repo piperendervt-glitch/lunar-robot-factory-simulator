@@ -164,8 +164,9 @@ for(const far of [false,true])for(const fallen of [false,true])for(const visor o
     // the entire thigh against the new pattern allowance, including
     // its seam, and require actual clearance between the inner legs.
     const side=name==='thigh1'?1:-1
-    assert.ok(side*p.getX(i)>.01,'thigh crosses midline '+i)
-    assert.ok(-side*point.x<.118&&Math.hypot(point.x,point.y)<.134,
+    // The 208 mm centres leave a few millimetres per inner panel.
+    assert.ok(side*p.getX(i)>.001,'thigh crosses midline '+i)
+    assert.ok(-side*point.x<.103&&Math.hypot(point.x,point.y)<.134,
       'thigh exceeds allowance '+name+' '+point.toArray())
    }
   }

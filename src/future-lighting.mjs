@@ -3,6 +3,7 @@
 // on the four nearest lit patches have to change as the vehicles move.
 import * as T from 'three'
 import {crewAt,bootAt,hipOffset} from './future-crew.mjs'
+import {suitFit} from './suit-model.mjs'
 import {scanLevel} from './scan-assets.mjs'
 import {SENSOR} from './exposure.mjs'
 import {rideDuration} from './future-ride.mjs'
@@ -317,6 +318,7 @@ export function streetlights(plan,kit){
  function pedestrian(q){
   const j=q.side>0?5:0,feet=[soleShadow(q,-1,cross),soleShadow(q,1,cross)]
   const bounce=hipOffset(q,[feet[0].foot,feet[1].foot])
+  const hip=suitFit.hipHeight+bounce,shoulder=suitFit.shoulderHeight+bounce
   const point=(p,h,lateral=0,forward=0)=>{
    const x=p.x+lateral*sin(q.yaw)+forward*cos(q.yaw)
    const y=p.y-lateral*cos(q.yaw)+forward*sin(q.yaw)
@@ -328,11 +330,12 @@ export function streetlights(plan,kit){
    soles[i].fromArray(base)
    toeShade[i].fromArray(cast)
    lift.setComponent(i,rise)
-   walkers[j+k].set(...point(foot,rise,0,.051),...point(q,.82+bounce,s*.128))
+   walkers[j+k].set(...point(foot,rise,0,.051),...point(q,hip,s*suitFit.hipHalf,suitFit.hipY))
   }
-  walkers[j+2].set(...point(q,.825+bounce),...point(q,1.251+bounce,0,.078))
-  walkers[j+3].set(...point(q,1.25+bounce,0,.085),...point(q,1.57+bounce,0,.192))
-  walkers[j+4].set(...point(q,.335+bounce,.49*q.side,-.078),...point(q,.745+bounce,.49*q.side,.097))
+  walkers[j+2].set(...point(q,hip,0,suitFit.hipY),...point(q,shoulder,0,.122))
+  walkers[j+3].set(...point(q,shoulder,0,.122),...point(q,1.56+bounce,0,.242))
+  // Centre the capsule on the case carried just clear of the knee.
+  walkers[j+4].set(...point(q,.38+bounce,.34*q.side,.095),...point(q,.77+bounce,.34*q.side,.30))
  }
  return (eye,frame,g)=>{
   const patch=Math.floor(eye.x/5)+'/'+Math.floor(eye.y/5)

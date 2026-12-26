@@ -2,6 +2,7 @@
 // to write their own pressure and tooth maps on top. The boot samples
 // occupy the free strip beside the route history, below the lux grid.
 import {soleHeight,markLimit} from './track-surface.mjs'
+import {suitFit} from './suit-model.mjs'
 
 const variants=6,ppm=250,across=80,along=128
 export function soleStrip(data,w,start){
@@ -133,7 +134,7 @@ export function soleShader(plan,walk,w,start,h){
     float n=round(d.x/${walk.step});
     if(n<0.||n>count)return vec3(0.);
     d.x-=n*${walk.step};
-    vec2 shift=vec2(.07,.128*side*(1.-2.*mod(n,2.)));
+    vec2 shift=vec2(${(suitFit.hipY+.052).toFixed(4)},${walk.track/2}*side*(1.-2.*mod(n,2.)));
     float key=n+(side>0.?3.:0.);
     if(!both){
      // A short turn out of the vehicle with an uneven step length.

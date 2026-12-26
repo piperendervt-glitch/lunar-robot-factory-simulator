@@ -2,35 +2,41 @@ import * as T from 'three'
 import {wearSuit} from './suit-wear.mjs'
 import {suitMeshes,tapes,applyGrit} from './suit-material.mjs'
 import {bootDust} from './suit-boot.mjs'
-import {shoulderShell,rad} from './suit-cut.mjs'
+import {shoulderShell,rad,restSpread} from './suit-cut.mjs'
 import {forearmParts,gloveParts,forearmLength,gloveDust} from './suit-glove.mjs'
 import {helmetParts} from './suit-helmet.mjs'
 import {hut,pelvis} from './suit-cloth-torso.mjs'
-import {consoleParts,hatch,backpack,lining} from './suit-torso.mjs'
-import {upperArm,jointPad,thigh,shin,boot,legFit,ankleHeight,thighLength,shinLength,upperLength} from './suit-limbs.mjs'
+import {consoleParts,hatch,backpack,lining,consoleMount,hatchMount} from './suit-torso.mjs'
+import {upperArm,jointPad,thigh,shin,boot,legFit,ankleHeight,cuffRise,thighLength,shinLength,upperLength} from './suit-limbs.mjs'
 
 // Absolute sagittal inclinations in degrees (positive swings a distal
 // end forward). Convert to parent-relative rotations at the bearing.
 // Arm abduction is mirrored. Wrist rotation sets the resting grasp.
 const poses={
  stand:{foot:0,lean:8,hipY:.018},
- drive:{thigh:77,shin:9,foot:0,toe:0,lean:7,hipY:0,upper:41,spread:15,elbow:57,inward:11,wrist:-7,roll:0},
- kneel:{thigh:22,foot:-49,toe:0,upper:14,spread:15,elbow:20,inward:17,wrist:-11,roll:36,hipY:-.218}
+ drive:{shin:9,foot:0,toe:0,lean:7,hipY:0,upper:29,spread:19,elbow:63,inward:10,wrist:-2,roll:0},
+ // Turn the thumbs in and set shoulder pitch for contact at the
+ // left index and right middle fingertip on both glove meshes.
+ kneel:{thigh:22,foot:-49,toe:0,upper:11.19,spread:16,elbow:20,inward:11,wrist:-18,roll:68,hipY:-.218}
 }
 const {cos,sin,hypot,acos,atan2}=Math
 const stance=s=>s===1?
- {thigh:1,shin:-5,toe:4,upper:7,spread:18,elbow:24,inward:22,wrist:-10,roll:21}:
- {thigh:13,shin:-8,toe:13,upper:2,spread:20,elbow:27,inward:24,wrist:-15,roll:30}
-// Solve both hip bearings from level soles. A small lateral inclination
-// of the lower leg sets the planted foot closer to the centre of mass.
-const inclination=5*rad
-const height=({thigh,shin})=>ankleHeight+shinLength*cos(shin*rad)*cos(inclination)+thighLength*cos(thigh*rad)
+ {thigh:1,shin:-4,toe:5,lateral:-2,upper:3,spread:restSpread,elbow:18,inward:21,wrist:-10,roll:21}:
+ {thigh:11,shin:-7,toe:11,lateral:6,upper:0,spread:restSpread,elbow:19,inward:21,wrist:-15,roll:30}
+// Solve the pelvic roll from level soles. The supporting foot stays
+// closer to the centre line than the relaxed, turned-out foot.
+const hipHalf=.104
+const height=({thigh,shin,lateral})=>ankleHeight+shinLength*cos(shin*rad)*cos(lateral*rad)+thighLength*cos(thigh*rad)
 const high=height(stance(1)),low=height(stance(-1))
-const bank=Math.asin((low-high)/.256),hipHeight=(high+low)/2
-const waist=.135,eyeY=.120
-// Fixed length and eye offset, shared by both poses. Solve the waist
-// pitch at ground contact rather than sliding the helmet down the HUT.
-const eyeZ=(1.57-hipHeight-waist*cos(bank)+eyeY*sin(poses.stand.lean*rad))/cos(poses.stand.lean*rad)
+const bank=Math.asin((low-high)/(2*hipHalf)),hipHeight=(high+low)/2
+// Preserve the standing HUT datum and optical centre, including the
+// small sideways shift of the loaded torso over the pelvis.
+const waist=1.007242505-hipHeight,eyeY=.120,lean=poses.stand.lean*rad
+const eyeZ=(1.57-hipHeight-waist+eyeY*sin(lean))/cos(lean)
+const shoulderY=.033,shoulderZ=.403,socket=.049
+const shoulderHeight=hipHeight+waist+(shoulderZ-socket*cos(54*rad))*cos(lean)-shoulderY*sin(lean)
+export const suitFit={hipHalf,hipY:poses.stand.hipY,hipHeight,lean:poses.stand.lean,
+ ankleHeight,thighLength,shinLength,upperLength,forearmLength,shoulderHeight,walkTrack:.256}
 const kneeHeight=.112
 const toeRise=ankleHeight*cos(poses.kneel.foot*rad)-.197*sin(poses.kneel.foot*rad)
 poses.kneel.shin=-acos((kneeHeight-toeRise)/shinLength)/rad
@@ -40,8 +46,11 @@ poses.kneel.lean=(acos((.65-foldedHip-waist)/hypot(eyeY,eyeZ))-atan2(eyeY,eyeZ))
 // Footplate, hip bearings and eye stay in the same frames as in EVA.
 // A seat holds the pressure suit at the hip, leaving the pack behind it free.
 const driver=poses.drive
-const passenger={...driver,upper:22,spread:13,elbow:67,inward:27,wrist:-14,roll:19}
-const sitting=ankleHeight+shinLength*cos(driver.shin*rad)+thighLength*cos(driver.thigh*rad)
+// Hold the eye at the windscreen datum. Solve the femur pitch from
+// the loaded cushion height and the level footplate.
+const sitting=1.27951329456-waist+eyeY*sin(driver.lean*rad)-eyeZ*cos(driver.lean*rad)
+driver.thigh=acos((sitting-ankleHeight-shinLength*cos(driver.shin*rad))/thighLength)/rad
+const passenger={...driver,upper:13,spread:19,elbow:68,inward:18,wrist:9,roll:0}
 export const drivingFit={hip:sitting,eye:[
  eyeY*cos(driver.lean*rad)+eyeZ*sin(driver.lean*rad),
  sitting+waist-eyeY*sin(driver.lean*rad)+eyeZ*cos(driver.lean*rad)
@@ -82,38 +91,43 @@ export function suitModel({fallen=false,far=false,visor=true,tape=tapes[0],drivi
  }
  const level=[0,0,0],origin=[0,0,0]
  const roll=fallen||seated?0:bank
- const hip=link('pelvis',null,[0,p.hipY,fallen?foldedHip:seated?sitting:hipHeight],[0,roll/rad,0],pelvis(far,p.lean))
+ const hip=link('pelvis',null,[0,p.hipY,fallen?foldedHip:seated?sitting:hipHeight],[0,roll/rad,0],pelvis(far,p.lean,seated))
  const upright=()=>new T.Matrix4().makeRotationY(-roll)
- const body=link('hut',hip,[0,0,waist],upright().multiply(new T.Matrix4().makeRotationX(-p.lean*rad)),lining(hut(far,fallen)))
+ const belt=new T.Vector3(roll?-.006249919:0,0,waist).applyMatrix4(upright())
+ const body=link('hut',hip,belt.toArray(),upright().multiply(new T.Matrix4().makeRotationX(-p.lean*rad)),lining(hut(far,fallen)))
  link('helmet',body,[0,eyeY,eyeZ],level,helmetParts(far,visor))
- link('console',body,[0,.202,.223],level,consoleParts(far,fallen))
- const door=link('hatch',body,[0,-.177,.025],[-1.5,0,0],hatch(far))
+ link('console',body,consoleMount.slice(),level,consoleParts(far,fallen))
+ const door=link('hatch',body,hatchMount.slice(),[-1.5,0,0],hatch(far))
  link('plss',door,origin,level,backpack(far))
  for(const s of [-1,1]){
   const p=fallen?poses.kneel:seated?(driving?driver:passenger):{...poses.stand,...stance(s)}
-  const shoulder=link('shoulder'+s,body,[s*.194,.01,.308],[0,-s*54,0],shoulderShell(far))
+  const shoulder=link('shoulder'+s,body,[s*.167,shoulderY,shoulderZ],[0,-s*54,0],shoulderShell(far))
   // Undo just the port's inclination before applying flexion. Otherwise
   // bowing the torso swings both arms inwards through the thighs.
   const swing=new T.Matrix4().makeRotationY(s*54*rad)
    .multiply(new T.Matrix4().makeRotationX((p.upper+p.lean)*rad))
    .multiply(new T.Matrix4().makeRotationY(-s*p.spread*rad))
-  const arm=link('arm'+s,shoulder,[0,0,-.049],swing,upperArm(far,s,fallen))
+  const armFrame=body.matrix.clone().invert().multiply(shoulder.matrix)
+   .multiply(swing.clone().setPosition(0,0,-socket))
+  const arm=link('arm'+s,shoulder,[0,0,-socket],swing,upperArm(far,s,fallen,armFrame))
   const elbow=[0,0,-upperLength]
-  link('elbow'+s,arm,elbow,[p.elbow/2,s*p.inward/2,0],jointPad(far,false,p.elbow,s,p.inward))
+  link('elbow'+s,arm,elbow,[p.elbow/2,s*p.inward/2,0],jointPad(far,false,p.elbow,s,null,fallen))
   const forearm=link('forearm'+s,arm,elbow,[p.elbow,s*p.inward,0],forearmParts(far,s,tape,false,fallen))
-  link('hand'+s,forearm,[0,0,-forearmLength],[p.wrist,0,s*p.roll],gloveParts(far,s,driving))
-  const lateral=fallen||seated?0:inclination
+  link('hand'+s,forearm,[0,0,-forearmLength],[p.wrist,0,s*p.roll],gloveParts(far,s,seated))
+  const lateral=(p.lateral??0)*rad
   const cut=fallen?null:legFit(s,p.thigh,p.shin,lateral)
   const fit=seated&&!fallen?seatedKnee(cut):cut
   const legFrame=upright()
    .multiply(new T.Matrix4().makeRotationZ(-s*p.toe*rad))
-   .multiply(new T.Matrix4().makeRotationX(p.thigh*rad)).setPosition(s*.128,0,0)
-  const leg=link('thigh'+s,hip,[s*.128,0,0],legFrame,thigh(far,s,tape,fallen,fit,legFrame))
+   .multiply(new T.Matrix4().makeRotationX(p.thigh*rad)).setPosition(s*hipHalf,0,0)
+  const leg=link('thigh'+s,hip,[s*hipHalf,0,0],legFrame,thigh(far,s,tape,fallen,fit,legFrame))
   const knee=[0,0,-thighLength]
   link('knee'+s,leg,knee,[(p.shin-p.thigh)/2,0,0],jointPad(far,true,p.thigh-p.shin,s,fit))
   const sagittal=new T.Matrix4().makeRotationY(lateral).multiply(new T.Matrix4().makeRotationX(p.shin*rad))
   const calf=link('shin'+s,leg,knee,new T.Matrix4().makeRotationX(-p.thigh*rad).multiply(sagittal),shin(far,s,fallen,fit))
-  link('boot'+s,calf,[0,0,-shinLength],sagittal.invert().multiply(new T.Matrix4().makeRotationX(p.foot*rad)),boot(far,s))
+  const shoe=boot(far,s)
+  for(const [,g] of shoe)g.translate(0,0,cuffRise)
+  link('boot'+s,calf,[0,0,-shinLength],sagittal.invert().multiply(new T.Matrix4().makeRotationX(p.foot*rad)),shoe)
  }
  const root=suitMeshes(parts)
  const pivot=root.children[0].material.userData.optical.pivot
@@ -154,7 +168,7 @@ function deposits(root){
     const rub=.5+.5*cos(95*v.x-37*v.y+67*v.z)
     amount=(.38+corner*(.47+.32*rub))*(1-T.MathUtils.smoothstep(bottom,-.277,-.216))
    }else if(boot){
-    amount=bootDust(v.x,v.y,v.z,side,surf.getY(i),surf.getX(i))
+    amount=bootDust(v.x,v.y,v.z-cuffRise,side,surf.getY(i),surf.getX(i))
    }else if(knee){
     amount=.158*(1-T.MathUtils.smoothstep(v.z,-.070,.082))
     if(surf.getY(i)<.9){
