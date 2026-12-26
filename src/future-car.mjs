@@ -342,12 +342,17 @@ function seat(fine,low){
 }
 
 // Position the yoke from the same wrist bearings that pose the gloves.
-function controls(grips,fine){
- for(const {s,matrix} of grips){
-  const grip=u=>{
+function gripsFor(rider){
+ return both.map(s=>{
+  const {matrix}=rider.userData.links.find(q=>q.name==='hand'+s)
+  return {s,grip(u){
    const p=new T.Vector3(-s*.044,u,-.084).applyMatrix4(matrix)
    return [p.y,-p.x,p.z]
-  }
+  }}
+ })
+}
+function controls(grips,fine){
+ for(const {s,grip} of grips){
   // The glove is cut around a 50 mm handgrip. A guard under the little
   // finger connects to two swept spokes. Thumb switches face inwards.
   R(grip(-.089),grip(.084),.025,seal,16)
@@ -554,7 +559,7 @@ function rail(x,d,h,fine){
  R([x,.904*d,1.149],[x,.734*d,.641],.022,ivory)
 }
 
-function body(spec,grips,fine){
+function body(spec,grips,fine,holds){
  B(0,0,.487,3.988,1.32,.21,dark,.068)
  for(const d of both){
   const y=.717*d
@@ -603,6 +608,12 @@ function body(spec,grips,fine){
   if(i===2)B(0,0,-.135,.43,.43,.27,edge,.022)
   seat(fine,i===2)
   if(!i)controls(grips,fine)
+  // The aft passenger steadies both hands on the ends of the saddle
+  // rails. The support meets the grip below the little finger.
+  if(i===3&&holds)for(const {s,grip} of holds){
+   R([.276,-.288*s,.37],grip(-.084),.018,alloy,8)
+   R(grip(-.089),grip(.084),.025,seal,16)
+  }
  }))
  // Central backbone for the steering drive and instrument binnacle.
  B(1.183,0,1.052,.089,1.528,.51,edge,.027)
@@ -619,12 +630,12 @@ function body(spec,grips,fine){
  instruments(fine)
 }
 
-let handles
+let handles,handrails
 export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine){
  const root=new T.Group()
  const riders=[]
  const pilot=driver||!handles?suitModel({driving:true,far:!driver||!fine}):null
- handles??=both.map(s=>({s,matrix:pilot.userData.links.find(q=>q.name==='hand'+s).matrix}))
+ handles??=gripsFor(pilot)
  if(driver){
   if(fine)pilot.children[0].material.userData.optical.self.value=wearer(pilot)
   const [x,y,z]=spec.seats[0]
@@ -638,6 +649,7 @@ export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine){
  if(passenger){
   // Leave the right rear seat clear for the eye tracked by the headset.
   const guest=suitModel({riding:true,far:!fine,person:2})
+  handrails??=gripsFor(guest)
   if(fine)guest.children[0].material.userData.optical.self.value=wearer(guest)
   const [x,y,z]=spec.seats[3]
   guest.position.set(x-drivingFit.eye[0],y,z-drivingFit.eye[1])
@@ -648,7 +660,7 @@ export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine){
   riders.push([guest,1])
   root.add(guest)
  }
- const frame=kit.mesh(()=>body(spec,handles,fine),fine)
+ const frame=kit.mesh(()=>body(spec,handles,fine,passenger&&handrails),fine)
  if(fine)roundSkin(frame.geometry,[canvas,bend,pad])
  access(frame.geometry,'car','body',stations)
  const service=driver?.95:.68

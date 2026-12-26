@@ -6,6 +6,7 @@ import {fragmentShadows,pitSection} from '../src/future-road.mjs'
 import {bankHorizon,horizonSize} from '../src/future-trail-light.mjs'
 import {soleShadow} from '../src/future-lighting.mjs'
 import {crewAt,crew} from '../src/future-crew.mjs'
+import {suitFit} from '../src/suit-model.mjs'
 import {plan,futureGround} from '../src/future-plan.mjs'
 import {rideDuration} from '../src/future-ride.mjs'
 import {railway} from '../src/future-rail.mjs'
@@ -113,7 +114,9 @@ function contact(mesh,s){
    const k=2*Number(point.y>.04)+Number(point.x>0)
    if(!probes[k]||probes[k].z>point.z)probes[k]={v,z:point.z}
   }
-  assert.equal(probes.filter(a=>a.z<-.14).length,4)
+  // The bearing moved down inside the unchanged boot. Keep the same
+  // 10 mm tolerance from the sole in all four parts of the tread.
+  assert.equal(probes.filter(a=>a.z<.01-suitFit.ankleHeight).length,4)
   set[s]=probes
  }
  let gap=Infinity
@@ -124,6 +127,8 @@ function contact(mesh,s){
  return gap
 }
 const limits=[Infinity,-Infinity],lamp=plan.lamps[0]
+const planted=new Map()
+let slip=0,contacts=0
 function checkFeet(t,density,lod){
  walkers.update(eye,{elapsed:rideDuration()+t},{density},lod)
  walkers.root.updateMatrixWorld(true)
@@ -134,8 +139,22 @@ function checkFeet(t,density,lod){
    const {foot,base,cast,h}=soleShadow(p,s,lamp)
    const gap=contact(mesh,s)
    low=Math.min(low,gap)
-   mesh.getObjectByName('boot'+s).getWorldPosition(point)
+   const boot=mesh.getObjectByName('boot'+s)
+   boot.getWorldPosition(point)
    assert.ok(Math.hypot(foot.x-point.x,foot.y-point.y)<1e-5)
+   // Check the full support interval independently of the projected
+   // shadow. A moving toe would otherwise pass with a fixed ankle.
+   if(p.speed&&!foot.swing){
+    const last=planted.get(boot)
+    if(last&&t>last.t&&t-last.t<.11){
+     for(const y of [-.08,.17]){
+      point.set(0,y,-suitFit.ankleHeight)
+      slip=Math.max(slip,point.clone().applyMatrix4(last.matrix).distanceTo(point.applyMatrix4(boot.matrixWorld)))
+     }
+     contacts++
+    }else planted.set(boot,{t,matrix:boot.matrixWorld.clone()})
+    planted.get(boot).t=t
+   }else planted.delete(boot)
    assert.ok(Math.abs(h-Math.max(0,gap))<.01)
    if(h===0)assert.deepEqual(cast,base)
    else raised++
@@ -154,7 +173,8 @@ function checkFeet(t,density,lod){
 for(let i=0;i<=144;i++)checkFeet(11+i/72,1,1)
 for(let i=0;i<=240;i++)checkFeet(i/10,2,1)
 for(const t of [6,11.76552,12,12.42])checkFeet(t,2,.28)
-console.log('PASS planted boots and lamp rays, ground offsets (m)',limits)
+assert.ok(contacts>400&&slip<1e-5,'planted boot drift '+slip)
+console.log('PASS planted boots and lamp rays, ground offsets (m)',limits,{contacts,slip})
 
 // Only the running strip in contact with the two rails is polished.
 const motor=railway(plan,{mesh:fn=>new Mesh(pack(fn))}).root.children[2]

@@ -50,7 +50,7 @@ function checkBand(parts,tape,arm,far){
 assert.equal(tapes.length,4)
 for(const side of [-1,1])for(const fallen of [false,true])for(const far of [false,true]){
  // Same standing bend and lateral inclination as suitModel.
- const fit=fallen?null:legFit(side,side>0?1:13,side>0?-5:-8,Math.PI/36)
+ const fit=fallen?null:legFit(side,side>0?1:11,side>0?-4:-7,(side>0?-2:6)*Math.PI/180)
  for(const tape of tapes){
   checkBand(sleeve(far,side,tape,fallen),tape,true,far)
   checkBand(thigh(far,side,tape,fallen,fit),tape,false,far)
