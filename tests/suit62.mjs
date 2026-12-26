@@ -131,25 +131,28 @@ for(const far of [false,true])for(const fallen of [false,true])for(const visor o
  const mean={}
  for(const {name,first,end,matrix} of root.userData.links){
   const inverse=matrix.clone().invert(),point=V()
+  // In 83 the old white boundary at the knee, wrist and pack bottom
+  // has moved up the suit. Check the untouched ends in joint space,
+  // even with the chest bent down towards the ground.
+  const part=name.replace(/-?1$/,'')
+  const limit={plss:.08,hut:.21,console:.04,forearm:-.012}[part]
+  const lower=['boot','shin','knee'].includes(part)
+  const exposed=['thigh','pelvis','hand'].includes(part)
   let sum=0
   for(let i=first;i<end;i++){
    const c=weather.getX(i)
    assert.ok(c>=0&&weather.array[i]<=coated[i])
-   // In 82c only the rubbing surfaces of the glove and the inclined
-   // lower edge of the pack may pick up grit above the knee.
-   if(name.startsWith('hand')||name==='plss'){
+   if(limit!==undefined){
     point.fromBufferAttribute(p,i).applyMatrix4(inverse)
-    const clean=name==='plss'?point.z+.12*(point.y+.023)>=-.215:point.z>=-.012
-    if(clean){
+    if(point.z>=limit){
      assert.equal(full[i],0)
      assert.equal(c,0)
     }
-   }else{
+   }else if(lower){
     if(!fallen&&p.getZ(i)>.64)close(full[i],0)
-    if(!/^(boot|shin|knee)/.test(name)){
-     assert.equal(full[i],0)
-     assert.equal(c,0)
-    }
+   }else if(!exposed){
+    assert.equal(full[i],0)
+    assert.equal(c,0)
    }
    close(c,1-Math.exp(-4.7*.35*full[i]),.000009)
    sum+=c
