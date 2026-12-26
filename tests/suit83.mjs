@@ -47,9 +47,9 @@ const distant=suitModel({person:1,far:true})
  cloth(['boot'],.20,.26)
 }
 
-function swatch(root,name,rough){
- const {first,end}=link(root,name)
- const {wear,surf,color}=attributes(root)
+function swatch(root,name,rough,film){
+ const {wear,surf,color}=film?film.geometry.attributes:attributes(root)
+ const {first,end}=film?{first:0,end:surf.count}:link(root,name)
  let count=0,sum=0,peak=0,low=1,bright=0
  for(let i=first;i<end;i++){
   if(rough!==undefined&&Math.abs(surf.getY(i)-rough)>1e-5)continue
@@ -109,7 +109,8 @@ function jacketWear(root){
   for(let i=first;i<end;i++){
    const r=Math.round(surf.getY(i)*1000)
    if(name==='helmet'){
-    if(r!==299||wear.getZ(i)<.145)continue
+    // 84 separates the satin shell from the glossy wrist equipment.
+    if(r!==406||wear.getZ(i)<.145)continue
     assert.ok(wear.getW(i)<.27,'dark blotch on the crown')
    }else{
     if(r!==940)continue
@@ -134,9 +135,11 @@ function jacketWear(root){
 for(const root of [standing,folded,distant]){
  soilSuit(root,0)
  jacketWear(root)
- assert.equal(root.children.length,1)
+ assert.equal(root.children.length,root===distant?1:2)
  for(const {name} of root.userData.links)swatch(root,name)
- for(const r of [.299,.31,.91,.087])swatch(root,'helmet',r)
+ for(const r of [.406,.31,.91])swatch(root,'helmet',r)
+ // Near gold moved to the glass batch but still carries the same wear.
+ swatch(root,'helmet',.087,root.children[1])
  for(const s of [-1,1]){
   const cap=swatch(root,'hand'+s,.57),shield=swatch(root,'hand'+s,.84)
   assert.ok(cap.mean>.8&&cap.bright>.18&&shield.mean>.73,'grey caps with exposed tips and worn shield '+s)
@@ -148,7 +151,7 @@ for(const root of [standing,folded,distant]){
   assert.ok(boot.mean>.3&&shin.mean>thigh.mean,'old dust below knee '+s)
  }
  // Green-channel maxima of the unweathered shell and white cloth.
- assert.ok(swatch(root,'helmet',.299).bright>.9*.815)
+ assert.ok(swatch(root,'helmet',.406).bright>.9*.815)
  assert.ok(swatch(root,'hut',.94).bright>.9*(root===distant?.817:.827))
 }
 swatch(standing,'hatch',.96)
