@@ -282,7 +282,7 @@ export function vapourLine(root,{add,make,group3},glow,shield){
  const cover=shield(root,make,0,.693,.795,.697,.822)
  return (m,power)=>{
   const j=m.job,coating=j?.stage==='coat',p=coating?j.p:0
-  const mount=j?.stage==='cut'&&(j.id==='pv'||j.id==='reflector')
+  const mount=j?.stage==='cut'&&(j.id==='pv'||j.id==='sailPV'||j.id==='reflector')
   cover(coating?ease(p/.075):mount?ease((.21-j.p)/.18):0)
   const face=j?.id==='reflector'?mirror:pane
   for(const o of [mirror,pane])o.visible=o===face&&(coating||mount)

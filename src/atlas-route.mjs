@@ -1,3 +1,4 @@
+import {parkFootprint} from './park-space.mjs'
 import {ground,iceGrade,terrainDelta} from './terrain.mjs'
 import {ATLAS,surveyed} from './lola.mjs'
 import {groundTemperature,terrainLight} from './physics.mjs'
@@ -36,7 +37,7 @@ export function routeReason(w,r,p){
  if(w.rovers.some(a=>a!==r&&near(a,1.4)))return ['Another rover occupies this point.','別のローバーが停まっています。']
  if(w.landers.some(a=>near(a,footprint(a.tier)+.75))||near(landedGuest(w),2.35))
   return ['A landed spacecraft occupies this point.','ここには宇宙船が着陸しています。']
- if(near(w.fission,1.35)||w.winter?.towers.some(a=>near(a,1.6))||railObstacles(w,[]).some(([a,d])=>near(a,d)))
+ if(near(w.fission,1.35)||parkFootprint(w,x,y,.85)||w.winter?.towers.some(a=>near(a,1.6))||railObstacles(w,[]).some(([a,d])=>near(a,d)))
   return ['The rover needs more clearance from this machine.','機械のそばにローバーが通れる幅がありません。']
  if(!r)return ['Select a rover to drive.','運転するローバーを選びます。']
  if(r.service||r.remote||r.unloading||r.aligning||r.loading||r.installing||r.ramp||r.freight)

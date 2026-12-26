@@ -25,7 +25,7 @@ export const actionName=(kind,D)=>({
 export function labelOf(p,items,{D,name}){
  const id=machineId(p),a=items.find(a=>a.id===id)
  return a?.name||name(id)||({site:D('Soil','砂地'),cell:D('Frame','フレーム'),debris:D('Debris','落下部材'),
-  line:D('Line','搬送線'),tower:D('Solar tower','発電塔'),lander:D('Supply lander','補給船'),port:D('Pad','着陸場'),
+  line:D('Line','搬送線'),tower:D('Solar tower','発電塔'),park:D('Solar park ','太陽光発電所 ')+p.id,lander:D('Supply lander','補給船'),port:D('Pad','着陸場'),
   samplePod:D('Sealed pod','密閉容器'),driver:D('Mass driver','射出機')})[p.kind]||
   (p.kind==='equipment'?String(p.id):D('Ground','地面'))
 }
@@ -47,7 +47,7 @@ export function surfaceMarks(cam,w,u,items,ui){
   const id=machineId(obj)
   const a=items.find(a=>a.id===id)||locate(w,obj)||obj
   if(!Number.isFinite(a.x))return
-  const rover=id?.startsWith('rover'),size=rover?1:.68
+  const rover=id?.startsWith('rover'),size=rover?1:obj.kind==='park'?6:.68
   const [x,y,visible]=a.deck?cam.post(...a.deck):cam.ground(a.x,a.y,rover?1.38:a.z||.2)
   if(!visible||x<0||x>innerWidth||y<0||y>innerHeight)return
   const points=[]

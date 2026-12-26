@@ -7,6 +7,7 @@ import {debugWorld} from '../src/debug-suit.mjs'
 import {packWorld,worldFile} from '../src/debug-store.mjs'
 import {drawMember} from '../src/town-hardware.mjs'
 import {pack} from '../src/assemblies.mjs'
+import {townView} from '../src/town-view.mjs'
 
 for(const [kind,[ja,en,file]] of Object.entries(targets)){
  assert.ok(ja&&en&&existsSync(new URL('../src/'+file+'.mjs',import.meta.url)),kind)
@@ -50,6 +51,22 @@ const mesh=new T.Mesh(pack(()=>members.forEach(m=>drawMember(m,false,false))),ne
 batch.add(mesh)
 debugPlot(batch,members,false)
 assert.equal(identify({object:mesh,faceIndex:mesh.geometry.attributes.position.count/3-1},w).id,members.at(-1).id)
+// Every finish level has its own triangles. The ranges must end exactly at the
+// last triangle of the batch, or a tag names the wrong part of the building.
+const bay=w.buildings[0]
+for(const graphics of [{level:'low',density:1},{level:'photoreal',density:2}])for(const range of [5,22,60]){
+ const town=new T.Scene(),draw=townView(town)
+ draw(w,null,{x:bay.x+range,y:bay.y,z:bay.z},undefined,false,undefined,graphics,debugPlot)
+ let seen=0
+ town.traverse(o=>{
+  const n=o.isMesh&&o.geometry.attributes.position?.count/3
+  if(!n||identify({object:o,faceIndex:0},w).kind!=='building')return
+  seen++
+  assert.ok(identify({object:o,faceIndex:n-1},w).part!=='不明',graphics.level+' '+range+' m: last triangle')
+  assert.equal(identify({object:o,faceIndex:n},w).part,'不明',graphics.level+' '+range+' m: past the end')
+ })
+ assert.ok(seen)
+}
 let rock
 for(let x=0;x<10&&!rock;x+=.01)if(rockAt(x,0))rock=x
 assert.ok(rock)

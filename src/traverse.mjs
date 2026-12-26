@@ -1,7 +1,8 @@
+import {parkShade,parkObstacles} from './park-space.mjs'
 import {SOIL,sky,terrainLight,groundTemperature} from './physics.mjs'
 import {movingTool} from './machine-duty.mjs'
 import {vehicle,heatLeak,sleepHeat,SETPOINT} from './rover.mjs'
-import {ground,roadFactor} from './terrain.mjs'
+import {ground,roadFactor,SCALE} from './terrain.mjs'
 import {surveyed} from './lola.mjs'
 import {townBlocked,townClearance} from './town-space.mjs'
 import {deckGround,shelter} from './building-space.mjs'
@@ -32,11 +33,12 @@ export function fieldSample(w,r){
  if(w.terrain?.estimated)return {vis:1,heatLoss:r.cover??1,kelvin:r.surface??SETPOINT}
  const x=Math.round(r.x*2)/2,y=Math.round(r.y*2)/2,time=Math.floor(w.t/60),rev=w.terrain.rev
  let s=samples.get(r)
- const buildings=w.buildings?.length?w.rev:0
+ const buildings=w.buildings?.length||w.park?.units.length?w.rev:0
  if(!s||s.x!==x||s.y!==y||s.time!==time||s.rev!==rev||s.buildings!==buildings){
   const sun=skyAtMinute(time,w)
   const cover=shelter(w,x,y)
-  const vis=cover?0:terrainLight(sun,x,y,ground(x,y,w)+.5,w)
+  const eye=ground(x,y,w)+.5
+  const vis=cover||parkShade(w,x,y,eye,sun)?0:terrainLight(sun,x,y,eye,w)
   s={x,y,rev,time,vis,buildings,heatLoss:cover?.thermal??1,kelvin:groundTemperature(sun,x,y,w)}
   samples.set(r,s)
  }
@@ -74,6 +76,7 @@ export function routeObstacles(w,r,footprint,guest){
  w.landers.forEach((l,i)=>add(l,'lander',i,footprint(l.tier)+travelClearance.lander))
  if(guest)add(guest,'guest')
  if(w.fission)add(w.fission,'fission')
+ if(w.park?.units.length)for(const p of parkObstacles(w))add(p,'park',null,p.radius+.55)
  w.winter?.towers.forEach((p,i)=>add(p,'tower',i))
  if(w.crew?.eva?.phase==='outside')add(w.crew.eva,'walker')
  // A survey from an unassigned dock has no rover yet. Check traffic
@@ -115,6 +118,40 @@ function crossesHull(x,y,u,v){
 const townMargin=.64-townClearance
 export function routeCheck(w,start,end,r,footprint,guest){
  const obstacles=routeObstacles(w,r,footprint,guest)
+ // A row of foundations has many separate contact circles. Index their
+ // expanded bounds once per route. Long edges use the complete list.
+ const grid=obstacles.length>=64?new Map():null
+ const bin=x=>Math.floor(x/16)
+ if(grid)for(const item of obstacles){
+  const {p,radius,kind}=item,extent=radius+(kind==='tower'?.3:.25)
+  for(let i=bin(p.x-extent);i<=bin(p.x+extent);i++)
+   for(let j=bin(p.y-extent);j<=bin(p.y+extent);j++){
+    const id=i*65536+j
+    if(!grid.has(id))grid.set(id,[])
+    grid.get(id).push(item)
+   }
+ }
+ const empty=[]
+ const pits=w.realism?.drive&&w.park?.units.flatMap(t=>t.pits||[])
+ // Two grid nodes on the rim may be at equal height even though the
+ // intervening wall stops the wheels. Use the rover's actual 0.6 m grade
+ // baseline on the edited terrain, once per terrain cell along that edge.
+ // A pit only bounds the extra sampling. Grading it reopens the route.
+ function rim(x,y,u,v,dx,dy,d2){
+  for(const pit of pits){
+   const pad=pit.radius+.3+1/SCALE
+   if(pit.x<Math.min(x,u)-pad||pit.x>Math.max(x,u)+pad||
+      pit.y<Math.min(y,v)-pad||pit.y>Math.max(y,v)+pad)continue
+   const length=Math.sqrt(d2),hx=.3*dx/length,hy=.3*dy/length
+   const n=Math.ceil(length*SCALE)
+   for(let i=0;i<=n;i++){
+    const a=x+dx*i/n,b=y+dy*i/n
+    if(Math.abs(deckGround(a+hx,b+hy,w)-deckGround(a-hx,b-hy,w))>.2*.6)return false
+   }
+   break
+  }
+  return true
+ }
  const debris=w.debris?.filter(p=>p.landed)||[],body=roverSeparation(r,r)/2
  const built=w.buildings?.length||w.habitats?.length||w.port?.bridge?.open||w.driver||
   w.yards?.length||w.lineWork||w.ryuguLog?.landings?.length||debris.length
@@ -135,7 +172,8 @@ export function routeCheck(w,start,end,r,footprint,guest){
  return function clear(x,y,u,v){
   if(crossesHull(x,y,u,v))return false
   const dx=u-x,dy=v-y,d2=dx*dx+dy*dy
-  for(const {p,radius,kind} of obstacles){
+  const nearby=grid&&bin(x)===bin(u)&&bin(y)===bin(v)?grid.get(bin(x)*65536+bin(y))||empty:obstacles
+  for(const {p,radius,kind} of nearby){
    const limit=radius+(kind==='tower'?.3:.25)
    if(p.x<Math.min(x,u)-limit||p.x>Math.max(x,u)+limit||
       p.y<Math.min(y,v)-limit||p.y>Math.max(y,v)+limit)continue
@@ -148,6 +186,7 @@ export function routeCheck(w,start,end,r,footprint,guest){
    const t=d2?Math.max(0,Math.min(1,k/d2)):0
    if(Math.hypot(a-dx*t,b-dy*t)<=limit)return false
   }
+  if(d2&&pits?.length&&!rim(x,y,u,v,dx,dy,d2))return false
   return !built||town(x,y,u,v,Math.sqrt(d2)/2)
  }
 }

@@ -134,9 +134,12 @@ import {origin,contracts,spareMass} from './contracts.mjs'
 import {serviceError} from './services-panel.mjs'
 import {SERVICE,roundTrip} from './services.mjs'
 import {photosReady} from './surface.mjs'
+import {soilReady} from './gravel.mjs'
 import {PRELUDE,flightFrame} from './opening.mjs'
 import {planner} from './planner.mjs'
 import {mountWinter} from './winter-ui.mjs'
+import {mountPark,parkSchedule,parkImportNotes} from './park-ui.mjs'
+import {parkApproach} from './park-parts.mjs'
 import {beginTrial,recordInput} from './winter-trial.mjs'
 import {siteLabel} from './winter-record.mjs'
 import {workerSource} from './worker-source.mjs'
@@ -614,11 +617,13 @@ const fieldDesk=workDesk($('ryWork'),$('ryTarget'),{D,button,duration,note,ui,re
 }})
 $('game').insertAdjacentHTML('beforeend','<aside id="firstSteps" hidden></aside><aside id="orderQueue" class="panel" hidden></aside><div id="dragBox" hidden></div><div id="hoverHint" hidden></div><section id="fieldMenu" class="panel" hidden></section>')
 let visibleObjects=[],arrival,lastProjection
+let parkDesk
 const estimateTrip=tripReader(workerSource)
 let tripOrder=0
 const atlas=createAtlas($('mini'),{
  D,estimate:(p,show)=>estimateTrip(w,u.rover,p,D,show),
  onOpen:()=>{introduce('guide-map');if(room.step?.id==='explore')room.close()},tap:surfaceTap,box:selectBox,closeMenu,hoverHint,
+ park:({x,y,span})=>dispatch('solarPark:map:'+x+':'+y+':'+span),
  selection:()=>({rovers:selectedRovers(u),object:u.selected})
 })
 const introduce=id=>{if(guideMode==='all'||!lessons.has(id))control.introduce(id)}
@@ -688,9 +693,20 @@ applyGraphics(preferences(savedGraphics),false)
 // A saved profile starts with the previous lighting. Prepare the switch in
 // the background once the trees of the loaded base are built.
 if(!manual&&stage.rays)stage.rays.onready=()=>{if(!preparingGraphics)queueGraphics()}
-if(!stage.fallback&&!manual&&!savedGraphics)pacer.start()
+// Warm the actual surface view after the opening and texture uploads.
+// A missing worker must not leave Auto visibly stuck in a test forever.
+let firstSurface
+function measureGraphics(){firstSurface=undefined;pacer.start(16)}
+function canMeasure(now){
+ if(!pacer.measuring)return true
+ if(inFlight()||preparingFlight)return false
+ firstSurface??=now
+ return soilReady||now-firstSurface>4000
+}
+if(!stage.fallback&&!manual&&!savedGraphics)measureGraphics()
 const display={
- choose(level,ms){
+ choose(level,ms,frames,warmup){
+  if(__QA__)performance.mark('surface graphics measured',{detail:{firstSurface,warmup,frames,ms,level}})
   slow=ms>100
   applyGraphics(preset(level,true))
   if(modal==='graphics')dialog(modal)
@@ -1472,10 +1488,10 @@ function electricity(tab){
    s+='<div>'+label(l)+'<small class="'+(l.fraction<1?'red':'aqua')+'">'+state+'</small></div>'+select('rank',rank,ranks)+select('when',shift,shifts)
    s+=circuitPreview(w,r,l,{D,label})
   }
-  return s+'</div>'
+  return s+'</div>'+parkSchedule(w,r,D)
  }
  const f=nightForecast()
- let s=powerPanel(w,r,series,{D,label,elapsed,guided:false},f)
+ let s=button('solarPark',ico('power')+D('Solar park','太陽光発電所'))+powerPanel(w,r,series,{D,label,elapsed,guided:false},f)
  s+='<details class="powerAdvanced"><summary>'+D('Power management and details','電力の管理と詳細')+'</summary>'+
   '<div class="flex wrap polarLinks">'+button('schedule',shiftsTitle,'sel')+button('winter:forecast',D('Winter outlook','越冬の見通し'))+
   button('winter:plant',D('Storage & towers','貯蔵と塔'))+button('winter:map',D('Solar atlas','日照地図'))+
@@ -1485,7 +1501,7 @@ function electricity(tab){
   line(D('Mirror heat / electricity displaced','集光熱 / 焼結の節電'),r.received.toFixed(2)+' / '+r.direct.toFixed(2)+' kW')+
   line(D('Heat saved · store / blanket','保温負荷低減・蓄熱 / 断熱材'),r.saved.toFixed(2)+' / '+r.insulated.toFixed(2)+' W')+
   line(D('Power delivered','供給できた電力'),(r.draw*r.grid).toFixed(2)+' kW · '+Math.round(r.grid*100)+'%')+'</div>'
- if(w.equipment.glassworks||w.lunarOnly||w.cells.some(c=>specs[c.k]?.lunar)){
+ if(w.equipment.glassworks||w.lunarOnly||w.cells.some(c=>specs[c.k]?.lunar)||w.park?.units.some(t=>t.ready&&t.cell==='moon')){
   // Apply the player's present priorities at this illumination, with the
   // battery depleted. A partial base supply also disables command reception.
   const baseOnly=w.radio?rates({...w,lunarOnly:true,store:0}).loads.find(l=>l.id==='base').fraction:1
@@ -1528,10 +1544,10 @@ function electricity(tab){
 const tierName=k=>classLabel(k,ja)
 const credits=x=>x.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+' Cr'
 const litres=m3=>Number((1000*m3).toFixed(3))
-const serviceTask=k=>({terminal:D('Spaceport works','宇宙港の工事'),tower:D('Ridge PV','発電塔の敷設'),steel:D('Deliver steel','鋼材を搬入'),maintenance:D('Service','保守作業中'),reactor:D('Reactor work','原子炉の設置・遮蔽'),freightPrint:D('Firing cargo tiles','補給場の舗装板を焼結'),freightLay:D('Paving freight pad','補給場の敷設'),berm:D('Building berm','土手工事'),pave:D('Firing tiles','舗装板を焼結中'),lay:D('Paving','舗装中'),connect:D('Connecting cable','ケーブル接続中'),disconnect:D('Recovering cable','ケーブル回収中'),reuse:D('Refuelling setup','給油の準備中')})[k]
+const serviceTask=k=>({park:D('Solar park construction','太陽光発電所の工事'),terminal:D('Spaceport works','宇宙港の工事'),tower:D('Ridge PV','発電塔の敷設'),steel:D('Deliver steel','鋼材を搬入'),maintenance:D('Service','保守作業中'),reactor:D('Reactor work','原子炉の設置・遮蔽'),freightPrint:D('Firing cargo tiles','補給場の舗装板を焼結'),freightLay:D('Paving freight pad','補給場の敷設'),berm:D('Building berm','土手工事'),pave:D('Firing tiles','舗装板を焼結中'),lay:D('Paving','舗装中'),connect:D('Connecting cable','ケーブル接続中'),disconnect:D('Recovering cable','ケーブル回収中'),reuse:D('Refuelling setup','給油の準備中')})[k]
 const roverName=i=>D('Mining rover ','採掘ローバー ')+two(i+1)
 const onSupplyRun=r=>!!(r&&(r.service||r.freight||r.loading||r.installing||r.ramp||r.goal?.id===-4||r.stalled?.id===-4))
-const cargoTask=r=>podJob(r)!=null?podTask(r,D):r.service==='line'?(r.stalled?D('Stuck','立ち往生'):w.lineWork?.replace?w.lineWork.fix&&w.lineWork.fix!=='burned'?D('Repairing route','路線を修理中'):D('Replacing switch','開閉器交換中'):w.lineWork?.strip?D('Taking up route','路線を撤去中'):w.lineWork?.phase==='print'?D('Sintering','焼結中'):w.lineWork?.town?D('Construction','建築中'):D('Laying line','敷設中'))+' #'+w.lineWork?.id:
+const cargoTask=r=>podJob(r)!=null?podTask(r,D):r.service==='line'?(r.stalled?D('Stuck','立ち往生'):w.lineWork?.replace?w.lineWork.fix&&w.lineWork.fix!=='burned'?D('Repairing route','路線を修理中'):D('Replacing switch','開閉器交換中'):w.lineWork?.strip?D('Taking up route','路線を撤去中'):w.lineWork?.phase==='print'?D('Sintering','焼結中'):w.lineWork?.park?serviceTask('park'):w.lineWork?.town?D('Construction','建築中'):D('Laying line','敷設中'))+' #'+w.lineWork?.id:
  r.service==='terminal'&&w.port?.work?.task==='ryugu'?D('Loading the Ryugu flight','リュウグウへ送る機材と燃料を積み込み中'):
  r.haul?D('Transfer #','積替え #')+r.haul+' · '+kg(r.load)+' kg':
  r.service?serviceTask(r.service):r.waitDock?D('Waiting for the hopper','ホッパーの空き待ち'):r.stalled?D('Stopped','立ち往生'):r.ramp?D('Disembarking','降車中'):r.loading?D('Loading','積み込み中'):
@@ -1562,12 +1578,46 @@ function focusImpact(h){
  mode('base',true)
  Object.assign(u,{impact:h,snap:true,az:.55,alt:w.t>h.t+10?.96:.33,dist:h.radius*3.25})
 }
+// Keep the player's manifest and focus intact while stock and work change.
+function updateParkSupply(){
+ const notes=parkImportNotes(w,u.parkDraft,D)
+ const capacity=input=>{
+  const full=fittingSlots(w,input.name)<=0
+  input.readOnly=full
+  input.nextElementSibling.disabled=full
+  input.title=full?txt('mounts'):''
+ }
+ for(const node of $('manifest').querySelectorAll('[data-park-part]')){
+  const k=node.dataset.parkPart
+  if(!notes[k]){
+   capacity($('qty-'+k))
+   $('qty-'+k).removeAttribute('aria-describedby')
+   node.remove()
+  }
+ }
+ for(const [k,text] of Object.entries(notes)){
+  const input=$('qty-'+k)
+  if(!input)continue
+  capacity(input)
+  let node=$('parkNeed-'+k)
+  if(!node){
+   node=document.createElement('small')
+   node.dataset.parkPart=k;node.className='parkNeed';node.id='parkNeed-'+k
+   input.setAttribute('aria-describedby',node.id)
+   input.closest('.spread').append(node)
+  }
+  if(node.textContent!==text)node.textContent=text
+ }
+}
 function supplyPanel(){
+ const notes=parkImportNotes(w,u.parkDraft,D)
  if(w.order){
   const f=w.order,q=shippingQuote(w,f.tier,f.items,null,f.roverSpecs??f.roverSpec)
+  const park=Object.entries(notes).map(([k,text])=>
+   '<p>'+cargoName(k)+'<small class="parkNeed">'+text+'</small></p>').join('')
   return '<p><em>'+tierName(f.tier)+D(' · Lands in ','・着陸まで ')+remaining(f.left)+'</em><br>'+cargoList(f.items)+'</p>'+
    '<p>'+D('Cargo ','貨物 ')+q.mass+' kg　'+D('Volume ','容積 ')+litres(q.volume)+' L　'+D('Budget ','現在の予算 ')+credits(w.credits)+'</p>'+
-   '<small>'+D('Order again after touchdown or schedule flights at the spaceport.','通常枠は着陸後に次便を注文できます。宇宙港から定期便を予約できます。')+'</small>'+
+   '<small>'+D('Order again after touchdown or schedule flights at the spaceport.','通常枠は着陸後に次便を注文できます。宇宙港から定期便を予約できます。')+'</small>'+park+
    (f.stage?'<p>'+D('Upper stage impact in ','上段の衝突まで ')+remaining(f.stage.t-w.t)+'　X '+f.stage.x+'　Y '+f.stage.y+' m '+
     (inField(f.stage.x,f.stage.y)?button('crater',D('Watch','衝突地点を見る')):'')+'</p>':'')+
    '<p class="flex wrap">'+button('lander:'+w.landers.length,ico('goal')+D('View landing site','着陸地点を見る'))+surveyLink()+'</p>'+fold('landed',D('Surface cargo','月面での運搬状況'),surfaceFreight())
@@ -1584,12 +1634,14 @@ function supplyPanel(){
    button('plus:'+k,D('Add','増やす'),'',false,label+' +1')+'</div></div>'
  }
  const rows=Object.entries(freight).filter(([k])=>!fittings[k]).map(row).join('')
- const available=Object.entries(fittings).filter(([k])=>fittingSlots(w,k)>0)
+ // Keep the bill visible even at the storage limit. The booking quote
+ // still enforces the number of free slots for every item.
+ const available=Object.entries(fittings).filter(([k])=>fittingSlots(w,k)>0||notes[k])
  const section=(key,parts,title,hint)=>parts.length?'<details id="'+key+'" '+(parts.some(([k])=>items[k])?'open':'')+'><summary>'+
   title+'</summary><small>'+hint+'</small>'+parts.map(row).join('')+'</details>':''
  const extras=section('vitamins',available.filter(([k])=>Object.hasOwn(vitamins,k)),D('Precision parts','月で作った機械の地球製部品'),
   D('Mining rovers deliver each kit to the hopper. Quantities are whole packs.','採掘ローバーがホッパーまで運びます。数量は梱包単位です。'))+
-  section('townCargo',available.filter(([k])=>Object.hasOwn(townCargo,k)),D('Habitat & electronics','居住区・計算チップ・精密部品'),
+  section('townCargo',available.filter(([k])=>Object.hasOwn(townCargo,k)),D('Habitat, solar park & electronics','居住区・太陽光発電所・電子機器'),
    D('One rigid ring per bay. Reserve oxygen and water before filling.','各区画に剛体枠が1個必要です。充填前に酸素と水を備蓄してください。'))+
   section('fittings',available.filter(([k])=>!Object.hasOwn(vitamins,k)&&!Object.hasOwn(townCargo,k)),D('Deck equipment','船上設備を追加'),
    D('Mining rovers bring the crates and install each complete set.','採掘ローバーが分割貨物を運び、全箱がそろうと据え付けます。'))
@@ -1763,6 +1815,7 @@ function dialog(k,returning=false){
  const position=same&&root?root.scrollTop:0
  const chosen=k==='production'&&root?[...root.querySelectorAll('#seedDesk select[id]')].map(({id,value})=>[id,value]):[]
  if(k!==modal){
+  if(modal==='park'){parkDesk?.dispose();parkDesk=null}
   if(k&&modal&&!returning&&root){
    const prior=historyStack.findIndex(v=>v.modal===k)
    if(prior>=0)historyStack.splice(prior)
@@ -1892,6 +1945,7 @@ function contents(k){
  }else if(face==='easy'){
   title=windowTitle(k)
   s=easyDesk(w,page,ui(),easyView())
+  if(k==='power'||k==='catalog')s+=button('solarPark',ico('power')+D('Solar park','太陽光発電所'))
  }else if(k==='earth'){
   title=ryTab?D('Earth　/　Ryugu expedition','地球　/　リュウグウ遠征'):D('Earth desk','地球との窓口');s=earthDesk()
  }else if(k==='fleet'){
@@ -1903,6 +1957,9 @@ function contents(k){
   title=D('Bill of materials','部品表');s=billPanel(w,...billTarget,ui())
  }else if(k==='goals'){
   title=D('Long-term questions','長い目で考える');s=questions(w,ui(),nightForecast())
+ }else if(k==='park'){
+  title=D('Solar park','太陽光発電所')
+  s='<div id="parkDesk"></div>'
  }else if(k==='winter'){
   title=D('Winter and power planning','越冬と電力の計画')
   s='<div id="winterDesk"></div>'
@@ -2096,6 +2153,22 @@ function show(k,same,sections,position,chosen){
   if(position&&page)page.scrollTop=position
  }
  if(onEasy())return
+ if(k==='park'){
+  parkDesk?.dispose()
+  parkDesk=mountPark($('parkDesk'),w,u.parkDraft??={},ui(),{workerSource,
+   issue(options){
+    invalidateBatch()
+    const err=command(w,'park',[options])
+    if(!err)save()
+    refreshDisplay();readout()
+    return {err,w}
+   },
+   task(p,e){
+    if(u.mode!=='drive')return D('Select a rover to send a task.','作業を指示するにはローバーを選択します。')
+    dialog('');surfaceTap(p,e,true)
+   }
+  })
+ }
  surveyPanel?.bind($('modal'),()=>{dialog('driverMap');readout()})
  if(k==='earth'&&ryTab)bindCharts($('modal'),w,ryDraft,ryTab,ui(),dispatch,()=>dialog('earth'))
  if(k==='search'){filterSearch();$('query').focus()}
@@ -2128,7 +2201,7 @@ function show(k,same,sections,position,chosen){
  }
  if(k==='pilot')bindPilot($('pilotSetup'),world.teleop,D)
  if(k==='grade')gradePreview()
- if(k==='supply'&&!w.order)updateShipping()
+ if(k==='supply'&&!w.order){updateParkSupply();updateShipping()}
  if(k==='supplyDesign'||k==='assemblyDesign'){
   const lunar=k==='assemblyDesign'
   editRover($('roverEditor'),{D,spec:w.roverSpec,list:lunar?null:supplyDesigns,index:supplyIndex,realism:w.realism,economy:w.economy,world:lunar?w:null,site:w,reference:w.rovers[u.rover],
@@ -2170,11 +2243,12 @@ function drawn(start){
 function followWindow(){
  const k=modal,start=performance.now()
  if(!k||held()||world.t===shown.t||start-shown.at<shown.wait||$('modal').matches(':active'))return
+ if(k==='park'){parkDesk?.refresh(w);shown=drawn(start);return}
  if(onEasy()){}
  else if(k==='supply'){
-  if(!shown.order)return
-  // The flight has landed. The order form takes the place of its countdown.
-  if(!w.order){dialog(k);return}
+  // Switch between the form and the countdown on launch or touchdown.
+  if(shown.order!==!!w.order){dialog(k);return}
+  if(!w.order){updateParkSupply();shown=drawn(start);return}
  }else if(!followsBase(k)||k==='earth'&&ryTab||k==='production'&&notebook)return
  try{
   following=true
@@ -2531,8 +2605,9 @@ function chooseObject(obj,focus=false){
   const p=locate(w,obj)
   if(p&&Number.isFinite(p.x)){
    u.inspectFocus={x:p.x,y:p.y,z:p.z}
-   u.dist=obj.kind==='tower'?1.85*(p.height+3):obj.kind==='lander'?13:6
-   u.alt=obj.kind==='tower'?.16:.55;u.snap=true
+   const tall=obj.kind==='tower'||obj.kind==='park'
+   u.dist=tall?1.85*(p.height+3):obj.kind==='lander'?13:6
+   u.alt=tall?.16:.55;u.snap=true
    u.az=clearAzimuth(w,u.inspectFocus,u.az,u.alt,u.dist)
   }
  }
@@ -2851,7 +2926,7 @@ function displayButtons(cmd,value){
  else if(cmd==='graphics')dialog(cmd)
  else if(cmd==='gPreset'){
   slow=false
-  if(value==='auto'&&!stage.fallback){applyGraphics(preset('high',true),false);pacer.start()}
+  if(value==='auto'&&!stage.fallback){applyGraphics(preset('high',true),false);measureGraphics()}
   else if(graphicsLevels.includes(value))applyGraphics(preset(value))
   dialog('graphics')
  }
@@ -3245,7 +3320,9 @@ function routeButtons(cmd,value,key){
  else if(cmd==='routeCancel'||cmd==='cancelBuild')mode('base')
  else if(cmd==='routePoint'){
   const yard=w.yards?.find(y=>'yard'+y.id===value)
-  const p=yard?yardEnd(w,yard,u.lineDraft?.points.at(-1)||dock):({coords:{x:$('routeX')?.valueAsNumber,y:$('routeY')?.valueAsNumber},dock,ice:ICE_BASIN,
+  const unit=value==='solarPark'?$('routePark')?.value:value
+  const park=w.park?.units.find(t=>t.id===unit&&t.ready)
+  const p=park?parkApproach(park):yard?yardEnd(w,yard,u.lineDraft?.points.at(-1)||dock):({coords:{x:$('routeX')?.valueAsNumber,y:$('routeY')?.valueAsNumber},dock,ice:ICE_BASIN,
    near:NEAR_ICE,reactor:w.fission,port:w.port})[value]||w.winter.towers.find(t=>t.id===value)||
    w.lines.find(a=>'stop'+a.id===value)?.points.at(-1)
   addVertex(p)
@@ -3725,8 +3802,18 @@ function placeButtons(cmd,value,key){
  return finish(err)
 }
 // Buttons that open a window, or go back to the last one.
-function windowButtons(cmd,value){
+function windowButtons(cmd,value,key){
  if(cmd==='back')back()
+ else if(cmd==='solarPark'){
+  const draft=u.parkDraft??={}
+  if(value==='map'){
+   const [,,x,y,span]=key.split(':')
+   draft.view={x:+x,y:+y,span:span?+span:500}
+  }
+  draft.selected=value&&value!=='map'?value:null
+  if(atlas.open)atlas.toggle(false)
+  dialog('park')
+ }
  else if(['fleet','earth','guide','goals','keys','notices','stopOptions','search'].includes(cmd))dialog(cmd)
  else if(['fission','polar','settings','ops','catalog','reset','power','schedule','supply','contracts','port','ledger','industry'].includes(cmd)){dialog(cmd)}
  else if(crewTabs.includes(cmd))dialog(cmd)
@@ -4505,7 +4592,7 @@ function loop(now){
    preparingGraphics=null
    preparationMessage()
   }
- }else if(stage.xr||!document.hidden&&pacer.tick(now,u.graphics,display)){
+ }else if(stage.xr||!document.hidden&&pacer.tick(now,u.graphics,display,canMeasure(now))){
   drawFrame(Math.min(.22,Math.max(0,(now-lastDraw)/1000)))
   lastDraw=now
   if(preparingFlight&&!modal){

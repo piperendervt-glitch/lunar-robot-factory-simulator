@@ -1,13 +1,14 @@
 // Reference geometry shared by the optics, the station and the inspection rig.
 // Local +Z is up. At zero rotation the opening is south, a tube points east.
 import {box as B,cyl as C,rod as R,group,along,tilt} from './mesh.mjs'
+import {facing,skirt,cladding,roof,bracket} from './building-finish.mjs'
 
 const pi=Math.PI,sides=[-1,1],edge='586574',metal='bdc4c8',dark='242d38',
  ochre='e9ae42',orange='dc602c'
 const colours={ceramic:'af9d8e',iron:'989491',fiber:'d7bb84',glass:'578e9e'}
 const girder=(a,b,width,depth,color)=>along(a,b,h=>B(0,0,h/2,width,depth,h,color))
 
-function pad(p,near){
+function pad(p,near,skin){
  const bottom=Math.min(-.10,(p.bottom??p.z-.15)-p.z)
  const pile=p.kind==='pile'
  if(!pile)B(0,0,-.034,1.992,1.992,.05,edge)
@@ -16,9 +17,11 @@ function pad(p,near){
   const index=(y===-1?x===-1?0:1:x===1?2:3)
   const toe=p.feet?Math.min(p.feet[(index+(p.rot||0))%4]-p.z,-.1):bottom
   const h=-toe-.05,d=pile?.917:.824
-  B(x*d,y*d,toe-.008,pile?.155:.34,pile?.155:.34,.055,'a49183',.03)
+  const sink=skin>0?.064:.0355
+  B(x*d,y*d,toe+(.0195-sink)/2,pile?.155:.34,pile?.155:.34,sink+.0195,skin>=0?'858584':'a49183',.03)
+  if(skin===2)skirt(x*d,y*d,toe,pile?.082:.18)
   C(x*d,y*d,toe+h/2,pile?.065:.11,h,metal,8)
-  C(x*d,y*d,-.07,pile?.078:.13,.033,ochre,6)
+  C(x*d,y*d,-.07,pile?.078:.13,.033,skin>=0?edge:ochre,6)
  }
  for(const i of sides){
   B(0,i*.917,-.055,1.94,.085,.069,metal)
@@ -98,26 +101,31 @@ function rubble(p,c){
  if(p.sand)B(0,0,p.sand/2,2,2,p.sand,'888480',.2,.11)
 }
 
-export function drawMember(p,near,glass=false,preview=false){
- const k=p.kind,c=colours[p.material]||colours.ceramic
+export function drawMember(p,near,glass=false,preview=false,skin=-1){
+ const k=p.kind,c=skin>=0?facing(p):colours[p.material]||colours.ceramic
  if(glass&&(p.broken||k!=='wall'||p.material!=='glass'))return
  group([p.x,p.y,p.z],(p.rot||0)*pi/2,()=>{
   if(p.broken){rubble(p,c);return}
-  if(k==='crane'){pad(p,near);crane(near);if(preview)boom();return}
-  if(k==='base'||k==='pile')pad(p,near)
+  if(k==='crane'){pad(p,near,skin);crane(near);if(preview)boom();return}
+  if(k==='base'||k==='pile')pad(p,near,skin)
   else if(k==='floor'){
    decking(p,c,near)
   }else if(k==='post'){
-   B(-1,-1,1.5,.12,.12,3,c,near?.014:0)
+   if(skin>0){
+    B(-1,-1,.177,.119,.119,.354,metal,.014)
+    B(-1,-1,1.677,.12,.12,2.646,c,.014)
+   }else B(-1,-1,1.5,.12,.12,3,c,near?.014:0)
    if(p.habitat!=null){
     const h=Math.max(.1,p.z-(p.feet?.[p.rot]??p.bottom))
     B(-1,-1,-h/2,.114,.114,h+.06,edge)
     B(-1,-1,-h,.175,.175,.063,metal,.016)
+    if(skin===2)skirt(-1,-1,-h,.094)
    }
    if(near)for(const z of [.044,.185,2.84,2.955]){
-    B(-1,-1,z,.144,.144,.052,z<.1||z>2.9?dark:ochre,.012)
+    B(-1,-1,z,.144,.144,.052,z<.1||z>2.9?dark:skin>=0?metal:ochre,.012)
     for(const i of sides)C(-1+.037*i,-1,z+.028,.012,.028,metal,6)
    }
+   if(skin===2&&p.habitat!=null)bracket()
   }else if(k==='beam'){
    B(0,-1,2.92,1.98,near?.035:.1,.16,c)
    if(near)for(const z of [2.849,2.985])B(0,-1,z,1.978,.113,.018,edge)
@@ -126,7 +134,8 @@ export function drawMember(p,near,glass=false,preview=false){
    if(near)for(const i of sides)B(.932*i,-1,1.5+1.39*i,.112,.076,.133,edge,.02)
   }else if(k==='wall'||k==='door'){
    if(glass){B(0,-1,1.5,1.93,.014,2.92,c);return}
-   if(k==='wall'&&p.material!=='glass'){
+   if(k==='wall'&&p.material!=='glass'&&skin>0)cladding(p,skin===2)
+   else if(k==='wall'&&p.material!=='glass'){
     B(0,-1,1.5,1.984,.056,2.995,c)
     if(near)for(const s of sides){
      for(let i=1;i<6;i++)B(0,-1+.029*s,i/2,1.98,.003,.008,edge)
@@ -135,7 +144,7 @@ export function drawMember(p,near,glass=false,preview=false){
    }
    if(k==='door'){
     B(0,-1,2.7,1.996,.063,.6,c)
-    B(0,-1,2.46,1.63,.079,.108,ochre)
+    B(0,-1,2.46,1.63,.079,.108,skin>=0?'bc8260':ochre)
     if(Number.isFinite(p.approach)){
      const dz=p.z-p.approach
      tilt([0,-1.5,-dz/2],Math.atan(dz),()=>{
@@ -152,13 +161,19 @@ export function drawMember(p,near,glass=false,preview=false){
    for(const s of sides){
     if(k==='door'){
      B(.9*s,-1,1.2,.2,.065,2.4,c)
-     B(.825*s,-1,1.2,.043,.095,2.4,orange)
+     B(.825*s,-1,1.2,.043,.095,2.4,skin>=0?metal:orange)
+     if(skin===2){
+      R([.862*s,-1.078,.88],[.862*s,-1.078,1.41],.016,'bc8260',8)
+      for(const z of [.88,1.41])R([.862*s,-1.078,z],[.862*s,-1.008,z],.019,edge,8)
+      for(let j=0;j<10;j++)B(.875*s,-1.036,.143+.236*j,.072,.017,.029,edge)
+     }
     }
     B(.961*s,-1,1.5,.07,.09,2.998,edge)
     B(0,-1,1.5+s*1.455,1.978,.081,.08,edge)
    }
    if(near&&p.material==='glass'&&k==='wall')B(0,-1,1.5,.033,.041,2.9,edge)
-  }else if(k==='roof'){
+  }else if(k==='roof'&&skin>0)roof(p,skin===2)
+  else if(k==='roof'){
    B(0,0,3.03,1.996,1.996,.06,c)
    if(near){
     for(const i of sides){

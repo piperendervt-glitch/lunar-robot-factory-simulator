@@ -1,3 +1,4 @@
+import {parkFootprint} from './park-space.mjs'
 // Chartered crew missions use the port and the same clock, orbital transit,
 // approach, surface obstacles and ascent propellant calculation as cargo.
 import {FIRST_ROCKETS,SUPPLY,clamp} from './physics.mjs'
@@ -87,7 +88,7 @@ function site(w){
  const {x,y}=p
  const blocked=[...w.landers,w.order].some(l=>l&&distance(l,p)<3.1+footprint(l.tier))||
   townOccupied(w,p,1.8)||standing(w).some(a=>distance(a,p)<3.2)||w.jobs.some(a=>a.dest&&distance(a.dest,p)<3.2)||
-  w.fission&&distance(w.fission,p)<4.1||w.winter.towers.some(a=>distance(a,p)<4.1)
+  w.fission&&distance(w.fission,p)<4.1||parkFootprint(w,p.x,p.y,3.1)||w.winter.towers.some(a=>distance(a,p)<4.1)
  return {x,y,tier:'small',port:true,err:p.guest||p.work?'occupied':blocked?'site':padSlope(w)>.2?'steep':''}
 }
 export function crewQuote(w,plan=w.crew.plan){

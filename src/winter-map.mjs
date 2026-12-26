@@ -128,7 +128,7 @@ export function drawWinterMap(canvas,layer='light',ja=true,w=null){
    line([[margin,mid+scale*i*200],[margin+rasterSize,mid+scale*i*200]],'#ffffff2b',1)
   }
   // Installed lines are identifiable overlays only in the received world.
-  for(const tower of w?.winter?.towers||[]){
+  for(const tower of [...(w?.winter?.towers||[]),...(w?.park?.units||[])]){
    if(tower.line?.length)line(tower.line.map(pixel),gold,2)
    if(tower.ready)frame(...pixel(tower),gold)
   }
@@ -144,6 +144,8 @@ export function drawWinterMap(canvas,layer='light',ja=true,w=null){
   marker(NEAR_ICE,D('Mirror','鏡の照点'),gold,true,true)
   marker(ICE_BASIN,D('Ice','採氷地点'),ice,true,false)
   if(cursor){
+   canvas.setAttribute('data-x',cursor.x)
+   canvas.setAttribute('data-y',cursor.y)
    const [x,y]=pixel(p)
    g.beginPath();g.arc(x,y,12,0,Math.PI*2)
    g.strokeStyle=ink;g.lineWidth=6;g.stroke()

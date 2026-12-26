@@ -283,75 +283,16 @@ export function sheetWork(stage){
  `
 }
 
+// What a joint hides from its surroundings. The reflection itself comes from
+// the rays or the environment map: a face mirrors what lies in front of it.
 export const returns=`
  #if NUM_HEMI_LIGHTS > 0
-  vec3 upSheet=hemisphereLights[0].direction;
-  float groundFacing=saturate(.5-.5*dot(reflect(-geometryViewDir,normal),upSheet));
-  float rolled=glint+(.09+.78*fromBelow*fromBelow)*bevelWeight;
-  // Broad, grazing reflection from the lower hemisphere on the
-  // shallow slopes. Bare metal fittings have a much sharper lobe.
   if(machinery){
-   float mask=1.-shade*exposed;
-   float sky=smoothstep(.2,.82,dot(normal,upSheet));
-   float facing=smoothstep(.19,.74,groundFacing);
-   float oxide=anod||rigid?1.:0.;
-   float spec=oxide*(.154+.297*stock.z);
-   float lobe=spec*(.13+1.7*facing+grazing*grazing);
-   float mirror=blast?.994:clamp(.46+.38*sky+.29*stock.z,0.,.96);
-   reflectedLight.indirectDiffuse*=1.-exposed*(blast?.986:.38+.29*sky);
-   reflectedLight.indirectSpecular*=1.-exposed*mirror;
-   float crown=pow2(saturate(grazing+.12));
-   if(anod||deck||rigid){
-    // At grazing angles the rounded side of a pressing can see sunlit
-    // soil even when the flat stock sees the sky.
-    lobe+=crown*(.65+2.4*groundFacing)*(.09+pressLine+.68*lidFace);
-    // Sealed flanges and cover plates reflect a much wider strip of
-    // the horizon along their pressed edges than on their flats.
-    if(anod&&cap){
-     float roll=clamp(.5+.48*stock.z+.35*lidFace,0.,1.);
-     float scatter=roll*roll*roll;
-     reflectedLight.directSpecular*=mix(1.,mix(.015,3.65,scatter),exposed);
-     reflectedLight.directDiffuse*=mix(1.,mix(.12,2.15,scatter),exposed);
-     lobe+=scatter*(.24+1.5*facing);
-    }
-   }
-   reflectedLight.indirectSpecular+=groundLight*vec3(.81,1.,1.46)*mask*max(0.,lobe);
-   reflectedLight.indirectSpecular+=groundLight*vec3(.76,.9,1.05)*(1.2+4.2*groundFacing)*rolled;
-   if(colour||white){
-    float wrap=colour?0.:shortSide<.12?.52:.058;
-    reflectedLight.directDiffuse*=1.-wrap*exposed*(.5+.5*grazing)*(1.-mark);
-    reflectedLight.indirectDiffuse*=1.-(colour?.485:wrap)*exposed*(1.-mark);
-   }
-   if(loop&&(blast||cut)){
-    // Brushed tubing, with the broad reflection following the curved shell.
-    float strip=smoothstep(.38,.83,groundFacing);
-    reflectedLight.indirectSpecular+=groundLight*vec3(.145,.21,.27)*strip*strip;
-   }
-   if(blast&&kind==1.){
-    // Narrow channels retain the bright rolled shoulder of the bend.
-    // Valley and crown follow the edges, even where a bolt row will not fit.
-    float radius=min(.018,shortSide*.18);
-    float shoulder=saturate(1.-edge/max(radius,pixel));
-    float reflected=pow2(shoulder)*min(1.,radius/pixel);
-    reflectedLight.indirectSpecular+=groundLight*vec3(.63,.7,.76)*reflected*(.38+.97*fromBelow);
-   }
-   if(loop&&shortSide>.4&&(blast||cut)){
-    // A smooth, spun shell reflects a wide band below the horizon.
-    reflectedLight.indirectSpecular+=groundLight*vec3(1.25,1.26,1.28)*smoothstep(.32,.91,groundFacing)*smoothstep(.0,.48,dot(geometryViewDir,upSheet));
-   }
-   if(deck||blast){
-    float crownBand=deck?max(.0,.49+.65*stock.x):.09;
-    lobe=crownBand*sky*(.3+2.8*grazing);
-    reflectedLight.indirectSpecular+=groundLight*vec3(.97,.96,.94)*mask*lobe;
-   }
+   float fillet=saturate(glint+bevelWeight+pressLine);
+   reflectedLight.indirectSpecular*=1.-.8*shade*exposed;
+   reflectedLight.indirectDiffuse*=1.-.6*shade*exposed;
    reflectedLight.directDiffuse*=1.-.64*shade*exposed;
-   // The recess at the foot of a die masks direct light.
-   float fillet=saturate(rolled+pressLine);
    reflectedLight.directSpecular*=1.-.58*fillet*exposed;
-   reflectedLight.indirectDiffuse*=1.-.47*shade*exposed;
   }
  #endif
- // A groove masks the sky as well as the direct beam. Account for
- // it after the lobe evaluation too, especially on a polished sheet.
- reflectedLight.directSpecular*=1.-.85*shade*exposed;
 `

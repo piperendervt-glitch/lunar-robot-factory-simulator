@@ -14,11 +14,11 @@ const fields={
 }
 const choices={cap:[30,60,120,0],distance:[40,80,160,240,500,600,800],
  shadow:[0,1,2,3],texture:[0,1,2],density:[0,1,2,3],particles:[0,25,50,75,100],
- stars:[0,1000,4000,9096],aa:[0,1,2,4]}
+ stars:[0,1000,4000,9096],aa:[0,1,2,4,8]}
 export function preset(level='high',auto=false){
  if(auto&&!levels.includes(level))return preset('high',true)
  if(level==='vr')return {...preset('low'),preset:'vr',level,scale:80,cap:0,stars:0,particles:0,stats:true}
- if(level==='photoreal')return {...preset('ultra'),level,preset:level,scale:100,bloom:false,
+ if(level==='photoreal')return {...preset('ultra'),level,preset:level,scale:100,bloom:false,aa:8,
   ...Object.fromEntries(photoOptions.map(k=>[k,true]))}
  const i=levels.indexOf(level)
  if(i<0)throw new Error('Unknown graphics preset')
@@ -54,12 +54,18 @@ export function reduceScale(scale,ms,cap){
 }
 // Limit drawing alone, independently of physics and the playback clock.
 export function framePacer(){
- let next=0,previous=0,window=[],probe
+ let next=0,previous=0,window=[],probe,warmup
  return {
   reset(){next=previous=0;window=[];probe=null},
-  start(){this.reset();probe=[]},
+  start(skip=4){this.reset();probe=[];warmup=skip},
   get measuring(){return !!probe},
-  tick(now,g,display){
+  tick(now,g,display,ready=true){
+   // Continue drawing through the launch and asset preparation. Never
+   // include the interval spanning the switch to the complete surface.
+   if(probe&&!ready){
+    previous=next=probe.length=0
+    return true
+   }
    const step=g.cap&&!probe?1000/g.cap:0
    if(now<next-.65)return false
    next=step&&next&&now-next<step?next+step:now+step
@@ -68,10 +74,11 @@ export function framePacer(){
    if(elapsed>0&&(probe||elapsed<1000)){
     if(probe){
      probe.push(elapsed)
-     if(probe.length===22){
-      const ms=probe.slice(4).sort((a,b)=>a-b)[14]
+     if(probe.length===warmup+18){
+      const frames=probe
+      const ms=frames.slice(warmup).sort((a,b)=>a-b)[14]
       probe=null
-      display.choose(automatic(ms),ms)
+      display.choose(automatic(ms),ms,frames,warmup)
      }
     }else{
      window.push(elapsed)
@@ -131,7 +138,7 @@ export function graphicsPanel(g,{D,button,measuring,reason,fullscreen}){
   const v=g[k],attr=' data-graphics="'+k+'"'+(k==='weathering'&&g.level!=='photoreal'?' disabled':'')
   const text=n=>{
    if(k==='cap')return n?n+' fps':D('Unlimited','無制限')
-   if(k==='aa')return ['OFF','FXAA','MSAA 2×','','MSAA 4×'][n]
+   if(k==='aa')return ['OFF','FXAA','MSAA 2×','','MSAA 4×'][n]||D('Over time','時間平均')
    if(k==='shadow')return n?[0,1024,2048,4096][n]+' px':'OFF'
    if(k==='density')return n?name(n):'OFF'
    if(k==='texture')return ['25%','50%','100%'][n]

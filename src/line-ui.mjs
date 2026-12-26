@@ -55,6 +55,11 @@ function pressureRows(l,D){
 export function lineEditor(w,d,{D,ja,button,duration}){
  const {kind,points,options:o}=d
  const pick=(key,label)=>button('routePoint:'+key,label)
+ const stations=(w.park?.units||[]).filter(t=>t.ready)
+ const park=stations.length>4?
+  '<label>'+D('Solar park ','太陽光発電所 ')+'<select id="routePark">'+stations.map(t=>
+   '<option value="'+t.id+'">'+t.id+' · '+xy(t)+'</option>').join('')+'</select></label>'+pick('solarPark',D('Add point','経由点に追加')):
+  stations.map(t=>pick(t.id,D('Park ','発電所 ')+t.id)).join('')
  const check=(k,title)=>'<label><input type="checkbox" name="'+k+'" '+(o[k]?'checked':'')+'> '+title+'</label>'
  const choose=(k,label,values)=>'<label>'+label+' <select name="'+k+'">'+values.map(([v,s])=>
   '<option value="'+v+'" '+(String(o[k])===String(v)?'selected':'')+'>'+s+'</option>').join('')+'</select></label>'
@@ -76,6 +81,7 @@ export function lineEditor(w,d,{D,ja,button,duration}){
   actions(pick('dock',D('Dock','ドック'))+pick('near',D('Near ice','近い氷'))+pick('ice',D('Ice 296 m','採氷点 296 m'))+
    pick('port',D('Pad','着陸場'))+(w.fission?pick('reactor',D('Reactor','原子炉')):'')+
    w.winter.towers.filter(t=>t.ready).map(t=>pick(t.id,D('Tower ','塔 ')+t.id)).join('')+
+   park+
    w.lines.filter(a=>a.ready&&a.hopper).map(a=>pick('stop'+a.id,'↳ #'+a.id)).join('')+
    (kind==='grid'?(w.yards||[]).filter(y=>!y.tip).map(y=>pick('yard'+y.id,D('Separate frame ','離れたフレーム ')+y.id)).join(''):''))+
   '<div class="routeXY"><input type="number" step=".1" aria-label="X" id="routeX" placeholder="X">'+

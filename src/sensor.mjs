@@ -2,11 +2,14 @@ import * as T from 'three'
 import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js'
 import {nearLight} from './photo-light.mjs'
 import {headset} from './graphics.mjs'
+import {steady} from './steady.mjs'
 import {SENSOR,adapt,histogram,exposureTarget,meterSize,response,defaultOptics} from './exposure.mjs'
 
 const unit=SENSOR.toFixed(1)
 const common=`
 uniform sampler2D frame;
+uniform sampler2D zMap;
+uniform bool emulsion;
 uniform vec2 pitch;
 uniform vec3 sun;
 varying vec2 uvFrame;
@@ -18,6 +21,8 @@ float solarImage(){
  float disc=smoothstep(2.,7.,luminance(sampleAt(sun.xy)));
  disc+=smoothstep(2.,7.,luminance(sampleAt(sun.xy+offset)));
  disc+=smoothstep(2.,7.,luminance(sampleAt(sun.xy-offset)));
+ // A specular glint on a panel in front of the Sun is not a second Sun.
+ if(emulsion&&textureLod(zMap,clamp(sun.xy,0.,1.),0.).r<.999999&&disc>=2.99)return 0.;
  return disc/3.;
 }
 `
@@ -39,8 +44,9 @@ void main(){
 
 const display=`
 uniform float gain,knee,eye,bloom,visor,comfort;
-uniform bool bracketed;
-uniform sampler2D zMap;
+uniform bool bracketed,film,surfaceView,photo;
+uniform float glare,outside,filmGain;
+uniform vec2 centre;
 uniform float ao;
 uniform vec2 planes;
 float rangeAt(vec2 p){
@@ -97,6 +103,46 @@ vec3 spread(vec2 p){
  float y=luminance(c);
  return c*max(0.,y-.4)/((y+.01)*(y+1.));
 }
+// The response of motion picture film, after AgX (Troy Sobotka). One curve for
+// the whole picture, unlike the eye above: shade stays shade, sunlit white
+// keeps its texture and strong colours fade towards white.
+vec3 develop(vec3 c){
+ // Hold back what is brighter than sunlit ground, lift what is far below it.
+ float y=luminance(c)+1e-9;
+ c*=(y>.22?pow(y/.22,-.3):y<.03?pow(y/.03,-.15):1.);
+ const mat3 into=mat3(.842479062,.042328242,.042375655,.0784336,.878468636,.0784336,.079223745,.079166127,.879142974);
+ const mat3 back=mat3(1.196879005,-.052896852,-.052971636,-.098020881,1.15190313,-.09804345,-.099029744,-.098961177,1.151073673);
+ vec3 v=clamp((log2(max(into*c,vec3(1e-10)))+12.47393)/16.5,0.,1.);
+ vec3 q=v*v,w=q*q;
+ v=15.5*w*q-40.14*w*v+31.96*w-6.868*q*v+.4298*q+.1191*v-.00232;
+ v=pow(max(v,vec3(0.)),vec3(1.1));
+ v=mix(vec3(luminance(v)),v,1.15);
+ return pow(clamp(back*v,0.,1.),vec3(2.2));
+}
+vec3 printFilm(vec3 light){
+ vec3 e=pow(max(vec3(0.),light),vec3(1.2));
+ return pow(clamp((175.5*e/(1.+e)-2.5)/172.,0.,1.),vec3(.72));
+}
+// Measure angles between camera rays, including an off-axis view.
+vec3 flare(vec2 p){
+ if(sun.z<=0.||glare<=0.)return vec3(0.);
+ vec2 span=sun.z*vec2(pitch.y/pitch.x,1.);
+ vec3 ray=normalize(vec3((p-centre)*span,1.));
+ vec3 beam=normalize(vec3((sun.xy-centre)*span,1.));
+ float angle=degrees(acos(clamp(dot(ray,beam),-1.,1.)));
+ float seen=outside<0.?solarImage():outside;
+ vec3 veil=vec3(2.9,3.6,4.2)*exp(-angle/8.5)+vec3(.46,.55,.74)*exp(-angle/65.);
+ // Light from the disc spreads most strongly within the first degree.
+ float hood=photo?1.:1.-.77*smoothstep(9.,51.,angle);
+ return seen*glare*hood*(veil+5.5*exp(-angle/1.9)+27.*exp(-angle/.38));
+}
+// Scatter in print space. Only nearby bright points contribute at the
+// two radii. Keep a large, unlit interior dark.
+vec3 scatterAt(vec2 p,vec2 offset,float scale,vec3 core){
+ vec2 b=vec2(-offset.y,offset.x);
+ vec3 sum=sampleAt(p+pitch*offset)+sampleAt(p-pitch*offset)+sampleAt(p+pitch*b)+sampleAt(p-pitch*b);
+ return printFilm(sum*(.25*scale)+core);
+}
 void main(){
  vec3 c=photograph(uvFrame);
  float y=luminance(c);
@@ -110,6 +156,55 @@ void main(){
  // Compress luminance without bleaching stellar colours until saturation.
  vec3 chroma=c/max(1.e-12,y);
  vec3 colour=(x/(.78+x)+toe)*mix(chroma,vec3(1.),.8*smoothstep(.45,4.,x));
+ if(emulsion){
+  // Bound adaptation in Earthlight. The day meter never reaches
+  // this limit. Preserve the relative falloff of the lamps.
+  float scale=min(filmGain,65536.);
+  vec3 exposed=c*scale;
+  float level=max(1.e-9,luminance(exposed));
+  // When the foreground meter runs out of illuminated soil, let the
+  // eye adapt to reflected light on the machinery. Still leave true
+  // black alone, including the sky between the stars.
+  float dark=smoothstep(112.,300.,scale);
+  float lift=pow(max(1.,mix(.105,.18,dark)/level),mix(film?.58:.68,.80,dark));
+  exposed*=mix(1.,lift,smoothstep(1.e-7,1.e-6,y*(1.+19.*dark)));
+  // Small relief in reflected light is otherwise compressed twice, by
+  // visual adaptation and the toe. Use the same neighbours as the meter.
+  float shade=1.-smoothstep(.012,.06,level);
+  float relief=(y-local)/max(.0000001,y+local);
+  exposed*=1.+shade*clamp(.65*relief,-.31,.48);
+  vec3 light=flare(uvFrame);
+  // Compress just the shoulder. Keep the metered soil and the
+  // bright centre of the solar image on their existing curves.
+  float peak=max(1.,luminance(exposed)/1.35);
+  exposed/=pow(peak,.49)*pow(max(1.,peak/2.),.217);
+  // In dim light the eye loses chromatic contrast before it loses
+  // luminance contrast. Weight by the original scene radiance.
+  float twilight=1.-smoothstep(.000002,.000025,y);
+  exposed=mix(exposed,vec3(luminance(exposed)),max(.75*twilight,.36*smoothstep(1400.,18000.,scale)));
+  vec3 print=printFilm(exposed+light);
+  // A few pixels away from the bright disc, neighbouring samples see
+  // the same lens glow. Do not blur the exposed disc into a black sky.
+  float halo=luminance(light);
+  vec3 core=light*(halo*halo/(halo*halo+3.));
+  vec3 nearGlow=scatterAt(uvFrame,vec2(.96,.62),scale,core);
+  vec3 farGlow=scatterAt(uvFrame,vec2(1.2,3.4),scale,core);
+  print+=.218*(nearGlow-print)+.047*max(vec3(0.),farGlow-print);
+  vec2 r=uvFrame-.5;
+  // The positive toe vanishes at zero. Preserve both the black sky
+  // and the slope at the measured mid-grey point.
+  print*=1.+(film?.155:.59)*(1.-smoothstep(.045,.23,luminance(print)));
+  print*=1.-.24*dot(r,r);
+  colour=sRGBTransferEOTF(vec4(print,1.)).rgb+toe*.32;
+ }else if(film){
+  vec3 exposed=1.1*gain*c;
+  // Keep the response increasing through the dark ground. Previously
+  // a decreasing visual threshold cancelled the film's rising toe.
+  float ground=surfaceView?smoothstep(1.e-6,1.e-5,y):0.;
+  float level=max(1.e-8,luminance(exposed));
+  float lift=pow(max(1.,.13/level),.56);
+  colour=develop(exposed*mix(1.,lift,ground))+toe*(1.-.84*ground);
+ }
  if(bloom>0.){
   vec2 a=pitch*vec2(1.4,0.),b=pitch*vec2(2.3,2.3);
   vec2 d=vec2(b.x,-b.y);
@@ -120,10 +215,10 @@ void main(){
  // The visible solar image, including depth occlusion, drives veiling glare.
  if(sun.z>0.){
   float angle=length((uvFrame-sun.xy)*vec2(pitch.y/pitch.x,1.))*sun.z;
-  float veil=(visor>1.5?.19:1.)*solarImage()*(.42*exp(-angle*28.)+.57*exp(-angle*160.));
+  float veil=emulsion?0.:(visor>1.5?.19:1.)*solarImage()*(.42*exp(-angle*28.)+.57*exp(-angle*160.));
   colour=mix(colour,vec3(1.,.95,.83),veil);
   float ghost=length((uvFrame-.5+(sun.xy-.5)*.64)*vec2(pitch.y/pitch.x,1.));
-  colour+=vec3(.003,.006,.005)*bloom*solarImage()*(1.-smoothstep(.04,.077,ghost));
+  if(!emulsion||photo)colour+=vec3(.003,.006,.005)*(emulsion?glare:bloom)*solarImage()*(1.-smoothstep(.04,.077,ghost));
  }
  if(visor>0.){
   vec2 p=abs(uvFrame*2.-1.);
@@ -137,47 +232,102 @@ void main(){
  }
  float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))-.5;
  gl_FragColor=vec4(colour*cavity(uvFrame,rangeAt(uvFrame))*(1.+.105*grain*noise),1.);
+ // Shade spans few steps of the screen. Scatter the rounding.
+ if(film)gl_FragColor.rgb+=noise*.00035*step(1e-7,luminance(c));
  #include <colorspace_fragment>
+ // Uniform rounding dither with 0.4 code values RMS, stable over time.
+ if(emulsion)gl_FragColor.rgb+=noise*(sqrt(12.)*.4/255.)*smoothstep(0.,.012,luminance(gl_FragColor.rgb));
 }`
 
+// Just outside the frame there is no depth sample. Test a single ray
+// against actual casters. The survey horizon was already tested at the
+// camera, so avoid intersecting hundreds of thousands of ground faces.
+export function offscreenSun(world,camera,light){
+ const sight=world.userData.solarSight??0
+ if(!sight)return 0
+ const ray=new T.Raycaster(camera.position,light,camera.near,camera.far)
+ ray.layers.mask=camera.layers.mask
+ const hits=[]
+ world.traverseVisible(o=>{
+  if(hits.length||!o.castShadow||!o.isMesh||o.material?.userData?.soil||o.material?.visible===false)return
+  ray.intersectObject(o,false,hits)
+ })
+ return hits.length?0:sight
+}
+
 export function sensor(renderer){
- const indirect=nearLight(renderer)
+ const indirect=nearLight(renderer),average=steady(renderer)
  const hdr=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthTexture:new T.DepthTexture(1,1)})
  const meter=new T.WebGLRenderTarget(...meterSize,{depthBuffer:false})
  const bytes=new Uint8Array(meter.width*meter.height*4)
  const frame={value:hdr.texture}
- const uniforms={frame,pitch:{value:new T.Vector2()},sun:{value:new T.Vector3()},
+ const uniforms={frame,pitch:{value:new T.Vector2()},sun:{value:new T.Vector3()},surfaceView:{value:false},
+  emulsion:{value:false},photo:{value:false},glare:{value:0},outside:{value:-1},centre:{value:new T.Vector2()},filmGain:{value:1},
   zMap:{value:hdr.depthTexture},planes:{value:new T.Vector2()},ao:{value:1},grain:{value:0},dof:{value:0},fxaa:{value:0},
-  visor:{value:0},comfort:{value:0},gain:{value:6},knee:{value:1},eye:{value:1},bloom:{value:1},bracketed:{value:false}}
+  visor:{value:0},comfort:{value:0},gain:{value:6},knee:{value:1},eye:{value:1},bloom:{value:1},bracketed:{value:false},film:{value:false}}
  const sample=quad(uniforms,measure),output=quad(uniforms,display)
  const size=new T.Vector2()
- let ev,target=0,pending=false,age=0
- const read=()=>{target=exposureTarget(histogram(bytes),bytes[1]/255)}
+ let ev,target=0,pending=false,age=0,printEV,printTarget
+ const read=()=>{
+  target=exposureTarget(histogram(bytes),bytes[1]/255)
+  if(!uniforms.emulsion.value)return
+  // Spot meter the lit foreground, excluding sky, black shadows and
+  // specular glints. In darkness fall back to the whole-frame meter.
+  const bins=new Uint16Array(256)
+  let n=0
+  for(let k=0;k<bytes.length*.38;k+=4){
+   const i=bytes[k]
+   if(i>=169&&i<=210){bins[i]++;n++}
+  }
+  let i=0,sum=0
+  while(i<255&&(sum+=bins[i])<n*.51)i++
+  const stop=Math.log2(.69)+30-i/8
+  const mix=T.MathUtils.smoothstep(n,16,115)
+  printTarget=T.MathUtils.lerp(4.4+target,T.MathUtils.clamp(stop,4.3,8),mix)
+  printTarget+=.56*mix*T.MathUtils.smoothstep(target,.8,2.8)
+ }
  function draw(world,camera,light,peak,dt,{optics=defaultOptics,lite,graphics,ao,helmet},manual=false,viewport,lighting,warm){
   uniforms.visor.value=helmet?(helmet.visor?2:1):0
   uniforms.bracketed.value=!!camera.userData.bracketed
+  uniforms.surfaceView.value=world.userData.lunarGround===true
+  uniforms.film.value=graphics?.level==='photoreal'&&!renderer.xr.isPresenting
+  const print=uniforms.emulsion.value=uniforms.surfaceView.value&&!renderer.xr.isPresenting&&['high','ultra','photoreal'].includes(graphics?.level)
+  uniforms.photo.value=!!optics.photo
+  uniforms.glare.value=(optics.glare??1)*(helmet?.visor?.10:optics.photo?1:.39)
   uniforms.comfort.value=helmet?.stable?1:0
   const {x,y}=viewport?size.set(viewport.width,viewport.height):renderer.getDrawingBufferSize(size)
-  const aa=graphics?.aa??(lite?0:4),samples=aa>1?Math.min(renderer.capabilities.maxSamples,aa):0
+  const aa=graphics?.aa??(lite?0:4),still=aa===8&&!viewport&&!renderer.xr.isPresenting
+  const samples=aa>1&&aa<8?Math.min(renderer.capabilities.maxSamples,aa):0
   uniforms.fxaa.value=aa===1?1:0
   if(hdr.samples!==samples){hdr.dispose();hdr.samples=samples}
   hdr.setSize(x,y)
   renderer.setRenderTarget(hdr)
   const settings=renderer.xr.isPresenting?headset(graphics):graphics
-  indirect(world,camera,settings,x,y,()=>renderer.render(world,camera),lighting,viewport?.eye)
+  if(!still)average.reset()
+  const back=still&&!warm&&average.aim(camera,x,y)
+  try{indirect(world,camera,settings,x,y,()=>renderer.render(world,camera),lighting,viewport?.eye,back?average.index:0)}
+  finally{if(back)back()}
   if(warm){
    renderer.setRenderTarget(null)
    return
   }
+  frame.value=back?average.resolve(hdr,camera,x,y):hdr.texture
+  if(__QA__)globalThis.rtPicture={renderer,target:back?average.out:hdr}
   uniforms.pitch.value.set(1/x,1/y)
   uniforms.planes.value.set(camera.near,camera.far)
   uniforms.ao.value=graphics?.ao===false||ao===false||settings?.indirectAO?0:1
   const sun=uniforms.sun.value
+  const projection=camera.projectionMatrix.elements
+  uniforms.centre.value.set(.5-.5*projection[8],.5-.5*projection[9])
+  uniforms.outside.value=-1
   sun.copy(light).transformDirection(camera.matrixWorldInverse)
   if(sun.z<0){
    sun.applyMatrix4(camera.projectionMatrix)
    const inside=Math.abs(sun.x)<1&&Math.abs(sun.y)<1
-   sun.set(.5+.5*sun.x,.5+.5*sun.y,inside?2/camera.projectionMatrix.elements[5]:0)
+   const edge=Math.max(Math.abs(sun.x)-1,Math.abs(sun.y)-1)
+   if(print&&!inside&&edge<.22&&uniforms.glare.value>0)
+    uniforms.outside.value=offscreenSun(world,camera,light)*(1-T.MathUtils.smoothstep(edge,0,.22))
+   sun.set(.5+.5*sun.x,.5+.5*sun.y,inside||print&&edge<.22?2/projection[5]:0)
   }else sun.z=0
   age+=dt
   // Reading the meter back waits for the GPU's queue, which a headset feels.
@@ -200,6 +350,10 @@ export function sensor(renderer){
    gl.bindBuffer(gl.PIXEL_PACK_BUFFER,null)
   }
   ev=adapt(ev,target,dt,optics.speed)
+  if(print&&printTarget!=null){
+   printEV=adapt(printEV??printTarget,printTarget,dt,optics.speed)
+   uniforms.filmGain.value=2**printEV
+  }
   const result=response(ev,optics,peak)
   for(const k in result)uniforms[k].value=result[k]
   uniforms.bloom.value=optics.bloom*(graphics?.bloom===false?0:.76)
@@ -220,7 +374,7 @@ export function sensor(renderer){
    if(finalTarget)finalTarget.viewport.set(0,0,finalTarget.width,finalTarget.height)
    else renderer.setViewport(0,0,innerWidth,innerHeight)
   }
-  if(__QA__)return {ev,target,peak}
+  if(__QA__)return {ev,target,peak,printEV}
  }
  // Use the same linear render target as draw(). Compiling on the
  // screen framebuffer would cache the wrong output colour transform.

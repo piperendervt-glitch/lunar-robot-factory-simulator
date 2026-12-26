@@ -7,6 +7,9 @@ import {FEATURES,visible,diffuse,glossy,temporal,spatial,classify,arrange,penumb
 // Lighting traced on the WebGPU device and read by the WebGL shaders of the
 // same frame. The raster picture stays the picture: rays only answer how
 // much sunlight, indirect light and reflected light reaches each point.
+export function radianceCut(previous,current){
+ return Math.abs(current-previous)>.25*Math.max(.001,current,previous)
+}
 export const rayUniforms={
  rayAtlas:{value:null},rayTile:{value:new T.Vector4()},rayScale:{value:new T.Vector2(1,1)},rayAmbient:{value:new T.Vector3()},rayMode:{value:new T.Vector3()}
 }
@@ -105,7 +108,7 @@ export function rayLight(renderer){
   for(const k of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,k,gl.NEAREST)
   for(const k of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,k,gl.CLAMP_TO_EDGE)
  }
- function pack(v,features,camera,W,H,w,h,light){
+ function pack(v,features,camera,W,H,w,h,light,turn){
   const e=camera.matrixWorld.elements,p=camera.projectionMatrix.elements,u=uniform
   const right=[0,1,2].map(k=>e[k]/p[0]),up=[0,1,2].map(k=>e[4+k]/p[5])
   const ahead=[0,1,2].map(k=>-e[8+k]+right[k]*p[8]+up[k]*p[9])
@@ -120,14 +123,19 @@ export function rayLight(renderer){
   words.set([W,H,w,h],52)
   const eye=[e[12],e[13],e[14]]
   // A cut to another view has no usable past.
-  if(v.last&&Math.hypot(...eye.map((x,k)=>x-v.last.eye[k]))>3)v.history=0
+  // A cut across sunrise or a time skip must invalidate the *unlit*
+  // half of the chequerboard too. Otherwise old daytime rays, even
+  // those outside the current picture, survive the long night exposure.
+  const beam=light.sunlight[0]
+  if(v.last&&(Math.hypot(...eye.map((x,k)=>x-v.last.eye[k]))>3||
+   radianceCut(v.last.beam,beam)))v.history=0
   words.set([v.index,Math.min(v.history,state.history),features,state.debug||0],56)
-  words.set([...(v.grid??[w,h]),state.scale<.34?2:state.scale<.39?4:state.samples],60);v.grid=[w,h]
+  words.set([...(v.grid??[w,h]),state.scale<.34?2:state.scale<.39?4:state.samples,turn],60);v.grid=[w,h]
   u.set([...light.below,0],64);u.set([...light.around,0],68)
-  v.last={clip,eye}
+  v.last={clip,eye,beam}
  }
  // Returns false when the previous lighting method has to be used.
- function frame(scene,camera,W,H,light,{eye=0,headset=false}={}){
+ function frame(scene,camera,W,H,light,{eye=0,headset=false,turn=0}={}){
   if(!begin(scene)||!state.ready)return false
   if(typeof __QA__!=='undefined'&&__QA__)state.again=()=>{frame(scene,camera,W,H,light,{eye,headset});stop();return device.queue.onSubmittedWorkDone()}
   const next=headset?HEADSET:SCREEN
@@ -152,7 +160,7 @@ export function rayLight(renderer){
    world.update(scene)
    state.cpu=performance.now()-t0;state.stats=world.stats
   }
-  pack(v,features,camera,W,H,w,h,light)
+  pack(v,features,camera,W,H,w,h,light,turn)
   const {buffers,texture,context}=v
   const q=device.queue
   q.writeBuffer(buffers.frame[0],0,uniform)
@@ -294,7 +302,19 @@ export function rayLight(renderer){
  state.renew=()=>{state.ready=state.admitted=false;forget();if(world)world.complete=false}
  // Steps for the background preparation of a view.
  function* known(){begin();while(!device&&!failed)yield}
- function* finish(scene){while(!state.ready&&!failed){state.preparing=true;try{begin(scene)}finally{state.preparing=false}yield}}
+ function* finish(scene){
+  while(!state.ready&&!failed){state.preparing=true;try{begin(scene)}finally{state.preparing=false}yield}
+  // A later prepared view can introduce new mesh detail after initial
+  // admission. Give the workers that geometry before the first frame.
+  // Never wait for a tree in the normal animation loop.
+  if(state.ready&&!failed){
+   scene.updateMatrixWorld()
+   world.update(scene)
+   // A blank or continuously changing scene might never settle. Hand
+   // unfinished work back to the animation loop after a bounded warmup.
+   for(let i=0;i<64&&world.stats?.missing&&!failed;i++){yield;world.update(scene)}
+  }
+ }
  return {frame,begin,stop,raster,known,finish,state,reset:forget,get failed(){return failed}}
 }
 

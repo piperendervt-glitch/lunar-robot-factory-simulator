@@ -1,3 +1,4 @@
+import {parkFootprint} from './park-space.mjs'
 import {SOIL,SOLAR,SUPPLY,groundTemperature,terrainLight,sky,clamp} from './physics.mjs'
 import {ground,NEAR_ICE,ICE_BASIN} from './terrain.mjs'
 import {surveyed} from './lola.mjs'
@@ -32,7 +33,7 @@ function clearance(w,p){
  if(w.habitats?.some(a=>overlap(a,p,2))||w.buildings?.some(a=>overlap(a,p,2)))return 'site'
  if(p.x>-9&&p.x<2.4&&Math.abs(p.y)<3.9||[...standing(w),...w.jobs.map(j=>j.dest)].some(c=>c&&memberInterference({...p,sand:0},c))||
   w.rovers.some(r=>overlap(r,p,1.58))||w.fission&&distance(p,w.fission)<3||
-  w.winter.towers.some(a=>distance(p,a)<3)||w.port.ready&&distance(p,w.port)<3.5||
+  parkFootprint(w,p.x,p.y,2)||w.winter.towers.some(a=>distance(p,a)<3)||w.port.ready&&distance(p,w.port)<3.5||
   [...w.landers,w.order].some(l=>l&&distance(p,l)<1.42+1.6*SUPPLY[l.tier].scale)||
   w.lines.some(l=>l.points.some(a=>overlap(a,p,1.25))))return 'site'
  if(!w.terrain.estimated){

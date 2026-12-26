@@ -1,6 +1,6 @@
 import {builderLabel} from './builder-berths.mjs'
 import {future,outlook,suggestedBuilder} from './sim.mjs'
-import {specs,rates} from './power.mjs'
+import {specs,rates,rule} from './power.mjs'
 import {yardLine} from './yards.mjs'
 import {powerHistory} from './production-ui.mjs'
 import {measuredBus,curtailed,num,powerChange,loadLabel,switchState} from './energy.mjs'
@@ -23,21 +23,22 @@ const sourceNames={
  onboard:['Onboard generator','船内発電機'],service:['Service array','船内用太陽電池'],array:['Deck array','機体パネル'],
  solar:['Tracking array','追尾式パネル'],film:['Solar film','薄膜太陽電池'],reactor:['Fission unit','小型核分裂電源'],
  fission:['Remote reactor','遠隔原子炉'],pv:['Lunar PV','月で作った太陽電池'],tower:['Ridge PV','発電塔'],rfc:['Fuel cell','燃料電池'],
- yard:['Separate frame','離れたフレーム']
+ yard:['Separate frame','離れたフレーム'],park:['Solar park','太陽光発電所']
 }
 function pathName(w,r,src,D){
- const dark=D('Isolated','切離'),remote=src.kind==='fission',tower=src.kind==='tower'
+ const dark=D('Isolated','切離'),remote=src.kind==='fission',park=src.kind==='park',tower=src.kind==='tower'||park
  if(src.kind==='yard'){
   const l=yardLine(w,{id:src.id})
   return D('Feeder #','連系線 #')+l.id+' · '+num(r.feeders[l.id].amps)+' A'
  }
- if(w.lunarOnly&&!['pv','tower','rfc'].includes(src.kind))return dark
+ if(w.lunarOnly&&!['pv','tower','rfc'].includes(src.kind)&&!(park&&w.park.units.find(t=>t.id===src.id)?.cell==='moon'))return dark
+ if(park&&rule(w,'tower'+src.id).when==='off')return dark
  if(['reactor','onboard'].includes(src.kind)&&w.onboardOff)return D('Offline','停止')
  if(remote&&!w.fission?.ready)return D('Not installed','未設置')
  if(remote&&!w.fission.running)return D('Offline','停止')
  if(!remote&&!tower)return D('Direct','直結')
  const l=w.lines?.find(l=>l.ready&&l.kind==='grid'&&l.source===(remote?'fission':src.id))
- if(!l||l.grid.mode==='bypass'&&!l.grid.burned)return D('Dedicated pair','専用線')
+ if(!l||l.grid.mode==='bypass'&&!l.grid.burned)return D('Dedicated pair','専用線')+(park?' · 2 kV':'')
  const g=l.grid,q=r.feeders[l.id]
  const broken=g.burned||l.fault==='break'||l.fault==='short'
  const state=broken?D('Fault','故障'):g.mode==='open'||!q.coil.enabled||g.relay&&!g.relay.closed?dark:
@@ -103,7 +104,9 @@ function liveLoads(m,D,label,guided){
  // Keep every active load in the totals. A cold furnace still has a row
  // during training so its user can tell that it is drawing nothing.
  const row=(name,kw,focus)=>'<div'+(focus?' class="energy-focus"':'')+'><span>'+name+'</span><b>'+num(kw)+' kW</b></div>'
- const sources=m.sources.filter(s=>s.kw>0).map(s=>row(D(...sourceNames[s.kind])+(s.id==null?'':' #'+s.id),s.kw)).join('')
+ const park=m.sources.reduce((kw,s)=>kw+(s.kind==='park'?s.kw:0),0)
+ const sources=(park?row(D(...sourceNames.park),park):'')+
+  m.sources.filter(s=>s.kw>0&&s.kind!=='park').map(s=>row(D(...sourceNames[s.kind])+(s.id==null?'':' #'+s.id),s.kw)).join('')
  const loads=m.loads.filter(l=>l.kw>0||guided&&l.kind==='furnace').map(l=>row(label(l),l.used,guided&&l.kind==='furnace')).join('')
  return '<div class="energy-live"><div><h3>'+D('Supplying power','発電中')+'</h3>'+(sources||D('No output','発電なし'))+'</div>'+
   '<div><h3>'+D('Using power','消費する設備')+'</h3>'+(loads||D('No demand','需要なし'))+'</div></div>'

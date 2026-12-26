@@ -31,6 +31,8 @@ function survey(w,rover){
    .map(({x,y,id,m})=>({x,y,id,m})),
   buildings:w.buildings.map(({x,y,z,kind,level,rot,approach,broken})=>({x,y,z,kind,level,rot,approach,broken})),
   habitats:w.habitats.map(point),landers:w.landers.map(body),
+  park:{units:(w.park?.units||[]).map(({x,y,ready,foundation,fallen,fallX,fallY,reach,panels})=>
+   ({x,y,ready,foundation,fallen,fallX,fallY,reach,panels}))},
   fission:w.fission&&point(w.fission),winter:{towers:w.winter.towers.map(point)},
   port:{guest:w.port.guest&&body(w.port.guest),bridge:w.port.bridge},
   lines:w.lines.filter(l=>l.kind==='road'||l.kind==='rail').map(({kind,ready,built,points,corners,carts})=>

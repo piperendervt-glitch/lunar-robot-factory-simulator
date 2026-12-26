@@ -19,6 +19,7 @@ export const targets={
  suit:['宇宙服','Spacesuit','suit-model'],wrist:['宇宙服の腕','Suit arm','helmet'],
  site:['採掘地点','Dig site','view'],ground:['月面','Ground','view'],rock:['岩','Rock','gravel'],
  tower:['タワー','Tower','winter-view'],
+ park:['太陽光発電所','Solar park','park-view'],
  earth:['地球','Earth','planets'],sun:['太陽','Sun','view'],sky:['空','Sky','star-view']
 }
 const machine={sieve:['ふるい','Sieve'],furnace:['焼結炉','Furnace'],rails:['レール','Rails'],
@@ -51,18 +52,18 @@ export function rockAt(x,y){
 // A town mesh batches multiple members. Recover triangle ranges on demand
 // using its actual draw order and detail, never a nearest-building guess.
 const plots=new WeakMap(),ranges=new WeakMap()
-export function debugPlot(root,members,near){
- plots.set(root,{members,near})
+export function debugPlot(root,members,near,detailed=near,skin=-1){
+ plots.set(root,{members,near,detailed,skin})
 }
 function townHit(plot,object,index){
- const {members,near}=plot
+ const {members,near,detailed,skin}=plot
  if(!Array.isArray(members))return {kind:'habitat',id:members.id,part:members.kind}
  let ends=ranges.get(object.geometry)
  if(!ends){
   let end=0
   ends=members.map(p=>{
-   const run=()=>geometry(()=>drawMember(p,near,object.material.transparent))
-   return end+=(near?withDetail(run):run()).length/18
+   const run=()=>geometry(()=>drawMember(p,near,object.material.transparent,false,skin))
+   return end+=(detailed?withDetail(run):run()).length/18
   })
   ranges.set(object.geometry,ends)
  }

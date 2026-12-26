@@ -39,11 +39,12 @@ const deckPoints={
 export function locate(w,{kind,id,x,y}){
  switch(kind){
   case 'line':return lineFocus(w.lines.find(l=>l.id===id))
+  case 'park':
   case 'tower':{
-   const t=w.winter?.towers.find(item=>item.id===id)
+   const t=(kind==='park'?w.park?.units:w.winter?.towers)?.find(item=>item.id===id)
    if(!t)return
    const z=t.baseZ??(w.realism?.earthOnly?0:ground(t.x,t.y,w))
-   return {...t,z:z+(t.height+1.94)/2}
+   return {...t,z:z+(kind==='tower'?(t.height+1.94)/2:t.fallen?1:t.height/2)}
   }
   case 'equipment':
    if(demoId(id))return bench(id)
@@ -72,8 +73,10 @@ function vehicle(w,kind,i,ui,bus){
  const condition=machineCondition(lunar,D)
  const title=(lunar?D('Moon-made ','月で作った'):'')+(builder?D('Builder ','結合ロボット ')+builderLabel(i):name('rover')+' '+num(i))
  const idle=D('Idle','待機中')
+ const park=builder&&w.lineWork?.park&&w.lineWork.who===i
  const state=h?.stripped?D('Stripped','部品取り済み'):h?.failed?D('Failure','故障'):w.tip?D('Offline','停止中'):
   w.maintenance?.active?.actor===id?jobLabel(w.maintenance.active,D):!builder&&r.damage>=1?D('Wrecked in a collision · needs repair','衝突で走行不能・車体の修理が必要'):condition?condition:!available(w,id)?D('Unavailable','使用不可'):
+  park?D('Solar park ','太陽光発電所 ')+w.lineWork.id:
   builder?w.lineWork?.who===i?w.lineWork.replace?D('Repairing route','路線を修理中'):w.lineWork.strip?D('Taking up route','路線を撤去中'):D('Laying route','敷設中'):w.lost.includes(i)?D('Lost','脱落'):w.driver?.shot?.who===i?D('Loading the mass driver','マスドライバーに積み込み中'):!job?idle:
    (job.stuck?D('Stopped','停止'):job.p<1?D('Firing','焼結中'):job.phase==='back'?D('Returning','基地に戻っています'):sidingStatus(job,D)||D('Handling','施工中'))+' #'+job.id:
   r.stale?D('No signal','通信途絶'):r.remote?D('Under manual control','遠隔操縦中'):r.stalled?D('Stuck','立ち往生'):
@@ -82,7 +85,8 @@ function vehicle(w,kind,i,ui,bus){
   r.lowered&&!r.goal&&!r.v?D('Bucket down','バケットを下げて待機中'):
   onSupplyRun(r)?cargoTask(r):r.unloading?D('Unloading','荷下ろし'):r.grade?D('Grading','整地中'):r.dig?D('Digging #','掘削 #')+r.dig:
    r.goal?.id===-1?D('Returning','基地に戻っています'):r.goal||r.v||r.motor?roverState(w,r,i,D):r.recharging?D('Charging','充電中'):idle
- const battery=builder?D('Contacts on the rail supply power.','レールの接点から電気を受け取れます。'):
+ const battery=park?D('Site power via the construction cable.','工事用の電線で基地から給電。'):
+  builder?D('Contacts on the rail supply power.','レールの接点から電気を受け取れます。'):
   packReadout(r,(bus||rates(w)).lights.rovers[i],D)
  const wear=h||lunar?Math.round(100*Math.max(h?.worst||0,lunar?.wear||0))+'%':D('Off','無効')
  const position=locate(w,{kind,id:i})
@@ -136,7 +140,7 @@ export function fleet(w,plan,ui){
 
 export function inspector(w,obj,ui){
  const {D,button,ja,name,cargoList,stone,reading}=ui
- const {kind,id}=obj,at=locate(w,obj),key=asset(kind,id)
+ const {kind,id}=obj,at=locate(w,obj),key=asset(kind==='park'?'tower':kind,id)
  const view=button('locate:'+kind+':'+id,D('Show location','位置を見る'))
  const earth=button('earth',D('Earth desk','地球との窓口'))
  const power=button('schedule',D('Power priority','給電優先度'))
@@ -204,6 +208,12 @@ export function inspector(w,obj,ui){
   title=tierName(at.tier,ja)+D(' lander ','着陸機 ')+num(id)
   info=(at.left?line(D('Approach','着陸まで'),ui.duration(at.left)):'')+(cargoList(at.items)||D('Empty hold','荷下ろし完了'))
   actions=button('lander:'+id,D('Track','追跡'))+button('polar',D('Cargo routes','運搬経路'))+earth
+ }else if(kind==='park'&&at){
+  title=D('Solar park ','太陽光発電所 ')+id
+  info=line(D('Cells','太陽電池'),at.cell==='earth'?D('Earth','地球製'):D('Moon','月製'))+
+   line(D('Panels','パネル'),at.panels+' / 40')+line(D('Soil in bins','箱の砂'),Math.round(at.soil)+' kg')+
+   line(D('Delivered now','いま届く電力'),at.fallen?D('Fallen','倒壊'):at.ready?rates(w).pv[id].net.toFixed(2)+' kW':D('Under construction','工事中'))
+  actions=view+button('solarPark:'+id,D('Manage solar park','太陽光発電所の管理'),'hot')+power
  }else if(kind==='tower'&&at){
   title=D('PV tower ','太陽電池塔 ')+id
   info=line(D('Tracker axis','追尾軸の地上高'),(at.height+1.94).toFixed(2)+' m')+

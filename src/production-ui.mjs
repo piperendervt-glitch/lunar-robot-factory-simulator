@@ -248,7 +248,7 @@ function report(w,{D,ja,name,stone,cargoTask},selected){
  for(const id of ['mre','extruder','ebm','lathe','glassworks','coater'])if(e[id]){
   const j=m.job,stage=j?.stage
   const station=['weave','vitrify','form','draw','anneal','cool'].includes(stage)||j?.id==='nozzle'?'glassworks':
-   ['refine','coat'].includes(stage)||stage==='mount'&&['pv','reflector'].includes(j.id)||j?.id==='dose'||j?.id==='crucible'?'coater':
+   ['refine','coat'].includes(stage)||stage==='mount'&&['pv','sailPV','reflector'].includes(j.id)||j?.id==='dose'||j?.id==='crucible'?'coater':
    ({extrude:'extruder',print:'ebm',cut:'lathe'}[stage]||'mre')
   const active=stage&&stage!=='wind'&&id===station
   const main=Math.max(0,delivered(loads.get('metal'))-(bus.metal?.body||0)-(bus.metal?.reheat||0))

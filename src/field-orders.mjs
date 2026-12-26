@@ -1,3 +1,4 @@
+import {parkFootprint} from './park-space.mjs'
 // Operator orders execute at lunar receipt, never in the display loop.
 // Each step uses the regular route, wheel, tool and maintenance controllers.
 import {vehicle,vehicleMass,capacity} from './rover.mjs'
@@ -26,7 +27,7 @@ function occupied(w,p){
  const {x,y}=p
  const within=(a,radius)=>a&&distance(p,a)<radius
  return onDeck(x,y,w)||paved(w,x,y)||landerWall(x,y)||townBlocked(w,x,y)||
-  within(w.fission,1.23)||w.winter?.towers.some(t=>within(t,1.3))||
+  within(w.fission,1.23)||parkFootprint(w,x,y,.55)||w.winter?.towers.some(t=>within(t,1.3))||
   w.landers.some(l=>within(l,footprint(l.tier)+.53))||within(landedGuest(w),2.13)
 }
 export function cutIssue(w,i,p){

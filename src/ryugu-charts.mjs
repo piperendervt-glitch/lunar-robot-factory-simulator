@@ -261,6 +261,7 @@ function lunar(root,w,d,D,refresh){
   }
   const sets=[[w.cells,D('Structure','構造物')],[w.landers,D('Lander','着陸機')],[w.rovers,D('Rover','ローバー')],
    [w.buildings,D('Building','建物')],[w.habitats,D('Habitat','居住区')],[w.winter.towers,D('Tower','塔')],
+   [w.park?.units||[],D('Solar park','太陽光発電所')],
    [w.ryuguLog?.landings?.filter(podOnGround)??[],D('Sample pod','密閉容器')],[[w.fission],D('Reactor','原子炉')],
    [[w.port],D('Spaceport','宇宙港')],[[w.order],D('Supply flight','補給便')]]
   for(const [items,name] of sets)for(const p of items){

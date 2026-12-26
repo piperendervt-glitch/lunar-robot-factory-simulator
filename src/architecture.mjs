@@ -1,3 +1,4 @@
+import {parkFootprint} from './park-space.mjs'
 import {MOON,SOIL,footing,settle} from './physics.mjs'
 import {ground,stiffness} from './terrain.mjs'
 import {surveyed} from './lola.mjs'
@@ -138,7 +139,7 @@ export function architectureQuote(w,options){
    if(site.grade>.40&&!root&&!hab)q.err||='grade'
    if(podBlocked(w,p.x,p.y,1.42)||driverFootprint(w,p.x,p.y,1.42,true)||p.x>=-11&&p.x<=1&&Math.abs(p.y)<4||
     w.landers?.some(l=>overlaps(l,p,3))||w.order&&overlaps(w.order,p,3)||
-    w.fission&&overlaps(w.fission,p,2.5)||w.winter?.towers.some(t=>overlaps(t,p,2))||
+    w.fission&&overlaps(w.fission,p,2.5)||parkFootprint(w,p.x,p.y,1.42)||w.winter?.towers.some(t=>overlaps(t,p,2))||
     (w.port?.paved||w.port?.ready)&&overlaps(w.port,p,4)||
     w.lines?.some(l=>!l.options?.buried&&l.kind!=='road'&&l.points.some(a=>overlaps(a,p,1.3))))return fail('site')
    for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)

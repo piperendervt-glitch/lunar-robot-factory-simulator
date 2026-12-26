@@ -9,6 +9,7 @@ import {driverAxis} from './driver-profile.mjs'
 import {loadingSeconds,feederModules} from './driver-load.mjs'
 import {dock} from './realism.mjs'
 import {installed} from './driver-chart.mjs'
+import {buildingLevel,dustFoot} from './building-finish.mjs'
 
 const rad=Math.PI/180,sides=[-1,1],white='f2f0e6',orange='de511b',black='17202c',iron='586574',
  alu='bdc4c8',steel='c3c5c1',insulator='d8c8ae',gold='e8aa42',sea='377c94'
@@ -76,12 +77,13 @@ const wrap=(lo,hi,r0,r1,tint,n=16)=>lathe([[lo,r0],[lo,r1],[hi,r1],[hi,r0],[lo,r
 
 // Each section is open above the bucket. The line remains clear along
 // the centre even after payload release, through the entire brake run.
-function coils(length,gap,detail){
+function coils(length,gap,detail,finished){
  for(const side of sides){
   const y=side*.445
   B(length/2,y,-.048,length,.077,.234,iron)
   B(length/2,y,.081,length,.093,.029,alu)
-  B(length/2,y,.098,length,.042,.013,gold)
+  // The two feed conductors are aluminium, without insulating gold foil.
+  B(length/2,y,.098,length,.042,.013,finished?alu:gold)
   B(length/2,side*.312,-.216,length,.071,.056,steel)
   if(!detail)continue
   B(length/2,side*.312,-.268,length,.018,.056,iron)
@@ -90,10 +92,10 @@ function coils(length,gap,detail){
  }
  if(length<.15)return
  const stop=length/2
- B(stop,0,-.568,.131,1.445,.121,insulator,.014)
+ B(stop,0,-.568,.131,1.445,.121,finished?'999b99':insulator,.014)
  for(const side of sides){
   B(stop,side*.492,-.369,.113,.096,.309,iron)
-  B(stop,side*.462,-.188,.214,.166,.128,detail?sea:iron,.013)
+  B(stop,side*.462,-.188,.214,.166,.128,detail&&!finished?sea:iron,.013)
   B(stop,side*.322,-.37,.122,.092,.304,iron)
  }
  along([0,0,0],[1,0,0],()=>{
@@ -111,8 +113,8 @@ function coils(length,gap,detail){
  if(!detail)return
  for(const side of sides){
   const y=side*.493
-  B(stop,y,-.039,.061,.095,.259,orange,.008)
-  B(stop,y,.098,.14,.108,.033,white,.011)
+  B(stop,y,-.039,.061,.095,.259,finished?steel:orange,.008)
+  B(stop,y,.098,.14,.108,.033,finished?'bc8260':white,.011)
   for(const a of sides)C(stop+a*.044,y,.121,.014,.023,iron,6)
  }
 }
@@ -156,7 +158,7 @@ function support(a,point,detail){
  B(foot[0],foot[1],foot[2]+Math.min(0,h-.255),1.5,1.5,.51,'988679',.14)
 }
 
-function guideway(w,d,lo,hi,level,road,f=s=>driverPoint(w,d,s)){
+function guideway(w,d,lo,hi,level,road,f=s=>driverPoint(w,d,s),finished=false){
  const yaw=Math.PI/2-d.az*rad,u=Math.cos(yaw),v=Math.sin(yaw)
  const point=(p,y,z)=>[p.x-y*v,p.y+y*u,p.z+z]
  const detailed=level===2
@@ -211,7 +213,7 @@ function guideway(w,d,lo,hi,level,road,f=s=>driverPoint(w,d,s)){
   along(start,end,l=>{
    // Local +Z of along() is the guide. Restore the cross section to
    // local +X downrange and +Z upward via a second frame.
-   along([0,0,0],[0,-1,0],()=>coils(l,gap,detailed),[1,0,0])
+   along([0,0,0],[0,-1,0],()=>coils(l,gap,detailed,finished),[1,0,0])
   })
   if(s%100<count&&t-s>.95){
    const p=f(s+.5)
@@ -290,21 +292,64 @@ export function driverSample(kind,design){
   guideway(null,line,0,3,2,()=>0,s=>({x:s,y:0,z:2.3,ground:0}))
  }else bank({storage:kind==='rotorBank'?'flywheel':'capacitor'},0,true,kind==='pulser')
 }
-function loadingBay(){
+function loadingBay(level){
  // Sealed end of the buried haul line. The lift rises behind the port
  // and pushes each package straight onto the waiting cradle.
- B(-.77,0,-.694,1.566,1.35,.669,'ad9988',.089)
+ if(level>0){
+  B(-.77,0,-.761,1.539,1.272,.554,'747778',.083,.022)
+  B(-.77,0,-.432,1.574,1.36,.144,iron,.076,.014)
+  B(-.77,0,-.364,1.553,1.331,.035,alu,.066)
+  B(-.77,0,-.95,1.57,1.346,.151,'838381',.057,.026)
+  for(const i of sides){
+   for(let j=0;j<3;j++){
+    const x=-1.237+.468*j
+    B(x,.644*i,-.687,.454,.027,.322,j===1?'8a949d':'d4d6d6',.011,.006)
+    B(x,.662*i,-.545,.432,.018,.035,alu,.006)
+    if(level===2)for(const s of sides){
+     R([x+s*.172,.662*i,-.55],[x+s*.172,.678*i,-.55],.016,iron,6)
+     B(x+s*.173,.664*i,-.836,.066,.028,.058,iron,.009)
+    }
+    if(level===2&&j===1){
+     B(x,.658*i,-.628,.235,.018,.029,black)
+     for(let k=0;k<3;k++)B(x,.658*i,-.717-.026*k,.302,.017,.013,iron)
+    }
+   }
+   B(-1.544,.313*i,-.693,.032,.575,.346,'d4d6d6',.012)
+  }
+ }else B(-.77,0,-.694,1.566,1.35,.669,level===0?'898a88':'ad9988',.089)
  B(-1.071,0,-.244,.957,1.19,.419,iron,.042)
- B(-1.069,0,.17,.939,1.127,.661,white,.081,.049)
- B(-1.068,0,.327,.942,1.138,.098,sea,.06)
+ B(-1.069,0,.17,.939,1.127,.661,level>=0?'dcdddb':white,.081,.049)
+ B(-1.068,0,.327,.942,1.138,level>=0?.048:.098,level>=0?iron:sea,.06)
  B(-.582,0,.014,.044,.732,.569,iron,.022)
  B(-.554,0,.021,.019,.601,.482,black,.014)
+ if(level>0){
+  B(-1.069,0,.502,.861,1.029,.022,iron,.056)
+  B(-.589,0,.384,.039,.868,.121,alu,.012,.009)
+  B(-.566,0,.391,.014,.762,.064,iron,.005)
+  for(const s of sides){
+   B(-1.069,.249*s,.514,.827,.476,.022,s>0?'d4d6d6':'e0dfdb',.033,.006)
+   B(-.561,.351*s,.016,.061,.043,.552,alu,.007)
+   B(-.561,0,.017+s*.26,.064,.625,.032,steel)
+  }
+ }
  for(const i of sides){
   B(-.257,.445*i,-.081,.537,.09,.326,alu)
-  B(-.251,.445*i,.097,.537,.094,.027,orange)
+  B(-.251,.445*i,.097,.537,.094,.027,level>=0?'bc8260':orange)
   B(-.293,.313*i,-.238,.575,.115,.064,iron)
   B(-1.067,.586*i,.039,.593,.068,.327,iron,.02)
   for(let j=0;j<8;j++)B(-1.31+j*.068,.626*i,.039,.024,.028,.272,alu)
+  if(level!==2)continue
+  for(const x of [-1.426,-.698])R([x,.561*i,.096],[x,.581*i,.096],.022,iron,6)
+  B(-.557,.294*i,.389,.011,.091,.043,'bc8260')
+  for(const y of [.064,.127,.19])B(-.557,y*i,.389,.011,.037,.013,black)
+  for(const z of [-.292,-.232]){
+   R([-1.466,.62*i,z],[-.805,.62*i,z],.019,z<-.25?black:steel,8)
+   R([-.805,.62*i,z],[-.628,.506*i,z],.019,alu,8)
+  }
+  for(const x of [-1.423,-1.154,-.885])B(x,.614*i,-.26,.041,.067,.127,alu,.009)
+  B(-1.069,.577*i,.275,.437,.038,.071,iron,.006)
+  B(-1.069,.603*i,.275,.226,.019,.023,'bc8260')
+  for(const x of [-1.393,-.745])for(const y of [.151,.396])C(x,y*i,.531,.013,.016,iron,6)
  }
 }
 
@@ -360,30 +405,37 @@ function feederView(scene,metal){
  }
 }
 export function driverView(scene,metal){
- let root,key,bucket,train
+ let root,key,bucket,train,bay,detail
  const run=feederView(scene,metal)
  const blocks=new Map(),payloads=[]
  const ensure=(i)=>{
   if(!payloads[i])payloads[i]=add(root,withDetail(()=>pack(capsule)),metal)
   return payloads[i]
  }
- return (w,eye,road,goal)=>{
+ return (w,eye,road,goal,graphics)=>{
   run(w,road)
   const d=w?.driver,n=installed(d)
   const revision=d&&[d.x,d.y,d.z0,d.pitch,d.az,d.storage,d.switching,d.banks,d.gap,d.follow,d.levelAt,d.rc].join()
   if(root&&(!n||key!==revision)){
    clear(root);blocks.clear();payloads.length=0
-   root=train=bucket=null
+   root=train=bucket=bay=null
   }
   if(!n)return
   if(!root){
    key=revision
    root=tag(new T.Group(),'driver')
    scene.add(root)
-   const bay=add(root,pack(loadingBay),metal)
+  }
+  const skin=buildingLevel(graphics,Math.hypot(d.x-eye.x,d.y-eye.y,d.z0-eye.z),detail)
+  if(!bay||skin!==detail){
+   if(bay)clear(bay)
+   detail=skin
+   const shape=()=>pack(()=>loadingBay(skin))
+   bay=add(root,skin===0?withDetail(shape):shape(),metal)
    bay.position.set(d.x,d.y,d.z0+1)
    bay.rotation.set(0,-d.pitch*rad,Math.PI/2-d.az*rad,'ZYX')
   }
+  if(skin===2)dustFoot(bay.geometry,w,d,-1)
   const yaw=Math.PI/2-d.az*rad,pitch=d.pitch*rad
   const projected=((eye.x-d.x)*Math.cos(yaw)+(eye.y-d.y)*Math.sin(yaw))/Math.cos(pitch)
   const near=Math.hypot(eye.x-goal.x,eye.y-goal.y,eye.z-goal.z)
@@ -398,10 +450,11 @@ export function driverView(scene,metal){
     const dist=Math.hypot(p.x-eye.x,p.y-eye.y,p.z-eye.z)
     const level=dist<24?2:dist<85?1:0
     const seg=d.sections[Math.floor(s/100)]
-    const k=[s,t,level,seg?.commissioned,!!seg?.broken,seg?.banks,seg?.fillHeight].join()
+    const finished=skin>=0&&level>0
+    const k=[s,t,level,seg?.commissioned,!!seg?.broken,seg?.banks,seg?.fillHeight,finished].join()
     let mesh=blocks.get(k)
     if(!mesh){
-     const build=()=>pack(()=>guideway(w,d,s,t,level,road))
+     const build=()=>pack(()=>guideway(w,d,s,t,level,road,undefined,finished))
      mesh=add(root,level===2?withDetail(build):build(),metal)
      blocks.set(k,mesh)
     }

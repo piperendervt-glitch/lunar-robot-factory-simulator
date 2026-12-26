@@ -136,6 +136,8 @@ function fastSheet(w,body,q,sun,apply){
   if(c.k==='film')face('film',at.point(x,y+filmOffset(c)+1.5,c.z+.2),.02,2.4,rotate([0,0,1],at),50,c)
   if(c.k==='mirror'||c.k==='reflector')face('optics',body.point(x,y,c.z+1.94),2,4,rotate(mirrorBeam(w,c,sun).normal),200,c)
  }
+ for(const t of w.park?.units||[])if(t.ready)
+  face('pv',{x:t.x,y:t.y,z:t.baseZ+20},20,240,light,1000,t)
  if(w.winter?.towers.length)for(const t of w.winter.towers)if(t.ready)
   face('pv',{x:t.x,y:t.y,z:towerHub(w,t)},2,6,light,1000,t)
  // The two doors have separate projections and share the rejection loop.
@@ -232,6 +234,10 @@ function spray(w,body,x,y,z,dose,v,scale=0){
  const a=cloud(w)
  expose(a,'ship',ship);expose(a,'garage',garage)
  if(w.equipment.sieve)expose(a,'hopper',hopper)
+ for(const t of w.park?.units||[])if(t.ready&&Math.hypot(t.x-x,t.y-y)<range+12){
+  const p=body.local(t.x,t.y,t.baseZ+20)
+  expose(t,'plantDust',[-6,-.1,-10,12,.2,20],p.x,p.y,p.z)
+ }
  if(w.winter?.towers.length)for(const t of w.winter.towers)if(t.ready&&Math.hypot(t.x-x,t.y-y)<range+2){
   const p=body.local(t.x,t.y,towerHub(w,t))
   expose(t,'plantDust',[-1.5,-.1,-1,3,.2,2],p.x,p.y,p.z)
@@ -306,6 +312,7 @@ function receivers(w,body,visit){
   deck(film||solar?'pv':'base','plantDust',c.x+(c.slide?.x||0),
    c.y+(c.slide?.y||0)+(film?filmOffset(c)+1.5:0),c.z+(film?.2:solar?1.94:.37),c,at)
  }
+ for(const t of w.park?.units||[])if(t.ready)visit('pv','plantDust',t,t)
  if(w.winter?.towers.length)for(const t of w.winter.towers)if(t.ready)visit('pv','plantDust',t,t)
  for(const r of w.rovers)visit('rover','',r,r)
 }

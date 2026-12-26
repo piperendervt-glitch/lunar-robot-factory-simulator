@@ -2,6 +2,8 @@
 // Children of an articulated assembly inherit the nearest tagged parent.
 import {traveller,HOME} from './sim.mjs'
 import {filmOffset} from './solar.mjs'
+import {climberPoint,parkRack} from './park-pose.mjs'
+import {ground} from './terrain.mjs'
 
 export function tag(node,kind,id=kind){
  const old=node.userData.selection
@@ -34,6 +36,8 @@ export function inspect(ray,scene,limit=Infinity){
  if(hit&&hit.distance<=limit){
   const {x,y}=hit.point
   const obj=target(hit.object)
+  if(obj.kind==='park'&&hit.object.userData.instances)
+   return {...obj,id:hit.object.userData.instances[hit.instanceId],x,y}
   if(obj.id==='sieve'){
    // The open grate shares its mesh with the separator below it.
    const p=hit.object.worldToLocal(hit.point.clone())
@@ -52,6 +56,17 @@ export const metalSockets={mre:[-3.94,.94],extruder:[-4.80,.72],ebm:[-5.635,.89]
 // Plan symbols for the existing rail carriages, using reported work only.
 import {builderHome} from './builder-berths.mjs'
 export function builderPoint(w,i){
+ const crew=w.lineWork
+ if(crew?.park&&crew.who===i){
+  const t=w.park?.units.find(t=>t.id===crew.id)
+  const p=t&&crew.phase==='assemble'&&climberPoint(t,w.sun.az)
+  if(p)return p
+  const truck=w.rovers.find(r=>r.lineBuilder===i)
+  if(truck){
+   const x=truck.x-.22*Math.cos(truck.a),y=truck.y-.22*Math.sin(truck.a)
+   return {x,y,z:(w.terrain.estimated?0:ground(x,y,w))+.82+parkRack(truck)}
+  }
+ }
  const job=w.jobs[0]
  return job?.who===i&&job.p>=1?traveller(w,job):
   builderHome(w,i)

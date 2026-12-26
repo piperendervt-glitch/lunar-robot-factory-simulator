@@ -1,3 +1,4 @@
+import {parkShade} from './park-space.mjs'
 import {terrainLight,sky,groundTemperature} from './physics.mjs'
 import {ATLAS} from './lola.mjs'
 import {polarIndex} from './atlas-terrain.mjs'
@@ -28,7 +29,7 @@ export function receiver(w,r,sun){
    rooms:w.habitats,count:w.habitats?.length,room,broken:room?.broken,dark,z:dark?0:ground(x,y,w)+panelHeight(m)}
   receivers.set(r,p)
  }
- return p.dark?0:terrainLight(sun,x,y,p.z,w)
+ return p.dark||parkShade(w,x,y,p.z,sun)?0:terrainLight(sun,x,y,p.z,w)
 }
 export function roverSolar(w,r,sun){
  if(w.terrain?.estimated)return r.solar||0
@@ -61,7 +62,8 @@ export function estimatePath(w,r,points){
     const h=deckGround(a.x+dx*j/count,a.y+dy*j/count,w)
     const x=a.x+dx*(j-.5)/count,y=a.y+dy*(j-.5)/count
     const shade=sky(w.t+seconds,undefined,w)
-    const vis=terrainLight(shade,x,y,ground(x,y,w)+.5,w)
+    const eye=ground(x,y,w)+.5
+    const vis=parkShade(w,x,y,eye,shade)?0:terrainLight(shade,x,y,eye,w)
     const head=m.lamps?lampRequest(r.lights?.head??'linked',true,vis):0
     const rate=m.camera?cameraRate(vis,head):.5
     const drive=roadPoint(m,mass+payload,(h-z)/dist,w.realism.drive,roadSoil(roadFactor(w,x,y)),r.machine?.efficiency,rate)

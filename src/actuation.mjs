@@ -1,3 +1,4 @@
+import {parkObstacles} from './park-space.mjs'
 // Lunar side only. Reception changes set points. Actual work is performed by
 // the 30 Hz plant with its existing wheel, electrical, rail and joint models.
 import {clamp,MOON,cruise,blade,wheel} from './physics.mjs'
@@ -183,7 +184,7 @@ export function pilotObstacle(w,before,after,radius,tool=false){
  if(!tool)return false
  const guest=landedGuest(w)
  return !!(w.fission&&cylinder(w.fission,.7,1.6)||guest&&cylinder(guest,1.6,1.5)||
-  w.winter?.towers.some(t=>cylinder(t,1,t.height+1.94))||
+  parkObstacles(w).some(p=>cylinder(p,p.radius,1.4))||w.winter?.towers.some(t=>cylinder(t,1,t.height+1.94))||
   w.landers.some(o=>cylinder(o,footprint(o.tier),1.5))||w.rovers.some((o,i)=>i&&cylinder(o,chassis/2,1.125)))
 }
 export function pilotBlocked(w,r,x,y){

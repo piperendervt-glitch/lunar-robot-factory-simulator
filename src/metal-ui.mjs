@@ -94,7 +94,7 @@ export function metalFlow(w,bus,ui){
    (!factory&&q.transmission!=null&&(id!=='glass'||m.slag>=q.input.slag)?'<small>'+D('Transmission ','透過率 ')+num(100*q.transmission,2)+'%</small>':'')+
    (q.anneal?'<small>'+card.mm+' mm · '+D('Hold ','徐冷保温 ')+q.anneal.seconds+' s × '+num(q.anneal.kw,3)+' kW</small>':'')+
    (id==='silicon'?'<small>'+D('Requires 0.45 kg dissolved Si','合金中に Si 0.45 kg が必要')+'</small>':'')+
-   (id==='pv'?'<small>'+D('6 m² · nominal 4.5% before losses','6 m²・効率は損失前 4.5% と仮定')+'</small>':'')+
+   (id==='pv'||id==='sailPV'?'<small>'+D('6 m² · nominal 4.5% before losses','6 m²・効率は損失前 4.5% と仮定')+'</small>':'')+
    (size?'<small>'+size+'</small>':'')+
    (id==='melt'||id==='deep'?'<small>'+(id==='melt'?'1.5':'2.5')+' kWh/kg '+D('+ warmup & hold','＋ 昇温・保温')+'</small>':'')+
    rate+

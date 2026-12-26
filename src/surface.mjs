@@ -173,7 +173,7 @@ function paintMaterial(glow,enable,sets,key,clip,finish){
     float coating=vExposure.z*uEnable.y;
     float photoMask=1.;
     ${paint}
-    diffuseColor.rgb=mix(basePaint.rgb,vec3(.14,.134,.126),coating);`)
+    diffuseColor.rgb=mix(basePaint.rgb,vec3(.1375,.1345,.1295),coating);`)
    .replace('#include <roughnessmap_fragment>','$&\nroughnessFactor=mix(basePaint.a,1.,coating);')
    .replace('#include <metalnessmap_fragment>','$&\nmetalnessFactor=vSurf.x*(1.-coating);')
    .replace('#include <emissivemap_fragment>','$&\ntotalEmissiveRadiance+=vColor.rgb*vSurf.z*uGlow*(1.-coating);')

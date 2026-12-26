@@ -1,6 +1,11 @@
 // Sealed units on the inbound manifest. Counts stay integral from the hold
 // to the unloading arm, including the smaller electronics tins.
 export const townCargo={
+ earthFeet:[20,.2,30,'Solar park · outrigger and bin','発電所の張り出し脚と箱'],
+ earthHub:[49,.24,100,'Solar park · turntable, winch and controls','発電所の旋回台・巻き上げ機・制御器'],
+ earthMast:[10,.088,11,'Solar park · nested mast section','発電所の伸縮柱 1 段分'],
+ earthWing:[20,.2,40,'Solar park · folding crossbeam','発電所の折り畳み式横桁'],
+ earthArray:[10,.12,32,'Solar park · 6 m² Earth panel','発電所の地球製パネル 6 m²'],
  surveyPack:[24,.15,55,'Ryugu equipment · power, bags, oven and controls','リュウグウ用の電源・袋・加熱炉・制御機器'],
  rockClaw:[6,.03,9,'Claw for gripping rocks','岩をつかむ爪'],
  samplePod:[8,.06,32,'Sealed return pod and cooler','月へ戻す密閉容器と冷凍機'],

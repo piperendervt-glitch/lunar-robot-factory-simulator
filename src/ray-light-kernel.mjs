@@ -16,6 +16,7 @@ struct Frame{
  size:vec4u,
  state:vec4u,
  // Size of the traced grid one frame ago. z: rays for a mixed penumbra.
+ // w: number of this frame in a picture averaged over time, else 0.
  old:vec4u,
  // The renderer's own estimate of light from the ground below and from all
  // around, used until rays have been gathered.
@@ -79,6 +80,20 @@ fn random(p:vec2u,salt:u32)->vec2f{
  return fract(h+n*vec2f(.754877666,.569840291));
 }
 fn leave(p:vec3f,n:vec3f,t:f32)->vec3f{return p+n*(.0006+3e-6*t);}
+// Equipment farther from its shadow than this blurs the edge over more than
+// four texels of the coarse grid, seen at distance t. Such a soft shadow is
+// averaged over time on that grid, like the terrain's. f.sun.w: half width of
+// the solar disc in radians.
+fn crisp(t:f32,n:vec3f,dir:vec3f)->f32{
+ if(on(OUTLINE)||!on(TEMPORAL)){return 1e6;}
+ // The classify pass sees a ring of radius 1.5. Penumbrae stretch
+ // along the beam on grazing receivers, unless seen end on. Limit the
+ // correction so narrow side edges keep their full-resolution samples.
+ let cosine=abs(dot(n,f.sun.xyz));
+ let projected=length(cross(f.sun.xyz,dir));
+ let stretch=clamp(projected/max(.001,cosine),1.,1.32);
+ return 2.*t*length(f.up.xyz)*2./f32(f.size.w)/(f.sun.w*stretch);
+}
 fn sunlit(p:vec3f,n:vec3f,t:f32)->bool{
  return !blocked(leave(p,n,t),f.sun.xyz);
 }
@@ -165,7 +180,8 @@ export const visible=rays+frame+grid+needsGlossy+`
   // coarse, calling it shaded ground would darken its sunlit neighbours.
   if(dot(s.normal,f.sun.xyz)<=-.02){lit=select(0.,2.,on(OUTLINE));}
   else{
-   let near=blockedBy(from_,f.sun.xyz,CASTS|GROUND,CASTS);
+   let reach=crisp(h.t,s.normal,dir);
+   let near=blockedWithin(from_,f.sun.xyz,CASTS|GROUND,CASTS,0.,reach);
    if(near>=0.){
     lit-=1.;
     // Fraction below one half: does the penumbra outgrow one texel?
@@ -175,12 +191,17 @@ export const visible=rays+frame+grid+needsGlossy+`
    if(on(OUTLINE)){
     // Two more points of the texel, on the plane of its surface, find the
     // shadow of a strut that passes between the centres. One half: mixed.
+    // They look at opposite sides of the solar disc, another pair in each
+    // frame. This also finds a penumbra many texels wide.
+    let turn=6.2831853*random(id.xy,114u).x;
+    let sx=normalize(cross(f.sun.xyz,vec3f(.3,.8,.52)));
+    let side=.87*f.sun.w*(cos(turn)*sx+sin(turn)*cross(sx,f.sun.xyz));
     for(var j=0;j<2;j++){
      let d=pixelRay(vec2f(id.xy)+vec2f(.2,.3)+f32(j)*vec2f(.6,.4),size);
      let t=h.t*dot(dir,s.normal)/min(-1e-4,dot(d,s.normal));
      if(t<=0.||t>2.*h.t){continue;}
      let q=leave(f.eye.xyz+t*d+s.lift,s.normal,t);
-     if((blockedBy(q,f.sun.xyz,CASTS|GROUND,CASTS)>=0.)!=(near>=0.)){lit+=.5;break;}
+     if((blockedBy(q,f.sun.xyz+select(side,-side,j==1),CASTS|GROUND,CASTS)>=0.)!=(near>=0.)){lit+=.5;break;}
     }
    }
    // Relief below two centimetres is drawn by the normal map. At a solar
@@ -194,6 +215,7 @@ export const visible=rays+frame+grid+needsGlossy+`
    let y=cross(x,f.sun.xyz);
    let aim=f.sun.xyz+e*(cos(6.2831853*u.y)*x+sin(6.2831853*u.y)*y);
    if(blockedBy(soilStart,aim,CASTS|GROUND,CASTS|GROUND)>=0.){lit-=2.;}
+   else if(reach<1e6&&blockedWithin(from_,aim,CASTS|GROUND,CASTS,reach,1e6)>=0.){lit-=2.;}
   }
  }
  motion[i]=vec4f(select(vec2f(-1.),.5+.5*c.xy/c.w,c.w>0.),distance(old,f.previousEye.xyz),lit);
@@ -301,6 +323,9 @@ fn luma(c:vec3f)->f32{return dot(c,vec3f(.2126,.7152,.0722));}
   if(fresh.a<0.&&!waiting){now[3u*i+layer]=vec4f(select(0.,1.,layer==2u),0.,0.,0.);continue;}
   var past=vec3f(0.);
   var count=0.;
+  // Neighbouring texels of ground seen at a grazing angle lie far apart.
+  let away=abs(dot(normalOf(k),pixelRay(vec2f(id.xy)+.5,size)));
+  let near=.02*m.z+.01+2.*m.z*length(f.up.xyz)*2./(f32(size.y)*max(.004,away));
   if(on(TEMPORAL)&&f.state.y>0u&&all(m.xy>=vec2f(0.))&&all(m.xy<vec2f(1.))){
    let q=m.xy*vec2f(last)-.5;
    let base=floor(q);
@@ -313,7 +338,7 @@ fn luma(c:vec3f)->f32{return dot(c,vec3f(.2126,.7152,.0722));}
     let b=u32(at.y)*last.x+u32(at.x);
     let s=before[b];
     if(s.w!=k.w){continue;}
-    if(abs(depthOf(s)-m.z)>.02*m.z+.01||dot(normalOf(s),normalOf(k))<.9){continue;}
+    if(abs(depthOf(s)-m.z)>near||dot(normalOf(s),normalOf(k))<.9){continue;}
     let h=old[3u*b+layer];
     if(h.a<=0.){continue;}
     let wxy=select(1.-r,r,o==vec2i(1));
@@ -339,6 +364,20 @@ fn luma(c:vec3f)->f32{return dot(c,vec3f(.2126,.7152,.0722));}
    // less, or it would stand out as a blotch until it is averaged away.
    let known=luma(past)+luma(f.below.rgb+f.around.rgb)/3.14159265;
    fresh=vec4f(fresh.rgb*min(1.,16.*known/max(1e-6,luma(fresh.rgb))),fresh.a);
+  }
+  if(layer==2u&&count>0.){
+   // Where all around are in full light or in full shade, a shadow has moved
+   // on. Follow it instead of averaging it away slowly.
+   var sum=0.;
+   var n=0.;
+   for(var y=-2;y<=2;y++){for(var x=-2;x<=2;x++){
+    let at=vec2i(id.xy)+vec2i(x,y);
+    if(any(at<vec2i(0))||any(at>=vec2i(size))){continue;}
+    let b=u32(at.y)*size.x+u32(at.x);
+    if(g[b].w!=k.w){continue;}
+    sum+=f32(u32(motion[b].w)>>1u);n+=1.;
+   }}
+   if(n>12.&&(sum==0.||sum==n)){past.x=mix(past.x,sum/n,.25);}
   }
   let rough=roughOf(k);
   var limit=f32(f.state.y);
@@ -396,6 +435,7 @@ fn luma(c:vec3f)->f32{return dot(c,vec3f(.2126,.7152,.0722));}
  // first iteration follows geometry alone, later ones the smoothed light.
  let open=level.x==1u;
  let tolerance=.45+3.*young;
+ let floorLight=max(1e-8,2e-4*f.light.x+.02*f.earthLight.x);
  let shine=smoothstep(.06,.42,rough);
  let core=array<f32,3>(.375,.25,.0625);
  var a=vec3f(0.);var wa=0.;
@@ -419,12 +459,12 @@ fn luma(c:vec3f)->f32{return dot(c,vec3f(.2126,.7152,.0722));}
   // Sunlight past the terrain: only the finest step, to keep its edge.
   if(level.x==1u||(x==0&&y==0)){v+=w*source[3u*j+2u].x;wv+=w;}
   let da=source[3u*j];
-  let kd=w*select(exp(-abs(luma(da.rgb)-la)/(tolerance*(la+luma(da.rgb))+2e-4*f.light.x)),1.,open);
+  let kd=w*select(exp(-abs(luma(da.rgb)-la)/(tolerance*(la+luma(da.rgb))+floorLight)),1.,open);
   a+=kd*da.rgb;wa+=kd;
   let db=source[3u*j+1u];
   if(db.a>0.&&glossy.a>0.){
    let same=1.-smoothstep(.02,.16,abs(roughOf(s)-rough));
-   let kg=w*same*select(shine,1.,x==0&&y==0)*select(exp(-abs(luma(db.rgb)-lb)/((.4+2.*young)*(lb+luma(db.rgb))+2e-4*f.light.x)),1.,open);
+   let kg=w*same*select(shine,1.,x==0&&y==0)*select(exp(-abs(luma(db.rgb)-lb)/((.4+2.*young)*(lb+luma(db.rgb))+floorLight)),1.,open);
    b+=kg*db.rgb;wb+=kg;
   }
  }}
@@ -483,7 +523,7 @@ export const classify=frame+grid+`
   }
  }}
  // The terrain's shadow on one thing must not spill onto what is behind it.
- if(on(OUTLINE)&&!mixed&&bright-dim>.3){
+ if(!mixed&&bright-dim>.3){
   let first=g[u32(clamp(base.y,0,i32(half.y)-1))*half.x+u32(clamp(base.x,0,i32(half.x)-1))].w;
   for(var j=1;j<4;j++){
    let q=clamp(base+vec2i(j&1,j>>1),vec2i(0),vec2i(half)-1);
@@ -526,7 +566,7 @@ struct Size{count:u32,x:u32,y:u32,z:u32}
 @group(1) @binding(4) var<storage,read> list:array<u32>;
 @group(1) @binding(5) var atlas:texture_storage_2d<rgba16float,write>;
 @group(1) @binding(6) var<storage,read> light:array<vec4f>;
-fn free(p:vec3f,d:vec3f)->f32{return select(1.,0.,blockedBy(p,d,CASTS|GROUND,CASTS)>=0.);}
+fn free(p:vec3f,d:vec3f,reach:f32)->f32{return select(1.,0.,blockedWithin(p,d,CASTS|GROUND,CASTS,0.,reach)>=0.);}
 @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) k:vec3u){
  if(k.x>=work.count){return;}
  let item=list[k.x];
@@ -553,20 +593,21 @@ fn free(p:vec3f,d:vec3f)->f32{return select(1.,0.,blockedBy(p,d,CASTS|GROUND,CAS
   let p=leave(f.eye.xyz+t*dir,n,t);
   if(dot(n,f.sun.xyz)<=-.02){lit=0.;}
   else{
-   let a=6.2831853*fract(52.982*fract(dot(vec2f(id),vec2f(.06711,.00584))));
+   let a=6.2831853*fract(52.982*fract(dot(vec2f(id),vec2f(.06711,.00584)))+.618034*f32(f.old.w&1023u));
    let x=normalize(cross(f.sun.xyz,vec3f(.3,.8,.52)));
    let y=cross(x,f.sun.xyz);
    // Two rays through opposite sides of the solar disc settle most of the
    // list. Only where they disagree is the rest of the disc sampled.
    let across=.87*f.sun.w*(cos(a)*x+sin(a)*y);
-   var sum=free(p,f.sun.xyz+across)+free(p,f.sun.xyz-across);
+   let reach=crisp(t,n,dir);
+    var sum=free(p,f.sun.xyz+across,reach)+free(p,f.sun.xyz-across,reach);
    var count=2.;
    if(sum==1.){
     let n=f32(f.old.z);
     for(var j=0;j<i32(f.old.z);j++){
      let rr=f.sun.w*sqrt((f32(j)+.5)/n);
      let q=a+1.1+2.3999632*f32(j);
-     sum+=free(p,f.sun.xyz+rr*(cos(q)*x+sin(q)*y));
+     sum+=free(p,f.sun.xyz+rr*(cos(q)*x+sin(q)*y),reach);
     }
     count+=n;
    }

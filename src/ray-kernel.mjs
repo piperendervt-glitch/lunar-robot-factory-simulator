@@ -164,7 +164,9 @@ fn trace(origin:vec3f,dir:vec3f,tMin:f32,tMax:f32,mask:u32)->Hit{
 // Visibility only: true as soon as anything that casts a shadow is met.
 // mask, want: only instances whose flags match are considered.
 // Returns the distance of the blocker found first, or a negative number.
-fn blockedBy(origin:vec3f,dir:vec3f,mask:u32,want:u32)->f32{
+fn blockedBy(origin:vec3f,dir:vec3f,mask:u32,want:u32)->f32{return blockedWithin(origin,dir,mask,want,0.,1e6);}
+// The same for blockers between two distances from the origin.
+fn blockedWithin(origin:vec3f,dir:vec3f,mask:u32,want:u32,tMin:f32,tMax:f32)->f32{
  var stack:array<vec2u,${STACK}>;
  var sp=0u;
  var o=origin;
@@ -190,7 +192,7 @@ fn blockedBy(origin:vec3f,dir:vec3f,mask:u32,want:u32)->f32{
    let slot=(bit-24u)^(octant&255u);
    let skip=countOneBits(mask&~(0xffffffffu<<slot)&255u);
    
-   let open=openNode(root+node.base+skip,o,inv,flip,octant,0.,1e6);
+   let open=openNode(root+node.base+skip,o,inv,flip,octant,tMin,tMax);
    node=open.node;
    leaf=open.leaf;
   }else{
@@ -214,7 +216,7 @@ fn blockedBy(origin:vec3f,dir:vec3f,mask:u32,want:u32)->f32{
     let r=cross(s,ab);
     let bv=dot(d,r)*k;
     let t=dot(ac,r)*k;
-    if(bu>=0.&&bv>=0.&&bu+bv<=1.&&t>0.){return t;}
+    if(bu>=0.&&bv>=0.&&bu+bv<=1.&&t>tMin&&t<=tMax){return t;}
     continue;
    }
    // Enter an instance. What is left of this level waits on the stack.

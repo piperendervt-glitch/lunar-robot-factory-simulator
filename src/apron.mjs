@@ -1,3 +1,4 @@
+import {parkFootprint} from './park-space.mjs'
 // Supply aprons share the visiting port's furnace and collector 01,
 // but retain their own coordinates, material provenance and soil edits.
 import {townOccupied,podBlocked} from './town-space.mjs'
@@ -24,7 +25,7 @@ const near=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 function occupied(w,p){
  return (w.port.paved||w.port.ready||w.port.work)&&near(w.port,p)<5||
   !!w.fission&&near(w.fission,p)<5.1||
-  w.winter?.towers.some(t=>near(t,p)<5.1)||
+  parkFootprint(w,p.x,p.y,4.1)||w.winter?.towers.some(t=>near(t,p)<5.1)||
   standing(w).some(c=>near(c,p)<3.2)||w.jobs.some(j=>j.dest&&near(j.dest,p)<3.2)||
   w.landers.some(l=>near(l,p)<3.1+1.6*SUPPLY[l.tier].scale)
 }

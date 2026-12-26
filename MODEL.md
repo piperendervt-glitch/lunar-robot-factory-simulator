@@ -368,6 +368,11 @@ The two flight planners share unit masses and packing volumes in `src/supply.mjs
 | Matched ferrites | 0.015 | 0.0002 | 2 | 24 | 0 | 1 |
 | Vacuum contacts | 0.01 | 0.0001 | 1 | 24 | 0 | 1 |
 | Inverter | 2 | 0.006 | 6 | 24 | 0 | 1 |
+| Solar park · outrigger and bin | 20 | 0.20 | 30 | 64 | 0 | 1 |
+| Solar park · turntable, winch and controls | 49 | 0.24 | 100 | 64 | 0 | 1 |
+| Solar park · nested mast section | 10 | 0.088 | 11 | 64 | 0 | 1 |
+| Solar park · folding crossbeam | 20 | 0.20 | 40 | 64 | 0 | 1 |
+| Solar park · 6 m² Earth panel | 10 | 0.12 | 32 | 64 | 0 | 1 |
 | Ryugu power, bags, oven & avionics | 24 | 0.15 | 55 | 64 | 0 | 1 |
 | Boulder grapples | 6 | 0.03 | 9 | 64 | 0 | 1 |
 | Return pod & cryocooler | 8 | 0.06 | 32 | 64 | 0 | 1 |
@@ -652,7 +657,7 @@ The usable capacity is max(0, Q)/1000 kW. Assume each kW drawn on this circuit b
 
 ## Picture
 
-The Sun moves with mission time. Even in vacuum its finite angular size gives a penumbra. Fill light is sunlight bounced off ground of albedo 0.12, and at night earthshine at its true ratio to sunlight (about 1 : 8400 at full Earth) plus the lander's lamps. A centre-weighted histogram drives one exposure for the whole image. Eye mode also uses local adaptation. Photographic mode uses global exposure and a soft shoulder.
+The Sun moves with mission time. Even in vacuum its finite angular size gives a penumbra. Fill light is sunlight bounced off ground of albedo 0.12, and at night earthshine at its true ratio to sunlight (about 1 : 8400 at full Earth) plus the lander's lamps. A centre-weighted histogram drives one exposure for the whole image. Eye mode also uses local adaptation. Photographic mode uses global exposure and a soft shoulder. Photoreal graphics replace both responses by one film curve (AgX, with luminance above 0.22 compressed by the power −0.3 and below 0.03 lifted by −0.15) and average the picture over 32 sub-pixel offsets. This is display only. With ray tracing, slopes that the mesh does not resolve are assumed to see 0.4% of a hemisphere of sunlit ground, so that far shade is not perfectly black. Loose stones of 3 to 14 cm stand on the ground at 35% (assumed) of the number that Surveyor 1 counted, N = 3 × 10⁵ y^−1.77 fragments of at least y mm on 100 m² (JPL TR 32-1023). They are drawn only: a wheel presses them into the soil, and larger ones, which would stop a wheel, are left out. See docs/film65.md.
 
 Regolith uses the Lommel–Seeliger disk function described in §17 below. Albedo and relief textures carry no baked light. Metals reflect a bright ground and a black sky. The renderer uses the same 10 cm peak-pressure nodes as excavation and grading. Section 19 describes the quadratic reconstruction, 30% darkening at 10 kPa, 18 mm optical relief and contact history. The pressure mark adds no second physical depression.
 
@@ -4710,3 +4715,24 @@ Nodeで各3回の実時間の中央値。走行は出発70秒後、滞在は5時
 - 作業 150 W、待機 10 W、太陽電池 350 W、蓄電池 3 kWh（着陸時は満充電）。日照は基地ではなく現地の地平線で判定する。電池が切れて発電が足りなければ、作業は発電の割合まで遅れるか止まり、進み具合は残る。低温による故障は扱わない。
 - 網の受け止められる残りは、張り終えた組数 × 300 kg から、網に残る荷の質量を引いた値。定期射出では、飛行中の荷も差し引き、足りなければ 60 秒ごとに確かめ直す。手動の射出は止めず、失う見込みを表示する。
 - 以前の保存の網は、張り終えた 1 組として扱う。最初の荷物が届いた時からロボットを扱う。
+
+## 67　高さ 34 m の太陽光発電所
+
+### 参照した数値
+
+依頼で提示された以下の資料の値を用いた。ここでの寸法や荷重は飛行実績を示すものではない。
+
+- Astrobotic の [VSAT-XL 検討](https://www.astrobotic.com/astrobotic-awarded-lunar-power-study-with-vsat-xl/)と[開発概要](https://www.astrobotic.com/astrobotic-developing-xl-solar-array-tech-for-lunar-power-infrastructure/)にある高さ 34 m、幅 12.5 m、受光部の長さ 20 m、下端 10 m 以上、50 kW と水平調整・追尾。
+- NASA VSAT（NTRS [20230012849](https://ntrs.nasa.gov/citations/20230012849)、[20240004914](https://ntrs.nasa.gov/citations/20240004914)）の比出力 45 W/kg 以上、目標 65 W/kg、1 軸 360°、設置傾斜 15°。極域の日周運動は約 12°/地球日（[20205002844](https://ntrs.nasa.gov/citations/20205002844)）。実際の方位と高度は既存の天体計算に従う。
+- NASA Tall Lunar Tower（[20250001459](https://ntrs.nasa.gov/citations/20250001459)）の 25 m 超の段積みトラス、月面重力と水平 0.15 g の設計荷重。50 kW 級を並べて 1 MW にする比較（[20220017244](https://ntrs.nasa.gov/citations/20220017244)）。
+
+### このシミュレーションの仮定
+
+- 依頼の設計案に合わせ、立てた受光面を幅 12 m、高さ 20 m、下端 10 m に統一。3 × 2 m を 4 列 10 段。姿勢は単軸の理想追尾で、日射 1361 W/m²、月製は既存の初期効率 4.5 %、地球製は 50 kW から逆算。発電中の駆動と制御を 80 W 上限の自家消費、光の反射率を 12 % とする。追尾の起動過渡と無電源時の軸の運動は省略。専用線は既存の cable を 100 m 単位で使用、3.7 kg/巻、直流 2 kV、片道 5 mm² の往復、アルミ抵抗率 2.82 × 10⁻⁸ Ω·m。損失は送出電力を電圧で割った電流による I²R、送出量で頭打ち。線量 25、熱サイクル 500 の指数減衰と既存設定の寿命倍率、ほこり、故障、時間割を適用。
+- 月製は柱 20 kg/m、桁 10 kg/m、パネル 16.3 kg/枚、脚・旋回・巻き上げ等 628 kg、合計 2,200 kg。高さの代表値は柱 17 m、桁と受光部 20 m、巻き上げ等 100 kg を 26 m、残りを 0.6 m。地球製は 50,000 / 65 を丸めて 769 kg、柱 200 kg、桁 40 kg、パネル 400 kg、残り 129 kg。伸縮式の地球製 34 m はゲーム内の設計案。受光部は前方 1.2 m に偏心。主材の比較計算は許容 100 MPa、鋼 7,850 kg/m³。接合部の降伏や座屈は未計算。
+- 足は東西・南北とも中心から ±4 m。地形 4 点を平面に当てはめ、勾配のうち tan 15° までを脚で相殺。中心と脚の支持面に 0.12 m の台を取る。4 箱に砂を均等分配。内寸 1.46 m 角、深さ 0.85 m、既存のかさ密度 1,500 kg/m³、合計上限 10,871 kg。設計用の地球重力 9.80665 m/s² × 0.15 と自重の月面重力 1.624 m/s² を区別。安全率の目安は 1.5。現場で地震は起こさず、実際の重心とローバーの停止力（作用高さ 0.75 m）で倒れるか判定。地形変更、取付時、接触時と追尾中の 1 分ごとに更新。転倒は高さ 1.4 m の支点、等価長 17 m、角度 g月 t² / (2 × 17)。柱の外接半径 0.85 m、受光面の厚み方向 0.09 m、1 m 間隔の接触点で地面まで二分探索（上限 0.8π、18 回）。
+- 施工は既存の大工事と同じ運搬車と結合ロボットを確保。現場は北 7 m、引込端は北 1.06 m。端末用に 4 m を見込み、約 0.35 m ごとに走行軌跡で敷設。積載は車両上限からロボット分を除き最大 0.25 m³、パネル 0.025 m³/枚、巻線 0.012 m³/巻、他の月製部品は 1,500 kg/m³ 換算。地球製の価格と梱包は既存の輸入面 40 枚分の 1,800 Cr、8 m³ を 5 品に配分。月製に要る地球由来の直接投入は 6 kg。新設レシピ、材料量、加工残り、価格・体積の割り振りは[部品表](docs/park67.md#一基の部品)の全数値を仮定とする。
+- 現場は仮設給電。ウインチ 400 W に既存の結合ロボットと掘削工具の消費、往復線の損失を加算。東西 ±2.25 m、北 6.75 m の 2 か所から既存の 570 kg 採掘区と同じ半径で一度に最大 5 kg を掘る。工具仕事率、保持力、摩耗、粉じん、地形更新は既存則。腕の時間係数を A として、積み降ろし 4A 秒、脚 32A 秒、結線・修理 12A 秒、各段・桁・受光板 4A 秒と 0.6/A m/s の往復、倒壊後の回収 8A 秒/単位。修理は板 1 kg。解体で掘り跡に砂を戻し、回収部材の破損は見込まない。点検口は北東脚から北 0.941 m、地上 0.64 m、車両中心はさらに北 0.91 m。掘り跡付近は地形 0.1 m ごとに前後 0.3 m の車輪勾配を既存の 20 % 制限と照合する。
+- 配置と移動の接触判定は外形の近似。旋回台半径 1.35 m、箱 1.04 m、斜めの脚は半幅 0.2 m、経路では脚に沿って 3 点の半径 0.55 m の円。建設時は 12.25 m の相互間隔、ほかの設備にはその外形に基礎の半径約 6 m を加えた範囲で重複を調べる。地形は既存 LOLA の範囲（投影座標で ±12.5 km）。経路の障害物 64 件以上は 16 m 格子に索引を作る。1 回 256 基の制限は相互投影の組合せと経路探索の処理量を抑えるため。追加注文できる。
+- 受光面を 3 等分した高さの中心で地平線を評価。相互の影は投影した長方形の合併面積。建物などは外接箱。稼働時は方位 0.0001 rad、高度 0.00001 rad の刻みで結果を再利用。年間予測では地平線を方位 5° 刻みで線形補間し、365.25 日を 3 時間ごとに中点で積分。方位図は高度 1.5°、方位 2° 刻み。地図の影は中心線で地表を 0.6～25 m 間隔で調べた概略。
+- 描画の寸法、歯車、ワイヤ、反射防止膜、距離による簡略化は[描画の設計と検査](docs/park67.md#描画の設計と検査)に示す仮定。形状と見た目の補間は世界の発電・荷重計算に使わない。

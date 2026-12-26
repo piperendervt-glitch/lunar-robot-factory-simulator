@@ -100,6 +100,8 @@ export function atlasSymbols(w,objects,D){
  for(const p of w.ryuguLog?.landings||[])if(podOnGround(p))
   add(p,'machine',D('Sealed pod · flight ','密閉容器 · 帰還便 ')+p.id,{kind:'samplePod',id:p.id})
  for(const t of w.winter?.towers||[])add(t,'power',D('Solar tower ','太陽電池塔 ')+t.id,{kind:'tower',id:t.id})
+ for(const t of w.park?.units||[])add(t,'power',D('Solar park ','太陽光発電所 ')+t.id+
+  (t.fallen?D(' · Fallen',' · 倒壊'):t.ready?'':D(' · Under construction',' · 工事中')),{kind:'park',id:t.id})
  for(const s of w.sites)if(s.m>0)add(s,'site',D('Survey point ','調査地点 ')+s.id+' · '+s.m.toFixed(1)+' kg',{kind:'site',id:s.id})
  for(const l of w.lines||[])for(const cart of l.carts||[]){
   const p=position(l,cart.s)
@@ -119,7 +121,7 @@ export function atlasSymbols(w,objects,D){
  return symbols
 }
 
-function raster(){
+export function raster(){
  let patch,work,preview
  return function update(w,frame,large){
   const {x,y,scale,width,height}=frame,diameter=Math.hypot(width,height)/scale
@@ -231,7 +233,7 @@ function paint(g,f,w,patch,objects,D,index,mark,large,selection,hot){
   if(l.built>0&&!l.ready)old.push(position(l,l.built))
   stroke((l.ready?points:old).map(px),lineColors[l.kind],Math.max(2,l.kind==='road'?z*1.6:2))
  }
- for(const p of [w.fission,...(w.winter?.towers||[])])if(p?.line?.length)stroke(p.line.map(px),yellow,1.4)
+ for(const p of [w.fission,...(w.winter?.towers||[]),...(w.park?.units||[])])if(p?.line?.length)stroke(p.line.map(px),yellow,1.4)
  if(r?.goal){
   const pts=[r,...(r.path||[]),r.goal].map(px)
   stroke(pts,ink,4);stroke(pts,yellow,2.4,[6,3])
@@ -303,7 +305,7 @@ function paint(g,f,w,patch,objects,D,index,mark,large,selection,hot){
  return hits
 }
 
-export function createAtlas(el,{D,tap,box,onOpen,estimate,hoverHint,selection,closeMenu}){
+export function createAtlas(el,{D,tap,box,onOpen,estimate,hoverHint,selection,closeMenu,park}){
  let open=false,w,index,mark,objects,frame,hits=[],edge,hot,language,dynamic,hasSoil,dirty=true,last=0,traced=0,painting=false,queued=false
  let hover,revision=0
  let mini={x:-2,y:-3,angle:0,span:16,follow:true},big={x:0,y:0,angle:0,span:1440}
@@ -335,6 +337,7 @@ export function createAtlas(el,{D,tap,box,onOpen,estimate,hoverHint,selection,cl
   if(!open)return
   hasSoil=soilStrips(w).length>0
   places.innerHTML=atlasPlaces(w,D).map(({name},i)=>button(i,name)).join('')+
+   (park?button('park',D('Solar park','太陽光発電所')):'')+
    (hasSoil?button('soil',D('Zoom to disturbed ground','掘った跡・盛り土を拡大'),D('Zoom to the nearest cut or fill','近くの掘った跡・盛り土を拡大')):'')
   key.innerHTML='<div>'+D('Left · select or move menu　Right · dig / unload　Shift · queue　Drag · pan','左で選択・移動メニュー　右で掘る・降ろす　Shift で予約　ドラッグで移動')+'</div>'+
    '<div>'+[['#b9a98a','Sun','日なた'],['#385374','Shade','日陰'],['#1e80aa','Permanent shadow','永久影'],['#bc7960','Steep slope','急斜面'],[cutColor,'Cut','掘った跡'],[fillColor,'Fill','盛り土'],[yellow,'Route','経路']].map(([c,e,j])=>'<span><b style="background:'+c+'"></b>'+D(e,j)+'</span>').join('')+'</div>'
@@ -373,6 +376,7 @@ export function createAtlas(el,{D,tap,box,onOpen,estimate,hoverHint,selection,cl
   if(cmd==null)return
   e.stopPropagation()
   if(cmd==='map')toggle()
+  else if(cmd==='park')park({...big})
   else if(cmd==='follow'){const v=state();v.follow=!v.follow;v.angle=0;controls();dirty=true;redraw()}
   else if(cmd==='in'||cmd==='out')zoom(cmd==='in'?.5:2)
   else if(cmd==='soil'){

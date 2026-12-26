@@ -4,7 +4,11 @@ import {clamp} from './physics.mjs'
 import {ZERO_FLUX,starFlux} from './stars.mjs'
 
 export const SENSOR=3072
-export const defaultOptics={photo:false,speed:1,limit:1.5,bloom:1}
+export const defaultOptics={photo:false,speed:1,limit:1.5,bloom:1,glare:1}
+export function filmDensity(light){
+ const e=Math.max(0,light)**1.2
+ return clamp((63.5+175.5*e/(1+e)-66)/172)**.72
+}
 export const maxEV=21
 export const meterSize=[64,36]
 

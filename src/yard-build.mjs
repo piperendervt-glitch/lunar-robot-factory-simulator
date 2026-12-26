@@ -1,3 +1,4 @@
+import {parkFootprint} from './park-space.mjs'
 // A separate frame is built by the same crew as the town: the furnace fires
 // the parts, a rover carries them out with a builder on its deck, and the
 // builder sets each part by arm from beside the frame.
@@ -48,7 +49,7 @@ function obstacle(w,y,p){
  if(p.x>=-12&&p.x<=2&&Math.abs(p.y)<=4.5)return 'ship'
  if(podBlocked(w,p.x,p.y,.75)||w.order&&tooClose(w.order,p)||w.landers.some(l=>near(l,p)<footprint(l.tier)+.75)||
   portReserved(w)&&near(p,w.port)<3.2)return 'pad'
- if(driverFootprint(w,p.x,p.y,.75,true)||w.fission&&near(p,w.fission)<2.5||w.winter?.towers.some(t=>near(t,p)<2)||
+ if(driverFootprint(w,p.x,p.y,.75,true)||w.fission&&near(p,w.fission)<2.5||parkFootprint(w,p.x,p.y,.75)||w.winter?.towers.some(t=>near(t,p)<2)||
   w.lines?.some(l=>!l.options?.buried&&l.points.some(a=>near2(a,p,.9))))return 'site'
  if([...w.cells,...w.jobs.map(j=>j.dest)].some(c=>c&&near2(c,p,2))||
   w.yards?.some(a=>a!==y&&a.cells.some(c=>near2({x:c.x+a.x,y:c.y+a.y},p,2))))return 'space'

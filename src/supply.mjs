@@ -1,3 +1,4 @@
+import {parkFootprint} from './park-space.mjs'
 import {SUPPLY,SOIL} from './physics.mjs'
 import {sidings} from './builder-berths.mjs'
 import {vitaminFields} from './vitamins.mjs'
@@ -107,15 +108,20 @@ export function packing(items,e,roverSpec){
  }
  return {mass,volume:units/SOIL.rho,goods,valid}
 }
+// From the extra flight to the unloading arm, a crate occupies one place
+// at a time. The regular flight is checked separately at booking.
+export function incomingFittings(w,key){
+ const pending=ship=>ship.items[key]||0
+ return (w.unpacked[key]||0)+w.landers.reduce((n,l)=>n+pending(l),0)+
+  w.rovers.reduce((n,r)=>n+(r.freight?.[key]||0),0)+(w.port?.extra?.items[key]||0)+
+  (w.lines||[]).reduce((sum,l)=>sum+(l.carts||[]).reduce((a,c)=>a+(c.freight?.[key]||0),0),0)
+}
 // Count orders still being hauled as well as installed equipment.
 export function fittingSlots(w,key){
- const pending=ship=>ship.items[key]||0
  const connected=key==='methane'&&w.port?.own?.methane!=null&&!w.port.own.ready
  const slots=key==='builder'?Math.max(0,2-w.equipment.builder)+sidings(w).length:fittings[key].max-w.equipment[key]
  const reserved=key==='builder'?[w,...w.factories||[]].filter(a=>a.metal?.job?.id==='lBuilder'||a.metal?.ready?.id==='lBuilder').length:0
- return slots-(w.unpacked[key]||0)-Number(connected)-reserved-
-  w.landers.reduce((n,l)=>n+pending(l),0)-w.rovers.reduce((n,r)=>n+(r.freight?.[key]||0),0)-
-  (w.port?.extra?.items[key]||0)-(w.lines||[]).reduce((sum,l)=>sum+(l.carts||[]).reduce((a,c)=>a+(c.freight?.[key]||0),0),0)
+ return slots-incomingFittings(w,key)-Number(connected)-reserved
 }
 export function shippingQuote(w,tier,items,point=null,roverSpec){
  const f=Object.hasOwn(flights,tier)&&flights[tier]
@@ -187,7 +193,7 @@ export function landingSite(w,tier,reachable){
   if(townOccupied(w,l,r))continue
   if(portReserved(w)&&Math.hypot(x-w.port.x,y-w.port.y)<r+3.1)continue
   if(w.fission&&Math.hypot(x-w.fission.x,y-w.fission.y)<r+2.5)continue
-  if(w.winter?.towers.some(t=>Math.hypot(x-t.x,y-t.y)<r+2.5))continue
+  if(parkFootprint(w,x,y,r+1.5)||w.winter?.towers.some(t=>Math.hypot(x-t.x,y-t.y)<r+2.5))continue
   if(standing(w).some(c=>tooClose(l,c))||w.jobs.some(j=>j.dest&&tooClose(l,j.dest)))continue
   if(podBlocked(w,x,y,r+1.5)||w.landers.some(a=>Math.hypot(x-a.x,y-a.y)<r+footprint(a.tier)+1.5))continue
   const extra=w.port?.extra

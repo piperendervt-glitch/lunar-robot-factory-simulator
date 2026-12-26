@@ -113,7 +113,7 @@ export function deposits(formed,wear){
    coating=dot(vec3(masks.x,masks.y-masks.x,1.-masks.y),
         saturate(vec3(10.*load,2.5*load-.25,2.*load-1.)));
    float brightness=clamp(.68*tooth+.69*(masks.y-.5)+.36*(masks.x-.1),-1.,1.);
-   vec3 sand=vec3(.14,.134,.126)*(1.+.1*brightness);
+   vec3 sand=vec3(.1375,.1345,.1295)*(1.+.1*brightness);
    // Average the two diffuse returns. Multiplying average colour
    // by average dielectric fraction would paint aluminium grey.
    mixedDiffuse=mix(diffuseColor.rgb*(1.-metalnessFactor),sand,coating);
@@ -140,7 +140,7 @@ export function deposits(formed,wear){
 export function stoneDeposit(sh){
  sh.fragmentShader=sh.fragmentShader
   .replace('diffuseColor.rgb=mix(basePaint',`
-   vec3 dustColor=vec3(.14,.134,.126);
+   vec3 dustColor=vec3(.1375,.1345,.1295);
    if(coating>0.){
     float cover=clamp(1.8*(mottling-.5)+1.4*(a.b-.5)+.86*(b.b-.5),-1.,1.);
     coating+=min(coating,1.-coating)*cover;
@@ -149,7 +149,7 @@ export function stoneDeposit(sh){
    }
    lunarCover=coating;
    diffuseColor.rgb=mix(basePaint`)
-  .replace('vec3(.14,.134,.126),coating','dustColor,coating')
+  .replace('vec3(.1375,.1345,.1295),coating','dustColor,coating')
   .replace('#include <aomap_fragment>','$&\nreflectedLight.indirectSpecular*=1.-coating;')
  if(typeof __QA__!=='undefined'&&__QA__)sh.fragmentShader='uniform float uSurfaceView;\n'+sh.fragmentShader
   .replace('#include <opaque_fragment>',`

@@ -9,7 +9,7 @@ import {propagation} from './remote-clock.mjs'
 import {predict,predictionError} from './predict.mjs'
 import {planPoints} from './line-chart.mjs'
 
-const channels=(`t lead roverSpec equipment plan lights camera unpacked sites impacts cells yards factories productionPlan waitLog growth jobs turn feed packedFeed raw winter onboardOff batteryIsolated serviceIsolated
+const channels=(`t lead roverSpec equipment plan lights camera unpacked sites impacts cells yards factories productionPlan waitLog growth jobs turn feed packedFeed raw winter park onboardOff batteryIsolated serviceIsolated
  kwh lunarOnly lunar lunarKwh iceBeam iceKwh rawOre rawFe tailings tailingsOre tailingsFe metal slag ice water melting feedIce oxygen hydrogen oxygenMade boiled hydrogenBoiled
  computeKwh computeCredits economy accounts port driver spares kitLocal ties batch members store cool temp sun cargo
  ryuguLog ryuguReport ryuguHold ryuguRobot railPlans
@@ -76,6 +76,8 @@ function stationPacket(w,previous){
   }
   return {...line,corners:plan,points:plan,spans:[],probes:[]}
  })
+ if(body.park)body.park={...body.park,units:body.park.units.map(({feet,line,pits,conditions,...t})=>({...t,
+  baseZ:quantize(t.baseZ,.01),line:[],feet:[]}))}
  if(body.fission)body.fission={...body.fission,line:[]}
  if(body.winter?.towers.length)body.winter={...body.winter,towers:body.winter.towers.map(t=>({...t,line:[],baseZ:quantize(ground(t.x,t.y,w),.01)}))}
  // Only a small progress packet while the experiment is in flight.

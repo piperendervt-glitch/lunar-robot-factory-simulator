@@ -173,7 +173,34 @@ function electronicTin(processor){
 
 // An open multi-crate kit is pictured by its identifiable piece, e.g. the
 // survey oven or the dust pickup. Connecting work belongs to the player.
+function hangingPanel(earth){
+ B(0,0,0,.6,.4,.012,earth?alu:fiber)
+ for(let i=-3;i<3;i++)for(let j=-2;j<2;j++)B(.1*i+.05,.1*j+.05,.009,.095,.095,.006,earth?'132643':'0e1a30')
+ for(const s of both){
+  B(0,.201*s,.003,.61,.011,.02,steel)
+  R([s*.29,.201,.01],[s*.2,.241,.01],.006,copper)
+ }
+}
 const cargoDraw={
+ earthArray:()=>hangingPanel(true),
+ earthFeet:()=>{
+  B(0,0,.01,.42,.42,.02,steel)
+  for(let i=0;i<4;i++)group(origin,pi*i/2,()=>B(0,.21,.13,.42,.012,.24,iron))
+  for(const s of both)B(0,s*.175,.26,.53,.039,.034,alu)
+ },
+ earthMast:()=>{
+  for(let i=0;i<3;i++)ring(0,0,i*.13,.12-.016*i,.108-.016*i,.225,i%2?steel:iron)
+ },
+ earthWing:()=>{
+  for(const s of both)B(0,0,.054*s,.66,.036,.026,steel)
+  for(let i=-3;i<3;i++)R([.1*i,0,.05*(-1)**i],[.1*(i+1),0,-.05*(-1)**i],.009,iron)
+ },
+ earthHub:()=>{
+  ring(0,0,.03,.14,.1,.04,steel)
+  ring(0,0,0,.15,.12,.03,iron)
+  group([.16,0,.046],0,()=>gearBlank(16,.036,.023))
+  C(.16,0,0,.032,.09,orange)
+ },
  parts:cargo,
  core:()=>{
   B(0,0,.14,.42,.345,.28,steel,.026,.012)
@@ -387,6 +414,7 @@ function darkPanes(){
  }))
 }
 const stockDraw={
+ sailPV:()=>hangingPanel(false),
  lvdtChip:()=>{pickup();group([0,-.164,-.102],0,chip,1.5)},
  lvdtTube:()=>{
   pickup()

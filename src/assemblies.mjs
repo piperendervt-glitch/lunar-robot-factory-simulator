@@ -10,14 +10,17 @@ const loc=(o,x=0,y=0,z=0)=>{o.position.set(x,y,z);return o}
 const add=(p,o,...v)=>{p.add(o);return loc(o,...v)}
 const group3=(p,...v)=>add(p,new T.Group(),...v)
 // Metalness, roughness and self-emission by paint code. Bare metal reflects the ground and the black sky.
-const SURF={e4e7e9:[0,.55,0],a3acb8:[1,.36,0],'586574':[.85,.48,0],'242d38':[.3,.7,0],'111922':[0,.9,0],
+// Structure is milled and grit-blasted, not polished: a mirror here would show only the sky.
+const SURF={e4e7e9:[0,.55,0],a3acb8:[1,.5,0],'586574':[.85,.56,0],'242d38':[.3,.7,0],'111922':[0,.9,0],
  edb84d:[.68,.4,0],f3f1e8:[.04,.8,0],'17202c':[.23,.82,0],'204968':[0,.09,0],
- ffa128:[1,.3,0],de511b:[0,.5,0],ffd779:[1,.32,0],'74faff':[0,.3,1],'377c94':[0,.5,0],'4de3af':[0,.4,1],
- b77943:[1,.36,0],'194388':[.55,.14,0],'265098':[.55,.14,0],c9cfd3:[.9,.4,0],'8a949d':[1,.4,0],'384351':[.6,.5,0],'454e56':[.8,.5,0]}
+ ffa128:[1,.38,0],de511b:[0,.5,0],ffd779:[1,.4,0],'74faff':[0,.3,1],'377c94':[0,.5,0],'4de3af':[0,.4,1],
+ b77943:[1,.42,0],'194388':[.55,.14,0],'265098':[.55,.14,0],c9cfd3:[.9,.52,0],'8a949d':[1,.52,0],'384351':[.6,.56,0],'454e56':[.8,.56,0]}
 // IDs identify a finish independently of the RGB pigment. The last two
 // channels of the byte attribute hold material use and thermal exposure.
 export const finishes={
- bdc4c8:[.82,.34,0,1],989491:[1,.43,0,2],c3c5c1:[1,.255,0,3],
+ dcdddb:[0,.54,0,6],d4d6d6:[0,.66,0,6],e0dfdb:[0,.44,0,6],
+ c2c4c2:[0,.79,0,10],dcdcd8:[0,.76,0,10],bc8260:[0,.61,0,11],
+ bdc4c8:[.82,.5,0,1],989491:[1,.57,0,2],c3c5c1:[1,.42,0,3],
  e8aa42:[.78,.29,0,4],d9d7cf:[.94,.31,0,5],f2f0e6:[0,.53,0,6],
  '292622':[0,.64,0,7],'223b60':[.18,.18,0,8],'204968':[0,.09,0,9],
  '112333':[0,.074,0,9],'050911':[0,.068,0,9],'07090a':[0,.83,0,7]

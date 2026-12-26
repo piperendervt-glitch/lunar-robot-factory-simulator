@@ -201,7 +201,8 @@ with sync_playwright() as sw:
     wait_state("w.plan.tier==='heavy'&&w.plan.landed===4191&&w.cargo.film===3&&!w.cargo.mirror&&Math.abs(w.credits-238.00625)<1e-7&&!w.accounts.adjusted")
     page.keyboard.press('v')
     assert button('look:mast').is_disabled()
-    assert page.locator('[data-optic]').count() == 3
+    # Adaptation speed, its limit, the glow and the Sun's glare (photo74).
+    assert page.locator('[data-optic]').count() == 4
     click('optic:photo')
     assert page.evaluate("JSON.parse(localStorage.getItem('lrfs40.optics')).photo")
     click('optic:eye')

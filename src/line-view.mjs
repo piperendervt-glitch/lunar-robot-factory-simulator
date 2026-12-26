@@ -220,12 +220,13 @@ function aerialPoint(l,span,s){
 // the source and from the receiving post to the lander's existing socket.
 function jumper(l,p,sending,road,w,base){
  const fission=l.source==='fission'
- const source=sending?(fission?w.fission:w.winter?.towers.find(t=>t.id===l.source)):dock
+ const unit=sending&&w.park?.units.find(t=>t.id===l.source)
+ const source=sending?(fission?w.fission:unit||w.winter?.towers.find(t=>t.id===l.source)):dock
  if(!source)return
  const {x,y}=source
  const plug=!sending?base?.localToWorld(new T.Vector3(-2.7,-1.8,.91)):
   fission?new T.Vector3(x,y+.64,.43+Math.max(...sides.flatMap(i=>sides.map(j=>road(x+i*.46,y+j*.46))))):
-  new T.Vector3(x,y+.19,road(x,y)+.204)
+  unit?new T.Vector3(x,y+1.06,unit.baseZ+.48):new T.Vector3(x,y+.19,road(x,y)+.204)
  if(!plug)return
  const box=sending||l.options.ac
  for(const d of sides){
