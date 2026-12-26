@@ -90,19 +90,19 @@ export function residentView(scene,paint){
     const tape=tapes[(p.id-1)%4]
     if(e?.phase==='outside'){
      if(!firstPerson){
-      if(assignment!==tape){
+      if(assignment!==e.person){
        for(const root of suits.values()){
         scene.remove(root)
         root.children[0].material.userData.optical.self.value?.dispose()
         for(const m of root.children){m.geometry.dispose();m.material.dispose()}
        }
        suits.clear()
-       assignment=tape
+       assignment=e.person
       }
       const far=Math.hypot(e.x-eye.x,e.y-eye.y,e.z+.9-eye.z)>10
       const key=[far,!!e.visor,!!e.fallen].join()
       if(!suits.has(key)){
-       const root=suitModel({far,tape,visor:!!e.visor,fallen:e.fallen})
+       const root=suitModel({far,tape,visor:!!e.visor,fallen:e.fallen,person:e.person})
        if(!far){
         const texture=wearer(root)
         for(const mesh of root.children)mesh.material.userData.optical.self.value=texture

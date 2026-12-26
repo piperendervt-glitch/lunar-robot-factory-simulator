@@ -2,7 +2,7 @@
 // own clock. Selecting a filming mark must give the same foot contacts.
 import * as T from 'three'
 import {stride,footLift} from './eva-physics.mjs'
-import {suitModel} from './suit-model.mjs'
+import {soilSuit,suitModel} from './suit-model.mjs'
 import {ankleHeight,thighLength,shinLength} from './suit-limbs.mjs'
 import {box,rod} from './mesh.mjs'
 import {edge,rim,alloy,safety,seal,white} from './heavy-geometry.mjs'
@@ -177,7 +177,8 @@ function actor(links,near,far,material,caseTemplate,carrying,hand){
 }
 
 export function crew(plan,kit){
- const root=new T.Group(),suit=suitModel({far:true}),links=suit.userData.links
+ const root=new T.Group(),suit=suitModel({far:true,person:3}),links=suit.userData.links
+ soilSuit(suit,.5)
  const {geometry,material}=suit.children[0]
  const near=skin(geometry,links),far=distant(near),cargo=kit.mesh(toolCase,false)
  const team=crewAt(plan,0).map(p=>actor(links,near,far,material,cargo,p.task==='carry',p.side))

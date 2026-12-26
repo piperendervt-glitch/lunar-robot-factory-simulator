@@ -516,7 +516,7 @@ export function ports(plan,kit){
   for(const s of both)for(const h of [2.139,10.224,12.151])
    B(s*(p.opening.width/2-.231),end-2.882,h,.238,.217,.712,'ffffff')
  },false,0xff8124,.51))
- const inspector=suitModel({far:true})
+ const inspector=suitModel({far:true,person:5})
  const team=plan.teams.hall.map(q=>add(hall,inspector.clone(),...q))
  const observer=new T.Vector3()
  function update(eye,frame,g){

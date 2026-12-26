@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {extendGrit,wearShader} from './suit-wear.mjs'
 import {solarShader} from './shadows.mjs'
 import {localLight} from './photo-light.mjs'
 import {lunar} from './regolith.mjs'
@@ -25,6 +26,7 @@ const maps=pressed()
 // One coverage for the ray worker and raster, including the gloves of
 // the first-person view. Each mask is fixed in its own pattern frame.
 export function applyGrit(root,sections,grit){
+ extendGrit(root,sections)
  const {dust,weather}=root.children[0].geometry.attributes
  for(const {first,mask} of sections){
   for(let i=0;i<mask.length;i++){
@@ -106,7 +108,7 @@ function material(clear,raised){
      float uneven=(1.23*grains(vCut*vec3(51.,43.,23.))+.82*grains(82.*vCut))
       *(1.-smoothstep(.004,.015,span));
      uneven+=(.73*grains(365.*vCut)+.55*grains(853.*vCut))*(1.-smoothstep(.001,.004,span));
-     coverage=saturate(coverage+coverage*(1.-coverage)*uneven);
+     coverage=suitDeposit(coverage,uneven);
     }
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.1375,.1345,.1295),coverage);`)
    .replace('#include <aomap_fragment>',`$&
@@ -354,6 +356,7 @@ function material(clear,raised){
      normal=normalize(normal+fleck*normalMatrix*vec3(-.032,.008,.014));
     }`)
   sh.fragmentShader='uniform sampler2D pressMap,pressDepth; uniform float pressedReady;\n'+sh.fragmentShader
+  wearShader(sh,clear)
   solarShader(sh)
   localLight(sh,m)
  }

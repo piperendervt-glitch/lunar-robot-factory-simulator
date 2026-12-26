@@ -698,7 +698,7 @@ export function factories(plan,kit){
  for(const m of origin.meshes)finish(m.geometry,.81)
  const rover=model('rover',kit.metal)
  for(const m of rover.meshes)finish(m.geometry,.73)
- const inspector=suitModel({far:true})
+ const inspector=suitModel({far:true,person:4})
  const attendants=[]
  function team(parent,x,y,a){
   // The same imported spares recur at different factories. Share the

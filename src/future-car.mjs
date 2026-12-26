@@ -3,7 +3,7 @@
 import * as T from 'three'
 import {box as B,cyl as C,rod as R,group,tilt,lathe,along,loft,sheet} from './mesh.mjs'
 import {both,beam,cable,wheel as tyre,steel,rim,alloy,dark,seal,foil,cloth,safety,white,edge} from './heavy-geometry.mjs'
-import {drivingFit,suitModel} from './suit-model.mjs'
+import {drivingFit,soilSuit,suitModel} from './suit-model.mjs'
 import {wearer} from './suit-optics.mjs'
 import {cabinMirror,fixtureLight} from './future-visor.mjs'
 import {MOON,wheel,clamp} from './physics.mjs'
@@ -453,16 +453,18 @@ export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine){
   const [x,y,z]=spec.seats[0]
   pilot.position.set(x-drivingFit.eye[0],y,z-drivingFit.eye[1])
   pilot.rotation.z=-pi/2
+  soilSuit(pilot,.45)
   riders.push([pilot,.39])
   root.add(pilot)
  }
  if(passenger){
   // Leave the right rear seat clear for the eye tracked by the headset.
-  const guest=suitModel({riding:true,far:!fine})
+  const guest=suitModel({riding:true,far:!fine,person:2})
   if(fine)guest.children[0].material.userData.optical.self.value=wearer(guest)
   const [x,y,z]=spec.seats[3]
   guest.position.set(x-drivingFit.eye[0],y,z-drivingFit.eye[1])
   guest.rotation.z=-pi/2
+  soilSuit(guest,.3)
   guest.name='passenger'
   riders.push([guest,1])
   root.add(guest)
