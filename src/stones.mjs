@@ -18,8 +18,9 @@ import {reliefFunctions} from './soil-shader.mjs'
 // of its count is an assumption for a site chosen for landing.
 export const SLOPE=1.77,SHARE=.35
 export const stoneCount=mm=>SHARE*3e5*mm**-SLOPE/100
-// Smaller stones are drawn by the ground's own shading. Larger ones would
-// stop a wheel, so they would have to be in the simulation first.
+// Below this range there is a finer local population and then the
+// ground's own optical relief. Larger blocks could stop a wheel and
+// would have to be in the simulation first.
 export const SMALLEST=30,LARGEST=140
 export const perMetre=stoneCount(SMALLEST)-stoneCount(LARGEST)
 const wide=SMALLEST**-SLOPE,narrow=LARGEST**-SLOPE
@@ -27,11 +28,12 @@ export const diameter=u=>(narrow+u*(wide-narrow))**(-1/SLOPE)/1000
 // Target projected diameter, in radians. The last stones recede into
 // the soil over a range of distances, with no shared outer edge.
 export const REACH=66,TILE=10
+const chipAngle=.0056
 export const smallestAt=(d,density)=>(density>2?.03:.05)*Math.max(1,d/11)
-export function stoneScale(d,size,density){
+export function stoneScale(d,size,density,smallChips=false){
  const min=smallestAt(0,density)
- if(size<min)return 0
- const ratio=d*min/(11*size)
+ if(size<min&&!smallChips)return 0
+ const ratio=d*(size<min?chipAngle:min/11)/size
  const t=Math.max(0,Math.min(1,(ratio-.67)/.61))
  return 1-t*t*(3-2*t)
 }
@@ -56,43 +58,80 @@ function patch(x,y){
 // Thin the Poisson process at the candidate location, not the cell
 // centre, so even a 15 cm crater can have a little pile on one side.
 const scattered=.56,thrown=(1-scattered)/.1038
-export function stonesOf(i,j){
- const rnd=random(i,j),out=[],mean=perMetre*patch(i+.5,j+.5)*(scattered+thrown)
+function scatter(i,j,rnd,count,chip){
+ const out=[],mean=count*patch(i+.5,j+.5)*(scattered+thrown)
  // Poisson: count how many exponential gaps fit into the mean.
  for(let sum=-Math.log(1-rnd());sum<mean;sum-=Math.log(1-rnd())){
   const x=i+rnd(),y=j+rnd()
   if(rnd()*(scattered+thrown)>scattered+thrown*ejecta(x,y))continue
-  out.push({x,y,d:diameter(rnd()),shape:rnd()*SHAPES|0,turn:2*Math.PI*rnd(),
-   long:.52+.48*rnd(),flat:.39+.46*rnd(),sunk:.3+.36*rnd(),tone:rnd(),lean:.54*(rnd()-.5)})
+  const d=chip?(wide+rnd()*chipRange)**(-1/SLOPE)/1000:diameter(rnd())
+  out.push({x,y,d,shape:rnd()*SHAPES|0,turn:2*Math.PI*rnd(),
+   long:chip?.54+.44*rnd():.52+.48*rnd(),flat:chip?.34+.32*rnd():.39+.46*rnd(),
+   sunk:chip?.4+.21*rnd():.3+.36*rnd(),tone:rnd(),lean:(chip?.24:.54)*(rnd()-.5)})
  }
  return out
 }
+export const stonesOf=(i,j)=>scatter(i,j,random(i,j),perMetre,false)
+
+// Smaller splinters arrive in the same ejecta patches without advancing
+// the stream for the larger blocks. At 14 mm the geometry overlaps the
+// 4.4–20.5 mm pebbles in the finer of the two relief maps.
+const chipMin=14,chipRate=stoneCount(chipMin)-stoneCount(SMALLEST)
+const chipRange=chipMin**-SLOPE-wide
+const chipReach=Math.SQRT1_2*TILE+1.28*(SMALLEST/1000)/chipAngle
+export const chipsOf=(i,j)=>scatter(i,j,random(i+5217,j-13339),chipRate,true)
 
 const SHAPES=24
-// A broken stone: a ball cut by flat faces in random directions.
+// For each break clip a square on that plane against every other
+// half-space. Neighbouring triangles in the resulting polygon share a
+// normal. A broad fracture at the top also truncates the cast shadow.
 function shapes(detail){
- const ball=new T.IcosahedronGeometry(1,detail).attributes.position,wave=.049
  return Array.from({length:SHAPES},(_,k)=>{
-  const rnd=random(k,31),faces=[]
-  for(let i=0;i<13;i++){
-   const z=2*rnd()-1,a=2*Math.PI*rnd(),r=Math.sqrt(1-z*z)
-   faces.push(r*Math.cos(a),r*Math.sin(a),z,.6+.34*rnd())
+  const rnd=random(k,31),sides=5+k%3,planes=[],out=[]
+  function cut(x,y,z,d){planes.push(new T.Plane(new T.Vector3(x,y,z),-d).normalize())}
+  const roof=.69+.16*rnd()
+  cut(.15*(rnd()-.5),.15*(rnd()-.5),1,roof)
+  cut(0,0,-1,.91)
+  for(let i=0;i<sides;i++){
+   const a=(i+.41*rnd())*2*Math.PI/sides
+   cut(Math.cos(a),Math.sin(a),.3*(rnd()-.46),.69+.23*rnd())
   }
-  const at=(x,y,z)=>{
-   let r=1
-   for(let i=0;i<faces.length;i+=4){
-    const q=faces[i]*x+faces[i+1]*y+faces[i+2]*z
-    if(q*r>faces[i+3])r=faces[i+3]/q
+  // Progressively chip the edges without replacing the larger cuts.
+  for(let i=0;i<[0,3,7,13][detail];i++){
+   const a=2.4*i+.55*rnd(),b=.42+.66*rnd()
+   const offset=i<7?.4+.39*rnd():.52+.27*rnd()
+   cut(Math.cos(a),Math.sin(a),b,offset+b*roof)
+  }
+  // A second shallow break catches grazing light across part of the
+  // upper face, leaving the rest as a broad dusty table.
+  if(detail===3){
+   const a=2.4*k
+   cut(.14*Math.cos(a),.14*Math.sin(a),1,roof+.018)
+  }
+  for(const face of planes){
+   const n=face.normal,p=n.clone().multiplyScalar(-face.constant)
+   const x=new T.Vector3(0,Math.abs(n.z)>.8?1:0,Math.abs(n.z)>.8?0:1).cross(n).setLength(3)
+   const y=new T.Vector3().crossVectors(n,x)
+   let poly=[]
+   for(const [s,t] of [[-1,-1],[1,-1],[1,1],[-1,1]])poly.push(p.clone().addScaledVector(x,s).addScaledVector(y,t))
+   for(const plane of planes){
+    if(plane===face||!poly.length)continue
+    const next=[]
+    let a=poly.at(-1),da=plane.distanceToPoint(a)
+    for(const b of poly){
+     const db=plane.distanceToPoint(b)
+     if((da>0)!==(db>0))next.push(a.clone().lerp(b,da/(da-db)))
+     if(db<=0)next.push(b)
+     a=b;da=db
+    }
+    poly=next
    }
-   // No face is quite flat.
-   return r*(1+wave*Math.sin(5.3*x+k)*Math.sin(4.7*y-2*k)+wave*Math.sin(9.1*z+3*k)*Math.sin(8.3*x+1.7*y))
+   for(let i=2;i<poly.length;i++)for(const v of [poly[0],poly[i-1],poly[i]])out.push(v.x,v.y,v.z)
   }
-  const out=new Float32Array(ball.count*3)
-  for(let i=0;i<ball.count;i++){
-   const x=ball.getX(i),y=ball.getY(i),z=ball.getZ(i),l=Math.hypot(x,y,z),r=at(x/l,y/l,z/l)/l
-   out[3*i]=x*r;out[3*i+1]=y*r;out[3*i+2]=z*r
-  }
-  return out
+  let extent=1
+  for(let i=0;i<out.length;i+=3)extent=Math.max(extent,Math.hypot(out[i],out[i+1]))
+  for(let i=0;i<out.length;i+=3){out[i]/=extent;out[i+1]/=extent}
+  return Float32Array.from(out)
  })
 }
 // Above the ground only, with a little left below for slopes.
@@ -104,7 +143,7 @@ const forms=[],form0=n=>forms[n]??=shapes(n)
 const sides=12
 function bank(s,r,height,vertex){
  function edge(i){
-  const a=2*Math.PI*i/sides,b=r*(1.48+.14*Math.sin(5*a+s.shape))
+  const a=2*Math.PI*i/sides,b=r*(1.17+.16*Math.sin(5*a+s.shape))
   const x=b*Math.cos(a),y=b*s.long*Math.sin(a),c=Math.cos(s.turn),d=Math.sin(s.turn)
   const u=c*x-d*y,v=d*x+c*y
   const nx=.07*u/b,ny=.07*v/b
@@ -113,7 +152,7 @@ function bank(s,r,height,vertex){
  let prev=edge(0)
  for(let i=1;i<=sides;i++){
   const next=edge(i)
-  vertex(s.x,s.y,s.z+.135*r,0,0,1,.053,.052,.05)
+  vertex(s.x,s.y,s.z+.05*r,0,0,1,.087,.085,.082)
   vertex(...prev);vertex(...next)
   prev=next
  }
@@ -143,13 +182,18 @@ export function stoneMesh(list,height){
   base=s
   dx=height?Math.max(-1,Math.min(1,10*(height(s.x+.1,s.y)-s.z))):0
   dy=height?Math.max(-1,Math.min(1,10*(height(s.x,s.y+.1)-s.z))):0
-  const tone=.054+.134*s.tone*s.tone,warm=.035*Math.sin(5.7*s.shape),worn=.28+.51*s.sunk
+  // A slab settles partway into the local bed. Keep a limit on the
+  // tilt so that a block on the lip of a steep bank still protrudes.
+  const settle=Math.min(.72,.16/Math.max(.001,Math.abs(dx),Math.abs(dy)))
+  const tone=.065+.106*s.tone*s.tone,warm=.026*Math.sin(5.7*s.shape),worn=.063+.075*s.sunk
   for(let i=0;i<form.length;i+=9){
    let low=true
    for(let k=0;k<9;k+=3){
-    const x=form[i+k]*r,y=form[i+k+1]*r*s.long,z=form[i+k+2]*r*s.flat+s.lean*x
-    p[k]=x*c-y*n;p[k+1]=x*n+y*c;p[k+2]=z+lift
-    if(z+lift>buried*r)low=false
+    const x=form[i+k]*r,y=form[i+k+1]*r*s.long,z=form[i+k+2]*r*s.flat+.48*s.lean*x
+    p[k]=x*c-y*n;p[k+1]=x*n+y*c
+    const bed=dx*p[k]+dy*p[k+1]
+    p[k+2]=z+lift+settle*bed
+    if(p[k+2]-bed>buried*r)low=false
    }
    if(low)continue
    const ax=p[3]-p[0],ay=p[4]-p[1],az=p[5]-p[2],bx=p[6]-p[0],by=p[7]-p[1],bz=p[8]-p[2]
@@ -158,11 +202,11 @@ export function stoneMesh(list,height){
    nx/=l;ny/=l;nz/=l
    for(let k=0;k<9;k+=3){
     // Edges are worn: turn each corner a little towards the ball.
-    const qx=p[k],qy=p[k+1],qz=p[k+2]-lift,q=worn/Math.sqrt(qx*qx+qy*qy+qz*qz)
+    const qx=p[k],qy=p[k+1],bed=dx*qx+dy*qy,qz=p[k+2]-lift,q=worn/Math.sqrt(qx*qx+qy*qy+qz*qz)
     const ex=nx+q*qx,ey=ny+q*qy,ez=nz+q*qz,e=Math.sqrt(ex*ex+ey*ey+ez*ez)
     // The exposed break has more contrast than the dusty foot.
-    const top=Math.min(1,Math.max(0,p[k+2]/(.38*r)))
-    const t=.048+top*(tone*(.94+.1*nz)-.048)
+    const top=Math.min(1,Math.max(0,(p[k+2]-bed)/(.24*r)))
+    const t=.046+top*(tone+(.134-tone)*.7*Math.max(0,nz)**4-.046)
     vertex(s.x+qx,s.y+qy,s.z+p[k+2],ex/e,ey/e,ez/e,t*(1+warm),.985*t,t*(.97-1.5*warm))
    }
   }
@@ -222,7 +266,13 @@ function material(relief,sunlight,layers){
     #ifdef PHOTO_TILES
      // Fine dust softens the breaks in a rock face. Do not turn each
      // grain into a separate unlit facet at grazing incidence.
-     bump*=.48;
+     float settled=smoothstep(.7,.99,dot(normal,viewMatrix[2].xyz));
+     bump*=mix(.16,.031,settled);
+     // Powder on the flat tops retains the tonal texture of the
+     // surrounding fines, without turning the face into bumps.
+     vec2 sand=mat2(.8,-.6,.6,.8)*vStone.xy/1.5;
+     vec4 dust=tapSoil(sand,5.,max(0.,log2(max(.001,stoneStep)*420.)))-.5;
+     diffuseColor.rgb*=1.+settled*clamp(2.1*dust.a+.45*dust.r,-.33,.26);
     #endif
     normal=normalize(normal-bump+normal*dot(normal,bump));
     // Upward faces collect fines. The less dusty sides have a weaker
@@ -232,11 +282,14 @@ function material(relief,sunlight,layers){
      // A dusty fracture is porous. Reduce the brilliant side-facing
      // facets under low light without lifting unilluminated faces.
      float facing=max(0.,dot(normal,mat3(viewMatrix)*uSunSoil.xyz));
-     diffuseColor.rgb*=mix(.94,.32,smoothstep(.06,.59,facing));
+     diffuseColor.rgb*=mix(.95,.32,smoothstep(.06,.59,facing));
      stoneDust=mix(stoneDust,.94,.47);
+     float chips=.55;
+    #else
+     float chips=1.;
     #endif
-    diffuseColor.rgb*=1.+.6*(lump.w-.5*(1.-smoothstep(.006,.02,stoneStep)))
-     +.49*(coarse.w-.5*(1.-smoothstep(.002,.007,stoneStep)))+.42*(grain.w-.5*(1.-smoothstep(.0007,.0025,stoneStep)));`)
+    diffuseColor.rgb*=1.+chips*(.6*(lump.w-.5*(1.-smoothstep(.006,.02,stoneStep)))
+     +.49*(coarse.w-.5*(1.-smoothstep(.002,.007,stoneStep)))+.42*(grain.w-.5*(1.-smoothstep(.0007,.0025,stoneStep))));`)
   solarShader(sh,true);localLight(sh,m)
  }
  m.customProgramCacheKey=()=>'loose stones'
@@ -261,24 +314,26 @@ export function stoneField(scene,relief,sunlight,layers){
  let key='',queue=[],seen,checked=0,eye
  const pending=[]
  let batch=0,age=0,layout,groundId
- function candidates(tile){
+ function candidates(tile,sample){
   const x0=tile.i*TILE,y0=tile.j*TILE,list=[]
-  for(let i=x0;i<x0+TILE;i++)for(let j=y0;j<y0+TILE;j++)list.push(...stonesOf(i,j))
+  for(let i=x0;i<x0+TILE;i++)for(let j=y0;j<y0+TILE;j++)list.push(...sample(i,j))
   return list
  }
  function build(tile,w,density,height){
-  const list=[]
-  for(const s of tile.candidates??=candidates(tile)){
+  const list=[],embedded=mat.defines.PHOTO_TILES
+  const chips=embedded&&density>2&&Math.hypot((tile.i+.5)*TILE-eye.x,(tile.j+.5)*TILE-eye.y)<chipReach
+  const blocks=tile.candidates??=candidates(tile,stonesOf)
+  const nearby=chips?blocks.concat(tile.chips??=candidates(tile,chipsOf)):blocks
+  for(const s of nearby){
    const dx=s.x-eye.x,dy=s.y-eye.y,r2=dx*dx+dy*dy
-   if(!stoneScale(Math.sqrt(r2),s.d,density))continue
-   const z=height(s.x,s.y),d=Math.sqrt(r2+(z-eye.z)**2),scale=stoneScale(d,s.d,density)
+   if(!stoneScale(Math.sqrt(r2),s.d,density,chips))continue
+   const z=height(s.x,s.y),d=Math.sqrt(r2+(z-eye.z)**2),scale=stoneScale(d,s.d,density,chips)
    if(scale<.04)continue
    if(gone(w,s.x,s.y)||covered(w,s.x,s.y))continue
    // A few nearly buried fragments and some exposed splinters, keeping
    // the measured diameter law and the same centre in world space.
-   const embedded=mat.defines.PHOTO_TILES
-   const sunk=embedded?.26+1.42*(s.sunk-.30):s.sunk
-   const flat=embedded?s.flat*(.64+.36*s.long):s.flat
+   const sunk=embedded?.39+.84*(s.sunk-.30):s.sunk
+   const flat=embedded?s.flat*(.36+.43*s.long):s.flat
    list.push({...s,z,near:d,d:s.d*scale,sunk,flat})
   }
   pending.push({tile,...stoneMesh(list,height)})

@@ -157,17 +157,31 @@ void main(){
  vec3 chroma=c/max(1.e-12,y);
  vec3 colour=(x/(.78+x)+toe)*mix(chroma,vec3(1.),.8*smoothstep(.45,4.,x));
  if(emulsion){
-  float scale=filmGain;
+  // Bound adaptation in Earthlight. The day meter never reaches
+  // this limit. Preserve the relative falloff of the lamps.
+  float scale=min(filmGain,65536.);
   vec3 exposed=c*scale;
   float level=max(1.e-9,luminance(exposed));
   // When the foreground meter runs out of illuminated soil, let the
   // eye adapt to reflected light on the machinery. Still leave true
   // black alone, including the sky between the stars.
   float dark=smoothstep(112.,300.,scale);
-  float lift=pow(max(1.,mix(.105,.18,dark)/level),mix(.58,.80,dark));
+  float lift=pow(max(1.,mix(.105,.18,dark)/level),mix(film?.58:.68,.80,dark));
   exposed*=mix(1.,lift,smoothstep(1.e-7,1.e-6,y*(1.+19.*dark)));
+  // Small relief in reflected light is otherwise compressed twice, by
+  // visual adaptation and the toe. Use the same neighbours as the meter.
+  float shade=1.-smoothstep(.012,.06,level);
+  float relief=(y-local)/max(.0000001,y+local);
+  exposed*=1.+shade*clamp(.65*relief,-.31,.48);
   vec3 light=flare(uvFrame);
-  exposed/=pow(max(1.,luminance(exposed)/1.35),.36);
+  // Compress just the shoulder. Keep the metered soil and the
+  // bright centre of the solar image on their existing curves.
+  float peak=max(1.,luminance(exposed)/1.35);
+  exposed/=pow(peak,.49)*pow(max(1.,peak/2.),.217);
+  // In dim light the eye loses chromatic contrast before it loses
+  // luminance contrast. Weight by the original scene radiance.
+  float twilight=1.-smoothstep(.000002,.000025,y);
+  exposed=mix(exposed,vec3(luminance(exposed)),max(.75*twilight,.36*smoothstep(1400.,18000.,scale)));
   vec3 print=printFilm(exposed+light);
   // A few pixels away from the bright disc, neighbouring samples see
   // the same lens glow. Do not blur the exposed disc into a black sky.
@@ -177,6 +191,9 @@ void main(){
   vec3 farGlow=scatterAt(uvFrame,vec2(1.2,3.4),scale,core);
   print+=.218*(nearGlow-print)+.047*max(vec3(0.),farGlow-print);
   vec2 r=uvFrame-.5;
+  // The positive toe vanishes at zero. Preserve both the black sky
+  // and the slope at the measured mid-grey point.
+  print*=1.+(film?.155:.59)*(1.-smoothstep(.045,.23,luminance(print)));
   print*=1.-.24*dot(r,r);
   colour=sRGBTransferEOTF(vec4(print,1.)).rgb+toe*.32;
  }else if(film){

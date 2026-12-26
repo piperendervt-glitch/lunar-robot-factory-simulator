@@ -121,7 +121,16 @@ function traced(sh){
   .replace('getAmbientLightIrradiance( ambientLightColor )','(rayTile.w>0.&&rayMode.z>0.?rayAmbient:getAmbientLightIrradiance( ambientLightColor ))')
   .replace('#include <lights_fragment_maps>',`$&
    if(rayTile.w>0.){
-    if(rayDiffuse.a>0.)irradiance+=PI*rayDiffuse.rgb*rayDetail;
+    if(rayDiffuse.a>0.){
+     vec3 incident=PI*rayDiffuse.rgb*rayDetail;
+     #ifdef SHELL_OPTICS
+      // Limit rare bright secondary samples at a discontinuity in
+      // the quarter-density field. Leave earthshine untouched.
+      float meanGround=max(.00001,luminance(hemisphereLights[0].groundColor));
+      incident/=sqrt(1.+pow2(.73*luminance(incident)/meanGround));
+     #endif
+     irradiance+=incident;
+    }
     #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
     if(rayMode.x>0.){
      // The map still supplies the relief that the coarse ray missed.

@@ -6,10 +6,15 @@ import {microMap,ceramicPaint,ceramicNormal} from './microstructure.mjs'
 import {finishMode,photoFinish} from './photo-finish.mjs'
 import {surfaceMap} from './surface-map.mjs'
 import {manufactured} from './manufactured.mjs'
+import {buildFolds} from './fold-field.mjs'
+import {shellFinish} from './fold-optics.mjs'
 import {stoneDeposit} from './weathering.mjs'
 
 const span=.32
-export function foilHeight(u,v){
+// Keep the original, two-layer map for the orbital launcher, medium
+// preset and the unextended fallback. Lunar shells use fold-field.mjs.
+export {legacyHeight as foilHeight}
+function legacyHeight(u,v){
  const s=Math.sin
  return .0012*Math.abs(s(3*u-2*v+.7*s(4*v)))+
         .0006*Math.abs(s(5*u+7*v+s(2*u-3*v)))+
@@ -21,7 +26,7 @@ export function finishMap(n){
  const pixels=new Uint8ClampedArray(n*n*8),height=new Float32Array(n*n)
  const at=(x,y)=>(x+n)%n+n*((y+n)%n)
  const angle=2*Math.PI/n
- for(let y=0;y<n;y++)for(let x=0;x<n;x++)height[at(x,y)]=foilHeight(x*angle,y*angle)
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++)height[at(x,y)]=legacyHeight(x*angle,y*angle)
  for(let y=0;y<n;y++){
   // Fine grinding marks run along the first texture coordinate.
   const v=y*angle,line=Math.sin(47*v+Math.sin(11*v))
@@ -101,11 +106,31 @@ export function hardwareFinish(renderer,photos=[]){
  const debug={value:0},trial={value:-1}
  const ceramic={value:null}
  let size=256,graphics,limit=5,original,extended,filtered,filter=1
+ const shells=g=>g?.level==='high'||g?.level==='ultra'||g?.level==='photoreal'&&!!g.photoFinish
+ let worker,folds,combined,source
+ function selectFinish(){
+  const stock=mapped()?extended||original:original
+  if(!folds||!stock||!shells(graphics)){map.value=stock;return}
+  if(source!==stock){
+   combined?.dispose()
+   source=stock
+   const pixels=new Uint8Array(32*size*size)
+   pixels.set(stock.image.data)
+   pixels.set(folds,16*size*size)
+   combined=stock.clone()
+   combined.source=new T.Source({data:pixels,width:size,height:size,depth:8})
+   combined.needsUpdate=true
+  }
+  setFilter(combined,filter)
+  map.value=combined
+ }
  const stage=()=>size&&graphics?.photoFinish?limit:0
  const formed=g=>g?.level==='photoreal'&&!!g.photoFinish
  const weather=g=>g?.level==='photoreal'&&!!g.weathering
  const mapped=()=>size&&(stage()||weather(graphics))
  const mark=m=>{
+  if(size&&shells(graphics))m.defines.SHELL_OPTICS=1
+  else delete m.defines.SHELL_OPTICS
   if(size&&weather(graphics))m.defines.WEATHERED=1
   else delete m.defines.WEATHERED
  }
@@ -117,7 +142,7 @@ export function hardwareFinish(renderer,photos=[]){
  }
  function* prepareMaps(){
   if(!mapped()||extended)return
-  original=map.value??=finishMap(size)
+  original??=finishMap(size)
   const build=surfaceMap(original,true)
   for(;;){
    const start=performance.now()
@@ -127,6 +152,7 @@ export function hardwareFinish(renderer,photos=[]){
    if(part.done){
     extended=map.value=part.value
     setFilter(extended,filter)
+    selectFinish()
     break
    }
    yield
@@ -135,7 +161,7 @@ export function hardwareFinish(renderer,photos=[]){
  function selectMaps(){
   filter=stage()>=5?Math.min(16,renderer?.capabilities.getMaxAnisotropy()||1):1
   for(const photo of photos)setFilter(photo,filter)
-  if(original)map.value=mapped()?extended||original:original
+  if(original)selectFinish()
   setFilter(extended,filter)
   ceramic.value??=micro.value
   if(filter>1&&ceramic.value){
@@ -158,9 +184,12 @@ export function hardwareFinish(renderer,photos=[]){
  const prepare=m=>photoFinish(m,graphics,'paint')
  function detail(quality,textureLevel=2,g){
   const weatherChange=weather(g)!==weather(graphics)
-  const switchMode=finishMode(g)!==finishMode(graphics)||formed(g)!==formed(graphics)||weatherChange
+  const switchSurface=shells(g)!==shells(graphics)
+  const switchMode=switchSurface||finishMode(g)!==finishMode(graphics)||formed(g)!==formed(graphics)||weatherChange
   const n=[0,128,256,512][quality]
   const changed=!!size!==!!n
+  // Presets can share a texture size. Keep both base maps and their
+  // uniform identities alive across toggles at fixed resolution.
   const resize=n!==size
   size=n
   if(changed||switchMode){
@@ -177,6 +206,18 @@ export function hardwareFinish(renderer,photos=[]){
    }
   }
   minLOD.value=[2,1,0,0][textureLevel]
+  if(resize){
+   worker?.terminate()
+   worker=folds=source=null
+   combined?.dispose()
+   combined=null
+  }
+  if(n&&shells(g)&&!worker&&!folds)worker=buildFolds(n,data=>{
+   folds=data
+   worker=null
+   selectFinish()
+   if(typeof __QA__!=='undefined'&&__QA__)performance.mark('folds ready')
+  })
   if(!resize){
    if(switchMode)selectMaps()
    return
@@ -184,7 +225,7 @@ export function hardwareFinish(renderer,photos=[]){
   // Programs may be reused after switching back to a previous preset.
   for(const old of new Set([map.value,original,extended,micro.value,ceramic.value,filtered]))old?.dispose()
   original=extended=filtered=null
-  map.value=size?finishMap(size):null
+  original=map.value=size?finishMap(size):null
   ceramic.value=micro.value=size?microMap(size):null
   selectMaps()
   for(const m of materials){
@@ -234,7 +275,8 @@ export function hardwareFinish(renderer,photos=[]){
    sh.uniforms.uTrialWear=trial
   }
   if(!size)return
-  map.value??=finishMap(size)
+  original??=finishMap(size)
+  selectFinish()
   if(!micro.value){
    micro.value=ceramic.value??=microMap(size)
    selectMaps()
@@ -275,6 +317,7 @@ export function hardwareFinish(renderer,photos=[]){
    }
    manufactured(sh,stage(),pressed,topcoat,weather(graphics))
   }
+  if(shells(graphics))shellFinish(sh,stage()>=3)
  }
  const api={detail,panel,compile,stone,prepare,stage,prepareMaps,pressed:()=>formed(graphics)}
  if(typeof __QA__!=='undefined'&&__QA__)api.manufacture=({debug:view=0,stage:level=5,wear=-1})=>{

@@ -7,6 +7,7 @@ import {drawHabitat,ports,foot} from './habitat-hardware.mjs'
 import {below,shaft,outerFace,openTrench,cutFaces,rise,shaftFrame,cutter} from './underground-view.mjs'
 import {weldAngle,weldHead,weldCart} from './rigid-view.mjs'
 import {glow} from './metal-view.mjs'
+import {buildingLevel,dustFoot} from './building-finish.mjs'
 
 const key=p=>[p.kind,p.x,p.y,p.z,p.rot,p.material,p.level,p.sand,p.broken,p.hole,p.bottom,p.window,p.feet,p.outer,p.approach,
  p.shell,p.method,p.depth,p.surface,p.support,p.use,p.proof>0,p.proven,p.entryFace,p.installing].join(',')
@@ -168,7 +169,7 @@ export function townView(scene,metal=newPaint(),gain=1){
    preview.add(new T.LineSegments(new T.BufferGeometry().setFromPoints(lines),ruler))
   }
  }
- return (w,q,eye={x:0,y:0,z:0},ground,firstPerson,hooks)=>{
+ return (w,q,eye={x:0,y:0,z:0},ground,firstPerson,hooks,graphics)=>{
   occupants(w,eye,ground,firstPerson)
   plan(q,ground)
   const job=w?.lineWork?.town?w.lineWork:null,bay=job?.bays[0]
@@ -189,8 +190,9 @@ export function townView(scene,metal=newPaint(),gain=1){
    }
    return a
   }
+  const span=buildingLevel(graphics,0)>0?4:12
   function queue(p){
-   const x=Math.floor(p.x/12),y=Math.floor(p.y/12),a=plot(x*4096+y)
+   const x=Math.floor(p.x/span),y=Math.floor(p.y/span),a=plot(x*4096+y)
    a.list.push(p)
   }
   for(const p of w?.buildings||[]){
@@ -249,11 +251,19 @@ export function townView(scene,metal=newPaint(),gain=1){
   }
   for(const id of seen){
    const a=plots.get(id),{list,root}=a,p=list[0]
-   const near=Math.hypot(p.x-eye.x,p.y-eye.y,p.z-(eye.z??0))<(a.near?29:25)
-   if(a.near===near&&a.members?.length===list.length&&list.every((p,i)=>sameMember(p,a.members[i])))continue
-   clear(root)
-   insert(root,metal,glass,near,g=>{for(const p of list)drawMember(p,near,g)})
-   Object.assign(a,{near,members:list.map(member)})
+   const d=Math.hypot(p.x-eye.x,p.y-eye.y,p.z-(eye.z??0)),skin=buildingLevel(graphics,d,a.skin)
+   const near=skin<0?d<(a.near?29:25):skin===2
+   if(a.skin!==skin||a.near!==near||a.members?.length!==list.length||!list.every((p,i)=>sameMember(p,a.members[i]))){
+    clear(root)
+    // Use the procedural panel pattern only on the plain distant walls.
+    // Nearby covers have their own seams, fasteners and identification plate.
+    const detailed=skin<0?near:skin===0&&list.some(p=>p.kind==='wall')
+    insert(root,metal,glass,detailed,g=>{
+     for(const p of list)drawMember(p,near,g,false,skin)
+    })
+    Object.assign(a,{near,skin,members:list.map(member)})
+   }
+   if(skin===2)dustFoot(root.children[0].geometry,w,p,p.z-.10)
   }
   const visible=w?.habitats||[]
   const pending=assembling&&!visible.some(h=>h.x===build.x&&h.y===build.y)
@@ -261,20 +271,25 @@ export function townView(scene,metal=newPaint(),gain=1){
    installing:['assemble','weld'].includes(job.phase)}:null
   for(const h of pending?[...visible,frame]:visible){
    const a=plot('h'+h.id),{root}=a,open=ports(h,w.habitats)
-   const near=Math.hypot(h.x-eye.x,h.y-eye.y,h.z-(eye.z??0))<(a.near?30:25)
+   const d=Math.hypot(h.x-eye.x,h.y-eye.y,h.z-(eye.z??0)),skin=buildingLevel(graphics,d,a.skin)
+   const near=skin<0?d<(a.near?30:25):skin===2
    const face=shaft(h)?outerFace(h,visible):h.rot
    const c=w.chipStore,tins=c?.x===h.x&&c.y===h.y?c.vault?.length:0
    const dial=h.shell==='iron'?Math.min(16,Math.round((h.pressure||0)/10)):0
    const k=[key(h),open.join(),h.inflate>0,face,tins,dial].join('/')
-   if(k!==a.k||a.near!==near){
+   if(k!==a.k||a.near!==near||a.skin!==skin){
     clear(root)
     root.position.set(h.x,h.y,h.z)
-    const part={...h,x:0,y:0,z:0,bottom:(h.bottom??h.z-.1)-h.z,feet:h.feet?.map(z=>z-h.z),face,tins,dial,
+    const part={...h,x:0,y:0,z:0,bottom:(h.bottom??h.z-.1)-h.z,feet:h.feet?.map(z=>z-h.z),face,tins,dial,skin,
      surface:below(h)?h.surface-h.z:0}
     insert(root,metal,glass,near,g=>drawHabitat(part,open,near,g))
     if(h===frame)for(const node of root.children)bottomUp(node.geometry)
     a.pad=mesh(root,pack(()=>foot(part,near)),metal)
-    Object.assign(a,{near,k})
+    Object.assign(a,{near,k,skin})
+   }
+   if(skin===2&&!below(h)){
+    dustFoot(root.children[0].geometry,w,h,-.1)
+    dustFoot(a.pad.geometry,w,h,-.1)
    }
    if(h===frame){
     const f=job.phase==='assemble'?job.q:1

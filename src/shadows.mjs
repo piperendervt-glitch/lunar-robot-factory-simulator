@@ -90,26 +90,27 @@ const filters=`
   // B-spline reconstruction has unit weight and a continuous gradient.
   float width=max(radius.x*size.x,radius.y*size.y);
   float closeLight=0.;
+  vec2 f=fract(p.xy*size)-.5;
   if(width<2.){
-   vec2 f=fract(p.xy*size)-.5;
    vec3 x=vec3(.5*(.5-f.x)*(.5-f.x),.75-f.x*f.x,.5*(.5+f.x)*(.5+f.x));
    vec3 y=vec3(.5*(.5-f.y)*(.5-f.y),.75-f.y*f.y,.5*(.5+f.y)*(.5+f.y));
    for(int j=0;j<3;j++)for(int i=0;i<3;i++){
     vec2 tap=(vec2(float(i),float(j))-1.-f)/size;
     closeLight+=x[i]*y[j]*step(blockerGap(tex,p,tap),.004);
    }
-   if(width<=1.)return closeLight;
   }
   // Opposite points in equal-area annuli. Keep the pattern fixed to
   // the light. The old screen-space rotation made straight edges grainy.
   float n=sunDisk.w>2.5?6.:4.;
   vec2 ray=vec2(.92387953,.38268343);
   float sum=0.;
-  for(int i=0;i<6;i++){
-   if(float(i)>=n)break;
-   vec2 tap=radius*ray*sqrt((float(i)+.5)/n);
-   sum+=solarTap(tex,p,size,tap)+solarTap(tex,p,size,-tap);
-   ray=mat2(.362375,.932032,-.932032,.362375)*ray;
+  if(width>1.){
+   for(int i=0;i<6;i++){
+    if(float(i)>=n)break;
+    vec2 tap=radius*ray*sqrt((float(i)+.5)/n);
+    sum+=solarTap(tex,p,size,tap)+solarTap(tex,p,size,-tap);
+    ray=mat2(.362375,.932032,-.932032,.362375)*ray;
+   }
   }
   return mix(closeLight,sum/(2.*n),smoothstep(1.,2.,width));
  }
@@ -281,7 +282,7 @@ export function contactField(){
     if(q<1)values[j*size+i]=Math.max(values[j*size+i],Math.round(255*k*(1-q)**2))
    }
  }
- function update(w,goal,fleet,active){
+ function update(w,goal,fleet,active,structures=false){
   values.fill(0)
   origin.set(Math.round(goal.x),Math.round(goal.y))
   if(active){
@@ -300,6 +301,20 @@ export function contactField(){
      imprint(p.x,p.y,p.z-.16-ground(p.x,p.y,w),.113,.93)
     }
     imprint(o.position.x,o.position.y,o.position.z-ground(o.position.x,o.position.y,w),.56,.47)
+   }
+   if(structures){
+    // Match the four actual bearings of the plinth. The saved feet
+    // start at the south-west corner, independently of the door.
+    function footing(p,d,r){
+     if(!p.feet||Math.abs(p.x-goal.x)>10||Math.abs(p.y-goal.y)>10)return
+     for(let i=0;i<4;i++){
+      const x=p.x+(i===1||i===2?d:-d),y=p.y+(i<2?-d:d)
+      if(Number.isFinite(p.feet[i]))imprint(x,y,p.feet[i]-ground(x,y,w),r,.92)
+     }
+    }
+    for(const p of w.buildings||[])if(p.kind==='base'||p.kind==='pile'||p.kind==='crane')
+     footing(p,p.kind==='pile'?.917:.824,p.kind==='pile'?.11:.23)
+    for(const p of w.habitats||[])footing(p,.785,.24)
    }
    const f=w.fission
    if(f?.modules)for(const x of [-.46,.46])for(const y of [-.46,.46])imprint(f.x+x,f.y+y,0,.12)

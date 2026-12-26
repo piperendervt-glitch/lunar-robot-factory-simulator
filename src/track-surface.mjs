@@ -193,15 +193,22 @@ export function bootSteps(w,centre,range){
  return out
 }
 
-// A low shoulder with chipped, partially overlapping clods. Distances
-// are in metres. Use the imprint's local coordinates, never frame noise.
+// A shallow spill of soil with offset clumps. Cross cell boundaries
+// continuously and leave gaps where displaced fines simply slumped.
 function shoulder(edge,along,seed){
- const t=along*47,k=Math.floor(t),f=t-k
- let hash=Math.imul(k^seed,0x6c8e9cf5)
- hash=Math.imul(hash^(hash>>>16),0x7feb352d)
- const h=(hash&1023)/1024,jitter=((hash>>>10)&255)/255-.5
- const mound=clamp(1-((edge-.004-.01*h)/.010)**2-((f-.5-.3*jitter)/.63)**2)
- return .1*clamp(1-((edge-.004)/.011)**2)+(.1+.34*h*h)*mound
+ const t=along*34,k=Math.floor(t)
+ let crest=0
+ for(let j=k-1;j<=k+1;j++){
+  let hash=Math.imul(j+seed*37,0x6c8e9cf5)
+  hash=Math.imul(hash^(hash>>>16),0x7feb352d)
+  const h=(hash&255)/255,offset=(hash>>>8&255)/255
+  const width=.31+.62*(hash>>>16&255)/255
+  const s=(t-j-.07-.86*offset)/width
+  const v=(edge-.003-.011*(hash>>>24)/255)/(.006+.009*width)
+  const mound=clamp(1-s*s-v*v+.58*s*v)
+  crest=Math.max(crest,(.035+.285*h*h)*mound*mound)
+ }
+ return .058*clamp(1-((edge-.004)/.012)**2)+crest
 }
 // Coordinates measured from the sole centre. Nine pairs of slanted
 // lugs, 31.5 mm apart, share the cut of boot() in suit-limbs.mjs.
@@ -214,7 +221,8 @@ export function soleHeight(x,y,step,load){
  const wear=load?Math.sin(48*x-61*y+load.phase):0
  const edge=cut+crumbs*.005+wear*.006
  if(edge>.025)return 0
- const lip=edge>-.007?1.93*shoulder(edge,a>b?y:x,step+(x*y<0?31:0)):0
+ // Use continuous coordinates on each shoulder, including the toe.
+ const lip=edge>-.008?1.63*shoulder(edge,a>b?y:x,step+(a>b?(x<0?31:71):(y<0?113:157))):0
  const j=Math.round((x+.128)/.0315)
  const w=.078-.016*((j-4)/4)**4
  const offset=x+.128-.0315*j-.151*(Math.abs(y)-.51*w)

@@ -435,6 +435,7 @@ fn luma(c:vec3f)->f32{return dot(c,vec3f(.2126,.7152,.0722));}
  // first iteration follows geometry alone, later ones the smoothed light.
  let open=level.x==1u;
  let tolerance=.45+3.*young;
+ let floorLight=max(1e-8,2e-4*f.light.x+.02*f.earthLight.x);
  let shine=smoothstep(.06,.42,rough);
  let core=array<f32,3>(.375,.25,.0625);
  var a=vec3f(0.);var wa=0.;
@@ -458,12 +459,12 @@ fn luma(c:vec3f)->f32{return dot(c,vec3f(.2126,.7152,.0722));}
   // Sunlight past the terrain: only the finest step, to keep its edge.
   if(level.x==1u||(x==0&&y==0)){v+=w*source[3u*j+2u].x;wv+=w;}
   let da=source[3u*j];
-  let kd=w*select(exp(-abs(luma(da.rgb)-la)/(tolerance*(la+luma(da.rgb))+2e-4*f.light.x)),1.,open);
+  let kd=w*select(exp(-abs(luma(da.rgb)-la)/(tolerance*(la+luma(da.rgb))+floorLight)),1.,open);
   a+=kd*da.rgb;wa+=kd;
   let db=source[3u*j+1u];
   if(db.a>0.&&glossy.a>0.){
    let same=1.-smoothstep(.02,.16,abs(roughOf(s)-rough));
-   let kg=w*same*select(shine,1.,x==0&&y==0)*select(exp(-abs(luma(db.rgb)-lb)/((.4+2.*young)*(lb+luma(db.rgb))+2e-4*f.light.x)),1.,open);
+   let kg=w*same*select(shine,1.,x==0&&y==0)*select(exp(-abs(luma(db.rgb)-lb)/((.4+2.*young)*(lb+luma(db.rgb))+floorLight)),1.,open);
    b+=kg*db.rgb;wb+=kg;
   }
  }}

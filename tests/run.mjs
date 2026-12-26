@@ -2176,6 +2176,7 @@ await import('./steady65.mjs')
 await import('./stones65.mjs')
 await import('./photo71.mjs')
 await import('./photo74.mjs')
+await import('./photo75.mjs')
 // Run the comparison requiring the original survey after the self-contained
 // checks. Missing or mismatched survey data still fails the entire suite.
 await import('./ryugu-shape.mjs')

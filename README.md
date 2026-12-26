@@ -32,6 +32,7 @@ The 3D view needs WebGL 2 with HDR. Without them the game explains why and shows
 - Later, open **Power → Solar park** to compare shadows and build [rows of 34 m tracking arrays](docs/park67.md).
 - See how [low sunlight reveals lunar soil, tracks and stones](docs/photo71.md) in the ground rendering comparison.
 - [Moon dust, footprints and glare](docs/photo74.md) compares ground detail, film response and rendering times across quality settings.
+- [Thermal blankets and exterior panels](docs/photo75.md) compares lander and building materials, visibility in shadow and rendering costs.
 
 Too many buttons? Press **Leave it to us**, bottom left, and pick a whole job. Not sure what to do next? Press **Ask Mission Control** (Y). The [player guide](docs/manual.md) covers everything else, from metal parts and solar cells to crews, seed factories and Ryugu.
 

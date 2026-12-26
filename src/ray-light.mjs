@@ -7,6 +7,9 @@ import {FEATURES,visible,diffuse,glossy,temporal,spatial,classify,arrange,penumb
 // Lighting traced on the WebGPU device and read by the WebGL shaders of the
 // same frame. The raster picture stays the picture: rays only answer how
 // much sunlight, indirect light and reflected light reaches each point.
+export function radianceCut(previous,current){
+ return Math.abs(current-previous)>.25*Math.max(.001,current,previous)
+}
 export const rayUniforms={
  rayAtlas:{value:null},rayTile:{value:new T.Vector4()},rayScale:{value:new T.Vector2(1,1)},rayAmbient:{value:new T.Vector3()},rayMode:{value:new T.Vector3()}
 }
@@ -120,11 +123,16 @@ export function rayLight(renderer){
   words.set([W,H,w,h],52)
   const eye=[e[12],e[13],e[14]]
   // A cut to another view has no usable past.
-  if(v.last&&Math.hypot(...eye.map((x,k)=>x-v.last.eye[k]))>3)v.history=0
+  // A cut across sunrise or a time skip must invalidate the *unlit*
+  // half of the chequerboard too. Otherwise old daytime rays, even
+  // those outside the current picture, survive the long night exposure.
+  const beam=light.sunlight[0]
+  if(v.last&&(Math.hypot(...eye.map((x,k)=>x-v.last.eye[k]))>3||
+   radianceCut(v.last.beam,beam)))v.history=0
   words.set([v.index,Math.min(v.history,state.history),features,state.debug||0],56)
   words.set([...(v.grid??[w,h]),state.scale<.34?2:state.scale<.39?4:state.samples,turn],60);v.grid=[w,h]
   u.set([...light.below,0],64);u.set([...light.around,0],68)
-  v.last={clip,eye}
+  v.last={clip,eye,beam}
  }
  // Returns false when the previous lighting method has to be used.
  function frame(scene,camera,W,H,light,{eye=0,headset=false,turn=0}={}){

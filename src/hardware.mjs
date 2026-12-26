@@ -48,37 +48,47 @@ function descent(s){
  R([-1.76,.8*s,.311],[-1.06,y,.311],.026,P,8)
  X(-1.31,y+s*.062,.31,.018,.91,Z,8)
 }
-function propulsion(){
+function propulsion(jacket){
  // Axial coordinates in this group run from the vacuum bell towards the payload.
  along([0,0,1.61],[1,0,1.61],()=>{
   const ring=(path,col)=>lathe(path,col,40)
-  group([0,0,-9.6],0,()=>bell(.983,1.23,32))
-  for(let [x,r] of [[-9.36,.925],[-9.18,.875],[-8.84,.73],[-8.53,.51]])
-   lathe([[x-.02,r-.014],[x-.02,r+.022],[x+.02,r+.01],[x+.02,r-.04]],Z,32)
+  if(jacket)jacket.nozzle()
+  else{
+   group([0,0,-9.6],0,()=>bell(.983,1.23,32))
+   for(let [x,r] of [[-9.36,.925],[-9.18,.875],[-8.84,.73],[-8.53,.51]])
+    lathe([[x-.02,r-.014],[x-.02,r+.022],[x+.02,r+.01],[x+.02,r-.04]],Z,32)
+  }
   ring([[-8.29,.34],[-8.22,.44],[-7.95,.48]],'edb84d')
   ring([[-8.245,.411],[-8.245,.47],[-8.17,.47],[-8.17,.445]],S)
   ring([[-8.04,0],[-8.04,.63],[-7.82,1.026]],D)
   ring([[-7.82,1.026],[-7.73,1.28],[-7.6,1.48]],P)
   // Insulation seams and two painted registration bands share edges, with
   // no second cylinder behind the skin.
+  if(jacket)jacket.aft()
   let at=-7.6
   for(let [end,color] of [[-7.49,D],[-6.75,W],[-6.68,S],[-6.37,O],[-6.315,W],[-6.25,'edb84d'],[-6.03,W],[-5.965,P],[-3.73,'f3f1e8'],[-3.68,Z],[-3.43,W],[-3.33,S]]){
-   if(detailed&&end===-3.73)fittings.barrelWrap()
+   if(jacket&&end<=-5.965)continue
+   if(detailed&&end===-3.73)fittings.barrelWrap(jacket?.centre)
    else ring([[at,1.48],[end,1.48]],color)
    at=end
   }
   ring([[-3.33,1.48],[-3.33,0]],D)
   for(let j=0;j<8;j++)group([0,0,0],j*pi/4,()=>{
-   for(let sign of both)R([.43,sign*.14,-8.22],[1.31,sign*.44,-7.685],.045,S,8)
+   for(let sign of both){
+    const a=[.43,sign*.14,-8.22],b=[1.31,sign*.44,-7.685]
+    if(jacket)jacket.strut(a,b)
+    else R(a,b,.045,S,8)
+   }
    if(j%2){
     // Pressurant bottles held in saddles between the members of the thrust cone.
     group([1.13,0,-8.02],0,()=>{
-     if(detailed){
+     if(jacket)jacket.bottle(j)
+     else if(detailed){
       lathe([[-.328,0],[-.307,.102],[-.234,.18],[-.14,.2]],'989491',10)
       fittings.wrap([[-.14,.2],[-.083,.2],[0,.2],[.05,.2],[.116,.2],[.16,.2]],10,.009)
       lathe([[.16,.2],[.229,.18],[.304,.09],[.322,0]],'bdc4c8',10)
      }else lathe([[-.328,0],[-.307,.102],[-.234,.18],[-.14,.2],[.16,.2],[.229,.18],[.304,.09],[.322,0]],'edb84d',10)
-     C(0,0,0,.205,.059,D,10)
+     if(!jacket)C(0,0,0,.205,.059,D,10)
      C(0,0,-.324,.06,.07,P,8)
     })
     R([1.13,0,-8.368],[.58,0,-8.368],.033,P,8)
@@ -106,13 +116,14 @@ function propulsion(){
   })
   // Three-axis RCS block with recessed throat plates and flared exits.
   tilt([0,0,1.61],1.125*s,()=>{
+   const n=jacket?16:10
    B(-7.16,0,1.507,.434,.406,.196,D,.052,.023)
    B(-7.16,0,1.578,.442,.36,.09,'edb84d',.03)
    for(let k of both){
-    along([-7.16,k*.326,1.542],[-7.16,k*.2,1.542],h=>bell(.078,h,10))
-    along([-7.16+k*.092,0,1.764],[-7.16+k*.092,0,1.62],h=>bell(.074,h,10))
+    along([-7.16,k*.326,1.542],[-7.16,k*.2,1.542],h=>bell(.078,h,n))
+    along([-7.16+k*.092,0,1.764],[-7.16+k*.092,0,1.62],h=>bell(.074,h,n))
    }
-   along([-6.805,0,1.54],[-6.95,0,1.54],h=>bell(.082,h,10))
+   along([-6.805,0,1.54],[-6.95,0,1.54],h=>bell(.082,h,n))
   })
  }
  // A rigid bracket carries the floodlight clear of the cargo door hinge.
@@ -270,8 +281,8 @@ export function cargoJib(){
 export function cargoLine(){
  for(const s of both)C(.086*s,0,-.5,.01,1,P,6)
 }
-export function ship(){
- propulsion()
+export function ship({jacket}={}){
+ propulsion(jacket)
  // The bottom of the payload barrel is a stationary keel. The other sectors
  // travel with the doors, leaving a through opening for the vehicle lift.
  group([0,0,1.61],0,()=>skin(-3.33,-.31,1.48,pi-.628,1.256,P))

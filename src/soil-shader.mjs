@@ -6,6 +6,14 @@ export const reliefFunctions=`
  vec4 tapSoil(vec2 uv,float layer,float lod){
   return textureLod(uStrata,vec3(uv,layer),lod);
  }
+ // Approximate the long footprint of a grazing ray by two narrower
+ // samples along the ray. Preserve contrast across it, where an
+ // isotropic lookup at the same area blurred the sides of each pit.
+ vec4 rakeSoil(vec2 uv,float layer,float lod,vec2 along,float rake){
+  vec2 d=along*rake;
+  float level=max(0.,lod-.5*rake);
+  return .5*(tapSoil(uv+d,layer,level)+tapSoil(uv-d,layer,level));
+ }
  vec4 readGround(sampler2D img,vec2 p){
   return texture(img,p);
  }
@@ -73,17 +81,30 @@ export const reliefSurface=`
    uv=intercept(uv,0.,lod,eye,.032/12.8,loose);
    dustUV=intercept(dustUV,5.,micro,vec3(turn*eye.xy,eye.z),.007/1.5,loose);
   #endif
-  vec4 reg=tapSoil(uv,0.,lod)-.5;
+  float rake=1.-smoothstep(.2,.58,eye.z);
+  vec2 along=.34*width*eye.xy*inversesqrt(max(.035,abs(dot(eye,plane))));
+  vec4 reg=rakeSoil(uv,0.,lod,along/12.8,rake)-.5;
   vec4 dust=tapSoil(dustUV,5.,micro)-.5;
   vec2 coarse=reg.gb*.6,small=dust.gb*turn*.6;
   vec2 slope=coarse+.62*small;
-  float rise=incidence/(max(.08,loose)*mix(.88,1.17,smoothstep(.011,.033,incidence)));
-  float cover=sunlit(uv,0.,lod,rise,uSunSoil.xy);
-  float fineCover=sunlit(dustUV,5.,micro,rise+.45*dot(coarse,uSunSoil.xy),turn*uSunSoil.xy);
-  float visible=cover*mix(.28-.15*smoothstep(.011,.033,incidence),1.,fineCover);
+  // At low light angles horizons change more quickly than albedo.
+  // Increase the support of their two moments before reconstructing
+  // visibility, especially where one pixel covers several clods.
+  float shallow=(1.-smoothstep(.026,.062,incidence))*smoothstep(.003,.009,width);
+  // At grazing incidence it is the higher, sunward facing subfacets
+  // which carry most of the irradiance of the footprint. Use the
+  // projected slope variance at this resolution, not a fixed fill.
+  float spread=.018*shallow*(1.-smoothstep(.01,.028,incidence));
+  float effective=.5*(incidence+sqrt(incidence*incidence+spread*spread));
+  float rise=effective/(max(.08,loose)*mix(.88,1.17,smoothstep(.011,.033,incidence)));
+  float cover=sunlit(uv,0.,lod+1.23*shallow,rise,uSunSoil.xy);
+  float fineCover=sunlit(dustUV,5.,micro+.8*shallow,rise+(.45-.26*shallow)*dot(coarse,uSunSoil.xy),turn*uSunSoil.xy);
+  float visible=cover*mix(.28-.15*smoothstep(.011,.033,incidence)+.21*shallow,1.,fineCover);
   soilSun=printRelief.w*mix(1.,visible,loose);
   // Progressively overlap mirrored patches of the same material.
-  vec2 q=turn*p/25.6+.21;
+  // Slumps displace material along the local gradient of the bed.
+  // Vary the lip on the centimetre scale at fixed world coordinates.
+  vec2 q=turn*(p+.24*loose*coarse)/25.6+.21;
   vec4 a=tapSoil(vec2(-q.x,q.y),0.,max(0.,lod-1.))-.5;
   vec4 b=tapSoil(turn*q*.5+.47,0.,max(0.,lod-2.))-.5;
   vec4 c=tapSoil(turn*turn*vec2(q.x,-q.y)*.25+.71,0.,max(0.,lod-3.))-.5;
@@ -98,13 +119,20 @@ export const reliefSurface=`
   // and the survey. Suppress sub-pixel facets on these enlarged copies.
   vec4 bankSlope=tapSoil(vec2(-q.x,q.y),0.,max(1.95,lod-1.))-.5;
   float bankLight=dot(bankSlope.gb*vec2(-1.,1.)*turn,uSunSoil.xy);
-  float mask=clamp(1.+lowView*(2.4*dot(patchSlope,uSunSoil.xy)+16.*bankLight+1.64*b.r+1.4*c.r),.12,1.);
-  soilSun*=mix(1.,mask,loose);
+  // A raking line of sight exposes the sides of clumps that overlap
+  // a long rim. Vary the return with the cross-track slope, retaining
+  // its sign symmetry for the opposite viewing direction.
+  float sideSlope=abs(dot(patchSlope,vec2(-eye.y,eye.x)));
+  float sides=2.4*(.042-min(.28,sideSlope));
+  float mask=clamp(1.+lowView*(1.6*dot(patchSlope,uSunSoil.xy)+sides+13.5*bankLight+1.78*b.r+1.65*c.r),.12,1.);
+  // Where unresolved horizon variation already dominates, only the
+  // resolved part of the enlarged banks contributes a further shadow.
+  soilSun*=mix(1.,mask,loose*(1.-.68*shallow));
   // Sun-facing banks expose sharp edges otherwise hidden at grazing
   // incidence. Keep this intermediate population in the filtered band.
   float bank=smoothstep(.065,.128,incidence);
-  vec4 sand=tapSoil(turn*dustUV*.36+.57,5.,max(0.,micro-1.47))-.5;
-  tone+=bank*(5.64*sand.a+2.54*reg.a+2.52*dust.a);
+  vec4 sand=rakeSoil(turn*dustUV*.36+.57,5.,max(0.,micro-1.47),turn*turn*along*.24,rake)-.5;
+  tone+=bank*(6.25*sand.a+2.57*reg.a+2.52*dust.a);
   // Partly buried clods at 2.78 times the fine scale bridge the gap
   // to loose geometry. Only the sharp raised edges occlude the fines.
   float crumb=smoothstep(.09,.28,length(sand.gb))*smoothstep(.01,.18,sand.a);
@@ -116,9 +144,9 @@ export const reliefSurface=`
   float chips=smoothstep(-.04,.21,dust.a+.5*reg.a);
   soilSun+=.11*chips*flatten*(1.-soilSun);
   diffuseColor.rgb*=1.-.24*lowView;
-  grit.xy=(loose*slope+printRelief.xy)/.34;
+  grit.xy=(loose*(1.-.41*shallow)*slope+printRelief.xy)/.34;
   float face=dot(slope+.014*tg,uSunSoil.xy);
   soilReturn=clamp(1.+9.*face+.52*reg.r-.25*tr,.39,1.94);
-  diffuseColor.rgb*=max(.2,1.+tone*(.5+.55*loose)+printRelief.z);
+  diffuseColor.rgb*=max(.2,1.+tone*(.5+.55*loose)*(1.-.26*shallow)+printRelief.z);
  }
 `

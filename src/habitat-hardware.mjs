@@ -6,6 +6,7 @@ import {quarter} from './building-space.mjs'
 import {quilt,clothCrown,foldedPod} from './fabric-view.mjs'
 import {rigidCrown} from './rigid-view.mjs'
 import {drawShaft,shaft,fitOut,surfaceFit,below,outerFace} from './underground-view.mjs'
+import {skirt} from './building-finish.mjs'
 
 const pi=Math.PI,sides=[-1,1],edge='586574',metal='bdc4c8',light='f2f0e6',dark='242d38',
  ochre='e9ae42',orange='dc602c',sea='327d8c',chalk='ddd7cb',rubber='1b2732'
@@ -35,12 +36,15 @@ export function ports(h,list){
 }
 
 export function foot(h,near){
- B(0,0,-.04,1.96,1.96,.08,'988679',.115)
+ B(0,0,-.04,1.96,1.96,.08,h.skin>=0?'898989':'988679',.115)
  for(const i of sides){
   for(const j of sides){
    const heel=h.feet?.[j<0?i<0?0:1:i>0?2:3]
    const dz=Math.max(.1,h.z-(heel??h.bottom??h.z-.5))
-   B(.785*i,.785*j,-dz-.012,.357,.357,.061,'ad9988',.04)
+   if(h.skin>0){
+    B(.785*i,.785*j,-dz-.03,.357,.357,.097,'8d8c89',.04)
+    if(near)skirt(.785*i,.785*j,-dz,.179)
+   }else B(.785*i,.785*j,-dz-.012,.357,.357,.061,'ad9988',.04)
    C(.785*i,.785*j,-dz/2,.112,dz,metal,8)
    C(.785*i,.785*j,-.095,.145,.047,edge,8)
   }
@@ -51,7 +55,8 @@ export function foot(h,near){
 }
 
 export function hatch(open,near,h){
- const c=h.kind==='lock'?orange:sea,hoop=h.kind!=='pod'
+ const c=h.skin>=0?h.kind==='lock'?dark:'8a949d':h.kind==='lock'?orange:sea,hoop=h.kind!=='pod'
+ const grip=h.skin>=0?'bc8260':orange
  // The cloth is cut around a rectangular coaming. Fill the remaining
  // annulus of a tunnel end with two accurately curved cheeks.
  for(const i of sides){
@@ -73,19 +78,25 @@ export function hatch(open,near,h){
   }
   B(.894,.397*i,1.1,.201,.061,1.527,c)
   B(.892,0,1.1+.773*i,.2,.786,.049,edge)
-  B(.786,.394*i,1.1,.026,.035,1.532,ochre)
+  B(.786,.394*i,1.1,.026,.035,1.532,h.skin>=0?metal:ochre)
   for(const s of sides)B(.906,.203*s,1.1+.797*i,.137,.399,.084,edge)
   if(hoop)B(.91,0,1.1+.869*i,.142,.35,.102,edge)
  }
  if(!open){
   B(.924,0,1.1,.055,.746,1.52,dark,.017)
   for(const s of sides){
-   B(.924+.037*s,0,1.1,.036,.701,1.457,chalk,.012)
-   if(near){
+   B(.924+.037*s,0,1.1,.036,.701,1.457,h.skin>=0?'d4d6d6':chalk,.012)
+   if(near||h.skin===1){
     const x=.924+.055*s
     B(x,0,1.44,.018,.501,.304,c)
     B(x+s*.012,0,1.44,.012,.418,.22,dark)
-    B(x+s*.014,0,1.44,.012,.324,.158,'203b4a')
+    B(x+s*.014,0,1.44,.012,.324,.158,h.skin>=0?'112333':'203b4a')
+    if(!near){
+     B(x,0,1.012,.018,.367,.247,dark)
+     tilt([x+s*.016,0,.987],s*.5,()=>B(0,0,0,.008,.193,.034,grip))
+     B(x,0,.697,.018,.321,.107,edge)
+     continue
+    }
     for(const i of sides){
      B(x+s*.006,.277*i,1.143,.012,.026,1.21,'a8adaf')
      for(const z of [.525,1.014,1.605]){
@@ -94,7 +105,7 @@ export function hatch(open,near,h){
      }
     }
     for(let j=0;j<5;j++)B(x+s*.009,0,.651+j*.023,.019,.323,.012,edge)
-    B(x,0,.582,.009,.548,.032,ochre)
+    B(x,0,.582,.009,.548,.032,h.skin>=0?edge:ochre)
     // A fixed pressure-scale motif with a slanted latch handle. No
     // closed roundel, crossing bar, light source or simulated reading.
     B(x,0,1.012,.018,.367,.247,dark,.026)
@@ -102,7 +113,7 @@ export function hatch(open,near,h){
      B(x+s*.01,s*.061*j,1.075-.008*j*j,.004,.021,j%2?.026:.048,j===2?ochre:light)
     }
     B(x+s*.012,-s*.073,.947,.009,.063,.064,metal,.004)
-    tilt([x+s*.016,0,.987],s*.5,()=>B(0,0,0,.008,.193,.034,ochre,.003))
+    tilt([x+s*.016,0,.987],s*.5,()=>B(0,0,0,.008,.193,.034,h.skin>=0?grip:ochre,.003))
    }
   }
  }
@@ -115,14 +126,14 @@ export function hatch(open,near,h){
  for(const s of sides){
   // Handholds and lock dogs sit outside the clear aperture.
   for(const z of [.565,1.555]){
-   R([.706,.493*s,z-.121],[.706,.493*s,z+.121],.014,orange,8)
+   R([.706,.493*s,z-.121],[.706,.493*s,z+.121],.014,grip,8)
    for(const j of sides)R([.706,.493*s,z+.121*j],[.848,.493*s,z+.121*j],.015,metal,8)
   }
   for(let j=0;j<6;j++)B(.773,.398*s,.478+j*.247,.021,.05,.063,dark)
  }
  // A passive, painted latch indicator. No fictional source of cabin light.
  B(.738,0,1.879,.084,.496,.067,dark)
- B(.694,0,1.879,.011,.347,.035,open?'6fcdc0':orange)
+ B(.694,0,1.879,.011,.347,.035,open?'6fcdc0':grip)
 }
 
 function flooring(width,length,near){
@@ -164,20 +175,21 @@ function podSector(i,h,open,near,glass){
   arc(r,.072,.331,-a,a,c)
  }
  if(!rigid){
+  const wrap=(lo,hi,start,end)=>quilt(lo,hi,start,end,near,h.skin>=0?(Number(h.id)||0)+i*1.6:undefined)
   if(window){
-   quilt(.072,1.139,a,b,near);quilt(1.658,2.383,a,b,near)
-   quilt(1.139,1.658,a,.61,near);quilt(1.139,1.658,.96,b,near)
-  }else quilt(.072,2.383,a,b,near)
-  quilt(1.87,2.383,-a,a,near)
-  quilt(.072,.331,-a,a,near)
+   wrap(.072,1.139,a,b);wrap(1.658,2.383,a,b)
+   wrap(1.139,1.658,a,.61);wrap(1.139,1.658,.96,b)
+  }else wrap(.072,2.383,a,b)
+  wrap(1.87,2.383,-a,a)
+  wrap(.072,.331,-a,a)
  }
  if(window)pressureWindow(false)
  hatch(open,near,h)
  if(!near)return
  for(const a of [.467,b-.04]){
-  strap(a,rigid?.94:.976,2.208,.056,1.211,rigid?edge:'7b6651')
-  if(!rigid)strap(a,.987,2.208,.032,1.211,'cab790')
-  strap(a,.954,.115,.062,2.219,orange)
+  strap(a,rigid?.94:.976,2.208,.056,1.211,rigid||h.skin>=0?edge:'7b6651')
+  if(!rigid)strap(a,.987,2.208,.032,1.211,h.skin>=0?'c2c4c2':'cab790')
+  strap(a,.954,.115,.062,2.219,h.skin>=0?metal:orange)
  }
  group([0,0,0],pi/4,()=>{
   if(!i&&['store','shop'].includes(h.use))return
@@ -199,8 +211,8 @@ function podSector(i,h,open,near,glass){
  if(rigid){
   for(const z of [.618,1.093,1.717])arc(.951,z,z+.014,a,b,h.shell==='iron'?'b77943':dark)
  }else if(!window){
-  strap(pi/4,.984,2.067,.074,1.269,'7b6651')
-  strap(pi/4,.99,2.067,.041,1.269,'cab790')
+  strap(pi/4,.984,2.067,.074,1.269,h.skin>=0?edge:'7b6651')
+  strap(pi/4,.99,2.067,.041,1.269,h.skin>=0?'c2c4c2':'cab790')
  }
 }
 
@@ -212,42 +224,57 @@ function pod(h,open,near,glass){
  flooring(.782,1.996,near)
  for(const s of sides)B(0,.694*s,.311,.762,.612,.045,'89949b')
  fitOut(h)
- if(h.shell==='iron'||h.shell==='glass')rigidCrown(h,near)
- else clothCrown(near)
+ if(h.shell==='iron'||h.shell==='glass')rigidCrown(h,near||h.skin===1&&!below(h))
+ else clothCrown(near,h.skin>=0?Number(h.id)||0:undefined)
  if(!near)return
- ring(.968,.024,.184,.097,ochre,40)
+ ring(.968,.024,.184,.097,h.skin>=0?edge:ochre,40)
  ring(.965,.024,.143,.045,metal,40)
  C(0,0,2.721,.361,.081,edge,32)
  ring(.349,.065,2.655,.03,light)
  ring(.674,.035,2.585,.129,edge)
- ring(.679,.025,2.554,.038,ochre)
+ ring(.679,.025,2.554,.038,h.skin>=0?metal:ochre)
 }
 
 function tube(h,open,near){
  const lock=h.kind==='lock'
+ const skin=h.skin>=0
  axial(0,0,1.1,()=>{
   const n=near?32:16
   for(let j=0;j<8;j++){
    const x=(j-4)*.232
    const profile=lock||h.shell?[[x,.916],[x+.232,.916]]:
     [[x,.874],[x+.037,.915],[x+.049,.909],[x+.125,.945],[x+.189,.915],[x+.232,.874]]
-   const shade=lock?metal:h.shell==='iron'?'8a949d':h.shell==='glass'?'b9a894':light
+   const shade=lock?(skin&&j%3===0?'8a949d':metal):h.shell==='iron'?'8a949d':h.shell==='glass'?'b9a894':
+    skin?j%3===0?'c2c4c2':'dcdcd8':light
    if(h.window&&(j===3||j===4)){
     // Local +V is up in the transverse section of an axial cylinder.
     lathe(profile,shade,n,1.08,2*pi-.46)
     for(const a of [.615,1.056])lathe(profile,edge,2,a,.036)
    }else lathe(profile,shade,n)
-   ring(.925,.062,x-.022,.044,lock?orange:h.shell?edge:'7b6651',n)
-   if(near)ring(.869,.046,x-.011,.022,ochre,n)
+   ring(.925,.062,x-.022,.044,skin?edge:lock?orange:h.shell?edge:'7b6651',n)
+   if(near)ring(.869,.046,x-.011,.022,skin?metal:ochre,n)
+   if(skin&&lock&&near&&j%2===1){
+    ring(.947,.031,x-.012,.024,metal,n)
+    for(let k=0;k<8;k++)group([0,0,0],k*pi/4,()=>B(.946,0,x,.023,.057,.056,edge,.006))
+   }
   }
   for(const i of sides)ring(.936,.061,.901*i-.042,.084,metal,n)
  })
  for(let i=0;i<=2;i+=2)group([0,0,0],i*pi/2,()=>hatch(open[(i+h.rot)%4],near,h))
  for(const i of sides){
   B(.579*i,0,.112,.11,1.266,.222,edge)
-  B(0,.909*i,1.101,1.86,.058,.093,lock?orange:sea)
+  B(0,.909*i,1.101,1.86,.058,.093,skin?edge:lock?orange:sea)
   if(near){
-   R([-.83,.719*i,1.418],[.83,.719*i,1.418],.018,ochre,8)
+   R([-.83,.719*i,1.418],[.83,.719*i,1.418],.018,skin?metal:ochre,8)
+   if(skin){
+    // A double rail identifies the lock. Clips transmit the loads at
+    // the reinforced hoops, outside the pressurised tube.
+    for(const z of lock?[1.052,1.155]:[1.101]){
+     R([-.802,.979*i,z],[.802,.979*i,z],.014,metal,8)
+     for(const x of [-.69,0,.69])R([x,.924*i,z],[x,.979*i,z],.022,edge,8)
+     for(const x of [-.451,.451])R([x-.115,.979*i,z],[x+.115,.979*i,z],.017,'bc8260',8)
+    }
+   }
    R([-.86,.666*i,.642],[.86,.666*i,.642],.022,metal,8)
    B(0,.238*i,1.891,1.519,.081,.066,edge)
    B(0,.238*i,1.854,1.462,.066,.011,chalk)

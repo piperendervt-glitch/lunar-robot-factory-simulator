@@ -45,11 +45,17 @@ export function foldedPod(near){
 
 // Each strip interpolates between two hoop restraints. Keep the cutouts
 // for coamings and glazing identical in both layers, including at low LOD.
-export function quilt(lo,hi,start,end,near){
+export function quilt(lo,hi,start,end,near,phase){
  const n=near?16:6
  const row=(z,r,t)=>Array.from({length:n+1},(_,j)=>{
   const a=start+(end-start)*j/n
   const ripple=.5+.5*Math.cos(24*a)
+  if(phase!=null){
+   const pull=Math.sin(Math.PI*j/n),bulge=Math.sin(t*pi)*pull
+   const gusset=Math.sin(33*a+phase+z*1.7)*.008+Math.cos(59*a+z*4+phase)*.005
+   const radius=r+bulge*(.011*ripple+gusset)
+   return [radius*Math.cos(a),radius*Math.sin(a),z-.014*bulge]
+  }
   const d=r+Math.sin(t*pi)*(.019*ripple+.003*Math.cos(67*a))
   return [d*Math.cos(a),d*Math.sin(a),z]
  })
@@ -58,15 +64,16 @@ export function quilt(lo,hi,start,end,near){
   const h=(hi-lo)/count,z=lo+i*h
   const curve=near?[[0,.942],[.06,.954],[.11,.951],[.23,.966],[.49,.974],[.78,.966],[.92,.954],[1,.942]]:
    [[0,.942],[.5,.975],[1,.942]]
-  sheet(curve.map(([t,r])=>row(z+t*h,r,t)),i%3===1?twill:cream)
+  const cloth=(i+Math.floor(phase??0))%4===0?'c2c4c2':'dcdcd8'
+  sheet(curve.map(([t,r])=>row(z+t*h,r,t)),phase!=null?cloth:i%3===1?twill:cream)
   if(i){
-   lathe([[z-.023,.949],[z-.022,.968],[z+.022,.968],[z+.023,.949]],web,n,start,end-start)
-   if(near)lathe([[z-.011,.97],[z+.011,.97]],beige,n,start,end-start)
+   lathe([[z-.023,.949],[z-.022,.968],[z+.022,.968],[z+.023,.949]],phase!=null?'586574':web,n,start,end-start)
+   if(near)lathe([[z-.011,.97],[z+.011,.97]],phase!=null?'c2c4c2':beige,n,start,end-start)
   }
  }
 }
 
-export function clothCrown(near){
+export function clothCrown(near,phase){
  const rows=[[2.27,.941],[2.34,.985],[2.416,.993],[2.502,.958],[2.585,.894],
   [2.673,.759],[2.724,.625],[2.763,.445],[2.776,.285],[2.777,.005]]
  const size=pi/8
@@ -76,20 +83,24 @@ export function clothCrown(near){
    // Cinched valleys between gores, with two small gathers at each hem.
    const f=l/n,a=(j+f)*size,s=Math.sin(f*pi)
    const fold=near?.009*Math.sin(6*pi*f):0
-   const d=r-(k<5?.042:.014)*(1-s)-fold
-   return [d*Math.cos(a),d*Math.sin(a),z-(k>2?.048:.01)*(1-s)-fold]
+   const tuck=phase!=null?s*(.013*Math.sin(phase+4*j+k*.34)+.005*Math.cos(32*f+k+j)):0
+   const d=r-(k<5?.042:.014)*(1-s)-fold+tuck
+   return [d*Math.cos(a),d*Math.sin(a),z-(k>2?.048:.01)*(1-s)-fold+.55*tuck]
   }))
-  sheet(gores,j%2?twill:cream)
-  const line=rows.slice(0,8).map(([z,r],k)=>[z-(k>2?.024:0),r-(k<5?.021:.001)])
-  lathe(line,web,2,j*size-.044,.088)
-  if(near)lathe(line.map(([z,r])=>[z+.003,r+.003]),beige,2,j*size-.026,.052)
+  sheet(gores,phase!=null?(j+Math.floor(phase))%5===0?'c2c4c2':'dcdcd8':j%2?twill:cream)
+  // Every second seam carries a tension strap over the gathered cloth.
+  const strap=phase!=null&&near&&j%2===0
+  const line=rows.slice(0,8).map(([z,r],k)=>strap?
+   [z+(k>2?.017:0),Math.min(.993,r+.008)]:[z-(k>2?.024:0),r-(k<5?.021:.001)])
+  lathe(line,phase!=null?'586574':web,2,j*size-.044,.088)
+  if(near)lathe(line.map(([z,r])=>[z+.003,r+.003]),phase!=null?'c2c4c2':beige,2,j*size-.026,.052)
   group([0,0,0],j*size,()=>{
    B(.966,0,2.272,.039,.108,.118,'bdc4c8')
-   B(.988,0,2.272,.01,.073,.072,web)
+   B(.988,0,2.272,.01,.073,.072,phase!=null?dark:web)
   })
  }
- stripe(2.24,.966,.074,'377c94')
- stripe(2.171,.978,.024,'e9ae42')
+ stripe(2.24,.966,.074,phase!=null?'bdc4c8':'377c94')
+ stripe(2.171,.978,.024,phase!=null?'586574':'e9ae42')
  C(0,0,2.75,.454,.064,web,32,.012)
  C(0,0,2.783,.348,.021,'bdc4c8',32)
  if(near){

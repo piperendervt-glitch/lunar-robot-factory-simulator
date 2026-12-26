@@ -18,6 +18,8 @@ const SURF={e4e7e9:[0,.55,0],a3acb8:[1,.5,0],'586574':[.85,.56,0],'242d38':[.3,.
 // IDs identify a finish independently of the RGB pigment. The last two
 // channels of the byte attribute hold material use and thermal exposure.
 export const finishes={
+ dcdddb:[0,.54,0,6],d4d6d6:[0,.66,0,6],e0dfdb:[0,.44,0,6],
+ c2c4c2:[0,.79,0,10],dcdcd8:[0,.76,0,10],bc8260:[0,.61,0,11],
  bdc4c8:[.82,.5,0,1],989491:[1,.57,0,2],c3c5c1:[1,.42,0,3],
  e8aa42:[.78,.29,0,4],d9d7cf:[.94,.31,0,5],f2f0e6:[0,.53,0,6],
  '292622':[0,.64,0,7],'223b60':[.18,.18,0,8],'204968':[0,.09,0,9],

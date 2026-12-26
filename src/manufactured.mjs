@@ -199,7 +199,8 @@ const materials=formed=>`
    vec2 orange=vec2(texture(uMicro,peel).b,texture(uMicro,peel+.37).b)*2.-1.;
    localSlope+=.023*orange*(1.-smoothstep(.001,.003,pixel));
    process+=.04*wash+(white?.16:-.095);
-   diffuseColor.rgb*=1.+exposed*(.024*wash+.007*orange.y-(white?.275:.135));
+   if(white&&printed==0.)diffuseColor.rgb=clamp(diffuseColor.rgb,vec3(.60),vec3(.75));
+   diffuseColor.rgb*=1.+exposed*(.024*wash+.007*orange.y-(white?0.:.135));
   }else if(foil+cloth>0.){
    vec2 quilt=valid?wh/max(vec2(1.),floor(wh/(foil>.5?.32:.45)+.5)):vec2(.45);
    vec2 stitch=uv/quilt;
@@ -216,21 +217,36 @@ const materials=formed=>`
     float hole=length(vec2(nearLine,(fract(along/period+.5)-.5)*period));
     thread=diskArea(hole,.0023,pixel);
     float tape=1.-smoothstep(.025-pixel*.5,.025+pixel*.5,hem);
+    #ifndef SHELL_OPTICS
     vec2 bent=field.rg+.32*(texture(uFinish,vec3(coord*3.+.13,2.)).rg*2.-1.);
     float slack=1.-.81*tape;
     localSlope+=slack*(.48*bent-.15*cushion+.19*fold+.081*grain.rg);
     process+=-.15+.13*tape+.064*thread+.04*wash;
     metalnessFactor+=exposed*(.93-vSurf.x-.09*tape-.08*thread);
     diffuseColor.rgb*=1.-exposed*(.13*tape+.09*length(bent));
+    #else
+    process=0.;
+    #endif
    }else{
     vec2 row=abs(join)-.004;
     thread=valid?max(lineArea(row.x,.0016,footprint.x),lineArea(row.y,.0016,footprint.y)):0.;
     vec2 yarn=uv/.00068;
     if(loop)yarn.x=uv.x/wh.x*floor(wh.x/.00068+.5);
     vec2 weave=sin(yarn*6.2831853)*(1.-smoothstep(vec2(.00016),vec2(.00034),footprint));
-    localSlope+=.061*weave-(valid?.21:.025)*cushion;
+    // A turned hem pulls oblique gathers into the unsupported cloth.
+    // Filter across each crease first, then fade towards the next seam.
+    float hemGap=min(abs(join.x),abs(join.y));
+    float along=abs(join.x)<abs(join.y)?uv.y:uv.x;
+    float gather=(1.-smoothstep(.004,.094,hemGap))*(1.-smoothstep(.004,.013,pixel));
+    float pleat=sin(115.*along+33.*hemGap+8.*wash+3.1*field.a);
+    gather*=.26+.68*smoothstep(-.2,.37,wash+.25*field.a);
+    float seam=1.-smoothstep(.002,.014+pixel,hemGap);
+    localSlope+=.061*weave-(valid?.199:.025)*cushion;
+    localSlope+=.248*gather*pleat*(abs(join.x)<abs(join.y)?vec2(.28,1.):vec2(1.,.28));
+    diffuseColor.rgb*=1.-exposed*(.23*gather*pleat*pleat+.18*seam);
+    if(printed==0.)diffuseColor.rgb=min(diffuseColor.rgb,vec3(.73));
     float grazing=pow2(1.-saturate(dot(normal,normalize(vViewPosition))));
-    diffuseColor.rgb*=1.+exposed*(-.19+.42*grazing+.019*wash);
+    diffuseColor.rgb*=1.+exposed*(-.032+.065*grazing+.18*wash-.113*dot(cushion,cushion));
     process+=-.085+.058*wash;
    }
    localSlope-=.21*thread*sign(join);
@@ -262,9 +278,15 @@ const textileLight=formed=>`
    vec3 up=hemisphereLights[0].direction;
    nap=smoothstep(-.1,.65,dot(geometryViewDir,up));
   #endif
-  reflectedLight.indirectDiffuse*=1.+exposed*(.1+4.65*nap${formed?'+(shortSide>.4?nap*nap*(loop?92.:47.):0.)':''})*(1.+1.8*tangentLight*tangentLight);
+  // Strands facing the illuminated bank collect its light on their
+  // lower side. Limit the return to the available ground hemisphere.
+  float lower=0.;
+  #if NUM_HEMI_LIGHTS > 0
+   lower=smoothstep(.04,.64,-dot(normal,up));
+  #endif
+  reflectedLight.indirectDiffuse*=1.+exposed*(.1+1.65*nap+1.42*lower)*(1.+1.8*tangentLight*tangentLight);
  }
- #if NUM_HEMI_LIGHTS > 0
+ #if NUM_HEMI_LIGHTS > 0 && !defined(SHELL_OPTICS)
  if(foil>.5){
   vec3 ray=reflect(-geometryViewDir,normal);
   float terrain=smoothstep(-.15,.17,-dot(ray,hemisphereLights[0].direction));

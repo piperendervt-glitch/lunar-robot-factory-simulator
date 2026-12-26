@@ -25,6 +25,7 @@ import {skyMatrix} from './stars.mjs'
 import {ICE_BASIN} from './terrain.mjs'
 import {geometry,withDetail,box as B,cyl as C,rod as R,mix} from './mesh.mjs'
 import * as H from './hardware.mjs'
+import {landerDetail} from './lander-detail.mjs'
 import {ground,terrainDelta,terrainNodes,clamp,cell,G,track,HOME,BAY,PLANT,freightBatch,dirs} from './sim.mjs'
 import {builderHome} from './builder-berths.mjs'
 import {crossDrive,CLEAR} from './carriage.mjs'
@@ -337,7 +338,21 @@ function landscape(s){
     // Keep the intensity of bounced light. Reduce isolated colour spikes
     // from a handful of paths hitting saturated parts in the dark.
     vec3 bounce=reflectedLight.indirectDiffuse;
-    reflectedLight.indirectDiffuse=mix(bounce,vec3(luminance(bounce)),${grains?'.89':'.56'})*soilReturn;`)
+    reflectedLight.indirectDiffuse=mix(bounce,vec3(luminance(bounce)),${grains?'.89':'.56'})*soilReturn;
+    #ifdef PHOTO_TILES
+     // The unresolved ground sees more of the sunlit bank opposite
+     // an incline. Let broad slopes and the existing pressure field
+     // modulate this return even in the absence of a direct beam.
+     vec3 facing=inverseTransformDirection(normalize(vNormal),viewMatrix);
+     float grade=dot(facing.xy,uSunSoil.xy);
+     float slopeView=smoothstep(.015,.145,-grade);
+     float bankView=clamp(1.+2.45*(soilReturn-1.)-9.*grade-2.55*tr+1.31*moved,.09,3.15);
+     reflectedLight.indirectDiffuse*=bankView;
+     #if NUM_HEMI_LIGHTS > 0
+      reflectedLight.indirectDiffuse+=hemisphereLights[0].groundColor*RECIPROCAL_PI*
+       material.diffuseColor*(.033+.91*slopeView)*bankView;
+     #endif
+    #endif`)
   sh.fragmentShader=(grains?reliefFunctions:gravelShader)+sh.fragmentShader
   solarShader(sh,true);contact.bind(sh,groundMat.defines.PHOTO_CONTACT);basin.bind(sh);slot.bind(sh);clipCut(sh)
   localLight(sh,groundMat)
@@ -496,8 +511,9 @@ export function view(canvas){
  const mesh=(p,g,...v)=>{let o=add(p,new T.Mesh(g,metal),...v);o.castShadow=o.receiveShadow=true;return o}
  const make=(p,fn,...v)=>mesh(p,pack(fn),...v)
  const base=tagBase(add(scene,assembly('lander-open')))
- const {hull,legs,garage,shutter,noseDeck,hopper,bed}=base.parts
+ const {legs,garage,shutter,noseDeck,hopper,bed}=base.parts
  const radiators=['port','starboard'].map(k=>base.getObjectByName('hatch-'+k))
+ const drawLander=landerDetail(base,radiators,make,stain,soil)
  let decal=add(base,label('01',103),-4.83,-1.492,1.642)
  decal.rotation.x=pi/2;decal.scale.set(.57,.86,1)
  // 30% radiant efficiency, a circular cone per beam and inverse-square falloff.
@@ -1424,7 +1440,6 @@ export function view(canvas){
    if(antenna.visible)attachedDeposit(antenna.geometry,'garage',w,-.43,-2.7,1.75)
    for(const o of radiators)weatherVertices(o.geometry,'radiator',w.health?.radiator)
   }
-  stain(hull.geometry,'ship',w,{intro:t})
   if(bed.visible)stain(bed.geometry,'ship',w,{intro:t})
   for(const {root,shoe} of legs){
    stain(root.geometry,'leg',w,{...root.position,intro:t})
@@ -1967,6 +1982,8 @@ export function view(canvas){
   // collector, rides the adapter. Keep its local coordinates for deployment.
   const payload=(space||approaching)&&(w.rovers.length?[base,fleet[0].o]:[base])
   if(space){
+   // A replay can jump from the grounded ship back to the launch stack.
+   drawLander(cam.position,0,w,t,road)
    flight??=flightView(scene.environment,stars.sky)
    flight.pose(f,aspect,Q,graphics)
    flight.payload.add(...payload)
@@ -2077,6 +2094,8 @@ export function view(canvas){
   else{let amt=land?1-Math.exp(-dt*6.5):1;cameraPos.lerp(eye,amt);aim.lerp(target,amt)}
   cam.position.copy(cameraPos)
   if(land)cam.position.z=Math.max(cam.position.z,road(cam.position.x,cam.position.y)+.5)
+  const detailedSurface=['high','ultra','photoreal'].includes(graphics?.level)
+  drawLander(cam.position,detailedSurface?density:0,w,t,road)
   cam.up.set(0,0,1)
   if(land&&b<0)cam.up.set(-Math.sin(a)*Math.sin(b),Math.cos(a)*Math.sin(b),Math.cos(b))
   cam.lookAt(aim)
@@ -2086,15 +2105,14 @@ export function view(canvas){
   // separation of a PV coating and its backing. Keep the original near
   // plane on all fixed optics, during landing and for close inspection.
   cam.near=land&&!fixed?clamp(dist/72,.047,.36):.047
-  reshape(w,land?goal:{x:0,y:0},density,wide,cam.position,u.graphics?.soft,
-   ['high','ultra','photoreal'].includes(graphics?.level))
+  reshape(w,land?goal:{x:0,y:0},density,wide,cam.position,u.graphics?.soft,detailedSurface)
   drawLines(land?w:null,land&&!fixed&&!u.clean?u.linePreview:null,cam.position,road)
   drawPark(land?w:null,cam.position,road,direction,density,workers,fleet)
-  drawDriver(land?w:null,cam.position,road,goal)
+  drawDriver(land?w:null,cam.position,road,goal,graphics)
   drawReceivers(land?w:null,cam.position,road)
   drawPods(land?w.ryuguLog?.landings?.filter(p=>podOnGround(p)&&
    !w.rovers.some(r=>r.loading?.pod===p.id&&r.loading.p>.2)):null,road)
-  drawTown(land?w:null,land&&!fixed&&!u.clean?u.buildPreview:null,cam.position,road,!!u.helmet,portHardware.hooks)
+  drawTown(land?w:null,land&&!fixed&&!u.clean?u.buildPreview:null,cam.position,road,!!u.helmet,portHardware.hooks,graphics)
   let light=s.vis,high=s.vis,earthlit=s.earthVis
   if(land){
    const z=road(goal.x,goal.y)+.5
@@ -2116,7 +2134,7 @@ export function view(canvas){
   const traced=!!u.graphics?.rayTracing&&(land||detector.rays.state.admitted)&&!Q&&detector.rays.begin()
   maps(direction,high>0&&!Q,headed()?{...u.graphics,solarDisc:false,traced}:{...u.graphics,traced:traced&&!!(detector.rays.state.features&2)},land&&w.park?.units,land&&!headed()?w:null)
   if(land&&!Q)basin.update(w,goal,u.graphics.soft)
-  contact.update(w,goal,fleet,land&&(!__QA__||u.contact!==false))
+  contact.update(w,goal,fleet,land&&(!__QA__||u.contact!==false),density>=2&&!headed())
   const indirect=u.graphics?.bounce!==false
   // Sample the visible ground around the subject as well as the centre.
   // A camera aimed into one small shadow must not extinguish all bounce.
