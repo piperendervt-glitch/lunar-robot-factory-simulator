@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {field,station} from '../src/future-field.mjs'
+import {HEIGHT} from '../src/cargo-lander.mjs'
 import {plan as p,futureGround as ground} from '../src/future-plan.mjs'
 import {pack} from '../src/assemblies.mjs'
 import {withDetail} from '../src/mesh.mjs'
@@ -15,7 +16,16 @@ const near=(a,b,tol=.001)=>assert.ok(abs(a-b)<tol,`${a} ≠ ${b}`)
 const {root,update}=field(p,kit)
 const power=root.getObjectByName('towers'),pads=root.getObjectByName('pads')
 const rail=root.getObjectByName('driver'),lander=root.getObjectByName('lander')
+const rig=root.getObjectByName('unloading'),approach=root.getObjectByName('approach')
 const sun=lunarSky(p.utc)
+function count(group){
+ let triangles=0
+ group.traverseVisible(o=>{
+  if(!o.isMesh)return
+  triangles+=(o.geometry.index??o.geometry.attributes.position).count*(o.count??1)/3
+ })
+ return triangles
+}
 function bounds(m){
  m.geometry.computeBoundingBox()
  return m.geometry.boundingBox
@@ -66,8 +76,18 @@ function check(pov,density,focus=pov){
  assert.deepEqual(poles,panels)
  const hull=lander.children.filter(q=>q.visible)
  assert.equal(hull.length,1)
- near(bounds(hull[0]).max.z*hull[0].scale.z,p.lander.height)
- near(bounds(hull[0]).min.z*hull[0].scale.z,0)
+ // The ship now has absolute dimensions and the crane is articulated.
+ // Include its deployed hardware when measuring the stowed height.
+ const craft=new T.Box3().setFromObject(hull[0],true)
+ near(hull[0].scale.z,1)
+ near(craft.min.z,lander.position.z)
+ rig.traverseVisible(o=>{
+  if(o.isMesh)craft.union(bounds(o).clone().applyMatrix4(o.matrixWorld))
+ })
+ near(craft.max.z-lander.position.z,HEIGHT)
+ near(craft.min.z,lander.position.z)
+ near(rig.position.x,p.lander.x-p.pads[p.lander.pad].x)
+ near(rig.position.y,p.lander.y-p.pads[p.lander.pad].y)
  near(lander.position.z,pads.children[p.lander.pad].position.z)
  assert.equal(pads.children.length,4)
  for(const [i,m] of pads.children.entries()){
@@ -121,6 +141,13 @@ for(let s=0;s<p.driver.length;s+=10){
 assert.equal(skipped,p.driver.crossings.length)
 const far=check(p.stop,2)
 assert.ok(far<100000)
+// The former 100k limit included two shiplets (8,964 and 8,912
+// triangles). Preserve the rest of the field's allowance separately
+// and charge both visible cargo landers against their new limits.
+const parked=count(lander)+count(rig),inbound=count(approach)-count(approach.getObjectByName('engines'))
+assert.ok(parked>0&&parked<=25000,parked)
+assert.ok(inbound>0&&inbound<=25000,inbound)
+assert.ok(far-parked-inbound<100000-8964-8912)
 const close=check(p.towers[0],3)
 const feet=power.getObjectByName('park-foot2'),matrix=new T.Matrix4()
 assert.equal(feet.count,4)
@@ -159,4 +186,4 @@ for(const site of [p.stop,p.airlock,p.driver,p.stop]){
  if(site===p.driver)assert.ok(joined.count>10)
 }
 check(p.stop,1)
-console.log('PASS future field',JSON.stringify({far,close,skipped,height:p.lander.height}))
+console.log('PASS future field',JSON.stringify({far,close,skipped,height:HEIGHT,parked,inbound}))
