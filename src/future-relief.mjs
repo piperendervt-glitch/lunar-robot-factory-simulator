@@ -1,0 +1,70 @@
+// Sub-post structure is an assumption for this shot only. Interpolate
+// the measured posts in their raster frame, not in the car's frame.
+import {ground} from './terrain.mjs'
+import {cubicElevation} from './lola.mjs'
+import {clamp} from './physics.mjs'
+const {sin,cos,floor,ceil,min,max,sqrt,abs,PI}=Math
+const smooth=t=>t<=0?0:t>=1?1:t*t*(3-2*t)
+let map,x0,y0,n,m
+const basins=new Map()
+const key=(x,y)=>floor(x/12)+8192*floor(y/12)
+export function guideRelief(line){
+ const X=line.map(q=>q.x),Y=line.map(q=>q.y)
+ x0=floor(min(...X))-220;y0=floor(min(...Y))-220
+ n=ceil((max(...X)-x0+220)/2);m=ceil((max(...Y)-y0+220)/2)
+ map=new Float32Array(n*m).fill(256)
+ // This grid carries only the blend weight. Heights and slopes remain
+ // continuous functions, evaluated at the actual vertex / contact.
+ let last
+ for(const p of line){
+  if(last&&(p.x-last.x)**2+(p.y-last.y)**2<3)continue
+  const a=(p.x-x0)/2,b=(p.y-y0)/2
+  for(let j=floor(b)-96;j<=b+96;j++)for(let i=floor(a)-96;i<=a+96;i++){
+   const k=j*n+i,d=(i-a)**2+(j-b)**2
+   if(4*d<map[k]*map[k])map[k]=2*sqrt(d)
+  }
+  last=p
+ }
+ basins.clear()
+ let seed=7236582
+ const draw=()=>((seed=Math.imul(1664525,seed)+1013904223)>>>0)/4294967296
+ // Cumulative N(>D) proportional to D^-1.7, truncated to 1..30 m.
+ for(let i=0;i<n*m*.062;i++){
+  const x=x0+draw()*n*2,y=y0+draw()*m*2
+  const r=.5*(1-(1-30**-1.7)*draw())**(-1/1.7)
+  if(distanceFromTrail(x,y)<5+r*1.4)continue
+  const age=draw(),bowl={x,y,r,sq:1/(r*r),depth:r*(.24-.14*age),lip:.225-.145*age}
+  for(let u=floor((x-r*1.48)/12);u<=floor((x+r*1.48)/12);u++){
+   for(let v=floor((y-r*1.48)/12);v<=floor((y+r*1.48)/12);v++){
+    const k=u+8192*v
+    if(!basins.has(k))basins.set(k,[])
+    basins.get(k).push(bowl)
+   }
+  }
+ }
+}
+export function distanceFromTrail(x,y){
+ if(!map)return 256
+ const a=(x-x0)*.5,b=(y-y0)*.5,i=floor(a),j=floor(b)
+ if(i<0||j<0||i+1>=n||j+1>=m)return 256
+ const u=a-i,v=b-j,k=i+j*n
+ return (map[k]*(1-u)+map[k+1]*u)*(1-v)+(map[k+n]*(1-u)+map[k+n+1]*u)*v
+}
+export function natural(x,y,raw=ground(x,y)){
+ const d=distanceFromTrail(x,y)
+ if(d>=184)return raw
+ const a=smooth((d-5)/35),bank=smooth((d-4)/8)
+ const cubic=cubicElevation(x,y)-raw
+ const broad=1.68*sin(.051*x+.028*y+.7*sin(.041*y))+.74*cos(.066*y-.035*x)+.36*sin(.074*x-.048*y)
+ const hummock=.19*cos(.263*y-.128*x)+.094*sin(.237*x+.073*y+.31*cos(.15*x))
+ const fines=.046*sin(.623*x+.527*y)+.021*cos(.43*x-.568*y)
+ let z=clamp(cubic,-.32,.32)+broad*(.06+.94*a)+hummock*(.06+.94*bank)+fines*bank
+ const holes=basins.get(key(x,y))
+ if(holes)for(const p of holes){
+  const q=((x-p.x)**2+(y-p.y)**2)*p.sq
+  if(q>=2.18)continue
+  const u=max(0,1-q)
+  z+=p.depth*(p.lip*max(0,1-(q-1)**2*.74)**4-u*u)
+ }
+ return raw+z*smooth((184-d)/62)
+}

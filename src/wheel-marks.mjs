@@ -62,11 +62,11 @@ export function travelRecorder(w,out){
 
 // Commit only after the worker response has survived cancellation. A
 // change in elevation also invalidates stamps on newly exposed soil.
-export function rememberTracks(terrain,out){
+export function rememberTracks(terrain,out,contacts){
  const {pressure,rev}=terrain
  let history=recentTracks.get(pressure)
  if(!history){
-  if(!out.length)return
+  if(!out.length&&!contacts?.length)return
   history={marks:[],rev,first:0}
   recentTracks.set(pressure,history)
  }
@@ -79,6 +79,9 @@ export function rememberTracks(terrain,out){
   history.rev=rev
  }
  const marks=history.marks
+ // A vehicle with its own axle layout can supply individual contact
+ // points. They use the same pressure keys, revision and bounded history.
+ if(contacts)for(const q of contacts)if(pressure[q.node])marks.push(q)
  for(let i=0;i<out.length;i+=4){
   const c=Math.cos(out[i+2]),s=Math.sin(out[i+2]),scale=out[i+3]
   const big=scale<0

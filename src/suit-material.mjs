@@ -86,14 +86,15 @@ function material(clear,raised){
  m.userData.hardware=true
  const optical={self:{value:null},base:{value:null},relief:{value:null},origin:{value:new T.Vector3()}}
  m.userData.optical=optical
- m.customProgramCacheKey=()=>'suit82'
+ m.customProgramCacheKey=()=>'suit82'+(optical.enclosure?.key||'')
  m.onBeforeCompile=sh=>{
   Object.assign(sh.uniforms,{suitMirror:optical.self,siteMirror:optical.base,siteRelief:optical.relief,siteEye:optical.origin})
   Object.assign(sh.uniforms,maps)
+  if(optical.enclosure)Object.assign(sh.uniforms,optical.enclosure.uniforms)
   const vary='varying vec4 vSuit; varying vec3 vCut; varying vec2 vFold;\n'
   sh.vertexShader=vary+'attribute vec3 surf; attribute float weather; attribute vec2 clothUV;\n'+sh.vertexShader
    .replace('#include <begin_vertex>','$&\nvSuit=vec4(surf,weather);vCut=position;vFold=clothUV;')
-  sh.fragmentShader=vary+sediment+optics+'uniform mat3 normalMatrix;\n'+lunar(sh.fragmentShader,true,'coverage')
+  sh.fragmentShader=vary+sediment+optics+(optical.enclosure?.declarations||'')+'uniform mat3 normalMatrix;\n'+lunar(sh.fragmentShader,true,'coverage')
    .replace('#include <color_fragment>',`$&
     coverage=vSuit.w;
     // Break up the edge of a deposit in garment coordinates. Resolve
@@ -239,6 +240,7 @@ function material(clear,raised){
        reflectedLight.indirectSpecular=mix(optical,solarImage,smoothstep(0.,1.,sun));
        reflectedLight.directSpecular*=2.07+.43*film;
        reflectedLight.indirectSpecular+=sun*vec3(.015,.009,.003)*pow(max(0.,dot(ray,lamp)),14.);
+       ${optical.enclosure?.reflection||''}
       #else
        float glint=dot(reflectedLight.directSpecular,vec3(.333));
        diffuseColor.a=min(.95,.37+.82*rim+.65*glint/(glint+420.));

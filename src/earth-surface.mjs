@@ -21,13 +21,13 @@ export function rutDepth(pa){
 
 // A travelling patch replaces (never adds to) the old bed. Ease the
 // depressed surface up to the leading and trailing arcs of the wheel.
-export function contactBed(old,u,v,h){
- const x=Math.abs(u),y=Math.abs(v),r=Math.sqrt(h*(spec.D-h))
- const edge=y-spec.b/2,rim=Math.min(.027,h*.44)
+export function contactBed(old,u,v,h,D=spec.D,b=spec.b){
+ const x=Math.abs(u),y=Math.abs(v),r=Math.sqrt(h*(D-h))
+ const edge=y-b/2,rim=Math.min(.027,h*.44)
  const side=pulse((edge-.086)/.133)*sat((r+.32-x)*5)
- const end=pulse((x-r-.078)/.147)*sat((.49-y)*8)
+ const end=pulse((x-r-.078)/.147)*sat((.09-edge)*8)
  // Two neighbouring grousers share a short, flattened contact patch.
- const sunk=-Math.max(0,h-Math.max(0,u*u-.085**2)/spec.D)
+ const sunk=-Math.max(0,h-Math.max(0,u*u-(.085*D/spec.D)**2)/D)
  const f=smooth(sat((.004-edge)/.105))*smooth(sat((r+.086-x)/.158))
  const z=old+f*(sunk-old)
  return Math.max(z,rim*Math.max(side,end)*(.9+.1*Math.sin(37*v+21*u))-.10*(1-sat(4*(side+end))))
@@ -113,15 +113,22 @@ export function workingSurface(g,marks,height){
   }
  }
  const {data:b,width:n}=marks.texture.image
- let last,rev,ox,oy,wheels=[],works,tracks=false,fronts=[]
+ let last,rev,ox,oy,wheels=[],works,tracks=false,fronts=[],veneer,footings,onSlab
  function begin(w,x,y,changes,reset){
   const t=w.terrain,now=[],tRev=t.rev
+  footings=w.footings?.filter(e=>Math.abs(x-e.x)<e.radius+49&&Math.abs(y-e.y)<e.length/2+49)
   const dirty=new Set(),had=tracks
   works=t.works?.filter(e=>Math.abs(x-e.x)<=e.width/2+49&&Math.abs(y-e.y)<=e.height/2+49)
   tips()
   fronts=works?.filter(e=>!e.fill&&e.kg<e.total&&e.at).map(e=>({...face(e),pitch:e.pitch}))
-  tracks=!!w.heavy?.some(t=>t.kind==='excavator')
-  for(const t of w.heavy||[]){
+  tracks=!!w.treads||!!w.heavy?.some(t=>t.kind==='excavator')
+  veneer=w.treads?.layer
+  onSlab=w.treads?.onSlab
+  if(w.treads)for(const q of w.treads.contacts){
+   if(Math.max(Math.abs(q.x-x),Math.abs(q.y-y))<14)now.push(q)
+  }
+  // A supplied wheel list already includes any visible drum excavator.
+  if(!w.treads)for(const t of w.heavy||[]){
    if(t.kind!=='excavator'||!t.ready&&t.progress<.122||paved(w,t.x,t.y))continue
    const c=Math.cos(t.a||0),s=Math.sin(t.a||0)
    let i=0
@@ -163,6 +170,15 @@ export function workingSurface(g,marks,height){
   const u=x-ox,v=y-oy
   const edge=Math.max(Math.abs(u),Math.abs(v))
   let h=brokenBed(x,y,z),oriented=false,margin=0
+  if(footings?.length&&edge<48)for(const e of footings){
+   const a=Math.abs(x-e.x),b=y-e.y
+   if(a>e.radius+1.45||Math.abs(b)>e.length/2+1.45)continue
+   if(b<0&&e.opening&&a<e.opening.width/2+.6)continue
+   const dist=Math.hypot(a,Math.max(0,Math.abs(b)-e.length/2+e.radius))-e.radius
+   if(dist<-.6||dist>1.45)continue
+   const bank=(.19+.18*noise(.53*x,.52*y))*pulse((dist-.08)/1.32)*smooth(sat((dist+.6)/.54))
+   h+=bank+brokenBed(x,y,bank)
+  }
   if(edge<48&&fronts)for(const f of fronts){
    const u=Math.abs(x-f.x),d=f.dir*(y-f.y)
    if(u>f.pitch/2+.32||Math.abs(d)>.52)continue
@@ -210,7 +226,7 @@ export function workingSurface(g,marks,height){
    const lo=Math.min(b[k-1],b[k+1],b[k+n],b[k-n])
    const hi=Math.max(b[k-1],b[k+1],b[k+n],b[k-n])
    let rut=0
-   if(pa>14000){
+   if(pa>(onSlab?9000:14000)){
     const depth=rutDepth(pa)
     // A compressed plain between overlapping runs retains less relief.
     const dense=Math.min(b[k-5],b[k+5],b[k+5*n],b[k-5*n])>80
@@ -220,11 +236,13 @@ export function workingSurface(g,marks,height){
     rut=Math.min(.028,.83*rutDepth(hi*trackRange/255))*(.86+.14*Math.cos(21*u+13*v))
     if(near>3*hi)rut=-.011 // a missed lattice sample inside a turn
    }
+   // Over a fired slab only its loose veneer can be displaced.
+   if(rut&&veneer&&(!onSlab||onSlab(x,y)))rut=Math.max(-veneer*.48,Math.min(veneer*.44,rut))
    h+=rut*sat(13.001-edge)*(1-.83*sat(6*Math.abs(z)))
    for(const q of wheels){
     const a=x-q.x,d=y-q.y
     if(Math.abs(a)<1&&Math.abs(d)<1){
-     h=contactBed(h,a*q.c+d*q.s,d*q.c-a*q.s,q.h)
+     h=contactBed(h,a*q.c+d*q.s,d*q.c-a*q.s,q.h,q.D,q.b)
      h+=q.lift*smooth(sat((.112-a*a-d*d)/.09))
     }
    }
@@ -274,14 +292,15 @@ export function workingSurface(g,marks,height){
    mesh.setMatrixAt(count++,M)
   }
   return (eye,density,height,terrain)=>{
-   const use=density>=2&&eye&&((works?.length||wheels.length)&&Math.abs(eye.z-height(ox,oy))<24)
+   const loose=wheels.some(q=>!q.layer||q.layer>=.011)
+   const use=density>=2&&eye&&((works?.length||loose)&&Math.abs(eye.z-height(ox,oy))<24)
    if(!use){if(mesh)mesh.visible=false;key=null;return}
    const stamp=[ox,oy,Math.round(eye.x/3),Math.round(eye.y/3),terrain.rev,rev,
     ...wheels.flatMap(v=>[v.x,v.y,v.h,v.c,v.s])].join()
    if(previous===terrain.dz&&stamp===key)return
    previous=terrain.dz;key=stamp
    if(!mesh){
-    mesh=new InstancedMesh(new IcosahedronGeometry(1),new MeshStandardMaterial({color:0x54524f,roughness:1}),limit)
+    mesh=new InstancedMesh(new IcosahedronGeometry(1),new MeshStandardMaterial({color:veneer?0x363431:0x54524f,roughness:1}),limit)
     mesh.castShadow=mesh.receiveShadow=true
     mesh.frustumCulled=false
     scene.add(mesh)
@@ -290,12 +309,14 @@ export function workingSurface(g,marks,height){
    // Small piles immediately outside each sidewall. Use fixed ground
    // coordinates, so that the fragments never slide along with a hub.
    for(const q of wheels){
-    if(Math.hypot(q.x-eye.x,q.y-eye.y)>17)continue
+    // A thin film on fired ground cannot break into centimetre clods.
+    if(q.layer&&q.layer<.011||Math.hypot(q.x-eye.x,q.y-eye.y)>17)continue
+    const side=(q.b||spec.b)/2,contact=Math.sqrt(q.h*(q.D||spec.D))
     for(let i=Math.floor(14*q.x)-12;i<=14*q.x+12;i++)for(let j=Math.floor(14*q.y)-12;j<=14*q.y+12;j++){
      const x=(i+.94*hash(i,j))/14,y=(j+.9*hash(j,i+11))/14,u=x-q.x,v=y-q.y
      const a=Math.abs(u*q.c+v*q.s),d=Math.abs(v*q.c-u*q.s)
-     const f=Math.max(pulse((d-.477)/.121)*sat((.63-a)*4),pulse((a-Math.sqrt(q.h*spec.D)-.09)/.123)*sat((.49-d)*5))
-     if(f>.025)clod(x,y,(.011+.028*hash(i,j-5)**3)*Math.sqrt(f),6.28*hash(j-3,i),height)
+     const f=Math.max(pulse((d-side-.077)/.121)*sat((.63-a)*4),pulse((a-contact-.09)/.123)*sat((side+.09-d)*5))
+     if(f>.025)clod(x,y,(.011+.028*hash(i,j-5)**3)*Math.sqrt(f)*(q.D?Math.min(1,q.h/.042):1),6.28*hash(j-3,i),height)
     }
    }
    for(const e of works||[]){

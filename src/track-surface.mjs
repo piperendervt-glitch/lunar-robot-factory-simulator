@@ -97,25 +97,30 @@ export const trackShader=`
   vec2 q=(p-uWindow.xy)*uWindow.z;
   // Fade about the actual (continuous) target. Keep the snapped cache
   // border and its last texel beyond the fade even on the smallest map.
-  float fade=(1.-smoothstep(.29,.40,length(p-uPrintFocus.xy)*uWindow.z))*
-    smoothstep(.025,.32,pressure)*(1.-smoothstep(.009,.031,footprint));
+  bool wide=uPrintFocus.z<0.||uPrintFocus.z>1.;
+  float radius=length(p-uPrintFocus.xy)*uWindow.z;
+  float fade=wide?(1.-smoothstep(.35,.44,radius))*(1.-smoothstep(.021,.063,footprint)):
+    (1.-smoothstep(.29,.40,radius))*(1.-smoothstep(.009,.031,footprint));
+  fade*=smoothstep(.025,.32,pressure);
   if(uWindow.z==0.||fade==0.)return vec3(0.);
   vec2 uv=q+.5,d=vec2(uWindow.w*uWindow.z,0.);
   float c=texture2D(uPrint,uv).r;
   vec2 grad=vec2(texture2D(uPrint,uv+d).r-texture2D(uPrint,uv-d).r,
                  texture2D(uPrint,uv+d.yx).r-texture2D(uPrint,uv-d.yx).r);
   if(uPrintFocus.z>0.)return fade*vec3(-grad/(2.*uWindow.w),68.*c);
-  return fade*vec3(grad*(.005/(2.*uWindow.w)),-.12*c);
+  return fade*vec3(grad*(.005/(2.*uWindow.w)),(wide?-.31:-.12)*c);
  }
  // R16F contains signed heights in metres, zero on undisturbed soil.
  // Separate from the slowly varying wheel pressure gradient.
  vec4 imprint(vec2 p,float pressure,float width,vec3 sunlight,float incidence,out float flatten){
   flatten=0.;
   vec4 clearMark=vec4(0.,0.,0.,1.);
-  if(uWindow.z==0.||width>=.017)return clearMark;
-  if(uPrintFocus.z==0.)return vec4(imprint(p,pressure,width),1.);
-  float fade=(1.-smoothstep(.29,.40,length(p-uPrintFocus.xy)*uWindow.z))*
-             (1.-smoothstep(.005,.017,width));
+  bool wide=uPrintFocus.z<0.||uPrintFocus.z>1.;
+  if(uWindow.z==0.||width>=(wide?.063:.017))return clearMark;
+  if(uPrintFocus.z<=0.)return vec4(imprint(p,pressure,width),1.);
+  float radius=length(p-uPrintFocus.xy)*uWindow.z;
+  float fade=wide?(1.-smoothstep(.35,.44,radius))*(1.-smoothstep(.021,.063,width)):
+   (1.-smoothstep(.29,.40,radius))*(1.-smoothstep(.005,.017,width));
   if(fade<=0.)return clearMark;
   vec2 uv=(p-uWindow.xy)*uWindow.z+.5,d=vec2(uWindow.w*uWindow.z,0.);
   float h=textureLod(uPrint,uv,0.).r;
@@ -129,7 +134,7 @@ export const trackShader=`
                   textureLod(uPrint,uv-d.yx,0.).r-textureLod(uPrint,uv+d.yx,0.).r)/(2.*uWindow.w);
   float q=-1.;
   if(incidence>0.){
-   // 5 or 6.25 mm per tap, shorter than the gap between sole ribs.
+   // Use the actual texel pitch of the sole or large-wheel map.
    // Allow for the finite disc and unresolved grains within a pixel.
    for(int i=1;i<=16;i++){
     float t=float(i),r=t*uWindow.w;
@@ -138,6 +143,7 @@ export const trackShader=`
    }
   }
   float tone=clamp(h*(h<0.?32.:96.),-.14,.27);
+  if(wide)tone=clamp(h*86.,-.32,.27);
   return vec4(fade*vec3(slope,tone),1.-fade*smoothstep(-1.,1.,q));
  }
 `
@@ -157,6 +163,13 @@ export function printDepth(old,x,y){
 export const residual=(pa,width)=>Math.min(markLimit,.48*(pa/(SOIL.kc/width+SOIL.kphi))**(1/SOIL.n))
 // Additional penetration of an excavator tooth into the residual bed.
 export const toothDepth=pa=>Math.min(.012,.18*1.5*pa/(SOIL.kc/.8+SOIL.kphi))
+// The common shop tyre has a 64 mm bar, raked 0.29 radians from
+// the axle. Scale each coordinate to the large-wheel stock first.
+export function grouserCut(along,across){
+ const d=Math.abs(along+.298*(across-.192))
+ if(across>=.4||d>=.057)return 0
+ return clamp((.4-across)/.033)*clamp((.057-d)/.035)
+}
 const gait=stride()
 const bootDepth=residual(MOON.g*gait.kg/(.144*.277),.144)
 // A stable variant per contact. The nominal ankle remains on the trail,
@@ -274,12 +287,12 @@ export function printing(){
   }
   return {left,right,top,bottom}
  }
- function stamp({x,y,c,s,scale=1,step,node,heavy},pressure,overlap){
+ function stamp({x,y,c,s,scale=1,step,node,heavy,acrossScale=1,alongScale=1,layer=Infinity},pressure,overlap){
   const X=(x-window.x)*ppm+size/2-.5,Y=(y-window.y)*ppm+size/2-.5
-  const r=heavy?Math.ceil(.435*ppm):Math.ceil((step?.23:fine?.112:.09)*ppm*scale)
+  const r=heavy?Math.ceil(.435*ppm*Math.max(acrossScale,alongScale)):Math.ceil((step?.23:fine?.112:.09)*ppm*scale)
   if(X< -r||X>=size+r||Y< -r||Y>=size+r)return false
   if(overlap&&X-r>=overlap.left&&X+r<overlap.right&&Y-r>=overlap.top&&Y+r<overlap.bottom)return false
-  const depth=step?bootDepth:heavy?toothDepth(pressure[node]||0):residual(pressure[node]||0,ROVER.b*scale)
+  const depth=step?bootDepth:heavy?Math.min(layer,toothDepth(pressure[node]||0)):residual(pressure[node]||0,ROVER.b*scale)
   if(!depth)return false
   const load=step?contact(step):null
   for(let j=Math.max(0,Math.ceil(Y-r));j<=Math.min(size-1,Y+r);j++)
@@ -287,11 +300,9 @@ export function printing(){
     if(overlap&&i>=overlap.left&&i<overlap.right&&j>=overlap.top&&j<overlap.bottom)continue
     const u=(i-X)/ppm,v=(j-Y)/ppm,k=j*size+i
     if(heavy){
-     const across=Math.abs(c*v-s*u)
-     // The 64 mm grouser is mounted at 0.29 radians to the axle.
-     const d=Math.abs(c*u+s*v+.298*(across-.192))
-     if(across>=.4||d>=.057)continue
-     const cut=clamp((.4-across)/.033)*clamp((.057-d)/.035)
+     const across=Math.abs(c*v-s*u)/acrossScale
+     const cut=grouserCut((c*u+s*v)/alongScale,across)
+     if(!cut)continue
      if(fine){
       const old=T.DataUtils.fromHalfFloat(bytes[k])
       bytes[k]=T.DataUtils.toHalfFloat(old+cut*(-depth-old))
@@ -333,8 +344,13 @@ export function printing(){
    return
   }
   const n=[0,1024,1536,2048][quality]
-  if(size!==n||fine!==signed)allocate(n,[0,120,160,200][quality],signed)
-  focus.set(goal.x,goal.y,fine?1:0)
+  // The large excursion tyres have 108 mm between teeth. Cover a
+  // 40 m square for their longer sightlines with the same texture
+  // budget. The regular EVA and small rover retain fine sole detail.
+  const metres=w?.treads?.printMetres
+  const density=metres?Math.round(n/metres):[0,120,160,200][quality]
+  if(size!==n||fine!==signed||ppm!==density)allocate(n,density,signed)
+  focus.set(goal.x,goal.y,metres?(fine?2:-1):(fine?1:0))
   let dirty=false,overlap,wheelChanged=false
   let reset=current!==history||current?.first!==first
   // A step leaving the coarse search radius need not invalidate the

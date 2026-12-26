@@ -323,7 +323,15 @@ export function contactField(){
   }
   texture.needsUpdate=true
  }
- return {update,bind(sh,indirect=false){
+ // A vehicle on a steel plate has no survey point below the tyre.
+ // Reuse the same contact profile in the receiver's local coordinates.
+ function plate(x,y,samples){
+  values.fill(0)
+  origin.set(x,y)
+  for(const p of samples)imprint(...p)
+  texture.needsUpdate=true
+ }
+ return {update,plate,bind(sh,indirect=false){
   sh.uniforms.uFeet={value:texture};sh.uniforms.uCentre={value:origin}
   const contact='1.-texture2D(uFeet,.5+(vWorld.xy-uCentre)/16.).r'
   sh.fragmentShader='uniform sampler2D uFeet;uniform vec2 uCentre;\n'+(indirect?

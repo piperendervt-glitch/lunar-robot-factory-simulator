@@ -1,6 +1,7 @@
 // Renderer. Draws the simulation state and decides nothing. Light comes from where the world layer
 // puts the Sun, Earth and stars. The sky has no atmospheric glow.
 import * as T from 'three'
+import {futureView} from './future-view.mjs'
 import {groundRange} from './gestures.mjs'
 import {ascentCabin} from './resident-view.mjs'
 import {helmetView} from './helmet.mjs'
@@ -223,12 +224,12 @@ import {inHand} from './yard-build.mjs'
 import {printing,trackShader,pressureMap,trackRange} from './track-surface.mjs'
 import {earthShader,earthLighting} from './earth-shader.mjs'
 import {workingSurface} from './earth-surface.mjs'
-function landscape(s){
+function landscape(s,grade){
  s.userData.lunarGround=true
  const layers=strata()
  const put=(o,x,y,z)=>{s.add(o);return loc(o,x,y,z)}
  const load=(name,srgb)=>{const t=new T.TextureLoader().load(name);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(5.5,5.5);t.anisotropy=8;if(srgb)t.colorSpace=T.SRGBColorSpace;return t}
- const mid=(N-1)/2,{mesh:g,xy}=terrainMesh()
+ const mid=(N-1)/2,{mesh:g,xy}=terrainMesh(!!grade)
  const p=g.attributes.position,base=new Float32Array(p.count)
  const disturbed=new T.BufferAttribute(new Float32Array(p.count),1)
  g.setAttribute('disturbed',disturbed)
@@ -241,7 +242,7 @@ function landscape(s){
   surveyNormals(g,undefined,slopes)
   site.normals(slopes)
  }
- const survey=terrainSurvey(g,xy)
+ const survey=terrainSurvey(g,xy,grade)
  function centre(x0,y0,next){
   base.set(next.base);slopes.set(next.slopes)
   ox=x0;oy=y0;origin.value.set(ox,oy)
@@ -261,7 +262,8 @@ function landscape(s){
    a.needsUpdate=true
   }
  }
- const marks=pressureMap(trackRange),site=workingSurface(g,marks,ground),fragments=site.fragments(s)
+ const surfaceHeight=grade||ground
+ const marks=pressureMap(trackRange),site=workingSurface(g,marks,surfaceHeight),fragments=site.fragments(s)
  centre(0,0,survey(0,0,null,true))
  const prints=printing()
  const padUniform={value:new T.Vector4()}
@@ -367,9 +369,9 @@ function landscape(s){
  }
  const terrain=put(new T.Mesh(g,groundMat));terrain.receiveShadow=terrain.castShadow=true
  terrain.customDepthMaterial=slot.depth
- const distant=distantRelief(terrain),stones=stoneField(s,relief,sunlight,layers)
+ const distant=distantRelief(terrain,grade),stones=stoneField(s,relief,sunlight,layers)
  const drawn=(x,y)=>Math.max(Math.abs(x-ox),Math.abs(y-oy))<=48?
-  drawnHeight(p,x-ox,y-oy):support(x,y,ground(x,y))
+  drawnHeight(p,x-ox,y-oy,!!grade):support(x,y,surfaceHeight(x,y))
  let field=null,version,edited=new Set(),craters=0,workRev=0
  function reshape(w,goal,density,wide,eye,soft,enhanced){
   photoFlag(groundMat,'PHOTO_TILES',!!(enhanced&&soilReady&&layers.value))
@@ -465,8 +467,8 @@ function landscape(s){
  // Behind the terrain. Its centre follows the camera without parallax.
  const earth=distantEarth(1000*Math.tan(.95*pi/180))
  put(earth)
- const support=(x,y,z)=>ringHeight(p,terrain.children[0]?.geometry.attributes.position,x-ox,y-oy,z)
- return {terrain,earth,reshape,contact,nearDetail,basin,support}
+ const support=(x,y,z)=>ringHeight(p,terrain.children[0]?.geometry.attributes.position,x-ox,y-oy,z,!!grade)
+ return {terrain,earth,reshape,contact,nearDetail,basin,support,busy:stones.busy}
 }
 export function view(canvas){
  let seed=554;const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
@@ -1299,13 +1301,13 @@ export function view(canvas){
   try{detector.prime(flight.scene,flight.camera)}
   finally{scene.add(base,rover)}
  }
- function expose(world,camera,light,rotation,dt,u,viewport){
+ function expose(world,camera,light,rotation,dt,u,viewport,settings=lighting){
   if(prepare){
    if(!lighting)detector.configure(world,u.graphics)
    return prepare(world,camera,detector.hdr)
   }
   const peak=stars.draw(renderer,camera,rotation,u.graphics,viewport)
-  const result=detector.draw(world,camera,light,peak,dt,u,__QA__&&u.manual&&!u.benchmark,viewport,lighting,warm)
+  const result=detector.draw(world,camera,light,peak,dt,u,__QA__&&u.manual&&!u.benchmark,viewport,settings,warm)
   if(__QA__&&!warm)u.exposure=result
  }
  let prev='',W=0,Ht=0,Q,resolution,cameraPos=null,aim=null,lastT=-1,lastIntro=0
@@ -2340,7 +2342,7 @@ export function view(canvas){
   const cold=yield* job.submit(u.graphics?.photoFinish||weather?prepareSurfaces:null)
   // The trees were being built in the worker meanwhile.
   if(rays){yield* rays.finish(scene);rays.state.admitted=rays.state.ready}
-  if(rays?.state.ready&&u.helmet?.headset&&headset(u.graphics))yield* prepareHeadset(w,u)
+  if(u.helmet?.headset&&(!u.graphics.rayTracing||rays?.state.ready))yield* prepareHeadset(w,u)
   if(!cold||remoteActive||u.helmet||renderer.xr.isPresenting)return
   // The driver can still specialize programs on their first draw.
   // Exercise the real linear passes without replacing the canvas or
@@ -2356,7 +2358,15 @@ export function view(canvas){
    do{yield}while(gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED)
   }finally{gl.deleteSync(fence)}
  }
- return {draw,primeFlight,prepareGraphics,rays:detector.rays.state,setAnimationLoop:remote.setAnimationLoop,startXR:remote.startXR,endXR:remote.endXR,
+ let future
+ function excursion(){
+  return future??=futureView({renderer,hardware,environment:scene.environment,landscape,stars,detector,expose,viewport,
+   detail(g){
+    if(detail(g.density,g.texture,g))rebuildHardware()
+    enable.value.set(1,1,1)
+   }})
+ }
+ return {draw,primeFlight,prepareGraphics,excursion,rays:detector.rays.state,setAnimationLoop:remote.setAnimationLoop,startXR:remote.startXR,endXR:remote.endXR,
   buildRay(x,y,yard){
    const frame=yard==null?base:decks.get(yard)
    if(remoteActive||!frame)return null

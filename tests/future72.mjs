@@ -1,0 +1,92 @@
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {plan as p,rideAt} from '../src/future-plan.mjs'
+import {rideState,rideDuration,grain,speed,traffic} from '../src/future-ride.mjs'
+import {MOON} from '../src/physics.mjs'
+import './future72-site.mjs'
+import './future-vehicle.mjs'
+import './future-field.mjs'
+import './future72-route.mjs'
+import './future-shell.mjs'
+import './future-factory.mjs'
+import './future72-stones.mjs'
+
+const dims=q=>[q.width,q.length,q.height]
+const near=(a,b,d=1e-6)=>assert.ok(Math.abs(a-b)<d,a+' / '+b)
+assert.deepEqual(dims(p.hall),[46,106,31])
+assert.equal(p.hall.radius-p.hall.thickness,20)
+assert.equal(p.hall.height-p.hall.thickness,28)
+assert.deepEqual(dims(p.factory),[66,180,25])
+assert.equal(p.factory.aisle,20)
+assert.deepEqual([p.airlock.diameter,p.airlock.length],[8,20])
+for(const [name,total] of Object.entries({cars:4,stages:4,homes:12,greenhouses:8,towers:600,pads:4,
+ cranes:8,carriers:8,heads:40,excavators:6,pavers:4,shops:12,rovers:6}))assert.equal(p[name].length,total,name)
+for(const q of p.homes)assert.deepEqual(dims(q),[16,46,13])
+for(const q of p.greenhouses)assert.deepEqual([...dims(q),q.diameter],[16,56,13,8])
+for(const q of p.rovers)assert.deepEqual(dims(q),[4.85,6.24,4.85])
+assert.equal(p.homes.filter(q=>q.building).length,1)
+assert.deepEqual(p.stages.map(s=>s.shops.length),[0,0,1,4])
+for(const q of p.shops){
+ const x=Math.abs(q.x-p.factory.x),y=Math.abs(q.y-p.factory.y)
+ assert.ok(x-q.width/2>=10&&x+q.width/2<33&&y+q.length/2<90)
+}
+for(const name of ['shops','stages','rovers']){
+ const units=p[name]
+ for(const [i,q] of units.entries())for(const r of units.slice(i+1))
+  assert.ok(Math.abs(q.x-r.x)>(q.width+r.width)/2||Math.abs(q.y-r.y)>(q.length+r.length)/2)
+}
+for(const [i,q] of p.towers.entries()){
+ assert.equal(q.height,34)
+ if(i%100)near(q.x,p.towers[i-1].x-60)
+ if(i>=100)near(q.y,p.towers[i-100].y+400)
+}
+for(const [i,q] of p.pads.entries()){
+ assert.equal(q.diameter,120)
+ near(q.berm,2.5)
+ if(i)near(Math.hypot(q.x-p.pads[i-1].x,q.y-p.pads[i-1].y),500)
+}
+assert.equal(p.driver.length,3200)
+const old=JSON.stringify(p)
+const ride=rideState(p.car)
+ride.advance(2)
+assert.equal(ride.frame.door,0)
+ride.advance(6)
+assert.equal(ride.frame.door,1)
+assert.ok(!ride.frame.seated)
+ride.sit()
+assert.ok(ride.frame.seated)
+const duration=rideDuration()
+assert.ok(duration>240&&duration<300)
+let closest=Infinity,emission=false,passing=false,x=0
+for(let i=0;i<11000;i++){
+ const {lead,heavy,car,dust,elapsed}=ride.advance(.1)
+ assert.ok(car.s>=x&&car.s-x<=speed*.1+1e-5)
+ x=car.s
+ closest=Math.min(closest,Math.hypot(lead.x-car.x,lead.y-car.y))
+ assert.ok(Math.hypot(heavy.x-car.x,heavy.y-car.y)>9)
+ if(dust.some(q=>q.source==='lead'))emission=true
+ if(elapsed>duration&&Math.abs(heavy.y-car.y)<.03&&dust.some(q=>q.source==='heavy'))passing=true
+}
+assert.ok(closest>14&&emission&&passing)
+const ramp=p.roads[1]
+assert.equal(ride.frame.column.length,3)
+assert.ok(ride.frame.stopped&&ride.frame.column.at(-1).z>=p.hall.z-.1)
+for(const [i,q] of ride.frame.column.entries()){
+ const stop=rideAt(ramp.at(-1).s-6-13*(2-i),ramp)
+ near(q.v,0)
+ for(const key of ['x','y','z','s'])near(q[key],stop[key])
+}
+assert.ok(traffic(duration).column.every(q=>q.v>0))
+assert.ok(traffic(duration-111).heavy.y<p.factory.y+90)
+for(const mark of [2,3,4])assert.ok(rideState(p.car,mark).frame.seated)
+for(const [v,t,h] of [[4,4.9,4.9],[5,6.2,7.7],[6,7.4,11.1]]){
+ near(2*v/MOON.g,t,.055)
+ near(grain(v,v/MOON.g),h,.055)
+ near(grain(v,2*v/MOON.g),0)
+}
+assert.ok(old===JSON.stringify(p))
+for(const part of ['ride','view','ui','traffic','tracks']){
+ const code=readFileSync(new URL('../src/future-'+part+'.mjs',import.meta.url),'utf8')
+ assert.doesNotMatch(code,/localStorage|indexedDB|\.save\(|\.contract\b|\.tick\(|from ['"].*\/(save|contracts|world)\.mjs/)
+}
+console.log('PASS 72 quantities, ride, passing, launches, unsaved preview',{duration,closest})

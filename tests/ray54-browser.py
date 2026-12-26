@@ -81,6 +81,22 @@ def hits(browser):
     print('PASS 54 · ray hits match the rasterised surfaces of a clean and a developed base')
 
 
+def settled(page, on):
+    # A resting view averages frames that each look through another point of the
+    # pixel, so a picture depends on how many frames came before it. Start the
+    # average again, draw a fixed number, and repeat until late images are in.
+    last = None
+    for _ in range(6):
+        page.evaluate("()=>{lab.quality('high',{});lab.adapt(0)}")
+        level(page, 'rover', on)
+        page.evaluate('()=>{for(let i=0;i<4;i++)lab.adapt(40)}')
+        now = page.evaluate(SHOT)
+        if now == last:
+            return now
+        last = now
+    raise AssertionError('The same view never gave the same picture twice')
+
+
 def fallback(browser):
     pictures = []
     for on in (False, True):
@@ -89,9 +105,8 @@ def fallback(browser):
         level(page, 'rover', on)
         page.wait_for_timeout(500)
         page.evaluate('()=>lab.prepareView()')
-        page.evaluate('()=>{lab.adapt(40);lab.adapt(40)}')
         assert not page.evaluate('()=>rtLight.state.ready')
-        pictures.append(page.evaluate(SHOT))
+        pictures.append(settled(page, on))
         assert not page.problems, page.problems
         page.close()
     assert pictures[0] == pictures[1]

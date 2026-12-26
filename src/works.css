@@ -58,7 +58,7 @@ body{background:#10120f;font-family:Arial,"Meiryo","Yu Gothic UI",sans-serif}
 #home{position:absolute;inset:0;pointer-events:auto;overflow:auto;display:flex;align-items:safe center;
  background:linear-gradient(90deg,#10130fee,#131611cc 24%,transparent 64%),linear-gradient(0deg,#0f110fc7,transparent 34%);
  padding:clamp(18px,6vh,68px) clamp(20px,6.4vw,144px);touch-action:pan-y}
-body:has(#home) #surface{transform:translateX(15vw)}
+body:has(#hud:not([hidden]) #home) #surface{transform:translateX(15vw)}
 #home article{width:clamp(340px,35vw,590px);max-width:100%;display:grid;gap:clamp(9px,1.7vh,19px)}
 #home article>svg{width:clamp(60px,6.2vw,116px);color:var(--gold)}
 #home h1{font-weight:900;font-size:clamp(38px,4.1vw,77px);line-height:1.08;letter-spacing:-.045em;text-shadow:0 3px 6px #0009}
@@ -80,7 +80,7 @@ body:has(#home) #surface{transform:translateX(15vw)}
 @media(max-width:640px){
  #home{background:linear-gradient(0deg,#131611 22%,#111410a6 66%,#10120e45);align-items:safe flex-end}
  #home article{width:100%}
- body:has(#home) #surface{transform:translateY(-23vh)}
+ body:has(#hud:not([hidden]) #home) #surface{transform:translateY(-23vh)}
  #home article>svg{width:49px}
  #hud #home .gear{width:40px;height:40px}
  #home h1{font-size:clamp(31px,8vw,43px)}

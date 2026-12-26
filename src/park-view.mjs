@@ -26,7 +26,7 @@ function cord(a,b){
 // Reuse the thin film, grid, roughness and specular response of the
 // existing optical tracker. Visible from behind is the sewn backing.
 // A single instanced colour carries the measured optical coverage.
-function arrayMaterial(){
+export function arrayMaterial(){
  // Average one periodic metal contact over the projected pixel, including
  // fractional cells at either end. A one-pixel line at 1 km would be far
  // wider than a real bus strip and would turn the whole field silver.
@@ -69,7 +69,7 @@ function arrayMaterial(){
  }
  return m
 }
-function panels(n){
+export function panels(n){
  const p=[],uv=[]
  for(let i=0;i<n;i++){
   const [x,y,z]=n===1?[0,0,0]:parts.paneCentre(i)
@@ -148,7 +148,7 @@ function batches(scene,metal){
  }}
 }
 
-function frame(t,az){
+export function frame(t,az){
  const q=t.fallen?Q().setFromAxisAngle(V(-t.fallY,t.fallX,0),t.fallAngle):
   Q().setFromUnitVectors(up,V(t.tiltX||0,t.tiltY||0,1).normalize())
  const deck=pose(V(t.x,t.y,t.baseZ),t.fallen?Q():q)

@@ -352,7 +352,7 @@ export function sensor(renderer){
   ev=adapt(ev,target,dt,optics.speed)
   if(print&&printTarget!=null){
    printEV=adapt(printEV??printTarget,printTarget,dt,optics.speed)
-   uniforms.filmGain.value=2**printEV
+   uniforms.filmGain.value=Math.min(camera.userData.maxFilmGain??Infinity,2**printEV*(camera.userData.printScale??1))
   }
   const result=response(ev,optics,peak)
   for(const k in result)uniforms[k].value=result[k]

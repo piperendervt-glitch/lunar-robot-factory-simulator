@@ -16,21 +16,23 @@ export function putHeight(p,disturbed,base,i,dz){
  disturbed.setX(i,dz)
  return true
 }
-export function axis(i){
+export function axis(i,trail=false){
  const d=Math.abs(i)-13*SCALE
+ if(trail&&d>0)return Math.sign(i)*(13+.5*d+Math.max(0,d-54)*.5)
  return d<=0?i/SCALE:Math.sign(i)*(13+.5*d+d*d/961)
 }
 // The fractional index of a distance from the centre, the inverse of axis().
-export function indexAt(v){
+export function indexAt(v,trail=false){
  const s=Math.abs(v)-13
+ if(trail&&s>0)return Math.sign(v)*(13*SCALE+2*s-Math.max(0,s-27))
  return s<=0?v*SCALE:Math.sign(v)*(13*SCALE+480.5*(Math.sqrt(.25+4*s/961)-.5))
 }
 // Height of the triangles as they are drawn, which differ from the survey
 // between two nodes. x and y count from the centre of the grid.
-export function drawnHeight(p,x,y){
- const u=indexAt(x)+mid,v=mid-indexAt(y)
+export function drawnHeight(p,x,y,trail=false){
+ const u=indexAt(x,trail)+mid,v=mid-indexAt(y,trail)
  const i=Math.max(0,Math.min(N-2,Math.floor(u))),j=Math.max(0,Math.min(N-2,Math.floor(v)))
- const X=k=>axis(k-mid),Y=k=>axis(mid-k)
+ const X=k=>axis(k-mid,trail),Y=k=>axis(mid-k,trail)
  const s=(x-X(i))/(X(i+1)-X(i)),t=(Y(j)-y)/(Y(j)-Y(j+1)),at=i+N*j
  const a=p.getZ(at),b=p.getZ(at+N),c=p.getZ(at+N+1),d=p.getZ(at+1)
  return s+t<=1?a+s*(d-a)+t*(b-a):c+(1-s)*(b-c)+(1-t)*(d-c)
@@ -38,13 +40,18 @@ export function drawnHeight(p,x,y){
 // Elevation on the actual triangle under a distant jack. Between the
 // square survey rings the angular and radial interpolation coordinates
 // are not Cartesian. Split on the same diagonal as terrainMesh.
-export function ringHeight(p,outer,x,y,survey){
+export function ringHeight(p,outer,x,y,survey,trail=false){
  const r=Math.max(Math.abs(x),Math.abs(y))
  if(r<50||r>=6400||r>=768&&!outer)return survey
  let origin=50,spacing=2,row=0,first=N*N
  if(r>=768){
   p=outer;first=0;origin=768;spacing=16
   if(r>=1280){row=32;origin=1280;spacing=64}
+ }else if(trail){
+  if(r<156)return survey
+  first+=1024*53
+  origin=156;spacing=4
+  if(r>=600){row=111;origin=600;spacing=12}
  }else if(r>=600){row=150;origin=600;spacing=12}
  else if(r>=100){row=25;origin=100;spacing=4}
  const band=Math.floor((r-origin)/spacing),low=origin+band*spacing
@@ -78,12 +85,13 @@ export function faceNormals({index,attributes:{position,normal}}){
  }
  normal.needsUpdate=true
 }
-export function terrainMesh(){
+export function terrainMesh(trail=false){
  const mesh=new PlaneGeometry(1,1,N-1,N-1)
  const indices=Array.from(mesh.index.array),xy=[]
- for(let j=0;j<N;j++)for(let i=0;i<N;i++)xy.push(axis(i-mid),axis(mid-j))
+ for(let j=0;j<N;j++)for(let i=0;i<N;i++)xy.push(axis(i-mid,trail),axis(mid-j,trail))
  const first=xy.length/2
- for(let r=50;r<=768;r+=r<100?2:r<600?4:12){
+ for(let r=50;r<=768;r+=trail&&r<156?2:r<100?2:r<600?4:12){
+  const segments=trail&&r<156?256:128
   const outer=xy.length/2,inner=outer-4*segments
   for(let side=0;side<4;side++){
    const row=side*segments
@@ -96,7 +104,7 @@ export function terrainMesh(){
     xy.push(r*x,r*y)
     const a=out(i),b=out(i+1)
     if(outer===first){
-     while(k<N-1&&axis(k+1-mid)/48<=q+1/segments){
+     while(k<N-1&&axis(k+1-mid,trail)/48<=q+1/segments){
       indices.push(edge(k),edge(k+1),a)
       k++
      }
@@ -105,6 +113,9 @@ export function terrainMesh(){
       indices.push(edge(k),edge(k+1),b)
       k++
      }
+    }else if(trail&&r===156){
+     const prior=j=>outer-1024+(2*(row+i)+j)%1024
+     indices.push(prior(0),prior(1),a,a,prior(1),b,b,prior(1),prior(2))
     }else{
      const c=inner+row+i,d=inner+(row+i+1)%(4*segments)
      indices.push(c,d,a,a,d,b)

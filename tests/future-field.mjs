@@ -1,0 +1,137 @@
+import assert from 'node:assert/strict'
+import * as T from 'three'
+import {field,station} from '../src/future-field.mjs'
+import {plan as p,futureGround as ground} from '../src/future-plan.mjs'
+import {pack} from '../src/assemblies.mjs'
+import {withDetail} from '../src/mesh.mjs'
+import {launcherPayload,SUPPLY,MOON} from '../src/physics.mjs'
+import {lunarSky} from '../src/future-sky.mjs'
+
+const kit={terrain:new T.MeshStandardMaterial(),metal:new T.MeshStandardMaterial(),ground,mesh(fn,fine){
+ return new T.Mesh(fine?withDetail(()=>pack(fn)):pack(fn),this.metal)
+}}
+const {abs,max,hypot}=Math
+const near=(a,b,tol=.001)=>assert.ok(abs(a-b)<tol,`${a} ≠ ${b}`)
+const {root,update}=field(p,kit)
+const power=root.getObjectByName('towers'),pads=root.getObjectByName('pads')
+const rail=root.getObjectByName('driver'),lander=root.getObjectByName('lander')
+const sun=lunarSky(p.utc)
+function bounds(m){
+ m.geometry.computeBoundingBox()
+ return m.geometry.boundingBox
+}
+function check(pov,density,focus=pov){
+ const eye=new T.Vector3(pov.x,pov.y,pov.z+1.64)
+ update(eye,{}, {density},focus)
+ root.updateMatrixWorld()
+ let triangles=0
+ root.traverseVisible(o=>{
+  if(!o.isMesh)return
+  const geom=o.geometry
+  triangles+=(geom.index||geom.attributes.position).count*(o.count??1)/3
+  assert.ok(Number.isFinite(bounds(o).min.z))
+ })
+ // Verify actual panel positions and counts through both LOD changes,
+ // including the curvature used by winter-relief outside the 768 m ring.
+ const panels=new Set(),poles=new Set(),mat=new T.Matrix4()
+ power.traverseVisible(m=>{
+  const pv=m.name==='panels'||m.name==='park-pv40'
+  const mast=m.name==='lattice'||m.name==='distant-mast'||m.name.startsWith('park-lattice')
+  if(!pv&&!mast)return
+  const box=bounds(m),seen=pv?panels:poles
+  for(let i=0;i<m.count;i++){
+   const id=m.userData.instances[i]
+   assert.ok(!seen.has(id))
+   seen.add(id)
+   const t=p.towers[id-1]
+   m.getMatrixAt(i,mat)
+   const dx=t.x-focus.x,dy=t.y-focus.y,r=max(abs(dx),abs(dy))
+   const drop=r>768?(dx*dx+dy*dy)*(1-(768/r)**2)/(2*MOON.radius):0
+   near(mat.elements[12],t.x)
+   near(mat.elements[13],t.y)
+   near(mat.elements[14],t.baseZ-drop)
+   if(mast)near(box.max.z,t.height,.01)
+   if(pv){
+    near(box.min.x,-t.width/2)
+    near(box.max.x,t.width/2)
+    near(box.min.z,t.bottom)
+    near(box.max.z,t.top)
+    const normal=new T.Vector3(0,-1,0).transformDirection(mat)
+    assert.ok(normal.dot(sun)>.9)
+   }
+  }
+ })
+ assert.equal(panels.size,600)
+ assert.equal(poles.size,600)
+ assert.deepEqual(poles,panels)
+ const hull=lander.children.filter(q=>q.visible)
+ assert.equal(hull.length,1)
+ near(bounds(hull[0]).max.z*hull[0].scale.z,p.lander.height)
+ near(bounds(hull[0]).min.z*hull[0].scale.z,0)
+ near(lander.position.z,pads.children[p.lander.pad].position.z)
+ assert.equal(pads.children.length,4)
+ for(const [i,m] of pads.children.entries()){
+  const q=p.pads[i]
+  near(m.position.x,q.x)
+  near(m.position.y,q.y)
+  near(m.userData.diameter,120)
+  const banks=m.children.filter(o=>o.visible&&o.name.startsWith('berm'))
+  assert.equal(banks.length,1)
+  const edge=bounds(banks[0])
+  near(edge.max.z,q.berm)
+  assert.ok(edge.min.z<0&&edge.max.x>q.bermRadius)
+ }
+ const spans=rail.children.filter(m=>m.visible&&m.name.startsWith('rail-'))
+ spans.sort((a,b)=>a.userData.from-b.userData.from)
+ let end=0
+ for(const m of spans){
+  assert.equal(m.userData.from,end)
+  const a=station(p.driver,end,ground,p.road.width)
+  end=m.userData.to
+  const b=station(p.driver,end,ground,p.road.width)
+  const box=bounds(m)
+  // A detailed pier's 1.5 m square sole straddles the first station.
+  near(box.min.y,a.y,.751)
+  near(box.max.y,b.y,.4)
+ }
+ assert.equal(end,3200)
+ return triangles
+}
+
+const small=SUPPLY.small,tli=launcherPayload(p.lander.booster)
+near(tli*small.landed/small.tli-60-.2*tli,p.lander.cargo)
+near(Math.cbrt(p.lander.booster/small.booster),p.lander.scale)
+assert.ok(p.lander.height>10)
+assert.equal(p.towers.length,600)
+for(const [i,t] of p.towers.entries()){
+ assert.equal(t.row,Math.floor(i/100))
+ if(i%100)near(t.x,p.towers[i-1].x-60)
+ if(i>=100)near(t.y,p.towers[i-100].y+400)
+ assert.equal(t.height,34)
+ assert.equal(t.width*(t.top-t.bottom),240)
+ for(const a of t.feet)near(a.z,ground(a.x,a.y))
+}
+let skipped=0
+for(let s=0;s<p.driver.length;s+=10){
+ const q=station(p.driver,s,ground,p.road.width)
+ assert.ok(q.z-q.ground>1.05)
+ if(!q.pier)skipped++
+ else for(const y of p.driver.crossings)assert.ok(abs(y-q.y)>p.road.width/2+.75)
+}
+assert.equal(skipped,p.driver.crossings.length)
+const far=check(p.stop,2)
+assert.ok(far<100000)
+const close=check(p.towers[0],3)
+const feet=power.getObjectByName('park-foot2'),matrix=new T.Matrix4()
+assert.equal(feet.count,4)
+for(let i=0;i<4;i++){
+ feet.getMatrixAt(i,matrix)
+ const [x,y,z]=matrix.elements.slice(12,15)
+ near(z,ground(x,y))
+}
+check(p.towers[417],1)
+check(p.airlock,1)
+check(p.pads[2],3)
+check(p.driver,3)
+check(p.stop,1)
+console.log('PASS future field',JSON.stringify({far,close,skipped,height:p.lander.height}))

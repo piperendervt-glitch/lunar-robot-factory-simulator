@@ -151,7 +151,7 @@ export const surfaceDetail=`
    grit.xy+=.075*loose*(sand.xy+crumbs.xy*across);
    grit.z+=sand.z*(.59+.38*cut)+.46*crumbs.z;
   #endif
-  vec3 tread=imprint(p,tr,footprint);
+  vec3 tread=imprint(p,tr,uPrintFocus.z<0.?width:footprint);
   grit.z+=tread.z;
   tg+=tread.xy*(nearby/.018);
   grit*=nearby;

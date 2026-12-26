@@ -77,6 +77,7 @@
  #call .easyChip{display:inline-flex;margin:0 6px 0 0;vertical-align:bottom;min-height:34px;padding:4px 10px}
 }
 /* The spacewalk trial, before the headset goes on. */
+.rideHelp{position:absolute;bottom:4%;left:50%;transform:translateX(-50%);width:max-content;max-width:90%;padding:.7em 1em;background:#08131de3;color:white;border-radius:6px;pointer-events:none}
 .vrCard{display:grid;gap:12px;max-width:640px}
 .vrState{padding:9px 13px;border:1px solid #b98a3d;border-left:4px solid var(--gold);border-radius:5px;background:#3a2c10a6;color:#ffe6b0}
 .vrState.on{border-color:#57a3ad;border-left-color:var(--ice);background:#0e3038a6;color:#dffcff}

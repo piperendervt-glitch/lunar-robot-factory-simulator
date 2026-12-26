@@ -1,0 +1,137 @@
+import {rideState,speed} from './future-ride.mjs'
+import {plan,futureGround,rideAt} from './future-plan.mjs'
+import {headsetPictures} from './vr-demo.mjs'
+import {preset} from './graphics.mjs'
+
+export function excursionDesk({D,button},stage,hud,dialog,home,settings){
+ const help=()=>D('Space or trigger to board · drag or use arrow keys to look · H for controls · Esc or B to leave',
+  'スペースかトリガーで後席へ　ドラッグ・矢印で視線移動　H で操作表示　Esc か B で終了')
+ let active=false,mark=1,error='',ride,view,u,warm,entered=false,pending=false,vr=false,drag,notice
+ const next=()=>new Promise(requestAnimationFrame)
+ function card(){
+  const label=D('Ride through the projected base in ten years','見積もった 10 年後の基地を走る')
+  const steps=[D('Cargo airlock','貨物用エアロック'),D('Growing factories','育つ工場'),D('Assembly hall','工場棟'),D('The stop','振り返る場所')]
+  return [label,'<div class="vrCard"><p>'+D('This is a projection. These facilities cannot yet be built in play.','計算で見積もった将来の姿です。まだ遊びでは建てられません')+'</p>'+
+   '<small>'+D('Choose a starting point. Your driver takes about four and a half minutes. You control where you look.','出発する所を選びます。運転は運転手に任せ、約4分半、自由に見回せます。')+'</small>'+
+   '<div class="row wrap">'+steps.map((x,i)=>button('future:'+(i+1),(i+1)+'　'+x,mark===i+1?'sel':'')).join('')+'</div>'+
+   '<p>'+help()+'</p><div class="row wrap">'+button('future:flat',D('Enter on this screen','この画面で入る'),'hot',!stage.excursion)+
+   button('future:vr',D('Enter in VR · smooth','VR で入る・なめらか優先'),'',!stage.excursion)+'</div>'+
+   '<small role="status">'+(stage.excursion?error:D('WebGL 2 is required.','WebGL 2 が必要です。'))+'</small></div>']
+ }
+ function reset(){
+  ride=rideState(plan.car,mark)
+  u={frame:ride.frame,graphics:headsetPictures.smooth(),renderScale:100,
+   alt:-.075,az:ride.frame.car.yaw-Math.PI/2,helmet:{stable:true,action(k){
+    if(k==='inspect'||k==='visor')ride.sit()
+    if(k==='return')stage.endXR()
+   }}}
+ }
+ function stop(){
+  active=false
+  warm?.return();warm=null
+  notice?.remove();notice=null
+  pending=entered=vr=false;drag=null
+  hud.hidden=false
+  document.getElementById('home').inert=false
+ }
+ function exit(){
+  if(stage.xr){stage.endXR();return}
+  stop();home()
+ }
+ function* prepare(){
+  view=stage.excursion()
+  yield* view.prepare(u)
+ }
+ async function action(k){
+  if(!active){
+   active=true
+   document.getElementById('home').inert=true
+   reset();dialog('future')
+   if(stage.excursion)warm=prepare()
+   return
+  }
+  if(entered||pending)return
+  if(+k>=1&&+k<=4){
+   mark=+k;reset();warm?.return();warm=prepare()
+   dialog('future');return
+  }
+  pending=true
+  try{
+   vr=k==='vr'
+   if(vr)await stage.startXR()
+   if(!active){if(vr)stage.endXR();return}
+   warm?.return();warm=null
+   view=stage.excursion()
+   if(!vr){
+    u.graphics=settings()
+    u.renderScale=u.graphics.scale
+    delete u.helmet
+   }
+   entered=true
+   dialog('');hud.hidden=true
+   if(!vr)view.draw(u,0)
+  }catch(e){
+   error=D('Could not enter. Check the headset and try again.','開始できません。ヘッドセットの接続を確かめてください。')
+   console.warn(e);entered=false;vr=false;hud.hidden=false;dialog('future')
+  }finally{pending=false}
+ }
+ function tick(dt){
+  if(!entered){
+   if(!pending&&warm&&warm.next().done)warm=null
+   return
+  }
+  if(vr&&!stage.xr)return exit()
+  if(__QA__&&u.freeze)return
+  dt=Math.min(dt,.25)
+  ride.advance(dt);view.draw(u,dt)
+ }
+ function look(dx,dy){
+  u.az-=dx;u.alt=Math.max(-1.51,Math.min(1.51,u.alt-dy))
+ }
+ function key(e){
+  if(e.code==='Escape'){e.preventDefault();exit();return}
+  if(!entered||vr)return
+  if(e.code==='Space'||e.code==='Enter')ride.sit()
+  else if(e.code==='KeyH'){
+   if(notice){notice.remove();notice=null}
+   else{
+    notice=document.createElement('output');notice.className='rideHelp'
+    notice.textContent=help();document.body.append(notice)
+   }
+  }else if(e.code.startsWith('Arrow'))look(.15*((e.code==='ArrowRight')-(e.code==='ArrowLeft')),.09*((e.code==='ArrowDown')-(e.code==='ArrowUp')))
+  else return
+  e.preventDefault()
+ }
+ window.addEventListener('pointerdown',e=>{if(entered&&!vr)drag={x:e.clientX,y:e.clientY,id:e.pointerId}})
+ window.addEventListener('pointermove',e=>{
+  if(!drag||drag.id!==e.pointerId)return
+  look(.004*(e.clientX-drag.x),.004*(e.clientY-drag.y));drag.x=e.clientX;drag.y=e.clientY
+ })
+ for(const name of ['pointerup','pointercancel'])window.addEventListener(name,()=>{drag=null})
+ return {card,action,stop,tick,key,get active(){return active},get entered(){return entered},
+  get state(){return active?ride.frame:null},
+  get view(){return __QA__?view:null},get u(){return __QA__?u:null},get ready(){return !!view&&!warm},
+  ...(__QA__?{
+   plan,futureGround,rideAt,
+   distance(s){
+    ride=rideState(plan.car,1)
+    ride.advance(9)
+    ride.sit()
+    u.frame=ride.advance(2.7+s/speed)
+    return u.frame
+   },
+   seek(n,seconds=0){
+    ride=rideState(plan.car,n)
+    u.frame=ride.advance(seconds)
+    return u.frame
+   },
+   advance(dt){ride.advance(dt);view.draw(u,.2)},
+   async photo(camera,level,n=6){
+    u.freeze=u.manual=true;u.camera=camera
+    u.graphics=level==='smooth'?headsetPictures.smooth():preset(level);u.renderScale=100
+    for(const _ of view.prepare(u))await next()
+    for(let i=0;i<n||view.ground.busy()&&i<70;i++)view.draw(u,2)
+    return {calls:view.renderer.info.render.calls,triangles:view.renderer.info.render.triangles,
+     ...Object.fromEntries(Object.entries(view.models).map(([key,o])=>[key,view.faces(o)]))}
+   }}:{})}
+}

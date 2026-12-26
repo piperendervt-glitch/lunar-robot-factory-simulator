@@ -42,13 +42,37 @@ export function surveyNormals(geometry,height=elevation,slopes){
 // Prepare the next 10 m shift off the live mesh. A fixed number of
 // vertices per draw makes the changeover independent of CPU speed.
 // On a teleport the same operations run immediately, in the same order.
-export function terrainSurvey(mesh,xy){
+export function terrainSurvey(mesh,xy,grade){
  const draft=new T.BufferGeometry().setIndex(mesh.index)
  const count=mesh.attributes.position.count
  for(const [name,n] of [['position',3],['normal',3],['uv',2],['disturbed',1]])
   draft.setAttribute(name,new T.BufferAttribute(new Float32Array(n*count),n))
  const {position,uv,normal}=draft.attributes
  const base=new Float32Array(count),slopes=new Float32Array(2*count)
+ // Heights repeat at every 10 m handoff. Sample the normals on a
+ // fixed world grid so a coarse radial triangle never defines the
+ // illumination of a bank or moves a band of light with the observer.
+ const stride=512,values=new Float32Array(stride**2),tags=new Int32Array(stride**2).fill(-1)
+ function level(i,j){
+  const k=(i&511)+stride*(j&511),tag=i+65536*j
+  if(tags[k]!==tag){
+   tags[k]=tag
+   values[k]=grade(i,j)
+  }
+  return values[k]
+ }
+ function derivative(i,j,s){
+  return (level(i-(s===1?1:0),j-(s===1?0:1))-level(i+(s===1?1:0),j+(s===1?0:1)))*.5
+ }
+ function incline(i,x,y){
+  const a=Math.floor(x),b=Math.floor(y),u=x-a,v=y-b
+  for(let j=0;j<2;j++){
+   const step=j?stride:1
+   const l=derivative(a,b,step),r=derivative(a+1,b,step)
+   const q=derivative(a,b+1,step),t=derivative(a+1,b+1,step)
+   slopes[2*i+j]=(l+u*(r-l))*(1-v)+(q+u*(t-q))*v
+  }
+ }
  let job,delta
  return (x0,y0,w,immediate=false)=>{
   const t=w?.terrain,hits=t?.impacts?.length||0
@@ -60,11 +84,14 @@ export function terrainSurvey(mesh,xy){
   // obsolete. Keep the immutable survey and resample edits at commit.
   if(job.dz!==t?.dz||job.revision!==t?.rev||job.hits!==hits)job.delta=null
   if(job.i<count){
-   const end=immediate?count:Math.min(count,job.i+16000)
+   const end=immediate?count:Math.min(count,job.i+(grade?5400:16000))
    for(;job.i<end;job.i++){
     const i=job.i,x=x0+xy[2*i],y=y0+xy[2*i+1]
-    base[i]=ground(x,y)
-    surveySlope(x,y,slopes,i)
+    const raw=ground(x,y)
+    base[i]=grade?grade(x,y,raw):raw
+    if(grade&&Math.max(Math.abs(x-x0),Math.abs(y-y0))<155)incline(i,x,y)
+    else if(grade&&base[i]!==Math.fround(raw))surveySlope(x,y,slopes,i,grade)
+    else surveySlope(x,y,slopes,i)
     position.setXYZ(i,x,y,base[i])
     uv.setXY(i,x/140+.5,y/140+.5)
     // Match terrainDelta on the float32 positions used by the live mesh.
@@ -91,7 +118,7 @@ export function terrainSurvey(mesh,xy){
 export function distantLevel(x,y,r){
  return ground(x,y)-(x*x+y*y)*(1-(start/r)**2)/(2*MOON.radius)
 }
-export function distantRelief(terrain){
+export function distantRelief(terrain,grade){
  let mesh,lastX,lastY,index,workRev
  function build(x0,y0,w){
   const rows=1+(1280-start)/16+(last-1280)/64
@@ -105,7 +132,8 @@ export function distantRelief(terrain){
     const b=i<segments?r:i<2*segments?-d:i<3*segments?-r:d
     const x=x0+a,y=y0+b
     const p=row+i
-    position[3*p]=x;position[3*p+1]=y;position[3*p+2]=distantLevel(x,y,r)+(w?.terrain?.works?terrainDelta(x,y,w):0)
+    const z=grade?grade(x,y,ground(x,y))-(a*a+b*b)*(1-(start/r)**2)/(2*MOON.radius):distantLevel(x,y,r)
+    position[3*p]=x;position[3*p+1]=y;position[3*p+2]=z+(w?.terrain?.works?terrainDelta(x,y,w):0)
     uv[2*p]=x/140+.5;uv[2*p+1]=y/140+.5
     if(!row||index)continue
     const q=row+(i+1)%count,k=6*(p-count)

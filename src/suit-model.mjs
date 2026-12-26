@@ -13,6 +13,7 @@ import {upperArm,jointPad,thigh,shin,boot,legFit,ankleHeight,thighLength,shinLen
 // Arm abduction is mirrored. Wrist rotation sets the resting grasp.
 const poses={
  stand:{foot:0,lean:8,hipY:.018},
+ drive:{thigh:77,shin:9,foot:0,toe:0,lean:7,hipY:0,upper:41,spread:15,elbow:57,inward:11,wrist:-7,roll:0},
  kneel:{thigh:22,foot:-49,toe:0,upper:14,spread:15,elbow:20,inward:17,wrist:-11,roll:36,hipY:-.218}
 }
 const {cos,sin,hypot,acos,atan2}=Math
@@ -35,8 +36,32 @@ poses.kneel.shin=-acos((kneeHeight-toeRise)/shinLength)/rad
 const foldedHip=kneeHeight+thighLength*cos(poses.kneel.thigh*rad)
 poses.kneel.lean=(acos((.65-foldedHip-waist)/hypot(eyeY,eyeZ))-atan2(eyeY,eyeZ))/rad
 
-export function suitModel({fallen=false,far=false,visor=true,tape=tapes[0]}={}){
- const p=fallen?poses.kneel:poses.stand
+// Footplate, hip bearings and eye stay in the same frames as in EVA.
+// A seat holds the pressure suit at the hip, leaving the pack behind it free.
+const driver=poses.drive
+const passenger={...driver,upper:22,spread:13,elbow:67,inward:27,wrist:-14,roll:19}
+const sitting=ankleHeight+shinLength*cos(driver.shin*rad)+thighLength*cos(driver.thigh*rad)
+export const drivingFit={hip:sitting,eye:[
+ eyeY*cos(driver.lean*rad)+eyeZ*sin(driver.lean*rad),
+ sitting+waist-eyeY*sin(driver.lean*rad)+eyeZ*cos(driver.lean*rad)
+]}
+// At driving flexion the rear cut is too short for the standing pleat.
+// Re-loft the courses between the actual cut edges in the bisector
+// frame. Leave the shared positions and normals of both seams intact.
+function seatedKnee(fit){
+ const turn=sin((driver.thigh-driver.shin)*rad/2)
+ return (name,u,j,m,p)=>{
+  if(name!=='knee'||j===0||j===m)return fit(name,u,j,m,p)
+  const a=fit(name,u,0,m,p.slice()),b=fit(name,u,m,m,p.slice())
+  const t=j/m,q=1-t
+  const y=q*a[1]+t*b[1]+2*t*q*turn*(b[2]-a[2])*.88
+  return [q*a[0]+t*b[0],y,q*a[2]+t*b[2],p[3]]
+ }
+}
+
+export function suitModel({fallen=false,far=false,visor=true,tape=tapes[0],driving=false,riding=false}={}){
+ const seated=driving||riding
+ const p=fallen?poses.kneel:seated?(driving?driver:passenger):poses.stand
  const parts=[],links=[]
  // Keep the axes and ranges, not a scene node or a draw call per screw.
  let first=0
@@ -55,8 +80,8 @@ export function suitModel({fallen=false,far=false,visor=true,tape=tapes[0]}={}){
   return frame
  }
  const level=[0,0,0],origin=[0,0,0]
- const roll=fallen?0:bank
- const hip=link('pelvis',null,[0,p.hipY,fallen?foldedHip:hipHeight],[0,roll/rad,0],pelvis(far,p.lean))
+ const roll=fallen||seated?0:bank
+ const hip=link('pelvis',null,[0,p.hipY,fallen?foldedHip:seated?sitting:hipHeight],[0,roll/rad,0],pelvis(far,p.lean))
  const upright=()=>new T.Matrix4().makeRotationY(-roll)
  const body=link('hut',hip,[0,0,waist],upright().multiply(new T.Matrix4().makeRotationX(-p.lean*rad)),lining(hut(far,fallen)))
  link('helmet',body,[0,eyeY,eyeZ],level,helmetParts(far,visor))
@@ -64,7 +89,7 @@ export function suitModel({fallen=false,far=false,visor=true,tape=tapes[0]}={}){
  const door=link('hatch',body,[0,-.177,.025],[-1.5,0,0],hatch(far))
  link('plss',door,origin,level,backpack(far))
  for(const s of [-1,1]){
-  const p=fallen?poses.kneel:{...poses.stand,...stance(s)}
+  const p=fallen?poses.kneel:seated?(driving?driver:passenger):{...poses.stand,...stance(s)}
   const shoulder=link('shoulder'+s,body,[s*.194,.01,.308],[0,-s*54,0],shoulderShell(far))
   // Undo just the port's inclination before applying flexion. Otherwise
   // bowing the torso swings both arms inwards through the thighs.
@@ -75,9 +100,10 @@ export function suitModel({fallen=false,far=false,visor=true,tape=tapes[0]}={}){
   const elbow=[0,0,-upperLength]
   link('elbow'+s,arm,elbow,[p.elbow/2,s*p.inward/2,0],jointPad(far,false,p.elbow,s,p.inward))
   const forearm=link('forearm'+s,arm,elbow,[p.elbow,s*p.inward,0],forearmParts(far,s,tape,false,fallen))
-  link('hand'+s,forearm,[0,0,-forearmLength],[p.wrist,0,s*p.roll],gloveParts(far,s))
-  const lateral=fallen?0:inclination
-  const fit=fallen?null:legFit(s,p.thigh,p.shin,lateral)
+  link('hand'+s,forearm,[0,0,-forearmLength],[p.wrist,0,s*p.roll],gloveParts(far,s,driving))
+  const lateral=fallen||seated?0:inclination
+  const cut=fallen?null:legFit(s,p.thigh,p.shin,lateral)
+  const fit=seated&&!fallen?seatedKnee(cut):cut
   const legFrame=upright()
    .multiply(new T.Matrix4().makeRotationZ(-s*p.toe*rad))
    .multiply(new T.Matrix4().makeRotationX(p.thigh*rad)).setPosition(s*.128,0,0)
