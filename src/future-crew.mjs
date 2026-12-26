@@ -178,7 +178,7 @@ function actor(links,near,far,material,caseTemplate,carrying,hand){
 
 export function crew(plan,kit){
  const root=new T.Group(),suit=suitModel({far:true,person:3}),links=suit.userData.links
- soilSuit(suit,.5)
+ soilSuit(suit,.25)
  const {geometry,material}=suit.children[0]
  const near=skin(geometry,links),far=distant(near),cargo=kit.mesh(toolCase,false)
  const team=crewAt(plan,0).map(p=>actor(links,near,far,material,cargo,p.task==='carry',p.side))

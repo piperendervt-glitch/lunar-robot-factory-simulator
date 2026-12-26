@@ -366,6 +366,9 @@ export function wearSuit(root,person,links){
    // Keep the rolled crown of the yoke light between the load tapes.
    if(part==='hut'&&r===940)old*=1-.46*step(z,.342,.383)*(1-step(u,.093,.13))
    if(r===299)rub.setX(i,offset)
+   // The interval between hand pressure and the jacket tag is free.
+   // Stiff equipment covers retain their optical response.
+   if(r===940&&!leg&&!jacket&&part!=='hand')rub.setY(i,.48)
    // The worker receives the same tarnished alloy and substrate colour.
    if(r===310)surf.setX(i,metal*(1-.46*sat(old)))
    old=min(.941,max(.016,load*old))
@@ -381,9 +384,24 @@ export function wearSuit(root,person,links){
    else if(r===840&&part==='hand')grey=.022
    else if(r===840&&leg)grey=.063
    else if(r===680)grey=.021
-   const t=r===87?old*.39:old
+   // Embedded grey on white fabric is an areal mixture, shared with
+   // the ray worker. The wear channel describes the contact history,
+   // not a second opaque coating. Keep the charcoal and rigid finishes.
+   let t=r===87?old*.39:old
+   if(r===940&&(jacket||leg||part==='hand')){
+    grey=.1345
+    if(leg){
+     const packing=.74-.18*step(z,.38,.78)
+     t=sat(old*packing+.094*step(z,.49,.76))
+    }else if(jacket){
+     t=old*(part==='pelvis'?.76:part==='hut'?.32:part==='shoulder'?1:part==='arm'?.52:.58)
+    }
+   }
+   // The chest is pre-shaded under the load tapes. Recover part of
+   // the diffuse return on the white panels without lifting the seam.
+   const lining=part==='hut'&&r===940?1+.17*step(green,.16,.45):1
    const b=r===299?.052:0
-   color.setXYZ(i,blend(color.getX(i),grey,t)*(1-b),blend(green,grey,t),blend(color.getZ(i),grey,t)*(1+b))
+   color.setXYZ(i,blend(lining*color.getX(i),grey,t)*(1-b),blend(lining*green,grey,t),blend(lining*color.getZ(i),grey,t)*(1+b))
   }
  }
  loose.set(root,additions)
@@ -513,7 +531,7 @@ export function wearShader(sh,clear){
      float load=smoothstep(.38,.59,vRub.x)*smoothstep(.04,.69,contact);
      diffuseColor.rgb*=1.-dry*load*(.39+.25*smoothstep(-.28,.27,nap+.58*tuft+.32*fibre))*(1.-.54*track);
      rubbed=dry*max(.43*crest,residue);
-    }else if(vRub.y>0.){
+    }else if(vRub.y>0.&&vRub.y<.45){
      // A dry edge catches the crowns of several neighbouring threads.
      // Break the strokes with the grain, leaving clean cloth between.
      vec3 bias=vec3(vCut.xy,vCut.z+.41*vCut.x-.23*vCut.y)+vec3(.16,-.06,.09)*vRub.x;
@@ -589,29 +607,12 @@ export function wearShader(sh,clear){
     }
     if(vSuit.y>.8)diffuseColor.rgb*=1.-6.2*max(0.,valley)*contrast;
    }
-   // A second layer attenuates the return from already-soiled fibres.
-   // Limit this to the covered area, leaving clean ridges and lamps intact.
-   diffuseColor.rgb*=1.-.44*coverage;
-   // The embedded layer also masks the light returning through the
-   // yarn. Keep the broad part when the individual threads disappear.
-   if(vRub.y>.5)diffuseColor.rgb*=1.-(.16+.51*vWear)*smoothstep(-1.,-.36,vRub.x)*(1.-coverage);
-   else if(abs(vSuit.y-.94)<.001&&vWear>0.&&vCut.z>.62){
-    // Continue the hip film farther down the outside, leaving room
-    // for the finger marks on the front of the thigh.
-    float outer=smoothstep(.053,.105,abs(vCut.x));
-    float film=.412*smoothstep(.62,.798-.076*outer,vCut.z);
-    // Where the seat film meets the knee deposit the loose grains
-    // fill the same grooves. Don't count their extinction twice.
-    float overlap=smoothstep(.624,.697,vCut.z)*(1.-smoothstep(.731,.817,vCut.z));
-    float seat=smoothstep(.02,.09,-vCut.y);
-    float filled=mix(.266,.56,seat)*coverage*smoothstep(.07,.8,coverage);
-    diffuseColor.rgb*=1.-film*(1.-coverage)+overlap*filled;
-   }
+   // Cloth and fresh soil have already been mixed once. Keep the
+   // existing response of the enamel, seals and hard fittings.
+   if(abs(vSuit.y-.94)>.001)diffuseColor.rgb*=1.-.44*coverage;
+   else if(vRub.y>.45&&vRub.y<.50)
+    diffuseColor.rgb*=(1.-.44*coverage)*(1.-.21*vWear*(1.-coverage));
    if(abs(vSuit.y-.299)<.001&&vWear>0.)diffuseColor.rgb*=.417-.29*vWear;
-   if(vSuit.y>.92&&vSuit.y<.97){
-    // Darker troughs and rubbed ridges in the baked weave.
-    diffuseColor.rgb*=1.-.21*vWear*(1.-coverage);
-   }
    if(vSuit.x<.95)roughnessFactor=clamp(roughnessFactor+
     (1.-coverage)*vWear*(.66*(1.-roughnessFactor)-.27*rubbed),.08,1.);
    $&`)

@@ -1,7 +1,7 @@
 // Inspect the merged stream consumed by the ray worker and the raster
 // material. A scrub removes loose grains but keeps the underlying wear.
 import assert from 'node:assert/strict'
-import {PerspectiveCamera,Scene} from 'three'
+import {PerspectiveCamera,Scene,Vector3} from 'three'
 import {suitModel,soilSuit} from '../src/suit-model.mjs'
 import {residentView} from '../src/resident-view.mjs'
 import {helmetView} from '../src/helmet.mjs'
@@ -12,6 +12,40 @@ const link=(root,name)=>root.userData.links.find(l=>l.name===name)
 const standing=suitModel({person:1})
 const folded=suitModel({person:1,fallen:true})
 const distant=suitModel({person:1,far:true})
+
+// Compare cloth reflectance before lighting. Weight by physical area
+// so a densely stitched seam has no more influence than a plain panel.
+{
+ const driver=suitModel({person:1,driving:true,riding:true})
+ soilSuit(driver,.18)
+ const {position:p,color,surf,weather}=attributes(driver)
+ const a=new Vector3(),b=new Vector3(),c=new Vector3()
+ function cloth(parts,low,high){
+  let area=0,flux=0
+  for(const {name,first,end} of driver.userData.links){
+   if(!parts.includes(name.replace(/-?1$/,'')))continue
+   for(let i=first;i<end;i+=3){
+    if(Math.abs(surf.getY(i)-.94)>.001)continue
+    a.fromBufferAttribute(p,i)
+    b.fromBufferAttribute(p,i+1).sub(a)
+    c.fromBufferAttribute(p,i+2).sub(a)
+    const weight=b.cross(c).length()/6
+    for(let j=i;j<i+3;j++){
+     const cover=weather.getX(j)
+     flux+=weight*((1-cover)*color.getY(j)+cover*.1345)
+     area+=weight
+    }
+   }
+  }
+  assert.ok(area>0&&flux/area>=low&&flux/area<=high,parts+' reflectance '+flux/area)
+ }
+ cloth(['hut'],.46,.52)
+ cloth(['shoulder','arm','elbow','forearm'],.46,.52)
+ cloth(['pelvis'],.40,.46)
+ cloth(['thigh'],.36,.42)
+ cloth(['shin'],.27,.33)
+ cloth(['boot'],.20,.26)
+}
 
 function swatch(root,name,rough){
  const {first,end}=link(root,name)

@@ -453,7 +453,7 @@ export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine){
   const [x,y,z]=spec.seats[0]
   pilot.position.set(x-drivingFit.eye[0],y,z-drivingFit.eye[1])
   pilot.rotation.z=-pi/2
-  soilSuit(pilot,.45)
+  soilSuit(pilot,.18)
   riders.push([pilot,.39])
   root.add(pilot)
  }
@@ -464,7 +464,7 @@ export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine){
   const [x,y,z]=spec.seats[3]
   guest.position.set(x-drivingFit.eye[0],y,z-drivingFit.eye[1])
   guest.rotation.z=-pi/2
-  soilSuit(guest,.3)
+  soilSuit(guest,.12)
   guest.name='passenger'
   riders.push([guest,1])
   root.add(guest)

@@ -127,8 +127,10 @@ function material(clear,raised){
      // yoke. Account for the missing part of the lower hemisphere.
      if(abs(vSuit.y-.299)<.001||abs(vSuit.y-.91)<.001)soilFlux*=.82;
      float limit=max(.00001,beam*soilFlux*luminance(diffuseColor.rgb)*RECIPROCAL_PI);
+     #ifndef TOUR_IRRADIANCE
      float excess=luminance(reflectedLight.indirectDiffuse)/limit;
      reflectedLight.indirectDiffuse*=mix(1.,inversesqrt(1.+excess*excess),smoothstep(0.,1.,beam));
+     #endif
      #ifdef EVA_WRIST
       // The outdoor body is hidden in the helmet camera. Include the
       // white chest as an extended diffuse reflector in front of the
@@ -161,6 +163,24 @@ function material(clear,raised){
     // the incident hemisphere. The deposit colour itself is unchanged.
     float occlusion=abs(vSuit.y-.68)<.001?.87:abs(vSuit.y-.94)<.001?.79:.66;
     reflectedLight.directDiffuse*=1.-occlusion*coverage;
+    // A rough cloth scatters a tight incident beam through many yarn
+    // directions. Loose powder fills the spaces between fibres. The
+    // return from below is already integrated over the visible soil.
+    ${clear?'':`if(abs(vSuit.y-.94)<.001&&vWear>0.&&(vRub.y<=.45||vRub.y>=.50)){
+     float embed=smoothstep(.15,.8,vWear);
+     float lower=1.-smoothstep(.53,.73,vCut.z);
+     float shin=smoothstep(.09,.28,vCut.z);
+     float fabric=.746-.24*embed;
+     if(vRub.y<=.5)fabric=mix(fabric,.673+.25*shin,lower);
+     reflectedLight.directDiffuse*=fabric;
+     #ifndef TOUR_IRRADIANCE
+      // The open-hemisphere approximation in play includes ground
+      // occluded by the pack, arms and chest console. Mask this part
+      // for the jacket only. The tour samples the visible ground.
+      if(vRub.y>.5)reflectedLight.indirectDiffuse*=.59;
+     #endif
+    }
+    `}
     if(abs(vSuit.y-.78)<.001){
      reflectedLight.directSpecular*=.13;
      reflectedLight.indirectSpecular*=.13;
