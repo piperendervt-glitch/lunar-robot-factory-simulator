@@ -10,6 +10,7 @@ import {suitModel,soilSuit} from './suit-model.mjs'
 import {domeSpec as spec} from './future-dome-spec.mjs'
 import {glazing} from './future-glazing.mjs'
 import {glass} from './future-glass.mjs'
+import {lintel,reflectedBeds} from './future-spill.mjs'
 import {structuralFinish,profileEdges} from './future-cladding.mjs'
 import {crops,shapeLeaves,canopyShader} from './future-crops.mjs'
 
@@ -70,7 +71,7 @@ function label(){
 }
 function vestibule(index,lit){
  if(lit){
-  B(0,-16.39,2.29,1.7,.16,.074,'ffe8c0')
+  B(0,lintel.y,lintel.z,lintel.width,lintel.depth,.074,'ffe8c0')
   for(const s of both)B(s*7.33,-14.23,3.27,.48,.28,.12,'fff4d6')
   return
  }
@@ -166,7 +167,24 @@ export function growingHouses(plan,kit){
  kit.slabs?.push(skin)
  skin.onBeforeCompile=sh=>{
   solarShader(sh)
-  if(skin.defines.SURFACE_SCANS)structuralFinish(sh,kit.scans)
+  structuralFinish(sh,kit.scans,skin.defines.SURFACE_SCANS)
+  const centres=domes.map(p=>'vec3('+[p.x,p.y,p.z].map(x=>x.toFixed(3))+')')
+  sh.fragmentShader=reflectedBeds+sh.fragmentShader.replace('#include <lights_fragment_maps>',`$&
+   {
+    vec3 pos=cameraPosition-vViewPosition*mat3(viewMatrix);
+    vec3 local=pos-(pos.x>${(.5*(domes[0].x+domes[1].x)).toFixed(2)}?${centres[0]}:${centres[1]});
+    vec3 face=geometryNormal*mat3(viewMatrix);
+    // Only ribs touching the pressure envelope see the beds directly.
+    float radius=length(local+vec3(0.,0.,${drop.toFixed(2)}));
+    if(abs(radius-${r.toFixed(2)})<.22&&local.z>.32)
+     irradiance+=fromBeds(local,face);
+    // The aperture panel sits below the canopy, facing the steps.
+    vec3 d=vec3(0.,${lintel.y},${lintel.z})-local;
+    if(d.z>0.&&abs(d.x)<2.36&&d.y<.12&&d.y>-.65){
+     float view=max(0.,dot(face,d))*d.z/pow(dot(d,d)+${(lintel.width*lintel.depth/Math.PI).toFixed(5)},2.);
+     irradiance+=vec3(1.,.862,.65)*view*${(SENSOR*spec.outdoorCd*lintel.width*lintel.depth/136000).toFixed(6)};
+    }
+   }`)
  }
  const beds=kit.mesh(()=>each(i=>crops(i,false)),false)
  shapeLeaves(beds.geometry)

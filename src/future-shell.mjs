@@ -22,7 +22,7 @@ function facets(){
   else if(folds.length)folds.push(0,0,0)
   const dust=clamp(1-z/2.75)
   const a=tint*(1-.31*dust)
-  if(v[3]>=9)colors.push(a,a*.988,a*.964)
+  if(v[3]>=9)colors.push(a,a*.988,a*.973)
   else colors.push(a,a*(.92+.05*dust),a*(.835+.09*dust))
  }
  function face(a,b,c,k,reverse=false){

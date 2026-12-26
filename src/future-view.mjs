@@ -23,7 +23,8 @@ import {concourse} from './future-concourse.mjs'
 import {streetlights} from './future-lighting.mjs'
 import {railway} from './future-rail.mjs'
 import {haul} from './future-haul.mjs'
-import {crew} from './future-crew.mjs'
+import {crew,walkingPath} from './future-crew.mjs'
+import {pressedByBoot} from './future-dressing.mjs'
 import {convoy} from './future-traffic.mjs'
 import {factories} from './future-factory.mjs'
 import {shells} from './future-shell.mjs'
@@ -34,7 +35,8 @@ import {ports} from './future-ports.mjs'
 import {field} from './future-field.mjs'
 import {plan,futureGround,rideAt,cleared} from './future-plan.mjs'
 import {lunarSky,distantPhase,earthDistance} from './future-sky.mjs'
-import {distanceFromTrail} from './future-relief.mjs'
+import {distanceFromTrail,gradedApron} from './future-relief.mjs'
+import {screenedAlbedo} from './future-sun-grid.mjs'
 import {firedRoad} from './future-road.mjs'
 import {sunPatches,apronLight} from './future-apron-light.mjs'
 import {stoneResponse} from './future-trail-light.mjs'
@@ -124,7 +126,7 @@ function limitTourDepth(terrain,origin,sun){
  }
 }
 
-export function* futureView({renderer,hardware,landscape,stars,detector,expose,viewport,detail}){
+export function* futureView({renderer,hardware,landscape,stars,detector,expose,viewport,detail,preview}){
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(58,1,.055,13000)
  scene.userData.lensHood=true
  scene.background=new T.Color(0)
@@ -140,11 +142,14 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  const rotation=new T.Matrix3().set(...skyMatrix(Date.parse(plan.utc)/1000))
  const site={terrain:terrainState(),port:{x:0,y:0,tiles:0},sun:{...s,vis:1},cleared,trail:distanceFromTrail,rovers:[],heavy:[]}
  site.footings=[plan.hall,...plan.homes,...plan.greenhouses]
+ site.underBoot=pressedByBoot(plan,walkingPath(plan))
+ site.clodAlbedo=(x,y)=>Math.abs(x-gradedApron.x)<gradedApron.halfWidth&&
+  Math.abs(y-gradedApron.y)<gradedApron.halfLength?screenedAlbedo:.12
  const sun=new T.DirectionalLight(0xfffbf5,SENSOR)
  const shine=new T.DirectionalLight(0x9fc2ff,SENSOR*.000119*s.earth)
  shine.position.set(...s.earthDir)
  scene.add(sun,sun.target,shine,sky.mesh)
- const maps=solarMaps(scene,sun,renderer.capabilities.maxTextureSize)
+ const maps=solarMaps(scene,sun,renderer.capabilities.maxTextureSize,true)
  const distantSun=scene.children.find(o=>o.isDirectionalLight&&!o.intensity)
  const previousTarget=V()
  let lastPair=-Infinity,nearTurn=false
@@ -152,7 +157,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  const {earth}=ground
  distantPhase(earth,s,SENSOR)
  yield
- const fieldLight=bounceField(renderer,scene,sun,futureGround,direction,plan)
+ const fieldLight=bounceField(renderer,scene,sun,futureGround,direction,plan,ground.channel)
  // Both the surveyed rock samples and their distant substitutes share
  // the film response of the fines around them on this excursion.
  ground.lightStones(m=>{
@@ -161,6 +166,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   m.onBeforeCompile=(shader,renderer)=>{
    compile(shader,renderer)
    shader.fragmentShader=stoneResponse(shader.fragmentShader)
+   kit.stonePool?.(shader)
   }
  })
  const metal=hardware.tourMetal(fieldLight.tune)
@@ -178,6 +184,31 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  yield
  const lock=airlock(plan.airlock,kit),auto=tourCar(plan.car,kit)
  const drive=scene.userData.drive={root:auto.root,radius:plan.car.radius}
+ const signs=stationSigns(plan,kit,renderer)
+ scene.add(place(lock.root,plan.airlock),auto.root,signs.root)
+ function finish(o){
+  if(o.material?.userData.hardware)openGround(o.geometry)
+  fixtureLight(o)
+  if(o.material!==metal)fieldLight.install(o.material)
+ }
+ // Link the pressure vessel, its light rig, passengers and displays
+ // while the buildings outside are still being made. The outer cover
+ // gets the final soil shader only after the road has been graded.
+ const skin=lock.root.children.find(o=>o.material===kit.terrain)
+ const indoor=[lock.root,auto.root,signs.root]
+ if(preview&&renderer.extensions.has('KHR_parallel_shader_compile')){
+  detail(preview)
+  maps(direction,true,preview)
+  const objects=[]
+  for(const root of indoor)root.traverseVisible(o=>{
+   if(!o.material||o===skin||o.isInstancedMesh)return
+   finish(o)
+   objects.push(o)
+  })
+  detector.prime(scene,camera,objects)
+  renderer.getContext().flush()
+  yield
+ }
  const traffic=convoy(scene,site,kit,place)
  drive.lead=traffic.fleet.children[0]
  kit.lock=lock.root
@@ -202,16 +233,12 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  const power=field(plan,kit)
  const flood=streetlights(plan,kit)
  yield
- const signs=stationSigns(plan,kit,renderer)
- const village=[concourse(plan,kit),crew(plan,kit),railway(plan,kit),haul(plan,kit),signs]
+ const village=[concourse(plan,kit),crew(plan,kit,fieldLight.install),railway(plan,kit),haul(plan,kit),signs]
+ const people=village[1]
  for(const part of village)scene.add(part.root)
  scene.add(base.root,equipment.root,docks.root,power.root)
  scene.add(place(lock.root,plan.airlock),auto.root)
- scene.traverse(o=>{
-  if(o.material?.userData.hardware)openGround(o.geometry)
-  fixtureLight(o)
-  if(o.material!==metal)fieldLight.install(o.material)
- })
+ scene.traverse(finish)
  lock.root.name='airlock';auto.root.name='car'
  const models={airlock:lock.root,car:auto.root,fleet:traffic.fleet,excavators:traffic.dig}
  Object.assign(models,{shells:base.root,equipment:equipment.root,docks:docks.root})
@@ -225,8 +252,16 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   models[name]=works.root.getObjectByName(name)
  }
  const start=plan.airlock
- let quality
+ let quality,measured=0
  function layout(u){
+  // Per-frame QA traces otherwise outlive every stop and every seek.
+  // Keep a bounded window, clearing only the two owned measurements.
+  if(__QA__&&measured===4096){
+   performance.clearMeasures('tour terrain')
+   performance.clearMeasures('tour tracks')
+   measured=0
+  }
+  if(__QA__)measured++
   const {frame,graphics:g}=u
   const {car:p,door}=frame
   const flat=u.camera
@@ -301,16 +336,9 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   maps(direction,true,g)
   const path=Math.max(0,(start.x+start.length/2-eye.x)/direction.x)
   const visible=!inside||Math.abs(eye.y-start.y+direction.y*path)<2.35*door&&eye.z-start.z+direction.z*path<4.54
-  const trail=!inside&&distanceFromTrail(eye.x,eye.y)<55&&eye.z-goal.z<24
-  // The meter must retain detail in the sunlit mouth while the doors
-  // open, even when almost all of the metering window is in shadow.
-  const hall=plan.hall
-  const inHall=Math.hypot(eye.x-hall.x,Math.max(0,Math.abs(eye.y-hall.y)-30),Math.max(0,eye.z-hall.z-8))<20
-  // The illuminated patch enters the field of view as the leaves part.
-  // Limit exposure in reciprocal space so the first slit does not flash.
-  camera.userData.maxFilmGain=inside?1/((1-door)/514+door/(visible?84:92)):inHall&&!g.tourVR?132:29
-  if(__QA__)camera.userData.fixedPrint=flat?.gain
-  camera.userData.printScale=inside?1+.76*(1-door):trail?1.48:1
+  // One meter for the whole excursion. Sight of the solar disc
+  // controls flare alone. The same sensitivity limit applies indoors.
+  camera.userData.maxFilmGain=512
   scene.userData.solarSight=visible?1:0
   scene.userData.distant=eye.z-goal.z>32
   sky.update(camera,direction,false,scene.userData.solarSight)
@@ -329,11 +357,31 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
    yield
   }
  }
- function* prepare(u,desktop){
+ // While both leaves meet, the camera in the closed vessel cannot see
+ // the landscape or other traffic. Keep both the real work lights and
+ // their integrated return. Restore the scene before yielding control.
+ function sealed(u){
+  return u.graphics.tourVR&&!u.camera&&u.frame.door===0&&camera.position.distanceToSquared(lock.root.position)<8**2
+ }
+ function cabinOnly(fn){
+  const hidden=scene.children.filter(o=>o.visible&&!o.isLight&&!indoor.includes(o))
+  if(skin?.visible)hidden.push(skin)
+  for(const o of hidden)o.visible=false
+  try{return fn()}
+  finally{for(const o of hidden)o.visible=true}
+ }
+ function* prepare(u,desktop,entryReady){
   layout(u)
-  const job=prepareView(renderer,true)
   detector.configure(scene,u.graphics)
-  job.collect(scene,camera,detector.hdr)
+  if(entryReady&&sealed(u)){
+   const entry=prepareView(renderer,true)
+   cabinOnly(()=>entry.collect(scene,camera,detector.hdr))
+   yield* entry.submit(fieldLight.prepare,true)
+   entryReady()
+   yield
+  }
+  const job=prepareView(renderer,true)
+  job.collect(scene,camera,detector.hdr,!u.graphics.tourVR&&u.graphics.density>=2?people.programs():[])
   // Build the close cab once while the preview programs are linking.
   // Restore the preview cut before the next yield, including on the
   // headset path. A cancelled preparation cannot leave both cuts live.
@@ -365,7 +413,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   layout(u)
   detector.configure(scene,u.graphics)
   const job=prepareView(renderer,true)
-  job.collect(scene,camera,detector.hdr)
+  job.collect(scene,camera,detector.hdr,people.programs())
   yield* job.submit(null,true)
  }
  function draw(u,dt){
@@ -396,7 +444,6 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   }else lastPair=-Infinity
   function render(eye,viewport){
    eye.userData.maxFilmGain=camera.userData.maxFilmGain
-   eye.userData.printScale=camera.userData.printScale
    sky.update(eye,direction,false,scene.userData.solarSight)
    if(!viewport?.eye)fieldLight.update(camera.position,u.graphics,u.frame.door,u.frame.time,u.frame.car.s)
    // The two solar projections are fixed to the observer's ground
@@ -413,8 +460,8 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
    finally{shadow.autoUpdate=auto;scene.matrixWorldAutoUpdate=matrices}
   }
   // On the platform a stationary observer has an identical far projection.
-  // The train moves under 8.8 cm in 40 ms, less than a third of
-  // a distant texel (at least 29 cm). Reuse each fresh map just
+  // The train moves under 8.8 cm in 40 ms, less than a distant
+  // texel (at least 14.6 cm). Reuse each fresh map just
   // for up to 40 ms. The near map, stills and seeks get current depth.
   const parked=!renderer.xr.isPresenting&&frame.stopped&&!u.freeze&&!u.camera&&
    u.graphics.distance>=600&&u.graphics.shadow>=2&&distantSun.castShadow
@@ -430,9 +477,10 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   if(reuse?.map)reuse.autoUpdate=false
   try{
    if(renderer.xr.isPresenting)helmet.draw(u,camera,render)
+   else if(sealed(u))cabinOnly(()=>render(camera))
    else render(camera)
   }finally{if(reuse)reuse.autoUpdate=auto}
  }
  return {prepare,draw,screenPrograms,preload:g=>{if(scanLevel(g))return Promise.all([scans.prepare(true),prepareRocks(renderer)])},
-  ...(__QA__?{scene,camera,models,ground,faces,renderer,frameCount:()=>frames}:{})}
+  ...(__QA__?{fieldLight,scene,camera,models,ground,faces,renderer,frameCount:()=>frames}:{})}
 }

@@ -628,7 +628,7 @@ export function terraceBuildings(plan,kit){
  kit.slabs?.push(skin)
  skin.onBeforeCompile=sh=>{
   solarShader(sh)
-  if(skin.defines.SURFACE_SCANS)structuralFinish(sh,kit.scans)
+  structuralFinish(sh,kit.scans,skin.defines.SURFACE_SCANS)
  }
  fittings(root,kit,cells)
  serviceLighting(root,kit,cells,plan)

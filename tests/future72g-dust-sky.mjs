@@ -56,8 +56,8 @@ const parallax=Math.asin(range*Math.sin(elongation)/au)
 const phase=Math.PI-elongation-parallax
 near(s.earth,(1+Math.cos(phase))/2)
 near(new T.Vector3(...s.earthSun).angleTo(earth.negate()),phase)
-near(s.earth,.02202,.00002)
-near(Math.asin(s.earthSine)/deg,.952,.001)
+near(s.earth,.0301744,.00002)
+near(Math.asin(s.earthSine)/deg,.925469,.001)
 const mesh=new T.Mesh(new T.SphereGeometry(16),new T.ShaderMaterial({
  uniforms:{uSun:{value:new T.Vector3()},uGain:{value:0}}
 }))
@@ -68,7 +68,7 @@ assert.deepEqual(u.uAxis.value.toArray(),s.earthDir)
 assert.ok(mesh.scale.x*16>earthDistance*u.uRadius.value)
 const pixels=540/Math.tan(30*deg)
 const maxWidth=2*pixels*u.uRadius.value*s.earth
-near(maxWidth,.684,.002)
+near(maxWidth,.912,.002)
 console.log('PASS crescent', {elongation:elongation/deg,phase:phase/deg,range,lit:s.earth,maxWidth})
 
 const dust=curtain(s)
@@ -113,7 +113,22 @@ for(const [t,density] of [[end-58,3],[end-57.999,3],[end+43,3],[end+43,1],[end-5
   near(grain(up,2*up/MOON.g),0)
  }
  assert.ok(ids.length<capacity*.25)
- if(t===end-58)assert.equal(visible,5126)
+ if(t===end-58){
+  // Check expiry against the current grade without the ramp shortcut
+  // or the iterative intercept. Compare every packet, including those
+  // which have already touched the ground. Wheels in emission order.
+  const byWheel=Array(6).fill(0),p=g.attributes.position
+  for(let i=0;i<capacity;i++){
+   const dt=t-launch.getW(i),vz=launch.getZ(i)
+   if(dt<0||vz>=2.25||expiry.getX(i)<0)continue
+   const x=p.getX(i)+dt*launch.getX(i),y=p.getY(i)+dt*launch.getY(i)
+   const above=p.getZ(i)+dt*(vz-.5*MOON.g*dt)>=futureGround(x,y)
+   assert.equal(dt<=expiry.getX(i),above)
+   if(above)byWheel[Math.floor(i/100)%6]++
+  }
+  assert.deepEqual(byWheel,[970,988,164,61,1663,1280])
+  assert.equal(visible,5126)
+ }
  if(t===end+200)assert.equal(ids.length,0)
  console.log('PASS airborne packets', {t,density,capacity,submitted:ids.length,visible})
 }

@@ -208,7 +208,7 @@ export function hangars(rows,kit){
    kit.slabs?.push(m)
    m.onBeforeCompile=sh=>{
     solarShader(sh)
-    if(m.defines.SURFACE_SCANS)structuralFinish(sh,kit.scans)
+    structuralFinish(sh,kit.scans,m.defines.SURFACE_SCANS)
     sh.vertexShader='attribute vec3 spanPoint;varying vec3 cradle;\n'+sh.vertexShader.replace('#include <begin_vertex>','$&\ncradle=spanPoint;')
     sh.fragmentShader='varying vec3 cradle;\n'+sh.fragmentShader.replace('#include <lights_fragment_maps>',`$&
      if(cradle.z>-.2&&cradle.z<${lamp.z}){

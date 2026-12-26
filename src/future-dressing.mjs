@@ -111,13 +111,39 @@ export function passageMap(plan,data,w,h,start){
 
 // Two-way travel along the observed tool-carrying route, and an older
 // single trail between the step of a parked car and that crossing.
-export function soleShader(plan,walk,w,start,h){
+function boardingWalk(plan,walk){
  const {car,stop}=plan
  const [a,b]=walk.starts
  const door=[stop.x-car.width/2-.48,stop.y+.35]
  const dx=.5*(a[0]+b[0])+walk.step*walk.count*walk.u-door[0]
  const dy=.5*(a[1]+b[1])+walk.step*walk.count*walk.v-door[1]
  const run=Math.hypot(dx,dy)
+ return {door,u:dx/run,v:dy/run,count:Math.floor(run/walk.step)}
+}
+// Suppress a friable fragment only where the ellipse of a pressed
+// tread intersects it. Keep the gravel in between individual prints.
+export function pressedByBoot(plan,walk){
+ const path=boardingWalk(plan,walk)
+ const centre=suitFit.hipY+.052
+ function onTrail(x,y,r,start,u,v,steps,side,both){
+  const px=x-start[0],py=y-start[1],across=px*v-py*u
+  if(Math.abs(across)>walk.track/2+.071+.096+r)return false
+  const along=px*u+py*v,n=Math.round(along/walk.step)
+  if(n<0||n>steps)return false
+  const cut=along-n*walk.step
+  const shift=centre+(both?0:.044*Math.sin(2.2*n))
+  const foot=walk.track/2*side*(n%2?-1:1)+(both?0:.071*Math.sin(.63*n))
+  return ((cut-shift)/(.18+r))**2+((across-foot)/(.096+r))**2<1||
+   both&&((cut+shift)/(.18+r))**2+((across+foot)/(.096+r))**2<1
+ }
+ return ({x,y,d})=>d<=.2&&(
+  onTrail(x,y,d/2,walk.starts[0],walk.u,walk.v,walk.count,-1,true)||
+  onTrail(x,y,d/2,walk.starts[1],walk.u,walk.v,walk.count,1,true)||
+  onTrail(x,y,d/2,path.door,path.u,path.v,path.count,1,false))
+}
+export function soleShader(plan,walk,w,start,h){
+ const [a,b]=walk.starts
+ const {door,u,v,count}=boardingWalk(plan,walk)
  return `
   #ifdef BROAD_BANKS
    vec3 soleCut(vec2 d,float index,float mip){
@@ -152,7 +178,7 @@ export function soleShader(plan,walk,w,start,h){
     vec2 axis=vec2(${walk.u},${walk.v});
     vec3 cut=bootTrail(p-vec2(${a}),axis,${walk.count.toFixed(1)},-1.,true,mip);
     cut+=bootTrail(p-vec2(${b}),axis,${walk.count.toFixed(1)},1.,true,mip);
-    cut+=bootTrail(p-vec2(${door}),vec2(${dx/run},${dy/run}),${Math.floor(run/walk.step)}.,1.,false,mip);
+    cut+=bootTrail(p-vec2(${door}),vec2(${u},${v}),${count}.,1.,false,mip);
     return cut*(1.-smoothstep(.025,.082,pitch));
    }
   #endif

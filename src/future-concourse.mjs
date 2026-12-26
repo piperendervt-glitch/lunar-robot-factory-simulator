@@ -139,13 +139,16 @@ export function concourse(plan,kit){
  }
  solarBox(attach(root,kit.mesh(()=>legs({...plan,elevation:kit.ground}),false),'columns'))
  attach(root,kit.mesh(()=>plan.links.forEach(q=>barrel(q,false,true)),false),'portholes',0xffb471,.143)
+ // Rotate the twin heads, support and both lens glints together.
+ const bearing=q=>q.aimX?Math.atan2(q.aimX,-q.aimY)-.41:0
  function masts(lit){
   const template=kit.mesh(()=>mast(plan.lamps[0].height,lit),false)
   const bank=new T.InstancedMesh(template.geometry,template.material,plan.lamps.length)
   bank.castShadow=template.castShadow
   bank.receiveShadow=template.receiveShadow
   const matrix=new T.Matrix4()
-  for(const [i,q] of plan.lamps.entries())bank.setMatrixAt(i,matrix.makeTranslation(...pos(q)))
+  for(const [i,q] of plan.lamps.entries())
+   bank.setMatrixAt(i,matrix.makeRotationZ(bearing(q)).setPosition(...pos(q)))
   return bank
  }
  const poles=attach(root,masts(false),'floodlights')
@@ -157,7 +160,10 @@ export function concourse(plan,kit){
   finish.setY(i,11)
  }
  attach(root,masts(true),'lenses',0xfffaf3,6.4)
- beacons(root,plan.lamps.flatMap(q=>both.map(s=>[q.x+s*1.13+.25,q.y+s*.49-.53,q.z+q.height-.87])),0xfffdfa,14).multiplyScalar(9)
+ beacons(root,plan.lamps.flatMap(q=>both.map(s=>{
+  const a=bearing(q),x=s*1.13+.25,y=s*.49-.53
+  return [q.x+x*cos(a)-y*sin(a),q.y+x*sin(a)+y*cos(a),q.z+q.height-.87]
+ })),0xfffdfa,14).multiplyScalar(9)
  return {root,update(eye,frame,g,lod=1){
   service(eye,frame)
   for(const item of bank){

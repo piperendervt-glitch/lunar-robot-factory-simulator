@@ -80,6 +80,10 @@ let closest=-Infinity
 for(let t=0;t<portCycle;t+=.25)closest=max(closest,flight(t).truckY)
 near(closest,-18)
 line('tug',entry,{x:pad.x,y:pad.y+closest},width)
+// The original centre lane stays open. The L27 loading platform
+// comes down a second lane 32 m east from a 65 m radial hold.
+const wait={x:p.lander.x,y:pad.y+Math.sqrt(65**2-(p.lander.x-pad.x)**2)}
+line('L27 tug',wait,{x:p.lander.x,y:pad.y-closest},width)
 
 // The factory forecourt is level from the parked car to the delivery
 // street. The three completed excavators have their own lane through

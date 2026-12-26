@@ -26,7 +26,7 @@ export function rimBounce(w,goal){
 // distant caster, so both windows include the same long stretch along the ray.
 const params={value:new T.Vector4()}
 const blendCentre={value:new T.Vector4(.5,.5,.5,.5)}
-export function solarMaps(scene,sun,maxSize=4096){
+export function solarMaps(scene,sun,maxSize=4096,tour=false){
  const distant=new T.DirectionalLight(0xffffff,0)
  scene.add(distant,distant.target)
  const reuse=cacheShadows(scene,sun,distant,blendCentre.value)
@@ -42,7 +42,7 @@ export function solarMaps(scene,sun,maxSize=4096){
   Object.assign(c,{left:-width/2,right:width/2,top:height/2,bottom:-height/2,near:1,far:2*range+1})
   c.updateProjectionMatrix()
  }
- return (direction,enabled,{shadow=2,distance=600,soft=true,solarDisc=false,traced=false,level}={},park,world)=>{
+ return (direction,enabled,{shadow=2,distance=600,soft=true,solarDisc=false,traced=false,level,tourVR}={},park,world)=>{
   let range=distance+40
   const n=[512,1024,2048,4096][shadow]
   sun.castShadow=distant.castShadow=enabled&&shadow>0&&!traced
@@ -62,7 +62,10 @@ export function solarMaps(scene,sun,maxSize=4096){
   distant.target.position.copy(sun.target.position)
   const near=solarDisc&&shadow===3?Math.min(5120,maxSize):n
   window(sun,32,18,range,near,near,.004+14/near)
-  window(distant,2*distance,96,range,Math.min(4096,2*n),n,.012+70/n)
+  // For a 26 m throw the full penumbra measures only 24 cm. Give
+  // the long axis of the wide tour window a sub-penumbra sample.
+  const columns=tour&&!tourVR&&shadow>=2?Math.min(maxSize,8192):Math.min(4096,2*n)
+  window(distant,2*distance,96,range,columns,n,.012+70/n)
   reuse(level==='high'&&shadow===2&&world&&!world.lineWork,direction,range,distance)
   params.value.set(distance,2*range,soft?spread:0,shadow)
  }
@@ -115,14 +118,8 @@ const filters=`
   float sum=0.;
   if(width>1.){
    #ifdef WHEEL_TRAIL
-    // At grazing incidence the extended penumbra resolves the individual
-    // chords on the ground. Decorrelate the azimuth without the repeated
-    // diagonal pattern of a linear screen gradient. Use two more pairs
-    // only where the disc covers more than eight texels.
-    vec3 seed=fract(gl_FragCoord.xyx*vec3(.1031,.1030,.0973));
-    seed+=dot(seed,seed.yzx+33.33);
-    float phase=3.14159265*fract((seed.x+seed.y)*seed.z)*smoothstep(2.,6.,width);
-    ray=vec2(cos(phase),sin(phase));
+    // Fixed, antipodal disc pairs keep the ground penumbra continuous
+    // across pixels, including a grazing view along the retaining wall.
     if(width>8.&&sunDisk.w>1.5)n+=2.;
    #endif
    for(int i=0;i<8;i++){
@@ -144,7 +141,9 @@ const filters=`
  float solarWindow(sampler2D tex,vec3 p,vec2 span,vec2 size,vec3 plane){
   #ifdef PLANE_RECEIVER
    planeRate=abs(plane.z)>1.e-16?-plane.xy/plane.z:vec2(0.);
-   planeRate=clamp(planeRate,-3.*span/sunDisk.y,3.*span/sunDisk.y);
+   // At a grazing angle a single texel spans several metres of wall.
+    // Bound the receiver by the slope of a 3 degree glancing ray.
+    planeRate=clamp(planeRate,-19.08*span/sunDisk.y,19.08*span/sunDisk.y);
    planeSize=size;
   #endif
   if(any(greaterThan(abs(p-.5),vec3(.5))))return 1.;
@@ -196,6 +195,11 @@ const filters=`
   }
   if(d<=.004)return 1.;
   vec2 radius=max(.72/size,sunDisk.z*d/span);
+  #if defined(WHEEL_TRAIL) || defined(PLANE_RECEIVER)
+   // The far window is much wider than it is high. Integrate the
+   // two adjacent columns as well as the solar disc across that axis.
+   if(span.x>33.&&sunDisk.w>=2.)radius.x=max(radius.x,1.75/size.x);
+  #endif
   #if defined(WHEEL_TRAIL) && defined(BROAD_BANKS)
    if(contact){
     float w=max(radius.x*size.x,radius.y*size.y);

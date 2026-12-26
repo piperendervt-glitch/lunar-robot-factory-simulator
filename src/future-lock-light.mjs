@@ -12,8 +12,6 @@ const stages=4
 // Two more bands in both halves hold the four open-apron stages.
 export const lockRows=9*(stages+1+stages/2)
 export const reflectance={floor:.30,lining:.45}
-// Use a disc of equal aperture area for the diffuse shadow cone.
-export const wallRadius=sqrt(2*halfDoor*4.54/PI)
 export const lockSpots=[-8,0,8].map(x=>({
  at:[x,x?1.68:-1.68,5.33],aim:[x<0?-2.82:x>0?5.78:-.35,x?-.35:.48,x<0?.75:x>0?.15:1.14],
  intensity:2.5*(x?.35:.49)
@@ -35,7 +33,12 @@ export function lockSources({sun,apron},fraction){
   const B=a*y+b*(z-axis),C=y*y+(z-axis)**2-r*r,A=a*a+b*b
   const wall=(sqrt(B*B-A*C)-B)/A
   const t=min(wall,b<0?-z/b:Infinity)
-  if(t>=19.4)continue
+  // The near-axial beam can cross the entire cylinder. Project the
+  // remaining cells on the opaque end bulkhead instead of losing them.
+  if(t>=19.4){
+   sources.push([9.727-19.4,y+19.4*a,z+19.4*b,1,0,0,area,reflectance.lining*area*sun.x])
+   continue
+  }
   const Y=y+t*a,Z=z+t*b
   const n=t<wall?[0,0,1]:[0,-Y/r,(axis-Z)/r]
   const rho=t<wall?reflectance.floor:reflectance.lining
@@ -44,6 +47,24 @@ export function lockSources({sun,apron},fraction){
   sources.push([9.727-t,Y,Z,...n,flux/projection,rho*flux])
  }
  return sources
+}
+
+// The beam now reaches the rear bulkhead as well as the curved liner.
+// Replace those patches by a disc for the blocker tests only. Match the
+// flux centroid and the second moment projected towards the deck centre.
+// A circular patch of area A has variance A/(4 pi) on each in-plane axis.
+export function lockReturns(sun){
+ return Array.from({length:stages},(_,i)=>{
+  const cells=lockSources({sun,apron:0},(i+1)/stages).filter(p=>p[7]>0)
+  const flux=cells.reduce((a,p)=>a+p[7],0)
+  if(!flux)return [0,0,0,0]
+  const mean=f=>cells.reduce((a,p)=>a+p[7]*f(p),0)/flux
+  const centre=[0,1,2].map(k=>mean(p=>p[k]))
+  const [x,y,z]=centre.map(v=>v/hypot(...centre))
+  const radius=sqrt(2*mean(([a,b,c,u,v,w,A])=>
+   a*a+b*b+c*c-(a*x+b*y+c*z)**2+A*(1+(u*x+v*y+w*z)**2)/(4*PI)))
+  return [...centre,radius]
+ })
 }
 
 function roomPatches(){
@@ -161,6 +182,7 @@ export function* lockVolume(data,row,height,start,lock){
 }
 export const lockShader=(row,height,depth,start)=>`
  ${lockBlockers}
+ uniform vec4 lockReturns[${stages}];
  vec2 lockCube(vec3 p,vec3 n,vec3 ray,float band,float upper){
   vec3 uv=(p+vec3(10.5,${start+4}.5+9.*band,.5+8.*upper))/vec3(${row}.,${height}.,${depth}.);
   vec3 pos=textureLod(workshop,uv,0.).rgb;
@@ -186,7 +208,12 @@ export const lockShader=(row,height,depth,start)=>`
   // driver from inlining the intersection code in every light slot.
   for(int j=fraction>0.?0:2;j<7;j++){
    vec4 source;
-   if(j==0)source=vec4(6.16,3.56,2.18,${wallRadius}*sqrt(fraction));
+   if(j==0){
+    float level=fraction*${stages}.;
+    int k=clamp(int(level)-1,0,${stages-2});
+    source=mix(lockReturns[k],lockReturns[k+1],max(0.,level-float(k+1)));
+    source.w*=sqrt(min(1.,level));
+   }
    else if(j==1)source=vec4(9.727,0.,1.135,mix(1.135,2.35,fraction));
    else if(j==2)source=vec4(p.x*.82,0.,p.z<1.?5.5:.03,3.8);
    else if(j==3)source=vec4(8.*round(p.x/8.),0.,5.36,1.99);

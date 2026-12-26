@@ -6,13 +6,13 @@ import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js'
 import {SENSOR} from './exposure.mjs'
 import {directions} from './future-bounce-samples.mjs'
 import {reflectors,collectFlux,integrateFlux} from './future-reflectors.mjs'
-import {lockSun,panelLight} from './future-lock-light.mjs'
+import {lockSun,lockReturns,panelLight} from './future-lock-light.mjs'
 import {sunGrid,apronFlux} from './future-sun-grid.mjs'
 import {bakeWalls,wallShader,exits} from './future-wall-light.mjs'
 import {bays} from './future-retaining.mjs'
 import {grainLight,dustSheets} from './future-dust.mjs'
 import {cargoLighting} from './future-lighting.mjs'
-import {workLightVolume,roomFunctions,arcOutput,shutter,trolleyX,bridgeY} from './future-room-light.mjs'
+import {workLightVolume,roomInput,roomTexture,roomFunctions,arcOutput,shutter,trolleyX,bridgeY} from './future-room-light.mjs'
 
 // One diffuse return from the nearby sunlit patches. Use their actual
 // pose and the solar depth map, never the visibility of the observer.
@@ -213,7 +213,7 @@ function quad(uniforms,fragmentShader){
 function target(w,h){
  return new T.WebGLRenderTarget(w,h,{type:T.HalfFloatType,depthBuffer:false})
 }
-export function bounceField(renderer,scene,sun,ground,direction,plan){
+export function bounceField(renderer,scene,sun,ground,direction,plan,survey){
  const far=scene.children.find(o=>o.isDirectionalLight&&o!==sun&&!o.intensity)
  const source=target(1,1),result=target(1,1)
  const soilGrid={value:[32,160,1536].map(d=>new T.Vector3(0,0,d))}
@@ -230,8 +230,16 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
  Object.assign(sample,{patchPosition:positions,patchNormal:normals,contactHeight:{value:plan.car.sink}})
  Object.assign(map,{patchPosition:positions,patchNormal:normals,reflectorFrame:{value:new T.Matrix4()},solarDirection:{value:direction}})
  const floor=quad(map,define+collect),sum=quad(sample,define+integrate)
- const volume=workLightVolume({sun:direction,apron:apronFlux(map.survey.value,plan.airlock)})
+ const lock={sun:direction,apron:apronFlux(map.survey.value,plan.airlock)}
+ const volume=workLightVolume(lock)
  const workshop={value:null},workLights={value:false}
+ // Reuse the terrain worker while the vehicle and buildings are made.
+ // Late replies cannot overwrite an already installed fallback grid.
+ survey?.prepareRooms(roomInput(lock),data=>{
+  if(workshop.value)return
+  volume.return()
+  workshop.value=roomTexture(data)
+ })
  const walls={value:null}
  let outside
  function facades(patches){
@@ -252,6 +260,7 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
  const doorWidth={value:0},lockCar={value:0}
  const processLight={value:new T.Vector4()}
  const uniforms={doorWidth,lockCar,soilGrid,tourFlux:{value:result.texture},workshop,workLights,processLight,walls}
+ uniforms.lockReturns={value:new Float32Array(lockReturns(direction).flat())}
  const grains=grainLight(sun,far,lookup,uniforms),sheets=dustSheets(direction,ground)
  // The card preparation can be interrupted. Retain the partially
  // integrated grid, and resume only when a desktop view needs it.
@@ -421,5 +430,5 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
     $&`)
   }
  }
- return {tune,install,update,prepare,grains,sheets,facades,survey:map.survey.value}
+ return {...(__QA__?{result,soilGrid}:{}),tune,install,update,prepare,grains,sheets,facades,survey:map.survey.value}
 }

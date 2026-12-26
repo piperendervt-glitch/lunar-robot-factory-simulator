@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {plan,futureGround} from '../src/future-plan.mjs'
 import {lunarSky} from '../src/future-sky.mjs'
 import {sunGrid,apronFlux} from '../src/future-sun-grid.mjs'
-import {lockVolume,lockRows,lockLampFlux,wallRadius} from '../src/future-lock-light.mjs'
+import {lockVolume,lockRows,lockLampFlux,lockReturns,lockSources} from '../src/future-lock-light.mjs'
 import {lockPipes,axis} from '../src/future-airlock-spec.mjs'
 import {carSpec} from '../src/future-car.mjs'
 
@@ -20,7 +20,7 @@ const grid=bake(apron),dry=bake(0)
 const control=band=>grid(4,-3,2,1,band)
 const noGround=dry(4,-3,2,1,4)
 const sources=[control(0)+136000*lockLampFlux([4,-3,2,0,1,0]),noGround-control(0),control(4)-noGround]
-for(const [i,lux] of [627,5338,71].entries())assert.ok(Math.abs(sources[i]/lux-1)<.10)
+for(const [i,lux] of [627,1879,72].entries())assert.ok(Math.abs(sources[i]/lux-1)<.10)
 // Address the positive and negative faces separately, including the
 // lower and upper packed apron bands. No dimmer may remove more than
 // the corresponding source actually contributed.
@@ -42,7 +42,20 @@ function plate(x,y,z,r){
 }
 assert.equal(plate(0,0,5.36,1.99),0)
 assert.equal(plate(0,0,5.5,3.8),0)
-const under=grid(0,0,0,2,4,1)*plate(6.16,3.56,2.18,wallRadius)+grid(0,0,0,2,6,1)*plate(9.727,0,1.135,2.35)
+const [cx,cy,cz,radius]=lockReturns(sun)[3]
+const cells=lockSources({sun,apron},1)
+assert.equal(cells.filter(p=>p[3]===1).length,84)
+assert.deepEqual([cx,cy,cz,radius].map(v=>Math.round(v*100)),[-705,252,189,329])
+const under=grid(0,0,0,2,4,1)*plate(cx,cy,cz,radius)+grid(0,0,0,2,6,1)*plate(9.727,0,1.135,2.35)
+// Independent solid angle sum with each individual wall and aperture
+// patch clipped at the two sides of the plate. Compare the single disc
+// approximation with the full 216-patch result on the centreline.
+let integral=0
+for(const [x,y,z,a,b,c,A,flux] of cells){
+ const r2=x*x+y*y+z*z
+ integral+=136000*flux*Math.max(0,z)*Math.max(0,-x*a-y*b-z*c)/(r2*(Math.PI*r2+A))*plate(x,y,z,Math.sqrt(A/Math.PI))
+}
+assert.ok(Math.abs(under/integral-1)<.01)
 const aisle=grid(0,2,0,2,4)+136000*lockLampFlux([0,2,0,0,0,1])
 assert.ok(under/aisle>=.05&&under/aisle<=.25,under/aisle)
 // Immediately outside a tyre the floor still sees only a sliver of
@@ -96,7 +109,7 @@ function tubeLux(distance){
  }
  const wall=face(4,1),sky=face(6,1),lamp=face(0,1)
  const rest=face(4,0)-wall-sky-lamp
- return wall*visibility(3.56,2.18,wallRadius)+sky*visibility(0,1.135,2.35)+
+ return wall*visibility(cy,cz,radius)+sky*visibility(0,1.135,2.35)+
   lamp*visibility(0,5.36,1.99)+rest*visibility(0,.03,3.8)
 }
 const edge=-lockPipes.at(-1).radius

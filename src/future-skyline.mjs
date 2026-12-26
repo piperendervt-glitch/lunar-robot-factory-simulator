@@ -339,7 +339,7 @@ export function skyline(plan,kit){
    kit.slabs?.push(skin)
    skin.onBeforeCompile=sh=>{
     solarShader(sh)
-    if(skin.defines.SURFACE_SCANS)structuralFinish(sh,kit.scans)
+    structuralFinish(sh,kit.scans,skin.defines.SURFACE_SCANS)
    }
    solarBox(mesh)
   }

@@ -24,6 +24,24 @@ export function spillLux(d,n=24){
 // A second lux field in the unused BA channels. Use the horizontal
 // receiving plane of the ring foundation, clipping at the first wall.
 // The aperture lights are separate downward Lambertian panels.
+export const lintel={y:-16.74,z:2.22,width:1.7,depth:.16}
+export const lintelLux=(x,y,z=0)=>{
+ const h=Math.max(0,lintel.z-z)
+ return shell.outdoorCd*lintel.width*lintel.depth*h*h/Math.max(.001,x*x+(y-lintel.y)**2+h*h)**2
+}
+
+// A diffuse patch covering the growing trays, clipped by the receiver
+// normal. Divide by its solid angle scale as well as squared distance
+// so the projected factor stays below one inside the house.
+export const reflectedBeds=`
+ vec3 fromBeds(vec3 at,vec3 normal){
+  vec3 d=vec3(-at.xy,.42-at.z);
+  float r2=max(.01,dot(d,d));
+  float projected=max(0.,dot(normal,d))*max(0.,-d.z)/r2;
+  float view=projected*${shell.bedArea}.0/(${shell.bedArea}.0+3.14159265*r2);
+  return vec3(.05,.13,.05)*view*${(SENSOR*shell.bedLux/136000).toFixed(6)};
+ }`
+
 export function spillField({domes,store},data,w,h,start){
  const x=min(...domes.map(p=>p.x))-42,y=min(...domes.map(p=>p.y))-39
  const width=118,rows=80,base=w-width
@@ -38,7 +56,7 @@ export function spillField({domes,store},data,w,h,start){
    const a=floor(4*d)
    green+=lux[a]+(4*d-a)*(lux[a+1]-lux[a])
    const panel=(dx,dy,z,area)=>shell.outdoorCd*area*z*z/(dx*dx+dy*dy+z*z)**2
-   lamp+=panel(u,v+16.39,2.29,1.7*.16)
+   lamp+=lintelLux(u,v)
     +panel(u-7.33,v+14.23,3.27,.48*.28)+panel(u+7.33,v+14.23,3.27,.48*.28)
   }
   const k=4*(base+i+w*(start+j))

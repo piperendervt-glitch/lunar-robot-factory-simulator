@@ -1,6 +1,7 @@
 // An independent survey and bill of quantities. All coordinates are metres
 // east, north and up in the station's LOLA frame. No simulation or save object.
 import {ground} from './terrain.mjs'
+import {lunarSky} from './future-sky.mjs'
 import {remotePads,accessRoads} from './future-access.mjs'
 import {freightLine,utilities} from './future-network.mjs'
 import {pits} from './future-balance.mjs'
@@ -24,6 +25,10 @@ const count=(n,make)=>Array.from({length:n},(_,i)=>make(i))
 const point=(x,y,z=ground(x,y),yaw=0)=>({x,y,z,yaw})
 const airlock={...point(815,-1930,-192.75),length:20,diameter:8}
 const stop=point(640,-2210,-201.7,-half)
+const utc='2036-05-11T23:45:00Z'
+const az=lunarSky(utc).az,fall=Math.tan(PI/60)
+const east=fall*sin(az),north=fall*cos(az)
+const smooth=x=>{const t=clamp(x);return t*t*(3-2*t)}
 const yard=-192.5
 const factory={...point(stop.x+12,stop.y-160,stop.z),length:180,width:66,height:25,aisle:20}
 const shop=(x,y,z)=>({...point(x,y,z),length:18,width:12,height:8})
@@ -147,7 +152,7 @@ export const trailStations=[
 const {line:route,dress}=trail(trailStations,airlock,stop)
 const length=route.at(-1).s
 const climb=path(point(factory.x,factory.y+90,factory.z,half)).draw(162).line
-level(climb,[[0,stop.z],[94,stop.z],[108,-200.11],[116,-199.35],[155,-193.08],[162,-193.08]],2)
+level(climb,[[0,stop.z],[34,stop.z],[74,stop.z-.52],[83,stop.z-.136],[94,stop.z-.136],[108,-200.11],[116,-199.35],[155,-193.08],[162,-193.08]],2)
 const excavators=count(6,i=>({
  ...(i===0?point(factory.x,factory.y+86,factory.z,half):
     i<3?rideAt(i===1?54:90,climb):point(699+20*(i-3),-1986,-183,half)),
@@ -341,22 +346,8 @@ export function futureGround(x,y,z=ground(x,y)){
   const bed=rideAt(y-climb[0].y,climb).z
   z+=(bed-.032*Math.sign(dx)*d-z)*w
  }
- // Use the soil from cutting the access ramp to ease the reverse
- // grade into the lay-by. Preserve the trail's half-metre limit.
- if(x>616&&x<664&&y> -2210&&y< -2160){
-  const dx=x-stop.x,up=max(0,y+2195)
-  const a=clamp((24-abs(dx))/17),b=clamp((-2160-y)/16)
-  const ease=clamp((y+2210)/2)
-  const w=a*a*(3-2*a)*b*b*(3-2*b)*ease*ease*(3-2*ease)*clamp((-2178-y)/10)
-  const crown=.00186*max(0,up-4)**2-.012*clamp((y+2207)/5)
-  const old=natural(x,y)
-  const level=stop.z+crown
-  const e=max(0,abs(dx)-3)*.25
-  const target=clamp(level,old-.482-e,old+.482+e)
-  z+=w*(target-z)
- }
  // Grade the assembly yard off both edges of the machine ramp. Sweep
- // a continuous 0.8 % crossfall down to the east, easing it back into
+ // a continuous 1.8 percent crossfall down to the east, easing it back into
  // the surveyed approach, crossing and shop aprons without a crease.
  if(x>598&&x<744&&y> -2180&&y< -2109){
   const dx=x-factory.x,d=Math.sign(dx)*max(0,abs(dx)-5)
@@ -364,11 +355,43 @@ export function futureGround(x,y,z=ground(x,y)){
   const end=clamp(min((y+2180)/9,(-2109-y)/23))
   const lane=clamp((distanceFromTrail(x,y)-3.2)/6)
   const bed=rideAt(y-climb[0].y,climb).z
-  z+=(bed-.008*d-z)*edge*edge*(3-2*edge)*end*end*(3-2*end)*lane*lane*(3-2*lane)
+  z+=(bed-.018*d-z)*edge*edge*(3-2*edge)*end*end*(3-2*end)*lane*lane*(3-2*lane)
  }
- const gradeTrack=rail.bed(x,y,z)
- const recover=clamp((7-abs(x-640))/3)
- z=gradeTrack+(z-gradeTrack)*recover*recover*(3-2*recover)
+ // The boarding strip runs along a contour at the stopping point.
+ // Beyond the axles, one plane faces the low winter sun. Feather into
+ // the shop, the service lane and the surveyed approach at the edges.
+ if(x>590&&x<708&&y> -2238&&y< -2170){
+  const dx=x-stop.x,dy=y-stop.y
+  const plane=stop.z-east*dx-(.14+north*(dy-13))*smooth((dy-2)/7)
+  const shoulder=rideAt(y-climb[0].y,climb).z
+  const deck=shoulder-.02*max(0,dx-17)
+  const merge=smooth((dx-4)/3)
+  const shoulderPlane=max(plane,deck-.013*max(0,7-dx))
+  const h=shoulderPlane+(deck-shoulderPlane)*merge
+  const w=smooth((x-590)/24)*smooth((702-x)/26)*smooth((dy+28)/23)*smooth((36-dy)/11)
+  z+=w*(h-z)
+  const exit=smooth((dy-21)/4)*smooth((35-dy)/5)*smooth((dx+27)/16)*smooth((45-dx)/20)
+  z+=exit*(shoulder+.009*max(0,7-dx)-.02*max(0,dx-17)-z)
+  // Quadratic grade reversal on either side of the embedded rail.
+  if(dx<7&&dx> -24){
+   const track=rail.height(x-420)
+   const u=smooth((dy-11)/7.25)*smooth((28.5-dy)/4.8)*smooth((dx+24)/12)
+   z+=u*(track+(shoulder-rail.crossing.z)*smooth((dx-3)/4)-z)
+  }
+  if(abs(dx)<7&&dy>=-4){
+   const limit=.49+.21*max(0,abs(dx)-3-max(0,dy-23)*.33),raw=natural(x,y)
+   z+=smooth((dy+4)/4)*smooth((36-dy)/3)*smooth((7-abs(dx))/1.5)*(clamp(z,raw-limit,raw+limit)-z)
+  }
+ }
+ // Backfill the hollow between the greenhouse walk and the freight
+ // cut. A single ruled bank drains into the existing rail shoulders.
+ if(x>542&&x<626&&y> -2189&&y< -2171){
+  const top=-199.52+.039*clamp(x-567,-15,42)
+  const face=min(top+.20*(y+2171),-199.1+.012*(x-584)+.21*(y+2172))
+  const edge=smooth((x-542)/20)*smooth((626-x)/10)*smooth((-2171-y)/3)
+  z+=edge*max(0,face-z)
+ }
+ z=rail.bed(x,y,z)
  z=roadBed(x,y,z)
  z=terraceBed(x,y,z)
  if(y> -2130&&y< -1880&&x>349&&x<800&&(y> -2113||x>652&&y>=-2122.5||x>657)){
@@ -465,10 +488,13 @@ export function cleared(x,y,loose=false,fragment){
   // Screening removes intact blocks. Subsequent traffic scatters a
   // subset of the same friable chips along each shoulder, outside the
   // compacted contact. Leave the civil clearance test unchanged.
-  if(!fragment||fragment.d>=.09)return true
+  if(!fragment||fragment.d>=.09&&!fragment.clod)return true
   if(domes.some(p=>hypot(x-p.x,y-p.y)<p.radius+.56))return true
-  const gap=abs(distanceFromTrail(x,y)-abs(carSpec.wheels[0][1]))
-  const keep=gap<carSpec.tread/2+.04?0:gap<carSpec.tread/2+.35?.91:.45
+  const edge=distanceFromTrail(x,y)-abs(carSpec.wheels[0][1]),gap=abs(edge)
+  // Loose aggregates formed after screening are crushed on the
+  // compacted route, including its centre and the full tyre width.
+  if(fragment.clod&&edge<carSpec.tread/2+fragment.d/2+.04)return true
+  const keep=gap<carSpec.tread/2+.04?0:fragment.clod?.88:gap<carSpec.tread/2+.35?.91:.45
   // Millimetre digits are independent of size, tilt and shape.
   const sample=x*1024+y*233
   if(sample-Math.floor(sample)>=keep)return true
@@ -483,6 +509,6 @@ export function cleared(x,y,loose=false,fragment){
  if(stages.some(p=>abs(x-p.x)<p.width/2&&abs(y-p.y)<p.length/2))return true
  return roadBed(x,y)
 }
-export const plan={rail,tanks,comms,transport,utc:'2036-05-08T23:45:00Z',airlock,car:carSpec,cars,hall,factory,shops,stages,homes,greenhouses,domes,towers,pads,lander,driver,borrow,pits,
+export const plan={rail,tanks,comms,transport,utc,airlock,car:carSpec,cars,hall,factory,shops,stages,homes,greenhouses,domes,towers,pads,lander,driver,borrow,pits,
  cranes,carriers,pavers,heads,excavators,rovers,lanes,depot,laneLights,stop,route,roads,length,road,store}
 Object.assign(plan,utilities(plan,futureGround),terraceSite,watchNetwork(pads,futureGround))

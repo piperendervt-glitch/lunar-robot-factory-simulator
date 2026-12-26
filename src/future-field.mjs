@@ -218,7 +218,8 @@ function rimDust(apron,p,grains){
     float launch=time-age;
     float powered=launch<80.||launch>=160.?1.:0.;
     float bank=.62+.38*cos(46.*ray.x+13.*ray.y);
-    float opacity=.17*pulse*bank*sin(3.14159*age/duration)*powered;
+    // A sparse sheet leaves the hard rim visible through overlapping rays.
+    float opacity=.034*pulse*bank*sin(3.14159*age/duration)*powered;
     scatter=vec2(opacity,grainLight((modelMatrix*packet).xyz));
    }`,
   fragmentShader:`varying vec2 beamUV; varying vec2 scatter;void main(){
@@ -350,7 +351,12 @@ function landingField(parent,plan,kit){
  const hull=add(lander,'supply',cargoLander(origin,kit))
  const truck=tug(apron,kit)
  truck.cart.position.x=origin.x-p.x
+ // Keep the same 65 m stand-off and dispatch clock on the L27's
+ // offset lane. Reusing the on-axis Y coordinate buries the tug in
+ // the berm. Leave the loading stop at 18 m from the parked hull.
+ const waitY=Math.sqrt(65**2-truck.cart.position.x**2)
  const unload=unloading(apron,p,origin,kit)
+ const cargo=apron.getObjectByName('unloading')
  const spray=rimDust(apron,p,kit.grains)
  const approach=add(apron,'approach')
  const ship=add(approach,'approach-ship',cargoLander(origin,kit,false,true))
@@ -405,13 +411,17 @@ function landingField(parent,plan,kit){
   floods.visible=distance(p,eye)<520
   const state=flight(time)
   approach.position.z=state.height
-  truck.move(-state.truckY,distance(p,eye))
+  truck.move(18+(waitY-18)*(-state.truckY-18)/47,distance(p,eye))
   spray(state)
   engines.visible=!!state.thrust
   const {spread,lux}=plumeLight(state)
-  kit.terrain.userData.plume?.value.set(spread,lux/136000)
+  kit.terrain.userData.plume?.value.set(spread,lux/136000,truck.cart.position.y,state.t<160?state.height:0)
   const close=g.density>0&&distance(origin,eye)<(detailed?.visible?174:144)
   unload(time,close)
+  // Both cranes use the same schedule. The two delivered boxes stay
+  // on the ground when the second airframe leaves.
+  const pods=kit.terrain.userData.pods?.value
+  if(pods)for(let i=0;i<2;i++)pods[i].copy(cargo.children[i].position)
   hull.visible=!close
   if(close&&!detailed)detailed=add(lander,'supply-detail',cargoLander(origin,kit,true))
   if(detailed)detailed.visible=close

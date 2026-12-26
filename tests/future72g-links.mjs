@@ -3,7 +3,7 @@ import {plan as p,futureGround as floor} from '../src/future-plan.mjs'
 import {suspension,localFrame} from '../src/future-suspension.mjs'
 import {seatedEye} from '../src/future-car.mjs'
 import {domeSpec} from '../src/future-dome-spec.mjs'
-import {spillLux} from '../src/future-spill.mjs'
+import {spillLux,lintel,lintelLux} from '../src/future-spill.mjs'
 import {roverAt} from '../src/future-machine-spec.mjs'
 import {bays} from '../src/future-retaining.mjs'
 
@@ -33,6 +33,11 @@ assert.ok(az[0][0]<az[1][0]&&az[0][1]>az[1][0]&&az[0][1]<az[1][1])
 near(domeSpec.leakLumens/domeSpec.skin/PI/100,3.8008,.002)
 for(const d of [15,16,20,28,42])near(spillLux(d)/spillLux(d,128),1,.008)
 near(spillLux(20),26.16,.05)
+// The entire aperture must lie underneath the dark support channel.
+assert.ok(lintel.z+.037<2.32-.055&&Math.abs(lintel.y+16.54)+lintel.depth/2<.34)
+near(lintelLux(0,-16.74),4500*1.7*.16/2.22**2)
+near(lintelLux(1,-18.74),4500*.272*2.22**2/(5+2.22**2)**2)
+near(lintelLux(1,-18.74,2.5),0)
 const wall=p.store
 const storeRoof=(x,y)=>{
  const u=x-wall.x,v=max(0,abs(y-wall.y)-wall.length/2+wall.radius)

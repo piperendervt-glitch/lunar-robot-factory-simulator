@@ -92,7 +92,16 @@ near(flux/(bank.watts*150),.948,.001)
 near(flux/cells,4841,1)
 const sky=lunarSky(plan.utc),map=sunGrid(()=>0,sky,plan)
 const {data,width}=map.image
-near(data[4*((p.x-120)/2+(p.y+2480)/2*width)+2],.113*E/136000,1e-8)
+// The nearest of the three nozzles lies 1.34 m from the centre.
+// At (0,-2) the southern nozzle is only .66 m away. The core ends
+// at r=12 m. Check both reflected beams independently of the shader.
+for(const [y,d] of [[0,1.34],[-2,.66],[12,null]]){
+ const u=(d-.55)/1.95
+ const rho=d==null?.124:.026+(.061-.026)*u*u*(3-2*u)
+ const i=4*((p.x-120)/2+(p.y+y+2480)/2*width)
+ near(data[i+1],rho*sky.z,1e-8)
+ near(data[i+2],rho*bank.sample(0,y)*luxStep/136000,1e-8)
+}
 map.dispose()
 // Linear print of a 0.12 reflecting plate at gain 52, before
 // vignetting, dust shadows and optical spill. Separate plume term.
@@ -118,17 +127,24 @@ for(let i=0;i<4096;i++){
  assert.ok(2*vertical*horizontal/MOON.g<8)
  assert.ok(vertical**2/(2*MOON.g)<.103)
 }
-// Test the actual mirror ray on the third visible tower. The sun is
-// in the 12 x 20 m sheet, slightly above and right of its centre.
+// Test the actual mirror ray on the third visible tower. The new
+// azimuth sends its specular ray east, clear of the approach.
 const eye=new T.Vector3(249,-1506,-61),tower=plan.towers[113]
 const {rotor}=tracker(tower,sky.az)
 const N=new T.Vector3(0,-1,0).transformDirection(rotor)
 const R=new T.Vector3(-sky.x,-sky.y,-sky.z).reflect(N)
 const toEye=eye.clone().sub(new T.Vector3(0,-1.2,20).applyMatrix4(rotor))
-const hit=eye.clone().addScaledVector(R,-N.dot(toEye)/N.dot(R)).applyMatrix4(rotor.invert())
-near(R.angleTo(toEye)*180/PI,1.144,.001)
-near(hit.x,2.421,.001)
-near(hit.z,25.925,.001)
-assert.ok(abs(hit.x)<tower.width/2&&hit.z>tower.bottom&&hit.z<tower.top)
+const hit=eye.clone().addScaledVector(R,-N.dot(toEye)/N.dot(R)).applyMatrix4(rotor.clone().invert())
+near(R.angleTo(toEye)*180/PI,36.251608,.001)
+near(hit.x,-189.566694,.001)
+near(hit.z,26.635,.001)
+assert.ok(abs(hit.x)>tower.width/2)
+// A vertical tracker reverses the horizontal component of the incident
+// ray and preserves its vertical component. Check a real in-bounds hit.
+const ray=new T.Vector3(sky.x,sky.y,-sky.z)
+const glint=new T.Vector3(2,-1.2,24).applyMatrix4(rotor).addScaledVector(ray,120)
+const point=glint.addScaledVector(R,-120).applyMatrix4(rotor.invert())
+near(point.x,2,.001);near(point.y,-1.2,.001);near(point.z,24,.001)
+assert.ok(abs(point.x)<tower.width/2&&point.z>tower.bottom&&point.z<tower.top)
 console.log('PASS dispatch board, apron illumination, radial dust and panel reflection',
  {watts:watts+bank.watts,centre,linear:print(E)})

@@ -9,7 +9,7 @@ export function panels(plan){
   return {x,y:q.y-q.length/2-depth,z:q.z+z,w,h,name}
  }
  return [locate(408,'HANGAR 2',26,5,59.3,6.73),locate(471,'WATER PLANT',22,4,51.6,7.86),
-  {...locate(441,'OXYGEN PLANT',19,3,54.3,4.86),x:444}]
+  {...locate(441,'OXYGEN PLANT',19,3,60.5,4.86),x:446}]
 }
 function valve(x,y,z,r){
  B(x,y,z,2.7*r,2.6*r,2*r,steel,.32*r)
@@ -99,10 +99,22 @@ export function processing(plan){
   group([x,y,z],0,separation)
  }
  for(const {x,y,z,w,h,name} of panels(plan)){
-  B(x,y+.156,z,w+.43,.284,h+.42,iron)
+  B(x,y+.338,z,w+.43,.284,h+.42,iron)
   const q=plan.terraces.find(r=>Math.abs(r.x-x)<r.width/2&&r.tier===2)
   const front=q.y-q.length/2
-  for(const s of both)beam([x+s*.4*w,y+.25,z],[x+s*.4*w,front,z-2],.314,.336,steel)
+  // Wrap the luminous face with channels. The lower strut carries
+  // the cantilever load back into an anchor below the roof line.
+  for(const s of both){
+   B(x,y+.18,z+s*(h/2+.122),w+.62,.54,.235,lag)
+   B(x+s*(w/2+.135),y+.18,z,.262,.54,h,steel)
+   const a=x+s*.39*w,seat=Math.min(z-h/2,q.z+q.height-.42)
+   B(a,y+.58,z,.37,.295,h+.59,steel)
+   for(const k of both){
+    const end=seat-2.85+2.85*k
+    beam([a,y+.57,z+k*(h/2-.21)],[a,front,end],.337,.365,steel)
+    B(a,front-.12,end,.69,.32,.89,iron)
+   }
+  }
   if(name!=='HANGAR 2')group([q.x,front,q.z+q.height],0,name==='WATER PLANT'?water:coldBox)
  }
 }

@@ -653,7 +653,7 @@ function cubicles(p){
 }
 // The outgoing vehicle is checked between two freestanding work lights.
 // Both stands stay outside the rail and vehicle envelopes.
-const inspection=[[-26,156,12.5,-11,150,.3],[10,156,12.5,-1,146,1.2]]
+const inspection=[[-26,131,12.5,-11,146,.3],[10,131,12.5,-1,146,1.2]]
 // Two hooded heads, mounted just outside the 20 m vehicle envelope.
 function signalBrackets(){
  for(const s of both){

@@ -176,7 +176,7 @@ function touches(a,b){
   if(r===p.airlock)return q===p.route&&abs(a.y-r.y)<.1
   if(j==='rail'){
    const c=p.rail.crossing
-   return abs(b.x-c.x)<c.width/2&&abs(b.y-c.y)<.01&&abs(b.z-c.z)<.01
+   return abs(b.x-c.x)<c.width/2&&abs(b.y-c.y)<.01&&abs(b.z-(p.stop.z-.034*min(4,max(0,b.x-643))))<.01
   }
  }
  if(k==='rail'&&r===p.factory)return abs(a.y-(r.y+r.length/2))<1.74

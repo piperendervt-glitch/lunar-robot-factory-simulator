@@ -4,7 +4,7 @@ import {ground} from '../src/terrain.mjs'
 import {surveyRadius} from '../src/lola.mjs'
 import {rideState} from '../src/future-ride.mjs'
 import {earthSurvey} from './future-earth.mjs'
-import {estimate,terraceSection,roofCheck,domeSection,hubCover,personnelLock} from '../src/future-estimate.mjs'
+import {tourGeneration,estimate,terraceSection,roofCheck,domeSection,hubCover,personnelLock} from '../src/future-estimate.mjs'
 import {domeSpec as d} from '../src/future-dome-spec.mjs'
 import {lockTopLm,lockSideLm} from '../src/future-hatch-spec.mjs'
 
@@ -141,8 +141,8 @@ const tiered=estimate(core,earth)
 near(before.costs.total.baked,87859.587)
 near(before.costs.power.operation,3401.524)
 assert.equal(before.months.at(-1).t,137)
-near(earth.cut,943232.32,1)
-near(earth.fill,943232.29,1)
+near(earth.cut,946156.47,1)
+near(earth.fill,946156.47,1)
 const {garage,plant,canopy,printed,tubes,domes,extension,control,store}=costs.extra
 // Sum the rectangular volumes of all unpressurised upper sheds.
 near(garage.baked,7385.4)
@@ -205,10 +205,16 @@ near(control.baked,2.2*(144*.22+PI*1.26**2))
 near(control.imports,2.4);near(control.kW,3*1.2+.8+.5)
 near(costs.extra.markers.metal,.060436);near(costs.extra.markers.kW,.024)
 near(20+60*last.home+171.5*last.farm+total.kW,power.operation)
-near(power.operation,4111.58067);near(power.lights,2200.428)
-near(power.demand,6312.00867);near(power.average,last.power)
-near(power.margin,5.42217);assert.ok(power.margin>0)
-near(power.peak,6422.842);near(power.shortfall,105.41116)
+// 610 vertical curtains, integrated width overlap after translating each
+// occluder by the solar rise. The residual tower inclinations are included.
+const instant=tourGeneration(p)
+near(instant.area,517.817139/610,.000001)
+near(instant.output,14.7*.95*517.294738,.002)
+const facesKW=Math.PI*(25.2+130+88+57+1.9175+6.097+23*1.96*.69)*500/100/1000-.23
+near(power.operation,4111.58067);near(power.lights,2200.428+facesKW)
+near(power.demand,6312.00867+facesKW);near(power.average,last.power)
+near(power.margin,5.42217-facesKW);assert.ok(power.margin>0)
+near(power.peak,6422.842+facesKW);near(power.shortfall,105.41116+facesKW)
 assert.ok(power.peak-384<power.average)
 assert.ok(tiered.costs.power.average<power.demand)
 assert.ok(required.diggers<=p.excavators.length&&required.carriers<=p.carriers.length)

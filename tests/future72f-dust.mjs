@@ -39,7 +39,7 @@ near(program.uniforms.powderFlux.value.y,.016)
 assert.ok(program.vertexShader.includes('grainSun(packet)'))
 assert.ok(program.fragmentShader.includes('beam+vPowder.y'))
 
-const angle=1.05*Math.PI/180
+const angle=lunarSky(plan.utc).el
 const ray={x:Math.cos(angle),y:0,z:Math.sin(angle)}
 const sheets=dustSheets(ray,()=>0),shader={uniforms:{},fragmentShader:''}
 sheets.bind(shader)
@@ -49,7 +49,7 @@ sheets.update([wheel])
 const mid=dustSpan.value[0].x*.5
 const drop=dustRay.value.z
 const reach=[.05,.1,.3].map(h=>h/drop)
-for(const [i,m] of [2.7,5.5,16.4].entries())near(reach[i],m,.05)
+for(const [i,m] of [1.957,3.914,11.741].entries())near(reach[i],m,.05)
 function smooth(lo,hi,h){
  const x=Math.max(0,Math.min(1,(h-lo)/(hi-lo)))
  return x*x*(3-2*x)

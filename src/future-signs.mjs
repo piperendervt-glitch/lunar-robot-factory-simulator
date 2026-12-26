@@ -21,6 +21,8 @@ export const displayWatts=(area,cd,duty=1)=>PI*cd*area*duty/100
 export function signLayout(plan){
  const boards=roadside(plan,rideAt,futureGround)
  const {airlock:l,hall,factory,pads,stop}=plan
+ // A sealed opal diffuser behind the fired mask, rated at full white.
+ const backlit=b=>Object.assign(b,{cd:500,backlit:true})
  const add=(key,p,x,y,z,yaw,w,h,cd=0,duty=1)=>{
   const b={key,x:p.x+x,y:p.y+y,z:p.z+z,yaw,w,h,cd,duty}
   boards.push(b)
@@ -37,7 +39,7 @@ export function signLayout(plan){
   })
  }
  free(add('board',stop,timetable.x,timetable.y,timetable.z,timetable.yaw,4,1.2,1850,.3))
- add('hall',hall,0,-hall.length/2-2.94,14.51,south,14,1.8)
+ backlit(add('hall',hall,0,-hall.length/2-2.94,14.51,south,14,1.8))
  add('works',factory,0,89.52,23,-south,10,1.4,1850,.22)
  for(const [i,p] of pads.entries()){
   const b=add('pad'+(i+1),p,7.2,-81,1.7,south,2.4,1,1850,.24)
@@ -47,20 +49,20 @@ export function signLayout(plan){
  }
  for(const [i,p] of plan.homes.entries())
   add('H-'+String(i+1).padStart(2,'0'),p,0,-p.length/2-(p.rover?2.82:.59),5.74,south,1.4,1.4).rim=true
- for(const p of panels(plan))add(p.name,p,0,0,0,south,p.w,p.h).inset=true
- add('CROP STORE',plan.store,0,-plan.store.length/2-.391,3.08,south,2.95,.65).inset=true
+ for(const p of panels(plan))backlit(add(p.name,p,0,0,0,south,p.w,p.h)).inset=true
+ backlit(add('CROP STORE',plan.store,0,-plan.store.length/2-.391,3.08,south,2.95,.65)).inset=true
  add('CONTROL TOWER',plan.terraceTower,0,-3.63,4.64,south,4,.7).inset=true
  for(const p of plan.homes)if(!p.rover)
   add('KEEP CLEAR',p,.644,-p.length/2-5.581,2.24,south,.44,.18).inset=true
  for(const [i,p] of plan.domes.entries())
-  add('garden'+i,p,0,-16.413,2.78,south,4.55,.67).inset=true
+  backlit(add('garden'+i,p,0,-16.413,2.78,south,4.55,.67)).inset=true
  for(const [i,p] of plan.greenhouses.entries())
   add('G-'+(i+1),p,0,-p.length/2-1.39,5.5,south,1.4,1.4).rim=true
  return boards
 }
 // Strip behind the lip illuminates enamel through the front cover.
 function wash(b){
- if(!b.cd||b.key==='board')return 0
+ if(!b.cd||b.backlit||b.key==='board')return 0
  return b.key==='works'?8400:b.key.startsWith('pad')?8000:4800
 }
 export function signBill(boards){
@@ -69,7 +71,7 @@ export function signBill(boards){
   const {w,h,cd,duty,rim}=b
   stripWatts+=wash(b)*w*h/(.6*150)
   if(cd)watts+=displayWatts(w*h,b.descentCd??cd,duty)
-  else enamel+=w*h
+  if(!cd||b.backlit)enamel+=w*h
   if(rim)watts+=displayWatts(2*(w+h)*.022,850)
  }
  return {enamel,watts:watts+stripWatts,stripWatts,kg:pigmentKg(enamel)}
@@ -306,7 +308,18 @@ function panelMaterial(map,hall){
    vec3 pigment=diffuseColor.rgb;
    vec3 lit=vec3(0.);
    float dotGrid=1.,emit=0.;
-   if(card.z>0.){
+   // A negative strip tag denotes a transmissive colour mask. Its
+   // photosites include the field behind the lettering. White and
+   // coloured dies share the same face luminance and diffuser.
+   bool opal=strip<0.;
+   if(opal){
+    float white=smoothstep(.065,.52,pigment.r);
+    vec3 field=pigment.b>pigment.g?vec3(.004,.19,1.):vec3(.004,.83,.26);
+    lit=card.z*mix(field,vec3(1.),white);
+    emit=1.;
+    grit*=.17;
+    pigment*=.035;
+   }else if(card.z>0.){
     // White pixels, status accents and their pilot lights alone emit.
     emit=smoothstep(.018,.71,pigment.r);
     float mark=smoothstep(.28,.71,pigment.g-pigment.b);
@@ -334,7 +347,7 @@ function panelMaterial(map,hall){
    float brow=card.z>0.?1.-.54*(1.-smoothstep(0.,.068,card.y-p.y)):1.;
    diffuseColor.rgb*=brow;
    vec3 activeLED=lit*emit*(1.-grit*.88);
-   vec3 washLight=coat*(1.-glass)*strip*brow*(.68+.64*uv.y)*RECIPROCAL_PI;
+   vec3 washLight=coat*(1.-glass)*max(0.,strip)*brow*(.68+.64*uv.y)*RECIPROCAL_PI;
   `).replace('#include <roughnessmap_fragment>','$&\nroughnessFactor=mix(.35,.8,clamp(grit*2.+.42*(grain-.5),0.,1.));')
    .replace('#include <lights_fragment_maps>','$&\n'+hallSignLight(hall))
    .replace('#include <emissivemap_fragment>','$&\nreflectedLight.indirectDiffuse+=washLight;totalEmissiveRadiance+=activeLED;')
@@ -353,7 +366,7 @@ export function stationSigns(plan,kit,renderer){
    for(const [a,c] of [[0,0],[0,1],[1,1],[1,0]]){
     pos.push(depth,((x+a*w)/920-.5)*b.w,(.5-(y+c*h)/276)*b.h)
     const scale=b.cd*SENSOR/136000
-    washLux.push(wash(b)*SENSOR/136000)
+    washLux.push(b.backlit?-1:wash(b)*SENSOR/136000)
     col.push(b.w,b.h,scale,(b.x*3.17+b.y*8.52)%71)
     uv.push(0,0)
    }

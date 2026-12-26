@@ -5,8 +5,8 @@ import {withTerrain} from './worker-source.mjs'
 // late reply, which must never reset the live survey to its old origin.
 export function tourSurvey(){
  if(typeof __SURVEY_WORKER__==='undefined'||typeof Worker==='undefined')return
- const channel={ready:false,poll}
- let worker,busy=false,result
+ const channel={ready:false,poll,prepareRooms}
+ let worker,busy=false,result,receive
  function failed(){
   worker?.terminate()
   channel.ready=false
@@ -18,12 +18,21 @@ export function tourSurvey(){
   worker.onerror=worker.onmessageerror=failed
   worker.onmessage=({data})=>{
    if(data.ready){channel.ready=true;return}
+   if(data.rooms){
+    receive(data.rooms)
+    receive=null
+    return
+   }
    busy=false
    data.bounds=restore(data.bounds)
    data.horizon.bounds=restore(data.horizon.bounds)
    result=data
   }
  }catch{failed()}
+ function prepareRooms(rooms,done){
+  receive=done
+  worker?.postMessage({rooms})
+ }
  function poll(x,y){
   if(result?.x===x&&result.y===y){
    const grid=result

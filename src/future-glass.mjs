@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {reflectedBeds} from './future-spill.mjs'
 import {SENSOR} from './exposure.mjs'
 import {solarShader} from './shadows.mjs'
 import {lampLines,cropRows} from './future-crops.mjs'
@@ -56,7 +57,13 @@ function inner(g){
      if(ray.z<0.&&reach>0.){
       vec2 qBed=abs(panel.xy+reach*ray.xy);
       float boundary=min(min(qBed.x-row.x,row.y-qBed.x),1.05-abs(qBed.y-row.z));
-      bed=max(bed,smoothstep(-.16,.16,boundary));
+      // Reflected rows have the same openings between trays. Integrate
+      // the leaves into the footprint of the specular ray at distance.
+      vec2 pitch=qBed/vec2(.39,.31);
+      vec2 f=abs(fract(pitch)-.5);
+      float fill=1.-smoothstep(.31,.49,max(f.x,f.y));
+      float cover=mix(fill,.64,smoothstep(.08,.31,reach*spread));
+      bed=max(bed,cover*smoothstep(-.16,.16,boundary));
      }
      vec4 light=lines[i];
      for(int k=-1;k<=1;k+=2){
@@ -80,11 +87,15 @@ function inner(g){
 }
 
 export function glass(grid,plan,ground){
- const {domes}=plan,points=[],dist=[],local=[]
+ const {domes}=plan,points=[],dist=[],local=[],wedge=[]
  const panel=grid.points.map(p=>new T.Vector3(...p))
  // Three interpolated distances in metres to the retaining bars.
  for(const {x,y,z} of domes)for(const face of grid.faces){
+  // Surveyed panel normals vary by 0.2 to 0.5 degrees at the seals.
+  const k=points.length/9,angle=k*2.39996323
+  const slope=Math.tan((.35+.15*Math.sin(k*41.7))*Math.PI/180)
   for(let i=0;i<3;i++){
+   wedge.push(slope*Math.cos(angle),slope*Math.sin(angle),0)
    const a=panel[face[i]],b=panel[face[(i+1)%3]],c=panel[face[(i+2)%3]]
    const h=new T.Line3(b,c).closestPointToPoint(a,false,new T.Vector3()).distanceTo(a)
    dist.push(i===0?h:0,i===1?h:0,i===2?h:0)
@@ -93,7 +104,7 @@ export function glass(grid,plan,ground){
   }
  }
  const g=new T.BufferGeometry()
- for(const [key,list] of Object.entries({position:points,edgeM:dist,chamberP:local}))
+ for(const [key,list] of Object.entries({position:points,edgeM:dist,chamberP:local,wedge}))
   g.setAttribute(key,new T.Float32BufferAttribute(list,3))
  g.computeVertexNormals()
  const poles=plan.lamps.filter(p=>domes.some(q=>Math.hypot(p.x-q.x,p.y-q.y)<70))
@@ -110,10 +121,10 @@ export function glass(grid,plan,ground){
  m.onBeforeCompile=sh=>{
   solarShader(sh)
   Object.assign(sh.uniforms,{poles:{value:poles},rimHeight:{value:horizon}})
-  const vary='varying vec3 paneP,rims;varying float localZ;\n'
-  sh.vertexShader='attribute vec3 edgeM,chamberP;\n'+vary+sh.vertexShader
-   .replace('#include <begin_vertex>','$&\npaneP=position;rims=edgeM;localZ=chamberP.z;')
-  sh.fragmentShader=vary+fresnel+`
+  const vary='varying vec3 paneP,rims,errorXY,inHouse;varying float localZ;\n'
+  sh.vertexShader='attribute vec3 edgeM,chamberP,wedge;\n'+vary+sh.vertexShader
+   .replace('#include <begin_vertex>','$&\npaneP=position;inHouse=chamberP;rims=edgeM;errorXY=wedge;localZ=chamberP.z;')
+  sh.fragmentShader=vary+fresnel+reflectedBeds+`
     uniform vec3 poles[${poles.length}];
     uniform vec4 rimHeight[64];
    `+sh.fragmentShader
@@ -129,10 +140,14 @@ export function glass(grid,plan,ground){
     float dust=clamp((.68*skirt+.41*rim+.115*upward)*(.62+.38*grit),0.,.9);
     roughnessFactor+=.22*dust;`)
    .replace('#include <normal_fragment_maps>',`$&
+    vec3 axis=normalize(cross(normal,mat3(viewMatrix)*vec3(0.,1.,.014)));
+    normal=normalize(normal+axis*errorXY.x+cross(normal,axis)*errorXY.y);
     // Polished radius outside the 57 mm frame. Roll toward the edge,
     // integrating the unresolved part into a wider specular lobe.
     vec3 along=dFdx(vViewPosition)*dFdy(d)-dFdy(vViewPosition)*dFdx(d);
     vec3 tilt=cross(normal,along);
+    vec3 flatN=normal;
+    vec3 edgeN=tilt*inversesqrt(max(1.e-18,dot(tilt,tilt)));
     float bevel=1.-smoothstep(.057,.105+pixel*.5,d);
     float roll=1.22*bevel;
     normal=normalize(normal*cos(roll)+tilt*inversesqrt(max(1.e-18,dot(tilt,tilt)))*sin(roll));
@@ -147,6 +162,12 @@ export function glass(grid,plan,ground){
     float land=1.-smoothstep(slope.w-.012,slope.w+.012,ray.z+localZ/65.);
     vec3 outside=directionalLights[0].color*vec3(.12,.115,.108)*RECIPROCAL_PI*
      max(0.,dot(sun,normalize(slope.xyz)))*land;
+    // Resolve nearby reflected soil against the same sun and work-light
+    // survey as the walls. The rim takes over beyond the 65 m probe.
+    float reach=localZ/max(.0001,-ray.z);
+    vec2 groundHit=paneP.xy+ray.xy*min(65.,reach);
+    float soilExit=textureLod(tourFlux,soilUV(groundHit,0.,soilLevel(groundHit)),0.).y;
+    outside=mix(vec3(soilExit*${SENSOR.toFixed(1)}*RECIPROCAL_PI),outside,smoothstep(48.,65.,reach));
     for(int k=0;k<${poles.length};k++){
      vec3 lightN=vec3(.28054,-.64545,-.71035);
      vec3 rel=poles[k]+.264*lightN-paneP;
@@ -162,8 +183,28 @@ export function glass(grid,plan,ground){
     }
     float single=.04+.96*pow(1.-abs(dot(geometryNormal,geometryViewDir)),5.);
     vec3 coat=rt.x*(outside+reflectedLight.directSpecular/single);
+    // Resolve the rolled perimeter at wide angles. Average four equal
+    // strips of the 48 mm radius across the pixel. A strip only reflects
+    // the soil when its mirror direction crosses the surface.
+    float arc=clamp((.105-d)/pixel+.5,0.,1.)-clamp((.057-d)/pixel+.5,0.,1.);
+    if(arc>0.&&pixel>.012){
+     vec3 gloss=vec3(0.);
+     for(int j=0;j<4;j++){
+      float turn=1.22*(float(j)+.5)/4.;
+      vec3 curved=flatN*cos(turn)+edgeN*sin(turn);
+      vec3 back=reflect(-geometryViewDir,curved)*mat3(viewMatrix);
+      if(back.z>=0.)continue;
+      vec2 hit=paneP.xy+back.xy*min(65.,localZ/max(.001,-back.z));
+      float flux=textureLod(tourFlux,soilUV(hit,0.,soilLevel(hit)),0.).y;
+      gloss+=vec3(flux*${SENSOR.toFixed(1)}*RECIPROCAL_PI*glazeRT(abs(dot(curved,geometryViewDir))).x);
+     }
+     coat=mix(coat,.25*gloss+rt.x*reflectedLight.directSpecular/single,arc);
+    }
     diffuseColor.a=1.-rt.y*(1.-dust);
-    outgoingLight=mix(coat,reflectedLight.directDiffuse+reflectedLight.indirectDiffuse,dust)/diffuseColor.a;
+    // Fines on the pane scatter light transmitted from the canopy.
+    vec3 foliage=fromBeds(inHouse,-geometryNormal*mat3(viewMatrix))*rt.y;
+    vec3 scatter=reflectedLight.directDiffuse+reflectedLight.indirectDiffuse+foliage*diffuseColor.rgb*RECIPROCAL_PI;
+    outgoingLight=mix(coat,scatter,dust)/diffuseColor.a;
     $&`)
  }
  const mesh=new T.Mesh(g,m)

@@ -3,6 +3,7 @@
 // on the four nearest lit patches have to change as the vehicles move.
 import * as T from 'three'
 import {crewAt,bootAt,hipOffset} from './future-crew.mjs'
+import {futureGround} from './future-plan.mjs'
 import {suitFit} from './suit-model.mjs'
 import {scanLevel} from './scan-assets.mjs'
 import {SENSOR} from './exposure.mjs'
@@ -152,9 +153,18 @@ export function soleShadow(person,side,lamp){
  }
  return {base,cast,foot,h}
 }
+// Focus the same luminous flux into the 13.5 m pedestrian pool.
+// The cubic penumbra integrates to half the cosine-space interval.
+export function crossingOptics(cross){
+ const z=futureGround(cross.x+cross.aimX,cross.y+cross.aimY)
+ const range=hypot(cross.aimX,cross.aimY,cross.z+12.8-z),cone=Math.atan2(13.5,range)
+ const solid=a=>1-.5*(cos(a)+cos(.35*a))
+ return {z,range,cone,focus:9.5*solid(.48)/solid(cone)}
+}
 export function streetlights(plan,kit){
  const material=kit.terrain,compile=material.onBeforeCompile
  const cross=plan.lamps[0]
+ const {z,range,cone,focus}=crossingOptics(cross)
  const positions=Array.from({length:4},()=>new T.Vector3(1e5,1e5,0))
  const sources=positions.map(p=>p.clone())
  const walkers=Array.from({length:10},()=>new T.Vector4(1e5,1e5,1e5,1e5))
@@ -167,10 +177,103 @@ export function streetlights(plan,kit){
  const ctx=canvas.getContext('2d'),mask=new T.CanvasTexture(canvas)
  mask.generateMipmaps=mask.flipY=false
  mask.minFilter=mask.magFilter=T.LinearFilter
+ function crossingFoot(shader,point){
+  Object.assign(shader.uniforms,{walkers:{value:walkers},soles:{value:soles},toeShade:{value:toeShade},lift:{value:lift}})
+  shader.fragmentShader=`
+   #if defined(BROAD_BANKS) || defined(AGGREGATE)
+    uniform vec4 walkers[10],soles[4],toeShade[4],lift;
+    float legShade(vec2 p,vec4 ends,float radius,float blur){
+     vec2 v=ends.zw-ends.xy,d=p-ends.xy;
+     float k=clamp(dot(d,v)/max(.0001,dot(v,v)),0.,1.);
+     float penumbra=mix(.009,blur,k);
+     return smoothstep(radius-penumbra,radius+penumbra,length(d-k*v));
+    }
+    // Permanent pressure marks belong to the soil. Only the air gap
+    // under the moving sole affects the projected open hemisphere.
+    float soleAccess(vec2 p,vec4 ends,float h){
+     vec2 v=ends.zw-ends.xy,d=p-ends.xy;
+     float k=clamp(dot(d,v)/max(.0001,dot(v,v)),0.,1.);
+     vec2 r=d-k*v;
+     // Projected solid angle of the tread falls with distance from
+     // the raised sole. At contact the soil immediately below is dark.
+     float gap=max(0.,length(r)-.074);
+     return 1.-.0072/(.0072+gap*gap+h*h);
+    }
+   #endif
+   `+shader.fragmentShader
+   .replace('IncidentLight directLight;',`$&
+    float footMask=1.,pressed=1.;
+    // Match the low-phase response of the other incident rays on soil.
+    // A narrower pedestrian beam concentrates the same flux.
+    vec2 toCross=${point}.xy-vec2(${cross.x+cross.aimX}.,${cross.y+cross.aimY}.);
+    float task=1.-smoothstep(0.,13.5,length(toCross));
+    #if defined(BROAD_BANKS) || defined(AGGREGATE)
+     // At the crossing a boot is narrower than one texel in the
+     // general street mask. Resolve each projected leg on the soil.
+     if(task>0.){
+      vec2 p=${point}.xy;
+      for(int j=0;j<10;j+=5){
+       int a=2*(j/5);
+       // Include both the heel and the projected helmet, also at the
+       // oblique incidence of the flood beyond the eastern rail.
+       vec2 centre=.5*(soles[a].xy+walkers[j+3].zw);
+       if(dot(p-centre,p-centre)>6.*6.)continue;
+       pressed*=min(soleAccess(p,soles[a],lift[a]),soleAccess(p,soles[a+1],lift[a+1]));
+       // The ankle alone misses the toe and heel. A planted boot starts
+       // its shadow at the tread. Project the swinging foot separately.
+       float tread=min(legShade(p,toeShade[a],.08,.012),legShade(p,toeShade[a+1],.08,.012));
+       float feet=min(legShade(p,walkers[j],.113,.045),legShade(p,walkers[j+1],.113,.045));
+       float body=min(legShade(p,walkers[j+2],.346,.11),legShade(p,walkers[j+3],.237,.15));
+       vec4 box=walkers[j+4];
+       float arm=legShade(p,vec4(box.zw,walkers[j+2].zw),.115,.09);
+       footMask*=min(min(feet,body),min(arm,min(tread,legShade(p,box,.139,.066))));
+      }
+     }
+    #endif
+   `)
+   // The moving spotlight illuminates the walkers and their ground.
+   // Apply exactly the same occlusion to its direct and cached beams.
+   .replace('getSpotLightInfo( spotLight, geometryPosition, directLight );',`$&
+    #if defined(BROAD_BANKS) || defined(AGGREGATE)
+     if(footMask<1.){
+      vec3 lampWorld=cameraPosition+spotLight.position*mat3(viewMatrix);
+      if(distance(lampWorld.xy,vec2(${cross.x}.,${cross.y}.))<.5)directLight.color*=footMask;
+     }
+    #endif`)
+ }
+ // The metre-spaced road texture stores the broad pool on horizontal
+ // soil. Evaluate its kernel and the very same moving masks at the
+ // vertices of protruding fragments too, including scanned specimens.
+ kit.stonePool=shader=>{
+  Object.assign(shader.uniforms,{streetMask:{value:mask},streetXY:{value:positions},streetPole:{value:sources}})
+  shader.vertexShader='varying vec3 bedFlux; uniform vec3 streetXY[4],streetPole[4]; uniform sampler2D streetMask;\n'+shader.vertexShader
+   .replace('#include <fog_vertex>',`$&
+    bedFlux=vec3(0.);
+    vec3 atBed=cameraPosition+mvPosition.xyz*mat3(viewMatrix);
+    for(int j=0;j<4;j++){
+     vec2 d=atBed.xy-streetXY[j].xy;
+     if(dot(d,d)<400.){
+      vec2 uv=(d+20.)/40.;
+      float occ=textureLod(streetMask,.5*(uv+vec2(j%2,j/2)),0.).a;
+      float aperture=1.-smoothstep(0.,streetXY[j].z>.5?13.5:20.,length(d));
+      float pool=(1.-occ)*aperture/(1.+.00085*dot(d,d));
+      vec3 ray=streetPole[j]-atBed;
+      bedFlux+=pool*ray/max(1.,ray.z);
+     }
+    }`)
+  crossingFoot(shader,'(cameraPosition-vViewPosition*mat3(viewMatrix))')
+  shader.fragmentShader='#define AGGREGATE\n'+shader.fragmentShader
+  shader.fragmentShader='varying vec3 bedFlux;\n'+shader.fragmentShader.replace('#include <aomap_fragment>',`$&
+    float received=max(0.,dot(geometryNormal*mat3(viewMatrix),bedFlux))*(1.+1.56*task)*footMask;
+    reflectedLight.directDiffuse*=pressed;
+    reflectedLight.indirectDiffuse*=pressed;
+    float powder=2./(1.+abs(dot(geometryNormal,geometryViewDir)));
+    reflectedLight.directDiffuse+=material.diffuseColor*vec3(.995,1.,1.008)*
+     (received*powder*pressed*${(SENSOR*5000/136000/Math.PI).toFixed(4)});`)
+ }
  material.onBeforeCompile=shader=>{
   compile(shader)
-  Object.assign(shader.uniforms,{streetMask:{value:mask},streetXY:{value:positions},streetPole:{value:sources},walkers:{value:walkers}})
-  Object.assign(shader.uniforms,{soles:{value:soles},toeShade:{value:toeShade},lift:{value:lift}})
+  Object.assign(shader.uniforms,{streetMask:{value:mask},streetXY:{value:positions},streetPole:{value:sources}})
   // The photographic soil fills the fragment sampler budget. Use the
   // spare channel of the road-distance field and the near grid for shadows.
   shader.vertexShader='varying vec3 street; uniform vec3 streetXY[4],streetPole[4]; uniform sampler2D streetMask;\n'+shader.vertexShader
@@ -196,67 +299,8 @@ export function streetlights(plan,kit){
      }
     }
     street.xy/=max(.02,weight);`)
-  shader.fragmentShader=`varying vec3 street;
-   #ifdef BROAD_BANKS
-    uniform vec4 walkers[10],soles[4],toeShade[4],lift;
-    float legShade(vec2 p,vec4 ends,float radius,float blur){
-     vec2 v=ends.zw-ends.xy,d=p-ends.xy;
-     float k=clamp(dot(d,v)/max(.0001,dot(v,v)),0.,1.);
-     float penumbra=mix(.009,blur,k);
-     return smoothstep(radius-penumbra,radius+penumbra,length(d-k*v));
-    }
-    // Permanent pressure marks belong to the soil. Only the air gap
-    // under the moving sole affects the projected open hemisphere.
-    float soleAccess(vec2 p,vec4 ends,float h){
-     vec2 v=ends.zw-ends.xy,d=p-ends.xy;
-     float k=clamp(dot(d,v)/max(.0001,dot(v,v)),0.,1.);
-     vec2 r=d-k*v;
-     // Projected solid angle of the tread falls with distance from
-     // the raised sole. At contact the soil immediately below is dark.
-     float gap=max(0.,length(r)-.074);
-     return 1.-.0072/(.0072+gap*gap+h*h);
-    }
-   #endif
-   `+shader.fragmentShader
-   .replace('IncidentLight directLight;',`$&
-    float footMask=1.,pressed=1.;
-    // Match the low-phase response of the other incident rays on soil.
-    // A narrower pedestrian beam concentrates the same flux.
-    vec2 toCross=vWorld.xy-vec2(${cross.x+cross.aimX}.,${cross.y+cross.aimY}.);
-    float task=1.-smoothstep(0.,13.5,length(toCross));
-    #ifdef BROAD_BANKS
-     // At the crossing a boot is narrower than one texel in the
-     // general street mask. Resolve each projected leg on the soil.
-     if(task>0.){
-      vec2 p=vWorld.xy;
-      for(int j=0;j<10;j+=5){
-       // The floodlight is off-axis. Use the projected spine's
-       // midpoint so the test also admits the outer heel and tool case.
-       vec2 centre=.5*(walkers[j+2].xy+walkers[j+2].zw);
-       if(dot(p-centre,p-centre)>3.1*3.1)continue;
-       int a=2*(j/5);
-       pressed*=min(soleAccess(p,soles[a],lift[a]),soleAccess(p,soles[a+1],lift[a+1]));
-       // The ankle alone misses the toe and heel. A planted boot starts
-       // its shadow at the tread. Project the swinging foot separately.
-       float tread=min(legShade(p,toeShade[a],.08,.012),legShade(p,toeShade[a+1],.08,.012));
-       float feet=min(legShade(p,walkers[j],.113,.045),legShade(p,walkers[j+1],.113,.045));
-       float body=min(legShade(p,walkers[j+2],.346,.11),legShade(p,walkers[j+3],.237,.15));
-       vec4 box=walkers[j+4];
-       float arm=legShade(p,vec4(box.zw,walkers[j+2].zw),.115,.09);
-       footMask*=min(min(feet,body),min(arm,min(tread,legShade(p,box,.139,.066))));
-      }
-     }
-    #endif
-   `)
-   // The moving spotlight illuminates the walkers and their ground.
-   // Apply exactly the same occlusion to its direct and cached beams.
-   .replace('getSpotLightInfo( spotLight, geometryPosition, directLight );',`$&
-    #ifdef BROAD_BANKS
-     if(footMask<1.){
-      vec3 lampWorld=cameraPosition+spotLight.position*mat3(viewMatrix);
-      if(distance(lampWorld.xy,vec2(${cross.x}.,${cross.y}.))<.5)directLight.color*=footMask;
-     }
-    #endif`)
+  crossingFoot(shader,'vWorld')
+  shader.fragmentShader='varying vec3 street;\n'+shader.fragmentShader
    .replace('#include <aomap_fragment>',`$&
     #ifdef BROAD_BANKS
      // Projected open hemisphere. At depth/diameter 0.20 the floor of
@@ -267,15 +311,9 @@ export function streetlights(plan,kit){
     reflectedLight.directDiffuse*=pressed;
     float flood=max(0.,fieldPower-street.z)*footMask*pressed;
     #ifdef BROAD_BANKS
-     // Project the measured illuminance onto each resolved facet.
-     // The sub-pixel chip slopes use the same cross section as the
-     // solar visibility test, seen here from the direction of the mast.
+     // The shared normal already includes both derivatives of the
+     // bed. Measure each facet from the mast, with no solar mask.
      vec3 facet=geometryNormal*mat3(viewMatrix);
-     // Chips and pressed pits retain opposing flanks after screening.
-     // Resolve the lit and sheltered facets using the actual incidence
-     // of the work light, including when it faces against the Sun.
-     float chip=graded*(1.-.72*tr)*(1.-.29*history.z);
-     facet.xy-=uSunSoil.xy*clamp(veil*(.43*clods+.95*chip),-.63,.63);
      flood*=clamp(dot(facet,vec3(street.xy,1.)),0.,2.);
     #endif
     vec3 viewNormal=normalize(vNormal);
@@ -294,13 +332,14 @@ export function streetlights(plan,kit){
   for(let i=0;i<3;i++){
    const a=lights[i]
    aim(i,kit.lock,a.x-kit.lock.position.x,a.y-kit.lock.position.y,a.z+12.8-kit.lock.position.z,
-    a.x+(a.aimX||0)-kit.lock.position.x,a.y+(a.aimY||0)-kit.lock.position.y,a.z-kit.lock.position.z,0xfffdfa,a.aimY?9.5:7.4,a.aimY?.48:1.05,31)
+    a.x+(a.aimX||0)-kit.lock.position.x,a.y+(a.aimY||0)-kit.lock.position.y,(a===cross?z:a.z)-kit.lock.position.z,
+    0xfffdfa,a.aimY?focus:7.4,a.aimY?cone:1.05,a.aimY?range+13.5:31)
   }
   return true
  }
  function cast(p,w,l,height,a,person=false){
   const dx=p.x-a.x,dy=p.y-a.y
-  if(abs(dx)>21||abs(dy)>21)return
+  if(abs(dx-(a.aimX||0))>21||abs(dy-(a.aimY||0))>21)return
   const reach=height/(a.height-height)
   ctx.save();ctx.translate(dx,dy)
   ctx.rotate(p.yaw||0)
@@ -319,10 +358,16 @@ export function streetlights(plan,kit){
   const j=q.side>0?5:0,feet=[soleShadow(q,-1,cross),soleShadow(q,1,cross)]
   const bounce=hipOffset(q,[feet[0].foot,feet[1].foot])
   const hip=suitFit.hipHeight+bounce,shoulder=suitFit.shoulderHeight+bounce
+  // The inclined receiver shortens the cast by almost a boot length
+  // under the helmet. Intersect the lamp rays with its local tangent.
+  const dx=futureGround(q.x+.5,q.y)-futureGround(q.x-.5,q.y)
+  const dy=futureGround(q.x,q.y+.5)-futureGround(q.x,q.y-.5)
   const point=(p,h,lateral=0,forward=0)=>{
    const x=p.x+lateral*sin(q.yaw)+forward*cos(q.yaw)
    const y=p.y-lateral*cos(q.yaw)+forward*sin(q.yaw)
-   const r=h/(cross.z+12.8-(p.ground??q.z)-h)
+   const high=p.ground??q.z
+   const r=Math.max(0,h-(x-p.x)*dx-(y-p.y)*dy)/
+    (cross.z+12.8-high-h+(x-cross.x)*dx+(y-cross.y)*dy)
    return [x+r*(x-cross.x),y+r*(y-cross.y)]
   }
   for(const s of [-1,1]){
@@ -362,6 +407,7 @@ export function streetlights(plan,kit){
   // Ground defines are updated later during reshape. Select the same
   // mode here so that the very first frame also has the posed shadows.
   const precise=scanLevel(g)
+  if(!precise)for(const p of walkers)p.setScalar(1e5)
   const t=(id===undefined?frame.elapsed:id/36)-rideDuration(),train=trainAt(plan,t),walk=crewAt(plan,t),van=truckAt(plan,t)
   ctx.clearRect(0,0,2*span,2*span)
   for(const [i,a] of lights.entries()){

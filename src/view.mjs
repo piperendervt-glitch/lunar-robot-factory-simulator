@@ -396,7 +396,8 @@ function landscape(s,grade,start){
   stones.update(w,ox,oy,density,drawn,true,eye,lens,headset&&performance.now()-began>1)
   fragments(eye,density,drawn,w.terrain)
  }
- const shift=surveySchedule(survey,distant,grade&&tourSurvey())
+ const channel=grade&&tourSurvey()
+ const shift=surveySchedule(survey,distant,channel)
  const neighbours=grade&&centreChanges()
  function shape(w,goal,density,wide,roadDetail,headset){
   const next=shift(w,ox,oy,goal,wide,headset)
@@ -488,7 +489,7 @@ function landscape(s,grade,start){
  const earth=distantEarth(1000*Math.tan(.95*pi/180))
  put(earth)
  const support=(x,y,z)=>ringHeight(p,terrain.children[0]?.geometry.attributes.position,x-ox,y-oy,z,!!grade)
- return {terrain,earth,reshape,contact,nearDetail,basin,support,busy:stones.busy,stoneMaterial:stones.material,lightStones:stones.light,
+ return {terrain,earth,reshape,contact,nearDetail,basin,support,channel,busy:stones.busy,stoneMaterial:stones.material,lightStones:stones.light,
   origin,get base(){return base}}
 }
 export function view(canvas){
@@ -2427,9 +2428,9 @@ export function view(canvas){
  let future,pendingView
  // Preparation can yield between model batches. An early entry drains
  // the same iterator, so the first rendered frame has the whole site.
- function excursion(incremental=false){
+ function excursion(incremental=false,preview){
   if(future)return future
-  pendingView??=futureView({renderer,hardware,environment:scene.environment,landscape,stars,detector,expose,viewport,
+  pendingView??=futureView({renderer,hardware,preview,landscape,stars,detector,expose,viewport,
    detail(g){
     if(detail(g.density,g.texture,g))rebuildHardware()
     enable.value.set(1,1,1)

@@ -3,16 +3,30 @@
 // A is the height of the surveyed terrain horizon along a solar ray.
 import {DataTexture,FloatType,NearestFilter,RGBAFormat} from 'three'
 import {landingFlood,luxStep} from './future-lighting.mjs'
+import {ENGINES} from './cargo-lander.mjs'
 
 export const screenedAlbedo=.151
 const width=512,height=640,x0=120,y0=-2480,step=2,albedo=screenedAlbedo
 const {abs,min,max,floor,ceil,sqrt}=Math
 
+// Diffuse reflectance assumptions for sintered tiles, the vitrified
+// core and the directly fused footprints of the three L27 nozzles.
+export const firedTile={plain:.124,core:.061,jet:.026}
+function pavement(x,y,core){
+ const ease=t=>{t=min(1,max(0,t));return t*t*(3-2*t)}
+ const d=Math.hypot(x,y)
+ if(d>=core)return firedTile.plain
+ const melt=1-ease((d-3)/(core-3))
+ const nearest=min(...ENGINES.map(([a,b])=>Math.hypot(x-a,y-b)))
+ const rho=firedTile.plain+(firedTile.core-firedTile.plain)*melt
+ return firedTile.jet+(rho-firedTile.jet)*ease((nearest-.55)/1.95)
+}
+
 function daylight(data,sun){
  // Sweep from the sunward edge, advancing one row on the dominant
  // axis. At each sample the highest obstruction in the preceding row
- // drops by the rise of a sunlight ray. For this sky we start in the
- // south and look almost exactly one sample east on the preceding row.
+ // drops by the rise of a sunlight ray. The signed minor-axis offset
+ // interpolates between the two adjoining sunward samples.
  const across=abs(sun.x)>abs(sun.y)
  const major=across?sun.x:sun.y,minor=across?sun.y:sun.x
  const rows=across?width:height,n=across?height:width
@@ -130,7 +144,8 @@ export function sunGrid(ground,sun,plan){
   for(let y=-bank.reach;y<=bank.reach;y+=step)for(let x=-bank.reach;x<=bank.reach;x+=step){
    const i=(x+p.x-x0)/step,j=(y+p.y-y0)/step
    if(i<0||i>=width||j<0||j>=height)continue
-   const rho=x*x+y*y<p.core*p.core?.113:.13
+   const rho=pavement(x,y,p.core)
+   if(x*x+y*y<(p.diameter/2)**2)data[4*(i+width*j)+1]*=rho/albedo
    data[4*(i+width*j)+2]+=rho*bank.sample(x,y)*luxStep/136000
   }
  }

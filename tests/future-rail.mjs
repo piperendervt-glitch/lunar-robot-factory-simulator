@@ -88,12 +88,26 @@ for(let i=-Math.floor(departure*5);i<=2100*5;i++){
 for(const id of ['lead','rear','excavator0','excavator1','excavator2','out','back']){
  assert.ok(intervals.has(id),id+' never crossed')
 }
-const pose=trainAt(plan,12)
+// The last passenger car must leave before the loaded train enters.
+// Check the complete occupation windows, sampled every 0.2 seconds.
+assert.deepEqual(intervals.get('rear'),[-8,-6])
+assert.deepEqual(intervals.get('out'),[-2.8,29.8])
+assert.deepEqual(intervals.get('back'),[1913.4,1945.8])
+assert.ok(intervals.get('out')[0]-intervals.get('rear')[1]>=3)
+const pose=trainAt(plan,4)
 near(pose[0].x,645)
 near(pose[0].v,2.2)
 assert.ok(pose.slice(1).every(q=>q.load===1))
 assert.ok(trainAt(plan,1950).every(q=>q.load===0&&q.v<0))
-assert.deepEqual(trainAt(plan,12+21600),pose)
+assert.deepEqual(trainAt(plan,4+21600),pose)
+// Eight seconds later the motor has begun the turn. At constant
+// speed, the third hopper is still on the straight at 645 + 17.6 - 19.8.
+const later=trainAt(plan,12)
+near(later[0].s,pose[0].s+8*2.2)
+near(later[3].x,642.8)
+near(later[0].v,2.2)
+assert.ok(later.slice(1).every(q=>q.load===1))
+assert.deepEqual(trainAt(plan,12+21600),later)
 
 // Use all four corners of the last vehicle, including the drawbar.
 const [x,y]=rideState(car,4).frame.rear
@@ -106,7 +120,11 @@ function clear(t,slope){
  return true
 }
 const side=(hall.x+hall.radius-x)/(hall.y-hall.length/2-y)
-assert.ok(!clear(12,side)&&clear(32,side)&&clear(39,Math.tan(Math.PI/6)*16/9))
+// Repeat the original sight lines at the same chainages and at the
+// original elapsed times. The wide rear-seat photograph is at 43 s.
+for(const lead of [8,0])
+ assert.ok(!clear(12-lead,side)&&clear(32-lead,side)&&clear(39-lead,Math.tan(Math.PI/6)*16/9))
+assert.ok(clear(43,Math.tan(55*Math.PI/360)*16/9))
 const kit={mesh:fn=>new T.Mesh(pack(fn))}
 const line=railway(plan,kit),eye=new T.Vector3(x,y,plan.stop.z+2.47)
 // The approach retaining curb ends outside the clear crossing. The

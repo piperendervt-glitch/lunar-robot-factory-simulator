@@ -5,12 +5,15 @@ import {roofGrid} from './future-sun-grid.mjs'
 // The excursion's clock and light direction are fixed. Project the fixed
 // structural triangles once, independently of where the passenger looks.
 const {ceil,floor,round,min,max,sqrt,abs,PI}=Math
-const width=880,height=176,left=-1456,bottom=-288
+const width=1088,height=224,bottom=-288
 const solarLux=136000
 const cell=(x,y)=>round((x-120)/2)+512*round((y+2480)/2)
 
 export function sunPatches(sun,survey,roots){
  const soil=survey.image.data,h=sqrt(1-sun.z*sun.z),u=sun.x/h,v=sun.y/h,s=sun.z/h
+ // Centre the cross-beam window on the survey, even at grazing
+ // incidence from due east. The former south-east origin clipped it.
+ const left=round(-2024*u-640*v)-width/2
  const n=width*height,depth=new Float32Array(n),rho=new Float32Array(n)
  const nx=new Float32Array(n),ny=new Float32Array(n),nz=new Float32Array(n)
  // q is a horizontal coordinate across the solar beam. The second

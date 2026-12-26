@@ -80,7 +80,7 @@ for(const [i,p] of specs.entries()){
   const sag=p.building?p.radius*(1-Math.cos(1/p.radius)):0
   assert.ok(v.length()>=p.radius-.15001-sag&&v.length()<=p.radius-.14999+lift)
   assert.ok(v.normalize().dot(new T.Vector3().fromBufferAttribute(normal,i))>.1)
-  check(color.getX(i),.079,.0048)
+  check(color.getX(i),.105,.0048)
   check(color.getX(i),color.getZ(i),.0031)
  }
  // The portal intersects both concentric arches. A line through

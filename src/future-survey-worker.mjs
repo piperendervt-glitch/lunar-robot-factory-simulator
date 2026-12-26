@@ -1,15 +1,24 @@
-// Only immutable heights and gradients cross this boundary. The running
-// view retains the wheel contacts and the pressure history on both grids.
+// The static lighting grid is integrated during site construction.
+// Subsequent requests update only immutable heights and gradients.
+// The view retains the wheel contacts and the pressure history.
 import {Mesh} from 'three'
 import {futureGround} from './future-plan.mjs'
 import {terrainMesh} from './ground-grid.mjs'
 import {terrainSurvey,distantRelief} from './winter-relief.mjs'
+import {integrateRooms} from './future-room-grid.mjs'
 
 const sphere=s=>[s.center.x,s.center.y,s.center.z,s.radius]
 export function surveyWorker(worker){
  const {mesh,xy}=terrainMesh(true),land=new Mesh(mesh)
  const survey=terrainSurvey(mesh,xy,futureGround),hills=distantRelief(land,futureGround)
- worker.onmessage=({data:{x,y}})=>{
+ worker.onmessage=({data:{x,y,rooms}})=>{
+  if(rooms){
+   const job=integrateRooms(rooms)
+   let step
+   do{step=job.next()}while(!step.done)
+   worker.postMessage({rooms:step.value},[step.value.buffer])
+   return
+  }
   const result=survey(x,y,null,true,true)
   mesh.attributes.normal.array=result.normal.array
   hills(true,x,y)

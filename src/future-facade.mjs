@@ -229,7 +229,11 @@ export function facades(cells,kit){
     vec3 sideN=normal*mat3(viewMatrix);
     normal=normalize(normal+mat3(viewMatrix)*vec3(vec2(-sideN.y,sideN.x)*tiltFace.x,tiltFace.y));`)
    .replace('#include <emissivemap_fragment>',`$&
-    totalEmissiveRadiance+=diffuseColor.rgb*finishLayer.a*${(2050*SENSOR/136000).toFixed(4)};`)
+    if(vMapUv.y<.5){
+     vec3 field=diffuseColor.b>diffuseColor.g?vec3(.004,.19,1.):vec3(.004,.83,.26);
+     vec3 opal=mix(field,vec3(1.),smoothstep(.36,.95,finishLayer.a));
+     totalEmissiveRadiance+=opal*smoothstep(.01,.34,finishLayer.a)*${(500*SENSOR/136000).toFixed(5)};
+    }else totalEmissiveRadiance+=diffuseColor.rgb*finishLayer.a*${(2050*SENSOR/136000).toFixed(4)};`)
   bindScans(sh,kit.scans)
   if(m.defines.SURFACE_SCANS)cladding(sh,kit.scans)
  }

@@ -1,9 +1,10 @@
 import * as T from 'three'
 import {residual} from './track-surface.mjs'
-import {clamp} from './physics.mjs'
+import {clamp,SUN_RADIUS} from './physics.mjs'
 import {SENSOR} from './exposure.mjs'
 import {panelLight} from './future-lock-light.mjs'
-import {poolWeight,servicePools,screenedAlbedo} from './future-sun-grid.mjs'
+import {poolWeight,servicePools,screenedAlbedo,firedTile} from './future-sun-grid.mjs'
+import {ENGINES,FEET} from './cargo-lander.mjs'
 import {timetable} from './future-sign-state.mjs'
 import {walkingPath} from './future-crew.mjs'
 import {soleStrip,soleShader,passageMap} from './future-dressing.mjs'
@@ -18,6 +19,7 @@ import {bankHorizon,horizonSize} from './future-trail-light.mjs'
 function landingSurface(plan){
  const [first,...other]=plan.pads
  const offset=p=>`vWorld.xy-vec2(${p.x.toFixed(3)},${p.y.toFixed(3)})`
+ const jets=ENGINES.map(([x,y])=>`distance(siteXY,vec2(${x.toFixed(5)},${y.toFixed(5)}))`)
  return `
   vec2 siteXY=${offset(first)};
   ${other.map(p=>`{
@@ -25,6 +27,7 @@ function landingSurface(plan){
    if(dot(q,q)<dot(siteXY,siteXY))siteXY=q;
   }`).join('\n')}
   float rSite=length(siteXY);
+  vec3 pixelSpan=max(vec3(.001),fwidth(vec3(vWorld.xy,rSite)));
   vec2 apronXY=${offset(plan.pads[plan.lander.pad])};
   float apronPower=0.;
   if(dot(apronXY,apronXY)<${(first.diameter/2+11)**2}.){
@@ -40,30 +43,35 @@ function landingSurface(plan){
    cell.y+=.5*mod(floor(cell.x),2.);
    vec2 jointXY=(.5-abs(fract(cell)-.5))*tile;
    float coreEdge=abs(rSite-${first.core}.);
-   float border=min(coreEdge,min(jointXY.x,jointXY.y));
-   float jointWidth=.04+.033*(fine-.58);
-   float joint=(1.-smoothstep(.009,jointWidth+.43*pitch,border))*jointWidth/(jointWidth+.34*pitch);
+   // Integrate each recessed joint across its own projected width.
+   // A grazing view stretches one floor axis much more than the other.
+   vec3 border=vec3(jointXY,coreEdge);
+   vec3 halfGap=vec3(.032,.032,.049)+.024*(fine-.58);
+   vec3 seam=clamp((halfGap-border)/pixelSpan+.5,vec3(0.),min(vec3(1.),2.*halfGap/pixelSpan));
+   float joint=max(seam.x,max(seam.y,seam.z));
    vec3 key=fract(floor(cell.xyx)*vec3(.1031,.103,.0973));
    key+=dot(key,key.yzx+33.33);
    float firing=(fract((key.x+key.y)*key.z)-.5)*(1.-smoothstep(.54,2.4,pitch));
    float gritTone=.106*(rock-.58)+.079*(fine-.58);
-   // Erosion fans converge on the nozzle axis. The glassy scorch is
-   // deepest below the two side engines and the centre nozzle.
+   // Radial outflow scours away the loose dust above the fused surface.
    vec2 ray=siteXY/max(.25,rSite);
    float width=max(.0001,pitch/max(3.,rSite));
    vec2 washUV=ray+.00047*siteXY;
    float wash=textureLod(map,washUV*.227,log2(max(1.,width*181.))).r;
    float fines=textureLod(map,ray*.73+washUV*.11,log2(max(1.,width*716.))).r;
-   float fan=smoothstep(.566,.655,.62*wash+.38*fines)*smoothstep(3.,11.,rSite)
-    *(1.-smoothstep(22.,56.,rSite+18.*(rock-.58)));
-   float core=1.-smoothstep(6.,13.,rSite+11.*(wash-.58));
-   vec2 sidePod=vec2(abs(siteXY.x),siteXY.y)-vec2(1.02,.25)*${plan.lander.scale.toFixed(4)};
-   float jetMark=1.-smoothstep(.87,3.8,min(rSite,length(sidePod))+.73*(fine-.58));
-   float rho=clamp(.124+.038*firing+gritTone+.052*fan-.012*core-.023*jetMark,.10,.16);
-   // A three-axle tug enters from the south and turns back 18 m
-   // short of the core. Its wheel centres are 2.64 m apart.
-   float tread=abs(abs(siteXY.x+.076*(fine-.58))-1.32);
-   float track=(1.-smoothstep(.14,.26+.31*pitch,tread))*(1.-smoothstep(-17.,-15.6,siteXY.y));
+   float fan=smoothstep(.553,.643,.62*wash+.38*fines)*smoothstep(3.,8.,rSite)
+    *(1.-smoothstep(11.,32.,rSite+18.*(rock-.58)));
+   float core=1.-smoothstep(3.,${first.core}.,rSite+12.*(wash-.58));
+   float nearest=${jets.reduce((a,b)=>`min(${a},${b})`)};
+   float jetMark=1.-smoothstep(.55,2.5,nearest+.73*(fine-.58));
+   float rho=mix(${firedTile.plain},${firedTile.core},core);
+   rho=mix(rho,${firedTile.jet},jetMark);
+   rho=clamp(rho*(1.-.39*fan)+(.038*firing+gritTone)*(1.-.76*jetMark),.021,.16);
+   // The three-axle tug stops 18 m north of the parked L27.
+   // Its leading axle reaches 16.36 m, wheel centres 2.64 m apart.
+   float tread=abs(abs(apronXY.x-${(plan.lander.x-plan.pads[plan.lander.pad].x).toFixed(3)}+.076*(fine-.58))-1.32);
+   float track=(1.-smoothstep(.14,.26+.31*pitch,tread))*smoothstep(16.2,16.52,apronXY.y)
+    *(1.-smoothstep(58.,58.4,apronXY.y));
    float rib=cos(31.416*siteXY.y)*(1.-smoothstep(.04,.17,pitch));
    rho=mix(rho,.11+.01*rib,track*.91);
    // Faded clearance ring and approach marks outside the scour.
@@ -72,7 +80,7 @@ function landingSurface(plan){
    float stripe=max(rim,lead*smoothstep(17.,27.,rSite))/(1.+.62*pitch);
    vec3 fired=vec3(.999,1.,1.006)*rho;
    fired=mix(fired,vec3(.32,.293,.231),stripe*clamp(.87+2.8*(rock-.58)-.74*fan,.02,1.));
-   diffuseColor.rgb=mix(diffuseColor.rgb,fired*(1.-.69*joint),apron);
+   diffuseColor.rgb=mix(diffuseColor.rgb,fired*(1.-.86*joint),apron);
    paved=apron>.5;
    fade=max(fade,apron);
   }
@@ -85,7 +93,7 @@ function landingSurface(plan){
 // from the moving wheels through the regular pressure and print history.
 const across=24,span=6,step=.5,extent=span*across*2
 const ease=x=>clamp(x)**2*(3-2*clamp(x))
-export function trailSection(car,s,threshold,profile,centre){
+export function trailSection(car,s,threshold,profile,centre,opposite){
  const {sin,cos,abs}=Math
  const wheel=Math.abs(car.wheels[0][1]),b=car.tread
  const ramp=ease((s-threshold)/20)
@@ -99,6 +107,7 @@ export function trailSection(car,s,threshold,profile,centre){
   const drift=.41*sin(s*(.088+.012*j)+2.154*j)+.17*cos(.259*s+1.28*j)+.061*sin(s*.571+3.816*j)
   const track=shift+spread*u+drift*(1-.56*Math.abs(u))*(.25+.75*ramp)
   if(j===0)centre?.(track)
+  if(j===5)opposite?.(track)
   const strength=.66+.16*sin(.18*s+4.93*j)+.12*sin(.49*s+2.2*j)
   for(const side of [-1,1]){
    const x=track+side*wheel
@@ -122,52 +131,104 @@ export function trailSection(car,s,threshold,profile,centre){
 
 // Texture X points down-sun. Stratify the cumulative diameter law to keep
 // the sparsely populated upper tail stable on the small periodic sample.
-const cells=384,pitch=.018,period=cells*pitch
+const cells=384,pitch=.018,period=cells*pitch,chipPitch=.0008
+const slopeRange=.21,horizonRange=.56
+// A slumped horizon covers an annulus of the projected hemisphere.
+// Only its far, sunward-facing half can send a first reflection.
+export const hollowReturn=(slope,incidence)=>.12*.5*slope*slope/(1+slope*slope)*clamp(incidence)
+export const hollowPenumbra=(height,angle)=>[height/Math.tan(angle+SUN_RADIUS),height/Math.tan(angle-SUN_RADIUS)]
 export function pitSection(q,age){
  const diameter=(.8**-2.7+q*(.05**-2.7-.8**-2.7))**(-1/2.7)
  return {diameter,depth:diameter*(.2-.15*age)}
 }
-export function fragmentShadows(data,w,start){
+// Heights in texels. Use an eroded basin and its broken lip, not a
+// separate black mark. A second tile carries millimetre-sized fragments.
+// In both tiles the Sun is at -X, independent of the calendar bearing.
+export function fragmentBed(chips=false){
  let seed=7519
  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
- const blocked=new Uint8Array((cells+32)**2)
- const count=Math.round(period*period*39)
+ const z=new Float32Array(cells*cells)
+ // D^-2 cumulative count on 2–6 mm, with mean aspect 0.75. Allow
+ // for overlaps by working with the uncovered fraction exp(-area).
+ const range=.002**-2-.006**-2,area=.75*Math.PI*.5*Math.log(3)/range
+ // About 33 bowls plus 4.8 exposed aggregates above 5 cm per m²
+ // before rolling. Their footprints overlap rather than tiling.
+ const count=Math.round(chips?-Math.log(.96)*(cells*chipPitch)**2/area:period*period*33)
  for(let t=0;t<count;t++){
-  const cx=cells*rand(),cy=cells*rand(),age=rand()
-  const {diameter,depth}=pitSection((t+rand())/count,age)
-  const aspect=.62+.76*rand(),r=diameter*.5/pitch,width=r*aspect
-  const angle=1.93*(rand()-.5),a=Math.cos(angle),b=Math.sin(angle)
-  const rough=.1+.18*rand(),reach=1.48*Math.max(width,r)+1
-  const fresh=clamp(1.-age*4),wall=1.51+3.1*fresh,shape=.84+3.63*fresh
-  // One cross-section supplies both sides. Only recent, deep pits have
-  // a narrow lip. An eroded bowl shades gradually over most of its width.
-  const slope=5*depth/diameter,basin=.46*clamp((diameter-.11)*4.)
-  // At one degree the ray rises less than one hundredth of a diameter
-  // before it reaches the centre. Keep the visible floor separate from
-  // the rim response so that bright, finer grains cannot relight it.
-  const cover=clamp((depth/diameter-.068)/.032)*clamp((diameter-.06)/.12)
+  const cx=cells*rand(),cy=cells*rand(),fresh=rand()**4,q=(t+rand())/count
+  const {diameter,depth}=pitSection(q,1-fresh)
+  const aspect=.53+.44*rand(),r=chips?.5/Math.sqrt(.006**-2+q*range)/chipPitch:diameter*.5/pitch
+  const angle=2*Math.PI*rand(),a=Math.cos(angle)/r,b=Math.sin(angle)/r,reach=1.55*r
+  // Fines fill as much as 70% of an old hollow. New impacts still
+  // have the full one-fifth diameter depth at the point of impact.
+  const h=chips?r*(.11+.43*rand()**2):depth/pitch*(.30+.70*fresh)
   for(let i=Math.floor(cx-reach);i<=cx+reach;i++)for(let j=Math.floor(cy-reach);j<=cy+reach;j++){
-   const u=((i-cx)*a+(j-cy)*b)/r,v=((j-cy)*a-(i-cx)*b)/width
-   const x=u+rough*Math.sin(cx+v*4)
-   // Intersect the weathered rim with three fracture planes. Vary
-   // both the facet angles and the number of corners that survive.
-   const roughEdge=rough*Math.sin(cy+u*8-v*5)
-   const edge=Math.min(1.-u*u-v*v+roughEdge,
-    1.41-1.53*Math.abs(.79*u+.52*v)+roughEdge*.46,
-    1.32-1.52*Math.abs(.92*v-.34*u)+roughEdge*.29,
-    1.1-1.53*(.81*u-.54*v)+rough)
-   if(edge<-.43)continue
-   const k=4*((start+16+(j+cells)%cells)*w+16+(i+cells)%cells)
-   // In resolved bowls the slope falls back to zero towards the floor.
-   const amount=clamp(.36+edge*shape)*slope*255*(1.-basin*clamp(edge))
-   data[k]=Math.max(data[k],Math.round(amount*clamp(.5+wall*x)))
-   data[k+1]=Math.max(data[k+1],Math.round(amount*clamp(.5-wall*x)))
-   if(cover>0){
-    const l=(16+(j+cells)%cells)*(cells+32)+16+(i+cells)%cells
-    const inside=clamp(3.4*(1.-u*u-v*v+.08*(edge-1.+u*u+v*v)))
-    const shade=inside*clamp(2.4*(.48-.76*u-.24*x))
-    blocked[l]=Math.max(blocked[l],Math.round(255*cover*shade))
+   const u=(i-cx)*a+(j-cy)*b,v=((j-cy)*a-(i-cx)*b)/aspect
+   const k=(j+cells)%cells*cells+(i+cells)%cells
+   if(chips){
+    const edge=Math.max(Math.abs(u),Math.abs(v),Math.abs(.76*u-.64*v),Math.abs(.72*v+.68*u))
+    z[k]=Math.max(z[k],h*Math.min(.83+.18*u-.21*v,2.6*(1-edge)))
+   }else{
+    const q=u*u+v*v
+    if(q>=2.4)continue
+    const lobe=Math.sin(4*u+2*v+cx)*Math.cos(5*v-2*u+cy)
+    const t=Math.sqrt(q)*(1+.078*lobe+.03*v)
+    const rim=clamp(1-((t-1)/(.36-.16*fresh))**2)
+    z[k]+=h*((.096+.19*fresh)*rim*rim*(.69+.64*lobe)-clamp(1-t*t)**2)
    }
+  }
+ }
+ return z
+}
+
+// Unconsolidated fines between the impacts. Three overlapping scales
+// of slumped powder with a half-range of 4, 10 and 14 millimetres.
+// Average four uncorrelated heights with a cubic falloff; build
+// *one* surface before computing both derivatives and the horizon.
+export function looseBed(){
+ const z=fragmentBed()
+ let seed=4267
+ for(const [spacing,mm] of [[2,4],[4,10],[8,14]]){
+  const n=cells/spacing
+  const r=Float32Array.from({length:n*n},()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/2147483648-1)*mm/(pitch*1000))
+  for(let j=0;j<cells;j++)for(let i=0;i<cells;i++){
+   const x=i/spacing,y=j/spacing,u=Math.floor(x),v=Math.floor(y)
+   const a=ease(x-u),b=ease(y-v),s=(u+1)%n,t=(v+1)%n
+   const low=r[u+n*v]*(1-a)+r[s+n*v]*a
+   const high=r[u+n*t]*(1-a)+r[s+n*t]*a
+   z[i+cells*j]+=low*(1-b)+high*b
+  }
+ }
+ return z
+}
+
+// Tangent to the upper hull towards -X. A full period of earlier
+// samples suffices since every repeated peak is farther away. Store
+// the slope, so a graded pad and a hillside see different shadows.
+export function fragmentShadows(data,w,start,z=fragmentBed(),pack=false){
+ const stride=cells+32,blocked=new Uint8Array(stride**2)
+ const stack=new Int32Array(2*cells),byte=x=>Math.round(255*clamp(x))
+ for(let j=0;j<cells;j++){
+  const at=i=>z[j*cells+(i+cells)%cells]
+  let head=-1
+  for(let i=-cells;i<cells;i++){
+   const h=at(i)
+   while(head>0&&(at(stack[head])-h)*(i-stack[head-1])<=(at(stack[head-1])-h)*(i-stack[head]))head--
+   if(i>=0){
+    const k=4*((start+j+16)*w+i+16)
+    const dx=(at(i+1)-at(i-1))*.5/slopeRange
+    data[k]=byte(dx)
+    data[k+1]=byte(-dx)
+    const horizon=(at(stack[head])-h)/(i-stack[head])
+    const gap=byte(horizon/horizonRange)
+    blocked[(j+16)*stride+i+16]=gap
+    if(pack){
+     data[k+2]=gap
+     const dy=z[(j+1)%cells*cells+i]-z[(j+cells-1)%cells*cells+i]
+     data[k+3]=Math.round(128+127*Math.max(-1,Math.min(1,dy*.5/slopeRange)))
+    }
+   }
+   stack[++head]=i
   }
  }
  // Periodic overlap for bilinear and reduced-resolution reads.
@@ -175,6 +236,7 @@ export function fragmentShadows(data,w,start){
   if(i>=16&&i<cells+16&&j>=16&&j<cells+16)continue
   const k=4*((start+j)*w+i),q=4*((start+16+(j+cells-16)%cells)*w+16+(i+cells-16)%cells)
   data[k]=data[q];data[k+1]=data[q+1]
+  if(pack){data[k+2]=data[q+2];data[k+3]=data[q+3]}
   blocked[j*(cells+32)+i]=blocked[(16+(j+cells-16)%cells)*(cells+32)+16+(i+cells-16)%cells]
  }
  return blocked
@@ -193,7 +255,8 @@ function wornSurface(plan,levels){
  const x=Math.floor(Math.min(...xs))-12,y=Math.floor(Math.min(...ys))-12
  const nx=Math.ceil(Math.max(...xs))-x+12,ny=Math.ceil(Math.max(...ys))-y+12
  const start=ny+16,n=Math.ceil((length+4)/step)+1
- const shadows=start+n+16,w=Math.max(nx,extent+32+footprint.w,cells+32),h=shadows+cells+32
+ const shadows=start+n+16,chips=shadows+cells+32
+ const w=Math.max(nx,extent+32+footprint.w,cells+32),h=chips+cells+32
  const data=new Uint8Array(4*w*h),distance=new Float32Array(w*ny).fill(81)
  for(let i=1;i<route.length;i++){
   const a=route[i-1],b=route[i],dx=b.x-a.x,dy=b.y-a.y
@@ -229,11 +292,13 @@ function wornSurface(plan,levels){
    // texels beside the filtered cross-section intact.
    const k=(base+extent+25)*4,m=Math.round(32768+1000*centre)
    data[k]=m>>8;data[k+1]=m&255
+  },opposite=>{
+   const k=(base+extent+25)*4,m=Math.round(32768+1000*opposite)
+   data[k+2]=m>>8;data[k+3]=m&255
   })
  }
- const blocked=fragmentShadows(data,w,shadows)
- for(let j=0;j<cells+32;j++)for(let i=0;i<cells+32;i++)
-  data[4*((j+shadows)*w+i)+2]=blocked[j*(cells+32)+i]
+ fragmentShadows(data,w,shadows,looseBed(),true)
+ fragmentShadows(data,w,chips,fragmentBed(true),true)
  // The clear margin beside the wheel beds holds the reflected solar
  // irradiance at 1/2 lux per count. Read at the surveyed vertices only.
  const f=footprint,u=w-f.w,v=start+64
@@ -332,30 +397,42 @@ function wornSurface(plan,levels){
        rutNormal+=gradedSoil*sweep*vec2(.036,.004);
        diffuseColor.rgb*=1.+.31*gradedSoil*sweep;
       }
-      if(wear>0.&&pitch<.24){
+     #endif
+    }
+    #ifdef BROAD_BANKS
+     if(wear>0.&&pitch<.24){
        // A previous approach displaced the same fines now cut by
        // the latest pass. Scale the bar angle and pitch exactly as
        // in the rolling contact map. Loose edges survive longest.
-       vec2 stamp=textureLod(earlyBed,vec2(${extent+33.5},oldPath.y)/layoutSize,0.).rg;
-       float turn=(dot(stamp,decode)-32768.)*.001;
+      vec4 stamp=textureLod(earlyBed,vec2(${extent+33.5},oldPath.y)/layoutSize,0.);
+      for(int pair=0;pair<2;pair++){
+       float turn=(dot(pair==0?stamp.rg:stamp.ba,decode)-32768.)*.001;
        float edge=abs(sideOffset-turn+.042*(fine-.58))-${Math.abs(car.wheels[0][1])};
        float wall=abs(edge)-${car.tread/2};
-       float replay=graded*wear*(1.-tr)*(1.-smoothstep(.08,.24,pitch));
+       float replay=wear*(1.-tr)*(1.-smoothstep(.08,.24,pitch));
        float press=1.-smoothstep(-.038,.025+.28*pitch,wall);
        float crest=1.-smoothstep(.007,.061+.29*pitch,abs(wall-.032));
-       float phase=(station+.298*abs(edge)+.035*(fine-.58))/${Math.PI*car.radius/16};
-       float cut=1.-smoothstep(.10,.265,abs(fract(phase)-.5));
-       float tooth=(cut-.365)*(1.-smoothstep(.023,.083,pitch));
+       float phase=(station+.298*abs(edge)+.035*(fine-.58))/${Math.PI*car.radius/16}+.47*float(pair);
+       float offset=fract(phase)-.5;
+       float ramp=clamp((abs(offset)-.10)/.165,0.,1.);
+       float cut=1.-ramp*ramp*(3.-2.*ramp);
+       float resolved=1.-smoothstep(.023,.083,pitch);
+       float tooth=(cut-.365)*resolved;
        float load=clamp(.74+1.65*(rock-.58)+1.18*(fine-.58),.22,1.);
-       scuff+=replay*load*(crest*.19-press*(.13+.42*tooth));
+       scuff+=replay*load*(crest*.12-press*(.13+.17*tooth));
        float flank=.13*crest*clamp((wall-.032)/.061,-1.,1.)-.064*(1.-smoothstep(.008,.059,abs(wall)));
-       rutNormal+=replay*load*trailAxis*sign(edge)*flank;
+       // Differentiate a 1.8 mm cut after burial. The V and both
+       // shoulders reverse across the centre of each wheel.
+       vec2 acrossWheel=trailAxis*sign(edge)*sign(sideOffset-turn);
+       vec2 bars=vec2(trailAxis.y,-trailAxis.x)+.298*acrossWheel;
+       float face=${(-.0018*6/(.165*Math.PI*car.radius/16)).toFixed(6)}*ramp*(1.-ramp)*sign(offset);
+       rutNormal+=replay*load*(acrossWheel*flank+press*resolved*face*bars);
        // Sand ground into the bed at both axle stops.
        float axle=abs(abs(station-${length.toFixed(4)})-${Math.abs(car.wheels[0][0])});
-       scuff-=wear*(1.-smoothstep(.16,.72,axle))*(.26*tr+.13*press);
+       scuff-=wear*(1.-smoothstep(.16,.72,axle))*(.13*tr+.13*press);
       }
-     #endif
-    }
+     }
+    #endif
     diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*soilTone*.58,wear*(.69-.48*graded));
     diffuseColor.rgb*=1.+wear*(.326+.21*(rock-.58))-.278*history.z+.123*history.w-.166*tr*wear;
     // Use the normal albedo of the screened fraction from the
@@ -377,9 +454,11 @@ function wornSurface(plan,levels){
      diffuseColor.rgb*=1.-shoulder*(.23+.105*history.z)*(1.-fade);
      // A finite pixel covers many stones on distant slopes. Preserve
      // their fraction in shadow without drawing subpixel triangles.
-     vec2 grainAt=vWorld.xy+.26*sin(regions*8.)+.31*cos(regions.yx*5.);
-     vec2 shadeUV=mat2(-uSunSoil.x,uSunSoil.y,-uSunSoil.y,-uSunSoil.x)*grainAt/${period};
-     float areaPixel=sqrt(abs(determinant(mat2(dFdx(vWorld.xy),dFdy(vWorld.xy)))));
+     vec2 sunDir=normalize(uSunSoil.xy);
+     mat2 bedAxes=mat2(sunDir,vec2(-sunDir.y,sunDir.x));
+     vec2 downSun=-vWorld.xy*bedAxes;
+     downSun+=.39*sin(regions*4.)+.54*cos(regions.yx*2.5);
+     float areaPixel=sqrt(max(1.e-12,abs(determinant(mat2(dFdx(vWorld.xy),dFdy(vWorld.xy))))));
      vec3 boots=vec3(0.);
      if(footTraffic+graded+pathSteps>0.&&areaPixel<.082){
       boots=stepsInSoil(vWorld.xy,max(areaPixel,.001));
@@ -391,36 +470,57 @@ function wornSurface(plan,levels){
       }
       diffuseColor.rgb*=1.+boots.z;
      }
-     float grainMip=log2(max(.001,areaPixel)/${pitch});
-     float veil=0.,pitCover=0.,debris=0.;
+     // Evaluate the two heights against the disc above the local
+     // tangent. The grader fills large pits, wheel traffic also
+     // pushes small fragments down into the bed. No stain in albedo.
+     vec3 bankNormal=inverseTransformDirection(normalize(vNormal),viewMatrix);
+     float bankRise=dot(bankNormal,uSunSoil.xyz)/max(.2,bankNormal.z);
+     float depthLeft=(1.-fade)*(1.-.96*tr)*(1.-.91*history.z)*(1.-.69*footTraffic);
+     depthLeft*=1.-.46*wear;
+     vec2 reliefSlope=vec2(0.);
+     float pitCover=0.,grainShadow=0.,rimReturn=0.;
+     // The angular chips also provide silhouettes at the outer
+     // 15–28 m handoff of the loose aggregates. A wide-angle view
+     // can resolve fewer than four pixels across them even closer.
+     float handoff=max(smoothstep(15.,28.,length(vWorld-cameraPosition)),smoothstep(.03,.049,areaPixel));
+     float sampleWidth=max(areaPixel,.5*length(fwidth(vWorld.xy)));
      for(int i=0;i<3;i++){
-      // The sunward edge of a depression faces away from the Sun.
-      // The finer bands are raised crumbs, with the opposite profile.
-      float band=i==0?1.:i==1?.21:.42;
-      vec2 texel=vec2(16.,${shadows+16}.)+${cells}.*fract(shadeUV/band+vec2(.37,.23)*float(i));
-      float mip=grainMip-log2(band);
-      vec3 pair=textureLod(earlyBed,texel/layoutSize,clamp(mip,0.,4.)).rgb;
-      if(i==0)pitCover=pair.b;
-      if(i>0)debris+=pair.r+pair.g-.124;
-      veil+=(pair.g-pair.r)*(i==0?1.:i==1?-.69:-.72)*(1.-smoothstep(3.,5.,mip));
+      float stepSize=i==0?${pitch}:i==1?${chipPitch}:.016;
+      if(i==2&&handoff<=0.)continue;
+      // A grazing view sees a long footprint, even when its area
+      // is small. Include half the projected extent in the filter.
+      float mip=max(0.,log2(sampleWidth/stepSize));
+      if(mip>=4.)continue;
+      vec2 texel=vec2(16.,i==0?${shadows+16}.:${chips+16}.)+${cells}.*fract(downSun/(${cells}.*stepSize));
+      vec4 sampleBed=textureLod(earlyBed,texel/layoutSize,mip);
+      // The old undisturbed surface has slumped and filled for
+      // much longer than a fresh blade stroke or a tyre shoulder.
+      float looseAge=1.-max(graded,4.*wear*(1.-wear));
+      float height=depthLeft*mix(i==0?.72:.79,i==0?.42:.54,looseAge);
+      float resolved=1.-smoothstep(1.,4.,mip);
+      if(i==2)resolved*=handoff;
+      vec2 slope=vec2(sampleBed.r-sampleBed.g,(sampleBed.a*255.-128.)/127.)*${slopeRange};
+      reliefSlope+=bedAxes*slope*height*resolved;
+      // Resolve the terminator to the solar radius, broadening
+      // by the slope spread of the texels under a distant pixel.
+      float horizon=sampleBed.b*${horizonRange}*height;
+      // Even when magnified, a centred height difference spans two
+      // neighbouring cells. At their midpoint the mean of two
+      // independent slopes has variance (1/4+1/4) sigma squared.
+      float angular=2.*(i==0?.122:.036)*min(1.,.70710678+sampleWidth/stepSize);
+      float spread=height*(angular+.5*${slopeRange}*min(sampleBed.r,sampleBed.g));
+      float radius=${Math.tan(SUN_RADIUS).toFixed(8)}*(1.+bankRise*bankRise);
+      float blur=sqrt(radius*radius+spread*spread);
+      float hidden=smoothstep(-blur,blur,horizon-bankRise)*smoothstep(0.,blur,horizon)*resolved;
+      if(i==0){
+       pitCover=hidden;
+       // The far wall fills half the projected annulus. Its cosine
+       // with the incident beam follows the local secant incline.
+       float face=clamp((bankRise+horizon)*inversesqrt(1.+horizon*horizon),0.,1.);
+       rimReturn=.12*.5*horizon*horizon/(1.+horizon*horizon)*face*hidden;
+      }
+      grainShadow=max(grainShadow,hidden);
      }
-     // A blade fills most large craters but leaves the smaller chips
-     // and depressions in the fines. The active cuts take precedence.
-     float clods=(1.-fade)*(1.-.9*tr)*(1.-.64*history.z)*(1.-.54*footTraffic)*(1.-.32*graded);
-     // Less reflective fragments occur in the same angular clusters
-     // as the exposed chip flanks. Subtract their mean area (12.4%).
-     diffuseColor.rgb*=1.-graded*(1.-.72*tr)*clamp(.55*debris,-.126,.46);
-     pitCover*=1.-.68*graded;
-     pitCover*=clods;
-     vec2 swell=sin(mat2(1.58,.77,-.86,2.11)*grainAt+6.*rock);
-     float drift=.089*(swell.x-.83*swell.y)+.53*(fine-.58);
-     #ifdef PHOTO_TILES
-      float ridge=2.31*veil;
-     #else
-      float ridge=1.82*veil;
-     #endif
-     float relief=(ridge+drift)*clods*(1.+.76*history.w);
-     float shelter=relief*inversesqrt(1.+relief*relief);
      // The same grazing-angle attenuation in both sampling modes.
      float grazingEye=normalize(cameraPosition-vWorld).z;
      diffuseColor.rgb*=1.-.083*(1.-fade)*(1.-smoothstep(.15,.55,grazingEye));
@@ -449,6 +549,14 @@ function broadRelief(source){
    return mix(primary,other,weight);
   }
  `+source
+  // Coarse visible slopes share less of a pixel with the surrounding
+  // flat soil than the fine optical grains do. Retain their direction
+  // up to the width at which the larger clods become unresolved.
+  .replace('float grainNL=.5*(rise+',`
+   #ifdef BROAD_BANKS
+    rise=mix(rise,dot(geometryNormal,directLight.direction),.58);
+   #endif
+   $&`)
   .replace('vec4 sampledDiffuseColor=readGround(map,vMapUv);',`
    float surveyBlend=smoothstep(40.,142.,length(cameraPosition-vWorld));
    vec2 regions=mat2(.041,.024,-.026,.071)*vWorld.xy;
@@ -553,7 +661,8 @@ export function firedRoad(terrain,plan,sun,sheets,levels){
  map.minFilter=map.magFilter=T.LinearFilter
  map.needsUpdate=true
  const material=terrain.material,apply=material.onBeforeCompile
- const plume=material.userData.plume={value:new T.Vector2(9,0)}
+ const plume=material.userData.plume={value:new T.Vector4(9,0,0,0)}
+ const pods=material.userData.pods={value:[new T.Vector3(),new T.Vector3()]}
  material.customProgramCacheKey=()=>'fired-road'
  material.onBeforeCompile=shader=>{
   apply(shader)
@@ -561,6 +670,7 @@ export function firedRoad(terrain,plan,sun,sheets,levels){
   shader.uniforms.routeBed={value:map}
   shader.uniforms.earlyBed={value:early.texture}
   shader.uniforms.plume=plume
+  shader.uniforms.pods=pods
   shader.uniforms.bankHorizon={value:horizon}
   shader.uniforms.bankOrigin=shader.uniforms.uOrigin
   shader.vertexShader=`
@@ -587,7 +697,7 @@ export function firedRoad(terrain,plan,sun,sheets,levels){
    #ifdef BROAD_BANKS
     varying float bankDisc;
    #endif
-   uniform vec2 plume; uniform sampler2D routeBed,earlyBed;
+   uniform vec4 plume; uniform vec3 pods[2]; uniform sampler2D routeBed,earlyBed;
    ${early.soles}
   `+broadRelief(shader.fragmentShader)
    .replace('bool paved=false;',`
@@ -618,11 +728,36 @@ export function firedRoad(terrain,plan,sun,sheets,levels){
     if(apronPower>0.){
      // Local loss of the surrounding lights beneath either deck.
      vec2 deck=vec2(${(plan.lander.x-active.x).toFixed(2)},${(plan.lander.y-active.y).toFixed(2)});
-     vec2 parked=max(abs(apronXY-deck)-vec2(6.,2.7),0.);
-     vec2 arriving=max(abs(apronXY)-vec2(6.,2.7),0.);
+     vec2 parked=apronXY-deck;
+     vec2 arriving=apronXY;
      float gap=max(0.,(plume.x-9.)/.39);
-     float access=1.-.74/(1.+dot(parked,parked)*.18);
-     access*=1.-.74/(1.+(dot(arriving,arriving)+gap*gap)*.18);
+     vec2 hull=max(vec2(length(parked),length(arriving))-4.21,0.);
+     vec2 shadow=.74/(1.+(hull*hull+vec2(0.,gap*gap))*.18);
+     // The shoes are 816 mm in radius at contact. At grazing angles
+     // their upturned rims also cut off light from distant towers.
+     vec2 foot=vec2(${FEET[0][0].toFixed(5)});
+     vec2 edge=vec2(length(abs(parked)-foot),length(abs(arriving)-foot));
+     vec2 shade=1.-smoothstep(vec2(.816),vec2(1.43),edge+vec2(0.,gap));
+     vec2 openSky=(1.-shadow)*(1.-shade);
+     float access=openSky.x*openSky.y;
+     // The six-wheel platform interrupts the apron beams below the
+     // battery tray. The nearest axle is one of three at 1.64 m pitch.
+     vec2 cart=abs(parked-vec2(0.,plume.z));
+     vec2 bedGap=max(cart-vec2(1.09,2.37),0.);
+     vec2 tyre=vec2(max(0.,abs(cart.x-1.32)-.21),min(cart.y,abs(cart.y-1.64)));
+     access*=1.-.79/(1.+dot(bedGap,bedGap));
+     access*=smoothstep(.05,.64,length(tyre));
+     // Approximate each softened cargo footprint with the same
+     // rounded corners as the pod shell. The blocked fraction falls
+     // with the projected solid angle as the crane raises its load.
+     for(int i=0;i<2;i++){
+      vec2 d1=max(abs(parked-pods[i].xy)-vec2(.93,1.83),0.);
+      vec2 d2=max(abs(arriving-pods[i].xy)-vec2(.93,1.83),0.);
+      vec2 h=vec2(pods[i].z)+vec2(0.,plume.w);
+      vec2 falloff=max(vec2(0.),vec2(length(d1),length(d2))-.4);
+      vec2 blocked=1./(1.+.26*h*h+3.*falloff*falloff);
+      access*=(1.-blocked.x)*(1.-blocked.y);
+     }
      // Exhaust removes fines from the vitrified centre. At the edge
      // more of the surface retains the granular phase law of the road.
      float rough=2./(1.+abs(dot(normalize(vNormal),normalize(vViewPosition))));
@@ -640,11 +775,10 @@ export function firedRoad(terrain,plan,sun,sheets,levels){
     grit.xy*=1.-.89*smoothBed;
     grit.xy+=rutNormal*(patina/.34);
     soilReturn=mix(soilReturn,1.,.47*wear*patina);
-    soilReturn*=1.+patina*clamp(4.2*dot(rutNormal,uSunSoil.xy),-.17,.17);
     reliefFade*=(1.-.57*compacted)*(1.-.17*graded*(1.-tr))*(1.-.69*smoothBed);
     soilReturn=mix(soilReturn,1.,.23*graded*(1.-tr));
     #ifdef BROAD_BANKS
-     grit.xy+=boots.xy*(.74/.34);
+     grit.xy+=boots.xy/.34;
      soilReturn=mix(soilReturn,1.,.37*footTraffic);
      // Residual inclines between survey shots. Warp the 5-30 m crests
      // by longer swells. Opposite slopes redistribute direct light
@@ -655,17 +789,20 @@ export function firedRoad(terrain,plan,sun,sheets,levels){
      vec2 rolling=mat3x2(.021,.036,.031,-.018,-.016,.009)*crests;
      float looseBank=(1.-fade)*(1.-.48*compacted)*(1.-.58*tr)*(1.-.87*graded)*(1.-smoothstep(.51,1.75,pitch));
      grit.xy+=rolling*(looseBank/.34);
-     soilSun=min(soilSun,bankDisc);
-     soilSun*=1.-.698*max(0.,shelter)*(1.60-.60*abs(shelter));
+     grit.xy+=reliefSlope/.34;
+     soilSun=min(soilSun,min(bankDisc,1.-grainShadow));
     #endif
     mapN=normalize(vec3(reliefFade`)
-    // Return the light intercepted by the exposed side to that slope.
-    // This scales only the visible solar disc after terrain occlusion.
-    .replace('directLight.color=min(directLight.color,directionalLight.color*soilSun);',`$&
-     if(dustCount>0&&directLight.color.r>0.)directLight.color*=dustTransmission(vWorld);
+    .replace('directLight.color=min(directLight.color,directionalLight.color*soilSun);',`
      #ifdef BROAD_BANKS
-      directLight.color*=(1.+1.42*max(0.,-shelter)*(1.-pitCover))*(1.-.995*pitCover);
-     #endif`)
+      // Use the actual beam after the large shadows. Neither the
+      // vehicle shadow nor a bank hiding the Sun can charge this rim.
+      reflectedLight.indirectDiffuse+=directLight.color*material.diffuseColor*
+       (bankDisc*rimReturn*RECIPROCAL_PI);
+     #endif
+     $&
+     if(dustCount>0&&directLight.color.r>0.)directLight.color*=dustTransmission(vWorld);
+    `)
  }
  return ({origin,base})=>{
   const {x,y}=origin.value

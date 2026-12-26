@@ -4,6 +4,7 @@ import * as T from 'three'
 import {box,group,tilt,rod} from './mesh.mjs'
 import {panels,wireCoverage} from './park-view.mjs'
 import {solarShader} from './shadows.mjs'
+import {lunarSky} from './future-sky.mjs'
 import {solarBox} from './future-batches.mjs'
 
 export function solarSkin(){
@@ -34,7 +35,10 @@ export function solarSkin(){
     vec2 gap=wireCoverage(cell,vec2(.023));
     vec2 lead=wireCoverage(cell*vec2(3.,1.),vec2(.009,.007));
     vec2 rim=wireCoverage(sheetUV,vec2(.012,.018));
-    float border=max(rim.x,rim.y);
+    vec2 frameDist=min(sheetUV,vec2(4.,10.)-sheetUV)*vec2(3.,2.);
+    vec2 footprint=max(vec2(.001),blur*vec2(3.,2.));
+    vec2 frame=clamp((.065-frameDist)/footprint+.5,0.,1.);
+    float border=max(max(rim.x,rim.y),max(frame.x,frame.y));
     vec2 bend=vec2(cos(6.283185*sheetUV.x),sin(6.283185*sheetUV.y))*resolve;
     if(gl_FrontFacing){
      // Residual diffuse scattering under antireflection glass. Fresnel
@@ -49,13 +53,13 @@ export function solarSkin(){
      #ifdef USE_INSTANCING_COLOR
       fines+=1.-vColor.r;
      #endif
-     vec3 silicon=vec3(.0011,.0086,.0089)*(1.+.52*batch+.32*wafer+.061*bend.x);
-     silicon*=1.+vec3(.51,.98,1.29)*coating;
+     vec3 silicon=vec3(.0018,.0049,.0069)*(1.+.52*batch+.32*wafer+.061*bend.x);
+     silicon*=1.+vec3(.51,.78,.92)*coating;
      silicon=mix(silicon,vec3(.0014,.0024,.0037),max(gap.x,gap.y));
      silicon=mix(silicon,vec3(.042,.054,.052),max(lead.x,lead.y));
      diffuseColor.rgb=mix(silicon*transmit,vec3(.1375,.1345,.1295),fines);
      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.076,.083,.081),border);
-     roughnessFactor=.079+.036*batch+.016*wafer+.18*border+.52*fines;
+     roughnessFactor=.099+.036*batch+.016*wafer+.18*border+.52*fines;
     }else{
      // Bonded backing, paired vertical ties and the terminal tape.
      vec2 tape=wireCoverage(sheetUV*vec2(3.,2.)+.5,vec2(.052,.019));
@@ -98,13 +102,13 @@ export function arrayBraces(level){
  }
 }
 
-export function terracePower({terraceSolar:p},kit){
+export function terracePower({terraceSolar:p,utc},kit){
  const root=new T.Group()
  root.name='roof-array'
- const pitch=Math.PI*29/180,angle=pitch-Math.PI/2
+ const bearing=Math.PI-lunarSky(utc).az,pitch=Math.PI*29/180,angle=pitch-Math.PI/2
  const height=p.height-.055-Math.sin(pitch)
  const fixture=kit.mesh(()=>{
-  group([0,0,height],Math.PI/2,()=>tilt([0,0,0],angle,()=>{
+  group([0,0,height],bearing,()=>tilt([0,0,0],angle,()=>{
    for(const s of [-1,1]){
     box(.984*s,.018,0,.032,.061,2,'8a999a')
     box(0,.018,.984*s,1.936,.061,.032,'a0adb1')
@@ -121,14 +125,14 @@ export function terracePower({terraceSolar:p},kit){
  const glass=solarBox(new T.InstancedMesh(panels(1).translate(1.5,0,1),solarSkin(),n))
  stand.name='roof-braces';glass.name='roof-panels'
  for(const o of [stand,glass]){o.castShadow=o.receiveShadow=true;root.add(o)}
- // A 2 m square sheet, normal (sin pitch, 0, cos pitch) facing east.
- const tiltFrame=new T.Matrix4().makeRotationZ(Math.PI/2)
+ // A 2 m square sheet, pitched 29 degrees toward the calendar Sun.
+ const tiltFrame=new T.Matrix4().makeRotationZ(bearing)
   .multiply(new T.Matrix4().makeRotationX(angle)).scale(new T.Vector3(2/3,1,1))
   .setPosition(0,0,height).multiply(new T.Matrix4().makeTranslation(-1.5,0,-1))
  const m=new T.Matrix4(),color=new T.Color()
  for(let i=0;i<n;i++){
   const x=p.x+((i%p.columns+.5)/p.columns-.5)*p.width
-  const y=p.y+((Math.floor(i/p.columns)+.5)/p.rows-.5)*p.length
+  const y=p.y+(Math.floor(i/p.columns)+.5-p.rows/2)*2.15
   stand.setMatrixAt(i,m.makeTranslation(x,y,p.z))
   glass.setMatrixAt(i,m.multiply(tiltFrame))
   glass.setColorAt(i,color.setScalar(.992+.004*Math.cos(i*14.67)))

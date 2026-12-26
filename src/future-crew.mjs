@@ -4,6 +4,7 @@ import * as T from 'three'
 import {stride} from './eva-physics.mjs'
 import {soilSuit,suitModel,suitFit} from './suit-model.mjs'
 import {wearer} from './suit-optics.mjs'
+import {fixtureLight} from './future-visor.mjs'
 import {box,rod} from './mesh.mjs'
 import {edge,rim,alloy,safety,seal,steel} from './heavy-geometry.mjs'
 import {futureGround} from './future-plan.mjs'
@@ -12,8 +13,9 @@ import {rideDuration} from './future-ride.mjs'
 const {sin,cos,PI,atan2,acos,hypot,min,max}=Math
 const sides=[-1,1],rad=PI/180
 const pace=stride(0,5),steps=12,run=steps*pace.length,ramp=pace.seconds
-const walk=run/pace.speed+ramp,leg=walk+2.1
-const travelAngle=atan2(-.8,.6)
+// Take 2.6 seconds for a loaded half turn, at most 104 degrees/s.
+const walk=run/pace.speed+ramp,leg=walk+2.6
+const travelAngle=-PI/6,uEast=cos(travelAngle),uNorth=sin(travelAngle)
 // Seconds from the start of the spotting signals to the shuttle stop.
 const signalOffset=9
 const smooth=t=>T.MathUtils.smoothstep(t,0,1)
@@ -41,10 +43,15 @@ export function bootAt({x,y,yaw,side,metres,speed},s){
 
 // The route is traversed in both directions, twelve steps per pass.
 // The packing pattern stays in world coordinates when the pair turn.
+function crossing(p,along,side){
+ // Walk in file, three steps apart, through the gap between the
+ // digger's drum shadow and the edge of the departures board.
+ const offset=along-(side<0?3*pace.length:0)
+ return [p.x+offset*uEast,p.y+1.2+offset*uNorth]
+}
 export function walkingPath(plan){
- const {x,y}=plan.pairs[0],u=cos(travelAngle),v=sin(travelAngle)
- return {step:pace.length,count:run/pace.length,track,u,v,starts:sides.map(s=>
-  [x+.66-u*run/2+.71*s,y+1.42-v*run/2+.49*s])}
+ return {step:pace.length,count:steps,track,u:uEast,v:uNorth,
+  starts:sides.map(s=>crossing(plan.pairs[0],-run/2,s))}
 }
 // Flex the knee on transfer. The hip rises over the supporting
 // leg, within the reach of both limbs even on the sloping apron.
@@ -71,8 +78,7 @@ export function crewAt(plan,secondsAfterStop){
  const speed=pace.speed*max(0,min(1,u/ramp,(walk-u)/ramp))
  for(const [pair,p] of plan.pairs.entries())for(const side of sides){
   const along=(d-run/2)*direction
-  const x=pair?p.x+.28*side:p.x+.66+.6*along+.71*side
-  const y=pair?p.y+.92*side:p.y+1.42-.8*along+.49*side
+  const [x,y]=pair?[p.x+.28*side,p.y+.92*side]:crossing(p,along,side)
   const yaw=pair?PI+.18*side:travelAngle+PI*(+back+smooth((u-walk)/(leg-walk)))
   people.push({pair,side,x,y,z:futureGround(x,y),yaw,speed:pair?0:speed,metres:pair?0:d,task:p.task})
  }
@@ -198,13 +204,16 @@ function actor(links,near,far,material,caseTemplate,carrying,hand){
   bag.position.set(-hand*.049,0,-.104)
  }
  const pivot=new T.Vector3(0,0,.148),neck=joints.helmet.position.clone().sub(pivot)
- let last=-Infinity,proxy
- function pose(person,time,range,g,fine){
-  const {x,y,z,yaw,side,metres,speed}=person
-  const low=g.density<2
-  mesh.geometry=fine||(range>(low?17:34)?far:near)
-  mesh.castShadow=!fine&&range<(low?37:105)
-  if(fine&&!proxy){
+ let last=-Infinity,proxy,visor
+ function fittings(fine){
+  if(!proxy){
+   // The driver uses a separate glass + gold pass. It is rigid and
+   // already in suit coordinates, so undo the collar's bind transform
+   // before parenting it to the moving helmet. The distant cut has its
+   // own opaque foil and must never receive this second face.
+   visor=fine.visor.clone()
+   visor.applyMatrix4(joints.helmet.bindPose.clone().invert())
+   joints.helmet.add(visor)
    // The two garment cuts use the same joint frames. Keep the smaller
    // silhouette in both shadow maps and bind it to the moving skeleton.
    const g=new T.BufferGeometry()
@@ -217,8 +226,17 @@ function actor(links,near,far,material,caseTemplate,carrying,hand){
    proxy.onAfterShadow=()=>g.setDrawRange(0,0)
    proxy.castShadow=true
    mesh.add(proxy)
+   proxy.visible=visor.visible=false
   }
-  if(proxy)proxy.visible=!!fine
+  return [visor,proxy]
+ }
+ function pose(person,time,range,g,fine){
+  const {x,y,z,yaw,side,metres,speed}=person
+  const low=g.density<2
+  mesh.geometry=fine?.body||(range>(low?17:34)?far:near)
+  mesh.castShadow=!fine&&range<(low?37:105)
+  if(fine&&!proxy)fittings(fine)
+  if(proxy)proxy.visible=visor.visible=!!fine
   const step=range>150?Math.floor(time*8):time
   if(step===last&&range>150)return
   last=step
@@ -227,9 +245,6 @@ function actor(links,near,far,material,caseTemplate,carrying,hand){
   const k=PI*metres/pace.length,weight=speed/pace.speed
   const feet=[bootAt(person,-1),bootAt(person,1)]
   const hip=hipHeight+hipOffset(person,feet)
-  // The two stationary spotters stand across the access ramp. Their
-  // ankles share a transverse grade even though each knee bends alone.
-  const grade=person.pair?atan2(feet[0].ground-feet[1].ground,track):0
   const lean=(suitFit.lean+weight*3)*rad
   joints.pelvis.quaternion.identity()
   joints.pelvis.position.z=hip
@@ -241,6 +256,10 @@ function actor(links,near,far,material,caseTemplate,carrying,hand){
   for(const s of sides){
    const i=s>0?1:0,phase=s*side,{forward,ground,level,x:px,y:py}=feet[i]
    const toe=futureGround(px+.18*cos(yaw),py+.18*sin(yaw))
+   // Each planted sole sees its own crossfall. Sampling between the
+   // two ankles instead would rotate that sole while its mate swings.
+   const dx=.5*track*sin(yaw),dy=-.5*track*cos(yaw)
+   const grade=atan2(futureGround(px-dx,py-dy)-futureGround(px+dx,py+dy),track)
    // Solve in the plane through the hip and the planted ankle.
    // Undo its tilt at the boot before matching the terrain slope.
    const height=hip-ankleHeight-(ground-z)-level
@@ -271,10 +290,10 @@ function actor(links,near,far,material,caseTemplate,carrying,hand){
    }
   }
  }
- return {mesh,pose}
+ return {mesh,pose,fittings}
 }
 
-export function crew(plan,kit){
+export function crew(plan,kit,install){
  const root=new T.Group(),suit=suitModel({far:true,person:3}),links=suit.userData.links
  soilSuit(suit,.25)
  const {geometry,material}=suit.children[0]
@@ -286,8 +305,11 @@ export function crew(plan,kit){
   if(full)return full
   const walker=suitModel({far:false,person:3})
   soilSuit(walker,.25)
-  material.userData.optical.self.value=wearer(walker)
-  return full=indexedSkin(skin(walker.children[0].geometry,walker.userData.links))
+  const [coat,visor]=walker.children
+  material.userData.optical.self.value=visor.material.userData.optical.self.value=wearer(walker)
+  fixtureLight(visor)
+  install?.(visor.material)
+  return full={body:indexedSkin(skin(coat.geometry,walker.userData.links)),visor}
  }
  function update(eye,frame,g,lod=1){
   // Make the shared cut at entry, never on a moving approach to the
@@ -300,9 +322,11 @@ export function crew(plan,kit){
    const range=Math.hypot(eye.x-p.x,eye.y-p.y,eye.z-p.z)
    // At the crossing the two walkers use the passengers' full suit
    // within 15 m. A long lens can still bring that cut in earlier.
-   const fine=(!p.pair&&range<=15||range*Math.min(1,lod)<7.6)&&detailed
+   const fine=(range<=15||range*Math.min(1,lod)<7.6)&&detailed
    team[i].pose(p,t+signalOffset,range*lod,g,fine)
   }
  }
- return {root,update}
+ // Submit the real fitted parts to the program queue even when no
+ // pedestrian is yet within 15 m. The range test still owns visibility.
+ return {root,update,programs:()=>full?team[0].fittings(full):[]}
 }

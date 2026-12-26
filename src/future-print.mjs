@@ -89,7 +89,7 @@ export function printedSkin(out,p,coarse=false){
    const rim=i===0||i===columns
    if(j===rows&&cap)continue
    const top=j===rows,bottom=!j
-   const tone=.079*(1+.042*sin(19.73*i+2.17*j)+.017*cos(3.11*j))
+   const tone=.105*(1+.028*sin(19.73*i+2.17*j)+.013*cos(3.11*j))
    const low=point(i,max(0,j-1),1),high=point(i,min(j+1,rows),-1)
    if(coarse){
     // The underside normal comes from the same folded triangle as
@@ -184,6 +184,10 @@ export const printedFinish=`
    }
   }
   float incline=dot(normal,up);
+  // In the folded return the adjoining lip hides a sector of the
+  // hemisphere. A 0.5 D projection rises 0.64 D on each side.
+  float recess=smoothstep(.28,.61,-incline);
+  diffuseColor.rgb*=1.-recess*(atan(.5/.64)/3.14159265);
   float z=faceUV.y;
   float stepZ=z*10.;
   float pixel=max(.0001,fwidth(stepZ));

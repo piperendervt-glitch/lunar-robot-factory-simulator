@@ -152,10 +152,12 @@ vec3 printFilm(vec3 light){
  if(lensHood){
   // A common pair of characteristic curves for the entire frame,
   // including the scatter kernel. Compress each photosite separately.
-  vec3 v=.34577+.106*log(1.+6.8*max(vec3(0.),light-.38));
-  vec3 tip=max(vec3(0.),v-.83);
-  vec3 broad=mix(positive,v-tip*tip/(.17+tip),step(vec3(.38),light));
-  positive=mix(positive,broad,shoulderRange);
+  // Join the toe at 0.38. Roll the upper
+  // four stops into the print range of diffuse sunlit regolith.
+  // Keep a long tail for emissive panels and specular highlights.
+  vec3 t=log(1.+2.8*max(vec3(0.),light-.38));
+  vec3 broad=.34577+.222*t/(1.+.96*t)+.076*t;
+  positive=mix(positive,min(broad,vec3(1.)),step(vec3(.38),light));
  }
  return positive;
 }
@@ -304,6 +306,12 @@ void main(){
    // the first few code values. With no input the product stays zero.
    float toeGain=.034/(.00024+grey)*(1.-smoothstep(.007,.074,grey));
    print*=1.+toeGain+mix(.051,.106,shoulderRange)*(1.-smoothstep(.17,.38,grey))-.117*(1.-shoulderRange)*lower;
+   // A smooth mid-grey transition, shared by all three channels.
+   // Preserve both ends of the sensitometric curve and the colour
+   // ratios. The slope on the descending branch remains positive.
+   float ink=luminance(print);
+   float middle=smoothstep(.117,.272,ink)*(1.-smoothstep(.272,.539,ink));
+   print+=print*(.117*middle/max(.001,ink));
   }
   colour=sRGBTransferEOTF(vec4(print,1.)).rgb+toe*.32+scatterLight;
  }else if(film){
@@ -403,7 +411,7 @@ export function sensor(renderer){
   }
   let i=0,sum=0
   while(i<255&&(sum+=bins[i])<n*.51)i++
-  const stop=Math.log2(uniforms.lensHood.value?.358:.69)+30-i/8
+  const stop=Math.log2(uniforms.lensHood.value?.68:.69)+30-i/8
   const mix=T.MathUtils.smoothstep(n,16,115)
   printTarget=T.MathUtils.lerp(4.4+target,T.MathUtils.clamp(stop,4.3,8),mix)
   printTarget+=.56*mix*T.MathUtils.smoothstep(target,.8,2.8)
@@ -499,14 +507,15 @@ export function sensor(renderer){
   if(print&&printTarget!=null){
    let aim=printTarget
    if(uniforms.lensHood.value&&highlightEV!=null){
-    const scale=camera.userData.printScale??1
-    const cap=Math.log2((camera.userData.maxFilmGain??65536)/scale)
-    aim=Math.min(aim,cap,Math.max(cap-.77,highlightEV-Math.log2(scale)))
+    const cap=Math.log2(camera.userData.maxFilmGain??65536)
+    // Meter the visible scene, never a region name or an object.
+    // Keep the upper 3% near the shoulder unless a dark field
+    // would force the midtones below the printable range.
+    aim=Math.min(cap,aim,Math.max(aim-.5,highlightEV))
    }
    printEV=entry?aim:adapt(printEV??aim,aim,dt,optics.speed)
-   uniforms.filmGain.value=Math.min(camera.userData.maxFilmGain??Infinity,2**printEV*(camera.userData.printScale??1))
+   uniforms.filmGain.value=Math.min(camera.userData.maxFilmGain??Infinity,2**printEV)
   }
-  if(__QA__&&camera.userData.fixedPrint)uniforms.filmGain.value=camera.userData.fixedPrint
   // Exposed 97th percentile. Ignore individual glints. A broad range
   // trades contrast in the middle of the print for texture at the top.
   if(print&&uniforms.lensHood.value&&highlightEV!=null)

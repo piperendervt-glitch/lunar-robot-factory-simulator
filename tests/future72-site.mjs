@@ -198,8 +198,16 @@ for(const t of [...shells,p.factory,...p.stages,...p.towers,...p.pads,...p.drive
 }
 assert.ok(screened(portal,{...p.stages[0],height:12}))
 const sun=lunarSky(p.utc)
-near(sun.el*deg,1.05485,.001)
-assert.ok(sun.az*deg>=135&&sun.az*deg<=150)
+near(sun.el*deg,1.463645,.001)
+near(sun.az*deg,98.522602,.001)
+// Central plane between the boarding contour and rail transition.
+const gx=(floor(633,-2200)-floor(631,-2200))/2
+const gy=(floor(632,-2199)-floor(632,-2201))/2
+near(atan(hypot(gx,gy))*deg,3)
+near(atan2(-gx,-gy)*deg,sun.az*deg)
+near(136000*(sun.z-gx*sun.x-gy*sun.y)/hypot(gx,gy,1),10584.407,.001)
+near(1/Math.tan(sun.el+PI/60),12.810118,.000001)
+near(136000*sun.z,3473.800,.001)
 for(let d=1;d<=1000;d+=2){
  assert.ok(floor(door+sun.x*d,airlock.y+sun.y*d)<airlock.z+sun.z*d)
 }

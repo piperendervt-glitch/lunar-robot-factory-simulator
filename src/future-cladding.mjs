@@ -108,7 +108,14 @@ const finish=`
    vec2 bend=lip(dist-.044,px,.045);
    vec3 mill=batch(floor(cut.xy/size)+floor(st-cut.xy+.5));
    float visible=1.-smoothstep(.24,.81,max(px.x,px.y));
-   slope+=visible*(sign(f)*.79*bend+.13*(mill.xy-.5));
+   // Recess the horizontal sheet joint. A standing lip along every
+   // roof seam would catch direct sun even at grazing incidence.
+   float roof=smoothstep(.78,.96,N.z);
+   float sand=smoothstep(.42,.76,oxide.z+.17*(mill.x-.5));
+   float groove=max(join.x,join.y);
+   slope+=visible*(sign(f)*.79*bend+.13*(mill.xy-.5))*(1.-roof);
+   colour=mix(colour,vec3(.12,.114,.103),roof*sand*groove);
+   dust*=1.-roof*groove*(1.-sand);
    colour*=1.+visible*(.19*(mill.z-.5)-.68*max(join.x,join.y));
   }
   norm=normalize(mat3(viewMatrix)*(N+u*slope.x+v*slope.y));
@@ -155,8 +162,11 @@ export function profileEdges(g,rows){
  g.setAttribute('panelEdge',new BufferAttribute(edges,4))
  g.setAttribute('datum',new BufferAttribute(base,1))
 }
-export function structuralFinish(sh,set){
+export function structuralFinish(sh,set,enabled){
+ // Three can reuse the scanned program with the last low-detail
+ // uniform dictionary. Keep stockMaps bound across both variants.
  bindScans(sh,set)
+ if(!enabled)return
  const vars='varying vec4 rim; varying vec3 partPos; varying float baseLevel;\n'
  sh.vertexShader=vars+'attribute vec4 panelEdge;attribute float datum;\n'+sh.vertexShader
   .replace('#include <begin_vertex>','$&\nrim=panelEdge;partPos=position;baseLevel=datum;')

@@ -5,11 +5,24 @@ import {domeSpec} from './future-dome-spec.mjs'
 import {lockLightKW} from './future-hatch-spec.mjs'
 import {glazing} from './future-glazing.mjs'
 import {printDepth} from './future-print-spec.mjs'
+import {parkFractions} from './park.mjs'
+import {lunarSky} from './future-sky.mjs'
 import {MOON,SOIL} from './physics.mjs'
 
 const {PI,min,max,ceil,floor}=Math
 const iron=5.4/.129/3.6,bake=1.5,month=.7305,days=365.25/12,duty=.5
 const towerKW=14.7*.927*.8*.95
+// Snapshot of the tracker field under a clear horizon. Retain the
+// full-year duty cycle above for the monthly construction budget.
+export function tourGeneration({towers,utc}){
+ const {az,el}=lunarSky(utc),area=parkFractions(towers,az,el)
+ let received=0
+ for(const [i,t] of towers.entries()){
+  const tilt=Math.atan(t.tiltX*Math.sin(az)+t.tiltY*Math.cos(az))
+  received+=area[i]*max(0,Math.cos(el+tilt))
+ }
+ return {area:area.reduce((a,b)=>a+b,0)/towers.length,output:14.7*.95*received}
+}
 function railLength({points}){
  return points.slice(1).reduce((d,p,i)=>{
   const a=points[i]
@@ -241,7 +254,12 @@ export function bill(p){
  const total=sum(items)
  // Operating point during a landing, with a single lit pad.
  const operation=20+60*p.homes.length+171.5*p.greenhouses.length+total.kW
- const lights=1502.9+294+4.631+2.9+384+9.12+2.877
+ // White-out bound, including the 23 bay displays. The bay cost
+ // already provides the first 10 W per screen.
+ const panels=14*1.8+26*5+22*4+19*3+2.95*.65+2*4.55*.67
+ const docks=(p.terraces||[]).reduce((n,q)=>n+(q.tier===1?q.width/6:0),0)
+ const signs=PI*500*panels/100000+docks*(PI*500*1.96*.69/100000-.01)
+ const lights=1502.9+294+4.631+2.9+384+9.12+2.877+signs
  const average=p.towers.length*towerKW,demand=operation+lights
  const peak=demand+(p.domes?.length||0)*(domeSpec.peakKW-domeSpec.loadKW)
  const power={operation,lights,average,demand,margin:average-demand,peak,shortfall:max(0,peak-average)}

@@ -6,6 +6,8 @@ import {distantRelief,surveySchedule,terrainSurvey} from '../src/winter-relief.m
 import {futureGround,plan} from '../src/future-plan.mjs'
 import {rideState,rideDuration} from '../src/future-ride.mjs'
 import {surveyWorker} from '../src/future-survey-worker.mjs'
+import {roomInput,workLightVolume} from '../src/future-room-light.mjs'
+import {lunarSky} from '../src/future-sky.mjs'
 
 // Compare a complete grid at the bend with its incremental XR counterpart.
 // The common edge of the far mesh must acquire the new normals at commit.
@@ -40,6 +42,14 @@ let packet
 const channel={postMessage(data,transfer){packet=structuredClone(data,{transfer})}}
 surveyWorker(channel)
 assert.equal(packet.ready,true)
+// The initial room job uses the same channel, before any terrain
+// changes. Transferring all three rooms must preserve every half float.
+const lock={sun:lunarSky(plan.utc),apron:.003}
+channel.onmessage({data:structuredClone({rooms:roomInput(lock)})})
+const bake=workLightVolume(lock)
+let lighting
+do{lighting=bake.next()}while(!lighting.done)
+assert.deepEqual(packet.rooms,lighting.value.image.data)
 for(let i=0;i<2;i++){
  channel.onmessage({data:{x,y}})
  const arrays=[packet.base,packet.slopes,...['position','uv','normal'].flatMap(k=>[packet[k],packet.horizon[k]])]

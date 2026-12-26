@@ -212,8 +212,9 @@ for(let i=0;i<sheets.count;i++){
  const {position}=sheets.geometry.attributes
  const [a,b,c]=[0,1,2].map(j=>new T.Vector3().fromBufferAttribute(position,j).applyMatrix4(matrix))
  const n=new T.Triangle(a,b,c).getNormal(new T.Vector3())
- assert.ok(n.x>0&&abs(n.y)<.001&&n.z>0&&n.dot(sun)>0)
- near(Math.asin(n.x)*180/Math.PI,29)
+ near(Math.atan2(n.x,n.y),sun.az,.00001)
+ near(Math.acos(n.z)*180/Math.PI,29)
+ near(n.dot(sun),Math.sin(sun.el+29*Math.PI/180),.00001)
  near(a.distanceTo(b),2);near(b.distanceTo(c),2)
  rows.add(a.y);columns.add(a.x)
 }
