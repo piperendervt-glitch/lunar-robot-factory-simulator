@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {wearSuit} from './suit-wear.mjs'
 import {suitMeshes,tapes,applyGrit} from './suit-material.mjs'
 import {bootDust} from './suit-boot.mjs'
 import {shoulderShell,rad} from './suit-cut.mjs'
@@ -35,7 +36,7 @@ poses.kneel.shin=-acos((kneeHeight-toeRise)/shinLength)/rad
 const foldedHip=kneeHeight+thighLength*cos(poses.kneel.thigh*rad)
 poses.kneel.lean=(acos((.65-foldedHip-waist)/hypot(eyeY,eyeZ))-atan2(eyeY,eyeZ))/rad
 
-export function suitModel({fallen=false,far=false,visor=true,tape=tapes[0]}={}){
+export function suitModel({fallen=false,far=false,visor=true,tape=tapes[0],person=1}={}){
  const p=fallen?poses.kneel:poses.stand
  const parts=[],links=[]
  // Keep the axes and ranges, not a scene node or a draw call per screw.
@@ -91,6 +92,7 @@ export function suitModel({fallen=false,far=false,visor=true,tape=tapes[0]}={}){
  const root=suitMeshes(parts)
  root.name='EVA'
  root.userData.links=links
+ wearSuit(root,person,links)
  return root
 }
 
@@ -99,7 +101,7 @@ export function suitModel({fallen=false,far=false,visor=true,tape=tapes[0]}={}){
 // tread and the fabric ridges while their recesses retain fines.
 const traps=new WeakMap()
 function deposits(root){
- const {position,normal,surf,clothUV}=root.children[0].geometry.attributes
+ const {position,normal,surf,clothUV,wear}=root.children[0].geometry.attributes
  const sections=[]
  const v=new T.Vector3(),face=new T.Vector3()
  for(const {name,matrix,first,end} of root.userData.links){
@@ -112,7 +114,7 @@ function deposits(root){
    const h=ankleHeight+v.z+(boot?0:shinLength)
    // Adjacent cuts use different joint frames but share one dust field.
    const grain=knee||name.startsWith('shin')?
-    .96+.04*sin(79*position.getX(i)+35*position.getZ(i))*cos(107*position.getY(i)-48*position.getZ(i)):
+    .96+.04*sin(79*wear.getX(i)+35*wear.getZ(i))*cos(107*wear.getY(i)-48*wear.getZ(i)):
     .96+.04*sin(79*v.x+35*v.z)*cos(107*v.y-48*v.z)
    let amount
    if(hand){
@@ -152,7 +154,7 @@ function deposits(root){
     amount=.158+taper*(.434+.057*sin(89*v.x-127*v.y+98*h)+trapped+hem)
      +Math.sqrt(taper)*(inside+back)*(.048+.32*streak**5)
    }
-   mask[i-first]=T.MathUtils.clamp(grain*amount,0,1)
+   mask[i-first]=T.MathUtils.clamp(hand?amount:grain*amount,0,1)
   }
   sections.push({first,mask})
  }

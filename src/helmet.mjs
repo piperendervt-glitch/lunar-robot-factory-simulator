@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {wearArm} from './suit-wear.mjs'
 import {box as B,cyl as C,rod as R,group} from './mesh.mjs'
 import {pack} from './assemblies.mjs'
 import {forearmLength,forearmParts,gloveParts,gloveDust} from './suit-glove.mjs'
@@ -56,7 +57,7 @@ function serviceTool(){
   for(const side of [-1,1])R([.035*side,.107,-.003],[.035*side,.174,-.003],.03,metal,12)
  },.76)
 }
-function raisedArm(side,tape){
+function raisedArm(side,tape,person){
  const right=side===1,m=new T.Matrix4()
  const joint=right?new T.Vector3(.337,.384,-.39):new T.Vector3(.158,-.02,-.117)
  const forearm=forearmParts(false,side,tape,true),hand=gloveParts(false,side,right)
@@ -72,6 +73,7 @@ function raisedArm(side,tape){
  if(right)m.makeRotationX(Math.PI/2+.55)
  else m.makeBasis(new T.Vector3(0,0,-1),new T.Vector3(0,-1,0),new T.Vector3(-1,0,0))
  for(const [,g] of forearm)g.translate(0,0,forearmLength).applyMatrix4(m).translate(...joint)
+ const sleeve=m.clone()
  if(right)m.makeRotationX(Math.PI/2)
  else m.premultiply(new T.Matrix4().makeRotationZ(-.34))
  for(const [,g] of hand)g.applyMatrix4(m).translate(...joint)
@@ -79,6 +81,7 @@ function raisedArm(side,tape){
   g.translate(-.293,-.468,0).rotateZ(.36).translate(.293,.468,0)
  const arm=suitMeshes([...forearm,...hand,['shell',pack(right?serviceTool:cuff)]],true)
  const sections=[{first:count(forearm),mask}]
+ wearArm(arm,person,side,count(forearm),mask.length,joint,sleeve,m)
  let previous
  arm.soil=grit=>{
   if(grit===previous)return
@@ -105,7 +108,7 @@ function wrist(scene){
  box.userData.debugArm=tool.userData.debugArm=true
  const screen=new T.Mesh(new T.PlaneGeometry(.295,.1194),new T.MeshBasicMaterial({map:texture,color:new T.Color().setScalar(SENSOR/5)}))
  screen.position.z=.01;box.add(left,screen);scene.add(box,tool)
- let last='',tape
+ let last='',tape,person
  const print=(x,y,text,n=34,color='#b3cdcf')=>{
   ctx.font='bold '+n+'px Consolas,monospace';ctx.fillStyle=color;ctx.fillText(text,x,y)
  }
@@ -115,11 +118,12 @@ function wrist(scene){
   if(!q)return
   const e=w.crew.eva,s=e.suit,v=u.helmet
   const assignment=tapes[(e.person-1)%tapes.length]
-  if(assignment!==tape){
+  if(e.person!==person){
+   person=e.person
    tape=assignment
    for(const [group,side] of [[left,-1],[tool,1]]){
     group.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose()}})
-    group.clear().add(raisedArm(side,tape))
+    group.clear().add(raisedArm(side,tape,person))
    }
   }
   left.children[0].soil(s.grit??0)
