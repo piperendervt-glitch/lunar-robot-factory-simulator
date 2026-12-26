@@ -6,7 +6,10 @@ export const ease=x=>clamp(x)**2*(3-2*clamp(x))
 export const paneCentre=i=>[[-1.5,1.5,-4.5,4.5][i%4],-1.2,29-2*Math.floor(i/4)]
 export const railOffset=.738
 // Clearance under the rigid builder carrier for the 0.25 m³ parcel bay.
-export const parkRack=truck=>truck?.parkCargo?.kg?.91:0
+export function parkRack(truck,job){
+ const tall=truck?.parkCargo?.kg||job?.plan?.kind==='heavy'&&truck?.lineBuilder===job.who
+ return tall?.91:0
+}
 
 export function parkClimb(t){
  const {phase,progress:p,cell}=t

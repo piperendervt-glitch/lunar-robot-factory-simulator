@@ -1,0 +1,64 @@
+// Use the same survey, north indicator, shadow layer, scale and gestures as
+// the solar park. Geometry drawn here is a draft. It never stamps the ground.
+import {parkMap} from './park-map.mjs'
+import {heavySize} from './heavy-seat.mjs'
+
+const ice='#83fff1',amber='#ffcd73',red='#ff907a'
+const located=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)
+const near=(p,t)=>Math.hypot(p.x-t.x,p.y-t.y)
+export function heavyMap(canvas,view,{D,cursor,task,pick}){
+ let plan,units=[],active,scale
+ const map=parkMap(canvas,view,{D,cursor,task,
+  pick(p,park){
+   const hit=units.find(t=>{
+    const x=p.x-t.x,y=p.y-t.y,c=Math.cos(t.a||0),s=Math.sin(t.a||0)
+    const {width,depth}=heavySize(t)
+    return Math.abs(x*c+y*s)<=width/2&&Math.abs(y*c-x*s)<=depth/2
+   })||units.filter(t=>near(p,t)<6/scale).sort((a,b)=>near(a,p)-near(b,p))[0]
+   pick(p,hit,park)
+  },
+  overlay(g,F,{label,line}){
+   const z=scale=F.scale
+   g.save()
+   function area(p,hue,caption,angle=0){
+    if(!located(p))return
+    const [x,y]=F.pixel(p),w=p.width*z,h=(p.height??p.depth)*z
+    if(!Number.isFinite(w+h)||w<=0||h<=0)return
+    g.save();g.translate(x,y);g.rotate(-angle)
+    g.strokeStyle=hue;g.lineWidth=1.8;g.fillStyle=hue+'36';g.beginPath()
+    if(p.shape==='circle')g.arc(0,0,w/2,0,Math.PI*2)
+    else g.rect(-w/2,-h/2,w,h)
+    g.fill();g.stroke()
+    if(p.shape==='ramp')line([[0,h/3],[0,-h/3],[-w/7,-h/6],[0,-h/3],[w/7,-h/6]],hue,2)
+    else if(p.kind)line([[0,0],[w/2,0]],hue,2)
+    else{g.fillStyle=hue;g.fillRect(-2,-2,4,4)}
+    g.restore()
+    label(caption,x,y-(p.shape==='circle'?w:h)/2-5,hue,'center')
+   }
+   const d=plan?.dump
+   if(located(plan)&&located(d))line([F.pixel(plan),F.pixel(d)],amber,1.5,[5,4])
+   if(located(plan)){
+    if(plan.work==='build')area({...plan,...heavySize(plan)},ice,D('Site','組み立て'))
+    else if(plan.work==='go'){
+     const [x,y]=F.pixel(plan)
+     if(active)line([F.pixel(active),[x,y]],ice,1.5,[5,4])
+     line([[x-5,y],[x+5,y]],ice,2);line([[x,y-5],[x,y+5]],ice,2)
+    }else area(plan,ice,D('Dig','掘る'))
+   }
+   if(d?.shape)area(d,amber,D('Unload','降ろす'))
+   for(const t of units){
+    const hue=t.fault?red:t.id===active?.id?'#ffffff':'#a8bcc8'
+    area({...t,...heavySize(t)},hue,'#'+t.id,t.a||0)
+   }
+   g.restore()
+  }
+ })
+ return {zoom:map.zoom,dispose:map.dispose,update(w,draft,t){
+  units=w.heavy||[];active=t;plan=draft
+  if(plan?.dump?.park||plan?.dump?.shop!=null){
+   const target=plan.dump.park?w.park?.units.find(p=>p.id===plan.dump.park):units.find(p=>p.id===plan.dump.shop)
+   if(target)plan={...plan,dump:{x:target.x,y:target.y}}
+  }
+  map.update(w,[],draft?.dump?.park)
+ }}
+}

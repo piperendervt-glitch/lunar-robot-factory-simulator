@@ -282,7 +282,7 @@ export function printing(){
    for(let i=Math.max(0,Math.ceil(X-r));i<=Math.min(size-1,X+r);i++){
     if(overlap&&i>=overlap.left&&i<overlap.right&&j>=overlap.top&&j<overlap.bottom)continue
     const u=(i-X)/ppm,v=(j-Y)/ppm,k=j*size+i
-    const a=(c*u+s*v)/scale,b=(c*v-s*u)/scale
+    const a=(c*u+s*v)/(scale>2?1.8:scale),b=(c*v-s*u)/scale
     if(!fine){
      bytes[k]=Math.round(255*printDepth(bytes[k]/255,a,b))
     }else if(step){

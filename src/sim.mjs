@@ -1,5 +1,11 @@
 import {parkState,parkStep,checkPark} from './park.mjs'
 import {parkContact} from './park-space.mjs'
+import {heavyCargo} from './town-cargo.mjs'
+import {chassisInterval,failHeavy,machine as heavySpec} from './heavy.mjs'
+import {heavyContact} from './heavy-space.mjs'
+import {heavyStep,heavyCommand} from './heavy-work.mjs'
+import {shopInterval,shopStep} from './heavy-shop.mjs'
+import {dispatchHeavy,heavyBuildCommand} from './heavy-build.mjs'
 import {vehicle,vehicleMass,roverSpec,roverModel,capacity} from './rover.mjs'
 import {estimatePath,roverSolar} from './rover-field.mjs'
 import {runField,orderField,clearOrders} from './field-orders.mjs'
@@ -154,7 +160,7 @@ export function init({tier,items,roverSpec:single,roverSpecs:input=single,seed=G
  realism:flags,economy:q.economy,accounts:newAccounts(initial,q.landed,q.economy.adjusted),port:newPort(),
  spares:initial.parts*freight.parts.mass+initial.spares*freight.spares.mass,kitLocal:0,
  ties:initial.tie,batch:0,members:[],
- winter:winterState(),park:parkState(),kwh:0,lunarOnly:false,lunar:0,lunarKwh:0,iceBeam:0,iceKwh:0,store:equipment.battery*PLANT.store,cool:1,temp:0,sun:null,
+ winter:winterState(),park:parkState(),heavy:[],kwh:0,lunarOnly:false,lunar:0,lunarKwh:0,iceBeam:0,iceKwh:0,store:equipment.battery*PLANT.store,cool:1,temp:0,sun:null,
  cargo:{film:initial.film,mirror:initial.mirror},policy:{},tracking:{},credits:q.remaining,cores:initial.core,order:null,landers:[],
  made:0,free:!canTrain(initial,rovers[0]?.spec),delivered:0,finish:0,aiAuto:false,progress:0,
  roll:0,pitch:0,sink:0,tip:null,debris:[],lost:[],broken:[],stress:0,pulse:0,rev:0,events:[],assembly:false}
@@ -179,6 +185,7 @@ export function init({tier,items,roverSpec:single,roverSpecs:input=single,seed=G
 // Earlier single-clock saves have neither per-circuit rates nor cargo.
 export function restorePower(w){
  w.park??=parkState()
+ w.heavy??=[]
  w.operator??={seen:{},spoken:[],pending:[]}
  w.completions??=[]
  w.buildings??=[];w.habitats??=[];w.blueprints??=[]
@@ -198,7 +205,7 @@ export function restorePower(w){
  for(const b of [w,w.downlink?.report,...w.downlink?.queue.map(p=>p.body)||[]])if(b?.economy){
   if(b.metal?.stock)b.metal.stock.sailPV??=0
   for(const f of b.factories||[])if(f.metal?.stock)f.metal.stock.sailPV??=0
-  for(const key of ['earthFeet','earthHub','earthMast','earthWing','earthArray']){
+  for(const key of ['earthFeet','earthHub','earthMast','earthWing','earthArray',...Object.keys(heavyCargo)]){
    b.economy.prices[key]??=economy(b.realism||w.realism).prices[key]
    if(b.equipment)b.equipment[key]??=0
    if(b.plan?.items)b.plan.items[key]??=0
@@ -1783,6 +1790,11 @@ function drive(w,r,i,keys,powerShare,bus){
   hitRail.fault='collision';hitRail.faultAt=struck.s;r.damage=1
  }
  const foundation=parkContact(w,nextX,nextY,.55,r)
+ const heavy=w.heavy?.length&&heavyContact(w,nextX,nextY)
+ if(heavy&&impactSpeed){
+  r.damage=1
+  if(heavySpec(heavy))failHeavy(w,heavy,'collision')
+ }
  const hit=contact?'walker':hitRail?'rail':townBlocked(w,nextX,nextY)?'town':
   w.rovers.length>1&&roverContact(w,r,nextX,nextY)?'rover':blocked(w.fission,travelClearance.fission)?'fission':
   w.winter?.towers.some(t=>blocked(t,travelClearance.tower))?'tower':foundation?'park':
@@ -2457,6 +2469,7 @@ function workStep(w,r,i,s,dt,end,keys){
  return !!r.recharging
 }
 function moving(w,keys,sampled){
+ if(w.heavy?.some(t=>t.ready&&t.phase==='drive'&&t.kwh>0))return true
  if(w.pilot||w.teleop?.active||w.teleop?.queue?.length)return true
  if(w.uplink?.length||w.rovers.some(r=>r.tipping?.air.length))return true
  if(w.plumes?.length)return true
@@ -2587,6 +2600,10 @@ function interval(w,start,fast,forecast=false){
   }
   industryInterval(w,s,until)
   metalInterval(w,s,until)
+  if(w.heavy?.length){
+   shopInterval(w,s,until)
+   if(!forecast)chassisInterval(w,s,until)
+  }
   if(r.factories)factoryInterval(w,s,until)
   if(w.metal.regulator||w.metal.interlock||w.metal.thermostat)switchInterval(w,s,until)
   if(w.order?.left>7)until(w.order.left-7)
@@ -2626,7 +2643,7 @@ function plant(w,s,dt,end){
   w.feed=(s.feed+s.raw*PLANT.yield)-w.raw*PLANT.yield
   if(!w.raw&&abs(w.feed-Math.round(w.feed))<1e-9)w.feed=Math.round(w.feed)
  }
- const gas=metalStep(w,s,dt,end)+(s.factories?factoryStep(w,s,dt,end,event):0)
+ const gas=metalStep(w,s,dt,end)+(s.factories?factoryStep(w,s,dt,end,event):0)+(s.shops?shopStep(w,s,dt,end):0)
  if(w.metal.regulator||w.metal.interlock||w.metal.thermostat)switchStep(w,s,dt,end)
  if(end&&s.metal?.job){
   if(!w.metal.job||abs(metalPayload(w.metal)-w.fixedMetal)>=1)w.fixedRev=-1
@@ -2695,6 +2712,7 @@ function integrate(w,s,tick,keys){
  habitatStep(w,s,dt,tick===s.end)
  reactorTick(w,s,dt)
  machineTick(w,s,dt,tick===s.end)
+ if(s.chassis)heavyStep(w,s,dt,tick===s.end)
  for(const [i,r] of w.rovers.entries()){
   if(s.mobile&&workStep(w,r,i,s.mobile[i],dt,tick===s.end,keys))continue
   if(r.serviced)continue
@@ -2812,6 +2830,7 @@ export function advanceTicks(w,ticks,controls=[0,0],stop){
    delayedField(w)?fieldSteer(w,controls):controls
   if(!w.tip&&w.maintenance)dispatchMaintenance(w)
   if(!w.span&&!w.lineWork&&(w.park?.job||w.park?.queue?.length))dispatchPark(w,sendService)
+  if(!w.span&&!w.lineWork&&w.heavy?.length)dispatchHeavy(w,sendService)
   if(w.fieldControl&&!w.tip)for(const [i,r] of w.rovers.entries())if(r.fieldTask||r.queue){
    const steering=(keys[2]||0)===i&&(keys[0]||keys[1])&&!r.service&&!r.serviced&&!r.retreat&&!r.remote&&!r.unloading&&!r.aligning&&!r.freight&&!r.quarry
    if(steering&&r.operation!=='cut')clearOrders(w,r)
@@ -2903,7 +2922,7 @@ export function command(w,cmd,args=[],rover=null){
  const terrestrial=cmd==='order'||cmd==='crew'&&['book','plan'].includes(args[0])
  const local=cmd==='eva'&&w.crew?.eva||cmd==='crew'&&['local','enable'].includes(args[0])||
   !terrestrial&&localDesk(w)
- if(delayedField(w)&&(['field','operate','tool','target','stop','teach','collectPod'].includes(cmd)||
+ if(delayedField(w)&&(['heavy','field','operate','tool','target','stop','teach','collectPod'].includes(cmd)||
   cmd==='retry'&&w.rovers[rover]?.fieldTask))return queueField(w,cmd,args,rover)
  return w.radio&&!local?sendCommand(w,cmd,args,rover):executeCommand(w,{cmd,args,rover})
 }
@@ -3005,6 +3024,12 @@ export function executeCommand(w,{cmd,args,rover,field}){
   case 'winter':return winterCommand(w,...args)
   case 'tower':return startTower(w,a,sendService)
   case 'park':return startPark(w,a,plan,sendService)
+  case 'heavy':{
+   if(['build','smelt','roll','feed','refit','pause'].includes(a?.work))return heavyBuildCommand(w,a,sendService)
+   const err=heavyCommand(w,a)
+   if(!err)w.span=null
+   return err
+  }
   case 'spaceport':return spaceportCommand(w,a,b,sendService,event)
   case 'ryugu':return ryuguCommand(w,a,b,sendService)
   case 'collectPod':return collectPod(w,a,b,plan,go)
@@ -3093,6 +3118,7 @@ export function outlook(world,detailed=false){
   rovers:world.rovers.map(r=>({...r,watts:60})),jobs:world.jobs.filter(j=>j.p<1).map(j=>({...j}))}
  const dawn=w.sun.vis?w.t:P.nextLightChange(w.t,w)
  if(world.factories)w.factories=structuredClone(world.factories)
+ if(world.heavy)w.heavy=structuredClone(world.heavy)
  const end=P.nextLightChange(dawn+DT,w)
  const dusk=Math.round(end*30)
  let tick=Math.round(w.t*30),generation=0,demand=0,used=0

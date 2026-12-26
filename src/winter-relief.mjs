@@ -92,8 +92,8 @@ export function distantLevel(x,y,r){
  return ground(x,y)-(x*x+y*y)*(1-(start/r)**2)/(2*MOON.radius)
 }
 export function distantRelief(terrain){
- let mesh,lastX,lastY,index
- function build(x0,y0){
+ let mesh,lastX,lastY,index,workRev
+ function build(x0,y0,w){
   const rows=1+(1280-start)/16+(last-1280)/64
   const position=new Float32Array(rows*count*3),uv=new Float32Array(rows*count*2)
   const indices=index??new Uint16Array((rows-1)*count*6)
@@ -105,7 +105,7 @@ export function distantRelief(terrain){
     const b=i<segments?r:i<2*segments?-d:i<3*segments?-r:d
     const x=x0+a,y=y0+b
     const p=row+i
-    position[3*p]=x;position[3*p+1]=y;position[3*p+2]=distantLevel(x,y,r)
+    position[3*p]=x;position[3*p+1]=y;position[3*p+2]=distantLevel(x,y,r)+(w?.terrain?.works?terrainDelta(x,y,w):0)
     uv[2*p]=x/140+.5;uv[2*p+1]=y/140+.5
     if(!row||index)continue
     const q=row+(i+1)%count,k=6*(p-count)
@@ -130,10 +130,12 @@ export function distantRelief(terrain){
  }
  // The annulus can obscure the Sun from any ground view. It never
  // accepts construction picks beyond the editable terrain.
- return (show,x,y)=>{
+ return (show,x,y,w)=>{
   if(mesh)mesh.visible=show
-  if(show&&(!mesh||lastX!==x||lastY!==y)){
-   const geometry=build(x,y)
+  const rev=w?.terrain?.works?.some(e=>Math.max(Math.abs(e.x-x)+e.width/2,Math.abs(e.y-y)+e.height/2)>=start)?w.terrain.workRev:0
+  if(show&&(!mesh||lastX!==x||lastY!==y||workRev!==rev)){
+   workRev=rev
+   const geometry=build(x,y,w)
    if(!mesh){
     mesh=new T.Mesh(geometry,terrain.material)
     mesh.customDepthMaterial=terrain.customDepthMaterial

@@ -28,8 +28,13 @@ export function crossings(p,r,out){
 export function travelRecorder(w,out){
  // Never feed a station view positions it hasn't received.
  if(w.downlink)return
- const prev=[],poses=[]
+ const prev=[],poses=[],large=new Map()
  function sample(){
+  for(const r of w.heavy||[])if(r.ready&&r.kind==='excavator'){
+   const tooth=Math.floor(r.wheelAngle*32/(2*Math.PI))
+   if(large.has(r.id)&&large.get(r.id)!==tooth)out.push(r.x,r.y,r.a,-1)
+   large.set(r.id,tooth)
+  }
   for(let i=0;i<w.rovers.length;i++){
    const r=w.rovers[i],p=prev[i]??={}
    if(p.wheel!=null){
@@ -69,10 +74,11 @@ export function rememberTracks(terrain,out){
  const marks=history.marks
  for(let i=0;i<out.length;i+=4){
   const c=Math.cos(out[i+2]),s=Math.sin(out[i+2]),scale=out[i+3]
-  for(const u of [-.418,0,.418])for(const v of [-.457,.457]){
+  const big=scale<0
+  for(const u of big?[-1.65,1.65]:[-.418,0,.418])for(const v of big?[-1.85,1.85]:[-.457,.457]){
    const x=out[i]+c*u-s*v,y=out[i+1]+s*u+c*v
    const node=Math.round(x*SCALE)+STRIDE*Math.round(y*SCALE)
-   if(pressure[node]&&!onGarageFloor(x,y))marks.push({x,y,c,s,node,scale})
+   if(pressure[node]&&!onGarageFloor(x,y))marks.push({x,y,c,s,node,scale:big?.8/.144:scale})
   }
  }
  // Trim in blocks so a long haul doesn't force a redraw every tick.

@@ -18,6 +18,7 @@ import {installed} from './driver-chart.mjs'
 import {dangerRadius} from './driver.mjs'
 import {podRadius,podOnGround} from './town-space.mjs'
 import {yardPose} from './yards.mjs'
+import {heavySize} from './heavy-seat.mjs'
 
 const {sin,cos,PI}=Math
 const ice='#8ff2ee',gold='#ffbf63',white='#ecf6ff',ink='#101d2a',edge='#879eaa'
@@ -187,7 +188,7 @@ export function mapView(canvas){
   }
   if(report)w=report
   if(u.intro<9)return flight(u.flight)
-  if(!report&&(u.observe||u.alt<0)){
+  if(!report&&u.observe!=='heavy'&&(u.observe||u.alt<0)){
    starChart(w,u)
    const hidden=()=>[0,0,false]
    return {project:hidden,post:hidden,ground:hidden,r:hidden()}
@@ -474,6 +475,17 @@ export function mapView(canvas){
    rect('equipment','solar'+i,p,i?1.7:1,.83)
   }
   circle(dock.x,dock.y,.47,'#275d65',ice)
+  for(const t of w.heavy||[]){
+   const {width,depth}=heavySize(t),hue=t.ready?white:ice
+   g.save();g.translate(t.x,t.y);g.rotate(t.a||0)
+   box(0,0,width,depth,t.ready?ink:null,hue)
+   if(t.ready&&t.kind==='excavator'){
+    for(const side of [-1,1])box(4.1*side,0,1.8,3.5,t.load?gold:edge,white)
+    line([{x:0,y:0},{x:3,y:0}],ice)
+   }
+   g.restore()
+   rect('heavy',t.id,t,width,depth,a-(t.a||0))
+  }
   for(const [i,r] of w.rovers.entries()){
    if(r.goal&&!u.clean&&(!report||r.path)){
     g.setLineDash([.2,.1]);line([r,...r.path||[],r.goal],ice);g.setLineDash([])

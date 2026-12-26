@@ -78,6 +78,8 @@ function stationPacket(w,previous){
  })
  if(body.park)body.park={...body.park,units:body.park.units.map(({feet,line,pits,conditions,...t})=>({...t,
   baseZ:quantize(t.baseZ,.01),line:[],feet:[]}))}
+ if(w.heavy?.length)body.heavy=w.heavy.map(({path,...t})=>({...t,
+  x:quantize(t.x,.002),y:quantize(t.y,.002),a:quantize(t.a||0,.001),z:quantize(ground(t.x,t.y,w),.002)}))
  if(body.fission)body.fission={...body.fission,line:[]}
  if(body.winter?.towers.length)body.winter={...body.winter,towers:body.winter.towers.map(t=>({...t,line:[],baseZ:quantize(ground(t.x,t.y,w),.01)}))}
  // Only a small progress packet while the experiment is in flight.

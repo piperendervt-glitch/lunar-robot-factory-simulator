@@ -81,23 +81,23 @@ button>.energy-preview .energy-alert{color:inherit}
  #game #action .machineRead .pointNote br{display:none}
 }
 /* 34 m solar park. The chart stays independent of the surface camera. */
-#modal[data-screen=park] .modal{width:min(1020px,96%);max-height:96%;padding:14px 21px 18px;scrollbar-gutter:stable}
-#modal[data-screen=park] .modal>h2{font-size:20px;width:fit-content;margin:-34px auto 13px}
-#parkDesk{font-size:13px;overflow-wrap:anywhere}
-#parkDesk button{white-space:normal;min-height:33px;padding:6px 10px}
+#modal:is([data-screen=park],[data-screen=heavy]) .modal{width:min(1020px,96%);max-height:96%;padding:14px 21px 18px;scrollbar-gutter:stable}
+#modal:is([data-screen=park],[data-screen=heavy]) .modal>h2{font-size:20px;width:fit-content;margin:-34px auto 13px}
+:is(#parkDesk,#heavyDesk){font-size:13px;overflow-wrap:anywhere}
+:is(#parkDesk,#heavyDesk) button{white-space:normal;min-height:33px;padding:6px 10px}
 .parkNav{padding:9px 0;border-top:1px solid var(--l)}
 #parkLive{color:var(--gold)}
 .parkSplit{display:grid;grid-template-columns:minmax(0,1.32fr) minmax(340px,1fr);gap:20px;align-items:start;margin-bottom:10px}
-#parkDesk canvas{display:block;position:static;width:100%;height:clamp(218px,38dvh,434px);cursor:crosshair;border:1px solid #577083;background:#081520}
-#parkDesk canvas:active{cursor:grabbing}
+:is(#parkDesk,#heavyDesk) canvas{display:block;position:static;width:100%;height:clamp(218px,38dvh,434px);cursor:crosshair;border:1px solid #577083;background:#081520}
+:is(#parkDesk,#heavyDesk) canvas:active{cursor:grabbing}
 .parkTools{margin-bottom:6px}
 #parkCursor,#parkStep,#parkPlot output{font-weight:700}
 #parkStep,#parkNotice:not(:empty){margin:7px 0}
 .parkFields,.parkMetrics,.parkShifts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px;margin:0 0 6px;align-items:end}
-#parkDesk label{display:grid;gap:2px;color:var(--p);font-size:12px}
-#parkDesk input,#parkDesk select,.parkShifts select{font:inherit;font-size:13px;text-align:left;color:var(--w);background:#0b121b;border:1px solid var(--l);border-radius:4px;padding:5px 7px;min-width:0;width:100%;height:32px}
-#parkDesk input:focus,#parkDesk select:focus{outline:1px solid var(--ice)}
-#parkDesk input:invalid:not(:focus):not([value=""]){border-color:#ff8869}
+:is(#parkDesk,#heavyDesk) label{display:grid;gap:2px;color:var(--p);font-size:12px}
+:is(#parkDesk,#heavyDesk) :is(input,select),.parkShifts select{font:inherit;font-size:13px;text-align:left;color:var(--w);background:#0b121b;border:1px solid var(--l);border-radius:4px;padding:5px 7px;min-width:0;width:100%;height:32px}
+:is(#parkDesk,#heavyDesk) :is(input,select):focus{outline:1px solid var(--ice)}
+:is(#parkDesk,#heavyDesk) input:invalid:not(:focus):not([value=""]){border-color:#ff8869}
 #parkDesk input::placeholder{color:var(--p)}
 .parkFields button{width:100%}
 #parkPoints,.parkSubmit{margin:9px 0}
@@ -122,14 +122,14 @@ button>.energy-preview .energy-alert{color:inherit}
 .parkUnit{padding:5px 0;border-top:1px solid var(--l)}
 .parkShifts label{display:grid;grid-template-columns:auto auto minmax(90px,1fr);align-items:center;gap:8px;padding:4px 0}
 @media(max-width:1490px){
- #hud:has(#call.over:not([hidden]) .callButton) #modal.tabsLive:is([data-screen=park],[data-screen=supply]:has(.parkNeed)){padding-bottom:calc(120px + var(--edge))}
- #hud #modal:is([data-screen=park],[data-screen=supply]:has(.parkNeed)):not([hidden])~#call.over:has(.callButton){bottom:calc(71px + var(--edge));display:flex;align-items:center;gap:8px}
- #hud #modal:is([data-screen=park],[data-screen=supply]:has(.parkNeed))~#call.over .easyChip{margin:0}
+ #hud:has(#call.over:not([hidden]) .callButton) #modal.tabsLive:is([data-screen=park],[data-screen=heavy],[data-screen=supply]:has(.parkNeed)){padding-bottom:calc(120px + var(--edge))}
+ #hud #modal:is([data-screen=park],[data-screen=heavy],[data-screen=supply]:has(.parkNeed)):not([hidden])~#call.over:has(.callButton){bottom:calc(71px + var(--edge));display:flex;align-items:center;gap:8px}
+ #hud #modal:is([data-screen=park],[data-screen=heavy],[data-screen=supply]:has(.parkNeed))~#call.over .easyChip{margin:0}
 }
 @media(max-width:800px){
- #modal[data-screen=park] .modal{padding:11px}
+ #modal:is([data-screen=park],[data-screen=heavy]) .modal{padding:11px}
  .parkSplit,.parkShifts{grid-template-columns:minmax(0,1fr)}
- #parkDesk canvas{height:clamp(210px,36dvh,330px)}
+ :is(#parkDesk,#heavyDesk) canvas{height:clamp(210px,36dvh,330px)}
  .parkTable :is(table,tbody){display:block}
  .parkTable thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
  .parkTable tr{display:grid;grid-template-columns:repeat(4,1fr) 7.9em;align-items:center;border-bottom:1px solid var(--l);padding:6px 0}
@@ -140,7 +140,26 @@ button>.energy-preview .energy-alert{color:inherit}
 }
 @media(max-width:540px){
  #modal #manifest .parkNeed{font-size:11px}
- #modal[data-screen=park] .modal>h2{margin:5px 0}
- #parkDesk button{padding:5px 7px}
+ #modal:is([data-screen=park],[data-screen=heavy]) .modal>h2{margin:5px 0}
+ :is(#parkDesk,#heavyDesk) button{padding:5px 7px}
  .parkShifts{font-size:12px}
+}
+#heavyCount{color:var(--gold)}
+#heavyDesk{font-variant-numeric:tabular-nums}
+#heavyStep,#heavyNotice:not(:empty){margin:7px 0;font-weight:700}
+#heavyNotice:not(:empty){position:sticky;top:0;background:#111f2b;padding:6px 9px;z-index:1}
+#heavyDesk .heavyLine{padding:4px 0;border-top:1px solid var(--l)}
+#heavyDesk .heavyCheck{display:flex;align-items:center;gap:7px}
+#heavyDesk .heavyCheck input{width:17px;height:17px;accent-color:var(--ice)}
+#heavyDesk .parkFields{margin:6px 0}
+#heavyList{display:grid;gap:5px}
+#heavyList button{text-align:left}
+#heavyList small{display:block;font-weight:400}
+#heavyDesk button.sel{border-color:var(--ice)}
+#finder:has([data-key=heavyExit]){background:#101e2aea;gap:5px}
+#finder:has([data-key=heavyExit])>span{flex-basis:100%;text-align:center}
+#finder:has([data-key=heavyExit]) button{font-size:12px;min-height:30px;padding:5px 8px}
+@media(max-width:800px){
+ #heavyDesk .heavyBill tr{grid-template-columns:repeat(4,minmax(0,1fr))}
+ #heavyDesk canvas{height:clamp(168px,32dvh,300px)}
 }

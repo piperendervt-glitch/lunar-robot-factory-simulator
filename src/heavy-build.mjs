@@ -1,0 +1,238 @@
+// A hull kit can come from the deck mills or from an outdoor workshop.
+// Both use the town crew and the actual paths, batteries and tray size.
+import {vehicle,vehicleMass,roadPoint} from './rover.mjs'
+import {SOIL} from './physics.mjs'
+import {dock,armTime,CHARGER,EFF} from './realism.mjs'
+import {crewFree,collectorFree} from './line-build.mjs'
+import {lead} from './site-lead.mjs'
+import {freight,incomingFittings,footprint} from './supply.mjs'
+import {townCargo} from './town-cargo.mjs'
+import {metalMass,metalName} from './metallurgy.mjs'
+import {startTown,townStand} from './town.mjs'
+import {townOccupied} from './town-space.mjs'
+import {standing} from './yards.mjs'
+import {parkFootprint} from './park-space.mjs'
+import {surveyed} from './lola.mjs'
+import {shopKit,shopCommand,shopInlet,shopOutlet,SHOP,initializeShop,shopReceive} from './heavy-shop.mjs'
+import {distance,initializeChassis} from './heavy.mjs'
+import {heavyContact} from './heavy-space.mjs'
+
+const common={heavyControl:1,heavySeals:1}
+const bills={
+ shop:{base:{beam:300,plate:6000},earth:{earthLiner:2,earthRectifier:1,earthRoll:2,earthWelder:1,earthPumps:1,...common}},
+ excavator:{base:{beam:280,plate:4000,rod:1600},earth:{hubDrive:4,pack:84,drumDrive:2,heavyActuator:4,drumBits:1,...common}}
+}
+const section=k=>k.startsWith('unit_')?k.slice(5):''
+const labels={beam:['Box girder','箱桁'],plate:['Sheet','板'],wheel:['Wheel segments','車輪の部材'],
+ drum:['Drum segments','ドラムの部材'],box:['Box sections','箱の部材']}
+export function heavyName(key,ja){
+ const k=section(key)
+ if(k)return labels[k][ja?1:0]+' · 20 kg'
+ if(townCargo[key])return townCargo[key][ja?4:3]
+ if(key==='pack')return ja?'走行用電池 1.2 kWh':'Traction pack · 1.2 kWh'
+ return metalName(key,ja)
+}
+const shopAt=(w,id)=>w.heavy?.find(t=>t.kind==='shop'&&t.ready&&t.id===id)
+function row(w,key,need,source){
+ const local=section(key)
+ const stock=(local?source?.stock[local]:metalMass[key]?w.metal.stock[key]:w.equipment[key])||0
+ const transit=freight[key]?(w.order?.items[key]||0)+incomingFittings(w,key):0
+ return {need,stock,transit,short:Math.max(0,need-stock-transit)}
+}
+export function heavyImports(w,plan){
+ // Once the town hoist accepts a batch every imported crate is reserved.
+ // Count that reservation as on its way until its own handover.
+ const need={},reserved={}
+ for(const t of w.heavy||[]){
+  if(t.ready)continue
+  for(const [k,n] of Object.entries(t.parts))if(freight[k]){
+   const units=n-(t.installed[k]||0)
+   if(!(units>0))continue
+   need[k]=(need[k]||0)+units
+   if(t.phase==='assemble')reserved[k]=(reserved[k]||0)+units
+  }
+ }
+ const ordered=!!Object.keys(need).length,rows={}
+ for(const [k,n] of Object.entries(ordered?need:plan||{}))if(freight[k]){
+  const r=rows[k]=row(w,k,n)
+  r.transit+=reserved[k]||0
+  r.short=Math.max(0,r.need-r.stock-r.transit)
+ }
+ return Object.keys(rows).length?{ordered,rows}:null
+}
+const post=t=>t.kind==='shop'?shopOutlet(t):{x:t.x,y:t.y+2.25}
+const stand=p=>({x:p.x,y:p.y+2})
+function location(w,t){
+ const {x,y}=t,shop=t.kind==='shop',dx=shop?9:5,dy=shop?6:2.25
+ if(![x,y].every(Number.isFinite)||!surveyed(x+dx,y+dy)||!surveyed(x-dx,y-dy)||
+  shop&&distance(post(t),dock)>100)return 'range'
+ const near=(p,r)=>p&&Math.abs(p.x-x)<dx+r&&Math.abs(p.y-y)<dy+r
+ if(Math.abs(x+4.5)<dx+6&&Math.abs(y)<dy+2.5||
+  [...w.landers,w.order].some(l=>l&&near(l,footprint(l.tier)))||
+  standing(w).some(c=>near(c,.7))||w.rovers.some(r=>near(r,.7))||
+  near(w.fission,1.5)||w.winter?.towers.some(r=>near(r,2))||
+  w.park?.units.some(r=>near(r,5.1))||w.port?.ready&&near(w.port,3.1)||
+  w.heavy?.some(a=>a!==t&&!a.ready&&Math.abs(x-a.x)<dx+(a.kind==='shop'?9:5)&&
+   Math.abs(y-a.y)<dy+(a.kind==='shop'?6:2.25)))return 'site'
+ for(let u=-dx+1;u<dx;u+=2)for(let v=-dy+1;v<dy;v+=2){
+  const a=x+u,b=y+v
+  if(townOccupied(w,{x:a,y:b},1.42)||parkFootprint(w,a,b,1.42)||heavyContact(w,a,b,1.42,t))return 'site'
+ }
+ return ''
+}
+function crew(w){
+ const who=Array.from({length:w.equipment.builder},(_,i)=>i).find(i=>crewFree(w,i))
+ const builderKg=w.metal.builders[who]?.mass||60
+ return {who,builderKg,room:vehicle(lead(w)).cap-builderKg}
+}
+function crates(parts,room){
+ const loads=[]
+ // Never split a member. Only unpack the subassemblies on the manifest.
+ for(const [key,count] of Object.entries(parts)){
+  const parcel=freight[key],n=parcel?.crates||1,shop=!!section(key)
+  const kg=shop?SHOP.unit:parcel?parcel.mass/n:metalMass[key]
+  const volume=parcel?parcel.volume/n:kg/SOIL.rho
+  let left=count*n
+  while(left>0){
+   let load=loads.at(-1)
+   if(!load||shop!==load.shop||kg+load.kg>room||volume+load.volume>.25+1e-9){
+    load={kg:0,volume:0,earth:0,shop,parts:{}};loads.push(load)
+   }
+   const number=Math.max(1,Math.min(left,Math.floor((room-load.kg)/kg),Math.floor((.25-load.volume+1e-9)/volume)))
+   load.kg+=number*kg;load.volume+=number*volume
+   if(parcel)load.earth+=number*kg
+   load.parts[key]=(load.parts[key]||0)+number/n
+   left-=number
+  }
+ }
+ return loads
+}
+const fastening=kg=>4*Math.ceil(kg/SHOP.unit)
+export function heavyQuote(w,p){
+ if(!p||!Object.hasOwn(bills,p.kind))return {err:'invalid'}
+ const {kind,source=0}=p,shop=shopAt(w,source),{base,earth}=bills[kind]
+ const part=source?Object.fromEntries(Object.entries(shopKit(kind)).map(([k,n])=>['unit_'+k,n])):base
+ const parts={...part,...earth},rows={},missing=[]
+ let imported=0,cr=0,kg=0
+ for(const [k,n] of Object.entries(parts)){
+  rows[k]=row(w,k,n,shop)
+  if(rows[k].stock<n)missing.push(k)
+  if(freight[k]){
+   imported+=n*freight[k].mass
+   cr+=n*w.economy.prices[k]
+  }else kg+=n*(metalMass[k]||SHOP.unit)
+ }
+ const err=w.tip?'down':source&&!shop?'missing':location(w,p)
+ const {room,builderKg}=crew(w),loads=crates(parts,room)
+ const r=lead(w),model=vehicle(r),mass=(r?vehicleMass(r):model.mass)+builderKg
+ const site=stand(post(p)),pick=shop?stand(shopOutlet(shop)):dock
+ let travel=0,kwh=0,handling=0
+ const motion=new Map()
+ function leg(a,b,load){
+  if(!motion.has(load))motion.set(load,roadPoint(model,mass+load,0,w.realism.drive))
+  const {speed,watts}=motion.get(load),seconds=distance(a,b)/speed
+  travel+=seconds;kwh+=seconds*watts/3.6e6
+ }
+ for(const load of loads){
+  if(load.shop)leg(dock,pick,0)
+  leg(load.shop?pick:dock,site,load.kg);leg(site,dock,0)
+  handling+=(12+fastening(load.kg)+(load.shop?4:0))*armTime(w)
+ }
+ kwh=(kwh+.46*handling/3600)/EFF
+ const eta=travel+handling+kwh*3600/CHARGER
+ return {err,parts,rows,missing,kg:kg+imported,imported,cr,trips:loads.length,eta,kwh}
+}
+export function heavyBuildCommand(w,p,send){
+ if(!p||typeof p!=='object')return 'invalid'
+ if(p.work==='build'){
+  const q=heavyQuote(w,p)
+  if(q.err)return q.err
+  const {kind,x,y,source=0}=p
+  ;(w.heavy??=[]).push({id:w.uid++,kind,x,y,a:0,source,parts:q.parts,kg:q.kg,installed:{},
+   installedKg:0,ready:false,phase:'queued',ordered:w.t,progress:0,wait:''})
+ }else{
+  const t=shopAt(w,p.id)
+  if(!t)return 'missing'
+  if(p.work==='feed'){
+   if(!Number.isFinite(p.kg)||p.kg<=0||p.kg>SHOP.life)return 'range'
+   if(p.material!=null&&!['feed','tailings'].includes(p.material))return 'invalid'
+   if(p.kg>(p.material==='feed'?w.feed-w.packedFeed:w.tailings))return 'feed'
+   if(t.feedOrder)return 'busy'
+   t.feedOrder=p.kg;t.material=p.material||'tailings'
+  }else if(p.work==='refit'){
+   if(t.job||t.refit)return 'busy'
+   if(w.equipment.earthLiner<2)return 'stock'
+   t.refit=true
+  }else{
+   const err=shopCommand(t,p)
+   if(err)return err
+  }
+ }
+ w.span=null
+ if(!w.lineWork)dispatchHeavy(w,send)
+ return ''
+}
+function assign(w,t,send){
+ const work=t.ready?t.refit?'refit':'feed':'build'
+ const source=work==='build'?shopAt(w,t.source):null
+ if(work==='build'&&t.source&&!source)return 'missing'
+ const bin=work==='build'?t.parts:work==='refit'?{earthLiner:2}:{[t.material]:t.feedOrder}
+ for(const [k,n] of Object.entries(bin))if((k==='tailings'?w.tailings:k==='feed'?w.feed-w.packedFeed:row(w,k,n,source).stock)<n)return 'stock'
+ if(!collectorFree(w))return 'rover'
+ const {room,who,builderKg}=crew(w)
+ if(!w.equipment.rails||who==null||room<1)return 'builder'
+ const parts=Object.fromEntries(Object.entries(bin).filter(([k])=>!section(k)))
+ const feed=work==='feed',point=feed?shopInlet(t):post(t)
+ const count=feed?Math.ceil(t.feedOrder/room):0
+ const loads=feed?Array.from({length:count},(_,i)=>{
+  const kg=Math.min(room,t.feedOrder-i*room)
+  return {kg,volume:kg/SOIL.rho,earth:0}
+ }):crates(bin,room)
+ if(loads.some(l=>l.kg>room||l.volume>.25+1e-9))return 'builder'
+ const bays=loads.map(l=>({...point,heavy:true,access:feed?1:2,kg:l.kg,loads:[l],parts:l.parts,
+  ...(l.shop?{source:stand(shopOutlet(source))}:{}),seconds:feed?1:fastening(l.kg)}))
+ if(work==='build'&&location(w,t))return 'site'
+ if(!townStand(w,bays[0]))return 'route'
+ const q={bays,who,builderKg,kg:loads.reduce((s,l)=>s+l.kg,0),parts,trips:bays.length,joules:0}
+ const fe=t.material==='feed'?14:w.tailingsFe
+ const err=startTown(w,{kind:'heavy',work,id:t.id,x:t.x,y:t.y,fe},send,q)
+ if(err)return err
+ if(work==='build'){t.phase='assemble';t.started=w.t}
+ return ''
+}
+export function dispatchHeavy(w,send){
+ if(w.tip||w.lineWork)return
+ for(const t of w.heavy)if(t.phase==='queued'||t.ready&&(t.feedOrder||t.refit)){
+  t.wait=assign(w,t,send)
+  if(w.lineWork)break
+ }
+}
+// The hoist only assigns this load. The shop bins stay full until the
+// collector has actually stopped below the travelling crane.
+export function takeSections(w,j,b){
+ const t=w.heavy.find(a=>a.id===j.plan.id)
+ const from=shopAt(w,t.source)
+ if(!from||from.broken||Object.entries(b.parts).some(([k,n])=>from.stock[section(k)]<n))return false
+ for(const [k,n] of Object.entries(b.parts))from.stock[section(k)]-=n
+ return true
+}
+export function acceptHeavy(w,j,b){
+ const t=w.heavy.find(a=>a.id===j.plan.id)
+ const last=j.bays.length===1
+ if(j.plan.work==='feed'){
+  shopReceive(t,b.kg,j.plan.fe)
+  t.feedOrder=last?0:t.feedOrder-b.kg
+ }else if(j.plan.work==='refit'){
+  t.spares=(t.spares||0)+b.kg
+  if(last){t.spent+=t.spares;t.spares=0;t.anode=1;t.refit=false}
+ }else{
+  for(const [k,n] of Object.entries(b.parts))t.installed[k]=(t.installed[k]||0)+n
+  t.installedKg+=b.kg;t.progress=t.installedKg/t.kg
+  if(last){
+   t.ready=true;t.phase='ready';t.commissioned=w.t
+   if(t.kind==='shop')initializeShop(t)
+   else initializeChassis(t)
+  }
+  w.rev++
+ }
+}

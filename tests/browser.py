@@ -247,6 +247,28 @@ with sync_playwright() as sw:
     at_speed(1000)
     page.keyboard.press('Space')
     assert '一時停止' in page.locator('#elapsed').inner_text()
+    # A site choice is a draft. It must not enqueue work or change the view.
+    click('fleet')
+    click('heavy')
+    desk = page.locator('#heavyDesk')
+    assert desk.locator('.parkNav [data-heavy]').count() == 3
+    assert desk.locator('select').count() == 2
+    assert desk.locator('input[type=number]').count() == 2
+    assert desk.locator('.heavyBill tbody tr').count() == 9
+    assert '1,420 kg' in desk.inner_text()
+    desk.locator('select[name=kind]').select_option('excavator')
+    assert desk.locator('.heavyBill tbody tr').count() == 10
+    assert '1,602 kg' in desk.inner_text()
+    assert desk.locator('[data-heavy=order]').is_disabled()
+    desk.locator('[name=x]').fill('25')
+    desk.locator('[name=y]').fill('25')
+    assert desk.locator('[data-heavy=order]').is_enabled()
+    click('supply')
+    assert '重機の計画に 84 個' in page.locator('#parkNeed-pack').text_content()
+    click('back')
+    assert desk.locator('[name=x]').input_value() == '25'
+    assert not page.evaluate("JSON.parse(localStorage.getItem('lrfs40.world')).heavy.length")
+    click('close')
     # Explicitly enable the legacy interruptions tested below.
     click('menu')
     click('settings')

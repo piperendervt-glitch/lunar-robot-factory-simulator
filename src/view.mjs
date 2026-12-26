@@ -30,7 +30,7 @@ import {ground,terrainDelta,terrainNodes,clamp,cell,G,track,HOME,BAY,PLANT,freig
 import {builderHome} from './builder-berths.mjs'
 import {crossDrive,CLEAR} from './carriage.mjs'
 import {lampIntensity} from './lighting.mjs'
-import {SCALE,eachNode,changedNodes,groundRev,inField} from './terrain.mjs'
+import {SCALE,eachNode,changedNodes,groundRev,inField,lastEdit} from './terrain.mjs'
 import {pressureChanges} from './sim-bridge.mjs'
 import {ejectaSample} from './impact.mjs'
 import {pack as packGeometry,scoopAt,boomAt,updateNormals} from './assemblies.mjs'
@@ -210,7 +210,9 @@ import {opaque} from './ray-scene.mjs'
 import {distantRelief,surveyNormals,terrainSurvey} from './winter-relief.mjs'
 import {winterView} from './winter-view.mjs'
 import {parkView} from './park-view.mjs'
+import {heavyView,chassisPose} from './heavy-view.mjs'
 import {parkClimb,parkRack} from './park-pose.mjs'
+import {cabOrigin} from './heavy-seat.mjs'
 import {lineView} from './line-view.mjs'
 import {townView} from './town-view.mjs'
 import {openTrench} from './underground-view.mjs'
@@ -362,7 +364,7 @@ function landscape(s){
  const distant=distantRelief(terrain),stones=stoneField(s,relief,sunlight,layers)
  const drawn=(x,y)=>Math.max(Math.abs(x-ox),Math.abs(y-oy))<=48?
   drawnHeight(p,x-ox,y-oy):support(x,y,ground(x,y))
- let field=null,version,edited=new Set(),craters=0
+ let field=null,version,edited=new Set(),craters=0,workRev=0
  function reshape(w,goal,density,wide,eye,soft,enhanced){
   photoFlag(groundMat,'PHOTO_TILES',!!(enhanced&&soilReady&&layers.value))
   photoFlag(stones.material,'PHOTO_TILES',!!groundMat.defines.PHOTO_TILES)
@@ -377,7 +379,7 @@ function landscape(s){
    centre(x,y,next)
    field=null;edited.clear()
   }
-  distant(wide,ox,oy)
+  distant(wide,ox,oy,w)
   slot.update(w.driver)
   const trench=openTrench(w.lineWork)
   cut.value.set(trench?.x||0,trench?.y||0,trench?1:0)
@@ -391,7 +393,10 @@ function landscape(s){
   // Worker replies replace the terrain record after every cut, but keep the
   // same height field. Only a different field or impact needs the full mesh.
   const known=field&&field.dz===w.terrain.dz?changedNodes(w.terrain,version):null
-  const rebuild=hits!==craters||hits&&w.terrain!==field&&!known
+  const works=w.terrain.workRev||0,large=works!==workRev||works&&(!field||w.terrain.dz!==field.dz)
+  const patch=large&&field&&field.dz===w.terrain.dz&&lastEdit(w.terrain,version)
+  const rebuild=hits!==craters||hits&&w.terrain!==field&&!known||large&&!patch
+  workRev=works
   const local=known&&!rebuild
   field=w.terrain;version=field.rev;craters=hits
   const active=local?edited:new Set(),dirty=new Set()
@@ -414,10 +419,23 @@ function landscape(s){
    normals();upload(0,p.count-1)
    return
   }
+  if(patch){
+   const {x,y,radius}=patch
+   // The fine grid has fixed strides. A change on a stretched row
+   // needs real triangle normals, including the transition to the rings.
+   if(Math.max(Math.abs(x-ox),Math.abs(y-oy))+radius>=12.8){
+    for(let i=0;i<p.count;i++)
+     if(Math.abs(p.getX(i)-x)<=radius&&Math.abs(p.getY(i)-y)<=radius)refresh(i)
+    normals();upload(0,p.count-1)
+    return
+   }
+   for(let j=Math.ceil((y-oy-radius)*SCALE);j<=(y-oy+radius)*SCALE;j++)
+    for(let i=Math.ceil((x-ox-radius)*SCALE);i<=(x-ox+radius)*SCALE;i++)refresh(mid+i+(mid-j)*N)
+  }
   eachNode(local?known:w.terrain.dz,(a,b,dz)=>{
    if(Math.abs(a-ox*SCALE)>13*SCALE||Math.abs(b-oy*SCALE)>13*SCALE)return
    const i=mid+a-ox*SCALE+(mid-b+oy*SCALE)*N
-   lift(i,hits?terrainDelta(a/SCALE,b/SCALE,w):dz)
+   lift(i,hits||works?terrainDelta(a/SCALE,b/SCALE,w):dz)
    active.add(i)
   })
   if(!local)for(const i of edited)if(!active.has(i))refresh(i)
@@ -1114,6 +1132,7 @@ export function view(canvas){
  const drawReactor=reactorView({scene,add,make:fixedPart,group3,label,metal})
  const drawWinter=winterView({scene,base,add,make,group3,label,faceNormal,metal,...optics})
  const drawPark=parkView({scene,metal,looseSoil,base,support})
+ const drawHeavy=heavyView({scene,metal,looseSoil,support})
  const drawLines=lineView(scene,metal,soil,base)
  const portHardware=spaceportView(scene,metal,shipLevel)
  const drawDriver=driverView(scene,metal),drawReceivers=receiverView(scene,metal)
@@ -1587,7 +1606,7 @@ export function view(canvas){
    const rest=()=>[v[0]-.014,v[1],v[2]+.59]
    let p=rest()
    if(ride){
-    v=[-.22,0,.82+parkRack(ride)]
+    v=[-.22,0,.82+parkRack(ride,w.lineWork)]
     const job=w.lineWork,truck=hand&&fleet[w.rovers.indexOf(ride)]
     if(truck){
      stance(truck,ride,ride.x,ride.y,ride.a)
@@ -1813,7 +1832,7 @@ export function view(canvas){
    }
    if(f.bridge){
     f.bridge.visible=laying
-    f.bridge.position.z=parkRack(r)
+    f.bridge.position.z=parkRack(r,w.lineWork)
    }
    const payload=laying&&r.load-(w.lineWork?.builderKg??w.lines.find(l=>l.id===w.lineWork?.id)?.builderKg??60)
    const podWrist=podHandling(w,f,r,road)
@@ -2046,6 +2065,7 @@ export function view(canvas){
    u.subject={x:goal.x,y:goal.y,z:goal.z}
    if(u.pan)goal.add(V(u.pan.x,u.pan.y,u.pan.z||0))
   }
+  let cabFrame
   if(__QA__&&u.focus)goal=V(...u.focus)
   if(land){
    if(u.helmet){
@@ -2056,6 +2076,14 @@ export function view(canvas){
    if(u.observe==='rim')goal=V(8,-7,road(8,-7)+1.4)
    if(u.observe==='rover'&&fleet[w.camera])goal=fleet[w.camera].o.localToWorld(V(.243,.35,1.125))
    if(u.observe==='mast'&&science)goal=science.localToWorld(V(0,0,.522))
+   if(u.observe==='heavy'){
+    const t=w.heavy?.find(t=>t.id===u.heavyCab?.id)
+    if(t){
+     cabFrame=chassisPose(t,road,support).frame
+     goal=V(...cabOrigin).applyMatrix4(cabFrame)
+     a-=Math.PI/2
+    }
+   }
    sun.position.sub(sun.target.position).add(goal)
    sun.target.position.copy(goal)
   }
@@ -2080,6 +2108,7 @@ export function view(canvas){
   // there on, so even the zenith never requires a camera underground.
   const fixed=land&&u.observe
   const forward=V(-Math.sin(a)*Math.cos(b),Math.cos(a)*Math.cos(b),-Math.sin(b))
+  if(cabFrame)forward.transformDirection(cabFrame)
   const orbit=land?Math.max(0,b):b
   let eye=goal.clone().addScaledVector(V(Math.sin(a)*Math.cos(orbit),-Math.cos(a)*Math.cos(orbit),Math.sin(orbit)),dist)
   if(fixed){
@@ -2098,6 +2127,7 @@ export function view(canvas){
   drawLander(cam.position,detailedSurface?density:0,w,t,road)
   cam.up.set(0,0,1)
   if(land&&b<0)cam.up.set(-Math.sin(a)*Math.sin(b),Math.cos(a)*Math.sin(b),Math.cos(b))
+  if(cabFrame)cam.up.transformDirection(cabFrame)
   cam.lookAt(aim)
   const wide=land
   cam.far=wide?13000:1400
@@ -2108,6 +2138,7 @@ export function view(canvas){
   reshape(w,land?goal:{x:0,y:0},density,wide,cam.position,u.graphics?.soft,detailedSurface)
   drawLines(land?w:null,land&&!fixed&&!u.clean?u.linePreview:null,cam.position,road)
   drawPark(land?w:null,cam.position,road,direction,density,workers,fleet)
+  drawHeavy(land?w:null,cam.position,road,density,particleShare,dust.material,fleet)
   drawDriver(land?w:null,cam.position,road,goal,graphics)
   drawReceivers(land?w:null,cam.position,road)
   drawPods(land?w.ryuguLog?.landings?.filter(p=>podOnGround(p)&&

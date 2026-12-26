@@ -64,6 +64,8 @@ const labels={
  belt:['Conveyor','搬送ベルト'],coil:['Coil winder','コイル巻線機'],fab:['Robot works','ロボット組立機'],mill:['Extra sieve','追加ふるい分け機']
 }
 export function loadLabel({id,kind},D){
+ if(kind==='shop')return D('Heavy shop','重工場')+' #'+id.slice(4)
+ if(kind==='heavyCharge')return D('Heavy equipment charger','重機の充電器')+' #'+id.slice(11)
  if(id==='parkBuild')return D('Solar park · builder and winch','太陽光発電所・結合ロボットと巻き上げ機')
  if(kind==='builder')return D('Builder ','結合ロボット ')+builderLabel(+id.slice(7))
  if(kind==='rover')return D('Mining rover ','採掘ローバー ')+String(1+Number(id.slice(5))).padStart(2,'0')

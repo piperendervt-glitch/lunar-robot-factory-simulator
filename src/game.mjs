@@ -139,6 +139,7 @@ import {PRELUDE,flightFrame} from './opening.mjs'
 import {planner} from './planner.mjs'
 import {mountWinter} from './winter-ui.mjs'
 import {mountPark,parkSchedule,parkImportNotes} from './park-ui.mjs'
+import {mountHeavy,heavyImportNotes,heavyDriving} from './heavy-ui.mjs'
 import {parkApproach} from './park-parts.mjs'
 import {beginTrial,recordInput} from './winter-trial.mjs'
 import {siteLabel} from './winter-record.mjs'
@@ -600,7 +601,7 @@ const fieldDesk=workDesk($('ryWork'),$('ryTarget'),{D,button,duration,note,ui,re
 }})
 $('game').insertAdjacentHTML('beforeend','<aside id="firstSteps" hidden></aside><aside id="orderQueue" class="panel" hidden></aside><div id="dragBox" hidden></div><div id="hoverHint" hidden></div><section id="fieldMenu" class="panel" hidden></section>')
 let visibleObjects=[],arrival,lastProjection
-let parkDesk
+let parkDesk,heavyDesk
 const estimateTrip=tripReader(workerSource)
 let tripOrder=0
 const atlas=createAtlas($('mini'),{
@@ -722,6 +723,13 @@ function mode(m,reset=false,focus=true){
  }
  if(u.observe){
   delete u.ryugu
+  if(u.heavyCab){
+   const {id}=u.heavyCab
+   delete u.heavyCab
+   const err=command(w,'heavy',[{work:'stop',id}])
+   if(err)note(txt(err))
+   else save()
+  }
   if(u.observe==='eva'){
    releaseWalk()
    delete u.helmet
@@ -734,7 +742,7 @@ function mode(m,reset=false,focus=true){
  }
  if(reset){delete u.pan;delete u.inspectFocus;delete u.follow;Object.assign(u,{az:.4,alt:.48,dist:21})}
  else if(u.subject){u.inspectFocus={...u.subject};delete u.follow}
- delete u.selected;delete u.lineDraft;delete u.linePreview;assignment=false
+ delete u.selected;delete u.lineDraft;delete u.linePreview;delete u.heavyFocus;assignment=false
  delete u.town;delete u.buildPreview
  delete u.detached;delete u.buildDetails
  delete u.supply;delete u.service;delete u.truck;delete u.impact;delete u.port;delete u.rack;delete u.outpost
@@ -767,7 +775,7 @@ function look(key){
   index=+key;source='rover';angle=Math.PI/2-w.rovers[index].a;height=.14
  }else return
  dialog('')
- if(!u.observe)mode('base')
+ if(!u.observe||u.heavyCab)mode('base')
  if(source!=='rover')index=-1
  if(index!==w.camera||w.radio?.queue.some(p=>p.cmd==='camera')){command(w,'camera',[index],index>=0?index:null);save()}
  Object.assign(u,{observe:source,az:-angle,alt:-height,fov,snap:true})
@@ -1250,6 +1258,9 @@ function readout(){
   if(u.observe==='eva'){
    const v=u.helmet
    html('finder',evaButtons(w,ui(),true)+groupHelmet(v))
+  }else if(u.observe==='heavy'){
+   const t=w.heavy?.find(t=>t.id===u.heavyCab.id)
+   html('finder',t?heavyDriving(t,u.heavyCab,ui()):button('resetCam',D('Back to base','基地へ')))
   }else if(u.observe.startsWith('ryugu')){
    const m=w.ryuguReport?.mission,panelHidden=$('ryWork').hidden
    html('finder',button('resetCam',D('Moon','月面に戻る'))+viewLinks(ui())+
@@ -1356,7 +1367,7 @@ function readout(){
   D('Point beside a frame · Click to place · Esc to exit','フレームのそばにマウスを動かす　クリックで設置　Esc で終了'):
   drive?['up','left','down','right'].map(key).join('')+D(' · Drive　Left · Move menu　Right · Dig / unload　',' で運転　左で移動メニュー　右で掘る・降ろす　')+key('atlas')+D(' · Map',' 地図'):'')
  $('trail').hidden=!!u.selected||(!drive&&!build)||!!u.gradePick
- $('joy').hidden=!drive||!!w.tip||onSupplyRun(r)&&!steerStalled(r)
+ $('joy').hidden=!u.heavyCab&&(!drive||!!w.tip||onSupplyRun(r)&&!steerStalled(r))
  $('mini').hidden=!!(u.gradePick||u.observe||w.tip||build||u.town||u.lineDraft)
 }
 function markers(cam){
@@ -1560,9 +1571,15 @@ function focusImpact(h){
  mode('base',true)
  Object.assign(u,{impact:h,snap:true,az:.55,alt:w.t>h.t+10?.96:.33,dist:h.radius*3.25})
 }
+function projectNotes(){
+ const notes=parkImportNotes(w,u.parkDraft,D)
+ for(const [key,text] of Object.entries(heavyImportNotes(w,u.heavyDraft,D)))
+  notes[key]=notes[key]?notes[key]+' · '+text:text
+ return notes
+}
 // Keep the player's manifest and focus intact while stock and work change.
 function updateParkSupply(){
- const notes=parkImportNotes(w,u.parkDraft,D)
+ const notes=projectNotes()
  const capacity=input=>{
   const full=fittingSlots(w,input.name)<=0
   input.readOnly=full
@@ -1592,7 +1609,7 @@ function updateParkSupply(){
  }
 }
 function supplyPanel(){
- const notes=parkImportNotes(w,u.parkDraft,D)
+ const notes=projectNotes()
  if(w.order){
   const f=w.order,q=shippingQuote(w,f.tier,f.items,null,f.roverSpecs??f.roverSpec)
   const park=Object.entries(notes).map(([k,text])=>
@@ -1623,7 +1640,7 @@ function supplyPanel(){
   title+'</summary><small>'+hint+'</small>'+parts.map(row).join('')+'</details>':''
  const extras=section('vitamins',available.filter(([k])=>Object.hasOwn(vitamins,k)),D('Precision parts','月で作った機械の地球製部品'),
   D('Mining rovers deliver each kit to the hopper. Quantities are whole packs.','採掘ローバーがホッパーまで運びます。数量は梱包単位です。'))+
-  section('townCargo',available.filter(([k])=>Object.hasOwn(townCargo,k)),D('Habitat, solar park & electronics','居住区・太陽光発電所・電子機器'),
+  section('townCargo',available.filter(([k])=>Object.hasOwn(townCargo,k)),D('Habitat, solar park, heavy equipment & electronics','居住区・太陽光発電所・重機・電子機器'),
    D('One rigid ring per bay. Reserve oxygen and water before filling.','各区画に剛体枠が1個必要です。充填前に酸素と水を備蓄してください。'))+
   section('fittings',available.filter(([k])=>!Object.hasOwn(vitamins,k)&&!Object.hasOwn(townCargo,k)),D('Deck equipment','船上設備を追加'),
    D('Mining rovers bring the crates and install each complete set.','採掘ローバーが分割貨物を運び、全箱がそろうと据え付けます。'))
@@ -1798,6 +1815,7 @@ function dialog(k,returning=false){
  const chosen=k==='production'&&root?[...root.querySelectorAll('#seedDesk select[id]')].map(({id,value})=>[id,value]):[]
  if(k!==modal){
   if(modal==='park'){parkDesk?.dispose();parkDesk=null}
+  if(modal==='heavy'){heavyDesk?.dispose();heavyDesk=null}
   if(k&&modal&&!returning&&root){
    const prior=historyStack.findIndex(v=>v.modal===k)
    if(prior>=0)historyStack.splice(prior)
@@ -1942,6 +1960,9 @@ function contents(k){
  }else if(k==='park'){
   title=D('Solar park','太陽光発電所')
   s='<div id="parkDesk"></div>'
+ }else if(k==='heavy'){
+  title=D('Heavy equipment','重機')
+  s='<div id="heavyDesk"></div>'
  }else if(k==='winter'){
   title=D('Winter and power planning','越冬と電力の計画')
   s='<div id="winterDesk"></div>'
@@ -2104,6 +2125,7 @@ function contents(k){
 
   s+='</details>'
  }
+ if(k==='fleet'||face==='easy'&&k==='catalog')s=button('heavy',ico('drive')+D('Heavy equipment','重機'))+s
  if(page)s=faces(face,ui())+s
  const heading='<h2>'+title+'</h2>',supply=face!=='easy'&&(k==='supply'||k==='survey'||k==='catalog')
  return {surveyPanel,page:'<section class="modal"><div class="'+(supply?'shippingTitle':'spread')+'">'+(historyStack.length?button('back',ico('back')+D('Back','戻る')):'<span class="bolts" aria-hidden="true"></span>')+(supply?heading:'')+
@@ -2135,6 +2157,22 @@ function show(k,same,sections,position,chosen){
   if(position&&page)page.scrollTop=position
  }
  if(onEasy())return
+ if(k==='heavy'){
+  heavyDesk?.dispose()
+  heavyDesk=mountHeavy($('heavyDesk'),w,u.heavyDraft??={},ui(),{
+   issue(p){
+    invalidateBatch()
+    const err=command(w,'heavy',[p])
+    if(!err)save()
+    refreshDisplay();readout()
+    return {err,w}
+   },
+   task(p,e){
+    if(u.mode!=='drive')return D('Select a rover to send a task.','作業を指示するにはローバーを選択します。')
+    dialog('');surfaceTap(p,e,true)
+   }
+  })
+ }
  if(k==='park'){
   parkDesk?.dispose()
   parkDesk=mountPark($('parkDesk'),w,u.parkDraft??={},ui(),{workerSource,
@@ -2226,6 +2264,7 @@ function followWindow(){
  const k=modal,start=performance.now()
  if(!k||held()||world.t===shown.t||start-shown.at<shown.wait||$('modal').matches(':active'))return
  if(k==='park'){parkDesk?.refresh(w);shown=drawn(start);return}
+ if(k==='heavy'){heavyDesk?.refresh(w);shown=drawn(start);return}
  if(onEasy()){}
  else if(k==='supply'){
   // Switch between the form and the countdown on launch or touchdown.
@@ -2465,15 +2504,30 @@ function samplePilot(){
  const input={drive:p.mode==='D'?0:axis('KeyW','KeyS'),turn:axis('KeyA','KeyD'),tool:axis('KeyF','KeyR'),grip:!!keys.KeyE}
  if(p.lastInput||input.drive||input.turn||input.tool||input.grip)directInput(input)
 }
+// Send only input changes. Releases and stop commands travel over the same
+// link as acceleration, so the displayed vehicle can still be moving.
+function sampleHeavy(x=0,y=0,cab=u.heavyCab){
+ const packet={work:'drive',id:cab.id,throttle:clamp(y,-1,1),turn:clamp(-x,-1,1),lift:cab.lift,spin:cab.spin}
+ const code=JSON.stringify(packet)
+ if(cab.last===code)return ''
+ cab.last=code
+ const err=command(w,'heavy',[packet])
+ if(!err)simulation.invalidate()
+ return err
+}
 function remotePacket(){
  if(!world||u.intro<9)return null
  const p=world.teleop
  if(p.active)return {...pilotFrame(p,world.t),ja,stereo,spacing:p.spacing,onMode:setPilotMode,onInput:directInput,onResume:()=>directInput({resume:true})}
- if(w!==world&&world.downlink)return {...externalFrame(world.downlink,world.t,propagation(p)),ja,
+ if(w!==world&&world.downlink)return {...externalFrame(world.downlink,world.t,propagation(p)),ja,cab:u.heavyCab?.id,fov:u.fov,
   report:{...world.downlink.report,realism:w.realism},pan:u.pan,inspectFocus:u.inspectFocus,preview:u.mode==='build'?u.preview:null,frames:p.frames,az:u.az,alt:u.alt,dist:u.dist}
  return null
 }
 function drawFrame(dt,prepare=false){
+ if(u.heavyFocus!=null){
+  const t=w.heavy?.find(t=>t.id===u.heavyFocus)
+  if(t)u.inspectFocus={x:t.x,y:t.y,z:(t.z??ground(t.x,t.y,w))+(t.kind==='shop'?3.5:1.5)}
+ }
  if(u.observe?.startsWith('ryugu')){
   const r=w.ryuguReport,m=r?.mission
   if(m)u.ryugu={ja,edgePan,...fieldDesk.display(m,w.t),t:m.phase==='surface'?w.t:Math.min(w.t,(m.phase==='back'||m.phase==='home'?m.back:m.out).end)}
@@ -2559,6 +2613,7 @@ function selectRover(i,focus=true){
  mode('drive',false,focus)
 }
 function chooseObject(obj,focus=false){
+ if(obj?.kind==='heavy'){dispatch('heavy:'+obj.id);return}
  if(obj?.kind==='samplePod'){dispatch('pods:'+obj.id);return}
  const id=machineId(obj)
  if(id?.startsWith('rover'))return selectRover(+id.slice(5),focus)
@@ -2986,6 +3041,45 @@ function driveButtons(cmd,value,key){
  const vehicle=w?.rovers[u.rover]
  let err=''
  if(cmd==='helm'||cmd==='rover')selectRover(cmd==='helm'?u.rover:+value)
+ else if(cmd==='heavyView'||cmd==='heavyDrive'){
+  const t=w.heavy?.find(t=>t.id===+value)
+  if(!t)return finish('missing')
+  const shop=t.kind==='shop'
+  if(cmd==='heavyView'){
+   dialog('');mode('base',true)
+   Object.assign(u,{heavyFocus:t.id,dist:shop?33:17,az:.77+(t.a||0),alt:.32,snap:true})
+  }else{
+   if(!t.ready||shop||world.teleop.active||u.heavyCab)return finish('busy')
+   const restore={az:u.az,alt:u.alt,dist:u.dist,fov:u.fov,pan:u.pan,inspectFocus:u.inspectFocus,heavyFocus:u.heavyFocus}
+   const cab={id:t.id,lift:t.lift>.5?1:0,spin:0,restore}
+   err=sampleHeavy(0,0,cab)
+   if(!err){
+    dialog('');mode('base',true)
+    Object.assign(u,{heavyCab:cab,observe:'heavy',az:0,alt:.32,dist:24,fov:67,snap:true})
+    speed=1;warpEnd=null;save()
+   }
+  }
+ }
+ else if(cmd==='heavyTool'&&u.heavyCab){
+  const cab=u.heavyCab
+  if(value==='ahead')Object.assign(u,{az:0,alt:.32,fov:67})
+  else{
+   if(value==='lift')cab.lift=1-cab.lift
+   else{
+    const spin=value==='dig'?1:value==='dump'?-1:0
+    cab.spin=spin===cab.spin?0:spin
+   }
+   const [x,y]=steeringAxes()
+   err=sampleHeavy(x,y)
+   if(!err)save()
+  }
+ }
+ else if(cmd==='heavyExit'&&u.heavyCab){
+  const {id,restore}=u.heavyCab
+  mode('base',true)
+  Object.assign(u,restore)
+  return dispatch('heavy:'+id)
+ }
  else if(cmd==='menuOrder'){
   const point=u.menuPoint
   closeMenu()
@@ -3781,6 +3875,23 @@ function placeButtons(cmd,value,key){
 // Buttons that open a window, or go back to the last one.
 function windowButtons(cmd,value,key){
  if(cmd==='back')back()
+ else if(cmd==='heavy'){
+  const draft=u.heavyDraft??={}
+  if(value){draft.mode='list';draft.selected=+value}
+  if(atlas.open)atlas.toggle(false)
+  dialog('heavy')
+ }
+ else if(cmd==='supply'&&modal==='heavy'){
+  // The requested imports live in two cargo sections on the detailed
+  // manifest. Reveal them for this visit without changing menu defaults.
+  faceNow={page:'supply',face:'detail'}
+  dialog('supply')
+  for(const note of $('manifest')?.querySelectorAll('[data-park-part]')||[]){
+   const section=note.closest('details')
+   if(section)section.open=true
+   note.closest('[data-section="cargo"]').open=true
+  }
+ }
  else if(cmd==='solarPark'){
   const draft=u.parkDraft??={}
   if(value==='map'){
@@ -4035,6 +4146,16 @@ window.addEventListener('keydown',e=>{
   return
  }
  if(k===bindings.clean||u.clean&&k==='Escape'){clean(!u.clean);return}
+ if(u.heavyCab){
+  if(k==='Escape')dispatch('heavyExit')
+  else if(k===bindings.collect)dispatch('heavyTool:dig')
+  else if(k===bindings.unload)dispatch('heavyTool:dump')
+  else if(k===bindings.pause)dispatch('pause')
+  else if(k===bindings['m:base'])dispatch('m:base')
+  else if(k===bindings.lang)dispatch('lang')
+  else keys[k]=true
+  return
+ }
  if(u.helmet&&k==='KeyV'){dispatch('suit:visor');return}
  if(u.helmet&&k==='KeyR'){dispatch('suit:return');return}
  if((u.walk||u.helmet)&&['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight'].includes(k)){keys[k]=true;return}
@@ -4200,6 +4321,7 @@ function orbit(turn,tilt){
 }
 function displace(delta){
  if(!delta||!Number.isFinite(delta.x+delta.y))return
+ delete u.heavyFocus
  if(u.follow){
   u.inspectFocus=u.subject?{...u.subject}:{...w.rovers[u.rover]}
   delete u.follow
@@ -4378,6 +4500,11 @@ function playingExpedition(){
 function observingFast(){
  return speed>1&&speed<=10000&&u.observe?.startsWith('ryugu')
 }
+function steeringAxes(){
+ const x=joy[0]+Number(!!(keys[bindings.right]||keys.ArrowRight))-Number(!!(keys[bindings.left]||keys.ArrowLeft))
+ const y=joy[1]+Number(!!(keys[bindings.up]||keys.ArrowUp))-Number(!!(keys[bindings.down]||keys.ArrowDown))
+ return [x,y]
+}
 function controls(ticks,budget){
  ticks=warpTicks(ticks,world.t,warpEnd,stopOff.ryuguTime)
  if(u.helmet)walkInput()
@@ -4385,8 +4512,11 @@ function controls(ticks,budget){
   samplePilot()
   return {ticks,steer:[0,0],speed,off:stopOff,budget}
  }
- const x=joy[0]+Number(!!(keys[bindings.right]||keys.ArrowRight))-Number(!!(keys[bindings.left]||keys.ArrowLeft))
- const y=joy[1]+Number(!!(keys[bindings.up]||keys.ArrowUp))-Number(!!(keys[bindings.down]||keys.ArrowDown))
+ const [x,y]=steeringAxes()
+ if(u.heavyCab){
+  const err=sampleHeavy(x,y)
+  if(err)note(txt(err))
+ }
  const h=Math.max(1,Math.hypot(x,y)),a=Math.cos(u.az)/h,b=Math.sin(u.az)/h
  const steer=u.observe||u.mode!=='drive'||onSupplyRun(w.rovers[u.rover])&&!steerStalled(w.rovers[u.rover])?[0,0]:[x*a-y*b,y*a+x*b,u.rover]
  if(steer[0]||steer[1])steered={i:steer[2],at:performance.now()}

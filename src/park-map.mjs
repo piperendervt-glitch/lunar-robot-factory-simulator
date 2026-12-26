@@ -39,7 +39,7 @@ function shadow(g,w,t,F,az,el){
  g.restore()
 }
 
-export function parkMap(canvas,view,{D,pick,task,cursor}){
+export function parkMap(canvas,view,{D,pick,task,cursor,overlay}){
  const tile=raster(),g=canvas.getContext('2d')
  let frame,w,proposal=[],sel,trial,queued,preview,layer,layerKey
  const render=()=>{
@@ -114,6 +114,7 @@ export function parkMap(canvas,view,{D,pick,task,cursor}){
    const angle=(Math.atan2(preview.x-proposal[0].x,preview.y-proposal[0].y)/rad+360)%360
    label(angle.toFixed(1)+'°',x+6,y-10,aqua)
   }
+  overlay?.(g,F,{label,line})
   // The normal and shadow are opposite. North always stays at the top.
   const sx=W-42,sy=43
   g.beginPath();g.arc(sx,sy,36,0,Math.PI*2);g.fillStyle='#071725aa';g.fill()

@@ -85,7 +85,11 @@ const copy=w=>JSON.parse(JSON.stringify(w))
   assert.equal(at('inspect:rover:0'),0)
   const last=list.findLastIndex(row=>row.cmd.startsWith('inspect:'))
   assert.ok(list.slice(0,last+1).every(row=>row.cmd.startsWith('inspect:')))
-  for(const cmd of ['town:pod','kit:fab','item:core','rooms:0'])assert.ok(at(cmd)>last,cmd)
+  for(const cmd of ['town:pod','kit:fab','item:core','rooms:0','heavy'])assert.ok(at(cmd)>last,cmd)
+  assert.equal(list.find(row=>row.match.includes(ja?'大型掘削機':'large excavator'))?.cmd,'heavy')
+  const occupied=searchIndex({...w,heavy:[{id:801,kind:'excavator'}]},ui)
+  assert.deepEqual(occupied.filter(row=>row.match.includes(ja?'大型掘削機':'excavator')).map(row=>row.cmd),
+   ['inspect:heavy:801','heavy','item:drumDrive','item:drumBits'])
   assert.ok(list.find(row=>row.match.includes(ja?'ふるい':'sieve')).cmd==='inspect:equipment:sieve')
  }
 }

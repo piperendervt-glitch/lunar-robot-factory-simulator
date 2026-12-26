@@ -182,6 +182,34 @@ function hangingPanel(earth){
  }
 }
 const cargoDraw={
+ earthLiner:()=>{
+  ring(0,0,0,.18,.136,.18,ceramic)
+  for(const s of both)group([s*.06,0,.02],0,furnaceLead)
+ },
+ earthRectifier:()=>{
+  for(const s of both)group([.12*s,0,0],0,()=>heatSink(iron,11))
+  for(const y of [.08,.103])B(0,y,.064,.43,.012,.024,copper)
+ },
+ earthRoll:()=>{roller();group([.14,0,0],0,reducer)},
+ earthWelder:()=>{reel();group([.15,0,0],0,furnaceLead)},
+ earthPumps:()=>{for(const s of both)group([s*.12,0,0],0,valve)},
+ heavyControl:()=>{heatSink(alu,9);group([0,.105,0],0,harness)},
+ heavySeals:()=>{
+  for(let j=0;j<3;j++)ring(0,0,j*.018,.12,.098,.018,j===1?ceramic:dark)
+  group([.18,0,0],0,()=>ampoule(iron))
+ },
+ hubDrive:()=>{motor(false);group([0,0,.09],0,reducer)},
+ drumDrive:()=>{for(const s of both)group([s*.094,0,0],0,()=>motor(false))},
+ heavyActuator:()=>{
+  C(0,0,.14,.054,.28,iron)
+  C(0,0,.36,.027,.16,alu)
+  for(let j=0;j<7;j++)ring(0,0,.28+j*.017,.032,.027,.006,steel)
+  ring(0,0,.438,.045,.022,.038,steel)
+ },
+ drumBits:()=>{
+  B(0,0,0,.37,.08,.03,iron)
+  for(let j=-2;j<=2;j++)B(j*.075,-.062,.022,.048,.12,.026,alu,.005)
+ },
  earthArray:()=>hangingPanel(true),
  earthFeet:()=>{
   B(0,0,.01,.42,.42,.02,steel)

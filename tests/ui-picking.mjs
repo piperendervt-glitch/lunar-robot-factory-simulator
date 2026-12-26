@@ -4,8 +4,9 @@ import {tag,inspect} from '../src/selection.mjs'
 import {mapView} from '../src/map-view.mjs'
 import {remoteView,reportSymbols} from '../src/remote-view.mjs'
 import {presets} from '../src/manifest.mjs'
-import {init,quote} from '../src/sim.mjs'
+import {init,quote,advanceTicks,command} from '../src/sim.mjs'
 import {externalFrame} from '../src/earth.mjs'
+import {initializeChassis} from '../src/heavy.mjs'
 
 // Child meshes inherit a machine id. Overlapping machines, hidden parents,
 // invisible materials and the terrain occlusion limit all affect the hit.
@@ -28,6 +29,29 @@ import {externalFrame} from '../src/earth.mjs'
 }
 
 const items={...presets.standard.items,reactor:0,feed:30}
+// Independent clock edges for the command, lunar execution and telemetry.
+// A previously received cab fix must not change with the lunar chassis.
+{
+ const w=init({tier:'heavy',items,realism:{preset:'realistic'}})
+ const t=initializeChassis({kind:'excavator',id:231,x:-38,y:24,a:.4})
+ w.heavy.push(t);w.free=true
+ assert.equal(command(w,'heavy',[{work:'drive',id:231,throttle:1}]),'')
+ advanceTicks(w,30)
+ assert.equal(t.phase,'ready')
+ assert.equal(w.downlink.report.heavy?.length||0,0)
+ advanceTicks(w,30)
+ const initial=w.downlink.report.heavy[0]
+ assert.equal(initial.phase,'ready')
+ assert.equal(t.phase,'drive')
+ assert.ok(t.x>initial.x)
+ advanceTicks(w,60)
+ const received=w.downlink.report.heavy[0]
+ assert.equal(initial.x,-38)
+ assert.equal(received.phase,'drive')
+ assert.ok(initial.x<received.x&&received.x<t.x)
+ assert.ok(!Object.hasOwn(received,'path'))
+ assert.notEqual(received.controls,t.controls)
+}
 const world=init({tier:'heavy',items,realism:{preset:'realistic'}})
 const report={...world.downlink.report,realism:world.realism}
 const packet={...externalFrame(world.downlink,0,1.28),report,az:0,alt:.85,dist:7}
@@ -63,6 +87,11 @@ try{
  const at={x:rover.x,y:rover.y,z:rover.z+.35}
  const preview=quote(report,0,0)
  assert.equal(preview.err,'')
+ const excavator=initializeChassis({kind:'excavator',x:-38,y:24,z:.1,id:231,a:.4})
+ report.heavy=[excavator]
+ const symbol=reportSymbols(report).find(p=>p.type==='heavy')
+ assert.equal(symbol.id,231)
+ assert.deepEqual([symbol.width,symbol.depth],[10,4.5])
  const field=Object.getOwnPropertyDescriptor(report,'terrain')
  Object.defineProperty(report,'terrain',{get(){throw Error('external charts must not sample terrain')}})
  for(const map of [false,true]){
@@ -80,12 +109,15 @@ try{
   }
   assert.equal(click(at).kind,'rover')
   assert.equal(click(at).id,0)
+  assert.equal(click({...excavator,z:1.7}).kind,'heavy')
+  assert.equal(click({...excavator,z:1.7}).id,231)
   assert.equal(click(sample).kind,'site')
   assert.equal(click(sample).id,sample.id)
   assert.deepEqual(Object.keys(click(at,false,true)).sort(),['x','y'])
   assert.deepEqual(click(report.cells[0],true),{id:0})
   assert.deepEqual(click(preview.dest,true),{place:true})
  }
+ view.render({...packet,cab:231,fov:67,inspectFocus:excavator},.016)
  Object.defineProperty(report,'terrain',field)
  view.render({obs:packet.obs,mode:'A'},.016)
  assert.equal(view.pick(480,320,false),null)

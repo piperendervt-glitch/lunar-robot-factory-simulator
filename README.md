@@ -30,6 +30,7 @@ The 3D view needs WebGL 2 with HDR. Without them the game explains why and shows
 - Right-click the hopper to unload.
 - Select the sieve and switch it on. It separates the fine grains that the kiln sinters into parts.
 - Later, open **Power → Solar park** to compare shadows and build [rows of 34 m tracking arrays](docs/park67.md).
+- Open **Heavy equipment** to [build a 200 kW workshop, assemble an excavator and move soil](docs/heavy68.md).
 - See how [low sunlight reveals lunar soil, tracks and stones](docs/photo71.md) in the ground rendering comparison.
 - [Moon dust, footprints and glare](docs/photo74.md) compares ground detail, film response and rendering times across quality settings.
 - [Thermal blankets and exterior panels](docs/photo75.md) compares lander and building materials, visibility in shadow and rendering costs.
