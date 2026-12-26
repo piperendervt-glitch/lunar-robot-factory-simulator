@@ -10,6 +10,9 @@ import {position} from './line-physics.mjs'
 import {location} from './apron.mjs'
 import {podOnGround} from './town-space.mjs'
 import {standing} from './yards.mjs'
+import {sweepOnMap} from './heavy-clearance.mjs'
+import {heavySize} from './heavy-seat.mjs'
+import {sweepRadius} from './heavy.mjs'
 
 const pi=Math.PI,ink='#071520',cyan='#7ff9e6',yellow='#ffd282',white='#eef6fc'
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
@@ -70,10 +73,11 @@ export function soilStrips(w){
  return layer.strips
 }
 const number=n=>Math.abs(n)>=1000?(n/1000).toFixed(2)+' km':n.toFixed(1)+' m'
-const colors={ice:'#91eaff',sun:yellow,hopper:yellow,power:yellow,goal:yellow,rover:cyan,site:'#f8bc85',pin:'#ffc35f'}
+const colors={ice:'#91eaff',sun:yellow,hopper:yellow,power:yellow,goal:yellow,rover:cyan,site:'#f8bc85',pin:'#ffc35f',excavator:yellow}
 const lineColors={road:'#eeddad',rope:'#c8d2d9',pipe:'#6cc8ff',grid:yellow,rail:cyan}
 // Icons share the same shapes and colour as their legend entries.
 const shapes={
+ excavator:'M-4 -3H4V3H-4ZM-5 -7H5V-5H-5ZM-5 5H5V7H-5Z M-2 1L0 -1L2 1',
  rover:'M0 -8L6 6L0 3L-6 6Z',ice:'M0 -8L6 -1L5 4L0 7L-5 4L-6 -1Z M-4 0H4M0 -5V4',
  pad:'M-6 -3L-3 -6H3L6 -3V3L3 6H-3L-6 3Z M-3 0H3M0 -3V3',
  base:'M-7 5V-2L0 -7L7 -2V5Z M-2 5V0H2V5',
@@ -102,6 +106,12 @@ export function atlasSymbols(w,objects,D){
  for(const t of w.winter?.towers||[])add(t,'power',D('Solar tower ','太陽電池塔 ')+t.id,{kind:'tower',id:t.id})
  for(const t of w.park?.units||[])add(t,'power',D('Solar park ','太陽光発電所 ')+t.id+
   (t.fallen?D(' · Fallen',' · 倒壊'):t.ready?'':D(' · Under construction',' · 工事中')),{kind:'park',id:t.id})
+ for(const t of w.heavy||[])if(t.ready||t.installedKg){
+  const shop=t.kind==='shop'
+  const note=shop||!t.ready?'':' · '+D('Turning radius ','旋回半径 ')+sweepRadius.toFixed(2)+' m'
+  add(t,shop?'machine':'excavator',(shop?D('Heavy workshop','重工場'):D('Large excavator','大型掘削機'))+' #'+t.id+note,
+   {kind:'heavy',id:t.id},t.a||0)
+ }
  for(const s of w.sites)if(s.m>0)add(s,'site',D('Survey point ','調査地点 ')+s.id+' · '+s.m.toFixed(1)+' kg',{kind:'site',id:s.id})
  for(const l of w.lines||[])for(const cart of l.carts||[]){
   const p=position(l,cart.s)
@@ -234,6 +244,14 @@ function paint(g,f,w,patch,objects,D,index,mark,large,selection,hot){
   stroke((l.ready?points:old).map(px),lineColors[l.kind],Math.max(2,l.kind==='road'?z*1.6:2))
  }
  for(const p of [w.fission,...(w.winter?.towers||[]),...(w.park?.units||[])])if(p?.line?.length)stroke(p.line.map(px),yellow,1.4)
+ if(z>.5)for(const t of w.heavy||[])if(t.ready||t.installedKg){
+  const {width,depth}=heavySize(t)
+  g.save();g.translate(...px(t));g.rotate(angle-(t.a||0))
+  g.fillStyle='#071520aa';g.fillRect(-width*z/2,-depth*z/2,width*z,depth*z)
+  g.strokeStyle=white;g.lineWidth=1;g.strokeRect(-width*z/2,-depth*z/2,width*z,depth*z)
+  g.restore()
+  if(t.ready&&t.kind==='excavator')sweepOnMap(g,f,t)
+ }
  if(r?.goal){
   const pts=[r,...(r.path||[]),r.goal].map(px)
   stroke(pts,ink,4);stroke(pts,yellow,2.4,[6,3])
@@ -264,7 +282,7 @@ function paint(g,f,w,patch,objects,D,index,mark,large,selection,hot){
   const match=o=>o&&o.kind===s.obj?.kind&&o.id===s.obj.id
   const selected=s.obj?.kind==='rover'?selection.rovers.includes(s.obj.id):match(selection.object)
   if(match(hot)){g.strokeStyle=white;g.beginPath();g.arc(x,y,13,0,2*pi);g.stroke()}
-  const major=selected||edge||s.icon==='hopper'||s.icon==='ice'||s.icon==='sun'||s.icon==='power'
+  const major=selected||edge||s.icon==='hopper'||s.icon==='ice'||s.icon==='sun'||s.icon==='power'||s.obj?.kind==='heavy'
   const hidden=!selected&&!edge&&s.icon!=='rover'&&hits.some(h=>!h.hidden&&Math.hypot(h.x-x,h.y-y)<(large?21:13))
   hits.push({x,y,s,hidden})
   if(hidden)return

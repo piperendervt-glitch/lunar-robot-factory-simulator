@@ -139,6 +139,7 @@ import {PRELUDE,flightFrame} from './opening.mjs'
 import {planner} from './planner.mjs'
 import {mountWinter} from './winter-ui.mjs'
 import {mountPark,parkSchedule,parkImportNotes} from './park-ui.mjs'
+import {mountHeavy,heavyImportNotes,heavyDriving} from './heavy-ui.mjs'
 import {parkApproach} from './park-parts.mjs'
 import {beginTrial,recordInput} from './winter-trial.mjs'
 import {siteLabel} from './winter-record.mjs'
@@ -186,9 +187,10 @@ const ico=k=>'<svg class="ico" viewBox="0 0 24 24"><path d="'+path[k]+'"/></svg>
 const brand='<div class="brand">'+ico('logo')+'<div><strong>LUNAR</strong><small>ROBOT FACTORY SIMULATOR</small></div></div>'
 const button=(k,s,cls='',off=false,tt='')=>'<button data-key="'+k+'" class="'+cls+'" '+(off?'disabled ':'')+(tt?'aria-label="'+tt+'" title="'+tt+'"':'')+'>'+s+'</button>'
 const attr=(k,sel)=>k===sel?'sel':''
-import {loadMission,writeMission,storeMission,matchesSave} from './save.mjs'
+import {loadMission,writeMission,storeMission,matchesSave,storageTight} from './save.mjs'
 import {starts,trials,arrivals,startWorld} from './starts/index.mjs'
 import {vrCard,headsetPictures} from './vr-demo.mjs'
+import {excursionDesk} from './future-ui.mjs'
 import {debugMode} from './debug-mode.mjs'
 import {suitBreath,breathModes,breathHint} from './breath.mjs'
 import {clearAzimuth} from './clear-view.mjs'
@@ -197,18 +199,33 @@ const read=(k,d)=>{try{for(let v=SAVE_VERSION;v>=29;v--){const data=localStorage
 // A save of a developed base takes over 100 ms to write as text. While the
 // game runs, the simulation worker writes it. Every write made here is newer
 // than a text still on its way from the worker, which is then dropped.
-let saveSerial=0,saveDue=false,saveMs=0,savePacked=false
+let saveSerial=0,saveDue=false,saveMs=0,savePacked=false,lowStorage=false
+function storeWorld(value){
+ const key=prefix+'world'
+ // A failed setItem leaves the previous slot in place. Never delete
+ // it to make space, even when retrying a quota error in packed form.
+ localStorage.setItem(key,value)
+ try{lowStorage=storageTight(localStorage,key,value.length)}catch{}
+}
+function storageWarning(compact=false){
+ if(trialRun||stored&&!lowStorage)return ''
+ let warning
+ if(compact)warning=stored?D('Storage low','保存容量が残りわずか'):D('Save failed','保存できません')
+ else warning=stored?
+  D('Browser storage is nearly full. Saving may fail if even the compressed data no longer fits.','ブラウザーの空き容量が少なくなりました。データを詰めても入り切らない場合は保存できません。'):
+  D('Progress is unsaved. Existing saves are unchanged.','今回の進行は未保存です。保存済みの記録は変わりません。')
+ return '<em class="warning" role="status">⚠ '+warning+'</em>'
+}
 const write=(k,d)=>{
  if(developer&&k==='world')return false
  try{
-  const store=value=>localStorage.setItem(prefix+k,value)
   if(k==='world'){
    saveSerial++;saveDue=false
    const start=performance.now()
-   savePacked=writeMission(store,d)
+   savePacked=writeMission(storeWorld,d)
    saveMs=performance.now()-start
   }
-  else store(JSON.stringify(d))
+  else localStorage.setItem(prefix+k,JSON.stringify(d))
   return true
  }catch{return false}
 }
@@ -229,7 +246,7 @@ function openDeveloper(){
    loaded={source:SAVE_VERSION,world:base}
    resume();trialRun=true
    residentAction('helmet');u.az=VR_VIEW
-   applyGraphics(headsetPictures.smooth(),false)
+   selectProfile(headsetPictures.smooth(),false)
   },
   exit(){
    home();developer=null
@@ -248,7 +265,7 @@ async function lookForHeadset(){
 }
 function vrPicture(k){
  vrDemo.picture=k;write('vrPicture',k)
- applyGraphics(headsetPictures[k](),false)
+ selectProfile(headsetPictures[k](),false)
 }
 function startVRDemo(){
  vrDemo={picture:read('vrPicture','smooth')}
@@ -411,10 +428,15 @@ function resume(){
  w.fieldControl=w.free=true
  control=radioDesk(sound,true,voiceLanguage,w.operator)
  room.reset(control,w.operator);lost.resume(landedAt=performance.now())
- if(loaded.source<SAVE_VERSION&&write('world',w))write('migrated'+(SAVE_VERSION-1),true)
+ if(loaded.source<SAVE_VERSION){
+  stored=write('world',w)
+  if(stored)write('migrated'+(SAVE_VERSION-1),true)
+ }else try{lowStorage=storageTight(localStorage)}catch{}
  setFlight(PRELUDE,9)
  stage.rays?.renew()
- if(usesPhoto(u.graphics))queueGraphics()
+ // A developed yard has many visible material variants, even on High.
+ // Submit them together before the first frame waits on any one link.
+ if(usesPhoto(u.graphics)||w.heavy?.length||w.park?.units.length||w.landers.length)queueGraphics()
  refreshDisplay()
  control.observe(w)
  // Only a local mission may restore a live camera. The last received
@@ -617,7 +639,7 @@ const fieldDesk=workDesk($('ryWork'),$('ryTarget'),{D,button,duration,note,ui,re
 }})
 $('game').insertAdjacentHTML('beforeend','<aside id="firstSteps" hidden></aside><aside id="orderQueue" class="panel" hidden></aside><div id="dragBox" hidden></div><div id="hoverHint" hidden></div><section id="fieldMenu" class="panel" hidden></section>')
 let visibleObjects=[],arrival,lastProjection
-let parkDesk
+let parkDesk,heavyDesk
 const estimateTrip=tripReader(workerSource)
 let tripOrder=0
 const atlas=createAtlas($('mini'),{
@@ -650,6 +672,7 @@ try{
  surface.replaceWith(replacement)
  stage=mapView(replacement)
 }
+const tourDesk=excursionDesk(widget(),stage,H,dialog,home,()=>u.graphics)
 const productImages=installIcons(H,stage.iconRenderer,stage.iconHeap),hideProduct=catalogInput(H)
 function graphicsReason(){
  return stage.fallback?D('WebGL 2 or HDR unavailable · 2D map','WebGL 2 または HDR が使えないため地図表示'):
@@ -662,7 +685,8 @@ function preparationMessage(){
  const label=$('gPreparing')||$('viewPreparing')
  $('viewPreparing').hidden=true
  label.hidden=!preparingGraphics
- label.textContent=preparingGraphics?D('Preparing the photoreal view','写実の表示を準備しています'):''
+ label.textContent=!preparingGraphics?'':usesPhoto(u.graphics)?
+  D('Preparing the photoreal view','写実の表示を準備しています'):D('Preparing the base view','基地の表示を準備しています')
 }
 function queueGraphics(){
  // A new request replaces the old poller. Only the animation loop can
@@ -689,6 +713,9 @@ function applyGraphics(g,persist=true){
  $('graphicsAlert').hidden=!graphicsReason()
  if(persist&&!stage.fallback)write('graphics',g)
 }
+function selectProfile(g,persist){
+ applyGraphics({...g,filmTone:u.graphics.filmTone},persist)
+}
 applyGraphics(preferences(savedGraphics),false)
 // A saved profile starts with the previous lighting. Prepare the switch in
 // the background once the trees of the loaded base are built.
@@ -701,14 +728,14 @@ function canMeasure(now){
  if(!pacer.measuring)return true
  if(inFlight()||preparingFlight)return false
  firstSurface??=now
- return soilReady||now-firstSurface>4000
+ return soilReady&&!stage.surfacePending||now-firstSurface>4000
 }
 if(!stage.fallback&&!manual&&!savedGraphics)measureGraphics()
 const display={
  choose(level,ms,frames,warmup){
   if(__QA__)performance.mark('surface graphics measured',{detail:{firstSurface,warmup,frames,ms,level}})
   slow=ms>100
-  applyGraphics(preset(level,true))
+  selectProfile(preset(level,true))
   if(modal==='graphics')dialog(modal)
  },
  report(ms,typical=ms){
@@ -739,6 +766,13 @@ function mode(m,reset=false,focus=true){
  }
  if(u.observe){
   delete u.ryugu
+  if(u.heavyCab){
+   const {id}=u.heavyCab
+   delete u.heavyCab
+   const err=command(w,'heavy',[{work:'stop',id}])
+   if(err)note(txt(err))
+   else save()
+  }
   if(u.observe==='eva'){
    releaseWalk()
    delete u.helmet
@@ -751,7 +785,7 @@ function mode(m,reset=false,focus=true){
  }
  if(reset){delete u.pan;delete u.inspectFocus;delete u.follow;Object.assign(u,{az:.4,alt:.48,dist:21})}
  else if(u.subject){u.inspectFocus={...u.subject};delete u.follow}
- delete u.selected;delete u.lineDraft;delete u.linePreview;assignment=false
+ delete u.selected;delete u.lineDraft;delete u.linePreview;delete u.heavyFocus;assignment=false
  delete u.town;delete u.buildPreview
  delete u.detached;delete u.buildDetails
  delete u.supply;delete u.service;delete u.truck;delete u.impact;delete u.port;delete u.rack;delete u.outpost
@@ -784,7 +818,7 @@ function look(key){
   index=+key;source='rover';angle=Math.PI/2-w.rovers[index].a;height=.14
  }else return
  dialog('')
- if(!u.observe)mode('base')
+ if(!u.observe||u.heavyCab)mode('base')
  if(source!=='rover')index=-1
  if(index!==w.camera||w.radio?.queue.some(p=>p.cmd==='camera')){command(w,'camera',[index],index>=0?index:null);save()}
  Object.assign(u,{observe:source,az:-angle,alt:-height,fov,snap:true})
@@ -915,7 +949,7 @@ function timeline(active){
  html('elapsed','<span class="cap">'+(paused||held()?D('PAUSED','一時停止'):D('ELAPSED','経過時間'))+'</span><b>'+elapsed(world.t)+'</b>')
  html('rates',button('pause',ico(paused?'play':'pause'),paused?'sel':'',false,D('Play / Pause','再生・一時停止')+' ('+key('pause')+')')+
   SPEEDS.map(v=>button('speed:'+v,fmt(v)+'×',attr(v,speed),false,D('Speed ','倍率 ')+fmt(v)+'×')).join(''))
- let s=limited&&!paused?'<em>'+D('Limited to ','計算上限 ')+Number(limited.toFixed(1))+'×</em>':''
+ let s=storageWarning(true)+(limited&&!paused?'<em>'+D('Limited to ','計算上限 ')+Number(limited.toFixed(1))+'×</em>':'')
  if(speed===1000000&&warpEnd){
   const m=w.ryuguReport?.mission,eta=warpEnd
   s+=button('ryugu',D('Ryugu · ','リュウグウ　')+phaseName(m,D)+'　'+
@@ -1268,6 +1302,10 @@ function readout(){
   if(u.observe==='eva'){
    const v=u.helmet
    html('finder',evaButtons(w,ui(),true)+groupHelmet(v))
+  }else if(u.observe==='heavy'){
+   const t=w.heavy?.find(t=>t.id===u.heavyCab.id)
+   // The distance changes while a button is held. Keep its click target.
+   if(!$('finder').matches(':active'))html('finder',t?heavyDriving(w,t,u.heavyCab,ui()):button('resetCam',D('Back to base','基地へ')))
   }else if(u.observe.startsWith('ryugu')){
    const m=w.ryuguReport?.mission,panelHidden=$('ryWork').hidden
    html('finder',button('resetCam',D('Moon','月面に戻る'))+viewLinks(ui())+
@@ -1374,7 +1412,7 @@ function readout(){
   D('Point beside a frame · Click to place · Esc to exit','フレームのそばにマウスを動かす　クリックで設置　Esc で終了'):
   drive?['up','left','down','right'].map(key).join('')+D(' · Drive　Left · Move menu　Right · Dig / unload　',' で運転　左で移動メニュー　右で掘る・降ろす　')+key('atlas')+D(' · Map',' 地図'):'')
  $('trail').hidden=!!u.selected||(!drive&&!build)||!!u.gradePick
- $('joy').hidden=!drive||!!w.tip||onSupplyRun(r)&&!steerStalled(r)
+ $('joy').hidden=!u.heavyCab&&(!drive||!!w.tip||onSupplyRun(r)&&!steerStalled(r))
  $('mini').hidden=!!(u.gradePick||u.observe||w.tip||build||u.town||u.lineDraft)
 }
 function markers(cam){
@@ -1578,9 +1616,15 @@ function focusImpact(h){
  mode('base',true)
  Object.assign(u,{impact:h,snap:true,az:.55,alt:w.t>h.t+10?.96:.33,dist:h.radius*3.25})
 }
+function projectNotes(){
+ const notes=parkImportNotes(w,u.parkDraft,D)
+ for(const [key,text] of Object.entries(heavyImportNotes(w,u.heavyDraft,D)))
+  notes[key]=notes[key]?notes[key]+' · '+text:text
+ return notes
+}
 // Keep the player's manifest and focus intact while stock and work change.
 function updateParkSupply(){
- const notes=parkImportNotes(w,u.parkDraft,D)
+ const notes=projectNotes()
  const capacity=input=>{
   const full=fittingSlots(w,input.name)<=0
   input.readOnly=full
@@ -1610,7 +1654,7 @@ function updateParkSupply(){
  }
 }
 function supplyPanel(){
- const notes=parkImportNotes(w,u.parkDraft,D)
+ const notes=projectNotes()
  if(w.order){
   const f=w.order,q=shippingQuote(w,f.tier,f.items,null,f.roverSpecs??f.roverSpec)
   const park=Object.entries(notes).map(([k,text])=>
@@ -1641,7 +1685,7 @@ function supplyPanel(){
   title+'</summary><small>'+hint+'</small>'+parts.map(row).join('')+'</details>':''
  const extras=section('vitamins',available.filter(([k])=>Object.hasOwn(vitamins,k)),D('Precision parts','月で作った機械の地球製部品'),
   D('Mining rovers deliver each kit to the hopper. Quantities are whole packs.','採掘ローバーがホッパーまで運びます。数量は梱包単位です。'))+
-  section('townCargo',available.filter(([k])=>Object.hasOwn(townCargo,k)),D('Habitat, solar park & electronics','居住区・太陽光発電所・電子機器'),
+  section('townCargo',available.filter(([k])=>Object.hasOwn(townCargo,k)),D('Habitat, solar park, heavy equipment & electronics','居住区・太陽光発電所・重機・電子機器'),
    D('One rigid ring per bay. Reserve oxygen and water before filling.','各区画に剛体枠が1個必要です。充填前に酸素と水を備蓄してください。'))+
   section('fittings',available.filter(([k])=>!Object.hasOwn(vitamins,k)&&!Object.hasOwn(townCargo,k)),D('Deck equipment','船上設備を追加'),
    D('Mining rovers bring the crates and install each complete set.','採掘ローバーが分割貨物を運び、全箱がそろうと据え付けます。'))
@@ -1816,6 +1860,7 @@ function dialog(k,returning=false){
  const chosen=k==='production'&&root?[...root.querySelectorAll('#seedDesk select[id]')].map(({id,value})=>[id,value]):[]
  if(k!==modal){
   if(modal==='park'){parkDesk?.dispose();parkDesk=null}
+  if(modal==='heavy'){heavyDesk?.dispose();heavyDesk=null}
   if(k&&modal&&!returning&&root){
    const prior=historyStack.findIndex(v=>v.modal===k)
    if(prior>=0)historyStack.splice(prior)
@@ -1900,12 +1945,14 @@ const windowTitle=k=>({production:D('Production','生産'),catalog:D('Build','�
 function contents(k){
  let title='',s='',surveyPanel
  const page=k==='driverMap'&&u.lineDraft?.kind==='driver'?'':windowPage(k),face=page&&faceOf(page)
- if(k==='vrDemo'){
+ if(k==='future'){
+  ;[title,s]=tourDesk.card()
+ }else if(k==='vrDemo'){
   title=D('Walk on the Moon in VR','VR体験：月面を歩く')
   s=vrCard(widget(),vrDemo,breath.state)
  }else if(k==='menu'){
   title=D('Mission paused','一時停止')
-  s=pauseMenu(widget(),!!readSlot().world,inFlight(),unsaved(),trialRun)
+  s=pauseMenu(widget(),!!readSlot().world,inFlight(),unsaved(),trialRun)+storageWarning()
  }else if(k.startsWith('confirm-')){
   ;[title,s]=confirmExit(widget(),k.slice(8),trialRun)
  }else if(k==='tutorial'){
@@ -1960,6 +2007,9 @@ function contents(k){
  }else if(k==='park'){
   title=D('Solar park','太陽光発電所')
   s='<div id="parkDesk"></div>'
+ }else if(k==='heavy'){
+  title=D('Heavy equipment','重機')
+  s='<div id="heavyDesk"></div>'
  }else if(k==='winter'){
   title=D('Winter and power planning','越冬と電力の計画')
   s='<div id="winterDesk"></div>'
@@ -2122,6 +2172,7 @@ function contents(k){
 
   s+='</details>'
  }
+ if(k==='fleet'||face==='easy'&&k==='catalog')s=button('heavy',ico('drive')+D('Heavy equipment','重機'))+s
  if(page)s=faces(face,ui())+s
  const heading='<h2>'+title+'</h2>',supply=face!=='easy'&&(k==='supply'||k==='survey'||k==='catalog')
  return {surveyPanel,page:'<section class="modal"><div class="'+(supply?'shippingTitle':'spread')+'">'+(historyStack.length?button('back',ico('back')+D('Back','戻る')):'<span class="bolts" aria-hidden="true"></span>')+(supply?heading:'')+
@@ -2153,6 +2204,22 @@ function show(k,same,sections,position,chosen){
   if(position&&page)page.scrollTop=position
  }
  if(onEasy())return
+ if(k==='heavy'){
+  heavyDesk?.dispose()
+  heavyDesk=mountHeavy($('heavyDesk'),w,u.heavyDraft??={},ui(),{
+   issue(p){
+    invalidateBatch()
+    const err=command(w,'heavy',[p])
+    if(!err)save()
+    refreshDisplay();readout()
+    return {err,w}
+   },
+   task(p,e){
+    if(u.mode!=='drive')return D('Select a rover to send a task.','作業を指示するにはローバーを選択します。')
+    dialog('');surfaceTap(p,e,true)
+   }
+  })
+ }
  if(k==='park'){
   parkDesk?.dispose()
   parkDesk=mountPark($('parkDesk'),w,u.parkDraft??={},ui(),{workerSource,
@@ -2244,6 +2311,7 @@ function followWindow(){
  const k=modal,start=performance.now()
  if(!k||held()||world.t===shown.t||start-shown.at<shown.wait||$('modal').matches(':active'))return
  if(k==='park'){parkDesk?.refresh(w);shown=drawn(start);return}
+ if(k==='heavy'){heavyDesk?.refresh(w);shown=drawn(start);return}
  if(onEasy()){}
  else if(k==='supply'){
   // Switch between the form and the countdown on launch or touchdown.
@@ -2294,7 +2362,7 @@ function saveBehind(){
   if(developer||serial!==saveSerial)return
   saveMs=ms
   try{
-   savePacked=storeMission(value=>localStorage.setItem(prefix+'world',value),text)
+   savePacked=storeMission(storeWorld,text)
    stored=true
   }catch{stored=false}
  }))return save(false,true)
@@ -2315,6 +2383,7 @@ function resetConsole(){
  ryDraft=ryTab=warpEnd=null;fieldDesk.reset()
  tripOrder++
  saveSerial++;saveDue=false
+ stored=true;lowStorage=savePacked=false
  atlas.toggle(false)
  invalidateBatch()
  dialog('')
@@ -2335,7 +2404,7 @@ function resetConsole(){
 }
 function saveFromMenu(){
  const ok=save(true)
- if(ok&&modal==='menu')dialog('menu')
+ if(modal==='menu')dialog('menu')
  $('menuStatus').textContent=ok?D('Mission saved','保存しました'):D('Save failed. Check browser storage. Your mission is still open.','保存できません。ブラウザの空き容量と権限を確認してください。ミッションは開いたままです。')
  return ok
 }
@@ -2380,7 +2449,7 @@ function home(){
 }
 const homeView=()=>({...u,homeScene:true,pan:null,inspectFocus:null,mode:'base',intro:9,launch:PRELUDE,flight:null,snap:true,az:.63,alt:.28,dist:innerWidth/innerHeight>1.4?21:24})
 function drawHome(){
- if(!$('home'))return
+ if(!$('home')||tourDesk.active)return
  homePreview??=init()
  stage.draw(homePreview,homeView(),0)
 }
@@ -2484,15 +2553,30 @@ function samplePilot(){
  const input={drive:p.mode==='D'?0:axis('KeyW','KeyS'),turn:axis('KeyA','KeyD'),tool:axis('KeyF','KeyR'),grip:!!keys.KeyE}
  if(p.lastInput||input.drive||input.turn||input.tool||input.grip)directInput(input)
 }
+// Send only input changes. Releases and stop commands travel over the same
+// link as acceleration, so the displayed vehicle can still be moving.
+function sampleHeavy(x=0,y=0,cab=u.heavyCab){
+ const packet={work:'drive',id:cab.id,throttle:clamp(y,-1,1),turn:clamp(-x,-1,1),lift:cab.lift,spin:cab.spin}
+ const code=JSON.stringify(packet)
+ if(cab.last===code)return ''
+ cab.last=code
+ const err=command(w,'heavy',[packet])
+ if(!err)simulation.invalidate()
+ return err
+}
 function remotePacket(){
  if(!world||u.intro<9)return null
  const p=world.teleop
  if(p.active)return {...pilotFrame(p,world.t),ja,stereo,spacing:p.spacing,onMode:setPilotMode,onInput:directInput,onResume:()=>directInput({resume:true})}
- if(w!==world&&world.downlink)return {...externalFrame(world.downlink,world.t,propagation(p)),ja,
+ if(w!==world&&world.downlink)return {...externalFrame(world.downlink,world.t,propagation(p)),ja,cab:u.heavyCab?.id,fov:u.fov,
   report:{...world.downlink.report,realism:w.realism},pan:u.pan,inspectFocus:u.inspectFocus,preview:u.mode==='build'?u.preview:null,frames:p.frames,az:u.az,alt:u.alt,dist:u.dist}
  return null
 }
 function drawFrame(dt,prepare=false){
+ if(u.heavyFocus!=null){
+  const t=w.heavy?.find(t=>t.id===u.heavyFocus)
+  if(t)u.inspectFocus={x:t.x,y:t.y,z:(t.z??ground(t.x,t.y,w))+(t.kind==='shop'?3.5:1.5)}
+ }
  if(u.observe?.startsWith('ryugu')){
   const r=w.ryuguReport,m=r?.mission
   if(m)u.ryugu={ja,edgePan,...fieldDesk.display(m,w.t),t:m.phase==='surface'?w.t:Math.min(w.t,(m.phase==='back'||m.phase==='home'?m.back:m.out).end)}
@@ -2578,6 +2662,7 @@ function selectRover(i,focus=true){
  mode('drive',false,focus)
 }
 function chooseObject(obj,focus=false){
+ if(obj?.kind==='heavy'){dispatch('heavy:'+obj.id);return}
  if(obj?.kind==='samplePod'){dispatch('pods:'+obj.id);return}
  const id=machineId(obj)
  if(id?.startsWith('rover'))return selectRover(+id.slice(5),focus)
@@ -2843,6 +2928,15 @@ function easyStep(){
 // To find what a button does, search for cmd==='name'.
 function carryOut(key){
  if(developer)return
+ if(!w&&key==='future'){
+  preparingGraphics?.return();preparingGraphics=null;preparationMessage()
+  return tourDesk.action()
+ }
+ if(tourDesk.active){
+  if(key.startsWith('future:'))return tourDesk.action(key.slice(7))
+  if(key==='close'){tourDesk.stop();home()}
+  return
+ }
  if(key==='debug')return openDeveloper()
  exited=false
  sound.start()
@@ -2926,8 +3020,8 @@ function displayButtons(cmd,value){
  else if(cmd==='graphics')dialog(cmd)
  else if(cmd==='gPreset'){
   slow=false
-  if(value==='auto'&&!stage.fallback){applyGraphics(preset('high',true),false);measureGraphics()}
-  else if(graphicsLevels.includes(value))applyGraphics(preset(value))
+  if(value==='auto'&&!stage.fallback){selectProfile(preset('high',true),false);measureGraphics()}
+  else if(graphicsLevels.includes(value))selectProfile(preset(value))
   dialog('graphics')
  }
  else if(cmd==='clean'){if(modal)dialog('');clean(!u.clean)}
@@ -3009,6 +3103,45 @@ function driveButtons(cmd,value,key){
  const vehicle=w?.rovers[u.rover]
  let err=''
  if(cmd==='helm'||cmd==='rover')selectRover(cmd==='helm'?u.rover:+value)
+ else if(cmd==='heavyView'||cmd==='heavyDrive'){
+  const t=w.heavy?.find(t=>t.id===+value)
+  if(!t)return finish('missing')
+  const shop=t.kind==='shop'
+  if(cmd==='heavyView'){
+   dialog('');mode('base',true)
+   Object.assign(u,{heavyFocus:t.id,dist:shop?33:17,az:.77+(t.a||0),alt:.32,snap:true})
+  }else{
+   if(!t.ready||shop||world.teleop.active||u.heavyCab)return finish('busy')
+   const restore={az:u.az,alt:u.alt,dist:u.dist,fov:u.fov,pan:u.pan,inspectFocus:u.inspectFocus,heavyFocus:u.heavyFocus}
+   const cab={id:t.id,lift:t.lift>.5?1:0,spin:0,restore}
+   err=sampleHeavy(0,0,cab)
+   if(!err){
+    dialog('');mode('base',true)
+    Object.assign(u,{heavyCab:cab,observe:'heavy',az:0,alt:.32,dist:24,fov:67,snap:true})
+    speed=1;warpEnd=null;save()
+   }
+  }
+ }
+ else if(cmd==='heavyTool'&&u.heavyCab){
+  const cab=u.heavyCab
+  if(value==='ahead')Object.assign(u,{az:0,alt:.32,fov:67})
+  else{
+   if(value==='lift')cab.lift=1-cab.lift
+   else{
+    const spin=value==='dig'?1:value==='dump'?-1:0
+    cab.spin=spin===cab.spin?0:spin
+   }
+   const [x,y]=steeringAxes()
+   err=sampleHeavy(x,y)
+   if(!err)save()
+  }
+ }
+ else if(cmd==='heavyExit'&&u.heavyCab){
+  const {id,restore}=u.heavyCab
+  mode('base',true)
+  Object.assign(u,restore)
+  return dispatch('heavy:'+id)
+ }
  else if(cmd==='menuOrder'){
   const point=u.menuPoint
   closeMenu()
@@ -3804,6 +3937,23 @@ function placeButtons(cmd,value,key){
 // Buttons that open a window, or go back to the last one.
 function windowButtons(cmd,value,key){
  if(cmd==='back')back()
+ else if(cmd==='heavy'){
+  const draft=u.heavyDraft??={}
+  if(value){draft.mode='list';draft.selected=+value}
+  if(atlas.open)atlas.toggle(false)
+  dialog('heavy')
+ }
+ else if(cmd==='supply'&&modal==='heavy'){
+  // The requested imports live in two cargo sections on the detailed
+  // manifest. Reveal them for this visit without changing menu defaults.
+  faceNow={page:'supply',face:'detail'}
+  dialog('supply')
+  for(const note of $('manifest')?.querySelectorAll('[data-park-part]')||[]){
+   const section=note.closest('details')
+   if(section)section.open=true
+   note.closest('[data-section="cargo"]').open=true
+  }
+ }
  else if(cmd==='solarPark'){
   const draft=u.parkDraft??={}
   if(value==='map'){
@@ -3955,6 +4105,14 @@ H.addEventListener('input',e=>{
    else input.value=u.graphics[k]
    return
   }
+  if(k==='filmTone'){
+   // The sensor reads this uniform each frame. Leave Auto and any
+   // in-progress preparation alone when just the colour changes.
+   u.graphics.filmTone=value
+   input.previousElementSibling.textContent=value?'ON':'OFF'
+   write('graphics',u.graphics)
+   return
+  }
   slow=false
   applyGraphics(preferences({...u.graphics,preset:'custom',[k]:value}))
   if(input.type==='range')input.previousElementSibling.textContent=value+(k==='scale'?'%':' m')
@@ -3985,6 +4143,7 @@ for(const event of ['pointerdown','keydown','wheel'])window.addEventListener(eve
 },{capture:true,passive:true})
 const stepSpeed=by=>dispatch('speed:'+SPEEDS[clamp(SPEEDS.indexOf(speed)+by,0,SPEEDS.length-1)])
 window.addEventListener('keydown',e=>{
+ if(tourDesk.active)return tourDesk.key(e)
  if(developer&&!developer.walkKey(e))return
  if(!w){if(e.key==='Escape')modal?back():home();return}
  if(e.target===$('objective')&&e.code==='Enter'){dispatch('guide');return}
@@ -4059,6 +4218,16 @@ window.addEventListener('keydown',e=>{
   return
  }
  if(k===bindings.clean||u.clean&&k==='Escape'){clean(!u.clean);return}
+ if(u.heavyCab){
+  if(k==='Escape')dispatch('heavyExit')
+  else if(k===bindings.collect)dispatch('heavyTool:dig')
+  else if(k===bindings.unload)dispatch('heavyTool:dump')
+  else if(k===bindings.pause)dispatch('pause')
+  else if(k===bindings['m:base'])dispatch('m:base')
+  else if(k===bindings.lang)dispatch('lang')
+  else keys[k]=true
+  return
+ }
  if(u.helmet&&k==='KeyV'){dispatch('suit:visor');return}
  if(u.helmet&&k==='KeyR'){dispatch('suit:return');return}
  if((u.walk||u.helmet)&&['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight'].includes(k)){keys[k]=true;return}
@@ -4224,6 +4393,7 @@ function orbit(turn,tilt){
 }
 function displace(delta){
  if(!delta||!Number.isFinite(delta.x+delta.y))return
+ delete u.heavyFocus
  if(u.follow){
   u.inspectFocus=u.subject?{...u.subject}:{...w.rovers[u.rover]}
   delete u.follow
@@ -4403,6 +4573,11 @@ function playingExpedition(){
 function observingFast(){
  return speed>1&&speed<=10000&&u.observe?.startsWith('ryugu')
 }
+function steeringAxes(){
+ const x=joy[0]+Number(!!(keys[bindings.right]||keys.ArrowRight))-Number(!!(keys[bindings.left]||keys.ArrowLeft))
+ const y=joy[1]+Number(!!(keys[bindings.up]||keys.ArrowUp))-Number(!!(keys[bindings.down]||keys.ArrowDown))
+ return [x,y]
+}
 function controls(ticks,budget){
  ticks=warpTicks(ticks,world.t,warpEnd,stopOff.ryuguTime)
  if(u.helmet)walkInput()
@@ -4410,8 +4585,11 @@ function controls(ticks,budget){
   samplePilot()
   return {ticks,steer:[0,0],speed,off:stopOff,budget}
  }
- const x=joy[0]+Number(!!(keys[bindings.right]||keys.ArrowRight))-Number(!!(keys[bindings.left]||keys.ArrowLeft))
- const y=joy[1]+Number(!!(keys[bindings.up]||keys.ArrowUp))-Number(!!(keys[bindings.down]||keys.ArrowDown))
+ const [x,y]=steeringAxes()
+ if(u.heavyCab){
+  const err=sampleHeavy(x,y)
+  if(err)note(txt(err))
+ }
  const h=Math.max(1,Math.hypot(x,y)),a=Math.cos(u.az)/h,b=Math.sin(u.az)/h
  const steer=u.observe||u.mode!=='drive'||onSupplyRun(w.rovers[u.rover])&&!steerStalled(w.rovers[u.rover])?[0,0]:[x*a-y*b,y*a+x*b,u.rover]
  if(steer[0]||steer[1])steered={i:steer[2],at:performance.now()}
@@ -4549,6 +4727,7 @@ function loop(now){
  watchVRDemo()
  // A headset that was laid down sends no frames. Do not make up for them.
  const dt=Math.min(stage.xr?.25:Infinity,Math.max(0,(now-then)/1000));then=now
+ if(tourDesk.active){tourDesk.tick(dt);return}
  // The clock stopped before the postponed save found a tick to follow.
  if(saveDue&&w&&(paused||held()))save(false,true)
  if(!w){
@@ -4570,6 +4749,12 @@ function loop(now){
   if(!stage.setAnimationLoop)requestAnimationFrame(loop)
   return
  }
+ // The opening may still be linking when the landing is selected.
+ // Keep its controls responsive. Skipping cancels this wait immediately.
+ if(preparingFlight&&!modal&&!document.hidden&&stage.primeFlight?.()===false){
+  if(!stage.setAnimationLoop)requestAnimationFrame(loop)
+  return
+ }
  if(u.intro<9&&!document.hidden&&!modal&&!preparingFlight){
   // A shader compile or a restored tab must not skip an entire shot.
   showFilm(filmTime+Math.min(dt,.25))
@@ -4585,6 +4770,13 @@ function loop(now){
  // world, but not at the cost of a missed picture ten times a second.
  if(now-uiTime>(stage.xr?1000:90)||$('game').hidden&&!world.teleop.active&&!inFlight()){readout();uiTime=now}
  if(message<now)$('toast').hidden=true
+ // Programs of the flat view are no use in the headset. Put it on while they
+ // are still linking, and its own picture comes first.
+ if(stage.xr&&preparingGraphics&&!u.helmet?.headset){
+  preparingGraphics.return()
+  preparingGraphics=null
+  preparationMessage()
+ }
  if(preparingGraphics&&!document.hidden){
   if(preparingGraphics.next().done){
    drawFrame(0)
@@ -4618,7 +4810,7 @@ if(__QA__){
   },film(t){showFilm(t);render()},
   quality(level,changes){
    slow=false
-   const g=preset(level)
+   const g={...preset(level),filmTone:u.graphics.filmTone}
    applyGraphics(Object.keys(changes).length?preferences({...g,preset:'custom',...changes}):g,false)
   },
   async prepareView(){
@@ -4641,7 +4833,7 @@ if(__QA__){
    const {calls,triangles}=stage.info.render
    return {physics,draw:performance.now()-end,calls,triangles,worker:simulation.active}
   },
-  get worker(){return simulation.active},get busy(){return simulation.busy},
+  future:tourDesk,get worker(){return simulation.active},get busy(){return simulation.busy},
   frame(s){play(s,true);readout()},cmd:dispatch,advance,get modal(){return modal},get shown(){return shown},get speed(){return speed},get call(){return {...guideContext(),reason:lost.offered,offer:room.offer}}}
 }
 readout();if(!w){home();photosReady.then(drawHome)}

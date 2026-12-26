@@ -17,6 +17,8 @@ const vec=(x,y,z)=>[x*A[0]+y*B[0]+z*C[0],x*A[1]+y*B[1]+z*C[1],x*A[2]+y*B[2]+z*C[
 const point=(x,y,z)=>add(offset,vec(x,y,z))
 function push(p,x,y,z,fn){const old=[offset,A,B,C];offset=point(...p);[A,B,C]=[vec(...x),vec(...y),vec(...z)];fn();[offset,A,B,C]=old}
 export function group(p,ang,fn,size=1){const c=size*Math.cos(ang),s=size*Math.sin(ang);push(p,[c,s,0],[-s,c,0],[0,0,size],fn)}
+// Reuse a turned stock pattern with independent diameter and axial pitch.
+export function stock(radial,axial,fn){push(origin,[radial,0,0],[0,radial,0],[0,0,axial],fn)}
 export function tilt(p,a,fn){let s=Math.sin(a),c=Math.cos(a);push(p,I,[0,c,s],[0,-s,c],fn)}
 export function along(a,b,fn,pin){
  const d=sub(b,a),z=norm(d)

@@ -14,15 +14,17 @@ export const spline=[[.125,.75,.125],[-.5,0,.5],[.5,-1,.5]]
 
 // Cache the 10 cm pressure archive in 16 m blocks. Moving the centre
 // copies rows of bytes, without scanning the entire mission's tracks.
-export function pressureMap(){
+export const trackRange=45000
+export function pressureMap(range=10000){
  const span=16*SCALE,half=4*span,n=2*half+1,tiles=new Map()
  const bytes=new Uint8Array(n*n),texture=new T.DataTexture(bytes,n,n,T.RedFormat)
+ texture.magFilter=texture.minFilter=T.LinearFilter
  let source,rev,x0,y0
  function write(i,j,pa){
   const a=Math.floor(i/span),b=Math.floor(j/span),key=a+b*STRIDE
   let block=tiles.get(key)
   if(!block)tiles.set(key,block=new Uint8Array(span*span))
-  const value=Math.round(255*clamp(pa/10000))
+  const value=Math.round(255*clamp(pa/range))
   block[i-a*span+(j-b*span)*span]=value
   const x=i-x0,y=j-y0
   if(x>=0&&x<n&&y>=0&&y<n)bytes[x+y*n]=value
@@ -87,7 +89,7 @@ export const trackShader=`
    row[j]=dot(v,x);slope[j]=dot(v,dx);
   }
   float fade=1.-smoothstep(52.,63.,max(abs(p.x),abs(p.y))/${SCALE}.);
-  return fade*vec3(dot(row,y),${SCALE}.*vec2(dot(slope,y),dot(row,dy)));
+  return (${trackRange/10000}*fade)*vec3(dot(row,y),${SCALE}.*vec2(dot(slope,y),dot(row,dy)));
  }
  // An additional shallow imprint is visible only inside the pressure
  // history. Suppress it beyond Nyquist and blend out at the cache edges.
@@ -95,25 +97,30 @@ export const trackShader=`
   vec2 q=(p-uWindow.xy)*uWindow.z;
   // Fade about the actual (continuous) target. Keep the snapped cache
   // border and its last texel beyond the fade even on the smallest map.
-  float fade=(1.-smoothstep(.29,.40,length(p-uPrintFocus.xy)*uWindow.z))*
-    smoothstep(.025,.32,pressure)*(1.-smoothstep(.009,.031,footprint));
+  bool wide=uPrintFocus.z<0.||uPrintFocus.z>1.;
+  float radius=length(p-uPrintFocus.xy)*uWindow.z;
+  float fade=wide?(1.-smoothstep(.35,.44,radius))*(1.-smoothstep(.021,.063,footprint)):
+    (1.-smoothstep(.29,.40,radius))*(1.-smoothstep(.009,.031,footprint));
+  fade*=smoothstep(.025,.32,pressure);
   if(uWindow.z==0.||fade==0.)return vec3(0.);
   vec2 uv=q+.5,d=vec2(uWindow.w*uWindow.z,0.);
   float c=texture2D(uPrint,uv).r;
   vec2 grad=vec2(texture2D(uPrint,uv+d).r-texture2D(uPrint,uv-d).r,
                  texture2D(uPrint,uv+d.yx).r-texture2D(uPrint,uv-d.yx).r);
   if(uPrintFocus.z>0.)return fade*vec3(-grad/(2.*uWindow.w),68.*c);
-  return fade*vec3(grad*(.005/(2.*uWindow.w)),-.34*c);
+  return fade*vec3(grad*(.005/(2.*uWindow.w)),(wide?-.31:-.12)*c);
  }
  // R16F contains signed heights in metres, zero on undisturbed soil.
  // Separate from the slowly varying wheel pressure gradient.
  vec4 imprint(vec2 p,float pressure,float width,vec3 sunlight,float incidence,out float flatten){
   flatten=0.;
   vec4 clearMark=vec4(0.,0.,0.,1.);
-  if(uWindow.z==0.||width>=.017)return clearMark;
-  if(uPrintFocus.z==0.)return vec4(imprint(p,pressure,width),1.);
-  float fade=(1.-smoothstep(.29,.40,length(p-uPrintFocus.xy)*uWindow.z))*
-             (1.-smoothstep(.005,.017,width));
+  bool wide=uPrintFocus.z<0.||uPrintFocus.z>1.;
+  if(uWindow.z==0.||width>=(wide?.063:.017))return clearMark;
+  if(uPrintFocus.z<=0.)return vec4(imprint(p,pressure,width),1.);
+  float radius=length(p-uPrintFocus.xy)*uWindow.z;
+  float fade=wide?(1.-smoothstep(.35,.44,radius))*(1.-smoothstep(.021,.063,width)):
+   (1.-smoothstep(.29,.40,radius))*(1.-smoothstep(.005,.017,width));
   if(fade<=0.)return clearMark;
   vec2 uv=(p-uWindow.xy)*uWindow.z+.5,d=vec2(uWindow.w*uWindow.z,0.);
   float h=textureLod(uPrint,uv,0.).r;
@@ -127,7 +134,7 @@ export const trackShader=`
                   textureLod(uPrint,uv-d.yx,0.).r-textureLod(uPrint,uv+d.yx,0.).r)/(2.*uWindow.w);
   float q=-1.;
   if(incidence>0.){
-   // 5 or 6.25 mm per tap, shorter than the gap between sole ribs.
+   // Use the actual texel pitch of the sole or large-wheel map.
    // Allow for the finite disc and unresolved grains within a pixel.
    for(int i=1;i<=16;i++){
     float t=float(i),r=t*uWindow.w;
@@ -135,7 +142,8 @@ export const trackShader=`
     q=max(q,(dz-r*incidence)/(.00465*r+.00018+.075*width));
    }
   }
-  float tone=h*(h<0.?72.:126.);
+  float tone=clamp(h*(h<0.?32.:96.),-.14,.27);
+  if(wide)tone=clamp(h*86.,-.32,.27);
   return vec4(fade*vec3(slope,tone),1.-fade*smoothstep(-1.,1.,q));
  }
 `
@@ -153,6 +161,15 @@ export function printDepth(old,x,y){
 // The pressure law gives loaded penetration. Assume 48% remains at
 // release. No change to the simulation's contact or ground height.
 export const residual=(pa,width)=>Math.min(markLimit,.48*(pa/(SOIL.kc/width+SOIL.kphi))**(1/SOIL.n))
+// Additional penetration of an excavator tooth into the residual bed.
+export const toothDepth=pa=>Math.min(.012,.18*1.5*pa/(SOIL.kc/.8+SOIL.kphi))
+// The common shop tyre has a 64 mm bar, raked 0.29 radians from
+// the axle. Scale each coordinate to the large-wheel stock first.
+export function grouserCut(along,across){
+ const d=Math.abs(along+.298*(across-.192))
+ if(across>=.4||d>=.057)return 0
+ return clamp((.4-across)/.033)*clamp((.057-d)/.035)
+}
 const gait=stride()
 const bootDepth=residual(MOON.g*gait.kg/(.144*.277),.144)
 // A stable variant per contact. The nominal ankle remains on the trail,
@@ -270,18 +287,42 @@ export function printing(){
   }
   return {left,right,top,bottom}
  }
- function stamp({x,y,c,s,scale=1,step,node},pressure,overlap){
+ function stamp({x,y,c,s,scale=1,step,node,heavy,acrossScale=1,alongScale=1,layer=Infinity},pressure,overlap){
   const X=(x-window.x)*ppm+size/2-.5,Y=(y-window.y)*ppm+size/2-.5
-  const r=Math.ceil((step?.23:fine?.112:.09)*ppm*scale)
+  const bank=heavy&&focus.z===2
+  const r=heavy?Math.ceil((.435*Math.max(acrossScale,alongScale)+(bank?.044:0))*ppm):Math.ceil((step?.23:fine?.112:.09)*ppm*scale)
   if(X< -r||X>=size+r||Y< -r||Y>=size+r)return false
   if(overlap&&X-r>=overlap.left&&X+r<overlap.right&&Y-r>=overlap.top&&Y+r<overlap.bottom)return false
-  const depth=step?bootDepth:residual(pressure[node]||0,ROVER.b*scale)
+  const depth=step?bootDepth:heavy?Math.min(layer,toothDepth(pressure[node]||0)):residual(pressure[node]||0,ROVER.b*scale)
   if(!depth)return false
   const load=step?contact(step):null
   for(let j=Math.max(0,Math.ceil(Y-r));j<=Math.min(size-1,Y+r);j++)
    for(let i=Math.max(0,Math.ceil(X-r));i<=Math.min(size-1,X+r);i++){
     if(overlap&&i>=overlap.left&&i<overlap.right&&j>=overlap.top&&j<overlap.bottom)continue
     const u=(i-X)/ppm,v=(j-Y)/ppm,k=j*size+i
+    if(heavy){
+     const a=c*u+s*v,b=c*v-s*u,across=Math.abs(b)/acrossScale
+     // A little displaced soil slumps off either end of the tooth.
+     // Use the existing signed metre grid and the pressure at this
+     // contact. Repeated passes cannot pile an ever higher crest.
+     if(bank&&across>=.4){
+      const edge=(across-.4)*acrossScale
+      const end=(a/alongScale+.298*.208)*alongScale
+      if(edge<.046&&Math.abs(end)<.095*alongScale){
+       const patch=shoulder(edge*.5,end*.63,node+(b<0?9:31))
+       const lip=depth*1.54*patch*clamp((.095-Math.abs(end/alongScale))/.042)
+       if(lip>0&&lip>T.DataUtils.fromHalfFloat(bytes[k]))bytes[k]=T.DataUtils.toHalfFloat(lip)
+      }
+      continue
+     }
+     const cut=grouserCut(a/alongScale,across)
+     if(!cut)continue
+     if(fine){
+      const old=T.DataUtils.fromHalfFloat(bytes[k])
+      bytes[k]=T.DataUtils.toHalfFloat(old+cut*(-depth-old))
+     }else bytes[k]=Math.round(bytes[k]+(255-bytes[k])*cut)
+     continue
+    }
     const a=(c*u+s*v)/scale,b=(c*v-s*u)/scale
     if(!fine){
      bytes[k]=Math.round(255*printDepth(bytes[k]/255,a,b))
@@ -307,7 +348,7 @@ export function printing(){
    }
   return true
  }
- function update(pressure,goal,quality,w,enhanced=true){
+ function update(pressure,goal,quality,w,enhanced=true,headset=false){
   const current=quality>0?recentTracks.get(pressure):null
   const signed=enhanced&&quality>=2
   const steps=signed?bootSteps(w,goal,9):[]
@@ -317,8 +358,13 @@ export function printing(){
    return
   }
   const n=[0,1024,1536,2048][quality]
-  if(size!==n||fine!==signed)allocate(n,[0,120,160,200][quality],signed)
-  focus.set(goal.x,goal.y,fine?1:0)
+  // The large excursion tyres have 108 mm between teeth. Cover a
+  // 40 m square for their longer sightlines with the same texture
+  // budget. The regular EVA and small rover retain fine sole detail.
+  const metres=w?.treads?.printMetres
+  const density=metres?Math.round(n/metres):[0,120,160,200][quality]
+  if(size!==n||fine!==signed||ppm!==density)allocate(n,density,signed)
+  focus.set(goal.x,goal.y,metres?(fine?2:-1):(fine?1:0))
   let dirty=false,overlap,wheelChanged=false
   let reset=current!==history||current?.first!==first
   // A step leaving the coarse search radius need not invalidate the
@@ -340,7 +386,7 @@ export function printing(){
   const oldCount=next
   if(reset||Math.max(Math.abs(goal.x-window.x),Math.abs(goal.y-window.y))>.75){
    const x=Math.round(goal.x),y=Math.round(goal.y)
-   if(!reset&&fine)overlap=scroll((x-window.x)*ppm,(y-window.y)*ppm)
+   if(!reset&&(fine||headset&&metres))overlap=scroll((x-window.x)*ppm,(y-window.y)*ppm)
    window.set(x,y,ppm/size,1/ppm)
    history=current;first=current?.first;next=0
    if(!overlap){bytes.fill(0);reset=true}

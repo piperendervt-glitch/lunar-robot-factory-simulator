@@ -17,6 +17,7 @@ import {townView} from './town-view.mjs'
 import {yardCells} from './yards.mjs'
 import {routeAt} from './line-chart.mjs'
 import {landedGuest,tileCentre,SERVICE} from './services.mjs'
+import {heavyEye,heavySize} from './heavy-seat.mjs'
 
 const V=(...p)=>new T.Vector3(...p)
 const cyan=0x5efdeb,gold=0xffbe4f
@@ -160,6 +161,11 @@ export function reportSymbols(w){
  }
  for(const {x,y,z,id} of w.sites)result.push({type:'site',x,y,z,id,h:.03})
  for(const [id,{x,y}] of w.landers.entries())result.push({type:'lander',id,x,y,z:0,h:1.5})
+ for(const t of w.heavy||[])if(t.ready||t.installedKg){
+  const {id,x,y,z,a}=t
+  const size=heavySize(t)
+  result.push({type:'heavy',id,x,y,z,a,...size,h:t.ready?size.h:size.h*t.progress})
+ }
  w.rovers.forEach(({x,y,z,a},id)=>{
   if(id)result.push({type:'rover',id,x,y,z,a,h:1.125})
  })
@@ -269,6 +275,13 @@ function landmarks(scene){
    grid.position.set(Math.round(x+(report.pan?.x||0)),Math.round(y+(report.pan?.y||0)),0)
    if(w){
     list=reportSymbols(w)
+    // The station chart shows machine envelopes. The cab is inside its
+    // own envelope, so show the front drum in its place.
+    if(report.cab!=null)for(const m of list)if(m.type==='heavy'&&m.id===report.cab){
+     const t=w.heavy.find(t=>t.id===report.cab)
+     m.width=1.8;m.depth=3.5;m.h=1.8
+     m.x+=4.1*Math.cos(m.a);m.y+=4.1*Math.sin(m.a);m.z+=t.lift*.5
+    }
     const c=q&&w.cells.find(a=>a.id===q.id)
     if(c){
      selection.visible=true
@@ -573,7 +586,7 @@ function instrumentScene(renderer,articulate){
    canvas.style.objectFit='contain'
    camera.position.set(0,0,0)
    camera.quaternion.identity()
-   camera.fov=external?42:side?82:c.fov
+   camera.fov=external?r.cab!=null?r.fov:42:side?82:c.fov
    camera.aspect=width/height
    camera.focus=1.5
    camera.updateProjectionMatrix()
@@ -595,6 +608,12 @@ function instrumentScene(renderer,articulate){
     if(r.inspectFocus)aim=V(r.inspectFocus.x,r.inspectFocus.y,r.inspectFocus.z??.75)
    if(r.pan)aim.add(V(r.pan.x,r.pan.y,r.pan.z||0))
    rig.position.copy(aim).addScaledVector(V(Math.sin(a)*Math.cos(b),-Math.cos(a)*Math.cos(b),Math.sin(b)),d)
+   const unit=r.cab!=null&&r.report?.heavy?.find(t=>t.id===r.cab)
+   if(unit){
+    const p=heavyEye(unit),yaw=a+p.az
+    rig.position.copy(pos(p))
+    aim=rig.position.clone().add(V(-Math.sin(yaw)*Math.cos(b),Math.cos(yaw)*Math.cos(b),-Math.sin(b)))
+   }
   }
   rig.quaternion.setFromRotationMatrix(new T.Matrix4().lookAt(rig.position,aim,vertical))
   sky.position.copy(rig.position)

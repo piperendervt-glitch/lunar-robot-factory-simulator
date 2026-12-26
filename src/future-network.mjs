@@ -1,0 +1,112 @@
+// The excursion uses a separate survey. Coordinates are in metres.
+import {clamp} from './physics.mjs'
+const {abs,hypot,PI,sin,cos,max,min}=Math
+export function freightLine(stop,factory){
+ // Tangent track and a 26 m quarter circle into the receiving bay.
+ const points=[],piers=[],crossing={x:646,y:-2189,z:stop.z,width:26}
+ const arc=26*PI/2,straight=238,south=crossing.y-26
+ const end=straight+arc+south-(factory.y+factory.length/2)
+ // Integrate the western parabola. Chainage s is distance along the
+ // centre line in plan, q is easting on the approach from the quarry.
+ const k=.00352
+ const run=u=>(u*hypot(1,k*u)+Math.asinh(k*u)/k)/2
+ const offset=run(171)-171,length=end+offset
+ const rise=(x,q)=>1.16*clamp((abs(x-crossing.x)-14)/19)*clamp((end-q)/20)
+ function centre(q){
+  const a=clamp((q-straight)/26,0,PI/2),u=max(0,171-q)
+  const x=420+min(q,straight)+26*sin(a)
+  const y=crossing.y+u*u*.00176-26*(1-cos(a))-max(0,q-straight-arc)
+  const z=stop.z-.037*max(0,203-q)
+  return {x,y,z,yaw:-a-Math.atan(k*u),pitch:q<203?Math.atan(.037/hypot(1,k*u)):0}
+ }
+ function sample(s){
+  let q=s-offset
+  if(q<171){
+   let u=171-q
+   for(let i=0;i<3;i++)u-=(run(u)-(171-q))/hypot(1,k*u)
+   q=171-u
+  }
+  const p=centre(q)
+  return {...p,s,rise:rise(p.x,q)}
+ }
+ for(let i=0;i<=Math.ceil(length);i++)points.push(sample(min(length,i)))
+ for(let i=3;i<length-4;i+=8){
+  const p=sample(i)
+  if(p.rise>=.88)piers.push({...p,height:p.rise-.28})
+ }
+ // The deck merges with the surface over both lanes of the level crossing.
+ function bed(x,y,z){
+  if(y<factory.y+84||y> -2110||x<383||x>715)return z
+  const a=Math.atan2(max(0,x-658),max(0,y-south))
+  const q=clamp(x<658?x-420:straight+26*a+max(0,south-y),0,end)
+  const p=centre(q),d=hypot(x-p.x,y-p.y)
+  if(d>35)return z
+  const h=p.z-rise(p.x,q)
+  const span=.55*max(0,d-2.7)
+  return clamp(z,h-span,h+span)
+ }
+ return {points,piers,length,crossing,bed,sample,offset,cars:6,tonnes:20,engine:36}
+}
+
+export function utilities(p,ground){
+ const links=[],hubs=[],supports=[],lamps=[]
+ const node=(x,y,z)=>({x,y,z})
+ const junction=(x,y,z)=>{
+  const a=node(x,y,z)
+  a.lockYaw=[-30,90,90,90,30,-90,-77,-90][hubs.length]*PI/180
+  hubs.push(a)
+  return a
+ }
+ function pipe(a,b){
+  const length=hypot(a.x-b.x,a.y-b.y,a.z-b.z)
+  const at=t=>node(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t,a.z+(b.z-a.z)*t)
+  const link={a,b,length,at}
+  links.push(link)
+  const count=Math.ceil(length/10)
+  for(let i=1;i<count;i++){
+   const q=at(i/count)
+   if(abs(q.x-590)<6.5)continue
+   supports.push({...q,base:ground(q.x,q.y)})
+  }
+ }
+ const {hall,homes,greenhouses}=p
+ for(const side of [-1,1]){
+  const rows=side<0?[homes.slice(6,9),homes.slice(9),greenhouses.slice(0,4).reverse()]:
+   [homes.slice(0,3),homes.slice(3,6),greenhouses.slice(4)]
+  const x=side<0?574:679
+  let last=junction(x,-2074,side<0?-184:-186)
+  pipe(node(hall.x+side*22.7,-2074,hall.z+6),last)
+  for(const [j,row] of rows.entries()){
+   const first=row[0],port=(o,s)=>node(o.x+s*7.7,o.y,o.z+(o===homes[6]?6.5:4.25))
+   // Branch through the wall at the spring line of the cylindrical roof.
+   const next=junction(j===2&&side>0?642:x,first.y,first.z+(side<0||j===2?9:5.1))
+   pipe(last,next)
+   pipe(next,port(first,-side))
+   for(let i=1;i<row.length;i++)pipe(port(row[i-1],side),port(row[i],-side))
+   last=next
+  }
+ }
+ const mast=(x,y)=>lamps.push({...node(x,y,ground(x,y)),height:13.5,watts:30000})
+ for(const [x,y] of [[629,-2184],[670,-2180],[612,-2177],[671,-2140],[614,-2130],
+  [621,-2103],[659,-2103],[682,-2103],[600,-2103],[553,-2098],
+  [549,-2072],[491,-2070],[455,-2067],[716,-2077],[752,-2070],
+  [583,-2005],[605,-1980],[671,-1993],[779,-1980],[440,-1966],
+  [472,-1948],[547,-1962],[690,-1954],[754,-1955],[599,-1882],
+  [452,-1866],[519,-1860],[567,-1874],[634,-1868],[712,-1860],[774,-1857],
+  [558,-2109],[494,-2109],[424,-2109],[361,-2060],[361,-1940],[361,-1810],
+  [361,-1669],[326,-1541],[181,-1494]])mast(x,y)
+ // Aim the crossing flood south over the pedestrian approach.
+ lamps[0].aimX=3
+ lamps[0].aimY=-13
+ const pairs=[{x:634,y:-2199,task:'carry'},{x:667,y:-2164,task:'signal'}]
+ // Local inspector stations and occupied seats. The viewer is the
+ // observation point on the right rear seat and has no extra suit.
+ const teams={
+  hall:[[8.361,-hall.length/2-3.612,-.015,.432],[6.28,-hall.length/2-3.876,-.015,-.53]],
+  factory:[[12.54,81.4,.003,1.13],[13.76,81.16,.003,1.94]],
+  car:[0,3],lead:[0,3]
+ }
+ const seam=links[0].at(20/links[0].length)
+ const welder={...node(seam.x,seam.y-7,ground(seam.x,seam.y-7)),seam}
+ return {links,hubs,supports,lamps,pairs,teams,welder}
+}

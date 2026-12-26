@@ -30,10 +30,12 @@ The 3D view needs WebGL 2 with HDR. Without them the game explains why and shows
 - Right-click the hopper to unload.
 - Select the sieve and switch it on. It separates the fine grains that the kiln sinters into parts.
 - Later, open **Power → Solar park** to compare shadows and build [rows of 34 m tracking arrays](docs/park67.md).
+- Open **Heavy equipment** to [build a 200 kW workshop, assemble an excavator and move soil](docs/heavy68.md). Check forward and rear clearance and the turning circle before moving.
 - See how [low sunlight reveals lunar soil, tracks and stones](docs/photo71.md) in the ground rendering comparison.
 - [Moon dust, footprints and glare](docs/photo74.md) compares ground detail, film response and rendering times across quality settings.
 - [Thermal blankets and exterior panels](docs/photo75.md) compares lander and building materials, visibility in shadow and rendering costs.
-- [The spacesuit up close](docs/suit82.md) shows the helmet, gold visor, sewn cloth, gloves and dust, with the old suit beside the new one. [Its wear and dirt](docs/suit83.md) stay on the suit, and fresh dust builds up on a spacewalk.
+- [The spacesuit up close](docs/suit82.md) shows the helmet, gold visor, sewn cloth, gloves and dust, with the old suit beside the new one. [Its wear and dirt](docs/suit83.md) stay on the suit, and fresh dust builds up on a spacewalk. [The helmet](docs/suit84.md) has a working visor arm, a double shell, a riveted neck ring and a face behind the gold.
+- [Tour the base about 12 years from now](docs/future72.md) from the title screen. Choose one of four starting points on screen or in VR. The tour leaves your saved mission unchanged.
 
 Too many buttons? Press **Leave it to us**, bottom left, and pick a whole job. Not sure what to do next? Press **Ask Mission Control** (Y). The [player guide](docs/manual.md) covers everything else, from metal parts and solar cells to crews, seed factories and Ryugu.
 
@@ -68,4 +70,6 @@ Bug reports, ideas and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBU
 
 ## License
 
-The code, images and documents are under the [MIT License](LICENSE), **except the audio**. The music, sound effects and voices in `src/audio`, also embedded in the game HTML, were made with ElevenLabs. You may share them as part of this game, but not extract them for other uses. See [src/audio/LICENSE.txt](src/audio/LICENSE.txt), and [THIRD-PARTY.txt](THIRD-PARTY.txt) for Three.js and the survey data.
+[Surface scans and lunar samples](docs/scan.md) include CC0 textures from ambientCG and public-domain Apollo 16 data from NASA Astromaterials 3D.
+
+The [MIT License](LICENSE) covers the code, images and documents except the scans, lunar samples and **audio**. The music, sound effects and voices in `src/audio`, also embedded in the game HTML, were made with ElevenLabs. You may share them as part of this game, but not extract them for other uses. See [src/audio/LICENSE.txt](src/audio/LICENSE.txt), and [THIRD-PARTY.txt](THIRD-PARTY.txt) for Three.js and the survey data.

@@ -1,7 +1,7 @@
 import {parkFootprint} from './park-space.mjs'
 import {SUPPLY,SOIL} from './physics.mjs'
 import {sidings} from './builder-berths.mjs'
-import {vitaminFields} from './vitamins.mjs'
+import {vitaminFields,vitamins} from './vitamins.mjs'
 import {townFields} from './town-cargo.mjs'
 import {townOccupied,podBlocked} from './town-space.mjs'
 import {TIE} from './masonry.mjs'
@@ -54,7 +54,8 @@ export const fittings={
  controller:{mass:2,volume:.008,max:24},
  harness:{mass:1,volume:.004,max:24},
  ...vitaminFields((mass,volume)=>({mass,volume,max:24})),
- ...townFields((mass,volume)=>({mass,volume,max:64}))
+ pack:{mass:vitamins.pack[0],volume:vitamins.pack[1],max:128},
+ ...townFields((mass,volume,price,en,ja,crates)=>({mass,volume,max:64,...(crates?{crates}:{})}))
 }
 export const freight={
  feed:{mass:1,volume:1/SOIL.rho},

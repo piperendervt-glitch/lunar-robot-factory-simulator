@@ -19,6 +19,8 @@ import {reactorOutput,survival,CABLE,wire} from './reactor.mjs'
 import {winterRates,defaultAssumptions} from './winter-plant.mjs'
 import {driverLoads} from './driver-load.mjs'
 import {parkCut} from './park-parts.mjs'
+import {shopLoads} from './heavy-shop.mjs'
+import {heavyLoads} from './heavy.mjs'
 import {leadId} from './site-lead.mjs'
 import {lineLoads} from './logistics.mjs'
 import {gridRates,yardFlow} from './line-grid.mjs'
@@ -422,6 +424,10 @@ export function rates(w,sun=w.sun,temp=w.temp,half=0,sources){
   (remote||w.onboardOff?0:(n.reactor||0)*-specs.reactor.kw)+panels*specs.solar.area*P.panel({vis:1})+film)+lunar+earthPark
  const industry=industryLoads(w,sun,load,base)
  const metal=metalLoad(w,load,base)
+ if(w.heavy?.length){
+  shopLoads(w,load)
+  heavyLoads(w,load)
+ }
  const factories=w.factories?.length?factoryLoads(w,load,base,temp):null
  const board=w.metal,coil=board?.interlock&&relayLoad(board,load)
  let regulated,branch

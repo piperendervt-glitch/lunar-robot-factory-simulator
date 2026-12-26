@@ -20,8 +20,12 @@ with sync_playwright() as sw:
     assert page.evaluate("lab.worker")
     before=page.evaluate("JSON.stringify(lab.w)")
     page.evaluate("()=>lab.cmd('graphics')")
-    # Request 52 adds a ninth photographic option to the twenty base controls.
-    assert page.locator('[data-graphics]').count()==30  # 29 and the ray tracing switch
+    # Twenty-one base controls, including film colour, plus ten photographic options.
+    assert page.locator('[data-graphics]').count()==31
+    tone=page.locator('[data-graphics="filmTone"]')
+    assert not tone.is_checked()
+    tone.check()
+    assert page.evaluate("lab.u.graphics.filmTone && JSON.parse(localStorage.getItem('lrfs40.graphics')).filmTone")
     for width in [320,800]:
         page.set_viewport_size(dict(width=width,height=500))
         assert page.locator('.modal').evaluate('m=>m.scrollWidth<=m.clientWidth+1')
@@ -29,6 +33,7 @@ with sync_playwright() as sw:
         page.locator(f'[data-key="gPreset:{level}"]').click()
         page.evaluate('()=>lab.adapt()')
         assert page.evaluate('lab.u.graphics.preset')==level
+        assert tone.is_checked()
         assert page.evaluate('JSON.stringify(lab.w)')==before
         dust=page.locator('[data-graphics="weathering"]')
         if level=='vr':
@@ -62,6 +67,10 @@ with sync_playwright() as sw:
     assert page.evaluate('JSON.stringify(lab.w)')==before
     page.reload()
     assert page.evaluate("lab.u.graphics")==saved
+    assert saved['filmTone']
+    page.evaluate("()=>lab.cmd('graphics')")
+    tone.uncheck()
+    assert not page.evaluate("lab.u.graphics.filmTone || JSON.parse(localStorage.getItem('lrfs40.graphics')).filmTone")
     # Compare actual render passes at fixed world ticks, including scores and soil.
     states=[]
     for quality in ['low','medium','high','ultra','photoreal']:

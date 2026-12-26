@@ -1,7 +1,7 @@
 // A window either leaves the Moon's clock running or stops it. Questions that
 // wait for an answer, settings and the pause menu stop it. So do the pilot's
 // own setup and the experiments. Every other window is part of the work.
-export const still=new Set(['menu','tutorial','replace','reset','startSettings','settings','stopOptions','graphics','keys','luna','lab','pilot','vrDemo'])
+export const still=new Set(['menu','tutorial','replace','reset','startSettings','settings','stopOptions','graphics','keys','luna','lab','pilot','vrDemo','future'])
 export const keepsTime=k=>!!k&&!still.has(k)&&!k.startsWith('confirm-')
 export const windowNote=D=>D('Applies to Production, Fleet, Power and the other work windows. Settings and confirmations still stop time.',
  '生産・機体・電力など、作業の画面に効きます。設定と確認の画面では、時間は止まります。')

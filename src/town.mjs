@@ -22,6 +22,7 @@ import {landerWall} from './traverse.mjs'
 import {yardKinds,yardStand,crewQuote,placeMember,liftMember,abandon,register} from './yard-build.mjs'
 import {yardOf} from './yards.mjs'
 import {issue,receive} from './sim.mjs'
+import {takeSections,acceptHeavy} from './heavy-build.mjs'
 
 export const habKinds=['pod','tunnel','lock']
 export function advanceDraft(w,p){
@@ -253,6 +254,10 @@ export function townArm(w,r,seconds,send,event){
  if(j.phase==='load'){
   if(!arm(4))return
   j.trip++
+  if(b.heavy&&b.source){
+   r.lineBuilder=j.who;r.load=j.builderKg;w.fixedRev=-1
+   return go('shop',b.source)
+  }
   const load=b.loads?.shift()
   const kg=load?.kg??Math.min(vehicle(r).cap-j.builderKg,b.kg-(b.staged||0))
   const earthKg=b.pieces?(!b.staged&&b.pieces.some(a=>a.kind==='crane')?freight.driver.mass:0):kg
@@ -260,6 +265,13 @@ export function townArm(w,r,seconds,send,event){
   r.lineBuilder=j.who;r.load=j.builderKg+(p.kind==='retrieve'?0:kg);w.fixedRev=-1
   if(load?.gun){j.gunAway=true;j.carryGun=true}
   else j.stored-=kg
+  return go('unload',townStand(w,b))
+ }
+ if(j.phase==='shop'){
+  if(dist(r,b.source)>.16)return go('shop',b.source)
+  if(!arm(4))return
+  if(!takeSections(w,j,b)){r.stalled=true;event(w,'stalled');return}
+  j.stored-=b.kg;r.load+=b.kg
   return go('unload',townStand(w,b))
  }
  if(dist(r,b)>(b.reach||2.12))return go(j.phase,townStand(w,b))
@@ -295,7 +307,8 @@ export function townArm(w,r,seconds,send,event){
   j.phase='handover'
  }
  if(j.phase==='handover'){
-  if(b.member){
+  if(b.heavy)acceptHeavy(w,j,b)
+  else if(b.member){
    // Something hit the frame while the part was on its way.
    if(!placeMember(w,j,b))r.load+=abandon(w,j,b)
   }else if(b.back){

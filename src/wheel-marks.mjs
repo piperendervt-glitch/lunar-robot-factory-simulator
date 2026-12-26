@@ -28,8 +28,20 @@ export function crossings(p,r,out){
 export function travelRecorder(w,out){
  // Never feed a station view positions it hasn't received.
  if(w.downlink)return
- const prev=[],poses=[]
+ const prev=[],poses=[],large=new Map()
  function sample(){
+  for(const r of w.heavy||[])if(r.ready&&r.kind==='excavator'){
+   const p=large.get(r.id),phase=r.wheelAngle*32/(2*Math.PI)
+   if(p&&phase!==p.phase){
+    const sign=Math.sign(phase-p.phase)
+    for(let k=Math.floor(sign*p.phase)+1;k<=phase*sign;k++){
+     const f=(k*sign-p.phase)/(phase-p.phase)
+     out.push(p.x+f*(r.x-p.x),p.y+f*(r.y-p.y),p.a+f*(r.a-p.a),-1)
+    }
+    if(out.length>8*limit)out.splice(0,out.length-4*limit)
+   }
+   large.set(r.id,{x:r.x,y:r.y,a:r.a,phase})
+  }
   for(let i=0;i<w.rovers.length;i++){
    const r=w.rovers[i],p=prev[i]??={}
    if(p.wheel!=null){
@@ -50,11 +62,11 @@ export function travelRecorder(w,out){
 
 // Commit only after the worker response has survived cancellation. A
 // change in elevation also invalidates stamps on newly exposed soil.
-export function rememberTracks(terrain,out){
+export function rememberTracks(terrain,out,contacts){
  const {pressure,rev}=terrain
  let history=recentTracks.get(pressure)
  if(!history){
-  if(!out.length)return
+  if(!out.length&&!contacts?.length)return
   history={marks:[],rev,first:0}
   recentTracks.set(pressure,history)
  }
@@ -67,12 +79,16 @@ export function rememberTracks(terrain,out){
   history.rev=rev
  }
  const marks=history.marks
+ // A vehicle with its own axle layout can supply individual contact
+ // points. They use the same pressure keys, revision and bounded history.
+ if(contacts)for(const q of contacts)if(pressure[q.node])marks.push(q)
  for(let i=0;i<out.length;i+=4){
   const c=Math.cos(out[i+2]),s=Math.sin(out[i+2]),scale=out[i+3]
-  for(const u of [-.418,0,.418])for(const v of [-.457,.457]){
+  const big=scale<0
+  for(const u of big?[-1.65,1.65]:[-.418,0,.418])for(const v of big?[-1.85,1.85]:[-.457,.457]){
    const x=out[i]+c*u-s*v,y=out[i+1]+s*u+c*v
    const node=Math.round(x*SCALE)+STRIDE*Math.round(y*SCALE)
-   if(pressure[node]&&!onGarageFloor(x,y))marks.push({x,y,c,s,node,scale})
+   if(pressure[node]&&!onGarageFloor(x,y))marks.push(big?{x,y,c,s,node,heavy:true,scale:.8/.144}:{x,y,c,s,node,scale})
   }
  }
  // Trim in blocks so a long haul doesn't force a redraw every tick.

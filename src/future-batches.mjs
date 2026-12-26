@@ -1,0 +1,63 @@
+// The long walls, aprons and pipes have bounding spheres that intersect
+// both solar cameras even when the entire building misses the near one.
+// Test the six planes against the actual local box before drawing depth.
+import * as T from 'three'
+
+const clip=new T.Matrix4(),volume=new T.Frustum()
+export function solarBox(o){
+ let clipped=false,start,count
+ o.onBeforeShadow=(renderer,mesh,camera,sun,g)=>{
+  const shape=mesh.isInstancedMesh?mesh:g
+  if(!shape.boundingBox)shape.computeBoundingBox()
+  clip.multiplyMatrices(sun.projectionMatrix,sun.matrixWorldInverse).multiply(mesh.matrixWorld)
+  volume.setFromProjectionMatrix(clip)
+  clipped=!volume.intersectsBox(shape.boundingBox)
+  if(clipped){
+   start=g.drawRange.start
+   count=g.drawRange.count
+   g.setDrawRange(0,0)
+  }
+ }
+ o.onAfterShadow=(renderer,mesh,camera,sun,g)=>{
+  if(clipped)g.setDrawRange(start,count)
+ }
+ return o
+}
+
+// The templates are stationary. Keep neighbouring copies in one row,
+// with their original transforms. If a distance threshold cuts through
+// the row, submit the pieces separately until all copies agree again.
+// The caller restores each part's visibility before every update.
+export function moduleRows(root,parts){
+ const rows=[]
+ root.updateWorldMatrix(true,true)
+ const inverse=root.matrixWorld.clone().invert()
+ for(const mesh of parts){
+  const origin=new T.Vector3().setFromMatrixPosition(mesh.matrixWorld)
+  const pattern=mesh.geometry
+  let row=rows.find(r=>r.pattern===pattern&&r.items[0].material===mesh.material&&origin.distanceToSquared(r.origin)<112**2)
+  if(!row)rows.push(row={origin,pattern,items:[]})
+  row.items.push(mesh)
+ }
+ const groups=rows.filter(row=>row.items.length>1)
+ return ()=>{
+  for(const row of groups){
+   const {items,pattern}=row,first=items[0]
+   const active=items.every(o=>o.visible&&o.geometry===pattern&&o.castShadow===first.castShadow)
+   if(active&&!row.batch){
+    const batch=row.batch=solarBox(new T.InstancedMesh(pattern,first.material,items.length))
+    const matrix=new T.Matrix4()
+    batch.receiveShadow=first.receiveShadow
+    for(let i=0;i<items.length;i++)batch.setMatrixAt(i,matrix.multiplyMatrices(inverse,items[i].matrixWorld))
+    batch.computeBoundingSphere()
+    root.add(batch)
+   }
+   if(!row.batch)continue
+   row.batch.visible=active
+   if(active){
+    row.batch.castShadow=first.castShadow
+    for(const o of items)o.visible=false
+   }
+  }
+ }
+}

@@ -105,6 +105,14 @@ const filters=`
   vec2 ray=vec2(.92387953,.38268343);
   float sum=0.;
   if(width>1.){
+   #ifdef WHEEL_TRAIL
+    // Across the long footprint of a vehicle, rays of identical phase
+    // copy the tread gaps into parallel streaks. Interleave the annuli
+    // only for penumbrae wider than a few shadow texels.
+    float phase=3.14159265*fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+    float turn=phase*smoothstep(2.,6.,width);
+    ray=vec2(cos(turn),sin(turn));
+   #endif
    for(int i=0;i<6;i++){
     if(float(i)>=n)break;
     vec2 tap=radius*ray*sqrt((float(i)+.5)/n);
@@ -121,6 +129,12 @@ const filters=`
   // Estimate blocker depth on either side of a silhouette, then integrate
   // equal areas on the projected solar disc (orthographic PCSS).
   vec2 search=max(vec2(1.)/size,.065/span);
+  #if defined(WHEEL_TRAIL) && defined(BROAD_BANKS)
+   // On the near terrain a 65 mm search can skip over the entire
+   // silhouette of a stone. Include its immediate neighbours on the
+   // lit side as well, before returning full visibility.
+   if(span.x<33.)search=1./size;
+  #endif
   float d=max(0.,gap);
   d=max(d,blockerGap(tex,p,search));
   d=max(d,blockerGap(tex,p,-search));
@@ -139,7 +153,7 @@ const filters=`
   }
   if(d<=.004)return 1.;
   vec2 radius=max(.72/size,sunDisk.z*d/span);
-  #ifdef SUIT_CONTACT_SHADOW
+  #if defined(SUIT_CONTACT_SHADOW) || (defined(WHEEL_TRAIL) && defined(BROAD_BANKS))
    // Filter a narrow penumbra continuously in shadow texels. A rotated
    // sample disc can turn a palm shadow into notches across a fingertip.
    if(sunDisk.w>1.5 && max(radius.x*size.x,radius.y*size.y)<1.65){
@@ -323,7 +337,15 @@ export function contactField(){
   }
   texture.needsUpdate=true
  }
- return {update,bind(sh,indirect=false){
+ // A vehicle on a steel plate has no survey point below the tyre.
+ // Reuse the same contact profile in the receiver's local coordinates.
+ function plate(x,y,samples){
+  values.fill(0)
+  origin.set(x,y)
+  for(const p of samples)imprint(...p)
+  texture.needsUpdate=true
+ }
+ return {update,plate,bind(sh,indirect=false){
   sh.uniforms.uFeet={value:texture};sh.uniforms.uCentre={value:origin}
   const contact='1.-texture2D(uFeet,.5+(vWorld.xy-uCentre)/16.).r'
   sh.fragmentShader='uniform sampler2D uFeet;uniform vec2 uCentre;\n'+(indirect?

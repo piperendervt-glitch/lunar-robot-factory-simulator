@@ -1,10 +1,11 @@
 // These recordings all use Intro prices. Verify the empty park, stores,
 // manifest and exact tariffs before comparing the earlier save bytes.
 import assert from 'node:assert/strict'
+import {before68} from './additions68.mjs'
 
 const prices={earthFeet:28.5,earthHub:95,earthMast:10.45,earthWing:38,earthArray:30.4}
 export function before67(world){
- const w=JSON.parse(JSON.stringify(world))
+ const w=before68(world)
  assert.deepEqual(w.park,{units:[],next:1,job:null})
  delete w.park
  for(const [key,price] of Object.entries(prices)){

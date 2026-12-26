@@ -1,5 +1,6 @@
 import {SOIL,clamp,reloadFactor} from './physics.mjs'
 import {SITES,elevation} from './lola.mjs'
+import {worksDelta} from './earthworks.mjs'
 
 export const crater=[[-6,-7,2.3,.63],[5,-6,1.72,.45],[6,3.8,1.95,.7],[1,6,2.3,.5],[-10,4,2.5,.54],[13,-3,3.5,1.2]]
 // The distant deposit is on a measured slope. The near one is a
@@ -77,7 +78,7 @@ export function lastEdit(t,from=t.rev-1){
  last.from=from
  return last.bound={rev:t.rev,x:last.x,y:last.y,radius:r}
 }
-function changed(t,x,y,radius){
+export function changed(t,x,y,radius){
  const trail=edits.get(t)||[]
  if(trail.length>=16)trail.shift()
  trail.push({rev:++t.rev,x,y,radius:radius+Math.SQRT2/SCALE})
@@ -203,7 +204,7 @@ function earthworks(t,x,y){
 }
 export function terrainDelta(x,y,w){
  const t=w?.terrain
- const z=earthworks(t,x,y)
+ const z=earthworks(t,x,y)+(t?.works?worksDelta(t.works,x,y):0)
  if(!t?.impacts)return z
  if(!grids.has(t))grids.set(t,{applied:0,field:new Map(),left:Infinity,right:-Infinity,bottom:Infinity,top:-Infinity})
  const grid=grids.get(t)
@@ -274,6 +275,7 @@ export function changedNodes(t,since){
 // per 4 m square. Without a record every revision counts.
 const squares=new WeakMap(),SQUARE=4*SCALE
 export function groundRev(t,x,y,r){
+ if(t.workRev)return t.rev+'/w'+t.workRev
  const a=squares.get(t.dz),hits=t.impacts?.length||0
  if(!a||a.rev!==t.rev)return t.rev+'/'+hits
  let rev=a.base

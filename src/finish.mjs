@@ -9,6 +9,8 @@ import {manufactured} from './manufactured.mjs'
 import {buildFolds} from './fold-field.mjs'
 import {shellFinish} from './fold-optics.mjs'
 import {stoneDeposit} from './weathering.mjs'
+import {scanSet,scanLevel} from './scan-assets.mjs'
+import {bindScans,scanFinish,scanCeramic} from './scan-finish.mjs'
 
 const span=.32
 // Keep the original, two-layer map for the orbital launcher, medium
@@ -102,6 +104,8 @@ ${useTint}
 `
 
 export function hardwareFinish(renderer,photos=[]){
+ const scans=scanSet(renderer)
+ let scanned=false
  const materials=[],stones=[],map={value:null},micro={value:null},minLOD={value:0}
  const debug={value:0},trial={value:-1}
  const ceramic={value:null}
@@ -129,6 +133,8 @@ export function hardwareFinish(renderer,photos=[]){
  const weather=g=>g?.level==='photoreal'&&!!g.weathering
  const mapped=()=>size&&(stage()||weather(graphics))
  const mark=m=>{
+  if(scanned)m.defines.SURFACE_SCANS=1
+  else delete m.defines.SURFACE_SCANS
   if(size&&shells(graphics))m.defines.SHELL_OPTICS=1
   else delete m.defines.SHELL_OPTICS
   if(size&&weather(graphics))m.defines.WEATHERED=1
@@ -183,9 +189,12 @@ export function hardwareFinish(renderer,photos=[]){
  }
  const prepare=m=>photoFinish(m,graphics,'paint')
  function detail(quality,textureLevel=2,g){
+  const next=!!quality&&scanLevel(g)&&!renderer?.xr?.isPresenting
+  const scanChange=scanned!==next
+  scanned=next
   const weatherChange=weather(g)!==weather(graphics)
   const switchSurface=shells(g)!==shells(graphics)
-  const switchMode=switchSurface||finishMode(g)!==finishMode(graphics)||formed(g)!==formed(graphics)||weatherChange
+  const switchMode=scanChange||switchSurface||finishMode(g)!==finishMode(graphics)||formed(g)!==formed(graphics)||weatherChange
   const n=[0,128,256,512][quality]
   const changed=!!size!==!!n
   // Presets can share a texture size. Keep both base maps and their
@@ -194,7 +203,7 @@ export function hardwareFinish(renderer,photos=[]){
   size=n
   if(changed||switchMode){
    graphics={level:g?.level,photoFinish:g?.photoFinish,specularAA:g?.specularAA,weathering:g?.weathering}
-   if(weatherChange||changed)for(const m of stones){mark(m);m.needsUpdate=true}
+   if(weatherChange||changed||scanChange)for(const m of stones){mark(m);m.needsUpdate=true}
    for(const m of materials)mark(m)
   }
   if(switchMode){
@@ -240,6 +249,7 @@ export function hardwareFinish(renderer,photos=[]){
   const prepare=m.onBeforeCompile
   m.onBeforeCompile=sh=>{
    prepare(sh)
+   bindScans(sh,scans)
    sh.uniforms.uMicro=ceramic
    if(typeof __QA__!=='undefined'&&__QA__)sh.uniforms.uSurfaceView=debug
    if(!size)return
@@ -249,7 +259,8 @@ export function hardwareFinish(renderer,photos=[]){
     .replace('#include <begin_vertex>','$&\nvStone=position;vAxis=normal;')
    sh.fragmentShader='varying vec3 vStone,vAxis;uniform sampler2D uMicro;\n'+sh.fragmentShader
     .replace('diffuseColor.rgb=mix(basePaint',ceramicPaint+'\n$&')
-    .replace('#include <normal_fragment_maps>',ceramicNormal)
+    .replace('#include <normal_fragment_maps>',ceramicNormal+(scanned?'\n$&':''))
+   if(scanned)scanCeramic(sh,scans,false)
    if(weather(graphics))stoneDeposit(sh)
   }
   return m
@@ -268,6 +279,7 @@ export function hardwareFinish(renderer,photos=[]){
   }
   // Keep this uniform in the material's dictionary even for a program
   // without the sampler. Three reuses the last dictionary on cache hits.
+  bindScans(sh,scans)
   sh.uniforms.uFinish=map
   sh.uniforms.uMicro=micro
   if(typeof __QA__!=='undefined'&&__QA__){
@@ -319,7 +331,8 @@ export function hardwareFinish(renderer,photos=[]){
   }
   if(shells(graphics))shellFinish(sh,stage()>=3)
  }
- const api={detail,panel,compile,stone,prepare,stage,prepareMaps,pressed:()=>formed(graphics)}
+ const api={detail,panel,compile,stone,prepare,stage,prepareMaps,pressed:()=>formed(graphics),
+  scan:(sh,tour,heavy)=>{if(scanned)scanFinish(sh,scans,tour,heavy)}}
  if(typeof __QA__!=='undefined'&&__QA__)api.manufacture=({debug:view=0,stage:level=5,wear=-1})=>{
   debug.value=view
   trial.value=wear

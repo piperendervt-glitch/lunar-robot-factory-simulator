@@ -125,6 +125,7 @@ export function catalogEntries(w,section,{D,ja,stone,name,descriptions={}}){
   link('metals:2','Make structural parts','金属部材を製造','Cast → extrude → machine','鋳造 → 押出 → 切削')
  }
  if(section==='production'){
+  link('heavy','Heavy equipment','重機','Heavy workshop, large excavator & earthworks','重工場・大型掘削機・大きな土工')
   link('metals:0','Molten electrolysis','溶融電解炉','Coarse grains → oxygen, Fe–Si, Al, Ti','ふるいに残った粗い粒 → 酸素・鉄・アルミ・チタン')
   link('metals:1','Casting & extrusion','鋳造・押出','Ingot → rod, wire or sheet','鋳塊 → 棒・線・板')
   link('metals:5','Glass kiln','ガラス炉','Graded slag → annealed glass','スラグの組成 → 鋳込み・徐冷')
@@ -400,10 +401,12 @@ export function searchIndex(w,{D,name,ja,stone}){
  for(const [k,n] of Object.entries(w.equipment))if(n&&items[k])add('inspect:equipment:'+k,itemName(k,ja),D('Deck','船上'),itemName(k,!ja))
  add('inspect:equipment:radio',D('Base radio','基地通信'),D('Earth','地球との窓口'))
  for(const t of w.park?.units||[])add('inspect:park:'+t.id,D('Solar park ','太陽光発電所 ')+t.id,D('Power','電力'))
+ for(const t of w.heavy||[])add('inspect:heavy:'+t.id,(t.kind==='shop'?D('Heavy workshop','重工場'):D('Large excavator','大型掘削機'))+' #'+t.id,D('Heavy equipment','重機'))
  for(const [i] of w.landers.entries())add('inspect:lander:'+i,D('Lander ','着陸船 ')+(i+1),D('Logistics','物流'))
  for(const c of everyCell(w))add('inspect:cell:'+c.id,(c.k?name(c.k):stone.name(c.shape))+' #'+c.id,yardOf(w,c.id)?D('Separate frame','離れたフレーム'):D('Cell','セル'),c.k)
  for(const s of w.sites)if(s.m)add('inspect:site:'+s.id,D('Dig site','採掘点')+' #'+s.id,(s.ice?D('Ice ','氷 '):'')+Math.floor(s.m)+' kg')
  add('solarPark',D('Solar park','太陽光発電所'),D('Build','建設'),'太陽光発電所 大型パネル ソーラーパネル solar park farm 34 m')
+ add('heavy',D('Heavy equipment','重機'),D('Build','建設'),'重機 重工場 大型掘削機 土工 掘削 土手 斜路 heavy workshop large excavator earthworks berm ramp')
  add('rooms:0',D('Arrival checklist','受け入れ準備 点検表'),D('Habitat','居住'))
  add('ops',D('Chip reserves','チップの備蓄'),D('More','運営'))
  for(const k of Object.keys(specs))add(permitted(w,'kit:'+k)?'kit:'+k:k==='reactor'&&w.realism.remote?'fission':'goals',name(k),D('Build','建設'),k)

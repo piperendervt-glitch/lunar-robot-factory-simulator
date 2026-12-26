@@ -3,22 +3,24 @@
 export const standingPark=t=>!!(t.ready||t.installedKg||t.fallen||t.foundation)
 // Grab bar in the frame of the north-east bin, measured from the foot.
 export const parkHandle={y:.941,z:.64}
-export function parkContact(w,x,y,r=0,from){
+export function parkContact(w,x,y,r=0,from,pad=0){
  const units=w.park?.units
  if(!units?.length)return
  for(const t of units){
   const X=x-t.x,Y=y-t.y
   if(Math.abs(X)>(t.fallen?40:5)+r||Math.abs(Y)>(t.fallen?40:5)+r||!standingPark(t))continue
-  const d=clearance(t,X,Y)
+  const d=clearance(t,X,Y,pad)
   if(d<r&&(!from||d<clearance(t,from.x-t.x,from.y-t.y)))return t
  }
 }
-function clearance(t,x,y){
+function clearance(t,x,y,pad=0){
  const a=Math.abs(x),b=Math.abs(y),u=Math.min(4,(a+b)/2)
  const d=Math.min(Math.hypot(x,y)-1.35,Math.hypot(a-4,b-4)-1.04,Math.hypot(a-u,b-u)-.2)
  if(!t.fallen)return d
  const l=x*t.fallX+y*t.fallY,v=Math.abs(y*t.fallX-x*t.fallY)
- return Math.min(d,Math.hypot(l-Math.max(0,Math.min(l,t.reach)),v)-(t.panels&&l>=4?6.2:1))
+ // A clearance preview may straddle the abrupt start of a fallen panel.
+ // Only that broad search includes pad. Physical contacts use l >= 4.
+ return Math.min(d,Math.hypot(l-Math.max(0,Math.min(l,t.reach)),v)-(t.panels&&l>=4-pad?6.2:1))
 }
 export const parkFootprint=(w,x,y,r=0)=>!!parkContact(w,x,y,r)
 export const parksAndTowers=w=>w.park?.units.length?[...(w.winter?.towers||[]),...w.park.units]:w.winter?.towers||[]

@@ -25,7 +25,7 @@ export function simulate(w,{ticks,steer,speed,off,focusTime,helmet=false,expedit
  let revision=received().rev,reason,last,focus,select,suggest=false,cutting=false
  let reports=received().crew?.reports.length||0
  function interrupt(_,mechanics){
-  if(mechanics)sample?.()
+  if(mechanics||w.heavy?.length)sample?.()
   const d=station(),shown=received()
   // A complete slide can fit between two accelerated display frames. Use
   // only the received sample, with at most one forecast per rover per batch.

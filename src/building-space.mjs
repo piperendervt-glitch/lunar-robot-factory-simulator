@@ -131,9 +131,11 @@ export function shelter(w,x,y){
 // Major opaque surfaces in world coordinates, for physical solar rays. A
 // glass wall is open optically. Fine framing and reflections are omitted.
 const sightCache=new WeakMap()
-export const habitatProfile=w=>w.habitats?.map(h=>h.inflate).join(',')
+export const habitatProfile=w=>w.heavy?.length?
+ [w.habitats?.map(h=>h.inflate),w.terrain?.rev,...w.heavy.map(t=>[t.x,t.y,t.a,t.ready,t.progress])].join('/'):
+ w.habitats?.map(h=>h.inflate).join(',')
 export function buildingBoxes(w){
- if(!w.buildings?.length&&!w.habitats?.length)return null
+ if(!w.buildings?.length&&!w.habitats?.length&&!w.heavy?.length)return null
  const saved=sightCache.get(w),profile=habitatProfile(w)
  if(saved&&saved.rev===w.rev&&saved.buildings===w.buildings?.length&&saved.profile===profile)return saved.boxes
  const boxes=[]
@@ -151,6 +153,30 @@ export function buildingBoxes(w){
   if(k==='crane')boxes.push([x-.32,y-.32,z,x+.32,y+.32,z+12])
  }
  for(const h of w.habitats||[])boxes.push([h.x-.91,h.y-.91,h.z,h.x+.91,h.y+.91,h.z+.75+2.05*h.inflate])
+ for(const t of w.heavy||[])if(t.ready||t.installedKg){
+  const {x,y}=t,z=ground(x,y,w),p=t.ready?1:t.progress
+  if(t.kind==='shop'){
+   // The portal is open. Only the legs, bridge rails, furnace,
+   // mill and cooling bank are opaque to the power solver.
+   for(const a of [-5.61,5.61]){
+    for(let i=0;i<5;i++)if(p>.117+i*.063){
+     const b=x-8.6+4.3*i
+     boxes.push([b-.16,y+a-.16,z,b+.16,y+a+.16,z+8])
+    }
+    if(p>.418)boxes.push([x-9,y+a-.25,z+7.4,x+9,y+a+.25,z+8])
+   }
+   if(p>.557)boxes.push([x+3,y-1.6,z,x+6.2,y+1.6,z+4.5])
+   if(p>.698)boxes.push([x-8.2,y-5.6,z,x+8.2,y-5.3,z+3])
+   if(p>.829)boxes.push([x-5,y-2,z,x,y+1,z+3])
+  }else{
+   const c=Math.cos(t.a),s=Math.sin(t.a)
+   for(const a of [-4.1,0,4.1])if(!a||p>(a>0?.695:.904)){
+    const b=a?.9:2.4,d=a?1.75:2.25
+    const u=Math.abs(c)*b+Math.abs(s)*d,v=Math.abs(c)*d+Math.abs(s)*b
+    boxes.push([x+c*a-u,y+s*a-v,z,x+c*a+u,y+s*a+v,z+(a?1.8:2.5)])
+   }
+  }
+ }
  sightCache.set(w,{rev:w.rev,buildings:w.buildings?.length,profile,boxes})
  return boxes
 }

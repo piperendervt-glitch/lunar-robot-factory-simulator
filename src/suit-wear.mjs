@@ -4,6 +4,7 @@ import {BufferAttribute,Matrix4,Vector3,MathUtils} from 'three'
 import {ankleHeight,shinLength,thighLength,upperLength} from './suit-limbs.mjs'
 import {forearmLength} from './suit-glove.mjs'
 import {charts} from './suit-folds.mjs'
+import {coverWear} from './suit-helmet-wear.mjs'
 
 const {abs,max,min,exp,hypot,imul,floor}=Math
 const step=MathUtils.smoothstep
@@ -122,7 +123,16 @@ export function extendGrit(root,sections){
 }
 
 export function wearSuit(root,person,links){
- const mesh=root.children[0].geometry
+ const film=root.children[1]?.geometry
+ if(film?.userData.film){
+  // The deployed shade has its own vertex range but the very same
+  // helmet frame and wear seed as the seals and the stowed shade.
+  const {matrix}=links.find(l=>l.name==='helmet')
+  wearParts(film,person,[{name:'helmet',matrix,first:film.userData.firstGold,end:film.attributes.position.count}])
+ }
+ loose.set(root,wearParts(root.children[0].geometry,person,links))
+}
+function wearParts(mesh,person,links){
  const {position,normal,surf,color,clothUV}=mesh.attributes
  const wear=new BufferAttribute(new Int16Array(4*position.count),4,true)
  mesh.setAttribute('wear',wear)
@@ -276,33 +286,39 @@ export function wearSuit(root,person,links){
     const height=z-.007,pivot=hypot(y+.094,height)
     const seat=step(u,.117,.173)*bell((pivot-.04)/.019)
     const trim=step(y,-.068,-.024)*bell((hypot(x/.176,height/(height>0?.115:.156))-1)/.071)
-    if(r===299){
-     const gap=height-.71*(y+.094)**2
-     const seam=bell(gap/.008)*step(-y,.089,.119)
-     const c=(y+.113)/.135
-     const lower=1-step(z+.107+.021*c+.025*max(0,c)**2,.006,.051)
-     const port=step(-y,.23,.26)*bell((hypot(x,.95*(z+.057)-.319*(y+.288))-.03)/.012)
-     const pins=step(u,.177,.192)*bell((pivot-.0215)/.005)
-     // The peak slides back with the visor on the clear-shell model.
-     const rim=height>0&&root.children.length>1?
-      step(y,-.085,-.046)*bell((hypot(x/.176,height/.185)-1)/.047):trim
-     const haze=.112+.175*(1-step(z,-.09,.184))+.058*step(-y,.076,.276)+.135*broad
-     const trapped=.396*lower+.39*seat+.18*pins+.36*port
-     const joint=.49*seam*blend(1.8,1,step(gap,-.004,.004))
-     old=1.6*max(.058,haze)+1.8*trapped+joint+.48*rim
-     // Powder accumulating on top of other powder returns some light.
-     // Roll off before the cap so the lower rim keeps a soft edge.
-     if(old>.52)old=.52+.42*(1-exp((.52-old)/.42))
+    if(r===406){
+     // Keep the low bits of the crew number as well as the rounded
+     // wear offset. Otherwise even crew 5 and 23 have identical marks.
+     if(clothUV.getY(i)>0)rub.setY(i,-((person-1)&127)/127)
+     const c=(y+.109)/.175
+     const lower=bell((z+.084+.024*c+.031*max(0,c)**2)/.013)
+     const seam=bell((height+.155*(y+.094))/.008)*step(-y,.098,.15)
+     const port=step(-y,.237,.261)*bell((hypot(x,.982*(z+.023)-.19*(y+.292))-.026)/.009)
+     const corner=step(u,.14,.169)*bell((pivot-.066)/.016)*step(-y,.079,.104)
+     const rim=step(y,-.072,-.033)*bell((height+(y+.094)*(height>0?-.83:.85))/.012)
+     // The glove hooks under the latch and slides off to one side.
+     const grip=step(y,.009,.039)*step(-z,.088,.127)*bell((x-.021+shift*.001+.62*(z+.131))/.048)
+     const traps=.34*lower+.24*seat+.44*seam+.37*port+.39*corner+.25*rim
+     old=.164+.102*broad+.077*(1-step(z,-.09,.13))+.042*mottled+.019*patch+
+      traps*(.97+.31*patch+.15*mottled)+.24*grip
     }
     else if(r===910||r===430){
      const c=(y+.113)/.163
-     const turn=z+.021*c+.025*max(0,c)**2
+     const turn=z+.017+.021*c+.025*max(0,c)**2
      // Grey fines collect on the upper roll and rub across the front flap.
      const flap=bell((x+.014-.17*(turn+.174))/.038)*step(y,.015,.059)
      old=.063+.29*bell((turn+.12)/.01)+.32*flap+.255*mottling
-    }else if(r===310)old=.48+.36*seat+.37*mottling
+    }else if(r===310||r===194||r===338||r===362||r===257||r===228||r===274||r===136){
+     const oxide=step(.42-green,.04,.36)
+     old=.08+.14*mottling+.29*oxide+.22*seat
+    }
     else if(r===87)old=.014+.26*trim+.026*mottling
-    else old=r===680?.22:0
+    else{
+     old=r===680?.22:0
+     // Tag the rubber of the helmet only. The fragment shader masks
+     // the rebates in continuous local coordinates across the triangles.
+     if(r===680)rub.setX(i,-1)
+    }
    }
    if(r===520&&metal>.1)old+=.24
    if(jacket){
@@ -365,7 +381,10 @@ export function wearSuit(root,person,links){
    }
    // Keep the rolled crown of the yoke light between the load tapes.
    if(part==='hut'&&r===940)old*=1-.46*step(z,.342,.383)*(1-step(u,.093,.13))
-   if(r===299)rub.setX(i,offset)
+   if(r===406)rub.setX(i,offset)
+   // The interval between hand pressure and the jacket tag is free.
+   // Stiff equipment covers retain their optical response.
+   if(r===940&&!leg&&!jacket&&part!=='hand')rub.setY(i,.48)
    // The worker receives the same tarnished alloy and substrate colour.
    if(r===310)surf.setX(i,metal*(1-.46*sat(old)))
    old=min(.941,max(.016,load*old))
@@ -381,12 +400,26 @@ export function wearSuit(root,person,links){
    else if(r===840&&part==='hand')grey=.022
    else if(r===840&&leg)grey=.063
    else if(r===680)grey=.021
-   const t=r===87?old*.39:old
-   const b=r===299?.052:0
-   color.setXYZ(i,blend(color.getX(i),grey,t)*(1-b),blend(green,grey,t),blend(color.getZ(i),grey,t)*(1+b))
+   // Embedded grey on white fabric is an areal mixture, shared with
+   // the ray worker. The wear channel describes the contact history,
+   // not a second opaque coating. Keep the charcoal and rigid finishes.
+   let t=r===87?old*.39:old
+   if(r===940&&(jacket||leg||part==='hand')){
+    grey=.1345
+    if(leg){
+     const packing=.74-.18*step(z,.38,.78)
+     t=sat(old*packing+.094*step(z,.49,.76))
+    }else if(jacket){
+     t=old*(part==='pelvis'?.76:part==='hut'?.32:part==='shoulder'?1:part==='arm'?.52:.58)
+    }
+   }
+   // The chest is pre-shaded under the load tapes. Recover part of
+   // the diffuse return on the white panels without lifting the seam.
+   const lining=part==='hut'&&r===940?1+.17*step(green,.16,.45):1
+   color.setXYZ(i,blend(lining*color.getX(i),grey,t),blend(lining*green,grey,t),blend(lining*color.getZ(i),grey,t))
   }
  }
- loose.set(root,additions)
+ return additions
 }
 
 // Use precisely the transforms baked by raisedArm. Exclude the tool and
@@ -401,60 +434,9 @@ export function wearArm(root,person,side,count,length,joint,sleeve,hand){
  ])
 }
 
-// Tangent coordinates in millimetres. One small group per region of
-// enamel: a few impacts near the brow, most below the pivot or seam.
-const enamelDetail=`
- float pits(vec2 p,vec2 a,vec2 b,vec2 c,vec2 d){
-  return min(min(length(p-a)-.84,length(p-b)-.58),
-             min(length(p-c)-.97,length(p-d)-.66));
- }
- float scratches(vec2 p,float grain,float tuft){
-  float d=p.y+.003*p.x*p.x+.2*tuft;
-  float cut=min(abs(d),min(abs(d-2.3-.061*p.x),abs(d+3.-.03*p.x)));
-  return (1.-smoothstep(.12,.91,cut+.25*grain))*(1.-smoothstep(4.,17.,abs(p.x)+3.*tuft))
-   *(.68+.49*tuft+.25*grain);
- }
- float enamelMarks(vec3 mm,float grain,float tuft){
-  float dots=10.,nick=10.,scar=0.;
-  if(mm.y< -213.){
-   vec2 p=mm.xz;
-   if(p.x<0.){
-    dots=pits(p,vec2(-114.,-32.),vec2(-73.,-14.),vec2(-45.,-61.),vec2(-42.,-56.));
-    nick=length((p-vec2(-99.,31.))*vec2(.49,1.));
-    vec2 q=p-vec2(-52.,72.);
-    scar=scratches(vec2(q.x,q.y-.34*q.x),grain,tuft);
-   }else{
-    dots=pits(p,vec2(24.,46.),vec2(67.,-45.),vec2(73.,-47.),vec2(99.,-14.));
-    nick=length((p-vec2(58.,37.))*vec2(.61,1.));
-   }
-   if(p.y< -53.)dots=min(dots,pits(p,vec2(-91.,-61.),vec2(44.,-70.),vec2(38.,-74.),vec2(54.,-67.)));
-  }else if(abs(mm.x)>126.){
-   vec2 p=mm.yz;
-   if(mm.x<0.){
-    dots=p.y>0.?pits(p,vec2(-148.,28.),vec2(-153.,35.),vec2(-63.,58.),vec2(-112.,97.)):
-     pits(p,vec2(-110.,-47.),vec2(-82.,-88.),vec2(-27.,-71.),vec2(-31.,-79.));
-    nick=length((p-vec2(-14.,-86.))*vec2(1.,.62));
-    vec2 q=p-vec2(-153.,-24.);
-    scar=scratches(vec2(q.x,q.y+.68*q.x),grain,tuft);
-   }else{
-    dots=p.y>0.?pits(p,vec2(-49.,32.),vec2(-170.,41.),vec2(-115.,67.),vec2(-68.,54.)):
-     pits(p,vec2(-132.,-63.),vec2(-148.,-53.),vec2(-141.,-54.),vec2(-51.,-33.));
-   }
-  }else if(mm.z>96.){
-   vec2 p=mm.xy;
-   dots=pits(p,vec2(-68.,46.),vec2(-62.,42.),vec2(77.,18.),vec2(34.,55.));
-   nick=length((p-(p.x<0.?vec2(-55.,64.):vec2(105.,40.)))*vec2(.61,1.));
-   vec2 q=p-vec2(36.,24.);
-   scar=scratches(vec2(q.x,q.y-.24*q.x),grain,tuft);
-  }
-  float chip=1.-smoothstep(.7,2.1,nick+.53*grain+.73*tuft);
-  return max(.84*scar,max(.86*chip,.91*(1.-smoothstep(-.3,.51,dots))));
- }
-`
-
 // Reuse the suit's local grain function, fabric relief and physical pass.
 // Keep surf.y as the material selector for the lighting and optical paths.
-export function wearShader(sh,clear){
+export function wearShader(sh,clear,laminate=false){
  // Ease the old foot spray pattern on the extended deposit. Its mean
  // stays near the coverage used for the rays, even at a distance.
  sh.fragmentShader=`float suitDeposit(float area,float uneven){
@@ -463,17 +445,27 @@ export function wearShader(sh,clear){
  if(clear)return
  const vary='varying float vWear; varying vec2 vRub;\n'
  sh.vertexShader=vary+'attribute vec4 wear; attribute vec2 rub;\n'+sh.vertexShader
-  .replace('vCut=position;','vCut=wear.w>0.?wear.xyz:position;vWear=wear.w;vRub=rub;')
- sh.fragmentShader=vary+enamelDetail+sh.fragmentShader
-  // The shell has its own three scratches. Keep the original fine
-  // coating marks on alloys, optics, resin and unworn tool housings.
-  .replace('vSuit.y<.32||','(vSuit.y<.32&&(abs(vSuit.y-.299)>.001||vWear==0.))||')
+  .replace('vCut=position;','vCut=wear.w>0.||abs(surf.y-.78)<.001?wear.xyz:position;vWear=wear.w;vRub=rub;')
+ sh.fragmentShader=vary+sh.fragmentShader
   // Sample the same signed height as the weave before it is clamped
   // for occlusion. A raised thread and a filled groove wear differently.
   .replace('float facingLight=', 'float press=0.; float facingLight=')
   .replace('valley=fade*clamp','press=depth*fade; valley=fade*clamp')
-  .replace('#include <lights_physical_fragment>',`
+  .replace('#include <lights_physical_fragment>',laminate?`
+   // The optical pass contains only clear polymer and the exposed
+   // foil. Carry the wear and wiped arc without the opaque finishes.
+   float closeUp=1.-smoothstep(.002,.009,span),dustDetail=0.;
+   if(vWear>0.&&closeUp>0.){
+    float tuft=grains(vCut*vec3(185.,217.,289.));
+    float grain=grains(vCut*683.);
+    float fibre=grains(vCut*vec3(63.,109.,652.)+vCut.xxx*103.);
+    dustDetail=closeUp*(tuft*.42+grain*.285-.56*smoothstep(.215,.445,grain+.34*tuft));
+    normal=normalize(normal+normalMatrix*vec3(tuft,grain,fibre)*(.011*closeUp));
+   }
+   $&`:`
    float dustDetail=0.,rubbed=0.;
+   float coverAsh=0.,seatRub=0.,hairGloss=0.;
+   float coat=0.,rolled=0.;
    float closeUp=1.-smoothstep(.002,.009,span);
    if(vWear>0.&&span<.009){
     float tuft=grains(vCut*vec3(185.,217.,289.));
@@ -483,18 +475,30 @@ export function wearShader(sh,clear){
     rubbed=smoothstep(.21,.44,fibre)*closeUp;
     dustDetail=closeUp*(tuft*.42+grain*.285-.56*speck);
     bool jacket=vRub.y>.5;
-    bool enamel=abs(vSuit.y-.299)<.001;
+    bool enamel=abs(vSuit.y-.406)<.001;
     float loosePowder=vWear*(1.-.75*coverage);
     float contrast=min(1.,.18+1.73*loosePowder);
     if(jacket||enamel){
      // No scatter on the open panels. Only a slight variation at yarn
      // scale; the spots belong to the localised contacts below.
-     contrast=enamel?.41:.81;
+     contrast=enamel?.14:.81;
      dustDetail=closeUp*(.35*tuft+.26*grain);
      rubbed=0.;
     }
     diffuseColor.rgb*=1.+contrast*dustDetail;
-    normal=normalize(normal+normalMatrix*vec3(tuft,grain,fibre)*(.048*closeUp*contrast));
+    if(enamel){
+     // Sub-millimetre orange peel should not tip the terminator
+     // back and forth across grazing sunlight.
+     float resolved=1.-smoothstep(.00042,.002,span);
+     #if NUM_DIR_LIGHTS > 0
+      resolved*=smoothstep(.08,.38,dot(normal,directionalLights[0].direction));
+     #endif
+     // Differentiate two shallow press ripples in the local shell
+     // (0.2 + 0.1 mm). Only the normal changes at the silhouette.
+     vec3 a=vec3(54.,-19.,39.),b=vec3(14.,71.,-49.);
+     vec3 slope=.0002*a*cos(dot(a,vCut))+.0001*b*cos(dot(b,vCut));
+     normal=normalize(normal+normalMatrix*(vec3(tuft,grain,fibre)*(.019*resolved)-slope));
+    }else normal=normalize(normal+normalMatrix*vec3(tuft,grain,fibre)*(.048*closeUp*contrast));
     if(jacket){
      float crest=smoothstep(.021,.089,press);
      float groove=smoothstep(.015,.077,-press);
@@ -513,7 +517,7 @@ export function wearShader(sh,clear){
      float load=smoothstep(.38,.59,vRub.x)*smoothstep(.04,.69,contact);
      diffuseColor.rgb*=1.-dry*load*(.39+.25*smoothstep(-.28,.27,nap+.58*tuft+.32*fibre))*(1.-.54*track);
      rubbed=dry*max(.43*crest,residue);
-    }else if(vRub.y>0.){
+    }else if(vRub.y>0.&&vRub.y<.45){
      // A dry edge catches the crowns of several neighbouring threads.
      // Break the strokes with the grain, leaving clean cloth between.
      vec3 bias=vec3(vCut.xy,vCut.z+.41*vCut.x-.23*vCut.y)+vec3(.16,-.06,.09)*vRub.x;
@@ -530,7 +534,7 @@ export function wearShader(sh,clear){
      float deposit=min(.92,min(.89,rubLine+roll)*(.95+.43*fibre+.28*grain));
      diffuseColor.rgb*=1.-contact*deposit;
      rubbed=max(rubbed,contact*max(crest,streak));
-    }else if(vRub.y<0.){
+    }else if(vRub.y<0.&&!enamel){
      float crossMM=80.*vRub.x+4.2*tuft+1.7*grain;
      float lane=clamp(floor(crossMM/21.)+.5,-1.5,1.5);
      float finger=1.-smoothstep(3.7,10.,abs(crossMM-21.*lane)+3.1*grain);
@@ -548,30 +552,74 @@ export function wearShader(sh,clear){
      diffuseColor.rgb*=1.-(.68*smear+.45*scrape)*vWear*closeUp;
      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.021,.026,.034),closeUp*chipped);
     }else if(enamel){
-     vec3 mm=vCut*1000.+vec3(2.,-1.,1.)*(vRub.x-.5);
-     float scar=enamelMarks(mm,grain,tuft);
-     // One pass over the brow. Follow the crown around its curvature,
-     // staggering the four fingertips as they come off the paint.
-     float wipe=0.;
-     if(mm.z>112.){
-      float along=mm.y-.62*mm.z+103.;
-      float across=mm.x+.07*along+.0011*along*along-33.;
-      float lane=clamp(floor(across/20.)+.5,-1.5,1.5);
-      float finger=abs(across-20.*lane)+3.*tuft+grain;
-      wipe=(1.-smoothstep(3.,11.,finger))*(1.-smoothstep(23.,68.-8.*lane*lane,abs(along-21.+5.*lane)));
-      wipe*=.4*smoothstep(-.24,.4,grains(vec3(.32*across,.029*along,lane))+.59*tuft+.37*grain);
-     }else if(mm.y< -220.){
-      // A single lateral scrape on the rear, 86 mm across.
-      vec2 q=mm.xz-vec2(48.,90.);
-      q.y+=.12*q.x;
-      float drag=grains(vec3(.037*q.x,.29*q.y,4.));
-      wipe=(1.-smoothstep(.54,1.1,length(q/vec2(43.,17.))+.39*tuft+.39*drag))
-       *(.77+.62*drag+.46*grain);
+     // Millimetres about the trunnion.
+     vec3 p=1000.*(vCut-vec3(0.,-.094,.007));
+     float edge=smoothstep(.31,.72,vWear);
+     float scale=1.-smoothstep(.001,.0035,span);
+     float coatLoss=0.;
+     ${coverWear}
+     if(edge>0.&&vFold.y==0.){
+      // Dust sits in the lap. A flake exposes grey primer inside
+      // a broken burr of fresh paint, only at the contact edges.
+      float ash=grains(p*vec3(.076,.053,.116)+vRub.x);
+      float fracture=tuft+.47*grain+.56*ash+.24*edge;
+      float chip=smoothstep(.54,.70,fracture);
+      float burr=smoothstep(.47,.63,fracture)-chip;
+      diffuseColor.rgb*=1.-closeUp*edge*(.19+.26*ash+.19*tuft);
+      vec3 primer=min(.55*diffuseColor.rgb,vec3(.095,.098,.097));
+      diffuseColor.rgb=mix(diffuseColor.rgb,primer,scale*edge*chip);
+      diffuseColor.rgb*=1.+scale*edge*burr*(.71+.69*grain);
+      coatLoss=scale*edge*chip;
      }
-     float edge=smoothstep(.6,.92,vWear);
-     float rim=grains(mm*.087)+.49*tuft+.36*grain;
-     diffuseColor.rgb*=1.-closeUp*min(.92,max(scar,.73*wipe)+edge*(.16+.39*rim));
-     rubbed=closeUp*max(scar,.71*wipe);
+     if(abs(p.x)>132.){
+      // Short concentric scuffs between the two stops. The narrow
+      // groove breaks as the arm lifts clear of the painted brow.
+      float radius=length(p.yz)-80.-4.*vRub.x;
+      float sweep=smoothstep(-7.,10.,p.y-max(.61*p.z,-.86*p.z));
+      float track=min(abs(radius),abs(radius+2.6+.014*p.z)*1.8);
+      float contact=sweep*(1.-smoothstep(.09,1.28,track+.49*grain));
+      // A brush against the rear clip leaves a few tapered scratches
+      // with slightly different pitches and lengths, fading at both ends.
+      float t=p.y+47.+9.*vRub.x;
+      float line=p.z+55.-.41*t+.13*grain;
+      float score=min(abs(line),min(abs(line+1.56-.063*t)*1.3,abs(line-2.4+.042*t)*1.8));
+      float nick=1.-smoothstep(.09,.73,score+.47*abs(.07*t+.29*tuft));
+      diffuseColor.rgb*=1.-scale*(.62+.56*tuft+.37*grain)*(.69*contact+.75*nick);
+      coatLoss=max(coatLoss,scale*max(nick,contact));
+     }
+     if(p.y< -83.){
+      // The five screw heads sit just above the rear overlap.
+      float u=abs(p.x);
+      float dx=min(u,min(abs(u-90.),abs(u-150.)));
+      float d=length(vec2(dx,p.z+.211*p.y));
+      diffuseColor.rgb*=1.-closeUp*(.42+.48*tuft)*(1.-smoothstep(3.6,7.4,d+grain));
+     }
+     // The primed pivot seats have no top coat. The raised brow and
+     // the bead on the rear joint stand just proud of the dust traps.
+     if(abs(p.x)<170.||length(p.yz)>35.){
+      if(p.y< -78.)rolled=1.-smoothstep(.36,1.08,abs(p.z+.1525*p.y));
+      else if(vFold.y>.248&&vFold.y<=.25001)rolled=1.;
+      float soil=max(vWear,.91*coverAsh)*(1.-.52*rolled);
+      float matte=max(max(seatRub,hairGloss),coatLoss);
+      coat=closeUp*(1.-matte)*(1.-smoothstep(.29,.73,soil));
+     }
+    }else if(vSuit.x>.6&&vSuit.x<.94&&abs(vSuit.y-.31)>.002){
+     float cut=grains(vCut*vec3(72.,52.,1940.));
+     float tool=closeUp*(1.-smoothstep(.00042,.0017,span));
+     diffuseColor.rgb*=1.+tool*(.29*cut-.14*speck);
+     roughnessFactor+=.08*tool*cut;
+     if(abs(vSuit.y-.257)<.001){
+      // Follow the pitched, slightly flattened band and its 30 seats.
+      float y=vCut.y+.109;
+      float c=y/(.1775-.014*max(0.,y/.1635));
+      float angle=atan(vCut.x/.1675,c);
+      float across=.035*(fract(angle*(30./6.2831853))-.5);
+      float dz=vCut.z+.0919+.024*c+.031*c*max(0.,c);
+      float bed=length(vec2(across,dz))+.002*tuft+.001*grain;
+      float fines=closeUp*(1.-smoothstep(.004,.0086,bed));
+      diffuseColor.rgb*=1.-.46*fines;
+      roughnessFactor+=.098*fines;
+     }
     }
     if(abs(vSuit.y-.31)<.001||abs(vSuit.y-.43)<.001){
      float scratch=smoothstep(.24,.42,fibre+.16*grain);
@@ -589,30 +637,15 @@ export function wearShader(sh,clear){
     }
     if(vSuit.y>.8)diffuseColor.rgb*=1.-6.2*max(0.,valley)*contrast;
    }
-   // A second layer attenuates the return from already-soiled fibres.
-   // Limit this to the covered area, leaving clean ridges and lamps intact.
-   diffuseColor.rgb*=1.-.44*coverage;
-   // The embedded layer also masks the light returning through the
-   // yarn. Keep the broad part when the individual threads disappear.
-   if(vRub.y>.5)diffuseColor.rgb*=1.-(.16+.51*vWear)*smoothstep(-1.,-.36,vRub.x)*(1.-coverage);
-   else if(abs(vSuit.y-.94)<.001&&vWear>0.&&vCut.z>.62){
-    // Continue the hip film farther down the outside, leaving room
-    // for the finger marks on the front of the thigh.
-    float outer=smoothstep(.053,.105,abs(vCut.x));
-    float film=.412*smoothstep(.62,.798-.076*outer,vCut.z);
-    // Where the seat film meets the knee deposit the loose grains
-    // fill the same grooves. Don't count their extinction twice.
-    float overlap=smoothstep(.624,.697,vCut.z)*(1.-smoothstep(.731,.817,vCut.z));
-    float seat=smoothstep(.02,.09,-vCut.y);
-    float filled=mix(.266,.56,seat)*coverage*smoothstep(.07,.8,coverage);
-    diffuseColor.rgb*=1.-film*(1.-coverage)+overlap*filled;
-   }
-   if(abs(vSuit.y-.299)<.001&&vWear>0.)diffuseColor.rgb*=.417-.29*vWear;
-   if(vSuit.y>.92&&vSuit.y<.97){
-    // Darker troughs and rubbed ridges in the baked weave.
-    diffuseColor.rgb*=1.-.21*vWear*(1.-coverage);
-   }
-   if(vSuit.x<.95)roughnessFactor=clamp(roughnessFactor+
+   // Cloth and fresh soil have already been mixed once. Keep the
+   // existing response of the enamel, seals and hard fittings.
+   if(abs(vSuit.y-.94)>.001)diffuseColor.rgb*=1.-.44*coverage;
+   else if(vRub.y>.45&&vRub.y<.50)
+    diffuseColor.rgb*=(1.-.44*coverage)*(1.-.21*vWear*(1.-coverage));
+   if(abs(vSuit.y-.406)<.001)diffuseColor.rgb*=.35-.126*vWear;
+   if(abs(vSuit.y-.274)<.001)diffuseColor.rgb*=.45;
+   if(abs(vSuit.y-.406)<.001)roughnessFactor=.345+.048*vWear+.07*coverAsh+.255*seatRub-.163*hairGloss;
+   else if(vSuit.x<.95)roughnessFactor=clamp(roughnessFactor+
     (1.-coverage)*vWear*(.66*(1.-roughnessFactor)-.27*rubbed),.08,1.);
    $&`)
   .replace('#include <opaque_fragment>',`

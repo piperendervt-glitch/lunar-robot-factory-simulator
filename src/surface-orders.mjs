@@ -26,7 +26,7 @@ export function labelOf(p,items,{D,name}){
  const id=machineId(p),a=items.find(a=>a.id===id)
  return a?.name||name(id)||({site:D('Soil','砂地'),cell:D('Frame','フレーム'),debris:D('Debris','落下部材'),
   line:D('Line','搬送線'),tower:D('Solar tower','発電塔'),park:D('Solar park ','太陽光発電所 ')+p.id,lander:D('Supply lander','補給船'),port:D('Pad','着陸場'),
-  samplePod:D('Sealed pod','密閉容器'),driver:D('Mass driver','射出機')})[p.kind]||
+  samplePod:D('Sealed pod','密閉容器'),heavy:D('Heavy equipment','重機')+' #'+p.id,driver:D('Mass driver','射出機')})[p.kind]||
   (p.kind==='equipment'?String(p.id):D('Ground','地面'))
 }
 export function queuePanel(w,u,{D,button,txt}){

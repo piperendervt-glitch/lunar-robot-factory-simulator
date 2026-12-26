@@ -45,7 +45,9 @@ function aperture(root,visor){
  function free(deg){
   const a=deg*Math.PI/180
   const direction=new T.Vector3(0,Math.cos(a),Math.sin(a)).transformDirection(head.matrix)
-  const ray=new T.Raycaster(eye,direction,visor?.01:.05,.5)
+  // 84d keeps the wearer's nose under the lowered shade as well.
+  // Start just beyond it as with clear glass. Only far gold omits it.
+  const ray=new T.Raycaster(eye,direction,root.children.length===1 ? .01 : .05,.5)
   return ray.intersectObjects(obstructions).length===0
  }
  assert.ok(free(0))
@@ -55,10 +57,12 @@ function aperture(root,visor){
  console.log('open',visor?'shaded':'clear',-down,up)
  assert.ok(up+down>=120)
  if(!visor)return
- const {position:p,normal:n,surf}=root.children[0].geometry.attributes
+ // Near gold is now in the blended draw after the clear pressure wall.
+ const film=root.children[1]
+ const {position:p,normal:n,surf}=(film||root.children[0]).geometry.attributes
  const inverse=head.matrix.clone().invert(),v=vec(),out=vec()
  let gold=0
- for(let i=head.first;i<head.end;i++){
+ for(let i=film?0:head.first;i<(film?p.count:head.end);i++){
   if(surf.getX(i)<.95)continue
   v.fromBufferAttribute(p,i).applyMatrix4(inverse)
   v.y+=.094;v.z-=.007
@@ -75,6 +79,9 @@ function aperture(root,visor){
 // This catches a missing shoulder, boot or other LOD silhouette jump.
 function bounds(root){
  const {position:p}=root.children[0].geometry.attributes
+ // Include the transparent layer when measuring the helmet silhouette.
+ // Otherwise moving gold out of the opaque draw loses the near outline.
+ const lens=root.children[1]?.geometry.attributes.position
  const samples={}
  for(const {name,first,end} of root.userData.links){
   const edges=[]
@@ -84,6 +91,8 @@ function bounds(root){
     const x=Math.cos(a),y=Math.sin(a)
     let extent=-Infinity
     for(let j=first;j<end;j++)extent=Math.max(extent,p.getX(j)*x+p.getY(j)*y+p.getZ(j)*up)
+   if(name==='helmet'&&lens)for(let j=0;j<lens.count;j++)
+    extent=Math.max(extent,lens.getX(j)*x+lens.getY(j)*y+lens.getZ(j)*up)
     edges.push(extent/Math.hypot(1,up))
    }
   }

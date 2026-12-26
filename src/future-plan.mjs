@@ -1,0 +1,391 @@
+// An independent survey and bill of quantities. All coordinates are metres
+// east, north and up in the station's LOLA frame. No simulation or save object.
+import {ground} from './terrain.mjs'
+import {remotePads,accessRoads} from './future-access.mjs'
+import {freightLine,utilities} from './future-network.mjs'
+import {pits} from './future-balance.mjs'
+import {earthHeight} from './earthworks.mjs'
+import {natural,distanceFromTrail} from './future-relief.mjs'
+import {trail} from './future-trail.mjs'
+import {clamp,SUPPLY} from './physics.mjs'
+import {PARK,seatPark} from './park.mjs'
+import {nextArc,arcPoint} from './driver-profile.mjs'
+import {carSpec} from './future-car.mjs'
+import {craneSpec,carrierSpec,paverSpec,headSpec,roverSpec} from './future-machine-spec.mjs'
+
+const {PI,abs,hypot,sin,cos,max,min,sqrt}=Math,half=PI/2
+const count=(n,make)=>Array.from({length:n},(_,i)=>make(i))
+const point=(x,y,z=ground(x,y),yaw=0)=>({x,y,z,yaw})
+const airlock={...point(815,-1930,-192.75),length:20,diameter:8}
+const stop=point(640,-2210,-201.7,-half)
+const yard=-192.5
+const factory={...point(stop.x+12,stop.y-160,stop.z),length:180,width:66,height:25,aisle:20}
+const shop=(x,y,z)=>({...point(x,y,z),length:18,width:12,height:8})
+const shops=count(12,i=>shop(factory.x+(i<6?-20:20),factory.y+(i%6-2.5)*28,factory.z))
+const stages=[[982,-2185,-234,22,16],[897,-2200,-218,20,16],[814,-2212,-210,28,22],[730,-2220,-203,56,40]]
+ .map(([x,y,z,width,length],i)=>({...point(x,y,z),width,length,stage:i+1,
+   shops:i===2?[shop(x,y,z)]:i===3?count(4,j=>shop(x+(j%2?18:-18),y+(j<2?13:-13),z)):[]}))
+
+function shell(x,y,z,radius,wall,length){
+ const area=(length-2*radius)*(2*wall+PI*radius)+2*PI*radius*(wall+radius)
+ const tile=1.5
+ return {...point(x,y,z),radius,wall,length,width:2*radius,height:wall+radius,
+  thickness:3,tile,tileDepth:.15,tiles:Math.round(area/(tile**2*Math.sqrt(3)/2)),
+  opening:radius===23?{width:18,height:13}:{width:4.4,height:4.6}}
+}
+const hall=shell(stop.x,stop.y+104+53,yard,23,8,106)
+// Individual steps. The gap west of the hall keeps the approach lights
+// clear of the arched roofs, the haul road runs along that same gap.
+const dwellings=[
+ [700,-2042,-186],[734,-2038,-187],[768,-2040,-189],
+ [704,-1914,-167],[736,-1914,-170],[768,-1914,-174],
+ [535,-2041,-191],[504,-2038,-193],[473,-2041,-195],
+ [557,-1925,-169],[525,-1917,-172],[493,-1910,-175]]
+const homes=dwellings.map(q=>shell(q[0],q[1],q[2]-3,8,5,46))
+const greenhouses=[[468,-1828,-155],[501,-1820,-154],[534,-1824,-155],[563,-1839,-154],
+ [664,-1840,-155],[696,-1832,-154],[728,-1820,-155],[760,-1826,-157]]
+ .map(q=>({...shell(q[0],q[1],q[2]-(q[0]>550?13:6),8,5,56),diameter:8,tubeLength:40}))
+const tanks=point(310,-1634,-136),comms=point(776,-1998,-185)
+const build=homes.at(-1)
+build.building=true
+build.opening=null
+const towers=count(600,i=>({...point(800-60*(i%100),-1680+400*Math.floor(i/100)),...PARK,
+ id:i+1,row:Math.floor(i/100),panels:40,soil:9000,ready:true}))
+const pads=[remotePads[0],remotePads[1],[192,-1400,-99],remotePads[2]].map(q=>({...point(...q),diameter:120,core:12,
+ berm:2.5,bermRadius:75,crown:1.5,grade:.7,gate:11,lamps:12}))
+// Three equal consignments per year after the ramp to 120 tonnes.
+// Everything except the fixed 60 kg service equipment scales with TLI.
+const cargo=120000/3,ratio=(cargo+60)/(SUPPLY.small.cargo+60),scale=Math.cbrt(ratio)
+const lander={...point(pads[2].x+32,pads[2].y,pads[2].z,0),pad:2,cargo,scale,
+ booster:SUPPLY.small.booster*ratio,height:(2.68+.0975)*scale}
+// 32 independent, tangent-matched arcs using the gameplay guideway solver.
+// The elevated bed clears both service roads and the natural high points.
+function guideway(){
+ const d={...point(390,-1900,undefined,half),length:3200,width:2,az:0,rc:6000,levelAt:3200,track:[],sections:[]}
+ const datum=d.z
+ d.z+=9
+ let prev={d:0,z:0,beta:.24*180/PI}
+ for(let s=0;s<d.length;s+=100){
+  const arc=nextArc(undefined,d,prev,datum,s)
+  d.sections.push({arc})
+  for(let i=s?4:0;i<=100;i+=4){
+   const q=arcPoint(arc,i)
+   d.track.push({...point(d.x,d.y+q.d,d.z+q.h,half),s:s+i,pitch:q.beta*PI/180})
+  }
+  prev=arcPoint(arc,100)
+ }
+ return d
+}
+const driver=guideway()
+const rovers=[6,7,8,0,1,2].map(i=>({...point(homes[i].x,homes[i].y-30,homes[i].z,-half),...roverSpec}))
+const cranes=[[build.x-16,build.y-16],[build.x-16,build.y+12],
+ [465,-1996],[491,-1996],[520,-1996],[704,-1996],[727,-1996],[750,-1996]]
+ .map(([x,y],i)=>({...point(x,y,i<2?build.z:i<5?-189:-183),...craneSpec}))
+const carriers=count(8,i=>({...point((i<4?463:697)+22*(i%4),-1974,i<4?-186:-183),...carrierSpec}))
+const heads=count(40,i=>({...point(412+4*(i%10),-2028+4*Math.floor(i/10),-199),...headSpec}))
+Object.assign(heads[0],point(build.x-1.5,build.y+10,build.z+13.12),{onArm:1})
+Object.assign(cranes[0],{target:point(build.x-5.2,build.y-10,build.z+14.2),load:643,ballast:4500})
+Object.assign(cranes[1],{target:heads[0],load:headSpec.mass,ballast:11000})
+const pavers=count(4,i=>({...point(462+17*i,-1986,-188),...paverSpec}))
+
+// Chainage is map distance. The heading varies continuously at bends.
+function path(start){
+ const line=[{...start,s:0}]
+ function draw(length,turn=0,spacing=2){
+  const a=line.at(-1),n=Math.ceil(length/spacing)
+  for(let i=1;i<=n;i++){
+   const u=i/n,b=turn*u/2,d=length*u*(b?sin(b)/b:1)
+   line.push({x:a.x+d*cos(a.yaw+b),y:a.y+d*sin(a.yaw+b),yaw:a.yaw+2*b,s:a.s+length*u})
+  }
+  return api
+ }
+ const api={draw,line}
+ return api
+}
+function level(line,profile,blend=0){
+ // Replace each change of gradient by a parabolic vertical curve. This is
+ // the exact moving average of the linear profile, independent of spacing.
+ for(const p of line){
+  p.z=profile[0][1]
+  let prior=0
+  for(let i=1;i<profile.length;i++){
+   const [s,z]=profile[i-1],[end,top]=profile[i],slope=(top-z)/(end-s)
+   const u=p.s-s,r=abs(u)<blend?(u+blend)**2/(4*blend):max(0,u)
+   p.z+=r*(slope-prior)
+   prior=slope
+  }
+ }
+ return line
+}
+// Grid search to the first crest, then survey controls chosen to keep
+// the arched roofs outside the 60 degree forward sight lines. The east
+// loop stays on its own side of the ridge through the southern turn.
+export const trailStations=[
+ [805,-1930],[815,-1930],[825,-1930],[835,-1930],[845,-1920],[845,-1910],[850,-1900],
+ [850,-1890],[850,-1880],[855,-1870],[865,-1860],[875,-1850],[880,-1840],[880,-1830],
+ [890,-1820],[900,-1820],[910,-1810],[915,-1800],[925,-1795],[935,-1790],[945,-1790],
+ [955,-1795],[960,-1805],[965,-1815],[965,-1825],[965,-1835],[965,-1845],[965,-1855],
+ [975,-1865],[985,-1865],[995,-1860],[1005,-1854],[1015,-1843],[1025,-1836],[1035,-1830],
+ [1042,-1830],[1052,-1838],[1052,-1850],[1052,-1860],[1052,-1870],[1052,-1880],
+ ...count(13,i=>[1052-(i+1)*57/13,-1890-i*10]),
+ [980,-2030],[970,-2040],[960,-2050],[950,-2060],[940,-2070],[920,-2085],[900,-2098],
+ [880,-2111],[860,-2121],[840,-2131],[820,-2139],[800,-2146],[780,-2152],[760,-2157],
+ [740,-2161],[720,-2165],[700,-2168],[680,-2170],[663,-2171],[653,-2172],[645,-2176],
+ [640,-2183],[640,-2190],[640,-2200],
+ [640,-2210],[640,-2220]
+]
+const {line:route,dress}=trail(trailStations,airlock,stop)
+const length=route.at(-1).s
+const climb=path(point(factory.x,factory.y+90,factory.z,half)).draw(162).line
+level(climb,[[0,stop.z],[94,stop.z],[108,-200.11],[116,-199.80],[130,-199.52],[144,-197.91],[155,-196.14],[162,-196.14]],2)
+const excavators=count(6,i=>({
+ ...(i===0?point(factory.x,factory.y+86,factory.z,half):
+    i<3?rideAt(i===1?54:90,climb):point(699+20*(i-3),-1986,-183,half)),
+ moving:i<3,length:10,n:4,D:2.2,b:.8,mass:10002}))
+// The last parking bay stays clear while its excavator is in for service.
+const parking=excavators.slice(3)
+excavators[5]={...excavators[5],...point(hall.x,hall.y-39,hall.z),service:true}
+const roads=[route,climb]
+const road={width:9,swath:4,length:10000,threshold:airlock.length/2}
+export function rideAt(s,line=route){
+ let lo=0,hi=line.length-1
+ while(lo+1<hi){
+  const m=(lo+hi)>>1
+  if(line[m].s>s)hi=m
+  else lo=m
+ }
+ const a=line[lo],b=line[hi],u=clamp((s-a.s)/(b.s-a.s))
+ const lerp=k=>a[k]+u*(b[k]-a[k])
+ return {x:lerp('x'),y:lerp('y'),z:lerp('z'),yaw:lerp('yaw'),s:lerp('s')}
+}
+
+// Connect the northern airfield and solar rows. For the long access roads,
+// form upper and lower grade envelopes of the actual surveyed samples, then
+// split the difference between excavation and fill. End levels are fixed at
+// the junctions. A straight rail may pass above a road; supports cannot.
+function access(start,length,end,crossings=[],bias=0){
+ const line=path(start).draw(length,0,5).line,n=line.length-1
+ // All branches meet on a common flat 10 m square. Deduct that length
+ // from the available rise, including the level street beside the hall.
+ const a=[0]
+ for(let i=1;i<=n;i++){
+  const s=(line[i-1].s+line[i].s)/2
+  const flat=i===1||end!==undefined&&i===n||crossings.some(u=>abs(u-s)<7.5)
+  a[i]=a[i-1]+(flat?0:.162*length/n)
+ }
+ const lower=line.map(p=>ground(p.x,p.y)),upper=lower.slice()
+ for(const sign of [-1,1]){
+  for(let i=sign>0?1:n-1;i>=0&&i<=n;i+=sign){
+   const dz=abs(a[i]-a[i-sign])
+   lower[i]=min(lower[i],lower[i-sign]+dz)
+   upper[i]=max(upper[i],upper[i-sign]-dz)
+  }
+ }
+ for(let i=0;i<=n;i++){
+  let z=clamp((lower[i]+upper[i])*.5+bias,start.z-a[i],start.z+a[i])
+  if(end!==undefined)z=clamp(z,end-(a[n]-a[i]),end+(a[n]-a[i]))
+  line[i].z=z
+ }
+ roads.push(line)
+ return line
+}
+const rail=freightLine(stop,factory,rideAt)
+const west=access({...climb.at(-1),yaw:PI},302,-218,[62])
+const ascent=access({...rideAt(62,west),yaw:half},348,-171.5)
+const yardRoad=access({...west.at(-1),yaw:half},568,-131)
+const bend=access({...yardRoad.at(-1),yaw:PI},158,-108.5)
+const gate=access({...bend.at(-1),yaw:half},70,-99)
+const transport=[west,yardRoad,bend,gate]
+driver.crossings=accessRoads({pads,roads,road,access,rideAt,spineStart:ascent.at(-1)})
+
+// Retain the original relief outside the cut/fill toes. The angle of the
+// exposed slopes is limited by the angle of repose of the granular soil.
+const grade=.60
+// Flatten the crown and blend back into the survey at the toe. Use
+// the exact pad level inside the footprint. The blend has zero grade
+// at the inner boundary and never exceeds the repose slope outside.
+function bed(z,level,d,round=false){
+ if(d<=0)return level
+ if(!round)return clamp(z,level-grade*d,level+grade*d)
+ const span=grade*(sqrt(d*d+36)-6),a=abs(z-level)
+ if(a>span+3)return level+Math.sign(z-level)*span
+ const blend=min(3,span,a)
+ if(!blend||a<=span-blend)return z
+ const mix=max(0,blend-abs(a-span))
+ return level+Math.sign(z-level)*(min(a,span)-mix*mix/(4*blend))
+}
+function slab(z,x,y,o,w,l){
+ const a=abs(x-o.x)-w,b=abs(y-o.y)-l
+ if(a<=0&&b<=0)return o.z
+ if(max(a,b)>abs(o.z-z)*2+16)return z
+ const d=hypot(max(0,a),max(0,b))
+ if(!o.stage&&o!==factory)return bed(z,o.z,d)
+ const rough=(.63*sin(.138*x+.21*y)+.39*cos(.27*x-.11*y)+.18*sin(.53*x+.29*y))
+ const drift=clamp(d/8)*(1.5+.35*rough)
+ const lean=o.stage?.062*(max(0,b)*Math.sign(y-o.y)-max(0,a)*Math.sign(x-o.x)):0
+ return bed(z,o.z+lean,d-drift,true)
+}
+const benches=[
+ {...hall,w:23.4,l:55},
+ ...[...homes,...greenhouses].map(q=>({...q,w:8.4,l:q.length/2+1})),
+ ...rovers.map(q=>({...q,w:4,l:7})),{...comms,w:5,l:5},{...tanks,w:16,l:12},
+ ...cranes.map(q=>({...q,w:5,l:5})),...carriers.map(q=>({...q,w:5,l:6})),
+ {...point(456,-1986,-188),w:2.5,l:2},...pavers.map(q=>({...q,w:5,l:3})),...parking.map(q=>({...q,w:4,l:5})),
+ {...point(430,-2022,-199),w:21,l:9}
+]
+const forecourt={...point(factory.x,(stop.y+factory.y+factory.length/2)/2,stop.z),half:36}
+const shopsAndFactory=[factory,...stages]
+// Only inspect hardstands within reach of the current survey cell.
+// Include the whole 64 m slope apron, even for a point on a cell edge.
+const padSouth=min(...pads.map(p=>p.y))-200
+const key=(x,y)=>Math.floor(x/24)+2048*Math.floor(y/24)
+const stands=new Map(),empty=[]
+for(const p of benches){
+ const w=p.w+64,l=p.l+64
+ for(let j=Math.floor((p.y-l)/24);j<=Math.floor((p.y+l)/24);j++)
+  for(let i=Math.floor((p.x-w)/24);i<=Math.floor((p.x+w)/24);i++){
+   const k=i+2048*j
+   if(!stands.has(k))stands.set(k,[])
+   stands.get(k).push(p)
+  }
+}
+// Residual cut or fill after balancing the working pads.
+const borrow=pits[0]
+export function futureGround(x,y,z=ground(x,y)){
+ z=natural(x,y,z)
+ if(y< -1390&&x<800)for(const p of pits)if(abs(x-p.x)<100&&abs(y-p.y)<100)z+=earthHeight(p,x,y)
+ if(x>258&&x<1200&&y> -2550&&y< -1570){
+  if(x<920&&y> -2160){
+   let lo=-Infinity,hi=Infinity
+   for(const p of stands.get(key(x,y))||empty){
+    const a=max(0,abs(x-p.x)-p.w),b=max(0,abs(y-p.y)-p.l)
+    if(a>64||b>64)continue
+    const d=grade*sqrt(a*a+b*b)
+    lo=max(lo,p.z-d);hi=min(hi,p.z+d)
+   }
+   z=clamp(z,lo,hi)
+  }
+  z=slab(z,x,y,factory,36,93)
+  z=slab(z,x,y,forecourt,factory.width/2,forecourt.half)
+  for(const p of stages)z=slab(z,x,y,p,p.width/2,p.length/2)
+  // A neighbouring rounded apron can reach a few centimetres into a
+  // finished hardstand. Return to its specified level at the boundary.
+  if(y< -2160)for(const p of shopsAndFactory){
+   const d=max(abs(x-p.x)-p.width/2,abs(y-p.y)-p.length/2)
+   if(d<4){
+    const u=clamp(d/4)
+    z=p.z+u*u*(3-2*u)*(z-p.z)
+   }
+  }
+  const u=x-airlock.x,v=abs(y-airlock.y)
+  if(abs(u)<40&&v<40){
+   const spread=y<airlock.y?2.3+.76*sin(.14*u):.28+.23*cos(.25*u)
+   const d=hypot(max(0,abs(u)-11.5),max(0,v-5.25-spread))
+   z=bed(z,airlock.z,d-(d-Math.sqrt(d*d+2.25)+1.5)*clamp((20-d)/16))
+  }
+ }
+ if(y>=padSouth)for(const p of pads){
+  const d=hypot(x-p.x,y-p.y)
+  if(d<200)z=bed(z,p.z,d-82,true)
+ }
+ z=dress(x,y,z)
+ // Blend the crossing into the fired lane over a wheelbase on each
+ // shoulder. No vehicle meets a crease at the edge of the hard track.
+ if(abs(x-factory.x)<12&&abs(y+2150)<35){
+  const a=clamp((12-abs(x-factory.x))/7),b=clamp((35-abs(y+2150))/12)
+  z+=a*a*(3-2*a)*b*b*(3-2*b)*(rideAt(y-climb[0].y,climb).z-z)
+ }
+ // A broad taper from the wheel lane to the service road and a
+ // shallow cross-slope away from the higher west side of the ramp.
+ if(x>616&&x<698&&y> -2214&&y< -2109){
+  const dx=x-factory.x,d=max(0,abs(dx)-5)
+  const edge=clamp(1-d/(dx<0?31:40))
+  const rise=clamp((y+2214)/7)*clamp((-2109-y)/20)
+  const clear=clamp((distanceFromTrail(x,y)-3.2)/4.8)
+  const w=edge*edge*(3-2*edge)*rise*clear*clear*(3-2*clear)
+  const bed=rideAt(y-climb[0].y,climb).z
+  z+=(bed-.032*Math.sign(dx)*d-z)*w
+ }
+ // Use the soil from cutting the access ramp to ease the reverse
+ // grade into the lay-by. Preserve the trail's half-metre limit.
+ if(x>616&&x<664&&y> -2210&&y< -2160){
+  const dx=x-stop.x,up=max(0,y+2195)
+  const a=clamp((24-abs(dx))/17),b=clamp((-2160-y)/16)
+  const ease=clamp((y+2210)/2)
+  const w=a*a*(3-2*a)*b*b*(3-2*b)*ease*ease*(3-2*ease)*clamp((-2178-y)/10)
+  const crown=.00186*max(0,up-4)**2-.012*clamp((y+2207)/5)
+  const old=natural(x,y)
+  const level=stop.z+crown
+  const e=max(0,abs(dx)-3)*.25
+  const target=clamp(level,old-.482-e,old+.482+e)
+  z+=w*(target-z)
+ }
+ const gradeTrack=rail.bed(x,y,z)
+ const recover=clamp((7-abs(x-640))/3)
+ z=gradeTrack+(z-gradeTrack)*recover*recover*(3-2*recover)
+ z=roadBed(x,y,z)
+ return x>=airlock.x-10.5&&x<airlock.x+10&&abs(y-airlock.y)<5.2?airlock.z-.14:z
+}
+
+// Index only the road sections that can affect each local mesh patch.
+const slots=new Map()
+function index(line){
+ for(let i=1;i<line.length;i++){
+  const a=line[i-1],b=line[i],dx=b.x-a.x,dy=b.y-a.y
+  const length=hypot(dx,dy)
+  const part={a,dx:dx/length,dy:dy/length,dz:(b.z-a.z)/length,length,
+   turn:Math.tan((b.yaw-a.yaw)*.5)}
+  for(let u=-4;u<=4;u++)for(let v=-4;v<=4;v++){
+   const k=key(a.x,a.y)+u+2048*v
+   if(!slots.has(k))slots.set(k,[])
+   slots.get(k).push(part)
+  }
+ }
+}
+function roadBed(x,y,z){
+ const near=slots.get(key(x,y))
+ if(!near)return z===undefined?false:z
+ // Intersect the slope limits of *all* nearby beds. Picking only the
+ // nearest road would create a vertical step between two different grades.
+ let lo=-Infinity,hi=Infinity
+ for(const {a,dx,dy,dz,length,turn} of near){
+  const u=x-a.x,v=y-a.y,normal=v*dx-u*dy
+  // Offset the cross-sections to the true radius of a bend. A round
+  // verge would otherwise open a small gap between successive chords.
+  const correction=turn?normal*turn*clamp((16-abs(normal))*.1):0
+  const s=(u*dx+v*dy-correction)/(1-2*correction/length),t=clamp(s,0,length)
+  const side=max(0,abs(normal)-5),d2=(s-t)**2+side**2
+  if(z===undefined){
+   if(d2<1e-10)return true
+   continue
+  }
+  const h=a.z+t*dz,span=grade*sqrt(d2)
+  lo=max(lo,h-span);hi=min(hi,h+span)
+ }
+ return z===undefined?false:clamp(z,lo,hi)
+}
+roads.slice(1).forEach(index)
+for(const p of route)p.z=p.s<road.threshold?airlock.z:futureGround(p.x,p.y)
+
+for(const t of towers){
+ t.z=futureGround(t.x,t.y)
+ seatPark(undefined,t)
+ // The jack attitude comes from the original survey. Correct for a cut
+ // or fill at individual seats next to the five new road branches.
+ for(const a of t.feet)a.z=futureGround(a.x,a.y)
+ t.baseZ=.12+max(t.z,...t.feet.map(a=>a.z+(a.x-t.x)*t.tiltX+(a.y-t.y)*t.tiltY))
+}
+const cars=[rideAt(0),rideAt(125),point(456,-1986,-188),point(669,-2256,stop.z)]
+export function cleared(x,y,loose=false){
+ if(abs(x-forecourt.x)<=factory.width/2&&abs(y-forecourt.y)<=forecourt.half)return true
+ if(abs(x-airlock.x)<11&&abs(y-airlock.y)<5.5)return true
+ if(stands.get(key(x,y))?.some(p=>abs(x-p.x)<=p.w&&abs(y-p.y)<=p.l))return true
+ if(!loose&&distanceFromTrail(x,y)<3.28)return true
+ if(abs(x-factory.x)<36&&abs(y-factory.y)<93)return true
+ if(y>=padSouth&&pads.some(p=>hypot(x-p.x,y-p.y)<82))return true
+ if(stages.some(p=>abs(x-p.x)<p.width/2&&abs(y-p.y)<p.length/2))return true
+ return roadBed(x,y)
+}
+export const plan={rail,tanks,comms,transport,utc:'2036-05-08T23:45:00Z',airlock,car:carSpec,cars,hall,factory,shops,stages,homes,greenhouses,towers,pads,lander,driver,borrow,pits,
+ cranes,carriers,pavers,heads,excavators,rovers,stop,route,roads,length,road}
+Object.assign(plan,utilities(plan,futureGround))

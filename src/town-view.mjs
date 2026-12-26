@@ -226,7 +226,7 @@ export function townView(scene,metal=newPaint(),gain=1){
    welder.pose(build,job)
   }
   // One part is carried in the arm. Goods in crates wait on their frame.
-  if(bay?.staged>0&&!(bay.member&&bay.trips===1)){
+  if(bay?.staged>0&&!bay.heavy&&!(bay.member&&bay.trips===1)){
    const parts=bay.pieces||[]
    let remaining=bay.staged,seconds=job.phase==='assemble'?bay.seconds*job.q:0
    let z=cut?.bottom??bay.deck??ground?.(bay.x,bay.y)??(parts[0]?.bottom||0)

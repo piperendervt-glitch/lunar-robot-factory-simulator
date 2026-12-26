@@ -1,6 +1,7 @@
 // Renderer. Draws the simulation state and decides nothing. Light comes from where the world layer
 // puts the Sun, Earth and stars. The sky has no atmospheric glow.
 import * as T from 'three'
+import {futureView} from './future-view.mjs'
 import {groundRange} from './gestures.mjs'
 import {ascentCabin} from './resident-view.mjs'
 import {helmetView} from './helmet.mjs'
@@ -30,11 +31,13 @@ import {ground,terrainDelta,terrainNodes,clamp,cell,G,track,HOME,BAY,PLANT,freig
 import {builderHome} from './builder-berths.mjs'
 import {crossDrive,CLEAR} from './carriage.mjs'
 import {lampIntensity} from './lighting.mjs'
-import {SCALE,eachNode,changedNodes,groundRev,inField} from './terrain.mjs'
+import {SCALE,eachNode,changedNodes,groundRev,inField,lastEdit} from './terrain.mjs'
 import {pressureChanges} from './sim-bridge.mjs'
 import {ejectaSample} from './impact.mjs'
 import {pack as packGeometry,scoopAt,boomAt,updateNormals} from './assemblies.mjs'
 import {surfaces} from './surface.mjs'
+import {scanSet,scanLevel} from './scan-assets.mjs'
+import {prepareRocks} from './scan-rocks.mjs'
 import {attachCharts,retainPose} from './surface-chart.mjs'
 import {useFinish,scuff,settledDust} from './microstructure.mjs'
 import {stain as deposit,DESCENT_JETS,trailingAxle,onGarageFloor,supplyRing,scour,EJECTA} from './deposition.mjs'
@@ -203,14 +206,17 @@ import {lunar} from './regolith.mjs'
 import {solarShader,solarMaps,contactField,rimBounce,basinShadows,spread as solarSpread} from './shadows.mjs'
 import {gravelShader,surfaceDetail,surveyDetail,soilTexture,strata,soilReady} from './gravel.mjs'
 import {reliefFunctions,reliefSurface} from './soil-shader.mjs'
-import {terrainMesh,N,putHeight,drawnHeight,ringHeight,faceNormals} from './ground-grid.mjs'
+import {terrainMesh,N,putHeight,drawnHeight,ringHeight,faceNormals,centreChanges} from './ground-grid.mjs'
 import {stoneField} from './stones.mjs'
 import {rayDevice,RayScene,probe} from './ray-trace.mjs'
 import {opaque} from './ray-scene.mjs'
-import {distantRelief,surveyNormals,terrainSurvey} from './winter-relief.mjs'
+import {distantRelief,surveyNormals,terrainSurvey,surveySchedule} from './winter-relief.mjs'
+import {tourSurvey} from './future-survey.mjs'
 import {winterView} from './winter-view.mjs'
 import {parkView} from './park-view.mjs'
+import {heavyView,chassisPose} from './heavy-view.mjs'
 import {parkClimb,parkRack} from './park-pose.mjs'
+import {cabOrigin} from './heavy-seat.mjs'
 import {lineView} from './line-view.mjs'
 import {townView} from './town-view.mjs'
 import {openTrench} from './underground-view.mjs'
@@ -218,31 +224,40 @@ import {deckGround} from './building-space.mjs'
 import {townTour} from './town-walk.mjs'
 import {yardOf,everyCell} from './yards.mjs'
 import {inHand} from './yard-build.mjs'
-import {printing,trackShader,pressureMap} from './track-surface.mjs'
-function landscape(s){
+import {printing,trackShader,pressureMap,trackRange} from './track-surface.mjs'
+import {earthShader,earthLighting} from './earth-shader.mjs'
+import {workingSurface} from './earth-surface.mjs'
+function landscape(s,grade,start){
  s.userData.lunarGround=true
  const layers=strata()
  const put=(o,x,y,z)=>{s.add(o);return loc(o,x,y,z)}
  const load=(name,srgb)=>{const t=new T.TextureLoader().load(name);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(5.5,5.5);t.anisotropy=8;if(srgb)t.colorSpace=T.SRGBColorSpace;return t}
- const mid=(N-1)/2,{mesh:g,xy}=terrainMesh()
- const p=g.attributes.position,base=new Float32Array(p.count)
+ const mid=(N-1)/2,{mesh:g,xy}=terrainMesh(!!grade)
+ const p=g.attributes.position
+ let base=new Float32Array(p.count)
  const disturbed=new T.BufferAttribute(new Float32Array(p.count),1)
  g.setAttribute('disturbed',disturbed)
  // Keep the 10 cm mesh under the subject even on a remote haul.
  const origin={value:new T.Vector2()}
  let ox=0,oy=0
- const slopes=new Float32Array(2*p.count)
+ let slopes=new Float32Array(2*p.count)
  function normals(){
   faceNormals(g)
   surveyNormals(g,undefined,slopes)
+  site.normals(slopes)
  }
- const survey=terrainSurvey(g,xy)
+ const survey=terrainSurvey(g,xy,grade)
  function centre(x0,y0,next){
-  base.set(next.base);slopes.set(next.slopes)
   ox=x0;oy=y0;origin.value.set(ox,oy)
-  p.array.set(next.position.array)
-  g.attributes.uv.array.set(next.uv.array)
-  g.attributes.normal.array.set(next.normal.array)
+  if(next.horizon){
+   base=next.base;slopes=next.slopes
+   for(const name of ['position','normal','uv'])g.attributes[name].array=next[name]
+  }else{
+   base.set(next.base);slopes.set(next.slopes)
+   p.array.set(next.position.array)
+   g.attributes.uv.array.set(next.uv.array)
+   g.attributes.normal.array.set(next.normal.array)
+  }
   disturbed.array.fill(0)
   g.boundingSphere=next.bounds.clone()
   g.attributes.uv.needsUpdate=true
@@ -251,14 +266,17 @@ function landscape(s){
  // Send the vertices between the first and the last change, not all 148,225.
  // Pending ranges add up until the next draw, so a full pass must add its own.
  function upload(first,last){
-  for(const a of [p,g.attributes.normal,disturbed]){
+  for(const a of [p,g.attributes.normal,disturbed,site.bed]){
    a.addUpdateRange(first*a.itemSize,(last-first+1)*a.itemSize)
    a.needsUpdate=true
   }
  }
- centre(0,0,survey(0,0,null,true))
- // Keep the exact physical grid. Only visual pressure uses a smoother basis.
- const marks=pressureMap()
+ const surfaceHeight=grade||ground
+ const marks=pressureMap(trackRange),site=workingSurface(g,marks,surfaceHeight),fragments=site.fragments(s)
+ // Only the main mission opens at the origin. Start the excursion
+ // survey under its actual launch position and reuse it at first draw.
+ const x0=start?Math.round(start.x/10)*10:0,y0=start?Math.round(start.y/10)*10:0
+ centre(x0,y0,survey(x0,y0,null,true,!!grade))
  const prints=printing()
  const padUniform={value:new T.Vector4()}
  const slot=driverSlot()
@@ -284,24 +302,22 @@ function landscape(s){
   sh.uniforms.uStrata=layers
   sh.uniforms.uOrigin=origin;sh.uniforms.uTrack={value:marks.texture}
   prints.bind(sh)
-  sh.vertexShader='attribute float disturbed;varying float deltaZ;varying vec3 vWorld;\n'+sh.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\ndeltaZ=disturbed;vWorld=(modelMatrix*vec4(transformed,1.)).xyz;')
+  sh.vertexShader='attribute vec4 bedForm;varying vec4 vBed;attribute float disturbed;varying float deltaZ;varying vec3 vWorld;\n'+sh.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nvBed=bedForm;deltaZ=disturbed;vWorld=(modelMatrix*vec4(transformed,1.)).xyz;')
   sh.uniforms.uPad=padUniform
   sh.uniforms.uDetail=nearDetail
   sh.uniforms.uSunSoil=sunlight;sh.uniforms.uRelief=relief
-  sh.fragmentShader=trackShader+'uniform vec2 uOrigin;uniform vec4 uPad;varying float deltaZ;varying vec3 vWorld;\n'+lunar(sh.fragmentShader)
+  sh.fragmentShader=trackShader+earthShader+'uniform vec2 uOrigin;uniform vec4 uPad;varying float deltaZ;varying vec3 vWorld;\n'+lunar(sh.fragmentShader)
    .replace('#include <map_fragment>',`vec4 sampledDiffuseColor=readGround(map,vMapUv);
     float fine=readGround(map,vMapUv*9.7+.37).g;
     vec3 trail=pressureField(vWorld.xy-uOrigin);
-    float tr=trail.x;
-    // Fresh, pale crumbs on the lip and spoil. The exposed floor is
-    // darker and cooler. Neither surface emits light in the shadows.
-    float moved=smoothstep(0.,.04,abs(deltaZ));
-    float floorCut=smoothstep(.02,.078,-deltaZ);
-    float rim=smoothstep(.001,.018,-deltaZ)*(1.-smoothstep(.018,.046,-deltaZ));
-    vec3 soilTone=mix(vec3(1.),vec3(1.55,1.5,1.43),smoothstep(0.,.035,deltaZ));
-    soilTone=mix(soilTone,vec3(1.42,1.38,1.32),rim);
-    soilTone=mix(soilTone,vec3(.32,.335,.35),floorCut);
-    diffuseColor.rgb*=mix(vec3(.58),sampledDiffuseColor.rgb,.65)*mix(1.,fine/.58,.38)*(1.-.66*tr)*soilTone;
+    float tr=smoothstep(.0,1.53,trail.x);
+    float moved=smoothstep(0.,.064,abs(deltaZ));
+    float fresh=smoothstep(.0,.16,abs(vBed.x));
+    float treadReturn=0.;
+    // Slightly darker dry regolith newly exposed by the drum. Do not
+    // tint the pressure history: compaction changes the grain relief.
+    vec3 soilTone=mix(vec3(1.),vec3(.875,.879,.89),fresh);
+    diffuseColor.rgb*=mix(vec3(.58),sampledDiffuseColor.rgb,.65)*mix(1.,fine/.58,.38)*soilTone;
     // Thin sintered mosaics lie on the actual terrain triangles. Unroll
     // each section in the same serpentine order the arm installs it.
     bool paved=false;
@@ -322,10 +338,12 @@ function landscape(s){
    .replace('#include <normal_fragment_maps>',T.ShaderChunk.normal_fragment_maps.replace('vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
     `vec3 mapN=readGround(normalMap,vNormalMapUv).xyz*2.-1.;
     vec3 mapD=readGround(normalMap,vNormalMapUv*9.7+.37).xyz*2.-1.;
-    vec2 tg=paved?vec2(0.):trail.yz;
+    vec2 tg=paved?vec2(0.):clamp(trail.yz,vec2(-3.),vec2(3.))*
+      (1.-smoothstep(.3,1.,trail.x))*(1.-smoothstep(.012,.052,length(fwidth(vWorld.xy))))*(1.-fresh);
     // At 10 kPa peak pressure, use 18 mm nominal loaded sinkage for relief.
     float reliefFade=1.-.62*smoothstep(.03,.5,length(fwidth(vWorld.xy)));
     ${grains?reliefSurface:surfaceDetail+surveyDetail}
+    ${earthLighting}
     mapN=normalize(vec3(reliefFade*(.05*mapN.xy+mapD.xy*.039)+.34*grit.xy+tg*.018,1.));`))
    // Unresolved grains have a spread of inclinations. Integrate the
    // positive part smoothly and preserve the response on steep slopes.
@@ -339,6 +357,10 @@ function landscape(s){
     // from a handful of paths hitting saturated parts in the dark.
     vec3 bounce=reflectedLight.indirectDiffuse;
     reflectedLight.indirectDiffuse=mix(bounce,vec3(luminance(bounce)),${grains?'.89':'.56'})*soilReturn;
+    #if NUM_HEMI_LIGHTS > 0
+     reflectedLight.indirectDiffuse+=hemisphereLights[0].groundColor*RECIPROCAL_PI*
+       material.diffuseColor*treadReturn;
+    #endif
     #ifdef PHOTO_TILES
      // The unresolved ground sees more of the sunlit bank opposite
      // an incline. Let broad slopes and the existing pressure field
@@ -346,11 +368,11 @@ function landscape(s){
      vec3 facing=inverseTransformDirection(normalize(vNormal),viewMatrix);
      float grade=dot(facing.xy,uSunSoil.xy);
      float slopeView=smoothstep(.015,.145,-grade);
-     float bankView=clamp(1.+2.45*(soilReturn-1.)-9.*grade-2.55*tr+1.31*moved,.09,3.15);
+     float bankView=clamp(1.+1.18*(soilReturn-1.)-3.2*grade+.34*fresh,.52,2.65);
      reflectedLight.indirectDiffuse*=bankView;
      #if NUM_HEMI_LIGHTS > 0
       reflectedLight.indirectDiffuse+=hemisphereLights[0].groundColor*RECIPROCAL_PI*
-       material.diffuseColor*(.033+.91*slopeView)*bankView;
+       material.diffuseColor*(.033+.91*slopeView+fresh*(.48+2.14*slopeView))*bankView;
      #endif
     #endif`)
   sh.fragmentShader=(grains?reliefFunctions:gravelShader)+sh.fragmentShader
@@ -359,44 +381,55 @@ function landscape(s){
  }
  const terrain=put(new T.Mesh(g,groundMat));terrain.receiveShadow=terrain.castShadow=true
  terrain.customDepthMaterial=slot.depth
- const distant=distantRelief(terrain),stones=stoneField(s,relief,sunlight,layers)
+ const distant=distantRelief(terrain,grade),stones=stoneField(s,relief,sunlight,layers)
  const drawn=(x,y)=>Math.max(Math.abs(x-ox),Math.abs(y-oy))<=48?
-  drawnHeight(p,x-ox,y-oy):support(x,y,ground(x,y))
- let field=null,version,edited=new Set(),craters=0
- function reshape(w,goal,density,wide,eye,soft,enhanced){
+  drawnHeight(p,x-ox,y-oy,!!grade):support(x,y,surfaceHeight(x,y))
+ let field=null,version,edited=new Set(),craters=0,workRev=0
+ function reshape(w,goal,density,wide,eye,soft,enhanced,lens,headset=false){
   photoFlag(groundMat,'PHOTO_TILES',!!(enhanced&&soilReady&&layers.value))
+  photoFlag(groundMat,'BROAD_BANKS',!!(lens&&w.treads))
   photoFlag(stones.material,'PHOTO_TILES',!!groundMat.defines.PHOTO_TILES)
   sunlight.value.set(w.sun.x,w.sun.y,w.sun.z,soft===false?0:solarSpread)
-  shape(w,goal,density,wide)
-  stones.update(w,ox,oy,density,drawn,true,eye)
+  const began=headset?performance.now():0
+  shape(w,goal,density,wide,!!(lens&&w.treads),headset)
+  stones.update(w,ox,oy,density,drawn,true,eye,lens,headset&&performance.now()-began>1)
+  fragments(eye,density,drawn,w.terrain)
  }
- function shape(w,goal,density,wide){
-  const far=Math.max(Math.abs(goal.x-ox),Math.abs(goal.y-oy)),x=Math.round(goal.x/10)*10,y=Math.round(goal.y/10)*10
-  const next=far>6?survey(x,y,w,far>11):null
+ const shift=surveySchedule(survey,distant,grade&&tourSurvey())
+ const neighbours=grade&&centreChanges()
+ function shape(w,goal,density,wide,roadDetail,headset){
+  const next=shift(w,ox,oy,goal,wide,headset)
   if(next){
-   centre(x,y,next)
+   centre(next.x,next.y,next)
    field=null;edited.clear()
   }
-  distant(wide,ox,oy)
+  distant(wide,ox,oy,w,next?.horizon)
   slot.update(w.driver)
   const trench=openTrench(w.lineWork)
   cut.value.set(trench?.x||0,trench?.y||0,trench?1:0)
   const pad=w.port
   padUniform.value.set(pad.x,pad.y,pad.tiles*(pad.damage?-1:1),SERVICE.tile)
   const source=w.terrain.pressure
-  prints.update(source,goal,density,w,!!groundMat.defines.PHOTO_TILES)
+  prints.update(source,goal,density,w,roadDetail||!!groundMat.defines.PHOTO_TILES,headset)
   marks.update(w.terrain,ox,oy,pressureChanges.get(source))
-  if(field===w.terrain&&version===field.rev)return
+  const ready=!!grade&&!field
+  const staged=headset||!!next?.horizon||ready
+  const surface=site.begin(w,ox,oy,pressureChanges.get(source),!!next||ready,staged)
+  const same=field===w.terrain&&version===field.rev
+  if(same&&!surface.full&&!surface.dirty.size)return
   const hits=w.terrain.impacts?.length||0
   // Worker replies replace the terrain record after every cut, but keep the
   // same height field. Only a different field or impact needs the full mesh.
-  const known=field&&field.dz===w.terrain.dz?changedNodes(w.terrain,version):null
-  const rebuild=hits!==craters||hits&&w.terrain!==field&&!known
+  const known=same?{}:field&&field.dz===w.terrain.dz?changedNodes(w.terrain,version):null
+  const works=w.terrain.workRev||0,large=works!==workRev||works&&(!field||w.terrain.dz!==field.dz)
+  const patch=large&&field&&field.dz===w.terrain.dz&&lastEdit(w.terrain,version)
+  const rebuild=surface.full||hits!==craters||hits&&w.terrain!==field&&!known||large&&!patch
+  workRev=works
   const local=known&&!rebuild
   field=w.terrain;version=field.rev;craters=hits
-  const active=local?edited:new Set(),dirty=new Set()
+  const active=local?edited:new Set(),dirty=neighbours?neighbours.reset():new Set()
   const lift=(i,dz)=>{
-   if(!putHeight(p,disturbed,base,i,dz))return
+   if(!putHeight(p,disturbed,base,i,site.write(i,dz))&&!surface.dirty.has(i))return
    dirty.add(i).add(i-1).add(i+1).add(i-N).add(i+N)
   }
   // Crater profiles span stretched rows. Resample those only on impact
@@ -407,17 +440,32 @@ function landscape(s){
    // nodes directly instead of enumerating the excavation archive twice.
    for(let i=0;i<p.count;i++){
     const dz=next?.delta?next.delta[i]:terrainDelta(p.getX(i),p.getY(i),w)
-    putHeight(p,disturbed,base,i,dz)
+    putHeight(p,disturbed,base,i,site.write(i,dz))
     if(dz!==0)active.add(i)
    }
    edited=active
    normals();upload(0,p.count-1)
    return
   }
+  if(grade&&!hits&&!works&&!w.terrain.rev)for(const i of surface.dirty)lift(i,0)
+  else for(const i of surface.dirty)refresh(i)
+  if(patch){
+   const {x,y,radius}=patch
+   // The fine grid has fixed strides. A change on a stretched row
+   // needs real triangle normals, including the transition to the rings.
+   if(Math.max(Math.abs(x-ox),Math.abs(y-oy))+radius>=12.8){
+    for(let i=0;i<p.count;i++)
+     if(Math.abs(p.getX(i)-x)<=radius&&Math.abs(p.getY(i)-y)<=radius)refresh(i)
+    normals();upload(0,p.count-1)
+    return
+   }
+   for(let j=Math.ceil((y-oy-radius)*SCALE);j<=(y-oy+radius)*SCALE;j++)
+    for(let i=Math.ceil((x-ox-radius)*SCALE);i<=(x-ox+radius)*SCALE;i++)refresh(mid+i+(mid-j)*N)
+  }
   eachNode(local?known:w.terrain.dz,(a,b,dz)=>{
    if(Math.abs(a-ox*SCALE)>13*SCALE||Math.abs(b-oy*SCALE)>13*SCALE)return
    const i=mid+a-ox*SCALE+(mid-b+oy*SCALE)*N
-   lift(i,hits?terrainDelta(a/SCALE,b/SCALE,w):dz)
+   lift(i,hits||works?terrainDelta(a/SCALE,b/SCALE,w):dz)
    active.add(i)
   })
   if(!local)for(const i of edited)if(!active.has(i))refresh(i)
@@ -425,10 +473,12 @@ function landscape(s){
   if(!dirty.size)return
   const n=g.attributes.normal
   for(const i of dirty){
+   if(staged&&(next||ready)&&!disturbed.getX(i))continue
    const nx=(p.getZ(i-1)-p.getZ(i+1))/(p.getX(i+1)-p.getX(i-1))
    const ny=(p.getZ(i+N)-p.getZ(i-N))/(p.getY(i-N)-p.getY(i+N)),len=Math.hypot(nx,ny,1)
    n.setXYZ(i,nx/len,ny/len,1/len)
   }
+  site.normals(slopes,dirty)
   let first=Infinity,last=0
   for(const i of dirty){first=Math.min(first,i);last=Math.max(last,i)}
   upload(first,last)
@@ -436,8 +486,9 @@ function landscape(s){
  // Behind the terrain. Its centre follows the camera without parallax.
  const earth=distantEarth(1000*Math.tan(.95*pi/180))
  put(earth)
- const support=(x,y,z)=>ringHeight(p,terrain.children[0]?.geometry.attributes.position,x-ox,y-oy,z)
- return {terrain,earth,reshape,contact,nearDetail,basin,support}
+ const support=(x,y,z)=>ringHeight(p,terrain.children[0]?.geometry.attributes.position,x-ox,y-oy,z,!!grade)
+ return {terrain,earth,reshape,contact,nearDetail,basin,support,busy:stones.busy,stoneMaterial:stones.material,lightStones:stones.light,
+  origin,get base(){return base}}
 }
 export function view(canvas){
  let seed=554;const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
@@ -450,7 +501,7 @@ export function view(canvas){
  cam.up.set(0,0,1);scene.background=new T.Color(0)
  if(__QA__)globalThis.rtScene={renderer,scene,cam,T,rayDevice,RayScene,probe,opaque}
  const suitView=helmetView(scene,renderer)
- const {terrain,earth,reshape,contact,nearDetail,basin,support}=landscape(scene)
+ const {terrain,earth,reshape,contact,nearDetail,basin,support,stoneMaterial}=landscape(scene)
  let prepare,lighting,warm,goggles=false
  // Drawing for a headset, or getting its programs ready beforehand.
  const headed=()=>goggles||renderer.xr.isPresenting
@@ -478,6 +529,8 @@ export function view(canvas){
  const layer=new T.Plane(V(0,0,-1),0)
  renderer.localClippingEnabled=true
  const hardware=surfaces(uGlow,layer,renderer)
+ const scans=scanSet(renderer)
+ let scanQueued=false,scanPending=false
  const {metal,bind,assembly,enable,detail,build,wirePrint,prepareMaps}=hardware
  let weather=false,qaSpin=0,inspection=0
  const optics={weather:()=>weather,...(__QA__?{dustView:()=>inspection}:{})}
@@ -1114,6 +1167,7 @@ export function view(canvas){
  const drawReactor=reactorView({scene,add,make:fixedPart,group3,label,metal})
  const drawWinter=winterView({scene,base,add,make,group3,label,faceNormal,metal,...optics})
  const drawPark=parkView({scene,metal,looseSoil,base,support})
+ const drawHeavy=heavyView({scene,metal,looseSoil,support})
  const drawLines=lineView(scene,metal,soil,base)
  const portHardware=spaceportView(scene,metal,shipLevel)
  const drawDriver=driverView(scene,metal),drawReceivers=receiverView(scene,metal)
@@ -1257,25 +1311,46 @@ export function view(canvas){
   for(;n<streams.length;n++)streams[n].visible=false
  }
  let soilReady=false
- let flight,expedition
+ let flight,expedition,launchLinks,tileLinks
+ // The soil worker can finish just after the first landing image. Link
+ // the two fine relief variants against the title's actual surface lights
+ // without waiting for those images or blocking the next moving frame.
+ function primeTerrain(){
+  const materials=[terrain.material,stoneMaterial]
+  if(tileLinks||materials[0].defines.PHOTO_TILES||!renderer.extensions.has('KHR_parallel_shader_compile'))return
+  for(const m of materials)photoFlag(m,'PHOTO_TILES',true)
+  try{
+   detector.prime(scene,cam,materials.map(m=>new T.Mesh(terrain.geometry,m)))
+   tileLinks=materials.map(m=>renderer.properties.get(m).currentProgram)
+  }finally{
+   for(const m of materials)photoFlag(m,'PHOTO_TILES',false)
+  }
+ }
  // On a parallel driver, submit the flight shaders while the player
  // reads the title screen. The regular draw path can take over as soon
  // as it needs them. No clock, world, exposure or audio is advanced.
  function primeFlight(){
+  if(launchLinks){
+   if(launchLinks.some(p=>p.program&&!p.isReady()))return false
+   launchLinks=null
+  }
   if(flight||!fleet[0]||!renderer.extensions.has('KHR_parallel_shader_compile'))return
+  const first=renderer.info.programs.length
   flight=flightView(scene.environment,stars.sky)
   const rover=fleet[0].o
   flight.payload.add(base,rover)
   try{detector.prime(flight.scene,flight.camera)}
   finally{scene.add(base,rover)}
+  launchLinks=renderer.info.programs.slice(first)
+  return !launchLinks.length
  }
- function expose(world,camera,light,rotation,dt,u,viewport){
+ function expose(world,camera,light,rotation,dt,u,viewport,settings=lighting){
   if(prepare){
    if(!lighting)detector.configure(world,u.graphics)
    return prepare(world,camera,detector.hdr)
   }
   const peak=stars.draw(renderer,camera,rotation,u.graphics,viewport)
-  const result=detector.draw(world,camera,light,peak,dt,u,__QA__&&u.manual&&!u.benchmark,viewport,lighting,warm)
+  const result=detector.draw(world,camera,light,peak,dt,u,__QA__&&u.manual&&!u.benchmark,viewport,settings,warm)
   if(__QA__&&!warm)u.exposure=result
  }
  let prev='',W=0,Ht=0,Q,resolution,cameraPos=null,aim=null,lastT=-1,lastIntro=0
@@ -1587,7 +1662,7 @@ export function view(canvas){
    const rest=()=>[v[0]-.014,v[1],v[2]+.59]
    let p=rest()
    if(ride){
-    v=[-.22,0,.82+parkRack(ride)]
+    v=[-.22,0,.82+parkRack(ride,w.lineWork)]
     const job=w.lineWork,truck=hand&&fleet[w.rovers.indexOf(ride)]
     if(truck){
      stance(truck,ride,ride.x,ride.y,ride.a)
@@ -1813,7 +1888,7 @@ export function view(canvas){
    }
    if(f.bridge){
     f.bridge.visible=laying
-    f.bridge.position.z=parkRack(r)
+    f.bridge.position.z=parkRack(r,w.lineWork)
    }
    const payload=laying&&r.load-(w.lineWork?.builderKg??w.lines.find(l=>l.id===w.lineWork?.id)?.builderKg??60)
    const podWrist=podHandling(w,f,r,road)
@@ -2046,6 +2121,7 @@ export function view(canvas){
    u.subject={x:goal.x,y:goal.y,z:goal.z}
    if(u.pan)goal.add(V(u.pan.x,u.pan.y,u.pan.z||0))
   }
+  let cabFrame
   if(__QA__&&u.focus)goal=V(...u.focus)
   if(land){
    if(u.helmet){
@@ -2056,6 +2132,14 @@ export function view(canvas){
    if(u.observe==='rim')goal=V(8,-7,road(8,-7)+1.4)
    if(u.observe==='rover'&&fleet[w.camera])goal=fleet[w.camera].o.localToWorld(V(.243,.35,1.125))
    if(u.observe==='mast'&&science)goal=science.localToWorld(V(0,0,.522))
+   if(u.observe==='heavy'){
+    const t=w.heavy?.find(t=>t.id===u.heavyCab?.id)
+    if(t){
+     cabFrame=chassisPose(t,road,support).frame
+     goal=V(...cabOrigin).applyMatrix4(cabFrame)
+     a-=Math.PI/2
+    }
+   }
    sun.position.sub(sun.target.position).add(goal)
    sun.target.position.copy(goal)
   }
@@ -2080,6 +2164,7 @@ export function view(canvas){
   // there on, so even the zenith never requires a camera underground.
   const fixed=land&&u.observe
   const forward=V(-Math.sin(a)*Math.cos(b),Math.cos(a)*Math.cos(b),-Math.sin(b))
+  if(cabFrame)forward.transformDirection(cabFrame)
   const orbit=land?Math.max(0,b):b
   let eye=goal.clone().addScaledVector(V(Math.sin(a)*Math.cos(orbit),-Math.cos(a)*Math.cos(orbit),Math.sin(orbit)),dist)
   if(fixed){
@@ -2098,6 +2183,7 @@ export function view(canvas){
   drawLander(cam.position,detailedSurface?density:0,w,t,road)
   cam.up.set(0,0,1)
   if(land&&b<0)cam.up.set(-Math.sin(a)*Math.sin(b),Math.cos(a)*Math.sin(b),Math.cos(b))
+  if(cabFrame)cam.up.transformDirection(cabFrame)
   cam.lookAt(aim)
   const wide=land
   cam.far=wide?13000:1400
@@ -2105,9 +2191,13 @@ export function view(canvas){
   // separation of a PV coating and its backing. Keep the original near
   // plane on all fixed optics, during landing and for close inspection.
   cam.near=land&&!fixed?clamp(dist/72,.047,.36):.047
-  reshape(w,land?goal:{x:0,y:0},density,wide,cam.position,u.graphics?.soft,detailedSurface)
+  if(tileLinks?.length&&tileLinks.every(p=>!p?.program||p.isReady()))tileLinks=[]
+  const waiting=tileLinks?.length&&!prepare&&!warm&&!u.manual&&graphics?.level==='high'
+  reshape(w,land?goal:{x:0,y:0},density,wide,cam.position,u.graphics?.soft,detailedSurface&&!waiting,
+   detailedSurface&&!headed()?cam:null)
   drawLines(land?w:null,land&&!fixed&&!u.clean?u.linePreview:null,cam.position,road)
   drawPark(land?w:null,cam.position,road,direction,density,workers,fleet)
+  drawHeavy(land?w:null,cam.position,road,density,particleShare,dust.material,fleet)
   drawDriver(land?w:null,cam.position,road,goal,graphics)
   drawReceivers(land?w:null,cam.position,road)
   drawPods(land?w.ryuguLog?.landings?.filter(p=>podOnGround(p)&&
@@ -2204,8 +2294,22 @@ export function view(canvas){
     expose(scene,eye,direction,rotation,viewport?dt/2:dt,u,viewport)
     if(!prepare&&!warm)u.helmet.debug?.draw(renderer,scene,w,eye,viewport)
    })
-   else expose(scene,cam,direction,rotation,dt,u)
+   else{
+    expose(scene,cam,direction,rotation,dt,u)
+    if(u.homeScene&&!prepare&&!warm&&!u.manual&&graphics?.level==='high')primeTerrain()
+   }
   })
+  // A preview, geometry collection or an offscreen dry run is not the
+  // first playable image. Hand the completed picture to the compositor
+  // before starting either decoder. The tour has its own entry point.
+  if(!scanQueued&&!u.homeScene&&!prepare&&!warm&&!headed()&&!u.offline&&scanLevel(graphics)){
+   scanQueued=true
+   requestAnimationFrame(()=>{
+    if(renderer.xr.isPresenting){scanQueued=false;return}
+    scanPending=true
+    Promise.all([scans.prepare(),prepareRocks(renderer)]).finally(()=>{scanPending=false})
+   })
+  }
   // The faceted ridge at the cutting edge needs a separate program.
   // Submit it alongside the tray and falling soil while looking around.
   // Compile against the surface lights without drawing a fictitious load.
@@ -2265,6 +2369,22 @@ export function view(canvas){
   if(w&&u.intro>=9&&!u.observe){
    const {density,texture}=u.graphics
    if(detail(density,texture,u.graphics))rebuildHardware()
+   // A sunlit base with more rovers needs new links for every lit
+   // material. Build the actual lamp rig first. With conventional
+   // lighting the driver can then compile the long links while we
+   // construct the rest of the site. The normal pass still checks
+   // every variant, including any late changes to visible lights.
+   if(w.heavy?.length&&u.graphics.level==='high'&&!u.graphics.photoFinish&&
+      !u.graphics.rayTracing&&!u.graphics.screenBounce&&!u.graphics.localSky&&
+      w.sun.vis&&!w.rovers.some(r=>r.installing)){
+    while(fleet.length<w.rovers.length){addRover();yield}
+    drawFoundry(w,true,rates(w).metal?.use||0,fleet)
+    maps(V(w.sun.x,w.sun.y,w.sun.z),!u.lite,u.graphics,w.park?.units,w)
+    const shape=new T.BufferGeometry()
+    detector.prime(scene,cam,[new T.InstancedMesh(shape,metal,1),new T.Mesh(shape,metal),
+     new T.Mesh(shape,looseSoil),base.parts.hull,...(fleet.length?[fleet[0].o.parts.body]:[])])
+    yield
+   }
    let start=performance.now()
    for(const _ of models(w))if(performance.now()-start>16){yield;start=performance.now()}
   }
@@ -2282,7 +2402,7 @@ export function view(canvas){
   const cold=yield* job.submit(u.graphics?.photoFinish||weather?prepareSurfaces:null)
   // The trees were being built in the worker meanwhile.
   if(rays){yield* rays.finish(scene);rays.state.admitted=rays.state.ready}
-  if(rays?.state.ready&&u.helmet?.headset&&headset(u.graphics))yield* prepareHeadset(w,u)
+  if(u.helmet?.headset&&(!u.graphics.rayTracing||rays?.state.ready))yield* prepareHeadset(w,u)
   if(!cold||remoteActive||u.helmet||renderer.xr.isPresenting)return
   // The driver can still specialize programs on their first draw.
   // Exercise the real linear passes without replacing the canvas or
@@ -2298,7 +2418,16 @@ export function view(canvas){
    do{yield}while(gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED)
   }finally{gl.deleteSync(fence)}
  }
- return {draw,primeFlight,prepareGraphics,rays:detector.rays.state,setAnimationLoop:remote.setAnimationLoop,startXR:remote.startXR,endXR:remote.endXR,
+ let future
+ function excursion(){
+  return future??=futureView({renderer,hardware,environment:scene.environment,landscape,stars,detector,expose,viewport,
+   detail(g){
+    if(detail(g.density,g.texture,g))rebuildHardware()
+    enable.value.set(1,1,1)
+   }})
+ }
+ return {draw,primeFlight,prepareGraphics,excursion,rays:detector.rays.state,setAnimationLoop:remote.setAnimationLoop,startXR:remote.startXR,endXR:remote.endXR,
+  get surfacePending(){return scanPending||!!tileLinks?.length},
   buildRay(x,y,yard){
    const frame=yard==null?base:decks.get(yard)
    if(remoteActive||!frame)return null

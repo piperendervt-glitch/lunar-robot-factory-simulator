@@ -1,0 +1,99 @@
+// Fixed once for the excursion. Absolute metres in R, diffuse fractions
+// of normal solar irradiance in G (sunlit ground) and B (street lighting).
+import {DataTexture,FloatType,NearestFilter,RGBAFormat} from 'three'
+import {landingFlood,luxStep} from './future-lighting.mjs'
+
+const width=512,height=640,x0=120,y0=-2480,step=2,albedo=.145
+const {abs,min,max,floor,ceil,sqrt}=Math
+
+function daylight(data,sun){
+ // Sweep from the sunward edge, advancing one row on the dominant
+ // axis. At each sample the highest obstruction in the preceding row
+ // drops by the rise of a sunlight ray. For this sky we start in the
+ // south and look almost exactly one sample east on the preceding row.
+ const across=abs(sun.x)>abs(sun.y)
+ const major=across?sun.x:sun.y,minor=across?sun.y:sun.x
+ const rows=across?width:height,n=across?height:width
+ const drop=step*sun.z/abs(major),side=minor/abs(major)
+ const direction=Math.sign(side),f=abs(side)
+ let last=new Float32Array(n),next=new Float32Array(n)
+ for(let j=0;j<rows;j++){
+  const a=major>0?rows-1-j:j
+  for(let i=0;i<n;i++){
+   const x=across?a:i,y=across?i:a,k=4*(x+width*y)
+   const z=data[k],u=i+direction
+   const shadow=j&&u>=0&&u<n?last[i]+f*(last[u]-last[i])-drop:-Infinity
+   next[i]=max(z,shadow)
+   if(z<shadow)continue
+   const l=x?4:0,r=x<width-1?4:0
+   const b=y?4*width:0,t=y<height-1?4*width:0
+   const dx=(data[k+r]-data[k-l])/(l&&r?2*step:step)
+   const dy=(data[k+t]-data[k-b])/(b&&t?2*step:step)
+   const dot=sun.z-dx*sun.x-dy*sun.y
+   data[k+1]=albedo*max(0,dot)/sqrt(1+dx*dx+dy*dy)
+  }
+  const temp=last
+  last=next
+  next=temp
+ }
+}
+// The diffuser has no hard-edged central disc. Its cubic taper ends at
+// zero slope and is used for both the lit soil and its reflected light.
+export function poolWeight(r,walking){
+ const t=max(0,1-r/(walking?13.5:20))
+ return t*t*(3-2*t)/(1+.00085*r*r)
+}
+function pools(data,lamps){
+ // Match the byte channel of the fired-road shader, then concentrate
+ // the pedestrian beam as in the direct-light pass.
+ const peak=5000/136000*albedo/160
+ for(const p of lamps){
+  const x=(p.x+(p.aimX||0)-x0)/step,y=(p.y+(p.aimY||0)-y0)/step
+  const reach=p.aimY?13.5:20,radius=reach/step
+  for(let j=max(0,ceil(y-radius));j<=min(height-1,floor(y+radius));j++){
+   for(let i=max(0,ceil(x-radius));i<=min(width-1,floor(x+radius));i++){
+    const d2=((i-x)**2+(j-y)**2)*step**2
+    const r=sqrt(d2),u=max(0,1-r/reach)
+    const k=4*(i+j*width)+2
+    data[k]=min(peak*255,data[k]+peak*Math.round(160*poolWeight(r,p.aimY)))
+    if(p.aimY)data[k+1]=1.56*u*u*(3-2*u)
+   }
+  }
+ }
+ for(let k=2;k<data.length;k+=4){
+  data[k]*=1+data[k+1]
+  data[k+1]=0
+ }
+}
+// Aperture sees the approach road past the sill, not the ground under
+// the pressure shell. Use the same illuminated survey as the rover.
+export function apronFlux(texture,lock){
+ const data=texture.image.data
+ let sum=0,n=0
+ for(let x=2;x<=20;x+=2)for(let y=-2;y<=2;y+=2){
+  const i=Math.round((lock.x+lock.length/2+x-x0)/step),j=Math.round((lock.y+y-y0)/step)
+  const flux=data[4*(j*width+i)+1]
+  if(flux>0){sum+=flux;n++}
+ }
+ return sum/(n||1)
+}
+export function sunGrid(ground,sun,plan){
+ const data=new Float32Array(width*height*4)
+ for(let j=0,k=0;j<height;j++)for(let i=0;i<width;i++,k+=4)data[k]=ground(x0+i*step,y0+j*step)
+ daylight(data,sun)
+ pools(data,plan.lamps)
+ if(plan.lander){
+  const p=plan.pads[plan.lander.pad],bank=landingFlood(p)
+  for(let y=-bank.reach;y<=bank.reach;y+=step)for(let x=-bank.reach;x<=bank.reach;x+=step){
+   const i=(x+p.x-x0)/step,j=(y+p.y-y0)/step
+   if(i<0||i>=width||j<0||j>=height)continue
+   const rho=x*x+y*y<p.core*p.core?.113:.13
+   data[4*(i+width*j)+2]+=rho*bank.sample(x,y)*luxStep/136000
+  }
+ }
+ const texture=new DataTexture(data,width,height,RGBAFormat,FloatType)
+ texture.minFilter=texture.magFilter=NearestFilter
+ texture.generateMipmaps=false
+ texture.needsUpdate=true
+ return texture
+}

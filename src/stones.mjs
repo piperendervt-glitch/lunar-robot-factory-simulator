@@ -2,7 +2,7 @@ import {parkFootprint} from './park-space.mjs'
 import * as T from 'three'
 import {lunar} from './regolith.mjs'
 import {solarShader} from './shadows.mjs'
-import {localLight} from './photo-light.mjs'
+import {localLight,photoFlag} from './photo-light.mjs'
 import {onDeck} from './building-space.mjs'
 import {townBlocked} from './town-space.mjs'
 import {paved,pressed,terrainDelta} from './terrain.mjs'
@@ -11,6 +11,7 @@ import {landerWall} from './traverse.mjs'
 import {ejecta,STEP,LIMIT} from './soil-relief.mjs'
 import {horizonShader} from './gravel.mjs'
 import {reliefFunctions} from './soil-shader.mjs'
+import {rockBatches,fractureLight} from './scan-rocks.mjs'
 
 // Loose stones that stand on the ground and throw their own shadows.
 // Surveyor 1 counted N = 3e5 y^-1.77 fragments of at least y mm on 100 m²
@@ -72,6 +73,28 @@ function scatter(i,j,rnd,count,chip){
  return out
 }
 export const stonesOf=(i,j)=>scatter(i,j,random(i,j),perMetre,false)
+// Blocks left at the verges of the early wheel trail, before the
+// machine that fires paved roads existed. Only sampled by the excursion.
+// A finer assumed population on this route only. Normalise the truncated
+// cumulative law to 26 pieces of 10 cm or larger per 100 square metres.
+export const trailSlope=2.1
+const limit=.03**-trailSlope
+const trailDensity=.26*(limit-1)/(.1**-trailSlope-1)
+export function trailStones(i,j){
+ const rnd=random(i+856,j-331),out=[]
+ // The eroded rims in the soil tile retain much of the fine ejecta.
+ // Thin at the actual position, so a cluster can cross tile boundaries.
+ const loose=.41,rim=(1-loose)/.1038,mean=trailDensity*patch(i+.5,j+.5)*(loose+rim)
+ for(let sum=-Math.log(1-rnd());sum<mean;sum-=Math.log(1-rnd())){
+  const x=i+rnd(),y=j+rnd()
+  if((loose+rim)*rnd()>loose+rim*ejecta(x,y))continue
+  const d=(1+rnd()*(limit-1))**(-1/trailSlope)
+  out.push({trail:true,x,y,d,shape:rnd()*SHAPES|0,turn:2*Math.PI*rnd(),
+   long:.41+.59*rnd(),flat:.18+(d>=.3?.76:.59)*rnd()**1.55,sunk:d>=.3?1/3:.52+.22*rnd(),tone:rnd(),
+   lean:.84*(rnd()-.5),roll:.68*(rnd()-.5)})
+ }
+ return out
+}
 
 // Smaller splinters arrive in the same ejecta patches without advancing
 // the stream for the larger blocks. At 14 mm the geometry overlaps the
@@ -85,16 +108,25 @@ const SHAPES=24
 // For each break clip a square on that plane against every other
 // half-space. Neighbouring triangles in the resulting polygon share a
 // normal. A broad fracture at the top also truncates the cast shadow.
-function shapes(detail){
+function shapes(detail,trail=false){
  return Array.from({length:SHAPES},(_,k)=>{
   const rnd=random(k,31),sides=5+k%3,planes=[],out=[]
   function cut(x,y,z,d){planes.push(new T.Plane(new T.Vector3(x,y,z),-d).normalize())}
   const roof=.69+.16*rnd()
-  cut(.15*(rnd()-.5),.15*(rnd()-.5),1,roof)
+  // Broad splinters expose a flatter fracture, while the steeper
+  // ridges retain their oblique roof even in silhouette.
+  const tilt=trail?[.075,.21,.42,.72][k%4]:.15
+  cut(tilt*(rnd()-.5),tilt*(rnd()-.5),1,roof)
   cut(0,0,-1,.91)
   for(let i=0;i<sides;i++){
    const a=(i+.41*rnd())*2*Math.PI/sides
-   cut(Math.cos(a),Math.sin(a),.3*(rnd()-.46),.69+.23*rnd())
+   if(trail){
+    // Terminate each ridge on a different inclined fracture. Carry the
+    // largest breaks through every level, including the far silhouette.
+    cut(Math.cos(a),Math.sin(a),.13+.19*rnd(),.67+.29*rnd())
+    const b=a+.69*(rnd()-.5)
+    cut(Math.cos(b),Math.sin(b),.35+.62*rnd(),.82+.39*rnd())
+   }else cut(Math.cos(a),Math.sin(a),.3*(rnd()-.46),.69+.23*rnd())
   }
   // Progressively chip the edges without replacing the larger cuts.
   for(let i=0;i<[0,3,7,13][detail];i++){
@@ -136,35 +168,50 @@ function shapes(detail){
 }
 // Above the ground only, with a little left below for slopes.
 const buried=-.28
-const forms=[],form0=n=>forms[n]??=shapes(n)
+const forms=[],form0=(n,trail)=>forms[n+(trail?4:0)]??=shapes(n,trail)
 // Fine soil banked against the exposed perimeter. The outer vertices
 // follow the drawn terrain and end just below it. Include the bank in
 // the same triangles for the depth pass, rays and wheel burial.
 const sides=12
-function bank(s,r,height,vertex){
+function bank(s,r,height,vertex,sun){
+ // Shadow-side hollows retain loose fines. Extend the toe of a large
+ // block on the lee side, with the mound crest against the buried edge.
+ const drift=s.trail&&s.d>=.3&&sun
+ const x0=drift?s.x-.43*r*sun.x:s.x,y0=drift?s.y-.43*r*sun.y:s.y
+ const z0=drift?height(x0,y0)+r*.24:s.z+.05*r
  function edge(i){
   const a=2*Math.PI*i/sides,b=r*(1.17+.16*Math.sin(5*a+s.shape))
   const x=b*Math.cos(a),y=b*s.long*Math.sin(a),c=Math.cos(s.turn),d=Math.sin(s.turn)
-  const u=c*x-d*y,v=d*x+c*y
+  let u=c*x-d*y,v=d*x+c*y
+  if(drift){
+   const lee=Math.max(0,-(u*sun.x+v*sun.y))
+   u-=lee*.68*sun.x;v-=lee*.68*sun.y
+  }
   const nx=.07*u/b,ny=.07*v/b
   return [s.x+u,s.y+v,height(s.x+u,s.y+v)-.025*r,nx,ny,Math.sqrt(1-nx*nx-ny*ny),.133,.13,.126]
  }
  let prev=edge(0)
  for(let i=1;i<=sides;i++){
   const next=edge(i)
-  vertex(s.x,s.y,s.z+.05*r,0,0,1,.087,.085,.082)
+  vertex(x0,y0,z0,0,0,1,.087,.085,.082)
   vertex(...prev);vertex(...next)
   prev=next
  }
 }
 // Projected size, referred to a 1080-line picture at a 46 degree FOV.
 const detail=s=>s.near<47*s.d?3:s.near<83*s.d?2:s.near<155*s.d?1:0
-export function stoneMesh(list,height){
+export function stoneMesh(list,height,sun){
+ return stoneParts(list,height,sun).next().value
+}
+// Keep a single allocation and weld boundary between slices. Yield only
+// after a complete stone and its bank have entered the draft.
+function* stoneParts(list,height,sun,limit=Infinity){
  let count=0
- for(const s of list)count+=form0(detail(s))[s.shape].length+(height&&detail(s)?9*sides:0)
+ for(const s of list)count+=s.bankOnly?9*sides:
+  form0(detail(s),s.trail)[s.shape].length+(height&&detail(s)?9*sides:0)
  const pos=new Float32Array(count),nor=new Float32Array(count),col=new Float32Array(count),parts=[]
  const bed=new Int16Array(count)
- let end=0,dx,dy,base
+ let end=0,stop=limit,dx,dy,base
  function vertex(x,y,z,a,b,c,r,g,t){
   pos[end]=x;pos[end+1]=y;pos[end+2]=z
   nor[end]=a;nor[end+1]=b;nor[end+2]=c
@@ -177,25 +224,39 @@ export function stoneMesh(list,height){
  }
  const p=new Float64Array(9)
  for(const s of list){
-  const from=end/3,level=detail(s),form=form0(level)[s.shape]
-  const r=s.d/2,c=Math.cos(s.turn),n=Math.sin(s.turn),lift=r*s.flat*(1-2*s.sunk)
+  if(end>=stop){stop=end+limit;yield}
+  const from=end/3,level=detail(s),form=s.bankOnly?[]:form0(level,s.trail)[s.shape]
+  const r=s.d/2,c=Math.cos(s.turn),n=Math.sin(s.turn)
+  let lift=r*s.flat*(1-2*s.sunk)
   base=s
   dx=height?Math.max(-1,Math.min(1,10*(height(s.x+.1,s.y)-s.z))):0
   dy=height?Math.max(-1,Math.min(1,10*(height(s.x,s.y+.1)-s.z))):0
   // A slab settles partway into the local bed. Keep a limit on the
   // tilt so that a block on the lip of a steep bank still protrudes.
-  const settle=Math.min(.72,.16/Math.max(.001,Math.abs(dx),Math.abs(dy)))
-  const tone=.065+.106*s.tone*s.tone,warm=.026*Math.sin(5.7*s.shape),worn=.063+.075*s.sunk
+  const slope=Math.max(.001,Math.abs(dx),Math.abs(dy))
+  const settle=s.trail?Math.min(.96,.4/slope):Math.min(.72,.16/slope)
+  const tone=s.trail?.12+.024*s.tone:.065+.106*s.tone*s.tone
+  const warm=(s.trail?.01:.026)*Math.sin(5.7*s.shape),worn=s.trail?.048:.063+.075*s.sunk
+  const pitch=s.trail?s.flat*s.lean:.48*s.lean,roll=s.trail?s.flat*(s.roll||0):0
+  if(s.trail&&!s.bankOnly){
+   // Measure the actual tilted fracture rather than a bounding sphere.
+   let low=Infinity,high=-Infinity
+   for(let j=0;j<form.length;j+=3){
+    const h=s.flat*form[j+2]+pitch*form[j]+roll*s.long*form[j+1]
+    low=Math.min(low,h);high=Math.max(high,h)
+   }
+   lift=-r*(low+s.sunk*(high-low))
+  }
   for(let i=0;i<form.length;i+=9){
    let low=true
    for(let k=0;k<9;k+=3){
-    const x=form[i+k]*r,y=form[i+k+1]*r*s.long,z=form[i+k+2]*r*s.flat+.48*s.lean*x
+    const x=form[i+k]*r,y=form[i+k+1]*r*s.long,z=form[i+k+2]*r*s.flat+pitch*x+roll*y
     p[k]=x*c-y*n;p[k+1]=x*n+y*c
     const bed=dx*p[k]+dy*p[k+1]
     p[k+2]=z+lift+settle*bed
     if(p[k+2]-bed>buried*r)low=false
    }
-   if(low)continue
+   if(low&&!(s.trail&&s.d>=.3))continue
    const ax=p[3]-p[0],ay=p[4]-p[1],az=p[5]-p[2],bx=p[6]-p[0],by=p[7]-p[1],bz=p[8]-p[2]
    let nx=ay*bz-az*by,ny=az*bx-ax*bz,nz=ax*by-ay*bx
    const l=Math.sqrt(nx*nx+ny*ny+nz*nz)||1
@@ -206,11 +267,11 @@ export function stoneMesh(list,height){
     const ex=nx+q*qx,ey=ny+q*qy,ez=nz+q*qz,e=Math.sqrt(ex*ex+ey*ey+ez*ez)
     // The exposed break has more contrast than the dusty foot.
     const top=Math.min(1,Math.max(0,(p[k+2]-bed)/(.24*r)))
-    const t=.046+top*(tone+(.134-tone)*.7*Math.max(0,nz)**4-.046)
+    const t=s.trail?.086+Math.sqrt(top)*(tone-.086):.046+top*(tone+(.134-tone)*.7*Math.max(0,nz)**4-.046)
     vertex(s.x+qx,s.y+qy,s.z+p[k+2],ex/e,ey/e,ez/e,t*(1+warm),.985*t,t*(.97-1.5*warm))
    }
   }
-  if(height&&level)bank(s,r,height,vertex)
+  if(height&&(level||s.bankOnly))bank(s,r,height,vertex,sun)
   parts.push({x:s.x,y:s.y,z:s.z,from,to:end/3})
  }
  return {position:pos.subarray(0,end),normal:nor.subarray(0,end),color:col.subarray(0,end),bed:bed.subarray(0,end),parts}
@@ -278,11 +339,19 @@ function material(relief,sunlight,layers){
     // Upward faces collect fines. The less dusty sides have a weaker
     // opposition surge and retain their shape even with the Sun behind us.
     stoneDust=.26+.63*smoothstep(.04,.9,dot(normal,viewMatrix[2].xyz));
-    #ifdef PHOTO_TILES
+    #ifdef TRAIL_STONES
+     // The same grey fines coat the blocks and the trail. Preserve
+     // the measured slope response without a boost on the upper rim.
+     stoneDust=.95;
+     float chips=.36;
+    #elif defined(PHOTO_TILES)
      // A dusty fracture is porous. Reduce the brilliant side-facing
      // facets under low light without lifting unilluminated faces.
      float facing=max(0.,dot(normal,mat3(viewMatrix)*uSunSoil.xyz));
-     diffuseColor.rgb*=mix(.95,.32,smoothstep(.06,.59,facing));
+     // The edge exposed above a shallow regolith bank catches the
+     // grazing sun. Keep that small facet distinct from its long shadow.
+     float exposed=smoothstep(.0004,.004,vBed.z);
+     diffuseColor.rgb*=mix(.95+.37*exposed,.32+.32*exposed,smoothstep(.06,.59,facing));
      stoneDust=mix(stoneDust,.94,.47);
      float chips=.55;
     #else
@@ -290,6 +359,7 @@ function material(relief,sunlight,layers){
     #endif
     diffuseColor.rgb*=1.+chips*(.6*(lump.w-.5*(1.-smoothstep(.006,.02,stoneStep)))
      +.49*(coarse.w-.5*(1.-smoothstep(.002,.007,stoneStep)))+.42*(grain.w-.5*(1.-smoothstep(.0007,.0025,stoneStep))));`)
+  if(m.defines.TRAIL_STONES)sh.fragmentShader=fractureLight(sh.fragmentShader)
   solarShader(sh,true);localLight(sh,m)
  }
  m.customProgramCacheKey=()=>'loose stones'
@@ -302,6 +372,7 @@ export function gone(w,x,y){
  return pressed(w,x,y)>500||Math.abs(terrainDelta(x,y,w))>.008||paved(w,x,y)||onDeck(x,y,w)
 }
 export function covered(w,x,y){
+ if(w.cleared)return w.cleared(x,y)
  const pad=w.port
  if(pad&&Math.abs(x-pad.x)<1.6*SERVICE.tile&&Math.abs(y-pad.y)<1.6*SERVICE.tile)return true
  return landerWall(x,y)||townBlocked(w,x,y,.12)||w.landers?.some(l=>Math.hypot(l.x-x,l.y-y)<1.5)||
@@ -310,35 +381,73 @@ export function covered(w,x,y){
 
 export function stoneField(scene,relief,sunlight,layers){
  const group=new T.Group(),mat=material(relief,sunlight,layers),tiles=new Map()
+ const scans=rockBatches(group,relief,sunlight)
+ let lens=0,changed=false
  group.name='loose stones';scene.add(group)
  let key='',queue=[],seen,checked=0,eye
  const pending=[]
- let batch=0,age=0,layout,groundId
+ let batch=0,age=0,layout,groundId,deferred=false,continuous=false,partial
  function candidates(tile,sample){
   const x0=tile.i*TILE,y0=tile.j*TILE,list=[]
   for(let i=x0;i<x0+TILE;i++)for(let j=y0;j<y0+TILE;j++)list.push(...sample(i,j))
   return list
  }
- function build(tile,w,density,height){
-  const list=[],embedded=mat.defines.PHOTO_TILES
-  const chips=embedded&&density>2&&Math.hypot((tile.i+.5)*TILE-eye.x,(tile.j+.5)*TILE-eye.y)<chipReach
-  const blocks=tile.candidates??=candidates(tile,stonesOf)
+ function build(tile,w,density,height,split){
+  const list=[],rocks=lens?[]:null,embedded=mat.defines.PHOTO_TILES
+  const chips=embedded&&!w.cleared&&density>2&&Math.hypot((tile.i+.5)*TILE-eye.x,(tile.j+.5)*TILE-eye.y)<chipReach
+  const fine=chips||w.cleared&&density>=2
+  const blocks=tile.candidates??=candidates(tile,w.cleared?trailStones:stonesOf)
   const nearby=chips?blocks.concat(tile.chips??=candidates(tile,chipsOf)):blocks
+  // The wide headset view resolves fewer facets per metre. Keep the
+  // original blocks and fade the smallest angular sizes first.
+  const angle=w.cleared&&density<2?1.36:1
   for(const s of nearby){
    const dx=s.x-eye.x,dy=s.y-eye.y,r2=dx*dx+dy*dy
-   if(!stoneScale(Math.sqrt(r2),s.d,density,chips))continue
-   const z=height(s.x,s.y),d=Math.sqrt(r2+(z-eye.z)**2),scale=stoneScale(d,s.d,density,chips)
+   if(!stoneScale(angle*Math.sqrt(r2),s.d,density,fine))continue
+   const z=height(s.x,s.y),d=angle*Math.sqrt(r2+(z-eye.z)**2)
+   let scale=stoneScale(d,s.d,density,fine)
+   if(s.trail&&d>32)scale*=T.MathUtils.smoothstep(40-d,0,8)
    if(scale<.04)continue
-   if(gone(w,s.x,s.y)||covered(w,s.x,s.y))continue
+   if(gone(w,s.x,s.y))continue
+   if(covered(w,s.x,s.y)){
+    // Small friable lumps survive between the current tread rows,
+    // especially just outside the contact edge. No intact road rocks.
+    if(w.trail&&density>=2&&s.d<.09&&!w.cleared(s.x,s.y,true)){
+     const offset=w.trail(s.x,s.y)
+     const gap=Math.abs(offset-1.075)
+     if(offset<3.28&&gap>.24&&(gap<.57||s.tone<(offset<.78?.63:.27)))
+      list.push({...s,z,near:d,d:s.d*scale,flat:.22+.23*s.flat,sunk:.63})
+    }
+    continue
+   }
    // A few nearly buried fragments and some exposed splinters, keeping
    // the measured diameter law and the same centre in world space.
-   const sunk=embedded?.39+.84*(s.sunk-.30):s.sunk
-   const flat=embedded?s.flat*(.36+.43*s.long):s.flat
-   list.push({...s,z,near:d,d:s.d*scale,sunk,flat})
+   // A slender chip resting in fines shows its upper fracture. A
+   // tall, narrow splinter at 2 degrees throws a line tens of times
+   // its exposed height, while its unlit side hides the chip itself.
+   const sunk=embedded&&!w.cleared?.51+.53*(s.sunk-.30):s.sunk
+   // Limit the exposed roof by the short axis, not just the diameter.
+   // The highest roof plane is .85 radii above the centre before tilt.
+   // A chip lying nearly flush with the bed has little room to lean.
+   const flat=embedded&&!w.cleared?Math.min(s.flat*(.22+.25*s.long),.15*s.long/(1.85-2*sunk)):s.flat
+   const lean=embedded&&!s.trail?s.lean*.24*s.long:s.lean
+   const stone={...s,z,near:d,d:s.d*scale,sunk,flat,lean}
+   const specimen=lens&&scans.place(stone,eye,height)
+   if(specimen){
+    rocks.push(specimen)
+    if(stone.d>=.3)list.push({...stone,bankOnly:true})
+   }
+   else list.push(stone)
   }
-  pending.push({tile,...stoneMesh(list,height)})
+  // In the headset an unusually dense rim can contain many thousands
+  // of facets. Keep its previous visible mesh until the draft is whole.
+  if(split&&list.length>27){
+   partial={tile,rocks,source:stoneParts(list,height,sunlight.value,9000)}
+  }else pending.push({tile,rocks,...stoneMesh(list,height,sunlight.value)})
  }
- function upload({tile,position,normal,color,bed,parts}){
+ function upload({tile,rocks,position,normal,color,bed,parts}){
+  if(rocks?.length||tile.rocks?.length)changed=true
+  tile.rocks=rocks
   tile.parts=parts
   tile.mesh.visible=parts.length>0
   if(!parts.length)return
@@ -363,10 +472,12 @@ export function stoneField(scene,relief,sunlight,layers){
   if(hit)p.needsUpdate=true
  }
  // height: of the surface as it is drawn.
- function update(w,ox,oy,density,height,show=true,camera={x:ox,y:oy,z:height(ox,oy)}){
-  group.visible=show&&density>1
+ function update(w,ox,oy,density,height,show=true,camera={x:ox,y:oy,z:height(ox,oy)},optic,postpone=false){
+  group.visible=show&&(density>1||!!w.cleared)
   if(!group.visible)return
-  const objects=[density,mat.defines.PHOTO_TILES,w.terrain.impacts?.length||0,w.buildings?.length||0,w.habitats?.length||0,w.landers?.length||0,
+  lens=scans.select(optic,!queue.length)
+  photoFlag(mat,'TRAIL_STONES',!!w.cleared)
+  const objects=[density,lens,mat.defines.PHOTO_TILES,w.terrain.impacts?.length||0,w.buildings?.length||0,w.habitats?.length||0,w.landers?.length||0,
    w.port?.x,w.port?.y,!!w.driver,w.winter?.towers.length||0,w.park?.units.length?w.rev:0].join()
   const now=ox+','+oy+','+objects
   const travel=eye?Math.hypot(camera.x-eye.x,camera.y-eye.y,camera.z-eye.z):Infinity
@@ -377,18 +488,23 @@ export function stoneField(scene,relief,sunlight,layers){
    // For a moving observer at High, keep the existing CPU work budget,
    // publishing the changes to the colour and shadow passes together.
    // Initial population, a new world and changes of quality stay eager.
-   batch=density===2&&travel<15&&layout===objects&&groundId===w.terrain.dz?4:1
+   continuous=travel<15&&layout===objects&&groundId===w.terrain.dz
+   batch=density===2&&continuous?4:1
    layout=objects;groundId=w.terrain.dz
+   partial=null
    age=pending.length=0
    key=now
    eye={x:camera.x,y:camera.y,z:camera.z}
-   const reach=density>2?REACH:.6*REACH
+   const reach=w.cleared?(density<2?19:40):density>2?REACH:.6*REACH
    const wanted=new Set()
    for(let i=Math.floor((eye.x-reach)/TILE);i<=Math.floor((eye.x+reach)/TILE);i++)for(let j=Math.floor((eye.y-reach)/TILE);j<=Math.floor((eye.y+reach)/TILE);j++){
     const x=Math.max(i*TILE,Math.min(eye.x,(i+1)*TILE)),y=Math.max(j*TILE,Math.min(eye.y,(j+1)*TILE))
     if(Math.hypot(x-eye.x,y-eye.y)<reach)wanted.add(i+','+j)
    }
-   for(const [k,t] of tiles)if(!wanted.has(k)){group.remove(t.mesh);t.mesh.geometry.dispose();tiles.delete(k)}
+   for(const [k,t] of tiles)if(!wanted.has(k)){
+    if(t.rocks?.length)changed=true
+    group.remove(t.mesh);t.mesh.geometry.dispose();tiles.delete(k)
+   }
    for(const k of wanted)if(!tiles.has(k)){
     const [i,j]=k.split(',').map(Number),mesh=new T.Mesh(new T.BufferGeometry(),mat)
     mesh.castShadow=mesh.receiveShadow=true;mesh.visible=false;mesh.matrixAutoUpdate=false
@@ -400,12 +516,35 @@ export function stoneField(scene,relief,sunlight,layers){
   // Keep the same set of visible tiles on fast and slow frames. The
   // closest tiles include banks and the most detailed facets, so charge
   // more of the fixed work budget to them.
-  const start=performance.now()
-  for(let budget=6;queue.length&&budget>0;){
+  const start=performance.now(),headset=w.cleared&&density<2
+  // Don't combine a pressure-window slide with a wave of new tiles.
+  // Keep the old geometry at the handoff, and never starve the queue.
+  if(continuous&&postpone&&!deferred&&queue.length){deferred=true;return}
+  deferred=false
+  for(let budget=headset?4:6;queue.length&&budget>0;){
    const tile=queue.pop()
    const d=Math.hypot((tile.i+.5)*TILE-eye.x,(tile.j+.5)*TILE-eye.y)
    budget-=d<18?6:d<30?3:1
-   build(tile,w,density,height)
+   // A new tile first needs Poisson thinning across 100 cells. Split
+   // that pass from tessellation during a continuous headset ride.
+   if(continuous&&headset&&!tile.candidates){
+    tile.candidates=candidates(tile,trailStones)
+    queue.push(tile)
+    break
+   }
+   if(!partial){
+    build(tile,w,density,height,continuous&&headset)
+    // Pair the previous visible mesh with its original shadow until
+    // every slice of the candidate list has been tessellated.
+    if(partial){queue.push(tile);break}
+   }
+   if(partial){
+    const next=partial.source.next()
+    if(!next.done){queue.push(tile);break}
+    pending.push({tile,rocks:partial.rocks,...next.value})
+    partial=null
+   }
+   if(headset&&performance.now()-start>.65)break
   }
   const rev=w.terrain.rev+'/'+w.terrain.trackRev
   if(!queue.length||++age>=batch||rev!==seen){
@@ -414,8 +553,14 @@ export function stoneField(scene,relief,sunlight,layers){
   }
   if(rev!==seen&&start-checked>400){
    seen=rev;checked=start
-   for(const t of tiles.values())if(t.parts.length)sink(t,w)
+   for(const t of tiles.values()){
+    if(t.parts.length)sink(t,w)
+    if(lens&&t.rocks)for(const r of t.rocks)if(!r.down&&gone(w,r.x,r.y))r.down=changed=true
+   }
   }
+  if(lens&&changed)scans.publish(tiles.values())
+  changed=false
  }
- return {update,group,material:mat,busy:()=>queue.length}
+ return {update,group,material:mat,busy:()=>queue.length,
+  light(install){install(mat);scans.light(install)}}
 }

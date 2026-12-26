@@ -1,5 +1,5 @@
 import {build} from 'esbuild'
-import {existsSync,mkdirSync,readFileSync as read,writeFileSync as write} from 'node:fs'
+import {existsSync,mkdirSync,readdirSync,readFileSync as read,writeFileSync as write} from 'node:fs'
 import {gzipSync} from 'node:zlib'
 import {Box3} from 'three'
 import {model} from './src/assemblies.mjs'
@@ -12,6 +12,7 @@ import {localAudio} from './tools/voice-length.mjs'
 import {voiceIds} from './src/control-voice.mjs'
 import {RYUGU_BYTES} from './src/ryugu-data.mjs'
 import {LOCAL,REGIONAL,SKYLINE,ATLAS_BYTES} from './src/lola-data.mjs'
+import {carSpec} from './src/future-car.mjs'
 const load=p=>read(p,'utf8')
 const qa=process.argv.includes('--qa')
 const stars=Buffer.from(packCatalogue(load('tools/stars/bsc5.dat'))).toString('base64')
@@ -52,8 +53,30 @@ for(const [name,bytes] of Object.entries(terrain)){
 }
 if(source.replace(/__LRFS_([A-Z_]+)__/g,(_,name)=>terrain[name])!==worker.outputFiles[0].text)
  throw Error('Worker changed during terrain deduplication')
+// The plan includes vehicle dimensions. Take those from the same module
+// without putting a second copy of the vehicle and crew in the survey.
+const survey=(await build({...options,entryPoints:['src/future-survey-worker.mjs'],plugins:[{
+ name:'survey-plan',
+ setup(bundle){
+  bundle.onLoad({filter:/[\\/]future-car\.mjs$/},()=>({contents:'export const carSpec='+JSON.stringify(carSpec)}))
+ }
+}]})).outputFiles[0].text
+let grid=survey
+for(const [name,bytes] of Object.entries(terrain))grid=grid.replaceAll(bytes,'__LRFS_'+name+'__')
+if(grid.replace(/__LRFS_([A-Z_]+)__/g,(_,name)=>terrain[name])!==survey)
+ throw Error('Survey worker changed during terrain deduplication')
 const rays=(await build({...options,entryPoints:['src/ray-worker.mjs']})).outputFiles[0].text
+const decoder=(await build({...options,entryPoints:['src/scan-worker.mjs']})).outputFiles[0].text
+const scans={}
+for(const dir of ['materials','rocks']){
+ for(const file of readdirSync('src/scan/'+dir).sort()){
+  if(!/\.(jpg|bin)$/.test(file))continue
+  const path=dir+'/'+file
+  scans[path]=read('src/scan/'+path).toString('base64')
+ }
+}
 const define={__QA__:String(qa),__RAY_WORKER__:JSON.stringify(rays),__STARS__:JSON.stringify(stars),__VISIBILITY__:JSON.stringify(visibility),
+ __SCAN_FILES__:JSON.stringify(scans),__SCAN_WORKER__:JSON.stringify(decoder),__SURVEY_WORKER__:JSON.stringify(grid),
  __GAME_VERSION__:JSON.stringify(JSON.parse(load('package.json')).version),__BUILD_STAMP__:JSON.stringify((qa?'qa-':'play-')+new Date().toISOString()),
  __TEXTURES__:JSON.stringify(textures),__SIM_WORKER__:JSON.stringify(source)}
 // Only local files. A missing or unreadable take still has a subtitle.
@@ -71,6 +94,7 @@ mkdirSync('play',{recursive:true});write('play/'+(qa?'qa':'LunarRobotFactorySimu
 const size=Buffer.byteLength
 const layers=Object.values(textures).flatMap(Object.values)
 const bytes={photos:layers.reduce((n,t)=>n+t.color.length+(t.rough?.length||0),0),depth:depthBytes,
+ scans:size(JSON.stringify(scans)),
  audio:size(JSON.stringify(sounds)),
  visibility:Object.values(visibility).reduce((n,t)=>n+t.length,0),stars:stars.length,
  terrain:Object.values(terrain).reduce((n,t)=>n+t.length,0),

@@ -98,10 +98,20 @@ export function pack(fn){
 
 export const scoopAt=(b,yaw=0,width=.6)=>H.arm([.29,-.13,.635],b,'de511b',.4,0,yaw,width)
 export const boomAt=(a,b,i)=>H.arm(a,b,i?'377c94':'de511b')
-export function model(name,material,i=0){
+export function model(name,material,i=0,podShapes){
  const base=new T.Group()
+ let part=0
  const make=(parent,fn,...v)=>{
-  const o=add(parent,new T.Mesh(pack(fn),material),...v)
+  // The same supply pod can arrive dozens of times. Reuse the unposed
+  // pattern, keeping separate buffers for each leg's terrain adjustment,
+  // visibility, dust and subsequent changes of detail.
+  let shape
+  if(name==='supply'&&podShapes){
+   const pattern=podShapes[part++]??=pack(fn)
+   shape=pattern.clone()
+   shape.userData={...pattern.userData}
+  }else shape=pack(fn)
+  const o=add(parent,new T.Mesh(shape,material),...v)
   o.castShadow=o.receiveShadow=true
   return o
  }

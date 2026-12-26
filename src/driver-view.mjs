@@ -158,7 +158,7 @@ function support(a,point,detail){
  B(foot[0],foot[1],foot[2]+Math.min(0,h-.255),1.5,1.5,.51,'988679',.14)
 }
 
-function guideway(w,d,lo,hi,level,road,f=s=>driverPoint(w,d,s),finished=false){
+export function guideway(w,d,lo,hi,level,road,f=s=>driverPoint(w,d,s),finished=false){
  const yaw=Math.PI/2-d.az*rad,u=Math.cos(yaw),v=Math.sin(yaw)
  const point=(p,y,z)=>[p.x-y*v,p.y+y*u,p.z+z]
  const detailed=level===2
@@ -193,7 +193,7 @@ function guideway(w,d,lo,hi,level,road,f=s=>driverPoint(w,d,s),finished=false){
    for(const k of sides)beam(point(a,k*.4,down(a)),point(b,k*.55,down(b)),.17,.18,'ac5943')
    s=t;continue
   }
-  if(Math.abs(s%10)<.01&&a.z-a.ground>1+fill)support(a,point,level>0)
+  if(Math.abs(s%10)<.01&&a.z-a.ground>1+fill&&a.pier!==false)support(a,point,level>0)
   for(const k of sides)frame(k*.469,-.773,.113,.387,iron)
   if(!level){
    frame(0,-.459,1.078,.192,insulator)
@@ -292,7 +292,7 @@ export function driverSample(kind,design){
   guideway(null,line,0,3,2,()=>0,s=>({x:s,y:0,z:2.3,ground:0}))
  }else bank({storage:kind==='rotorBank'?'flywheel':'capacitor'},0,true,kind==='pulser')
 }
-function loadingBay(level){
+export function loadingBay(level){
  // Sealed end of the buried haul line. The lift rises behind the port
  // and pushes each package straight onto the waiting cradle.
  if(level>0){

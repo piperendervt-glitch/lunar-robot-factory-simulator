@@ -24,6 +24,16 @@ function sample(field,n,u,v){
  return (field[k]*(1-t)+field[k+1]*t)*(1-r)+(field[k+n]*(1-t)+field[k+n+1]*t)*r
 }
 const limit=(a,b)=>Math.max(0,Math.min(b,a))
+// Optional interpolation for the sub-pixel relief in the title ride.
+// Keep the original pixel registration and all measured sample values.
+export function cubicElevation(x,y){
+ const u=149.5+(c*x+s*y)/20,v=149.5+(s*x-c*y)/20
+ if(u<1||v<1||u>=298||v>=298)return elevation(x,y)
+ const i=Math.floor(u),j=Math.floor(v),k=i+j*300
+ const blend=(a,b,c,d,t)=>b+.5*t*(c-a+t*(2*a-5*b+4*c-d+t*(3*(b-c)+d-a)))
+ const row=k=>blend(local[k-1],local[k],local[k+1],local[k+2],u-i)
+ return blend(row(k-300),row(k),row(k+300),row(k+600),v-j)
+}
 // The source raster remains in polar stereographic axes. Map local east,
 // north into increasing sample, line respectively. No re-levelling.
 export function elevation(x,y){

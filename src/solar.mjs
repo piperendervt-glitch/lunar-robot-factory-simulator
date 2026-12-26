@@ -5,7 +5,7 @@ import {SOLAR,MIRROR,BLOCK,clamp,EARTH_DIR,horizon,terrainLight,SUN_RADIUS} from
 import {ground,NEAR_ICE,SCALE} from './terrain.mjs'
 import {RADIUS,HINGE,OPEN,NOSE_BASE,NOSE_LENGTH,noseRadius} from './hatch.mjs'
 import {towerHub} from './ridge.mjs'
-import {buildingBoxes} from './building-space.mjs'
+import {buildingBoxes,habitatProfile} from './building-space.mjs'
 import {yardView} from './yards.mjs'
 
 export const RECEIVER=[-2.7,0,2.45]
@@ -221,6 +221,7 @@ const masks=new WeakMap()
 // the previous scene instead of joining a long key on each tick.
 function sameScene(s,w,x,y,z){
  const e=w.equipment||{}
+ if(s?.heavy!==(w.heavy?.length?habitatProfile(w):null))return false
  if(!s||s.x!==x||s.y!==y||s.z!==z||s.roll!==w.roll||s.pitch!==w.pitch||s.sink!==w.sink||
     s.solar!==e.solar||s.reactor!==e.reactor||s.remote!==w.realism?.remote||
     s.furnace!==e.furnace||s.sieve!==e.sieve||s.rails!==e.rails||
@@ -248,6 +249,7 @@ const attitudes=w=>w.yards?.length?[w.host||w,...w.yards].map(y=>[y.pitch,y.roll
 function scene(w,x,y,z){
  const e=w.equipment||{}
  return {x,y,z,roll:w.roll,pitch:w.pitch,sink:w.sink,rev:w.rev,terrain:w.terrain?.rev,
+  heavy:w.heavy?.length?habitatProfile(w):null,
   solar:e.solar,reactor:e.reactor,remote:w.realism?.remote,furnace:e.furnace,sieve:e.sieve,rails:e.rails,
   cells:w.cells.map(b=>({id:b.id,k:b.k,x:b.x,y:b.y,z:b.z,h:b.h,dx:b.slide?.x,dy:b.slide?.y,aim:b.aim})),
   park:w.park?.units.map(({x,y,ready,panels,fallen,baseZ,tiltX,tiltY})=>({x,y,ready,panels,fallen,baseZ,tiltX,tiltY}))||[],

@@ -18,7 +18,7 @@ assert.deepEqual(manualLevels,[...levels,'photoreal','vr'])
 // Request 52 adds one switch to the snapshot. All earlier keys, their order
 // and values, and the lower-tier draw and program expectations stay fixed.
 assert.deepEqual(photoOptions,['solarDisc','indirectAO','screenBounce','particulate','photoFinish','specularAA','localSky','microRelief','weathering','rayTracing'])
-const low={scale:65,cap:30,shadow:0,distance:80,soft:false,ao:false,bounce:false,earth:true,texture:0,
+const low={filmTone:false,scale:65,cap:30,shadow:0,distance:80,soft:false,ao:false,bounce:false,earth:true,texture:0,
  density:0,reach:4,particles:25,stars:1000,galaxy:false,bloom:false,aa:0,dof:false,grain:false,adaptive:false,stats:false}
 const medium={...low,scale:85,cap:60,shadow:1,distance:240,ao:true,bounce:true,texture:1,density:1,
  reach:8,particles:50,stars:4000,galaxy:true,bloom:true,aa:1}

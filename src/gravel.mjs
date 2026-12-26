@@ -131,7 +131,7 @@ export const surfaceDetail=`
   vec2 p=vWorld.xy;
   float density=uDetail.x;
   float cut=4.*moved*(1.-moved);
-  float loose=1.-.82*tr;
+  float loose=1.-.53*tr;
   // Clods on broken edges and several grades of fines. The compacted
   // bottom of a tyre mark retains dust, but loses the loose pebbles.
   grit+=.72*grainPatch(across*p*4.7+.3,min(.4,(.03*step(density,.9)+.1*cut)*density),0.,width*4.7)*loose;
@@ -151,7 +151,13 @@ export const surfaceDetail=`
    grit.xy+=.075*loose*(sand.xy+crumbs.xy*across);
    grit.z+=sand.z*(.59+.38*cut)+.46*crumbs.z;
   #endif
-  vec3 tread=imprint(p,tr,footprint);
+  #ifdef BROAD_BANKS
+   // Keep the angular chips below the relief of the measured blocks.
+   // A fresh grouser cut keeps its own depth and shadow.
+   grit*=.63;
+   clodHeight*=.75;
+  #endif
+  vec3 tread=imprint(p,tr,uPrintFocus.z<0.||uPrintFocus.z>1.?width:footprint);
   grit.z+=tread.z;
   tg+=tread.xy*(nearby/.018);
   grit*=nearby;
@@ -167,7 +173,7 @@ export const surveyDetail=`
   if(width<.3){
    ${field}
   }
-  float substrate=(1.-.82*tr)*(1.-.85*moved);
+  float substrate=(1.-.53*tr)*(1.-.22*moved);
   vec2 p=vWorld.xy;
   vec2 uv=soilUV(p);
   float lod=max(0.,log2(width/${STEP}));
@@ -183,6 +189,9 @@ export const surveyDetail=`
   float visible=smith(incidence,mix(.001,${SLOPE_RMS},substrate));
   if(detail>0.&&incidence<.3&&uSunSoil.z>-.05){
    float horizon=horizonDisc(uv,soilRay(p),reg.r+clodHeight,incidence/substrate,lod,width);
+   #ifdef BROAD_BANKS
+    detail*=.73;
+   #endif
    visible=mix(visible,horizon,detail);
   }
   soilSun=mix(1.,visible,substrate);
@@ -193,9 +202,13 @@ export const surveyDetail=`
   vec2 bedding=(hill.gb-.5)*across;
   vec2 facets=(scar.gb-.5)*across*across;
   vec2 slope=.46*(reg.gb-.5)+.28*bedding+.34*facets;
+  #ifdef BROAD_BANKS
+   chips.xy*=.54;
+  #endif
   grit.xy+=substrate*(slope/.34+chips.xy*.17);
   float face=dot(slope+.014*tg,uSunSoil.xy);
-  soilReturn=clamp(1.+14.*face+.8*(reg.r-.5)+.5*(hill.r-.5)-.2*tr,.32,2.15);
+  soilReturn=clamp(1.+substrate*(10.*face+.8*(reg.r-.5)+.5*(hill.r-.5)),.32,2.15);
+  soilReturn*=mix(.58,1.,smoothstep(.03,.20,uSunSoil.z));
   float distant=smoothstep(.06,1.1,width);
   // Unresolved shadowing on inclined facets. The projected cover
   // approaches Smith's mean as the last slopes average to zero.

@@ -20,6 +20,7 @@ export const targets={
  site:['採掘地点','Dig site','view'],ground:['月面','Ground','view'],rock:['岩','Rock','gravel'],
  tower:['タワー','Tower','winter-view'],
  park:['太陽光発電所','Solar park','park-view'],
+ heavy:['重機','Heavy machine','heavy-view'],
  earth:['地球','Earth','planets'],sun:['太陽','Sun','view'],sky:['空','Sky','star-view']
 }
 const machine={sieve:['ふるい','Sieve'],furnace:['焼結炉','Furnace'],rails:['レール','Rails'],

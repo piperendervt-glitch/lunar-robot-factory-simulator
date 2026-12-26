@@ -57,14 +57,14 @@ export const metalSockets={mre:[-3.94,.94],extruder:[-4.80,.72],ebm:[-5.635,.89]
 import {builderHome} from './builder-berths.mjs'
 export function builderPoint(w,i){
  const crew=w.lineWork
- if(crew?.park&&crew.who===i){
-  const t=w.park?.units.find(t=>t.id===crew.id)
+ if((crew?.park||crew?.plan?.kind==='heavy')&&crew.who===i){
+  const t=crew.park&&w.park?.units.find(t=>t.id===crew.id)
   const p=t&&crew.phase==='assemble'&&climberPoint(t,w.sun.az)
   if(p)return p
   const truck=w.rovers.find(r=>r.lineBuilder===i)
   if(truck){
    const x=truck.x-.22*Math.cos(truck.a),y=truck.y-.22*Math.sin(truck.a)
-   return {x,y,z:(w.terrain.estimated?0:ground(x,y,w))+.82+parkRack(truck)}
+   return {x,y,z:(w.terrain.estimated?0:ground(x,y,w))+.82+parkRack(truck,crew)}
   }
  }
  const job=w.jobs[0]
@@ -74,6 +74,7 @@ export function builderPoint(w,i){
 
 // View shortcuts on the telemetry chart use the received positions only.
 export function chartFocus(w,u){
+ if(u.heavyCab)return w.heavy?.find(t=>t.id===u.heavyCab.id)
  if(u.inspectFocus)return u.inspectFocus
  if(u.follow&&w.rovers?.[u.rover])return w.rovers[u.rover]
  if(u.outpost||u.impact)return u.outpost||u.impact

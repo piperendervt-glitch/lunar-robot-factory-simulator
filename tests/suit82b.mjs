@@ -125,23 +125,35 @@ for(const far of [false,true])for(const fallen of [false,true]){
  console.log({far,fallen,mapped})
 }
 
-// The uninterrupted outer ellipsoid precedes the recessed rim, trim
-// and pivot housings. Measure it in the local eye frame, excluding those.
+// 84 cuts the outer cover away at the pivots and stops it above the
+// bearing. Test every vertex on BOTH ellipsoids before their rolled
+// edges. The aperture now extends to the axis instead of stopping short.
 for(const far of [false,true])for(const visor of [true,false]){
  const parts=Object.fromEntries(helmetParts(far,visor))
- const wall=parts.shell.attributes.position,box=new Box3(),v=new Vector3()
- const count=3*(far?32:96)*(2*(far?16:44)-1)
- for(let i=0;i<count;i++){
-  box.expandByPoint(v.fromBufferAttribute(wall,i))
-  const r=Math.hypot(v.x/.181,(v.y+.094)/.206,(v.z-.007)/.201)
-  assert.ok(Math.abs(r-1)<1e-6,'shell ellipsoid')
+ const wall=parts.shell.attributes.position,v=new Vector3()
+ const m=far?16:48,inside=3*(2*m-2)*(far?7:13)
+ const start=inside+3*4*m*(far?3:7)
+ for(const [i0,count,r] of [[0,inside,.007],[start,6*m*(far?8:27),0]]){
+  const box=new Box3()
+  for(let i=i0;i<i0+count;i++){
+   box.expandByPoint(v.fromBufferAttribute(wall,i))
+   const radius=Math.hypot(v.x/(.181-r),(v.y+.094)/(.206-r),(v.z-.007)/(.201-r))
+   assert.ok(Math.abs(radius-1)<1e-6,'shell ellipsoid '+r)
+  }
+  if(r)assert.ok(Math.abs(box.max.x-box.min.x-.348)<.0003)
+  else{
+   assert.ok(box.max.x>.175&&box.min.x<-.175)
+   const b=visor?.706:1.020
+   const steps=far?8:27
+   const pitch=(Math.PI-.155-b)/steps
+   const high=b+pitch*Math.round((Math.PI/2-b)/pitch)
+   assert.ok(Math.abs(box.max.z-(.007+.201*Math.sin(high)))<.0004)
+  }
  }
- assert.ok(Math.abs(box.max.x-box.min.x-.362)<.0003)
- assert.ok(Math.abs(box.max.z-box.min.z-.402)<.0004)
  const filter=visor?parts.gold:parts.glass
  filter.computeBoundingBox()
  const d=filter.boundingBox.getSize(v)
- assert.ok(Math.abs(d.x-(visor?.33562:.254))<.00001)
- assert.ok(Math.abs(d.z-(visor?.255532:.330))<.00001)
+ assert.ok(Math.abs(d.x-(visor?.346:.254))<.00001)
+ assert.ok(Math.abs(d.z-(visor?.193*(Math.sin(.703)+Math.sin(.667)):.330))<.00001)
 }
 console.log('PASS suit82b',Object.keys(charts).length,'charts, max linear glove ratio',ratio)
