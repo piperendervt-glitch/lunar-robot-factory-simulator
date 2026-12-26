@@ -80,21 +80,21 @@ function legs(plan){
   })
  })
 }
-function mast(a,lit){
- group(pos(a),.41,()=>{
-  const h=a.height
+function mast(h,lit){
+ group([0,0,0],.41,()=>{
   if(!lit){
    C(0,0,-.105,1.04,1.09,steel,8)
    lathe([[.32,.662],[.58,.662],[1.27,.364],[h-.45,.195]],alloy,8)
    for(const z of [1.7,6.69,11.43,h-.72])C(0,0,z,.381,.23,z===1.7?ochre:dark,8)
    B(0,0,h-1.09,4.89,.31,.29,dark)
-   // 2 x 1.55 x 4.85 m two-sided radiator wings; keep a gap above the mast.
+   // Each open bank has six narrow heat pipes between two manifolds.
+   // Both enamelled faces radiate through the gaps, with no back plate.
    for(const s of both){
-    // Five replaceable enamelled faces stand off the dark metal
-    // backing. Keep the perimeter lip and the expansion gaps in relief.
-    B(s*1.23,.462,h-3.84,1.55,.121,4.85,'384351')
-    for(let j=-2;j<=2;j++)B(s*1.23,.363,h-3.84+j*.956,1.435,.086,.902,'d4d6d6')
-    beam([0,0,h-3.8],[2.22*s,0,h-1.09],.116,.137,steel)
+    for(const end of both)B(s*1.39,.35,h-3.84+end*2.45,1.95,.09,.072,steel)
+    for(let j=0;j<6;j++)group([s*(.515+j*.35),.35,h-3.84],-.21,
+     ()=>B(0,0,0,.028,.36,4.85,'d4d6d6'))
+    beam([0,0,h-3.8],[2.22*s,.35,h-1.39],.116,.137,steel)
+    beam([.55*s,.35,h-1.39],[.55*s,0,h-1.09],.1,.096,rim)
    }
   }
   for(const s of both)tilt([s*1.25,0,h-.563],.79,()=>{
@@ -138,7 +138,16 @@ export function concourse(plan,kit){
  }
  solarBox(attach(root,kit.mesh(()=>legs({...plan,elevation:kit.ground}),false),'columns'))
  attach(root,kit.mesh(()=>plan.links.forEach(q=>barrel(q,false,true)),false),'portholes',0xffb471,.143)
- const poles=attach(root,kit.mesh(()=>plan.lamps.forEach(q=>mast(q,false)),false),'floodlights')
+ function masts(lit){
+  const template=kit.mesh(()=>mast(plan.lamps[0].height,lit),false)
+  const bank=new T.InstancedMesh(template.geometry,template.material,plan.lamps.length)
+  bank.castShadow=template.castShadow
+  bank.receiveShadow=template.receiveShadow
+  const matrix=new T.Matrix4()
+  for(const [i,q] of plan.lamps.entries())bank.setMatrixAt(i,matrix.makeTranslation(...pos(q)))
+  return bank
+ }
+ const poles=attach(root,masts(false),'floodlights')
  solarBox(poles)
  const {color,finish,position}=poles.geometry.attributes
  for(let i=0;i<color.count;i++)if((finish.getX(i)&31)===6){
@@ -146,7 +155,7 @@ export function concourse(plan,kit){
   color.setXYZ(i,.91*f,.967*f,f)
   finish.setY(i,11)
  }
- attach(root,kit.mesh(()=>plan.lamps.forEach(q=>mast(q,true)),false),'lenses',0xfffaf3,6.4)
+ attach(root,masts(true),'lenses',0xfffaf3,6.4)
  beacons(root,plan.lamps.flatMap(q=>both.map(s=>[q.x+s*1.13+.25,q.y+s*.49-.53,q.z+q.height-.87])),0xfffdfa,14).multiplyScalar(9)
  return {root,update(eye,frame,g,lod=1){
   service(eye,frame)

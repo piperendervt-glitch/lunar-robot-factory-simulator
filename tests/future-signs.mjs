@@ -15,6 +15,23 @@ near(bill.kg,.923875)
 near(bill.stripWatts,(4800*2.88+8400*14+8000*9.6)/90)
 near(bill.watts,bill.stripWatts+Math.PI*(1050*2.88*.22+1850*(1.44+14*.22+9.6*.24)+4400*2.4*.24+850*20*5.6*.022)/100)
 assert.deepEqual(boards.filter(b=>b.descentCd).map(b=>b.key),['pad'+(plan.lander.pad+1)])
+// The timetable faces boarding passengers without blocking the hall
+// from the stopped rear seat. Check the whole plate at both ends.
+const sign=boards.find(q=>q.key==='board')
+for(const t of [12,43]){
+ const [x,y,z]=rideState(plan.car,4).advance(t).rear
+ const c=Math.cos(sign.yaw),s=Math.sin(sign.yaw)
+ assert.ok(c*(x-sign.x)+s*(y-sign.y)>0)
+ assert.ok(sign.z+sign.h/2<z)
+ for(const d of [-sign.w/2,sign.w/2]){
+  const u=sign.x-s*d-x,v=sign.y+c*d-y
+  // Rear-seat QA view at 55 degrees, turning three metres left per
+  // hundred metres north and looking ten metres up at that distance.
+  const tan=(u+.03*v)*Math.hypot(1,.03,.1)/(v-.03*u+.1*(sign.z-sign.h/2-z))
+  const fraction=tan/(Math.tan(55*Math.PI/360)*16/9)
+  assert.ok(fraction>.42&&fraction<.99)
+ }
+}
 for(const [k,t] of art){
  const text=t.lines.map(q=>q[0]).join(' ')
  assert.match(text,/^[\x20-\x7e]*$/)

@@ -4,8 +4,9 @@ import {ground} from './terrain.mjs'
 import {remotePads,accessRoads} from './future-access.mjs'
 import {freightLine,utilities} from './future-network.mjs'
 import {pits} from './future-balance.mjs'
+import {terraceSite,terraceBed} from './future-terraces.mjs'
 import {earthHeight} from './earthworks.mjs'
-import {natural,distanceFromTrail} from './future-relief.mjs'
+import {natural,distanceFromTrail,gradedApron} from './future-relief.mjs'
 import {trail} from './future-trail.mjs'
 import {clamp,SUPPLY} from './physics.mjs'
 import {PARK,seatPark} from './park.mjs'
@@ -320,10 +321,22 @@ export function futureGround(x,y,z=ground(x,y)){
   const target=clamp(level,old-.482-e,old+.482+e)
   z+=w*(target-z)
  }
+ // Grade the assembly yard off both edges of the machine ramp. Sweep
+ // a continuous 0.8 % crossfall down to the east, easing it back into
+ // the surveyed approach, crossing and shop aprons without a crease.
+ if(x>598&&x<744&&y> -2180&&y< -2109){
+  const dx=x-factory.x,d=Math.sign(dx)*max(0,abs(dx)-5)
+  const edge=clamp(min((x-598)/21,(744-x)/39))
+  const end=clamp(min((y+2180)/9,(-2109-y)/23))
+  const lane=clamp((distanceFromTrail(x,y)-3.2)/6)
+  const bed=rideAt(y-climb[0].y,climb).z
+  z+=(bed-.008*d-z)*edge*edge*(3-2*edge)*end*end*(3-2*end)*lane*lane*(3-2*lane)
+ }
  const gradeTrack=rail.bed(x,y,z)
  const recover=clamp((7-abs(x-640))/3)
  z=gradeTrack+(z-gradeTrack)*recover*recover*(3-2*recover)
  z=roadBed(x,y,z)
+ z=terraceBed(x,y,z)
  return x>=airlock.x-10.5&&x<airlock.x+10&&abs(y-airlock.y)<5.2?airlock.z-.14:z
 }
 
@@ -377,6 +390,8 @@ for(const t of towers){
 }
 const cars=[rideAt(0),rideAt(125),point(456,-1986,-188),point(669,-2256,stop.z)]
 export function cleared(x,y,loose=false){
+ if(abs(x-gradedApron.x)<gradedApron.halfWidth&&abs(y-gradedApron.y)<gradedApron.halfLength)return true
+ if(terraceBed(x,y))return true
  if(abs(x-forecourt.x)<=factory.width/2&&abs(y-forecourt.y)<=forecourt.half)return true
  if(abs(x-airlock.x)<11&&abs(y-airlock.y)<5.5)return true
  if(stands.get(key(x,y))?.some(p=>abs(x-p.x)<=p.w&&abs(y-p.y)<=p.l))return true
@@ -388,4 +403,4 @@ export function cleared(x,y,loose=false){
 }
 export const plan={rail,tanks,comms,transport,utc:'2036-05-08T23:45:00Z',airlock,car:carSpec,cars,hall,factory,shops,stages,homes,greenhouses,towers,pads,lander,driver,borrow,pits,
  cranes,carriers,pavers,heads,excavators,rovers,stop,route,roads,length,road}
-Object.assign(plan,utilities(plan,futureGround))
+Object.assign(plan,utilities(plan,futureGround),terraceSite)

@@ -150,6 +150,29 @@ for(const site of [plan.stop,plan.shops[3],plan.airlock,plan.factory]){
  })
  assert.deepEqual(actual.sort(),expected)
 }
+// Bridge positions remain independent inside a row. Compare the
+// displayed matrices with the original local arms at different phases.
+const bridges=hall.children.filter(q=>q.name==='workshop').map(q=>q.children[1])
+for(const t of [9,23,43]){
+ eye.copy(plan.stop)
+ update(eye,{time:t,column:frame.column},{density:3})
+ root.updateMatrixWorld(true)
+ const all=bridges.map(q=>point(...new T.Vector3().setFromMatrixPosition(q.matrixWorld).toArray()))
+ const levels=new Set(bridges.map(q=>q.geometry))
+ const drawn=[]
+ let calls=0
+ hall.traverseVisible(o=>{
+  if(!levels.has(o.geometry))return
+  calls++
+  for(let k=0;k<(o.count??1);k++){
+   const m=new T.Matrix4()
+   if(o.isInstancedMesh)o.getMatrixAt(k,m)
+   drawn.push(point(...new T.Vector3().setFromMatrixPosition(m.premultiply(o.matrixWorld)).toArray()))
+  }
+ })
+ assert.deepEqual(drawn.sort(),all.sort())
+ assert.ok(calls<bridges.length)
+}
 // A narrow shadow camera misses the roof. Moving the same camera onto
 // the building must restore all triangles, including both long edges.
 const roof=find('shed'),depth=new T.OrthographicCamera(-16,16,9,-9,1,300)

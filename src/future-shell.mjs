@@ -7,6 +7,7 @@ import {SENSOR} from './exposure.mjs'
 import {bindScans,scanCeramic} from './scan-finish.mjs'
 import {scanLevel} from './scan-assets.mjs'
 import {moduleRows,solarBox} from './future-batches.mjs'
+import {ribShadow} from './future-hall-roof.mjs'
 
 const {abs,ceil,round,sqrt,cos,sin,PI,max,min}=Math
 const half=PI/2
@@ -15,7 +16,7 @@ function facets(){
  function vertex(v,tint){
   const [x,y,z]=v
   xyz.push(x,y,z)
-  uv.push(x+.41*y-.35*z,.89*y+.73*z-.4*x)
+  uv.push(v[4]??x+.41*y-.35*z,v[5]??.89*y+.73*z-.4*x)
   joint.push(v[3]||0)
   const dust=clamp(1-z/2.75)
   const a=tint*(1-.31*dust)
@@ -27,39 +28,77 @@ function facets(){
  function quad(a,b,c,d,k,rev=false){
   face(a,b,c,k,rev);face(a,c,d,k,rev)
  }
- function geometry(){
+ function geometry(cladding=false){
   const g=new T.BufferGeometry()
   for(const [name,list,size] of [['position',xyz,3],['uv',uv,2],['color',colors,3]])
    g.setAttribute(name,new T.Float32BufferAttribute(list,size))
-  g.setAttribute('joint',new T.Uint8BufferAttribute(joint,1,true))
+  g.setAttribute('joint',cladding?new T.Float32BufferAttribute(joint,1):new T.Uint8BufferAttribute(joint,1,true))
   g.computeVertexNormals()
   g.computeBoundingBox()
   return g
  }
- return {face,quad,geometry}
+ return {quad,geometry}
 }
 
-// The die rounds the crown and the toe of each fold, but leaves the
-// broad triangular flats. Blend towards the vault normal within the
-// tile, never across an expansion joint or into a neighbouring plate.
-function roundFolds(g,l,w,fine){
- const {position:p,normal:n,joint}=g.attributes
+// Recessed stiffeners in the smaller pressure shells. Straight arches
+// meet six radial ribs at each end. The two nearest the dock rise from
+// the lintel, leaving the door clear. On the unfinished side they stop
+// at the cut face and continue when the built vault resumes.
+function ribs(skin,r,l,w,opening,unfinished,edge){
+ const hoop=.133,depth=r
+ function segment(section){
+  let last=section(0,true)
+  for(let j=1;j<=12;j++){
+   const next=section(j/12,false)
+   for(let i=0;i<3;i++)skin.quad(last[i],last[i+1],next[i+1],next[i],i===1?.19:.056)
+   last=next
+  }
+ }
+ function strip(at){
+  return [at(r-.125,-hoop),at(depth,-hoop),at(depth,hoop),at(r-.125,hoop)]
+ }
+ for(const sign of [-1,1]){
+  for(let i=-2.5;i<=2.5;i++){
+   const a=i*PI/6,u=sin(a),v=cos(a)
+   const door=opening&&sign<0&&abs(u)*r<opening.width*.5+hoop
+   segment((t,start)=>{
+    const phi=max(0,(t*12-1)/11)*1.43,h=start?(door?opening.height:0):w
+    return strip((R,x)=>[R*cos(phi)*u+x*v,sign*(l+R*cos(phi)*v-x*u),h+R*sin(phi)])
+   })
+  }
+  const N=round(l/2.6)
+  for(let j=0;j<=N;j++){
+   const y=l*(j*2/N-1)
+   const cut=sign<0&&unfinished
+   const phi0=cut?(edge(y)-w)/r:0
+   segment((t,start)=>{
+    const a=cut?phi0+(half-phi0)*t:max(0,(t*12-1)/11)*half
+    return strip((R,d)=>[sign*R*cos(a),y+d,(start&&!cut?0:w)+R*sin(a)])
+   })
+  }
+ }
+}
+// Rectangular fired plates on each vault sit flush on their
+// bedding. The thin mortar lines are filtered in developed metres.
+// Each cap loses one pair of plates at a time towards its pole.
+function vault(g,l,w){
+ const {position:p,normal:n,color:c}=g.attributes
  for(let i=0;i<p.count;i++){
   const x=p.getX(i),y=p.getY(i)-clamp(p.getY(i),-l,l),z=max(0,p.getZ(i)-w)
-  const k=fine?joint.getX(i):i%3?.86:0
-  const f=k===0?.57:k>.96?.19:fine?.26:.29
-  const a=f/sqrt(max(1e-6,x*x+y*y+z*z))
-  const u=x*a+(1-f)*n.getX(i),v=y*a+(1-f)*n.getY(i),t=z*a+(1-f)*n.getZ(i)
-  const q=1/sqrt(max(1e-8,u*u+v*v+t*t))
-  n.setXYZ(i,u*q,v*q,t*q)
+  const d=Math.hypot(x,y,z)
+  n.setXYZ(i,x/d,y/d,z/d)
+  const shade=c.getX(i)
+  c.setXYZ(i,shade,shade*.986,shade*.961)
  }
  return g
 }
 function baked(map,scans){
  const m=new T.MeshStandardMaterial({vertexColors:true,roughness:.92,side:T.DoubleSide})
  m.userData.room=true
+ m.defines.PLANE_RECEIVER=1
  m.onBeforeCompile=sh=>{
   solarShader(sh)
+  sh.fragmentShader=sh.fragmentShader.replace('return mix(nearLight,farLight,smoothstep(start,end,border));',ribShadow+'\n$&')
   sh.uniforms.kiln={value:map}
   sh.vertexShader='attribute float joint;varying vec3 faceUV;\n'+sh.vertexShader.replace('#include <begin_vertex>','$&\nfaceUV=vec3(uv,joint);')
   sh.fragmentShader='varying vec3 faceUV;uniform sampler2D kiln;\n'+sh.fragmentShader.replace(
@@ -67,10 +106,23 @@ function baked(map,scans){
     float smut=texture2D(kiln,faceUV.xy*.074).r;
     float grit=texture2D(kiln,faceUV.xy*.83).r;
     diffuseColor.rgb*=clamp(.956+grit*.105,.96,1.04);
-    if(faceUV.z>.56){
-     float margin=smoothstep(.76,.977,faceUV.z+.21*(grit-.44)+.14*(smut-.47));
-     vec3 fines=vec3(.115,.107,.098)*(.22+.73*grit+.42*smut);
-     diffuseColor.rgb=mix(diffuseColor.rgb,fines,.83*margin);
+    if(faceUV.z>1.5){
+     vec2 metre=faceUV.xy;
+     float row=floor(metre.y/1.29904);
+     bool small=faceUV.z>4.5;
+     float radius=small?8.:23.,spring=small?5.:8.;
+     float parallel=cos(max(0.,(row+.5)*1.29904-spring)/radius);
+     float columns=max(2.,2.*floor(radius*1.0472*parallel+.5));
+     float density=abs(faceUV.z-(small?6.:3.))<.25?.6666667:columns/(3.14159*radius);
+     vec2 size=vec2(density,.7698);
+     vec2 uvPlate=metre*size+vec2(.5*mod(row,2.),0.);
+     vec2 width=max(vec2(.0001),fwidth(metre)*size);
+     vec2 edge=abs(fract(uvPlate+.5)-.5);
+     vec2 line=clamp((.012*size-edge)/width+.5,0.,1.)*min(vec2(1.),.024*size/width);
+     float bond=textureLod(kiln,(floor(uvPlate)+.5)*.027,2.).r;
+     float run=texture2D(kiln,metre*vec2(.154,.009)).r;
+     float trail=smoothstep(.46,.73,run)*smoothstep(.32,.62,smut);
+     diffuseColor.rgb*=1.+.16*(bond-.5)-.34*max(line.x,line.y)-.27*trail;
     }`)
   bindScans(sh,scans)
   if(m.defines.SURFACE_SCANS)scanCeramic(sh,scans)
@@ -80,8 +132,9 @@ function baked(map,scans){
 export function shellGeometry(p,fine=true){
  const {radius:r,length,wall:w,tile:b,tileDepth:t,thickness,building,opening}=p
  const l=length/2-r,H=w+r*half
+ const hall=r===23
  const skin=facets(),plates=facets(),hot=facets()
- let seed=1509,tiles=0
+ let seed=1509,cutout=opening?opening.width*opening.height:0
  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223)>>>0)/4294967296
  const parallel=h=>r*cos(max(0,h-w)/r)
  const edge=y=>w+r*Math.acos((2.5-.1*y)/r)
@@ -101,23 +154,30 @@ export function shellGeometry(p,fine=true){
   const heights=[0,w,H,...(front?[hDoor]:[])].sort((a,b)=>a-b)
   for(let i=1;i<heights.length;i++){
    const a=heights[i-1],span=heights[i]-a
-   const N=ceil(span/(fine?.73:1.38))
-   const M=ceil((cap?PI*r:l*2)/(fine?1.03:2.06))
+   const N=ceil(span/(fine?.73:hall?1.04:1.35))
+   const M=ceil((cap?PI*r:l*2)/(fine?1.03:hall?1.45:1.69))
    for(let j=0;j<N;j++){
     const h=a+span*j/N,h1=a+span*(j+1)/N
     for(const d of [t,thickness])for(const side of [-1,1]){
      const cut=front&&h1<=hDoor+.0001
-     const at=(v,z)=>{
-      const gap=cut?angle(z,d):0
-      return sample(side*(gap+v*(extent-gap)),z,d)
+     const at=(v,z,depth=d)=>{
+      const gap=cut?angle(z,depth):0
+      const u=side*(gap+v*(extent-gap))
+      const point=sample(u,z,depth===0&&!hall?.096:depth)
+      if(depth===0)point.push((hall?3:6)+(cap?sign:0),cap?r*u:u,z)
+      return point
      }
      for(let k=0;k<M/2;k++){
       const u=k/ceil(M/2),v=(k+1)/ceil(M/2)
-      if(!cap&&building&&sign<0&&h>=w&&h<edge(l*side*(u+v)*.5))continue
       const inside=d===thickness
-      const lining=p.radius===23?.49+.018*(j%2):.13+.028*(j%2)
+      if(!cap&&building&&sign<0&&h>=w&&h<edge(l*side*(u+v)*.5)){
+       if(!inside)cutout+=l*(v-u)*(h1-h)
+       continue
+      }
+      const lining=hall?.49+.018*(j%2):.13+.028*(j%2)
       skin.quad(at(u,h),at(v,h),at(v,h1),at(u,h1),inside?lining:fine?.061:.143,
        flip!==(inside!==(side<0)))
+      if(!inside)plates.quad(at(u,h,0),at(v,h,0),at(v,h1,0),at(u,h1,0),.081,flip!==(side<0))
      }
      if(cut&&d===t){
       const jamb=(z,q)=>sample(side*angle(z,q),z,q)
@@ -130,72 +190,6 @@ export function shellGeometry(p,fine=true){
    const jamb=(v,d)=>sample(Math.asin(v*opening.width*.5/(parallel(hDoor)*(1-d/r))),hDoor,d)
    for(let i=-12;i<12;i++)skin.quad(jamb(i/12,t),jamb((i+1)/12,t),
     jamb((i+1)/12,thickness),jamb(i/12,thickness),.119)
-  }
-  const rows=Math.floor(H/(b*sqrt(3)/2)),rise=H/rows
-  const course=j=>{
-   const h=(j+.5)*rise,n=max(1,round((cap?PI*parallel(h):2*l)/b))
-   return {h,n,pitch:2*extent/n,zero:-extent+(j%2?0:extent/n)}
-  }
-  for(let row=0;row<rows;row++){
-   const {h,n,pitch,zero}=course(row)
-   for(let i=0;i<n+(row%2);i++){
-    const u=zero+pitch*i
-    if(front&&h<hDoor+rise*.48&&abs(u)<angle(h,t)+.42*pitch)continue
-    if(!cap&&building&&sign<0&&h>w&&h<edge(u)+.35)continue
-    const tone=.147*(.969+.058*rand()+.002*cos(h))
-    const offset=.038*(rand()-.5)
-    const tip=sample(clamp(u+pitch*(rand()-.5)*.31,-extent,extent),h+rise*(rand()-.5)*.25,.041+offset*.6)
-    // Bisect neighbouring centres on the common mid-parallel. Both
-    // courses use the same breakpoints even when a polar row loses a tile.
-    function seam(j){
-     const lo=max(-extent,u-pitch/2),hi=min(extent,u+pitch/2)
-     if(j<0||j>=rows)return [[lo,j<0?0:H],[hi,j<0?0:H]]
-     const next=course(j),mid=(h+next.h)/2
-     const scale=cap?parallel(mid):1
-     const cuts=[lo]
-     const k=Math.floor((lo-next.zero)/next.pitch-.5)
-     for(let a=k;a<=k+5;a++){
-      const x=next.zero+(a+.5)*next.pitch
-      if(x>lo+.0001&&x<hi-.0001)cuts.push(x)
-     }
-     cuts.push(hi)
-     return cuts.map(x=>{
-      const v=next.zero+round((x-next.zero)/next.pitch)*next.pitch
-      return [x,mid+clamp(((v-x)**2-(u-x)**2)*scale*scale/(2*(next.h-h)),-rise*.26,rise*.26)]
-     })
-    }
-    const polygon=[...seam(row-1),...seam(row+1).reverse()]
-    const face=[],foot=[]
-    for(const [x,y] of polygon){
-     const chip=rand()<.12?rand()*.155:0
-     const point=(f,d)=>sample(u+(x-u)*f,y===0||y===H?y:h+(y-h)*f,d)
-     face.push(point((fine?.966:.992)-chip,.067+offset+rand()*.012))
-     if(fine){
-      foot.push([...point(.991-chip*.45,.116),255])
-     }
-    }
-    // Clip each upper corner at 4 cm and fan that small triangle
-    // down to the buried toe. This spends the same five triangles per
-    // sector as two concentric, sharp-edged bevels. One on the far LOD.
-    const clip=(p,q)=>{
-     const x=q[0]-p[0],y=q[1]-p[1],z=q[2]-p[2]
-     const s=min(.19,.04/sqrt(max(1e-6,x*x+y*y+z*z)))
-     return [p[0]+s*x,p[1]+s*y,p[2]+s*z,211]
-    }
-    const pairs=fine?face.map((a,j)=>[clip(a,face[(j+face.length-1)%face.length]),clip(a,face[(j+1)%face.length])]):null
-    for(let j=0;j<face.length;j++){
-     const k=(j+1)%face.length
-     const tint=tone*(.992+.016*rand())
-     if(fine){
-      const [a,b]=pairs[j],c=pairs[k][0]
-      plates.face(tip,a,b,tone,flip)
-      plates.face(tip,b,c,tint,flip)
-      plates.face(a,foot[j],b,tone*.72,flip)
-      plates.quad(b,foot[j],foot[k],c,tone*.63,flip)
-     }else plates.face(tip,face[j],face[k],tint,flip)
-    }
-    tiles++
-   }
   }
   if(!building||cap||sign===1)continue
   // At the live edge the inner 300 mm bearing skin carries a set of
@@ -223,7 +217,9 @@ export function shellGeometry(p,fine=true){
    skin.quad(sample(y,a,t),sample(y,b,t),sample(y,b,thickness),sample(y,a,thickness),j%3?.12:.195)
   }
  }
- return {skin:skin.geometry(),plates:roundFolds(plates.geometry(),l,w,fine),hot:building?hot.geometry():null,tiles}
+ if(!hall)ribs(skin,r,l,w,opening,building,edge)
+ const tiles=p.tiles-round(cutout/(b*b*sqrt(3)/2))
+ return {skin:skin.geometry(),plates:vault(plates.geometry(true),l,w),hot:building?hot.geometry():null,tiles}
 }
 
 export function shells(plan,kit){
@@ -269,7 +265,7 @@ export function shells(plan,kit){
    skin.visible=true
    plates.visible=d<(g.tourVR?240:1400)
    // The backing shell alone closes the silhouette for low-angle shadows.
-   plates.castShadow=!g.tourVR
+   plates.castShadow=false
    skin.castShadow=!g.tourVR||d<175
   }
   group()

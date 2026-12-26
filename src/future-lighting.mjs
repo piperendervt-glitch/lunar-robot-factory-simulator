@@ -240,7 +240,10 @@ export function streetlights(plan,kit){
        pressed=mix(pressed,1.,smoothstep(.042,.095,printPitch));
       }
       for(int j=0;j<10;j+=5){
-       if(distance(p,walkers[j+2].xy)>2.1)continue;
+       // The floodlight is off-axis. Use the projected spine's
+       // midpoint so the test also admits the outer heel and tool case.
+       vec2 centre=.5*(walkers[j+2].xy+walkers[j+2].zw);
+       if(dot(p-centre,p-centre)>3.1*3.1)continue;
        int a=2*(j/5);
        pressed*=min(soleAccess(p,soles[a],lift[a],printPitch),soleAccess(p,soles[a+1],lift[a+1],printPitch));
        // The ankle alone misses the toe and heel. A planted boot starts
@@ -266,12 +269,9 @@ export function streetlights(plan,kit){
     #endif`)
    .replace('#include <aomap_fragment>',`$&
     #ifdef BROAD_BANKS
-     // The walker blocks the concentrated beam. The remaining diffuse
-     // return sees a broad range of directions, so the grazing solar
-     // relief cannot modulate it as strongly as the direct beam.
-     float blocked=1.-footMask;
-     soilReturn=mix(soilReturn,min(soilReturn,.57+.11*soilReturn),blocked);
-     reflectedLight.indirectDiffuse*=1.-blocked*.28;
+     // Projected open hemisphere. At depth/diameter 0.20 the floor of
+     // the deepest bowl sees 1/(1+0.4^2) of the sky, in sun or shade.
+     soilReturn/=1.+.16*pitCover;
     #endif
     reflectedLight.indirectDiffuse*=pressed;
     reflectedLight.directDiffuse*=pressed;

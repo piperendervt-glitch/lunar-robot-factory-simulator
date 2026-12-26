@@ -2,6 +2,7 @@
 // puts the Sun, Earth and stars. The sky has no atmospheric glow.
 import * as T from 'three'
 import {futureView} from './future-view.mjs'
+import {powderLight} from './powder-light.mjs'
 import {groundRange} from './gestures.mjs'
 import {ascentCabin} from './resident-view.mjs'
 import {helmetView} from './helmet.mjs'
@@ -1167,7 +1168,8 @@ export function view(canvas){
  const drawReactor=reactorView({scene,add,make:fixedPart,group3,label,metal})
  const drawWinter=winterView({scene,base,add,make,group3,label,faceNormal,metal,...optics})
  const drawPark=parkView({scene,metal,looseSoil,base,support})
- const drawHeavy=heavyView({scene,metal,looseSoil,support})
+ const powder=powderLight(sun,scene.children.find(o=>o.isDirectionalLight&&o!==sun&&o!==shine),flood)
+ const drawHeavy=heavyView({scene,metal,looseSoil,support,powder})
  const drawLines=lineView(scene,metal,soil,base)
  const portHardware=spaceportView(scene,metal,shipLevel)
  const drawDriver=driverView(scene,metal),drawReceivers=receiverView(scene,metal)
@@ -1239,12 +1241,16 @@ export function view(canvas){
  dustG.setAttribute('position',new T.BufferAttribute(pt,3))
  const dust=add(scene,new T.Points(dustG,new T.PointsMaterial({size:.045,map:glowMap,color:0x8a8378,transparent:true,opacity:.75,depthWrite:false})))
  dust.frustumCulled=false
+ dust.material.onBeforeCompile=powder.compile
+ dust.onBeforeRender=powder.refresh
+ dust.material.color.setScalar(.05)
  // Resolve the fast sheet at its actual age, independent of frame rate.
  // Sweep the intervening terrain so a skipped frame cannot put grains
  // behind the crest which stopped them. The far field is sub-pixel.
  const burstGeometry=new T.BufferGeometry(),burstPoints=new T.BufferAttribute(new Float32Array(768*3),3)
  burstGeometry.setAttribute('position',burstPoints)
  const burst=add(scene,new T.Points(burstGeometry,dust.material))
+ burst.onBeforeRender=powder.refresh
  burst.frustumCulled=false
  let lastBurst,front=0,plumeRays=[]
  function landingBurst(w,road){
@@ -2265,7 +2271,7 @@ export function view(canvas){
    // see 0.4 percent of a hemisphere of ground in the prevailing light.
    ambient:earthScatter.color.toArray().map(x=>x*earthScatter.intensity+.004*SENSOR*SOIL.albedo*fill)}:null
   scene.userData.distant=land&&cam.position.z-goal.z>32
-  dust.material.color.setScalar(.05*sun.intensity+.16*shine.intensity+bus*.04)
+  powder.update(bounce.intensity+3.2*shine.intensity)
   impact(latest,w.t,.115*sun.intensity+.16*shine.intensity,particleShare)
   earth.scale.setScalar(wide?11:1)
   earth.position.set(...s.earthDir).multiplyScalar(1000*earth.scale.x).add(cam.position)

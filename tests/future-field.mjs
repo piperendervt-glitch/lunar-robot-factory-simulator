@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {field,station} from '../src/future-field.mjs'
+import {terracePower} from '../src/future-solar.mjs'
 import {plan as p,futureGround as ground} from '../src/future-plan.mjs'
 import {pack} from '../src/assemblies.mjs'
 import {withDetail} from '../src/mesh.mjs'
@@ -136,8 +137,8 @@ check(p.driver,3)
 check(p.stop,1)
 // Both eyes see the same 3200 m guideway down to each corrected vertex.
 // Move the curvature origin, approach the track, and then return.
-function railVertices(eye,stopped){
- update(eye,{stopped},{tourVR:true,density:1})
+function railVertices(eye,stopped,tourVR=true){
+ update(eye,{stopped},{tourVR,density:tourVR?1:3})
  const spans=rail.children.filter(m=>m.visible&&m.name.startsWith('rail-'))
  spans.sort((a,b)=>a.userData.from-b.userData.from)
  const xyz=[]
@@ -155,8 +156,42 @@ for(const site of [p.stop,p.airlock,p.driver,p.stop]){
  const separate=railVertices(site,false),joined=railVertices(site,true)
  assert.equal(joined.xyz.length,separate.xyz.length)
  assert.ok(joined.xyz.every((v,i)=>v===separate.xyz[i]))
- if(site===p.stop){assert.equal(separate.count,32);assert.equal(joined.count,4)}
+ if(site===p.stop){
+  assert.equal(separate.count,32);assert.equal(joined.count,4)
+  const desktop=railVertices(site,true,false)
+  assert.equal(desktop.count,4)
+  assert.deepEqual(desktop.xyz,separate.xyz)
+ }
  if(site===p.driver)assert.ok(joined.count>10)
 }
 check(p.stop,1)
+// All 120 roof sheets face east. Check actual front vertices and the
+// rack's full geometry against the reserved roof and sight-line envelope.
+const bank=terracePower(p,kit),roof=p.terraceSolar
+const sheets=bank.getObjectByName('roof-panels'),braces=bank.getObjectByName('roof-braces')
+assert.equal(bank.children.length,2)
+assert.equal(sheets.count,120)
+assert.equal(braces.count,sheets.count)
+const envelope=new T.Box3().setFromObject(bank)
+near(envelope.min.z,roof.z)
+assert.ok(envelope.max.z<=roof.z+roof.height)
+for(const axis of ['x','y']){
+ const span=axis==='x'?roof.width:roof.length
+ assert.ok(envelope.min[axis]>=roof[axis]-span/2&&envelope.max[axis]<=roof[axis]+span/2)
+}
+const rows=new Set(),columns=new Set()
+for(let i=0;i<sheets.count;i++){
+ sheets.getMatrixAt(i,matrix)
+ const {position}=sheets.geometry.attributes
+ const [a,b,c]=[0,1,2].map(j=>new T.Vector3().fromBufferAttribute(position,j).applyMatrix4(matrix))
+ const n=new T.Triangle(a,b,c).getNormal(new T.Vector3())
+ assert.ok(n.x>0&&abs(n.y)<.001&&n.z>0&&n.dot(sun)>0)
+ near(Math.asin(n.x)*180/Math.PI,29)
+ near(a.distanceTo(b),2);near(b.distanceTo(c),2)
+ rows.add(a.y);columns.add(a.x)
+}
+assert.equal(rows.size,6)
+assert.equal(columns.size,20)
+assert.equal(sheets.material.customProgramCacheKey(),power.getObjectByName('panels').material.customProgramCacheKey())
+assert.equal(power.getObjectByName('panels').material,power.getObjectByName('park-pv40').material)
 console.log('PASS future field',JSON.stringify({far,close,skipped,height:p.lander.height}))

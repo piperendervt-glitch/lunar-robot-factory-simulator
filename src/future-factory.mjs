@@ -180,13 +180,17 @@ function works(kit,hot){
   const crane=add(portal,new T.Mesh(start.crane,kit.metal),-4.16)
   fixed.castShadow=fixed.receiveShadow=crane.castShadow=crane.receiveShadow=true
   const window=add(portal,hot.clone(),4.6)
-  if(!stations.has(parent))stations.set(parent,[])
-  stations.get(parent).push(fixed,window)
+  if(!stations.has(parent))stations.set(parent,{stationary:[],bridges:[]})
+  const rig=stations.get(parent)
+  rig.stationary.push(fixed,window)
+  rig.bridges.push(crane)
   stock.push({fixed,crane,centre:V(p.x,p.y,p.z+3.7),mouth:V(p.x+4.6,p.y+1.579,p.z+2.035),
    shed:!!site.aisle,level:0})
  }
  function update(eye,t,g){
-  batches??=Array.from(stations,([parent,parts])=>moduleRows(parent,parts))
+  batches??=Array.from(stations,([parent,rig])=>[
+   moduleRows(parent,rig.stationary),moduleRows(parent,rig.bridges,true)
+  ]).flat()
   const light=kit.metal.heavyLight
   light?.reset()
   hot.material.emissive.copy(open).multiplyScalar(shutter(t))
@@ -208,7 +212,10 @@ function works(kit,hot){
    const full=!g.tourVR&&g.density>=2
    if(!(full&&p.shed)&&(l||full&&d<144))light?.window(eye,p.mouth,hot.material.emissive)
   }
-  for(const parts of stations.values())for(const o of parts)o.visible=true
+  for(const {stationary,bridges} of stations.values()){
+   for(const o of stationary)o.visible=true
+   for(const o of bridges)o.visible=true
+  }
   for(const apply of batches)apply()
  }
  return {install,update}
@@ -286,7 +293,15 @@ function trolley(){
   else tilt([x,t*EXCAVATOR.track,1.1],-t*half,()=>M.wheel(1))
  }
 }
-function assemblyStand(){
+function assemblyStand(stage){
+ // The unsheltered furnaces carry a 150 micron foil sunbreak on the
+ // rear portals. Leave the double-sided radiators and inspection face
+ // open, shading the electrodes and upper cabling under the runway.
+ for(const q of stage.shops){
+  const x=q.x-stage.x,y=q.y-stage.y-5.83
+  for(let i=2;i<shop.columns.length;i++)
+   B(x+shop.columns[i]-2.15,y,4.73,4.3,.00015,1.9,i%2?alloy:'868882')
+ }
  for(const s of both){
   B(s*5.94,0,.123,.491,28,.294,steel)
   B(s*5.94,0,.304,.174,27.99,.105,rim)
@@ -963,7 +978,7 @@ export function factories(plan,kit){
  robots.install(stage2,-5.5,1,12)
  robots.install(stage3,-4.76,7.42,9)
  team(stage3,-4,9.79,-half)
- part(stage4,assemblyStand)
+ part(stage4,()=>assemblyStand(plan.stages[3]))
  team(stage4,3,18,-half)
  for(const q of plan.shops)heat.install(p,hall,q)
  const structure=part(hall,()=>shed(p),false,.63,p)

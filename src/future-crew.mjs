@@ -123,6 +123,42 @@ function distant(g){
  return out.setIndex(triangles)
 }
 
+// The full walking suit has about 700,000 triangle corners. Share the
+// skin transform across a seam only when every source attribute agrees,
+// including the dust film and bone weights. Hash collisions simply
+// leave an additional copy in the index.
+function indexedSkin(g){
+ const n=g.attributes.position.count
+ const keys=new Int32Array(65536),ids=new Uint32Array(n)
+ const p=g.attributes.position.array
+ const attrs=Object.values(g.attributes)
+ let used=0
+ for(let i=0;i<n;i++){
+  const j=3*i
+  const key=((p[j]*32768|0)^Math.imul(8191,p[j+1]*32768|0)^Math.imul(421,p[j+2]*32768|0))&65535
+  let k=keys[key]-1
+  if(k>=0)match:for(let a=0;a<attrs.length;a++){
+   const {array:v,itemSize:size}=attrs[a]
+   for(let c=0;c<size;c++)if(v[size*i+c]!==v[size*k+c]){
+    k=-1
+    break match
+   }
+  }
+  if(k>=0)ids[i]=k
+  else{
+   keys[key]=used+1
+   for(let a=0;a<attrs.length;a++){
+    const {array:v,itemSize:size}=attrs[a]
+    for(let c=0;c<size;c++)v[size*used+c]=v[size*i+c]
+   }
+   ids[i]=used++
+  }
+ }
+ for(const [name,a] of Object.entries(g.attributes))
+  g.setAttribute(name,new T.BufferAttribute(a.array.slice(0,used*a.itemSize),a.itemSize,a.normalized))
+ return g.setIndex(new T.BufferAttribute(ids,1))
+}
+
 function toolCase(){
  // The handle is a 45 mm insulated grip centred on the palm.
  rod([0,-.12,0],[0,.12,0],.0225,seal,10)
@@ -244,7 +280,7 @@ export function crew(plan,kit){
   const walker=suitModel({far:false,person:3})
   soilSuit(walker,.25)
   material.userData.optical.self.value=wearer(walker)
-  return full=skin(walker.children[0].geometry,walker.userData.links)
+  return full=indexedSkin(skin(walker.children[0].geometry,walker.userData.links))
  }
  function update(eye,frame,g,lod=1){
   // Make the shared cut at entry, never on a moving approach to the
@@ -255,10 +291,9 @@ export function crew(plan,kit){
   const t=frame.elapsed-rideDuration()
   for(const [i,p] of crewAt(plan,t).entries()){
    const range=Math.hypot(eye.x-p.x,eye.y-p.y,eye.z-p.z)
-   // The ordinary cut retains the whole skeleton and sole contacts.
-   // At 1080 lines the close-up pattern takes over at a standing
-   // height of about 225 pixels. A longer lens brings it in earlier.
-   const fine=range*Math.min(1,lod)<7.6&&detailed
+   // At the crossing the two walkers use the passengers' full suit
+   // within 15 m. A long lens can still bring that cut in earlier.
+   const fine=(!p.pair&&range<=15||range*Math.min(1,lod)<7.6)&&detailed
    team[i].pose(p,t+signalOffset,range*lod,g,fine)
   }
  }

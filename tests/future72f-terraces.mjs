@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict'
+import * as T from 'three'
+import {pack} from '../src/assemblies.mjs'
+import {bays,terraceBuildings} from '../src/future-retaining.mjs'
+import {servicePools} from '../src/future-sun-grid.mjs'
+import {plan,futureGround} from '../src/future-plan.mjs'
+import {suspension,localFrame} from '../src/future-suspension.mjs'
+import {seatedEye} from '../src/future-car.mjs'
+
+const kit={ground:futureGround,metal:new T.MeshStandardMaterial(),mesh(draw){return new T.Mesh(pack(draw),this.metal)}}
+const rows=bays(plan),first=rows.filter(b=>b.q.tier===1)
+assert.deepEqual(rows,bays(plan))
+assert.equal(rows.length*6,plan.terraces.reduce((n,q)=>n+q.width,0))
+assert.ok(first.length<=40)
+assert.ok(first.some(q=>q.available)&&first.some(q=>q.lift===5&&!q.available))
+assert.ok(first.some(q=>q.lift===5)&&first.some(q=>!q.lift)&&first.some(q=>q.lift>0&&q.lift<5))
+for(const {x,y,z,h} of first){
+ assert.ok(Math.abs(futureGround(x,y)-z)<.1)
+ assert.ok(h>=6&&h<=8)
+}
+const {root}=terraceBuildings(plan,kit)
+// Include all the projections in front of the surveyed footprints,
+// in particular the two service rings that hug the south cap.
+const columns=new Map(),pt=new T.Vector3(),instance=new T.Matrix4()
+root.traverse(m=>{
+ if(!m.isMesh)return
+ const p=m.geometry.attributes.position
+ for(let j=0;j<(m.isInstancedMesh?m.count:1);j++){
+  if(m.isInstancedMesh)m.getMatrixAt(j,instance)
+  for(let i=0;i<p.count;i++){
+   pt.fromBufferAttribute(p,i)
+   if(m.isInstancedMesh)pt.applyMatrix4(instance)
+   pt.applyMatrix4(m.matrixWorld)
+   const id=Math.floor(pt.x)*10000+Math.floor(pt.y/5)
+   if(!columns.has(id))columns.set(id,new T.Box2())
+   columns.get(id).expandByPoint(pt)
+  }
+ }
+})
+let closest=Infinity
+for(let s=0;s<1004;s+=.25){
+ const car=suspension(s,false),eye=localFrame(car)(...seatedEye(plan.car,car,2))
+ function edge(sign){
+  const a=car.yaw+sign*Math.PI/6,nx=-sign*Math.sin(a),ny=sign*Math.cos(a)
+  return ({min,max})=>{
+   const x=nx<0?max.x:min.x,y=ny<0?max.y:min.y
+   return nx*(x-eye.x)+ny*(y-eye.y)
+  }
+ }
+ const left=edge(1),right=edge(-1)
+ for(const box of columns.values()){
+  const gap=Math.max(left(box),right(box))
+  if(gap<=0)assert.fail(JSON.stringify({s,eye,gap,box}))
+  closest=Math.min(closest,gap)
+ }
+}
+assert.ok(closest>0,closest)
+console.log('Completed terrace mesh clearance from the forward cone',closest)
+for(const id of ['retaining-walls','handling-decks','service-shops','inspection-lighting','pipe-gallery','roof-panels','loading-stage']){
+ const m=root.getObjectByName(id)
+ assert.ok(m?.isMesh,id)
+ if(id==='pipe-gallery'||id==='loading-stage')assert.ok(m.isInstancedMesh)
+ for(const a of Object.values(m.geometry.attributes))assert.ok(a.array.every(Number.isFinite),id)
+}
+const grid=new Uint16Array(420*100)
+servicePools(plan,400,-2140,420,100,1,(i,v)=>{grid[i]+=v})
+for(const {x,y} of first){
+ const i=x-400+(y+2140)*420+1
+ assert.ok(grid[i-420]>0&&grid[i-420]>grid[i-420*9])
+}
+console.log('Retaining structures, garage apron beams and shared fittings',first.length,'bays')

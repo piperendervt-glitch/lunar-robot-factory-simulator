@@ -6,6 +6,9 @@ import {clamp} from './physics.mjs'
 const {sin,cos,floor,ceil,min,max,sqrt,abs,PI}=Math
 const smooth=t=>t<=0?0:t>=1?1:t*t*(3-2*t)
 let map,x0,y0,n,m
+// The apron swept by the graders joins the station to the first row
+// of workshops. Stones are screened out, fines remain in the dressing.
+export const gradedApron={x:614,y:-2135,halfWidth:178,halfLength:89}
 const basins=new Map()
 const key=(x,y)=>floor(x/12)+8192*floor(y/12)
 export function guideRelief(line){

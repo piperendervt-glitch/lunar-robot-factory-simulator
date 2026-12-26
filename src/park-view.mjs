@@ -23,19 +23,10 @@ function cord(a,b){
  return M().compose(a,Q().setFromUnitVectors(up,axis.normalize()),V(1,1,length))
 }
 
-// Reuse the thin film, grid, roughness and specular response of the
-// existing optical tracker. Visible from behind is the sewn backing.
-// A single instanced colour carries the measured optical coverage.
-export function arrayMaterial(){
- // Average one periodic metal contact over the projected pixel, including
- // fractional cells at either end. A one-pixel line at 1 km would be far
- // wider than a real bus strip and would turn the whole field silver.
- const m=paneMaterial(false,`vec2 grid=wireCoverage(pitch,vec2(.008,.012));`),compile=m.onBeforeCompile
- m.side=T.DoubleSide
- m.customProgramCacheKey=()=>'park-pv'
- m.onBeforeCompile=sh=>{
-  compile(sh)
-  sh.fragmentShader=`
+// Average one periodic metal contact over the projected pixel, including
+// fractional cells at either end. A one-pixel line at 1 km would be far
+// wider than a real bus strip and would turn the whole field silver.
+export const wireCoverage=`
    vec2 intervalIntegral(vec2 p,vec2 width){
     return floor(p)*width+min(fract(p),width);
    }
@@ -44,7 +35,18 @@ export function arrayMaterial(){
     vec2 v=(intervalIntegral(a+.5*span,width)-intervalIntegral(a-.5*span,width))/span;
     return mix(v,width,smoothstep(vec2(.45),vec2(.95),span));
    }
-  `+sh.fragmentShader.replace('#include <roughnessmap_fragment>',`$&
+  `
+
+// Reuse the thin film, grid, roughness and specular response of the
+// existing optical tracker. Visible from behind is the sewn backing.
+// A single instanced colour carries the measured optical coverage.
+export function arrayMaterial(){
+ const m=paneMaterial(false,`vec2 grid=wireCoverage(pitch,vec2(.008,.012));`),compile=m.onBeforeCompile
+ m.side=T.DoubleSide
+ m.customProgramCacheKey=()=>'park-pv'
+ m.onBeforeCompile=sh=>{
+  compile(sh)
+  sh.fragmentShader=wireCoverage+sh.fragmentShader.replace('#include <roughnessmap_fragment>',`$&
    vec2 tile=paneUV*vec2(6.,1.);
    vec2 blur=min(fwidth(tile),vec2(.48));
    vec2 seam=wireCoverage(tile,vec2(.012));
@@ -156,9 +158,8 @@ export function frame(t,az){
  rotor.multiply(M().makeRotationZ(pi-(t.fallen?t.fallAz:az)))
  return {deck,rotor}
 }
-export function parkView({scene,metal,looseSoil,base,support}){
+export function parkView({scene,metal,looseSoil,base,support,cover=arrayMaterial(),brace}){
  const pool=batches(scene,metal),put=pool.put
- const cover=arrayMaterial()
  const piece=(name,t,m,l,fn)=>put(name+l,t.id,m,()=>packPart(fn,l))
  const panel=(t,m,n)=>put('pv'+n,t.id,m,()=>panels(n),cover,opticalClear(t.plantDust)*(1-(t.damage||0)))
  const levels=new Map()
@@ -207,7 +208,10 @@ export function parkView({scene,metal,looseSoil,base,support}){
   }
   if(final){
    const earth=t.cell==='earth'
-   piece(earth?'telescope':'lattice',t,rotor,l,()=>parts.tower(l,earth))
+   piece(earth?'telescope':'lattice',t,rotor,l,()=>{
+    parts.tower(l,earth)
+    brace?.(l)
+   })
    panel(t,rotor,40)
   }else if(t.footing||t.foundation||t.stages)assembly({piece,panel},t,rotor,w,l)
   if(!t.fallen&&w.lineWork?.park&&w.lineWork.id===t.id&&w.lineWork.phase==='assemble')

@@ -4,6 +4,9 @@ import {ground} from '../src/terrain.mjs'
 import {natural} from '../src/future-relief.mjs'
 import {surveyed} from '../src/lola.mjs'
 import {lunarSky} from '../src/future-sky.mjs'
+import {suspension,localFrame} from '../src/future-suspension.mjs'
+import {seatedEye} from '../src/future-car.mjs'
+import './future72-horizon.mjs'
 
 const {abs,cos,sin,atan,atan2,hypot,max,PI}=Math,deg=180/PI
 const near=(a,b,tol=1e-6)=>assert.ok(abs(a-b)<=tol,[a,b,tol].join(' '))
@@ -153,6 +156,38 @@ for(let s=10;s<p.length;s+=2){
  }
 }
 assert.deepEqual(seen,[])
+// Separate the complete projected footprint from at least one of the
+// forward cone's two side planes. Even a tower above the local horizon
+// cannot then be visible. Reserve 3 m for stairs, handrails and eaves.
+const views=[...p.terraces,p.terraceTower,...p.terraceDishes,p.terraceSolar,...p.terraceCranes,...p.galleries,...p.terraceTanks,...p.terraceRacks]
+const guard=3
+let clearance=Infinity,towerClearance=Infinity
+for(let s=0;s<1004;s+=.25){
+ const car=suspension(s,false),eye=localFrame(car)(...seatedEye(p.car,car,2))
+ function edge(sign){
+  const a=car.yaw+sign*PI/6,nx=-sign*sin(a),ny=sign*cos(a)
+  return o=>nx*(o.x-eye.x)+ny*(o.y-eye.y)-(abs(nx)*o.width+abs(ny)*o.length)/2
+ }
+ const left=edge(1),right=edge(-1)
+ for(const q of views){
+  const gap=max(left(q),right(q))
+  clearance=Math.min(clearance,gap)
+  if(q===p.terraceTower)towerClearance=Math.min(towerClearance,gap)
+  assert.ok(gap>guard,JSON.stringify({s,gap,q}))
+ }
+}
+for(const q of p.terraces){
+ assert.equal(q.width%6,0)
+ for(let x=q.x-q.width/2+3;x<q.x+q.width/2;x+=6){
+  for(const y of [q.y-q.length/2,q.y,q.y+q.length/2-1]){
+   near(floor(x,y),q.z)
+   assert.ok(cleared(x,y))
+  }
+ }
+}
+assert.ok(p.terraceSolar.rows*2<=p.terraceSolar.length)
+assert.ok(p.terraceSolar.columns*2<=p.terraceSolar.width)
+console.log('PASS terrace sight lines',{clearance,towerClearance,guard})
 assert.ok(!screened(stop,p.hall))
 assert.ok(!screened(stop,p.homes.find(s=>s.building)))
 const portal={...airlock,x:door}
@@ -194,6 +229,9 @@ function minimumHeight(x,y,step,withShells){
     if(h2>0)top=max(top,o.z+o.wall+Math.sqrt(h2))
    }
   }
+  if(withShells&&b> -2110&&b< -1850)for(const q of views){
+   if(abs(a-q.x)<=q.width/2&&abs(b-q.y)<=q.length/2)top=max(top,q.z+q.height)
+  }
   required=max(required,eye+(top-eye)/u-z)
   if(required>420)break
  }
@@ -201,6 +239,24 @@ function minimumHeight(x,y,step,withShells){
 }
 const landing=p.pads.map(q=>Math.round(minimumHeight(q.x,q.y,2,true)))
 assert.ok(landing.every((h,i)=>i===2?h<p.lander.height:h>p.lander.height))
+// Preserve both original sight lines, even below the upper-storey
+// roofs. Test the first intersection with each footprint analytically
+// from the actual passenger seat, not only the 2 m horizon samples.
+const car=suspension(p.length,false),observer=localFrame(car)(...seatedEye(p.car,car,2))
+let rayClearance=Infinity
+for(const target of [p.pads[p.lander.pad],p.lander])for(const q of views){
+ let lo=0,hi=1
+ for(const [key,span] of [['x',q.width],['y',q.length]]){
+  const d=target[key]-observer[key],r=q[key]-observer[key]
+  lo=max(lo,r/d-span/(2*abs(d)))
+  hi=Math.min(hi,r/d+span/(2*abs(d)))
+ }
+ if(lo>hi)continue
+ const gap=observer.z+(target.z-observer.z)*lo-q.z-q.height
+ assert.ok(gap>0,JSON.stringify({target,q,gap}))
+ rayClearance=Math.min(rayClearance,gap)
+}
+console.log('PASS rear seat to approach and parking aprons',{rayClearance})
 if(process.argv.includes('--pads')){
  // North of the hall, allow the candidate to be any of the four pads.
  // The coarse 40 m samples are a subset of the 2 m trial, hence a

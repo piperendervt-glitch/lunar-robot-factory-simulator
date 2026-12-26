@@ -24,11 +24,11 @@ export function solarBox(o){
  return o
 }
 
-// The templates are stationary. Keep neighbouring copies in one row,
+// The installation sites are stationary. Keep neighbouring copies in one row,
 // with their original transforms. If a distance threshold cuts through
 // the row, submit the pieces separately until all copies agree again.
 // The caller restores each part's visibility before every update.
-export function moduleRows(root,parts){
+export function moduleRows(root,parts,animated=false){
  const rows=[]
  root.updateWorldMatrix(true,true)
  const inverse=root.matrixWorld.clone().invert()
@@ -39,22 +39,31 @@ export function moduleRows(root,parts){
   if(!row)rows.push(row={origin,pattern,items:[]})
   row.items.push(mesh)
  }
- const groups=rows.filter(row=>row.items.length>1)
+ const groups=rows.filter(row=>row.items.length>1),matrix=new T.Matrix4()
  return ()=>{
   for(const row of groups){
    const {items,pattern}=row,first=items[0]
    const active=items.every(o=>o.visible&&o.geometry===pattern&&o.castShadow===first.castShadow)
    if(active&&!row.batch){
     const batch=row.batch=solarBox(new T.InstancedMesh(pattern,first.material,items.length))
-    const matrix=new T.Matrix4()
     batch.receiveShadow=first.receiveShadow
-    for(let i=0;i<items.length;i++)batch.setMatrixAt(i,matrix.multiplyMatrices(inverse,items[i].matrixWorld))
-    batch.computeBoundingSphere()
+    if(!animated)for(let i=0;i<items.length;i++)batch.setMatrixAt(i,matrix.multiplyMatrices(inverse,items[i].matrixWorld))
     root.add(batch)
    }
    if(!row.batch)continue
    row.batch.visible=active
    if(active){
+    // Bridge cranes share a structural template but move on separate
+    // rails. Preserve each local transform in both depth projections.
+    if(animated){
+     for(let i=0;i<items.length;i++){
+      const mesh=items[i]
+      mesh.updateWorldMatrix(true,false)
+      row.batch.setMatrixAt(i,matrix.multiplyMatrices(inverse,mesh.matrixWorld))
+     }
+     row.batch.instanceMatrix.needsUpdate=true
+     row.batch.boundingBox=row.batch.boundingSphere=null
+    }
     row.batch.castShadow=first.castShadow
     for(const o of items)o.visible=false
    }

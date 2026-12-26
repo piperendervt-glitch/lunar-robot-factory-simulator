@@ -1,0 +1,153 @@
+// Two unpressurised handling floors. Socket height, rails and the
+// offset of the lift depend on the width of the main truss.
+import * as T from 'three'
+import {box as B,cyl as C,rod as R,along,group,lathe} from './mesh.mjs'
+import {beam,ring} from './heavy-geometry.mjs'
+import {SENSOR} from './exposure.mjs'
+import {solarShader} from './shadows.mjs'
+import {solarBox} from './future-batches.mjs'
+const plate='51504d',iron='26282a',steel='505555',sill='646662',orange='684631'
+const both=[-1,1]
+// A 2 kW lighting circuit per shed, five 120 lm/W diffusers. Use the same
+// area for the lens luminance and the cosine-weighted downward beam.
+const lamp={step:4.43,y:-4.23,z:13.42,width:3.24,length:1.15,flux:48000}
+const radiance=lamp.flux/(Math.PI*lamp.width*lamp.length)
+export const loadingBay=q=>!!q.hangar
+
+// The near end of the rotary kiln is still open. Only the ribs and the
+// bolting flange have been fitted to the last section of its lining.
+function kiln(){
+ group([-2.45,.44,0],-.22,()=>{
+  for(const s of both)B(0,s*2.8,.42,19.3,.8,.84,iron)
+  for(const x of [-6.9,1.9,8]){
+   B(x,0,1.15,1.34,7.44,.75,steel)
+   for(const s of both){
+    B(x,s*3.1,1.89,1.19,1.36,.81,orange)
+    R([x-.74,s*3.1,2.26],[x+.74,s*3.1,2.26],.76,iron,10)
+   }
+  }
+  along([-9,0,6.18],[9,0,6.18],()=>{
+   lathe([[0,0],[0,3.2],[1.3,4],[12.6,4],[12.6,3.48],[.9,3.48],[.9,0]],steel,16)
+   for(const u of [2.1,10.9,17])ring(u-.38,u+.38,4.31,.67,iron,16)
+   for(const u of [6.5,12.52])ring(u-.12,u+.12,4.12,.61,sill,16)
+   // The bore is clear. Axial ribs pick up the load behind the flange.
+   ring(17.31,17.65,4.19,.84,'615e55',16)
+   for(let i=0;i<16;i++)group([0,0,0],i*Math.PI/8,()=>{
+    if(i%2===0)B(3.8,0,14.84,.41,.4,4.92,i%6?steel:orange)
+    C(3.79,0,17.78,.205,.28,iron,6)
+   })
+  })
+ })
+}
+
+// A vertical filter press between its guide columns. The upper platen
+// hangs from the ram with the lower stacks still exposed.
+function press(){
+ group([-1.82,-.28,0],0,()=>{
+  B(0,0,.72,13.25,7.75,1.44,iron,.59)
+  for(const s of both){
+   for(const t of both){
+    B(s*5.34,t*2.89,6.25,1.11,1.04,10.48,steel)
+    B(s*5.34,t*2.89,2.44,1.43,1.36,2,orange)
+    C(s*4.18,t*2.89,6.3,.29,9.96,sill,8)
+   }
+   beam([s*5.34,2.89,2.5],[s*5.34,-2.89,10.81],.52,.56,iron)
+   B(0,s*2.89,11.54,12.86,1.37,1.38,orange)
+  }
+  B(0,0,11.76,8.4,5.74,1.08,steel)
+  C(0,0,10.12,1.64,2.64,iron,12)
+  C(0,0,8.75,3.33,.73,sill,12)
+  C(0,0,3.35,3.52,3.88,'6d6353',12)
+  for(let i=0;i<4;i++)C(0,0,2.37+i*.96,3.75,.31,iron,12)
+  // Hydraulic pump and return line mounted on the outboard skid.
+  B(7.57,0,.76,2.73,5.41,1.52,steel)
+  C(7.57,0,3.36,1.12,3.72,iron,10)
+  R([7.57,0,5],[7.57,0,10.57],.34,orange,8)
+  R([7.57,0,10.57],[0,0,10.57],.34,orange,8)
+ })
+}
+function section(q,lit){
+ const {x,y,z,width:w,height:h,length:d}=q
+ const width=Math.min(29,w-2.5),k=width*.5,top=h-22.5
+ group([x,y-d/2,z+top],0,()=>{
+  if(lit){
+   for(let i=-2;i<=2;i++){
+    B(i*lamp.step,lamp.y,lamp.z+.14,lamp.width,lamp.length,.28,'ffe4a4')
+    for(const j of both)B(i*4.43+j*1.02,-5.92,18.95,1.77,.12,.98,(j+i)%2?'85b5ad':'edbd82')
+   }
+   for(const s of both){
+    B(s*(k+.76),-6.2,6,.24,.14,8.72,'b5d2de')
+    B(s*(k-1.04),-5.58,1.17,1.39,.28,.17,'ba6d40')
+   }
+   return
+  }
+  B(0,d/2+5,11.25-top*.5,w,d-10,h,plate)
+  B(0,5.6,-top/2,w,12.26,top,plate)
+  B(0,2.4,18.91,w,15.5,7.18,plate)
+  B(0,-4.8,18.46,width+4.24,2.14,3.5,iron)
+  B(0,-4.75,20.62,width+4.37,3.04,.48,steel)
+  B(0,-4.38,15.56,width+4.2,4.55,.76,sill)
+  B(0,-3.48,-.55,width+3.6,5.9,1.1,steel)
+  B(0,-6.3,-1.35,width+3.61,.56,.65,iron)
+  for(const s of both){
+   B(s*(k+1),.4,10.04,2,11.5,24.83,plate)
+   B(s*(k+1.23),-5.65,10.04,1.69,1.03,22.15,steel)
+   B(s*(k-.27),-1.25,7.61,.48,8.3,15.15,iron)
+   B(s*(w/2-1.31),5.98,7.6,2.61,9,15.3,iron)
+   for(const j of [2.43,5.32,8.64])B(s*(k+1.78),-6.2,j,.6,.27,.89,orange)
+  }
+  for(let j=-2;j<=2;j++){
+   const u=j*lamp.step
+   B(u,lamp.y,14.62,.43,.47,1.75,iron)
+   B(u,lamp.y,13.94,3.63,1.58,.48,iron)
+   B(j*4.4,-6.21,18.95,.13,.23,3.18,steel)
+   B(u,9.7,7.54,4.29,.76,15.04,'202427')
+  }
+  for(let i=-2.5;i<=2.5;i++){
+   B(i*lamp.step,1.71,14.69,.49,14.51,1.14,iron)
+   B(i*lamp.step,8.74,7.46,.58,.96,14.91,'373938')
+  }
+  for(const v of [3.6,10.55,11.29])B(0,8.11,v,width,.7,.56,'434645')
+  if(w>30)kiln()
+  else press()
+  for(let i=-5;i<=5;i++)B(i*2.22,-5.49,.65,.078,.067,1.3,steel)
+  B(0,-5.49,1.3,22.4,.099,.1,sill)
+ })
+}
+export function hangars(rows,kit){
+ const root=new T.Group()
+ const sheds=rows.filter(loadingBay)
+ for(const lit of [false,true]){
+  const bay=solarBox(kit.mesh(()=>{for(const q of sheds)section(q,lit)},false))
+  if(lit){
+   bay.material=new T.MeshBasicMaterial({vertexColors:true,color:new T.Color().setScalar(radiance*SENSOR/136000)})
+   bay.castShadow=bay.receiveShadow=false
+   bay.name='hangar-luminaires'
+  }else{
+   const m=bay.material=new T.MeshStandardMaterial({vertexColors:true,roughness:.74})
+   const p=bay.geometry.attributes.position,local=new Float32Array(p.count*3)
+   for(let i=0;i<p.count;i++){
+    const a=sheds.find(q=>Math.abs(q.x-p.getX(i))<22)
+    local.set([p.getX(i)-a.x,p.getY(i)-a.y+a.length/2,p.getZ(i)-a.z-a.height+22.5],3*i)
+   }
+   bay.geometry.setAttribute('spanPoint',new T.BufferAttribute(local,3))
+   m.defines.PLANE_RECEIVER=1
+   m.onBeforeCompile=sh=>{
+    solarShader(sh)
+    sh.vertexShader='attribute vec3 spanPoint;varying vec3 cradle;\n'+sh.vertexShader.replace('#include <begin_vertex>','$&\ncradle=spanPoint;')
+    sh.fragmentShader='varying vec3 cradle;\n'+sh.fragmentShader.replace('#include <lights_fragment_maps>',`$&
+     if(cradle.z>-.2&&cradle.z<${lamp.z}){
+      vec3 vn=geometryNormal*mat3(viewMatrix);
+      for(int j=-2;j<=2;j++){
+       vec3 ray=vec3(float(j)*${lamp.step},${lamp.y},${lamp.z})-cradle;
+       float r2=dot(ray,ray)+.75;
+       irradiance+=vec3(1.,.76,.41)*${(SENSOR*lamp.flux/(136000*Math.PI)).toFixed(4)}*ray.z*max(0.,dot(vn,ray))/(r2*r2);
+      }
+     }`)
+   }
+   bay.name='handling-decks'
+  }
+  root.add(bay)
+ }
+ return root
+}

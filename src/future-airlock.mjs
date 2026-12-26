@@ -11,7 +11,7 @@ import {grouserCut} from './track-surface.mjs'
 import {contactField,solarShader} from './shadows.mjs'
 import {localLight} from './photo-light.mjs'
 
-import {axis,halfDoor,travel,diffusers} from './future-airlock-spec.mjs'
+import {axis,halfDoor,travel,diffusers,lockPipes,lockLoads} from './future-airlock-spec.mjs'
 import {lockSpots} from './future-lock-light.mjs'
 const lining=[white,'d4d6d6','d7dad9','dcdddb','e0dfdb']
 // Put the axis of a turned part along X. The outer face of the vessel
@@ -134,6 +134,9 @@ function sill(e,kit){
  plate.userData.hardware=true
  plate.userData.room=true
  const track=Math.abs(carSpec.wheels[0][1])
+ // Keep the wheel shadow intersections local to this material. The
+ // same openings in the cargo deck are used by both signs of y.
+ plate.defines.LOCK_TYRE='vec4('+[Math.abs(carSpec.wheels[0][0]),track,carSpec.radius,carSpec.tread/2].join(',')+')'
  plate.onBeforeCompile=sh=>{
   sh.uniforms.plateMark={value:texture}
   sh.vertexShader='varying vec3 vWorld;\n'+sh.vertexShader.replace('#include <begin_vertex>','$&\nvWorld=position;')
@@ -158,7 +161,7 @@ function sill(e,kit){
    .replace('#include <roughnessmap_fragment>','$&\nroughnessFactor=clamp(.68-.42*swept+.25*deposit,.21,.99);')
   solarShader(sh)
   localLight(sh,plate)
-  contact.bind(sh)
+  contact.bind(sh,true)
  }
  let last
  function follow(x){
@@ -167,10 +170,8 @@ function sill(e,kit){
   last=x
   const samples=[]
   for(const [dx,y] of carSpec.wheels){
-   for(const side of [-1,0,1])samples.push([x+dx,y+side*carSpec.tread*.32,0,.147,.98])
-   samples.push([x+dx,y,0,.46,.56])
+   for(const side of [-1,0,1])samples.push([x+dx,y+side*carSpec.tread*.32,0,.13,.98])
   }
-  for(const side of [-1,0,1])samples.push([x+side,0,0,.88,.53])
   contact.plate(x,0,samples)
  }
  follow(0)
@@ -181,10 +182,8 @@ function sill(e,kit){
 function runs(e,r){
  const end=e-.64
  for(const s of both){
-  for(let i=0;i<5;i++){
-   const a=.105+i*.084
+  for(const [i,{angle:a,radius:u,distance:y}] of lockPipes.entries()){
    around(axis,s>0?a:tau/2-a,()=>{
-    const y=r-.432,u=i===0?.127:i===1?.103:.061
     R([-end,y,0],[end,y,0],u,[cloth,edge,'68727b',alloy,seal][i],24)
     if(!i)for(let j=-10;j<=10;j++){
      const x=j*.84+.18
@@ -244,11 +243,10 @@ function runs(e,r){
 }
 
 function pallets(){
- for(const s of both)for(const x of (s>0?[-5.32,5.71]:[-7.59,6.28])){
+ for(const [x,s,stacks] of lockLoads){
   const y=s*2.679
   B(x,y,.126,1.98,.816,.082,edge,.033)
   for(const i of [-1,0,1])B(x+i*.752,y,.048,.119,.802,.096,steel)
-  const stacks=x<0&&s>0?2:1
   for(let i=0;i<stacks;i++)for(const t of both){
    const u=x+t*.484,z=.461+.586*i
    B(u,y,z,.89,.717,.576,(s*t>0)?cloth:'c2c4c2',.058,.027)

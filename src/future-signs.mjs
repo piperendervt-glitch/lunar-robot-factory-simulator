@@ -2,12 +2,13 @@
 // The atlas contains all possible legends. Only a few UVs change at a minute
 // boundary, when the door reaches its stop, or when a vehicle changes state.
 import * as T from 'three'
+import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {box as B,rod as R} from './mesh.mjs'
 import {both,alloy,edge,steel,seal,beam} from './heavy-geometry.mjs'
 import {SENSOR} from './exposure.mjs'
 import {solarShader} from './shadows.mjs'
 import {roadside} from './future-sign-road.mjs'
-import {signState} from './future-sign-state.mjs'
+import {signState,timetable} from './future-sign-state.mjs'
 import {hallSignLight} from './future-room-light.mjs'
 import {futureGround,rideAt} from './future-plan.mjs'
 
@@ -34,7 +35,7 @@ export function signLayout(plan){
    return {x,y,z:futureGround(x,y),u,v:0}
   })
  }
- free(add('board',stop,5,13.2,3.2,south-.36,4,1.2,1850,.3))
+ free(add('board',stop,timetable.x,timetable.y,timetable.z,timetable.yaw,4,1.2,1850,.3))
  add('hall',hall,0,-hall.length/2-2.94,14.51,south,14,1.8)
  add('works',factory,0,89.52,23,-south,10,1.4,1850,.22)
  for(const [i,p] of pads.entries()){
@@ -248,7 +249,7 @@ function panelMaterial(map,hall){
  material.onBeforeCompile=sh=>{
   solarShader(sh)
   const header='varying vec2 panelUV; varying vec4 card; varying float strip;\n'
-  sh.vertexShader=header+'attribute vec4 label;attribute float frontLux;\n'+sh.vertexShader.replace('#include <begin_vertex>','$&\npanelUV=position.yz;card=label;strip=frontLux;')
+  sh.vertexShader=header+'attribute vec4 label;attribute vec2 stockXY;attribute float frontLux;\n'+sh.vertexShader.replace('#include <begin_vertex>','$&\npanelUV=stockXY;card=label;strip=frontLux;')
   sh.fragmentShader=header+`
    float fleck(vec2 v){
     vec3 q=fract(v.xyx*vec3(.1031,.103,.0973));
@@ -359,6 +360,7 @@ export function stationSigns(plan,kit,renderer){
    }
   }
   g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+  g.setAttribute('stockXY',new T.Float32BufferAttribute(pos.filter((_,i)=>i%3),2))
   g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
   g.setAttribute('frontLux',new T.Float32BufferAttribute(washLux,1))
   g.setAttribute('label',new T.Float32BufferAttribute(col,4))
@@ -373,23 +375,49 @@ export function stationSigns(plan,kit,renderer){
   const {x,y,w,h}=art.get(k),u=(x+.5)/2048,v=1-(y+.5)/2048,r=u+(w-1)/2048,s=v-(h-1)/2048
   for(const [i,t] of [u,v,u,s,r,s,r,v].entries())uv[2*n+i]=t
  }
+ // The twenty 1.4 m vestibule signs share one housing and one rim.
+ // Lettering remains individual, with its own UV crop and wear seed.
+ const labels=[],fixed=[],count=boards.filter(b=>b.rim).length
+ let frames,edges
+ const copies=(part,material)=>{
+  const mesh=new T.InstancedMesh(part.geometry,material,count)
+  mesh.castShadow=part.castShadow
+  mesh.receiveShadow=part.receiveShadow
+  root.add(mesh)
+  return mesh
+ }
  // Build dynamic rectangles in the order used by displayState.
  for(const b of boards.slice().sort((a,b)=>Number(a.key==='board')-Number(b.key==='board'))){
   const group=new T.Group()
   group.name=b.key;group.position.copy(b);group.rotation.z=b.yaw
-  const face=sheet(b),frame=cabinet(b,kit,false)
-  group.add(face,frame);root.add(group)
-  if(b.rim){
+  const face=sheet(b)
+  root.add(group)
+  if(b.rim||b.key.startsWith('post')){
+   group.updateMatrix()
+   face.geometry.applyMatrix4(group.matrix)
+   fixed.push({group,face})
+  }else group.add(face)
+  if(!b.rim)group.add(cabinet(b,kit,false))
+  else if(!frames){
+   frames=copies(cabinet(b,kit,false),kit.metal)
    const border=kit.mesh(()=>{
     for(const t of both){
      B(.026,t*(b.w+.041)/2,0,.012,.022,b.h,'ffffff')
      B(.026,0,t*(b.h+.041)/2,.012,b.w,.022,'ffffff')
     }
    },false)
-   border.material=rim;border.castShadow=false;group.add(border)
+   border.castShadow=false
+   edges=copies(border,rim)
   }
+  if(b.rim)labels.push(group)
   list.push({b,group,face})
  }
+ // The fixed plates are single quads. Their local coating coordinates
+ // and crop survive the merge. Only rebuild the index on a change in
+ // which faces are in range and on the observer's side of the wall.
+ const panels=new T.Mesh(mergeGeometries(fixed.map(q=>q.face.geometry)),plate)
+ panels.receiveShadow=true
+ root.add(panels)
  function write(i,k){
   const {geom,n,b}=dynamic[i],{uv,label}=geom.attributes
   if(b.descentCd){
@@ -400,7 +428,7 @@ export function stationSigns(plan,kit,renderer){
   crop(uv.array,n,k)
   uv.needsUpdate=true
  }
- let tick,door
+ let tick,door,subset
  function update(eye,frame){
   const open=frame.door>=1
   if(tick!==frame.elapsed||door!==open){
@@ -417,6 +445,34 @@ export function stationSigns(plan,kit,renderer){
     group.add(entry.detail)
    }
    if(entry.detail)entry.detail.visible=d<12**2
+  }
+  let changed=false
+  for(const q of fixed){
+   const enabled=q.group.visible&&q.face.visible
+   if(q.draw!==enabled){q.draw=enabled;changed=true}
+  }
+  if(changed){
+   const g=panels.geometry
+   let k=0
+   for(let i=0;i<fixed.length;i++)if(fixed[i].draw){
+    const j=4*i
+    g.index.array.set([j,j+1,j+2,j,j+2,j+3],k);k+=6
+   }
+   panels.visible=k>0
+   g.index.needsUpdate=true
+   g.setDrawRange(0,k)
+  }
+  let active=0
+  for(let i=0;i<labels.length;i++)if(labels[i].visible)active|=1<<i
+  if(labels.length&&active!==subset){
+   subset=active
+   for(const batch of [frames,edges]){
+    let n=0
+    for(const label of labels)if(label.visible)batch.setMatrixAt(n++,label.matrix)
+    batch.visible=!!n;batch.count=n
+    batch.instanceMatrix.needsUpdate=true
+    batch.boundingBox=batch.boundingSphere=null
+   }
   }
  }
  return {root,update}

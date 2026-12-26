@@ -12,8 +12,9 @@ import {heavyView} from './heavy-view.mjs'
 import {initializeChassis} from './heavy.mjs'
 import {access} from './future-vehicle-visibility.mjs'
 import {excavationFinish} from './future-digger.mjs'
+import {fillFactor,heightSpeed,grainTraces,patterns} from './future-dust.mjs'
 
-export function curtain(sun){
+export function curtain(sun,grains){
  const hz=24,span=Math.ceil(13/MOON.g*hz)+2,full=100,wheels=6
  const g=new T.BufferGeometry(),n=span*wheels*full
  const attr=(name,size)=>{
@@ -24,8 +25,10 @@ export function curtain(sun){
  const xyz=attr('position',3),velocity=attr('launch',4),limit=attr('expiry',1)
  const now={value:0},height={value:1080},share={value:1}
  const exposure={value:0},viewer={value:new T.Vector3()}
- const mat=new T.ShaderMaterial({uniforms:{exposure,viewer,now,height,share,source:{value:new T.Vector3(sun.x,sun.y,sun.z)}},transparent:true,depthWrite:false,
-  vertexShader:`uniform float now,height,share,exposure;uniform vec3 source,viewer;varying float spread;attribute vec4 launch;attribute float expiry;varying vec2 scatter,axis;
+ const traces={value:grainTraces()}
+ const mat=new T.ShaderMaterial({uniforms:{...grains?.uniforms,traces,exposure,viewer,now,height,share,source:{value:new T.Vector3(sun.x,sun.y,sun.z)}},transparent:true,depthWrite:false,
+  vertexShader:`${grains?.vertex??''}
+   uniform float now,height,share,exposure;uniform vec3 source,viewer;varying float spread;attribute vec4 launch;attribute float expiry;varying vec2 scatter,axis,split;
    void main(){
     float t=now-launch.w;
     float h=t*(launch.z-${MOON.g*.5}*t);
@@ -43,31 +46,40 @@ export function curtain(sun){
     gl_Position=projectionMatrix*q;
     // Each packet represents one narrow strand leaving the wire mesh.
     // Its width only grows by the transverse launch-speed dispersion.
-    float r=.034+.008*t;
+    float fine=fract(dot(launch.xyz,vec3(15.71,12.79,131.67)));
+    float r=.007+.007*fine+.004*t;
     float diameter=r*height*projectionMatrix[1][1]/max(.28,-q.z);
     spread=1.+exposure*length(motion)/max(.01,2.*r);
     gl_PointSize=clamp(1.68*diameter*spread,1.,102.);
     float area=min(1.,diameter*diameter);
-    float mass=1.-.68*smoothstep(.78,1.24,launch.z);
-    float alpha=min(.79,.61*share*mass*area*.001156/(r*r*spread));
+    float mass=1.-.54*smoothstep(.66,1.,launch.z);
+    float alpha=min(.32,.16*share*mass*area*.000121/(r*r*spread));
     alpha*=smoothstep(.38,1.86,-q.z)*smoothstep(0.,.106,expiry-t);
     float forward=max(0.,dot(normalize(p-cameraPosition),source));
     // The projected cross section of a spherical grain is one quarter
-    // of its surface. A packet emerges into sunlight as it recedes
-    // from the tread and can then be seen over the shadow on the road.
-    float clear=mix(.53,.74,smoothstep(.01,.39,t));
-    scatter=vec2(alpha,.25*clear*(.88+.36*pow(forward,5.)));
+    // of its surface. Only active packets sample the two solar windows.
+    // The phase function averages one over a sphere. Only the forward
+    // lobe grows, leaving cross-lit and back-lit soil nearly unchanged.
+    scatter=vec2(alpha,.25*grainLight(p)*(.88+1.2*pow(forward,4.)));
+    float variant=fract(dot(launch.xyz,vec3(129.37,379.81,159.29)));
+    split=vec2(clamp(log2(gl_PointSize/(8.*spread)),0.,3.),floor(variant*${patterns}.));
    }`,
-  fragmentShader:`varying float spread;varying vec2 scatter,axis;void main(){
+  fragmentShader:`uniform highp sampler2DArray traces;
+  varying float spread;varying vec2 scatter,axis,split;void main(){
    vec2 v=gl_PointCoord*2.-1.;
-   float across=dot(v,vec2(-axis.y,axis.x));
-   float f=max(0.,1.-dot(v,v)-(3.2*spread*spread-1.)*across*across);
-   float profile=f*f;
-   gl_FragColor=vec4(vec3(.132,.130,.126)*${(SENSOR/Math.PI).toFixed(2)}*scatter.y,scatter.x*profile);
+   float along=dot(v,axis),across=dot(v,vec2(-axis.y,axis.x))*spread;
+   vec4 pattern=texture(traces,vec3(.5+.5*vec2(across,along),split.y));
+   vec4 mixWidth=max(vec4(0.),1.-abs(split.x-vec4(0.,1.,2.,3.)));
+   float profile=4.*dot(pattern,mixWidth);
+   if(max(abs(across),abs(along))>1.)discard;
+   gl_FragColor=vec4(vec3(.132,.130,.126)*${(SENSOR/Math.PI).toFixed(2)}*scatter.y,min(1.,scatter.x*profile));
   }`})
  const root=new T.Points(g,mat)
  const viewport=new T.Vector4()
- root.onBeforeRender=renderer=>{height.value=renderer.getCurrentViewport(viewport).w}
+ root.onBeforeRender=renderer=>{
+  grains?.refresh()
+  height.value=renderer.getCurrentViewport(viewport).w
+ }
  root.frustumCulled=false
  let last=-Infinity,batch=0
  function update(t,density=3,motion=false,ride){
@@ -99,7 +111,7 @@ export function curtain(sun){
     const q=origins[j],offset=batch*(wheels*((k%span+span)%span)+j)
     // Both cars cross the same banks of fine material. Driving slowly
     // releases less per second, especially on the fired haul road.
-    const fill=q?.65+.24*Math.sin(q.x*.57+q.y*.72)+.11*Math.sin(q.x*.77-q.y*.37):0
+    const fill=q?fillFactor(q):0
     const size=q?Math.round(batch*fill*q.v/speed):0
     const rise=q?futureGround(q.x+q.c*q.v/hz,q.y+q.s*q.v/hz)-q.z:0
     for(let i=0;i<batch;i++){
@@ -107,10 +119,10 @@ export function curtain(sun){
      if(!q||i>=size){limit.setX(id,-1);continue}
      // Most material comes off at a shallow angle. A few fast grains
      // from the outer edges reach the full 4–6 m/s launch speeds.
-     // Most of the visible mass returns to level ground after 0.55
-     // to 1.53 s. The faster, optically sparse grains fly independently.
-     const up=i<3?4+i:.45+.79*rnd()**1.38
-     const side=q.side*(rnd()*.83-.26)*(.47+.16*up),back=.31+.24*up+.74*rnd()
+     // Most of the visible mass returns to level ground after 0.39
+     // to 1.22 s. The faster, optically sparse grains fly independently.
+     const up=i<3?4+i:.32+(heightSpeed-.32)*rnd()**1.48
+     const side=q.side*(rnd()*.61-.21)*(.39+.14*up),back=.31+.24*up+.74*rnd()
      const dx=-q.c*back-q.s*side,dy=-q.s*back+q.c*side
      const lag=rnd()/hz,x=q.x+q.c*q.v*lag,y=q.y+q.s*q.v*lag,z=q.z+.022+lag*hz*rise
      let end=2*up/MOON.g
@@ -194,7 +206,7 @@ export function distantDiggers(group,capacity){
 
 export function convoy(scene,site,kit,place){
  const lead=car(plan.car,kit,true,false,true),empty=car(plan.car,kit,false,false)
- const dust=curtain(site.sun),fleet=new T.Group()
+ const dust=curtain(site.sun,kit.grains),fleet=new T.Group()
  fleet.add(lead.root)
  for(const pos of plan.cars.slice(2)){
   const o=place(empty.root.clone(),pos)
@@ -225,7 +237,8 @@ export function convoy(scene,site,kit,place){
   site.t=frame.time
   grouped.restore()
   work(site,eye,futureGround,g.density,0,dust.root.material,[],lod)
-  grouped.show(g.tourVR&&frame.stopped)
+  grouped.show(frame.stopped)
+  kit.sheets.update(frame.dust)
   dust.update(frame.elapsed,g.density,motion,onboard&&frame.car)
  }
  return {fleet,dig,update}

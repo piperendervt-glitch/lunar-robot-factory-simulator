@@ -7,6 +7,7 @@ import {pressureTube} from './future-airlock.mjs'
 import {hoist} from './future-machines.mjs'
 import {model} from './assemblies.mjs'
 import {firedFloor} from './future-floor.mjs'
+import {hallRoof} from './future-hall-roof.mjs'
 import {moduleRows,solarBox} from './future-batches.mjs'
 import {serviceRows,hallSignLamps,hallEnd} from './future-room-light.mjs'
 import {weatherVertices} from './weather-vertices.mjs'
@@ -554,6 +555,8 @@ export function ports(plan,kit){
  const rooms=fittings(root,plan,mesh)
  const door=add(hall,mesh(()=>hallDoor(p),true),0,end)
  door.name='hallDoor'
+ const crown=solarBox(add(hall,mesh(()=>hallRoof(p))))
+ crown.name='hallRoof'
  const inside=add(hall,mesh(()=>hallRails(p),true))
  const samples=[[-7.772,-25,.372,.73],[-5.3,-26.61,.547,.88],[5.64,-15.23,.361,.71]]
  for(const s of both)for(let i=-3;i<=3;i++)samples.push([runway*s,i*(p.length/2-p.radius-.71)/3,1.257,.88])
@@ -583,6 +586,7 @@ export function ports(plan,kit){
   load.position.set(0,y,track+2.61)
   load.rotation.x=7.63*w*w/(MOON.g-drop*w*w)*(Math.sin(w*t)-w/w0*Math.sin(w0*t))
   const d=eye.distanceTo(hall.position)
+  crown.visible=d<(g.tourVR?255:540)
   inside.visible=bridge.visible=load.visible=d<(g.density?536:211)
   floor.visible=d<(g.density?217:121)
   cargo.visible=d<(g.tourVR?91:g.density?217:121)

@@ -44,7 +44,6 @@ void main(){
 }`
 
 const display=`
-uniform sampler2D rawFrame;
 uniform float filmTone;
 // A chromatic adaptation on the positive only. Match linear luminance
 // exactly and taper it off on saturated pigments and light sources.
@@ -58,7 +57,7 @@ vec3 filmColour(vec3 colour){
 }
 uniform float gain,knee,eye,bloom,visor,comfort;
 uniform bool bracketed,film,surfaceView,photo,lensHood;
-uniform float glare,outside,filmGain,frameSeed;
+uniform float glare,outside,filmGain,frameSeed,shoulderRange;
 uniform vec2 centre;
 uniform float ao;
 uniform vec2 planes;
@@ -136,7 +135,23 @@ vec3 develop(vec3 c){
 }
 vec3 printFilm(vec3 light){
  vec3 e=pow(max(vec3(0.),light),vec3(1.2));
- return pow(clamp((175.5*e/(1.+e)-2.5)/172.,0.,1.),vec3(.72));
+ vec3 density=175.5*e/(1.+e);
+ vec3 baseInk=density-2.5;
+ if(lensHood){
+  // A toe through the origin retains the return from faintly lit
+  // surfaces. Zero incident radiance still gives exactly zero.
+  baseInk=mix(density*density/(density+2.5),baseInk,smoothstep(vec3(5.),vec3(13.),density));
+ }
+ vec3 positive=pow(clamp(baseInk/172.,0.,1.),vec3(.72));
+ if(lensHood){
+  // A common pair of characteristic curves for the entire frame,
+  // including the scatter kernel. Compress each photosite separately.
+  vec3 v=.34577+.106*log(1.+6.8*max(vec3(0.),light-.38));
+  vec3 tip=max(vec3(0.),v-.83);
+  vec3 broad=mix(positive,v-tip*tip/(.17+tip),step(vec3(.38),light));
+  positive=mix(positive,broad,shoulderRange);
+ }
+ return positive;
 }
 // Measure angles between camera rays, including an off-axis view.
 vec3 flare(vec2 p){
@@ -198,7 +213,7 @@ void main(){
   // eye adapt to reflected light on the machinery. Still leave true
   // black alone, including the sky between the stars.
   float dark=smoothstep(112.,300.,scale);
-  float lift=pow(max(1.,mix(.105,.18,dark)/level),mix(film?.58:.68,.80,dark));
+  float lift=pow(max(1.,mix(lensHood?mix(.105,.153,shoulderRange):.105,.18,dark)/level),mix(film?.58:.68,.80,dark));
   exposed*=mix(1.,lift,smoothstep(1.e-7,1.e-6,y*(1.+19.*dark)));
   // Small relief in reflected light is otherwise compressed twice, by
   // visual adaptation and the toe. Use the same neighbours as the meter.
@@ -209,7 +224,12 @@ void main(){
   // Compress just the shoulder. Keep the metered soil and the
   // bright centre of the solar image on their existing curves.
   float peak=max(1.,luminance(exposed)/1.35);
-  exposed/=pow(peak,.49)*pow(max(1.,peak/2.),.217);
+  vec3 pigment=exposed;
+  if(lensHood){
+   vec3 knee=max(vec3(1.),exposed/1.35);
+   vec3 stops=pow(knee,vec3(.49))*pow(max(vec3(1.),knee*.5),vec3(.217));
+   exposed=mix(exposed/stops,exposed,shoulderRange);
+  }else exposed/=pow(peak,.49)*pow(max(1.,peak/2.),.217);
   // In dim light the eye loses chromatic contrast before it loses
   // luminance contrast. Weight by the original scene radiance.
   float twilight=1.-smoothstep(.000002,.000025,y);
@@ -230,16 +250,17 @@ void main(){
             +printFilm(sampleAt(uvFrame+v)*scale+core)+printFilm(sampleAt(uvFrame-v)*scale+core);
    print=mix(print,.25*soft,.45*(1.-smoothstep(.0,.015,driveTravel.x))*smoothstep(.01,.35,level));
   }
-  // Recover pigment ratios lost when the individual channels hit
-  // the shoulder. Anchor at the printed luminance, not the red peak.
+  // Retain the hue of the negative. The shoulder sets the range
+  // between the darkest and lightest channels. Interpolate the third
+  // within that range, keeping the printed luminance and edge colour.
   if(lensHood){
-   vec3 tint=exposed/max(.0001,luminance(exposed));
-   float sat=max(tint.r,max(tint.g,tint.b))-min(tint.r,min(tint.g,tint.b));
-   float pigment=smoothstep(.24,.68,sat);
-   vec3 preserved=pow(tint,vec3(.38));
-   preserved*=luminance(print)/max(.001,luminance(preserved));
-   print=mix(print,preserved,.68*pigment*smoothstep(.64,2.4,luminance(exposed)));
-
+   float lo=min(pigment.r,min(pigment.g,pigment.b));
+   float hi=max(pigment.r,max(pigment.g,pigment.b));
+   float low=min(print.r,min(print.g,print.b));
+   float high=max(print.r,max(print.g,print.b));
+   vec3 ink=low+(high-low)*(pigment-lo)/max(1.e-6,hi-lo);
+   float sat=(hi-lo)/max(.0001,hi);
+   print=mix(print,ink,smoothstep(.04,.18,sat)*smoothstep(.18,.46,hi));
   }
   vec2 r=uvFrame-.5;
   // The positive toe vanishes at zero. Preserve both the black sky
@@ -247,14 +268,12 @@ void main(){
   print*=1.+(film||lensHood?.155:.59)*(1.-smoothstep(.045,.23,luminance(print)));
   print*=1.-.24*dot(r,r);
   if(lensHood){
-   // Apply a shoulder to bright regolith on the positive. Use the
-   // current material mask even while the colour is time averaged.
-   float a=textureLod(rawFrame,uvFrame,0.).a;
-   float soil=1.-smoothstep(.05,.45,abs(a-.5));
    float grey=luminance(print);
-   float shoulder=max(0.,grey-.145);
-   float weight=soil*shoulder/(grey+.0001);
-   print*=1.-weight*.389;
+   float lower=smoothstep(.33,.51,grey)*(1.-smoothstep(.52,.65,grey));
+   // Steeper slope in the first four percent of print density.
+   // This is a gain on recorded light and has no black pedestal.
+   float toeGain=.034/(.0038+grey)*(1.-smoothstep(.007,.074,grey));
+   print*=1.+toeGain+mix(.051,.106,shoulderRange)*(1.-smoothstep(.17,.38,grey))-.117*(1.-shoulderRange)*lower;
   }
   colour=sRGBTransferEOTF(vec4(print,1.)).rgb+toe*.32;
  }else if(film){
@@ -301,9 +320,8 @@ void main(){
   vec3 h=fract(vec3(gl_FragCoord.xy,frameSeed*1543.)*vec3(.1031,.11369,.13787));
   h+=dot(h,h.yzx+19.19);
   noise=fract((h.x+h.y)*h.z)-.5;
-  float sky=step(.9999998,textureLod(zMap,uvFrame,0.).x);
   float scatter=sun.z>0.?solarImage()*.0026/(1.+dot(uvFrame-sun.xy,uvFrame-sun.xy)):0.;
-  float toeBlack=mix(.0041,.0004+scatter,sky);
+  float toeBlack=.0004+scatter;
   gl_FragColor.rgb+=toeBlack*max(vec3(0.),1.-gl_FragColor.rgb)+.022*noise*sqrt(lightness);
  }
  #include <colorspace_fragment>
@@ -333,7 +351,7 @@ export function sensor(renderer){
  const meter=new T.WebGLRenderTarget(...meterSize,{depthBuffer:false})
  const bytes=new Uint8Array(meter.width*meter.height*4)
  const frame={value:hdr.texture}
- const uniforms={frame,rawFrame:{value:hdr.texture},frameSeed:{value:0},pitch:{value:new T.Vector2()},sun:{value:new T.Vector3()},surfaceView:{value:false},
+ const uniforms={frame,frameSeed:{value:0},shoulderRange:{value:0},pitch:{value:new T.Vector2()},sun:{value:new T.Vector3()},surfaceView:{value:false},
   filmTone:{value:0},emulsion:{value:false},photo:{value:false},lensHood:{value:false},glare:{value:0},outside:{value:-1},centre:{value:new T.Vector2()},filmGain:{value:1},
   zMap:{value:hdr.depthTexture},planes:{value:new T.Vector2()},ao:{value:1},grain:{value:0},dof:{value:0},fxaa:{value:0},
   visor:{value:0},comfort:{value:0},gain:{value:6},knee:{value:1},eye:{value:1},bloom:{value:1},bracketed:{value:false},film:{value:false}}
@@ -341,7 +359,7 @@ export function sensor(renderer){
  Object.assign(uniforms,motion.uniforms)
  const sample=quad(uniforms,measure),output=quad(uniforms,display)
  const size=new T.Vector2()
- let ev,target=0,pending=false,age=0,printEV,printTarget
+ let ev,target=0,pending=false,age=0,printEV,printTarget,meterRun=0,highlightEV
  const read=()=>{
   target=exposureTarget(histogram(bytes),bytes[1]/255)
   if(!uniforms.emulsion.value)return
@@ -355,10 +373,19 @@ export function sensor(renderer){
   }
   let i=0,sum=0
   while(i<255&&(sum+=bins[i])<n*.51)i++
-  const stop=Math.log2(.69)+30-i/8
+  const stop=Math.log2(uniforms.lensHood.value?.358:.69)+30-i/8
   const mix=T.MathUtils.smoothstep(n,16,115)
   printTarget=T.MathUtils.lerp(4.4+target,T.MathUtils.clamp(stop,4.3,8),mix)
   printTarget+=.56*mix*T.MathUtils.smoothstep(target,.8,2.8)
+  if(uniforms.lensHood.value){
+   // Bias exposure towards a broad highlight, ignoring glints and small
+   // lamps. Use all quadrants of the linear image for the upper 3%.
+   bins.fill(0)
+   for(let k=0;k<bytes.length;k+=4)bins[bytes[k]]++
+   let top=255,hits=0
+   while(top>0&&(hits+=bins[top])<bytes.length*.03/4)top--
+   highlightEV=Math.log2(6.4)+30-top/8
+  }
  }
  function draw(world,camera,light,peak,dt,{optics=defaultOptics,lite,graphics,ao,helmet},manual=false,viewport,lighting,warm){
   uniforms.visor.value=helmet?(helmet.visor?2:1):0
@@ -411,17 +438,27 @@ export function sensor(renderer){
   age+=dt
   // Reading the meter back waits for the GPU's queue, which a headset feels.
   const every=renderer.xr.isPresenting?.5:.1
-  if(manual||ev==null||!pending&&age>=every){
+  const entry=world.userData.meterEntry&&!viewport?.eye
+  if(manual||entry||ev==null||!pending&&age>=every){
    renderer.setRenderTarget(meter)
    sample.render(renderer)
   }
-  if(manual||ev==null){
+  if(manual||entry||ev==null){
+   meterRun++
    renderer.readRenderTargetPixels(meter,0,0,...meterSize,bytes)
    read()
    ev??=target
+   if(entry){
+    ev=target
+    printEV=printTarget
+    age=0
+   }
   }else if(!pending&&age>=every){
    age=0;pending=true
-   renderer.readRenderTargetPixelsAsync(meter,0,0,...meterSize,bytes).then(read).finally(()=>{pending=false})
+   const run=meterRun
+   renderer.readRenderTargetPixelsAsync(meter,0,0,...meterSize,bytes).then(()=>{
+    if(run===meterRun)read()
+   }).finally(()=>{pending=false})
    // r180 leaves the pack buffer bound while waiting for its fence, then
    // rebinds it for getBufferSubData. Release this binding immediately so
    // a synchronous catalogue read in the same frame can use a typed array.
@@ -430,10 +467,20 @@ export function sensor(renderer){
   }
   ev=adapt(ev,target,dt,optics.speed)
   if(print&&printTarget!=null){
-   printEV=adapt(printEV??printTarget,printTarget,dt,optics.speed)
+   let aim=printTarget
+   if(uniforms.lensHood.value&&highlightEV!=null){
+    const scale=camera.userData.printScale??1
+    const cap=Math.log2((camera.userData.maxFilmGain??65536)/scale)
+    aim=Math.min(aim,cap,Math.max(cap-.77,highlightEV-Math.log2(scale)))
+   }
+   printEV=entry?aim:adapt(printEV??aim,aim,dt,optics.speed)
    uniforms.filmGain.value=Math.min(camera.userData.maxFilmGain??Infinity,2**printEV*(camera.userData.printScale??1))
   }
   if(__QA__&&camera.userData.fixedPrint)uniforms.filmGain.value=camera.userData.fixedPrint
+  // Exposed 97th percentile. Ignore individual glints. A broad range
+  // trades contrast in the middle of the print for texture at the top.
+  if(print&&uniforms.lensHood.value&&highlightEV!=null)
+   uniforms.shoulderRange.value=T.MathUtils.smoothstep(6.4*uniforms.filmGain.value/2**highlightEV,3.48,5.4)
   const result=response(ev,optics,peak)
   for(const k in result)uniforms[k].value=result[k]
   uniforms.bloom.value=optics.bloom*(graphics?.bloom===false?0:.76)

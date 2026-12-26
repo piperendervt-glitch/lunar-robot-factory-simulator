@@ -1,6 +1,7 @@
 // An offline estimate of the excursion, independent of the playable world.
 // Mass in tonnes, power in kW, energy in MWh, length in metres.
 import {inventory} from './future-flight.mjs'
+import {MOON,SOIL} from './physics.mjs'
 
 const {PI,min,max,ceil,floor}=Math
 const iron=5.4/.129/3.6,bake=1.5,month=.7305,days=365.25/12,duty=.5
@@ -26,6 +27,56 @@ function shell({radius:r,wall:h,length},metal,imports,inner=.3){
  const envelope=inner*skin(r-3)+.15*skin(r)
  const fired=envelope+(volume-envelope)*.2/1.5
  return unit(metal,imports,2.2*fired,1.5*(volume-fired))
+}
+
+// Gross section per metre along the retaining wall. Keep the allowance
+// for openings and intersecting slabs for lintels, end walls and offcuts.
+const span=6,slab=.35,cover=2,rho=2200
+export function terraceSection(depth,height){
+ const walls=2*height*.6,decks=2*depth*slab,web=depth*height*.4/span
+ const baked=(walls+decks+web)*rho/1000,fill=depth*cover*SOIL.rho/1000
+ return {walls,decks,web,baked,fill,energy:baked*bake}
+}
+// One-metre strip between simple supports, including the slab's own
+// weight. The allowable bending stress is a design assumption in Pa.
+export function roofCheck(allowable=1.5e6){
+ const shield=cover*SOIL.rho*MOON.g,load=shield+slab*rho*MOON.g
+ const moment=load*span**2/8,stress=6*moment/slab**2
+ // Solve 6 M(t) / t² = allowable, with M(t) linear in thickness t.
+ const a=.75*span**2/allowable,b=a*rho*MOON.g
+ const minimum=(b+Math.sqrt(b*b+4*a*shield))/2
+ return {shield,load,moment,stress,allowable,minimum,slab}
+}
+function terraceCosts({terraces:rows,terraceSolar,terraceCranes,terraceTanks,terraceRacks,galleries}){
+ // Only the crew spaces in the maintenance row have a shielded roof.
+ // The taller plant and hangars remain unpressurised. Their allowance
+ // is by enclosed volume and includes floors, trusses and panel skins.
+ const garage=sum(rows.filter(r=>r.tier===1).map(({width,length,height})=>{
+  const {baked,fill}=terraceSection(length,height),bays=width/span
+  return unit(.85*bays,.12*bays,baked*width,fill*width,(2+.12+.01)*bays)
+ }))
+ function shed(tier,imports,kW){
+  const volume=rows.reduce((v,r)=>r.tier===tier?v+r.width*r.length*r.height:v,0)
+  return unit(volume*.006,imports,volume*.05,0,kW)
+ }
+ const cranes=terraceCranes.length,cells=terraceSolar.rows*terraceSolar.columns
+ const transfer=galleries.reduce((v,q)=>v+(q.span+2*q.reach)*3.5*3.22,0)
+ // Empty buffer tanks. Allow 8 mm of steel including both end plates,
+ // and a common 18 cm fired slab over the underlying compacted soil.
+ const yard=sum(terraceTanks.map(({width,length,count,radius:r,height})=>
+  unit(2*PI*r*(height+r)*count*.008*7.87,0,width*length*.18*2.2)))
+ const racks=terraceRacks.reduce((l,q)=>l+q.width,0)
+ return {
+  // Door floodlight, shop windows and bay number. Common pipe racks
+  // are included in the local steel allowance for each six-metre bay.
+  garage,
+  // Four cold skids and four processing lines, two lift drives and
+  // one 2 kW loading light in each of the large hangars.
+  plant:sum([shed(2,16.8,4*50+4*40+2*20+2*2),yard,unit(.42*racks,0)]),
+  // Gallery windows share the 10 kW control and lighting circuit.
+  canopy:sum([shed(3,0,0),unit(transfer*.006,0,transfer*.05),
+   unit(20+cranes*10.4,4+cranes*1.59+cells*.02,0,0,10+cranes*8)])
+ }
 }
 
 export function bill(p){
@@ -72,8 +123,15 @@ export function bill(p){
    p.lamps.reduce((s,l)=>s+l.watts/1000,0)),
   work:unit(5,3,0,0,18)
  }
+ if(p.terraces?.length)Object.assign(extra,terraceCosts(p))
  for(const [id,cost] of Object.entries(extra))add(id,1,cost)
- return {base,extra,total:sum(items),items,length,track,shellSteel}
+ const total=sum(items)
+ // Operating point during a landing, with a single lit pad.
+ const operation=20+60*p.homes.length+171.5*p.greenhouses.length+total.kW
+ const lights=1502.9+294+4.631+2.9+384+9.12+2.877
+ const average=p.towers.length*towerKW,demand=operation+lights
+ const power={operation,lights,average,demand,margin:average-demand}
+ return {base,extra,total,items,length,track,shellSteel,power}
 }
 
 export function capacity(p,earth,total){
@@ -113,6 +171,7 @@ export function estimate(p,earth){
   'apron','home','pad','home','farm','comms','home','road','farm','home','home','pad',
   'farm','home','driver','home','farm','home','farm','home','pad','farm','home',
   'home','farm','tubes','tanks','lights','work']
+ if(available('garage'))order.push('garage','plant','canopy')
  // The assembly line for rolling stock can continue while the print
  // heads are occupied. It does not consume a five-month construction bay.
  const equipment=['crane','paver','wiring','car','rover']

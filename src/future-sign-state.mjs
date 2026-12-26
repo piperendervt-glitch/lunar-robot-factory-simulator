@@ -5,6 +5,9 @@ import {trainSchedule} from './future-rail.mjs'
 import {flight,arrivalLead,touchdown,portCycle} from './future-flight.mjs'
 
 export const heavyMoving=frame=>frame.column.some(p=>p.v>0)
+// Low display facing the boarding lane at the rail crossing, between
+// the shuttle lane and the service road. Share its pose with the spill.
+export const timetable={x:5.55,y:11.35,z:1.3,yaw:-2.37}
 const digits=n=>n<10?'0'+n:String(n)
 export function signState(plan,frame){
  const stop=rideDuration(),t=frame.elapsed-stop

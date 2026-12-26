@@ -1,0 +1,107 @@
+// Metres in the excursion survey. At the west end, step the frontage
+// behind the approach sight line and between the existing docked rovers.
+function row(tier,west,south,z,bays,length,height,extra=4,hangar=false){
+ const width=bays*6
+ return {tier,x:west+width/2,y:south+length/2,z,width,length,height,extra,hangar}
+}
+// Set two equipment courts into the unpressurised process blocks.
+// Keep the shell and service walk at the full width of the bench.
+export function serviceCourt(q){
+ if(q.tier!==2||!(q.x===441||q.x===471))return null
+ const pitch=q.height/Math.round(q.height/12)
+ const west=q.x===441
+ return {depth:west?7.8:9.4,low:pitch*(west?2:1),high:pitch*(west?4:3),width:18}
+}
+const terraces=[
+ row(1,439,-2050,-203,4,14,8),
+ row(1,482,-2064,-200,2,14,7),
+ row(1,513,-2073,-198,2,14,8),
+ row(1,545,-2083,-196,2,12,7),
+ row(1,569,-2090,-195,2,8,7,2),
+ row(1,598,-2097,-194,3,13,7),
+ row(1,664,-2099,-195,4,14,7,0),
+ row(1,700,-2096,-198,4,14,7,0),
+
+ row(2,312,-1958,-205,5,27,50,6),
+ row(2,360,-1951,-200,5,26,50,6),
+ row(2,390,-1969,-197,6,27,63,3,true),
+ row(2,426,-1958,-194,5,26,57,2),
+ row(2,456,-1967,-195,5,28,55,0),
+ // Leave a notch on the sight line to the landing apron.
+ row(2,486,-1965,-185,6,25,12,2),
+ row(2,522,-1967,-183,5,18,31,0,true),
+ row(2,552,-1975,-181,3,25,24,2),
+
+ row(3,312,-1872,-189,5,17,50,6),
+ row(3,360,-1889,-187,4,18,41,1),
+ row(3,402,-1884,-181,7,17,49,5),
+ row(3,478,-1884,-175,5,12,33,3),
+ row(3,508,-1886,-172,5,14,26,4),
+ row(3,538,-1886,-169,5,16,21,2)
+]
+
+// Each end turns north from the truss into a service floor. Reserve
+// room for the two eaves and the lower chord in the sight-line survey.
+function gallery(tier,left,right,deck,reach){
+ function anchor(x){
+  const r=terraces.find(q=>q.tier===tier&&Math.abs(q.x-x)<q.width/2)
+  return {x,y:r.y-r.length/2-reach}
+ }
+ const a=anchor(left),b=anchor(right),span=Math.hypot(b.x-a.x,b.y-a.y)
+ return {a,b,span,deck,reach,x:(a.x+b.x)/2,y:(a.y+b.y+reach)/2,z:deck-3.25,
+  width:right-left+6,length:Math.abs(a.y-b.y)+reach+6,height:7}
+}
+function yard(x,y,z,width,length,height){
+ const count=Math.round(width/Math.min(length,6.82)),radius=Math.min(width/count,length)*.435
+ return {x,y,z,width,length,height,count,radius}
+}
+// The beam and its services span the pressure passages. The two legs
+// land at the ends so the upper rack can cross a tube independently.
+function rack(west,east,y,top,height,panels){
+ return {x:(west+east)/2,y,z:top-height,width:east-west,length:3,height,panels}
+}
+const galleries=[gallery(2,333,379,-163,7),gallery(2,434,479,-165,12),
+ gallery(3,376,424,-147,6.5),gallery(3,499,550,-158,5.5)]
+// The tower stands on the reinforced west landing of the second
+// bridge. Keep the room in front of the loading floor's high roof.
+const west=galleries[1]
+export const terraceSite={
+ terraces,galleries,terraceTower:{x:west.a.x,y:west.a.y+1,z:west.deck+3.4,width:16,length:16,height:29},
+ terraceDishes:[{x:694,y:-2091,z:-194,width:10,length:10,height:8.5},
+  {x:717,y:-2047.7,z:-192.5,width:8,length:8,height:8.7}],
+ terraceSolar:{x:746,y:-2082.5,z:-195.1,width:42,length:13,height:1.5,rows:6,columns:20},
+ terraceTanks:[
+  yard(669.5,-2050,-189.5,11,7,9),
+  yard(717,-2061,-193,15,6.5,8.4),
+  yard(751,-2060,-194,15,7,4.8)
+ ],
+ terraceRacks:[
+  rack(664,690,-2028,-177.9,1.95,false),
+  rack(665,675,-2063,-182.6,4.2,true),
+  rack(683,691,-2060,-184,3.6,false),
+  rack(709,725,-2030,-183.5,4.8,true),
+  rack(709,725,-2054,-186.2,3.2,false),
+  rack(746,757,-2051,-188.7,3.4,true),
+  rack(743,759,-2027,-187,3.35,false)
+ ],
+ // Keep the west crane below the ray to the centre of the apron.
+ terraceCranes:[{x:557,y:-2065,z:-192,width:24,length:8.8,height:9.6},
+  {x:714,y:-2076,z:-195.75,width:21,length:7.7,height:8.4}]
+}
+
+// Keep the cut face within the retaining wall. Extend the level floor
+// past each threshold, grading the approach over the next few metres.
+export function terraceBed(x,y,z){
+ if(x<310||x>810||y< -2108||y> -1850)return z
+ for(const r of earthworks){
+  const d=r.width/2-Math.abs(x-r.x),t=y-r.y+r.length/2
+  const apron=r.tier===1?6:r.tier===2?1.25:2
+  if(d<=0||t<=-apron||t>=r.length)continue
+  if(z===undefined)return true
+  const w=Math.min(1,d,r.length-t,(apron+t)/(apron-1))
+  return z+w*w*(3-2*w)*(r.z-z)
+ }
+ return z
+}
+const earthworks=[...terraces,...terraceSite.terraceCranes,...terraceSite.terraceTanks,
+ terraceSite.terraceSolar,...terraceSite.terraceDishes]

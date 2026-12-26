@@ -1,5 +1,6 @@
 // Fixed once for the excursion. Absolute metres in R, diffuse fractions
 // of normal solar irradiance in G (sunlit ground) and B (street lighting).
+// A is the height of the surveyed terrain horizon along a solar ray.
 import {DataTexture,FloatType,NearestFilter,RGBAFormat} from 'three'
 import {landingFlood,luxStep} from './future-lighting.mjs'
 
@@ -23,7 +24,7 @@ function daylight(data,sun){
    const x=across?a:i,y=across?i:a,k=4*(x+width*y)
    const z=data[k],u=i+direction
    const shadow=j&&u>=0&&u<n?last[i]+f*(last[u]-last[i])-drop:-Infinity
-   next[i]=max(z,shadow)
+   data[k+3]=next[i]=max(z,shadow)
    if(z<shadow)continue
    const l=x?4:0,r=x<width-1?4:0
    const b=y?4*width:0,t=y<height-1?4*width:0
@@ -65,6 +66,23 @@ function pools(data,lamps){
   data[k+1]=0
  }
 }
+// The exterior 400 W of each bay's 2 kW lighting circuit feeds a
+// down-facing strip. Integrate the same Lambertian source onto both
+// survey grids, in units of the existing street lighting channel.
+export function servicePools(plan,x0,y0,width,height,step,add){
+ for(const q of plan.terraces||[])if(q.tier===1){
+  const front=q.y-q.length/2,y=front-.76,h2=5.43**2
+  for(let x=q.x-q.width/2+3.98;x<q.x+q.width/2;x+=6){
+   for(let j=max(0,ceil((y-17-y0)/step));j<height&&y0+j*step<=front;j++){
+    for(let i=max(0,ceil((x-17-x0)/step));i<width&&x0+i*step<=x+17;i++){
+     const d2=h2+(x0+i*step-x)**2+(y0+j*step-y)**2
+     const lux=48000*h2/(Math.PI*d2*d2)
+     if(lux>=15.625)add(i+j*width,Math.round(lux*160/5000))
+    }
+   }
+  }
+ }
+}
 // Aperture sees the approach road past the sill, not the ground under
 // the pressure shell. Use the same illuminated survey as the rover.
 export function apronFlux(texture,lock){
@@ -77,11 +95,35 @@ export function apronFlux(texture,lock){
  }
  return sum/(n||1)
 }
+// Occluders along the reflected ray, on the same two-metre grid.
+// The rounded ends of each vault occupy only part of its footprint.
+export function roofGrid(shape,survey){
+ const data=survey.image.data,roof=new Float32Array(width*height)
+ for(let i=0;i<roof.length;i++)roof[i]=data[i*4]
+ for(const q of shape){
+  const l=q.x-q.width/2,r=q.x+q.width/2,b=q.y-q.length/2,t=q.y+q.length/2
+  for(let j=ceil((b-y0)/step);j<=(t-y0)/step;j++)
+   for(let i=ceil((l-x0)/step);i<=(r-x0)/step;i++){
+    let top=q.z+q.height
+    if(q.radius){
+     const dy=max(0,abs(y0+step*j-q.y)-q.length/2+q.radius)
+     const rr=q.radius*q.radius-dy*dy-(x0+step*i-q.x)**2
+     if(rr<0)continue
+     top=q.z+q.wall+sqrt(rr)
+    }
+    roof[j*width+i]=max(roof[j*width+i],top)
+   }
+ }
+ return roof
+}
 export function sunGrid(ground,sun,plan){
  const data=new Float32Array(width*height*4)
  for(let j=0,k=0;j<height;j++)for(let i=0;i<width;i++,k+=4)data[k]=ground(x0+i*step,y0+j*step)
- daylight(data,sun)
  pools(data,plan.lamps)
+ daylight(data,sun)
+ servicePools(plan,x0,y0,width,height,step,(i,power)=>{
+  data[4*i+2]+=power*5000/160/136000*albedo
+ })
  if(plan.lander){
   const p=plan.pads[plan.lander.pad],bank=landingFlood(p)
   for(let y=-bank.reach;y<=bank.reach;y+=step)for(let x=-bank.reach;x<=bank.reach;x+=step){

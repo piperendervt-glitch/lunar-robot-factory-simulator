@@ -4,7 +4,7 @@ import {ground} from '../src/terrain.mjs'
 import {surveyRadius} from '../src/lola.mjs'
 import {rideState} from '../src/future-ride.mjs'
 import {earthSurvey} from './future-earth.mjs'
-import {estimate} from '../src/future-estimate.mjs'
+import {estimate,terraceSection,roofCheck} from '../src/future-estimate.mjs'
 
 const {abs,hypot,atan,max,min,PI}=Math
 const near=(a,b,tol=.001)=>assert.ok(abs(a-b)<tol,`${a} vs ${b}`)
@@ -106,12 +106,12 @@ if(process.argv.includes('--search')){
 const earth=earthSurvey()
 const run=estimate(p,earth)
 const {costs,haul,months,budget,required}=run
-const {base,total}=costs
+const {base,total,power}=costs
 const last=months.at(-1)
 const increase={}
 for(const k of ['metal','imports','baked','energy'])increase[k]=100*(total[k]/base[k]-1)
 console.log('Survey and monthly estimate',JSON.stringify({slopes,earth,base,total,extra:costs.extra,
- length:costs.length,track:costs.track,increase,haul,required,daily:run.daily,last}))
+ length:costs.length,track:costs.track,increase,haul,required,power,daily:run.daily,last}))
 near(earth.cut,earth.fill,1)
 near(earth.moved,min(earth.cut,earth.fill))
 assert.ok(earth.tonnes>0&&earth.tonnes<=1500000)
@@ -121,12 +121,44 @@ near(costs.shellSteel,.595,.001)
 near(haul.gross,180);near(haul.payload,120)
 near(haul.traction,14.616);assert.ok(haul.resistance<haul.traction)
 assert.ok(haul.resistance+haul.gross*.016<haul.traction)
-near(20+60*last.home+171.5*last.farm+total.kW,3387)
+// Hand calculation for a standard 14 x 10 m retaining section before
+// integrating the actual stepped widths, shallower bays and taller roofs.
+const ref=terraceSection(14,10)
+near(ref.walls,12);near(ref.decks,9.8);near(ref.web,56/6)
+near(ref.baked,68.49333);near(ref.baked*550,37671.333);near(ref.energy*550,56507)
+near(ref.fill,42)
+const roof=roofCheck()
+near(roof.shield,4872);near(roof.load,6122.48);near(roof.moment,27551.16)
+near(roof.stress/1e6,1.34944);near(roof.minimum,.330031,1e-6)
+assert.ok(roof.stress<roof.allowable&&roof.minimum<roof.slab)
+assert.ok(roofCheck(1e6).minimum>roof.slab)
+const before=estimate({...p,terraces:[]},earth)
+near(before.costs.total.baked,82039.928)
+near(before.costs.power.operation,3387)
+assert.equal(before.months.at(-1).t,138)
+assert.ok(earth.cut<845389&&earth.fill<845389)
+const {garage,plant,canopy}=costs.extra
+// Sum the rectangular volumes of all unpressurised upper sheds.
+near(garage.baked,7385.4)
+const upper=111078+253.71965*3.5*3.22
+const tankArea=2*2*PI*(2.3925*(9+2.3925)+2.8275*(8.4+2.8275)+3.045*(4.8+3.045))
+near(plant.baked,269736*.05+279.5*.18*2.2);near(canopy.baked,upper*.05)
+near(plant.metal,269736*.006+tankArea*.008*7.87+103*.42)
+near(canopy.metal,upper*.006+20+2*10.4)
+near(total.baked-before.costs.total.baked,26679.753)
+near(total.fill-before.costs.total.fill,5454)
+near(total.metal-before.costs.total.metal,2471.2316)
+near(garage.kW,23*2.13);near(plant.kW,404);near(canopy.kW,26)
+near(20+60*last.home+171.5*last.farm+total.kW,power.operation)
+near(power.operation,3865.99);near(power.lights,2200.428)
+near(power.demand,6066.418);near(power.average,last.power)
+near(power.margin,147.4484);assert.ok(power.margin>0)
 assert.ok(required.diggers<=p.excavators.length&&required.carriers<=p.carriers.length)
 assert.equal(required.trains,1)
 assert.ok(required.trips<=haul.trips)
 assert.ok(run.complete)
-assert.equal(last.t,138)
+assert.equal(last.t,152)
+assert.ok(last.t<=13*12)
 assert.equal(last.home*8,96)
 assert.equal(last.farm,8)
 for(const id of new Set(costs.items.map(a=>a.id)))assert.equal(last[id],costs.items.filter(a=>a.id===id).length)

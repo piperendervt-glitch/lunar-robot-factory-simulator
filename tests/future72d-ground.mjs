@@ -6,7 +6,7 @@ import {fragmentShadows,pitSection} from '../src/future-road.mjs'
 import {bankHorizon,horizonSize} from '../src/future-trail-light.mjs'
 import {soleShadow} from '../src/future-lighting.mjs'
 import {crewAt,crew} from '../src/future-crew.mjs'
-import {plan,futureGround} from '../src/future-plan.mjs'
+import {plan,futureGround,cleared} from '../src/future-plan.mjs'
 import {rideDuration} from '../src/future-ride.mjs'
 import {railway} from '../src/future-rail.mjs'
 import {pack} from '../src/assemblies.mjs'
@@ -155,6 +155,32 @@ for(let i=0;i<=144;i++)checkFeet(11+i/72,1,1)
 for(let i=0;i<=240;i++)checkFeet(i/10,2,1)
 for(const t of [6,11.76552,12,12.42])checkFeet(t,2,.28)
 console.log('PASS planted boots and lamp rays, ground offsets (m)',limits)
+
+// The two walkers borrow the full passenger cut on the platform.
+// They share one indexed template but walk on separate skeletons.
+const frames={elapsed:rideDuration()+43}
+walkers.update(eye,frames,{density:3},1)
+const [left,right,spotter]=walkers.root.children
+const detailed=left.geometry
+assert.equal(right.geometry,detailed)
+assert.notEqual(left.skeleton,right.skeleton)
+assert.notEqual(spotter.geometry,detailed)
+assert.ok(detailed.index.count>3*detailed.attributes.position.count)
+walkers.update(eye,frames,{density:1,tourVR:true},1)
+assert.notEqual(left.geometry,detailed)
+assert.ok(left.geometry.attributes.position.count<detailed.attributes.position.count)
+// The grader removes the large blocks and clears the shop approach.
+for(let x=490;x<776;x+=5)for(let y=-2210;y< -2084;y+=4){
+ assert.ok(cleared(x,y))
+ assert.ok(cleared(x,y,true))
+}
+for(let y=-2158;y<=-2134;y++){
+ const centre=futureGround(652,y)
+ for(let x=620;x<=700;x++){
+  const fall=.008*Math.sign(x-652)*Math.max(0,Math.abs(x-652)-5)
+  assert.ok(Math.abs(futureGround(x,y)-centre+fall)<1e-6)
+ }
+}
 
 // Only the running strip in contact with the two rails is polished.
 const motor=railway(plan,{mesh:fn=>new Mesh(pack(fn))}).root.children[2]
