@@ -314,7 +314,9 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
    .replace('#include <lights_fragment_begin>',T.ShaderChunk.lights_fragment_begin)
    .replace(/(getSpotLightInfo\( spotLight,[\s\S]*?)(RE_Direct\( directLight,[^;]+;)/,
     '$1if(directLight.visible){$2}')
-   .replace(/getDirectionalLightInfo\( directionalLight,[\s\S]*?RE_Direct\( directLight,[^;]+;/,
+   // Skip the loop body as a whole. The lander's finish keeps local
+   // values open around the BRDF call.
+   .replace(/getDirectionalLightInfo\( directionalLight,[\s\S]*?(?=\}\s+#pragma unroll_loop_end)/,
     '\n#if NUM_DIR_LIGHT_SHADOWS < 2 || UNROLLED_LOOP_INDEX != 1\n$&\n#endif\n')
   Object.assign(shader.uniforms,uniforms)
   const indoor=room?`
