@@ -2,6 +2,7 @@ import * as T from 'three'
 import {MOON} from './physics.mjs'
 import {ground,NEAR_ICE} from './terrain.mjs'
 import {elevation} from './lola.mjs'
+import {faceNormals} from './ground-grid.mjs'
 
 // Attach to the outermost 128 intervals per side of the 768 m working
 // mesh. The nearest row has exactly the same coordinates and elevations.
@@ -41,28 +42,35 @@ export function distantLevel(x,y,r){
  return ground(x,y)-(x*x+y*y)*(1-(start/r)**2)/(2*MOON.radius)
 }
 export function distantRelief(terrain){
- let mesh,lastX,lastY
+ let mesh,lastX,lastY,index
  function build(x0,y0){
-  const position=[],uv=[],indices=[]
+  const rows=1+(1280-start)/16+(last-1280)/64
+  const position=new Float32Array(rows*count*3),uv=new Float32Array(rows*count*2)
+  const indices=index??new Uint16Array((rows-1)*count*6)
+  let row=0
   for(let r=start;r<=last;r+=r<1280?16:64){
-   const row=position.length/3
    for(let i=0;i<count;i++){
     const d=(2*(i%segments)/segments-1)*r
     const a=i<segments?d:i<2*segments?r:i<3*segments?-d:-r
     const b=i<segments?r:i<2*segments?-d:i<3*segments?-r:d
     const x=x0+a,y=y0+b
-    position.push(x,y,distantLevel(x,y,r))
-    uv.push(x/140+.5,y/140+.5)
-    if(!row)continue
-    const p=row+i,q=row+(i+1)%count
-    indices.push(p-count,q-count,p,p,q-count,q)
+    const p=row+i
+    position[3*p]=x;position[3*p+1]=y;position[3*p+2]=distantLevel(x,y,r)
+    uv[2*p]=x/140+.5;uv[2*p+1]=y/140+.5
+    if(!row||index)continue
+    const q=row+(i+1)%count,k=6*(p-count)
+    indices[k]=p-count;indices[k+1]=q-count;indices[k+2]=indices[k+3]=p
+    indices[k+4]=q-count;indices[k+5]=q
    }
+   row+=count
   }
+  index=indices
   const result=new T.BufferGeometry()
-  result.setAttribute('position',new T.Float32BufferAttribute(position,3))
-  result.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  result.setAttribute('position',new T.BufferAttribute(position,3))
+  result.setAttribute('uv',new T.BufferAttribute(uv,2))
+  result.setAttribute('normal',new T.BufferAttribute(new Float32Array(position.length),3))
   result.setAttribute('disturbed',new T.BufferAttribute(new Float32Array(position.length/3),1))
-  result.setIndex(indices);result.computeVertexNormals()
+  result.setIndex(new T.BufferAttribute(indices,1));faceNormals(result)
   // The shared row is duplicated in the two draw calls. Copy its
   // optically filtered lighting normals in the same clockwise order.
   // Otherwise grazing sunlight outlines the join at 768 m.

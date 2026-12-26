@@ -1,12 +1,58 @@
 import * as T from 'three'
 import {recentTracks} from './wheel-marks.mjs'
 import {ROVER} from './power.mjs'
-import {SCALE} from './terrain.mjs'
+import {SCALE,STRIDE,eachNode} from './terrain.mjs'
 import {lead} from './tread-profile.mjs'
 
 // Constant, linear and quadratic coefficients in the three basis weights.
 // The derivative is continuous even where the nearest node changes.
 export const spline=[[.125,.75,.125],[-.5,0,.5],[.5,-1,.5]]
+
+// Cache the 10 cm pressure archive in 16 m blocks. Moving the centre
+// copies rows of bytes, without scanning the entire mission's tracks.
+export function pressureMap(){
+ const span=16*SCALE,half=4*span,n=2*half+1,tiles=new Map()
+ const bytes=new Uint8Array(n*n),texture=new T.DataTexture(bytes,n,n,T.RedFormat)
+ let source,rev,x0,y0
+ function write(i,j,pa){
+  const a=Math.floor(i/span),b=Math.floor(j/span),key=a+b*STRIDE
+  let block=tiles.get(key)
+  if(!block)tiles.set(key,block=new Uint8Array(span*span))
+  const value=Math.round(255*clamp(pa/10000))
+  block[i-a*span+(j-b*span)*span]=value
+  const x=i-x0,y=j-y0
+  if(x>=0&&x<n&&y>=0&&y<n)bytes[x+y*n]=value
+ }
+ function update(t,ox,oy,changes){
+  const x=ox*SCALE-half,y=oy*SCALE-half
+  let redraw=x!==x0||y!==y0
+  if(source!==t.pressure||rev!==t.trackRev){
+   if(source===t.pressure&&changes?.from===rev&&changes.to===t.trackRev){
+    for(const k of [...changes.deletes,...Object.keys(changes.writes)]){
+     const j=Math.round(k/STRIDE)
+     write(k-j*STRIDE,j,source[k]||0)
+    }
+   }else{
+    tiles.clear()
+    eachNode(t.pressure,write)
+    redraw=true
+   }
+   source=t.pressure;rev=t.trackRev
+  }else if(!redraw)return
+  if(redraw){
+   x0=x;y0=y;bytes.fill(0)
+   for(let b=Math.floor(y/span);b*span<y+n;b++)for(let a=Math.floor(x/span);a*span<x+n;a++){
+    const block=tiles.get(a+b*STRIDE)
+    if(!block)continue
+    const u=a*span-x,v=b*span-y,left=Math.max(0,-u),right=Math.min(span,n-u)
+    for(let j=Math.max(0,-v);j<Math.min(span,n-v);j++)
+     bytes.set(block.subarray(j*span+left,j*span+right),(j+v)*n+u+left)
+   }
+  }
+  texture.needsUpdate=true
+ }
+ return {texture,update}
+}
 const vec=a=>'vec3('+a.map(x=>x.toFixed(3)).join(',')+')'
 export const trackShader=`
  uniform sampler2D uTrack,uPrint;
@@ -35,7 +81,8 @@ export const trackShader=`
                texelFetch(uTrack,q,0).r,texelFetchOffset(uTrack,q,0,ivec2(1,0)).r);
    row[j]=dot(v,x);slope[j]=dot(v,dx);
   }
-  return vec3(dot(row,y),${SCALE}.*vec2(dot(slope,y),dot(row,dy)));
+  float fade=1.-smoothstep(52.,63.,max(abs(p.x),abs(p.y))/${SCALE}.);
+  return fade*vec3(dot(row,y),${SCALE}.*vec2(dot(slope,y),dot(row,dy)));
  }
  // An additional shallow imprint is visible only inside the pressure
  // history. Suppress it beyond Nyquist and blend out at the cache edges.

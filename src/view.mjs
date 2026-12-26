@@ -29,7 +29,7 @@ import {ground,terrainDelta,terrainNodes,clamp,cell,G,track,HOME,BAY,PLANT,freig
 import {builderHome} from './builder-berths.mjs'
 import {crossDrive,CLEAR} from './carriage.mjs'
 import {lampIntensity} from './lighting.mjs'
-import {SCALE,STRIDE,eachNode,changedNodes,groundRev,inField} from './terrain.mjs'
+import {SCALE,eachNode,changedNodes,groundRev,inField} from './terrain.mjs'
 import {pressureChanges} from './sim-bridge.mjs'
 import {ejectaSample} from './impact.mjs'
 import {pack as packGeometry,scoopAt,boomAt,updateNormals} from './assemblies.mjs'
@@ -200,7 +200,7 @@ function thermometer(){
 }
 import {lunar} from './regolith.mjs'
 import {solarShader,solarMaps,contactField,rimBounce,basinShadows,spread as solarSpread} from './shadows.mjs'
-import {gravelShader,surfaceDetail,surveyDetail} from './gravel.mjs'
+import {gravelShader,surfaceDetail,surveyDetail,soilTexture} from './gravel.mjs'
 import {terrainMesh,N,putHeight,drawnHeight,ringHeight,faceNormals} from './ground-grid.mjs'
 import {stoneField} from './stones.mjs'
 import {rayDevice,RayScene,probe} from './ray-trace.mjs'
@@ -216,8 +216,9 @@ import {deckGround} from './building-space.mjs'
 import {townTour} from './town-walk.mjs'
 import {yardOf,everyCell} from './yards.mjs'
 import {inHand} from './yard-build.mjs'
-import {printing,trackShader} from './track-surface.mjs'
+import {printing,trackShader,pressureMap} from './track-surface.mjs'
 function landscape(s){
+ s.userData.lunarGround=true
  const put=(o,x,y,z)=>{s.add(o);return loc(o,x,y,z)}
  const load=(name,srgb)=>{const t=new T.TextureLoader().load(name);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(5.5,5.5);t.anisotropy=8;if(srgb)t.colorSpace=T.SRGBColorSpace;return t}
  const mid=(N-1)/2,{mesh:g,xy}=terrainMesh()
@@ -270,8 +271,7 @@ function landscape(s){
  }
  centre(0,0)
  // Keep the exact physical grid. Only visual pressure uses a smoother basis.
- const pressure=new Uint8Array(N*N)
- const marks=new T.DataTexture(pressure,N,N,T.RedFormat)
+ const marks=pressureMap()
  const prints=printing()
  const padUniform={value:new T.Vector4()}
  const slot=driverSlot()
@@ -285,16 +285,18 @@ function landscape(s){
  slot.depth.onBeforeCompile=sh=>{depth(sh);clipCut(sh)}
  const contact=contactField(),basin=basinShadows()
  const nearDetail={value:new T.Vector3()}
+ const sunlight={value:new T.Vector4()},relief={value:soilTexture()}
  const groundMat=new T.MeshStandardMaterial({map:load('regolith.jpg',true),normalMap:load('relief.jpg'),roughness:1,metalness:0})
  groundMat.userData.soil=true
  groundMat.color.setRGB(.232,.2285,.221) // times the 0.58 mean of the map: normal albedo 0.13
  // One program and a single world-space field through the outer rings.
  groundMat.onBeforeCompile=sh=>{
-  sh.uniforms.uOrigin=origin;sh.uniforms.uTrack={value:marks}
+  sh.uniforms.uOrigin=origin;sh.uniforms.uTrack={value:marks.texture}
   prints.bind(sh)
   sh.vertexShader='attribute float disturbed;varying float deltaZ;varying vec3 vWorld;\n'+sh.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\ndeltaZ=disturbed;vWorld=(modelMatrix*vec4(transformed,1.)).xyz;')
   sh.uniforms.uPad=padUniform
   sh.uniforms.uDetail=nearDetail
+  sh.uniforms.uSunSoil=sunlight;sh.uniforms.uRelief=relief
   sh.fragmentShader=trackShader+'uniform vec2 uOrigin;uniform vec4 uPad;varying float deltaZ;varying vec3 vWorld;\n'+lunar(sh.fragmentShader)
    .replace('#include <map_fragment>',`vec4 sampledDiffuseColor=readGround(map,vMapUv);
     float fine=readGround(map,vMapUv*9.7+.37).g;
@@ -308,7 +310,7 @@ function landscape(s){
     vec3 soilTone=mix(vec3(1.),vec3(1.55,1.5,1.43),smoothstep(0.,.035,deltaZ));
     soilTone=mix(soilTone,vec3(1.42,1.38,1.32),rim);
     soilTone=mix(soilTone,vec3(.32,.335,.35),floorCut);
-    diffuseColor.rgb*=sampledDiffuseColor.rgb*mix(1.,fine/.58,.55)*(1.-.66*tr)*soilTone;
+    diffuseColor.rgb*=mix(vec3(.58),sampledDiffuseColor.rgb,.65)*mix(1.,fine/.58,.38)*(1.-.66*tr)*soilTone;
     // Thin sintered mosaics lie on the actual terrain triangles. Unroll
     // each section in the same serpentine order the arm installs it.
     bool paved=false;
@@ -334,24 +336,33 @@ function landscape(s){
     float reliefFade=1.-.62*smoothstep(.03,.5,length(fwidth(vWorld.xy)));
     ${surfaceDetail}
     ${surveyDetail}
-    mapN=normalize(vec3(reliefFade*(.3*mapN.xy+mapD.xy*.13)+.34*grit.xy+tg*.018,mapN.z));`))
-   .replace('float disk=','float disk=smoothstep(0.,.018,dot(normalize(vNormal),directLight.direction))*')
-   // Grains too small to draw stand out of a slope that has just turned away
-   // from the Sun and still catch some light: slopes of 0.02 rad (assumed).
-   .replace('float disk=','float grainNL=.02*log(1.+exp(min(40.,dot(geometryNormal,directLight.direction)/.02)));\nfloat disk=')
+    mapN=normalize(vec3(reliefFade*(.05*mapN.xy+mapD.xy*.039)+.34*grit.xy+tg*.018,1.));`))
+   // Unresolved grains have a spread of inclinations. Integrate the
+   // positive part smoothly and preserve the response on steep slopes.
+   .replace('float disk=',`float plain=dot(normalize(vNormal),directLight.direction);
+    float rise=mix(plain,dot(geometryNormal,directLight.direction),.46);
+    float grainNL=.5*(rise+sqrt(.0016+rise*rise));
+    float disk=smoothstep(-.012,.012,plain)*`)
    .replace('2.*dotNL/max(1e-6,dotNL+mu)','2.*grainNL/max(1e-6,grainNL+mu)')
+   .replace('#include <aomap_fragment>',`$&
+    // Keep the intensity of bounced light. Reduce isolated colour spikes
+    // from a handful of paths hitting saturated parts in the dark.
+    vec3 bounce=reflectedLight.indirectDiffuse;
+    reflectedLight.indirectDiffuse=mix(bounce,vec3(luminance(bounce)),.56)*soilReturn;`)
   sh.fragmentShader=gravelShader+sh.fragmentShader
-  solarShader(sh);contact.bind(sh,groundMat.defines.PHOTO_CONTACT);basin.bind(sh);slot.bind(sh);clipCut(sh)
+  solarShader(sh,true);contact.bind(sh,groundMat.defines.PHOTO_CONTACT);basin.bind(sh);slot.bind(sh);clipCut(sh)
   localLight(sh,groundMat)
  }
  const terrain=put(new T.Mesh(g,groundMat));terrain.receiveShadow=terrain.castShadow=true
  terrain.customDepthMaterial=slot.depth
- const distant=distantRelief(terrain),stones=stoneField(s)
- const drawn=(x,y)=>drawnHeight(p,x-ox,y-oy)
- let field=null,version,trackVersion,trackSource,edited=new Set(),craters=0
- function reshape(w,goal,density,wide){
+ const distant=distantRelief(terrain),stones=stoneField(s,relief,sunlight)
+ const drawn=(x,y)=>Math.max(Math.abs(x-ox),Math.abs(y-oy))<=48?
+  drawnHeight(p,x-ox,y-oy):support(x,y,ground(x,y))
+ let field=null,version,edited=new Set(),craters=0
+ function reshape(w,goal,density,wide,eye,soft){
+  sunlight.value.set(w.sun.x,w.sun.y,w.sun.z,soft===false?0:solarSpread)
   shape(w,goal,density,wide)
-  stones.update(w,ox,oy,density,drawn)
+  stones.update(w,ox,oy,density,drawn,true,eye)
  }
  function shape(w,goal,density,wide){
   const far=Math.max(Math.abs(goal.x-ox),Math.abs(goal.y-oy)),x=Math.round(goal.x/10)*10,y=Math.round(goal.y/10)*10
@@ -367,25 +378,7 @@ function landscape(s){
   padUniform.value.set(pad.x,pad.y,pad.tiles*(pad.damage?-1:1),SERVICE.tile)
   const source=w.terrain.pressure
   prints.update(source,goal,density)
-  if(!field||trackSource!==source||trackVersion!==w.terrain.trackRev){
-   const changes=pressureChanges.get(source)
-   const mark=(i,j,pa)=>{
-    i-=ox*SCALE;j-=oy*SCALE
-    if(Math.abs(i)<mid&&Math.abs(j)<mid)pressure[mid+i+(mid+j)*N]=Math.round(255*clamp(pa/10000))
-   }
-   if(field&&trackSource===source&&changes?.from===trackVersion&&changes.to===w.terrain.trackRev){
-    for(const k of [...changes.deletes,...Object.keys(changes.writes)]){
-     const j=Math.round(k/STRIDE)
-     mark(k-j*STRIDE,j,source[k]||0)
-    }
-   }else{
-    pressure.fill(0)
-    eachNode(w.terrain.pressure,mark)
-   }
-   trackSource=source
-   marks.needsUpdate=true
-   trackVersion=w.terrain.trackRev
-  }
+  marks.update(w.terrain,ox,oy,pressureChanges.get(source))
   if(field===w.terrain&&version===field.rev)return
   const hits=w.terrain.impacts?.length||0
   // Worker replies replace the terrain record after every cut, but keep the
@@ -402,29 +395,36 @@ function landscape(s){
   // Crater profiles span stretched rows. Resample those only on impact
   // or reload. Subsequent scoop cuts still update just their own nodes.
   const refresh=i=>lift(i,terrainDelta(p.getX(i),p.getY(i),w))
-  if(rebuild)for(let i=0;i<p.count;i++)refresh(i)
+  if(rebuild){
+   // The full resample also sees all the edits. Remember the affected
+   // nodes directly instead of enumerating the excavation archive twice.
+   for(let i=0;i<p.count;i++){
+    const dz=terrainDelta(p.getX(i),p.getY(i),w)
+    putHeight(p,disturbed,base,i,dz)
+    if(dz!==0)active.add(i)
+   }
+   edited=active
+   normals();upload(0,p.count-1)
+   return
+  }
   eachNode(local?known:w.terrain.dz,(a,b,dz)=>{
    if(Math.abs(a-ox*SCALE)>13*SCALE||Math.abs(b-oy*SCALE)>13*SCALE)return
    const i=mid+a-ox*SCALE+(mid-b+oy*SCALE)*N
-   if(!rebuild)lift(i,hits?terrainDelta(a/SCALE,b/SCALE,w):dz)
+   lift(i,hits?terrainDelta(a/SCALE,b/SCALE,w):dz)
    active.add(i)
   })
-  if(!rebuild&&!local)for(const i of edited)if(!active.has(i))refresh(i)
+  if(!local)for(const i of edited)if(!active.has(i))refresh(i)
   edited=active
   if(!dirty.size)return
   const n=g.attributes.normal
-  if(rebuild)normals()
-  else for(const i of dirty){
+  for(const i of dirty){
    const nx=(p.getZ(i-1)-p.getZ(i+1))/(p.getX(i+1)-p.getX(i-1))
    const ny=(p.getZ(i+N)-p.getZ(i-N))/(p.getY(i-N)-p.getY(i+N)),len=Math.hypot(nx,ny,1)
    n.setXYZ(i,nx/len,ny/len,1/len)
   }
-  if(rebuild)upload(0,p.count-1)
-  else{
-   let first=Infinity,last=0
-   for(const i of dirty){first=Math.min(first,i);last=Math.max(last,i)}
-   upload(first,last)
-  }
+  let first=Infinity,last=0
+  for(const i of dirty){first=Math.min(first,i);last=Math.max(last,i)}
+  upload(first,last)
  }
  // Behind the terrain. Its centre follows the camera without parallax.
  const earth=distantEarth(1000*Math.tan(.95*pi/180))
@@ -2094,7 +2094,7 @@ export function view(canvas){
   // separation of a PV coating and its backing. Keep the original near
   // plane on all fixed optics, during landing and for close inspection.
   cam.near=land&&!fixed?clamp(dist/72,.047,.36):.047
-  reshape(w,land?goal:{x:0,y:0},density,wide)
+  reshape(w,land?goal:{x:0,y:0},density,wide,cam.position,u.graphics?.soft)
   drawLines(land?w:null,land&&!fixed&&!u.clean?u.linePreview:null,cam.position,road)
   drawPark(land?w:null,cam.position,road,direction,density,workers,fleet)
   drawDriver(land?w:null,cam.position,road,goal)

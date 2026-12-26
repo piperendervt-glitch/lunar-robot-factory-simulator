@@ -81,12 +81,18 @@ fn random(p:vec2u,salt:u32)->vec2f{
 }
 fn leave(p:vec3f,n:vec3f,t:f32)->vec3f{return p+n*(.0006+3e-6*t);}
 // Equipment farther from its shadow than this blurs the edge over more than
-// five texels of the coarse grid, seen at distance t. Such a soft shadow is
+// four texels of the coarse grid, seen at distance t. Such a soft shadow is
 // averaged over time on that grid, like the terrain's. f.sun.w: half width of
 // the solar disc in radians.
-fn crisp(t:f32)->f32{
+fn crisp(t:f32,n:vec3f,dir:vec3f)->f32{
  if(on(OUTLINE)||!on(TEMPORAL)){return 1e6;}
- return 2.5*t*length(f.up.xyz)*2./f32(f.size.w)/f.sun.w;
+ // The classify pass sees a ring of radius 1.5. Penumbrae stretch
+ // along the beam on grazing receivers, unless seen end on. Limit the
+ // correction so narrow side edges keep their full-resolution samples.
+ let cosine=abs(dot(n,f.sun.xyz));
+ let projected=length(cross(f.sun.xyz,dir));
+ let stretch=clamp(projected/max(.001,cosine),1.,1.32);
+ return 2.*t*length(f.up.xyz)*2./f32(f.size.w)/(f.sun.w*stretch);
 }
 fn sunlit(p:vec3f,n:vec3f,t:f32)->bool{
  return !blocked(leave(p,n,t),f.sun.xyz);
@@ -174,7 +180,7 @@ export const visible=rays+frame+grid+needsGlossy+`
   // coarse, calling it shaded ground would darken its sunlit neighbours.
   if(dot(s.normal,f.sun.xyz)<=-.02){lit=select(0.,2.,on(OUTLINE));}
   else{
-   let reach=crisp(h.t);
+   let reach=crisp(h.t,s.normal,dir);
    let near=blockedWithin(from_,f.sun.xyz,CASTS|GROUND,CASTS,0.,reach);
    if(near>=0.){
     lit-=1.;
@@ -592,7 +598,7 @@ fn free(p:vec3f,d:vec3f,reach:f32)->f32{return select(1.,0.,blockedWithin(p,d,CA
    // Two rays through opposite sides of the solar disc settle most of the
    // list. Only where they disagree is the rest of the disc sampled.
    let across=.87*f.sun.w*(cos(a)*x+sin(a)*y);
-   let reach=crisp(t);
+   let reach=crisp(t,n,dir);
     var sum=free(p,f.sun.xyz+across,reach)+free(p,f.sun.xyz-across,reach);
    var count=2.;
    if(sum==1.){

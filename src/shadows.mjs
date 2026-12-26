@@ -82,6 +82,17 @@ const filters=`
   d=max(d,blockerGap(tex,p,-search));
   d=max(d,blockerGap(tex,p,vec2(search.x,-search.y)));
   d=max(d,blockerGap(tex,p,vec2(-search.x,search.y)));
+  // A long penumbra can reach the lit side well beyond the first
+  // search. Reject anything too close to obscure the disc at this offset.
+  if(sunDisk.w>=2.&&d<.8/sunDisk.z){
+   for(int i=0;i<3;i++){
+    float r=.18*exp2(1.6*float(i));
+    vec2 x=vec2(r/span.x,0.),y=vec2(0.,r/span.y);
+    float hit=max(max(blockerGap(tex,p,x),blockerGap(tex,p,-x)),
+                  max(blockerGap(tex,p,y),blockerGap(tex,p,-y)));
+    if(hit*sunDisk.z>=r)d=max(d,hit);
+   }
+  }
   if(d<=.004)return 1.;
   vec2 radius=max(.72/size,sunDisk.z*d/span);
   #ifdef SUIT_CONTACT_SHADOW
@@ -120,7 +131,7 @@ const filters=`
  }
  #endif
 `
-export function solarShader(sh){
+export function solarShader(sh,soil=false){
  sh.uniforms.sunDisk=params
  Object.assign(sh.uniforms,rayUniforms)
  sh.fragmentShader=rayDeclarations+sh.fragmentShader
@@ -134,6 +145,15 @@ export function solarShader(sh){
    #if UNROLLED_LOOP_INDEX == 0
     if(rayTile.w>0.&&rayMode.y>0.&&receiveShadow)directLight.color*=texelFetch(rayAtlas,ivec2(gl_FragCoord.xy),0).r;
    #endif`)
+ // The visible part of the same solar disc is bounded by both horizons.
+ // Do not multiply two penumbrae. No changes to Earth, lamps or bounce.
+ if(soil)sh.fragmentShader=sh.fragmentShader.replace(
+  /getDirectionalLightInfo\( directionalLight, directLight \);[\s\S]*?RE_Direct\( directLight,/,
+  code=>code.replace('RE_Direct( directLight,',`
+   #if UNROLLED_LOOP_INDEX == 0
+    directLight.color=min(directLight.color,directionalLight.color*soilSun);
+   #endif
+   RE_Direct( directLight,`))
 }
 
 // A grazing light-space texel can span a large strip of crater floor.

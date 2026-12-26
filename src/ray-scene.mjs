@@ -28,25 +28,40 @@ export class Parts{
   this.records=new WeakMap();this.waiting=new Map();this.next=0;this.repainted=0
   if(source&&typeof Worker!=='undefined'){
    const url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}))
-   this.worker=new Worker(url)
-   this.worker.onmessage=({data:{id,part,error}})=>{
+   const received=({data:{id,part,error}})=>{
     const job=this.waiting.get(id);this.waiting.delete(id)
     if(!job)return
     if(error){console.warn('Ray tracing part:',error);job.record.part={size:0};return}
     // Every new part rebuilds the tree over all of them: take several at once.
     job.record.next={part,busy:false,old:job.position,next:null}
    }
-   this.worker.onerror=()=>{this.worker=null;for(const {record} of this.waiting.values())record.busy=false;this.waiting.clear()}
+   // A survey can take many frames to chart. Neither that nor the
+   // stream of stone tiles may block a new equipment LOD. Otherwise
+   // its face temporarily receives the shadow of the ground behind it.
+   this.channel=name=>{
+    const worker=new Worker(url)
+    worker.onmessage=received
+    worker.onerror=()=>{
+     this[name]=false
+     for(const [id,job] of this.waiting)if(job.worker===worker){
+      this.records.delete(job.geometry);this.waiting.delete(id)
+     }
+    }
+    return worker
+   }
+   this.worker=this.channel('worker')
   }
  }
  build(record,g,m){
   const a=arraysOf(g,m)
   Object.assign(record,{version:g.attributes.position.version,dust:coated(g.attributes)?.version??0,coat:coated(g.attributes),material:m,painted:performance.now()})
   if(!this.worker){Object.assign(record,{part:makePart(a),old:a.position.slice()});return}
+  const worker=(g.attributes.bed?(this.stones??=this.channel('stones')):
+   g.attributes.disturbed?(this.terrain??=this.channel('terrain')):null)||this.worker
   const c=copies(a),id=++this.next
   record.busy=true
-  this.waiting.set(id,{record,position:c.position.slice()})
-  this.worker.postMessage({id,arrays:c},Object.values(c).filter(ArrayBuffer.isView).map(x=>x.buffer))
+  this.waiting.set(id,{record,worker,geometry:g,position:c.position.slice()})
+  worker.postMessage({id,arrays:c},Object.values(c).filter(ArrayBuffer.isView).map(x=>x.buffer))
  }
  get(g,m){
   let r=this.records.get(g)

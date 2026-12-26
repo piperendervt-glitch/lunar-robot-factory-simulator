@@ -62,10 +62,12 @@ export function movePart(part,{position:p,index,normal},old){
  const vertices=p.length/3,list=[]
  for(let v=0;v<vertices;v++){
   const o=3*v
-  if(p[o]!==old[o]||p[o+1]!==old[o+1]||p[o+2]!==old[o+2])list.push(v)
+  if(p[o]!==old[o]||p[o+1]!==old[o+1]||p[o+2]!==old[o+2]){
+   list.push(v)
+   if(list.length>Math.max(6000,.3*vertices))return false
+  }
  }
  if(!list.length)return null
- if(list.length>Math.max(6000,.3*vertices))return false
  place(part)
  const moved=new Set(),use=index?users(part,index,vertices):null
  for(const v of list){

@@ -294,7 +294,19 @@ export function rayLight(renderer){
  state.renew=()=>{state.ready=state.admitted=false;forget();if(world)world.complete=false}
  // Steps for the background preparation of a view.
  function* known(){begin();while(!device&&!failed)yield}
- function* finish(scene){while(!state.ready&&!failed){state.preparing=true;try{begin(scene)}finally{state.preparing=false}yield}}
+ function* finish(scene){
+  while(!state.ready&&!failed){state.preparing=true;try{begin(scene)}finally{state.preparing=false}yield}
+  // A later prepared view can introduce new mesh detail after initial
+  // admission. Give the workers that geometry before the first frame.
+  // Never wait for a tree in the normal animation loop.
+  if(state.ready&&!failed){
+   scene.updateMatrixWorld()
+   world.update(scene)
+   // A blank or continuously changing scene might never settle. Hand
+   // unfinished work back to the animation loop after a bounded warmup.
+   for(let i=0;i<64&&world.stats?.missing&&!failed;i++){yield;world.update(scene)}
+  }
+ }
  return {frame,begin,stop,raster,known,finish,state,reset:forget,get failed(){return failed}}
 }
 

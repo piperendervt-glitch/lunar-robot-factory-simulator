@@ -8,6 +8,8 @@ import {townBlocked} from './town-space.mjs'
 import {paved,pressed,terrainDelta} from './terrain.mjs'
 import {SERVICE} from './services.mjs'
 import {landerWall} from './traverse.mjs'
+import {ejecta,STEP,LIMIT} from './soil-relief.mjs'
+import {horizonShader} from './gravel.mjs'
 
 // Loose stones that stand on the ground and throw their own shadows.
 // Surveyor 1 counted N = 3e5 y^-1.77 fragments of at least y mm on 100 m²
@@ -21,9 +23,17 @@ export const SMALLEST=30,LARGEST=140
 export const perMetre=stoneCount(SMALLEST)-stoneCount(LARGEST)
 const wide=SMALLEST**-SLOPE,narrow=LARGEST**-SLOPE
 export const diameter=u=>(narrow+u*(wide-narrow))**(-1/SLOPE)/1000
-// How far they are drawn, and the smallest one worth drawing out there.
-export const REACH=46,TILE=11.5
+// Target projected diameter, in radians. The last stones recede into
+// the soil over a range of distances, with no shared outer edge.
+export const REACH=66,TILE=10
 export const smallestAt=(d,density)=>(density>2?.03:.05)*Math.max(1,d/11)
+export function stoneScale(d,size,density){
+ const min=smallestAt(0,density)
+ if(size<min)return 0
+ const ratio=d*min/(11*size)
+ const t=Math.max(0,Math.min(1,(ratio-.67)/.61))
+ return 1-t*t*(3-2*t)
+}
 
 function random(i,j){
  let a=Math.imul(i,374761393)^Math.imul(j,668265263)^0x5bd1e995
@@ -41,29 +51,38 @@ function patch(x,y){
  const u=s*s*(3-2*s),v=t*t*(3-2*t)
  return .25+1.5*((at(i,j)*(1-u)+at(i+1,j)*u)*(1-v)+(at(i,j+1)*(1-u)+at(i+1,j+1)*u)*v)
 }
-// The stones of one square metre. Always the same ones for one place.
+// The fresh ejecta field covers 10.38% in an area-weighted mean.
+// Thin the Poisson process at the candidate location, not the cell
+// centre, so even a 15 cm crater can have a little pile on one side.
+const scattered=.56,thrown=(1-scattered)/.1038
 export function stonesOf(i,j){
- const rnd=random(i,j),out=[],mean=perMetre*patch(i+.5,j+.5)
+ const rnd=random(i,j),out=[],mean=perMetre*patch(i+.5,j+.5)*(scattered+thrown)
  // Poisson: count how many exponential gaps fit into the mean.
- for(let sum=-Math.log(1-rnd());sum<mean;sum-=Math.log(1-rnd()))
-  out.push({x:i+rnd(),y:j+rnd(),d:diameter(rnd()),shape:rnd()*SHAPES|0,turn:2*Math.PI*rnd(),
-   long:.72+.28*rnd(),flat:.55+.27*rnd(),sunk:.1+.35*rnd(),tone:rnd(),lean:.5*(rnd()-.5)})
+ for(let sum=-Math.log(1-rnd());sum<mean;sum-=Math.log(1-rnd())){
+  const x=i+rnd(),y=j+rnd()
+  if(rnd()*(scattered+thrown)>scattered+thrown*ejecta(x,y))continue
+  out.push({x,y,d:diameter(rnd()),shape:rnd()*SHAPES|0,turn:2*Math.PI*rnd(),
+   long:.52+.48*rnd(),flat:.39+.46*rnd(),sunk:.3+.36*rnd(),tone:rnd(),lean:.54*(rnd()-.5)})
+ }
  return out
 }
 
-const SHAPES=14
+const SHAPES=24
 // A broken stone: a ball cut by flat faces in random directions.
 function shapes(detail){
- const ball=new T.IcosahedronGeometry(1,detail).attributes.position,wave=.05*Math.min(1,detail/3)
+ const ball=new T.IcosahedronGeometry(1,detail).attributes.position,wave=.049
  return Array.from({length:SHAPES},(_,k)=>{
   const rnd=random(k,31),faces=[]
   for(let i=0;i<13;i++){
    const z=2*rnd()-1,a=2*Math.PI*rnd(),r=Math.sqrt(1-z*z)
-   faces.push([r*Math.cos(a),r*Math.sin(a),z,.6+.34*rnd()])
+   faces.push(r*Math.cos(a),r*Math.sin(a),z,.6+.34*rnd())
   }
   const at=(x,y,z)=>{
    let r=1
-   for(const [a,b,c,h] of faces){const q=a*x+b*y+c*z;if(q*r>h)r=h/q}
+   for(let i=0;i<faces.length;i+=4){
+    const q=faces[i]*x+faces[i+1]*y+faces[i+2]*z
+    if(q*r>faces[i+3])r=faces[i+3]/q
+   }
    // No face is quite flat.
    return r*(1+wave*Math.sin(5.3*x+k)*Math.sin(4.7*y-2*k)+wave*Math.sin(9.1*z+3*k)*Math.sin(8.3*x+1.7*y))
   }
@@ -76,17 +95,54 @@ function shapes(detail){
  })
 }
 // Above the ground only, with a little left below for slopes.
-const buried=-.55
+const buried=-.28
 const forms=[],form0=n=>forms[n]??=shapes(n)
-// s.near: metres from where the camera looks.
-export function stoneMesh(list){
- const position=[],normal=[],color=[],parts=[]
+// Fine soil banked against the exposed perimeter. The outer vertices
+// follow the drawn terrain and end just below it. Include the bank in
+// the same triangles for the depth pass, rays and wheel burial.
+const sides=12
+function bank(s,r,height,vertex){
+ function edge(i){
+  const a=2*Math.PI*i/sides,b=r*(1.48+.14*Math.sin(5*a+s.shape))
+  const x=b*Math.cos(a),y=b*s.long*Math.sin(a),c=Math.cos(s.turn),d=Math.sin(s.turn)
+  const u=c*x-d*y,v=d*x+c*y
+  const nx=.07*u/b,ny=.07*v/b
+  return [s.x+u,s.y+v,height(s.x+u,s.y+v)-.025*r,nx,ny,Math.sqrt(1-nx*nx-ny*ny),.133,.13,.126]
+ }
+ let prev=edge(0)
+ for(let i=1;i<=sides;i++){
+  const next=edge(i)
+  vertex(s.x,s.y,s.z+.135*r,0,0,1,.053,.052,.05)
+  vertex(...prev);vertex(...next)
+  prev=next
+ }
+}
+// Projected size, referred to a 1080-line picture at a 46 degree FOV.
+const detail=s=>s.near<47*s.d?3:s.near<83*s.d?2:s.near<155*s.d?1:0
+export function stoneMesh(list,height){
+ let count=0
+ for(const s of list)count+=form0(detail(s))[s.shape].length+(height&&detail(s)?9*sides:0)
+ const pos=new Float32Array(count),nor=new Float32Array(count),col=new Float32Array(count),parts=[]
+ const bed=new Int16Array(count)
+ let end=0,dx,dy,base
+ function vertex(x,y,z,a,b,c,r,g,t){
+  pos[end]=x;pos[end+1]=y;pos[end+2]=z
+  nor[end]=a;nor[end+1]=b;nor[end+2]=c
+  col[end]=r;col[end+1]=g;col[end+2]=t
+  // Slope under the stone and height above that local plane, for the
+  // horizon test shared with the ground. Units are metres and gradients.
+  bed[end]=dx*32767;bed[end+1]=dy*32767
+  bed[end+2]=32767*Math.max(0,Math.min(1,z-base.z-(x-base.x)*dx-(y-base.y)*dy))
+  end+=3
+ }
+ const p=new Float64Array(9)
  for(const s of list){
-  const from=position.length/3,form=form0(s.d<.05?+(s.near<7):s.near<9?3:+(s.near<20||s.d>.1))[s.shape]
+  const from=end/3,level=detail(s),form=form0(level)[s.shape]
   const r=s.d/2,c=Math.cos(s.turn),n=Math.sin(s.turn),lift=r*s.flat*(1-2*s.sunk)
-  // Dust lies on most of them. A freshly broken face is paler.
-  const tone=.115+.1*s.tone*s.tone
-  const p=new Float64Array(9)
+  base=s
+  dx=height?Math.max(-1,Math.min(1,10*(height(s.x+.1,s.y)-s.z))):0
+  dy=height?Math.max(-1,Math.min(1,10*(height(s.x,s.y+.1)-s.z))):0
+  const tone=.054+.134*s.tone*s.tone,warm=.035*Math.sin(5.7*s.shape),worn=.28+.51*s.sunk
   for(let i=0;i<form.length;i+=9){
    let low=true
    for(let k=0;k<9;k+=3){
@@ -97,27 +153,32 @@ export function stoneMesh(list){
    if(low)continue
    const ax=p[3]-p[0],ay=p[4]-p[1],az=p[5]-p[2],bx=p[6]-p[0],by=p[7]-p[1],bz=p[8]-p[2]
    let nx=ay*bz-az*by,ny=az*bx-ax*bz,nz=ax*by-ay*bx
-   const l=Math.hypot(nx,ny,nz)||1
+   const l=Math.sqrt(nx*nx+ny*ny+nz*nz)||1
    nx/=l;ny/=l;nz/=l
    for(let k=0;k<9;k+=3){
     // Edges are worn: turn each corner a little towards the ball.
-    const qx=p[k],qy=p[k+1],qz=p[k+2]-lift,q=Math.hypot(qx,qy,qz)||1
-    const ex=nx+.28*qx/q,ey=ny+.28*qy/q,ez=nz+.28*qz/q,e=Math.hypot(ex,ey,ez)
-    position.push(s.x+p[k],s.y+p[k+1],s.z+p[k+2]);normal.push(ex/e,ey/e,ez/e)
-    color.push(tone,.978*tone,.94*tone)
+    const qx=p[k],qy=p[k+1],qz=p[k+2]-lift,q=worn/Math.sqrt(qx*qx+qy*qy+qz*qz)
+    const ex=nx+q*qx,ey=ny+q*qy,ez=nz+q*qz,e=Math.sqrt(ex*ex+ey*ey+ez*ez)
+    // The exposed break has more contrast than the dusty foot.
+    const top=Math.min(1,Math.max(0,p[k+2]/(.38*r)))
+    const t=.048+top*(tone*(.94+.1*nz)-.048)
+    vertex(s.x+qx,s.y+qy,s.z+p[k+2],ex/e,ey/e,ez/e,t*(1+warm),.985*t,t*(.97-1.5*warm))
    }
   }
-  parts.push({x:s.x,y:s.y,z:s.z,from,to:position.length/3})
+  if(height&&level)bank(s,r,height,vertex)
+  parts.push({x:s.x,y:s.y,z:s.z,from,to:end/3})
  }
- return {position:Float32Array.from(position),normal:Float32Array.from(normal),color:Float32Array.from(color),parts}
+ return {position:pos.subarray(0,end),normal:nor.subarray(0,end),color:col.subarray(0,end),bed:bed.subarray(0,end),parts}
 }
 
-function material(){
+function material(relief,sunlight){
  const m=new T.MeshStandardMaterial({vertexColors:true,roughness:1,metalness:0})
  m.userData.hardware=true
  m.onBeforeCompile=sh=>{
-  sh.vertexShader='varying vec3 vStone;\n'+sh.vertexShader.replace('#include <begin_vertex>','$&\nvStone=position;')
-  sh.fragmentShader=`varying vec3 vStone;
+  sh.uniforms.uRelief=relief;sh.uniforms.uSunSoil=sunlight
+  const vary='varying vec3 vStone; varying vec3 vBed;\n'
+  sh.vertexShader='attribute vec3 bed;\n'+vary+sh.vertexShader.replace('#include <begin_vertex>','$&\nvStone=position;vBed=bed;')
+  sh.fragmentShader=vary+horizonShader+`
    float stoneSeed(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
    vec4 stoneNoise(vec3 p){
     vec3 i=floor(p),f=fract(p),u=f*f*(3.-2.*f),v=6.*f*(1.-f);
@@ -127,19 +188,33 @@ function material(){
     vec3 slope=v*vec3(mix(mix(b-a,d-c,u.y),mix(g-e,k-h,u.y),u.z),mix(mix(c-a,d-b,u.x),mix(h-e,k-g,u.x),u.z),q1-q0);
     return vec4(slope,mix(q0,q1,u.z));
    }
-   `+lunar(sh.fragmentShader)
+   `+lunar(sh.fragmentShader,true,'stoneDust')
    .replace('#include <normal_fragment_maps>',`
     // Pits and grains of a broken face, 3, 9 and 27 millimetres across.
     // Coordinates near the stone keep enough digits a kilometre from the base.
     float stoneStep=length(fwidth(vStone));
+    float soilSun=1.;
+    if(stoneStep<.056&&vBed.z<${2*LIMIT}&&uSunSoil.z>-.05){
+     vec2 p=vStone.xy;
+     vec2 uv=soilUV(p);
+     float lod=max(0.,log2(max(.001,stoneStep)/${STEP}));
+     float h=textureLod(uRelief,uv,lod).r+vBed.z/${2*LIMIT};
+     float incidence=uSunSoil.z-dot(vBed.xy,uSunSoil.xy);
+     float vis=horizonDisc(uv,soilRay(p),h,incidence,lod,stoneStep);
+     soilSun=mix(vis,1.,smoothstep(.018,.056,stoneStep));
+    }
     vec3 stoneAt=vStone-floor(vStone/8.)*8.;
     vec4 lump=stoneNoise(stoneAt*37.+3.)*(1.-smoothstep(.006,.02,stoneStep));
     vec4 coarse=stoneNoise(stoneAt*110.)*(1.-smoothstep(.002,.007,stoneStep));
     vec4 grain=stoneNoise(stoneAt*330.+7.)*(1.-smoothstep(.0007,.0025,stoneStep));
-    vec3 bump=.3*lump.xyz+.34*coarse.xyz+.26*grain.xyz;
-    normal=normalize(normal-(viewMatrix*vec4(bump,0.)).xyz);
-    diffuseColor.rgb*=1.+.3*(coarse.w-.5*(1.-smoothstep(.002,.007,stoneStep)))+.3*(grain.w-.5*(1.-smoothstep(.0007,.0025,stoneStep)));`)
-  solarShader(sh);localLight(sh,m)
+    vec3 bump=(viewMatrix*vec4(.36*lump.xyz+.33*coarse.xyz+.21*grain.xyz,0.)).xyz;
+    normal=normalize(normal-bump+normal*dot(normal,bump));
+    // Upward faces collect fines. The less dusty sides have a weaker
+    // opposition surge and retain their shape even with the Sun behind us.
+    stoneDust=.26+.63*smoothstep(.04,.9,dot(normal,viewMatrix[2].xyz));
+    diffuseColor.rgb*=1.+.6*(lump.w-.5*(1.-smoothstep(.006,.02,stoneStep)))
+     +.49*(coarse.w-.5*(1.-smoothstep(.002,.007,stoneStep)))+.42*(grain.w-.5*(1.-smoothstep(.0007,.0025,stoneStep)));`)
+  solarShader(sh,true);localLight(sh,m)
  }
  m.customProgramCacheKey=()=>'loose stones'
  return m
@@ -157,27 +232,33 @@ export function covered(w,x,y){
   parkFootprint(w,x,y,.12)||w.winter?.towers.some(t=>Math.hypot(t.x-x,t.y-y)<1)||!!w.fission&&Math.hypot(w.fission.x-x,w.fission.y-y)<1
 }
 
-export function stoneField(scene){
- const group=new T.Group(),mat=material(),tiles=new Map()
+export function stoneField(scene,relief,sunlight){
+ const group=new T.Group(),mat=material(relief,sunlight),tiles=new Map()
  group.name='loose stones';scene.add(group)
- let key='',queue=[],seen,checked=0
- function build(tile,w,ox,oy,density,height){
+ let key='',queue=[],seen,checked=0,eye
+ function candidates(tile){
+  const x0=tile.i*TILE,y0=tile.j*TILE,list=[]
+  for(let i=x0;i<x0+TILE;i++)for(let j=y0;j<y0+TILE;j++)list.push(...stonesOf(i,j))
+  return list
+ }
+ function build(tile,w,density,height){
   const list=[]
-  const x0=tile.i*TILE,y0=tile.j*TILE
-  for(let i=Math.floor(x0);i<x0+TILE;i++)for(let j=Math.floor(y0);j<y0+TILE;j++)for(const s of stonesOf(i,j)){
-   if(s.x<x0||s.y<y0||s.x>=x0+TILE||s.y>=y0+TILE)continue
-   const d=Math.hypot(s.x-ox,s.y-oy)
-   if(d>REACH||s.d<smallestAt(d,density))continue
+  for(const s of tile.candidates??=candidates(tile)){
+   const dx=s.x-eye.x,dy=s.y-eye.y,r2=dx*dx+dy*dy
+   if(!stoneScale(Math.sqrt(r2),s.d,density))continue
+   const z=height(s.x,s.y),d=Math.sqrt(r2+(z-eye.z)**2),scale=stoneScale(d,s.d,density)
+   if(scale<.04)continue
    if(gone(w,s.x,s.y)||covered(w,s.x,s.y))continue
-   list.push({...s,z:height(s.x,s.y),near:d})
+   list.push({...s,z,near:d,d:s.d*scale})
   }
-  const {position,normal,color,parts}=stoneMesh(list)
+  const {position,normal,color,bed,parts}=stoneMesh(list,height)
   tile.parts=parts
   tile.mesh.visible=parts.length>0
   if(!parts.length)return
   const g=tile.mesh.geometry,next=(g.attributes.position?.version||0)+1
-  for(const [name,array] of Object.entries({position,normal,color})){
-   const a=new T.BufferAttribute(array,3);a.version=next
+  if(g.attributes.position)g.dispose()
+  for(const [name,array] of Object.entries({position,normal,color,bed})){
+   const a=new T.BufferAttribute(array,3,name==='bed');a.version=next
    g.setAttribute(name,a)
   }
   g.computeBoundingSphere()
@@ -195,17 +276,22 @@ export function stoneField(scene){
   if(hit)p.needsUpdate=true
  }
  // height: of the surface as it is drawn.
- function update(w,ox,oy,density,height,show=true){
+ function update(w,ox,oy,density,height,show=true,camera={x:ox,y:oy,z:height(ox,oy)}){
   group.visible=show&&density>1
   if(!group.visible)return
   const now=[ox,oy,density,w.terrain.impacts?.length||0,w.buildings?.length||0,w.habitats?.length||0,w.landers?.length||0,
    w.port?.x,w.port?.y,!!w.driver,w.winter?.towers.length||0,w.park?.units.length?w.rev:0].join()
-  if(now!==key){
+  // Keep the field under the observer, even when the inspection target
+  // is many tens of metres away. Build a complete wave before the next
+  // one. This also limits updates of the ray trees on a moving camera.
+  if(now!==key||!queue.length&&Math.hypot(camera.x-eye.x,camera.y-eye.y,camera.z-eye.z)>3){
    key=now
+   eye={x:camera.x,y:camera.y,z:camera.z}
+   const reach=density>2?REACH:.6*REACH
    const wanted=new Set()
-   for(let i=Math.floor((ox-REACH)/TILE);i<=Math.floor((ox+REACH)/TILE);i++)for(let j=Math.floor((oy-REACH)/TILE);j<=Math.floor((oy+REACH)/TILE);j++){
-    const x=Math.max(i*TILE,Math.min(ox,(i+1)*TILE)),y=Math.max(j*TILE,Math.min(oy,(j+1)*TILE))
-    if(Math.hypot(x-ox,y-oy)<REACH)wanted.add(i+','+j)
+   for(let i=Math.floor((eye.x-reach)/TILE);i<=Math.floor((eye.x+reach)/TILE);i++)for(let j=Math.floor((eye.y-reach)/TILE);j<=Math.floor((eye.y+reach)/TILE);j++){
+    const x=Math.max(i*TILE,Math.min(eye.x,(i+1)*TILE)),y=Math.max(j*TILE,Math.min(eye.y,(j+1)*TILE))
+    if(Math.hypot(x-eye.x,y-eye.y)<reach)wanted.add(i+','+j)
    }
    for(const [k,t] of tiles)if(!wanted.has(k)){group.remove(t.mesh);t.mesh.geometry.dispose();tiles.delete(k)}
    for(const k of wanted)if(!tiles.has(k)){
@@ -213,12 +299,19 @@ export function stoneField(scene){
     mesh.castShadow=mesh.receiveShadow=true;mesh.visible=false;mesh.matrixAutoUpdate=false
     group.add(mesh);tiles.set(k,{i,j,mesh,parts:[]})
    }
-   const far=t=>Math.hypot((t.i+.5)*TILE-ox,(t.j+.5)*TILE-oy)
+   const far=t=>Math.hypot((t.i+.5)*TILE-eye.x,(t.j+.5)*TILE-eye.y)
    queue=[...tiles.values()].sort((a,b)=>far(b)-far(a))
   }
-  // Nearest first, a few milliseconds in each frame.
+  // Keep the same set of visible tiles on fast and slow frames. The
+  // closest tiles include banks and the most detailed facets, so charge
+  // more of the fixed work budget to them.
   const start=performance.now()
-  while(queue.length&&performance.now()-start<4)build(queue.pop(),w,ox,oy,density,height)
+  for(let budget=6;queue.length&&budget>0;){
+   const tile=queue.pop()
+   const d=Math.hypot((tile.i+.5)*TILE-eye.x,(tile.j+.5)*TILE-eye.y)
+   budget-=d<18?6:d<30?3:1
+   build(tile,w,density,height)
+  }
   const rev=w.terrain.rev+'/'+w.terrain.trackRev
   if(rev!==seen&&start-checked>400){
    seen=rev;checked=start

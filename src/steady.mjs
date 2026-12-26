@@ -102,7 +102,9 @@ export function steady(renderer){
   aim(camera,W,H){
    clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
    const e=camera.projectionMatrix.elements,kept=[e[8],e[9]]
-   if(!last||last.W!==W||last.H!==H||last.far!==camera.far)index=0
+   // Use the same cut as ray-light. On a jump a foreground panel can be
+   // reprojected onto a completely different, formerly occluded surface.
+   if(!last||last.W!==W||last.H!==H||last.far!==camera.far||camera.position.distanceToSquared(last.eye)>9)index=0
    const [x,y]=offsets[index%PHASES]
    shift[0]=x;shift[1]=y
    // The sample taken for pixel p lies at p+(x,y) of the unshifted picture.
@@ -121,7 +123,7 @@ export function steady(renderer){
    if(last)uniforms.motion.value.multiplyMatrices(last.clip,clip.clone().invert())
    uniforms.past.value=kept[index&1].texture
    renderer.setRenderTarget(kept[~index&1]);blend.render(renderer)
-   last={clip:clip.clone(),W,H,far:camera.far}
+   last={clip:clip.clone(),W,H,far:camera.far,eye:camera.position.clone()}
    return kept[++index&1].texture
   }
  }

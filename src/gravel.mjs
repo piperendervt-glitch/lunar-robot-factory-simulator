@@ -1,4 +1,15 @@
 import {fineSoil} from './photo-soil.mjs'
+import * as T from 'three'
+import {reliefTile,SPAN,SIDE,LIMIT,STEP,probes,SLOPE_RMS,CLOD,FINE} from './soil-relief.mjs'
+
+export function soilTexture(){
+ const map=new T.DataTexture(reliefTile().data,SIDE,SIDE)
+ map.wrapS=map.wrapT=T.RepeatWrapping
+ map.magFilter=T.LinearFilter
+ map.minFilter=T.LinearMipMapLinearFilter
+ map.generateMipmaps=map.needsUpdate=true
+ return map
+}
 
 // World-locked optical relief. The vertex positions, ground picker and
 // collision field remain identical at every density and viewing distance.
@@ -14,45 +25,43 @@ export const rockRadius=(pitch,h)=>pitch*(minimum+spread*h*h)
 const field=rubbleBands.map(({pitch,fill,weight},i)=>
  `chips+=${weight}*grainPatch(g/${pitch},${fill},0.,footprint/${pitch});
   g=rotate*g+${i+3}.;`).join('\n')
-export const gravelShader=`
+export const horizonShader=`
+ uniform vec4 uSunSoil;
+ uniform sampler2D uRelief;
+ vec2 soilUV(vec2 p){
+  return (p+vec2(1.42,1.76)*sin(mat2(.061,.107,.137,-.043)*p))/${SPAN}.;
+ }
+ vec2 soilRay(vec2 p){
+  // Differentiate the warp, keeping even the oblique shadows aligned
+  // with the Sun in world space.
+  mat2 warp=mat2(.061,.107,.137,-.043);
+  return (uSunSoil.xy+vec2(1.42,1.76)*cos(warp*p)*(warp*uSunSoil.xy))/${SPAN}.;
+ }
+ float horizonDisc(vec2 p,vec2 stepUV,float h,float incidence,float lod,float width){
+  // Compare heights in metres. A pixel has a finite range of receiver
+  // heights even when the Sun is a point. Project that half-width onto
+  // each blocker, then retain the most occluded fraction of the disc.
+  float r=max(.00001,uSunSoil.w+.007*lod);
+  float halfHeight=${.5*SLOPE_RMS}*width;
+  float horizon=-1.;
+  ${probes.map(d=>`horizon=max(horizon,((textureLod(uRelief,p+stepUV*${d},lod).r-h)*${2*LIMIT}-incidence*${d})/(r*${d}+halfHeight));`).join('\n  ')}
+  float f=clamp(-horizon,-1.,1.);
+  return (acos(-f)+f*sqrt(max(0.,1.-f*f)))*.318309886;
+ }
+`
+export const gravelShader=horizonShader+`
  uniform vec3 uDetail;
+ // Gaussian Smith masking, using the usual rational fit of Lambda.
+ float smith(float rise,float rms){
+  float a=max(0.,rise)/(${Math.SQRT2}*rms);
+  return a>=1.6?1.:(3.535*a+2.181*a*a)/(1.+2.276*a+2.577*a*a);
+ }
  float seedAt(vec2 x){
   vec3 p=fract(x.xyx*vec3(.1031,.1030,.0973));
   p+=dot(p,p.yzx+33.33);
   return fract((p.x+p.y)*p.z);
  }
  ${fineSoil}
- // Invented, world-locked subpixel relief for the polar survey. Shading
- // only: never displace a measured skyline or cast a new terrain shadow.
- vec3 erodedBowl(vec2 p,float fill,float blur){
-  vec2 cell=floor(p);
-  float seed=seedAt(cell);
-  vec2 jitter=vec2(seedAt(cell+11.),seedAt(cell+37.))-.5;
-  // Many small, few large.
-  float radius=.045+.26*seed*seed*seed;
-  vec2 q=(fract(p)-.5-jitter*(1.-3.2*radius))/radius;
-  q.y*=1.+.22*jitter.x;
-  float r=length(q);
-  float show=step(1.-fill,seedAt(cell-23.))*(1.-smoothstep(1.15,1.55,r))*
-    (1.-smoothstep(.13,.68,blur/radius));
-  // Small impacts wear a crater down for as long as it exists. Most are old:
-  // a shallow dish with no rim. Only a few still have a sharp edge.
-  float fresh=seedAt(cell+71.);
-  fresh*=fresh*fresh*fresh;
-  // A bowl up to its crest, then a blanket of thrown-out soil that thins out.
-  float rim=smoothstep(.62,1.02,r);
-  vec3 sharp=vec3(q*mix(-.95,.6*exp(-3.*max(0.,r-.95)),rim),.2*rim*exp(-3.*max(0.,r-.95))-.1);
-  vec3 worn=vec3(-.34*q*exp(-2.4*r*r),-.03*(1.-r));
-  return mix(worn,sharp,fresh)*show;
- }
- // Gentle undulation: the slope of a smooth surface through random heights.
- vec2 swell(vec2 p){
-  vec2 k=floor(p),s=fract(p),t=s*s*(3.-2.*s);
-  vec2 a=vec2(seedAt(k),seedAt(k+vec2(1.,0.)));
-  vec2 b=vec2(seedAt(k+vec2(0.,1.)),seedAt(k+1.));
-  vec2 row=mix(a,b,t.y);
-  return 6.*s*(1.-s)*vec2(row.x-row.y,mix(a.x-b.x,a.y-b.y,t.x));
- }
  // One irregular grain or eroded pit per selected cell. Its rim and the
  // occluded soil directly below a pebble both survive in indirect light.
  vec3 grainPatch(vec2 p,float density,float pits,float blur){
@@ -84,40 +93,42 @@ export const gravelShader=`
  }
 `
 export const surfaceDetail=`
- float footprint=length(fwidth(vWorld.xy));
- float nearby=1.-smoothstep(.04,.14,footprint*14./uDetail.y);
+ vec2 pixel=fwidth(vWorld.xy);
+ float footprint=length(pixel);
+ // A grazing footprint is long and narrow. Retain cross-track detail.
+ float width=sqrt(max(1.e-12,abs(dFdx(vWorld.x)*dFdy(vWorld.y)-dFdy(vWorld.x)*dFdx(vWorld.y))));
+ float nearby=(1.-smoothstep(.026,.097,width*14./uDetail.y))*step(.01,uDetail.x);
+ float soilSun=1.,soilReturn=1.;
+ float clodHeight=0.;
  vec3 grit=vec3(0.);
- if(nearby>0.&&uDetail.x>0.&&!paved){
+ const mat2 across=mat2(.8,-.6,.6,.8);
+ if(nearby>0.&&!paved){
   vec2 p=vWorld.xy;
   float density=uDetail.x;
   float cut=4.*moved*(1.-moved);
   float loose=1.-.82*tr;
-  const mat2 across=mat2(.8,-.6,.6,.8);
-  grit+=grainPatch(p*2.1,.14*density,1.,footprint*2.1)*loose;
-  // Crumbs and pebbles of several sizes on lattices that never line up.
-  grit+=.8*grainPatch(across*p*4.7+.3,min(.4,(.03*step(density,.9)+.1*cut)*density),0.,footprint*4.7)*loose;
-  grit+=grainPatch(p*13.7,min(.8,(.05+.2*cut)*density),0.,footprint*13.7)*loose;
-  grit+=.8*grainPatch(across*across*p*29.3+.7,min(.8,(.08+.2*cut)*density),0.,footprint*29.3)*loose;
-  grit+=.7*grainPatch(across*p*59.1,.17*density,0.,footprint*59.1);
+  // Clods on broken edges and several grades of fines. The compacted
+  // bottom of a tyre mark retains dust, but loses the loose pebbles.
+  grit+=.72*grainPatch(across*p*4.7+.3,min(.4,(.03*step(density,.9)+.1*cut)*density),0.,width*4.7)*loose;
+  grit+=.9*grainPatch(p*13.7,min(.8,(.08+.2*cut)*density),0.,width*13.7)*loose;
+  grit+=.8*grainPatch(across*across*p*29.3+.7,min(.8,(.15+.2*cut)*density),0.,width*29.3)*loose;
+  grit+=.7*grainPatch(across*p*59.1,.28*density,0.,width*59.1);
+  vec4 clods=textureLod(uRelief,across*p/2.73,max(0.,log2(width*375.)));
+  vec4 fines=textureLod(uRelief,across*across*p/.691,max(0.,log2(width*1482.)));
+  // Sub-texel receiver height. These smaller clods break up the edges
+  // of bigger shadows. Bound their total contribution to 0.76 mm.
+  clodHeight=nearby*(${CLOD}*(clods.r-.5)+${FINE}*(fines.r-.5));
+  grit.xy+=loose*(.74*(clods.gb-.5)*across+.47*(fines.gb-.5)*across*across);
+  grit.z+=((clods.a-.5)+(fines.a-.5))*(.85+.52*cut);
   #ifdef PHOTO_RELIEF
-   const mat2 turn=mat2(.8,-.6,.6,.8);
-   vec3 sand=finesAt(p,.0025,footprint);
-   vec3 crumbs=finesAt(turn*p,.008,footprint);
-   // Height range of 1.5 percent of the pitch: packed fines with a low Sun
-   // almost along them. Cancel the final grit gain.
-   grit.xy+=(.015/.34)*loose*(sand.xy+crumbs.xy*turn);
-   grit.z+=sand.z*(.28+.38*cut);
-  #else
-   float speck=seedAt(floor(p*400.))-.5;
-   grit.z+=speck*(.28+.38*cut)*(1.-smoothstep(.003,.012,footprint));
+   vec3 sand=finesAt(p,.0025,width);
+   vec3 crumbs=finesAt(across*p,.008,width);
+   grit.xy+=.075*loose*(sand.xy+crumbs.xy*across);
+   grit.z+=sand.z*(.59+.38*cut)+.46*crumbs.z;
   #endif
   vec3 tread=imprint(p,tr,footprint);
   grit.z+=tread.z;
   tg+=tread.xy*(nearby/.018);
-  // Ripples from a hand to a stride across, turned against one another.
-  grit.xy+=loose*(.12*swell(p/.09)*(1.-smoothstep(.2,.8,footprint/.09))
-    +.13*swell(across*p/.31)*(1.-smoothstep(.2,.8,footprint/.31))
-    +.12*(swell(across*across*p/.83)*(1.-smoothstep(.2,.8,footprint/.83))));
   grit*=nearby;
   diffuseColor.rgb*=max(.24,1.+grit.z);
   roughnessFactor=clamp(1.-abs(grit.z)*.24,.7,1.);
@@ -125,35 +136,50 @@ export const surfaceDetail=`
 `
 export const surveyDetail=`
  if(!paved){
-  // Rock chips and crater slopes are fixed in world coordinates. Only
-  // their screen-space footprint determines the unresolved fraction.
-  mat2 rotate=mat2(.8,-.6,.6,.8);
+  mat2 rotate=across;
   vec2 g=rotate*vWorld.xy;
-  vec3 middle=.78*erodedBowl(g/7.4,.5,footprint/7.4)
-    +.54*erodedBowl((g+3.2)/2.6,.5,footprint/2.6);
-  middle.xy+=.11*swell(g/1.7)*(1.-smoothstep(.2,.8,footprint/1.7))
-    +.1*swell(rotate*g/6.1)*(1.-smoothstep(.2,.8,footprint/6.1))
-    +.09*swell(g/23.7+.4)*(1.-smoothstep(.2,.8,footprint/23.7));
   vec3 chips=vec3(0.);
-  ${field}
-  // Where stones stand on the ground, no pictures of stones beside them.
-  middle+=chips*(uDetail.x>.9?smoothstep(32.,46.,distance(vWorld.xy,uOrigin)):1.);
+  if(width<.3){
+   ${field}
+  }
   float substrate=(1.-.82*tr)*(1.-.85*moved);
-  // The slopes a 1 degree Sun picks out are gentle: about 3 degrees between
-  // neighbouring hollows. Steeper ones turn half of the ground black.
-  grit.xy+=.3*middle.xy*substrate;
-  diffuseColor.rgb*=max(.24,1.+middle.z*substrate);
-  vec2 p=rotate*vWorld.xy;
-  vec2 a=readGround(normalMap,p/419.).rg-.5;
-  p+=a*12.;
-  vec3 relief=erodedBowl(p/186.,.42,footprint/186.);
-  p=rotate*p+17.;
-  relief+=.84*erodedBowl(p/71.,.45,footprint/71.);
-  relief+=.66*erodedBowl((rotate*p)/23.,.5,footprint/23.);
-  // Break the repeated fine-ground tile at kilometre scales. The two
-  // larger slopes remain mip-filtered during both zoom and camera pans.
-  vec2 b=readGround(normalMap,(rotate*p)/133.).rg-.5;
-  grit.xy+=substrate*(.22*relief.xy+.29*a+.18*b);
-  diffuseColor.rgb*=max(.24,1.+substrate*(relief.z-.26*length(a)+.32*b.y));
+  vec2 p=vWorld.xy;
+  vec2 uv=soilUV(p);
+  float lod=max(0.,log2(width/${STEP}));
+  vec4 reg=textureLod(uRelief,uv,lod);
+  vec3 plane=inverseTransformDirection(normalize(vNormal),viewMatrix);
+  float incidence=dot(plane,uSunSoil.xyz)/max(.2,plane.z);
+  // The geometric slope and macroscopic casters are already present.
+  // Walk just the residual above their local tangent plane.
+  float detail=(1.-smoothstep(.0,.064,width))*step(.5,uDetail.x);
+  // At very shallow incidence a single pixel straddles many lit and
+  // hidden facets. Integrate that fraction before applying the film curve.
+  detail*=1.-.8*smoothstep(.003,.024,width)*(1.-smoothstep(.005,.024,incidence));
+  float visible=smith(incidence,mix(.001,${SLOPE_RMS},substrate));
+  if(detail>0.&&incidence<.3&&uSunSoil.z>-.05){
+   float horizon=horizonDisc(uv,soilRay(p),reg.r+clodHeight,incidence/substrate,lod,width);
+   visible=mix(visible,horizon,detail);
+  }
+  soilSun=mix(1.,visible,substrate);
+  // At survey scale unresolvable craters affect the scattering of a
+  // patch, not its silhouette. Different rotations separate the scales.
+  vec4 hill=textureLod(uRelief,across*p/187.+.23,max(0.,lod-3.55));
+  vec4 scar=textureLod(uRelief,across*across*p/1271.+.51,max(0.,lod-6.31));
+  vec2 bedding=(hill.gb-.5)*across;
+  vec2 facets=(scar.gb-.5)*across*across;
+  vec2 slope=.46*(reg.gb-.5)+.28*bedding+.34*facets;
+  grit.xy+=substrate*(slope/.34+chips.xy*.17);
+  float face=dot(slope+.014*tg,uSunSoil.xy);
+  soilReturn=clamp(1.+14.*face+.8*(reg.r-.5)+.5*(hill.r-.5)-.2*tr,.32,2.15);
+  float distant=smoothstep(.06,1.1,width);
+  // Unresolved shadowing on inclined facets. The projected cover
+  // approaches Smith's mean as the last slopes average to zero.
+  float facing=dot(bedding+facets,uSunSoil.xy);
+  float localCover=smith(incidence+.66*facing,${SLOPE_RMS});
+  soilSun=mix(soilSun,localCover,distant*substrate);
+  float dust=clamp(1.+5.*facing+1.1*(scar.r-.5),.32,1.4);
+  diffuseColor.rgb*=mix(1.,dust,distant);
+  diffuseColor.rgb*=max(.32,1.+substrate*(.68*(reg.a-.5)+.5*(hill.a-.5)
+   +(.38+1.65*distant)*(scar.a-.5)+.6*chips.z));
  }
 `
