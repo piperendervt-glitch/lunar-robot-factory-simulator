@@ -36,6 +36,8 @@ import {pressureChanges} from './sim-bridge.mjs'
 import {ejectaSample} from './impact.mjs'
 import {pack as packGeometry,scoopAt,boomAt,updateNormals} from './assemblies.mjs'
 import {surfaces} from './surface.mjs'
+import {scanSet,scanLevel} from './scan-assets.mjs'
+import {prepareRocks} from './scan-rocks.mjs'
 import {attachCharts,retainPose} from './surface-chart.mjs'
 import {useFinish,scuff,settledDust} from './microstructure.mjs'
 import {stain as deposit,DESCENT_JETS,trailingAxle,onGarageFloor,supplyRing,scour,EJECTA} from './deposition.mjs'
@@ -208,7 +210,7 @@ import {terrainMesh,N,putHeight,drawnHeight,ringHeight,faceNormals} from './grou
 import {stoneField} from './stones.mjs'
 import {rayDevice,RayScene,probe} from './ray-trace.mjs'
 import {opaque} from './ray-scene.mjs'
-import {distantRelief,surveyNormals,terrainSurvey} from './winter-relief.mjs'
+import {distantRelief,surveyNormals,terrainSurvey,surveySchedule} from './winter-relief.mjs'
 import {winterView} from './winter-view.mjs'
 import {parkView} from './park-view.mjs'
 import {heavyView,chassisPose} from './heavy-view.mjs'
@@ -373,19 +375,20 @@ function landscape(s,grade){
  const drawn=(x,y)=>Math.max(Math.abs(x-ox),Math.abs(y-oy))<=48?
   drawnHeight(p,x-ox,y-oy,!!grade):support(x,y,surfaceHeight(x,y))
  let field=null,version,edited=new Set(),craters=0,workRev=0
- function reshape(w,goal,density,wide,eye,soft,enhanced){
+ function reshape(w,goal,density,wide,eye,soft,enhanced,lens,headset=false){
   photoFlag(groundMat,'PHOTO_TILES',!!(enhanced&&soilReady&&layers.value))
+  photoFlag(groundMat,'BROAD_BANKS',!!(lens&&w.treads))
   photoFlag(stones.material,'PHOTO_TILES',!!groundMat.defines.PHOTO_TILES)
   sunlight.value.set(w.sun.x,w.sun.y,w.sun.z,soft===false?0:solarSpread)
-  shape(w,goal,density,wide)
-  stones.update(w,ox,oy,density,drawn,true,eye)
+  shape(w,goal,density,wide,!!(lens&&w.treads),headset)
+  stones.update(w,ox,oy,density,drawn,true,eye,lens)
   fragments(eye,density,drawn,w.terrain)
  }
- function shape(w,goal,density,wide){
-  const far=Math.max(Math.abs(goal.x-ox),Math.abs(goal.y-oy)),x=Math.round(goal.x/10)*10,y=Math.round(goal.y/10)*10
-  const next=far>6?survey(x,y,w,far>11):null
+ const shift=surveySchedule(survey,distant)
+ function shape(w,goal,density,wide,roadDetail,headset){
+  const next=shift(w,ox,oy,goal,wide,headset)
   if(next){
-   centre(x,y,next)
+   centre(next.x,next.y,next)
    field=null;edited.clear()
   }
   distant(wide,ox,oy,w)
@@ -395,9 +398,9 @@ function landscape(s,grade){
   const pad=w.port
   padUniform.value.set(pad.x,pad.y,pad.tiles*(pad.damage?-1:1),SERVICE.tile)
   const source=w.terrain.pressure
-  prints.update(source,goal,density,w,!!groundMat.defines.PHOTO_TILES)
+  prints.update(source,goal,density,w,roadDetail||!!groundMat.defines.PHOTO_TILES,headset)
   marks.update(w.terrain,ox,oy,pressureChanges.get(source))
-  const surface=site.begin(w,ox,oy,pressureChanges.get(source),!!next)
+  const surface=site.begin(w,ox,oy,pressureChanges.get(source),!!next,headset)
   const same=field===w.terrain&&version===field.rev
   if(same&&!surface.full&&!surface.dirty.size)return
   const hits=w.terrain.impacts?.length||0
@@ -455,6 +458,7 @@ function landscape(s,grade){
   if(!dirty.size)return
   const n=g.attributes.normal
   for(const i of dirty){
+   if(headset&&next&&!disturbed.getX(i))continue
    const nx=(p.getZ(i-1)-p.getZ(i+1))/(p.getX(i+1)-p.getX(i-1))
    const ny=(p.getZ(i+N)-p.getZ(i-N))/(p.getY(i-N)-p.getY(i+N)),len=Math.hypot(nx,ny,1)
    n.setXYZ(i,nx/len,ny/len,1/len)
@@ -468,7 +472,7 @@ function landscape(s,grade){
  const earth=distantEarth(1000*Math.tan(.95*pi/180))
  put(earth)
  const support=(x,y,z)=>ringHeight(p,terrain.children[0]?.geometry.attributes.position,x-ox,y-oy,z,!!grade)
- return {terrain,earth,reshape,contact,nearDetail,basin,support,busy:stones.busy}
+ return {terrain,earth,reshape,contact,nearDetail,basin,support,busy:stones.busy,stoneMaterial:stones.material}
 }
 export function view(canvas){
  let seed=554;const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
@@ -481,7 +485,7 @@ export function view(canvas){
  cam.up.set(0,0,1);scene.background=new T.Color(0)
  if(__QA__)globalThis.rtScene={renderer,scene,cam,T,rayDevice,RayScene,probe,opaque}
  const suitView=helmetView(scene,renderer)
- const {terrain,earth,reshape,contact,nearDetail,basin,support}=landscape(scene)
+ const {terrain,earth,reshape,contact,nearDetail,basin,support,stoneMaterial}=landscape(scene)
  let prepare,lighting,warm,goggles=false
  // Drawing for a headset, or getting its programs ready beforehand.
  const headed=()=>goggles||renderer.xr.isPresenting
@@ -509,6 +513,8 @@ export function view(canvas){
  const layer=new T.Plane(V(0,0,-1),0)
  renderer.localClippingEnabled=true
  const hardware=surfaces(uGlow,layer,renderer)
+ const scans=scanSet(renderer)
+ let scanQueued=false,scanPending=false
  const {metal,bind,assembly,enable,detail,build,wirePrint,prepareMaps}=hardware
  let weather=false,qaSpin=0,inspection=0
  const optics={weather:()=>weather,...(__QA__?{dustView:()=>inspection}:{})}
@@ -1289,17 +1295,38 @@ export function view(canvas){
   for(;n<streams.length;n++)streams[n].visible=false
  }
  let soilReady=false
- let flight,expedition
+ let flight,expedition,launchLinks,tileLinks
+ // The soil worker can finish just after the first landing image. Link
+ // the two fine relief variants against the title's actual surface lights
+ // without waiting for those images or blocking the next moving frame.
+ function primeTerrain(){
+  const materials=[terrain.material,stoneMaterial]
+  if(tileLinks||materials[0].defines.PHOTO_TILES||!renderer.extensions.has('KHR_parallel_shader_compile'))return
+  for(const m of materials)photoFlag(m,'PHOTO_TILES',true)
+  try{
+   detector.prime(scene,cam,materials.map(m=>new T.Mesh(terrain.geometry,m)))
+   tileLinks=materials.map(m=>renderer.properties.get(m).currentProgram)
+  }finally{
+   for(const m of materials)photoFlag(m,'PHOTO_TILES',false)
+  }
+ }
  // On a parallel driver, submit the flight shaders while the player
  // reads the title screen. The regular draw path can take over as soon
  // as it needs them. No clock, world, exposure or audio is advanced.
  function primeFlight(){
+  if(launchLinks){
+   if(launchLinks.some(p=>p.program&&!p.isReady()))return false
+   launchLinks=null
+  }
   if(flight||!fleet[0]||!renderer.extensions.has('KHR_parallel_shader_compile'))return
+  const first=renderer.info.programs.length
   flight=flightView(scene.environment,stars.sky)
   const rover=fleet[0].o
   flight.payload.add(base,rover)
   try{detector.prime(flight.scene,flight.camera)}
   finally{scene.add(base,rover)}
+  launchLinks=renderer.info.programs.slice(first)
+  return !launchLinks.length
  }
  function expose(world,camera,light,rotation,dt,u,viewport,settings=lighting){
   if(prepare){
@@ -2148,7 +2175,10 @@ export function view(canvas){
   // separation of a PV coating and its backing. Keep the original near
   // plane on all fixed optics, during landing and for close inspection.
   cam.near=land&&!fixed?clamp(dist/72,.047,.36):.047
-  reshape(w,land?goal:{x:0,y:0},density,wide,cam.position,u.graphics?.soft,detailedSurface)
+  if(tileLinks?.length&&tileLinks.every(p=>!p?.program||p.isReady()))tileLinks=[]
+  const waiting=tileLinks?.length&&!prepare&&!warm&&!u.manual&&graphics?.level==='high'
+  reshape(w,land?goal:{x:0,y:0},density,wide,cam.position,u.graphics?.soft,detailedSurface&&!waiting,
+   detailedSurface&&!headed()?cam:null)
   drawLines(land?w:null,land&&!fixed&&!u.clean?u.linePreview:null,cam.position,road)
   drawPark(land?w:null,cam.position,road,direction,density,workers,fleet)
   drawHeavy(land?w:null,cam.position,road,density,particleShare,dust.material,fleet)
@@ -2248,8 +2278,22 @@ export function view(canvas){
     expose(scene,eye,direction,rotation,viewport?dt/2:dt,u,viewport)
     if(!prepare&&!warm)u.helmet.debug?.draw(renderer,scene,w,eye,viewport)
    })
-   else expose(scene,cam,direction,rotation,dt,u)
+   else{
+    expose(scene,cam,direction,rotation,dt,u)
+    if(u.homeScene&&!prepare&&!warm&&!u.manual&&graphics?.level==='high')primeTerrain()
+   }
   })
+  // A preview, geometry collection or an offscreen dry run is not the
+  // first playable image. Hand the completed picture to the compositor
+  // before starting either decoder. The tour has its own entry point.
+  if(!scanQueued&&!u.homeScene&&!prepare&&!warm&&!headed()&&!u.offline&&scanLevel(graphics)){
+   scanQueued=true
+   requestAnimationFrame(()=>{
+    if(renderer.xr.isPresenting){scanQueued=false;return}
+    scanPending=true
+    Promise.all([scans.prepare(),prepareRocks(renderer)]).finally(()=>{scanPending=false})
+   })
+  }
   // The faceted ridge at the cutting edge needs a separate program.
   // Submit it alongside the tray and falling soil while looking around.
   // Compile against the surface lights without drawing a fictitious load.
@@ -2367,6 +2411,7 @@ export function view(canvas){
    }})
  }
  return {draw,primeFlight,prepareGraphics,excursion,rays:detector.rays.state,setAnimationLoop:remote.setAnimationLoop,startXR:remote.startXR,endXR:remote.endXR,
+  get surfacePending(){return scanPending||!!tileLinks?.length},
   buildRay(x,y,yard){
    const frame=yard==null?base:decks.get(yard)
    if(remoteActive||!frame)return null

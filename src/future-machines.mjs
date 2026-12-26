@@ -450,10 +450,10 @@ function batch(root,kit,name,sites,draw){
   return levels[l]
  }
  let first=0
- return (eye,g,start=0)=>{
+ return (eye,g,start=0,lod=1)=>{
   let changed=start!==first
   first=start
-  const scale=g.density===3?1.3:g.density===2?1:.61
+  const scale=(g.density===3?1.3:g.density===2?1:.61)/lod
   for(let i=start;i<sites.length;i++){
    const m=sites[i],d=hypot(eye.x-m.x,eye.y-m.y,eye.z-m.z)
    const l=d<32*scale&&g.density>1?2:d<139*scale?1:0
@@ -500,10 +500,10 @@ function roverFleet(root,kit,plan){
   unit.add(body)
   return levels[l]=body
  }
- return (eye,frame,g)=>{
+ return (eye,frame,g,lod=1)=>{
   const p=roverAt(plan,(frame.elapsed??rideDuration())-rideDuration())
   unit.visible=p.s>0
-  docked(eye,g,+unit.visible)
+  docked(eye,g,+unit.visible,lod)
   if(unit.position.y!==p.y){
    unit.position.set(p.x,p.y,p.z-depth)
    windows.setMatrixAt(0,pose.setPosition(unit.position))
@@ -511,7 +511,7 @@ function roverFleet(root,kit,plan){
    windows.computeBoundingSphere()
   }
   if(!unit.visible)return
-  const scale=g.density===3?1.3:g.density===2?1:.61
+  const scale=(g.density===3?1.3:g.density===2?1:.61)/lod
   const d=hypot(eye.x-p.x,eye.y-p.y,eye.z-p.z)
   const body=rollingCabin(d<32*scale&&g.density>1?2:d<139*scale?1:0)
   for(const model of levels)if(model)model.visible=model===body
@@ -552,9 +552,9 @@ export function machines(plan,kit){
    lift.quaternion.copy(falls.quaternion)
   })
  }
- return {root,update(eye,frame,g){
-  for(const apply of update)apply(eye,g)
-  rovers?.(eye,frame,g)
+ return {root,update(eye,frame,g,lod=1){
+  for(const apply of update)apply(eye,g,0,lod)
+  rovers?.(eye,frame,g,lod)
   for(const apply of hoists)apply(frame.time)
  }}
 }

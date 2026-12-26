@@ -725,7 +725,7 @@ function canMeasure(now){
  if(!pacer.measuring)return true
  if(inFlight()||preparingFlight)return false
  firstSurface??=now
- return soilReady||now-firstSurface>4000
+ return soilReady&&!stage.surfacePending||now-firstSurface>4000
 }
 if(!stage.fallback&&!manual&&!savedGraphics)measureGraphics()
 const display={
@@ -4735,6 +4735,12 @@ function loop(now){
  if(preparingFlight==='paint'){
   // Paint the controls and the preparation message before shader compilation.
   preparingFlight=true
+  if(!stage.setAnimationLoop)requestAnimationFrame(loop)
+  return
+ }
+ // The opening may still be linking when the landing is selected.
+ // Keep its controls responsive. Skipping cancels this wait immediately.
+ if(preparingFlight&&!modal&&!document.hidden&&stage.primeFlight?.()===false){
   if(!stage.setAnimationLoop)requestAnimationFrame(loop)
   return
  }

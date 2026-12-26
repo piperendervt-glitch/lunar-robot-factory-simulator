@@ -169,10 +169,10 @@ export function haul(plan,kit){
  pump.position.set(x,y,z)
  root.add(pump)
  let high
- function update(eye,frame,g){
+ function update(eye,frame,g,lod=1){
   const p=truckAt(plan,(frame.elapsed??rideDuration())-rideDuration())
   const d=hypot(eye.x-p.x,eye.y-p.y,eye.z-p.z)
-  const fine=g.density>0&&d<(high?.visible?150:126)
+  const fine=g.density>0&&d*lod<(high?.visible?150:126)
   if(fine&&!high){high=kit.mesh(()=>tanker(true));body.add(high)}
   low.visible=!fine
   if(high)high.visible=fine

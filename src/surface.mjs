@@ -188,6 +188,8 @@ function paintMaterial(glow,enable,sets,key,clip,finish,tune){
   solarShader(sh)
   localLight(sh,material)
   workLight?.compile(sh)
+  // Only the common metal can also carry the heavy machinery flag.
+  finish?.scan(sh,key==='tour-metal',!!workLight)
   tune?.(sh)
  }
  // New assemblies can enter after selecting a display preset.

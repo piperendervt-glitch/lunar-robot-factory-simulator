@@ -10,21 +10,27 @@ import {MOON,wheel,clamp} from './physics.mjs'
 import {weatherVertices} from './weather-vertices.mjs'
 import {access} from './future-vehicle-visibility.mjs'
 
-const pi=Math.PI,graphite='242d38',pad='615746',paint=['d4d6d6',white,'e0dfdb']
-const ivory='f0d8a4',amber='c16a32',resin='d48142',web='c49b60',strap='7d4b2b',gold='e8aa42'
+const pi=Math.PI,graphite='242d38',pad='737674',paint=['d4d6d6',white,'e0dfdb']
+const ivory='bdb8ab',copper='9d6233',liner='705239',web='74746f',strap='565754',gold='e8aa42'
+const cover='656c6c',boss='545957',zinc='727675',grate='55595b',weld='a39f92'
+const canvas='c6bfae',binding='414443',bend='bdb8aa'
 // These coatings are specific to the unpressurised shuttle. Keep the
 // shop's global stock codes and the crew's materials unchanged.
 const finishes=new Map()
 const key=(r,g,b)=>(Math.round(255*r)<<16)|(Math.round(255*g)<<8)|Math.round(255*b)
 for(const [hex,id,metal,rough] of [
- [ivory,6,.025,.59],[amber,11,.035,.37],[resin,11,.025,.43],
- [web,10,0,.81],[strap,10,0,.73],[pad,10,0,.77]
+ [copper,17,.57,.335],[liner,17,.21,.68],
+ [cover,18,.89,.41],[boss,18,.82,.54],
+ [web,19,0,.85],[strap,19,0,.8],[binding,19,0,.82],[pad,10,0,.77],[canvas,10,0,.78],
+ [ivory,21,.08,.49],[bend,21,.08,.49],[zinc,22,.78,.53],[grate,23,.72,.6],[weld,23,.36,.59]
 ]){
  const channels=hex.match(/../g).map(q=>(parseInt(q,16)/255)**2.17)
- finishes.set(key(...channels),{id,metal,rough})
+ finishes.set(key(...channels),{hex,id,metal,rough})
 }
 const radius=.55,tread=.4,mass=1500
-const floor=[.72,.92],stations=[[.43,.485], [.43,-.485],[-1.09,-.485],[-1.09,.485]]
+// Stagger the driver towards the port rail, leaving the fixed rear eye
+// a clearer line along the aisle. The steering column stays on the dash.
+const floor=[.72,.92],stations=[[.213,.548],[.43,-.485],[-1.09,-.485],[-1.09,.485]]
 const axles=both.flatMap(s=>both.map(d=>[1.55*s,1.075*d,radius]))
 const contact=wheel(mass*MOON.g/axles.length,0,2*radius,tread)
 export const carSpec={
@@ -61,11 +67,42 @@ function runningGear(spec,fine){
  }
  // Polished motor cap. Its turned shoulder protects the drive bolts,
  // leaving the dark woven rim and the ends of the spokes exposed.
- lathe([[.185,.279],[.203,.277],[.215,.268],[.224,.241],[.226,.212],
-  [.221,.201],[.221,.167],[.232,.142],[.236,.107],[.237,.044],[.237,0]],'909695',fine?48:32)
+ const lip=[[.185,.279],[.208,.277],[.219,.269],[.229,.248],[.232,.233],[.231,.218]]
+ const dome=[[.222,.161],[.225,.154],[.234,.144],[.241,.119],[.243,.09],[.234,.048],[.231,0]]
  if(fine){
-  lathe([[.223,.231],[.229,.227],[.226,.221]],rim,40)
-  for(let i=0;i<8;i++)group([0,0,0],i*pi/4,()=>C(.188,0,.224,.009,.011,dark,6))
+  lathe(lip,cover,52)
+  lathe([lip.at(-1),[.221,.211],[.218,.202],[.218,.167],dome[0]],boss,52)
+  lathe(dome,cover,52)
+  lathe([[.228,.244],[.234,.24],[.233,.236],[.231,.235]],boss,52)
+  for(let i=0;i<8;i++)group([0,0,0],i*pi/4,()=>{
+   C(.188,0,.22,.016,.005,boss,10)
+   C(.188,0,.225,.011,.009,dark,6,.001)
+   C(.188,0,.23,.005,.001,seal,6)
+  })
+ }else lathe([lip[0],lip[1],lip[2],lip[4],[.218,.205],[.218,.167],dome[2],dome[4],dome[6]],cover,32)
+}
+
+// The rolled margin of the guard curves across its width as well as
+// around the tyre. Share shading normals on the uninterrupted skin only,
+// keeping the folded return, screw heads and inset motor seal sharp.
+function roundSkin(g,stock){
+ const {position:p,normal:n,color:c}=g.attributes
+ const sums=new Map(),corners=[]
+ for(let i=0;i<p.count;i+=3){
+  const code=finishes.get(key(c.getX(i),c.getY(i),c.getZ(i)))?.hex
+  if(!stock.includes(code))continue
+  for(let j=i;j<i+3;j++){
+   const k=Math.round(p.getX(j)*10000)+65536*(Math.round(p.getY(j)*10000)+65536*Math.round(p.getZ(j)*10000))
+   let v=sums.get(k)
+   if(!v)sums.set(k,v=new T.Vector3())
+   v.x+=n.getX(j);v.y+=n.getY(j);v.z+=n.getZ(j)
+   corners.push(j,v)
+  }
+ }
+ for(const v of sums.values())v.normalize()
+ for(let j=0;j<corners.length;j+=2){
+  const v=corners[j+1]
+  n.setXYZ(corners[j],v.x,v.y,v.z)
  }
 }
 
@@ -82,45 +119,105 @@ function exposure(g,radius,service){
   if(radius){
    const r=Math.hypot(x,y),edge=r/radius
    if(edge>1)p.setXYZ(i,x/edge,y/edge,z)
-   const outward=Math.abs(normal.getZ(i))
-   const tooth=clamp((edge-.944)*20)*(1-outward)
-   const cap=r<.281&&z>.178
-   finish.setX(i,(finish.getX(i)&~31)|16)
-   if(cap){
-    surf.setXY(i,.91,.44)
-    deposit=.008;polish=0
+   if(tint?.id===18){
+    const rim=clamp((r-.226)/.052),seal=clamp(1-Math.abs(r-.186)/.04)
+    deposit=.087+.68*rim+.34*seal+.18*clamp((.226-z)*80)
+    polish=0
    }else{
+    finish.setX(i,(finish.getX(i)&~31)|20)
     // Only the narrow chevron crowns scuff against the ground. Fines
     // accumulate in the lower recesses between them. Applying tread
     // wear to the side wire turns the whole tyre into a mirror.
-    polish=.13*tooth
-    const wire=.006+.009*color.getX(i)+tooth*.016
+    const radial=(normal.getX(i)*x+normal.getY(i)*y)/Math.max(.001,r)
+    const tooth=clamp((edge-.98)*60)*clamp(3*radial)
+    const screen=clamp((z-.189)*87)*clamp((.517-r)*70)
+    polish=.65*tooth
+    const wire=.009+.02*color.getX(i)+tooth*.077
     color.setXYZ(i,wire,wire*.99,wire*.95)
-    surf.setXY(i,.69,.82)
-    deposit=.009+.044*tooth+.227*clamp((edge-.866)*15)*(1-tooth)*(1-outward)
+    surf.setXY(i,.69,.79-.33*tooth)
+    deposit=(.54+.31*clamp((edge-.816)*9)+.11*clamp(-radial))*(1-.83*tooth)
+    deposit+=screen*(.21+.18*clamp((r-.408)*11)-deposit)
    }
   }else{
-   const fender=tint?.id===11
-   const inside=fender&&normal.getZ(i)<0
-   const spray=clamp(1.32-z)**2*clamp(1.45-Math.abs(Math.abs(x)-1.55))
-   const step=clamp((1.14-z)*3)*clamp((Math.abs(y)-.55)*2.2)*clamp((.99-Math.abs(x))*4)
-   const grip=clamp(1-Math.abs(z-1.351)*6)*clamp((Math.abs(y)-.951)*16)
-   const settled=Math.max(0,normal.getZ(i))*(.036+.045*clamp(1.52-z))
-   const trap=(1-visibility.getY(i))*clamp(1.19-z)*.14
-   deposit=clamp(settled+trap+.68*spray+.23*step+(inside?.35:0))*(.94+.06*Math.cos(12.7*x+18.4*y-2*z))
-   polish=clamp(.93*step+.89*grip)
+   const up=Math.max(0,normal.getZ(i)),side=Math.abs(y)
+   const low=clamp((1.22-z)*1.9),rear=clamp((-x-1.56)*4)
+   const step=clamp((1.04-z)*8)*clamp((side-.82)*10)*clamp((.844-Math.abs(x))*8)
+   const spray=clamp(1.34-Math.abs(Math.abs(x)-1.55))*clamp((side-.37)*2.4)
+   const grip=clamp((side-.898)*14)*clamp((z-1.19)*8)*clamp((1.865-z)*8)
+   const trap=(1-visibility.getY(i))*(.04+.3*low)
+   const heel=step*clamp(1-Math.abs(Math.abs(x)-.403)*4.3)
+   deposit=.03+(.12+.13*low)*up+trap+low*(.42+.31*spray+.19*rear)+.26*step
+   polish=0
+   if(tint?.id===17){
+    // The forward-turning shoulder throws soil into the inner arch.
+    // The clean crown retains its paint. Only the hem and exposed ends
+    // take stone chips, especially behind the wheel.
+    const end=clamp((1.002-z)*5),hem=clamp((Math.abs(side-1.075)-.197)*28)
+    const trailing=Math.sign(x)*1.55>x?1:.65
+    deposit=tint.hex===liner?.91:.04+.043*up+.07*hem+.59*end*trailing
+    polish=.54*end*trailing+.18*hem
+   }else if(tint?.id===21){
+    const corner=step*clamp((side-.98)*8)*clamp((Math.abs(Math.abs(x)-.403)-.245)*13)
+    polish=.83*grip+.58*corner
+   }
+   else if(tint?.hex===grate){
+    polish=up*(.21+.79*heel)
+    deposit*=1-.83*polish
+    surf.setXY(i,.72+.24*polish,.62-.37*polish)
+   }else if([4,5,9].includes(finish.getX(i)&31))deposit*=.22
   }
-  dust.setX(i,deposit*service)
-  finish.setY(i,Math.round(255*service*polish))
+  dust.setX(i,clamp(deposit)*service)
+  finish.setY(i,Math.round(255*service*clamp(polish)))
  }
  dust.needsUpdate=finish.needsUpdate=true
  weatherVertices(g,'heavy',null)
- if(radius){
-  const a=g.attributes.weather
-  for(let i=0;i<p.count;i++){
-   a.setX(i,dust.getX(i))
-   a.setZ(i,finish.getY(i)/255)
-  }
+ // Shared weatherVertices caps vertical receivers for settling from
+ // above. Wheel spray and boots also reach vertical and underside faces.
+ const a=g.attributes.weather
+ for(let i=0;i<p.count;i++){
+  a.setX(i,dust.getX(i))
+  a.setZ(i,finish.getY(i)/255)
+ }
+}
+
+function guard(x,y,fine){
+ const a=.46,arc=pi-2*a
+ if(!fine){
+  lathe([[-.245,.567],[-.228,.589],[-.174,.606],[0,.614],[.174,.606],[.228,.589],[.245,.567],
+   [.221,.576],[.163,.598],[-.163,.598],[-.221,.576],[-.245,.567]],copper,18,a,arc)
+  return
+ }
+ // A crowned, rolled edge. The inward impression has the same depth on
+ // both skins, so a nick won't open a hole or expose the inner liner.
+ const half=[[0,.614],[.108,.612],[.155,.609],[.181,.605],[.209,.598],[.228,.587],[.24,.576],[.245,.566]]
+ const profile=[...half.slice(1).reverse().map(([t,r])=>[-t,r]),...half]
+ const n=28
+ function strip(t,r,inner=false){
+  return Array.from({length:n+1},(_,j)=>{
+   const angle=a+arc*j/n
+   const du=(angle-(x>0?2.21:.84)-.16*Math.sign(y))/.116,dv=(t+.164*Math.sign(y))/.061
+   const square=du*du+dv*dv
+   const dent=.0062*(1-.42*square)*Math.exp(-square)
+   const R=r-dent-(inner?.006:0)
+   return [R*Math.cos(angle),R*Math.sin(angle),inner?t*.981:t]
+  })
+ }
+ const outside=profile.map(([t,r])=>strip(t,r)),inside=profile.map(([t,r])=>strip(t,r,true))
+ sheet(outside,copper)
+ sheet([...inside].reverse(),liner)
+ sheet([inside[0],outside[0]],liner)
+ sheet([outside.at(-1),inside.at(-1)],liner)
+ sheet([inside.map(row=>row[0]),outside.map(row=>row[0])],liner)
+ sheet([outside.map(row=>row[n]),inside.map(row=>row[n])],liner)
+ // The ribs follow the same angular samples and impression as the skin.
+ // Only their fasteners penetrate the shell.
+ for(const d of both){
+  const t=.16*d
+  sheet([strip(t-.014,.604),strip(t-.009,.592),strip(t+.009,.592),strip(t+.014,.604)],liner)
+  for(const direction of both)group([0,0,0],pi/2+direction*.579,()=>{
+   R([.58,0,t],[.611,0,t],.013,steel,10)
+   R([.61,0,t],[.616,0,t],.009,dark,6)
+  })
  }
 }
 
@@ -140,34 +237,57 @@ function suspension(x,y,z,fine){
   C(0,0,h*.3,.052,h*.6,foil,12)
   if(fine)for(let j=1;j<=6;j++)C(0,0,h*.091*j,.061,.016,edge,12)
  })
- // A formed mudguard rolls over each tyre. Two turned lips keep both
- // ends stiff. Gaps below the skirts leave the tread and damper visible.
- const a=.46,arc=pi-2*a
- tilt([x,y,z],pi/2,()=>{
-  for(const d of both){
-   const t=d*.222
-   lathe([[t-.012,.571],[t-.012,.608],[t+.012,.608],[t+.012,.571],[t-.012,.571]],amber,20,a,arc)
-  }
-  for(let j=0;j<3;j++){
-   const r=.593+.002*j
-   lathe([[-.224,r],[-.224,r+.012],[.224,r+.012],[.224,r],[-.224,r]],j===1?resin:amber,8,a+j*arc/3,arc/3-.002)
-  }
-  if(fine)for(let i=0;i<=12;i++)group([0,0,0],a+i*arc/12,()=>{
-   if(i%4===0)B(.605,0,0,.019,.024,.467,resin)
-   for(const d of both)R([.605,0,d*.192],[.618,0,d*.192],.009,dark,6)
-  })
- })
+ tilt([x,y,z],pi/2,()=>guard(x,y,fine))
  for(const d of both){
   const h=x+.318*d
   R([h,.548*s,.715],[h,.906*s,1.036],.028,dark)
-  R([h,.85*s,1.036],[h,1.32*s,1.036],.019,steel)
+  R([h,.85*s,1.036],[h,1.262*s,1.036],.017,dark)
  }
+}
+
+// The bar passes between the main tape and its turned-back tail.
+function buckle(x,y,z,width,drop,k){
+ const h=width*.5+.006
+ for(const d of both)R([x,y+d*h,z-.024],[x,y+d*h,z+.024],.004,alloy,6)
+ for(const t of [-.022,0,.022])R([x,y-h,z+t],[x,y+h,z+t],.004,steel,6)
+ const fold=[[.004,.022],[.006,.009],[.004,.004],[-.003,.005],[-.006,0],
+  [-.004,-.013],[-.008,-.027],[-.016,-drop*.69],[-.011,-drop]]
+ sheet(fold.map(([u,v])=>both.map(d=>[x+u,y+d*width*.5,z+v])),k)
+}
+
+// Press a thin quilt into the front of the web. The restraints follow
+// its back, clear of the lower edge of the crew's pressure pack.
+function cushion(){
+ const sections=[[.558,.21],[.572,.75],[.6,1],[.735,.93],[.935,1],[1.024,.7],[1.04,.21]]
+ const ribs=[[-.264,0],[-.256,.5],[-.236,.76],[-.113,.95],[0,1],[.113,.95],[.236,.76],[.256,.5],[.264,0]]
+ loft(sections.map(([z,b])=>[
+  ...ribs.map(([y,c])=>[-.514+.031*b*c,y,z]),
+  [-.524,.264,z],[-.524,-.264,z]
+ ]),canvas)
+}
+
+// Rounded side bolsters. Two tapes hold each pad down against the seat
+// tube, pinching the cover under the band and leaving a proud hem.
+function bolster(y){
+ const rows=[[-.20,.55],[-.189,.87],[-.165,1],[-.143,.86],[-.12,.86],[-.093,1],
+  [.019,.97],[.049,.85],[.072,.85],[.097,.93],[.129,.75],[.14,.43]]
+ function section(x,r){
+  return Array.from({length:10},(_,i)=>{
+   const t=.2*pi*i
+   return [x,y+.032*r*Math.cos(t),.44+.047*r*Math.sin(t)-.04*(x+.03)]
+  })
+ }
+ loft(rows.map(([x,r])=>section(x,r)),pad)
+ for(const i of [3,7])sheet([i,i+1].map(j=>{
+  const [x,r]=rows[j],row=section(x,r+.04)
+  return [...row,row[0]]
+ }),binding)
 }
 
 function seat(fine,low){
  // The pressure pack needs an open back. A pair of shoulder hoops,
  // the two side webs and a hip saddle leave the hatch and PLSS clear.
- B(.037,0,.2,.394,.399,.376,dark,.039)
+ B(.037,0,.2,.394,.399,.376,zinc,.039)
  B(.049,0,.378,.5,.589,.066,steel,.057,.018)
  loft([[-.203,.464],[-.129,.472],[.041,.456],[.252,.397],[.301,.378]].reverse().map(([x,z])=>
   [[x,-.28,z],[x,.28,z],[x,.274,.355],[x,-.274,.355]]),pad)
@@ -181,17 +301,22 @@ function seat(fine,low){
   R([-.541,y,1.088],[-.541,y*.74,1.144],.028,ivory)
   R([-.455,y,.426],[.276,y,.37],.031,alloy)
   R([-.492,y,.777],[-.086,y,.423],.026,edge)
-  R([-.38,y,.421],[-.027,y,.085],.023,dark)
-  B(-.03,y,.439,.342,.053,.087,pad,.025,.014)
-  if(!fine)continue
+  // Pin the diagonal to the wall of the seat box. Its outboard end
+  // terminates at the saddle tube rather than beyond the box face.
+  R([-.38,y,.421],[-.106,.23*d,.085],.023,dark)
+  R([-.106,.188*d,.085],[-.106,.249*d,.085],.032,steel,10)
+  if(!fine){
+   B(-.03,y,.439,.342,.053,.087,pad,.025,.014)
+   continue
+  }
+  bolster(y)
   for(const x of [-.106,.187]){
-   B(x,.202*d,.194,.056,.033,.347,rim,.007)
+   B(x,.202*d,.194,.056,.033,.347,steel,.007)
    B(x,.195*d,.046,.083,.134,.048,edge,.013,.006)
-   C(x,.246*d,.065,.014,.023,steel,6)
+   const stop=x<0?.249:.219
+   R([x,(stop-.003)*d,.085],[x,(stop+.009)*d,.085],.014,alloy,6)
   }
   for(const z of [.55,.82,1.063])B(-.454-.13*(z-.426),y,z,.078,.069,.049,dark,.009,.006)
-  B(-.037,y,.471,.069,.054,.058,safety,.006)
-  B(-.037,y,.497,.045,.032,.013,graphite,.005)
  }
  R([-.541,-.22,1.144],[-.541,.22,1.144],.028,ivory)
  R([-.525,-.281,.511],[-.525,.281,.511],.03,ivory)
@@ -201,15 +326,16 @@ function seat(fine,low){
   const y=.101*j
   if(fine){
    const rows=Array.from({length:11},(_,i)=>{
-    const x=-.524-.008*(i/10)+.012*Math.cos(.5*pi*(i-1)+j*pi)
+    const x=-.525-.013*Math.sin(i*pi/10)+.009*Math.cos(.5*pi*(i-1)+j*pi)
     return [[x,y-.031,.511+i*.0633],[x,y+.031,.511+i*.0633]]
    })
    sheet(rows,web)
-   B(-.533,y,.566,.024,.074,.045,alloy,.006)
+   if(Math.abs(j)===2)buckle(-.542,y,.595,.062,.072,web)
   }else B(-.534,y,.817,.009,.063,.619,web)
  }
  for(let j=0;j<5;j++)B(-.528,0,.574+j*.1266,.009,.565,.062,j===0?strap:web)
  if(fine){
+  cushion()
   B(-.55,0,1.097,.083,.444,.106,pad,.028,.018)
   for(const y of both)R([-.539,.234*y,1.147],[-.525,.234*y,1.059],.02,steel,8)
  }
@@ -237,7 +363,7 @@ function controls(grips,fine){
    R(grip(-.081),grip(-.078),.034,safety,14)
   }
  }
- along([.824,0,.584],[.602,0,.746],h=>{
+ along([1.254-stations[0][0],.485-stations[0][1],.584],[.602,0,.746],h=>{
   C(0,0,h*.51,.034,h*.94,dark,12)
   C(0,0,.05,.056,.092,graphite,12,.007)
   C(0,0,h-.046,.054,.066,edge,16,.006)
@@ -245,6 +371,30 @@ function controls(grips,fine){
   C(0,0,h,.019,.011,steel,6)
   if(fine)for(let j=0;j<5;j++)C(0,0,.106+j*.017,.041,.007,seal,14)
  })
+}
+
+// A stuffed thermal bag compresses under each real strap. Sample the
+// strap and cloth from the same section to avoid floating box corners.
+function satchel(x,y,z,depth,width,height,pitch){
+ const half=[[0,1],[pitch-.053,.99],[pitch-.02,.935],[pitch+.02,.935],
+  [pitch+.049,.99],[width-.036,.95],[width-.009,.86],[width,.63]]
+ const rows=[...half.slice(1).reverse().map(([v,r])=>[-v,r]),...half]
+ const n=16
+ const section=(v,r)=>Array.from({length:n},(_,j)=>{
+  const a=2*pi*j/n
+  const square=t=>Math.abs(t)<1e-8?0:Math.sign(t)*Math.sqrt(Math.abs(t))
+  return [x+depth*r*square(Math.cos(a)),y+v,z-height*r*square(Math.sin(a))]
+ })
+ loft(rows.map(([v,r])=>section(v,r)),canvas)
+ for(const d of both){
+  const v=pitch*d
+  const tape=both.map(s=>{
+   const row=section(v+s*.019,.953)
+   return [...row,row[0]]
+  })
+  sheet(tape,strap)
+  buckle(x-depth*.966,y+v,z+.012,.038,.081,strap)
+ }
 }
 
 function instruments(fine){
@@ -301,8 +451,11 @@ function instruments(fine){
   R([x,-.777,1.777],[x,-.777,1.873],.029,d===1?strap:seal,8)
   B(x,-.777,1.567,.105,.067,.041,dark)
  }
- B(-1.873,-.125,1.766,.375,.585,.221,cloth,.068,.078)
- for(const s of both)B(-1.873,-.125+s*.177,1.766,.387,.039,.237,strap,.012)
+ if(fine)satchel(-1.873,-.125,1.766,.191,.294,.113,.177)
+ else{
+  B(-1.873,-.125,1.766,.375,.585,.221,canvas,.068,.078)
+  for(const s of both)B(-1.873,-.125+s*.177,1.766,.387,.039,.237,strap,.012)
+ }
 }
 function fittings(fine){
  for(const s of both){
@@ -328,26 +481,26 @@ function fittings(fine){
    if(fine)for(let j=-2;j<=2;j++)B(0,j*.022,h+.011,.112,.003,.003,edge)
   })
   if(fine){
-   for(let j=0;j<6;j++)B(2.068,.411*s,.636+j*.027,.021,.44,.017,j%2?dark:pad)
+   for(let j=0;j<6;j++)B(2.068,.411*s,.636+j*.027,.021,.44,.017,j%2?dark:edge)
    for(const d of both)for(const z of [.595,.825,1.151])R([2.056,.366*s+d*.319,z],[2.079,.366*s+d*.319,z],.012,steel,6)
    B(2.059,.365*s,1.198,.025,.682,.042,edge,.009)
    B(2.06,.629*s,1.161,.034,.085,.073,safety,.007)
   }
   // Hinged tool packs and folded blanket behind the seat backs.
-  B(-1.872,.369*s,.974,.421,.703,.722,edge,.043,.013)
+  B(-1.872,.369*s,.974,.421,.703,.722,zinc,.043,.013)
   // Keep the handle and reinforcing channels on separate panels. A full
   // height stencil here would otherwise run behind the carrying handle.
   B(-2.084,.369*s,.849,.055,.69,.421,paint[s+1],.022,.012)
-  B(-2.084,.369*s,1.18,.057,.69,.217,edge,.022,.012)
+  B(-2.084,.369*s,1.18,.057,.69,.217,zinc,.022,.012)
   B(-1.89,.369*s,1.366,.449,.726,.077,white,.03,.017)
-  B(-1.882,.369*s,1.523,.408,.672,.264,cloth,.081,.05)
+  if(fine)satchel(-1.882,.369*s,1.523,.204,.336,.135,.205)
+  else B(-1.882,.369*s,1.523,.408,.672,.264,canvas,.081,.05)
   for(const d of both){
    const v=.369*s+.205*d
-   B(-1.882,v,1.524,.427,.041,.276,strap,.011,.008)
+   if(!fine)B(-1.882,v,1.524,.427,.041,.276,strap,.011,.008)
    B(-2.105,v,1.313,.068,.069,.169,steel,.018)
    if(!fine)continue
    B(-2.131,v,1.296,.033,.037,.095,graphite,.009)
-   B(-2.08,v,1.51,.035,.062,.061,alloy,.007)
    for(let j=0;j<3;j++)B(-2.115,v-(.036+.063*j)*d,.849,.018,.022,.283,alloy,.006)
    for(const z of [.695,1.248])R([-2.105,v+.077*d,z],[-2.123,v+.077*d,z],.011,dark,6)
   }
@@ -377,6 +530,30 @@ function fittings(fine){
  if(fine)cable([[x+.03,y,2.41],[x+.055,y,2.217],[x+.037,y,2.03],[x+.043,y,1.61],[x+.05,y,1.23],[x+.044,.663,1.16]],.012)
 }
 
+function rail(x,d,h,fine){
+ const y=1.015*d
+ R([x,.733*d,.553],[x,y,.859],.026,ivory)
+ R([x,y,.834],[x,y,h-(fine?.051:0)],.026,ivory)
+ R([x,y,h-.321],[x,y,h-.09],.029,binding)
+ if(fine){
+  // Mandrel bend joining the two legs, with a welded collar at each
+  // saddle. The split bands secure the replaceable woven grip.
+  const radius=.051
+  sheet(Array.from({length:9},(_,j)=>Array.from({length:13},(_,i)=>{
+   const a=pi*j/8,b=pi*i/6,r=radius+.026*d*Math.sin(b)
+   return [x+.026*Math.cos(b),d*(.964+r*Math.cos(a)),h-radius+r*Math.sin(a)]
+  })),bend)
+  group([x,y,0],0,()=>{
+   C(0,0,.868,.036,.043,dark,12)
+   for(const z of [.844,.892])lathe([[z-.006,.026],[z,.033],[z+.004,.032],[z+.007,.026]],weld,12)
+   R([0,.033*d,.868],[0,.041*d,.868],.008,steel,6)
+   for(const z of [h-.32,h-.09])C(0,0,z,.032,.012,steel,12)
+  })
+ }else R([x,y,h],[x,.913*d,h],.026,ivory)
+ R([x,.913*d,h-(fine?.051:0)],[x,.904*d,1.149],fine?.026:.022,ivory)
+ R([x,.904*d,1.149],[x,.734*d,.641],.022,ivory)
+}
+
 function body(spec,grips,fine){
  B(0,0,.487,3.988,1.32,.21,dark,.068)
  for(const d of both){
@@ -398,13 +575,19 @@ function body(spec,grips,fine){
     B(u,v,z-.03,.661,.24,.046,ivory,.031,.008)
     for(const t of both)beam([u+.282*t,v,z-.045],[u+.282*t,y,.52],.044,.04,dark)
     if(!fine)continue
-    for(let k=-5;k<=5;k++)B(u+.051*k,v,z-.001,.017,.202,.008,steel)
-    B(u,v+.105*d,z-.01,.552,.019,.023,safety,.007)
+    // The broad roots key into the step. Only the narrow, exposed
+    // ridges are worn smooth by a boot.
+    for(let k=-5;k<=5;k++){
+     const a=u+.051*k
+     loft([[.011,-.009],[.005,.002],[.003,.004]].map(([w,t])=>[
+      [a-w,v-.101,z+t],[a+w,v-.101,z+t],[a+w,v+.101,z+t],[a-w,v+.101,z+t]
+     ]),grate)
+    }
    }
    if(fine){
     for(let i=-3;i<=3;i++){
      const a=.435*s+.109*i
-     B(a,.47*d,h,.104,.919,.011,paint[Math.abs(i)%3],.004)
+     B(a,.47*d,h,.104,.919,.011,zinc,.004)
      for(const t of both)C(a,.47*d+t*.397,h+.005,.011,.009,dark,6)
     }
     for(const i of [1,2,3])R([.152*s,y,.441+i*.029],[1.317*s,y,.441+i*.029],.012,i===2?rim:seal,8)
@@ -413,13 +596,7 @@ function body(spec,grips,fine){
   // Uprights at the edge of each access gap. The rails stop at the
   // seat instead of crossing the path from the steps to the footwell.
   for(const [x,h] of [[-.869,1.813],[.023,1.632],[.825,1.589]]){
-   R([x,.733*d,.553],[x,1.015*d,.859],.026,ivory)
-   R([x,1.015*d,.834],[x,1.015*d,h],.026,ivory)
-   R([x,1.015*d,h-.321],[x,1.015*d,h-.09],.029,strap)
-   R([x,1.015*d,h],[x,.913*d,h],.026,ivory)
-   R([x,.913*d,h],[x,.904*d,1.149],.022,ivory)
-   R([x,.904*d,1.149],[x,.734*d,.641],.022,ivory)
-   if(fine)for(const z of [.868,h-.046])C(x,1.015*d,z,.036,.043,dark,10)
+   rail(x,d,h,fine)
   }
  }
  spec.seats.forEach(([x,y,z],i)=>group([x-drivingFit.eye[0],y,z-drivingFit.eye[1]],0,()=>{
@@ -453,6 +630,7 @@ export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine){
   const [x,y,z]=spec.seats[0]
   pilot.position.set(x-drivingFit.eye[0],y,z-drivingFit.eye[1])
   pilot.rotation.z=-pi/2
+  if(fine)pilot.children[0].material.userData.cabMatrix=root.matrixWorld
   soilSuit(pilot,.18)
   riders.push([pilot,.39])
   root.add(pilot)
@@ -464,21 +642,25 @@ export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine){
   const [x,y,z]=spec.seats[3]
   guest.position.set(x-drivingFit.eye[0],y,z-drivingFit.eye[1])
   guest.rotation.z=-pi/2
+  if(fine)guest.children[0].material.userData.cabMatrix=root.matrixWorld
   soilSuit(guest,.12)
   guest.name='passenger'
   riders.push([guest,1])
   root.add(guest)
  }
  const frame=kit.mesh(()=>body(spec,handles,fine),fine)
- access(frame.geometry,'car','body')
- exposure(frame.geometry,0,driver?.79:.54)
+ if(fine)roundSkin(frame.geometry,[canvas,bend,pad])
+ access(frame.geometry,'car','body',stations)
+ const service=driver?.95:.68
+ exposure(frame.geometry,0,service)
  root.add(frame)
  // Only the outboard bearings and guards move the full wheel travel.
  // Leave the inboard pivots on the sprung frame. The short damper rods
  // and lower links interpolate between their actual attachment points.
  const links=kit.mesh(()=>{for(const a of spec.wheels)suspension(...a,fine)},fine)
- access(links.geometry,'car','links')
- exposure(links.geometry,0,driver?.79:.54)
+ if(fine)roundSkin(links.geometry,[copper])
+ access(links.geometry,'car','links',stations)
+ exposure(links.geometry,0,service)
  root.add(links)
  const {position,normal}=links.geometry.attributes
  const base=position.array.slice(),n0=normal.array.slice()
@@ -494,8 +676,9 @@ export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine){
  links.geometry.computeBoundingSphere()
  links.geometry.boundingSphere.radius+=.22
  const wheel=kit.mesh(()=>runningGear(spec,fine),fine)
- access(wheel.geometry,'car','wheel')
- exposure(wheel.geometry,spec.radius,driver?.79:.54)
+ if(fine)roundSkin(wheel.geometry,[cover])
+ access(wheel.geometry,'car','wheel',stations)
+ exposure(wheel.geometry,spec.radius,service)
  const hubs=spec.wheels.map(([x,y,z])=>{
   const fork=new T.Group(),spin=wheel.clone()
   fork.position.set(x,y,z)
@@ -558,8 +741,8 @@ export function tourCar(spec,kit){
   }
   return full
  }
- function select(g,eye){
-  const d=eye.distanceTo(root.position)
+ function select(g,eye,lod=1){
+  const d=eye.distanceTo(root.position)*lod
   active=g.density>=2&&d<(full&&active===full?13:11)?closeUp():light
   light.root.visible=active===light
   if(full)full.root.visible=active===full

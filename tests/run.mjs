@@ -2196,6 +2196,9 @@ await import('./photo75.mjs')
 await import('./debug66.mjs')
 await import('./future72.mjs')
 await import('./future72b.mjs')
+await import('./future72-survey.mjs')
+await import('./future-room-light.mjs')
+await import('./scan.mjs')
 // Run the comparison requiring the original survey after the self-contained
 // checks. Missing or mismatched survey data still fails the entire suite.
 await import('./ryugu-shape.mjs')

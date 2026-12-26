@@ -7,6 +7,7 @@ import {pressureTube} from './future-airlock.mjs'
 import {hoist} from './future-machines.mjs'
 import {model} from './assemblies.mjs'
 import {firedFloor} from './future-floor.mjs'
+import {serviceRows} from './future-room-light.mjs'
 import {weatherVertices} from './weather-vertices.mjs'
 import {suitModel} from './suit-model.mjs'
 import {SENSOR} from './exposure.mjs'
@@ -145,10 +146,16 @@ export function hallDoor(p){
 const runway=14.41,track=16.352
 function hallRails(p){
  for(const s of both){
-  B(s*6.36,-18,10.59,.817,60,.339,steel)
-  for(let y=-46;y<=10;y+=7){
+  // Side brackets, rather than hangers through the travelling bridge.
+  B(s*6.36,-4,10.59,.817,88,.339,steel)
+  for(const y of serviceRows){
    B(s*6.36,y,10.451,.848,3.315,.241,dark)
-   const h=14.45+Math.min(11,Math.max(0,46+y)*.66)
+  }
+  B(s*6.36,47.016,15.33,.243,1.64,.178,steel)
+  B(s*6.36,46.32,15.194,1.54,.684,.284,dark)
+  B(s*6.36,46.021,15.033,1.56,.076,.184,alloy)
+  for(const y of [-46,-39,38]){
+   const h=p.wall+Math.sqrt((p.radius-p.thickness)**2-6.36**2-(Math.abs(y)-30)**2)
    C(s*6.36,y,(h+10.59)/2,.062,h-10.59,edge,6)
   }
  }
@@ -161,6 +168,8 @@ function hallRails(p){
   for(let i=-3;i<=3;i++){
    const y=i*(end-.71)/3
    B(x,y,7.634,.239,.864,15.353,edge)
+   B(s*(runway+6.36)/2,y,10.59,runway-6.36,.224,.273,alloy)
+   beam([x,y,13.71],[s*6.36,y,10.59],.127,.084,steel)
    for(const t of both)B(x,y+t*.43,7.624,.813,.124,15.341,alloy)
    B(x,y,.412,1.481,1.787,.943,dark,.073)
    for(const z of [1.11,6.75,14.974])B(x,y,z,.971,1.134,.231,steel)
@@ -177,6 +186,7 @@ function hallRails(p){
    const y=.179*end*j
    B(x,y,15.04,.636,2.341,.235,steel)
    B(s*(runway+1.2),y,5.318,.416,1.437,.235,dark)
+   if(!(j%2))B(s*(runway+.68),y,16.072,1.286,1.782,.241,alloy)
   }
   // Service cabinets on the gallery. Each branch is a pair of
   // insulated conductors supported on the rear chord.
@@ -339,7 +349,8 @@ function growLight(){
 }
 function strips(p){
  for(const s of both){
-  for(const y of [-46,-39,-32,-25,-18,-11,-4,3,10]){
+  B(s*6.36,46.32,14.98,1.39,.493,.17,'ffffff')
+  for(const y of serviceRows){
    B(s*6.36,y,10.272,.643,2.994,.19,'ffffff')
    B(s*6.36,y-1.482,10.272,.646,.052,.31,'ffffff')
   }
@@ -348,6 +359,7 @@ function strips(p){
    const y=.179*(p.length/2-p.radius)*j
    B(s*runway,y,14.913,.571,2.177,.093,'ffffff')
    B(s*(runway+1.2),y,5.19,.343,1.279,.081,'ffffff')
+   if(!(j%2))B(s*(runway+.96),y,16.27,.54,1.68,.159,'ffffff')
   }
  }
 }
@@ -465,16 +477,16 @@ function lighting(plan,root,hall,mesh,kit){
   if(d>=116&&d<194&&kit.street){
    // Keep the inspection bay lit through the open door from the stop.
    kit.street(eye,aim)
-   aim(1,hall,-4,-46,10.09,1,-37,1.3,0xffeccb,48,1.13,28)
+   aim(1,hall,-6.36,-46,10.09,1,-37,1.3,0xfffaf3,14,1.13,28)
    return true
   }
   if(d<116){
    const f=Math.min(1,(116-d)/26)
    const y=-7.768+7.63*Math.sin(.099*t)
    const pitch=.179*(plan.hall.length/2-plan.hall.radius)
-   aim(0,hall,-4,-46,10.09,1,-37,1.3,0xffeccb,48,1.13,28)
-   aim(1,hall,runway,-pitch,14.849,-3,5,4.6,0xffe9cc,70*f,1.071,42)
-   aim(2,hall,5.06,y+1.67,track-.036,-2.5,y,4.6,0xcce5ff,38*f,.913,33)
+   aim(0,hall,-6.36,-46,10.09,1,-37,1.3,0xfffaf3,14,1.13,28)
+   aim(1,hall,runway,-pitch,14.849,-3,5,4.6,0xfff6ea,25*f,1.071,42)
+   aim(2,hall,5.06,y+1.67,track-.036,-2.5,y,4.6,0xdce9ff,18*f,.913,33)
    return true
   }
   if(!fixtures.length)return false
@@ -511,7 +523,7 @@ export function ports(plan,kit){
  add(bridge,mesh(()=>{
   for(const s of both)B(s*5.06,1.67*s,.074,1.791,.713,.104,'ffffff')
  },false,0xe6efff,.62))
- add(hall,mesh(()=>strips(p),false,0xffedcb,.72))
+ add(hall,mesh(()=>strips(p),false,0xfffbf4,.72))
  add(hall,mesh(()=>{
   for(const s of both)for(const h of [2.139,10.224,12.151])
    B(s*(p.opening.width/2-.231),end-2.882,h,.238,.217,.712,'ffffff')

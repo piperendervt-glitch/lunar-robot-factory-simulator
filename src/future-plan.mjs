@@ -235,6 +235,20 @@ const benches=[
 ]
 const forecourt={...point(factory.x,(stop.y+factory.y+factory.length/2)/2,stop.z),half:36}
 const shopsAndFactory=[factory,...stages]
+// Only inspect hardstands within reach of the current survey cell.
+// Include the whole 64 m slope apron, even for a point on a cell edge.
+const padSouth=min(...pads.map(p=>p.y))-200
+const key=(x,y)=>Math.floor(x/24)+2048*Math.floor(y/24)
+const stands=new Map(),empty=[]
+for(const p of benches){
+ const w=p.w+64,l=p.l+64
+ for(let j=Math.floor((p.y-l)/24);j<=Math.floor((p.y+l)/24);j++)
+  for(let i=Math.floor((p.x-w)/24);i<=Math.floor((p.x+w)/24);i++){
+   const k=i+2048*j
+   if(!stands.has(k))stands.set(k,[])
+   stands.get(k).push(p)
+  }
+}
 // Residual cut or fill after balancing the working pads.
 const borrow=pits[0]
 export function futureGround(x,y,z=ground(x,y)){
@@ -243,7 +257,7 @@ export function futureGround(x,y,z=ground(x,y)){
  if(x>258&&x<1200&&y> -2550&&y< -1570){
   if(x<920&&y> -2160){
    let lo=-Infinity,hi=Infinity
-   for(const p of benches){
+   for(const p of stands.get(key(x,y))||empty){
     const a=max(0,abs(x-p.x)-p.w),b=max(0,abs(y-p.y)-p.l)
     if(a>64||b>64)continue
     const d=grade*sqrt(a*a+b*b)
@@ -270,7 +284,7 @@ export function futureGround(x,y,z=ground(x,y)){
    z=bed(z,airlock.z,d-(d-Math.sqrt(d*d+2.25)+1.5)*clamp((20-d)/16))
   }
  }
- for(const p of pads){
+ if(y>=padSouth)for(const p of pads){
   const d=hypot(x-p.x,y-p.y)
   if(d<200)z=bed(z,p.z,d-82,true)
  }
@@ -314,7 +328,7 @@ export function futureGround(x,y,z=ground(x,y)){
 }
 
 // Index only the road sections that can affect each local mesh patch.
-const slots=new Map(),key=(x,y)=>Math.floor(x/24)+2048*Math.floor(y/24)
+const slots=new Map()
 function index(line){
  for(let i=1;i<line.length;i++){
   const a=line[i-1],b=line[i],dx=b.x-a.x,dy=b.y-a.y
@@ -365,10 +379,10 @@ const cars=[rideAt(0),rideAt(125),point(456,-1986,-188),point(669,-2256,stop.z)]
 export function cleared(x,y){
  if(abs(x-forecourt.x)<=factory.width/2&&abs(y-forecourt.y)<=forecourt.half)return true
  if(abs(x-airlock.x)<11&&abs(y-airlock.y)<5.5)return true
- if(benches.some(p=>abs(x-p.x)<=p.w&&abs(y-p.y)<=p.l))return true
+ if(stands.get(key(x,y))?.some(p=>abs(x-p.x)<=p.w&&abs(y-p.y)<=p.l))return true
  if(distanceFromTrail(x,y)<3.28)return true
  if(abs(x-factory.x)<36&&abs(y-factory.y)<93)return true
- if(pads.some(p=>hypot(x-p.x,y-p.y)<82))return true
+ if(y>=padSouth&&pads.some(p=>hypot(x-p.x,y-p.y)<82))return true
  if(stages.some(p=>abs(x-p.x)<p.width/2&&abs(y-p.y)<p.length/2))return true
  return roadBed(x,y)
 }

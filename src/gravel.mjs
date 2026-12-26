@@ -151,7 +151,13 @@ export const surfaceDetail=`
    grit.xy+=.075*loose*(sand.xy+crumbs.xy*across);
    grit.z+=sand.z*(.59+.38*cut)+.46*crumbs.z;
   #endif
-  vec3 tread=imprint(p,tr,uPrintFocus.z<0.?width:footprint);
+  #ifdef BROAD_BANKS
+   // Keep the angular chips below the relief of the measured blocks.
+   // A fresh grouser cut keeps its own depth and shadow.
+   grit*=.63;
+   clodHeight*=.75;
+  #endif
+  vec3 tread=imprint(p,tr,uPrintFocus.z<0.||uPrintFocus.z>1.?width:footprint);
   grit.z+=tread.z;
   tg+=tread.xy*(nearby/.018);
   grit*=nearby;
@@ -183,6 +189,9 @@ export const surveyDetail=`
   float visible=smith(incidence,mix(.001,${SLOPE_RMS},substrate));
   if(detail>0.&&incidence<.3&&uSunSoil.z>-.05){
    float horizon=horizonDisc(uv,soilRay(p),reg.r+clodHeight,incidence/substrate,lod,width);
+   #ifdef BROAD_BANKS
+    detail*=.73;
+   #endif
    visible=mix(visible,horizon,detail);
   }
   soilSun=mix(1.,visible,substrate);
@@ -193,6 +202,9 @@ export const surveyDetail=`
   vec2 bedding=(hill.gb-.5)*across;
   vec2 facets=(scar.gb-.5)*across*across;
   vec2 slope=.46*(reg.gb-.5)+.28*bedding+.34*facets;
+  #ifdef BROAD_BANKS
+   chips.xy*=.54;
+  #endif
   grit.xy+=substrate*(slope/.34+chips.xy*.17);
   float face=dot(slope+.014*tg,uSunSoil.xy);
   soilReturn=clamp(1.+substrate*(10.*face+.8*(reg.r-.5)+.5*(hill.r-.5)),.32,2.15);

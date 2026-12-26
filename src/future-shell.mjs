@@ -4,6 +4,8 @@ import * as T from 'three'
 import {solarShader} from './shadows.mjs'
 import {clamp} from './physics.mjs'
 import {SENSOR} from './exposure.mjs'
+import {bindScans,scanCeramic} from './scan-finish.mjs'
+import {scanLevel} from './scan-assets.mjs'
 
 const {abs,ceil,round,sqrt,cos,sin,PI,max,min}=Math
 const half=PI/2
@@ -52,8 +54,9 @@ function roundFolds(g,l,w,fine){
  }
  return g
 }
-function baked(map){
+function baked(map,scans){
  const m=new T.MeshStandardMaterial({vertexColors:true,roughness:.92,side:T.DoubleSide})
+ m.userData.room=true
  m.onBeforeCompile=sh=>{
   solarShader(sh)
   sh.uniforms.kiln={value:map}
@@ -62,12 +65,14 @@ function baked(map){
    '#include <color_fragment>',`$&
     float smut=texture2D(kiln,faceUV.xy*.074).r;
     float grit=texture2D(kiln,faceUV.xy*.83).r;
-    diffuseColor.rgb*=clamp(.52+smut*.78+grit*.48,.48,1.52);
+    diffuseColor.rgb*=clamp(.956+grit*.105,.96,1.04);
     if(faceUV.z>.56){
      float margin=smoothstep(.76,.977,faceUV.z+.21*(grit-.44)+.14*(smut-.47));
      vec3 fines=vec3(.115,.107,.098)*(.22+.73*grit+.42*smut);
      diffuseColor.rgb=mix(diffuseColor.rgb,fines,.83*margin);
     }`)
+  bindScans(sh,scans)
+  if(m.defines.SURFACE_SCANS)scanCeramic(sh,scans)
  }
  return m
 }
@@ -109,7 +114,8 @@ export function shellGeometry(p,fine=true){
       const u=k/ceil(M/2),v=(k+1)/ceil(M/2)
       if(!cap&&building&&sign<0&&h>=w&&h<edge(l*side*(u+v)*.5))continue
       const inside=d===thickness
-      skin.quad(at(u,h),at(v,h),at(v,h1),at(u,h1),inside?.13+.028*(j%2):.061,
+      const lining=p.radius===23?.49+.018*(j%2):.13+.028*(j%2)
+      skin.quad(at(u,h),at(v,h),at(v,h1),at(u,h1),inside?lining:fine?.061:.143,
        flip!==(inside!==(side<0)))
      }
      if(cut&&d===t){
@@ -135,7 +141,7 @@ export function shellGeometry(p,fine=true){
     const u=zero+pitch*i
     if(front&&h<hDoor+rise*.48&&abs(u)<angle(h,t)+.42*pitch)continue
     if(!cap&&building&&sign<0&&h>w&&h<edge(u)+.35)continue
-    const tone=.147*(.71+.5*rand()+.047*cos(h))
+    const tone=.147*(.969+.058*rand()+.002*cos(h))
     const offset=.038*(rand()-.5)
     const tip=sample(clamp(u+pitch*(rand()-.5)*.31,-extent,extent),h+rise*(rand()-.5)*.25,.041+offset*.6)
     // Bisect neighbouring centres on the common mid-parallel. Both
@@ -178,7 +184,7 @@ export function shellGeometry(p,fine=true){
     const pairs=fine?face.map((a,j)=>[clip(a,face[(j+face.length-1)%face.length]),clip(a,face[(j+1)%face.length])]):null
     for(let j=0;j<face.length;j++){
      const k=(j+1)%face.length
-     const tint=tone*(.93+.14*rand())
+     const tint=tone*(.992+.016*rand())
      if(fine){
       const [a,b]=pairs[j],c=pairs[k][0]
       plates.face(tip,a,b,tone,flip)
@@ -220,7 +226,7 @@ export function shellGeometry(p,fine=true){
 }
 
 export function shells(plan,kit){
- const root=new T.Group(),mat=baked(kit.terrain.map)
+ const root=new T.Group(),mat=baked(kit.terrain.map,kit.scans)
  const burn=new T.MeshBasicMaterial({color:new T.Color(0xff4714).multiplyScalar(SENSOR*.38),side:T.DoubleSide})
  const bank=new Map(),units=[]
  const stocks=[plan.hall,...plan.homes,...plan.greenhouses]
@@ -245,10 +251,16 @@ export function shells(plan,kit){
   root.add(o)
   units.push({p,o,skin,plates})
  }
- function update(eye,frame,g){
+ function update(eye,frame,g,lod=1){
+  const active=!!kit.scans&&scanLevel(g)
+  if(active!==!!mat.defines.SURFACE_SCANS){
+   if(active)mat.defines.SURFACE_SCANS=1
+   else delete mat.defines.SURFACE_SCANS
+   mat.needsUpdate=true
+  }
   for(const {p,o,skin,plates} of units){
    const d=Math.hypot(eye.x-p.x,max(0,abs(eye.y-p.y)-p.length/2+p.radius),eye.z-p.z-p.wall)-p.radius
-   const model=shape(p,d<(g.density>1?(p.building?36:30):12))
+   const model=shape(p,d*lod<(g.density>1?(p.building?36:30):12))
    skin.geometry=model.skin
    plates.geometry=model.plates
    plates.visible=d<(g.tourVR?240:1400)

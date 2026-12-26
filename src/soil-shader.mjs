@@ -128,7 +128,16 @@ export const reliefSurface=`
   // its sign symmetry for the opposite viewing direction.
   float sideSlope=abs(dot(patchSlope,vec2(-eye.y,eye.x)));
   float sides=2.4*(.042-min(.28,sideSlope));
-  float mask=clamp(1.+lowView*(1.6*dot(patchSlope,uSunSoil.xy)+sides+13.5*bankLight+1.78*b.r+1.65*c.r),.12,1.);
+  #ifdef WHEEL_TRAIL
+   // The underlying height field follows the cumulative D^-2 law.
+   // Preserve its measured horizon, but do not count the same pits
+   // again as black patches on the enlarged banks. A sun-facing lip
+   // catches more light than the mean bed, a sheltered one less.
+   float lip=.42*dot(patchSlope,uSunSoil.xy)+.19*sides+2.9*bankLight+.32*b.r+.33*c.r;
+   float mask=1.+lowView*(1.-.88*wear)*clamp(lip,-.26,.16);
+  #else
+   float mask=clamp(1.+lowView*(1.6*dot(patchSlope,uSunSoil.xy)+sides+13.5*bankLight+1.78*b.r+1.65*c.r),.12,1.);
+  #endif
   // Where unresolved horizon variation already dominates, only the
   // resolved part of the enlarged banks contributes a further shadow.
   soilSun*=mix(1.,mask,loose*(1.-.68*shallow));
@@ -136,10 +145,18 @@ export const reliefSurface=`
   // incidence. Keep this intermediate population in the filtered band.
   float bank=smoothstep(.065,.128,incidence);
   vec4 sand=rakeSoil(turn*dustUV*.36+.57,5.,max(0.,micro-1.47),turn*turn*along*.24,rake)-.5;
-  tone+=bank*(6.25*sand.a+2.57*reg.a+2.52*dust.a);
   // Partly buried clods at 2.78 times the fine scale bridge the gap
   // to loose geometry. Only the sharp raised edges occlude the fines.
   float crumb=smoothstep(.09,.28,length(sand.gb))*smoothstep(.01,.18,sand.a);
+  #ifdef WHEEL_TRAIL
+   // A sharp clod is already present in the normal and horizon. Limit
+   // albedo changes to variations in the powder and mineral content.
+   tone=.35*tone+bank*(1.-.43*surveyBlend)*(.60*sand.a+.21*reg.a+.14*dust.a);
+   tone=clamp(tone,-.32,.32);
+   crumb*=.39*(1.-.84*wear);
+  #else
+   tone+=bank*(6.25*sand.a+2.57*reg.a+2.52*dust.a);
+  #endif
   // Rough patches shed distinct crumbs. At grazing angles their
   // silhouettes are clearer than the small surface facets below.
   float coarseBed=smoothstep(-.19,.18,b.a+c.a);
@@ -158,7 +175,9 @@ export const reliefSurface=`
   // Displaced grains partly shade and partly fill the bottom of a rut.
   float chips=smoothstep(-.04,.21,dust.a+.5*reg.a);
   soilSun+=.11*chips*flatten*(1.-soilSun);
-  diffuseColor.rgb*=1.-.24*lowView;
+  #ifndef BROAD_BANKS
+   diffuseColor.rgb*=1.-.24*lowView;
+  #endif
   grit.xy=(loose*(1.-.41*shallow)*slope+printRelief.xy)/.34;
   float face=dot(slope+.014*tg,uSunSoil.xy);
   soilReturn=clamp(1.+9.*face+.52*reg.r,.39,1.94);

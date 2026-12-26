@@ -12,7 +12,7 @@ import {contactField,solarShader} from './shadows.mjs'
 import {localLight} from './photo-light.mjs'
 
 import {axis,halfDoor,travel,diffusers} from './future-airlock-spec.mjs'
-const lining=[white,'d4d6d6',cloth,'c2c4c2','e0dfdb']
+const lining=[white,'d4d6d6',rim,'dcdddb','e0dfdb']
 // Put the axis of a turned part along X. The outer face of the vessel
 // stays at diameter/2, including its end flanges.
 const axial=(h,fn)=>group([0,0,h],tau/4,()=>tilt([0,0,0],tau/4,fn))
@@ -44,8 +44,8 @@ export function pressureTube({length,diameter},height=axis,detail=true,pockets=f
     const d=tau/16,k=(i*11+j*7+16)%5
     const a=r-.119-.003*k,b=r-.113-.002*(4-k)
     const end=x+pitch-(pockets&&i===n-1?.577:.122)
-    lathe([[end,b],[x,a]],lining[k],4,d*j+.0021,d-.0042)
-    lathe([[end,b-.012],[x,a-.012]],edge,1,d*j-.0021,.0042)
+    lathe([[end,b],[x,a]],lining[k],4,d*j+.0011,d-.0022)
+    lathe([[end,b-.012],[x,a-.012]],rim,1,d*j-.0011,.0022)
    }
   }
  })
@@ -520,6 +520,10 @@ export function airlock(spec,kit){
   coaming(e,r)
   dryEnd(e,r)
  })
+ // Identify the pressure vessel separately from the rough stock
+ // outside. Its folded liners are clean, with shallow expansion joints.
+ const wall=hull.geometry.attributes.finish
+ if(wall)for(let i=0;i<wall.count;i++)wall.setX(i,wall.getX(i)|128)
  const floor=sill(e,kit),leaves=both.map(s=>kit.mesh(()=>leaf(e,s)))
  root.add(hull,floor.o)
  if(kit.terrain&&kit.ground)root.add(cover(spec,kit))

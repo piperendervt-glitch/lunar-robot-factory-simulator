@@ -79,7 +79,7 @@ export function prepareView(renderer,around=false){
   }finally{renderer.setRenderTarget(previous)}
   return programs
  }
- function* submit(prepareSurfaces){
+ function* submit(prepareSurfaces,queueTogether=false){
   const initial=renderer.info.programs.length
   const pending=new Set()
   // pop() the longest links first. A lander uses two projection sets.
@@ -106,7 +106,7 @@ export function prepareView(renderer,around=false){
     for(const p of batchOf(pass,objects,objects===pass.clipped))pending.add(p)
     // Keep independent links in flight while ANGLE compiles the larger
     // material programs. Still give the compositor a frame between bursts.
-    if(renderer.info.programs.length!==before)yield
+    if(!queueTogether&&renderer.info.programs.length!==before)yield
    }
   }
   if(prepareSurfaces)yield* prepareSurfaces()

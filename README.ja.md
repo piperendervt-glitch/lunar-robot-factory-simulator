@@ -66,4 +66,6 @@ npm test         # 全部のテスト。15 分以上かかる
 
 ## ライセンス
 
-コード、画像、文書は [MIT License](LICENSE) です。**音声は対象外です**。`src/audio` の BGM、効果音、声（ゲームの HTML にも入っています）は ElevenLabs で作りました。このゲームの一部として配布できますが、取り出して別の用途に使うことはできません。[src/audio/LICENSE.txt](src/audio/LICENSE.txt) と、Three.js や測量データの出典をまとめた [THIRD-PARTY.txt](THIRD-PARTY.txt) をご覧ください。
+[素材と石の出典](docs/scan.md)に ambientCG の CC0 素材と NASA Astromaterials 3D のアポロ 16 号試料（パブリックドメイン）を掲載しています。
+
+上記の素材と月の試料、**音声**を除き、コード、画像、文書は [MIT License](LICENSE) です。`src/audio` の BGM、効果音、声（ゲームの HTML にも入っています）は ElevenLabs で作りました。このゲームの一部として配布できますが、取り出して別の用途に使うことはできません。[src/audio/LICENSE.txt](src/audio/LICENSE.txt) と、Three.js や測量データの出典をまとめた [THIRD-PARTY.txt](THIRD-PARTY.txt) をご覧ください。

@@ -4,6 +4,7 @@ import * as T from 'three'
 import {traffic,emitters,rideCar,speed} from './future-ride.mjs'
 import {plan,futureGround} from './future-plan.mjs'
 import {roadDust} from './future-tracks.mjs'
+import {shutter} from './optical-scale.mjs'
 import {car} from './future-car.mjs'
 import {MOON} from './physics.mjs'
 import {SENSOR} from './exposure.mjs'
@@ -22,8 +23,9 @@ export function curtain(sun){
  }
  const xyz=attr('position',3),velocity=attr('launch',4),limit=attr('expiry',1)
  const now={value:0},height={value:1080},share={value:1}
- const mat=new T.ShaderMaterial({uniforms:{now,height,share,source:{value:new T.Vector3(sun.x,sun.y,sun.z)}},transparent:true,depthWrite:false,
-  vertexShader:`uniform float now,height,share;uniform vec3 source;attribute vec4 launch;attribute float expiry;varying vec2 scatter,axis;
+ const exposure={value:0},viewer={value:new T.Vector3()}
+ const mat=new T.ShaderMaterial({uniforms:{exposure,viewer,now,height,share,source:{value:new T.Vector3(sun.x,sun.y,sun.z)}},transparent:true,depthWrite:false,
+  vertexShader:`uniform float now,height,share,exposure;uniform vec3 source,viewer;varying float spread;attribute vec4 launch;attribute float expiry;varying vec2 scatter,axis;
    void main(){
     float t=now-launch.w;
     float h=t*(launch.z-${MOON.g*.5}*t);
@@ -35,7 +37,7 @@ export function curtain(sun){
     vec4 q=modelViewMatrix*vec4(p,1.);
     // Project the tangent of this parabola onto the image plane. The
     // point texture has Y down, unlike a direction in the camera.
-    vec3 v=mat3(modelViewMatrix)*(launch.xyz-vec3(0.,0.,${MOON.g}*t));
+    vec3 v=mat3(modelViewMatrix)*(launch.xyz-viewer-vec3(0.,0.,${MOON.g}*t));
     vec2 motion=v.xy+q.xy*v.z/max(.28,-q.z);
     axis=normalize(motion*vec2(1.,-1.)+vec2(.0001,0.));
     gl_Position=projectionMatrix*q;
@@ -43,20 +45,21 @@ export function curtain(sun){
     // widens the packet. Conserve projected grain area as it opens.
     float r=.112+.061*t;
     float diameter=r*height*projectionMatrix[1][1]/max(.28,-q.z);
-    gl_PointSize=clamp(1.68*diameter,1.,102.);
+    spread=1.+exposure*length(motion)/max(.01,2.*r);
+    gl_PointSize=clamp(1.68*diameter*spread,1.,102.);
     float area=min(1.,diameter*diameter);
     // At 15 km/h a 1.25 m/s vertical throw lasts 1.54 s and travels
     // about 8 m behind the wheel. Above that only sparse grains remain.
     float mass=(1.-smoothstep(1.32,2.25,launch.z))*(1.-smoothstep(.494,.97,h));
-    float alpha=.082*share*mass*area*.012544/(r*r);
+    float alpha=.082*share*mass*area*.012544/(r*r*spread);
     alpha*=smoothstep(.38,1.86,-q.z)*smoothstep(0.,.106,expiry-t);
     float forward=max(0.,dot(normalize(p-cameraPosition),source));
     scatter=vec2(alpha,.82+1.32*pow(forward,5.));
    }`,
-  fragmentShader:`varying vec2 scatter,axis;void main(){
+  fragmentShader:`varying float spread;varying vec2 scatter,axis;void main(){
    vec2 v=gl_PointCoord*2.-1.;
    float across=dot(v,vec2(-axis.y,axis.x));
-   float f=max(0.,1.-dot(v,v)-1.82*across*across);
+   float f=max(0.,1.-dot(v,v)-(2.82*spread*spread-1.)*across*across);
    float profile=f*f*f*f;
    gl_FragColor=vec4(vec3(.132,.130,.126)*${(SENSOR/Math.PI).toFixed(2)}*scatter.y,scatter.x*profile);
   }`})
@@ -65,7 +68,10 @@ export function curtain(sun){
  root.onBeforeRender=renderer=>{height.value=renderer.getCurrentViewport(viewport).w}
  root.frustumCulled=false
  let last=-Infinity,batch=0
- function update(t,density=3){
+ function update(t,density=3,motion=false,ride){
+  exposure.value=motion?shutter:0
+  if(motion&&ride)viewer.value.set(ride.v*Math.cos(ride.yaw),ride.v*Math.sin(ride.yaw),0)
+  else viewer.value.set(0,0,0)
   const countPerWheel=density<2?44:full
   if(batch!==countPerWheel){
    batch=countPerWheel
@@ -156,15 +162,15 @@ export function convoy(scene,site,kit,place){
   looseSoil:new T.MeshStandardMaterial({map:kit.terrain.map,roughness:1})})
  site.heavy=plan.excavators.map(({x,y,yaw:a},i)=>Object.assign(
   initializeChassis({id:i+1,kind:'excavator',x,y,a}),{dust:i?.24:.04,hours:i?4:0}))
- function update(eye,frame,g){
+ function update(eye,frame,g,lod=1,motion=false,onboard=false){
   const {column,lead:p}=frame
   place(lead.root,p)
   lead.roll(p.metres,p.steer,p)
   for(const [i,h] of column.entries())Object.assign(site.heavy[i],{x:h.x,y:h.y,a:h.yaw,phase:h.v?'drive':'ready',kw:h.v?.86:0,
    v:h.v,sink:roadDust,wheelAngle:h.angle,metres:h.s})
   site.t=frame.time
-  work(site,eye,futureGround,g.density,0,dust.root.material,[])
-  dust.update(frame.elapsed,g.density)
+  work(site,eye,futureGround,g.density,0,dust.root.material,[],lod)
+  dust.update(frame.elapsed,g.density,motion,onboard&&frame.car)
  }
  return {fleet,dig,update}
 }

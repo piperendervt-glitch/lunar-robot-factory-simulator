@@ -74,24 +74,39 @@ export function terrainSurvey(mesh,xy,grade){
   }
  }
  let job,delta
- return (x0,y0,w,immediate=false)=>{
+ return (x0,y0,w,immediate=false,headset=false)=>{
   const t=w?.terrain,hits=t?.impacts?.length||0
-  if(!job||job.x!==x0||job.y!==y0){
-   job={x:x0,y:y0,i:0,dz:t?.dz,revision:t?.rev,hits}
+  // The excursion is wholly outside both landing-site transitions.
+  // There surveyNormals replaces the *entire* geometric normal by the
+  // normalised survey slope. Do this once, in the same batch as heights.
+  const remote=!!(headset&&grade&&Math.abs(y0)>start+64)
+  if(!job||job.x!==x0||job.y!==y0||job.remote!==remote){
+   job={x:x0,y:y0,i:0,dz:t?.dz,revision:t?.rev,hits,remote}
    if(hits)job.delta=delta??=new Float64Array(count)
   }
   // An excavation or impact during the move makes the pending cuts
   // obsolete. Keep the immutable survey and resample edits at commit.
   if(job.dz!==t?.dz||job.revision!==t?.rev||job.hits!==hits)job.delta=null
   if(job.i<count){
-   const end=immediate?count:Math.min(count,job.i+(grade?5400:16000))
+   // Beyond the cache every graded vertex can take five full surveys.
+   // Bound this part separately so it cannot consume an entire XR beat.
+   const step=remote?(job.far?1920:job.outer?1056:5184):grade?5400:16000
+   const end=immediate?count:Math.min(count,job.i+step)
    for(;job.i<end;job.i++){
     const i=job.i,x=x0+xy[2*i],y=y0+xy[2*i+1]
+    const radius=grade?Math.max(Math.abs(x-x0),Math.abs(y-y0)):0
+    const outer=radius>=155
+    if(remote&&outer&&!job.outer&&!immediate){job.outer=true;break}
+    if(remote&&radius>=306)job.far=true
     const raw=ground(x,y)
     base[i]=grade?grade(x,y,raw):raw
-    if(grade&&Math.max(Math.abs(x-x0),Math.abs(y-y0))<155)incline(i,x,y)
+    if(grade&&!outer)incline(i,x,y)
     else if(grade&&base[i]!==Math.fround(raw))surveySlope(x,y,slopes,i,grade)
     else surveySlope(x,y,slopes,i)
+    if(remote){
+     const a=slopes[i*2],b=slopes[i*2+1],k=1/Math.sqrt(1+a*a+b*b)
+     normal.setXYZ(i,k*a,k*b,k)
+    }
     position.setXYZ(i,x,y,base[i])
     uv.setXY(i,x/140+.5,y/140+.5)
     // Match terrainDelta on the float32 positions used by the live mesh.
@@ -99,28 +114,60 @@ export function terrainSurvey(mesh,xy,grade){
    }
    if(!immediate)return null
   }
-  if(!job.faces){
+  if(!remote&&!job.faces){
    faceNormals(draft)
    job.faces=true
    if(!immediate)return null
   }
   if(!job.ready){
-   surveyNormals(draft,undefined,slopes)
+   if(!remote)surveyNormals(draft,undefined,slopes)
    draft.computeBoundingSphere()
    job.ready=true
    if(!immediate)return null
   }
-  const result={position,normal,uv,base,slopes,bounds:draft.boundingSphere,delta:job.delta}
+  const result={x:x0,y:y0,position,normal,uv,base,slopes,bounds:draft.boundingSphere,delta:job.delta}
   job=null
   return result
+ }
+}
+// The staged survey takes 85 frames, or 4.9 m at 15 km/h and
+// 72 Hz. On a bend, aim one handoff ahead in both axes. Waiting
+// for each axis to cross 5 m separately can force a second full
+// rebuild before its draft is ready. Only the grid is predicted.
+export function surveySchedule(survey,distant){
+ let staging,lastX,lastY
+ const snap=x=>Math.round(x/10)*10
+ return (w,ox,oy,goal,wide,headset)=>{
+  const {x,y}=goal,range=(a,b)=>Math.max(Math.abs(x-a),Math.abs(y-b))
+  const far=range(ox,oy),dx=x-(lastX??x),dy=y-(lastY??y)
+  lastX=x;lastY=y
+  if(!headset||far>11){
+   staging=null
+   return far>6?survey(snap(x),snap(y),w,far>11,headset):null
+  }
+  if(!staging){
+   const leaving=(x-ox)*dx+(y-oy)*dy>0
+   if(far<=6&&!(far>2.5&&leaving))return null
+   const k=Math.min(144,6.7/Math.max(.0001,Math.hypot(dx,dy)))
+   const a=snap(x+k*dx),b=snap(y+k*dy)
+   if((a!==ox||b!==oy)&&range(a,b)<11)staging={x:a,y:b}
+   else if(far>6)staging={x:snap(x),y:snap(y)}
+   else return null
+  }
+  if(wide)distant.prime(staging.x,staging.y,w)
+  const next=survey(staging.x,staging.y,w,false,true)
+  if(!next)return null
+  staging=null
+  // Keep the current grid if the route turned back during the draft.
+  return far<9&&range(next.x,next.y)>far+1?null:next
  }
 }
 export function distantLevel(x,y,r){
  return ground(x,y)-(x*x+y*y)*(1-(start/r)**2)/(2*MOON.radius)
 }
 export function distantRelief(terrain,grade){
- let mesh,lastX,lastY,index,workRev
- function build(x0,y0,w){
+ let mesh,lastX,lastY,index,workRev,pending
+ function* build(x0,y0,w,staged){
   const rows=1+(1280-start)/16+(last-1280)/64
   const position=new Float32Array(rows*count*3),uv=new Float32Array(rows*count*2)
   const indices=index??new Uint16Array((rows-1)*count*6)
@@ -141,6 +188,7 @@ export function distantRelief(terrain,grade){
     indices[k+4]=q-count;indices[k+5]=q
    }
    row+=count
+   if(staged&&row%(count*12)===0)yield
   }
   index=indices
   const result=new T.BufferGeometry()
@@ -150,21 +198,38 @@ export function distantRelief(terrain,grade){
   result.setAttribute('disturbed',new T.BufferAttribute(new Float32Array(position.length/3),1))
   result.setAttribute('bedForm',new T.BufferAttribute(new Float32Array(4*position.length/3),4))
   result.setIndex(new T.BufferAttribute(indices,1));faceNormals(result)
+  if(staged){yield;result.computeBoundingSphere()}
+  return result
+ }
+ function join(result){
   // The shared row is duplicated in the two draw calls. Copy its
   // optically filtered lighting normals in the same clockwise order.
   // Otherwise grazing sunlight outlines the join at 768 m.
   const near=terrain.geometry?.attributes.normal
   if(near)for(let i=0;i<count;i++)result.attributes.normal.copyAt(i,near,near.count-count+i)
-  return result
+ }
+ // During a continuous ride prepare the far horizon in parallel with
+ // the next working grid. The current mesh stays visible until both
+ // grids can change together. A seek still completes synchronously.
+ function prime(x,y,w){
+  if(!pending||pending.x!==x||pending.y!==y||pending.t!==w.terrain)
+   pending={x,y,t:w.terrain,source:build(x,y,w,true)}
+  if(!pending.geometry)pending.geometry=pending.source.next().value
  }
  // The annulus can obscure the Sun from any ground view. It never
  // accepts construction picks beyond the editable terrain.
- return (show,x,y,w)=>{
+ function display(show,x,y,w){
   if(mesh)mesh.visible=show
   const rev=w?.terrain?.works?.some(e=>Math.max(Math.abs(e.x-x)+e.width/2,Math.abs(e.y-y)+e.height/2)>=start)?w.terrain.workRev:0
   if(show&&(!mesh||lastX!==x||lastY!==y||workRev!==rev)){
    workRev=rev
-   const geometry=build(x,y,w)
+   let geometry
+   if(pending&&pending.x===x&&pending.y===y&&pending.t===w?.terrain&&!rev){
+    while(!pending.geometry)prime(x,y,w)
+    geometry=pending.geometry
+   }else geometry=build(x,y,w,false).next().value
+   pending=null
+   join(geometry)
    if(!mesh){
     mesh=new T.Mesh(geometry,terrain.material)
     mesh.customDepthMaterial=terrain.customDepthMaterial
@@ -177,4 +242,5 @@ export function distantRelief(terrain,grade){
    lastX=x;lastY=y
   }
  }
+ return Object.assign(display,{prime})
 }

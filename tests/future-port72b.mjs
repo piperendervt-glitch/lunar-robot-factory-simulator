@@ -128,6 +128,20 @@ for(const [eye,t] of [[p.stop,0],[p.tanks,24],[p.comms,40],[pad,80],[pad,118],[p
   const {min:low,max:high}=assembly.geometry.boundingBox
   assert.ok(low.x>=-16&&high.x<=16&&low.y>=-12&&high.y<=12)
   assert.ok(high.z>platform+load.oxidiser.barrel+2&&high.z<=16)
+  // Check the actual jacket finish at the central oxygen tank. Its
+  // lower metre accumulates more dust than the middle of the barrel.
+  const {position,finish,dust,color}=assembly.geometry.attributes
+  let upper=0,lower=0,n=0,m=0
+  for(let i=0;i<position.count;i++){
+   if((finish.getX(i)&31)!==6)continue
+   const h=position.getZ(i)-platform-1.43
+   const r=hypot(position.getX(i)+3.25,position.getY(i)-3)
+   if(abs(r-1.84)>.04||h<0||h>=load.oxidiser.barrel)continue
+   assert.ok(color.getY(i)>.14&&color.getY(i)<.63)
+   if(h<1){lower+=dust.getX(i);m++}
+   if(h>3){upper+=dust.getX(i);n++}
+  }
+  assert.ok(n>0&&m>0&&lower/m>upper/n)
   // The elevated platform must not lift the ground-side valve or the
   // arm. Compare rendered world coordinates with its handwheel centre.
   model.root.updateMatrixWorld(true)

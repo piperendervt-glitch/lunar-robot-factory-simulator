@@ -25,6 +25,7 @@ function prints(){
  t.needsUpdate=true
  return t
 }
+import {bindScans,scanCeramic} from './scan-finish.mjs'
 export function firedFloor(kit,p,samples){
  const radius=p.radius&&p.radius-p.thickness,straight=p.length/2-(p.radius||0)
  const end=radius?straight+radius:p.length/2
@@ -49,6 +50,8 @@ export function firedFloor(kit,p,samples){
  contacts.plate(0,0,samples.map(([x,y,r,k])=>[x*s,y*s,0,r*s,k]))
  const m=o.material=new T.MeshStandardMaterial({vertexColors:true,metalness:.045,roughness:.876})
  m.userData.hardware=true
+ m.userData.room=true
+ kit.slabs?.push(m)
  m.customProgramCacheKey=()=>'fired-apron-'+length
  m.onBeforeCompile=sh=>{
   sh.uniforms.bedDust={value:kit.terrain.map}
@@ -78,6 +81,8 @@ export function firedFloor(kit,p,samples){
   solarShader(sh)
   localLight(sh,m)
   contacts.bind(sh)
+  bindScans(sh,kit.scans)
+  if(m.defines.SURFACE_SCANS)scanCeramic(sh,kit.scans)
  }
  o.name='firedFloor'
  return o

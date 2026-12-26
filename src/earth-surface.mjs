@@ -114,7 +114,7 @@ export function workingSurface(g,marks,height){
  }
  const {data:b,width:n}=marks.texture.image
  let last,rev,ox,oy,wheels=[],works,tracks=false,fronts=[],veneer,footings,onSlab
- function begin(w,x,y,changes,reset){
+ function begin(w,x,y,changes,reset,headset=false){
   const t=w.terrain,now=[],tRev=t.rev
   footings=w.footings?.filter(e=>Math.abs(x-e.x)<e.radius+49&&Math.abs(y-e.y)<e.length/2+49)
   const dirty=new Set(),had=tracks
@@ -143,14 +143,29 @@ export function workingSurface(g,marks,height){
     }
    }
   }
-  const full=(tracks||had)&&(reset||last!==t.pressure||had!==tracks||x!==ox||y!==oy||
+  let full=(tracks||had)&&(reset||last!==t.pressure||had!==tracks||x!==ox||y!==oy||
     rev!==t.trackRev&&(changes?.from!==rev||changes.to!==t.trackRev))
   const mark=(a,d,r)=>{
    const lo=Math.max(-130,a-r),hi=Math.min(130,a+r)
    for(let j=Math.max(-130,d-r);j<=Math.min(130,d+r);j++)
     for(let i=lo;i<=hi;i++)dirty.add(mid+i+N*(mid-j))
   }
-  if(!full&&tracks){
+  if(headset&&reset&&w.treads&&!footings?.length&&!works?.length&&!t.rev&&!t.impacts?.length){
+   // The new grid already contains the complete unmodified survey.
+   // Only a pressure sample, its four neighbours or a contact patch
+   // can change it. Reuse the same write() and incremental normals as
+   // for the rest of the drive, without resurveying the distant hills.
+   full=false
+   bed.array.fill(0)
+   for(let j=-130;j<=130;j++){
+    const row=((n-1)/2+j)*n+(n-1)/2
+    for(let i=-130;i<=130;i++){
+     const k=row+i
+     if(b[k]||b[k-1]||b[k+1]||b[k-n]||b[k+n])dirty.add(mid+i+N*(mid-j))
+    }
+   }
+   for(const v of now)mark(Math.round((v.x-x)*SCALE),Math.round((v.y-y)*SCALE),10)
+  }else if(!full&&tracks){
    if(rev!==t.trackRev)for(const k of [...changes.deletes,...Object.keys(changes.writes)]){
     const j=Math.round(k/STRIDE)
     mark(k-j*STRIDE-SCALE*x,j-SCALE*y,5)

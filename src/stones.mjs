@@ -11,6 +11,7 @@ import {landerWall} from './traverse.mjs'
 import {ejecta,STEP,LIMIT} from './soil-relief.mjs'
 import {horizonShader} from './gravel.mjs'
 import {reliefFunctions} from './soil-shader.mjs'
+import {rockBatches,fractureLight} from './scan-rocks.mjs'
 
 // Loose stones that stand on the ground and throw their own shadows.
 // Surveyor 1 counted N = 3e5 y^-1.77 fragments of at least y mm on 100 m²
@@ -323,16 +324,7 @@ function material(relief,sunlight,layers){
     #endif
     diffuseColor.rgb*=1.+chips*(.6*(lump.w-.5*(1.-smoothstep(.006,.02,stoneStep)))
      +.49*(coarse.w-.5*(1.-smoothstep(.002,.007,stoneStep)))+.42*(grain.w-.5*(1.-smoothstep(.0007,.0025,stoneStep))));`)
-  if(m.defines.TRAIL_STONES)sh.fragmentShader=sh.fragmentShader
-   // Like the surrounding bed, a fracture has unresolved illuminated
-   // grains even when its mean normal is tangent to the beam. Average
-   // the positive incidence for a spread of 0.09 rad. The shadow map
-   // still clips the whole beam on sheltered faces.
-   .replace('float disk=2.*dotNL/max(1e-6,dotNL+mu)',`
-    float facet=dot(geometryNormal,directLight.direction);
-    float broken=.5*(facet+sqrt(facet*facet+.0081));
-    float lit=mix(dotNL,broken,smoothstep(-.23,-.018,facet));
-    float disk=2.*lit/max(1e-6,lit+mu)`)
+  if(m.defines.TRAIL_STONES)sh.fragmentShader=fractureLight(sh.fragmentShader)
   solarShader(sh,true);localLight(sh,m)
  }
  m.customProgramCacheKey=()=>'loose stones'
@@ -354,6 +346,8 @@ export function covered(w,x,y){
 
 export function stoneField(scene,relief,sunlight,layers){
  const group=new T.Group(),mat=material(relief,sunlight,layers),tiles=new Map()
+ const scans=rockBatches(group,relief,sunlight)
+ let lens=0,changed=false
  group.name='loose stones';scene.add(group)
  let key='',queue=[],seen,checked=0,eye
  const pending=[]
@@ -364,7 +358,7 @@ export function stoneField(scene,relief,sunlight,layers){
   return list
  }
  function build(tile,w,density,height){
-  const list=[],embedded=mat.defines.PHOTO_TILES
+  const list=[],rocks=lens?[]:null,embedded=mat.defines.PHOTO_TILES
   const chips=embedded&&!w.cleared&&density>2&&Math.hypot((tile.i+.5)*TILE-eye.x,(tile.j+.5)*TILE-eye.y)<chipReach
   const blocks=tile.candidates??=candidates(tile,w.cleared?trailStones:stonesOf)
   const nearby=chips?blocks.concat(tile.chips??=candidates(tile,chipsOf)):blocks
@@ -388,11 +382,16 @@ export function stoneField(scene,relief,sunlight,layers){
    // A chip lying nearly flush with the bed has little room to lean.
    const flat=embedded&&!w.cleared?Math.min(s.flat*(.22+.25*s.long),.15*s.long/(1.85-2*sunk)):s.flat
    const lean=embedded&&!s.trail?s.lean*.24*s.long:s.lean
-   list.push({...s,z,near:d,d:s.d*scale,sunk,flat,lean})
+   const stone={...s,z,near:d,d:s.d*scale,sunk,flat,lean}
+   const specimen=lens&&scans.place(stone,eye,height)
+   if(specimen)rocks.push(specimen)
+   else list.push(stone)
   }
-  pending.push({tile,...stoneMesh(list,height)})
+  pending.push({tile,rocks,...stoneMesh(list,height)})
  }
- function upload({tile,position,normal,color,bed,parts}){
+ function upload({tile,rocks,position,normal,color,bed,parts}){
+  if(rocks?.length||tile.rocks?.length)changed=true
+  tile.rocks=rocks
   tile.parts=parts
   tile.mesh.visible=parts.length>0
   if(!parts.length)return
@@ -417,11 +416,12 @@ export function stoneField(scene,relief,sunlight,layers){
   if(hit)p.needsUpdate=true
  }
  // height: of the surface as it is drawn.
- function update(w,ox,oy,density,height,show=true,camera={x:ox,y:oy,z:height(ox,oy)}){
+ function update(w,ox,oy,density,height,show=true,camera={x:ox,y:oy,z:height(ox,oy)},optic){
   group.visible=show&&(density>1||!!w.cleared)
   if(!group.visible)return
+  lens=scans.select(optic,!queue.length)
   photoFlag(mat,'TRAIL_STONES',!!w.cleared)
-  const objects=[density,mat.defines.PHOTO_TILES,w.terrain.impacts?.length||0,w.buildings?.length||0,w.habitats?.length||0,w.landers?.length||0,
+  const objects=[density,lens,mat.defines.PHOTO_TILES,w.terrain.impacts?.length||0,w.buildings?.length||0,w.habitats?.length||0,w.landers?.length||0,
    w.port?.x,w.port?.y,!!w.driver,w.winter?.towers.length||0,w.park?.units.length?w.rev:0].join()
   const now=ox+','+oy+','+objects
   const travel=eye?Math.hypot(camera.x-eye.x,camera.y-eye.y,camera.z-eye.z):Infinity
@@ -443,7 +443,10 @@ export function stoneField(scene,relief,sunlight,layers){
     const x=Math.max(i*TILE,Math.min(eye.x,(i+1)*TILE)),y=Math.max(j*TILE,Math.min(eye.y,(j+1)*TILE))
     if(Math.hypot(x-eye.x,y-eye.y)<reach)wanted.add(i+','+j)
    }
-   for(const [k,t] of tiles)if(!wanted.has(k)){group.remove(t.mesh);t.mesh.geometry.dispose();tiles.delete(k)}
+   for(const [k,t] of tiles)if(!wanted.has(k)){
+    if(t.rocks?.length)changed=true
+    group.remove(t.mesh);t.mesh.geometry.dispose();tiles.delete(k)
+   }
    for(const k of wanted)if(!tiles.has(k)){
     const [i,j]=k.split(',').map(Number),mesh=new T.Mesh(new T.BufferGeometry(),mat)
     mesh.castShadow=mesh.receiveShadow=true;mesh.visible=false;mesh.matrixAutoUpdate=false
@@ -469,8 +472,13 @@ export function stoneField(scene,relief,sunlight,layers){
   }
   if(rev!==seen&&start-checked>400){
    seen=rev;checked=start
-   for(const t of tiles.values())if(t.parts.length)sink(t,w)
+   for(const t of tiles.values()){
+    if(t.parts.length)sink(t,w)
+    if(lens&&t.rocks)for(const r of t.rocks)if(!r.down&&gone(w,r.x,r.y))r.down=changed=true
+   }
   }
+  if(lens&&changed)scans.publish(tiles.values())
+  changed=false
  }
  return {update,group,material:mat,busy:()=>queue.length}
 }

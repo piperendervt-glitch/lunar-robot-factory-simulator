@@ -88,8 +88,10 @@ function mast(a,lit){
    B(0,0,h-1.09,4.89,.31,.29,dark)
    // 2 x 1.55 x 4.85 m two-sided radiator wings; keep a gap above the mast.
    for(const s of both){
-    B(s*1.23,.453,h-3.84,1.55,.151,4.85,'4d545b')
-    for(let j=-2;j<=2;j++)B(s*1.23,.365,h-3.84+j*.94,1.563,.047,.042,alloy)
+    // Five replaceable enamelled faces stand off the dark metal
+    // backing. Keep the perimeter lip and the expansion gaps in relief.
+    B(s*1.23,.462,h-3.84,1.55,.121,4.85,'384351')
+    for(let j=-2;j<=2;j++)B(s*1.23,.363,h-3.84+j*.956,1.435,.086,.902,'d4d6d6')
     beam([0,0,h-3.8],[2.22*s,0,h-1.09],.116,.137,steel)
    }
   }
@@ -121,15 +123,21 @@ export function concourse(plan,kit){
  })
  attach(root,kit.mesh(()=>legs({...plan,elevation:kit.ground}),false),'columns')
  attach(root,kit.mesh(()=>plan.links.forEach(q=>barrel(q,false,true)),false),'portholes',0xffb471,.143)
- attach(root,kit.mesh(()=>plan.lamps.forEach(q=>mast(q,false)),false),'floodlights')
+ const poles=attach(root,kit.mesh(()=>plan.lamps.forEach(q=>mast(q,false)),false),'floodlights')
+ const {color,finish,position}=poles.geometry.attributes
+ for(let i=0;i<color.count;i++)if((finish.getX(i)&31)===6){
+  const f=.061+.003*sin(Math.floor(position.getZ(i)+.5)*9)
+  color.setXYZ(i,.91*f,.967*f,f)
+  finish.setY(i,11)
+ }
  attach(root,kit.mesh(()=>plan.lamps.forEach(q=>mast(q,true)),false),'lenses',0xfffaf3,6.4)
  beacons(root,plan.lamps.flatMap(q=>both.map(s=>[q.x+s*1.13+.25,q.y+s*.49-.53,q.z+q.height-.87])),0xfffdfa,14).multiplyScalar(9)
- return {root,update(eye,frame,g){
+ return {root,update(eye,frame,g,lod=1){
   service(eye,frame)
   for(const item of bank){
    const {a,b}=item.link
    const d=Math.hypot(eye.x-(a.x+b.x)*.5,eye.y-(a.y+b.y)*.5,eye.z-(a.z+b.z)*.5)
-   const close=g.density>1&&d<77
+   const close=g.density>1&&d*lod<77
    if(close&&!item.fine)item.fine=attach(root,kit.mesh(()=>barrel(item.link,true,false)),'sleeves')
    item.low.visible=!close
    item.low.castShadow=d<212&&g.density>1

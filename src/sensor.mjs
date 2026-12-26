@@ -3,6 +3,7 @@ import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js'
 import {nearLight} from './photo-light.mjs'
 import {headset} from './graphics.mjs'
 import {steady} from './steady.mjs'
+import {exposureMotion,motionShader} from './shutter.mjs'
 import {SENSOR,adapt,histogram,exposureTarget,meterSize,response,defaultOptics} from './exposure.mjs'
 
 const unit=SENSOR.toFixed(1)
@@ -45,7 +46,7 @@ void main(){
 const display=`
 uniform float gain,knee,eye,bloom,visor,comfort;
 uniform bool bracketed,film,surfaceView,photo,lensHood;
-uniform float glare,outside,filmGain;
+uniform float glare,outside,filmGain,frameSeed;
 uniform vec2 centre;
 uniform float ao;
 uniform vec2 planes;
@@ -82,9 +83,11 @@ vec3 antialias(vec2 p,vec3 centre){
  float y=luminance(outer);
  return y<lo||y>hi?inner:outer;
 }
+${motionShader}
 vec3 photograph(vec2 p){
  vec3 base=sampleAt(p);
  if(fxaa>0.)base=antialias(p,base);
+ if(emulsion&&lensHood)base=integrateMotion(p,base);
  if(dof==0.)return base;
  float z=rangeAt(p),focus=rangeAt(vec2(.5));
  float radius=min(5.,9.*abs(1./z-1./focus));
@@ -136,11 +139,12 @@ vec3 flare(vec2 p){
  // the diffuse veil by sqrt(2) in radius and remove its blue cast.
  if(lensHood){
   float spread=angle*1.414214;
-  veil=vec3(1.,1.,.982)*(3.5*exp(-spread/8.5)+.54*exp(-spread/65.));
+  veil=vec3(1.,1.,.982)*(3.5*exp(-spread/4.1)+.54*exp(-spread/2.4));
  }
  // Light from the disc spreads most strongly within the first degree.
  float hood=photo?1.:1.-.77*smoothstep(9.,51.,angle);
- return seen*glare*hood*(veil+5.5*exp(-angle/1.9)+27.*exp(-angle/.38));
+ return seen*glare*hood*(lensHood?1.-smoothstep(4.,11.85,angle):1.)*
+  (veil+5.5*exp(-angle/1.9)+27.*exp(-angle/.38));
 }
 // Scatter in print space. Only nearby bright points contribute at the
 // two radii. Keep a large, unlit interior dark.
@@ -203,10 +207,29 @@ void main(){
   vec3 nearGlow=scatterAt(uvFrame,vec2(.96,.62),scale,core);
   vec3 farGlow=scatterAt(uvFrame,vec2(1.2,3.4),scale,core);
   print+=.218*(nearGlow-print)+.047*max(vec3(0.),farGlow-print);
+  if(lensHood){
+   // Integrate each photosite in print space. This broadens an edge
+   // without bleeding a single HDR highlight across the whole footprint.
+   vec2 u=.68*pitch,v=vec2(u.x,-u.y);
+   vec3 soft=printFilm(sampleAt(uvFrame+u)*scale+core)+printFilm(sampleAt(uvFrame-u)*scale+core)
+            +printFilm(sampleAt(uvFrame+v)*scale+core)+printFilm(sampleAt(uvFrame-v)*scale+core);
+   print=mix(print,.25*soft,.45*(1.-smoothstep(.0,.015,driveTravel.x))*smoothstep(.01,.35,level));
+  }
+  // Recover pigment ratios lost when the individual channels hit
+  // the shoulder. Anchor at the printed luminance, not the red peak.
+  if(lensHood){
+   vec3 tint=exposed/max(.0001,luminance(exposed));
+   float sat=max(tint.r,max(tint.g,tint.b))-min(tint.r,min(tint.g,tint.b));
+   float pigment=smoothstep(.24,.68,sat);
+   vec3 preserved=pow(tint,vec3(.38));
+   preserved*=luminance(print)/max(.001,luminance(preserved));
+   print=mix(print,preserved,.68*pigment*smoothstep(.64,2.4,luminance(exposed)));
+   print*=mix(vec3(.959,1.012,1.034),vec3(1.),pigment);
+  }
   vec2 r=uvFrame-.5;
   // The positive toe vanishes at zero. Preserve both the black sky
   // and the slope at the measured mid-grey point.
-  print*=1.+(film?.155:.59)*(1.-smoothstep(.045,.23,luminance(print)));
+  print*=1.+(film||lensHood?.155:.59)*(1.-smoothstep(.045,.23,luminance(print)));
   print*=1.-.24*dot(r,r);
   colour=sRGBTransferEOTF(vec4(print,1.)).rgb+toe*.32;
  }else if(film){
@@ -246,7 +269,15 @@ void main(){
  float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))-.5;
  gl_FragColor=vec4(colour*cavity(uvFrame,rangeAt(uvFrame))*(1.+.105*grain*noise),1.);
  // Shade spans few steps of the screen. Scatter the rounding.
- if(film)gl_FragColor.rgb+=noise*.00035*step(1e-7,luminance(c));
+ if(film&&!lensHood)gl_FragColor.rgb+=noise*.00035*step(1e-7,luminance(c));
+ if(emulsion&&lensHood){
+  float lightness=max(0.,luminance(gl_FragColor.rgb));
+  vec3 h=fract(vec3(gl_FragCoord.xy,frameSeed*1543.)*vec3(.1031,.11369,.13787));
+  h+=dot(h,h.yzx+19.19);
+  noise=fract((h.x+h.y)*h.z)-.5;
+  float toeBlack=mix(.0041,.0055,smoothstep(.99975,.999999,textureLod(zMap,uvFrame,0.).x));
+  gl_FragColor.rgb+=toeBlack*max(vec3(0.),1.-gl_FragColor.rgb)+.022*noise*sqrt(lightness);
+ }
  #include <colorspace_fragment>
  // Uniform rounding dither with 0.4 code values RMS, stable over time.
  if(emulsion)gl_FragColor.rgb+=noise*(sqrt(12.)*.4/255.)*smoothstep(0.,.012,luminance(gl_FragColor.rgb));
@@ -274,10 +305,12 @@ export function sensor(renderer){
  const meter=new T.WebGLRenderTarget(...meterSize,{depthBuffer:false})
  const bytes=new Uint8Array(meter.width*meter.height*4)
  const frame={value:hdr.texture}
- const uniforms={frame,pitch:{value:new T.Vector2()},sun:{value:new T.Vector3()},surfaceView:{value:false},
+ const uniforms={frame,frameSeed:{value:0},pitch:{value:new T.Vector2()},sun:{value:new T.Vector3()},surfaceView:{value:false},
   emulsion:{value:false},photo:{value:false},lensHood:{value:false},glare:{value:0},outside:{value:-1},centre:{value:new T.Vector2()},filmGain:{value:1},
   zMap:{value:hdr.depthTexture},planes:{value:new T.Vector2()},ao:{value:1},grain:{value:0},dof:{value:0},fxaa:{value:0},
   visor:{value:0},comfort:{value:0},gain:{value:6},knee:{value:1},eye:{value:1},bloom:{value:1},bracketed:{value:false},film:{value:false}}
+ const motion=exposureMotion()
+ Object.assign(uniforms,motion.uniforms)
  const sample=quad(uniforms,measure),output=quad(uniforms,display)
  const size=new T.Vector2()
  let ev,target=0,pending=false,age=0,printEV,printTarget
@@ -307,6 +340,7 @@ export function sensor(renderer){
   const print=uniforms.emulsion.value=uniforms.surfaceView.value&&!renderer.xr.isPresenting&&['high','ultra','photoreal'].includes(graphics?.level)
   uniforms.photo.value=!!optics.photo
   uniforms.lensHood.value=!!world.userData.lensHood
+  if(print&&uniforms.lensHood.value)uniforms.frameSeed.value=(uniforms.frameSeed.value+.618034)%1
   uniforms.glare.value=(optics.glare??1)*(helmet?.visor?.10:optics.photo?1:.39)
   uniforms.comfort.value=helmet?.stable?1:0
   const scale=viewport?.sceneScale??1
@@ -327,6 +361,7 @@ export function sensor(renderer){
    return
   }
   frame.value=back?average.resolve(hdr,camera,x,y):hdr.texture
+  motion.update(camera,world,print&&uniforms.lensHood.value)
   if(__QA__)globalThis.rtPicture={renderer,target:back?average.out:hdr}
   uniforms.pitch.value.set(1/x,1/y)
   uniforms.planes.value.set(camera.near,camera.far)

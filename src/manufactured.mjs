@@ -199,6 +199,9 @@ const materials=formed=>`
    vec2 orange=vec2(texture(uMicro,peel).b,texture(uMicro,peel+.37).b)*2.-1.;
    localSlope+=.023*orange*(1.-smoothstep(.001,.003,pixel));
    process+=.04*wash+(white?.16:-.095);
+   #ifdef SURFACE_SCANS
+   if(!stockReady)
+   #endif
    if(white&&printed==0.)diffuseColor.rgb=clamp(diffuseColor.rgb,vec3(.60),vec3(.75));
    diffuseColor.rgb*=1.+exposed*(.024*wash+.007*orange.y-(white?0.:.135));
   }else if(foil+cloth>0.){

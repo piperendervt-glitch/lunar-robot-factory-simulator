@@ -74,7 +74,10 @@ export function starField(){
  function draw(renderer,camera,rotation,{stars=9096,galaxy=true}={},viewport){
   sky.uGalaxy.value=galaxy
   g.setDrawRange(0,stars)
-  const size=viewport?sky.uSize.value.set(viewport.width,viewport.height):renderer.getDrawingBufferSize(sky.uSize.value)
+  // The sky pass samples this texture at gl_FragCoord in the HDR
+  // buffer. Size it to that eye buffer before the headset resolve.
+  const scale=viewport?.sceneScale??1
+  const size=viewport?sky.uSize.value.set(Math.round(viewport.width*scale),Math.round(viewport.height*scale)):renderer.getDrawingBufferSize(sky.uSize.value)
   const {sigma,peak}=optics(size.y,camera.fov)
   uniforms.sigma.value=sigma
   uniforms.peak.value=peak*SENSOR

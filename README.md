@@ -70,4 +70,6 @@ Bug reports, ideas and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBU
 
 ## License
 
-The code, images and documents are under the [MIT License](LICENSE), **except the audio**. The music, sound effects and voices in `src/audio`, also embedded in the game HTML, were made with ElevenLabs. You may share them as part of this game, but not extract them for other uses. See [src/audio/LICENSE.txt](src/audio/LICENSE.txt), and [THIRD-PARTY.txt](THIRD-PARTY.txt) for Three.js and the survey data.
+[Surface scans and lunar samples](docs/scan.md) include CC0 textures from ambientCG and public-domain Apollo 16 data from NASA Astromaterials 3D.
+
+The [MIT License](LICENSE) covers the code, images and documents except the scans, lunar samples and **audio**. The music, sound effects and voices in `src/audio`, also embedded in the game HTML, were made with ElevenLabs. You may share them as part of this game, but not extract them for other uses. See [src/audio/LICENSE.txt](src/audio/LICENSE.txt), and [THIRD-PARTY.txt](THIRD-PARTY.txt) for Three.js and the survey data.

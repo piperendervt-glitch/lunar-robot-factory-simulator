@@ -3,9 +3,10 @@
 import * as T from 'three'
 import {stride,footLift} from './eva-physics.mjs'
 import {soilSuit,suitModel} from './suit-model.mjs'
+import {wearer} from './suit-optics.mjs'
 import {ankleHeight,thighLength,shinLength} from './suit-limbs.mjs'
 import {box,rod} from './mesh.mjs'
-import {edge,rim,alloy,safety,seal,white} from './heavy-geometry.mjs'
+import {edge,rim,alloy,safety,seal,steel} from './heavy-geometry.mjs'
 import {futureGround} from './future-plan.mjs'
 import {rideDuration} from './future-ride.mjs'
 
@@ -17,6 +18,25 @@ const travelAngle=atan2(-.8,.6)
 // Seconds from the start of the spotting signals to the shuttle stop.
 const signalOffset=9
 const smooth=t=>T.MathUtils.smoothstep(t,0,1)
+
+// A planted boot moves backwards at body speed. The beam projection
+// and the moving skeleton use the same stride and ground coordinates.
+export function bootAt({x,y,yaw,side,metres,speed},s){
+ const k=PI*metres/pace.length,phase=s*side
+ const forward=-phase*sin(k)*pace.length/PI,lateral=.128*s
+ const swing=speed/pace.speed*.13*max(0,-phase*cos(k))**2
+ return {forward,swing,x:x+cos(yaw)*(.018+forward)+sin(yaw)*lateral,
+  y:y+sin(yaw)*(.018+forward)-cos(yaw)*lateral}
+}
+
+// The route is traversed in both directions, twelve steps per pass.
+// The packing pattern stays in world coordinates when the pair turn.
+export function walkingPath(plan){
+ const {x,y}=plan.pairs[0],u=cos(travelAngle),v=sin(travelAngle)
+ return {step:pace.length,count:run/pace.length,u,v,starts:sides.map(s=>
+  [x+.66-u*run/2+.71*s,y+1.42-v*run/2+.49*s])}
+}
+export const bootRise=p=>footLift(p.metres,pace)
 
 // The tool party walks between the level crossing and the dispatch
 // apron. One stride to start and one to brake, then turn on the spot.
@@ -45,7 +65,7 @@ export function crewAt(plan,secondsAfterStop){
 // helmet, connectors and boot soles rigid.
 function skin(source,links){
  const index=new T.Uint8BufferAttribute(new Uint8Array(source.attributes.position.count*4),4)
- const weight=new T.Float32BufferAttribute(new Float32Array(index.count*4),4)
+ const weight=new T.Uint8BufferAttribute(new Uint8Array(index.count*4),4,true)
  const pos=source.attributes.position,v=new T.Vector3()
  for(const [i,l] of links.entries()){
   const knee=l.name.startsWith('knee')
@@ -88,9 +108,11 @@ function toolCase(){
  // The handle is a 45 mm insulated grip centred on the palm.
  rod([0,-.12,0],[0,.12,0],.0225,seal,10)
  for(const side of sides)rod([0,.111*side,0],[0,.111*side,-.116],.012,alloy,8)
- box(0,0,-.254,.197,.454,.276,white,.025,.013)
+ box(0,0,-.254,.197,.454,.276,steel,.025,.013)
  box(0,0,-.176,.204,.461,.026,edge,.022)
  for(const s of sides){
+  box(0,s*.228,-.175,.054,.016,.076,seal,.005)
+  box(0,s*.236,-.175,.036,.008,.037,alloy)
   box(0,.169*s,-.254,.207,.032,.282,rim,.008)
   box(.108*s,0,-.234,.018,.257,.071,safety)
   for(const t of sides)box(.108*s,.125*t,-.178,.021,.046,.073,edge)
@@ -119,19 +141,34 @@ function actor(links,near,far,material,caseTemplate,carrying,hand){
   bag.position.set(-hand*.049,0,-.104)
  }
  const pivot=new T.Vector3(0,0,.148),neck=joints.helmet.position.clone().sub(pivot)
- let last=-Infinity
- function pose(person,time,range,g){
+ let last=-Infinity,proxy
+ function pose(person,time,range,g,fine){
   const {x,y,z,yaw,side,metres,speed}=person
   const low=g.density<2
-  mesh.geometry=range>(low?17:34)?far:near
-  mesh.castShadow=range<(low?37:105)
+  mesh.geometry=fine||(range>(low?17:34)?far:near)
+  mesh.castShadow=!fine&&range<(low?37:105)
+  if(fine&&!proxy){
+   // The two garment cuts use the same joint frames. Keep the smaller
+   // silhouette in both shadow maps and bind it to the moving skeleton.
+   const g=new T.BufferGeometry()
+   for(const name of ['position','skinIndex','skinWeight'])g.setAttribute(name,near.attributes[name])
+   g.setDrawRange(0,0)
+   proxy=new T.SkinnedMesh(g,new T.MeshBasicMaterial())
+   proxy.bind(mesh.skeleton,mesh.bindMatrix)
+   proxy.boundingSphere=mesh.boundingSphere
+   proxy.onBeforeShadow=()=>g.setDrawRange(0,Infinity)
+   proxy.onAfterShadow=()=>g.setDrawRange(0,0)
+   proxy.castShadow=true
+   mesh.add(proxy)
+  }
+  if(proxy)proxy.visible=!!fine
   const step=range>150?Math.floor(time*8):time
   if(step===last&&range>150)return
   last=step
   mesh.position.set(x,y,z)
   mesh.rotation.z=yaw-PI/2
   const k=PI*metres/pace.length,weight=speed/pace.speed
-  const bounce=footLift(metres,pace)
+  const bounce=bootRise(person)
   const lean=(8+weight*3)*rad
   joints.pelvis.quaternion.identity()
   joints.pelvis.position.z=.853+bounce
@@ -141,13 +178,7 @@ function actor(links,near,far,material,caseTemplate,carrying,hand){
   joints.helmet.rotation.set(look,0,.19*sin(.68*time+2*side),'ZXY')
   joints.helmet.position.copy(pivot).applyQuaternion(joints.helmet.quaternion).add(neck)
   for(const s of sides){
-   // At a planted step the foot moves backwards at exactly the
-   // body's speed. The opposite boot lifts and passes it in flight.
-   const phase=s*side,forward=-phase*sin(k)*pace.length/PI
-   const swing=weight*.13*max(0,-phase*cos(k))**2
-   const lateral=.128*s
-   const px=x+cos(yaw)*(.018+forward)+sin(yaw)*lateral
-   const py=y+sin(yaw)*(.018+forward)-cos(yaw)*lateral
+   const phase=s*side,{forward,swing,x:px,y:py}=bootAt(person,s)
    const ground=futureGround(px,py)
    const toe=futureGround(px+.18*cos(yaw),py+.18*sin(yaw))
    const drop=.853-ankleHeight-(ground-z)-swing
@@ -183,13 +214,25 @@ export function crew(plan,kit){
  const near=skin(geometry,links),far=distant(near),cargo=kit.mesh(toolCase,false)
  const team=crewAt(plan,0).map(p=>actor(links,near,far,material,cargo,p.task==='carry',p.side))
  for(const p of team)root.add(p.mesh)
- function update(eye,frame,g){
+ let full
+ function closeUp(){
+  if(full)return full
+  const walker=suitModel({far:false,person:3})
+  soilSuit(walker,.25)
+  material.userData.optical.self.value=wearer(walker)
+  return full=skin(walker.children[0].geometry,walker.userData.links)
+ }
+ function update(eye,frame,g,lod=1){
+  // Make the shared cut at entry, never on a moving approach to the
+  // crossing. The flat-screen preparation and the headset are separate.
+  const detailed=!g.tourVR&&g.density>=2&&closeUp()
   root.visible=plan.pairs.some(p=>Math.hypot(eye.x-p.x,eye.y-p.y)<(g.density<2?180:760))
   if(!root.visible)return
   const t=frame.elapsed-rideDuration()
   for(const [i,p] of crewAt(plan,t).entries()){
    const range=Math.hypot(eye.x-p.x,eye.y-p.y,eye.z-p.z)
-   team[i].pose(p,t+signalOffset,range,g)
+   const fine=range*Math.min(1,lod)<25&&detailed
+   team[i].pose(p,t+signalOffset,range*lod,g,fine)
   }
  }
  return {root,update}

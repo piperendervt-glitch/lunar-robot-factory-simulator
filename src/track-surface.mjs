@@ -289,7 +289,8 @@ export function printing(){
  }
  function stamp({x,y,c,s,scale=1,step,node,heavy,acrossScale=1,alongScale=1,layer=Infinity},pressure,overlap){
   const X=(x-window.x)*ppm+size/2-.5,Y=(y-window.y)*ppm+size/2-.5
-  const r=heavy?Math.ceil(.435*ppm*Math.max(acrossScale,alongScale)):Math.ceil((step?.23:fine?.112:.09)*ppm*scale)
+  const bank=heavy&&focus.z===2
+  const r=heavy?Math.ceil((.435*Math.max(acrossScale,alongScale)+(bank?.044:0))*ppm):Math.ceil((step?.23:fine?.112:.09)*ppm*scale)
   if(X< -r||X>=size+r||Y< -r||Y>=size+r)return false
   if(overlap&&X-r>=overlap.left&&X+r<overlap.right&&Y-r>=overlap.top&&Y+r<overlap.bottom)return false
   const depth=step?bootDepth:heavy?Math.min(layer,toothDepth(pressure[node]||0)):residual(pressure[node]||0,ROVER.b*scale)
@@ -300,8 +301,21 @@ export function printing(){
     if(overlap&&i>=overlap.left&&i<overlap.right&&j>=overlap.top&&j<overlap.bottom)continue
     const u=(i-X)/ppm,v=(j-Y)/ppm,k=j*size+i
     if(heavy){
-     const across=Math.abs(c*v-s*u)/acrossScale
-     const cut=grouserCut((c*u+s*v)/alongScale,across)
+     const a=c*u+s*v,b=c*v-s*u,across=Math.abs(b)/acrossScale
+     // A little displaced soil slumps off either end of the tooth.
+     // Use the existing signed metre grid and the pressure at this
+     // contact. Repeated passes cannot pile an ever higher crest.
+     if(bank&&across>=.4){
+      const edge=(across-.4)*acrossScale
+      const end=(a/alongScale+.298*.208)*alongScale
+      if(edge<.046&&Math.abs(end)<.095*alongScale){
+       const patch=shoulder(edge*.5,end*.63,node+(b<0?9:31))
+       const lip=depth*1.54*patch*clamp((.095-Math.abs(end/alongScale))/.042)
+       if(lip>0&&lip>T.DataUtils.fromHalfFloat(bytes[k]))bytes[k]=T.DataUtils.toHalfFloat(lip)
+      }
+      continue
+     }
+     const cut=grouserCut(a/alongScale,across)
      if(!cut)continue
      if(fine){
       const old=T.DataUtils.fromHalfFloat(bytes[k])
@@ -334,7 +348,7 @@ export function printing(){
    }
   return true
  }
- function update(pressure,goal,quality,w,enhanced=true){
+ function update(pressure,goal,quality,w,enhanced=true,headset=false){
   const current=quality>0?recentTracks.get(pressure):null
   const signed=enhanced&&quality>=2
   const steps=signed?bootSteps(w,goal,9):[]
@@ -372,7 +386,7 @@ export function printing(){
   const oldCount=next
   if(reset||Math.max(Math.abs(goal.x-window.x),Math.abs(goal.y-window.y))>.75){
    const x=Math.round(goal.x),y=Math.round(goal.y)
-   if(!reset&&fine)overlap=scroll((x-window.x)*ppm,(y-window.y)*ppm)
+   if(!reset&&(fine||headset&&metres))overlap=scroll((x-window.x)*ppm,(y-window.y)*ppm)
    window.set(x,y,ppm/size,1/ppm)
    history=current;first=current?.first;next=0
    if(!overlap){bytes.fill(0);reset=true}

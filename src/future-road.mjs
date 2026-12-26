@@ -2,6 +2,7 @@ import * as T from 'three'
 import {residual} from './track-surface.mjs'
 import {clamp} from './physics.mjs'
 import {SENSOR} from './exposure.mjs'
+import {poolWeight} from './future-sun-grid.mjs'
 
 // The pad and the road share one fired surface. The circular passes,
 // centre apron and access gap stay on the original soil triangles at
@@ -149,6 +150,15 @@ function wornSurface({route,road,car}){
     float compacted=wear*(.86+.14*history.z);
     diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*soilTone*.58,wear*.69);
     diffuseColor.rgb*=1.+wear*(.326+.21*(rock-.58))-.278*history.z+.123*history.w-.166*tr*wear;
+    #ifdef BROAD_BANKS
+     // Traffic has two broad dark shoulders where loose fines spill
+     // off the compacted crown. Follow the worn edge, including drift.
+     float shoulder=4.*wear*(1.-wear);
+     diffuseColor.rgb*=1.-shoulder*(.23+.105*history.z)*(1.-fade);
+     // The same grazing-angle attenuation in both sampling modes.
+     float grazingEye=normalize(cameraPosition-vWorld).z;
+     diffuseColor.rgb*=1.-.083*(1.-fade)*(1.-smoothstep(.15,.55,grazingEye));
+    #endif
    `}
 }
 
@@ -158,6 +168,7 @@ function wornSurface({route,road,car}){
 // back to the first frame. Neither set of coordinates follows the eye.
 function broadRelief(source){
  return `
+  #define WHEEL_TRAIL
   vec2 irregularBed(vec2 p){
    vec2 a=mat2(.779,1.607,-1.453,.569)*p;
    return p+.181*sin(a)+.082*cos(1.962*a.yx+.45*a);
@@ -210,9 +221,9 @@ function broadRelief(source){
     c=blendBed(c+.5,tapSoil(secondBed(turn*turn*vec2(q.x,-q.y)*.25+.71),0.,max(0.,lod-3.694)),bedMix)-.5;
    }
    $&`)
-  .replace('tone+=bank*(6.25*sand.a+2.57*reg.a+2.52*dust.a);',`
+  .replace('float crumb=smoothstep',`
    if(bedMix>0.)sand=blendBed(sand+.5,tapSoil(secondBed(turn*dustUV*.36+.57),5.,max(0.,micro-2.164)),bedMix)-.5;
-   tone+=bank*(1.-.43*surveyBlend)*(6.25*sand.a+2.57*reg.a+2.52*dust.a);`)
+   $&`)
   .replace('vec2 rock=(hill.gb*turn+scarp.gb*turn*turn);',`
    if(bedMix>0.){
     hill=blendBed(hill+.5,tapSoil(secondBed(turn*p/187.),0.,max(0.,lod-4.564)),bedMix)-.5;
@@ -245,8 +256,7 @@ export function firedRoad(terrain,plan){
  for(let i=0;i<data.length;i++)layout[i*2]=data[i]
  for(const lamp of plan.lamps)for(let v=-20;v<=20;v++)for(let u=-20;u<=20;u++){
   const i=2*(lamp.x+(lamp.aimX||0)+u-x+(lamp.y+(lamp.aimY||0)+v-y)*w)+1
-  const r=Math.hypot(u,v),t=lamp.aimY?clamp((13.5-r)/11):clamp((20-r)/15)
-  const level=t*t*(3-2*t)/(1+.0018*r*r)
+  const level=poolWeight(Math.hypot(u,v),lamp.aimY)
   layout[i]=Math.min(255,layout[i]+Math.round(160*level))
  }
  const map=new T.DataTexture(layout,w,h,T.RGFormat)
@@ -294,6 +304,17 @@ export function firedRoad(terrain,plan){
     soilReturn=mix(soilReturn,1.,.47*wear*patina);
     soilReturn*=1.+patina*clamp(4.2*dot(rutNormal,uSunSoil.xy),-.17,.17);
     reliefFade*=1.-.57*compacted;
+    #ifdef BROAD_BANKS
+     // Residual inclines between survey shots. Warp the 5-30 m crests
+     // by longer swells. Opposite slopes redistribute direct light
+     // without changing mean soil colour or adding any light in shade.
+     vec2 banks=vWorld.xy+2.38*sin(regions.yx*1.71)+1.56*cos(regions*3.19);
+     vec3 phase=mat2x3(.123,.516,-1.063,.211,-.296,.604)*banks;
+     vec3 crests=cos(phase+vec3(.74,.46,.38)*sin(phase.zxy*.44));
+     vec2 rolling=mat3x2(.021,.036,.031,-.018,-.016,.009)*crests;
+     float looseBank=(1.-fade)*(1.-.48*compacted)*(1.-.58*tr)*(1.-smoothstep(.51,1.75,pitch));
+     grit.xy+=rolling*(looseBank/.34);
+    #endif
     mapN=normalize(vec3(reliefFade`)
  }
 }

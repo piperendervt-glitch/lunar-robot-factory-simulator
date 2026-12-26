@@ -10,6 +10,7 @@ import './future-port72b.mjs'
 import './future-rail.mjs'
 import './future-estimate.mjs'
 import './future-bounce.mjs'
+import './future-room-light.mjs'
 import './future-clearance.mjs'
 
 const {hypot,abs,atan2,PI,sin,cos}=Math
@@ -86,6 +87,15 @@ for(let i=0;i<1000;i++){
 assert.notDeepEqual(crewAt(p,21),crewAt(p,22))
 assert.deepEqual(crewAt(p,21),crewAt(p,21))
 const view=concourse(p,{mesh:fn=>new T.Mesh(pack(fn)),ground:futureGround})
+// Each lamp carries a pair of five-piece, painted radiator wings.
+const fins=view.root.getObjectByName('floodlights').geometry.attributes
+let painted=0
+for(let i=0;i<fins.position.count;i++){
+ if((fins.finish.getX(i)&31)!==6)continue
+ assert.ok(fins.color.getY(i)>0&&fins.color.getY(i)<.15)
+ painted++
+}
+assert.equal(painted,p.lamps.length*2*5*12*3)
 for(const [eye,density] of [[p.stop,1],[p.welder,3],[p.stop,2]]){
  view.update(new T.Vector3(eye.x,eye.y,eye.z),seated.advance(1),{density})
  view.root.updateMatrixWorld(true)

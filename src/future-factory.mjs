@@ -1,7 +1,7 @@
 // Four worksites along the outbound road and the final open assembly shed.
 // All machine geometry is built in metres. +Y faces the arriving vehicle.
 import * as T from 'three'
-import {group,tilt,box as B,cyl as C,rod as R,withDetail} from './mesh.mjs'
+import {group,tilt,along,box as B,cyl as C,rod as R,withDetail} from './mesh.mjs'
 import {model} from './assemblies.mjs'
 import * as H from './hardware.mjs'
 import * as M from './heavy-geometry.mjs'
@@ -11,6 +11,7 @@ import {crane,carrier} from './future-machines.mjs'
 import {digger,excavationFinish} from './future-digger.mjs'
 import {access} from './future-vehicle-visibility.mjs'
 import {firedFloor} from './future-floor.mjs'
+import {jigs as assembly} from './future-room-light.mjs'
 import {digits} from './panel-layout.mjs'
 import {SHOP} from './heavy-shop.mjs'
 import {glow} from './metal-view.mjs'
@@ -36,7 +37,8 @@ function base(parent,p,name){
  return o
 }
 function finish(g,age,screen){
- const {dust,finish,position:p,normal}=g.attributes
+ const {dust,finish,position:p,normal,color,surf}=g.attributes
+ let lining=0
  for(let i=0;i<p.count;i++){
   const z=Math.max(0,p.getZ(i)),near=Math.max(0,1-z/.56)
   let amount=age*(.066+.38*near**2)*(.75+.25*normal.getZ(i)+.1*Math.sin(27*p.getX(i)+5*z))
@@ -45,6 +47,20 @@ function finish(g,age,screen){
    const ledge=Math.exp(-4*Math.abs(Math.sin((f-1/3)*4.5*pi)))
    const bank=.66+.21*Math.sin(v*.889)+.115*Math.sin(.346*v+z*.57)
    amount+=bank*(.18*ledge+.16*(1-f))*(.6+.4*Math.max(0,normal.getZ(i)))
+  }
+  if(screen&&i%3===0){
+   // Apply the inner, reflective coating to the downward face of
+   // the sunbreak and to the service side of its east wall. Keep
+   // the stock number constant over each triangle.
+   const h=(z+p.getZ(i+1)+p.getZ(i+2))/3
+   const roof=h>screen.height-.55&&normal.getZ(i)<-.98
+   const wall=p.getX(i)>screen.width/2-.86&&normal.getX(i)<-.98&&h>screen.height/3
+   lining=roof?.45:wall?.35:0
+  }
+  if(lining){
+   color.setXYZ(i,lining,lining,.97*lining)
+   surf.setXYZ(i,0,.64,0)
+   finish.setX(i,(finish.getX(i)&64)|6)
   }
   dust.setX(i,amount)
   finish.setY(i,Math.round(age*(21+187*near**2)))
@@ -175,7 +191,7 @@ function works(kit,hot){
    // shadow draws for the machinery under the roof.
    p.fixed.castShadow=p.crane.castShadow=!g.tourVR||d<85
    p.crane.position.x=-4.16+2.283*Math.sin(.24*t+j*2.37)
-   if(l)light?.window(eye,p.mouth,hot.material.emissive)
+    if(l||(!g.tourVR&&g.density>=2&&d<144))light?.window(eye,p.mouth,hot.material.emissive)
   }
  }
  return {install,update}
@@ -485,7 +501,6 @@ function lifted(){
 
 // At the last jig the shop turns the chassis across the aisle for
 // fitting the second drum. The exit lane beyond Y=81 stays clear.
-const assembly=[[1.7,-10],[2.5,4],[0,20],[.78,75]]
 const dispatchYaw=.145
 const stock=[[-5.172,-10],[-4.812,4],[5.163,20],[4.946,39]]
 function loadLane(samples){
@@ -589,6 +604,84 @@ function cubicles(p){
   }
  }
 }
+// The outgoing vehicle is checked between two freestanding work lights.
+// Both stands stay outside the rail and vehicle envelopes.
+const inspection=[[-26,156,12.5,-11,150,.3],[10,156,12.5,-1,146,1.2]]
+function lightingFrames(lit){
+ for(let j=-5;j<=5;j++){
+  if(lit)B(5.91*j,90.24,20.735,5.75,.115,.112,white)
+  else B(5.91*j,89.82,20.735,5.842,.76,.19,dark)
+ }
+ function flood(source,target){
+  along(source,target,()=>{
+   if(lit)B(0,0,.18,1.41,.57,.06,white)
+   else{
+    B(0,0,0,1.58,.76,.32,dark,.051)
+    B(0,0,-.19,1.49,.65,.16,alloy)
+   }
+  })
+ }
+ for(const s of both){
+  // Inspection robot on the outer service rail welds a guide cleat
+  // onto the front jig. No equipment crosses the dispatch lane.
+  if(s===1&&!lit){
+   B(6.72,80.87,.705,.819,1.166,.769,steel)
+   C(6.72,80.87,1.194,.287,.263,edge,12)
+   H.arm([6.72,80.87,1.31],[6.72,80.43,3.22],red,1.24,.107)
+   R([6.72,80.43,3.22],[6.532,80.227,3.22],.032,alloy,8)
+   B(6.72,80.152,3.16,.475,.081,.198,alloy)
+  }
+  if(!lit){
+   // Under the two solid roof strips, above the shop portal cranes.
+   B(s*21,0,20.51,.37,168,.49,steel)
+   for(let i=-8;i<=8;i++){
+    B(21*s,10*i,20.26,.81,2.64,.21,dark)
+    B(21*s,10*i,22.55,.123,.17,4.42,alloy)
+   }
+  }else for(let i=-8;i<=8;i++)B(s*21,10*i,20.12,.73,2.48,.099,white)
+  for(let i=-8;i<=8;i++){
+   const y=10*i
+   if(!lit)B(s*20.68,y,20.57,.73,.27,.152,alloy)
+   flood([s*20.43,y,20.83],[s*18.27,y-2.2,24.83])
+  }
+  for(let i=-4;i<=4;i++){
+   const y=i*20
+   if(!lit){
+    B(s*10.34,y,16.04,.98,.32,.24,steel)
+    B(s*30.37,y,11.36,1.42,.38,.29,alloy)
+   }
+   flood([s*9.91,y,16.13],[0,y-6,18.58])
+   flood([s*29.79,y,11.44],[s*32,y-5,20])
+  }
+  for(const x of [10.68,20,31.94]){
+   if(!lit){
+    if(x===20)B(x*s,88.41,20.72,.21,.36,4.71,steel)
+    B(x*s,90.91,18.41,.185,5.3,.245,alloy)
+    B(x*s,93.5,18.2,.213,.24,.74,steel)
+    beam([x*s,88.41,20.9],[x*s,93.33,18.44],.109,.118,steel)
+   }
+   flood([x*s,93.5,18.5],[x*s,89.5,22.5])
+   flood([x*s,93.5,17.84],[(x-4)*s,79.5,8.84])
+  }
+  if(!lit)B(s*10.68,93.5,18.74,.212,.21,.51,steel)
+  flood([s*10.68,93.5,18.98],[s*1.68,88.5,23.48])
+  if(!lit)B(s*10.68,89.83,12.46,.278,2.43,.224,steel)
+  flood([s*10.68,90.8,12.3],[0,86.8,1.2])
+ }
+ for(const [x,y,z,u,v,h] of inspection){
+  if(!lit){
+   B(x,y,.17,2.61,2.58,.51,'878682',.25)
+   C(x,y,6.37,.237,12.34,alloy,8)
+   B(x,y,12.08,5.33,.51,.344,steel)
+   for(const s of both){
+    B(x+s*1.41,y+.47,9.23,2.1,.15,5.7,'384351')
+    beam([x,y,9.47],[x+s*2.45,y,12.08],.169,.127,alloy)
+    for(let i=-2;i<=2;i++)B(x+s*1.41,y+.38,9.23+i*1.1,2.11,.064,.057,alloy)
+   }
+  }
+  for(const s of both)flood([x+s*1.38,y,z],[u,v,h])
+ }
+}
 function serviceLights(p){
  for(const s of both)for(let i=-8;i<=8;i++){
   const x=(p.aisle/2+.68)*s
@@ -598,9 +691,79 @@ function serviceLights(p){
  for(const s of both)B(s*20,p.length/2-.347,p.height-.437,3.836,.075,.079,'ffffff')
  for(const [,y] of assembly)for(const s of both)
   B(s*4.824,y+4.971*s,6.884,1.262,.801,.091,'ffffff')
+ // Low markers on the kerbs of the loading lane.
+ for(const s of both)for(let i=-4;i<=4;i++)
+  B(9.61*s,i*20,.061,.069,1.49,.034,'ffffff')
 }
 
 // The high-output sources cover a few metres around each workbench.
+// The arc ejects small droplets. No smoke or air drag: each follows a
+// lunar ballistic trajectory until it has cooled or reached the floor.
+// The same draw carries the glowing inspection windows and hoist lamps.
+function weldingLights(root,plan){
+ const data=[],seed=[]
+ for(const q of plan.shops){
+  data.push(q.x-plan.factory.x+4.6,q.y-plan.factory.y+1.636,2.035)
+  seed.push(-1)
+ }
+ for(const s of both){
+  data.push(s*5.25,1.54,18.02)
+  seed.push(-2)
+ }
+ for(const [x,y,z] of [[6.493,80.211,3.22],[assembly[0][0]-1.366,assembly[0][1],1.461]]){
+  for(let i=0;i<45;i++){
+   data.push(x,y,z)
+   seed.push(i)
+  }
+ }
+ const g=new T.BufferGeometry(),time={value:0},bridgeY={value:0}
+ g.setAttribute('position',new T.Float32BufferAttribute(data,3))
+ g.setAttribute('seed',new T.Float32BufferAttribute(seed,1))
+ const material=new T.ShaderMaterial({transparent:true,blending:T.AdditiveBlending,depthWrite:false,
+  uniforms:{time,bridgeY},vertexShader:`
+   attribute float seed;
+   uniform float time,bridgeY;
+   varying vec4 tint;
+   void main(){
+    vec3 p=position;
+    float size=.29;
+    float pulse=.7+.3*sin(29.*time+position.y)*cos(63.*time);
+    if(seed< -1.5){
+     p.y+=bridgeY;
+     tint=vec4(1.,.38,.06,.06);
+    }else if(seed<0.){
+     size=3.6;
+     tint=vec4(1.,.087,.012,.035);
+    }else if(seed==0.){
+     size=1.35;
+     tint=vec4(.59,.81,1.,1.5*pulse);
+    }else{
+     float life=.48+.11*sin(seed*7.179);
+     float age=fract(.618*seed+time/life);
+     float t=age*life;
+     float a=seed*2.4+position.x;
+     p+=t*vec3(3.11*sin(a),1.41+cos(seed*7.12),2.8*cos(a)-1.7-${.5*MOON.g}*t);
+     size=.238;
+     tint=vec4(1.,.6-.47*age,.106,1.17*(1.-age)*pulse*smoothstep(.012,.092,p.z));
+    }
+    vec4 q=modelViewMatrix*vec4(p,1.);
+    gl_Position=projectionMatrix*q;
+    gl_PointSize=clamp(size*540.*projectionMatrix[1][1]/max(.1,-q.z),2.,64.);
+   }`,fragmentShader:`
+   varying vec4 tint;
+   void main(){
+    vec2 d=2.*gl_PointCoord-1.;
+    float r=dot(d,d);
+    gl_FragColor=vec4(tint.rgb*${SENSOR.toFixed(1)},tint.a*(exp(-61.*r)+.085*exp(-5.7*r)));
+   }`})
+ const points=add(root,new T.Points(g,material))
+ return (t,y,visible)=>{
+  points.visible=visible
+  time.value=t
+  bridgeY.value=y
+ }
+}
+
 // Re-use the airlock's three light slots over this part of the route.
 // The fixtures themselves remain in place at every viewing distance.
 function illumination(kit,benchSite,hall,bridge,load){
@@ -645,7 +808,7 @@ function illumination(kit,benchSite,hall,bridge,load){
   m.penumbra=parent===hall?.93:.65
  }
  let active=false
- return (eye,t)=>{
+ return (eye,t,full)=>{
   weld.material.color.setHex(0xd7eaff).multiplyScalar(SENSOR*(.7+1.31*Math.cos(17*t)**2))
   if(lamps.length<3)return
   const d=eye.distanceTo(benchSite.position)
@@ -658,14 +821,23 @@ function illumination(kit,benchSite,hall,bridge,load){
   }else if(k<181){
    const f=Math.min(1,(181-k)/24)
    const y=bridge.position.y
-   // From the stop the receiving end is in sight. Keep its fixture
-   // active, but give the other two projections to the crossing.
+   // From the stop keep the closest crossing lit and aim the two
+   // inspection floods at the loading apron. The jigs retain their
+   // fixed task lights even as the moving spots fade out of range.
+   if(full&&k>=142){
+    if(!kit.street?.(eye,aim))aim(0,hall,4.824,79.971,6.799,.78,75,1.39,0xfffaf3,8*f,.96,23)
+    const fade=f*Math.min(1,(k-142)/7)
+    for(const [i,p] of inspection.entries())aim(i+1,hall,...p,0xfffcf7,41*fade,.89,64)
+    active=true
+    return
+   }
+   const fade=full?Math.min(1,(142-k)/7):f
    if(k<142||!kit.baseLighting?.(eye,t,aim)){
-    aim(0,hall,-4.824,assembly[0][1]-4.971,6.799,1.71,-5,1.6,0xfff3e5,f*18.7,1.12,34)
-    aim(1,hall,-3.5,y+1.179,17.237,1.63,16,1.83,0xf5f8ff,f*62,1.186,46)
+    aim(0,hall,-4.824,assembly[0][1]-4.971,6.799,1.71,-5,1.6,0xfff3e5,fade*(full?6:18.7),1.12,34)
+    aim(1,hall,-3.5,y+1.179,17.237,1.63,16,1.83,0xf5f8ff,fade*(full?12:62),1.186,46)
    }
    const [x,v]=assembly[eye.y-hall.position.y>48?3:2]
-   aim(2,hall,4.824,v+4.971,6.799,x,v,1.39,0xfff1df,f*36.8,.96,23)
+   aim(2,hall,4.824,v+4.971,6.799,x,v,1.39,0xfff1df,fade*(full?8:36.8),.96,23)
   }else if(!kit.baseLighting?.(eye,t,aim)){
    if(active)for(const [i,m] of lamps.entries()){
     const [source,target,color,intensity,angle,distance,penumbra]=defaults[i]
@@ -759,9 +931,16 @@ export function factories(plan,kit){
  load.rotation.z=half
  const lighting=illumination(kit,stage2,hall,bridge,load)
  const lamps=kit.mesh(()=>serviceLights(p),false)
- lamps.material=new T.MeshBasicMaterial({color:new T.Color(0xffeccf).multiplyScalar(SENSOR*.475)})
+ lamps.material=new T.MeshBasicMaterial({color:new T.Color(0xfffaf2).multiplyScalar(SENSOR*.475)})
  lamps.castShadow=false
  hall.add(lamps)
+ // The lighting structure spans the indoor service rails and the
+ // inspection apron beyond the edge of the 66 by 180 m building.
+ const lightingRig=base(root,p,'dispatchLighting')
+ const activity=weldingLights(lightingRig,plan)
+ const frames=part(lightingRig,()=>lightingFrames(false)),extra=add(lightingRig,kit.mesh(()=>lightingFrames(true),false))
+ extra.material=lamps.material
+ frames.castShadow=extra.castShadow=false
  const eyeAt=V()
  function update(eye,frame,g){
   const t=frame.time
@@ -780,7 +959,10 @@ export function factories(plan,kit){
   bridge.position.y=y
   load.position.set(0,y,18.52)
   load.rotation.x=3.6*w*w/(MOON.g-sling*w*w)*(Math.sin(w*t)-w/w0*Math.sin(w0*t))
-  lighting(eye,t)
+  const full=!g.tourVR&&g.density>=2
+  frames.visible=extra.visible=full&&eye.distanceToSquared(hall.position)<370**2
+  activity(t,y,frames.visible)
+  lighting(eye,t,full)
   for(const o of attendants){
    eyeAt.copy(o.parent.position).add(o.position)
    o.visible=eye.distanceToSquared(eyeAt)<(g.density?132:85)**2

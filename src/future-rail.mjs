@@ -10,7 +10,8 @@ import {access} from './future-vehicle-visibility.mjs'
 import {SENSOR} from './exposure.mjs'
 
 const {abs,atan2,hypot,min,max,sin,cos,PI}=Math
-const enamel='ecd198',radiator='222323',fin='323638',latch='d69421'
+const enamel='7e807e',radiator='222323',fin='323638',latch='d69421'
+const paintRed=(parseInt(enamel.slice(0,2),16)/255)**2.17
 const spacing=6.6,speed=2.2,radius=.335,axle=1.78,railTop=.028
 const start=speed/.016,brake=speed/.065,empty=speed/.08
 // From rest, cruise, then brake to rest. The loaded uphill start is
@@ -129,7 +130,13 @@ function chassis(engine){
  for(const j of both){
   B(2.33,j*1.152,1.382,1.14,.04,.585,alloy)
   B(2.33,j*1.183,1.324,1.056,.026,.397,enamel)
-  B(2.33,j*1.168,1.842,1.011,.043,.249,'112333')
+  // A shallow crown in the camera shield reflects the lamp pool
+  // across the lower edge and sky at the upper edge.
+  B(2.33,j*1.161,1.842,1.065,.031,.292,seal,.013)
+  sheet(Array.from({length:7},(_,k)=>{
+   const t=(k-3)/3
+   return both.map(s=>[2.33-.506*s*j,(1.198-.014*t*t)*j,1.842+.124*t])
+  }),'112333')
   for(const x of [1.926,2.424])R([x,j*1.207,1.724],[x,j*1.207,1.968],.028,edge,6)
   B(3.033,j*.936,1.774,.103,.276,.299,dark,.04)
   for(let i=0;i<4;i++){
@@ -234,21 +241,22 @@ function serial(number){
   const centre=number?[1.26,1.176*j,1.348]:[2.329,1.204*j,1.319]
   group(centre,j===1?PI:0,()=>tilt([0,0,0],number?.284:0,()=>{
    B(0,0,0,.606,.042,.462,dark)
-   B(0,-.024,0,.563,.021,.417,'b6b3a6')
+   B(0,-.024,0,.563,.021,.417,number?'b6b3a6':'969991')
    for(const s of both){
     const mask=patterns[s===1?number:0]
     for(const [code,u,v] of bars)if(mask.includes(code)){
-     B(.134*s+.085*u,-.039,v*.152,u?.034:.168,.013,u?.154:.034,'282624')
+     B(.134*s+.085*u,-.039,v*.152,u?.034:.168,.013,u?.154:.034,number?'282624':'07090a')
     }
    }
   }),number?1:.78)
  }
 }
+const nx=28,ny=12
 function load(i){
  // Repeated bucket drops leave a different crest on each wagon.
  // Integrate the two triangles of each cell so every crest has the
  // same bulk volume. Coarse grains sit partly embedded in the fines.
- const nx=28,ny=12,grid=[],phase=3.76*i
+ const grid=[],phase=3.76*i
  const rise=(u,v)=>(1-abs(u)**5)*(1-abs(v)**3)*(
   1+.067*sin(8*u+phase)*cos(3*v+phase)+.045*cos(45*u+57*v+phase)+.052*sin(38*v-16*u+phase))
  let sum=0
@@ -273,7 +281,25 @@ function load(i){
   }))
  }
 }
-function worn(mesh,hopper){
+// Share normals across the two triangles of each heap cell, leaving
+// the separate coarse grains and the measured fill volume untouched.
+function crest(g){
+ const {position:p,normal:n}=g.attributes
+ const sums=Array.from({length:(nx+1)*(ny+1)},()=>new T.Vector3())
+ const corners=new Uint16Array(6*nx*ny)
+ const v=new T.Vector3()
+ for(let i=0;i<corners.length;i++){
+  const x=Math.round(nx*(.5+p.getX(i)/5.53)),y=Math.round(ny*(.5+p.getY(i)/2.394))
+  const cell=corners[i]=x+(nx+1)*y
+  sums[cell].add(v.fromBufferAttribute(n,i))
+ }
+ for(const q of sums)q.normalize()
+ for(let i=0;i<corners.length;i++){
+  const q=sums[corners[i]]
+  n.setXYZ(i,q.x,q.y,q.z)
+ }
+}
+function worn(mesh,hopper=false,rolling=false){
  const g=mesh.geometry,{position:p,dust,finish,normal,color,surf}=g.attributes
  for(let i=0;i<p.count;i++){
   const x=p.getX(i),z=p.getZ(i),up=normal.getZ(i)
@@ -281,9 +307,14 @@ function worn(mesh,hopper){
   // Treating the broad inclined sheets as matte paint overexposes
   // their sunward side and loses the contrast at the seam welds.
   const kind=finish.getX(i)&31
-  if(kind===16&&color.getX(i)>.7){
-   surf.setXY(i,.03,.6)
-   finish.setX(i,(finish.getX(i)&~31)|6)
+  if(kind===16&&abs(color.getX(i)-paintRed)<.00001){
+   surf.setXY(i,.07,.53)
+   finish.setX(i,(finish.getX(i)&~31)|21)
+  }else if(kind===9){
+   // Silver-coated outer layer over a dark camera housing. Its
+   // principal return is the reflected ray into the terrain survey.
+   color.setXYZ(i,.18,.192,.194)
+   surf.setXY(i,.915,.088)
   }else if(kind===16&&color.getX(i)<.04){
    surf.setXY(i,.08,.74)
    finish.setX(i,(finish.getX(i)&~31)|12)
@@ -291,13 +322,31 @@ function worn(mesh,hopper){
    surf.setXY(i,.89,.61)
    finish.setX(i,(finish.getX(i)&~31)|2)
   }
-  const bank=hopper?clamp((z-1.15)*1.22):0
+  // The tractor takes ejecta from the leading axles. Its running boards
+  // catch dust on top and underneath. Wheel wear follows the flange,
+  // not the height of the wheel when it was modelled.
+  if(!hopper){
+   const axleDust=clamp(1.-abs(abs(x)-axle)/1.3)
+   const bank=clamp((1.69-z)*.94)
+   const edge=clamp((hypot(x,z)-radius+.038)*29)
+   const housing=clamp((.65-z)*4)
+   const amount=rolling?.38-.33*edge:kind===9?.012:
+    .029+.07*max(up,0)+bank*(.44+.24*axleDust+.13*max(up,0))*(1-.48*housing)
+   dust.setX(i,amount*(.92+.08*cos(7.8*x+z*14)))
+   finish.setY(i,Math.round(255*(rolling?.64*edge:.4*bank)))
+   continue
+  }
+  const bank=clamp((z-1.15)*1.22)
   const age=(.83+.13*cos(17*x+z*3))*(.011+.25*clamp(1-z)+.15*bank)
   dust.setX(i,age*(1+.41*up))
   finish.setY(i,Math.round(176*age))
  }
  dust.needsUpdate=true
  weatherVertices(g,'heavy',{})
+ if(!hopper){
+  const {weather}=g.attributes
+  for(let i=0;i<p.count;i++)weather.setX(i,dust.getX(i))
+ }
  return mesh
 }
 function stock(engine){
@@ -325,8 +374,8 @@ export function railway(plan,kit){
  const span=plan.rail.points.filter((_,i)=>i%24===0)
  root.add(road,far)
  const motor=worn(kit.mesh(()=>chassis(true))),wagon=worn(kit.mesh(hopper),true)
- const small=[false,true].map(e=>kit.mesh(()=>stock(e),false).geometry)
- const axleMesh=worn(kit.mesh(wheels))
+ const small=[false,true].map(e=>worn(kit.mesh(()=>stock(e),false),!e).geometry)
+ const axleMesh=worn(kit.mesh(wheels),false,true)
  for(const [i,body] of [wagon,motor].entries()){
   access(body.geometry,'rail',i?'motor':'hopper')
   access(small[i],'rail',i?'motor':'hopper')
@@ -339,6 +388,7 @@ export function railway(plan,kit){
  lamps.castShadow=false
  const cars=Array.from({length:plan.rail.cars+1},(_,i)=>{
   const body=i?wagon.clone():motor,pile=i?kit.mesh(()=>load(i),false):lamps
+  if(i)crest(pile.geometry)
   const wheels=both.map(j=>{
    const o=axleMesh.clone()
    o.position.set(j*axle,0,radius)
@@ -351,11 +401,11 @@ export function railway(plan,kit){
   root.add(body)
   return {body,wheels,pile,plate,detail:body.geometry}
  })
- function update(eye,frame,g){
+ function update(eye,frame,g,lod=1){
   const low=g.density<2
   root.visible=hypot(eye.x-567,eye.y+2190)<(low?453:900)
   if(!root.visible)return
-  road.visible=!low&&span.some(p=>eye.distanceToSquared(p)<116**2)
+  road.visible=!low&&span.some(p=>eye.distanceToSquared(p)*lod*lod<116**2)
   far.visible=!road.visible
   far.castShadow=low&&span.some(p=>eye.distanceToSquared(p)<51**2)
   const poses=trainAt(plan,(frame.elapsed??rideDuration()+12)-rideDuration())
@@ -363,7 +413,7 @@ export function railway(plan,kit){
    const q=poses[i]
    body.position.set(q.x,q.y,q.z)
    body.rotation.set(0,-q.pitch,q.yaw,'ZYX')
-   const d=eye.distanceTo(body.position),near=d<(low?30:96)
+   const d=eye.distanceTo(body.position),near=d*lod<(low?30:96)
    body.geometry=near?detail:small[+!i]
    plate.visible=near
    body.castShadow=d<(low?54:105)

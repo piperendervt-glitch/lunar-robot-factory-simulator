@@ -36,6 +36,12 @@ function daylight(data,sun){
   next=temp
  }
 }
+// The diffuser has no hard-edged central disc. Its cubic taper ends at
+// zero slope and is used for both the lit soil and its reflected light.
+export function poolWeight(r,walking){
+ const t=max(0,1-r/(walking?13.5:20))
+ return t*t*(3-2*t)/(1+.00085*r*r)
+}
 function pools(data,lamps){
  // Match the byte channel of the fired-road shader, then concentrate
  // the pedestrian beam as in the direct-light pass.
@@ -46,11 +52,10 @@ function pools(data,lamps){
   for(let j=max(0,ceil(y-radius));j<=min(height-1,floor(y+radius));j++){
    for(let i=max(0,ceil(x-radius));i<=min(width-1,floor(x+radius));i++){
     const d2=((i-x)**2+(j-y)**2)*step**2
-    const u=min(1,max(0,(reach-sqrt(d2))/(p.aimY?11:15)))
-    const task=u*u*(3-2*u)
+    const r=sqrt(d2),u=max(0,1-r/reach)
     const k=4*(i+j*width)+2
-    data[k]=min(peak*255,data[k]+peak*Math.round(160*task/(1+.0018*d2)))
-    if(p.aimY)data[k+1]=1.56*task
+    data[k]=min(peak*255,data[k]+peak*Math.round(160*poolWeight(r,p.aimY)))
+    if(p.aimY)data[k+1]=1.56*u*u*(3-2*u)
    }
   }
  }

@@ -324,14 +324,14 @@ function landingField(parent,plan,kit){
  const approach=add(apron,'approach')
  const ship=add(approach,'approach-ship',cargoLander(origin,kit,false,true))
  const engines=add(approach,'engines')
- const glow=new T.MeshBasicMaterial({color:new T.Color(1,.945,.86).multiplyScalar(SENSOR)})
+ const glow=new T.MeshBasicMaterial({color:new T.Color(1,.945,.86).multiplyScalar(.47*SENSOR)})
  const spots=add(engines,'throats',kit.mesh(()=>{
   C(0,0,.651,1.116,.109,'f2f0e6')
   for(const side of both)C(side*1.02*origin.scale,.25*origin.scale,.37,.54,.094,'f2f0e6')
  },false))
  spots.material=glow
  spots.castShadow=false
- const jet=new T.ShaderMaterial({transparent:true,side:T.DoubleSide,depthWrite:false,blending:T.AdditiveBlending,
+ const jet=new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,
   vertexShader:`varying vec3 nozzle,sight;
    void main(){
     vec4 p=modelViewMatrix*vec4(position,1.);
@@ -348,14 +348,15 @@ function landingField(parent,plan,kit){
     float h=max(0.,-q.z),d2=dot(q.xy,q.xy);
     // A narrow luminous core and a much fainter expanding skirt.
     // Cooling and dilution suppress the light far down the axis.
-    float r=.476+.158*h,s=.849+.47*h;
-    float core=.037*exp(-d2/(r*r)-.168*h)/(r*r);
-    float skirt=.0057*exp(-d2/(s*s)-.21*h)/(s*s);
-    float tail=(1.-smoothstep(19.,31.,h))*(1.-smoothstep(0.,1.,q.z));
+    float r=.33+.086*h,s=.84+.38*h;
+    float core=.036*exp(-d2/(r*r)-.206*h)/(r*r);
+    float skirt=.0038*exp(-d2/(s*s)-.255*h)/(s*s);
+    float tail=(1.-smoothstep(14.,23.,h))*(1.-smoothstep(0.,.37,q.z));
     gl_FragColor=vec4(vec3(1.,.971,.926)*${SENSOR.toFixed(1)},(core+skirt)*tail);
    }`})
- jet.forceSinglePass=true
- const plume=new T.CylinderGeometry(1.1,28,32,48,1,true).rotateX(PI/2).translate(0,0,-16)
+ // A closed volume with front faces only evaluates each line of sight
+ // once, even when the observer sees the nozzle nearly end-on.
+ const plume=new T.CylinderGeometry(1.1,16,24,32).rotateX(PI/2).translate(0,0,-12)
  for(const side of [-1,0,1]){
   const stream=add(engines,'exhaust',new T.Mesh(plume,jet))
   stream.position.set(side*1.02*origin.scale,side?.25*origin.scale:0,side?.37:.65)

@@ -10,12 +10,15 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
   'スペースかトリガーで後席へ　ドラッグ・矢印で視線移動　H で操作表示　Esc か B で終了')
  let active=false,mark=1,error='',ride,view,u,warm,entered=false,pending=false,vr=false,drag,notice
  const next=()=>new Promise(requestAnimationFrame)
+ let blur=true,links,preview
+
  function card(){
   const label=D('Tour the base about 12 years from now','約 12 年後の基地を見学する')
   const steps=[D('Cargo airlock','貨物用エアロック'),D('Growing factories','育つ工場'),D('Assembly hall','工場棟'),D('The stop','振り返る場所')]
   return [label,'<div class="vrCard"><p>'+D('This is a projection. These facilities cannot yet be built in play.','計算で見積もった将来の姿です。まだ遊びでは建てられません')+'</p>'+
    '<small>'+D('Choose a starting point. Your driver takes about four minutes. You control where you look.','出発する所を選びます。運転は運転手に任せ、約4分、自由に見回せます。')+'</small>'+
    '<div class="row wrap">'+steps.map((x,i)=>button('future:'+(i+1),(i+1)+'　'+x,mark===i+1?'sel':'')).join('')+'</div>'+
+   button('future:blur',D('Motion blur · screen only','走行時のぼけ・画面のみ')+' '+(blur?'ON':'OFF'),blur?'sel':'')+
    '<p>'+help()+'</p><div class="row wrap">'+button('future:flat',D('Enter on this screen','この画面で入る'),'hot',!stage.excursion)+
    button('future:vr',D('Enter in VR · smooth','VR で入る・なめらか優先'),'',!stage.excursion)+'</div>'+
    '<small role="status">'+(stage.excursion?error:D('WebGL 2 is required.','WebGL 2 が必要です。'))+'</small></div>']
@@ -30,6 +33,7 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
  }
  function stop(){
   active=false
+  links?.return();links=preview=null
   warm?.return();warm=null
   notice?.remove();notice=null
   pending=entered=vr=false;drag=null
@@ -42,6 +46,7 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
  }
  function* prepare(){
   view=stage.excursion()
+  view.preload(settings())
   yield* view.prepare(u)
  }
  async function action(k){
@@ -53,6 +58,11 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
    return
   }
   if(entered||pending)return
+  if(k==='blur'){
+   blur=!blur
+
+   dialog('future');return
+  }
   if(+k>=1&&+k<=4){
    mark=+k;reset();warm?.return();warm=prepare()
    dialog('future');return
@@ -65,17 +75,27 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
    warm?.return();warm=null
    view=stage.excursion()
    if(!vr){
+    preview=u.graphics
+    u.blur=blur
     u.graphics=settings()
     u.renderScale=u.graphics.scale
     delete u.helmet
+    view.preload(u.graphics)
+    if(u.graphics.density>=2)links=view.screenPrograms(u)
    }
    entered=true
    dialog('');hud.hidden=true
-   if(!vr)view.draw(u,0)
+   if(!vr)screen(0)
   }catch(e){
    error=D('Could not enter. Check the headset and try again.','開始できません。ヘッドセットの接続を確かめてください。')
    console.warn(e);entered=false;vr=false;hud.hidden=false;dialog('future')
   }finally{pending=false}
+ }
+ function screen(dt){
+  if(links&&(u.manual||links.next().done)){
+   links.return();links=preview=null
+  }
+  view.draw(links?{...u,graphics:preview}:u,dt)
  }
  function tick(dt){
   if(!entered){
@@ -85,7 +105,7 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
   if(vr&&!stage.xr)return exit()
   if(__QA__&&u.freeze)return
   dt=Math.min(dt,.25)
-  ride.advance(dt);view.draw(u,dt)
+  ride.advance(dt);screen(dt)
  }
  function look(dx,dy){
   u.az-=dx;u.alt=Math.max(-1.51,Math.min(1.51,u.alt-dy))
@@ -131,6 +151,7 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
    async photo(camera,level,n=6){
     u.freeze=u.manual=true;u.camera=camera
     u.graphics=level==='smooth'?smoothRide():preset(level);u.renderScale=100
+    await view.preload(u.graphics)
     for(const _ of view.prepare(u))await next()
     for(let i=0;i<n||view.ground.busy()&&i<70;i++)view.draw(u,2)
     return {calls:view.renderer.info.render.calls,triangles:view.renderer.info.render.triangles,

@@ -100,7 +100,7 @@ const tankX=i=>3+(i-2)*6.25
 export const platform=5
 function vessel(h,r,fine){
  const body=[[0,0],[.055,.49*r],[.18,.78*r],[.37,.953*r],[.6,r]]
- if(fine&&r>1)for(let z=.77;z<h+.58;z+=.175)body.push([z,r])
+ if(fine&&r>1)for(let z=.77;z<h+.58;z+=.18+.039*sin(19.27*z))body.push([z,r])
  body.push([h+.6,r],[h+.83,.953*r],[h+1.02,.78*r],[h+1.145,.49*r],[h+1.2,0])
  lathe(body,paint,fine?64:12)
  for(const z of [.61,h+.59])C(0,0,z,r+.046,.083,zinc,fine?48:12)
@@ -133,9 +133,16 @@ function formula(text,z,tint){
   }
  }
 }
-function ageJackets(geometry){
- const {position:p,normal:n,color:c}=geometry.attributes
+function ageJackets(geometry,detail){
+ const {position:p,normal:n,color:c,finish,dust}=geometry.attributes
  for(let j=0;j<p.count;j++){
+  if((finish.getX(j)&31)===6){
+   // A weathered white topcoat over the foil. Keep the sunlit sheets
+   // below the print shoulder, with no change to pipes or lettering.
+   c.setXYZ(j,.237,.234,.223)
+   dust.setX(j,.055+.14*Math.max(0,n.getZ(j)))
+  }
+  if(!detail)continue
   const i=Math.round((p.getX(j)-3)/6.25)+2
   if(!tanks[i])continue
   const x=p.getX(j)-tankX(i),y=p.getY(j)-3,z=p.getZ(j)-platform-1.43
@@ -145,15 +152,20 @@ function ageJackets(geometry){
   const u=1.84*sin(a+1.07-i*.09)+.14*(z-3)
   const v=z-(2.16+.98*i)
   const dent=Math.exp(-12*u*u-21*v*v)
-  const dr=.003*cos(az)*sin(8*z)-.032*dent
+  const wrinkle=2.9*z+.64*sin(3*a+1.31*z)+3.24*i
+  const dr=.002*cos(az)*sin(wrinkle)-.032*dent
   p.setXY(j,x*(1+dr/r)+tankX(i),y*(1+dr/r)+3)
-  const slope=.013*sin(az)*sin(8*z)-.768*dent*u
-  const dz=-.024*cos(az)*cos(8*z)-dent*(1.344*v+.107*u)
+  const slope=.009*sin(az)*sin(wrinkle)-.768*dent*u
+  const dz=-.006*cos(az)*cos(wrinkle)-dent*(1.344*v+.107*u)
   const len=r*hypot(1,slope,dz)
   n.setXYZ(j,(x-slope*y)/len,(y+slope*x)/len,dz*r/len)
   // Solar darkening varies by sheet, strongest on the sunward face.
   const sheet=Math.floor(8*a/(2*PI))+.87*Math.floor(z/1.5)
   const wear=Math.max(0,(x-y)/(r*1.414))*(.37+.11*sin(67*sheet+2*i)+.12*sin(az))
+  const pitch=tanks[i].barrel/Math.ceil(tanks[i].barrel/1.61)
+  const ledge=Math.exp(-Math.abs(z-pitch*Math.round(z/pitch))*10)
+  const trail=(.7+.22*sin(17*a+z*.34)+.08*sin(6*a+i)) * Math.max(0,1-z/2)
+  dust.setX(j,.048+.4*trail+.24*ledge+.22*dent)
   c.setXYZ(j,c.getX(j)*(1-.18*wear),c.getY(j)*(1-.26*wear),c.getZ(j)*(1-.37*wear))
  }
 }
@@ -205,7 +217,7 @@ function yard(fine){
   C(0,0,platform+.84,1.67,.61,charcoal,12)
   group([0,0,platform+.83],0,()=>vessel(h,1.84,fine))
   const code=['125378','34424c','bd480c'][i]
-  C(0,0,z-.49,1.861,.138,code,fine?64:12)
+  lathe([[z-.532,1.861],[z-.448,1.861]],code,fine?64:12)
   if(fine)formula(['H2O','O2','CH4'][i],z-.971,code)
   C(0,0,z+.92,.235,.34,alloy,8)
   C(0,0,z+1.21,.17,.18,'b82f16',8)
@@ -284,6 +296,7 @@ function yard(fine){
 function site(parent,name,p,kit,make,limit){
  const root=fixture(parent,name,new T.Group(),p.x,p.y,p.z)
  const low=fixture(root,'silhouette',kit.mesh(()=>make(false),false))
+ if(make===yard)ageJackets(low.geometry,false)
  low.castShadow=false
  let high
  function update(eye,g,dz){
@@ -292,7 +305,7 @@ function site(parent,name,p,kit,make,limit){
   root.position.z=p.z-dz
   if(detail&&!high){
    high=fixture(root,'assembly',kit.mesh(()=>make(true)))
-   if(make===yard)ageJackets(high.geometry)
+   if(make===yard)ageJackets(high.geometry,true)
   }
   if(high)high.visible=detail
   low.visible=!detail

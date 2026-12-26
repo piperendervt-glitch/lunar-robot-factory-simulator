@@ -34,6 +34,9 @@ import {lunarSky} from './future-sky.mjs'
 import {distanceFromTrail} from './future-relief.mjs'
 import {firedRoad} from './future-road.mjs'
 import {updateTracks} from './future-tracks.mjs'
+import {detailScale} from './optical-scale.mjs'
+import {scanSet,scanLevel} from './scan-assets.mjs'
+import {prepareRocks} from './scan-rocks.mjs'
 
 const V=(...v)=>new T.Vector3(...v)
 export function place(o,p){
@@ -103,7 +106,8 @@ export function futureView({renderer,hardware,landscape,stars,detector,expose,vi
  firedRoad(ground.terrain,plan)
  const fieldLight=bounceField(renderer,scene,sun,futureGround,direction,plan)
  const metal=hardware.tourMetal(fieldLight.tune)
- const kit={metal,terrain:ground.terrain.material,ground:futureGround,mesh(fn,fine=true){
+ const scans=scanSet(renderer)
+ const kit={metal,scans,slabs:[],terrain:ground.terrain.material,ground:futureGround,mesh(fn,fine=true){
   const g=fine?withDetail(()=>pack(fn)):pack(fn)
   openGround(g)
   const f=g.attributes.finish
@@ -113,7 +117,9 @@ export function futureView({renderer,hardware,landscape,stars,detector,expose,vi
   return mesh
  }}
  const lock=airlock(plan.airlock,kit),auto=tourCar(plan.car,kit)
+ const drive=scene.userData.drive={root:auto.root,radius:plan.car.radius}
  const traffic=convoy(scene,site,kit,place)
+ drive.lead=traffic.fleet.children[0]
  kit.lock=lock.root
  const works=factories(plan,kit)
  scene.add(works.root)
@@ -145,10 +151,16 @@ export function futureView({renderer,hardware,landscape,stars,detector,expose,vi
   const {frame,graphics:g}=u
   const {car:p,door}=frame
   const flat=u.camera
+  const motion=u.blur&&scanLevel(g)&&(!u.freeze||flat?.shutter)
+  drive.speed=motion?p.v:0
+  drive.leadSpeed=motion?frame.lead.v:0
+  drive.onboard=!flat&&frame.seated
+  camera.fov=flat?.fov||60
+  const lod=detailScale(camera.fov,g.tourVR)
   camera.position.set(...(flat?.eye||(frame.seated?frame.rear:[start.x-5,start.y+1.65,start.z+1.64])))
   const eye=camera.position
   place(auto.root,p)
-  auto.select(g,eye)
+  auto.select(g,eye,lod)
   auto.root.traverse(o=>{if(o.material?.userData?.optical)fieldLight.install(o.material)})
   updateTracks(site,frame)
   const other=rideAt(Math.min(plan.route.at(-1).s,p.s+3))
@@ -160,25 +172,29 @@ export function futureView({renderer,hardware,landscape,stars,detector,expose,vi
    quality=g
    soil(g)
    detail(g)
+   for(const m of kit.slabs)if(scanLevel(g)!==!!m.defines.SURFACE_SCANS){
+    if(scanLevel(g))m.defines.SURFACE_SCANS=1
+    else delete m.defines.SURFACE_SCANS
+    m.needsUpdate=true
+   }
    ground.nearDetail.value.set([0,.55,1,1.45][g.density],g.reach,[2,1,0][g.texture])
   }
   flood(eye,frame,g)
-  traffic.update(eye,frame,g)
+  traffic.update(eye,frame,g,lod,motion,drive.onboard)
   works.update(eye,frame,g)
-  base.update(eye,frame,g)
-  equipment.update(eye,frame,g)
+  base.update(eye,frame,g,lod)
+  equipment.update(eye,frame,g,lod)
   docks.update(eye,frame,g)
   if(flat)camera.lookAt(...flat.target)
   else camera.rotation.set(Math.PI/2+u.alt,0,u.az,'ZXY')
-  camera.fov=flat?.fov||60
   camera.aspect=innerWidth/innerHeight
   camera.updateProjectionMatrix()
   const goal=flat?.focus?V(...flat.focus):eye.clone()
   goal.z=futureGround(goal.x,goal.y)+2
   power.update(eye,frame,g,goal)
-  for(const part of village)part.update(eye,frame,g)
+  for(const part of village)part.update(eye,frame,g,lod)
   const inside=Math.abs(eye.x-start.x)<10&&Math.abs(eye.y-start.y)<3.4&&eye.z-start.z<6
-  ground.reshape(site,goal,g.density,true,eye,g.soft,g.microRelief)
+  ground.reshape(site,goal,g.density,true,eye,g.soft,g.microRelief,scanLevel(g)?camera:null,!!g.tourVR)
   depthLimit(g)
   earth.position.set(...s.earthDir).multiplyScalar(11000).add(eye)
   sun.target.position.copy(goal)
@@ -189,7 +205,9 @@ export function futureView({renderer,hardware,landscape,stars,detector,expose,vi
   const trail=!inside&&distanceFromTrail(eye.x,eye.y)<55&&eye.z-goal.z<24
   // The meter must retain detail in the sunlit mouth while the doors
   // open, even when almost all of the metering window is in shadow.
-  camera.userData.maxFilmGain=inside?(visible?110:385)+1250*(1-door):trail?74:52
+  const hall=plan.hall
+  const inHall=Math.hypot(eye.x-hall.x,Math.max(0,Math.abs(eye.y-hall.y)-30),Math.max(0,eye.z-hall.z-8))<20
+  camera.userData.maxFilmGain=inside?(visible?110:385)+1250*(1-door):inHall&&!g.tourVR?132:trail?74:52
   if(__QA__)camera.userData.fixedPrint=flat?.gain
   camera.userData.printScale=inside?1+.76*(1-door):trail?1.48:1
   scene.userData.solarSight=visible?1:0
@@ -212,11 +230,23 @@ export function futureView({renderer,hardware,landscape,stars,detector,expose,vi
  }
  function* prepare(u){
   layout(u)
+  if(scanLevel(u.graphics))yield* fieldLight.prepare()
   const job=prepareView(renderer,true)
   detector.configure(scene,u.graphics)
   job.collect(scene,camera,detector.hdr)
   yield* job.submit(u.graphics.photoFinish?materials:null)
   draw(u,0)
+ }
+ // The card already linked the light rig for the headset. Queue the
+ // flat-screen variants together while that rig still draws the journey.
+ // Capture every variant before changing defines back to the preview.
+ function* screenPrograms(u){
+  if(!renderer.extensions.has('KHR_parallel_shader_compile'))return
+  layout(u)
+  detector.configure(scene,u.graphics)
+  const job=prepareView(renderer,true)
+  job.collect(scene,camera,detector.hdr)
+  yield* job.submit(null,true)
  }
  function draw(u,dt){
   if(__QA__){frames++;renderer.info.autoReset=false;renderer.info.reset()}
@@ -226,18 +256,23 @@ export function futureView({renderer,hardware,landscape,stars,detector,expose,vi
    eye.userData.maxFilmGain=camera.userData.maxFilmGain
    eye.userData.printScale=camera.userData.printScale
    sky.update(eye,direction,false,scene.userData.solarSight)
-   if(!viewport?.eye)fieldLight.update(camera.position,u.graphics)
+   if(!viewport?.eye)fieldLight.update(camera.position,u.graphics,u.frame.door)
    // The two solar projections are fixed to the observer's ground
    // position. Neither the sun nor the machines move between eyes.
    const shadow=renderer.shadowMap,auto=shadow.autoUpdate
-   if(viewport?.eye===1)shadow.autoUpdate=false
+   const matrices=scene.matrixWorldAutoUpdate
+   if(viewport?.eye===1){
+    shadow.autoUpdate=false
+    if(u.graphics.tourVR)scene.matrixWorldAutoUpdate=false
+   }
    // Shade a smaller HDR buffer before resolving the two native eye rectangles.
    if(viewport&&u.graphics.tourVR)viewport.sceneScale=.72
    try{expose(scene,eye,direction,rotation,viewport?dt/2:dt,u,viewport,light)}
-   finally{shadow.autoUpdate=auto}
+   finally{shadow.autoUpdate=auto;scene.matrixWorldAutoUpdate=matrices}
   }
   if(renderer.xr.isPresenting)helmet.draw(u,camera,render)
   else render(camera)
  }
- return {prepare,draw,...(__QA__?{scene,camera,models,ground,faces,renderer,frameCount:()=>frames}:{})}
+ return {prepare,draw,screenPrograms,preload:g=>{if(scanLevel(g))return Promise.all([scans.prepare(true),prepareRocks(renderer)])},
+  ...(__QA__?{scene,camera,models,ground,faces,renderer,frameCount:()=>frames}:{})}
 }

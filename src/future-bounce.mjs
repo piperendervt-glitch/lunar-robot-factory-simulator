@@ -6,7 +6,52 @@ import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js'
 import {SENSOR} from './exposure.mjs'
 import {directions} from './future-bounce-samples.mjs'
 import {sunGrid} from './future-sun-grid.mjs'
+import {workLightVolume,roomFunctions} from './future-room-light.mjs'
 
+// One diffuse return from the nearby sunlit patches. Use their actual
+// pose and the solar depth map, never the visibility of the observer.
+// Area/(pi*d²+area) is the view factor of a facing circular disk.
+const cabinFlux=`
+ #if NUM_DIR_LIGHT_SHADOWS > 0
+ uniform mat4 cabinFrame,cabinShadow;
+ float cabPatch(vec3 at,vec3 n,vec3 sun,vec3 p,vec3 normal,float area,float albedo){
+  vec3 dir=p-at;
+  float d2=dot(dir,dir);
+  dir*=inversesqrt(max(.0001,d2));
+  float projected=saturate(dot(n,dir))*saturate(-dot(normal,dir));
+  float light=saturate(dot(sun,normal));
+  if(projected*light<=0.)return 0.;
+  vec4 probe=cabinFrame*vec4(p+.014*normal,1.);
+  vec3 q=(cabinShadow*probe).xyz;
+  if(any(greaterThan(abs(q-.5),vec3(.5))))return 0.;
+  float depth=unpackRGBAToDepth(textureLod(directionalShadowMap[0],q.xy,0.));
+  return step(q.z,depth+.000003)*albedo*light*projected*area/(3.14159*d2+area);
+ }
+ float cabReturn(vec3 pos,vec3 normal,vec3 sunDir){
+  vec3 at=(pos-cabinFrame[3].xyz)*mat3(cabinFrame);
+  vec3 n=normal*mat3(cabinFrame),sun=sunDir*mat3(cabinFrame);
+  bool front=at.x>-.42;
+  float x=front?.213:-1.09,y=front?.548:.485,z=front?.72:.92;
+  vec3 up=vec3(0.,0.,1.),side=vec3(0.,1.,0.);
+  // Step, deck, upright, lap and shoulder. Each patch represents only
+  // the visible portion of one surface, in square metres.
+  float light=cabPatch(at,n,sun,vec3(front?.403:-.403,.954,z+.01),up,.114,.19);
+  light+=cabPatch(at,n,sun,vec3(x+.19,y-.34,z+.01),up,.155,.28);
+  // The two inner legs of the grab rails are 52 mm in diameter.
+  // The visible sunward sectors turn towards the passenger.
+  vec3 forward=vec3(1.,0.,0.);
+  light+=cabPatch(at,n,sun,vec3(-.843,.908,1.46),forward,.028,.36);
+  light+=cabPatch(at,n,sun,vec3(.049,.908,1.37),forward,.021,.36);
+  light+=cabPatch(at,n,sun,vec3(-.843,1.015,1.19),forward,.026,.32);
+  light+=cabPatch(at,n,sun,vec3(.049,1.015,1.14),forward,.022,.32);
+  light+=cabPatch(at,n,sun,vec3(x+.09,y+.128,z+.555),normalize(vec3(.18,.5,.85)),.061,.386);
+  light+=cabPatch(at,n,sun,vec3(x-.462,y+.126,z+.95),normalize(vec3(.91,.31,.27)),.054,.465);
+  light+=cabPatch(at,n,sun,vec3(front?-1.26:.035,.55,front?1.84:1.65),
+   normalize(vec3(front?1.:-1.,.42,.21)),.093,.465);
+  return light;
+ }
+ #endif
+`
 const layers=5
 const lookup=`
  uniform vec3 soilGrid[3];
@@ -90,6 +135,7 @@ const integrate=lookup+`
  }`
 const receive=lookup+`
  uniform sampler2D tourFlux;
+ uniform float doorWidth;
  vec4 incident(vec3 point,vec3 n,vec3 ray,float rough){
   int k=soilLevel(point.xy);
   vec2 uv=soilUV(point.xy,0.,k);
@@ -131,8 +177,27 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
  const full=table(96),light=table(48)
  const sample={soilGrid,groundFlux:{value:source.texture},cells:{value:64},rays:{value:full},count:{value:96}}
  const floor=quad(map,collect),sum=quad(sample,integrate)
- const uniforms={soilGrid,tourFlux:{value:result.texture}}
- function update(eye,g){
+ const volume=workLightVolume()
+ const workshop={value:null},workLights={value:false}
+ const doorWidth={value:0}
+ const uniforms={doorWidth,soilGrid,tourFlux:{value:result.texture},workshop,workLights}
+ // The card preparation can be interrupted. Retain the partially
+ // integrated grid, and resume only when a desktop view needs it.
+ function advance(){
+  const end=performance.now()+4
+  while(!workshop.value&&performance.now()<end){
+   const q=volume.next()
+   if(q.done)workshop.value=q.value
+  }
+ }
+ function* prepare(){
+  while(!workshop.value){advance();yield}
+ }
+ function update(eye,g,door=0){
+  doorWidth.value=4.7*door
+  const fullRoom=!g.tourVR&&g.density>=2
+  if(fullRoom&&!workshop.value)advance()
+  workLights.value=fullRoom&&!!workshop.value
   const cells=g.tourVR?40:64
   // Snap the survey to its own grid, not the two independently moving eyes.
   for(const v of soilGrid.value.slice(0,2)){
@@ -158,10 +223,21 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
    renderer.setRenderTarget(result);sum.render(renderer)
   }finally{renderer.setRenderTarget(old)}
  }
- function tune(shader,metal=true){
-  const factory=plan.factory,lock=plan.airlock
+ function tune(shader,metal=true,room=metal){
+  const {factory,airlock:lock,hall}=plan
   Object.assign(shader.uniforms,uniforms)
-  shader.fragmentShader=receive+'\n'+shader.fragmentShader.replace('#include <lights_fragment_maps>',`$&
+  const indoor=room?`
+    if(workLights){
+     if(abs(bay.x)<35.&&bay.y> -92.&&bay.y<98.&&bay.z>=0.&&bay.z<26.){
+      skyReturn+=indoorLight(bay,false,N,viewRay*mat3(viewMatrix),material.roughness);
+     }
+     vec3 vault=pos-vec3(${hall.x}.,${hall.y}.,${hall.z});
+     vec3 cap=vec3(vault.x,max(abs(vault.y)-30.,0.),max(vault.z-8.,0.));
+     if(dot(cap,cap)<411.&&vault.z>=0.){
+      skyReturn+=indoorLight(vault,true,N,viewRay*mat3(viewMatrix),material.roughness);
+     }
+    }else`:''
+  shader.fragmentShader=receive+(room?roomFunctions:'')+'\n'+shader.fragmentShader.replace('#include <lights_fragment_maps>',`$&
    {
     vec3 viewRay=reflect(-geometryViewDir,geometryNormal);
     vec3 pos=cameraPosition-vViewPosition*mat3(viewMatrix);
@@ -170,7 +246,7 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
     // The three focused work lights remain separate direct sources.
     vec3 N=geometryNormal*mat3(viewMatrix);
     vec3 bay=pos-vec3(${factory.x}.,${factory.y}.,${factory.z});
-    if(abs(bay.x)<34.&&abs(bay.y)<95.&&bay.z<24.){
+    ${indoor} if(abs(bay.x)<34.&&abs(bay.y)<95.&&bay.z<24.){
      float sx=bay.x<0.?-1.:1.;
      float f=abs(bay.x)>21.?.0:1.;
      vec3 toward=vec3(sx*mix(31.94,10.68,f),10.*clamp(round(.1*bay.y),-8.,8.),mix(11.518,16.361,f))-bay;
@@ -182,6 +258,22 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
     if(abs(cabin.x)<10.&&abs(cabin.y)<3.45&&cabin.z<6.){
      vec3 wall=vec3(cabin.x,sign(cabin.y)*2.53,2.61)-cabin;
      float k=max(0.,dot(N,normalize(wall)));
+     // The pressure shell intercepts rays to sunlit ground outside.
+     // Preserve the view down the aisle towards the opening.
+     vec3 R=viewRay*mat3(viewMatrix);
+     float lip=smoothstep(1.9,2.65,abs(cabin.y));
+     skyReturn.a*=1.-lip*(1.-.16*smoothstep(.64,.94,R.x));
+     // Area of the open doorway seen from a liner or threshold. Sample
+     // the lit apron just outside, behind the actual edge of the door.
+     if(doorWidth>.001&&cabin.x>0.){
+      vec3 toDoor=vec3(10.1,-.21*doorWidth,1.08)-cabin;
+      vec3 outRay=normalize(toDoor);
+      float area=doorWidth*2.16;
+      float window=area*outRay.x/(3.14159*dot(toDoor,toDoor)+area);
+      vec2 edgeXY=pos.xy+toDoor.xy+vec2(2.,-1.);
+      float apron=textureLod(tourFlux,soilUV(edgeXY,0.,soilLevel(edgeXY)),0.).y;
+      skyReturn.rgb+=vec3(${SENSOR.toFixed(1)}*apron*window*saturate(dot(N,outRay)));
+     }
      skyReturn.rgb+=vec3(1.,.97,.91)*${SENSOR.toFixed(1)}*(.024*k/(1.+dot(wall,wall)));
     }
     irradiance+=skyReturn.rgb${metal?'*access.y':''};
@@ -193,8 +285,26 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
   if(!m?.isMeshStandardMaterial||used.has(m))return
   used.add(m)
   const old=m.onBeforeCompile,key=m.customProgramCacheKey()
-  m.customProgramCacheKey=()=>key+'-tour-return'
-  m.onBeforeCompile=(shader,r)=>{old.call(m,shader,r);tune(shader,false)}
+  m.customProgramCacheKey=()=>key+(m.userData.cabMatrix?'-tour-cabin':'-tour-return')
+  m.onBeforeCompile=(shader,r)=>{
+   old.call(m,shader,r)
+   tune(shader,false,!!m.userData.room)
+   if(!m.userData.optical)return
+   shader.fragmentShader='#define TOUR_IRRADIANCE\n'+shader.fragmentShader
+   if(!m.userData.cabMatrix)return
+   shader.uniforms.cabinFrame={value:m.userData.cabMatrix}
+   shader.uniforms.cabinShadow={value:sun.shadow.matrix}
+   shader.fragmentShader=shader.fragmentShader
+    .replace('#include <shadowmap_pars_fragment>','$&\n'+cabinFlux)
+    .replace('irradiance+=skyReturn.rgb;',`
+    #if NUM_DIR_LIGHT_SHADOWS > 0
+     if(abs(vSuit.y-.94)<.001){
+      vec3 light=directionalLights[0].direction*mat3(viewMatrix);
+      skyReturn.rgb+=directionalLights[0].color*cabReturn(pos,N,light);
+     }
+    #endif
+    $&`)
+  }
  }
- return {tune,install,update}
+ return {tune,install,update,prepare}
 }

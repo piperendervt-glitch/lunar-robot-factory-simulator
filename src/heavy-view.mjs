@@ -513,10 +513,10 @@ function rig({scene,metal,looseSoil,support},id){
   const turn=new T.Quaternion().setFromRotationMatrix(home).slerp(new T.Quaternion(),q)
   piece('delivery',M().compose(at,turn,unit),()=>mobile.packageCase(l))
  }
- return {draw(w,t,cam,road,density,share,dust,rovers){
+ return {draw(w,t,cam,road,density,share,dust,rovers,lod=1){
   const plant=t.kind==='shop',p=t.ready?1:t.progress
   const d=Math.hypot(t.x-cam.x,t.y-cam.y,cam.z-road(t.x,t.y)-(plant?3.7:1.7))
-  l=density>=2&&d<(plant?29:18)+(prior===2?3:0)?2:d<(density?88:38)+(prior?7:0)?1:0
+  l=density>=2&&d*lod<(plant?29:18)+(prior===2?3:0)?2:d*lod<(density?88:38)+(prior?7:0)?1:0
   prior=l;display=t;drawRoad=road
   soil=plant?apronDust(w,t):clamp(1-Math.exp(-3.6*(t.dust||0)
    -.73*clamp((t.metres||0)/800)-.54*clamp((t.hours||0)/8)))
@@ -548,14 +548,14 @@ function rig({scene,metal,looseSoil,support},id){
 
 export function heavyView(api){
  const fleet=new Map()
- return (w,cam,road,density,particles,dust,rovers)=>{
+ return (w,cam,road,density,particles,dust,rovers,lod=1)=>{
   api.metal.heavyLight?.reset()
   if(!w?.heavy?.length&&!fleet.size)return
   const active=new Set()
   for(const t of w?.heavy||[])if(t.ready||t.progress>0||w.lineWork?.plan?.id===t.id){
    active.add(t.id)
    if(!fleet.has(t.id))fleet.set(t.id,rig(api,t.id))
-   fleet.get(t.id).draw(w,t,cam,road,density,particles,dust,rovers)
+   fleet.get(t.id).draw(w,t,cam,road,density,particles,dust,rovers,lod)
   }
   for(const [id,r] of fleet)if(!active.has(id)){
    r.dispose()
