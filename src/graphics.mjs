@@ -54,12 +54,18 @@ export function reduceScale(scale,ms,cap){
 }
 // Limit drawing alone, independently of physics and the playback clock.
 export function framePacer(){
- let next=0,previous=0,window=[],probe
+ let next=0,previous=0,window=[],probe,warmup
  return {
   reset(){next=previous=0;window=[];probe=null},
-  start(){this.reset();probe=[]},
+  start(skip=4){this.reset();probe=[];warmup=skip},
   get measuring(){return !!probe},
-  tick(now,g,display){
+  tick(now,g,display,ready=true){
+   // Continue drawing through the launch and asset preparation. Never
+   // include the interval spanning the switch to the complete surface.
+   if(probe&&!ready){
+    previous=next=probe.length=0
+    return true
+   }
    const step=g.cap&&!probe?1000/g.cap:0
    if(now<next-.65)return false
    next=step&&next&&now-next<step?next+step:now+step
@@ -68,10 +74,11 @@ export function framePacer(){
    if(elapsed>0&&(probe||elapsed<1000)){
     if(probe){
      probe.push(elapsed)
-     if(probe.length===22){
-      const ms=probe.slice(4).sort((a,b)=>a-b)[14]
+     if(probe.length===warmup+18){
+      const frames=probe
+      const ms=frames.slice(warmup).sort((a,b)=>a-b)[14]
       probe=null
-      display.choose(automatic(ms),ms)
+      display.choose(automatic(ms),ms,frames,warmup)
      }
     }else{
      window.push(elapsed)

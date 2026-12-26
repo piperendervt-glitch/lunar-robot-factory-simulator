@@ -134,6 +134,7 @@ import {origin,contracts,spareMass} from './contracts.mjs'
 import {serviceError} from './services-panel.mjs'
 import {SERVICE,roundTrip} from './services.mjs'
 import {photosReady} from './surface.mjs'
+import {soilReady} from './gravel.mjs'
 import {PRELUDE,flightFrame} from './opening.mjs'
 import {planner} from './planner.mjs'
 import {mountWinter} from './winter-ui.mjs'
@@ -675,9 +676,20 @@ applyGraphics(preferences(savedGraphics),false)
 // A saved profile starts with the previous lighting. Prepare the switch in
 // the background once the trees of the loaded base are built.
 if(!manual&&stage.rays)stage.rays.onready=()=>{if(!preparingGraphics)queueGraphics()}
-if(!stage.fallback&&!manual&&!savedGraphics)pacer.start()
+// Warm the actual surface view after the opening and texture uploads.
+// A missing worker must not leave Auto visibly stuck in a test forever.
+let firstSurface
+function measureGraphics(){firstSurface=undefined;pacer.start(16)}
+function canMeasure(now){
+ if(!pacer.measuring)return true
+ if(inFlight()||preparingFlight)return false
+ firstSurface??=now
+ return soilReady||now-firstSurface>4000
+}
+if(!stage.fallback&&!manual&&!savedGraphics)measureGraphics()
 const display={
- choose(level,ms){
+ choose(level,ms,frames,warmup){
+  if(__QA__)performance.mark('surface graphics measured',{detail:{firstSurface,warmup,frames,ms,level}})
   slow=ms>100
   applyGraphics(preset(level,true))
   if(modal==='graphics')dialog(modal)
@@ -2891,7 +2903,7 @@ function displayButtons(cmd,value){
  else if(cmd==='graphics')dialog(cmd)
  else if(cmd==='gPreset'){
   slow=false
-  if(value==='auto'&&!stage.fallback){applyGraphics(preset('high',true),false);pacer.start()}
+  if(value==='auto'&&!stage.fallback){applyGraphics(preset('high',true),false);measureGraphics()}
   else if(graphicsLevels.includes(value))applyGraphics(preset(value))
   dialog('graphics')
  }
@@ -4552,7 +4564,7 @@ function loop(now){
    preparingGraphics=null
    preparationMessage()
   }
- }else if(stage.xr||!document.hidden&&pacer.tick(now,u.graphics,display)){
+ }else if(stage.xr||!document.hidden&&pacer.tick(now,u.graphics,display,canMeasure(now))){
   drawFrame(Math.min(.22,Math.max(0,(now-lastDraw)/1000)))
   lastDraw=now
   if(preparingFlight&&!modal){

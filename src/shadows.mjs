@@ -4,6 +4,7 @@ import {NEAR_ICE,terrainNodes,changedNodes} from './terrain.mjs'
 import {LEGS,FOOT,foundation,pose,ground} from './sim.mjs'
 import {rayUniforms,rayDeclarations} from './ray-light.mjs'
 import {bodies} from './yards.mjs'
+import {cacheShadows} from './shadow-cache.mjs'
 
 export const spread=Math.tan(SUN_RADIUS)
 export const penumbra=d=>2*d*spread
@@ -24,9 +25,11 @@ export function rimBounce(w,goal){
 // Two overlapping light-space windows. A near receiver can have a very
 // distant caster, so both windows include the same long stretch along the ray.
 const params={value:new T.Vector4()}
+const blendCentre={value:new T.Vector4(.5,.5,.5,.5)}
 export function solarMaps(scene,sun,maxSize=4096){
  const distant=new T.DirectionalLight(0xffffff,0)
  scene.add(distant,distant.target)
+ const reuse=cacheShadows(scene,sun,distant,blendCentre.value)
  function window(light,width,height,range,n,m,bias){
   const s=light.shadow,c=s.camera
   c.up.set(0,0,1)
@@ -39,11 +42,11 @@ export function solarMaps(scene,sun,maxSize=4096){
   Object.assign(c,{left:-width/2,right:width/2,top:height/2,bottom:-height/2,near:1,far:2*range+1})
   c.updateProjectionMatrix()
  }
- return (direction,enabled,{shadow=2,distance=600,soft=true,solarDisc=false,traced=false}={},park)=>{
+ return (direction,enabled,{shadow=2,distance=600,soft=true,solarDisc=false,traced=false,level}={},park,world)=>{
   let range=distance+40
   const n=[512,1024,2048,4096][shadow]
   sun.castShadow=distant.castShadow=enabled&&shadow>0&&!traced
-  if(!sun.castShadow)return
+  if(!sun.castShadow){reuse(false);return}
   // At grazing incidence a 34 m tower can shade a receiver more than a
   // kilometre away. Extend both depth intervals, preserving texel pitch.
   if(park?.length){
@@ -60,15 +63,55 @@ export function solarMaps(scene,sun,maxSize=4096){
   const near=solarDisc&&shadow===3?Math.min(5120,maxSize):n
   window(sun,32,18,range,near,near,.004+14/near)
   window(distant,2*distance,96,range,Math.min(4096,2*n),n,.012+70/n)
+  reuse(level==='high'&&shadow===2&&world&&!world.lineWork,direction,range,distance)
   params.value.set(distance,2*range,soft?spread:0,shadow)
  }
 }
 
 const filters=`
  #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS >= 2
- uniform vec4 sunDisk;
+ uniform vec4 sunDisk,sunBlendCentre;
  float blockerGap(sampler2D tex,vec3 p,vec2 offset){
   return (p.z-unpackRGBAToDepth(textureLod(tex,p.xy+offset,0.)))*sunDisk.y;
+ }
+ // The maps contain packed depths with NEAREST sampling. Interpolate
+ // visibility after comparison. Interpolating depths invents blockers
+ // halfway between the foreground and the ground behind it.
+ float solarTap(sampler2D tex,vec3 p,vec2 size,vec2 offset){
+  vec2 f=fract((p.xy+offset)*size-.5);
+  vec2 a=offset-f/size,b=a+1./size;
+  vec4 gap=vec4(blockerGap(tex,p,a),blockerGap(tex,p,vec2(b.x,a.y)),
+                blockerGap(tex,p,vec2(a.x,b.y)),blockerGap(tex,p,b));
+  vec4 light=step(gap,vec4(.004));
+  return mix(mix(light.x,light.y,f.x),mix(light.z,light.w,f.x),f.y);
+ }
+ float solarDisc(sampler2D tex,vec3 p,vec2 size,vec2 radius){
+  // At contact the projected sun is smaller than a texel. Quadratic
+  // B-spline reconstruction has unit weight and a continuous gradient.
+  float width=max(radius.x*size.x,radius.y*size.y);
+  float closeLight=0.;
+  if(width<2.){
+   vec2 f=fract(p.xy*size)-.5;
+   vec3 x=vec3(.5*(.5-f.x)*(.5-f.x),.75-f.x*f.x,.5*(.5+f.x)*(.5+f.x));
+   vec3 y=vec3(.5*(.5-f.y)*(.5-f.y),.75-f.y*f.y,.5*(.5+f.y)*(.5+f.y));
+   for(int j=0;j<3;j++)for(int i=0;i<3;i++){
+    vec2 tap=(vec2(float(i),float(j))-1.-f)/size;
+    closeLight+=x[i]*y[j]*step(blockerGap(tex,p,tap),.004);
+   }
+   if(width<=1.)return closeLight;
+  }
+  // Opposite points in equal-area annuli. Keep the pattern fixed to
+  // the light. The old screen-space rotation made straight edges grainy.
+  float n=sunDisk.w>2.5?6.:4.;
+  vec2 ray=vec2(.92387953,.38268343);
+  float sum=0.;
+  for(int i=0;i<6;i++){
+   if(float(i)>=n)break;
+   vec2 tap=radius*ray*sqrt((float(i)+.5)/n);
+   sum+=solarTap(tex,p,size,tap)+solarTap(tex,p,size,-tap);
+   ray=mat2(.362375,.932032,-.932032,.362375)*ray;
+  }
+  return mix(closeLight,sum/(2.*n),smoothstep(1.,2.,width));
  }
  float solarWindow(sampler2D tex,vec3 p,vec2 span,vec2 size){
   if(any(greaterThan(abs(p-.5),vec3(.5))))return 1.;
@@ -109,30 +152,32 @@ const filters=`
     return .25*vis; // the four weights on each axis sum to two
    }
   #endif
+  if(sunDisk.w>=2.)return solarDisc(tex,p,size,radius);
   float a=6.283185*fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
   vec2 r=vec2(cos(a),sin(a));
-  float n=sunDisk.w>2.5?24.:sunDisk.w>1.5?12.:6.;
   float sum=0.;
-  for(int j=0;j<24;j++){
-   if(float(j)>=n)break;
-   vec2 tap=radius*r*sqrt((float(j)+.5)/n);
+  for(int j=0;j<6;j++){
+   vec2 tap=radius*r*sqrt((float(j)+.5)/6.);
    sum+=step(blockerGap(tex,p,tap),.004);
    r=mat2(-.73737,.67549,-.67549,-.73737)*r;
   }
-  return sum/n;
+  return sum/6.;
  }
  float solarVisibility(){
   vec3 p=vDirectionalShadowCoord[0].xyz;
-  float border=max(max(abs(p.x-.5),abs(p.y-.5)),abs(p.z-.5));
+  vec3 delta=abs(p-sunBlendCentre.xyz);
+  float border=max(max(delta.x,delta.y),delta.z);
+  float end=sunBlendCentre.w,start=end-.08;
   float nearLight=1.,farLight=1.;
-  if(border<.5)nearLight=solarWindow(directionalShadowMap[0],p,vec2(32.,18.),directionalLightShadows[0].shadowMapSize);
-  if(border>.42)farLight=solarWindow(directionalShadowMap[1],vDirectionalShadowCoord[1].xyz,vec2(2.*sunDisk.x,96.),directionalLightShadows[1].shadowMapSize);
-  return mix(nearLight,farLight,smoothstep(.42,.5,border));
+  if(border<end)nearLight=solarWindow(directionalShadowMap[0],p,vec2(32.,18.),directionalLightShadows[0].shadowMapSize);
+  if(border>start)farLight=solarWindow(directionalShadowMap[1],vDirectionalShadowCoord[1].xyz,vec2(2.*sunDisk.x,96.),directionalLightShadows[1].shadowMapSize);
+  return mix(nearLight,farLight,smoothstep(start,end,border));
  }
  #endif
 `
 export function solarShader(sh,soil=false){
  sh.uniforms.sunDisk=params
+ sh.uniforms.sunBlendCentre=blendCentre
  Object.assign(sh.uniforms,rayUniforms)
  sh.fragmentShader=rayDeclarations+sh.fragmentShader
   .replace('#include <shadowmap_pars_fragment>','$&\n'+filters)

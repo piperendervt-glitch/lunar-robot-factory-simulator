@@ -18,7 +18,7 @@ import {sensor} from './sensor.mjs'
 import {headset} from './graphics.mjs'
 import {prepareView} from './prepare-view.mjs'
 import {photoSoil} from './photo-soil.mjs'
-import {localLight} from './photo-light.mjs'
+import {localLight,photoFlag} from './photo-light.mjs'
 import {photoSky} from './photo-sky.mjs'
 import {starField,flightMatrix,skyIrradiance,hemisphereGain} from './star-view.mjs'
 import {skyMatrix} from './stars.mjs'
@@ -200,12 +200,13 @@ function thermometer(){
 }
 import {lunar} from './regolith.mjs'
 import {solarShader,solarMaps,contactField,rimBounce,basinShadows,spread as solarSpread} from './shadows.mjs'
-import {gravelShader,surfaceDetail,surveyDetail,soilTexture} from './gravel.mjs'
+import {gravelShader,surfaceDetail,surveyDetail,soilTexture,strata,soilReady} from './gravel.mjs'
+import {reliefFunctions,reliefSurface} from './soil-shader.mjs'
 import {terrainMesh,N,putHeight,drawnHeight,ringHeight,faceNormals} from './ground-grid.mjs'
 import {stoneField} from './stones.mjs'
 import {rayDevice,RayScene,probe} from './ray-trace.mjs'
 import {opaque} from './ray-scene.mjs'
-import {distantRelief,surveyNormals,surveySlope} from './winter-relief.mjs'
+import {distantRelief,surveyNormals,terrainSurvey} from './winter-relief.mjs'
 import {winterView} from './winter-view.mjs'
 import {parkView} from './park-view.mjs'
 import {parkClimb,parkRack} from './park-pose.mjs'
@@ -219,6 +220,7 @@ import {inHand} from './yard-build.mjs'
 import {printing,trackShader,pressureMap} from './track-surface.mjs'
 function landscape(s){
  s.userData.lunarGround=true
+ const layers=strata()
  const put=(o,x,y,z)=>{s.add(o);return loc(o,x,y,z)}
  const load=(name,srgb)=>{const t=new T.TextureLoader().load(name);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(5.5,5.5);t.anisotropy=8;if(srgb)t.colorSpace=T.SRGBColorSpace;return t}
  const mid=(N-1)/2,{mesh:g,xy}=terrainMesh()
@@ -233,31 +235,15 @@ function landscape(s){
   faceNormals(g)
   surveyNormals(g,undefined,slopes)
  }
- // The survey heights around the next centre, a few milliseconds a frame.
- let next=null
- function survey(x0,y0,ms){
-  if(next?.x!==x0||next.y!==y0)next={x:x0,y:y0,n:0,z:next?.z||new Float32Array(p.count),slopes:next?.slopes||new Float32Array(2*p.count)}
-  const start=performance.now()
-  while(next.n<p.count){
-   for(const end=Math.min(p.count,next.n+1000);next.n<end;next.n++){
-    const x=x0+xy[2*next.n],y=y0+xy[2*next.n+1]
-    next.z[next.n]=ground(x,y);surveySlope(x,y,next.slopes,next.n)
-   }
-   if(performance.now()-start>ms)break
-  }
-  return next.n===p.count
- }
- function centre(x0,y0){
-  survey(x0,y0,Infinity)
-  base.set(next.z);slopes.set(next.slopes);next.x=NaN
+ const survey=terrainSurvey(g,xy)
+ function centre(x0,y0,next){
+  base.set(next.base);slopes.set(next.slopes)
   ox=x0;oy=y0;origin.value.set(ox,oy)
-  for(let i=0;i<p.count;i++){
-   const x=ox+xy[2*i],y=oy+xy[2*i+1]
-   p.setXYZ(i,x,y,base[i])
-   g.attributes.uv.setXY(i,x/140+.5,y/140+.5)
-   disturbed.setX(i,0)
-  }
-  normals();g.computeBoundingSphere()
+  p.array.set(next.position.array)
+  g.attributes.uv.array.set(next.uv.array)
+  g.attributes.normal.array.set(next.normal.array)
+  disturbed.array.fill(0)
+  g.boundingSphere=next.bounds.clone()
   g.attributes.uv.needsUpdate=true
   upload(0,p.count-1)
  }
@@ -269,7 +255,7 @@ function landscape(s){
    a.needsUpdate=true
   }
  }
- centre(0,0)
+ centre(0,0,survey(0,0,null,true))
  // Keep the exact physical grid. Only visual pressure uses a smoother basis.
  const marks=pressureMap()
  const prints=printing()
@@ -291,6 +277,10 @@ function landscape(s){
  groundMat.color.setRGB(.232,.2285,.221) // times the 0.58 mean of the map: normal albedo 0.13
  // One program and a single world-space field through the outer rings.
  groundMat.onBeforeCompile=sh=>{
+  const grains=groundMat.defines.PHOTO_TILES
+  // Three can reactivate a cached program with the last compiled
+  // variant's uniform list. Keep the array sampler across Low → High.
+  sh.uniforms.uStrata=layers
   sh.uniforms.uOrigin=origin;sh.uniforms.uTrack={value:marks.texture}
   prints.bind(sh)
   sh.vertexShader='attribute float disturbed;varying float deltaZ;varying vec3 vWorld;\n'+sh.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\ndeltaZ=disturbed;vWorld=(modelMatrix*vec4(transformed,1.)).xyz;')
@@ -334,13 +324,12 @@ function landscape(s){
     vec2 tg=paved?vec2(0.):trail.yz;
     // At 10 kPa peak pressure, use 18 mm nominal loaded sinkage for relief.
     float reliefFade=1.-.62*smoothstep(.03,.5,length(fwidth(vWorld.xy)));
-    ${surfaceDetail}
-    ${surveyDetail}
+    ${grains?reliefSurface:surfaceDetail+surveyDetail}
     mapN=normalize(vec3(reliefFade*(.05*mapN.xy+mapD.xy*.039)+.34*grit.xy+tg*.018,1.));`))
    // Unresolved grains have a spread of inclinations. Integrate the
    // positive part smoothly and preserve the response on steep slopes.
    .replace('float disk=',`float plain=dot(normalize(vNormal),directLight.direction);
-    float rise=mix(plain,dot(geometryNormal,directLight.direction),.46);
+    float rise=mix(plain,dot(geometryNormal,directLight.direction),${grains?'.34':'.46'});
     float grainNL=.5*(rise+sqrt(.0016+rise*rise));
     float disk=smoothstep(-.012,.012,plain)*`)
    .replace('2.*dotNL/max(1e-6,dotNL+mu)','2.*grainNL/max(1e-6,grainNL+mu)')
@@ -348,26 +337,29 @@ function landscape(s){
     // Keep the intensity of bounced light. Reduce isolated colour spikes
     // from a handful of paths hitting saturated parts in the dark.
     vec3 bounce=reflectedLight.indirectDiffuse;
-    reflectedLight.indirectDiffuse=mix(bounce,vec3(luminance(bounce)),.56)*soilReturn;`)
-  sh.fragmentShader=gravelShader+sh.fragmentShader
+    reflectedLight.indirectDiffuse=mix(bounce,vec3(luminance(bounce)),${grains?'.89':'.56'})*soilReturn;`)
+  sh.fragmentShader=(grains?reliefFunctions:gravelShader)+sh.fragmentShader
   solarShader(sh,true);contact.bind(sh,groundMat.defines.PHOTO_CONTACT);basin.bind(sh);slot.bind(sh);clipCut(sh)
   localLight(sh,groundMat)
  }
  const terrain=put(new T.Mesh(g,groundMat));terrain.receiveShadow=terrain.castShadow=true
  terrain.customDepthMaterial=slot.depth
- const distant=distantRelief(terrain),stones=stoneField(s,relief,sunlight)
+ const distant=distantRelief(terrain),stones=stoneField(s,relief,sunlight,layers)
  const drawn=(x,y)=>Math.max(Math.abs(x-ox),Math.abs(y-oy))<=48?
   drawnHeight(p,x-ox,y-oy):support(x,y,ground(x,y))
  let field=null,version,edited=new Set(),craters=0
- function reshape(w,goal,density,wide,eye,soft){
+ function reshape(w,goal,density,wide,eye,soft,enhanced){
+  photoFlag(groundMat,'PHOTO_TILES',!!(enhanced&&soilReady&&layers.value))
+  photoFlag(stones.material,'PHOTO_TILES',!!groundMat.defines.PHOTO_TILES)
   sunlight.value.set(w.sun.x,w.sun.y,w.sun.z,soft===false?0:solarSpread)
   shape(w,goal,density,wide)
   stones.update(w,ox,oy,density,drawn,true,eye)
  }
  function shape(w,goal,density,wide){
   const far=Math.max(Math.abs(goal.x-ox),Math.abs(goal.y-oy)),x=Math.round(goal.x/10)*10,y=Math.round(goal.y/10)*10
-  if(far>11||far>6&&survey(x,y,4)){
-   centre(x,y)
+  const next=far>6?survey(x,y,w,far>11):null
+  if(next){
+   centre(x,y,next)
    field=null;edited.clear()
   }
   distant(wide,ox,oy)
@@ -377,7 +369,7 @@ function landscape(s){
   const pad=w.port
   padUniform.value.set(pad.x,pad.y,pad.tiles*(pad.damage?-1:1),SERVICE.tile)
   const source=w.terrain.pressure
-  prints.update(source,goal,density)
+  prints.update(source,goal,density,w,!!groundMat.defines.PHOTO_TILES)
   marks.update(w.terrain,ox,oy,pressureChanges.get(source))
   if(field===w.terrain&&version===field.rev)return
   const hits=w.terrain.impacts?.length||0
@@ -399,7 +391,7 @@ function landscape(s){
    // The full resample also sees all the edits. Remember the affected
    // nodes directly instead of enumerating the excavation archive twice.
    for(let i=0;i<p.count;i++){
-    const dz=terrainDelta(p.getX(i),p.getY(i),w)
+    const dz=next?.delta?next.delta[i]:terrainDelta(p.getX(i),p.getY(i),w)
     putHeight(p,disturbed,base,i,dz)
     if(dz!==0)active.add(i)
    }
@@ -2094,7 +2086,8 @@ export function view(canvas){
   // separation of a PV coating and its backing. Keep the original near
   // plane on all fixed optics, during landing and for close inspection.
   cam.near=land&&!fixed?clamp(dist/72,.047,.36):.047
-  reshape(w,land?goal:{x:0,y:0},density,wide,cam.position,u.graphics?.soft)
+  reshape(w,land?goal:{x:0,y:0},density,wide,cam.position,u.graphics?.soft,
+   ['high','ultra','photoreal'].includes(graphics?.level))
   drawLines(land?w:null,land&&!fixed&&!u.clean?u.linePreview:null,cam.position,road)
   drawPark(land?w:null,cam.position,road,direction,density,workers,fleet)
   drawDriver(land?w:null,cam.position,road,goal)
@@ -2121,7 +2114,7 @@ export function view(canvas){
   // The descent is traced too once the ship and the ground are prepared, but
   // it never starts a change of lighting itself.
   const traced=!!u.graphics?.rayTracing&&(land||detector.rays.state.admitted)&&!Q&&detector.rays.begin()
-  maps(direction,high>0&&!Q,headed()?{...u.graphics,solarDisc:false,traced}:{...u.graphics,traced:traced&&!!(detector.rays.state.features&2)},land&&w.park?.units)
+  maps(direction,high>0&&!Q,headed()?{...u.graphics,solarDisc:false,traced}:{...u.graphics,traced:traced&&!!(detector.rays.state.features&2)},land&&w.park?.units,land&&!headed()?w:null)
   if(land&&!Q)basin.update(w,goal,u.graphics.soft)
   contact.update(w,goal,fleet,land&&(!__QA__||u.contact!==false))
   const indirect=u.graphics?.bounce!==false
@@ -2171,6 +2164,7 @@ export function view(canvas){
   cam.setViewOffset(W,Ht,offsetX,offsetY,W,Ht)
   cam.updateProjectionMatrix()
   const sight=terrainLight(s,cam.position.x,cam.position.y,cam.position.z,w)
+  scene.userData.solarSight=sight
   sky.update(cam,direction,Q,sight)
   if((graphics?.photoFinish||weather)&&!prepare)for(const _ of prepareSurfaces()){}
   lighting=detector.configure(scene,headed()?headset(u.graphics):graphics)

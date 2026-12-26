@@ -38,6 +38,7 @@ export function skyPanel(w,u,power,{D,button,key=()=>"H"}){
   range('speed',D('Adaptation rate','順応の速さ'),.25,3,.25,'×')+
   (u.optics.photo?'':range('limit',D('Daylight limiting magnitude','昼に残す星の等級'),-1,4,.5))+
   range('bloom',D('Bloom','にじみ'),0,2,.25,'×')+
+  range('glare',D('Sun glare','太陽のまぶしさ'),0,2,.1,'×')+
   '<hr><div class="spread"><h3>'+D('Lighting','照明')+'</h3><b class="mono">'+Number(lights.watts.toFixed(1))+' W</b></div>'+
   '<div class="row">'+all('true',D('All on','全点灯'))+all('false',D('All off','全消灯'))+all('linked',D('Default','初期設定'))+'</div>'+
   row('base',D('Base','基地'))+w.rovers.map((r,i)=>{

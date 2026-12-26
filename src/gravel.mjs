@@ -1,6 +1,31 @@
 import {fineSoil} from './photo-soil.mjs'
 import * as T from 'three'
 import {reliefTile,SPAN,SIDE,LIMIT,STEP,probes,SLOPE_RMS,CLOD,FINE} from './soil-relief.mjs'
+import {soilTiles} from './soil-tiles.mjs'
+import {horizonMoments} from './soil-horizon.mjs'
+
+export let soilReady=false
+// One array keeps the number of active samplers within the WebGL 2 limit.
+// Each stratum is followed by four layers of paired directional moments.
+export function strata(){
+ const map={value:null}
+ performance.mark('soil tiles start')
+ soilTiles(horizonMoments).then(tiles=>{
+  const plane=SIDE*SIDE*4,bytes=new Uint8Array(10*plane)
+  tiles.forEach(({data,extra},i)=>{
+   bytes.set(data,5*i*plane)
+   bytes.set(extra,(5*i+1)*plane)
+  })
+  const t=new T.DataArrayTexture(bytes,SIDE,SIDE,10)
+  t.wrapS=t.wrapT=T.RepeatWrapping
+  t.magFilter=T.LinearFilter
+  t.minFilter=T.LinearMipmapLinearFilter
+  t.generateMipmaps=t.needsUpdate=true
+  map.value=t
+  performance.mark('soil tiles ready')
+ }).catch(error=>console.warn('Using the single relief map',error)).finally(()=>{soilReady=true})
+ return map
+}
 
 export function soilTexture(){
  const map=new T.DataTexture(reliefTile().data,SIDE,SIDE)

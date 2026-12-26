@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {MOON} from './physics.mjs'
-import {ground,NEAR_ICE} from './terrain.mjs'
+import {ground,NEAR_ICE,terrainDelta} from './terrain.mjs'
 import {elevation} from './lola.mjs'
 import {faceNormals} from './ground-grid.mjs'
 
@@ -37,6 +37,56 @@ export function surveyNormals(geometry,height=elevation,slopes){
   n.setXYZ(i,k*dx,k*dy,k)
  }
  n.needsUpdate=true
+}
+
+// Prepare the next 10 m shift off the live mesh. A fixed number of
+// vertices per draw makes the changeover independent of CPU speed.
+// On a teleport the same operations run immediately, in the same order.
+export function terrainSurvey(mesh,xy){
+ const draft=new T.BufferGeometry().setIndex(mesh.index)
+ const count=mesh.attributes.position.count
+ for(const [name,n] of [['position',3],['normal',3],['uv',2],['disturbed',1]])
+  draft.setAttribute(name,new T.BufferAttribute(new Float32Array(n*count),n))
+ const {position,uv,normal}=draft.attributes
+ const base=new Float32Array(count),slopes=new Float32Array(2*count)
+ let job,delta
+ return (x0,y0,w,immediate=false)=>{
+  const t=w?.terrain,hits=t?.impacts?.length||0
+  if(!job||job.x!==x0||job.y!==y0){
+   job={x:x0,y:y0,i:0,dz:t?.dz,revision:t?.rev,hits}
+   if(hits)job.delta=delta??=new Float64Array(count)
+  }
+  // An excavation or impact during the move makes the pending cuts
+  // obsolete. Keep the immutable survey and resample edits at commit.
+  if(job.dz!==t?.dz||job.revision!==t?.rev||job.hits!==hits)job.delta=null
+  if(job.i<count){
+   const end=immediate?count:Math.min(count,job.i+16000)
+   for(;job.i<end;job.i++){
+    const i=job.i,x=x0+xy[2*i],y=y0+xy[2*i+1]
+    base[i]=ground(x,y)
+    surveySlope(x,y,slopes,i)
+    position.setXYZ(i,x,y,base[i])
+    uv.setXY(i,x/140+.5,y/140+.5)
+    // Match terrainDelta on the float32 positions used by the live mesh.
+    if(job.delta)job.delta[i]=terrainDelta(position.getX(i),position.getY(i),w)
+   }
+   if(!immediate)return null
+  }
+  if(!job.faces){
+   faceNormals(draft)
+   job.faces=true
+   if(!immediate)return null
+  }
+  if(!job.ready){
+   surveyNormals(draft,undefined,slopes)
+   draft.computeBoundingSphere()
+   job.ready=true
+   if(!immediate)return null
+  }
+  const result={position,normal,uv,base,slopes,bounds:draft.boundingSphere,delta:job.delta}
+  job=null
+  return result
+ }
 }
 export function distantLevel(x,y,r){
  return ground(x,y)-(x*x+y*y)*(1-(start/r)**2)/(2*MOON.radius)

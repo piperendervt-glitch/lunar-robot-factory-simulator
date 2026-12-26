@@ -1,0 +1,124 @@
+// The same samples control direct light, the colour of the dust, and
+// the slope seen in bounced light. The scene's actual mesh stays put.
+export const reliefFunctions=`
+ uniform highp sampler2DArray uStrata;
+ uniform vec4 uSunSoil;
+ vec4 tapSoil(vec2 uv,float layer,float lod){
+  return textureLod(uStrata,vec3(uv,layer),lod);
+ }
+ vec4 readGround(sampler2D img,vec2 p){
+  return texture(img,p);
+ }
+ vec2 momentsAt(vec2 uv,float layer,float lod,float sector){
+  vec4 pair=tapSoil(uv,layer+1.+floor(sector*.5),lod);
+  return mod(sector,2.)<1.?pair.rg:pair.ba;
+ }
+ float sunlit(vec2 uv,float layer,float lod,float rise,vec2 light){
+  float a=mod(atan(light.y,light.x)*1.273239545,8.);
+  vec2 m=mix(momentsAt(uv,layer,lod,floor(a)),
+             momentsAt(uv,layer,lod,mod(floor(a)+1.,8.)),fract(a));
+  m*=vec2(.125,.015625);
+  float v=max(0.,m.y-m.x*m.x);
+  float mean=max(.0005,m.x);
+  float s2=log(1.+v/(mean*mean));
+  float disc=max(.0001,.5*uSunSoil.w)/mean;
+  float r=max(.00001,rise)/mean,below=max(0.,1.-r);
+  float t=(log(r)+.5*s2+.4*below*below)*inversesqrt(s2+disc*disc);
+  return 1./(1.+exp(-1.7*t));
+ }
+ // Intersect a short segment through the local height range. Advance
+ // by at most one texel along the eye ray. In the last interval solve
+ // for the crossing, avoiding jumps by one whole step when panning.
+ vec2 intercept(vec2 uv,float layer,float lod,vec3 eye,float scale,float amplitude){
+  float fade=1.-smoothstep(.05,1.35,lod);
+  if(fade<=0.)return uv;
+  float h=tapSoil(uv,layer,lod).r;
+  vec2 delta=eye.xy*amplitude*scale/max(.11,eye.z);
+  delta/=max(1.,length(delta)*1024./10.);
+  vec2 offset=uv+delta*(h-.5+.30);
+  float prev=.3;
+  for(int j=0;j<=6;j++){
+   float f=h+.3-float(j)*.1-tapSoil(offset,layer,lod).r;
+   if(f<=0.){
+    offset+=delta*(.1*(-f)/max(1.e-5,prev-f));
+    break;
+   }
+   prev=f;
+   offset-=delta*.1;
+  }
+  return mix(uv,offset,fade);
+ }
+`
+
+export const reliefSurface=`
+ float soilSun=1.,soilReturn=1.;
+ vec3 grit=vec3(0.);
+ float width=sqrt(max(1.e-12,abs(dFdx(vWorld.x)*dFdy(vWorld.y)-dFdy(vWorld.x)*dFdx(vWorld.y))));
+ if(!paved){
+  vec2 p=vWorld.xy;
+  vec3 plane=inverseTransformDirection(normalize(vNormal),viewMatrix);
+  vec3 eye=normalize(cameraPosition-vWorld);
+  float incidence=dot(plane,uSunSoil.xyz)/max(.2,plane.z);
+  float flatten;
+  vec4 printRelief=imprint(p,tr,width,uSunSoil.xyz,incidence,flatten);
+  float loose=(1.-.82*tr)*(1.-.85*moved)*(1.-flatten);
+  float lod=max(0.,log2(width*80.));
+  float micro=max(0.,log2(width*682.667));
+  const mat2 turn=mat2(.8,-.6,.6,.8);
+  // Continuous shifts with different periods keep the optical relief
+  // anchored through camera cuts and through survey grid changes.
+  vec2 uv=(p+vec2(1.1,1.37)*sin(mat2(.073,.127,.142,-.053)*p))/12.8;
+  vec2 dustUV=(turn*p+.19*sin(mat2(.57,.81,.73,-.54)*p))/1.5;
+  #ifdef PHOTO_RELIEF
+   uv=intercept(uv,0.,lod,eye,.032/12.8,loose);
+   dustUV=intercept(dustUV,5.,micro,vec3(turn*eye.xy,eye.z),.007/1.5,loose);
+  #endif
+  vec4 reg=tapSoil(uv,0.,lod)-.5;
+  vec4 dust=tapSoil(dustUV,5.,micro)-.5;
+  vec2 coarse=reg.gb*.6,small=dust.gb*turn*.6;
+  vec2 slope=coarse+.62*small;
+  float rise=incidence/(max(.08,loose)*mix(.88,1.17,smoothstep(.011,.033,incidence)));
+  float cover=sunlit(uv,0.,lod,rise,uSunSoil.xy);
+  float fineCover=sunlit(dustUV,5.,micro,rise+.45*dot(coarse,uSunSoil.xy),turn*uSunSoil.xy);
+  float visible=cover*mix(.28-.15*smoothstep(.011,.033,incidence),1.,fineCover);
+  soilSun=printRelief.w*mix(1.,visible,loose);
+  // Progressively overlap mirrored patches of the same material.
+  vec2 q=turn*p/25.6+.21;
+  vec4 a=tapSoil(vec2(-q.x,q.y),0.,max(0.,lod-1.))-.5;
+  vec4 b=tapSoil(turn*q*.5+.47,0.,max(0.,lod-2.))-.5;
+  vec4 c=tapSoil(turn*turn*vec2(q.x,-q.y)*.25+.71,0.,max(0.,lod-3.))-.5;
+  float farMix=smoothstep(.007,.19,width);
+  vec2 patchSlope=(a.gb*vec2(-1.,1.)+b.gb*turn+c.gb*turn*turn*vec2(1.,-1.))*turn;
+  slope+=patchSlope*mix(.08,.22,farMix);
+  float tone=1.18*reg.a+.96*dust.a+(.40+.85*farMix)*(a.a+b.a+c.a);
+  // Resolve the rims above the granular background even in raking views.
+  float lowView=1.-smoothstep(.15,.55,eye.z);
+  tone+=lowView*(.85*reg.r+1.08*a.a+.85*b.a+.75*c.a);
+  // The eroded flanks of broad pits bridge the scale between stones
+  // and the survey. Suppress sub-pixel facets on these enlarged copies.
+  vec4 bankSlope=tapSoil(vec2(-q.x,q.y),0.,max(1.95,lod-1.))-.5;
+  float bankLight=dot(bankSlope.gb*vec2(-1.,1.)*turn,uSunSoil.xy);
+  float mask=clamp(1.+lowView*(2.4*dot(patchSlope,uSunSoil.xy)+16.*bankLight+1.64*b.r+1.4*c.r),.12,1.);
+  soilSun*=mix(1.,mask,loose);
+  // Sun-facing banks expose sharp edges otherwise hidden at grazing
+  // incidence. Keep this intermediate population in the filtered band.
+  float bank=smoothstep(.065,.128,incidence);
+  vec4 sand=tapSoil(turn*dustUV*.36+.57,5.,max(0.,micro-1.47))-.5;
+  tone+=bank*(5.64*sand.a+2.54*reg.a+2.52*dust.a);
+  // Partly buried clods at 2.78 times the fine scale bridge the gap
+  // to loose geometry. Only the sharp raised edges occlude the fines.
+  float crumb=smoothstep(.09,.28,length(sand.gb))*smoothstep(.01,.18,sand.a);
+  // Rough patches shed distinct crumbs. At grazing angles their
+  // silhouettes are clearer than the small surface facets below.
+  float coarseBed=smoothstep(-.19,.18,b.a+c.a);
+  soilSun*=1.-loose*(1.-bank)*crumb*(.38+.38*coarseBed+.19*lowView);
+  // Displaced grains partly shade and partly fill the bottom of a rut.
+  float chips=smoothstep(-.04,.21,dust.a+.5*reg.a);
+  soilSun+=.11*chips*flatten*(1.-soilSun);
+  diffuseColor.rgb*=1.-.24*lowView;
+  grit.xy=(loose*slope+printRelief.xy)/.34;
+  float face=dot(slope+.014*tg,uSunSoil.xy);
+  soilReturn=clamp(1.+9.*face+.52*reg.r-.25*tr,.39,1.94);
+  diffuseColor.rgb*=max(.2,1.+tone*(.5+.55*loose)+printRelief.z);
+ }
+`

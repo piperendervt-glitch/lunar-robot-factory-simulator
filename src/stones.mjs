@@ -10,6 +10,7 @@ import {SERVICE} from './services.mjs'
 import {landerWall} from './traverse.mjs'
 import {ejecta,STEP,LIMIT} from './soil-relief.mjs'
 import {horizonShader} from './gravel.mjs'
+import {reliefFunctions} from './soil-shader.mjs'
 
 // Loose stones that stand on the ground and throw their own shadows.
 // Surveyor 1 counted N = 3e5 y^-1.77 fragments of at least y mm on 100 m²
@@ -171,14 +172,16 @@ export function stoneMesh(list,height){
  return {position:pos.subarray(0,end),normal:nor.subarray(0,end),color:col.subarray(0,end),bed:bed.subarray(0,end),parts}
 }
 
-function material(relief,sunlight){
+function material(relief,sunlight,layers){
  const m=new T.MeshStandardMaterial({vertexColors:true,roughness:1,metalness:0})
  m.userData.hardware=true
  m.onBeforeCompile=sh=>{
   sh.uniforms.uRelief=relief;sh.uniforms.uSunSoil=sunlight
+  const grains=m.defines.PHOTO_TILES
+  sh.uniforms.uStrata=layers
   const vary='varying vec3 vStone; varying vec3 vBed;\n'
   sh.vertexShader='attribute vec3 bed;\n'+vary+sh.vertexShader.replace('#include <begin_vertex>','$&\nvStone=position;vBed=bed;')
-  sh.fragmentShader=vary+horizonShader+`
+  sh.fragmentShader=vary+(grains?reliefFunctions:horizonShader)+`
    float stoneSeed(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
    vec4 stoneNoise(vec3 p){
     vec3 i=floor(p),f=fract(p),u=f*f*(3.-2.*f),v=6.*f*(1.-f);
@@ -196,11 +199,19 @@ function material(relief,sunlight){
     float soilSun=1.;
     if(stoneStep<.056&&vBed.z<${2*LIMIT}&&uSunSoil.z>-.05){
      vec2 p=vStone.xy;
+     #ifdef PHOTO_TILES
+     // A stone protrudes above its bed. Use the same horizon as the
+     // soil at its foot, lowering it over a typical clod width.
+     vec2 uv=(p+vec2(1.1,1.37)*sin(mat2(.073,.127,.142,-.053)*p))/12.8;
+     float incidence=uSunSoil.z-dot(vBed.xy,uSunSoil.xy);
+     float vis=sunlit(uv,0.,max(0.,log2(max(.001,stoneStep)*80.)),incidence+vBed.z/.075,uSunSoil.xy);
+     #else
      vec2 uv=soilUV(p);
      float lod=max(0.,log2(max(.001,stoneStep)/${STEP}));
      float h=textureLod(uRelief,uv,lod).r+vBed.z/${2*LIMIT};
      float incidence=uSunSoil.z-dot(vBed.xy,uSunSoil.xy);
      float vis=horizonDisc(uv,soilRay(p),h,incidence,lod,stoneStep);
+     #endif
      soilSun=mix(vis,1.,smoothstep(.018,.056,stoneStep));
     }
     vec3 stoneAt=vStone-floor(vStone/8.)*8.;
@@ -208,10 +219,22 @@ function material(relief,sunlight){
     vec4 coarse=stoneNoise(stoneAt*110.)*(1.-smoothstep(.002,.007,stoneStep));
     vec4 grain=stoneNoise(stoneAt*330.+7.)*(1.-smoothstep(.0007,.0025,stoneStep));
     vec3 bump=(viewMatrix*vec4(.36*lump.xyz+.33*coarse.xyz+.21*grain.xyz,0.)).xyz;
+    #ifdef PHOTO_TILES
+     // Fine dust softens the breaks in a rock face. Do not turn each
+     // grain into a separate unlit facet at grazing incidence.
+     bump*=.48;
+    #endif
     normal=normalize(normal-bump+normal*dot(normal,bump));
     // Upward faces collect fines. The less dusty sides have a weaker
     // opposition surge and retain their shape even with the Sun behind us.
     stoneDust=.26+.63*smoothstep(.04,.9,dot(normal,viewMatrix[2].xyz));
+    #ifdef PHOTO_TILES
+     // A dusty fracture is porous. Reduce the brilliant side-facing
+     // facets under low light without lifting unilluminated faces.
+     float facing=max(0.,dot(normal,mat3(viewMatrix)*uSunSoil.xyz));
+     diffuseColor.rgb*=mix(.94,.32,smoothstep(.06,.59,facing));
+     stoneDust=mix(stoneDust,.94,.47);
+    #endif
     diffuseColor.rgb*=1.+.6*(lump.w-.5*(1.-smoothstep(.006,.02,stoneStep)))
      +.49*(coarse.w-.5*(1.-smoothstep(.002,.007,stoneStep)))+.42*(grain.w-.5*(1.-smoothstep(.0007,.0025,stoneStep)));`)
   solarShader(sh,true);localLight(sh,m)
@@ -232,10 +255,12 @@ export function covered(w,x,y){
   parkFootprint(w,x,y,.12)||w.winter?.towers.some(t=>Math.hypot(t.x-x,t.y-y)<1)||!!w.fission&&Math.hypot(w.fission.x-x,w.fission.y-y)<1
 }
 
-export function stoneField(scene,relief,sunlight){
- const group=new T.Group(),mat=material(relief,sunlight),tiles=new Map()
+export function stoneField(scene,relief,sunlight,layers){
+ const group=new T.Group(),mat=material(relief,sunlight,layers),tiles=new Map()
  group.name='loose stones';scene.add(group)
  let key='',queue=[],seen,checked=0,eye
+ const pending=[]
+ let batch=0,age=0,layout,groundId
  function candidates(tile){
   const x0=tile.i*TILE,y0=tile.j*TILE,list=[]
   for(let i=x0;i<x0+TILE;i++)for(let j=y0;j<y0+TILE;j++)list.push(...stonesOf(i,j))
@@ -249,9 +274,16 @@ export function stoneField(scene,relief,sunlight){
    const z=height(s.x,s.y),d=Math.sqrt(r2+(z-eye.z)**2),scale=stoneScale(d,s.d,density)
    if(scale<.04)continue
    if(gone(w,s.x,s.y)||covered(w,s.x,s.y))continue
-   list.push({...s,z,near:d,d:s.d*scale})
+   // A few nearly buried fragments and some exposed splinters, keeping
+   // the measured diameter law and the same centre in world space.
+   const embedded=mat.defines.PHOTO_TILES
+   const sunk=embedded?.26+1.42*(s.sunk-.30):s.sunk
+   const flat=embedded?s.flat*(.64+.36*s.long):s.flat
+   list.push({...s,z,near:d,d:s.d*scale,sunk,flat})
   }
-  const {position,normal,color,bed,parts}=stoneMesh(list,height)
+  pending.push({tile,...stoneMesh(list,height)})
+ }
+ function upload({tile,position,normal,color,bed,parts}){
   tile.parts=parts
   tile.mesh.visible=parts.length>0
   if(!parts.length)return
@@ -279,12 +311,20 @@ export function stoneField(scene,relief,sunlight){
  function update(w,ox,oy,density,height,show=true,camera={x:ox,y:oy,z:height(ox,oy)}){
   group.visible=show&&density>1
   if(!group.visible)return
-  const now=[ox,oy,density,w.terrain.impacts?.length||0,w.buildings?.length||0,w.habitats?.length||0,w.landers?.length||0,
+  const objects=[density,mat.defines.PHOTO_TILES,w.terrain.impacts?.length||0,w.buildings?.length||0,w.habitats?.length||0,w.landers?.length||0,
    w.port?.x,w.port?.y,!!w.driver,w.winter?.towers.length||0,w.park?.units.length?w.rev:0].join()
+  const now=ox+','+oy+','+objects
+  const travel=eye?Math.hypot(camera.x-eye.x,camera.y-eye.y,camera.z-eye.z):Infinity
   // Keep the field under the observer, even when the inspection target
   // is many tens of metres away. Build a complete wave before the next
   // one. This also limits updates of the ray trees on a moving camera.
-  if(now!==key||!queue.length&&Math.hypot(camera.x-eye.x,camera.y-eye.y,camera.z-eye.z)>3){
+  if(now!==key||density===2&&groundId!==w.terrain.dz||!queue.length&&travel>3){
+   // For a moving observer at High, keep the existing CPU work budget,
+   // publishing the changes to the colour and shadow passes together.
+   // Initial population, a new world and changes of quality stay eager.
+   batch=density===2&&travel<15&&layout===objects&&groundId===w.terrain.dz?4:1
+   layout=objects;groundId=w.terrain.dz
+   age=pending.length=0
    key=now
    eye={x:camera.x,y:camera.y,z:camera.z}
    const reach=density>2?REACH:.6*REACH
@@ -313,6 +353,10 @@ export function stoneField(scene,relief,sunlight){
    build(tile,w,density,height)
   }
   const rev=w.terrain.rev+'/'+w.terrain.trackRev
+  if(!queue.length||++age>=batch||rev!==seen){
+   for(const update of pending)upload(update)
+   age=pending.length=0
+  }
   if(rev!==seen&&start-checked>400){
    seen=rev;checked=start
    for(const t of tiles.values())if(t.parts.length)sink(t,w)

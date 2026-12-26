@@ -72,6 +72,31 @@ with sync_playwright() as sw:
           return JSON.stringify(lab.w)
         }""",quality))
     assert len(set(states))==1
+    # A cached high-quality program needs its array sampler again after
+    # switching through the single-map path. An invalid draw can make
+    # the whole ground disappear, even when the setting is saved intact.
+    page.reload()
+    page.wait_for_function("()=>performance.getEntriesByName('soil tiles ready').length")
+    levels=page.evaluate("""async ()=>{
+      const {u}=lab,gl=document.querySelector('#surface').getContext('webgl2')
+      lab.render(9);lab.cmd('close');lab.cmd('m:base')
+      Object.assign(u,{focus:[7,-39,2],dist:4,alt:1.23,az:.54,snap:true})
+      const samples=[]
+      for(const level of ['high','low','high']){
+        lab.quality(level,{})
+        await lab.prepareView()
+        lab.adapt(40);lab.adapt(40)
+        const pixels=new Uint8Array(128*128*4)
+        gl.readPixels((gl.drawingBufferWidth-128)/2,(gl.drawingBufferHeight-128)/2,
+          128,128,gl.RGBA,gl.UNSIGNED_BYTE,pixels)
+        if(gl.getError()!==gl.NO_ERROR)throw Error('invalid ground draw at '+level)
+        let lit=0
+        for(let i=1;i<pixels.length;i+=4)if(pixels[i]>10)lit++
+        samples.push(lit)
+      }
+      return samples
+    }""")
+    assert min(levels[0],levels[2])>128*128*.5, levels
     page.reload()
     async_save=page.evaluate("""async ()=>{
       lab.render(9);lab.cmd('m:drive');lab.cmd('collect')
