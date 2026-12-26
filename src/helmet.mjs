@@ -88,6 +88,7 @@ function wrist(scene){
  texture.generateMipmaps=false
  texture.minFilter=T.LinearFilter
  const box=new T.Group(),tool=new T.Group(),left=new T.Group()
+ box.userData.debugArm=tool.userData.debugArm=true
  const screen=new T.Mesh(new T.PlaneGeometry(.295,.1194),new T.MeshBasicMaterial({map:texture,color:new T.Color().setScalar(SENSOR/5)}))
  screen.position.z=.01;box.add(left,screen);scene.add(box,tool)
  let last='',tape
@@ -95,7 +96,7 @@ function wrist(scene){
   ctx.font='bold '+n+'px Consolas,monospace';ctx.fillStyle=color;ctx.fillText(text,x,y)
  }
  return (w,eye,u,q,xr)=>{
-  box.visible=!!q
+  box.visible=!!q&&!u.helmet.debug?.aiming
   tool.visible=!!q&&['inspect','calibrate','replace'].includes(w.crew.eva.task?.action)
   if(!q)return
   const e=w.crew.eva,s=e.suit,v=u.helmet
@@ -126,12 +127,12 @@ function wrist(scene){
   print(567,38,(w.radio&&!w.radio.mbps?'LOS':delay.toFixed(2)+'s')+' / 0s',31)
   for(const [i,k,title,unit] of [[0,'oxygen','O₂','kg'],[1,'kwh','BAT','kWh'],[2,'water','H₂O','kg']]){
    const x=19+276*i,f=s[k]/SUIT[k],color=f<.2?'#ffac57':'#6ae7cb'
-   print(x,100,title,38);print(x+104,100,Math.floor(f*100)+'%',47,color)
+   print(x,100,title,38);print(x+104,100,e.unlimited?'∞':Math.floor(f*100)+'%',47,color)
    ctx.fillStyle='#233943';ctx.fillRect(x,117,234,15);ctx.fillStyle=color;ctx.fillRect(x,117,f*234,15)
-   print(x,181,s[k].toFixed(2)+' '+unit,36,'#edf3ec')
+   print(x,181,e.unlimited?'∞':s[k].toFixed(2)+' '+unit,36,'#edf3ec')
   }
-  print(18,240,'LEFT '+hhmm(q.remaining),41,q.remaining-q.back<600?'#ffc374':'#6ae7cb')
-  print(435,240,'HOME '+hhmm(q.back),41,'#edf3ec')
+  print(18,240,'LEFT '+(e.unlimited?'∞':hhmm(q.remaining)),41,q.remaining-q.back<600?'#ffc374':'#6ae7cb')
+  print(435,240,'HOME '+(e.unlimited?'∞':hhmm(q.back)),41,'#edf3ec')
   print(18,312,Math.round(q.grip)+' N',36)
   print(234,312,(e.visor?'VISOR':'CLEAR'),34,'#ffc374')
   const home=q.entrance
@@ -152,6 +153,7 @@ function guideBoard(scene){
  texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4
  const board=new T.Mesh(new T.PlaneGeometry(1.2,.64),new T.MeshBasicMaterial({map:texture,color:new T.Color().setScalar(SENSOR/5)}))
  board.visible=false
+ board.userData.debugGuide=true
  scene.add(board)
  let shown
  return (eye,u,xr)=>{
@@ -164,25 +166,29 @@ function guideBoard(scene){
    board.rotation.set(Math.PI/2,0,a,'ZXY')
   }
   if(v.guide.at.distanceTo(eye)>1){v.guide=null;board.visible=false;return}
-  board.visible=true
+  board.visible=!v.debug
+  v.debug?.placeGuide(board)
   const language=v.ja?'ja':'en'
-  if(shown===language)return
-  shown=language
+  const guide=(v.debug?.guide||lines)[language]
+  if(shown===guide)return
+  shown=guide
   ctx.fillStyle='#07131a';ctx.fillRect(0,0,1200,640)
   ctx.fillStyle='#ffc374';ctx.fillRect(0,0,1200,10)
   ctx.font='bold 58px sans-serif';ctx.fillText(v.ja?'操作':'Controls',56,96)
   ctx.font='42px sans-serif';ctx.fillStyle='#edf3ec'
-  for(const [i,line] of lines[language].entries())ctx.fillText(line,56,184+80*i,1090)
+  for(const [i,line] of guide.entries())ctx.fillText(line,56,184+80*i,1090)
   texture.needsUpdate=true
  }
 }
 export function helmetView(scene,renderer){
  let hud,board,air,last={},stepped
+ const hideGuide=u=>board?.(null,u,false)
  const camera=new T.PerspectiveCamera(),pair=new T.StereoCamera()
  pair.aspect=.5
  const xr=renderer.xr,gaze=new T.Vector3()
  function position(w,u){
   const v=u.helmet,e=w.crew.eva,q=evaStatus(w)
+  if(v.debug?.replay)return new T.Vector3().fromArray(v.debug.replay)
   const point=new T.Vector3(e.x,e.y,e.z+(e.fallen?.65:1.57)+(v.stable||v.step?0:q.bob))
   if(!v.step||!stepped||stepped.distanceTo(point)>.65||!v.moving&&!e.auto)stepped=point
   return stepped.clone()
@@ -233,24 +239,27 @@ export function helmetView(scene,renderer){
    if(v.guide)delete v.guide.at
    frame.session.updateRenderState({depthNear:.047,depthFar:13000})
   }
+  v.debug?.align(v,pose.transform)
   const pads=Array.from(frame.session.inputSources)
   const hand=side=>pads.find(p=>p.handedness===side)?.gamepad
   const left=hand('left'),right=hand('right')
   v.across=stick(left?.axes.at(-2));v.forward=stick(-(left?.axes.at(-1)||0))
   v.body=bodyYaw(v.body,v.yaw)
-  const turn=stick(right?.axes.at(-2))
+  const turn=v.debug?.blocked?0:stick(right?.axes.at(-2))
   if(Math.abs(turn)>.75&&!last.turn)u.az-=Math.sign(turn)*Math.PI/6
   const active={visor:right?.buttons[4]?.pressed,return:right?.buttons[5]?.pressed,inspect:right?.buttons[0]?.pressed,
    rise:left?.buttons[4]?.pressed,sample:left?.buttons[5]?.pressed,
    part:right?.buttons[1]?.pressed,patch:left?.buttons[1]?.pressed,calibrate:left?.buttons[0]?.pressed}
-  for(const [key,down] of Object.entries(active))if(down&&!last[key])v.action(key)
-  const board=right?.buttons[3]?.pressed
+  if(!v.debug)for(const [key,down] of Object.entries(active))if(down&&!last[key])v.action(key)
+  const board=!v.debug?.blocked&&right?.buttons[3]?.pressed
   if(board&&!last.board)v.guide=v.guide?null:{}
   last={...active,board,turn:Math.abs(turn)>.45}
   const eyes=xr.getCamera().cameras,target=renderer.getRenderTarget()
   const rig=new T.Matrix4().makeRotationFromEuler(new T.Euler(Math.PI/2,0,u.az,'ZXY'))
   const origin=pose.transform.position,offset=lean(v.anchor,origin)
   rig.setPosition(cam.position.clone().add(offset.sub(new T.Vector3(origin.x,origin.y,origin.z)).applyMatrix4(rig)))
+  v.debug?.frame(v,frame,xr.getReferenceSpace(),rig,pose)
+  if(v.debug&&!v.guide)hideGuide(u)
   gaze.set(0,0,-1).applyQuaternion(pose.transform.orientation)
   air?.place(new T.Vector3(origin.x,origin.y,origin.z).applyMatrix4(rig),u.az+v.body,u.az+v.yaw,Math.asin(Math.max(-1,Math.min(1,gaze.y))))
   // Retain the WebXR framebuffer across the HDR, metering and star passes.

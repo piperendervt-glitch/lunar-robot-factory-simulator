@@ -2171,6 +2171,7 @@ await import('./receiving61.mjs')
 await import('./suit62.mjs')
 await import('./vr63.mjs')
 await import('./breath64.mjs')
+await import('./debug66.mjs')
 // Run the comparison requiring the original survey after the self-contained
 // checks. Missing or mismatched survey data still fails the entire suite.
 await import('./ryugu-shape.mjs')

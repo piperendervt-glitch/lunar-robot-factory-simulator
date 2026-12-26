@@ -1,7 +1,9 @@
 import {ground} from './terrain.mjs'
 import {surveyed} from './lola.mjs'
-import {buildingBlocked,deckGround,quarter} from './building-space.mjs'
+import {buildingBlocked,deckGround,onDeck,quarter} from './building-space.mjs'
 import {workBlocked,podBlocked} from './town-space.mjs'
+import {yardBlocked} from './yards.mjs'
+import {driverFootprint} from './driver-physics.mjs'
 import {position} from './line-physics.mjs'
 import {footprint} from './supply.mjs'
 import {landedGuest} from './services.mjs'
@@ -35,7 +37,10 @@ function footing(w,a,x,y,standing=false){
    if(Math.abs(p.z-a.z)<diff){z=p.z;level=p.level;diff=Math.abs(z-a.z)}
   }
  }
- if(!standing&&(Math.abs(z-a.z)>.26||buildingBlocked(w,x,y,.21,level,true)))return null
+ // The unlimited suit can climb steep soil, never a vertical deck edge.
+ const cliff=Math.abs(z-a.z)>.26&&(!a.unlimited||level||onDeck(x,y,w)||onDeck(a.x,a.y,w)||
+  Math.abs(a.z-deckGround(a.x,a.y,w))>.26)
+ if(!standing&&(cliff||buildingBlocked(w,x,y,.21,level,true)))return null
  return {x,y,z,ladder}
 }
 export const supportBelow=(w,e)=>footing(w,e,e.x,e.y,true)?.z??deckGround(e.x,e.y,w)
@@ -57,6 +62,7 @@ export function machinery(w,p,margin=0){
 }
 export function stepSite(w,a,x,y){
  const b={x,y}
+ if(a.unlimited&&(yardBlocked(w,x,y,.21)||driverFootprint(w,x,y,.21)))return null
  if(!surveyed(x,y)||x> -8.4&&x<.35&&Math.abs(y)<1.84||
    x> -1.91&&x<-.09&&y> -3.3&&y<0||w.habitats.some(p=>overlaps(p,b,1.21))||workBlocked(w,x,y,.21)||
    w.fission&&metres(w.fission,b)<1.1||w.winter.towers.some(p=>metres(p,b)<1.25)||
@@ -129,6 +135,7 @@ export function footRoute(w,start,goal,reach){
 }
 
 export function stumble(e,collision=false){
+ if(e.unlimited)return
  if(collision)e.machineHit=true
  if(e.fallen)return
  e.suit.damage=clamp(e.suit.damage+(collision?.75:.25))
@@ -140,6 +147,7 @@ export function walking(e){
 }
 function track(e,x,y,d){
  e.distance+=d
+ if(e.unlimited)return
  if(e.auto==='return'){
   e.backtrack=Math.max(0,e.backtrack-d)
   return
@@ -165,7 +173,7 @@ export function walkSuit(w,e,speed,fatigue,dt){
   d=horizontal/Math.hypot(1,slope)
   p=stepSite(w,e,e.x+dx*d/norm,e.y+dy*d/norm)
   if(!p||p.machine)return 'blocked'
- }else if(!p.ladder&&!e.ladder&&slope>slopeLimit(fatigue,e.suit.grit)){
+ }else if(!e.unlimited&&!p.ladder&&!e.ladder&&slope>slopeLimit(fatigue,e.suit.grit)){
   stumble(e);return 'grade'
  }
  track(e,p.x,p.y,Math.hypot(d,p.z-e.z))

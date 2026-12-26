@@ -13,6 +13,21 @@
  }
  const transform=(yaw,pitch,x,y,z)=>({matrix:mat(yaw,pitch,[x,y,z]),position:{x,y,z,w:1},
   orientation:{x:Math.cos(yaw/2)*Math.sin(pitch/2),y:Math.sin(yaw/2)*Math.cos(pitch/2),z:-Math.sin(yaw/2)*Math.sin(pitch/2),w:Math.cos(yaw/2)*Math.cos(pitch/2)}})
+ // Optional tracked controllers. Existing pad-only tests supply no spaces.
+ S.hands=()=>{
+  S.pulses=0
+  S.session.inputSources=['left','right'].map((handedness,i)=>{
+   const pose={x:i?.22:-.22,y:-.23,z:-.26,yaw:i?-.1:.1,pitch:-.26}
+   const gamepad={axes:[0,0,0,0],buttons:Array.from({length:7},()=>({pressed:false})),
+    hapticActuators:[{pulse(){S.pulses++;return Promise.resolve(true)}}]}
+   return {handedness,gamepad,targetRaySpace:{pose},gripSpace:{pose}}
+  })
+ }
+ const getPose=space=>{
+  if(!space?.pose)return null
+  const {yaw,pitch,x,y,z}=space.pose
+  return {transform:transform(yaw,pitch,x,y,z)}
+ }
  // Tangents of a Quest 3 eye: wider towards the temple than the nose.
  const project=(right,near,far)=>{
   const [l,r]=right?[-.84,1.38]:[-1.38,.84],b=-1.43,t=1
@@ -60,7 +75,7 @@
      const d=(i-.5)*S.ipd
      return {eye,transform:transform(p.yaw,p.pitch,p.x+d*Math.cos(p.yaw),p.y,p.z-d*Math.sin(p.yaw)),projectionMatrix:project(i,n,far)}
     })}
-    f(now,{session:this,getViewerPose:()=>pose,getPose:()=>null})
+    f(now,{session:this,getViewerPose:()=>pose,getPose})
     S.log?.push([now,p.yaw,performance.now()-now])
     // Like a compositor, keep at most one picture waiting on the GPU.
     this.before=this.fence;this.fence=S.gl?.fenceSync(S.gl.SYNC_GPU_COMMANDS_COMPLETE,0);S.gl?.flush()

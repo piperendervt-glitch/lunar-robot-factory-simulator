@@ -168,7 +168,7 @@ export function townView(scene,metal=newPaint(),gain=1){
    preview.add(new T.LineSegments(new T.BufferGeometry().setFromPoints(lines),ruler))
   }
  }
- return (w,q,eye={x:0,y:0,z:0},ground,firstPerson,hooks)=>{
+ return (w,q,eye={x:0,y:0,z:0},ground,firstPerson,hooks,debugPlot)=>{
   occupants(w,eye,ground,firstPerson)
   plan(q,ground)
   const job=w?.lineWork?.town?w.lineWork:null,bay=job?.bays[0]
@@ -250,6 +250,7 @@ export function townView(scene,metal=newPaint(),gain=1){
   for(const id of seen){
    const a=plots.get(id),{list,root}=a,p=list[0]
    const near=Math.hypot(p.x-eye.x,p.y-eye.y,p.z-(eye.z??0))<(a.near?29:25)
+   debugPlot?.(root,list,near)
    if(a.near===near&&a.members?.length===list.length&&list.every((p,i)=>sameMember(p,a.members[i])))continue
    clear(root)
    insert(root,metal,glass,near,g=>{for(const p of list)drawMember(p,near,g)})
@@ -262,6 +263,7 @@ export function townView(scene,metal=newPaint(),gain=1){
   for(const h of pending?[...visible,frame]:visible){
    const a=plot('h'+h.id),{root}=a,open=ports(h,w.habitats)
    const near=Math.hypot(h.x-eye.x,h.y-eye.y,h.z-(eye.z??0))<(a.near?30:25)
+   debugPlot?.(root,h,near)
    const face=shaft(h)?outerFace(h,visible):h.rot
    const c=w.chipStore,tins=c?.x===h.x&&c.y===h.y?c.vault?.length:0
    const dial=h.shell==='iron'?Math.min(16,Math.round((h.pressure||0)/10)):0

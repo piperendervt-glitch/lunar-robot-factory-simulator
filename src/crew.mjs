@@ -394,6 +394,7 @@ function crewWork(w,s,dt){
  const c=w.crew
  const present={t:s.start/30}
  for(const p of c.people){
+  if(c.eva?.unlimited&&c.eva.person===p.id)continue
   if(p.health!=='well')continue
   const busy=onDuty(present,p)
   p.fatigue=fatigueAfter(p.fatigue,dt/3600,busy||c.eva?.person===p.id)
