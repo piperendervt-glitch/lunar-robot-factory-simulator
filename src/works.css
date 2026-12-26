@@ -76,6 +76,7 @@ body:has(#home) #surface{transform:translateX(15vw)}
 #home article:has(small)>p{font-size:clamp(14px,1.08vw,18px);margin:3px 0 7px}
 #hud #home article:has(small) button{min-height:clamp(40px,6.5vh,64px);font-size:clamp(15px,1.2vw,20px)}
 #hud #home .gear{position:absolute;right:var(--edge);top:var(--edge);width:52px;height:52px}
+#hud #home .debugEntry{position:absolute;right:calc(var(--edge) + 62px);top:var(--edge);font-size:12px;background:#101c28cc;color:var(--p)}
 @media(max-width:640px){
  #home{background:linear-gradient(0deg,#131611 22%,#111410a6 66%,#10120e45);align-items:safe flex-end}
  #home article{width:100%}

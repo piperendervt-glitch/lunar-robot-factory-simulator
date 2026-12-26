@@ -37,9 +37,13 @@ export function recode(s,unpack){
  return out+chunk(n)
 }
 
+// Reject reports even if the current interval contains an earlier EVA copy.
+export const developerWorld=w=>w?.crew?.eva?.unlimited||w?.span?.crew?.eva?.unlimited
+
 // The worker holds the committed world, except for the two lists that only the
 // main thread edits. Same keys, same order, same bytes as a save made there.
 export function missionText(world,{operator,completions,pack}){
+ if(developerWorld(world))throw Error('Developer world')
  const copy={...world,operator,completions}
  const json=JSON.stringify(copy)
  return pack?recode(json,false):json

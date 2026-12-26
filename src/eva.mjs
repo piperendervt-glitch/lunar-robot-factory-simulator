@@ -9,6 +9,8 @@ import {hatchRoute} from './crew.mjs'
 import {SUIT,openSuit,stride,gripForce,footLift,walkSeconds,prebreath,packRates,packSeconds,usePack,strainAfter,dropping} from './eva-physics.mjs'
 import {metres,outerLanding,stepSite,machinery,stumble,walking,walkSuit,supportBelow} from './eva-walk.mjs'
 import {nearest,startWork,finishWork,assignWork,partsPort,advanceCoupler} from './eva-work.mjs'
+import {debugStatus,debugWalk} from './debug-walk.mjs'
+import {debugWarp} from './debug-landing.mjs'
 export {evaTargets} from './eva-work.mjs'
 
 const room=(w,id)=>w.habitats.find(h=>h.id===id)
@@ -23,6 +25,7 @@ const returnTime=c=>walkSeconds(c.eva.backtrack,fatigue(c),cargo(c.eva))
 
 export function evaStatus(w){
  const c=w.crew,e=c.eva,h=lock(w),s=e?.suit||c.suit||(c.suits?openSuit():null)
+ if(e?.unlimited)return debugStatus(e)
  const f=fatigue(c),gait=stride(f,e?cargo(e):0)
  return {pressure:s?.oxygen?SUIT.pressure:0,minutes:prebreath(e?.mode||h?.mode||'air')/60,
   left:e?.left||0,speed:gait.speed,grip:gripForce(f),suit:s,
@@ -35,7 +38,7 @@ export function evaStatus(w){
 // Hazard durations and consequences are common to all crew members.
 export function evaHazards(w){
  const c=w.crew,e=c.eva
- if(!e?.suited)return []
+ if(!e?.suited||e.unlimited)return []
  const s=e.suit,out=[],back=returnTime(c),r=packRates('walk',s.damage,light(w,e))
  for(const [k,key] of [['oxygen','evaAir'],['water','evaWater'],['kwh','evaPower']]){
   if(s[k]/r[k]*3600<=back+600)out.push({key,value:s[k],danger:s[k]<=1e-10})
@@ -108,6 +111,11 @@ function recall(w,e,p){
 export function evaCommand(w,action,value){
  const c=w.crew,e=c?.eva
  if(!c?.enabled)return 'off'
+ if(action==='warp')return debugWarp(w,e,value)
+ if(e?.unlimited){
+  if(action==='speed'&&(value===1||value===3)){e.speed=value;return ''}
+  if(!['move','stop','visor'].includes(action))return 'state'
+ }
  if(action==='prepare')return prepare(w)
  if(action==='fresh'){
   if(e||!c.suit||!c.suits||lock(w)?.suitKW)return 'state'
@@ -257,6 +265,7 @@ function outside(w,e,dt){
 
 export function evaInterval(w,s,until){
  const c=w.crew,e=c.eva
+ if(e?.unlimited){if(walking(e))until(1/30);return}
  if(!e){
   if(c.suit&&lock(w)?.suitKW&&s.habitat?.f&&c.suit.kwh<SUIT.kwh)
    until((SUIT.kwh-c.suit.kwh)*3600/(.08*s.habitat.f))
@@ -295,6 +304,7 @@ function replenishPack(w,c,s,dt,end){
 }
 export function evaStep(w,s,dt,end){
  const c=w.crew,e=c.eva
+ if(e?.unlimited){if(end)debugWalk(w,e,dt);return}
  if(!e)return replenishPack(w,c,s,dt,end)
  const p=wearer(c)
  if(!p||p.health==='dead'){

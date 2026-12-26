@@ -169,7 +169,7 @@ export function townView(scene,metal=newPaint(),gain=1){
    preview.add(new T.LineSegments(new T.BufferGeometry().setFromPoints(lines),ruler))
   }
  }
- return (w,q,eye={x:0,y:0,z:0},ground,firstPerson,hooks,graphics)=>{
+ return (w,q,eye={x:0,y:0,z:0},ground,firstPerson,hooks,graphics,debugPlot)=>{
   occupants(w,eye,ground,firstPerson)
   plan(q,ground)
   const job=w?.lineWork?.town?w.lineWork:null,bay=job?.bays[0]
@@ -253,11 +253,12 @@ export function townView(scene,metal=newPaint(),gain=1){
    const a=plots.get(id),{list,root}=a,p=list[0]
    const d=Math.hypot(p.x-eye.x,p.y-eye.y,p.z-(eye.z??0)),skin=buildingLevel(graphics,d,a.skin)
    const near=skin<0?d<(a.near?29:25):skin===2
+   // Use the procedural panel pattern only on the plain distant walls.
+   // Nearby covers have their own seams, fasteners and identification plate.
+   const detailed=skin<0?near:skin===0&&list.some(p=>p.kind==='wall')
+   debugPlot?.(root,list,near,detailed,skin)
    if(a.skin!==skin||a.near!==near||a.members?.length!==list.length||!list.every((p,i)=>sameMember(p,a.members[i]))){
     clear(root)
-    // Use the procedural panel pattern only on the plain distant walls.
-    // Nearby covers have their own seams, fasteners and identification plate.
-    const detailed=skin<0?near:skin===0&&list.some(p=>p.kind==='wall')
     insert(root,metal,glass,detailed,g=>{
      for(const p of list)drawMember(p,near,g,false,skin)
     })
@@ -273,6 +274,7 @@ export function townView(scene,metal=newPaint(),gain=1){
    const a=plot('h'+h.id),{root}=a,open=ports(h,w.habitats)
    const d=Math.hypot(h.x-eye.x,h.y-eye.y,h.z-(eye.z??0)),skin=buildingLevel(graphics,d,a.skin)
    const near=skin<0?d<(a.near?30:25):skin===2
+   debugPlot?.(root,h,near)
    const face=shaft(h)?outerFace(h,visible):h.rot
    const c=w.chipStore,tins=c?.x===h.x&&c.y===h.y?c.vault?.length:0
    const dial=h.shell==='iron'?Math.min(16,Math.round((h.pressure||0)/10)):0

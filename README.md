@@ -58,6 +58,8 @@ npm run build    # writes play/LunarRobotFactorySimulator.html
 npm test         # everything, well over 15 minutes
 ```
 
+**Developer mode** lets you mark a problem on the Moon with a mouse or a Quest 3 controller. It opens a copy of the mission with unlimited suit supplies. After building, run `start-vr-debug.cmd` on Windows or `node serve-vr.mjs 8089 --debug` and open [the local page](http://127.0.0.1:8089/#debug). Each tag includes a picture and the world at that moment. Start with `debug-reports/REPORT.md`. The [instructions in Japanese](docs/debug66.md) also cover browser storage and the command-line reader.
+
 **New to the code?** The [code guide](docs/code-guide.md) says where to start reading, how the physics models work, what each file does and which tests to run. `npm run validate` runs the separate [contact study](validation/README.md).
 
 For the end-to-end browser test with Python Playwright, set `PW_CHANNEL=chrome` and run `python tests/browser.py`. For the optional Windows x64 launcher, run `./win/build.ps1` in PowerShell with Zig 0.13 on PATH, and keep the launcher and the game HTML together.

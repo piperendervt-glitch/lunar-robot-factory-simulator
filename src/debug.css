@@ -1,0 +1,25 @@
+body:has(#debugPanel) #hud{visibility:hidden}
+body:has(#debugPanel) #surface{transform:none;cursor:crosshair}
+#debugPanel{position:fixed;inset:0;z-index:100;pointer-events:none;line-height:1.55;color:var(--w)}
+#debugPanel :is(.debugBar,.debugHint,section){padding:14px 18px;background:#0c1721f5;border:1px solid #4c6677;border-radius:8px;box-shadow:0 10px 36px #0007}
+#debugPanel .debugBar,#debugPanel .debugHint{position:absolute;left:50%;transform:translateX(-50%);width:max-content;max-width:96vw}
+#debugPanel .debugBar{top:var(--edge);pointer-events:auto;padding:8px 12px}
+#debugPanel .debugHint{bottom:var(--edge);font-size:14px;padding:6px 12px}
+#debugPanel .debugShade{position:absolute;inset:0;background:#0007;display:grid;place-items:center;pointer-events:auto}
+#debugPanel section{display:grid;gap:16px;width:min(750px,96vw);padding:clamp(16px,3vw,34px);max-height:92vh;overflow:auto;overscroll-behavior:contain;border-top:4px solid var(--gold)}
+#debugPanel :is(h2,strong){color:var(--gold);font-weight:700}
+#debugPanel h2{font-size:23px;letter-spacing:.02em}
+#debugPanel label{flex:1;display:grid;gap:6px;color:var(--p);font-size:14px}
+#debugPanel :is(select,textarea,input){font:inherit;font-size:16px;padding:9px 12px;min-width:0;width:100%;background:#081119;border:1px solid #506175;border-radius:5px;color:var(--w);user-select:text}
+#debugPanel textarea{resize:vertical;line-height:1.5}
+#debugPanel :focus-visible{outline:2px solid var(--ice);outline-offset:2px}
+#debugPanel output{color:var(--ice);font-size:14px}
+#debugPanel section output{position:sticky;bottom:0;background:#101c27;padding:6px 12px;border-left:3px solid var(--ice)}
+#debugPanel article{border-top:1px solid var(--l);padding:14px 0 0;display:grid;gap:15px;grid-template-columns:30% minmax(0,1fr)}
+#debugPanel article img{width:100%;border-radius:5px}
+#debugPanel p{font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere}
+#debugPanel article p{margin:7px 0}
+#debugPanel button[data-debug=remove]{color:#ffa997}
+#debugPanel button[data-debug^=insert]{font-weight:normal;font-size:14px;padding:6px 9px}
+#debugPanel small{font-size:14px}
+@media(max-width:540px){#debugPanel article{grid-template-columns:1fr}#debugPanel article img{max-width:225px}}
