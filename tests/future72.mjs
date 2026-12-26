@@ -43,7 +43,7 @@ for(const [i,q] of p.towers.entries()){
 for(const [i,q] of p.pads.entries()){
  assert.equal(q.diameter,120)
  near(q.berm,2.5)
- if(i)near(Math.hypot(q.x-p.pads[i-1].x,q.y-p.pads[i-1].y),500)
+ if(i===1||i===3)near(Math.hypot(q.x-p.pads[i===3?1:0].x,q.y-p.pads[i===3?1:0].y),500)
 }
 assert.equal(p.driver.length,3200)
 const old=JSON.stringify(p)
@@ -70,7 +70,13 @@ for(let i=0;i<11000;i++){
 assert.ok(closest>14&&emission&&passing)
 const ramp=p.roads[1]
 assert.equal(ride.frame.column.length,3)
-assert.ok(ride.frame.stopped&&ride.frame.column.at(-1).z>=p.hall.z-.1)
+assert.ok(ride.frame.stopped)
+// Leave the transverse fuel road free. The rear axle settles just below
+// its plateau, with the leading drum one metre short of the junction.
+const last=ride.frame.column.at(-1)
+near(last.z,ramp.at(-1).z,.025)
+near(p.hall.y-p.hall.length/2-last.y,18)
+near(p.hall.z-last.z,3.66,.001)
 for(const [i,q] of ride.frame.column.entries()){
  const stop=rideAt(ramp.at(-1).s-6-13*(2-i),ramp)
  near(q.v,0)

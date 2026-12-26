@@ -1,0 +1,139 @@
+// Tube axis is local Z, local Y points to the roof even on a stepped run.
+import * as T from 'three'
+import {box as B,cyl as C,rod as R,group,tilt,along,lathe} from './mesh.mjs'
+import {beam,both,steel,rim,dark,seal,white,safety,edge,alloy} from './heavy-geometry.mjs'
+import {SENSOR} from './exposure.mjs'
+import {welding} from './future-weld.mjs'
+import {beacons} from './future-depot.mjs'
+const {PI,cos,sin}=Math
+const pos=q=>[q.x,q.y,q.z]
+const ochre='bc5928',shell='d7d3c9'
+function barrel(link,fine,lit){
+ along(pos(link.a),pos(link.b),l=>{
+  const n=fine?32:12
+  if(!lit){
+   C(0,0,l/2,1.508,l+.15,shell,n)
+   // Insulation bands and a pair of service raceways below the windows.
+   for(let z=.48;z<l;z+=4){
+    C(0,0,z,1.544,.142,edge,n)
+    if(fine){
+     C(0,0,z,1.566,.048,rim,n)
+     for(let j=0;j<10;j++)group([0,0,z],j*PI/5,()=>B(0,1.556,0,.08,.06,.093,steel))
+    }
+   }
+   for(const s of both){
+    B(s*1.27,-.905,l/2,.225,.192,l,dark)
+    if(fine)for(const y of [-.74,-.84])C(s*1.377,y,l/2,.047,l,y<-.8?ochre:rim,8)
+   }
+   for(let z=0;z<=l;z+=20){
+    C(0,0,z,1.595,.591,seal,n)
+    for(const s of both)C(0,0,z+s*.361,1.667,.18,s>0?rim:steel,n)
+    if(fine)for(let j=-2;j<=2;j++)C(0,0,z+j*.103,1.636,.061,edge,n)
+   }
+  }
+  for(let z=1.55;z<l-1;z+=2)for(const s of both){
+   if(!lit){
+    B(s*1.51,.255,z,.192,.62,.967,dark,fine?.06:0)
+    if(fine){
+     B(s*1.61,.254,z,.044,.56,.853,edge,.025)
+     B(s*1.613,.58,z,.176,.061,1.01,rim)
+    }
+   }else B(s*1.642,.26,z,.035,.395,.699,white)
+  }
+ },[0,0,1])
+}
+function legs(plan){
+ for(const q of plan.supports){
+  const h=q.z-q.base-1.34
+  if(h<.05)continue
+  C(q.x,q.y,q.base-.08,.95,.55,steel,8)
+  C(q.x,q.y,q.base+h/2,.235,h,edge,8)
+  C(q.x,q.y,q.z-1.431,.837,.198,dark,10)
+  if(h>1)for(const s of both)R([q.x,q.y,q.z-1.4-Math.min(h,1.97)],
+   [q.x+.858*s,q.y,q.z-1.19],.108,alloy,6)
+ }
+ for(const q of plan.hubs)group(pos(q),0,()=>{
+  const h=q.z-plan.elevation(q.x,q.y)
+  C(0,0,-h/2,1.712,h+.24,edge,12)
+  lathe([[-2.19,1.43],[-1.81,2.61],[-.95,3.13],[1.16,3.13],[2.08,2.223],[2.42,.97],[2.42,0]],white,20)
+  for(const z of [-1.16,1.08])C(0,0,z,3.165,.197,steel,20)
+  C(0,0,2.51,1.073,.197,dark,12)
+  // Outboard pressure lock. Close against a round seal and a dog wheel.
+  group([0,0,0],q.lockYaw,()=>{
+   tilt([0,-2.34,-.14],PI/2,()=>{
+    C(0,0,1.06,1.389,2.21,shell,16)
+    C(0,0,2.14,1.441,.29,dark,16)
+    C(0,0,2.31,1.203,.12,rim,16)
+    C(0,0,2.412,1.046,.106,edge,16)
+    C(0,0,2.534,.265,.149,ochre,12)
+    for(let i=0;i<8;i++)group([0,0,2.471],PI*i/4,()=>B(.95,0,0,.36,.105,.07,steel))
+   })
+   B(0,-4.3,-1.634,2.49,3.24,.19,steel)
+   for(const s of both){
+    B(1.145*s,-4.57,-.635,.059,2.63,.065,safety)
+    for(let i=0;i<3;i++)C(1.145*s,-5.852+i*1.256,-1.12,.04,1.04,edge,6)
+   }
+   for(const s of both)C(.45*s,-5.935,-h*.5-.35,.068,h+.351,alloy,8)
+   for(let j=1.57;j<h;j+=.32)B(0,-5.935,-j,.96,.089,.061,steel)
+  })
+ })
+}
+function mast(a,lit){
+ group(pos(a),.41,()=>{
+  const h=a.height
+  if(!lit){
+   C(0,0,-.105,1.04,1.09,steel,8)
+   lathe([[.32,.662],[.58,.662],[1.27,.364],[h-.45,.195]],alloy,8)
+   for(const z of [1.7,6.69,11.43,h-.72])C(0,0,z,.381,.23,z===1.7?ochre:dark,8)
+   B(0,0,h-1.09,4.89,.31,.29,dark)
+   // 2 x 1.55 x 4.85 m two-sided radiator wings; keep a gap above the mast.
+   for(const s of both){
+    B(s*1.23,.453,h-3.84,1.55,.151,4.85,'4d545b')
+    for(let j=-2;j<=2;j++)B(s*1.23,.365,h-3.84+j*.94,1.563,.047,.042,alloy)
+    beam([0,0,h-3.8],[2.22*s,0,h-1.09],.116,.137,steel)
+   }
+  }
+  for(const s of both)tilt([s*1.25,0,h-.563],.79,()=>{
+   if(lit)B(0,-.264,0,1.837,.106,.825,white)
+   else{
+    B(0,0,0,2.08,.369,1.082,steel)
+    B(0,0,.573,2.18,.78,.084,edge)
+    B(0,-.187,0,1.987,.061,.955,seal)
+   }
+  })
+ })
+}
+function attach(root,o,name,tint,flux){
+ root.add(o);o.name=name
+ if(tint){
+  o.material=new T.MeshBasicMaterial({color:new T.Color(tint).multiplyScalar(flux*SENSOR)})
+  o.castShadow=o.receiveShadow=false
+ }
+ return o
+}
+
+export function concourse(plan,kit){
+ const root=new T.Group(),service=welding(root,kit,plan)
+ const bank=plan.links.map(link=>{
+  const low=attach(root,kit.mesh(()=>barrel(link,false,false),false),'tube')
+  low.castShadow=false
+  return {link,low}
+ })
+ attach(root,kit.mesh(()=>legs({...plan,elevation:kit.ground}),false),'columns')
+ attach(root,kit.mesh(()=>plan.links.forEach(q=>barrel(q,false,true)),false),'portholes',0xffb471,.143)
+ attach(root,kit.mesh(()=>plan.lamps.forEach(q=>mast(q,false)),false),'floodlights')
+ attach(root,kit.mesh(()=>plan.lamps.forEach(q=>mast(q,true)),false),'lenses',0xfffaf3,6.4)
+ beacons(root,plan.lamps.flatMap(q=>both.map(s=>[q.x+s*1.13+.25,q.y+s*.49-.53,q.z+q.height-.87])),0xfffdfa,14).multiplyScalar(9)
+ return {root,update(eye,frame,g){
+  service(eye,frame)
+  for(const item of bank){
+   const {a,b}=item.link
+   const d=Math.hypot(eye.x-(a.x+b.x)*.5,eye.y-(a.y+b.y)*.5,eye.z-(a.z+b.z)*.5)
+   const close=g.density>1&&d<77
+   if(close&&!item.fine)item.fine=attach(root,kit.mesh(()=>barrel(item.link,true,false)),'sleeves')
+   item.low.visible=!close
+   item.low.castShadow=d<212&&g.density>1
+   if(item.fine)item.fine.visible=close
+  }
+ }}
+}

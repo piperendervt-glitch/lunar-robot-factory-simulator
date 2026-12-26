@@ -8,7 +8,8 @@ import * as M from './heavy-geometry.mjs'
 import * as shop from './heavy-shop-view.mjs'
 import {EXCAVATOR} from './heavy.mjs'
 import {crane,carrier} from './future-machines.mjs'
-import {digger} from './future-digger.mjs'
+import {digger,excavationFinish} from './future-digger.mjs'
+import {access} from './future-vehicle-visibility.mjs'
 import {firedFloor} from './future-floor.mjs'
 import {digits} from './panel-layout.mjs'
 import {SHOP} from './heavy-shop.mjs'
@@ -46,7 +47,7 @@ function finish(g,age,screen){
    amount+=bank*(.18*ledge+.16*(1-f))*(.6+.4*Math.max(0,normal.getZ(i)))
   }
   dust.setX(i,amount)
-  finish.setY(i,Math.round(219*age))
+  finish.setY(i,Math.round(age*(21+187*near**2)))
  }
  dust.needsUpdate=true
  weatherVertices(g,'heavy',{})
@@ -170,6 +171,9 @@ function works(kit,hot){
     p.crane.geometry=geometry.crane
     p.level=l
    }
+   // At headset scale keep the shed silhouette, but omit distant
+   // shadow draws for the machinery under the roof.
+   p.fixed.castShadow=p.crane.castShadow=!g.tourVR||d<85
    p.crane.position.x=-4.16+2.283*Math.sin(.24*t+j*2.37)
    if(l)light?.window(eye,p.mouth,hot.material.emissive)
   }
@@ -274,7 +278,7 @@ function portal(width,height,aisle){
   B(base,0,.397,2.944,2.824,.983,'646362',.162,.103)
   B(base,0,1.126,2.77,2.376,.674,'777573',.154,.083)
   B(x+s*.101,0,1.516,1.561,1.972,.266,dark,.104)
-  B(x,0,lower/2,1.012,1.205,lower,white)
+  B(x,0,lower/2,1.012,1.205,lower,'dfd6b9')
   for(const t of both)B(x+t*.527,0,lower/2,.118,1.331,lower,alloy)
   for(const z of [1.82,6,12,16.44,lower-.39]){
    B(x,0,z,1.284,1.52,.227,steel)
@@ -320,10 +324,10 @@ function sunbreak(x,h,span,i){
    const grille=(j===ventilator||j===ventilator+1)&&k>0
    const stencil=j===number&&k===1
    const newSkin=j===replacement&&k===n%3
-   const stand=.251+.071*k+.026*Math.sin(j*7+i*8)
-   const finish=grille?'313437':newSkin?'bcbcb5':
-    ['626468','77797b','707278','6c6d69','595e62'][(4*n+3*k+Math.floor(j/3))%5]
-   B(x+stand,y,z,.282,pitch-.058,strip-.087,finish,.039)
+   const stand=.237+.071*k+.053*Math.sin(j*7+i*8)
+   const finish=grille?'1e2224':newSkin?'c2c4c2':
+    ['4b4f52','81827e','6c7074','656764','3e4347'][(4*n+3*k+Math.floor(j/3))%5]
+   group([x+stand,y,z],.009*Math.sin(1.7*j+2.7*k+n),()=>B(0,0,0,.282,pitch-.058,strip-.087,finish,.039))
    B(x+stand+.187,at(j+1)-.054,z,.221,.157,strip-.11,'4d5358')
    if(stencil){
     group([x+.614,y,z],pi,()=>bay(station,'182129'),2.362)
@@ -372,7 +376,10 @@ function screens(w,h,span,x){
     B(centre,v,h-.733,reach,.382,.659,steel)
     for(let k=-2;k<=2;k++){
      const u=centre+k*reach/5
-     B(u,y,h-.251,reach/5-.036,span/6-.049,.389,(k+j)%3?'bdbdb8':'949590')
+     // Seams follow the common purlins, but roof cassettes are replaced
+     // by bay. Each sits at a slightly different angle on its cleats.
+    const panel=['939592','b4b5ae','76808a','a59479','bdbdb8','c2c4c2'][(k*k+7*(i+3)+j*(s+2)+j*k+24)%6]
+     tilt([u,y,h-.251],.008*Math.cos(u*.13+y),()=>B(0,0,0,reach/5-.036,span/6-.049,.389,panel))
      B(u-reach/10+.079,y,h-.189,.139,span/6-.016,.378,alloy)
      B(u,y,h-.511,.16,span/6,.181,edge)
     }
@@ -389,6 +396,12 @@ function screens(w,h,span,x){
    const a=(w/2-(k+.5)*reach/12)*s
    B(a,u+.689*y,h-2.07,reach/12-.073,.141,3.61,k%4?'bcbcb7':'9c9b98')
    B(a,u+.806*y,h-3.3,reach/12-.047,.13,.354,k<3?red:blueGrey)
+  }
+  if(y>0){
+   // The last workshop of each row faces the arriving vehicle.
+   const number=s<0?[0,6]:[1,2]
+   for(const j of [0,1])group([20*s-(j-.5)*1.96,u+.989,h-1.997],-half,()=>bay(number[j],'182129'),1.57)
+   for(const j of [-1,1])B(20*s,u+1.03,h-2+j*1.652,4.18,.494,.121,steel)
   }
  }
 }
@@ -470,7 +483,10 @@ function lifted(){
  group([0,0,-sling-1.365],0,()=>tilt([0,0,0],half,()=>M.drum(1)))
 }
 
-const assembly=[[1.7,-10],[2.5,4],[0,20],[-3,39]]
+// At the last jig the shop turns the chassis across the aisle for
+// fitting the second drum. The exit lane beyond Y=81 stays clear.
+const assembly=[[1.7,-10],[2.5,4],[0,20],[.78,75]]
+const dispatchYaw=.145
 const stock=[[-5.172,-10],[-4.812,4],[5.163,20],[4.946,39]]
 function loadLane(samples){
  // Jointing rails are outside the full extension of the wheel hubs.
@@ -522,17 +538,20 @@ function loadLane(samples){
 function assemblyStages(hall,part,samples){
  const stages=[]
  for(const [i,[x,y]] of assembly.entries()){
-  const o=part(hall,()=>digger(i+1,1),false,.279)
+  const o=part(hall,()=>digger(i+1,1),false,.279),yaw=i===3?dispatchYaw:half
+  excavationFinish(o.geometry,'built')
+  if(i===3)access(o.geometry,'excavator','built')
   o.name='excavatorStep'+(i+1)
-  o.rotation.z=half
+  o.rotation.z=yaw
   o.position.set(x,y,.005)
   stages.push(o)
   for(const s of both)for(const t of both){
-   const u=x+s*(i?EXCAVATOR.track:1.192),v=y+t*EXCAVATOR.axle
-   for(const z of [-.253,0,.253])samples.push([u+z,v,.389,.977])
+   const dx=t*EXCAVATOR.axle,dy=s*(i?EXCAVATOR.track:1.192)
+   const u=x+dx*Math.cos(yaw)-dy*Math.sin(yaw),v=y+dx*Math.sin(yaw)+dy*Math.cos(yaw)
+   for(const z of [-.253,0,.253])samples.push([u-z*Math.sin(yaw),v+z*Math.cos(yaw),.389,.977])
    samples.push([u,v,.786,.456])
   }
-  for(let k=-2;k<=2;k++)samples.push([x,y+k*.918,1.294,.594])
+  for(let k=-2;k<=2;k++)samples.push([x+k*.918*Math.cos(yaw),y+k*.918*Math.sin(yaw),1.294,.594])
  }
  return stages
 }
@@ -576,6 +595,7 @@ function serviceLights(p){
   B(x,i*10,16.361,.326,1.31,.174,'ffffff')
   B((p.width/2-1.063)*s,i*10,11.518,.359,2.137,.098,'ffffff')
  }
+ for(const s of both)B(s*20,p.length/2-.347,p.height-.437,3.836,.075,.079,'ffffff')
  for(const [,y] of assembly)for(const s of both)
   B(s*4.824,y+4.971*s,6.884,1.262,.801,.091,'ffffff')
 }
@@ -597,7 +617,7 @@ function illumination(kit,benchSite,hall,bridge,load){
  diffuser(benchSite,0xffecd7,.92,()=>{
   for(const x of bench)B(x,.755,3.304,.921,.315,.051,'ffffff')
  })
- diffuser(bridge,0xcde8ff,.73,()=>{
+ diffuser(bridge,0xf3f8ff,.73,()=>{
   for(const s of both)B(s*3.5,1.179,.052,1.576,.568,.093,'ffffff')
  })
  diffuser(load,0xff8014,.54,()=>{
@@ -635,12 +655,17 @@ function illumination(kit,benchSite,hall,bridge,load){
     const x=bench[i]
     aim(i,benchSite,x,.755,3.248,x,.29,.88,0xffecd7,.53*Math.min(1,(85-d)/22),1.05,6)
    }
-  }else if(k<175){
-   const f=Math.min(1,(175-k)/37)
+  }else if(k<181){
+   const f=Math.min(1,(181-k)/24)
    const y=bridge.position.y
-   aim(0,hall,-4.824,assembly[0][1]-4.971,6.799,1.71,-5,1.6,0xfff3e5,f*18.7,1.12,34)
-   aim(1,hall,-3.5,y+1.179,17.237,1.63,16,1.83,0xe2f0ff,f*62,1.186,46)
-   aim(2,hall,4.824,assembly[3][1]+4.971,6.799,-2.81,36,1.9,0xffefda,f*23.7,1.123,33)
+   // From the stop the receiving end is in sight. Keep its fixture
+   // active, but give the other two projections to the crossing.
+   if(k<142||!kit.baseLighting?.(eye,t,aim)){
+    aim(0,hall,-4.824,assembly[0][1]-4.971,6.799,1.71,-5,1.6,0xfff3e5,f*18.7,1.12,34)
+    aim(1,hall,-3.5,y+1.179,17.237,1.63,16,1.83,0xf5f8ff,f*62,1.186,46)
+   }
+   const [x,v]=assembly[eye.y-hall.position.y>48?3:2]
+   aim(2,hall,4.824,v+4.971,6.799,x,v,1.39,0xfff1df,f*36.8,.96,23)
   }else if(!kit.baseLighting?.(eye,t,aim)){
    if(active)for(const [i,m] of lamps.entries()){
     const [source,target,color,intensity,angle,distance,penumbra]=defaults[i]
@@ -675,12 +700,11 @@ export function factories(plan,kit){
  for(const m of rover.meshes)finish(m.geometry,.73)
  const inspector=suitModel({far:true})
  const attendants=[]
- function team(parent,x,y,a,u,v){
+ function team(parent,x,y,a){
   // The same imported spares recur at different factories. Share the
   // pose buffers for the parked vehicles and walking-height witnesses.
   const vehicle=add(parent,rover.clone(),x,y,-.025,a)
-  const person=add(parent,inspector.clone(),u,v,-.018,a)
-  attendants.push(vehicle,person)
+  attendants.push(vehicle)
  }
  const first=part(stage1,()=>{
   rail(-9.31,-.31,5)
@@ -689,9 +713,9 @@ export function factories(plan,kit){
   R([7.69,0,.049],[5.14,0,.049],.046,edge,6)
   R([5.14,0,.049],[4.629,0,1.52],.045,foil,6)
  })
- team(stage1,-1.9,4.32,-half,1.36,3.76)
+ team(stage1,-1.9,4.32,-half)
  const second=part(stage2,()=>firstLine(sun))
- team(stage2,-.42,3.76,pi,3,3.52)
+ team(stage2,-.42,3.76,pi)
  for(const s of plan.stages)for(const q of s.shops)heat.install(s,stations[s.stage-1],q)
  const third=part(stage3,()=>{
   rail(-4.76,7.42,9)
@@ -700,9 +724,9 @@ export function factories(plan,kit){
  robots.install(stage1,-9.31,-.31,5)
  robots.install(stage2,-5.5,1,12)
  robots.install(stage3,-4.76,7.42,9)
- team(stage3,-4,9.79,-half,5.47,6.78)
+ team(stage3,-4,9.79,-half)
  part(stage4,assemblyStand)
- team(stage4,3,18,-half,4.16,15.7)
+ team(stage4,3,18,-half)
  for(const q of plan.shops)heat.install(p,hall,q)
  const structure=part(hall,()=>shed(p),false,.63,p)
  structure.name='shed'
@@ -713,15 +737,20 @@ export function factories(plan,kit){
   {site:hall,parts:[structure],cell:.214,range:392}
  ]
  const cabinets=part(hall,()=>cubicles(p))
- const samples=[[-3.76,57.24,.698,.694],[4.61,54.56,.312,.923],[-4.382,-6.25,.398,.938]]
+ const samples=[[-3.76,57.24,.698,.694],[-3.864,-4.14,.698,.694],
+  [14,82.73,.698,.694],[12.54,81.4,.312,.923],[13.76,81.16,.35,.925]]
  const lane=part(hall,()=>loadLane(samples))
  const jigs=assemblyStages(hall,part,samples)
  for(let j=-3;j<=3;j++)for(const s of both)for(const x of [11.4,p.width/2-1.42])
   samples.push([x*s,j*(p.length-3.18)/6,1.603,.83])
  const floor=add(hall,firedFloor(kit,p,samples))
- team(hall,-3.76,57.24,pi,4.61,54.56)
- team(hall,-3.864,-4.14,pi,-4.382,-6.25)
- team(hall,14,82.73,pi,12.54,81.4)
+ // Keep the two inspectors together at the dispatch point. All other
+ // mobile tools in the working shed are uncrewed.
+ for(const [x,y] of [[-3.76,57.24],[-3.864,-4.14],[14,82.73]])
+  attendants.push(add(hall,rover.clone(),x,y,-.025,pi))
+ const dispatch=add(hall,new T.Group(),12.54,81.4,.003)
+ for(const [x,y,z,a] of plan.teams.factory)add(dispatch,inspector.clone(),x-12.54,y-81.4,z-.003,a)
+ attendants.push(dispatch)
  const bridge=part(hall,()=>gantry(p.aisle))
  bridge.name='assemblyBridge'
  bridge.position.z=17.262

@@ -20,7 +20,7 @@ export function departure(resume,{D,button,ico},starts=[],trials=[]){
   trials.map(({id})=>button('startBase:'+id,'<span>'+labels[id]+'</span>'+ico('go'))+
    '<small>'+(id==='moonwalk'?D('In a spacesuit at a developed base. For Quest 3 and other PC headsets, or this screen. Your saved mission is kept.','発展した基地に宇宙服で立ちます。Quest 3 などを PC につないで。この画面でも歩けます。いまの記録は消えません。'):
     D('One workshop is about to become two. Your saved mission is kept.','工場が 1 つから 2 つに増える直前の基地です。いまの記録は消えません。'))+'</small>'+
-    (id==='moonwalk'?button('future',D('Ride through the projected base in ten years','見積もった 10 年後の基地を走る')+ico('go')):'')).join('')+
+    (id==='moonwalk'?button('future',D('Tour the base about 12 years from now','約 12 年後の基地を見学する')+ico('go')):'')).join('')+
   starts.map(({id,day})=>button('startBase:'+id,'<span>'+labels[id]+' <small>'+D('Day '+day,day+' 日目')+'</small></span>'+ico('base'))).join('')+
   (starts.length?'<small>'+D('Intro setting. These worlds were reached by automated play from the first flight.','入門設定。どれも、初便から自動操作で到達した世界です。')+'</small>':'')+
   button('luna',D('Wave plate lab','波で判定する板の実験室')+ico('go'))+

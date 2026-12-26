@@ -12,6 +12,9 @@ import {guideway,loadingBay} from './driver-view.mjs'
 import {driverAxis} from './driver-profile.mjs'
 import * as ship from './hardware.mjs'
 import {lunarSky} from './future-sky.mjs'
+import {flight,hoist} from './future-flight.mjs'
+import {rideDuration} from './future-ride.mjs'
+import {beacons,depot,tug} from './future-depot.mjs'
 
 const {abs,min,max,hypot,PI,sin,cos}=Math,both=[-1,1]
 function add(parent,name,object=new T.Group()){
@@ -53,12 +56,12 @@ function arrays(parent,plan,kit){
  const mast=batch('lattice',kit.mesh(()=>tower(0,false),false).geometry)
  const floor=batch('turntable',kit.mesh(()=>chassis(0),false).geometry)
  // Average the lattice steel into the silhouette when the four chord
- // centres are closer than a few pixels. Do not draw 38 mm wires here.
+ // centres are closer than a few pixels. The distant panel already
+ // covers the sub-pixel edge members of the frame.
  const slim=batch('distant-mast',kit.mesh(()=>{
   B(0,0,17.7,.54,.54,32.6,'989491')
-  for(const z of [10,30])B(0,-1.17,z,12.16,.21,.16,'bdc4c8')
  },false).geometry)
- const shoe=batch('supports',kit.mesh(()=>C(0,0,.5,.78,1,'736c64',6),false).geometry)
+ const shoe=batch('supports',kit.mesh(()=>B(0,0,.5,1.38,1.38,1,'736c64'),false).geometry)
  const batches=[pv,mast,floor,slim,shoe]
  function put(o,id,m,dz=0){
   const i=o.count++
@@ -70,7 +73,7 @@ function arrays(parent,plan,kit){
  const under=new T.Matrix4()
  return (eye,g,origin)=>{
   const key=[Math.floor(eye.x/6),Math.floor(eye.y/6),Math.floor(eye.z/6),
-   Math.round(origin.x/10),Math.round(origin.y/10),g.density].join()
+   Math.round(origin.x/10),Math.round(origin.y/10),g.density,g.tourVR].join()
   if(previous!==key){
    previous=key
    local.park.units=[]
@@ -85,7 +88,7 @@ function arrays(parent,plan,kit){
     }
     const dz=drop(t,origin)
     put(pv,t.id,rotor,dz)
-    entry.full=d<(entry.full?780:700)
+    entry.full=d<(g.tourVR?310:entry.full?780:700)
     if(entry.full){
      put(mast,t.id,rotor,dz)
      put(floor,t.id,deck,dz)
@@ -178,7 +181,7 @@ export function berm(p,material,fine=false){
 
 // Reuse the deployed gameplay supply pallet, its two pods, eight fitted
 // legs, two aft jacks and cargo hoist. Local +Y is the unloading lane.
-export function cargoLander(p,kit,fine=false){
+export function cargoLander(p,kit,fine=false,approach=false){
  const m=kit.mesh(()=>{
   ship.shipletDeck()
   for(const side of both){
@@ -192,17 +195,88 @@ export function cargoLander(p,kit,fine=false){
   }
   // Seat the underside of the tip on the fired surface.
   const h=.6-.0955*cos(Math.atan(.255)),stretch=hypot(2,h)/2
-  tilt([0,.75,.6],-PI/2-Math.atan(h/2),()=>stock(1,stretch,()=>{
+  tilt([0,.75,.6],approach?0:-PI/2-Math.atan(h/2),()=>stock(1,stretch,()=>{
    tilt([0,0,0],PI/2,ship.shipletRamp)
   }))
-  group([0,-1.29,2.68],0,ship.cargoJib)
-  group([0,-.335,2.6],0,()=>stock(1,1.85,ship.cargoLine))
-  for(const side of both)B(.086*side,-.335,.741,.103,.164,.069,'586574',.018)
-  B(0,-.335,.72,.262,.121,.036,'bc8260',.014)
+  C(0,-1.29,2.688,.064,.179,'bdc4c8',8)
+  if(approach){
+   group([0,-1.29,2.68],0,ship.cargoJib)
+   group([0,-.335,.608],0,container)
+  }
  },fine)
  m.scale.setScalar(p.scale)
  m.rotation.z=p.yaw
  return m
+}
+
+function container(){
+ B(0,0,.199,.49,.46,.395,'dcdcd8',.024,.017)
+ for(const s of both){
+  B(.17*s,0,.201,.043,.472,.401,'989491')
+  B(0,.231*s,.104,.446,.009,.04,'bc8260')
+  B(.086*s,0,.431,.092,.122,.069,'586574',.012)
+ }
+ B(0,0,.416,.277,.124,.04,'bc8260',.012)
+}
+
+function unloading(apron,p,origin,kit){
+ const crane=add(apron,'unloading')
+ crane.scale.setScalar(origin.scale)
+ crane.rotation.z=origin.yaw
+ crane.position.set(origin.x-p.x,origin.y-p.y,0)
+ const boom=add(crane,'cargo-jib',kit.mesh(ship.cargoJib,false))
+ boom.position.set(0,-1.29,2.68)
+ const line=add(boom,'winch',kit.mesh(ship.cargoLine,false))
+ const crate=add(boom,'pallet',kit.mesh(container,false))
+ line.position.set(0,.955,-.08)
+ const stand=add(crane,'skid',kit.mesh(()=>B(0,-2.245,.007,.694,.692,.014,'989491'),false))
+ stand.castShadow=false
+ return t=>{
+  const state=hoist(t)
+  boom.rotation.z=state.angle
+  line.scale.z=state.payout
+  crate.position.set(0,.955,state.z-2.68)
+ }
+}
+
+// Only the unpaved rim can shed fines. The outer toes of the berm
+// start beyond 70 m, so restrain these low arcs to less than 9 m.
+function rimDust(apron,p){
+ const count=2304,xyz=new Float32Array(count*3)
+ for(let i=0;i<count;i++){
+  const a=i*2.3999632297
+  xyz.set([cos(a),sin(a),i],3*i)
+ }
+ const g=new T.BufferGeometry()
+ g.setAttribute('position',new T.BufferAttribute(xyz,3))
+ g.boundingSphere=new T.Sphere(new T.Vector3(),p.bermRadius)
+ const pulse={value:0},time={value:0}
+ const material=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{time,pulse},
+  vertexShader:`uniform float time,pulse; varying float opacity;
+   void main(){
+    float i=position.z;
+    float speed=.42+.77*fract(.6184281*i);
+    float duration=2.*speed/${MOON.g};
+    float age=fract(time/duration+.76189*i)*duration;
+    vec2 xy=position.xy*(${(p.diameter/2).toFixed(1)}+(2.7+3.3*fract(.31237*i))*age);
+    vec4 p=modelViewMatrix*vec4(xy,.01+age*(speed-${MOON.g/2}*age),1.);
+    gl_Position=projectionMatrix*p;
+    gl_PointSize=clamp(414.*projectionMatrix[1][1]/max(.1,-p.z),1.,22.);
+    float launch=time-age;
+    float powered=launch<80.||launch>=160.?1.:0.;
+    opacity=.083*pulse*sin(3.14159*age/duration)*powered;
+   }`,
+  fragmentShader:`varying float opacity;void main(){
+   vec2 d=2.*gl_PointCoord-1.;
+   float q=max(0.,1.-dot(d,d));
+   gl_FragColor=vec4(vec3(.066,.064,.061)*${SENSOR.toFixed(1)},q*q*opacity);
+  }`})
+ const dust=add(apron,'rim-dust',new T.Points(g,material))
+ return state=>{
+  dust.visible=state.height<45&&(!!state.thrust||state.t<81.5)
+  pulse.value=clamp(1-state.height/45)
+  time.value=state.t
+ }
 }
 
 function landingField(parent,plan,kit){
@@ -214,13 +288,24 @@ function landingField(parent,plan,kit){
   const dirt=add(group,'berm',berm(p,kit.terrain))
   return {p,group,dirt}
  })
+ const origin=plan.lander,lander=add(parent,'lander')
+ const {p,group:apron}=list[origin.pad]
  const lights=new T.MeshBasicMaterial({color:new T.Color(0xffba59).multiplyScalar(.64*SENSOR)})
- for(const lens of [false,true]){
+ const signal=lights.clone()
+ for(const lens of [false,true])for(const active of [false,true]){
   const markers=kit.mesh(()=>{
-   const p=list[0].p
    for(let j=0;j<p.lamps;j++)group([0,0,0],2*PI*(j+.5)/p.lamps,()=>{
     const x=p.diameter/2+1
-    if(lens)C(x,0,.487,.115,.113,'e8aa42',8)
+    if(active){
+     const r=p.bermRadius
+     if(lens)C(r,0,p.berm+1.8,.426,.49,'f2f0e6',10)
+     else{
+      C(r,0,p.berm-.087,.34,.64,'736c64',8)
+      C(r,0,p.berm+.86,.11,1.72,'dcdcd8',8)
+      C(r,0,p.berm+1.35,.71,.435,'26313b',12)
+      C(r,0,p.berm+2.13,.71,.18,'26313b',12)
+     }
+    }else if(lens)C(x,0,.487,.115,.113,'e8aa42',8)
     else{
      C(x,0,.11,.246,.25,'736c64',8)
      C(x,0,.32,.083,.3,'989491',8)
@@ -228,14 +313,60 @@ function landingField(parent,plan,kit){
     }
    })
   },false)
-  if(lens){markers.material=lights;markers.castShadow=false}
-  for(const item of list)add(item.group,lens?'lamps':'stand',markers.clone())
+  if(lens){markers.material=active?signal:lights;markers.castShadow=false}
+  for(const item of list)if((item.p===p)===active)add(item.group,lens?'lamps':'stand',markers.clone())
  }
- const origin=plan.lander,lander=add(parent,'lander')
  lander.position.set(origin.x,origin.y,origin.z)
  const hull=add(lander,'supply',cargoLander(origin,kit))
- let detailed
- return (eye,g,focus)=>{
+ const truck=tug(apron,kit)
+ const unload=unloading(apron,p,origin,kit)
+ const spray=rimDust(apron,p)
+ const approach=add(apron,'approach')
+ const ship=add(approach,'approach-ship',cargoLander(origin,kit,false,true))
+ const engines=add(approach,'engines')
+ const glow=new T.MeshBasicMaterial({color:new T.Color(1,.945,.86).multiplyScalar(SENSOR)})
+ const spots=add(engines,'throats',kit.mesh(()=>{
+  C(0,0,.651,1.116,.109,'f2f0e6')
+  for(const side of both)C(side*1.02*origin.scale,.25*origin.scale,.37,.54,.094,'f2f0e6')
+ },false))
+ spots.material=glow
+ spots.castShadow=false
+ const jet=new T.ShaderMaterial({transparent:true,side:T.DoubleSide,depthWrite:false,blending:T.AdditiveBlending,
+  vertexShader:`varying vec3 nozzle,sight;
+   void main(){
+    vec4 p=modelViewMatrix*vec4(position,1.);
+    nozzle=position;
+    sight=-p.xyz*mat3(modelViewMatrix);
+    gl_Position=projectionMatrix*p;
+   }`,
+  fragmentShader:`varying vec3 nozzle,sight;
+   void main(){
+    // The cone only bounds the volume. Use the closest point of the
+    // sight line to the exhaust axis, in metres from the throat.
+    vec3 v=normalize(sight);
+    vec3 q=nozzle-v*dot(nozzle.xy,v.xy)/max(.0001,dot(v.xy,v.xy));
+    float h=max(0.,-q.z),d2=dot(q.xy,q.xy);
+    // A narrow luminous core and a much fainter expanding skirt.
+    // Cooling and dilution suppress the light far down the axis.
+    float r=.476+.158*h,s=.849+.47*h;
+    float core=.037*exp(-d2/(r*r)-.168*h)/(r*r);
+    float skirt=.0057*exp(-d2/(s*s)-.21*h)/(s*s);
+    float tail=(1.-smoothstep(19.,31.,h))*(1.-smoothstep(0.,1.,q.z));
+    gl_FragColor=vec4(vec3(1.,.971,.926)*${SENSOR.toFixed(1)},(core+skirt)*tail);
+   }`})
+ jet.forceSinglePass=true
+ const plume=new T.CylinderGeometry(1.1,28,32,48,1,true).rotateX(PI/2).translate(0,0,-16)
+ for(const side of [-1,0,1]){
+  const stream=add(engines,'exhaust',new T.Mesh(plume,jet))
+  stream.position.set(side*1.02*origin.scale,side?.25*origin.scale:0,side?.37:.65)
+  if(side)stream.scale.setScalar(.56)
+ }
+ const guidance=beacons(apron,Array.from({length:p.lamps},(_,i)=>{
+  const a=2*PI*(i+.5)/p.lamps,r=p.bermRadius
+  return [r*cos(a),r*sin(a),p.berm+1.8]
+ }),0xffc167,13)
+ let detailed,nearShip
+ return (eye,g,focus,time)=>{
   for(const a of list){
    a.group.position.z=a.p.z-drop(a.p,focus)
    const close=distance(a.p,eye)<(a.fine?.visible?465:410)
@@ -244,10 +375,24 @@ function landingField(parent,plan,kit){
    if(a.fine)a.fine.visible=close
   }
   lander.position.z=list[origin.pad].group.position.z
-  const close=g.density>0&&distance(origin,eye)<(detailed?.visible?130:105)
+  const state=flight(time)
+  approach.position.z=state.height
+  guidance.setHex(state.thrust?0xff790b:0x25ffac).multiplyScalar(7.8)
+  signal.color.copy(guidance).multiplyScalar(.64*SENSOR)
+  truck.move(state.truckY,distance(p,eye))
+  unload(time)
+  spray(state)
+  engines.visible=!!state.thrust
+  const spread=9+state.height*.39
+  kit.terrain.userData.plume?.value.set(spread,1.47*state.thrust/150000*(9/spread)**2)
+  const close=g.density>0&&distance(origin,eye)<(detailed?.visible?174:144)
   hull.visible=!close
   if(close&&!detailed)detailed=add(lander,'supply-detail',cargoLander(origin,kit,true))
   if(detailed)detailed.visible=close
+  const high=g.density>0&&hypot(eye.x-p.x,eye.y-p.y,eye.z-p.z-state.height)<(nearShip?.visible?174:144)
+  ship.visible=!high
+  if(high&&!nearShip)nearShip=add(approach,'approach-detail',cargoLander(origin,kit,true,true))
+  if(nearShip)nearShip.visible=high
  }
 }
 
@@ -294,9 +439,12 @@ export function field(plan,kit){
  const root=new T.Group()
  root.name='field'
  const power=arrays(root,plan,kit),land=landingField(root,plan,kit),rail=massDriver(root,plan,kit)
+ const stores=depot(root,plan,kit,drop)
  return {root,update(eye,frame,g,goal=eye){
+  const time=(frame.elapsed??rideDuration())-rideDuration()+12
   power(eye,g,goal)
-  land(eye,g,goal)
+  land(eye,g,goal,time)
+  stores(eye,g,goal,time)
   rail(eye,g,goal)
  }}
 }

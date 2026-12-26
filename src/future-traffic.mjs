@@ -1,7 +1,7 @@
 // Fixed launch times make cuts to another filming mark repeatable.
 // Each vertex represents a small unresolved group of ballistic grains.
 import * as T from 'three'
-import {traffic,emitters} from './future-ride.mjs'
+import {traffic,emitters,rideCar,speed} from './future-ride.mjs'
 import {plan,futureGround} from './future-plan.mjs'
 import {roadDust} from './future-tracks.mjs'
 import {car} from './future-car.mjs'
@@ -9,54 +9,76 @@ import {MOON} from './physics.mjs'
 import {SENSOR} from './exposure.mjs'
 import {heavyView} from './heavy-view.mjs'
 import {initializeChassis} from './heavy.mjs'
+import {access} from './future-vehicle-visibility.mjs'
+import {excavationFinish} from './future-digger.mjs'
 
 export function curtain(sun){
- const hz=24,span=Math.ceil(13/MOON.g*hz)+2,batch=160
- const g=new T.BufferGeometry(),n=span*4*batch
+ const hz=24,span=Math.ceil(13/MOON.g*hz)+2,full=100,wheels=6
+ const g=new T.BufferGeometry(),n=span*wheels*full
  const attr=(name,size)=>{
   const a=new T.BufferAttribute(new Float32Array(n*size),size).setUsage(T.DynamicDrawUsage)
   g.setAttribute(name,a)
   return a
  }
  const xyz=attr('position',3),velocity=attr('launch',4),limit=attr('expiry',1)
- const now={value:0},height={value:1080}
- const mat=new T.ShaderMaterial({uniforms:{now,height,source:{value:new T.Vector3(sun.x,sun.y,sun.z)}},transparent:true,depthWrite:false,
-  vertexShader:`uniform float now,height;uniform vec3 source;attribute vec4 launch;attribute float expiry;varying float alpha;
+ const now={value:0},height={value:1080},share={value:1}
+ const mat=new T.ShaderMaterial({uniforms:{now,height,share,source:{value:new T.Vector3(sun.x,sun.y,sun.z)}},transparent:true,depthWrite:false,
+  vertexShader:`uniform float now,height,share;uniform vec3 source;attribute vec4 launch;attribute float expiry;varying vec2 scatter,axis;
    void main(){
     float t=now-launch.w;
-    if(t<0.||t>expiry){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;alpha=0.;return;}
+    float h=t*(launch.z-${MOON.g*.5}*t);
+    if(t<0.||t>expiry||h>=.97||launch.z>=2.25){
+     gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;axis=scatter=vec2(0.);return;
+    }
     vec3 p=position+t*launch.xyz;
-    p.z-=${MOON.g*.5}*t*t;
+    p.z=position.z+h;
     vec4 q=modelViewMatrix*vec4(p,1.);
+    // Project the tangent of this parabola onto the image plane. The
+    // point texture has Y down, unlike a direction in the camera.
+    vec3 v=mat3(modelViewMatrix)*(launch.xyz-vec3(0.,0.,${MOON.g}*t));
+    vec2 motion=v.xy+q.xy*v.z/max(.28,-q.z);
+    axis=normalize(motion*vec2(1.,-1.)+vec2(.0001,0.));
     gl_Position=projectionMatrix*q;
-    // A packet of fine grains close to the tread is denser than the
-    // small number of grains reaching the tops of the long arcs.
-    float low=1.-smoothstep(1.45,3.65,launch.z);
-    float diameter=(.006+.092*low)*height*projectionMatrix[1][1]/max(.28,-q.z);
-    gl_PointSize=clamp(diameter,1.25,mix(1.65,20.,low));
-    // The narrow forward scattering lobe becomes bright only when the
-    // observer is looking through the curtain towards the Sun.
+    // A spray the width of one tread. A small spread in launch speeds
+    // widens the packet. Conserve projected grain area as it opens.
+    float r=.112+.061*t;
+    float diameter=r*height*projectionMatrix[1][1]/max(.28,-q.z);
+    gl_PointSize=clamp(1.68*diameter,1.,102.);
+    float area=min(1.,diameter*diameter);
+    // At 15 km/h a 1.25 m/s vertical throw lasts 1.54 s and travels
+    // about 8 m behind the wheel. Above that only sparse grains remain.
+    float mass=(1.-smoothstep(1.32,2.25,launch.z))*(1.-smoothstep(.494,.97,h));
+    float alpha=.082*share*mass*area*.012544/(r*r);
+    alpha*=smoothstep(.38,1.86,-q.z)*smoothstep(0.,.106,expiry-t);
     float forward=max(0.,dot(normalize(p-cameraPosition),source));
-    float mass=.035+.965*low*low;
-    alpha=(.037+.092*pow(forward,6.))*mass*smoothstep(.14,1.5,-q.z)*min(1.,diameter*diameter/1.5625);
+    scatter=vec2(alpha,.82+1.32*pow(forward,5.));
    }`,
-  fragmentShader:`varying float alpha;void main(){
+  fragmentShader:`varying vec2 scatter,axis;void main(){
    vec2 v=gl_PointCoord*2.-1.;
-   float profile=max(0.,1.-dot(v,v));
-   gl_FragColor=vec4(vec3(.041,.039,.037)*${SENSOR.toFixed(1)},alpha*profile*profile*profile);
+   float across=dot(v,vec2(-axis.y,axis.x));
+   float f=max(0.,1.-dot(v,v)-1.82*across*across);
+   float profile=f*f*f*f;
+   gl_FragColor=vec4(vec3(.132,.130,.126)*${(SENSOR/Math.PI).toFixed(2)}*scatter.y,scatter.x*profile);
   }`})
  const root=new T.Points(g,mat)
  const viewport=new T.Vector4()
  root.onBeforeRender=renderer=>{height.value=renderer.getCurrentViewport(viewport).w}
  root.frustumCulled=false
- let last=-Infinity
- function update(t){
+ let last=-Infinity,batch=0
+ function update(t,density=3){
+  const countPerWheel=density<2?44:full
+  if(batch!==countPerWheel){
+   batch=countPerWheel
+   share.value=72/batch
+   g.setDrawRange(0,span*wheels*batch)
+   last=-Infinity
+  }
   const tick=Math.floor(hz*t)
   now.value=t
   if(tick===last)return
   const first=last>tick?tick-span+1:Math.max(last+1,tick-span+1)
   for(let k=first;k<=tick;k++){
-   const time=k/hz,origins=emitters(traffic(time),plan.car)
+   const time=k/hz,origins=time<=0?[]:emitters({...traffic(time),car:rideCar(time)},plan.car)
    // Decorrelate adjacent emission ticks and distribute launches
    // across the interval so fine grains do not form dotted trails.
    let seed=Math.imul(k+73583,0x9e3779b1)
@@ -65,17 +87,19 @@ export function curtain(sun){
    seed=Math.imul(seed^(seed>>>16),0x45d9f3b)
    seed^=seed>>>16
    const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223)>>>0)/4294967296
-   for(let j=0;j<4;j++){
-    const q=origins[j],offset=batch*(4*((k%span+span)%span)+j)
-    // The lead vehicle crosses fine deposits between compacted tracks.
-    const size=q?Math.round(batch*(.07+.93*Math.max(0,Math.sin(q.x*.57+q.y*.72)))):0
+   for(let j=0;j<wheels;j++){
+    const q=origins[j],offset=batch*(wheels*((k%span+span)%span)+j)
+    // Both cars cross the same banks of fine material. Driving slowly
+    // releases less per second, especially on the fired haul road.
+    const fill=q?.65+.24*Math.sin(q.x*.57+q.y*.72)+.11*Math.sin(q.x*.77-q.y*.37):0
+    const size=q?Math.round(batch*fill*q.v/speed):0
     const rise=q?futureGround(q.x+q.c*q.v/hz,q.y+q.s*q.v/hz)-q.z:0
     for(let i=0;i<batch;i++){
      const id=offset+i
      if(!q||i>=size){limit.setX(id,-1);continue}
      // Most material comes off at a shallow angle. A few fast grains
      // from the outer edges reach the full 4–6 m/s launch speeds.
-     const up=i<3?4+i:.45+5.55*rnd()**2.6
+     const up=i<3?4+i:.45+1.86*rnd()**1.11
      const side=q.side*(rnd()*1.21-.36)*(.45+.16*up),back=.17+.16*up+.66*rnd()
      const dx=-q.c*back-q.s*side,dy=-q.s*back+q.c*side
      const lag=rnd()/hz,x=q.x+q.c*q.v*lag,y=q.y+q.s*q.v*lag,z=q.z+.022+lag*hz*rise
@@ -100,7 +124,7 @@ export function curtain(sun){
   const pos=(first%span+span)%span,count=tick-first+1
   const head=Math.min(count,span-pos),tail=count-head
   for(const attr of [xyz,velocity,limit]){
-   const stride=4*batch*attr.itemSize
+   const stride=wheels*batch*attr.itemSize
    attr.clearUpdateRanges()
    attr.addUpdateRange(pos*stride,head*stride)
    if(tail)attr.addUpdateRange(0,tail*stride)
@@ -111,7 +135,7 @@ export function curtain(sun){
 }
 
 export function convoy(scene,site,kit,place){
- const lead=car(plan.car,kit,true,false),empty=car(plan.car,kit,false,false)
+ const lead=car(plan.car,kit,true,false,true),empty=car(plan.car,kit,false,false)
  const dust=curtain(site.sun),fleet=new T.Group()
  fleet.add(lead.root)
  for(const pos of plan.cars.slice(2)){
@@ -121,6 +145,12 @@ export function convoy(scene,site,kit,place){
  }
  scene.add(dust.root,fleet)
  const dig=new T.Group()
+ dig.addEventListener('childadded',({child})=>{
+  const part=child.name.match(/^heavy-\d+-(chassis|upper|wheel|arm)\d$/)?.[1]
+  if(!part)return
+  excavationFinish(child.geometry,part)
+  if(part!=='arm')access(child.geometry,'excavator',part)
+ })
  scene.add(dig)
  const work=heavyView({scene:dig,metal:kit.metal,support:(x,y,z)=>z,
   looseSoil:new T.MeshStandardMaterial({map:kit.terrain.map,roughness:1})})
@@ -134,7 +164,7 @@ export function convoy(scene,site,kit,place){
    v:h.v,sink:roadDust,wheelAngle:h.angle,metres:h.s})
   site.t=frame.time
   work(site,eye,futureGround,g.density,0,dust.root.material,[])
-  dust.update(frame.elapsed)
+  dust.update(frame.elapsed,g.density)
  }
  return {fleet,dig,update}
 }

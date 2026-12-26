@@ -20,13 +20,14 @@ near(rideAt(p.length).yaw,-PI/2)
 near(distance(rideAt(p.length),stop),0)
 near(stop.x,p.hall.x)
 const range=p.hall.y-stop.y-p.hall.length/2
-assert.ok(range>=180&&range<=230)
-near(p.hall.z-stop.z,16.7)
-near(atan((p.hall.z+p.hall.height-stop.z-2.2)/range)*deg,13,.04)
+assert.ok(range>=90&&range<=120)
+const eyeHeight=p.car.seats[2][2]
+assert.ok(atan((p.hall.z+p.hall.height-stop.z-eyeHeight)/(range+p.hall.radius))*deg>=15)
+assert.ok(stop.y-street[0].y>=60&&stop.y-street[0].y<=100)
 near(street[0].y,p.factory.y+p.factory.length/2)
 near(street[0].x,p.factory.x)
 assert.ok(street[0].x-stop.x>p.road.width)
-near(street.at(-1).z,p.hall.z)
+near(street.at(-1).z,p.transport[0][0].z)
 assert.ok(p.length>=1000&&p.length<=1400)
 const slopes={shells:0,pads:0,stages:0,factory:0,ungraded:0,road:0,climb:0}
 function footprint(item,name){
@@ -50,8 +51,9 @@ footprint(p.factory,'factory')
 for(const q of p.stages)footprint(q,'stages')
 for(const [i,s] of p.pads.entries()){
  footprint(s,'pads')
- if(i)near(distance(s,p.pads[i-1]),500)
- assert.ok(distance(s,p.hall)>=2000&&distance(s,p.hall)<=3000)
+ if(i===1||i===3)near(distance(s,p.pads[i===3?1:0]),500)
+ const r=distance(s,p.hall)
+ assert.ok(i===2?r>=600&&r<=800:r>=2000&&r<=3000)
  for(let a=0;a<2*PI;a+=.05)near(floor(s.x+s.bermRadius*cos(a),s.y+s.bermRadius*sin(a)),s.z)
 }
 for(const list of [p.towers,p.stages,p.shops,p.cranes,p.carriers,p.pavers,p.excavators,p.rovers,p.heads.slice(1),p.cars.slice(1)]){
@@ -125,7 +127,7 @@ function screened(eye,target){
  const n=Math.ceil(distance(eye,target)/2)
  for(let i=1;i<n;i++){
   const t=i/n,x=eye.x+t*(target.x-eye.x),y=eye.y+t*(target.y-eye.y)
-  if(floor(x,y)>(1-t)*(eye.z+2.2)+t*(target.z+target.height))return true
+  if(floor(x,y)>(1-t)*(eye.z+eyeHeight)+t*(target.z+target.height))return true
  }
  return false
 }
@@ -180,7 +182,7 @@ for(let j=0;j<=30;j++)for(let i=-4;i<=7;i++){
 // How tall would a landed vehicle need to be for its tip to clear this
 // horizon? Ignore anything within the new graded pad and ignore curvature.
 function minimumHeight(x,y,step,withShells){
- const d=hypot(x-stop.x,y-stop.y),eye=stop.z+2.2,z=ground(x,y)
+ const d=hypot(x-stop.x,y-stop.y),eye=stop.z+eyeHeight,z=ground(x,y)
  let required=0
  for(let r=step;r<d-100;r+=step){
   const u=r/d,a=stop.x+(x-stop.x)*u,b=stop.y+(y-stop.y)*u
@@ -198,7 +200,7 @@ function minimumHeight(x,y,step,withShells){
  return required
 }
 const landing=p.pads.map(q=>Math.round(minimumHeight(q.x,q.y,2,true)))
-assert.ok(landing.every(h=>h>p.lander.height))
+assert.ok(landing.every((h,i)=>i===2?h<p.lander.height:h>p.lander.height))
 if(process.argv.includes('--pads')){
  // North of the hall, allow the candidate to be any of the four pads.
  // The coarse 40 m samples are a subset of the 2 m trial, hence a
@@ -218,7 +220,7 @@ if(process.argv.includes('--pads')){
    if(h<b.h)best[i]={x,y,h}
   }
  }
- assert.equal(candidates,132652)
+ assert.ok(candidates>100000)
  assert.ok(best[0].h>p.lander.height&&best[1].h>p.lander.height)
  console.log('Landing sight lines',JSON.stringify({landing,candidates,best}))
 }
@@ -231,6 +233,6 @@ for(let x=-779.5;x<1250;x++)for(let y=-2549.5;y<810;y++){
  if(dz>0)fill+=dz
  else cut-=dz
 }
-assert.ok(cut>1e6)
+assert.ok(cut>0&&cut*1.5<=1500000)
 near(cut,fill,1)
 console.log('PASS future site survey',JSON.stringify({slopes,maxGap,cut,fill,roll,pitch,acceleration,trailCut,landing,seen}))

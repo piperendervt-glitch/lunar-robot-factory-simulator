@@ -3,16 +3,18 @@ import {plan,futureGround,rideAt} from './future-plan.mjs'
 import {headsetPictures} from './vr-demo.mjs'
 import {preset} from './graphics.mjs'
 
+// Keep the native display rectangle. Use single-sample HDR in the tour.
+const smoothRide=()=>({...headsetPictures.smooth(),tourVR:true,aa:0,shadow:1,reach:8})
 export function excursionDesk({D,button},stage,hud,dialog,home,settings){
  const help=()=>D('Space or trigger to board · drag or use arrow keys to look · H for controls · Esc or B to leave',
   'スペースかトリガーで後席へ　ドラッグ・矢印で視線移動　H で操作表示　Esc か B で終了')
  let active=false,mark=1,error='',ride,view,u,warm,entered=false,pending=false,vr=false,drag,notice
  const next=()=>new Promise(requestAnimationFrame)
  function card(){
-  const label=D('Ride through the projected base in ten years','見積もった 10 年後の基地を走る')
+  const label=D('Tour the base about 12 years from now','約 12 年後の基地を見学する')
   const steps=[D('Cargo airlock','貨物用エアロック'),D('Growing factories','育つ工場'),D('Assembly hall','工場棟'),D('The stop','振り返る場所')]
   return [label,'<div class="vrCard"><p>'+D('This is a projection. These facilities cannot yet be built in play.','計算で見積もった将来の姿です。まだ遊びでは建てられません')+'</p>'+
-   '<small>'+D('Choose a starting point. Your driver takes about four and a half minutes. You control where you look.','出発する所を選びます。運転は運転手に任せ、約4分半、自由に見回せます。')+'</small>'+
+   '<small>'+D('Choose a starting point. Your driver takes about four minutes. You control where you look.','出発する所を選びます。運転は運転手に任せ、約4分、自由に見回せます。')+'</small>'+
    '<div class="row wrap">'+steps.map((x,i)=>button('future:'+(i+1),(i+1)+'　'+x,mark===i+1?'sel':'')).join('')+'</div>'+
    '<p>'+help()+'</p><div class="row wrap">'+button('future:flat',D('Enter on this screen','この画面で入る'),'hot',!stage.excursion)+
    button('future:vr',D('Enter in VR · smooth','VR で入る・なめらか優先'),'',!stage.excursion)+'</div>'+
@@ -20,7 +22,7 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
  }
  function reset(){
   ride=rideState(plan.car,mark)
-  u={frame:ride.frame,graphics:headsetPictures.smooth(),renderScale:100,
+  u={frame:ride.frame,graphics:smoothRide(),renderScale:100,
    alt:-.075,az:ride.frame.car.yaw-Math.PI/2,helmet:{stable:true,action(k){
     if(k==='inspect'||k==='visor')ride.sit()
     if(k==='return')stage.endXR()
@@ -128,7 +130,7 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
    advance(dt){ride.advance(dt);view.draw(u,.2)},
    async photo(camera,level,n=6){
     u.freeze=u.manual=true;u.camera=camera
-    u.graphics=level==='smooth'?headsetPictures.smooth():preset(level);u.renderScale=100
+    u.graphics=level==='smooth'?smoothRide():preset(level);u.renderScale=100
     for(const _ of view.prepare(u))await next()
     for(let i=0;i<n||view.ground.busy()&&i<70;i++)view.draw(u,2)
     return {calls:view.renderer.info.render.calls,triangles:view.renderer.info.render.triangles,

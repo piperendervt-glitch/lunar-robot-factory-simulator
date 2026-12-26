@@ -5,6 +5,33 @@ import {EXCAVATOR} from './heavy.mjs'
 import {both,chassis,upper,wheel,arm,drum,screw,trunnion,lug,eye,pivot,
  reach,drop,steel,alloy,dark,edge,safety} from './heavy-geometry.mjs'
 
+// Keep the excavators leaving the assembly benches in the same livery
+// as those in the hall. The moving lift arms are the warning colour.
+// Only this excursion's copies of the shop geometry pass through here.
+export function excavationFinish(g,part){
+ const {color,position,finish,surf}=g.attributes
+ for(let i=0;i<position.count;i++){
+  const x=position.getX(i),y=position.getY(i),z=position.getZ(i)
+  const id=finish.getX(i)&31
+  const tyre=part==='wheel'||part==='built'&&Math.abs(Math.abs(y)-1.85)<.4&&
+   Math.hypot(Math.abs(x)-1.65,z-1.1)<1.105
+  if(tyre){
+   const r=part==='wheel'?Math.hypot(x,y):Math.hypot(Math.abs(x)-1.65,z-1.1)
+   if(r<.47)continue
+   color.setXYZ(i,.025,.024,.022)
+   surf.setXY(i,.6,.78)
+   finish.setX(i,(finish.getX(i)&~31)|16)
+   continue
+  }
+  if(id!==6)continue
+  const lifting=part==='arm'||part==='built'&&Math.abs(y)>1.68&&Math.abs(x)>2.45
+  if(lifting){
+   color.setXYZ(i,.68,.222,.027)
+   finish.setX(i,(finish.getX(i)&~31)|11)
+  }else color.setXYZ(i,.739,.655,.486)
+ }
+}
+
 function cradle(detail){
  // The underside of each 645 mm sill has a 43 mm flange. Rest the
  // flange on an adjustable saddle; keep both half shafts accessible.

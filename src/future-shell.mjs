@@ -137,7 +137,7 @@ export function shellGeometry(p,fine=true){
     if(!cap&&building&&sign<0&&h>w&&h<edge(u)+.35)continue
     const tone=.147*(.71+.5*rand()+.047*cos(h))
     const offset=.038*(rand()-.5)
-    const tip=sample(clamp(u+pitch*(rand()-.5)*.31,-extent,extent),h+rise*(rand()-.5)*.25,.014+offset*.6)
+    const tip=sample(clamp(u+pitch*(rand()-.5)*.31,-extent,extent),h+rise*(rand()-.5)*.25,.041+offset*.6)
     // Bisect neighbouring centres on the common mid-parallel. Both
     // courses use the same breakpoints even when a polar row loses a tile.
     function seam(j){
@@ -162,17 +162,17 @@ export function shellGeometry(p,fine=true){
     for(const [x,y] of polygon){
      const chip=rand()<.12?rand()*.155:0
      const point=(f,d)=>sample(u+(x-u)*f,y===0||y===H?y:h+(y-h)*f,d)
-     face.push(point((fine?.931:.989)-chip,.105+offset+rand()*.022))
+     face.push(point((fine?.966:.992)-chip,.067+offset+rand()*.012))
      if(fine){
-      foot.push([...point(.986-chip*.45,.165),255])
+      foot.push([...point(.991-chip*.45,.116),255])
      }
     }
-    // Clip each upper corner at 6 cm and fan that small triangle
+    // Clip each upper corner at 4 cm and fan that small triangle
     // down to the buried toe. This spends the same five triangles per
     // sector as two concentric, sharp-edged bevels. One on the far LOD.
     const clip=(p,q)=>{
      const x=q[0]-p[0],y=q[1]-p[1],z=q[2]-p[2]
-     const s=min(.19,.062/sqrt(max(1e-6,x*x+y*y+z*z)))
+     const s=min(.19,.04/sqrt(max(1e-6,x*x+y*y+z*z)))
      return [p[0]+s*x,p[1]+s*y,p[2]+s*z,211]
     }
     const pairs=fine?face.map((a,j)=>[clip(a,face[(j+face.length-1)%face.length]),clip(a,face[(j+1)%face.length])]):null
@@ -251,7 +251,10 @@ export function shells(plan,kit){
    const model=shape(p,d<(g.density>1?(p.building?36:30):12))
    skin.geometry=model.skin
    plates.geometry=model.plates
-   plates.visible=d<1400
+   plates.visible=d<(g.tourVR?240:1400)
+   // The backing shell alone closes the silhouette for low-angle shadows.
+   plates.castShadow=!g.tourVR
+   skin.castShadow=!g.tourVR||d<175
   }
  }
  return {root,update}

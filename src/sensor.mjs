@@ -44,7 +44,7 @@ void main(){
 
 const display=`
 uniform float gain,knee,eye,bloom,visor,comfort;
-uniform bool bracketed,film,surfaceView,photo;
+uniform bool bracketed,film,surfaceView,photo,lensHood;
 uniform float glare,outside,filmGain;
 uniform vec2 centre;
 uniform float ao;
@@ -132,6 +132,12 @@ vec3 flare(vec2 p){
  float angle=degrees(acos(clamp(dot(ray,beam),-1.,1.)));
  float seen=outside<0.?solarImage():outside;
  vec3 veil=vec3(2.9,3.6,4.2)*exp(-angle/8.5)+vec3(.46,.55,.74)*exp(-angle/65.);
+ // The baffled lens on the ride retains the solar core. Compress only
+ // the diffuse veil by sqrt(2) in radius and remove its blue cast.
+ if(lensHood){
+  float spread=angle*1.414214;
+  veil=vec3(1.,1.,.982)*(3.5*exp(-spread/8.5)+.54*exp(-spread/65.));
+ }
  // Light from the disc spreads most strongly within the first degree.
  float hood=photo?1.:1.-.77*smoothstep(9.,51.,angle);
  return seen*glare*hood*(veil+5.5*exp(-angle/1.9)+27.*exp(-angle/.38));
@@ -153,6 +159,13 @@ void main(){
  // The flight already has a long exposure for stellar sources. Applying
  // the eye's limiting-magnitude lift again puts a hard rim on faint air.
  float toe=bracketed?0.:eye*.012*r/(1.+r)*smoothstep(.24,1.24,r)/(1.+100.*x);
+ // In the tour the very faint outer edge of a dust sheet can cross
+ // the stellar threshold. Preserve the lift for isolated point sources,
+ // but let extended grain clouds fade continuously into the black sky.
+ if(lensHood){
+  float point=smoothstep(.42,.84,(y-local)/max(1.e-12,y+local));
+  toe*=max(point,smoothstep(.00003,.00046,y));
+ }
  // Compress luminance without bleaching stellar colours until saturation.
  vec3 chroma=c/max(1.e-12,y);
  vec3 colour=(x/(.78+x)+toe)*mix(chroma,vec3(1.),.8*smoothstep(.45,4.,x));
@@ -262,7 +275,7 @@ export function sensor(renderer){
  const bytes=new Uint8Array(meter.width*meter.height*4)
  const frame={value:hdr.texture}
  const uniforms={frame,pitch:{value:new T.Vector2()},sun:{value:new T.Vector3()},surfaceView:{value:false},
-  emulsion:{value:false},photo:{value:false},glare:{value:0},outside:{value:-1},centre:{value:new T.Vector2()},filmGain:{value:1},
+  emulsion:{value:false},photo:{value:false},lensHood:{value:false},glare:{value:0},outside:{value:-1},centre:{value:new T.Vector2()},filmGain:{value:1},
   zMap:{value:hdr.depthTexture},planes:{value:new T.Vector2()},ao:{value:1},grain:{value:0},dof:{value:0},fxaa:{value:0},
   visor:{value:0},comfort:{value:0},gain:{value:6},knee:{value:1},eye:{value:1},bloom:{value:1},bracketed:{value:false},film:{value:false}}
  const sample=quad(uniforms,measure),output=quad(uniforms,display)
@@ -293,9 +306,11 @@ export function sensor(renderer){
   uniforms.film.value=graphics?.level==='photoreal'&&!renderer.xr.isPresenting
   const print=uniforms.emulsion.value=uniforms.surfaceView.value&&!renderer.xr.isPresenting&&['high','ultra','photoreal'].includes(graphics?.level)
   uniforms.photo.value=!!optics.photo
+  uniforms.lensHood.value=!!world.userData.lensHood
   uniforms.glare.value=(optics.glare??1)*(helmet?.visor?.10:optics.photo?1:.39)
   uniforms.comfort.value=helmet?.stable?1:0
-  const {x,y}=viewport?size.set(viewport.width,viewport.height):renderer.getDrawingBufferSize(size)
+  const scale=viewport?.sceneScale??1
+  const {x,y}=viewport?size.set(Math.round(viewport.width*scale),Math.round(viewport.height*scale)):renderer.getDrawingBufferSize(size)
   const aa=graphics?.aa??(lite?0:4),still=aa===8&&!viewport&&!renderer.xr.isPresenting
   const samples=aa>1&&aa<8?Math.min(renderer.capabilities.maxSamples,aa):0
   uniforms.fxaa.value=aa===1?1:0
@@ -354,6 +369,7 @@ export function sensor(renderer){
    printEV=adapt(printEV??printTarget,printTarget,dt,optics.speed)
    uniforms.filmGain.value=Math.min(camera.userData.maxFilmGain??Infinity,2**printEV*(camera.userData.printScale??1))
   }
+  if(__QA__&&camera.userData.fixedPrint)uniforms.filmGain.value=camera.userData.fixedPrint
   const result=response(ev,optics,peak)
   for(const k in result)uniforms[k].value=result[k]
   uniforms.bloom.value=optics.bloom*(graphics?.bloom===false?0:.76)

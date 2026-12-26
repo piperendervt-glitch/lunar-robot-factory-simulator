@@ -22,7 +22,7 @@ near(size.x,4.4)
 near(size.y,2.64)
 near(size.z,2.62,.001)
 assert.equal(carSpec.seats.length,4)
-near(carSpec.seats[2][2],2.2,.001)
+near(carSpec.seats[2][2],2.47,.001)
 for(const [name,index] of [['EVA',0],['passenger',3]]){
  const rider=vehicle.root.getObjectByName(name)
  const shader={...T.ShaderLib.standard,uniforms:{}}

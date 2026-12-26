@@ -1,6 +1,36 @@
 import * as T from 'three'
 import {axis,halfDoor,travel,diffusers} from './future-airlock-spec.mjs'
 
+// In the excursion the lamp direction frequently opposes the Sun.
+// Apply the yarn's existing grazing factor to each incoming lamp ray
+// separately, before the directional solar term is evaluated. Otherwise
+// a sun-facing test can extinguish all three spotlights on a shaded arm.
+const lit=new WeakSet()
+export function fixtureLight(o){
+ const m=o.material
+ if(!m?.userData?.optical||lit.has(m))return
+ lit.add(m)
+ const compile=m.onBeforeCompile,key=m.customProgramCacheKey
+ m.customProgramCacheKey=()=>key.call(m)+'-fixtures'
+ m.onBeforeCompile=(shader,renderer)=>{
+  compile.call(m,shader,renderer)
+  shader.fragmentShader=shader.fragmentShader
+   .replace('IncidentLight directLight;',`$&
+    vec3 fixtureFlux=vec3(0.);`)
+   .replace(/getSpotLightInfo\( spotLight,[\s\S]*?RE_Direct\( directLight,[^;]+;/,`$&
+    if(vSuit.y>.8){
+     float mu=saturate(dot(normal,directLight.direction));
+     fixtureFlux+=reflectedLight.directDiffuse*mix(2.*mu/(1.+mu),1.,coverage);
+     reflectedLight.directDiffuse=vec3(0.);
+    }`)
+   .replace('weave*=mix(1.,2.*i/(1.+i),lit);',`
+    fixtureFlux*=mix(abs(vSuit.y-.91)<.001?weave*.65:weave,1.,coverage);
+    $&`)
+   .replace('reflectedLight.directDiffuse*=mix(weave,1.,coverage)*facingLight;',
+    '$&\n     reflectedLight.directDiffuse+=fixtureFlux;')
+ }
+}
+
 // The suit's daylight probe has no ceiling. Intersect each reflected
 // direction with the real cylinder, floor and moving door before
 // accepting that probe. This needs no cube camera or extra VR draw.

@@ -59,7 +59,7 @@ export function trail(nodes,start,end){
  const lower=centres.slice(),upper=centres.slice()
  for(const sign of [-1,1]){
   for(let i=sign>0?1:line.length-2;i>=0&&i<line.length;i+=sign){
-   const dz=abs(line[i].s-line[i-sign].s)*.151
+   const dz=abs(line[i].s-line[i-sign].s)*.158
    lower[i]=min(lower[i],lower[i-sign]+dz)
    upper[i]=max(upper[i],upper[i-sign]-dz)
   }

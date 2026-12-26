@@ -1,7 +1,8 @@
 """Run after node build.mjs --qa. No live headset, save or server needed."""
 from pathlib import Path
 from playwright.sync_api import sync_playwright
-import os,time,base64,json
+import os,time,base64,json,io
+from PIL import Image
 
 out=Path('logs/future72')
 out.mkdir(exist_ok=True,parents=True)
@@ -93,6 +94,50 @@ with sync_playwright() as pw:
             p.mouse.up()
             fps=p.evaluate(observe)
             print('Flat stop fps / level',fps,flush=True)
+            # Match the before/after views in both presets. Use the rear
+            # seat and the live clock, including movement and dust.
+            for quality in ('high','photoreal'):
+                for mark in (1,4):
+                    p.evaluate("""async ([level,mark])=>{
+                      const f=lab.future,u=f.u
+                      u.freeze=true
+                      f.seek(mark,9)
+                      if(mark===1){
+                       f.key({code:'Space',preventDefault(){}})
+                       f.advance(58)
+                      }
+                      const car=f.state.car,face=mark===1?f.rideAt(car.s+13):f.plan.hall
+                      u.az=Math.atan2(face.y-car.y,face.x-car.x)-Math.PI/2
+                      u.alt=mark===4?.14:-.06
+                      await f.photo(null,level)
+                      u.freeze=false
+                      await new Promise(done=>setTimeout(done,600))
+                    }""",[quality,mark])
+                    sample=p.evaluate(observe)
+                    print('Rear seat',mark,sample,flush=True)
+                    assert sample['quality']==quality and sample['pixels']==[1920,1080]
+                    assert sample['metres']>0 if mark==1 else sample['metres']==0
+        p.keyboard.press('Escape')
+        p.locator('#home').wait_for()
+        same(p)
+ def terrain(p):
+    # Reopening the same scene and switching materials used to exhaust
+    # fragment samplers. Inspect actual ground pixels, including shadows.
+    for levels in [('photoreal','high','smooth'),('high','photoreal')]:
+        enter(p,4)
+        p.locator('[data-key="future:flat"]').click()
+        for level in levels:
+            result=p.evaluate("""async level=>{
+              const f=lab.future,[x,y,z]=f.seek(4,12).rear
+              const stats=await f.photo({eye:[x,y,z],target:[x-3,y+100,z+10],fov:55},level)
+              const gl=f.view.renderer.getContext()
+              return [gl.getError(),stats.triangles]
+            }""",level)
+            assert result[0]==0,(level,result)
+            picture=Image.open(io.BytesIO(p.screenshot())).convert("L")
+            crop=picture.crop((800,920,1180,1040))
+            lit=sum(crop.histogram()[15:])
+            assert lit>.6*crop.width*crop.height,(level,lit)
         p.keyboard.press('Escape')
         p.locator('#home').wait_for()
         same(p)
@@ -114,23 +159,63 @@ with sync_playwright() as pw:
        gl.bindFramebuffer(gl.READ_FRAMEBUFFER,old)
       }
       wait()
+      // A callback already queued by the simulated compositor still
+      // owns the next frame. Wait until it hands the clock back before
+      // seeking, otherwise step() reuses an expired callback and the
+      // terrain rebuild for a teleport lands in the timed sample.
+      async function pause(){
+       const previous=x.step
+       x.manual=true
+       while(x.step===previous)await new Promise(r=>setTimeout(r,1))
+       wait()
+      }
       const first=performance.now()-start
       const seated=lab.future.state.seated
       x.session.inputSources[1].gamepad.buttons[0].pressed=false
       x.step()
       lab.future.advance(67)
-      wait()
+      x.step();wait()
+      const road=lab.future.state.car.s,az=lab.future.u.az
       const t=performance.now(),frames=lab.future.view.frameCount()
       x.log=[];x.manual=false;x.step()
       await new Promise(r=>setTimeout(r,5500))
-      x.manual=true
+      await pause()
+      const ms=performance.now()-t,moving=lab.future.view.frameCount()-frames
+      const travel=lab.future.state.car.s-road
+      lab.future.seek(4,6)
+      lab.future.u.az=0
+      x.step()
       wait()
-      return {first,seated,frames:lab.future.view.frameCount()-frames,ms:performance.now()-t,size:[x.layer.w,x.layer.h],
+      const stop=performance.now(),count=lab.future.view.frameCount()
+      x.manual=false;x.step()
+      await new Promise(r=>setTimeout(r,5500))
+      await pause()
+      const stopFPS=1000*(lab.future.view.frameCount()-count)/(performance.now()-stop)
+      // The 72 Hz schedule cannot show available headroom. Keep the
+      // paced figures above and measure both views again without a cap.
+      const capacity=[]
+      x.rate=0
+      for(const stop of [false,true]){
+       const f=lab.future
+       if(stop){f.seek(4,6);f.u.az=0}
+       else{f.distance(road);f.u.az=az}
+       x.step();wait()
+       const began=performance.now(),before=f.view.frameCount(),s=f.state.car.s
+       x.manual=false;x.step()
+       await new Promise(r=>setTimeout(r,4500))
+       await pause()
+       const info=f.view.renderer.info.render
+       capacity.push({fps:1000*(f.view.frameCount()-before)/(performance.now()-began),
+        metres:f.state.car.s-s,calls:info.calls,triangles:info.triangles,buffer:[rtPicture.target.width,rtPicture.target.height]})
+      }
+      return {first,seated,road,travel,frames:moving,ms,stopFPS,capacity,size:[x.layer.w,x.layer.h],
        smooth:lab.future.u.graphics.soft===false&&lab.future.u.graphics.density===1&&lab.future.u.graphics.distance===240}
     }""")
     result['fps']=1000*result['frames']/result['ms']
     print('XR',json.dumps(result),flush=True)
     assert result['seated'] and result['smooth']
+    assert result['road']>200 and result['travel']>0
+    assert result['capacity'][0]['metres']>0 and result['capacity'][1]['metres']==0
     clean(p)
     for i in (0,1):
         data=p.evaluate('i=>fakeHeadset.picture(i)',i).split(',')[1]
@@ -140,7 +225,7 @@ with sync_playwright() as pw:
     p.locator('#home').wait_for()
     same(p)
  try:
-    for test in [desktop,headset]:
+    for test in [desktop,headset,terrain]:
         p=open_title()
         test(p)
         p.close()

@@ -545,20 +545,30 @@ export function airlock(spec,kit){
  root.add(...leaves)
  for(const aisle of [false,true]){
   const lens=kit.mesh(()=>lamps(e,r,aisle))
-  lens.material=new T.MeshBasicMaterial({color:new T.Color(aisle?0xfaad64:0xfffcf8).multiplyScalar(SENSOR*(aisle?.069:.48))})
+  lens.material=new T.MeshBasicMaterial({color:new T.Color(aisle?0xfaad64:0xfffcf8).multiplyScalar(SENSOR*(aisle?.069:1.2))})
   lens.castShadow=false
   root.add(lens)
  }
  // Each light represents a pair of downward-facing diffusers, with the
  // effective aperture at the centre of the lens. The edge of its field
  // falls inside the foot of the wall.
- for(let i=-1;i<=1;i++){
-  const light=new T.SpotLight(i?0xfff4e7:0xfffcf8,SENSOR*(i?.35:.49),10,.56,.64,2)
-  light.position.set(i*7.91,i?1.68:-1.68,5.21)
-  light.target.position.set(i*6.3,i?-.56:.56,.15)
+ // Cross-light the rear cargo deck and the driver's shoulders. From
+ // the boarding position the dry-end beam used to land behind us.
+ for(const x of diffusers.stations){
+  const light=new T.SpotLight(0xfffcf6,SENSOR*2.5*(x?.35:.49),12,.59,.71,2)
+  light.position.set(x,x?1.68:-1.68,5.33)
+  light.target.position.set(x<0?-2.82:x>0?5.78:-.35,x?-.35:.48,x<0?.75:x>0?.15:1.14)
   root.add(light,light.target)
  }
- function open(fraction,distance=0){
+ const distant=kit.mesh(()=>{
+  pressureTube(spec,axis,false,true)
+  axial(axis,()=>C(0,0,-e+.144,r-.03,.261,edge,32))
+ },false)
+ distant.visible=false
+ root.add(distant)
+ function open(fraction,distance=0,far=false){
+  hull.visible=!far
+  distant.visible=far
   floor.follow(distance)
   const y=travel*Math.max(0,Math.min(1,fraction))
   leaves[0].position.y=-y

@@ -82,7 +82,7 @@ export function trailStones(i,j){
  for(let sum=-Math.log(1-rnd());sum<mean;sum-=Math.log(1-rnd())){
   const x=i+rnd(),y=j+rnd(),d=(trailMax+rnd()*(trailMin-trailMax))**(-1/SLOPE)/1000
   out.push({trail:true,x,y,d,shape:rnd()*SHAPES|0,turn:2*Math.PI*rnd(),
-   long:.48+.52*rnd(),flat:.22+.79*rnd()**1.35,sunk:.45+.10*rnd(),tone:rnd(),lean:.42*(rnd()-.5)})
+   long:.55+.45*rnd(),flat:.18+.82*rnd()**2.2,sunk:.45+.10*rnd(),tone:rnd(),lean:.28*(rnd()-.5)})
  }
  return out
 }
@@ -106,7 +106,7 @@ function shapes(detail,trail=false){
   const roof=.69+.16*rnd()
   // Broad splinters expose a flatter fracture, while the steeper
   // ridges retain their oblique roof even in silhouette.
-  const tilt=trail?[.09,.32,.63,.85][k%4]:.15
+  const tilt=trail?[.075,.21,.42,.72][k%4]:.15
   cut(tilt*(rnd()-.5),tilt*(rnd()-.5),1,roof)
   cut(0,0,-1,.91)
   for(let i=0;i<sides;i++){
@@ -114,9 +114,9 @@ function shapes(detail,trail=false){
    if(trail){
     // Terminate each ridge on a different inclined fracture. Carry the
     // largest breaks through every level, including the far silhouette.
-    cut(Math.cos(a),Math.sin(a),.025+.24*rnd(),.61+.31*rnd())
+    cut(Math.cos(a),Math.sin(a),.13+.19*rnd(),.67+.29*rnd())
     const b=a+.69*(rnd()-.5)
-    cut(Math.cos(b),Math.sin(b),.29+.69*rnd(),.78+.41*rnd())
+    cut(Math.cos(b),Math.sin(b),.35+.62*rnd(),.82+.39*rnd())
    }else cut(Math.cos(a),Math.sin(a),.3*(rnd()-.46),.69+.23*rnd())
   }
   // Progressively chip the edges without replacing the larger cuts.
@@ -210,7 +210,7 @@ export function stoneMesh(list,height){
   const slope=Math.max(.001,Math.abs(dx),Math.abs(dy))
   const settle=s.trail?Math.min(.96,.4/slope):Math.min(.72,.16/slope)
   const tone=s.trail?.12+.024*s.tone:.065+.106*s.tone*s.tone
-  const warm=(s.trail?.01:.026)*Math.sin(5.7*s.shape),worn=.063+.075*s.sunk
+  const warm=(s.trail?.01:.026)*Math.sin(5.7*s.shape),worn=s.trail?.048:.063+.075*s.sunk
   for(let i=0;i<form.length;i+=9){
    let low=true
    for(let k=0;k<9;k+=3){
@@ -368,10 +368,13 @@ export function stoneField(scene,relief,sunlight,layers){
   const chips=embedded&&!w.cleared&&density>2&&Math.hypot((tile.i+.5)*TILE-eye.x,(tile.j+.5)*TILE-eye.y)<chipReach
   const blocks=tile.candidates??=candidates(tile,w.cleared?trailStones:stonesOf)
   const nearby=chips?blocks.concat(tile.chips??=candidates(tile,chipsOf)):blocks
+  // The wide headset view resolves fewer facets per metre. Keep the
+  // original blocks and fade the smallest angular sizes first.
+  const angle=w.cleared&&density<2?1.36:1
   for(const s of nearby){
    const dx=s.x-eye.x,dy=s.y-eye.y,r2=dx*dx+dy*dy
-   if(!stoneScale(Math.sqrt(r2),s.d,density,chips))continue
-   const z=height(s.x,s.y),d=Math.sqrt(r2+(z-eye.z)**2),scale=stoneScale(d,s.d,density,chips)
+   if(!stoneScale(angle*Math.sqrt(r2),s.d,density,chips))continue
+   const z=height(s.x,s.y),d=angle*Math.sqrt(r2+(z-eye.z)**2),scale=stoneScale(d,s.d,density,chips)
    if(scale<.04)continue
    if(gone(w,s.x,s.y)||covered(w,s.x,s.y))continue
    // A few nearly buried fragments and some exposed splinters, keeping
@@ -434,7 +437,7 @@ export function stoneField(scene,relief,sunlight,layers){
    age=pending.length=0
    key=now
    eye={x:camera.x,y:camera.y,z:camera.z}
-   const reach=density>2?REACH:w.cleared&&density===1?26:.6*REACH
+   const reach=density>2?REACH:w.cleared&&density<2?19:.6*REACH
    const wanted=new Set()
    for(let i=Math.floor((eye.x-reach)/TILE);i<=Math.floor((eye.x+reach)/TILE);i++)for(let j=Math.floor((eye.y-reach)/TILE);j<=Math.floor((eye.y+reach)/TILE);j++){
     const x=Math.max(i*TILE,Math.min(eye.x,(i+1)*TILE)),y=Math.max(j*TILE,Math.min(eye.y,(j+1)*TILE))

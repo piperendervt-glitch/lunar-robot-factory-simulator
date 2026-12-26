@@ -1,0 +1,122 @@
+// Four local projections, shared by both eyes. The broad light pool is
+// integrated once in ground coordinates. Only the obstruction footprints
+// on the four nearest lit patches have to change as the vehicles move.
+import * as T from 'three'
+import {crewAt} from './future-crew.mjs'
+import {SENSOR} from './exposure.mjs'
+import {rideDuration} from './future-ride.mjs'
+import {trainAt} from './future-rail.mjs'
+import {truckAt} from './future-haul.mjs'
+import {roverAt} from './future-machine-spec.mjs'
+const {abs,hypot,cos,sin}=Math
+export function streetlights(plan,kit){
+ const material=kit.terrain,compile=material.onBeforeCompile
+ const cross=plan.lamps[0]
+ const positions=Array.from({length:4},()=>new T.Vector3(1e5,1e5,0))
+ const canvas=document.createElement('canvas')
+ const span=256
+ canvas.width=canvas.height=2*span
+ const ctx=canvas.getContext('2d'),mask=new T.CanvasTexture(canvas)
+ mask.generateMipmaps=mask.flipY=false
+ mask.minFilter=mask.magFilter=T.LinearFilter
+ material.onBeforeCompile=shader=>{
+  compile(shader)
+  Object.assign(shader.uniforms,{streetMask:{value:mask},streetXY:{value:positions}})
+  // The photographic soil fills the fragment sampler budget. Use the
+  // spare channel of the road-distance field and the near grid for shadows.
+  shader.vertexShader='varying float masked; uniform vec3 streetXY[4]; uniform sampler2D streetMask;\n'+shader.vertexShader
+   .replace('#include <fog_vertex>',`$&
+    masked=0.;
+    for(int j=0;j<4;j++){
+     vec2 d=vWorld.xy-streetXY[j].xy;
+     if(dot(d,d)<400.){
+      vec2 uv=(d+20.)/40.;
+      float occ=textureLod(streetMask,.5*(uv+vec2(j%2,j/2)),0.).a;
+      float cover=streetXY[j].z>.5?smoothstep(2.5,13.5,length(d)):smoothstep(5.,20.,length(d));
+      masked+=occ*.627*(1.-cover)/(1.+.0018*dot(d,d));
+     }
+    }`)
+  shader.fragmentShader='varying float masked;\n'+shader.fragmentShader
+   .replace('#include <aomap_fragment>',`$&
+    float flood=max(0.,fieldPower-masked);
+    // Match the low-phase response of the other incident rays on soil.
+    // A narrower pedestrian beam concentrates the same flux.
+    vec2 toCross=vWorld.xy-vec2(${cross.x+cross.aimX}.,${cross.y+cross.aimY}.);
+    float task=1.-smoothstep(2.5,13.5,length(toCross));
+    vec3 viewNormal=normalize(vNormal);
+    float grainGain=2./(1.+abs(dot(viewNormal,normalize(vViewPosition))));
+    reflectedLight.directDiffuse+=material.diffuseColor*vec3(1.012,.998,.978)*(1.+1.56*task)*
+     (grainGain*flood*${(SENSOR*5000/136000*255/160/Math.PI).toFixed(4)});
+
+   `)
+ }
+ const hallLight=kit.baseLighting
+ let close=[],last='',lights=[],maskFrame
+ kit.baseLighting=(eye,t,aim)=>hallLight(eye,t,aim)||kit.street(eye,aim)
+ kit.street=(eye,aim)=>{
+  if(!lights.length)return false
+  // The closest three jobs also use full direct shading on the vehicles.
+  for(let i=0;i<3;i++){
+   const a=lights[i]
+   aim(i,kit.lock,a.x-kit.lock.position.x,a.y-kit.lock.position.y,a.z+12.8-kit.lock.position.z,
+    a.x+(a.aimX||0)-kit.lock.position.x,a.y+(a.aimY||0)-kit.lock.position.y,a.z-kit.lock.position.z,0xfffdfa,a.aimY?9.5:7.4,a.aimY?.48:1.05,31)
+  }
+  return true
+ }
+ function cast(p,w,l,height,a,person=false){
+  const dx=p.x-a.x,dy=p.y-a.y
+  if(abs(dx)>21||abs(dy)>21)return
+  const reach=height/(a.height-height)
+  ctx.save();ctx.translate(dx,dy)
+  ctx.rotate(p.yaw||0)
+  const count=person?10:3
+  for(let i=0;i<=count;i++){
+   const h=reach*i/count,u=1+h
+   const yaw=p.yaw||0
+   const x=h*(dx*cos(yaw)+dy*sin(yaw)),y=h*(dy*cos(yaw)-dx*sin(yaw))
+   if(person){
+    ctx.beginPath();ctx.ellipse(x,y,.32*u,.39*u,0,0,2*Math.PI);ctx.fill()
+   }else ctx.fillRect(x-l*u/2,y-w*u/2,l*u,w*u)
+  }
+  ctx.restore()
+ }
+ return (eye,frame,g)=>{
+  const patch=Math.floor(eye.x/5)+'/'+Math.floor(eye.y/5)
+  if(last!==patch){
+   last=patch;maskFrame=undefined
+   const d=p=>hypot(p.x-eye.x,p.y-eye.y,p.z-eye.z)
+   close=plan.lamps.slice().sort((a,b)=>d(a)-d(b)).slice(0,4)
+   lights=d(close[0])<78?close:[]
+   positions.forEach((p,i)=>{
+    const a=close[i]
+    if(lights.length)p.set(a.x+(a.aimX||0),a.y+(a.aimY||0),+(a===cross))
+    else p.set(1e5,1e5,0)
+   })
+  }
+  if(!lights.length)return
+  // In the headset a train moves 6 cm per mask step, less than half
+  // of a texel. Only quantize the ground projection, never the vehicle.
+  const id=g.tourVR?Math.floor(frame.elapsed*36):undefined
+  if(id!==undefined&&id===maskFrame)return
+  maskFrame=id
+  const t=(id===undefined?frame.elapsed:id/36)-rideDuration(),train=trainAt(plan,t),walk=crewAt(plan,t),van=truckAt(plan,t)
+  ctx.clearRect(0,0,2*span,2*span)
+  for(const [i,a] of lights.entries()){
+   ctx.save()
+   ctx.translate((i%2+.5)*span,((i>>1)+.5)*span)
+   ctx.scale(span/40,span/40)
+   ctx.beginPath();ctx.arc(0,0,20,0,2*Math.PI);ctx.clip()
+   ctx.translate(-(a.aimX||0),-(a.aimY||0))
+   cast(a,1.09,1.21,6.5,a)
+   cast(plan.welder,4.74,3.12,1.95,a)
+   for(const q of walk)cast(q,.6,.55,1.8,a,true)
+   for(const q of frame.column)cast(q,3.6,7,2.61,a)
+   for(const q of train)cast(q,2.68,5.9,2.05,a)
+   for(const q of plan.rovers)cast(q===plan.rovers[0]?roverAt(plan,t):q,4.4,5.9,4.1,a)
+   for(const q of [frame.car,frame.lead])cast(q,2.26,3.7,1.43,a)
+   cast(van,3.2,6.2,3.3,a)
+   ctx.restore()
+  }
+  mask.needsUpdate=true
+ }
+}

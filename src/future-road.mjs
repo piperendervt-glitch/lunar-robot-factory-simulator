@@ -1,16 +1,20 @@
 import * as T from 'three'
 import {residual} from './track-surface.mjs'
 import {clamp} from './physics.mjs'
+import {SENSOR} from './exposure.mjs'
 
 // The pad and the road share one fired surface. The circular passes,
 // centre apron and access gap stay on the original soil triangles at
 // any survey resolution. Pixel integration fades out subpixel joints.
 function landingSurface(plan){
- const [first,next]=plan.pads
+ const [first,...other]=plan.pads
+ const offset=p=>`vWorld.xy-vec2(${p.x.toFixed(3)},${p.y.toFixed(3)})`
  return `
-  vec2 siteXY=vWorld.xy-vec2(${first.x}.,${first.y}.);
-  float spacing=${next.x-first.x}.;
-  siteXY.x-=spacing*clamp(floor(siteXY.x/spacing+.5),0.,${plan.pads.length-1}.);
+  vec2 siteXY=${offset(first)};
+  ${other.map(p=>`{
+   vec2 q=${offset(p)};
+   if(dot(q,q)<dot(siteXY,siteXY))siteXY=q;
+  }`).join('\n')}
   float rSite=length(siteXY);
   float apron=1.-smoothstep(${first.diameter/2}.-pitch,${first.diameter/2}.+pitch,rSite+.21*(rock-.58));
   if(apron>0.){
@@ -225,7 +229,7 @@ export function firedRoad(terrain,plan){
  const roads=plan.roads.filter(line=>line!==plan.route)
  const all=roads.flat(),xs=all.map(q=>q.x),ys=all.map(q=>q.y)
  const x=Math.floor(Math.min(...xs))-12,y=Math.floor(Math.min(...ys))-12
- const w=Math.ceil(Math.max(...xs))-x+12,h=Math.ceil(Math.max(...ys))-y+12
+ const w=Math.ceil(Math.max(...xs,860))-x+12,h=Math.ceil(Math.max(...ys))-y+12
  const data=new Uint8Array(w*h).fill(255)
  for(const line of roads)for(let i=1;i<line.length;i++){
   const a=line[i-1],b=line[i]
@@ -237,19 +241,33 @@ export function firedRoad(terrain,plan){
     data[m]=Math.min(data[m],Math.round(d*32))
    }
  }
- const map=new T.DataTexture(data,w,h,T.RedFormat)
+ const layout=new Uint8Array(2*w*h)
+ for(let i=0;i<data.length;i++)layout[i*2]=data[i]
+ for(const lamp of plan.lamps)for(let v=-20;v<=20;v++)for(let u=-20;u<=20;u++){
+  const i=2*(lamp.x+(lamp.aimX||0)+u-x+(lamp.y+(lamp.aimY||0)+v-y)*w)+1
+  const r=Math.hypot(u,v),t=lamp.aimY?clamp((13.5-r)/11):clamp((20-r)/15)
+  const level=t*t*(3-2*t)/(1+.0018*r*r)
+  layout[i]=Math.min(255,layout[i]+Math.round(160*level))
+ }
+ const map=new T.DataTexture(layout,w,h,T.RGFormat)
+
  map.minFilter=map.magFilter=T.LinearFilter
  map.needsUpdate=true
  const material=terrain.material,apply=material.onBeforeCompile
+ const plume=material.userData.plume={value:new T.Vector2(0,0)}
+ const active=plan.pads[plan.lander.pad]
  material.customProgramCacheKey=()=>'fired-road'
  material.onBeforeCompile=shader=>{
   apply(shader)
   shader.uniforms.routeBed={value:map}
   shader.uniforms.earlyBed={value:early.texture}
-  shader.fragmentShader='uniform sampler2D routeBed,earlyBed;\n'+broadRelief(shader.fragmentShader).replace('bool paved=false;',`
+  shader.uniforms.plume=plume
+  shader.fragmentShader='uniform vec2 plume; uniform sampler2D routeBed,earlyBed;\n'+broadRelief(shader.fragmentShader).replace('bool paved=false;',`
     bool paved=false;
     vec2 chain=(vWorld.xy-vec2(${x-.5},${y-.5}))/vec2(${w}.,${h}.);
-    float dist=texture2D(routeBed,chain).r*7.96875;
+    vec2 lanes=texture2D(routeBed,chain).rg;
+    float fieldPower=lanes.g;
+    float dist=lanes.r*7.96875;
     float rock=texture2D(map,vWorld.xy*.054).r;
     float pitch=max(.01,length(fwidth(vWorld.xy)));
     float margin=min(1.31,.13+.39*pitch);
@@ -261,7 +279,13 @@ export function firedRoad(terrain,plan){
     diffuseColor.rgb*=mix(1.,tone*lane+.18*verge,fade);
     ${landingSurface(plan)}
     ${early.shader}
-   `).replaceAll('1.-.53*tr','(1.-.53*max(tr,compacted))')
+   `).replace('#include <aomap_fragment>',`$&
+    if(apron>0.&&plume.y>0.){
+     vec2 q=vWorld.xy-vec2(${active.x.toFixed(3)},${active.y.toFixed(3)});
+     float beam=1.+dot(q,q)/(plume.x*plume.x);
+     reflectedLight.indirectDiffuse+=vec3(1.,.90,.77)*material.diffuseColor*
+      (${(SENSOR/Math.PI).toFixed(4)}*plume.y*apron)/(beam*beam);
+    }`).replaceAll('1.-.53*tr','(1.-.53*max(tr,compacted))')
     .replace('tone*(.5+.55*loose)','tone*(.5+.55*loose)*(1.-.61*wear)')
     .replace('mapN=normalize(vec3(reliefFade',`grit.xy*=1.-.63*fade;
     float patina=1.-.82*tr;

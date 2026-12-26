@@ -3,7 +3,8 @@
 import * as T from 'three'
 import {box as B,cyl as C,rod as R,group,stock,tilt,along,lathe,mix} from './mesh.mjs'
 import {both,beam,cable,wheel,screw,steel,rim,alloy,dark,seal,foil,safety,white,edge,tau} from './heavy-geometry.mjs'
-import {craneSpec,carrierSpec,paverSpec,headSpec} from './future-machine-spec.mjs'
+import {craneSpec,carrierSpec,paverSpec,headSpec,roverAt} from './future-machine-spec.mjs'
+import {rideDuration} from './future-ride.mjs'
 import {MOON,clamp} from './physics.mjs'
 import {rolling} from './heavy.mjs'
 import {weatherVertices} from './weather-vertices.mjs'
@@ -448,17 +449,19 @@ function batch(root,kit,name,sites,draw){
   }
   return levels[l]
  }
- return (eye,g)=>{
-  let changed=false
+ let first=0
+ return (eye,g,start=0)=>{
+  let changed=start!==first
+  first=start
   const scale=g.density===3?1.3:g.density===2?1:.61
-  for(let i=0;i<sites.length;i++){
+  for(let i=start;i<sites.length;i++){
    const m=sites[i],d=hypot(eye.x-m.x,eye.y-m.y,eye.z-m.z)
    const l=d<32*scale&&g.density>1?2:d<139*scale?1:0
    if(l!==band[i]){band[i]=l;changed=true}
   }
   if(!changed)return
   for(const a of levels)if(a)a.count=0
-  for(let i=0;i<sites.length;i++){
+  for(let i=start;i<sites.length;i++){
    const o=model(band[i])
    o.setMatrixAt(o.count++,poses[i])
   }
@@ -469,6 +472,52 @@ function batch(root,kit,name,sites,draw){
   }
  }
 }
+function roverFleet(root,kit,plan){
+ const sites=plan.rovers,m=sites[0],depth=sink(m)
+ const windows=glazing(kit,sites,sink)
+ const docked=batch(root,kit,'rovers',sites,(l,m)=>{
+  wheels(m,l)
+  cabin(l,m,depth)
+ })
+ const levels=[],pose=new T.Matrix4().makeRotationZ(m.yaw)
+ const unit=new T.Group()
+ unit.name='departingRover'
+ unit.rotation.z=m.yaw
+ root.add(windows,unit)
+ function rollingCabin(l){
+  if(levels[l])return levels[l]
+  const body=kit.mesh(()=>cabin(l,m,depth),l===2)
+  dress(body.geometry,m,l)
+  // All six driven hubs share one tread and turn through s / radius.
+  const tyre=kit.mesh(()=>stock(m.D/2.2,m.b/.8,()=>wheel(l)),l===2)
+  for(const [x,y,z] of m.wheels){
+   const spin=tyre.clone()
+   spin.rotation.order='YXZ'
+   spin.rotation.x=-Math.sign(y)*half
+   spin.position.set(x,y,z)
+   body.add(spin)
+  }
+  unit.add(body)
+  return levels[l]=body
+ }
+ return (eye,frame,g)=>{
+  const p=roverAt(plan,(frame.elapsed??rideDuration())-rideDuration())
+  unit.visible=p.s>0
+  docked(eye,g,+unit.visible)
+  if(unit.position.y!==p.y){
+   unit.position.set(p.x,p.y,p.z-depth)
+   windows.setMatrixAt(0,pose.setPosition(unit.position))
+   windows.instanceMatrix.needsUpdate=true
+   windows.computeBoundingSphere()
+  }
+  if(!unit.visible)return
+  const scale=g.density===3?1.3:g.density===2?1:.61
+  const d=hypot(eye.x-p.x,eye.y-p.y,eye.z-p.z)
+  const body=rollingCabin(d<32*scale&&g.density>1?2:d<139*scale?1:0)
+  for(const model of levels)if(model)model.visible=model===body
+  for(const hub of body.children)hub.rotation.y=2*p.s/m.D
+ }
+}
 export function machines(plan,kit){
  const root=new T.Group(),update=[]
  root.name='machines'
@@ -477,13 +526,7 @@ export function machines(plan,kit){
  bank('carriers',plan.carriers,(l,m)=>carrier(1,l,m))
  bank('pavers',plan.pavers,paver)
  bank('heads',plan.heads.filter(q=>q.onArm==null),sinterHead)
- if(plan.rovers.length){
-  bank('rovers',plan.rovers,(l,m)=>{
-   wheels(m,l)
-   cabin(l,m,sink(m))
-  })
-  root.add(glazing(kit,plan.rovers,sink))
- }
+ const rovers=plan.rovers.length?roverFleet(root,kit,plan):null
  const hoists=[]
  for(const m of plan.cranes)if(m.target){
   const {reach,tip}=hoist(m,0),target=m.target
@@ -511,6 +554,7 @@ export function machines(plan,kit){
  }
  return {root,update(eye,frame,g){
   for(const apply of update)apply(eye,g)
+  rovers?.(eye,frame,g)
   for(const apply of hoists)apply(frame.time)
  }}
 }

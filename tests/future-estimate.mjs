@@ -1,0 +1,154 @@
+import assert from 'node:assert/strict'
+import {plan as p,futureGround} from '../src/future-plan.mjs'
+import {ground} from '../src/terrain.mjs'
+import {surveyRadius} from '../src/lola.mjs'
+import {rideState} from '../src/future-ride.mjs'
+import {earthSurvey} from './future-earth.mjs'
+import {estimate} from '../src/future-estimate.mjs'
+
+const {abs,hypot,atan,max,min,PI}=Math
+const near=(a,b,tol=.001)=>assert.ok(abs(a-b)<tol,`${a} vs ${b}`)
+function padSlope(x,y,surface=ground){
+ let peak=0,sum=0,n=0,z=0
+ for(let i=-60;i<=60;i+=2)for(let j=-60;j<=60;j+=2){
+  if(i*i+j*j>3600)continue
+  const a=x+i,b=y+j
+  const d=atan(hypot(surface(a+1,b)-surface(a-1,b),surface(a,b+1)-surface(a,b-1))/2)*180/PI
+  peak=max(peak,d);sum+=d;n++;z+=surface(a,b)
+ }
+ return {x,y,peak,mean:sum/n,level:z/n}
+}
+const slopes=p.pads.map(({x,y},i)=>{
+ const before=padSlope(x,y)
+ if(i!==p.lander.pad)assert.ok(before.mean<=5)
+ near(padSlope(x,y,futureGround).peak,0)
+ return before
+})
+if(process.argv.includes('--search')){
+ const {hall,stop}=p
+ // Require every sample inside the 120 m disk to be within five
+ // degrees. Test the rim first to reject steep ground early.
+ const offsets=[],limit=(2*Math.tan(5*PI/180))**2
+ for(let i=-60;i<=60;i+=2)for(let j=-60;j<=60;j+=2){
+  if(i*i+j*j<=3600)offsets.push([i,j])
+ }
+ offsets.sort(([a,b],[c,d])=>c*c+d*d-a*a-b*b)
+ function gentle(x,y){
+  for(const [i,j] of offsets){
+   const a=x+i,b=y+j
+   if((ground(a-1,b)-ground(a+1,b))**2+(ground(a,b-1)-ground(a,b+1))**2>limit)return false
+  }
+  return true
+ }
+ const north=[],front=[]
+ let remoteCount=0,frontCount=0
+ for(let i=-2120;i<=2120;i+=2)for(let j=0;j<=3000;j+=2){
+  const x=hall.x+i,y=hall.y+j,d=i*i+j*j
+  if(i<0&&stop.x-x<=y-stop.y&&d>=600**2&&d<=800**2){
+   frontCount++
+   if(gentle(x,y))front.push({x,y})
+  }
+  // Keep the full 82 m radius inside the unblended 20 m elevation grid.
+  if(abs(i)>j||d<2000**2||d>3000**2||surveyRadius(x,y)>2790-82)continue
+  remoteCount++
+  if(gentle(x,y))north.push({x,y})
+ }
+ console.log('Five-degree limit on a two-metre grid',{frontCount,front,remoteCount,north})
+ assert.equal(front.length,0)
+ assert.ok(north.length)
+ for(const a of north){
+  assert.ok(p.towers.some(t=>hypot(t.x-a.x,t.y-a.y)<60))
+  assert.ok(p.roads.some(line=>line.some(t=>hypot(t.x-a.x,t.y-a.y)<60)))
+ }
+ const [sx,sy,sz]=rideState(p.car,4).frame.rear
+ // Compare alternative sites against the same permanent buildings.
+ // Return the elevation required at the target, in metres above the
+ // proposed apron. The local berm and movable equipment are excluded.
+ const roofs=[hall,...p.homes,...p.greenhouses]
+ function obstruction(x,y,z){
+  let height=0
+  for(const o of roofs){
+   if(o.x<sx&&o.x+o.radius<x)continue
+   for(let b=-o.length/2;b<=o.length/2;b+=.5){
+    const u=(o.y+b-sy)/(y-sy)
+    if(u<=0||u>=1)continue
+    const a=sx+(x-sx)*u-o.x,end=max(0,abs(b)-o.length/2+o.radius)
+    const r=o.radius**2-a*a-end*end
+    if(r<0)continue
+    height=max(height,sz+(o.z+o.wall+Math.sqrt(r)-sz)/u-z)
+   }
+  }
+  return height
+ }
+ const pad=p.pads[p.lander.pad],bias=pad.z-slopes[p.lander.pad].level
+ function compare({x,y,mean,level}){
+  const z=level+bias
+  const approach=obstruction(x,y,z),parked=obstruction(x+p.lander.x-pad.x,y,z)
+  const angle=atan((sx-x)/(y-sy))*180/PI
+  return {x,y,z,angle,mean,approach,parked}
+ }
+ const choices=[]
+ // Candidate centres on a 10 m grid west of the hall, within 45° of north.
+ for(let x=hall.x-800;x<hall.x;x+=10)for(let y=hall.y;y<=hall.y+800;y+=10){
+  const d=hypot(x-hall.x,y-hall.y)
+  if(d<600||d>800||stop.x-x>y-stop.y)continue
+  choices.push(compare(padSlope(x,y)))
+ }
+ choices.sort((a,b)=>a.mean-b.mean)
+ const options=choices.filter(a=>abs(a.x-p.driver.x)>pad.bermRadius+8&&
+  p.towers.slice(0,200).every(t=>hypot(t.x-a.x,t.y-a.y)>pad.bermRadius+10)&&
+  hypot(a.x-p.tanks.x,a.y-p.tanks.y)>150+pad.bermRadius+20)
+ const near=options.find(a=>a.approach<p.lander.height&&a.parked<p.lander.height)
+ const clear=options.find(a=>a.approach===0&&a.parked===0)
+ console.log('North-west candidates',{total:choices.length,flat:choices.filter(a=>a.mean<=5).length,
+  best:choices[0],near,clear,chosen:compare(slopes[p.lander.pad])})
+}
+const earth=earthSurvey()
+const run=estimate(p,earth)
+const {costs,haul,months,budget,required}=run
+const {base,total}=costs
+const last=months.at(-1)
+const increase={}
+for(const k of ['metal','imports','baked','energy'])increase[k]=100*(total[k]/base[k]-1)
+console.log('Survey and monthly estimate',JSON.stringify({slopes,earth,base,total,extra:costs.extra,
+ length:costs.length,track:costs.track,increase,haul,required,daily:run.daily,last}))
+near(earth.cut,earth.fill,1)
+near(earth.moved,min(earth.cut,earth.fill))
+assert.ok(earth.tonnes>0&&earth.tonnes<=1500000)
+assert.ok(earth.distance>0&&earth.distance<=300)
+near(base.metal,4718.5,.1);near(base.imports,697.8,.1);near(base.energy,167330,1)
+near(costs.shellSteel,.595,.001)
+near(haul.gross,180);near(haul.payload,120)
+near(haul.traction,14.616);assert.ok(haul.resistance<haul.traction)
+assert.ok(haul.resistance+haul.gross*.016<haul.traction)
+near(20+60*last.home+171.5*last.farm+total.kW,3387)
+assert.ok(required.diggers<=p.excavators.length&&required.carriers<=p.carriers.length)
+assert.equal(required.trains,1)
+assert.ok(required.trips<=haul.trips)
+assert.ok(run.complete)
+assert.equal(last.t,138)
+assert.equal(last.home*8,96)
+assert.equal(last.farm,8)
+for(const id of new Set(costs.items.map(a=>a.id)))assert.equal(last[id],costs.items.filter(a=>a.id===id).length)
+near(last.delivered,haul.soil)
+near(last.smelted,budget.metal)
+near(last.metal,0)
+let prev={tower:4,home:0,farm:0,digger:1,carrier:1},food=0,industry=0
+for(const m of months){
+ const people=(prev.home||0)*8
+ food+=people*((prev.farm||0)*12<people?1:.5)/12
+ const day=m.moved/(365.25/12)
+ assert.ok(day<=prev.digger*haul.digger+.001)
+ assert.ok(day<=prev.carrier*haul.carrier+.001)
+ if(prev.line)assert.ok(day<=haul.trips*haul.payload+.001)
+ for(const key of ['metal','imports','moved','free'])assert.ok(m[key]>=-1e-7)
+ industry+=(m.power-m.use)*.7305-m.free
+ prev=m
+}
+near(last.supply,budget.imports+last.imports+food)
+// The time model melts all the tower metal. The old comparative bill gave
+// a 30% discount to that operation. Reconcile both calculations explicitly.
+near(industry,budget.energy+(last.tower-4)*.3*2.2*5.4/.129/3.6+haul.digMWh)
+const slow=estimate(p,{...earth,distance:earth.distance*5})
+assert.ok(slow.haul.digger<haul.digger&&slow.months[35].delivered<months[35].delivered)
+console.log('PASS future estimate')

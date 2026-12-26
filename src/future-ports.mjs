@@ -144,6 +144,14 @@ export function hallDoor(p){
 // A free-standing runway keeps the bridge loads off the sintered vault.
 const runway=14.41,track=16.352
 function hallRails(p){
+ for(const s of both){
+  B(s*6.36,-18,10.59,.817,60,.339,steel)
+  for(let y=-46;y<=10;y+=7){
+   B(s*6.36,y,10.451,.848,3.315,.241,dark)
+   const h=14.45+Math.min(11,Math.max(0,46+y)*.66)
+   C(s*6.36,y,(h+10.59)/2,.062,h-10.59,edge,6)
+  }
+ }
  const end=p.length/2-p.radius
  for(const s of both){
   const x=runway*s
@@ -331,6 +339,10 @@ function growLight(){
 }
 function strips(p){
  for(const s of both){
+  for(const y of [-46,-39,-32,-25,-18,-11,-4,3,10]){
+   B(s*6.36,y,10.272,.643,2.994,.19,'ffffff')
+   B(s*6.36,y-1.482,10.272,.646,.052,.31,'ffffff')
+  }
   for(const a of [3.462,7.251])B(s*a,-p.length/2-1.973,p.opening.height-.392,2.663,.652,.091,'ffffff')
   for(let j=-5;j<=5;j++){
    const y=.179*(p.length/2-p.radius)*j
@@ -431,7 +443,7 @@ function maintenance(samples){
 // Each footlight is clamped to a lower chord of the working boom. Use
 // the same end pin and paid-out line as the lifting model. The camera
 // only assigns the three close-range light slots, never the fixtures.
-function lighting(plan,root,hall,mesh){
+function lighting(plan,root,hall,mesh,kit){
  const cranes=plan.cranes.filter(c=>c.target)
  const work=plan.homes.find(p=>p.building)
  const fixtures=[]
@@ -450,11 +462,17 @@ function lighting(plan,root,hall,mesh){
  }
  return (eye,t,aim)=>{
   const d=eye.distanceTo(hall.position)
+  if(d>=116&&d<194&&kit.street){
+   // Keep the inspection bay lit through the open door from the stop.
+   kit.street(eye,aim)
+   aim(1,hall,-4,-46,10.09,1,-37,1.3,0xffeccb,48,1.13,28)
+   return true
+  }
   if(d<116){
    const f=Math.min(1,(116-d)/26)
    const y=-7.768+7.63*Math.sin(.099*t)
    const pitch=.179*(plan.hall.length/2-plan.hall.radius)
-   aim(0,hall,-runway,-pitch*5,14.849,3,-15,3.7,0xffeed7,81*f,1.055,43)
+   aim(0,hall,-4,-46,10.09,1,-37,1.3,0xffeccb,48,1.13,28)
    aim(1,hall,runway,-pitch,14.849,-3,5,4.6,0xffe9cc,70*f,1.071,42)
    aim(2,hall,5.06,y+1.67,track-.036,-2.5,y,4.6,0xcce5ff,38*f,.913,33)
    return true
@@ -477,7 +495,7 @@ function lighting(plan,root,hall,mesh){
 export function ports(plan,kit){
  const root=new T.Group(),p=plan.hall,hall=frame(root,p,'hallFittings')
  const mesh=surfaces(kit),end=-p.length/2
- kit.baseLighting=lighting(plan,root,hall,mesh)
+ kit.baseLighting=lighting(plan,root,hall,mesh,kit)
  const rooms=fittings(root,plan,mesh)
  const door=add(hall,mesh(()=>hallDoor(p),true),0,end)
  door.name='hallDoor'
@@ -499,13 +517,7 @@ export function ports(plan,kit){
    B(s*(p.opening.width/2-.231),end-2.882,h,.238,.217,.712,'ffffff')
  },false,0xff8124,.51))
  const inspector=suitModel({far:true})
- const team=[
-  add(hall,inspector,8.361,end-3.612,-.015,.432),
-  add(hall,inspector.clone(),-7.772,-25,-.015,-.53),
-  add(hall,inspector.clone(),5.64,-15.23,-.015,1.03),
-  add(hall,inspector.clone(),15.59,-9.732,5.692,tau/4),
-  add(hall,inspector.clone(),-13.291,end-.734,-.015,-1.24)
- ]
+ const team=plan.teams.hall.map(q=>add(hall,inspector.clone(),...q))
  const observer=new T.Vector3()
  function update(eye,frame,g){
   rooms(eye,g)
@@ -516,7 +528,8 @@ export function ports(plan,kit){
   load.rotation.x=7.63*w*w/(MOON.g-drop*w*w)*(Math.sin(w*t)-w/w0*Math.sin(w0*t))
   const d=eye.distanceTo(hall.position)
   inside.visible=bridge.visible=load.visible=d<(g.density?536:211)
-  floor.visible=cargo.visible=d<(g.density?217:121)
+  floor.visible=d<(g.density?217:121)
+  cargo.visible=d<(g.tourVR?91:g.density?217:121)
   tender.visible=d<90
   for(const o of team){
    observer.addVectors(hall.position,o.position)

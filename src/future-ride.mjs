@@ -85,13 +85,20 @@ export function traffic(t){
  const column=returning.map((home,i)=>convoyMember(home,i,t-rideDuration()+110))
  return {lead,heavy:column[0],column}
 }
-export function emitters({lead,heavy},spec){
+export function rideCar(t){
+ const car=suspension(travel(t))
+ car.v=speed*clamp(Math.min(t,rideDuration()-t)/4)
+ return car
+}
+export function emitters({lead,heavy,car},spec){
  const out=[]
  function pair(p,source,a,b){
-  if(!p.v)return
+  if(!p?.v)return
   if(p.wheels){
    for(let i=0;i<spec.wheels.length;i++)if(spec.wheels[i][0]<0){
     const {x,y,z,c,s,side}=p.wheels[i]
+    // The pressure vessel floor is steel, right up to the outer sill.
+    if(p.s<plan.airlock.length&&x<=plan.airlock.x+plan.airlock.length/2)continue
     out.push({x,y,z,c,s,side,source,v:p.v})
    }
    return
@@ -103,6 +110,7 @@ export function emitters({lead,heavy},spec){
  }
  pair(lead,'lead',...spec.wheels.at(-1))
  pair(heavy,'heavy',EXCAVATOR.axle,EXCAVATOR.track)
+ pair(car,'car',...spec.wheels.at(-1))
  return out
 }
 export function rideState(spec,mark=1){
@@ -111,7 +119,7 @@ export function rideState(spec,mark=1){
  const frame={time:0,door:0,car:null,driver:null,rear:null,dust:[],seated,stopped:false}
  function advance(dt){
   clock+=dt
-  const t=start===null?0:Math.max(0,clock-start),s=travel(t),p=suspension(s)
+  const t=start===null?0:Math.max(0,clock-start),p=rideCar(t)
   const at=localFrame(p)
   const seat=i=>Object.values(at(...seatedEye(spec,p,i)))
   Object.assign(frame,traffic(t),{time:clock,elapsed:t,door:ease((clock-2)/5),car:p,driver:seat(0),rear:seat(2),

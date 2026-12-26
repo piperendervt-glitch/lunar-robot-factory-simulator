@@ -4,7 +4,8 @@ import {pack} from '../src/assemblies.mjs'
 import {plan,futureGround} from '../src/future-plan.mjs'
 import {hoist,machines} from '../src/future-machines.mjs'
 import {digger} from '../src/future-digger.mjs'
-import {traffic,heavyTravel} from '../src/future-ride.mjs'
+import {traffic,heavyTravel,rideDuration} from '../src/future-ride.mjs'
+import {roverAt} from '../src/future-machine-spec.mjs'
 import {rolling} from '../src/heavy.mjs'
 
 const near=(a,b,d=1e-5)=>assert.ok(Math.abs(a-b)<d,a+' vs '+b)
@@ -77,6 +78,30 @@ for(const eye of [plan.stop,plan.cranes[0],plan.rovers[1],plan.pavers[0],plan.ca
   }
  })
  for(const k of types)assert.equal(seen[k].size,plan[k].length,k)
+}
+// One of the six cabins drives clear of its dock. Keep its glass,
+// hubs and rolling distance together through both detail changes.
+const dock=plan.rovers[0],unit=rig.root.getObjectByName('departingRover')
+const glass=rig.root.getObjectByName('windshields'),panel=new T.Matrix4()
+for(const [t,d] of [[8,0],[12,1.8],[16,3.6],[30,3.6],[34,1.8],[38,0],[84,1.8]]){
+ const p=roverAt(plan,t)
+ near(p.s,d)
+ near(p.y,dock.y-d)
+ rig.update(t===12?dock:plan.stop,{time:t,elapsed:t+rideDuration()},{density:t===30?1:3})
+ assert.equal(unit.visible,d>0)
+ let parked=0
+ rig.root.traverseVisible(o=>{if(o.name==='rovers')parked+=o.count})
+ assert.equal(parked+Number(unit.visible),plan.rovers.length)
+ glass.getMatrixAt(0,panel)
+ near(panel.elements[13],p.y,.00015)
+ if(unit.visible){
+  const body=unit.children.find(o=>o.visible)
+  assert.equal(body.children.length,6)
+  for(const hub of body.children){
+   near(hub.rotation.y*dock.D/2,d)
+   near(futureGround(p.x+hub.position.y,p.y-hub.position.x),p.z)
+  }
+ }
 }
 const hut=plan.homes.find(q=>q.building),held=rig.root.getObjectByName('suspendedTile')
 for(let i=0;i<=440;i++){
