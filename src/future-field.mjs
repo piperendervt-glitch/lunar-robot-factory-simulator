@@ -4,7 +4,7 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {solarBox} from './future-batches.mjs'
-import {box as B,cyl as C,rod as R,group,tilt,stock,lathe} from './mesh.mjs'
+import {box as B,cyl as C,rod as R,group,tilt,lathe} from './mesh.mjs'
 import {MOON,clamp} from './physics.mjs'
 import {SENSOR} from './exposure.mjs'
 import {brokenBed} from './earth-surface.mjs'
@@ -13,9 +13,10 @@ import {solarSkin,arrayBraces} from './future-solar.mjs'
 import {tower,chassis} from './park-geometry.mjs'
 import {guideway,loadingBay} from './driver-view.mjs'
 import {driverAxis} from './driver-profile.mjs'
-import * as ship from './hardware.mjs'
+import {cargoLander,unloading,ENGINES} from './cargo-lander.mjs'
+export {cargoLander}
 import {lunarSky} from './future-sky.mjs'
-import {flight,hoist,arrivalLead,plumeLight} from './future-flight.mjs'
+import {flight,arrivalLead,plumeLight} from './future-flight.mjs'
 import {padMarkers,rimLight,taxiLight,taxi,landingFlood} from './future-lighting.mjs'
 import {rideDuration} from './future-ride.mjs'
 import {beacons,depot,tug} from './future-depot.mjs'
@@ -178,66 +179,6 @@ export function berm(p,material,fine=false){
  const object=new T.Mesh(g,material)
  object.receiveShadow=object.castShadow=true
  return object
-}
-
-// Reuse the deployed gameplay supply pallet, its two pods, eight fitted
-// legs, two aft jacks and cargo hoist. Local +Y is the unloading lane.
-export function cargoLander(p,kit,fine=false,approach=false){
- const m=kit.mesh(()=>{
-  ship.shipletDeck()
-  for(const side of both){
-   group([1.02*side,.25,0],0,()=>{
-    ship.shiplet()
-    for(let i=0;i<4;i++)group([0,0,0],i*PI/2,()=>{
-     tilt([0,.56,.55],-2.41,()=>ship.shipletLeg(i))
-    })
-   },.59)
-   group([.946*side,-.807,.41],0,()=>stock(1,.41,ship.shipletJack))
-  }
-  // Seat the underside of the tip on the fired surface.
-  const h=.6-.0955*cos(Math.atan(.255)),stretch=hypot(2,h)/2
-  tilt([0,.75,.6],approach?0:-PI/2-Math.atan(h/2),()=>stock(1,stretch,()=>{
-   tilt([0,0,0],PI/2,ship.shipletRamp)
-  }))
-  C(0,-1.29,2.688,.064,.179,'bdc4c8',8)
-  if(approach){
-   group([0,-1.29,2.68],0,ship.cargoJib)
-   group([0,-.335,.608],0,container)
-  }
- },fine)
- m.scale.setScalar(p.scale)
- m.rotation.z=p.yaw
- return m
-}
-
-function container(){
- B(0,0,.199,.49,.46,.395,'dcdcd8',.024,.017)
- for(const s of both){
-  B(.17*s,0,.201,.043,.472,.401,'989491')
-  B(0,.231*s,.104,.446,.009,.04,'bc8260')
-  B(.086*s,0,.431,.092,.122,.069,'586574',.012)
- }
- B(0,0,.416,.277,.124,.04,'bc8260',.012)
-}
-
-function unloading(apron,p,origin,kit){
- const crane=add(apron,'unloading')
- crane.scale.setScalar(origin.scale)
- crane.rotation.z=origin.yaw
- crane.position.set(origin.x-p.x,origin.y-p.y,0)
- const boom=add(crane,'cargo-jib',kit.mesh(ship.cargoJib,false))
- boom.position.set(0,-1.29,2.68)
- const line=add(boom,'winch',kit.mesh(ship.cargoLine,false))
- const crate=add(boom,'pallet',kit.mesh(container,false))
- line.position.set(0,.955,-.08)
- const stand=add(crane,'skid',kit.mesh(()=>B(0,-2.245,.007,.694,.692,.014,'989491'),false))
- stand.castShadow=false
- return t=>{
-  const state=hoist(t)
-  boom.rotation.z=state.angle
-  line.scale.z=state.payout
-  crate.position.set(0,.955,state.z-2.68)
- }
 }
 
 // Only the unpaved rim can shed fines. Resolve each narrow fan as
@@ -405,8 +346,10 @@ function landingField(parent,plan,kit){
  const {p,group:apron}=list[origin.pad]
  const floods=floodRacks(apron,p,kit)
  lander.position.set(origin.x,origin.y,origin.z)
+ kit.landingPad=p
  const hull=add(lander,'supply',cargoLander(origin,kit))
  const truck=tug(apron,kit)
+ truck.cart.position.x=origin.x-p.x
  const unload=unloading(apron,p,origin,kit)
  const spray=rimDust(apron,p,kit.grains)
  const approach=add(apron,'approach')
@@ -414,8 +357,7 @@ function landingField(parent,plan,kit){
  const engines=add(approach,'engines')
  const glow=new T.MeshBasicMaterial({color:new T.Color(1,.945,.86).multiplyScalar(.47*SENSOR)})
  const spots=add(engines,'throats',kit.mesh(()=>{
-  C(0,0,.651,1.116,.109,'f2f0e6')
-  for(const side of both)C(side*1.02*origin.scale,.25*origin.scale,.37,.54,.094,'f2f0e6')
+  for(const [x,y,z] of ENGINES)C(x,y,z+.05,.67,.09,'f2f0e6')
  },false))
  spots.material=glow
  spots.castShadow=false
@@ -445,10 +387,9 @@ function landingField(parent,plan,kit){
  // A closed volume with front faces only evaluates each line of sight
  // once, even when the observer sees the nozzle nearly end-on.
  const plume=new T.CylinderGeometry(1.1,16,24,32).rotateX(PI/2).translate(0,0,-12)
- for(const side of [-1,0,1]){
+ for(const nozzle of ENGINES){
   const stream=add(engines,'exhaust',new T.Mesh(plume,jet))
-  stream.position.set(side*1.02*origin.scale,side?.25*origin.scale:0,side?.37:.65)
-  if(side)stream.scale.setScalar(.56)
+  stream.position.fromArray(nozzle)
  }
  let detailed,nearShip
  return (eye,g,focus,time)=>{
@@ -464,13 +405,13 @@ function landingField(parent,plan,kit){
   floods.visible=distance(p,eye)<520
   const state=flight(time)
   approach.position.z=state.height
-  truck.move(state.truckY,distance(p,eye))
-  unload(time)
+  truck.move(-state.truckY,distance(p,eye))
   spray(state)
   engines.visible=!!state.thrust
   const {spread,lux}=plumeLight(state)
   kit.terrain.userData.plume?.value.set(spread,lux/136000)
   const close=g.density>0&&distance(origin,eye)<(detailed?.visible?174:144)
+  unload(time,close)
   hull.visible=!close
   if(close&&!detailed)detailed=add(lander,'supply-detail',cargoLander(origin,kit,true))
   if(detailed)detailed.visible=close
@@ -478,6 +419,8 @@ function landingField(parent,plan,kit){
   ship.visible=!high
   if(high&&!nearShip)nearShip=add(approach,'approach-detail',cargoLander(origin,kit,true,true))
   if(nearShip)nearShip.visible=high
+  const active=high?nearShip:ship
+  active.userData.flight(state.t,state.height)
  }
 }
 
