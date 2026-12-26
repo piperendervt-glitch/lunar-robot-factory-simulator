@@ -4,30 +4,66 @@ import * as T from 'three'
 import {pack} from './assemblies.mjs'
 import {withDetail} from './mesh.mjs'
 
-export const chalk='e8e7e1',piping='c5c4bd',ivory='f0eee6',alloy='a7afb2',seal='36383f',slate='484953',red='a31b28'
+export const chalk='dddfde',piping='c5c4bd',ivory='f0eee6',alloy='a7afb2',seal='36383f'
 const {sin,cos,PI}=Math,turn=2*PI
 export const rad=PI/180
-export const rigid=(kind,fn)=>[kind,withDetail(()=>pack(fn))]
+export function rigid(kind,fn){
+ const g=withDetail(()=>pack(fn))
+ if(kind==='paint'){
+  // Identify the exposed chamfers while still in the box's frame.
+  // Adjacent broad planes keep the original enamel.
+  const n=g.attributes.normal,edge=new Uint8Array(n.count)
+  for(let i=0;i<n.count;i++){
+   if(Math.max(Math.abs(n.getX(i)),Math.abs(n.getY(i)),Math.abs(n.getZ(i)))<.985)edge[i]=1
+  }
+  g.userData.worn=edge
+ }
+ return [kind,g]
+}
 
 // Closed rows share the first vertex across the cut. Split the rows
 // explicitly at hard creases instead of welding unrelated pieces.
-export function patch(kind,tint,n,m,point,wrap=false){
- const pos=[],index=[],colour=[],w=wrap?n:n+1,c=new T.Color('#'+tint)
+export function patch(kind,tint,n,m,point,wrap=false,cap){
+ const pos=[],index=[],colour=[],normals=[],w=wrap?n:n+1,c=new T.Color('#'+tint)
  for(let j=0;j<=m;j++)for(let i=0;i<w;i++){
-  const [x,y,z,light=1]=point(i/n,j/m,j)
+  const [x,y,z,light=1,normal]=point(i/n,j/m,j)
   pos.push(x,y,z)
+  if(normal)normals.push(...normal)
   colour.push(c.r*light,c.g*light,c.b*light)
   if(j<m&&i<n){
    const a=j*w+i,b=j*w+(i+1)%w
    index.push(a,b,b+w,a,b+w,a+w)
   }
  }
+ if(cap==='start'||cap==='both')sealEnd(pos,colour,index,n,0)
+ if(cap==='end'||cap==='both')sealEnd(pos,colour,index,n,m*w)
  const g=new T.BufferGeometry()
  g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
  g.setAttribute('color',new T.Float32BufferAttribute(colour,3))
  g.setIndex(index)
- g.computeVertexNormals()
+ // Thin sewn features carry the supporting panel's interpolated normal.
+ if(normals.length)g.setAttribute('normal',new T.Float32BufferAttribute(normals,3))
+ else g.computeVertexNormals()
  return [kind,g.toNonIndexed()]
+}
+
+// Close a convex terminal course with a fan, never by collapsing a
+// complete row of quads at its pole. Keep the return normal separate.
+export function sealEnd(pos,colour,index,n,first){
+ const centre=pos.length/3
+ for(const data of [pos,colour]){
+  data.push(0,0,0)
+  for(let i=0;i<n;i++)for(let k=0;k<3;k++){
+   const d=data[3*(first+i)+k]
+   data.push(d)
+   data[3*centre+k]+=d/n
+  }
+ }
+ for(let i=0;i<n;i++){
+  const a=centre+1+i,b=centre+1+(i+1)%n
+  if(first===0)index.push(centre,b,a)
+  else index.push(centre,a,b)
+ }
 }
 
 // A signed power gives a soft transition from oval cloth to the
@@ -41,93 +77,12 @@ export function section(kind,tint,n,rows,p=1,adjust){
  },true)
 }
 
-// A tuck has a narrow valley and a broader lip on the unloaded side.
-// Its centre line can terminate at a seam rather than circling the limb.
-export function tuck(t){
- return .64*Math.exp(-.52*(t-1.47)**2)-Math.exp(-t*t)
-}
-const fade=t=>Math.exp(-t*t)
-export function sleeve(far,side,start,end,r0,r1,part){
- const arm=part==='arm',shin=part==='shin',thigh=part==='thigh'
- const rows=far?4:arm?26:38,n=far?10:32
- function at(a,v){
-  const sn=sin(a),cs=cos(a),x=cs*side
-  // Ease the last part of the thigh panel into the canted hip race.
-  // Keep all rows level through the lower bearing and the role tape.
-  const rise=thigh?Math.max(0,(v-.69)/.31):0
-  const z=start+(end-start)*v+.058*x*rise
-  // The arm bends forward and inwards. The leg compresses behind
-  // the knee. Measure along the grain from the flexure towards the cuff.
-  const y=arm?.8*sn-.6*x:-sn,t=shin?1-v:v
-  const slack=(1+y)*.5,edge=sin(PI*v)
-  const bias=x*(arm?-.11:.12)+.042*y
-  const bunch=slack**1.45
-  let r=r0+(r1-r0)*v+.003*edge,light=.96
-  if(!far){
-   const fold=
-    .0073*bunch*tuck((t-.22+bias)/.058)+
-    .0074*slack*fade((x-.45)/.94)*tuck((t-.405-.09*x+.071*y)/.048)+
-    .0055*bunch*tuck((t-.53+.085*x+.056*y)/.068)+
-    .0051*(1-.67*slack)*fade((x+.25)/1.05)*tuck((t-.36+.146*x-.03*y)/.053)+
-    (shin?.0059*fade((y+.24)/.90)*tuck((.826+.126*x+.052*y-t)/.056)
-      +.0039*fade((x-.62)/.61)*tuck((t-.657+.14*x-.102*y)/.054):
-     .0047*fade((y-.23)/.95)*tuck((t-.76-.098*x-.07*y)/.071))
-   // Narrow radial gathers pulled out of the fixed hems. Ease the
-   // fullness into the clamp before either lip of the race.
-   const gather=.0023*sin(7*a+2*t)*cos(3*a-3*t)*(.42+fade((t-.8)/.19))
-   const ease=1-(2*v-1)**8
-   const dr=ease*(fold+gather)
-   r+=dr
-   light+=Math.max(-.45,Math.min(.07,dr*78))-.11*(2*v-1)**8
-   if(arm)r-=(.007+.009*bunch)*(1-v)**2
-   if(thigh){
-    const drag=fade((x-.76)/.64)*tuck((rise-.64-.21*sn)/.135)
-    r+=.0039*drag-.006*fade((z+.154)/.027)
-    light+=.23*drag
-   }
-  }
-  return [r*cs,r*sn,z,light]
- }
- // Cut the seam and the rear tape into the same surface. The extra
- // narrow columns share normals with the cloth and cannot poke through.
- const seam=(side<0?PI:0)
- const cols=far?[]:[-.041,0,.041]
- let strip
- if(!far)for(let i=1;i<n;i++){
-  const a=i*turn/n
-  if(shin&&i===(side<0?1:3)*n/4){
-   strip=cols.length
-   cols.push(a-.114,a+.114)
-  }
-  else cols.push(a)
- }
- const count=far?n:cols.length
- const body=patch('cloth',chalk,count,rows,(u,v)=>{
-  if(far)return at(turn*u,v)
-  const i=Math.round(u*count),a=seam+cols[i]+side*.086*sin(PI*v)*cos(cols[i])**4
-  const p=at(a,v)
-  if(i===1){
-   p[0]+=.0016*cos(a)
-   p[1]+=.0016*sin(a)
-   p[3]*=.58
-  }
-  return p
- },true)
- if(shin&&!far){
-  const colors=body[1].attributes.color,c=new T.Color('#'+red)
-  for(let j=1;j<Math.round(.71*rows);j++)for(let k=0;k<6;k++){
-   const i=6*(j*count+strip)+k,l=colors.getX(i)
-   colors.setXYZ(i,c.r*l,c.g*l,c.b*l)
-  }
- }
- return [body]
+// Soft gusset across the inclined shoulder coupling.
+export function shoulderShell(far){
+ return [section('cloth',chalk,far?12:36,far?[
+  [-.069,.076],[-.033,.101],[.003,.101],[.057,.068],[.105,.046]]:[
+  [-.069,.076],[-.052,.094],[-.033,.101],[-.012,.103],[.003,.101],
+  [.017,.097],[.028,.091],[.04,.083],[.057,.068],[.087,.056],[.105,.046]],1,
+  ([x,y,z,l],a)=>[x*.77,y*.87,z-.011,.91+.041*sin(7*a+z*41)])]
 }
 
-// Stepped ferrule, with the seal recessed behind the turned lips.
-export function bearing(far,z,r,width,n=24){
- const a=z-width/2,b=z+width/2,k=width*.16
- return far?[section('metal',alloy,10,[[a,r-.028],[a,r],[b,r],[b,r-.028]])]:[
-  section('metal',alloy,n,[[a,r-.028],[a,r-.006],[a+k,r],[z-k,r],[z-.55*k,r-.002],
-   [z+.55*k,r-.002],[z+k,r],[b-k,r],[b,r-.006],[b,r-.028]]),
-  section('rubber',seal,n,[[z-.68*k,r-.0011],[z+.68*k,r-.0011]])]
-}

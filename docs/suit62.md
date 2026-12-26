@@ -1,3 +1,5 @@
+82 で作り直した。現在の仕様は [宇宙服の造形と検証](suit82.md) を参照。
+
 # 船外活動の宇宙服
 
 > `logs/` へのリンク先は開発用パソコンに残した測定記録と画像で、このリポジトリには入っていません。 / Links to `logs/` point to test records kept on the development computer. They are not in this repository.

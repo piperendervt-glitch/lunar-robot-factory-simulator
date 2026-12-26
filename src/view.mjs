@@ -2154,7 +2154,7 @@ export function view(canvas){
   drawReceivers(land?w:null,cam.position,road)
   drawPods(land?w.ryuguLog?.landings?.filter(p=>podOnGround(p)&&
    !w.rovers.some(r=>r.loading?.pod===p.id&&r.loading.p>.2)):null,road)
-  drawTown(land?w:null,land&&!fixed&&!u.clean?u.buildPreview:null,cam.position,road,!!u.helmet,portHardware.hooks,graphics)
+  drawTown(land?w:null,land&&!fixed&&!u.clean?u.buildPreview:null,cam.position,road,!!u.helmet,portHardware.hooks,graphics,u.helmet?.debug?.plot)
   let light=s.vis,high=s.vis,earthlit=s.earthVis
   if(land){
    const z=road(goal.x,goal.y)+.5
@@ -2244,6 +2244,7 @@ export function view(canvas){
    if(u.helmet)suitView.draw(u,cam,(eye,viewport)=>{
     sky.update(eye,direction,Q,sight)
     expose(scene,eye,direction,rotation,viewport?dt/2:dt,u,viewport)
+    if(!prepare&&!warm)u.helmet.debug?.draw(renderer,scene,w,eye,viewport)
    })
    else expose(scene,cam,direction,rotation,dt,u)
   })

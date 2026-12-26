@@ -1,6 +1,6 @@
 import {MIN_SAVE,SAVE_VERSION,restorePower} from './sim.mjs'
 import {legacyOperator} from './control-voice.mjs'
-import {recode} from './save-text.mjs'
+import {recode,developerWorld} from './save-text.mjs'
 
 // Estimate the pressure on the whole origin, including older slots and
 // other applications. This is advisory only. A write can still succeed
@@ -24,7 +24,11 @@ export function storeMission(store,text){
  }
  return text[0]==='~'
 }
-export const writeMission=(store,world)=>storeMission(store,JSON.stringify(world))
+// A report may be opened as a developer world, never as a normal mission.
+export function writeMission(store,world){
+ if(developerWorld(world))throw Error('Developer world')
+ return storeMission(store,JSON.stringify(world))
+}
 
 // Checked on a menu action, never in the simulation loop. The same clock
 // can have different commands, cargo or pending radio traffic.
@@ -42,7 +46,7 @@ export function loadMission(read){
    if(data&&data!=='null'){
     if(v<MIN_SAVE)return {unavailable:v}
     const w=JSON.parse(data[0]==='~'?recode(data,true):data)
-    if(w.v!==v||!w.teleop||!w.terrain||!w.accounts||!Array.isArray(w.rovers))return {unavailable:v}
+    if(developerWorld(w)||w.v!==v||!w.teleop||!w.terrain||!w.accounts||!Array.isArray(w.rovers))return {unavailable:v}
     if(v<37&&!w.operator){
      // Use only the sidecars belonging to this save slot. An unrelated
      // older mission's queue must never be carried into another world.

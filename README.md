@@ -34,6 +34,7 @@ The 3D view needs WebGL 2 with HDR. Without them the game explains why and shows
 - See how [low sunlight reveals lunar soil, tracks and stones](docs/photo71.md) in the ground rendering comparison.
 - [Moon dust, footprints and glare](docs/photo74.md) compares ground detail, film response and rendering times across quality settings.
 - [Thermal blankets and exterior panels](docs/photo75.md) compares lander and building materials, visibility in shadow and rendering costs.
+- [The spacesuit up close](docs/suit82.md) shows the helmet, gold visor, sewn cloth, gloves and dust, with the old suit beside the new one.
 
 Too many buttons? Press **Leave it to us**, bottom left, and pick a whole job. Not sure what to do next? Press **Ask Mission Control** (Y). The [player guide](docs/manual.md) covers everything else, from metal parts and solar cells to crews, seed factories and Ryugu.
 
@@ -57,6 +58,8 @@ npm ci
 npm run build    # writes play/LunarRobotFactorySimulator.html
 npm test         # everything, well over 15 minutes
 ```
+
+**Developer mode** lets you mark a problem on the Moon with a mouse or a Quest 3 controller. It opens a copy of the mission with unlimited suit supplies. After building, run `start-vr-debug.cmd` on Windows or `node serve-vr.mjs 8089 --debug` and open [the local page](http://127.0.0.1:8089/#debug). Each tag includes a picture and the world at that moment. Start with `debug-reports/REPORT.md`. The [instructions in Japanese](docs/debug66.md) also cover browser storage and the command-line reader.
 
 **New to the code?** The [code guide](docs/code-guide.md) says where to start reading, how the physics models work, what each file does and which tests to run. `npm run validate` runs the separate [contact study](validation/README.md).
 

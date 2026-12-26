@@ -23,7 +23,7 @@ export function departure(resume,{D,button,ico},starts=[],trials=[]){
   starts.map(({id,day})=>button('startBase:'+id,'<span>'+labels[id]+' <small>'+D('Day '+day,day+' 日目')+'</small></span>'+ico('base'))).join('')+
   (starts.length?'<small>'+D('Intro setting. These worlds were reached by automated play from the first flight.','入門設定。どれも、初便から自動操作で到達した世界です。')+'</small>':'')+
   button('luna',D('Wave plate lab','波で判定する板の実験室')+ico('go'))+
-  '</article>'+button('startSettings','⚙','gear',false,D('Settings','設定'))+'</div>'
+  '</article>'+button('debug',D('Developer mode','開発者モード'),'debugEntry')+button('startSettings','⚙','gear',false,D('Settings','設定'))+'</div>'
 }
 export function displaySettings(sound,size,{D,button,shortOpening}){
  return '<b>'+D('English · Text size ','日本語 ・ 文字の大きさ ')+size+'%</b>'+

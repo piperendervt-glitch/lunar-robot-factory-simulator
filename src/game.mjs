@@ -190,6 +190,7 @@ const attr=(k,sel)=>k===sel?'sel':''
 import {loadMission,writeMission,storeMission,matchesSave,storageTight} from './save.mjs'
 import {starts,trials,arrivals,startWorld} from './starts/index.mjs'
 import {vrCard,headsetPictures} from './vr-demo.mjs'
+import {debugMode} from './debug-mode.mjs'
 import {suitBreath,breathModes,breathHint} from './breath.mjs'
 import {clearAzimuth} from './clear-view.mjs'
 const prefix='lrfs'+SAVE_VERSION+'.'
@@ -215,6 +216,7 @@ function storageWarning(compact=false){
  return '<em class="warning" role="status">⚠ '+warning+'</em>'
 }
 const write=(k,d)=>{
+ if(developer&&k==='world')return false
  try{
   if(k==='world'){
    saveSerial++;saveDue=false
@@ -235,6 +237,21 @@ let metalTab=0,billTarget,notebook='',seedHidden=read('seedHidden',false)
 // A trial from the title stays in memory. The saved mission is untouched
 // until the player saves the trial on purpose.
 let trialRun=false
+let developer
+function openDeveloper(){
+ if(world||developer)return
+ developer=debugMode({ja,D,stage,u,readSlot,stop:()=>{keys={};releaseWalk()},
+  start(base){
+   loaded={source:SAVE_VERSION,world:base}
+   resume();trialRun=true
+   residentAction('helmet');u.az=VR_VIEW
+   applyGraphics(headsetPictures.smooth(),false)
+  },
+  exit(){
+   home();developer=null
+   applyGraphics(preferences(read('graphics',null)),false)
+  }})
+}
 // The spacewalk trial: whether a headset is ready, and the picture it gets.
 let vrDemo=null,vrWatch=0
 async function lookForHeadset(){
@@ -1198,6 +1215,7 @@ function openAdvice({open,point,pick}){
 }
 function readout(){
  refreshDisplay()
+ if(developer)return
  document.documentElement.lang=ja?'ja':'en'
  if(!w)return
  followWindow()
@@ -2317,6 +2335,7 @@ function followWindow(){
 // second, instead of holding up the picture. Leaving, pausing or an explicit
 // save always writes at once.
 function save(explicit=false,now=explicit){
+ if(developer)return false
  if(!world||(inFlight()||trialRun)&&explicit!==true)return false
  if(!now&&saveMs>20&&simulation.active&&!paused&&!held()&&!document.hidden&&!world.teleop.active&&!u.helmet){
   saveDue=true
@@ -2329,11 +2348,11 @@ function save(explicit=false,now=explicit){
 }
 // Only right after a commit, when the worker holds this exact world.
 function saveBehind(){
- if(inFlight()||trialRun)return
+ if(developer||inFlight()||trialRun)return
  if(simulation.saving){saveDue=true;return}
  const serial=saveSerial
  if(!simulation.save(world,{pack:savePacked},(text,ms)=>{
-  if(serial!==saveSerial)return
+  if(developer||serial!==saveSerial)return
   saveMs=ms
   try{
    savePacked=storeMission(storeWorld,text)
@@ -2726,11 +2745,13 @@ function releaseWalk(){
 }
 function walkInput(){
  const v=u.helmet
+ if(developer?.blocked)return releaseWalk()
  if(!v||world.crew?.eva?.phase!=='outside')return
  const held=(a,b)=>Number(!!(keys[a]||keys[b]))
  const x=held('KeyD','ArrowRight')-held('KeyA','ArrowLeft')+(stage.xr?v.across||0:0)
  const y=held('KeyW','ArrowUp')-held('KeyS','ArrowDown')+(stage.xr?v.forward||0:0)
  if(!x&&!y){releaseWalk();return}
+ if(developer)developer.replay=null
  const angle=u.az+(stage.xr?v.yaw||0:0),norm=Math.max(1,Math.hypot(x,y))
  const a=Math.cos(angle)/norm,b=Math.sin(angle)/norm
  const dir={x:x*a-y*b,y:x*b+y*a},sig=JSON.stringify(dir)
@@ -2899,6 +2920,8 @@ function easyStep(){
 // title and the opening are handled first, then the groups of buttons below.
 // To find what a button does, search for cmd==='name'.
 function carryOut(key){
+ if(developer)return
+ if(key==='debug')return openDeveloper()
  exited=false
  sound.start()
  sound.set('select')
@@ -4096,6 +4119,7 @@ for(const event of ['pointerdown','keydown','wheel'])window.addEventListener(eve
 },{capture:true,passive:true})
 const stepSpeed=by=>dispatch('speed:'+SPEEDS[clamp(SPEEDS.indexOf(speed)+by,0,SPEEDS.length-1)])
 window.addEventListener('keydown',e=>{
+ if(developer&&!developer.walkKey(e))return
  if(!w){if(e.key==='Escape')modal?back():home();return}
  if(e.target===$('objective')&&e.code==='Enter'){dispatch('guide');return}
  if(e.altKey&&e.code.startsWith('Arrow')&&!modal&&!inFlight()&&!u.observe&&!world.teleop.active){
@@ -4220,7 +4244,7 @@ document.addEventListener('visibilitychange',()=>{
  then=performance.now()
  if(document.hidden){
   invalidateBatch()
-  if(!held()){save();if(!inFlight())paused=true}
+  if(!held()){save();if(!inFlight()&&!developer)paused=true}
   sound.update('',null,false,true)
  }
 })
@@ -4421,6 +4445,7 @@ function leaveSurface(){
  if(u.detached){delete u.detached;readout()}
 }
 function tapCanvas(e){
+ if(developer)return developer.tap(e)
  const {x,y}=e
  if(u.remote&&!u.remote.external)return
  if(u.clean){clean(false);return}
@@ -4548,6 +4573,7 @@ function controls(ticks,budget){
 }
 function report({used,free,paid,reason,last,focus,suggest,select,cutting,notifications=[],completions=[],slides}){
  mergeWork(world.completions,completions)
+ if(developer){refreshDisplay();return used}
  if(u.helmet&&(world.crew?.eva?.phase!=='outside'||world.crew.people.find(p=>p.id===world.crew.eva.person)?.health==='dead'))mode('base')
  refreshDisplay()
  if(u.intro>=9)samplePower(series,w)
@@ -4620,6 +4646,7 @@ function advance(ticks=1,deadline=Infinity){
  return used
 }
 function play(dt,sync=false){
+ if(developer?.held)return
  if(paused||held()||inFlight()||document.hidden&&!stage.xr||dt<=0)return
  // A pilot session keeps the receive buffer on this thread. Do not
  // structured-clone multiple frames per eye or lose a hand sample.
@@ -4671,6 +4698,7 @@ function play(dt,sync=false){
 // One display frame: play() asks for the ticks that are due, usually in the
 // worker, and drawFrame() shows the latest world that came back.
 function loop(now){
+ developer?.watch()
  watchVRDemo()
  // A headset that was laid down sends no frames. Do not make up for them.
  const dt=Math.min(stage.xr?.25:Infinity,Math.max(0,(now-then)/1000));then=now
@@ -4710,6 +4738,13 @@ function loop(now){
  // world, but not at the cost of a missed picture ten times a second.
  if(now-uiTime>(stage.xr?1000:90)||$('game').hidden&&!world.teleop.active&&!inFlight()){readout();uiTime=now}
  if(message<now)$('toast').hidden=true
+ // Programs of the flat view are no use in the headset. Put it on while they
+ // are still linking, and its own picture comes first.
+ if(stage.xr&&preparingGraphics&&!u.helmet?.headset){
+  preparingGraphics.return()
+  preparingGraphics=null
+  preparationMessage()
+ }
  if(preparingGraphics&&!document.hidden){
   if(preparingGraphics.next().done){
    drawFrame(0)
@@ -4772,4 +4807,5 @@ if(__QA__){
 readout();if(!w){home();photosReady.then(drawHome)}
 // The VR launcher opens the page at the trial itself.
 if(!w&&location.hash==='#moonwalk')photosReady.then(()=>{if($('home'))launch({baseStart:'moonwalk'})})
+if(!w&&location.hash==='#debug')photosReady.then(openDeveloper)
 if(!manual)photosReady.then(()=>{then=performance.now();if(stage.setAnimationLoop)stage.setAnimationLoop(loop);else requestAnimationFrame(loop)})
