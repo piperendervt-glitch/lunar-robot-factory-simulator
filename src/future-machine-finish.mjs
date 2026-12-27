@@ -3,6 +3,7 @@
 // clearing the contact lands. No simulated inventory gets consumed.
 import {BufferAttribute} from 'three'
 import {clamp} from './physics.mjs'
+import {convexDistances} from './surface-chart.mjs'
 
 export const paneF0=[.318,.224,.105]
 export const paneRoughness=.105
@@ -18,6 +19,7 @@ export function shield(color,surf,i){
 // the microtexture (photoreal) buffers. The weather cap for stationary
 // horizontal fallout does not apply to material thrown by a cutting tool.
 export function shiftFinish(g,part,m,level=1){
+ if(level&&!m&&['upper','chassis','arm','drum'].includes(part))convexDistances(g)
  const {position:p,normal:n,dust,finish,surf,color}=g.attributes
  const coating=new BufferAttribute(new Uint16Array(4*p.count),4,true)
  g.setAttribute('weather',coating)

@@ -9,6 +9,8 @@ import {cabinMirror,fixtureLight} from './future-visor.mjs'
 import {MOON,wheel,clamp} from './physics.mjs'
 import {weatherVertices} from './weather-vertices.mjs'
 import {access} from './future-vehicle-visibility.mjs'
+import {convexDistances} from './surface-chart.mjs'
+import {fascia,headrest,switchgear,upholstery} from './future-cabin.mjs'
 
 const pi=Math.PI,graphite='242d38',pad='737674',paint=['d4d6d6',white,'e0dfdb']
 const ivory='bdb8ab',copper='9d6233',liner='705239',web='74746f',strap='565754',gold='e8aa42'
@@ -18,14 +20,15 @@ const canvas='c6bfae',binding='414443',bend='bdb8aa'
 // shop's global stock codes and the crew's materials unchanged.
 const finishes=new Map()
 const key=(r,g,b)=>(Math.round(255*r)<<16)|(Math.round(255*g)<<8)|Math.round(255*b)
-for(const [hex,id,metal,rough] of [
+const linear=hex=>hex.match(/../g).map(q=>(parseInt(q,16)/255)**2.17)
+for(const [hex,id,metal,rough,pigment] of [
  [copper,17,.57,.335],[liner,17,.21,.68],
  [cover,18,.89,.41],[boss,18,.82,.54],
  [web,19,0,.85],[strap,19,0,.8],[binding,19,0,.82],[pad,10,0,.77],[canvas,10,0,.78],
- [ivory,21,.08,.49],[bend,21,.08,.49],[zinc,22,.78,.53],[grate,23,.72,.6],[weld,23,.36,.59]
+ [ivory,21,.08,.49],[bend,21,.08,.49],[zinc,22,.78,.53],[grate,23,.72,.6],[weld,23,.36,.59],
+ [fascia,25,1,.52,edge],[headrest,26,0,.77,pad]
 ]){
- const channels=hex.match(/../g).map(q=>(parseInt(q,16)/255)**2.17)
- finishes.set(key(...channels),{hex,id,metal,rough})
+ finishes.set(key(...linear(hex)),{hex,id,metal,rough,rgb:pigment&&linear(pigment)})
 }
 const radius=.55,tread=.4,mass=1500
 // Stagger the driver towards the port rail, leaving the fixed rear eye
@@ -112,6 +115,7 @@ function exposure(g,radius,service){
   const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
   const tint=finishes.get(key(color.getX(i),color.getY(i),color.getZ(i)))
   if(tint){
+   if(tint.rgb)color.setXYZ(i,...tint.rgb)
    surf.setXY(i,tint.metal,tint.rough)
    finish.setX(i,(finish.getX(i)&~31)|tint.id)
   }
@@ -336,7 +340,8 @@ function seat(fine,low){
  for(let j=0;j<5;j++)B(-.528,0,.574+j*.1266,.009,.565,.062,j===0?strap:web)
  if(fine){
   cushion()
-  B(-.55,0,1.097,.083,.444,.106,pad,.028,.018)
+  B(-.55,0,1.097,.083,.444,.106,headrest,.028,.018)
+  upholstery()
   for(const y of both)R([-.539,.234*y,1.147],[-.525,.234*y,1.059],.02,steel,8)
  }
 }
@@ -616,7 +621,8 @@ function body(spec,grips,fine,holds){
   }
  }))
  // Central backbone for the steering drive and instrument binnacle.
- B(1.183,0,1.052,.089,1.528,.51,edge,.027)
+ B(1.183,0,1.052,.089,1.528,.51,fascia,.027)
+ if(fine)switchgear()
  B(1.186,0,1.277,.198,1.629,.107,graphite,.052,.014)
  for(const s of both){
   R([1.183,.709*s,.77],[1.245,.709*s,1.326],.047,steel)
@@ -676,10 +682,11 @@ export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine){
   root.add(guest)
  }
  const frame=kit.mesh(()=>body(spec,handles,fine,passenger&&handrails),fine)
- if(fine)roundSkin(frame.geometry,[canvas,bend,pad])
+ if(fine)roundSkin(frame.geometry,[canvas,bend,pad,headrest])
  access(frame.geometry,'car','body',stations)
  const service=driver?.95:.68
  exposure(frame.geometry,0,service)
+ if(driver)convexDistances(frame.geometry)
  root.add(frame)
  // Only the outboard bearings and guards move the full wheel travel.
  // Leave the inboard pivots on the sprung frame. The short damper rods
@@ -688,6 +695,7 @@ export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine){
  if(fine)roundSkin(links.geometry,[copper])
  access(links.geometry,'car','links',stations)
  exposure(links.geometry,0,service)
+ if(driver)convexDistances(links.geometry)
  root.add(links)
  const {position,normal}=links.geometry.attributes
  const base=position.array.slice(),n0=normal.array.slice()

@@ -1,4 +1,5 @@
 import {layers,scanStock,substrates} from './scan-assets.mjs'
+import {cabinFinish} from './future-cabin.mjs'
 
 const records=substrates.flatMap(name=>{
  const m=scanStock[name]
@@ -265,6 +266,7 @@ const finish=(tour,heavy)=>`
   }`:''}
   normal=normalize(n0+(tu*slopes.x+tv*slopes.y)*(.25+.75*clean));
  }
+ ${tour?cabinFinish(layer):''}
  }
 `
 const tourFinish=finish(true,true),heavyFinish=finish(false,true),stockFinish=finish(false,false)

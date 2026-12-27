@@ -4,6 +4,8 @@
 import * as T from 'three'
 import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js'
 import {SENSOR} from './exposure.mjs'
+import {cabLight} from './future-cab-light.mjs'
+import {polishedEdges} from './future-polish.mjs'
 import {directions} from './future-bounce-samples.mjs'
 import {reflectors,collectFlux,integrateFlux} from './future-reflectors.mjs'
 import {lockSun,lockReturns,panelLight} from './future-lock-light.mjs'
@@ -194,6 +196,23 @@ const receive=lookup+`
    nz=clamp(dot(n,normalize(vec3(-soil.zw,1.))),-1.,1.);
   #endif
   float diffuse=mix(horizontal,.5*avg,abs(nz))*(1.-nz);
+  #ifdef CAB_GROUND
+   // The 0.5 m survey cannot resolve the strip of shaded soil just
+   // behind the tyres. Split the paired horizontal component between
+   // the open and screened halves. Use the difference measured two
+   // metres away. The odd term cancels for opposite azimuths at every
+   // elevation. The downward cosine and the surveyed mean are unchanged.
+   if(cabEnabled&&distance(point,cabCentre)<2.35){
+    vec2 toward=normalize(vec2(cabAxes[0].z,cabAxes[1].z));
+    vec4 a=textureLod(tourFlux,soilUV(point.xy+2.*toward,1.,k),0.);
+    vec4 b=textureLod(tourFlux,soilUV(point.xy-2.*toward,1.,k),0.);
+    float contrast=dot(a-b,vec4(1.))/max(.000001,dot(a+b,vec4(1.)));
+    // Only redistribute the smaller of the two opposing irradiances.
+    // Reversing hxy changes the first harmonic by twice its amplitude.
+    float paired=max(0.,horizontal-max(0.,dot(sides.xy-sides.zw,hxy)));
+    diffuse+=paired*contrast*dot(n.xy,toward)*(1.-abs(nz))*(1.-nz);
+   }
+  #endif
   // A rough reflector averages the illuminated band. Polished metal
   // looks up the ground at the mirror ray, and sees black above the horizon.
   float slope=dot(soil.zw,ray.xy)-ray.z;
@@ -234,6 +253,7 @@ function target(w,h){
  return new T.WebGLRenderTarget(w,h,{type:T.HalfFloatType,depthBuffer:false})
 }
 export function bounceField(renderer,scene,sun,ground,direction,plan){
+ const cabin=cabLight(renderer,direction)
  const far=scene.children.find(o=>o.isDirectionalLight&&o!==sun&&!o.intensity)
  const source=target(1,1),result=target(1,1)
  const soilGrid={value:[32,160,1536,192].map(d=>new T.Vector3(0,0,d))}
@@ -362,6 +382,7 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
   }finally{renderer.setRenderTarget(old)}
  }
  function tune(shader,metal=true,room=metal,road=false){
+  if(metal)polishedEdges(shader)
   const {factory,airlock:lock,hall}=plan
   // The second shadow camera is carried by a zero-power directional
   // light. Its depth is sampled by the *first* solar beam. Skip its
@@ -422,7 +443,9 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
   const courts=shader.defines?.SERVICE_COURTS
   const outsideLight=road?'skyReturn.rgb+=trayReturn(pos,N);':'skyReturn.rgb+=wallReturn(pos,N);'+wallSpots+(courts?courtLight(plan.terraces):'')
   const field=road?'#define ROAD_RETURN\n'+receive+panFlux:receive+'uniform vec4 wallHeads['+plan.lamps.length+'],rowHeads['+rows.length+'];uniform vec2 rowAxes['+rows.length+'];\n'+wallShader+(courts?courtShader+'\n':'')
-  shader.fragmentShader=field+(room?panelLight+roomFunctions:'')+'\n'+shader.fragmentShader.replace('#include <lights_fragment_maps>',`$&
+  if(metal||room)cabin.bind(shader)
+  const cab=metal||room?'#define CAB_GROUND\nuniform bool cabEnabled;uniform vec3 cabCentre;uniform mat3 cabAxes;\n':''
+  shader.fragmentShader=cab+field+(room?panelLight+roomFunctions:'')+'\n'+shader.fragmentShader.replace('#include <lights_fragment_maps>',`$&
    {
     vec3 viewRay=reflect(-geometryViewDir,geometryNormal);
     vec3 pos=cameraPosition-vViewPosition*mat3(viewMatrix);
@@ -491,5 +514,5 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
     $&`)
   }
  }
- return {...(__QA__?{result,source,soilGrid}:{}),tune,install,update,prepare,prepareRooms,grains,sheets,facades,survey:map.survey.value}
+ return {...(__QA__?{result,source,soilGrid}:{}),cabLight:cabin.update,tune,install,update,prepare,prepareRooms,grains,sheets,facades,survey:map.survey.value}
 }

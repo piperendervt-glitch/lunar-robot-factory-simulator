@@ -537,6 +537,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   // a late frame or a quality switch always refreshes both windows.
   let reuse,holdFar=false
   const {frame}=u
+  fieldLight.cabLight(drive.root,sun.castShadow&&frame.door>0&&camera.position.distanceToSquared(drive.root.position)<25)
   if(renderer.xr.isPresenting&&u.graphics.tourVR){
    const elapsed=frame.time-lastPair
    if(elapsed>=0&&elapsed<(frame.stopped?.033:.022)&&previousTarget.distanceToSquared(sun.target.position)<.01){

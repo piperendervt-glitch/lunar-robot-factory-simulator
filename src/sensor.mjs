@@ -24,6 +24,15 @@ export function tourPrint(light){
 // and 1/64 to each corner. Transfer from intense sources is additive
 // in linear light, independently of the print's tone curve.
 export const photosite={centre:9/16,side:3/32,corner:1/64,white:1/Math.PI,leak:.00078}
+// Moffat PSF in output pixels. With four MSAA coverage samples the
+// measured high-contrast edges need a wider core than the temporal
+// reconstruction. Truncate the faint wing at a radius of two pixels.
+export function lensProfile(scale=1.08,beta=3){
+ const w=d2=>(1+d2/(scale*scale))**-beta
+ const total=1+4*(w(1)+w(2)+w(4))
+ return [1,w(1),w(2),w(4)].map(n=>n/total)
+}
+const [axis,adjacent,diagonal,tail]=lensProfile()
 // Angle between the solar ray and its clipped image on this eye's frame.
 // Hand off the three image samples to the shadow map while the disc still
 // overlaps the edge. Both transitions have zero slope at either end.
@@ -328,7 +337,11 @@ void main(){
    float still=1.-smoothstep(.0,.015,driveTravel.x);
    float rim=filmTone*smoothstep(.13,.45,dot(uvFrame-.5,uvFrame-.5));
    float coverage=.48+.48*still*smoothstep(.01,.35,level);
-   print=mix(print,area,mix(mix(coverage,1.,.58*rim),1.43,thin));
+   if(!film){
+    vec3 wings=printFilm(sampleAt(uvFrame+2.*u)*scale+core)+printFilm(sampleAt(uvFrame-2.*u)*scale+core)
+              +printFilm(sampleAt(uvFrame+2.*v)*scale+core)+printFilm(sampleAt(uvFrame-2.*v)*scale+core);
+    print=${axis}*print+${adjacent}*sides+${diagonal}*diagonals+${tail}*wings;
+   }else print=mix(print,area,mix(mix(coverage,1.,.58*rim),1.43,thin));
    scatterLight=scatterWing(uvFrame);
   }else{
    vec3 nearGlow=scatterAt(uvFrame,vec2(.96,.62),scale,core);
