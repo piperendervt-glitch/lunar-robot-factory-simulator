@@ -9,8 +9,9 @@ import {cabinMirror,fixtureLight} from './future-visor.mjs'
 import {MOON,wheel,clamp} from './physics.mjs'
 import {weatherVertices} from './weather-vertices.mjs'
 import {access} from './future-vehicle-visibility.mjs'
-import {convexDistances} from './surface-chart.mjs'
-import {fascia,headrest,switchgear,upholstery} from './future-cabin.mjs'
+import {attachCharts,convexDistances} from './surface-chart.mjs'
+import {fascia,headrest,switchgear,upholstery,printKeys} from './future-cabin.mjs'
+import {printUV} from './future-polish.mjs'
 
 const pi=Math.PI,graphite='242d38',pad='737674',paint=['d4d6d6',white,'e0dfdb']
 const ivory='bdb8ab',copper='9d6233',liner='705239',web='74746f',strap='565754',gold='e8aa42'
@@ -26,9 +27,10 @@ for(const [hex,id,metal,rough,pigment] of [
  [cover,18,.89,.41],[boss,18,.82,.54],
  [web,19,0,.85],[strap,19,0,.8],[binding,19,0,.82],[pad,10,0,.77],[canvas,10,0,.78],
  [ivory,21,.08,.49],[bend,21,.08,.49],[zinc,22,.78,.53],[grate,23,.72,.6],[weld,23,.36,.59],
- [fascia,25,1,.52,edge],[headrest,26,0,.77,pad]
+ [fascia,25,1,.52,edge],[headrest,26,0,.77,pad],
+ [printKeys[0],6,0,.54,white],[printKeys[1],6,0,.54,white],[printKeys[2],7,0,.64,seal]
 ]){
- finishes.set(key(...linear(hex)),{hex,id,metal,rough,rgb:pigment&&linear(pigment)})
+ finishes.set(key(...linear(hex)),{hex,id,metal,rough,rgb:pigment&&linear(pigment),row:printKeys.indexOf(hex)})
 }
 const radius=.55,tread=.4,mass=1500
 // Stagger the driver towards the port rail, leaving the fixed rear eye
@@ -111,10 +113,12 @@ function roundSkin(g,stock){
 
 function exposure(g,radius,service){
  const {position:p,finish,dust,color,surf,normal,visibility}=g.attributes
+ const labels=[]
  for(let i=0;i<p.count;i++){
   const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
   const tint=finishes.get(key(color.getX(i),color.getY(i),color.getZ(i)))
   if(tint){
+   if(tint.row>=0)labels.push(i,tint.row)
    if(tint.rgb)color.setXYZ(i,...tint.rgb)
    surf.setXY(i,tint.metal,tint.rough)
    finish.setX(i,(finish.getX(i)&~31)|tint.id)
@@ -174,6 +178,13 @@ function exposure(g,radius,service){
   finish.setY(i,Math.round(255*service*clamp(polish)))
  }
  dust.needsUpdate=finish.needsUpdate=true
+ if(labels.length){
+  // Manufacture finalises the convex distances when it unwraps the
+  // body. Finish that step before registering the printed faces.
+  attachCharts(g)
+  convexDistances(g)
+  for(let i=0;i<labels.length;i+=2)printUV(g.attributes.edgeDist,labels[i],i/2%6,labels[i+1])
+ }
  weatherVertices(g,'heavy',null)
  // Shared weatherVertices caps vertical receivers for settling from
  // above. Wheel spray and boots also reach vertical and underside faces.
@@ -717,6 +728,7 @@ export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine){
  const hubs=spec.wheels.map(([x,y,z])=>{
   const fork=new T.Group(),spin=wheel.clone()
   fork.position.set(x,y,z)
+  spin.userData.rollingRadius=spec.radius
   spin.rotation.order='YXZ'
   spin.rotation.x=-Math.sign(y)*pi/2
   fork.add(spin)

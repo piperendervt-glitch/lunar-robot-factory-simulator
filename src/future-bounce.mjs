@@ -444,6 +444,7 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
   const outsideLight=road?'skyReturn.rgb+=trayReturn(pos,N);':'skyReturn.rgb+=wallReturn(pos,N);'+wallSpots+(courts?courtLight(plan.terraces):'')
   const field=road?'#define ROAD_RETURN\n'+receive+panFlux:receive+'uniform vec4 wallHeads['+plan.lamps.length+'],rowHeads['+rows.length+'];uniform vec2 rowAxes['+rows.length+'];\n'+wallShader+(courts?courtShader+'\n':'')
   if(metal||room)cabin.bind(shader)
+  else if(road)cabin.bind(shader,true)
   const cab=metal||room?'#define CAB_GROUND\nuniform bool cabEnabled;uniform vec3 cabCentre;uniform mat3 cabAxes;\n':''
   shader.fragmentShader=cab+field+(room?panelLight+roomFunctions:'')+'\n'+shader.fragmentShader.replace('#include <lights_fragment_maps>',`$&
    {

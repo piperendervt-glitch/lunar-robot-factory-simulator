@@ -475,7 +475,10 @@ function batch(root,kit,name,sites,draw){
   const scale=(g.density===3?1.3:g.density===2?1:.61)/lod
   for(let i=start;i<sites.length;i++){
    const m=sites[i],d=hypot(eye.x-m.x,eye.y-m.y,eye.z-m.z)
-   const l=d<32*scale&&g.density>1?2:d<139*scale?1:0
+   // The six large glass cabins straddle the approach to the stop.
+   // Keep their hubs and window returns on the same cut as the
+   // departing vehicle when transferring it out of this batch.
+   const l=d<32*scale&&g.density>1?2:d<139*scale||g.density>1&&name==='rovers'?1:0
    if(l!==band[i]){band[i]=l;changed=true}
    const outside=camera&&sites.length>1?
     +!volume.intersectsBox(box.copy(model(l).geometry.boundingBox).applyMatrix4(poses[i]).expandByScalar(.1)):0
@@ -539,7 +542,7 @@ function roverFleet(root,kit,plan){
   if(!unit.visible)return
   const scale=(g.density===3?1.3:g.density===2?1:.61)/lod
   const d=hypot(eye.x-p.x,eye.y-p.y,eye.z-p.z)
-  const body=rollingCabin(d<32*scale&&g.density>1?2:d<139*scale?1:0)
+  const body=rollingCabin(d<32*scale&&g.density>1?2:g.density>1||d<139*scale?1:0)
   for(const model of levels)if(model)model.visible=model===body
   for(const hub of body.children)hub.rotation.y=2*p.s/m.D
  }

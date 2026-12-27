@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js'
 import {SENSOR} from './exposure.mjs'
+import {tourMotion} from './future-motion.mjs'
 
 // Average the picture over time. Each frame looks through a slightly
 // different point of every pixel, so that edges, wires and the borders of
@@ -13,6 +14,9 @@ export const REST=32,MOVE=9
 
 const code=`
 uniform sampler2D now,past,range;
+uniform sampler2D residual;
+uniform bool dynamicFrame,coverage;
+uniform vec3 cabBeam;
 uniform mat4 motion;
 uniform mat4 toCab,fromCab;
 uniform bool riding;
@@ -24,7 +28,7 @@ varying vec2 at;
 // The past itself stays linear: half floats would lose the faint sky.
 vec3 squeeze(vec3 c){c=max(c,vec3(0.))*${(20/SENSOR).toFixed(8)};return c/(1.+max(c.r,max(c.g,c.b)));}
 vec3 release(vec3 c){return c*${(SENSOR/20).toFixed(4)}/max(1e-4,1.-max(c.r,max(c.g,c.b)));}
-vec3 seen(vec2 p){vec4 c=textureLod(now,p,0.);return squeeze(min(c.rgb,vec3(65504.)));}
+vec3 seen(vec2 p){vec4 c=textureLod(now,p,0.);return coverage?c.rgb:squeeze(min(c.rgb,vec3(65504.)));}
 // Sharp interpolation of the past. Bilinear steps would blur it frame by frame.
 vec4 before(vec2 p){
  vec2 q=p/pitch-.5,b=floor(q),f=q-b;
@@ -42,6 +46,7 @@ vec4 before(vec2 p){
 }
 void main(){
  vec3 sum=vec3(0.),low=vec3(1e9),high=vec3(-1e9),mean=vec3(0.),square=vec3(0.);
+ vec3 correction=vec3(0.);
  float weight=0.,z=2.,backZ=0.;
  vec2 nearest=at;
  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
@@ -49,8 +54,11 @@ void main(){
   vec3 c=seen(p);
   // Distance between this sample and the centre of the pixel.
   vec2 d=o+jitter;
-  float w=exp(-2.29*dot(d,d));
+  float w=coverage?float(x==0&&y==0):exp(-2.29*dot(d,d));
   sum+=w*c;weight+=w;
+  // First-order displacement of a filtered photosite, using centred
+  // differences. No extrapolation past the visible neighbouring colours.
+  if(coverage&&!resting&&abs(x)+abs(y)==1)correction-=.5*dot(o,jitter)*c;
   low=min(low,c);high=max(high,c);
   if(!resting){
    mean+=c;square+=c*c;
@@ -60,7 +68,9 @@ void main(){
   }
  }
  vec3 c=sum/weight;
- float count=0.,history=resting?${REST}.:${MOVE}.;
+ // The developed ride retains half the stationary window in motion.
+ // The projected vehicle below has a separate visibility history.
+ float count=0.,history=resting?${REST}.:(coverage?16.:${MOVE}.);
  vec3 old=c;
  if(!first){
   vec4 h;
@@ -70,7 +80,7 @@ void main(){
   else{
    // Depth is sampled through the shifted projection. A foreground
    // wire moves in the shuttle's frame, not the lunar surface frame.
-   vec2 sampleAt=riding?nearest+jitter*pitch:nearest;
+   vec2 sampleAt=(riding||coverage)?nearest+jitter*pitch:nearest;
    vec4 hit=vec4(vec3(sampleAt,z)*2.-1.,1.);
    vec4 q=motion*hit;
    if(riding){
@@ -79,8 +89,20 @@ void main(){
     // artificial far clip on the tall whip over the instrument deck.
     carried=all(lessThan(abs(local.xy),local.w*vec2(2.2,1.32)))&&local.z>.18*local.w;
     if(carried)q=fromCab*local;
+    else if(coverage){
+     // A moving gap between wheel and chassis can rake across many
+     // metres of fixed road. Its motion is not the road's motion.
+     // Discard old colour promptly inside the projected vehicle.
+     vec3 r=local.xyz/local.w;
+     float d=dot(vec3(0.,0.,1.45)-r,cabBeam);
+     vec3 axis=r+d*cabBeam;
+     if(d>0.&&d<36.&&abs(axis.x)<2.6&&abs(axis.y)<1.75&&axis.z>-.2&&axis.z<3.2)
+      history=2.;
+    }
    }
    vec2 p=at-sampleAt+.5+.5*q.xy/q.w;
+   if(dynamicFrame&&!carried)p+=textureLod(residual,nearest,0.).xy;
+   if(coverage)c=clamp(c+correction,low,high);
    // A rigid fixture can drift by less than one sample per several
    // frames even during a fast drive. Reuse up to two moving windows
    // there. A head turn returns to the normal limit by 0.5 px/frame.
@@ -89,7 +111,7 @@ void main(){
    if(known)h=before(p);
   }
   if(known){
-   vec3 kept=squeeze(h.rgb);
+   vec3 kept=coverage?h.rgb:squeeze(h.rgb);
    old=kept;count=h.a;
    vec3 bound=clamp(old,low,high);
    float rate=.3;
@@ -102,22 +124,25 @@ void main(){
     // length. A wire covering one of nine samples lies far outside the
     // variance of the background. Retain that sample's range, but drop
     // out-of-range colours promptly on a newly exposed surface.
-    float edge=riding?smoothstep(.025,.12,(backZ-z)/max(1.e-7,1.-z)):0.;
-    bound=mix(limit,bound,carried?1.:edge);
-    rate=carried?.42:1.-.32*edge;
+    float edge=(riding||coverage)?smoothstep(.025,.12,(backZ-z)/max(1.e-7,1.-z)):0.;
+    bound=mix(limit,bound,carried||coverage?1.:edge);
+    rate=coverage?mix(.45,1.,smoothstep(.018,.12,length(kept-bound))):carried?.42:1.-.32*edge;
    }
    old=mix(old,bound,rate);
    count*=1.-.5*smoothstep(.05,.4,length(old-kept));
   }
  }
  count=min(count+1.,history);
- gl_FragColor=vec4(min(vec3(65504.),release(mix(old,c,1./count))),count);
+ vec3 combined=mix(old,c,1./count);
+ gl_FragColor=vec4(coverage?clamp(combined,0.,1.):min(vec3(65504.),release(combined)),count);
 }`
 
 export function steady(renderer){
  const target=()=>new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false})
- let kept,blend,index=0,last=null
+ let kept,blend,index=0,last=null,velocity
  const uniforms={now:{value:null},past:{value:null},range:{value:null},motion:{value:new T.Matrix4()},
+  residual:{value:null},dynamicFrame:{value:false},coverage:{value:false},
+  cabBeam:{value:new T.Vector3()},
   riding:{value:false},toCab:{value:new T.Matrix4()},fromCab:{value:new T.Matrix4()},
   pitch:{value:new T.Vector2()},jitter:{value:new T.Vector2()},resting:{value:false},first:{value:true}}
  const make=fragmentShader=>new FullScreenQuad(new T.ShaderMaterial({uniforms,depthTest:false,depthWrite:false,toneMapped:false,
@@ -157,8 +182,13 @@ export function steady(renderer){
    if(uniforms.riding.value){
     uniforms.toCab.value.copy(cab).invert()
     uniforms.fromCab.value.copy(last.cab)
+    if(camera.userData.sunBeam)uniforms.cabBeam.value.copy(camera.userData.sunBeam).transformDirection(carriage.clone().invert())
    }
-   const resting=!!last&&aperture===last.aperture&&now.every((x,i)=>Math.abs(x-last.clip.elements[i])<=1e-9*Math.max(1,Math.abs(x)))
+   const roots=camera.userData.moving
+   uniforms.coverage.value=!!roots
+   uniforms.residual.value=roots?(velocity??=tourMotion(renderer))(roots,camera,source,index?last.clip:null,shift):null
+   uniforms.dynamicFrame.value=!!uniforms.residual.value
+   const resting=!!last&&(!roots||camera.userData.rideTime===last.time)&&aperture===last.aperture&&now.every((x,i)=>Math.abs(x-last.clip.elements[i])<=1e-9*Math.max(1,Math.abs(x)))
    uniforms.now.value=source.texture;uniforms.range.value=source.depthTexture
    uniforms.pitch.value.set(1/W,1/H);uniforms.jitter.value.set(...shift)
    uniforms.first.value=!index;uniforms.resting.value=resting

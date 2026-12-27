@@ -208,7 +208,11 @@ function works(kit,hot){
   hot.material.emissive.copy(open).multiplyScalar(shutter(t))
   for(const [j,p] of stock.entries()){
    const d=eye.distanceTo(p.centre)
-   const l=g.density>=2&&d<26+(p.level===2?4:0)?2:d<(g.density?91:58)+(p.level?8:0)?1:0
+   // The open stages are visible down the road. At 91 m even a
+   // 100 mm upright spans a pixel at 1080p. Keep their stock in the
+   // same instances as the vehicle passes each portal.
+   const exposed=g.density>=2&&!p.shed
+   const l=g.density>=2&&d<26+(p.level===2?4:0)?2:exposed||d<(g.density?91:58)+(p.level?8:0)?1:0
    if(l!==p.level){
     const geometry=pattern(l)
     p.fixed.geometry=geometry.fixed
@@ -222,13 +226,13 @@ function works(kit,hot){
    // In the full room shader each port already lights the hardware,
    // its steel deck and the adjacent sintered floor.
    const full=!g.tourVR&&g.density>=2
-   if(!(full&&p.shed)&&(l||full&&d<144))light?.window(eye,p.mouth,hot.material.emissive)
+   if(full?!p.shed&&d<144:l)light?.window(eye,p.mouth,hot.material.emissive)
   }
   for(const {stationary,bridges} of stations.values()){
    for(const o of stationary)o.visible=true
    for(const o of bridges)o.visible=true
   }
-  for(const apply of batches)apply()
+  for(const apply of batches)apply(true)
  }
  return {install,update}
 }
@@ -321,18 +325,26 @@ function assemblyStand(stage){
  // inspection face open, and keep the screen below the crane rails.
  const halfSpan=5.83,fold=3*4.3/2-halfSpan
  const h=.17+2.211+2.5/2+1.9/2
+ // A 0.15 mm foil has no resolvable edge here. Two faces compete for
+ // one depth value, but their opposite shadow offsets disagree. Use
+ // the existing double-sided stock on its neutral plane. Wind the
+ // folds towards the sun (+X, -Y) for the solar and bounce passes.
+ function foilPanel(x,y,z,w,d,tint){
+  const row=h=>[[x-w/2,y-d/2,h],[x+w/2,y+d/2,h]]
+  sheet([row(z-.95),row(z+.95)],tint)
+ }
  for(const q of stage.shops){
   const y=q.y-stage.y
   if(y>0){
    for(let i=2;i<shop.columns.length;i++)
-    B(q.x-stage.x+shop.columns[i]-2.15,y-halfSpan,4.73,4.3,.00015,1.9,i%2?alloy:'868882')
+    foilPanel(q.x-stage.x+shop.columns[i]-2.15,y-halfSpan,4.73,4.3,0,i%2?alloy:'868882')
    continue
   }
   const x=q.x-stage.x+shop.columns.at(-1)+.22
-  B(x,y,h,.00015,4.3,1.9,alloy)
+  foilPanel(x,y,h,0,4.3,alloy)
   for(const side of both){
-   B(x,y+side*(2.15+halfSpan)/2,h,.00015,halfSpan-2.15,1.9,'868882')
-   B(x-fold/2,y+side*halfSpan,h,fold,.00015,1.9,'868882')
+   foilPanel(x,y+side*(2.15+halfSpan)/2,h,0,halfSpan-2.15,'868882')
+   foilPanel(x-fold/2,y+side*halfSpan,h,fold,0,'868882')
   }
  }
  for(const s of both){
@@ -1174,20 +1186,23 @@ export function factories(plan,kit){
   load.rotation.x=3.6*w*w/(MOON.g-sling*w*w)*(Math.sin(w*t)-w/w0*Math.sin(w0*t))
   load.rotation.y=-x*rate*rate/(MOON.g-sling*rate*rate)
   const full=!g.tourVR&&g.density>=2
-  brackets.visible=eye.distanceToSquared(hall.position)<370**2
+  // The lower third of the sunbreak is open for loading. From an
+  // oblique approach neither the roof nor the wall hides the floor,
+  // the line of jigs or the electrical cabinets behind those slots.
+  brackets.visible=full||eye.distanceToSquared(hall.position)<370**2
   signal(frame,brackets.visible)
-  frames.visible=extra.visible=full&&eye.distanceToSquared(hall.position)<370**2
+  frames.visible=extra.visible=full
   activity(t,y,frames.visible)
   lighting(eye,t,full)
   for(const o of attendants){
    eyeAt.copy(o.parent.position).add(o.position)
-   o.visible=eye.distanceToSquared(eyeAt)<(g.density?132:85)**2
+   o.visible=full||eye.distanceToSquared(eyeAt)<(g.density?132:85)**2
   }
   const range=Math.hypot(eye.x-p.x,Math.max(0,Math.abs(eye.y-p.y)-p.length/2),eye.z-p.z-5)
-  floor.visible=range<367
-  for(const o of jigs)o.visible=range<209
-  cabinets.visible=range<204
-  lane.visible=range<250
+  floor.visible=full||range<367
+  for(const o of jigs)o.visible=full||range<209
+  cabinets.visible=full||range<204
+  lane.visible=full||range<250
  }
  return {root,update}
 }

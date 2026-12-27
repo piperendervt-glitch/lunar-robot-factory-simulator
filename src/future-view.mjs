@@ -7,7 +7,7 @@ import {SENSOR} from './exposure.mjs'
 import {surfaceSky} from './planets.mjs'
 import {skyMatrix} from './stars.mjs'
 import {solarMaps,groundWindow} from './shadows.mjs'
-import {tourShadowCache} from './future-shadow.mjs'
+import {tourShadowCache,anchorSun} from './future-shadow.mjs'
 import {surveyWindow,convoyCrop} from './future-frustum.mjs'
 import {brokenBlocks} from './future-blocks.mjs'
 import {photoSoil} from './photo-soil.mjs'
@@ -172,12 +172,17 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  const distantSun=scene.children.find(o=>o.isDirectionalLight&&!o.intensity)
  tourShadowCache(scene,sun,distantSun)
  const previousTarget=V()
+ const depths=plan.route.map(p=>direction.dot(p))
+ const depthOrigin=direction.clone().multiplyScalar((Math.min(...depths)+Math.max(...depths))/2)
  let lastPair=-Infinity,nearTurn=false,farTime=-Infinity,farQuality
  let parkedQuality,parkedTime=-Infinity
  const fieldLight=bounceField(renderer,scene,sun,futureGround,direction,plan)
  const metal=hardware.tourMetal(fieldLight.tune)
+ const boardMetal=hardware.tourMetal(fieldLight.tune)
+ boardMetal.defines.PLANE_RECEIVER=1
+ boardMetal.defines.SIGN_BACK=1
  const scans=scanSet(renderer)
- const kit={metal,scans,slabs:[],grains:fieldLight.grains,sheets:fieldLight.sheets,
+ const kit={metal,boardMetal,scans,slabs:[],grains:fieldLight.grains,sheets:fieldLight.sheets,
   ground:futureGround,mesh(fn,fine=true){
   const g=fine?withDetail(()=>pack(fn)):pack(fn)
   openGround(g)
@@ -195,7 +200,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  function finish(o){
   if(o.material?.userData.hardware)openGround(o.geometry)
   fixtureLight(o)
-  if(o.material!==metal)fieldLight.install(o.material)
+  if(o.material!==metal&&o.material!==boardMetal)fieldLight.install(o.material)
  }
  // Link the pressure vessel, its light rig, passengers and displays
  // while the buildings outside are still being made. The outer cover
@@ -335,6 +340,8 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  models.concourse=village[0].root;models.crew=village[1].root
  models.train=village[2].root;models.haul=village[3].root
  models.signs=signs.root
+ camera.userData.moving=[drive.lead,traffic.dig,models.crew,models.train,models.haul,equipment.root]
+ camera.userData.sunBeam=direction
  for(const name of ['stage1','stage2','stage3','stage4','factory']){
   models[name]=works.root.getObjectByName(name)
  }
@@ -432,6 +439,10 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   blocks(eye,crop)
   if(__QA__)performance.measure('tour terrain',{start:terrainTime,end:performance.now()})
   if(sun.castShadow&&eye.z>goal.z+7)groundWindow(sun,camera,direction,futureGround,eye.z-goal.z)
+  if(sun.castShadow){
+   anchorSun(sun,direction,depthOrigin)
+   anchorSun(distantSun,direction,depthOrigin)
+  }
   const path=Math.max(0,(start.x+start.length/2-eye.x)/direction.x)
   const visible=!inside||Math.abs(eye.y-start.y+direction.y*path)<2.35*door&&eye.z-start.z+direction.z*path<4.54
   // One meter for the whole excursion. Sight of the solar disc
@@ -537,7 +548,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   // a late frame or a quality switch always refreshes both windows.
   let reuse,holdFar=false
   const {frame}=u
-  fieldLight.cabLight(drive.root,sun.castShadow&&frame.door>0&&camera.position.distanceToSquared(drive.root.position)<25)
+  fieldLight.cabLight(drive.root,sun.castShadow&&frame.door>0&&camera.position.distanceToSquared(drive.root.position)<25,camera,drive.speed)
   if(renderer.xr.isPresenting&&u.graphics.tourVR){
    const elapsed=frame.time-lastPair
    if(elapsed>=0&&elapsed<(frame.stopped?.033:.022)&&previousTarget.distanceToSquared(sun.target.position)<.01){

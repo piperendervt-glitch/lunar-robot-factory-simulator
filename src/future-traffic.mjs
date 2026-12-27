@@ -277,6 +277,9 @@ export function convoy(scene,site,kit,place){
  const grouped=distantDiggers(dig,plan.excavators.length)
  const work=heavyView({scene:dig,metal:kit.metal,support:(x,y,z)=>z,
   fieldFinish:shiftFinish,
+  // Each returning machine passes the shuttle. Keep the same drum,
+  // wire mesh and tire profile throughout the approach and turn.
+  minimumDetail:id=>plan.excavators[id-1].moving?2:0,
   fixedDisplay:id=>!plan.excavators[id-1].moving||site.heavy[id-1].unchanged,
   looseSoil:new T.MeshStandardMaterial({map:kit.terrain.map,roughness:1})})
  site.heavy=plan.excavators.map(({x,y,yaw:a},i)=>Object.assign(

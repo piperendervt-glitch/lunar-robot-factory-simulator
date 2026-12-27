@@ -1,23 +1,33 @@
 import * as T from 'three'
+import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js'
 import {SUN_RADIUS} from './physics.mjs'
+import {shutter} from './optical-scale.mjs'
+import {cabEdgeShader} from './future-cab-edge.mjs'
+import {wheelLight} from './future-wheel-light.mjs'
 
 // Orthographic film orthogonal to the solar beam. In the passenger
 // compartment all dimensions, including the depth differences, are metres.
 export const cabPitch=.00125,cabWidth=3072,cabHeight=2304
+// Preserve the interior receiver crop. A 4.4 by 2.64 m vehicle can
+// project its full 5.13 m diagonal onto the road. Both receivers
+// sample the same depth pass and the original 1.25 mm pitch.
+const mapWidth=4096,mapHeight=3072
 export const cabSpread=Math.tan(SUN_RADIUS)
 export const cabPenumbra=gap=>2*cabSpread*gap
-const x=cabPitch*cabWidth/2,y=cabPitch*cabHeight/2
+const x=cabPitch*mapWidth/2,y=cabPitch*mapHeight/2
 const filter=`
  uniform sampler2D cabDepth;
+ uniform vec4 cabEye;
  // Depth texture sampled at cell centres. Compare with the receiver
  // plane *there*, before interpolating visibility across an edge.
  float cabGap(ivec2 cell,vec2 shift,float here,vec2 rate){
   float z=texelFetch(cabDepth,cell,0).x;
   return here+dot(rate,shift)-8.*z;
  }
+ ${cabEdgeShader(cabPitch)}
  float cabDisc(vec3 r,vec3 plane){
   const float pitch=${cabPitch};
-  vec2 p=r.xy/pitch+vec2(${cabWidth/2}.,${cabHeight/2}.)-.5;
+  vec2 p=r.xy/pitch+vec2(${mapWidth/2}.,${mapHeight/2}.)-.5;
   float z=4.-r.z;
   vec2 rate=pitch*clamp(plane.xy/max(abs(plane.z),.06)*sign(plane.z),vec2(-12.),vec2(12.));
   // At a grazing angle a cell can straddle the silhouette. Its centre
@@ -52,7 +62,7 @@ const filter=`
   // and cubic reconstructions integrate to 1/6 and 8/15 respectively.
   // Interpolate their second moments down to the sampling limit.
   vis=mix(contact,vis,clamp((.25*radius*radius-1./6.)/(8./15.-1./6.),0.,1.));
-  if(radius<1.4)return vis;
+  if(radius<1.4)return cabEdge(r,gap,vis);
   // Opposite points in equal-area annuli. Bilinear comparison keeps
   // a moving shadow continuous without per-frame noise or eye jitter.
   vec2 ray=vec2(.9701425,.2425356);
@@ -75,14 +85,15 @@ const filter=`
    }
    ray=mat2(.362375,.932032,-.932032,.362375)*ray;
   }
-  return mix(vis,sum/16.,smoothstep(1.4,2.5,radius));
+  return cabEdge(r,gap,mix(vis,sum/16.,smoothstep(1.4,2.5,radius)));
  }
  float solarVisibility(){
   if(cabEnabled){
-   vec3 p=cabAxes*((cameraPosition-cabCentre)-vViewPosition*mat3(viewMatrix));
+   vec3 eye=cabEye.w>0.?cabEye.xyz:cameraPosition-cabCentre;
+   vec3 p=cabAxes*(eye-vViewPosition*mat3(viewMatrix));
    vec3 face=cabAxes*(normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)))*mat3(viewMatrix));
    vec3 b=abs(p);
-   if(b.x<${x-.05}&&b.y<${y-.05}&&b.z<3.){
+   if(b.x<${cabWidth*cabPitch/2-.05}&&b.y<${cabHeight*cabPitch/2-.05}&&b.z<3.){
     // A distant caster (e.g. the lock or a wall) supersedes the
     // vehicle depth. Never add or multiply two views of the same sun.
     float blocker=blockerGap(directionalShadowMap[0],vDirectionalShadowCoord[0].xyz,vec2(0.));
@@ -93,25 +104,166 @@ const filter=`
  }
 `
 
+// Integrate only the open area in the solar plane. This grid is centred
+// on the chassis, not on the observer, and does not contain soil colour.
+// Each 2.5 mm cell averages four tests in the 1.25 mm film. The second
+// channel retains the nearest blocker for the physical penumbra radius.
+function roadHistory(depth,axes){
+ const make=()=>new T.WebGLRenderTarget(mapWidth/2,mapHeight/2,{
+  type:T.HalfFloatType,format:T.RGFormat,depthBuffer:false
+ })
+ let current=make(),prior=make(),lastTime
+ const last=new T.Matrix3(),basis=new T.Matrix3(),oldCentre=new T.Vector3()
+ const uniforms={film:{value:depth},previous:{value:null},rotation:{value:new T.Matrix3()},keep:{value:0},
+  rolling:{value:false},firstFour:{value:null},lastFour:{value:null}}
+ const resolve=new FullScreenQuad(new T.ShaderMaterial({
+  uniforms,depthTest:false,depthWrite:false,toneMapped:false,
+  vertexShader:'void main(){gl_Position=vec4(position.xy,0.,1.);}',
+  fragmentShader:`
+   uniform sampler2D film,previous,firstFour,lastFour;
+   uniform bool rolling;
+   uniform mat3 rotation;
+   uniform float keep;
+   void main(){
+    ivec2 a=2*ivec2(gl_FragCoord.xy);
+    vec4 d=vec4(texelFetch(film,a,0).r,texelFetch(film,a+ivec2(1,0),0).r,
+                texelFetch(film,a+ivec2(0,1),0).r,texelFetch(film,a+1,0).r);
+    float z=min(min(d.x,d.y),min(d.z,d.w));
+    float openArea=dot(step(vec4(1.),d),vec4(.25));
+    if(rolling){
+     ivec2 at=ivec2(gl_FragCoord.xy);
+     vec4 first=texelFetch(firstFour,at,0),last=texelFetch(lastFour,at,0);
+     vec4 hit=max(first,last);
+     z=min(z,1.-max(max(hit.x,hit.y),max(hit.z,hit.w)));
+     // Count phases with an unobstructed ray, regardless of how many
+     // strands along it overlap. A chassis blocker obscures all phases.
+     openArea*=dot(step(first,vec4(0.))+step(last,vec4(0.)),vec4(.125));
+    }
+    if(keep>0.){
+     vec2 size=vec2(${2*x},${2*y});
+     vec2 p=(gl_FragCoord.xy/vec2(textureSize(previous,0))-.5)*size;
+     // Track the surface that blocks the beam. For a gap, follow the
+     // corresponding point in the centre plane of the vehicle.
+     vec3 q=rotation*vec3(p,z<1.?4.-8.*z:0.);
+     vec2 uv=.5+q.xy/size;
+     if(all(lessThan(abs(uv-.5),vec2(.5))))
+      openArea=mix(openArea,textureLod(previous,uv,0.).r,keep);
+    }
+    gl_FragColor=vec4(openArea,z,0.,1.);
+   }`
+ }))
+ return (renderer,root,centre,time,phases)=>{
+  uniforms.rolling.value=!!phases
+  uniforms.firstFour.value=phases?.[0]??null
+  uniforms.lastFour.value=phases?.[1]??null
+  basis.setFromMatrix4(root.matrixWorld).premultiply(axes)
+  const dt=time-lastTime
+  // The optical shutter sets the time scale. A cut, a seek or a long
+  // pause must never transplant a shadow from a different road segment.
+  uniforms.keep.value=dt>0&&dt<=.05&&oldCentre.distanceToSquared(centre)<1?Math.exp(-dt/shutter):0
+  uniforms.rotation.value.copy(basis).invert().premultiply(last)
+  uniforms.previous.value=prior.texture
+  renderer.setRenderTarget(current)
+  resolve.render(renderer)
+  last.copy(basis);oldCentre.copy(centre);lastTime=time
+  ;[current,prior]=[prior,current]
+  return prior.texture
+ }
+}
+
+// Where the low Sun projects the vehicle onto the road, use the same
+// millimetre map as the dashboard. A ray through a gap still needs the
+// ordinary map for terrain and remote structures. Never apply the car
+// mask twice. The outer part of the shadow falls outside this crop.
+const projected=`
+ uniform sampler2D cabDepth;
+ uniform vec4 cabEye;
+ uniform bool cabEnabled;
+ uniform mat3 cabAxes;
+ vec3 roadMask(){
+  vec3 p=cabAxes*(cabEye.xyz-vViewPosition*mat3(viewMatrix));
+  float rim=min(${x}-abs(p.x),${y}-abs(p.y));
+  if(!cabEnabled||cabEye.w==0.||sunDisk.w<2.||sunDisk.z<=0.||
+     p.z>=-.25||p.z<=-25.||rim<.04)return vec3(1.,0.,0.);
+  vec3 point=vDirectionalShadowCoord[0].xyz;
+  float nearest=blockerGap(directionalShadowMap[0],point,vec2(0.));
+  if(nearest>3.-p.z)return vec3(1.,0.,0.);
+  // Use antipodal points at equal increments of projected disc area.
+  // The depth is measured from 4 m sunward of the vehicle centre.
+  vec2 size=vec2(${2*x},${2*y});
+  vec2 centre=.5+p.xy/size;
+  vec2 sampleZ=vec2(.012)/size;
+  float z=textureLod(cabDepth,centre,0.).g;
+  z=min(z,min(textureLod(cabDepth,centre+sampleZ,0.).g,textureLod(cabDepth,centre-sampleZ,0.).g));
+  sampleZ.x=-sampleZ.x;
+  z=min(z,min(textureLod(cabDepth,centre+sampleZ,0.).g,textureLod(cabDepth,centre-sampleZ,0.).g));
+  float travel=z<1.?max(0.,4.-p.z-8.*z):-p.z;
+  float radius=travel*sunDisk.z;
+  if(rim<=radius)return vec3(1.,0.,0.);
+  vec2 ray=vec2(.9701425,.2425356);
+  float clear=0.;
+  for(int i=0;i<32;i++){
+   vec2 q=ray*radius*sqrt((float(i)+.5)/32.);
+   clear+=textureLod(cabDepth,centre+q/size,0.).r;
+   clear+=textureLod(cabDepth,centre-q/size,0.).r;
+   ray=mat2(.36237489,.93203242,-.93203242,.36237489)*ray;
+  }
+  float lit=clear/64.;
+  float weight=smoothstep(radius,radius+.08,rim)*smoothstep(.25,.75,-p.z)*(1.-smoothstep(20.,25.,-p.z));
+  return vec3(lit,weight,step(3.,abs(nearest+p.z)));
+ }
+ float solarVisibility(){
+  vec3 mask=roadMask();
+  if(mask.y>=1.&&mask.z==0.)return mask.x;
+  // Keep a single call site for the full two-window terrain shader.
+  // Several desktop drivers inline it at every return statement.
+  float ground=ordinaryVisibility();
+  if(mask.z>0.)return min(ground,mix(1.,mask.x,mask.y));
+  return mix(ground,mask.x,mask.y);
+ }
+`
 export function cabLight(renderer,direction){
  const camera=new T.OrthographicCamera(-x,x,y,-y,0,8)
  camera.up.set(0,0,1)
  camera.position.copy(direction).multiplyScalar(4)
  camera.lookAt(0,0,0)
  camera.updateMatrixWorld()
- const depth=new T.DepthTexture(cabWidth,cabHeight,T.UnsignedIntType)
- const target=new T.WebGLRenderTarget(cabWidth,cabHeight,{depthTexture:depth,format:T.RedFormat})
- const uniforms={cabCentre:{value:new T.Vector3()},cabDepth:{value:depth},
-  cabEnabled:{value:false},cabAxes:{value:new T.Matrix3().setFromMatrix4(camera.matrixWorldInverse)}}
+ const depth=new T.DepthTexture(mapWidth,mapHeight,T.UnsignedIntType)
+ const target=new T.WebGLRenderTarget(mapWidth,mapHeight,{depthTexture:depth,format:T.RedFormat})
+ // The two XR eyes share only the original interior crop. The road
+ // projection is disabled there, so do not rasterise its extra border.
+ target.scissor.set((mapWidth-cabWidth)/2,(mapHeight-cabHeight)/2,cabWidth,cabHeight)
+ const uniforms={cabCentre:{value:new T.Vector3()},cabDepth:{value:depth},cabEye:{value:new T.Vector4()},
+  cabEnabled:{value:false},cabAxes:{value:new T.Matrix3().setFromMatrix4(camera.matrixWorldInverse)},
+  cabFromBeam:{value:new T.Matrix3()}}
  const scene=new T.Scene(),stock=new T.MeshBasicMaterial({colorWrite:false,side:T.DoubleSide})
  const proxies=new WeakMap()
- let version=0,count=0
- function update(root,enabled){
+ const coverage={value:null},rolling=new T.Scene(),wheels=[]
+ let version=0,count=0,integrate,expose,previousSpeed=0
+ function update(root,enabled,view,speed=0){
   uniforms.cabEnabled.value=enabled
   if(!enabled)return
   root.updateMatrixWorld()
   const centre=uniforms.cabCentre.value.set(.06,0,1.45).applyMatrix4(root.matrixWorld)
-  let dirty=false,seen=0
+  // Subtract the two kilometre-scale world positions once in double
+  // precision. In XR one map is shared by two different eye positions.
+  const eye=uniforms.cabEye.value
+  if(view&&!renderer.xr.isPresenting){
+   const v=view.position
+   eye.set(v.x-centre.x,v.y-centre.y,v.z-centre.z,1)
+  }else eye.w=0
+  // The projected cabin upright sets the roll of the film. Pitch and
+  // roll of the vehicle never change the direction to the actual Sun.
+  camera.up.set(0,0,1).transformDirection(root.matrixWorld)
+  camera.lookAt(0,0,0)
+  camera.updateMatrixWorld()
+  uniforms.cabAxes.value.setFromMatrix4(camera.matrixWorldInverse)
+  uniforms.cabFromBeam.value.setFromMatrix4(root.matrixWorld).premultiply(uniforms.cabAxes.value).transpose()
+  const road=!!view?.userData?.moving&&!renderer.xr.isPresenting
+  const spin=road?speed:0
+  let dirty=spin!==previousSpeed,seen=0
+  previousSpeed=spin
+  wheels.length=0
   version++
   root.traverseVisible(o=>{
    // The detailed seated mesh itself is a caster here. Exclude the
@@ -122,8 +274,11 @@ export function cabLight(renderer,direction){
     q=new T.Mesh(o.geometry,stock)
     q.matrixAutoUpdate=false
     proxies.set(o,q)
-    scene.add(q)
    }
+   const turning=spin&&o.userData.rollingRadius
+   const layer=turning?rolling:scene
+   if(q.parent!==layer)layer.add(q)
+   if(turning)wheels.push(o)
    const u=q.userData,epoch=o.geometry.attributes.position.version
    if(u.last!==version-1||epoch!==u.epoch||!q.matrix.equals(o.matrixWorld)){
     q.matrix.copy(o.matrixWorld)
@@ -134,24 +289,45 @@ export function cabLight(renderer,direction){
    u.last=version
    seen++
   })
-  if(!dirty&&seen===count)return
+  if(!dirty&&seen===count&&(!road||coverage.value))return
   count=seen
   for(const o of scene.children)o.visible=o.userData.last===version
+  for(const o of rolling.children)o.visible=o.userData.last===version
   scene.position.copy(centre).negate()
-  const prev=renderer.getRenderTarget(),xr=renderer.xr.enabled
+  const prev=renderer.getRenderTarget(),xr=renderer.xr.enabled,clear=renderer.autoClear
   try{
+   target.scissorTest=!!renderer.xr.isPresenting
    renderer.xr.enabled=false
    renderer.setRenderTarget(target)
    renderer.render(scene,camera)
+   if(road){
+    let phases
+    if(wheels.length){
+     expose??=wheelLight(mapWidth/2,mapHeight/2)
+     phases=expose(renderer,camera,wheels,centre,spin)
+    }
+    integrate??=roadHistory(depth,uniforms.cabAxes.value)
+    coverage.value=integrate(renderer,root,centre,view.userData.rideTime,phases)
+    if(phases){
+     // The interior still needs the exact instantaneous wheel depth.
+     // Restore just the wheels without erasing any chassis depth.
+     rolling.position.copy(scene.position)
+     renderer.setRenderTarget(target)
+     renderer.autoClear=false
+     renderer.render(rolling,camera)
+    }
+   }else coverage.value=null
   }finally{
+   renderer.autoClear=clear
    renderer.setRenderTarget(prev)
    renderer.xr.enabled=xr
   }
  }
- function bind(shader){
+ function bind(shader,road=false){
   Object.assign(shader.uniforms,uniforms)
+  if(road)shader.uniforms.cabDepth=coverage
   shader.fragmentShader=shader.fragmentShader.replace('float solarVisibility(){',
-   'float ordinaryVisibility();\n'+filter+'\nfloat ordinaryVisibility(){')
+   'float ordinaryVisibility();\n'+(road?projected:filter)+'\nfloat ordinaryVisibility(){')
  }
  return {update,bind}
 }

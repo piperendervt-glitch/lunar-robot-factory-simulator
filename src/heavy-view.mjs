@@ -282,7 +282,7 @@ export function chassisPose(t,road,support){
  return {contacts,z,dx,dy,frame}
 }
 
-function rig({scene,metal,looseSoil,support,fixedDisplay,powder,fieldFinish},id){
+function rig({scene,metal,looseSoil,support,fixedDisplay,powder,fieldFinish,minimumDetail},id){
  const cache=new Map()
  const clods=looseSoil.clone()
  clods.onBeforeCompile=looseSoil.onBeforeCompile
@@ -522,6 +522,7 @@ function rig({scene,metal,looseSoil,support,fixedDisplay,powder,fieldFinish},id)
   // A 48 mm tooth still spans 1.4 pixels at 32 m in a 1080p, 60°
   // view. Match the other machines' close range during the excursion.
   l=density>=2&&d*lod<(plant?29:fieldFinish?32:18)+(prior===2?3:0)?2:d*lod<(density?88:38)+(prior?7:0)?1:0
+  if(minimumDetail&&density>=2)l=Math.max(l,minimumDetail(id))
   // Only the tour opts in, for machines standing on immutable surveyed
   // ground. The game must continue to solve tyre and drum contacts.
   if(l===prior&&fixedDisplay?.(id))return

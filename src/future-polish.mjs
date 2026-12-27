@@ -1,3 +1,42 @@
+import {CanvasTexture} from 'three'
+
+// Reuse the sign face at the old 44 mm pitch. The black and white inks
+// are pigment, so filter their area in linear light, before exposure.
+export const signFont=size=>'bold '+size+'px "Helvetica Neue", Arial, sans-serif'
+export const panelWords=['DC','AUX','PULL']
+export const inkWidth=n=>(n-1)*.044+.0334
+let inkMap
+function lettering(){
+ if(inkMap)return inkMap
+ const canvas=document.createElement('canvas')
+ canvas.width=512
+ canvas.height=128*panelWords.length
+ const ctx=canvas.getContext('2d')
+ ctx.font=signFont(128)
+ for(const [row,word] of panelWords.entries()){
+  const k=canvas.width/inkWidth(word.length)
+  for(let j=0;j<word.length;j++){
+   const m=ctx.measureText(word[j])
+   // Use the ink bounds, not the line spacing. Both D and the
+   // overshooting round C occupy the original 42 mm cap height.
+   const w=m.actualBoundingBoxLeft+m.actualBoundingBoxRight
+   const h=m.actualBoundingBoxAscent+m.actualBoundingBoxDescent
+   ctx.setTransform(.0334*k/w,0,0,96/h,j*.044*k,row*128+16)
+   ctx.fillText(word[j],m.actualBoundingBoxLeft,m.actualBoundingBoxAscent)
+  }
+ }
+ inkMap=new CanvasTexture(canvas)
+ inkMap.anisotropy=4
+ return inkMap
+}
+
+// The flat print has no rolled edges. Reuse its three free distances
+// for UV and a tag above all metric distances, without another varying.
+export function printUV(attribute,i,corner,row){
+ const u=[0,1,1,0,1,0][corner],v=[0,0,1,0,1,1][corner]
+ attribute.setXYZ(i,1+u,1+(panelWords.length-row-1+.125+.75*v)/panelWords.length,2048)
+}
+
 // A circular 90 degree fold presents one half of the arc on either
 // adjacent face. For a subpixel roll integrate the GGX slope density
 // alpha² / (pi*(alpha²+s²+t²)²) along s, keeping t along the seam.
@@ -42,6 +81,13 @@ export function polishedEdges(shader){
    .replace('#include <begin_vertex>','$&\n vEdge=edgeDist;')
   src='varying vec3 vEdge;\n'+src
  }
+ shader.uniforms.cabPrint={value:lettering()}
+ src='uniform sampler2D cabPrint;\n'+src.replace('vec4 basePaint=vec4(diffuseColor.rgb,vSurf.y);',`$&
+   if(vEdge.z>2047.&&vEdge.z<2049.){
+    float ink=texture2D(cabPrint,vEdge.xy-1.).a;
+    vec3 paper=mod(floor(vFinish.x+.5),32.)==7.?vec3(198.,191.,174.):vec3(36.,45.,56.);
+    basePaint.rgb=mix(pow(paper/255.,vec3(2.17)),basePaint.rgb,ink);
+   }`)
  // Source derivatives must be evaluated before the specular branch.
  src=src.replace('IncidentLight directLight;',`
    float rollEdge=min(vEdge.x,min(vEdge.y,vEdge.z));

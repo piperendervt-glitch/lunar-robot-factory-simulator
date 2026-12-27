@@ -1,7 +1,8 @@
 // All fittings are in the frame mesh, with the same depth and shadow
 // passes as their supports. The observer looks along +X, screen right -Y.
 import {box as B,cyl as C,along,sheet,lathe} from './mesh.mjs'
-import {both,cable,steel,alloy,dark,seal,white} from './heavy-geometry.mjs'
+import {both,cable,steel,alloy,dark,seal} from './heavy-geometry.mjs'
+import {inkWidth,panelWords} from './future-polish.mjs'
 
 // These are exporter keys. The mill's original colours are restored in
 // the packed vertex buffer before any shading or weathering.
@@ -17,31 +18,14 @@ function screw(x,y,z){
  })
 }
 
-// The lettering is cut into short strips on the same stock as the
-// substrate. Cap height 42 mm, stroke 7.6 mm, tracking 10 mm.
-const glyph={
- P:[[0,0,0,4,2,4,3,3,2,2,0,2]],
- L:[[0,4,0,0,3,0]],
- D:[[0,0,2,0,3,1,3,3,2,4,0,4,0,0]],
- C:[[3,0,1,0,0,1,0,3,1,4,3,4]],
- A:[[0,0,0,3,1,4,2,4,3,3,3,0],[0,2,3,2]],
- U:[[0,4,0,1,1,0,2,0,3,1,3,4]],
- X:[[0,4,3,0],[0,0,3,4]]
-}
+// Export each printed face as one quad. Its key selects an atlas row.
+export const printKeys=['dcddda','dcddd9','292542']
 export const coverCentres=[[.306,'DC'],[-.379,'AUX']]
-function legend(x,y,z,word,scale=1,ground='242d38',ink=white){
- const step=.0086*scale,half=.0038*scale,pitch=.044*scale
+function legend(x,y,z,word,scale=1,ground='242d38'){
+ const pitch=.044*scale
  B(x-.001,y,z,.0025,word.length*pitch+.02*scale,.059*scale,ground)
- for(let k=0;k<word.length;k++)for(const path of glyph[word[k]]){
-  const a=y+(word.length*.5-k-.5)*pitch
-  for(let j=2;j<path.length;j+=2){
-   const dx=path[j]-path[j-2],dy=path[j+1]-path[j-1],r=half/Math.hypot(dx,dy)
-   sheet(both.map(s=>both.map(t=>[
-    x-.003,a-(path[s<0?j-2:j]-1.5)*step-r*(s*dx-t*dy),
-    z+(path[s<0?j-1:j+1]-2)*step+r*(s*dy+t*dx)
-   ])),ink)
-  }
- }
+ const halfWidth=inkWidth(word.length)*scale/2
+ sheet(both.map(s=>both.map(t=>[x-.003,y-t*halfWidth,z+s*.021*scale])),printKeys[panelWords.indexOf(word)])
 }
 
 export function switchgear(){
@@ -112,7 +96,7 @@ export function upholstery(){
  const fold=[[-.592,-.048],[-.600,-.056],[-.606,-.041],
   [-.606,.041],[-.600,.056],[-.592,.048]]
  sheet(fold.map(([x,u])=>both.map(d=>[x,y+u,z+.014*d])),'565754')
- legend(-.606,y,z,'PULL',.37,'c6bfae',seal)
+ legend(-.606,y,z,'PULL',.37,'c6bfae')
 }
 
 // Only the ensemble of instrument covers and the upholstered head rests

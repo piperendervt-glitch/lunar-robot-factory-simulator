@@ -1,4 +1,38 @@
-import {Matrix4,VSMShadowMap} from 'three'
+import {Matrix4,Vector3,VSMShadowMap} from 'three'
+
+// Snap the *cropped* window, including the altitude offset of the distant
+// map. A translation parallel to the beam should not change the depth
+// quantisation. The reference is fixed at the middle of the survey.
+const right=new Vector3(),up=new Vector3()
+export function anchorSun(light,beam,reference){
+ const {camera:c,mapSize:size}=light.shadow,p=light.target.position
+ right.set(-beam.y,beam.x,0).normalize()
+ up.crossVectors(beam,right)
+ const column=(c.right-c.left)/size.x,row=(c.top-c.bottom)/size.y
+ const u=(c.left+c.right)/2,v=(c.top+c.bottom)/2
+ // Recentre in groups of whole texels. Small frame-to-frame camera
+ // moves then preserve the actual projection matrix as well as its
+ // lattice. Keep the close crop within 25 cm of the desired strip.
+ const group=(c.right-c.left===32)?size.x/64:32
+ const step=group*column
+ const x=Math.round((right.dot(p)+u)/step)*step
+ const stride=group*row
+ const y=Math.round((up.dot(p)+v)/stride)*stride
+ const range=(c.far-c.near)/2
+ const origin=beam.dot(reference),d=beam.dot(p)-origin
+ // A remote inspection camera can leave the surveyed road entirely.
+ const depth=origin+(Math.abs(d)<.8*range?0:Math.round(d/range)*range)
+ c.left=-column*size.x/2;c.right=-c.left
+ c.bottom=-row*size.y/2;c.top=-c.bottom
+ c.updateProjectionMatrix()
+ if(light.shadow.rowOffset){
+  // Orthographic shear: one half-column from one row to the next.
+  c.projectionMatrix.elements[4]=light.shadow.rowOffset*c.projectionMatrix.elements[5]
+  c.projectionMatrixInverse.copy(c.projectionMatrix).invert()
+ }
+ p.copy(right).multiplyScalar(x).addScaledVector(up,y).addScaledVector(beam,depth)
+ light.position.copy(p).addScaledVector(beam,range+c.near)
+}
 
 // The two windows can have different moving casters. A train moving
 // outside the narrow window need not invalidate the wheel shadows in it.
@@ -112,6 +146,7 @@ function windowState(scene,light){
 }
 
 export function tourShadowCache(scene,near,far){
+ scene.userData.staggerSun=true
  const windows=[windowState(scene,near),windowState(scene,far)],lights=[near,far]
  const before=scene.onBeforeRender,after=scene.onAfterRender,reused=[]
  scene.userData.sunDepthPass=0
