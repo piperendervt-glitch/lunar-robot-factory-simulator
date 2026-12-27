@@ -78,8 +78,11 @@ export function crewAt(plan,secondsAfterStop){
  const speed=pace.speed*max(0,min(1,u/ramp,(walk-u)/ramp))
  for(const [pair,p] of plan.pairs.entries())for(const side of sides){
   const along=(d-run/2)*direction
-  const [x,y]=pair?[p.x+.28*side,p.y+.92*side]:crossing(p,along,side)
-  const yaw=pair?PI+.18*side:travelAngle+PI*(+back+smooth((u-walk)/(leg-walk)))
+  // Stagger the two signalling stations across the line of sight
+  // from the southern approach. Face along the lane, keeping the
+  // visor turned towards the returning machines on the western side.
+  const [x,y]=pair?[p.x-.16*side,p.y+.92*side]:crossing(p,along,side)
+  const yaw=pair?(-63+2*side)*rad:travelAngle+PI*(+back+smooth((u-walk)/(leg-walk)))
   people.push({pair,side,x,y,z:futureGround(x,y),yaw,speed:pair?0:speed,metres:pair?0:d,task:p.task})
  }
  return people
@@ -233,7 +236,9 @@ function actor(links,near,far,material,caseTemplate,carrying,hand){
  function pose(person,time,range,g,fine){
   const {x,y,z,yaw,side,metres,speed}=person
   const low=g.density<2
-  mesh.geometry=fine?.body||(range>(low?17:34)?far:near)
+  // A 54 mm cluster is still a pixel at 55 m on the 1080-line
+  // platform view. Keep the panel, sleeve and yoke separate until then.
+  mesh.geometry=fine?.body||(range>(low?17:g.tourVR?34:56)?far:near)
   mesh.castShadow=!fine&&range<(low?37:105)
   if(fine&&!proxy)fittings(fine)
   if(proxy)proxy.visible=visor.visible=!!fine
@@ -251,7 +256,8 @@ function actor(links,near,far,material,caseTemplate,carrying,hand){
   joints.hut.quaternion.copy(pitch(-lean))
   // The pressure helmet turns at the collar, below the eye.
   const look=carrying?.08+.072*sin(.84*time+side):.21+.26*smooth(sin(.49*time+side))
-  joints.helmet.rotation.set(look,0,.19*sin(.68*time+2*side),'ZXY')
+  const glance=sin(.68*time+2*side)
+  joints.helmet.rotation.set(look,0,carrying?.19*glance:-.75+.12*glance,'ZXY')
   joints.helmet.position.copy(pivot).applyQuaternion(joints.helmet.quaternion).add(neck)
   for(const s of sides){
    const i=s>0?1:0,phase=s*side,{forward,ground,level,x:px,y:py}=feet[i]
@@ -277,8 +283,10 @@ function actor(links,near,far,material,caseTemplate,carrying,hand){
    const loaded=carrying&&s===hand
    const wave=!carrying&&s===side?smooth(1.63*sin(.79*time+side)+.31):0
    const swing=phase*sin(k)
-   const arm=(loaded?2+3*swing:8+weight*21*swing+61*wave)*rad
-   const elbow=(loaded?15:26+58*wave)*rad
+   // Signal at shoulder height (8 + 82 = 90 degrees), keeping the
+   // forearm's absolute pitch. The glove clears the chest and visor.
+   const arm=(loaded?2+3*swing:8+weight*21*swing+82*wave)*rad
+   const elbow=(loaded?15:26+37*wave)*rad
    // Clear the bent knee with the case and the thigh on the backswing.
    const out=(loaded?29:19+14*wave+6*weight*max(0,-swing))*rad
    joints['arm'+s].quaternion.copy(ports[i]).multiply(pitch(arm+lean)).multiply(spread(-s*out))

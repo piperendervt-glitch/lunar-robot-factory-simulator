@@ -3,7 +3,7 @@
 // by the fast ballistic trajectories, not by the view direction.
 import * as T from 'three'
 import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js'
-import {MOON,clamp} from './physics.mjs'
+import {MOON,SUN_RADIUS,clamp} from './physics.mjs'
 import {speed} from './future-ride.mjs'
 import {SENSOR} from './exposure.mjs'
 import {grainShadow} from './grain-shadow.mjs'
@@ -87,7 +87,71 @@ const vertex=`
   gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*delta,1.);
  }`
 
+// Dust close to the lens can magnify one shadow texel to many pixels.
+// Integrate the solar disc once on a plane through the eye normal to
+// the beam. Distant blockers change little in depth near the eye.
+// Near blockers still get a separate depth comparison on each chord.
+const discSize=128,discSpan=16
+const discShader=`
+ #include <packing>
+ uniform vec3 slice;
+ uniform vec2 pitch;
+ uniform float extent;
+ uniform sampler2D grainNear;
+ const vec2 metre=1./vec2(32.,18.);
+ const float limb=${Math.tan(SUN_RADIUS)};
+ float gap(vec2 uv){
+  return (slice.z-unpackRGBAToDepth(textureLod(grainNear,uv,0.)))*extent;
+ }
+ float distant(float d){return smoothstep(12.,24.,d);}
+ void main(){
+  vec2 q=slice.xy+(gl_FragCoord.xy-${discSize/2}.)*pitch;
+  // Search for the mean depth on the sunward side of this plane.
+  // The search radius grows outwards to include thin distant rails.
+  const mat2 turn=mat2(-.73736888,.67549029,-.67549029,-.73736888);
+  vec2 dir=vec2(1.,0.);
+  vec2 moments=vec2(0.);
+  for(int i=0;i<12;i++){
+   float d=gap(q+dir*metre*(.05*float(i)));
+   moments+=vec2(d,1.)*distant(d);
+   dir=turn*dir;
+  }
+  float shadow=0.;
+  if(moments.y>0.){
+   vec2 radius=metre*limb*(moments.x/moments.y);
+   // Equal areas in the projected disc. Interleave neighbouring
+   // samples so a thin edge cannot line up with the spiral.
+   float angle=6.2831853*fract(dot(floor(q/pitch),vec2(.75487767,.56984029)));
+   dir=vec2(cos(angle),sin(angle));
+   for(int i=0;i<48;i++){
+    shadow+=distant(gap(q+radius*dir*sqrt((float(i)+.5)/48.)));
+    dir=turn*dir;
+   }
+  }
+  gl_FragColor=vec4(shadow/48.);
+ }`
 const fragment=grainShadow+`
+ uniform sampler2D penumbra;
+ uniform vec3 slice;
+ uniform float extent;
+ float dustSun(vec3 p,float t){
+  if(extent<=0.||t>=${discSpan/2}.)return grainSun(p);
+  vec3 q=(grainLocal*vec4(p,1.)).xyz;
+  vec2 offset=(q.xy-slice.xy)*vec2(32.,18.)/${discSpan}.;
+  float farShade=textureLod(penumbra,offset+.5,0.).r;
+  vec2 size=vec2(textureSize(grainNear,0)),f=fract(q.xy*size-.5);
+  vec2 a=q.xy-f/size,b=a+1./size;
+  vec4 z=vec4(unpackRGBAToDepth(textureLod(grainNear,a,0.)),
+              unpackRGBAToDepth(textureLod(grainNear,vec2(b.x,a.y),0.)),
+              unpackRGBAToDepth(textureLod(grainNear,vec2(a.x,b.y),0.)),
+              unpackRGBAToDepth(textureLod(grainNear,b,0.)));
+  vec4 shade=step(z,vec4(q.z-grainBias));
+  vec4 local=shade*(1.-smoothstep(vec4(12.),vec4(24.),(slice.z-z)*extent));
+  float nearShade=mix(mix(local.x,local.y,f.x),mix(local.z,local.w,f.x),f.y);
+  float point=mix(mix(shade.x,shade.y,f.x),mix(shade.z,shade.w,f.x),f.y);
+  float margin=max(t/${discSpan}.,max(abs(offset.x),abs(offset.y)));
+  return 1.-mix(min(1.,nearShade+farShade),point,smoothstep(.375,.5,margin));
+ }
  uniform highp sampler3D cells;
  uniform sampler2D surfaceZ;
  uniform vec4 lens;
@@ -161,7 +225,7 @@ const fragment=grainShadow+`
    }else{
     rho=clump*smoothstep(0.,4.,t);
    }
-   sum+=vec2(grainSun(p),1.)*rho;
+   sum+=vec2(dustSun(p,t),1.)*rho;
   }
   sum*=.25*origin.w*path*w;
   // Mixture of isotropic and normalised Henyey-Greenstein scattering.
@@ -186,10 +250,17 @@ export function scattering(sun,grains){
  }
  const centre=field('centreTau'),axes=field('axes'),heading=field('heading')
  const target=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false})
+ const disc=new T.WebGLRenderTarget(discSize,discSize,{format:T.RedFormat,depthBuffer:false})
+ const slice={value:new T.Vector3()},extent={value:0}
+ const pitch={value:new T.Vector2(discSpan/32/discSize,discSpan/18/discSize)}
+ const sunlight=new FullScreenQuad(new T.ShaderMaterial({
+  depthTest:false,depthWrite:false,uniforms:{...grains.uniforms,slice,extent,pitch},
+  vertexShader:'void main(){gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:discShader
+ }))
  const surfaceZ={value:null},lens={value:new T.Vector4()},cells={value:null}
  const m=new T.ShaderMaterial({transparent:true,side:T.BackSide,depthTest:false,depthWrite:false,
   blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneFactor,
-  uniforms:{...grains.uniforms,surfaceZ,lens,cells,beam:{value:new T.Vector3(sun.x,sun.y,sun.z)}},
+  uniforms:{...grains.uniforms,surfaceZ,lens,cells,penumbra:{value:disc.texture},slice,extent,beam:{value:new T.Vector3(sun.x,sun.y,sun.z)}},
   vertexShader:vertex,fragmentShader:fragment})
  const mesh=new T.Mesh(g,m)
  mesh.frustumCulled=false
@@ -292,6 +363,25 @@ export function scattering(sun,grains){
   renderer.getClearColor(clear)
   renderer.autoClear=false
   try{
+   const {grainBias,grainLocal}=grains.uniforms
+   extent.value=0
+   if(grainBias?.value>0){
+    const q=slice.value.copy(camera.position).applyMatrix4(grainLocal.value)
+    // Keep a fixed sampling lattice in light space. A distant camera
+    // can look outside the detailed window and has no near dust.
+    q.x=Math.round(q.x/pitch.value.x)*pitch.value.x
+    if(Math.abs(q.x-.5)<.18&&Math.abs(q.y-.5)<.15)for(let i=0;i<n;i++){
+     const d=Math.hypot(centre.getX(i)-camera.position.x,centre.getY(i)-camera.position.y,centre.getZ(i)-camera.position.z)
+     const shear=axes.getW(i)>0?axes.getZ(i)*(.24+Math.abs(heading.getZ(i))):0
+     if(d>discSpan/2+Math.hypot(axes.getX(i),axes.getY(i),axes.getZ(i))+shear)continue
+     q.y=.5
+     // Solar maps encode 4 mm of ray bias in normalised depth.
+     extent.value=.004/grainBias.value
+     renderer.setRenderTarget(disc)
+     sunlight.render(renderer)
+     break
+    }
+   }
    renderer.setRenderTarget(target)
    renderer.setClearColor(0,0)
    renderer.clear(true,false,false)

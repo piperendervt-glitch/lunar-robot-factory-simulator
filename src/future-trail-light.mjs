@@ -48,7 +48,12 @@ export function stoneResponse(source){
    float above=dot(directLight.direction,viewMatrix[2].xyz);
    ${source.includes('varying vec3 vBed;')?`
     float crust=dot(directLight.direction,normalize(vNormal));
-    above=mix(above,crust,smoothstep(.003,.016,vBed.z));`:''}
+    vec3 localSun=directLight.direction*mat3(viewMatrix);
+    above=dot(localSun,normalize(vec3(-vBed.xy,1.)));
+    // A footprint wider than the exposed face takes in the ground
+    // behind it. Use the supporting slope for the unresolved part.
+    float width=max(.003,length(fwidth(vStone)));
+    above=mix(above,crust,smoothstep(width,.013+width,vBed.z));`:''}
    float eyeHeight=max(.0,dot(geometryViewDir,viewMatrix[2].xyz));
    float fineNL=.5*(above+sqrt(above*above+.0064));
    float cover=2.*fineNL/max(.0001,fineNL+eyeHeight)*surge*hiding;

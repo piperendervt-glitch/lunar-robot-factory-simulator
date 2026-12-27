@@ -25,7 +25,10 @@ assert.ok(Math.abs(beam-136000*.12*.5*Math.sin(Math.atan(.2))**2*Math.sin(sun.el
 // the edges of the filter border. No dependence on the car or camera.
 const z=rollingBed()
 assert.deepEqual(z,rollingBed())
-const height=(i,j)=>z[(i+n)%n+n*((j+n)%n)]
+// The up-sun end of a full sweep from the left filter border
+// reaches -400. A single +384 would read the preceding row.
+const wrap=i=>((i%n)+n)%n
+const height=(i,j)=>z[wrap(i)+n*wrap(j)]
 fragmentShadows(data,w,0,z,'rolls')
 for(let j=-16;j<n+16;j+=11)for(let i=-16;i<n+16;i+=7){
  const p=at(i,j)

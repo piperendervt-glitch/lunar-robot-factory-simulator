@@ -218,17 +218,19 @@ const forms=[],form0=(n,trail)=>forms[n+(trail?4:0)]??=shapes(n,trail)
 const caps=[]
 function stoneForm(s,n){
  if(!s.clod)return form0(n,s.trail)[s.shape]
- const index=s.shape+(s.windrow?1:0)*SHAPES
+ const crusted=s.windrow||s.shape%3!==0
+ const index=s.shape+(crusted?1:0)*SHAPES
  if(caps[index])return caps[index]
  // The lower half is buried. An offset summit and a rolled shoulder
  // follow the sloping bed. Keep the same outline in the shadow pass.
- const rnd=random(127,s.shape),v=[],nSide=10+s.shape%3
- const summit=[.34*(rnd()-.5),.29*(rnd()-.5),.75+.23*rnd()]
+ const rnd=random(127,s.shape),v=[],nSide=8+s.shape%3
+ const summit=[.51*(rnd()-.5),.47*(rnd()-.5),.75+.23*rnd()]
  const ring=Array.from({length:nSide},(_,i)=>{
-  const phi=(i+.38*rnd())*2*Math.PI/nSide,r=.92+.08*rnd()
-  return [r*Math.cos(phi),r*Math.sin(phi),-.028-.048*rnd()]
+  const phi=(i+.42*rnd())*2*Math.PI/nSide
+  const r=.885+.115*rnd()+.074*Math.cos(3*phi+s.shape)
+  return [r*Math.cos(phi),r*Math.sin(phi),-.068-.068*rnd()]
  })
- if(s.windrow){
+ if(crusted){
   // A broken crust has an irregular ledge below the crest, rather
   // than a pointed peak on every piece.
   const crust=ring.map(([x,y])=>[x*(.35+.47*rnd()),y*(.35+.47*rnd()),summit[2]*(.49+.48*rnd())])
@@ -353,7 +355,7 @@ function* stoneParts(list,height,sun,limit=Infinity){
      // A paraboloid turns continuously through twice the mean rise
      // at the rim. Keep a little of each weathered fracture.
      const u=form[i+k+2]>0?0:2*s.flat/r
-     const facet=.18
+     const facet=.49
      ex=facet*nx+(1-facet)*(u*qx-dx);ey=facet*ny+(1-facet)*(u*qy-dy);ez=facet*nz+1-facet
     }
     const e=Math.sqrt(ex*ex+ey*ey+ez*ez)
@@ -432,6 +434,9 @@ function material(relief,sunlight,layers){
     // opposition surge and retain their shape even with the Sun behind us.
     stoneDust=.26+.63*smoothstep(.04,.9,dot(normal,viewMatrix[2].xyz));
     #ifdef TRAIL_STONES
+     // The first millimetre at the foot sees fines on the adjoining
+     // side of the contact. Half of the hemisphere is occluded there.
+     diffuseColor.rgb*=.5+.5*smoothstep(0.,.0016,vBed.z);
      // The same grey fines coat the blocks and the trail. Preserve
      // the measured slope response without a boost on the upper rim.
      stoneDust=.95;

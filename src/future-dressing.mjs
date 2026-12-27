@@ -5,23 +5,58 @@ import {soleHeight,markLimit} from './track-surface.mjs'
 import {suitFit} from './suit-model.mjs'
 
 const variants=6,ppm=250,across=80,along=128
-export function soleStrip(data,w,start){
+// The boot sinks 15 mm in the walking rig. The pressure impression
+// alone records only the residual rubber tread. Beneath it the heel
+// has also packed the loose dressing, more deeply than the toe.
+export const soleRange=.020
+export function packedSole(x,y,step,load){
+ const rubber=soleHeight(x,y,step,load)
+ if(Math.abs(x)>.176||Math.abs(y)>.104)return 0
+ // The tread is inset from the inflated boot at heel and instep.
+ const arch=Math.max(0,1-((x+.024)/.068)**2)
+ const heel=Math.max(0,Math.min(1,-x/.085))
+ const radius=.078-.012*heel-.017*arch*arch
+ const r=Math.hypot(Math.max(0,Math.abs(x)-(.149-radius)),y)-radius
+ // A few slumps along the perimeter. Keep the high frequency
+ // rubber pattern off the rim so it cannot cut a toothed edge.
+ const angle=Math.atan2(y,x*.52)
+ const phase=(3+step%4)*angle+load.phase+.68*Math.sin(2*angle+step)
+ const collapse=Math.max(0,Math.cos(phase))**2
+ const edge=r+.007*collapse+.002*Math.sin(3*angle+load.phase)
+ const t=Math.min(1,Math.max(0,.5-edge/.013))
+ const depth=.0125-.018*x+.0009*load.roll+.006*load.lean*y
+ // Only a small fraction of the displaced powder reaches the lip.
+ const lip=Math.max(0,1-((edge-.009)/.011)**2)
+ const tread=Math.min(1,Math.max(0,-edge/.011))
+ return (Math.min(0,rubber)*tread-depth)*t*t*(3-2*t)+.003*lip*lip*(1-.82*collapse)
+}
+export function soleStrip(data,w,start,packed=false){
  const field=new Float32Array(across*along)
+ const raw=packed?new Float32Array(field.length):field
+ const sample=packed?packedSole:soleHeight,range=packed?soleRange:markLimit
+ const gradient=ppm*.5/(packed?2:1)
  const pack=s=>Math.max(0,Math.min(255,Math.round(128+127*s)))
  for(let n=0;n<variants;n++){
   const load={roll:.61*Math.cos(2.3*n),lean:.67*Math.sin(1.75*n),phase:n*2.39}
   for(let j=0;j<along;j++)for(let i=0;i<across;i++){
    const x=(j+.5-along/2)/ppm,y=(i+.5-across/2)/ppm
-   field[i+j*across]=soleHeight(x,y,n+1,load)
+   raw[i+j*across]=sample(x,y,n+1,load)
+  }
+  if(packed){
+   // Integrate over a 4 mm texel before differentiating. The GPU
+   // interpolates both the filtered height and its derivatives.
+   for(let p=across;p<raw.length-across;p++)
+    field[p]=.5*raw[p]+.125*(raw[p-1]+raw[p+1]+raw[p-across]+raw[p+across])
   }
   for(let j=0;j<along;j++)for(let i=0;i<across;i++){
    const p=i+j*across,k=4*(w-across+i+w*(start+j+n*along))
    // Store the two components of the surface normal before filtering.
    // Preserve the displaced lip separately from the area under load.
-   data[k]=pack(((field[p-across]||0)-(field[p+across]||0))*ppm*.5)
-   data[k+1]=pack(((field[p-1]||0)-(field[p+1]||0))*ppm*.5)
-   data[k+2]=pack(field[p]/markLimit)
-   data[k+3]=Math.min(255,Math.round(Math.max(0,-field[p])*(4*255/markLimit)))
+   data[k]=pack(((field[p-across]||0)-(field[p+across]||0))*gradient)
+   data[k+1]=pack(((field[p-1]||0)-(field[p+1]||0))*gradient)
+   data[k+2]=pack(field[p]/range)
+   const rubber=packed?soleHeight((j+.5-along/2)/ppm,(i+.5-across/2)/ppm,n+1,load):field[p]
+   data[k+3]=Math.min(255,Math.round(Math.max(0,-rubber)*(4*255/markLimit)))
   }
  }
 }
@@ -146,19 +181,79 @@ export function soleShader(plan,walk,w,start,h){
  const {door,u,v,count}=boardingWalk(plan,walk)
  return `
   #ifdef BROAD_BANKS
-   vec3 soleCut(vec2 d,float index,float mip){
-    if(abs(d.x)>.211||abs(d.y)>.122)return vec3(0.);
-    vec2 uv=vec2(${w-across/2}.,${start+along/2}.+${along}.*mod(index,${variants}.))+${ppm}.*d.yx;
-    vec4 cut=textureLod(earlyBed,uv/vec2(${w}.,${h}.),mip);
-    vec3 slope=(cut.rgb*255.-128.)/127.;
-    return vec3(slope.xy,.39*slope.z-.19*cut.a);
+   vec2 bootSun,bootEye;
+   float bootRise,bootShade=0.,bootView=0.;
+   vec4 impression(vec2 base,vec2 d,float mip){
+    vec2 texel=base+${ppm}.*clamp(d.yx,vec2(-.134,-.221),vec2(.134,.221));
+    return textureLod(earlyBed,texel/vec2(${w}.,${h}.),mip);
    }
-   vec3 bootTrail(vec2 p,vec2 forward,float count,float side,bool both,float mip){
+   float soleZ(vec4 s){return (s.b*255.-128.)*(${soleRange}/127.);}
+   vec3 soleCut(vec2 d,float index,float mip,mat2 frame){
+    if(abs(d.x)>.202||abs(d.y)>.121)return vec3(0.);
+    vec2 base=vec2(${w-across/2}.,${start+along/2}.+${along}.*mod(index,${variants}.));
+    vec4 cut=impression(base,d,mip);
+    float close=1.-smoothstep(.3,2.6,mip);
+    // Intersect the viewing ray with the top of the compressed layer.
+    if(close>0.&&abs(soleZ(cut))>.0001){
+     vec2 eye=bootEye*frame;
+     float prev=.006,hit=-.020;
+     for(int i=0;i<10;i++){
+      float z=.005-.0027*float(i);
+      float gap=z-soleZ(impression(base,d+z*eye,mip));
+      if(gap<=0.){
+       hit=z+.0027*(-gap)/max(.00001,prev-gap);
+       break;
+      }
+      prev=gap;
+     }
+     d+=eye*(hit*close);
+     cut=impression(base,d,mip);
+    }
+    vec3 slope=(cut.rgb*255.-128.)/127.;
+    float z=soleZ(cut);
+    if(z<-.0003){
+     vec2 sun=bootSun*frame;
+     float horizon=0.;
+     // Short rays catch individual grooves. The exit from the rounded
+     // sole bounds the long rays even when the far rim is a subpixel.
+     for(int j=1;j<=9;j++){
+      float dist=.004*float(j*j);
+      float h=soleZ(impression(base,d+dist*sun,mip));
+      horizon=max(horizon,(h-z)/dist);
+     }
+     float sigma=.00465+.004*exp2(mip)/.15;
+     float shade=smoothstep(-sigma,sigma,horizon-bootRise);
+     float contact=smoothstep(0.,.004,-z);
+     bootShade=max(bootShade,shade*contact*(1.-smoothstep(.75,2.75,mip)));
+     bootView=max(bootView,-z/max(.02,.078-abs(d.y)));
+    }
+    // Loose grains settle in the nine rubber grooves. Keep their
+    // local compression distinct from the depth of the entire sole.
+    float groove=cut.a*smoothstep(.001,.008,-z);
+    return vec3(2.*slope.xy,-.28*groove+.09*slope.z);
+   }
+   // Crossing tracks can touch. Retain the nearest sole, then trace
+   // exactly one ray through the pressed material at that location.
+   float bestFoot=1.,soleIndex=0.,stampWeight=0.;
+   mat2 soleAxes=mat2(1.);
+   vec2 solePoint=vec2(0.);
+   void contactAt(vec2 d,float key,mat2 axes,float weight){
+    vec2 delta=d/vec2(.211,.133);
+    float metric=dot(delta,delta);
+    if(metric<bestFoot){
+     bestFoot=metric;
+     soleIndex=key;
+     solePoint=d;
+     soleAxes=axes;
+     stampWeight=weight;
+    }
+   }
+   void bootTrail(vec2 p,vec2 forward,float count,float side,bool both,mat2 basisXY,float weight){
     mat2 frame=mat2(forward,vec2(forward.y,-forward.x));
     vec2 d=p*frame;
-    if(abs(d.y)>.42)return vec3(0.);
+    if(abs(d.y)>.42)return;
     float n=round(d.x/${walk.step});
-    if(n<0.||n>count)return vec3(0.);
+    if(n<0.||n>count)return;
     d.x-=n*${walk.step};
     vec2 shift=vec2(${(suitFit.hipY+.052).toFixed(4)},${walk.track/2}*side*(1.-2.*mod(n,2.)));
     float key=n+(side>0.?3.:0.);
@@ -166,20 +261,22 @@ export function soleShader(plan,walk,w,start,h){
      // A short turn out of the vehicle with an uneven step length.
      shift+=vec2(.044,.071)*sin(vec2(2.2,.63)*n);
     }
-    vec3 cut=soleCut(d-shift,key,mip);
-    if(both){
-     vec3 back=soleCut(-d-shift,key+1.,mip);
-     cut+=vec3(-back.xy,back.z);
-    }
-    return vec3(frame*cut.xy,cut.z);
+    float angle=.065*sin(3.91*n+side);
+    mat2 turn=mat2(cos(angle),sin(angle),-sin(angle),cos(angle));
+    mat2 axes=basisXY*frame*turn;
+    contactAt((d-shift)*turn,key,axes,weight);
+    if(both)contactAt((-d-shift)*turn,key+1.,-axes,weight);
    }
    vec3 stepsInSoil(vec2 p,float pitch){
     float mip=clamp(log2(${ppm}.*pitch),0.,3.);
     vec2 axis=vec2(${walk.u},${walk.v});
-    vec3 cut=bootTrail(p-vec2(${a}),axis,${walk.count.toFixed(1)},-1.,true,mip);
-    cut+=bootTrail(p-vec2(${b}),axis,${walk.count.toFixed(1)},1.,true,mip);
-    cut+=bootTrail(p-vec2(${door}),vec2(${u},${v}),${count}.,1.,false,mip);
-    return cut*(1.-smoothstep(.025,.082,pitch));
+    bootTrail(p-vec2(${a}),axis,${walk.count.toFixed(1)},-1.,true,mat2(1.),1.);
+    bootTrail(p-vec2(${b}),axis,${walk.count.toFixed(1)},1.,true,mat2(1.),1.);
+    bootTrail(p-vec2(${door}),vec2(${u},${v}),${count}.,1.,false,mat2(1.),1.);
+    if(bestFoot>=1.)return vec3(0.);
+    vec3 cut=soleCut(solePoint,soleIndex,mip,soleAxes);
+    bootShade*=stampWeight;
+    return vec3(soleAxes*cut.xy,cut.z)*stampWeight*(1.-smoothstep(.025,.082,pitch));
    }
   #endif
  `

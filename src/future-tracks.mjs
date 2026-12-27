@@ -181,5 +181,6 @@ export function updateTracks(site,frame){
  passage('tanker-'+truck.street,truck,tanker,plan.transport[truck.street])
  passage('rover',roverAt(plan,(frame.elapsed??rideDuration())-rideDuration()),rover,apron)
  if(t.trackRev!==changes.from)pressureChanges.set(t.pressure,{...changes,to:t.trackRev})
- if(marks.length)rememberTracks(t,[],marks)
+ if(marks.length)rememberTracks(t,[],marks,q=>
+  Math.abs(q.x-frame.car.x)<20&&Math.abs(q.y-frame.car.y)<20)
 }

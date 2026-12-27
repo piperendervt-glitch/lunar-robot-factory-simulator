@@ -4,7 +4,8 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import {plan,futureGround} from '../src/future-plan.mjs'
 import {rideState,rideDuration} from '../src/future-ride.mjs'
-import {crewAt} from '../src/future-crew.mjs'
+import {crew,crewAt} from '../src/future-crew.mjs'
+import {screenedAlbedo} from '../src/future-sun-grid.mjs'
 import {lunarSky} from '../src/future-sky.mjs'
 import {factories} from '../src/future-factory.mjs'
 import {railway} from '../src/future-rail.mjs'
@@ -76,6 +77,49 @@ camera.up.set(0,0,1)
 camera.position.copy(eye)
 camera.lookAt(eye.x-3,eye.y+100,eye.z+10)
 camera.updateMatrixWorld()
+// A clear line to the buildings is insufficient: the old signal
+// stations faced west with the Sun directly behind both wearers.
+// Start 26 mm in front of each panel datum and test the posed suit,
+// its partner and the site independently. The viewer must see the
+// panel too, clear of the other worker's raised arm.
+const party=crew(plan,kit)
+party.update(eye,frame,{density:3})
+party.root.updateMatrixWorld(true)
+const signals=party.root.children.slice(2)
+assert.equal(signals.length,2)
+const centres=[]
+for(const [i,m] of signals.entries()){
+ // The full walking cut and the lighter cut must have the same
+ // material instance, including the installed ground return.
+ assert.equal(m.material,party.root.children[i].material)
+ assert.notEqual(m.geometry,party.root.children[i].geometry)
+ const panel=m.getObjectByName('console').matrixWorld
+ const p=new T.Vector3(0,.026,0).applyMatrix4(panel)
+ const normal=new T.Vector3(0,1,0).transformDirection(panel)
+ const toEye=eye.clone().sub(p).normalize()
+ assert.ok(normal.dot(sun)>.45&&normal.dot(toEye)>.3)
+ visible('signal '+(i+1),p)
+ // A broad patch of the slope on the approach side needs direct
+ // light too. At the boots its grade is -1.8% east, 8.36/52 north.
+ // The ideal open-plane return to a perpendicular side is
+ // 136000 * 0.06629434 * 0.151 / 2 = 680.71 lx before screening.
+ for(let j=0;j<=3;j++){
+  const x=m.position.x,y=m.position.y-j
+  const dx=(futureGround(x-1,y)-futureGround(x+1,y))/2
+  const dy=(futureGround(x,y-1)-futureGround(x,y+1))/2
+  const incidence=new T.Vector3(dx,dy,1).normalize().dot(sun)
+  const irradiance=136000*incidence*screenedAlbedo/2
+  if(!j)assert.ok(Math.abs(irradiance-680.71)<.01)
+  assert.ok(irradiance>600)
+  assert.equal(obstruction(new T.Vector3(x,y,futureGround(x,y)+.01)),null)
+ }
+ for(const ray of [sun,toEye]){
+  const hit=new T.Raycaster(p,ray,.001).intersectObjects(signals,false)
+  assert.equal(hit.length,0,'obstructed panel '+i+' at '+hit[0]?.distance)
+ }
+ centres.push(p.project(camera).x*960)
+}
+assert.ok(Math.abs(centres[0]-centres[1])>20)
 const direction=new T.Vector3(0,1-750/540,.5).unproject(camera).sub(eye).normalize()
 let near=0,far=40
 const strip=new T.Vector3()

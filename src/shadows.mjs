@@ -78,10 +78,48 @@ export function solarMaps(scene,sun,maxSize=4096,tour=false){
  }
 }
 
+// Above the reach of the near window the usual 18 m look-ahead can
+// leave its entire resolution in empty space. Track the receiving
+// surface under the lower half of the frame. This moves only the
+// orthographic crop, never the light, the observer or the far map.
+export function groundWindow(sun,camera,beam,ground,height){
+ const {shadow,target}=sun,c=shadow.camera
+ const eye=camera.position
+ const ray=eye.clone().set(0,-.5/camera.projectionMatrix.elements[5],-1)
+  .applyQuaternion(camera.quaternion).normalize()
+ const blend=T.MathUtils.smoothstep(height,7,12)*T.MathUtils.smoothstep(-ray.z,0,.12)
+ if(!blend)return
+ const pitch=Math.max(.08,-ray.z),reach=(c.far-c.near)/4
+ // A damped height solve follows a ramp continuously. Picking the first
+ // crossing instead can jump between two banks when looking over a lip.
+ let d=Math.min(reach,height/pitch)
+ const p=eye.clone()
+ for(let i=0;i<6;i++){
+  p.copy(eye).addScaledVector(ray,d)
+  const level=ground(p.x,p.y)
+  d=.5*(d+T.MathUtils.clamp((eye.z-level)/pitch,0,reach))
+ }
+ p.copy(eye).addScaledVector(ray,d)
+ p.z=ground(p.x,p.y)+2
+ p.lerp(target.position,1-blend)
+ // Keep the world lattice fixed during a pan, down to a single texel.
+ const axis=eye.clone().set(-beam.y,beam.x,0).normalize()
+ const offset=step=>Math.round(axis.dot(p)/step)*step-axis.dot(target.position)
+ const x=offset(32/shadow.mapSize.x)
+ axis.crossVectors(beam,axis)
+ const y=offset(18/shadow.mapSize.y)
+ c.left=x-16;c.right=x+16;c.bottom=y-9;c.top=y+9
+ c.updateProjectionMatrix()
+}
+
 const filters=`
  #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS >= 2
  uniform vec4 sunDisk,sunBlendCentre;
  uniform float farHeight;
+ #if defined(WHEEL_TRAIL) || defined(PLANE_RECEIVER) || defined(SHELL_OPTICS)
+  #define AREA_RECEIVER
+  vec2 pixelVariance;
+ #endif
  #ifdef PLANE_RECEIVER
  // Long flat walls can span metres of depth within the filter kernel.
  // Compare each sampled depth with the plane at that texel centre.
@@ -140,7 +178,7 @@ const filters=`
   return mix(closeLight,sum/(2.*n),smoothstep(1.,2.,width));
  }
  vec3 receiverPlane(vec3 p){
-  #ifdef PLANE_RECEIVER
+  #if defined(PLANE_RECEIVER) || defined(TOUR_IRRADIANCE)
    return cross(dFdx(p),dFdy(p));
   #else
    return vec3(0.);
@@ -153,6 +191,15 @@ const filters=`
     // Bound the receiver by the slope of a 3 degree glancing ray.
     planeRate=clamp(planeRate,-19.08*span/sunDisk.y,19.08*span/sunDisk.y);
    planeSize=size;
+  #elif defined(TOUR_IRRADIANCE)
+   // A 195 mm column can be wider than a chest panel. Compare the
+   // fragment at the centre of its own texel. Limit the extrapolated
+   // depth to half a column; the next sample can lie on another limb.
+   if(span.x>33.&&abs(plane.z)>1.e-16){
+    vec2 offset=(.5-fract(p.xy*size))/size;
+    float limit=.5*span.x/(size.x*sunDisk.y);
+    p.z+=clamp(-dot(plane.xy,offset)/plane.z,-limit,limit);
+   }
   #endif
   if(any(greaterThan(abs(p-.5),vec3(.5))))return 1.;
   float gap=blockerGap(tex,p,vec2(0.));
@@ -165,10 +212,10 @@ const filters=`
    // occultation and never changes the width of its neighbours.
    vec2 pitch=span/size;
    if(span.x>33.&&sunDisk.w>=2.){
-    vec2 f=fract(p.xy*size-.5);
     float depth=max(0.,gap);
     // Cover a short throw even on the lit side of the silhouette.
     for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
+     if(i==0&&j==0)continue;
      vec2 delta=vec2(float(i),float(j))*vec2(1.,ceil(.12/pitch.y));
      depth=max(depth,blockerGap(tex,p,delta/size));
     }
@@ -179,17 +226,22 @@ const filters=`
      vec2 r=vec2(sunDisk.z*depth)/pitch;
      vec2 sigma2=.25*r*r+1./6.;
      int extent=min(8,int(ceil(2.8*sqrt(sigma2.y))));
+     // Each tap is already at a texel centre. Address it directly,
+     // without projecting it back through the full receiver plane.
+     ivec2 cell=ivec2(floor(p.xy*size-.5)),last=ivec2(size)-1;
+     vec2 f=fract(p.xy*size-.5),rate=planeRate/size;
      for(int j=-extent;j<=extent+1;j++)for(int i=-2;i<=3;i++){
       vec2 dp=vec2(float(i),float(j))-f;
       vec2 q=dp*dp;
-      float w=exp(-.5*dot(q,1./sigma2));
-      float dz=blockerGap(tex,p,dp/size);
-      float visibility=step(dz,.004);
-      float relative=clamp(dz/depth,0.,1.);
+      ivec2 tap=clamp(cell+ivec2(i,j),ivec2(0),last);
+      float dz=(p.z+dot(rate,dp)-unpackRGBAToDepth(texelFetch(tex,tap,0)))*sunDisk.y;
+      // Both cases use the same weight except for the blocker radius.
+      float blocked=1.-step(dz,.004);
+      float relative=dz>.004?min(dz/depth,1.):1.;
       vec2 local=.25*r*r*relative*relative+1./6.;
-      float shadow=exp(-.5*dot(q,1./local));
-      covered+=(1.-visibility)*shadow;
-      area+=mix(shadow,w,visibility);
+      float weight=exp(-.5*dot(q,1./local));
+      covered+=blocked*weight;
+      area+=weight;
      }
      return 1.-covered/max(.0001,area);
     }
@@ -239,6 +291,40 @@ const filters=`
     if(hit*sunDisk.z>=r)d=max(d,hit);
    }
   }
+  // The first wide search is 18 cm from the receiver. With a
+  // millimetre-scale near map this can miss the whole sunward half
+  // of a penumbra from a vehicle 10 to 30 metres away. Bridge the
+  // gap in light space, retaining contact for nearby occluders.
+  #ifdef AREA_RECEIVER
+  if(span.x<33.&&sunDisk.w>=2.&&farHeight>100.&&
+     12.*max(pixelVariance.x,pixelVariance.y)>4.*(span.x/size.x)*(span.x/size.x)){
+   if(d*sunDisk.z<.14){
+    for(int i=0;i<3;i++){
+     float r=.016*exp2(1.5*float(i));
+     vec2 x=vec2(r/span.x,0.),y=vec2(0.,r/span.y);
+     float hit=max(max(blockerGap(tex,p,x),blockerGap(tex,p,-x)),
+                   max(blockerGap(tex,p,y),blockerGap(tex,p,-y)));
+     if(hit*sunDisk.z>=.5*r)d=max(d,hit);
+    }
+   }
+   if(d*sunDisk.z>4.*span.y/size.y){
+    // Combine projected receiver area with the solar disc. One axis
+    // of a disc has variance R^2/4, a box of width w has w^2/12.
+    // At this scale separate the four texels of each bilinear tap
+    // into distinct rays, to avoid visible quantised coverage steps.
+    vec2 radius=sqrt(vec2(sunDisk.z*sunDisk.z*d*d)+4.*pixelVariance)/span;
+    vec2 ray=vec2(.92387953,.38268343);
+    float n=sunDisk.w>2.5?24.:16.,sum=0.;
+    for(int i=0;i<24;i++){
+     if(float(i)>=n)break;
+     vec2 tap=radius*ray*sqrt((float(i)+.5)/n);
+     sum+=step(blockerGap(tex,p,tap),.004)+step(blockerGap(tex,p,-tap),.004);
+     ray=mat2(.362375,.932032,-.932032,.362375)*ray;
+    }
+    return sum/(2.*n);
+   }
+  }
+  #endif
   if(d<=.004)return 1.;
   vec2 radius=max(.72/size,sunDisk.z*d/span);
   #if defined(WHEEL_TRAIL) || defined(PLANE_RECEIVER)
@@ -288,6 +374,10 @@ const filters=`
   // the two maps diverge at the overlap.
   vec3 q=vDirectionalShadowCoord[1].xyz;
   vec3 frontPlane=receiverPlane(p),rearPlane=receiverPlane(q);
+  #ifdef AREA_RECEIVER
+   vec2 dx=dFdx(p.xy)*vec2(32.,18.),dy=dFdy(p.xy)*vec2(32.,18.);
+   pixelVariance=(dx*dx+dy*dy)/12.;
+  #endif
   if(border<end)nearLight=solarWindow(directionalShadowMap[0],p,vec2(32.,18.),directionalLightShadows[0].shadowMapSize,frontPlane);
   if(border>start)farLight=solarWindow(directionalShadowMap[1],q,vec2(2.*sunDisk.x,farHeight),directionalLightShadows[1].shadowMapSize,rearPlane);
   return mix(nearLight,farLight,smoothstep(start,end,border));

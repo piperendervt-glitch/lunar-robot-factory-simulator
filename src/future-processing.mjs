@@ -106,9 +106,11 @@ export function storeCooling(depot){
    B(x,-.13,.27,.318,.28,.34,iron)
    R([x,-.23,.27],[x,-.402,.27],.114,oxide,8)
   }
-  for(let k=-3;k<=3;k++)tilt([0,-.252,k*.314],.226,()=>{
-   B(0,0,0,12.72,.415,.044,'535959')
-   B(0,-.206,0,12.72,.039,.051,steel)
+  // Fold the lip close to the backing so the same cast edge meets
+  // each shallow fin within a fraction of its projected pitch.
+  for(let k=-3;k<=3;k++)tilt([0,-.095,k*.314],.21,()=>{
+   B(0,0,0,12.72,.08,.029,'535959')
+   B(0,-.04,0,12.72,.025,.031,steel)
   })
   for(const u of [-2.05,2.05])B(u,-.248,0,.081,.372,2.37,steel)
  })

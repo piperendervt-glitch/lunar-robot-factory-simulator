@@ -3,7 +3,7 @@
 // boundary, when the door reaches its stop, or when a vehicle changes state.
 import * as T from 'three'
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import {box as B,rod as R} from './mesh.mjs'
+import {box as B,rod as R,loft} from './mesh.mjs'
 import {both,alloy,edge,steel,seal,beam} from './heavy-geometry.mjs'
 import {SENSOR} from './exposure.mjs'
 import {solarShader} from './shadows.mjs'
@@ -214,9 +214,18 @@ export function refreshLegends(tiles,keys,write){
 function cabinet(b,kit,detail){
  const {w,h,feet,pole,cd}=b
  const lip=Math.min(.046,.05*h)
+ const road=b.key==='road70'||b.key==='road690'
  const frame=kit.mesh(()=>{
   if(!detail){
-   B(-.066,0,0,.116,w+lip*2,h+lip*2,edge)
+   if(road){
+    // Fold the rear skin into two stiffening ribs between the posts.
+    // The returns and the ribs share the original rear bearing plane.
+    const a=w/2+lip,c=h/2+lip
+    const top=[[.54*c,-.092],[.54*c+.028,-.124],[.54*c+.066,-.124],
+     [.54*c+.094,-.092],[c-lip-.022,-.092],[c-lip,-.124],[c,-.124]]
+    const profile=[...top.map(([z,x])=>[-z,x]).reverse(),...top]
+    loft(profile.map(([z,x])=>[[x,-a,z],[-.008,-a,z],[-.008,a,z],[x,a,z]]),edge)
+   }else B(-.066,0,0,.116,w+lip*2,h+lip*2,edge)
    for(const p of feet||[]){
     const floor=p.z-b.z
     beam([p.v,p.u,floor],[-.085,p.u,-h*.5],pole,pole,alloy)
@@ -226,11 +235,12 @@ function cabinet(b,kit,detail){
   for(const s of both){
    B(-.027,s*(w+lip)/2,0,.105,lip,h+2*lip,alloy,.004)
    B(-.023,0,s*(h+lip)/2,.096,w,lip,steel,.006)
-   B(-.142,s*w*.31,0,.07,lip,h,steel)
+   if(road)B(-.15,s*w*.32,0,.061,pole,h,steel,.012,.007)
+   else B(-.142,s*w*.31,0,.07,lip,h,steel)
    if(cd)B(h<.5?.013:.076,s*(w+lip)/2,0,h<.5?.057:.19,.026,h,edge)
    for(const t of both){
     const u=s*(w*.5+lip*.5),z=t*(h*.5-lip)
-    R([.018,u,z],[.033,u,z],lip*.27,'454e56',6)
+    R([road?-.131:.018,u,z],[.033,u,z],lip*.27,'454e56',6)
     R([.032,u,z],[.037,u,z],lip*.16,alloy,6)
    }
    if(!feet)B(h<.5?-.502:-.243,s*w*.31,0,h<.5?.806:.24,.085,.18,steel)

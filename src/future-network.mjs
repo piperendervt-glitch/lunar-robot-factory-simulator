@@ -109,7 +109,9 @@ export function utilities(p,ground){
   [452,-1866],[519,-1860],[567,-1891],[634,-1868],[712,-1860],[774,-1857],
   [560,-2109],[497,-2109],[424,-2109],[361,-2060],[361,-1976],[361,-1810],
   [361,-1669],[326,-1541],[181,-1494]])mast(x,y)
- const pairs=[{x:634,y:-2199,task:'carry'},{x:667,y:-2164,task:'signal'}]
+ // The signal crew stand above the break in the southern slope,
+ // clear of both the return lane and the railway curve.
+ const pairs=[{x:634,y:-2199,task:'carry'},{x:670,y:-2159,task:'signal'}]
  // Light the crossing from beyond the eastern rail curve. The
  // shadows follow the low sun instead of filling the opposite heel.
  const cross=lamps[0]

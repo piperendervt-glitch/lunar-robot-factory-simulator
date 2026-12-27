@@ -6,7 +6,7 @@ import {bounceField} from './future-bounce.mjs'
 import {SENSOR} from './exposure.mjs'
 import {surfaceSky} from './planets.mjs'
 import {skyMatrix} from './stars.mjs'
-import {solarMaps} from './shadows.mjs'
+import {solarMaps,groundWindow} from './shadows.mjs'
 import {photoSoil} from './photo-soil.mjs'
 import {prepareView} from './prepare-view.mjs'
 import {helmetView} from './helmet.mjs'
@@ -41,7 +41,7 @@ import {distanceFromTrail,gradedApron} from './future-relief.mjs'
 import {screenedAlbedo} from './future-sun-grid.mjs'
 import {firedRoad} from './future-road.mjs'
 import {sunPatches,apronLight} from './future-apron-light.mjs'
-import {stoneResponse} from './future-trail-light.mjs'
+import {stoneResponse,horizonSize} from './future-trail-light.mjs'
 import {updateTracks} from './future-tracks.mjs'
 import {detailScale} from './optical-scale.mjs'
 import {scanSet,scanLevel} from './scan-assets.mjs'
@@ -109,8 +109,9 @@ function limitTourDepth(terrain,origin,sun){
   // The first 32 bands of the horizon are square, with a 16 m pitch
   // and 128 quads per side. Never truncate a band intersecting a corner.
   const e=light.matrixWorld.elements,d=(light.far+light.near)*.5
-  const extent=i=>Math.abs(e[i+12]-d*e[i+8]-(i?origin.y:origin.x))
-   +light.right*Math.abs(e[i])+light.top*Math.abs(e[i+4])+(d-light.near)*Math.abs(e[i+8])
+  const u=(light.left+light.right)*.5,v=(light.bottom+light.top)*.5
+  const extent=i=>Math.abs(e[i+12]+u*e[i]+v*e[i+4]-d*e[i+8]-(i?origin.y:origin.x))
+   +(light.right-u)*Math.abs(e[i])+(light.top-v)*Math.abs(e[i+4])+(d-light.near)*Math.abs(e[i+8])
   const reach=Math.max(extent(0),extent(1))+.1
   if(reach<1280)this.geometry.setDrawRange(0,Math.max(0,Math.ceil((reach-768)/16))*128*4*6)
  }
@@ -118,7 +119,7 @@ function limitTourDepth(terrain,origin,sun){
  let clip=false
  terrain.onBeforeShadow=(renderer,mesh,camera,light)=>{
   const shift=(light.position.x-origin.x)*dx+(light.position.y-origin.y)*dy
-  if(light.right===16&&Math.abs(shift)<4.99)g.setIndex(strip)
+  if(light.right-light.left===32&&Math.abs(shift+.5*(light.left+light.right))<4.99)g.setIndex(strip)
   else if(clip)g.setDrawRange(0,count)
  }
  terrain.onAfterShadow=()=>{
@@ -227,12 +228,31 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  distantPhase(earth,s,SENSOR)
  // Both the surveyed rock samples and their distant substitutes share
  // the film response of the fines around them on this excursion.
+ const bankActive={value:false}
  ground.lightStones(m=>{
   fieldLight.install(m)
   const compile=m.onBeforeCompile
   m.onBeforeCompile=(shader,renderer)=>{
    compile(shader,renderer)
    shader.fragmentShader=stoneResponse(shader.fragmentShader)
+   if(shader.fragmentShader.includes('varying vec3 vBed;')){
+    shader.uniforms.bankHorizon={value:bankDisc.horizon}
+    shader.uniforms.bankOrigin=ground.origin
+    shader.uniforms.bankActive=bankActive
+    shader.vertexShader='uniform bool bankActive; uniform sampler2D bankHorizon; uniform vec2 bankOrigin; varying float bedDisc;\n'+shader.vertexShader
+     .replace('#include <fog_vertex>',`$&
+      vec2 b=position.xy-bankOrigin;
+      float edge=max(abs(b.x),abs(b.y));
+      bedDisc=1.;
+      if(bankActive&&edge<16.&&bed.z<.05){
+       float groundSun=textureLod(bankHorizon,.5+b*vec2(2.,-2.)/${horizonSize}.,0.).r;
+       // Fragments smaller than the relief map's vertical range share
+       // the surveyed horizon of the patch that supports them.
+       bedDisc=mix(groundSun,1.,max(smoothstep(13.,16.,edge),smoothstep(.022,.05,bed.z)));
+      }`)
+    shader.fragmentShader='varying float bedDisc;\n'+shader.fragmentShader.replace(
+     'directionalLight.color*soilSun','directionalLight.color*min(soilSun,bedDisc)')
+   }
    kit.stonePool?.(shader)
   }
  })
@@ -354,18 +374,20 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   const inside=Math.abs(eye.x-start.x)<10&&Math.abs(eye.y-start.y)<3.4&&eye.z-start.z<6
   const terrainTime=__QA__?performance.now():0
   ground.reshape(site,goal,g.density,true,eye,g.soft,g.microRelief,scanLevel(g)?camera:null,!!g.tourVR)
-  if(scanLevel(g))bankDisc(ground)
+  bankActive.value=scanLevel(g)
+  if(bankActive.value)bankDisc(ground)
   depthLimit(g)
   if(__QA__)performance.measure('tour terrain',{start:terrainTime,end:performance.now()})
   earth.position.set(...s.earthDir).multiplyScalar(earthDistance).add(eye)
   sun.target.position.copy(goal)
-  // For an elevated observer the ground is outside the narrow
-  // shadow window. Centre it on the near field along the view axis.
+  // Preserve the wide projection while bringing the narrow one
+  // down from eye level to the visible receivers.
   if(eye.z>goal.z+7){
    camera.getWorldDirection(sun.target.position).multiplyScalar(18).add(eye)
   }
   sun.position.copy(sun.target.position).addScaledVector(direction,600)
   maps(direction,true,g)
+  if(sun.castShadow&&eye.z>goal.z+7)groundWindow(sun,camera,direction,futureGround,eye.z-goal.z)
   const path=Math.max(0,(start.x+start.length/2-eye.x)/direction.x)
   const visible=!inside||Math.abs(eye.y-start.y+direction.y*path)<2.35*door&&eye.z-start.z+direction.z*path<4.54
   // One meter for the whole excursion. Sight of the solar disc
