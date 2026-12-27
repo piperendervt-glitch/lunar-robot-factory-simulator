@@ -91,7 +91,7 @@ function material(clear,raised,optical,film){
  m.userData.hardware=true
  if(film)m.defines.EVA_FILM=1
  m.userData.optical=optical
- m.customProgramCacheKey=()=>'suit82'+(optical.enclosure?.key||'')
+ m.customProgramCacheKey=()=>'suit82'+(optical.enclosure?.key||'')+(m.userData.liningOffset?'inside':'')
  m.onBeforeCompile=sh=>{
   Object.assign(sh.uniforms,{suitMirror:optical.self,siteMirror:optical.base,siteRelief:optical.relief,siteEye:optical.origin})
   Object.assign(sh.uniforms,maps)
@@ -99,6 +99,11 @@ function material(clear,raised,optical,film){
   const vary='varying vec4 vSuit; varying vec3 vCut; varying vec2 vFold;\n'
   sh.vertexShader=vary+'attribute vec3 surf; attribute float weather; attribute vec2 clothUV;\n'+sh.vertexShader
    .replace('#include <begin_vertex>','$&\nvSuit=vec4(surf,weather);vCut=position;vFold=clothUV;')
+  if(m.userData.liningOffset){
+   sh.uniforms.liningOffset=m.userData.liningOffset
+   sh.vertexShader='attribute vec2 lining; uniform vec3 liningOffset;\n'+sh.vertexShader
+    .replace('#include <skinning_vertex>','$&\ntransformed+=liningOffset*lining.x+vec3(0.,-.186,.048)*lining.y;')
+  }
   const laminate=clear&&film
   sh.fragmentShader=vary+sediment+optics+(optical.enclosure?.declarations||'')+'uniform mat3 normalMatrix;\n'+(laminate?'float coverage;\n'+sh.fragmentShader:lunar(sh.fragmentShader,true,'coverage'))
    .replace('#include <color_fragment>',`$&
@@ -141,9 +146,8 @@ function material(clear,raised,optical,film){
      reflectedLight.indirectDiffuse*=mix(1.,inversesqrt(1.+excess*excess),smoothstep(0.,1.,beam));
      #endif
      #ifdef EVA_WRIST
-      // The outdoor body is hidden in the helmet camera. Include the
-      // white chest as an extended diffuse reflector in front of the
-      // forearm. The same incoming radiance reaches the cuff and seal.
+      // In the helmet view, account for the diffuse return from the
+      // white jacket on nearby fabric, the cuff and seal.
       if(vSuit.y>.6){
        vec3 inward=normalize(normalMatrix*vec3(-.78,-.52,.36));
        float projected=saturate(.48+.52*dot(normal,inward));

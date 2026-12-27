@@ -35,7 +35,7 @@ const waist=1.007242505-hipHeight,eyeY=.120,lean=poses.stand.lean*rad
 const eyeZ=(1.57-hipHeight-waist+eyeY*sin(lean))/cos(lean)
 const shoulderY=.033,shoulderZ=.403,socket=.049
 const shoulderHeight=hipHeight+waist+(shoulderZ-socket*cos(54*rad))*cos(lean)-shoulderY*sin(lean)
-export const suitFit={hipHalf,hipY:poses.stand.hipY,hipHeight,lean:poses.stand.lean,
+export const suitFit={hipHalf,hipY:poses.stand.hipY,hipHeight,lean:poses.stand.lean,bank,stance,
  ankleHeight,thighLength,shinLength,upperLength,forearmLength,shoulderHeight,walkTrack:.256}
 const kneeHeight=.112
 const toeRise=ankleHeight*cos(poses.kneel.foot*rad)-.197*sin(poses.kneel.foot*rad)
@@ -69,7 +69,7 @@ function seatedKnee(fit){
  }
 }
 
-export function suitModel({fallen=false,far=false,visor=true,tape=tapes[0],driving=false,riding=false,person=1}={}){
+export function suitModel({fallen=false,far=false,visor=true,tape=tapes[0],driving=false,riding=false,person=1,firstPerson=false}={}){
  const seated=driving||riding
  const p=fallen?poses.kneel:seated?(driving?driver:passenger):poses.stand
  const parts=[],links=[]
@@ -129,7 +129,9 @@ export function suitModel({fallen=false,far=false,visor=true,tape=tapes[0],drivi
   for(const [,g] of shoe)g.translate(0,0,cuffRise)
   link('boot'+s,calf,[0,0,-shinLength],sagittal.invert().multiply(new T.Matrix4().makeRotationX(p.foot*rad)),shoe)
  }
- const root=suitMeshes(parts)
+ // The helmet pass sees only the fabric, cuffs and console. Share the
+ // wrist lighting path and omit the face and hard-shell optics there.
+ const root=suitMeshes(parts,firstPerson)
  const pivot=root.children[0].material.userData.optical.pivot
  if(pivot)pivot.value.applyMatrix4(links.find(l=>l.name==='helmet').matrix)
  root.name='EVA'

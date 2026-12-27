@@ -16,7 +16,8 @@ export function debugWalk(w,e,dt){
   e.terrainRev=w.terrain.rev;e.structureRev=w.rev
  }
  if(!walking(e))return
- // At most 3 cm per step, even at ×3. Keep the stick direction on a
- // blocked step so walking resumes when the vehicle moves away.
- for(let i=0;i<multiplier(e);i++)if(walkSuit(w,e,gait.speed,0,dt))break
+ // Test each stride separately even at ×3 (3 cm by stick, up to 6 cm
+ // by pace). A position target always keeps its own approach speed.
+ const count=e.move.kind==='walk'?1:multiplier(e)
+ for(let i=0;i<count;i++)if(walkSuit(w,e,gait.speed,0,dt))break
 }
