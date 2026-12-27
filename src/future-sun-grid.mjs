@@ -3,7 +3,7 @@
 // A is the height of the surveyed terrain horizon along a solar ray.
 import {DataTexture,FloatType,NearestFilter,RGBAFormat} from 'three'
 import {landingFlood,luxStep} from './future-lighting.mjs'
-import {serviceRows} from './future-terraces.mjs'
+import {serviceRows,inspection,inspectionRows} from './future-terraces.mjs'
 import {ENGINES} from './cargo-lander.mjs'
 
 export const screenedAlbedo=.151
@@ -96,6 +96,25 @@ export function servicePools(plan,x0,y0,width,height,step,add){
      if(lux>=15.625)add(i+j*width,Math.round(lux*160/5000))
     }
    }
+  }
+ }
+ // Downward work lights at the foot of the process bays also reach
+ // the soil. Only the lowest head at each valve station has a clear
+ // path. The canopy over the next platform screens the upper row.
+ for(const row of inspectionRows(plan.terraces)){
+  if(!row.foot||row.z-row.ground>9)continue
+  const h2=(row.z-.847-row.ground)**2
+  const peak=inspection.foot*inspection.efficacy/Math.PI
+  for(let k=0;k<row.count;k++){
+   const x=row.x+6*k,y=row.y-row.reach
+   for(let j=max(0,ceil((y-18-y0)/step));j<height&&y0+j*step<row.y;j++)
+    for(let i=max(0,ceil((x-12-x0)/step));i<width&&x0+i*step<=x+12;i++){
+     const u=x0+i*step
+     if(u<row.x-3||u>row.x+row.count*6-3)continue
+     const d=h2+(u-x)**2+(y0+j*step-y)**2+2.24/Math.PI
+     const lux=peak*h2/(d*d)
+     if(lux>=15.625)add(i+j*width,Math.round(lux*160/5000))
+    }
   }
  }
  // Additional hoods and inspection rail lights use the same pool on

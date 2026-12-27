@@ -189,18 +189,25 @@ export function gateSeat(out,p){
  beam(-width/2-1.95,width/2+1.95,height,height+1.95)
 }
 
+// The feedstock tint is measured before firing. Model the fused skin
+// as a glass interface (F0=.04) over a dark, absorbing body. The
+// clear and cloudy ends of the firing range return ~6 and 9% in all.
+// The same charge distribution goes into the diffuse return survey.
+export const firedBody=tint=>{
+ const cool=Math.min(1,Math.max(0,(tint-.1008)/.0084))
+ return .0225+.025*cool*cool*(3-2*cool)
+}
 // The 25 mm extrusions have a 3 mm crown-to-groove depth. Resolve
 // the rolled normal only above Nyquist. Integrate the dark joint and
 // its visibility from the adjacent lips even at several runs per pixel.
 export const printedFinish=`
  if(faceUV.z>=8.99){
   vec3 up=viewMatrix[2].xyz;
-  // The clay varies by 4% between charges. The fired finish adds
-  // a further 2% of the nominal albedo on the same panel and
-  // lowers roughness on the hotter portions. Exclude the collars.
-  float firing=step(.1007,vColor.r)*clamp((vColor.r-.105)/.0042,-1.,1.);
-  diffuseColor.rgb+=firing*vec3(.0021,.002075,.002043);
-  roughnessFactor-=.048*firing;
+  float cool=clamp((vColor.r-.1008)/.0084,0.,1.);
+  float body=.0225+.025*cool*cool*(3.-2.*cool);
+  if(vColor.r<.1007)body=.018;
+  diffuseColor.rgb*=body/vColor.r;
+  roughnessFactor=clamp(.34+.12*cool+.3*(roughnessFactor-.92),.24,.58);
   float seamPixel=max(.0001,fwidth(faceUV.z));
   if(faceUV.z>11.99){
    float h=faceUV.z-12.;
@@ -210,7 +217,7 @@ export const printedFinish=`
     // A recessed bead at the joint is in contact with both lips.
     // Filter its footprint just like the individual 25 mm runs.
     float joint=clamp((.18-h)/seamPixel+.5,0.,1.)-clamp(-h/seamPixel+.5,0.,1.);
-    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.024,.023,.021),joint);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.004,.0038,.0036),joint);
    }
   }
   float incline=dot(normal,up);
@@ -249,16 +256,21 @@ export const printedFinish=`
   float weld=1.-smoothstep(.008,.022+fwidth(turn),turn);
   float chip=smoothstep(.69,.88,grit)*smoothstep(9.77,9.96,faceUV.z)*step(faceUV.z,10.);
   float base=1.-smoothstep(.32,2.,z);
-  float coat=.34*max(0.,incline)+.14*base;
-  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.124,.121,.114),coat*(.44+.46*grit));
+  // Long heat marks follow the print head. A second, finer field
+  // marks the exposed glass where the weak surface has spalled.
+  float crust=smoothstep(.48,.76,slip+.29*(grit-.58)+.08*(shoulder-.5)*courses);
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.049,.045,.040),.41*crust);
+  roughnessFactor=mix(roughnessFactor,.59,.52*crust);
+  float coat=.19*max(0.,incline)+.11*base;
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.124,.121,.114),coat*smoothstep(.50,.74,grit));
   float fines=texture2D(kiln,faceUV.xy*vec2(.061,.163)).r;
   float splash=base*smoothstep(.41,.67,fines+.37*(grit-.58)+.21*under);
   diffuseColor.rgb*=1.-.31*base;
-  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.031,.026,.021),splash);
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.048,.039,.031),splash);
   float stain=smoothstep(.55,.79,slip+.21*(grit-.58))*
     (.24+.46*base+.22*under);
-  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.026,.024,.022),stain);
-  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.022,.019,.016),joint);
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.009,.008,.007),stain);
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.003,.0028,.0026),joint);
   diffuseColor.rgb*=(1.-.38*chip)*(1.-(.31+.21*under)*lap)*(1.-.28*courses*weld)*(1.-.31*cut);
   // Each diagonal return is the end of a set of extrusions. A shallow
   // chamfer adjoins the seam. Project its gradient onto the inclined
@@ -284,13 +296,13 @@ export const printedFinish=`
    vec2 side=clamp((.031-abs(s))/px+.5,0.,1.)-clamp((.010-abs(s))/px+.5,0.,1.);
    vec2 detail=1.-smoothstep(vec2(.04),vec2(.115),px);
    float seam=max(groove.x*detail.x,groove.y*detail.y);
-   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.052,.047,.041),seam);
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.006,.005,.004),seam);
    vec2 slope=side*detail*sign(s);
    vec3 grad=(a*dot(dx,slope)+b*dot(dy,slope))*faceDirection;
    grad*=inversesqrt(max(1.e-20,dot(grad,grad)));
    normal=normalize(normal-grad*.28*max(abs(slope.x),abs(slope.y)));
   }
   // The lower bead shades the fire-darkened joint.
-  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.036,.034,.031),bead);
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.004,.0038,.0035),bead);
   diffuseColor.rgb*=1.-.43*(tr.y-tr.z);
  }`

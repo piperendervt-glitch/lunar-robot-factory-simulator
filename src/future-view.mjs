@@ -49,6 +49,13 @@ import {prepareRocks} from './scan-rocks.mjs'
 
 const plan=lightingLayout(sitePlan,futureGround)
 const V=(...v)=>new T.Vector3(...v)
+// The same metal is used on complete machines and on instanced parts.
+// Group the two program variants within each opaque material. Otherwise
+// every change repeats the program lookup and light uniform upload.
+function opaqueOrder(a,b){
+ return a.groupOrder-b.groupOrder||a.renderOrder-b.renderOrder||a.material.id-b.material.id||
+  Number(!!a.object.isInstancedMesh)-Number(!!b.object.isInstancedMesh)||a.z-b.z||a.id-b.id
+}
 export function place(o,p){
  o.position.set(p.x,p.y,p.z)
  o.rotation.set(p.roll||0,-(p.pitch||0),p.yaw||0,'ZYX')
@@ -151,7 +158,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  const maps=solarMaps(scene,sun,renderer.capabilities.maxTextureSize,true)
  const distantSun=scene.children.find(o=>o.isDirectionalLight&&!o.intensity)
  const previousTarget=V()
- let lastPair=-Infinity,nearTurn=false
+ let lastPair=-Infinity,nearTurn=false,farTime=-Infinity,farQuality
  let parkedQuality,parkedTime=-Infinity
  const fieldLight=bounceField(renderer,scene,sun,futureGround,direction,plan)
  const metal=hardware.tourMetal(fieldLight.tune)
@@ -205,18 +212,17 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  }
  const helmet=helmetView(scene,renderer)
  const channel=tourSurvey()
- fieldLight.prepareRooms(channel)
  // Give the compositor the card and its exit action before surveying
  // the first terrain mesh, even when the title already linked the cab.
  if(prime)yield
  // Survey the exterior in parallel with the slowest link, the optical
  // material in the cab. The regolith cover needs this same road shader.
  const ground=landscape(scene,futureGround,entry,channel),soil=photoSoil(ground.terrain.material)
+ fieldLight.prepareRooms(channel)
  kit.terrain=ground.terrain.material
  kit.terrain.color.setRGB(.21,.207,.201)
  const skin=cover(plan.airlock,kit)
  lock.root.add(skin)
- const depthLimit=limitTourDepth(ground.terrain,ground.origin.value,direction)
  const {earth}=ground
  distantPhase(earth,s,SENSOR)
  // Both the surveyed rock samples and their distant substitutes share
@@ -243,19 +249,23 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  const domes=growingHouses(plan,kit)
  scene.add(terraces.root,domes)
  yield
+ const passages=concourse(plan,kit)
  const sunlight=sunPatches(direction,fieldLight.survey,[
-  terraces.root,domes,...base.root.children.filter(unit=>unit.isGroup).map(unit=>unit.children[1]),
+  terraces.root,domes,passages.root,...base.root.children.filter(unit=>unit.isGroup).map(unit=>unit.children[1]),
   works.root.getObjectByName('stage4'),works.root.getObjectByName('shed')
  ])
- const levels=apronLight(fieldLight.survey,plan,sunlight)
- fieldLight.facades(sunlight.patches,levels)
+ const banks=[]
+ const levels=apronLight(fieldLight.survey,plan,sunlight,banks)
+ fieldLight.facades(sunlight.patches.concat(banks),levels)
  const bankDisc=firedRoad(ground.terrain,plan,direction,fieldLight.sheets,levels)
  yield
  const docks=ports(plan,kit)
  const power=field(plan,kit)
  const flood=streetlights(plan,kit)
  yield
- const village=[concourse(plan,kit),crew(plan,kit,fieldLight.install),railway(plan,kit),haul(plan,kit),signs]
+ const village=[passages,crew(plan,kit,fieldLight.install),railway(plan,kit),haul(plan,kit),signs]
+ if(channel)ground.launchGrid()
+ const depthLimit=limitTourDepth(ground.terrain,ground.origin.value,direction)
  const people=village[1]
  for(const part of village)scene.add(part.root)
  scene.add(base.root,equipment.root,docks.root,power.root)
@@ -325,12 +335,12 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   works.update(eye,frame,g)
   domes.userData.update(eye)
 
-  equipment.update(eye,frame,g,lod)
   docks.update(eye,frame,g)
   if(flat)camera.lookAt(...flat.target)
   else camera.rotation.set(Math.PI/2+u.alt,0,u.az,'ZXY')
   camera.aspect=innerWidth/innerHeight
   camera.updateProjectionMatrix()
+  equipment.update(eye,frame,g,lod,g.tourVR?null:camera)
   // Use one eye's native height and vertical projection for both eyes,
   // including asymmetric XR frusta. A flat preview uses the canvas.
   const lens=renderer.xr.isPresenting&&renderer.xr.getCamera().cameras[0]
@@ -459,7 +469,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   // per refresh. Interleave the two depth passes when stationary, and
   // keep the near map at the headset rate when travelling. A seek,
   // a late frame or a quality switch always refreshes both windows.
-  let reuse
+  let reuse,holdFar=false
   const {frame}=u
   if(renderer.xr.isPresenting&&u.graphics.tourVR){
    const elapsed=frame.time-lastPair
@@ -468,9 +478,20 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
     else if(frame.stopped)reuse=sun.shadow
     nearTurn=!nearTurn
    }
+   // A stopped headset has the same fixed distant projection as the
+   // platform. Its 480 m / 2048 texels allow 43 ms of motion (9.5 cm
+   // for the train, 18 cm even at 15 km/h). Keep the near cadence.
+   const fixed=frame.stopped&&!u.freeze&&!u.camera&&u.graphics.shadow===1&&u.graphics.distance===240
+   if(fixed){
+    holdFar=farQuality===u.graphics&&previousTarget.equals(sun.target.position)&&
+     elapsed>0&&elapsed<.022&&frame.time-farTime<.043&&!!distantSun.shadow.map
+    if(reuse===distantSun.shadow)reuse=null
+    if(!holdFar)farTime=frame.time
+   }
+   farQuality=fixed?u.graphics:null
    lastPair=frame.time
    previousTarget.copy(sun.target.position)
-  }else lastPair=-Infinity
+  }else{lastPair=-Infinity;farQuality=null}
   function render(eye,viewport){
    eye.userData.maxFilmGain=camera.userData.maxFilmGain
    sky.update(eye,direction,false,scene.userData.solarSight)
@@ -502,13 +523,20 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
    previousTarget.copy(sun.target.position)
    parkedQuality=u.graphics
   }else parkedTime=-Infinity
-  const auto=reuse?.autoUpdate
+  const auto=reuse?.autoUpdate,farAuto=distantSun.shadow.autoUpdate
   if(reuse?.map)reuse.autoUpdate=false
+  if(holdFar)distantSun.shadow.autoUpdate=false
+  const stereo=renderer.xr.isPresenting&&u.graphics.tourVR
+  if(stereo)renderer.setOpaqueSort(opaqueOrder)
   try{
    if(renderer.xr.isPresenting)helmet.draw(u,camera,render)
    else if(sealed(u))cabinOnly(()=>render(camera))
    else render(camera)
-  }finally{if(reuse)reuse.autoUpdate=auto}
+  }finally{
+   if(stereo)renderer.setOpaqueSort(null)
+   if(reuse)reuse.autoUpdate=auto
+   if(holdFar)distantSun.shadow.autoUpdate=farAuto
+  }
  }
  return {prepare,draw,screenPrograms,preload:g=>{if(scanLevel(g))return Promise.all([scans.prepare(true),prepareRocks(renderer)])},
   ...(__QA__?{fieldLight,scene,camera,models,ground,faces,renderer,frameCount:()=>frames}:{})}

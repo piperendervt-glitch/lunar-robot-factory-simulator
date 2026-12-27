@@ -1,7 +1,7 @@
 // Interior irradiance in the cargo lock, stored beside the two large rooms.
 // Rows are sampled in metres and in opening fraction. The shadow of the
 // moving edge itself is continuous and is evaluated at the receiver.
-import {axis,halfDoor,travel,diffusers} from './future-airlock-spec.mjs'
+import {axis,halfDoor,travel,diffusers,lockPipes,lockLoads} from './future-airlock-spec.mjs'
 import {lockBlockers} from './future-lock-blockers.mjs'
 import {SENSOR} from './exposure.mjs'
 
@@ -20,7 +20,36 @@ export const lockSpots=[-8,0,8].map(x=>({
 // Area normal to the flux is conserved when the oblique footprint
 // stretches. Trace from the middle plane of the sliding pair back to
 // the first intersection with the curved lining or the floor.
-export function lockSources({sun,apron},fraction){
+// First-hit diffuse reflectance of the dry-end fittings (dryEnd in
+// future-airlock). The metal returns specular light separately. The bare
+// pressure vessel remains a useful reference for the aperture integral.
+export function dryFace(y,z){
+ const u=abs(y),r=hypot(u,z-1.433)
+ if(hypot(u,z-1.748)<.278)return .012
+ if(r<1.167)return reflectance.lining
+ if(abs(u-2.089)<.312&&z<3.282){
+  if([.518,1.372,2.336].some(h=>abs(z-h)<.259))return reflectance.lining
+  return .11
+ }
+ if(r<1.339)return .025
+ return .065
+}
+const pipes=lockPipes.map(p=>[p.distance*cos(p.angle),axis+p.distance*sin(p.angle),p.radius])
+// Follow a ray entering the aperture until it reaches a static obstruction.
+// The crate and pipe faces are mainly specular. Discard higher-order paths
+// from there rather than emitting the missing flux from the liner behind it.
+function screened(y,z,a,b,t){
+ for(const [x,s,n] of lockLoads){
+  const d=9.727-x
+  if(d<t&&abs(y+a*d-s*2.679)<.4&&z+b*d<.085+.664*n)return true
+ }
+ for(const [u,v,r] of pipes){
+  const h=min(t,max(.37,((u-y)*a+(v-z)*b)/(a*a+b*b)))
+  if((y+a*h-u)**2+(z+b*h-v)**2<r*r)return true
+ }
+ return false
+}
+export function lockSources({sun,apron,fittings},fraction){
  const sources=[],width=min(halfDoor,travel*fraction)
  if(!width||sun.x<=0)return sources
  const a=-sun.y/sun.x,b=-sun.z/sun.x,r=3.78
@@ -33,10 +62,12 @@ export function lockSources({sun,apron},fraction){
   const B=a*y+b*(z-axis),C=y*y+(z-axis)**2-r*r,A=a*a+b*b
   const wall=(sqrt(B*B-A*C)-B)/A
   const t=min(wall,b<0?-z/b:Infinity)
+  if(fittings&&screened(y,z,a,b,min(t,19.4)))continue
   // The near-axial beam can cross the entire cylinder. Project the
   // remaining cells on the opaque end bulkhead instead of losing them.
   if(t>=19.4){
-   sources.push([9.727-19.4,y+19.4*a,z+19.4*b,1,0,0,area,reflectance.lining*area*sun.x])
+   const Y=y+19.4*a,Z=z+19.4*b,rho=fittings?dryFace(Y,Z):reflectance.lining
+   sources.push([9.727-19.4,Y,Z,1,0,0,area,rho*area*sun.x])
    continue
   }
   const Y=y+t*a,Z=z+t*b
@@ -53,9 +84,9 @@ export function lockSources({sun,apron},fraction){
 // Replace those patches by a disc for the blocker tests only. Match the
 // flux centroid and the second moment projected towards the deck centre.
 // A circular patch of area A has variance A/(4 pi) on each in-plane axis.
-export function lockReturns(sun){
+export function lockReturns(sun,fittings=false){
  return Array.from({length:stages},(_,i)=>{
-  const cells=lockSources({sun,apron:0},(i+1)/stages).filter(p=>p[7]>0)
+  const cells=lockSources({sun,apron:0,fittings},(i+1)/stages).filter(p=>p[7]>0)
   const flux=cells.reduce((a,p)=>a+p[7],0)
   if(!flux)return [0,0,0,0]
   const mean=f=>cells.reduce((a,p)=>a+p[7]*f(p),0)/flux
@@ -67,14 +98,38 @@ export function lockReturns(sun){
  })
 }
 
-function roomPatches(){
+// Project each pipe, cable chase and diffuser housing on the lining.
+// Integrate the exposed fraction of the panel instead of returning the
+// light falling on the back of a tray as though it hit white enamel.
+export function clearLiner(x,angle,span){
+ let open=0
+ for(let i=0;i<32;i++){
+  const a=angle+span*((i+.5)/32-.5)
+  const t=Math.atan2(sin(a),abs(cos(a)))
+  if(lockPipes.some(p=>abs(t-p.angle)<Math.asin(p.radius/p.distance)))continue
+  if(abs(t-.704)<.1925/3.664||abs(t-1.34)<.1925/3.664)continue
+  if(abs(t+.17)<.035)continue
+  const lamp=diffusers.angles.some(v=>abs(v-t)<.177/3.682)
+  open+=lamp&&diffusers.stations.some(v=>abs(v-x)===1)?1-1.773/4:1
+ }
+ return open/32
+}
+function roomPatches(fittings){
  const panels=[]
  for(let x=-9;x<=9;x+=2){
-  for(let y=-2.4;y<3;y+=1.6)panels.push([x,y,0,0,0,1,3.2,reflectance.floor])
+  for(let y=-2.4;y<3;y+=1.6){
+   let area=3.2
+   if(fittings&&abs(y)>2){
+    for(const [u,side] of lockLoads)if(y*side>0)
+     area-=.8*max(0,min(x+1,u+.987)-max(x-1,u-.987))
+   }
+   panels.push([x,y,0,0,0,1,area,reflectance.floor])
+  }
   const span=PI+2* Math.asin(axis/3.8)
   for(let j=0;j<12;j++){
    const a=PI/2+span*((j+.5)/12-.5)
-   panels.push([x,3.8*cos(a),axis+3.8*sin(a),0,-cos(a),-sin(a),7.6*span/12,reflectance.lining])
+   const coverage=fittings?clearLiner(x,a,span/12):1
+   panels.push([x,3.8*cos(a),axis+3.8*sin(a),0,-cos(a),-sin(a),7.6*span/12*coverage,reflectance.lining])
   }
  }
  return panels
@@ -138,7 +193,7 @@ function* paint(data,row,height,start,lights){
  }
 }
 export function* lockVolume(data,row,height,start,lock){
- const panels=roomPatches()
+ const panels=roomPatches(lock.fittings)
  // The housings carry a diffuse strip alongside the focused work
  // lights. Restrict the spill to their downward hemisphere.
  const spill=[]
@@ -219,6 +274,10 @@ export const lockShader=(row,height,depth,start)=>`
    else if(j==3)source=vec4(8.*round(p.x/8.),0.,5.36,1.99);
    else source=vec4(focus[j-4],.23);
    float clear=lockPath(a,source.xyz,source.w);
+   // Interpolating six cosine integrals can leak light around a
+   // corner. A bounded emitter wholly behind the tangent plane
+   // contributes nothing, even when one of the cube axes sees it.
+   if(j<2)clear*=smoothstep(-source.w,0.,dot(source.xyz-p,n));
    if(j<4)v[j]=clear;
    else spots[j-4]=clear;
   }

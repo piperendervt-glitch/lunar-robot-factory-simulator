@@ -281,7 +281,14 @@ function landscape(s,grade,start,channel){
  // Only the main mission opens at the origin. Start the excursion
  // survey under its actual launch position and reuse it at first draw.
  const x0=start?Math.round(start.x/10)*10:0,y0=start?Math.round(start.y/10)*10:0
- centre(x0,y0,survey(x0,y0,null,true,!!grade))
+ // The tour can survey the launch grid while the works and dwellings
+ // are being assembled. Keep the original synchronous fallback for an
+ // immediate entry, a missing worker, or a late response.
+ function launchGrid(){
+  centre(x0,y0,channel?.poll(x0,y0)??survey(x0,y0,null,true,!!grade))
+ }
+ if(channel)channel.poll(x0,y0)
+ else launchGrid()
  const prints=printing()
  const padUniform={value:new T.Vector4()}
  const slot=driverSlot()
@@ -381,11 +388,14 @@ function landscape(s,grade,start,channel){
      #endif
     #endif`)
   sh.fragmentShader=(grains?reliefFunctions:gravelShader)+sh.fragmentShader
-  solarShader(sh,true);contact.bind(sh,groundMat.defines.PHOTO_CONTACT);basin.bind(sh);slot.bind(sh);clipCut(sh)
+  solarShader(sh,true);contact.bind(sh,groundMat.defines.PHOTO_CONTACT);basin.bind(sh)
+  // The tour has its own finished guideway and no open excavation.
+  // Retain early depth rejection on this opaque surface and its shadow.
+  if(!grade){slot.bind(sh);clipCut(sh)}
   localLight(sh,groundMat)
  }
  const terrain=put(new T.Mesh(g,groundMat));terrain.receiveShadow=terrain.castShadow=true
- terrain.customDepthMaterial=slot.depth
+ if(!grade)terrain.customDepthMaterial=slot.depth
  const distant=distantRelief(terrain,grade),stones=stoneField(s,relief,sunlight,layers)
  const drawn=(x,y)=>Math.max(Math.abs(x-ox),Math.abs(y-oy))<=48?
   drawnHeight(p,x-ox,y-oy,!!grade):support(x,y,surfaceHeight(x,y))
@@ -493,7 +503,7 @@ function landscape(s,grade,start,channel){
  put(earth)
  const support=(x,y,z)=>ringHeight(p,terrain.children[0]?.geometry.attributes.position,x-ox,y-oy,z,!!grade)
  return {terrain,earth,reshape,contact,nearDetail,basin,support,channel,busy:stones.busy,stoneMaterial:stones.material,lightStones:stones.light,
-  origin,get base(){return base}}
+  origin,launchGrid,get base(){return base}}
 }
 export function view(canvas){
  let seed=554;const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)

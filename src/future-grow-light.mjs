@@ -75,6 +75,7 @@ export function growLight(sh,field,domes,distantBeds){
  sh.uniforms.stripLine={value:lines.map(q=>new T.Vector4(...q))}
  sh.uniforms.stripFlux={value:lampReadings().map(([cd])=>cd*spec.lampWidth)}
  sh.fragmentShader=`
+  #define CULTIVATION
   uniform sampler2D plantAtlas;
   uniform bool distantBeds;
   uniform vec4 stripLine[${lines.length}];
@@ -82,7 +83,9 @@ export function growLight(sh,field,domes,distantBeds){
   vec4 vegetation(vec2 q,float tile){
    vec2 uv=clamp(q/${(2*span).toFixed(1)}+.5,.001,.999);
    uv.x=(uv.x+tile)*.5;
-   return texture2D(plantAtlas,uv)*vec4(6.375,6.375,6.375,15.9375);
+   // The atlas has one level. Explicit LOD keeps the same bilinear
+   // lookup inside divergent ray paths without screen derivatives.
+   return textureLod(plantAtlas,uv,0.)*vec4(6.375,6.375,6.375,15.9375);
   }
   float lampAccess(vec3 p,vec3 delta,float tile){
    float lai=0.,opaque=0.,start=p.z;
@@ -112,7 +115,10 @@ export function growLight(sh,field,domes,distantBeds){
    float sum=0.;
    for(int i=0;i<${lines.length};i++){
     vec4 r=stripLine[i];
-    if(r.w<=p.z||abs(abs(p.y)-r.z)>=3.6)continue;
+    // Reject a whole group only if even its nearest reflected strip
+    // lies outside the original 3.6 m support. Retain all four paths
+    // and their summation order where the quadrants overlap.
+    if(r.w<=p.z||abs(abs(p.y)-r.z)>=3.6||max(r.x-abs(p.x),abs(p.x)-r.y)>=3.6)continue;
     for(int k=0;k<4;k++){
      vec2 quadrant=vec2(k<2?1.:-1.,k==0||k==2?1.:-1.);
      float x=p.x*quadrant.x,y=r.z*quadrant.y-p.y,z=r.w-p.z;
@@ -151,7 +157,8 @@ export function growLight(sh,field,domes,distantBeds){
  `+sh.fragmentShader
   .replace('if(receiveShadow)directLight.color*=solarVisibility();',
    '$&\ndirectLight.color*='+spec.glassTransmission+';')
-  .replace('#include <lights_fragment_maps>',`$&
+  .replace('#include <lights_fragment_maps>',`
+   float cropWindow;
    {
     vec3 p=cameraPosition-vViewPosition*mat3(viewMatrix);
     float tile=p.x>${((domes[0].x+domes[1].x)/2).toFixed(3)}?0.:1.;
@@ -163,9 +170,25 @@ export function growLight(sh,field,domes,distantBeds){
     vec4 plants=vegetation(p.xy+stepXY,tile);
     vec3 d=vec3(stepXY,plants.b-p.z);
     float view=max(0.,dot(n,d))*.09/pow(.09+dot(d,d),1.5);
-    float layer=clamp((plants.b-p.z)/max(.12,plants.b-plants.r),0.,1.);
-    float scattered=(1.-exp(-.6*plants.a))*exp(-.6*plants.a*layer);
+    // The return from a nearby tuft traverses the oblique segment,
+    // and cannot get through the tray supporting that tuft.
+    float clearTray=1.-smoothstep(.021,.057,plants.r-p.z);
+    float layer=length(d)*smoothstep(-.025,.025,d.z)/max(.12,plants.b-plants.r);
+    float scattered=clearTray*(1.-exp(-.6*plants.a))*exp(-.6*plants.a*layer);
     vec3 bounce=vec3(.05,.13,.05)*${spec.bedLux.toFixed(2)}*view*scattered;
     irradiance+=(vec3(${spec.tint.join(',')})*direct+bounce)*${(SENSOR/136000).toFixed(9)};
-   }`)
+    // Outdoor soil is only visible above the solid spring ring.
+    // Trace the representative horizontal direction to its inner
+    // edge. A vertical normal uses the geometric mean of the two
+    // opposite distances. At depression angle t, projected access
+    // is sin²(t) facing down, (2t+sin(2t))/pi facing sideways.
+    float along=dot(p.xy,n.xy);
+    float rim=sqrt(max(0.,13.6*13.6-dot(p.xy,p.xy)+along*along))-along;
+    float h=max(0.,p.z-.325);
+    float u=h*inversesqrt(max(.0001,h*h+rim*rim));
+    // Match the side projection at grazing incidence and at 90°.
+    float side=u*(1.+.27323954*(1.-u*u));
+    cropWindow=clearTray*${spec.glassTransmission}*mix(side,u*u,max(0.,-n.z));
+   }
+   $&`)
 }

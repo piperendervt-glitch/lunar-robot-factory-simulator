@@ -10,7 +10,7 @@ import {terracePower,solarJoists} from './future-solar.mjs'
 import {facades} from './future-facade.mjs'
 import {hangars,loadingBay} from './future-hangars.mjs'
 import {solarShader} from './shadows.mjs'
-import {serviceCourt,shelfLevels,envelope,serviceRows} from './future-terraces.mjs'
+import {serviceCourt,shelfLevels,envelope,serviceRows,inspection,inspectionRows,compressorLights} from './future-terraces.mjs'
 import {profileEdges,structuralFinish} from './future-cladding.mjs'
 import {laneLights} from './future-lane-lights.mjs'
 
@@ -349,6 +349,22 @@ function inspectionRails(plan,lit){
 }
 function structure(plan,cells){
  inspectionRails(plan,false)
+ for(const {x,y,z} of compressorLights(plan.terraces)){
+  B(x,y,z+.396,3.46,.79,.27,iron)
+  B(x,y+.34,z+.13,3.36,.105,.28,steel)
+ }
+ for(const {x,y,z,reach,count,foot} of inspectionRows(plan.terraces)){
+  for(let i=0;i<count;i++){
+   const u=x+6*i
+   if(foot){
+    B(u,y-reach,z-.448,3.46,.79,.203,iron)
+    for(const side of both)B(u+1.41*side,y-reach/2,z-.322,.135,reach+.2,.183,steel)
+    continue
+   }
+   B(u,y-reach,z-.448,2.41,.52,.203,iron)
+   B(u,y-1.1*reach,z+1.47,2.41,.17,.28,iron)
+  }
+ }
  processing(plan)
  laneLights(plan,false)
  solarJoists(plan.terraceSolar)
@@ -669,6 +685,28 @@ function serviceLighting(root,kit,cells,plan){
  lamps.name='inspection-lighting'
  lamps.castShadow=lamps.receiveShadow=false
  root.add(lamps)
+ const rows=inspectionRows(plan.terraces)
+ if(!rows.length)return
+ // The two faces have the same luminance. Their areas are in the
+ // ratio of their electrical powers. Mount them inside the hoods.
+ const {width,under,rail,efficacy}=inspection
+ const strips=solarBox(kit.mesh(()=>{
+  for(const {x,y,z} of compressorLights(plan.terraces))
+   B(x,y,z+.13,3.2,.44,.26,'fff4df')
+  for(const {x,y,z,reach,count,foot} of rows)for(let i=0;i<count;i++){
+   if(foot){
+    B(x+6*i,y-reach,z-.697,3.2,width*.4*inspection.foot/(under*3.2)-.30,.30,'fff4df')
+    continue
+   }
+   B(x+6*i,y-reach,z-.558,width,.4,.022,'fff4df')
+   B(x+6*i,y-1.1*reach+.095,z+1.47,width,.022,.4*rail/under,'fff4df')
+  }
+ },false))
+ strips.name='service-deck-strips'
+ strips.material=new T.MeshBasicMaterial({vertexColors:true,
+  color:new T.Color().setScalar(under*efficacy*SENSOR/(Math.PI*width*.4*136000))})
+ strips.castShadow=strips.receiveShadow=false
+ root.add(strips)
 }
 export function terraceBuildings(plan,kit){
  const root=new T.Group(),cells=bays(plan)

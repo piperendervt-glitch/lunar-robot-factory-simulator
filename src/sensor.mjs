@@ -10,6 +10,14 @@ const unit=SENSOR.toFixed(1)
 // Bound the slope at black. The greatest derivative of the additive
 // toe is 0.034 / 0.010 = 3.4 and occurs at the origin.
 export const shadowToe={height:.034,knee:.010}
+// Exposed linear light to print code. One saturating rational function
+// of the square root of exposure. Keep the previous toe at the origin
+// (slope 4.4 in developed silver), with headroom for optical scatter.
+export const tourWhite=.85
+export function tourPrint(light){
+ const x=Math.sqrt(Math.max(0,light)),z=tourWhite*x
+ return z*(z+shadowToe.knee+shadowToe.height)/((z+shadowToe.knee)*(1+x))
+}
 // The integral of a triangular one-pixel reconstruction filter over
 // the central pixel and the two neighbours is [1/8, 3/4, 1/8]. The
 // separable 2-D filter assigns 9/16 to the centre, 3/32 to each face
@@ -76,7 +84,7 @@ vec3 filmColour(vec3 colour){
 }
 uniform float gain,knee,eye,bloom,visor,comfort;
 uniform bool bracketed,film,surfaceView,photo,lensHood;
-uniform float glare,outside,filmGain,frameSeed,shoulderRange;
+uniform float glare,outside,filmGain,frameSeed;
 uniform vec4 visorSun;
 uniform sampler2D visorDepth;
 uniform vec3 visorPoint;
@@ -157,26 +165,14 @@ vec3 develop(vec3 c){
  return pow(clamp(back*v,0.,1.),vec3(2.2));
 }
 vec3 printFilm(vec3 light){
+ if(lensHood){
+  vec3 x=sqrt(max(vec3(0.),light));
+  vec3 z=${tourWhite}*x;
+  return (z/(1.+x))*((z+${shadowToe.knee+shadowToe.height})/(z+${shadowToe.knee}));
+ }
  vec3 e=pow(max(vec3(0.),light),vec3(1.2));
  vec3 density=175.5*e/(1.+e);
- vec3 baseInk=density-2.5;
- if(lensHood){
-  // A toe through the origin retains the return from faintly lit
-  // surfaces. Zero incident radiance still gives exactly zero.
-  baseInk=mix(density*density/(density+2.5),baseInk,smoothstep(vec3(5.),vec3(13.),density));
- }
- vec3 positive=pow(clamp(baseInk/172.,0.,1.),vec3(.72));
- if(lensHood){
-  // A common pair of characteristic curves for the entire frame,
-  // including the scatter kernel. Compress each photosite separately.
-  // Join the toe at 0.38. Roll the upper
-  // four stops into the print range of diffuse sunlit regolith.
-  // Keep a long tail for emissive panels and specular highlights.
-  vec3 t=log(1.+2.8*max(vec3(0.),light-.38));
-  vec3 broad=.34577+.222*t/(1.+.96*t)+.076*t;
-  positive=mix(positive,min(broad,vec3(1.)),step(vec3(.38),light));
- }
- return positive;
+ return pow(clamp((density-2.5)/172.,0.,1.),vec3(.72));
 }
 // Measure angles between camera rays, including an off-axis view.
 vec3 flare(vec2 p){
@@ -247,7 +243,7 @@ void main(){
  // but let extended grain clouds fade continuously into the black sky.
  if(lensHood){
   float point=smoothstep(.42,.84,(y-local)/max(1.e-12,y+local));
-  toe*=max(point,smoothstep(.00003,.00046,y));
+  toe*=point;
  }
  // Compress luminance without bleaching stellar colours until saturation.
  vec3 chroma=c/max(1.e-12,y);
@@ -258,27 +254,18 @@ void main(){
   float scale=min(filmGain,65536.);
   vec3 exposed=c*scale;
   float level=max(1.e-9,luminance(exposed));
-  // When the foreground meter runs out of illuminated soil, let the
-  // eye adapt to reflected light on the machinery. Still leave true
-  // black alone, including the sky between the stars.
-  float dark=smoothstep(112.,300.,scale);
-  float lift=pow(max(1.,mix(lensHood?mix(.105,.153,shoulderRange):.105,.18,dark)/level),mix(film?.58:.68,.80,dark));
-  exposed*=mix(1.,lift,smoothstep(1.e-7,1.e-6,y*(1.+19.*dark)));
-  // Small relief in reflected light is otherwise compressed twice, by
-  // visual adaptation and the toe. Use the same neighbours as the meter.
-  float shade=1.-smoothstep(.012,.06,level);
-  float relief=(y-local)/max(.0000001,y+local);
-  exposed*=1.+shade*clamp(.65*relief,-.31,.48);
   vec3 light=flare(uvFrame);
-  // Compress just the shoulder. Keep the metered soil and the
-  // bright centre of the solar image on their existing curves.
-  float peak=max(1.,luminance(exposed)/1.35);
   vec3 pigment=exposed;
-  if(lensHood){
-   vec3 knee=max(vec3(1.),exposed/1.35);
-   vec3 stops=pow(knee,vec3(.49))*pow(max(vec3(1.),knee*.5),vec3(.217));
-   exposed=mix(exposed/stops,exposed,shoulderRange);
-  }else exposed/=pow(peak,.49)*pow(max(1.,peak/2.),.217);
+  if(!lensHood){
+   float dark=smoothstep(112.,300.,scale);
+   float lift=pow(max(1.,mix(.105,.18,dark)/level),mix(film?.58:.68,.80,dark));
+   exposed*=mix(1.,lift,smoothstep(1.e-7,1.e-6,y*(1.+19.*dark)));
+   float shade=1.-smoothstep(.012,.06,level);
+   float relief=(y-local)/max(.0000001,y+local);
+   exposed*=1.+shade*clamp(.65*relief,-.31,.48);
+   float peak=max(1.,luminance(exposed)/1.35);
+   exposed/=pow(peak,.49)*pow(max(1.,peak/2.),.217);
+  }
   // In dim light the eye loses chromatic contrast before it loses
   // luminance contrast. Weight by the original scene radiance.
   float twilight=1.-smoothstep(.000002,.000025,y);
@@ -313,38 +300,22 @@ void main(){
    vec3 farGlow=scatterAt(uvFrame,vec2(1.2,3.4),scale,core);
    print+=.218*(nearGlow-print)+.047*max(vec3(0.),farGlow-print);
   }
-  // Retain the hue of the negative. The shoulder sets the range
-  // between the darkest and lightest channels. Interpolate the third
-  // within that range, keeping the printed luminance and edge colour.
+  // Preserve the hue of the negative. Interpolate between maximum
+  // channel and luminance preservation, limiting to the print gamut.
   if(lensHood){
    float lo=min(pigment.r,min(pigment.g,pigment.b));
    float hi=max(pigment.r,max(pigment.g,pigment.b));
-   float low=min(print.r,min(print.g,print.b));
    float high=max(print.r,max(print.g,print.b));
-   vec3 ink=low+(high-low)*(pigment-lo)/max(1.e-6,hi-lo);
+   vec3 ratios=pigment/max(hi,1.e-8);
+   float peak=min(1.,luminance(print)/max(luminance(ratios),1.e-8));
+   vec3 ink=ratios*mix(high,peak,.26);
    float sat=(hi-lo)/max(.0001,hi);
-   print=mix(print,ink,smoothstep(.04,.18,sat)*smoothstep(.18,.46,hi));
+   float colourHold=1.-smoothstep(1.,8.,hi);
+   print=mix(print,ink,colourHold*smoothstep(.15,.97,sat)*smoothstep(.015,.11,hi));
   }
   vec2 r=uvFrame-.5;
-  // The positive toe vanishes at zero. Preserve both the black sky
-  // and the slope at the measured mid-grey point.
-  print*=1.+(film||lensHood?.155:.59)*(1.-smoothstep(.045,.23,luminance(print)));
+  if(!lensHood)print*=1.+(film?.155:.59)*(1.-smoothstep(.045,.23,luminance(print)));
   if(!lensHood||filmTone>.5)print*=1.-(lensHood?.20:.24)*dot(r,r);
-  if(lensHood){
-   float grey=luminance(print);
-   float lower=smoothstep(.33,.51,grey)*(1.-smoothstep(.52,.65,grey));
-   // A 4 lx return on 13% diffuse stock at exposure 29 records
-   // about .001 before the toe. Keep this part of the negative above
-   // the first few code values. With no input the product stays zero.
-   float toeGain=${shadowToe.height}/(${shadowToe.knee}+grey)*(1.-smoothstep(.007,.074,grey));
-   print*=1.+toeGain+mix(.051,.106,shoulderRange)*(1.-smoothstep(.17,.38,grey))-.117*(1.-shoulderRange)*lower;
-   // A smooth mid-grey transition, shared by all three channels.
-   // Preserve both ends of the sensitometric curve and the colour
-   // ratios. The slope on the descending branch remains positive.
-   float ink=luminance(print);
-   float middle=smoothstep(.117,.272,ink)*(1.-smoothstep(.272,.539,ink));
-   print+=print*(.117*middle/max(.001,ink));
-  }
   colour=sRGBTransferEOTF(vec4(print,1.)).rgb+toe*.32+scatterLight;
  }else if(film){
   vec3 exposed=1.1*gain*c;
@@ -434,7 +405,7 @@ export function sensor(renderer){
  const meter=new T.WebGLRenderTarget(...meterSize,{depthBuffer:false})
  const bytes=new Uint8Array(meter.width*meter.height*4)
  const frame={value:hdr.texture}
- const uniforms={frame,frameSeed:{value:0},shoulderRange:{value:0},pitch:{value:new T.Vector2()},sun:{value:new T.Vector3()},surfaceView:{value:false},
+ const uniforms={frame,frameSeed:{value:0},pitch:{value:new T.Vector2()},sun:{value:new T.Vector3()},surfaceView:{value:false},
   visorSun:{value:new T.Vector4()},visorDepth:{value:null},visorPoint:{value:new T.Vector3()},
   filmTone:{value:0},emulsion:{value:false},photo:{value:false},lensHood:{value:false},glare:{value:0},outside:{value:-1},centre:{value:new T.Vector2()},filmGain:{value:1},
   zMap:{value:hdr.depthTexture},planes:{value:new T.Vector2()},ao:{value:1},grain:{value:0},dof:{value:0},fxaa:{value:0},
@@ -591,10 +562,6 @@ export function sensor(renderer){
    printEV=entry?aim:adapt(printEV??aim,aim,dt,optics.speed)
    uniforms.filmGain.value=Math.min(camera.userData.maxFilmGain??Infinity,2**printEV)
   }
-  // Exposed 97th percentile. Ignore individual glints. A broad range
-  // trades contrast in the middle of the print for texture at the top.
-  if(print&&uniforms.lensHood.value&&highlightEV!=null)
-   uniforms.shoulderRange.value=T.MathUtils.smoothstep(6.4*uniforms.filmGain.value/2**highlightEV,3.48,5.4)
   const result=response(ev,optics,peak)
   for(const k in result)uniforms[k].value=result[k]
   uniforms.bloom.value=optics.bloom*(graphics?.bloom===false?0:.76)

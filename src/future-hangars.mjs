@@ -206,6 +206,7 @@ export function hangars(rows,kit){
    }
    bay.geometry.setAttribute('spanPoint',new T.BufferAttribute(local,3))
    m.defines.PLANE_RECEIVER=1
+   m.defines.SERVICE_COURTS=1
    if(kit.scans)profileEdges(bay.geometry,sheds)
    kit.slabs?.push(m)
    m.onBeforeCompile=sh=>{

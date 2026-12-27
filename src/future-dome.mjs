@@ -12,7 +12,7 @@ import {glazing} from './future-glazing.mjs'
 import {glass} from './future-glass.mjs'
 import {lintel,reflectedBeds,entranceSpill} from './future-spill.mjs'
 import {structuralFinish,profileEdges} from './future-cladding.mjs'
-import {crops,shapeLeaves,lampReadings} from './future-crops.mjs'
+import {crops,shapeLeaves,lampReadings,canopyShader} from './future-crops.mjs'
 import {growLight,cropField} from './future-grow-light.mjs'
 
 const {sin,cos,sqrt,hypot}=Math
@@ -114,20 +114,59 @@ function connections({domes,terraces},ground){
  const end=terraces.filter(q=>q.tier===1).sort((p,q)=>Math.abs(p.x-b.x)-Math.abs(q.x-b.x)||q.x-p.x)[0]
  // The section across the haul road is carried at lintel height.
  function tube(p,q){
-  R(p,q,spec.tubeRadius,alloy,12)
   const length=hypot(...q.map((x,i)=>x-p[i]))
   along(p,q,()=>{
-   for(let i=.15;i<length;i+=2.28)C(0,0,i,1.31,.19,rail,12)
+   // An insulated pressure line. Repeated cinch straps, buckles
+   // and folded cloth lie outside the structural radius.
+   const r=spec.tubeRadius
+   let start=0
+   for(let j=0;start<length;j++){
+    const i=.15+j*2.28,end=Math.min(length,i)
+    const cloth=['343638','494742','383a39','3f4041','303233'][j%5]
+    lathe([[start,r],[(start+end)*.5,r+.029],[end,r]],cloth,12)
+    if(i<length){
+     C(0,0,i,1.31,.19,'202225',12)
+     C(0,0,i,1.324,.059,rail,12)
+     for(const s of both)B(s*1.30,0,i,.12,.31,.29,alloy)
+    }
+    start=end
+   }
    for(const s of both)R([s*1.04,-.77,0],[s*1.04,-.77,length],.124,dark,6)
   })
  }
  tube([a.x-12,a.y,a.z+1],[b.x+12,b.y,b.z+1])
  const head=b.y+15,tail=end.y-end.length/2+1,z=end.z+6.11
  const foot=ground(b.x,head)
- B(b.x,head,(foot+z)/2,3.56,4.59,z-foot+2.84,rail,.39)
+ B(b.x,head,(foot+z)/2,3.56,4.59,z-foot+2.84,'404447',.39)
  B(b.x,head,z+1.44,3.79,4.93,.31,enamel,.26)
  tube([b.x,head,z],[end.x,tail,z])
  for(let i=0;i<9;i++)B(b.x+1.87,head,foot+.4+i*.63,.27,1.32,.11,alloy)
+}
+
+// A view through the glazing can shade the back wall, the floor and
+// several trays for a single pixel. Fill depth first from the current
+// eye's opaque draw list. Reuse the exact leaf cut-outs, projection and
+// vertex positions. No extra scene meshes or casts in the solar windows.
+function cropDepth(frame,beds,near){
+ const front=new T.MeshBasicMaterial({colorWrite:false})
+ const both=new T.MeshBasicMaterial({colorWrite:false,side:T.DoubleSide})
+ const leaves=both.clone()
+ leaves.onBeforeCompile=canopyShader
+ frame.onBeforeRender=(renderer,scene,camera)=>{
+  if(beds.geometry!==near||!camera.isPerspectiveCamera||scene.overrideMaterial)return
+  // The tour's HDR pass is a top-level render. Skip any shadow,
+  // reflection or diagnostic pass with a substitute scene.
+  const list=renderer.renderLists.get(scene,0).opaque
+  for(const {object:o,material:m,geometry:g,group} of list){
+   if(!o.isMesh||o.isSkinnedMesh||o.isInstancedMesh||!o.layers.test(camera.layers)||
+      !m.isMeshStandardMaterial||m.side===T.BackSide||m.polygonOffset||m.alphaTest||
+      m.clippingPlanes?.length||m.displacementMap||!m.depthWrite||m.userData.optical||
+      m.userData.soil||m.userData.hardware||g.index||g.attributes.position.count<4096)continue
+   o.modelViewMatrix.multiplyMatrices(camera.matrixWorldInverse,o.matrixWorld)
+   const pass=o===beds?leaves:m.side===T.DoubleSide?both:front
+   renderer.renderBufferDirect(camera,scene,g,pass,o,group)
+  }
+ }
 }
 
 export function growingHouses(plan,kit){
@@ -145,7 +184,7 @@ export function growingHouses(plan,kit){
  frame.name='pressure-rings'
  const skin=frame.material=new T.MeshStandardMaterial({vertexColors:true,roughness:.67})
  skin.defines.PLANE_RECEIVER=1
- if(kit.scans)profileEdges(frame.geometry,domes)
+ if(kit.scans)profileEdges(frame.geometry,domes,false)
  kit.slabs?.push(skin)
  skin.onBeforeCompile=sh=>{
   solarShader(sh)
@@ -189,11 +228,13 @@ export function growingHouses(plan,kit){
   const range=span+(beds.geometry===near?42:40)
   beds.geometry=domes.some(d=>(eye.x-d.x)**2+(eye.y-d.y)**2<=range*range)?near:far
   distantBeds.value=beds.geometry===far
+  frame.renderOrder=distantBeds.value?0:-1
  }
  beds.name='cultivation'
  beds.material=new T.MeshStandardMaterial({vertexColors:true,roughness:.8,side:T.DoubleSide})
  beds.material.onBeforeCompile=sh=>growLight(sh,field??=cropField(near,domes),domes,distantBeds)
  beds.castShadow=beds.receiveShadow=true
+ cropDepth(frame,beds,near)
  const lamps=kit.mesh(()=>each(i=>{crops(i,true);vestibule(i,true)}),false)
  const tint=lamps.geometry.attributes.color,readings=lampReadings()
  // Two rectangular faces (12 vertices) per strip, in lampLines order.

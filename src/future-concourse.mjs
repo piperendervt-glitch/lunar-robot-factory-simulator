@@ -13,7 +13,7 @@ const pos=q=>[q.x,q.y,q.z]
 const ochre='bc5928',shell='989491'
 // Replaceable jackets, in metre lengths measured between the actual
 // bands. Brushed, blasted and painted stock share the same pressure tube.
-const jackets=[shell,edge,'989491','9d9d94','a3acb8','989491',edge,'b8b7ae']
+const jackets=['343331','41413e','323438','37393a','454440','343635','484742','3c3935']
 function barrel(link,fine,lit){
  along(pos(link.a),pos(link.b),l=>{
   const n=fine?32:12
@@ -22,12 +22,18 @@ function barrel(link,fine,lit){
    for(let i=0;start<l+.075;i++){
     const end=Math.min(l+.075,.48+4*i)
     const stock=jackets[(i+Math.round(Math.abs(link.a.y)))%jackets.length]
-    lathe([[start,1.508],[end,1.508]],stock,n)
+    // Loose basalt fabric held by a double hem, 18 mm of slack.
+    if(end-start>.42){
+     lathe([[start,1.508],[start+.146,1.526],[(start+end)/2,1.516],
+      [end-.142,1.525],[end,1.508]],stock,n)
+     lathe([[start+.086,1.524],[start+.135,1.529]],'242526',n)
+    }else lathe([[start,1.508],[end,1.508]],stock,n)
     start=end
    }
    // Insulation bands and a pair of service raceways below the windows.
    for(let z=.48;z<l;z+=4){
-    C(0,0,z,1.544,.142,edge,n)
+    C(0,0,z,1.544,.142,'242628',n)
+    for(const j of [2,3,7,8])group([0,0,z],j*PI/5,()=>B(0,1.56,0,.19,.085,.27,alloy))
     if(fine){
      C(0,0,z,1.566,.048,rim,n)
      for(let j=0;j<10;j++)group([0,0,z],j*PI/5,()=>B(0,1.556,0,.08,.06,.093,steel))
@@ -156,6 +162,9 @@ export function concourse(plan,kit){
  const zones=[]
  const bank=plan.links.map(link=>{
   const low=attach(root,kit.mesh(()=>barrel(link,false,false),false),'tube')
+  // The fixed survey needs each run exactly once. The live depth pass
+  // chooses a different batch as the observer approaches.
+  low.userData.solarStock=true
   low.castShadow=false
   const {a,b}=link,x=(a.x+b.x)*.5,y=(a.y+b.y)*.5
   let zone=zones.find(q=>(x-q.x)**2+(y-q.y)**2<96**2)

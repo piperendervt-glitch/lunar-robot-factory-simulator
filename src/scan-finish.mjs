@@ -242,7 +242,9 @@ const finish=(tour,heavy)=>`
     float screw=1.-smoothstep(.018,.032,seat);
     float groove=max(joint,screw);
     float age=.84+.057*soil+.086*(detailS-1.);
-    vec3 enamel=clamp(basePaint.rgb*age,vec3(.55),vec3(.65));
+    // The pressure liner survey uses 45% diffuse enamel. Keep the
+    // five actual lots and their wear around this assumed mean.
+    vec3 enamel=basePaint.rgb*(.45/.60)*age;
     base=mix(mix(enamel,vec3(.20),groove),vec3(.135),dustS);
     // 7 mm rise over a 12 mm bevel. The tangent frame turns with
     // the pressure shell. Both walls share the same machining.

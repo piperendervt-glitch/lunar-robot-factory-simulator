@@ -5,7 +5,7 @@ import * as T from 'three'
 import {SENSOR} from './exposure.mjs'
 import {roofGrid} from './future-sun-grid.mjs'
 import {shedWatts,efficiency} from './future-task-lights.mjs'
-import {serviceCourt} from './future-terraces.mjs'
+import {serviceCourt,inspection,inspectionRows} from './future-terraces.mjs'
 
 const x0=256,y0=-2152,z0=-216,pitch=8,X=75,Y=48,Z=15
 const {min,max,abs,PI,ceil,floor}=Math
@@ -20,6 +20,54 @@ export function courtLight(rows){
   const origin=[q.x,q.y-q.length/2,q.z+c.low].map(n=>n.toFixed(4))
   apertures.push(`court(pos-vec3(${origin}),N,${(c.width/2).toFixed(3)},${c.depth.toFixed(3)},${(c.high-c.low).toFixed(3)},skyReturn);`)
  }
+ const shelves=inspectionRows(rows)
+ if(shelves.length){
+  const emitters=shelves.map(({x,y,z,reach,count,foot})=>[x,y,z,foot?-reach:reach,count])
+  const area=inspection.width*.4
+  apertures.push(`
+    if(pos.y> -1984.&&pos.y< -1869.&&pos.x>311.&&pos.x<571.){
+    const vec4 ledge[${emitters.length}]=vec4[](${emitters.map(([x,y,z,d])=>'vec4('+[x,y,z,d].map(t=>t.toFixed(4))+')')});
+    const int spans[${emitters.length}]=int[](${emitters.map(q=>q[4])});
+    for(int i=0;i<${emitters.length};i++){
+     vec3 q=pos-ledge[i].xyz;
+     bool foot=ledge[i].w<0.;
+     float depth=abs(ledge[i].w);
+     if(abs(q.z)>8.||q.x< -3.||q.x>6.*float(spans[i])-3.||q.y>.1||q.y< -depth-2.)continue;
+     // The opaque deck separates these two hemispheres. The lower
+     // lens is downward facing and the upper one points into the rail.
+     bool rail=!foot&&q.z>.345;
+     vec3 d=rail?vec3(0.,.106-1.1*depth,1.47):vec3(0.,-depth,foot?-.847:-.569);
+     d-=q;
+     float cone=rail?-d.y:d.z;
+     if(cone<=0.)continue;
+     // A long transverse pipe masks the beam in the yz section.
+     // Test the closest point on the segment, not its infinite line.
+     if(rail&&q.y> -1.66){
+      float t=clamp((-1.3-q.y)/d.y,0.,1.);
+      float pipeZ=1.15+.84*clamp(round((q.z+t*d.z-1.15)/.84),0.,2.);
+      vec2 toPipe=vec2(-1.3,pipeZ)-q.yz;
+      t=clamp(dot(d.yz,toPipe)/dot(d.yz,d.yz),0.,1.);
+      if(t>.001)cone*=smoothstep(.31,.35,length(toPipe-t*d.yz));
+     }
+     float flux=rail?${inspection.rail}.:foot?${inspection.foot}.:${inspection.under}.;
+     float area=flux*${(area/inspection.under).toFixed(9)};
+     float k=clamp(round(q.x/6.),0.,float(spans[i]-1));
+     for(int j=-1;j<=1;j++){
+      float slot=k+float(j);
+      if(slot<0.||slot>=float(spans[i]))continue;
+      d.x=6.*slot-q.x;
+      float r=dot(d,d)+area*RECIPROCAL_PI;
+      // These are direct emitters. A rough steel tube reflects most
+      // of their light in the specular lobe, not in the diffuse bake.
+      if(dot(d,N)<=0.)continue;
+      directLight.direction=mat3(viewMatrix)*normalize(d);
+      directLight.color=vec3(1.,.909,.748)*(flux*cone*length(d)/(r*r))*${(inspection.efficacy*SENSOR/(136000*PI)).toFixed(8)};
+      directLight.visible=true;
+      RE_Direct(directLight,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight);
+     }
+    }
+   }`)
+ }
  return apertures.join('\n')
 }
 export const courtShader=`
@@ -30,12 +78,14 @@ export const courtShader=`
   vec2 sides=max(vec2(.0),w+vec2(p.x,-p.x));
   float opening=.5*dot(sides,inversesqrt(sides*sides+p.y*p.y+.001));
   light*=opening*height*inversesqrt(height*height+p.y*p.y+.001);
-  if(p.z<deck)return;
+  bool service=p.z<deck;
+  if(service&&w>9.01)return;
   for(int i=-1;i<=1;i++){
-   vec3 d=vec3(float(i)*6.,depth-2.,h-.925)-p;
-   float r=dot(d,d)+.658/3.14159;
+   vec3 d=vec3(float(i)*6.,service?1.2:depth-2.,service?deck-.85:h-.925)-p;
+   float r=dot(d,d)+(service?2.24:.658)/3.14159;
    float omega=max(0.,dot(n,d))*max(0.,d.z)/(r*r);
-   light.rgb+=vec3(1.,.831,.597)*omega*${(1260*1.4*.47*SENSOR/136000).toFixed(6)};
+   if(service)light.rgb+=vec3(1.,.909,.748)*omega*${(inspection.foot*inspection.efficacy*SENSOR/(PI*136000)).toFixed(6)};
+   else light.rgb+=vec3(1.,.831,.597)*omega*${(1260*1.4*.47*SENSOR/136000).toFixed(6)};
   }
  }`
 // Project the measured horizontal footprint back to the source plane.
@@ -141,6 +191,7 @@ export function exits(cells,rows=[]){
 
 export function* bakeWalls(plan,patches,survey){
  const shape=[...(plan.terraces||[]),...plan.homes,...plan.greenhouses,plan.hall]
+ if(plan.store)shape.push(plan.store)
  const roof=roofGrid(shape,survey)
  const mask=new Uint8Array(X*Y*Z)
  for(const q of shape){
@@ -155,13 +206,15 @@ export function* bakeWalls(plan,patches,survey){
  // all candidates outside the forward lobe before testing a segment.
  const light=new Float32Array(X*Y*Z*8)
  let n=0
- for(const {x,y,z,nx,ny,nz,area,flux} of patches){
+ for(const {x,y,z,nx,ny,nz,area,flux,bank} of patches){
   if((++n&63)===0)yield
   if(!(flux>0))continue
-  const range=min(124,Math.sqrt(flux*136000/(PI*3)))
+  const range=min(bank?256:124,Math.sqrt(flux*136000/(PI*3)))
   const a=max(1,ceil((x-range-x0)/pitch)),b=min(X-2,floor((x+range-x0)/pitch))
   const c=max(1,ceil((y-range-y0)/pitch)),d=min(Y-2,floor((y+range-y0)/pitch))
-  const e=max(1,ceil((z-range-z0)/pitch)),f=min(Z-2,floor((z+range-z0)/pitch))
+  // Only the upper hemisphere is missing from the downward soil
+  // samples. Do not count a bank below the receiver a second time.
+  const e=max(1,ceil((z-range-z0)/pitch)),f=min(Z-2,bank?ceil((z-z0)/pitch)-1:floor((z+range-z0)/pitch))
   for(let k=e;k<=f;k++)for(let j=c;j<=d;j++){
    const dz=z-z0-k*pitch,dy=y-y0-j*pitch,q=dy*dy+dz*dz,offset=(k*Y+j)*X
    for(let i=a;i<=b;i++){
@@ -170,8 +223,8 @@ export function* bakeWalls(plan,patches,survey){
     if(d2>range*range||face<=0)continue
     // Skip the end cells. The sample may sit just within the
     // footprint of its own structure, as may a grouped source.
-    const steps=ceil(max(abs(dx),abs(dy))/4)
-    let s=2
+    const steps=ceil(max(abs(dx),abs(dy))/(bank?2:4))
+    let s=bank?1:2
     for(;s<steps-1;s++){
      const u=s/steps
      const p=floor((y+2481-u*dy)/2)*512+floor((x-119-u*dx)/2)

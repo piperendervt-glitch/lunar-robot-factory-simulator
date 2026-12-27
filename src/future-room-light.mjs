@@ -2,7 +2,7 @@
 // distances are in the local building frame, illuminance in lux.
 import * as T from 'three'
 import {SENSOR} from './exposure.mjs'
-import {dimensions,integrateRooms} from './future-room-grid.mjs'
+import {dimensions,hallStart,integrateRooms} from './future-room-grid.mjs'
 import {lockShader} from './future-lock-light.mjs'
 import {incandescence} from './metal-view.mjs'
 import {inspectionReach} from './heavy-light.mjs'
@@ -111,8 +111,25 @@ export const roomFunctions=`
   return dot(n*n,mix(negative,positive,step(vec3(0.),n)));
  }
  ${lockShader(row,Y,Z,158)}
+ // Vector area of a spherical polygon. Only the portion of the
+ // 18 x 13 m aperture below the receiver can show sunlit soil.
+ vec3 doorEdge(vec3 a,vec3 b){
+  vec3 c=cross(a,b);
+  float s=max(.00001,length(c));
+  return c*(atan(s,dot(a,b))/s);
+ }
+ float hallOpening(vec3 p,vec3 n){
+  if(p.z<=0.||n.z>=.99999)return 0.;
+  vec3 a=vec3(-9.,-53.,0.)-p,b=a+vec3(18.,0.,0.);
+  vec3 up=vec3(0.,0.,min(p.z,13.));
+  vec3 c=b+up,d=a+up;
+  vec3 area=doorEdge(a,b)+doorEdge(b,c)+doorEdge(c,d)+doorEdge(d,a);
+  // Projected lower hemisphere is pi*(1-n.z)/2. The common
+  // factor 1/2 cancels against the great-circle edge integral.
+  return clamp(dot(area,n)/(3.14159265*(1.-n.z)),0.,1.);
+ }
  vec4 indoorLight(vec3 p,bool hall,vec3 n,vec3 ray,float rough){
-  vec3 at=.5*p+vec3(19.5,hall?129.5:47.5,.5);
+  vec3 at=.5*p+vec3(19.5,hall?${hallStart+27.5}:47.5,.5);
   vec3 uv=at/vec3(${row}.,${Y}.,${Z}.);
   vec4 a=textureLod(workshop,uv,0.);
   vec4 b=textureLod(workshop,uv+vec3(.5,0.,0.),0.);

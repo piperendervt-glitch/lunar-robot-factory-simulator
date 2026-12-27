@@ -32,6 +32,41 @@ export function shelfLevels(q){
  }
  return levels
 }
+// Two shielded optics per six-metre bay. The strip under the landing
+// faces the brackets below. The handrail diffuser faces the pipe bank.
+export const inspection={under:480,rail:180,foot:1200,efficacy:120,width:2.24}
+export function inspectionRows(rows=[]){
+ return rows.flatMap(q=>{
+  const levels=shelfLevels(q)
+  // Cantilevered over the water and oxygen valve stations, below
+  // the first service deck. Each has one broad down-facing lens.
+  if(q.tier===2){
+   if(q.x===441||q.x===471){
+    levels.push({z:q.z+4.26,reach:3.12,foot:true})
+    // A second rack serves the valves below the service opening.
+    levels.push({z:q.z+serviceCourt(q).low-.36,reach:5.4,foot:true})
+   }
+   // Maintenance apron at the smaller shed and its adjoining bays.
+   if(q.height<35)levels.push({z:q.z+Math.min(q.height-.65,8.44),reach:3.12,foot:true})
+  }
+  return levels.map(({z,reach,foot})=>({
+   x:q.x-q.width/2+3,y:q.y-q.length/2,z,reach,foot,count:q.width/6,ground:q.z
+  }))
+ })
+}
+// The opaque intermediate floor separates the compressor maintenance
+// area from the upper gallery. Its lamps must be below that slab.
+export function compressorLights(rows=[]){
+ return rows.flatMap(q=>{
+  if(q.tier!==2||!(q.x===441||q.x===471))return []
+  const {low,high}=serviceCourt(q)
+  return [-6,0,6].map(dx=>({x:q.x+dx,y:q.y-q.length/2+1.2,
+   z:q.z+low+.52*(high-low)-.85}))
+ })
+}
+export const inspectionKW=rows=>inspectionRows(rows).reduce((s,q)=>
+ s+q.count*(q.foot?inspection.foot:inspection.under+inspection.rail)/1000,
+ compressorLights(rows).length*inspection.foot/1000)
 const terraces=[
  row(1,439,-2050,-203,4,14,8),
  row(1,482,-2064,-200,2,14,7),

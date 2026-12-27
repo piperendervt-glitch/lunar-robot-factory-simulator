@@ -9,6 +9,7 @@ export function tourSurvey(){
  let worker,busy=false,result,receive,spare
  function failed(){
   worker?.terminate()
+  worker=null
   channel.ready=false
  }
  const restore=([x,y,z,r])=>new Sphere(new Vector3(x,y,z),r)
@@ -34,6 +35,7 @@ export function tourSurvey(){
   worker?.postMessage({rooms})
  }
  function poll(x,y){
+  if(!worker)return null
   if(result?.x===x&&result.y===y){
    const grid=result
    result=null

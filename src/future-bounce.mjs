@@ -251,7 +251,7 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
  Object.assign(sample,{patchPosition:positions,patchNormal:normals,contactHeight:{value:plan.car.sink}})
  Object.assign(map,{patchPosition:positions,patchNormal:normals,reflectorFrame:{value:new T.Matrix4()},solarDirection:{value:direction}})
  const floor=quad(map,define+collect),sum=quad(sample,define+integrate)
- const lock={sun:direction,apron:apronFlux(map.survey.value,plan.airlock)}
+ const lock={sun:direction,apron:apronFlux(map.survey.value,plan.airlock),fittings:true}
  const volume=workLightVolume(lock)
  const workshop={value:null},workLights={value:false}
  // Reuse the terrain worker while the vehicle and buildings are made.
@@ -289,7 +289,7 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
  const rowHeads={value:rows.map(p=>new T.Vector4(p.x,p.y,p.z,p.n*(p.span===5?-1:1)))}
  const rowAxes={value:rows.map(({yaw=0})=>new T.Vector2(Math.cos(yaw),Math.sin(yaw)))}
  const uniforms={wallHeads,rowHeads,rowAxes,doorWidth,lockCar,soilGrid,tourFlux:{value:result.texture},workshop,workLights,processLight,walls}
- uniforms.lockReturns={value:new Float32Array(lockReturns(direction).flat())}
+ uniforms.lockReturns={value:new Float32Array(lockReturns(direction,lock.fittings).flat())}
  const grains=grainLight(sun,far,lookup,uniforms),sheets=dustSheets(direction,ground)
  // The card preparation can be interrupted. Retain the partially
  // integrated grid, and resume only when a desktop view needs it.
@@ -366,7 +366,9 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
      vec3 cap=vec3(vault.x,max(abs(vault.y)-30.,0.),max(vault.z-8.,0.));
      bool apron=abs(vault.x)<9.&&vault.y< -46.&&vault.y>= -53.&&vault.z<13.;
      if((dot(cap,cap)<411.||apron)&&vault.z>=0.){
-      // A machine's view of the soil does not mask the overhead rails.
+      // Outdoor soil is visible only through the open door. The
+      // ceiling heads and the return from the apron are baked inside.
+      skyReturn*=hallOpening(vault,N);
       vec4 overhead=indoorLight(vault,true,N,viewRay*mat3(viewMatrix),material.roughness);
       irradiance+=overhead.rgb;
       skyReturn.a+=overhead.a;
@@ -411,6 +413,9 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
     // The three focused work lights remain separate direct sources.
     vec3 N=geometryNormal*mat3(viewMatrix);
     ${outsideLight}
+    #ifdef CULTIVATION
+     skyReturn*=cropWindow;
+    #endif
     vec3 bay=pos-vec3(${factory.x}.,${factory.y}.,${factory.z});
     ${indoor} if(abs(bay.x)<34.&&abs(bay.y)<95.&&bay.z<24.){
      float sx=bay.x<0.?-1.:1.;

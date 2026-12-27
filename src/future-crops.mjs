@@ -239,7 +239,10 @@ export function shapeLeaves(g){
   for(let k=0;k<6;k++){
    const j=i+k
    blade.setXYZ(j,k===1||k===2||k===4?1:0,k===2||k>=4?1:0,width<.081?1:.5)
-   const dx=n.getX(j)+2*(p.getX(j)-x),dy=n.getY(j)+2*(p.getY(j)-y),dz=n.getZ(j)+1.4*(p.getZ(j)-z)
+   // The sheet runs across the blade before it goes up the stem,
+   // so its front normal points down. An arch bending out from the
+   // stalk tilts that normal farther down at the tip, not at the base.
+   const dx=n.getX(j)-2*(p.getX(j)-x),dy=n.getY(j)-2*(p.getY(j)-y),dz=n.getZ(j)-1.4*(p.getZ(j)-z)
    const f=1/sqrt(dx*dx+dy*dy+dz*dz)
    n.setXYZ(j,f*dx,f*dy,f*dz)
   }
@@ -265,7 +268,14 @@ export function canopyShader(sh){
    }
    if(outline>1.)discard;
    fold=vein;
-   diffuseColor.rgb*=.9+.18*t-.1*outline+.16*(1.-smoothstep(.02,.18,abs(vein)));
+   // At the whorl several shoots share a single footprint, below
+   // the spacing of the light map. Approximate the surrounding
+   // sheaths by a ring with three of four quadrants occupied.
+   // Projected disk fraction is sin²(atan(radius / separation)).
+   float throat=leaflet.z>.75?.15:.28;
+   float openLeaf=1.-.75*throat*throat/(t*t+throat*throat);
+   diffuseColor.rgb*=openLeaf*(.9+.18*t-.1*outline+.16*(1.-smoothstep(.02,.18,abs(vein))));
   }`).replace('#include <normal_fragment_maps>',`$&
-  normal=normalize(normal+.53*fold*viewMatrix[2].xyz);`)
+  // Curl across the blade. The two flanks face opposite azimuths.
+  normal=normalize(normal+.53*fold*cross(normal,viewMatrix[2].xyz));`)
 }

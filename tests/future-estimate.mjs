@@ -217,17 +217,19 @@ near(20+60*last.home+171.5*last.farm+total.kW,power.operation)
 const instant=tourGeneration(p)
 near(instant.area,517.817139/610,.000001)
 near(instant.output,14.7*.95*517.294738,.002)
-const facesKW=Math.PI*(25.2+130+88+57+1.9175+6.097+23*1.96*.69)*500/100/1000-.23
+const facesKW=Math.PI*((25.2+130+88+57+1.9175+6.097)*4800+23*1.96*.69*500)/100000-.23
 // Two handling floors already have 2 kW each in the construction plan.
 const dockSigns=23*(Math.PI*1.96*.69*500/100000-.01)
-near(tiered.costs.power.lights-before.costs.power.lights,dockSigns+2*(5*.6-2))
-near(power.operation,4045.83378);near(power.lights,537.096+facesKW)
-near(power.demand,4582.92978+facesKW);near(power.average,last.power)
-near(power.margin,1734.50106-facesKW);assert.ok(power.margin>0)
-near(power.peak,4660.88967+facesKW);near(power.shortfall,0)
+// 21 landings across 8 blocks, one dual fixture per 6 m section.
+const railKW=(5*13+6*3+4*2+7*3)*(.48+.18)+(20+6+5+3+6)*1.2
+near(tiered.costs.power.lights-before.costs.power.lights,dockSigns+2*(5*.6-2)+railKW)
+near(power.operation,4045.83378);near(power.lights,537.096+facesKW+railKW)
+near(power.demand,4582.92978+facesKW+railKW);near(power.average,last.power)
+near(power.margin,1734.50106-facesKW-railKW);assert.ok(power.margin>0)
+near(power.peak,4660.88967+facesKW+railKW);near(power.shortfall,0)
 // The 610 towers and the construction schedule stay fixed. Even
 // with both grow lamps and one pad operating there is reserve.
-near(power.average-power.peak,1656.54117-facesKW)
+near(power.average-power.peak,1656.54117-facesKW-railKW)
 assert.ok(tiered.costs.power.average>power.peak)
 assert.ok(required.diggers<=p.excavators.length&&required.carriers<=p.carriers.length)
 assert.equal(required.trains,1)

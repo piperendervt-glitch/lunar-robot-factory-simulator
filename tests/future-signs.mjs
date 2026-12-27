@@ -15,8 +15,8 @@ near(bill.kg,4.50645625)
 near(bill.stripWatts,(4800*2.88+8400*14+8000*9.6)/90)
 const opal=boards.filter(q=>q.backlit)
 assert.equal(opal.length,7)
-assert.ok(opal.every(q=>q.cd===500))
-const fullWhite=Math.PI*500*(14*1.8+26*5+22*4+19*3+2.95*.65+2*4.55*.67)/100
+assert.ok(opal.every(q=>q.cd===4800))
+const fullWhite=Math.PI*4800*(14*1.8+26*5+22*4+19*3+2.95*.65+2*4.55*.67)/100
 near(bill.watts,bill.stripWatts+fullWhite+Math.PI*(1050*2.88*.22+1850*(1.44+14*.22+9.6*.24)+4400*2.4*.24+850*20*5.6*.022)/100)
 assert.deepEqual(boards.filter(b=>b.descentCd).map(b=>b.key),['pad'+(plan.lander.pad+1)])
 // The timetable faces boarding passengers without blocking the hall

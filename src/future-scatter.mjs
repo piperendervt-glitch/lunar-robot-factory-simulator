@@ -12,7 +12,7 @@ const smooth=x=>clamp(x)**2*(3-2*clamp(x))
 // Irregular banks of fines along the route. Both vehicles encounter
 // the same material even after a seek or a change of frame rate.
 export function fineBank(s){
- const load=Math.sin(.0855*s-1.89)+.37*Math.sin(.043*s+2.27)+.15*Math.sin(.26*s)
+ const load=Math.sin(.0855*s-2.21)+.37*Math.sin(.043*s+2.27)+.15*Math.sin(.26*s)
  return smooth((load+.61)/1.12)
 }
 
@@ -37,11 +37,25 @@ export function pocket(a,b){
   if(chain<=a||chain>b)continue
   // Stratify the sampling between the left and right strips. Random
   // runs of launches on just one tyre leave the other track bare.
-  const up=4+Math.floor(3*rand()),side=i%2?1:-1
-  return {chain,side,up,back:.31+.24*up+.74*rand(),out:(rand()*.61-.21)*(.39+.14*up),
-   width:.38+.29*rand(),spread:.28+.21*rand(),amount:.14+.86*rand()}
+  const up=4+Math.floor(3*rand()),side=i%2?1:-1,slip=rand()
+  // The loose material at the edge leaves obliquely. The portion
+  // hooked by the mesh has more speed along the track instead.
+  return {chain,side,up,back:.31+.24*up+.74*slip,extraBack:.36*slip,out:(rand()*.61-.21)*(.39+.14*up),
+   width:.38+.29*rand(),spread:.28+.21*rand(),amount:.14+.86*rand(),
+   edge:.78+.69*rand(),seed:64*rand()}
  }
 }
+
+// Group launch speeds, not heights. Each centre follows its own
+// parabola. Assume a common exponential distribution of kinetic
+// energy per unit mass (mean 3.125 J/kg) truncated at each pocket's
+// launch limit. Integrate between successive speed midpoints.
+const energy=v=>Math.exp(-v*v/6.25)
+const sprayBands=Array.from({length:5},(_,i)=>{
+ const speed=.86-.18*i
+ const hi=i?speed+.09:1,lo=i===4?0:speed-.09
+ return {speed,shares:[4,5,6].map(v=>(energy(lo*v)-energy(hi*v))/(1-energy(v)))}
+})
 
 function structure(){
  const n=64,data=new Uint8Array(n**3)
@@ -67,7 +81,7 @@ const vertex=`
   dir=heading;
   origin=centreTau;
   vec3 p=position*axes.xyz;
-  if(axes.w>0.)p.x-=.24*p.z;
+  if(axes.w>0.)p.xy+=vec2(-.24,heading.z)*p.z;
   p.xy=mat2(heading.xy,vec2(-heading.y,heading.x))*p.xy;
   delta=p+(centreTau.xyz-cameraPosition);
   gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*delta,1.);
@@ -81,15 +95,28 @@ const fragment=grainShadow+`
  varying vec3 delta;
  flat varying vec4 ball,dir,origin;
  float field(vec3 p){return textureLod(cells,p/64.,0.).r;}
+ float fines(vec3 r,float seed){
+  // Coordinates expand with the velocity spread. At a diameter
+  // of two the three correlation lengths are 1/2, 1/5 and 1/12
+  // of the width. Rotate the lattices to avoid parallel edges.
+  const mat3 spin=mat3(2.,2.,-1.,-1.,2.,2.,2.,-1.,2.)/3.;
+  vec3 p=spin*r;
+  float pores=field(6.*r+seed);
+  float n=field(p+seed)+.5*field(2.5*spin*p-seed)+.25*pores;
+  float support=smoothstep(.68,1.13,n-.08*dot(r,r));
+  // Keep the gaps between the smallest packets even in the core,
+  // where the support already saturates. This can only remove mass.
+  return support*(.2+.8*smoothstep(.30,.70,pores));
+ }
  void main(){
   vec3 ray=normalize(delta);
   vec2 side=vec2(-dir.y,dir.x);
   vec3 v=cameraPosition-origin.xyz;
-  // Backward speed grows by 0.24 m/s per m/s of vertical speed.
-  // This shears each ballistic plume as it rises and falls.
-  float rake=ball.w>0.?.24:0.;
-  vec3 a=vec3(dot(v.xy,dir.xy)+rake*v.z,dot(v.xy,side),v.z)/ball.xyz;
-  vec3 b=vec3(dot(ray.xy,dir.xy)+rake*ray.z,dot(ray.xy,side),ray.z)/ball.xyz;
+  // Invert the same shear for the eye ray. The lofted grains spread
+  // to the sides at the launch angle of their own lobe.
+  vec2 rake=ball.w>0.?vec2(.24,-dir.z):vec2(0.);
+  vec3 a=vec3(vec2(dot(v.xy,dir.xy),dot(v.xy,side))+rake*v.z,v.z)/ball.xyz;
+  vec3 b=vec3(vec2(dot(ray.xy,dir.xy),dot(ray.xy,side))+rake*ray.z,ray.z)/ball.xyz;
   float inv=1./dot(b,b);
   float mid=-dot(a,b)*inv;
   vec3 perp=a+b*mid;
@@ -104,6 +131,22 @@ const fragment=grainShadow+`
   // chord continuously at the tyre, glove, stone or ground surface.
   float u=(entry-mid)/span,f=(exitAt-mid)/span;
   float path=w*(exitAt-entry)*(1.-(f*f+u*f+u*u)/3.);
+  // Approximate the centre of mass along a clipped chord. For a
+  // half chord, integrating r*(1-r²) places it 3/8 from the centre.
+  // A regular grid along the ray washes out gaps in the fine ejecta.
+  float at=mix(clamp(mid,entry,exitAt),.5*(entry+exitAt),.75);
+  float nearWeight=ball.w>0.?1.-smoothstep(2.4,4.,at):0.;
+  float clump=0.;
+  if(ball.w>0.){
+   vec3 r=a+b*at;
+   clump=fines(r,dir.w);
+   if(nearWeight>0.){
+    // Packets from the mesh spread farther along the track than
+    // vertically. They share the same expanding velocity frame.
+    float strand=field(vec3(r.xy*vec2(3.,7.),(r.z+.16*r.x)*32.)+dir.w);
+    clump=mix(clump,(.58+.42*clump)*(.6+.8*strand),nearWeight);
+   }
+  }
   // Sample light and abundance together. A shadow crossing a single
   // filament must not darken an entire column of foreground dust.
   vec2 sum=vec2(0.);
@@ -111,19 +154,16 @@ const fragment=grainShadow+`
    float t=mix(entry,exitAt,(float(i)+.5)*.25);
    vec3 p=cameraPosition+ray*t;
    vec3 d=(a+b*t)*ball.xyz;
-   d.xy+=dir.zw;
-   d.z/=max(1.,ball.w*.42);
-   // Every frequency is at most six cycles/m. Texture modulates a
-   // positive, smooth ballistic peak by 0.6..1.4, never its outline.
-   float curl=field(d*vec3(1.2,1.6,1.9));
-   float strand=field(d*vec3(.87,4.,6.));
-   float fleck=mix(strand,curl,smoothstep(1.,3.,t));
-   float variation=.6+.8*mix(curl,fleck,.4);
-   float h=max(0.,p.z-origin.z+ball.z);
-   float rho=variation*(ball.w<0.?.17:exp(-1.07*h)*smoothstep(0.,4.,t)*w);
+   float rho;
+   if(ball.w<0.){
+    d.x+=dir.z;
+    rho=.17*(.6+.8*field(d*vec3(1.2,1.6,1.9)))*w;
+   }else{
+    rho=clump*smoothstep(0.,4.,t);
+   }
    sum+=vec2(grainSun(p),1.)*rho;
   }
- sum*=.25*origin.w*path*w*w;
+  sum*=.25*origin.w*path*w;
   // Mixture of isotropic and normalised Henyey-Greenstein scattering.
   // The forward lobe is warmer than the wide-angle mineral return.
   const float g=.66;
@@ -138,7 +178,9 @@ export function scattering(sun,grains){
  g.index=box.index
  g.setAttribute('position',box.attributes.position)
  function field(key){
-  const a=new T.InstancedBufferAttribute(new Float32Array(86*4),4)
+  // 33 time slots per vehicle, two launch directions per speed
+  // group and two additional low plumes for the latest five slots.
+  const a=new T.InstancedBufferAttribute(new Float32Array((33*sprayBands.length+5)*2*2*4),4)
   g.setAttribute(key,a.setUsage(T.DynamicDrawUsage))
   return a
  }
@@ -176,7 +218,7 @@ export function scattering(sun,grains){
    const distance=i?s.lead.s:s.car.s
    const from=last[i]?.tick===tick-6?last[i].distance:distance-p.v/4
    last[i]={tick,distance}
-   const burst=pocket(from,distance),load=fineBank(distance)
+   const burst=pocket(from,distance),load=fineBank(burst?.chain??distance)
    if(!load)continue
    const {c}=p
    if(burst)burst.lag=(distance-burst.chain)/p.v
@@ -190,22 +232,36 @@ export function scattering(sun,grains){
    if(!slot)continue
    const {time,c,s,x,y,z,load,chain}=slot,age=t-time
    if(age<=0||age>8)continue
-   if(slot.burst){
+   if(slot.burst)for(let edge=0;edge<2;edge++){
     const q=slot.burst,tau=age+q.lag
-    const top=.022+tau*(q.up-.5*MOON.g*tau)
-    const d=chain-q.chain+tau*q.back-.24*top*.5,r=q.side*(1.075+q.out*tau)
-    const u=x-c*d-s*r,v=y-s*d+c*r
-    const base=ground(u,v),fan=fanBounds(tau,base-z,q.up,q.width,q.spread)
-    if(!fan)continue
-    const {height:h,along:a,across:b}=fan
-    // Integrating (4/3)(1-r²)^(3/2+3) in the projected unit disc
-    // gives 8 pi / 33 before modulation by local grain abundance.
-    // Assumed peak projected grain area in a loose patch (m²).
-    const area=.1625*load*q.amount*smooth(age/.64)*smooth(h/1.4)
-    centre.setXYZW(n,u,v,base+h,area*33/(8*Math.PI*a*b*h))
-    axes.setXYZW(n,a,b,h,tau)
-    heading.setXYZW(n,c,s,chain,r)
-    n++
+    const scale=edge?.60:q.up/6,h=.14*q.up*tau
+    // The patch of loose fines extends past the individual mesh
+    // contact on both sides. Let neighbouring sprays overlap.
+    const a=Math.max(h/1.48,scale*(.63+.4*tau)),b=Math.max(h/1.48,scale*(q.width+.32+tau*q.spread))
+    const lateral=q.side*(edge?q.edge:q.out)
+    const area=.1625*(edge?.28:.72)*load*q.amount*smooth(age/.64)
+    for(let i=0;i<sprayBands.length;i++){
+     const band=sprayBands[i],vz=band.speed*q.up,centreZ=z+.022+tau*(vz-.5*MOON.g*tau)
+     // The deepest drop sampled under the complete set of launch
+     // paths is 3.97 m. Leave another metre beyond it before culling.
+     if(centreZ+h<z-5)break
+     const seed=q.seed+13*i+23*edge
+     // The angular spread and sideways kicks are fixed at launch.
+     const side=lateral+.045*q.up*Math.sin(seed*5.41)
+     const back=q.back+(edge?0:q.extraBack)-.24*(q.up-vz)
+     const d=chain-q.chain+tau*back,r=q.side*1.075+side*tau
+     const u=x-c*d-s*r,v=y-s*d+c*r
+     const height=centreZ-ground(u,v)
+     if(height+h<=0)continue
+     // The unit-disc integral of (4/3)(1-r²)^(5/2) is 8 pi / 21.
+     // Distribute the original projected area between the two
+     // directions and the five speeds before applying local losses.
+     const mass=area*band.shares[q.up-4]*smooth((height+h)/(2*h))
+     centre.setXYZW(n,u,v,centreZ,mass*21/(8*Math.PI*a*b*h))
+     axes.setXYZW(n,a,b,h,tau)
+     heading.setXYZW(n,c,s,side/q.up,seed)
+     n++
+    }
    }
    // Low-speed ejecta from the two treads stay separate. Their
    // maximum elevation follows the original 0.99 m/s trajectory.

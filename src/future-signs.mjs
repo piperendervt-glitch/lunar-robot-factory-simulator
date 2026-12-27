@@ -22,7 +22,7 @@ export function signLayout(plan){
  const boards=roadside(plan,rideAt,futureGround)
  const {airlock:l,hall,factory,pads,stop}=plan
  // A sealed opal diffuser behind the fired mask, rated at full white.
- const backlit=b=>Object.assign(b,{cd:500,backlit:true})
+ const backlit=b=>Object.assign(b,{cd:4800,backlit:true})
  const add=(key,p,x,y,z,yaw,w,h,cd=0,duty=1)=>{
   const b={key,x:p.x+x,y:p.y+y,z:p.z+z,yaw,w,h,cd,duty}
   boards.push(b)
@@ -309,12 +309,12 @@ function panelMaterial(map,hall){
    vec3 lit=vec3(0.);
    float dotGrid=1.,emit=0.;
    // A negative strip tag denotes a transmissive colour mask. Its
-   // photosites include the field behind the lettering. White and
-   // coloured dies share the same face luminance and diffuser.
+   // White dies shine through the clear lettering. The blue and green
+   // glass pass 500 and 1050 cd/m² at the peak of their passbands.
    bool opal=strip<0.;
    if(opal){
     float white=smoothstep(.065,.52,pigment.r);
-    vec3 field=pigment.b>pigment.g?vec3(.004,.19,1.):vec3(.004,.83,.26);
+    vec3 field=pigment.b>pigment.g?vec3(.004,.19,1.)*(500./4800.):vec3(.009,1.,.32)*(1050./4800.);
     lit=card.z*mix(field,vec3(1.),white);
     emit=1.;
     grit*=.17;

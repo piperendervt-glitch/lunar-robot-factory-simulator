@@ -66,7 +66,7 @@ const finish=`
   slope-=sign(f)*(d-vec2(.17,.148))*stud*11.;
   norm=normalize(mat3(viewMatrix)*(N+u*slope.x+v*slope.y));
   float grade=clamp(.79*lot+.21*seed.x,0.,1.);
-  float rho=kind>1.5?.25+.20*seed.z:kind>.5?.30+.20*grade:.10+.02*seed.y;
+  float rho=kind>1.5?.16+.17*seed.z:kind>.5?.064+.116*grade:.012+.046*seed.y;
   vec3 coating=kind>1.5?vec3(.97,.997,1.):kind>.5?vec3(1.,.994,.955):vec3(1.,.97,.933);
   paint=coating*rho;
   // Material changes at a maintenance joint. Fine powder descends
@@ -76,13 +76,13 @@ const finish=`
   float drag=(1.-smoothstep(.22,1.1+2.7*seed.y,heightBelow))*streak;
   float soot=(.21+.32*spill)*smoothstep(.43,.75,fines.r+.12*(grit.r-.5));
   paint=mix(paint,vec3(.115,.111,.103),deposit);
-  paint=mix(paint,vec3(.024,.023,.021),clamp(soot+.66*drag+.44*traffic*pocket,0.,1.));
-  paint=mix(paint,vec3(.016,.015,.014),max(seam,.53*flange));
+  paint=mix(paint,vec3(.009,.008,.007),clamp(soot+.66*drag+.44*traffic*pocket,0.,1.));
+  paint=mix(paint,vec3(.005,.004,.003),max(seam,.53*flange));
   paint=mix(paint,vec3(.08,.084,.086),clip);
   float abrasion=rounding*smoothstep(.37,.67,pocket)*step(.5,kind);
   paint=mix(paint,vec3(.31,.30,.28),max(abrasion,stud));
-  metal=max(.91*max(abrasion,stud),.96*step(1.5,kind)*(1.-.48*traffic-.25*drag-.18*spill));
-  float stock=kind>1.5?.34+.26*seed.x:kind>.5?.61+.11*seed.z:.83;
+  metal=max(.91*max(abrasion,stud),.84*step(1.5,kind)*(1.-.48*traffic-.25*drag-.18*spill));
+  float stock=kind>1.5?.23+.13*seed.x:kind>.5?.42+.14*seed.z:.36+.16*grade;
   rough=clamp(stock+.26*(fines.r-.5)+.35*(stone.b-.52)-.18*rounding,.26,.96);
   // Cosine integral of an infinitely long overhang.
   float reach=max(0.,rack.y-rack.z),a=max(.001,abs(rack.x)-.345);
@@ -140,7 +140,9 @@ const finish=`
   }
   norm=normalize(mat3(viewMatrix)*(N+u*slope.x+v*slope.y));
   rough=clamp(rough+.14*(oxide.z-.58)-.23*edge+.24*dust+.16*scuff,.24,.92);
-  metal=mix(metal,.91,chip)*(1.-dust);
+  // Composite by coverage. Uncoated steel retains its specular
+  // lobe, powder contributes only its own diffuse reflectance.
+  metal=mix(metal,.91,chip);
   colour=mix(colour,vec3(.29,.283,.269),chip);
   // Drawn stock has axial polishing marks. Its short axis varies
   // faster than the length of the extrusion.
@@ -148,13 +150,36 @@ const finish=`
   float drawn=readStock(${tap('Metal038')},st*grain,dx*grain,dy*grain).r;
   colour*=clamp(.875+.29*(pits.r-.5)+.13*(wax.g-.5)+.11*(drawn-.5),.7,1.09);
   colour=mix(colour,vec3(.13,.127,.119),dust);
+  metal*=1.-dust;
  }
 `
 // The rectangular faces of packed structural stock are pairs of triangles.
 // Store distances to real cut edges only. Rounded tubes have no lengthwise
 // crease between facets. No depth-buffer neighbours enter the calculation.
-export function profileEdges(g,rows){
+export function profileEdges(g,rows,weather=true){
  const {position:p,normal:n}=g.attributes
+ const {color,surf}=g.attributes
+ // Brushed alloy with an oxide skin or grey shop primer, in linear
+ // light. Primer spans roughly sRGB 78 to 121 over the input lots.
+ // Preserve identification paint, glass, and thermal-control enamel.
+ // Repack before the sunlight survey so the same stock returns light.
+ if(color&&surf&&weather){
+  const c=color.array,s=surf.array
+  for(let i=0;i<c.length;i+=3){
+   const high=Math.max(c[i],c[i+1],c[i+2]),low=Math.min(c[i],c[i+1],c[i+2])
+   if(low<.023||high>.62||low<.63*high)continue
+   if(s[i]>.6){
+    const f=.18+.33*high
+    c[i]=f*.94;c[i+1]=f*.98;c[i+2]=f
+    s[i]=.72;s[i+1]=.42
+   }else{
+    const f=(.072+.19*high)/high
+    c[i]*=f;c[i+1]*=f;c[i+2]*=f
+    s[i+1]=.43
+   }
+  }
+ }
+ g.userData.structural=true
  const edges=new Float32Array(4*p.count),base=new Float32Array(p.count)
  for(let i=0;i<p.count;i+=3){
   const x=p.getX(i),y=p.getY(i)
@@ -186,7 +211,13 @@ export function structuralFinish(sh,set,enabled){
  // Three can reuse the scanned program with the last low-detail
  // uniform dictionary. Keep stockMaps bound across both variants.
  bindScans(sh,set)
- if(!enabled)return
+ if(!enabled){
+  sh.vertexShader='attribute vec3 surf;varying vec2 bareStock;\n'+sh.vertexShader
+   .replace('#include <begin_vertex>','$&\nbareStock=surf.xy;')
+  sh.fragmentShader='varying vec2 bareStock;\n'+sh.fragmentShader
+   .replace('#include <metalnessmap_fragment>','$&\nmetalnessFactor=bareStock.x;roughnessFactor=bareStock.y;')
+  return
+ }
  const vars='varying vec4 rim; varying vec3 partPos,stockSurface;\n'
  sh.vertexShader=vars+'attribute vec4 panelEdge;attribute float datum;attribute vec3 surf;\n'+sh.vertexShader
   .replace('#include <begin_vertex>','$&\nrim=panelEdge;partPos=position;stockSurface=vec3(surf.xy,datum);')
@@ -200,9 +231,9 @@ export function structuralFinish(sh,set,enabled){
    vec2 st=vec2(dot(partPos,u),dot(partPos,v));
    vec2 dx=dFdx(st),dy=dFdy(st);
    float baseLevel=stockSurface.z;
+   metalnessFactor=stockSurface.x;
+   roughnessFactor=stockSurface.y;
    if(stockReady&&baseLevel!=0.){
-    metalnessFactor=stockSurface.x;
-    roughnessFactor=stockSurface.y;
     vec4 edge=rim.z>0.?rim:vec4(1.,1.,2.,2.);
     metalSurface(st,dx,dy,u,v,N,edge,partPos.z-baseLevel,diffuseColor.rgb,roughnessFactor,metalnessFactor,normal);
    }
@@ -222,9 +253,9 @@ export function cladding(sh,set){
     vec2 st=vec2(abs(N.x)>.65?panelPoint.y:panelPoint.x,panelPoint.z);
     vec2 dx=dFdx(st),dy=dFdy(st);
     if(stockReady&&courseInfo.w>1.5){
-     diffuseColor.rgb=vec3(.31,.30,.284);
+     diffuseColor.rgb=vec3(.128,.131,.134);
      metalnessFactor=.96;
-     roughnessFactor=.47;
+     roughnessFactor=.29;
      metalSurface(st,dx,dy,u,v,N,cut,st.y-courseInfo.z,diffuseColor.rgb,roughnessFactor,metalnessFactor,normal);
     }else if(stockReady&&courseInfo.w>.5){
      localAccess=facingSurface(st,dx,dy,u,v,N,cut,rack,st.y-courseInfo.z,courseInfo.x,courseInfo.y,

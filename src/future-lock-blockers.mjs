@@ -80,7 +80,37 @@ export const lockBlockers=`
   }
   float side=p.y>0.?1.:-1.;
   vec3 q=vec3(p.x,abs(p.y),p.z),r=vec3(d.x,d.y*side,d.z);
-  if(q.y>3.1){
+  // Service trays project radially from the shell. Project the cone
+  // into their two local cross-sections, including the cable crowns.
+  float wall=length(q.yz-vec2(0.,2.24));
+  if(wall>3.4&&q.z>3.8&&abs(q.x)<9.36){
+   for(int i=0;i<2;i++){
+    vec2 axis=i==0?vec2(.76219,.64727):vec2(.22875,.97348);
+    vec2 b=vec2(-axis.y,axis.x),at=q.yz-vec2(0.,2.24);
+    vec2 a=vec2(dot(at,axis),dot(at,b)),u=vec2(dot(r.yz,axis),dot(r.yz,b));
+    if(a.x>3.55&&abs(a.y)<.8)
+     v*=runShade(a*vec2(1.,.6),u*vec2(1.,.6),vec2(3.664,0.),.118,radius);
+   }
+  }
+  // The first crossed stiffener screens the grazing rays. Beyond
+  // it the same straight ray is already inside the clear aperture.
+  if(wall>3.72&&abs(r.x)>.001){
+   float pitch=2.;
+   float rib=pitch*round((q.x+sign(r.x)*1.)/pitch)-sign(r.x)*.073;
+   float t=(rib-q.x)/r.x;
+   if(t>0.&&t<1.&&abs(rib)<9.){
+    float h=length(q.yz+t*r.yz-vec2(0.,2.24));
+    float cone=.004+radius*t;
+    v*=1.-smoothstep(3.764-cone,3.764+cone,h);
+   }
+  }
+  if(q.y>2.8){
+   // The exit and check displays have opaque backs. They are on
+   // the starboard wall only. The other side has a clear aisle.
+   if(p.y<0.&&q.z<2.9){
+    for(int i=0;i<2;i++)
+     v=min(v,boxShade(q,r,vec3(.83+1.72*float(i),3.006,2.04),vec3(.613,.074,.213),radius));
+   }
    if(p.z>2.1&&p.z<4.5&&abs(p.x)<9.36){
     for(int i=0;i<5;i++)v*=runShade(q.yz,r.yz,lockRuns[i].xy,lockRuns[i].z,radius);
    }
@@ -88,8 +118,17 @@ export const lockBlockers=`
    v=min(v,boxShade(q,r,vec3(bracket,3.31,.756),vec3(.074,.177,.799),radius));
    float rack=q.x< -1.73?-7.36:3.9;
    v=min(v,boxShade(q,r,vec3(rack,3.45,1.048),vec3(.427,.204,.891),radius));
+   for(int j=0;j<2;j++)
+    v*=runShade(q.yz,r.yz,vec2(3.402,1.58+.131*float(j)),.052,radius);
   }
   if(pallets){
+   if(q.z<.009&&q.y>2.274&&q.y<3.05&&r.z>.0001){
+    float t=(.009-q.z)/r.z;
+    float pitch=10./84.;
+    float gap=abs(mod(q.x+t*r.x,pitch)-.5*pitch);
+    float pen=.001+radius*t;
+    v*=mix(smoothstep(.016-pen,.016+pen,gap),1.-.032/pitch,smoothstep(.02,.06,pen));
+   }
    if(abs(p.x)>2.5&&abs(p.x)<8.94){
     v*=runShade(q.yz,r.yz,vec2(2.14,.592),.019,radius);
     v*=runShade(q.yz,r.yz,vec2(2.14,1.093),.034,radius);

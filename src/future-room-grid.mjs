@@ -2,19 +2,62 @@ import {DataUtils} from 'three'
 import {SENSOR} from './exposure.mjs'
 import {lockVolume,lockRows} from './future-lock-light.mjs'
 
-const {PI,sqrt,max,min,ceil,floor}=Math
+const {PI,sqrt,max,min,ceil,floor,abs,round}=Math
 const both=[-1,1]
 // A 2 metre grid. The positive and negative faces of an irradiance cube
 // occupy the two halves of X, the two rooms consecutive rows along Y.
-const X=38,Y=158+lockRows,Z=16,row=2*X,plane=row*Y
+// Retain the unmasked hall for the incident light meters. A second
+// cube holds the transmitted component per face, including one return.
+export const hallStart=158+lockRows
+const X=38,Y=hallStart+56,Z=16,row=2*X,plane=row*Y
+const shift=4*row*(hallStart-102)
 export const dimensions=[row,Y,Z]
+
+// Cast from a fixed head to a probe. The twin service beams are at
+// x = +/-6.36. Intersect their webs, the horizontal gallery deck and
+// the crane uprights in the same local frame as hallRails in ports.
+export function hallPath(x,y,z,dx,dy,dz){
+ const px=x-dx,py=y-dy,pz=z-dz
+ // The backs of the diffusers are opaque. The end brackets have
+ // separate upper and lower apertures. Project a ray across the
+ // thickness of the glass and clip it against the aperture rectangle.
+ let pass=1
+ if(z===16.17||z===15.73){
+  if(z===16.17?dz>=0:dz<=0)return 0
+  const u=x/12.8,v=(y-30)/12.8,k=.063/abs(dz)
+  pass=max(0,1-k*abs(dx*u+dy*v)/.372)*max(0,1-k*abs(dx*v-dy*u)/1.373)
+  if(!pass)return 0
+ }else if(z===16.27?dz>=0:dz<=0)return 0
+ if(max(z,pz)>10.42&&min(z,pz)<10.76){
+  const t=(z-10.59)/dz
+  if(t>0&&t<1){
+   const a=abs(x-t*dx),b=y-t*dy
+   if(abs(a-6.36)<.409&&b>=-48&&b<=46.9)return 0
+   if(a>6.36&&a<14.41&&abs(b)<=29.4&&abs(b-round(b/9.763)*9.763)<.112)return 0
+  }
+ }
+ if(z>5.56&&pz<5.56){
+  const t=(z-5.56)/dz
+  if(abs(abs(x-t*dx)-15.616)<1.07&&abs(y-t*dy)<30)return 0
+ }
+ if(abs(x)>14.41&&abs(px)<14.41&&pz<16.35){
+  const t=(abs(x)-14.41)/abs(dx),b=y-t*dy
+  if(abs(b)<30&&(z-t*dz>15.17||abs(b-round(b/9.763)*9.763)<.492))return 0
+ }
+ // Three stacked courses of beams in each maintenance cradle.
+ if(pz<3.5&&abs(px)<8){
+  const t=(z-3.5)/dz,b=y-t*dy
+  if(abs(x-t*dx)<4.685&&min(abs(b+9.3),abs(b-11.6))<1.61)return 0
+ }
+ return pass
+}
 function* room(data,hall,{hallLamps,worksLamps,efficiency,jigs,stock}){
  const start=hall?102:0,height=hall?56:102
  const origin=hall?54:94
  const at=(x,y,z)=>4*(19+x/2+row*(start+(y+origin)/2)+plane*z/2)
  // The direct lobe integrates to its luminous flux. A reflecting patch
  // has a cosine lobe and finite projected area, reducing its near peak.
- function cast(x,y,z,a,b,c,flux,power,area=0){
+ function cast(x,y,z,a,b,c,flux,power,area=0,returnPass=1){
   // Even the floor return must reach the 25 m roof. For a Lambertian
   // reflector both direction cosines share 1/r², avoiding a square root.
   const r=34,I=flux*(power+1)/(2*PI),nearField=max(1.35,area/PI)
@@ -41,6 +84,16 @@ function* room(data,hall,{hallLamps,worksLamps,efficiency,jigs,stock}){
      data[index+(dx>0?0:4*X)]+=Math.abs(dx)*E
      data[index+(dy>0?1:4*X+1)]+=Math.abs(dy)*E
      data[index+(dz>0?2:4*X+2)]+=Math.abs(dz)*E
+     if(hall){
+      if(abs(i-19)>11)continue
+      const vis=area?returnPass:hallPath(x,y,z,dx,dy,dz)
+      if(!vis)continue
+      const n=index+shift
+      data[n+(dx>0?0:4*X)]+=abs(dx)*E*vis
+      data[n+(dy>0?1:4*X+1)]+=abs(dy)*E*vis
+      data[n+(dz>0?2:4*X+2)]+=abs(dz)*E*vis
+      continue
+     }
      // Keep the incident lux for photometry and record only the
      // obstructed fraction in the two unused alpha channels. Follow
      // each work light independently, excluding its own bracket.
@@ -70,7 +123,11 @@ function* room(data,hall,{hallLamps,worksLamps,efficiency,jigs,stock}){
   const i=at(x,y,z)
   const E=data[i+(a>0?0:4*X)]*a*a+data[i+(b>0?1:4*X+1)]*b*b+
    (c>0?data[i+2]-data[i+3]:data[i+4*X+2])*c*c
-  if(E>1)secondary.push([x,y,z,a,b,c,E*rho*area,1,area])
+  if(E<=1)return
+  const j=i+shift
+  const lit=hall?data[j+(a>0?0:4*X)]*a*a+data[j+(b>0?1:4*X+1)]*b*b+
+   data[j+(c>0?2:4*X+2)]*c*c:E
+  secondary.push([x,y,z,a,b,c,E*rho*area,1,area,lit/E])
  }
  if(hall){
   for(let y=-48;y<=48;y+=4)for(let x=-18;x<=18;x+=4){
