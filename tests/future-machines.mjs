@@ -79,7 +79,44 @@ for(const eye of [plan.stop,plan.cranes[0],plan.rovers[1],plan.pavers[0],plan.ca
  })
  for(const k of types)assert.equal(seen[k].size,plan[k].length,k)
 }
-// One of the six cabins drives clear of its dock. Keep its glass,
+// A 31 degree vertical field with aspect 16:9. A box may be trimmed
+// only if it lies wholly outside at least one screen edge. Test by
+// hand against the six view-space planes, including a turn in place.
+const lens=new T.PerspectiveCamera(31,16/9,.055,13000),other=lens.clone()
+lens.up.set(0,0,1)
+lens.position.set(605,-2184,-193.8)
+const tan=Math.tan(31*Math.PI/360),horizontal=tan*16/9
+let trimmed=0,kept=0
+for(const y of [-2146,-2218,-2146]){
+ lens.lookAt(596,y,-194.7)
+ rig.update(lens.position,{time:8},{density:3},1,lens)
+ rig.root.traverseVisible(o=>{
+  if(!o.isInstancedMesh||!types.includes(o.name))return
+  const total=o.count
+  o.onBeforeRender(null,null,lens)
+  const drawn=o.count
+  o.onAfterRender()
+  assert.equal(o.count,total)
+  o.onBeforeRender(null,null,other)
+  assert.equal(o.count,total)
+  o.onAfterRender()
+  trimmed+=total-drawn;kept+=drawn
+  for(let i=drawn;i<total;i++){
+   const pose=new T.Matrix4()
+   o.getMatrixAt(i,pose)
+   const {min,max}=o.geometry.boundingBox
+   let mask=63
+   for(const a of [min.x,max.x])for(const b of [min.y,max.y])for(const c of [min.z,max.z]){
+    const {x,y,z}=new T.Vector3(a,b,c).applyMatrix4(pose).applyMatrix4(lens.matrixWorldInverse)
+    mask&=(x<z*horizontal?1:0)|(x> -z*horizontal?2:0)|(y<z*tan?4:0)|
+     (y> -z*tan?8:0)|(z> -lens.near?16:0)|(z< -lens.far?32:0)
+   }
+   assert.ok(mask,'machine crossed the edge of the image')
+  }
+ })
+}
+assert.ok(trimmed>0&&kept>0)
+// One of the six cabins advances to the junction. Keep its glass,
 // hubs and rolling distance together through both detail changes.
 const dock=plan.rovers[0],unit=rig.root.getObjectByName('departingRover')
 const glass=rig.root.getObjectByName('windshields'),panel=new T.Matrix4()

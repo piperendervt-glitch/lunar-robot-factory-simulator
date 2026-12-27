@@ -630,6 +630,21 @@ function body(spec,grips,fine,holds){
  instruments(fine)
 }
 
+// The wheel links use packed Float32 triples. A separate numeric loop
+// avoids boxing each component on both moving vehicles at headset rate.
+function poseLinks(points,position,normal,base,n0,x,y,a,dh){
+ const s=Math.sin(a),c=Math.cos(a)-1
+ for(let k=0;k<points.length;k+=2){
+  const i=3*points[k],w=points[k+1]
+  const u=base[i]-x,v=base[i+1]-y
+  position[i]=base[i]+w*(c*u-s*v)
+  position[i+1]=base[i+1]+w*(s*u+c*v)
+  position[i+2]=base[i+2]+w*dh
+  normal[i]=n0[i]+w*(c*n0[i]-s*n0[i+1])
+  normal[i+1]=n0[i+1]+w*(s*n0[i]+c*n0[i+1])
+ }
+}
+
 let handles,handrails
 export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine){
  const root=new T.Group()
@@ -712,13 +727,7 @@ export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine){
    h.travel=dh;h.steer=a;dirty=true
    fork.rotation.z=a
    fork.position.z=z+dh
-   const points=flex[idx],s=Math.sin(a),c=Math.cos(a)-1
-   for(let k=0;k<points.length;k+=2){
-    const j=points[k],i=3*j,w=points[k+1]
-    const u=base[i]-x,v=base[i+1]-y
-    position.setXYZ(j,base[i]+w*(c*u-s*v),base[i+1]+w*(s*u+c*v),base[i+2]+w*dh)
-    normal.setXY(j,n0[i]+w*(c*n0[i]-s*n0[i+1]),n0[i+1]+w*(s*n0[i]+c*n0[i+1]))
-   }
+   poseLinks(flex[idx],position.array,normal.array,base,n0,x,y,a,dh)
   }
   if(dirty)position.needsUpdate=normal.needsUpdate=true
  }}

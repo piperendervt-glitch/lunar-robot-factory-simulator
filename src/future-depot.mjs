@@ -16,7 +16,12 @@ export function fixture(parent,name,mesh,x=0,y=0,z=0){
  return mesh
 }
 // The lens has a fixed size and a small diffraction spot even when
-// projected to less than one pixel in the headset.
+// projected to less than one pixel in the headset. Extend the raster
+// square to twice the original radius with no change of optical scale.
+// For the outer Gaussian, retain the integral of the old square by
+// multiplying by [erf(sqrt(6))/erf(sqrt(24))]^2. At r=2 the remaining
+// intensity is below 4e-11 of the peak, even on the axes.
+export const beaconWing=.03496276952098331
 export function beacons(parent,points,tint,diameter=6){
  const geometry=new T.BufferGeometry()
  geometry.setAttribute('position',new T.Float32BufferAttribute(points.flat(),3))
@@ -26,12 +31,12 @@ export function beacons(parent,points,tint,diameter=6){
     vec4 p=modelViewMatrix*vec4(position,1.);
     p.xyz-=normalize(p.xyz)*${(diameter>6?.51:.28).toFixed(2)};
     gl_Position=projectionMatrix*p;
-    gl_PointSize=clamp(${diameter.toFixed(1)}+440./max(1.,-p.z),6.,24.);
+    gl_PointSize=2.*clamp(${diameter.toFixed(1)}+440./max(1.,-p.z),6.,24.);
    }`,
   fragmentShader:`uniform vec3 color;void main(){
-    vec2 d=2.*gl_PointCoord-1.;
+    vec2 d=4.*gl_PointCoord-2.;
     float r=dot(d,d);
-    gl_FragColor=vec4(color*${SENSOR.toFixed(1)},.65*exp(-53.*r)+.035*exp(-6.*r));
+    gl_FragColor=vec4(color*${SENSOR.toFixed(1)},.65*exp(-53.*r)+${beaconWing}*exp(-6.*r));
    }`})
  fixture(parent,'beacons',new T.Points(geometry,mat))
  return color.value

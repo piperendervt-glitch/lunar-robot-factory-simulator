@@ -19,7 +19,7 @@ assert.equal(p.hall.height-p.hall.thickness,28)
 assert.deepEqual(dims(p.factory),[66,180,25])
 assert.equal(p.factory.aisle,20)
 assert.deepEqual([p.airlock.diameter,p.airlock.length],[8,20])
-for(const [name,total] of Object.entries({cars:4,stages:4,homes:12,greenhouses:8,towers:600,pads:4,
+for(const [name,total] of Object.entries({cars:4,stages:4,homes:12,greenhouses:8,towers:610,pads:4,
  cranes:8,carriers:8,heads:40,excavators:6,pavers:4,shops:12,rovers:6}))assert.equal(p[name].length,total,name)
 for(const q of p.homes)assert.deepEqual(dims(q),[16,46,13])
 for(const q of p.greenhouses)assert.deepEqual([...dims(q),q.diameter],[16,56,13,8])
@@ -76,7 +76,9 @@ assert.ok(ride.frame.stopped)
 const last=ride.frame.column.at(-1)
 near(last.z,ramp.at(-1).z,.025)
 near(p.hall.y-p.hall.length/2-last.y,18)
-near(p.hall.z-last.z,3.66,.001)
+// The cross street now serves as the hall exit. Allow two metres
+// level at its sill and five metres for the crown of the truck road.
+assert.ok(p.hall.z>=last.z&&p.hall.z-last.z<=(18-6-5-2)*.12+.025)
 for(const [i,q] of ride.frame.column.entries()){
  const stop=rideAt(ramp.at(-1).s-6-13*(2-i),ramp)
  near(q.v,0)

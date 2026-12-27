@@ -45,7 +45,23 @@ const workingFinish=`
   }
  #endif
 `
-export function heavyLight(){
+// The tour machines have an inspection platform at z = 1.0395 m,
+// extending 1.143 m out from the port. Trace to its top before applying
+// the two metre limit of the pool. A strip at the outer edge receives
+// a fraction of the finite window. Source-to-receiver coordinates.
+export const inspectionReach=`
+ #ifndef INSPECTION_REACH
+ #define INSPECTION_REACH
+ float inspectionReach(vec3 ray,float height){
+  float a=height/max(.001,-ray.z);
+  vec2 hit=abs(ray.xy)*min(a,1.);
+  float deck=(1.-smoothstep(.96,1.26,hit.y))*(1.-smoothstep(1.57,1.88,hit.x));
+  float under=smoothstep(height+.02,height+.11,-ray.z);
+  return (1.-deck*under)*(1.-smoothstep(1.306,4.,dot(ray.xy,ray.xy)));
+ }
+ #endif
+`
+export function heavyLight(tour=false){
  const positions={value:Array.from({length:ports},()=>new Vector3())}
  const radiance={value:Array.from({length:ports},()=>new Vector3())}
  const count={value:0},distances=[]
@@ -66,6 +82,7 @@ export function heavyLight(){
   sh.fragmentShader=`
    uniform int uPorts;
    uniform vec3 uMouth[${ports}],uBath[${ports}];
+   ${tour?inspectionReach:''}
   `+sh.fragmentShader.replace('vec3 across=cross(normal,tbn[0]);',workingFinish+'$&')
   .replace('#include <aomap_fragment>',`$&
    if(vFinish.x>=64.){
@@ -101,7 +118,7 @@ export function heavyLight(){
       float rr=dot(delta,delta)+.16;
       vec3 dir=delta*inversesqrt(rr);
       float angle=saturate(dir.y)*saturate(-dot(dir,face));
-      float area=.329*(1.-smoothstep(16.,36.,rr));
+      float area=.329*${tour?'inspectionReach(delta,.8255)':'(1.-smoothstep(16.,36.,rr))'};
       reflectedLight.directDiffuse+=diffuseColor.rgb*RECIPROCAL_PI*uBath[i]*angle*area/rr;
      }
     }

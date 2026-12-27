@@ -6,6 +6,9 @@ import {clamp} from './physics.mjs'
 const {sin,cos,floor,ceil,min,max,sqrt,abs,PI}=Math
 const smooth=t=>t<=0?0:t>=1?1:t*t*(3-2*t)
 let map,x0,y0,n,m
+// The apron swept by the graders joins the station to the first row
+// of workshops. Stones are screened out, fines remain in the dressing.
+export const gradedApron={x:614,y:-2135,halfWidth:178,halfLength:89}
 const basins=new Map()
 const key=(x,y)=>floor(x/12)+8192*floor(y/12)
 export function guideRelief(line){
@@ -33,7 +36,11 @@ export function guideRelief(line){
   const x=x0+draw()*n*2,y=y0+draw()*m*2
   const r=.5*(1-(1-30**-1.7)*draw())**(-1/1.7)
   if(distanceFromTrail(x,y)<5+r*1.4)continue
-  const age=draw(),bowl={x,y,r,sq:1/(r*r),depth:r*(.24-.14*age),lip:.225-.145*age}
+  // Older depressions outnumber fresh ones. Derive the slumping axis
+  // from the location, preserving both the surveyed centres and spans.
+  const fresh=(1-draw())**4,angle=2.73*x-1.41*y
+  const bowl={x,y,r,sq:1/(r*r),c:cos(angle)/r,s:sin(angle)/r,
+   depth:r*(.035+.205*fresh),lip:.068+.157*fresh}
   for(let u=floor((x-r*1.48)/12);u<=floor((x+r*1.48)/12);u++){
    for(let v=floor((y-r*1.48)/12);v<=floor((y+r*1.48)/12);v++){
     const k=u+8192*v
@@ -61,10 +68,15 @@ export function natural(x,y,raw=ground(x,y)){
  let z=clamp(cubic,-.32,.32)+broad*(.06+.94*a)+hummock*(.06+.94*bank)+fines*bank
  const holes=basins.get(key(x,y))
  if(holes)for(const p of holes){
-  const q=((x-p.x)**2+(y-p.y)**2)*p.sq
-  if(q>=2.18)continue
+  const dx=x-p.x,dy=y-p.y
+  if((dx*dx+dy*dy)*p.sq>=2.18)continue
+  // Break the rim in long, smooth lobes. Only pull it in, so that the
+  // elevation and its first derivative still vanish inside the index.
+  const a=dx*p.c+dy*p.s,b=dy*p.c-dx*p.s
+  const slump=.5+.5*sin(4*a+2*b)*cos(5*b-1.8*a)
+  const q=(a*a+1.23*b*b)*(1+.26*slump)
   const u=max(0,1-q)
-  z+=p.depth*(p.lip*max(0,1-(q-1)**2*.74)**4-u*u)
+  z+=p.depth*(p.lip*max(0,1-(q-1)**2*.74)**4*(1-slump*slump)-u*u)
  }
  return raw+z*smooth((184-d)/62)
 }

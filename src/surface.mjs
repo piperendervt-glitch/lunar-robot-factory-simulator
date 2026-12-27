@@ -127,7 +127,7 @@ export function indirectShader(src){
 
 function paintMaterial(glow,enable,sets,key,clip,finish,tune){
  const material=finish?finish.panel():new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide})
- const workLight=key==='metal'||key==='tour-metal'?heavyLight():null
+ const workLight=key==='metal'||key==='tour-metal'?heavyLight(key==='tour-metal'):null
  if(workLight)material.heavyLight=workLight
  material.userData.hardware=true
  material.defaultAttributeValues={visibility:[1,1],stowed:[1,1],dust:[0],finish:[0,0,0],
@@ -191,7 +191,7 @@ function paintMaterial(glow,enable,sets,key,clip,finish,tune){
   localLight(sh,material)
   workLight?.compile(sh)
   // Only the common metal can also carry the heavy machinery flag.
-  finish?.scan(sh,key==='tour-metal',!!workLight)
+  if(material.defines.SURFACE_SCANS)finish?.scan(sh,key==='tour-metal',!!workLight)
   tune?.(sh)
  }
  // New assemblies can enter after selecting a display preset.

@@ -62,7 +62,7 @@ export function travelRecorder(w,out){
 
 // Commit only after the worker response has survived cancellation. A
 // change in elevation also invalidates stamps on newly exposed soil.
-export function rememberTracks(terrain,out,contacts){
+export function rememberTracks(terrain,out,contacts,retain){
  const {pressure,rev}=terrain
  let history=recentTracks.get(pressure)
  if(!history){
@@ -94,6 +94,10 @@ export function rememberTracks(terrain,out,contacts){
  // Trim in blocks so a long haul doesn't force a redraw every tick.
  if(marks.length>6*limit){
   const n=marks.length-3*limit
-  marks.splice(0,n);history.first+=n
+  // A parked camera vehicle can outlive many passes of remote
+  // machinery. Retain at most one local window as well as the tail.
+  const trimmed=marks.splice(0,n)
+  if(retain)marks.unshift(...trimmed.filter(retain).slice(-2*limit))
+  history.first+=n
  }
 }

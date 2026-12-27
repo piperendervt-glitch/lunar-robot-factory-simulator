@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {field,station} from '../src/future-field.mjs'
+import {terracePower,solarJoists} from '../src/future-solar.mjs'
+import {solarSteps} from '../src/future-terraces.mjs'
 import {HEIGHT} from '../src/cargo-lander.mjs'
 import {plan as p,futureGround as ground} from '../src/future-plan.mjs'
 import {pack} from '../src/assemblies.mjs'
@@ -71,8 +73,8 @@ function check(pov,density,focus=pov){
    }
   }
  })
- assert.equal(panels.size,600)
- assert.equal(poles.size,600)
+ assert.equal(panels.size,610)
+ assert.equal(poles.size,610)
  assert.deepEqual(poles,panels)
  const hull=lander.children.filter(q=>q.visible)
  assert.equal(hull.length,1)
@@ -122,7 +124,7 @@ const small=SUPPLY.small,tli=launcherPayload(p.lander.booster)
 near(tli*small.landed/small.tli-60-.2*tli,p.lander.cargo)
 near(Math.cbrt(p.lander.booster/small.booster),p.lander.scale)
 assert.ok(p.lander.height>10)
-assert.equal(p.towers.length,600)
+assert.equal(p.towers.length,610)
 for(const [i,t] of p.towers.entries()){
  assert.equal(t.row,Math.floor(i/100))
  if(i%100)near(t.x,p.towers[i-1].x-60)
@@ -163,8 +165,8 @@ check(p.driver,3)
 check(p.stop,1)
 // Both eyes see the same 3200 m guideway down to each corrected vertex.
 // Move the curvature origin, approach the track, and then return.
-function railVertices(eye,stopped){
- update(eye,{stopped},{tourVR:true,density:1})
+function railVertices(eye,stopped,tourVR=true){
+ update(eye,{stopped},{tourVR,density:tourVR?1:3})
  const spans=rail.children.filter(m=>m.visible&&m.name.startsWith('rail-'))
  spans.sort((a,b)=>a.userData.from-b.userData.from)
  const xyz=[]
@@ -182,8 +184,56 @@ for(const site of [p.stop,p.airlock,p.driver,p.stop]){
  const separate=railVertices(site,false),joined=railVertices(site,true)
  assert.equal(joined.xyz.length,separate.xyz.length)
  assert.ok(joined.xyz.every((v,i)=>v===separate.xyz[i]))
- if(site===p.stop){assert.equal(separate.count,32);assert.equal(joined.count,4)}
+ if(site===p.stop){
+  assert.equal(separate.count,32);assert.equal(joined.count,4)
+  const desktop=railVertices(site,true,false)
+  assert.equal(desktop.count,4)
+  assert.deepEqual(desktop.xyz,separate.xyz)
+ }
  if(site===p.driver)assert.ok(joined.count>10)
 }
 check(p.stop,1)
+// All 120 roof sheets face east. Check actual front vertices and the
+// rack's full geometry against the reserved roof and sight-line envelope.
+const bank=terracePower(p,kit),roof=p.terraceSolar
+const sheets=bank.getObjectByName('roof-panels'),braces=bank.getObjectByName('roof-braces')
+assert.equal(bank.children.length,2)
+assert.equal(sheets.count,120)
+assert.equal(braces.count,sheets.count)
+const envelope=new T.Box3().setFromObject(bank)
+near(envelope.min.z,roof.z)
+assert.ok(envelope.max.z<=roof.z+roof.height)
+for(const axis of ['x','y']){
+ const span=axis==='x'?roof.width:roof.length
+ assert.ok(envelope.min[axis]>=roof[axis]-span/2&&envelope.max[axis]<=roof[axis]+span/2)
+}
+const rows=new Set(),columns=new Set()
+// Check every vertex against the stepped volume used in the approach
+// horizon test, including the fixed joists packed with the retaining wall.
+const steps=solarSteps(roof)
+const checkStep=({x,y,z})=>assert.ok(steps.some(q=>
+ abs(x-q.x)<=q.width/2+.001&&abs(y-q.y)<=q.length/2+.001&&
+ z>=q.z-.001&&z<=q.z+q.height+.001),[x,y,z])
+const joists=pack(()=>solarJoists(roof)).attributes.position
+for(let j=0;j<joists.count;j++)checkStep(new T.Vector3().fromBufferAttribute(joists,j))
+for(let i=0;i<sheets.count;i++){
+ for(const item of [braces,sheets]){
+  item.getMatrixAt(i,matrix)
+  const pos=item.geometry.attributes.position
+  for(let j=0;j<pos.count;j++)checkStep(new T.Vector3().fromBufferAttribute(pos,j).applyMatrix4(matrix))
+ }
+ sheets.getMatrixAt(i,matrix)
+ const {position}=sheets.geometry.attributes
+ const [a,b,c]=[0,1,2].map(j=>new T.Vector3().fromBufferAttribute(position,j).applyMatrix4(matrix))
+ const n=new T.Triangle(a,b,c).getNormal(new T.Vector3())
+ near(Math.atan2(n.x,n.y),sun.az,.00001)
+ near(Math.acos(n.z)*180/Math.PI,29)
+ near(n.dot(sun),Math.sin(sun.el+29*Math.PI/180),.00001)
+ near(a.distanceTo(b),2);near(b.distanceTo(c),2)
+ rows.add(a.y);columns.add(a.x)
+}
+assert.equal(rows.size,6)
+assert.equal(columns.size,20)
+assert.equal(sheets.material.customProgramCacheKey(),power.getObjectByName('panels').material.customProgramCacheKey())
+assert.equal(power.getObjectByName('panels').material,power.getObjectByName('park-pv40').material)
 console.log('PASS future field',JSON.stringify({far,close,skipped,height:HEIGHT,parked,inbound}))

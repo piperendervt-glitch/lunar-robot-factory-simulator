@@ -10,7 +10,7 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
   'スペースかトリガーで後席へ　ドラッグ・矢印で視線移動　F で映画の色調を切替　H で操作表示　Esc か B で終了')
  let active=false,mark=1,error='',ride,view,u,warm,entered=false,pending=false,vr=false,drag,notice
  const next=()=>new Promise(requestAnimationFrame)
- let blur=true,filmTone=true,links,preview
+ let blur=true,filmTone=true,links,preview,first=false
  // Share the device's quality but never mutate its colour preference.
  const picture=g=>({...g,filmTone})
  function switchTone(){
@@ -20,7 +20,7 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
  }
 
  function card(){
-  const label=D('Tour the base about 12 years from now','約 12 年後の基地を見学する')
+  const label=D('Tour the base about 13 years from now','約 13 年後の基地を見学する')
   const steps=[D('Cargo airlock','貨物用エアロック'),D('Growing factories','育つ工場'),D('Assembly hall','工場棟'),D('The stop','振り返る場所')]
   return [label,'<div class="vrCard"><p>'+D('This is a projection. These facilities cannot yet be built in play.','計算で見積もった将来の姿です。まだ遊びでは建てられません')+'</p>'+
    '<small>'+D('Choose a starting point. Your driver takes about four minutes. You control where you look.','出発する所を選びます。運転は運転手に任せ、約4分、自由に見回せます。')+'</small>'+
@@ -29,9 +29,10 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
    button('future:filmTone',D('Film colour','映画の色調')+' '+(filmTone?'ON':'OFF'),filmTone?'sel':'')+'</div>'+
    '<p>'+help()+'</p><div class="row wrap">'+button('future:flat',D('Enter on this screen','この画面で入る'),'hot',!stage.excursion)+
    button('future:vr',D('Enter in VR · smooth','VR で入る・なめらか優先'),'',!stage.excursion)+'</div>'+
-   '<small role="status">'+(stage.excursion?error:D('WebGL 2 is required.','WebGL 2 が必要です。'))+'</small></div>']
+   '<small id="futurePreparing" role="status">'+(stage.excursion?error:D('WebGL 2 is required.','WebGL 2 が必要です。'))+'</small></div>']
  }
  function reset(){
+  first=false
   ride=rideState(plan.car,mark)
   u={frame:ride.frame,graphics:picture(smoothRide()),renderScale:100,
    alt:-.075,az:ride.frame.car.yaw-Math.PI/2,helmet:{stable:true,action(k){
@@ -53,10 +54,11 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
   stop();home()
  }
  function* prepare(){
-  view=stage.excursion()
+  while(!(view=stage.excursion(true,u.graphics)))yield
   const desktop=picture(settings())
   view.preload(desktop)
-  yield* view.prepare(u,desktop)
+  yield* view.prepare(u,desktop,()=>{first=true})
+  first=true
  }
  async function action(k){
   if(!active){
@@ -76,10 +78,37 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
    mark=+k;reset();warm?.return();warm=prepare()
    dialog('future');return
   }
+  const request=u
   pending=true
   try{
    vr=k==='vr'
    if(vr)await stage.startXR()
+   // Keep the instructions and exit control alive throughout a cold
+   // start. The iterator can resume where the card left it, including
+   // partially submitted programs. Never advance the ride while loading.
+   else if(!first&&warm){
+    const status=document.getElementById('futurePreparing')
+    const start=performance.now()
+    let elapsed=-1
+    while(!first&&warm&&active&&u===request){
+     const seconds=Math.floor((performance.now()-start)/1000)
+     if(status&&elapsed!==seconds){
+      elapsed=seconds
+      status.textContent=D('Preparing the view','見学の準備中')+'… '+seconds+' s'
+     }
+     // Pack short irradiance slices into one animation frame, but
+     // don't busy-wait on an asynchronous shader link.
+     const until=performance.now()+8
+     do{
+      const t=performance.now()
+      if(warm.next().done){warm=null;break}
+      if(performance.now()-t<1)break
+     }while(!first&&performance.now()<until)
+     if(!warm||first)break
+     await next()
+    }
+    if(u!==request)return
+   }
    if(!active){if(vr)stage.endXR();return}
    warm?.return();warm=null
    view=stage.excursion()
@@ -98,12 +127,15 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
   }catch(e){
    error=D('Could not enter. Check the headset and try again.','開始できません。ヘッドセットの接続を確かめてください。')
    console.warn(e);entered=false;vr=false;hud.hidden=false;dialog('future')
-  }finally{pending=false}
+  }finally{if(u===request)pending=false}
  }
  function screen(dt){
   if(links&&(u.manual||links.next().done)){
    links.return();links=preview=null
   }
+  // photo() reads the light meter synchronously for a frozen frame.
+  // Resume the normal asynchronous meter along with the ride clock.
+  if(__QA__&&u.manual&&!u.freeze)u.manual=false
   view.draw(links?{...u,graphics:preview}:u,dt)
  }
  function tick(dt){

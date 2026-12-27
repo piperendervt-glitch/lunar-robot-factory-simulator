@@ -5,6 +5,7 @@ import {plan} from '../src/future-plan.mjs'
 import {traffic,rideDuration} from '../src/future-ride.mjs'
 import {pack} from '../src/assemblies.mjs'
 import {withDetail} from '../src/mesh.mjs'
+import {workKW,hallKW} from '../src/future-task-lights.mjs'
 import {SENSOR} from '../src/exposure.mjs'
 import {worksLamps,hallLamps,hallSignLamps,hallEnd,eaves,bayRows,serviceRows,
  arcOutput,shutter,weldPoint,workLightVolume,visor} from '../src/future-room-light.mjs'
@@ -25,7 +26,7 @@ for(const s of both){
  for(const x of eaves){
   const heads=worksLamps.filter(p=>p[0]===s*x&&p[1]===93.5)
   assert.ok(heads.some(p=>p[5]>0)&&heads.some(p=>p[5]<0))
-  assert.deepEqual(heads.find(p=>p[2]===16.68).slice(3),[-s*2,-17,-15,7.2,4])
+  assert.deepEqual(heads.find(p=>p[2]===16.68).slice(3),[-s*2,-17,-15,.12,4])
  }
 }
 for(const [i,a] of hallEnd.entries()){
@@ -37,9 +38,11 @@ for(const [i,a] of hallEnd.entries()){
 }
 // Two sides. Four heads per station, a second pair on alternate
 // brackets and four jig lights. Ten triples on the front eaves.
-near(sum(worksLamps),2*(25*17.4+13*9.2+4*3.8+5*(15.4+7.2)+6.9+9))
-near(sum(hallLamps),2*(14*3.6+11*2.85+5*2.2+2*2.7)+6*(.49+.36))
-near(sum(worksLamps)+105.5+sum(hallLamps)+92.6,1796.9)
+near(sum(worksLamps),2*(25*640+13*280+4*95+5*370+150+120)/1000)
+near(sum(hallLamps),(2*(14*160+11*144+5*960+420+120)+6*(240+420))/1000)
+near(workKW,sum(worksLamps)+2*(.06+.11+30)+3.5)
+near(hallKW,sum(hallLamps)+2*(.16+.12)+.6)
+near(workKW+hallKW,131.568)
 near(sum(hallSignLamps),4.48)
 // Centre of the 14 m sign. I(0) = 6 * 640 * 150 / (2 pi).
 // Each 45-degree beam starts 1.16 m in front of the enamel and
@@ -63,15 +66,16 @@ const lux=(x,y,z,c,hall=false)=>{
 }
 // No upward beam aims straight down the aisle. At the end wall
 // and its crown even a surface facing down sees the lit floor.
-assert.ok(lux(0,48,16,2*width+1,true)>250)
-assert.ok(lux(0,42,24,2*width+2,true)>500)
-assert.ok(lux(0,24,18,1)>4000)
-assert.ok(lux(10,60,12,1)>1800)
-// Relative to the original pair of heads. Test both floor and upright.
-for(const [x,y,z,axis,before] of [[20,84,0,2,12363],[10,88,0,2,12075],[10,88,4,1,4546],[10,88,10,1,25921]]){
- const ratio=lux(x,y,z,axis)/before
- assert.ok(ratio>1.3&&ratio<1.6)
-}
+near(lux(0,48,16,2*width+1,true),154.00,.1)
+near(lux(0,42,24,2*width+2,true),477.99,.1)
+near(lux(0,24,18,1),282.23,.5)
+near(lux(10,60,12,1),103.15,.2)
+// Vertical front faces and columns. At (10,88) the portal hides
+// about 199 of the 317 incident lux at floor level.
+near(lux(10,88,4,1),102.12,.2)
+near(lux(10,88,10,1),494.93,.5)
+near(lux(10,88,0,2),317,1)
+near(lux(10,88,0,3),199,1)
 // Two metres out on the inspection deck. The image source is twice
 // the visor height above the port. Check the ray fits inside the sheet.
 const z=1.865,virtual=z+2*visor.rise
@@ -149,6 +153,29 @@ for(const site of [plan.stop,plan.shops[3],plan.airlock,plan.factory]){
   }
  })
  assert.deepEqual(actual.sort(),expected)
+}
+// Bridge positions remain independent inside a row. Compare the
+// displayed matrices with the original local arms at different phases.
+const bridges=hall.children.filter(q=>q.name==='workshop').map(q=>q.children[1])
+for(const t of [9,23,43]){
+ eye.copy(plan.stop)
+ update(eye,{time:t,column:frame.column},{density:3})
+ root.updateMatrixWorld(true)
+ const all=bridges.map(q=>point(...new T.Vector3().setFromMatrixPosition(q.matrixWorld).toArray()))
+ const levels=new Set(bridges.map(q=>q.geometry))
+ const drawn=[]
+ let calls=0
+ hall.traverseVisible(o=>{
+  if(!levels.has(o.geometry))return
+  calls++
+  for(let k=0;k<(o.count??1);k++){
+   const m=new T.Matrix4()
+   if(o.isInstancedMesh)o.getMatrixAt(k,m)
+   drawn.push(point(...new T.Vector3().setFromMatrixPosition(m.premultiply(o.matrixWorld)).toArray()))
+  }
+ })
+ assert.deepEqual(drawn.sort(),all.sort())
+ assert.ok(calls<bridges.length)
 }
 // A narrow shadow camera misses the roof. Moving the same camera onto
 // the building must restore all triangles, including both long edges.

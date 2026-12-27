@@ -5,21 +5,43 @@ import {signLayout,legends,displayState,lockPressure,refreshLegends,pigmentKg,di
 
 const boards=signLayout(plan),art=legends(boards)
 const near=(v,w)=>assert.ok(Math.abs(v-w)<1e-6,[v,w])
-assert.equal(boards.length,50)
+assert.equal(boards.length,67)
 near(pigmentKg(120),1.5)
 near(displayWatts(4*1.2,5000,.3),226.194671)
 near(displayWatts(1.2*.4,400),6.031858)
 const bill=signBill(boards)
-near(bill.enamel,2.6+3.2*1.4+18*.3*.45+14*1.8+20*1.4**2)
-near(bill.kg,.923875)
+near(bill.enamel,2.6+3.2*1.4+18*.3*.45+14*1.8+20*1.4**2+2*4.55*.67+26*5+22*4+19*3+4*.7+.44*.18*10+2.95*.65)
+near(bill.kg,4.50645625)
 near(bill.stripWatts,(4800*2.88+8400*14+8000*9.6)/90)
-near(bill.watts,bill.stripWatts+Math.PI*(1050*2.88*.22+1850*(1.44+14*.22+9.6*.24)+4400*2.4*.24+850*20*5.6*.022)/100)
+const opal=boards.filter(q=>q.backlit)
+assert.equal(opal.length,7)
+assert.ok(opal.every(q=>q.cd===4800))
+const fullWhite=Math.PI*4800*(14*1.8+26*5+22*4+19*3+2.95*.65+2*4.55*.67)/100
+near(bill.watts,bill.stripWatts+fullWhite+Math.PI*(1050*2.88*.22+1850*(1.44+14*.22+9.6*.24)+4400*2.4*.24+850*20*5.6*.022)/100)
 assert.deepEqual(boards.filter(b=>b.descentCd).map(b=>b.key),['pad'+(plan.lander.pad+1)])
+// The timetable faces boarding passengers without blocking the hall
+// from the stopped rear seat. Check the whole plate at both ends.
+const sign=boards.find(q=>q.key==='board')
+for(const t of [12,43]){
+ const [x,y,z]=rideState(plan.car,4).advance(t).rear
+ const c=Math.cos(sign.yaw),s=Math.sin(sign.yaw)
+ assert.ok(c*(x-sign.x)+s*(y-sign.y)>0)
+ assert.ok(sign.z+sign.h/2<z)
+ for(const d of [-sign.w/2,sign.w/2]){
+  const u=sign.x-s*d-x,v=sign.y+c*d-y
+  // Rear-seat QA view at 55 degrees, turning three metres left per
+  // hundred metres north and looking ten metres up at that distance.
+  const tan=(u+.03*v)*Math.hypot(1,.03,.1)/(v-.03*u+.1*(sign.z-sign.h/2-z))
+  const fraction=tan/(Math.tan(55*Math.PI/360)*16/9)
+  assert.ok(fraction>.42&&fraction<.99)
+ }
+}
 for(const [k,t] of art){
  const text=t.lines.map(q=>q[0]).join(' ')
  assert.match(text,/^[\x20-\x7e]*$/)
  assert.doesNotMatch(text,/Lunar Path|91-56F/i)
- if(!/^[GH]-/.test(k))assert.doesNotMatch(text,/住居|温室|宇宙港|RESIDENCE|GREENHOUSE|SPACEPORT/i)
+ if(k.startsWith('garden'))assert.match(text,/^GREENHOUSE (9|10)$/)
+ else if(!/^[GH]-/.test(k))assert.doesNotMatch(text,/住居|温室|宇宙港|RESIDENCE|GREENHOUSE|SPACEPORT/i)
 }
 assert.equal(art.get('road70').lines[1][0],'0.9 km')
 assert.equal(art.get('road690').lines[1][0],'300 m')

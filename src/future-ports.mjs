@@ -3,12 +3,16 @@
 import * as T from 'three'
 import {group,tilt,along,box as B,rod as R,cyl as C} from './mesh.mjs'
 import {both,tau,beam,ring,cable,steel,alloy,white,edge,foil,seal,dark,rim,drum,wheel} from './heavy-geometry.mjs'
+import {pressureLock,lockLights,entryPane,handling} from './future-hatch.mjs'
+import {lockTopLm,lockSideLm} from './future-hatch-spec.mjs'
 import {pressureTube} from './future-airlock.mjs'
 import {hoist} from './future-machines.mjs'
 import {model} from './assemblies.mjs'
 import {firedFloor} from './future-floor.mjs'
+import {hallRoof} from './future-hall-roof.mjs'
+import {drain} from './future-bond.mjs'
 import {moduleRows,solarBox} from './future-batches.mjs'
-import {serviceRows,hallSignLamps,hallEnd} from './future-room-light.mjs'
+import {serviceRows,hallSignLamps,hallEnd,hallLamps,auxiliary,workBeam,workLens} from './future-room-light.mjs'
 import {weatherVertices} from './weather-vertices.mjs'
 import {suitModel} from './suit-model.mjs'
 import {SENSOR} from './exposure.mjs'
@@ -384,42 +388,55 @@ function entranceLights(lit){
   })
  }
 }
-function strips(p){
- group([0,-p.length/2,0],0,()=>entranceLights(true))
- for(const {x,y,u,v} of hallEnd)group([x,y,15.95],-Math.atan2(u,v),()=>{
-  for(const s of both)B(0,0,.22*s,1.373,.372,.063,white)
- })
- for(const s of both){
-  for(const y of serviceRows){
-   B(s*6.36,y,10.272,.643,2.994,.19,'ffffff')
-   B(s*6.36,y-1.482,10.272,.646,.052,.31,'ffffff')
+// Put all diffusers in a single batch. The reference Lambertian
+// exitance is that of the upward head on the bridge rail. Encode the
+// per-head ratio for the mesh packer's 2.17 decoding exponent.
+const overhead=960/(.54*1.68)
+function strips(){
+ for(const [x,y,z,a,b,,kw] of hallLamps){
+  function lens(w,d){
+   const value=Math.round(255*(1000*kw/(w*d*overhead))**(1/2.17))
+   return value.toString(16).padStart(2,'0').repeat(3)
   }
-  for(const a of [3.462,7.251])B(s*a,-p.length/2-1.973,p.opening.height-.392,2.663,.652,.091,'ffffff')
-  for(let j=-5;j<=5;j++){
-   const y=.179*(p.length/2-p.radius)*j
-   B(s*runway,y,14.913,.571,2.177,.093,'ffffff')
-   B(s*(runway+1.2),y,5.19,.343,1.279,.081,'ffffff')
-   if(!(j%2))B(s*(runway+.96),y,16.27,.54,1.68,.159,'ffffff')
-  }
+  if(z===15.73||z===16.17){
+   group([x,y,z],-Math.atan2(a,b),()=>B(0,0,0,1.373,.372,.063,lens(1.373,.372)))
+  }else if(z===10.27){
+   const tint=lens(.643,2.994)
+   B(x,y,z,.643,2.994,.19,tint)
+   B(x,y-1.482,z,.646,.052,.31,tint)
+  }else if(z===12.61)B(x,y,z,2.663,.652,.091,lens(2.663,.652))
+  else if(z===14.91)B(x,y,z,.571,2.177,.093,lens(.571,2.177))
+  else if(z===5.19)B(x,y,z,.343,1.279,.081,lens(.343,1.279))
+  else B(x,y,z,.54,1.68,.159,lens(.54,1.68))
  }
 }
 function fittings(root,plan,mesh){
  const ports=[],bank=new Map(),r=plan.rovers[0]
  for(const p of [...plan.homes,...plan.greenhouses]){
-  if(!p.opening)continue
+  if(!p.opening&&!p.building)continue
   const greenhouseEnd=!!p.diameter
   const f=frame(root,p,greenhouseEnd?'greenhouseEnd':'vestibule')
   const y=-p.length/2
-  const rover=plan.rovers.find(q=>q.x===p.x&&Math.abs(q.y-p.y-y)<10)
+  const rover=p.rover&&plan.rovers.find(q=>q.x===p.x&&Math.abs(q.y-p.y-y)<10)
   const d=rover?p.y+y-rover.y-rover.length/2:2.973
   const key=greenhouseEnd?'plant':rover?'dock':'free'
   if(!bank.has(key)){
-   const pattern=fine=>mesh(()=>greenhouseEnd?plantEnd(p,fine):vestibule(p,r,d,fine))
+   const pattern=fine=>mesh(()=>{
+    if(greenhouseEnd)plantEnd(p,fine)
+    else if(rover)vestibule(p,r,d,fine)
+    else pressureLock(fine)
+    group([0,p.radius,0],-.6,()=>drain(p,fine))
+   })
    bank.set(key,{body:pattern(false),near:pattern(true),
     tube:greenhouseEnd?mesh(()=>greenhouse(p)):null,
-    lens:greenhouseEnd?mesh(growLight,false,0xffac80,.195):mesh(()=>{
+    lens:greenhouseEnd?mesh(growLight,false,0xffac80,.195):!rover?mesh(lockLights,false,0xfff4e1,lockTopLm/(Math.PI*1.48*.46*136000)):mesh(()=>{
      for(const s of both)B(s*1.571,-2.861,3.578,.527,.086,.195,'ffffff')
     },false,0xffeed4,.58)})
+   if(key==='free'){
+    const {near,lens}=bank.get(key)
+    handling(near.geometry)
+    entryPane(lens.material,SENSOR/136000)
+   }
   }
   const a=bank.get(key)
   const part=add(f,a.body.clone(),0,y)
@@ -516,20 +533,36 @@ function lighting(plan,root,hall,mesh,kit){
   add(root,mesh(()=>B(.125,0,-.403,.632,.948,.082,white),false,0xedf5ff,.92),x,y,z,a)
  }
  return (eye,t,aim)=>{
+  // Three live spot slots. Combine the three diffusers of a side
+  // bracket into one source at their centroid. The cubic penumbra
+  // integrates to half the cosine interval between the inner and
+  // outer cones. aim() measures intensity in solar units.
+  for(const h of plan.homes){
+   if(h.rover)continue
+   const {x,z}=h,y=h.y-h.length/2
+   const range=Math.hypot(eye.x-x,eye.y-y+5,eye.z-z-2)
+   if(range>=26)continue
+   const power=(lm,a)=>lm*Math.min(1,(26-range)/6)/
+    (136000*Math.PI*(2-Math.cos(a)-Math.cos(.35*a)))
+   aim(0,root,x,y-8.92,z+3.69,x,y-7.21,z+1.18,0xfff4e1,power(lockTopLm,.78),.78,12)
+   for(const s of both)
+    aim(s<0?1:2,root,x+s*3.23,y-3.313,z+2.28,x+s*1.79,y-3.04,z+1.96,0xfff4e1,power(lockSideLm,1.13),1.13,10)
+   return true
+  }
   const d=eye.distanceTo(hall.position)
   if(d>=116&&d<194&&kit.street){
    // Keep the inspection bay lit through the open door from the stop.
    kit.street(eye,aim)
-   aim(1,hall,-6.36,-46,10.09,1,-37,1.3,0xfffaf3,14,1.13,28)
+   aim(1,hall,-6.36,-46,10.09,1,-37,1.3,0xfffaf3,workBeam(auxiliary.hall,1.13,.65),1.13,28)
    return true
   }
   if(d<116){
    const f=Math.min(1,(116-d)/26)
    const y=-7.768+7.63*Math.sin(.099*t)
    const pitch=.179*(plan.hall.length/2-plan.hall.radius)
-   aim(0,hall,-6.36,-46,10.09,1,-37,1.3,0xfffaf3,14,1.13,28)
-   aim(1,hall,runway,-pitch,14.849,-3,5,4.6,0xfff6ea,25*f,1.071,42)
-   aim(2,hall,5.06,y+1.67,track-.036,-2.5,y,4.6,0xdce9ff,18*f,.913,33)
+   aim(0,hall,-6.36,-46,10.09,1,-37,1.3,0xfffaf3,workBeam(auxiliary.hall,1.13,.65),1.13,28)
+   aim(1,hall,runway,-pitch,14.849,-3,5,4.6,0xfff6ea,workBeam(auxiliary.hall,1.071,.65)*f,1.071,42)
+   aim(2,hall,5.06,y+1.67,track-.036,-2.5,y,4.6,0xdce9ff,workBeam(2*auxiliary.crane,.913,.65)*f,.913,33)
    return true
   }
   if(!fixtures.length)return false
@@ -554,6 +587,8 @@ export function ports(plan,kit){
  const rooms=fittings(root,plan,mesh)
  const door=add(hall,mesh(()=>hallDoor(p),true),0,end)
  door.name='hallDoor'
+ const crown=solarBox(add(hall,mesh(()=>hallRoof(p))))
+ crown.name='hallRoof'
  const inside=add(hall,mesh(()=>hallRails(p),true))
  const samples=[[-7.772,-25,.372,.73],[-5.3,-26.61,.547,.88],[5.64,-15.23,.361,.71]]
  for(const s of both)for(let i=-3;i<=3;i++)samples.push([runway*s,i*(p.length/2-p.radius-.71)/3,1.257,.88])
@@ -566,14 +601,22 @@ export function ports(plan,kit){
  bridge.name='hallCrane';load.name='hallLoad'
  add(bridge,mesh(()=>{
   for(const s of both)B(s*5.06,1.67*s,.074,1.791,.713,.104,'ffffff')
- },false,0xe6efff,.62))
- add(hall,mesh(()=>strips(p),false,0xfffbf4,.72))
+ },false,0xe6efff,workLens(auxiliary.crane,1.791*.713)))
+ const lenses=add(hall,mesh(strips,false,0xfffbf4,workLens(overhead,1)))
+ lenses.material.vertexColors=true
+ add(hall,mesh(()=>entranceLights(true),false,0xfffbf3,.72),0,end)
  add(hall,mesh(()=>{
   for(const s of both)for(const h of [2.139,10.224,12.151])
    B(s*(p.opening.width/2-.231),end-2.882,h,.238,.217,.712,'ffffff')
  },false,0xff8124,.51))
  const inspector=suitModel({far:true,person:5})
  const team=plan.teams.hall.map(q=>add(hall,inspector.clone(),...q))
+ const lobby=plan.homes[0]
+ const entrants=[[-.34,-6.47,.211,-.29],[.56,-7.89,0,.51]].map(([x,y,z,a])=>{
+  const o=add(root,inspector.clone(),lobby.x+x,lobby.y-lobby.length/2+y,lobby.z+z,a)
+  o.name='boarder'
+  return o
+ })
  const observer=new T.Vector3()
  function update(eye,frame,g){
   rooms(eye,g)
@@ -583,10 +626,12 @@ export function ports(plan,kit){
   load.position.set(0,y,track+2.61)
   load.rotation.x=7.63*w*w/(MOON.g-drop*w*w)*(Math.sin(w*t)-w/w0*Math.sin(w0*t))
   const d=eye.distanceTo(hall.position)
+  crown.visible=d<(g.tourVR?255:540)
   inside.visible=bridge.visible=load.visible=d<(g.density?536:211)
-  floor.visible=d<(g.density?217:121)
+  floor.visible=d<(g.density?260:121)
   cargo.visible=d<(g.tourVR?91:g.density?217:121)
   tender.visible=d<90
+  for(const o of entrants)o.visible=eye.distanceToSquared(o.position)<85**2
   for(const o of team){
    observer.addVectors(hall.position,o.position)
    o.visible=eye.distanceToSquared(observer)<(g.density?158:83)**2

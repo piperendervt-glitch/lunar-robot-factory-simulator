@@ -30,6 +30,14 @@ export function excavationFinish(g,part){
    finish.setX(i,(finish.getX(i)&~31)|11)
   }else color.setXYZ(i,.739,.655,.486)
  }
+ // A spoke spans the hub and the tyre. Interpolate its colour and wear,
+ // never its discrete stock number (steel to tread crossed white enamel).
+ if(part==='wheel')for(let i=0;i<position.count;i+=3){
+  const a=finish.getX(i),b=finish.getX(i+1),c=finish.getX(i+2)
+  if(a===b&&b===c)continue
+  if((a&31)===16||(b&31)===16||(c&31)===16)
+   for(let j=i;j<i+3;j++)finish.setX(j,(finish.getX(j)&~31)|16)
+ }
 }
 
 function cradle(detail){

@@ -2,6 +2,7 @@
 // puts the Sun, Earth and stars. The sky has no atmospheric glow.
 import * as T from 'three'
 import {futureView} from './future-view.mjs'
+import {powderLight} from './powder-light.mjs'
 import {groundRange} from './gestures.mjs'
 import {ascentCabin} from './resident-view.mjs'
 import {helmetView} from './helmet.mjs'
@@ -212,7 +213,6 @@ import {stoneField} from './stones.mjs'
 import {rayDevice,RayScene,probe} from './ray-trace.mjs'
 import {opaque} from './ray-scene.mjs'
 import {distantRelief,surveyNormals,terrainSurvey,surveySchedule} from './winter-relief.mjs'
-import {tourSurvey} from './future-survey.mjs'
 import {winterView} from './winter-view.mjs'
 import {parkView} from './park-view.mjs'
 import {heavyView,chassisPose} from './heavy-view.mjs'
@@ -228,7 +228,7 @@ import {inHand} from './yard-build.mjs'
 import {printing,trackShader,pressureMap,trackRange} from './track-surface.mjs'
 import {earthShader,earthLighting} from './earth-shader.mjs'
 import {workingSurface} from './earth-surface.mjs'
-function landscape(s,grade,start){
+function landscape(s,grade,start,channel){
  s.userData.lunarGround=true
  const layers=strata()
  const put=(o,x,y,z)=>{s.add(o);return loc(o,x,y,z)}
@@ -251,8 +251,13 @@ function landscape(s,grade,start){
  function centre(x0,y0,next){
   ox=x0;oy=y0;origin.value.set(ox,oy)
   if(next.horizon){
+   const spare={base,slopes}
    base=next.base;slopes=next.slopes
-   for(const name of ['position','normal','uv'])g.attributes[name].array=next[name]
+   for(const name of ['position','normal','uv']){
+    spare[name]=g.attributes[name].array
+    g.attributes[name].array=next[name]
+   }
+   channel.recycle(spare)
   }else{
    base.set(next.base);slopes.set(next.slopes)
    p.array.set(next.position.array)
@@ -277,7 +282,14 @@ function landscape(s,grade,start){
  // Only the main mission opens at the origin. Start the excursion
  // survey under its actual launch position and reuse it at first draw.
  const x0=start?Math.round(start.x/10)*10:0,y0=start?Math.round(start.y/10)*10:0
- centre(x0,y0,survey(x0,y0,null,true,!!grade))
+ // The tour can survey the launch grid while the works and dwellings
+ // are being assembled. Keep the original synchronous fallback for an
+ // immediate entry, a missing worker, or a late response.
+ function launchGrid(){
+  centre(x0,y0,channel?.poll(x0,y0)??survey(x0,y0,null,true,!!grade))
+ }
+ if(channel)channel.poll(x0,y0)
+ else launchGrid()
  const prints=printing()
  const padUniform={value:new T.Vector4()}
  const slot=driverSlot()
@@ -378,11 +390,14 @@ function landscape(s,grade,start){
     #endif`)
   sh.fragmentShader=(grains?reliefFunctions:gravelShader)+sh.fragmentShader
   solarShader(sh,true);wearerReceiver(sh)
-  contact.bind(sh,groundMat.defines.PHOTO_CONTACT);basin.bind(sh);slot.bind(sh);clipCut(sh)
+  contact.bind(sh,groundMat.defines.PHOTO_CONTACT);basin.bind(sh)
+  // The tour has its own finished guideway and no open excavation.
+  // Retain early depth rejection on this opaque surface and its shadow.
+  if(!grade){slot.bind(sh);clipCut(sh)}
   localLight(sh,groundMat)
  }
  const terrain=put(new T.Mesh(g,groundMat));terrain.receiveShadow=terrain.castShadow=true
- terrain.customDepthMaterial=slot.depth
+ if(!grade)terrain.customDepthMaterial=slot.depth
  const distant=distantRelief(terrain,grade),stones=stoneField(s,relief,sunlight,layers)
  const drawn=(x,y)=>Math.max(Math.abs(x-ox),Math.abs(y-oy))<=48?
   drawnHeight(p,x-ox,y-oy,!!grade):support(x,y,surfaceHeight(x,y))
@@ -397,7 +412,7 @@ function landscape(s,grade,start){
   stones.update(w,ox,oy,density,drawn,true,eye,lens,headset&&performance.now()-began>1)
   fragments(eye,density,drawn,w.terrain)
  }
- const shift=surveySchedule(survey,distant,grade&&tourSurvey())
+ const shift=surveySchedule(survey,distant,channel)
  const neighbours=grade&&centreChanges()
  function shape(w,goal,density,wide,roadDetail,headset){
   const next=shift(w,ox,oy,goal,wide,headset)
@@ -489,8 +504,8 @@ function landscape(s,grade,start){
  const earth=distantEarth(1000*Math.tan(.95*pi/180))
  put(earth)
  const support=(x,y,z)=>ringHeight(p,terrain.children[0]?.geometry.attributes.position,x-ox,y-oy,z,!!grade)
- return {terrain,earth,reshape,contact,nearDetail,basin,support,busy:stones.busy,stoneMaterial:stones.material,lightStones:stones.light,
-  origin,get base(){return base}}
+ return {terrain,earth,reshape,contact,nearDetail,basin,support,channel,busy:stones.busy,stoneMaterial:stones.material,lightStones:stones.light,
+  origin,launchGrid,get base(){return base}}
 }
 export function view(canvas){
  let seed=554;const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
@@ -1170,7 +1185,8 @@ export function view(canvas){
  const drawReactor=reactorView({scene,add,make:fixedPart,group3,label,metal})
  const drawWinter=winterView({scene,base,add,make,group3,label,faceNormal,metal,...optics})
  const drawPark=parkView({scene,metal,looseSoil,base,support})
- const drawHeavy=heavyView({scene,metal,looseSoil,support})
+ const powder=powderLight(sun,scene.children.find(o=>o.isDirectionalLight&&o!==sun&&o!==shine),flood)
+ const drawHeavy=heavyView({scene,metal,looseSoil,support,powder})
  const drawLines=lineView(scene,metal,soil,base)
  const portHardware=spaceportView(scene,metal,shipLevel)
  const drawDriver=driverView(scene,metal),drawReceivers=receiverView(scene,metal)
@@ -1242,12 +1258,16 @@ export function view(canvas){
  dustG.setAttribute('position',new T.BufferAttribute(pt,3))
  const dust=add(scene,new T.Points(dustG,new T.PointsMaterial({size:.045,map:glowMap,color:0x8a8378,transparent:true,opacity:.75,depthWrite:false})))
  dust.frustumCulled=false
+ dust.material.onBeforeCompile=powder.compile
+ dust.onBeforeRender=powder.refresh
+ dust.material.color.setScalar(.05)
  // Resolve the fast sheet at its actual age, independent of frame rate.
  // Sweep the intervening terrain so a skipped frame cannot put grains
  // behind the crest which stopped them. The far field is sub-pixel.
  const burstGeometry=new T.BufferGeometry(),burstPoints=new T.BufferAttribute(new Float32Array(768*3),3)
  burstGeometry.setAttribute('position',burstPoints)
  const burst=add(scene,new T.Points(burstGeometry,dust.material))
+ burst.onBeforeRender=powder.refresh
  burst.frustumCulled=false
  let lastBurst,front=0,plumeRays=[]
  function landingBurst(w,road){
@@ -1313,7 +1333,7 @@ export function view(canvas){
   }
   for(;n<streams.length;n++)streams[n].visible=false
  }
- let soilReady=false
+ let soilReady=false,titleQueued=false
  let flight,expedition,launchLinks,tileLinks
  // The soil worker can finish just after the first landing image. Link
  // the two fine relief variants against the title's actual surface lights
@@ -2269,7 +2289,7 @@ export function view(canvas){
    // see 0.4 percent of a hemisphere of ground in the prevailing light.
    ambient:earthScatter.color.toArray().map(x=>x*earthScatter.intensity+.004*SENSOR*SOIL.albedo*fill)}:null
   scene.userData.distant=land&&cam.position.z-goal.z>32
-  dust.material.color.setScalar(.05*sun.intensity+.16*shine.intensity+bus*.04)
+  powder.update(bounce.intensity+3.2*shine.intensity)
   impact(latest,w.t,.115*sun.intensity+.16*shine.intensity,particleShare)
   earth.scale.setScalar(wide?11:1)
   earth.position.set(...s.earthDir).multiplyScalar(1000*earth.scale.x).add(cam.position)
@@ -2299,6 +2319,19 @@ export function view(canvas){
     if(!prepare&&!warm)u.helmet.debug?.draw(renderer,scene,w,eye,viewport)
    }))
    else{
+    // Queue the long optical link and the title's visible materials
+    // together. Only the title needs to finish here. No terrain worker
+    // or second scene draw runs before the visitor asks for a tour.
+    if(!titleQueued&&u.homeScene&&!prepare&&!warm&&!u.manual&&graphics?.level==='high'&&
+       renderer.extensions.has('KHR_parallel_shader_compile')){
+     titleQueued=true
+     excursion(true,null,true)
+     const job=prepareView(renderer)
+     job.collect(scene,cam,detector.hdr)
+     const links=job.submit(null,true)
+     links.next()
+     links.return() // render() below consumes those same programs
+    }
     expose(scene,cam,direction,rotation,dt,u)
     if(u.homeScene&&!prepare&&!warm&&!u.manual&&graphics?.level==='high')primeTerrain()
    }
@@ -2422,13 +2455,21 @@ export function view(canvas){
    do{yield}while(gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED)
   }finally{gl.deleteSync(fence)}
  }
- let future
- function excursion(){
-  return future??=futureView({renderer,hardware,environment:scene.environment,landscape,stars,detector,expose,viewport,
+ let future,pendingView
+ // Preparation can yield between model batches. An early entry drains
+ // the same iterator, so the first rendered frame has the whole site.
+ function excursion(incremental=false,preview,prime=false){
+  if(future)return future
+  pendingView??=futureView({renderer,hardware,preview,prime,landscape,stars,detector,expose,viewport,
    detail(g){
     if(detail(g.density,g.texture,g))rebuildHardware()
     enable.value.set(1,1,1)
    }})
+  do{
+   const step=pendingView.next()
+   if(step.done){future=step.value;pendingView=null}
+  }while(!future&&!incremental)
+  return future
  }
  return {draw,primeFlight,prepareGraphics,excursion,rays:detector.rays.state,setAnimationLoop:remote.setAnimationLoop,startXR:remote.startXR,endXR:remote.endXR,
   get surfacePending(){return scanPending||!!tileLinks?.length},

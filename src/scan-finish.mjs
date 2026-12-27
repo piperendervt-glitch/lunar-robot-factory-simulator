@@ -216,14 +216,43 @@ const finish=(tour,heavy)=>`
    float rub=grip?smoothstep(.18,.58,.46+.21*sin(8.*stockPoint.x)+.4*soil):0.;
    // Wrapping is wound round the pipe. Pleats and weave scatter the
    // light, whereas chips expose the underlying metal on the grab rail.
-   float fold=wrap?.159*resolved*sin(83.*stockPoint.x+5.*metres.y+2.*a.b):0.;
-   slopes=slopes*(wrap?.46:.18)+vec2(fold,0.);
+   float fold=wrap?.29*resolved*sin(83.*stockPoint.x+5.*metres.y+2.*a.b):0.;
+   slopes=slopes*(wrap?.68:.18)+vec2(fold,0.);
    n0=nonPerturbedNormal;
    float corner=step(abs(abs(stockPoint.y)-3.24),.065)*step(abs(stockPoint.x-3.9),.43)
      *smoothstep(.36,.40,abs(stockPoint.x-3.9))*smoothstep(.65,.96,b.g);
    float bare=max(rub,corner);
    vec3 base=mix(basePaint.rgb,vec3(.135),dustS);
-   if(id==6.)base*=.66;
+   vec2 radial=stockPoint.yz-vec2(0.,2.24);
+   // Rolled enamel panels: 2 m frame pitch and 16 sectors around
+   // the shell. Their backing sits 7 mm below the exposed skin.
+   // Resolve a rebated lip and pressed channel in each half panel,
+   // including the countersinks under the physical fasteners.
+   if((id==6.||id==16.)&&abs(length(radial)-3.88)<.017){
+    radial=normalize(radial);
+    vec2 pitch=vec2(2.,3.88*.392699082);
+    vec2 uv=vec2(stockPoint.x,3.88*atan(radial.y,radial.x));
+    vec2 centred=mod(uv+.5*pitch,pitch)-.5*pitch;
+    vec2 edge=abs(centred)-vec2(.102,.042);
+    vec2 middle=abs(centred)-.5*pitch;
+    vec2 d=mix(edge,middle,lessThan(abs(middle),abs(edge)));
+    vec2 bevel=1.-smoothstep(vec2(.004),vec2(.022),abs(d));
+    float joint=max(bevel.x,bevel.y);
+    float seat=length(abs(centred)-vec2(.152,.0815));
+    float screw=1.-smoothstep(.018,.032,seat);
+    float groove=max(joint,screw);
+    float age=.84+.057*soil+.086*(detailS-1.);
+    // The pressure liner survey uses 45% diffuse enamel. Keep the
+    // five actual lots and their wear around this assumed mean.
+    vec3 enamel=basePaint.rgb*(.45/.60)*age;
+    base=mix(mix(enamel,vec3(.20),groove),vec3(.135),dustS);
+    // 7 mm rise over a 12 mm bevel. The tangent frame turns with
+    // the pressure shell. Both walls share the same machining.
+    vec2 slope=sign(centred)*sign(d)*bevel;
+    vec3 tangent=vec3(slope.x,-radial.y*slope.y,radial.x*slope.y);
+    n0-=mat3(viewMatrix)*tangent*.58*resolved;
+    slopes*=3.2;
+   }
    diffuseColor.rgb=mix(base,vec3(.48,.49,.49),bare)*clamp(1.+.32*(detailS-1.)+.06*soil+.28*fold,.9,1.1);
    metalnessFactor=mix(vSurf.x*(1.-dustS),.91,bare);
    roughnessFactor=mix(clamp(vSurf.y+.36*(a.z-mean),.28,.87),.24,bare);

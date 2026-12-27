@@ -113,6 +113,9 @@ for(let i=0;i<=11000;i++){
 assert.ok(returning&&pump&&quay&&travel<.25)
 const kit={terrain:new T.MeshStandardMaterial(),metal:new T.MeshStandardMaterial(),ground:futureGround,
  mesh(fn,fine=true){return new T.Mesh(fine?withDetail(()=>pack(fn)):pack(fn),this.metal)}}
+const pads=kit.terrain.userData
+pads.plume={value:new T.Vector4()}
+pads.pods={value:[new T.Vector3(),new T.Vector3()]}
 const model=field(p,kit),hauler=haul(p,kit)
 const get=n=>model.root.getObjectByName(n)
 const plumes=get('engines').children.filter(q=>q.name==='exhaust')
@@ -125,16 +128,28 @@ for(const [eye,t] of [[p.stop,0],[p.tanks,24],[p.comms,40],[pad,80],[pad,95],[pa
  assert.equal(get('engines').visible,!!flight(t).thrust)
  // The tug now approaches the parked L27's +Y lane. The legacy
  // single-pallet hoist above has a different clock and coordinate frame.
- near(get('apron-tug').position.x,p.lander.x-pad.x)
- near(get('apron-tug').position.y,-flight(t).truckY)
+ const local=get('apron-tug').position
+ near(pads.plume.value.z,local.y)
+ near(pads.plume.value.w,t<160?flight(t).height:0)
+ near(local.x,p.lander.x-pad.x)
+ const transfer=(65+flight(t).truckY)/47
+ near(local.y,Math.sqrt(65*65-32*32)*(1-transfer)+18*transfer)
+ if(!transfer)near(hypot(local.x,local.y),65)
+ if(transfer===1)near(local.y,18)
  const rig=get('unloading'),pose=cargoPose(flight(t).t)
  const parts=new Map()
  rig.traverseVisible(o=>parts.set(o.name,o))
  near(parts.get('cargo-jib').rotation.z,pose.angle)
  model.root.updateMatrixWorld(true)
  const truck=new T.Box3().setFromObject(get('apron-tug'),true)
+ // All four corners, with a one-metre walking margin, must be clear
+ // of even the innermost ripple of the protective berm.
+ const toe=pad.bermRadius-pad.crown/2-pad.berm/pad.grade-.19-.135-.34
+ for(const x of [truck.min.x,truck.max.x])for(const y of [truck.min.y,truck.max.y])
+  assert.ok(hypot(x-pad.x,y-pad.y)+1<toe)
  for(const [i,box] of pose.boxes.entries()){
   const crate=parts.get('cargo-'+i)
+  assert.deepEqual(pads.pods.value[i],crate.position)
   assert.ok(!truck.intersectsBox(new T.Box3().setFromObject(crate,true)))
   const position=rig.worldToLocal(crate.getWorldPosition(new T.Vector3()))
   for(const [j,d] of position.toArray().entries())near(d,box[j])

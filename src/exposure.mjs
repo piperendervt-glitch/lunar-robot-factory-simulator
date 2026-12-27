@@ -43,6 +43,17 @@ export function exposureTarget(bins,disc=0){
  const bright=sum/total+.09375*disc
  return bright?clamp(2.25*Math.log2(.75/bright),0,maxEV):maxEV
 }
+// A reflected-light meter cannot know the albedo. Express radiance as
+// the illuminance on an ideal white Lambertian card (E = pi L).
+// In a dim field retain a lower midtone on the same print curve.
+// A broad bright area, not an isolated fitting, restores the day meter.
+export function printAim(dayEV,midLux,brightLux){
+ if(midLux<=0||brightLux>=3000)return dayEV
+ const key=clamp(.14+.05*Math.log10(midLux/300),.09,.19)
+ const ev=Math.min(dayEV,Math.log2(key*Math.PI*136000/midLux))
+ const t=clamp(Math.log10(brightLux/2400)/Math.log10(3000/2400))
+ return ev+(dayEV-ev)*t*t*(3-2*t)
+}
 export function adapt(ev,target,dt,speed=1){
  const tau=target<ev?.16:2.6
  return target+(ev-target)*Math.exp(-dt*speed/tau)

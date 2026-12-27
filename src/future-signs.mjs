@@ -2,12 +2,14 @@
 // The atlas contains all possible legends. Only a few UVs change at a minute
 // boundary, when the door reaches its stop, or when a vehicle changes state.
 import * as T from 'three'
-import {box as B,rod as R} from './mesh.mjs'
+import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import {box as B,rod as R,loft} from './mesh.mjs'
 import {both,alloy,edge,steel,seal,beam} from './heavy-geometry.mjs'
 import {SENSOR} from './exposure.mjs'
 import {solarShader} from './shadows.mjs'
+import {panels} from './future-processing.mjs'
 import {roadside} from './future-sign-road.mjs'
-import {signState} from './future-sign-state.mjs'
+import {signState,timetable} from './future-sign-state.mjs'
 import {hallSignLight} from './future-room-light.mjs'
 import {futureGround,rideAt} from './future-plan.mjs'
 
@@ -19,6 +21,8 @@ export const displayWatts=(area,cd,duty=1)=>PI*cd*area*duty/100
 export function signLayout(plan){
  const boards=roadside(plan,rideAt,futureGround)
  const {airlock:l,hall,factory,pads,stop}=plan
+ // A sealed opal diffuser behind the fired mask, rated at full white.
+ const backlit=b=>Object.assign(b,{cd:4800,backlit:true})
  const add=(key,p,x,y,z,yaw,w,h,cd=0,duty=1)=>{
   const b={key,x:p.x+x,y:p.y+y,z:p.z+z,yaw,w,h,cd,duty}
   boards.push(b)
@@ -34,8 +38,8 @@ export function signLayout(plan){
    return {x,y,z:futureGround(x,y),u,v:0}
   })
  }
- free(add('board',stop,5,13.2,3.2,south-.36,4,1.2,1850,.3))
- add('hall',hall,0,-hall.length/2-2.94,14.51,south,14,1.8)
+ free(add('board',stop,timetable.x,timetable.y,timetable.z,timetable.yaw,4,1.2,1850,.3))
+ backlit(add('hall',hall,0,-hall.length/2-2.94,14.51,south,14,1.8))
  add('works',factory,0,89.52,23,-south,10,1.4,1850,.22)
  for(const [i,p] of pads.entries()){
   const b=add('pad'+(i+1),p,7.2,-81,1.7,south,2.4,1,1850,.24)
@@ -44,14 +48,21 @@ export function signLayout(plan){
   free(b)
  }
  for(const [i,p] of plan.homes.entries())
-  add('H-'+String(i+1).padStart(2,'0'),p,0,-p.length/2-(p.building?.21:2.82),5.74,south,1.4,1.4).rim=true
+  add('H-'+String(i+1).padStart(2,'0'),p,0,-p.length/2-(p.rover?2.82:.59),5.74,south,1.4,1.4).rim=true
+ for(const p of panels(plan))backlit(add(p.name,p,0,0,0,south,p.w,p.h)).inset=true
+ backlit(add('CROP STORE',plan.store,0,-plan.store.length/2-.391,3.08,south,2.95,.65)).inset=true
+ add('CONTROL TOWER',plan.terraceTower,0,-3.63,4.64,south,4,.7).inset=true
+ for(const p of plan.homes)if(!p.rover)
+  add('KEEP CLEAR',p,.644,-p.length/2-5.581,2.24,south,.44,.18).inset=true
+ for(const [i,p] of plan.domes.entries())
+  backlit(add('garden'+i,p,0,-16.413,2.78,south,4.55,.67)).inset=true
  for(const [i,p] of plan.greenhouses.entries())
   add('G-'+(i+1),p,0,-p.length/2-1.39,5.5,south,1.4,1.4).rim=true
  return boards
 }
 // Strip behind the lip illuminates enamel through the front cover.
 function wash(b){
- if(!b.cd||b.key==='board')return 0
+ if(!b.cd||b.backlit||b.key==='board')return 0
  return b.key==='works'?8400:b.key.startsWith('pad')?8000:4800
 }
 export function signBill(boards){
@@ -60,7 +71,7 @@ export function signBill(boards){
   const {w,h,cd,duty,rim}=b
   stripWatts+=wash(b)*w*h/(.6*150)
   if(cd)watts+=displayWatts(w*h,b.descentCd??cd,duty)
-  else enamel+=w*h
+  if(!cd||b.backlit)enamel+=w*h
   if(rim)watts+=displayWatts(2*(w+h)*.022,850)
  }
  return {enamel,watts:watts+stripWatts,stripWatts,kg:pigmentKg(enamel)}
@@ -79,6 +90,12 @@ export function legends(boards){
    ['WORKS ENTRANCE',31,76,50,452],[round(p.metres/100)*100+' m',505,76,43],
    ['HEAVY VEHICLES',35,190,40],['FREIGHT CROSSING',101,250,36]],'train')
   if(k.startsWith('post'))tile(k,80,120,'blue',[[String(p.metres),6,48,44,68],['m',26,89,26]])
+  if(p.inset&&!k.startsWith('garden')){
+   const height=k==='KEEP CLEAR'?42:82
+   tile(k,Math.round(p.w/p.h*height),height,k==='WATER PLANT'||k==='CROP STORE'?'green':'blue',
+    [[k,9,height*.52,height*.81,Math.round(p.w/p.h*height)-18]])
+  }
+  if(k.startsWith('garden'))tile(k,812,120,'green',[['GREENHOUSE '+(9+Number(k.slice(6))),34,62,89,743]])
   if(p.rim)tile(k,133,133,k[0]==='G'?'green':'blue',[[k,12,60,47,109]],k[0]==='G'?'leaf':null)
   if(k.startsWith('pad'))for(const status of ['LANDING','CLEAR'])tile(k+status,331,138,'blue',[
    ['PAD '+k.slice(3),18,42,55],[status,18,104,37]])
@@ -197,9 +214,18 @@ export function refreshLegends(tiles,keys,write){
 function cabinet(b,kit,detail){
  const {w,h,feet,pole,cd}=b
  const lip=Math.min(.046,.05*h)
+ const road=b.key==='road70'||b.key==='road690'
  const frame=kit.mesh(()=>{
   if(!detail){
-   B(-.066,0,0,.116,w+lip*2,h+lip*2,edge)
+   if(road){
+    // Fold the rear skin into two stiffening ribs between the posts.
+    // The returns and the ribs share the original rear bearing plane.
+    const a=w/2+lip,c=h/2+lip
+    const top=[[.54*c,-.092],[.54*c+.028,-.124],[.54*c+.066,-.124],
+     [.54*c+.094,-.092],[c-lip-.022,-.092],[c-lip,-.124],[c,-.124]]
+    const profile=[...top.map(([z,x])=>[-z,x]).reverse(),...top]
+    loft(profile.map(([z,x])=>[[x,-a,z],[-.008,-a,z],[-.008,a,z],[x,a,z]]),edge)
+   }else B(-.066,0,0,.116,w+lip*2,h+lip*2,edge)
    for(const p of feet||[]){
     const floor=p.z-b.z
     beam([p.v,p.u,floor],[-.085,p.u,-h*.5],pole,pole,alloy)
@@ -209,11 +235,12 @@ function cabinet(b,kit,detail){
   for(const s of both){
    B(-.027,s*(w+lip)/2,0,.105,lip,h+2*lip,alloy,.004)
    B(-.023,0,s*(h+lip)/2,.096,w,lip,steel,.006)
-   B(-.142,s*w*.31,0,.07,lip,h,steel)
+   if(road)B(-.15,s*w*.32,0,.061,pole,h,steel,.012,.007)
+   else B(-.142,s*w*.31,0,.07,lip,h,steel)
    if(cd)B(h<.5?.013:.076,s*(w+lip)/2,0,h<.5?.057:.19,.026,h,edge)
    for(const t of both){
     const u=s*(w*.5+lip*.5),z=t*(h*.5-lip)
-    R([.018,u,z],[.033,u,z],lip*.27,'454e56',6)
+    R([road?-.131:.018,u,z],[.033,u,z],lip*.27,'454e56',6)
     R([.032,u,z],[.037,u,z],lip*.16,alloy,6)
    }
    if(!feet)B(h<.5?-.502:-.243,s*w*.31,0,h<.5?.806:.24,.085,.18,steel)
@@ -248,7 +275,7 @@ function panelMaterial(map,hall){
  material.onBeforeCompile=sh=>{
   solarShader(sh)
   const header='varying vec2 panelUV; varying vec4 card; varying float strip;\n'
-  sh.vertexShader=header+'attribute vec4 label;attribute float frontLux;\n'+sh.vertexShader.replace('#include <begin_vertex>','$&\npanelUV=position.yz;card=label;strip=frontLux;')
+  sh.vertexShader=header+'attribute vec4 label;attribute vec2 stockXY;attribute float frontLux;\n'+sh.vertexShader.replace('#include <begin_vertex>','$&\npanelUV=stockXY;card=label;strip=frontLux;')
   sh.fragmentShader=header+`
    float fleck(vec2 v){
     vec3 q=fract(v.xyx*vec3(.1031,.103,.0973));
@@ -265,7 +292,9 @@ function panelMaterial(map,hall){
    vec2 edge=min(p,card.xy-p);
    float d=max(length(dFdx(p)),length(dFdy(p)));
    float seed=card.w,colour=mottle(p*1.74+seed);
-   float grain=fleck(floor(p*711.)+seed);
+   // Integrate unresolved specks into their mean. A subpixel dead
+   // LED must not turn a whole stroke off for a single frame.
+   float grain=mix(fleck(floor(p*711.)+seed),.5,smoothstep(.0007,.002,d));
    float veil=mottle(p*vec2(4.,3.)+seed+colour*.49);
    float grit=clamp(.068+.056*(1.-uv.y)+.22*(1.-smoothstep(.0,.29,uv.y))
     +.091*exp(-min(edge.x,edge.y)*25.)+.11*exp(-length(edge)*9.)
@@ -291,7 +320,18 @@ function panelMaterial(map,hall){
    vec3 pigment=diffuseColor.rgb;
    vec3 lit=vec3(0.);
    float dotGrid=1.,emit=0.;
-   if(card.z>0.){
+   // A negative strip tag denotes a transmissive colour mask. Its
+   // White dies shine through the clear lettering. The blue and green
+   // glass pass 500 and 1050 cd/m² at the peak of their passbands.
+   bool opal=strip<0.;
+   if(opal){
+    float white=smoothstep(.065,.52,pigment.r);
+    vec3 field=pigment.b>pigment.g?vec3(.004,.19,1.)*(500./4800.):vec3(.009,1.,.32)*(1050./4800.);
+    lit=card.z*mix(field,vec3(1.),white);
+    emit=1.;
+    grit*=.17;
+    pigment*=.035;
+   }else if(card.z>0.){
     // White pixels, status accents and their pilot lights alone emit.
     emit=smoothstep(.018,.71,pigment.r);
     float mark=smoothstep(.28,.71,pigment.g-pigment.b);
@@ -299,11 +339,11 @@ function panelMaterial(map,hall){
     vec2 seam=abs(fract(cells+.5)-.5)*vec2(.32,.16);
     float lattice=1.-.29*(1.-smoothstep(.0002,.0018+d,min(seam.x,seam.y)))*min(1.,.002/d);
     float module=.94+.12*fleck(floor(cells)+seed);
-    float col=floor(p.x/.008);
-    if(col==13.||col==237.)module*=.65;
+    float column=min(abs(p.x-.108),abs(p.x-1.900));
+    module*=1.-.35*clamp((.004+.5*d-column)/d,0.,min(1.,.008/d));
     float led=1.-smoothstep(.32,.48,length(fract(p/.008)-.5));
     dotGrid+=1.8*(led-.51)*(1.-smoothstep(.001,.008,d));
-    if(fleck(floor(p/.008)+seed)<.00006)dotGrid=0.;
+    if(fleck(floor(p/.008)+seed)<.00006)dotGrid*=smoothstep(.003,.013,d);
     lit=mix(vec3(.93,.962,1.),vec3(.029,1.,.29),mark)*card.z*module*lattice*dotGrid;
     if(pigment.r>pigment.b+.28)lit*=vec3(1.,.46,.025);
     emit=max(emit,mark);
@@ -319,7 +359,7 @@ function panelMaterial(map,hall){
    float brow=card.z>0.?1.-.54*(1.-smoothstep(0.,.068,card.y-p.y)):1.;
    diffuseColor.rgb*=brow;
    vec3 activeLED=lit*emit*(1.-grit*.88);
-   vec3 washLight=coat*(1.-glass)*strip*brow*(.68+.64*uv.y)*RECIPROCAL_PI;
+   vec3 washLight=coat*(1.-glass)*max(0.,strip)*brow*(.68+.64*uv.y)*RECIPROCAL_PI;
   `).replace('#include <roughnessmap_fragment>','$&\nroughnessFactor=mix(.35,.8,clamp(grit*2.+.42*(grain-.5),0.,1.));')
    .replace('#include <lights_fragment_maps>','$&\n'+hallSignLight(hall))
    .replace('#include <emissivemap_fragment>','$&\nreflectedLight.indirectDiffuse+=washLight;totalEmissiveRadiance+=activeLED;')
@@ -338,7 +378,7 @@ export function stationSigns(plan,kit,renderer){
    for(const [a,c] of [[0,0],[0,1],[1,1],[1,0]]){
     pos.push(depth,((x+a*w)/920-.5)*b.w,(.5-(y+c*h)/276)*b.h)
     const scale=b.cd*SENSOR/136000
-    washLux.push(wash(b)*SENSOR/136000)
+    washLux.push(b.backlit?-1:wash(b)*SENSOR/136000)
     col.push(b.w,b.h,scale,(b.x*3.17+b.y*8.52)%71)
     uv.push(0,0)
    }
@@ -359,6 +399,7 @@ export function stationSigns(plan,kit,renderer){
    }
   }
   g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+  g.setAttribute('stockXY',new T.Float32BufferAttribute(pos.filter((_,i)=>i%3),2))
   g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
   g.setAttribute('frontLux',new T.Float32BufferAttribute(washLux,1))
   g.setAttribute('label',new T.Float32BufferAttribute(col,4))
@@ -373,23 +414,50 @@ export function stationSigns(plan,kit,renderer){
   const {x,y,w,h}=art.get(k),u=(x+.5)/2048,v=1-(y+.5)/2048,r=u+(w-1)/2048,s=v-(h-1)/2048
   for(const [i,t] of [u,v,u,s,r,s,r,v].entries())uv[2*n+i]=t
  }
+ // The twenty 1.4 m vestibule signs share one housing and one rim.
+ // Lettering remains individual, with its own UV crop and wear seed.
+ const labels=[],fixed=[],count=boards.filter(b=>b.rim).length
+ let frames,edges
+ const copies=(part,material)=>{
+  const mesh=new T.InstancedMesh(part.geometry,material,count)
+  mesh.castShadow=part.castShadow
+  mesh.receiveShadow=part.receiveShadow
+  root.add(mesh)
+  return mesh
+ }
  // Build dynamic rectangles in the order used by displayState.
  for(const b of boards.slice().sort((a,b)=>Number(a.key==='board')-Number(b.key==='board'))){
   const group=new T.Group()
   group.name=b.key;group.position.copy(b);group.rotation.z=b.yaw
-  const face=sheet(b),frame=cabinet(b,kit,false)
-  group.add(face,frame);root.add(group)
-  if(b.rim){
+  const face=sheet(b)
+  root.add(group)
+  if(b.rim||b.inset||b.key.startsWith('post')){
+   group.updateMatrix()
+   face.geometry.applyMatrix4(group.matrix)
+   fixed.push({group,face})
+  }else group.add(face)
+  if(b.inset){list.push({b,group,face});continue}
+  if(!b.rim)group.add(cabinet(b,kit,false))
+  else if(!frames){
+   frames=copies(cabinet(b,kit,false),kit.metal)
    const border=kit.mesh(()=>{
     for(const t of both){
      B(.026,t*(b.w+.041)/2,0,.012,.022,b.h,'ffffff')
      B(.026,0,t*(b.h+.041)/2,.012,b.w,.022,'ffffff')
     }
    },false)
-   border.material=rim;border.castShadow=false;group.add(border)
+   border.castShadow=false
+   edges=copies(border,rim)
   }
+  if(b.rim)labels.push(group)
   list.push({b,group,face})
  }
+ // The fixed plates are single quads. Their local coating coordinates
+ // and crop survive the merge. Only rebuild the index on a change in
+ // which faces are in range and on the observer's side of the wall.
+ const panels=new T.Mesh(mergeGeometries(fixed.map(q=>q.face.geometry)),plate)
+ panels.receiveShadow=true
+ root.add(panels)
  function write(i,k){
   const {geom,n,b}=dynamic[i],{uv,label}=geom.attributes
   if(b.descentCd){
@@ -400,7 +468,7 @@ export function stationSigns(plan,kit,renderer){
   crop(uv.array,n,k)
   uv.needsUpdate=true
  }
- let tick,door
+ let tick,door,subset
  function update(eye,frame){
   const open=frame.door>=1
   if(tick!==frame.elapsed||door!==open){
@@ -412,11 +480,39 @@ export function stationSigns(plan,kit,renderer){
    group.visible=d<(b.w<.5?130:b.w<1.5?226:535)**2
    if(!group.visible)continue
    entry.face.visible=(eye.x-b.x)*cos(b.yaw)+(eye.y-b.y)*sin(b.yaw)>-.08
-   if(d<12**2&&!entry.detail){
+   if(!b.inset&&d<12**2&&!entry.detail){
     entry.detail=cabinet(b,kit,true)
     group.add(entry.detail)
    }
    if(entry.detail)entry.detail.visible=d<12**2
+  }
+  let changed=false
+  for(const q of fixed){
+   const enabled=q.group.visible&&q.face.visible
+   if(q.draw!==enabled){q.draw=enabled;changed=true}
+  }
+  if(changed){
+   const g=panels.geometry
+   let k=0
+   for(let i=0;i<fixed.length;i++)if(fixed[i].draw){
+    const j=4*i
+    g.index.array.set([j,j+1,j+2,j,j+2,j+3],k);k+=6
+   }
+   panels.visible=k>0
+   g.index.needsUpdate=true
+   g.setDrawRange(0,k)
+  }
+  let active=0
+  for(let i=0;i<labels.length;i++)if(labels[i].visible)active|=1<<i
+  if(labels.length&&active!==subset){
+   subset=active
+   for(const batch of [frames,edges]){
+    let n=0
+    for(const label of labels)if(label.visible)batch.setMatrixAt(n++,label.matrix)
+    batch.visible=!!n;batch.count=n
+    batch.instanceMatrix.needsUpdate=true
+    batch.boundingBox=batch.boundingSphere=null
+   }
   }
  }
  return {root,update}

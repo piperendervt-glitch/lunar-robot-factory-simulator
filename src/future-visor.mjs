@@ -9,6 +9,10 @@ const lit=new WeakSet()
 export function fixtureLight(o){
  const m=o.material
  if(!m?.userData?.optical||lit.has(m))return
+ // A stationary observer outside has the same visor as a passenger.
+ // A zero-length tube returns the incoming reflection unchanged. Share
+ // the passenger's linked program, never their mutable lock bounds.
+ if(!o.isSkinnedMesh&&!m.transparent)m.userData.optical.enclosure??=outside
  lit.add(m)
  const compile=m.onBeforeCompile,key=m.customProgramCacheKey
  m.customProgramCacheKey=()=>key.call(m)+'-fixtures'
@@ -91,10 +95,14 @@ const reflection=`
  reflectedLight.indirectSpecular=cabinImage(cabinPoint,world,span,
   reflectedLight.indirectSpecular,body,sun,tint);
 `
-export function cabinMirror(riders){
+function enclosure(){
  const lockAxis={value:new T.Vector4()},lockBounds={value:new T.Vector2()}
- const enclosure={key:'cargo',declarations,reflection,uniforms:{lockAxis,lockBounds}}
- for(const [rider] of riders)rider.children[0].material.userData.optical.enclosure=enclosure
+ return {key:'cargo',declarations,reflection,uniforms:{lockAxis,lockBounds}}
+}
+const outside=enclosure()
+export function cabinMirror(riders){
+ const cabin=enclosure(),{lockAxis,lockBounds}=cabin.uniforms
+ for(const [rider] of riders)rider.children[0].material.userData.optical.enclosure=cabin
  return (spec,door)=>{
   lockAxis.value.set(spec.x,spec.y,spec.z+axis,Math.min(halfDoor,travel*door))
   lockBounds.value.set(spec.length/2,spec.diameter/2)

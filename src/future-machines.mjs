@@ -439,12 +439,22 @@ function dress(geometry,m,l){
 function batch(root,kit,name,sites,draw){
  const poses=sites.map(m=>new T.Matrix4().makeRotationZ(m.yaw).setPosition(m.x,m.y,m.z-sink(m)))
  const levels=[],band=new Int8Array(sites.length).fill(-1)
+ const hidden=new Uint8Array(sites.length),visible=[0,0,0],box=new T.Box3()
+ let lens
  function model(l){
   if(!levels[l]){
    const piece=kit.mesh(()=>draw(l,sites[0]),l===2)
    dress(piece.geometry,sites[0],l)
    const a=levels[l]=new T.InstancedMesh(piece.geometry,piece.material,sites.length)
-   if(sites.length>1)solarBox(a)
+   if(sites.length>1){
+    solarBox(a)
+    piece.geometry.computeBoundingBox()
+    // Keep every machine in both solar projections. Only the screen
+    // camera can draw the shorter prefix of this instance buffer.
+    let total
+    a.onBeforeRender=(r,s,c)=>{total=a.count;if(lens&&c===lens)a.count=visible[l]}
+    a.onAfterRender=()=>{a.count=total}
+   }
    a.castShadow=a.receiveShadow=true
    a.count=0;a.name=name
    root.add(a)
@@ -452,7 +462,8 @@ function batch(root,kit,name,sites,draw){
   return levels[l]
  }
  let first=0
- return (eye,g,start=0,lod=1)=>{
+ return (eye,g,start=0,lod=1,camera,volume)=>{
+  lens=camera
   let changed=start!==first
   first=start
   const scale=(g.density===3?1.3:g.density===2?1:.61)/lod
@@ -460,12 +471,17 @@ function batch(root,kit,name,sites,draw){
    const m=sites[i],d=hypot(eye.x-m.x,eye.y-m.y,eye.z-m.z)
    const l=d<32*scale&&g.density>1?2:d<139*scale?1:0
    if(l!==band[i]){band[i]=l;changed=true}
+   const outside=camera&&sites.length>1?
+    +!volume.intersectsBox(box.copy(model(l).geometry.boundingBox).applyMatrix4(poses[i]).expandByScalar(.1)):0
+   if(hidden[i]!==outside){hidden[i]=outside;changed=true}
   }
   if(!changed)return
   for(const a of levels)if(a)a.count=0
-  for(let i=start;i<sites.length;i++){
+  visible.fill(0)
+  for(let pass=0;pass<2;pass++)for(let i=start;i<sites.length;i++)if(hidden[i]===pass){
    const o=model(band[i])
    o.setMatrixAt(o.count++,poses[i])
+   if(!pass)visible[band[i]]=o.count
   }
   for(const a of levels)if(a){
    a.visible=!!a.count
@@ -503,10 +519,10 @@ function roverFleet(root,kit,plan){
   unit.add(body)
   return levels[l]=body
  }
- return (eye,frame,g,lod=1)=>{
+ return (eye,frame,g,lod=1,camera,volume)=>{
   const p=roverAt(plan,(frame.elapsed??rideDuration())-rideDuration())
   unit.visible=p.s>0
-  docked(eye,g,+unit.visible,lod)
+  docked(eye,g,+unit.visible,lod,camera,volume)
   if(unit.position.y!==p.y){
    unit.position.set(p.x,p.y,p.z-depth)
    windows.setMatrixAt(0,pose.setPosition(unit.position))
@@ -555,9 +571,17 @@ export function machines(plan,kit){
    lift.quaternion.copy(falls.quaternion)
   })
  }
- return {root,update(eye,frame,g,lod=1){
-  for(const apply of update)apply(eye,g,0,lod)
-  rovers?.(eye,frame,g,lod)
+ const matrix=new T.Matrix4(),volume=new T.Frustum()
+ return {root,update(eye,frame,g,lod=1,camera){
+  if(camera){
+   camera.updateMatrixWorld()
+   // Allow for subpixel changes in the film projection.
+   matrix.copy(camera.projectionMatrix)
+   matrix.elements[0]*=.98;matrix.elements[5]*=.98
+   volume.setFromProjectionMatrix(matrix.multiply(camera.matrixWorldInverse))
+  }
+  for(const apply of update)apply(eye,g,0,lod,camera,volume)
+  rovers?.(eye,frame,g,lod,camera,volume)
   for(const apply of hoists)apply(frame.time)
  }}
 }

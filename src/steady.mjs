@@ -14,6 +14,8 @@ export const REST=32,MOVE=9
 const code=`
 uniform sampler2D now,past,range;
 uniform mat4 motion;
+uniform mat4 toCab,fromCab;
+uniform bool riding;
 uniform vec2 pitch,jitter;
 uniform bool resting,first;
 varying vec2 at;
@@ -60,10 +62,22 @@ void main(){
  if(!first){
   vec4 h;
   bool known=true;
+  bool carried=false;
   if(resting)h=texelFetch(past,ivec2(gl_FragCoord.xy),0);
   else{
-   vec4 q=motion*vec4(vec3(nearest,z)*2.-1.,1.);
-   vec2 p=at-nearest+.5+.5*q.xy/q.w;
+   // Depth is sampled through the shifted projection. A foreground
+   // wire moves in the shuttle's frame, not the lunar surface frame.
+   vec2 sampleAt=riding?nearest+jitter*pitch:nearest;
+   vec4 hit=vec4(vec3(sampleAt,z)*2.-1.,1.);
+   vec4 q=motion*hit;
+   if(riding){
+    vec4 local=toCab*hit;
+    // 4.4 x 2.64 m car. Exclude the wheel contact layer. No
+    // artificial far clip on the tall whip over the instrument deck.
+    carried=all(lessThan(abs(local.xy),local.w*vec2(2.2,1.32)))&&local.z>.18*local.w;
+    if(carried)q=fromCab*local;
+   }
+   vec2 p=at-sampleAt+.5+.5*q.xy/q.w;
    known=q.w>0.&&all(greaterThan(p,vec2(0.)))&&all(lessThan(p,vec2(1.)));
    if(known)h=before(p);
   }
@@ -77,7 +91,7 @@ void main(){
    // With the camera at rest a wire thinner than a pixel leaves its
    // neighbourhood in some frames. Let go slowly: a moving machine still
    // clears its own trail within a tenth of a second.
-   old=mix(old,bound,resting?.3:1.);
+   old=mix(old,bound,resting?.3:carried?.64:1.);
    count*=1.-.5*smoothstep(.05,.4,length(old-kept));
   }
  }
@@ -89,6 +103,7 @@ export function steady(renderer){
  const target=()=>new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false})
  let kept,blend,index=0,last=null
  const uniforms={now:{value:null},past:{value:null},range:{value:null},motion:{value:new T.Matrix4()},
+  riding:{value:false},toCab:{value:new T.Matrix4()},fromCab:{value:new T.Matrix4()},
   pitch:{value:new T.Vector2()},jitter:{value:new T.Vector2()},resting:{value:false},first:{value:true}}
  const make=fragmentShader=>new FullScreenQuad(new T.ShaderMaterial({uniforms,depthTest:false,depthWrite:false,toneMapped:false,
   vertexShader:'varying vec2 at;void main(){at=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader}))
@@ -116,14 +131,22 @@ export function steady(renderer){
    kept??=[target(),target()];blend??=make(code)
    for(const t of kept)t.setSize(W,H)
    const now=clip.elements
-   const resting=!!last&&now.every((x,i)=>Math.abs(x-last.clip.elements[i])<=1e-9*Math.max(1,Math.abs(x)))
+   const aperture=camera.userData.aperture
+   const carriage=camera.userData.carriage
+   const cab=carriage?new T.Matrix4().multiplyMatrices(clip,carriage):null
+   uniforms.riding.value=!!(cab&&last?.cab)
+   if(uniforms.riding.value){
+    uniforms.toCab.value.copy(cab).invert()
+    uniforms.fromCab.value.copy(last.cab)
+   }
+   const resting=!!last&&aperture===last.aperture&&now.every((x,i)=>Math.abs(x-last.clip.elements[i])<=1e-9*Math.max(1,Math.abs(x)))
    uniforms.now.value=source.texture;uniforms.range.value=source.depthTexture
    uniforms.pitch.value.set(1/W,1/H);uniforms.jitter.value.set(...shift)
    uniforms.first.value=!index;uniforms.resting.value=resting
    if(last)uniforms.motion.value.multiplyMatrices(last.clip,clip.clone().invert())
    uniforms.past.value=kept[index&1].texture
    renderer.setRenderTarget(kept[~index&1]);blend.render(renderer)
-   last={clip:clip.clone(),W,H,far:camera.far,eye:camera.position.clone()}
+   last={clip:clip.clone(),W,H,far:camera.far,eye:camera.position.clone(),aperture,cab}
    return kept[++index&1].texture
   }
  }

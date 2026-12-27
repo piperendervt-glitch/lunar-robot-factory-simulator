@@ -1,9 +1,10 @@
 // The excursion uses a separate survey. Coordinates are in metres.
 import {clamp} from './physics.mjs'
+import {serviceRows} from './future-terraces.mjs'
 const {abs,hypot,PI,sin,cos,max,min}=Math
 export function freightLine(stop,factory){
  // Tangent track and a 26 m quarter circle into the receiving bay.
- const points=[],piers=[],crossing={x:646,y:-2189,z:stop.z,width:26}
+ const points=[],piers=[],crossing={x:646,y:-2189,z:stop.z-.136,width:26}
  const arc=26*PI/2,straight=238,south=crossing.y-26
  const end=straight+arc+south-(factory.y+factory.length/2)
  // Integrate the western parabola. Chainage s is distance along the
@@ -12,12 +13,17 @@ export function freightLine(stop,factory){
  const run=u=>(u*hypot(1,k*u)+Math.asinh(k*u)/k)/2
  const offset=run(171)-171,length=end+offset
  const rise=(x,q)=>1.16*clamp((abs(x-crossing.x)-14)/19)*clamp((end-q)/20)
+ // Dip under the light line on the outside of the bend. A level shelf
+ // carries the heavy lane. Recover the shop datum over the final 62 m.
+ const low=282,drop=.136+.03696*(low-239)
+ const height=q=>stop.z-.037*max(0,203-q)-.034*clamp(q-223,0,4)
+  -.03696*clamp(q-239,0,low-239)+drop*clamp((q-low)/(end-low))
  function centre(q){
   const a=clamp((q-straight)/26,0,PI/2),u=max(0,171-q)
   const x=420+min(q,straight)+26*sin(a)
   const y=crossing.y+u*u*.00176-26*(1-cos(a))-max(0,q-straight-arc)
-  const z=stop.z-.037*max(0,203-q)
-  return {x,y,z,yaw:-a-Math.atan(k*u),pitch:q<203?Math.atan(.037/hypot(1,k*u)):0}
+  const z=height(q)
+  return {x,y,z,yaw:-a-Math.atan(k*u),pitch:Math.atan((height(q+.5)-height(q-.5))/hypot(1,k*u))}
  }
  function sample(s){
   let q=s-offset
@@ -45,11 +51,11 @@ export function freightLine(stop,factory){
   const span=.55*max(0,d-2.7)
   return clamp(z,h-span,h+span)
  }
- return {points,piers,length,crossing,bed,sample,offset,cars:6,tonnes:20,engine:36}
+ return {points,piers,length,crossing,bed,height,sample,offset,cars:6,tonnes:20,engine:36}
 }
 
 export function utilities(p,ground){
- const links=[],hubs=[],supports=[],lamps=[]
+ const links=[],hubs=[],elbows=[],supports=[],lamps=[]
  const node=(x,y,z)=>({x,y,z})
  const junction=(x,y,z)=>{
   const a=node(x,y,z)
@@ -65,7 +71,7 @@ export function utilities(p,ground){
   const count=Math.ceil(length/10)
   for(let i=1;i<count;i++){
    const q=at(i/count)
-   if(abs(q.x-590)<6.5)continue
+   if(abs(q.x-590)<6.5||abs(q.y+1987)<8.5)continue
    supports.push({...q,base:ground(q.x,q.y)})
   }
  }
@@ -80,25 +86,37 @@ export function utilities(p,ground){
    const first=row[0],port=(o,s)=>node(o.x+s*7.7,o.y,o.z+(o===homes[6]?6.5:4.25))
    // Branch through the wall at the spring line of the cylindrical roof.
    const next=junction(j===2&&side>0?642:x,first.y,first.z+(side<0||j===2?9:5.1))
-   pipe(last,next)
+   // Span the full depot aisle with a raised chord for the 8 m
+   // straddle carriers. Keep both piers beyond the swept paths.
+   if(j===1){
+    const south=node(x,-1996.5,-170),north=node(x,-1977.5,-170)
+    const approach=node(x,-2019,side===1?-181.8:-181)
+    elbows.push(approach,south,north)
+    pipe(last,approach);pipe(approach,south);pipe(south,north);pipe(north,next)
+    for(const q of [south,north])supports.push({...q,base:ground(q.x,q.y)})
+   }else pipe(last,next)
    pipe(next,port(first,-side))
    for(let i=1;i<row.length;i++)pipe(port(row[i-1],side),port(row[i],-side))
    last=next
   }
  }
  const mast=(x,y)=>lamps.push({...node(x,y,ground(x,y)),height:13.5,watts:30000})
- for(const [x,y] of [[629,-2184],[670,-2180],[612,-2177],[671,-2140],[614,-2130],
-  [621,-2103],[659,-2103],[682,-2103],[600,-2103],[553,-2098],
-  [549,-2072],[491,-2070],[455,-2067],[716,-2077],[752,-2070],
-  [583,-2005],[605,-1980],[671,-1993],[779,-1980],[440,-1966],
-  [472,-1948],[547,-1962],[690,-1954],[754,-1955],[599,-1882],
-  [452,-1866],[519,-1860],[567,-1874],[634,-1868],[712,-1860],[774,-1857],
-  [558,-2109],[494,-2109],[424,-2109],[361,-2060],[361,-1940],[361,-1810],
+ for(const [x,y] of [[690,-2205],[692,-2229],[590,-2162],[732,-2152],[550,-2166],
+  [479,-1788],[548,-1787],[652,-1784],[747,-1785],[561,-2098],
+  [554,-2057],[497,-2070],[435,-2067],[714,-2010],[772,-2064],
+  [583,-2005],[607,-1959],[667,-1953],[779,-1980],[427,-1982],
+  [458,-1929],[550,-2000],[690,-1931],[754,-1930],[602,-1894],
+  [452,-1866],[519,-1860],[567,-1891],[634,-1868],[712,-1860],[774,-1857],
+  [560,-2109],[497,-2109],[424,-2109],[361,-2060],[361,-1976],[361,-1810],
   [361,-1669],[326,-1541],[181,-1494]])mast(x,y)
- // Aim the crossing flood south over the pedestrian approach.
- lamps[0].aimX=3
- lamps[0].aimY=-13
- const pairs=[{x:634,y:-2199,task:'carry'},{x:667,y:-2164,task:'signal'}]
+ // The signal crew stand above the break in the southern slope,
+ // clear of both the return lane and the railway curve.
+ const pairs=[{x:634,y:-2199,task:'carry'},{x:670,y:-2159,task:'signal'}]
+ // Light the crossing from beyond the eastern rail curve. The
+ // shadows follow the low sun instead of filling the opposite heel.
+ const cross=lamps[0]
+ cross.aimX=Math.round(.5*(pairs[0].x+p.stop.x-p.car.width/2)-cross.x)
+ cross.aimY=Math.round(.5*(pairs[0].y+p.stop.y)-cross.y)
  // Local inspector stations and occupied seats. The viewer is the
  // observation point on the right rear seat and has no extra suit.
  const teams={
@@ -108,5 +126,26 @@ export function utilities(p,ground){
  }
  const seam=links[0].at(20/links[0].length)
  const welder={...node(seam.x,seam.y-7,ground(seam.x,seam.y-7)),seam}
- return {links,hubs,supports,lamps,pairs,teams,welder}
+ // The supply pair emerges from its duct on the shoulder south of
+ // the cross street, clear of the ramps and of the heavy lane.
+ const feed=Array.from({length:17},(_,i)=>{
+  const x=662+4*i,y=-2127,z=ground(x,y)
+  const h=max(z,ground(x,y+.45),ground(x,y-.45))+.61
+  return {x,y,z,h,valve:i===5||i===12}
+ })
+ return {links,hubs,elbows,supports,lamps,pairs,teams,welder,feed}
+}
+
+// Four circuits feed eight stands and the new inspection strips.
+// The original construction schedule and supply are unchanged.
+export function lightingLayout(site,ground){
+ const lamps=site.lamps.slice()
+ const service=serviceRows(site).reduce((sum,r)=>sum+r.n*(r.watts+(r.span===6?225:1300)),0)
+ for(const [a,b,x,y] of [[435,-2067,465,-2067],[561,-2098,528,-2081],
+  [427,-1982,451,-2011],[550,-2000,492,-2011]]){
+  const i=lamps.findIndex(p=>p.x===a&&p.y===b),q=lamps[i]
+  lamps[i]={...q,watts:q.watts/2-service/8}
+  lamps.push({...lamps[i],x,y,z:ground(x,y)})
+ }
+ return {...site,lamps}
 }

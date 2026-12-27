@@ -1,16 +1,33 @@
 // Fixed once for the excursion. Absolute metres in R, diffuse fractions
 // of normal solar irradiance in G (sunlit ground) and B (street lighting).
+// A is the height of the surveyed terrain horizon along a solar ray.
 import {DataTexture,FloatType,NearestFilter,RGBAFormat} from 'three'
 import {landingFlood,luxStep} from './future-lighting.mjs'
+import {serviceRows,inspection,inspectionRows} from './future-terraces.mjs'
+import {ENGINES} from './cargo-lander.mjs'
 
-const width=512,height=640,x0=120,y0=-2480,step=2,albedo=.145
+export const screenedAlbedo=.151
+const width=512,height=640,x0=120,y0=-2480,step=2,albedo=screenedAlbedo
 const {abs,min,max,floor,ceil,sqrt}=Math
+
+// Diffuse reflectance assumptions for sintered tiles, the vitrified
+// core and the directly fused footprints of the three L27 nozzles.
+export const firedTile={plain:.124,core:.061,jet:.026}
+function pavement(x,y,core){
+ const ease=t=>{t=min(1,max(0,t));return t*t*(3-2*t)}
+ const d=Math.hypot(x,y)
+ if(d>=core)return firedTile.plain
+ const melt=1-ease((d-3)/(core-3))
+ const nearest=min(...ENGINES.map(([a,b])=>Math.hypot(x-a,y-b)))
+ const rho=firedTile.plain+(firedTile.core-firedTile.plain)*melt
+ return firedTile.jet+(rho-firedTile.jet)*ease((nearest-.55)/1.95)
+}
 
 function daylight(data,sun){
  // Sweep from the sunward edge, advancing one row on the dominant
  // axis. At each sample the highest obstruction in the preceding row
- // drops by the rise of a sunlight ray. For this sky we start in the
- // south and look almost exactly one sample east on the preceding row.
+ // drops by the rise of a sunlight ray. The signed minor-axis offset
+ // interpolates between the two adjoining sunward samples.
  const across=abs(sun.x)>abs(sun.y)
  const major=across?sun.x:sun.y,minor=across?sun.y:sun.x
  const rows=across?width:height,n=across?height:width
@@ -23,7 +40,7 @@ function daylight(data,sun){
    const x=across?a:i,y=across?i:a,k=4*(x+width*y)
    const z=data[k],u=i+direction
    const shadow=j&&u>=0&&u<n?last[i]+f*(last[u]-last[i])-drop:-Infinity
-   next[i]=max(z,shadow)
+   data[k+3]=next[i]=max(z,shadow)
    if(z<shadow)continue
    const l=x?4:0,r=x<width-1?4:0
    const b=y?4*width:0,t=y<height-1?4*width:0
@@ -55,7 +72,7 @@ function pools(data,lamps){
     const d2=((i-x)**2+(j-y)**2)*step**2
     const r=sqrt(d2),u=max(0,1-r/reach)
     const k=4*(i+j*width)+2
-    data[k]=min(peak*255,data[k]+peak*Math.round(160*poolWeight(r,p.aimY)))
+    data[k]=min(peak*255,data[k]+peak*Math.round(160*poolWeight(r,p.aimY)*((p.watts??30000)/30000)))
     if(p.aimY)data[k+1]=1.56*u*u*(3-2*u)
    }
   }
@@ -63,6 +80,59 @@ function pools(data,lamps){
  for(let k=2;k<data.length;k+=4){
   data[k]*=1+data[k+1]
   data[k+1]=0
+ }
+}
+// The exterior 400 W of each bay's 2 kW lighting circuit feeds a
+// down-facing strip. Integrate the same Lambertian source onto both
+// survey grids, in units of the existing street lighting channel.
+export function servicePools(plan,x0,y0,width,height,step,add){
+ for(const q of plan.terraces||[])if(q.tier===1){
+  const front=q.y-q.length/2,y=front-.76,h2=5.43**2
+  for(let x=q.x-q.width/2+3.98;x<q.x+q.width/2;x+=6){
+   for(let j=max(0,ceil((y-17-y0)/step));j<height&&y0+j*step<=front;j++){
+    for(let i=max(0,ceil((x-17-x0)/step));i<width&&x0+i*step<=x+17;i++){
+     const d2=h2+(x0+i*step-x)**2+(y0+j*step-y)**2
+     const lux=48000*h2/(Math.PI*d2*d2)
+     if(lux>=15.625)add(i+j*width,Math.round(lux*160/5000))
+    }
+   }
+  }
+ }
+ // Downward work lights at the foot of the process bays also reach
+ // the soil. Only the lowest head at each valve station has a clear
+ // path. The canopy over the next platform screens the upper row.
+ for(const row of inspectionRows(plan.terraces)){
+  if(!row.foot||row.z-row.ground>9)continue
+  const h2=(row.z-.847-row.ground)**2
+  const peak=inspection.foot*inspection.efficacy/Math.PI
+  for(let k=0;k<row.count;k++){
+   const x=row.x+6*k,y=row.y-row.reach
+   for(let j=max(0,ceil((y-18-y0)/step));j<height&&y0+j*step<row.y;j++)
+    for(let i=max(0,ceil((x-12-x0)/step));i<width&&x0+i*step<=x+12;i++){
+     const u=x0+i*step
+     if(u<row.x-3||u>row.x+row.count*6-3)continue
+     const d=h2+(u-x)**2+(y0+j*step-y)**2+2.24/Math.PI
+     const lux=peak*h2/(d*d)
+     if(lux>=15.625)add(i+j*width,Math.round(lux*160/5000))
+    }
+  }
+ }
+ // Additional hoods and inspection rail lights use the same pool on
+ // both grids. The hooded inspection lamp faces the pipes, clear of the soil.
+ for(const row of serviceRows(plan)){
+  const {n,span,watts,yaw=0}=row,top=span===6?5.66:5.52,h2=top*top
+  const c=Math.cos(yaw),s=Math.sin(yaw)
+  for(let k=0;k<n;k++){
+   const x=row.x+span*k*c,y=row.y+span*k*s
+   for(let j=max(0,ceil((y-20-y0)/step));j<height&&y0+j*step<y+20;j++)
+    for(let i=max(0,ceil((x-20-x0)/step));i<width&&x0+i*step<x+20;i++){
+     const dx=x0+i*step-x,dy=y0+j*step-y
+     if(dy*c-dx*s>=2.3)continue
+     const d2=h2+dx*dx+dy*dy
+     const lux=watts*120*h2/(Math.PI*d2*d2)
+     if(lux>=15.625)add(i+j*width,Math.round(lux*160/5000))
+    }
+  }
  }
 }
 // Aperture sees the approach road past the sill, not the ground under
@@ -77,17 +147,42 @@ export function apronFlux(texture,lock){
  }
  return sum/(n||1)
 }
+// Occluders along the reflected ray, on the same two-metre grid.
+// The rounded ends of each vault occupy only part of its footprint.
+export function roofGrid(shape,survey){
+ const data=survey.image.data,roof=new Float32Array(width*height)
+ for(let i=0;i<roof.length;i++)roof[i]=data[i*4]
+ for(const q of shape){
+  const l=q.x-q.width/2,r=q.x+q.width/2,b=q.y-q.length/2,t=q.y+q.length/2
+  for(let j=ceil((b-y0)/step);j<=(t-y0)/step;j++)
+   for(let i=ceil((l-x0)/step);i<=(r-x0)/step;i++){
+    let top=q.z+q.height
+    if(q.radius){
+     const dy=max(0,abs(y0+step*j-q.y)-q.length/2+q.radius)
+     const rr=q.radius*q.radius-dy*dy-(x0+step*i-q.x)**2
+     if(rr<0)continue
+     top=q.z+q.wall+sqrt(rr)
+    }
+    roof[j*width+i]=max(roof[j*width+i],top)
+   }
+ }
+ return roof
+}
 export function sunGrid(ground,sun,plan){
  const data=new Float32Array(width*height*4)
  for(let j=0,k=0;j<height;j++)for(let i=0;i<width;i++,k+=4)data[k]=ground(x0+i*step,y0+j*step)
- daylight(data,sun)
  pools(data,plan.lamps)
+ daylight(data,sun)
+ servicePools(plan,x0,y0,width,height,step,(i,power)=>{
+  data[4*i+2]+=power*5000/160/136000*albedo
+ })
  if(plan.lander){
   const p=plan.pads[plan.lander.pad],bank=landingFlood(p)
   for(let y=-bank.reach;y<=bank.reach;y+=step)for(let x=-bank.reach;x<=bank.reach;x+=step){
    const i=(x+p.x-x0)/step,j=(y+p.y-y0)/step
    if(i<0||i>=width||j<0||j>=height)continue
-   const rho=x*x+y*y<p.core*p.core?.113:.13
+   const rho=pavement(x,y,p.core)
+   if(x*x+y*y<(p.diameter/2)**2)data[4*(i+width*j)+1]*=rho/albedo
    data[4*(i+width*j)+2]+=rho*bank.sample(x,y)*luxStep/136000
   }
  }

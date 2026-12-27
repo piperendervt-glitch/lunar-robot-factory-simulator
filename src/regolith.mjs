@@ -20,6 +20,11 @@ export function lunar(src,paint=false,perPixel=''){
   float sa=sqrt(.5*(1.-ca));
   float tanHalf=sa*inversesqrt(max(1e-8,.5*(1.+ca)));
   float surge=1.+${B}/(1.+tanHalf/${h});
+  #ifdef NORMAL_ALBEDO
+   // At normal incidence and zero phase the surge is already in
+   // the measured albedo. Refer the disk function to that geometry.
+   surge/=${1+B};
+  #endif
   float hiding=1./(1.+${slope}*sa*(2.-dotNL-mu));
   float disk=2.*dotNL/max(1e-6,dotNL+mu)*surge*hiding;
   #ifdef PHOTO_TILES

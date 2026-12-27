@@ -54,22 +54,29 @@ near(PI*rimLight.cd*PI*.852*.49,15000)
 near(PI*taxiLight.cd*PI*.28*.21,2400)
 
 // At the centre all twelve groups have the same slant range.
-// The middle and outer beams miss it by 12.13 and 36.27 degrees.
+// The middle and outer beams miss it by 12.13 and 44.22 degrees.
 const p=plan.pads[plan.lander.pad],bank=landingFlood(p)
 assert.equal(bank.poles.length,12)
 assert.equal(bank.watts,384000)
 assert.equal(watts+bank.watts,393120)
 const d=hypot(63,13.5),axis=Math.atan(13.5/63)
 const mid=Math.cos(Math.atan(13.5/30)-axis)**32
-const outer=Math.cos(Math.atan(13.5/12)-axis)**8
-const I=300000*(4*129+6*33*mid+6*9*outer)/(2*PI)
+const outer=Math.cos(Math.atan(13.5/9)-axis)**32
+const I=300000*(4*129+6*33*mid+6*33*outer)/(2*PI)
 const centre=12*I*13.5/d**3
-near(centre,17980.18,.01)
+near(centre,17701.566,.01)
 near(bank.lux(0,0),centre)
-near(bank.lux(22,26),5068.36,.01)
-near(bank.sample(22,-26)*luxStep,bank.lux(22,-26),40)
+near(bank.lux(22,26),4299.73,.01)
+near(bank.sample(22,-26)*luxStep,bank.lux(22,-26),luxStep/2)
+// The six outer lenses form a compact pool 9 m inboard of each pole.
+const direct=6*300000*33/(2*PI)*13.5/hypot(13.5,9)**3
+for(const {a} of bank.poles){
+ const edge=bank.lux(54*Math.cos(a),54*Math.sin(a))
+ near(edge,30182.598,.01)
+ assert.ok(edge>direct&&edge<1.1*direct)
+}
 const E=bank.sample(0,0)*luxStep
-near(E,18000)
+near(E,17664)
 assert.equal(bank.sample(70,0),0)
 // Integrate 1 m² cells on the baked disc. Off-apron spill and rays
 // above the horizon must not be counted as light on the pavement.
@@ -77,14 +84,24 @@ let flux=0,cells=0
 for(let x=-60;x<=60;x++)for(let y=-60;y<=60;y++){
  if(x*x+y*y>=60*60)continue
  const lux=bank.sample(x,y)*luxStep
- assert.ok(lux<=E)
+ near(lux,bank.lux(x,y),luxStep/2)
+ assert.ok(lux<=31744)
  flux+=lux;cells++
 }
-near(flux/(bank.watts*150),.922,.001)
-near(flux/cells,4708,1)
+near(flux/(bank.watts*150),.948,.001)
+near(flux/cells,4841,1)
 const sky=lunarSky(plan.utc),map=sunGrid(()=>0,sky,plan)
 const {data,width}=map.image
-near(data[4*((p.x-120)/2+(p.y+2480)/2*width)+2],.113*E/136000,1e-8)
+// The nearest of the three nozzles lies 1.34 m from the centre.
+// At (0,-2) the southern nozzle is only .66 m away. The core ends
+// at r=12 m. Check both reflected beams independently of the shader.
+for(const [y,d] of [[0,1.34],[-2,.66],[12,null]]){
+ const u=(d-.55)/1.95
+ const rho=d==null?.124:.026+(.061-.026)*u*u*(3-2*u)
+ const i=4*((p.x-120)/2+(p.y+y+2480)/2*width)
+ near(data[i+1],rho*sky.z,1e-8)
+ near(data[i+2],rho*bank.sample(0,y)*luxStep/136000,1e-8)
+}
 map.dispose()
 // Linear print of a 0.12 reflecting plate at gain 52, before
 // vignetting, dust shadows and optical spill. Separate plume term.
@@ -100,9 +117,9 @@ near(twelve,3730.59,.01)
 near(print(twelve),.00394,.00001)
 assert.ok(print(16705)<.05&&print(16706)>=.05)
 assert.ok(print(centre/2)<.05&&print(centre)>=.05)
-near(print(E),.05621,.00001)
-near(print(E+far.lux),.08609,.00001)
-near(print(E+close.lux),.11373,.00001)
+near(print(E),.05458,.00001)
+near(print(E+far.lux),.08430,.00001)
+near(print(E+close.lux),.11187,.00001)
 for(let i=0;i<4096;i++){
  const [horizontal,vertical]=rimLaunch(i)
  const angle=180/PI*Math.atan2(vertical,horizontal)
@@ -110,17 +127,24 @@ for(let i=0;i<4096;i++){
  assert.ok(2*vertical*horizontal/MOON.g<8)
  assert.ok(vertical**2/(2*MOON.g)<.103)
 }
-// Test the actual mirror ray on the third visible tower. The sun is
-// in the 12 x 20 m sheet, slightly above and right of its centre.
+// Test the actual mirror ray on the third visible tower. The new
+// azimuth sends its specular ray east, clear of the approach.
 const eye=new T.Vector3(249,-1506,-61),tower=plan.towers[113]
 const {rotor}=tracker(tower,sky.az)
 const N=new T.Vector3(0,-1,0).transformDirection(rotor)
 const R=new T.Vector3(-sky.x,-sky.y,-sky.z).reflect(N)
 const toEye=eye.clone().sub(new T.Vector3(0,-1.2,20).applyMatrix4(rotor))
-const hit=eye.clone().addScaledVector(R,-N.dot(toEye)/N.dot(R)).applyMatrix4(rotor.invert())
-near(R.angleTo(toEye)*180/PI,1.144,.001)
-near(hit.x,2.421,.001)
-near(hit.z,25.925,.001)
-assert.ok(abs(hit.x)<tower.width/2&&hit.z>tower.bottom&&hit.z<tower.top)
+const hit=eye.clone().addScaledVector(R,-N.dot(toEye)/N.dot(R)).applyMatrix4(rotor.clone().invert())
+near(R.angleTo(toEye)*180/PI,36.251608,.001)
+near(hit.x,-189.566694,.001)
+near(hit.z,26.635,.001)
+assert.ok(abs(hit.x)>tower.width/2)
+// A vertical tracker reverses the horizontal component of the incident
+// ray and preserves its vertical component. Check a real in-bounds hit.
+const ray=new T.Vector3(sky.x,sky.y,-sky.z)
+const glint=new T.Vector3(2,-1.2,24).applyMatrix4(rotor).addScaledVector(ray,120)
+const point=glint.addScaledVector(R,-120).applyMatrix4(rotor.invert())
+near(point.x,2,.001);near(point.y,-1.2,.001);near(point.z,24,.001)
+assert.ok(abs(point.x)<tower.width/2&&point.z>tower.bottom&&point.z<tower.top)
 console.log('PASS dispatch board, apron illumination, radial dust and panel reflection',
  {watts:watts+bank.watts,centre,linear:print(E)})

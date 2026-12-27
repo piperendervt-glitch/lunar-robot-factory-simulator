@@ -25,6 +25,39 @@ for(const [i,q] of buildings.entries()){
  add(item('shell'+i,q,'shell'),q,0,q.length/2-r,q.wall,r,q.z,q.z+q.height)
 }
 boxes('factory',[p.factory])
+boxes('terrace',p.terraces)
+boxes('gantry',p.terraceCranes)
+boxes('solar', [p.terraceSolar])
+const feed=item('roadside supply',p.feed)
+for(const [i,q] of p.feed.entries()){
+ add(feed,q,.36,.75,q.h-q.z+.9)
+ if(!i)continue
+ const a=p.feed[i-1],x=(a.x+q.x)/2,z=min(a.z,q.z)
+ add(feed,{x,y:q.y,z},(q.x-a.x)/2,.62,max(a.h,q.h)-z+.36)
+ for(let k=0;k<=16;k++)for(const dy of [-.54,0,.54]){
+  const f=k/16,bed=futureGround(a.x+f*(q.x-a.x),q.y+dy)
+  assert.ok(a.h+f*(q.h-a.h)-bed>.2)
+ }
+}
+boxes('tank row',p.terraceTanks)
+boxes('dish',p.terraceDishes)
+for(const [i,q] of p.terraceRacks.entries()){
+ const o=item('rack'+i,q)
+ add(o,q,q.width/2,q.length/2,q.height)
+ for(const s of [-1,1]){
+  const x=q.x+s*(q.width/2-1),z=futureGround(x,q.y)
+  assert.ok(q.z>z)
+  post(o,{x,y:q.y,z},.72,q.z-z)
+ }
+}
+for(const [i,g] of p.galleries.entries()){
+ assert.ok(g.span>=30&&g.span<=60)
+ const o=item('gallery'+i,g),n=ceil(g.span*2)
+ for(let j=0;j<=n;j++)post(o,{x:g.a.x+(g.b.x-g.a.x)*j/n,y:g.a.y+(g.b.y-g.a.y)*j/n,z:g.z},2.4,g.height)
+ for(const a of [g.a,g.b]){
+  add(o,{x:a.x,y:a.y+g.reach/2,z:g.z},2,g.reach/2,g.height)
+ }
+}
 boxes('stage',p.stages,undefined,undefined,12)
 boxes('tank yard',[p.tanks],16,12,16)
 boxes('comms',[p.comms],5,5,45)
@@ -150,10 +183,11 @@ function touches(a,b){
  if(k==='lock'&&j==='hub')return q===r
  if(k==='road'){
   if(j==='road')return true
+  if(r.transit&&q===p.roads[3])return abs(r.x-a.x)<.01&&r.width+2<=p.road.width
   if(r===p.airlock)return q===p.route&&abs(a.y-r.y)<.1
   if(j==='rail'){
    const c=p.rail.crossing
-   return abs(b.x-c.x)<c.width/2&&abs(b.y-c.y)<.01&&abs(b.z-c.z)<.01
+   return abs(b.x-c.x)<c.width/2&&abs(b.y-c.y)<.01&&abs(b.z-(p.stop.z-.034*min(4,max(0,b.x-643))))<.01
   }
  }
  if(k==='rail'&&r===p.factory)return abs(a.y-(r.y+r.length/2))<1.74

@@ -5,10 +5,11 @@ import {withTerrain} from './worker-source.mjs'
 // late reply, which must never reset the live survey to its old origin.
 export function tourSurvey(){
  if(typeof __SURVEY_WORKER__==='undefined'||typeof Worker==='undefined')return
- const channel={ready:false,poll}
- let worker,busy=false,result
+ const channel={ready:false,poll,prepareRooms,recycle(grid){spare=grid}}
+ let worker,busy=false,result,receive,spare
  function failed(){
   worker?.terminate()
+  worker=null
   channel.ready=false
  }
  const restore=([x,y,z,r])=>new Sphere(new Vector3(x,y,z),r)
@@ -18,13 +19,23 @@ export function tourSurvey(){
   worker.onerror=worker.onmessageerror=failed
   worker.onmessage=({data})=>{
    if(data.ready){channel.ready=true;return}
+   if(data.rooms){
+    receive(data.rooms)
+    receive=null
+    return
+   }
    busy=false
    data.bounds=restore(data.bounds)
    data.horizon.bounds=restore(data.horizon.bounds)
    result=data
   }
  }catch{failed()}
+ function prepareRooms(rooms,done){
+  receive=done
+  worker?.postMessage({rooms})
+ }
  function poll(x,y){
+  if(!worker)return null
   if(result?.x===x&&result.y===y){
    const grid=result
    result=null
@@ -33,7 +44,11 @@ export function tourSurvey(){
   if(!busy){
    result=null
    busy=true
-   worker.postMessage({x,y})
+   // Only the retired arrays of the near mesh travel back. A survey
+   // awaiting handoff, a cancelled prediction and the live horizon
+   // can all still be read by the renderer.
+   worker.postMessage({x,y,spare},spare?Object.values(spare).map(a=>a.buffer):[])
+   spare=null
   }
   return null
  }
