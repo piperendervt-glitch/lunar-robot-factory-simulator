@@ -234,6 +234,9 @@ export function growingHouses(plan,kit){
  beds.material=new T.MeshStandardMaterial({vertexColors:true,roughness:.8,side:T.DoubleSide})
  beds.material.onBeforeCompile=sh=>growLight(sh,field??=cropField(near,domes),domes,distantBeds)
  beds.castShadow=beds.receiveShadow=true
+ // The camera and the two solar windows see through the same gaps.
+ beds.customDepthMaterial=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide})
+ beds.customDepthMaterial.onBeforeCompile=canopyShader
  cropDepth(frame,beds,near)
  const lamps=kit.mesh(()=>each(i=>{crops(i,true);vestibule(i,true)}),false)
  const tint=lamps.geometry.attributes.color,readings=lampReadings()

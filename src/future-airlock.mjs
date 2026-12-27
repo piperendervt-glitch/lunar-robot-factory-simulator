@@ -13,6 +13,7 @@ import {localLight} from './photo-light.mjs'
 
 import {axis,halfDoor,travel,diffusers,lockPipes,lockLoads} from './future-airlock-spec.mjs'
 import {lockSpots} from './future-lock-light.mjs'
+import {digits} from './panel-layout.mjs'
 const lining=[white,'d4d6d6','d7dad9','dcdddb','e0dfdb']
 // Put the axis of a turned part along X. The outer face of the vessel
 // stays at diameter/2, including its end flanges.
@@ -96,7 +97,18 @@ function deck(e){
      for(const t of both)C(x+.063*t,y,.151,.013,.014,rim,6)
     }
     R([from,y,.592],[to,y,.592],.019,steel,8)
-   }else R([from,y,z],[to,y,z],.034,safety,10)
+   }else{
+    R([from,y,z],[to,y,z],.034,safety,10)
+    // The top of the rail is polished where crew steady themselves
+    // stepping around a pallet or disengaging a deck strap.
+    for(const u of [2.84,5.27,6.12,8.53]){
+     const x=u*side,span=.078+.05*Math.cos(11*u+s)
+     for(const a of [-.54,0,.54]){
+      const dy=.026*Math.sin(a),h=z+.027*Math.cos(a)
+      R([x-span,y+dy,h],[x+span*(1-.48*a),y+dy,h],.009,a?'8d765c':alloy,6)
+     }
+    }
+   }
   }
   // Longitudinal keyways pick up the transverse guides beyond the tread.
   for(const a of [-1,1])B(0,s*2.004+a*.039,.007,2*e-.82,.034,.017,rim)
@@ -139,12 +151,17 @@ function sill(e,kit){
  plate.defines.LOCK_TYRE='vec4('+[Math.abs(carSpec.wheels[0][0]),track,carSpec.radius,carSpec.tread/2].join(',')+')'
  plate.onBeforeCompile=sh=>{
   sh.uniforms.plateMark={value:texture}
+  // The interior may link one frame before the survey creates the
+  // terrain material. Resolve the same regolith map on first draw.
+  sh.uniforms.sillSoil={get value(){return kit.terrain?.map??texture}}
   sh.vertexShader='varying vec3 vWorld;\n'+sh.vertexShader.replace('#include <begin_vertex>','$&\nvWorld=position;')
-  sh.fragmentShader='varying vec3 vWorld;uniform sampler2D plateMark;\n'+sh.fragmentShader.replace('#include <color_fragment>',`$&
+  sh.fragmentShader='varying vec3 vWorld;uniform sampler2D plateMark,sillSoil;\n'+sh.fragmentShader.replace('#include <color_fragment>',`$&
    float edge=abs(vWorld.y)-${track};
    vec2 tread=vec2(vWorld.x/${pitch},.5+edge/${carSpec.tread});
    float cut=texture2D(plateMark,tread).r;
-   float dust=sin(vWorld.y*117.+vWorld.x*23.)*sin(vWorld.x*94.-vWorld.y*31.);
+   vec2 q=vWorld.xy;
+   vec2 filterSize=fwidth(q);
+   float dust=texture2D(sillSoil,q*vec2(.47,1.19)).g-.58;
    float pass=1.-smoothstep(.18,.27,abs(edge)+.009*dust);
    float bank=1.-smoothstep(.01,.071,abs(abs(edge)-.237)+.009*dust);
    float used=.73+.18*sin(1.43*vWorld.x+2.15*vWorld.y)+.09*dust;
@@ -153,11 +170,22 @@ function sill(e,kit){
    vec2 meshUV=vec2(vWorld.x+edge,vWorld.x-edge)*357.;
    float weave=(sin(meshUV.x)+sin(meshUV.y))*.5*(1.-smoothstep(1.,4.,length(fwidth(meshUV))));
    float swept=pass*used*(.31+.46*cut+.12*weave);
-   float grit=fract(sin(dot(floor(vWorld.xy*273.),vec2(43.1,17.3)))*457.61);
+   float grit=texture2D(sillSoil,q*.12).r;
    float streak=sin(vWorld.y*13.+sin(vWorld.x*2.4))*.13+.22*dust+.24*grit;
    float ingress=smoothstep(5.4,10.,vWorld.x+.64*streak)*(1.-smoothstep(2.,2.6,abs(vWorld.y)));
    float deposit=clamp((ingress+bank*.7)*(.6+streak)*(1.-swept),0.,1.);
-   diffuseColor.rgb=mix(diffuseColor.rgb*(1.-.51*swept+.055*dust),vec3(.135),deposit);`)
+   // The wiper clears the crown but leaves fines at the edge of
+   // its stroke and packed in the 5 mm joints between floor plates.
+   vec2 platePitch=vec2(${e/6},1.266);
+   vec2 joint=abs(mod(q+vec2(.5*platePitch.x,0.),platePitch)-.5*platePitch);
+   vec2 line=(1.-smoothstep(vec2(.003),.018+filterSize*.5,joint))*.018/(.018+filterSize);
+   float valley=max(line.x,line.y);
+   float wiper=abs(abs(q.y)-1.57+.19*(grit-.58)+.06*sin(q.x*2.3));
+   float banked=1.-smoothstep(.045,.21,wiper+.13*dust);
+   deposit=clamp(deposit*(.87+dust)+(.31*banked+.24*valley)*(.6+grit),0.,1.);
+   float drag=texture2D(sillSoil,q*vec2(.13,3.9)).g-.58;
+   vec3 steel=diffuseColor.rgb*(1.-.56*swept+.49*drag+.28*dust);
+   diffuseColor.rgb=mix(steel,vec3(.116,.11,.099),deposit)*(1.-.52*valley);`)
    .replace('#include <roughnessmap_fragment>','$&\nroughnessFactor=clamp(.68-.42*swept+.25*deposit,.21,.99);')
   solarShader(sh)
   localLight(sh,plate)
@@ -178,10 +206,28 @@ function sill(e,kit){
  return {o,follow}
 }
 
+// Numbered isolation points. The metal tabs hang from clamps and
+// face back along the aisle, readable even on a non-emissive plate.
+function pipeTag(x,y,z,d){
+ B(x,y,z,.018,.325,.167,'ac7126',.014)
+ B(x-.012,y,z,.012,.298,.147,'dbcc9f')
+ for(const [j,code] of [0,d].entries()){
+  const u=y+(.5-j)*.098,mask=digits[code]
+  for(const [bit,h] of [[1,1],[64,0],[8,-1]])if(mask&bit)
+   B(x-.021,u,z+h*.05,.008,.064,.013,'22282c')
+  for(const [bit,a,b] of [[2,-1,1],[4,-1,-1],[16,1,-1],[32,1,1]])if(mask&bit)
+   B(x-.021,u+.03*a,z+.025*b,.008,.013,.042,'22282c')
+ }
+}
 // The pipes nest inside the stiffeners, held clear of the service walk.
 function runs(e,r){
  const end=e-.64
  for(const s of both){
+  for(const [i,x] of [3.17,7.19].entries()){
+   const y=s*3.33,h=axis+.374
+   B(x,s*3.45,h-.095,.038,.171,.263,steel)
+   pipeTag(x,y,h-.178,(s<0?2:6)+i)
+  }
   for(const [i,{angle:a,radius:u,distance:y}] of lockPipes.entries()){
    around(axis,s>0?a:tau/2-a,()=>{
     R([-end,y,0],[end,y,0],u,[cloth,edge,'68727b',alloy,seal][i],24)
@@ -197,6 +243,8 @@ function runs(e,r){
     // Bolted couplings leave a break between removable sections.
     for(const x of [-6.45,.927,5.53])for(const t of both){
      R([x+.012*t,y,0],[x+.06*t,y,0],u+.043,i===4?dark:steel,10)
+     R([x+.061*t,y,0],[x+.102*t,y,0],u+.007,'524a41',12)
+     if(i<3)R([x+.108*t,y,0],[x+.183*t,y,0],u+.004,['a67638','455f6e','84432c'][i],16)
     }
    })
   }
@@ -231,6 +279,15 @@ function runs(e,r){
   for(const x of [-7.36,3.9]){
    B(x,3.45*s,1.048,.855,.408,1.782,edge,.048,.026)
    B(x,3.236*s,1.062,.781,.056,1.677,'d4d6d6',.012)
+   // The latch is on the aisle side. Gloves dull the paint around
+   // it and tool bags strike the lower half of the cabinet.
+   B(x+.247,3.206*s,.948,.124,.018,.287,'928e81',.015)
+   B(x+.251,3.186*s,.948,.064,.025,.179,dark,.014)
+   B(x+.251,3.158*s,.948,.025,.051,.124,alloy)
+   for(let j=0;j<5;j++){
+    const u=x-.24+.16*Math.sin(j*3+x),z=.36+.018*j
+    R([u,3.206*s,z],[u+.15+.055*j,3.206*s,z+.027],.004,'65594a',4)
+   }
    for(let i=0;i<6;i++)B(x,3.202*s,.534+i*.042,.603,.031,.018,dark)
    for(let i=-1;i<=1;i++){
     const u=x+.219*i
@@ -471,6 +528,17 @@ export function cover(spec,kit){
 
 function leaf(e,s){
  const x=e-.273,y=1.212*s
+ // Pusher scuffs end short of the rubber seal. The lower armour
+ // catches thrown soil while the leaves retract into the pockets.
+ for(let j=0;j<9;j++){
+  const u=y+.441*Math.sin(j*8+s),z=.193+.034*j+.039*Math.cos(j*s+2)
+  R([x-.097,u-.42,z],[x-.097,u+.31+.14*Math.cos(j),z+.036],.006,j%3?'867868':'6d655b',5)
+ }
+ for(const u of [.33,2.094]){
+  B(x-.115,u*s,1.75,.057,.167,.463,'626262',.022)
+  B(x-.151,u*s,1.75,.033,.088,.298,'38332e',.012)
+  for(const h of [1.66,1.84])R([x-.159,u*s,h],[x-.184,u*s,h],.029,alloy,8)
+ }
  B(x,y,2.312,.132,2.424,4.576,steel,.042,.019)
  // The rigid yoke goes over the full 4 m radius of the end flange at
  // the closed stop. The ram and its service joints stay outside.
@@ -566,6 +634,10 @@ export function airlock(spec,kit){
    const x=p.getX(i),y=Math.abs(p.getY(i)),z=p.getZ(i)
    if(z<.38)dust.setX(i,(.08+.26*(x/e+1)*.5)*Math.max(0,1-Math.max(0,z)/.38)*
     (1-.61*Math.exp(-((y-.95)**2)/.14))*(.87+.11*Math.sin(x*11+y*19)))
+   if(leaves.includes(part)&&x<e-.32&&z<1.58){
+    const kick=(1-z/1.58)*(.27+.093*Math.sin(y*7.12+z)+.054*Math.cos(y*13.2-z))
+    dust.setX(i,Math.max(dust.getX(i),kick))
+   }
    if(z<2.83&&(x>e-.067&&y>halfDoor||leaves.includes(part)&&x>e-.207)){
     const v=p.getY(i)
     const stain=.65+.21*Math.sin(v*4.9+z)+.11*Math.sin(v*12.41+z*3.8)

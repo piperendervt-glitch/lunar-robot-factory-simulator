@@ -7,6 +7,9 @@ import {SENSOR} from './exposure.mjs'
 import {surfaceSky} from './planets.mjs'
 import {skyMatrix} from './stars.mjs'
 import {solarMaps,groundWindow} from './shadows.mjs'
+import {tourShadowCache} from './future-shadow.mjs'
+import {surveyWindow} from './future-frustum.mjs'
+import {brokenBlocks} from './future-blocks.mjs'
 import {photoSoil} from './photo-soil.mjs'
 import {prepareView} from './prepare-view.mjs'
 import {helmetView} from './helmet.mjs'
@@ -82,6 +85,7 @@ export function openGround(g){
 // outwards. Changing the survey location preserves that index order.
 function limitTourDepth(terrain,origin,sun){
  const g=terrain.geometry,p=g.attributes.position,all=g.index
+ surveyWindow(terrain,origin)
  const {x,y}=origin
  // The larger XR projection reaches hypot(280,240,48) m from the
  // observer. Allow for grid recentering (11 m on each axis) and rounding.
@@ -158,6 +162,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  scene.add(sun,sun.target,shine,sky.mesh)
  const maps=solarMaps(scene,sun,renderer.capabilities.maxTextureSize,true)
  const distantSun=scene.children.find(o=>o.isDirectionalLight&&!o.intensity)
+ tourShadowCache(scene,sun,distantSun)
  const previousTarget=V()
  let lastPair=-Infinity,nearTurn=false,farTime=-Infinity,farQuality
  let parkedQuality,parkedTime=-Infinity
@@ -237,18 +242,39 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
    shader.fragmentShader=stoneResponse(shader.fragmentShader)
    if(shader.fragmentShader.includes('varying vec3 vBed;')){
     shader.uniforms.bankHorizon={value:bankDisc.horizon}
+    shader.uniforms.earlyBed={value:bankDisc.early.texture}
     shader.uniforms.bankOrigin=ground.origin
     shader.uniforms.bankActive=bankActive
-    shader.vertexShader='uniform bool bankActive; uniform sampler2D bankHorizon; uniform vec2 bankOrigin; varying float bedDisc;\n'+shader.vertexShader
+    shader.vertexShader=bankDisc.early.ridge+'uniform sampler2D earlyBed; uniform vec4 uSunSoil; uniform bool bankActive; uniform sampler2D bankHorizon; uniform vec2 bankOrigin; varying float bedDisc;\n'+shader.vertexShader
+     // A shared edge of two chipped faces has two different normals.
+     // Moving each receiver by the full terrain bias can separate
+     // their shadow coordinates by several rows. Keep both within
+     // half a near-map row of the physical contact.
+     .replace('#include <shadowmap_vertex>',`
+      #ifdef USE_INSTANCING
+       ${T.ShaderChunk.shadowmap_vertex.replace('directionalLightShadows[ i ].shadowNormalBias',
+        '(UNROLLED_LOOP_INDEX == 0 ? 9. / directionalLightShadows[ i ].shadowMapSize.y : directionalLightShadows[ i ].shadowNormalBias)')}
+      #else
+       #include <shadowmap_vertex>
+      #endif
+     `)
+     .replace('vStone=position;vBed=bed;',`$&
+      #ifdef USE_INSTANCING
+       vec3 up=instanceMatrix[2].xyz;
+       vStone=(instanceMatrix*vec4(position,1.)).xyz;
+       vBed=vec3(-up.xy/max(1.e-9,up.z),bed.z*length(up));
+      #endif
+     `)
      .replace('#include <fog_vertex>',`$&
-      vec2 b=position.xy-bankOrigin;
+      vec2 b=vStone.xy-bankOrigin;
       float edge=max(abs(b.x),abs(b.y));
       bedDisc=1.;
-      if(bankActive&&edge<16.&&bed.z<.05){
+      if(bankActive&&edge<16.&&vBed.z<.05){
        float groundSun=textureLod(bankHorizon,.5+b*vec2(2.,-2.)/${horizonSize}.,0.).r;
        // Fragments smaller than the relief map's vertical range share
        // the surveyed horizon of the patch that supports them.
-       bedDisc=mix(groundSun,1.,max(smoothstep(13.,16.,edge),smoothstep(.022,.05,bed.z)));
+       bedDisc=mix(groundSun,1.,max(smoothstep(13.,16.,edge),smoothstep(.022,.05,vBed.z)));
+       ${bankDisc.early.stone.replaceAll('position.xy','vStone.xy').replaceAll('bed.xy','vBed.xy').replaceAll('bed.z','vBed.z')}
       }`)
     shader.fragmentShader='varying float bedDisc;\n'+shader.fragmentShader.replace(
      'directionalLight.color*soilSun','directionalLight.color*min(soilSun,bedDisc)')
@@ -291,6 +317,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  scene.add(base.root,equipment.root,docks.root,power.root)
  scene.add(place(lock.root,plan.airlock),auto.root)
  scene.traverse(finish)
+ const blocks=brokenBlocks(scene,ground,direction,plan)
  lock.root.name='airlock';auto.root.name='car'
  const models={airlock:lock.root,car:auto.root,fleet:traffic.fleet,excavators:traffic.dig}
  Object.assign(models,{shells:base.root,equipment:equipment.root,docks:docks.root})
@@ -336,6 +363,11 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   // The rear cap closes the full bore. Beyond 225 m on its dry side
   // the interior plumbing is behind opaque stock, even with the door open.
   const rear=eye.x<start.x-start.length/2
+  // Opening the leaves disoccludes the road even with a fixed head.
+  camera.userData.aperture=door
+  // A wire attached to the cab translates with the observer. Supply
+  // its rigid frame to the temporal pass without moving the camera.
+  camera.userData.carriage=!flat&&frame.seated?auto.root.matrixWorld:null
   lock.open(door,p.s,(g.tourVR||rear)&&eye.distanceToSquared(lock.root.position)>(g.tourVR?140:225)**2)
   auto.cabin?.(start,door)
   viewport(u)
@@ -374,6 +406,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   const inside=Math.abs(eye.x-start.x)<10&&Math.abs(eye.y-start.y)<3.4&&eye.z-start.z<6
   const terrainTime=__QA__?performance.now():0
   ground.reshape(site,goal,g.density,true,eye,g.soft,g.microRelief,scanLevel(g)?camera:null,!!g.tourVR)
+  blocks(eye)
   bankActive.value=scanLevel(g)
   if(bankActive.value)bankDisc(ground)
   depthLimit(g)

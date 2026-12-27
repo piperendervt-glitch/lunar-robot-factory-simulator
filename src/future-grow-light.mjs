@@ -2,7 +2,7 @@ import * as T from 'three'
 import {SENSOR} from './exposure.mjs'
 import {solarShader} from './shadows.mjs'
 import {domeSpec as spec} from './future-dome-spec.mjs'
-import {lampLines,lampReadings,canopyShader} from './future-crops.mjs'
+import {lampLines,lampReadings,canopyShader,coversLeaf} from './future-crops.mjs'
 
 // Two tiles of a single static atlas. Plant positions and the picker
 // differ between houses. Rasterise the near geometry once for both LODs.
@@ -47,7 +47,8 @@ export function cropField(g,domes){
   }
   const det=u*h-v*a
   if(!det||z+max(0,w,l)<.026)continue
-  const layer=b.getZ(i)?2:abs(c.getX(i)-hood)<1e-6?1:0
+  const form=b.getZ(i),second=form&&b.getY(i+1)
+  const layer=form?2:abs(c.getX(i)-hood)<1e-6?1:0
   const x0=max(0,ceil(x+min(0,u,a))),x1=min(side-1,floor(x+max(0,u,a)))
   const y0=max(0,ceil(y+min(0,v,h))),y1=min(side-1,floor(y+max(0,v,h)))
   // Convert a projected leaf to its one-sided area per ground area.
@@ -55,6 +56,9 @@ export function cropField(g,domes){
   for(let j=y0;j<=y1;j++)for(let k=x0;k<=x1;k++){
    const s=((k-x)*h-(j-y)*a)/det,t=((j-y)*u-(k-x)*v)/det
    if(s<0||t<0||s+t>1)continue
+   // The first triangle owns the common diagonal. Counting it twice
+   // would double the leaf area index there on a grid-aligned blade.
+   if(form&&((second&&t===0)||!coversLeaf(second?s:s+t,second?s+t:t,form)))continue
    const offset=4*((2*j+id)*side+k)
    data[offset+layer]=max(data[offset+layer],Math.round(40*(z+w*s+l*t)))
    if(area)data[offset+3]=min(255,data[offset+3]+area)
@@ -87,9 +91,8 @@ export function growLight(sh,field,domes,distantBeds){
    // lookup inside divergent ray paths without screen derivatives.
    return textureLod(plantAtlas,uv,0.)*vec4(6.375,6.375,6.375,15.9375);
   }
-  float lampAccess(vec3 p,vec3 delta,float tile){
+  float lampAccess(vec3 p,vec3 delta,float tile,float cosine){
    float lai=0.,opaque=0.,start=p.z;
-   float slant=length(delta)/delta.z;
    // Cluster taps near the receiver to resolve stems and tray rims.
    for(int k=0;k<7;k++){
     float s=(float(k)+.55)/7.;
@@ -107,27 +110,38 @@ export function growLight(sh,field,domes,distantBeds){
     lai+=v.a*max(0.,layer)/max(.12,v.b-v.r);
     start=stop;
    }
-   return (1.-smoothstep(.021,.057,opaque))*exp(-.6*lai*slant);
+   return (1.-smoothstep(.021,.057,opaque))*exp(-.6*lai/cosine);
   }
   // x = rho tan(theta), so dx / distance^2 = dtheta / rho.
   // Sample the finite emitting line in angle, twice per tilted face.
-  float trayDirect(vec3 p,vec3 n,float leaf,float tile){
-   float sum=0.;
+  vec2 trayDirect(vec3 p,vec3 n,bool leaf,float tile){
+   vec2 sum=vec2(0.);
    for(int i=0;i<${lines.length};i++){
     vec4 r=stripLine[i];
+    if(r.z>=abs(p.y)+3.6)break;
     // Reject a whole group only if even its nearest reflected strip
     // lies outside the original 3.6 m support. Retain all four paths
     // and their summation order where the quadrants overlap.
     if(r.w<=p.z||abs(abs(p.y)-r.z)>=3.6||max(r.x-abs(p.x),abs(p.x)-r.y)>=3.6)continue;
-    for(int k=0;k<4;k++){
-     vec2 quadrant=vec2(k<2?1.:-1.,k==0||k==2?1.:-1.);
+    // The mirrored strip cannot reach across the central aisle past
+    // 3.6 m. Select the near copy directly when overlap is impossible.
+    bool bothX=abs(p.x)+r.x<3.6,bothY=abs(p.y)+r.z<3.6;
+    int nx=bothX?2:1,ny=bothY?2:1;
+    for(int a=0;a<nx;a++)for(int b=0;b<ny;b++){
+     vec2 quadrant=vec2(bothX?(a==0?1.:-1.):sign(p.x),bothY?(b==0?1.:-1.):sign(p.y));
      float x=p.x*quadrant.x,y=r.z*quadrant.y-p.y,z=r.w-p.z;
      float end=max(r.x-x,x-r.y);
      if(abs(y)>=3.6||end>=3.6)continue;
+     // The cosine numerator is affine over the two diffuser faces.
+     // Both endpoints, including the 13 mm offset, must be behind
+     // an opaque surface before its entire strip can be rejected.
+     vec2 incidentX=(r.xy-x)*(n.x*quadrant.x);
+     if(!leaf&&max(incidentX.x,incidentX.y)+n.y*y+n.z*z+.01299*abs(n.y)<-.00001)continue;
      float reach=1.-smoothstep(2.4,3.6,max(abs(y),end));
      float rho=length(vec2(y,z));
      vec2 angle=atan((r.xy-x)/rho);
-     float value=0.,offset=0.;
+     vec2 value=vec2(0.);
+     float offset=0.;
      // In the distant LOD both 13 mm face offsets fall inside one
      // visibility cell. Share the path while retaining both normals.
      // Two equal nodes at +/- offset integrate the Lambertian product
@@ -146,8 +160,10 @@ export function growLight(sh,field,domes,distantBeds){
       float beam=distantBeds?max(0.,.8660254*dir.z+.5*dir.y)+max(0.,.8660254*dir.z-.5*dir.y):
         max(0.,.8660254*dir.z+.5*side*dir.y);
       float incident=dot(dir,n);
-      float light=beam*(max(incident,0.)+leaf*.55*max(-incident,0.));
-      if(light>0.)value+=light*lampAccess(p,delta,tile);
+      if(beam>0.&&(incident>0.||leaf)){
+       float access=beam*lampAccess(p,delta,tile,dir.z);
+       value+=max(vec2(incident,-incident),vec2(0.))*access;
+      }
      }
      sum+=stripFlux[i]*reach*value*(angle.y-angle.x)*.25/rho;
     }
@@ -156,7 +172,10 @@ export function growLight(sh,field,domes,distantBeds){
   }
  `+sh.fragmentShader
   .replace('if(receiveShadow)directLight.color*=solarVisibility();',
-   '$&\ndirectLight.color*='+spec.glassTransmission+';')
+   `$&
+    directLight.color*=${spec.glassTransmission};
+    float rear=max(0.,-dot(geometryNormal,directLight.direction));
+    reflectedLight.directDiffuse+=directLight.color*material.diffuseColor*through*(rear*RECIPROCAL_PI);`)
   .replace('#include <lights_fragment_maps>',`
    float cropWindow;
    {
@@ -164,7 +183,8 @@ export function growLight(sh,field,domes,distantBeds){
     float tile=p.x>${((domes[0].x+domes[1].x)/2).toFixed(3)}?0.:1.;
     p-=mix(${domes.map(d=>'vec3('+[d.x,d.y,d.z].map(x=>x.toFixed(4))+')').join(',')},tile);
     vec3 n=geometryNormal*mat3(viewMatrix);
-    float direct=trayDirect(p,n,step(.25,leaflet.z),tile);
+    vec2 incoming=trayDirect(p,n,leaflet.z>.25,tile);
+    vec3 direct=incoming.x+through*incoming.y;
     // Project the nearby visible planting onto the receiving normal.
     vec2 stepXY=n.xy*.3;
     vec4 plants=vegetation(p.xy+stepXY,tile);

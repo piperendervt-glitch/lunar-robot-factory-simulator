@@ -289,6 +289,91 @@ for(const p of benches){
    stands.get(k).push(p)
   }
 }
+// The crossing, yard and stop share the ramp elevation at this northing.
+function stationGrade(x,y,z){
+ const shoulder=rideAt(y-climb[0].y,climb).z
+ // Blend the crossing into the fired lane over a wheelbase on each
+ // shoulder. No vehicle meets a crease at the edge of the hard track.
+ if(abs(x-factory.x)<12&&abs(y+2150)<35){
+  const a=clamp((12-abs(x-factory.x))/7),b=clamp((35-abs(y+2150))/12)
+  z+=a*a*(3-2*a)*b*b*(3-2*b)*(shoulder-z)
+ }
+ // A broad taper from the wheel lane to the service road and a
+ // shallow cross-slope away from the higher west side of the ramp.
+ if(x>616&&x<698&&y> -2214&&y< -2109){
+  const dx=x-factory.x,d=max(0,abs(dx)-5)
+  const edge=clamp(1-d/(dx<0?31:40))
+  const rise=clamp((y+2214)/7)*clamp((-2109-y)/20)
+  const clear=clamp((distanceFromTrail(x,y)-3.2)/4.8)
+  const w=edge*edge*(3-2*edge)*rise*clear*clear*(3-2*clear)
+  z+=(shoulder-.032*Math.sign(dx)*d-z)*w
+ }
+ // Grade the assembly yard off both edges of the machine ramp. Sweep
+ // a continuous 1.8 percent crossfall down to the east, easing it back into
+ // the surveyed approach, crossing and shop aprons without a crease.
+ if(x>598&&x<744&&y> -2180&&y< -2109){
+  const dx=x-factory.x,d=Math.sign(dx)*max(0,abs(dx)-5)
+  const edge=clamp(min((x-598)/21,(744-x)/39))
+  const end=clamp(min((y+2180)/9,(-2109-y)/23))
+  const lane=clamp((distanceFromTrail(x,y)-3.2)/6)
+  z+=(shoulder-.018*d-z)*edge*edge*(3-2*edge)*end*end*(3-2*end)*lane*lane*(3-2*lane)
+ }
+ // The boarding strip runs along a contour at the stopping point.
+ // Beyond the axles, one plane faces the low winter sun. Feather into
+ // the shop, the service lane and the surveyed approach at the edges.
+ if(x>590&&x<708&&y> -2238&&y< -2170){
+  const dx=x-stop.x,dy=y-stop.y
+  const plane=stop.z-east*dx-(.14+north*(dy-13))*smooth((dy-2)/7)
+  const deck=shoulder-.02*max(0,dx-17)
+  const merge=smooth((dx-4)/3)
+  const shoulderPlane=max(plane,deck-.013*max(0,7-dx))
+  const h=shoulderPlane+(deck-shoulderPlane)*merge
+  const w=smooth((x-590)/24)*smooth((702-x)/26)*smooth((dy+28)/23)*smooth((36-dy)/11)
+  z+=w*(h-z)
+  const exit=smooth((dy-21)/4)*smooth((35-dy)/5)*smooth((dx+27)/16)*smooth((45-dx)/20)
+  z+=exit*(shoulder+.009*max(0,7-dx)-.02*max(0,dx-17)-z)
+  // Quadratic grade reversal on either side of the embedded rail.
+  if(dx<7&&dx> -24){
+   const track=rail.height(x-420)
+   const u=smooth((dy-11)/7.25)*smooth((28.5-dy)/4.8)*smooth((dx+24)/12)
+   z+=u*(track+(shoulder-rail.crossing.z)*smooth((dx-3)/4)-z)
+  }
+  if(abs(dx)<7&&dy>=-4){
+   const limit=.49+.21*max(0,abs(dx)-3-max(0,dy-23)*.33),raw=natural(x,y)
+   z+=smooth((dy+4)/4)*smooth((36-dy)/3)*smooth((7-abs(dx))/1.5)*(clamp(z,raw-limit,raw+limit)-z)
+  }
+ }
+ // Backfill the hollow between the greenhouse walk and the freight
+ // cut. A single ruled bank drains into the existing rail shoulders.
+ if(x>542&&x<626&&y> -2189&&y< -2171){
+  const top=-199.52+.039*clamp(x-567,-15,42)
+  const face=min(top+.20*(y+2171),-199.1+.012*(x-584)+.21*(y+2172))
+  const edge=smooth((x-542)/20)*smooth((626-x)/10)*smooth((-2171-y)/3)
+  z+=edge*max(0,face-z)
+ }
+ // The depressed haul lane starts inside the level forecourt. Roll
+ // both shoulders into the apron before imposing the road envelope.
+ // Retain the full four-metre strip for the stopping vehicles.
+ if(x>642&&x<676&&y> -2248&&y< -2214){
+  const dx=x-factory.x,d=max(0,abs(dx)-5)
+  const side=smooth(1-d/(dx<0?5:19))
+  const end=smooth((y+2248)/2)*smooth((-2214-y)/6)
+  z+=(shoulder-z)*side*end
+ }
+ // Grade the station approach as one ruled slope on each side of the
+ // haul road. Round the shoulders over the first metre, and rejoin
+ // the existing grades before the rail ballast and the store.
+ if(x>616&&x<694&&y> -2183&&y< -2162){
+  const dx=x-factory.x,d=max(0,abs(dx)-5)
+  const run=d<1?.5*d*d:d-.5
+  const edge=dx<0?smooth((x-616)/9):smooth((694-x)/15)
+  const end=smooth((y+2183)/4)*smooth((-2162-y)/4)
+  const slope=dx<0?.006:.022-.04*smooth((y+2172)/10)
+  z+=(shoulder+slope*run-z)*edge*end
+ }
+ return z
+}
+
 // Residual cut or fill after balancing the working pads.
 const borrow=pits[0]
 export function futureGround(x,y,z=ground(x,y)){
@@ -329,68 +414,7 @@ export function futureGround(x,y,z=ground(x,y)){
   if(d<200)z=bed(z,p.z,d-82,true)
  }
  z=dress(x,y,z)
- // Blend the crossing into the fired lane over a wheelbase on each
- // shoulder. No vehicle meets a crease at the edge of the hard track.
- if(abs(x-factory.x)<12&&abs(y+2150)<35){
-  const a=clamp((12-abs(x-factory.x))/7),b=clamp((35-abs(y+2150))/12)
-  z+=a*a*(3-2*a)*b*b*(3-2*b)*(rideAt(y-climb[0].y,climb).z-z)
- }
- // A broad taper from the wheel lane to the service road and a
- // shallow cross-slope away from the higher west side of the ramp.
- if(x>616&&x<698&&y> -2214&&y< -2109){
-  const dx=x-factory.x,d=max(0,abs(dx)-5)
-  const edge=clamp(1-d/(dx<0?31:40))
-  const rise=clamp((y+2214)/7)*clamp((-2109-y)/20)
-  const clear=clamp((distanceFromTrail(x,y)-3.2)/4.8)
-  const w=edge*edge*(3-2*edge)*rise*clear*clear*(3-2*clear)
-  const bed=rideAt(y-climb[0].y,climb).z
-  z+=(bed-.032*Math.sign(dx)*d-z)*w
- }
- // Grade the assembly yard off both edges of the machine ramp. Sweep
- // a continuous 1.8 percent crossfall down to the east, easing it back into
- // the surveyed approach, crossing and shop aprons without a crease.
- if(x>598&&x<744&&y> -2180&&y< -2109){
-  const dx=x-factory.x,d=Math.sign(dx)*max(0,abs(dx)-5)
-  const edge=clamp(min((x-598)/21,(744-x)/39))
-  const end=clamp(min((y+2180)/9,(-2109-y)/23))
-  const lane=clamp((distanceFromTrail(x,y)-3.2)/6)
-  const bed=rideAt(y-climb[0].y,climb).z
-  z+=(bed-.018*d-z)*edge*edge*(3-2*edge)*end*end*(3-2*end)*lane*lane*(3-2*lane)
- }
- // The boarding strip runs along a contour at the stopping point.
- // Beyond the axles, one plane faces the low winter sun. Feather into
- // the shop, the service lane and the surveyed approach at the edges.
- if(x>590&&x<708&&y> -2238&&y< -2170){
-  const dx=x-stop.x,dy=y-stop.y
-  const plane=stop.z-east*dx-(.14+north*(dy-13))*smooth((dy-2)/7)
-  const shoulder=rideAt(y-climb[0].y,climb).z
-  const deck=shoulder-.02*max(0,dx-17)
-  const merge=smooth((dx-4)/3)
-  const shoulderPlane=max(plane,deck-.013*max(0,7-dx))
-  const h=shoulderPlane+(deck-shoulderPlane)*merge
-  const w=smooth((x-590)/24)*smooth((702-x)/26)*smooth((dy+28)/23)*smooth((36-dy)/11)
-  z+=w*(h-z)
-  const exit=smooth((dy-21)/4)*smooth((35-dy)/5)*smooth((dx+27)/16)*smooth((45-dx)/20)
-  z+=exit*(shoulder+.009*max(0,7-dx)-.02*max(0,dx-17)-z)
-  // Quadratic grade reversal on either side of the embedded rail.
-  if(dx<7&&dx> -24){
-   const track=rail.height(x-420)
-   const u=smooth((dy-11)/7.25)*smooth((28.5-dy)/4.8)*smooth((dx+24)/12)
-   z+=u*(track+(shoulder-rail.crossing.z)*smooth((dx-3)/4)-z)
-  }
-  if(abs(dx)<7&&dy>=-4){
-   const limit=.49+.21*max(0,abs(dx)-3-max(0,dy-23)*.33),raw=natural(x,y)
-   z+=smooth((dy+4)/4)*smooth((36-dy)/3)*smooth((7-abs(dx))/1.5)*(clamp(z,raw-limit,raw+limit)-z)
-  }
- }
- // Backfill the hollow between the greenhouse walk and the freight
- // cut. A single ruled bank drains into the existing rail shoulders.
- if(x>542&&x<626&&y> -2189&&y< -2171){
-  const top=-199.52+.039*clamp(x-567,-15,42)
-  const face=min(top+.20*(y+2171),-199.1+.012*(x-584)+.21*(y+2172))
-  const edge=smooth((x-542)/20)*smooth((626-x)/10)*smooth((-2171-y)/3)
-  z+=edge*max(0,face-z)
- }
+ if(x>542&&x<744&&y> -2248&&y< -2109)z=stationGrade(x,y,z)
  z=rail.bed(x,y,z)
  z=roadBed(x,y,z)
  z=terraceBed(x,y,z)

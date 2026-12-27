@@ -7,7 +7,7 @@ function pit(x,y,width,height,depth,fill=false){
 }
 // Spread the additional borrow across the five cuts rather than
 // making one deep pit near a road. Widths and batter remain unchanged.
-const extra=1.0800502
+const extra=1.07999640
 export const pits=[
  pit(500,-2330,160,180,4+extra),
  pit(228,-1890,180,180,3+extra),

@@ -338,7 +338,9 @@ export const lockSun=`
   vec2 slope=sun.yz/sun.x;
   float t=(9.727-p.x)/sun.x;
   vec2 q=p.yz+t*sun.yz-vec2(0.,2.24);
-  float edge=(fraction*2.43-abs(q.x))*sun.x;
+  // At grazing incidence the two faces of the 132 mm thick leaf
+  // project to different limits. The narrower opening controls.
+  float edge=(fraction*2.43-abs(q.x)-.066*abs(slope.x))*sun.x;
   for(int j=0;j<2;j++){
    vec2 d=abs(q+(j==0?-.237:.195)*slope);
    edge=min(edge,min((2.35-d.x)*sun.x,min(2.30-d.y,.57735*(4.31-d.x-d.y))));

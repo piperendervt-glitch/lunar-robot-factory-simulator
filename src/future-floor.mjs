@@ -98,6 +98,12 @@ export function firedFloor(kit,p,samples){
    float pool=min(length(jack*vec2(.83,1.29)),length(vec2(abs(pos.x)-30.7,abs(dripBay.y)-6.534)));
    pool=min(pool,length(vec2(across*.78,pos.y-77.4)));
    float broken=pool+.81*soil+.55*grain+.87*dust;
+   // Oil thrown off a wheel seal at the outgoing axle check. Small
+   // satellites lie along the next half-turn towards the door.
+   vec2 sealDrip=vec2(across,pos.y-81.3);
+   float drops=min(length(sealDrip*vec2(1.23,.83)),
+    length((sealDrip-vec2(.17,.73))*vec2(2.7,2.1)));
+   oil=max(oil,1.-smoothstep(.12,.39,drops+.38*grain+.46*soil));
    oil=max(oil,1.-smoothstep(.49,1.13,broken));
    oil=max(oil,.72*smoothstep(.03,.35,foot+.24*soil));
    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.028,.028,.026),wax);

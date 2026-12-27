@@ -304,6 +304,9 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
   while(!workshop.value){advance();yield}
   yield* prepareWalls()
  }
+ let previousPass=-1,lastCells,lastCount
+ const lastGrid=soilGrid.value.map(v=>v.clone()),lastFrame=new T.Matrix4()
+ let lastNear,lastFar
  function update(eye,g,door=0,time=0,metres=0){
   // A seek can bypass the preview. Complete the same bake before the
   // first draw, so its exposure and both eyes always see the same field.
@@ -335,12 +338,27 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
   const body=scene.userData.drive.root
   body.updateMatrix()
   map.reflectorFrame.value.copy(body.matrix)
+  // Only the solar gather depends on these inputs. Keep updating the
+  // room, door and factory uniforms each frame, including during a stop.
+  const pass=scene.userData.sunDepthPass
+  if(pass===previousPass&&pass>0&&map.depthReady.value&&
+     lastNear===map.nearMap.value&&lastFar===map.farMap.value&&
+     lastCells===cells&&lastCount===sample.count.value&&lastFrame.equals(body.matrix)&&
+     soilGrid.value.every((v,i)=>v.equals(lastGrid[i])))return
+  previousPass=-1
   source.setSize(10*cells,2*cells+1)
   result.setSize(5*cells,layers*cells)
   const old=renderer.getRenderTarget()
   try{
    renderer.setRenderTarget(source);floor.render(renderer)
    renderer.setRenderTarget(result);sum.render(renderer)
+   if(map.depthReady.value){
+    lastFrame.copy(body.matrix)
+    for(let i=0;i<lastGrid.length;i++)lastGrid[i].copy(soilGrid.value[i])
+    lastCells=cells;lastCount=sample.count.value
+    lastNear=map.nearMap.value;lastFar=map.farMap.value
+    previousPass=pass
+   }
   }finally{renderer.setRenderTarget(old)}
  }
  function tune(shader,metal=true,room=metal,road=false){

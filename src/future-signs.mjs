@@ -292,7 +292,9 @@ function panelMaterial(map,hall){
    vec2 edge=min(p,card.xy-p);
    float d=max(length(dFdx(p)),length(dFdy(p)));
    float seed=card.w,colour=mottle(p*1.74+seed);
-   float grain=fleck(floor(p*711.)+seed);
+   // Integrate unresolved specks into their mean. A subpixel dead
+   // LED must not turn a whole stroke off for a single frame.
+   float grain=mix(fleck(floor(p*711.)+seed),.5,smoothstep(.0007,.002,d));
    float veil=mottle(p*vec2(4.,3.)+seed+colour*.49);
    float grit=clamp(.068+.056*(1.-uv.y)+.22*(1.-smoothstep(.0,.29,uv.y))
     +.091*exp(-min(edge.x,edge.y)*25.)+.11*exp(-length(edge)*9.)
@@ -337,11 +339,11 @@ function panelMaterial(map,hall){
     vec2 seam=abs(fract(cells+.5)-.5)*vec2(.32,.16);
     float lattice=1.-.29*(1.-smoothstep(.0002,.0018+d,min(seam.x,seam.y)))*min(1.,.002/d);
     float module=.94+.12*fleck(floor(cells)+seed);
-    float col=floor(p.x/.008);
-    if(col==13.||col==237.)module*=.65;
+    float column=min(abs(p.x-.108),abs(p.x-1.900));
+    module*=1.-.35*clamp((.004+.5*d-column)/d,0.,min(1.,.008/d));
     float led=1.-smoothstep(.32,.48,length(fract(p/.008)-.5));
     dotGrid+=1.8*(led-.51)*(1.-smoothstep(.001,.008,d));
-    if(fleck(floor(p/.008)+seed)<.00006)dotGrid=0.;
+    if(fleck(floor(p/.008)+seed)<.00006)dotGrid*=smoothstep(.003,.013,d);
     lit=mix(vec3(.93,.962,1.),vec3(.029,1.,.29),mark)*card.z*module*lattice*dotGrid;
     if(pigment.r>pigment.b+.28)lit*=vec3(1.,.46,.025);
     emit=max(emit,mark);

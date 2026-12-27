@@ -44,8 +44,9 @@ export function cropRows(){
   i?row[i-1][0]:aisle,b,1.2+2.4*j,z+tops[kind]
  ]))
 }
-// The six leaf pigments convert to 4–6% red and blue and 10–15% green.
-const leaves=['3a683b','416a3d','425e3a','3d5b41','405f44','44663e']
+// Mature outer leaves, open middle leaves and the youngest whorl.
+// Packed in the same 2.17 transfer curve as the rest of the trays.
+const leaves=['415b3b','405a3f','3e5e3e','405d3b','44643c','44633a']
 const steel='717673',oxide='353a3a',pipe='456563',ivory='adb0a2',hood='525753'
 
 // Bent sprays support five to six alternating leaflets. Narrower
@@ -77,7 +78,8 @@ function harvest(x,y,z,a,b){
 export function crops(index,lit,distant=false){
  let seed=17851+index*421
  const random=()=>((seed=Math.imul(seed,1664525)+1013904223)>>>0)/4294967296
- const green=()=>leaves[Math.floor(random()*leaves.length)]
+ const green=age=>leaves[age===undefined?Math.floor(random()*leaves.length):
+  2*min(2,Math.floor(3*age))+Math.floor(2*random())]
  const turn=()=>random()*PI*2
  // Beyond 40 m, keep the width, height and gaps of a planting row.
  // A fan of bent sprays stands for a cluster of overlapping plants.
@@ -117,7 +119,7 @@ export function crops(index,lit,distant=false){
   const base=turn(),vigor=.81+random()*.29
   for(let j=0;j<6;j++){
    const t=(j+random())/6
-   const pigment=j===0&&vigor<.862?'76683d':green()
+   const pigment=j===0&&vigor<.862?'76683d':green(t)
    blade(x,y,z,base+2.4*j,(.52+.7*t)*size*vigor,(1.18-.56*t)*size,
     (.34+.18*random())*size,pigment)
   }
@@ -150,7 +152,7 @@ export function crops(index,lit,distant=false){
     sheet([[[x-.012,v,z],[x+.012,v,z]],[[x+slope-.009,v,z+high],[x+slope+.009,v,z+high]]],'496039')
     for(let j=0;j<9;j++){
      const t=(j+1)/9
-     blade(x+t*slope,v,z+high*t,turn(),.13*random()-.17,.24+.14*random(),.135,green())
+     blade(x+t*slope,v,z+high*t,turn(),.13*random()-.17,.24+.14*random(),.135,green(t))
     }
    }
   }
@@ -223,26 +225,33 @@ export function crops(index,lit,distant=false){
 }
 
 // Shape the blade normals and attach leaf coordinates for the cut-outs.
-// Shadows are evaluated on surfaces, independently of vertex placement.
+// W stores the azimuth of the cross-blade axis, fixed to the stalk.
 export function shapeLeaves(g){
  const {position:p,normal:n,color:c}=g.attributes
- const blade=new Uint8BufferAttribute(new Uint8Array(3*p.count),3,true)
- const old=(118/255)**2.17,straw=(120/255)**2.17
+ const blade=new Uint8BufferAttribute(new Uint8Array(4*p.count),4,true)
+ const old=(118/255)**2.17,straw=(120/255)**2.17,grain=(151/255)**2.17,ear=(125/255)**2.17
  for(let i=0;i<p.count;i+=3){
   const red=c.getX(i),green=c.getY(i),blue=c.getZ(i)
   if(!(green>red*1.45&&green>blue*1.45&&red<.06)&&
-    Math.abs(red-old)>.0001&&Math.abs(red-straw)>.0001)continue
+    Math.abs(red-old)>.0001&&Math.abs(red-straw)>.0001&&
+    (Math.abs(red-grain)>.0001||Math.abs(green-ear)>.0001))continue
   const x=(p.getX(i)+p.getX(i+2))/2
   const y=(p.getY(i)+p.getY(i+2))/2
   const z=(p.getZ(i)+p.getZ(i+2))/2
-  const width=Math.hypot(p.getX(i+1)-p.getX(i),p.getY(i+1)-p.getY(i))
+  const u=p.getX(i+1)-p.getX(i),v=p.getY(i+1)-p.getY(i)
+  const across=.5+Math.atan2(v,u)/(2*PI)
+  // Encode a stable variation in the unused part of each class.
+  const form=(u*u+v*v<.081**2?.8:.45)+.18*((i*109%251)/251)
+  // Both triangles share a central rib. Average their normal before
+  // bending to keep its two duplicate corners continuous.
+  const nx=(n.getX(i)+n.getX(i+3))*.5,ny=(n.getY(i)+n.getY(i+3))*.5,nz=(n.getZ(i)+n.getZ(i+3))*.5
   for(let k=0;k<6;k++){
    const j=i+k
-   blade.setXYZ(j,k===1||k===2||k===4?1:0,k===2||k>=4?1:0,width<.081?1:.5)
+   blade.setXYZW(j,k===1||k===2||k===4?1:0,k===2||k>=4?1:0,form,across)
    // The sheet runs across the blade before it goes up the stem,
    // so its front normal points down. An arch bending out from the
    // stalk tilts that normal farther down at the tip, not at the base.
-   const dx=n.getX(j)-2*(p.getX(j)-x),dy=n.getY(j)-2*(p.getY(j)-y),dz=n.getZ(j)-1.4*(p.getZ(j)-z)
+   const dx=nx-2*(p.getX(j)-x),dy=ny-2*(p.getY(j)-y),dz=nz-1.4*(p.getZ(j)-z)
    const f=1/sqrt(dx*dx+dy*dy+dz*dz)
    n.setXYZ(j,f*dx,f*dy,f*dz)
   }
@@ -250,32 +259,99 @@ export function shapeLeaves(g){
  }
  g.setAttribute('bladeST',blade)
 }
+// Use the same outline in the colour, camera-depth and solar passes.
+// A lateral leaflet narrows into the petiole and at its outer margin.
+// The central stem remains continuous between successive leaflets.
+export function coversLeaf(s,t,form){
+ const u=s*2-1,x=Math.abs(u),narrow=form>.75
+ const t2=t*t,t4=t2*t2
+ const variety=(form-(narrow?.89:.54))*10
+ const phase=narrow?3*s+(.07+.05*variety)*t2:
+  (2.56+.16*variety)*t+.27-(.42+.1*variety)*x+.12*Math.sign(u)
+ const vein=2*(phase-Math.floor(phase))-1
+ return narrow?Math.abs(vein)+.88*t4<=1:
+  x*(16+16*t)<=1||vein*vein+4*(x+.32*t4-.465)**2<=1
+}
+const silhouette=`
+ float t=leaflet.y,u=leaflet.x*2.-1.,x=abs(u);
+ bool narrow=leaflet.z>.75;
+ float variety=(leaflet.z-(narrow?.89:.54))*10.;
+ float phase=(2.56+.16*variety)*t+.27-(.42+.1*variety)*x+.12*sign(u);
+ float vein=2.*fract(phase)-1.;
+ float taper=x+.32*t*t*t*t;
+ float outline=min(vein*vein+4.*(taper-.465)*(taper-.465),x*(16.+16.*t));
+ if(narrow){
+  vein=2.*fract(leaflet.x*3.+(.07+.05*variety)*t*t)-1.;
+  outline=abs(vein)+.88*t*t*t*t;
+ }
+ if(outline>1.)discard;`
 export function canopyShader(sh){
- const link='varying vec3 leaflet;\n'
- sh.vertexShader='attribute vec3 bladeST;\n'+link+sh.vertexShader
-  .replace('#include <begin_vertex>','$&\nleaflet=bladeST;')
+ const lit=sh.fragmentShader.includes('#include <normal_fragment_maps>')
+ const link='varying vec3 leaflet;\n'+(lit?'varying vec3 across;\n':'')
+ sh.vertexShader='attribute vec4 bladeST;\n'+link+sh.vertexShader
+  .replace('#include <begin_vertex>','$&\nleaflet=bladeST.xyz;'+(lit?`
+   float a=6.2831853*(bladeST.w-.5);
+   across=mat3(viewMatrix)*vec3(cos(a),sin(a),0.);`:''))
+ if(!lit){
+  sh.fragmentShader=link+sh.fragmentShader.replace('#include <alphatest_fragment>',`$&
+   if(leaflet.z>.25){${silhouette}}`)
+  return
+ }
  sh.fragmentShader=link+sh.fragmentShader.replace('#include <color_fragment>',`$&
-  float fold=0.;
+  vec2 turn=vec2(0.);
+  vec3 through=vec3(0.);
+  vec2 footprint=fwidth(leaflet.xy);
   if(leaflet.z>.25){
-   float t=leaflet.y,u=leaflet.x*2.-1.;
-   float x=abs(u),phase=2.56*t+.28-.42*x+.12*sign(u);
-   float vein=2.*fract(phase)-1.;
-   float lobes=length(vec2(vein,(x-.47)*2.));
-   float outline=min(lobes,(x+t*.025)*21.);
-   if(leaflet.z>.75){
-    vein=2.*fract(leaflet.x*3.+.07*t*t)-1.;
-    outline=abs(vein)+.88*pow(t,4.);
+   ${silhouette}
+   // Keep relief below the pixel footprint from sparkling. The rib
+   // follows the centre of each lobe and secondary veins curve out of it.
+   float width=max(footprint.x*2.,footprint.y*5.);
+   float rib=1.-smoothstep(.018,.185,abs(vein));
+   float stem=1.-smoothstep(.01,.055,x);
+   float branch=2.*fract(4.6*x-abs(vein)*(.53+.21*x)) - 1.;
+   float fine=1.-smoothstep(.13,.51,width);
+   float secondary=(1.-smoothstep(.0,.29,abs(branch)))*fine;
+   float relief=1.-smoothstep(.22,.96,width);
+   // Rounded lips either side of the vascular groove. A resolved
+   // side vein is steeper near its centre than at the lamina.
+   float groove=(1.-smoothstep(.035,.23,abs(vein)))*fine;
+   float ridge=.70*vein-.82*sign(vein)*rib-.38*clamp(vein/.064,-1.,1.)*groove;
+   float lip=clamp(branch/.11,-1.,1.)*secondary;
+   turn=narrow?vec2(ridge,0.):
+    vec2(sign(u)*(.65-1.05*x-.56*stem-.21*ridge-.55*lip),ridge+.19*sign(vein)*lip);
+   turn*=relief;
+   // Sheaths at the whorl occupy three of four quadrants, below
+   // the spacing of the light map. Their projected disk fraction is
+   // sin²(atan(radius / separation)).
+   float throat=narrow?.15:.28;
+   float clear=1.-.75*throat*throat/(t*t+throat*throat);
+   // At the bottom of a groove the opposing banks hide the low
+   // angles. Projected open fraction cos²(atan(depth/half-width)).
+   float slope=.62*max(groove,narrow?0.:secondary);
+   clear/=1.+slope*slope;
+   // The exported winding faces down. The waxy upper surface is
+   // darker than the porous underside. The liquid-filled ribs transmit
+   // less than the lamina. A small fraction of the oldest tips dries.
+   bool dry=diffuseColor.r>.08;
+   float young=smoothstep(.105,.131,diffuseColor.g);
+   float age=dry?1.:smoothstep(.48,.89,variety)*smoothstep(.70,.98,x)*(1.-smoothstep(.105,.113,diffuseColor.g));
+   float ribs=relief*max(max(rib,stem),.44*secondary);
+   if(!dry){
+    if(gl_FrontFacing)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.060,.117,.050),.63);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.060,.145,.050),ribs);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.148,.103,.040),age);
    }
-   if(outline>1.)discard;
-   fold=vein;
-   // At the whorl several shoots share a single footprint, below
-   // the spacing of the light map. Approximate the surrounding
-   // sheaths by a ring with three of four quadrants occupied.
-   // Projected disk fraction is sin²(atan(radius / separation)).
-   float throat=leaflet.z>.75?.15:.28;
-   float openLeaf=1.-.75*throat*throat/(t*t+throat*throat);
-   diffuseColor.rgb*=openLeaf*(.9+.18*t-.1*outline+.16*(1.-smoothstep(.02,.18,abs(vein))));
+   // Channel-wise transmittance divided by the lamina reflectance.
+   // Each ray enters exactly one of the two hemispheres.
+   vec3 tau=mix(vec3(.026,.043,.022),vec3(.041,.061,.029),young);
+   through=mix(tau/diffuseColor.rgb,vec3(.22,.24,.13),age);
+   through*=1.-.48*ribs;
+   diffuseColor.rgb*=clear;
   }`).replace('#include <normal_fragment_maps>',`$&
-  // Curl across the blade. The two flanks face opposite azimuths.
-  normal=normalize(normal+.53*fold*cross(normal,viewMatrix[2].xyz));`)
+  // Bend about the physical cross-blade axis. Flipping a leaf must
+  // reverse the perturbed normal as well as the mesh normal.
+  if(leaflet.z>.25){
+   vec3 along=cross(normal,across);
+   normal=normalize(normal+turn.x*cross(along,normal)*faceDirection+turn.y*along);
+  }`)
 }

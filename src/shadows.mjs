@@ -124,6 +124,7 @@ const filters=`
  // Long flat walls can span metres of depth within the filter kernel.
  // Compare each sampled depth with the plane at that texel centre.
  vec2 planeRate=vec2(0.),planeSize=vec2(1.);
+ bool facesSun=true;
  #endif
  float blockerGap(sampler2D tex,vec3 p,vec2 offset){
   #ifdef PLANE_RECEIVER
@@ -138,11 +139,53 @@ const filters=`
  float solarTap(sampler2D tex,vec3 p,vec2 size,vec2 offset){
   vec2 f=fract((p.xy+offset)*size-.5);
   vec2 a=offset-f/size,b=a+1./size;
+  #ifdef PLANE_RECEIVER
+   // Four comparisons of one bilinear sample share a single cell.
+   // The two x coordinates and two y coordinates are each projected
+   // once, preserving the order and centres of all four depth tests.
+   vec2 low=planeRate*((floor((p.xy+a)*size)+.5)/size-p.xy);
+   vec2 high=planeRate*((floor((p.xy+b)*size)+.5)/size-p.xy);
+   vec4 z=p.z+(vec4(low.x,high.x,low.x,high.x)+vec4(low.yy,high.yy));
+   vec4 gap=(z-vec4(unpackRGBAToDepth(textureLod(tex,p.xy+a,0.)),
+                    unpackRGBAToDepth(textureLod(tex,p.xy+vec2(b.x,a.y),0.)),
+                    unpackRGBAToDepth(textureLod(tex,p.xy+vec2(a.x,b.y),0.)),
+                    unpackRGBAToDepth(textureLod(tex,p.xy+b,0.))))*sunDisk.y;
+  #else
   vec4 gap=vec4(blockerGap(tex,p,a),blockerGap(tex,p,vec2(b.x,a.y)),
                 blockerGap(tex,p,vec2(a.x,b.y)),blockerGap(tex,p,b));
+  #endif
   vec4 light=step(gap,vec4(.004));
   return mix(mix(light.x,light.y,f.x),mix(light.z,light.w,f.x),f.y);
  }
+ #if defined(WHEEL_TRAIL) && defined(BROAD_BANKS)
+ // A pinhole between two blockers can be only one open texel.
+ // Counting the disc rays that happen to hit it produces a copy
+ // of the sampling pattern. Give each covered texel its own area
+ // in the projected disc, softening only the fractional outer row.
+ float apertureLight(sampler2D tex,vec3 p,vec2 size,vec2 radius,float coarse){
+  vec2 r=radius*size;
+  float amount=(1.-smoothstep(.10,.22,coarse))*smoothstep(3.,5.,r.y)*(1.-smoothstep(11.,14.,r.y));
+  if(amount<=0.||sunDisk.w<2.5)return coarse;
+  vec2 centre=p.xy*size-.5;
+  ivec2 base=ivec2(round(centre)),limit=ivec2(size)-1;
+  vec2 f=centre-vec2(base);
+  int top=int(ceil(r.y));
+  float total=0.,openArea=0.;
+  for(int j=-top;j<=top;j++){
+   float y=(float(j)-f.y)/r.y;
+   float xLimit=r.x*sqrt(max(0.,1.-y*y));
+   int rangeX=int(ceil(xLimit));
+   for(int i=-rangeX;i<=rangeX;i++){
+    float dx=abs(float(i)-f.x);
+    float area=max(0.,min(xLimit,dx+.5)-max(-xLimit,dx-.5));
+    vec4 packedZ=texelFetch(tex,clamp(base+ivec2(i,j),ivec2(0),limit),0);
+    total+=area;
+    openArea+=area*step((p.z-unpackRGBAToDepth(packedZ))*sunDisk.y,.004);
+   }
+  }
+  return mix(coarse,openArea/max(1.,total),amount);
+ }
+ #endif
  float solarDisc(sampler2D tex,vec3 p,vec2 size,vec2 radius){
   // At contact the projected sun is smaller than a texel. Quadratic
   // B-spline reconstruction has unit weight and a continuous gradient.
@@ -321,7 +364,11 @@ const filters=`
      sum+=step(blockerGap(tex,p,tap),.004)+step(blockerGap(tex,p,-tap),.004);
      ray=mat2(.362375,.932032,-.932032,.362375)*ray;
     }
-    return sum/(2.*n);
+    #if defined(WHEEL_TRAIL) && defined(BROAD_BANKS)
+     return apertureLight(tex,p,size,radius,sum/(2.*n));
+    #else
+     return sum/(2.*n);
+    #endif
    }
   }
   #endif
@@ -336,7 +383,8 @@ const filters=`
    if(contact){
     float w=max(radius.x*size.x,radius.y*size.y);
     if(w<1.45)return smallDisc;
-    return mix(smallDisc,solarDisc(tex,p,size,radius),smoothstep(1.45,2.1,w));
+    float visibility=mix(smallDisc,solarDisc(tex,p,size,radius),smoothstep(1.45,2.1,w));
+    return apertureLight(tex,p,size,radius,visibility);
    }
   #endif
   #if defined(SUIT_CONTACT_SHADOW) || defined(PLANE_RECEIVER) || (defined(WHEEL_TRAIL) && defined(BROAD_BANKS))
@@ -378,6 +426,11 @@ const filters=`
    vec2 dx=dFdx(p.xy)*vec2(32.,18.),dy=dFdy(p.xy)*vec2(32.,18.);
    pixelVariance=(dx*dx+dy*dy)/12.;
   #endif
+  #ifdef PLANE_RECEIVER
+   // The standard opaque wall BRDF multiplies both lobes by max(N·L,0).
+   // Keep derivatives above the branch for neighbouring lit fragments.
+   if(!facesSun)return 0.;
+  #endif
   if(border<end)nearLight=solarWindow(directionalShadowMap[0],p,vec2(32.,18.),directionalLightShadows[0].shadowMapSize,frontPlane);
   if(border>start)farLight=solarWindow(directionalShadowMap[1],q,vec2(2.*sunDisk.x,farHeight),directionalLightShadows[1].shadowMapSize,rearPlane);
   return mix(nearLight,farLight,smoothstep(start,end,border));
@@ -394,6 +447,9 @@ export function solarShader(sh,soil=false){
   .replace('#include <lights_fragment_begin>',T.ShaderChunk.lights_fragment_begin)
   .replace(/directLight\.color \*= .*getShadow\( directionalShadowMap.*;/,`
    #if NUM_DIR_LIGHT_SHADOWS >= 2 && UNROLLED_LOOP_INDEX == 0
+    #ifdef PLANE_RECEIVER
+     facesSun=dot(geometryNormal,directLight.direction)>0.;
+    #endif
     if(receiveShadow)directLight.color*=solarVisibility();
    #endif`)
   .replace('getDirectionalLightInfo( directionalLight, directLight );',`$&

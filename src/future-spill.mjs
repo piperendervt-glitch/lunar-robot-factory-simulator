@@ -30,16 +30,31 @@ export const lintelLux=(x,y,z=0)=>{
  return shell.outdoorCd*lintel.width*lintel.depth*h*h/Math.max(.001,x*x+(y-lintel.y)**2+h*h)**2
 }
 
-// A diffuse patch covering the growing trays, clipped by the receiver
-// normal. Divide by its solid angle scale as well as squared distance
-// so the projected factor stays below one inside the house.
-export const reflectedBeds=`
+// The service deck receives at most the part of the lamp flux which
+// missed the trays. Spread that remainder over its exposed circle.
+export const deckArea=PI*13.68**2-shell.bedArea
+export const deckLux=(shell.lampLumens-shell.bedLux*shell.bedArea)/deckArea
+// The unresolved planting fraction is the one seen in the rear panes.
+// Retain the 11% hemispherical return of the lighting budget, even
+// when an oblique view includes a larger area of grey rack and deck.
+export const housePalette=`
+ vec3 bedColour(float green,float grey){
+  float share=green/max(.000001,green+grey);
+  vec3 tint=vec3(${shell.tint})*mix(vec3(.30),vec3(.052,.134,.049),share);
+  return tint*(.11/dot(tint,vec3(.2126,.7152,.0722)));
+ }`
+// The deck is below the trays. Both projected areas vanish on the
+// outward face. The existing crop projection sets the total return.
+export const reflectedBeds=housePalette+`
  vec3 fromBeds(vec3 at,vec3 normal){
   vec3 d=vec3(-at.xy,.42-at.z);
   float r2=max(.01,dot(d,d));
   float projected=max(0.,dot(normal,d))*max(0.,-d.z)/r2;
   float view=projected*${shell.bedArea}.0/(${shell.bedArea}.0+3.14159265*r2);
-  return vec3(.05,.13,.05)*view*${(SENSOR*shell.bedLux/136000).toFixed(6)};
+  d.z=.025-at.z;
+  float floorView=max(0.,dot(normal,d))*max(0.,-d.z)/max(.01,dot(d,d));
+  float aisle=floorView*${(deckArea*deckLux/(shell.bedArea*shell.bedLux)).toFixed(7)};
+  return bedColour(.64*projected,.36*projected+aisle)*view*${(SENSOR*shell.bedLux/136000).toFixed(6)};
  }`
 
 export function spillField({domes,store},data,w,h,start){
