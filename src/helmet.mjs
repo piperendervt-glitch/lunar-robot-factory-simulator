@@ -5,11 +5,16 @@ import {pack} from './assemblies.mjs'
 import {forearmLength,forearmParts,gloveParts,gloveDust} from './suit-glove.mjs'
 import {suitMeshes,tapes,applyGrit} from './suit-material.mjs'
 import {stick,yaw} from './xr-controls.mjs'
+import {LEAN} from './vr-gait.mjs'
+import {walkOverlay,walkEye} from './vr-walk-view.mjs'
 import {evaStatus} from './eva.mjs'
 import {SUIT,stride} from './eva-physics.mjs'
 import {propagation} from './remote-clock.mjs'
 import {SENSOR} from './exposure.mjs'
 import {helmetAirView} from './helmet-air-view.mjs'
+import {walkGuide} from './vr-options.mjs'
+import {suitMotion,handTargets,usingTool} from './suit-motion.mjs'
+import {suitButtons} from './vr-buttons.mjs'
 
 const white='f2f0e6',metal='bdc4c8',seal='242d38',trim='586574'
 const radians=Math.PI/180
@@ -17,7 +22,7 @@ const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
 const up=new T.Vector3(0,0,1)
 // How far the head may lean out of the walking position, in metres. Further
 // steps in the room are not followed, so nobody can lean through a wall.
-export const LEAN={side:.35,down:.6,up:.25}
+export {LEAN}
 // The anchor is the point of the room that lies at the walking position. It
 // trails a head that leaves the range, and returns the offset inside it.
 export function lean(anchor,{x,y,z}){
@@ -61,6 +66,26 @@ function raisedArm(side,tape,person){
  const right=side===1,m=new T.Matrix4()
  const joint=right?new T.Vector3(.337,.384,-.39):new T.Vector3(.158,-.02,-.117)
  const forearm=forearmParts(false,side,tape,true),hand=gloveParts(false,side,right)
+ if(!right){
+  // The old sleeve ended at the lower edge of the raised instrument
+  // view. Follow its last courses back over the shoulder, beyond both
+  // eyes' downward field. Only the upper sleeve reaches x < -120 mm.
+  // Transport normals by the inverse transpose of the same extension.
+  const n=new T.Vector3()
+  for(const [,g] of forearm){
+   const {position:p,normal}=g.attributes
+   for(let i=0;i<p.count;i++){
+    const x=p.getX(i)
+    if(x>=-.12)continue
+    const t=Math.min(1,(-x-.12)/.41),f=t*t*(3-2*t),d=6*t*(1-t)/.41
+    p.setXYZ(i,x-.46*f,p.getY(i),p.getZ(i)+.056*f)
+    n.fromBufferAttribute(normal,i)
+    n.x=(n.x+.056*d*n.z)/(1+.46*d)
+    n.normalize()
+    normal.setXYZ(i,n.x,n.y,n.z)
+   }
+  }
+ }
  const count=list=>list.reduce((sum,[,g])=>sum+g.attributes.position.count,0)
  const mask=new Float32Array(count(hand))
  let next=0
@@ -108,13 +133,22 @@ function wrist(scene){
  box.userData.debugArm=tool.userData.debugArm=true
  const screen=new T.Mesh(new T.PlaneGeometry(.295,.1194),new T.MeshBasicMaterial({map:texture,color:new T.Color().setScalar(SENSOR/5)}))
  screen.position.z=.01;box.add(left,screen);scene.add(box,tool)
+ const tracked=new T.Mesh(pack(cuff),new T.MeshStandardMaterial({vertexColors:true,roughness:.58}))
+ tracked.receiveShadow=true
+ tracked.userData.debugGuide=true
+ box.add(tracked)
+ // A low reserve stays visible even if the instrument is by the hip.
+ const warning=new T.Mesh(screen.geometry,screen.material)
+ warning.userData.debugGuide=true
+ scene.add(warning)
  let last='',tape,person
  const print=(x,y,text,n=34,color='#b3cdcf')=>{
   ctx.font='bold '+n+'px Consolas,monospace';ctx.fillStyle=color;ctx.fillText(text,x,y)
  }
- return (w,eye,u,q,xr)=>{
+ return (w,eye,u,q,xr,body)=>{
   box.visible=!!q&&!u.helmet.debug?.aiming
-  tool.visible=!!q&&['inspect','calibrate','replace'].includes(w.crew.eva.task?.action)
+  tool.visible=!!q&&usingTool(w.crew.eva)
+  warning.visible=false
   if(!q)return
   const e=w.crew.eva,s=e.suit,v=u.helmet
   const assignment=tapes[(e.person-1)%tapes.length]
@@ -131,10 +165,24 @@ function wrist(scene){
   const scale=(v.stereo||xr)?.84:1
   const a=u.az+(xr?v.body||0:0)
   tool.position.copy(eye);tool.rotation.z=a;tool.scale.setScalar(scale)
-  const offset=new T.Vector3(-.055,.51,-.234).applyAxisAngle(new T.Vector3(0,0,1),a)
-  box.position.copy(eye).add(offset)
-  box.rotation.set(Math.PI/2-.45,0,a+.045,'ZXY')
-  box.scale.setScalar(scale)
+  tracked.visible=!!body?.display
+  left.visible=!tracked.visible
+  if(body?.left){
+   box.visible&&=tracked.visible
+   if(tracked.visible)body.display.decompose(box.position,box.quaternion,box.scale)
+   if(!e.unlimited&&(q.remaining-q.back<600||['oxygen','kwh','water'].some(k=>s[k]<.2*SUIT[k]))){
+    warning.visible=true
+    warning.position.copy(eye)
+    warning.rotation.set(Math.PI/2,0,u.az+v.yaw,'ZXY')
+    warning.quaternion.multiply(new T.Quaternion().setFromEuler(new T.Euler(body.headPitch,0,0)))
+    warning.translateZ(-.82);warning.translateY(-.32)
+   }
+  }else{
+   const offset=new T.Vector3(-.055,.51,-.234).applyAxisAngle(up,a)
+   box.position.copy(eye).add(offset)
+   box.rotation.set(Math.PI/2-.45,0,a+.045,'ZXY')
+   box.scale.setScalar(scale)
+  }
   const target=q.target?.replace(/^rover(\d+)$/,(_,id)=>'ROVER '+String(Number(id)+1).padStart(2,'0')).replace('habitat','HAB ')
   const label=e.fallen?'RISE':e.task?.action==='replace'?'FIT '+(1+e.task.stage)+'/3':e.task?.action||e.auto||target||'EVA'
   const delay=propagation(w.teleop,w.radio?.mbps===4)
@@ -162,10 +210,10 @@ function wrist(scene){
 }
 // The buttons, on a board to the right of the first view in VR. It stays
 // where it was put, and goes when they walk off or press the right stick.
-const lines={
- ja:['左スティック　歩く（見ている方向へ）','右スティック 左右　30 度ずつ向きを変える','右 A　日よけを上げる・下ろす','左 X　転んだ時に起き上がる','右 B　エアロックへ歩いて帰る','右スティックを押す　この案内を出す・消す'],
- en:['Left stick: walk where you look','Right stick, sideways: turn by 30 degrees','Right A: raise or lower the sun visor','Left X: get up after a fall','Right B: walk back to the airlock','Press the right stick: show or hide this']
-}
+const lines=walkGuide({
+ ja:['右スティック 左右　30 度ずつ向きを変える','右 A　日よけを上げる・下ろす','左 X　転んだ時に起き上がる','右 B　エアロックへ歩いて帰る','右スティックを押す　この案内を出す・消す'],
+ en:['Right stick, sideways: turn by 30 degrees','Right A: raise or lower the sun visor','Left X: get up after a fall','Right B: walk back to the airlock','Press the right stick: show or hide this']
+})
 function guideBoard(scene){
  const canvas=document.createElement('canvas')
  canvas.width=1200;canvas.height=640
@@ -180,7 +228,7 @@ function guideBoard(scene){
   const v=u.helmet
   if(!xr||!v?.guide){board.visible=false;return}
   if(!v.guide.at){
-   const a=u.az+(v.yaw||0)-.45
+   const a=u.az+(v.yaw||0)-.32
    v.guide.at=eye.clone()
    board.position.copy(eye).add(new T.Vector3(0,1.7,-.12).applyAxisAngle(up,a))
    board.rotation.set(Math.PI/2,0,a,'ZXY')
@@ -195,27 +243,54 @@ function guideBoard(scene){
   ctx.fillStyle='#07131a';ctx.fillRect(0,0,1200,640)
   ctx.fillStyle='#ffc374';ctx.fillRect(0,0,1200,10)
   ctx.font='bold 58px sans-serif';ctx.fillText(v.ja?'操作':'Controls',56,96)
-  ctx.font='42px sans-serif';ctx.fillStyle='#edf3ec'
+  ctx.font='36px sans-serif';ctx.fillText(v.ja?'左スティックを押すと歩き方を変更':'Press left stick to change how you walk',365,94,781)
+  ctx.font='46px sans-serif';ctx.fillStyle='#edf3ec'
   for(const [i,line] of guide.entries())ctx.fillText(line,56,184+80*i,1090)
   texture.needsUpdate=true
  }
 }
 export function helmetView(scene,renderer){
+ const cues=walkOverlay()
+ const motion=suitMotion()
+ let body
  let hud,board,air,last={},stepped
  const hideGuide=u=>board?.(null,u,false)
  const camera=new T.PerspectiveCamera(),pair=new T.StereoCamera()
  pair.aspect=.5
  const xr=renderer.xr,gaze=new T.Vector3()
+ function face(u,right){
+  const v=u.helmet
+  v.body=bodyYaw(v.body,v.yaw)
+  const turn=v.debug?.blocked||v.gait?.freeze?0:stick(right?.axes.at(-2))
+  if(Math.abs(turn)>.75&&!last.turn)u.az-=Math.sign(turn)*Math.PI/6
+  last.turn=Math.abs(turn)>.45
+ }
+ function step(w,u,dt){
+  // A snap turn must reach both the grip targets and the pointing rays
+  // in this frame, before fitting the shoulders or drawing either eye.
+  const v=u.helmet
+  if(xr.isPresenting&&v?.gait&&v.tracking?.frame===xr.getFrame())face(u,v.tracking.right)
+  body=motion(w,u,dt,xr.isPresenting)
+  if(typeof __QA__!=='undefined'&&__QA__)globalThis.walkBody=body
+  return body
+ }
  function position(w,u){
   const v=u.helmet,e=w.crew.eva,q=evaStatus(w)
   if(v.debug?.replay)return new T.Vector3().fromArray(v.debug.replay)
-  const point=new T.Vector3(e.x,e.y,e.z+(e.fallen?.65:1.57)+(v.stable||v.step?0:q.bob))
+  if(xr.isPresenting&&v.tracking&&v.gait){
+   const eye=walkEye(v,q)
+   if(body)Object.assign(body,{eye},handTargets(v.tracking,eye,u.az))
+   return eye
+  }
+  const p=body?.pose??e
+  const point=new T.Vector3(p.x,p.y,p.z+(e.fallen?.65:1.57)+(v.stable||v.step?0:q.bob))
   if(!v.step||!stepped||stepped.distanceTo(point)>.65||!v.moving&&!e.auto)stepped=point
+  if(body)body.eye=stepped
   return stepped.clone()
  }
  function update(w,u,cam,dt=0,light){
   if(u.helmet)hud??=wrist(scene)
-  hud?.(w,cam.position,u,u.helmet?evaStatus(w):null,xr.isPresenting)
+  hud?.(w,cam.position,u,u.helmet?evaStatus(w):null,xr.isPresenting,body)
   if(u.helmet?.guide)board??=guideBoard(scene)
   board?.(cam.position,u,xr.isPresenting)
   if(!u.helmet){stepped=null;air?.hide();return}
@@ -245,9 +320,10 @@ export function helmetView(scene,renderer){
    }
    return
   }
-  const frame=xr.getFrame(),pose=frame?.getViewerPose(xr.getReferenceSpace())
+  const frame=xr.getFrame(),sample=frame&&v.tracking?.frame===frame&&v.gait?v.tracking:null
+  const pose=sample?sample.viewer:frame?.getViewerPose(xr.getReferenceSpace())
   if(!pose)return
-  v.yaw=yaw(pose.transform.orientation)
+  if(!sample)v.yaw=yaw(pose.transform.orientation)
   if(v.session!==frame.session){
    v.session=frame.session
    // Whichever way the wearer faces in the room, begin with the view that
@@ -259,24 +335,19 @@ export function helmetView(scene,renderer){
    if(v.guide)delete v.guide.at
    frame.session.updateRenderState({depthNear:.047,depthFar:13000})
   }
-  v.debug?.align(v,pose.transform)
-  const pads=Array.from(frame.session.inputSources)
-  const hand=side=>pads.find(p=>p.handedness===side)?.gamepad
+  if(!sample)v.debug?.align(v,pose.transform)
+  const pads=sample?null:Array.from(frame.session.inputSources)
+  const hand=side=>sample?sample[side]:pads.find(p=>p.handedness===side)?.gamepad
   const left=hand('left'),right=hand('right')
-  v.across=stick(left?.axes.at(-2));v.forward=stick(-(left?.axes.at(-1)||0))
-  v.body=bodyYaw(v.body,v.yaw)
-  const turn=v.debug?.blocked?0:stick(right?.axes.at(-2))
-  if(Math.abs(turn)>.75&&!last.turn)u.az-=Math.sign(turn)*Math.PI/6
-  const active={visor:right?.buttons[4]?.pressed,return:right?.buttons[5]?.pressed,inspect:right?.buttons[0]?.pressed,
-   rise:left?.buttons[4]?.pressed,sample:left?.buttons[5]?.pressed,
-   part:right?.buttons[1]?.pressed,patch:left?.buttons[1]?.pressed,calibrate:left?.buttons[0]?.pressed}
-  if(!v.debug)for(const [key,down] of Object.entries(active))if(down&&!last[key])v.action(key)
+  v.across=sample?.across??stick(left?.axes.at(-2));v.forward=sample?.forward??stick(-(left?.axes.at(-1)||0))
+  if(!sample)face(u,right)
+  const active=suitButtons(v,left,right,last)
   const board=!v.debug?.blocked&&right?.buttons[3]?.pressed
   if(board&&!last.board)v.guide=v.guide?null:{}
-  last={...active,board,turn:Math.abs(turn)>.45}
+  last={...active,board,turn:last.turn}
   const eyes=xr.getCamera().cameras,target=renderer.getRenderTarget()
   const rig=new T.Matrix4().makeRotationFromEuler(new T.Euler(Math.PI/2,0,u.az,'ZXY'))
-  const origin=pose.transform.position,offset=lean(v.anchor,origin)
+  const origin=pose.transform.position,offset=v.tracking?new T.Vector3():lean(v.anchor,origin)
   rig.setPosition(cam.position.clone().add(offset.sub(new T.Vector3(origin.x,origin.y,origin.z)).applyMatrix4(rig)))
   v.debug?.frame(v,frame,xr.getReferenceSpace(),rig,pose)
   if(v.debug&&!v.guide)hideGuide(u)
@@ -299,8 +370,13 @@ export function helmetView(scene,renderer){
     camera.fov=2*Math.atan(1/m[5])/radians
     camera.near=m[14]/(m[10]-1);camera.far=m[14]/(m[10]+1)
     render(camera,{x,y,width,height,target,eye:i})
+    if(v.tracking){
+     const start=typeof __QA__!=='undefined'&&__QA__&&performance.now()
+     cues(renderer,camera,v,rig,pose)
+     if(start)v.tracking.cpu+=performance.now()-start
+    }
    }
   }finally{renderer.setRenderTarget(target);xr.enabled=true;shadows.autoUpdate=every}
  }
- return {draw,position,update}
+ return {step,draw,position,update}
 }

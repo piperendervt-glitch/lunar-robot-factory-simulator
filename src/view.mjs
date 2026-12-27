@@ -2121,6 +2121,7 @@ export function view(canvas){
    u.subject={x:goal.x,y:goal.y,z:goal.z}
    if(u.pan)goal.add(V(u.pan.x,u.pan.y,u.pan.z||0))
   }
+  const wearer=suitView.step(land?w:null,u,prepare||warm?0:dt)
   let cabFrame
   if(__QA__&&u.focus)goal=V(...u.focus)
   if(land){
@@ -2202,7 +2203,7 @@ export function view(canvas){
   drawReceivers(land?w:null,cam.position,road)
   drawPods(land?w.ryuguLog?.landings?.filter(p=>podOnGround(p)&&
    !w.rovers.some(r=>r.loading?.pod===p.id&&r.loading.p>.2)):null,road)
-  drawTown(land?w:null,land&&!fixed&&!u.clean?u.buildPreview:null,cam.position,road,!!u.helmet,portHardware.hooks,graphics,u.helmet?.debug?.plot)
+  drawTown(land?w:null,land&&!fixed&&!u.clean?u.buildPreview:null,cam.position,road,wearer,portHardware.hooks,graphics,u.helmet?.debug?.plot)
   let light=s.vis,high=s.vis,earthlit=s.earthVis
   if(land){
    const z=road(goal.x,goal.y)+.5
@@ -2436,6 +2437,7 @@ export function view(canvas){
    return z=>deckPoint(line.origin,line.direction,z)
   },
   get xr(){return renderer.xr.isPresenting},
+  get xrSpace(){return renderer.xr.getReferenceSpace()},
   info:__QA__?renderer.info:null,...(__QA__?{manufacture(options){
    qaSpin=options.spin||0
    inspection=options.debug||0

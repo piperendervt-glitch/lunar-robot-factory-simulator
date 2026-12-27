@@ -6,6 +6,7 @@ import {pack} from './assemblies.mjs'
 import {tapes} from './suit-material.mjs'
 import {wearer,survey} from './suit-optics.mjs'
 import {suitModel,soilSuit} from './suit-model.mjs'
+import {suitRig} from './suit-rig.mjs'
 
 const white='f2f0e6',fabric='bdc4c8',blue='284862',edge='586574',black='17202c'
 function body(tape){
@@ -61,7 +62,7 @@ function cabin(){
 }
 export function residentView(scene,paint){
  const people=[],geometries=new Map()
- const suits=new Map()
+ const suits=new Map(),rigs=new WeakMap()
  let exterior,assignment,environment
  function place(n,key,make,x,y,z,angle){
   if(!geometries.has(key))geometries.set(key,pack(make))
@@ -75,7 +76,9 @@ export function residentView(scene,paint){
   node.geometry=g;node.visible=true
   node.position.set(x,y,z);node.rotation.z=angle
  }
- return (w,eye,ground,firstPerson)=>{
+ return (w,eye,ground,wearerFrame)=>{
+  const frame=wearerFrame?.pose?wearerFrame:null
+  const firstPerson=frame?.firstPerson??!!wearerFrame
   const c=w?.crew
   if(exterior)exterior.visible=false
   let n=0
@@ -89,20 +92,22 @@ export function residentView(scene,paint){
     const e=c.eva?.person===p.id?c.eva:null
     const tape=tapes[(p.id-1)%4]
     if(e?.phase==='outside'){
-     if(!firstPerson){
+     if(!frame?.hidden&&(!firstPerson||frame&&!e.fallen)){
       if(assignment!==e.person){
        for(const root of suits.values()){
         scene.remove(root)
+        rigs.get(root)?.dispose()
         root.children[0].material.userData.optical.self.value?.dispose()
         for(const m of root.children){m.geometry.dispose();m.material.dispose()}
        }
        suits.clear()
        assignment=e.person
       }
-      const far=Math.hypot(e.x-eye.x,e.y-eye.y,e.z+.9-eye.z)>10
-      const key=[far,!!e.visor,!!e.fallen].join()
+      const far=firstPerson||Math.hypot(e.x-eye.x,e.y-eye.y,e.z+.9-eye.z)>10
+      const key=[firstPerson,far,firstPerson||!!e.visor,!!e.fallen].join()
       if(!suits.has(key)){
-       const root=suitModel({far,tape,visor:!!e.visor,fallen:e.fallen,person:e.person})
+       const root=suitModel({far,tape,firstPerson,visor:firstPerson||!!e.visor,fallen:e.fallen,person:e.person})
+       if(firstPerson)for(const m of root.children)m.userData.debugGuide=true
        if(!far){
         const texture=wearer(root)
         for(const mesh of root.children)mesh.material.userData.optical.self.value=texture
@@ -117,8 +122,13 @@ export function residentView(scene,paint){
       }
       soilSuit(exterior,e.suit?.grit??0)
       exterior.visible=true
-      exterior.position.set(e.x,e.y,e.z)
-      exterior.rotation.z=Math.atan2(-e.move.x,e.move.y)
+      if(frame&&!e.fallen){
+       if(!rigs.has(exterior))rigs.set(exterior,suitRig(exterior,{firstPerson}))
+       frame.display=rigs.get(exterior).pose(frame.pose,frame).display
+      }else{
+       exterior.position.set(e.x,e.y,e.z)
+       exterior.rotation.z=Math.atan2(-e.move.x,e.move.y)
+      }
      }
     }else if(h&&!h.broken&&h.inflate===1&&h.kind==='pod'){
      const k=index.get(h.id)||0

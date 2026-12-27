@@ -10,6 +10,7 @@ import {footprint} from './supply.mjs'
 import {landedGuest} from './services.mjs'
 import {clamp} from './physics.mjs'
 import {slopeLimit} from './eva-physics.mjs'
+import {pacedStep,pacedTrail} from './eva-pace.mjs'
 
 export const metres=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 const overlaps=(a,b,r)=>Math.abs(a.x-b.x)<r&&Math.abs(a.y-b.y)<r
@@ -146,7 +147,7 @@ export function stumble(e,collision=false){
 export function walking(e){
  return e.phase==='outside'&&!e.fallen&&!e.task&&!!(e.route.length||e.move.x||e.move.y)
 }
-function track(e,x,y,d){
+function track(w,e,p,d){
  e.distance+=d
  if(e.unlimited)return
  if(e.auto==='return'){
@@ -154,6 +155,8 @@ function track(e,x,y,d){
   return
  }
  e.backtrack+=d
+ if(e.move.kind)return pacedTrail(w,e,p,stepSite)
+ const {x,y}=p
  const a=e.trail.at(-2),b=e.trail.at(-1)
  // Keep turns, including reversals. Straight segments do not require
  // thousands of identical breadcrumbs in the save.
@@ -162,7 +165,11 @@ function track(e,x,y,d){
  e.trail.push({x,y})
 }
 export function walkSuit(w,e,speed,fatigue,dt){
- const dest=e.route[0],dx=dest?dest.x-e.x:e.move.x,dy=dest?dest.y-e.y:e.move.y
+ if(e.move.kind)return pacedStep(w,e,speed,fatigue,dt,tryStep)
+ return tryStep(w,e,speed,fatigue,dt,e.move)
+}
+function tryStep(w,e,speed,fatigue,dt,move){
+ const dest=e.route[0],dx=dest?dest.x-e.x:move.x,dy=dest?dest.y-e.y:move.y
  const norm=Math.hypot(dx,dy)
  if(norm<1e-8){if(dest)e.route.shift();return ''}
  const horizontal=Math.min(speed*dt*(dest?1:Math.min(1,norm)),dest?norm:Infinity)
@@ -177,7 +184,7 @@ export function walkSuit(w,e,speed,fatigue,dt){
  }else if(!e.unlimited&&!p.ladder&&!e.ladder&&slope>slopeLimit(fatigue,e.suit.grit)){
   stumble(e);return 'grade'
  }
- track(e,p.x,p.y,Math.hypot(d,p.z-e.z))
+ track(w,e,p,Math.hypot(d,p.z-e.z))
  e.x=p.x;e.y=p.y;e.z=p.z;e.ladder=p.ladder
  if(dest&&metres(dest,e)<1e-7){
   e.route.shift()

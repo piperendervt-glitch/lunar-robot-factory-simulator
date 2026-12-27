@@ -673,7 +673,7 @@ export function remoteView(renderer,articulate){
    starting=true
    let session
    try{
-    session=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['layers']})
+    session=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['layers','bounded-floor']})
     xr.enabled=true
     xr.setReferenceSpaceType('local')
     xr.setFramebufferScaleFactor(.8)

@@ -129,6 +129,8 @@ flowchart LR
 | エネルギー | `energy` `reactor` `winter-plant` `line-grid` `switchboard` |
 | 輸送 | `supply` `services` `spaceport` `logistics` と `line-*`、`driver` と `driver-*` |
 | 人 | `crew` `habitat` `town` `safety` `eva` `residency`。`architecture` はコードの設計ではなく、月面の建物です |
+| [VR の歩行](walk86.md) | `vr-gait` `vr-room` `vr-arms`（姿勢から歩みを求める）、`vr-walk`（WebXR と命令）、`eva-pace`（目標点と速さ、帰路の記録）、`vr-walk-view`（視野の案内）、`vr-options` `vr-options.css`（設定） |
+| [宇宙服の体の動き](walk86.md#体の動き) | `vr-buttons`（握りと作業の判定）、`suit-motion`（表示位置の補間）、`suit-gait`（着地と足運び）、`suit-rig`（関節と布の変形）、`resident-view` `helmet`（外観と一人称）、`track-surface`（着地点の靴跡） |
 | リュウグウ | `ryugu`（遠征）、`ryugu-world`（表面）、その他の `ryugu-*` |
 | 通信と地球からの操作 | `radio` `teleop` `predict` `remote-*` |
 | プレイヤーの手助け | `easy` と `easy-*`（おまかせ）、`advice` `control-room` `control-voice` |

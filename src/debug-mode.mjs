@@ -9,9 +9,10 @@ import {debugLabels} from './debug-keyboard.mjs'
 import {debugView,screenshot} from './debug-view.mjs'
 import {makeTag} from './debug-target.mjs'
 import {destinations,warpDestination} from './debug-destinations.mjs'
+import {chooseWalk,walkOptions} from './vr-options.mjs'
 
 const escape=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
-const button=(key,text,css='')=>'<button type="button" data-debug="'+key+'" class="'+css+'">'+escape(text)+'</button>'
+const button=(key,text,css='',off=false)=>'<button type="button" data-debug="'+key+'" class="'+css+'"'+(off?' disabled':'')+'>'+escape(text)+'</button>'
 
 // A slot or file name can be reused for an unrelated mission. Compare the
 // starting copy once, before the first tick, without altering the save.
@@ -74,6 +75,7 @@ export function debugMode({ja,D,stage,u,readSlot,start,exit,stop}){
    '<option value="saved" '+(readSlot().world?'':'disabled')+'>'+mission+'</option>'+
    '<option value="file">'+D('Save file','保存ファイル')+'</option></select></label>'+
    '<label>'+D('Or choose a save','保存ファイルから開く')+' (.json / .json.gz)<input type="file" accept=".json,.gz" name="file"></label>'+
+   walkOptions({D,button})+
    '<div class="flex wrap">'+button('start',D('Walk on this screen','この画面で歩く'),'hot')+
    button('startVR',D('Enter in VR','VR で入る'))+button('list',listTitle)+'</div>'+
    '<small>'+D('Quest Link · Start Link on the headset first. On screen, use WASD, drag to look and click to tag.',
@@ -309,6 +311,7 @@ export function debugMode({ja,D,stage,u,readSlot,start,exit,stop}){
  root.onclick=async e=>{
   const key=e.target.closest('button')?.dataset.debug
   if(!key||busy||entering||stage.xr||transit)return
+  if(key.startsWith('vrWalk:')){chooseWalk(key);get('.vrWalk').outerHTML=walkOptions({D,button});return}
   if(/^place\d+$/.test(key))return visit(places[Number(key.slice(5))])
   const uid=e.target.closest('article')?.dataset.uid
   const tag=uid?store.tags().find(t=>t.uid===uid):draft

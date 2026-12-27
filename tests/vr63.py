@@ -20,6 +20,7 @@ args.add_argument('--out', default='logs/vr63')
 args.add_argument('--size', default='640x684')
 args.add_argument('--picture', default='smooth')
 args.add_argument('--timing', action='store_true')
+args.add_argument('--walk', action='store_true', help='Use --timing --html play/qa.html to time walking input and camera work')
 args.add_argument('--secs', type=float, default=13)
 args.add_argument('--rate', type=float, default=0)
 args.add_argument('--layers', action='store_true')
@@ -40,9 +41,23 @@ TIMING = """async secs=>{
  const S=fakeHeadset,wait=ms=>new Promise(r=>setTimeout(r,ms)),log=S.log=[]
  const q=(a,f)=>+[...a].sort((x,y)=>x-y)[Math.min(a.length-1,Math.floor(a.length*f))].toFixed(1)
  S.pose=t=>({yaw:1.4*Math.sin(.5*t),pitch:.12*Math.sin(1.1*t),x:.03*Math.sin(t),y:.02*Math.sin(1.7*t),z:0})
+ const costs=[]
+ if(S.walk){
+  S.hands()
+  const sway=S.pose
+  S.pose=t=>{
+   const v=lab.u.helmet.tracking,p=sway(t)
+   if(v&&log.length)costs.push(v.cpu)
+   for(const [i,h] of S.session.inputSources.entries()){
+    const x=(i?1:-1)*.22,z=(i?1:-1)*.2*Math.sin(2*Math.PI*.9*t)-.25
+    Object.assign(h.gripSpace.pose,{x:p.x+x,y:p.y-.4,z:p.z+z})
+   }
+   return p
+  }
+ }
  while(log.length<4)await wait(5)
  const entering=log.slice(1,4).map((a,i)=>Math.round(a[0]-log[i][0]))
- await wait(3000);log.length=0
+ await wait(3000);log.length=0;costs.length=0
  await wait(1000*secs)
  const frames=log.slice(1).map((a,i)=>({ms:a[0]-log[i][0],yaw:log[i][1],cpu:log[i][2]})),gaps=frames.map(f=>f.ms),gl=S.gl
  // Where the wearer looks, left to right: middle frame, slowest twentieth, and the page's own part.
@@ -52,10 +67,14 @@ TIMING = """async secs=>{
  })
  S.log=null
  return {fps:+(1000*gaps.length/(log.at(-1)[0]-log[0][0])).toFixed(1),p50:q(gaps,.5),p95:q(gaps,.95),max:q(gaps,1),over:+(100*gaps.filter(x=>x>(S.rate?1500/S.rate:13.9)).length/gaps.length).toFixed(1),looks,entering,
+  ...(S.walk?{walkMeanMs:costs.reduce((x,y)=>x+y,0)/costs.length,walkFrames:costs.length}:{}),
   eye:[S.layer.w,S.layer.h],gpu:gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL)}}"""
 
 def timing(page):
     page.locator('.vrState.on').wait_for()
+    if opt.walk:
+        page.evaluate('fakeHeadset.walk=true')
+        page.locator('[data-key="vrWalk:arms"]').click()
     # Twice: the first minute also holds the browser's own warming up.
     for picture in ('smooth', 'fine') * 2:
         page.evaluate("k=>document.querySelector(`[data-key=\"vrDemo:${k}\"]`).click()", picture)

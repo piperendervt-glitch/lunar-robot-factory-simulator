@@ -190,6 +190,7 @@ const attr=(k,sel)=>k===sel?'sel':''
 import {loadMission,writeMission,storeMission,matchesSave,storageTight} from './save.mjs'
 import {starts,trials,arrivals,startWorld} from './starts/index.mjs'
 import {vrCard,headsetPictures} from './vr-demo.mjs'
+import {loadWalk,chooseWalk,walkOptions,modeName} from './vr-options.mjs'
 import {excursionDesk} from './future-ui.mjs'
 import {debugMode} from './debug-mode.mjs'
 import {suitBreath,breathModes,breathHint} from './breath.mjs'
@@ -229,6 +230,7 @@ const write=(k,d)=>{
   return true
  }catch{return false}
 }
+loadWalk(read,write)
 const logs=[],series=[],plan=[],historyStack=[]
 let bindings={...defaults,...read('bindings',{})},slots=read('slots',defaultBar.slice())
 let slotDesigns=read('slotDesigns',[]),catalogFilter='all',catalogQuery=''
@@ -1950,6 +1952,9 @@ function contents(k){
  }else if(k==='vrDemo'){
   title=D('Walk on the Moon in VR','VR体験：月面を歩く')
   s=vrCard(widget(),vrDemo,breath.state)
+ }else if(k==='vrWalk'){
+  title=D('Spacewalk','船外活動')
+  s=walkOptions(widget())
  }else if(k==='menu'){
   title=D('Mission paused','一時停止')
   s=pauseMenu(widget(),!!readSlot().world,inFlight(),unsaved(),trialRun)+storageWarning()
@@ -2598,6 +2603,7 @@ function drawFrame(dt,prepare=false){
  u.remote=remotePacket()
  // Pass no simulation object through the remote render path.
  if(prepare)return stage.prepareGraphics(u.remote?null:displayWorld(),u)
+ u.walkFraction=fraction
  const projection=stage.draw(u.remote?null:displayWorld(),u,dt)
  flightSubmitted()
  lastProjection=projection
@@ -2740,23 +2746,36 @@ function addVertex(p){
  readout()
 }
 function groupHelmet(v){
- return '<div class="residentActions">'+button('xr','VR')+button('comfort:stereo',D('Stereo','両眼'),v.stereo?'sel':'')+
+ return '<div class="residentActions">'+button('xr','VR')+button('vrWalk',D('Walk in VR · ','VR の歩き方・')+modeName(ja))+
+  button('comfort:stereo',D('Stereo','両眼'),v.stereo?'sel':'')+
   button('comfort:step',v.step?D('Stepped','段階表示'):D('Smooth','滑らか'))+
   button('comfort:stable',D('Stable view','揺れ軽減'),v.stable?'sel':'')+
   button('breath:next',D('Breath: ','息：')+{mic:D('microphone','マイク'),auto:D('automatic','自動'),off:D('none','なし')}[breath.state.mode])+
   button('clean',D('Hide HUD','表示を消す'))+button('resetCam',D('Leave view','視点終了'))+'</div>'
 }
+import {sampleWalk,finishWalk,walkOrder} from './vr-walk.mjs'
 function releaseWalk(){
- if(world?.crew?.eva?.phase==='outside'&&u.helmet?.moving)command(w,'eva',['move',{x:0,y:0}])
+ const e=world?.crew?.eva
+ if(e?.phase==='outside'&&u.helmet?.moving&&!e.task&&!e.auto)command(w,'eva',['move',{x:0,y:0}])
  if(u.helmet)u.helmet.moving=''
 }
-function walkInput(){
+function walkInput(ticks){
  const v=u.helmet
  if(developer?.blocked)return releaseWalk()
  if(!v||world.crew?.eva?.phase!=='outside')return
  const held=(a,b)=>Number(!!(keys[a]||keys[b]))
  const x=held('KeyD','ArrowRight')-held('KeyA','ArrowLeft')+(stage.xr?v.across||0:0)
  const y=held('KeyW','ArrowUp')-held('KeyS','ArrowDown')+(stage.xr?v.forward||0:0)
+ if(stage.xr&&v.tracking){
+  const order=!x&&!y&&walkOrder(v,world.crew.eva,u.az,ticks,fraction)
+  if(!order)v.tracking.metres=0
+  v.tracking.follow=order?.[0]==='walk'
+  if(v.gait?.freeze)return releaseWalk()
+  if(order){
+   if(!command(w,'eva',order))v.moving=order[0]
+   return
+  }
+ }
  if(!x&&!y){releaseWalk();return}
  if(developer)developer.replay=null
  const angle=u.az+(stage.xr?v.yaw||0:0),norm=Math.max(1,Math.hypot(x,y))
@@ -2960,6 +2979,8 @@ function carryOut(key){
  if((!w||inFlight())&&key==='back')return back()
  if(!w&&!/^(lang|graphics|gPreset:|textSize:|full)/.test(key))return
  if(key.startsWith('vrDemo:'))return vrDemoAction(key.slice(7))
+ if(key==='vrWalk')return dialog('vrWalk')
+ if(key.startsWith('vrWalk:')){chooseWalk(key);return dialog(modal)}
  if(key.startsWith('breath:'))return chooseBreath(key.slice(7))
  if(key==='seedHelp'){seedHidden=!seedHidden;write('seedHidden',seedHidden);return dialog('production')}
  if(key.startsWith('seedWhere:'))return showSeed(key.slice(10))
@@ -4580,7 +4601,11 @@ function steeringAxes(){
 }
 function controls(ticks,budget){
  ticks=warpTicks(ticks,world.t,warpEnd,stopOff.ryuguTime)
- if(u.helmet)walkInput()
+ if(u.helmet){
+  const s=__QA__&&stage.xr&&u.helmet.tracking,start=s&&performance.now()
+  walkInput(ticks)
+  if(s)s.cpu+=performance.now()-start
+ }
  if(world.teleop.active){
   samplePilot()
   return {ticks,steer:[0,0],speed,off:stopOff,budget}
@@ -4722,7 +4747,7 @@ function play(dt,sync=false){
 }
 // One display frame: play() asks for the ticks that are due, usually in the
 // worker, and drawFrame() shows the latest world that came back.
-function loop(now){
+function loop(now,frame){
  developer?.watch()
  watchVRDemo()
  // A headset that was laid down sends no frames. Do not make up for them.
@@ -4755,11 +4780,13 @@ function loop(now){
   if(!stage.setAnimationLoop)requestAnimationFrame(loop)
   return
  }
+ if(stage.xr&&u.helmet)sampleWalk(u,w,frame,stage.xrSpace,now)
  if(u.intro<9&&!document.hidden&&!modal&&!preparingFlight){
   // A shader compile or a restored tab must not skip an entire shot.
   showFilm(filmTime+Math.min(dt,.25))
  }
  else play(dt)
+ if(stage.xr&&u.helmet)finishWalk(u,w,fraction)
  breathe(dt)
  if(now-soundTime>90){
   sound.update(inFlight()?'flight':'surface',w,u.mode==='drive'||u.mode==='build',document.hidden||paused||held()||preparingFlight,
