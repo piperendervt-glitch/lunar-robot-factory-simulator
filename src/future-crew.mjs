@@ -47,7 +47,8 @@ function crossing(p,along,side){
  // Walk in file, three steps apart, through the gap between the
  // digger's drum shadow and the edge of the departures board.
  const offset=along-(side<0?3*pace.length:0)
- return [p.x+offset*uEast,p.y+1.2+offset*uNorth]
+ // Keep the turn and the tool case clear of both passing shuttles.
+ return [p.x-1.8+offset*uEast,p.y+1.5+offset*uNorth]
 }
 export function walkingPath(plan){
  return {step:pace.length,count:steps,track,u:uEast,v:uNorth,

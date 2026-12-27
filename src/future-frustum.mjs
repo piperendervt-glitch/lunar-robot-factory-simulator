@@ -1,5 +1,30 @@
 import {BufferAttribute,DynamicDrawUsage,Frustum,Matrix4} from 'three'
 
+// The two vehicles are 18 m apart. When the Sun is across the road,
+// the lead wheel falls just outside the 32 m contact shadow window.
+// Move only its orthographic crop, keeping the world sample lattice
+// unchanged. Both 4.4 x 2.64 m hulls then fit within the inner 84%.
+export function convoyCrop(shadow,sun,eye,lead,az,alt){
+ const dx=lead.x-eye.x,dy=lead.y-eye.y,distance=Math.hypot(dx,dy)
+ if(distance>=28||distance<10.5)return 0
+ const across=(dy*sun.x-dx*sun.y)/Math.hypot(sun.x,sun.y)
+ const shift=Math.min(8.5,Math.abs(across)-10.5)
+ if(shift<=0)return 0
+ const ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t)
+ // Ease back to a centred crop when looking sideways or back, and
+ // when the lead is too far away to fit the same shadow window.
+ const front=(dy*Math.cos(az)-dx*Math.sin(az))*Math.cos(alt)/distance
+ const weight=ease((front-.25)/.5)*ease((28-distance)/8)
+ const step=32/shadow.mapSize.x
+ const x=Math.round(Math.sign(across)*shift*weight/step)*step
+ if(x){
+  const c=shadow.camera
+  c.left=x-16;c.right=x+16
+  c.updateProjectionMatrix()
+ }
+ return x
+}
+
 // The tour grid moves only by translation in x,y. Its heights change
 // with the tracks, so eliminate z from the camera half-spaces instead
 // of culling against yesterday's heights. If p.z < 0 < q.z, the sum

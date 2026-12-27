@@ -2,7 +2,7 @@
 // Mass in tonnes, power in kW, energy in MWh, length in metres.
 import {inventory} from './future-flight.mjs'
 import {domeSpec} from './future-dome-spec.mjs'
-import {workKW,hallKW,shedWatts} from './future-task-lights.mjs'
+import {workKW,hallKW,shedWatts,occupiedKW} from './future-task-lights.mjs'
 import {inspectionKW} from './future-terraces.mjs'
 import {lockLightKW} from './future-hatch-spec.mjs'
 import {glazing} from './future-glazing.mjs'
@@ -262,7 +262,7 @@ export function bill(p){
  const docks=(p.terraces||[]).reduce((n,q)=>n+(q.tier===1?q.width/6:0),0)
  const signs=PI*4800*panels/100000+docks*(PI*500*1.96*.69/100000-.01)
  const bays=(p.terraces||[]).filter(q=>q.hangar).length*(5*shedWatts/1000-2)
- const lights=workKW+hallKW+bays+4.631+2.9+384+9.12+2.877+signs+inspectionKW(p.terraces)
+ const lights=workKW+hallKW+bays+4.631+2.9+384+9.12+2.877+signs+inspectionKW(p.terraces)+occupiedKW(p)
  const average=p.towers.length*towerKW,demand=operation+lights
  const peak=demand+(p.domes?.length||0)*(domeSpec.peakKW-domeSpec.loadKW)
  const power={operation,lights,average,demand,margin:average-demand,peak,shortfall:max(0,peak-average)}

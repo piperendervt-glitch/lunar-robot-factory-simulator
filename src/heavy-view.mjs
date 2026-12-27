@@ -282,7 +282,7 @@ export function chassisPose(t,road,support){
  return {contacts,z,dx,dy,frame}
 }
 
-function rig({scene,metal,looseSoil,support,fixedDisplay,powder},id){
+function rig({scene,metal,looseSoil,support,fixedDisplay,powder,fieldFinish},id){
  const cache=new Map()
  const clods=looseSoil.clone()
  clods.onBeforeCompile=looseSoil.onBeforeCompile
@@ -315,6 +315,7 @@ function rig({scene,metal,looseSoil,support,fixedDisplay,powder},id){
    o.name='heavy-'+id+'-'+name
    o.castShadow=o.receiveShadow=true
    scene.add(o)
+   if(fieldFinish&&material===metal)fieldFinish(geometry,s,null,l)
    part={o,key,count:0}
    cache.set(name,part)
   }
@@ -325,7 +326,7 @@ function rig({scene,metal,looseSoil,support,fixedDisplay,powder},id){
    o.geometry=material===looseSoil||material===clods||material===lodged?soilGeometry(draw,s==='mouth'):pack(draw)
    part.key=key
   }
-  if(i===0&&material===metal&&l){
+  if(i===0&&material===metal&&l&&!fieldFinish){
    const {finish}=o.geometry.attributes
    // Reserve bit 6 for work-site receivers. Bits 0–4 retain the stock
    // identity used by the wear, finish and ray tracing passes.
@@ -419,11 +420,11 @@ function rig({scene,metal,looseSoil,support,fixedDisplay,powder},id){
     piece('support',shift(frame,a*spec.axle,b*1.11,0),()=>B(0,0,.426,.472,.396,.967,mobile.steel),metal,4)
    }else{
     hub.multiply(pitch(t.wheelAngle||0)).multiply(roll(-b*Math.PI/2))
-    piece('wheel',hub,()=>mobile.wheel(l),metal,4)
+    piece('wheel',hub,()=>mobile.wheel(l,!!fieldFinish&&l===2),metal,4)
    }
   }
   if(p<.415)return
-  piece('upper',frame,()=>mobile.upper(l))
+  piece('upper',frame,()=>mobile.upper(l,!!fieldFinish&&l===2))
   if(l&&t.ready&&!t.fault&&t.kwh>0&&t.kw>=.16){
    const powered=lampRequest(w.lights?.head??'linked',!!(t.v||t.spin||t.phase==='drive'),w.sun.vis)
    if(powered>0){
@@ -458,7 +459,7 @@ function rig({scene,metal,looseSoil,support,fixedDisplay,powder},id){
     angle=clamp(angle-need/(r*Math.cos(slope+angle)),-.544,.169)
    }
    const arm=hinge.clone().multiply(pitch(angle))
-   piece('arm',arm,()=>mobile.arm(l),metal,2)
+   piece('arm',arm,()=>mobile.arm(l,!!fieldFinish&&l===2),metal,2)
    piece('pins',end,()=>mobile.trunnion(l),metal,2)
    for(const y of both){
     const a=V(eye[0],y*eye[1],eye[2]+pivot[2]).applyMatrix4(end)
@@ -469,7 +470,7 @@ function rig({scene,metal,looseSoil,support,fixedDisplay,powder},id){
    if(p<(s>0?.695:.904))continue
    const axis=shift(arm,reach,0,-drop).multiply(pitch(-angle))
    const drum=axis.clone().multiply(pitch(t.drumAngle||0)).multiply(roll(-Math.PI/2))
-   piece('drum',drum,()=>mobile.drum(l),metal,2)
+   piece('drum',drum,()=>mobile.drum(l,!!fieldFinish&&l===2),metal,2)
    if(l&&t.load>0){
     const kg=Math.ceil(t.load/100)*100
     piece('load',axis,()=>fill(kg,l),looseSoil,2,kg)
@@ -518,7 +519,9 @@ function rig({scene,metal,looseSoil,support,fixedDisplay,powder},id){
  return {draw(w,t,cam,road,density,share,dust,rovers,lod=1){
   const plant=t.kind==='shop',p=t.ready?1:t.progress
   const d=Math.hypot(t.x-cam.x,t.y-cam.y,cam.z-road(t.x,t.y)-(plant?3.7:1.7))
-  l=density>=2&&d*lod<(plant?29:18)+(prior===2?3:0)?2:d*lod<(density?88:38)+(prior?7:0)?1:0
+  // A 48 mm tooth still spans 1.4 pixels at 32 m in a 1080p, 60°
+  // view. Match the other machines' close range during the excursion.
+  l=density>=2&&d*lod<(plant?29:fieldFinish?32:18)+(prior===2?3:0)?2:d*lod<(density?88:38)+(prior?7:0)?1:0
   // Only the tour opts in, for machines standing on immutable surveyed
   // ground. The game must continue to solve tyre and drum contacts.
   if(l===prior&&fixedDisplay?.(id))return

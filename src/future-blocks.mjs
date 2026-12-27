@@ -121,7 +121,7 @@ function chipped(form,kind){
  }
  return {position:new Float32Array(p),normal:new Float32Array(n),bed:new Int16Array(bed),color:new Float32Array(c)}
 }
-function prototype(kind,material){
+function prototype(kind,material,strip){
  const shape=shapes[kind]
  const form=chipped(stoneMesh([{trail:true,shape,turn:0,x:0,y:0,z:0,d:1,near:60,long:1,
   flat:.55,sunk:.37+.035*(kind%4),tone:(kind%5)/4,lean:.34*Math.sin(kind*7),roll:.28*Math.cos(kind*5)}]),kind)
@@ -142,18 +142,35 @@ function prototype(kind,material){
  // The foot intersects the rock. Its biased receiver can still be
  // inside the fracture, ahead of the exit face. Record the entry
  // surface without changing the shared fines and gravel material.
- let side
+ const box=g.boundingBox,height=box.max.z
+ const extent=axis=>max(abs(box.min[axis]),abs(box.max[axis]))
+ // D <= 0.72 m, aspect <= 1, protrusion <= 0.145 m. The axes
+ // are orthonormal, so this bounds even the tilted buried corners.
+ const radius=Math.hypot(.72*extent('x'),.72*extent('y'),.145*extent('z')/height)
+ const batch={mesh,height,faces:g.attributes.position.count/3,reach:16+1+radius+.01,inside:0}
+ let side,full
  mesh.onBeforeShadow=(renderer,object,camera,light,geometry,depth)=>{
   side=depth.side
   depth.side=T.FrontSide
+  full=mesh.count
+  // The near map is 32 m wide. Only use the compact prefix when
+  // the light's horizontal axis and crop match the partition. A
+  // raised camera can move this crop away from the eye.
+  if(light?.isOrthographicCamera&&abs(light.right-light.left-32)<1e-6){
+   const e=light.matrixWorld.elements
+   if(abs(e[0]-strip.u)<1e-7&&abs(e[1]-strip.v)<1e-7&&abs(e[2])<1e-7&&
+      abs((e[12]-strip.x)*strip.u+(e[13]-strip.y)*strip.v+.5*(light.left+light.right))<=1)
+    mesh.count=batch.inside
+  }
  }
  mesh.onAfterShadow=(renderer,object,camera,light,geometry,depth)=>{
   depth.side=side
+  mesh.count=full
  }
  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
  mesh.boundingSphere=new T.Sphere()
  mesh.count=0
- return {mesh,height:g.boundingBox.max.z,faces:g.attributes.position.count/3}
+ return batch
 }
 
 // Ballistic fines intercepted by a block collect on its sheltered
@@ -186,7 +203,9 @@ function leeFoot(material){
 // terrain changes the support planes, while a head turn changes none.
 export function brokenBlocks(scene,ground,sun,plan){
  const origin=ground.origin.value
- const batches=shapes.map((_,i)=>prototype(i,ground.stoneMaterial))
+ const horizontal=Math.hypot(sun.x,sun.y)
+ const strip={u:-sun.y/horizontal,v:sun.x/horizontal,x:0,y:0}
+ const batches=shapes.map((_,i)=>prototype(i,ground.stoneMaterial,strip))
  const height=blockHeights(ground.terrain.geometry,origin)
  const tiles=new Map()
  const root=new T.Group()
@@ -196,7 +215,7 @@ export function brokenBlocks(scene,ground,sun,plan){
  for(const {mesh} of batches)root.add(mesh)
  scene.add(root)
  let ox,oy,px=Infinity,py=Infinity,contact=0
- return eye=>{
+ return (eye,crop=0)=>{
   const x=eye.x,y=eye.y
   const moved=origin.x!==ox||origin.y!==oy
   if(!moved&&(px-x)**2+(py-y)**2<.045**2)return
@@ -209,6 +228,8 @@ export function brokenBlocks(scene,ground,sun,plan){
   const cx=floor(x/step),cy=floor(y/step)
   for(const [k,tile] of tiles)if(abs(tile.i-cx)>7||abs(tile.j-cy)>7)tiles.delete(k)
   for(const mesh of root.children)mesh.count=0
+  strip.x=x+strip.u*crop;strip.y=y+strip.v*crop
+  for(const b of batches)b.inside=0
   let count=0,low=Infinity,high=-Infinity
   for(let i=cx-5;i<=cx+5;i++)for(let j=cy-5;j<=cy+5;j++){
    const dx=max(0,abs(x-(i+.5)*step)-6),dy=max(0,abs(y-(j+.5)*step)-6)
@@ -234,7 +255,12 @@ export function brokenBlocks(scene,ground,sun,plan){
      p.axes=[ax,ay,az,ny*az-nz*ay,nz*ax-nx*az,nx*ay-ny*ax,nx,ny,nz]
     }
     const scale=1-T.MathUtils.smoothstep(sqrt(r2),48,reach)
-    const a=mesh.instanceMatrix.array,k=mesh.count++*16,w=p.d*scale,l=w*p.aspect,h=p.h*scale/b.height
+    // Fill from both ends without dropping a single candidate. The
+    // far map and colour pass use every instance in the batch.
+    const across=abs((p.x-strip.x)*strip.u+(p.y-strip.y)*strip.v)
+    const slot=across<=b.reach?b.inside++:mesh.instanceMatrix.count-1-(mesh.count-b.inside)
+    mesh.count++
+    const a=mesh.instanceMatrix.array,k=slot*16,w=p.d*scale,l=w*p.aspect,h=p.h*scale/b.height
     for(let q=0;q<3;q++){
      a[k+q]=p.axes[q]*w
      a[k+4+q]=p.axes[3+q]*l
@@ -257,6 +283,10 @@ export function brokenBlocks(scene,ground,sun,plan){
      count+=12
     }
    }
+  }
+  for(const {mesh,inside} of batches){
+   const outside=mesh.count-inside
+   if(outside)mesh.instanceMatrix.array.copyWithin(inside*16,(mesh.instanceMatrix.count-outside)*16)
   }
   for(const mesh of root.children){
    mesh.visible=!!mesh.count

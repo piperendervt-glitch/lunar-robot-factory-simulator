@@ -72,6 +72,19 @@ export const worksLamps=sources(false),hallLamps=sources(true)
 // The five 600 W heads in each handling bay replace a 2 kW circuit.
 export const shedWatts=600
 export const efficiency=150000 // lm/kW
+// Separate circuits in occupied ends and the existing observation
+// cabins only. Each window sees part of one work light through the
+// baffle, a diffuser and the coated pressure pane.
+export const roomOptics={
+ window:{watts:90,share:.32,w:1.02,h:.54},
+ entry:{watts:12,share:.48,w:.34,h:.12}
+}
+export const paneCd=({watts,share,w,h})=>watts*efficiency*.001*share/(Math.PI*w*h)
+export const cabin=q=>q.tier>1&&!q.hangar&&q.height>=16
+export function occupiedKW(p){
+ const rooms=(p.homes||[]).filter(q=>!q.building).length+(p.terraces||[]).filter(cabin).length
+ return rooms*(6*roomOptics.window.watts+roomOptics.entry.watts)/1000
+}
 // Seven projectors on cantilever arms outside the hall. The sign is
 // beyond the volume's near plane, so evaluate their lobes on the enamel.
 export const hallSignLamps=Array.from({length:7},(_,i)=>[2*(i-3),-4.10,13.20,0,1,1,.64,5])

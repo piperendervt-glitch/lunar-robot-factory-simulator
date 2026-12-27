@@ -1,11 +1,10 @@
 // Tube axis is local Z, local Y points to the roof even on a stepped run.
 import * as T from 'three'
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import {box as B,cyl as C,rod as R,group,tilt,along,lathe} from './mesh.mjs'
+import {box as B,cyl as C,rod as R,group,tilt,along,lathe,sheet} from './mesh.mjs'
 import {beam,both,steel,rim,dark,seal,white,safety,edge,alloy} from './heavy-geometry.mjs'
 import {SENSOR} from './exposure.mjs'
 import {welding} from './future-weld.mjs'
-import {beacons} from './future-depot.mjs'
 import {solarBox} from './future-batches.mjs'
 import {lunarSky} from './future-sky.mjs'
 const {PI,cos,sin}=Math
@@ -119,6 +118,41 @@ function legs(plan){
   })
  })
 }
+// The two reflectors share a circuit. Model the view into the shielded
+// optic by a cosine-power lobe (half intensity at 19 degrees). The last
+// cosine is already in the solid angle of the emitting rectangle.
+export const headOptic={width:.26,height:.18,n:12,scatter:.0015,sigma:.116}
+export const headIntensity=watts=>watts*150*.5*(headOptic.n+1)/(2*PI)
+function headGlass(heightOfMast){
+ const {width,height,n,scatter,sigma}=headOptic
+ const tint=new T.Color(0xfffaf3)
+ const y=.2126*tint.r+.7152*tint.g+.0722*tint.b
+ return new T.ShaderMaterial({
+  uniforms:{source:{value:tint.multiplyScalar(SENSOR*headIntensity(30000)/(136000*y))}},
+  vertexShader:`varying vec2 lens;varying vec3 flux;uniform vec3 source;
+   void main(){
+    mat4 m=modelViewMatrix*instanceMatrix;
+    vec4 p=m*vec4(position,1.);
+    vec3 d=normalize(-p.xyz);
+    float mu=max(0.,dot(d,mat3(m)*normal));
+    flux=instanceColor*source*pow(mu,${(n-1).toFixed(1)});
+    vec3 q=position;
+    float u=dot(q.xy,vec2(cos(.41),sin(.41)));
+    lens=vec2(u-sign(u)*1.25,(q.z-${(heightOfMast-.563-.245*sin(.79)).toFixed(7)})/cos(.79));
+    gl_Position=projectionMatrix*p;
+   }`,
+  fragmentShader:`varying vec2 lens;varying vec3 flux;
+   void main(){
+    vec2 hw=vec2(${width*.5},${height*.5});
+    vec2 pixel=max(vec2(.0001),fwidth(lens));
+    vec2 span=min(hw,lens+.5*pixel)-max(-hw,lens-.5*pixel);
+    vec2 coverage=max(vec2(0.),span/pixel);
+    // Flux scattered in the cover glass, a unit-area Gaussian in
+    // metres. No second camera-facing sprite or fixed pixel diameter.
+    float wing=${scatter/(2*PI*sigma*sigma)}*exp(-dot(lens,lens)/${2*sigma*sigma});
+    gl_FragColor=vec4(flux*(coverage.x*coverage.y*${(1-scatter)/(width*height)}+wing),1.);
+   }`})
+}
 function mast(h,lit,yaw){
  group([0,0,0],.41,()=>{
   if(!lit){
@@ -139,11 +173,14 @@ function mast(h,lit,yaw){
    }
   }
   for(const s of both)tilt([s*1.25,0,h-.563],.79,()=>{
-   if(lit)B(0,-.264,0,1.837,.106,.825,white)
+   if(lit)sheet([[[-.9185,-.245,-.4125],[.9185,-.245,-.4125]],
+    [[-.9185,-.245,.4125],[.9185,-.245,.4125]]],white)
    else{
     B(0,0,0,2.08,.369,1.082,steel)
     B(0,0,.573,2.18,.78,.084,edge)
     B(0,-.187,0,1.987,.061,.955,seal)
+    for(const end of both)B(end*.956,-.39,0,.07,.36,.96,edge)
+    for(const x of [-.67,-.36,.36,.67])B(x,-.302,0,.031,.164,.84,dark)
    }
   })
  })
@@ -205,12 +242,9 @@ export function concourse(plan,kit){
   color.setXYZ(i,.91*f,.967*f,f)
   finish.setY(i,11)
  }
- attach(root,masts(true),'lenses',0xfffaf3,6.4)
- for(const watts of new Set(plan.lamps.map(q=>q.watts)))
-  beacons(root,plan.lamps.filter(q=>q.watts===watts).flatMap(q=>both.map(s=>{
-  const a=bearing(q),x=s*1.13+.25,y=s*.49-.53
-  return [q.x+x*cos(a)-y*sin(a),q.y+x*sin(a)+y*cos(a),q.z+q.height-.87]
-  })),0xfffdfa,14).multiplyScalar(9*watts/30000)
+ const lenses=attach(root,masts(true),'lenses')
+ lenses.material=headGlass(plan.lamps[0].height)
+ lenses.castShadow=lenses.receiveShadow=false
  return {root,update(eye,frame,g,lod=1){
   service(eye,frame)
   for(const item of bank){

@@ -3,12 +3,40 @@
 // by the fast ballistic trajectories, not by the view direction.
 import * as T from 'three'
 import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js'
-import {MOON,SUN_RADIUS,clamp} from './physics.mjs'
+import {MOON,SOIL,SUN_RADIUS,clamp} from './physics.mjs'
 import {speed} from './future-ride.mjs'
+import {plan} from './future-plan.mjs'
+import {fillFactor} from './future-dust.mjs'
 import {SENSOR} from './exposure.mjs'
 import {grainShadow} from './grain-shadow.mjs'
 
 const smooth=x=>clamp(x)**2*(3-2*clamp(x))
+// A second, low spray comes from the fines caught in the wire wheel.
+// Release at the trailing edge, 30 cm aft of the contact. After hitting
+// a wire, assume a grain retains about a third of the rim velocity in
+// the axle frame. In the ground frame it still travels FORWARDS.
+const offset=.30,radius=plan.car.radius,arm=Math.sqrt(radius**2-offset**2)
+const frequency=12,slots=24,perSlot=2*plan.car.wheels.length
+// Equivalent loose layer 8 micrometres, solid grains of radius 25 um,
+// density 3,000 kg/m³. Area per kg = pi r² / (4 pi r³ rho / 3).
+const section=plan.car.tread*8e-6*SOIL.rho*3/(4*25e-6*3000)
+// The fine coating released from a wire scatters as isolated particles.
+// Invert the two-stream diffuse reflectance of a semi-infinite layer:
+// R=(1-sqrt(1-w))/(1+sqrt(1-w)). The distant, mixed-size banks retain
+// their existing effective reflectance and angular distribution.
+export const singleGrain=r=>4*r/(1+r)**2
+const diffuse=[.132,.130,.126],forward=[.172,.116,.088]
+export function meshRelease(q,v,pitch,roll,retained=.32){
+ const forward=v*(1-retained*arm/radius),out=q.side*.155*v
+ const grade=Math.tan(pitch)
+ return {
+  x:q.x-offset*q.c,y:q.y-offset*q.s,z:q.z+radius-arm-offset*grade,
+  vx:forward*q.c-out*q.s,vy:forward*q.s+out*q.c,
+  vz:v*retained*offset/radius+forward*grade+out*Math.tan(roll),
+  area:section*v*fillFactor(q)/frequency
+ }
+}
+
 // Irregular banks of fines along the route. Both vehicles encounter
 // the same material even after a seek or a change of frame rate.
 export function fineBank(s){
@@ -207,8 +235,13 @@ const fragment=grainShadow+`
    if(nearWeight>0.){
     // Packets from the mesh spread farther along the track than
     // vertically. They share the same expanding velocity frame.
-    float strand=field(vec3(r.xy*vec2(3.,7.),(r.z+.16*r.x)*32.)+dir.w);
-    clump=mix(clump,(.58+.42*clump)*(.6+.8*strand),nearWeight);
+    // Repartition each pair of neighbouring strands with complementary
+    // weights. Half a texture period over, the difference reverses sign,
+    // so the mean stays one. Coordinates travel with the expanding spray.
+    vec3 filament=vec3(r.xy*vec2(3.,7.),(r.z+.16*r.x)*32.)+dir.w;
+    float contrast=field(filament)-field(filament+32.);
+    float strand=1.+clamp(contrast/.17,-1.,1.);
+    clump=mix(clump,(.58+.42*clump)*strand,nearWeight);
    }
   }
   // Sample light and abundance together. A shadow crossing a single
@@ -219,7 +252,15 @@ const fragment=grainShadow+`
    vec3 p=cameraPosition+ray*t;
    vec3 d=(a+b*t)*ball.xyz;
    float rho;
-   if(ball.w<0.){
+   if(ball.w< -2.){
+    // Sunlit, optically unresolved mesh fines. Sample the occluder
+    // at the particle, even when the tyre or the ground behind it
+    // is in shadow. Lose the visible fan smoothly in the umbra.
+    vec3 tip=a+b*t;
+    float localFill=field(tip*vec3(2.,3.,2.)+dir.w);
+    sum+=vec2(grainSun(p)*(.35+.65*localFill));
+    continue;
+   }else if(ball.w<0.){
     d.x+=dir.z;
     rho=.17*(.6+.8*field(d*vec3(1.2,1.6,1.9)))*w;
    }else{
@@ -232,7 +273,16 @@ const fragment=grainShadow+`
   // The forward lobe is warmer than the wide-angle mineral return.
   const float g=.66;
   float lobe=(1.-g*g)*pow(1.+g*g-2.*g*dot(ray,beam),-1.5);
-  vec3 albedo=.68*vec3(.132,.130,.126)+.32*vec3(.172,.116,.088)*lobe;
+  vec3 albedo;
+  if(ball.w< -2.){
+   // The 25 um grains are large compared with visible wavelengths.
+   // Integrate their diffuse component over the visible sunlit cap of
+   // a Lambert sphere. Its phase integral over mu is 3 pi / 4, hence
+   // 8/(3 pi) for unit mean over 4 pi. Keep the forward lobe separate.
+   float mu=clamp(dot(ray,beam),-1.,1.);
+   float phase=${8/(3*Math.PI)}*(sqrt(1.-mu*mu)-mu*acos(mu));
+   albedo=.68*vec3(${diffuse.map(singleGrain)})*phase+.32*vec3(${forward.map(singleGrain)})*lobe;
+  }else albedo=.68*vec3(${diffuse})+.32*vec3(${forward})*lobe;
   gl_FragColor=vec4(albedo*(${SENSOR/(4*Math.PI)}*sum.x),sum.y);
  }`
 
@@ -244,7 +294,7 @@ export function scattering(sun,grains){
  function field(key){
   // 33 time slots per vehicle, two launch directions per speed
   // group and two additional low plumes for the latest five slots.
-  const a=new T.InstancedBufferAttribute(new Float32Array((33*sprayBands.length+5)*2*2*4),4)
+  const a=new T.InstancedBufferAttribute(new Float32Array(((33*sprayBands.length+5)*4+slots*perSlot)*4),4)
   g.setAttribute(key,a.setUsage(T.DynamicDrawUsage))
   return a
  }
@@ -275,9 +325,28 @@ export function scattering(sun,grains){
     gl_FragColor=vec4(a.rgb*(t/max(1.e-8,a.a)),t);
    }`
  }))
- const history=Array(66),last=[null,null]
- let n=0
+ const history=Array(66),last=[null,null],meshHistory=Array(slots*perSlot)
+ let n=0,skyCount=0,now,vehicles
  function launch(tick,time,origins,s){
+  now=time
+  vehicles=s
+  if(tick%2===0){
+   // Register the four actual tyre contacts, including the steering
+   // angle and each wheel's own suspension stroke, at 12 Hz.
+   const start=perSlot*((tick/2%slots+slots)%slots)
+   meshHistory.fill(null,start,start+perSlot)
+   let j=start
+   for(const owner of ['car','lead']){
+    const body=s?.[owner]
+    if(!body?.v||!body.wheels)continue
+    for(const [index,q] of body.wheels.entries()){
+     if(body.s<plan.airlock.length&&q.x-offset*q.c<=plan.airlock.x+plan.airlock.length/2)continue
+     const phase=body.s*32/radius+q.side
+     const drop=meshRelease(q,body.v,body.pitch,body.roll,.32+.02*Math.sin(phase))
+     meshHistory[j++]=Object.assign(drop,{time,c:q.c,s:q.s,seed:phase%64,owner,index})
+    }
+   }
+  }
   if(tick%6)return
   // One launch per axle per quarter second, covering a 1.04 m
   // section of tread travel at cruising speed. Independent of LOD.
@@ -347,6 +416,39 @@ export function scattering(sun,grains){
     n++
    }
   }
+  skyCount=n
+  for(const q of meshHistory){
+   if(!q)continue
+   const age=t-q.time
+   if(age<=0||age>=slots/frequency)continue
+   const x=q.x+age*q.vx,y=q.y+age*q.vy,z=q.z+age*(q.vz-.5*MOON.g*age)
+   const car=vehicles[q.owner],wheel=car.wheels[q.index]
+   const behind=(wheel.x-x)*wheel.c+(wheel.y-y)*wheel.s+(t-now)*car.v
+   if(behind<=offset||behind>=2)continue
+   // Fixed ground under a fixed launch path. Cache each crossing of
+   // a quarter-second interval, including the end beyond the next tick.
+   const step=Math.floor(4*age)
+   if(step!==q.step){
+    const bed=i=>ground(q.x+q.vx*i/4,q.y+q.vy*i/4)
+    q.low=step===q.step+1?q.high:bed(step)
+    q.high=bed(step+1)
+    q.step=step
+   }
+   const above=z-(q.low+(q.high-q.low)*(4*age-step))
+   // Velocity dispersion grows the packet in three axes. Reduce its
+   // surviving fraction as the lower trajectories meet the actual grade.
+   const a=.105+.10*age,b=plan.car.tread/2+.40*age,h=.024+.30*age
+   // The broad, older stream is already represented by the loose-bank
+   // spray. Only resolve the compact fan within the first two metres.
+   // Trim at its limits without concentrating the cut-off material.
+   const reach=Math.min(a,behind-offset,2-behind),rise=Math.min(h,.49-above)
+   const mass=q.area*smooth(age*frequency)*smooth((above+h)/(2*h))
+   if(mass<=0||rise<=0)continue
+   centre.setXYZW(n,x,y,z,mass*21/(8*Math.PI*a*b*h))
+   axes.setXYZW(n,reach,b,rise,-2-age)
+   heading.setXYZW(n,q.c,q.s,0,q.seed)
+   n++
+  }
   g.instanceCount=n
   if(n)centre.needsUpdate=axes.needsUpdate=heading.needsUpdate=true
  }
@@ -370,7 +472,7 @@ export function scattering(sun,grains){
     // Keep a fixed sampling lattice in light space. A distant camera
     // can look outside the detailed window and has no near dust.
     q.x=Math.round(q.x/pitch.value.x)*pitch.value.x
-    if(Math.abs(q.x-.5)<.18&&Math.abs(q.y-.5)<.15)for(let i=0;i<n;i++){
+    if(Math.abs(q.x-.5)<.18&&Math.abs(q.y-.5)<.15)for(let i=0;i<skyCount;i++){
      const d=Math.hypot(centre.getX(i)-camera.position.x,centre.getY(i)-camera.position.y,centre.getZ(i)-camera.position.z)
      const shear=axes.getW(i)>0?axes.getZ(i)*(.24+Math.abs(heading.getZ(i))):0
      if(d>discSpan/2+Math.hypot(axes.getX(i),axes.getY(i),axes.getZ(i))+shear)continue

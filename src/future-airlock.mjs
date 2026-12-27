@@ -300,8 +300,9 @@ function runs(e,r){
 }
 
 function pallets(){
- for(const [x,s,stacks] of lockLoads){
-  const y=s*2.679
+ for(const [x,s,stacks] of lockLoads)cargoPallet(x,s*2.679,s,stacks)
+}
+export function cargoPallet(x,y,s,stacks){
   B(x,y,.126,1.98,.816,.082,edge,.033)
   for(const i of [-1,0,1])B(x+i*.752,y,.048,.119,.802,.096,steel)
   for(let i=0;i<stacks;i++)for(const t of both){
@@ -316,7 +317,6 @@ function pallets(){
    B(u,y-s*.358,z,.247,.029,.112,dark)
    B(u,y-s*.384,z+.034,.184,.043,.025,rim)
   }
- }
 }
 
 // The removable armour faces outwards (+X). The drive picks up the

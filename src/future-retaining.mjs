@@ -13,6 +13,10 @@ import {solarShader} from './shadows.mjs'
 import {serviceCourt,shelfLevels,envelope,serviceRows,inspection,inspectionRows,compressorLights} from './future-terraces.mjs'
 import {profileEdges,structuralFinish} from './future-cladding.mjs'
 import {laneLights} from './future-lane-lights.mjs'
+import {occupied,lampScale,garageRoof,serviceDeck,screenFittings,roofService} from './future-service-detail.mjs'
+import {cargoPallet} from './future-airlock.mjs'
+import {futureGround} from './future-plan.mjs'
+import {roomOptics} from './future-task-lights.mjs'
 
 const iron='505354',steel='989491',aluminium='a3acb8',soot='353738',dust='5d5c57'
 // Facing blocks and removable, paint-coated spandrels. These values
@@ -92,6 +96,7 @@ function baffles(q,bottom){
    if(hi-lo<7)continue
    B(u,a-depth/2,(hi+lo)/2,.59,depth,hi-lo,iron)
    B(u,a-depth,(hi+lo)/2,.76,.72,hi-lo,'424341')
+   if(s>0&&(q.x===408||q.x===471))screenFittings(u,a-depth*.54,lo,hi-lo)
    for(let j=0;j<2;j++){
     const line=a-depth*(.24+.45*j)
     C(u+.537,line,(hi+lo)/2,.151,hi-lo-.32,j?iron:steel,7)
@@ -197,6 +202,7 @@ function industrial(q){
   for(let k=0;k<=n;k++)B(x+length*(k/n-.5),a-offset,v+.63,.1,.13,1.09,iron)
  }
  if(h>15){
+  serviceDeck(q)
   B(spine,a-reach*.54,z+h*.48,3.93,reach*1.12,h*.96,'8a949d')
   B(spine,a-1.12*reach,z+h*.48,2.15,.4,h*.96,soot)
   for(const s of both){
@@ -236,13 +242,17 @@ function observation(plan,kit){
   for(const q of plan.terraces){
    const court=serviceCourt(q)
    if(court)for(const s of [-1,0,1])B(q.x+s*6,front(q)+court.depth-2,q.z+court.high-.83,1.4,.47,.19,'ffebcb')
-   if(q.tier===1||q.height<16||loadingBay(q))continue
-   const {x,width:w,height:h}=q,s=x%4>1?1:-1
-   const z=q.z+h-4.41
-   B(x-w*.13*s,front(q)-3.19,z,3,.13,.77,'d0b483')
-   if(w>27)B(x-w*.13*s+3.41*s,front(q)-3.19,z,3,.13,.77,'779c9c')
   }
+  occupied(plan,true)
  },false)
+ const {position:p,color:c}=windows.geometry.attributes
+ const n=lampScale(roomOptics.window),m=lampScale(roomOptics.entry)
+ // Each lens is one outward-facing quad, with no luminous sides.
+ for(let i=0;i<c.count;i+=6){
+  if(c.getZ(i)>.4)continue // original service court strips
+  const k=p.getZ(i+2)-p.getZ(i)>.2?n:m
+  for(let j=i;j<i+6;j++)c.setXYZ(j,k*c.getX(j),k*c.getY(j),k*c.getZ(j))
+ }
  windows.name='observation-slits'
  windows.material=new T.MeshBasicMaterial({vertexColors:true,color:new T.Color().setScalar(1260*SENSOR/136000)})
  windows.castShadow=windows.receiveShadow=false
@@ -348,6 +358,13 @@ function inspectionRails(plan,lit){
  }
 }
 function structure(plan,cells){
+ occupied(plan,false)
+ // Reuse the lock's strapped loads on the edges of the apron, off
+ // the central ramp and between the swept paths into the garage.
+ for(const [x,y,n] of [[663,-2101.5,2],[663,-2102.74,1],[676,-2101.68,2],[676,-2102.74,1],[689,-2099.6,2],[689,-2100.8,2]]){
+  const slope=Math.atan(futureGround(x,y+.5)-futureGround(x,y-.5))
+  tilt([x,y,futureGround(x,y)-.041],slope,()=>cargoPallet(0,0,1,n))
+ }
  inspectionRails(plan,false)
  for(const {x,y,z} of compressorLights(plan.terraces)){
   B(x,y,z+.396,3.46,.79,.27,iron)
@@ -372,6 +389,7 @@ function structure(plan,cells){
   const {x,y,z,width:w,length:d,height:h,tier}=q
   const a=front(q),roof=z+h
   B(x,y,z-4.12,w,d,8.21,dust)
+  if(tier>1&&h>=20)roofService(q)
   B(x,y,z-.21,w,d+.35,.42,'807e77')
   B(x,a-.46,z-1.34,w+1,.94,2.6,'756e66')
   if(tier>1&&h>15)
@@ -425,6 +443,7 @@ function structure(plan,cells){
   }
   if(loadingBay(q))continue
   if(tier!==1){industrial(envelope(q));continue}
+  garageRoof(q)
   B(x,a+d-.30,z+h*.5,w,.6,h,dust)
   B(x,y,roof-.25,w,d,.5,cast[Math.floor(x)%6])
   // Shallow laps in the pressure-free garage roof retain a line

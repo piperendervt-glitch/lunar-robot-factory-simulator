@@ -155,7 +155,7 @@ const climb=path(point(factory.x,factory.y+90,factory.z,half)).draw(162).line
 level(climb,[[0,stop.z],[34,stop.z],[74,stop.z-.52],[83,stop.z-.136],[94,stop.z-.136],[108,-200.11],[116,-199.35],[155,-193.08],[162,-193.08]],2)
 const excavators=count(6,i=>({
  ...(i===0?point(factory.x,factory.y+86,factory.z,half):
-    i<3?rideAt(i===1?54:90,climb):point(699+20*(i-3),-1986,-183,half)),
+    i<3?rideAt(i===1?12:90,climb):point(699+20*(i-3),-1986,-183,half)),
  moving:i<3,length:10,n:4,D:2.2,b:.8,mass:10002}))
 // The last parking bay stays clear while its excavator is in for service.
 const parking=excavators.slice(3)

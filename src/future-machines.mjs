@@ -9,13 +9,14 @@ import {MOON,clamp} from './physics.mjs'
 import {rolling} from './heavy.mjs'
 import {weatherVertices} from './weather-vertices.mjs'
 import {cabin,glazing} from './future-rover.mjs'
+import {shiftFinish} from './future-machine-finish.mjs'
 import {solarBox} from './future-batches.mjs'
 
 const {sin,cos,sqrt,hypot,atan2}=Math
 const paint=[white,'d4d6d6','e0dfdb'],half=tau/4
 function wheels(m,l){
  for(const [x,y,z] of m.wheels)tilt([x,y,z],-Math.sign(y)*half,()=>{
-  stock(m.D/2.2,m.b/.8,()=>wheel(l))
+  stock(m.D/2.2,m.b/.8,()=>wheel(l,l===2&&!m.arm))
  })
 }
 
@@ -417,6 +418,11 @@ function binder(m,l){
 
 function dress(geometry,m,l){
  const {dust,finish,position:p,surf,color}=geometry.attributes
+ if(!m.arm){
+  for(let i=0;i<p.count;i++)if(p.getZ(i)<0&&m.track&&Math.abs(Math.abs(p.getY(i))-m.track)<.47)p.setZ(i,0)
+  shiftFinish(geometry,'body',m,l)
+  return
+ }
  for(let i=0;i<p.count;i++){
   const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
   const down=clamp(1-z*.57)
@@ -508,7 +514,8 @@ function roverFleet(root,kit,plan){
   const body=kit.mesh(()=>cabin(l,m,depth),l===2)
   dress(body.geometry,m,l)
   // All six driven hubs share one tread and turn through s / radius.
-  const tyre=kit.mesh(()=>stock(m.D/2.2,m.b/.8,()=>wheel(l)),l===2)
+  const tyre=kit.mesh(()=>stock(m.D/2.2,m.b/.8,()=>wheel(l,l===2)),l===2)
+  shiftFinish(tyre.geometry,'wheel',m,l)
   for(const [x,y,z] of m.wheels){
    const spin=tyre.clone()
    spin.rotation.order='YXZ'

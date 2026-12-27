@@ -9,6 +9,7 @@ import {scanLevel} from './scan-assets.mjs'
 import {moduleRows,solarBox} from './future-batches.mjs'
 import {printedSkin,printedFinish,pressureSeat,gateSeat,printEdge,chamber} from './future-print.mjs'
 import {storeCooling} from './future-processing.mjs'
+import {storeService} from './future-service-detail.mjs'
 
 const {abs,ceil,cos,sin,PI,max,min}=Math
 const half=PI/2
@@ -207,6 +208,9 @@ export function shells(plan,kit){
    const cooler=kit.mesh(()=>storeCooling(p),false)
    cooler.name='storeCooling'
    cooler.position.y=-p.length/2
+   const fittings=kit.mesh(storeService,false)
+   fittings.name='storeFittings'
+   cooler.add(fittings)
    o.add(cooler)
   }
   if(g.hot)o.add(wrap(g.hot,burn))

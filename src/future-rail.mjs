@@ -1,6 +1,7 @@
 // The excursion train has no connection to a running factory or save.
 // The front of each vehicle is +X, the centre of its axle pair is X=0.
 import * as T from 'three'
+import {shield} from './future-machine-finish.mjs'
 import {rideDuration} from './future-ride.mjs'
 import {clamp} from './physics.mjs'
 import {box as B,cyl as C,rod as R,group,loft,sheet,tilt} from './mesh.mjs'
@@ -407,10 +408,7 @@ function worn(mesh,hopper=false,rolling=false){
    surf.setXY(i,.07,.53)
    finish.setX(i,(finish.getX(i)&~31)|21)
   }else if(kind===9){
-   // Silver-coated outer layer over a dark camera housing. Its
-   // principal return is the reflected ray into the terrain survey.
-   color.setXYZ(i,.18,.192,.194)
-   surf.setXY(i,.915,.088)
+   shield(color,surf,i)
   }else if(kind===16&&color.getX(i)<.04){
    surf.setXY(i,.08,.74)
    finish.setX(i,(finish.getX(i)&~31)|12)

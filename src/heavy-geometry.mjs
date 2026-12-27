@@ -6,8 +6,10 @@ import {facing} from './building-finish.mjs'
 export const steel='989491',rim='c3c5c1',alloy='bdc4c8',dark='454e56',seal='292622',
  foil='d9d7cf',cloth='dcdcd8',safety='bc8260',white='dcdddb',edge='8a949d'
 export const both=[-1,1],tau=2*Math.PI
-export function ring(lo,hi,r,t,color,n){
- lathe([[lo,r-t],[lo,r],[hi,r],[hi,r-t],[lo,r-t]],color,n)
+export function ring(lo,hi,r,t,color,n,b=0){
+ const bore=r-t
+ lathe(b?[[lo,bore],[lo,r-b],[lo+b,r],[hi-b,r],[hi,r-b],[hi,bore],[lo,bore]]:
+  [[lo,bore],[lo,r],[hi,r],[hi,bore],[lo,bore]],color,n)
 }
 export const beam=(a,b,w,d,k)=>along(a,b,h=>B(0,0,h*.5,w,d,h,k))
 export function cable(points,r,k=seal){
@@ -16,8 +18,8 @@ export function cable(points,r,k=seal){
 function around(n,fn){
  for(let i=0;i<n;i++)group([0,0,0],tau*i/n,()=>fn(i))
 }
-export function wheel(l){
- const fine=l===2,n=[10,16,36][l]
+export function wheel(l,turned=false){
+ const fine=l===2,n=turned?48:[10,16,36][l]
  if(!l){
   C(0,0,0,1.1,.8,steel,32)
   C(0,0,.406,.48,.02,alloy,n)
@@ -27,7 +29,7 @@ export function wheel(l){
  // tread faces distinct from the air gaps when viewed end-on.
  for(const s of both){
   const z=s*.347
-  ring(z-.038,z+.038,1.067,.157,dark,n)
+  ring(z-.038,z+.038,1.067,.157,dark,n,turned?.011:0)
   if(fine){
    ring(z-.043,z+.043,.945,.056,steel,n)
    ring(z+.035*s-.012,z+.035*s+.012,1.036,.023,rim,n)
@@ -68,13 +70,13 @@ export function wheel(l){
   }
  })
  C(0,0,0,.366,.608,dark,n)
- C(0,0,.326,.43,.091,steel,n)
- C(0,0,.37,.26,.057,edge,n)
+ C(0,0,.326,.43,.091,steel,n,turned?.012:0)
+ C(0,0,.37,.26,.057,edge,n,turned?.008:0)
  if(fine){
-  ring(.398,.418,.251,.037,rim,24)
-  ring(.369,.38,.417,.013,dark,32)
-  ring(.369,.384,.32,.053,seal,32)
-  C(0,0,.41,.112,.03,steel,12)
+  ring(.398,.418,.251,.037,rim,turned?n:24,turned?.006:0)
+  ring(.369,.38,.417,.013,dark,turned?n:32)
+  ring(.369,.384,.32,.053,seal,turned?n:32)
+  C(0,0,.41,.112,.03,steel,turned?n:12,turned?.005:0)
   C(0,0,.436,.091,.022,dark,6)
   around(12,i=>{
    C(.351,0,.379,.027,.031,steel,6)
@@ -89,14 +91,19 @@ export function wheel(l){
 // Segmented shell between two end rings. Each slot has a leading lip,
 // a recessed ramp, and teeth backed by a folded gusset, leaving the
 // accumulated regolith visible through the apertures.
-export function drum(l){
- const fine=l===2,n=[10,20,44][l]
+export function drum(l,turned=false){
+ const fine=l===2,n=turned?64:[10,20,44][l]
  if(!l){C(0,0,0,.9,3.5,steel,n);return}
  for(const s of both){
-  C(0,0,1.724*s,.807,.052,edge,n)
+  C(0,0,1.724*s,.807,.052,edge,n,turned?.011:0)
   if(fine){
-   ring(s*1.704-.024,s*1.704+.024,.857,.117,rim,n)
-   C(0,0,1.752*s,.512,.015,dark,32)
+   ring(s*1.704-.024,s*1.704+.024,.857,.117,rim,n,turned?.009:0)
+   C(0,0,1.752*s,.512,.015,dark,turned?n:32,turned?.005:0)
+   if(turned){
+    ring(s*1.759-.008,s*1.759+.008,.503,.026,steel,n)
+    ring(s*1.762-.012,s*1.762+.012,.367,.061,alloy,n,.006)
+    ring(s*1.762-.006,s*1.762+.006,.448,.041,seal,n)
+   }
    around(12,i=>{
     B(.578,0,1.762*s,.401,.086,.032,i%2?steel:rim)
     C(.712,0,1.782*s,.021,.021,steel,6)
@@ -105,7 +112,19 @@ export function drum(l){
  }
  around(8,j=>{
   const d=tau/8
-  lathe([[-1.705,.8],[1.705,.8]],j%3?steel:edge,fine?6:3,.127,d-.245)
+  const wall=[[-1.705,.8]]
+  if(turned){
+   // Two uneven, circumferential wear paths on each bucket. Cutting
+   // back 3-5 mm turns the reflected ray on the lip of the groove.
+   for(let k=0;k<4;k++)for(const s of both){
+    const phase=1.44*k+3.17*s
+    const at=(k-1.5)*.85+.21*s+.052*Math.cos(phase)
+    const width=.037+.011*Math.sin(phase)
+    wall.push([at-width,.8],[at,.796+.001*Math.sin(phase+j)],[at+width,.8])
+   }
+  }
+  wall.push([1.705,.8])
+  lathe(wall,j%3?steel:edge,turned?7:fine?6:3,.127,d-.245)
   // Curled throat. The lower flange folds into the drum, behind the
   // cutting lip. Stagger alternate rows instead of a continuous blade.
   for(let b=0;b<4;b++){
@@ -114,13 +133,24 @@ export function drum(l){
     sheet([[.683,-.208],[.775,-.116],[.862,-.026],[.886,.079]].map(([x,y])=>
      both.map(s=>[x,y,.413*s])),j%2?alloy:steel)
     B(.889,.055,0,.019,.074,.821,edge)
+    if(turned){
+     // The return folds behind the throat. A weld closes the heel,
+     // leaving an open pocket between neighbouring transverse ribs.
+     sheet([[.793,.101],[.704,.083],[.622,-.097],[.683,-.208]].map(([x,y])=>
+      both.map(s=>[x,y,.408*s])),dark)
+     C(.868,.015,0,.014,.806,steel,6)
+    }
     if(!fine)return
     for(const s of both){
      loft([.394*s,.416*s].map(u=>[[.708,-.093,u],[.786,-.185,u],[.888,.085,u],[.796,.13,u]]),edge)
      for(const t of [.094,.303]){
       const off=s*t+(j%2?.017:-.017)
       B(.876,.097,off,.078,.174,.089,dark,.01)
-      B(.893,.164,off,.058,.063,.087,rim)
+      if(turned){
+       // Worn lands at the rake end of each replaceable tooth.
+       loft(both.map(v=>[[.864,.132],[.922,.132],[.922,.154],[.892,.1955],[.864,.1955]]
+        .map(([x,y])=>[x,y,off+.0435*v])),rim)
+      }else B(.893,.164,off,.058,.063,.087,rim)
      }
      R([.839,-.02,.23*s],[.894,-.02,.23*s],.021,steel,6)
     }
@@ -129,7 +159,7 @@ export function drum(l){
  })
  for(let i=-1;i<=1;i++){
   const z=.85*i
-  ring(z-.022,z+.022,.822,.16,alloy,n)
+  ring(z-.022,z+.022,.822,.16,alloy,n,turned?.008:0)
  }
 }
 
@@ -171,13 +201,25 @@ export function chassis(l){
 
 // The open ballast tray is separate from both drums. Its liner is
 // 4.30 x 2.24 x 0.56 m. The top of the stored soil moves up the walls.
-export function upper(l){
+export function upper(l,field=false){
  const fine=l===2
  B(0,0,1.477,4.47,2.342,.113,steel)
  for(const s of both){
   B(0,1.156*s,1.82,4.433,.072,.633,white)
   B(2.189*s,0,1.82,.078,2.245,.633,alloy)
   B(1.65*s,0,2.49,.282,3.692,.264,edge)
+  if(field){
+   // Replaceable enamel splash guards on the crossmember. Leave the
+   // steel visible at the split and at the retaining bolts.
+   for(const k of both){
+    B(1.798*s,.624*k,2.493,.019,1.203,.213,white,.009,.006)
+    B(1.809*s,1.1*k,2.492,.008,.107,.209,safety)
+    for(const y of [.107,.994,1.171]){
+     R([1.798*s,y*k,2.492],[1.83*s,y*k,2.492],.033,dark,6)
+     R([1.829*s,y*k,2.492],[1.839*s,y*k,2.492],.021,steel,6)
+    }
+   }
+  }
   if(l){
    for(let j=0;j<6;j++){
     const x=.724*(j-2.5)
@@ -210,6 +252,15 @@ export function upper(l){
   if(l)for(let j=0;j<9;j++){
    const y=(2.153-.056*j)*s,z=.397+.248*j
    B(0,y,z,.792,.216,.051,alloy)
+   if(field){
+    // Fine material kicked forward by the tyre wedges against the
+    // outer stringers. Boots clear the middle of the tread.
+    for(const k of both){
+     const width=.078+.051*Math.sin(j*5.47+1.65*k)
+     sheet([.052,.098].map(v=>[[.365*k,y+s*v,z+.026],
+      [(.365-width*.48)*k,y+s*v,z+.047],[k*(.365-width),y+s*v,z+.026]]),'514f4d')
+    }
+   }
    if(fine){
     B(0,y+.11*s,z,.792,.015,.038,j===0||j===8?safety:edge)
     for(let k=0;k<4;k++)B(0,y-.072+.046*k,z+.028,.706,.016,.011,steel)
@@ -266,23 +317,24 @@ export function upper(l){
 // around the transverse pin, never scaling the beam, screw or motor.
 export const pivot=[1.65,0,2.52],reach=2.45,drop=1.60
 export const lug=[1.094,1.908,.478],eye=[.72,1.908,.521]
-export function arm(l){
- const fine=l===2,n=[6,12,22][l]
+export function arm(l,turned=false){
+ const fine=l===2,n=turned?48:[6,12,22][l]
+ const bearing=turned?(a,b,r,k)=>along(a,b,h=>C(0,0,h/2,r,h,k,n,Math.min(.012,h/4))):R
  for(const s of both){
   const y=s*1.908
   const p=[0,y,0],q=[1.114,y,-.35],end=[reach,y,-drop]
   beam(p,q,.219,.381,alloy)
   beam(q,end,.219,.382,white)
-  R([0,1.679*s,0],[0,2.099*s,0],.272,steel,n)
-  R([reach,1.701*s,-drop],[reach,2.098*s,-drop],.332,dark,n)
+  bearing([0,1.679*s,0],[0,2.099*s,0],.272,steel,n)
+  bearing([reach,1.701*s,-drop],[reach,2.098*s,-drop],.332,dark,n)
   if(!l)continue
   for(const a of both){
    beam([0,y,.192*a],[q[0],y,q[2]+.192*a],.267,.042,alloy)
    beam([q[0],y,q[2]+.192*a],[reach+.129*a,y,-drop+.138*a],.267,.042,alloy)
   }
-  R([0,2.098*s,0],[0,2.138*s,0],.18,dark,n)
-  R([reach,2.089*s,-drop],[reach,2.161*s,-drop],.271,steel,n)
-  R([reach,2.16*s,-drop],[reach,2.185*s,-drop],.156,edge,n)
+  bearing([0,2.098*s,0],[0,2.138*s,0],.18,dark,n)
+  bearing([reach,2.089*s,-drop],[reach,2.161*s,-drop],.271,steel,n)
+  bearing([reach,2.16*s,-drop],[reach,2.185*s,-drop],.156,edge,n)
   beam([.773,y,-.254],[lug[0],y,lug[2]],.117,.214,steel)
   R([lug[0],1.804*s,lug[2]],[lug[0],2.029*s,lug[2]],.123,edge,n)
   if(!fine)continue
@@ -292,7 +344,36 @@ export function arm(l){
     [2.36+.11*v,2.029*s,-1.49+.114*v]],.014,steel)
    R([.13,2.014*s,-.042+.107*v],[.882,2.014*s,-.276+.107*v],.013,dark,6)
   }
-  R([0,2.132*s,0],[0,2.161*s,0],.139,alloy,16)
+  bearing([0,2.132*s,0],[0,2.161*s,0],.139,alloy,16)
+  if(turned){
+   // Exposed substrate only in narrow chips on the outer web edges.
+   // The inboard faces and the field of the warning stripe stay intact.
+   along(q,end,h=>{
+    for(const [side,start,len] of [[1,.15,.13],[1,.33,.08],[-1,.52,.17],[1,.72,.09]]){
+     sheet(Array.from({length:6},(_,i)=>{
+      const z=(start+len*i/5)*h
+      const w=.003+.034*Math.sin(i*Math.PI/5)*(.73+.27*Math.cos(53*z))
+      return [.19,.19-w].map(v=>[-.111*s,v*side,z])
+     }),steel)
+    }
+   })
+   // External pressure lubrication line below the power loom. The
+   // actuator above the lift arm remains a motor and a lead screw.
+   for(const wire of [0,1]){
+    const z=.078*wire
+    cable([[.061,2.087*s,.186],[.238,2.065*s,.23+z],[.44,2.054*s,.128+z],
+     [1.057,2.054*s,-.078+z],[1.246,2.054*s,-.171+z],
+     [2.273,2.054*s,-1.128+z],[2.45,2.054*s,-1.206+z],[reach,2.049*s,-1.33]],wire?.026:.021,wire?seal:steel)
+   }
+   for(const [x,z] of [[.51,.095],[1.041,-.079],[1.507,-.421],[2.115,-.977]])
+    B(x,2.035*s,z,.064,.127,.221,alloy,.018)
+   R([reach,2.04*s,-1.406],[reach,2.04*s,-1.251],.065,steel,8)
+   R([reach,2.04*s,-1.277],[reach,2.04*s,-1.233],.048,safety,6)
+   R([reach+.071,2.177*s,-drop],[reach+.071,2.211*s,-drop],.035,rim,6)
+   R([reach+.071,2.21*s,-drop],[reach+.071,2.23*s,-drop],.025,safety,8)
+   along([reach,2.181*s,-drop],[reach,2.193*s,-drop],h=>ring(0,h,.146,.031,seal,n))
+   along([reach,2.155*s,-drop],[reach,2.166*s,-drop],h=>ring(0,h,.261,.025,dark,n))
+  }
   for(let j=0;j<8;j++){
    const a=tau*j/8,x=.217*Math.cos(a),z=.217*Math.sin(a)
    R([x,2.098*s,z],[x,2.115*s,z],.025,edge,6)

@@ -42,7 +42,7 @@ vec4 before(vec2 p){
 }
 void main(){
  vec3 sum=vec3(0.),low=vec3(1e9),high=vec3(-1e9),mean=vec3(0.),square=vec3(0.);
- float weight=0.,z=2.;
+ float weight=0.,z=2.,backZ=0.;
  vec2 nearest=at;
  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
   vec2 o=vec2(x,y),p=at+o*pitch;
@@ -52,12 +52,15 @@ void main(){
   float w=exp(-2.29*dot(d,d));
   sum+=w*c;weight+=w;
   low=min(low,c);high=max(high,c);
-  mean+=c;square+=c*c;
-  float r=textureLod(range,p,0.).r;
-  if(r<z){z=r;nearest=p;}
+  if(!resting){
+   mean+=c;square+=c*c;
+   float r=textureLod(range,p,0.).r;
+   if(r<z){z=r;nearest=p;}
+   backZ=max(backZ,r);
+  }
  }
  vec3 c=sum/weight;
- float count=0.;
+ float count=0.,history=resting?${REST}.:${MOVE}.;
  vec3 old=c;
  if(!first){
   vec4 h;
@@ -78,24 +81,36 @@ void main(){
     if(carried)q=fromCab*local;
    }
    vec2 p=at-sampleAt+.5+.5*q.xy/q.w;
+   // A rigid fixture can drift by less than one sample per several
+   // frames even during a fast drive. Reuse up to two moving windows
+   // there. A head turn returns to the normal limit by 0.5 px/frame.
+   if(carried)history+=${MOVE}.*(1.-smoothstep(.125,.5,length((p-at)/pitch)));
    known=q.w>0.&&all(greaterThan(p,vec2(0.)))&&all(lessThan(p,vec2(1.)));
    if(known)h=before(p);
   }
   if(known){
    vec3 kept=squeeze(h.rgb);
    old=kept;count=h.a;
-   mean/=9.;
-   vec3 spread=1.25*sqrt(max(vec3(0.),square/9.-mean*mean));
-   vec3 a=resting?low:max(low,mean-spread),b=resting?high:min(high,mean+spread);
-   vec3 bound=clamp(old,a,b);
-   // With the camera at rest a wire thinner than a pixel leaves its
-   // neighbourhood in some frames. Let go slowly: a moving machine still
-   // clears its own trail within a tenth of a second.
-   old=mix(old,bound,resting?.3:carried?.64:1.);
+   vec3 bound=clamp(old,low,high);
+   float rate=.3;
+   if(!resting){
+    mean/=9.;
+    vec3 spread=1.25*sqrt(max(vec3(0.),square/9.-mean*mean));
+    vec3 limit=clamp(bound,mean-spread,mean+spread);
+    // At a silhouette the closest and farthest samples are distinct
+    // surfaces. Their relative inverse depth gap is independent of focal
+    // length. A wire covering one of nine samples lies far outside the
+    // variance of the background. Retain that sample's range, but drop
+    // out-of-range colours promptly on a newly exposed surface.
+    float edge=riding?smoothstep(.025,.12,(backZ-z)/max(1.e-7,1.-z)):0.;
+    bound=mix(limit,bound,carried?1.:edge);
+    rate=carried?.42:1.-.32*edge;
+   }
+   old=mix(old,bound,rate);
    count*=1.-.5*smoothstep(.05,.4,length(old-kept));
   }
  }
- count=min(count+1.,resting?${REST}.:${MOVE}.);
+ count=min(count+1.,history);
  gl_FragColor=vec4(min(vec3(65504.),release(mix(old,c,1./count))),count);
 }`
 
@@ -119,7 +134,11 @@ export function steady(renderer){
    const e=camera.projectionMatrix.elements,kept=[e[8],e[9]]
    // Use the same cut as ray-light. On a jump a foreground panel can be
    // reprojected onto a completely different, formerly occluded surface.
-   if(!last||last.W!==W||last.H!==H||last.far!==camera.far||camera.position.distanceToSquared(last.eye)>9)index=0
+   // The ride clock advances by at most 0.25 s per frame. A time
+   // jump can replace a whole train even if the camera never moved.
+   const time=camera.userData.rideTime
+   if(!last||last.W!==W||last.H!==H||last.far!==camera.far||camera.position.distanceToSquared(last.eye)>9||
+     (time==null)!=(last.time==null)||time<last.time||time-last.time>.250001)index=0
    const [x,y]=offsets[index%PHASES]
    shift[0]=x;shift[1]=y
    // The sample taken for pixel p lies at p+(x,y) of the unshifted picture.
@@ -146,7 +165,7 @@ export function steady(renderer){
    if(last)uniforms.motion.value.multiplyMatrices(last.clip,clip.clone().invert())
    uniforms.past.value=kept[index&1].texture
    renderer.setRenderTarget(kept[~index&1]);blend.render(renderer)
-   last={clip:clip.clone(),W,H,far:camera.far,eye:camera.position.clone(),aperture,cab}
+   last={clip:clip.clone(),W,H,far:camera.far,eye:camera.position.clone(),aperture,cab,time:camera.userData.rideTime}
    return kept[++index&1].texture
   }
  }

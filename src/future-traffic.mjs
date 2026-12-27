@@ -12,6 +12,7 @@ import {heavyView} from './heavy-view.mjs'
 import {initializeChassis} from './heavy.mjs'
 import {access} from './future-vehicle-visibility.mjs'
 import {excavationFinish} from './future-digger.mjs'
+import {shiftFinish} from './future-machine-finish.mjs'
 import {fillFactor,heightSpeed,grainTraces,patterns} from './future-dust.mjs'
 import {scattering} from './future-scatter.mjs'
 
@@ -275,6 +276,7 @@ export function convoy(scene,site,kit,place){
  scene.add(dig)
  const grouped=distantDiggers(dig,plan.excavators.length)
  const work=heavyView({scene:dig,metal:kit.metal,support:(x,y,z)=>z,
+  fieldFinish:shiftFinish,
   fixedDisplay:id=>!plan.excavators[id-1].moving||site.heavy[id-1].unchanged,
   looseSoil:new T.MeshStandardMaterial({map:kit.terrain.map,roughness:1})})
  site.heavy=plan.excavators.map(({x,y,yaw:a},i)=>Object.assign(

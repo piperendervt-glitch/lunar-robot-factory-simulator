@@ -6,6 +6,7 @@ import {box as B,cyl as C,rod as R,group,tilt,along,lathe} from './mesh.mjs'
 import {SENSOR} from './exposure.mjs'
 import {lunarSky} from './future-sky.mjs'
 import {inventory} from './future-flight.mjs'
+import {shield} from './future-machine-finish.mjs'
 
 const {PI,cos,sin,hypot}=Math,both=[-1,1]
 const alloy='bdc4c8',paint='f2f0e6',zinc='989491',charcoal='384351',hand='bc8260'
@@ -344,6 +345,8 @@ export function tug(parent,kit,inspection=false){
    for(let i=0;i<6;i++)R([-.91,-1.92+i*.4,1.93],[.91,-1.92+i*.4,1.93],.1,alloy,8)
   }
  },false))
+ const {color,surf,finish}=chassis.geometry.attributes
+ for(let i=0;i<finish.count;i++)if((finish.getX(i)&31)===9)shield(color,surf,i)
  const axle=kit.mesh(()=>{
   R([-1.32,0,0],[1.32,0,0],.141,zinc,6)
   for(const s of both)along([1.11*s,0,0],[1.53*s,0,0],()=>{

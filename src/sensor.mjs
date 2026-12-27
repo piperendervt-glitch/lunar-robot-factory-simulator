@@ -24,17 +24,33 @@ export function tourPrint(light){
 // and 1/64 to each corner. Transfer from intense sources is additive
 // in linear light, independently of the print's tone curve.
 export const photosite={centre:9/16,side:3/32,corner:1/64,white:1/Math.PI,leak:.00078}
+// Angle between the solar ray and its clipped image on this eye's frame.
+// Hand off the three image samples to the shadow map while the disc still
+// overlaps the edge. Both transitions have zero slope at either end.
+export const hoodWidth=.18 // radians
+export function hoodWeights(x,y,projection,weights){
+ const u=(x+projection[8])/projection[0],v=(y+projection[9])/projection[5]
+ const dx=(x-T.MathUtils.clamp(x,-1,1))/projection[0]
+ const dy=(y-T.MathUtils.clamp(y,-1,1))/projection[5]
+ const angle=Math.atan2(Math.hypot(dx,dy,u*dy-v*dx),1+u*(u-dx)+v*(v-dy))
+ const pass=1-T.MathUtils.smoothstep(angle,0,hoodWidth)
+ const shadow=T.MathUtils.smoothstep(angle,0,.002)
+ return weights.set(pass*(1-shadow),pass*shadow)
+}
 const common=`
 uniform sampler2D frame;
 uniform sampler2D zMap;
+uniform sampler2D visorDepth;
+uniform vec3 visorPoint;
+uniform vec2 hoodWeights;
+#include <packing>
 uniform bool emulsion;
 uniform vec2 pitch;
 uniform vec3 sun;
 varying vec2 uvFrame;
 vec3 sampleAt(vec2 p){return clamp(textureLod(frame,p,0.).rgb,0.,65504.)/${unit};}
 // Sample after depth occlusion, so a hill or vehicle can shade the lens.
-float solarImage(){
- if(sun.z<=0.)return 0.;
+float imageDisc(){
  vec2 offset=vec2(.0028*pitch.x/(sun.z*pitch.y),0.);
  float disc=smoothstep(2.,7.,luminance(sampleAt(sun.xy)));
  disc+=smoothstep(2.,7.,luminance(sampleAt(sun.xy+offset)));
@@ -42,6 +58,16 @@ float solarImage(){
  // A specular glint on a panel in front of the Sun is not a second Sun.
  if(emulsion&&textureLod(zMap,clamp(sun.xy,0.,1.),0.).r<.999999&&disc>=2.99)return 0.;
  return disc/3.;
+}
+float visorSight(){
+ return step(visorPoint.z,unpackRGBAToDepth(textureLod(visorDepth,visorPoint.xy,0.)));
+}
+// Use the same visible fraction for the meter, film and headset.
+float solarImage(){
+ if(sun.z<=0.)return 0.;
+ float disc=hoodWeights.x>0.?hoodWeights.x*imageDisc():0.;
+ if(hoodWeights.y>0.)disc+=hoodWeights.y*visorSight();
+ return disc;
 }
 `
 function quad(uniforms,code){
@@ -59,6 +85,18 @@ void main(){
  float bin=clamp(round(8.*(log2(max(y,exp2(-30.)))+30.)),0.,255.);
  gl_FragColor=vec4(bin/255.,solarImage(),0.,1.);
 }`
+
+// The meter rounds to the nearest eighth of a stop. A sample in
+// bin j therefore represents [j-.5,j+.5]. Interpolate the rank
+// within that interval, just as for the two white-card readings.
+export function meterRank(bins,rank){
+ if(rank<=0)return 0
+ for(let j=0;j<bins.length;j++){
+  if(rank>bins[j]){rank-=bins[j];continue}
+  return j+rank/bins[j]-.5
+ }
+ return bins.length-1
+}
 
 const display=`
 uniform float filmTone;
@@ -86,9 +124,6 @@ uniform float gain,knee,eye,bloom,visor,comfort;
 uniform bool bracketed,film,surfaceView,photo,lensHood;
 uniform float glare,outside,filmGain,frameSeed;
 uniform vec4 visorSun;
-uniform sampler2D visorDepth;
-uniform vec3 visorPoint;
-#include <packing>
 uniform vec2 centre;
 uniform float ao;
 uniform vec2 planes;
@@ -360,16 +395,18 @@ void main(){
   float lightness=max(0.,luminance(gl_FragColor.rgb));
   vec3 h=fract(vec3(gl_FragCoord.xy,frameSeed*1543.)*vec3(.1031,.11369,.13787));
   h+=dot(h,h.yzx+19.19);
-  noise=fract((h.x+h.y)*h.z)-.5;
-  float toeBlack=filmTone>.5?.00056+.00049*noise:0.;
-  gl_FragColor.rgb+=toeBlack*max(vec3(0.),1.-gl_FragColor.rgb)+.022*noise*sqrt(lightness);
+  // Film grain fluctuates independently of the display's fixed
+  // quantization dither. Reusing it for both correlates the errors.
+  float grainSample=fract((h.x+h.y)*h.z)-.5;
+  float toeBlack=filmTone>.5?.00056+.00049*grainSample:0.;
+  gl_FragColor.rgb+=toeBlack*max(vec3(0.),1.-gl_FragColor.rgb)+.022*grainSample*sqrt(lightness);
  }
  if(visorSun.z>0.){
   // The solar image supplies visibility inside the frame. Just beyond
   // it test the eye in the same solar depth window as the wheel spray.
   float seen=visorSun.w;
   if(seen<0.)seen=solarImage();
-  else seen*=step(visorPoint.z,unpackRGBAToDepth(textureLod(visorDepth,visorPoint.xy,0.)));
+  else seen*=visorSight();
   vec2 scale=visorSun.z*vec2(pitch.y/pitch.x,1.);
   float dist=length((uvFrame-visorSun.xy)*scale);
   // Retain the broad scatter of the cover glass in angular units.
@@ -406,7 +443,7 @@ export function sensor(renderer){
  const bytes=new Uint8Array(meter.width*meter.height*4)
  const frame={value:hdr.texture}
  const uniforms={frame,frameSeed:{value:0},pitch:{value:new T.Vector2()},sun:{value:new T.Vector3()},surfaceView:{value:false},
-  visorSun:{value:new T.Vector4()},visorDepth:{value:null},visorPoint:{value:new T.Vector3()},
+  visorSun:{value:new T.Vector4()},visorDepth:{value:null},visorPoint:{value:new T.Vector3()},hoodWeights:{value:new T.Vector2()},
   filmTone:{value:0},emulsion:{value:false},photo:{value:false},lensHood:{value:false},glare:{value:0},outside:{value:-1},centre:{value:new T.Vector2()},filmGain:{value:1},
   zMap:{value:hdr.depthTexture},planes:{value:new T.Vector2()},ao:{value:1},grain:{value:0},dof:{value:0},fxaa:{value:0},
   visor:{value:0},comfort:{value:0},gain:{value:6},knee:{value:1},eye:{value:1},bloom:{value:1},bracketed:{value:false},film:{value:false}}
@@ -427,7 +464,8 @@ export function sensor(renderer){
    if(i>=169&&i<=210){bins[i]++;n++}
   }
   let i=0,sum=0
-  while(i<255&&(sum+=bins[i])<n*.51)i++
+  if(uniforms.lensHood.value)i=meterRank(bins,n*.51)
+  else while(i<255&&(sum+=bins[i])<n*.51)i++
   const stop=Math.log2(uniforms.lensHood.value?.68:.69)+30-i/8
   const mix=T.MathUtils.smoothstep(n,16,115)
   printTarget=T.MathUtils.lerp(4.4+target,T.MathUtils.clamp(stop,4.3,8),mix)
@@ -437,18 +475,12 @@ export function sensor(renderer){
    // lamps. Use all quadrants of the linear image for the upper 3%.
    bins.fill(0)
    for(let k=0;k<bytes.length;k+=4)bins[bytes[k]]++
-   let top=255,hits=0
-   while(top>0&&(hits+=bins[top])<bytes.length*.03/4)top--
+   const top=meterRank(bins,bytes.length*.97/4)
    highlightEV=Math.log2(6.4)+30-top/8
    // Interpolate the quantiles within the 1/8-stop bins. Count
    // the entire frame, including unilluminated pixels and sky.
    function whiteLux(p){
-    let n=p*bytes.length/4
-    for(let j=0;j<256;j++){
-     if(n>bins[j]){n-=bins[j];continue}
-     return Math.PI*136000*2**((j+n/bins[j]-.5)/8-30)
-    }
-    return 0
+    return Math.PI*136000*2**(meterRank(bins,p*bytes.length/4)/8-30)
    }
    printTarget=printAim(printTarget,whiteLux(.5),whiteLux(.9))
   }
@@ -495,6 +527,7 @@ export function sensor(renderer){
   const projection=camera.projectionMatrix.elements
   uniforms.centre.value.set(.5-.5*projection[8],.5-.5*projection[9])
   uniforms.outside.value=-1
+  const weights=uniforms.hoodWeights.value.set(1,0)
   const visor=uniforms.visorSun.value
   visor.z=0
   uniforms.visorDepth.value=null
@@ -504,20 +537,24 @@ export function sensor(renderer){
    const inside=Math.abs(sun.x)<1&&Math.abs(sun.y)<1
    const edge=Math.max(Math.abs(sun.x)-1,Math.abs(sun.y)-1)
    const shadow=world.userData.visorShadow
-   if(uniforms.lensHood.value&&edge<.18){
+   const tour=uniforms.lensHood.value
+   if(tour&&!inside)hoodWeights(sun.x,sun.y,projection,weights)
+   if(tour&&(edge<.18||weights.y>0)){
     if(inside)visor.set(.5+.5*sun.x,.5+.5*sun.y,2/projection[5],-1)
     else if(shadow?.map&&world.userData.solarSight){
      const p=uniforms.visorPoint.value.copy(camera.position).applyMatrix4(shadow.matrix)
      p.z+=shadow.bias
      if(p.x>0&&p.x<1&&p.y>0&&p.y<1&&p.z>0&&p.z<1){
       uniforms.visorDepth.value=shadow.map.texture
-      visor.set(.5+.5*sun.x,.5+.5*sun.y,2/projection[5],1-T.MathUtils.smoothstep(edge,0,.18))
+      if(edge<.18)visor.set(.5+.5*sun.x,.5+.5*sun.y,2/projection[5],1-T.MathUtils.smoothstep(edge,0,.18))
      }
     }
    }
-   if(print&&!uniforms.lensHood.value&&!inside&&edge<.22&&uniforms.glare.value>0)
+   if(!uniforms.visorDepth.value)weights.y=0
+   if(print&&!tour&&!inside&&edge<.22&&uniforms.glare.value>0)
     uniforms.outside.value=offscreenSun(world,camera,light)*(1-T.MathUtils.smoothstep(edge,0,.22))
-   sun.set(.5+.5*sun.x,.5+.5*sun.y,inside||print&&!uniforms.lensHood.value&&edge<.22?2/projection[5]:0)
+   const active=tour?weights.x+weights.y>0:inside||print&&edge<.22
+   sun.set(.5+.5*sun.x,.5+.5*sun.y,active?2/projection[5]:0)
   }else sun.z=0
   age+=dt
   // Reading the meter back waits for the GPU's queue, which a headset feels.

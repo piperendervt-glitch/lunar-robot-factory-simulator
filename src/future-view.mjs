@@ -8,7 +8,7 @@ import {surfaceSky} from './planets.mjs'
 import {skyMatrix} from './stars.mjs'
 import {solarMaps,groundWindow} from './shadows.mjs'
 import {tourShadowCache} from './future-shadow.mjs'
-import {surveyWindow} from './future-frustum.mjs'
+import {surveyWindow,convoyCrop} from './future-frustum.mjs'
 import {brokenBlocks} from './future-blocks.mjs'
 import {photoSoil} from './photo-soil.mjs'
 import {prepareView} from './prepare-view.mjs'
@@ -83,7 +83,7 @@ export function openGround(g){
 // All rings outside the two solar projections can be omitted from the
 // depth pass. The terrain starts at the lock, ordered from the centre
 // outwards. Changing the survey location preserves that index order.
-function limitTourDepth(terrain,origin,sun){
+export function limitTourDepth(terrain,origin,sun){
  const g=terrain.geometry,p=g.attributes.position,all=g.index
  surveyWindow(terrain,origin)
  const {x,y}=origin
@@ -93,19 +93,25 @@ function limitTourDepth(terrain,origin,sun){
  const count=last<0?Infinity:last-last%3
  // The narrow solar camera's horizontal axis lies in the survey plane.
  // Only triangles spanning its 32 m strip can contribute, whatever
- // changes in tyre impressions, heights or normals. Both projected
- // limits include a 5 m guard for shifts of the survey centre.
+ // changes in tyre impressions, heights or normals. Keep a 5 m
+ // guard for grid recentering, then a margin for the convoy crop.
  const n=Math.hypot(sun.x,sun.y),dx=-sun.y/n,dy=sun.x/n
  const offset=new Float32Array(p.count),indices=all.array
  for(let i=0;i<p.count;i++)offset[i]=(p.getX(i)-x)*dx+(p.getY(i)-y)*dy
- let size=0
+ let size=0,tail=all.count
  const selected=new Uint32Array(all.count)
  for(let i=0;i<all.count;i+=3){
   const a=indices[i],b=indices[i+1],c=indices[i+2]
-  if(Math.min(offset[a],offset[b],offset[c])>21||Math.max(offset[a],offset[b],offset[c])< -21)continue
-  selected[size++]=a;selected[size++]=b;selected[size++]=c
+  const low=Math.min(offset[a],offset[b],offset[c]),high=Math.max(offset[a],offset[b],offset[c])
+  if(low>31||high< -31)continue
+  if(low>21||high< -21){
+   selected[--tail]=c;selected[--tail]=b;selected[--tail]=a
+  }else{
+   selected[size++]=a;selected[size++]=b;selected[size++]=c
+  }
  }
- const strip=new T.BufferAttribute(selected.slice(0,size),1)
+ selected.copyWithin(size,tail)
+ const strip=new T.BufferAttribute(selected.slice(0,size+all.count-tail),1)
  // Draw the expensive soil once opaque structures have filled depth.
  terrain.renderOrder=1
  function limitHorizon(renderer,mesh,camera,light){
@@ -122,13 +128,15 @@ function limitTourDepth(terrain,origin,sun){
  function restoreHorizon(){this.geometry.setDrawRange(0,Infinity)}
  let clip=false
  terrain.onBeforeShadow=(renderer,mesh,camera,light)=>{
-  const shift=(light.position.x-origin.x)*dx+(light.position.y-origin.y)*dy
-  if(light.right-light.left===32&&Math.abs(shift+.5*(light.left+light.right))<4.99)g.setIndex(strip)
-  else if(clip)g.setDrawRange(0,count)
+  const shift=Math.abs((light.position.x-origin.x)*dx+(light.position.y-origin.y)*dy+.5*(light.left+light.right))
+  if(Math.abs(light.right-light.left-32)<1e-6&&shift<14.99){
+   g.setIndex(strip)
+   if(shift<4.99)g.setDrawRange(0,size)
+  }else if(clip)g.setDrawRange(0,count)
  }
  terrain.onAfterShadow=()=>{
   g.setIndex(all)
-  if(clip)g.setDrawRange(0,Infinity)
+  g.setDrawRange(0,Infinity)
  }
  return graphics=>{
   clip=!!graphics.tourVR&&graphics.distance<=240
@@ -303,7 +311,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  const banks=[]
  const levels=apronLight(fieldLight.survey,plan,sunlight,banks)
  fieldLight.facades(sunlight.patches.concat(banks),levels)
- const bankDisc=firedRoad(ground.terrain,plan,direction,fieldLight.sheets,levels)
+ const bankDisc=firedRoad(ground.terrain,plan,direction,fieldLight.sheets,levels,channel?.takeBeds())
  yield
  const docks=ports(plan,kit)
  const power=field(plan,kit)
@@ -365,6 +373,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   const rear=eye.x<start.x-start.length/2
   // Opening the leaves disoccludes the road even with a fixed head.
   camera.userData.aperture=door
+  camera.userData.rideTime=frame.time
   // A wire attached to the cab translates with the observer. Supply
   // its rigid frame to the temporal pass without moving the camera.
   camera.userData.carriage=!flat&&frame.seated?auto.root.matrixWorld:null
@@ -406,11 +415,9 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   const inside=Math.abs(eye.x-start.x)<10&&Math.abs(eye.y-start.y)<3.4&&eye.z-start.z<6
   const terrainTime=__QA__?performance.now():0
   ground.reshape(site,goal,g.density,true,eye,g.soft,g.microRelief,scanLevel(g)?camera:null,!!g.tourVR)
-  blocks(eye)
   bankActive.value=scanLevel(g)
   if(bankActive.value)bankDisc(ground)
   depthLimit(g)
-  if(__QA__)performance.measure('tour terrain',{start:terrainTime,end:performance.now()})
   earth.position.set(...s.earthDir).multiplyScalar(earthDistance).add(eye)
   sun.target.position.copy(goal)
   // Preserve the wide projection while bringing the narrow one
@@ -420,6 +427,10 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   }
   sun.position.copy(sun.target.position).addScaledVector(direction,600)
   maps(direction,true,g)
+  const crop=sun.castShadow&&!flat&&frame.seated&&!g.tourVR?
+   convoyCrop(sun.shadow,direction,eye,frame.lead,u.az,u.alt):0
+  blocks(eye,crop)
+  if(__QA__)performance.measure('tour terrain',{start:terrainTime,end:performance.now()})
   if(sun.castShadow&&eye.z>goal.z+7)groundWindow(sun,camera,direction,futureGround,eye.z-goal.z)
   const path=Math.max(0,(start.x+start.length/2-eye.x)/direction.x)
   const visible=!inside||Math.abs(eye.y-start.y+direction.y*path)<2.35*door&&eye.z-start.z+direction.z*path<4.54
@@ -581,14 +592,13 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   const auto=reuse?.autoUpdate,farAuto=distantSun.shadow.autoUpdate
   if(reuse?.map)reuse.autoUpdate=false
   if(holdFar)distantSun.shadow.autoUpdate=false
-  const stereo=renderer.xr.isPresenting&&u.graphics.tourVR
-  if(stereo)renderer.setOpaqueSort(opaqueOrder)
+  renderer.setOpaqueSort(opaqueOrder)
   try{
    if(renderer.xr.isPresenting)helmet.draw(u,camera,render)
    else if(sealed(u))cabinOnly(()=>render(camera))
    else render(camera)
   }finally{
-   if(stereo)renderer.setOpaqueSort(null)
+   renderer.setOpaqueSort(null)
    if(reuse)reuse.autoUpdate=auto
    if(holdFar)distantSun.shadow.autoUpdate=farAuto
   }

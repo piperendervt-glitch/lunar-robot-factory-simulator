@@ -7,6 +7,7 @@ import {clamp} from './physics.mjs'
 import {rideAt,futureGround} from './future-plan.mjs'
 import {rideDuration} from './future-ride.mjs'
 import {haulSpec as m} from './future-machine-spec.mjs'
+import {shiftFinish} from './future-machine-finish.mjs'
 
 const {min,max,cos,sin,hypot,atan,atan2,PI,sign}=Math
 const ease=x=>clamp(x)**2*(3-2*clamp(x))
@@ -140,9 +141,11 @@ export function haul(plan,kit){
  root.name='tanker'
  root.add(body)
  const low=kit.mesh(()=>tanker(false),false),rings=[]
+ shiftFinish(low.geometry,'body',m)
  body.add(low)
  for(const level of [0,1]){
-  const rim=kit.mesh(()=>stock(m.D/2.2,m.b/.8,()=>wheel(level)),false)
+  const rim=kit.mesh(()=>stock(m.D/2.2,m.b/.8,()=>wheel(level,!!level)),false)
+  shiftFinish(rim.geometry,'wheel',m,level)
   rings.push(m.wheels.map(([x,y])=>{
    const o=rim.clone()
    body.add(o)
@@ -173,7 +176,11 @@ export function haul(plan,kit){
   const p=truckAt(plan,(frame.elapsed??rideDuration())-rideDuration())
   const d=hypot(eye.x-p.x,eye.y-p.y,eye.z-p.z)
   const fine=g.density>0&&d*lod<(high?.visible?150:126)
-  if(fine&&!high){high=kit.mesh(()=>tanker(true));body.add(high)}
+  if(fine&&!high){
+   high=kit.mesh(()=>tanker(true))
+   shiftFinish(high.geometry,'body',m)
+   body.add(high)
+  }
   low.visible=!fine
   if(high)high.visible=fine
   body.position.set(p.x,p.y,p.z)

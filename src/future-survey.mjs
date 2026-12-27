@@ -5,8 +5,15 @@ import {withTerrain} from './worker-source.mjs'
 // late reply, which must never reset the live survey to its old origin.
 export function tourSurvey(){
  if(typeof __SURVEY_WORKER__==='undefined'||typeof Worker==='undefined')return
- const channel={ready:false,poll,prepareRooms,recycle(grid){spare=grid}}
- let worker,busy=false,result,receive,spare
+ const channel={ready:false,poll,prepareRooms,takeBeds,recycle(grid){spare=grid}}
+ let worker,busy=false,result,receive,spare,beds
+ // Generated only once. If the card is interrupted by immediate
+ // entry, the main thread can finish synchronously. Discard late work.
+ function takeBeds(){
+  const strip=beds
+  beds=null
+  return strip
+ }
  function failed(){
   worker?.terminate()
   worker=null
@@ -19,6 +26,10 @@ export function tourSurvey(){
   worker.onerror=worker.onmessageerror=failed
   worker.onmessage=({data})=>{
    if(data.ready){channel.ready=true;return}
+   if(data.beds){
+    if(beds!==null)beds=data.beds
+    return
+   }
    if(data.rooms){
     receive(data.rooms)
     receive=null
@@ -29,6 +40,7 @@ export function tourSurvey(){
    data.horizon.bounds=restore(data.horizon.bounds)
    result=data
   }
+  worker.postMessage({beds:true})
  }catch{failed()}
  function prepareRooms(rooms,done){
   receive=done

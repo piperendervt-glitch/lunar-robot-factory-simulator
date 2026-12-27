@@ -6,12 +6,18 @@ import {futureGround} from './future-plan.mjs'
 import {terrainMesh} from './ground-grid.mjs'
 import {terrainSurvey,distantRelief} from './winter-relief.mjs'
 import {integrateRooms} from './future-room-grid.mjs'
+import {opticalBeds} from './future-beds.mjs'
 
 const sphere=s=>[s.center.x,s.center.y,s.center.z,s.radius]
 export function surveyWorker(worker){
  const {mesh,xy}=terrainMesh(true),land=new Mesh(mesh)
  const survey=terrainSurvey(mesh,xy,futureGround),hills=distantRelief(land,futureGround)
- worker.onmessage=({data:{x,y,rooms,spare}})=>{
+ worker.onmessage=({data:{x,y,beds,rooms,spare}})=>{
+  if(beds){
+   const strip=opticalBeds()
+   worker.postMessage({beds:strip},[strip.data.buffer,strip.cover.buffer])
+   return
+  }
   if(rooms){
    const job=integrateRooms(rooms)
    let step

@@ -5,7 +5,8 @@ import {group,tilt,along,box as B,rod as R,cyl as C} from './mesh.mjs'
 import {both,tau,beam,ring,cable,steel,alloy,white,edge,foil,seal,dark,rim,drum,wheel} from './heavy-geometry.mjs'
 import {pressureLock,lockLights,entryPane,handling} from './future-hatch.mjs'
 import {lockTopLm,lockSideLm} from './future-hatch-spec.mjs'
-import {pressureTube} from './future-airlock.mjs'
+import {pressureTube,cargoPallet} from './future-airlock.mjs'
+import {futureGround} from './future-plan.mjs'
 import {hoist} from './future-machines.mjs'
 import {model} from './assemblies.mjs'
 import {firedFloor} from './future-floor.mjs'
@@ -580,11 +581,24 @@ function lighting(plan,root,hall,mesh,kit){
  }
 }
 
+// Staged deliveries on the north shoulder of the service lane. The
+// skids sit on the cross slope and stop short of the roll-up door.
+export const deliveries=[[624.5,-2113.82,2],[626.89,-2113.93,2],[629.26,-2113.71,1]]
+export function hallDeliveries(){
+ for(const [x,y,n] of deliveries){
+  const bank=Math.atan(futureGround(x+.5,y)-futureGround(x-.5,y))
+  group([x,y,futureGround(x,y)-.021],Math.PI/2,()=>tilt([0,0,0],-bank,()=>{
+   group([0,0,0],-Math.PI/2,()=>cargoPallet(0,0,1,n))
+  }))
+ }
+}
 export function ports(plan,kit){
  const root=new T.Group(),p=plan.hall,hall=frame(root,p,'hallFittings')
  const mesh=surfaces(kit),end=-p.length/2
  kit.baseLighting=lighting(plan,root,hall,mesh,kit)
  const rooms=fittings(root,plan,mesh)
+ const staged=solarBox(add(root,mesh(hallDeliveries)))
+ staged.name='hallDeliveries'
  const door=add(hall,mesh(()=>hallDoor(p),true),0,end)
  door.name='hallDoor'
  const crown=solarBox(add(hall,mesh(()=>hallRoof(p))))
