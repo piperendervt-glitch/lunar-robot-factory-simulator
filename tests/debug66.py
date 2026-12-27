@@ -373,6 +373,10 @@ with TemporaryDirectory(prefix='debug66-') as temp, sync_playwright() as sw:
         page.add_init_script(f'window.fakeLayers={str(not options.classic).lower()}')
         page.add_init_script(path='tests/fake-headset.js')
         page.add_init_script(f'Object.assign(fakeHeadset,{{width:{width},height:{height},manual:true,rate:72}})')
+        # A picture for a file can take longer than the tracking gap (0.25 s) after
+        # which the walk keeps the view and not the head. Count time in pictures.
+        page.add_init_script("""{let t
+          Object.defineProperty(fakeHeadset,'clock',{get:()=>t=(t??performance.now())+24})}""")
         try:
             if options.timing:
                 page.goto(url.replace('#debug', '#moonwalk'))
