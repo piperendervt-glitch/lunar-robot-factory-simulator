@@ -11,6 +11,7 @@ import {walkingPath} from './future-crew.mjs'
 import {soleStrip,soleShader,passageMap} from './future-dressing.mjs'
 import {spillField} from './future-spill.mjs'
 import {gradedApron} from './future-relief.mjs'
+import {powderAtlas} from './future-powder.mjs'
 import {cells,pitch,period,chipPitch,granuleStep,rollStep,ledgeStep,finesVariance,slopeRange,horizonRange,
  copyBeds} from './future-beds.mjs'
 export {pitSection,fragmentBed,granuleBed,deposits,rollingBed,looseBed,wornImpact,impactBed,
@@ -18,7 +19,7 @@ export {pitSection,fragmentBed,granuleBed,deposits,rollingBed,looseBed,wornImpac
 import {ejectaStep} from './future-ejecta.mjs'
 import {footprint,rimGrid} from './future-apron-light.mjs'
 import {markerPools,landingFlood,luxStep} from './future-lighting.mjs'
-import {bankHorizon,horizonSize,clodLight} from './future-trail-light.mjs'
+import {bankHorizon,horizonSize,clodLight,soilUVWarp} from './future-trail-light.mjs'
 import {stoneMesh} from './stones.mjs'
 import {cleared,futureGround,forecourt} from './future-plan.mjs'
 import {roadDust} from './future-tracks.mjs'
@@ -164,7 +165,8 @@ function wornSurface(plan,levels,beds){
  const ledges=chips+cells+32,bowls=ledges+cells+32,caps=bowls+cells+32
  const rolls=caps+cells+32
  const ejecta=rolls+cells+32,remote=ejecta+cells+32,bankRows=remote+cells+48
- const w=Math.max(nx,extent+32+footprint.w,cells+32,rimGrid.w+8),h=bankRows+rimGrid.h+8
+ const powder=powderAtlas(),sandRow=bankRows+rimGrid.h+8
+ const w=Math.max(nx,extent+32+footprint.w,cells+32,rimGrid.w+8,powder.w),h=sandRow+powder.h
  const data=new Uint8Array(4*w*h),distance=new Float32Array(w*ny).fill(81)
  for(let i=1;i<route.length;i++){
   const a=route[i-1],b=route[i],dx=b.x-a.x,dy=b.y-a.y
@@ -206,6 +208,7 @@ function wornSurface(plan,levels,beds){
   })
  }
  copyBeds(data,w,shadows,ny+7,beds)
+ const powderLayer=powder.write(data,w,sandRow)
  // The clear margin beside the wheel beds holds the reflected solar
  // irradiance at 1/2 lux per count. Read at the surveyed vertices only.
  const f=footprint,u=w-f.w,v=start+64
@@ -644,7 +647,8 @@ function wornSurface(plan,levels,beds){
        *(1.-smoothstep(44.,78.,range))*smoothstep(.09,.80,patchiness);
      vec2 rakeX=dFdx(downSun),rakeY=dFdy(downSun);
      vec2 rakeAxis=dot(rakeX,rakeX)>dot(rakeY,rakeY)?rakeX:rakeY;
-     for(int i=0;i<3;i++){
+     ${powderLayer}
+     if(powder<1.)for(int i=0;i<3;i++){
       float stepSize=i==0?${pitch}:i==1?${chipPitch}:${granuleStep};
       if(i==2&&handoff<=0.)continue;
       // A grazing view sees a long footprint, even when its area
@@ -665,7 +669,7 @@ function wornSurface(plan,levels,beds){
       float looseAge=1.-max(graded,4.*wear*(1.-wear));
       looseAge*=1.-churn;
       float height=depthLeft*mix(i==0?.72:.79,i==0?.42:.54,looseAge);
-      float resolved=grains*(1.-smoothstep(1.,4.,mip));
+      float resolved=grains*(1.-smoothstep(1.,4.,mip))*(1.-powder);
       if(i==2){
        resolved*=handoff;
        // Dust at the foot, intact aggregates on the exposed caps.
@@ -836,7 +840,7 @@ function wornSurface(plan,levels,beds){
       float breakAngle=clamp(bankRise,.05,.204);
       float facet=smoothstep(.27*breakAngle+.005,breakAngle,cut);
       chip*=mix(1.,.23+.77*facet,shortShadow(bankRise));
-      diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.167,.165,.161),vec3(.345,.343,.337),remote),fraction*chip);
+      diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.132,.130,.127),vec3(.155,.153,.149),remote),fraction*chip);
       grainShadow=max(grainShadow,fraction*cover.y);
       float away=max(0.,-slope.x);
       float lit=min(cover.x+away,max(0.,2.*bankRise));
@@ -850,7 +854,7 @@ function wornSurface(plan,levels,beds){
      // At a shallow viewing angle retain the cross-track detail,
      // but average the light intercepted along the longer axis.
      float rollWidth=max(areaPixel,.60*sampleWidth);
-     float deposits=max((1.-fade)*(1.-smoothstep(.014,.065,rollWidth)),churn*(1.-smoothstep(.068,.17,rollWidth)));
+     float deposits=(1.-powder)*max((1.-fade)*(1.-smoothstep(.014,.065,rollWidth)),churn*(1.-smoothstep(.068,.17,rollWidth)));
      if(deposits>0.){
       float pressure=max(max(channel,tr),.58*history.z);
       float substrate=sqrt(1.-${finesVariance.toFixed(6)}*depthLeft*depthLeft);
@@ -858,7 +862,12 @@ function wornSurface(plan,levels,beds){
       left=mix(left,1.,churn);
       // The grader compacts the exposed shoulders too. Loose ridges
       // between the wheel bands do not stand as high as intact talus.
-      left*=1.-.28*graded*(1.-pressure)*smoothstep(.005,.025,rollWidth);
+      // On the mechanically levelled verge the undisturbed loose
+      // layer is 5 mm, not the full 28 mm. Retain the compacted
+      // centre and both displaced lips of the traffic bands.
+      float verge=graded*(1.-max(max(wear,tr),max(bootShade,footTraffic)))
+                 *smoothstep(1.75,3.28,abs(sideOffset));
+      left*=mix(1.-.28*graded*(1.-pressure)*smoothstep(.005,.025,rollWidth),${(roadDust/.028).toFixed(6)},verge);
       vec2 texel=vec2(16.,${rolls+16}.)+${cells}.*fract(downSun/${cells*rollStep});
       float lod=clamp(log2(rollWidth/${rollStep}),0.,4.);
       vec4 mound;
@@ -947,10 +956,7 @@ function broadRelief(source){
    float mu=clamp((rise+grade)*inversesqrt((1.+rise*rise)*(1.+grade*grade)),0.,1.);
    return .12*mu*.5*horizon*horizon/(1.+horizon*horizon);
   }
-  vec2 irregularBed(vec2 p){
-   vec2 a=mat2(.779,1.607,-1.453,.569)*p;
-   return p+.181*sin(a)+.082*cos(1.962*a.yx+.45*a);
-  }
+  ${soilUVWarp}
   const mat2 bedRotation=mat2(.5,.8660254,-.8660254,.5);
   vec2 secondBed(vec2 uv){
    return irregularBed(.618034*bedRotation*uv+vec2(.531,.217));
@@ -1280,12 +1286,18 @@ export function firedRoad(terrain,plan,sun,sheets,levels,beds){
      vec3 crests=cos(phase+vec3(.74,.46,.38)*sin(phase.zxy*.44));
      vec2 rolling=mat3x2(.021,.036,.031,-.018,-.016,.009)*crests;
      float looseBank=(1.-fade)*(1.-.68*compacted)*(1.-.58*tr)*(1.-.87*graded)*(1.-smoothstep(.43,1.8,areaPixel));
-     grit.xy+=rolling*(looseBank/.34);
+     // Replace only loose relief. Preserve the contact normals, cut
+     // banks, actual crater walls and their respective solar horizons.
+     grit.xy=mix(grit.xy,(sandSlope+routeSand*rutNormal*patina)/.34,powder);
+     reliefFade*=1.-powder;
+     soilSun=mix(soilSun,1.-sandShade,powder);
+     grit.xy+=rolling*(looseBank*(1.-powder)/.34);
      grit.xy+=reliefSlope/.34;
      #ifdef PHOTO_TILES
       // The same grains as the 1.5 m tile, filtered in world space.
       // Integrate opposing half-pixels along the longer footprint.
-      if(nearFines>0.){
+      if(nearFines>0.&&powder<1.){
+       nearFines*=1.-powder;
        vec2 uv=bedRotation*vWorld.xy/1.5;
        vec2 stepUV=bedRotation*(bedAxes*rakeAxis)*(.25/1.5);
        float lod=max(0.,log2(max(areaPixel,.5*longAxis)*682.667));

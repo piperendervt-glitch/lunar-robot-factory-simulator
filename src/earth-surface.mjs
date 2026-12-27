@@ -316,7 +316,17 @@ export function workingSurface(g,marks,height){
    M.setPosition(x,y,height(x,y)-.13*r)
    mesh.setMatrixAt(count++,M)
   }
-  return (eye,density,height,terrain)=>{
+  function prepare(){
+   if(!mesh){
+    mesh=new InstancedMesh(new IcosahedronGeometry(1),new MeshStandardMaterial({color:veneer?0x363431:0x54524f,roughness:1}),limit)
+    mesh.castShadow=mesh.receiveShadow=true
+    mesh.frustumCulled=false
+    mesh.visible=false
+    scene.add(mesh)
+   }
+   return mesh
+  }
+  function update(eye,density,height,terrain){
    const loose=wheels.some(q=>!q.layer||q.layer>=.011)
    const use=density>=2&&eye&&((works?.length||loose)&&Math.abs(eye.z-height(ox,oy))<24)
    if(!use){if(mesh)mesh.visible=false;key=null;return}
@@ -324,12 +334,7 @@ export function workingSurface(g,marks,height){
     ...wheels.flatMap(v=>[v.x,v.y,v.h,v.c,v.s])].join()
    if(previous===terrain.dz&&stamp===key)return
    previous=terrain.dz;key=stamp
-   if(!mesh){
-    mesh=new InstancedMesh(new IcosahedronGeometry(1),new MeshStandardMaterial({color:veneer?0x363431:0x54524f,roughness:1}),limit)
-    mesh.castShadow=mesh.receiveShadow=true
-    mesh.frustumCulled=false
-    scene.add(mesh)
-   }
+   prepare()
    count=0
    // Small piles immediately outside each sidewall. Use fixed ground
    // coordinates, so that the fragments never slide along with a hub.
@@ -364,6 +369,8 @@ export function workingSurface(g,marks,height){
    }
    mesh.count=count;mesh.visible=count>0;mesh.instanceMatrix.needsUpdate=true
   }
+  update.prepare=prepare
+  return update
  }
  return {begin,write,bed,fragments,normals}
 }

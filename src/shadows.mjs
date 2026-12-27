@@ -53,7 +53,13 @@ export function solarMaps(scene,sun,maxSize=4096,tour=false){
   let range=distance+40
   const n=[512,1024,2048,4096][shadow]
   sun.castShadow=distant.castShadow=enabled&&shadow>0&&!traced
-  if(!sun.castShadow){reuse(false);return}
+  if(!sun.castShadow){
+   // An unshadowed tour can follow the full desktop view directly.
+   // Leave no interleaved projection active during the transition.
+   if(tour)distant.shadow.rowOffset=rowOffset.value=0
+   reuse(false)
+   return
+  }
   // At grazing incidence a 34 m tower can shade a receiver more than a
   // kilometre away. Extend both depth intervals, preserving texel pitch.
   if(park?.length){
@@ -545,7 +551,15 @@ const filters=`
  }
  #endif
 `
+// A nonzero row offset is only produced for the tall (128 m) tour
+// window at shadow level 2 or 3. Give the compiler those four known
+// outcomes. Keep the actual shear, near/far overlap and all tap positions.
+const pairedFilters=filters
+ .replace('pairedRows=rowOffset>0.;','pairedRows=true;')
+ .replaceAll('sunDisk.w>=2.','true').replaceAll('sunDisk.w>1.5','true')
+ .replace('farHeight>100.','true')
 export function solarShader(sh,soil=false){
+ const windows=sh.defines?.TOUR_PAIRED_SUN?pairedFilters:filters
  sh.uniforms.sunDisk=params
  sh.uniforms.sunSamples=sunSamples
  sh.uniforms.farHeight=farHeight
@@ -553,7 +567,7 @@ export function solarShader(sh,soil=false){
  sh.uniforms.sunBlendCentre=blendCentre
  Object.assign(sh.uniforms,rayUniforms)
  sh.fragmentShader=rayDeclarations+sh.fragmentShader
-  .replace('#include <shadowmap_pars_fragment>','$&\n'+filters)
+  .replace('#include <shadowmap_pars_fragment>','$&\n'+windows)
   .replace('#include <lights_fragment_begin>',T.ShaderChunk.lights_fragment_begin)
   .replace(/directLight\.color \*= .*getShadow\( directionalShadowMap.*;/,`
    #if NUM_DIR_LIGHT_SHADOWS >= 2 && UNROLLED_LOOP_INDEX == 0

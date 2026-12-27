@@ -505,7 +505,7 @@ function landscape(s,grade,start,channel,renderer){
  put(earth)
  const support=(x,y,z)=>ringHeight(p,terrain.children[0]?.geometry.attributes.position,x-ox,y-oy,z,!!grade)
  return {terrain,earth,reshape,contact,nearDetail,basin,support,channel,busy:stones.busy,stoneMaterial:stones.material,lightStones:stones.light,
-  origin,launchGrid,get base(){return base}}
+  origin,launchGrid,prepareFragments:fragments.prepare,get base(){return base}}
 }
 export function view(canvas){
  let seed=554;const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)

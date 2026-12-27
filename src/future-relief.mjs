@@ -10,6 +10,13 @@ let map,x0,y0,n,m
 // of workshops. Stones are screened out, fines remain in the dressing.
 export const gradedApron={x:614,y:-2135,halfWidth:178,halfLength:89}
 const basins=new Map()
+// Read-only source for the renderer. Leave the lookup radius and the
+// contact elevations of all surveyed depressions unchanged.
+export function impactSites(){
+ const sites=new Set()
+ for(const list of basins.values())for(const p of list)sites.add(p)
+ return sites
+}
 const key=(x,y)=>floor(x/12)+8192*floor(y/12)
 export function guideRelief(line){
  const X=line.map(q=>q.x),Y=line.map(q=>q.y)

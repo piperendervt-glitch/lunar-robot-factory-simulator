@@ -280,11 +280,19 @@ function cabinet(b,kit){
 // Mesh filters the subpixel scratches and the 8 mm display lattice.
 function panelMaterial(map,hall){
  const material=new T.MeshPhysicalMaterial({map,roughness:.35,ior:1.05})
+ const centre=new T.Vector3()
+ material.onBeforeRender=(renderer,scene,camera)=>{
+  const shift=camera.userData.filmOffset
+  if(shift)centre.set(shift[0],shift[1],1)
+  else centre.set(0,0,0)
+ }
  material.onBeforeCompile=sh=>{
   solarShader(sh)
-  const header='varying vec2 panelUV; varying vec4 card; varying float strip;\n'
-  sh.vertexShader=header+'attribute vec4 label;attribute vec2 stockXY;attribute float frontLux;\n'+sh.vertexShader.replace('#include <begin_vertex>','$&\npanelUV=stockXY;card=label;strip=frontLux;')
+  sh.uniforms.panelShift={value:centre}
+  const header='varying vec2 panelUV; varying vec4 card; varying float strip,routeFace;\n'
+  sh.vertexShader=header+'attribute vec4 label;attribute vec2 stockXY;attribute float frontLux,routePanel;\n'+sh.vertexShader.replace('#include <begin_vertex>','$&\npanelUV=stockXY;card=label;strip=frontLux;routeFace=routePanel;')
   sh.fragmentShader=header+`
+   uniform vec3 panelShift;
    float fleck(vec2 v){
     vec3 q=fract(v.xyx*vec3(.1031,.103,.0973));
     q+=dot(q,q.yzx+33.33);
@@ -299,6 +307,26 @@ function panelMaterial(map,hall){
    vec2 p=panelUV+card.xy*.5,uv=p/card.xy;
    vec2 edge=min(p,card.xy-p);
    float d=max(length(dFdx(p)),length(dFdy(p)));
+   // The green road plates can cross a whole stroke in one exposure.
+   // Integrate the original linear inks over nine equal subareas in
+   // the pixel, before the shutter. Each tap filters only its own
+   // third-pixel parallelogram. Keep ordinary coverage on the frame.
+   vec2 dxInk=dFdx(vMapUv),dyInk=dFdy(vMapUv);
+   // The four-unit outline is centred eight units from the edge.
+   // Keep its entire width under ordinary motion coverage, plus two
+   // pixels for reconstruction. Use the narrower (650 vs 688) atlas
+   // tile as the conservative width for both road panels.
+   bool inkCentre=routeFace>.5&&min(edge.x,edge.y)>card.x*(10./650.)+2.*d;
+   if(inkCentre&&panelShift.z>0.){
+    vec2 originInk=vMapUv-panelShift.x*dxInk-panelShift.y*dyInk;
+    dxInk/=3.;dyInk/=3.;
+    vec3 ink=vec3(0.);
+    for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
+     vec2 pointInk=originInk+float(i)*dxInk+float(j)*dyInk;
+     ink+=textureGrad(map,pointInk,dxInk,dyInk).rgb;
+    }
+    diffuseColor.rgb=ink/9.;
+   }
    float seed=card.w,colour=mottle(p*1.74+seed);
    // Integrate unresolved specks into their mean. A subpixel dead
    // LED must not turn a whole stroke off for a single frame.
@@ -371,6 +399,9 @@ function panelMaterial(map,hall){
   `).replace('#include <roughnessmap_fragment>','$&\nroughnessFactor=mix(.35,.8,clamp(grit*2.+.42*(grain-.5),0.,1.));')
    .replace('#include <lights_fragment_maps>','$&\n'+hallSignLight(hall))
    .replace('#include <emissivemap_fragment>','$&\nreflectedLight.indirectDiffuse+=washLight;totalEmissiveRadiance+=activeLED;')
+   // Opaque HDR tag only, after lighting. Keep the optical shutter and
+   // the final screen alpha independent of the coverage reconstruction.
+   .replace('#include <dithering_fragment>','$&\nif(inkCentre)gl_FragColor.a=.25;')
  }
  return material
 }
@@ -410,6 +441,8 @@ export function stationSigns(plan,kit,renderer){
   g.setAttribute('stockXY',new T.Float32BufferAttribute(pos.filter((_,i)=>i%3),2))
   g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
   g.setAttribute('frontLux',new T.Float32BufferAttribute(washLux,1))
+  const road=b.key==='road70'||b.key==='road690'
+  g.setAttribute('routePanel',new T.BufferAttribute(new Uint8Array(washLux.length).fill(+road),1))
   g.setAttribute('label',new T.Float32BufferAttribute(col,4))
   g.setIndex(indices);g.computeVertexNormals()
   const face=new T.Mesh(g,plate)

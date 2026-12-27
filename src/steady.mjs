@@ -16,7 +16,7 @@ export const REST=32,MOVE=9
 const code=`
 uniform sampler2D now,past,range;
 uniform sampler2D residual,previousRange;
-uniform bool dynamicFrame,coverage,parallax;
+uniform bool dynamicFrame,coverage,parallax,walkingExposure;
 uniform vec3 cabBeam;
 uniform mat4 motion;
 uniform mat4 toCab,fromCab;
@@ -30,7 +30,25 @@ varying vec2 at;
 // The past itself stays linear: half floats would lose the faint sky.
 vec3 squeeze(vec3 c){c=max(c,vec3(0.))*${(20/SENSOR).toFixed(8)};return c/(1.+max(c.r,max(c.g,c.b)));}
 vec3 release(vec3 c){return c*${(SENSOR/20).toFixed(4)}/max(1e-4,1.-max(c.r,max(c.g,c.b)));}
-vec3 seen(vec2 p){vec4 c=textureLod(now,p,0.);return coverage?c.rgb:squeeze(min(c.rgb,vec3(65504.)));}
+vec3 seen(vec4 c){return coverage?c.rgb:squeeze(min(c.rgb,vec3(65504.)));}
+vec3 seen(vec2 p){return seen(textureLod(now,p,0.));}
+// Five midpoints over one centred exposure. Use only points moving
+// together to within one pixel over the shutter, so a crossing foot
+// cannot collect the road or a stationary leg behind it.
+vec3 exposedStep(vec3 c,vec2 stride){
+ vec2 span=stride*shutterSteps;
+ if(length(span/pitch)<.65)return c;
+ float count=1.;
+ for(int i=-2;i<=2;i++){
+  if(i==0)continue;
+  vec2 p=at-jitter*pitch+span*(float(i)/5.);
+  vec4 tap=textureLod(residual,p,0.);
+  if(tap.a!=.5||length((tap.xy-stride)*shutterSteps/pitch)>1.)continue;
+  c+=seen(p);
+  count+=1.;
+ }
+ return c/count;
+}
 // Sharp interpolation of the past. Bilinear steps would blur it frame by frame.
 vec4 before(vec2 p){
  vec2 q=p/pitch-.5,b=floor(q),f=q-b;
@@ -50,21 +68,41 @@ vec4 before(vec2 p){
 // jittered. Test the closest of the four samples surrounding that point.
 // With a fixed eye, a subpixel rail can miss every sample for one phase.
 // Only a solid blocker covering all four taps can invalidate that history.
-bool hidden(vec2 p,float expected){
+bool hidden(vec2 p,float expected,bool articulated){
  vec2 a=(floor(p/pitch-previousJitter-.5)+.5)*pitch;
  vec4 z=vec4(textureLod(previousRange,a,0.).r,textureLod(previousRange,a+vec2(pitch.x,0.),0.).r,
              textureLod(previousRange,a+vec2(0.,pitch.y),0.).r,textureLod(previousRange,a+pitch,0.).r);
- float front=parallax?min(min(z.x,z.y),min(z.z,z.w)):max(max(z.x,z.y),max(z.z,z.w));
+ // At contact the sole and the ground have the same depth. A fixed
+ // eye would otherwise keep the colour of a lifted boot for 32 taps.
+ // The unused sign bit of the copied depth records a moving surface.
+ if(!parallax&&articulated!=any(lessThan(z,vec4(0.))))return true;
+ z=abs(z);
+ float close=min(min(z.x,z.y),min(z.z,z.w));
+ // A sleeve coming into view cannot reuse the road's colour. Require
+ // at least one tap in front of the far side of the same depth band.
+ if(!parallax&&articulated&&1.-expected>1.10*(1.-close)+2./16777216.)return true;
+ float front=parallax?close:max(max(z.x,z.y),max(z.z,z.w));
  return 1.-front>1.10*max(0.,1.-expected)+2./16777216.;
 }
 void main(){
  vec3 sum=vec3(0.),low=vec3(1e9),high=vec3(-1e9),mean=vec3(0.),square=vec3(0.);
  vec3 correction=vec3(0.);
+ // Integral of linear interpolation over a square photosite. The
+ // three weights on each axis sum to one with a constant centred
+ // second moment of 1/4 pixel² for every jitter phase.
+ vec2 lo=.5-jitter,hi=.5+jitter;
+ vec3 wx=vec3(.5*hi.x*hi.x,.75-jitter.x*jitter.x,.5*lo.x*lo.x);
+ vec3 wy=vec3(.5*hi.y*hi.y,.75-jitter.y*jitter.y,.5*lo.y*lo.y);
+ vec3 integrated=vec3(0.);
+ bool inkCentre=false;
  float weight=0.,z=2.,backZ=0.;
  vec2 nearest=at;
  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
   vec2 o=vec2(x,y),p=at+o*pitch;
-  vec3 c=seen(p);
+  vec4 sampleNow=textureLod(now,p,0.);
+  vec3 c=seen(sampleNow);
+  if(coverage&&riding&&parallax)integrated+=c*(wx[x+1]*wy[y+1]);
+  if(coverage&&x==0&&y==0)inkCentre=sampleNow.a==.25;
   // Distance between this sample and the centre of the pixel.
   vec2 d=o+jitter;
   float w=coverage?float(x==0&&y==0):exp(-2.29*dot(d,d));
@@ -115,12 +153,24 @@ void main(){
   bool known=true;
   bool carried=false;
   bool dash=false;
+  bool articulated=false;
+  bool walker=false;
   float sweep=0.;
   float movement=0.;
   if(resting)h=texelFetch(past,ivec2(gl_FragCoord.xy),0);
   else{
    // Depth is sampled through the shifted projection. A foreground
    // wire moves in the shuttle's frame, not the lunar surface frame.
+   // With parallax use the same foreground sample for depth and
+   // motion. Pairing a rail's depth with road velocity leaves specks
+   // behind each moving bar. At a fixed eye, sample each joint itself.
+   vec4 delta=dynamicFrame?textureLod(residual,parallax?nearest:at,0.):vec4(0.,0.,0.,1.);
+   articulated=delta.a<1.;
+   walker=delta.a==.5;
+   if(articulated&&!parallax){
+    nearest=at;
+    z=textureLod(range,at,0.).r;
+   }
    vec2 sampleAt=(riding||coverage)?nearest+jitter*pitch:nearest;
    vec4 hit=vec4(vec3(sampleAt,z)*2.-1.,1.);
    vec4 q=motion*hit;
@@ -130,13 +180,15 @@ void main(){
     // artificial far clip on the tall whip over the instrument deck.
     carried=all(lessThan(abs(local.xy),local.w*vec2(2.2,1.32)))&&local.z>.18*local.w;
     vec4 mounted=fromCab*local;
-    if(carried){
+    // The residual already includes travel of the car. Apply its
+    // rigid frame only to parts without their own motion.
+    if(carried&&!articulated){
      q=mounted;
      // Instrument hoods and the front rack are rigid. Exclude the
      // passengers and their turning helmets from this longer history.
      dash=local.z<1.45*local.w&&local.x>.9*local.w;
     }
-    else if(coverage){
+    else if(coverage&&!articulated){
      vec3 r=local.xyz/local.w;
      // A fast lateral view can exceed the 15 samples of the shutter.
      // Keep a short average relative to the car window in that case.
@@ -161,10 +213,21 @@ void main(){
     }
    }
    vec2 p=at-sampleAt+.5+.5*q.xy/q.w;
-   vec3 delta=dynamicFrame&&!carried?textureLod(residual,nearest,0.).xyz:vec3(0.);
    p+=delta.xy;
    movement=length((p-at)/pitch);
-   if(coverage)c=clamp(c+correction,low,high);
+   // On the road plates the nine ink samples already straddle the
+   // pixel centre. A second jitter correction creates a displaced edge.
+   if(walker){
+    // Interpolate inside the observed square instead of extrapolating
+    // a dark edge across the brighter road behind it.
+    c=seen(at-jitter*pitch);
+    if(walkingExposure)c=exposedStep(c,delta.xy);
+   }else if(coverage&&riding&&parallax&&!inkCentre&&z<1.){
+    // The shadow of the mesh tyre can cross one opening per sample.
+    // Centred derivatives overshoot on these narrow gaps. Integrate
+    // when moving, retaining the stationary instrument response.
+    c=mix(clamp(c+correction,low,high),integrated,smoothstep(.125,.5,movement));
+   }else if(coverage&&!inkCentre)c=clamp(c+correction,low,high);
    // The centred triangle integrates both sides of a narrow gap.
    // Keep the ordinary nearer-blocker rejection below, also at gaps.
    if(grille&&!carried){
@@ -178,7 +241,7 @@ void main(){
    known=q.w>0.&&all(greaterThan(p,vec2(0.)))&&all(lessThan(p,vec2(1.)));
    // Reject before all extensions (including the dash and road sweep).
    // A new surface starts with one current, neighbourhood-clamped sample.
-   if(known&&coverage&&hidden(p,.5+.5*q.z/q.w+delta.z))known=false;
+   if(known&&coverage&&hidden(p,.5+.5*q.z/q.w+delta.z,articulated))known=false;
    if(known)h=before(p);
   }
   if(known){
@@ -203,7 +266,7 @@ void main(){
     // disocclusion. Keep integrating static surfaces over the phase cycle.
     // Retain the usual rejection on moving objects and silhouette edges.
     if(coverage&&riding&&!carried&&(z<1.||!parallax)){
-     float stable=(1.-edge)*(1.-smoothstep(.125,.5,movement));
+     float stable=walker?0.:(1.-edge)*(1.-smoothstep(.125,.5,movement));
      rate=mix(rate,1./${REST}.,stable);
      history=mix(history,${REST}.,stable);
      if(sweep>0.){
@@ -214,6 +277,18 @@ void main(){
     }
     if(grille&&!carried)rate=0.;
     if(coverage&&dash)rate=mix(1./history,rate,max(edge,smoothstep(.5,2.,movement)));
+    // A planted foot is stationary for part of each stride but the
+    // shadow of the swinging leg can cross it during one exposure.
+    if(walker)history=min(history,max(2.,1.+shutterSteps));
+    if(inkCentre){
+     // The shutter has already swept across the lettering. Limit
+     // resampling to one pixel of travel on a stroke. A flat patch of
+     // green enamel has about two codes RMS of film grain (a spread
+     // below three codes). Keep its normal noise averaging.
+     float inkSpread=dot(spread,vec3(.2126,.7152,.0722));
+     float stroke=smoothstep(3./255.,6./255.,inkSpread);
+     history=mix(history,1./clamp(movement,1./history,1.),stroke);
+    }
    }
    old=mix(old,bound,rate);
    count*=1.-.5*smoothstep(.05,.4,length(old-kept));
@@ -228,7 +303,7 @@ export function steady(renderer){
  const target=()=>new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false})
  let kept,blend,index=0,last=null,velocity,depth,copy
  const uniforms={now:{value:null},past:{value:null},range:{value:null},motion:{value:new T.Matrix4()},
-  residual:{value:null},dynamicFrame:{value:false},coverage:{value:false},
+  residual:{value:null},dynamicFrame:{value:false},coverage:{value:false},walkingExposure:{value:false},
   previousRange:{value:null},previousJitter:{value:new T.Vector2()},parallax:{value:false},
   cabBeam:{value:new T.Vector3()},shutterSteps:{value:0},
   riding:{value:false},toCab:{value:new T.Matrix4()},fromCab:{value:new T.Matrix4()},
@@ -257,7 +332,13 @@ export function steady(renderer){
    // The sample taken for pixel p lies at p+(x,y) of the unshifted picture.
    e[8]+=2*x/W;e[9]+=2*y/H
    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
-   return ()=>{[e[8],e[9]]=kept;camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()}
+   const previous=camera.userData.filmOffset
+   if(camera.userData.moving)camera.userData.filmOffset=shift
+   return ()=>{
+    [e[8],e[9]]=kept
+    if(camera.userData.moving)camera.userData.filmOffset=previous
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
+   }
   },
   resolve(source,camera,W,H){
    kept??=[target(),target()];blend??=make(code)
@@ -276,9 +357,10 @@ export function steady(renderer){
    }
    const roots=camera.userData.moving
    uniforms.coverage.value=!!roots
-   uniforms.residual.value=roots?(velocity??=tourMotion(renderer))(roots,camera,source,index?last.clip:null,shift):null
-   uniforms.dynamicFrame.value=!!uniforms.residual.value
+   uniforms.walkingExposure.value=!!camera.userData.walkingExposure
    const resting=!!last&&(!roots||camera.userData.rideTime===last.time)&&aperture===last.aperture&&now.every((x,i)=>Math.abs(x-last.clip.elements[i])<=1e-9*Math.max(1,Math.abs(x)))
+   uniforms.residual.value=roots&&!resting?(velocity??=tourMotion(renderer))(roots,camera,source,index?last.clip:null,shift):null
+   uniforms.dynamicFrame.value=!!uniforms.residual.value
    uniforms.now.value=source.texture;uniforms.range.value=source.depthTexture
    uniforms.pitch.value.set(1/W,1/H);uniforms.jitter.value.set(...shift)
    uniforms.first.value=!index;uniforms.resting.value=resting
@@ -290,8 +372,13 @@ export function steady(renderer){
    if(roots&&source.depthTexture){
     depth??=new T.WebGLRenderTarget(1,1,{format:T.RedFormat,type:T.FloatType,depthBuffer:false,
      minFilter:T.NearestFilter,magFilter:T.NearestFilter})
-    copy??=make(`uniform sampler2D range;
-     void main(){gl_FragColor=texelFetch(range,ivec2(gl_FragCoord.xy),0);}`)
+    copy??=make(`uniform sampler2D range,residual;
+     uniform bool dynamicFrame,parallax;
+     void main(){
+      ivec2 p=ivec2(gl_FragCoord.xy);
+      gl_FragColor=texelFetch(range,p,0);
+      if(dynamicFrame&&!parallax&&texelFetch(residual,p,0).a<1.)gl_FragColor.r=-gl_FragColor.r;
+     }`)
     depth.setSize(W,H)
     renderer.setRenderTarget(depth);copy.render(renderer)
     uniforms.previousJitter.value.set(...shift)

@@ -241,10 +241,9 @@ vec3 antialias(vec2 p,vec3 centre){
  return y<lo||y>hi?inner:outer;
 }
 ${motionShader}
-vec3 photograph(vec2 p){
- vec3 base=sampleAt(p);
+vec3 photograph(vec2 p,vec3 base,bool roadInk){
  if(fxaa>0.)base=antialias(p,base);
- if(emulsion&&lensHood)base=integrateMotion(p,base);
+ if(emulsion&&lensHood&&!roadInk)base=integrateMotion(p,base);
  if(dof==0.)return base;
  float z=rangeAt(p),focus=rangeAt(vec2(.5));
  float radius=min(5.,9.*abs(1./z-1./focus));
@@ -288,6 +287,46 @@ vec3 printFilm(vec3 light){
  vec3 e=pow(max(vec3(0.),light),vec3(1.2));
  vec3 density=175.5*e/(1.+e);
  return pow(clamp((density-2.5)/172.,0.,1.),vec3(.72));
+}
+// Preserve the hue of the negative. Interpolate between maximum
+// channel and luminance preservation, limiting to the print gamut.
+vec3 keepInk(vec3 print,vec3 pigment){
+ float lo=min(pigment.r,min(pigment.g,pigment.b));
+ float hi=max(pigment.r,max(pigment.g,pigment.b));
+ float high=max(print.r,max(print.g,print.b));
+ vec3 ratios=pigment/max(hi,1.e-8);
+ float peak=min(1.,luminance(print)/max(luminance(ratios),1.e-8));
+ vec3 ink=ratios*mix(high,peak,.26);
+ float sat=(hi-lo)/max(.0001,hi);
+ float colourHold=1.-smoothstep(1.,8.,hi);
+ return mix(print,ink,colourHold*smoothstep(.15,.97,sat)*smoothstep(.015,.11,hi));
+}
+// Count the time spent over each ink after development, as for the
+// temporal coverage pass. First mixing white into dark green in HDR
+// gives a bright leading edge. Adding unswept neighbours then leaves
+// a second, sharp copy. Integrate the piecewise linear samples over
+// the whole shutter instead. Steps follow the major axis in pixels.
+vec3 roadPrint(vec2 track,float width,float scale,vec3 light){
+ float cells=min(width,32.),radius=.5*cells;
+ vec2 stepUV=track/cells;
+ int end=int(ceil(radius));
+ float weight=0.;
+ vec3 value=vec3(0.);
+ // Across the sweep, integrate one pixel of the linear interpolant.
+ // Its centre covers 3/4 and each neighbour 1/8. Exclude the frame.
+ vec2 across=abs(track.x/pitch.x)>=abs(track.y/pitch.y)?vec2(0.,pitch.y):vec2(pitch.x,0.);
+ for(int i=-end;i<=end;i++){
+  float u=float(i);
+  for(int j=-1;j<=1;j++){
+   vec4 tap=textureLod(frame,uvFrame+u*stepUV+float(j)*across,0.);
+   if(abs(tap.a-.25)>.001)continue;
+   float w=(j==0?.75:.125)*(shutterArea(u+radius)-shutterArea(u-radius));
+   vec3 pigment=clamp(tap.rgb,0.,65504.)*(scale/${unit});
+   value+=w*keepInk(printFilm(pigment+light),pigment);
+   weight+=w;
+  }
+ }
+ return value/max(weight,1.e-6);
 }
 // Measure angles between camera rays, including an off-axis view.
 vec3 flare(vec2 p){
@@ -343,7 +382,13 @@ float grazes(vec2 q){
  return h.y*h.y*(1.-smoothstep(.03,.31,abs(x)))*exp(-y*y/(width*width))*.009/width;
 }
 void main(){
- vec3 c=photograph(uvFrame);
+ vec4 captured=textureLod(frame,uvFrame,0.);
+ vec2 travel=vec2(0.);
+ if(emulsion&&lensHood&&captured.a==.25&&driveTravel.y!=0.)travel=roadTrack(uvFrame);
+ vec2 span=abs(travel/pitch);
+ float sweepWidth=max(span.x,span.y);
+ bool roadInk=sweepWidth>=.65;
+ vec3 c=photograph(uvFrame,clamp(captured.rgb,0.,65504.)/${unit},roadInk);
  vec3 scatterLight=vec3(0.);
  float y=luminance(c);
  vec2 h=vec2(4.5*pitch.x,0.),v=vec2(0.,4.5*pitch.y);
@@ -390,7 +435,10 @@ void main(){
   // the same lens glow. Do not blur the exposed disc into a black sky.
   float halo=luminance(light);
   vec3 core=light*(halo*halo/(halo*halo+3.));
-  if(lensHood){
+  if(roadInk){
+   print=roadPrint(travel,sweepWidth,scale,light);
+   scatterLight=scatterWing(uvFrame);
+  }else if(lensHood){
    // Integrate the projected area of the photosite after response.
    // A bright subpixel line against black should contribute only
    // its covered fraction, even if it saturates the photosites it hits.
@@ -419,19 +467,7 @@ void main(){
    vec3 farGlow=scatterAt(uvFrame,vec2(1.2,3.4),scale,core);
    print+=.218*(nearGlow-print)+.047*max(vec3(0.),farGlow-print);
   }
-  // Preserve the hue of the negative. Interpolate between maximum
-  // channel and luminance preservation, limiting to the print gamut.
-  if(lensHood){
-   float lo=min(pigment.r,min(pigment.g,pigment.b));
-   float hi=max(pigment.r,max(pigment.g,pigment.b));
-   float high=max(print.r,max(print.g,print.b));
-   vec3 ratios=pigment/max(hi,1.e-8);
-   float peak=min(1.,luminance(print)/max(luminance(ratios),1.e-8));
-   vec3 ink=ratios*mix(high,peak,.26);
-   float sat=(hi-lo)/max(.0001,hi);
-   float colourHold=1.-smoothstep(1.,8.,hi);
-   print=mix(print,ink,colourHold*smoothstep(.15,.97,sat)*smoothstep(.015,.11,hi));
-  }
+  if(lensHood&&!roadInk)print=keepInk(print,pigment);
   vec2 r=uvFrame-.5;
   if(!lensHood)print*=1.+(film?.155:.59)*(1.-smoothstep(.045,.23,luminance(print)));
   if(!lensHood||filmTone>.5)print*=1.-(lensHood?.20:.24)*dot(r,r);
@@ -500,7 +536,12 @@ void main(){
   gl_FragColor.rgb+=seen*(veil+glint)*vec3(1.,.96,.89);
  }
  #include <colorspace_fragment>
- if(developed)gl_FragColor=sRGBTransferOETF(gl_FragColor);
+ if(developed){
+  gl_FragColor=sRGBTransferOETF(gl_FragColor);
+  // Retain the opaque material's centre-sampled ink tag in printImage.
+  // The final display conversion in present always writes alpha one.
+  gl_FragColor.a=captured.a;
+ }
  // Uniform rounding dither with 0.4 code values RMS, stable over time.
  if(emulsion&&!developed)gl_FragColor.rgb+=noise*(sqrt(12.)*.4/255.)*smoothstep(0.,.012,luminance(gl_FragColor.rgb));
  gl_FragColor.rgb*=1.-shutterFade;

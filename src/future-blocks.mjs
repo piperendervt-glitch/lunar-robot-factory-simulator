@@ -30,7 +30,11 @@ export function blockTile(plan,sun,i,j){
   if(distanceFromTrail(x,y)<3.73+r||cleared(x,y)||
      cleared(x-r,y)||cleared(x+r,y)||cleared(x,y-r)||cleared(x,y+r))continue
   if(out.some(a=>(a.x-x)**2+(a.y-y)**2<(.39*(a.d+d))**2))continue
-  out.push({x,y,d,h,aspect,c:Math.cos(t),s:Math.sin(t),kind:floor(shapes.length*rand())})
+  let kind=floor(shapes.length*rand())
+  // One packet must not expose identical neighbouring fractures.
+  for(let k=0;k<shapes.length-1&&out.some(a=>a.kind===kind&&
+    (a===out.at(-1)||(x-a.x)**2+(y-a.y)**2<9));k++)kind=(kind+5)%shapes.length
+  out.push({x,y,d,h,aspect,c:Math.cos(t),s:Math.sin(t),kind})
  }
  return out
 }
@@ -105,17 +109,30 @@ function chipped(form,kind){
  function rough({x,y,z}){
   const h=T.MathUtils.smoothstep(z,-.10,.075)
   const cut=.064*h*Math.sin(14*x+kind+7*y)*Math.cos(8*z+11*y)
-  return new T.Vector3(x*(1+cut),y*(1+cut),z+cut+.07*h*(.45-Math.hypot(x,y)))
+  const r=Math.hypot(x,y)
+  const shoulder=h*T.MathUtils.smoothstep(r,.15,.46)
+  const flank=1+cut-.13*shoulder*T.MathUtils.smoothstep(z,0,.31)
+  return new T.Vector3(x*flank,y*flank,z+.63*cut+.08*h*(.36-r)-.034*shoulder)
  }
+ const sums=new Map([...new Set(faces.flat())].map(point=>[point,new T.Vector3()]))
+ for(const f of faces){
+  const q=f.map(rough),normal=T.Triangle.getNormal(...q,new T.Vector3())
+  for(let i=0;i<3;i++){
+   const a=q[(i+1)%3].clone().sub(q[i]),b=q[(i+2)%3].clone().sub(q[i])
+   sums.get(f[i]).addScaledVector(normal,a.angleTo(b))
+  }
+ }
+ for(const v of sums.values())v.normalize()
  for(const f of faces){
   const q=f.map(rough)
   const normal=T.Triangle.getNormal(...q,new T.Vector3())
-  for(const a of q){
-   const {x,y,z}=a
-   const normalAt=normal.clone().addScaledVector(new T.Vector3(Math.sin(38*x+17*z),Math.cos(29*y-18*x),0),.086).normalize()
+  for(let i=0;i<3;i++){
+   const {x,y,z}=q[i]
+   const normalAt=normal.clone().lerp(sums.get(f[i]),.62)
+    .addScaledVector(new T.Vector3(Math.sin(38*x+17*z),Math.cos(29*y-18*x),0),.058).normalize()
    p.push(x,y,z);n.push(...normalAt.toArray())
    bed.push(0,0,Math.round(max(0,z)*32767))
-   const tone=.086+(.034+.024*(kind%5)/4)*sqrt(T.MathUtils.smoothstep(z,0,.12))
+   const tone=.12+(.004+.022*(kind%5)/4)*sqrt(T.MathUtils.smoothstep(z,0,.12))
    c.push(tone,.985*tone,.97*tone)
   }
  }
@@ -126,9 +143,8 @@ function prototype(kind,material,strip){
  const form=chipped(stoneMesh([{trail:true,shape,turn:0,x:0,y:0,z:0,d:1,near:60,long:1,
   flat:.55,sunk:.37+.035*(kind%4),tone:(kind%5)/4,lean:.34*Math.sin(kind*7),roll:.28*Math.cos(kind*5)}]),kind)
  const g=new T.BufferGeometry()
- // The same exposed anorthositic fractures as in the far tile.
- // Keep the dusty foot and upward-facing planes of the original mesh.
- const cuts=[.345,.343,.337]
+ // The powder-coated side cuts expose some lighter breccia.
+ const cuts=[.155,.153,.149]
  for(let k=0;k<form.color.length;k+=3){
   const clean=T.MathUtils.smoothstep(form.bed[k+2]/32767,.006,.105)*
    (1-T.MathUtils.smoothstep(form.normal[k+2],.44,.94))

@@ -1,5 +1,26 @@
 import {Matrix4,Vector3,VSMShadowMap} from 'three'
 import {sunLayers} from './future-sun-cache.mjs'
+import {photoFlag} from './photo-light.mjs'
+
+// Follow the projection actually installed by solarMaps. An ordinary
+// single-row projection, including the headset preview, keeps the
+// general filter. Each tour material owns its own program cache key.
+export function tourShadowMaterials(far){
+ const receivers=new Set()
+ let paired=false
+ function add(m){
+  if(!m?.isMeshStandardMaterial||receivers.has(m))return
+  receivers.add(m)
+  photoFlag(m,'TOUR_PAIRED_SUN',paired)
+ }
+ function sync(){
+  const now=far.castShadow&&far.shadow.rowOffset>0
+  if(now===paired)return
+  paired=now
+  for(const m of receivers)photoFlag(m,'TOUR_PAIRED_SUN',paired)
+ }
+ return {add,sync}
+}
 
 // Snap the *cropped* window, including the altitude offset of the distant
 // map. A translation parallel to the beam should not change the depth

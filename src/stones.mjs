@@ -13,6 +13,7 @@ import {ejecta,STEP,LIMIT} from './soil-relief.mjs'
 import {horizonShader} from './gravel.mjs'
 import {reliefFunctions} from './soil-shader.mjs'
 import {rockBatches,fractureLight} from './scan-rocks.mjs'
+import {streamStones} from './future-stone-buffer.mjs'
 
 // Loose stones that stand on the ground and throw their own shadows.
 // Surveyor 1 counted N = 3e5 y^-1.77 fragments of at least y mm on 100 m²
@@ -320,7 +321,7 @@ function* stoneParts(list,height,sun,limit=Infinity){
   const slope=Math.max(.001,Math.abs(dx),Math.abs(dy))
   const settle=s.trail?Math.min(.96,.4/slope):Math.min(.72,.16/slope)
   const tone=s.clod?s.albedo??.12:s.trail?.12+.024*s.tone:.065+.106*s.tone*s.tone
-  const warm=(s.trail?.01:.026)*Math.sin(5.7*s.shape),worn=s.trail?.048:.063+.075*s.sunk
+  const warm=(s.trail?.01:.026)*Math.sin(5.7*s.shape),worn=s.trail?(s.d>=.1?.24:.048):.063+.075*s.sunk
   const pitch=s.trail?s.flat*s.lean:.48*s.lean,roll=s.trail?s.flat*(s.roll||0):0
   if(s.clod)lift=r*s.flat*(1-2*s.sunk)
   else if(s.trail&&!s.bankOnly){
@@ -501,13 +502,20 @@ export function stoneField(scene,relief,sunlight,layers){
   tile.mesh.visible=position.length>0
   if(!position.length)return
   const g=tile.mesh.geometry,next=(g.attributes.position?.version||0)+1
-  if(g.attributes.position)g.dispose()
-  for(const [name,array] of Object.entries({position,normal,color,bed})){
-   const a=new T.BufferAttribute(array,3,name==='bed');a.version=next
-   g.setAttribute(name,a)
+  const arrays={position,normal,color,bed}
+  if(bounds){
+   // Only the running excursion's survey worker supplies bounds.
+   streamStones(g,arrays)
+   g.boundingSphere=new T.Sphere(new T.Vector3().fromArray(bounds),bounds[3])
+  }else{
+   if(g.attributes.position)g.dispose()
+   for(const [name,array] of Object.entries(arrays)){
+    const a=new T.BufferAttribute(array,3,name==='bed');a.version=next
+    g.setAttribute(name,a)
+   }
+   g.setDrawRange(0,Infinity)
+   g.computeBoundingSphere()
   }
-  if(bounds)g.boundingSphere=new T.Sphere(new T.Vector3().fromArray(bounds),bounds[3])
-  else g.computeBoundingSphere()
  }
  // One that a wheel has just reached. Keep the vertices, so that the tree of
  // the rays only needs to follow them.
@@ -686,7 +694,14 @@ export function selectStones(tile,w,density,height,{lens,projection,axis,cone,ey
   const facing=dx*axis.x+dy*axis.y+(z-eye.z)*axis.z
   const focal=facing<cone*d?Math.min(935,projection):projection
   let scale=focal?trailScale(d,s.d,focal):stoneScale(d,s.d,density,fine)
-  if(s.clod)scale*=T.MathUtils.smoothstep(28-d,0,13)
+  if(s.clod){
+   // Only the deposited wheel lips and friable road crumbs use the
+   // old distance budget. On loose soil resolve the actual exposed
+   // cap (at most 50 mm) until it blends into the optical powder.
+   if(!s.windrow&&projection&&w.trail(s.x,s.y)>3.28)
+    scale=trailScale(d,Math.min(.05,s.d),focal)
+   else scale*=T.MathUtils.smoothstep(28-d,0,13)
+  }
   if(s.trail&&d>32)scale*=T.MathUtils.smoothstep(40-d,0,8)
   if(scale<.04)continue
   if(w.buried?w.buried(s):gone(w,s.x,s.y)||w.underBoot?.(s))continue
@@ -696,7 +711,11 @@ export function selectStones(tile,w,density,height,{lens,projection,axis,cone,ey
   }
   if(projection&&s.clod&&!w.cleared(s.x,s.y,true)){
    const offset=w.trail(s.x,s.y)
-   if(Math.abs(offset-1.075)>.24&&(offset>1.4||s.tone<.24))list.push(aggregateProfile(s,z,d,scale))
+   if(Math.abs(offset-1.075)>.24&&(offset>1.4||s.tone<.24)){
+    const cap=aggregateProfile(s,z,d,scale)
+    if(offset>3.28)cap.albedo=w.clodAlbedo?.(s.x,s.y)??.12
+    list.push(cap)
+   }
    continue
   }
   if(covered(w,s.x,s.y,density>=2?s:null)){
@@ -725,6 +744,7 @@ export function selectStones(tile,w,density,height,{lens,projection,axis,cone,ey
   const flat=embedded&&!w.cleared?Math.min(s.flat*(.22+.25*s.long),.15*s.long/(1.85-2*sunk)):s.flat
   const lean=embedded&&!s.trail?s.lean*.24*s.long:s.lean
   const stone={...s,z,near:d,d:s.d*scale,sunk,flat,lean}
+  if(s.trail&&!s.clod&&s.d>=.1)stone.sunk=Math.min(.60,sunk)
   if(projection&&!s.clod&&s.d<.10){
    stone.d=Math.min(stone.d,.05)
    stone.flat=Math.min(.16,flat)
@@ -733,7 +753,7 @@ export function selectStones(tile,w,density,height,{lens,projection,axis,cone,ey
   const specimen=lens&&!s.clod&&place(stone,eye,height)
   if(specimen){
    rocks.push(specimen)
-   if(stone.d>=.3)list.push({...stone,bankOnly:true})
+   if(stone.d>=(s.trail?.1:.3))list.push({...stone,bankOnly:true})
   }
   else list.push(stone)
  }

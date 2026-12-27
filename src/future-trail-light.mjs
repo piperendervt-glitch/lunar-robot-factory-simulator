@@ -1,5 +1,6 @@
 import {SUN_RADIUS} from './physics.mjs'
 import {N,indexAt} from './ground-grid.mjs'
+import {gradedApron,screenedAlbedo} from './future-relief.mjs'
 
 // First bounce from actual opposing fractures. Each depth texel in
 // light space gives the first sunlit face, with area already projected
@@ -42,11 +43,39 @@ export const clodLight=`
 // Loose fines partially screen a fracture at its foot. Above that
 // layer use the geometric facet to bound the finer optical grains,
 // including the sunward wall of a clod at shallow incidence.
+export const soilUVWarp=`
+ vec2 irregularBed(vec2 p){
+  vec2 a=mat2(.779,1.607,-1.453,.569)*p;
+  return p+.181*sin(a)+.082*cos(1.962*a.yx+.45*a);
+ }
+`
 export function stoneResponse(source){
- return source.replace('directLight.color=min(directLight.color,directionalLight.color*soilSun);',clodLight+'$&')
+ const mesh=source.includes('varying vec3 vBed;')
+ const coat=`
+  // Same registered regolith photograph, UV warp and screened
+  // fraction as the ground under the rock. Mineral variation only
+  // survives on an exposed break, never on a small cap of powder.
+  vec2 soilAt=${mesh?'vStone':'grainAt'}.xy;
+  vec2 soilUV0=irregularBed(5.5*(soilAt/140.+.5));
+  vec3 dustColour=mix(vec3(.58),texture2D(trailRegolith,soilUV0).rgb,.65);
+  float powderFine=texture2D(trailRegolith,soilUV0*9.7+.37).g;
+  vec2 yard=abs(soilAt-vec2(${gradedApron.x}.,${gradedApron.y}.))-vec2(${gradedApron.halfWidth}.,${gradedApron.halfLength}.);
+  float grade=1.-smoothstep(-4.,1.,max(yard.x,yard.y));
+  dustColour*=vec3(.21,.207,.201)*mix(1.,powderFine/.58,.38)*mix(1.,${screenedAlbedo}/.12,grade);
+  float mineral=clamp(diffuseColor.g/.12,1.,1.6);
+  float exposedRock=${mesh?'smoothstep(.004,.018,vBed.z)':'1.-deposit'};
+  diffuseColor.rgb=dustColour*mix(1.,mineral,exposedRock);
+  stoneDust=1.;
+ `
+ // Stone reflectances, like the surrounding ground, are measured at
+ // normal incidence and zero phase. Do not count opposition twice.
+ return '#define NORMAL_ALBEDO\nuniform sampler2D trailRegolith;\n'+soilUVWarp+source
+  .replace('#include <emissivemap_fragment>',coat+'\n$&')
+  .replace('directLight.color=min(directLight.color,directionalLight.color*soilSun);',clodLight+'$&')
+  .replace('facet*facet+.0081','facet*facet+.0016')
   .replace('reflectedLight.directDiffuse += directLight.color *',`
    float above=dot(directLight.direction,viewMatrix[2].xyz);
-   ${source.includes('varying vec3 vBed;')?`
+   ${mesh?`
     float crust=dot(directLight.direction,normalize(vNormal));
     vec3 localSun=directLight.direction*mat3(viewMatrix);
     above=dot(localSun,normalize(vec3(-vBed.xy,1.)));
@@ -55,9 +84,9 @@ export function stoneResponse(source){
     float width=max(.003,length(fwidth(vStone)));
     above=mix(above,crust,smoothstep(width,.013+width,vBed.z));`:''}
    float eyeHeight=max(.0,dot(geometryViewDir,viewMatrix[2].xyz));
-   float fineNL=.5*(above+sqrt(above*above+.0064));
+   float fineNL=.5*(above+sqrt(above*above+.0016));
    float cover=2.*fineNL/max(.0001,fineNL+eyeHeight)*surge*hiding;
-   disk=mix(disk,min(disk,cover),.87*smoothstep(.07,.28,eyeHeight));
+   disk=min(disk,cover);
    $&`).replace('#include <dithering_fragment>', '$&\nif(gl_FragColor.a==1.)gl_FragColor.a=.5;')
 }
 

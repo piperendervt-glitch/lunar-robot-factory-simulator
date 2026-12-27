@@ -14,6 +14,7 @@ import {attachCharts,convexDistances} from './surface-chart.mjs'
 import {fascia,headrest,switchgear,upholstery,printKeys} from './future-cabin.mjs'
 import {printUV} from './future-polish.mjs'
 import {seatedRig,seatShadow} from './future-rider-rig.mjs'
+import {indexRiderMotion} from './future-motion.mjs'
 import {soilReceiver} from './future-deposit.mjs'
 
 const pi=Math.PI,graphite='242d38',pad='737674',paint=['d4d6d6',white,'e0dfdb']
@@ -759,7 +760,9 @@ export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine){
   root.add(fork)
   return {fork,spin,x,y,z,travel:0,steer:0}
  })
- return {root,cabin:driver&&passenger?cabinMirror(riders):undefined,roll(metres,steer=0,p){
+ const moving=[...riders.map(([rider])=>rider),...hubs.map(h=>h.spin)]
+ if(stick)moving.push(stick)
+ return {root,moving,cabin:driver&&passenger?cabinMirror(riders):undefined,roll(metres,steer=0,p){
   const attitude=lean(p)
   if(driver&&p){
    const distance=kit.terrain?.userData.arrivals?.update(metres,p)
@@ -806,6 +809,9 @@ export function tourCar(spec,kit,lead=false){
    const suit=full.root.getObjectByName(name).children[0]
    const source=light.root.getObjectByName(name).children[0].geometry
    seatShadow(suit,source)
+   // Build the motion index with the initial cabin, never when a
+   // different tender first approaches the detailed range on the road.
+   if(!lead)indexRiderMotion(suit.geometry)
   }
   return full
  }
@@ -818,5 +824,6 @@ export function tourCar(spec,kit,lead=false){
   // Retain its original distant silhouette everywhere along the route.
   root.visible=lead||d<480
  }
- return {root,select,roll:(...args)=>active.roll(...args),cabin:(...args)=>active.cabin(...args)}
+ return {root,select,get moving(){return active.moving},
+  roll:(...args)=>active.roll(...args),cabin:(...args)=>active.cabin(...args)}
 }

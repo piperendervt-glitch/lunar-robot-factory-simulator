@@ -9,7 +9,7 @@ import {SENSOR} from './exposure.mjs'
 import {surfaceSky} from './planets.mjs'
 import {skyMatrix} from './stars.mjs'
 import {solarMaps,groundWindow} from './shadows.mjs'
-import {tourShadowCache,anchorSun} from './future-shadow.mjs'
+import {tourShadowCache,tourShadowMaterials,anchorSun} from './future-shadow.mjs'
 import {surveyWindow,convoyCrop} from './future-frustum.mjs'
 import {brokenBlocks} from './future-blocks.mjs'
 import {photoSoil} from './photo-soil.mjs'
@@ -181,6 +181,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  const maps=solarMaps(scene,sun,renderer.capabilities.maxTextureSize,true)
  const distantSun=scene.children.find(o=>o.isDirectionalLight&&!o.intensity)
  tourShadowCache(scene,sun,distantSun)
+ const receivers=tourShadowMaterials(distantSun)
  const previousTarget=V()
  const depths=plan.route.map(p=>direction.dot(p))
  const depthOrigin=direction.clone().multiplyScalar((Math.min(...depths)+Math.max(...depths))/2)
@@ -192,7 +193,13 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  boardMetal.defines.PLANE_RECEIVER=1
  boardMetal.defines.SIGN_BACK=1
  const scans=scanSet(renderer)
- const kit={metal,boardMetal,scans,slabs:[],grains:fieldLight.grains,sheets:fieldLight.sheets,install:fieldLight.install,
+ // The close crew and the specimen rocks can first arrive after
+ // the initial traversal, while either solar projection is active.
+ function install(m){
+  receivers.add(m)
+  if(m!==metal&&m!==boardMetal)fieldLight.install(m)
+ }
+ const kit={metal,boardMetal,scans,slabs:[],grains:fieldLight.grains,sheets:fieldLight.sheets,install,
   ground:futureGround,mesh(fn,fine=true){
   const g=fine?withDetail(()=>pack(fn)):pack(fn)
   openGround(g)
@@ -210,7 +217,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  function finish(o){
   if(o.material?.userData.hardware)openGround(o.geometry)
   fixtureLight(o)
-  if(o.material!==metal&&o.material!==boardMetal)fieldLight.install(o.material)
+  install(o.material)
  }
  // Link the pressure vessel, its light rig, passengers and displays
  // while the buildings outside are still being made. The outer cover
@@ -226,6 +233,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   else{
    detail(preview)
    maps(direction,true,preview)
+   receivers.sync()
    if(!preview.tourVR&&preview.density>=2)auto.select(preview,camera.position)
   }
   const objects=[]
@@ -265,10 +273,11 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  // the film response of the fines around them on this excursion.
  const bankActive={value:false}
  ground.lightStones(m=>{
-  fieldLight.install(m)
+  install(m)
   const compile=m.onBeforeCompile
   m.onBeforeCompile=(shader,renderer)=>{
    compile(shader,renderer)
+   shader.uniforms.trailRegolith={value:ground.terrain.material.map}
    shader.fragmentShader=stoneResponse(shader.fragmentShader)
    if(shader.fragmentShader.includes('varying vec3 vBed;')){
     shader.uniforms.bankHorizon={value:bankDisc.horizon}
@@ -339,7 +348,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  const power=field(plan,kit)
  const flood=streetlights(plan,kit)
  yield
- const village=[passages,crew(plan,kit,fieldLight.install),railway(plan,kit),haul(plan,kit),signs]
+ const village=[passages,crew(plan,kit,install),railway(plan,kit),haul(plan,kit),signs]
  if(channel)ground.launchGrid()
  const depthLimit=limitTourDepth(ground.terrain,ground.origin.value,direction)
  const people=village[1]
@@ -427,6 +436,9 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   // A wire attached to the cab translates with the observer. Supply
   // its rigid frame to the temporal pass without moving the camera.
   camera.userData.carriage=drive.onboard?auto.root.matrixWorld:null
+  // Only the active cut, excluding fixed panels and the boarding suit.
+  camera.userData.controls=auto.root.visible&&!frame.boarding?auto.moving:null
+  camera.userData.walkingExposure=motion
   lock.open(door,p.s,(g.tourVR||rear)&&eye.distanceToSquared(lock.root.position)>(g.tourVR?140:225)**2)
   auto.cabin?.(start,door)
   viewport(u)
@@ -480,6 +492,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   }
   sun.position.copy(sun.target.position).addScaledVector(direction,600)
   maps(direction,true,g)
+  receivers.sync()
   const crop=sun.castShadow&&!flat&&frame.seated&&!g.tourVR?
    convoyCrop(sun.shadow,direction,eye,frame.lead,u.az,u.alt):0
   blocks(eye,crop)
@@ -533,6 +546,13 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   try{return fn()}
   finally{for(const o of hidden)o.visible=true}
  }
+ function exteriorPrograms(){
+  // No loose fines on the steel floor. The first front tyre crosses
+  // its sill at 10 - 1.55 m, bringing a plain instanced material into
+  // the eye pass for the first time. Compile that actual mesh with the
+  // exterior lighting now. The contact solver alone sets visibility.
+  return [...people.programs(),ground.prepareFragments()]
+ }
  function* prepare(u,desktop,entryReady){
   layout(u)
   detector.configure(scene,u.graphics)
@@ -544,19 +564,32 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
    cabinOnly(()=>entry.collect(scene,camera,detector.hdr,
     u.graphics.tourVR?[visitor.root.children[0]]:[]))
    if(u.cabinPreview){
-    // All directions in the closed cabin matter immediately. Outside
-    // the door, link the departure view before the remote workshops.
-    // The driver's compiler shares its queue between programs. Wait
-    // for the sealed interior before filling it with the long links
-    // for the terrain and exterior. A turn at the open door can see
-    // either side of the road, so finish both before releasing time.
+    // The interior has already been queued. Submit the exterior on
+    // the same HDR target while those links run. Reflection can wait
+    // for the first interior frame, so don't block entry on it.
+    function* cabinSurfaces(){
+     if(renderer.extensions.has('KHR_parallel_shader_compile')){
+      const exterior=prepareView(renderer,true)
+      exterior.collect(scene,camera,detector.hdr,exteriorPrograms())
+      // Stop at the yield after submission. The final pass below
+      // collects again after weather charts and the visitor exist.
+      const early=exterior.submit(function*(){yield},true)
+      early.next()
+      early.return()
+      renderer.getContext().flush()
+      if(__QA__)performance.mark('tour exterior submitted')
+     }
+     yield* surfaces()
+    }
     if(__QA__)performance.mark('tour links submitted')
-    yield* entry.submit(surfaces,true)
+    yield* entry.submit(cabinSurfaces,true)
     if(__QA__)performance.mark('tour cabin ready')
     entryReady()
     yield
+    // A turn at the open door can see either side of the road. Wait
+    // for every exterior link, including those already submitted.
     const rest=prepareView(renderer,true)
-    rest.collect(scene,camera,detector.hdr,people.programs())
+    rest.collect(scene,camera,detector.hdr,exteriorPrograms())
     yield* rest.submit(null,true)
     if(__QA__)performance.mark('tour departure ready')
     return
@@ -569,7 +602,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
    yield
   }
   const job=prepareView(renderer,true)
-  job.collect(scene,camera,detector.hdr,!u.graphics.tourVR&&u.graphics.density>=2?people.programs():[])
+  job.collect(scene,camera,detector.hdr,!u.graphics.tourVR&&u.graphics.density>=2?exteriorPrograms():[])
   // Build the close cab once while the preview programs are linking.
   // Restore the preview cut before the next yield, including on the
   // headset path. A cancelled preparation cannot leave both cuts live.
@@ -602,7 +635,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   layout(u)
   detector.configure(scene,u.graphics)
   const job=prepareView(renderer,true)
-  job.collect(scene,camera,detector.hdr,people.programs())
+  job.collect(scene,camera,detector.hdr,exteriorPrograms())
   yield* job.submit(null,true)
  }
  function draw(u,dt){
