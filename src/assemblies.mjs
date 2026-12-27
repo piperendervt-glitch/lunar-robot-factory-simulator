@@ -30,14 +30,15 @@ const legacy={a3acb8:1,'586574':2,c9cfd3:1,'8a949d':3,edb84d:4,f3f1e8:10,e4e7e9:
  '242d38':12,'17202c':12,'111922':13,'74faff':13,'4de3af':13,
  '384351':14,'454e56':14,b77943:15}
 const palette=new Map()
-function surface(rgb){
+function surface(rgb,r,g,b){
  if(!palette.has(rgb)){
   const hex=rgb.toString(16).padStart(6,'0')
   const [metal,rough,emit,id]=finishes[hex]||SURF[hex]||[0,.6,0]
   // Only the original broad paint and fabric surfaces receive the
   // registered picture. Never stamp a photograph onto new wire or foil.
   const code=id??legacy[hex]??16
-  palette.set(rgb,[metal,rough,emit,code+(id==null&&[6,10,11].includes(code)?32:0)])
+  // Decode each pigment once from the exported float32 components.
+  palette.set(rgb,[metal,rough,emit,code+(id==null&&[6,10,11].includes(code)?32:0),r**2.17,g**2.17,b**2.17])
  }
  return palette.get(rgb)
 }
@@ -45,7 +46,25 @@ function surface(rgb){
 // nuts, sheet folds and flat sections retain their own normals. Reusing
 // these ranges on a moving arm avoids welding by position on each pose.
 export function updateNormals(g){
- g.computeVertexNormals()
+ const p=g.attributes.position
+ if(g.index||p.isInterleavedBufferAttribute||p.normalized||p.itemSize!==3)g.computeVertexNormals()
+ else{
+  // The exporter emits separate corners for each facet. Match Three's
+  // winding and intermediate float32 rounding, normalising once per
+  // triangle. Degenerate faces retain their zero vector.
+  if(!g.attributes.normal)g.setAttribute('normal',new T.BufferAttribute(new Float32Array(p.count*3),3))
+  const v=p.array,n=g.attributes.normal.array
+  for(let i=0;i<v.length;i+=9){
+   const ux=v[i+6]-v[i+3],uy=v[i+7]-v[i+4],uz=v[i+8]-v[i+5]
+   const vx=v[i]-v[i+3],vy=v[i+1]-v[i+4],vz=v[i+2]-v[i+5]
+   const x=Math.fround(uy*vz-uz*vy),y=Math.fround(uz*vx-ux*vz),z=Math.fround(ux*vy-uy*vx)
+   const scale=1/(Math.sqrt(x*x+y*y+z*z)||1)
+   n[i]=n[i+3]=n[i+6]=x*scale
+   n[i+1]=n[i+4]=n[i+7]=y*scale
+   n[i+2]=n[i+5]=n[i+8]=z*scale
+  }
+  g.attributes.normal.needsUpdate=true
+ }
  const a=g.attributes.normal
  for(const [start,n,flip] of g.userData.bands||[]){
   const first=new T.Vector3().fromBufferAttribute(a,start)
@@ -77,12 +96,18 @@ function smoothLoad(g){
 }
 export function pack(fn){
  const bands=detailed?[]:undefined,turns=detailed?[]:undefined
- const arr=geometry(fn,bands,turns),n=arr.length/2,p=new Float32Array(n),c=new Float32Array(n),s=new Float32Array(n)
+ // Consume the exporter's scratch array before calling any more builders.
+ const arr=geometry(fn,bands,turns,true),n=arr.length/2,p=new Float32Array(n),c=new Float32Array(n),s=new Float32Array(n)
  const finish=new Uint8Array(n)
- for(let i=0;i<n;i+=3){
-  const m=surface((Math.round(arr[2*i+3]*255)<<16)|(Math.round(arr[2*i+4]*255)<<8)|Math.round(arr[2*i+5]*255))
-  finish[i]=m[3]
-  for(let j=0;j<3;j++){p[i+j]=arr[2*i+j];c[i+j]=arr[2*i+j+3]**2.17;s[i+j]=m[j]}
+ for(let i=0;i<n;i+=9){
+  const red=arr[2*i+3],green=arr[2*i+4],blue=arr[2*i+5]
+  const m=surface((Math.round(red*255)<<16)|(Math.round(green*255)<<8)|Math.round(blue*255),red,green,blue)
+  for(let j=i;j<i+9;j+=3){
+   finish[j]=m[3]
+   p[j]=arr[2*j];p[j+1]=arr[2*j+1];p[j+2]=arr[2*j+2]
+   c[j]=m[4];c[j+1]=m[5];c[j+2]=m[6]
+   s[j]=m[0];s[j+1]=m[1];s[j+2]=m[2]
+  }
  }
  let g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(p,3));g.setAttribute('color',new T.BufferAttribute(c,3))
  g.setAttribute('surf',new T.BufferAttribute(s,3))

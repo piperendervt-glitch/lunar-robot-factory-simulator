@@ -155,7 +155,7 @@ function mouths(l){
 
 // Each rig owns one fragment buffer. The velocity is set at release.
 // Vacuum flight ends at the local surface, not a timeout fade in air.
-function stream(scene,material){
+function stream(scene,material,illumination){
  const size=4352,g=new T.BufferGeometry()
  const pos=new T.BufferAttribute(new Float32Array(size*2*3),3)
  const pigment=new T.BufferAttribute(new Float32Array(size*2*3),3)
@@ -169,6 +169,7 @@ function stream(scene,material){
  // Short chains of fines follow each ballistic tangent. Project the
  // velocity at this point into the current eye, including perspective.
  powder.onBeforeCompile=sh=>{
+  illumination?.compile(sh)
   sh.vertexShader='attribute vec3 velocity;varying vec2 vFlow;\n'+sh.vertexShader
    .replace('#include <project_vertex>',`$&
     vec3 jet=mat3(modelViewMatrix)*velocity;
@@ -186,6 +187,7 @@ function stream(scene,material){
    diffuseColor.a*=(.52+.48*grain)*(1.-smoothstep(.08,.23,rim));`)
  }
  const points=new T.Points(g,powder)
+ if(illumination)points.onBeforeRender=illumination.refresh
  points.frustumCulled=false
  // The larger grains are opaque and receive the same penumbra as the
  // drum. Use octahedra for the irregular fragments at close range.
@@ -214,7 +216,7 @@ function stream(scene,material){
   const dump=t.spin<0,n=Math.floor(clamp(share)*(near?1:.32)*(dump?size:size/2)),p=V()
   const matrix=M(),scale=V(),slot=mobile.tau/8
   const light=w.sun.vis*(.008+.032*clamp(w.sun.z))+(w.sun.earthVis?.000004:0)
-  powder.color.setScalar(SENSOR*light)
+  powder.color.setScalar(illumination?.008+.032*clamp(w.sun.z):SENSOR*light)
   const a0=m.elements,shade=.42+.58*clamp(.5+.5*(w.sun.x*a0[0]+w.sun.y*a0[1]))
   surface.fill(NaN)
   for(let i=0;i<n;i++){
@@ -280,7 +282,7 @@ export function chassisPose(t,road,support){
  return {contacts,z,dx,dy,frame}
 }
 
-function rig({scene,metal,looseSoil,support,fixedDisplay},id){
+function rig({scene,metal,looseSoil,support,fixedDisplay,powder},id){
  const cache=new Map()
  const clods=looseSoil.clone()
  clods.onBeforeCompile=looseSoil.onBeforeCompile
@@ -479,7 +481,7 @@ function rig({scene,metal,looseSoil,support,fixedDisplay},id){
     }
    }
    if(l&&t.spin&&t.kw>0&&t.load>0&&share&&(t.spin>0||s>0||t.phase==='drive')){
-    air??=stream(scene,dust)
+    air??=stream(scene,dust,powder)
     air.throwSoil(w,t,axis,road,share,l===2,s)
    }
   }

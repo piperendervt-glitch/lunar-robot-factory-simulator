@@ -3,7 +3,7 @@
 export function roadside(plan,rideAt,ground){
  const {cos,sin,PI}=Math,boards=[]
  function place(key,s,side,offset,w,h,metres,post=false){
-  const p=rideAt(s),yaw=p.yaw+PI+side*25*PI/180
+  const p=rideAt(s),yaw=p.yaw+PI+side*(key==='road70'?37:25)*PI/180
   const x=p.x-side*offset*sin(p.yaw),y=p.y+side*offset*cos(p.yaw)
   const z=ground(x,y)+(post?1.1-h/2:1+h/2)
   // Each strut has its own bearing in the sloping verge. u runs across

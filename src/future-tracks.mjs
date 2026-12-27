@@ -21,6 +21,39 @@ const vehicles=new WeakMap()
 // A 5 mm veneer of tracked fines sits on the fired deck. Use the real
 // bearing pressure but stop both tooth cuts and residual bed at the slab.
 export const roadDust=.005
+// Repeated traffic has already squeezed the upper layer to the sides.
+// Two triangular lips, each 16 cm wide, share the material from a
+// 40 cm tyre sinking 19 mm. Slumping redistributes it along the rut.
+export const lipHeight=carSpec.tread*carSpec.sink/.16
+// Break up the lip into slumped fines and discrete clods. Place them
+// by chainage, independent of the heading of the pressure lattice.
+export function wheelLips(i,j,size){
+ const out=[]
+ let first=Infinity,last=-Infinity
+ for(const p of plan.route){
+  if(Math.abs(p.x-(i+.5)*size)>size/2+4||Math.abs(p.y-(j+.5)*size)>size/2+4)continue
+  first=Math.min(first,p.s);last=Math.max(last,p.s)
+ }
+ for(const tyre of [-1,1])for(const edge of [-1,1]){
+  for(let k=Math.max(Math.ceil((first-4)/1.65),Math.ceil(plan.road.threshold/1.65));1.65*k<=last+2;k++){
+   let seed=Math.imul(8*k+tyre+2*edge,2654435761)
+   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+   // A friable patch breaks into several pieces. The intervening
+   // fines have the same profile but no raised discrete fragments.
+   const start=1.65*k+rand()*1.5,count=Math.floor(11*rand()**1.52)
+   for(let p0=start,n=0;n<count;n++,p0+=.04+.133*rand()){
+    const p=rideAt(p0),d=.044+.209*rand()**1.53
+    const offset=tyre*Math.abs(carSpec.wheels[0][1])+edge*(carSpec.tread/2+.38*d+.072*rand())
+    const x=p.x-offset*Math.sin(p.yaw),y=p.y+offset*Math.cos(p.yaw)
+    const shape=rand()*24|0,turn=p.yaw+1.17*(rand()-.5),long=.36+.5*rand()
+    const flat=2*Math.min(.04+.01*rand(),d*(.21+.17*rand()))/d,tone=rand()
+    if(Math.floor(x/size)===i&&Math.floor(y/size)===j)
+     out.push({trail:true,clod:true,windrow:true,x,y,d,shape,turn,long,flat,sunk:.5,tone,lean:0})
+   }
+  }
+ }
+ return out
+}
 const ramp=plan.roads[1]
 function onSlab(x,y){
  const w=plan.road.width/2
@@ -82,7 +115,7 @@ export function updateTracks(site,frame){
  const wheels=state.parked.slice()
  // The excavators and tanker use fired roads. The tender follows a path
  // compacted by earlier traffic and makes full impressions in the soil.
- site.treads={contacts:wheels,layer:roadDust,onSlab,printMetres:40}
+ site.treads={contacts:wheels,layer:roadDust,onSlab,printMetres:40,wheelLips}
  function passage(id,p,m,line){
   if(!p)return
   const slab=m!==tender&&m!==rover
@@ -148,5 +181,6 @@ export function updateTracks(site,frame){
  passage('tanker-'+truck.street,truck,tanker,plan.transport[truck.street])
  passage('rover',roverAt(plan,(frame.elapsed??rideDuration())-rideDuration()),rover,apron)
  if(t.trackRev!==changes.from)pressureChanges.set(t.pressure,{...changes,to:t.trackRev})
- if(marks.length)rememberTracks(t,[],marks)
+ if(marks.length)rememberTracks(t,[],marks,q=>
+  Math.abs(q.x-frame.car.x)<20&&Math.abs(q.y-frame.car.y)<20)
 }

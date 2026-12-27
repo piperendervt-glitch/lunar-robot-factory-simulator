@@ -17,6 +17,7 @@ Start with the player guide, or with the code guide to change the game. Everythi
 - **Rovers / ローバー**: [構成と選び方](rover38.md), [遠出と給電](range36.md), [滑り](slide42.md), [掘った跡](surface36.md)
 - **Ryugu / リュウグウ**: [遠征](ryugu41.md), [実測の形](ryugu46.md), [岩と地面](ryugu48.md)
 - **Graphics and sound / 描画と音**: [写実の描画](photo49.md), [レイトレーシング](ray54.md), [VR の影](vr60.md), [VR で月面を歩く体験版](vr63.md), [ヘルメットの中の息](breath64.md), [宇宙服の形](suit62.md), [宇宙服の布と材質](suit82.md), [宇宙服の汚れ](suit83.md), [宇宙服の兜](suit84.md), [宇宙服の人体比率](suit85.md), [貨物用着陸機](lander85.md), [音源表](audio-list.md)
+- **Projected base / 将来の基地**: [基地と見学](future72.md), [資材、電力、工期の見積もり](future-estimate.md), [大型の機械と施設の引き継ぎ](heavy-later.md)
 - **Reviews and speed / 点検と速さ**: [システム全体](review58.md), [画面と操作](review56.md), [描画と計算の速さ](perf57.md)
 
 Links to `logs/` in these records point to screenshots and test output kept on the development computer. They are not in this repository.

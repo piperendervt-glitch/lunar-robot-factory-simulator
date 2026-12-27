@@ -1,13 +1,59 @@
 import {SUN_RADIUS} from './physics.mjs'
 import {N,indexAt} from './ground-grid.mjs'
 
-// Loose fines partially screen steep fractures from the grazing beam.
-// Compare their disk response with a dusty bed of 0.08 rad rms slope,
-// retaining a smaller contribution from bare mineral. Never brighten a
-// dark facet. Tag both the scanned and procedural blocks as regolith.
+// First bounce from actual opposing fractures. Each depth texel in
+// light space gives the first sunlit face, with area already projected
+// onto the solar beam. Four 5 cm patches subtend a 10 cm clod. Reject
+// the up-sun blocker and surfaces beyond the immediate neighbourhood.
+export function clodReturn(depth,normal){
+ let light=0
+ for(let i=0;i<4;i++){
+  const x=i%2===0?-.025:.025,y=i<2?.025:.075,d=depth[i]
+  const r2=x*x+y*y+d*d
+  const view=Math.max(0,normal[0]*x+normal[1]*y-normal[2]*d)*Math.max(0,d)/r2
+  const t=Math.max(0,Math.min(1,(d-.24)/.18))
+  light+=view*.0025/(Math.PI*r2+.0025)*(1-t*t*(3-2*t))
+ }
+ return .12*light
+}
+export const clodLight=`
+ #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS >= 2
+  vec3 beam=directLight.direction*mat3(viewMatrix);
+  vec3 here=vDirectionalShadowCoord[0].xyz;
+  if(sunDisk.w>=2.&&beam.z>0.&&max(abs(here.x-.5),abs(here.y-.5))<.485
+      &&directLight.color.r<directionalLight.color.r){
+   vec3 across=normalize(vec3(-beam.y,beam.x,0.));
+   vec3 receiving=(geometryNormal*mat3(viewMatrix))*mat3(across,cross(beam,across),beam);
+   float reflected=0.;
+   for(int i=0;i<4;i++){
+    vec2 tap=vec2(i%2==0?-.025:.025,i<2?.025:.075);
+    float d=-blockerGap(directionalShadowMap[0],here,tap/vec2(32.,18.));
+    vec3 ray=vec3(tap,-d);
+    float r2=dot(ray,ray);
+    float view=max(0.,dot(receiving,ray))*max(0.,d)/r2;
+    reflected+=view*.0025/(3.14159*r2+.0025)*(1.-smoothstep(.24,.42,d));
+   }
+   reflectedLight.indirectDiffuse+=(directionalLight.color-directLight.color)*
+     material.diffuseColor*(.12*reflected*RECIPROCAL_PI);
+  }
+ #endif
+`
+
+// Loose fines partially screen a fracture at its foot. Above that
+// layer use the geometric facet to bound the finer optical grains,
+// including the sunward wall of a clod at shallow incidence.
 export function stoneResponse(source){
- return source.replace('reflectedLight.directDiffuse += directLight.color *',`
+ return source.replace('directLight.color=min(directLight.color,directionalLight.color*soilSun);',clodLight+'$&')
+  .replace('reflectedLight.directDiffuse += directLight.color *',`
    float above=dot(directLight.direction,viewMatrix[2].xyz);
+   ${source.includes('varying vec3 vBed;')?`
+    float crust=dot(directLight.direction,normalize(vNormal));
+    vec3 localSun=directLight.direction*mat3(viewMatrix);
+    above=dot(localSun,normalize(vec3(-vBed.xy,1.)));
+    // A footprint wider than the exposed face takes in the ground
+    // behind it. Use the supporting slope for the unresolved part.
+    float width=max(.003,length(fwidth(vStone)));
+    above=mix(above,crust,smoothstep(width,.013+width,vBed.z));`:''}
    float eyeHeight=max(.0,dot(geometryViewDir,viewMatrix[2].xyz));
    float fineNL=.5*(above+sqrt(above*above+.0064));
    float cover=2.*fineNL/max(.0001,fineNL+eyeHeight)*surge*hiding;

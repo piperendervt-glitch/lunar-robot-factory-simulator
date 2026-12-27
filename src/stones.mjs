@@ -96,6 +96,52 @@ export function trailStones(i,j){
  return out
 }
 
+// Between the 2–6 mm optical relief and the original 30 mm blocks,
+// sample the fine Surveyor population in three independent streams.
+// A distant tile need not allocate its finer bands. Moving closer
+// adds particles without changing the larger ones or the mission.
+const bands=[6,10,17,30]
+export function trailSplinters(i,j,band){
+ const lo=bands[band],hi=bands[band+1],low=lo**-SLOPE,high=hi**-SLOPE
+ const rnd=random(i+4919*band+1657,j-7781),out=[]
+ const mean=(stoneCount(lo)-stoneCount(hi))*patch(i+.5,j+.5)
+ for(let gap=-Math.log(1-rnd());gap<mean;gap-=Math.log(1-rnd())){
+  const x=i+rnd(),y=j+rnd(),d=(high+(low-high)*rnd())**(-1/SLOPE)*.001
+  out.push({trail:true,x,y,d,shape:rnd()*SHAPES|0,turn:2*Math.PI*rnd(),
+   long:.51+.48*rnd(),flat:.14+.27*rnd(),sunk:.56+.18*rnd(),tone:rnd(),
+   lean:.58*(rnd()-.5),roll:.51*(rnd()-.5)})
+ }
+ return out
+}
+// Full silhouette and shadow at four pixels. Recede only over the
+// preceding pixel, after the mm band has taken over the fine relief.
+export const trailScale=(d,size,focal)=>T.MathUtils.smoothstep(focal*size/d,3,4)
+
+// Fines settle into broad, shallow, rounded caps in the vehicle trail.
+export function aggregateProfile(s,z,near,scale){
+ const d=Math.min(.05,s.d)*scale
+ return {trail:true,clod:true,rounded:true,x:s.x,y:s.y,turn:s.turn,shape:s.shape,long:s.long,tone:s.tone,
+  z,near,d,flat:.085+.12*s.flat,sunk:.5,lean:0,roll:0,albedo:.11+.02*s.tone}
+}
+
+// Crumbly aggregates left by the blade and along the shoulders.
+// Count per m², with D in metres: .86 ((D/.10)^-2.55 - 1.8^-2.55).
+// Group sizes so that only near cells need their finer population.
+const clodBands=[17,25,42,75,180]
+export function trailClods(i,j,band){
+ if(band===undefined)return clodBands.slice(1).flatMap((_,k)=>trailClods(i,j,k))
+ const rnd=random(i+247+8641*band,j-9165),out=[]
+ const lo=(clodBands[band]/100)**-2.55,hi=(clodBands[band+1]/100)**-2.55
+ const mean=.86*(lo-hi)*patch(i+.5,j+.5)
+ for(let gap=-Math.log(1-rnd());gap<mean;gap-=Math.log(1-rnd())){
+  const x=i+rnd(),y=j+rnd(),d=.1*(hi+rnd()*(lo-hi))**(-1/2.55)
+  out.push({trail:true,clod:true,x,y,d,shape:rnd()*SHAPES|0,turn:2*Math.PI*rnd(),
+   long:.63+.37*rnd(),flat:.19+.40*rnd()**2,sunk:.43+.085*rnd(),tone:rnd(),
+   lean:.18*(rnd()-.5),roll:.18*(rnd()-.5)})
+ }
+ return out
+}
+
 // Smaller splinters arrive in the same ejecta patches without advancing
 // the stream for the larger blocks. At 14 mm the geometry overlaps the
 // 4.4–20.5 mm pebbles in the finer of the two relief maps.
@@ -169,6 +215,32 @@ function shapes(detail,trail=false){
 // Above the ground only, with a little left below for slopes.
 const buried=-.28
 const forms=[],form0=(n,trail)=>forms[n+(trail?4:0)]??=shapes(n,trail)
+const caps=[]
+function stoneForm(s,n){
+ if(!s.clod)return form0(n,s.trail)[s.shape]
+ const crusted=s.windrow||s.shape%3!==0
+ const index=s.shape+(crusted?1:0)*SHAPES
+ if(caps[index])return caps[index]
+ // The lower half is buried. An offset summit and a rolled shoulder
+ // follow the sloping bed. Keep the same outline in the shadow pass.
+ const rnd=random(127,s.shape),v=[],nSide=8+s.shape%3
+ const summit=[.51*(rnd()-.5),.47*(rnd()-.5),.75+.23*rnd()]
+ const ring=Array.from({length:nSide},(_,i)=>{
+  const phi=(i+.42*rnd())*2*Math.PI/nSide
+  const r=.885+.115*rnd()+.074*Math.cos(3*phi+s.shape)
+  return [r*Math.cos(phi),r*Math.sin(phi),-.068-.068*rnd()]
+ })
+ if(crusted){
+  // A broken crust has an irregular ledge below the crest, rather
+  // than a pointed peak on every piece.
+  const crust=ring.map(([x,y])=>[x*(.35+.47*rnd()),y*(.35+.47*rnd()),summit[2]*(.49+.48*rnd())])
+  for(let i=0;i<nSide;i++){
+   const j=(i+1)%nSide
+   v.push(...summit,...crust[i],...crust[j],...ring[i],...ring[j],...crust[i],...crust[i],...ring[j],...crust[j])
+  }
+ }else for(let i=0;i<nSide;i++)v.push(...summit,...ring[i],...ring[(i+1)%nSide])
+ return caps[index]=Float32Array.from(v)
+}
 // Fine soil banked against the exposed perimeter. The outer vertices
 // follow the drawn terrain and end just below it. Include the bank in
 // the same triangles for the depth pass, rays and wheel burial.
@@ -178,7 +250,7 @@ function bank(s,r,height,vertex,sun){
  // block on the lee side, with the mound crest against the buried edge.
  const drift=s.trail&&s.d>=.3&&sun
  const x0=drift?s.x-.43*r*sun.x:s.x,y0=drift?s.y-.43*r*sun.y:s.y
- const z0=drift?height(x0,y0)+r*.24:s.z+.05*r
+ const z0=drift?height(x0,y0)+r*.16:s.z+.05*r
  function edge(i){
   const a=2*Math.PI*i/sides,b=r*(1.17+.16*Math.sin(5*a+s.shape))
   const x=b*Math.cos(a),y=b*s.long*Math.sin(a),c=Math.cos(s.turn),d=Math.sin(s.turn)
@@ -188,18 +260,29 @@ function bank(s,r,height,vertex,sun){
    u-=lee*.68*sun.x;v-=lee*.68*sun.y
   }
   const nx=.07*u/b,ny=.07*v/b
-  return [s.x+u,s.y+v,height(s.x+u,s.y+v)-.025*r,nx,ny,Math.sqrt(1-nx*nx-ny*ny),.133,.13,.126]
+  return [s.x+u,s.y+v,height(s.x+u,s.y+v)-(drift?.066:.025)*r,nx,ny,Math.sqrt(1-nx*nx-ny*ny),.133,.13,.126]
  }
  let prev=edge(0)
  for(let i=1;i<=sides;i++){
   const next=edge(i)
-  vertex(x0,y0,z0,0,0,1,.087,.085,.082)
+  let nx=0,ny=0,nz=1
+  if(drift){
+   // Use the actual faces of the lee bank. An upward normal on a
+   // steep downslope admits grazing sunlight along a buried fracture.
+   const a=prev[0]-x0,b=prev[1]-y0,c=prev[2]-z0
+   const u=next[0]-x0,v=next[1]-y0,w=next[2]-z0
+   nx=b*w-c*v;ny=c*u-a*w;nz=a*v-b*u
+   const k=1/Math.max(1e-9,Math.hypot(nx,ny,nz))
+   nx*=k;ny*=k;nz*=k
+   for(const p of [prev,next]){p[3]=nx;p[4]=ny;p[5]=nz}
+  }
+  vertex(x0,y0,z0,nx,ny,nz,.087,.085,.082)
   vertex(...prev);vertex(...next)
   prev=next
  }
 }
 // Projected size, referred to a 1080-line picture at a 46 degree FOV.
-const detail=s=>s.near<47*s.d?3:s.near<83*s.d?2:s.near<155*s.d?1:0
+const detail=s=>s.clod?0:s.near<47*s.d?3:s.near<83*s.d?2:s.near<155*s.d?1:0
 export function stoneMesh(list,height,sun){
  return stoneParts(list,height,sun).next().value
 }
@@ -208,7 +291,7 @@ export function stoneMesh(list,height,sun){
 function* stoneParts(list,height,sun,limit=Infinity){
  let count=0
  for(const s of list)count+=s.bankOnly?9*sides:
-  form0(detail(s),s.trail)[s.shape].length+(height&&detail(s)?9*sides:0)
+  stoneForm(s,detail(s)).length+(height&&detail(s)?9*sides:0)
  const pos=new Float32Array(count),nor=new Float32Array(count),col=new Float32Array(count),parts=[]
  const bed=new Int16Array(count)
  let end=0,stop=limit,dx,dy,base
@@ -225,7 +308,7 @@ function* stoneParts(list,height,sun,limit=Infinity){
  const p=new Float64Array(9)
  for(const s of list){
   if(end>=stop){stop=end+limit;yield}
-  const from=end/3,level=detail(s),form=s.bankOnly?[]:form0(level,s.trail)[s.shape]
+  const from=end/3,level=detail(s),form=s.bankOnly?[]:stoneForm(s,level)
   const r=s.d/2,c=Math.cos(s.turn),n=Math.sin(s.turn)
   let lift=r*s.flat*(1-2*s.sunk)
   base=s
@@ -235,10 +318,11 @@ function* stoneParts(list,height,sun,limit=Infinity){
   // tilt so that a block on the lip of a steep bank still protrudes.
   const slope=Math.max(.001,Math.abs(dx),Math.abs(dy))
   const settle=s.trail?Math.min(.96,.4/slope):Math.min(.72,.16/slope)
-  const tone=s.trail?.12+.024*s.tone:.065+.106*s.tone*s.tone
+  const tone=s.clod?s.albedo??.12:s.trail?.12+.024*s.tone:.065+.106*s.tone*s.tone
   const warm=(s.trail?.01:.026)*Math.sin(5.7*s.shape),worn=s.trail?.048:.063+.075*s.sunk
   const pitch=s.trail?s.flat*s.lean:.48*s.lean,roll=s.trail?s.flat*(s.roll||0):0
-  if(s.trail&&!s.bankOnly){
+  if(s.clod)lift=r*s.flat*(1-2*s.sunk)
+  else if(s.trail&&!s.bankOnly){
    // Measure the actual tilted fracture rather than a bounding sphere.
    let low=Infinity,high=-Infinity
    for(let j=0;j<form.length;j+=3){
@@ -253,7 +337,9 @@ function* stoneParts(list,height,sun,limit=Infinity){
     const x=form[i+k]*r,y=form[i+k+1]*r*s.long,z=form[i+k+2]*r*s.flat+pitch*x+roll*y
     p[k]=x*c-y*n;p[k+1]=x*n+y*c
     const bed=dx*p[k]+dy*p[k+1]
-    p[k+2]=z+lift+settle*bed
+    // The broken rim disappears into the fines. Applying the summit's
+    // tilt to the rim too can leave a whole light-facing edge in air.
+    p[k+2]=s.rounded&&form[i+k+2]<0?bed-.065*r:z+lift+settle*bed
     if(p[k+2]-bed>buried*r)low=false
    }
    if(low&&!(s.trail&&s.d>=.3))continue
@@ -264,10 +350,18 @@ function* stoneParts(list,height,sun,limit=Infinity){
    for(let k=0;k<9;k+=3){
     // Edges are worn: turn each corner a little towards the ball.
     const qx=p[k],qy=p[k+1],bed=dx*qx+dy*qy,qz=p[k+2]-lift,q=worn/Math.sqrt(qx*qx+qy*qy+qz*qz)
-    const ex=nx+q*qx,ey=ny+q*qy,ez=nz+q*qz,e=Math.sqrt(ex*ex+ey*ey+ez*ez)
+    let ex=nx+q*qx,ey=ny+q*qy,ez=nz+q*qz
+    if(s.clod){
+     // A paraboloid turns continuously through twice the mean rise
+     // at the rim. Keep a little of each weathered fracture.
+     const u=form[i+k+2]>0?0:2*s.flat/r
+     const facet=.49
+     ex=facet*nx+(1-facet)*(u*qx-dx);ey=facet*ny+(1-facet)*(u*qy-dy);ez=facet*nz+1-facet
+    }
+    const e=Math.sqrt(ex*ex+ey*ey+ez*ez)
     // The exposed break has more contrast than the dusty foot.
     const top=Math.min(1,Math.max(0,(p[k+2]-bed)/(.24*r)))
-    const t=s.trail?.086+Math.sqrt(top)*(tone-.086):.046+top*(tone+(.134-tone)*.7*Math.max(0,nz)**4-.046)
+    const t=s.clod?tone:s.trail?.086+Math.sqrt(top)*(tone-.086):.046+top*(tone+(.134-tone)*.7*Math.max(0,nz)**4-.046)
     vertex(s.x+qx,s.y+qy,s.z+p[k+2],ex/e,ey/e,ez/e,t*(1+warm),.985*t,t*(.97-1.5*warm))
    }
   }
@@ -340,6 +434,9 @@ function material(relief,sunlight,layers){
     // opposition surge and retain their shape even with the Sun behind us.
     stoneDust=.26+.63*smoothstep(.04,.9,dot(normal,viewMatrix[2].xyz));
     #ifdef TRAIL_STONES
+     // The first millimetre at the foot sees fines on the adjoining
+     // side of the contact. Half of the hemisphere is occluded there.
+     diffuseColor.rgb*=.5+.5*smoothstep(0.,.0016,vBed.z);
      // The same grey fines coat the blocks and the trail. Preserve
      // the measured slope response without a boost on the upper rim.
      stoneDust=.95;
@@ -371,8 +468,8 @@ function material(relief,sunlight,layers){
 export function gone(w,x,y){
  return pressed(w,x,y)>500||Math.abs(terrainDelta(x,y,w))>.008||paved(w,x,y)||onDeck(x,y,w)
 }
-export function covered(w,x,y){
- if(w.cleared)return w.cleared(x,y)
+export function covered(w,x,y,fragment){
+ if(w.cleared)return w.cleared(x,y,false,fragment)
  const pad=w.port
  if(pad&&Math.abs(x-pad.x)<1.6*SERVICE.tile&&Math.abs(y-pad.y)<1.6*SERVICE.tile)return true
  return landerWall(x,y)||townBlocked(w,x,y,.12)||w.landers?.some(l=>Math.hypot(l.x-x,l.y-y)<1.5)||
@@ -382,14 +479,15 @@ export function covered(w,x,y){
 export function stoneField(scene,relief,sunlight,layers){
  const group=new T.Group(),mat=material(relief,sunlight,layers),tiles=new Map()
  const scans=rockBatches(group,relief,sunlight)
- let lens=0,changed=false
+ let lens=0,changed=false,projection=0,cone=0
+ const axis=new T.Vector3()
  group.name='loose stones';scene.add(group)
  let key='',queue=[],seen,checked=0,eye
  const pending=[]
  let batch=0,age=0,layout,groundId,deferred=false,continuous=false,partial
- function candidates(tile,sample){
+ function candidates(tile,sample,band){
   const x0=tile.i*TILE,y0=tile.j*TILE,list=[]
-  for(let i=x0;i<x0+TILE;i++)for(let j=y0;j<y0+TILE;j++)list.push(...sample(i,j))
+  for(let i=x0;i<x0+TILE;i++)for(let j=y0;j<y0+TILE;j++)list.push(...sample(i,j,band))
   return list
  }
  function build(tile,w,density,height,split){
@@ -397,25 +495,68 @@ export function stoneField(scene,relief,sunlight,layers){
   const chips=embedded&&!w.cleared&&density>2&&Math.hypot((tile.i+.5)*TILE-eye.x,(tile.j+.5)*TILE-eye.y)<chipReach
   const fine=chips||w.cleared&&density>=2
   const blocks=tile.candidates??=candidates(tile,w.cleared?trailStones:stonesOf)
-  const nearby=chips?blocks.concat(tile.chips??=candidates(tile,chipsOf)):blocks
+  let nearby=chips?blocks.concat(tile.chips??=candidates(tile,chipsOf)):blocks
+  if(projection){
+   const dx=Math.max(0,Math.abs((tile.i+.5)*TILE-eye.x)-TILE/2)
+   const dy=Math.max(0,Math.abs((tile.j+.5)*TILE-eye.y)-TILE/2)
+   const x=(tile.i+.5)*TILE,y=(tile.j+.5)*TILE
+   // Exclude high aerial cameras and the back of a narrow lens
+   // before enumerating millimetre fragments. Allow a full tile of
+   // vertical relief between the centre and the nearest corner.
+   const dz=height(x,y)-eye.z
+   const d=Math.hypot(dx,dy,Math.max(0,Math.abs(dz)-TILE))
+   if(d<28&&w.treads?.wheelLips)nearby=nearby.concat(tile.lips??=w.treads.wheelLips(tile.i,tile.j,TILE))
+   const facing=(x-eye.x)*axis.x+(y-eye.y)*axis.y+dz*axis.z
+   const minSize=3000*d/(facing+1.5*TILE<cone*d?Math.min(935,projection):projection)
+   const crumbs=tile.clods??=[]
+   for(let band=0;band<clodBands.length-1;band++){
+    const upper=clodBands[band+1]
+    if(d>=28||Math.min(50,upper)<=minSize){crumbs[band]=null;continue}
+    nearby=nearby.concat(crumbs[band]??=candidates(tile,trailClods,band))
+   }
+   const saved=tile.splinters??=[]
+   for(let band=0;band<bands.length-1;band++){
+    if(d>=40||bands[band+1]<=minSize){saved[band]=null;continue}
+    nearby=nearby.concat(saved[band]??=candidates(tile,trailSplinters,band))
+   }
+  }
   // The wide headset view resolves fewer facets per metre. Keep the
   // original blocks and fade the smallest angular sizes first.
   const angle=w.cleared&&density<2?1.36:1
   for(const s of nearby){
    const dx=s.x-eye.x,dy=s.y-eye.y,r2=dx*dx+dy*dy
-   if(!stoneScale(angle*Math.sqrt(r2),s.d,density,fine))continue
+   if(s.clod&&r2>=28*28)continue
+   // Keep isolated exposed stones. The rest are buried below the
+   // optical bed, with their fine debris represented by that surface.
+   if(projection&&!s.clod&&s.d>=.1&&s.d<.45&&((s.x*37+s.y*61)%1+1)%1>.066)continue
+   if(projection?9*r2>=(s.d*projection)**2:!stoneScale(angle*Math.sqrt(r2),s.d,density,fine))continue
    const z=height(s.x,s.y),d=angle*Math.sqrt(r2+(z-eye.z)**2)
-   let scale=stoneScale(d,s.d,density,fine)
+   const facing=dx*axis.x+dy*axis.y+(z-eye.z)*axis.z
+   const focal=facing<cone*d?Math.min(935,projection):projection
+   let scale=focal?trailScale(d,s.d,focal):stoneScale(d,s.d,density,fine)
+   if(s.clod)scale*=T.MathUtils.smoothstep(28-d,0,13)
    if(s.trail&&d>32)scale*=T.MathUtils.smoothstep(40-d,0,8)
    if(scale<.04)continue
-   if(gone(w,s.x,s.y))continue
-   if(covered(w,s.x,s.y)){
+   if(gone(w,s.x,s.y)||w.underBoot?.(s))continue
+   if(s.windrow){
+    if(!w.cleared(s.x,s.y,true))list.push({...s,z,near:d,d:s.d*scale,flat:Math.min(.11,s.flat),albedo:.121})
+    continue
+   }
+   if(projection&&s.clod&&!w.cleared(s.x,s.y,true)){
+    const offset=w.trail(s.x,s.y)
+    if(Math.abs(offset-1.075)>.24&&(offset>1.4||s.tone<.24))list.push(aggregateProfile(s,z,d,scale))
+    continue
+   }
+   if(covered(w,s.x,s.y,density>=2?s:null)){
     // Small friable lumps survive between the current tread rows,
     // especially just outside the contact edge. No intact road rocks.
     if(w.trail&&density>=2&&s.d<.09&&!w.cleared(s.x,s.y,true)){
      const offset=w.trail(s.x,s.y)
      const gap=Math.abs(offset-1.075)
-     if(offset<3.28&&gap>.24&&(gap<.57||s.tone<(offset<.78?.63:.27)))
+     if(s.clod){
+      if(gap>.21+.5*s.d&&(gap<.38||offset<.8&&s.tone<.46))
+       list.push({...s,z,near:d,d:s.d*scale,sunk:.49,albedo:.117})
+     }else if(offset<3.28&&gap>.24&&(gap<.57||s.tone<(offset<.78?.63:.27)))
       list.push({...s,z,near:d,d:s.d*scale,flat:.22+.23*s.flat,sunk:.63})
     }
     continue
@@ -432,7 +573,12 @@ export function stoneField(scene,relief,sunlight,layers){
    const flat=embedded&&!w.cleared?Math.min(s.flat*(.22+.25*s.long),.15*s.long/(1.85-2*sunk)):s.flat
    const lean=embedded&&!s.trail?s.lean*.24*s.long:s.lean
    const stone={...s,z,near:d,d:s.d*scale,sunk,flat,lean}
-   const specimen=lens&&scans.place(stone,eye,height)
+   if(projection&&!s.clod&&s.d<.10){
+    stone.d=Math.min(stone.d,.05)
+    stone.flat=Math.min(.16,flat)
+   }
+   if(s.clod)stone.albedo=w.clodAlbedo?.(s.x,s.y)
+   const specimen=lens&&!s.clod&&scans.place(stone,eye,height)
    if(specimen){
     rocks.push(specimen)
     if(stone.d>=.3)list.push({...stone,bankOnly:true})
@@ -449,8 +595,8 @@ export function stoneField(scene,relief,sunlight,layers){
   if(rocks?.length||tile.rocks?.length)changed=true
   tile.rocks=rocks
   tile.parts=parts
-  tile.mesh.visible=parts.length>0
-  if(!parts.length)return
+  tile.mesh.visible=position.length>0
+  if(!position.length)return
   const g=tile.mesh.geometry,next=(g.attributes.position?.version||0)+1
   if(g.attributes.position)g.dispose()
   for(const [name,array] of Object.entries({position,normal,color,bed})){
@@ -475,10 +621,13 @@ export function stoneField(scene,relief,sunlight,layers){
  function update(w,ox,oy,density,height,show=true,camera={x:ox,y:oy,z:height(ox,oy)},optic,postpone=false){
   group.visible=show&&(density>1||!!w.cleared)
   if(!group.visible)return
-  lens=scans.select(optic,!queue.length)
+  lens=scans.select(optic,!queue.length,!!w.cleared)
+  // Use the same 1080-line projection as the scanned specimens.
+  // The range survey and the headset retain their existing extent.
+  projection=w.cleared&&optic&&density>=2?540*optic.zoom/Math.tan(optic.fov*Math.PI/360):0
   photoFlag(mat,'TRAIL_STONES',!!w.cleared)
   const objects=[density,lens,mat.defines.PHOTO_TILES,w.terrain.impacts?.length||0,w.buildings?.length||0,w.habitats?.length||0,w.landers?.length||0,
-   w.port?.x,w.port?.y,!!w.driver,w.winter?.towers.length||0,w.park?.units.length?w.rev:0].join()
+   w.port?.x,w.port?.y,!!w.driver,w.winter?.towers.length||0,w.park?.units.length?w.rev:0,Math.round(projection)].join()
   const now=ox+','+oy+','+objects
   const travel=eye?Math.hypot(camera.x-eye.x,camera.y-eye.y,camera.z-eye.z):Infinity
   // Keep the field under the observer, even when the inspection target
@@ -495,6 +644,10 @@ export function stoneField(scene,relief,sunlight,layers){
    age=pending.length=0
    key=now
    eye={x:camera.x,y:camera.y,z:camera.z}
+   if(projection){
+    axis.set(0,0,-1).applyQuaternion(optic.quaternion)
+    cone=Math.cos(Math.atan(540*Math.hypot(1,optic.aspect)/projection)+.25)
+   }
    const reach=w.cleared?(density<2?19:40):density>2?REACH:.6*REACH
    const wanted=new Set()
    for(let i=Math.floor((eye.x-reach)/TILE);i<=Math.floor((eye.x+reach)/TILE);i++)for(let j=Math.floor((eye.y-reach)/TILE);j<=Math.floor((eye.y+reach)/TILE);j++){

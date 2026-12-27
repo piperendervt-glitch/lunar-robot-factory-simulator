@@ -75,6 +75,10 @@ try{
    key('KeyH');assert.match(overlay.textContent,/F for film colour/);key('KeyH')
    await desk.photo(null,'high',1)
    assert.equal(drawn.at(-1),!chosen)
+   assert.ok(desk.u.freeze&&desk.u.manual)
+   desk.u.freeze=false
+   desk.tick(.02)
+   assert.equal(desk.u.manual,false,'restore the live light meter after taking a still')
   }
   key('KeyF')
   assert.equal(desk.u.graphics.filmTone,chosen)
@@ -82,6 +86,32 @@ try{
   desk.stop()
   assert.ok(!home.inert&&!hud.hidden)
  }
+ // An early click can fall in the middle of assembly. Esc must cancel
+ // it even if the next animation frame arrives after a new card opens.
+ const pending=[]
+ temporary('requestAnimationFrame',f=>pending.push(f))
+ let assembled=false,draws=0
+ const stage={excursion(){
+  if(!assembled)return
+  return {preload(){},*prepare(){},draw(){draws++}}
+ }}
+ const hud={}
+ const desk=excursionDesk(ui(false),stage,hud,()=>{},()=>{},()=>preset('low'))
+ await desk.action()
+ const entering=desk.action('flat')
+ assert.match(home.textContent,/Preparing the view/)
+ assert.ok(!desk.entered&&!hud.hidden)
+ desk.key({code:'Escape',preventDefault(){}})
+ assert.ok(!desk.active&&!home.inert)
+ await desk.action()
+ assembled=true
+ pending.shift()()
+ await entering
+ assert.equal(draws,0)
+ await desk.action('flat')
+ assert.ok(desk.entered&&hud.hidden)
+ assert.equal(draws,1)
+ desk.stop()
 }finally{
  for(const [key,old] of saved){
   if(old)Object.defineProperty(globalThis,key,old)

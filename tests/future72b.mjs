@@ -6,6 +6,7 @@ import {crewAt} from '../src/future-crew.mjs'
 import {armAt} from '../src/future-weld.mjs'
 import {pack} from '../src/assemblies.mjs'
 import {concourse} from '../src/future-concourse.mjs'
+import {terraceBuildings} from '../src/future-retaining.mjs'
 import './future-port72b.mjs'
 import './future-rail.mjs'
 import './future-estimate.mjs'
@@ -16,7 +17,7 @@ import './future-clearance.mjs'
 const {hypot,abs,atan2,PI,sin,cos}=Math
 const near=(a,b,e=1e-6)=>assert.ok(abs(a-b)<e,a+' vs '+b)
 const shells=[p.hall,...p.homes,...p.greenhouses]
-const vertices=[...shells,...p.hubs],graph=new Map(vertices.map(o=>[o,new Set()]))
+const vertices=[...shells,...p.hubs,...p.elbows],graph=new Map(vertices.map(o=>[o,new Set()]))
 function endpoint(a){
  if(graph.has(a))return a
  // A wall penetration must enter a single shell, below the vault,
@@ -38,6 +39,7 @@ for(const link of p.links){
 }
 assert.equal(shells.length,21)
 assert.equal(p.hubs.length,8)
+for(const q of p.elbows)assert.equal(graph.get(q).size,2)
 for(const source of shells){
  const open=new Set([source])
  for(const a of open)for(const b of graph.get(a))open.add(b)
@@ -86,16 +88,65 @@ for(let i=0;i<1000;i++){
 }
 assert.notDeepEqual(crewAt(p,21),crewAt(p,22))
 assert.deepEqual(crewAt(p,21),crewAt(p,21))
-const view=concourse(p,{mesh:fn=>new T.Mesh(pack(fn)),ground:futureGround})
-// Each lamp carries a pair of five-piece, painted radiator wings.
-const fins=view.root.getObjectByName('floodlights').geometry.attributes
+const kit={mesh:fn=>new T.Mesh(pack(fn)),ground:futureGround}
+const view=concourse(p,kit)
+const terraces=terraceBuildings(p,{...kit,metal:new T.MeshStandardMaterial()}).root
+const top=terraces.getObjectByName('skyline')
+near(new T.Box3().setFromObject(top).max.z,Math.fround(Math.max(...p.radioPoles.map(q=>q.z+q.height))))
+assert.ok(p.terraceTower.height>=12)
+assert.equal(p.terraceDishes.length,2)
+assert.equal(p.terraceCranes.length,2)
+const footprints=[...[...p.watchPoles,...p.radioPoles].map(q=>({...q,width:3.5,length:3.5})),...p.terraces.filter(r=>r.tier===3),p.terraceTower,...p.terraceDishes,...p.terraceCranes,...p.galleries]
+const tower=p.terraceTower
+// The new cabin faces the apron. Check actual front mullions from the rear seat.
+// Sample left, centre and right along the sloping observation glass.
+const observer=new T.Vector3(x,y,z),axis=new T.Vector3(0,0,1)
+for(const u of [-5.8,0,5.8]){
+ const target=new T.Vector3(u,-5.75,36).multiplyScalar(tower.height/41)
+  .applyAxisAngle(axis,tower.yaw).add(new T.Vector3(tower.x,tower.y,tower.z))
+ const ray=new T.Raycaster(observer,target.clone().sub(observer).normalize())
+ const hit=ray.intersectObject(terraces)[0]
+ assert.ok(hit&&hit.object.parent===top&&hit.point.distanceTo(target)<.6,JSON.stringify([hit?.point,target]))
+}
+// Include the southern lock and the embedded edges of its flange.
+footprints.push({x:tower.x,y:tower.y,z:tower.z-.12,width:17,length:17,height:tower.height+.12})
+// Only the overhead head extends beyond the threshold. The 680 mm
+// housing is centred 8.92 m out on the cantilever at 3.859 m high.
+footprints.push({x:tower.x,y:tower.y-8.92,z:tower.z+3.69,width:1.73,length:.68,height:.29})
+for(const r of p.terraceRacks){
+ const bottom=Math.min(...[-1,1].map(s=>futureGround(r.x+s*(r.width/2-1),r.y)))-.2
+ footprints.push({...r,z:bottom,height:r.z+r.height-bottom})
+}
+for(const mesh of top.children){
+ const {position,normal}=mesh.geometry.attributes
+ assert.ok(normal.array.every(Number.isFinite))
+ for(let i=0;i<position.count;i++){
+  const x=position.getX(i),y=position.getY(i),z=position.getZ(i)
+  assert.ok(footprints.some(r=>abs(x-r.x)<=r.width/2+.02&&abs(y-r.y)<=r.length/2+.02&&
+   z>=r.z-.02&&z<=r.z+r.height+(r.tier===3?6:0)+.02),[x,y,z].join(' '))
+ }
+}
+// Both banks have six free-standing fins. The lenses use the same
+// instance transforms as the steelwork, including the relocated masts.
+const poles=view.root.getObjectByName('floodlights')
+const lenses=view.root.getObjectByName('lenses')
+assert.equal(poles.count,p.lamps.length)
+assert.deepEqual(lenses.instanceMatrix.array,poles.instanceMatrix.array)
+const matrix=new T.Matrix4()
+for(const [i,q] of p.lamps.entries()){
+ poles.getMatrixAt(i,matrix)
+ near(matrix.elements[12],q.x);near(matrix.elements[13],q.y)
+ near(matrix.elements[14],q.z,.001)
+ near(q.height,p.lamps[0].height)
+}
+const fins=poles.geometry.attributes
 let painted=0
 for(let i=0;i<fins.position.count;i++){
  if((fins.finish.getX(i)&31)!==6)continue
  assert.ok(fins.color.getY(i)>0&&fins.color.getY(i)<.15)
  painted++
 }
-assert.equal(painted,p.lamps.length*2*5*12*3)
+assert.equal(painted,2*6*12*3)
 for(const [eye,density] of [[p.stop,1],[p.welder,3],[p.stop,2]]){
  view.update(new T.Vector3(eye.x,eye.y,eye.z),seated.advance(1),{density})
  view.root.updateMatrixWorld(true)

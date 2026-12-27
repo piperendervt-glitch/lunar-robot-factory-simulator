@@ -1,0 +1,92 @@
+import {BufferAttribute,DynamicDrawUsage,Frustum,Matrix4} from 'three'
+
+// The tour grid moves only by translation in x,y. Its heights change
+// with the tracks, so eliminate z from the camera half-spaces instead
+// of culling against yesterday's heights. If p.z < 0 < q.z, the sum
+// q.z * p - p.z * q is nonnegative everywhere in the view volume.
+function footprint(planes,out,origin){
+ let count=0
+ function add(x,y,d){
+  const length=Math.sqrt(x*x+y*y)
+  if(length<1e-7)return
+  out[count++]=x/length
+  out[count++]=y/length
+  out[count++]=(d+x*origin.x+y*origin.y)/length
+ }
+ for(const p of planes){
+  const a=p.normal
+  if(!a.z)add(a.x,a.y,p.constant)
+  if(a.z>=0)continue
+  for(const q of planes){
+   const b=q.normal
+   if(b.z>0)add(a.x*b.z-b.x*a.z,a.y*b.z-b.y*a.z,p.constant*b.z-q.constant*a.z)
+  }
+ }
+ return count
+}
+
+// Consecutive runs are short strips across either a row of the
+// 10 cm grid or one side of a surrounding square. Keep their order.
+export function surveyWindow(terrain,origin){
+ const g=terrain.geometry,all=g.index,p=g.attributes.position
+ const stride=3*96,runs=[]
+ for(let i=0;i<all.count;i+=stride){
+  const part=all.array.subarray(i,i+stride)
+  let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity
+  for(let j=0;j<part.length;j++){
+   const k=part[j],x=p.getX(k)-origin.x,y=p.getY(k)-origin.y
+   x0=Math.min(x0,x);x1=Math.max(x1,x)
+   y0=Math.min(y0,y);y1=Math.max(y1,y)
+  }
+  const u=Math.max(-x0,x1),v=Math.max(-y0,y1)
+  runs.push({part,x0,x1,y0,y1,pad:.7+.045*Math.sqrt(u*u+v*v)})
+ }
+ const cull=new Frustum(),clip=new Matrix4()
+ const previous=new Float64Array(36),now=new Float64Array(36)
+ const kept=new BufferAttribute(new Uint32Array(Math.ceil(all.count*.65)),1).setUsage(DynamicDrawUsage)
+ let size=-1,used=Infinity
+ function select(camera){
+  clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(terrain.matrixWorld)
+  cull.setFromProjectionMatrix(clip)
+  const n=footprint(cull.planes,now,origin)
+  // A plane can gain at most dc + |dn| * |xy| at a rejected point.
+  // Keep 5 cm extra for Float32 survey translations and clip rounding.
+  // This also lets the second eye share a slightly wider index buffer.
+  let same=n===size
+  for(let i=0;same&&i<n;i+=3){
+   const dx=previous[i]-now[i],dy=previous[i+1]-now[i+1]
+   same=dx*dx+dy*dy<=.045*.045&&Math.abs(previous[i+2]-now[i+2])<=.65
+  }
+  if(same)return
+  size=n
+  previous.set(now)
+  used=0
+  next:for(const run of runs){
+   for(let i=0;i<n;i+=3){
+    const a=now[i],b=now[i+1]
+    const high=a*(a<0?run.x0:run.x1)+b*(b<0?run.y0:run.y1)+now[i+2]
+    if(high< -run.pad)continue next
+   }
+   if(used+run.part.length>kept.count){used=Infinity;return}
+   kept.array.set(run.part,used)
+   used+=run.part.length
+  }
+  kept.clearUpdateRanges()
+  if(used){
+   kept.addUpdateRange(0,used)
+   kept.needsUpdate=true
+  }
+ }
+ terrain.onBeforeRender=(renderer,scene,camera)=>{
+  if(!camera.isPerspectiveCamera||camera.isArrayCamera||scene.overrideMaterial)return
+  select(camera)
+  if(used<Infinity){
+   g.setIndex(kept)
+   g.setDrawRange(0,used)
+  }
+ }
+ terrain.onAfterRender=()=>{
+  g.setIndex(all)
+  g.setDrawRange(0,Infinity)
+ }
+}

@@ -104,7 +104,7 @@ const rows=[
  ['cap',0,'フレーム上限','Frame limit','描画頻度を制限して負荷を抑制','Limit frames per second'],
  ['adaptive',1,'解像度の自動低下','Dynamic resolution','目標未達が続くと50%まで低下。無制限時は60 fps基準','Lower to 50% on sustained misses. Uncapped targets 60 fps'],
  ['stats',0,'fps とフレーム時間','Frame statistics','実効速度とミリ秒を表示','Show fps and milliseconds'],
- ['filmTone',0,'映画の色調','Film colour','砂と影を映画のような青緑がかった色にします。','Give soil and shadows a cool blue-green film tint.'],
+ ['filmTone',0,'映画の色調','Film colour','影を青く、明るい面を少し暖かい色にします。','Cool the shadows and give highlights a slight warmth.'],
  ['shadow',2,'影の品質','Shadow quality','太陽の影の精細さ','Resolution of solar shadows'],
  ['distance',1,'影の描画距離','Shadow distance','遠くの地形と機体の影を描画','Extend coverage around the subject'],
  ['soft',2,'半影','Penumbra','光を遮る物から離れるほど柔らかく','Soften edges with distance from the caster'],

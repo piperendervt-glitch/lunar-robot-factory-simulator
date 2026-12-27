@@ -8,7 +8,8 @@ import {box as B,cyl as C,rod as R,group,tilt,lathe} from './mesh.mjs'
 import {MOON,clamp} from './physics.mjs'
 import {SENSOR} from './exposure.mjs'
 import {brokenBed} from './earth-surface.mjs'
-import {parkView,arrayMaterial,panels,frame as mastFrame} from './park-view.mjs'
+import {parkView,panels,frame as mastFrame} from './park-view.mjs'
+import {solarSkin,arrayBraces} from './future-solar.mjs'
 import {tower,chassis} from './park-geometry.mjs'
 import {guideway,loadingBay} from './driver-view.mjs'
 import {driverAxis} from './driver-profile.mjs'
@@ -38,17 +39,14 @@ function arrays(parent,plan,kit){
  const root=add(parent,'towers'),sun=lunarSky(plan.utc)
  const near=add(root,'near')
  const looseSoil=new T.MeshStandardMaterial({color:0x615d59,roughness:1})
- const close=parkView({scene:near,metal:kit.metal,looseSoil})
+ const glass=solarSkin()
+ const close=parkView({scene:near,metal:kit.metal,looseSoil,cover:glass,brace:arrayBraces})
  const rows=plan.towers.map(t=>({t,...mastFrame(t,sun.az)}))
  const local={park:{units:[]}}
- const glass=arrayMaterial()
- // One quad with the original 4 x 10 sheets' UV pitch. The seams
- // stay in the same place as the individual sheets on a close pole.
+ // The shared laminate maps the original 4 x 10 pattern in mast space.
  const first=rows[0].t
  const sheets=panels(1).scale(first.width/3,1,(first.top-first.bottom)/2)
  sheets.translate(0,-1.2,(first.top+first.bottom)/2)
- const uv=sheets.attributes.uv
- for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*4,uv.getY(i)*10)
  function batch(name,g,m=kit.metal,size=rows.length){
   const o=add(root,name,new T.InstancedMesh(g,m,size))
   o.castShadow=o.receiveShadow=true
@@ -57,7 +55,7 @@ function arrays(parent,plan,kit){
  }
  const pv=batch('panels',sheets,glass)
  for(let i=0;i<rows.length;i++)pv.setColorAt(i,new T.Color(1,1,1))
- const mast=batch('lattice',kit.mesh(()=>tower(0,false),false).geometry)
+ const mast=batch('lattice',kit.mesh(()=>{tower(0,false);arrayBraces(0)},false).geometry)
  const floor=batch('turntable',kit.mesh(()=>chassis(0),false).geometry)
  // Average the lattice steel into the silhouette when the four chord
  // centres are closer than a few pixels. The distant panel already
@@ -189,7 +187,7 @@ export function rimLaunch(i){
  const u=i*.31237%1,v=i*.76189%1,speed=7.5+3.5*u
  return [speed,speed*Math.tan((1+2*v)*PI/180)]
 }
-function rimDust(apron,p){
+function rimDust(apron,p,grains){
  const count=4096,rays=new Float32Array(count*4)
  for(let i=0;i<count;i++){
   const a=i*2.3999632297
@@ -202,8 +200,9 @@ function rimDust(apron,p){
  g.instanceCount=count
  g.boundingSphere=new T.Sphere(new T.Vector3(),p.bermRadius)
  const pulse={value:0},time={value:0}
- const material=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{time,pulse},
-  vertexShader:`uniform float time,pulse; attribute vec4 ray; varying float opacity; varying vec2 beamUV;
+ const material=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{time,pulse,...grains?.uniforms},
+  vertexShader:`${grains?.vertex??''}
+   uniform float time,pulse; attribute vec4 ray; varying vec2 beamUV; varying vec2 scatter;
    void main(){
     float speed=ray.w;
     float duration=2.*speed/${MOON.g};
@@ -213,18 +212,22 @@ function rimDust(apron,p){
     float extent=min(age,duration-age)*ray.z;
     vec2 xy=ray.xy*(radius+position.x*min(.74,extent))
              +vec2(-ray.y,ray.x)*position.y*(.12+.09*seed);
-    gl_Position=projectionMatrix*modelViewMatrix*vec4(xy,.012+age*(speed-${MOON.g/2}*age),1.);
+    vec4 packet=vec4(xy,.012+age*(speed-${MOON.g/2}*age),1.);
+    gl_Position=projectionMatrix*modelViewMatrix*packet;
     beamUV=position.xy;
     float launch=time-age;
     float powered=launch<80.||launch>=160.?1.:0.;
     float bank=.62+.38*cos(46.*ray.x+13.*ray.y);
-    opacity=.17*pulse*bank*sin(3.14159*age/duration)*powered;
+    // A sparse sheet leaves the hard rim visible through overlapping rays.
+    float opacity=.034*pulse*bank*sin(3.14159*age/duration)*powered;
+    scatter=vec2(opacity,grainLight((modelMatrix*packet).xyz));
    }`,
-  fragmentShader:`varying vec2 beamUV; varying float opacity;void main(){
+  fragmentShader:`varying vec2 beamUV; varying vec2 scatter;void main(){
    float q=max(0.,1.-dot(beamUV,beamUV));
-   gl_FragColor=vec4(vec3(.037,.036,.035)*${SENSOR.toFixed(1)},q*q*opacity);
+   gl_FragColor=vec4(vec3(.037,.036,.035)*${(SENSOR/PI).toFixed(2)}*scatter.y,q*q*scatter.x);
   }`})
  const dust=add(apron,'rim-dust',new T.Mesh(g,material))
+ if(grains)dust.onBeforeRender=grains.refresh
  return state=>{
   dust.visible=state.height<45&&(!!state.thrust||state.t<81.5)
   pulse.value=clamp(1-state.height/45)
@@ -348,8 +351,13 @@ function landingField(parent,plan,kit){
  const hull=add(lander,'supply',cargoLander(origin,kit))
  const truck=tug(apron,kit)
  truck.cart.position.x=origin.x-p.x
+ // Keep the same 65 m stand-off and dispatch clock on the L27's
+ // offset lane. Reusing the on-axis Y coordinate buries the tug in
+ // the berm. Leave the loading stop at 18 m from the parked hull.
+ const waitY=Math.sqrt(65**2-truck.cart.position.x**2)
  const unload=unloading(apron,p,origin,kit)
- const spray=rimDust(apron,p)
+ const cargo=apron.getObjectByName('unloading')
+ const spray=rimDust(apron,p,kit.grains)
  const approach=add(apron,'approach')
  const ship=add(approach,'approach-ship',cargoLander(origin,kit,false,true))
  const engines=add(approach,'engines')
@@ -403,13 +411,17 @@ function landingField(parent,plan,kit){
   floods.visible=distance(p,eye)<520
   const state=flight(time)
   approach.position.z=state.height
-  truck.move(-state.truckY,distance(p,eye))
+  truck.move(18+(waitY-18)*(-state.truckY-18)/47,distance(p,eye))
   spray(state)
   engines.visible=!!state.thrust
   const {spread,lux}=plumeLight(state)
-  kit.terrain.userData.plume?.value.set(spread,lux/136000)
+  kit.terrain.userData.plume?.value.set(spread,lux/136000,truck.cart.position.y,state.t<160?state.height:0)
   const close=g.density>0&&distance(origin,eye)<(detailed?.visible?174:144)
   unload(time,close)
+  // Both cranes use the same schedule. The two delivered boxes stay
+  // on the ground when the second airframe leaves.
+  const pods=kit.terrain.userData.pods?.value
+  if(pods)for(let i=0;i<2;i++)pods[i].copy(cargo.children[i].position)
   hull.visible=!close
   if(close&&!detailed)detailed=add(lander,'supply-detail',cargoLander(origin,kit,true))
   if(detailed)detailed.visible=close
@@ -481,10 +493,10 @@ function massDriver(parent,plan,kit){
  for(let s=0;s<d.length;s+=100){
   blocks.push({s,p:at(s+50),mesh:span(s,s+100,0),coarse:true})
  }
- let runs
+ // Build the batches before the shuttle brakes. The desktop
+ // observers use this same stationary curvature origin.
+ const runs=joinRails(root,blocks)
  return (eye,g,focus,stopped)=>{
-  // Allocate during headset preparation, not as the shuttle brakes.
-  if(g.tourVR)runs??=joinRails(root,blocks)
   bay.position.z=d.z-drop(d,focus)
   for(const b of blocks){
    const m=b.mesh,dist=distance(b.p,eye)
@@ -499,7 +511,7 @@ function massDriver(parent,plan,kit){
     a.meshes.forEach((o,l)=>{o.visible=!m.visible&&l===a.lod})
    }
   }
-  runs?.(g.tourVR&&stopped,focus)
+  runs(stopped,focus)
  }
 }
 

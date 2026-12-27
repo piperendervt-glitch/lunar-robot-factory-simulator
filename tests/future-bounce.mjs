@@ -11,8 +11,8 @@ function near(actual,expected,tolerance){
  assert.ok(abs(actual-expected)<=tolerance,`${actual} vs ${expected} ± ${tolerance}`)
 }
 // Exercise the actual terrain and lighting texture on a known slope.
-// A 10 m ridge casts a 47.3 m shadow in the east-to-west test light.
-const soil=.145,z=2*open/soil,sun={x:Math.sqrt(1-z*z),y:0,z}
+// A 10 m ridge casts a 49.3 m shadow in the east-to-west test light.
+const soil=.151,z=2*open/soil,sun={x:Math.sqrt(1-z*z),y:0,z}
 const terrain=x=>x===900?10:Math.max(0,Math.min(x-360,440-x))/8
 const map=sunGrid(terrain,sun,{lamps:[
  {x:880,y:-2100},{x:874,y:-1987,aimX:6,aimY:-13}

@@ -151,7 +151,9 @@ export const reliefSurface=`
   #ifdef WHEEL_TRAIL
    // A sharp clod is already present in the normal and horizon. Limit
    // albedo changes to variations in the powder and mineral content.
-   tone=.35*tone+bank*(1.-.43*surveyBlend)*(.60*sand.a+.21*reg.a+.14*dust.a);
+   // Preserve the sampled grain contrast in loose, graded fines.
+   // Wheel pressure already reduces the relief at its true footprint.
+   tone+=bank*(1.-.43*surveyBlend)*(.60*sand.a+.21*reg.a+.14*dust.a);
    tone=clamp(tone,-.32,.32);
    crumb*=.39*(1.-.84*wear);
   #else

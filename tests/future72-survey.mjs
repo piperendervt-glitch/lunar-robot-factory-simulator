@@ -6,6 +6,8 @@ import {distantRelief,surveySchedule,terrainSurvey} from '../src/winter-relief.m
 import {futureGround,plan} from '../src/future-plan.mjs'
 import {rideState,rideDuration} from '../src/future-ride.mjs'
 import {surveyWorker} from '../src/future-survey-worker.mjs'
+import {roomInput,workLightVolume} from '../src/future-room-light.mjs'
+import {lunarSky} from '../src/future-sky.mjs'
 
 // Compare a complete grid at the bend with its incremental XR counterpart.
 // The common edge of the far mesh must acquire the new normals at commit.
@@ -40,10 +42,29 @@ let packet
 const channel={postMessage(data,transfer){packet=structuredClone(data,{transfer})}}
 surveyWorker(channel)
 assert.equal(packet.ready,true)
-for(let i=0;i<2;i++){
- channel.onmessage({data:{x,y}})
+// The initial room job uses the same channel, before any terrain
+// changes. Transferring all three rooms must preserve every half float.
+const lock={sun:lunarSky(plan.utc),apron:.003}
+channel.onmessage({data:structuredClone({rooms:roomInput(lock)})})
+const bake=workLightVolume(lock)
+let lighting
+do{lighting=bake.next()}while(!lighting.done)
+assert.deepEqual(packet.rooms,lighting.value.image.data)
+let spare
+for(let i=0;i<3;i++){
+ const transfer=spare?Object.values(spare).map(a=>a.buffer):[]
+ const request=structuredClone({x,y,spare},{transfer})
+ channel.onmessage({data:request})
+ // Returning the same storage detaches it in both directions. The
+ // worker must overwrite every element, including displaced ground.
+ if(spare)for(const name in spare){
+  assert.equal(spare[name].byteLength,0)
+  assert.equal(request.spare[name].byteLength,0)
+ }
  const arrays=[packet.base,packet.slopes,...['position','uv','normal'].flatMap(k=>[packet[k],packet.horizon[k]])]
  assert.deepEqual(arrays,flat)
+ spare={}
+ for(const name of ['base','slopes','position','normal','uv'])spare[name]=packet[name].fill(NaN)
 }
 
 // Replay the actual rear-seat positions. Charge the measured number of

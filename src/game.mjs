@@ -2450,7 +2450,7 @@ function home(){
  // The title shows the ship of a new mission. What is prepared for it here
  // also serves the landing, which follows without a pause.
  if(u.graphics.rayTracing)queueGraphics()
- setTimeout(()=>{if($('home'))stage.primeFlight?.()},1250)
+ setTimeout(()=>{if($('home')&&!tourDesk.active)stage.primeFlight?.()},1250)
 }
 const homeView=()=>({...u,homeScene:true,pan:null,inspectFocus:null,mode:'base',intro:9,launch:PRELUDE,flight:null,snap:true,az:.63,alt:.28,dist:innerWidth/innerHeight>1.4?21:24})
 function drawHome(){

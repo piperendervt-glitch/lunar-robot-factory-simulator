@@ -29,7 +29,9 @@ export function trainSchedule(plan,t){
  const line=plan.rail,west=line.cars*spacing+4,east=line.length-4
  const d=east-west,loaded=d/speed+(start+brake)/2,light=d/speed+empty
  const mark=(645-420+line.offset-west)/speed+start/2
- const period=86400/4,u=((t-12+mark)%period+period)%period
+ // The shuttle clears the level crossing six seconds before stopping.
+ // The train enters it 3.2 seconds later and reaches x=645 at t=4.
+ const period=86400/4,u=((t-4+mark)%period+period)%period
  const back=u-loaded-1800
  const inbound=u<loaded||back>=light
  const depart=inbound?t-u+(back>=light?period:0):t-back
@@ -63,8 +65,12 @@ function track(line,fine){
   const q=sample(s)
   if(abs(q.x-p.x)<p.width/2)continue
   group([q.x,q.y,q.z],q.yaw,()=>{
-   B(0,0,-.17,.195,2.63,.14,steel)
-   if(fine)for(const j of both)B(0,j*.9,-.103,.27,.32,.07,dark)
+   B(0,0,-.17,.254,2.63,.14,'77746e',.021)
+   if(fine)for(const j of both){
+    B(0,j*.9,-.103,.27,.32,.07,dark)
+    if(abs(q.x-p.x)<38)for(const side of both)
+     C(0,j*.9+side*.123,-.055,.039,.038,rim,6)
+   }
   })
  }
  // Lay the rail in short chords on the bend and long lengths on the
@@ -74,7 +80,7 @@ function track(line,fine){
   const bend=a.s>=238+offset&&a.s<279+offset
   const step=(bend?.85:a.s<171+offset?3:5)*(fine?1:3)
   const b=sample(min(length,a.s+step,
-   ...[203,213,238,239].map(q=>q+offset).filter(s=>s>a.s)))
+   ...[203,213,223,227,237,238,239,282].map(q=>q+offset).filter(s=>s>a.s)))
   for(const j of both){
    const y=j*.9
    const span=(z,w,d,col)=>beam(at(a,y,z),at(b,y,z),w,d,col)
@@ -91,13 +97,52 @@ function track(line,fine){
  // Shared level crossing for the two traffic lanes, with flangeways.
  group([p.x,p.y,p.z],0,()=>{
   const step=fine?1:2
+  // Continue the buried approach on the low abutment with a solid
+  // ballast curb. The ties previously broke through the sloping
+  // shoulder individually as the deck dipped below sleeper depth.
+  const west=-p.width/2
+  // At 0.88 m of rise the pier-supported deck takes over. Continue
+  // the solid approach down the 3.7% grade to that transition.
+  const toe=west-1-.88*19/1.16
+  const level=x=>sample(p.x+x-420+offset).z-p.z
+  const course=x=>[[-2.42,-.92],[2.42,-.92],[2.42,-.198],[-2.42,-.198]]
+   .map(([y,z])=>[x,y,z+level(x)])
+  // Hide the discontinuous sleeper ends inside a continuous ballast
+  // shoulder, including the shallow section before the first pier.
+  loft([course(toe),course(west-10),course(west)],edge)
+  for(const sign of both){
+   // Retaining upstand with a battered outside face and a sloping
+   // cap. Allow a full metre beside the loaded wagon on either side.
+   const end=west-.12,section=(x,h)=>{
+    const ring=[[2.42,-.92],[2.99,-.92],[2.97,-.12],[2.79,h-.075],
+     [2.68,h],[2.46,h],[2.42,h-.04]].map(([y,z])=>[x,sign*y,z+level(x)])
+    return sign>0?ring:ring.reverse()
+   }
+   // The low sill retains the ballast below the running surface.
+   // Taper the last two metres into the flush crossing.
+   loft([section(toe,.07),section(toe+.94,.097),section(west-10,.097),
+    section(west-2.1,.097),section(end,.012)],'746f66')
+   if(fine)for(let i=0;i<6;i++){
+    const x=west-2*i-2.99
+    const grade=Math.atan((level(x+.97)-level(x-.97))/1.94)
+    group([x,2.566*sign,.097+level(x)],-PI/2,()=>tilt([0,0,0],grade,()=>{
+     B(0,0,.012,.232,1.945,.031,'969189',.012)
+     for(const y of [-.78,.78])C(0,y,.036,.039,.024,steel,6)
+    }))
+   }
+  }
   for(let i=0;i<p.width;i+=step){
    const x=i+step/2-p.width/2,k=i%3?'847f79':'908c87'
-   B(x,0,-.018,step-.01,1.58,.076,k)
-   for(const j of both){
-    B(x,1.61*j,-.018,step-.01,1.305,.076,k)
-    if(i%2||!fine)B(x,2.135*j,.022,.92,.12,.005,'d2af7f')
-   }
+   const l=level(x-step/2),r=level(x+step/2)
+   group([x,0,(l+r)/2],-PI/2,()=>tilt([0,0,0],Math.atan((r-l)/step),()=>{
+    B(0,0,-.018,1.58,step-.016,.076,k,.015)
+    for(const j of both){
+     B(1.61*j,0,-.018,1.305,step-.016,.076,k,.015)
+     if(fine)for(const a of [-.34,.34])for(const u of [.65,1.12,1.98])
+      C(u*j,a,.018,.038,.007,dark,8)
+     if(i%2||!fine)B(2.135*j,0,.022,.12,.92,.005,'d2af7f')
+    }
+   }))
   }
  })
 }
