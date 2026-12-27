@@ -84,6 +84,10 @@ export function finish(kit,load=''){
   const shared='varying vec4 vCoat; varying vec3 vLocal; varying vec2 vSheet;\n'
   sh.vertexShader='attribute vec4 coat;'+shared+sh.vertexShader.replace('#include <begin_vertex>',
    '$&\nvCoat=coat; vLocal=position; vSheet=uv;')
+   // At full-ship distance the paint and its panel can share a depth
+   // sample. Bias only the ink by four steps in the 24-bit depth buffer.
+   .replace('#include <project_vertex>',`$&
+    if(coat.z==3.)gl_Position.z-=gl_Position.w*(4./8388608.);`)
   sh.fragmentShader=shared+'uniform sampler2D fabric,foil,ink,pleats,courses,closure; uniform vec3 podBase;\n'+sh.fragmentShader
    .replace('#include <normal_fragment_maps>',`$&
     roughnessFactor=vCoat.x;
