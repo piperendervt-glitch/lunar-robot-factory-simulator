@@ -11,6 +11,7 @@ import {metres,outerLanding,stepSite,machinery,stumble,walking,walkSuit,supportB
 import {nearest,startWork,finishWork,assignWork,partsPort,advanceCoupler} from './eva-work.mjs'
 import {debugStatus,debugWalk} from './debug-walk.mjs'
 import {debugWarp} from './debug-landing.mjs'
+import {setPace,stepCost} from './eva-pace.mjs'
 export {evaTargets} from './eva-work.mjs'
 
 const room=(w,id)=>w.habitats.find(h=>h.id===id)
@@ -114,7 +115,7 @@ export function evaCommand(w,action,value){
  if(action==='warp')return debugWarp(w,e,value)
  if(e?.unlimited){
   if(action==='speed'&&(value===1||value===3)){e.speed=value;return ''}
-  if(!['move','stop','visor'].includes(action))return 'state'
+  if(!['move','walk','pace','stop','visor'].includes(action))return 'state'
  }
  if(action==='prepare')return prepare(w)
  if(action==='fresh'){
@@ -150,6 +151,7 @@ export function evaCommand(w,action,value){
   return ''
  }
  if(e.task||e.auto||e.fallen&&action!=='rise')return 'busy'
+ if(action==='walk'||action==='pace')return setPace(e,action,value)
  if(action==='assign')return assignWork(w,e,value)
  return startWork(w,e,action,value)
 }
@@ -316,17 +318,18 @@ export function evaStep(w,s,dt,end){
   return
  }
  const work=activity(e)
- usePack(e.suit,s.pack,dt)
+ const cost=end&&work==='walk'&&e.move.kind?stepCost(w,e,dt,light(w,e),outside):null
+ usePack(e.suit,cost?.pack??s.pack,dt)
  if(e.phase==='breathe')e.left=Math.max(0,e.left-dt)
  if(e.task&&(e.suit.kwh||e.task.action==='rise'))e.task.left=Math.max(0,e.task.left-dt)
- e.strain=strainAfter(e.strain,work,dt)
+ e.strain=strainAfter(e.strain,work,dt,cost?.ratio)
  e.exertion=fatigue(c)
  if(e.phase==='outside'&&w.realism.charged){
   const tau=chargedTau(w.sun.el-w.sun.horizon,dt)
   e.suit.grit=clamp(e.suit.grit+tau*10000)
   if(e.suit.grit>=1)e.suit.damage=Math.max(.25,e.suit.damage)
  }
- if(!end)return
+ if(!end||cost)return
  if(e.phase==='outside')outside(w,e,dt)
  else airlock(w,c,e,p,dt)
 }

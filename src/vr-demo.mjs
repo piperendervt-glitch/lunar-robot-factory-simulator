@@ -2,6 +2,7 @@
 // headset on, and the picture each choice gives. Display only.
 import {preset} from './graphics.mjs'
 import {breathControls} from './breath.mjs'
+import {walkOptions} from './vr-options.mjs'
 
 // Drawn twice, 72 times a second. "smooth" drops what costs most per part.
 // Traced shadows stop a base of this size for seconds (docs/vr63.md), so the
@@ -21,6 +22,7 @@ export function vrCard({D,button},{ready,begun,error,picture},breath){
   '<div class="vrState '+(ready?'on':'')+'" role="status">'+state+'</div>'+
   (error?'<p class="refused">'+error+'</p>':'')+
   '<div class="row wrap">'+button('vrDemo:enter',D('Enter in VR','VR で入る'),'hot')+button('vrDemo:flat',D('Walk on this screen','この画面で歩く'))+'</div>'+
+  walkOptions({D,button})+
   '<div class="vrPictures"><small>'+D('Picture in the headset','ヘッドセットの絵')+'</small>'+Object.entries(names).map(([k,name])=>button('vrDemo:'+k,name,k===picture?'sel':'')).join('')+'</div>'+
   (breath?breathControls({D,button},breath):'')+
   (ready?'':'<ol class="vrSteps">'+

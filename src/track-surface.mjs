@@ -91,8 +91,7 @@ export const trackShader=`
   float fade=1.-smoothstep(52.,63.,max(abs(p.x),abs(p.y))/${SCALE}.);
   return (${trackRange/10000}*fade)*vec3(dot(row,y),${SCALE}.*vec2(dot(slope,y),dot(row,dy)));
  }
- // An additional shallow imprint is visible only inside the pressure
- // history. Suppress it beyond Nyquist and blend out at the cache edges.
+ // Suppress fine cuts beyond Nyquist and blend out at the cache edges.
  vec3 imprint(vec2 p,float pressure,float footprint){
   vec2 q=(p-uWindow.xy)*uWindow.z;
   // Fade about the actual (continuous) target. Keep the snapped cache
@@ -101,10 +100,13 @@ export const trackShader=`
   float radius=length(p-uPrintFocus.xy)*uWindow.z;
   float fade=wide?(1.-smoothstep(.35,.44,radius))*(1.-smoothstep(.021,.063,footprint)):
     (1.-smoothstep(.29,.40,radius))*(1.-smoothstep(.009,.031,footprint));
-  fade*=smoothstep(.025,.32,pressure);
+  // Unsigned legacy wheel cuts need archived pressure. A signed sole
+  // impression already carries its depth, even on untouched ground.
+  if(uPrintFocus.z<=0.)fade*=smoothstep(.025,.32,pressure);
   if(uWindow.z==0.||fade==0.)return vec3(0.);
   vec2 uv=q+.5,d=vec2(uWindow.w*uWindow.z,0.);
   float c=texture2D(uPrint,uv).r;
+  if(uPrintFocus.z==1.&&c==0.)return vec3(0.);
   vec2 grad=vec2(texture2D(uPrint,uv+d).r-texture2D(uPrint,uv-d).r,
                  texture2D(uPrint,uv+d.yx).r-texture2D(uPrint,uv-d.yx).r);
   if(uPrintFocus.z>0.)return fade*vec3(-grad/(2.*uWindow.w),68.*c);
@@ -181,12 +183,26 @@ function contact(step){
  return {yaw:18*unit(0),dx:.036*unit(8),dy:.022*unit(16),
   roll:2*unit(24),lean:2*unit(4),phase:step*2.39}
 }
-// There is no saved pressure for a boot. Reconstruct alternating contacts
-// along the actual compressed outward path. Use a fixed nominal gait so
-// fatigue and cargo changes cannot drag old prints along the ground.
+// The world owns only a route. Keep the part that was loaded unchanged,
+// even when the next tick replaces its final point or consumes the route.
+// A repeated placement replaces the previous impression at that spot.
+const sessions=new WeakMap()
+export function bootArchive(e){
+ const saved=e.trail?.map(({x,y})=>({x,y}))||[],fresh=new Map()
+ let serial=0
+ return (wearer,landings)=>{
+  sessions.set(wearer,{saved,fresh})
+  for(const {x,y,yaw,side} of landings){
+   const key=Math.round(x*50)+','+Math.round(y*50)
+   fresh.delete(key)
+   fresh.set(key,{x,y,c:-Math.sin(yaw),s:Math.cos(yaw),side,step:--serial})
+   if(fresh.size>2048)fresh.delete(fresh.keys().next().value)
+  }
+ }
+}
 export function bootSteps(w,centre,range){
- const e=w?.crew?.eva,path=e?.trail
- if(e?.phase!=='outside'||!path?.length||w.terrain?.estimated)return []
+ const e=w?.crew?.eva,session=sessions.get(e),path=session?.saved??e?.trail
+ if(e?.phase!=='outside'||!path||w.terrain?.estimated)return []
  const out=[]
  let distance=0
  for(let i=1;i<path.length;i++){
@@ -206,6 +222,11 @@ export function bootSteps(w,centre,range){
    out.push({x,y,c:c*Math.cos(toe)-s*Math.sin(toe),s:s*Math.cos(toe)+c*Math.sin(toe),step:j})
   }
   distance+=len
+ }
+ if(session)for(const p of session.fresh.values()){
+  const {x,y}=p
+  if(Math.abs(x-centre.x)<=range&&Math.abs(y-centre.y)<=range&&
+    !onGarageFloor(x,y)&&!onDeck(x,y,w)&&!paved(w,x,y))out.push(p)
  }
  return out
 }
@@ -287,7 +308,7 @@ export function printing(){
   }
   return {left,right,top,bottom}
  }
- function stamp({x,y,c,s,scale=1,step,node,heavy,acrossScale=1,alongScale=1,layer=Infinity},pressure,overlap){
+ function stamp({x,y,c,s,scale=1,step,side,node,heavy,acrossScale=1,alongScale=1,layer=Infinity},pressure,overlap){
   const X=(x-window.x)*ppm+size/2-.5,Y=(y-window.y)*ppm+size/2-.5
   const bank=heavy&&focus.z===2
   const r=heavy?Math.ceil((.435*Math.max(acrossScale,alongScale)+(bank?.044:0))*ppm):Math.ceil((step?.23:fine?.112:.09)*ppm*scale)
@@ -327,7 +348,10 @@ export function printing(){
     if(!fine){
      bytes[k]=Math.round(255*printDepth(bytes[k]/255,a,b))
     }else if(step){
-     const z=soleHeight(a-load.dx,b-load.dy,step,load)
+     // The last in suit-boot extends from -103 to +207 mm relative
+     // to the ankle. Only reconstructed prints have random placement.
+     // Positive across the sole points towards its outside edge.
+     const z=step<0?soleHeight(a-.052,-side*b,step,load):soleHeight(a-load.dx,b-load.dy,step,load)
      if(z)bytes[k]=T.DataUtils.toHalfFloat(z)
     }else{
      if(Math.abs(a)>.05)continue
@@ -350,7 +374,8 @@ export function printing(){
  }
  function update(pressure,goal,quality,w,enhanced=true,headset=false){
   const current=quality>0?recentTracks.get(pressure):null
-  const signed=enhanced&&quality>=2
+  const walking=quality>0&&sessions.has(w?.crew?.eva)
+  const signed=enhanced&&quality>=2||walking
   const steps=signed?bootSteps(w,goal,9):[]
   if(!current?.marks.length&&!steps.length){
    if(size>1)allocate(1,1)

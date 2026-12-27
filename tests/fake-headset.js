@@ -65,11 +65,20 @@
  class Session extends EventTarget{
   constructor(){super();Object.assign(this,{inputSources:[],renderState:{depthNear:.1,depthFar:1000},environmentBlendMode:'opaque',visibilityState:'visible',enabledFeatures:['local']});this.waiting=new Map();this.id=0}
   updateRenderState(s){Object.assign(this.renderState,s)}
-  async requestReferenceSpace(){return new EventTarget()}
+  async requestReferenceSpace(type){
+   const space=new EventTarget()
+   if(type==='bounded-floor'){
+    if(!S.bounds)throw Error('No bounded floor')
+    Object.defineProperty(space,'boundsGeometry',{get:()=>S.bounds})
+    space.pose=S.floorPose||{x:0,y:-1.6,z:0,yaw:0,pitch:0}
+    S.floor=space
+   }else if(type==='local')S.local=space
+   return space
+  }
   requestAnimationFrame(f){
    const id=++this.id,go=()=>{
     if(!this.waiting.delete(id)||this.ended)return
-    const now=performance.now(),p=S.pose(now/1000),{depthNear:n,depthFar:far}=this.renderState
+    const now=S.clock??performance.now(),p=S.pose(now/1000),{depthNear:n,depthFar:far}=this.renderState
     this.last=now;S.frames++
     const pose={transform:transform(p.yaw,p.pitch,p.x,p.y,p.z),views:['left','right'].map((eye,i)=>{
      const d=(i-.5)*S.ipd

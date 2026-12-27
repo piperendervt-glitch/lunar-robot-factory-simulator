@@ -129,6 +129,8 @@ The name usually tells the role:
 | Energy | `energy` `reactor` `winter-plant` `line-grid` `switchboard` |
 | Transport | `supply` `services` `spaceport` `logistics` and `line-*`, `driver` and `driver-*` |
 | People | `crew` `habitat` `town` `safety` `eva` `residency`. `architecture` means buildings on the Moon, not code |
+| [VR walking](walk86.md) | `vr-gait` `vr-room` `vr-arms` (poses to steps), `vr-walk` (WebXR and commands), `eva-pace` (targets, speed and return trail), `vr-walk-view` (visual cues), `vr-options` `vr-options.css` (settings) |
+| [Spacesuit motion](walk86.md#体の動き) | `vr-buttons` (grip and action gates), `suit-motion` (display poses), `suit-gait` (foot placement), `suit-rig` (joints and skinning), `resident-view` `helmet` (outside and inside views), `track-surface` (live prints) |
 | Ryugu | `ryugu` (the expedition), `ryugu-world` (its surface), other `ryugu-*` |
 | Signals and control from Earth | `radio` `teleop` `predict` `remote-*` |
 | Help for the player | `easy` and `easy-*` (Leave it to us), `advice` `control-room` `control-voice` |
