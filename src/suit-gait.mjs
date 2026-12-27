@@ -3,7 +3,7 @@
 import {lope} from './vr-arms.mjs'
 
 const {abs,sin,cos,atan,atan2,hypot,sqrt,max,min,floor,PI}=Math
-const rad=PI/180,sides=[-1,1],tread=3/16
+const rad=PI/180,sides=[-1,1],tread=3/16,loadTime=.21
 const wrap=a=>atan2(sin(a),cos(a))
 const clip=t=>min(1,max(0,t))
 const mix=(a,b,t)=>a+(b-a)*t
@@ -72,7 +72,9 @@ function rest(p,side){
 }
 function target(p,side,remaining,air){
  const {fit,vx,vy,period,c,s}=p
- const lead=min(.5,.38/(period*p.speed)),t=period*(remaining+lead)
+ // A fast first step may land before the pelvis has settled into its stride.
+ const load=smooth(p.loading+max(0,remaining)*period/loadTime)
+ const lead=min(.5,.38/(period*p.speed))*load,t=period*(remaining+lead)
  // A side step opens before the trailing boot closes the gap. Reserve
  // the boot's whole width plus clearance at *both* ends of support.
  const lateral=(vx*c+vy*s)*period,half=lateral*p.contact*.5
@@ -192,10 +194,13 @@ function walk(s,p,gait){
   s.step=s.next++
   s.air[1-i]={start:s.step,end:s.next,from:s.feet[1-i]}
  }
- s.weight=min(1,s.weight+dt/.21)
+ p.loading=s.weight=min(1,s.weight+dt/loadTime)
  p.weight=smooth(s.weight)
  p.phase=s.step-floor(s.step)
- p.lift=lope(p.phase,period)*p.weight*flight
+ // Ease out of a bound over the remaining time to walking speed.
+ // The lag of the filtered velocity estimates the speed drop in 120 ms.
+ const braking=max(.02,hypot(p.vx,p.vy)-speed)
+ p.lift=lope(p.phase,period)*p.weight*(p.ladder?0:smooth((speed-.4)/braking))
  p.swing=cos(PI*s.step)
  p.lean=rad*min(8,4.5*speed)*p.weight
  if(s.step>=s.next){
@@ -279,23 +284,47 @@ function pelvis(s,p){
   s.lowering=h>hip
   hip=max(hip,h)
  }
- for(const {side,ankle} of s.feet){
+ // Keep the hips moving through a change from flight to support.
+ // Rate-limit in world space. Steps and ladders have their own transition.
+ const rise=s.pose?p.z-s.pose.z:0
+ const level=s.pose&&!p.ladder&&abs(rise)<.14&&
+  s.feet.every(f=>!f.planted||(abs(f.z-p.z)<.14&&max(abs(f.pitch),abs(f.roll))<10*rad))
+ const low=level?s.pose.hip-rise-1.5*p.dt:-Infinity
+ hip=max(hip,low)
+ const feet=s.feet.slice()
+ for(let i=0;i<2;i++){
+  const f=feet[i],{side,ankle}=f
   const r=side*hipHalf*cos(roll)
   const x=p.x+p.c*r-p.s*hipY,y=p.y+p.s*r+p.c*hipY
   const d2=(ankle.x-x)**2+(ankle.y-y)**2
   const drop=sqrt(max(0,reach**2-d2))
-  hip=min(hip,ankle.z-p.z+drop+side*hipHalf*sin(roll))
+  const highest=ankle.z-p.z+drop+side*hipHalf*sin(roll)
+  if(highest<low){
+   // Lift an unreachable boot vertically. A planted shoe can leave
+   // early, but never slide. A new print waits until actual touchdown.
+   feet[i]=boot(fit,side,f.x,f.y,f.z+low-highest,f.yaw,f.pitch,f.roll,false)
+   if(f.planted){
+    const landing=p.landings.indexOf(f)
+    if(landing>=0)p.landings.splice(landing,1)
+    else if(s.pose.feet[i].planted&&s.moving){
+     s.air[i]={start:s.step,end:s.next+((s.next+i)%2),from:feet[i]}
+    }
+   }
+   hip=low
+  }else{
+   hip=min(hip,highest)
+   if(f.planted&&s.pose&&!s.pose.feet[i].planted&&!p.landings.includes(f))p.landings.push(f)
+  }
  }
  // Limit the upstroke when a loaded boot leaves a lower step.
  if(s.pose){
-  const rise=p.z-s.pose.z
   const limit=p.dt*1.1+(p.ladder||rise<.14?max(0,rise):0)
   hip=min(hip,s.pose.hip-rise+limit)
  }
- const standing=!s.moving&&!s.stopping&&!p.ladder&&abs(wrap(p.yaw-s.facing))<1e-8&&
+ const standing=!s.moving&&!s.stopping&&!p.ladder&&abs(hip-hipHeight)<1e-7&&abs(wrap(p.yaw-s.facing))<1e-8&&
   abs(s.restX-p.x)+abs(s.restY-p.y)<1e-8&&
-  s.feet.every(f=>!f.shifted&&abs(f.z-p.z)+abs(f.pitch)+abs(f.roll)<1e-7)
- return {hip:standing?hipHeight:hip,roll,standing}
+  feet.every(f=>!f.shifted&&abs(f.z-p.z)+abs(f.pitch)+abs(f.roll)<1e-7)
+ return {hip:standing?hipHeight:hip,roll,standing,feet}
 }
 
 // Supply one persistent {} per body. Input time is in seconds. If world
@@ -322,6 +351,5 @@ export function suitGait(s,input,fit){
  else if(speed>.01)walk(s,p,gait)
  else settle(s,p)
  const {swing,lean,weight,phase,period,lift,landings}=p
- return s.pose={x,y,z,yaw:p.yaw,...pelvis(s,p),swing,lean,weight,phase,period,lift,landings,
-  feet:s.feet.slice(),reset}
+ return s.pose={x,y,z,yaw:p.yaw,...pelvis(s,p),swing,lean,weight,phase,period,lift,landings,reset}
 }

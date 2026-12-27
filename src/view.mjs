@@ -6,6 +6,7 @@ import {powderLight} from './powder-light.mjs'
 import {groundRange} from './gestures.mjs'
 import {ascentCabin} from './resident-view.mjs'
 import {helmetView} from './helmet.mjs'
+import {wearerMap,wearerReceiver} from './wearer-shadow.mjs'
 import {remoteView} from './remote-view.mjs'
 import {tag,tagBase,inspect,envelope,sockets,chartFocus} from './selection.mjs'
 import {plans} from './build-plans.mjs'
@@ -388,7 +389,8 @@ function landscape(s,grade,start,channel){
      #endif
     #endif`)
   sh.fragmentShader=(grains?reliefFunctions:gravelShader)+sh.fragmentShader
-  solarShader(sh,true);contact.bind(sh,groundMat.defines.PHOTO_CONTACT);basin.bind(sh)
+  solarShader(sh,true);wearerReceiver(sh)
+  contact.bind(sh,groundMat.defines.PHOTO_CONTACT);basin.bind(sh)
   // The tour has its own finished guideway and no open excavation.
   // Retain early depth rejection on this opaque surface and its shadow.
   if(!grade){slot.bind(sh);clipCut(sh)}
@@ -516,6 +518,7 @@ export function view(canvas){
  cam.up.set(0,0,1);scene.background=new T.Color(0)
  if(__QA__)globalThis.rtScene={renderer,scene,cam,T,rayDevice,RayScene,probe,opaque}
  const suitView=helmetView(scene,renderer)
+ const withWearer=wearerMap(renderer)
  const {terrain,earth,reshape,contact,nearDetail,basin,support,stoneMaterial}=landscape(scene)
  let prepare,lighting,warm,goggles=false
  // Drawing for a headset, or getting its programs ready beforehand.
@@ -2310,11 +2313,11 @@ export function view(canvas){
   if(u.offline)renderer.clear()
   else surround.withMap(scene,graphics,lit?{w,goal,fill,earthshine}:null,()=>{
    if(sharedSky)reflect(reflectors,cam,direction,rotation,u.graphics,prepare)
-   if(u.helmet)suitView.draw(u,cam,(eye,viewport)=>{
+   if(u.helmet)withWearer(wearer,direction,!prepare&&sun.castShadow,u.graphics,()=>suitView.draw(u,cam,(eye,viewport)=>{
     sky.update(eye,direction,Q,sight)
     expose(scene,eye,direction,rotation,viewport?dt/2:dt,u,viewport)
     if(!prepare&&!warm)u.helmet.debug?.draw(renderer,scene,w,eye,viewport)
-   })
+   }))
    else{
     // Queue the long optical link and the title's visible materials
     // together. Only the title needs to finish here. No terrain worker

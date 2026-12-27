@@ -125,6 +125,7 @@ export function residentView(scene,paint){
       if(frame&&!e.fallen){
        if(!rigs.has(exterior))rigs.set(exterior,suitRig(exterior,{firstPerson}))
        frame.display=rigs.get(exterior).pose(frame.pose,frame).display
+       if(firstPerson)frame.caster=exterior.children[0]
       }else{
        exterior.position.set(e.x,e.y,e.z)
        exterior.rotation.z=Math.atan2(-e.move.x,e.move.y)
