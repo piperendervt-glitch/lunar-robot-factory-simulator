@@ -17,6 +17,7 @@ import {occupied,lampScale,garageRoof,serviceDeck,screenFittings,roofService} fr
 import {cargoPallet} from './future-airlock.mjs'
 import {futureGround} from './future-plan.mjs'
 import {roomOptics} from './future-task-lights.mjs'
+import {panels,diffuser} from './future-emitters.mjs'
 
 const iron='505354',steel='989491',aluminium='a3acb8',soot='353738',dust='5d5c57'
 // Facing blocks and removable, paint-coated spandrels. These values
@@ -319,10 +320,10 @@ function pipeChase(q,neighbor){
  }
 }
 function inspectionRails(plan,lit){
- for(const {x,y,z,n,span,yaw=0} of serviceRows(plan)){
-  group([x,y,z],yaw,()=>rail(n,span))
+ for(const {x,y,z,n,span,yaw=0,watts} of serviceRows(plan)){
+  group([x,y,z],yaw,()=>rail(n,span,yaw,watts))
  }
- function rail(n,span){
+ function rail(n,span,yaw,watts){
   const doors=span===6
   if(!doors&&!lit){
    // Cantilevers meet the printed spring line. Keep the swept width
@@ -350,9 +351,9 @@ function inspectionRails(plan,lit){
      B(u,0,3.42,w+.18,.37,.39,iron)
     }
    }else{
-    B(u,0,0,w,.409,.036,'fff6e7')
-    if(doors)B(u,.81,2.99,2.32,.193,.049,'ffe4bf')
-    else B(u,.24,3.42,w,.131,.226,'fff6ea')
+    lit(u,0,0,w,.409,.036,diffuser([0,0,-1],watts*120))
+    if(doors)lit(u,.81,2.99,2.32,.193,.049,diffuser([0,0,-1],225*120,0xffe4bf))
+    else lit(u,.24,3.42,w,.131,.226,diffuser([-Math.sin(yaw),Math.cos(yaw),0],1300*120,0xfff6ea))
    }
   }
  }
@@ -687,44 +688,43 @@ function serviceLighting(root,kit,cells,plan){
  }
  sculpt.name='service-shops'
  root.add(sculpt)
- const lamps=kit.mesh(()=>{
-  inspectionRails(plan,true)
+ const lamps=panels(kit,'inspection-lighting',0xfff6e7,lens=>{
+  inspectionRails(plan,lens)
+  // The two 96 klm shop heads and the 48 klm doorway share 2 kW.
+  for(const {x,y,z,lift} of lit){
+   lens(x+.98,y-.79,z+5.39,2.07,.055,.14,diffuser([0,0,-1],48000,0xfff2cf))
+   if(lift)for(const s of both)
+    lens(x+.81*s,y+4.86,z+4.653,.58,3.06,.065,diffuser([0,0,-1],96000,0xffdc9a))
+  }
+ },{nits:3800,draw(){
+  // Keep the separately metered cylindrical markers and service windows.
   laneLights(plan,true)
-  for(const {x,y,z,lights,lift,panel} of lit){
-   B(x+.98,y-.79,z+5.39,2.07,.055,.14,'fff2cf')
-   if(lift)for(const s of both)B(x+.81*s,y+4.86,z+4.653,.58,3.06,.065,'ffdc9a')
+  for(const {x,y,z,lights,panel} of lit){
    if(lights>.74)for(let j=1;j<4;j++){
     const lamp=Math.sin(lights*61+j*2.25)
     if(lamp<-.24)continue
     B(x-1.875+.75*j,y-.363,z+6.44,.65,.05,.68,lamp<.36?'76583b':panel<.32?'72b3ba':'d79a58')
    }
   }
- },false)
- lamps.material=new T.MeshBasicMaterial({vertexColors:true,color:new T.Color().setScalar(3800*SENSOR/136000)})
- lamps.name='inspection-lighting'
- lamps.castShadow=lamps.receiveShadow=false
+ }})
  root.add(lamps)
  const rows=inspectionRows(plan.terraces)
  if(!rows.length)return
- // The two faces have the same luminance. Their areas are in the
- // ratio of their electrical powers. Mount them inside the hoods.
+ // These axes and fluxes also drive courtLight and servicePools.
  const {width,under,rail,efficacy}=inspection
- const strips=solarBox(kit.mesh(()=>{
+ const strips=solarBox(panels(kit,'service-deck-strips',0xfff4df,lens=>{
+  const down=watts=>diffuser([0,0,-1],watts*efficacy)
   for(const {x,y,z} of compressorLights(plan.terraces))
-   B(x,y,z+.13,3.2,.44,.26,'fff4df')
+   lens(x,y,z+.13,3.2,.44,.26,down(inspection.foot))
   for(const {x,y,z,reach,count,foot} of rows)for(let i=0;i<count;i++){
    if(foot){
-    B(x+6*i,y-reach,z-.697,3.2,width*.4*inspection.foot/(under*3.2)-.30,.30,'fff4df')
+    lens(x+6*i,y-reach,z-.697,3.2,width*.4*inspection.foot/(under*3.2)-.30,.30,down(inspection.foot))
     continue
    }
-   B(x+6*i,y-reach,z-.558,width,.4,.022,'fff4df')
-   B(x+6*i,y-1.1*reach+.095,z+1.47,width,.022,.4*rail/under,'fff4df')
+   lens(x+6*i,y-reach,z-.558,width,.4,.022,down(under))
+   lens(x+6*i,y-1.1*reach+.095,z+1.47,width,.022,.4*rail/under,diffuser([0,1,0],rail*efficacy))
   }
- },false))
- strips.name='service-deck-strips'
- strips.material=new T.MeshBasicMaterial({vertexColors:true,
-  color:new T.Color().setScalar(under*efficacy*SENSOR/(Math.PI*width*.4*136000))})
- strips.castShadow=strips.receiveShadow=false
+ }))
  root.add(strips)
 }
 export function terraceBuildings(plan,kit){

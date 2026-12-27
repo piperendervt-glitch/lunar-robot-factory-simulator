@@ -8,7 +8,7 @@ import {solarShader} from './shadows.mjs'
 import {solarBox} from './future-batches.mjs'
 import {suitModel,soilSuit} from './suit-model.mjs'
 import {inspectors} from './future-inspectors.mjs'
-import {domeSpec as spec} from './future-dome-spec.mjs'
+import {domeSpec as spec,vestibuleShell} from './future-dome-spec.mjs'
 import {glazing} from './future-glazing.mjs'
 import {glass} from './future-glass.mjs'
 import {lintel,reflectedBeds,entranceSpill} from './future-spill.mjs'
@@ -76,8 +76,7 @@ function vestibule(index,lit){
   for(const s of both)B(s*7.33,-14.23,3.27,.48,.28,.12,'fff4d6')
   return
  }
- B(0,-14.06,.99,4.34,4.29,2.81,alloy,.44)
- B(0,-14.06,2.36,4.82,4.83,.24,rail,.32)
+ for(const [i,{centre,size,cut}] of vestibuleShell.entries())B(...centre,...size,i?rail:alloy,cut)
  B(0,-16.216,1.13,1.96,.066,2.2,seal)
  B(0,-16.29,1.11,1.51,.12,2.04,rail,.21)
  for(const s of both){

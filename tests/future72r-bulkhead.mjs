@@ -16,7 +16,9 @@ import {SENSOR} from '../src/exposure.mjs'
 const beam=new T.Vector3().copy(lunarSky(plan.utc))
 function setup(){
  const binary=suffix=>readFileSync(new URL('../src/tex/lock'+suffix+'.bin',import.meta.url),'base64')
- const bindings={__QA__:false,__LOCK_ESCAPE__:binary('-escape'),__LOCK_ATLAS__:binary(''),__LOCK_DIRECT__:binary('-direct')}
+ // The panel lettering needs a canvas, but this test only reads the light field.
+ const paint=new Proxy({},{get:(o,k)=>k==='getImageData'?()=>({data:new Uint8Array(0)}):()=>({})})
+ const bindings={document:{createElement:()=>({getContext:()=>paint})},__QA__:false,__LOCK_ESCAPE__:binary('-escape'),__LOCK_ATLAS__:binary(''),__LOCK_DIRECT__:binary('-direct')}
  const keys=Object.keys(bindings),saved=keys.filter(k=>Object.hasOwn(globalThis,k)).map(k=>[k,globalThis[k]])
  try{
   Object.assign(globalThis,bindings)

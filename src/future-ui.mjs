@@ -46,6 +46,7 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
  }
  function stop(){
   active=false
+  view?.display?.clear()
   links?.return();links=preview=null
   warm?.return();warm=null
   notice?.remove();notice=null
@@ -190,13 +191,18 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
   if(__QA__&&u.manual&&!u.freeze)u.manual=false
   view.draw(links?{...u,graphics:preview}:u,dt)
  }
+ function present(dt){
+  if(!entered||vr||u.manual||u.freeze)return false
+  screen(dt)
+  return true
+ }
  function tick(dt){
   if(!entered){
    if(!pending&&warm&&warm.next().done)warm=null
    return
   }
   if(vr&&!stage.xr)return exit()
-  if(__QA__&&u.freeze)return
+  if(__QA__&&u.freeze){view.display?.clear();return}
   dt=Math.min(dt,.25)
   if(outside){
    // The headset preview can already be warm when the visitor chooses
@@ -215,7 +221,13 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
    warm?.return();warm=null
    finishOutside()
   }
-  ride.advance(dt);screen(dt)
+  ride.advance(dt)
+  if(!vr&&!links&&!u.manual&&u.graphics.level==='photoreal'&&view.display){
+   view.display.submit(dt,present)
+  }else{
+   view.display?.clear()
+   screen(dt)
+  }
  }
  function look(dx,dy){
   u.az-=dx;u.alt=Math.max(-1.51,Math.min(1.51,u.alt-dy))

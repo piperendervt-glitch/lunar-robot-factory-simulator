@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import {plan,futureGround} from '../src/future-plan.mjs'
 import {pack} from '../src/assemblies.mjs'
-import {concourse,headIntensity,headOptic} from '../src/future-concourse.mjs'
+import {concourse,headOptic} from '../src/future-concourse.mjs'
+import {poolWeight} from '../src/future-sun-grid.mjs'
 import {roomOptics,paneCd,occupiedKW} from '../src/future-task-lights.mjs'
 import {occupied,lampScale,ladderBay} from '../src/future-service-detail.mjs'
 import {terraceBuildings} from '../src/future-retaining.mjs'
@@ -11,17 +12,24 @@ import {suspension,localFrame} from '../src/future-suspension.mjs'
 import {seatedEye} from '../src/future-car.mjs'
 const near=(x,y,e=1e-6)=>assert.ok(Math.abs(x-y)<e,[x,y])
 const {PI}=Math
-// Two 15 kW heads. Integrate in solid angle without the analytic primitive.
+// The new optical model uses the existing pools, including their
+// utilisation losses. The discarded cos^12 profile sent all 4.5 Mlm
+// towards the floor, which did not reproduce either pool.
 const count=10000
-let light=0,wing=0
+let light=0,crossing=0,wing=0
 for(let i=0;i<count;i++){
  const t=(i+.5)/count
- light+=headIntensity(30000)*t**headOptic.n*2*PI/count
+ const strip=radius=>5000*2*PI*radius**2*t/count
+ const u=1-t
+ light+=strip(20)*poolWeight(20*t,false)
+ crossing+=strip(13.5)*poolWeight(13.5*t,true)*(1+1.56*u*u*(3-2*u))
  const h=headOptic.sigma
  wing+=headOptic.scatter*Math.exp(-.5*(t/h)**2)*t/(h*h*count)
 }
-near(light,2250000,.5)
-near(headIntensity(11250)/headIntensity(30000),.375)
+near(light,1749707,.5)
+near(crossing,1577118,.5)
+for(const lm of [light,crossing])assert.ok(lm+30000*150*headOptic.spill<30000*150)
+assert.ok(30000*150*headOptic.spill/(PI*12.8**2)<5000/320)
 near(wing,.0015,1e-9)
 const kit={metal:new T.MeshStandardMaterial(),terrain:new T.MeshStandardMaterial(),ground:futureGround,
  mesh(fn){const m=new T.Mesh(pack(fn),this.metal);m.castShadow=true;return m}}
@@ -30,6 +38,10 @@ assert.ok(!root.children.some(o=>o.name==='beacons'))
 const lenses=root.getObjectByName('lenses')
 assert.equal(lenses.count,40)
 const {position:p,normal:n}=lenses.geometry.attributes
+const pool=lenses.geometry.attributes.pool
+near(pool.getX(0),plan.lamps[0].aimX)
+near(pool.getY(0),plan.lamps[0].aimY)
+near(pool.getZ(1),12.8)
 assert.equal(p.count,12)
 for(let i=0;i<n.count;i++)near(n.getZ(i),-Math.sin(.79),.00001)
 // 1080 lines, 33 degrees, axial view at 250 m.

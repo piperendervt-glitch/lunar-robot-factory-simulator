@@ -3,6 +3,12 @@
 const {PI}=Math
 const span=14,height=7,radius=(span*span+height*height)/(2*height)
 const skin=2*PI*radius*height,bedArea=380
+// Opaque envelope of the entrance and its cap, in dome coordinates.
+// The four corner cuts are measured along the adjacent horizontal edges.
+export const vestibuleShell=[
+ {centre:[0,-14.06,.99],size:[4.34,4.29,2.81],cut:.44},
+ {centre:[0,-14.06,2.36],size:[4.82,4.83,.24],cut:.32}
+]
 const lampLength=[11,10.5,9.5,7.5,4],lampWidth=.06,shutterKW=2
 const lampArea=4*lampLength.reduce((a,b)=>a+b,0)*lampWidth
 // One quadrant. Use the same tray widths and ends for the construction

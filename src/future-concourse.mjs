@@ -118,24 +118,38 @@ function legs(plan){
   })
  })
 }
-// The two reflectors share a circuit. Model the view into the shielded
-// optic by a cosine-power lobe (half intensity at 19 degrees). The last
-// cosine is already in the solid angle of the emitting rectangle.
-export const headOptic={width:.26,height:.18,n:12,scatter:.0015,sigma:.116}
-export const headIntensity=watts=>watts*150*.5*(headOptic.n+1)/(2*PI)
+// Both heads share the same horizontal illuminance profile (sunGrid).
+// A pair of internal reflections in an uncoated n=1.5 front plate
+// returns 4% x 4% as diffuse spill. At 12.8 m even the upper bound
+// for this term is 14 lx, below half a step of the road texture.
+export const headOptic={width:.26,height:.18,scatter:.0015,sigma:.116,spill:.04**2}
 function headGlass(heightOfMast){
- const {width,height,n,scatter,sigma}=headOptic
+ const {width,height,scatter,sigma,spill}=headOptic
  const tint=new T.Color(0xfffaf3)
  const y=.2126*tint.r+.7152*tint.g+.0722*tint.b
  return new T.ShaderMaterial({
-  uniforms:{source:{value:tint.multiplyScalar(SENSOR*headIntensity(30000)/(136000*y))}},
+  uniforms:{source:{value:tint.multiplyScalar(SENSOR/(136000*y))}},
   vertexShader:`varying vec2 lens;varying vec3 flux;uniform vec3 source;
+   attribute vec3 pool;
    void main(){
     mat4 m=modelViewMatrix*instanceMatrix;
     vec4 p=m*vec4(position,1.);
-    vec3 d=normalize(-p.xyz);
-    float mu=max(0.,dot(d,mat3(m)*normal));
-    flux=instanceColor*source*pow(mu,${(n-1).toFixed(1)});
+    // Trace the viewing ray from the same optical centre used for
+    // shadows. For a horizontal patch E = I cos(theta) / distance².
+    vec3 origin=instanceMatrix[3].xyz+vec3(0.,0.,${heightOfMast-.7});
+    vec3 d=normalize(cameraPosition-origin);
+    float mu=max(.0001,dot(d,mat3(instanceMatrix)*normal));
+    float intensity=0.;
+    if(d.z<-.01){
+     float r=pool.z/(-d.z);
+     float offset=length(r*d.xy-pool.xy);
+     bool crossing=dot(pool.xy,pool.xy)>0.;
+     float u=1.-smoothstep(0.,crossing?13.5:20.,offset);
+     float E=5000.*u*(crossing?1.+1.56*u:1.)/(1.+.00085*offset*offset);
+     intensity=.5*E*r*r/(-d.z);
+    }
+    // Divide by projected area. The aperture below supplies 1/A.
+    flux=instanceColor*source*(intensity/mu+${.5*30000*150*spill/PI});
     vec3 q=position;
     float u=dot(q.xy,vec2(cos(.41),sin(.41)));
     lens=vec2(u-sign(u)*1.25,(q.z-${(heightOfMast-.563-.245*sin(.79)).toFixed(7)})/cos(.79));
@@ -150,7 +164,8 @@ function headGlass(heightOfMast){
     // Flux scattered in the cover glass, a unit-area Gaussian in
     // metres. No second camera-facing sprite or fixed pixel diameter.
     float wing=${scatter/(2*PI*sigma*sigma)}*exp(-dot(lens,lens)/${2*sigma*sigma});
-    gl_FragColor=vec4(flux*(coverage.x*coverage.y*${(1-scatter)/(width*height)}+wing),1.);
+    vec3 signal=flux*(coverage.x*coverage.y*${(1-scatter)/(width*height)}+wing);
+    gl_FragColor=vec4(min(signal,vec3(65504.)),.625);
    }`})
 }
 function mast(h,lit,yaw){
@@ -225,12 +240,18 @@ export function concourse(plan,kit){
  function masts(lit){
   const template=kit.mesh(()=>mast(plan.lamps[0].height,lit,finYaw),false)
   const bank=new T.InstancedMesh(template.geometry,template.material,plan.lamps.length)
+  const pool=lit&&new T.InstancedBufferAttribute(new Float32Array(plan.lamps.length*3),3)
+  if(lit)bank.geometry.setAttribute('pool',pool)
   bank.castShadow=template.castShadow
   bank.receiveShadow=template.receiveShadow
   const matrix=new T.Matrix4()
   for(const [i,q] of plan.lamps.entries()){
    bank.setMatrixAt(i,matrix.makeRotationZ(bearing(q)).setPosition(...pos(q)))
-   if(lit)bank.setColorAt(i,new T.Color().setScalar(q.watts/30000))
+   if(lit){
+    bank.setColorAt(i,new T.Color().setScalar(q.watts/30000))
+    const z=q.aimY?kit.ground(q.x+q.aimX,q.y+q.aimY):q.z
+    pool.setXYZ(i,q.aimX||0,q.aimY||0,q.z+q.height-.7-z)
+   }
   }
   return bank
  }

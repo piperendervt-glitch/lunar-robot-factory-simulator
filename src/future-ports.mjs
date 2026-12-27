@@ -3,8 +3,7 @@
 import * as T from 'three'
 import {group,tilt,along,box as B,rod as R,cyl as C} from './mesh.mjs'
 import {both,tau,beam,ring,cable,steel,alloy,white,edge,foil,seal,dark,rim,drum,wheel} from './heavy-geometry.mjs'
-import {pressureLock,lockLights,entryPane,handling} from './future-hatch.mjs'
-import {lockTopLm,lockSideLm} from './future-hatch-spec.mjs'
+import {pressureLock,lockLights,entryPane,entrySpots,handling} from './future-hatch.mjs'
 import {pressureTube,cargoPallet} from './future-airlock.mjs'
 import {futureGround} from './future-plan.mjs'
 import {hoist} from './future-machines.mjs'
@@ -13,10 +12,12 @@ import {firedFloor} from './future-floor.mjs'
 import {hallRoof} from './future-hall-roof.mjs'
 import {drain} from './future-bond.mjs'
 import {moduleRows,solarBox} from './future-batches.mjs'
-import {serviceRows,hallSignLamps,hallEnd,hallLamps,auxiliary,workBeam,workLens} from './future-room-light.mjs'
+import {serviceRows,hallSignLamps,hallEnd,hallLamps,auxiliary,workBeam} from './future-room-light.mjs'
 import {weatherVertices} from './weather-vertices.mjs'
 import {suitModel} from './suit-model.mjs'
 import {inspectors} from './future-inspectors.mjs'
+import {roomBeams} from './future-task-lights.mjs'
+import {panels,cosineBeam,coneBeam,guideBeam,aimPanel} from './future-emitters.mjs'
 import {SENSOR} from './exposure.mjs'
 import {MOON} from './physics.mjs'
 
@@ -375,14 +376,15 @@ function growLight(){
 }
 // Sign projectors are below the plate but above the clear opening.
 function entranceLights(lit){
- for(const [x,y,z] of hallSignLamps){
+ for(const lamp of hallSignLamps){
+  const [x,y,z]=lamp
   if(!lit){
    B(x,-3.233,13.061,.096,1.843,.082,steel)
    B(x,-2.422,13.196,.211,.319,.391,alloy)
    for(const s of both)B(x+s*.375,y-.058,13.112,.041,.119,.186,steel)
   }
   along([x,y,z],[x,y+1,z+1],()=>{
-   if(lit)B(0,0,0,.647,.149,.023,white)
+   if(lit)lit(0,0,0,.647,.149,.023,cosineBeam(lamp))
    else{
     B(0,0,-.066,.738,.206,.112,dark,.022)
     B(0,-.095,.017,.721,.031,.067,alloy)
@@ -390,26 +392,20 @@ function entranceLights(lit){
   })
  }
 }
-// Put all diffusers in a single batch. The reference Lambertian
-// exitance is that of the upward head on the bridge rail. Encode the
-// per-head ratio for the mesh packer's 2.17 decoding exponent.
-const overhead=960/(.54*1.68)
-function strips(){
- for(const [x,y,z,a,b,,kw] of hallLamps){
-  function lens(w,d){
-   const value=Math.round(255*(1000*kw/(w*d*overhead))**(1/2.17))
-   return value.toString(16).padStart(2,'0').repeat(3)
-  }
+// Keep the original glass envelopes. The existing small front face
+// has its own prismatic aperture, fed by the last cell of each row.
+function strips(lit){
+ for(const lamp of hallLamps){
+  const [x,y,z,a,b]=lamp,[main,end]=roomBeams(lamp).map(cosineBeam)
   if(z===15.73||z===16.17){
-   group([x,y,z],-Math.atan2(a,b),()=>B(0,0,0,1.373,.372,.063,lens(1.373,.372)))
+   group([x,y,z],-Math.atan2(a,b),()=>lit(0,0,0,1.373,.372,.063,main))
   }else if(z===10.27){
-   const tint=lens(.643,2.994)
-   B(x,y,z,.643,2.994,.19,tint)
-   B(x,y-1.482,z,.646,.052,.31,tint)
-  }else if(z===12.61)B(x,y,z,2.663,.652,.091,lens(2.663,.652))
-  else if(z===14.91)B(x,y,z,.571,2.177,.093,lens(.571,2.177))
-  else if(z===5.19)B(x,y,z,.343,1.279,.081,lens(.343,1.279))
-  else B(x,y,z,.54,1.68,.159,lens(.54,1.68))
+   lit(x,y,z,.643,2.994,.19,main)
+   lit(x,y-1.482,z,.646,.052,.31,end)
+  }else if(z===12.61)lit(x,y,z,2.663,.652,.091,main)
+  else if(z===14.91)lit(x,y,z,.571,2.177,.093,main)
+  else if(z===5.19)lit(x,y,z,.343,1.279,.081,main)
+  else lit(x,y,z,.54,1.68,.159,main)
  }
 }
 function fittings(root,plan,mesh){
@@ -431,7 +427,7 @@ function fittings(root,plan,mesh){
    })
    bank.set(key,{body:pattern(false),near:pattern(true),
     tube:greenhouseEnd?mesh(()=>greenhouse(p)):null,
-    lens:greenhouseEnd?mesh(growLight,false,0xffac80,.195):!rover?mesh(lockLights,false,0xfff4e1,lockTopLm/(Math.PI*1.48*.46*136000)):mesh(()=>{
+    lens:greenhouseEnd?mesh(growLight,false,0xffac80,.195):!rover?mesh(lockLights,false,0xfff4e1,1/SENSOR):mesh(()=>{
      for(const s of both)B(s*1.571,-2.861,3.578,.527,.086,.195,'ffffff')
     },false,0xffeed4,.58)})
    if(key==='free'){
@@ -520,21 +516,34 @@ function maintenance(samples){
 function lighting(plan,root,hall,mesh,kit){
  const cranes=plan.cranes.filter(c=>c.target)
  const work=plan.homes.find(p=>p.building)
- const fixtures=[]
+ // The original three working spots are 9, 15 and 38 times the
+ // solar reference in cd. Inverting the integral of Three's cubic
+ // penumbra at 150 lm/W gives these equivalent individual ratings.
+ const fixtures=[],rating=[15078.2322,25130.3870,53944.4617]
  if(work&&cranes.length>=2)for(const [i,c] of [cranes[0],cranes[1],cranes[0]].entries()){
   const u=(i===2?6:9)/14,{reach,tip}=hoist(c,0)
   const dx=c.target.x-c.x,dy=c.target.y-c.y
   const x=c.x+u*dx,y=c.y+u*dy,z=tip-(1-u)*Math.sqrt(c.arm*c.arm-reach*reach)
   const a=Math.atan2(dy,dx)
-  fixtures.push({x,y,z,c})
   add(root,mesh(()=>{
    B(0,0,0,.241,1.339,.152,steel)
    B(0,0,-.214,.841,1.073,.359,dark,.071)
    for(const s of both)B(.371*s,0,-.226,.098,1.089,.353,oxide)
   }),x,y,z,a)
-  add(root,mesh(()=>B(.125,0,-.403,.632,.948,.082,white),false,0xedf5ff,.92),x,y,z,a)
+  const cone=i===2?.977:1.069,tint=i===2?0xffe9c2:0xe6f3ff
+  const head=coneBeam([0,0,-1],rating[i]*150,cone,.65)
+  const lens=add(root,panels(kit,'boomLens',tint,lit=>lit(.125,0,-.403,.632,.948,.082,head)),x,y,z,a)
+  fixtures.push({x,y,z:z-.46,c,cos:Math.cos(a),sin:Math.sin(a),cone,tint,head,lens})
  }
  return (eye,t,aim)=>{
+  // Keep the flux and direction of the visible optic independent
+  // of which of the three near-field spots the renderer can shade.
+  for(const [i,l] of fixtures.entries()){
+   const p=i===2?{x:work.x-work.radius,y:work.y-6,z:work.z+4.1}:hoist(l.c,t)
+   l.target=[p.x,p.y,p.z+(i===2?0:.34)]
+   const dx=p.x-l.x,dy=p.y-l.y
+   aimPanel(l.lens,0,[l.cos*dx+l.sin*dy,-l.sin*dx+l.cos*dy,l.target[2]-l.z])
+  }
   // Three live spot slots. Combine the three diffusers of a side
   // bracket into one source at their centroid. The cubic penumbra
   // integrates to half the cosine interval between the inner and
@@ -544,11 +553,10 @@ function lighting(plan,root,hall,mesh,kit){
    const {x,z}=h,y=h.y-h.length/2
    const range=Math.hypot(eye.x-x,eye.y-y+5,eye.z-z-2)
    if(range>=26)continue
-   const power=(lm,a)=>lm*Math.min(1,(26-range)/6)/
-    (136000*Math.PI*(2-Math.cos(a)-Math.cos(.35*a)))
-   aim(0,root,x,y-8.92,z+3.69,x,y-7.21,z+1.18,0xfff4e1,power(lockTopLm,.78),.78,12)
+   const {top,side}=entrySpots,k=Math.min(1,(26-range)/6)/136000
+   aim(0,root,x,y-8.92,z+3.69,x,y-7.21,z+1.18,0xfff4e1,k*top.peak,top.angle,12)
    for(const s of both)
-    aim(s<0?1:2,root,x+s*3.23,y-3.313,z+2.28,x+s*1.79,y-3.04,z+1.96,0xfff4e1,power(lockSideLm,1.13),1.13,10)
+    aim(s<0?1:2,root,x+s*3.23,y-3.313,z+2.28,x+s*1.79,y-3.04,z+1.96,0xfff4e1,k*side.peak,side.angle,10)
    return true
   }
   const d=eye.distanceTo(hall.position)
@@ -571,13 +579,8 @@ function lighting(plan,root,hall,mesh,kit){
   const distance=Math.hypot(eye.x-work.x,eye.y-work.y,eye.z-work.z)
   if(distance>=111)return false
   const f=Math.min(1,(111-distance)/22)
-  for(const [i,{x,y,z,c}] of fixtures.entries()){
-   if(i===2)aim(i,root,x,y,z-.46,work.x-work.radius,work.y-6,work.z+4.1,0xffe9c2,38*f,.977,27)
-   else{
-    const q=hoist(c,t)
-    aim(i,root,x,y,z-.46,q.x,q.y,q.z+.34,0xe6f3ff,(i?15:9)*f,1.069,18)
-   }
-  }
+  for(const [i,l] of fixtures.entries())
+   aim(i,root,l.x,l.y,l.z,...l.target,l.tint,l.head.peak*f/136000,l.cone,i===2?27:18)
   return true
  }
 }
@@ -614,16 +617,16 @@ export function ports(plan,kit){
  const bridge=add(hall,mesh(hallBridge,true))
  const load=add(hall,mesh(spreader,true))
  bridge.name='hallCrane';load.name='hallLoad'
- add(bridge,mesh(()=>{
-  for(const s of both)B(s*5.06,1.67*s,.074,1.791,.713,.104,'ffffff')
- },false,0xe6efff,workLens(auxiliary.crane,1.791*.713)))
- const lenses=add(hall,mesh(strips,false,0xfffbf4,workLens(overhead,1)))
- lenses.material.vertexColors=true
- add(hall,mesh(()=>entranceLights(true),false,0xfffbf3,.72),0,end)
- add(hall,mesh(()=>{
+ add(bridge,panels(kit,'hallCraneLens',0xdce9ff,lit=>{
+  for(const s of both)lit(s*5.06,1.67*s,.074,1.791,.713,.104,
+   coneBeam([-2.5-5.06*s,-1.67*s,4.6-track+.036],auxiliary.crane*150,.913,.65))
+ }))
+ add(hall,panels(kit,'hallLenses',0xfffbf4,strips))
+ add(hall,panels(kit,'hallProjectors',0xfffbf3,entranceLights),0,end)
+ add(hall,panels(kit,'hallDoorLights',0xff8124,lit=>{
   for(const s of both)for(const h of [2.139,10.224,12.151])
-   B(s*(p.opening.width/2-.231),end-2.882,h,.238,.217,.712,'ffffff')
- },false,0xff8124,.51))
+   lit(s*(p.opening.width/2-.231),end-2.882,h,.238,.217,.712,guideBeam([0,-1,-.125],12))
+ }))
  const inspector=inspectors(suitModel({far:true,person:5}))
  const team=plan.teams.hall.map((q,i)=>add(hall,inspector(i+2),...q))
  const lobby=plan.homes[0]

@@ -75,8 +75,12 @@ function areaMean(g){
 }
 const coverage=[wheel,drum,part('chassis'),part('motor')].map(areaMean)
 console.log('projected deposit on tyre, drum, chassis and actuator',coverage)
-for(const i of [0,1])near(coverage[i],.80,.03)
-near(coverage[2],.50,.03)
+// 72x replaces the blanket 80% on the rotating tools by retained
+// mass, surface orientation, sheltered pockets, rotational shedding
+// and swept contact. This rig has no separate hull-visibility mask.
+near(coverage[0],.27,.02)
+near(coverage[1],.40,.03)
+near(coverage[2],.39,.03)
 assert.ok(coverage[3]<.125)
 // The two fixed stringers are 2.118 m tall. Compare their feet with
 // the landing, excluding the boot-cleared centre and trapped deposits.

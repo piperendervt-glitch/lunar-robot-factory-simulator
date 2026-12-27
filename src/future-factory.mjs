@@ -16,7 +16,9 @@ import {lineServices,shopServices,shopStock} from './future-foundry.mjs'
 import {partsRack,frameLine,driveLine,wheelLine,stageHandling} from './future-stages.mjs'
 import {moduleRows,solarBox,parkedAssembly} from './future-batches.mjs'
 import {jigs as assembly,bayRows,eaves,arcOutput,weldPoint,dispatchYaw,glass,shutter,visor,
- auxiliary,workLens,workBeam,trolleyX,bridgeY,runwayRate,traverseRate} from './future-room-light.mjs'
+ auxiliary,workBeam,trolleyX,bridgeY,runwayRate,traverseRate} from './future-room-light.mjs'
+import {worksLamps,roomBeams,inspectionFoot} from './future-task-lights.mjs'
+import {panels,cosineBeam,coneBeam,guideBeam,aimPanel} from './future-emitters.mjs'
 import {heavyMoving} from './future-sign-state.mjs'
 import {digits} from './panel-layout.mjs'
 import {SHOP} from './heavy-shop.mjs'
@@ -28,6 +30,7 @@ import {MOON} from './physics.mjs'
 import {SENSOR} from './exposure.mjs'
 import {lunarSky} from './future-sky.mjs'
 import {weatherVertices} from './weather-vertices.mjs'
+import {panelStock} from './future-panel-stock.mjs'
 
 const {steel,edge,white,alloy,dark,safety,seal,foil,rim,both,beam}=M
 const ochre='e8a22a',red='bf4b24'
@@ -82,6 +85,7 @@ function finish(g,age,screen){
   finish.setY(i,Math.round(age*(21+187*near**2)))
  }
  dust.needsUpdate=true
+ if(screen)panelStock(g,'shed')
  weatherVertices(g,'heavy',{})
  return g
 }
@@ -779,7 +783,7 @@ function cubicles(p){
 // Both stands stay outside the rail and vehicle envelopes.
 // Keep the west stand over the apron. The east stand looks obliquely
 // through the portal at the outgoing axle, outside the traffic gauge.
-export const inspection=[[-26,131,12.5,-11,146,.3],[20,112,12.5,-1,76,1.2]]
+export const inspection=[[-26,131,12.5,...inspectionFoot],[20,112,12.5,-1,76,1.2]]
 // Two hooded heads, mounted just outside the 20 m vehicle envelope.
 function signalBrackets(){
  for(const s of both){
@@ -812,14 +816,20 @@ function signals(parent,kit){
   }
  }
 }
+// Both light batches use the same beam axes and powers as the 3D grid.
+// Lamp positions are the optical centres, not the edges of the glass.
+function fixedBeams(x,y,z){
+ const lamp=worksLamps.find(a=>a[0]===x&&a[1]===y&&a[2]===z)
+ return roomBeams(lamp).map(cosineBeam)
+}
 function lightingFrames(lit){
  for(let j=-5;j<=5;j++){
-  if(lit)B(5.91*j,90.24,20.735,5.75,.115,.112,white)
+  if(lit)lit(5.91*j,90.24,20.735,5.75,.115,.112,guideBeam([0,1,-.25],24))
   else B(5.91*j,89.82,20.735,5.842,.76,.19,dark)
  }
- function flood(source,target){
+ function flood(source,target,spot){
   along(source,target,()=>{
-   if(lit)B(0,0,.18,1.41,.57,.06,white)
+   if(lit)lit(0,0,.18,1.41,.57,.06,spot??fixedBeams(...source)[0])
    else{
     B(0,0,0,1.58,.76,.32,dark,.051)
     B(0,0,-.19,1.49,.65,.16,alloy)
@@ -844,7 +854,7 @@ function lightingFrames(lit){
     B(21*s,y,20.26,.81,2.64,.21,dark)
     B(21*s,y,22.55,.123,.17,4.42,alloy)
    }
-  }else for(const y of bayRows)B(s*21,y,20.12,.73,2.48,.099,white)
+  }else for(const y of bayRows)lit(s*21,y,20.12,.73,2.48,.099,...fixedBeams(s*21,y,20.12))
   for(const [i,y] of bayRows.entries()){
    if(!lit)B(s*20.68,y,20.57,.73,.27,.152,alloy)
    flood([s*20.43,y,20.83],[s*18.27,y-2.2,24.83])
@@ -883,21 +893,23 @@ function lightingFrames(lit){
     for(let i=-2;i<=2;i++)B(x+s*1.41,y+.38,9.23+i*1.1,2.11,.064,.057,alloy)
    }
   }
-  for(const s of both)flood([x+s*1.38,y,z],[u,v,h])
+  // One 30 kW circuit per pair. The live spot uses their midpoint.
+  const spot=coneBeam([u-x,v-y,h-z],auxiliary.inspection*150/2,.89,.93)
+  for(const s of both)flood([x+s*1.38,y,z],[u,v,h],spot)
  }
 }
-function serviceLights(p){
+function serviceLights(p,lit){
  for(const s of both)for(const y of bayRows){
   const x=(p.aisle/2+.68)*s
-  B(x,y,16.361,.326,1.31,.174,'ffffff')
-  B((p.width/2-1.063)*s,y,11.518,.359,2.137,.098,'ffffff')
+  lit(x,y,16.361,.326,1.31,.174,...fixedBeams(s*10.68,y,16.36))
+  lit((p.width/2-1.063)*s,y,11.518,.359,2.137,.098,...fixedBeams(s*31.94,y,11.52))
  }
- for(const s of both)B(s*20,p.length/2-.347,p.height-.437,3.836,.075,.079,'ffffff')
+ for(const s of both)lit(s*20,p.length/2-.347,p.height-.437,3.836,.075,.079,guideBeam([0,1,-.25],24))
  for(const [,y] of assembly)for(const s of both)
-  B(s*4.824,y+4.971*s,6.884,1.262,.801,.091,'ffffff')
- // Low markers on the kerbs of the loading lane.
+  lit(s*4.824,y+4.971*s,6.884,1.262,.801,.091,...fixedBeams(s*4.824,y+4.971*s,6.88))
+ // Recessed kerb markers point into the loading lane.
  for(const s of both)for(let i=-4;i<=4;i++)
-  B(9.61*s,i*20,.061,.069,1.49,.034,'ffffff')
+  lit(9.61*s,i*20,.061,.069,1.49,.034,guideBeam([-s,0,1],1))
 }
 
 // The high-output sources cover a few metres around each workbench.
@@ -997,9 +1009,10 @@ function illumination(kit,benchSite,hall,bridge,load){
  diffuser(benchSite,0xffecd7,.92,()=>{
   for(const x of bench)B(x,.755,3.304,.921,.315,.051,'ffffff')
  })
- diffuser(bridge,0xf3f8ff,workLens(auxiliary.bridge,1.576*.568),()=>{
-  for(const s of both)B(s*3.5,3.27,.052,1.576,.568,.093,'ffffff')
- })
+ const bridgeLens=add(bridge,panels(kit,'bridgeLens',0xf3f8ff,lit=>{
+  for(const s of both)lit(s*3.5,3.27,.052,1.576,.568,.093,
+   cosineBeam([0,0,0,0,0,-1,auxiliary.bridge/1000,8]))
+ }))
  diffuser(load,0xff8014,.54,()=>{
   for(const s of both)B(s*.61,0,-sling+.206,.345,1.091,.049,'ffffff')
  })
@@ -1027,6 +1040,8 @@ function illumination(kit,benchSite,hall,bridge,load){
  let active=false
  return (eye,t,full)=>{
   weld.material.color.setHex(0xd7eaff).multiplyScalar(SENSOR*2*arcOutput(t))
+  // Same 110 W, eighth-power lobe and moving aim as indoorLight.
+  for(const [i,s] of both.entries())aimPanel(bridgeLens,i,[load.position.x-3.5*s,-3.27,10-17.31])
   if(lamps.length<3)return
   const d=eye.distanceTo(benchSite.position)
   const k=eye.distanceTo(hall.position)
@@ -1159,19 +1174,16 @@ export function factories(plan,kit){
  load.name='assemblyLoad'
  load.rotation.z=half
  const lighting=illumination(kit,stage2,hall,bridge,load)
- const lamps=kit.mesh(()=>serviceLights(p),false)
- lamps.material=new T.MeshBasicMaterial({color:new T.Color(0xfffaf2).multiplyScalar(SENSOR*workLens(180,.326*1.31))})
- lamps.castShadow=false
- hall.add(lamps)
+ hall.add(panels(kit,'workLenses',0xfffaf2,lit=>serviceLights(p,lit)))
  // The lighting structure spans the indoor service rails and the
  // inspection apron beyond the edge of the 66 by 180 m building.
  const lightingRig=base(root,p,'dispatchLighting')
  const brackets=part(lightingRig,signalBrackets)
  const signal=signals(lightingRig,kit)
  const activity=weldingLights(lightingRig,plan)
- const frames=part(lightingRig,()=>lightingFrames(false)),extra=add(lightingRig,kit.mesh(()=>lightingFrames(true),false))
- extra.material=lamps.material
- frames.castShadow=extra.castShadow=false
+ const frames=part(lightingRig,()=>lightingFrames(false))
+ const extra=add(lightingRig,panels(kit,'workProjectors',0xfffaf2,lightingFrames))
+ frames.castShadow=false
  const eyeAt=V()
  function update(eye,frame,g){
   const t=frame.time

@@ -13,6 +13,7 @@ import {access} from './future-vehicle-visibility.mjs'
 import {attachCharts,convexDistances} from './surface-chart.mjs'
 import {fascia,headrest,switchgear,upholstery,printKeys} from './future-cabin.mjs'
 import {printUV} from './future-polish.mjs'
+import {panelStock} from './future-panel-stock.mjs'
 import {seatedRig,seatShadow} from './future-rider-rig.mjs'
 import {indexRiderMotion} from './future-motion.mjs'
 import {soilReceiver} from './future-deposit.mjs'
@@ -671,7 +672,7 @@ function poseLinks(points,position,normal,base,n0,x,y,a,dh){
 }
 
 let handles,handrails
-export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine){
+export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine,lead=false){
  const root=new T.Group()
  const riders=[]
  const pilot=driver||!handles?suitModel({driving:true,far:!driver||!fine}):null
@@ -706,6 +707,17 @@ export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine){
  const service=driver?.95:.68
  exposure(frame.geometry,0,service)
  if(driver)convexDistances(frame.geometry)
+ if(lead){
+  // The chart cache also holds a weak reference to the first full
+  // chassis. Keep it clean if the lead car is inspected first.
+  const stock=frame.geometry
+  if(stock.attributes.chart){
+   frame.geometry=new T.BufferGeometry()
+   frame.geometry.attributes={...stock.attributes,edgeDist:stock.attributes.edgeDist.clone()}
+   frame.geometry.userData=stock.userData
+  }
+  panelStock(frame.geometry,'tool')
+ }
  root.add(frame)
  // Keep the original geometry and coating in carriage coordinates.
  // The right-hand link turns about its clevis, the column stays fixed.
@@ -790,12 +802,12 @@ export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine){
 // Entering via the headset should never wait for the close-up seams,
 // optics and fittings. Both versions use the same seat and axle poses.
 export function tourCar(spec,kit,lead=false){
- const root=new T.Group(),light=car(spec,kit,true,false,true)
+ const root=new T.Group(),light=car(spec,kit,true,false,true,lead)
  root.add(light.root)
  let full,active
  function closeUp(){
   if(full)return full
-  full=car(spec,kit,true,true,true)
+  full=car(spec,kit,true,true,true,lead)
   if(!lead)carDepth(root,full.root)
   full.root.traverse(o=>{
    fixtureLight(o)

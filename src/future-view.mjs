@@ -2,6 +2,7 @@
 // is deliberately no mission parameter, save slot, command or tick here.
 import * as T from 'three'
 import {boarder} from './future-boarder.mjs'
+import {tourDisplay} from './tour-display.mjs'
 import {boarding,boardSeconds} from './future-board.mjs'
 import {terrainState} from './terrain.mjs'
 import {bounceField} from './future-bounce.mjs'
@@ -204,7 +205,9 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   const g=fine?withDetail(()=>pack(fn)):pack(fn)
   openGround(g)
   const f=g.attributes.finish
-  for(let i=0;i<f.count;i++)f.setX(i,f.getX(i)|64)
+  // This material has no projected assembly photograph. Reserve bit 5
+  // for shiftFinish, which already accounts for the full dust column.
+  for(let i=0;i<f.count;i++)f.setX(i,(f.getX(i)&31)|64)
   const mesh=new T.Mesh(g,metal)
   mesh.castShadow=mesh.receiveShadow=true
   return mesh
@@ -728,6 +731,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   }
  }
  return {prepare,draw,screenPrograms,prepareLighting:fieldLight.prepare,
+  display:tourDisplay(renderer.getContext()),
   preload:g=>{if(scanLevel(g))return Promise.all([scans.prepare(true),prepareRocks(renderer)])},
   ...(__QA__?{fieldLight,scene,camera,models,ground,faces,renderer,frameCount:()=>frames}:{})}
 }

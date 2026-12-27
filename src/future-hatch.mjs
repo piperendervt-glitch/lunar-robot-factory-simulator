@@ -3,6 +3,8 @@
 // inner floor all the way to the outer step.
 import {box as B,rod as R,sheet,tilt,cyl as C} from './mesh.mjs'
 import {both,ring,tau} from './heavy-geometry.mjs'
+import {lockTopLm,lockSideLm} from './future-hatch-spec.mjs'
+import {coneBeam} from './future-emitters.mjs'
 
 const skirt='776f63',bare='9c9b95',shade='515450',rubber='20221f'
 const light='cccac2',trim='914222',hinge='abaea9'
@@ -112,16 +114,34 @@ export function handling(g){
  }
 }
 
+// These are the housing doors, separate from the departure airlock.
+// Each group of three side optics shares one live spot at its centroid.
+const spot=(axis,lm,angle)=>({...coneBeam(axis,lm,angle,.65),angle})
+export const entrySpots={
+ top:spot([0,1.71,-2.51],lockTopLm,.78),
+ side:spot([-1.44,.273,-.32],lockSideLm,1.13)
+}
 // The same basic draw carries the two rows of diffusers and the
 // inspection pane. Trace through the glass to a low wall lamp in
 // the vestibule, then mirror the outside head in the rolled rim.
 export function entryPane(material,scale){
+ const {top,side}=entrySpots
+ const cone=({outer,inner,peak},count)=>`vec3(${outer},${inner},${scale*peak/count})`
  material.onBeforeCompile=sh=>{
   const vary='varying vec3 localPoint,incident;\n'
   sh.vertexShader=vary+sh.vertexShader
    .replace('#include <project_vertex>','$&\nlocalPoint=position;incident=mvPosition.xyz*mat3(viewMatrix);')
-  sh.fragmentShader=vary+sh.fragmentShader
+  sh.fragmentShader=vary+`
+   float entryLens(vec3 d,bool roof,float s){
+    vec3 axis=roof?vec3(0.,1.71,-2.51):vec3(-1.44*s,.273,-.32);
+    vec3 areas=roof?vec3(.46*.057,1.48*.057,1.48*.46):vec3(.43*.225,.092*.225,.092*.43);
+    vec3 cone=roof?${cone(top,1)}:${cone(side,3)};
+    float mu=dot(d,normalize(axis));
+    return cone.z*smoothstep(cone.x,cone.y,mu)/dot(abs(d),areas);
+   }
+  `+sh.fragmentShader
    .replace('#include <opaque_fragment>',`
+   vec3 tint=outgoingLight/dot(outgoingLight,vec3(.2126,.7152,.0722));
    if(abs(localPoint.y+5.688)<.004){
     vec3 p=localPoint-vec3(0.,-5.688,2.17),ray=normalize(incident);
     vec3 axis=vec3(p.x,0.,p.z);
@@ -141,8 +161,14 @@ export function entryPane(material,scale){
     vec2 lit=1.-smoothstep(vec2(.139,.074),vec2(.157,.091),off);
     // Interior opal diffuser, 240 lm spread over a 296 x 165 mm area.
     float radiance=240./(.296*.165*3.14159265);
-    outgoingLight=outgoingLight*mirror+vec3(1.,.76,.54)*${scale}*
+    outgoingLight=tint*mirror*entryLens(-r,true,0.)+vec3(1.,.76,.54)*${scale}*
      (1.-F)/(1.+F)*(radiance*lit.x*lit.y+18./(1.+12.*dot(off,off)));
+   }else{
+    bool roof=localPoint.y<-7.;
+    float s=sign(localPoint.x);
+    float z=2.28+.31*floor(.5+(localPoint.z-2.28)/.31);
+    vec3 centre=roof?vec3(0.,-8.92,3.732):vec3(s*3.303,-3.313,z);
+    outgoingLight=tint*entryLens(normalize(localPoint-centre-incident),roof,s);
    }
    $&`)
  }

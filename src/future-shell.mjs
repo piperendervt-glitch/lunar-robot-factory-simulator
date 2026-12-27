@@ -10,6 +10,7 @@ import {moduleRows,solarBox} from './future-batches.mjs'
 import {printedSkin,printedFinish,pressureSeat,gateSeat,printEdge,chamber} from './future-print.mjs'
 import {storeCooling} from './future-processing.mjs'
 import {storeService} from './future-service-detail.mjs'
+import {panelStock} from './future-panel-stock.mjs'
 
 const {abs,ceil,cos,sin,PI,max,min}=Math
 const half=PI/2
@@ -72,7 +73,16 @@ function baked(map,scans){
     diffuseColor.rgb*=clamp(.956+grit*.105,.96,1.04);`)
   bindScans(sh,scans)
   if(m.defines.SURFACE_SCANS)scanCeramic(sh,scans)
-  sh.fragmentShader=sh.fragmentShader.replace('#include <normal_fragment_maps>','$&\n'+printedFinish)
+  sh.fragmentShader=sh.fragmentShader
+   .replace('#include <normal_fragment_maps>','$&\n'+printedFinish)
+   .replace('#include <lights_physical_fragment>','$&\nmaterial.specularColor*=1.-printLoose;')
+   .replace('getDirectionalLightInfo( directionalLight, directLight );',`$&
+    #if UNROLLED_LOOP_INDEX == 0
+     directLight.color*=1.-printShade;
+    #endif`)
+   .replace('#include <aomap_fragment>',`$&
+    reflectedLight.indirectDiffuse*=printAccess;
+    reflectedLight.indirectSpecular*=printAccess;`)
  }
  return m
 }
@@ -207,9 +217,11 @@ export function shells(plan,kit){
   o.add(skin,plates)
   if(p.store&&kit.mesh){
    const cooler=kit.mesh(()=>storeCooling(p),false)
+   panelStock(cooler.geometry,'cooler')
    cooler.name='storeCooling'
    cooler.position.y=-p.length/2
    const fittings=kit.mesh(storeService,false)
+   panelStock(fittings.geometry,'skirt')
    fittings.name='storeFittings'
    cooler.add(fittings)
    o.add(cooler)

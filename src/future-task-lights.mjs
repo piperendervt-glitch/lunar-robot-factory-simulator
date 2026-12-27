@@ -12,6 +12,23 @@ export const hallEnd=Array.from({length:6},(_,j)=>{
 export const bayRows=Array.from({length:25},(_,j)=>7*(j-12))
 export const eaves=[3.5,10.5,17.5,24.5,31.5]
 const ends=5.37
+// The last module of a 32-cell linear optic feeds the outward prism.
+// Hall: a 6 degree half-width and the rake of the end lens over the case.
+const aisleGuide=[[0,-1,-.31/2.994,128,-1.482]]
+// The works prism divides that cell equally between the inspection
+// lamp's target and its reflection across the loading lane. The two
+// 3 degree half-width lobes pick out the running gear on either side.
+export const inspectionFoot=[-11,146,.3]
+function bridgeGuide(x,y,z){
+ const [a,b,c]=inspectionFoot
+ return both.map(s=>[s*a-x,b-y,c-z,512,0])
+}
+export function roomBeams(lamp){
+ const [x,y,z,a,b,c,k,n,guide]=lamp
+ if(!guide)return [lamp]
+ return [[x,y,z,a,b,c,k*31/32,n],
+  ...guide.map(([u,v,w,m,dy])=>[x,y+dy,z,u,v,w,k/(32*guide.length),m])]
+}
 // x,y,z, axis towards the lit area, electrical kW, cosine exponent.
 // The gantries and the two close inspection floods use live spots.
 function sources(hall){
@@ -24,7 +41,7 @@ function sources(hall){
  }
  for(const s of both){
   if(hall){
-   for(const y of serviceRows)lights.push([s*6.36,y,10.27,-s*.28,0,-1,.16,6])
+   for(const y of serviceRows)lights.push([s*6.36,y,10.27,-s*.28,0,-1,.16,6,aisleGuide])
    for(let i=-5;i<=5;i++){
     lights.push([s*14.41,i*ends,14.91,-s*.54,0,-1,.12,4])
     lights.push([s*15.61,i*ends,5.19,-s*.48,0,-1,.024,3])
@@ -40,9 +57,9 @@ function sources(hall){
   for(const [i,y] of bayRows.entries()){
    // Aim alternating service bays down the centre of the traffic
    // lane to light the path from the rear jigs to the exit.
-   lights.push([s*10.68,y,16.36,-s*.63,i%2?.41:-.22,-1,.18,9])
-   lights.push([s*31.94,y,11.52,-s*.73,0,-1,.16,5])
-   lights.push([s*21,y,20.12,0,0,-1,.24,6])
+   lights.push([s*10.68,y,16.36,-s*.63,i%2?.41:-.22,-1,.18,9,bridgeGuide(s*10.68,y,16.36)])
+   lights.push([s*31.94,y,11.52,-s*.73,0,-1,.16,5,bridgeGuide(s*31.94,y,11.52)])
+   lights.push([s*21,y,20.12,0,0,-1,.24,6,bridgeGuide(s*21,y,20.12)])
    // A wide reflector mounted beside each pendant picks out the
    // underside of the roof and the next set of transverse stiffeners.
    lights.push([s*20.43,y,20.83,-s*.54,-.55,1,.06,1])

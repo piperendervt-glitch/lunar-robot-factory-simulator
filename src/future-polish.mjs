@@ -1,4 +1,5 @@
-import {CanvasTexture} from 'three'
+import {DataTexture,LinearFilter,LinearMipmapLinearFilter} from 'three'
+import {panelMasks,panelFinish} from './future-panel-stock.mjs'
 
 // Reuse the sign face at the old 44 mm pitch. The black and white inks
 // are pigment, so filter their area in linear light, before exposure.
@@ -25,7 +26,14 @@ function lettering(){
    ctx.fillText(word[j],m.actualBoundingBoxLeft,m.actualBoundingBoxAscent)
   }
  }
- inkMap=new CanvasTexture(canvas)
+ // Keep the unassociated colour planes independent of the glyph alpha.
+ // A canvas upload would discard the three masks at transparent pixels.
+ const {data}=ctx.getImageData(0,0,canvas.width,canvas.height)
+ panelMasks(data)
+ inkMap=new DataTexture(new Uint8Array(data.buffer),canvas.width,canvas.height)
+ inkMap.flipY=inkMap.generateMipmaps=inkMap.needsUpdate=true
+ inkMap.magFilter=LinearFilter
+ inkMap.minFilter=LinearMipmapLinearFilter
  inkMap.anisotropy=4
  return inkMap
 }
@@ -75,14 +83,25 @@ const highlight=`
 `
 export function polishedEdges(shader){
  let src=shader.fragmentShader
- if(!src.includes('nonPerturbedNormal'))return
+ const rolled=src.includes('nonPerturbedNormal')
  if(!shader.vertexShader.includes('vEdge')){
   shader.vertexShader='attribute vec3 edgeDist;varying vec3 vEdge;\n'+shader.vertexShader
    .replace('#include <begin_vertex>','$&\n vEdge=edgeDist;')
   src='varying vec3 vEdge;\n'+src
  }
  shader.uniforms.cabPrint={value:lettering()}
- src='uniform sampler2D cabPrint;\n'+src.replace('vec4 basePaint=vec4(diffuseColor.rgb,vSurf.y);',`$&
+ src='uniform sampler2D cabPrint;\n'+src
+  .replace('IncidentLight directLight;',panelFinish+'$&')
+  // The close shadow map can resolve the same physical fin. Bound
+  // its visibility by the projected section instead of counting twice.
+  .replace(/getDirectionalLightInfo\( directionalLight,[\s\S]*?RE_Direct\( directLight,/,
+   code=>code.replace('RE_Direct( directLight,',`
+    #if UNROLLED_LOOP_INDEX == 0
+     directLight.color=min(directLight.color,directionalLight.color*(1.-fittingShadow));
+    #endif
+    RE_Direct( directLight,`))
+ if(!rolled){shader.fragmentShader=src;return}
+ src=src.replace('vec4 basePaint=vec4(diffuseColor.rgb,vSurf.y);',`$&
    if(vEdge.z>2047.&&vEdge.z<2049.){
     float ink=texture2D(cabPrint,vEdge.xy-1.).a;
     vec3 paper=mod(floor(vFinish.x+.5),32.)==7.?vec3(198.,191.,174.):vec3(36.,45.,56.);
