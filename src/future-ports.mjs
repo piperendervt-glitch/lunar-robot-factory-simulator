@@ -16,6 +16,7 @@ import {moduleRows,solarBox} from './future-batches.mjs'
 import {serviceRows,hallSignLamps,hallEnd,hallLamps,auxiliary,workBeam,workLens} from './future-room-light.mjs'
 import {weatherVertices} from './weather-vertices.mjs'
 import {suitModel} from './suit-model.mjs'
+import {inspectors} from './future-inspectors.mjs'
 import {SENSOR} from './exposure.mjs'
 import {MOON} from './physics.mjs'
 
@@ -623,11 +624,11 @@ export function ports(plan,kit){
   for(const s of both)for(const h of [2.139,10.224,12.151])
    B(s*(p.opening.width/2-.231),end-2.882,h,.238,.217,.712,'ffffff')
  },false,0xff8124,.51))
- const inspector=suitModel({far:true,person:5})
- const team=plan.teams.hall.map(q=>add(hall,inspector.clone(),...q))
+ const inspector=inspectors(suitModel({far:true,person:5}))
+ const team=plan.teams.hall.map((q,i)=>add(hall,inspector(i+2),...q))
  const lobby=plan.homes[0]
- const entrants=[[-.34,-6.47,.211,-.29],[.56,-7.89,0,.51]].map(([x,y,z,a])=>{
-  const o=add(root,inspector.clone(),lobby.x+x,lobby.y-lobby.length/2+y,lobby.z+z,a)
+ const entrants=[[-.34,-6.47,.211,-.29],[.56,-7.89,0,.51]].map(([x,y,z,a],i)=>{
+  const o=add(root,inspector(i+4),lobby.x+x,lobby.y-lobby.length/2+y,lobby.z+z,a)
   o.name='boarder'
   return o
  })
@@ -645,10 +646,14 @@ export function ports(plan,kit){
   floor.visible=d<(g.density?260:121)
   cargo.visible=d<(g.tourVR?91:g.density?217:121)
   tender.visible=d<90
-  for(const o of entrants)o.visible=eye.distanceToSquared(o.position)<85**2
+  for(const o of entrants){
+   o.visible=eye.distanceToSquared(o.position)<85**2
+   if(o.visible)o.userData.inspect(t)
+  }
   for(const o of team){
    observer.addVectors(hall.position,o.position)
    o.visible=eye.distanceToSquared(observer)<(g.density?158:83)**2
+   if(o.visible)o.userData.inspect(t)
   }
  }
  return {root,update}

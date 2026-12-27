@@ -155,8 +155,7 @@ export const hollowPenumbra=(height,angle)=>[height/Math.tan(angle+SUN_RADIUS),h
 // for oblique looks along a rut. No raised strip or coplanar geometry.
 function wornSurface(plan,levels,beds){
  const {route,road,car}=plan
- const walk=walkingPath(plan),startXY=walk.starts[0].map((a,k)=>(a+walk.starts[1][k])*.5)
- const halfWalk=.5*Math.hypot(...walk.starts[0].map((a,k)=>a-walk.starts[1][k]))
+ const walk=walkingPath(plan)
  const xs=route.map(p=>p.x),ys=route.map(p=>p.y),length=route.at(-1).s
  const x=Math.floor(Math.min(...xs))-12,y=Math.floor(Math.min(...ys))-12
  const nx=Math.ceil(Math.max(...xs))-x+12,ny=Math.ceil(Math.max(...ys))-y+12
@@ -535,10 +534,9 @@ function wornSurface(plan,levels,beds){
      // relief between the two trails. Retain the freshly stamped prints.
      // The worn strip follows the walking route, independent of the
      // current positions of the lamp, observer and walkers.
-     vec2 stride=vec2(${walk.u},${walk.v});
-     vec2 aisle=vWorld.xy-vec2(${startXY});
-     aisle-=stride*clamp(dot(aisle,stride),0.,${walk.step*walk.count});
-     float footTraffic=1.-smoothstep(.72,1.83,length(aisle)-${halfWalk}+.12*(fine-.58));
+     vec4 trailUV=toolTrail(vWorld.xy);
+     vec2 aisle=vec2(trailUV.x-clamp(trailUV.x,0.,${walk.step*walk.count}),trailUV.y);
+     float footTraffic=1.-smoothstep(.72,1.83,length(aisle)+.12*(fine-.58));
      compacted=max(compacted,.91*footTraffic);
      // Traffic has two broad dark shoulders where loose fines spill
      // off the compacted crown. Follow the worn edge, including drift.
@@ -563,7 +561,7 @@ function wornSurface(plan,levels,beds){
        mat2 localPath=mat2(pathAxis,vec2(-pathAxis.y,pathAxis.x));
        bootTrail(vec2(alongPath,-sidePath),vec2(1.,0.),128.,1.,true,localPath,pathSteps);
       }
-      boots=stepsInSoil(vWorld.xy,max(areaPixel,.001));
+      boots=stepsInSoil(vWorld.xy,max(areaPixel,.001),trailUV);
       diffuseColor.rgb*=1.+boots.z;
      }
      // Evaluate the two heights against the disc above the local

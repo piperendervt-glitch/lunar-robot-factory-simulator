@@ -22,6 +22,7 @@ import {SHOP} from './heavy-shop.mjs'
 import {glow,incandescence} from './metal-view.mjs'
 import {lineIds} from './machines.mjs'
 import {suitModel} from './suit-model.mjs'
+import {inspectors} from './future-inspectors.mjs'
 import {MOON} from './physics.mjs'
 import {SENSOR} from './exposure.mjs'
 import {lunarSky} from './future-sky.mjs'
@@ -1075,7 +1076,7 @@ export function factories(plan,kit){
  for(const m of origin.meshes)finish(m.geometry,.81)
  const rover=model('rover',kit.metal)
  for(const m of rover.meshes)finish(m.geometry,.73)
- const inspector=suitModel({far:true,person:4})
+ const inspector=inspectors(suitModel({far:true,person:4}))
  const attendants=[]
  function team(parent,x,y,a){
   // The same imported spares recur at different factories. Share the
@@ -1140,7 +1141,7 @@ export function factories(plan,kit){
  for(const [x,y] of [[-3.76,57.24],[-3.864,-4.14],[14,82.73]])
   attendants.push(add(hall,rover.clone(),x,y,-.025,pi))
  const dispatch=add(hall,new T.Group(),12.54,81.4,.003)
- for(const [x,y,z,a] of plan.teams.factory)add(dispatch,inspector.clone(),x-12.54,y-81.4,z-.003,a)
+ for(const [i,[x,y,z,a]] of plan.teams.factory.entries())add(dispatch,inspector(i),x-12.54,y-81.4,z-.003,a)
  attendants.push(dispatch)
  const bridge=part(hall,()=>gantry(p.aisle))
  bridge.name='assemblyBridge'
@@ -1198,6 +1199,7 @@ export function factories(plan,kit){
    eyeAt.copy(o.parent.position).add(o.position)
    o.visible=full||eye.distanceToSquared(eyeAt)<(g.density?132:85)**2
   }
+  if(dispatch.visible)for(const o of dispatch.children)o.userData.inspect(t)
   const range=Math.hypot(eye.x-p.x,Math.max(0,Math.abs(eye.y-p.y)-p.length/2),eye.z-p.z-5)
   floor.visible=full||range<367
   for(const o of jigs)o.visible=full||range<209

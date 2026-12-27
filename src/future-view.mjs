@@ -402,7 +402,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   flood(eye,frame,g)
   traffic.update(eye,frame,g,lod,motion,drive.onboard)
   works.update(eye,frame,g)
-  domes.userData.update(eye)
+  domes.userData.update(eye,frame.time)
 
   docks.update(eye,frame,g)
   if(flat)camera.lookAt(...flat.target)

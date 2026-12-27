@@ -7,6 +7,7 @@ import {SENSOR} from './exposure.mjs'
 import {solarShader} from './shadows.mjs'
 import {solarBox} from './future-batches.mjs'
 import {suitModel,soilSuit} from './suit-model.mjs'
+import {inspectors} from './future-inspectors.mjs'
 import {domeSpec as spec} from './future-dome-spec.mjs'
 import {glazing} from './future-glazing.mjs'
 import {glass} from './future-glass.mjs'
@@ -224,7 +225,8 @@ export function growingHouses(plan,kit){
  const distantBeds={value:false}
  // Both houses share one draw. Keep the detailed leaves when either
  // rim is near the viewer, with 2 m hysteresis for head movement.
- root.userData.update=eye=>{
+ root.userData.update=(eye,time=0)=>{
+  keeper.userData.inspect(time)
   const range=span+(beds.geometry===near?42:40)
   beds.geometry=domes.some(d=>(eye.x-d.x)**2+(eye.y-d.y)**2<=range*range)?near:far
   distantBeds.value=beds.geometry===far
@@ -250,8 +252,9 @@ export function growingHouses(plan,kit){
  lamps.castShadow=lamps.receiveShadow=false
  lamps.material=new T.MeshBasicMaterial({vertexColors:true,
   color:new T.Color(...spec.tint).multiplyScalar(SENSOR/136000)})
- const keeper=suitModel({far:true,person:3})
- soilSuit(keeper,.21)
+ const suit=suitModel({far:true,person:3})
+ soilSuit(suit,.21)
+ const keeper=inspectors(suit)(6)
  const {x,y}=domes[0]
  keeper.position.set(x+3.18,y-16.91,kit.ground(x+3.18,y-16.91))
  keeper.rotation.z=1.01
