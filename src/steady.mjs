@@ -15,13 +15,13 @@ export const REST=32,MOVE=9
 
 const code=`
 uniform sampler2D now,past,range;
-uniform sampler2D residual;
-uniform bool dynamicFrame,coverage;
+uniform sampler2D residual,previousRange;
+uniform bool dynamicFrame,coverage,parallax;
 uniform vec3 cabBeam;
 uniform mat4 motion;
 uniform mat4 toCab,fromCab;
 uniform bool riding;
-uniform vec2 pitch,jitter;
+uniform vec2 pitch,jitter,previousJitter;
 uniform bool resting,first;
 uniform float shutterSteps;
 varying vec2 at;
@@ -45,6 +45,17 @@ vec4 before(vec2 p){
  t=textureLod(past,vec2(a.x,c.y),0.);s+=t*w0.x*w.y;k+=w0.x*w.y;
  t=textureLod(past,vec2(d.x,c.y),0.);s+=t*w3.x*w.y;k+=w3.x*w.y;
  return max(vec4(0.),s/k);
+}
+// The colour history is centred, but the previous depth samples were
+// jittered. Test the closest of the four samples surrounding that point.
+// With a fixed eye, a subpixel rail can miss every sample for one phase.
+// Only a solid blocker covering all four taps can invalidate that history.
+bool hidden(vec2 p,float expected){
+ vec2 a=(floor(p/pitch-previousJitter-.5)+.5)*pitch;
+ vec4 z=vec4(textureLod(previousRange,a,0.).r,textureLod(previousRange,a+vec2(pitch.x,0.),0.).r,
+             textureLod(previousRange,a+vec2(0.,pitch.y),0.).r,textureLod(previousRange,a+pitch,0.).r);
+ float front=parallax?min(min(z.x,z.y),min(z.z,z.w)):max(max(z.x,z.y),max(z.z,z.w));
+ return 1.-front>1.10*max(0.,1.-expected)+2./16777216.;
 }
 void main(){
  vec3 sum=vec3(0.),low=vec3(1e9),high=vec3(-1e9),mean=vec3(0.),square=vec3(0.);
@@ -125,7 +136,8 @@ void main(){
     }
    }
    vec2 p=at-sampleAt+.5+.5*q.xy/q.w;
-   if(dynamicFrame&&!carried)p+=textureLod(residual,nearest,0.).xy;
+   vec3 delta=dynamicFrame&&!carried?textureLod(residual,nearest,0.).xyz:vec3(0.);
+   p+=delta.xy;
    movement=length((p-at)/pitch);
    if(coverage)c=clamp(c+correction,low,high);
    // A rigid fixture can drift by less than one sample per several
@@ -133,6 +145,9 @@ void main(){
    // there. A head turn returns to the normal limit by 0.5 px/frame.
    if(carried)history+=${MOVE}.*(1.-smoothstep(.125,.5,movement));
    known=q.w>0.&&all(greaterThan(p,vec2(0.)))&&all(lessThan(p,vec2(1.)));
+   // Reject before all extensions (including the dash and road sweep).
+   // A new surface starts with one current, neighbourhood-clamped sample.
+   if(known&&coverage&&hidden(p,.5+.5*q.z/q.w+delta.z))known=false;
    if(known)h=before(p);
   }
   if(known){
@@ -156,7 +171,7 @@ void main(){
     // on a bright crest for one phase. That range is not evidence of a
     // disocclusion. Keep integrating static surfaces over the phase cycle.
     // Retain the usual rejection on moving objects and silhouette edges.
-    if(coverage&&riding&&!carried){
+    if(coverage&&riding&&!carried&&(z<1.||!parallax)){
      float stable=(1.-edge)*(1.-smoothstep(.125,.5,movement));
      rate=mix(rate,1./${REST}.,stable);
      history=mix(history,${REST}.,stable);
@@ -179,9 +194,10 @@ void main(){
 
 export function steady(renderer){
  const target=()=>new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false})
- let kept,blend,index=0,last=null,velocity
+ let kept,blend,index=0,last=null,velocity,depth,copy
  const uniforms={now:{value:null},past:{value:null},range:{value:null},motion:{value:new T.Matrix4()},
   residual:{value:null},dynamicFrame:{value:false},coverage:{value:false},
+  previousRange:{value:null},previousJitter:{value:new T.Vector2()},parallax:{value:false},
   cabBeam:{value:new T.Vector3()},shutterSteps:{value:0},
   riding:{value:false},toCab:{value:new T.Matrix4()},fromCab:{value:new T.Matrix4()},
   pitch:{value:new T.Vector2()},jitter:{value:new T.Vector2()},resting:{value:false},first:{value:true}}
@@ -236,7 +252,18 @@ export function steady(renderer){
    uniforms.first.value=!index;uniforms.resting.value=resting
    if(last)uniforms.motion.value.multiplyMatrices(last.clip,clip.clone().invert())
    uniforms.past.value=kept[index&1].texture
+   uniforms.previousRange.value=depth?.texture??null
+   uniforms.parallax.value=!!last&&(!camera.position.equals(last.eye)||aperture!==last.aperture)
    renderer.setRenderTarget(kept[~index&1]);blend.render(renderer)
+   if(roots&&source.depthTexture){
+    depth??=new T.WebGLRenderTarget(1,1,{format:T.RedFormat,type:T.FloatType,depthBuffer:false,
+     minFilter:T.NearestFilter,magFilter:T.NearestFilter})
+    copy??=make(`uniform sampler2D range;
+     void main(){gl_FragColor=texelFetch(range,ivec2(gl_FragCoord.xy),0);}`)
+    depth.setSize(W,H)
+    renderer.setRenderTarget(depth);copy.render(renderer)
+    uniforms.previousJitter.value.set(...shift)
+   }
    last={clip:clip.clone(),W,H,far:camera.far,eye:camera.position.clone(),aperture,cab,time:camera.userData.rideTime}
    return kept[++index&1].texture
   }

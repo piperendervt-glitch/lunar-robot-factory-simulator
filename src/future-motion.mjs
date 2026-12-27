@@ -24,8 +24,9 @@ const fragmentShader=`
   float z=texelFetch(surface,ivec2(gl_FragCoord.xy),0).r;
   if(abs(z-gl_FragCoord.z)>max(2./16777216.,.004*(1.-z)))discard;
   if(min(fixedPoint.w,movingPoint.w)<=0.)discard;
-  vec2 delta=.5*(movingPoint.xy/movingPoint.w-fixedPoint.xy/fixedPoint.w);
-  gl_FragColor=vec4(delta,0.,1.);
+  // UV and depth in the previous view, relative to camera motion alone.
+  vec3 delta=.5*(movingPoint.xyz/movingPoint.w-fixedPoint.xyz/fixedPoint.w);
+  gl_FragColor=vec4(delta,1.);
  }`
 
 export function tourMotion(renderer){
