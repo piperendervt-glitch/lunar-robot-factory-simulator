@@ -12,10 +12,10 @@ import {spillField} from './future-spill.mjs'
 import {gradedApron} from './future-relief.mjs'
 import {footprint} from './future-apron-light.mjs'
 import {markerPools,landingFlood,luxStep} from './future-lighting.mjs'
-import {bankHorizon,horizonSize} from './future-trail-light.mjs'
+import {bankHorizon,horizonSize,clodLight} from './future-trail-light.mjs'
 import {stoneMesh} from './stones.mjs'
 import {cleared,futureGround,forecourt} from './future-plan.mjs'
-import {lipHeight} from './future-tracks.mjs'
+import {roadDust} from './future-tracks.mjs'
 
 // The pave head leaves staggered plates in each 4 m pass, with a
 // separate, thicker core. Keep every joint on the survey triangles.
@@ -139,6 +139,11 @@ const slopeRange=.21,horizonRange=.56
 // A slumped horizon covers an annulus of the projected hemisphere.
 // Only its far, sunward-facing half can send a first reflection.
 export const hollowReturn=(slope,incidence)=>.12*.5*slope*slope/(1+slope*slope)*clamp(incidence)
+// Projected view of a concavity, blue sky excluded. A tangent of .5
+// occupies 10% of the projected hemisphere on its sun-facing half.
+export function wallReturn(rise,grade,horizon){
+ return hollowReturn(horizon,(rise+grade)/Math.sqrt((1+rise*rise)*(1+grade*grade)))
+}
 export const hollowPenumbra=(height,angle)=>[height/Math.tan(angle+SUN_RADIUS),height/Math.tan(angle-SUN_RADIUS)]
 export function pitSection(q,age){
  const diameter=(.8**-2.7+q*(.05**-2.7-.8**-2.7))**(-1/2.7)
@@ -184,6 +189,32 @@ export function fragmentBed(chips=false){
  return z
 }
 
+// Densely settled, rounded aggregates. Heights in texels. A cubic
+// shoulder meets the bedding with zero gradient at both ends. Overlaps
+// keep the higher cap rather than building pointed piles.
+const granuleStep=.005
+export function granuleBed(){
+ const z=new Float32Array(cells*cells)
+ let seed=75238
+ const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
+ const scale=(cells*granuleStep)**2
+ const mean=.8*Math.PI*.5*Math.log(5)/(.01**-2-.05**-2)
+ const count=Math.round(-Math.log(.4)*scale/mean)
+ for(let t=0;t<count;t++){
+  const x=rand()*cells,y=rand()*cells,r=.5/(granuleStep*Math.sqrt(.05**-2+(.01**-2-.05**-2)*rand()))
+  const angle=2*Math.PI*rand(),c=Math.cos(angle)/r,s=Math.sin(angle)/r
+  const aspect=.6+.4*rand(),height=r*(.08+.19*rand())
+  for(let i=Math.ceil(x-r);i<=x+r;i++)for(let j=Math.ceil(y-r);j<=y+r;j++){
+   const u=(i-x)*c+(j-y)*s,v=((j-y)*c-(i-x)*s)/aspect
+   const d=Math.sqrt(u*u+v*v)
+   if(d>=1)continue
+   const k=(i+cells)%cells+cells*((j+cells)%cells)
+   z[k]=Math.max(z[k],height*(1-d)**2*(1+2*d))
+  }
+ }
+ return z
+}
+
 // Unconsolidated fines between the impacts. Three overlapping scales
 // of slumped powder with a half-range of 4, 10 and 14 millimetres.
 // Average four uncorrelated heights with a cubic falloff; build
@@ -209,7 +240,7 @@ export function looseBed(){
 // and the solar horizon share the same raster. The slump preferentially
 // erodes one flank, leaving a narrow, discontinuous ejecta apron.
 const ledgeStep=.55
-export function impactBed(){
+export function impactBed(interval=1){
  const z=new Float32Array(cells*cells)
  let seed=435049
  const random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
@@ -218,6 +249,7 @@ export function impactBed(){
   const x=random()*cells,y=random()*cells
   const r=(1+(15**1.7-1)*(i+random())/count)**(-1/1.7)*15/ledgeStep
   const fresh=random()**3,aspect=.64+.35*random(),angle=random()*Math.PI*2
+  if(i%interval!==Math.floor(interval/2))continue
   const c=Math.cos(angle)/r,s=Math.sin(angle)/r
   const depth=r*(.043+.194*fresh),width=.46-.21*fresh
   for(let a=Math.floor(x-1.7*r);a<x+1.7*r;a++)for(let b=Math.floor(y-1.7*r);b<y+1.7*r;b++){
@@ -257,6 +289,15 @@ export function fragmentShadows(data,w,start,z=fragmentBed(),pack=false){
      data[k+2]=gap
      const dy=z[(j+1)%cells*cells+i]-z[(j+cells-1)%cells*cells+i]
      data[k+3]=Math.round(128+127*Math.max(-1,Math.min(1,dy*.5/slopeRange)))
+     if(pack==='walls'){
+      // Signed gradient, facing horizon, shading horizon, cross-slope.
+      // A receiver high on one wall sees a different opposite profile
+      // from a point on the floor. Limit reach to one bowl diameter.
+      let far=0
+      for(let n=1;n<=55;n++)far=Math.max(far,(at(i+n)-h)/n)
+      data[k]=Math.round(128+127*Math.max(-1,Math.min(1,dx)))
+      data[k+1]=byte(far/horizonRange)
+     }
     }
    }
    stack[++head]=i
@@ -301,8 +342,8 @@ function wornSurface(plan,levels){
  const nx=Math.ceil(Math.max(...xs))-x+12,ny=Math.ceil(Math.max(...ys))-y+12
  const start=ny+16,n=Math.ceil((length+4)/step)+1
  const shadows=start+n+16,chips=shadows+cells+32
- const ledges=chips+cells+32
- const w=Math.max(nx,extent+32+footprint.w,cells+32),h=ledges+cells+32
+ const ledges=chips+cells+32,bowls=ledges+cells+32,caps=bowls+cells+32
+ const w=Math.max(nx,extent+32+footprint.w,cells+32),h=caps+cells+32
  const data=new Uint8Array(4*w*h),distance=new Float32Array(w*ny).fill(81)
  for(let i=1;i<route.length;i++){
   const a=route[i-1],b=route[i],dx=b.x-a.x,dy=b.y-a.y
@@ -347,6 +388,10 @@ function wornSurface(plan,levels){
  for(let i=0;i<cover.length;i++)data[4*(i+(ny+7)*w)]=cover[i]
  fragmentShadows(data,w,chips,fragmentBed(true),true)
  fragmentShadows(data,w,ledges,impactBed(),true)
+ // One of three small impacts survives infill. The metre-scale
+ // depressions on the distant hills retain their full population.
+ fragmentShadows(data,w,bowls,impactBed(3),'walls')
+ fragmentShadows(data,w,caps,granuleBed(),true)
  // The clear margin beside the wheel beds holds the reflected solar
  // irradiance at 1/2 lux per count. Read at the surveyed vertices only.
  const f=footprint,u=w-f.w,v=start+64
@@ -498,9 +543,9 @@ function wornSurface(plan,levels){
     #endif
     diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*soilTone*.58,wear*(.37-.16*graded));
     diffuseColor.rgb*=1.+wear*(.076+.21*(rock-.58))-.13*history.z+.077*history.w;
-    // The exposed, compacted tread is poor in bright dust. Mineral
-    // grains remain visible on the freshly pushed-up flanks.
-    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.093,.092,.09),channel*(.83-.74*graded));
+    // A thin film of freshly crushed fines survives in the tread.
+    // Use the same fine fraction as on the displaced shoulders.
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.138,.137,.134),channel*(.83-.74*graded));
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.138,.137,.134),bank*.78);
     // Use the normal albedo of the screened fraction from the
     // irradiation survey. The map mean times its ground tint is .12.
@@ -543,19 +588,23 @@ function wornSurface(plan,levels){
      vec3 bankNormal=inverseTransformDirection(normalize(vNormal),viewMatrix);
      float bankRise=dot(bankNormal,uSunSoil.xyz)/max(.2,bankNormal.z);
      float depthLeft=(1.-fade)*(1.-.96*max(channel,tr))*(1.-.42*history.z)*(1.-.69*footTraffic);
-     depthLeft*=1.-.18*wear;
+     // The raked hardstand has a 5 mm layer of fines. Sampling the
+     // full 28 mm peak-to-peak bed here made its holes open and close like
+     // a mesh in the sunlight passing between the excavation drums.
+     // The gradient and the horizon shrink with the same height.
+     depthLeft*=(1.-.18*wear)*mix(1.,${(roadDust/.028).toFixed(6)},graded);
      vec2 reliefSlope=vec2(0.);
      float pitCover=0.,grainShadow=0.,rimReturn=0.;
      if(lanePair>0.){
       vec2 axis=sign(sideOffset)*trailAxis;
       float churn=clamp(.5+2.2*(fine-.58)+1.5*(rock-.58),0.,1.);
-      // Repeated cuts in loose soil, limited to the veneer over a
-      // graded foundation. Differentiate the continuous section:
-      // 4–8 cm below grade in the rut, 3–5 cm above at the lip.
-      float depth=mix(.04+.04*churn,.005,graded);
-      float h=mix(min(.05,${lipHeight}*(.64+.54*churn)),.003,graded);
+      // After unloading the same 5 mm bed and 27% slumped lip as
+      // trailSection remain. The higher detached pieces are meshes.
+      float depth=${residual(car.pressure,car.tread)};
+      float chip=.5+.29*sin(4.1*station+sideOffset)+.21*sin(7.6*station-3.*sideOffset);
+      float h=depth*.27*clamp(2.*chip+churn-.5,0.,2.)*(1.-graded);
       float cut=dot(axis,sunDir);
-      float width=.134+crossPixel;
+      float width=.08+crossPixel;
       float inner=clamp(1.+crestOffset/width,0.,1.);
       float outer=clamp(crestOffset/width,0.,1.);
       float wall=6.*(h*outer*(1.-outer)-(h+depth)*inner*(1.-inner))/width;
@@ -570,7 +619,11 @@ function wornSurface(plan,levels){
       float hidden=smoothstep(-spread,spread,horizon-bankRise);
       // Follow the solid floor into the shadow of the broken lip.
       // The grader clears the high clods through the stop.
-      grainShadow=hidden*channel*mix(.47,.84,lift)*(1.-.96*graded);
+      grainShadow=hidden*channel*lift;
+      // Maximum tangent of a cubic shoulder is 1.5 times its mean.
+      float grade=1.5*(h+depth)/width;
+      float opposite=(h+depth)/max(.04,.28+towards);
+      rimReturn=grainShadow*wallLight(bankRise,grade*abs(cut),opposite+max(0.,-wall*sign(trackCentre*cut)));
       // At grazing emergence the far shoulder projects past its
       // footprint. Project the same physical height on either wheel.
       vec3 eyeRay=normalize(cameraPosition-vWorld);
@@ -583,11 +636,9 @@ function wornSurface(plan,levels){
       grainShadow=max(grainShadow,visibleLip*darkSide*.69);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.145,.144,.141),visibleLip*(1.-darkSide));
      }
-     // The angular chips also provide silhouettes at the outer
-     // 15–28 m handoff of the loose aggregates. A wide-angle view
-     // can resolve fewer than four pixels across them even closer.
+     // The 1–5 cm caps continue below the mesh silhouette threshold.
      float range=length(vWorld-cameraPosition);
-     float handoff=max(smoothstep(15.,28.,range),smoothstep(.03,.049,areaPixel));
+     float handoff=1.-smoothstep(25.,60.,range);
      float sampleWidth=max(areaPixel,.5*length(fwidth(vWorld.xy)));
      // Beyond a single grain the unresolved slopes average to the
      // tangent. A raking ray spans many grains even on a close bank.
@@ -602,21 +653,35 @@ function wornSurface(plan,levels){
      // Keep the anisotropic rake sampling of the long grazing rays.
      grains*=1.-smoothstep(.5*clast,clast,shortAxis)*smoothstep(.20,.25,shortAxis/longAxis);
      float patchiness=.5+.25*sin(regions.x*4.1+.72*sin(regions.y))+.25*cos(regions.y*3.8);
+     vec2 rakeX=dFdx(downSun),rakeY=dFdy(downSun);
+     vec2 rakeAxis=dot(rakeX,rakeX)>dot(rakeY,rakeY)?rakeX:rakeY;
      for(int i=0;i<3;i++){
-      float stepSize=i==0?${pitch}:i==1?${chipPitch}:.016;
+      float stepSize=i==0?${pitch}:i==1?${chipPitch}:${granuleStep};
       if(i==2&&handoff<=0.)continue;
       // A grazing view sees a long footprint, even when its area
       // is small. Include half the projected extent in the filter.
-      float mip=max(0.,log2(sampleWidth/stepSize));
+      // Integrate two half footprints along the long grazing axis.
+      // Across the ray the 1–5 cm particles are still resolved.
+      float footprint=i==2?max(areaPixel,.5*sampleWidth):sampleWidth;
+      float mip=max(0.,log2(footprint/stepSize));
       if(mip>=4.)continue;
-      vec2 texel=vec2(16.,i==0?${shadows+16}.:${chips+16}.)+${cells}.*fract(downSun/(${cells}.*stepSize));
-      vec4 sampleBed=textureLod(earlyBed,texel/layoutSize,mip);
+      vec2 texel=vec2(16.,i==0?${shadows+16}.:i==1?${chips+16}.:${caps+16}.)+${cells}.*fract(downSun/(${cells}.*stepSize));
+      vec4 sampleBed;
+      if(i==2&&sampleWidth>areaPixel){
+       vec2 offset=.25*rakeAxis/stepSize;
+       sampleBed=.5*(textureLod(earlyBed,(texel+offset)/layoutSize,mip)+textureLod(earlyBed,(texel-offset)/layoutSize,mip));
+      }else sampleBed=textureLod(earlyBed,texel/layoutSize,mip);
       // The old undisturbed surface has slumped and filled for
       // much longer than a fresh blade stroke or a tyre shoulder.
       float looseAge=1.-max(graded,4.*wear*(1.-wear));
       float height=depthLeft*mix(i==0?.72:.79,i==0?.42:.54,looseAge);
       float resolved=grains*(1.-smoothstep(1.,4.,mip));
-      if(i==2)resolved*=handoff;
+      if(i==2){
+       resolved*=handoff;
+       // Dust at the foot, intact aggregates on the exposed caps.
+       // Resolved caps already include their full slumped profile.
+       height=depthLeft;
+      }
       vec2 slope=vec2(sampleBed.r-sampleBed.g,(sampleBed.a*255.-128.)/127.)*${slopeRange};
       reliefSlope+=bedAxes*slope*height*resolved;
       // Resolve the terminator to the solar radius, broadening
@@ -625,17 +690,18 @@ function wornSurface(plan,levels){
       // Even when magnified, a centred height difference spans two
       // neighbouring cells. At their midpoint the mean of two
       // independent slopes has variance (1/4+1/4) sigma squared.
-      float angular=2.*(i==0?.122:.036)*min(1.,.70710678+sampleWidth/stepSize);
+      float angular=2.*(i==0?.122:i==1?.036:.08781)*min(1.,.70710678+sampleWidth/stepSize);
       float spread=height*(angular+.5*${slopeRange}*min(sampleBed.r,sampleBed.g));
       float radius=${Math.tan(SUN_RADIUS).toFixed(8)}*(1.+bankRise*bankRise);
       float blur=sqrt(radius*radius+spread*spread);
-      float hidden=smoothstep(-blur,blur,horizon-bankRise)*smoothstep(0.,blur,horizon)*resolved;
-      if(i==0){
-       pitCover=hidden;
+      float hidden=occludedBed(horizon-bankRise,blur)*smoothstep(0.,blur,horizon)*resolved;
+      if(i==0)pitCover=hidden;
+      if(hidden>0.){
        // The far wall fills half the projected annulus. Its cosine
        // with the incident beam follows the local secant incline.
-       float face=clamp((bankRise+horizon)*inversesqrt(1.+horizon*horizon),0.,1.);
-       rimReturn=.12*.5*horizon*horizon/(1.+horizon*horizon)*face*hidden;
+       float tilt=max(0.,-slope.x*height);
+       float facing=min(${Math.tan(SOIL.phi)},2.*horizon+tilt);
+       rimReturn=max(rimReturn,hidden*wallLight(bankRise,facing,horizon+tilt));
       }
       grainShadow=max(grainShadow,hidden);
      }
@@ -666,7 +732,10 @@ function wornSurface(plan,levels){
      // coarser layer exposed. Resolve the same spectrum on a longer
      // baseline (17–69 cm) and integrate its actual solar horizon.
      float incline=length(bankNormal.xy);
-     float scree=depthLeft*(1.-graded)*smoothstep(.065,.21,incline);
+     // Fines are retained on the shallow plain. Between half the
+     // repose angle and full repose, more of the coarse talus shows
+     // through. A 12 degree slope is not a fully exposed scarp.
+     float scree=depthLeft*(1.-graded)*smoothstep(${Math.sin(.5*SOIL.phi)},${Math.sin(SOIL.phi)},incline);
      if(scree>0.){
       // Angular scree: the 95th percentile of the sampled gradient
       // (0.353) reaches the soil's 35 degree repose angle on steep
@@ -685,7 +754,9 @@ function wornSurface(plan,levels){
        vec2 grade=vec2(talus.r-talus.g,(talus.a*255.-128.)/127.)*${slopeRange};
        float horizon=min(${Math.tan(SOIL.phi)},talus.b*${horizonRange}*height);
        float spread=.096+.053*min(1.,sampleWidth/.086);
-       shade=smoothstep(-spread,spread,horizon-bankRise);
+       shade=occludedBed(horizon-bankRise,spread);
+       float facing=horizon+max(0.,-grade.x*height);
+       rimReturn=max(rimReturn,coverage*shade*wallLight(bankRise,facing,facing)*(1.-unresolved));
        reliefSlope+=bedAxes*grade*(coverage*height*(1.-unresolved));
       }
       if(unresolved>0.){
@@ -699,15 +770,26 @@ function wornSurface(plan,levels){
      }
      if(broken>0.){
       vec2 facets=downSun+.34*sin(1.83*downSun.yx+regions);
-      vec2 texel=vec2(16.,${ledges+16}.)+${cells}.*fract(facets/${cells*.046});
+      vec2 texel=vec2(16.,${bowls+16}.)+${cells}.*fract(facets/${cells*.046});
       float mip=clamp(log2(areaPixel/.046),0.,4.);
       vec4 scar=textureLod(earlyBed,texel/layoutSize,mip);
-      vec2 grade=vec2(scar.r-scar.g,(scar.a*255.-128.)/127.)*${slopeRange};
-      float amount=broken*mix(.62+.38*patchiness,${(Math.tan(SOIL.phi)/.353).toFixed(5)},scree);
+      vec2 grade=(scar.ra*255.-128.)*(${slopeRange}/127.);
+      // As for a worn hollow in the small-grain bed, the powder
+      // fills 70% of an old cut. Exposed talus remains steep.
+      float amount=broken*mix(.30*(.62+.38*patchiness),${(Math.tan(SOIL.phi)/.353).toFixed(5)},scree);
       float horizon=scar.b*${horizonRange}*amount;
-      float spread=.00465+.039*min(1.,sampleWidth/.046);
+      // The two independent upper layers sit on the broad scar.
+      // Add their angular variances before integrating the penumbra.
+      vec2 sigma=depthLeft*vec2(.122*.42,.08781*.54*handoff);
+      float spread=sqrt(.00465*.00465+dot(sigma,sigma));
       float exposed=smoothstep(0.,spread,horizon);
-      float shade=smoothstep(-spread,spread,horizon-bankRise);
+      float shade=occludedBed(horizon-bankRise,spread);
+      float opposite=scar.g*${horizonRange}*amount;
+      float away=max(0.,-grade.x*amount);
+      // In a parabolic hollow the rim derivative is twice the floor
+      // secant. Cap the slumped wall at the angle of repose.
+      float facing=min(${Math.tan(SOIL.phi)},2.*opposite+away);
+      rimReturn=max(rimReturn,shade*exposed*wallLight(bankRise,facing,opposite+away));
       grainShadow=max(grainShadow,broken*shade*exposed*(1.-.3*smoothstep(.005,.09,areaPixel)));
       reliefSlope+=bedAxes*grade*amount;
      }
@@ -726,6 +808,9 @@ function wornSurface(plan,levels){
       grainShadow=max(grainShadow,hidden*resolved);
       reliefSlope+=bedAxes*grade*(settled*resolved);
      }
+     // A resolved sunward fracture sees the beam at its own angle.
+     // The optical grains in a distant pixel share one projected area.
+     resolvedFace=smoothstep(.022,.12,dot(reliefSlope,sunDir))*(1.-smoothstep(.04,.17,sampleWidth));
      // The same grazing-angle attenuation in both sampling modes.
      float grazingEye=normalize(cameraPosition-vWorld).z;
      diffuseColor.rgb*=1.-.083*(1.-fade)*(1.-smoothstep(.15,.55,grazingEye));
@@ -741,6 +826,16 @@ function broadRelief(source){
  return `
   #define WHEEL_TRAIL
   #define NORMAL_ALBEDO
+  float resolvedFace=0.;
+  // The derivative of the same integrated grain incidence used for
+  // direct light gives the projected fraction behind the horizon.
+  float occludedBed(float delta,float spread){
+   return .5+.5*delta*inversesqrt(delta*delta+spread*spread);
+  }
+  float wallLight(float rise,float grade,float horizon){
+   float mu=clamp((rise+grade)*inversesqrt((1.+rise*rise)*(1.+grade*grade)),0.,1.);
+   return .12*mu*.5*horizon*horizon/(1.+horizon*horizon);
+  }
   vec2 irregularBed(vec2 p){
    vec2 a=mat2(.779,1.607,-1.453,.569)*p;
    return p+.181*sin(a)+.082*cos(1.962*a.yx+.45*a);
@@ -759,7 +854,7 @@ function broadRelief(source){
   // up to the width at which the larger clods become unresolved.
   .replace('float grainNL=.5*(rise+',`
    #ifdef BROAD_BANKS
-    rise=mix(rise,dot(geometryNormal,directLight.direction),.58);
+    rise=mix(rise,dot(geometryNormal,directLight.direction),mix(.58,1.,resolvedFace));
    #endif
    $&`)
   .replace('vec4 sampledDiffuseColor=readGround(map,vMapUv);',`
@@ -779,7 +874,7 @@ function broadRelief(source){
    float radius=.012;
    #ifdef BROAD_BANKS
     float projected=max(0.,plain)+.00465;
-    grainNL=mix(min(grainNL,projected),grainNL,smoothstep(.025,.093,plain));
+    grainNL=mix(min(grainNL,projected),grainNL,max(resolvedFace,smoothstep(.025,.093,plain)));
     // At a rim the tangent itself obscures the disc. A bank with
     // ample depth below the lip sees a sharp terminator, broadened
     // only by the finite solar radius and the receiving pixel.
@@ -794,6 +889,17 @@ function broadRelief(source){
     opticalWidth=mix(width,max(width,.54*sampleWidth)*2.25,1.-grains);
    #endif
    float lod=max(0.,log2(opticalWidth*80.));`)
+  .replace('imprint(p,tr,width,uSunSoil.xyz','imprint(p,tr,max(width,.5*lanePair*pitch),uSunSoil.xyz')
+  // On a compacted bed only the fine fraction survives. The spread
+  // of its local horizon reaches the receiver over the ray length.
+  .replace('(.00465*r+.00018+.075*width)','(r*(wide?.08781*.54:.00465)+.00018+.075*width)')
+  // The broad, nearly flat footprint carries the full bar. Along
+  // its edge the contact patch tapers through a half-pressure band.
+  // Integrate both relief and visibility over that fraction.
+  .replace('return vec4(fade*vec3(slope,tone),1.-fade*smoothstep(-1.,1.,q));',`
+   if(wide)fade*=smoothstep(.5*smoothstep(0.,1.53,1.05),smoothstep(0.,1.53,1.05),pressure);
+   $&`)
+  .replace('tg*.018','tg*mix(.018,.005,lanePair)')
   .replace('vec2 q=turn*(p+.24*loose*coarse)/25.6+.21;', 'vec2 q=irregularBed(turn*(p+.24*loose*coarse)/25.6+.21);')
   .replaceAll(/(turn|across)\*p\/(187\.|1271\.)/g,'irregularBed($1*p/$2)')
   .replace('1.87*hill.a+2.11*scarp.a+1.9*scarp.r','1.09*hill.a+1.18*scarp.a+.86*scarp.r')
@@ -1034,7 +1140,7 @@ export function firedRoad(terrain,plan,sun,sheets,levels){
      reflectedLight.directDiffuse+=vec3(1.,.93,.82)*material.diffuseColor*
       (${(SENSOR/Math.PI).toFixed(4)}*plume.y*apron)/(beam*beam);
     }`).replaceAll('1.-.53*tr','(1.-.53*max(tr,compacted))')
-    .replace('tone*(.5+.55*loose)','tone*(.5+.55*loose)*(1.-.61*channel)')
+    .replace('tone*(.5+.55*loose)','tone*(.5+.55*loose)*(1.-.61*channel)*mix(.5,1.,surveyBlend)')
     .replace('mapN=normalize(vec3(reliefFade',`grit.xy*=1.-.63*fade;
     float patina=1.-.82*tr;
     grit.xy*=1.-.44*compacted*patina;
@@ -1070,6 +1176,7 @@ export function firedRoad(terrain,plan,sun,sheets,levels){
       // vehicle shadow nor a bank hiding the Sun can charge this rim.
       reflectedLight.indirectDiffuse+=directLight.color*material.diffuseColor*
        (bankDisc*rimReturn*RECIPROCAL_PI);
+      ${clodLight}
      #endif
      $&
      if(dustCount>0&&directLight.color.r>0.)directLight.color*=dustTransmission(vWorld);

@@ -10,6 +10,7 @@ import {hoist} from './future-machines.mjs'
 import {model} from './assemblies.mjs'
 import {firedFloor} from './future-floor.mjs'
 import {hallRoof} from './future-hall-roof.mjs'
+import {drain} from './future-bond.mjs'
 import {moduleRows,solarBox} from './future-batches.mjs'
 import {serviceRows,hallSignLamps,hallEnd,hallLamps,auxiliary,workBeam,workLens} from './future-room-light.mjs'
 import {weatherVertices} from './weather-vertices.mjs'
@@ -420,7 +421,12 @@ function fittings(root,plan,mesh){
   const d=rover?p.y+y-rover.y-rover.length/2:2.973
   const key=greenhouseEnd?'plant':rover?'dock':'free'
   if(!bank.has(key)){
-   const pattern=fine=>mesh(()=>greenhouseEnd?plantEnd(p,fine):rover?vestibule(p,r,d,fine):pressureLock(fine))
+   const pattern=fine=>mesh(()=>{
+    if(greenhouseEnd)plantEnd(p,fine)
+    else if(rover)vestibule(p,r,d,fine)
+    else pressureLock(fine)
+    group([0,p.radius,0],-.6,()=>drain(p,fine))
+   })
    bank.set(key,{body:pattern(false),near:pattern(true),
     tube:greenhouseEnd?mesh(()=>greenhouse(p)):null,
     lens:greenhouseEnd?mesh(growLight,false,0xffac80,.195):!rover?mesh(lockLights,false,0xfff4e1,lockTopLm/(Math.PI*1.48*.46*136000)):mesh(()=>{

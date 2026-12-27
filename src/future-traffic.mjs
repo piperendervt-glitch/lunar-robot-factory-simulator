@@ -13,6 +13,7 @@ import {initializeChassis} from './heavy.mjs'
 import {access} from './future-vehicle-visibility.mjs'
 import {excavationFinish} from './future-digger.mjs'
 import {fillFactor,heightSpeed,grainTraces,patterns} from './future-dust.mjs'
+import {scattering} from './future-scatter.mjs'
 
 // Each grouser and drum corner tests the ground separately. On the
 // straight fired ramp the lower and upper grade envelopes coincide
@@ -27,7 +28,7 @@ export function machineryBed(x,y){
  return futureGround(x,y)
 }
 
-export function curtain(sun,grains){
+export function curtain(sun,grains,cloud){
  const hz=24,span=Math.ceil(13/MOON.g*hz)+2,full=100,wheels=6
  const g=new T.BufferGeometry(),n=span*wheels*full
  const attr=(name,size)=>{
@@ -125,10 +126,12 @@ export function curtain(sun,grains){
   }
   const tick=Math.floor(hz*t)
   now.value=t
-  if(tick===last)return
+  if(tick===last)return cloud?.update(t,machineryBed)
   const first=last>tick?tick-span+1:Math.max(last+1,tick-span+1)
   for(let k=first;k<=tick;k++){
-   const time=k/hz,origins=time<=0?[]:emitters({...traffic(time),car:rideCar(time)},plan.car)
+   const time=k/hz,vehicles=time>0?{...traffic(time),car:rideCar(time)}:null
+   const origins=vehicles?emitters(vehicles,plan.car):[]
+   cloud?.launch(k,time,origins,vehicles)
    // Decorrelate adjacent emission ticks and distribute launches
    // across the interval so fine grains do not form dotted trails.
    let seed=Math.imul(k+73583,0x9e3779b1)
@@ -175,6 +178,7 @@ export function curtain(sun,grains){
    }
   }
   last=tick
+  cloud?.update(t,machineryBed)
   // Test a conservative time bound once per wheel. Keep the original
   // blending order and leave exact take-off and landing to the shader.
   let active=0
@@ -251,7 +255,9 @@ export function distantDiggers(group,capacity){
 
 export function convoy(scene,site,kit,place){
  const lead=car(plan.car,kit,true,false,true),empty=car(plan.car,kit,false,false)
- const dust=curtain(site.sun,kit.grains),fleet=new T.Group()
+ const cloud=scattering(site.sun,kit.grains)
+ scene.userData.airborne=cloud.draw
+ const dust=curtain(site.sun,kit.grains,cloud),fleet=new T.Group()
  fleet.add(lead.root)
  for(const pos of plan.cars.slice(2)){
   const o=place(empty.root.clone(),pos)

@@ -117,6 +117,13 @@ export function trailSplinters(i,j,band){
 // preceding pixel, after the mm band has taken over the fine relief.
 export const trailScale=(d,size,focal)=>T.MathUtils.smoothstep(focal*size/d,3,4)
 
+// Fines settle into broad, shallow, rounded caps in the vehicle trail.
+export function aggregateProfile(s,z,near,scale){
+ const d=Math.min(.05,s.d)*scale
+ return {trail:true,clod:true,rounded:true,x:s.x,y:s.y,turn:s.turn,shape:s.shape,long:s.long,tone:s.tone,
+  z,near,d,flat:.085+.12*s.flat,sunk:.5,lean:0,roll:0,albedo:.11+.02*s.tone}
+}
+
 // Crumbly aggregates left by the blade and along the shoulders.
 // Count per m², with D in metres: .86 ((D/.10)^-2.55 - 1.8^-2.55).
 // Group sizes so that only near cells need their finer population.
@@ -211,7 +218,7 @@ const forms=[],form0=(n,trail)=>forms[n+(trail?4:0)]??=shapes(n,trail)
 const caps=[]
 function stoneForm(s,n){
  if(!s.clod)return form0(n,s.trail)[s.shape]
- const index=s.windrow?s.shape+SHAPES:s.shape
+ const index=s.shape+(s.windrow?1:0)*SHAPES
  if(caps[index])return caps[index]
  // The lower half is buried. An offset summit and a rolled shoulder
  // follow the sloping bed. Keep the same outline in the shadow pass.
@@ -328,7 +335,9 @@ function* stoneParts(list,height,sun,limit=Infinity){
     const x=form[i+k]*r,y=form[i+k+1]*r*s.long,z=form[i+k+2]*r*s.flat+pitch*x+roll*y
     p[k]=x*c-y*n;p[k+1]=x*n+y*c
     const bed=dx*p[k]+dy*p[k+1]
-    p[k+2]=z+lift+settle*bed
+    // The broken rim disappears into the fines. Applying the summit's
+    // tilt to the rim too can leave a whole light-facing edge in air.
+    p[k+2]=s.rounded&&form[i+k+2]<0?bed-.065*r:z+lift+settle*bed
     if(p[k+2]-bed>buried*r)low=false
    }
    if(low&&!(s.trail&&s.d>=.3))continue
@@ -344,7 +353,8 @@ function* stoneParts(list,height,sun,limit=Infinity){
      // A paraboloid turns continuously through twice the mean rise
      // at the rim. Keep a little of each weathered fracture.
      const u=form[i+k+2]>0?0:2*s.flat/r
-     ex=.18*nx+.82*(u*qx-dx);ey=.18*ny+.82*(u*qy-dy);ez=.18*nz+.82
+     const facet=.18
+     ex=facet*nx+(1-facet)*(u*qx-dx);ey=facet*ny+(1-facet)*(u*qy-dy);ez=facet*nz+1-facet
     }
     const e=Math.sqrt(ex*ex+ey*ey+ez*ez)
     // The exposed break has more contrast than the dusty foot.
@@ -495,12 +505,13 @@ export function stoneField(scene,relief,sunlight,layers){
    const minSize=3000*d/(facing+1.5*TILE<cone*d?Math.min(935,projection):projection)
    const crumbs=tile.clods??=[]
    for(let band=0;band<clodBands.length-1;band++){
-    if(d>=28||clodBands[band+1]<=minSize){crumbs[band]=null;continue}
+    const upper=clodBands[band+1]
+    if(d>=28||Math.min(50,upper)<=minSize){crumbs[band]=null;continue}
     nearby=nearby.concat(crumbs[band]??=candidates(tile,trailClods,band))
    }
    const saved=tile.splinters??=[]
    for(let band=0;band<bands.length-1;band++){
-    if(bands[band+1]<=minSize){saved[band]=null;continue}
+    if(d>=40||bands[band+1]<=minSize){saved[band]=null;continue}
     nearby=nearby.concat(saved[band]??=candidates(tile,trailSplinters,band))
    }
   }
@@ -510,6 +521,9 @@ export function stoneField(scene,relief,sunlight,layers){
   for(const s of nearby){
    const dx=s.x-eye.x,dy=s.y-eye.y,r2=dx*dx+dy*dy
    if(s.clod&&r2>=28*28)continue
+   // Keep isolated exposed stones. The rest are buried below the
+   // optical bed, with their fine debris represented by that surface.
+   if(projection&&!s.clod&&s.d>=.1&&s.d<.45&&((s.x*37+s.y*61)%1+1)%1>.066)continue
    if(projection?9*r2>=(s.d*projection)**2:!stoneScale(angle*Math.sqrt(r2),s.d,density,fine))continue
    const z=height(s.x,s.y),d=angle*Math.sqrt(r2+(z-eye.z)**2)
    const facing=dx*axis.x+dy*axis.y+(z-eye.z)*axis.z
@@ -520,7 +534,12 @@ export function stoneField(scene,relief,sunlight,layers){
    if(scale<.04)continue
    if(gone(w,s.x,s.y)||w.underBoot?.(s))continue
    if(s.windrow){
-    if(!w.cleared(s.x,s.y,true))list.push({...s,z,near:d,d:s.d*scale,albedo:.121})
+    if(!w.cleared(s.x,s.y,true))list.push({...s,z,near:d,d:s.d*scale,flat:Math.min(.11,s.flat),albedo:.121})
+    continue
+   }
+   if(projection&&s.clod&&!w.cleared(s.x,s.y,true)){
+    const offset=w.trail(s.x,s.y)
+    if(Math.abs(offset-1.075)>.24&&(offset>1.4||s.tone<.24))list.push(aggregateProfile(s,z,d,scale))
     continue
    }
    if(covered(w,s.x,s.y,density>=2?s:null)){
@@ -549,6 +568,10 @@ export function stoneField(scene,relief,sunlight,layers){
    const flat=embedded&&!w.cleared?Math.min(s.flat*(.22+.25*s.long),.15*s.long/(1.85-2*sunk)):s.flat
    const lean=embedded&&!s.trail?s.lean*.24*s.long:s.lean
    const stone={...s,z,near:d,d:s.d*scale,sunk,flat,lean}
+   if(projection&&!s.clod&&s.d<.10){
+    stone.d=Math.min(stone.d,.05)
+    stone.flat=Math.min(.16,flat)
+   }
    if(s.clod)stone.albedo=w.clodAlbedo?.(s.x,s.y)
    const specimen=lens&&!s.clod&&scans.place(stone,eye,height)
    if(specimen){
@@ -567,8 +590,8 @@ export function stoneField(scene,relief,sunlight,layers){
   if(rocks?.length||tile.rocks?.length)changed=true
   tile.rocks=rocks
   tile.parts=parts
-  tile.mesh.visible=parts.length>0
-  if(!parts.length)return
+  tile.mesh.visible=position.length>0
+  if(!position.length)return
   const g=tile.mesh.geometry,next=(g.attributes.position?.version||0)+1
   if(g.attributes.position)g.dispose()
   for(const [name,array] of Object.entries({position,normal,color,bed})){

@@ -30,9 +30,9 @@ for(const q of p.domes){
 assert.ok(az[0][0]<az[1][0]&&az[0][1]>az[1][0]&&az[0][1]<az[1][1])
 // 2 pi R h = 769.69 m². Hand integral for one square metre of
 // transmitting skin at normal emission, received normally at 10 m.
-near(domeSpec.leakLumens/domeSpec.skin/PI/100,3.8008,.002)
+near(domeSpec.leakLumens/domeSpec.skin/PI/100,2.67342,.002)
 for(const d of [15,16,20,28,42])near(spillLux(d)/spillLux(d,128),1,.008)
-near(spillLux(20),26.16,.05)
+near(spillLux(20),18.40,.05)
 // The entire aperture must lie underneath the dark support channel.
 assert.ok(lintel.z+.037<2.32-.055&&Math.abs(lintel.y+16.54)+lintel.depth/2<.34)
 near(lintelLux(0,-16.74),4500*1.7*.16/2.22**2)

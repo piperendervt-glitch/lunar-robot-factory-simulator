@@ -124,7 +124,14 @@ export function utilities(p,ground){
  }
  const seam=links[0].at(20/links[0].length)
  const welder={...node(seam.x,seam.y-7,ground(seam.x,seam.y-7)),seam}
- return {links,hubs,elbows,supports,lamps,pairs,teams,welder}
+ // The supply pair emerges from its duct on the shoulder south of
+ // the cross street, clear of the ramps and of the heavy lane.
+ const feed=Array.from({length:17},(_,i)=>{
+  const x=662+4*i,y=-2127,z=ground(x,y)
+  const h=max(z,ground(x,y+.45),ground(x,y-.45))+.61
+  return {x,y,z,h,valve:i===5||i===12}
+ })
+ return {links,hubs,elbows,supports,lamps,pairs,teams,welder,feed}
 }
 
 // Four circuits feed eight stands and the new inspection strips.

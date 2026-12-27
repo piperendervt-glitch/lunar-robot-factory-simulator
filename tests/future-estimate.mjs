@@ -5,7 +5,7 @@ import {surveyRadius} from '../src/lola.mjs'
 import {rideState} from '../src/future-ride.mjs'
 import {earthSurvey} from './future-earth.mjs'
 import {tourGeneration,estimate,terraceSection,roofCheck,domeSection,hubCover,personnelLock} from '../src/future-estimate.mjs'
-import {domeSpec as d} from '../src/future-dome-spec.mjs'
+import {domeSpec as d,growthLux} from '../src/future-dome-spec.mjs'
 import {lockTopLm,lockSideLm} from '../src/future-hatch-spec.mjs'
 
 const {abs,hypot,atan,max,min,PI}=Math
@@ -189,10 +189,17 @@ near(domes.fill,0);near(domes.metal,462.31320);near(domes.imports,25.76911)
 near(domes.baked,664.21039)
 near(domes.energy,domes.metal*5.4/.129/3.6+domes.baked*1.5+2*cap.tonnes.glass*.9)
 near(extension.metal,22);near(extension.fill,90);near(extension.imports,.2)
-near(d.bedArea,380);near(d.lampArea,10.2);near(d.lampKW,133);near(d.litHours,16)
-near(d.lampLumens,19950000);near(d.bedLux,43050);near(d.lampCd,622576.689)
-near(d.glassTransmission,.76);near(d.leakLumens,43050*380*.11*.76*.84*.8)
-near(domes.kW,2*(380*.35*2/3*1.25+2))
+// Four quadrants. Each has 9.70 + 6.60 + 2.75 + 4.55 m of
+// non-leaf trays. The remainder of the 380 m² grows leafy crops.
+const fruitAndGrain=4*2.1*(9.70+6.60+2.75+4.55)
+near(d.bedArea,380);near(fruitAndGrain,198.24);near(d.leafArea,380-fruitAndGrain)
+near(growthLux('leaf'),250*70)
+for(const kind of ['tree','vine','grain'])near(growthLux(kind),600*70)
+const trayLm=181.76*17500+198.24*42000,lampKW=trayLm/.82/150/1000
+near(trayLm,11506880);near(d.lampArea,10.2);near(d.lampKW,lampKW);near(d.litHours,16)
+near(d.lampLumens,trayLm/.82);near(d.bedLux,trayLm/380);near(d.lampCd,437918.898)
+near(d.glassTransmission,.76);near(d.leakLumens,trayLm*.11*.76*.84*.8)
+near(domes.kW,2*(lampKW*2/3*1.25+2));near(d.peakKW,lampKW*1.25+2)
 near((last.farm*588+last.dome*d.bedArea)/96,56.91667)
 const lock=personnelLock()
 near(lock.area,82.37256);near(lock.stress/1e6,17.73333)
@@ -214,13 +221,13 @@ const facesKW=Math.PI*(25.2+130+88+57+1.9175+6.097+23*1.96*.69)*500/100/1000-.23
 // Two handling floors already have 2 kW each in the construction plan.
 const dockSigns=23*(Math.PI*1.96*.69*500/100000-.01)
 near(tiered.costs.power.lights-before.costs.power.lights,dockSigns+2*(5*.6-2))
-near(power.operation,4111.58067);near(power.lights,537.096+facesKW)
-near(power.demand,4648.67667+facesKW);near(power.average,last.power)
-near(power.margin,1668.75417-facesKW);assert.ok(power.margin>0)
-near(power.peak,4759.510+facesKW);near(power.shortfall,0)
+near(power.operation,4045.83378);near(power.lights,537.096+facesKW)
+near(power.demand,4582.92978+facesKW);near(power.average,last.power)
+near(power.margin,1734.50106-facesKW);assert.ok(power.margin>0)
+near(power.peak,4660.88967+facesKW);near(power.shortfall,0)
 // The 610 towers and the construction schedule stay fixed. Even
 // with both grow lamps and one pad operating there is reserve.
-near(power.average-power.peak,1557.92084-facesKW)
+near(power.average-power.peak,1656.54117-facesKW)
 assert.ok(tiered.costs.power.average>power.peak)
 assert.ok(required.diggers<=p.excavators.length&&required.carriers<=p.carriers.length)
 assert.equal(required.trains,1)

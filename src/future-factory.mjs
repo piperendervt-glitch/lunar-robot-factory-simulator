@@ -302,13 +302,28 @@ function trolley(){
  }
 }
 function assemblyStand(stage){
- // The unsheltered furnaces carry a 150 micron foil sunbreak on the
- // rear portals. Leave the double-sided radiators and inspection face
- // open, shading the electrodes and upper cabling under the runway.
+ // Leave the original rear shields on the crossing side of the
+ // works so the low Sun can still reach the pedestrian approach.
+ // On the open southern row, shield the furnaces at the inlet end.
+ // Turn the existing three 4.3 x 1.9 m sheets around the east posts.
+ // Fold the spare length around both corners. The lower edge clears
+ // the radiator bank and the entire hopper mouth. Leave the north
+ // inspection face open, and keep the screen below the crane rails.
+ const halfSpan=5.83,fold=3*4.3/2-halfSpan
+ const h=.17+2.211+2.5/2+1.9/2
  for(const q of stage.shops){
-  const x=q.x-stage.x,y=q.y-stage.y-5.83
-  for(let i=2;i<shop.columns.length;i++)
-   B(x+shop.columns[i]-2.15,y,4.73,4.3,.00015,1.9,i%2?alloy:'868882')
+  const y=q.y-stage.y
+  if(y>0){
+   for(let i=2;i<shop.columns.length;i++)
+    B(q.x-stage.x+shop.columns[i]-2.15,y-halfSpan,4.73,4.3,.00015,1.9,i%2?alloy:'868882')
+   continue
+  }
+  const x=q.x-stage.x+shop.columns.at(-1)+.22
+  B(x,y,h,.00015,4.3,1.9,alloy)
+  for(const side of both){
+   B(x,y+side*(2.15+halfSpan)/2,h,.00015,halfSpan-2.15,1.9,'868882')
+   B(x-fold/2,y+side*halfSpan,h,fold,.00015,1.9,'868882')
+  }
  }
  for(const s of both){
   B(s*5.94,0,.123,.491,28,.294,steel)

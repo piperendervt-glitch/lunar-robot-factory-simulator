@@ -1,4 +1,5 @@
 import {box as B,cyl as C,rod as R,group,loft} from './mesh.mjs'
+import {drain} from './future-bond.mjs'
 
 const {cos,sin,PI,sqrt}=Math
 const beam='5a5a57',lip='817f78',casework='807e78',iron='353735',duct='97958f'
@@ -7,6 +8,8 @@ const ladderAxis=.52,serviceRise=12.25
 // A ring on the horizontal spring plane supports the crown plant.
 export function hallRoof({length,radius:r,wall:w}){
  const centre=[0,r-length/2,w]
+ for(const longitude of [-1.01,1.13])
+  group([0,centre[1],0],longitude,()=>drain({radius:r,wall:w}))
  const point=(a,r,x=0)=>[x,-r*cos(a),r*sin(a)]
  // Bent access ladder with intermediate brackets and two projecting
  // side rails up to the removable crown panels.

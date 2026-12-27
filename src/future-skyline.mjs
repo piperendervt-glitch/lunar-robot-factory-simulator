@@ -280,6 +280,19 @@ function rack(q,lit,ground){
    B(a,0,foot*.5,.58,.75,-foot,web)
    B(a,0,foot+.18,1.01,.98,.36,skin)
    if(foot< -2)beam([a,0,-1.92],[a-2*s,0,.12],.24,.28,rail)
+   // Tall service bridges need braced legs, with the vertical
+   // insulated mains tucked inside the two longitudinal chords.
+   if(foot< -6){
+    B(a,-.98,foot*.5,.32,.35,-foot,rail)
+    const count=Math.ceil(-foot/3.8)
+    for(let i=0;i<count;i++){
+     const u=foot*i/count,v=foot*(i+1)/count
+     beam([a,i%2?0:-.98,u],[a,i%2?-.98:0,v],.12,.17,rail)
+     B(a,-.49,v+.08,.38,1.46,.16,web)
+    }
+    C(a,-.98,foot+.16,.37,.32,skin,6)
+    if(!panels)C(a-s*.55,-.71,(foot+deck)*.5,.219,deck-foot,rail,8)
+   }
    B(a,0,deck*.5,.36,2.38,deck,skin)
    B(a,-1.27,deck+.72,1.33,.24,.38,web)
   }
@@ -300,10 +313,13 @@ function rack(q,lit,ground){
    const n=deck>1.55?3:1
    for(let i=0;i<n;i++){
     const height=.32+(i+.5)*(deck-.48)/n
-    const r=Math.min(.25,(deck-.49)/n*.46)
+    // Insulated feed, narrow instrument conduit and the return.
+    // Offset the split collars so that adjacent bolts are accessible.
+    const r=Math.min([.28,.119,.207][i],(deck-.49)/n*.46)
     along([-length,-.71,height],[length,-.71,height],d=>{
-     C(0,0,d*.5,r,d,i%2?'45494b':'62625e',8)
-     for(let t=1.8;t<d-.8;t+=3.9)C(0,0,t,r+.055,.18,web,8)
+     C(0,0,d*.5,r,d,['716c62','844a2f','aaa49b'][i],8)
+     for(let t=1.4+.54*i;t<d-.8;t+=3.9)C(0,0,t,r+.055,.18,web,8)
+     if(!i)for(const t of [1.6,d-1.6])C(0,0,t,r+.079,.55,'7f4a31',8)
     })
    }
   }

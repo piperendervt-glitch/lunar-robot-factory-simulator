@@ -7,6 +7,9 @@ import {exposureMotion,motionShader} from './shutter.mjs'
 import {SENSOR,adapt,histogram,exposureTarget,printAim,meterSize,response,defaultOptics} from './exposure.mjs'
 
 const unit=SENSOR.toFixed(1)
+// Bound the slope at black. The greatest derivative of the additive
+// toe is 0.034 / 0.010 = 3.4 and occurs at the origin.
+export const shadowToe={height:.034,knee:.010}
 // The integral of a triangular one-pixel reconstruction filter over
 // the central pixel and the two neighbours is [1/8, 3/4, 1/8]. The
 // separable 2-D filter assigns 9/16 to the centre, 3/32 to each face
@@ -74,6 +77,10 @@ vec3 filmColour(vec3 colour){
 uniform float gain,knee,eye,bloom,visor,comfort;
 uniform bool bracketed,film,surfaceView,photo,lensHood;
 uniform float glare,outside,filmGain,frameSeed,shoulderRange;
+uniform vec4 visorSun;
+uniform sampler2D visorDepth;
+uniform vec3 visorPoint;
+#include <packing>
 uniform vec2 centre;
 uniform float ao;
 uniform vec2 planes;
@@ -211,6 +218,19 @@ vec3 scatterWing(vec2 p){
  return ${(.25*photosite.leak).toFixed(8)}*(sourceExcess(sampleAt(p+pitch*a))+sourceExcess(sampleAt(p-pitch*a))
       +sourceExcess(sampleAt(p+pitch*b))+sourceExcess(sampleAt(p-pitch*b)));
 }
+// Short scratches on curved glass. Keep their centres fixed in viewing
+// angle, including asymmetric eye frusta, and integrate subpixel widths.
+float grazes(vec2 q){
+ vec2 grid=q*26.*inversesqrt(1.+dot(q,q));
+ vec3 h=fract(floor(grid).xyx*vec3(.1031,.11369,.13787));
+ h+=dot(h,h.yzx+19.19);
+ h=fract((h.xxy+h.yzz)*h.zyx);
+ vec2 p=fract(grid)-.5+.32*(h.xy-.5);
+ vec2 d=normalize(vec2(h.x-.5,h.z-.5)+vec2(.001,0.));
+ float x=dot(p,d),y=dot(p,vec2(-d.y,d.x))+.21*x*x;
+ float width=max(.009,pitch.y*visorSun.z*26.);
+ return h.y*h.y*(1.-smoothstep(.03,.31,abs(x)))*exp(-y*y/(width*width))*.009/width;
+}
 void main(){
  vec3 c=photograph(uvFrame);
  vec3 scatterLight=vec3(0.);
@@ -284,7 +304,9 @@ void main(){
    float thin=smoothstep(.38,.93,1.-flank/max(y,1.e-9))*smoothstep(.27,.89,level);
    thin*=smoothstep(21.,48.,rangeAt(uvFrame));
    float still=1.-smoothstep(.0,.015,driveTravel.x);
-   print=mix(print,area,mix(.48+.48*still*smoothstep(.01,.35,level),1.43,thin));
+   float rim=filmTone*smoothstep(.13,.45,dot(uvFrame-.5,uvFrame-.5));
+   float coverage=.48+.48*still*smoothstep(.01,.35,level);
+   print=mix(print,area,mix(mix(coverage,1.,.58*rim),1.43,thin));
    scatterLight=scatterWing(uvFrame);
   }else{
    vec3 nearGlow=scatterAt(uvFrame,vec2(.96,.62),scale,core);
@@ -307,14 +329,14 @@ void main(){
   // The positive toe vanishes at zero. Preserve both the black sky
   // and the slope at the measured mid-grey point.
   print*=1.+(film||lensHood?.155:.59)*(1.-smoothstep(.045,.23,luminance(print)));
-  print*=1.-.24*dot(r,r);
+  if(!lensHood||filmTone>.5)print*=1.-(lensHood?.20:.24)*dot(r,r);
   if(lensHood){
    float grey=luminance(print);
    float lower=smoothstep(.33,.51,grey)*(1.-smoothstep(.52,.65,grey));
    // A 4 lx return on 13% diffuse stock at exposure 29 records
    // about .001 before the toe. Keep this part of the negative above
    // the first few code values. With no input the product stays zero.
-   float toeGain=.034/(.00024+grey)*(1.-smoothstep(.007,.074,grey));
+   float toeGain=${shadowToe.height}/(${shadowToe.knee}+grey)*(1.-smoothstep(.007,.074,grey));
    print*=1.+toeGain+mix(.051,.106,shoulderRange)*(1.-smoothstep(.17,.38,grey))-.117*(1.-shoulderRange)*lower;
    // A smooth mid-grey transition, shared by all three channels.
    // Preserve both ends of the sensitometric curve and the colour
@@ -368,9 +390,22 @@ void main(){
   vec3 h=fract(vec3(gl_FragCoord.xy,frameSeed*1543.)*vec3(.1031,.11369,.13787));
   h+=dot(h,h.yzx+19.19);
   noise=fract((h.x+h.y)*h.z)-.5;
-  float scatter=sun.z>0.?solarImage()*.0026/(1.+dot(uvFrame-sun.xy,uvFrame-sun.xy)):0.;
-  float toeBlack=.0004+scatter;
+  float toeBlack=filmTone>.5?.00056+.00049*noise:0.;
   gl_FragColor.rgb+=toeBlack*max(vec3(0.),1.-gl_FragColor.rgb)+.022*noise*sqrt(lightness);
+ }
+ if(visorSun.z>0.){
+  // The solar image supplies visibility inside the frame. Just beyond
+  // it test the eye in the same solar depth window as the wheel spray.
+  float seen=visorSun.w;
+  if(seen<0.)seen=solarImage();
+  else seen*=step(visorPoint.z,unpackRGBAToDepth(textureLod(visorDepth,visorPoint.xy,0.)));
+  vec2 scale=visorSun.z*vec2(pitch.y/pitch.x,1.);
+  float dist=length((uvFrame-visorSun.xy)*scale);
+  // Retain the broad scatter of the cover glass in angular units.
+  // Half power at a ray slope of 0.6, independent of field of view.
+  float veil=filmTone*.0026/(1.+dist*dist/.36);
+  float glint=.015*grazes((uvFrame-centre)*scale)*exp(-6.*dist);
+  gl_FragColor.rgb+=seen*(veil+glint)*vec3(1.,.96,.89);
  }
  #include <colorspace_fragment>
  // Uniform rounding dither with 0.4 code values RMS, stable over time.
@@ -400,6 +435,7 @@ export function sensor(renderer){
  const bytes=new Uint8Array(meter.width*meter.height*4)
  const frame={value:hdr.texture}
  const uniforms={frame,frameSeed:{value:0},shoulderRange:{value:0},pitch:{value:new T.Vector2()},sun:{value:new T.Vector3()},surfaceView:{value:false},
+  visorSun:{value:new T.Vector4()},visorDepth:{value:null},visorPoint:{value:new T.Vector3()},
   filmTone:{value:0},emulsion:{value:false},photo:{value:false},lensHood:{value:false},glare:{value:0},outside:{value:-1},centre:{value:new T.Vector2()},filmGain:{value:1},
   zMap:{value:hdr.depthTexture},planes:{value:new T.Vector2()},ao:{value:1},grain:{value:0},dof:{value:0},fxaa:{value:0},
   visor:{value:0},comfort:{value:0},gain:{value:6},knee:{value:1},eye:{value:1},bloom:{value:1},bracketed:{value:false},film:{value:false}}
@@ -469,7 +505,10 @@ export function sensor(renderer){
   const settings=renderer.xr.isPresenting?headset(graphics):graphics
   if(!still)average.reset()
   const back=still&&!warm&&average.aim(camera,x,y)
-  try{indirect(world,camera,settings,x,y,()=>renderer.render(world,camera),lighting,viewport?.eye,back?average.index:0)}
+  try{
+   indirect(world,camera,settings,x,y,()=>renderer.render(world,camera),lighting,viewport?.eye,back?average.index:0)
+   world.userData.airborne?.(renderer,camera,hdr,!!graphics?.tourVR)
+  }
   finally{if(back)back()}
   if(warm){
    renderer.setRenderTarget(null)
@@ -485,11 +524,26 @@ export function sensor(renderer){
   const projection=camera.projectionMatrix.elements
   uniforms.centre.value.set(.5-.5*projection[8],.5-.5*projection[9])
   uniforms.outside.value=-1
+  const visor=uniforms.visorSun.value
+  visor.z=0
+  uniforms.visorDepth.value=null
   sun.copy(light).transformDirection(camera.matrixWorldInverse)
   if(sun.z<0){
    sun.applyMatrix4(camera.projectionMatrix)
    const inside=Math.abs(sun.x)<1&&Math.abs(sun.y)<1
    const edge=Math.max(Math.abs(sun.x)-1,Math.abs(sun.y)-1)
+   const shadow=world.userData.visorShadow
+   if(uniforms.lensHood.value&&edge<.18){
+    if(inside)visor.set(.5+.5*sun.x,.5+.5*sun.y,2/projection[5],-1)
+    else if(shadow?.map&&world.userData.solarSight){
+     const p=uniforms.visorPoint.value.copy(camera.position).applyMatrix4(shadow.matrix)
+     p.z+=shadow.bias
+     if(p.x>0&&p.x<1&&p.y>0&&p.y<1&&p.z>0&&p.z<1){
+      uniforms.visorDepth.value=shadow.map.texture
+      visor.set(.5+.5*sun.x,.5+.5*sun.y,2/projection[5],1-T.MathUtils.smoothstep(edge,0,.18))
+     }
+    }
+   }
    if(print&&!uniforms.lensHood.value&&!inside&&edge<.22&&uniforms.glare.value>0)
     uniforms.outside.value=offscreenSun(world,camera,light)*(1-T.MathUtils.smoothstep(edge,0,.22))
    sun.set(.5+.5*sun.x,.5+.5*sun.y,inside||print&&!uniforms.lensHood.value&&edge<.22?2/projection[5]:0)

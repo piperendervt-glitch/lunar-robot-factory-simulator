@@ -7,7 +7,7 @@ import {SENSOR} from './exposure.mjs'
 import {bindScans,scanCeramic} from './scan-finish.mjs'
 import {scanLevel} from './scan-assets.mjs'
 import {moduleRows,solarBox} from './future-batches.mjs'
-import {printedSkin,printedFinish,pressureSeat,gateSeat,printEdge,chamber,plateWidth} from './future-print.mjs'
+import {printedSkin,printedFinish,pressureSeat,gateSeat,printEdge,chamber} from './future-print.mjs'
 import {storeCooling} from './future-processing.mjs'
 
 const {abs,ceil,cos,sin,PI,max,min}=Math
@@ -20,10 +20,12 @@ function facets(){
   uv.push(v[4]??x+.41*y-.35*z,v[5]??.89*y+.73*z-.4*x)
   joint.push(v[3]||0)
   if(v.length>10)folds.push(v[10],v[11],v[12],v[13])
-  else if(v[3]>=9)folds.push(0,0,0,v[7]??1)
+  else if(v[3]>=9)folds.push(v[8]??0,v[9]??0,v.length===10?1:0,v[7]??1)
   const dust=clamp(1-z/2.75)
   const a=tint*(1-.31*dust)
-  if(v[3]>=9)colors.push(a,a*.988,a*.973)
+  // Evaluate the dust line on the printed faces per fragment so
+  // its height does not break into triangles across the coarse mesh.
+  if(v[3]>=9)colors.push(tint,tint*.988,tint*.973)
   else colors.push(a,a*(.92+.05*dust),a*(.835+.09*dust))
  }
  function face(a,b,c,k,reverse=false){
@@ -59,7 +61,10 @@ function baked(map,scans){
   solarShader(sh)
   sh.uniforms.kiln={value:map}
   const vars='varying vec3 faceUV,lipNormal;varying float lipRise;\n'
-  sh.vertexShader=vars+'attribute float joint;attribute vec4 lipSlope;\n'+sh.vertexShader.replace('#include <begin_vertex>','$&\nfaceUV=vec3(uv,joint);lipNormal=normalMatrix*lipSlope.xyz;lipRise=lipSlope.w;')
+  sh.vertexShader=vars+'attribute float joint;attribute vec4 lipSlope;\n'+sh.vertexShader.replace('#include <begin_vertex>',`$&
+   faceUV=vec3(uv,joint);
+   lipNormal=joint<11.?lipSlope.xyz:normalMatrix*lipSlope.xyz;
+   lipRise=lipSlope.w;`)
   sh.fragmentShader=vars+'uniform sampler2D kiln;\n'+sh.fragmentShader.replace(
    '#include <color_fragment>',`$&
     float grit=texture2D(kiln,faceUV.xy*.83).r;
@@ -96,7 +101,9 @@ export function shellGeometry(p,fine=true,coarse=false){
   for(let i=1;i<heights.length;i++){
    const a=heights[i-1],span=heights[i]-a
    const N=ceil(span/(fine?.73:hall?1.04:2.2))
-   const M=ceil((cap?PI*r:l*2)/(fine?1.03:hall?1.45:2.6))
+   // The straight lining is invariant along the barrel. Preserve its
+   // curved section, and use long spans between the two end caps.
+   const M=hall&&!cap?8:ceil((cap?PI*r:l*2)/(fine?1.03:hall?1.45:2.6))
    for(let j=0;j<N;j++){
     const h=a+span*j/N,h1=a+span*(j+1)/N
     for(const side of [-1,1]){
@@ -159,9 +166,11 @@ export function shellGeometry(p,fine=true,coarse=false){
  return {skin:skin.geometry(),plates:plates.geometry(true),hot:building?hot.geometry():null,runs}
 }
 
-// Project one nominal diamond onto the centre of the image. Compare
-// distances so an eye inside the shell always sees the solid returns.
-export const plateRange=(p,pixelsPerRad,limit=6)=>plateWidth(p)*pixelsPerRad/limit
+// Keep the original parallax cutoffs. The hall's one-metre footing
+// still casts deep shadows and the junction lip is only 120 mm.
+// These footprints set geometry detail independently of print pitch.
+export const plateRange=(p,pixelsPerRad,limit=6)=>
+ (p.radius===23?5.2:p.hub?1.21:2.74)*pixelsPerRad/limit
 function distant(p,d,pixelsPerRad,coarse){
  return d>plateRange(p,pixelsPerRad)*(coarse?.96:1)
 }
@@ -195,7 +204,7 @@ export function shells(plan,kit){
   if(p===plan.hall){solarBox(skin);solarBox(plates)}
   o.add(skin,plates)
   if(p.store&&kit.mesh){
-   const cooler=kit.mesh(storeCooling,false)
+   const cooler=kit.mesh(()=>storeCooling(p),false)
    cooler.name='storeCooling'
    cooler.position.y=-p.length/2
    o.add(cooler)

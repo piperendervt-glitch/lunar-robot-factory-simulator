@@ -144,6 +144,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  site.clodAlbedo=(x,y)=>Math.abs(x-gradedApron.x)<gradedApron.halfWidth&&
   Math.abs(y-gradedApron.y)<gradedApron.halfLength?screenedAlbedo:.12
  const sun=new T.DirectionalLight(0xfffbf5,SENSOR)
+ scene.userData.visorShadow=sun.shadow
  const shine=new T.DirectionalLight(0x9fc2ff,SENSOR*.000119*s.earth)
  shine.position.set(...s.earthDir)
  scene.add(sun,sun.target,shine,sky.mesh)

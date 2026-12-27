@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {field,station} from '../src/future-field.mjs'
-import {terracePower} from '../src/future-solar.mjs'
+import {terracePower,solarJoists} from '../src/future-solar.mjs'
+import {solarSteps} from '../src/future-terraces.mjs'
 import {HEIGHT} from '../src/cargo-lander.mjs'
 import {plan as p,futureGround as ground} from '../src/future-plan.mjs'
 import {pack} from '../src/assemblies.mjs'
@@ -207,7 +208,20 @@ for(const axis of ['x','y']){
  assert.ok(envelope.min[axis]>=roof[axis]-span/2&&envelope.max[axis]<=roof[axis]+span/2)
 }
 const rows=new Set(),columns=new Set()
+// Check every vertex against the stepped volume used in the approach
+// horizon test, including the fixed joists packed with the retaining wall.
+const steps=solarSteps(roof)
+const checkStep=({x,y,z})=>assert.ok(steps.some(q=>
+ abs(x-q.x)<=q.width/2+.001&&abs(y-q.y)<=q.length/2+.001&&
+ z>=q.z-.001&&z<=q.z+q.height+.001),[x,y,z])
+const joists=pack(()=>solarJoists(roof)).attributes.position
+for(let j=0;j<joists.count;j++)checkStep(new T.Vector3().fromBufferAttribute(joists,j))
 for(let i=0;i<sheets.count;i++){
+ for(const item of [braces,sheets]){
+  item.getMatrixAt(i,matrix)
+  const pos=item.geometry.attributes.position
+  for(let j=0;j<pos.count;j++)checkStep(new T.Vector3().fromBufferAttribute(pos,j).applyMatrix4(matrix))
+ }
  sheets.getMatrixAt(i,matrix)
  const {position}=sheets.geometry.attributes
  const [a,b,c]=[0,1,2].map(j=>new T.Vector3().fromBufferAttribute(position,j).applyMatrix4(matrix))

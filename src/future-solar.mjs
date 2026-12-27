@@ -6,6 +6,7 @@ import {panels,wireCoverage} from './park-view.mjs'
 import {solarShader} from './shadows.mjs'
 import {lunarSky} from './future-sky.mjs'
 import {solarBox} from './future-batches.mjs'
+import {solarSteps,standHeight} from './future-terraces.mjs'
 
 export function solarSkin(){
  const m=new T.MeshStandardMaterial({side:T.DoubleSide,roughness:.11})
@@ -102,11 +103,31 @@ export function arrayBraces(level){
  }
 }
 
+// The short easterly stands sit on the slab. The other three groups
+// share transverse joists supporting the same prefabricated stands.
+export function solarJoists(p){
+ for(const q of solarSteps(p)){
+  const h=q.height-standHeight
+  if(h<=0)continue
+  for(let j=0;j<q.rows;j++){
+   const y=q.y+(j+.5-q.rows/2)*2.15
+   box(q.x,y,q.z+h-.09,q.width-.06,.43,.18,'858581')
+   if(j%2&&j<q.rows-1)continue
+   const dy=j===q.rows-1?0:2.15
+   for(const s of [-1,1]){
+    const x=q.x+s*(q.width/2-1.05)
+    box(x,y+dy*.5,q.z+h-.26,.24,dy+.43,.16,'525357')
+    box(x,y,q.z+(h-.34)*.5,.16,.18,h-.34,'7c8283')
+    rod([x,y,q.z+.09],[x-1.81*s,y,q.z+h-.19],.055,'575e60',5)
+   }
+  }
+ }
+}
 export function terracePower({terraceSolar:p,utc},kit){
  const root=new T.Group()
  root.name='roof-array'
  const bearing=Math.PI-lunarSky(utc).az,pitch=Math.PI*29/180,angle=pitch-Math.PI/2
- const height=p.height-.055-Math.sin(pitch)
+ const height=standHeight-.055-Math.sin(pitch),steps=solarSteps(p)
  const fixture=kit.mesh(()=>{
   group([0,0,height],bearing,()=>tilt([0,0,0],angle,()=>{
    for(const s of [-1,1]){
@@ -133,7 +154,8 @@ export function terracePower({terraceSolar:p,utc},kit){
  for(let i=0;i<n;i++){
   const x=p.x+((i%p.columns+.5)/p.columns-.5)*p.width
   const y=p.y+(Math.floor(i/p.columns)+.5-p.rows/2)*2.15
-  stand.setMatrixAt(i,m.makeTranslation(x,y,p.z))
+  const q=steps[Math.floor(i%p.columns/steps[0].columns)]
+  stand.setMatrixAt(i,m.makeTranslation(x,y,p.z+q.height-standHeight))
   glass.setMatrixAt(i,m.multiply(tiltFrame))
   glass.setColorAt(i,color.setScalar(.992+.004*Math.cos(i*14.67)))
  }

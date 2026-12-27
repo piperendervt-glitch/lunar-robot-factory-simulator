@@ -12,7 +12,8 @@ import {glazing} from './future-glazing.mjs'
 import {glass} from './future-glass.mjs'
 import {lintel,reflectedBeds,entranceSpill} from './future-spill.mjs'
 import {structuralFinish,profileEdges} from './future-cladding.mjs'
-import {crops,shapeLeaves,canopyShader} from './future-crops.mjs'
+import {crops,shapeLeaves,lampReadings} from './future-crops.mjs'
+import {growLight,cropField} from './future-grow-light.mjs'
 
 const {sin,cos,sqrt,hypot}=Math
 const {radius:r,span,height}=spec
@@ -29,7 +30,6 @@ function lattice(grid){
  lathe([[-.325,14.40],[.325,14.40],[.325,13.6],[-.325,13.6],[-.325,14.40]],rail,96)
  lathe([[.27,14.42],[.34,14.42],[.34,13.83]],enamel,96)
  lathe([[-.26,14.23],[-.26,14.48],[-.18,14.48]],dark,96)
- C(0,0,-.16,13.68,.26,'594e3e',64)
 }
 // Parallel guide bows carry nested thermal shields. Park them on the
 // outer quadrant, clear of the central light well. The radius of each
@@ -130,24 +130,6 @@ function connections({domes,terraces},ground){
  for(let i=0;i<9;i++)B(b.x+1.87,head,foot+.4+i*.63,.27,1.32,.11,alloy)
 }
 
-function growLight(sh){
- canopyShader(sh)
- solarShader(sh)
- // Two strips equidistant about the centre of a bed. The inclined
- // rays carry half the horizontal illuminance each, hence the division
- // by their vertical cosine before projecting onto an individual leaf.
- sh.fragmentShader=sh.fragmentShader
-  .replace('if(receiveShadow)directLight.color*=solarVisibility();',
-    '$&\ndirectLight.color*='+spec.glassTransmission+';')
-  .replace('#include <lights_fragment_maps>',`$&
-   vec3 nBed=geometryNormal*mat3(viewMatrix);
-   // Sample along the strip too. A thin leaf transmits 55% as much
-   // light as its lit side reflects. Trays and supports are opaque.
-   vec4 rays=nBed.z+vec4(.6,.6,-.6,-.6)*nBed.y+vec4(.65,-.65,.65,-.65)*nBed.x;
-   vec4 litSide=max(rays,0.)+step(.25,leaflet.z)*.55*max(-rays,0.);
-   float rowCos=.25*dot(litSide,cropAccess.xxyy);
-   irradiance+=vec3(${spec.tint.map(x=>x.toFixed(3)).join(',')})*rowCos*${(SENSOR*spec.bedLux/136000).toFixed(5)};`)
-}
 export function growingHouses(plan,kit){
  const {domes}=plan,grid=glazing(),root=new T.Group()
  root.name='glasshouses'
@@ -187,30 +169,43 @@ export function growingHouses(plan,kit){
     }
    }`)
  }
- const beds=kit.mesh(()=>each(i=>crops(i,false)),false)
- shapeLeaves(beds.geometry)
- const near=beds.geometry,far=kit.mesh(()=>each(i=>crops(i,false,true)),false).geometry
+ // The interior deck sits 25 mm above grade. It receives the same
+ // per-pixel direct and reflected light as the trays and their legs.
+ const planting=distant=>kit.mesh(()=>each(i=>{
+  crops(i,false,distant)
+  C(0,0,-.11,13.68,.27,'594e3e',64)
+ }),false)
+ const beds=solarBox(planting(false))
+ const near=beds.geometry,far=planting(true).geometry
+ shapeLeaves(near)
  shapeLeaves(far)
+ // The closed airlock sees no plants. Build their static light map
+ // with the exterior programs, once for all qualities and both eyes.
+ let field
+ const distantBeds={value:false}
  // Both houses share one draw. Keep the detailed leaves when either
  // rim is near the viewer, with 2 m hysteresis for head movement.
  root.userData.update=eye=>{
   const range=span+(beds.geometry===near?42:40)
   beds.geometry=domes.some(d=>(eye.x-d.x)**2+(eye.y-d.y)**2<=range*range)?near:far
+  distantBeds.value=beds.geometry===far
  }
  beds.name='cultivation'
  beds.material=new T.MeshStandardMaterial({vertexColors:true,roughness:.8,side:T.DoubleSide})
- beds.material.onBeforeCompile=growLight
- beds.castShadow=false
+ beds.material.onBeforeCompile=sh=>growLight(sh,field??=cropField(near,domes),domes,distantBeds)
+ beds.castShadow=beds.receiveShadow=true
  const lamps=kit.mesh(()=>each(i=>{crops(i,true);vestibule(i,true)}),false)
- const tint=lamps.geometry.attributes.color
- for(let i=0;i<tint.count;i++)if(tint.getZ(i)<.99){
-  const factor=spec.outdoorCd/spec.lampCd
+ const tint=lamps.geometry.attributes.color,readings=lampReadings()
+ // Two rectangular faces (12 vertices) per strip, in lampLines order.
+ let white=0
+ for(let i=0;i<tint.count;i++){
+  const factor=tint.getZ(i)<.99?spec.outdoorCd:readings[Math.floor(white++/12)%readings.length][0]
   tint.setXYZ(i,tint.getX(i)*factor,tint.getY(i)*factor,tint.getZ(i)*factor)
  }
  lamps.name='horticultural-lighting'
  lamps.castShadow=lamps.receiveShadow=false
  lamps.material=new T.MeshBasicMaterial({vertexColors:true,
-  color:new T.Color(...spec.tint).multiplyScalar(SENSOR*spec.lampCd/136000)})
+  color:new T.Color(...spec.tint).multiplyScalar(SENSOR/136000)})
  const keeper=suitModel({far:true,person:3})
  soilSuit(keeper,.21)
  const {x,y}=domes[0]

@@ -19,6 +19,18 @@ for(const {x,y,z,h} of first){
  assert.ok(h>=6&&h<=8)
 }
 const {root}=terraceBuildings(plan,kit)
+// Check the actual hoists, pipe trays and roof equipment above the
+// box outlines. A single upright can mask the lower half of the lander.
+const stopped=suspension(plan.length,false)
+const eyePoint=localFrame(stopped)(...seatedEye(plan.car,stopped,2))
+const rear=new T.Vector3().copy(eyePoint)
+for(const aim of [plan.pads[plan.lander.pad],plan.lander]){
+ for(const rise of [0,1,2.5,5,8,10,13]){
+  const direction=new T.Vector3(aim.x,aim.y,aim.z+rise).sub(rear)
+  const ray=new T.Raycaster(rear,direction.clone().normalize(),0,direction.length())
+  assert.equal(ray.intersectObject(root).length,0,`landing approach at ${aim.x}, ${rise} m`)
+ }
+}
 // Include all the projections in front of the surveyed footprints,
 // in particular the two service rings that hug the south cap.
 const columns=new Map(),pt=new T.Vector3(),instance=new T.Matrix4()

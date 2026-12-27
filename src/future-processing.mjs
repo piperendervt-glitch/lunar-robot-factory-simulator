@@ -2,6 +2,7 @@
 // SI coordinates relative to the service face of each process block.
 import {box as B,cyl as C,group,rod as R,lathe,along,tilt} from './mesh.mjs'
 import {beam,both,ring} from './heavy-geometry.mjs'
+import {drain} from './future-bond.mjs'
 const steel='989491',iron='46494a',lag='a3acb8',frost='b9b8b3',oxide='824823'
 export function panels(plan){
  const locate=(x,name,w,h,z,depth)=>{
@@ -84,10 +85,13 @@ function water(){
  R([-9,-3.65,5.42],[9,-3.65,5.42],.54,lag,10)
  for(const x of [-5,2])valve(x,-3.65,5.42,.52)
 }
-// One cold-room exchanger. Only the mounting feet and two short feeds
-// enter the fired backing. The flat cassette clears even the outermost
+// One cold-room exchanger. The mounting feet, ground connections and
+// two short feeds enter the fired backing. The cassette clears the
 // 2.70 m printed rib. Its seven leaves radiate from both faces.
-export function storeCooling(){
+export function storeCooling(depot){
+ group([0,5.64,0],Math.PI/2,()=>drain(depot))
+ R([2.79,5.64,2.5],[2.79,14.39,2.5],.032,steel,6)
+ for(let y=7.12;y<14;y+=1.48)B(2.56,y,2.5,.58,.116,.14,iron)
  group([2.83,21.17,1.56],Math.PI/2,()=>{
   B(0,0,0,12.84,.105,2.57,'aaa99f')
   for(const s of both){

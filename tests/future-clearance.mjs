@@ -28,6 +28,17 @@ boxes('factory',[p.factory])
 boxes('terrace',p.terraces)
 boxes('gantry',p.terraceCranes)
 boxes('solar', [p.terraceSolar])
+const feed=item('roadside supply',p.feed)
+for(const [i,q] of p.feed.entries()){
+ add(feed,q,.36,.75,q.h-q.z+.9)
+ if(!i)continue
+ const a=p.feed[i-1],x=(a.x+q.x)/2,z=min(a.z,q.z)
+ add(feed,{x,y:q.y,z},(q.x-a.x)/2,.62,max(a.h,q.h)-z+.36)
+ for(let k=0;k<=16;k++)for(const dy of [-.54,0,.54]){
+  const f=k/16,bed=futureGround(a.x+f*(q.x-a.x),q.y+dy)
+  assert.ok(a.h+f*(q.h-a.h)-bed>.2)
+ }
+}
 boxes('tank row',p.terraceTanks)
 boxes('dish',p.terraceDishes)
 for(const [i,q] of p.terraceRacks.entries()){

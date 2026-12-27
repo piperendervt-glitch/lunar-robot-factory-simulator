@@ -1,21 +1,12 @@
 // Raised hydroponic trays, stepped down towards the spring of the cap.
 // The central 1.1 m service lane runs from the entrance to the far rim.
 import {box,cyl,rod,sheet,lathe,group} from './mesh.mjs'
-import {domeSpec} from './future-dome-spec.mjs'
+import {domeSpec,rows,width,aisle,utilisation,growthLux} from './future-dome-spec.mjs'
 import {Uint8BufferAttribute} from 'three'
 
 const {sin,cos,PI,min,max,sqrt}=Math
-const {bedArea,radius,height:cap,lampLength,lampWidth}=domeSpec
-const signs=[-1,1],width=2.1,aisle=.55
-const rows=[
- // End of each riser, height of medium, crop. One quadrant in metres.
- [[4.35,1.43,'tree'],[7.8,1.03,'vine'],[10.25,.64,'grain'],[12.45,.31,'leaf']],
- [[4.35,1.22,'vine'],[7.15,.95,'grain'],[9.35,.64,'leaf'],[11.65,.31,'leaf']],
- [[5.1,.9,'leaf'],[7.85,.63,'grain'],[10.5,.31,'leaf']],
- [[5.1,.65,'grain'],[8.55,.31,'leaf']]
-]
-const covered=rows.reduce((sum,row)=>sum+row.at(-1)[0]-aisle,0)
-rows.push([[aisle+bedArea/(4*width)-covered,.31,'leaf']])
+const {radius,height:cap,lampLength,lampWidth}=domeSpec
+const signs=[-1,1]
 const lift={tree:3.85,vine:2.61,grain:1.99,leaf:1.48}
 function stripHeight(z,kind,y,right){
  return min(z+lift[kind],sqrt((radius-.38)**2-y*y-right*right)+cap-radius)
@@ -34,6 +25,17 @@ export function lampLines(){
   }
  }
  return lines
+}
+// Lambertian luminance of each pair of sloping diffusers, and the
+// design illuminance of its tray. The paired faces together are 6 cm.
+export function lampReadings(){
+ const lines=lampLines()
+ let k=0
+ return rows.flatMap(row=>row.map(([end,z,kind],i)=>{
+  const [a,b]=lines[k++],lux=growthLux(kind)
+  const area=width*(end-(i?row[i-1][0]:aisle))
+  return [lux*area/(utilisation*PI*(b-a)*lampWidth),lux]
+ }))
 }
 // Footprints of the plants as seen from above the growing racks.
 export function cropRows(){
@@ -220,25 +222,16 @@ export function crops(index,lit,distant=false){
  }
 }
 
-// The tray lamps illuminate the foliage from opposite sides. Store the
-// first leaf seen from each direction at 85 mm pitch. This is a static
-// vertex estimate shared by both eyes, independent of the solar map.
+// Shape the blade normals and attach leaf coordinates for the cut-outs.
+// Shadows are evaluated on surfaces, independently of vertex placement.
 export function shapeLeaves(g){
  const {position:p,normal:n,color:c}=g.attributes
- if(!g.boundingBox)g.computeBoundingBox()
- const {min:lo,max:hi}=g.boundingBox,pitch=.085
- const w=Math.ceil((hi.x-lo.x)/pitch)+4,h=Math.ceil((hi.y-lo.y+.6*(hi.z-lo.z))/pitch)+4
- const projected=sign=>(i=>1+Math.floor((p.getX(i)-lo.x)/pitch)+w*
-  (1+Math.floor((p.getY(i)-lo.y+.6*(sign>0?hi.z-p.getZ(i):p.getZ(i)-lo.z))/pitch)))
- const lit=new Uint8BufferAttribute(new Uint8Array(2*p.count),2,true)
  const blade=new Uint8BufferAttribute(new Uint8Array(3*p.count),3,true)
- const leaf=[]
  const old=(118/255)**2.17,straw=(120/255)**2.17
  for(let i=0;i<p.count;i+=3){
   const red=c.getX(i),green=c.getY(i),blue=c.getZ(i)
   if(!(green>red*1.45&&green>blue*1.45&&red<.06)&&
     Math.abs(red-old)>.0001&&Math.abs(red-straw)>.0001)continue
-  leaf.push(i,i+1,i+2,i+3,i+4,i+5)
   const x=(p.getX(i)+p.getX(i+2))/2
   const y=(p.getY(i)+p.getY(i+2))/2
   const z=(p.getZ(i)+p.getZ(i+2))/2
@@ -252,31 +245,12 @@ export function shapeLeaves(g){
   }
   i+=3
  }
- const depth=new Float32Array(w*h)
- const shell=(parseInt(hood.slice(0,2),16)/255)**2.17
- for(const sign of signs){
-  const cell=projected(sign)
-  depth.fill(-Infinity)
-  for(const i of leaf){
-   const k=cell(i)
-   depth[k]=max(depth[k],p.getZ(i))
-  }
-  for(let i=0;i<p.count;i++){
-   // Only the canopy and racks are underneath the diffusers. Keep
-   // sunlight and bounced light on the back of each reflector.
-   if(Math.abs(c.getX(i)-shell)<.000001)continue
-   const k=cell(i),z=p.getZ(i)+.11
-   const hits=(depth[k]>z)*2+(depth[k-1]>z)+(depth[k+1]>z)+(depth[k-w]>z)+(depth[k+w]>z)
-   lit.array[2*i+(sign>0?0:1)]=Math.round(255*(1-hits/6))
-  }
- }
- g.setAttribute('canopy',lit)
  g.setAttribute('bladeST',blade)
 }
 export function canopyShader(sh){
- const link='varying vec2 cropAccess;varying vec3 leaflet;\n'
- sh.vertexShader='attribute vec2 canopy;attribute vec3 bladeST;\n'+link+sh.vertexShader
-  .replace('#include <begin_vertex>','$&\ncropAccess=canopy;leaflet=bladeST;')
+ const link='varying vec3 leaflet;\n'
+ sh.vertexShader='attribute vec3 bladeST;\n'+link+sh.vertexShader
+  .replace('#include <begin_vertex>','$&\nleaflet=bladeST;')
  sh.fragmentShader=link+sh.fragmentShader.replace('#include <color_fragment>',`$&
   float fold=0.;
   if(leaflet.z>.25){

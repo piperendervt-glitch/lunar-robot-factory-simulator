@@ -4,10 +4,11 @@ import assert from 'node:assert/strict'
 import {plan as p,rideAt,futureGround} from '../src/future-plan.mjs'
 import {suspension,localFrame} from '../src/future-suspension.mjs'
 import {seatedEye} from '../src/future-car.mjs'
+import {solarSteps} from '../src/future-terraces.mjs'
 const {atan,cos,hypot,max,sin,tan,PI}=Math
 const az=cos(100*PI/180),limit=.5*PI/180
 const objects=[...p.terraces,...p.galleries,...p.terraceCranes,p.terraceTower,
- ...p.terraceDishes,p.terraceSolar,...p.terraceTanks,...p.terraceRacks]
+ ...p.terraceDishes,...solarSteps(p.terraceSolar),...p.terraceTanks,...p.terraceRacks]
 const top=[]
 for(const q of objects){
  const z=q.z+q.height+(q.extra||0)
@@ -17,6 +18,11 @@ for(const q of objects){
   if(q.hangar)top.push({x:q.x+Math.sign(x-q.x)*(q.width/2+2),y:south-10,z,q})
   if(q.tier===2&&q.height>=35)top.push({x,y:south-8.5,z:z-12,q})
  }
+}
+// Four-metre spans including both valve actuators. Check the shoulder
+// over the same route interval and viewing angles as the rooftops.
+for(const q of p.feed)for(const dy of [-.75,.75]){
+ for(const dx of [-.36,.36])top.push({x:q.x+dx,y:q.y+dy,z:q.h+(q.valve?.9:.36),q,feed:true})
 }
 let checked=0,largest=-Infinity,where
 function test(eye,s){
@@ -36,6 +42,7 @@ function test(eye,s){
    if(horizon>=slope)break
   }
   const up=angle-atan(horizon)
+  if(point.feed&&a*dx+b*dy>=cos(PI/6)*d)assert.ok(up<0)
   if(up>largest){largest=up;where={s,eye,point}}
  }
 }

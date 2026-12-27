@@ -2,7 +2,7 @@ import * as T from 'three'
 import {reflectedBeds} from './future-spill.mjs'
 import {SENSOR} from './exposure.mjs'
 import {solarShader} from './shadows.mjs'
-import {lampLines,cropRows} from './future-crops.mjs'
+import {lampLines,cropRows,lampReadings} from './future-crops.mjs'
 import {domeSpec as spec} from './future-dome-spec.mjs'
 
 // Six uncoated vacuum/glass interfaces, index 1.5. Multiple incoherent
@@ -24,7 +24,7 @@ const fresnel=`
 function inner(g){
  const lines=lampLines().map(line=>new T.Vector4(...line))
  const m=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.BackSide,
-  uniforms:{lines:{value:lines},tops:{value:cropRows().map(q=>new T.Vector4(...q))}},
+  uniforms:{lines:{value:lines},level:{value:lampReadings().map(q=>new T.Vector2(...q))},tops:{value:cropRows().map(q=>new T.Vector4(...q))}},
   vertexShader:`
    attribute vec3 chamberP;
    varying vec3 panel,look;
@@ -35,6 +35,7 @@ function inner(g){
    }`,
   fragmentShader:`
    varying vec3 panel,look;
+   uniform vec2 level[${lines.length}];
    uniform vec4 lines[${lines.length}],tops[${lines.length}];
    ${fresnel}
    void main(){
@@ -49,7 +50,7 @@ function inner(g){
     // the plane perpendicular to the reflected sightline.
     float width=${(.5*spec.lampWidth).toFixed(4)}*
       (max(0.,.8660254*ray.z+.5*ray.y)+max(0.,.8660254*ray.z-.5*ray.y));
-    float bed=0.;
+    float bed=0.,cd=0.;
     for(int i=0;i<${lines.length};i++){
      // A downward reflection can see the illuminated canopy. Test
      // the footprint and height of each tread, leaving the aisles dark.
@@ -64,7 +65,7 @@ function inner(g){
       vec2 f=abs(fract(pitch)-.5);
       float fill=1.-smoothstep(.31,.49,max(f.x,f.y));
       float cover=mix(fill,.64,smoothstep(.08,.31,reach*spread));
-      bed=max(bed,cover*smoothstep(-.16,.16,boundary));
+      bed=max(bed,level[i].y*cover*smoothstep(-.16,.16,boundary));
      }
      vec4 light=lines[i];
      for(int k=-1;k<=1;k+=2){
@@ -76,12 +77,12 @@ function inner(g){
       float end=smoothstep(-footprint,footprint,min(x-light.x,light.y-x));
       float cover=smoothstep(-footprint,footprint,crossTrack+.5*width)
                  -smoothstep(-footprint,footprint,crossTrack-.5*width);
-      hit=max(hit,end*cover);
+      if(end*cover>hit){hit=end*cover;cd=level[i].x;}
      }
     }
-    vec3 lamp=vec3(${spec.tint.join(',')})*${(SENSOR*spec.lampCd/136000).toFixed(6)};
-    vec3 leaves=vec3(.052,.127,.049)*${(SENSOR*spec.bedLux/(Math.PI*136000)).toFixed(6)};
-    gl_FragColor=vec4(mix(leaves*bed,lamp,hit)*(rt.x/(1.-rt.y)),1.-rt.y);
+    vec3 lamp=vec3(${spec.tint.join(',')})*${(SENSOR/136000).toFixed(6)};
+    vec3 leaves=vec3(.052,.127,.049)*${(SENSOR*spec.reflectedLeafShare/(Math.PI*136000)).toFixed(9)};
+    gl_FragColor=vec4(mix(leaves*bed,lamp*cd,hit)*(rt.x/(1.-rt.y)),1.-rt.y);
    }`})
  const back=new T.Mesh(g,m)
  back.name='inner-glazing'

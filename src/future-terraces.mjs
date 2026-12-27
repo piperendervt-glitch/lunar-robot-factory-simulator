@@ -39,8 +39,8 @@ const terraces=[
  row(1,545,-2083,-196,2,12,7),
  row(1,569,-2090,-195,2,8,7,2),
  row(1,598,-2097,-194,3,13,7),
- row(1,664,-2099,-195,4,14,7,0),
- row(1,700,-2096,-198,4,14,7,0),
+ row(1,664,-2099,-195,4,14,7,4.8),
+ row(1,700,-2096,-198,4,14,7,3.4),
 
  row(2,312,-1958,-205,5,27,50,6),
  row(2,360,-1951,-200,5,26,50,6),
@@ -80,6 +80,14 @@ function yard(x,y,z,width,length,height){
 function rack(west,east,y,top,height,panels){
  return {x:(west+east)/2,y,z:top-height,width:east-west,length:3,height,panels}
 }
+// Step the backing down towards the low eastern sun. Each bent
+// carries five columns, on the existing 42 x 13 m flat footing.
+export const standHeight=2.15
+export function solarSteps(q){
+ const rises=[q.height,4.95,3.64,standHeight],width=q.width/rises.length
+ return rises.map((height,i)=>({...q,height,width,columns:q.columns/rises.length,
+  x:q.x-q.width/2+(i+.5)*width}))
+}
 // West workshops, and the inspection rail over each adjoining
 // airlock. Coordinates refer to the centre of the first diffuser.
 export function serviceRows(plan){
@@ -105,20 +113,20 @@ export const terraceSite={
  liquefier:{x:west.a.x,y:west.a.y+1,z:west.deck+3.4,width:16,length:16,height:29},
  terraceDishes:[{x:694,y:-2091,z:-194,width:10,length:10,height:8.5},
   {x:717,y:-2047.7,z:-192.5,width:8,length:8,height:8.7}],
- terraceSolar:{x:746,y:-2082.5,z:-195.1,width:42,length:13,height:1.5,rows:6,columns:20},
+ terraceSolar:{x:746,y:-2082.5,z:-195.1,width:42,length:13,height:6.36,rows:6,columns:20},
  terraceTanks:[
   yard(669.5,-2050,-189.5,11,7,9),
   yard(717,-2061,-193,15,6.5,8.4),
   yard(751,-2060,-194,15,7,4.8)
  ],
  terraceRacks:[
-  rack(664,690,-2028,-177.9,1.95,false),
-  rack(665,675,-2063,-182.6,4.2,true),
-  rack(683,691,-2060,-184,3.6,false),
-  rack(709,725,-2030,-183.5,4.8,true),
-  rack(709,725,-2054,-186.2,3.2,false),
-  rack(746,757,-2051,-188.7,3.4,true),
-  rack(743,759,-2027,-187,3.35,false)
+  rack(664,690,-2080,-180.68,3.8,false),
+  rack(665,675,-2063,-177,4.2,true),
+  rack(683,691,-2060,-178.6,3.6,false),
+  rack(687,703,-2076.5,-182.1,4.8,true),
+  rack(709,725,-2054,-182.8,3.2,false),
+  rack(744,757,-2051,-187.1,3.4,true),
+  rack(595,609,-2070,-173.4,4.35,false)
  ],
  // Keep the west crane below the ray to the centre of the apron.
  terraceCranes:[{x:557,y:-2065,z:-192,width:24,length:8.8,height:9.6},

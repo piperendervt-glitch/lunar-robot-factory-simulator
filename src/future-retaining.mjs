@@ -6,7 +6,7 @@ import {solarBox} from './future-batches.mjs'
 import {processing} from './future-processing.mjs'
 import {skyline} from './future-skyline.mjs'
 import {SENSOR} from './exposure.mjs'
-import {terracePower} from './future-solar.mjs'
+import {terracePower,solarJoists} from './future-solar.mjs'
 import {facades} from './future-facade.mjs'
 import {hangars,loadingBay} from './future-hangars.mjs'
 import {solarShader} from './shadows.mjs'
@@ -351,6 +351,7 @@ function structure(plan,cells){
  inspectionRails(plan,false)
  processing(plan)
  laneLights(plan,false)
+ solarJoists(plan.terraceSolar)
  for(const q of plan.terraces){
   const {x,y,z,width:w,length:d,height:h,tier}=q
   const a=front(q),roof=z+h
@@ -472,6 +473,9 @@ function fittings(root,kit,cells){
    if(panel>.68&&q.extra>=4)stands.push([x,y+5,z+h,q.extra/8.3])
    else if(k>.52&&q.extra>=3)tanks.push([x,y+4,z+h,q.extra/5])
   }
+  // The east garage returns its services directly to the tall bridge
+  // behind it. End the roof tray at the tank pair by the solar array.
+  if(q.tier===1&&(q.x===676||q.x===712&&x>712))continue
   if(q.extra>=3.15)trays.push([x,y+.54,z+h])
   else if(q.extra>=1.9&&q.tier===1)trays.push([x,y+.54,z+h,.6])
  }

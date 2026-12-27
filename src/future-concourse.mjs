@@ -55,6 +55,28 @@ function barrel(link,fine,lit){
  },[0,0,1])
 }
 function legs(plan){
+ // The insulated feed and smaller return lie in saddles on the
+ // existing grade. Both lines turn underground before the roads.
+ for(const [i,{x,y,z,h,valve}] of plan.feed.entries()){
+  B(x,y,z+.045,.72,1.49,.38,dark)
+  B(x,y,(z+h)/2,.29,1.17,h-z-.18,steel)
+  B(x,y,h-.204,.51,1.41,.14,'686360')
+  for(const s of both){
+   const u=y+s*.32,r=s<0?.147:.223,v=h+(r-.145)
+   const tone=s<0?'76736b':'b4aea1'
+   if(i){
+    const prev=plan.feed[i-1]
+    R([prev.x,u,prev.h+r-.145],[x,u,v],r,tone,8)
+   }
+   if(i%2===0||valve)R([x-.101,u,v],[x+.101,u,v],r+.053,dark,8)
+   if(!i||i===plan.feed.length-1)R([x,u,v],[x,u,z-.12],r,tone,8)
+   if(!valve)continue
+   R([x-.31,u,v],[x+.31,u,v],r+.069,'7b4525',8)
+   C(x,u,v+.317,.113,.51,steel,7)
+   B(x,u,v+.61,.39,.37,.29,dark)
+   B(x,u,v+.79,.36,.36,.062,'bf8438')
+  }
+ }
  for(const q of plan.supports){
   const h=q.z-q.base-1.34
   if(h<.05)continue
