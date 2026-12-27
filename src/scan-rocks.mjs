@@ -4,6 +4,7 @@ import samples from './scan/rocks.json' with {type:'json'}
 import {scanFiles,decodeScan,scanTexture,uploadScan} from './scan-assets.mjs'
 import {lunar} from './regolith.mjs'
 import {solarShader} from './shadows.mjs'
+import {wearerReceiver} from './wearer-shadow.mjs'
 import {localLight} from './photo-light.mjs'
 
 const up=new T.Vector3(0,0,1)
@@ -94,6 +95,7 @@ function rockMaterial(sample,relief,sun){
        *(.84+.16*smoothstep(.0,.16,vStoneLevel)+.23*sand.a);
     stoneDust=.65+.32*deposit;`)
   solarShader(sh)
+  wearerReceiver(sh)
   localLight(sh,m)
  }
  return m

@@ -3,6 +3,7 @@
 import * as T from 'three'
 import {lunar} from './regolith.mjs'
 import {solarShader} from './shadows.mjs'
+import {wearerReceiver} from './wearer-shadow.mjs'
 import {model} from './assemblies.mjs'
 import {withDetail} from './mesh.mjs'
 import {cameras} from './projection.mjs'
@@ -186,6 +187,7 @@ function paintMaterial(glow,enable,sets,key,clip,finish,tune){
    .replace('#include <emissivemap_fragment>','$&\ntotalEmissiveRadiance+=vColor.rgb*vSurf.z*uGlow*(1.-coating);')
   finish?.compile(sh,sets[0]?.slot)
   solarShader(sh)
+  if(key!=='tour-metal'&&key!=='specimen')wearerReceiver(sh)
   localLight(sh,material)
   workLight?.compile(sh)
   // Only the common metal can also carry the heavy machinery flag.

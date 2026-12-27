@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {extendGrit,wearShader} from './suit-wear.mjs'
 import {solarShader} from './shadows.mjs'
+import {wearerReceiver} from './wearer-shadow.mjs'
 import {rayDeclarations} from './ray-light.mjs'
 import {localLight} from './photo-light.mjs'
 import {lunar} from './regolith.mjs'
@@ -626,6 +627,7 @@ function material(clear,raised,optical,film){
   sh.fragmentShader='uniform sampler2D pressMap,pressDepth; uniform float pressedReady;\n'+sh.fragmentShader
   wearShader(sh,clear&&!film,laminate)
   solarShader(sh)
+  if(raised)wearerReceiver(sh,true)
   if(laminate){
    // At full daylight the foil replaces the entire environment term
    // with the two probes. Skip the redundant cube-map lookup in both eyes.

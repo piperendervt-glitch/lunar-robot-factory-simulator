@@ -2,6 +2,7 @@ import {parkFootprint} from './park-space.mjs'
 import * as T from 'three'
 import {lunar} from './regolith.mjs'
 import {solarShader} from './shadows.mjs'
+import {wearerReceiver} from './wearer-shadow.mjs'
 import {localLight,photoFlag} from './photo-light.mjs'
 import {onDeck} from './building-space.mjs'
 import {townBlocked} from './town-space.mjs'
@@ -360,7 +361,7 @@ function material(relief,sunlight,layers){
     diffuseColor.rgb*=1.+chips*(.6*(lump.w-.5*(1.-smoothstep(.006,.02,stoneStep)))
      +.49*(coarse.w-.5*(1.-smoothstep(.002,.007,stoneStep)))+.42*(grain.w-.5*(1.-smoothstep(.0007,.0025,stoneStep))));`)
   if(m.defines.TRAIL_STONES)sh.fragmentShader=fractureLight(sh.fragmentShader)
-  solarShader(sh,true);localLight(sh,m)
+  solarShader(sh,true);wearerReceiver(sh);localLight(sh,m)
  }
  m.customProgramCacheKey=()=>'loose stones'
  return m
