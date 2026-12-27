@@ -3,6 +3,7 @@ import {plan,rideAt} from './future-plan.mjs'
 import {EXCAVATOR,rolling} from './heavy.mjs'
 import {suspension,localFrame} from './future-suspension.mjs'
 import {seatedEye} from './future-car.mjs'
+import {riderMotion} from './future-rider-motion.mjs'
 
 export const speed=15/3.6
 export const convoyLead=110
@@ -74,12 +75,16 @@ function convoyMember(home,i,elapsed){
  p.pitch=Math.atan((rideAt(s+EXCAVATOR.axle,ramp).z-rideAt(s-EXCAVATOR.axle,ramp).z)/(2*EXCAVATOR.axle))
  return p
 }
-export function traffic(t){
+export function leadPosition(t){
  const start=plan.cars[1].s,leadTime=t-(start-18)/speed
  const q=travel(leadTime)+start
  const distance=length()+18
  const braking=distance-2*speed
- const s=q<braking?q:distance-2*speed*clamp(1-(q-braking)/(4*speed))**2
+ return q<braking?q:distance-2*speed*clamp(1-(q-braking)/(4*speed))**2
+}
+export function traffic(t){
+ const start=plan.cars[1].s,leadTime=t-(start-18)/speed,distance=length()+18
+ const s=leadPosition(t)
  const lead=suspension(s)
  lead.metres=s-start
  lead.v=s<=start||s>=distance?0:Math.min(1,leadTime/4,Math.sqrt((distance-s)/(2*speed)))*speed
@@ -114,6 +119,8 @@ export function emitters({lead,heavy,car},spec){
  pair(car,'car',...spec.wheels.at(-1))
  return out
 }
+const occupants=riderMotion(travel,rideDuration())
+const outriders=riderMotion(leadPosition,rideDuration(),(plan.cars[1].s-18)/speed,true)
 export function rideState(spec,mark=1){
  let clock=mark===1?0:9,start=mark===1?null:clock-(mark===4?rideDuration():2+atMark(mark)/speed)
  let seated=mark!==1
@@ -125,6 +132,9 @@ export function rideState(spec,mark=1){
   const seat=i=>Object.values(at(...seatedEye(spec,p,i)))
   Object.assign(frame,traffic(t),{time:clock,elapsed:t,door:ease((clock-2)/5),car:p,driver:seat(0),rear:seat(2),
    seated,stopped:t>=rideDuration()})
+  const motionTime=t||Math.min(0,clock-7.5)
+  p.crew=occupants(motionTime)
+  frame.lead.crew=outriders(motionTime)
   frame.dust=emitters(frame,spec)
   return frame
  }

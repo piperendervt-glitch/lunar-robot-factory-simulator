@@ -1,73 +1,10 @@
 import * as T from 'three'
-import {MOON,SUN_RADIUS} from './physics.mjs'
-import {speed} from './future-ride.mjs'
 import {grainShadow,grainShadows} from './grain-shadow.mjs'
+import {launchGLSL} from './future-grain-launch.mjs'
 
-// One point is a small bundle of ballistic traces. Four widths share
-// identical centres in each layer so a change of range cannot rearrange
-// the grains. Mip levels integrate the traces into an unresolved wisp.
-export const strands=9,patterns=12
-export function grainTraces(){
- const width=64,pixels=width*width,bytes=new Uint8Array(pixels*patterns*4)
- const mass=Math.PI/(12*Math.sqrt(3.2))
- let seed=42173
- const rand=()=>((seed=Math.imul(seed,1664525)+1013904223)>>>0)/4294967296
- const work=new Float32Array(pixels*4)
- for(let i=0;i<patterns;i++){
-  work.fill(0)
-  for(let j=0;j<strands;j++){
-   // Leave clear gaps between long traces. At the smallest footprint
-   // the faintest trails merge first, preserving a few resolved lines.
-   const x=.076+.848*(j+.16+.68*rand())/strands
-   const length=.35+.36*rand(),y=.5+(.86-length)*(rand()-.5)
-   const tilt=.09*(rand()-.5),weight=rand(),taper=.88+.27*rand()
-   for(let row=1;row<width-1;row++){
-    const d=(row+.5)/width-y,t=d/length+.5
-    if(t<=0||t>=1)continue
-    const ramp=Math.min(t*4,(1-t)*8,1)*(.67+.33*rand())
-    const centre=x+tilt*d
-    for(let k=0;k<4;k++){
-     // Triangular cross sections, about one pixel at half maximum
-     // before reconstruction. Reduce the width before mip filtering.
-     const radius=width*taper*(.75+.42*t+.045*k)/(8<<k),a=centre*width-.5
-     const density=ramp*(.025+.046*k+weight**(4-k))
-     const end=Math.min(width-2,a+radius)
-     for(let col=Math.max(1,Math.ceil(a-radius));col<=end;col++)
-      work[(row*width+col)*4+k]+=density*(1-Math.abs(col-a)/radius)
-    }
-   }
-  }
-  // Hold the old integrated area, not its central opacity. The buffer
-  // encodes up to four times unit density for narrow bright streaks.
-  for(let k=0;k<4;k++){
-   let sum=0
-   for(let j=k;j<work.length;j+=4)sum+=work[j]
-   let scale=255*mass*pixels/(4*sum)
-   // Return any overflow of bright cores to the unclipped samples.
-   for(let pass=0;pass<5;pass++){
-    let clipped=0,rest=0
-    for(let j=k;j<work.length;j+=4){
-     if(work[j]*scale>=255)clipped++
-     else rest+=work[j]
-    }
-    const next=255*(mass*pixels*.25-clipped)/rest
-    if(next<=scale*1.0005)break
-    scale=next
-   }
-   for(let j=k;j<work.length;j+=4)bytes[work.length*i+j]=Math.min(255,Math.round(work[j]*scale))
-  }
- }
- const tex=new T.DataArrayTexture(bytes,width,width,patterns)
- tex.magFilter=T.LinearFilter
- tex.minFilter=T.LinearMipmapLinearFilter
- tex.generateMipmaps=tex.needsUpdate=true
- return tex
-}
-
+// Also used by the independent tyre spray at the landing apron.
 export function grainLight(sun,far,lookup,{tourFlux,soilGrid}){
  const {uniforms,refresh}=grainShadows(sun,far)
- // Integrate the sides of the lower hemisphere at the first probe
- // height. It includes the road reflectance and the pools under lamps.
  const vertex=grainShadow+lookup+`
   uniform sampler2D tourFlux;
   float grainLight(vec3 p){
@@ -78,57 +15,120 @@ export function grainLight(sun,far,lookup,{tourFlux,soilGrid}){
  return {uniforms:{...uniforms,soilGrid,tourFlux},refresh,vertex}
 }
 
-// Fine grains in the mesh and regolith on the tread share one source.
-export const fillFactor=q=>.65+.24*Math.sin(q.x*.57+q.y*.72)+.11*Math.sin(q.x*.77-q.y*.37)
-export const heightSpeed=.99
-export const maxDepth=-Math.log(.75)
-
-// Each emitting wheel leaves a thin vertical sheet on its own grade.
-// Preproject the track into sun azimuth coordinates. The finite tread
-// width regularises the intersection when looking along a sheet.
-export function dustSheets(direction,ground){
- const count={value:0},list=()=>({value:Array.from({length:6},()=>new T.Vector4())})
- const origin=list(),span=list()
- const norm=Math.hypot(direction.x,direction.y)
- const sun=new T.Vector3(direction.x,direction.y,direction.z).divideScalar(norm)
- function update(wheels){
-  count.value=wheels.length
-  for(let i=0;i<count.value;i++){
-   const q=wheels[i],length=(q.v+1.04)*2*heightSpeed/MOON.g
-   const x=-q.c*length,y=-q.s*length
-   const cross=y*sun.x-x*sun.y,along=x*sun.x+y*sun.y
-   const grade=ground(q.x+x,q.y+y)-q.z
-   origin.value[i].set(q.x,q.y,q.z,.117*fillFactor(q)*q.v/speed)
-   span.value[i].set(cross,along,grade,cross/(cross*cross+.034))
+// Per car, four layers along the solar direction. The coordinate system
+// is in metres. The lower and upper halves of the texture follow separate
+// vehicles. Interpolate the *optical depth* before applying Beer-Lambert.
+const basis=`
+ uniform mat3 dustBasis;
+ uniform vec3 dustOrigin[2];
+ uniform int dustCount;
+ vec3 solarCell(vec3 p,int car){
+  vec3 d=dustBasis*(p-dustOrigin[car]);
+  return vec3(d.x/32.+.5,d.y/8.+.5,d.z/8.+2.);
+ }`
+const receive=basis+`
+ uniform sampler2D dustTau;
+ float dustPath(vec3 p,int car){
+  vec3 uv=solarCell(p,car);
+  if(any(greaterThan(abs(uv.xy-.5),vec2(.485)))||uv.z>=4.)return 0.;
+  vec4 w=clamp(vec4(1.,2.,3.,4.)-uv.z,0.,1.);
+  vec2 q=vec2(uv.x,(uv.y+float(car))*.5);
+  // Two 1:2:1 filters give 1:4:6:4:1. Bilinear samples 1.2 cells
+  // off centre combine each pair of outer taps in one fetch.
+  vec2 h=1.2/vec2(textureSize(dustTau,0));
+  vec2 x=vec2(h.x,0.),y=vec2(0.,h.y);
+  vec4 side=textureLod(dustTau,q-x,0.)+textureLod(dustTau,q+x,0.)
+           +textureLod(dustTau,q-y,0.)+textureLod(dustTau,q+y,0.);
+  vec4 outer=textureLod(dustTau,q-h,0.)+textureLod(dustTau,q+h,0.)
+            +textureLod(dustTau,q+x-y,0.)+textureLod(dustTau,q-x+y,0.);
+  vec4 tau=(36.*textureLod(dustTau,q,0.)+30.*side+25.*outer)/256.;
+  return dot(tau,w);
+ }
+ float dustTransmission(vec3 p){
+  return exp(-dustPath(p,0)-dustPath(p,1));
+ }`
+export function grainGeometry(count){
+ // Only gl_VertexID is read. A byte per slot keeps an explicit draw bound
+ // for Three's non-indexed draw path without updating attributes.
+ const g=new T.BufferGeometry()
+ g.setAttribute('position',new T.BufferAttribute(new Uint8Array(count),1))
+ // Sorting queries the bounds even when frustum culling is disabled.
+ // There are no xyz attributes on the CPU to compute these from.
+ g.boundingSphere=new T.Sphere(new T.Vector3(),0)
+ g.setDrawRange(0,count)
+ return g
+}
+const stride=8
+export function dustOcclusion(direction,renderer){
+ const z=new T.Vector3(direction.x,direction.y,direction.z).normalize()
+ const x=new T.Vector3(-z.y,z.x,0).normalize(),y=z.clone().cross(x)
+ const target=new T.WebGLRenderTarget(512,256,{depthBuffer:false,type:T.HalfFloatType})
+ const uniforms={
+  dustBasis:{value:new T.Matrix3().set(...x,...y,...z)},
+  dustOrigin:{value:[new T.Vector3(),new T.Vector3()]},dustCount:{value:0},
+  dustTau:{value:target.texture}
+ }
+ const camera=new T.Camera()
+ let pass
+ function prepare(shared,count){
+  const shader=new T.ShaderMaterial({
+   uniforms:{...uniforms,...shared},transparent:true,depthTest:false,depthWrite:false,
+   blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneFactor,blendEquation:T.AddEquation,
+   vertexShader:basis+launchGLSL+`
+    varying vec4 opacity;
+    void main(){
+     gl_PointSize=1.;gl_Position=vec4(2.,2.,2.,1.);
+     vec3 p,v;
+     float radius,area,id;
+     int i=gl_VertexID;
+     // Rotate through all launch strata, retaining the same number
+     // of shadow samples for each wheel.
+     int block=i>>3;
+     if(!eject((i&7)+block*${8*stride}+8*(block&${stride-1}),p,v,radius,area,id))return;
+     vec3 uv=solarCell(p,int(id));
+     if(any(greaterThan(abs(uv.xy-.5),vec2(.49))))return;
+     gl_Position=vec4(uv.x*2.-1.,uv.y+id-1.,0.,1.);
+     // Stratified subset of actual trajectories; each sample represents
+     // stride particles. A 16 texel/m grid and a 3 x 3 tent footprint.
+     gl_PointSize=3.;
+     vec4 layer=max(vec4(0.),1.-abs(uv.z-vec4(.5,1.5,2.5,3.5)));
+     opacity=layer*(area*${(stride*16*16).toFixed(1)});
+    }`,
+   fragmentShader:`
+    varying vec4 opacity;
+    void main(){
+     vec2 d=abs(gl_PointCoord-.5)*3.;
+     vec2 w=max(vec2(0.),1.-d);
+     gl_FragColor=opacity*w.x*w.y;
+    }`})
+  pass=new T.Points(grainGeometry(count/stride),shader)
+  pass.frustumCulled=false
+ }
+ function update(frame,count){
+  uniforms.dustCount.value=count?2:0
+  if(!count||!renderer)return
+  for(const [i,p] of [frame.car,frame.lead].entries()){
+   // Place the centre behind the axle pair, leaving room for high arcs.
+   uniforms.dustOrigin.value[i].set(p.x-5*Math.cos(p.yaw),p.y-5*Math.sin(p.yaw),p.z+.35)
+  }
+  pass.geometry.setDrawRange(0,count/stride)
+  const old=renderer.getRenderTarget(),xr=renderer.xr.enabled
+  const color=renderer.getClearColor(new T.Color()),alpha=renderer.getClearAlpha()
+  try{
+   renderer.xr.enabled=false
+   renderer.setRenderTarget(target)
+   renderer.setClearColor(0,0)
+   renderer.clear()
+   renderer.render(pass,camera)
+  }finally{
+   renderer.setRenderTarget(old)
+   renderer.setClearColor(color,alpha)
+   renderer.xr.enabled=xr
   }
  }
  function bind(shader){
-  Object.assign(shader.uniforms,{dustCount:count,dustOrigin:origin,dustSpan:span,dustRay:{value:sun}})
-  shader.fragmentShader=`
-   uniform int dustCount;
-   uniform vec4 dustOrigin[6],dustSpan[6];
-   uniform vec3 dustRay;
-   float dustTransmission(vec3 p){
-    float tau=0.;
-    for(int i=0;i<dustCount;i++){
-     vec4 ref=dustOrigin[i],s=dustSpan[i];
-     vec3 rel=p-ref.xyz;
-     float crossTrack=dot(rel.xy,vec2(-dustRay.y,dustRay.x));
-     float u=clamp(.5+(crossTrack-.5*s.x)*s.w,0.,1.);
-     float d=u*s.y-dot(rel.xy,dustRay.xy);
-     float blur=max(0.,d)*${Math.tan(SUN_RADIUS)};
-     float w=.186+.22*u+blur;
-     float off=abs(crossTrack-u*s.x);
-     if(d<0.||off>w)continue;
-     float h=rel.z+d*dustRay.z-u*s.z;
-     float arch=.022+${2*heightSpeed**2/MOON.g}*u*(1.-u);
-     float path=(1.-smoothstep(.05*w,w,off))*smoothstep(0.,w,d);
-     path*=smoothstep(-.03-blur,.021+blur,h)*(1.-smoothstep(.14*arch,arch+blur,h));
-     tau+=ref.w*path*(1.-u*u)*.186/w;
-    }
-    return exp(-min(tau,${maxDepth}));
-   }
-  `+shader.fragmentShader
+  Object.assign(shader.uniforms,uniforms)
+  shader.fragmentShader=receive+shader.fragmentShader
  }
- return {update,bind}
+ return {uniforms,receive,prepare,update,bind}
 }

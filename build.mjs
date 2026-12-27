@@ -84,6 +84,10 @@ const {cues}=await import('./src/sound.mjs')
 const {sounds,lengths}=localAudio(cues,voiceIds)
 define.__AUDIO__=JSON.stringify(sounds)
 define.__LENGTHS__=JSON.stringify(lengths)
+define.__LOCK_ATLAS__=JSON.stringify(read('src/tex/lock.bin').toString('base64'))
+define.__LOCK_ESCAPE__=JSON.stringify(read('src/tex/lock-escape.bin').toString('base64'))
+define.__LOCK_DIRECT__=JSON.stringify(read('src/tex/lock-direct.bin').toString('base64'))
+define.__GRAIN_LANE__=JSON.stringify(read('src/tex/grain-lane.bin').toString('base64'))
 for(const prefix of ['','en/'])console.log('Operator',prefix||'ja/',voiceIds.filter(id=>sounds[prefix+id]).length,'of',voiceIds.length,'takes',
  Object.entries(lengths).filter(([k])=>k.startsWith(prefix+'opening-')))
 // The wave lab imports its styles as text. Mount them only on first use.

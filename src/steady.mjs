@@ -2,6 +2,7 @@ import * as T from 'three'
 import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js'
 import {SENSOR} from './exposure.mjs'
 import {tourMotion} from './future-motion.mjs'
+import {shutter} from './optical-scale.mjs'
 
 // Average the picture over time. Each frame looks through a slightly
 // different point of every pixel, so that edges, wires and the borders of
@@ -22,6 +23,7 @@ uniform mat4 toCab,fromCab;
 uniform bool riding;
 uniform vec2 pitch,jitter;
 uniform bool resting,first;
+uniform float shutterSteps;
 varying vec2 at;
 // Average what is seen, not what is emitted: one glint must not outweigh
 // all the darker samples of its pixel.
@@ -76,6 +78,9 @@ void main(){
   vec4 h;
   bool known=true;
   bool carried=false;
+  bool dash=false;
+  float sweep=0.;
+  float movement=0.;
   if(resting)h=texelFetch(past,ivec2(gl_FragCoord.xy),0);
   else{
    // Depth is sampled through the shifted projection. A foreground
@@ -88,12 +93,31 @@ void main(){
     // 4.4 x 2.64 m car. Exclude the wheel contact layer. No
     // artificial far clip on the tall whip over the instrument deck.
     carried=all(lessThan(abs(local.xy),local.w*vec2(2.2,1.32)))&&local.z>.18*local.w;
-    if(carried)q=fromCab*local;
+    vec4 mounted=fromCab*local;
+    if(carried){
+     q=mounted;
+     // Instrument hoods and the front rack are rigid. Exclude the
+     // passengers and their turning helmets from this longer history.
+     dash=local.z<1.45*local.w&&local.x>.9*local.w;
+    }
     else if(coverage){
+     vec3 r=local.xyz/local.w;
+     // A fast lateral view can exceed the 15 samples of the shutter.
+     // Keep a short average relative to the car window in that case.
+     // The two projections cancel the observer's own head rotation.
+     if(r.z<.18&&q.w>0.&&mounted.w>0.&&shutterSteps>0.){
+      vec2 shift=.5*(mounted.xy/mounted.w-q.xy/q.w);
+      float span=length(shift/pitch)*shutterSteps;
+      // Limit this to the road beside the car. Beyond one car length
+      // the forward view can span many pixels near the edge of the
+      // lens, but stones there must still track the ground.
+      float closeRoad=1.-smoothstep(4.4,6.6,length(r.xy));
+      sweep=closeRoad*smoothstep(15.,22.5,span)*(1.-smoothstep(.06,.18,r.z));
+      q.xy+=2.*sweep*shift*q.w;
+     }
      // A moving gap between wheel and chassis can rake across many
      // metres of fixed road. Its motion is not the road's motion.
      // Discard old colour promptly inside the projected vehicle.
-     vec3 r=local.xyz/local.w;
      float d=dot(vec3(0.,0.,1.45)-r,cabBeam);
      vec3 axis=r+d*cabBeam;
      if(d>0.&&d<36.&&abs(axis.x)<2.6&&abs(axis.y)<1.75&&axis.z>-.2&&axis.z<3.2)
@@ -102,11 +126,12 @@ void main(){
    }
    vec2 p=at-sampleAt+.5+.5*q.xy/q.w;
    if(dynamicFrame&&!carried)p+=textureLod(residual,nearest,0.).xy;
+   movement=length((p-at)/pitch);
    if(coverage)c=clamp(c+correction,low,high);
    // A rigid fixture can drift by less than one sample per several
    // frames even during a fast drive. Reuse up to two moving windows
    // there. A head turn returns to the normal limit by 0.5 px/frame.
-   if(carried)history+=${MOVE}.*(1.-smoothstep(.125,.5,length((p-at)/pitch)));
+   if(carried)history+=${MOVE}.*(1.-smoothstep(.125,.5,movement));
    known=q.w>0.&&all(greaterThan(p,vec2(0.)))&&all(lessThan(p,vec2(1.)));
    if(known)h=before(p);
   }
@@ -127,6 +152,21 @@ void main(){
     float edge=(riding||coverage)?smoothstep(.025,.12,(backZ-z)/max(1.e-7,1.-z)):0.;
     bound=mix(limit,bound,carried||coverage?1.:edge);
     rate=coverage?mix(.45,1.,smoothstep(.018,.12,length(kept-bound))):carried?.42:1.-.32*edge;
+    // At a fixed viewpoint a periodic grate can put *all nine* samples
+    // on a bright crest for one phase. That range is not evidence of a
+    // disocclusion. Keep integrating static surfaces over the phase cycle.
+    // Retain the usual rejection on moving objects and silhouette edges.
+    if(coverage&&riding&&!carried){
+     float stable=(1.-edge)*(1.-smoothstep(.125,.5,movement));
+     rate=mix(rate,1./${REST}.,stable);
+     history=mix(history,${REST}.,stable);
+     if(sweep>0.){
+      float clear=(1.-edge)*(1.-smoothstep(.10,.26,length(kept-bound)));
+      rate=mix(rate,0.,sweep*clear);
+      history=mix(history,clamp(2.*shutterSteps,1.,16.),sweep);
+     }
+    }
+    if(coverage&&dash)rate=mix(1./history,rate,max(edge,smoothstep(.5,2.,movement)));
    }
    old=mix(old,bound,rate);
    count*=1.-.5*smoothstep(.05,.4,length(old-kept));
@@ -142,7 +182,7 @@ export function steady(renderer){
  let kept,blend,index=0,last=null,velocity
  const uniforms={now:{value:null},past:{value:null},range:{value:null},motion:{value:new T.Matrix4()},
   residual:{value:null},dynamicFrame:{value:false},coverage:{value:false},
-  cabBeam:{value:new T.Vector3()},
+  cabBeam:{value:new T.Vector3()},shutterSteps:{value:0},
   riding:{value:false},toCab:{value:new T.Matrix4()},fromCab:{value:new T.Matrix4()},
   pitch:{value:new T.Vector2()},jitter:{value:new T.Vector2()},resting:{value:false},first:{value:true}}
  const make=fragmentShader=>new FullScreenQuad(new T.ShaderMaterial({uniforms,depthTest:false,depthWrite:false,toneMapped:false,
@@ -179,6 +219,8 @@ export function steady(renderer){
    const carriage=camera.userData.carriage
    const cab=carriage?new T.Matrix4().multiplyMatrices(clip,carriage):null
    uniforms.riding.value=!!(cab&&last?.cab)
+   const dt=camera.userData.rideTime-last?.time
+   uniforms.shutterSteps.value=dt>0?shutter/dt:0
    if(uniforms.riding.value){
     uniforms.toCab.value.copy(cab).invert()
     uniforms.fromCab.value.copy(last.cab)

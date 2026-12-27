@@ -327,7 +327,9 @@ export function streetlights(plan,kit){
  let close=[],last='',lights=[],maskFrame
  kit.baseLighting=(eye,t,aim)=>hallLight(eye,t,aim)||kit.street(eye,aim)
  kit.street=(eye,aim)=>{
-  if(!lights.length)return false
+  // These slots are parked at zero power indoors. Do not
+  // lend them to distant street lamps while viewing the cargo bay.
+  if(!lights.length||eye.distanceToSquared(kit.lock.position)<24**2)return false
   // The closest three jobs also use full direct shading on the vehicles.
   for(let i=0;i<3;i++){
    const a=lights[i]

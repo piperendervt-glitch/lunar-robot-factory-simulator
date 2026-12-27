@@ -38,7 +38,7 @@ export function anchorSun(light,beam,reference){
 // outside the narrow window need not invalidate the wheel shadows in it.
 // Compare the exact poses after world matrices update, before Three draws
 // the depth maps. Any projection change takes the ordinary render path.
-function poses(o,entry){
+export function poses(o,entry){
  let same=true
  if(o.isSkinnedMesh){
   const joints=o.skeleton.bones

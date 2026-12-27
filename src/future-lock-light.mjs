@@ -1,8 +1,8 @@
-// Interior irradiance in the cargo lock, stored beside the two large rooms.
-// Rows are sampled in metres and in opening fraction. The shadow of the
-// moving edge itself is continuous and is evaluated at the receiver.
+// The coarse reference integrator below is retained for aperture tests.
+// Rendering uses the full-geometry light maps and directional probes.
 import {axis,halfDoor,travel,diffusers,lockPipes,lockLoads} from './future-airlock-spec.mjs'
 import {lockBlockers} from './future-lock-blockers.mjs'
+import {liveOptics,whiteNits} from './future-lock-fixtures.mjs'
 import {SENSOR} from './exposure.mjs'
 
 const {cos,sin,PI,max,min,sqrt,hypot,abs}=Math
@@ -12,7 +12,8 @@ const stages=4
 // Two more bands in both halves hold the four open-apron stages.
 export const lockRows=9*(stages+1+stages/2)
 export const reflectance={floor:.30,lining:.45}
-export const lockSpots=[-8,0,8].map(x=>({
+// Reference quadrature for the original fully powered room tests.
+const referenceSpots=[-8,0,8].map(x=>({
  at:[x,x?1.68:-1.68,5.33],aim:[x<0?-2.82:x>0?5.78:-.35,x?-.35:.48,x<0?.75:x>0?.15:1.14],
  intensity:2.5*(x?.35:.49)
 }))
@@ -134,11 +135,11 @@ function roomPatches(fittings){
  }
  return panels
 }
-// Photometric intensity of the three live spots. Only their reflections
-// enter the grid. The direct light is still evaluated by the material.
+// Reference spot intensities for the original aperture test. Only reflections
+// enter that test grid. The display uses twin Lambertian strips.
 export function lockLampFlux([x,y,z,nx,ny,nz]){
  let E=0
- for(const {at,aim,intensity} of lockSpots){
+ for(const {at,aim,intensity} of referenceSpots){
   const a=at[0]-x,b=at[1]-y,c=at[2]-z,d=hypot(a,b,c)
   const [u,v,w]=at.map((q,i)=>q-aim[i])
   const t=(a*u+b*v+c*w)/(d*hypot(u,v,w))
@@ -235,62 +236,91 @@ export function* lockVolume(data,row,height,start,lock){
   yield
  }
 }
-export const lockShader=(row,height,depth,start)=>`
+export const lockShader=()=>`
  ${lockBlockers}
- uniform vec4 lockReturns[${stages}];
- vec2 lockCube(vec3 p,vec3 n,vec3 ray,float band,float upper){
-  vec3 uv=(p+vec3(10.5,${start+4}.5+9.*band,.5+8.*upper))/vec3(${row}.,${height}.,${depth}.);
-  vec3 pos=textureLod(workshop,uv,0.).rgb;
-  vec3 neg=textureLod(workshop,uv+vec3(.5,0.,0.),0.).rgb;
-  return vec2(cubeLight(n,pos,neg),cubeLight(ray,pos,neg));
+ uniform highp sampler3D lockAtlas;
+ uniform sampler2D lockDirect;
+ uniform int stripCount;
+ vec3 lockSample(vec2 uv,float opening){
+  return textureLod(lockAtlas,vec3(uv/vec2(512.,712.),.1+.8*opening),0.).rgb;
  }
- vec2 lockStage(vec3 p,vec3 n,vec3 ray,float k,vec3 vis){
-  vec2 total=lockCube(p,n,ray,k,0.);
-  if(k==0.)return total*vis.z;
-  vec2 wall=lockCube(p,n,ray,k,1.);
-  vec2 road=lockCube(p,n,ray,5.+mod(k-1.,2.),step(3.,k));
-  return wall*vis.x+road*vis.y+max(vec2(0.),total-wall-road)*vis.z;
+ // A pair of consecutive Z slices fits across the bottom of the atlas.
+ // X+, X-, Y+, Y-, Z+, Z- are separate RGB integrals per cell.
+ vec3 probeSlice(vec2 xy,float z,vec3 n,float opening){
+  vec2 base=xy+vec2(240.*mod(z,2.),600.+16.*floor(.5*z));
+  vec3 x=base.x+vec3(0.,80.,160.)+40.*step(vec3(0.),-n);
+  vec3 weight=n*n;
+  return lockSample(vec2(x.x,base.y),opening)*weight.x
+        +lockSample(vec2(x.y,base.y),opening)*weight.y
+        +lockSample(vec2(x.z,base.y),opening)*weight.z;
  }
- void lockPaths(vec3 p,vec3 n,float fraction,out vec4 v,out vec3 spots){
-  // The baked lobes supply actual lux and direction. Test the visibility
-  // of each extended emitter from the detailed surface, between grid
-  // samples. For secondary return use the opposite floor or vault strip.
-  v=vec4(1.);
-  spots=vec3(1.);
+ const vec3 stripAt[3]=vec3[3](${liveOptics.map(q=>'vec3('+q.at.map(c=>c.toFixed(6)).join()+')').join()});
+ const vec3 stripFront[3]=vec3[3](${liveOptics.map(q=>'vec3('+q.normal.map(c=>c.toFixed(6)).join()+')').join()});
+ bool liningMap(vec3 p,vec3 n){
+  vec2 r=p.yz-vec2(0.,2.24);
+  return abs(length(r)-3.881)<.009&&dot(n.yz,r)<-3.5;
+ }
+ bool deckMap(vec3 p,vec3 n){return abs(p.z)<.003&&n.z>.9;}
+ void lockPaths(vec3 p,vec3 n,out vec4 v,out vec3 visible){
   vec3 a=p+.006*n;
-  const vec3 focus[3]=vec3[3](${lockSpots.map(q=>'vec3('+q.at.map(c=>c.toFixed(3)).join()+')').join()});
-  // One loop also handles the three live spotlights. This keeps the
-  // driver from inlining the intersection code in every light slot.
-  for(int j=fraction>0.?0:2;j<7;j++){
-   vec4 source;
-   if(j==0){
-    float level=fraction*${stages}.;
-    int k=clamp(int(level)-1,0,${stages-2});
-    source=mix(lockReturns[k],lockReturns[k+1],max(0.,level-float(k+1)));
-    source.w*=sqrt(min(1.,level));
-   }
-   else if(j==1)source=vec4(9.727,0.,1.135,mix(1.135,2.35,fraction));
-   else if(j==2)source=vec4(p.x*.82,0.,p.z<1.?5.5:.03,3.8);
-   else if(j==3)source=vec4(8.*round(p.x/8.),0.,5.36,1.99);
-   else source=vec4(focus[j-4],.23);
-   float clear=lockPath(a,source.xyz,source.w);
-   // Interpolating six cosine integrals can leak light around a
-   // corner. A bounded emitter wholly behind the tangent plane
-   // contributes nothing, even when one of the cube axes sees it.
-   if(j<2)clear*=smoothstep(-source.w,0.,dot(source.xyz-p,n));
-   if(j<4)v[j]=clear;
-   else spots[j-4]=clear;
+  bool mapped=liningMap(p,n)||deckMap(p,n);
+  v=vec4(1.);
+  for(int i=0;i<stripCount;i++){
+   vec3 lamp=stripAt[i];
+   // Only the moving silhouette is missing from the static charts.
+   // Use the projected length and width of the twin diffuser for it.
+   float moving=movingPath(a,lamp,vec2(${diffusers.length/2},.0875));
+   visible[i]=moving*fittingPath(a,lamp,.0875);
+   v[i+1]=mapped?moving:visible[i];
   }
  }
+ // Integrate both 73 mm strips on moving parts and receivers with
+ // no surface chart. Four midpoint samples per strip, in square metres.
+ float whiteIrradiance(vec3 p,vec3 n,vec3 visibility){
+  const float dA=${diffusers.length*.073/4};
+  float E=0.;
+  for(int i=0;i<stripCount;i++){
+   vec3 f=stripFront[i];
+   vec3 u=vec3(0.,f.z,-f.y);
+   float sum=0.;
+   for(int j=0;j<8;j++){
+    vec3 d=stripAt[i]+vec3((float(j/2)-1.5)*${diffusers.length/4},0.,0.)
+     +u*(j%2==0?-.051:.051)-p;
+    float r2=dot(d,d);
+    sum+=max(0.,dot(n,d))*max(0.,-dot(f,d))/max(.000001,r2*(r2+dA/3.14159265));
+   }
+   E+=sum*visibility[i];
+  }
+  return E*dA*${(whiteNits*SENSOR/136000).toFixed(9)};
+ }
+ float stripDirect(vec2 uv,vec3 visible){
+  vec3 direct=textureLod(lockDirect,uv/vec2(512.,600.),0.).rgb;
+  return dot(direct,visible)*${(255*.75*SENSOR/136000).toFixed(9)};
+ }
  vec4 lockLight(vec3 p,vec3 n,vec3 ray,float rough,float fraction,vec4 v){
-  float f=${stages}.*fraction,k=floor(f);
-  vec2 E=lockStage(p,n,ray,k,v.xyz);
-  if(f>k)E=mix(E,lockStage(p,n,ray,k+1.,v.xyz),f-k);
-  E=max(vec2(0.),E+(v.w-v.z)*lockCube(p,n,ray,0.,1.));
-  return vec4(vec3(E.x),mix(E.y,E.x,rough*rough));
+  vec2 radial=p.yz-vec2(0.,2.24);
+  // Only the bounced field is an environment for rough reflection.
+  // Direct white strips have a directional specular response.
+  vec3 E;
+  float direct;
+  if(liningMap(p,n)){
+   float h=.5+atan(-radial.x,radial.y)/4.4;
+   vec2 uv=vec2((p.x+10.)*25.6,clamp(432.*h,.5,431.5));
+   E=lockSample(uv,fraction);
+   direct=stripDirect(uv,v.yzw);
+  }else if(deckMap(p,n)){
+   vec2 uv=vec2((p.x+10.)*25.6,clamp(516.+26.25*p.y,432.5,599.5));
+   E=lockSample(uv,fraction);
+   direct=stripDirect(uv,v.yzw);
+  }else{
+   vec3 q=clamp(2.*(p+.14*n+vec3(10.,4.,0.)),vec3(.5),vec3(39.5,15.5,12.5));
+   float z=q.z-.5;
+   E=mix(probeSlice(q.xy,floor(z),n,fraction),probeSlice(q.xy,ceil(z),n,fraction),fract(z))*v.x;
+   direct=whiteIrradiance(p,n,v.yzw);
+  }
+  return vec4(E+direct,dot(E,vec3(.2126,.7152,.0722)));
  }
 `
-
 // Centre-ray clearance at both faces of the coaming and at the sliding
 // leaves. Project the solar radius perpendicular to the relevant edge.
 export const lockSun=`

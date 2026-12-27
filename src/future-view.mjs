@@ -21,6 +21,7 @@ import {attachRecess} from './weathering.mjs'
 import {airlock,cover} from './future-airlock.mjs'
 import {tourSurvey} from './future-survey.mjs'
 import {stationSigns} from './future-signs.mjs'
+import {changeover} from './future-lock-atlas.mjs'
 import {tourCar} from './future-car.mjs'
 import {fixtureLight} from './future-visor.mjs'
 import {concourse} from './future-concourse.mjs'
@@ -195,7 +196,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  if(!prime)yield
  const lock=airlock(plan.airlock,kit),auto=tourCar(plan.car,kit)
  const drive=scene.userData.drive={root:auto.root,radius:plan.car.radius}
- const signs=stationSigns(plan,kit,renderer)
+ const signs=changeover(stationSigns(plan,kit,renderer))
  scene.add(place(lock.root,plan.airlock),auto.root,signs.root)
  function finish(o){
   if(o.material?.userData.hardware)openGround(o.geometry)

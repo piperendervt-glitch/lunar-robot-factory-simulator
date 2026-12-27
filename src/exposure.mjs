@@ -50,9 +50,19 @@ export function exposureTarget(bins,disc=0){
 export function printAim(dayEV,midLux,brightLux){
  if(midLux<=0||brightLux>=3000)return dayEV
  const key=clamp(.14+.05*Math.log10(midLux/300),.09,.19)
- const ev=Math.min(dayEV,Math.log2(key*Math.PI*136000/midLux))
+ // High-contrast fields need a highlight reading. Protect the upper
+ // decile at the white-card level, without metering isolated glints.
+ const contrast=clamp((brightLux/midLux-2)/6)
+ const limit=2*key+(Math.min(.19,2*key)-2*key)*contrast
+ const ev=Math.min(dayEV,Math.log2(key*Math.PI*136000/midLux),
+  Math.log2(limit*Math.PI*136000/brightLux))
  const t=clamp(Math.log10(brightLux/2400)/Math.log10(3000/2400))
- return ev+(dayEV-ev)*t*t*(3-2*t)
+ // When the broad highlight is two stops above the median, approach
+ // the existing 512x ceiling smoothly. Blend the noise floor in
+ // quadrature, fading it out for flat fields and daylight.
+ const reserve=clamp(Math.log2(brightLux/midLux)-1)
+ const limited=-Math.log2(Math.hypot(2**-ev,reserve/512))
+ return limited+(dayEV-limited)*t*t*(3-2*t)
 }
 export function adapt(ev,target,dt,speed=1){
  const tau=target<ev?.16:2.6

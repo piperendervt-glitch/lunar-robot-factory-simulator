@@ -12,6 +12,8 @@ import {access} from './future-vehicle-visibility.mjs'
 import {attachCharts,convexDistances} from './surface-chart.mjs'
 import {fascia,headrest,switchgear,upholstery,printKeys} from './future-cabin.mjs'
 import {printUV} from './future-polish.mjs'
+import {seatedRig,seatShadow} from './future-rider-rig.mjs'
+import {soilReceiver} from './future-deposit.mjs'
 
 const pi=Math.PI,graphite='242d38',pad='737674',paint=['d4d6d6',white,'e0dfdb']
 const ivory='bdb8ab',copper='9d6233',liner='705239',web='74746f',strap='565754',gold='e8aa42'
@@ -367,21 +369,25 @@ function gripsFor(rider){
   }}
  })
 }
-function controls(grips,fine){
- for(const {s,grip} of grips){
-  // The glove is cut around a 50 mm handgrip. A guard under the little
-  // finger connects to two swept spokes. Thumb switches face inwards.
-  R(grip(-.089),grip(.084),.025,seal,16)
-  for(const t of both)R(grip(.068*t),grip(.084*t),.033,t>0?safety:edge,16)
-  R(grip(.084),grip(.091),.027,dark,12)
-  R(grip(.091),grip(.098),.015,s>0?'de511b':'377c94',12)
-  const shoe=grip(-.084),knee=[.583,-.193*s,.664]
-  R(shoe,knee,.017,edge)
+const clevis=s=>[.583,-.193*s,.664]
+function lever({s,grip},fine){
+ // The glove is cut around a 50 mm handgrip. A guard under the little
+ // finger connects to two swept spokes. Thumb switches face inwards.
+ R(grip(-.089),grip(.084),.025,seal,16)
+ for(const t of both)R(grip(.068*t),grip(.084*t),.033,t>0?safety:edge,16)
+ R(grip(.084),grip(.091),.027,dark,12)
+ R(grip(.091),grip(.098),.015,s>0?'de511b':'377c94',12)
+ R(grip(-.084),clevis(s),.017,edge)
+ if(fine)R(grip(-.081),grip(-.078),.034,safety,14)
+}
+function controls(grips,fine,driver){
+ for(const handle of grips){
+  const knee=clevis(handle.s)
+  if(!driver||handle.s<0)lever(handle,fine)
   R(knee,[.641,0,.718],.019,alloy)
   R([knee[0]-.018,knee[1],knee[2]],[knee[0]+.021,knee[1],knee[2]],.024,dark)
   if(fine){
    R([knee[0]-.021,knee[1],knee[2]],[knee[0]-.014,knee[1],knee[2]],.012,rim,6)
-   R(grip(-.081),grip(-.078),.034,safety,14)
   }
  }
  along([1.254-stations[0][0],.485-stations[0][1],.584],[.602,0,.746],h=>{
@@ -575,7 +581,7 @@ function rail(x,d,h,fine){
  R([x,.904*d,1.149],[x,.734*d,.641],.022,ivory)
 }
 
-function body(spec,grips,fine,holds){
+function body(spec,grips,fine,holds,driver){
  B(0,0,.487,3.988,1.32,.21,dark,.068)
  for(const d of both){
   const y=.717*d
@@ -623,7 +629,7 @@ function body(spec,grips,fine,holds){
  spec.seats.forEach(([x,y,z],i)=>group([x-drivingFit.eye[0],y,z-drivingFit.eye[1]],0,()=>{
   if(i===2)B(0,0,-.135,.43,.43,.27,edge,.022)
   seat(fine,i===2)
-  if(!i)controls(grips,fine)
+  if(!i)controls(grips,fine,driver)
   // The aft passenger steadies both hands on the ends of the saddle
   // rails. The support meets the grip below the little finger.
   if(i===3&&holds)for(const {s,grip} of holds){
@@ -692,13 +698,27 @@ export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine){
   riders.push([guest,1])
   root.add(guest)
  }
- const frame=kit.mesh(()=>body(spec,handles,fine,passenger&&handrails),fine)
+ const frame=kit.mesh(()=>body(spec,handles,fine,passenger&&handrails,driver),fine)
  if(fine)roundSkin(frame.geometry,[canvas,bend,pad,headrest])
  access(frame.geometry,'car','body',stations)
  const service=driver?.95:.68
  exposure(frame.geometry,0,service)
  if(driver)convexDistances(frame.geometry)
  root.add(frame)
+ // Keep the original geometry and coating in carriage coordinates.
+ // The right-hand link turns about its clevis, the column stays fixed.
+ let stick
+ if(driver){
+  const seat=[...stations[0],floor[0]]
+  stick=kit.mesh(()=>group(seat,0,()=>lever(handles[1],fine)),fine)
+  access(stick.geometry,'car','lever',stations)
+  exposure(stick.geometry,0,service)
+  stick.name='steering lever'
+  stick.position.set(...clevis(1)).add(new T.Vector3(...seat))
+  stick.geometry.translate(-stick.position.x,-stick.position.y,-stick.position.z)
+  frame.add(stick)
+ }
+ const pose=riders.map(([rider],i)=>seatedRig(rider,i===0?stick:null))
  // Only the outboard bearings and guards move the full wheel travel.
  // Leave the inboard pivots on the sprung frame. The short damper rods
  // and lower links interpolate between their actual attachment points.
@@ -707,6 +727,8 @@ export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine){
  access(links.geometry,'car','links',stations)
  exposure(links.geometry,0,service)
  if(driver)convexDistances(links.geometry)
+ const rack=driver&&soilReceiver(frame.geometry,false)
+ const guards=driver&&soilReceiver(links.geometry,true)
  root.add(links)
  const {position,normal}=links.geometry.attributes
  const base=position.array.slice(),n0=normal.array.slice()
@@ -737,7 +759,14 @@ export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine){
  })
  return {root,cabin:driver&&passenger?cabinMirror(riders):undefined,roll(metres,steer=0,p){
   const attitude=lean(p)
-  for(const [rider,factor] of riders)rider.rotation.set(attitude.roll*factor,-attitude.pitch*factor,-pi/2,'YXZ')
+  if(driver&&p){
+   const distance=kit.terrain?.userData.arrivals?.update(metres,p)
+   if(distance!=null){rack(distance);guards(distance)}
+  }
+  for(const [i,[rider,factor]] of riders.entries()){
+   rider.rotation.set(attitude.roll*factor,-attitude.pitch*factor,-pi/2,'YXZ')
+   pose[i](p?.crew?.[i])
+  }
   let dirty=false
   for(const [idx,h] of hubs.entries()){
    const {fork,spin,x,y,z}=h
@@ -770,15 +799,7 @@ export function tourCar(spec,kit){
   for(const name of ['EVA','passenger']){
    const suit=full.root.getObjectByName(name).children[0]
    const source=light.root.getObjectByName(name).children[0].geometry
-   const geometry=new T.BufferGeometry()
-   geometry.setAttribute('position',source.attributes.position)
-   geometry.setDrawRange(0,0)
-   const proxy=new T.Mesh(geometry,new T.MeshBasicMaterial())
-   proxy.onBeforeShadow=()=>geometry.setDrawRange(0,Infinity)
-   proxy.onAfterShadow=()=>geometry.setDrawRange(0,0)
-   suit.castShadow=false
-   proxy.castShadow=true
-   suit.add(proxy)
+   seatShadow(suit,source)
   }
   return full
  }

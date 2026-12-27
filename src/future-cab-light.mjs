@@ -4,6 +4,7 @@ import {SUN_RADIUS} from './physics.mjs'
 import {shutter} from './optical-scale.mjs'
 import {cabEdgeShader} from './future-cab-edge.mjs'
 import {wheelLight} from './future-wheel-light.mjs'
+import {poses} from './future-shadow.mjs'
 
 // Orthographic film orthogonal to the solar beam. In the passenger
 // compartment all dimensions, including the depth differences, are metres.
@@ -15,9 +16,68 @@ const mapWidth=4096,mapHeight=3072
 export const cabSpread=Math.tan(SUN_RADIUS)
 export const cabPenumbra=gap=>2*cabSpread*gap
 const x=cabPitch*mapWidth/2,y=cabPitch*mapHeight/2
+
+// A single ray through a distant truss cannot choose between sunlight
+// and the vehicle's shadow map. Integrate the *external* mask once in
+// the unused four tiles alongside the underbody return. Split the film
+// into two strips, with a row of overlap for linear filtering at the seam.
+const field='vec2(4.,3.)'
+const projection=new T.Matrix3()
+export function projectCab(beam,uv,shadow,centre,axes){
+ beam.set(centre.x,centre.y,centre.z,1).applyMatrix4(shadow.matrix)
+ const {near,far}=shadow.camera
+ // The 32 by 18 m solar window must also contain the footprint of
+ // the longest beam (180 m) around the corners of the 4 by 3 m film.
+ beam.w=Math.abs(beam.x-.5)<.38&&Math.abs(beam.y-.5)<.32&&beam.z>0&&beam.z<1?far-near:0
+ uv.copy(axes).transpose().premultiply(projection.setFromMatrix4(shadow.matrix))
+}
+export const cabAperture=`
+ #include <packing>
+ uniform sampler2D nearMap;
+ uniform vec4 beamCentre;
+ uniform mat3 beamUV;
+ float obstruction(vec2 at,float reach,float count,vec2 lower,vec2 upper){
+  vec2 ray=vec2(.9701425,.2425356);
+  float blocked=0.;
+  for(float i=0.;i<count;i++){
+   vec2 offset=ray*(reach*${cabSpread})*sqrt((i+.5)/count);
+   vec2 uv=beamCentre.xy+(beamUV*vec3(at+offset,0.)).xy;
+   float z=unpackRGBAToDepth(textureLod(nearMap,uv,0.));
+   float d=(beamCentre.z-z)*beamCentre.w;
+   blocked+=smoothstep(lower.x,lower.y,d)*(1.-smoothstep(upper.x,upper.y,d));
+   ray=mat2(-.737369,.67549,-.67549,-.737369)*ray;
+  }
+  return blocked/count;
+ }
+ vec4 cabAperture(vec2 uv){
+  if(beamCentre.w==0.)return vec4(1.);
+  float strip=step(2.,uv.x);
+  vec2 at=(vec2(uv.x-2.*strip,(uv.y-1./cells)/(1.-2./cells)+strip)-1.)*.5*${field};
+  // Depth bands partition the ordinary map. At the centre plane of
+  // the vehicle its own silhouette ends before 3 m. Cross-fade the
+  // bands so that the penumbra never changes size in a single step.
+  vec2 a=vec2(3.,3.5),b=vec2(10.,24.),c=vec2(32.,74.),d=vec2(100.,180.);
+  float shade=obstruction(at,7.,24.,a,b)+obstruction(at,22.,48.,b,c)
+    +obstruction(at,82.,128.,c,d)+obstruction(at,180.,128.,d,vec2(5000.,5100.));
+  return vec4(clamp(1.-shade,0.,1.));
+ }`
+
+// Sample the same external solar aperture for direct and reflected
+// light. The contact map still resolves each joint and the hood edges.
+const external=`
+ uniform vec4 beamCentre;
+ float cabSky(vec3 p){
+  float cells=float(textureSize(tourFlux,0).x)/5.;
+  vec2 uv=p.xy*(2./${field})+1.;
+  float strip=step(1.,uv.y);
+  vec2 tile=vec2(1.+2.*strip+uv.x,6.+(uv.y-strip)*(1.-2./cells)+1./cells);
+  return textureLod(tourFlux,tile*cells/vec2(textureSize(tourFlux,0)),0.).r;
+ }
+`
 const filter=`
  uniform sampler2D cabDepth;
  uniform vec4 cabEye;
+ ${external}
  // Depth texture sampled at cell centres. Compare with the receiver
  // plane *there*, before interpolating visibility across an edge.
  float cabGap(ivec2 cell,vec2 shift,float here,vec2 rate){
@@ -94,8 +154,9 @@ const filter=`
    vec3 face=cabAxes*(normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)))*mat3(viewMatrix));
    vec3 b=abs(p);
    if(b.x<${cabWidth*cabPitch/2-.05}&&b.y<${cabHeight*cabPitch/2-.05}&&b.z<3.){
-    // A distant caster (e.g. the lock or a wall) supersedes the
-    // vehicle depth. Never add or multiply two views of the same sun.
+    if(beamCentre.w>0.)return min(cabSky(p),cabDisc(p,face));
+    // During the first survey, inside the lock and in XR, draw with
+    // the instantaneous depths, as before.
     float blocker=blockerGap(directionalShadowMap[0],vDirectionalShadowCoord[0].xyz,vec2(0.));
     if(blocker<3.-p.z)return cabDisc(p,face);
    }
@@ -237,7 +298,7 @@ export function cabLight(renderer,direction){
   cabEnabled:{value:false},cabAxes:{value:new T.Matrix3().setFromMatrix4(camera.matrixWorldInverse)},
   cabFromBeam:{value:new T.Matrix3()}}
  const scene=new T.Scene(),stock=new T.MeshBasicMaterial({colorWrite:false,side:T.DoubleSide})
- const proxies=new WeakMap()
+ const flesh=stock.clone(),proxies=new WeakMap()
  const coverage={value:null},rolling=new T.Scene(),wheels=[]
  let version=0,count=0,integrate,expose,previousSpeed=0
  function update(root,enabled,view,speed=0){
@@ -271,7 +332,15 @@ export function cabLight(renderer,direction){
    if(!o.isMesh||!o.geometry.drawRange.count||!(o.castShadow||o.material.userData.optical))return
    let q=proxies.get(o)
    if(!q){
-    q=new T.Mesh(o.geometry,stock)
+    // The crew turn their heads and work the lever. Draw them in the
+    // pose of this picture. Their rest pose would leave the shade of a
+    // second, unmoving helmet across the real one.
+    q=o.isSkinnedMesh?new T.SkinnedMesh(o.geometry,flesh):new T.Mesh(o.geometry,stock)
+    if(o.isSkinnedMesh){
+     q.bindMode=o.bindMode
+     q.bind(o.skeleton,o.bindMatrix)
+     q.frustumCulled=false
+    }
     q.matrixAutoUpdate=false
     proxies.set(o,q)
    }
@@ -280,7 +349,8 @@ export function cabLight(renderer,direction){
    if(q.parent!==layer)layer.add(q)
    if(turning)wheels.push(o)
    const u=q.userData,epoch=o.geometry.attributes.position.version
-   if(u.last!==version-1||epoch!==u.epoch||!q.matrix.equals(o.matrixWorld)){
+   if(o.isSkinnedMesh)q.skeleton=o.skeleton
+   if(!poses(o,u)||u.last!==version-1||epoch!==u.epoch||!q.matrix.equals(o.matrixWorld)){
     q.matrix.copy(o.matrixWorld)
     q.matrixWorldNeedsUpdate=true
     u.epoch=epoch
@@ -329,5 +399,5 @@ export function cabLight(renderer,direction){
   shader.fragmentShader=shader.fragmentShader.replace('float solarVisibility(){',
    'float ordinaryVisibility();\n'+(road?projected:filter)+'\nfloat ordinaryVisibility(){')
  }
- return {update,bind}
+ return {update,bind,uniforms}
 }

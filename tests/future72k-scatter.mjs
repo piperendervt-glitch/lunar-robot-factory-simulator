@@ -1,93 +1,103 @@
 import assert from 'node:assert/strict'
-import {fineBank,pocket,scattering} from '../src/future-scatter.mjs'
-import {atMark,rideDuration,speed,travel} from '../src/future-ride.mjs'
+import {curtain} from '../src/future-scatter.mjs'
+import {budgets,branches,drawBudget,projectedArea,looseRate,medianRadius} from '../src/future-grain-launch.mjs'
+import {atMark,rideDuration,speed} from '../src/future-ride.mjs'
+import {shutter} from '../src/optical-scale.mjs'
 
 const near=(x,y,e=1e-5)=>assert.ok(Math.abs(x-y)<e,[x,y])
 const ride2=2+atMark(2)/speed+41
 near(ride2,189.39241)
-// Time each continuous interval of loose soil over the 300 s film.
-// Do not count the final stop, even if the last patch is still soft.
-const runs=[]
-let open
-for(let i=0;i<=30000;i++){
- const t=i/100
- if(t<rideDuration()&&fineBank(travel(t))>.5)open??=t
- else if(open!=null){
-  if(t-open>=5&&t-open<=15)runs.push([open,t])
-  open=null
+const dust=curtain({x:1,y:0,z:0})
+const {uniforms:u}=dust.root.material
+// Integrate in detector coordinates. Motion at different angles
+// stretches the support but the integrated optical depth of a packet
+// must still represent the same projected grain area in square metres.
+const vertex=dust.root.material.vertexShader
+const [,a,b]=vertex.match(/major=sqrt\(r\*r\+\(([\d.]+)\/([\d.]+)\)\*extent\*extent\)/).map(Number)
+assert.ok(vertex.includes('extent=.5*exposure*length(drift)*scale'))
+assert.ok(vertex.includes('gl_PointSize=ceil(2.*major)'))
+function integrate(rx,ry,angle){
+ const c=Math.cos(angle),s=Math.sin(angle)
+ const count=256,step=Math.max(rx,ry)/count
+ let sum=0,along=0,across=0
+ for(let i=-count;i<count;i++)for(let j=-count;j<count;j++){
+  const x=(i+.5)*step,y=(j+.5)*step
+  const u=x*c+y*s,v=y*c-x*s
+  const weight=Math.max(0,1-(u/ry)**2-(v/rx)**2)**3
+  sum+=weight
+  along+=weight*u*u
+  across+=weight*v*v
+ }
+ return {area:sum*step*step,along:along/sum,across:across/sum}
+}
+const packet=projectedArea(looseRate*1.85*8/budgets[3],medianRadius)
+for(const depth of [8,18,32])for(const angle of [0,.715,Math.PI/2]){
+ const scale=540*Math.sqrt(3)/depth
+ const rx=(.01+.05*1.4)*scale
+ let previous=Infinity
+ for(const exposure of [0,shutter/2,shutter]){
+  const extent=.5*exposure*speed*scale
+  const ry=Math.sqrt(rx*rx+a/b*extent*extent)
+  const {area,along,across}=integrate(rx,ry,angle)
+  near(area/(Math.PI*rx*ry/4),1,1e-7)
+  // The shutter is uniform on [-extent,+extent]. Only that axis
+  // acquires the additional variance of the exposure interval.
+  near(across/(rx*rx),.1,1e-7)
+  near((along-across)/(rx*rx),extent*extent/(3*rx*rx),1e-7)
+  const peak=packet*scale*scale/(Math.PI*rx*ry/4)
+  assert.ok(peak>0&&peak<previous)
+  previous=peak
+  near(area*peak/(scale*scale*packet),1,1e-7)
  }
 }
-assert.ok(runs.length>=6&&runs.some(([a,b])=>a<ride2&&ride2<b))
-
-// Read the two sets of launch speeds sent to the renderer without a graphics
-// context. A launch test with the last contact exactly on the mark
-// has zero timing correction and no light or noise assumptions.
-function lobes(mark,t,grade=0){
- const spray=scattering({x:1,y:0,z:0},{uniforms:{},refresh(){}})
- const origin={x:0,y:1.075,z:0,c:1,s:0,side:1,source:'car',v:speed}
- spray.launch(0,0,[origin],{car:{s:mark}})
- spray.update(t,()=>grade)
- const data=[]
- const renderer={
-  getClearColor(){},getClearAlpha(){},setClearColor(){},setRenderTarget(){},clear(){},
-  render({geometry:g}){
-   if(!g.attributes.centreTau)return
-   for(let i=0;i<g.instanceCount;i++){
-    const read=k=>Array.from(g.attributes[k].array.slice(4*i,4*i+4))
-    data.push([read('centreTau'),read('axes'),read('heading')])
-   }
-  }
+const run=t=>{
+ const area=[]
+ for(const k of [1,2,3]){
+  dust.update(t,k,true,{v:speed,yaw:0})
+  near(u.viewer.value.x,speed)
+  near(u.exposure.value,shutter)
+  assert.equal(u.now.value,t)
+  const n=dust.root.geometry.drawRange.count
+  const count=budgets[k],copies=branches[k]
+  assert.equal(n,drawBudget(k))
+  assert.equal(n-count,(copies-1)*count/4)
+  // Children are separate launches on the high stratum. The
+  // integrated area remains that of the original unsplit slots.
+  area.push((.75*count+(n-.75*count)/copies)*u.grainShare.value)
  }
- spray.draw(renderer,{near:.055,far:13000},{width:320,height:180})
- return data.filter(([,axes])=>axes[3]>0)
+ for(const q of area)near(q,budgets[3])
+ return area
 }
-// The integral of the full projected kernel over concentric rings.
-let integral=0
-for(let i=0;i<10000;i++){
- const r=(i+.5)/10000,z=Math.sqrt(1-r*r)
- integral+=2*Math.PI*r*(2*z-2*z/3)*z**4/10000
-}
-near(integral,8*Math.PI/21)
-const found=new Set()
-for(let i=0;i<1000&&found.size<3;i++){
- const q=pocket(i,i+1)
- if(!q||fineBank(q.chain)!==1||found.has(q.up))continue
- // Measure the distribution before contact using a one-metre drop.
- const first=lobes(q.chain,1,-1),second=lobes(q.chain,2)
- assert.equal(first.length,10)
- const total=[0,0],seeds=new Set()
- for(const [j,[[x,y,z,opacity],[a,b,h,t],[c,s,shear,seed]]] of first.entries()){
-  const edge=j>=5,i=j%5
-  const speed=[.86,.68,.50,.32,.14][i]*q.up
-  near(z,.022+speed-.812)
-  near(h,.14*q.up)
-  near(t,1)
-  near(y-q.side*1.075,q.up*shear)
-  near(c,1)
-  near(s,0)
-  assert.ok(h<=1.6*Math.min(a,b))
-  const area=opacity*a*b*h*integral
-  total[Number(edge)]+=area
-  seeds.add(seed)
-  if(i===0){
-   const [next,axes]=second.find(([,,dir])=>dir[3]===seed)
-   // At two seconds gravity has taken 3.248 m from a vertical
-   // displacement of 8, 10 or 12 m. Release height is 22 mm.
-   near(next[2]+axes[2],[4.774,6.774,8.774][q.up-4])
-   near(next[0],2*x)
-   near(next[1],2*y-q.side*1.075)
-   near(axes[2],2*h)
-   assert.ok(axes[2]<=1.6*Math.min(axes[0],axes[1]))
-   const cut=Math.exp(-.16*(.77*q.up)**2)
-   const limit=Math.exp(-.16*q.up**2)
-   near(area,(edge?.0455:.117)*q.amount*(cut-limit)/(1-limit))
-  }
+const first=run(ride2)
+dust.update(rideDuration()+8)
+assert.equal(dust.root.geometry.drawRange.count,0)
+near(u.exposure.value,0)
+assert.deepEqual(first,run(ride2))
+assert.ok(vertex.includes('seed=fract(seed+branch)'))
+assert.ok(vertex.includes('slot=(index>>3)*32+24+(index&7)'))
+assert.ok(vertex.includes('r*packetCount)'))
+for(const k of [1,2,3]){
+ const slots=budgets[k],span=slots/4
+ const visits=new Uint8Array(slots).fill(1)
+ for(let i=slots;i<drawBudget(k);i++){
+  const idx=(i-slots)%span,child=1+Math.floor((i-slots)/span)
+  const parent=(idx>>3)*32+24+(idx&7)
+  assert.equal(parent&7,i&7)
+  assert.equal(visits[parent]++,child)
  }
- near(total[0],.117*q.amount)
- near(total[1],.0455*q.amount)
- assert.equal(seeds.size,10)
- assert.equal(lobes(q.chain,7.5).length,0)
- found.add(q.up)
+ for(let i=0;i<slots;i++)assert.equal(visits[i],((i>>3)&3)===3?branches[k]:1)
 }
-assert.equal(found.size,3)
-console.log('PASS tyre ejection times, tread and edge trajectories, shared projected area and energy distribution',runs)
+// Stochastic rounding has a bounded one-quantum residual and zero
+// mean. Include a halo sample thinner than one quantum.
+const fragment=dust.root.material.fragmentShader
+const [,steps]=fragment.match(/tau=floor\(tau\*([\d.]+)\+noise\)\//).map(Number)
+for(const tau of [0,.13/steps,.00017,.0035,.01]){
+ let sum=0
+ for(let i=0;i<4096;i++){
+  const rounded=Math.floor(tau*steps+(i+.5)/4096)/steps
+  assert.ok(Math.abs(rounded-tau)<=1/steps)
+  sum+=rounded/4096
+ }
+ near(sum,tau,1/(4096*steps))
+}
+console.log('PASS integrated grain cross sections, equivalent areas and shutter clock')

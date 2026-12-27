@@ -22,6 +22,7 @@ import {bankHorizon,horizonSize,clodLight} from './future-trail-light.mjs'
 import {stoneMesh} from './stones.mjs'
 import {cleared,futureGround,forecourt} from './future-plan.mjs'
 import {roadDust} from './future-tracks.mjs'
+import {passageDeposits,depositedFines} from './future-deposit.mjs'
 
 // The pave head leaves staggered plates in each 4 m pass, with a
 // separate, thicker core. Keep every joint on the survey triangles.
@@ -433,6 +434,7 @@ function wornSurface(plan,levels,beds){
     // Use the same fine fraction as on the displaced shoulders.
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.138,.137,.134),channel*(.83-.74*graded));
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.138,.137,.134),bank*.78);
+    ${depositedFines(plan)}
     // Use the normal albedo of the screened fraction from the
     // irradiation survey. The map mean times its ground tint is .12.
     diffuseColor.rgb*=(1.+scuff)*mix(1.,${screenedAlbedo}/.12,graded);
@@ -1144,6 +1146,7 @@ export function firedRoad(terrain,plan,sun,sheets,levels,beds){
  map.needsUpdate=true
  const material=terrain.material,apply=material.onBeforeCompile
  const plume=material.userData.plume={value:new T.Vector4(9,0,0,0)}
+ const arrivals=material.userData.arrivals=passageDeposits(plan)
  const pods=material.userData.pods={value:[new T.Vector3(),new T.Vector3()]}
  material.customProgramCacheKey=()=>'fired-road'
  material.onBeforeCompile=shader=>{
@@ -1152,6 +1155,7 @@ export function firedRoad(terrain,plan,sun,sheets,levels,beds){
   shader.uniforms.routeBed={value:map}
   shader.uniforms.earlyBed={value:early.texture}
   shader.uniforms.plume=plume
+  shader.uniforms.arrivals=arrivals
   shader.uniforms.pods=pods
   shader.uniforms.bankHorizon={value:horizon}
   shader.uniforms.bankOrigin=shader.uniforms.uOrigin
@@ -1179,7 +1183,7 @@ export function firedRoad(terrain,plan,sun,sheets,levels,beds){
    #ifdef BROAD_BANKS
     varying float bankDisc;
    #endif
-   uniform vec4 plume; uniform vec3 pods[2]; uniform sampler2D routeBed,earlyBed;
+   uniform vec4 plume; uniform vec3 pods[2],arrivals[2]; uniform sampler2D routeBed,earlyBed;
    ${early.soles}
    ${early.ridge}
   `+broadRelief(shader.fragmentShader)

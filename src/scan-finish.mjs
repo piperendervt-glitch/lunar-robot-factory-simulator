@@ -212,13 +212,21 @@ const finish=(tour,heavy)=>`
   ${tour?`if(vFinish.x>=128.&&stockPoint.x<9.56){
    // Pressure-rated liners have no stamped joints in addition to the
    // physical folds. Restrict the scan to paint, cloth and machining.
-   bool wrap=id==10.&&abs(stockPoint.y)>3.;
+   // Only the large insulated line above the service walk has a
+   // winding. The lower 1.58 m conduit uses a plain fabric sleeve.
+   bool wrap=id==10.&&abs(stockPoint.y)>3.&&stockPoint.z>2.4;
    bool grip=abs(abs(stockPoint.y)-2.14)<.036&&abs(stockPoint.z-1.093)<.036;
-   float rub=grip?smoothstep(.18,.58,.46+.21*sin(8.*stockPoint.x)+.4*soil):0.;
+   float rub=0.;
+   if(grip){
+    // Wear follows the four polished handholds modelled in deck().
+    vec4 gap=abs(vec4(abs(stockPoint.x))-vec4(2.84,5.27,6.12,8.53));
+    float reach=min(min(gap.x,gap.y),min(gap.z,gap.w));
+    rub=(1.-smoothstep(.04,.16,reach))*smoothstep(-.58,.36,soil);
+   }
    // Wrapping is wound round the pipe. Pleats and weave scatter the
    // light, whereas chips expose the underlying metal on the grab rail.
-   float fold=wrap?.29*resolved*sin(83.*stockPoint.x+5.*metres.y+2.*a.b):0.;
-   slopes=slopes*(wrap?.68:.18)+vec2(fold,0.);
+   float fold=wrap?(.29/3.)*resolved*sin(83.*stockPoint.x+5.*metres.y+.38*a.b):0.;
+   slopes=slopes*(wrap?.68/3.:.18)+vec2(fold,0.);
    n0=nonPerturbedNormal;
    float corner=step(abs(abs(stockPoint.y)-3.24),.065)*step(abs(stockPoint.x-3.9),.43)
      *smoothstep(.36,.40,abs(stockPoint.x-3.9))*smoothstep(.65,.96,b.g);
