@@ -3,6 +3,7 @@ import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js'
 import {nearLight} from './photo-light.mjs'
 import {headset} from './graphics.mjs'
 import {steady} from './steady.mjs'
+import {sashCoverage} from './future-sash.mjs'
 import {SUN_RADIUS} from './physics.mjs'
 import {exposureMotion,motionShader} from './shutter.mjs'
 import {SENSOR,adapt,histogram,exposureTarget,printAim,meterSize,response,defaultOptics} from './exposure.mjs'
@@ -201,7 +202,7 @@ vec3 filmColour(vec3 colour){
 }
 uniform float gain,knee,eye,bloom,visor,comfort;
 uniform bool bracketed,film,surfaceView,photo,lensHood,developed;
-uniform float glare,outside,filmGain,frameSeed;
+uniform float glare,outside,filmGain,frameSeed,shutterFade;
 uniform vec4 visorSun;
 uniform vec2 centre;
 uniform float ao;
@@ -502,6 +503,7 @@ void main(){
  if(developed)gl_FragColor=sRGBTransferOETF(gl_FragColor);
  // Uniform rounding dither with 0.4 code values RMS, stable over time.
  if(emulsion&&!developed)gl_FragColor.rgb+=noise*(sqrt(12.)*.4/255.)*smoothstep(0.,.012,luminance(gl_FragColor.rgb));
+ gl_FragColor.rgb*=1.-shutterFade;
 }`
 
 // Just outside the frame there is no depth sample. Test a single ray
@@ -535,6 +537,7 @@ export function sampleProjection(camera,width,height,{x=0,y=0}){
 
 export function sensor(renderer){
  const indirect=nearLight(renderer),average=steady(renderer)
+ let bars
  const hdr=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthTexture:new T.DepthTexture(1,1)})
  const meter=new T.WebGLRenderTarget(...meterSize,{depthBuffer:false})
  const bytes=new Uint8Array(meter.width*meter.height*4)
@@ -557,6 +560,7 @@ export function sensor(renderer){
   filmTone:{value:0},emulsion:{value:false},photo:{value:false},lensHood:{value:false},glare:{value:0},outside:{value:-1},centre:{value:new T.Vector2()},filmGain:{value:1},
   zMap:{value:hdr.depthTexture},planes:{value:new T.Vector2()},ao:{value:1},grain:{value:0},dof:{value:0},fxaa:{value:0},
   visor:{value:0},comfort:{value:0},gain:{value:6},knee:{value:1},eye:{value:1},bloom:{value:1},bracketed:{value:false},film:{value:false}}
+ uniforms.shutterFade={value:0}
  const motion=exposureMotion()
  Object.assign(uniforms,motion.uniforms)
  let disc=new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:T.HalfFloatType})
@@ -650,6 +654,7 @@ export function sensor(renderer){
   if(__QA__)globalThis.rtPicture={renderer,target:back&&!developed?average.out:hdr}
   uniforms.pitch.value.set(1/x,1/y)
   uniforms.planes.value.set(camera.near,camera.far)
+  uniforms.shutterFade.value=camera.userData.shutterFade||0
   uniforms.ao.value=graphics?.ao===false||ao===false||settings?.indirectAO?0:1
   const sun=uniforms.sun.value
   const projection=camera.projectionMatrix.elements
@@ -769,6 +774,10 @@ export function sensor(renderer){
    present.material.uniforms.picture.value=result
    renderer.setRenderTarget(finalTarget)
    present.render(renderer)
+   if(camera.userData.sunbreak){
+    bars??=sashCoverage(renderer,camera.userData.sunbreak)
+    bars(camera,printImage,hdr.depthTexture,result,average.index)
+   }
   }else{
    renderer.setRenderTarget(finalTarget)
    output.render(renderer)

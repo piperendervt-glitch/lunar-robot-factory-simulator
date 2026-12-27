@@ -4,6 +4,7 @@ import {EXCAVATOR,rolling} from './heavy.mjs'
 import {suspension,localFrame} from './future-suspension.mjs'
 import {seatedEye} from './future-car.mjs'
 import {riderMotion} from './future-rider-motion.mjs'
+import {boarding,boardSeconds,fadeSeconds} from './future-board.mjs'
 
 export const speed=15/3.6
 export const convoyLead=110
@@ -123,7 +124,7 @@ const occupants=riderMotion(travel,rideDuration())
 const outriders=riderMotion(leadPosition,rideDuration(),(plan.cars[1].s-18)/speed,true)
 export function rideState(spec,mark=1){
  let clock=mark===1?0:9,start=mark===1?null:clock-(mark===4?rideDuration():2+atMark(mark)/speed)
- let seated=mark!==1
+ let seated=mark!==1,approach=null
  const frame={time:0,door:0,car:null,driver:null,rear:null,dust:[],seated,stopped:false}
  function advance(dt){
   clock+=dt
@@ -132,17 +133,29 @@ export function rideState(spec,mark=1){
   const seat=i=>Object.values(at(...seatedEye(spec,p,i)))
   Object.assign(frame,traffic(t),{time:clock,elapsed:t,door:ease((clock-2)/5),car:p,driver:seat(0),rear:seat(2),
    seated,stopped:t>=rideDuration()})
+  if(approach&&clock>=approach.end)approach=null
+  frame.boarding=approach?boarding(clock-approach.begin,spec.seats[2],approach.fade):null
+  frame.eye=frame.boarding?Object.values(at(...frame.boarding.eye)):null
   const motionTime=t||Math.min(0,clock-7.5)
   p.crew=occupants(motionTime)
   frame.lead.crew=outriders(motionTime)
   frame.dust=emitters(frame,spec)
   return frame
  }
+ function board(fade=false){
+  if(seated)return
+  const end=clock+(fade?fadeSeconds:boardSeconds)
+  approach={begin:clock,end,fade}
+  seated=true
+  start=Math.max(7.5,end+.2)
+  advance(0)
+ }
+ // Direct seating for travel calculations and film marks.
  function sit(){
   if(seated)return
   seated=true;start=Math.max(7.5,clock+.7)
   advance(0)
  }
  advance(0)
- return {frame,advance,sit}
+ return {frame,advance,sit,board}
 }

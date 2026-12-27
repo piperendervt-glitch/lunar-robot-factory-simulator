@@ -1,6 +1,13 @@
 import {Sphere,Vector3} from 'three'
 import {withTerrain} from './worker-source.mjs'
 
+// Embed a single copy, even when the browser runs the rock survey
+// separately from the horizon and lighting grids.
+export function tourWorker(options){
+ const url=URL.createObjectURL(new Blob([withTerrain(__SURVEY_WORKER__)],{type:'text/javascript'}))
+ try{return new Worker(url,options)}finally{URL.revokeObjectURL(url)}
+}
+
 // One request at a time. A jump or a change of direction can leave a
 // late reply, which must never reset the live survey to its old origin.
 export function tourSurvey(){
@@ -21,8 +28,7 @@ export function tourSurvey(){
  }
  const restore=([x,y,z,r])=>new Sphere(new Vector3(x,y,z),r)
  try{
-  const url=URL.createObjectURL(new Blob([withTerrain(__SURVEY_WORKER__)],{type:'text/javascript'}))
-  try{worker=new Worker(url)}finally{URL.revokeObjectURL(url)}
+  worker=tourWorker()
   worker.onerror=worker.onmessageerror=failed
   worker.onmessage=({data})=>{
    if(data.ready){channel.ready=true;return}

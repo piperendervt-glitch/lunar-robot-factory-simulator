@@ -6,6 +6,7 @@ import {both,beam,cable,wheel as tyre,steel,rim,alloy,dark,seal,foil,cloth,safet
 import {drivingFit,soilSuit,suitModel} from './suit-model.mjs'
 import {wearer} from './suit-optics.mjs'
 import {cabinMirror,fixtureLight} from './future-visor.mjs'
+import {carDepth} from './future-car-depth.mjs'
 import {MOON,wheel,clamp} from './physics.mjs'
 import {weatherVertices} from './weather-vertices.mjs'
 import {access} from './future-vehicle-visibility.mjs'
@@ -714,6 +715,7 @@ export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine){
   access(stick.geometry,'car','lever',stations)
   exposure(stick.geometry,0,service)
   stick.name='steering lever'
+  stick.userData.cabSpoke=new T.Vector3(...handles[1].grip(-.084)).sub(new T.Vector3(...clevis(1)))
   stick.position.set(...clevis(1)).add(new T.Vector3(...seat))
   stick.geometry.translate(-stick.position.x,-stick.position.y,-stick.position.z)
   frame.add(stick)
@@ -784,14 +786,18 @@ export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine){
 
 // Entering via the headset should never wait for the close-up seams,
 // optics and fittings. Both versions use the same seat and axle poses.
-export function tourCar(spec,kit){
+export function tourCar(spec,kit,lead=false){
  const root=new T.Group(),light=car(spec,kit,true,false,true)
  root.add(light.root)
  let full,active
  function closeUp(){
   if(full)return full
   full=car(spec,kit,true,true,true)
-  full.root.traverse(fixtureLight)
+  if(!lead)carDepth(root,full.root)
+  full.root.traverse(o=>{
+   fixtureLight(o)
+   if(o.material?.userData?.optical)kit.install?.(o.material)
+  })
   root.add(full.root)
   // Use the smaller cut of the same seated pose in both shadow maps.
   // Only the depth pass needs the outline, the eye still gets every
@@ -808,7 +814,9 @@ export function tourCar(spec,kit){
   active=g.density>=2&&d<(full&&active===full?13:11)?closeUp():light
   light.root.visible=active===light
   if(full)full.root.visible=active===full
-  root.visible=d<480
+  // The lead vehicle can be inspected from a fixed camera of its own.
+  // Retain its original distant silhouette everywhere along the route.
+  root.visible=lead||d<480
  }
  return {root,select,roll:(...args)=>active.roll(...args),cabin:(...args)=>active.cabin(...args)}
 }

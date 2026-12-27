@@ -15,7 +15,51 @@ export const spline=[[.125,.75,.125],[-.5,0,.5],[.5,-1,.5]]
 // Cache the 10 cm pressure archive in 16 m blocks. Moving the centre
 // copies rows of bytes, without scanning the entire mission's tracks.
 export const trackRange=45000
-export function pressureMap(range=10000){
+// Both maps keep their full backing store for a move of the origin or a
+// context restore. Between moves, upload only the new impressions. The
+// source of the copy is the CPU array of the single-channel DataTexture.
+function patchUpload(renderer){
+ const box=new T.Box2()
+ return {
+  begin(){box.makeEmpty()},
+  include(x,y,r=0){
+   box.min.x=Math.min(box.min.x,Math.ceil(x-r))
+   box.min.y=Math.min(box.min.y,Math.ceil(y-r))
+   box.max.x=Math.max(box.max.x,Math.floor(x+r)+1)
+   box.max.y=Math.max(box.max.y,Math.floor(y+r)+1)
+  },
+  commit(texture,full){
+   if(!renderer||full){texture.needsUpdate=true;return}
+   const n=texture.image.width
+   box.min.clampScalar(0,n)
+   box.max.clampScalar(0,n)
+   if(box.min.x>=box.max.x||box.min.y>=box.max.y)return
+   const record=renderer.properties.get(texture)
+   // Before the first ordinary upload (or after a restored context)
+   // let the renderer take the entire current image.
+   if(!record.__webglTexture||record.__version!==texture.version){
+    texture.needsUpdate=true
+    return
+   }
+   const gl=renderer.getContext(),{x,y}=box.min
+   const type=texture.type===T.HalfFloatType?gl.HALF_FLOAT:gl.UNSIGNED_BYTE
+   // Both uncompressed maps have one component, one level, no flip,
+   // and a known row stride. No need to synchronously query the driver
+   // for five unpack parameters for each new tread impression.
+   renderer.state.activeTexture(gl.TEXTURE0)
+   renderer.state.bindTexture(gl.TEXTURE_2D,record.__webglTexture)
+   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false)
+   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false)
+   gl.pixelStorei(gl.UNPACK_ALIGNMENT,1)
+   gl.pixelStorei(gl.UNPACK_ROW_LENGTH,n)
+   try{
+    gl.texSubImage2D(gl.TEXTURE_2D,0,x,y,box.max.x-x,box.max.y-y,gl.RED,type,texture.image.data,y*n+x)
+   }finally{gl.pixelStorei(gl.UNPACK_ROW_LENGTH,0)}
+  }
+ }
+}
+export function pressureMap(range=10000,renderer){
+ const patch=patchUpload(renderer)
  const span=16*SCALE,half=4*span,n=2*half+1,tiles=new Map()
  const bytes=new Uint8Array(n*n),texture=new T.DataTexture(bytes,n,n,T.RedFormat)
  texture.magFilter=texture.minFilter=T.LinearFilter
@@ -27,9 +71,13 @@ export function pressureMap(range=10000){
   const value=Math.round(255*clamp(pa/range))
   block[i-a*span+(j-b*span)*span]=value
   const x=i-x0,y=j-y0
-  if(x>=0&&x<n&&y>=0&&y<n)bytes[x+y*n]=value
+  if(x>=0&&x<n&&y>=0&&y<n){
+   if(bytes[x+y*n]!==value)patch.include(x,y)
+   bytes[x+y*n]=value
+  }
  }
  function update(t,ox,oy,changes){
+  patch.begin()
   const x=ox*SCALE-half,y=oy*SCALE-half
   let redraw=x!==x0||y!==y0
   if(source!==t.pressure||rev!==t.trackRev){
@@ -55,7 +103,7 @@ export function pressureMap(range=10000){
      bytes.set(block.subarray(j*span+left,j*span+right),(j+v)*n+u+left)
    }
   }
-  texture.needsUpdate=true
+  patch.commit(texture,redraw)
  }
  return {texture,update}
 }
@@ -278,7 +326,8 @@ export function soleHeight(x,y,step,load){
 
 // Rasterise on the surface itself, without any transparent overlays or
 // terrain displacement. Motion adds only newly crossed grousers.
-export function printing(){
+export function printing(renderer){
+ const patch=patchUpload(renderer)
  const window=new T.Vector4(),focus=new T.Vector3(),map={value:null}
  let size,ppm,bytes,history,first,next,fine,boots=[]
  function allocate(n,pixels,signed=false){
@@ -317,6 +366,7 @@ export function printing(){
   const depth=step?bootDepth:heavy?Math.min(layer,toothDepth(pressure[node]||0)):residual(pressure[node]||0,ROVER.b*scale)
   if(!depth)return false
   const load=step?contact(step):null
+  patch.include(X,Y,r)
   for(let j=Math.max(0,Math.ceil(Y-r));j<=Math.min(size-1,Y+r);j++)
    for(let i=Math.max(0,Math.ceil(X-r));i<=Math.min(size-1,X+r);i++){
     if(overlap&&i>=overlap.left&&i<overlap.right&&j>=overlap.top&&j<overlap.bottom)continue
@@ -373,6 +423,7 @@ export function printing(){
   return true
  }
  function update(pressure,goal,quality,w,enhanced=true,headset=false){
+  patch.begin()
   const current=quality>0?recentTracks.get(pressure):null
   const walking=quality>0&&sessions.has(w?.crew?.eva)
   const signed=enhanced&&quality>=2||walking
@@ -428,7 +479,7 @@ export function printing(){
    if(stamp(p,pressure,kept?overlap:null))dirty=true
   }
   boots=steps
-  if(dirty)map.value.needsUpdate=true
+  if(dirty)patch.commit(map.value,reset||overlap)
  }
  return {update,bind(sh){
   sh.uniforms.uPrint=map;sh.uniforms.uWindow={value:window};sh.uniforms.uPrintFocus={value:focus}

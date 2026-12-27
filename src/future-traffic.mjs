@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {plan,futureGround,rideAt} from './future-plan.mjs'
 import {roadDust} from './future-tracks.mjs'
-import {car} from './future-car.mjs'
+import {car,tourCar} from './future-car.mjs'
 import {heavyView} from './heavy-view.mjs'
 import {initializeChassis} from './heavy.mjs'
 import {access} from './future-vehicle-visibility.mjs'
@@ -16,10 +16,18 @@ export {curtain}
 // stopping before the junction where the next road overlaps the bed.
 const ramp=plan.roads[1],base=ramp[0],crest=ramp.at(-1)
 const straight=ramp.every(q=>q.x===base.x&&q.y===base.y+q.s)
+const step=crest.s/(ramp.length-1)
 export function machineryBed(x,y){
  if(straight&&Math.abs(x-base.x)<=plan.road.width/2&&
-    y>=base.y-plan.excavators[0].length&&y<=crest.y-6)
-  return rideAt(y-base.y,ramp).z
+    y>=base.y-plan.excavators[0].length&&y<=crest.y-6){
+  // This lane has regular stations. A tooth needs only height, not
+  // four interpolated coordinates and an allocated pose for every tip.
+  const s=y-base.y
+  if(s<=0)return base.z
+  const i=Math.floor(s/step),a=ramp[i],b=ramp[i+1]
+  if(a.s<=s&&s<b.s)return a.z+(s-a.s)/(b.s-a.s)*(b.z-a.z)
+  return rideAt(s,ramp).z
+ }
  return futureGround(x,y)
 }
 
@@ -27,9 +35,12 @@ export function machineryBed(x,y){
 // Keep all rig transforms (including independent tyre contact heights)
 // and submit each part just once per eye. Restore source visibility
 // before posing the next frame, even for a parked rig that skips posing.
-export function distantDiggers(group,capacity){
+export function distantDiggers(group,capacity,prepare){
  const batches=new Map(),hidden=[]
  group.addEventListener('childadded',({child})=>{
+  // Three reuses its childadded event. Retain this reference across
+  // the first visibility bake, which adds children to its own scene.
+  prepare?.(child)
   const key=child.name.match(/^heavy-\d+-(chassis|upper|wheel|arm|pins|motor|screw|drum)0$/)?.[1]
   if(!key)return
   if(!batches.has(key)){
@@ -72,7 +83,7 @@ export function distantDiggers(group,capacity){
 }
 
 export function convoy(scene,site,kit,place){
- const lead=car(plan.car,kit,true,false,true),empty=car(plan.car,kit,false,false)
+ const lead=tourCar(plan.car,kit,true),empty=car(plan.car,kit,false,false)
  const dust=curtain(site.sun,kit.grains,kit.sheets),fleet=new T.Group()
  scene.userData.stopGrains=dust.stopAt
  fleet.add(lead.root)
@@ -83,14 +94,13 @@ export function convoy(scene,site,kit,place){
  }
  scene.add(dust.root,fleet)
  const dig=new T.Group()
- dig.addEventListener('childadded',({child})=>{
+ const grouped=distantDiggers(dig,plan.excavators.length,child=>{
   const part=child.name.match(/^heavy-\d+-(chassis|upper|wheel|arm)\d$/)?.[1]
   if(!part)return
   excavationFinish(child.geometry,part)
   if(part!=='arm')access(child.geometry,'excavator',part)
  })
  scene.add(dig)
- const grouped=distantDiggers(dig,plan.excavators.length)
  const work=heavyView({scene:dig,metal:kit.metal,support:(x,y,z)=>z,
   fieldFinish:shiftFinish,
   // Each returning machine passes the shuttle. Keep the same drum,
@@ -103,6 +113,9 @@ export function convoy(scene,site,kit,place){
  function update(eye,frame,g,lod=1,motion=false,onboard=false){
   const {column,lead:p}=frame
   place(lead.root,p)
+  // A survey cut may take us straight to the other rear seat. Choose
+  // the same fitted helmets as in the following car before posing them.
+  lead.select(g,eye,lod)
   lead.roll(p.metres,p.steer,p)
   for(const [i,h] of column.entries()){
    const unit=site.heavy[i]

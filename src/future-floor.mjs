@@ -54,7 +54,7 @@ export function firedFloor(kit,p,samples){
  contacts.plate(0,0,samples.map(([x,y,r,k])=>[x*s,y*s,0,r*s,k]))
  const m=o.material=new T.MeshStandardMaterial({vertexColors:true,metalness:.045,roughness:.876})
  m.userData.hardware=true
- m.userData.room=true
+ m.userData.room='workshop'
  kit.slabs?.push(m)
  m.customProgramCacheKey=()=>'fired-apron-'+length
  m.onBeforeCompile=sh=>{

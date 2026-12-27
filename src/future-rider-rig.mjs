@@ -130,6 +130,54 @@ function armSolver(joints,rest,s){
  }
 }
 
+// The crown is convex across the back. Chords from its central point
+// reach the rim 173 mm away. At grazing incidence those triangles turn
+// away from the Sun while the fabric's normals still face it. Reconnect
+// the two rims width by width on the detailed seated cut, carrying over
+// the original vertices, skinning, seams and material attributes.
+function packCrown(g,link){
+ const {position:p}=g.attributes,inverse=link.matrix.clone().invert()
+ const local=i=>V().fromBufferAttribute(p,i).applyMatrix4(inverse)
+ const same=(i,j)=>p.getX(i)===p.getX(j)&&p.getY(i)===p.getY(j)&&p.getZ(i)===p.getZ(j)
+ // Each end cap is a fan with the hub last in every triangle. Ignore
+ // the underside and the coarse shadow proxy (only 18 facets).
+ let start,end
+ for(let i=link.first+2;i<link.end;i=end){
+  end=i+3
+  while(end<link.end&&same(i,end))end+=3
+  if(end-i>=32*3&&local(i).z>.25){start=i-2;break}
+ }
+ if(start===undefined)return
+ const count=(end-start-2)/3,faces=[]
+ const ring=Array.from({length:count},(_,i)=>local(start+3*i))
+ const middle=ring.flatMap((p,i)=>Math.abs(p.x)<1e-6?[i]:[])
+ if(middle.length!==2)return
+ const [rear,front]=middle
+ const width=i=>Math.abs(ring[i].x),corner=width(0)
+ for(const s of [-1,1]){
+  let a=rear,b=front
+  const face=(a,c,b)=>faces.push(...(s<0?[b,c,a]:[a,c,b]))
+  while((a+s+count)%count!==b){
+   const A=(a+s+count)%count,B=(b-s+count)%count
+   // Take the shorter transverse diagonal. At the curved end keep
+   // the rear corner as anchor to avoid collinear side-wall triangles.
+   const advance=width(a)<corner&&(width(b)>=corner||width(A)+width(a)<=width(B)+width(b))
+   const next=advance?A:B
+   if(a===rear&&b===front){face(a,next,-1);face(-1,next,b)}
+   else face(a,next,b)
+   if(advance)a=A
+   else b=B
+  }
+ }
+ for(const attr of Object.values(g.attributes)){
+  const {itemSize:n,array}=attr,from=array.slice(start*n,(start+3*count)*n)
+  for(let j=0;j<faces.length;j++){
+   const i=faces[j]<0?2:faces[j]*3
+   array.set(from.subarray(i*n,(i+1)*n),(start+j)*n)
+  }
+ }
+}
+
 export function seatedRig(rider,stick){
  // Ask the existing rig for its detached skinned draw once. Its walking
  // solver owns neither a seat datum nor articulated handgrips. Restore
@@ -140,6 +188,7 @@ export function seatedRig(rider,stick){
  seat.decompose(rider.position,rider.quaternion,rider.scale)
  rider.updateMatrix()
  const [mesh,glass]=rider.children,links=rider.userData.links
+ packCrown(mesh.geometry,links.find(l=>l.name==='plss'))
  const rest=Object.fromEntries(links.map(l=>[l.name,l.matrix]))
  for(const {name,matrix} of links)setMatrix(joints[name],matrix)
  for(const s of [-1,1])seatPalm(mesh,links.find(l=>l.name==='hand'+s),s)

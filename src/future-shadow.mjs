@@ -1,4 +1,5 @@
 import {Matrix4,Vector3,VSMShadowMap} from 'three'
+import {sunLayers} from './future-sun-cache.mjs'
 
 // Snap the *cropped* window, including the altitude offset of the distant
 // map. A translation parallel to the beam should not change the depth
@@ -149,12 +150,41 @@ export function tourShadowCache(scene,near,far){
  scene.userData.staggerSun=true
  const windows=[windowState(scene,near),windowState(scene,far)],lights=[near,far]
  const before=scene.onBeforeRender,after=scene.onAfterRender,reused=[]
+ const layers=sunLayers(scene,far,identical)
+ let original
  scene.userData.sunDepthPass=0
  scene.onBeforeRender=function(renderer,world,camera,...rest){
   before.call(this,renderer,world,camera,...rest)
   const map=renderer.shadowMap
-  const enabled=map.enabled&&map.autoUpdate&&!map.needsUpdate&&map.type!==VSMShadowMap&&!renderer.xr.isPresenting
-  for(let i=0;i<windows.length;i++)if(windows[i](enabled,camera)){
+  const ready=map.enabled&&map.autoUpdate&&!map.needsUpdate&&map.type!==VSMShadowMap
+  const enabled=ready&&!renderer.xr.isPresenting
+  const wide=far.shadow
+  const split=ready&&far.castShadow&&wide.autoUpdate&&!wide.needsUpdate&&wide.map?.isWebGLRenderTarget
+  if(map.needsUpdate||map.type===VSMShadowMap||wide.needsUpdate||!far.castShadow)layers.reset()
+  if(split){
+   const {changed,rebuild}=layers.select(camera)
+   if(!changed){
+    reused.push(wide)
+    wide.autoUpdate=false
+   }else{
+    // Submit each portion through Three's own depth-material path,
+    // including its per-mesh clipping, rig and instance callbacks.
+    const render=map.render
+    original=render
+    map.render=function(lights,world,eye){
+     map.render=render
+     original=null
+     // The far light follows the near one in this scene. Keep the
+     // ordinary pass intact if another light is added after it.
+     if(world!==scene||lights.at(-1)!==far){
+      layers.reset()
+      return render.call(map,lights,world,eye)
+     }
+     layers.draw(renderer,render.bind(map),lights,world,eye,rebuild)
+    }
+   }
+  }
+  for(let i=0;i<(split?1:windows.length);i++)if(windows[i](enabled,camera)){
    const {shadow}=lights[i]
    reused.push(shadow)
    shadow.autoUpdate=false
@@ -164,6 +194,7 @@ export function tourShadowCache(scene,near,far){
   if(reused.length!==windows.length)scene.userData.sunDepthPass++
  }
  scene.onAfterRender=function(...args){
+  if(original){args[0].shadowMap.render=original;original=null}
   for(const shadow of reused)shadow.autoUpdate=true
   reused.length=0
   after.apply(this,args)

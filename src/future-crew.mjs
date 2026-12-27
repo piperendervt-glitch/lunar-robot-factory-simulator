@@ -221,6 +221,9 @@ export function crew(plan,kit,install){
  const root=new T.Group(),suit=suitModel({far:true,person:3}),links=suit.userData.links
  soilSuit(suit,.25)
  const {geometry,material}=suit.children[0]
+ // The carriers start in the works and cross the lane after the two
+ // cars have passed. Neither the lock nor the cab crop reaches them.
+ material.userData.room='workshop'
  const near=skin(geometry,links),far=distant(near),cargo=kit.mesh(toolCase,false)
  const team=crewAt(plan,0).map(p=>actor(links,near,far,material,cargo,p.task==='carry',p.side))
  for(const p of team)root.add(p.mesh)
@@ -232,6 +235,7 @@ export function crew(plan,kit,install){
   const [coat,visor]=walker.children
   material.userData.optical.self.value=visor.material.userData.optical.self.value=wearer(walker)
   fixtureLight(visor)
+  if(!visor.material.userData.optical.enclosure)visor.material.userData.room='workshop'
   install?.(visor.material)
   return full={body:indexedSkin(skin(coat.geometry,walker.userData.links)),visor}
  }

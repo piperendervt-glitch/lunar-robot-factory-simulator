@@ -13,7 +13,8 @@ import {digger,excavationFinish} from './future-digger.mjs'
 import {access} from './future-vehicle-visibility.mjs'
 import {firedFloor} from './future-floor.mjs'
 import {lineServices,shopServices,shopStock} from './future-foundry.mjs'
-import {moduleRows,solarBox} from './future-batches.mjs'
+import {partsRack,frameLine,driveLine,wheelLine,stageHandling} from './future-stages.mjs'
+import {moduleRows,solarBox,parkedAssembly} from './future-batches.mjs'
 import {jigs as assembly,bayRows,eaves,arcOutput,weldPoint,dispatchYaw,glass,shutter,visor,
  auxiliary,workLens,workBeam,trolleyX,bridgeY,runwayRate,traverseRate} from './future-room-light.mjs'
 import {heavyMoving} from './future-sign-state.mjs'
@@ -92,7 +93,7 @@ function finish(g,age,screen){
 function distantStock(parent,parts,cell,metal){
  const key=new Map(),xyz=[],color=[],surf=[],codes=[]
  const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3()
- const matrix=new T.Matrix4()
+ const matrix=new T.Matrix4(),pose=new T.Matrix4()
  parent.updateWorldMatrix(true,true)
  const inverse=parent.matrixWorld.clone().invert()
  function point(v,p,i){
@@ -103,9 +104,7 @@ function distantStock(parent,parts,cell,metal){
   return q
  }
  const round=Math.round
- for(const part of parts)part.traverseVisible(m=>{
-  if(!m.isMesh)return
-  matrix.multiplyMatrices(inverse,m.matrixWorld)
+ function collect(m){
   const {position:p,color:k,surf:f,finish:t}=m.geometry.attributes
   for(let i=0;i<p.count;i+=3){
    const x=point(a,p,i),y=point(b,p,i+1),z=point(c,p,i+2)
@@ -116,6 +115,19 @@ function distantStock(parent,parts,cell,metal){
     surf.push(f.getX(j),f.getY(j),f.getZ(j))
     codes.push(t.getX(j),t.getY(j),t.getZ(j))
    }
+  }
+ }
+ for(const part of parts)part.traverseVisible(m=>{
+  if(!m.isMesh)return
+  if(m.isInstancedMesh){
+   for(let i=0;i<m.count;i++){
+    m.getMatrixAt(i,pose)
+    matrix.multiplyMatrices(inverse,m.matrixWorld).multiply(pose)
+    collect(m)
+   }
+  }else{
+   matrix.multiplyMatrices(inverse,m.matrixWorld)
+   collect(m)
   }
  })
  const g=new T.BufferGeometry()
@@ -1071,40 +1083,35 @@ export function factories(plan,kit){
   finish(m.geometry,age,screen)
   return add(parent,m)
  }
- const origin=withDetail(()=>model('lander-open',kit.metal))
+ const origin=parkedAssembly(withDetail(()=>model('lander-open',kit.metal)))
  add(stage1,origin,-4.722,-.32,0,pi)
- for(const m of origin.meshes)finish(m.geometry,.81)
- const rover=model('rover',kit.metal)
- for(const m of rover.meshes)finish(m.geometry,.73)
+ for(const m of origin.children)finish(m.geometry,.81)
+ const rover=parkedAssembly(model('rover',kit.metal))
+ for(const m of rover.children)finish(m.geometry,.73)
  const inspector=inspectors(suitModel({far:true,person:4}))
  const attendants=[]
- function team(parent,x,y,a){
-  // The same imported spares recur at different factories. Share the
-  // pose buffers for the parked vehicles and walking-height witnesses.
-  const vehicle=add(parent,rover.clone(),x,y,-.025,a)
-  attendants.push(vehicle)
- }
  const first=part(stage1,()=>{
   rail(-9.31,-.31,5)
   for(const y of [-6,-2,2,6])array(8,y,sun)
   R([7.69,-6,.049],[7.69,6,.049],.042,seal,6)
   R([7.69,0,.049],[5.14,0,.049],.046,edge,6)
   R([5.14,0,.049],[4.629,0,1.52],.045,foil,6)
+  partsRack()
  })
- team(stage1,-1.9,4.32,-half)
- const second=part(stage2,()=>firstLine(sun))
- team(stage2,-.42,3.76,pi)
+ const second=part(stage2,()=>{firstLine(sun);frameLine()})
  for(const s of plan.stages)for(const q of s.shops)heat.install(s,stations[s.stage-1],q)
  const third=part(stage3,()=>{
   rail(-4.76,7.42,9)
   for(const y of [-4,0,4])array(12,y,sun)
+  driveLine()
  })
  robots.install(stage1,-9.31,-.31,5)
  robots.install(stage2,-5.5,1,12)
  robots.install(stage3,-4.76,7.42,9)
- team(stage3,-4,9.79,-half)
- part(stage4,()=>assemblyStand(plan.stages[3]))
- team(stage4,3,18,-half)
+ const fourth=part(stage4,()=>{assemblyStand(plan.stages[3]);wheelLine()})
+ first.name='spliceRack';second.name='trussLine'
+ third.name='driveBench';fourth.name='wheelRack'
+ const handling=stageHandling(root,stations,part)
  for(const q of plan.shops)heat.install(p,hall,q)
  const structure=part(hall,()=>shed(p),false,.63,p)
  structure.name='shed'
@@ -1176,6 +1183,7 @@ export function factories(plan,kit){
   }
   heat.update(eye,t,g)
   robots.update(t)
+  handling.update(t)
   // Small-angle pendulum with a moving suspension point. The bridge
   // starts at rest along the runway. The transverse trolley is already
   // cycling, so use the periodic solution of L theta'' + g theta = -x''.
@@ -1206,5 +1214,5 @@ export function factories(plan,kit){
   cabinets.visible=full||range<204
   lane.visible=full||range<250
  }
- return {root,update}
+ return {root,update,moving:handling.moving}
 }

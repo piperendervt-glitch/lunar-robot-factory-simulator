@@ -1,7 +1,7 @@
 // The dry side is -X, the landing is +X. Heights are measured above the
 // wheel track. Both end plates land on the last pressure-vessel stiffener.
 import * as T from 'three'
-import {box as B,cyl as C,rod as R,tilt,group,lathe,sheet} from './mesh.mjs'
+import {box as B,cyl as C,rod as R,tilt,group,lathe,sheet,detailed} from './mesh.mjs'
 import {steel,rim,alloy,dark,seal,foil,cloth,safety,white,edge,both,tau,beam,cable,ring} from './heavy-geometry.mjs'
 import {weatherVertices} from './weather-vertices.mjs'
 import {brokenBed} from './earth-surface.mjs'
@@ -11,7 +11,7 @@ import {grouserCut,soleHeight} from './track-surface.mjs'
 import {contactField,solarShader} from './shadows.mjs'
 import {localLight} from './photo-light.mjs'
 
-import {axis,halfDoor,travel,diffusers,lockPipes,lockLoads} from './future-airlock-spec.mjs'
+import {axis,halfDoor,travel,diffusers,lockPipes,lockLoads,dryJoint} from './future-airlock-spec.mjs'
 import {fitVisibility} from './future-lock-atlas.mjs'
 import {liveOptics,whiteNits,amberNits,stripImage} from './future-lock-fixtures.mjs'
 import {digits} from './panel-layout.mjs'
@@ -298,7 +298,7 @@ function pipeTag(x,y,z,d){
  }
 }
 // The pipes nest inside the stiffeners, held clear of the service walk.
-function runs(e,r){
+function runs(e,r,archive){
  const end=e-.64
  for(const s of both){
   for(const [i,x] of [3.17,7.19].entries()){
@@ -308,21 +308,31 @@ function runs(e,r){
   }
   for(const [i,{angle:a,radius:u,distance:y}] of lockPipes.entries()){
    around(axis,s>0?a:tau/2-a,()=>{
-    R([-end,y,0],[end,y,0],u,[cloth,edge,'68727b',alloy,seal][i],24)
+    // The sunlit bank casts an almost axial shadow. Keep every old
+    // corner and add evenly spaced samples of the same turned radius.
+    function turned(left,right,radius,tint,n){
+     let sides=n
+     if(s>0&&detailed){
+      archive.push(n)
+      sides=n*Math.ceil(96/n)
+     }
+     R([left,y,0],[right,y,0],radius,tint,sides)
+    }
+    turned(-end,end,u,[cloth,edge,'68727b',alloy,seal][i],24)
     if(!i)for(let j=-10;j<=10;j++){
      const x=j*.84+.18
-     R([x-.013,y,0],[x+.013,y,0],u+.004,alloy,20)
+     turned(x-.013,x+.013,u+.004,alloy,20)
     }
     for(let j=-4;j<=4;j++){
      const x=j*e/5
-     R([x-.046,y,0],[x+.046,y,0],u+.021,j%2?steel:rim,10)
+     turned(x-.046,x+.046,u+.021,j%2?steel:rim,10)
      if(!i)B(x,r-.289,.602,.078,.181,1.577,steel)
     }
     // Bolted couplings leave a break between removable sections.
     for(const x of [-6.45,.927,5.53])for(const t of both){
-     R([x+.012*t,y,0],[x+.06*t,y,0],u+.043,i===4?dark:steel,10)
-     R([x+.061*t,y,0],[x+.102*t,y,0],u+.007,'524a41',12)
-     if(i<3)R([x+.108*t,y,0],[x+.183*t,y,0],u+.004,['a67638','455f6e','84432c'][i],16)
+     turned(x+.012*t,x+.06*t,u+.043,i===4?dark:steel,10)
+     turned(x+.061*t,x+.102*t,u+.007,'524a41',12)
+     if(i<3)turned(x+.108*t,x+.183*t,u+.004,['a67638','455f6e','84432c'][i],16)
     }
    })
   }
@@ -647,7 +657,7 @@ function leaf(e,s){
 }
 
 function dryEnd(e,r){
- const x=-e+.269
+ const x=dryJoint(2*e)
  axial(axis,()=>{
   C(0,0,x-.125,r-.03,.261,edge,64)
   ring(x,x+.054,r-.21,.164,alloy,64)
@@ -682,11 +692,56 @@ function lamps(e,r,aisle,lit=true){
  }
 }
 
+// Read the unchanged escape chart at its original mesh resolution.
+// The two end fans and the two sides of the barrel have independent
+// normals and samples. Interpolate only along a given circular rim.
+export function runVisibility(hull,archive){
+ const g=hull.geometry,{visibility,stowed}=g.attributes
+ if(!archive.length||!visibility)return fitVisibility(hull)
+ const turns=g.userData.turns.filter(q=>q.caps&&q.n>=96)
+ if(turns.length!==archive.length)throw Error('Unexpected service pipe layout')
+ const added=turns.reduce((a,q,i)=>a+12*(q.n-archive[i]),0)
+ const old=new T.BufferAttribute(new Uint8Array(visibility.count-added).fill(255),1,true)
+ fitVisibility({geometry:{attributes:{visibility:old,stowed:old}}})
+ let src=0,dst=0
+ function next(v){
+  visibility.setX(dst,v)
+  if(stowed!==visibility)stowed.setX(dst,v)
+  dst++
+ }
+ for(let i=0;i<turns.length;i++){
+  const {start,n}=turns[i],m=archive[i],ratio=n/m
+  while(dst<start)next(old.getX(src++))
+  const cap=3*(m-2)
+  for(let side=0;side<2;side++){
+   const read=k=>old.getX(src+(k===0?0:k===1?1+side:3*(k-2)+2-side))
+   const at=k=>{
+    const j=Math.floor(k/ratio),f=k/ratio-j
+    return read(j)*(1-f)+read((j+1)%m)*f
+   }
+   for(let j=1;j<n-1;j++){
+    next(read(0));next(at(j+side));next(at(j+1-side))
+   }
+   src+=cap
+  }
+  for(let j=0;j<n;j++){
+   const k=Math.floor(j/ratio),u=src+k*6
+   const lo=old.getX(u),hi=old.getX(u+5)
+   const dl=old.getX(u+1)-lo,dh=old.getX(u+2)-hi
+   const a=j/ratio-k,b=a+1/ratio
+   next(lo+a*dl);next(lo+b*dl);next(hi+b*dh)
+   next(lo+a*dl);next(hi+b*dh);next(hi+a*dh)
+  }
+  src+=6*m
+ }
+ while(src<old.count)next(old.getX(src++))
+}
 export function airlock(spec,kit){
  const root=new T.Group(),e=spec.length/2,r=spec.diameter/2
+ const archive=[]
  const hull=kit.mesh(()=>{
   pressureTube(spec,axis,true,true)
-  runs(e,r)
+  runs(e,r,archive)
   lamps(e,r,false,false)
   deck(e)
   pallets()
@@ -719,7 +774,7 @@ export function airlock(spec,kit){
    c.setXYZ(i,c.getX(i)*a,c.getY(i)*a,c.getZ(i)*a)
   }
  }
- fitVisibility(hull)
+ runVisibility(hull,archive)
  root.add(hull,floor.o)
  if(kit.terrain&&kit.ground)root.add(cover(spec,kit))
  // Regolith carried in by traffic accumulates beside the wheel paths and

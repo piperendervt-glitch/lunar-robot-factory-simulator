@@ -163,7 +163,14 @@ function enclosure(){
 const outside=enclosure()
 export function cabinMirror(riders){
  const cabin=enclosure(),{lockAxis,lockBounds}=cabin.uniforms
- for(const [rider] of riders)rider.children[0].material.userData.optical.enclosure=cabin
+ for(const [rider] of riders){
+  const data=rider.children[0].material.userData
+  data.optical.enclosure=cabin
+  // The distant opaque suit shares a program with the inspection
+  // crews. Only the close cabin has its own film and vehicle frame.
+  if(data.cabMatrix)for(const piece of rider.children)
+   if(piece.material?.userData.optical)piece.material.userData.room='rider'
+ }
  return (spec,door)=>{
   lockAxis.value.set(spec.x,spec.y,spec.z+axis,Math.min(halfDoor,travel*door))
   lockBounds.value.set(spec.length/2,spec.diameter/2)

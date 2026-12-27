@@ -80,3 +80,5 @@ export function natural(x,y,raw=ground(x,y)){
  }
  return raw+z*smooth((184-d)/62)
 }
+// Shared by the apron irradiance grid and the loose material survey.
+export const screenedAlbedo=.151

@@ -103,7 +103,7 @@ export function roomTexture(packed){
  map.needsUpdate=true
  return map
 }
-export const roomFunctions=`
+const roomHead=`
  ${inspectionReach}
  uniform highp sampler3D workshop;
  uniform bool workLights;
@@ -111,7 +111,8 @@ export const roomFunctions=`
  float cubeLight(vec3 n,vec3 positive,vec3 negative){
   return dot(n*n,mix(negative,positive,step(vec3(0.),n)));
  }
- ${lockShader(row,Y,Z,158)}
+ `
+const roomBody=`
  // Vector area of a spherical polygon. Only the portion of the
  // 18 x 13 m aperture below the receiver can show sunlit soil.
  vec3 doorEdge(vec3 a,vec3 b){
@@ -198,3 +199,6 @@ export const roomFunctions=`
   return vec4(light,gloss);
  }
 `
+export const vesselFunctions=roomHead+lockShader(row,Y,Z,158)
+export const roomFunctions=vesselFunctions+roomBody
+export const workshopFunctions=roomHead+roomBody

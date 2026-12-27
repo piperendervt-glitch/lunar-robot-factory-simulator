@@ -2,8 +2,8 @@ import * as T from 'three'
 import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js'
 import {SUN_RADIUS} from './physics.mjs'
 import {shutter} from './optical-scale.mjs'
-import {cabEdgeShader} from './future-cab-edge.mjs'
-import {wheelLight} from './future-wheel-light.mjs'
+import {cabEdgeShader,projectSpoke} from './future-cab-edge.mjs'
+import {wheelLight,wheelWindow} from './future-wheel-light.mjs'
 import {poses} from './future-shadow.mjs'
 
 // Orthographic film orthogonal to the solar beam. In the passenger
@@ -36,6 +36,7 @@ export const cabAperture=`
  uniform sampler2D nearMap;
  uniform vec4 beamCentre;
  uniform mat3 beamUV;
+ uniform vec4 apertureRays;
  float obstruction(vec2 at,float reach,float count,vec2 lower,vec2 upper){
   vec2 ray=vec2(.9701425,.2425356);
   float blocked=0.;
@@ -57,8 +58,8 @@ export const cabAperture=`
   // the vehicle its own silhouette ends before 3 m. Cross-fade the
   // bands so that the penumbra never changes size in a single step.
   vec2 a=vec2(3.,3.5),b=vec2(10.,24.),c=vec2(32.,74.),d=vec2(100.,180.);
-  float shade=obstruction(at,7.,24.,a,b)+obstruction(at,22.,48.,b,c)
-    +obstruction(at,82.,128.,c,d)+obstruction(at,180.,128.,d,vec2(5000.,5100.));
+  float shade=obstruction(at,7.,apertureRays.x,a,b)+obstruction(at,22.,apertureRays.y,b,c)
+    +obstruction(at,82.,apertureRays.z,c,d)+obstruction(at,180.,apertureRays.w,d,vec2(5000.,5100.));
   return vec4(clamp(1.-shade,0.,1.));
  }`
 
@@ -77,6 +78,10 @@ const external=`
 const filter=`
  uniform sampler2D cabDepth;
  uniform vec4 cabEye;
+ bool beamFacing=true;
+ #if defined(SUIT_CONTACT_SHADOW) && !defined(FLAT_SHADED)
+  bool clothWindow=false;
+ #endif
  ${external}
  // Depth texture sampled at cell centres. Compare with the receiver
  // plane *there*, before interpolating visibility across an edge.
@@ -90,78 +95,144 @@ const filter=`
   vec2 p=r.xy/pitch+vec2(${mapWidth/2}.,${mapHeight/2}.)-.5;
   float z=4.-r.z;
   vec2 rate=pitch*clamp(plane.xy/max(abs(plane.z),.06)*sign(plane.z),vec2(-12.),vec2(12.));
+  #ifndef SUIT_CONTACT_SHADOW
+   // A flat battery lid can be almost edge-on to the Sun. At 1.46
+   // degrees one cell covers 49 mm of lid. The silhouette slope limit
+   // would compare two points on this same sheet as separate objects.
+   vec3 lid=cabFromBeam*r+vec3(.06,0.,1.45);
+   if(abs(lid.z-1.253)<.004&&abs(lid.x-1.656)<.36&&abs(lid.y)<.74&&
+      abs((cabFromBeam*plane).z)>.9999&&plane.z>${cabSpread}){
+    rate=pitch*plane.xy/plane.z;
+   }
+  #endif
   // At a grazing angle a cell can straddle the silhouette. Its centre
   // can fall half a cell away along the compressed tangent direction.
   float tolerance=max(.001,.5*length(rate));
   ivec2 base=ivec2(floor(p));
   vec2 f=fract(p);
   float gap=0.,vis=0.,contact=0.;
+  const float scale=${cabSpread/cabPitch};
+  float localCover=0.,outerHits=0.;
+  #if defined(SUIT_CONTACT_SHADOW) && !defined(FLAT_SHADED)
+   // The enamel crown is convex. Its interpolated normal gives a
+   // supporting plane even where a facet turns away from the Sun.
+   // A 0.1 radian diagonal on a 206 mm shell has 0.26 mm sagitta.
+   bool crown=abs(vSuit.y-.406)<.001&&vFold.y>=.25;
+   vec3 shell=cabAxes*(normalize(vNormal)*mat3(viewMatrix));
+   float foldContact=0.;
+  #endif
   // Recover contact and wider penumbra samples on the same 4x4 grid.
   // A remote rail can reach further than this footprint.
-  for(int j=-1;j<=2;j++)for(int i=-1;i<=2;i++){
+  for(int j=-1;j<sunSamples.y-1;j++)for(int i=-1;i<=2;i++){
    ivec2 k=ivec2(i,j);
    vec2 d=vec2(k)-f;
    float dz=cabGap(base+k,d,z,rate);
    gap=max(gap,dz);
    vec2 w=1.-smoothstep(vec2(0.),vec2(2.),abs(d));
    float lit=step(dz,tolerance);
+   #if defined(SUIT_CONTACT_SHADOW) && !defined(FLAT_SHADED)
+    if(crown&&shell.z>0.&&lit==0.){
+     float height=(dz-dot(rate,d))*shell.z+pitch*dot(shell.xy,d);
+     lit=1.-smoothstep(.00026,.00052,height);
+    }
+    // One depth texel can span centimetres along a grazing fabric
+    // fold. Resolve the height *normal* to the sleeve, not along the
+    // beam. Between half a texel and a full texel keep fractional
+    // coverage. Raised seams and separate blockers retain their depth.
+    if(clothWindow&&lit==0.&&shell.z>0.&&abs(d.x)<1.&&abs(d.y)<1.){
+     float height=(dz-dot(rate,d))*shell.z+pitch*dot(shell.xy,d);
+     foldContact+=(1.-abs(d.x))*(1.-abs(d.y))*(1.-smoothstep(.5*pitch,pitch,height));
+    }
+   #endif
+
+   // The 4 by 4 kernel encloses the whole two-cell penumbra.
+   // Count how much is already covered by these close blockers.
+   localCover+=w.x*w.y*(1.-lit)*(1.-smoothstep(2.,2.5,dz*scale));
    vec2 tri=max(vec2(0.),1.-abs(d));
    contact+=tri.x*tri.y*lit;
    vis+=w.x*w.y*lit;
   }
   vis*=.25;
-  const float scale=${cabSpread/cabPitch};
-  for(int i=0;i<8;i++){
+  float clearNear=clamp(1.-.25*localCover,0.,1.);
+  for(int i=0;i<sunSamples.w;i++){
    ivec2 k=ivec2(i<4?5:-5,(i%4<2)?2:-2);
    if(i%2==1)k=k.yx;
    float dz=cabGap(base+k,vec2(k)-f,z,rate);
-   if(dz*scale>=3.)gap=max(gap,dz);
+   if(dz*scale>=3.){gap=max(gap,dz);outerHits+=1.;}
   }
+  // Eight outer probes straddle the silhouette. A straight edge
+  // through the centre occupies four of them. A lone outlying hit
+  // supplies only one quarter of a full half-disc of evidence.
+  float remote=clamp(.25*outerHits+2.*(clearNear-vis),0.,1.);
   float radius=gap*scale;
+  #if defined(SUIT_CONTACT_SHADOW) && !defined(FLAT_SHADED)
+   // The 4x4 search reaches two pitches diagonally per axis, and
+   // receiver slopes are capped at 12 above. The same fold can
+   // reach both sides of the tangent to the 98 mm sleeve cap.
+   // Fade from the half chord to the full chord, measured from
+   // that receiver-plane bound. A separate strap or the other
+   // side of the neck must never be mistaken for the same fold.
+   const float extent=sqrt(8.)*pitch;
+   const float span=12.*extent;
+   const float tangent=sqrt(extent*(2.*.098+extent));
+   contact+=foldContact*(1.-smoothstep(span+tangent,span+2.*tangent,gap));
+  #endif
   // The marginal variance of a uniform disc is r^2/4. The triangular
   // and cubic reconstructions integrate to 1/6 and 8/15 respectively.
   // Interpolate their second moments down to the sampling limit.
   vis=mix(contact,vis,clamp((.25*radius*radius-1./6.)/(8./15.-1./6.),0.,1.));
-  if(radius<1.4)return cabEdge(r,gap,vis);
-  // Opposite points in equal-area annuli. Bilinear comparison keeps
-  // a moving shadow continuous without per-frame noise or eye jitter.
-  vec2 ray=vec2(.9701425,.2425356);
-  float sum=0.;
-  for(int i=0;i<8;i++){
-   // Account for the footprint of the bilinear comparisons below.
-   vec2 offset=ray*sqrt((radius*radius-2./3.)*(float(i)+.5)/8.);
-   for(int j=0;j<2;j++){
-    vec2 at=f+offset;
-    ivec2 k=ivec2(floor(at));
-    vec2 t=fract(at),d=vec2(k)-f;
-    ivec2 a=base+k;
-    vec4 g=vec4(cabGap(a,d,z,rate),
-     cabGap(a+ivec2(1,0),d+vec2(1.,0.),z,rate),
-     cabGap(a+ivec2(0,1),d+vec2(0.,1.),z,rate),
-     cabGap(a+ivec2(1),d+1.,z,rate));
-    vec4 lit=step(g,vec4(tolerance));
-    sum+=mix(mix(lit.x,lit.y,t.x),mix(lit.z,lit.w,t.x),t.y);
-    offset=-offset;
+  if(radius>=1.4){
+   // Opposite points in equal-area annuli. Bilinear comparison keeps
+   // a moving shadow continuous without per-frame noise or eye jitter.
+   vec2 ray=vec2(.9701425,.2425356);
+   float sum=0.;
+   for(int i=0;i<sunSamples.w;i++){
+    // Account for the footprint of the bilinear comparisons below.
+    vec2 offset=ray*sqrt((radius*radius-2./3.)*(float(i)+.5)/8.);
+    for(int j=0;j<2;j++){
+     vec2 at=f+offset;
+     ivec2 k=ivec2(floor(at));
+     vec2 t=fract(at),d=vec2(k)-f;
+     ivec2 a=base+k;
+     vec4 g=vec4(cabGap(a,d,z,rate),
+      cabGap(a+ivec2(1,0),d+vec2(1.,0.),z,rate),
+      cabGap(a+ivec2(0,1),d+vec2(0.,1.),z,rate),
+      cabGap(a+ivec2(1),d+1.,z,rate));
+     vec4 lit=step(g,vec4(tolerance));
+     sum+=mix(mix(lit.x,lit.y,t.x),mix(lit.z,lit.w,t.x),t.y);
+     offset=-offset;
+    }
+    ray=mat2(.362375,.932032,-.932032,.362375)*ray;
    }
-   ray=mat2(.362375,.932032,-.932032,.362375)*ray;
+   vis=mix(vis,sum/16.,smoothstep(1.4,2.5,radius));
   }
-  return cabEdge(r,gap,mix(vis,sum/16.,smoothstep(1.4,2.5,radius)));
+  return cabEdge(r,gap,vis,vec2(clearNear,remote));
  }
  float solarVisibility(){
+  float visibility=1.;
+  bool ordinary=true;
   if(cabEnabled){
    vec3 eye=cabEye.w>0.?cabEye.xyz:cameraPosition-cabCentre;
    vec3 p=cabAxes*(eye-vViewPosition*mat3(viewMatrix));
    vec3 face=cabAxes*(normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)))*mat3(viewMatrix));
    vec3 b=abs(p);
    if(b.x<${cabWidth*cabPitch/2-.05}&&b.y<${cabHeight*cabPitch/2-.05}&&b.z<3.){
-    if(beamCentre.w>0.)return min(cabSky(p),cabDisc(p,face));
-    // During the first survey, inside the lock and in XR, draw with
-    // the instantaneous depths, as before.
-    float blocker=blockerGap(directionalShadowMap[0],vDirectionalShadowCoord[0].xyz,vec2(0.));
-    if(blocker<3.-p.z)return cabDisc(p,face);
+    // Keep one copy of the cabin and hood integration in the linked
+    // program. Without a survey use only the instantaneous depth.
+    bool surveyed=beamCentre.w>0.;
+    if(surveyed||blockerGap(directionalShadowMap[0],vDirectionalShadowCoord[0].xyz,vec2(0.))<3.-p.z){
+     ordinary=false;
+     visibility=cabDisc(p,face);
+     if(surveyed)visibility=min(cabSky(p),visibility);
+    }
    }
   }
-  return ordinaryVisibility();
+  // Decide only after the cabin's screen derivatives have been read.
+  if(ordinary){
+   visibility=0.;
+   if(beamFacing)visibility=ordinaryVisibility();
+  }
+  return visibility;
  }
 `
 
@@ -263,7 +334,7 @@ const projected=`
   if(rim<=radius)return vec3(1.,0.,0.);
   vec2 ray=vec2(.9701425,.2425356);
   float clear=0.;
-  for(int i=0;i<32;i++){
+  for(int i=0;i<4*sunSamples.w;i++){
    vec2 q=ray*radius*sqrt((float(i)+.5)/32.);
    clear+=textureLod(cabDepth,centre+q/size,0.).r;
    clear+=textureLod(cabDepth,centre-q/size,0.).r;
@@ -296,10 +367,11 @@ export function cabLight(renderer,direction){
  target.scissor.set((mapWidth-cabWidth)/2,(mapHeight-cabHeight)/2,cabWidth,cabHeight)
  const uniforms={cabCentre:{value:new T.Vector3()},cabDepth:{value:depth},cabEye:{value:new T.Vector4()},
   cabEnabled:{value:false},cabAxes:{value:new T.Matrix3().setFromMatrix4(camera.matrixWorldInverse)},
-  cabFromBeam:{value:new T.Matrix3()}}
+  cabFromBeam:{value:new T.Matrix3()},cabSpoke:{value:new T.Matrix3().multiplyScalar(0)}}
  const scene=new T.Scene(),stock=new T.MeshBasicMaterial({colorWrite:false,side:T.DoubleSide})
  const flesh=stock.clone(),proxies=new WeakMap()
  const coverage={value:null},rolling=new T.Scene(),wheels=[]
+ const exposedWheels=wheelWindow(direction)
  let version=0,count=0,integrate,expose,previousSpeed=0
  function update(root,enabled,view,speed=0){
   uniforms.cabEnabled.value=enabled
@@ -325,11 +397,13 @@ export function cabLight(renderer,direction){
   let dirty=spin!==previousSpeed,seen=0
   previousSpeed=spin
   wheels.length=0
+  uniforms.cabSpoke.value.multiplyScalar(0)
   version++
   root.traverseVisible(o=>{
    // The detailed seated mesh itself is a caster here. Exclude the
    // zero-draw-range proxy kept for the two ordinary windows.
    if(!o.isMesh||!o.geometry.drawRange.count||!(o.castShadow||o.material.userData.optical))return
+   if(o.userData.cabSpoke)projectSpoke(uniforms.cabSpoke.value,o,uniforms.cabFromBeam.value)
    let q=proxies.get(o)
    if(!q){
     // The crew turn their heads and work the lever. Draw them in the
@@ -372,13 +446,14 @@ export function cabLight(renderer,direction){
    renderer.render(scene,camera)
    if(road){
     let phases
-    if(wheels.length){
+    const cast=wheels.length?exposedWheels(view,wheels,centre):wheels
+    if(cast.length){
      expose??=wheelLight(mapWidth/2,mapHeight/2)
-     phases=expose(renderer,camera,wheels,centre,spin)
+     phases=expose(renderer,camera,cast,centre,spin)
     }
     integrate??=roadHistory(depth,uniforms.cabAxes.value)
     coverage.value=integrate(renderer,root,centre,view.userData.rideTime,phases)
-    if(phases){
+    if(wheels.length){
      // The interior still needs the exact instantaneous wheel depth.
      // Restore just the wheels without erasing any chassis depth.
      rolling.position.copy(scene.position)
@@ -395,7 +470,10 @@ export function cabLight(renderer,direction){
  }
  function bind(shader,road=false){
   Object.assign(shader.uniforms,uniforms)
-  if(road)shader.uniforms.cabDepth=coverage
+  if(road){
+   shader.uniforms.cabDepth=coverage
+   if(shader.defines?.TOUR_POINT_SUN)return
+  }
   shader.fragmentShader=shader.fragmentShader.replace('float solarVisibility(){',
    'float ordinaryVisibility();\n'+(road?projected:filter)+'\nfloat ordinaryVisibility(){')
  }

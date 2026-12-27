@@ -485,114 +485,16 @@ export function stoneField(scene,relief,sunlight,layers){
  group.name='loose stones';scene.add(group)
  let key='',queue=[],seen,checked=0,eye
  const pending=[]
- let batch=0,age=0,layout,groundId,deferred=false,continuous=false,partial
- function candidates(tile,sample,band){
-  const x0=tile.i*TILE,y0=tile.j*TILE,list=[]
-  for(let i=x0;i<x0+TILE;i++)for(let j=y0;j<y0+TILE;j++)list.push(...sample(i,j,band))
-  return list
- }
+ let batch=0,age=0,layout,groundId,deferred=false,continuous=false,partial,offscreen=false
  function build(tile,w,density,height,split){
-  const list=[],rocks=lens?[]:null,embedded=mat.defines.PHOTO_TILES
-  const chips=embedded&&!w.cleared&&density>2&&Math.hypot((tile.i+.5)*TILE-eye.x,(tile.j+.5)*TILE-eye.y)<chipReach
-  const fine=chips||w.cleared&&density>=2
-  const blocks=tile.candidates??=candidates(tile,w.cleared?trailStones:stonesOf)
-  let nearby=chips?blocks.concat(tile.chips??=candidates(tile,chipsOf)):blocks
-  if(projection){
-   const dx=Math.max(0,Math.abs((tile.i+.5)*TILE-eye.x)-TILE/2)
-   const dy=Math.max(0,Math.abs((tile.j+.5)*TILE-eye.y)-TILE/2)
-   const x=(tile.i+.5)*TILE,y=(tile.j+.5)*TILE
-   // Exclude high aerial cameras and the back of a narrow lens
-   // before enumerating millimetre fragments. Allow a full tile of
-   // vertical relief between the centre and the nearest corner.
-   const dz=height(x,y)-eye.z
-   const d=Math.hypot(dx,dy,Math.max(0,Math.abs(dz)-TILE))
-   if(d<28&&w.treads?.wheelLips)nearby=nearby.concat(tile.lips??=w.treads.wheelLips(tile.i,tile.j,TILE))
-   const facing=(x-eye.x)*axis.x+(y-eye.y)*axis.y+dz*axis.z
-   const minSize=3000*d/(facing+1.5*TILE<cone*d?Math.min(935,projection):projection)
-   const crumbs=tile.clods??=[]
-   for(let band=0;band<clodBands.length-1;band++){
-    const upper=clodBands[band+1]
-    if(d>=28||Math.min(50,upper)<=minSize){crumbs[band]=null;continue}
-    nearby=nearby.concat(crumbs[band]??=candidates(tile,trailClods,band))
-   }
-   const saved=tile.splinters??=[]
-   for(let band=0;band<bands.length-1;band++){
-    if(d>=40||bands[band+1]<=minSize){saved[band]=null;continue}
-    nearby=nearby.concat(saved[band]??=candidates(tile,trailSplinters,band))
-   }
-  }
-  // The wide headset view resolves fewer facets per metre. Keep the
-  // original blocks and fade the smallest angular sizes first.
-  const angle=w.cleared&&density<2?1.36:1
-  for(const s of nearby){
-   const dx=s.x-eye.x,dy=s.y-eye.y,r2=dx*dx+dy*dy
-   if(s.clod&&r2>=28*28)continue
-   // Keep isolated exposed stones. The rest are buried below the
-   // optical bed, with their fine debris represented by that surface.
-   if(projection&&!s.clod&&s.d>=.1&&s.d<.45&&((s.x*37+s.y*61)%1+1)%1>.066)continue
-   if(projection?9*r2>=(s.d*projection)**2:!stoneScale(angle*Math.sqrt(r2),s.d,density,fine))continue
-   const z=height(s.x,s.y),d=angle*Math.sqrt(r2+(z-eye.z)**2)
-   const facing=dx*axis.x+dy*axis.y+(z-eye.z)*axis.z
-   const focal=facing<cone*d?Math.min(935,projection):projection
-   let scale=focal?trailScale(d,s.d,focal):stoneScale(d,s.d,density,fine)
-   if(s.clod)scale*=T.MathUtils.smoothstep(28-d,0,13)
-   if(s.trail&&d>32)scale*=T.MathUtils.smoothstep(40-d,0,8)
-   if(scale<.04)continue
-   if(gone(w,s.x,s.y)||w.underBoot?.(s))continue
-   if(s.windrow){
-    if(!w.cleared(s.x,s.y,true))list.push({...s,z,near:d,d:s.d*scale,flat:Math.min(.11,s.flat),albedo:.121})
-    continue
-   }
-   if(projection&&s.clod&&!w.cleared(s.x,s.y,true)){
-    const offset=w.trail(s.x,s.y)
-    if(Math.abs(offset-1.075)>.24&&(offset>1.4||s.tone<.24))list.push(aggregateProfile(s,z,d,scale))
-    continue
-   }
-   if(covered(w,s.x,s.y,density>=2?s:null)){
-    // Small friable lumps survive between the current tread rows,
-    // especially just outside the contact edge. No intact road rocks.
-    if(w.trail&&density>=2&&s.d<.09&&!w.cleared(s.x,s.y,true)){
-     const offset=w.trail(s.x,s.y)
-     const gap=Math.abs(offset-1.075)
-     if(s.clod){
-      if(gap>.21+.5*s.d&&(gap<.38||offset<.8&&s.tone<.46))
-       list.push({...s,z,near:d,d:s.d*scale,sunk:.49,albedo:.117})
-     }else if(offset<3.28&&gap>.24&&(gap<.57||s.tone<(offset<.78?.63:.27)))
-      list.push({...s,z,near:d,d:s.d*scale,flat:.22+.23*s.flat,sunk:.63})
-    }
-    continue
-   }
-   // A few nearly buried fragments and some exposed splinters, keeping
-   // the measured diameter law and the same centre in world space.
-   // A slender chip resting in fines shows its upper fracture. A
-   // tall, narrow splinter at 2 degrees throws a line tens of times
-   // its exposed height, while its unlit side hides the chip itself.
-   const sunk=embedded&&!w.cleared?.51+.53*(s.sunk-.30):s.sunk
-   // Limit the exposed roof by the short axis, not just the diameter.
-   // The highest roof plane is .85 radii above the centre before tilt.
-   // A chip lying nearly flush with the bed has little room to lean.
-   const flat=embedded&&!w.cleared?Math.min(s.flat*(.22+.25*s.long),.15*s.long/(1.85-2*sunk)):s.flat
-   const lean=embedded&&!s.trail?s.lean*.24*s.long:s.lean
-   const stone={...s,z,near:d,d:s.d*scale,sunk,flat,lean}
-   if(projection&&!s.clod&&s.d<.10){
-    stone.d=Math.min(stone.d,.05)
-    stone.flat=Math.min(.16,flat)
-   }
-   if(s.clod)stone.albedo=w.clodAlbedo?.(s.x,s.y)
-   const specimen=lens&&!s.clod&&scans.place(stone,eye,height)
-   if(specimen){
-    rocks.push(specimen)
-    if(stone.d>=.3)list.push({...stone,bankOnly:true})
-   }
-   else list.push(stone)
-  }
+  const {list,rocks}=selectStones(tile,w,density,height,{lens,projection,axis,cone,eye},scans.place,mat.defines.PHOTO_TILES)
   // In the headset an unusually dense rim can contain many thousands
   // of facets. Keep its previous visible mesh until the draft is whole.
   if(split&&list.length>27){
    partial={tile,rocks,source:stoneParts(list,height,sunlight.value,9000)}
   }else pending.push({tile,rocks,...stoneMesh(list,height,sunlight.value)})
  }
- function upload({tile,rocks,position,normal,color,bed,parts}){
+ function upload({tile,rocks,position,normal,color,bed,parts,bounds}){
   if(rocks?.length||tile.rocks?.length)changed=true
   tile.rocks=rocks
   tile.parts=parts
@@ -604,7 +506,8 @@ export function stoneField(scene,relief,sunlight,layers){
    const a=new T.BufferAttribute(array,3,name==='bed');a.version=next
    g.setAttribute(name,a)
   }
-  g.computeBoundingSphere()
+  if(bounds)g.boundingSphere=new T.Sphere(new T.Vector3().fromArray(bounds),bounds[3])
+  else g.computeBoundingSphere()
  }
  // One that a wheel has just reached. Keep the vertices, so that the tree of
  // the rays only needs to follow them.
@@ -612,14 +515,14 @@ export function stoneField(scene,relief,sunlight,layers){
   const p=tile.mesh.geometry.attributes.position
   let hit=false
   for(const s of tile.parts){
-   if(s.down||!gone(w,s.x,s.y))continue
+   if(s.down||!(w.wheelCover?w.wheelCover(s.x,s.y):gone(w,s.x,s.y)))continue
    s.down=hit=true
    for(let i=s.from;i<s.to;i++)p.setXYZ(i,s.x+.001*(p.getX(i)-s.x),s.y+.001*(p.getY(i)-s.y),s.z-.3+.001*(p.getZ(i)-s.z))
   }
   if(hit)p.needsUpdate=true
  }
  // height: of the surface as it is drawn.
- function update(w,ox,oy,density,height,show=true,camera={x:ox,y:oy,z:height(ox,oy)},optic,postpone=false){
+ function update(w,ox,oy,density,height,show=true,camera={x:ox,y:oy,z:height(ox,oy)},optic,postpone=false,field){
   group.visible=show&&(density>1||!!w.cleared)
   if(!group.visible)return
   lens=scans.select(optic,!queue.length,!!w.cleared)
@@ -634,7 +537,7 @@ export function stoneField(scene,relief,sunlight,layers){
   // Keep the field under the observer, even when the inspection target
   // is many tens of metres away. Build a complete wave before the next
   // one. This also limits updates of the ray trees on a moving camera.
-  if(now!==key||density===2&&groundId!==w.terrain.dz||!queue.length&&travel>3){
+  if(now!==key||density===2&&groundId!==w.terrain.dz||(!queue.length||offscreen&&travel>=15)&&travel>3){
    // For a moving observer at High, keep the existing CPU work budget,
    // publishing the changes to the colour and shadow passes together.
    // Initial population, a new world and changes of quality stay eager.
@@ -666,6 +569,9 @@ export function stoneField(scene,relief,sunlight,layers){
    }
    const far=t=>Math.hypot((t.i+.5)*TILE-eye.x,(t.j+.5)*TILE-eye.y)
    queue=[...tiles.values()].sort((a,b)=>far(b)-far(a))
+   w.gravel?.cancel()
+   offscreen=continuous&&w.liveSurvey&&w.gravel?.active&&field&&
+    w.gravel.submit(queue,field,ox,oy,w,density,{lens,projection,axis,cone,eye},scans.view(),sunlight.value,TILE)
   }
   // Keep the same set of visible tiles on fast and slow frames. The
   // closest tiles include banks and the most detailed facets, so charge
@@ -675,10 +581,21 @@ export function stoneField(scene,relief,sunlight,layers){
   // Keep the old geometry at the handoff, and never starve the queue.
   if(continuous&&postpone&&!deferred&&queue.length){deferred=true;return}
   deferred=false
+  if(offscreen&&(!w.gravel.active||!w.liveSurvey)){
+   w.gravel.cancel()
+   offscreen=false
+  }
   for(let budget=headset?4:6;queue.length&&budget>0;){
    const tile=queue.pop()
    const d=Math.hypot((tile.i+.5)*TILE-eye.x,(tile.j+.5)*TILE-eye.y)
    budget-=d<18?6:d<30?3:1
+   if(offscreen){
+    const draft=w.gravel.take(tile)
+    if(!draft){queue.push(tile);break}
+    scans.accept(draft.rocks)
+    pending.push({...draft,tile})
+    continue
+   }
    // A new tile first needs Poisson thinning across 100 cells. Split
    // that pass from tessellation during a continuous headset ride.
    if(continuous&&headset&&!tile.candidates){
@@ -709,7 +626,8 @@ export function stoneField(scene,relief,sunlight,layers){
    seen=rev;checked=start
    for(const t of tiles.values()){
     if(t.parts.length)sink(t,w)
-    if(lens&&t.rocks)for(const r of t.rocks)if(!r.down&&gone(w,r.x,r.y))r.down=changed=true
+    if(lens&&t.rocks)for(const r of t.rocks)
+     if(!r.down&&(w.wheelCover?w.wheelCover(r.x,r.y):gone(w,r.x,r.y)))r.down=changed=true
    }
   }
   if(lens&&changed)scans.publish(tiles.values())
@@ -717,4 +635,107 @@ export function stoneField(scene,relief,sunlight,layers){
  }
  return {update,group,material:mat,busy:()=>queue.length,
   light(install){install(mat);scans.light(install)}}
+}
+
+function candidates(tile,sample,band){
+ const x0=tile.i*TILE,y0=tile.j*TILE,list=[]
+ for(let i=x0;i<x0+TILE;i++)for(let j=y0;j<y0+TILE;j++)list.push(...sample(i,j,band))
+ return list
+}
+export function selectStones(tile,w,density,height,{lens,projection,axis,cone,eye},place,embedded){
+ const list=[],rocks=lens?[]:null
+ const chips=embedded&&!w.cleared&&density>2&&Math.hypot((tile.i+.5)*TILE-eye.x,(tile.j+.5)*TILE-eye.y)<chipReach
+ const fine=chips||w.cleared&&density>=2
+ const blocks=tile.candidates??=candidates(tile,w.cleared?trailStones:stonesOf)
+ let nearby=chips?blocks.concat(tile.chips??=candidates(tile,chipsOf)):blocks
+ if(projection){
+  const dx=Math.max(0,Math.abs((tile.i+.5)*TILE-eye.x)-TILE/2)
+  const dy=Math.max(0,Math.abs((tile.j+.5)*TILE-eye.y)-TILE/2)
+  const x=(tile.i+.5)*TILE,y=(tile.j+.5)*TILE
+  // Exclude high aerial cameras and the back of a narrow lens
+  // before enumerating millimetre fragments. Allow a full tile of
+  // vertical relief between the centre and the nearest corner.
+  const dz=height(x,y)-eye.z
+  const d=Math.hypot(dx,dy,Math.max(0,Math.abs(dz)-TILE))
+  if(d<28&&w.treads?.wheelLips)nearby=nearby.concat(tile.lips??=w.treads.wheelLips(tile.i,tile.j,TILE))
+  const facing=(x-eye.x)*axis.x+(y-eye.y)*axis.y+dz*axis.z
+  const minSize=3000*d/(facing+1.5*TILE<cone*d?Math.min(935,projection):projection)
+  const crumbs=tile.clods??=[]
+  for(let band=0;band<clodBands.length-1;band++){
+   const upper=clodBands[band+1]
+   if(d>=28||Math.min(50,upper)<=minSize){crumbs[band]=null;continue}
+   nearby=nearby.concat(crumbs[band]??=candidates(tile,trailClods,band))
+  }
+  const saved=tile.splinters??=[]
+  for(let band=0;band<bands.length-1;band++){
+   if(d>=40||bands[band+1]<=minSize){saved[band]=null;continue}
+   nearby=nearby.concat(saved[band]??=candidates(tile,trailSplinters,band))
+  }
+ }
+ // The wide headset view resolves fewer facets per metre. Keep the
+ // original blocks and fade the smallest angular sizes first.
+ const angle=w.cleared&&density<2?1.36:1
+ for(const s of nearby){
+  const dx=s.x-eye.x,dy=s.y-eye.y,r2=dx*dx+dy*dy
+  if(s.clod&&r2>=28*28)continue
+  // Keep isolated exposed stones. The rest are buried below the
+  // optical bed, with their fine debris represented by that surface.
+  if(projection&&!s.clod&&s.d>=.1&&s.d<.45&&((s.x*37+s.y*61)%1+1)%1>.066)continue
+  if(projection?9*r2>=(s.d*projection)**2:!stoneScale(angle*Math.sqrt(r2),s.d,density,fine))continue
+  const z=height(s.x,s.y),d=angle*Math.sqrt(r2+(z-eye.z)**2)
+  const facing=dx*axis.x+dy*axis.y+(z-eye.z)*axis.z
+  const focal=facing<cone*d?Math.min(935,projection):projection
+  let scale=focal?trailScale(d,s.d,focal):stoneScale(d,s.d,density,fine)
+  if(s.clod)scale*=T.MathUtils.smoothstep(28-d,0,13)
+  if(s.trail&&d>32)scale*=T.MathUtils.smoothstep(40-d,0,8)
+  if(scale<.04)continue
+  if(w.buried?w.buried(s):gone(w,s.x,s.y)||w.underBoot?.(s))continue
+  if(s.windrow){
+   if(!w.cleared(s.x,s.y,true))list.push({...s,z,near:d,d:s.d*scale,flat:Math.min(.11,s.flat),albedo:.121})
+   continue
+  }
+  if(projection&&s.clod&&!w.cleared(s.x,s.y,true)){
+   const offset=w.trail(s.x,s.y)
+   if(Math.abs(offset-1.075)>.24&&(offset>1.4||s.tone<.24))list.push(aggregateProfile(s,z,d,scale))
+   continue
+  }
+  if(covered(w,s.x,s.y,density>=2?s:null)){
+   // Small friable lumps survive between the current tread rows,
+   // especially just outside the contact edge. No intact road rocks.
+   if(w.trail&&density>=2&&s.d<.09&&!w.cleared(s.x,s.y,true)){
+    const offset=w.trail(s.x,s.y)
+    const gap=Math.abs(offset-1.075)
+    if(s.clod){
+     if(gap>.21+.5*s.d&&(gap<.38||offset<.8&&s.tone<.46))
+      list.push({...s,z,near:d,d:s.d*scale,sunk:.49,albedo:.117})
+    }else if(offset<3.28&&gap>.24&&(gap<.57||s.tone<(offset<.78?.63:.27)))
+     list.push({...s,z,near:d,d:s.d*scale,flat:.22+.23*s.flat,sunk:.63})
+   }
+   continue
+  }
+  // A few nearly buried fragments and some exposed splinters, keeping
+  // the measured diameter law and the same centre in world space.
+  // A slender chip resting in fines shows its upper fracture. A
+  // tall, narrow splinter at 2 degrees throws a line tens of times
+  // its exposed height, while its unlit side hides the chip itself.
+  const sunk=embedded&&!w.cleared?.51+.53*(s.sunk-.30):s.sunk
+  // Limit the exposed roof by the short axis, not just the diameter.
+  // The highest roof plane is .85 radii above the centre before tilt.
+  // A chip lying nearly flush with the bed has little room to lean.
+  const flat=embedded&&!w.cleared?Math.min(s.flat*(.22+.25*s.long),.15*s.long/(1.85-2*sunk)):s.flat
+  const lean=embedded&&!s.trail?s.lean*.24*s.long:s.lean
+  const stone={...s,z,near:d,d:s.d*scale,sunk,flat,lean}
+  if(projection&&!s.clod&&s.d<.10){
+   stone.d=Math.min(stone.d,.05)
+   stone.flat=Math.min(.16,flat)
+  }
+  if(s.clod)stone.albedo=w.clodAlbedo?.(s.x,s.y)
+  const specimen=lens&&!s.clod&&place(stone,eye,height)
+  if(specimen){
+   rocks.push(specimen)
+   if(stone.d>=.3)list.push({...stone,bankOnly:true})
+  }
+  else list.push(stone)
+ }
+ return {list,rocks}
 }

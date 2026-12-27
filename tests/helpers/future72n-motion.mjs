@@ -16,6 +16,7 @@ import {armAt} from '../../src/future-weld.mjs'
 import {inspectAt} from '../../src/future-depot.mjs'
 import {flight,arrivalLead} from '../../src/future-flight.mjs'
 import {cargoPose} from '../../src/cargo-lander-crane.mjs'
+import {transferX,wheelY} from '../../src/future-stages.mjs'
 
 const {sin,cos,abs,sqrt,PI,max,min}=Math
 const shops=[...plan.stages.flatMap(p=>p.shops),...plan.shops]
@@ -155,6 +156,9 @@ export function motionBoxes(t){
  rotation.makeRotationFromEuler(new Euler(pendulum(runwayRate,7.16,3.6),-x*rate*rate/(MOON.g-7.16*rate*rate),PI/2))
  swing('factoryLines',plan.factory,x,y,18.52,1.63,1.82,0,7.46,'factory')
  swing('factoryDrum',plan.factory,x,y,18.52,2,3.5,7.16,9.53,'factory')
+ add('frameHoist',plan.stages[1],4.30,.74,2.18,5.89,transferX(time),4.48,'lineHoist')
+ add('wheelBridge',plan.stages[3],12.76,1.78,9.4,11.95,0,wheelY(time),'wheelHoist')
+ add('wheelLoad',plan.stages[3],2.2,1.94,3.93,10.11,0,wheelY(time),'wheelHoist')
  for(const [i,p] of shops.entries()){
   const a=.24*time+i*2.37,u=-4.16+2.283*sin(a),id='shop'+i
   wheels(add(id+'Bridge',p,1.99,11.66,7.31,8.15,u,0,id),.24*2.283*cos(a))

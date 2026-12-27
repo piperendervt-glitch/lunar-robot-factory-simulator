@@ -2435,7 +2435,7 @@ async function leaveMission(action,discard=false){
  // message is already visible if close() has no effect.
  if(exited)window.close()
 }
-function home(){
+function home(cold=false){
  if(world){resetConsole();loaded=readSlot()}
  else dialog('')
  $('planner')?.remove()
@@ -2446,15 +2446,20 @@ function home(){
  document.documentElement.lang=ja?'ja':'en'
  H.insertAdjacentHTML('afterbegin',departure(!!loaded.world,widget(),[...starts,...arrivals],trials))
  stage.rays?.renew()
- drawHome()
+ // Let the menu paint and remain usable while the actual title
+ // materials link. A visitor opening the tour need not wait for the
+ // lander, mirrors and flight view to be rendered first.
+ const preparing=cold===true&&!manual&&!stage.fallback
+ if(preparing)queueGraphics()
+ else drawHome()
  // The title shows the ship of a new mission. What is prepared for it here
  // also serves the landing, which follows without a pause.
- if(u.graphics.rayTracing)queueGraphics()
+ if(!preparing&&u.graphics.rayTracing)queueGraphics()
  setTimeout(()=>{if($('home')&&!tourDesk.active)stage.primeFlight?.()},1250)
 }
 const homeView=()=>({...u,homeScene:true,pan:null,inspectFocus:null,mode:'base',intro:9,launch:PRELUDE,flight:null,snap:true,az:.63,alt:.28,dist:innerWidth/innerHeight>1.4?21:24})
 function drawHome(){
- if(!$('home')||tourDesk.active)return
+ if(!$('home')||tourDesk.active||preparingGraphics)return
  homePreview??=init()
  stage.draw(homePreview,homeView(),0)
 }
@@ -4863,7 +4868,7 @@ if(__QA__){
   future:tourDesk,get worker(){return simulation.active},get busy(){return simulation.busy},
   frame(s){play(s,true);readout()},cmd:dispatch,advance,get modal(){return modal},get shown(){return shown},get speed(){return speed},get call(){return {...guideContext(),reason:lost.offered,offer:room.offer}}}
 }
-readout();if(!w){home();photosReady.then(drawHome)}
+readout();if(!w){home(true);photosReady.then(drawHome)}
 // The VR launcher opens the page at the trial itself.
 if(!w&&location.hash==='#moonwalk')photosReady.then(()=>{if($('home'))launch({baseStart:'moonwalk'})})
 if(!w&&location.hash==='#debug')photosReady.then(openDeveloper)

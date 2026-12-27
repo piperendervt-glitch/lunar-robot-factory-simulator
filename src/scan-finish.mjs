@@ -212,9 +212,9 @@ const finish=(tour,heavy)=>`
   ${tour?`if(vFinish.x>=128.&&stockPoint.x<9.56){
    // Pressure-rated liners have no stamped joints in addition to the
    // physical folds. Restrict the scan to paint, cloth and machining.
-   // Only the large insulated line above the service walk has a
-   // winding. The lower 1.58 m conduit uses a plain fabric sleeve.
-   bool wrap=id==10.&&abs(stockPoint.y)>3.&&stockPoint.z>2.4;
+   // The insulated run is a continuous fabric sleeve between the
+   // physical bands. Use its measured weave without periodic pleats.
+   bool sleeve=id==10.&&abs(stockPoint.y)>3.&&stockPoint.z>2.4;
    bool grip=abs(abs(stockPoint.y)-2.14)<.036&&abs(stockPoint.z-1.093)<.036;
    float rub=0.;
    if(grip){
@@ -223,10 +223,11 @@ const finish=(tour,heavy)=>`
     float reach=min(min(gap.x,gap.y),min(gap.z,gap.w));
     rub=(1.-smoothstep(.04,.16,reach))*smoothstep(-.58,.36,soil);
    }
-   // Wrapping is wound round the pipe. Pleats and weave scatter the
-   // light, whereas chips expose the underlying metal on the grab rail.
-   float fold=wrap?(.29/3.)*resolved*sin(83.*stockPoint.x+5.*metres.y+.38*a.b):0.;
-   slopes=slopes*(wrap?.68/3.:.18)+vec2(fold,0.);
+   // As on the garment stock, the yarn spacing is .68 mm. Average
+   // unresolved threads on a taut sleeve instead of projecting the
+   // much coarser quilting of the stock sample down the entire pipe.
+   float fibre=sleeve?1.-smoothstep(.00034,.00068,pitchS):1.;
+   slopes*=sleeve?.68/3.*fibre:.18;
    n0=nonPerturbedNormal;
    float corner=step(abs(abs(stockPoint.y)-3.24),.065)*step(abs(stockPoint.x-3.9),.43)
      *smoothstep(.36,.40,abs(stockPoint.x-3.9))*smoothstep(.65,.96,b.g);
@@ -262,9 +263,9 @@ const finish=(tour,heavy)=>`
     n0-=mat3(viewMatrix)*tangent*.58*resolved;
     slopes*=3.2;
    }
-   diffuseColor.rgb=mix(base,vec3(.48,.49,.49),bare)*clamp(1.+.32*(detailS-1.)+.06*soil+.28*fold,.9,1.1);
+   diffuseColor.rgb=mix(base,vec3(.48,.49,.49),bare)*clamp(1.+.32*fibre*(detailS-1.)+.06*soil,.9,1.1);
    metalnessFactor=mix(vSurf.x*(1.-dustS),.91,bare);
-   roughnessFactor=mix(clamp(vSurf.y+.36*(a.z-mean),.28,.87),.24,bare);
+   roughnessFactor=mix(clamp(vSurf.y+.36*fibre*(a.z-mean),.28,.87),.24,bare);
    access=mix(access,vec2(1.),.82);
    #ifdef WEATHERED
     mixedDiffuse=diffuseColor.rgb*(1.-metalnessFactor);

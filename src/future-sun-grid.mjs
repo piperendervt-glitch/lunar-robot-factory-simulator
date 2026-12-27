@@ -6,7 +6,8 @@ import {landingFlood,luxStep} from './future-lighting.mjs'
 import {serviceRows,inspection,inspectionRows} from './future-terraces.mjs'
 import {ENGINES} from './cargo-lander.mjs'
 
-export const screenedAlbedo=.151
+import {screenedAlbedo} from './future-relief.mjs'
+export {screenedAlbedo}
 const width=512,height=640,x0=120,y0=-2480,step=2,albedo=screenedAlbedo
 const {abs,min,max,floor,ceil,sqrt}=Math
 

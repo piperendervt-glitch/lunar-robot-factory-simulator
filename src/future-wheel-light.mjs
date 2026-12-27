@@ -1,5 +1,32 @@
 import * as T from 'three'
 import {shutter} from './optical-scale.mjs'
+import {SUN_RADIUS} from './physics.mjs'
+
+// The road mask ends 25 m behind the beam centre. Enclose each
+// spinning tyre about its axle (including the motor cap), extrude it
+// towards the road, and allow for the solar disc and the depth probes.
+// Reject only if a single frustum plane excludes the entire extrusion.
+export function wheelWindow(direction){
+ const clip=new T.Matrix4(),frustum=new T.Frustum(),hub=new T.Vector3()
+ const casting=[]
+ return (view,wheels,centre)=>{
+  if(!view?.isPerspectiveCamera)return wheels
+  view.updateMatrixWorld()
+  frustum.setFromProjectionMatrix(clip.multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse))
+  casting.length=0
+  for(const wheel of wheels){
+   hub.setFromMatrixPosition(wheel.matrixWorld)
+   const g=wheel.geometry
+   if(!g.boundingSphere)g.computeBoundingSphere()
+   const r=g.boundingSphere.radius+g.boundingSphere.center.length()
+   const far=25+hub.dot(direction)-centre.dot(direction)+r
+   const pad=r+far*Math.tan(SUN_RADIUS)+Math.SQRT2*.012
+   if(frustum.planes.every(p=>p.distanceToPoint(hub)+pad>=Math.min(0,far*p.normal.dot(direction))))
+    casting.push(wheel)
+  }
+  return casting
+ }
+}
 
 // Midpoints of eight equal parts of the physical exposure. A fork
 // carries the steering and suspension. The wheel turns about fork Y

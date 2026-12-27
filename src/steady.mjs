@@ -80,6 +80,31 @@ void main(){
    backZ=max(backZ,r);
   }
  }
+ // A grille can miss all nine taps at a sky gap. Look one projected
+ // vane pitch either side for another edge of the *same* surface.
+ // A lone post or an opening in a solid door has only two transitions.
+ bool grille=false;
+ if(coverage&&riding&&!resting&&backZ>=1.){
+  float l=1.,r=1.;
+  vec2 pl=at,pr=at;
+  bool leftOpen=textureLod(range,at,0.).r>=1.,rightOpen=leftOpen;
+  int edges=0;
+  for(int k=1;k<=6;k++){
+   vec2 d=vec2(float(k)*pitch.x,0.);
+   float u=textureLod(range,at-d,0.).r,v=textureLod(range,at+d,0.).r;
+   if((u>=1.)!=leftOpen)edges++;
+   if((v>=1.)!=rightOpen)edges++;
+   leftOpen=u>=1.;rightOpen=v>=1.;
+   if(u<l){l=u;pl=at-d;}
+   if(v<r){r=v;pr=at+d;}
+  }
+  grille=edges>=3&&l<1.&&r<1.&&abs(l-r)<.05*(1.-min(l,r))&&
+   (z>=1.||abs(z-min(l,r))<.05*(1.-z));
+  if(grille&&z>=1.){
+   nearest=l<r?pl:pr;
+   z=min(l,r);
+  }
+ }
  vec3 c=sum/weight;
  // The developed ride retains half the stationary window in motion.
  // The projected vehicle below has a separate visibility history.
@@ -140,6 +165,12 @@ void main(){
    p+=delta.xy;
    movement=length((p-at)/pitch);
    if(coverage)c=clamp(c+correction,low,high);
+   // The centred triangle integrates both sides of a narrow gap.
+   // Keep the ordinary nearer-blocker rejection below, also at gaps.
+   if(grille&&!carried){
+    vec2 d=vec2(pitch.x,0.);
+    c=.25*(seen(at-d)+seen(at+d))+.5*c;
+   }
    // A rigid fixture can drift by less than one sample per several
    // frames even during a fast drive. Reuse up to two moving windows
    // there. A head turn returns to the normal limit by 0.5 px/frame.
@@ -181,6 +212,7 @@ void main(){
       history=mix(history,clamp(2.*shutterSteps,1.,16.),sweep);
      }
     }
+    if(grille&&!carried)rate=0.;
     if(coverage&&dash)rate=mix(1./history,rate,max(edge,smoothstep(.5,2.,movement)));
    }
    old=mix(old,bound,rate);

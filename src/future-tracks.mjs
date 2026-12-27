@@ -7,7 +7,7 @@ import {truckAt} from './future-haul.mjs'
 import {haulSpec,roverAt,roverSpec} from './future-machine-spec.mjs'
 import {suspension} from './future-suspension.mjs'
 import {EXCAVATOR,rolling} from './heavy.mjs'
-import {SCALE,STRIDE} from './terrain.mjs'
+import {SCALE,STRIDE,numericSample} from './terrain.mjs'
 import {pressureChanges} from './sim-bridge.mjs'
 import {rememberTracks} from './wheel-marks.mjs'
 
@@ -107,6 +107,13 @@ export function updateTracks(site,frame){
    t.trackRev++
   }
   state={terrain:t,s:0,parked:parked(),index:new Map()}
+  // The excursion has no excavation or paving operations. A wheel is
+  // the only thing that can bury a previously visible stone. Mirror the
+  // same pressure samples under integer keys so the periodic check does
+  // not format four large signed property names for every fragment.
+  const field=state.field=new Map()
+  for(const k in t.pressure)field.set(+k,t.pressure[k])
+  site.wheelCover=(x,y)=>numericSample(field,x,y)>500
   vehicles.set(site,state)
  }
  state.s=frame.car.s
@@ -136,6 +143,7 @@ export function updateTracks(site,frame){
    const k=key(x,y)
    if((t.pressure[k]||0)<pa){
     changes.writes[k]=t.pressure[k]=pa
+    state.field.set(k,pa)
     t.trackRev++
    }
   }
@@ -181,6 +189,7 @@ export function updateTracks(site,frame){
  passage('tanker-'+truck.street,truck,tanker,plan.transport[truck.street])
  passage('rover',roverAt(plan,(frame.elapsed??rideDuration())-rideDuration()),rover,apron)
  if(t.trackRev!==changes.from)pressureChanges.set(t.pressure,{...changes,to:t.trackRev})
+ site.gravel?.tracks(t.pressure,changes.writes)
  if(marks.length)rememberTracks(t,[],marks,q=>
   Math.abs(q.x-frame.car.x)<20&&Math.abs(q.y-frame.car.y)<20)
 }

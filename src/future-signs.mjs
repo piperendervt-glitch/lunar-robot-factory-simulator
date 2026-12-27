@@ -10,6 +10,7 @@ import {solarShader} from './shadows.mjs'
 import {signFont} from './future-polish.mjs'
 import {panels} from './future-processing.mjs'
 import {roadside} from './future-sign-road.mjs'
+import {timetableCase,timetableDust} from './future-sign-back.mjs'
 import {signState,timetable} from './future-sign-state.mjs'
 import {hallSignLight} from './future-room-light.mjs'
 import {futureGround,rideAt} from './future-plan.mjs'
@@ -216,8 +217,10 @@ function cabinet(b,kit){
  const {w,h,feet,pole,cd}=b
  const lip=Math.min(.046,.05*h)
  const road=b.key==='road70'||b.key==='road690'
+ const display=b.key==='board'
  const frame=kit.mesh(()=>{
-  if(road){
+  if(display)timetableCase(b,lip)
+  else if(road){
    // Fold the rear skin into two stiffening ribs between the posts.
    // The returns and the ribs share the original rear bearing plane.
    const a=w/2+lip,c=h/2+lip
@@ -234,7 +237,7 @@ function cabinet(b,kit){
    B(-.027,s*(w+lip)/2,0,.105,lip,h+2*lip,alloy,.004)
    B(-.023,0,s*(h+lip)/2,.096,w,lip,steel,.006)
    if(road)B(-.15,s*w*.32,0,.061,pole,h,steel,.012,.007)
-   else B(-.142,s*w*.31,0,.07,lip,h,steel)
+   else if(!display)B(-.142,s*w*.31,0,.07,lip,h,steel)
    if(cd)B(h<.5?.013:.076,s*(w+lip)/2,0,h<.5?.057:.19,.026,h,edge)
    for(const t of both){
     const u=s*(w*.5+lip*.5),z=t*(h*.5-lip)
@@ -246,9 +249,11 @@ function cabinet(b,kit){
   if(cd){
    B(h<.5?.026:.104,0,h*.5+lip,h<.5?.105:.31,w+.102,.035,edge,.012)
    if(wash(b))B(h<.5?.054:.177,0,h*.5+.012,.038,w,.014,alloy)
-   R([-.173,w*.31,0],[-.173,w*.31,-h*.44],.014,seal,8)
-   R([-.173,w*.31,-h*.44],[-.173,0,-h*.44],.014,seal,8)
-   R([-.173,0,-h*.44],[-.32,0,-h*.44],.014,seal,8)
+   if(!display){
+    R([-.173,w*.31,0],[-.173,w*.31,-h*.44],.014,seal,8)
+    R([-.173,w*.31,-h*.44],[-.173,0,-h*.44],.014,seal,8)
+    R([-.173,0,-h*.44],[-.32,0,-h*.44],.014,seal,8)
+   }
   }
   for(const p of feet||[]){
    const d=p.z-b.z,wide=pole*3.6
@@ -261,13 +266,14 @@ function cabinet(b,kit){
  // At the stop the timetable is viewed from behind as well as in
  // front. A 195 mm shadow column spans 257 mm in depth on the broad
  // rear face. Compare against the plane at each sample on this box.
- if(b.key==='board')frame.material=kit.boardMetal??kit.metal
+ if(display)frame.material=kit.boardMetal??kit.metal
  const {position,dust,finish}=frame.geometry.attributes
  for(let i=0;i<position.count;i++){
   const z=position.getZ(i)
   dust.setX(i,Math.min(.65,.028+.093*Math.max(0,-z/h)+.34*Math.max(0,-z-h*.5)))
   finish.setY(i,67)
  }
+ if(display)timetableDust(frame.geometry,h)
  return frame
 }
 // Metre coordinates remain continuous across the changing UV rectangles.

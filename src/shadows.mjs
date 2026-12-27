@@ -28,6 +28,11 @@ const params={value:new T.Vector4()}
 const farHeight={value:96}
 const rowOffset={value:0}
 const blendCentre={value:new T.Vector4(.5,.5,.5,.5)}
+// Contact rows, cubic rows, lower-quality disc rays and high-quality
+// disc pairs. Keep the filter extents as data. D3D otherwise expands
+// the depth comparison, including the staggered row lookup, per tap,
+// twice for each material that can see both solar windows.
+const sunSamples={value:new Int32Array([3,4,6,8])}
 export function solarMaps(scene,sun,maxSize=4096,tour=false){
  const distant=new T.DirectionalLight(0xffffff,0)
  scene.add(distant,distant.target)
@@ -118,6 +123,7 @@ export function groundWindow(sun,camera,beam,ground,height){
 const filters=`
  #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS >= 2
  uniform vec4 sunDisk,sunBlendCentre;
+ uniform ivec4 sunSamples;
  uniform float farHeight,rowOffset;
  // In the wide projection a pair of rows carries two different
  // horizontal samples per column. Undo the shear for the *physical*
@@ -131,10 +137,13 @@ const filters=`
  // and the right one is 1/4 above. Account for this on sloping walls.
  float subrow(float x){return .5*mod(x,2.)-.25;}
  vec4 sunDepth(sampler2D tex,vec2 p){
-  if(!pairedRows)return textureLod(tex,p,0.);
-  ivec2 size=textureSize(tex,0);
-  ivec2 cell=ivec2(floor(p*vec2(size)*vec2(2.,.5)));
-  return texelFetch(tex,rowAddress(cell,size),0);
+  vec4 depth=vec4(1.);
+  if(pairedRows){
+   ivec2 size=textureSize(tex,0);
+   ivec2 cell=ivec2(floor(p*vec2(size)*vec2(2.,.5)));
+   depth=texelFetch(tex,rowAddress(cell,size),0);
+  }else depth=textureLod(tex,p,0.);
+  return depth;
  }
  #if defined(WHEEL_TRAIL) || defined(PLANE_RECEIVER) || defined(SHELL_OPTICS)
   #define AREA_RECEIVER
@@ -157,6 +166,7 @@ const filters=`
  // The maps contain packed depths with NEAREST sampling. Interpolate
  // visibility after comparison. Interpolating depths invents blockers
  // halfway between the foreground and the ground behind it.
+ #ifndef TOUR_POINT_SUN
  float solarTap(sampler2D tex,vec3 p,vec2 size,vec2 offset){
   vec2 f=fract((p.xy+offset)*size-.5);
   vec2 a=offset-f/size,b=a+1./size;
@@ -222,7 +232,7 @@ const filters=`
   if(width<2.){
    vec3 x=vec3(.5*(.5-f.x)*(.5-f.x),.75-f.x*f.x,.5*(.5+f.x)*(.5+f.x));
    vec3 y=vec3(.5*(.5-f.y)*(.5-f.y),.75-f.y*f.y,.5*(.5+f.y)*(.5+f.y));
-   for(int j=0;j<3;j++)for(int i=0;i<3;i++){
+   for(int j=0;j<sunSamples.x;j++)for(int i=0;i<3;i++){
     vec2 tap=(vec2(float(i),float(j))-1.-f)/size;
     closeLight+=x[i]*y[j]*step(blockerGap(tex,p,tap),.004);
    }
@@ -238,8 +248,7 @@ const filters=`
     // across pixels, including a grazing view along the retaining wall.
     if(width>8.&&sunDisk.w>1.5)n+=2.;
    #endif
-   for(int i=0;i<8;i++){
-    if(float(i)>=n)break;
+   for(int i=0;i<int(n);i++){
     vec2 tap=radius*ray*sqrt((float(i)+.5)/n);
     sum+=solarTap(tex,p,size,tap)+solarTap(tex,p,size,-tap);
     ray=mat2(.362375,.932032,-.932032,.362375)*ray;
@@ -247,6 +256,7 @@ const filters=`
   }
   return mix(closeLight,sum/(2.*n),smoothstep(1.,2.,width));
  }
+ #endif
  vec3 receiverPlane(vec3 p){
   #if defined(PLANE_RECEIVER) || defined(TOUR_IRRADIANCE)
    return cross(dFdx(p),dFdy(p));
@@ -254,6 +264,53 @@ const filters=`
    return vec3(0.);
   #endif
  }
+ #if defined(SIGN_BACK) && !defined(TOUR_POINT_SUN)
+ // The timetable looks through the concourse at the assembly hall.
+ // A single blocker search alternates between the columns at 45 m,
+ // the front truss at 62 m, the works at 90-100 m and open sky.
+ // Integrate the solar disc of each depth band independently on a
+ // world-aligned lattice. The short band covers passing equipment.
+ float timetableLight(sampler2D tex,vec3 p,vec2 span,vec2 size){
+  vec2 pitch=span/size;
+  vec2 stride=span.x<33.?vec2(1.,2.)*clamp(size.x/512.,1.,8.):vec2(1.);
+  vec2 grid=pitch*stride;
+  vec4 radius=vec4(12.,45.,62.,95.)*sunDisk.z;
+  float edge=.75*length(grid);
+  ivec2 extent=ivec2(ceil((radius.w+edge)/grid+.5));
+  vec2 centre=p.xy*size-.5;
+  vec2 mid=round(centre/stride)*stride;
+  vec4 area=vec4(0.),covered=vec4(0.);
+  for(int j=-extent.y;j<=extent.y;j++){
+   for(int i=-extent.x;i<=extent.x;i++){
+    vec2 cell=mid+stride*vec2(float(i),float(j));
+    vec2 offset=cell-centre;
+    if(pairedRows)offset.y+=subrow(cell.x);
+    float t=length(offset*pitch);
+    if(t>=radius.w+edge)continue;
+    vec4 w=1.-smoothstep(radius-edge,radius+edge,vec4(t));
+    ivec2 tap=clamp(ivec2(cell),ivec2(0),ivec2(size)-1);
+    if(pairedRows)tap=rowAddress(tap,textureSize(tex,0));
+    float d=(p.z-unpackRGBAToDepth(texelFetch(tex,tap,0)))*sunDisk.y;
+    vec4 beyond=smoothstep(vec4(1.,22.,51.,70.),vec4(2.,32.,57.,86.),vec4(d));
+    // A foreground hit hides the corresponding piece of the farther
+    // field. Count it only once, in the band containing its depth.
+    area+=w*(1.-beyond.x+beyond);
+    covered+=w*(beyond-vec4(beyond.yzw,0.));
+   }
+  }
+  vec4 clear=1.-clamp(covered/max(area,vec4(.0001)),0.,1.);
+  // Keep the straps, mounting bolts and steel lips at their own pitch.
+  float contact=0.;
+  vec2 f=fract(centre);
+  for(int j=-1;j<sunSamples.y-1;j++)for(int i=-1;i<=2;i++){
+   vec2 q=vec2(float(i),float(j))-f;
+   float d=blockerGap(tex,p,q/size);
+   vec2 w=1.-smoothstep(vec2(0.),vec2(2.),abs(q));
+   contact+=.25*w.x*w.y*step(.004,d)*(1.-smoothstep(1.,2.,d));
+  }
+  return clear.x*clear.y*clear.z*clear.w*max(0.,1.-contact);
+ }
+ #endif
  float solarWindow(sampler2D tex,vec3 p,vec2 span,vec2 size,vec3 plane){
   #ifdef PLANE_RECEIVER
    planeRate=abs(plane.z)>1.e-16?-plane.xy/plane.z:vec2(0.);
@@ -273,7 +330,13 @@ const filters=`
   #endif
   if(any(greaterThan(abs(p-.5),vec3(.5))))return 1.;
   float gap=blockerGap(tex,p,vec2(0.));
+  #ifdef TOUR_POINT_SUN
+   return step(gap,.004);
+  #else
   if(sunDisk.z==0.)return step(gap,.004);
+  #ifdef SIGN_BACK
+   return timetableLight(tex,p,span,size);
+  #endif
   #ifdef PLANE_RECEIVER
    // An oblique wall silhouette may cover only one of the wide map's
    // columns. Integrate in texel space, with the solar radius of each
@@ -284,41 +347,11 @@ const filters=`
    if(span.x>33.&&sunDisk.w>=2.){
     float depth=max(0.,gap);
     // Cover a short throw even on the lit side of the silhouette.
-    for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
+    for(int j=-1;j<sunSamples.x-1;j++)for(int i=-1;i<=1;i++){
      if(i==0&&j==0)continue;
      vec2 delta=vec2(float(i),float(j))*vec2(1.,ceil(.12/pitch.y));
      depth=max(depth,blockerGap(tex,p,delta/size));
     }
-    #ifdef SIGN_BACK
-     // The timetable sees sunlight between distant girders. Integrate
-     // the open chords of the solar disc, including the stagger of
-     // adjacent columns. A handful of test rays would turn narrow
-     // openings into a pattern of isolated bright dots.
-     vec2 radius=depth*sunDisk.z/pitch;
-     if(pairedRows&&min(radius.x,radius.y)>1.){
-      ivec2 mid=ivec2(floor(p.xy*size));
-      ivec2 extent=min(ivec2(16),ivec2(ceil(radius+.75)));
-      float lit=0.,area=0.;
-      for(int i=-extent.x;i<=extent.x;i++){
-       float dx=float(mid.x+i)+.5-p.x*size.x;
-       float shift=subrow(float(mid.x+i));
-       for(int j=-extent.y;j<=extent.y;j++){
-        float dy=float(mid.y+j)+.5+shift-p.y*size.y;
-        vec2 ordinate=(dy+vec2(-.25,.25))/radius.y;
-        vec2 chord=radius.x*sqrt(max(vec2(0.),1.-ordinate*ordinate));
-        vec2 overlap=max(vec2(0.),min(chord,dx+.5)-max(-chord,dx-.5));
-        float weight=overlap.x+overlap.y;
-        if(weight<=0.)continue;
-        ivec2 tap=rowAddress(mid+ivec2(i,j),textureSize(tex,0));
-        float receiver=p.z+dot(planeRate,vec2(dx,dy)/size);
-        float dz=(receiver-unpackRGBAToDepth(texelFetch(tex,tap,0)))*sunDisk.y;
-        lit+=step(dz,.004)*weight;
-        area+=weight;
-       }
-      }
-      if(area>0.)return lit/area;
-     }
-    #endif
     if(depth>.004&&depth*sunDisk.z<6.*pitch.y){
      float covered=0.,area=0.;
      // Variance along one axis of a uniform disc is R²/4. Add the
@@ -330,7 +363,7 @@ const filters=`
      // without projecting it back through the full receiver plane.
      ivec2 cell=ivec2(floor(p.xy*size-.5)),last=ivec2(size)-1;
      vec2 f=fract(p.xy*size-.5),rate=planeRate/size;
-     for(int j=-extent;j<=extent+1;j++)for(int i=-2;i<=3;i++){
+     for(int j=-extent;j<=extent+1;j++)for(int i=-2;i<sunSamples.z-2;i++){
       vec2 dp=vec2(float(i),float(j))-f;
       ivec2 tap=clamp(cell+ivec2(i,j),ivec2(0),last);
       if(pairedRows){
@@ -363,7 +396,7 @@ const filters=`
    float smallDisc=0.;
    if(contact){
     vec2 f=fract(p.xy*size-.5);
-    for(int j=-1;j<=2;j++)for(int i=-1;i<=2;i++){
+    for(int j=-1;j<sunSamples.y-1;j++)for(int i=-1;i<=2;i++){
      vec2 dp=vec2(float(i),float(j))-f;
      vec2 w=1.-smoothstep(vec2(0.),vec2(2.),abs(dp));
      float dz=blockerGap(tex,p,dp/size);
@@ -387,7 +420,7 @@ const filters=`
   // A long penumbra can reach the lit side well beyond the first
   // search. Reject anything too close to obscure the disc at this offset.
   if(sunDisk.w>=2.&&d<.8/sunDisk.z){
-   for(int i=0;i<3;i++){
+   for(int i=0;i<sunSamples.x;i++){
     float r=.18*exp2(1.6*float(i));
     vec2 x=vec2(r/span.x,0.),y=vec2(0.,r/span.y);
     float hit=max(max(blockerGap(tex,p,x),blockerGap(tex,p,-x)),
@@ -403,7 +436,7 @@ const filters=`
   if(span.x<33.&&sunDisk.w>=2.&&farHeight>100.&&
      12.*max(pixelVariance.x,pixelVariance.y)>4.*(span.x/size.x)*(span.x/size.x)){
    if(d*sunDisk.z<.14){
-    for(int i=0;i<3;i++){
+    for(int i=0;i<sunSamples.x;i++){
      float r=.016*exp2(1.5*float(i));
      vec2 x=vec2(r/span.x,0.),y=vec2(0.,r/span.y);
      float hit=max(max(blockerGap(tex,p,x),blockerGap(tex,p,-x)),
@@ -419,8 +452,7 @@ const filters=`
     vec2 radius=sqrt(vec2(sunDisk.z*sunDisk.z*d*d)+4.*pixelVariance)/span;
     vec2 ray=vec2(.92387953,.38268343);
     float n=sunDisk.w>2.5?24.:16.,sum=0.;
-    for(int i=0;i<24;i++){
-     if(float(i)>=n)break;
+    for(int i=0;i<int(n);i++){
      vec2 tap=radius*ray*sqrt((float(i)+.5)/n);
      sum+=step(blockerGap(tex,p,tap),.004)+step(blockerGap(tex,p,-tap),.004);
      ray=mat2(.362375,.932032,-.932032,.362375)*ray;
@@ -441,20 +473,20 @@ const filters=`
    if(span.x>33.&&sunDisk.w>=2.&&!pairedRows)radius.x=max(radius.x,1.75/size.x);
   #endif
   #if defined(WHEEL_TRAIL) && defined(BROAD_BANKS)
-   if(contact){
-    float w=max(radius.x*size.x,radius.y*size.y);
-    if(w<1.45)return smallDisc;
-    float visibility=mix(smallDisc,solarDisc(tex,p,size,radius),smoothstep(1.45,2.1,w));
-    return apertureLight(tex,p,size,radius,visibility);
-   }
+   float w=max(radius.x*size.x,radius.y*size.y);
+   if(contact&&w<1.45)return smallDisc;
   #endif
   #if defined(SUIT_CONTACT_SHADOW) || defined(PLANE_RECEIVER) || (defined(WHEEL_TRAIL) && defined(BROAD_BANKS))
    // Filter a narrow penumbra continuously in shadow texels. A rotated
    // sample disc can turn a palm shadow into notches across a fingertip.
-   if(sunDisk.w>1.5 && max(radius.x*size.x,radius.y*size.y)<1.65){
+   if(sunDisk.w>1.5 && max(radius.x*size.x,radius.y*size.y)<1.65
+    #if defined(WHEEL_TRAIL) && defined(BROAD_BANKS)
+     &&!contact
+    #endif
+   ){
     vec2 f=fract(p.xy*size-.5);
     float vis=0.;
-    for(int iy=-1;iy<=2;++iy)for(int ix=-1;ix<=2;++ix){
+    for(int iy=-1;iy<sunSamples.y-1;++iy)for(int ix=-1;ix<=2;++ix){
      vec2 offset=vec2(float(ix),float(iy))-f;
      vec2 w=1.-smoothstep(vec2(0.),vec2(2.),abs(offset));
      vis+=w.x*w.y*step(blockerGap(tex,p,offset/size),.004);
@@ -462,16 +494,23 @@ const filters=`
     return .25*vis; // the four weights on each axis sum to two
    }
   #endif
-  if(sunDisk.w>=2.)return solarDisc(tex,p,size,radius);
+  if(sunDisk.w>=2.){
+   float visibility=solarDisc(tex,p,size,radius);
+   #if defined(WHEEL_TRAIL) && defined(BROAD_BANKS)
+    if(contact)return apertureLight(tex,p,size,radius,mix(smallDisc,visibility,smoothstep(1.45,2.1,w)));
+   #endif
+   return visibility;
+  }
   float a=6.283185*fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
   vec2 r=vec2(cos(a),sin(a));
   float sum=0.;
-  for(int j=0;j<6;j++){
+  for(int j=0;j<sunSamples.z;j++){
    vec2 tap=radius*r*sqrt((float(j)+.5)/6.);
    sum+=step(blockerGap(tex,p,tap),.004);
    r=mat2(-.73737,.67549,-.67549,-.73737)*r;
   }
   return sum/6.;
+  #endif
  }
  float solarVisibility(){
   vec3 p=vDirectionalShadowCoord[0].xyz;
@@ -508,6 +547,7 @@ const filters=`
 `
 export function solarShader(sh,soil=false){
  sh.uniforms.sunDisk=params
+ sh.uniforms.sunSamples=sunSamples
  sh.uniforms.farHeight=farHeight
  sh.uniforms.rowOffset=rowOffset
  sh.uniforms.sunBlendCentre=blendCentre

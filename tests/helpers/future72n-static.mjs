@@ -8,6 +8,7 @@ import {landingFlood,padMarkers} from '../../src/future-lighting.mjs'
 import {deliveries} from '../../src/future-ports.mjs'
 import {lockLoads,halfDoor} from '../../src/future-airlock-spec.mjs'
 import {inspection} from '../../src/future-factory.mjs'
+import {inspectionBays,inspectionPoint,deliveryPoint} from '../../src/future-stages.mjs'
 import {jigs,dispatchYaw} from '../../src/future-room-light.mjs'
 import {columns} from '../../src/heavy-shop-view.mjs'
 import {lineIds} from '../../src/machines.mjs'
@@ -203,8 +204,10 @@ export function staticBoxes(){
  }
  for(const [x,y] of [[-3.76,57.24],[-3.864,-4.14],[14,82.73]])tender(f,x,y,PI)
  tender(hall,-5.3,-26.61,1.36)
- for(const [i,[x,y,yaw]] of [[-1.9,4.32,-half],[-.42,3.76,PI],[-4,9.79,-half],[3,18,-half]].entries())
-  tender(p.stages[i],x,y,yaw)
+ // Each relocated tender stays put. Include both trays, the full arm
+ // sweep and the pitch/bank allowance, including the off-centre camera.
+ for(const q of inspectionBays.map(inspectionPoint))
+  add('tender',at(q,.25*cos(q.yaw),.25*sin(q.yaw),-.23),2.14,1.66,1.79,q.yaw)
  for(const [i,q] of [...p.stages.flatMap(s=>s.shops),...p.shops].entries()){
   for(const s of sides){
    for(const x of columns)add('shop column',at(q,x,s*5.61),.68,.67,7)
@@ -222,6 +225,19 @@ export function staticBoxes(){
  for(const [q,x,ys] of [[first,8,[-6,-2,2,6]],[second,8,[-5.6,-1.6,2.4,6.4]],[third,12,[-4,0,4]]])
   for(const y of ys)add('array',at(q,x,y),2.4,3.6,4)
  for(const y of [-6,6])add('trolley',at(fourth,0,y),10,4.612,3.49,half)
+ for(const s of sides){
+  add('wheel rack',at(fourth,s*4.893,16.13),3.43,2.17,2.526)
+  add('frame rack',at(second,s*2.6,5.73),4.52,1.21,1.23)
+  add('line trestle',at(second,s*5.27,4.48),2.8,1.5,5.75)
+ }
+ add('frame lifting rail',at(second,0,4.48,5.265),10.01,.374,.338,0,'lineHoist')
+ for(const x of [5.77,8.02])add('drive bench',at(third,x,7.56),2.073,1.54,1.391,.32)
+ add('mandrel',at(third,-3.28,9.62),2.954,1.35,1.37)
+ add('shop trusses',at(third,0,5.982,4.425),17.2,.28,.902)
+ for(const x of [-5.43,-3.27])add('part rack',at(first,x,5.79),1.8,1.216,1,-.49)
+ const delivery=deliveryPoint()
+ add('part rack',at(delivery,0,0,-.18),2,1.6,1.38,delivery.yaw)
+ add('bar rack',at(first,2.1,3.98),3.88,1.36,.748)
  // Stage two. The rotating wrist can pass over the tray but must clear
  // the plant above it. Use all triangles crossing the split height.
  for(const [i,id] of lineIds.entries()){

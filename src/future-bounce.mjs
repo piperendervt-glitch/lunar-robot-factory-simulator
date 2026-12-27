@@ -4,11 +4,13 @@
 import * as T from 'three'
 import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js'
 import {SENSOR} from './exposure.mjs'
-import {cabLight,cabAperture,cabPitch,projectCab} from './future-cab-light.mjs'
+import {dryJoint} from './future-airlock-spec.mjs'
+import {cabLight,cabAperture,cabPitch,cabSpread,projectCab} from './future-cab-light.mjs'
 import {polishedEdges} from './future-polish.mjs'
 import {directions} from './future-bounce-samples.mjs'
 import {reflectors,collectFlux,integrateFlux} from './future-reflectors.mjs'
 import {lockSun,panelLight} from './future-lock-light.mjs'
+import {vesselSun} from './future-vessel-sun.mjs'
 import {embeddedLock,embeddedDirect} from './future-lock-atlas.mjs'
 import {lockFinish} from './future-lock-finish.mjs'
 import {sunGrid} from './future-sun-grid.mjs'
@@ -18,7 +20,7 @@ import {serviceRows} from './future-terraces.mjs'
 import {bays} from './future-retaining.mjs'
 import {grainLight,dustOcclusion} from './future-dust.mjs'
 import {cargoLighting} from './future-lighting.mjs'
-import {workLightVolume,roomInput,roomTexture,roomFunctions,arcOutput,shutter,trolleyX,bridgeY} from './future-room-light.mjs'
+import {workLightVolume,roomInput,roomTexture,roomFunctions,workshopFunctions,vesselFunctions,arcOutput,shutter,trolleyX,bridgeY} from './future-room-light.mjs'
 
 // One diffuse return from the nearby sunlit patches. Use their actual
 // pose and the solar depth map, never the visibility of the observer.
@@ -35,7 +37,7 @@ const cabinFlux=`
   vec3 centre=beam*(p+.014*normal-vec3(.06,0.,1.45));
   vec2 ray=vec2(.9701425,.2425356);
   float clear=0.;
-  for(int i=0;i<24;i++){
+  for(int i=0;i<3*sunSamples.w;i++){
    vec2 offset=ray*sqrt(area*(float(i)+.5)/(24.*3.14159));
    vec3 r=centre+beam*(tangent*offset.x+up*offset.y);
    vec2 uv=.5+r.xy/(${cabPitch}*vec2(textureSize(cabDepth,0)));
@@ -292,7 +294,7 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
  const full=table(96),light=table(48)
  const beamCentre={value:new T.Vector4(0,0,0,0)},beamUV={value:new T.Matrix3()}
  const sample={soilGrid,groundFlux:{value:source.texture},cells:{value:64},rays:{value:full},count:{value:96},
-  beamCentre,beamUV,nearMap:map.nearMap}
+  beamCentre,beamUV,nearMap:map.nearMap,apertureRays:{value:new T.Vector4(24,48,128,128)}}
  const patches=reflectors(plan.car)
  const define='#define PATCH_COUNT '+patches.length+'\n'
  const positions={value:new Float32Array(patches.flatMap(q=>q.position))}
@@ -357,7 +359,7 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
   yield* prepareWalls()
  }
  let previousPass=-1,lastCells,lastCount
- const lastGrid=soilGrid.value.map(v=>v.clone()),lastFrame=new T.Matrix4()
+ const lastGrid=soilGrid.value.map(v=>v.clone()),lastFrame=new T.Matrix4(),panFrame={value:null}
  let lastNear,lastFar
  function update(eye,g,door=0,time=0,metres=0){
   // A seek can bypass the preview. Complete the same bake before the
@@ -395,7 +397,8 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
   sample.count.value=fine?96:48
   sample.cells.value=cells
   map.resolution.value=2*cells
-  const body=scene.userData.drive.root
+  const drive=scene.userData.drive,body=drive.near||drive.root
+  panFrame.value=body.matrixWorld
   body.updateMatrix()
   map.reflectorFrame.value.copy(body.matrix)
   // Only the solar gather depends on these inputs. Keep updating the
@@ -423,6 +426,23 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
  }
  function tune(shader,metal=true,room=metal,road=false){
   if(metal)polishedEdges(shader)
+  // SIGN_BACK is the stationary timetable at the last stop. Even its
+  // nearest corner lies beyond the vehicle's interior projection. Keep
+  // the outdoor light, dust, metal finish and both solar windows, but
+  // don't compile the cabins and indoor emitters for this one receiver.
+  const timetable=metal&&shader.defines?.SIGN_BACK
+  if(timetable)room=false
+  // All fittings in the pressure vessel and both occupied vehicles
+  // have individual meshes. Instanced equipment can be in a workshop,
+  // but it never enters the vessel. Reuse the existing instancing key.
+  // Fired floors and printed shells are at least 20 m from the route.
+  // The pedestrians always stay over 10 m from either car. Neither the
+  // small cab crop nor its paired soil sample can reach these surfaces.
+  const cabReceiver=room&&room!=='workshop'
+  const pressure=cabReceiver&&!shader.instancing
+  // Only the fixed deck of the lock and the seated riders stay clear
+  // of both industrial interiors. Pedestrians start inside the works.
+  const industrial=room&&(metal||room==='workshop'||room==='crew')
   const {factory,airlock:lock,hall}=plan
   // The second shadow camera is carried by a zero-power directional
   // light. Its depth is sampled by the *first* solar beam. Skip its
@@ -436,7 +456,7 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
    .replace(/getDirectionalLightInfo\( directionalLight,[\s\S]*?(?=\}\s+#pragma unroll_loop_end)/,
     '\n#if NUM_DIR_LIGHT_SHADOWS < 2 || UNROLLED_LOOP_INDEX != 1\n$&\n#endif\n')
   Object.assign(shader.uniforms,uniforms)
-  const indoor=room?`
+  const indoor=industrial?`
     if(workLights){
      if(abs(bay.x)<35.&&bay.y> -92.&&bay.y<98.&&bay.z>=0.&&bay.z<26.){
       skyReturn+=indoorLight(bay,false,N,viewRay*mat3(viewMatrix),material.roughness);
@@ -454,35 +474,65 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
      }
     }else`:''
   const origin=`vec3(${lock.x}.,${lock.y}.,${lock.z})`
-  if(room){
-   sheets.bind(shader)
+  // The rear plate is recessed past the liner. Stop at the actual
+  // joint so the exterior cap still gets the outdoor field.
+  const rearLimit=dryJoint(lock.length).toFixed(4)
+  if(room||timetable)sheets.bind(shader)
+  if(pressure){
    shader.fragmentShader=shader.fragmentShader
     .replace('IncidentLight directLight;',`$&
      vec3 lockPoint=cameraPosition-vViewPosition*mat3(viewMatrix)-${origin};
      vec4 lockDim=vec4(1.);
      vec3 stripVisible=vec3(1.);
-     bool inLock=abs(lockPoint.x)<9.68&&abs(lockPoint.y)<3.94&&lockPoint.z>=-.04&&lockPoint.z<6.19;
+     bool inLock=lockPoint.x>${rearLimit}&&lockPoint.x<9.68&&abs(lockPoint.y)<3.94&&lockPoint.z>=-.04&&lockPoint.z<6.19;
      if(inLock)lockPaths(lockPoint,geometryNormal*mat3(viewMatrix),lockDim,stripVisible);`)
-    .replace('float solarVisibility(){',lockSun+'\n$&')
-    .replace('if(receiveShadow)directLight.color*=solarVisibility();',`if(receiveShadow){
-     vec3 local=cameraPosition-vViewPosition*mat3(viewMatrix)-${origin};
-     float vis=solarVisibility();
-     if(local.x<9.48&&local.x> -9.5&&abs(local.y)<3.91&&local.z<6.17&&local.z>=-.04)
-      vis=lockDisc(local,directLight.direction*mat3(viewMatrix),doorWidth/4.7,vis);
+    .replace('float solarVisibility(){',lockSun+(metal?vesselSun:'')+'\n$&')
+  }
+  if(room||timetable){
+   // Behind an opaque sheet both direct lobes vanish. A rolled edge
+   // and the individual facets of a pressed panel can still reflect
+   // sunlight. Keep all of these, including the 0.18 glint shoulder.
+   const facing=metal&&cabReceiver&&shader.fragmentShader.includes('float rollFraction=')?`
+     beamFacing=${pressure?'inLock||':''}dot(geometryNormal,directLight.direction)>0.||
+      dot(geometryClearcoatNormal,directLight.direction)>0.||rollFraction>0.
+      ${shader.fragmentShader.includes('float bevelWeight=')?'||bevelWeight>0.':''}
+      ${shader.fragmentShader.includes('if(machinery){')?'||(machinery&&dot(normal,directLight.direction)>-.18)':''};`:''
+   const occlusion=pressure?`
+     if(local.x<9.48&&local.x>${rearLimit}&&abs(local.y)<3.91&&local.z<6.17&&local.z>=-.04)
+      vis=lockDisc(local,directLight.direction*mat3(viewMatrix),doorWidth/4.7,vis);`:''
+   shader.fragmentShader=shader.fragmentShader.replace('if(receiveShadow)directLight.color*=solarVisibility();',`if(receiveShadow){
+     vec3 local=cameraPosition-vViewPosition*mat3(viewMatrix)-${origin};${facing}
+     ${pressure&&!metal?`
+     #if defined(SUIT_CONTACT_SHADOW) && !defined(FLAT_SHADED)
+      clothWindow=inLock&&abs(vSuit.y-.94)<.001;
+     #endif`:''}
+     float vis=solarVisibility();${occlusion}
+     ${pressure&&!metal?`
+     #if defined(SUIT_CONTACT_SHADOW) && !defined(FLAT_SHADED)
+      // At the limb of a sleeve the tangent plane also clips the
+      // solar disc, even if the centre depth falls outside the mesh.
+      if(clothWindow){
+       float cosSun=dot(normalize(vNormal),directLight.direction);
+       if(cosSun<${cabSpread})vis=min(vis,cabSegment(cosSun));
+      }
+     #endif`:''}
+     ${pressure&&metal?`if(inLock&&vFinish.x>=128.)
+      vis=vesselSurface(local,directLight.direction*mat3(viewMatrix),doorWidth/4.7,vis,geometryNormal*mat3(viewMatrix));`:''}
      if(dustCount>0&&vis>0.)vis*=dustTransmission(local+${origin});
      directLight.color*=vis;
     }`)
   }
   // The surveyed apron already integrates diffuse return from soil and
   // buildings onto the road. Keep its rough specular return separate.
-  if(road)shader.uniforms.panFrame={value:scene.userData.drive.root.matrixWorld}
+  if(road)shader.uniforms.panFrame=panFrame
   const courts=shader.defines?.SERVICE_COURTS
   const outsideLight=road?'skyReturn.rgb+=trayReturn(pos,N);':'skyReturn.rgb+=wallReturn(pos,N);'+wallSpots+(courts?courtLight(plan.terraces):'')
   const field=road?'#define ROAD_RETURN\n'+receive+panFlux:receive+'uniform vec4 wallHeads['+plan.lamps.length+'],rowHeads['+rows.length+'];uniform vec2 rowAxes['+rows.length+'];\n'+wallShader+(courts?courtShader+'\n':'')
-  if(metal||room)cabin.bind(shader)
+  if(cabReceiver)cabin.bind(shader)
   else if(road)cabin.bind(shader,true)
-  const cab=metal||room?'#define CAB_GROUND\nuniform bool cabEnabled;uniform vec3 cabCentre;uniform mat3 cabAxes;\n':''
-  shader.fragmentShader=cab+field+(room?panelLight+roomFunctions:'')+'\n'+shader.fragmentShader.replace('#include <lights_fragment_maps>',`$&
+  const cab=cabReceiver?'#define CAB_GROUND\nuniform bool cabEnabled;uniform vec3 cabCentre;uniform mat3 cabAxes;\n':''
+  const rooms=pressure?panelLight+(industrial?roomFunctions:vesselFunctions):industrial?workshopFunctions:''
+  shader.fragmentShader=cab+field+rooms+'\n'+shader.fragmentShader.replace('#include <lights_fragment_maps>',`$&
    {
     vec3 viewRay=reflect(-geometryViewDir,geometryNormal);
     vec3 pos=cameraPosition-vViewPosition*mat3(viewMatrix);
@@ -506,7 +556,7 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
      float edge=1.-smoothstep(84.,95.,abs(bay.y));
      skyReturn.rgb+=vec3(1.,.935,.816)*${SENSOR.toFixed(1)}*edge*incidence*peak/(1.35+dot(toward,toward));
     }
-    ${room?`
+    ${pressure?`
     vec3 cabin=lockPoint;
     if(inLock){
      float open=doorWidth/4.7;
@@ -524,24 +574,25 @@ export function bounceField(renderer,scene,sun,ground,direction,plan){
      // Illuminated legends on the instrument binnacle, 240 cd/m².
      skyReturn.rgb+=panelLight(cabin,N,vec3(lockCar+.986,.39,1.297),vec3(-1.,0.,0.),.012,vec3(90.,240.,179.));
     }`:''}
-    ${metal&&plan.lander?'if(workLights)'+cargoLighting(plan.pads[plan.lander.pad]):''}
+    ${metal&&room&&plan.lander?'if(workLights)'+cargoLighting(plan.pads[plan.lander.pad]):''}
     // The vehicle's lower-hemisphere bake masks open soil only. The
     // lock paths already include the chassis and crew. Reusing that
     // bake here also clips upward light on near-horizontal surfaces.
-    irradiance+=skyReturn.rgb${metal?'*(inLock?1.:access.y)':''};
+    irradiance+=skyReturn.rgb${!metal?'':pressure?'*(inLock?1.:access.y)':'*access.y'};
     radiance+=vec3(skyReturn.a*RECIPROCAL_PI);
    }`)
-  if(metal)lockFinish(shader)
+  if(metal&&pressure)lockFinish(shader)
  }
  const used=new WeakSet()
  function install(m){
   if(!m?.isMeshStandardMaterial||used.has(m))return
   used.add(m)
   const old=m.onBeforeCompile,key=m.customProgramCacheKey()
-  m.customProgramCacheKey=()=>key+(m.userData.cabMatrix?'-tour-cabin':'-tour-return')
+  m.customProgramCacheKey=()=>key+(m.userData.cabMatrix?'-tour-cabin':
+   m.userData.room==='workshop'?'-tour-workshop':'-tour-return')
   m.onBeforeCompile=(shader,r)=>{
    old.call(m,shader,r)
-   tune(shader,false,!!(m.userData.room||m.userData.optical),!!m.userData.plume)
+   tune(shader,false,m.userData.room||(m.userData.optical?'crew':false),!!m.userData.plume)
    if(!m.userData.optical)return
    shader.fragmentShader='#define TOUR_IRRADIANCE\n'+shader.fragmentShader
    if(!m.userData.cabMatrix)return

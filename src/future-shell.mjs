@@ -56,7 +56,7 @@ function facets(){
 
 function baked(map,scans){
  const m=new T.MeshStandardMaterial({vertexColors:true,roughness:.92,side:T.DoubleSide})
- m.userData.room=true
+ m.userData.room='workshop'
  m.defines.PLANE_RECEIVER=1
  m.onBeforeCompile=sh=>{
   solarShader(sh)
@@ -181,6 +181,7 @@ function wallDistance(eye,p){
 
 export function shells(plan,kit){
  const root=new T.Group(),mat=baked(kit.terrain.map,kit.scans)
+ if(kit.scans)kit.slabs?.push(mat)
  const burn=new T.MeshBasicMaterial({color:new T.Color(0xff4714).multiplyScalar(SENSOR*.38),side:T.DoubleSide})
  const bank=new Map(),units=[]
  const stocks=[plan.hall,...plan.homes,...plan.greenhouses]
