@@ -12,6 +12,7 @@ export function heavyEye(t,z=t.z||0){
  return {x:t.x+u*Math.cos(a)-v*Math.sin(a),y:t.y+u*Math.sin(a)+v*Math.cos(a),z:z+h-(t.sink||0),az:a-Math.PI/2}
 }
 export function heavySize(t){
+ if(t.ring)return {width:2*t.ring+1,depth:2*t.ring+1,h:1.4}
  const [width,depth,h]=(WORKS[t.kind]||machine(t)||EXCAVATOR).size
  return {width,depth,h}
 }

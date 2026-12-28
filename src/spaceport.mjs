@@ -9,7 +9,7 @@ import {apronAt,apronIndex,siteBlocked,embankment,bermSections,BERM_LOADS} from 
 import {townBlocked} from './town-space.mjs'
 import {collectorFree} from './line-build.mjs'
 import {metalMass} from './metallurgy.mjs'
-import {freight,freightBatch,pickup} from './supply.mjs'
+import {freight,freightBatch,pickup,bigPads} from './supply.mjs'
 import {crewCommand,CREW_WINDOW,nextCrewWindow} from './crew.mjs'
 import {record} from './incidents.mjs'
 import {hydroPlan,DAY} from './port-physics.mjs'
@@ -19,7 +19,12 @@ export {registerSlot} from './port-traffic.mjs'
 
 export const railPickup=(w,l)=>stagePickup(w,l,freightBatch)
 export const spaceportMass=w=>(w.port?.cryo?.hydrogen||0)+(w.port?.cryo?.oxygen||0)+(w.port?.work?.deck||0)+(w.ryuguLog?.leftover||0)
-export const terminalPad=(w,i)=>i===-1?w.port:w.aprons?.[i]
+// Pads of the giant class are fired areas. They are named by their id.
+const bigPad=(w,id)=>{
+ const e=bigPads(w).find(e=>'slab-'+e.id===id)
+ return e&&{x:e.x,y:e.y,paved:true}
+}
+export const terminalPad=(w,i)=>i===-1?w.port:typeof i==='string'?bigPad(w,i):w.aprons?.[i]
 const selectShip=(w,o)=>w.landers.find(l=>l.x===o.x&&l.y===o.y&&!l.crew&&l.tier==='small')
 export const vacant=(w,l)=>!l.crew&&l.tier==='small'&&!Object.values(l.items).some(Boolean)&&
  !w.rovers.some(r=>r.ramp?.index===w.landers.indexOf(l)||r.loading?.index===w.landers.indexOf(l))

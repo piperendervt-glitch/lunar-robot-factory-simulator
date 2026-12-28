@@ -10,6 +10,8 @@ import {reusePlan} from './services.mjs'
 import {linkCranes} from './port-ramp.mjs'
 import {nextCrewWindow} from './crew.mjs'
 import {rates} from './power.mjs'
+import {bigPads} from './supply.mjs'
+import {bigPort} from './port-works-ui.mjs'
 import {scour} from './deposition.mjs'
 import {actions,overview,fold} from './panel.mjs'
 import {icon} from './icons.mjs'
@@ -21,7 +23,7 @@ const n=id=>field(id)?.valueAsNumber
 export function portInput(value,w){
  const [action,s,a,b]=value.split('/')
  const pad=Number(s),o={}
- if(action==='schedule')Object.assign(o,{kind:s,days:+field('days').value,delay:n('delay'),count:n('count'),pad:+field('route')?.value})
+ if(action==='schedule')Object.assign(o,{kind:s,days:+field('days').value,delay:n('delay'),count:n('count'),pad:field('route')?.value.startsWith('slab')?field('route').value:+field('route')?.value})
  else if(action==='survey')Object.assign(o,{x:n('x'),y:n('y')})
  else if(action==='cold')o.via=w.freightRoute?.via||null
  else if(action==='drop')o.id=pad
@@ -107,6 +109,7 @@ export function spaceportHTML(w,{D,ja,button,credits,elapsed,cargoList}){
   station(p,-1)+aprons.map(station).join('')+'<p class="hint">'+
   D('Use a commissioned crane within 4 m of both the ramp and the end cart. Set direct single-cart rail to timed and park an empty rover with an arm at the dock. Unlink for larger crates.',
    'ランプと終端台車から各 4 m 以内の月で作ったクレーンを接続。直通の 1 台編成を定時運転し、ドックに腕のある採掘ローバーを空荷で待機させます。100 kg を超える箱は接続を解除して採掘ローバーへ。')+'</p>')
+ html+=fold('giant',D('Pads for giant landers','超大型船の着陸場'),bigPort(w,{D,button}))
  const old=reusePlan(100,w.economy),q=hydroPlan(100,w.economy),bus=rates(w)
  const liq=bus.loads.find(l=>l.id==='liquefier')
  const charge=(k,shadow)=>liquidEnergy(k,shadow).kwh.toFixed(1)+' kWh'
@@ -149,7 +152,7 @@ export function spaceportHTML(w,{D,ja,button,credits,elapsed,cargoList}){
   (g?action('arm',D('Use bridge at lock #','通路を使う・ロック #')+g.lock+'　'+(g.armed?'ON':'OFF'),g.open,g.armed?'sel':'')+'　'+g.length.toFixed(2)+' m':
    locks.map(h=>build('bridge',{lock:h.id},h.id,D('Connect to lock #','ロックに接続 #')+h.id+(bridgePlan(w,h.id)?'':' ×'))).join(''))+button('people',D('Crew flights','有人便')))
  const days=t=>(t/DAY).toFixed(2)
- const choices=aprons.map((a,i)=>a.paved?option(i,'P'+(i+1)):'').join('')
+ const choices=aprons.map((a,i)=>a.paved?option(i,'P'+(i+1)):'').join('')+bigPads(w).map(e=>option('slab-'+e.id,D('Large pad ','大きな着陸場 ')+e.id)).join('')
  let table='<p>'+D('Earth–Moon · one way ','地球・月　片道 ')+days(SUPPLY.small.flight)+D(' days · return ',' 日　往復 ')+days(2*SUPPLY.small.flight)+D(' days plus surface stay. Next crew launch ',' 日 ＋ 滞在。次の有人発枠 ')+elapsed(nextCrewWindow(w.t,w.crew.nextWindow))+'</p>'+
   '<small>'+D('Allow 120 s between nearby movements or 15 s at 500 m or more. Overlap adds 15 percentage points to supply landing risk. Powered beacons halve the baseline.','発着間隔の目安は近場で 120 秒、500 m 以上で 15 秒。重なると補給便の着陸失敗率に 15 ポイント加算。誘導時は基本率が半減。')+'</small>'
  for(const s of [...p.slots||[]].sort((a,b)=>a.at-b.at))table+='<div class="spread '+(s.overlap?'red':'')+'"><b>'+elapsed(s.at)+'</b><span>'+({cargo:D('Supply','補給'),crew:D('Crew','有人'),guest:D('Guest','客機'),departure:D('Liftoff','離陸')})[s.kind]+' ・ '+s.x+' / '+s.y+' m '+(s.overlap?'⚠':'')+'</span></div>'

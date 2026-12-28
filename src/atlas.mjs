@@ -12,7 +12,7 @@ import {podOnGround} from './town-space.mjs'
 import {standing} from './yards.mjs'
 import {sweepOnMap} from './heavy-clearance.mjs'
 import {heavySize} from './heavy-seat.mjs'
-import {sweepOf} from './heavy-spec.mjs'
+import {sweepOf,fixed} from './heavy-spec.mjs'
 import {machineName} from './heavy-names.mjs'
 
 const pi=Math.PI,ink='#071520',cyan='#7ff9e6',yellow='#ffd282',white='#eef6fc'
@@ -108,7 +108,7 @@ export function atlasSymbols(w,objects,D){
  for(const t of w.park?.units||[])add(t,'power',D('Solar park ','太陽光発電所 ')+t.id+
   (t.fallen?D(' · Fallen',' · 倒壊'):t.ready?'':D(' · Under construction',' · 工事中')),{kind:'park',id:t.id})
  for(const t of w.heavy||[])if(t.ready||t.installedKg){
-  const shop=t.kind==='shop'
+  const shop=fixed(t)
   const note=shop||!t.ready?'':' · '+D('Turning radius ','旋回半径 ')+sweepOf(t).toFixed(2)+' m'
   add(t,shop?'machine':'excavator',machineName(t,D)+note,
    {kind:'heavy',id:t.id},t.a||0)
@@ -246,6 +246,10 @@ function paint(g,f,w,patch,objects,D,index,mark,large,selection,hot){
  }
  for(const p of [w.fission,...(w.winter?.towers||[]),...(w.park?.units||[])])if(p?.line?.length)stroke(p.line.map(px),yellow,1.4)
  if(z>.5)for(const t of w.heavy||[])if(t.ready||t.installedKg){
+  if(t.ring){
+   g.strokeStyle=white;g.lineWidth=1;g.beginPath();g.arc(...px(t),t.ring*z,0,Math.PI*2);g.stroke()
+   continue
+  }
   const {width,depth}=heavySize(t)
   g.save();g.translate(...px(t));g.rotate(angle-(t.a||0))
   g.fillStyle='#071520aa';g.fillRect(-width*z/2,-depth*z/2,width*z,depth*z)

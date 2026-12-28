@@ -2,20 +2,27 @@ import {pose,selectSite} from './sim.mjs'
 import {leadLabel} from './site-lead.mjs'
 import {cargoSeconds} from './timing.mjs'
 import {sky,SUPPLY,MOON} from './physics.mjs'
-import {pickup} from './supply.mjs'
-import {sheet,plumeForecast,supplyReach} from './deposition.mjs'
+import {pickup,bigPads} from './supply.mjs'
+import {returning,padLit} from './depot.mjs'
+import {sheet,slabHolds,plumeForecast,supplyReach} from './deposition.mjs'
 import {serviceQuote,reuseShip} from './services.mjs'
 import {serviceError} from './services-panel.mjs'
+import {slabAt} from './slabs.mjs'
 import {guideAt,overlapAt} from './port-traffic.mjs'
 import {apronAt,location,freightField,inLandingField,bermSections,BERM_LOADS} from './apron.mjs'
 
 const field=k=>document.getElementById('land-'+k)
 const percent=x=>!x?'0%':x<.00001?'&lt;0.001%':(100*x).toFixed(x<.01?3:1)+'%'
-const reused=(w,tier)=>tier==='small'&&w.port.reuse&&w.port.own?.ready&&reuseShip(w)
+const reused=(w,tier)=>tier==='giant'?returning(w):tier==='small'&&w.port.reuse&&w.port.own?.ready&&reuseShip(w)
 export function chooseLanding(w,value,point){
  if(value==='near')w.landing={x:-2,y:-13.5}
  else if(value==='far')w.landing={...freightField}
  else if(value==='auto')w.landing=null
+ else if(value.startsWith('slab-')){
+  const e=bigPads(w).find(e=>'slab-'+e.id===value)
+  if(!e)return false
+  w.landing={x:e.x,y:e.y}
+ }
  else if(value==='pin')w.landing=point?{x:point.x,y:point.y}:{x:field('x').valueAsNumber,y:field('y').valueAsNumber}
  else return false
  return true
@@ -28,6 +35,7 @@ export function landingEditor(w,tier,D,button){
  return '<hr><div class="spread wrap" id="landingFields"><b>'+D('Cargo touchdown','補給便の着陸点')+'</b>'+
   '<div class="flex wrap">'+input('x',-610,610)+input('y',-610,-6)+' m</div>'+
   '<div class="flex wrap">'+button('landing:auto',D('Suggested','候補地'),w.landing?'':'sel')+
+  bigPads(w).map(e=>button('landing:slab-'+e.id,D('Large pad ','大きな着陸場 ')+e.id)).join('')+
   button('landing:near',D('Nearby','近距離'))+button('landing:far','500 m')+
   '</div></div><div id="plumeQuote"></div>'
 }
@@ -79,7 +87,8 @@ export function updateLanding(w,tier,D,button,duration){
   return button('service:'+k,text,'',!!issue,issue?serviceError(issue,D):'')
  }
  const watch=button('watchLanding',D('View site','現地を見る'))
- const actions=returning?D('Reused ship returns to its pad.','再使用機は元の着陸点に戻ります。')+watch:
+ const actions=tier==='giant'?(slabAt(w,l.x,l.y)?slabHolds(w,l)?'':'<p class="red">'+D('This pavement is too thin in the centre and will break.','中央の舗装が薄いので、着陸で割れます。')+'</p>':
+   '<p class="red">'+D('Bare soil. Pave a pad with the paving machine first.','舗装していない地面です。先に舗装機で着陸場をつくってください。')+'</p>')+button('spaceport',D('Spaceport','宇宙港'))+watch:returning?D('Reused ship returns to its pad.','再使用機は元の着陸点に戻ります。')+watch:
   l.x!==location(w).x||l.y!==location(w).y?button('landing:pin',D('Select site for works','この地点で工事を計画'))+watch:
   '<div class="flex wrap">'+(a?.ready?work('freightLay',D('Lay tiles','敷設')):a?.paved&&!a.damage?
    '<span class="aqua">'+D('Paved','舗装済み')+'</span>':work('freightPrint',D('Sinter 180 kg','舗装材焼結 180 kg')))+
@@ -94,6 +103,7 @@ export function updateLanding(w,tier,D,button,duration){
   '<small>'+D('Fast debris ','高速砂 ')+q.kg.toFixed(1)+' kg · '+D('Paving cut ','舗装低減 ')+percent(1-q.scour)+
   ' · '+D('Screened ','地形・土手遮蔽 ')+percent(q.shielded)+'</small>'+actions+'</div></div>'
  const guide=guideAt(w,l),overlap=overlapAt(w,l,w.t+f.flight)
+ if(padLit(w,l))output.innerHTML+='<p class="aqua">'+D('Pad lights are on.','着陸灯が点灯しています。')+'</p>'
  if(guide||overlap)output.innerHTML+='<p class="'+(overlap?'red':'aqua')+'">'+
   (guide?.lit&&!guide.damage?D('Powered beacon · half baseline landing risk. ','誘導中・基本着陸失敗率が半減。'):
    guide?D('Beacon offline. ','誘導停止中。'):'')+

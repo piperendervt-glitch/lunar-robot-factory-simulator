@@ -141,7 +141,7 @@ import {mountWinter} from './winter-ui.mjs'
 import {mountPark,parkSchedule,parkImportNotes} from './park-ui.mjs'
 import {mountHeavy,heavyImportNotes,heavyDriving} from './heavy-ui.mjs'
 import {cabPacket} from './giant-ui.mjs'
-import {CARRIER} from './heavy-spec.mjs'
+import {CARRIER,fixed} from './heavy-spec.mjs'
 import {parkApproach} from './park-parts.mjs'
 import {beginTrial,recordInput} from './winter-trial.mjs'
 import {siteLabel} from './winter-record.mjs'
@@ -1592,7 +1592,7 @@ function electricity(tab){
 const tierName=k=>classLabel(k,ja)
 const credits=x=>x.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+' Cr'
 const litres=m3=>Number((1000*m3).toFixed(3))
-const serviceTask=k=>({park:D('Solar park construction','太陽光発電所の工事'),terminal:D('Spaceport works','宇宙港の工事'),tower:D('Ridge PV','発電塔の敷設'),steel:D('Deliver steel','鋼材を搬入'),maintenance:D('Service','保守作業中'),reactor:D('Reactor work','原子炉の設置・遮蔽'),freightPrint:D('Firing cargo tiles','補給場の舗装板を焼結'),freightLay:D('Paving freight pad','補給場の敷設'),berm:D('Building berm','土手工事'),pave:D('Firing tiles','舗装板を焼結中'),lay:D('Paving','舗装中'),connect:D('Connecting cable','ケーブル接続中'),disconnect:D('Recovering cable','ケーブル回収中'),reuse:D('Refuelling setup','給油の準備中')})[k]
+const serviceTask=k=>({filler:D('Holding the fuel hose','給油ホースの付き添い'),park:D('Solar park construction','太陽光発電所の工事'),terminal:D('Spaceport works','宇宙港の工事'),tower:D('Ridge PV','発電塔の敷設'),steel:D('Deliver steel','鋼材を搬入'),maintenance:D('Service','保守作業中'),reactor:D('Reactor work','原子炉の設置・遮蔽'),freightPrint:D('Firing cargo tiles','補給場の舗装板を焼結'),freightLay:D('Paving freight pad','補給場の敷設'),berm:D('Building berm','土手工事'),pave:D('Firing tiles','舗装板を焼結中'),lay:D('Paving','舗装中'),connect:D('Connecting cable','ケーブル接続中'),disconnect:D('Recovering cable','ケーブル回収中'),reuse:D('Refuelling setup','給油の準備中')})[k]
 const roverName=i=>D('Mining rover ','採掘ローバー ')+two(i+1)
 const onSupplyRun=r=>!!(r&&(r.service||r.freight||r.loading||r.installing||r.ramp||r.goal?.id===-4||r.stalled?.id===-4))
 const cargoTask=r=>podJob(r)!=null?podTask(r,D):r.service==='line'?(r.stalled?D('Stuck','立ち往生'):w.lineWork?.replace?w.lineWork.fix&&w.lineWork.fix!=='burned'?D('Repairing route','路線を修理中'):D('Replacing switch','開閉器交換中'):w.lineWork?.strip?D('Taking up route','路線を撤去中'):w.lineWork?.phase==='print'?D('Sintering','焼結中'):w.lineWork?.park?serviceTask('park'):w.lineWork?.town?D('Construction','建築中'):D('Laying line','敷設中'))+' #'+w.lineWork?.id:
@@ -2601,7 +2601,7 @@ function remotePacket(){
 function drawFrame(dt,prepare=false){
  if(u.heavyFocus!=null){
   const t=w.heavy?.find(t=>t.id===u.heavyFocus)
-  if(t)u.inspectFocus={x:t.x,y:t.y,z:(t.z??ground(t.x,t.y,w))+({shop:3.5,crane:9,carrier:3.5,paver:2}[t.kind]||1.5)}
+  if(t)u.inspectFocus={x:t.x,y:t.y,z:(t.z??ground(t.x,t.y,w))+({shop:3.5,crane:9,carrier:3.5,paver:2,depot:3,tower:10,lights:1}[t.kind]||1.5)}
  }
  if(u.observe?.startsWith('ryugu')){
   const r=w.ryuguReport,m=r?.mission
@@ -3150,10 +3150,10 @@ function driveButtons(cmd,value,key){
  else if(cmd==='heavyView'||cmd==='heavyDrive'){
   const t=w.heavy?.find(t=>t.id===+value)
   if(!t)return finish('missing')
-  const shop=t.kind==='shop'
+  const shop=fixed(t)
   if(cmd==='heavyView'){
    dialog('');mode('base',true)
-   Object.assign(u,{heavyFocus:t.id,dist:{shop:33,crane:44,carrier:24,paver:21}[t.kind]||17,az:.77+(t.a||0),alt:.32,snap:true})
+   Object.assign(u,{heavyFocus:t.id,dist:{shop:33,crane:44,carrier:24,paver:21,depot:40,tower:42,lights:90}[t.kind]||17,az:.77+(t.a||0),alt:.32,snap:true})
   }else{
    if(!t.ready||shop||world.teleop.active||u.heavyCab)return finish('busy')
    const restore={az:u.az,alt:u.alt,dist:u.dist,fov:u.fov,pan:u.pan,inspectFocus:u.inspectFocus,heavyFocus:u.heavyFocus}

@@ -1,5 +1,6 @@
 // Earth-side range camera. The render graph is disjoint from the surface
 // scene, its raycaster, event history, lighting and terrain caches.
+import {LAMPS,lampAt} from './heavy-spec.mjs'
 import * as T from 'three'
 import {deckPoint} from './construction.mjs'
 import {cameraPose,defaultCamera,probe} from './predict.mjs'
@@ -163,6 +164,13 @@ export function reportSymbols(w){
  for(const [id,{x,y}] of w.landers.entries())result.push({type:'lander',id,x,y,z:0,h:1.5})
  for(const t of w.heavy||[])if(t.ready||t.installedKg){
   const {id,x,y,z,a}=t
+  if(t.ring){
+   for(let i=0;i<LAMPS;i++){
+    const [u,v]=lampAt(t,i)
+    result.push({type:'heavy',id,x:x+u,y:y+v,z,width:.9,depth:.9,h:1.4})
+   }
+   continue
+  }
   const size=heavySize(t)
   result.push({type:'heavy',id,x,y,z,a,...size,h:t.ready?size.h:size.h*t.progress})
  }

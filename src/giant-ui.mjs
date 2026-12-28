@@ -7,6 +7,8 @@ import {paveEstimate,leadLength} from './paver-work.mjs'
 import {palletKg} from './pallets.mjs'
 import {FIRED} from './slabs.mjs'
 import {itemName} from './manifest.mjs'
+import {bigPads,cargoSpot} from './supply.mjs'
+import {roadFor} from './port-works-ui.mjs'
 
 const number=(n,d=1)=>Number.isFinite(n)?n.toLocaleString('en-US',{maximumFractionDigits:d}):'—'
 const located=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)
@@ -53,7 +55,7 @@ export function giantUI({D,button},{btn,line,tile,choice,field,xy}){
    list['deck:'+p.id]=deckName(p,D)+' · '+tonne(palletKg(p))+(far?D(' · out of reach',' ・届かない'):'')
   }
   if(t.kind==='crane')for(const [i,l] of w.landers.entries())if(Object.values(l.items).some(n=>n>0)&&!l.items.rover&&!l.crew)
-   list['lander:'+i]=D('Cargo of supply lander ','補給船の荷 ')+(i+1)+(inReach(craneAim(t,l))?'':D(' · out of reach',' ・届かない'))
+   list['lander:'+i]=D('Cargo of supply lander ','補給船の荷 ')+(i+1)+(inReach(craneAim(t,cargoSpot(l)))?'':D(' · out of reach',' ・届かない'))
   return list
  }
  const draftOf=(d,t)=>d.giant=(d.giants??={})[t.id]??={load:'',shape:'circle',width:20,length:20,angle:0,thick:'thick'}
@@ -71,7 +73,8 @@ export function giantUI({D,button},{btn,line,tile,choice,field,xy}){
    const list=loads(w,t)
    if(!(p.load in list))p.load=t.hang&&('deck:'+t.hang.id) in list?'deck:'+t.hang.id:Object.keys(list)[0]||''
    html+='<div class="parkFields">'+(p.load?choice('load',D('Load','運ぶ荷'),p.load,list):'<p>'+D('There is no load to pick up.','運べる荷がありません。')+'</p>')+xy(p,D)+'</div>'
-  }else html+='<div class="parkFields">'+choice('shape',D('Shape','舗装する形'),p.shape,{circle:D('Circle · landing pad','円・着陸場'),rect:D('Rectangle · road or yard','長方形・道や広場')})+
+  }else html+='<div class="flex wrap parkSubmit">'+btn('padPreset',D('Pad for giant landers · 54 m','超大型船の着陸場・直径54 m'))+bigPads(w).filter(e=>roadFor(e)).map(e=>btn('roadPreset:'+e.id,D('Road from pad ','着陸場から基地への道・')+e.id)).join('')+'</div>'+
+   '<div class="parkFields">'+choice('shape',D('Shape','舗装する形'),p.shape,{circle:D('Circle · landing pad','円・着陸場'),rect:D('Rectangle · road or yard','長方形・道や広場')})+
    xy(p,D)+field('width',p.shape==='circle'?D('Diameter (m)','直径 (m)'):D('Width (m)','幅 (m)'),p.width,4,120)+
    (p.shape==='circle'?'':field('length',D('Length (m)','長さ (m)'),p.length,4,400)+field('angle',D('Direction · 0 = east (°)','向き・0は東 (°)'),p.angle,-180,180))+
    choice('thick',D('Thickness','厚さ'),p.thick,{thick:D('7.6 cm all over','全体を7.6 cm'),pad:D('7.6 cm in the centre 24 m, 2.5 cm outside','中央の直径24 mは7.6 cm、外は2.5 cm'),thin:D('2.5 cm · for wheels only','2.5 cm・車輪だけが通る所')})+'</div>'
@@ -82,7 +85,7 @@ export function giantUI({D,button},{btn,line,tile,choice,field,xy}){
    if(t.kind==='crane'&&q.kg!=null){
     html+='<div class="parkMetrics">'+tile(D('Load','荷の質量'),tonne(q.kg))+tile(D('Reach','腕を伸ばす距離'),number(q.start.reach)+' → '+number(q.end.reach)+' m')+'</div>'
     if(q.margin!=null){
-     html+=line(D('Holding ÷ tipping moment','支える力 ÷ 倒す力'),balance(q.margin),safe(q.margin))+
+     html+=(q.deck?line(D('Set down on','降ろす先'),D('Cargo deck','荷台')+' #'+q.deck):'')+line(D('Holding ÷ tipping moment','支える力 ÷ 倒す力'),balance(q.margin),safe(q.margin))+
       line(D('Tips over at','この荷で倒れる距離'),q.limit?number(q.limit)+' m':D('any reach','どの距離でも倒れます'))+
       line(D('Soil in the tail box / advised','箱の砂 / 必要な量'),tonne(t.ballast)+' / '+(q.ballast.ok?tonne(q.ballast.kg):D('no amount is enough','足りる量はありません')))+
       line(D('Time','かかる時間'),time(q.seconds))
@@ -148,9 +151,16 @@ export function giantUI({D,button},{btn,line,tile,choice,field,xy}){
   if(k==='height')return {work:k,id:t.id,h:d.giantControl.h}
   if(k.startsWith('assist:')){const [,kind,id]=k.split(':');return {work:'assist',id:t.id,...(kind==='park'?{park:id}:{build:+id})}}
  }
+ // Ready-made areas. The place stays as it was, or follows the pad.
+ function preset(k,w,t,d){
+  const p=draftOf(d,t),[name,id]=k.split(':')
+  if(name==='padPreset')return Object.assign(p,{shape:'circle',width:54,thick:'pad'})
+  const e=name==='roadPreset'&&bigPads(w).find(e=>e.id===+id)
+  return e&&Object.assign(p,roadFor(e))
+ }
  // Decks and nets on the ground, below the list of machines.
  const stock=w=>(w.pallets||[]).filter(p=>p.on==null).map(p=>line(deckName(p,D)+' · '+number(p.x,0)+', '+number(p.y,0),tonne(palletKg(p))+' · '+contents(p,D))).join('')
- return {form,service,command,stock,pick(d,t,p){Object.assign(draftOf(d,t),p)}}
+ return {form,service,command,stock,preset,pick(d,t,p){Object.assign(draftOf(d,t),p)}}
 }
 export const giantTask=(t,D)=>D(t.kind==='crane'?'Click where to set the load down.':t.kind==='carrier'?'Click where to carry the deck.':'Click the centre of the area to pave.',
  t.kind==='crane'?'荷を降ろす場所を地図で押します。':t.kind==='carrier'?'荷台を運ぶ先を地図で押します。':'舗装する範囲の中心を地図で押します。')

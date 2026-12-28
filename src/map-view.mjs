@@ -20,7 +20,7 @@ import {podRadius,podOnGround} from './town-space.mjs'
 import {yardPose} from './yards.mjs'
 import {heavySize} from './heavy-seat.mjs'
 import {sweepRadius} from './heavy.mjs'
-import {sweepOf} from './heavy-spec.mjs'
+import {sweepOf,fixed} from './heavy-spec.mjs'
 import {palletSize} from './pallet-space.mjs'
 
 const {sin,cos,PI}=Math
@@ -491,6 +491,10 @@ export function mapView(canvas){
    g.save();g.translate(p.x,p.y);g.rotate(p.a||0);box(0,0,a,b,'#3b4650',gold);g.restore()
   }
   for(const t of w.heavy||[]){
+   if(t.ring){
+    circle(t.x,t.y,t.ring,null,t.lit?gold:ice)
+    continue
+   }
    const {width,depth}=heavySize(t),hue=t.ready?white:ice
    g.save();g.translate(t.x,t.y);g.rotate(t.a||0)
    box(0,0,width,depth,t.ready?ink:null,hue)
@@ -498,7 +502,7 @@ export function mapView(canvas){
     if(!u.clean){g.setLineDash([.4,.25]);circle(0,0,sweepRadius,null,gold);g.setLineDash([])}
     for(const side of [-1,1])box(4.1*side,0,1.8,3.5,t.load?gold:edge,white)
     line([{x:0,y:0},{x:3,y:0}],ice)
-   }else if(t.ready&&t.kind!=='shop'){
+   }else if(t.ready&&!fixed(t)){
     if(!u.clean){g.setLineDash([.4,.25]);circle(0,0,sweepOf(t),null,gold);g.setLineDash([])}
     line([{x:0,y:0},t.kind==='crane'?{x:t.reach*Math.cos(t.slew),y:t.reach*Math.sin(t.slew)}:{x:3,y:0}],ice)
    }

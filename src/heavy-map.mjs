@@ -3,7 +3,8 @@
 import {parkMap} from './park-map.mjs'
 import {heavySize} from './heavy-seat.mjs'
 import {sweepOnMap} from './heavy-clearance.mjs'
-import {CRANE} from './heavy-spec.mjs'
+import {CRANE,fixed} from './heavy-spec.mjs'
+import {lineOf} from './heavy-build.mjs'
 import {palletSize} from './pallet-space.mjs'
 
 const ice='#83fff1',amber='#ffcd73',red='#ff907a'
@@ -14,10 +15,11 @@ export function heavyMap(canvas,view,{D,cursor,task,pick}){
  const map=parkMap(canvas,view,{D,cursor,task,
   pick(p,park){
    const hit=units.find(t=>{
+    if(t.ring)return Math.abs(near(p,t)-t.ring)<3
     const x=p.x-t.x,y=p.y-t.y,c=Math.cos(t.a||0),s=Math.sin(t.a||0)
     const {width,depth}=heavySize(t)
     return Math.abs(x*c+y*s)<=width/2&&Math.abs(y*c-x*s)<=depth/2
-   })||units.filter(t=>near(p,t)<6/scale).sort((a,b)=>near(a,p)-near(b,p))[0]
+   })||units.filter(t=>!t.ring&&near(p,t)<6/scale).sort((a,b)=>near(a,p)-near(b,p))[0]
    pick(p,hit,park)
   },
   overlay(g,F,{label,line}){
@@ -55,7 +57,7 @@ export function heavyMap(canvas,view,{D,cursor,task,pick}){
    const d=plan?.dump
    if(located(plan)&&located(d))line([F.pixel(plan),F.pixel(d)],amber,1.5,[5,4])
    if(located(plan)){
-    if(plan.work==='build')area({...plan,...heavySize(plan)},ice,D('Site','組み立て'))
+    if(plan.work==='build')area({...plan,...heavySize(plan),...(plan.ring?{shape:'circle'}:{})},ice,D('Site','組み立て'))
     else if(plan.work==='pave')area({...plan,width:plan.shape==='circle'?plan.width:plan.length,height:plan.width},ice,D('Pave','舗装'),plan.a)
     else if(plan.work==='go'||plan.work==='lift'||plan.work==='carry'){
      const [x,y]=F.pixel(plan)
@@ -66,10 +68,17 @@ export function heavyMap(canvas,view,{D,cursor,task,pick}){
    if(d?.shape)area(d,amber,D('Unload','降ろす'))
    for(const t of units){
     const hue=t.fault?red:t.id===active?.id?'#ffffff':'#a8bcc8'
+    if(t.ring){
+     g.beginPath();g.arc(...F.pixel(t),t.ring*z,0,Math.PI*2);g.strokeStyle=hue;g.lineWidth=1.8;g.stroke()
+     continue
+    }
+    if(t.pad&&t.kind==='depot'){
+     const [a,b]=lineOf(t);line([F.pixel(a),F.pixel(b)],hue,1.6)
+    }
     area({...t,...heavySize(t)},hue,'#'+t.id,t.a||0)
    }
    const site=plan?.work==='build'?plan:active
-   if(site&&site.kind!=='shop'&&located(site)){
+   if(site&&!fixed(site)&&located(site)){
     sweepOnMap(g,F,site,room)
     for(const rover of new Set([room?.left?.rover,room?.right?.rover]))if(rover){
      g.beginPath();g.arc(...F.pixel(rover),Math.max(3,z*.6),0,Math.PI*2)

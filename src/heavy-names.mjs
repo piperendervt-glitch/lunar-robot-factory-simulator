@@ -1,4 +1,4 @@
 // What people call the machines, on every page, map and warning.
-export const machineNames=D=>({shop:D('Heavy workshop','重工場'),excavator:D('Large excavator','大型掘削機'),
+export const machineNames=D=>({depot:D('Propellant plant','推進剤工場'),tower:D('Control tower','管制塔'),lights:D('Pad lights','着陸灯'),shop:D('Heavy workshop','重工場'),excavator:D('Large excavator','大型掘削機'),
  crane:D('Crane','クレーン'),carrier:D('Six-legged carrier','六脚運搬機'),paver:D('Paving machine','舗装機')})
 export const machineName=(t,D)=>machineNames(D)[t.kind]+' #'+t.id

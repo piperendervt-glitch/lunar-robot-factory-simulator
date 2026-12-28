@@ -1,3 +1,4 @@
+import {DEPOT_TANKS} from './heavy-spec.mjs'
 import {ground} from './terrain.mjs'
 
 // Compass order is shared by the drawing, the bearing seats and collisions.
@@ -168,8 +169,11 @@ export function buildingBoxes(w){
    if(p>.557)boxes.push([x+3,y-1.6,z,x+6.2,y+1.6,z+4.5])
    if(p>.698)boxes.push([x-8.2,y-5.6,z,x+8.2,y-5.3,z+3])
    if(p>.829)boxes.push([x-5,y-2,z,x,y+1,z+3])
-  }else{
-   const c=Math.cos(t.a),s=Math.sin(t.a)
+  }else if(t.kind==='tower')boxes.push([x-1.6,y-1.6,z,x+1.6,y+1.6,z+21*p])
+  else if(t.kind==='depot'){
+   for(const [u,v,r,h] of DEPOT_TANKS)if(p>.4)boxes.push([x+u-r,y+v-r,z,x+u+r,y+v+r,z+h])
+  }else if(t.kind!=='lights'){
+   const c=Math.cos(t.a||0),s=Math.sin(t.a||0)
    for(const a of [-4.1,0,4.1])if(!a||p>(a>0?.695:.904)){
     const b=a?.9:2.4,d=a?1.75:2.25
     const u=Math.abs(c)*b+Math.abs(s)*d,v=Math.abs(c)*d+Math.abs(s)*b
