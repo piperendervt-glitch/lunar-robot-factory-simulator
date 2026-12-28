@@ -104,11 +104,12 @@ export function paceSample(s,ticks,fraction){
 }
 // The threshold pair is wider than a standing sway. Hysteresis lets
 // short final steps finish without restarting at every little movement.
-export function followFoot(s,body,gait,tail){
+// `free` is how far the head may lean before the feet go after it.
+export function followFoot(s,body,gait,tail,free=.12){
  let {x,y}=s.eye
  if(tail){x+=tail.x;y+=tail.y}
  const d=Math.hypot(x-body.x,y-body.y)
  if(d<=.03||gait.freeze)s.following=false
- else if(d>=.12)s.following=true
+ else if(d>=free)s.following=true
  if(s.following)return {x,y,speed:Math.min(2.5,gait.physicalSpeed)}
 }
