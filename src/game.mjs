@@ -190,7 +190,10 @@ const brand='<div class="brand">'+ico('logo')+'<div><strong>LUNAR</strong><small
 const button=(k,s,cls='',off=false,tt='')=>'<button data-key="'+k+'" class="'+cls+'" '+(off?'disabled ':'')+(tt?'aria-label="'+tt+'" title="'+tt+'"':'')+'>'+s+'</button>'
 const attr=(k,sel)=>k===sel?'sel':''
 import {loadMission,writeMission,storeMission,matchesSave,storageTight} from './save.mjs'
-import {starts,trials,arrivals,startWorld} from './starts/index.mjs'
+import {starts,trials,arrivals,startWorld,positionWorld} from './starts/index.mjs'
+import {beginChallenge,challengeOf,live as unsettled} from './challenge.mjs'
+import {challengeSlot} from './challenge-store.mjs'
+import {challengeList,challengeSheet,goalCard,goalSheet,againSheet,resultSheet,pauseChallenge,freshWish,readWish,enter as enterRecord} from './challenge-ui.mjs'
 import {vrCard,headsetPictures} from './vr-demo.mjs'
 import {waitingRoom} from './trial-wait.mjs'
 import {loadWalk,chooseWalk,walkOptions,modeName} from './vr-options.mjs'
@@ -207,6 +210,8 @@ const read=(k,d)=>{try{for(let v=SAVE_VERSION;v>=29;v--){const data=localStorage
 // than a text still on its way from the worker, which is then dropped.
 let saveSerial=0,saveDue=false,saveMs=0,savePacked=false,lowStorage=false
 function storeWorld(value){
+ // A challenge never touches the slot of the mission.
+ if(world?.challenge){runs.keep({id:world.challenge.id,v:SAVE_VERSION,text:value});return}
  const key=prefix+'world'
  // A failed setItem leaves the previous slot in place. Never delete
  // it to make space, even when retrying a quota error in packed form.
@@ -246,6 +251,10 @@ let metalTab=0,billTarget,notebook='',seedHidden=read('seedHidden',false)
 // until the player saves the trial on purpose.
 let trialRun=false
 let developer
+// Challenges: the difficulty chosen last, the records, the run on file and
+// whether its result has been shown.
+let wish=readWish(read('challengeWish',null)),records=read('challengeRecords',{}),chosenChallenge='',briefed=true,judged=true,entry=null
+const runs=challengeSlot(()=>{if(world?.challenge)stored=false})
 function openDeveloper(){
  if(world||developer)return
  developer=debugMode({ja,D,stage,u,readSlot,enterXR:enterHeadset,stop:()=>{keys={};releaseWalk()},
@@ -680,7 +689,7 @@ const fieldDesk=workDesk($('ryWork'),$('ryTarget'),{D,button,duration,note,ui,re
  note(D('Plan transmitted','計画を送りました'))
  return true
 }})
-$('game').insertAdjacentHTML('beforeend','<aside id="firstSteps" hidden></aside><aside id="orderQueue" class="panel" hidden></aside><div id="dragBox" hidden></div><div id="hoverHint" hidden></div><section id="fieldMenu" class="panel" hidden></section>')
+$('game').insertAdjacentHTML('beforeend','<aside id="challengeGoal" hidden></aside><aside id="firstSteps" hidden></aside><aside id="orderQueue" class="panel" hidden></aside><div id="dragBox" hidden></div><div id="hoverHint" hidden></div><section id="fieldMenu" class="panel" hidden></section>')
 let visibleObjects=[],arrival,lastProjection
 let parkDesk,heavyDesk
 const estimateTrip=tripReader(workerSource)
@@ -1354,6 +1363,8 @@ function readout(){
  visibleObjects=instruments(w,D,live)
  watchSeed(w,seedMemory())
  if(w.rovers.length)visibleObjects.push(dockInstrument(D))
+ $('challengeGoal').hidden=!w.challenge||!!u.first||!$('lesson').hidden||!!u.selected||build||!!u.observe
+ if(!$('challengeGoal').hidden)html('challengeGoal',goalCard(w,ui()))
  $('firstSteps').hidden=!(u.first||u.mouseHelp)||!!u.observe||!!u.selected||build||!!u.pin
  if(!$('firstSteps').hidden)html('firstSteps',firstSteps(w,u,ui()))
  const queued=queuePanel(w,u,ui())
@@ -1406,7 +1417,7 @@ function readout(){
  activity=eta.active
  callPanel(live)
  arrival=eta.active.find(a=>a.kind==='travel'&&a.who===u.rover)
- $('objective').hidden=!$('firstSteps').hidden||!$('lesson').hidden||!!u.selected||build||!!u.observe
+ $('objective').hidden=!!w.challenge||!$('firstSteps').hidden||!$('lesson').hidden||!!u.selected||build||!!u.observe
  $('objective').dataset.key='guide'
  $('objective').ariaLabel=D('Field guide','月面の案内')
  html('objective','<div class="cap"><em>'+title+'</em>　'+key('guide')+' ↗</div>'+
@@ -1950,6 +1961,7 @@ function dialog(k,returning=false){
   root?.scrollTo(0,0)
   capture=''
  }
+ if(!k&&!briefed){briefed=true;paused=false;then=performance.now()}
  if(!k){historyStack.length=0;catalogQuery='';catalogFilter='all'}
  if(k!=='earth')ryTab=null
  if(k!=='production')notebook=''
@@ -1964,7 +1976,7 @@ function dialog(k,returning=false){
  modal=k;$('modal').hidden=!k;keys={};joy=[0,0]
  // Keep the real surface tabs reachable. Other controls under the scrim
  // stay out of the focus order, including the neighbouring action strip.
- const tabs=!!k&&!$('game').hidden&&!u.observe&&!k.startsWith('confirm-')&&!['tutorial','menu','replace','reset','startSettings','luna'].includes(k)
+ const tabs=!!k&&!$('game').hidden&&!u.observe&&!k.startsWith('confirm-')&&!['tutorial','menu','replace','reset','startSettings','luna','challenges','challenge','challengeInfo','challengeAgain','challengeResult'].includes(k)
  // While the clock runs behind the window, its pause and speed buttons
  // stay above the scrim too.
  const clock=!!k&&!held()
@@ -2038,7 +2050,22 @@ function contents(k){
   s=walkOptions(widget())
  }else if(k==='menu'){
   title=D('Mission paused','一時停止')
-  s=pauseMenu(widget(),!!readSlot().world,inFlight(),unsaved(),trialRun)+storageWarning()
+  s=w?.challenge?pauseChallenge(widget())+storageWarning():pauseMenu(widget(),!!readSlot().world,inFlight(),unsaved(),trialRun)+storageWarning()
+ }else if(k==='challenges'){
+  title=D('Challenges','課題に挑む')
+  s=challengeList(records,runs.run,widget())
+ }else if(k==='challenge'){
+  title=D(...challengeOf(chosenChallenge).name)
+  s=challengeSheet(chosenChallenge,wish,records,runs.run,widget())
+ }else if(k==='challengeInfo'){
+  title=D(...challengeOf(w.challenge.id).name)
+  s=goalSheet(w,!briefed,widget())
+ }else if(k==='challengeAgain'){
+  title=D('Start this challenge over?','課題をはじめからやり直しますか？')
+  s=againSheet(widget())
+ }else if(k==='challengeResult'){
+  title=w.challenge.won?D('Challenge solved','課題を達成しました'):D('Not this time','課題を達成できませんでした')
+  s=resultSheet(w,entry,widget())
  }else if(k.startsWith('confirm-')){
   ;[title,s]=confirmExit(widget(),k.slice(8),trialRun)
  }else if(k==='tutorial'){
@@ -2173,7 +2200,7 @@ function contents(k){
    '<p>'+D('Pan with ','視点移動 ')+[key('up'),key('left'),key('down'),key('right')].join(' ')+' · '+D('Drive the selected rover. Drag to pan. Middle drag or Alt + arrows to rotate. Click to plan a move, right-click to dig or unload.','選択中は運転。左ドラッグで移動、中ドラッグ・Alt＋矢印で回転。左クリックで移動メニュー、右で掘る・降ろす。')+'</p>'+
    '<small>'+key('slower')+' '+key('faster')+' '+D('Speed','倍率')+' · '+key('pause')+' '+D('Pause','一時停止')+' · Esc '+D('Back. Progress saves in this browser.','一段戻る。この端末に自動保存します。')+'</small>'+
    '<p class="hint">'+D('Materials, joints, prices and efficiencies include assumptions.','材料・継手・価格・効率には仮定を含みます。')+'</p>')+
-   fold('save',D('Save or start over','保存・やり直し'),actions(button('save',D('Save & pause','保存して停止')),button('reset',D('Restart…','最初から…'))))
+   (w.challenge?'':fold('save',D('Save or start over','保存・やり直し'),actions(button('save',D('Save & pause','保存して停止')),button('reset',D('Restart…','最初から…')))))
  }else if(k==='reset'){
   title=D('Plan a new launch?','最初の便の計画からやり直しますか？')
   s='<p>'+D('This replaces the local mission save.','このブラウザーの現在の進行状況を置き換えます。')+'</p>'+button('restart',D('Start over','やり直す'),'hot')
@@ -2460,7 +2487,7 @@ function saveBehind(){
 function unsaved(){
  if(saveDue)save(false,true)
  try{
-  return !matchesSave(localStorage.getItem(prefix+'world'),world)
+  return !matchesSave(world.challenge?runs.run?.text:localStorage.getItem(prefix+'world'),world)
  }catch{return true}
 }
 function resetConsole(){
@@ -2477,6 +2504,7 @@ function resetConsole(){
  dialog('')
  sound.stop();breath.close()
  control=radioDesk(sound,true,voiceLanguage)
+ briefed=judged=true;entry=null
  atGoal=shortFlight=preparingFlight=paused=assignment=stereo=trialRun=false
  if(vrDemo){vrDemo=null;applyGraphics(preferences(read('graphics',null)),false)}
  caption=lastProgress=undefined
@@ -2607,6 +2635,72 @@ async function launch(plan){
  if(manual)sound.set('flight')
  readout()
  if(manual){stage.draw(w,u,.2);flightSubmitted()}
+}
+// ---- challenges ----
+const editWish=next=>{wish=next;write('challengeWish',wish)}
+function playChallenge(id,run){
+ const a=challengeOf(id)
+ return enter(D(...a.name),async()=>{
+  let base
+  if(run)base=loadMission(key=>key==='lrfs'+run.v+'.world'?run.text:null).world
+  else base=beginChallenge(await positionWorld(a.start),id,wish)
+  if(!base)throw Error('The challenge could not be read')
+  loaded={source:SAVE_VERSION,world:base}
+  resume()
+  paused=true
+  briefed=false
+  // A run that ended already goes on as a base to play with.
+  judged=!unsettled(base)
+  // The wide view of the base, not the one of the last machine looked at.
+  mode('base',true)
+  save(true)
+  dialog('challengeInfo')
+ },{hint:D(...a.aim)})
+}
+function concludeChallenge(){
+ judged=true
+ paused=true;warpEnd=null;speed=1;limited=fraction=0
+ if(w.challenge.won){
+  entry=enterRecord(records,w)
+  records=entry.records
+  write('challengeRecords',records)
+ }
+ save(true)
+ dialog('challengeResult')
+ sound.set(w.challenge.won?'received':'warning')
+}
+function challengeAction(action,value){
+ if(action==='open'){chosenChallenge=value;return dialog('challenge')}
+ if(action==='level'||action==='pace'||action==='reset'){
+  editWish(action==='level'?freshWish(value,wish):action==='pace'?{...wish,pace:value}:freshWish(wish.preset,{pace:wish.pace}))
+  return dialog('challenge')
+ }
+ if(action==='info')return dialog('challengeInfo')
+ if(action==='again')return dialog('challengeAgain')
+ if(action==='resume')return runs.run&&playChallenge(runs.run.id,runs.run)
+ if(action==='start')return playChallenge(value)
+ if(action==='restart'&&world?.challenge){
+  // The same difficulty as this run, whatever the sheet was set to since.
+  editWish({...readWish(world.realism),pace:world.challenge.pace})
+  return playChallenge(world.challenge.id)
+ }
+ if((action==='leave'||action==='next')&&world?.challenge){
+  if(unsettled(world))save(true)
+  else runs.clear()
+  home()
+  if(action==='next'){chosenChallenge=value;return dialog('challenge')}
+  return dialog('challenges')
+ }
+}
+// Sliders and boxes of the sheet. The page is not written again while one is
+// held, so that the pointer keeps it.
+function tuneChallenge(e){
+ const {multiplier,feature}=e.target.dataset
+ if(multiplier){
+  editWish({...wish,multipliers:{...wish.multipliers,[multiplier]:e.target.valueAsNumber}})
+  e.target.previousElementSibling.value='×'+e.target.valueAsNumber.toFixed(2)
+  if(e.type==='change')dialog('challenge')
+ }else if(feature&&e.type==='change'){editWish({...wish,[feature]:e.target.checked});dialog('challenge')}
 }
 function planFlight(){
  $('home')?.remove()
@@ -3080,6 +3174,8 @@ function carryOut(key){
  }
  if(key==='resume')return loaded.world&&enter(D('Your base','保存した基地'),resume)
  if(key==='luna')return dialog('luna')
+ if(key==='challenges')return dialog('challenges')
+ if(key.startsWith('challenge:'))return challengeAction(...key.split(':').slice(1))
  if(key==='liftoff')return launch()
  if(key.startsWith('startBase:'))return launch({baseStart:key.split(':')[1]})
  if(key==='confirmLaunch'){
@@ -3105,7 +3201,8 @@ function carryOut(key){
  if(cmd==='menu')return dialog('menu')
  if(cmd==='continue'){paused=false;return dialog('')}
  if(cmd==='store')return saveFromMenu()
- if(['load','title','quit'].includes(cmd))return unsaved()?dialog('confirm-'+cmd):leaveMission(cmd)
+ if(world?.challenge&&['store','load','save','reset','restart'].includes(cmd))return finish()
+ if(['load','title','quit'].includes(cmd))return !world?.challenge&&unsaved()?dialog('confirm-'+cmd):leaveMission(cmd)
  if(cmd==='confirm'||cmd==='discard')return leaveMission(value||cmd,cmd==='discard')
  if(cmd==='guide')return dialog('guide')
  if(flightButtons.some(group=>group(cmd,value,key)))return
@@ -4164,6 +4261,7 @@ H.addEventListener('click',e=>{
  else if(e.target===$('modal'))dialog('')
 })
 H.addEventListener('change',e=>{
+ if(modal==='challenge')return tuneChallenge(e)
  if(/^(batch|plan-recipe)-/.test(e.target.id))return showOrders()
  if(e.target.closest('.ryDesk')&&e.target.name){
   const {name,type,value,checked}=e.target
@@ -4237,6 +4335,7 @@ H.addEventListener('change',e=>{
 })
 let pointTimer,pointRevision=0
 H.addEventListener('input',e=>{
+ if(modal==='challenge')return tuneChallenge(e)
  if(e.target.id==='to-x'||e.target.id==='to-y'){
   clearTimeout(pointTimer)
   const out=$('pointEstimate'),serial=++pointRevision
@@ -4767,6 +4866,8 @@ function controls(ticks,budget){
 function report({used,free,paid,reason,last,focus,suggest,select,cutting,notifications=[],completions=[],slides}){
  mergeWork(world.completions,completions)
  if(developer){refreshDisplay();return used}
+ // The sheet with the result says it. No line at the edge as well.
+ if(last?.startsWith('challenge'))last=undefined
  if(u.helmet&&(world.crew?.eva?.phase!=='outside'||world.crew.people.find(p=>p.id===world.crew.eva.person)?.health==='dead'))mode('base')
  refreshDisplay()
  if(u.intro>=9)samplePower(series,w)
@@ -4829,6 +4930,7 @@ function report({used,free,paid,reason,last,focus,suggest,select,cutting,notific
  }else if(saveDue||performance.now()-saveTime>Math.max(3000,30*saveMs)||!warpEnd&&!observingFast()&&
    (reason||last||paid!==w.accounts.latest||progress!==lastProgress))saveMs>20||!saveMs?saveBehind():save()
  lastProgress=progress
+ if(!judged&&w.challenge&&!unsettled(w))concludeChallenge()
  return used
 }
 // Preserve synchronous manual QA stepping for existing scripts.

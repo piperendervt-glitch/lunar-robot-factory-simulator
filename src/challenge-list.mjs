@@ -14,7 +14,7 @@ const all=days=>({intro:days,standard:days,realistic:days})
 const gone=w=>!w.port?.guest
 
 export const challenges=[
- {id:'dig',kind:'learn',start:'factory',icon:'dig',funds:480,days:all(.6),
+ {id:'dig',kind:'learn',start:'factory',icon:'ore',funds:480,days:all(.6),
   name:['First material','はじめての材料づくり'],
   scene:['The workshop stands, but the store is almost empty. One rover is ready, the other is parked and switched off.',
    '工場は建ちましたが、材料置き場はほとんど空です。ローバーは1台が待機中、もう1台は電源を切って駐車しています。'],
@@ -22,7 +22,7 @@ export const challenges=[
   clue:['The sieve turns half of the soil you bring in into material. A full tray takes the least driving.',
    '持ち帰った砂の半分が、ふるいで材料になります。荷台をいっぱいにすると、往復が少なくて済みます。'],
   goals:w=>[{name:['Material in the store','材料の在庫'],now:w.feed,want:600,unit:'kg'}]},
- {id:'rescue',kind:'learn',start:'collector',icon:'mend',funds:300,days:all(.25),
+ {id:'rescue',kind:'learn',start:'collector',icon:'settings',funds:300,days:all(.25),
   name:['A rover that ran dry','電池の切れたローバー'],
   scene:['Rover 02 has stopped with an empty battery. Rovers 01 and 03 are fit for work.',
    'ローバー 02 が、電池を使い切って止まっています。ローバー 01 と 03 は動けます。'],
@@ -38,7 +38,7 @@ export const challenges=[
   clue:['A finished rover from Earth is quick to use but dear. Imported parts and lunar material are cheaper.',
    '完成品を地球から運べば手間はかかりませんが高くつきます。部品だけ輸入して月の材料と組み合わせれば安くなります。'],
   goals:w=>[{name:['Rovers fit for work','働けるローバー'],now:w.rovers.filter(ready).length,want:3,unit:''}]},
- {id:'metal',kind:'learn',start:'electrolysis',icon:'metal',funds:300,days:{intro:2.5,standard:2.5,realistic:4},
+ {id:'metal',kind:'learn',start:'electrolysis',icon:'lab',funds:300,days:{intro:2.5,standard:2.5,realistic:4},
   name:['Metal from soil','砂から金属をつくる'],
   scene:['The metal workshop is ready. A little iron and aluminium is left over from earlier work.',
    '金属工場は動かせる状態です。前の作業で残った鉄とアルミが少しだけあります。'],
@@ -48,7 +48,7 @@ export const challenges=[
   goals:w=>[{name:['Metal beams','金属の梁'],now:w.metal.stock.beam||0,want:1,unit:''},
    {name:['Power cables','電線'],now:w.metal.stock.cable||0,want:1,unit:''}]},
 
- {id:'ice',kind:'real',start:'tie',icon:'ice',funds:300,days:{intro:.5,standard:1,realistic:3},
+ {id:'ice',kind:'real',start:'tie',icon:'cell',funds:300,days:{intro:.5,standard:1,realistic:3},
   name:['Ice in the shade','日陰の氷'],
   scene:['Two craters never see the Sun: a small one 26 m from the base, and a large one 300 m away. Their soil holds a little ice, most of it near the middle.',
    '日の当たらないクレーターが2つあります。基地から 26 m の小さいものと、300 m 先の大きいものです。砂に氷が少し混じっていて、中心に近いほど多く含まれます。'],
@@ -56,7 +56,7 @@ export const challenges=[
   clue:['The same place gives less each time. Cold ground drains the battery, so mind the way back.',
    '同じ場所は、掘るたびに氷が減ります。冷えた場所では電池が早く減るので、帰りの分を残しましょう。'],
   goals:(w,c)=>[{name:['Ice brought in','持ち帰った氷'],now:w.ice+w.water-c.base.ice-c.base.water,want:20,unit:'kg'}]},
- {id:'visitor',kind:'real',start:'guestPad',icon:'oxygen',funds:400,days:{intro:12,standard:12,realistic:12.5},
+ {id:'visitor',kind:'real',start:'guestPad',icon:'feed',funds:400,days:{intro:12,standard:12,realistic:12.5},
   name:['Oxygen for a visitor','探査機に酸素を渡す'],
   scene:['The landing pad is paved and an oxygen plant stands ready, but the tank is empty. Visiting landers need oxygen to fly home.',
    '着陸場は舗装済みで、酸素の装置もありますが、タンクは空です。よそから来る探査機は、帰りの酸素を必要としています。'],
@@ -68,7 +68,7 @@ export const challenges=[
    return [{name:['Oxygen handed over','渡した酸素'],now:given,want:50,unit:'kg'},
     {name:['Visitor sent off','探査機の出発'],now:Number(given>=50-1e-6&&gone(w)),want:1,yes:true}]
   }},
- {id:'plume',kind:'real',start:'mirror',icon:'land',funds:560,days:{intro:10,standard:10,realistic:10.5},
+ {id:'plume',kind:'real',start:'mirror',icon:'earth',funds:560,days:{intro:10,standard:10,realistic:10.5},
   name:['Landing beside glass','割れ物のそばに降ろす'],
   scene:['The solar panels are new. A lander throws up fast grit from bare ground, and the grit ruins the panels.',
    '太陽電池はどれも新品です。着陸船が地面に降りると砂を高速で吹き飛ばし、太陽電池を傷めます。'],
@@ -78,7 +78,7 @@ export const challenges=[
   goals:(w,c)=>[{name:['Cargo brought in','運び込んだ荷物'],now:w.accounts.imported-c.base.imported,want:450,unit:'kg'},
    {name:['Worst panel damage','いちばん傷んだ太陽電池'],now:100*worst(w),want:5,most:true,unit:'%'}],
   fails:w=>worst(w)>.05?'damage':''},
- {id:'night',kind:'real',start:'night',icon:'night',funds:400,hold:{calm:4.5,normal:5.5,tight:6},
+ {id:'night',kind:'real',start:'night',icon:'power',funds:400,hold:{calm:4.5,normal:5.5,tight:6},
   name:['Through the lunar night','月の夜を越える'],
   scene:['This base has no reactor. The Sun has set and only the stores are left: batteries, a fuel cell with filled tanks and a hot sand bath.',
    'この基地に原子炉はありません。日が沈み、頼れるのは蓄えだけです。蓄電池、タンクが満ちた燃料電池、熱した砂の蓄熱槽があります。'],
@@ -93,7 +93,7 @@ export const challenges=[
    c.marks.at=w.t
   },
   fails:(w,c)=>(c.marks.dark||0)>3600?'dark':''},
- {id:'crew',kind:'real',start:'rooms',icon:'people',funds:1900,days:{intro:24,standard:24,realistic:24},
+ {id:'crew',kind:'real',start:'rooms',icon:'home',funds:1900,days:{intro:24,standard:24,realistic:24},
   name:['People on the Moon','月で暮らす'],
   scene:['Five rooms are finished and tested, and nobody has lived in them yet.',
    '5つの部屋が完成し、点検も済みました。まだ誰も住んだことはありません。'],
@@ -110,7 +110,7 @@ export const challenges=[
    c.marks.n=n;c.marks.at=w.t
   },
   fails:w=>w.crew?.people.some(p=>p.health==='dead')?'crew':''},
- {id:'orbit',kind:'real',start:'caught',icon:'driver',funds:1500,days:all(.8),
+ {id:'orbit',kind:'real',start:'caught',icon:'go',funds:1500,days:all(.8),
   name:['Freight to lunar orbit','月の軌道へ荷を送る'],
   scene:['A 700 m mass driver points at a ship in lunar orbit. It has fired only once.',
    '700 m のマスドライバーが、月を回る船に向いています。撃ったのは、まだ1回だけです。'],

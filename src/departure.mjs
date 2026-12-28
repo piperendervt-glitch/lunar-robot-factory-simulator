@@ -18,6 +18,7 @@ export function departure(resume,{D,button,ico},starts=[],trials=[]){
   (resume?button('resume',D('Continue','続きから')+ico('play'),'hot'):'')+
   button('liftoff',D('From the first landing','最初の着陸から')+ico('go'),resume?'':'hot')+
   button('planFlight',D('Launch details','打ち上げの詳細設定')+ico('settings'))+
+  button('challenges','<span>'+D('Challenges','課題に挑む')+' <small>'+D('from the middle of the work','途中の局面から解く')+'</small></span>'+ico('goal'))+
   trials.map(({id})=>button('startBase:'+id,'<span>'+labels[id]+'</span>'+ico('go'))+
    '<small>'+(id==='moonwalk'?D('In a spacesuit at a developed base. For Quest 3 and other PC headsets, or this screen. Your saved mission is kept.','発展した基地に宇宙服で立ちます。Quest 3 などを PC につないで。この画面でも歩けます。いまの記録は消えません。'):
     D('One workshop is about to become two. Your saved mission is kept.','工場が 1 つから 2 つに増える直前の基地です。いまの記録は消えません。'))+'</small>'+

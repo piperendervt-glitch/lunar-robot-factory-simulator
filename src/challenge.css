@@ -1,0 +1,60 @@
+/* Challenges: the list, the sheet of one problem, the goals beside the view. */
+#hud #modal:is([data-screen=challenges],[data-screen=challenge]) .modal{width:min(980px,95%)}
+#hud #modal:is([data-screen=challengeInfo],[data-screen=challengeResult],[data-screen=challengeAgain]) .modal{width:min(660px,95%)}
+#hud .challengeCards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(285px,100%),1fr));gap:9px;margin:8px 0 18px}
+#hud .challengeCard{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:6px;padding:12px 14px;min-height:112px;white-space:normal;text-align:left;font-weight:400;line-height:1.55}
+.challengeCard b{display:flex;align-items:center;gap:8px;font-size:16px}
+.challengeCard .ico{width:20px;height:20px;flex:none}
+.challengeCard span{font-size:13px;opacity:.92}
+.challengeCard small{display:flex;gap:9px;margin-top:auto;font-size:11.5px}
+.challengeCard i{font-style:normal;opacity:.5}
+.challengeCard i.on{opacity:1;color:var(--ice)}
+.challengeRun{margin:10px 0 14px}
+#hud .challengeRun button{width:100%;min-height:46px;font-size:16px;white-space:normal}
+#hud #modal[data-screen^=challenge] h3{margin:16px 0 4px;font-size:16px}
+.challengeSheet>p{line-height:1.75}
+#hud .challengeAim{display:flex;gap:10px;align-items:flex-start;padding:11px 14px;margin:10px 0;border-left:4px solid var(--gold);background:#ffffff0d;font-size:16px;font-weight:700;line-height:1.6;color:#fff}
+.challengeAim .ico{width:22px;height:22px;flex:none;margin-top:2px}
+.challengePick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:6px 0}
+.challengePick.four{grid-template-columns:repeat(auto-fit,minmax(112px,1fr))}
+#hud .challengePick button{flex-direction:column;justify-content:flex-start;gap:3px;padding:9px 10px;white-space:normal;line-height:1.45}
+.challengePick b{font-size:15px}
+.challengePick small{font-size:12px;font-weight:400;opacity:.88}
+#hud .challengePick button.sel{background:#4a3a17;border-color:var(--gold);color:#fff;box-shadow:inset 0 -4px 0 var(--gold)}
+.challengeSliders{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:8px 0}
+.challengeSliders label{padding:8px 11px;border:1px solid #ffffff24;border-radius:6px}
+.challengeSliders output{float:right;color:var(--ice);font-variant-numeric:tabular-nums}
+.challengeSliders input{display:block;width:100%;margin-top:8px;height:22px}
+.challengeFlags{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(270px,100%),1fr));gap:8px;margin:8px 0}
+.challengeFlags label{padding:9px 11px;border:1px solid #ffffff24;border-radius:6px;cursor:pointer;line-height:1.5}
+.challengeFlags label:has(:disabled){opacity:.62;cursor:default}
+.challengeFlags label:has(:checked){border-color:#76d9da88}
+.challengeFlags input{width:16px;height:16px;margin:0 8px 2px 0;vertical-align:middle;accent-color:var(--ice)}
+.challengeFlags small{display:block;margin-top:3px}
+.challengeFacts{display:flex;flex-wrap:wrap;gap:4px 24px;font-weight:700}
+.challengeBest{width:100%;border-collapse:collapse;font-size:13px}
+.challengeBest :is(th,td){padding:5px 8px;text-align:left;border-bottom:1px solid #ffffff1f}
+.challengeSheet>.row{margin-top:16px;gap:8px}
+.challengeSheet>.row .hot{flex:1 1 40%}
+.goalRows{display:grid;gap:7px;margin:8px 0}
+.goalRows>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:baseline}
+.goalRows b{font-variant-numeric:tabular-nums;color:#fff}
+.goalRows i{grid-column:1/-1;height:5px;border-radius:3px;background:linear-gradient(90deg,var(--gold) calc(100%*var(--part)),#ffffff26 0)}
+.goalRows .ok{color:var(--ice)}
+.goalRows .ok i{background:var(--ice)}
+.goalRows .limit i{background:linear-gradient(90deg,#8fb2bd calc(100%*var(--part)),#ffffff26 0)}
+.goalRows .over b{color:#ff9d88}
+.goalRows .over i{background:#ff7a5c}
+.challengeScore{display:grid;gap:1px;margin:10px 0}
+.challengeScore>div{display:grid;grid-template-columns:minmax(0,1fr) auto 7.5em;gap:12px;padding:7px 4px;border-bottom:1px solid #ffffff1f}
+.challengeScore b{font-variant-numeric:tabular-nums;color:#fff}
+.challengeScore em{font-style:normal;color:var(--gold);font-size:12.5px;font-weight:700}
+#game #challengeGoal{position:fixed;pointer-events:auto;top:calc(var(--edge) + 66px);left:var(--edge);width:min(290px,47vw);font-size:13px;line-height:1.5}
+#challengeGoal section{background:#091a25ee;border:1px solid #648991;border-left:5px solid var(--gold);border-radius:6px;box-shadow:0 4px 14px #0005;padding:9px 12px;color:#f1f6fc}
+#challengeGoal strong{font-size:16px}
+.goalFoot{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#game #challengeGoal button{padding:4px 9px;min-height:27px;font-size:12px;white-space:nowrap}
+.goalFoot .late{color:#ffb48a;font-weight:700}
+@media(max-width:900px){#game #challengeGoal{top:calc(var(--edge) + 126px);width:min(230px,56vw);font-size:11.5px}#challengeGoal strong{font-size:13px}#challengeGoal section{padding:6px 8px}}
+@media(max-width:620px){.challengePick,.challengeSliders{grid-template-columns:minmax(0,1fr)}.challengePick.four{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-height:460px){#game #challengeGoal{top:70px}#challengeGoal .goalRows{margin:3px 0;gap:3px}}
