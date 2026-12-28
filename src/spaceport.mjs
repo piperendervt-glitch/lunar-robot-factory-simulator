@@ -1,3 +1,4 @@
+import {outside} from './home.mjs'
 import {dock} from './realism.mjs'
 import {vehicle} from './rover.mjs'
 import {lead} from './site-lead.mjs'
