@@ -1,6 +1,7 @@
 // The title's playable visit to the projected base. Input, prompts and the
 // order of things on screen. The rules are in trial.mjs, the walking in
 // trial-walk.mjs. Shares the tour's scene, which is made only once.
+import {scanSet,scansWhileWorn} from './scan-assets.mjs'
 import {plan,futureGround} from './future-plan.mjs'
 import {trialState,reach} from './trial.mjs'
 import {moonWalk,seatPose} from './trial-walk.mjs'
@@ -37,7 +38,7 @@ const waitWords=[['VR trial','Preparing the base','The first time takes longer. 
  ['VR 体験版','基地を準備しています','初めての時は少し長くかかります。そのままお待ちください']]
 export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,volume=()=>.65,footstep=()=>{}}={}){
  let active=false,entered=false,pending=false,vr=false,first=false,error=''
- let trial,walk,ground,movers,view,warm,wait,u,note,noteText='',caption,drag,keys={},leaving=0,time=0
+ let trial,walk,ground,movers,view,warm,wait,u,note,noteText='',caption,drag,keys={},leaving=0,time=0,stockReady=true
  const japanese=()=>D('en','ja')==='ja'
  const sound=trialSound()
  const next=()=>new Promise(requestAnimationFrame)
@@ -85,7 +86,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   drag=null;keys={}
   for(const o of [note,caption])o?.remove()
   note=caption=null;noteText=''
-  sound.stop();breath?.close()
+  sound.stop();breath?.close();scansWhileWorn(false)
   document.body.classList.remove('visiting')
   hud.hidden=false
   const title=document.getElementById('home')
@@ -99,6 +100,8 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   yield;yield
   while(!(view=stage.excursion(true,u.graphics,true)))yield
   view.preload(u.graphics)
+  stockReady=false;scansWhileWorn(true)
+  Promise.resolve(scanSet(view.host.renderer).prepare()).then(()=>{stockReady=true})
   if(view.prepareLighting)yield* view.prepareLighting()
   yield* view.prepare(u,settings(),()=>{first=true})
   first=true
@@ -127,12 +130,15 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
     warm?.return();warm=prepare()
    }
    const status=document.getElementById('trialPreparing'),begun=performance.now()
-   // The lock has to be ready to draw. Its outside may still be linking:
+   // The surfaces of the rooms and the lock are photographs. They come in
+  // while the visitor waits, never later than twenty seconds.
+  const stocked=()=>stockReady||performance.now()-begun>20000
+  // The lock has to be ready to draw. Its outside may still be linking:
    // the doors stay shut and the machines noisy for that long.
-   while(active&&!first&&warm){
+   while(active&&(!first&&warm||!stocked())){
     if(status)status.textContent=D('Preparing the base ('+Math.floor((performance.now()-begun)/1000)+' s)','基地を準備しています（'+Math.floor((performance.now()-begun)/1000)+' 秒）')
     const until=performance.now()+12
-    do if(warm.next().done){warm=null;break}while(!first&&performance.now()<until)
+    if(warm&&!first)do if(warm.next().done){warm=null;break}while(!first&&performance.now()<until)
     if(!vr)await next();else await new Promise(r=>setTimeout(r,0))
    }
    if(!active)return

@@ -17,6 +17,10 @@ export const substrates=[
 // Both loaders share one upload slot and a CPU budget. Do not wait for
 // asynchronous decoders inside the frame callback.
 const queues=new WeakMap()
+// Loading rests while a headset is worn, unless the visit asks for it: the
+// rooms are bare without their stock, and the wearer stands in the dark.
+let worn=false
+export function scansWhileWorn(on){worn=on}
 export function scanStep(renderer,work,upload=false){
  return new Promise((resolve,reject)=>{
   let queue=queues.get(renderer)
@@ -25,7 +29,8 @@ export function scanStep(renderer,work,upload=false){
    const gl=renderer.getContext()
    let fence
    requestAnimationFrame(function frame(){
-    if(renderer.xr?.isPresenting){requestAnimationFrame(frame);return}
+    const presenting=renderer.xr?.isPresenting
+    if(presenting&&!worn){requestAnimationFrame(frame);return}
     // A burst of links can fill Chrome's GL command buffer even when a
     // single strip is small. Check completion without waiting on the GPU.
     if(fence&&gl.clientWaitSync(fence,0,0)!==gl.TIMEOUT_EXPIRED){
@@ -41,7 +46,7 @@ export function scanStep(renderer,work,upload=false){
      if(typeof __QA__!=='undefined'&&__QA__)
       performance.measure(task.upload?'scan upload':'scan preparation',{start,end:performance.now()})
     }
-    if(queue.length||fence)requestAnimationFrame(frame)
+    if(queue.length||fence){if(presenting)setTimeout(frame,4);else requestAnimationFrame(frame)}
     else queues.delete(renderer)
    })
   }
@@ -205,7 +210,7 @@ export function scanSet(renderer){
   }
  }
  function prepare(tour=false){
-  if(!scanFiles||!renderer||renderer.xr?.isPresenting)return
+  if(!scanFiles||!renderer||renderer.xr?.isPresenting&&!worn)return
   job??=common()
   if(!tour)return job
   return extra??=job.then(async()=>{

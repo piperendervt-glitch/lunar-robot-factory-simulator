@@ -1,7 +1,7 @@
 // A home for eight. The printed shell is 10 m wide and 10 m high inside.
 // Ground floor: suit lobby, table, kitchen, seats, planted light well,
 // washroom. Above: a gallery with eight sleeping cabins round the well.
-import {B,C,R,lathe,sheet,loft,group,tilt,along,M,lamp,glow,white,cushion,cloth,rnd,reseed,leaf,bush,potAt,mug,plate,bowl,books,bolts,rail,ball,pipe,picture,both,TAU} from './kit.mjs'
+import {B,C,R,lathe,sheet,loft,group,tilt,along,M,lamp,glow,white,cushion,cloth,rnd,reseed,leaf,bush,potAt,mug,plate,bowl,books,bolts,rail,ball,pipe,picture,helmet,tumbler,carafe,jar,lookout,bottle,both,TAU} from './kit.mjs'
 const {sin,cos,PI,abs,sqrt,max,min}=Math
 const Y0=-14,Y1=12,deck=3.2,well=1.9,front=2.85
 const wallX=z=>z<=5?5:sqrt(max(0,25-(z-5)**2))
@@ -91,6 +91,12 @@ function lobby(){
  for(const [x,y,a,m] of [[-3.6,-12.7,.1,'charcoal'],[-3.58,-12.45,.02,'charcoal'],[-3.63,-11.5,-.1,'rust'],[-3.6,-11.27,.05,'rust'],[3.6,-12.2,3.1,'moss'],[3.6,-11.96,3.2,'moss']])group([x,y,.05],a,()=>{
   B(0,0,.012,.29,.10,.024,M.rubber,.035,.004);cushion(.03,0,.065,.23,.095,.09,M[m],.03,.015,4);C(-.075,0,.15,.05,.2,M[m],12,.02)
  })
+ // Helmets wait on the lockers and the bench, air stands ready by the door.
+ for(const s of both)for(let i=0;i<4;i++)if(i!==(s>0?2:1))helmet(s*4.40,-13.15+i*.70,2.285,(s>0?PI:0)+[.3,-.2,.1,-.35][i])
+ helmet(-3.62,-11.95,.463,.5);helmet(3.60,-12.75,.463,2.7)
+ for(const s of both)for(let i=0;i<3;i++)bottle(s*(2.55+.21*i),Y0+.24,.0,.085,1.1,['blue','blue','green'][i])
+ for(const s of both){B(s*2.76,Y0+.16,.80,.70,.03,.05,M.chrome,.006);B(s*2.76,Y0+.36,.80,.70,.012,.05,M.chrome,.004)}
+ lookout(4.55,-11.25,2.62,PI*.75+PI/2,.30);lookout(-4.55,5.35,2.62,PI*.25,.30)
  // Rug
  B(0,-11.9,.012,2.6,1.7,.02,M.navy,.04,.006)
 }
@@ -119,7 +125,7 @@ function gallery(){
  function guard(a,b){
   const L=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.ceil(L/1.25),at=t=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]
   for(let i=0;i<=n;i++){const [x,y]=at(i/n);B(x,y,deck+.5,.035,.035,1.0,M.charcoal,.006);C(x,y,deck+.01,.045,.02,M.steel,14)}
-  for(let k=1;k<6;k++)R([...a,deck+.165*k+.02],[...b,deck+.165*k+.02],.006,M.steel,8)
+  for(let k=1;k<6;k++)R([...a,deck+.165*k+.02],[...b,deck+.165*k+.02],.006,M.chrome,8)
   const yaw=Math.atan2(b[1]-a[1],b[0]-a[0]),[x,y]=at(.5);group([x,y,deck+1.03],yaw,()=>B(0,0,0,L+.05,.07,.04,M.bamboo,.014,.012))
  }
  for(const s of both)guard([s*(well+.0),-11.5],[s*(well+.0),s>0?7.95:7.95])
@@ -208,7 +214,9 @@ function sky(){
  }
  // Air trunk and cables above the cabins.
  for(const s of both){
-  pipe([[s*2.55,-13.6,7.2],[s*2.55,11.6,7.2]],.19,'whiteSoft',24)
+  pipe([[s*2.55,-13.6,7.2],[s*2.55,11.6,7.2]],.19,'duct',28)
+  // Rolled seams of the spiral trunk.
+  for(let i=0;i<42;i++)group([s*2.55,-13.4+i*.6,7.2],0,()=>tilt([0,0,0],TAU/4,()=>lathe([[-.006,.19],[-.003,.195],[.003,.195],[.006,.19]],M.duct,28)))
   for(let i=0;i<10;i++){C;group([s*2.55,-12.7+i*2.6,7.2],0,()=>tilt([0,0,0],TAU/4,()=>lathe([[-.03,.19],[-.03,.205],[.03,.205],[.03,.19]],M.steel,24)));R([s*2.55,-12.7+i*2.6,7.4],[s*2.55,-12.7+i*2.6,9.2],.006,M.steel,6)}
   for(let i=0;i<9;i++)group([s*2.42,-11.4+i*2.6,7.07],0,()=>B(0,0,0,.14,.5,.03,M.black,.01))
   for(let k=0;k<3;k++)pipe([[s*(3.62+.06*k),-13.8,6.35-.03*k],[s*(3.62+.06*k),11.8,6.35-.03*k]],.02,['copper','steel','black'][k],10)
@@ -229,6 +237,7 @@ function dining(){
  for(const [x,v,r] of [[-.33,-1.1,.12],[-.34,-.36,.12],[.33,-.38,.12],[.34,.42,.12]]){plate(x,y+v,.758,r,'glaze')}
  bowl(-.33,y-1.1,.768,.07,'glazeBlue');bowl(.33,y-.38,.768,.07,'glazeRust')
  for(const [x,v,m,a] of [[-.2,-.8,'glazeRust',.4],[.18,-.62,'glaze',2.2],[-.16,.0,'glazeBlue',3.6],[.22,.78,'glaze',5],[-.3,1.15,'glazeRust',1]])mug(x,y+v,.758,m,a)
+ carafe(-.08,y-.78,.758);carafe(.12,y+1.0,.758,.9);for(const [x,v] of [[-.42,-.92],[-.12,-1.02],[.40,-.22],[.16,.20],[.43,.62],[-.40,.30],[-.2,.62]])tumbler(x,y+v,.758)
  // A big bowl of tomatoes, a jug, bread on a board.
  bowl(.02,y+.42,.758,.17,'glaze');for(let i=0;i<9;i++)ball(.02+.075*cos(i*2.4)*(i?1:.0),y+.42+.075*sin(i*2.4)*(i?1:0),.758+.075+(i%3)*.02,.034,'tomato',16)
  group([.03,y-.12,.758],.3,()=>{B(0,0,.01,.36,.22,.02,M.bambooDark,.03,.006);cushion(0,.01,.06,.29,.13,.10,M.crust,.05,.035,10)})
@@ -239,7 +248,7 @@ function dining(){
  for(const v of [-1,0,1]){
   R([-1.86,y+v,3.06],[1.86,y+v,3.06],.007,M.steel,8)
   R([0,y+v,3.05],[0,y+v,2.12],.004,M.black,6)
-  group([0,y+v,1.86],0,()=>{lathe([[.0,.185],[.004,.19],[.12,.13],[.21,.045],[.26,.03],[.26,.0]],M.charcoal,32);lathe([[.005,.183],[.11,.128],[.19,.045],[.19,0]].reverse(),M.enamel,32);C(0,0,.075,.06,.012,glow(white.warm,760/(PI*PI*.0036)),24)})
+  group([0,y+v,1.86],0,()=>{lathe([[.0,.185],[.004,.19],[.12,.13],[.21,.045],[.26,.03],[.26,.0]],M.brightCopper,48);lathe([[.005,.183],[.11,.128],[.19,.045],[.19,0]].reverse(),M.enamel,32);C(0,0,.075,.06,.012,glow(white.warm,760/(PI*PI*.0036)),24)})
  }
 }
 function chair(x,y,a,m){
@@ -259,7 +268,7 @@ function kitchen(){
  const x=-4.6,y0=-9.6,y1=-4.0,L=y1-y0,yc=(y0+y1)/2
  B(x,yc,.46,.68,L,.80,M.enamel,.01,.008)
  B(x+.30,yc,.05,.06,L,.1,M.black)
- for(let i=0;i<7;i++){const y=y0+.4+i*.8;B(x+.346,y,.50,.018,.784,.70,i===3||i===4?M.black:M.sand,.008,.005);B(x+.366,y,.80,.02,.5,.018,M.steel,.006,.005)}
+ for(let i=0;i<7;i++){const y=y0+.4+i*.8;B(x+.346,y,.50,.018,.784,.70,i===3||i===4?M.glossBlack:M.sand,.008,.005);R([x+.385,y-.25,.80],[x+.385,y+.25,.80],.009,M.chrome,12);for(const q of both)R([x+.35,y+q*.21,.80],[x+.385,y+q*.21,.80],.006,M.chrome,8)}
  for(const y of [y0+2.8,y0+3.6]){B(x+.357,y,.46,.006,.56,.36,M.dim,.02);picture('OVEN',x+.358,y,.735,.3,.05,PI/2,{cd:60,mean:.12})}
  B(x+.01,yc,.885,.72,L+.02,.04,M.basalt,.012,.008)
  // Splash wall, shelf and the strip of light below it.
@@ -276,14 +285,22 @@ function kitchen(){
  for(let i=0;i<9;i++){B(-4.8,y0+.35+i*.35,2.095+.13,.26,.3,.26,M[i%3?'oat':'sand'],.02,.01)}
  for(let i=0;i<4;i++){const t=potAt(-4.8,y0+3.7+i*.42,2.095,.085,.13,i%2?'clay':'glaze');bush(-4.78,y0+3.7+i*.42,t,.22,.17,26,['leaf','leafLight'],.13,.055)}
  // Sink with a tall tap, chopping board, kettle, herbs.
- B(x+.02,y0+1.2,.90,.46,.62,.012,M.steel,.05,.004);B(x+.02,y0+1.2,.907,.40,.56,.004,M.steelDark,.05)
- pipe([[x-.2,y0+1.2,.9],[x-.2,y0+1.2,1.24],[x+.0,y0+1.2,1.24],[x+.0,y0+1.2,1.14]],.012,'steel',12,4)
+ B(x+.02,y0+1.2,.90,.46,.62,.012,M.stainless,.05,.004);B(x+.02,y0+1.2,.907,.40,.56,.004,M.stainless,.05)
+ pipe([[x-.2,y0+1.2,.9],[x-.2,y0+1.2,1.24],[x+.0,y0+1.2,1.24],[x+.0,y0+1.2,1.14]],.012,'chrome',16,4)
  group([x+.03,y0+2.1,.905],.12,()=>{B(0,0,.01,.3,.44,.02,M.bambooDark,.03,.006);for(let i=0;i<5;i++)ball(-.05+.03*(i%2),-.12+i*.05,.045,.027,i%2?'tomato':'leafLight',12);R([.09,-.1,.026],[.09,.05,.026],.009,M.black,8);B(.09,.13,.024,.03,.17,.003,M.steel,.01)})
- C(x-.02,y0+3.2,.914,.115,.006,M.dim,32);C(x-.02,y0+3.6,.914,.09,.006,M.dim,32)
- group([x-.02,y0+3.2,.917],.7,()=>{lathe([[0,0],[0,.105],[.01,.112],[.12,.105],[.16,.07],[.17,.02],[.185,.018],[.19,0]],M.steel,32);pipe([[-.09,0,.12],[-.09,0,.24],[.07,0,.24],[.07,0,.15]],.008,'black',8,3);R([.09,0,.07],[.16,0,.13],.012,M.steel,10)})
+ B(x-.02,y0+3.4,.908,.50,.86,.010,M.glossBlack,.02,.003);C(x-.02,y0+3.2,.914,.115,.002,M.dim,32);C(x-.02,y0+3.6,.914,.09,.002,M.dim,32)
+ group([x-.02,y0+3.2,.917],.7,()=>{lathe([[0,0],[0,.105],[.01,.112],[.12,.105],[.16,.07],[.17,.02],[.185,.018],[.19,0]],M.chrome,40);pipe([[-.09,0,.12],[-.09,0,.24],[.07,0,.24],[.07,0,.15]],.008,'black',8,3);R([.09,0,.07],[.16,0,.13],.012,M.steel,10)})
  for(let i=0;i<3;i++){const t=potAt(x-.18,y0+4.4+i*.26,.905,.07,.11,'clay');bush(x-.18,y0+4.4+i*.26,t,.2,.13,30,['leafLight','leaf','leafDark'],.075,.035)}
  // Cold stores at the end.
- for(let i=0;i<2;i++){const y=y1+.43+i*.8;B(x,y,1.08,.72,.78,2.12,M.enamelGrey,.02,.012);B(x+.37,y,1.32,.03,.75,1.55,M.enamel,.012,.008);B(x+.37,y,.30,.03,.75,.44,M.enamel,.012,.008);B(x+.402,y+.3,1.3,.03,.024,.6,M.steel,.008,.006);picture(i?'FRIDGE':'FREEZER',x+.387,y-.1,1.82,.2,.1,PI/2,{cd:60,mean:.2})}
+ for(let i=0;i<2;i++){const y=y1+.43+i*.8;B(x,y,1.08,.72,.78,2.12,M.enamelGrey,.02,.012);B(x+.37,y,1.32,.03,.75,1.55,M.stainless,.012,.008);B(x+.37,y,.30,.03,.75,.44,M.stainless,.012,.008);B(x+.402,y+.3,1.3,.03,.024,.6,M.steel,.008,.006);picture(i?'FRIDGE':'FREEZER',x+.387,y-.1,1.82,.2,.1,PI/2,{cd:60,mean:.2})}
+ // Pans of copper and steel on a rail under the shelf, jars above, water.
+ R([-4.90,y0+1.9,1.50],[-4.90,y0+4.9,1.50],.009,M.chrome,12);for(let i=0;i<4;i++)R([-4.95,y0+1.95+i*.96,1.50],[-4.90,y0+1.95+i*.96,1.50],.007,M.chrome,8)
+ for(const [i,[r,m]] of [[.125,'brightCopper'],[.105,'stainless'],[.09,'brightCopper'],[.075,'stainless']].entries()){const y=y0+2.15+i*.34
+  R([-4.895,y,1.50],[-4.885,y,1.50-.17],.006,M.chrome,8);group([-4.93,y,1.33-r],0,()=>tilt([0,0,0],-TAU/4,()=>{}));group([-4.93,y,1.33-r],PI/2,()=>tilt([0,0,0],-TAU/4,()=>lathe([[0,0],[0,r*.92],[.006,r*.96],[.05,r],[.052,r*.97],[.010,r*.90],[.008,0]],M[m],36)))}
+ for(let i=0;i<5;i++){const y=y0+3.7+i*.16,l=.16+.03*(i%3);R([-4.895,y,1.50],[-4.885,y,1.50-l],.005,M.chrome,8);if(i%2)ball(-4.88,y,1.50-l-.02,.027,'chrome',16);else B(-4.882,y,1.50-l-.045,.004,.05,.09,M.chrome,.001)}
+ for(let i=0;i<5;i++)jar(-4.79,y0+4.42+i*.135,1.648,.052,.15+.03*(i%2),['ear','book3','straw','crust','soil'][i])
+ carafe(x+.12,y0+1.72,.905);for(let i=0;i<3;i++)tumbler(x+.16-.09*(i%2),y0+1.86+i*.075,.905)
+ for(let i=0;i<2;i++)bottle(x-.02,y1+.43+i*.8-.12,2.14,.06,.30,'green')
  // Somebody's towel.
  cloth((u,v)=>[x+.385+.01*sin(8*u)+.008*v,y0+4.55+.32*u,.80-.42*v],10,8,M.linen)
 }
@@ -297,8 +314,8 @@ function lounge(){
  B(3.55,-4.72,.16,1.0,.86,.24,M.bamboo,.02,.01);cushion(3.55,-4.72,.37,.98,.84,.19,M.oat,.06,.03,9)
  for(const [a,b,c,m] of [[4.35,-8.1,.7,'rust'],[4.3,-7.5,.66,'navy'],[4.35,-5.2,.68,'moss']])group([a,b,c],.2,()=>tilt([0,0,0],.12,()=>cushion(0,0,0,.18,.44,.42,M[m],.07,.03,8)))
  cloth((u,v)=>{const y=-6.25+.75*u,k=v*1.25;return k<.5?[4.6+.1-.5*k+.01*sin(9*u),y,.94-.02*k+.008*sin(14*u)]:k<.72?[4.42-.055,y+.02*sin(7*u),.935-(k-.5)*1.9]:[4.36-(k-.72)*1.1,y+.03*sin(5*u),.523+.01*sin(17*u+5*k)]},22,26,M.navy)
- C(3.15,-6.7,.36,.46,.035,M.bamboo,40,.008);C(3.15,-6.7,.18,.05,.34,M.charcoal,16);C(3.15,-6.7,.03,.26,.02,M.charcoal,32,.006)
- mug(3.0,-6.5,.378,'glazeBlue',2);group([3.28,-6.86,.378],.5,()=>{B(0,0,.008,.21,.29,.014,M.black,.012,.004);picture('READ',3.28,-6.86,.3945,.19,.26,.5,{cd:80,mean:.5,tilt:PI/2-.001})})
+ C(3.15,-6.7,.36,.46,.035,M.bamboo,40,.008);C(3.15,-6.7,.18,.05,.34,M.chrome,28);C(3.15,-6.7,.03,.26,.02,M.charcoal,32,.006)
+ mug(3.0,-6.5,.378,'glazeBlue',2);tumbler(3.36,-6.55,.378);group([3.05,-6.72,.378],0,()=>lathe([[0,0],[0,.05],[.012,.06],[.05,.12],[.085,.14],[.088,.136],[.05,.112],[.016,.05],[.014,0]],M.glass,36));for(let i=0;i<5;i++)ball(3.05+.045*cos(i*1.26),-6.72+.045*sin(i*1.26),.432,.032,i%2?'orange':'tomato',14);group([3.28,-6.86,.378],.5,()=>{B(0,0,.008,.21,.29,.014,M.black,.012,.004);picture('READ',3.28,-6.86,.3945,.19,.26,.5,{cd:80,mean:.5,tilt:PI/2-.001})})
  books(3.1,-6.95,.378,0)
  B(3.02,-6.92,.388,.16,.22,.018,M.book2,.002);B(3.03,-6.91,.405,.15,.21,.016,M.book3,.002)
  // Media wall on the end of the shelves, facing the seat from the north.
@@ -394,5 +411,5 @@ export const room={
  bounds:[[-5,Y0,0],[5,Y1,6.4]],probes:[1.25,1.3,1.05],texel:.024,
  levels:[{z:0},{z:deck,high:.12}],map:4096,coarse:1.4,
  data:{key:26,door:{x:0,y:Y0+1.0,yaw:PI/2},grip:[1.62,Y0+.3,1.2],ramp:{x0:.6,x1:1.7,y0:2.35,y1:7.95,z0:0,z1:deck},
-  envs:[{at:[0,-7.2,1.75],box:[[-5,-14,0],[5,8,8.3]]}],air:56}
+  envs:[{at:[0,-9.9,1.7],box:[[-5,-14,0],[5,8,8.3]]},{at:[1.0,-3.4,1.7]},{at:[-.6,4.6,1.7]}],floor:'floor',wear:.7,air:56}
 }

@@ -163,7 +163,7 @@ function heart(){
 function yard(){
  // Water by the door on one side, the potting bench on the other.
  for(const [x,y,h] of [[-4.6,-9.35,1.9],[-3.2,-10.05,1.9]]){
-  group([x,y,0],0,()=>{lathe([[.08,.0],[.08,.52],[.16,.58],[h-.12,.58],[h,.50],[h+.03,.0]],M.blue,40);C(0,0,.05,.5,.1,M.charcoal,32);for(const z of [.45,1.0,1.55])lathe([[z-.03,.582],[z-.02,.592],[z+.02,.592],[z+.03,.582]],M.steel,40);C(0,0,h+.05,.13,.08,M.steelDark,20)})
+  group([x,y,0],0,()=>{lathe([[.08,.0],[.08,.52],[.16,.58],[h-.12,.58],[h,.50],[h+.03,.0]],M.stainless,48);C(0,0,.05,.5,.1,M.charcoal,32);for(const z of [.45,1.0,1.55])lathe([[z-.03,.582],[z-.02,.592],[z+.02,.592],[z+.03,.582]],M.steel,40);C(0,0,h+.05,.13,.08,M.steelDark,20)})
   pipe([[x,y,h+.08],[x,y,h+.26],[x+.9,y+.25,h+.26]],.035,'steel',12,1.6)
  }
  picture('WATERTANK',-4.6+.36,-9.35+.475,1.24,.36,.24,2.5,{})
@@ -198,6 +198,6 @@ export const room={
  build(){shell();lock();beds();heart();yard()},
  bounds:[[-14.4,-14.4,0],[14.4,14.4,7.1]],probes:[1.7,1.7,1.4],texel:.03,
  levels:[{z:0}],
- data:{key:200,share:.55,door:{x:0,y:Y0+1.15,yaw:PI/2},grip:[.98,Y0+.29,1.2],grit:.25,air:56,gain:8,
+ data:{key:200,share:.55,door:{x:0,y:Y0+1.15,yaw:PI/2},grip:[.98,Y0+.29,1.2],grit:.25,wear:.6,air:56,gain:8,
   envs:[{at:[0,-4.6,2.0],box:[[-11.5,-11.9,0],[11.5,11.5,5.2]]}]}
 }

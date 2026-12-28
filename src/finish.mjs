@@ -105,7 +105,7 @@ ${useTint}
 
 export function hardwareFinish(renderer,photos=[]){
  const scans=scanSet(renderer)
- let scanned=false
+ let scanned=false,closeUp=false
  const materials=[],stones=[],map={value:null},micro={value:null},minLOD={value:0}
  const debug={value:0},trial={value:-1}
  const ceramic={value:null}
@@ -133,7 +133,7 @@ export function hardwareFinish(renderer,photos=[]){
  const weather=g=>g?.level==='photoreal'&&!!g.weathering
  const mapped=()=>size&&(stage()||weather(graphics))
  const mark=m=>{
-  if(scanned)m.defines.SURFACE_SCANS=1
+  if(scanned||closeUp&&m.userData.close)m.defines.SURFACE_SCANS=1
   else delete m.defines.SURFACE_SCANS
   if(size&&shells(graphics))m.defines.SHELL_OPTICS=1
   else delete m.defines.SHELL_OPTICS
@@ -177,10 +177,11 @@ export function hardwareFinish(renderer,photos=[]){
   }else micro.value=ceramic.value
  }
  const anisotropy=()=>size?.44:0
- function panel(){
+ function panel(close=false){
   const m=new T.MeshPhysicalMaterial({side:T.DoubleSide,vertexColors:true,
    anisotropy:anisotropy(),anisotropyRotation:Math.PI/2,clearcoat:size?1:0,
    iridescence:size?1:0,iridescenceIOR:1.48})
+  m.userData.close=close
   materials.push(m)
   mark(m)
   if(formed(graphics))m.defines.PRESSED_SHEET=1
@@ -190,8 +191,9 @@ export function hardwareFinish(renderer,photos=[]){
  const prepare=m=>photoFinish(m,graphics,'paint')
  function detail(quality,textureLevel=2,g){
   const next=!!quality&&scanLevel(g)&&!renderer?.xr?.isPresenting
-  const scanChange=scanned!==next
-  scanned=next
+  const near=!!quality&&!!g?.tourVR&&['high','ultra','photoreal'].includes(g.level)
+  const scanChange=scanned!==next||closeUp!==near
+  scanned=next;closeUp=near
   const weatherChange=weather(g)!==weather(graphics)
   const switchSurface=shells(g)!==shells(graphics)
   const switchMode=scanChange||switchSurface||finishMode(g)!==finishMode(graphics)||formed(g)!==formed(graphics)||weatherChange
@@ -332,7 +334,7 @@ export function hardwareFinish(renderer,photos=[]){
   if(shells(graphics))shellFinish(sh,stage()>=3)
  }
  const api={detail,panel,compile,stone,prepare,stage,prepareMaps,pressed:()=>formed(graphics),
-  scan:(sh,tour,heavy)=>{if(scanned)scanFinish(sh,scans,tour,heavy)}}
+  scan:(sh,tour,heavy)=>{if(scanned||closeUp)scanFinish(sh,scans,tour,heavy)}}
  if(typeof __QA__!=='undefined'&&__QA__)api.manufacture=({debug:view=0,stage:level=5,wear=-1})=>{
   debug.value=view
   trial.value=wear
