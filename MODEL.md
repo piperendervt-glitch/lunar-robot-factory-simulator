@@ -396,6 +396,20 @@ The two flight planners share unit masses and packing volumes in `src/supply.mjs
 | Crewed base suitport and hatch | 200 | 0.50 | 600 | 64 | 0 | 2 |
 | Crewed base radiator, pumps and valves | 180 | 0.40 | 540 | 64 | 0 | 2 |
 | Control tower pressure pane, three layers | 150 | 0.30 | 600 | 64 | 0 | 2 |
+| Reactor quarter of a core with fuel and reflector | 340 | 0.48 | 600 | 64 | 0 | 4 |
+| Reactor shield segment, lithium hydride and tungsten | 165 | 0.12 | 60 | 64 | 0 | 2 |
+| Reactor heat engine and generator module | 100 | 0.20 | 150 | 64 | 0 | 1 |
+| Reactor radiator panel, 10 m² | 60 | 0.20 | 60 | 64 | 0 | 1 |
+| Reactor voltage converter and controls | 120 | 0.24 | 150 | 64 | 0 | 2 |
+| Reactor 3 kV cable, two of four strings, 1 km | 195 | 0.24 | 90 | 64 | 0 | 2 |
+| Reactor connection box at the base | 207 | 0.40 | 180 | 64 | 0 | 3 |
+| Fusion superconducting magnet segment | 400 | 0.60 | 900 | 64 | 0 | 4 |
+| Fusion plasma vessel section | 200 | 0.44 | 350 | 64 | 0 | 2 |
+| Fusion radio-frequency heater, 100 kW | 250 | 0.60 | 400 | 64 | 0 | 3 |
+| Fusion battery bank | 250 | 0.44 | 150 | 64 | 0 | 3 |
+| Helium-3 oven with heat pipes, 700 °C | 400 | 0.80 | 300 | 64 | 0 | 4 |
+| Helium-3 bottle, 100 g, with deuterium | 10 | 0.03 | 3 | 64 | 0 | 1 |
+| Reactor frame, legs and radiator lift | 120 | 0.40 | 40 | 64 | 0 | 2 |
 | Solar park · outrigger and bin | 20 | 0.20 | 30 | 64 | 0 | 1 |
 | Solar park · turntable, winch and controls | 49 | 0.24 | 100 | 64 | 0 | 1 |
 | Solar park · nested mast section | 10 | 0.088 | 11 | 64 | 0 | 1 |
