@@ -61,7 +61,7 @@ function plant(p,side,x,y,yaw){
 // to two parallel boots here would cause a jump on the final idle frame.
 function rest(p,side){
  const {fit,yaw}=p
- if(p.ladder)return plant(p,side,p.x+p.c*side*fit.walkTrack/2,p.y+p.s*side*fit.walkTrack/2,yaw)
+ if(p.ladder||p.parallel)return plant(p,side,p.x+p.c*side*fit.walkTrack/2,p.y+p.s*side*fit.walkTrack/2,yaw)
  const a=fit.stance(side),heading=yaw-side*a.toe*rad
  const cross=-fit.shinLength*cos(a.shin*rad)*sin(a.lateral*rad)
  const f=fit.thighLength*sin(a.thigh*rad)+fit.shinLength*sin(a.shin*rad)
@@ -69,6 +69,75 @@ function rest(p,side){
  return plant(p,side,
   p.x+p.c*r-p.s*fit.hipY+cos(heading)*cross-sin(heading)*f,
   p.y+p.s*r+p.c*fit.hipY+sin(heading)*cross+cos(heading)*f,heading)
+}
+
+// External soles are absolute contacts. Never run them through plant(),
+// which is allowed to move a predicted automatic landing off a riser.
+function manualPose(s,p,manual){
+ const {fit,ground,time,x,y,z,dt}=p
+ const yaw=p.replant?p.yaw:manual.yaw??p.yaw,c=cos(yaw),sn=sin(yaw)
+ const feet=p.replant?s.feet.slice():manual.feet.map(({side,x,y,z,yaw,planted,level},i)=>{
+  const old=s.feet?.[i]
+  if(planted&&old?.planted&&old.x===x&&old.y===y&&old.z===z&&old.yaw===yaw)return old
+  const a=cos(yaw),b=sin(yaw)
+  function grade(dx,dy){
+   if(!ground||level)return 0
+   const rise=ground(x+.07*dx,y+.07*dy)-ground(x-.07*dx,y-.07*dy)
+   return abs(rise)>.08?0:rise/.14
+  }
+  const height=planted?0:max(0,z-(ground?.(x,y)??p.z))
+  const behind=smooth(((x-p.x)*sn-(y-p.y)*c)/.24)
+  const pitch=atan(grade(-b,a))-(level?0:min(.42,1.5*height)*(1+.5*behind))
+  const roll=-atan(grade(a,b)*cos(pitch))
+  return boot(fit,side,x,y,z,yaw,pitch,roll,planted)
+ })
+ const swing=feet.find(f=>!f.planted)
+ const shift=swing?-.023*swing.side:0
+ const sway=mix(s.pose?.sway??0,shift,1-Math.exp(-dt/.105))
+ // Bank the pelvis towards the lower foothold on a step, reducing
+ // ankle flexion in the high leg without rolling the jacket or view.
+ const levels=feet.map(f=>f.planted?f.z:ground?.(f.x,f.y)??p.z)
+ const bank=max(-.38,min(.38,1.5*(levels[0]-levels[1])))
+ const roll=mix(s.pose?.roll??0,bank,1-Math.exp(-dt/.09))
+ // Keep a little knee flex even at full extension. Limit the return
+ // stroke in world space, including when the body mounts a step.
+ // On a descent the lower hip, not the pelvis centre, is above the
+ // new floor. Leave the high leg room to flex with its heel planted.
+ let hip=fit.hipHeight+fit.hipHalf*abs(sin(roll))
+ const reach=fit.thighLength+fit.shinLength-.003
+ for(const f of feet){
+  const r=f.side*fit.hipHalf*cos(roll)+sway
+  const dx=f.ankle.x-x-c*r+sn*fit.hipY,dy=f.ankle.y-y-sn*r-c*fit.hipY
+  hip=min(hip,f.ankle.z-z+f.side*fit.hipHalf*sin(roll)+sqrt(max(0,reach**2-dx*dx-dy*dy)))
+  if(manual.landing===(f.side<0?'left':'right'))p.landings.push(f)
+ }
+ if(s.pose)hip=min(hip,s.pose.hip+s.pose.z-z+dt*1.1)
+ if(!p.replant){
+  s.feet=feet;s.air=[null,null];s.weight=1;s.moving=false;s.stopping=null
+  s.transfer={time,feet:feet.slice(),sway,roll}
+  s.facing=yaw;s.restX=x;s.restY=y;s.turning=true
+  if(swing)s.last=swing.side===1?0:1
+ }
+ return {time,x,y,z,yaw,feet,hip,sway,roll,standing:false,weight:1,
+  swing:0,lean:0,phase:0,period:0,lift:0,landings:p.landings,reset:!s.pose}
+}
+
+// Ease into the predicted swing. In particular, its .49 m radius and
+// ballistic lift must not be applied to a held boot in a single frame.
+function handoff(s,p){
+ const {time,feet,sway,roll}=s.transfer
+ const t=smooth((p.time-time)/.12)
+ if(t===1){s.transfer=null;return}
+ p.sway=sway*(1-t)
+ p.bank=mix(roll,p.fit.bank*(1-p.weight),t)
+ for(const [i,a] of feet.entries()){
+  const b=s.feet[i]
+  if(b.planted)continue
+  const x=mix(a.x,b.x,t),y=mix(a.y,b.y,t)
+  const z=max(mix(a.z,b.z,t),p.ground?.(x,y)??-Infinity)
+  s.feet[i]=boot(p.fit,a.side,x,y,z,a.yaw+t*wrap(b.yaw-a.yaw),
+   mix(a.pitch,b.pitch,t),mix(a.roll,b.roll,t),false)
+ }
 }
 function target(p,side,remaining,air){
  const {fit,vx,vy,period,c,s}=p
@@ -99,11 +168,11 @@ function arc(p,a,b,t,h,delay){
  // During a sudden change of direction the old takeoff point may be
  // well behind us. Only the airborne boot can be brought under the hip.
  const across=side*((x-p.x)*c+(y-p.y)*s)
- const transfer=p.corner==null?1:smooth(t/.16)
+ const transfer=p.replant?0:p.corner==null?1:smooth(t/.16)
  const out=side*max(0,.088+.045*(p.corner||0)-across)*transfer
  x+=out*c;y+=out*s
  const dx=x-p.x,dy=y-p.y,d=hypot(dx,dy)
- if(d>.49){x=p.x+dx*.49/d;y=p.y+dy*.49/d}
+ if(!p.replant&&d>.49){x=p.x+dx*.49/d;y=p.y+dy*.49/d}
  let yaw=a.yaw+wrap(b.yaw-a.yaw)*smooth(t)
  if(p.corner!=null){
   const twist=wrap(yaw-p.yaw)
@@ -234,16 +303,38 @@ function walk(s,p,gait){
 function settle(s,p){
  const moved=hypot(p.x-s.restX,p.y-s.restY)
  const bearing=s.moving?s.pose.yaw:s.facing,turn=wrap(p.yaw-bearing)
- if(s.moving||!s.stopping&&(abs(turn)>35*rad||s.turning||moved>.06)){
+ if(s.moving||!s.stopping&&(abs(turn)>35*rad||s.turning||moved>.06||p.replant)){
   // Divide a snap turn into short arcs. Sending a boot directly across
   // a half turn would pass through the opposite ankle.
   const parts=max(1,Math.ceil(abs(turn)/(60*rad)-1e-10))
   s.turning=parts>1
-  const yaw=bearing+turn/parts,goal={...p,yaw,c:cos(yaw),s:sin(yaw)}
+  let yaw=bearing+turn/parts
+  if(p.replant){
+   // Close a long stride before turning across it. At the handover
+   // the pelvis has rotated halfway and one shoe is still at its start.
+   const mid=(bearing+yaw)/2,[l,r]=s.feet
+   if((r.x-l.x)*cos(mid)+(r.y-l.y)*sin(mid)<.17)yaw=bearing
+  }
+  const goal={...p,yaw,c:cos(yaw),s:sin(yaw)}
   const first=s.moving?s.next%2:1-(s.last??(turn<0?1:0))
   s.stopping={first,start:p.time,from:s.feet.slice(),yaw,x:p.x,y:p.y,
    heading:s.pose.yaw,duration:abs(turn)>35*rad?.132:.185,goals:sides.map(side=>rest(goal,side)),
    weight:s.weight,swing:s.pose.swing,lean:s.pose.lean,hip:s.pose.hip}
+  if(p.replant){
+   // A goal shifted off a ledge can bring the knees together. Move
+   // the other side first if that gives more room at the handover.
+   const stop=s.stopping
+   const mid=(bearing+yaw)/2
+   const gap=(l,r)=>(r.x-l.x)*cos(mid)+(r.y-l.y)*sin(mid)
+   const left=gap(stop.goals[0],stop.from[1]),right=gap(stop.from[0],stop.goals[1])
+   if(abs(left-right)>.01)stop.first=left>right?0:1
+   // Bound the combined smoothstep travel and sin² lift by 1.2 m/s.
+   for(const [i,a] of stop.from.entries()){
+    const b=stop.goals[i]
+    const speed=hypot(1.5*(a.x-b.x),1.5*(a.y-b.y),1.5*abs(a.z-b.z)+PI*.047)
+    stop.duration=max(stop.duration,speed/1.2)
+   }
+  }
   s.moving=false
   s.air=[null,null]
  }
@@ -259,9 +350,24 @@ function settle(s,p){
  for(let n=0;n<2;n++){
   const i=(stop.first+n)%2,a=stop.from[i],t=a.planted?elapsed-n:elapsed/(1+n)
   if(t<0||n===0&&s.feet[i].planted&&elapsed>1&&s.last===i)continue
-  const b=stop.goals[i]
+  const b=stop.goals[i],next=t>=1?b:arc(p,a,b,t,.047,0)
+  if(p.replant){
+   // A toe can meet a vertical lip even when both endpoints are on
+   // the same level. Hold the turn clock (and the other boot) while
+   // clearing it. Approach touchdown with the same distance budget.
+   const f=s.feet[i],length=1.2*p.dt
+   const d=hypot(next.x-f.x,next.y-f.y,next.z-f.z)
+   if(d>length){
+    const up=next.z-f.z>length,k=up?0:length/d
+    s.feet[i]=boot(p.fit,f.side,mix(f.x,next.x,k),mix(f.y,next.y,k),
+     up?f.z+length:mix(f.z,next.z,k),f.yaw+k*wrap(next.yaw-f.yaw),
+     mix(f.pitch,next.pitch,k),mix(f.roll,next.roll,k),false)
+    stop.start+=p.dt
+    return
+   }
+  }
   if(t>=1)land(s,p,i,b)
-  else s.feet[i]=arc(p,a,b,t,.047,0)
+  else s.feet[i]=next
  }
  if(elapsed>=2){
   s.facing=stop.yaw;s.restX=stop.x;s.restY=stop.y
@@ -277,7 +383,7 @@ function pelvis(s,p){
  // Reserve enough flexion for touchdown. This constant offset keeps
  // the entire lunar arc, including its initial downward velocity.
  const base=ankleHeight+sqrt((reach-.005)**2-(stride*.5+hipY)**2)
- let hip=min(hipHeight,base),roll=fit.bank*(1-weight)
+ let hip=min(hipHeight,base),roll=p.bank??fit.bank*(1-weight)
  hip=mix(hipHeight,hip,weight)+(p.settling??p.lift)
  if(s.pose&&(s.lowering||s.pose.z-p.z>.14)){
   const h=s.pose.z+s.pose.hip-p.z-p.dt*(1.1+abs(p.vz))
@@ -294,7 +400,7 @@ function pelvis(s,p){
  const feet=s.feet.slice()
  for(let i=0;i<2;i++){
   const f=feet[i],{side,ankle}=f
-  const r=side*hipHalf*cos(roll)
+  const r=side*hipHalf*cos(roll)+(p.sway??0)
   const x=p.x+p.c*r-p.s*hipY,y=p.y+p.s*r+p.c*hipY
   const d2=(ankle.x-x)**2+(ankle.y-y)**2
   const drop=sqrt(max(0,reach**2-d2))
@@ -321,10 +427,10 @@ function pelvis(s,p){
   const limit=p.dt*1.1+(p.ladder||rise<.14?max(0,rise):0)
   hip=min(hip,s.pose.hip-rise+limit)
  }
- const standing=!s.moving&&!s.stopping&&!p.ladder&&abs(hip-hipHeight)<1e-7&&abs(wrap(p.yaw-s.facing))<1e-8&&
+ const standing=!p.parallel&&!s.moving&&!s.stopping&&!p.ladder&&abs(hip-hipHeight)<1e-7&&abs(wrap(p.yaw-s.facing))<1e-8&&
   abs(s.restX-p.x)+abs(s.restY-p.y)<1e-8&&
   feet.every(f=>!f.shifted&&abs(f.z-p.z)+abs(f.pitch)+abs(f.roll)<1e-7)
- return {hip:standing?hipHeight:hip,roll,standing,feet}
+ return {hip:standing?hipHeight:hip,roll,standing,feet,...(p.sway?{sway:p.sway}:null)}
 }
 
 // Supply one persistent {} per body. Input time is in seconds. If world
@@ -344,12 +450,23 @@ export function suitGait(s,input,fit){
  if(reset){
   s.pose=null;s.weight=0;s.moving=false;s.stopping=null;s.turning=false;s.facing=yaw;s.last=null
   s.base=z;s.up=yaw;s.restX=x;s.restY=y;s.lowering=false
-  s.air=[null,null]
+  s.air=[null,null];s.transfer=null
  }
  p.base=s.base;p.up=s.up
+ p.parallel=input.parallel
+ if(input.manual&&!hidden&&!ladder){
+  // The turn supplies the swing, but keep the same pelvis fit and
+  // knee flexion throughout a change of stance, including on stairs.
+  if(!reset&&input.manual.turning){
+   p.replant=true;s.transfer=null
+   settle(s,p)
+  }
+  return s.pose=manualPose(s,p,input.manual)
+ }
  if(reset)s.feet=sides.map(side=>rest(p,side))
  else if(speed>.01)walk(s,p,gait)
  else settle(s,p)
+ if(s.transfer)handoff(s,p)
  const {swing,lean,weight,phase,period,lift,landings}=p
  return s.pose={x,y,z,yaw:p.yaw,...pelvis(s,p),swing,lean,weight,phase,period,lift,landings,reset}
 }

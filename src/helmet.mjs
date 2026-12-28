@@ -279,7 +279,7 @@ export function helmetView(scene,renderer){
   if(v.debug?.replay)return new T.Vector3().fromArray(v.debug.replay)
   if(xr.isPresenting&&v.tracking&&v.gait){
    const eye=walkEye(v,q)
-   if(body)Object.assign(body,{eye},handTargets(v.tracking,eye,u.az))
+   if(body)Object.assign(body,{eye},handTargets(v.tracking,eye,u.az,body.pose))
    return eye
   }
   const p=body?.pose??e
@@ -296,7 +296,9 @@ export function helmetView(scene,renderer){
   if(!u.helmet){stepped=null;air?.hide();return}
   air??=helmetAirView(scene)
   const e=w.crew.eva,{flow=0,active=true}=u.helmet.breath||{}
-  air.update(dt,{light,flow,active,eva:e,stride:stride(e.exertion,e.sample).length})
+  const feet=xr.isPresenting&&u.helmet.tracking?.feet
+  air.update(dt,{light,flow,active,eva:e,stride:stride(e.exertion,e.sample).length,
+   landing:feet?!!feet.landing:undefined})
   if(typeof __QA__!=='undefined'&&__QA__)globalThis.helmetAir=air
  }
  function draw(u,cam,render){

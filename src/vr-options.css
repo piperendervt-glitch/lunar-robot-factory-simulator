@@ -1,10 +1,15 @@
 #modal:is([data-screen=vrDemo],[data-screen=vrWalk]) .modal{width:min(690px,95%);max-height:94%}
 .vrWalk{display:grid;gap:8px;padding:12px 0;border-block:1px solid var(--line);max-width:640px}
 .vrWalk>.spread>b{color:var(--gold)}
-.vrMethods{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.vrMethods{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+@media(max-width:580px){.vrMethods{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .vrMethods button{white-space:normal;min-height:42px;padding:8px 4px;font-size:14px}
 .vrWalk>.flex small:last-child{flex:1 1 244px}
 .vrWalk>.flex b{min-width:3.4em;text-align:center}
+.stickSpeed{display:grid;gap:8px;padding:4px 0 8px}
+.stickSpeed b{color:var(--ice);min-width:8em;text-align:center}
+.stickSpeed .flex .flex button{width:44px;min-height:44px;font-size:20px;padding:4px}
+.stickSpeed small{line-height:1.6}
 #modal .vrCard>p{margin:0}
 @media(min-width:650px){
  .vrCard .vrPictures small{flex:0 0 156px}

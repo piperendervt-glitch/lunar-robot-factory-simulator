@@ -97,6 +97,8 @@ def exercise(page):
     print('Arms', length, 'm, pulses', arms['pulses'], flush=True)
     assert abs(length-5) < .16 and 8 <= arms['pulses'] <= 11, arms
     click(0, 3)
+    assert '足を動かす' in state()['notice']
+    click(0, 3)
     assert 'スティック' in state()['notice']
     click(0, 3)
     assert '実際' in state()['notice']
@@ -145,6 +147,8 @@ def exercise(page):
     enter(debug=True)
     picture('guide-debug')
     click(0, 3)
+    assert '足を動かす' in state()['notice']
+    click(0, 3)
     assert 'スティック' in state()['notice']
     click(0, 3)
     page.evaluate('pad(0,3,true);run(34);pad(0,3,false);run(1)')
@@ -176,6 +180,6 @@ def check_pixels():
 
 with sync_playwright() as sw:
     browser = sw.chromium.launch(channel=os.getenv('PW_CHANNEL', 'chrome'),
-        args=['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'])
-    exercise(browser.new_page(viewport=dict(width=1152,height=900), locale='ja-JP'))
+        args=['--disable-background-networking', '--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'])
+    exercise(browser.new_page(viewport=dict(width=1152,height=900), locale='ja-JP', offline=True))
     browser.close()
