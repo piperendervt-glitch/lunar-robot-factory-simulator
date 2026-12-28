@@ -335,7 +335,7 @@ function vault(l){
  const arc=q=>Array.from({length:n+1},(_,i)=>{const a=PI*i/n;return [q*cos(a),q*sin(a)]})
  for(let j=0;j<m;j++){
   const x=VX-length/2+j*length/m,X=x+length/m-(l?.02:0),k=j%2?r-.03:r
-  for(let i=0;i<n;i++){const o=arc(k),q=arc(k-WALL);loft([x,X].map(u=>[o[i],o[i+1],q[i+1],q[i]].map(([y,z])=>[u,y,z])),j%2?iron:steel)}
+  for(let i=0;i<n;i++){const o=arc(k),q=arc(k-WALL);loft([x,X].map(u=>[o[i],o[i+1],q[i+1],q[i]].map(([y,z])=>[u,y,z])),j%2?iron:zinc)}
  }
  for(const s of both){const o=arc(r+.04);loft([-.04,.04].map(q=>o.map(([y,z])=>[VX+s*(length/2+.03)+q,y,z])),iron);if(l)for(const y of [-1,0,1])B(VX+s*(length/2+.1),y,.8,.08,.1,1.6,edge)}
  for(const s of both)B(VX,s*r,.06,length,.3,.12,edge)

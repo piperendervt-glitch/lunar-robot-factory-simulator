@@ -22,7 +22,7 @@ export const PLANT={fusion:2000,heat:790,net:570,waste:1430,cable:.97,range:1000
  deuterium:1000,helium:200}
 export const MILL={range:100,tonnes:4.5,oven:55,cold:10,ppb:4,
  // 80 % of the soil is fine enough, and 85 % of its gas comes out at 700 °C.
- yield:.8*.85,bottle:100,buffer:60000,deuterium:70}
+ yield:.8*.85,bottle:100,buffer:8000,deuterium:70}
 export const fusionKinds=['fusionLab','heliumMill','fusionPlant']
 const isFusion=t=>fusionKinds.includes(t.kind)
 export const assumed=w=>!!w.hypothesis
@@ -190,7 +190,7 @@ export function takeSoil(t,kg){
 // Results of the world's devices, as read in December 2026. claim marks
 // what only the company itself has published.
 export const RECORDS=[
- {id:'NIF',name:['NIF, laser, USA','NIF（レーザー・米国）'],date:'2025-04-07',text:['8.6 MJ from 2.08 MJ of laser light. The far larger power drawn by the building is not counted.','レーザー光2.08 MJから8.6 MJ。施設が使ったずっと大きな電力は数えていません。'],url:'https://lasers.llnl.gov/science/achieving-fusion-ignition'},
+ {id:'NIF',name:['NIF, laser, USA','NIF（レーザー・米国）'],date:'2025-04-07',text:['8.6 MJ from 2.08 MJ of laser light. The far larger power drawn by the building is not counted.','レーザー光2.08 MJから8.6 MJ。施設が使ったずっと大きな電力は数えていません。'],url:'https://lmf.llnl.gov/science/achieving-fusion-ignition'},
  {id:'JET',name:['JET, tokamak, Europe','JET（トカマク・欧州）'],date:'2023-10',text:['69 MJ in 5 s, with more heating than that put in.','5秒で69 MJ。加熱に入れた分より少ない量です。'],url:'https://world-nuclear.org/information-library/current-and-future-generation/nuclear-fusion-power'},
  {id:'ITER',name:['ITER, under construction','ITER（建設中）'],date:'2039',text:['Deuterium and tritium planned for 2039. It will not make electricity.','重水素と三重水素の運転は2039年の予定。発電はしません。'],url:'https://world-nuclear.org/information-library/current-and-future-generation/nuclear-fusion-power'},
  {id:'Polaris',name:['Polaris, Helion','Polaris（Helion社）'],date:'2026-02-13',claim:true,ion:13,text:['150 million °C. No net electricity.','1億5千万℃。正味の電力はありません。'],url:'https://www.helionenergy.com/newsroom/helion-achieves-new-fusion-energy-milestones'},

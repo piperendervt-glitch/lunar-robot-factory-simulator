@@ -50,7 +50,7 @@ with sync_playwright() as sw:
         assert desk.locator('[data-heavy=order]').is_enabled(), desk.inner_text()[:1500]
         snap(kind+'-build'); click('order'); assert unit(kind), kind
     finish('fusionLab', dict(on=False, cold=0, charge=0, shots=0, last=None, best=None, used=0, kw=0))
-    finish('heliumMill', dict(on=False, soil=9000, done=0, helium=130, used=0, kw=0))
+    finish('heliumMill', dict(on=False, soil=8000, done=0, helium=130, used=0, kw=0))
     show('fusionLab'); assert desk.locator('[data-heavy=shot]').is_disabled()
     click('powerOn'); page.evaluate("()=>{const t=lab.w.heavy.find(t=>t.kind==='fusionLab');t.cold=1;t.charge=.0926;lab.w.rev++;lab.run(.1)}")
     show('fusionLab'); entry('shotField').fill('1.2'); click('shot')

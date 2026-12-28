@@ -81,10 +81,10 @@ const make=(w,id,kind,x,y)=>{
 }
 {
  // Mill: 4.5 t an hour for 65 kW, less with less power.
- const w=base(),t=make(w,402,'heliumMill',-45,-45);t.soil=9000;t.on=true
+ const w=base(),t=make(w,402,'heliumMill',-45,-45);t.soil=8000;t.on=true
  const l=rates(w).loads.find(l=>l.id==='heliumMill402'),share=l.fraction
  close(l.kw,65)
- hours(w,.5);const kg=t.done;close(t.soil+t.done,9000,1e-6);close(t.helium,heliumFrom(kg),1e-9)
+ hours(w,.5);const kg=t.done;close(t.soil+t.done,8000,1e-6);close(t.helium,heliumFrom(kg),1e-9)
  close(kg*millKwh,t.used,1e-6);assert.ok(kg>0&&kg<=2250.1,kg+' '+share)
  // Its hopper takes what a digger brings, and the vault takes its cover.
  const d=initializeChassis({kind:'excavator',id:409,x:0,y:60,a:0});w.heavy.push(d)
