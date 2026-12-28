@@ -58,8 +58,8 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
  function card(){
   if(entered)return dateCard({D,button,ja:japanese()},day)
   return [D('VR trial · a day at the base 13 years on','VR 体験版：約 13 年後の基地を歩く'),'<div class="vrCard"><p>'+
-   D('You begin in the airlock. The air is let out, the doors open, and the Moon is yours to walk. Your driver waits. Take the lit handrail to board. After the ride, board once more for a guided tour of the base.',
-    '減圧室から始まります。空気が抜けて扉が開いたら、自由に歩けます。車は待っています。光る手すりを握ると乗れます。到着後にもう一度乗ると、案内付きで基地を一周します。')+'</p>'+
+   D('You begin in the airlock. The air is let out, the doors open, and the Moon is yours to walk. Your driver waits. Take the lit handrail to board. The guide takes you up to the lookout. Board once more there for a round by way of the landing pad and the works.',
+    '減圧室から始まります。空気が抜けて扉が開いたら、自由に歩けます。車は待っています。光る手すりを握ると乗れます。案内を聞きながら丘の展望台まで走ります。そこでもう一度乗ると、着陸場と工場を回って戻ります。')+'</p>'+
    '<div class="row wrap">'+button('trial:vr',D('Enter in VR','VR で入る'),'hot',!stage.excursion)+
    button('trial:flat',D('Walk on this screen','この画面で歩く'),'',!stage.excursion)+'</div>'+
    '<small id="trialPreparing" role="status">'+(stage.excursion?error:D('WebGL 2 is required.','WebGL 2 が必要です。'))+'</small>'+
@@ -575,11 +575,11 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    if(vr&&v.tracking)v.body=v.yaw
    u.az=trial.frame.car.yaw-Math.PI/2-(vr?v.yaw||0:0)
    u.alt=-.05
-   if(e.leg===1)sound.say('tour-start',japanese()?'ja':'en')
+   if(e.leg<2)sound.say(e.leg?'tour-loop':'tour-start',japanese()?'ja':'en')
   }
   if(e.type==='out')sound.say('lock-open',japanese()?'ja':'en')
   if(e.type==='stand'){walk.put(u,e);u.alt=-.05}
-  if(e.type==='arrive')sound.say(['ride-end','tour-pad-end','tour-stop-end'][e.leg],japanese()?'ja':'en')
+  if(e.type==='arrive')sound.say(['ride-end','tour-pad-end','tour-stop-end','tour-top'][e.leg],japanese()?'ja':'en')
  }
  function draw(dt){
   if(inside?.scene.draw)inside.scene.draw(u,dt)

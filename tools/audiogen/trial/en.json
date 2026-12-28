@@ -23,7 +23,7 @@
    "voice": "s6FhDq97H7eRLQKp1m1u",
    "model": "eleven_v4",
    "language": "en",
-   "text": "Here we are. You can get off and walk around, or go inside. Board again, and I will show you round the base."
+   "text": "This is the lookout. On the right you can see the whole base. In front, the first lander and the six small sites. Behind them, the base as it is now. On some days the Earth stands above it. Get off and walk around if you like. Board again, and I will take you to the landing pad."
   },
   {
    "id": "tour-start",
@@ -31,7 +31,15 @@
    "voice": "s6FhDq97H7eRLQKp1m1u",
    "model": "eleven_v4",
    "language": "en",
-   "text": "Then let me show you the base. It takes about twelve minutes. We stop once, at the landing pad."
+   "text": "Then let me show you the base. It is about five minutes to the lookout on the hill."
+  },
+  {
+   "id": "tour-slope",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "The ground here is fine, loose soil. There is no air to hold it up, so what the wheels throw does not hang like smoke. It flies in an arc and falls. And the Sun is always low, so even small stones cast long shadows."
   },
   {
    "id": "tour-works",
@@ -39,7 +47,7 @@
    "voice": "s6FhDq97H7eRLQKp1m1u",
    "model": "eleven_v4",
    "language": "en",
-   "text": "That large building is the assembly works. It is one hundred and eighty metres long, and it builds the next heavy machines from lunar iron."
+   "text": "The large building ahead is the assembly works. It is one hundred and eighty metres long, and it builds the next heavy machines from lunar iron."
   },
   {
    "id": "tour-rail",
@@ -55,7 +63,7 @@
    "voice": "s6FhDq97H7eRLQKp1m1u",
    "model": "eleven_v4",
    "language": "en",
-   "text": "These are the excavators. To level this base, machines like them moved one point four million tonnes of soil from the high side to the low side."
+   "text": "The machines climbing on our right are excavators. To level this base and to raise the hill, machines like them moved about two point one million tonnes of soil."
   },
   {
    "id": "tour-hall",
@@ -63,7 +71,7 @@
    "voice": "s6FhDq97H7eRLQKp1m1u",
    "model": "eleven_v4",
    "language": "en",
-   "text": "On the right is the great hall. Its shell is three metres thick, made of lunar soil laid down and baked four layers at a time. The door stands open and there is no air inside: this is where machines are taken apart and repaired. You can walk straight in."
+   "text": "On the right is the great hall. Its shell is three metres thick, made of lunar soil laid down and baked four layers at a time. The door stands open and there is no air inside: this is where machines are taken apart and repaired. You can walk in later."
   },
   {
    "id": "tour-domes",
@@ -80,6 +88,46 @@
    "model": "eleven_v4",
    "language": "en",
    "text": "On the slope to the right, garages, water and oxygen works and hangars stand on three terraces. The bank behind them carries the walls, and helps to keep out radiation."
+  },
+  {
+   "id": "tour-first",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "The white lander on the right was the first to come here, thirteen years ago. It brought robots, and very little else. Everything you have seen grew out of it."
+  },
+  {
+   "id": "tour-growth",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "From here on the sites stand in the order they were built. A small shop for frames, the first furnace, a place where soil is baked into blocks. Each one made the parts for a bigger one. Small rovers still carry parts from site to site."
+  },
+  {
+   "id": "tour-wheels",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "Round the corner are the shop for paving machines and the wheel works. The heavy machines from here made the base as large as it is now."
+  },
+  {
+   "id": "tour-hill",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "Now we go up the hill. The hill was made too: about six hundred and fifty thousand tonnes of soil, dug and heaped up by machines."
+  },
+  {
+   "id": "tour-loop",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "Then on to the landing pad. It takes about four minutes."
   },
   {
    "id": "tour-print",
@@ -175,7 +223,15 @@
    "voice": "s6FhDq97H7eRLQKp1m1u",
    "model": "eleven_v4",
    "language": "en",
-   "text": "We are nearly back at the stop. It all began with one small lander. Thank you for riding with me."
+   "text": "We are nearly at the lookout again. It all began with one small lander. Thank you for riding with me."
+  },
+  {
+   "id": "tour-top",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "We are back. Walk where you like. Board again for another round."
   },
   {
    "id": "tour-stop-end",
@@ -183,7 +239,15 @@
    "voice": "s6FhDq97H7eRLQKp1m1u",
    "model": "eleven_v4",
    "language": "en",
-   "text": "We are back. Walk where you like. Board again for another round."
+   "text": "This is the stop in front of the assembly works. You can walk to the buildings from here. If you stay in your seat, we will go back up the hill in a little while."
+  },
+  {
+   "id": "tour-road",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "The road under us is lunar soil too, baked into slabs. Paving keeps the dust down, and wheels and bearings last longer."
   },
   {
    "id": "in-home",

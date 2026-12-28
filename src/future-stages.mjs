@@ -283,8 +283,8 @@ export function blockYard(){
  for(const s of both)beam([s*.47,y+.2,1.08],[s*.47,blocks.first-1.3,1.24],.05,.22,yellow)
  for(const v of [y+.6,blocks.first-1.5])for(const s of both)R([s*.44,v,0],[s*.44,v,1.05],.045,steel,6)
  // Two heaps: rejected lumps and screened fines waiting for the bin.
- mound(-5.05,-8.15,1.95,1.02,1,true)
- mound(5.1,-8.35,1.8,.9,4)
+ mound(-5.05,-8.15,1.7,.93,1,true)
+ mound(5.1,-8.35,1.62,.83,4)
  // Switchgear, and the line that hangs along the east rail.
  B(-6.2,-3.4,.74,.86,1.7,1.3,'777f82',.05,.03)
  for(let i=0;i<4;i++)B(-5.76,-4+i*.4,.86,.02,.3,.7,edge)
@@ -303,13 +303,17 @@ function mound(x,y,r,h,seed,coarse){
   const i=Math.floor(u),j=Math.floor(v),a=(u-i)**2*(3-2*(u-i)),b=(v-j)**2*(3-2*(v-j))
   return (cell(i,j)*(1-a)+cell(i+1,j)*a)*(1-b)+(cell(i,j+1)*(1-a)+cell(i+1,j+1)*a)*b
  }
- const height=q=>1.09-Math.sqrt(q*q+.0081)-.085*Math.sin(Math.PI*Math.min(1,q*1.15))
+ // The flank runs out into a thin skirt instead of ending in a kerb.
+ const height=q=>{
+  const f=1.0045-Math.sqrt(q*q+.0081)-.085*Math.sin(Math.PI*Math.min(1,q*1.15))
+  return .5*(f+Math.sqrt(f*f+.0022))
+ }
  for(let j=0;j<=m;j++)rows.push(Array.from({length:n+1},(_,i)=>{
-  const a=2*Math.PI*(i%n)/n,q=1-j/m,d=r*q*(1+(wave(a)-1)*Math.min(1,1.6*q))
+  const a=2*Math.PI*(i%n)/n,q=1.16*(1-j/m),d=r*q*(1+(wave(a)-1)*Math.min(1,1.6*q))
   const u=d*Math.cos(a),v=d*Math.sin(a)
   const grit=.075*clods(u*2.3,v*2.3)+.034*clods(u*6.1+9,v*6.1)+.012*clods(u*13,v*13+5)
-  return [x+u+.16*r*(1-q)*Math.cos(seed),y+v+.16*r*(1-q)*Math.sin(seed),
-   j?Math.max(.004,h*height(q)+(j<m?grit:0)):-.03]
+  const lean=.16*r*Math.max(0,1-q),z=h*height(q)
+  return [x+u+lean*Math.cos(seed),y+v+lean*Math.sin(seed),j?Math.max(.004,z+(j<m?grit*Math.min(1,z/.12):0)):-.03]
  }))
  sheet(rows,tone)
  for(let i=0;i<(coarse?34:9);i++){

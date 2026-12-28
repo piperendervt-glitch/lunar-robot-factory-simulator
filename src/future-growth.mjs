@@ -5,7 +5,9 @@ import {clamp} from './physics.mjs'
 const {PI,sin,cos,min,max,hypot,sqrt,sign,abs}=Math
 const smooth=t=>{t=clamp(t);return t*t*(3-2*t)}
 
-// x, y, level, frontage, depth, heading, workshops in site coordinates.
+// x, y, level, frontage, depth, heading, workshops in site coordinates,
+// grade of the bank. Four metres lie between sites 4 and 5: that bank is
+// tamped to 38 degrees, so that it ends where the lower floor begins.
 // The lander stands on the highest ground of its own plot. Every other
 // platform lies between the two ends of the street in front of it.
 export const growthSites=[
@@ -13,9 +15,9 @@ export const growthSites=[
  [408.5,-2099,-206.8,16,20,PI],
  [386.5,-2098,-208.1,23,22,PI,[[-2,0]]],
  [364.75,-2098.5,-209.9,14.5,21,PI],
- [376,-2073,-206.8,22,32,PI/2,[[0,2.8],[0,-9.7]]],
+ [376,-2073,-206.8,22,32,PI/2,[[0,2.8],[0,-9.7]],.78],
  [380,-2028,-203.2,56,40,PI/2,[[-18,13],[18,13],[-18,-13],[18,-13]]]
-].map(([x,y,z,front,depth,yaw,shops=[]])=>({x,y,z,yaw,front,depth,shops,
+].map(([x,y,z,front,depth,yaw,shops=[],bank=.6])=>({x,y,z,yaw,front,depth,shops,bank,
  width:yaw===PI?front:depth,length:yaw===PI?depth:front}))
 
 // The spoil of the quarries, heaped beside the street. The road turns off
@@ -78,7 +80,7 @@ export function platforms(stages){
   for(const p of stages){
    const d=hypot(max(0,abs(x-p.x)-p.width/2),max(0,abs(y-p.y)-p.length/2))
    if(d<=0)return p.z
-   if(d<9)z=clamp(z,p.z-.6*d,p.z+.6*d)
+   if(d<9)z=clamp(z,p.z-p.bank*d,p.z+p.bank*d)
   }
   return z
  }

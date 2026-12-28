@@ -142,8 +142,8 @@ const tiered=estimate(core,earth)
 near(before.costs.total.baked,87943.178)
 near(before.costs.power.operation,3401.524)
 assert.equal(before.months.at(-1).t,137)
-near(earth.cut,1381626.66,1)
-near(earth.fill,1381626.68,1)
+near(earth.cut,1381577.68,1)
+near(earth.fill,1381577.67,1)
 const {garage,plant,canopy,printed,tubes,domes,extension,control,store}=costs.extra
 // Sum the rectangular volumes of all unpressurised upper sheds.
 near(garage.baked,7385.4)
