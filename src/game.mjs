@@ -247,6 +247,8 @@ function openDeveloper(){
   start(base){
    loaded={source:SAVE_VERSION,world:base}
    resume();trialRun=true
+   // The developer launcher can bypass every normal title-screen action.
+   sound.start()
    residentAction('helmet');u.az=VR_VIEW
    selectProfile(headsetPictures.smooth(),false)
   },
@@ -2753,35 +2755,35 @@ function groupHelmet(v){
   button('breath:next',D('Breath: ','息：')+{mic:D('microphone','マイク'),auto:D('automatic','自動'),off:D('none','なし')}[breath.state.mode])+
   button('clean',D('Hide HUD','表示を消す'))+button('resetCam',D('Leave view','視点終了'))+'</div>'
 }
-import {sampleWalk,finishWalk,walkOrder} from './vr-walk.mjs'
+import {sampleWalk,finishWalk,directionOrder,walkOrder} from './vr-walk.mjs'
 function releaseWalk(){
  const e=world?.crew?.eva
  if(e?.phase==='outside'&&u.helmet?.moving&&!e.task&&!e.auto)command(w,'eva',['move',{x:0,y:0}])
- if(u.helmet)u.helmet.moving=''
+ if(u.helmet){u.helmet.moving='';u.helmet.stickWalking=false}
 }
 function walkInput(ticks){
  const v=u.helmet
  if(developer?.blocked)return releaseWalk()
  if(!v||world.crew?.eva?.phase!=='outside')return
  const held=(a,b)=>Number(!!(keys[a]||keys[b]))
- const x=held('KeyD','ArrowRight')-held('KeyA','ArrowLeft')+(stage.xr?v.across||0:0)
- const y=held('KeyW','ArrowUp')-held('KeyS','ArrowDown')+(stage.xr?v.forward||0:0)
+ const x=held('KeyD','ArrowRight')-held('KeyA','ArrowLeft')
+ const y=held('KeyW','ArrowUp')-held('KeyS','ArrowDown')
+ const direction=directionOrder(u.az+(stage.xr?v.yaw||0:0),x,y,stage.xr?v:null)
  if(stage.xr&&v.tracking){
-  const order=!x&&!y&&walkOrder(v,world.crew.eva,u.az,ticks,fraction)
+  const order=!direction&&walkOrder(v,world.crew.eva,u.az,ticks,fraction)
   if(!order)v.tracking.metres=0
   v.tracking.follow=order?.[0]==='walk'
   if(v.gait?.freeze)return releaseWalk()
   if(order){
-   if(!command(w,'eva',order))v.moving=order[0]
+   if(!command(w,'eva',order)){v.moving=order[0];v.stickWalking=false}
    return
   }
  }
- if(!x&&!y){releaseWalk();return}
+ if(!direction){releaseWalk();return}
  if(developer)developer.replay=null
- const angle=u.az+(stage.xr?v.yaw||0:0),norm=Math.max(1,Math.hypot(x,y))
- const a=Math.cos(angle)/norm,b=Math.sin(angle)/norm
- const dir={x:x*a-y*b,y:x*b+y*a},sig=JSON.stringify(dir)
- if(v.moving!==sig&&!command(w,'eva',['move',dir]))v.moving=sig
+ const sig=JSON.stringify(direction[1])
+ if(v.moving!==sig&&!command(w,'eva',direction))v.moving=sig
+ v.stickWalking=!x&&!y&&v.moving===sig&&!world.crew.eva.auto
 }
 function residentAction(cmd,k,index){
  if(cmd==='watchCrew'){
@@ -2977,10 +2979,10 @@ function carryOut(key){
  if(key==='planFlight')return planFlight()
  if((!w||inFlight())&&key==='close')return dialog('')
  if((!w||inFlight())&&key==='back')return back()
+ if(key.startsWith('vrWalk:')){chooseWalk(key);return dialog(modal)}
  if(!w&&!/^(lang|graphics|gPreset:|textSize:|full)/.test(key))return
  if(key.startsWith('vrDemo:'))return vrDemoAction(key.slice(7))
  if(key==='vrWalk')return dialog('vrWalk')
- if(key.startsWith('vrWalk:')){chooseWalk(key);return dialog(modal)}
  if(key.startsWith('breath:'))return chooseBreath(key.slice(7))
  if(key==='seedHelp'){seedHidden=!seedHidden;write('seedHidden',seedHidden);return dialog('production')}
  if(key.startsWith('seedWhere:'))return showSeed(key.slice(10))
@@ -4787,6 +4789,7 @@ function loop(now,frame){
  }
  else play(dt)
  if(stage.xr&&u.helmet)finishWalk(u,w,fraction)
+ if(stage.xr&&u.helmet?.gait&&u.helmet.tracking.feet?.landing)sound.footstep()
  breathe(dt)
  if(now-soundTime>90){
   sound.update(inFlight()?'flight':'surface',w,u.mode==='drive'||u.mode==='build',document.hidden||paused||held()||preparingFlight,
@@ -4813,6 +4816,7 @@ function loop(now,frame){
   }
  }else if(stage.xr||!document.hidden&&pacer.tick(now,u.graphics,display,canMeasure(now))){
   drawFrame(Math.min(.22,Math.max(0,(now-lastDraw)/1000)))
+  if(stage.xr&&u.helmet?.stickWalking&&u.helmet.gait&&u.helmet.tracking.lastPose?.landings.length)sound.footstep()
   lastDraw=now
   if(preparingFlight&&!modal){
    // Three creates the launch models and GPU programs on the first draw.

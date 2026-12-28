@@ -96,6 +96,24 @@ export function mixer(levels,files=typeof __AUDIO__==='undefined'?{}:__AUDIO__){
  }
  return {
   start(){enabled=true},
+  // A short, quiet contact transmitted through the suit. Reuse the
+  // existing touchdown transient without the lander's long decay.
+  footstep(){
+   const file=files.touchdown
+   if(!enabled||!Context||!file||!levels.effects||held)return
+   context??=new Context()
+   if(!decoded.has(file))decoded.set(file,context.decodeAudioData(bytes(file)).catch(()=>null))
+   decoded.get(file).then(buffer=>{
+    if(!buffer||held)return
+    const source=context.createBufferSource(),gain=context.createGain(),t=context.currentTime
+    source.buffer=buffer
+    source.connect(gain).connect(context.destination)
+    gain.gain.value=levels.effects*.16
+    gain.gain.setTargetAtTime(0,t+.055,.036)
+    source.onended=()=>gain.disconnect()
+    source.start(t,0,.23)
+   })
+  },
   set,levels,silence,
   get speaking(){return !!speaker},
   say(id,language){

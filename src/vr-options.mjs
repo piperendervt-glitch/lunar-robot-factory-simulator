@@ -1,16 +1,22 @@
 // Shared by the demo, the EVA controls and the developer panel. The room
 // centre belongs to one tracking session and never goes into storage.
-const names={stick:['Stick','スティック'],room:['Walk in the room','実際に歩く'],arms:['Swing your arms','腕を振る']}
+import {stride} from './eva-physics.mjs'
+
+const names={stick:['Stick','スティック'],room:['Walk in the room','実際に歩く'],arms:['Swing your arms','腕を振る'],feet:['Move your feet','足を動かす']}
 const modes=Object.keys(names),sizes=[2,2.5,3,4]
-const defaults={mode:'stick',redirect:false,size:3,gain:1.25,look:false,haptics:true}
+const defaults={mode:'stick',stickSpeed:1,redirect:false,size:3,gain:1.25,feetGain:1.3,look:false,haptics:true}
+const minimum={gain:.8,feetGain:1}
+const normal=stride().speed
 export const vrOptions={...defaults}
+export const stickMetresPerSecond=()=>Math.min(1.8,normal*vrOptions.stickSpeed)
 export const modeName=(ja=true)=>names[vrOptions.mode][ja?1:0]
 let save
 export function loadWalk(read,write){
  const o=read('vrWalk',{})||{}
  for(const [k,v] of Object.entries(defaults)){
   const ok=k==='mode'?modes.includes(o[k]):k==='size'?sizes.includes(o[k]):
-   k==='gain'?Number.isFinite(o[k])&&o[k]>=.8&&o[k]<=2:typeof o[k]==='boolean'
+   k==='stickSpeed'?Number.isFinite(o[k])&&o[k]>=.5&&o[k]<=2&&Number.isInteger(o[k]*10):
+   minimum[k]?Number.isFinite(o[k])&&o[k]>=minimum[k]&&o[k]<=2:typeof o[k]==='boolean'
   vrOptions[k]=ok?o[k]:v
  }
  save=write
@@ -19,7 +25,9 @@ export function chooseWalk(key){
  const [,k,value]=key.split(':'),o=vrOptions
  if(modes.includes(k))o.mode=k
  else if(k==='size'&&sizes.includes(+value))o.size=+value
- else if(k==='gain'&&Math.abs(+value)===1)o.gain=Math.max(16,Math.min(40,Math.round(o.gain*20)+Number(value)))/20
+ else if(k==='stickSpeed'&&value==='reset')o.stickSpeed=defaults.stickSpeed
+ else if(k==='stickSpeed'&&Math.abs(+value)===1)o.stickSpeed=Math.max(5,Math.min(20,o.stickSpeed*10+Number(value)))/10
+ else if(Object.hasOwn(minimum,k)&&Math.abs(+value)===1)o[k]=Math.max(20*minimum[k],Math.min(40,Math.round(o[k]*20)+Number(value)))/20
  else if(k==='body'||k==='look')o.look=k==='look'
  else if(k==='redirect'||k==='haptics')o[k]=!o[k]
  else return
@@ -30,27 +38,45 @@ export function cycleWalk(ja=true){
  return modeName(ja)
 }
 
-export function walkOptions({D,button}){
- const {mode,size,gain,redirect,look,haptics}=vrOptions
+export function stickSpeedOptions({D,button}){
+ const {stickSpeed}=vrOptions,speed=stickMetresPerSecond().toFixed(2)
+ return '<div class="stickSpeed"><strong>'+D('Stick walking speed (VR)','スティックで歩く速さ（VR）')+'</strong>'+
+  '<div class="flex wrap"><div class="flex">'+
+  button('vrWalk:stickSpeed:-1','−','',stickSpeed<=.5,D('Decrease speed by 0.1×','0.1 倍下げる'))+
+  '<b aria-live="polite">'+stickSpeed.toFixed(1)+'×　'+D(speed+' m/s','秒速 '+speed+' m')+'</b>'+
+  button('vrWalk:stickSpeed:1','+','',stickSpeed>=2,D('Increase speed by 0.1×','0.1 倍上げる'))+'</div>'+
+  button('vrWalk:stickSpeed:reset',D('Reset to default','標準に戻す'),'',stickSpeed===defaults.stickSpeed)+'</div>'+
+  '<small>'+D('Speed at full tilt when rested and carrying nothing. Walking faster uses more oxygen and power.',
+   '休んだ状態で荷物を持たず、左スティックをいっぱいに倒した時の速さです。速く歩くほど酸素と電力を多く使います。')+'</small></div>'
+}
+
+export function walkOptions({D,button,debug=false}){
+ const {mode,size,redirect,look,haptics}=vrOptions
  const option=(key,text,on,disabled=false)=>button('vrWalk:'+key,text,on?'sel':'',disabled)
  const toggle=(key,text,on)=>option(key,text+' · '+(on?D('On','入'):D('Off','切')),on)
- const room=mode==='room',arms=mode==='arms'
+ const room=mode==='room',arms=mode==='arms',feet=mode==='feet'
  const hint=room?D('Every step you take in the room moves you the same distance on the Moon.','部屋で歩いた分だけ、月面でも進みます。'):
   arms?D('Seated or standing, swing your arms alternately as you would when walking.','座ったままでも、立ったままでも、歩くように両腕を交互に振ります。'):
+  feet?D('Hold a trigger and move your hand forward to bring the foot on that side forward. Release to plant your foot and move ahead.','トリガーを押したまま手を前に出すと、同じ側の足が前に出ます。トリガーを離すと足が着き、体が前に進みます。'):
   D('Push the left stick forward to walk where you look.','左スティックを前に倒すと、見ている方向に進みます。')
- let details=''
+ let details=mode==='stick'?stickSpeedOptions({D,button}):''
  if(room){
   details='<div class="flex wrap">'+toggle('redirect',D('Help in small rooms','部屋が狭い時の助け'),redirect)+
    '<small>'+D('Gently turns the view as you walk. Near the edge, stop and turn in place.','歩く間に景色が少しずつ回ります。縁で合図が出たら、止まって振り向きます。')+'</small></div>'+
    (redirect?'<div class="flex wrap"><small>'+D('Room size if no boundary is available','部屋の広さ（境界を読めない時）')+'</small>'+
     sizes.map(n=>option('size:'+n,n+' × '+n+' m',size===n)).join('')+'</div>'+
     '<small>'+D('Enter VR in the centre. To set a new centre, press and hold the left stick for 1 second.','中央に立って VR に入ります。左スティックを 1 秒押し込むと、今いる所が中央になります。')+'</small>':'')
- }else if(arms){
-  details='<div class="flex wrap"><small>'+D('Arm swing strength','腕振りの効き')+'</small>'+
-   option('gain:-1','− 0.05',false,gain<=.8)+'<b>'+gain.toFixed(2)+'×</b>'+option('gain:1','+ 0.05',false,gain>=2)+
-   toggle('haptics',D('Footstep vibration','着地の振動'),haptics)+'</div>'+
-   '<div class="flex wrap"><small>'+D('Move towards','進む向き')+'</small>'+
+ }else if(arms||feet){
+  const key=feet?'feetGain':'gain',gain=vrOptions[key]
+  const label=feet?D('Foot movement scale','足運びの倍率'):D('Arm swing strength','腕振りの効き')
+  details='<div class="flex wrap"><small>'+label+'</small>'+
+   option(key+':-1','− 0.05',false,gain<=minimum[key])+'<b>'+gain.toFixed(2)+'×</b>'+option(key+':1','+ 0.05',false,gain>=2)+
+   toggle('haptics',D('Footstep vibration','着地の振動'),haptics)+'</div>'
+  if(arms)details+='<div class="flex wrap"><small>'+D('Move towards','進む向き')+'</small>'+
    option('body',D('Where your body faces','体の向き'),!look)+option('look',D('Where you look','見ている向き'),look)+'</div>'
+  else details+='<small>'+(debug?
+   D('Squeeze the grip first, then use the left trigger to aim a warp or the right trigger to place a tag. Either trigger works on a board without the grip.','同じ手の握りを押しながら、左トリガーでワープを狙い、右トリガーでタグを付けます。板は握りを押さずに、左右どちらのトリガーでも操作できます。'):
+   D('Keep your hand still and tap the right trigger to inspect or the left to calibrate.','手を動かさずにトリガーを短く押すと、右で点検、左で校正ができます。'))+'</small>'
  }
  return '<div class="vrWalk"><div class="spread wrap"><b>'+D('Walking in VR','VR の歩き方')+'</b><small>'+
   D('Press the left stick in VR to switch.','VR の中では左スティックを押して切り替えます。')+'</small></div>'+
@@ -65,7 +91,19 @@ export function walkGuide(lines,debug=false){
   ja:['左スティックで歩く','部屋の中を歩く','両腕を交互に振る'],
   en:['Left stick to walk','Walk in the room','Swing arms alternately']
  }
+ const step={
+  ja:['足を動かす　トリガーを押したまま手を前へ','同じ側の足が出ます　離すと着地して前進'],
+  en:['Move your feet · Hold a trigger and reach ahead','That foot follows. Release to land and move.']
+ }
+ const controls=debug?{
+  ja:['握り＋左トリガーで狙い、離してワープ','握り＋右トリガーでタグ　板はトリガーだけ','左 X で一覧・中止　右 A 日よけ　右 B 速さ','左で着地の向き　右で旋回・押すと案内'],
+  en:['Left grip + trigger to aim, release to warp','Right grip + trigger to tag · Either trigger on boards','X list or cancel · A visor · B speed','Left stick to face · Right turns, press for help']
+ }:{
+  ja:['短押し　右トリガーで点検・左で校正','左スティックで歩く　左 X で起き上がる','右スティックで旋回・押すと案内','右 A で日よけ　右 B でエアロックへ帰る'],
+  en:['Tap a trigger · Right to inspect, left to calibrate','Left stick to walk · X to get up','Right stick to turn, press for help','A for visor · B to return to the airlock']
+ }
  const make=lang=>Object.fromEntries(modes.map((mode,i)=>{
+  if(mode==='feet')return [mode,[...step[lang],...controls[lang]]]
   const turn=debug?(lang==='ja'?'　右で旋回・押すと案内':' · Right turns, press for help'):''
   return [mode,[first[lang][i]+turn,...lines[lang]]]
  }))
