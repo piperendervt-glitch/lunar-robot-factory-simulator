@@ -140,4 +140,25 @@ function port(){
  close(finalRisk(w,f,base),.17,1e-12)
  close(pickup(f).y,-60.8,1e-9)
 }
+{
+ // The timetable sends the same manifest to the big pad again. A ship that
+ // stands there unfuelled blocks the slot; the flight is counted as missed.
+ const w=port()
+ w.freightRoute={mode:'hold'};w.fieldControl=true
+ assert.equal(book(w,'giant',{feed:2000}),'')
+ w.order.left=2
+ advanceTicks(w,90)
+ assert.equal(w.landers.at(-1).tier,'giant')
+ const id='slab-'+w.terrain.slabs[0].id,plan={kind:'cargo',pad:id,count:2,days:7,delay:0}
+ assert.equal(command(w,'spaceport',['schedule',{...plan,pad:'slab-999'}]),'missing')
+ assert.equal(command(w,'spaceport',['schedule',plan]),'')
+ const t=w.port.timetable.at(-1)
+ assert.deepEqual([t.tier,t.x,t.y,t.items.feed],['giant',0,-75,2000])
+ advanceTicks(w,1)
+ assert.equal(t.missed,1);assert.ok(!w.order,t.last)
+ // Emptied and filled on the Moon it leaves, and its berth is free again.
+ const l=w.landers.at(-1);l.items={};l.fuelled=10379;t.next=w.t
+ advanceTicks(w,1)
+ assert.equal(t.launched,1,t.last);assert.equal(w.order.tier,'giant');assert.equal(w.order.y,-75)
+}
 console.log('PASS 70 giant lander, blast on soil and pad, tank yard, lamps, tower and the way back')
