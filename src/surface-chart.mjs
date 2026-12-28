@@ -107,6 +107,17 @@ function topology(p,color,band,dist){
  return {groups,parts,normal,crease,recess:new Float32Array(recess)}
 }
 
+// Short, uncharted machine parts only need the three convex distances.
+// Use the same crease classification as the unfolded stock. This keeps
+// diagonals of a planar face out of the specular response.
+export function convexDistances(g){
+ if(g.attributes.edgeDist)return
+ const p=g.attributes.position.array
+ const d=new Float32Array(p.length).fill(far)
+ topology(p,g.attributes.color.array,[],d)
+ g.setAttribute('edgeDist',new BufferAttribute(d,3))
+}
+
 // Fill otherwise unused lanes near a fan diagonal with distances to the
 // neighbouring boundary lines. Never extend one through a re-entrant corner.
 function completeFan(faces,rim,uv,dist,crease){

@@ -56,10 +56,11 @@ exercise = r"""async level => {
   // Bracket the hidden frame with two controls. Reject changing pixels
   // from freshly populated terrain, the light meter or moving particles.
   function capture(mask){
-   // Clear temporal history in the photoreal preset with a camera cut.
-   // The marked camera then starts at the same subpixel phase for all
-   // three reads, without blending any of the hidden frame into a control.
-   if(level==='photoreal'){
+   // Both upper presets average pictures on the ride. Clear that
+   // history with a camera cut. The marked camera then starts at the
+   // same subpixel phase for all three reads, without blending any of
+   // the hidden frame into a control.
+   if(level==='photoreal'||level==='high'){
     const camera=u.camera
     const raise=([x,y,z])=>[x,y,z+4]
     u.camera={...camera,eye:raise(camera.eye),target:raise(camera.target)}

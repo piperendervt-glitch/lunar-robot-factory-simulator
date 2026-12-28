@@ -10,7 +10,8 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
   'スペースかトリガーで後席へ　ドラッグ・矢印で視線移動　F で映画の色調を切替　H で操作表示　Esc か B で終了')
  let active=false,mark=1,error='',ride,view,u,warm,entered=false,pending=false,vr=false,drag,notice
  const next=()=>new Promise(requestAnimationFrame)
- let blur=true,filmTone=true,links,preview,first=false
+ let blur=true,filmTone=true,fade=false,links,preview,first=false
+ let outside,started,seconds
  // Share the device's quality but never mutate its colour preference.
  const picture=g=>({...g,filmTone})
  function switchTone(){
@@ -27,6 +28,9 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
    '<div class="row wrap">'+steps.map((x,i)=>button('future:'+(i+1),(i+1)+'　'+x,mark===i+1?'sel':'')).join('')+'</div>'+
    '<div class="row wrap">'+button('future:blur',D('Motion blur · screen only','走行時のぼけ・画面のみ')+' '+(blur?'ON':'OFF'),blur?'sel':'')+
    button('future:filmTone',D('Film colour','映画の色調')+' '+(filmTone?'ON':'OFF'),filmTone?'sel':'')+'</div>'+
+   '<div class="row wrap"><span>'+D('Boarding','乗り方')+'</span>'+
+   button('future:walk',D('Walk to the seat','歩いて席へ移る'),fade?'':'sel')+
+   button('future:boarding',D('Briefly fade to black','一瞬暗くして席へ移る'),fade?'sel':'')+'</div>'+
    '<p>'+help()+'</p><div class="row wrap">'+button('future:flat',D('Enter on this screen','この画面で入る'),'hot',!stage.excursion)+
    button('future:vr',D('Enter in VR · smooth','VR で入る・なめらか優先'),'',!stage.excursion)+'</div>'+
    '<small id="futurePreparing" role="status">'+(stage.excursion?error:D('WebGL 2 is required.','WebGL 2 が必要です。'))+'</small></div>']
@@ -36,28 +40,56 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
   ride=rideState(plan.car,mark)
   u={frame:ride.frame,graphics:picture(smoothRide()),renderScale:100,
    alt:-.075,az:ride.frame.car.yaw-Math.PI/2,helmet:{stable:true,action(k){
-    if(k==='inspect'||k==='visor')ride.sit()
+    if(k==='inspect'||k==='visor')ride.board(fade)
     if(k==='return')stage.endXR()
    }}}
  }
  function stop(){
   active=false
+  view?.display?.clear()
   links?.return();links=preview=null
   warm?.return();warm=null
   notice?.remove();notice=null
+  finishOutside()
   pending=entered=vr=false;drag=null
   hud.hidden=false
   document.getElementById('home').inert=false
+ }
+ function finishOutside(){
+  outside?.remove();outside=null
+  if(u)delete u.cabinPreview
+ }
+ function progress(){
+  const elapsed=Math.floor((performance.now()-started)/1000)
+  if(seconds===elapsed)return
+  seconds=elapsed
+  outside.textContent=D('Preparing the outside view. Depressurization starts when it is ready. Drag to look around.',
+   '外の景色を準備しています。準備が終わると減圧が始まります。ドラッグで見回せます。')+
+   D(' ('+seconds+' seconds elapsed)','（'+seconds+' 秒経過）')
  }
  function exit(){
   if(stage.xr){stage.endXR();return}
   stop();home()
  }
- function* prepare(){
-  while(!(view=stage.excursion(true,u.graphics)))yield
-  const desktop=picture(settings())
+ function* prepare(flat){
+  // Let the card paint and dispatch its first input before committing
+  // to one of two expensive programs for the same metal and suit.
+  if(!flat&&!pending){yield;yield}
+  const desktop=flat||picture(settings())
+  // A saved photoreal preset already identifies the metal and suit
+  // variants. Start those links while building the site. No change to
+  // the headset preset or to the graphics used for the actual frames.
+  const initial=(flat||desktop.level==='photoreal')?desktop:u.graphics
+  while(!(view=stage.excursion(true,initial,true)))yield
   view.preload(desktop)
-  yield* view.prepare(u,desktop,()=>{first=true})
+  // Work shared by both views can be resumed after an early choice.
+  // Do it ahead of the optional headset preview on an idle card.
+  if(!flat&&!pending&&view.prepareLighting)yield* view.prepareLighting()
+  if(flat){
+   const screen={...u,graphics:flat,renderScale:flat.scale,blur,cabinPreview:true}
+   delete screen.helmet
+   yield* view.prepare(screen,flat,()=>{u.cabinPreview=first=true})
+  }else yield* view.prepare(u,desktop,()=>{first=true})
   first=true
  }
  async function action(k){
@@ -69,8 +101,9 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
    return
   }
   if(entered||pending)return
-  if(k==='blur'||k==='filmTone'){
+  if(k==='boarding'||k==='walk'||k==='blur'||k==='filmTone'){
    if(k==='blur')blur=!blur
+   else if(k==='boarding'||k==='walk')fade=k==='boarding'
    else switchTone()
    dialog('future');return
   }
@@ -79,6 +112,7 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
    dialog('future');return
   }
   const request=u
+  let flat
   pending=true
   try{
    vr=k==='vr'
@@ -87,6 +121,15 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
    // start. The iterator can resume where the card left it, including
    // partially submitted programs. Never advance the ride while loading.
    else if(!first&&warm){
+    // A second set of exterior programs for the smooth preview can
+    // starve the requested desktop links on a cold cache. Stop that
+    // queue while the card is still visible. Preserve a ready cab.
+    const desktop=picture(settings())
+    if(desktop.density>=2){
+     flat=desktop
+     warm.return()
+     warm=prepare(flat)
+    }
     const status=document.getElementById('futurePreparing')
     const start=performance.now()
     let elapsed=-1
@@ -94,7 +137,7 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
      const seconds=Math.floor((performance.now()-start)/1000)
      if(status&&elapsed!==seconds){
       elapsed=seconds
-      status.textContent=D('Preparing the view','見学の準備中')+'… '+seconds+' s'
+      status.textContent=D('Preparing the view ('+seconds+' seconds elapsed)','見学の準備中（'+seconds+' 秒経過）')
      }
      // Pack short irradiance slices into one animation frame, but
      // don't busy-wait on an asynchronous shader link.
@@ -110,19 +153,29 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
     if(u!==request)return
    }
    if(!active){if(vr)stage.endXR();return}
-   warm?.return();warm=null
+   if(!u.cabinPreview){warm?.return();warm=null}
    view=stage.excursion()
    if(!vr){
-    preview=u.graphics
+    preview=flat?null:u.graphics
     u.blur=blur
-    u.graphics=picture(settings())
+    u.graphics=flat||picture(settings())
     u.renderScale=u.graphics.scale
     delete u.helmet
-    view.preload(u.graphics)
-    if(u.graphics.density>=2)links=view.screenPrograms(u)
+    if(!flat){
+     view.preload(u.graphics)
+     if(u.graphics.density>=2)links=view.screenPrograms(u)
+    }
    }
    entered=true
    dialog('');hud.hidden=true
+   if(u.cabinPreview||links&&mark===1){
+    outside=document.createElement('output')
+    outside.className='rideHelp'
+    outside.style.top='4%';outside.style.bottom='auto'
+    document.body.append(outside)
+    started=performance.now();seconds=-1
+    progress()
+   }
    if(!vr)screen(0)
   }catch(e){
    error=D('Could not enter. Check the headset and try again.','開始できません。ヘッドセットの接続を確かめてください。')
@@ -138,15 +191,43 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
   if(__QA__&&u.manual&&!u.freeze)u.manual=false
   view.draw(links?{...u,graphics:preview}:u,dt)
  }
+ function present(dt){
+  if(!entered||vr||u.manual||u.freeze)return false
+  screen(dt)
+  return true
+ }
  function tick(dt){
   if(!entered){
    if(!pending&&warm&&warm.next().done)warm=null
    return
   }
   if(vr&&!stage.xr)return exit()
-  if(__QA__&&u.freeze)return
+  if(__QA__&&u.freeze){view.display?.clear();return}
   dt=Math.min(dt,.25)
-  ride.advance(dt);screen(dt)
+  if(outside){
+   // The headset preview can already be warm when the visitor chooses
+   // the desktop. Keep the same time hold while the latter links.
+   if(links){
+    progress()
+    screen(dt)
+    if(!links)finishOutside()
+    return
+   }
+   if(!u.manual&&warm&&!warm.next().done){
+    // A closed door hides everything still linking. Look controls and
+    // the boarding request stay live, but the door clock must wait.
+    progress();screen(dt);return
+   }
+   warm?.return();warm=null
+   finishOutside()
+  }
+  ride.advance(dt)
+  if(!vr&&!links&&!u.manual&&u.graphics.level==='photoreal'&&view.display){
+   view.display.submit(dt,present)
+  }else{
+   view.display?.clear()
+   screen(dt)
+  }
  }
  function look(dx,dy){
   u.az-=dx;u.alt=Math.max(-1.51,Math.min(1.51,u.alt-dy))
@@ -160,7 +241,7 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
    return
   }
   if(vr)return
-  if(e.code==='Space'||e.code==='Enter')ride.sit()
+  if(e.code==='Space'||e.code==='Enter')ride.board(fade)
   else if(e.code==='KeyH'){
    if(notice){notice.remove();notice=null}
    else{
@@ -182,6 +263,8 @@ export function excursionDesk({D,button},stage,hud,dialog,home,settings){
   get view(){return __QA__?view:null},get u(){return __QA__?u:null},get ready(){return !!view&&!warm},
   ...(__QA__?{
    plan,futureGround,rideAt,
+   // Revisit old time codes relative to the original departure cue.
+   departure(){ride.sit()},
    distance(s){
     ride=rideState(plan.car,1)
     ride.advance(9)

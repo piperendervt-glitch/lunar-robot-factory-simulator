@@ -64,18 +64,19 @@ const lux=(x,y,z,c,hall=false)=>{
  const i=19+x/2+width*((hall?129:47)+y/2+height*z/2)
  return T.DataUtils.fromHalfFloat(data[4*i+c])*136000/SENSOR
 }
+// The end prisms now take one cell out of each linear diffuser.
 // No upward beam aims straight down the aisle. At the end wall
 // and its crown even a surface facing down sees the lit floor.
-near(lux(0,48,16,2*width+1,true),154.00,.1)
-near(lux(0,42,24,2*width+2,true),477.99,.1)
-near(lux(0,24,18,1),282.23,.5)
-near(lux(10,60,12,1),103.15,.2)
+near(lux(0,48,16,2*width+1,true),153.31,.1)
+near(lux(0,42,24,2*width+2,true),476.95,.1)
+near(lux(0,24,18,1),281.53,.5)
+near(lux(10,60,12,1),102.03,.2)
 // Vertical front faces and columns. At (10,88) the portal hides
-// about 199 of the 317 incident lux at floor level.
+// about 196 of the 313 incident lux at floor level.
 near(lux(10,88,4,1),102.12,.2)
 near(lux(10,88,10,1),494.93,.5)
-near(lux(10,88,0,2),317,1)
-near(lux(10,88,0,3),199,1)
+near(lux(10,88,0,2),313,1)
+near(lux(10,88,0,3),196,1)
 // Two metres out on the inspection deck. The image source is twice
 // the visor height above the port. Check the ray fits inside the sheet.
 const z=1.865,virtual=z+2*visor.rise

@@ -2,16 +2,26 @@
 // Subsequent requests update only immutable heights and gradients.
 // The view retains the wheel contacts and the pressure history.
 import {Mesh} from 'three'
-import {futureGround} from './future-plan.mjs'
+import {futureGround,plan} from './future-plan.mjs'
+import {lunarSky} from './future-sky.mjs'
+import {highlandAtlas} from './future-highlands.mjs'
 import {terrainMesh} from './ground-grid.mjs'
 import {terrainSurvey,distantRelief} from './winter-relief.mjs'
 import {integrateRooms} from './future-room-grid.mjs'
+import {opticalBeds} from './future-beds.mjs'
+import {stoneSurvey} from './future-stone-worker.mjs'
 
 const sphere=s=>[s.center.x,s.center.y,s.center.z,s.radius]
 export function surveyWorker(worker){
  const {mesh,xy}=terrainMesh(true),land=new Mesh(mesh)
  const survey=terrainSurvey(mesh,xy,futureGround),hills=distantRelief(land,futureGround)
- worker.onmessage=({data:{x,y,rooms,spare}})=>{
+ worker.onmessage=({data:{x,y,beds,rooms,spare}})=>{
+  if(beds){
+   const strip=opticalBeds()
+   strip.hills=highlandAtlas(lunarSky(plan.utc),futureGround)
+   worker.postMessage({beds:strip},[strip.data.buffer,strip.cover.buffer,strip.hills.buffer])
+   return
+  }
   if(rooms){
    const job=integrateRooms(rooms)
    let step
@@ -46,4 +56,7 @@ function send(worker,result,far,spare){
  }
  worker.postMessage(packet,transfer)
 }
-if(typeof self!=='undefined')surveyWorker(self)
+if(typeof self!=='undefined'){
+ if(self.name==='tour-gravel')self.onmessage=stoneSurvey((packet,buffers)=>self.postMessage(packet,buffers))
+ else surveyWorker(self)
+}

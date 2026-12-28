@@ -11,6 +11,7 @@ import {solarBox} from './future-batches.mjs'
 const plate='999895',iron='47494b',steel='989491',sill='a3acb8',orange='875035'
 const both=[-1,1]
 import {shedWatts,efficiency} from './future-task-lights.mjs'
+import {ladderBay} from './future-service-detail.mjs'
 // Five broad cos² diffusers on the projecting beam. Aim their optical
 // axes into the shed, between the working face and the end panels.
 export const hangarLamp={step:4.43,y:-6.2,z:13.42,slope:.8,width:3.24,length:1.15,flux:shedWatts*efficiency/1000,areaTerm:.75}
@@ -153,6 +154,7 @@ function section(q,lit){
   for(const s of both){
    B(s*(k+1),.4,10.04,2,11.5,24.83,plate)
    B(s*(k+1.23),-5.65,10.04,1.69,1.03,22.15,steel)
+   group([s*(k+1.23),-6.21,.09],0,()=>ladderBay(1.88,14.7,true,s<0))
    B(s*(k-.27),-1.25,7.61,.48,8.3,15.15,iron)
    B(s*(w/2-1.31),5.98,7.6,2.61,9,15.3,iron)
    for(const j of [2.43,5.32,8.64])B(s*(k+1.78),-6.2,j,.6,.27,.89,orange)

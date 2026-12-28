@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {DataUtils} from 'three'
 import {workLightVolume,worksLamps,hallLamps,workBeam} from '../src/future-room-light.mjs'
 import {hangarLamp} from '../src/future-hangars.mjs'
+import {roomBeams} from '../src/future-task-lights.mjs'
 import {SENSOR} from '../src/exposure.mjs'
 
 for(const [lamps,count,kW] of [[worksLamps,294,44.28],[hallLamps,98,22.288]]){
@@ -23,7 +24,7 @@ const near=(a,b,e=.5)=>assert.ok(Math.abs(a-b)<e,a+' / '+b)
 // incident value in blue and the shadowed direct component in alpha.
 function direct(x,y,lamps,z=0,ny=0,nz=1){
  let E=0
- for(const [u,v,h,a,b,c,k,n] of lamps){
+ for(const [u,v,h,a,b,c,k,n] of lamps.flatMap(roomBeams)){
   const r=Math.hypot(x-u,y-v,z-h)
   if(r>=34)continue
   const cosine=((x-u)*a+(y-v)*b+(z-h)*c)/(r*Math.hypot(a,b,c))
@@ -32,19 +33,21 @@ function direct(x,y,lamps,z=0,ny=0,nz=1){
  }
  return E
 }
-for(const [x,y,expected,net,hall] of [[0,84,627.004,628],[20,84,407.899,418],
- [0,76,815.163,10],[0,40,442.743,449],[0,-80,266.551,272],
- [0,0,553.672,731,true],[0,-46,484.174,490,true]]){
+// One cell in each 32-cell optic feeds the end window. Recompute both
+// direct and once-returned light with the split loading-lane prism.
+for(const [x,y,expected,net,hall] of [[0,84,615.705,616],[20,84,399.599,410],
+ [0,76,803.073,10],[0,40,429.029,435],[0,-80,258.333,264],
+ [0,0,541.813,719,true],[0,-46,474.351,480,true]]){
  const E=direct(x,y,hall?hallLamps:worksLamps)
  near(E,expected,.001)
  const returned=lux(x,y,0,2,hall)-E
- if(hall)near(returned,y===0?177.49:5.58,.35)
+ if(hall)near(returned,y===0?177.59:5.36,.35)
  else assert.ok(returned>0&&returned<16)
  near(lux(x,y,0,2,hall)-lux(x,y,0,3,hall),net,1)
 }
 // 0.8 m work plane between the floor and 2 m grid layers.
-for(const [x,y,expected,hall] of [[0,84,647],[20,84,436],[20,60,400],[0,40,461],
- [0,0,716,true],[0,-46,508,true],[4,-34,592,true]]){
+for(const [x,y,expected,hall] of [[0,84,635],[20,84,428],[20,60,388],[0,40,447],
+ [0,0,705,true],[0,-46,498,true],[4,-34,580,true]]){
  const upward=z=>lux(x,y,z,2,hall)-lux(x,y,z,3,hall)
  const E=.6*upward(0)+.4*upward(2)
  near(E,expected,1)
@@ -63,8 +66,8 @@ for(const [w,a,p] of [[60,.96,.93],[160,1.13,.65],[240,.913,.65]]){
 }
 // The front of the machine, far wall and soffit seen from the stop.
 // Compare the independent beam integral and the grid with one return.
-for(const [y,z,down,beam,total] of [[-42,2,false,321.431,389],[-40,4,false,382.112,429],
- [-38,8,false,415.233,452],[50,8,false,321.740,390],[0,28,true,564.044,660]]){
+for(const [y,z,down,beam,total] of [[-42,2,false,319.428,385],[-40,4,false,380.998,426],
+ [-38,8,false,415.025,451],[50,8,false,321.598,389],[0,28,true,564.044,659]]){
  near(direct(0,y,hallLamps,z,down?0:-1,down?-1:0),beam,.001)
  near(lux(0,y,z,2*width+(down?2:1),true),total,1)
 }

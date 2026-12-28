@@ -5,9 +5,10 @@ import {pack} from '../src/assemblies.mjs'
 import {car,carSpec} from '../src/future-car.mjs'
 import {suitModel} from '../src/suit-model.mjs'
 import {fixtureLight} from '../src/future-visor.mjs'
-import {plan,rideAt,futureGround} from '../src/future-plan.mjs'
-import {rideState,traffic,rideDuration,grain} from '../src/future-ride.mjs'
+import {plan,rideAt} from '../src/future-plan.mjs'
+import {rideState,traffic,rideDuration} from '../src/future-ride.mjs'
 import {curtain,distantDiggers} from '../src/future-traffic.mjs'
+import {drawBudget} from '../src/future-grain-launch.mjs'
 import {suspension,contactHeight} from '../src/future-suspension.mjs'
 import {updateTracks,roadDust} from '../src/future-tracks.mjs'
 import {terrainState} from '../src/terrain.mjs'
@@ -169,30 +170,25 @@ for(const q of column){
  }
 }
 const dust=curtain({x:1,y:0,z:0})
-const {position:source,launch,expiry}=dust.root.geometry.attributes
+// Only the clock and optical parameters may change on a seek. The
+// former CPU packet ring has been replaced by a static GPU draw.
+const source=dust.root.geometry.attributes.position
+const {now,grainHand}=dust.root.material.uniforms
 for(const t of [134,rideDuration(),134]){
  dust.update(t)
- const found=new Set()
- let low=0,total=0
- for(let i=0;i<expiry.count;i++){
-  const flight=expiry.getX(i)
-  if(flight<0)continue
-  const up=launch.getZ(i)
-  total++
-  if(up<4){
-   // At lunar gravity the low band peaks below half a metre.
-   assert.ok(up*up/(2*1.624)<.48)
-   low++
-  }
-  if(Number.isInteger(up))found.add(up)
-  assert.ok(up>0&&up<=6&&flight>0&&flight<8.1)
-  const x=source.getX(i)+launch.getX(i)*flight
-  const y=source.getY(i)+launch.getY(i)*flight
-  near(source.getZ(i)+grain(up,flight),futureGround(x,y),.003)
- }
- for(const v of [4,5,6])assert.ok(found.has(v))
- assert.ok(low>.8*total)
+ assert.equal(now.value,t)
+ assert.equal(source.version,0)
+ assert.equal(dust.root.geometry.index,null)
+ assert.equal(dust.root.geometry.drawRange.count,source.count)
+ assert.equal(source.count,drawBudget(3))
+ assert.ok(now.value>0&&dust.root.material.uniforms.grainSlots.value<=1000000)
 }
+dust.stopAt({x:1,y:2,z:3},.079)
+assert.deepEqual(grainHand.value.toArray(),[1,2,3,.079])
+dust.stopAt()
+assert.equal(grainHand.value.w,0)
+dust.update(rideDuration()+4)
+assert.equal(dust.root.geometry.drawRange.count,0)
 {
  const group=new T.Group(),batch=distantDiggers(group,3)
  const parts=[0,1,2].map(i=>{

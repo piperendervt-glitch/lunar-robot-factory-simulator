@@ -6,9 +6,17 @@ import {both,beam,cable,wheel as tyre,steel,rim,alloy,dark,seal,foil,cloth,safet
 import {drivingFit,soilSuit,suitModel} from './suit-model.mjs'
 import {wearer} from './suit-optics.mjs'
 import {cabinMirror,fixtureLight} from './future-visor.mjs'
+import {carDepth} from './future-car-depth.mjs'
 import {MOON,wheel,clamp} from './physics.mjs'
 import {weatherVertices} from './weather-vertices.mjs'
 import {access} from './future-vehicle-visibility.mjs'
+import {attachCharts,convexDistances} from './surface-chart.mjs'
+import {fascia,headrest,switchgear,upholstery,printKeys} from './future-cabin.mjs'
+import {printUV} from './future-polish.mjs'
+import {panelStock} from './future-panel-stock.mjs'
+import {seatedRig,seatShadow} from './future-rider-rig.mjs'
+import {indexRiderMotion} from './future-motion.mjs'
+import {soilReceiver} from './future-deposit.mjs'
 
 const pi=Math.PI,graphite='242d38',pad='737674',paint=['d4d6d6',white,'e0dfdb']
 const ivory='bdb8ab',copper='9d6233',liner='705239',web='74746f',strap='565754',gold='e8aa42'
@@ -18,14 +26,16 @@ const canvas='c6bfae',binding='414443',bend='bdb8aa'
 // shop's global stock codes and the crew's materials unchanged.
 const finishes=new Map()
 const key=(r,g,b)=>(Math.round(255*r)<<16)|(Math.round(255*g)<<8)|Math.round(255*b)
-for(const [hex,id,metal,rough] of [
+const linear=hex=>hex.match(/../g).map(q=>(parseInt(q,16)/255)**2.17)
+for(const [hex,id,metal,rough,pigment] of [
  [copper,17,.57,.335],[liner,17,.21,.68],
  [cover,18,.89,.41],[boss,18,.82,.54],
  [web,19,0,.85],[strap,19,0,.8],[binding,19,0,.82],[pad,10,0,.77],[canvas,10,0,.78],
- [ivory,21,.08,.49],[bend,21,.08,.49],[zinc,22,.78,.53],[grate,23,.72,.6],[weld,23,.36,.59]
+ [ivory,21,.08,.49],[bend,21,.08,.49],[zinc,22,.78,.53],[grate,23,.72,.6],[weld,23,.36,.59],
+ [fascia,25,1,.52,edge],[headrest,26,0,.77,pad],
+ [printKeys[0],6,0,.54,white],[printKeys[1],6,0,.54,white],[printKeys[2],7,0,.64,seal]
 ]){
- const channels=hex.match(/../g).map(q=>(parseInt(q,16)/255)**2.17)
- finishes.set(key(...channels),{hex,id,metal,rough})
+ finishes.set(key(...linear(hex)),{hex,id,metal,rough,rgb:pigment&&linear(pigment),row:printKeys.indexOf(hex)})
 }
 const radius=.55,tread=.4,mass=1500
 // Stagger the driver towards the port rail, leaving the fixed rear eye
@@ -106,12 +116,15 @@ function roundSkin(g,stock){
  }
 }
 
-function exposure(g,radius,service){
+function exposure(g,radius,service,cabin=false){
  const {position:p,finish,dust,color,surf,normal,visibility}=g.attributes
+ const labels=[]
  for(let i=0;i<p.count;i++){
   const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
   const tint=finishes.get(key(color.getX(i),color.getY(i),color.getZ(i)))
   if(tint){
+   if(tint.row>=0)labels.push(i,tint.row)
+   if(tint.rgb)color.setXYZ(i,...tint.rgb)
    surf.setXY(i,tint.metal,tint.rough)
    finish.setX(i,(finish.getX(i)&~31)|tint.id)
   }
@@ -168,8 +181,19 @@ function exposure(g,radius,service){
   }
   dust.setX(i,clamp(deposit)*service)
   finish.setY(i,Math.round(255*service*clamp(polish)))
+  // Only the occupied frame gets the close finish. Reserve the last
+  // 32 stock codes, keeping the five substrate bits for the chart,
+  // exposure and deposit passes. polishedEdges decodes them at upload.
+  if(cabin)finish.setX(i,224|(finish.getX(i)&31))
  }
  dust.needsUpdate=finish.needsUpdate=true
+ if(labels.length){
+  // Manufacture finalises the convex distances when it unwraps the
+  // body. Finish that step before registering the printed faces.
+  attachCharts(g)
+  convexDistances(g)
+  for(let i=0;i<labels.length;i+=2)printUV(g.attributes.edgeDist,labels[i],i/2%6,labels[i+1])
+ }
  weatherVertices(g,'heavy',null)
  // Shared weatherVertices caps vertical receivers for settling from
  // above. Wheel spray and boots also reach vertical and underside faces.
@@ -336,7 +360,8 @@ function seat(fine,low){
  for(let j=0;j<5;j++)B(-.528,0,.574+j*.1266,.009,.565,.062,j===0?strap:web)
  if(fine){
   cushion()
-  B(-.55,0,1.097,.083,.444,.106,pad,.028,.018)
+  B(-.55,0,1.097,.083,.444,.106,headrest,.028,.018)
+  upholstery()
   for(const y of both)R([-.539,.234*y,1.147],[-.525,.234*y,1.059],.02,steel,8)
  }
 }
@@ -351,21 +376,25 @@ function gripsFor(rider){
   }}
  })
 }
-function controls(grips,fine){
- for(const {s,grip} of grips){
-  // The glove is cut around a 50 mm handgrip. A guard under the little
-  // finger connects to two swept spokes. Thumb switches face inwards.
-  R(grip(-.089),grip(.084),.025,seal,16)
-  for(const t of both)R(grip(.068*t),grip(.084*t),.033,t>0?safety:edge,16)
-  R(grip(.084),grip(.091),.027,dark,12)
-  R(grip(.091),grip(.098),.015,s>0?'de511b':'377c94',12)
-  const shoe=grip(-.084),knee=[.583,-.193*s,.664]
-  R(shoe,knee,.017,edge)
+const clevis=s=>[.583,-.193*s,.664]
+function lever({s,grip},fine){
+ // The glove is cut around a 50 mm handgrip. A guard under the little
+ // finger connects to two swept spokes. Thumb switches face inwards.
+ R(grip(-.089),grip(.084),.025,seal,16)
+ for(const t of both)R(grip(.068*t),grip(.084*t),.033,t>0?safety:edge,16)
+ R(grip(.084),grip(.091),.027,dark,12)
+ R(grip(.091),grip(.098),.015,s>0?'de511b':'377c94',12)
+ R(grip(-.084),clevis(s),.017,edge)
+ if(fine)R(grip(-.081),grip(-.078),.034,safety,14)
+}
+function controls(grips,fine,driver){
+ for(const handle of grips){
+  const knee=clevis(handle.s)
+  if(!driver||handle.s<0)lever(handle,fine)
   R(knee,[.641,0,.718],.019,alloy)
   R([knee[0]-.018,knee[1],knee[2]],[knee[0]+.021,knee[1],knee[2]],.024,dark)
   if(fine){
    R([knee[0]-.021,knee[1],knee[2]],[knee[0]-.014,knee[1],knee[2]],.012,rim,6)
-   R(grip(-.081),grip(-.078),.034,safety,14)
   }
  }
  along([1.254-stations[0][0],.485-stations[0][1],.584],[.602,0,.746],h=>{
@@ -559,7 +588,7 @@ function rail(x,d,h,fine){
  R([x,.904*d,1.149],[x,.734*d,.641],.022,ivory)
 }
 
-function body(spec,grips,fine,holds){
+function body(spec,grips,fine,holds,driver){
  B(0,0,.487,3.988,1.32,.21,dark,.068)
  for(const d of both){
   const y=.717*d
@@ -607,7 +636,7 @@ function body(spec,grips,fine,holds){
  spec.seats.forEach(([x,y,z],i)=>group([x-drivingFit.eye[0],y,z-drivingFit.eye[1]],0,()=>{
   if(i===2)B(0,0,-.135,.43,.43,.27,edge,.022)
   seat(fine,i===2)
-  if(!i)controls(grips,fine)
+  if(!i)controls(grips,fine,driver)
   // The aft passenger steadies both hands on the ends of the saddle
   // rails. The support meets the grip below the little finger.
   if(i===3&&holds)for(const {s,grip} of holds){
@@ -616,7 +645,8 @@ function body(spec,grips,fine,holds){
   }
  }))
  // Central backbone for the steering drive and instrument binnacle.
- B(1.183,0,1.052,.089,1.528,.51,edge,.027)
+ B(1.183,0,1.052,.089,1.528,.51,fascia,.027)
+ if(fine)switchgear()
  B(1.186,0,1.277,.198,1.629,.107,graphite,.052,.014)
  for(const s of both){
   R([1.183,.709*s,.77],[1.245,.709*s,1.326],.047,steel)
@@ -646,7 +676,7 @@ function poseLinks(points,position,normal,base,n0,x,y,a,dh){
 }
 
 let handles,handrails
-export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine){
+export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine,lead=false){
  const root=new T.Group()
  const riders=[]
  const pilot=driver||!handles?suitModel({driving:true,far:!driver||!fine}):null
@@ -675,12 +705,39 @@ export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine){
   riders.push([guest,1])
   root.add(guest)
  }
- const frame=kit.mesh(()=>body(spec,handles,fine,passenger&&handrails),fine)
- if(fine)roundSkin(frame.geometry,[canvas,bend,pad])
+ const frame=kit.mesh(()=>body(spec,handles,fine,passenger&&handrails,driver),fine)
+ if(fine)roundSkin(frame.geometry,[canvas,bend,pad,headrest])
  access(frame.geometry,'car','body',stations)
  const service=driver?.95:.68
- exposure(frame.geometry,0,service)
+ exposure(frame.geometry,0,service,driver&&fine&&!lead)
+ if(driver)convexDistances(frame.geometry)
+ if(lead){
+  // The chart cache also holds a weak reference to the first full
+  // chassis. Keep it clean if the lead car is inspected first.
+  const stock=frame.geometry
+  if(stock.attributes.chart){
+   frame.geometry=new T.BufferGeometry()
+   frame.geometry.attributes={...stock.attributes,edgeDist:stock.attributes.edgeDist.clone()}
+   frame.geometry.userData=stock.userData
+  }
+  panelStock(frame.geometry,'tool')
+ }
  root.add(frame)
+ // Keep the original geometry and coating in carriage coordinates.
+ // The right-hand link turns about its clevis, the column stays fixed.
+ let stick
+ if(driver){
+  const seat=[...stations[0],floor[0]]
+  stick=kit.mesh(()=>group(seat,0,()=>lever(handles[1],fine)),fine)
+  access(stick.geometry,'car','lever',stations)
+  exposure(stick.geometry,0,service)
+  stick.name='steering lever'
+  stick.userData.cabSpoke=new T.Vector3(...handles[1].grip(-.084)).sub(new T.Vector3(...clevis(1)))
+  stick.position.set(...clevis(1)).add(new T.Vector3(...seat))
+  stick.geometry.translate(-stick.position.x,-stick.position.y,-stick.position.z)
+  frame.add(stick)
+ }
+ const pose=riders.map(([rider],i)=>seatedRig(rider,i===0?stick:null))
  // Only the outboard bearings and guards move the full wheel travel.
  // Leave the inboard pivots on the sprung frame. The short damper rods
  // and lower links interpolate between their actual attachment points.
@@ -688,6 +745,9 @@ export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine){
  if(fine)roundSkin(links.geometry,[copper])
  access(links.geometry,'car','links',stations)
  exposure(links.geometry,0,service)
+ if(driver)convexDistances(links.geometry)
+ const rack=driver&&soilReceiver(frame.geometry,false)
+ const guards=driver&&soilReceiver(links.geometry,true)
  root.add(links)
  const {position,normal}=links.geometry.attributes
  const base=position.array.slice(),n0=normal.array.slice()
@@ -709,15 +769,25 @@ export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine){
  const hubs=spec.wheels.map(([x,y,z])=>{
   const fork=new T.Group(),spin=wheel.clone()
   fork.position.set(x,y,z)
+  spin.userData.rollingRadius=spec.radius
   spin.rotation.order='YXZ'
   spin.rotation.x=-Math.sign(y)*pi/2
   fork.add(spin)
   root.add(fork)
   return {fork,spin,x,y,z,travel:0,steer:0}
  })
- return {root,cabin:driver&&passenger?cabinMirror(riders):undefined,roll(metres,steer=0,p){
+ const moving=[...riders.map(([rider])=>rider),...hubs.map(h=>h.spin)]
+ if(stick)moving.push(stick)
+ return {root,moving,cabin:driver&&passenger?cabinMirror(riders):undefined,roll(metres,steer=0,p){
   const attitude=lean(p)
-  for(const [rider,factor] of riders)rider.rotation.set(attitude.roll*factor,-attitude.pitch*factor,-pi/2,'YXZ')
+  if(driver&&p){
+   const distance=kit.terrain?.userData.arrivals?.update(metres,p)
+   if(distance!=null){rack(distance);guards(distance)}
+  }
+  for(const [i,[rider,factor]] of riders.entries()){
+   rider.rotation.set(attitude.roll*factor,-attitude.pitch*factor,-pi/2,'YXZ')
+   pose[i](p?.crew?.[i])
+  }
   let dirty=false
   for(const [idx,h] of hubs.entries()){
    const {fork,spin,x,y,z}=h
@@ -735,14 +805,18 @@ export function car(spec,kit,driver=true,fine=driver,passenger=driver&&fine){
 
 // Entering via the headset should never wait for the close-up seams,
 // optics and fittings. Both versions use the same seat and axle poses.
-export function tourCar(spec,kit){
- const root=new T.Group(),light=car(spec,kit,true,false,true)
+export function tourCar(spec,kit,lead=false){
+ const root=new T.Group(),light=car(spec,kit,true,false,true,lead)
  root.add(light.root)
  let full,active
  function closeUp(){
   if(full)return full
-  full=car(spec,kit,true,true,true)
-  full.root.traverse(fixtureLight)
+  full=car(spec,kit,true,true,true,lead)
+  if(!lead)carDepth(root,full.root)
+  full.root.traverse(o=>{
+   fixtureLight(o)
+   if(o.material?.userData?.optical)kit.install?.(o.material)
+  })
   root.add(full.root)
   // Use the smaller cut of the same seated pose in both shadow maps.
   // Only the depth pass needs the outline, the eye still gets every
@@ -750,15 +824,10 @@ export function tourCar(spec,kit){
   for(const name of ['EVA','passenger']){
    const suit=full.root.getObjectByName(name).children[0]
    const source=light.root.getObjectByName(name).children[0].geometry
-   const geometry=new T.BufferGeometry()
-   geometry.setAttribute('position',source.attributes.position)
-   geometry.setDrawRange(0,0)
-   const proxy=new T.Mesh(geometry,new T.MeshBasicMaterial())
-   proxy.onBeforeShadow=()=>geometry.setDrawRange(0,Infinity)
-   proxy.onAfterShadow=()=>geometry.setDrawRange(0,0)
-   suit.castShadow=false
-   proxy.castShadow=true
-   suit.add(proxy)
+   seatShadow(suit,source)
+   // Build the motion index with the initial cabin, never when a
+   // different tender first approaches the detailed range on the road.
+   if(!lead)indexRiderMotion(suit.geometry)
   }
   return full
  }
@@ -767,7 +836,10 @@ export function tourCar(spec,kit){
   active=g.density>=2&&d<(full&&active===full?13:11)?closeUp():light
   light.root.visible=active===light
   if(full)full.root.visible=active===full
-  root.visible=d<480
+  // The lead vehicle can be inspected from a fixed camera of its own.
+  // Retain its original distant silhouette everywhere along the route.
+  root.visible=lead||d<480
  }
- return {root,select,roll:(...args)=>active.roll(...args),cabin:(...args)=>active.cabin(...args)}
+ return {root,select,get moving(){return active.moving},
+  roll:(...args)=>active.roll(...args),cabin:(...args)=>active.cabin(...args)}
 }

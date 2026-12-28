@@ -1,10 +1,66 @@
-import {Matrix4,VSMShadowMap} from 'three'
+import {Matrix4,Vector3,VSMShadowMap} from 'three'
+import {sunLayers} from './future-sun-cache.mjs'
+import {photoFlag} from './photo-light.mjs'
+
+// Follow the projection actually installed by solarMaps. An ordinary
+// single-row projection, including the headset preview, keeps the
+// general filter. Each tour material owns its own program cache key.
+export function tourShadowMaterials(far){
+ const receivers=new Set()
+ let paired=false
+ function add(m){
+  if(!m?.isMeshStandardMaterial||receivers.has(m))return
+  receivers.add(m)
+  photoFlag(m,'TOUR_PAIRED_SUN',paired)
+ }
+ function sync(){
+  const now=far.castShadow&&far.shadow.rowOffset>0
+  if(now===paired)return
+  paired=now
+  for(const m of receivers)photoFlag(m,'TOUR_PAIRED_SUN',paired)
+ }
+ return {add,sync}
+}
+
+// Snap the *cropped* window, including the altitude offset of the distant
+// map. A translation parallel to the beam should not change the depth
+// quantisation. The reference is fixed at the middle of the survey.
+const right=new Vector3(),up=new Vector3()
+export function anchorSun(light,beam,reference){
+ const {camera:c,mapSize:size}=light.shadow,p=light.target.position
+ right.set(-beam.y,beam.x,0).normalize()
+ up.crossVectors(beam,right)
+ const column=(c.right-c.left)/size.x,row=(c.top-c.bottom)/size.y
+ const u=(c.left+c.right)/2,v=(c.top+c.bottom)/2
+ // Recentre in groups of whole texels. Small frame-to-frame camera
+ // moves then preserve the actual projection matrix as well as its
+ // lattice. Keep the close crop within 25 cm of the desired strip.
+ const group=(c.right-c.left===32)?size.x/64:32
+ const step=group*column
+ const x=Math.round((right.dot(p)+u)/step)*step
+ const stride=group*row
+ const y=Math.round((up.dot(p)+v)/stride)*stride
+ const range=(c.far-c.near)/2
+ const origin=beam.dot(reference),d=beam.dot(p)-origin
+ // A remote inspection camera can leave the surveyed road entirely.
+ const depth=origin+(Math.abs(d)<.8*range?0:Math.round(d/range)*range)
+ c.left=-column*size.x/2;c.right=-c.left
+ c.bottom=-row*size.y/2;c.top=-c.bottom
+ c.updateProjectionMatrix()
+ if(light.shadow.rowOffset){
+  // Orthographic shear: one half-column from one row to the next.
+  c.projectionMatrix.elements[4]=light.shadow.rowOffset*c.projectionMatrix.elements[5]
+  c.projectionMatrixInverse.copy(c.projectionMatrix).invert()
+ }
+ p.copy(right).multiplyScalar(x).addScaledVector(up,y).addScaledVector(beam,depth)
+ light.position.copy(p).addScaledVector(beam,range+c.near)
+}
 
 // The two windows can have different moving casters. A train moving
 // outside the narrow window need not invalidate the wheel shadows in it.
 // Compare the exact poses after world matrices update, before Three draws
 // the depth maps. Any projection change takes the ordinary render path.
-function poses(o,entry){
+export function poses(o,entry){
  let same=true
  if(o.isSkinnedMesh){
   const joints=o.skeleton.bones
@@ -112,14 +168,44 @@ function windowState(scene,light){
 }
 
 export function tourShadowCache(scene,near,far){
+ scene.userData.staggerSun=true
  const windows=[windowState(scene,near),windowState(scene,far)],lights=[near,far]
  const before=scene.onBeforeRender,after=scene.onAfterRender,reused=[]
+ const layers=sunLayers(scene,far,identical)
+ let original
  scene.userData.sunDepthPass=0
  scene.onBeforeRender=function(renderer,world,camera,...rest){
   before.call(this,renderer,world,camera,...rest)
   const map=renderer.shadowMap
-  const enabled=map.enabled&&map.autoUpdate&&!map.needsUpdate&&map.type!==VSMShadowMap&&!renderer.xr.isPresenting
-  for(let i=0;i<windows.length;i++)if(windows[i](enabled,camera)){
+  const ready=map.enabled&&map.autoUpdate&&!map.needsUpdate&&map.type!==VSMShadowMap
+  const enabled=ready&&!renderer.xr.isPresenting
+  const wide=far.shadow
+  const split=ready&&far.castShadow&&wide.autoUpdate&&!wide.needsUpdate&&wide.map?.isWebGLRenderTarget
+  if(map.needsUpdate||map.type===VSMShadowMap||wide.needsUpdate||!far.castShadow)layers.reset()
+  if(split){
+   const {changed,rebuild}=layers.select(camera)
+   if(!changed){
+    reused.push(wide)
+    wide.autoUpdate=false
+   }else{
+    // Submit each portion through Three's own depth-material path,
+    // including its per-mesh clipping, rig and instance callbacks.
+    const render=map.render
+    original=render
+    map.render=function(lights,world,eye){
+     map.render=render
+     original=null
+     // The far light follows the near one in this scene. Keep the
+     // ordinary pass intact if another light is added after it.
+     if(world!==scene||lights.at(-1)!==far){
+      layers.reset()
+      return render.call(map,lights,world,eye)
+     }
+     layers.draw(renderer,render.bind(map),lights,world,eye,rebuild)
+    }
+   }
+  }
+  for(let i=0;i<(split?1:windows.length);i++)if(windows[i](enabled,camera)){
    const {shadow}=lights[i]
    reused.push(shadow)
    shadow.autoUpdate=false
@@ -129,6 +215,7 @@ export function tourShadowCache(scene,near,far){
   if(reused.length!==windows.length)scene.userData.sunDepthPass++
  }
  scene.onAfterRender=function(...args){
+  if(original){args[0].shadowMap.render=original;original=null}
   for(const shadow of reused)shadow.autoUpdate=true
   reused.length=0
   after.apply(this,args)

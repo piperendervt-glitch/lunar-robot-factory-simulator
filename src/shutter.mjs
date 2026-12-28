@@ -39,6 +39,17 @@ uniform vec3 leadOrigin;
 uniform vec3 driveOrigin;
 uniform vec2 driveLens;
 uniform vec4 driveTravel;
+// Project the same 1/48 s translation for painted roadside plates.
+// A fixed plane cannot be carried by the car or by its rolling wheels.
+vec2 roadTrack(vec2 p){
+ vec3 velocity=-driveAxes[0]*driveTravel.y;
+ return driveLens*(velocity.xy+(p-centre)/driveLens*velocity.z)/rangeAt(p);
+}
+// Integral of the linear interpolant's basis function max(0,1-|x|).
+float shutterArea(float x){
+ float d=max(0.,1.-abs(x));
+ return x<0.?.5*d*d:1.-.5*d*d;
+}
 vec3 integrateMotion(vec2 p,vec3 base){
  if(driveTravel.x==0.&&leadTravel.x==0.)return base;
  float depth=rangeAt(p);

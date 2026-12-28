@@ -3,6 +3,8 @@
 import * as T from 'three'
 import {box as B,cyl as C,rod as R,group,tilt,along,loft,sheet} from './mesh.mjs'
 import {both,beam,cable,ring,steel,rim,alloy,dark,seal,white,edge,safety,tau} from './heavy-geometry.mjs'
+import {paneF0,paneRoughness} from './future-machine-finish.mjs'
+import {solarShader} from './shadows.mjs'
 
 const paints=['d4d6d6',white,'e0dfdb'],black='242d38'
 const windowX=z=>2.948-.297*Math.max(0,z-2.388)
@@ -12,15 +14,26 @@ const rear=-2.719
 function screen(){
  for(const s of both){
   const y0=s<0?-half:0,y1=s<0?0:half
-  sheet([[V(y0,sill),V(y1,sill)],[V(y0,lintel),V(y1,lintel)]],'204968')
+  // A rolled margin at the gasket reflects the ground even when
+  // the unobstructed view through the centre faces the black sky.
+  const rows=[[sill,-.078],[sill+.062,-.077],[sill+.114,-.035],
+   [sill+.212,0],[lintel-.104,0],[lintel-.055,-.033],[lintel,-.034]]
+  sheet(rows.map(([z,d])=>[y0,y1].map(y=>[windowX(z)+d,y,z])),'112333')
  }
 }
 export function glazing(kit,rovers,sink){
  const pane=kit.mesh(screen,false)
- const material=new T.MeshStandardMaterial({color:0x396274,roughness:.128,metalness:.55,transparent:true,
-  opacity:.42,depthWrite:false,side:T.DoubleSide})
+ // Neutral 18% transmission through the tinted laminate. The standard
+ // shader receives the surveyed soil and dark sky along the mirror ray.
+ // Source-over multiplies RGB by alpha, so encode R/(1-T) in this pass.
+ const opacity=.82
+ const material=new T.MeshStandardMaterial({color:new T.Color().setRGB(...paneF0.map(r=>r/opacity)),
+  roughness:paneRoughness,metalness:1,transparent:true,opacity,depthWrite:false,side:T.DoubleSide})
+ material.onBeforeCompile=sh=>solarShader(sh)
+ material.forceSinglePass=true
  const panes=new T.InstancedMesh(pane.geometry,material,rovers.length)
  panes.name='windshields'
+ panes.receiveShadow=true
  rovers.forEach((m,i)=>panes.setMatrixAt(i,new T.Matrix4().makeRotationZ(m.yaw).setPosition(m.x,m.y,m.z-sink(m))))
  return panes
 }

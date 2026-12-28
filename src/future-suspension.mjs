@@ -87,7 +87,7 @@ function sprungPose(i){
 }
 // Cubic B-spline reconstruction gives the body continuous acceleration
 // even at the sample boundaries. The unsprung mass uses the local height.
-function chassis(s){
+export function chassis(s){
  const t=s/ds,i=Math.floor(t),u=t-i,v=1-u
  const w=[v**3,4-6*u*u+3*u**3,4-6*v*v+3*v**3,u**3]
  const dw=[v,3*u-2,1-3*u,u]

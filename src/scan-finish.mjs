@@ -1,4 +1,5 @@
 import {layers,scanStock,substrates} from './scan-assets.mjs'
+import {cabinFinish} from './future-cabin.mjs'
 
 const records=substrates.flatMap(name=>{
  const m=scanStock[name]
@@ -76,6 +77,7 @@ const finish=(tour,heavy)=>`
  if(stockReady&&${tour?'(id!=19.||strapReady)&&':''}id>=1.&&id<=24.&&vSurf.z==0.){
   vec4 spec=stockSpec[int(id)];
   ${tour?`bool capS=id==18.,mudguard=id==17.,frameS=id==21.,tyre=id==20.;
+  bool shifted=vFinish.x>=96.&&vFinish.x<128.;
   bool woven=cloth>0.||id==19.;
   bool service=id>=17.&&id<=23.;`:'bool woven=cloth>0.;'}
   vec2 pos=metres*spec.yz;
@@ -175,6 +177,23 @@ const finish=(tour,heavy)=>`
     pigment=mix(pigment,vec3(.39,.41,.43),abrasionS);
     metalnessFactor=mix(metalnessFactor,.93,abrasionS);
    }
+   ${tour?`if(shifted){
+    // shiftFinish already deposited the full mass. A second blanket
+    // here obscures the blackened spokes and repaints polished lands.
+    if(paint>0.){
+     // Oil and embedded powder trail down from the panel returns.
+     // Stretch in the long direction, filtering the same scan at
+     // its true pixel footprint. Keep the film below loose grains.
+     vec2 scale=vec2(3.1,.49);
+     float run=stockTap(${layer('SurfaceImperfections015')},metres*scale,mx*scale,my*scale).g;
+     float lip=1.-smoothstep(.004,.062+pitchS, min(vEdge.x,min(vEdge.y,vEdge.z)));
+     // The scan has a 0.295 areal mean. Leave about 2.4% oil on
+     // open paint, rising to 11.8% next to the working returns.
+     float stain=saturate((.08+.32*lip)*run+.04*soil);
+     pigment=mix(pigment,vec3(.039,.035,.03),stain*(1.-coating));
+     roughnessFactor+=stain*(.33-roughnessFactor);
+    }
+   }else`:''}
    ${heavy?`if(vFinish.x>=64.&&foil+glass+cell==0.){
     // Additional settled fines can collect on a shelf or in a valley.
     float upS=saturate((nonPerturbedNormal*mat3(viewMatrix)).z);
@@ -191,6 +210,13 @@ const finish=(tour,heavy)=>`
   float detailS=clamp(b.r*spec.w,.58,1.41);
   float mean=stockMean[int(id)];
   roughnessFactor=clamp(roughnessFactor+clean*(a.z-mean)*${tour?'(mudguard?.09:.81)':'.81'},.12,1.);
+  ${tour?`if(shifted){
+   // Variance of the decoded slope maps at the applied scale. Return
+   // unresolved detail to GGX alpha squared (alpha = roughness^2).
+   float variance=id==1.?.000115:id==2.||id==14.?.000205:
+      id==3.||id==16.?.000237:paint>0.?.001043:id==7.?.001124:0.;
+   roughnessFactor=min(1.,sqrt(sqrt(pow2(pow2(roughnessFactor))+variance*clean*(1.-resolved*resolved))));
+  }`:''}
   pigment*=mix(1.,detailS,clean);
   ${tour?`if(service){
    vec3 regolith=vec3(.1375,.1345,.1295)*(1.+.14*soil);
@@ -208,16 +234,56 @@ const finish=(tour,heavy)=>`
    #endif
    diffuseColor.rgb=pigment;
   }
-  ${tour?`if(vFinish.x>=128.&&stockPoint.x<9.56){
+  ${tour?`if(shifted&&id==6.&&abs(abs(stockPoint.y)-1.2375)<.0002&&
+       stockPoint.z>1.571&&stockPoint.z<2.109&&abs(stockPoint.x)<2.172){
+   // Inspection doors on the six replaceable side sheets. A 28 mm
+   // gasket surrounds the blued plate under the existing grab handle.
+   // Integrate the edge in metres; retain the powder above the lid.
+   vec2 uvS=vec2(mod(stockPoint.x,.724)-.362,stockPoint.z-1.812);
+   vec2 boxS=abs(uvS)-vec2(.221,.151);
+   float pix=max(.0001,pitchS);
+   float sd=max(boxS.x,boxS.y);
+   float leaf=saturate(.5-sd/pix);
+   float gap=saturate(.5-(sd-.028)/pix)-leaf;
+   float stud=saturate(.5+(.022-length(boxS+.039))/pix)*min(1.,.00152/(pix*pix));
+   float plateS=max(0.,leaf-stud);
+   float areaS=leaf+gap;
+   vec3 coverS=plateS*vec3(.063,.069,.072)+gap*vec3(.009)+stud*vec3(.57,.58,.59);
+   float conductor=.95*leaf;
+   vec3 powder=vec3(.1375,.1345,.1295)*coating;
+   diffuseColor.rgb=diffuseColor.rgb*(1.-areaS)+coverS*clean+powder*areaS;
+   metalnessFactor=metalnessFactor*(1.-areaS)+conductor*clean;
+   roughnessFactor=roughnessFactor*(1.-areaS)+(.27*plateS+.86*gap+.49*stud)*clean+coating*areaS;
+   #ifdef WEATHERED
+    mixedDiffuse=mixedDiffuse*(1.-areaS)+(.05*coverS+.95*gap*vec3(.009))*clean+powder*areaS;
+   #endif
+  }
+  if(shifted&&id==3.&&vSurf.y<.2){
+   // Machining runs around the lead screw. Orient the existing
+   // anisotropic lobe with the axis, independently of its pose.
+   vec3 aroundS=vxS*pyS.z-vyS*pxS.z;
+   float spanS=dot(aroundS,aroundS);
+   if(spanS>1.e-21)tbn[0]=aroundS*inversesqrt(spanS);
+  }
+  if(vFinish.x>=128.&&stockPoint.x<9.56){
    // Pressure-rated liners have no stamped joints in addition to the
    // physical folds. Restrict the scan to paint, cloth and machining.
-   bool wrap=id==10.&&abs(stockPoint.y)>3.;
+   // The insulated run is a continuous fabric sleeve between the
+   // physical bands. Use its measured weave without periodic pleats.
+   bool sleeve=id==10.&&abs(stockPoint.y)>3.&&stockPoint.z>2.4;
    bool grip=abs(abs(stockPoint.y)-2.14)<.036&&abs(stockPoint.z-1.093)<.036;
-   float rub=grip?smoothstep(.18,.58,.46+.21*sin(8.*stockPoint.x)+.4*soil):0.;
-   // Wrapping is wound round the pipe. Pleats and weave scatter the
-   // light, whereas chips expose the underlying metal on the grab rail.
-   float fold=wrap?.29*resolved*sin(83.*stockPoint.x+5.*metres.y+2.*a.b):0.;
-   slopes=slopes*(wrap?.68:.18)+vec2(fold,0.);
+   float rub=0.;
+   if(grip){
+    // Wear follows the four polished handholds modelled in deck().
+    vec4 gap=abs(vec4(abs(stockPoint.x))-vec4(2.84,5.27,6.12,8.53));
+    float reach=min(min(gap.x,gap.y),min(gap.z,gap.w));
+    rub=(1.-smoothstep(.04,.16,reach))*smoothstep(-.58,.36,soil);
+   }
+   // As on the garment stock, the yarn spacing is .68 mm. Average
+   // unresolved threads on a taut sleeve instead of projecting the
+   // much coarser quilting of the stock sample down the entire pipe.
+   float fibre=sleeve?1.-smoothstep(.00034,.00068,pitchS):1.;
+   slopes*=sleeve?.68/3.*fibre:.18;
    n0=nonPerturbedNormal;
    float corner=step(abs(abs(stockPoint.y)-3.24),.065)*step(abs(stockPoint.x-3.9),.43)
      *smoothstep(.36,.40,abs(stockPoint.x-3.9))*smoothstep(.65,.96,b.g);
@@ -253,9 +319,9 @@ const finish=(tour,heavy)=>`
     n0-=mat3(viewMatrix)*tangent*.58*resolved;
     slopes*=3.2;
    }
-   diffuseColor.rgb=mix(base,vec3(.48,.49,.49),bare)*clamp(1.+.32*(detailS-1.)+.06*soil+.28*fold,.9,1.1);
+   diffuseColor.rgb=mix(base,vec3(.48,.49,.49),bare)*clamp(1.+.32*fibre*(detailS-1.)+.06*soil,.9,1.1);
    metalnessFactor=mix(vSurf.x*(1.-dustS),.91,bare);
-   roughnessFactor=mix(clamp(vSurf.y+.36*(a.z-mean),.28,.87),.24,bare);
+   roughnessFactor=mix(clamp(vSurf.y+.36*fibre*(a.z-mean),.28,.87),.24,bare);
    access=mix(access,vec2(1.),.82);
    #ifdef WEATHERED
     mixedDiffuse=diffuseColor.rgb*(1.-metalnessFactor);
@@ -265,6 +331,7 @@ const finish=(tour,heavy)=>`
   }`:''}
   normal=normalize(n0+(tu*slopes.x+tv*slopes.y)*(.25+.75*clean));
  }
+ ${tour?cabinFinish(layer):''}
  }
 `
 const tourFinish=finish(true,true),heavyFinish=finish(false,true),stockFinish=finish(false,false)
@@ -275,6 +342,9 @@ export function scanFinish(sh,set,tour,heavy){
  if(tour)sh.fragmentShader=sh.fragmentShader
   .replace('material.clearcoat = ','material.clearcoat = id==17.?.12*(1.-coating):')
   .replace('material.clearcoatRoughness = ','material.clearcoatRoughness = id==17.?.27:')
+  // Preserve the orange of the replacement safety enamel. Other
+  // assemblies keep the neutral fade of the old roller guards.
+  .replace('id==11.||id==16.||id==8.','(id==11.&&floor(vFinish.x+.5)!=107.)||id==16.||id==8.')
 }
 export function scanCeramic(sh,set,tour=true){
  install(sh,set,tour)

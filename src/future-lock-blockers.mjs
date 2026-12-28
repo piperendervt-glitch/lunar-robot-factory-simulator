@@ -27,21 +27,27 @@ export const lockBlockers=`
  }
  // Project the box onto planes normal to the segment. Separating
  // directions are the three cross products of the ray with its edges.
- float boxShade(vec3 p,vec3 d,vec3 centre,vec3 halfSize,float radius){
+ float boxTransmission(vec3 p,vec3 d,vec3 centre,vec3 halfSize,vec3 radius){
   vec3 q=p-centre;
   vec3 a=abs(d);
   float t=-dot(q,d)/max(.00001,dot(d,d));
   if(all(lessThan(abs(q),halfSize))||t<0.||t>1.)return 1.;
   vec3 span=a.yzx*halfSize.zxy+a.zxy*halfSize.yzx;
   vec3 scale=inversesqrt(max(vec3(.000001),a.yzx*a.yzx+a.zxy*a.zxy));
-  float r=.006+radius*t;
+  // Width of an elliptical emitter projected onto each separating axis.
+  vec3 da=radius.yzx*a.zxy,db=radius.zxy*a.yzx;
+  vec3 r=.006+t*scale*sqrt(da*da+db*db);
   vec3 s=abs(cross(q,d));
-  vec3 blocked=smoothstep(vec3(-r),vec3(r),(span-s)*scale)
-              -smoothstep(vec3(-r),vec3(r),(-span-s)*scale);
+  vec3 blocked=smoothstep(-r,r,(span-s)*scale)
+              -smoothstep(-r,r,(-span-s)*scale);
   blocked=mix(blocked,vec3(1.),greaterThanEqual(scale,vec3(999.)));
   return 1.-min(blocked.x,min(blocked.y,blocked.z));
  }
- float lockPath(vec3 p,vec3 emitter,float radius){
+ float boxShade(vec3 p,vec3 d,vec3 centre,vec3 halfSize,float radius){
+  return boxTransmission(p,d,centre,halfSize,vec3(radius));
+ }
+ const vec3 boxes[16]=${array(boxes)};
+ float movingPath(vec3 p,vec3 emitter,vec2 spanLight){
   vec3 d=emitter-p;
   vec3 car=p-vec3(lockCar,0.,0.);
   bool truck=lockCar<=12.&&min(car.x,car.x+d.x)<2.2&&max(car.x,car.x+d.x)>-2.2;
@@ -50,7 +56,7 @@ export const lockBlockers=`
   float v=1.;
   if(truck&&p.z<.388&&emitter.z>.388){
    float t=(.388-p.z)/d.z;
-   vec2 r=vec2(.006+radius*t);
+   vec2 r=(.006+spanLight*t);
    vec2 hit=abs(car.xy+t*d.xy),span=vec2(1.985,.706);
    vec2 cover=smoothstep(-r,r,span-hit)-smoothstep(-r,r,-span-hit);
    v=1.-cover.x*cover.y;
@@ -67,17 +73,20 @@ export const lockBlockers=`
      float h=heights[j],t=(h-p.z)/d.z;
      if(t<=0.||t>1.)continue;
      vec2 span=vec2(sqrt(h*(2.*LOCK_TYRE.z-h)),LOCK_TYRE.w);
-     vec2 r=vec2(.006+t*radius),hit=abs(offset+t*d.xy);
+     vec2 r=(.006+t*spanLight),hit=abs(offset+t*d.xy);
      vec2 cover=smoothstep(-r,r,span-hit)-smoothstep(-r,r,-span-hit);
      v=min(v,1.-cover.x*cover.y);
     }
    }
   #endif
+  if(truck)for(int i=0;i<8;i+=2)v=min(v,boxTransmission(car,d,boxes[i],boxes[i+1],spanLight.xyy));
+  return v;
+ }
+ float fittingPath(vec3 p,vec3 emitter,float radius){
+  vec3 d=emitter-p;
+  float v=1.;
   bool pallets=p.z<1.65&&abs(p.y)>1.5;
-  const vec3 boxes[16]=${array(boxes)};
-  for(int i=truck?0:8;i<(pallets?16:8);i+=2){
-   v=min(v,boxShade(i<8?car:p,d,boxes[i],boxes[i+1],radius));
-  }
+  if(pallets)for(int i=8;i<16;i+=2)v=min(v,boxShade(p,d,boxes[i],boxes[i+1],radius));
   float side=p.y>0.?1.:-1.;
   vec3 q=vec3(p.x,abs(p.y),p.z),r=vec3(d.x,d.y*side,d.z);
   // Service trays project radially from the shell. Project the cone
@@ -147,5 +156,8 @@ export const lockBlockers=`
    v*=smoothstep(-t,t,rim);
   }
   return v;
+ }
+ float lockPath(vec3 p,vec3 emitter,float radius){
+  return movingPath(p,emitter,vec2(radius))*fittingPath(p,emitter,radius);
  }
 `

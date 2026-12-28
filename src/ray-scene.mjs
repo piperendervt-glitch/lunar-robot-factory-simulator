@@ -10,8 +10,14 @@ export const opaque=o=>{
 // Dust as it is drawn: the weathered coverage where that exists.
 const coated=a=>a.weather??a.dust
 const cover=a=>a.weather?Float32Array.from({length:a.weather.count},(_,i)=>a.weather.getX(i)):flat(a.dust)
-const flat=a=>!a?null:a.isInterleavedBufferAttribute||a.normalized||!(a.array instanceof Float32Array)?
- Float32Array.from({length:a.count*a.itemSize},(_,i)=>a.getComponent(i/a.itemSize|0,i%a.itemSize)):a.array
+function flat(a){
+ if(!a)return null
+ const length=a.count*a.itemSize
+ if(a.isInterleavedBufferAttribute||a.normalized||!(a.array instanceof Float32Array))
+  return Float32Array.from({length},(_,i)=>a.getComponent(i/a.itemSize|0,i%a.itemSize))
+ // A moving stone tile can reserve more vertices than it currently draws.
+ return length<a.array.length?a.array.subarray(0,length):a.array
+}
 function arraysOf(g,m){
  const a=g.attributes,c=new Color().copy(m.color)
  return {position:flat(a.position),index:g.index?.array??null,normal:flat(a.normal),

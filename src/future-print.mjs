@@ -197,17 +197,38 @@ export const firedBody=tint=>{
  const cool=Math.min(1,Math.max(0,(tint-.1008)/.0084))
  return .0225+.025*cool*cool*(3-2*cool)
 }
+// The printer's two diagonal coordinates each advance one unit
+// over one pitch. Keep the firing tint luminance-neutral on the
+// ceramic stock, whose RGB weights are (1, .988, .973).
+export const printStock={
+ tint:[.037,(.041*.973*.0722-.037*.2126)/(.988*.7152),-.041],
+ packedWidth:.048,
+ ripplePitch:16*.025,
+ rippleHeight:.005
+}
+// Cosine integral at the bottom centre of an infinitely long slot.
+// The opposite lips subtend +/- atan(width/(2*depth)). For a single
+// lip only one half of the obscured sector disappears.
+export const slotView=(width,depth)=>width/Math.hypot(width,2*depth)
+const liftDepth=.46*(.088-.0375),beadDepth=.78*(.069-.038)
+const packedWidth=printStock.packedWidth/Math.hypot(1/plateWidth(),.5)
 // The 25 mm extrusions have a 3 mm crown-to-groove depth. Resolve
 // the rolled normal only above Nyquist. Integrate the dark joint and
 // its visibility from the adjacent lips even at several runs per pixel.
 export const printedFinish=`
+ float printAccess=1.,printLoose=0.,printShade=0.;
  if(faceUV.z>=8.99){
   vec3 up=viewMatrix[2].xyz;
   float cool=clamp((vColor.r-.1008)/.0084,0.,1.);
   float body=.0225+.025*cool*cool*(3.-2.*cool);
   if(vColor.r<.1007)body=.018;
   diffuseColor.rgb*=body/vColor.r;
-  roughnessFactor=clamp(.34+.12*cool+.3*(roughnessFactor-.92),.24,.58);
+  // A stronger firing leaves a warmer, iron-rich glass. The three
+  // fractional changes cancel in luminance on the stock (1,.988,.973).
+  // Keep the same charge on both triangles and at both distances.
+  float charge=step(.1007,vColor.r)*(1.-2.*cool);
+  diffuseColor.rgb+=diffuseColor.rgb*vec3(${printStock.tint})*charge;
+  roughnessFactor=clamp(.32+.21*cool+.3*(roughnessFactor-.92),.24,.58);
   float seamPixel=max(.0001,fwidth(faceUV.z));
   if(faceUV.z>11.99){
    float h=faceUV.z-12.;
@@ -218,19 +239,27 @@ export const printedFinish=`
     // Filter its footprint just like the individual 25 mm runs.
     float joint=clamp((.18-h)/seamPixel+.5,0.,1.)-clamp(-h/seamPixel+.5,0.,1.);
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.004,.0038,.0036),joint);
+    printLoose=joint;
    }
   }
   float incline=dot(normal,up);
   // In the folded return the adjoining lip hides a sector of the
   // hemisphere. A 0.5 D projection rises 0.64 D on each side.
   float recess=smoothstep(.28,.61,-incline);
-  diffuseColor.rgb*=1.-recess*(atan(.5/.64)/3.14159265);
+  printAccess-=recess*${.5*(1-slotView(1.28,.5))};
   float z=faceUV.y;
   float grit=texture2D(kiln,faceUV.xy*.618).r;
   float slip=texture2D(kiln,faceUV.xy*vec2(.22,.039)).r;
   float stepZ=z*40.+.24*(slip-.58)+.067*sin(faceUV.x*1.72+z*.57);
   float pixel=max(abs(dFdx(stepZ)),abs(dFdy(stepZ)));
-  float resolved=1.-smoothstep(.32,.5,pixel);
+  // Fine relief is legible in raking light. A slope s can cross
+  // the solar terminator when |N.L| <= s/sqrt(1+s*s). Fade the
+  // resolved part into its mean away from that range.
+  float grazing=0.;
+  #if NUM_DIR_LIGHTS > 0
+   grazing=1.-smoothstep(.09,.353,abs(dot(normal,directionalLights[0].direction)));
+  #endif
+  float resolved=grazing*(1.-smoothstep(.32,.5,pixel));
   float under=smoothstep(.01,.4,-incline);
   float phase=fract(stepZ);
   float gap=.5-abs(phase-.5);
@@ -240,7 +269,7 @@ export const printedFinish=`
   float roll=-.37699*sin(6.2831853*phase);
   // Each four-bead course ends with a 3 mm shoulder. This profile
   // resolves even when one fine run fits within a single pixel.
-  float courses=1.-smoothstep(1.,2.,pixel);
+  float courses=grazing*(1.-smoothstep(1.,2.,pixel));
   float shoulder=fract(stepZ*.25);
   float cut=mix(.12,1.-smoothstep(.016,.104,min(shoulder,1.-shoulder)),courses);
   // One consolidated band after 64 passes. Integrate the recessed
@@ -250,12 +279,32 @@ export const printedFinish=`
   vec4 ends=clamp((vec4(.088,.0375,-.0375,-.088)-lift)/span+.5,0.,1.);
   float joint=ends.y-ends.z;
   float bevel=(ends.x-ends.y)-(ends.z-ends.w);
+  // Only the strip hidden by the raised lip loses sunlight. Project
+  // its physical rise along the solar ray into the receiver's z chart.
+  #if NUM_DIR_LIGHTS > 0
+   vec3 ray=directionalLights[0].direction;
+   float mu=dot(normal,ray);
+   float reach=clamp(${liftDepth}*dot(ray,up-normal*incline)/max(.001,mu),-.075,.075);
+   float border=.0375*sign(reach)-lift;
+   printShade=abs(clamp(border/span+.5,0.,1.)-clamp((border-reach)/span+.5,0.,1.));
+  #endif
+  printAccess*=mix(1.,${slotView(.075,liftDepth)},joint);
+  // After sixteen passes a wider pressure ripple survives when
+  // individual beads fall below Nyquist. Amplitude 5 mm, pitch 400 mm.
+  float ripple=grazing*(1.-smoothstep(5.,8.,pixel))*
+    sin(${2*PI*.025/printStock.ripplePitch}*stepZ+1.8*(slip-.58));
   normal=normalize(normal+(up-normal*incline)*
-   (resolved*roll-.09425*courses*sin(6.2831853*shoulder)-.46*bevel));
+   (resolved*roll-.09425*courses*sin(6.2831853*shoulder)
+    -${2*PI*printStock.rippleHeight/printStock.ripplePitch}*ripple-.46*bevel));
   float turn=abs(fract((faceUV.x+.38*z)/5.3)-.5)*5.3;
   float weld=1.-smoothstep(.008,.022+fwidth(turn),turn);
   float chip=smoothstep(.69,.88,grit)*smoothstep(9.77,9.96,faceUV.z)*step(faceUV.z,10.);
-  float base=1.-smoothstep(.32,2.,z);
+  float fines=texture2D(kiln,faceUV.xy*vec2(.061,.163)).r;
+  // At the wall's viewing distance the two filtered fields have
+  // standard deviations near .055 and .04. Let the irregular top
+  // of the throw vary by about 100 mm instead of one fine bead.
+  float foot=z-1.8*(fines-.58)-.48*(grit-.58);
+  float base=1.-smoothstep(.32,2.,foot);
   // Long heat marks follow the print head. A second, finer field
   // marks the exposed glass where the weak surface has spalled.
   float crust=smoothstep(.48,.76,slip+.29*(grit-.58)+.08*(shoulder-.5)*courses);
@@ -263,15 +312,22 @@ export const printedFinish=`
   roughnessFactor=mix(roughnessFactor,.59,.52*crust);
   float coat=.19*max(0.,incline)+.11*base;
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.124,.121,.114),coat*smoothstep(.50,.74,grit));
-  float fines=texture2D(kiln,faceUV.xy*vec2(.061,.163)).r;
   float splash=base*smoothstep(.41,.67,fines+.37*(grit-.58)+.21*under);
-  diffuseColor.rgb*=1.-.31*base;
-  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.048,.039,.031),splash);
+  // Powder settles on the upturned toes, thinning towards the
+  // underside of each return. Its rough surface covers the glaze.
+  float powder=clamp(.45*base+.44*splash+.38*base*incline,0.,1.);
+  float loose=smoothstep(.535,.638,mix(fines,grit,.4)+.032*incline);
+  vec3 soil=mix(vec3(.022,.019,.016),vec3(.077,.071,.061),loose);
+  diffuseColor.rgb=mix(diffuseColor.rgb,soil,powder);
+  roughnessFactor=mix(roughnessFactor,.94,powder);
   float stain=smoothstep(.55,.79,slip+.21*(grit-.58))*
     (.24+.46*base+.22*under);
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.009,.008,.007),stain);
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.003,.0028,.0026),joint);
-  diffuseColor.rgb*=(1.-.38*chip)*(1.-(.31+.21*under)*lap)*(1.-.28*courses*weld)*(1.-.31*cut);
+  // The chipped surface and fused stringers are two materials. The
+  // foot of the joint receives a rough mixture of glass and fines.
+  float glassLoss=max(max(.38*chip,(.31+.21*under)*lap),max(.28*courses*weld,.31*cut));
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.009,.008,.007),glassLoss);
   // Each diagonal return is the end of a set of extrusions. A shallow
   // chamfer adjoins the seam. Project its gradient onto the inclined
   // face and integrate the narrow recess over the pixel footprint.
@@ -287,22 +343,47 @@ export const printedFinish=`
   // In the full mesh the return is already solid. Its spare normal
   // field carries the two tool coordinates. Integrate the shallow
   // infill grooves across the two diagonals of the same panel.
+  float packing=0.;
   if(faceUV.z<11.&&lipNormal.z>.5){
    vec2 run=lipNormal.xx+vec2(1.,-1.)*lipNormal.yy;
    vec2 dx=dFdx(run),dy=dFdy(run);
    vec2 px=max(vec2(.0001),abs(dx)+abs(dy));
    vec2 s=fract(run+.5)-.5;
+   // Integer carriage lines are the existing half-size infill.
+   // Half-integers are the actual panel edges. The recessed bead
+   // is packed with sintered fines, 2.4% of a pitch either side.
+   vec2 rim=.5-abs(s);
+   float halfWidth=${printStock.packedWidth*.5};
+   vec2 cover=clamp((halfWidth-rim)/px+.5,0.,1.)-clamp((-halfWidth-rim)/px+.5,0.,1.);
+   packing=max(cover.x,cover.y);
    vec2 groove=clamp((.010-abs(s))/px+.5,0.,1.)-clamp((-.010-abs(s))/px+.5,0.,1.);
    vec2 side=clamp((.031-abs(s))/px+.5,0.,1.)-clamp((.010-abs(s))/px+.5,0.,1.);
    vec2 detail=1.-smoothstep(vec2(.04),vec2(.115),px);
-   float seam=max(groove.x*detail.x,groove.y*detail.y);
+   float seam=max(groove.x,groove.y);
    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.006,.005,.004),seam);
-   vec2 slope=side*detail*sign(s);
+   printLoose=max(printLoose,seam);
+   // A 16 mm rolled shoulder in the outer half-joint turns down
+   // into the packing. It slopes opposite to the inner groove.
+   vec2 eased=clamp((2.*halfWidth-rim)/px+.5,0.,1.)-
+              clamp((halfWidth-rim)/px+.5,0.,1.);
+   vec2 slope=(.28*side-.41*eased)*detail*sign(s);
    vec3 grad=(a*dot(dx,slope)+b*dot(dy,slope))*faceDirection;
    grad*=inversesqrt(max(1.e-20,dot(grad,grad)));
-   normal=normalize(normal-grad*.28*max(abs(slope.x),abs(slope.y)));
+   normal=normalize(normal-grad*max(abs(slope.x),abs(slope.y)));
   }
-  // The lower bead shades the fire-darkened joint.
+  // A broken glass layer leaves granular packing instead of a second
+  // mirror across the gap. Integrate the exposed fraction before GGX.
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.004,.0038,.0035),bead);
-  diffuseColor.rgb*=1.-.43*(tr.y-tr.z);
+  printAccess*=mix(1.,${slotView(.091,beadDepth)},bead)*mix(1.,${slotView(packedWidth,.016)},packing);
+  // Granular fill sits below the two lips. Dark interstices are
+  // progressively clogged by thrown fines towards the base.
+  vec3 filler=mix(vec3(.003,.0028,.0026),vec3(.016,.014,.012),
+    clamp(powder*loose+.34*crust+.16*grit,0.,1.));
+  diffuseColor.rgb=mix(diffuseColor.rgb,filler,packing);
+  // The hotter parts of a run still carry a fused film inside the
+  // packed joint. Model half the bed as exposed fines and let flakes
+  // of the same heat crust break through the other half.
+  float granular=.5+.5*crust;
+  printLoose=max(powder,granular*max(printLoose,max(max(packing,joint),bead)));
+  roughnessFactor=mix(roughnessFactor,.84,printLoose);
  }`

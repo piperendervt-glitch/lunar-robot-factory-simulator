@@ -228,7 +228,7 @@ import {inHand} from './yard-build.mjs'
 import {printing,trackShader,pressureMap,trackRange} from './track-surface.mjs'
 import {earthShader,earthLighting} from './earth-shader.mjs'
 import {workingSurface} from './earth-surface.mjs'
-function landscape(s,grade,start,channel){
+function landscape(s,grade,start,channel,renderer){
  s.userData.lunarGround=true
  const layers=strata()
  const put=(o,x,y,z)=>{s.add(o);return loc(o,x,y,z)}
@@ -278,7 +278,7 @@ function landscape(s,grade,start,channel){
   }
  }
  const surfaceHeight=grade||ground
- const marks=pressureMap(trackRange),site=workingSurface(g,marks,surfaceHeight),fragments=site.fragments(s)
+ const marks=pressureMap(trackRange,renderer),site=workingSurface(g,marks,surfaceHeight),fragments=site.fragments(s)
  // Only the main mission opens at the origin. Start the excursion
  // survey under its actual launch position and reuse it at first draw.
  const x0=start?Math.round(start.x/10)*10:0,y0=start?Math.round(start.y/10)*10:0
@@ -290,7 +290,7 @@ function landscape(s,grade,start,channel){
  }
  if(channel)channel.poll(x0,y0)
  else launchGrid()
- const prints=printing()
+ const prints=printing(renderer)
  const padUniform={value:new T.Vector4()}
  const slot=driverSlot()
  const cut={value:new T.Vector3()}
@@ -390,7 +390,10 @@ function landscape(s,grade,start,channel){
     #endif`)
   sh.fragmentShader=(grains?reliefFunctions:gravelShader)+sh.fragmentShader
   solarShader(sh,true);wearerReceiver(sh)
-  contact.bind(sh,groundMat.defines.PHOTO_CONTACT);basin.bind(sh)
+  contact.bind(sh,groundMat.defines.PHOTO_CONTACT)
+  // Only the playable site updates the 20 m ice-basin shadow. On
+  // the tour use that sampler slot for the regional solar survey.
+  if(!grade)basin.bind(sh)
   // The tour has its own finished guideway and no open excavation.
   // Retain early depth rejection on this opaque surface and its shadow.
   if(!grade){slot.bind(sh);clipCut(sh)}
@@ -409,7 +412,7 @@ function landscape(s,grade,start,channel){
   sunlight.value.set(w.sun.x,w.sun.y,w.sun.z,soft===false?0:solarSpread)
   const began=headset?performance.now():0
   shape(w,goal,density,wide,!!(lens&&w.treads),headset)
-  stones.update(w,ox,oy,density,drawn,true,eye,lens,headset&&performance.now()-began>1)
+  stones.update(w,ox,oy,density,drawn,true,eye,lens,headset&&performance.now()-began>1,p)
   fragments(eye,density,drawn,w.terrain)
  }
  const shift=surveySchedule(survey,distant,channel)
@@ -505,7 +508,7 @@ function landscape(s,grade,start,channel){
  put(earth)
  const support=(x,y,z)=>ringHeight(p,terrain.children[0]?.geometry.attributes.position,x-ox,y-oy,z,!!grade)
  return {terrain,earth,reshape,contact,nearDetail,basin,support,channel,busy:stones.busy,stoneMaterial:stones.material,lightStones:stones.light,
-  origin,launchGrid,get base(){return base}}
+  origin,launchGrid,prepareFragments:fragments.prepare,get base(){return base}}
 }
 export function view(canvas){
  let seed=554;const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
@@ -2319,13 +2322,11 @@ export function view(canvas){
     if(!prepare&&!warm)u.helmet.debug?.draw(renderer,scene,w,eye,viewport)
    }))
    else{
-    // Queue the long optical link and the title's visible materials
-    // together. Only the title needs to finish here. No terrain worker
-    // or second scene draw runs before the visitor asks for a tour.
-    if(!titleQueued&&u.homeScene&&!prepare&&!warm&&!u.manual&&graphics?.level==='high'&&
+    // Give the title the whole compiler queue. The tour card starts
+    // its own optical links when the visitor opens it.
+    if(!titleQueued&&u.homeScene&&!prepare&&!warm&&!u.manual&&
        renderer.extensions.has('KHR_parallel_shader_compile')){
      titleQueued=true
-     excursion(true,null,true)
      const job=prepareView(renderer)
      job.collect(scene,cam,detector.hdr)
      const links=job.submit(null,true)

@@ -138,7 +138,7 @@ function sample(field,x,y){
 }
 // The terrain archive keeps object keys for compatibility. Use numerical
 // keys for the hot read path, including negative grid coordinates.
-function numericSample(field,x,y){
+export function numericSample(field,x,y){
  if(Math.abs(x)*SCALE>=STRIDE/2-1)return 0
  x*=SCALE;y*=SCALE
  const i=Math.floor(x),j=Math.floor(y),k=key(i,j),u=x-i,v=y-j

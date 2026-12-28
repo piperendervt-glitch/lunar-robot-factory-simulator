@@ -9,13 +9,14 @@ import {MOON,clamp} from './physics.mjs'
 import {rolling} from './heavy.mjs'
 import {weatherVertices} from './weather-vertices.mjs'
 import {cabin,glazing} from './future-rover.mjs'
+import {shiftFinish} from './future-machine-finish.mjs'
 import {solarBox} from './future-batches.mjs'
 
 const {sin,cos,sqrt,hypot,atan2}=Math
 const paint=[white,'d4d6d6','e0dfdb'],half=tau/4
 function wheels(m,l){
  for(const [x,y,z] of m.wheels)tilt([x,y,z],-Math.sign(y)*half,()=>{
-  stock(m.D/2.2,m.b/.8,()=>wheel(l))
+  stock(m.D/2.2,m.b/.8,()=>wheel(l,l===2&&!m.arm))
  })
 }
 
@@ -417,6 +418,11 @@ function binder(m,l){
 
 function dress(geometry,m,l){
  const {dust,finish,position:p,surf,color}=geometry.attributes
+ if(!m.arm){
+  for(let i=0;i<p.count;i++)if(p.getZ(i)<0&&m.track&&Math.abs(Math.abs(p.getY(i))-m.track)<.47)p.setZ(i,0)
+  shiftFinish(geometry,'body',m,l)
+  return
+ }
  for(let i=0;i<p.count;i++){
   const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
   const down=clamp(1-z*.57)
@@ -469,7 +475,10 @@ function batch(root,kit,name,sites,draw){
   const scale=(g.density===3?1.3:g.density===2?1:.61)/lod
   for(let i=start;i<sites.length;i++){
    const m=sites[i],d=hypot(eye.x-m.x,eye.y-m.y,eye.z-m.z)
-   const l=d<32*scale&&g.density>1?2:d<139*scale?1:0
+   // The six large glass cabins straddle the approach to the stop.
+   // Keep their hubs and window returns on the same cut as the
+   // departing vehicle when transferring it out of this batch.
+   const l=d<32*scale&&g.density>1?2:d<139*scale||g.density>1&&name==='rovers'?1:0
    if(l!==band[i]){band[i]=l;changed=true}
    const outside=camera&&sites.length>1?
     +!volume.intersectsBox(box.copy(model(l).geometry.boundingBox).applyMatrix4(poses[i]).expandByScalar(.1)):0
@@ -508,7 +517,8 @@ function roverFleet(root,kit,plan){
   const body=kit.mesh(()=>cabin(l,m,depth),l===2)
   dress(body.geometry,m,l)
   // All six driven hubs share one tread and turn through s / radius.
-  const tyre=kit.mesh(()=>stock(m.D/2.2,m.b/.8,()=>wheel(l)),l===2)
+  const tyre=kit.mesh(()=>stock(m.D/2.2,m.b/.8,()=>wheel(l,l===2)),l===2)
+  shiftFinish(tyre.geometry,'wheel',m,l)
   for(const [x,y,z] of m.wheels){
    const spin=tyre.clone()
    spin.rotation.order='YXZ'
@@ -532,7 +542,7 @@ function roverFleet(root,kit,plan){
   if(!unit.visible)return
   const scale=(g.density===3?1.3:g.density===2?1:.61)/lod
   const d=hypot(eye.x-p.x,eye.y-p.y,eye.z-p.z)
-  const body=rollingCabin(d<32*scale&&g.density>1?2:d<139*scale?1:0)
+  const body=rollingCabin(d<32*scale&&g.density>1?2:g.density>1||d<139*scale?1:0)
   for(const model of levels)if(model)model.visible=model===body
   for(const hub of body.children)hub.rotation.y=2*p.s/m.D
  }

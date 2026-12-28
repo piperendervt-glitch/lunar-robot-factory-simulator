@@ -9,6 +9,8 @@ import {scanLevel} from './scan-assets.mjs'
 import {moduleRows,solarBox} from './future-batches.mjs'
 import {printedSkin,printedFinish,pressureSeat,gateSeat,printEdge,chamber} from './future-print.mjs'
 import {storeCooling} from './future-processing.mjs'
+import {storeService} from './future-service-detail.mjs'
+import {panelStock} from './future-panel-stock.mjs'
 
 const {abs,ceil,cos,sin,PI,max,min}=Math
 const half=PI/2
@@ -55,7 +57,7 @@ function facets(){
 
 function baked(map,scans){
  const m=new T.MeshStandardMaterial({vertexColors:true,roughness:.92,side:T.DoubleSide})
- m.userData.room=true
+ m.userData.room='workshop'
  m.defines.PLANE_RECEIVER=1
  m.onBeforeCompile=sh=>{
   solarShader(sh)
@@ -71,7 +73,16 @@ function baked(map,scans){
     diffuseColor.rgb*=clamp(.956+grit*.105,.96,1.04);`)
   bindScans(sh,scans)
   if(m.defines.SURFACE_SCANS)scanCeramic(sh,scans)
-  sh.fragmentShader=sh.fragmentShader.replace('#include <normal_fragment_maps>','$&\n'+printedFinish)
+  sh.fragmentShader=sh.fragmentShader
+   .replace('#include <normal_fragment_maps>','$&\n'+printedFinish)
+   .replace('#include <lights_physical_fragment>','$&\nmaterial.specularColor*=1.-printLoose;')
+   .replace('getDirectionalLightInfo( directionalLight, directLight );',`$&
+    #if UNROLLED_LOOP_INDEX == 0
+     directLight.color*=1.-printShade;
+    #endif`)
+   .replace('#include <aomap_fragment>',`$&
+    reflectedLight.indirectDiffuse*=printAccess;
+    reflectedLight.indirectSpecular*=printAccess;`)
  }
  return m
 }
@@ -180,6 +191,7 @@ function wallDistance(eye,p){
 
 export function shells(plan,kit){
  const root=new T.Group(),mat=baked(kit.terrain.map,kit.scans)
+ if(kit.scans)kit.slabs?.push(mat)
  const burn=new T.MeshBasicMaterial({color:new T.Color(0xff4714).multiplyScalar(SENSOR*.38),side:T.DoubleSide})
  const bank=new Map(),units=[]
  const stocks=[plan.hall,...plan.homes,...plan.greenhouses]
@@ -205,8 +217,13 @@ export function shells(plan,kit){
   o.add(skin,plates)
   if(p.store&&kit.mesh){
    const cooler=kit.mesh(()=>storeCooling(p),false)
+   panelStock(cooler.geometry,'cooler')
    cooler.name='storeCooling'
    cooler.position.y=-p.length/2
+   const fittings=kit.mesh(storeService,false)
+   panelStock(fittings.geometry,'skirt')
+   fittings.name='storeFittings'
+   cooler.add(fittings)
    o.add(cooler)
   }
   if(g.hot)o.add(wrap(g.hot,burn))

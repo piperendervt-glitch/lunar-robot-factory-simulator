@@ -13,6 +13,8 @@ import {voiceIds} from './src/control-voice.mjs'
 import {RYUGU_BYTES} from './src/ryugu-data.mjs'
 import {LOCAL,REGIONAL,SKYLINE,ATLAS_BYTES} from './src/lola-data.mjs'
 import {carSpec} from './src/future-car.mjs'
+import {suitFit} from './src/suit-model.mjs'
+import {timetable} from './src/future-sign-state.mjs'
 const load=p=>read(p,'utf8')
 const qa=process.argv.includes('--qa')
 const stars=Buffer.from(packCatalogue(load('tools/stars/bsc5.dat'))).toString('base64')
@@ -59,6 +61,9 @@ const survey=(await build({...options,entryPoints:['src/future-survey-worker.mjs
  name:'survey-plan',
  setup(bundle){
   bundle.onLoad({filter:/[\\/]future-car\.mjs$/},()=>({contents:'export const carSpec='+JSON.stringify(carSpec)}))
+  // Only dimensions enter the old boot impressions in a gravel tile.
+  bundle.onLoad({filter:/[\\/]suit-model\.mjs$/},()=>({contents:'export const suitFit='+JSON.stringify({hipY:suitFit.hipY})}))
+  bundle.onLoad({filter:/[\\/]future-sign-state\.mjs$/},()=>({contents:'export const timetable='+JSON.stringify(timetable)}))
  }
 }]})).outputFiles[0].text
 let grid=survey
@@ -84,6 +89,10 @@ const {cues}=await import('./src/sound.mjs')
 const {sounds,lengths}=localAudio(cues,voiceIds)
 define.__AUDIO__=JSON.stringify(sounds)
 define.__LENGTHS__=JSON.stringify(lengths)
+define.__LOCK_ATLAS__=JSON.stringify(read('src/tex/lock.bin').toString('base64'))
+define.__LOCK_ESCAPE__=JSON.stringify(read('src/tex/lock-escape.bin').toString('base64'))
+define.__LOCK_DIRECT__=JSON.stringify(read('src/tex/lock-direct.bin').toString('base64'))
+define.__GRAIN_LANE__=JSON.stringify(read('src/tex/grain-lane.bin').toString('base64'))
 for(const prefix of ['','en/'])console.log('Operator',prefix||'ja/',voiceIds.filter(id=>sounds[prefix+id]).length,'of',voiceIds.length,'takes',
  Object.entries(lengths).filter(([k])=>k.startsWith(prefix+'opening-')))
 // The wave lab imports its styles as text. Mount them only on first use.

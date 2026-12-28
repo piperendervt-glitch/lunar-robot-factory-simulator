@@ -1,4 +1,5 @@
 import {DataUtils} from 'three'
+import {roomBeams} from './future-task-lights.mjs'
 import {SENSOR} from './exposure.mjs'
 import {lockVolume,lockRows} from './future-lock-light.mjs'
 
@@ -111,7 +112,7 @@ function* room(data,hall,{hallLamps,worksLamps,efficiency,jigs,stock}){
    }
   }
  }
- for(const [x,y,z,a,b,c,power,n] of hall?hallLamps:worksLamps){
+ for(const [x,y,z,a,b,c,power,n] of (hall?hallLamps:worksLamps).flatMap(roomBeams)){
   cast(x,y,z,a,b,c,power*efficiency,n)
   yield
  }

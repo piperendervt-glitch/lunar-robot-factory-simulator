@@ -158,11 +158,14 @@ export function wearerReceiver(sh,suit=false){
   ${suit?suitFilter:groundFilter}
   float worldVisibility();
   float solarVisibility(){
-   if(wearerPitch<=0.)return worldVisibility();
-   float world=${suit?'sunDisk.z==0.?suitEnvironment():worldVisibility()':'worldVisibility()'};
-   vec2 size=vec2(textureSize(wearerDepth,0));
-   if(world<=0.||vWearer.z<0.||any(greaterThanEqual(abs(vWearer.xy-.5),.5-1.5/size)))return world;
-   return min(world,${suit?'contactVisibility':'groundVisibility'}(vWearer,size));
+   // A single copy of the complete two-window filter per shader.
+   float world=${suit?'wearerPitch>0.&&sunDisk.z==0.?suitEnvironment():worldVisibility()':'worldVisibility()'};
+   if(wearerPitch>0.&&world>0.&&vWearer.z>=0.){
+    vec2 size=vec2(textureSize(wearerDepth,0));
+    if(all(lessThan(abs(vWearer.xy-.5),.5-1.5/size)))
+     world=min(world,${suit?'contactVisibility':'groundVisibility'}(vWearer,size));
+   }
+   return world;
   }
   float worldVisibility(){`)
 }

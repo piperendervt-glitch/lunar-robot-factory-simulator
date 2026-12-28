@@ -54,7 +54,11 @@ function obstruction(p){
 }
 // Positive control. The workshop is still opaque immediately south
 // of the crossing. An empty or incorrectly transformed scene must fail.
-assert.match(obstruction(new T.Vector3(640,-2195,futureGround(640,-2195)))?.name||'',/stage4\/workshop/)
+// Its stock may be drawn through instances owned by the stage, so the
+// stage and the measured distance of that face identify it.
+const control=obstruction(new T.Vector3(640,-2195,futureGround(640,-2195)))
+assert.match(control?.name||'',/stage4/)
+assert.ok(Math.abs(control.metres-73.24)<.05,'workshop face at '+control.metres)
 
 function visible(label,p){
  const hit=obstruction(p)
@@ -130,4 +134,22 @@ for(let i=0;i<32;i++){
  else far=d
 }
 assert.ok(Math.abs(strip.x-638.91)<.03&&Math.abs(strip.y+2184.74)<.04)
-visible('crossing',strip)
+// The works is an open lattice, 110 m away. The Sun is 0.533 degrees
+// wide, so its half shadow there is 110 * 0.0093 = 1.02 m wide and a
+// 0.1 m post hides a tenth of it. One ray at the solar centre says
+// little. Sample the whole disc over a patch of the apron. The far stock
+// carries its real posts now: the mean is 0.24, with coarse stock 0.36.
+const across=new T.Vector3(sun.y,-sun.x,0).normalize()
+const upright=across.clone().cross(sun).normalize()
+const disc=Array.from({length:19},(_,i)=>{
+ const r=Math.tan(.2666*Math.PI/180)*Math.sqrt((i+.5)/19),a=i*2.399963
+ return sun.clone().addScaledVector(across,r*Math.cos(a)).addScaledVector(upright,r*Math.sin(a)).normalize()
+})
+let open=0
+for(const [i,j] of [[0,0],[-1,-1],[1,-1],[-1,1],[1,1]]){
+ const x=strip.x+i*.8,y=strip.y+j*.6,p=new T.Vector3(x,y,futureGround(x,y)+.01)
+ for(const d of disc)open+=!new T.Raycaster(p,d,.03).intersectObjects(blockers,false).length
+}
+open/=5*disc.length
+assert.ok(open>.18&&open<.6,'sun reaching the crossing '+open)
+console.log('PASS sun reaching the crossing through the works',open.toFixed(3))

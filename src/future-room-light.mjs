@@ -22,7 +22,8 @@ export const arcOutput=t=>.09+(.74+.17*Math.cos(41*t))*(.5+.5*Math.sin(4*t))
 export const shutter=t=>.505+.495*Math.sin(1.596*t-.982)
 export const traverseRate=.207,runwayRate=.119
 export const trolleyX=t=>4.71*Math.sin(traverseRate*(t-6))
-export const bridgeY=t=>jigs[2][1]+EXCAVATOR.reach+3.6*Math.sin(runwayRate*t)
+// Leave room for the 2.064 m end trucks before the posts at y = 29.47.
+export const bridgeY=t=>jigs[2][1]+EXCAVATOR.reach-1.3+3.6*Math.sin(runwayRate*t)
 export const glass=.424
 // Polished underside of the protective visor above each inspection port.
 // Measured from the port centre, normal to the port and vertically.
@@ -102,7 +103,7 @@ export function roomTexture(packed){
  map.needsUpdate=true
  return map
 }
-export const roomFunctions=`
+const roomHead=`
  ${inspectionReach}
  uniform highp sampler3D workshop;
  uniform bool workLights;
@@ -110,7 +111,8 @@ export const roomFunctions=`
  float cubeLight(vec3 n,vec3 positive,vec3 negative){
   return dot(n*n,mix(negative,positive,step(vec3(0.),n)));
  }
- ${lockShader(row,Y,Z,158)}
+ `
+const roomBody=`
  // Vector area of a spherical polygon. Only the portion of the
  // 18 x 13 m aperture below the receiver can show sunlit soil.
  vec3 doorEdge(vec3 a,vec3 b){
@@ -197,3 +199,6 @@ export const roomFunctions=`
   return vec4(light,gloss);
  }
 `
+export const vesselFunctions=roomHead+lockShader(row,Y,Z,158)
+export const roomFunctions=vesselFunctions+roomBody
+export const workshopFunctions=roomHead+roomBody

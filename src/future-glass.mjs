@@ -3,7 +3,30 @@ import {reflectedBeds,housePalette,deckLux} from './future-spill.mjs'
 import {SENSOR} from './exposure.mjs'
 import {solarShader} from './shadows.mjs'
 import {lampLines,cropRows,lampReadings} from './future-crops.mjs'
-import {domeSpec as spec} from './future-dome-spec.mjs'
+import {domeSpec as spec,vestibuleShell} from './future-dome-spec.mjs'
+
+// Clip the finite segment from a pane to a reflected diffuser. The
+// entrance and its roof are chamfered boxes: three axial slabs and
+// two diagonal ones. Use the same dimensions as the opaque mesh.
+const entryTest=vestibuleShell.map(({centre,size,cut})=>
+ `behindEntry(inHouse-vec3(${centre}),ray*t,vec3(${size.map(v=>v/2)}),${cut})`).join('||')
+const entryClip=`
+ vec2 entrySlab(float p,float d,float radius){
+  if(d==0.)return abs(p)<=radius?vec2(0.,1.):vec2(1.,0.);
+  vec2 pair=(vec2(-radius,radius)-p)/d;
+  return d>0.?pair:pair.yx;
+ }
+ bool behindEntry(vec3 p,vec3 delta,vec3 h,float cut){
+  vec2 x=entrySlab(p.x,delta.x,h.x);
+  vec2 y=entrySlab(p.y,delta.y,h.y);
+  vec2 z=entrySlab(p.z,delta.z,h.z);
+  float limit=h.x+h.y-cut;
+  vec2 a=entrySlab(p.x+p.y,delta.x+delta.y,limit);
+  vec2 b=entrySlab(p.x-p.y,delta.x-delta.y,limit);
+  float enter=max(max(max(x.x,y.x),z.x),max(a.x,b.x));
+  float leave=min(min(min(x.y,y.y),z.y),min(a.y,b.y));
+  return max(0.,enter)<min(1.,leave);
+ }`
 
 // Six uncoated vacuum/glass interfaces, index 1.5. Multiple incoherent
 // reflections give R6 = 6R/(1+5R). The remaining flux traverses the
@@ -143,7 +166,7 @@ export function glass(grid,plan,ground){
   const vary='varying vec3 paneP,rims,errorXY,inHouse;varying float localZ;\n'
   sh.vertexShader='attribute vec3 edgeM,chamberP,wedge;\n'+vary+sh.vertexShader
    .replace('#include <begin_vertex>','$&\npaneP=position;inHouse=chamberP;rims=edgeM;errorXY=wedge;localZ=chamberP.z;')
-  sh.fragmentShader=vary+fresnel+reflectedBeds+`
+  sh.fragmentShader=vary+fresnel+reflectedBeds+entryClip+`
     uniform vec3 poles[${poles.length}];
     uniform vec4 rimHeight[64];
    `+sh.fragmentShader
@@ -204,6 +227,7 @@ export function glass(grid,plan,ground){
      vec2 halfSize=vec2(.9185,.4125),dXY=vec2(abs(a-1.25),b);
      vec2 cover=smoothstep(-blur,blur,dXY+halfSize)-smoothstep(-blur,blur,dXY-halfSize);
      float bank=cover.x*cover.y;
+     if(bank>0.&&(${entryTest}))continue;
      outside+=bank*${(6.4*SENSOR).toFixed(2)}*vec3(1.,.956,.90);
     }
     float single=.04+.96*pow(1.-abs(dot(geometryNormal,geometryViewDir)),5.);

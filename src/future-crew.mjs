@@ -1,106 +1,33 @@
 // Local metres, +Y along the suit's chest, +Z up. The tour has its
 // own clock. Selecting a filming mark must give the same foot contacts.
 import * as T from 'three'
-import {stride} from './eva-physics.mjs'
+import {crewAt,balance,bearing,gloveAngle} from './future-walk.mjs'
+export {walkingPath} from './future-footpath.mjs'
+export {crewAt,bootAt,hipOffset} from './future-walk.mjs'
 import {soilSuit,suitModel,suitFit} from './suit-model.mjs'
 import {wearer} from './suit-optics.mjs'
 import {fixtureLight} from './future-visor.mjs'
 import {box,rod} from './mesh.mjs'
 import {edge,rim,alloy,safety,seal,steel} from './heavy-geometry.mjs'
-import {futureGround} from './future-plan.mjs'
 import {rideDuration} from './future-ride.mjs'
 
 const {sin,cos,PI,atan2,acos,hypot,min,max}=Math
-const sides=[-1,1],rad=PI/180
-const pace=stride(0,5),steps=12,run=steps*pace.length,ramp=pace.seconds
-// Take 2.6 seconds for a loaded half turn, at most 104 degrees/s.
-const walk=run/pace.speed+ramp,leg=walk+2.6
-const travelAngle=-PI/6,uEast=cos(travelAngle),uNorth=sin(travelAngle)
-// Seconds from the start of the spotting signals to the shuttle stop.
-const signalOffset=9
-const smooth=t=>T.MathUtils.smoothstep(t,0,1)
-
-const {ankleHeight,thighLength,shinLength,hipHeight,hipHalf,hipY}=suitFit
-// The tool party follows the same prints as before. The legs splay
-// slightly from the narrower hip bearings to reach those prints.
-const sink=.015,track=suitFit.walkTrack,offsetToBoot=track/2-hipHalf
-// Keep one boot at a fixed print throughout support. Only the other
-// boot swings to the next print on its side, landing with zero speed.
-export function bootAt({x,y,yaw,side,metres,speed},s){
- const step=metres/pace.length,n=Math.round(step),f=step-n
- let offset=-f,swing=0
- if(s!==side*(n%2?-1:1)){
-  // Both feet are together before the first and after the last step.
-  const a=n===0?0:-1,b=n===steps?0:1,t=(2*f-a)/(b-a)
-  offset+=a+(b-a)*smooth(t)
-  swing=speed/pace.speed*.13*sin(PI*t)**2
- }
- const forward=offset*pace.length,lateral=track/2*s
- const px=x+cos(yaw)*(hipY+forward)+sin(yaw)*lateral
- const py=y+sin(yaw)*(hipY+forward)-cos(yaw)*lateral
- return {forward,swing,x:px,y:py,ground:futureGround(px,py),level:swing-sink}
-}
-
-// The route is traversed in both directions, twelve steps per pass.
-// The packing pattern stays in world coordinates when the pair turn.
-function crossing(p,along,side){
- // Walk in file, three steps apart, through the gap between the
- // digger's drum shadow and the edge of the departures board.
- const offset=along-(side<0?3*pace.length:0)
- return [p.x+offset*uEast,p.y+1.2+offset*uNorth]
-}
-export function walkingPath(plan){
- return {step:pace.length,count:steps,track,u:uEast,v:uNorth,
-  starts:sides.map(s=>crossing(plan.pairs[0],-run/2,s))}
-}
-// Flex the knee on transfer. The hip rises over the supporting
-// leg, within the reach of both limbs even on the sloping apron.
-export function hipOffset(person,feet){
- const step=person.metres/pace.length,u=4*(step-Math.round(step))**2
- let h=hipHeight-sink-.06*u*(1.5-.5*u*u)
- for(const foot of feet){
-  const drop=Math.sqrt((thighLength+shinLength-.002)**2-foot.forward**2-offsetToBoot**2)
-  h=min(h,foot.ground-person.z+foot.level+ankleHeight+drop)
- }
- return h-hipHeight
-}
-
-// The tool party walks between the level crossing and the dispatch
-// apron. One stride to start and one to brake, then turn on the spot.
-// The spotters stand clear of the returning convoy on its eastern side.
-export function crewAt(plan,secondsAfterStop){
- const people=[]
- const time=secondsAfterStop+signalOffset
- const t=((time+leg-4.7)%(2*leg)+2*leg)%(2*leg)
- const back=t>=leg,u=t%leg,direction=back?-1:1
- const d=u<ramp?.5*u*u*pace.speed/ramp:u<walk-ramp?(u-.5*ramp)*pace.speed:
-  run-.5*max(0,walk-u)**2*pace.speed/ramp
- const speed=pace.speed*max(0,min(1,u/ramp,(walk-u)/ramp))
- for(const [pair,p] of plan.pairs.entries())for(const side of sides){
-  const along=(d-run/2)*direction
-  // Stagger the two signalling stations across the line of sight
-  // from the southern approach. Face along the lane, keeping the
-  // visor turned towards the returning machines on the western side.
-  const [x,y]=pair?[p.x-.16*side,p.y+.92*side]:crossing(p,along,side)
-  const yaw=pair?(-63+2*side)*rad:travelAngle+PI*(+back+smooth((u-walk)/(leg-walk)))
-  people.push({pair,side,x,y,z:futureGround(x,y),yaw,speed:pair?0:speed,metres:pair?0:d,task:p.task})
- }
- return people
-}
+const sides=[-1,1],smooth=t=>T.MathUtils.smoothstep(t,0,1)
+const {thighLength,shinLength}=suitFit
 
 // Keep the existing garment, materials and folds. The original cut
 // supplies the reference matrix and vertex range of each rigid link.
-// Blend the flexible knee over the adjoining cloth, leaving the
+// Blend the flexible knees and elbows over the adjoining cloth, leaving the
 // helmet, connectors and boot soles rigid.
 function skin(source,links){
  const index=new T.Uint8BufferAttribute(new Uint8Array(source.attributes.position.count*4),4)
  const weight=new T.Uint8BufferAttribute(new Uint8Array(index.count*4),4,true)
  const pos=source.attributes.position,v=new T.Vector3()
  for(const [i,l] of links.entries()){
-  const knee=l.name.startsWith('knee')
-  const inverse=knee?l.matrix.clone().invert():null
+  const pad=/^(knee|elbow)/.test(l.name)
+  const inverse=pad?l.matrix.clone().invert():null
   for(let j=l.first;j<l.end;j++){
-   if(!knee){
+   if(!pad){
     index.setX(j,i);weight.setX(j,1)
     continue
    }
@@ -137,7 +64,7 @@ function distant(g){
 // skin transform across a seam only when every source attribute agrees,
 // including the dust film and bone weights. Hash collisions simply
 // leave an additional copy in the index.
-function indexedSkin(g){
+export function indexedSkin(g){
  const n=g.attributes.position.count
  const keys=new Int32Array(65536),ids=new Uint32Array(n)
  const p=g.attributes.position.array
@@ -203,11 +130,11 @@ function actor(links,near,far,material,caseTemplate,carrying,hand){
  mesh.receiveShadow=true
  const bag=carrying?caseTemplate.clone():null
  if(bag){
-  joints['hand'+hand].add(bag)
-  bag.position.set(-hand*.049,0,-.104)
+  mesh.add(bag)
+  bag.name='case'
  }
  const pivot=new T.Vector3(0,0,.148),neck=joints.helmet.position.clone().sub(pivot)
- let last=-Infinity,proxy,visor
+ let proxy,visor
  function fittings(fine){
   if(!proxy){
    // The driver uses a separate glass + gold pass. It is rigid and
@@ -234,7 +161,7 @@ function actor(links,near,far,material,caseTemplate,carrying,hand){
   return [visor,proxy]
  }
  function pose(person,time,range,g,fine){
-  const {x,y,z,yaw,side,metres,speed}=person
+  const {x,y,z,yaw}=person
   const low=g.density<2
   // A 54 mm cluster is still a pixel at 55 m on the 1080-line
   // platform view. Keep the panel, sleeve and yoke separate until then.
@@ -242,59 +169,48 @@ function actor(links,near,far,material,caseTemplate,carrying,hand){
   mesh.castShadow=!fine&&range<(low?37:105)
   if(fine&&!proxy)fittings(fine)
   if(proxy)proxy.visible=visor.visible=!!fine
-  const step=range>150?Math.floor(time*8):time
-  if(step===last&&range>150)return
-  last=step
   mesh.position.set(x,y,z)
   mesh.rotation.z=yaw-PI/2
-  const k=PI*metres/pace.length,weight=speed/pace.speed
-  const feet=[bootAt(person,-1),bootAt(person,1)]
-  const hip=hipHeight+hipOffset(person,feet)
-  const lean=(suitFit.lean+weight*3)*rad
-  joints.pelvis.quaternion.identity()
-  joints.pelvis.position.z=hip
-  joints.hut.quaternion.copy(pitch(-lean))
-  // The pressure helmet turns at the collar, below the eye.
-  const look=carrying?.08+.072*sin(.84*time+side):.21+.26*smooth(sin(.49*time+side))
-  const glance=sin(.68*time+2*side)
-  joints.helmet.rotation.set(look,0,carrying?.19*glance:-.75+.12*glance,'ZXY')
-  joints.helmet.position.copy(pivot).applyQuaternion(joints.helmet.quaternion).add(neck)
-  for(const s of sides){
-   const i=s>0?1:0,phase=s*side,{forward,ground,level,x:px,y:py}=feet[i]
-   const toe=futureGround(px+.18*cos(yaw),py+.18*sin(yaw))
-   // Each planted sole sees its own crossfall. Sampling between the
-   // two ankles instead would rotate that sole while its mate swings.
-   const dx=.5*track*sin(yaw),dy=-.5*track*cos(yaw)
-   const grade=atan2(futureGround(px-dx,py-dy)-futureGround(px+dx,py+dy),track)
-   // Solve in the plane through the hip and the planted ankle.
-   // Undo its tilt at the boot before matching the terrain slope.
-   const height=hip-ankleHeight-(ground-z)-level
-   const tilt=atan2(s*offsetToBoot,height),drop=hypot(height,offsetToBoot)
-   const reach=min(thighLength+shinLength,hypot(drop,forward))
-   const bend=acos((reach*reach-thighLength**2-shinLength**2)/(2*thighLength*shinLength))
+  const b=balance(person),{upper,head,arms,pendulum}=bearing(person,b,time)
+  const root=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),PI/2-yaw)
+  const pelvis=b.pelvis.clone().invert(),torso=upper.clone().invert()
+  joints.pelvis.position.set(b.sway,b.y,b.hip)
+  joints.pelvis.quaternion.copy(b.pelvis)
+  joints.hut.quaternion.copy(pelvis).multiply(upper)
+  joints.helmet.quaternion.copy(head)
+  joints.helmet.position.copy(pivot).applyQuaternion(head).add(neck)
+  for(const [i,s] of sides.entries()){
+   const {lateral,forward,z}=b.legs[i]
+   const height=b.hip-z,tilt=atan2(lateral,height),drop=hypot(height,lateral)
+   const d=(drop*drop+forward*forward-thighLength**2-shinLength**2)/(2*thighLength*shinLength)
+   const bend=acos(max(-1,min(1,d)))
    const thigh=atan2(forward,drop)+atan2(shinLength*sin(bend),thighLength+shinLength*cos(bend))
-   joints['thigh'+s].quaternion.copy(spread(-tilt)).multiply(pitch(thigh))
+   const leg=spread(-tilt).multiply(pitch(thigh))
+   joints['thigh'+s].quaternion.copy(pelvis).multiply(leg)
    joints['knee'+s].quaternion.copy(pitch(-bend*.5))
    joints['shin'+s].quaternion.copy(pitch(-bend))
-   const boot=joints['boot'+s].quaternion
-   boot.copy(pitch(bend-thigh)).multiply(spread(tilt)).multiply(pitch(atan2(toe-ground,.18)))
-   if(grade)boot.multiply(spread(grade))
+   joints['boot'+s].quaternion.copy(leg.multiply(pitch(-bend)).invert()).multiply(root).multiply(person.feet[i].q)
 
-   const loaded=carrying&&s===hand
-   const wave=!carrying&&s===side?smooth(1.63*sin(.79*time+side)+.31):0
-   const swing=phase*sin(k)
-   // Signal at shoulder height (8 + 82 = 90 degrees), keeping the
-   // forearm's absolute pitch. The glove clears the chest and visor.
-   const arm=(loaded?2+3*swing:8+weight*21*swing+82*wave)*rad
-   const elbow=(loaded?15:26+37*wave)*rad
-   // Clear the bent knee with the case and the thigh on the backswing.
-   const out=(loaded?29:19+14*wave+6*weight*max(0,-swing))*rad
-   joints['arm'+s].quaternion.copy(ports[i]).multiply(pitch(arm+lean)).multiply(spread(-s*out))
-   joints['elbow'+s].quaternion.copy(pitch(.5*elbow))
-   joints['forearm'+s].quaternion.copy(pitch(elbow)).multiply(spread(s*((loaded?20:22)*rad+wave*.36*sin(time*4))))
-   if(loaded){
-    const attitude=pitch(arm).multiply(spread(-s*out)).multiply(joints['forearm'+s].quaternion)
-    joints['hand'+s].quaternion.copy(attitude.invert())
+   const {arm,fore}=arms[i]
+   if(!carrying)arm.premultiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),person.gesture.turn))
+   joints['arm'+s].quaternion.copy(ports[i]).multiply(torso).multiply(arm)
+   joints['elbow'+s].quaternion.identity().slerp(fore,.5)
+   joints['forearm'+s].quaternion.copy(fore)
+   if(carrying&&s===hand){
+    // The case is independent of the hand after release. The same
+    // contact pose is reached from either direction when seeking.
+    const wrist=joints['hand'+s]
+    wrist.quaternion.copy(arm).multiply(fore).invert().multiply(spread(gloveAngle(s,person.place,b.free)))
+    if(b.free){
+     bag.position.copy(b.bench.centre)
+     bag.quaternion.copy(b.bench.q)
+    }else{
+     bag.position.set(-hand*.049,0,-.104)
+     for(let bone=wrist;bone!==mesh;bone=bone.parent)
+      bag.position.applyQuaternion(bone.quaternion).add(bone.position)
+     bag.quaternion.copy(pitch(pendulum))
+     if(b.down)bag.quaternion.slerp(b.bench.q,b.down)
+    }
    }
   }
  }
@@ -305,6 +221,9 @@ export function crew(plan,kit,install){
  const root=new T.Group(),suit=suitModel({far:true,person:3}),links=suit.userData.links
  soilSuit(suit,.25)
  const {geometry,material}=suit.children[0]
+ // The carriers start in the works and cross the lane after the two
+ // cars have passed. Neither the lock nor the cab crop reaches them.
+ material.userData.room='workshop'
  const near=skin(geometry,links),far=distant(near),cargo=kit.mesh(toolCase,false)
  const team=crewAt(plan,0).map(p=>actor(links,near,far,material,cargo,p.task==='carry',p.side))
  for(const p of team)root.add(p.mesh)
@@ -316,6 +235,7 @@ export function crew(plan,kit,install){
   const [coat,visor]=walker.children
   material.userData.optical.self.value=visor.material.userData.optical.self.value=wearer(walker)
   fixtureLight(visor)
+  if(!visor.material.userData.optical.enclosure)visor.material.userData.room='workshop'
   install?.(visor.material)
   return full={body:indexedSkin(skin(coat.geometry,walker.userData.links)),visor}
  }
@@ -331,7 +251,7 @@ export function crew(plan,kit,install){
    // At the crossing the two walkers use the passengers' full suit
    // within 15 m. A long lens can still bring that cut in earlier.
    const fine=(range<=15||range*Math.min(1,lod)<7.6)&&detailed
-   team[i].pose(p,t+signalOffset,range*lod,g,fine)
+   team[i].pose(p,t,range*lod,g,fine)
   }
  }
  // Submit the real fitted parts to the program queue even when no

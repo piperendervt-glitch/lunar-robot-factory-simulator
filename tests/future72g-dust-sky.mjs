@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict'
 import * as T from 'three'
+import {readFileSync} from 'node:fs'
 import {EARTH,MOON} from '../src/physics.mjs'
 import {SENSOR} from '../src/exposure.mjs'
 import {photosite as footprint} from '../src/sensor.mjs'
 import {plan,futureGround} from '../src/future-plan.mjs'
-import {rideDuration,grain} from '../src/future-ride.mjs'
-import {curtain,machineryBed} from '../src/future-traffic.mjs'
+import {rideDuration,rideState,grain} from '../src/future-ride.mjs'
+import {machineryBed} from '../src/future-traffic.mjs'
+import {curtain} from '../src/future-scatter.mjs'
+import {contactStrip,grainRadius,budgets,branches,drawBudget} from '../src/future-grain-launch.mjs'
+import {grainFlight} from '../src/future-grain-flight.mjs'
+import {suspension,contactHeight} from '../src/future-suspension.mjs'
 import {lunarSky,distantPhase,earthDistance} from '../src/future-sky.mjs'
 
 const near=(x,y,d=1e-8)=>assert.ok(Math.abs(x-y)<d,`${x} vs ${y}`)
@@ -71,64 +76,228 @@ const maxWidth=2*pixels*u.uRadius.value*s.earth
 near(maxWidth,.912,.002)
 console.log('PASS crescent', {elongation:elongation/deg,phase:phase/deg,range,lit:s.earth,maxWidth})
 
-const dust=curtain(s)
-const g=dust.root.geometry,{launch,expiry}=g.attributes
-const {width,depth,data}=dust.root.material.uniforms.traces.value.image
-// At 32 and 64 pixels across, measure the half-maximum widths of
-// isolated maxima in the actual texture. Broad merged peaks count too.
-for(const channel of [2,3]){
- const widths=[]
- for(let row=0;row<depth*width;row++){
-  const sample=x=>data[(row*width+x)*4+channel]
-  for(let x=1;x<width-1;x++){
-   const v=sample(x)
-   if(v<32||sample(x-1)>=v||sample(x+1)>v)continue
-   let lo=x,hi=x
-   while(sample(lo-1)>.5*v)lo--
-   while(sample(hi+1)>.5*v)hi++
-   widths.push((hi-lo+1)*(8<<channel)/width)
+const strip=contactStrip(readFileSync(new URL('../src/tex/grain-lane.bin',import.meta.url)))
+const dust=curtain(s,undefined,undefined,strip)
+const {geometry:g,material}=dust.root
+const {grainTrack,grainFloor,now,grainShare,grainHand}=material.uniforms
+const path=grainTrack.value.image,relief=grainFloor.value.image
+assert.equal(path.width,relief.width)
+assert.equal(path.height,4)
+assert.equal(relief.height,81)
+assert.equal(grainFloor.value.magFilter,T.LinearFilter)
+assert.ok(path.width>8*(plan.route.at(-1).s+18))
+
+// Transverse width at half peak optical depth. Use a faint packet so
+// the area-driven minimum radius does not hide the velocity dispersion.
+// The half-height root of (1 - d^2)^3 is sqrt(1 - cbrt(1/2)).
+const v=material.vertexShader,f=material.fragmentShader
+const [,minR]=v.match(/float r=max\(([\d.]+),radiusM\*scale\)/).map(Number)
+const [,boundary]=v.match(/bool fine=radius<([\d.]+);/).map(Number)
+const [,spread,reference]=v.match(/float dispersion=([\d.]+)\*max\(([\d.]+),grainLift\);/).map(Number)
+const [,ceiling,initial,limit]=v.match(/float support=min\(([\d.]+),([\d.]+)\+dispersion\*min\(grainAge,([\d.]+)\)\);/).map(Number)
+assert.match(v,/radiusM=fine\?max\(support,sqrt\(footprint\*packetCount\/[\d.]+\)\):radius/)
+assert.ok(f.includes('tau=streak.w*h*h*h')&&v.includes('fine?0.:smoothstep'))
+near(boundary*2,.0003)
+const [,largestFine]=v.match(/r=min\(([\d.]+),[\d.]+\*exp2/).map(Number)
+const [,smallestClod,span]=v.match(/r=([\d.]+)\+([\d.]+)\*pick\(k\+6u\)/).map(Number)
+near(largestFine,grainRadius(1))
+assert.ok(largestFine<boundary)
+near(smallestClod,boundary)
+near(2*(smallestClod+span),.005)
+const support=(radius,age,lift=1)=>radius<boundary?
+ Math.min(ceiling,initial+spread*Math.max(reference,lift)*Math.min(age,limit)):radius
+near(2*support(35e-6,0),.02)
+near(2*support(35e-6,1.4),.16)
+near(2*support(35e-6,2.3),.25)
+near(support(35e-6,2.9),support(35e-6,2.3))
+near(support(35e-6,2.9,2.45),.25)
+for(const clod of [.00015,.0005,.0025])near(support(clod,2.3),clod)
+for(const depth of [8,18,32,64]){
+ let narrow=Infinity,wide=0
+ for(const radius of [.000006,.000035,.000149,.00015,.0005,.0025])for(const age of [0,.5,1,2.9]){
+  const r=Math.max(minR,support(radius,age)*pixels/depth)
+  let half=0
+  for(let i=0;i<4096;i++){
+   const x=(i+.5)/4096
+   if((1-x*x)**3>=.5)half+=r/4096
   }
+  near(half/r,Math.sqrt(1-Math.cbrt(.5)),.5/4096)
+  narrow=Math.min(narrow,2*half);wide=Math.max(wide,2*half)
  }
- widths.sort((a,b)=>a-b)
- const median=widths[widths.length>>1],p95=widths[Math.floor(widths.length*.95)]
- assert.ok(median>=1&&median<=2&&p95<=2)
- console.log('PASS trace widths', {footprint:8<<channel,peaks:widths.length,median,p95})
+ assert.ok(narrow>1.8&&narrow<2.1,narrow)
+ near(wide,2*Math.max(minR,.125*pixels/depth)*Math.sqrt(1-Math.cbrt(.5)),.004)
+ console.log('PASS packet and grain widths in pixels',{depth,narrow,wide})
 }
 
-// Check the entire ballistic ring against the reduced draw list.
-// Include rewind, a wrapped ring, both densities, and an empty stop.
-const end=rideDuration()
-for(const [t,density] of [[end-58,3],[end-57.999,3],[end+43,3],[end+43,1],[end-58,3],[end+200,3]]){
+// Slots are static, and only draw range and uniforms change. Replay after
+// a cut, run through a change in density and let the last flights expire.
+const end=rideDuration(),attr=g.attributes.position,version=attr.version
+const budget=attr.count
+assert.equal(budget,drawBudget(3))
+assert.ok(budgets[3]>=300000&&budgets[3]<=1000000)
+const cuts=[[end-58,3],[end-57.999,3],[end+43,3],[end+43,1],[end-58,1],[end-58,2],[end-58,3],[end+200,3]]
+for(const [t,density] of cuts){
  dust.update(t,density)
- const ids=g.index.array.subarray(0,g.drawRange.count)
- for(let i=1;i<ids.length;i++)assert.ok(ids[i]>ids[i-1])
- const submitted=new Set(ids)
- let visible=0
- const capacity=launch.count*(density<2?.44:1)
- for(let i=0;i<capacity;i++){
-  const age=t-launch.getW(i),up=launch.getZ(i)
-  if(age<0||age>expiry.getX(i)||up>=2.25)continue
-  visible++
-  assert.ok(submitted.has(i))
-  near(grain(up,2*up/MOON.g),0)
+ const n=g.drawRange.count
+ assert.equal(g.attributes.position,attr)
+ assert.equal(attr.version,version)
+ assert.equal(g.drawRange.start,0)
+ assert.equal(g.index,null)
+ near(now.value,t)
+ assert.equal(material.uniforms.grainTrack,strip.grainTrack)
+ assert.equal(material.uniforms.grainFloor,strip.grainFloor)
+ if(t>end+4)assert.equal(n,0)
+ else{
+  assert.ok(n>=[0,50000,150000,300000][density]&&n<=budget)
+  assert.equal(n%8,0)
+  assert.equal(n,drawBudget(density))
+  assert.equal(material.uniforms.grainSlots.value,budgets[density])
+  assert.equal(material.uniforms.grainBranches.value,branches[density])
+  near(budgets[density]*grainShare.value,budgets[3])
  }
- assert.ok(ids.length<capacity*.25)
- if(t===end-58){
-  // Check expiry against the current grade without the ramp shortcut
-  // or the iterative intercept. Compare every packet, including those
-  // which have already touched the ground. Wheels in emission order.
-  const byWheel=Array(6).fill(0),p=g.attributes.position
-  for(let i=0;i<capacity;i++){
-   const dt=t-launch.getW(i),vz=launch.getZ(i)
-   if(dt<0||vz>=2.25||expiry.getX(i)<0)continue
-   const x=p.getX(i)+dt*launch.getX(i),y=p.getY(i)+dt*launch.getY(i)
-   const above=p.getZ(i)+dt*(vz-.5*MOON.g*dt)>=futureGround(x,y)
-   assert.equal(dt<=expiry.getX(i),above)
-   if(above)byWheel[Math.floor(i/100)%6]++
-  }
-  assert.deepEqual(byWheel,[970,988,164,61,1663,1280])
-  assert.equal(visible,5126)
- }
- if(t===end+200)assert.equal(ids.length,0)
- console.log('PASS airborne packets', {t,density,capacity,submitted:ids.length,visible})
 }
+dust.stopAt({x:7,y:8,z:9},.08)
+assert.deepEqual(grainHand.value.toArray(),[7,8,9,.08])
+dust.stopAt(null)
+assert.equal(grainHand.value.w,0)
+
+// Compare the packed contact survey with a fresh chassis fit and with the
+// unreduced terrain function, including steel, turns, grade and final stop.
+const lane=(i,row,channel)=>path.data[4*(row*path.width+i)+channel]
+let probes=0,maxRoadError=0
+for(let i=0;i<path.width;i+=37){
+ const p=suspension(i/8),c=Math.cos(p.yaw),d=Math.sin(p.yaw)
+ for(const [k,q] of [p.x,p.y,c,d].entries())near(lane(i,0,k),Math.fround(q))
+ for(const [k,q] of [p.z,p.steer,p.accel,p.pitch].entries())near(lane(i,1,k),Math.fround(q))
+ for(const [index,wheel] of p.wheels.entries()){
+  near(lane(i,2+(index>>1),2*(index&1)),wheel.x-p.x,1e-6)
+  near(lane(i,2+(index>>1),2*(index&1)+1),wheel.y-p.y,1e-6)
+ }
+ for(let j=0;j<relief.height;j+=4){
+  const side=(j-40)/8,x=p.x-d*side,y=p.y+c*side
+  const z=T.DataUtils.fromHalfFloat(relief.data[j*relief.width+i])+lane(i,1,0)
+  const road=i<100?contactHeight(x,y):futureGround(x,y)
+  // Signed 1 mm quantization, half-float offset and 32-bit centre height.
+  const delta=Math.abs(z-road)
+  assert.ok(delta<.00053+.001*Math.abs(p.z-road),[i,j,z,road])
+  maxRoadError=Math.max(maxRoadError,delta)
+  probes++
+ }
+}
+console.log('PASS GPU lane and wheel contacts',{probes,maxRoadError})
+
+// Bound the support used by the horizontal eye-plane test. Heading
+// interpolation has its shortest length at the perpendicular foot.
+for(let i=0;i<path.width-1;i++){
+ const x=lane(i,0,2),y=lane(i,0,3),a=lane(i+1,0,2)-x,b=lane(i+1,0,3)-y
+ const t=Math.max(0,Math.min(1,-(x*a+y*b)/(a*a+b*b||1)))
+ assert.ok(Math.hypot(x+t*a,y+t*b)>=.9999)
+ for(const row of [2,3])for(const ch of [0,2]){
+  assert.ok(Math.hypot(lane(i,row,ch),lane(i,row,ch+1))<=1.89)
+ }
+}
+assert.ok(Math.hypot(.22,plan.car.tread/2)<.30)
+{
+ const trip=rideState(plan.car)
+ trip.sit()
+ const frame=trip.advance(187.5),{car,rear}=frame
+ const axis=new T.Vector3(Math.cos(car.yaw),Math.sin(car.yaw),0)
+ const c=new T.PerspectiveCamera(58,16/9,.055,13000)
+ c.up.set(0,0,1)
+ const renderer={getCurrentViewport:r=>r.set(0,0,1920,1080)}
+ function view(offset,dir,z,expected){
+  c.position.set(...rear).addScaledVector(axis,offset)
+  c.lookAt(c.position.clone().addScaledVector(axis,dir).add(new T.Vector3(0,0,z)))
+  c.updateMatrixWorld()
+  dust.root.onBeforeRender(renderer,null,c)
+  assert.equal(g.drawRange.count,expected,JSON.stringify({offset,dir,z}))
+  // The shadow pass keeps all parent slots, even when no spray is visible.
+  assert.equal(material.uniforms.dustCount.value,2)
+ }
+ for(const k of [1,2,3]){
+  dust.update(frame.elapsed,k,false,car,frame)
+  const n=drawBudget(k),only=material.uniforms.carOnly
+  // At four seconds the longest tracks from the leading car can
+  // cross the seat. Move well behind it before dropping either car.
+  view(0,-1,-.49,n)
+  assert.equal(only.value,-1)
+  view(-12,-1,-.49,n/2)
+  assert.equal(only.value,0)
+  view(10,1,-.13,n/2)
+  assert.equal(only.value,4)
+  view(0,1,-.13,n)
+  assert.equal(only.value,-1)
+  view(-50,-1,0,0)
+  view(0,-1,-4,n)
+  assert.equal(only.value,-1)
+  for(const offset of [0,4]){
+   let j=0
+   for(let i=0;i<n;i++)if((i&4)===offset){
+    // Compare compacted IDs with the original ordered sequence,
+    // including the first and last child of each speed stratum.
+    assert.equal((j>>2)*8+offset+(j&3),i)
+    j++
+   }
+   assert.equal(j,n/2)
+  }
+ }
+}
+console.log('PASS conservative rear and forward flight bounds and stable slot IDs')
+
+// A foreground packet must be bounded in both coverage and peak
+// opacity. Include very long streaks and the same per-eye dimensions
+// used by the performance harness.
+assert.ok(v.includes('r*major>closeArea')&&v.includes('smoothstep(1.,1.5,-eye.z)'))
+assert.ok(v.includes('r*=shrink;')&&v.includes('major*=shrink;'))
+const [,maxTau]=v.match(/if\(closePacket\)peak=min\(peak,([\d.]+)\)/).map(Number)
+const [,normalLimit,wideLimit,loRadius,hiRadius]=v.match(/limit=mix\(([\d.]+),([\d.]+),smoothstep\(([\d.]+),([\d.]+),r\/height\)\)/).map(Number)
+const [,minimum]=v.match(/keep=clamp\(peak\*packetCount\/limit,([\d.]+),1\.\)/).map(Number)
+for(const [w,h] of [[960,540],[1920,1080],[1440,1600],[2064,2208]]){
+ dust.root.onBeforeRender({getCurrentViewport:r=>r.set(w,0,w,h)})
+ const cap=material.uniforms.closeArea.value
+ near(Math.PI*cap/(w*h),.048)
+ for(const z of [.061,.1,.5,1])for(const velocity of [0,2,8]){
+  const scale=h*.5/Math.tan(Math.PI/6)/z
+  const r=ceiling*scale,major=Math.hypot(r,Math.sqrt(10/3)*velocity*scale/96)
+  const ratio=Math.min(1,Math.sqrt(cap/(r*major)))
+  const weight=Math.max(0,Math.min(1,(r*ratio/h-loRadius)/(hiRadius-loRadius)))
+  const threshold=normalLimit+(wideLimit-normalLimit)*weight**2*(3-2*weight)
+  assert.ok(Math.PI*ratio**2*r*major/(w*h)<.05)
+  for(const area of [1e-8,1e-5,1e-3])for(const copies of branches){
+   const peak=Math.min(maxTau,4*area*scale**2/(Math.PI*r*major*ratio**2))
+   const keep=Math.max(minimum,Math.min(1,peak*copies/threshold))
+   // Even the upper stochastic rounding result stays below 5%.
+   const tau=Math.ceil(65536*peak/keep)/65536
+   assert.ok(1-Math.exp(-tau)<.05)
+  }
+ }
+}
+dust.update(end+3.99)
+assert.equal(g.drawRange.count,drawBudget(3))
+dust.update(end+4.01)
+assert.equal(g.drawRange.count,0)
+console.log('PASS close eye coverage and four-second flight window')
+
+// Along the real track compare impact classifications and positions to
+// an independent direct arc over the full terrain, with no rebound.
+let above=0,landed=0
+for(const distance of [37,225,392,613,725,836]){
+ const p=suspension(distance)
+ for(const w of p.wheels)for(const vz of [.27,.58,1.03,1.54,2.45]){
+  const x=w.x-.2*w.c,y=w.y-.2*w.s,r=.001,z=futureGround(x,y)+r+.009
+  const start=[x,y,z],initial=[-.8*w.c,-.8*w.s,vz]
+  near(grain(vz,2*vz/MOON.g),0)
+  for(const age of [.09,.3,.7,1.2,1.81,2.5,3.02,3.9]){
+   const a=x+age*initial[0],b=y+age*initial[1],h=z+age*(vz-.81*age)
+   const sample=grainFlight({start,initial,age,radius:r,floor:futureGround})
+   const airborne=h>futureGround(a,b)+r
+   assert.equal(sample.state,airborne?'flying':'ground',[distance,vz,age])
+   if(airborne){
+    for(const [k,q] of [a,b,h].entries())near(sample.p[k],q)
+    above++
+   }else landed++
+  }
+ }
+}
+assert.ok(above&&landed)
+console.log('PASS absolute-time flight, contact and seek',{above,landed,budget})

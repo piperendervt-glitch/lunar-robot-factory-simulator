@@ -195,15 +195,21 @@ close(drivingFit.eye[1],1.279513295)
 // position AND direction at both ends and the curl of all four fingers.
 const {root}=car(carSpec,{mesh:fn=>new T.Mesh(pack(fn))})
 root.updateMatrixWorld(true)
-const frame=root.children[2].geometry.attributes.position
+// The driver's right-hand lever turns about its clevis, so it is a mesh
+// of its own on the frame. Both are measured at rest, in world space.
+const stock=[]
+root.children[2].traverse(o=>{
+ const q=o.geometry?.attributes.position
+ for(let i=0;i<q?.count;i++)stock.push(new T.Vector3().fromBufferAttribute(q,i).applyMatrix4(o.matrixWorld))
+})
 for(const name of ['EVA','passenger']){
  const rider=root.getObjectByName(name),p=rider.children[0].geometry.attributes.position
  for(const s of sides){
   const hand=links(rider)['hand'+s],local=hand.matrix.clone().invert()
   const world=local.clone().multiply(rider.matrixWorld.clone().invert())
   const ends=[new Set(),new Set()],digits=new Set()
-  for(let i=0;i<frame.count;i++){
-   v.fromBufferAttribute(frame,i).applyMatrix4(world)
+  for(const q of stock){
+   v.copy(q).applyMatrix4(world)
    const x=v.x+s*.044,z=v.z+.084
    if(Math.abs(Math.hypot(x,z)-.025)>.00001)continue
    const top=v.y>0

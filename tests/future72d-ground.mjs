@@ -9,6 +9,7 @@ import {soleHeight,trackRange} from '../src/track-surface.mjs'
 import {bankHorizon,horizonSize} from '../src/future-trail-light.mjs'
 import {soleShadow,crossingOptics} from '../src/future-lighting.mjs'
 import {crewAt,crew,walkingPath} from '../src/future-crew.mjs'
+import {footpathAt} from '../src/future-footpath.mjs'
 import {suitFit} from '../src/suit-model.mjs'
 import {plan,futureGround,cleared} from '../src/future-plan.mjs'
 import {lunarSky} from '../src/future-sky.mjs'
@@ -231,9 +232,10 @@ function exposedArea(s){
  return area
 }
 const route=walkingPath(plan),underBoot=pressedByBoot(plan,route)
-for(const [i,[a,b]] of route.starts.entries())for(let n=0;n<=route.count;n++){
- const u=n*route.step+suitFit.hipY+.052,v=(i===n%2?-1:1)*route.track/2
- assert.ok(underBoot({x:a+u*route.u+v*route.v,y:b+u*route.v-v*route.u,d:.02}))
+for(const side of [-1,1])for(let n=0;n<=route.count;n++)for(const dir of [-1,1]){
+ const u=n*route.step+side*.08+dir*(suitFit.hipY+.052)
+ const p=footpathAt(u),v=dir*side*(n%2?-1:1)*route.track/2
+ assert.ok(underBoot({x:p.x+v*Math.sin(p.yaw),y:p.y-v*Math.cos(p.yaw),d:.02}))
 }
 for(const [x0,x1,y0,y1] of [[626,647,-2208,-2193],[800,830,-2020,-2000]]){
  let area=0,total=0,small=0,big=0
@@ -279,7 +281,7 @@ function contact(mesh,s){
  if(!treads.has(g))treads.set(g,{})
  const set=treads.get(g)
  if(!set[s]){
-  const {position,skinIndex}=g.attributes,probes=[]
+  const {position,skinIndex}=g.attributes,probes=[],edges=[]
   const joint=skeleton.bones.findIndex(o=>o.name==='boot'+s)
   for(let i=0;i<(g.index??position).count;i++){
    const v=g.index?g.index.getX(i):i
@@ -287,11 +289,16 @@ function contact(mesh,s){
    point.fromBufferAttribute(position,v).applyMatrix4(skeleton.boneInverses[joint])
    const k=2*Number(point.y>.04)+Number(point.x>0)
    if(!probes[k]||probes[k].z>point.z)probes[k]={v,z:point.z}
+   // Include the extreme tread vertices at heel strike and toe-off.
+   for(const sign of [-1,1]){
+    const i=sign+1+Number(point.x>0),h=point.z+.27*sign*point.y
+    if(!edges[i]||h<edges[i].h)edges[i]={v,h}
+   }
   }
   // The bearing moved down inside the unchanged boot. Keep the same
   // 10 mm tolerance from the sole in all four parts of the tread.
   assert.equal(probes.filter(a=>a.z<.01-suitFit.ankleHeight).length,4)
-  set[s]=probes
+  set[s]=probes.concat(edges)
  }
  let gap=Infinity
  for(const {v} of set[s]){
@@ -300,7 +307,7 @@ function contact(mesh,s){
  }
  return gap
 }
-const limits=[Infinity,-Infinity],lamp=plan.lamps[0],walk=walkingPath(plan)
+const limits=[Infinity,-Infinity],lamp=plan.lamps[0]
 const planted=new Map()
 let slip=0,contacts=0
 function checkFeet(t,density,lod){
@@ -319,24 +326,17 @@ function checkFeet(t,density,lod){
    // Check the full support interval independently of the projected
    // shadow. A moving toe would otherwise pass with a fixed ankle.
    if(p.speed&&!foot.swing){
-    // Project the tread centre onto the fixed trail independently of
-    // the animation, in both directions and on both staggered tracks.
-    const [ax,ay]=walk.starts[i]
-    const dir=Math.sign(Math.cos(p.yaw)*walk.u+Math.sin(p.yaw)*walk.v)
-    const x=point.x+.052*Math.cos(p.yaw)-ax,y=point.y+.052*Math.sin(p.yaw)-ay
-    const n=Math.round((x*walk.u+y*walk.v)/walk.step)
-    assert.ok(n>=0&&n<=walk.count)
-    assert.ok(Math.abs(x*walk.u+y*walk.v-n*walk.step-dir*(suitFit.hipY+.052))<1e-5)
-    assert.ok(Math.abs(x*walk.v-y*walk.u-dir*s*walk.track/2)<1e-5)
+    // Compare the shared contact across a switch from heel to flat or
+    // flat to toe. During a roll only this point is fixed in the soil.
     const last=planted.get(boot)
     if(last&&t>last.t&&t-last.t<.11){
-     for(const y of [-.08,.17]){
+     for(const y of foot.pivot||last.pivot?[foot.pivot||last.pivot]:[-.08,.17]){
       point.set(0,y,-suitFit.ankleHeight)
       slip=Math.max(slip,point.clone().applyMatrix4(last.matrix).distanceTo(point.applyMatrix4(boot.matrixWorld)))
      }
      contacts++
-    }else planted.set(boot,{t,matrix:boot.matrixWorld.clone()})
-    planted.get(boot).t=t
+    }
+    planted.set(boot,{t,matrix:boot.matrixWorld.clone(),pivot:foot.pivot})
    }else planted.delete(boot)
    assert.ok(Math.abs(h-Math.max(0,gap))<.01)
    if(h===0)assert.deepEqual(cast,base)
@@ -347,14 +347,14 @@ function checkFeet(t,density,lod){
    }
   }
   assert.ok(low>=-.03&&low<=.01&&raised<=1)
-  if(t===6||t===12)assert.equal(raised,Number(t===12&&!p.pair))
+  if(p.pair)assert.equal(raised,0)
   limits[0]=Math.min(limits[0],low)
   limits[1]=Math.max(limits[1],low)
  }
 }
-// Two complete steps at 72 Hz, and the approach, turn and return.
+// Two complete steps at 72 Hz, then the approach and the crossing.
 for(let i=0;i<=144;i++)checkFeet(11+i/72,1,1)
-for(let i=0;i<=240;i++)checkFeet(i/10,2,1)
+for(let i=0;i<=640;i++)checkFeet(i/10,2,1)
 for(const t of [6,11.76552,12,12.42])checkFeet(t,2,.28)
 assert.ok(contacts>400&&slip<1e-5,'planted boot drift '+slip)
 console.log('PASS planted boots and lamp rays, ground offsets (m)',limits,{contacts,slip})
@@ -385,8 +385,8 @@ for(const p of crewAt(plan,43).filter(p=>!p.pair)){
  const reach=suitFit.ankleHeight*Math.hypot(x,y)/(z-suitFit.ankleHeight)
  assert.ok(Math.cos(angle)>0&&Math.abs(reach*Math.sin(angle))<.074)
  for(const side of [-1,1]){
-  const {cast,base}=soleShadow(p,side,lamp)
-  assert.deepEqual(cast,base)
+  const {cast,base,h}=soleShadow(p,side,lamp)
+  assert.equal(cast.every((v,i)=>v===base[i]),h===0)
  }
 }
 walkers.update(eye,frames,{density:3},1)
@@ -416,7 +416,7 @@ function checkVisor(mesh,visible){
  assert.ok(m.userData.optical.pivot.value.clone().applyMatrix4(visor.matrixWorld).distanceTo(centre)<1e-6)
 }
 const crossingEye=new Vector3(plan.pairs[0].x,plan.pairs[0].y,eye.z+1.6)
-for(const t of [0,11.76552,43]){
+for(const t of [37,43,53]){
  walkers.update(crossingEye,{elapsed:rideDuration()+t},{density:3},1)
  walkers.root.updateMatrixWorld(true)
  for(const person of [left,right])checkVisor(person,true)

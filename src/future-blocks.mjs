@@ -30,7 +30,11 @@ export function blockTile(plan,sun,i,j){
   if(distanceFromTrail(x,y)<3.73+r||cleared(x,y)||
      cleared(x-r,y)||cleared(x+r,y)||cleared(x,y-r)||cleared(x,y+r))continue
   if(out.some(a=>(a.x-x)**2+(a.y-y)**2<(.39*(a.d+d))**2))continue
-  out.push({x,y,d,h,aspect,c:Math.cos(t),s:Math.sin(t),kind:floor(shapes.length*rand())})
+  let kind=floor(shapes.length*rand())
+  // One packet must not expose identical neighbouring fractures.
+  for(let k=0;k<shapes.length-1&&out.some(a=>a.kind===kind&&
+    (a===out.at(-1)||(x-a.x)**2+(y-a.y)**2<9));k++)kind=(kind+5)%shapes.length
+  out.push({x,y,d,h,aspect,c:Math.cos(t),s:Math.sin(t),kind})
  }
  return out
 }
@@ -105,30 +109,42 @@ function chipped(form,kind){
  function rough({x,y,z}){
   const h=T.MathUtils.smoothstep(z,-.10,.075)
   const cut=.064*h*Math.sin(14*x+kind+7*y)*Math.cos(8*z+11*y)
-  return new T.Vector3(x*(1+cut),y*(1+cut),z+cut+.07*h*(.45-Math.hypot(x,y)))
+  const r=Math.hypot(x,y)
+  const shoulder=h*T.MathUtils.smoothstep(r,.15,.46)
+  const flank=1+cut-.13*shoulder*T.MathUtils.smoothstep(z,0,.31)
+  return new T.Vector3(x*flank,y*flank,z+.63*cut+.08*h*(.36-r)-.034*shoulder)
  }
+ const sums=new Map([...new Set(faces.flat())].map(point=>[point,new T.Vector3()]))
+ for(const f of faces){
+  const q=f.map(rough),normal=T.Triangle.getNormal(...q,new T.Vector3())
+  for(let i=0;i<3;i++){
+   const a=q[(i+1)%3].clone().sub(q[i]),b=q[(i+2)%3].clone().sub(q[i])
+   sums.get(f[i]).addScaledVector(normal,a.angleTo(b))
+  }
+ }
+ for(const v of sums.values())v.normalize()
  for(const f of faces){
   const q=f.map(rough)
   const normal=T.Triangle.getNormal(...q,new T.Vector3())
-  for(const a of q){
-   const {x,y,z}=a
-   const normalAt=normal.clone().addScaledVector(new T.Vector3(Math.sin(38*x+17*z),Math.cos(29*y-18*x),0),.086).normalize()
+  for(let i=0;i<3;i++){
+   const {x,y,z}=q[i]
+   const normalAt=normal.clone().lerp(sums.get(f[i]),.62)
+    .addScaledVector(new T.Vector3(Math.sin(38*x+17*z),Math.cos(29*y-18*x),0),.058).normalize()
    p.push(x,y,z);n.push(...normalAt.toArray())
    bed.push(0,0,Math.round(max(0,z)*32767))
-   const tone=.086+(.034+.024*(kind%5)/4)*sqrt(T.MathUtils.smoothstep(z,0,.12))
+   const tone=.12+(.004+.022*(kind%5)/4)*sqrt(T.MathUtils.smoothstep(z,0,.12))
    c.push(tone,.985*tone,.97*tone)
   }
  }
  return {position:new Float32Array(p),normal:new Float32Array(n),bed:new Int16Array(bed),color:new Float32Array(c)}
 }
-function prototype(kind,material){
+function prototype(kind,material,strip){
  const shape=shapes[kind]
  const form=chipped(stoneMesh([{trail:true,shape,turn:0,x:0,y:0,z:0,d:1,near:60,long:1,
   flat:.55,sunk:.37+.035*(kind%4),tone:(kind%5)/4,lean:.34*Math.sin(kind*7),roll:.28*Math.cos(kind*5)}]),kind)
  const g=new T.BufferGeometry()
- // The same exposed anorthositic fractures as in the far tile.
- // Keep the dusty foot and upward-facing planes of the original mesh.
- const cuts=[.345,.343,.337]
+ // The powder-coated side cuts expose some lighter breccia.
+ const cuts=[.155,.153,.149]
  for(let k=0;k<form.color.length;k+=3){
   const clean=T.MathUtils.smoothstep(form.bed[k+2]/32767,.006,.105)*
    (1-T.MathUtils.smoothstep(form.normal[k+2],.44,.94))
@@ -142,18 +158,35 @@ function prototype(kind,material){
  // The foot intersects the rock. Its biased receiver can still be
  // inside the fracture, ahead of the exit face. Record the entry
  // surface without changing the shared fines and gravel material.
- let side
+ const box=g.boundingBox,height=box.max.z
+ const extent=axis=>max(abs(box.min[axis]),abs(box.max[axis]))
+ // D <= 0.72 m, aspect <= 1, protrusion <= 0.145 m. The axes
+ // are orthonormal, so this bounds even the tilted buried corners.
+ const radius=Math.hypot(.72*extent('x'),.72*extent('y'),.145*extent('z')/height)
+ const batch={mesh,height,faces:g.attributes.position.count/3,reach:16+1+radius+.01,inside:0}
+ let side,full
  mesh.onBeforeShadow=(renderer,object,camera,light,geometry,depth)=>{
   side=depth.side
   depth.side=T.FrontSide
+  full=mesh.count
+  // The near map is 32 m wide. Only use the compact prefix when
+  // the light's horizontal axis and crop match the partition. A
+  // raised camera can move this crop away from the eye.
+  if(light?.isOrthographicCamera&&abs(light.right-light.left-32)<1e-6){
+   const e=light.matrixWorld.elements
+   if(abs(e[0]-strip.u)<1e-7&&abs(e[1]-strip.v)<1e-7&&abs(e[2])<1e-7&&
+      abs((e[12]-strip.x)*strip.u+(e[13]-strip.y)*strip.v+.5*(light.left+light.right))<=1)
+    mesh.count=batch.inside
+  }
  }
  mesh.onAfterShadow=(renderer,object,camera,light,geometry,depth)=>{
   depth.side=side
+  mesh.count=full
  }
  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
  mesh.boundingSphere=new T.Sphere()
  mesh.count=0
- return {mesh,height:g.boundingBox.max.z,faces:g.attributes.position.count/3}
+ return batch
 }
 
 // Ballistic fines intercepted by a block collect on its sheltered
@@ -186,7 +219,9 @@ function leeFoot(material){
 // terrain changes the support planes, while a head turn changes none.
 export function brokenBlocks(scene,ground,sun,plan){
  const origin=ground.origin.value
- const batches=shapes.map((_,i)=>prototype(i,ground.stoneMaterial))
+ const horizontal=Math.hypot(sun.x,sun.y)
+ const strip={u:-sun.y/horizontal,v:sun.x/horizontal,x:0,y:0}
+ const batches=shapes.map((_,i)=>prototype(i,ground.stoneMaterial,strip))
  const height=blockHeights(ground.terrain.geometry,origin)
  const tiles=new Map()
  const root=new T.Group()
@@ -196,7 +231,7 @@ export function brokenBlocks(scene,ground,sun,plan){
  for(const {mesh} of batches)root.add(mesh)
  scene.add(root)
  let ox,oy,px=Infinity,py=Infinity,contact=0
- return eye=>{
+ return (eye,crop=0)=>{
   const x=eye.x,y=eye.y
   const moved=origin.x!==ox||origin.y!==oy
   if(!moved&&(px-x)**2+(py-y)**2<.045**2)return
@@ -209,6 +244,8 @@ export function brokenBlocks(scene,ground,sun,plan){
   const cx=floor(x/step),cy=floor(y/step)
   for(const [k,tile] of tiles)if(abs(tile.i-cx)>7||abs(tile.j-cy)>7)tiles.delete(k)
   for(const mesh of root.children)mesh.count=0
+  strip.x=x+strip.u*crop;strip.y=y+strip.v*crop
+  for(const b of batches)b.inside=0
   let count=0,low=Infinity,high=-Infinity
   for(let i=cx-5;i<=cx+5;i++)for(let j=cy-5;j<=cy+5;j++){
    const dx=max(0,abs(x-(i+.5)*step)-6),dy=max(0,abs(y-(j+.5)*step)-6)
@@ -234,7 +271,12 @@ export function brokenBlocks(scene,ground,sun,plan){
      p.axes=[ax,ay,az,ny*az-nz*ay,nz*ax-nx*az,nx*ay-ny*ax,nx,ny,nz]
     }
     const scale=1-T.MathUtils.smoothstep(sqrt(r2),48,reach)
-    const a=mesh.instanceMatrix.array,k=mesh.count++*16,w=p.d*scale,l=w*p.aspect,h=p.h*scale/b.height
+    // Fill from both ends without dropping a single candidate. The
+    // far map and colour pass use every instance in the batch.
+    const across=abs((p.x-strip.x)*strip.u+(p.y-strip.y)*strip.v)
+    const slot=across<=b.reach?b.inside++:mesh.instanceMatrix.count-1-(mesh.count-b.inside)
+    mesh.count++
+    const a=mesh.instanceMatrix.array,k=slot*16,w=p.d*scale,l=w*p.aspect,h=p.h*scale/b.height
     for(let q=0;q<3;q++){
      a[k+q]=p.axes[q]*w
      a[k+4+q]=p.axes[3+q]*l
@@ -257,6 +299,10 @@ export function brokenBlocks(scene,ground,sun,plan){
      count+=12
     }
    }
+  }
+  for(const {mesh,inside} of batches){
+   const outside=mesh.count-inside
+   if(outside)mesh.instanceMatrix.array.copyWithin(inside*16,(mesh.instanceMatrix.count-outside)*16)
   }
   for(const mesh of root.children){
    mesh.visible=!!mesh.count

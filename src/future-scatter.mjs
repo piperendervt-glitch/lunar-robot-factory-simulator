@@ -1,397 +1,269 @@
-// Single scattering by the unresolved fraction of each tyre spray.
-// Integrate compact 3D kernels along the ray. Their support is bounded
-// by the fast ballistic trajectories, not by the view direction.
+// Vacuum trajectories of fines and clods. A point covers the screen
+// projection of a velocity distribution about one ballistic path.
 import * as T from 'three'
-import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js'
-import {MOON,SUN_RADIUS,clamp} from './physics.mjs'
-import {speed} from './future-ride.mjs'
 import {SENSOR} from './exposure.mjs'
+import {shutter} from './optical-scale.mjs'
 import {grainShadow} from './grain-shadow.mjs'
+import {dustOcclusion,grainGeometry} from './future-dust.mjs'
+import {launchGLSL,budgets,branches,drawBudget,contactStrip} from './future-grain-launch.mjs'
+import {rideDuration,speed} from './future-ride.mjs'
 
-const smooth=x=>clamp(x)**2*(3-2*clamp(x))
-// Irregular banks of fines along the route. Both vehicles encounter
-// the same material even after a seek or a change of frame rate.
-export function fineBank(s){
- const load=Math.sin(.0855*s-2.21)+.37*Math.sin(.043*s+2.27)+.15*Math.sin(.26*s)
- return smooth((load+.61)/1.12)
-}
-
-// Effective spread of launch velocities represented by the wheel
-// samples. The top is the fastest grain, the bottom is truncated by
-// the local grade. No air drag, turbulent acceleration or levitation.
-export function fanBounds(t,rise,up=6,width=.42,spread=.38){
- const high=.022+t*(up-.5*MOON.g*t)-rise
- if(high<=0||t<=0)return
- return {height:high*.5,across:width+t*spread,along:.63+.4*t}
-}
-
-// One soft patch per 2.4 m of road, at a repeatable irregular
-// position in that interval. Test the swept tread, not the camera.
-export function pocket(a,b){
- const step=2.4
- for(let i=Math.floor(a/step);i<=Math.floor(b/step);i++){
-  let seed=Math.imul(i+233,0x9e3779b1)
-  seed^=seed>>>16
-  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223)>>>0)/4294967296
-  const chain=step*(i+.23+.54*rand())
-  if(chain<=a||chain>b)continue
-  // Stratify the sampling between the left and right strips. Random
-  // runs of launches on just one tyre leave the other track bare.
-  const up=4+Math.floor(3*rand()),side=i%2?1:-1,slip=rand()
-  // The loose material at the edge leaves obliquely. The portion
-  // hooked by the mesh has more speed along the track instead.
-  return {chain,side,up,back:.31+.24*up+.74*slip,extraBack:.36*slip,out:(rand()*.61-.21)*(.39+.14*up),
-   width:.38+.29*rand(),spread:.28+.21*rand(),amount:.14+.86*rand(),
-   edge:.78+.69*rand(),seed:64*rand()}
- }
-}
-
-// Group launch speeds, not heights. Each centre follows its own
-// parabola. Assume a common exponential distribution of kinetic
-// energy per unit mass (mean 3.125 J/kg) truncated at each pocket's
-// launch limit. Integrate between successive speed midpoints.
-const energy=v=>Math.exp(-v*v/6.25)
-const sprayBands=Array.from({length:5},(_,i)=>{
- const speed=.86-.18*i
- const hi=i?speed+.09:1,lo=i===4?0:speed-.09
- return {speed,shares:[4,5,6].map(v=>(energy(lo*v)-energy(hi*v))/(1-energy(v)))}
-})
-
-function structure(){
- const n=64,data=new Uint8Array(n**3)
- let seed=37127
- for(let i=0;i<data.length;i++){
-  seed=(Math.imul(seed,1664525)+1013904223)>>>0
-  data[i]=seed>>>24
- }
- const tex=new T.Data3DTexture(data,n,n,n)
- tex.format=T.RedFormat
- tex.wrapS=tex.wrapT=tex.wrapR=T.RepeatWrapping
- tex.minFilter=tex.magFilter=T.LinearFilter
- tex.needsUpdate=true
- return tex
-}
-
-const vertex=`
- attribute vec4 centreTau,axes,heading;
- varying vec3 delta;
- flat varying vec4 ball,dir,origin;
- void main(){
-  ball=axes;
-  dir=heading;
-  origin=centreTau;
-  vec3 p=position*axes.xyz;
-  if(axes.w>0.)p.xy+=vec2(-.24,heading.z)*p.z;
-  p.xy=mat2(heading.xy,vec2(-heading.y,heading.x))*p.xy;
-  delta=p+(centreTau.xyz-cameraPosition);
-  gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*delta,1.);
- }`
-
-// Dust close to the lens can magnify one shadow texel to many pixels.
-// Integrate the solar disc once on a plane through the eye normal to
-// the beam. Distant blockers change little in depth near the eye.
-// Near blockers still get a separate depth comparison on each chord.
-const discSize=128,discSpan=16
-const discShader=`
- #include <packing>
- uniform vec3 slice;
- uniform vec2 pitch;
- uniform float extent;
- uniform sampler2D grainNear;
- const vec2 metre=1./vec2(32.,18.);
- const float limb=${Math.tan(SUN_RADIUS)};
- float gap(vec2 uv){
-  return (slice.z-unpackRGBAToDepth(textureLod(grainNear,uv,0.)))*extent;
- }
- float distant(float d){return smoothstep(12.,24.,d);}
- void main(){
-  vec2 q=slice.xy+(gl_FragCoord.xy-${discSize/2}.)*pitch;
-  // Search for the mean depth on the sunward side of this plane.
-  // The search radius grows outwards to include thin distant rails.
-  const mat2 turn=mat2(-.73736888,.67549029,-.67549029,-.73736888);
-  vec2 dir=vec2(1.,0.);
-  vec2 moments=vec2(0.);
-  for(int i=0;i<12;i++){
-   float d=gap(q+dir*metre*(.05*float(i)));
-   moments+=vec2(d,1.)*distant(d);
-   dir=turn*dir;
-  }
-  float shadow=0.;
-  if(moments.y>0.){
-   vec2 radius=metre*limb*(moments.x/moments.y);
-   // Equal areas in the projected disc. Interleave neighbouring
-   // samples so a thin edge cannot line up with the spiral.
-   float angle=6.2831853*fract(dot(floor(q/pitch),vec2(.75487767,.56984029)));
-   dir=vec2(cos(angle),sin(angle));
-   for(int i=0;i<48;i++){
-    shadow+=distant(gap(q+radius*dir*sqrt((float(i)+.5)/48.)));
-    dir=turn*dir;
+export const singleGrain=r=>4*r/(1+r)**2
+const reflectance=[.132,.130,.126]
+const flightWindow=4,topLift=2.45
+// Cull only the eye pass. The solar pass still receives both cars.
+// A plane through the eye, below all four corner rays, bounds the
+// entire image including the shader's 4% margin and asymmetric eyes.
+function flightRanges(g,strip,carOnly){
+ const track=strip.grainTrack?.value.image,floor=strip.grainFloor?.value.image
+ const ray=new T.Vector3(),forward=new T.Vector3()
+ const ceiling=track&&new Float32Array(track.width).fill(NaN)
+ // A point leaves within 1.89 m (hub) + hypot(.22,.20) m (tread)
+ // of the path. Twenty 1/8 m rows cover both interpolation endpoints.
+ function roof(i){
+  const {width:n,data}=track
+  if(!Number.isNaN(ceiling[i]))return ceiling[i]
+  let base=-Infinity,relief=0
+  for(let j=Math.max(0,i-20);j<=Math.min(n-1,i+20);j++){
+   base=Math.max(base,data[(j+n)*4])
+   // The positive half-float encodings are monotone.
+   for(let k=j;k<floor.data.length;k+=n){
+    const h=floor.data[k]
+    if(h<32768&&h>relief)relief=h
    }
   }
-  gl_FragColor=vec4(shadow/48.);
- }`
-const fragment=grainShadow+`
- uniform sampler2D penumbra;
- uniform vec3 slice;
- uniform float extent;
- float dustSun(vec3 p,float t){
-  if(extent<=0.||t>=${discSpan/2}.)return grainSun(p);
-  vec3 q=(grainLocal*vec4(p,1.)).xyz;
-  vec2 offset=(q.xy-slice.xy)*vec2(32.,18.)/${discSpan}.;
-  float farShade=textureLod(penumbra,offset+.5,0.).r;
-  vec2 size=vec2(textureSize(grainNear,0)),f=fract(q.xy*size-.5);
-  vec2 a=q.xy-f/size,b=a+1./size;
-  vec4 z=vec4(unpackRGBAToDepth(textureLod(grainNear,a,0.)),
-              unpackRGBAToDepth(textureLod(grainNear,vec2(b.x,a.y),0.)),
-              unpackRGBAToDepth(textureLod(grainNear,vec2(a.x,b.y),0.)),
-              unpackRGBAToDepth(textureLod(grainNear,b,0.)));
-  vec4 shade=step(z,vec4(q.z-grainBias));
-  vec4 local=shade*(1.-smoothstep(vec4(12.),vec4(24.),(slice.z-z)*extent));
-  float nearShade=mix(mix(local.x,local.y,f.x),mix(local.z,local.w,f.x),f.y);
-  float point=mix(mix(shade.x,shade.y,f.x),mix(shade.z,shade.w,f.x),f.y);
-  float margin=max(t/${discSpan}.,max(abs(offset.x),abs(offset.y)));
-  return 1.-mix(min(1.,nearShade+farShade),point,smoothstep(.375,.5,margin));
+  return ceiling[i]=base+T.DataUtils.fromHalfFloat(relief)+.015
  }
- uniform highp sampler3D cells;
- uniform sampler2D surfaceZ;
- uniform vec4 lens;
- uniform vec3 beam;
- varying vec3 delta;
- flat varying vec4 ball,dir,origin;
- float field(vec3 p){return textureLod(cells,p/64.,0.).r;}
- float fines(vec3 r,float seed){
-  // Coordinates expand with the velocity spread. At a diameter
-  // of two the three correlation lengths are 1/2, 1/5 and 1/12
-  // of the width. Rotate the lattices to avoid parallel edges.
-  const mat3 spin=mat3(2.,2.,-1.,-1.,2.,2.,2.,-1.,2.)/3.;
-  vec3 p=spin*r;
-  float pores=field(6.*r+seed);
-  float n=field(p+seed)+.5*field(2.5*spin*p-seed)+.25*pores;
-  float support=smoothstep(.68,1.13,n-.08*dot(r,r));
-  // Keep the gaps between the smallest packets even in the core,
-  // where the support already saturates. This can only remove mass.
-  return support*(.2+.8*smoothstep(.30,.70,pores));
+ function visible(s,m,slope){
+  if(!Number.isFinite(s))return true
+  const {data,width}=track,{x,y}=forward
+  const lo=Math.max(0,Math.floor((s-flightWindow*speed)*8)-1)
+  const hi=Math.min(width-1,Math.ceil(s*8)+1)
+  for(let i=hi;i>=lo;i--){
+   const j=4*i,d=(data[j]-m[12])*x+(data[j+1]-m[13])*y+.35
+   for(let axle=0;axle<2;axle++){
+    const k=j+(2+axle)*4*width
+    const hub=d+Math.max(data[k]*x+data[k+1]*y,data[k+2]*x+data[k+3]*y)
+    if(hub>=0)return true
+    if(slope===0){
+     // A rebound only slows horizontal motion.
+     if(hub+flightWindow*Math.hypot(1.60,1.10)>=0)return true
+     continue
+    }
+    // Steered wheels may launch in any direction. On the rear axle
+    // bound the transverse component along the plane normal. Adjacent
+    // interpolated headings have length >= .9999 in the track survey.
+    const v=axle?Math.hypot(1.60,1.10):1.60+1.10*Math.abs(data[j+2]*y-data[j+3]*x)/.9999
+    // The peak of u*t - g*slope*t²/2 is u²/(2*g*slope). Add
+    // independent peaks for the primary arc and the single rebound.
+    // This convex upper bound holds between adjacent samples too.
+    const peak=((v+topLift*slope)**2+(.48*v+.38*slope)**2)/(2*1.62*slope)
+    if(hub+peak+slope*(roof(i)-m[14])>=0)return true
+   }
+  }
+  return false
  }
+ return (camera,frame,count)=>{
+  carOnly.value=-1
+  g.setDrawRange(0,count)
+  if(!count||!track||!floor||!frame||!camera?.isPerspectiveCamera)return
+  const m=camera.matrixWorld.elements
+  forward.set(-m[8],-m[9],0).normalize()
+  let slope=Infinity
+  for(let i=0;i<4;i++){
+   ray.set(i&1?1.04:-1.04,i&2?1.04:-1.04,0)
+    .applyMatrix4(camera.projectionMatrixInverse).transformDirection(camera.matrixWorld)
+   const d=ray.dot(forward)
+   if(d<=0)return
+   if(ray.z<0)slope=Math.min(slope,-d/ray.z)
+  }
+  if(!Number.isFinite(slope)||slope<.01)slope=0
+  slope=Math.min(slope,1)
+  const ride=visible(frame.car.s,m,slope),lead=visible(frame.lead.s,m,slope)
+  if(!ride||!lead){
+   carOnly.value=ride?0:4
+   g.setDrawRange(0,ride||lead?count/2:0)
+  }
+ }
+}
+// Solid angle mean of the phase function is one. The 1/4 is the ratio
+// of a grain's projected area to its surface area. The forward lobe
+// redistributes a fraction of reflected power near the solar direction.
+const fragment=`
+ varying vec4 streak,light;
+ varying vec2 sweep;
+ varying float grainDither;
+ uniform vec3 source;
  void main(){
-  vec3 ray=normalize(delta);
-  vec2 side=vec2(-dir.y,dir.x);
-  vec3 v=cameraPosition-origin.xyz;
-  // Invert the same shear for the eye ray. The lofted grains spread
-  // to the sides at the launch angle of their own lobe.
-  vec2 rake=ball.w>0.?vec2(.24,-dir.z):vec2(0.);
-  vec3 a=vec3(vec2(dot(v.xy,dir.xy),dot(v.xy,side))+rake*v.z,v.z)/ball.xyz;
-  vec3 b=vec3(vec2(dot(ray.xy,dir.xy),dot(ray.xy,side))+rake*ray.z,ray.z)/ball.xyz;
-  float inv=1./dot(b,b);
-  float mid=-dot(a,b)*inv;
-  vec3 perp=a+b*mid;
-  float w=1.-dot(perp,perp);
-  if(w<=0.)discard;
-  float span=sqrt(w*inv);
-  float z=textureLod(surfaceZ,gl_FragCoord.xy*lens.xy,0.).r;
-  float bound=lens.z/((1.-z*lens.w)*max(.001,-dot(ray,vec3(viewMatrix[0].z,viewMatrix[1].z,viewMatrix[2].z))));
-  float entry=max(.055,mid-span),exitAt=min(bound,mid+span);
-  if(exitAt<=entry)discard;
-  // Exact integral of (1-r²) through the clipped chord. Shorten the
-  // chord continuously at the tyre, glove, stone or ground surface.
-  float u=(entry-mid)/span,f=(exitAt-mid)/span;
-  float path=w*(exitAt-entry)*(1.-(f*f+u*f+u*u)/3.);
-  // Approximate the centre of mass along a clipped chord. For a
-  // half chord, integrating r*(1-r²) places it 3/8 from the centre.
-  // A regular grid along the ray washes out gaps in the fine ejecta.
-  float at=mix(clamp(mid,entry,exitAt),.5*(entry+exitAt),.75);
-  float nearWeight=ball.w>0.?1.-smoothstep(2.4,4.,at):0.;
-  float clump=0.;
-  if(ball.w>0.){
-   vec3 r=a+b*at;
-   clump=fines(r,dir.w);
-   if(nearWeight>0.){
-    // Packets from the mesh spread farther along the track than
-    // vertically. They share the same expanding velocity frame.
-    float strand=field(vec3(r.xy*vec2(3.,7.),(r.z+.16*r.x)*32.)+dir.w);
-    clump=mix(clump,(.58+.42*clump)*(.6+.8*strand),nearWeight);
-   }
+  vec2 d=(gl_PointCoord-.5)*streak.x;
+  vec2 q=vec2(dot(d,sweep),dot(d,vec2(-sweep.y,sweep.x)))*streak.yz;
+  float h=max(0.,1.-dot(q,q));
+  float tau=streak.w*h*h*h;
+  // Round the very thin tails stochastically at one pixel. The phase
+  // stays fixed for each slot across frames, eyes and shutter samples.
+  // The expected optical depth is unchanged at every pixel.
+  if(grainDither>=0.){
+   float noise=fract(grainDither+52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+   tau=floor(tau*65536.+noise)/65536.;
+   // Fine grains have no resolved night side. Zero weight cannot
+   // affect the blend, including on the outer edge of a packet.
+   if(tau==0.)discard;
+   gl_FragColor=vec4(light.rgb,1.-exp(-tau));
+   return;
   }
-  // Sample light and abundance together. A shadow crossing a single
-  // filament must not darken an entire column of foreground dust.
-  vec2 sum=vec2(0.);
-  for(int i=0;i<4;i++){
-   float t=mix(entry,exitAt,(float(i)+.5)*.25);
-   vec3 p=cameraPosition+ray*t;
-   vec3 d=(a+b*t)*ball.xyz;
-   float rho;
-   if(ball.w<0.){
-    d.x+=dir.z;
-    rho=.17*(.6+.8*field(d*vec3(1.2,1.6,1.9)))*w;
-   }else{
-    rho=clump*smoothstep(0.,4.,t);
-   }
-   sum+=vec2(dustSun(p,t),1.)*rho;
+  // Only resolved clods have a distinct night side. A fine bundle
+  // has no common surface normal or opaque centre.
+  vec3 tint=light.rgb;
+  if(light.a>0.){
+   vec2 xy=q.x*sweep+q.y*vec2(-sweep.y,sweep.x);
+   vec3 n=normalize(floor(4.*vec3(xy.x,-xy.y,sqrt(h))+.5));
+   tint*=mix(1.,max(0.,dot(n,mat3(viewMatrix)*source)),light.a);
   }
-  sum*=.25*origin.w*path*w;
-  // Mixture of isotropic and normalised Henyey-Greenstein scattering.
-  // The forward lobe is warmer than the wide-angle mineral return.
-  const float g=.66;
-  float lobe=(1.-g*g)*pow(1.+g*g-2.*g*dot(ray,beam),-1.5);
-  vec3 albedo=.68*vec3(.132,.130,.126)+.32*vec3(.172,.116,.088)*lobe;
-  gl_FragColor=vec4(albedo*(${SENSOR/(4*Math.PI)}*sum.x),sum.y);
+  gl_FragColor=vec4(tint,1.-exp(-tau));
  }`
-
-export function scattering(sun,grains){
- const box=new T.BoxGeometry(2,2,2)
- const g=new T.InstancedBufferGeometry()
- g.index=box.index
- g.setAttribute('position',box.attributes.position)
- function field(key){
-  // 33 time slots per vehicle, two launch directions per speed
-  // group and two additional low plumes for the latest five slots.
-  const a=new T.InstancedBufferAttribute(new Float32Array((33*sprayBands.length+5)*2*2*4),4)
-  g.setAttribute(key,a.setUsage(T.DynamicDrawUsage))
-  return a
- }
- const centre=field('centreTau'),axes=field('axes'),heading=field('heading')
- const target=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false})
- const disc=new T.WebGLRenderTarget(discSize,discSize,{format:T.RedFormat,depthBuffer:false})
- const slice={value:new T.Vector3()},extent={value:0}
- const pitch={value:new T.Vector2(discSpan/32/discSize,discSpan/18/discSize)}
- const sunlight=new FullScreenQuad(new T.ShaderMaterial({
-  depthTest:false,depthWrite:false,uniforms:{...grains.uniforms,slice,extent,pitch},
-  vertexShader:'void main(){gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:discShader
- }))
- const surfaceZ={value:null},lens={value:new T.Vector4()},cells={value:null}
- const m=new T.ShaderMaterial({transparent:true,side:T.BackSide,depthTest:false,depthWrite:false,
-  blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneFactor,
-  uniforms:{...grains.uniforms,surfaceZ,lens,cells,penumbra:{value:disc.texture},slice,extent,beam:{value:new T.Vector3(sun.x,sun.y,sun.z)}},
-  vertexShader:vertex,fragmentShader:fragment})
- const mesh=new T.Mesh(g,m)
- mesh.frustumCulled=false
- const resolve=new FullScreenQuad(new T.ShaderMaterial({
-  depthTest:false,depthWrite:false,transparent:true,premultipliedAlpha:true,
-  uniforms:{fog:{value:target.texture}},
-  vertexShader:'varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}',
-  fragmentShader:`varying vec2 st;uniform sampler2D fog;
+export function curtain(sun,grains,shade=dustOcclusion(sun),strip=contactStrip()){
+ const count=budgets.at(-1),g=grainGeometry(drawBudget(3))
+ const hand=new T.Vector4(0,0,0,0)
+ const shared={...strip,grainHand:{value:hand},grainShare:{value:1},now:{value:0}}
+ shade.prepare(shared,count)
+ const viewer=new T.Vector3(),height={value:1080},exposure={value:0},closeArea={value:0}
+ const carOnly={value:-1},ranges=flightRanges(g,strip,carOnly)
+ const uniforms={...shared,...grains?.uniforms,...shade.uniforms,height,exposure,
+  carOnly,closeArea,
+  grainSlots:{value:count},grainBranches:{value:branches[3]},
+  viewer:{value:viewer},source:{value:new T.Vector3(sun.x,sun.y,sun.z)}}
+ const mat=new T.ShaderMaterial({uniforms,transparent:true,depthWrite:false,
+  vertexShader:grainShadow+shade.receive+launchGLSL+`
+   uniform float height,exposure,closeArea;
+   uniform vec3 source,viewer;
+   uniform int carOnly;
+   varying vec4 streak,light;
+   varying vec2 sweep;
+   varying float grainDither;
+   float packetSun(vec3 p,float r){
+    if(r==0.)return grainSun(p);
+    // Three equidistant PCF samples on the solar plane. Their variance
+    // along each axis is r²/10, matching the packet's cubic profile.
+    vec2 h=vec2(.4472136,0.)*r;
+    vec2 b=vec2(-.5,.8660254)*h.x;
+    return (grainSun(p+vec3(h,0.)*dustBasis)+grainSun(p+vec3(b,0.)*dustBasis)
+           +grainSun(p-vec3(h+b,0.)*dustBasis))/3.;
+   }
    void main(){
-    vec4 a=texture2D(fog,st);
-    float t=1.-exp(-a.a);
-    gl_FragColor=vec4(a.rgb*(t/max(1.e-8,a.a)),t);
-   }`
- }))
- const history=Array(66),last=[null,null]
- let n=0
- function launch(tick,time,origins,s){
-  if(tick%6)return
-  // One launch per axle per quarter second, covering a 1.04 m
-  // section of tread travel at cruising speed. Independent of LOD.
-  for(let i=0;i<2;i++){
-   const slot=2*((tick/6%33+33)%33)+i
-   const p=origins.find(q=>q.source===(i?'lead':'car'))
-   history[slot]=null
-   if(!p){last[i]=null;continue}
-   const distance=i?s.lead.s:s.car.s
-   const from=last[i]?.tick===tick-6?last[i].distance:distance-p.v/4
-   last[i]={tick,distance}
-   const burst=pocket(from,distance),load=fineBank(burst?.chain??distance)
-   if(!load)continue
-   const {c}=p
-   if(burst)burst.lag=(distance-burst.chain)/p.v
-   history[slot]={time,c,s:p.s,x:p.x+1.075*p.side*p.s,y:p.y-1.075*p.side*c,
-    z:p.z,load:load*p.v/speed,chain:distance,burst}
-  }
- }
- function update(t,ground){
-  n=0
-  for(const slot of history){
-   if(!slot)continue
-   const {time,c,s,x,y,z,load,chain}=slot,age=t-time
-   if(age<=0||age>8)continue
-   if(slot.burst)for(let edge=0;edge<2;edge++){
-    const q=slot.burst,tau=age+q.lag
-    const scale=edge?.60:q.up/6,h=.14*q.up*tau
-    // The patch of loose fines extends past the individual mesh
-    // contact on both sides. Let neighbouring sprays overlap.
-    const a=Math.max(h/1.48,scale*(.63+.4*tau)),b=Math.max(h/1.48,scale*(q.width+.32+tau*q.spread))
-    const lateral=q.side*(edge?q.edge:q.out)
-    const area=.1625*(edge?.28:.72)*load*q.amount*smooth(age/.64)
-    for(let i=0;i<sprayBands.length;i++){
-     const band=sprayBands[i],vz=band.speed*q.up,centreZ=z+.022+tau*(vz-.5*MOON.g*tau)
-     // The deepest drop sampled under the complete set of launch
-     // paths is 3.97 m. Leave another metre beyond it before culling.
-     if(centreZ+h<z-5)break
-     const seed=q.seed+13*i+23*edge
-     // The angular spread and sideways kicks are fixed at launch.
-     const side=lateral+.045*q.up*Math.sin(seed*5.41)
-     const back=q.back+(edge?0:q.extraBack)-.24*(q.up-vz)
-     const d=chain-q.chain+tau*back,r=q.side*1.075+side*tau
-     const u=x-c*d-s*r,v=y-s*d+c*r
-     const height=centreZ-ground(u,v)
-     if(height+h<=0)continue
-     // The unit-disc integral of (4/3)(1-r²)^(5/2) is 8 pi / 21.
-     // Distribute the original projected area between the two
-     // directions and the five speeds before applying local losses.
-     const mass=area*band.shares[q.up-4]*smooth((height+h)/(2*h))
-     centre.setXYZW(n,u,v,centreZ,mass*21/(8*Math.PI*a*b*h))
-     axes.setXYZW(n,a,b,h,tau)
-     heading.setXYZW(n,c,s,side/q.up,seed)
-     n++
+    gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;
+    float radius,area,id;
+    vec3 p,v;
+    // Restore the original IDs and blend order of all four wheels,
+    // including each high-flight branch. Never renumber random seeds.
+    int slot=gl_VertexID;
+    if(carOnly>=0)slot=(slot>>2)*8+carOnly+(slot&3);
+    if(!eject(slot,p,v,radius,area,id))return;
+    vec4 eye=viewMatrix*vec4(p,1.);
+    if(eye.z>=-.06)return;
+    vec4 ndc=projectionMatrix*eye;
+    if(any(greaterThan(abs(ndc.xy),vec2(1.04*ndc.w))))return;
+    vec3 rel=mat3(viewMatrix)*(v-viewer);
+    float scale=.5*height*projectionMatrix[1][1]/(-eye.z);
+    vec2 drift=(rel.xy-rel.z*eye.xy/eye.z)*vec2(1.,-1.);
+    float extent=.5*exposure*length(drift)*scale;
+    bool fine=radius<.00015;
+    // From a 2 cm patch, assume a fixed launch cone (tan = .05)
+    // above 1 m/s, retaining 5 cm/s of scatter on low arcs. Use the
+    // original kick even at the apex or after a skip. Coherence is
+    // limited to 2.3 s or 25 cm, whichever comes first.
+    float dispersion=.05*max(1.,grainLift);
+    float support=min(.25,.01+dispersion*min(grainAge,2.3));
+    // The integral of (1 - d²)^3 over an ellipse is pi*a*b/4.
+    float footprint=4.*area/3.14159265;
+    float radiusM=fine?max(support,sqrt(footprint*packetCount/.04)):radius;
+    float r=max(2.1,radiusM*scale);
+    // Match second moments: kernel variance a²/10, shutter variance
+    // extent²/3. Stretching divides the peak by the same length ratio.
+    float major=sqrt(r*r+(10./3.)*extent*extent);
+    // A close packet must not fill the visor. Limit the ellipse, not
+    // just its short axis, and fade out this limit beyond one metre.
+    // Preserve projected mass until the central optical depth reaches
+    // the same .04 bound used for the uninterrupted dispersion kernel.
+    bool closePacket=fine&&eye.z>-1.5&&r*major>closeArea;
+    if(closePacket){
+     float shrink=mix(sqrt(closeArea/(r*major)),1.,smoothstep(1.,1.5,-eye.z));
+     r*=shrink;
+     major*=shrink;
     }
-   }
-   // Low-speed ejecta from the two treads stay separate. Their
-   // maximum elevation follows the original 0.99 m/s trajectory.
-   if(age<1.22)for(const side of [-1,1]){
-    const r=1.075+age*.085
-    const px=x-1.04*age*c-r*s*side,py=y-1.04*age*s+r*c*side
-    const groundZ=ground(px,py),top=.022+age*(.99-.812*age)
-    const depth=.117*load*smooth(age/.16)*smooth((1.22-age)/.42)
-    centre.setXYZW(n,px,py,groundZ+.37*top,depth)
-    axes.setXYZW(n,1.85,.45+.40*age,.63*top,-age)
-    heading.setXYZW(n,c,s,chain,side)
-    n++
-   }
-  }
-  g.instanceCount=n
-  if(n)centre.needsUpdate=axes.needsUpdate=heading.needsUpdate=true
- }
- const clear=new T.Color()
- function draw(renderer,camera,hdr,vr){
-  if(!n)return
-  grains.refresh()
-  cells.value??=structure()
-  const scale=vr?6:4
-  target.setSize(Math.ceil(hdr.width/scale),Math.ceil(hdr.height/scale))
-  surfaceZ.value=hdr.depthTexture
-  lens.value.set(1/target.width,1/target.height,camera.near,1-camera.near/camera.far)
-  const auto=renderer.autoClear,alpha=renderer.getClearAlpha()
-  renderer.getClearColor(clear)
-  renderer.autoClear=false
-  try{
-   const {grainBias,grainLocal}=grains.uniforms
-   extent.value=0
-   if(grainBias?.value>0){
-    const q=slice.value.copy(camera.position).applyMatrix4(grainLocal.value)
-    // Keep a fixed sampling lattice in light space. A distant camera
-    // can look outside the detailed window and has no near dust.
-    q.x=Math.round(q.x/pitch.value.x)*pitch.value.x
-    if(Math.abs(q.x-.5)<.18&&Math.abs(q.y-.5)<.15)for(let i=0;i<n;i++){
-     const d=Math.hypot(centre.getX(i)-camera.position.x,centre.getY(i)-camera.position.y,centre.getZ(i)-camera.position.z)
-     const shear=axes.getW(i)>0?axes.getZ(i)*(.24+Math.abs(heading.getZ(i))):0
-     if(d>discSpan/2+Math.hypot(axes.getX(i),axes.getY(i),axes.getZ(i))+shear)continue
-     q.y=.5
-     // Solar maps encode 4 mm of ray bias in normalised depth.
-     extent.value=.004/grainBias.value
-     renderer.setRenderTarget(disc)
-     sunlight.render(renderer)
-     break
+    float peak=footprint*scale*scale/(r*major);
+    if(closePacket)peak=min(peak,.04);
+    // Importance sampling limits overdraw from wide translucent tails.
+    // Use the same slots in both eyes, with reciprocal area weighting.
+    if(fine&&r>3.){
+     // A group wider than 6% of the frame can show up as a single
+     // disc against the sky. Thin those groups less, conserving area.
+     float limit=mix(.022,.002,smoothstep(.03,.08,r/height));
+     // A fixed peak limit would discard the extra overlap, bringing
+     // each surviving disc back to its former opacity. Reduce the
+     // limit by the support area ratio above the dense low arcs:
+     // 0.65 and 1.45 m are the apices at 1.45 and 2.17 m/s.
+     float rise=grainAge*(grainLift-.5*grainG*grainAge);
+     float ratio=(.01+.05*min(grainAge,2.3))/support;
+     limit=min(limit,.022*mix(1.,ratio*ratio,smoothstep(.65,1.45,rise)));
+     float keep=clamp(peak*packetCount/limit,.015625,1.);
+     if(pick(uint(slot)^0x29cf75a3u)>=keep)return;
+     peak/=keep;
     }
-   }
-   renderer.setRenderTarget(target)
-   renderer.setClearColor(0,0)
-   renderer.clear(true,false,false)
-   renderer.render(mesh,camera)
-   renderer.setRenderTarget(hdr)
-   resolve.render(renderer)
-  }finally{
-   renderer.setClearColor(clear,alpha)
-   renderer.autoClear=auto
-  }
+    // Fade unresolved groups through the last two metres to the eye.
+    // Do this after sampling so the compensation cannot undo the fade.
+    // Individual clods and the physical sun/conservation pass are unchanged.
+    if(fine){
+     float fade=smoothstep(0.,2.,length(eye.xyz));
+     peak*=fade*fade*fade;
+    }
+    sweep=normalize(drift+vec2(.000001,0.));
+    grainDither=fine?pick(uint(slot)^0xfd1b73c5u):-1.;
+    gl_PointSize=ceil(2.*major);
+    gl_Position=ndc;
+    float sunlit=packetSun(p,fine&&grainBranches>1?radiusM:0.)*dustTransmission(p);
+    float mu=clamp(dot(normalize(p-cameraPosition),source),-1.,1.);
+    float lobe=.75*pow(1.25-mu,-1.5);
+    float phase=.71+.29*lobe;
+    // In full umbra the direct beam disappears. Suppress the extinction
+    // of these unresolved grains as well to avoid black flecks in shade.
+    streak=vec4(gl_PointSize,1./major,1./r,peak*sqrt(sunlit));
+    light=vec4(vec3(${reflectance.map(singleGrain)})*${SENSOR/(4*Math.PI)}*phase*sqrt(sunlit),
+     fine?0.:smoothstep(1.,2.,radius*scale));
+   }`,fragmentShader:fragment})
+ const root=new T.Points(g,mat),viewport=new T.Vector4()
+ root.name='wheel-grains'
+ root.frustumCulled=false
+ let current,range=0
+ root.onBeforeRender=(renderer,scene,camera)=>{
+  ranges(camera,current,range)
+  grains?.refresh()
+  height.value=renderer.getCurrentViewport(viewport).w
+  // pi*r*major covers 4.8% of one eye, leaving a rasterization margin.
+  closeArea.value=.048*viewport.z*viewport.w/Math.PI
  }
- return {launch,update,draw}
+ function update(t,density=3,motion=false,ride,frame){
+  const n=t<=0||t>=rideDuration()+flightWindow?0:budgets[density]
+  shared.now.value=t
+  shared.grainShare.value=n?count/n:1
+  uniforms.grainSlots.value=n
+  uniforms.grainBranches.value=branches[density]
+  exposure.value=motion?shutter:0
+  if(motion&&ride)viewer.set(ride.v*Math.cos(ride.yaw),ride.v*Math.sin(ride.yaw),0)
+  else viewer.set(0,0,0)
+  current=frame
+  range=n?drawBudget(density):0
+  g.setDrawRange(0,range)
+  if(frame){
+   const {car:a,lead:b}=frame,s=g.boundingSphere
+   s.center.set((a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2)
+   // Maximum translation plus kick, hub, tread and vertical excursion.
+   s.radius=flightWindow*(speed+Math.hypot(1.60,1.10))+5+.5*Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)
+  }
+  shade.update(frame,n)
+ }
+ function stopAt(point,radius=0){
+  if(!point||radius<=0)hand.set(0,0,0,0)
+  else hand.set(point.x,point.y,point.z,radius)
+ }
+ return {root,update,stopAt}
 }

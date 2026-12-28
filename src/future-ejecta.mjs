@@ -90,7 +90,13 @@ export function ejectaBed(){
    coarse[Math.floor(u/bin)+6*Math.floor(v/bin)].push({...p,u,v})
   }
  }
- return {z,hollows,pits,stones}
+ return {z,hollows,pits,stones,coarse}
+}
+
+// The survey can build the lookup alongside the two height rasters.
+// Cloning the bins preserves insertion order and double precision.
+export function adoptEjecta(bins){
+ coarse??=bins
 }
 
 // Invert ridgeFrame on each monotone axis. The transform is a row

@@ -1,6 +1,7 @@
 // The excursion train has no connection to a running factory or save.
 // The front of each vehicle is +X, the centre of its axle pair is X=0.
 import * as T from 'three'
+import {shield} from './future-machine-finish.mjs'
 import {rideDuration} from './future-ride.mjs'
 import {clamp} from './physics.mjs'
 import {box as B,cyl as C,rod as R,group,loft,sheet,tilt} from './mesh.mjs'
@@ -407,10 +408,7 @@ function worn(mesh,hopper=false,rolling=false){
    surf.setXY(i,.07,.53)
    finish.setX(i,(finish.getX(i)&~31)|21)
   }else if(kind===9){
-   // Silver-coated outer layer over a dark camera housing. Its
-   // principal return is the reflected ray into the terrain survey.
-   color.setXYZ(i,.18,.192,.194)
-   surf.setXY(i,.915,.088)
+   shield(color,surf,i)
   }else if(kind===16&&color.getX(i)<.04){
    surf.setXY(i,.08,.74)
    finish.setX(i,(finish.getX(i)&~31)|12)
@@ -523,7 +521,10 @@ export function railway(plan,kit){
   const low=g.density<2
   root.visible=hypot(eye.x-567,eye.y+2190)<(low?453:900)
   if(!root.visible)return
-  road.visible=!low&&span.some(p=>eye.distanceToSquared(p)*lod*lod<116**2)
+  // The elevated grade is visible end-on before reaching the bend.
+  // Preserve all sleepers, both rails and the loaded car silhouettes
+  // across the approach, including the first view through the shed.
+  road.visible=!low
   far.visible=!road.visible
   far.castShadow=low&&span.some(p=>eye.distanceToSquared(p)<51**2)
   const poses=trainAt(plan,(frame.elapsed??rideDuration()+12)-rideDuration())
@@ -531,20 +532,20 @@ export function railway(plan,kit){
    const q=poses[i]
    body.position.set(q.x,q.y,q.z)
    body.rotation.set(0,-q.pitch,q.yaw,'ZYX')
-   const d=eye.distanceTo(body.position),near=d*lod<(low?30:96)
+   const d=eye.distanceTo(body.position),near=!low||d*lod<30
    body.geometry=near?detail:small[+!i]
    plate.visible=near
-   body.castShadow=d<(low?54:105)
+   body.castShadow=!low||d<54
    for(const wheel of wheels){
     wheel.rotation.y=q.s/radius
     wheel.visible=near
-    wheel.castShadow=!low&&d<60
+    wheel.castShadow=!low
    }
    if(i){
     pile.visible=q.load>0&&near
     pile.position.z=.88+1.007*q.load
     pile.scale.set(.75+.25*q.load,.59+.41*q.load,min(1,3*q.load))
-    pile.castShadow=!low&&d<65
+    pile.castShadow=!low
    }
   }
  }

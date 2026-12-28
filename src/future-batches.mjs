@@ -3,6 +3,54 @@
 // Test the six planes against the actual local box before drawing depth.
 import * as T from 'three'
 
+// Once installed these branches stay in site coordinates. A shell can
+// change its mesh and a sign its lettering without moving the structure.
+export function fixedLayout(root){
+ root.updateWorldMatrix(true,true)
+ root.traverse(o=>{o.matrixAutoUpdate=o.matrixWorldAutoUpdate=false})
+}
+
+// The starter lander is already unfolded and the small rovers are
+// parked. Batch repeated linkages, shutter slats and wheels at their
+// installed poses. The stock's local vertices, UVs and normals are also
+// its finish coordinates, so never bake a group transform into them.
+export function parkedAssembly(model){
+ const result=new T.Group(),rows=[]
+ function same(a,b){
+  if(a===b)return true
+  if(a.attributes.position.count!==b.attributes.position.count)return false
+  const names=Object.keys(a.attributes)
+  if(names.length!==Object.keys(b.attributes).length)return false
+  for(const name of names){
+   if(a.attributes[name].itemSize!==b.attributes[name]?.itemSize)return false
+   const x=a.attributes[name].array,y=b.attributes[name].array
+   if(x.length!==y.length)return false
+   for(let i=0;i<x.length;i++)if(x[i]!==y[i])return false
+  }
+  return JSON.stringify(a.userData)===JSON.stringify(b.userData)
+ }
+ // model() supplies the final matrixWorld for each part in assembly
+ // coordinates, before any site translation or rotation has been set.
+ for(const part of model.meshes){
+  const {geometry,material}=part
+  let row=rows.find(r=>r.material===material&&same(r.geometry,geometry))
+  if(!row)rows.push(row={geometry,material,items:[]})
+  row.items.push(part)
+ }
+ for(const {geometry,material,items} of rows){
+  const first=items[0],n=items.length
+  const mesh=n>1?new T.InstancedMesh(geometry,material,n):new T.Mesh(geometry,material)
+  if(n>1)for(let i=0;i<n;i++)mesh.setMatrixAt(i,items[i].matrixWorld)
+  else mesh.matrix.copy(first.matrixWorld)
+  mesh.name=first.name
+  mesh.matrixAutoUpdate=false
+  mesh.castShadow=first.castShadow
+  mesh.receiveShadow=first.receiveShadow
+  result.add(mesh)
+ }
+ return result
+}
+
 const clip=new T.Matrix4(),volume=new T.Frustum()
 export function solarBox(o){
  let clipped=false,start,count

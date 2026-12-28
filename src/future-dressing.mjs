@@ -5,7 +5,7 @@ import {soleHeight,markLimit} from './track-surface.mjs'
 import {suitFit} from './suit-model.mjs'
 
 const variants=6,ppm=250,across=80,along=128
-// The boot sinks 15 mm in the walking rig. The pressure impression
+// Many passes pack this strip of soil. The pressure impression
 // alone records only the residual rubber tread. Beneath it the heel
 // has also packed the loose dressing, more deeply than the toe.
 export const soleRange=.020
@@ -148,36 +148,84 @@ export function passageMap(plan,data,w,h,start){
 // single trail between the step of a parked car and that crossing.
 function boardingWalk(plan,walk){
  const {car,stop}=plan
- const [a,b]=walk.starts
  const door=[stop.x-car.width/2-.48,stop.y+.35]
- const dx=.5*(a[0]+b[0])+walk.step*walk.count*walk.u-door[0]
- const dy=.5*(a[1]+b[1])+walk.step*walk.count*walk.v-door[1]
+ const dx=walk.join.x-door[0],dy=walk.join.y-door[1]
  const run=Math.hypot(dx,dy)
  return {door,u:dx/run,v:dy/run,count:Math.floor(run/walk.step)}
+}
+// Four previous trips. These small integer products modulo 251 are
+// exact in the shader too. The last two channels are toe-out and wear.
+export function oldPrint(n,side,dir){
+ const j=n+(side>0?61:0)+(dir<0?139:0)
+ const q=k=>j*(j+k)%251/125-1
+ return {along:.058*q(73),across:.081*q(113),toe:.23*q(19),age:.5+.5*q(181)}
 }
 // Suppress a friable fragment only where the ellipse of a pressed
 // tread intersects it. Keep the gravel in between individual prints.
 export function pressedByBoot(plan,walk){
  const path=boardingWalk(plan,walk)
  const centre=suitFit.hipY+.052
- function onTrail(x,y,r,start,u,v,steps,side,both){
+ function onTrail(x,y,r,start,u,v,steps){
   const px=x-start[0],py=y-start[1],across=px*v-py*u
   if(Math.abs(across)>walk.track/2+.071+.096+r)return false
   const along=px*u+py*v,n=Math.round(along/walk.step)
   if(n<0||n>steps)return false
   const cut=along-n*walk.step
-  const shift=centre+(both?0:.044*Math.sin(2.2*n))
-  const foot=walk.track/2*side*(n%2?-1:1)+(both?0:.071*Math.sin(.63*n))
-  return ((cut-shift)/(.18+r))**2+((across-foot)/(.096+r))**2<1||
-   both&&((cut+shift)/(.18+r))**2+((across+foot)/(.096+r))**2<1
+  const shift=centre+.044*Math.sin(2.2*n)
+  const foot=walk.track/2*(n%2?-1:1)+.071*Math.sin(.63*n)
+  return ((cut-shift)/(.18+r))**2+((across-foot)/(.096+r))**2<1
  }
- return ({x,y,d})=>d<=.2&&(
-  onTrail(x,y,d/2,walk.starts[0],walk.u,walk.v,walk.count,-1,true)||
-  onTrail(x,y,d/2,walk.starts[1],walk.u,walk.v,walk.count,1,true)||
-  onTrail(x,y,d/2,path.door,path.u,path.v,path.count,1,false))
+ const trails=[]
+ for(const side of [-1,1])for(const dir of [-1,1]){
+  const zero=side*.08+dir*centre
+  const marks=Array.from({length:walk.count+1},(_,n)=>{
+   const {along,across,toe}=oldPrint(n,side,dir)
+   const c=1/Math.sqrt(1+toe*toe)
+   return {x:n*walk.step+along,y:dir*side*(n%2?-1:1)*walk.track/2+across,c,s:c*toe}
+  })
+  trails.push({zero,marks})
+ }
+ return ({x,y,d})=>{
+  if(d>.2||x<621||x>649||y< -2283||y> -2194)return false
+  const r=d/2
+  if(onTrail(x,y,r,path.door,path.u,path.v,path.count))return true
+  const [a,b]=walk.project(x,y)
+  if(Math.abs(b)>.39+r)return false
+  for(const {zero,marks} of trails){
+   const u=a-zero,p=marks[Math.round(u/walk.step)]
+   if(!p)continue
+   const dx=u-p.x,dy=b-p.y
+   if(((dx*p.c+dy*p.s)/(.18+r))**2+((dy*p.c-dx*p.s)/(.096+r))**2<1)return true
+  }
+  return false
+ }
+}
+// Use the existing bed sampler and tread texture for both directions.
+// Only the narrow strip on the apron needs the curved coordinates.
+function apron(walk){
+ const f=x=>x.toFixed(8)
+ return walk.pieces.map(({x,y,u,v,r,yaw,s,end},i)=>{
+  const start='delta=p-vec2('+f(x)+','+f(y)+');'
+  // Test the exit tangent first. Only a texel on the curved tread
+  // strip needs an angle. The wider compressed bank needs just a radius.
+  if(r){
+   const next=walk.pieces[i+1]
+   return start+`
+   if(dot(delta,vec2(${f(next.u)},${f(next.v)}))<=0.){
+    float radius=length(delta);
+    float across=${f(r)}-radius;
+    if(abs(across)>=.43)return vec4(${f(s)},across,1.,0.);
+    a=atan(-delta.x,delta.y);
+    return vec4(${f(s)}+(${f(yaw)}-a)*${f(r)},across,vec2(delta.y,-delta.x)/radius);
+   }`
+  }
+  return start+`
+   axis=vec2(${f(u)},${f(v)});
+   a=dot(delta,axis);
+   ${i===4?'':'if(a<='+f(end-s)+')'}return vec4(${f(s)}+a,dot(delta,vec2(axis.y,-axis.x)),axis);`
+ }).join('\n')
 }
 export function soleShader(plan,walk,w,start,h){
- const [a,b]=walk.starts
  const {door,u,v,count}=boardingWalk(plan,walk)
  return `
   #ifdef BROAD_BANKS
@@ -234,7 +282,7 @@ export function soleShader(plan,walk,w,start,h){
    }
    // Crossing tracks can touch. Retain the nearest sole, then trace
    // exactly one ray through the pressed material at that location.
-   float bestFoot=1.,soleIndex=0.,stampWeight=0.;
+   float bestFoot=1.,soleIndex=0.,stampWeight=0.,runnerUp=1.,stampAge=0.;
    mat2 soleAxes=mat2(1.);
    vec2 solePoint=vec2(0.);
    void contactAt(vec2 d,float key,mat2 axes,float weight){
@@ -246,6 +294,7 @@ export function soleShader(plan,walk,w,start,h){
      solePoint=d;
      soleAxes=axes;
      stampWeight=weight;
+     stampAge=0.;
     }
    }
    void bootTrail(vec2 p,vec2 forward,float count,float side,bool both,mat2 basisXY,float weight){
@@ -267,14 +316,55 @@ export function soleShader(plan,walk,w,start,h){
     contactAt((d-shift)*turn,key,axes,weight);
     if(both)contactAt((-d-shift)*turn,key+1.,-axes,weight);
    }
-   vec3 stepsInSoil(vec2 p,float pitch){
+   // One nearest step per pass, independent of route length. The
+   // two directions share neither their wear nor their toe-out.
+   void wornPrint(vec2 p,float side,float dir,mat2 axes){
+    p.x-=side*.08+dir*${(suitFit.hipY+.052).toFixed(4)};
+    float n=round(p.x/${walk.step});
+    if(n<0.||n>${walk.count}.)return;
+    p.y-=dir*side*(1.-2.*mod(n,2.))*${walk.track/2};
+    if(abs(p.y)>.235)return;
+    float j=n+(side>0.?61.:0.)+(dir<0.?139.:0.);
+    vec4 q=mod(j*(vec4(j)+vec4(73.,113.,19.,181.)),251.)/125.-1.;
+    p.x-=n*${walk.step};
+    p-=q.xy*vec2(.058,.081);
+    vec2 a=normalize(vec2(1.,.23*q.z))*dir;
+    mat2 rot=mat2(a,vec2(-a.y,a.x));
+    vec2 local=p*rot,delta=local/vec2(.211,.133);
+    float age=.5+.5*q.w;
+    // Prefer a deeper stamp on an overlap. Break down the rim
+    // without tracing a second set of height rays.
+    float metric=dot(delta,delta)+.15*age;
+    runnerUp=min(runnerUp,max(metric,bestFoot));
+    if(metric<bestFoot){
+     bestFoot=metric;
+     solePoint=local;
+     soleAxes=axes*rot;
+     soleIndex=j;
+     stampAge=age;
+     stampWeight=1.-.65*age;
+    }
+   }
+   vec4 toolTrail(vec2 p){
+    if(p.x<621.||p.x>649.||p.y< -2284.||p.y> -2193.)return vec4(-9.,0.,1.,0.);
+    vec2 delta,axis;
+    float a;
+    ${apron(walk)}
+   }
+   vec3 stepsInSoil(vec2 p,float pitch,vec4 track){
     float mip=clamp(log2(${ppm}.*pitch),0.,3.);
-    vec2 axis=vec2(${walk.u},${walk.v});
-    bootTrail(p-vec2(${a}),axis,${walk.count.toFixed(1)},-1.,true,mat2(1.),1.);
-    bootTrail(p-vec2(${b}),axis,${walk.count.toFixed(1)},1.,true,mat2(1.),1.);
+    if(abs(track.y)<.43&&track.x>-.5){
+     mat2 axes=mat2(track.zw,vec2(track.w,-track.z));
+     wornPrint(track.xy,-1.,1.,axes);
+     wornPrint(track.xy,-1.,-1.,axes);
+     wornPrint(track.xy,1.,1.,axes);
+     wornPrint(track.xy,1.,-1.,axes);
+    }
     bootTrail(p-vec2(${door}),vec2(${u},${v}),${count}.,1.,false,mat2(1.),1.);
     if(bestFoot>=1.)return vec3(0.);
-    vec3 cut=soleCut(solePoint,soleIndex,mip,soleAxes);
+    float broken=(1.-smoothstep(0.,.24,runnerUp-bestFoot))*(1.-smoothstep(.65,1.,runnerUp));
+    stampWeight*=1.-.65*broken;
+    vec3 cut=soleCut(solePoint,soleIndex,max(mip,2.5*max(stampAge,broken)),soleAxes);
     bootShade*=stampWeight;
     return vec3(soleAxes*cut.xy,cut.z)*stampWeight*(1.-smoothstep(.025,.082,pitch));
    }

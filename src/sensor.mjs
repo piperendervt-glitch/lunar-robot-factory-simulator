@@ -1,20 +1,32 @@
 import * as T from 'three'
+import {probeAsync} from 'three/src/utils.js'
 import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js'
 import {nearLight} from './photo-light.mjs'
 import {headset} from './graphics.mjs'
 import {steady} from './steady.mjs'
+import {sashCoverage} from './future-sash.mjs'
+import {SUN_RADIUS} from './physics.mjs'
 import {exposureMotion,motionShader} from './shutter.mjs'
 import {SENSOR,adapt,histogram,exposureTarget,printAim,meterSize,response,defaultOptics} from './exposure.mjs'
+import {tourMeter,meterVertex} from './tour-meter.mjs'
 
 const unit=SENSOR.toFixed(1)
 // Bound the slope at black. The greatest derivative of the additive
 // toe is 0.034 / 0.010 = 3.4 and occurs at the origin.
 export const shadowToe={height:.034,knee:.010}
-// Exposed linear light to print code. One saturating rational function
-// of the square root of exposure. Keep the previous toe at the origin
-// (slope 4.4 in developed silver), with headroom for optical scatter.
+// The toe through unit exposure is the original square-root response.
 export const tourWhite=.85
+const k=tourWhite+shadowToe.knee,ratio=1+shadowToe.height/k
+const join=tourWhite*ratio/2
+const tangent=tourWhite*(ratio-2*shadowToe.height*tourWhite/(k*k))/8
+// Fit to daylight steps 2,4,8,16,64. The shared linear factor makes
+// the first increment tangent at 1. The cubic ratio sets the 241 ceiling.
+const bend=.1406,roll=.0285,tailGain=roll*(241/255-join)
 export function tourPrint(light){
+ if(light>1){
+  const t=light-1,q=1-.1*t
+  return join+t*(tangent*q+tailGain*t*t)/(q+t*t*(bend+roll*t))
+ }
  const x=Math.sqrt(Math.max(0,light)),z=tourWhite*x
  return z*(z+shadowToe.knee+shadowToe.height)/((z+shadowToe.knee)*(1+x))
 }
@@ -24,17 +36,130 @@ export function tourPrint(light){
 // and 1/64 to each corner. Transfer from intense sources is additive
 // in linear light, independently of the print's tone curve.
 export const photosite={centre:9/16,side:3/32,corner:1/64,white:1/Math.PI,leak:.00078}
+// Moffat PSF in output pixels. With four MSAA coverage samples the
+// measured high-contrast edges need a wider core than the temporal
+// reconstruction. Truncate the faint wing at a radius of two pixels.
+export function lensProfile(scale=1.08,beta=3){
+ const w=d2=>(1+d2/(scale*scale))**-beta
+ const total=1+4*(w(1)+w(2)+w(4))
+ return [1,w(1),w(2),w(4)].map(n=>n/total)
+}
+const [axis,adjacent,diagonal,tail]=lensProfile()
+// Angle between the solar ray and its clipped image on this eye's frame.
+// Hand off the image samples to the shadow map while the disc still
+// overlaps the edge. Both transitions have zero slope at either end.
+export const hoodWidth=.18 // radians
+export function hoodWeights(x,y,projection,weights){
+ const u=(x+projection[8])/projection[0],v=(y+projection[9])/projection[5]
+ const dx=(x-T.MathUtils.clamp(x,-1,1))/projection[0]
+ const dy=(y-T.MathUtils.clamp(y,-1,1))/projection[5]
+ const angle=Math.atan2(Math.hypot(dx,dy,u*dy-v*dx),1+u*(u-dx)+v*(v-dy))
+ const pass=1-T.MathUtils.smoothstep(angle,0,hoodWidth)
+ const shadow=T.MathUtils.smoothstep(angle,0,.002)
+ return weights.set(pass*(1-shadow),pass*shadow)
+}
+// Integrate once per eye, not once per display pixel. Each annulus
+// carries the same solid angle to small-angle accuracy. Project the
+// tangent plane before sampling, including the stretch at the frame edge.
+export const sightPairs=96
+// A dark silhouette crossing the solar field provides a black reference
+// for subtracting veiling glare. Leave the unbroken sky response alone.
+// Residual scatter follows a Harvey-Shack lobe, slope -2, knee sin(4°).
+export const scatterKnee=Math.sin(4*Math.PI/180)
+const aperture=`
+ #include <packing>
+ uniform sampler2D zMap,solarFrame,visorDepth,lastDisc;
+ uniform vec2 pitch,centre,hoodWeights;
+ uniform vec3 sun,visorPoint;
+ uniform float depthSpan,memory;
+ float gap(vec2 delta){
+  return depthSpan*(visorPoint.z-unpackRGBAToDepth(textureLod(visorDepth,visorPoint.xy+delta,0.)));
+ }
+ float openTap(ivec2 q){
+  if(texelFetch(zMap,q,0).r<.999999)return 0.;
+  return smoothstep(2.,7.,luminance(texelFetch(solarFrame,q,0).rgb)/${unit});
+ }
+ float visibleArea(vec3 ray){
+  vec2 at=centre+ray.xy/ray.z*vec2(pitch.x/pitch.y,1.)/sun.z;
+  vec2 p=at/pitch-.5;
+  ivec2 a=ivec2(floor(p)),hi=textureSize(zMap,0)-1;
+  ivec2 lo=clamp(a,ivec2(0),hi),up=clamp(a+1,ivec2(0),hi);
+  vec2 t=fract(p);
+  return mix(mix(openTap(lo),openTap(ivec2(up.x,lo.y)),t.x),
+             mix(openTap(ivec2(lo.x,up.y)),openTap(up),t.x),t.y);
+ }
+ float silhouette(vec3 ray){
+  vec2 at=centre+ray.xy/ray.z*vec2(pitch.x/pitch.y,1.)/sun.z;
+  // A foreground on the shadow side of the beam. Reject the sky,
+  // bright reflections and the emitting surface itself.
+  float z=textureLod(zMap,at,0.).r;
+  float y=luminance(textureLod(solarFrame,at,0.).rgb)/${unit};
+  return (1.-step(.999999,z))*(1.-smoothstep(.002,.012,y));
+ }
+ void main(){
+  vec3 beam=normalize(vec3((sun.xy-centre)*sun.z*vec2(pitch.y/pitch.x,1.),1.));
+  vec3 u=normalize(vec3(beam.z,0.,-beam.x)),v=cross(beam,u);
+  vec2 t=vec2(1.,0.);
+  float area=0.,shadow=0.,dark=0.;
+  // The solar centre can already be outside the picture while its
+  // scatter reaches the visor. The same disc also crosses the edge of
+  // an off-screen strut. Measure its throw in the near solar window.
+  vec2 radius=vec2(0.);
+  if(hoodWeights.y>0.){
+   float reach=0.;
+   for(int j=-2;j<=2;j++)for(int i=-2;i<=2;i++){
+    vec2 offset=vec2(float(i),float(j))*.028;
+    float d=gap(offset/vec2(32.,18.));
+    if(d*${Math.tan(SUN_RADIUS)}>=length(offset)*.75)reach=max(reach,d);
+   }
+   radius=reach*${Math.tan(SUN_RADIUS)}/vec2(32.,18.);
+  }
+  for(int i=0;i<${sightPairs};i++){
+   vec2 samplePoint=t*sqrt((float(i)+.5)/${sightPairs}.);
+   if(hoodWeights.x>0.){
+    vec3 d=(u*samplePoint.x+v*samplePoint.y)*${Math.tan(SUN_RADIUS)};
+    area+=visibleArea(beam+d)+visibleArea(beam-d);
+    // Sample a field six solar diameters in radius. Require several
+    // neighbours so a thin wire cannot switch the correction on or off.
+    dark+=silhouette(beam+12.*d)+silhouette(beam-12.*d);
+   }
+   if(hoodWeights.y>0.){
+    vec2 at=samplePoint*radius;
+    shadow+=step(gap(at),0.)+step(gap(-at),0.);
+   }
+   t=mat2(.36237489,.93203242,-.93203242,.36237489)*t;
+  }
+  vec2 lit=vec2(area,shadow)/${2*sightPairs}.;
+  float cover=dot(lit,hoodWeights);
+  // Temporal integration of scattered light only. Use root intensity
+  // (the print's small-signal coordinate) so a single bright sample
+  // cannot switch on a full-frame veil in a dark view.
+  vec4 prior=texelFetch(lastDisc,ivec2(0),0);
+  float seen=mix(sqrt(cover),sqrt(max(0.,prior.r)),memory);
+  float reference=smoothstep(.03,.17,dark/${2*sightPairs}.);
+  gl_FragColor=vec4(seen*seen,lit.y,cover,mix(reference,prior.a,memory));
+ }`
 const common=`
 uniform sampler2D frame;
 uniform sampler2D zMap;
+uniform sampler2D visorDepth;
+uniform vec3 visorPoint;
+uniform vec2 hoodWeights;
+uniform sampler2D discImage;
+uniform bool projectedDisc;
+#include <packing>
 uniform bool emulsion;
 uniform vec2 pitch;
 uniform vec3 sun;
 varying vec2 uvFrame;
 vec3 sampleAt(vec2 p){return clamp(textureLod(frame,p,0.).rgb,0.,65504.)/${unit};}
+vec3 adjacentLight(vec2 p,inout bool diffuser){
+ vec4 tap=textureLod(frame,p,0.);
+ diffuser=diffuser||tap.a==.625;
+ return clamp(tap.rgb,0.,65504.)/${unit};
+}
 // Sample after depth occlusion, so a hill or vehicle can shade the lens.
-float solarImage(){
- if(sun.z<=0.)return 0.;
+float imageDisc(){
  vec2 offset=vec2(.0028*pitch.x/(sun.z*pitch.y),0.);
  float disc=smoothstep(2.,7.,luminance(sampleAt(sun.xy)));
  disc+=smoothstep(2.,7.,luminance(sampleAt(sun.xy+offset)));
@@ -43,11 +168,28 @@ float solarImage(){
  if(emulsion&&textureLod(zMap,clamp(sun.xy,0.,1.),0.).r<.999999&&disc>=2.99)return 0.;
  return disc/3.;
 }
+float visorSight(){
+ if(projectedDisc)return texelFetch(discImage,ivec2(0),0).g;
+ return step(visorPoint.z,unpackRGBAToDepth(textureLod(visorDepth,visorPoint.xy,0.)));
+}
+// Use the same visible fraction for the meter, film and headset.
+float solarImage(){
+ if(sun.z<=0.)return 0.;
+ if(projectedDisc)return texelFetch(discImage,ivec2(0),0).r;
+ float disc=hoodWeights.x>0.?hoodWeights.x*imageDisc():0.;
+ if(hoodWeights.y>0.)disc+=hoodWeights.y*visorSight();
+ return disc;
+}
+float residualVeil(float sin2){
+ if(!projectedDisc)return 1.;
+ float correction=texelFetch(discImage,ivec2(0),0).a;
+ return mix(1.,${scatterKnee**2}/(${scatterKnee**2}+sin2),correction);
+}
 `
-function quad(uniforms,code){
+function quad(uniforms,code,vertex='void main(){uvFrame=uv;gl_Position=vec4(position.xy,0.,1.);}'){
  return new FullScreenQuad(new T.ShaderMaterial({
   uniforms,depthTest:false,depthWrite:false,toneMapped:false,
-  vertexShader:'varying vec2 uvFrame;void main(){uvFrame=uv;gl_Position=vec4(position.xy,0.,1.);}',
+  vertexShader:'varying vec2 uvFrame;'+vertex,
   fragmentShader:common+code
  }))
 }
@@ -60,7 +202,20 @@ void main(){
  gl_FragColor=vec4(bin/255.,solarImage(),0.,1.);
 }`
 
+// The meter rounds to the nearest eighth of a stop. A sample in
+// bin j therefore represents [j-.5,j+.5]. Interpolate the rank
+// within that interval, just as for the two white-card readings.
+export function meterRank(bins,rank){
+ if(rank<=0)return 0
+ for(let j=0;j<bins.length;j++){
+  if(rank>bins[j]){rank-=bins[j];continue}
+  return j+rank/bins[j]-.5
+ }
+ return bins.length-1
+}
+
 const display=`
+varying vec3 liveExposure;
 uniform float filmTone;
 // Split tone of the print in display code values. Grade the neutral
 // axis only. Preserve chromatic inks and the luminance of the negative.
@@ -83,12 +238,9 @@ vec3 filmColour(vec3 colour){
  return graded*(Y/max(1.e-10,luminance(graded)));
 }
 uniform float gain,knee,eye,bloom,visor,comfort;
-uniform bool bracketed,film,surfaceView,photo,lensHood;
-uniform float glare,outside,filmGain,frameSeed;
+uniform bool bracketed,film,surfaceView,photo,lensHood,developed;
+uniform float glare,outside,filmGain,frameSeed,shutterFade;
 uniform vec4 visorSun;
-uniform sampler2D visorDepth;
-uniform vec3 visorPoint;
-#include <packing>
 uniform vec2 centre;
 uniform float ao;
 uniform vec2 planes;
@@ -126,10 +278,9 @@ vec3 antialias(vec2 p,vec3 centre){
  return y<lo||y>hi?inner:outer;
 }
 ${motionShader}
-vec3 photograph(vec2 p){
- vec3 base=sampleAt(p);
+vec3 photograph(vec2 p,vec3 base,bool roadInk){
  if(fxaa>0.)base=antialias(p,base);
- if(emulsion&&lensHood)base=integrateMotion(p,base);
+ if(emulsion&&lensHood&&!roadInk)base=integrateMotion(p,base);
  if(dof==0.)return base;
  float z=rangeAt(p),focus=rangeAt(vec2(.5));
  float radius=min(5.,9.*abs(1./z-1./focus));
@@ -168,11 +319,54 @@ vec3 printFilm(vec3 light){
  if(lensHood){
   vec3 x=sqrt(max(vec3(0.),light));
   vec3 z=${tourWhite}*x;
-  return (z/(1.+x))*((z+${shadowToe.knee+shadowToe.height})/(z+${shadowToe.knee}));
+  vec3 low=(z/(1.+x))*((z+${shadowToe.knee+shadowToe.height})/(z+${shadowToe.knee}));
+  vec3 t=max(vec3(0.),light-1.),q=1.-.1*t;
+  vec3 high=${join}+t*(${tangent}*q+${tailGain}*t*t)/(q+t*t*(${bend}+${roll}*t));
+  return mix(low,high,greaterThan(light,vec3(1.)));
  }
  vec3 e=pow(max(vec3(0.),light),vec3(1.2));
  vec3 density=175.5*e/(1.+e);
  return pow(clamp((density-2.5)/172.,0.,1.),vec3(.72));
+}
+// Preserve the hue of the negative. Interpolate between maximum
+// channel and luminance preservation, limiting to the print gamut.
+vec3 keepInk(vec3 print,vec3 pigment){
+ float lo=min(pigment.r,min(pigment.g,pigment.b));
+ float hi=max(pigment.r,max(pigment.g,pigment.b));
+ float high=max(print.r,max(print.g,print.b));
+ vec3 ratios=pigment/max(hi,1.e-8);
+ float peak=min(1.,luminance(print)/max(luminance(ratios),1.e-8));
+ vec3 ink=ratios*mix(high,peak,.26);
+ float sat=(hi-lo)/max(.0001,hi);
+ float colourHold=1.-smoothstep(1.,8.,hi);
+ return mix(print,ink,colourHold*smoothstep(.15,.97,sat)*smoothstep(.015,.11,hi));
+}
+// Count the time spent over each ink after development, as for the
+// temporal coverage pass. First mixing white into dark green in HDR
+// gives a bright leading edge. Adding unswept neighbours then leaves
+// a second, sharp copy. Integrate the piecewise linear samples over
+// the whole shutter instead. Steps follow the major axis in pixels.
+vec3 roadPrint(vec2 track,float width,float scale,vec3 light){
+ float cells=min(width,32.),radius=.5*cells;
+ vec2 stepUV=track/cells;
+ int end=int(ceil(radius));
+ float weight=0.;
+ vec3 value=vec3(0.);
+ // Across the sweep, integrate one pixel of the linear interpolant.
+ // Its centre covers 3/4 and each neighbour 1/8. Exclude the frame.
+ vec2 across=abs(track.x/pitch.x)>=abs(track.y/pitch.y)?vec2(0.,pitch.y):vec2(pitch.x,0.);
+ for(int i=-end;i<=end;i++){
+  float u=float(i);
+  for(int j=-1;j<=1;j++){
+   vec4 tap=textureLod(frame,uvFrame+u*stepUV+float(j)*across,0.);
+   if(abs(tap.a-.25)>.001)continue;
+   float w=(j==0?.75:.125)*(shutterArea(u+radius)-shutterArea(u-radius));
+   vec3 pigment=clamp(tap.rgb,0.,65504.)*(scale/${unit});
+   value+=w*keepInk(printFilm(pigment+light),pigment);
+   weight+=w;
+  }
+ }
+ return value/max(weight,1.e-6);
 }
 // Measure angles between camera rays, including an off-axis view.
 vec3 flare(vec2 p){
@@ -190,7 +384,8 @@ vec3 flare(vec2 p){
   v*=inversesqrt(max(1.e-12,dot(v,v)));
   float blade=abs(v.y*(3.-4.*v.y*v.y));
   float spike=.065*exp(-blade*angle*4.);
-  return seen*glare*vec3(1.,1.,.982)*(1.+spike)/max(.070225,angle*angle);
+  float cosine=clamp(dot(ray,beam),0.,1.);
+  return seen*glare*residualVeil(1.-cosine*cosine)*vec3(1.,1.,.982)*(1.+spike)/max(.070225,angle*angle);
  }
  // Light from the disc spreads most strongly within the first degree.
  float hood=photo?1.:1.-.77*smoothstep(9.,51.,angle);
@@ -228,13 +423,20 @@ float grazes(vec2 q){
  return h.y*h.y*(1.-smoothstep(.03,.31,abs(x)))*exp(-y*y/(width*width))*.009/width;
 }
 void main(){
- vec3 c=photograph(uvFrame);
+ vec4 captured=textureLod(frame,uvFrame,0.);
+ vec2 travel=vec2(0.);
+ if(emulsion&&lensHood&&captured.a==.25&&driveTravel.y!=0.)travel=roadTrack(uvFrame);
+ vec2 span=abs(travel/pitch);
+ float sweepWidth=max(span.x,span.y);
+ bool roadInk=sweepWidth>=.65;
+ vec3 c=photograph(uvFrame,clamp(captured.rgb,0.,65504.)/${unit},roadInk);
  vec3 scatterLight=vec3(0.);
  float y=luminance(c);
  vec2 h=vec2(4.5*pitch.x,0.),v=vec2(0.,4.5*pitch.y);
  float local=.25*luminance(sampleAt(uvFrame+h)+sampleAt(uvFrame-h)+sampleAt(uvFrame+v)+sampleAt(uvFrame-v));
- float x=6.*y+(gain-6.)*y/(1.+eye*(gain-6.)*sqrt(y*local)/.06);
- float r=y/knee;
+ float eyeGain=liveExposure.y>0.?liveExposure.z:gain;
+ float x=6.*y+(eyeGain-6.)*y/(1.+eye*(eyeGain-6.)*sqrt(y*local)/.06);
+ float r=y/(liveExposure.y>0.?liveExposure.x:knee);
  // The flight already has a long exposure for stellar sources. Applying
  // the eye's limiting-magnitude lift again puts a hard rim on faint air.
  float toe=bracketed?0.:eye*.012*r/(1.+r)*smoothstep(.24,1.24,r)/(1.+100.*x);
@@ -251,7 +453,7 @@ void main(){
  if(emulsion){
   // Bound adaptation in Earthlight. The day meter never reaches
   // this limit. Preserve the relative falloff of the lamps.
-  float scale=min(filmGain,65536.);
+  float scale=min(liveExposure.y>0.?liveExposure.y:filmGain,65536.);
   vec3 exposed=c*scale;
   float level=max(1.e-9,luminance(exposed));
   vec3 light=flare(uvFrame);
@@ -275,15 +477,21 @@ void main(){
   // the same lens glow. Do not blur the exposed disc into a black sky.
   float halo=luminance(light);
   vec3 core=light*(halo*halo/(halo*halo+3.));
-  if(lensHood){
+  if(roadInk){
+   print=roadPrint(travel,sweepWidth,scale,light);
+   scatterLight=scatterWing(uvFrame);
+  }else if(lensHood){
    // Integrate the projected area of the photosite after response.
    // A bright subpixel line against black should contribute only
    // its covered fraction, even if it saturates the photosites it hits.
    vec2 u=vec2(pitch.x,0.),v=vec2(0.,pitch.y);
-   vec3 e=sampleAt(uvFrame+u),w=sampleAt(uvFrame-u),n=sampleAt(uvFrame+v),s=sampleAt(uvFrame-v);
+   bool diffuser=captured.a==.625;
+   vec3 e=adjacentLight(uvFrame+u,diffuser),w=adjacentLight(uvFrame-u,diffuser);
+   vec3 n=adjacentLight(uvFrame+v,diffuser),s=adjacentLight(uvFrame-v,diffuser);
    vec3 sides=printFilm(e*scale+core)+printFilm(w*scale+core)+printFilm(n*scale+core)+printFilm(s*scale+core);
-   vec3 diagonals=printFilm(sampleAt(uvFrame+u+v)*scale+core)+printFilm(sampleAt(uvFrame-u-v)*scale+core)
-                 +printFilm(sampleAt(uvFrame+u-v)*scale+core)+printFilm(sampleAt(uvFrame-u+v)*scale+core);
+   vec3 ne=sampleAt(uvFrame+u+v),sw=sampleAt(uvFrame-u-v),se=sampleAt(uvFrame+u-v),nw=sampleAt(uvFrame-u+v);
+   vec3 diagonals=printFilm(ne*scale+core)+printFilm(sw*scale+core)
+                 +printFilm(se*scale+core)+printFilm(nw*scale+core);
    vec3 area=${photosite.centre}*print+${photosite.side}*sides+${photosite.corner}*diagonals;
    // The two flanks of a ridge sample its background. Retain full
    // broad highlights and avoid a second blur on moving terrain.
@@ -293,26 +501,25 @@ void main(){
    float still=1.-smoothstep(.0,.015,driveTravel.x);
    float rim=filmTone*smoothstep(.13,.45,dot(uvFrame-.5,uvFrame-.5));
    float coverage=.48+.48*still*smoothstep(.01,.35,level);
-   print=mix(print,area,mix(mix(coverage,1.,.58*rim),1.43,thin));
+   if(!film){
+    vec3 wings=printFilm(sampleAt(uvFrame+2.*u)*scale+core)+printFilm(sampleAt(uvFrame-2.*u)*scale+core)
+              +printFilm(sampleAt(uvFrame+2.*v)*scale+core)+printFilm(sampleAt(uvFrame-2.*v)*scale+core);
+    print=${axis}*print+${adjacent}*sides+${diagonal}*diagonals+${tail}*wings;
+   }else print=mix(print,area,mix(mix(coverage,1.,.58*rim),1.43,thin));
+   // A tiny emitting surface can exceed E/pi. Collect its light over
+   // the photosite before compression. The same unit-sum kernel gives
+   // the adjacent pixel its share of the flux.
+   if(diffuser){
+    vec3 integral=${photosite.centre}*c+${photosite.side}*(e+w+n+s)+${photosite.corner}*(ne+nw+se+sw);
+    print=printFilm(integral*scale+light);
+   }
    scatterLight=scatterWing(uvFrame);
   }else{
    vec3 nearGlow=scatterAt(uvFrame,vec2(.96,.62),scale,core);
    vec3 farGlow=scatterAt(uvFrame,vec2(1.2,3.4),scale,core);
    print+=.218*(nearGlow-print)+.047*max(vec3(0.),farGlow-print);
   }
-  // Preserve the hue of the negative. Interpolate between maximum
-  // channel and luminance preservation, limiting to the print gamut.
-  if(lensHood){
-   float lo=min(pigment.r,min(pigment.g,pigment.b));
-   float hi=max(pigment.r,max(pigment.g,pigment.b));
-   float high=max(print.r,max(print.g,print.b));
-   vec3 ratios=pigment/max(hi,1.e-8);
-   float peak=min(1.,luminance(print)/max(luminance(ratios),1.e-8));
-   vec3 ink=ratios*mix(high,peak,.26);
-   float sat=(hi-lo)/max(.0001,hi);
-   float colourHold=1.-smoothstep(1.,8.,hi);
-   print=mix(print,ink,colourHold*smoothstep(.15,.97,sat)*smoothstep(.015,.11,hi));
-  }
+  if(lensHood&&!roadInk)print=keepInk(print,pigment);
   vec2 r=uvFrame-.5;
   if(!lensHood)print*=1.+(film?.155:.59)*(1.-smoothstep(.045,.23,luminance(print)));
   if(!lensHood||filmTone>.5)print*=1.-(lensHood?.20:.24)*dot(r,r);
@@ -360,27 +567,36 @@ void main(){
   float lightness=max(0.,luminance(gl_FragColor.rgb));
   vec3 h=fract(vec3(gl_FragCoord.xy,frameSeed*1543.)*vec3(.1031,.11369,.13787));
   h+=dot(h,h.yzx+19.19);
-  noise=fract((h.x+h.y)*h.z)-.5;
-  float toeBlack=filmTone>.5?.00056+.00049*noise:0.;
-  gl_FragColor.rgb+=toeBlack*max(vec3(0.),1.-gl_FragColor.rgb)+.022*noise*sqrt(lightness);
+  // Film grain fluctuates independently of the display's fixed
+  // quantization dither. Reusing it for both correlates the errors.
+  float grainSample=fract((h.x+h.y)*h.z)-.5;
+  float toeBlack=filmTone>.5?.00056+.00049*grainSample:0.;
+  gl_FragColor.rgb+=toeBlack*max(vec3(0.),1.-gl_FragColor.rgb)+.022*grainSample*sqrt(lightness);
  }
  if(visorSun.z>0.){
   // The solar image supplies visibility inside the frame. Just beyond
   // it test the eye in the same solar depth window as the wheel spray.
   float seen=visorSun.w;
   if(seen<0.)seen=solarImage();
-  else seen*=step(visorPoint.z,unpackRGBAToDepth(textureLod(visorDepth,visorPoint.xy,0.)));
+  else seen*=visorSight();
   vec2 scale=visorSun.z*vec2(pitch.y/pitch.x,1.);
   float dist=length((uvFrame-visorSun.xy)*scale);
   // Retain the broad scatter of the cover glass in angular units.
   // Half power at a ray slope of 0.6, independent of field of view.
-  float veil=filmTone*.0026/(1.+dist*dist/.36);
+  float veil=filmTone*.0026/(1.+dist*dist/.36)*residualVeil(dist*dist/(1.+dist*dist));
   float glint=.015*grazes((uvFrame-centre)*scale)*exp(-6.*dist);
   gl_FragColor.rgb+=seen*(veil+glint)*vec3(1.,.96,.89);
  }
  #include <colorspace_fragment>
+ if(developed){
+  gl_FragColor=sRGBTransferOETF(gl_FragColor);
+  // Retain the opaque material's centre-sampled ink tag in printImage.
+  // The final display conversion in present always writes alpha one.
+  gl_FragColor.a=captured.a;
+ }
  // Uniform rounding dither with 0.4 code values RMS, stable over time.
- if(emulsion)gl_FragColor.rgb+=noise*(sqrt(12.)*.4/255.)*smoothstep(0.,.012,luminance(gl_FragColor.rgb));
+ if(emulsion&&!developed)gl_FragColor.rgb+=noise*(sqrt(12.)*.4/255.)*smoothstep(0.,.012,luminance(gl_FragColor.rgb));
+ gl_FragColor.rgb*=1.-shutterFade;
 }`
 
 // Just outside the frame there is no depth sample. Test a single ray
@@ -399,20 +615,70 @@ export function offscreenSun(world,camera,light){
  return hits.length?0:sight
 }
 
+// Pixel units in the output buffer, positive Y up. Never move the eye
+// or leave a shifted inverse projection for picking or the next render.
+export function sampleProjection(camera,width,height,{x=0,y=0}){
+ if(!Number.isFinite(x)||!Number.isFinite(y))throw new RangeError('Invalid film sample')
+ const p=camera.projectionMatrix,e=p.elements,a=e[8],b=e[9]
+ e[8]+=2*x/width;e[9]+=2*y/height
+ camera.projectionMatrixInverse.copy(p).invert()
+ return ()=>{
+  e[8]=a;e[9]=b
+  camera.projectionMatrixInverse.copy(p).invert()
+ }
+}
+
 export function sensor(renderer){
  const indirect=nearLight(renderer),average=steady(renderer)
+ let bars
  const hdr=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthTexture:new T.DepthTexture(1,1)})
  const meter=new T.WebGLRenderTarget(...meterSize,{depthBuffer:false})
  const bytes=new Uint8Array(meter.width*meter.height*4)
- const frame={value:hdr.texture}
- const uniforms={frame,frameSeed:{value:0},pitch:{value:new T.Vector2()},sun:{value:new T.Vector3()},surfaceView:{value:false},
-  visorSun:{value:new T.Vector4()},visorDepth:{value:null},visorPoint:{value:new T.Vector3()},
+ const frame={value:hdr.texture},printImage=new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:T.HalfFloatType})
+ const present=new FullScreenQuad(new T.ShaderMaterial({
+  uniforms:{picture:{value:null}},depthTest:false,depthWrite:false,toneMapped:false,
+  vertexShader:'void main(){gl_Position=vec4(position.xy,0.,1.);}',
+  // Stay in half precision from development through the two history
+  // buffers. Dither only the final conversion to the display's 8 bits.
+  fragmentShader:`uniform sampler2D picture;
+   void main(){
+    vec3 c=texelFetch(picture,ivec2(gl_FragCoord.xy),0).rgb;
+    float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))-.5;
+    c+=noise*(sqrt(12.)*.4/255.)*smoothstep(0.,.012,dot(c,vec3(.2126,.7152,.0722)));
+    gl_FragColor=vec4(c,1.);
+   }`
+ }))
+ const uniforms={frame,developed:{value:false},frameSeed:{value:0},pitch:{value:new T.Vector2()},sun:{value:new T.Vector3()},surfaceView:{value:false},
+  visorSun:{value:new T.Vector4()},visorDepth:{value:null},visorPoint:{value:new T.Vector3()},hoodWeights:{value:new T.Vector2()},
   filmTone:{value:0},emulsion:{value:false},photo:{value:false},lensHood:{value:false},glare:{value:0},outside:{value:-1},centre:{value:new T.Vector2()},filmGain:{value:1},
   zMap:{value:hdr.depthTexture},planes:{value:new T.Vector2()},ao:{value:1},grain:{value:0},dof:{value:0},fxaa:{value:0},
   visor:{value:0},comfort:{value:0},gain:{value:6},knee:{value:1},eye:{value:1},bloom:{value:1},bracketed:{value:false},film:{value:false}}
+ uniforms.shutterFade={value:0}
  const motion=exposureMotion()
  Object.assign(uniforms,motion.uniforms)
- const sample=quad(uniforms,measure),output=quad(uniforms,display)
+ let disc=new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:T.HalfFloatType})
+ let prior=disc.clone(),previousWorld,previousRide
+ uniforms.discImage={value:disc.texture}
+ uniforms.projectedDisc={value:false}
+ const sight=new FullScreenQuad(new T.ShaderMaterial({
+  uniforms:{zMap:uniforms.zMap,solarFrame:{value:hdr.texture},sun:uniforms.sun,pitch:uniforms.pitch,centre:uniforms.centre,
+   visorPoint:uniforms.visorPoint,visorDepth:uniforms.visorDepth,hoodWeights:uniforms.hoodWeights,
+   lastDisc:{value:null},depthSpan:{value:0},memory:{value:0}},
+  vertexShader:'void main(){gl_Position=vec4(position.xy,0.,1.);}',
+  fragmentShader:aperture,depthTest:false,depthWrite:false,toneMapped:false
+ }))
+ const sample=quad(uniforms,measure),output=quad(uniforms,display,meterVertex)
+ const readings={value:null},sinceReading={value:-1},baseKnee={value:1}
+ Object.assign(uniforms,{readings,sinceReading,baseKnee})
+ let survey,cardReady=false,failedFence=false
+ // Only an explicit inspection or hand-off to CPU metering needs the
+ // current exposure back. Never read it during a normal live frame.
+ function inspect(texture,elapsed){
+  const values=new Float32Array(4)
+  renderer.readRenderTargetPixels(texture.renderTarget,0,0,1,1,values)
+  const [day,film,target,aim]=values
+  return {ev:adapt(day,target,elapsed),printEV:adapt(film,aim,elapsed),target,aim}
+ }
  const size=new T.Vector2()
  let ev,target=0,pending=false,age=0,printEV,printTarget,meterRun=0,highlightEV
  const read=()=>{
@@ -427,7 +693,8 @@ export function sensor(renderer){
    if(i>=169&&i<=210){bins[i]++;n++}
   }
   let i=0,sum=0
-  while(i<255&&(sum+=bins[i])<n*.51)i++
+  if(uniforms.lensHood.value)i=meterRank(bins,n*.51)
+  else while(i<255&&(sum+=bins[i])<n*.51)i++
   const stop=Math.log2(uniforms.lensHood.value?.68:.69)+30-i/8
   const mix=T.MathUtils.smoothstep(n,16,115)
   printTarget=T.MathUtils.lerp(4.4+target,T.MathUtils.clamp(stop,4.3,8),mix)
@@ -437,23 +704,19 @@ export function sensor(renderer){
    // lamps. Use all quadrants of the linear image for the upper 3%.
    bins.fill(0)
    for(let k=0;k<bytes.length;k+=4)bins[bytes[k]]++
-   let top=255,hits=0
-   while(top>0&&(hits+=bins[top])<bytes.length*.03/4)top--
+   const top=meterRank(bins,bytes.length*.97/4)
    highlightEV=Math.log2(6.4)+30-top/8
    // Interpolate the quantiles within the 1/8-stop bins. Count
    // the entire frame, including unilluminated pixels and sky.
    function whiteLux(p){
-    let n=p*bytes.length/4
-    for(let j=0;j<256;j++){
-     if(n>bins[j]){n-=bins[j];continue}
-     return Math.PI*136000*2**((j+n/bins[j]-.5)/8-30)
-    }
-    return 0
+    return Math.PI*136000*2**(meterRank(bins,p*bytes.length/4)/8-30)
    }
    printTarget=printAim(printTarget,whiteLux(.5),whiteLux(.9))
   }
  }
- function draw(world,camera,light,peak,dt,{optics=defaultOptics,lite,graphics,ao,helmet},manual=false,viewport,lighting,warm){
+ function draw(world,camera,light,peak,dt,{optics=defaultOptics,lite,graphics,ao,helmet,filmSample},manual=false,viewport,lighting,warm){
+  const shot=__QA__&&world.userData.lensHood&&!viewport&&!renderer.xr.isPresenting&&!warm&&filmSample
+  const hold=shot?.hold&&ev!=null
   uniforms.visor.value=helmet?(helmet.visor?2:1):0
   uniforms.bracketed.value=!!camera.userData.bracketed
   uniforms.surfaceView.value=world.userData.lunarGround===true
@@ -467,8 +730,11 @@ export function sensor(renderer){
   uniforms.comfort.value=helmet?.stable?1:0
   const scale=viewport?.sceneScale??1
   const {x,y}=viewport?size.set(Math.round(viewport.width*scale),Math.round(viewport.height*scale)):renderer.getDrawingBufferSize(size)
-  const aa=graphics?.aa??(lite?0:4),still=aa===8&&!viewport&&!renderer.xr.isPresenting
-  const samples=aa>1&&aa<8?Math.min(renderer.capabilities.maxSamples,aa):0
+  const aa=shot?0:graphics?.aa??(lite?0:4)
+  const tourAA=!!camera.userData.moving&&(aa===8||aa===4&&graphics?.level==='high')
+  const still=(aa===8||tourAA)&&!viewport&&!renderer.xr.isPresenting
+  const samples=tourAA&&still?0:
+   aa>1&&aa<8?Math.min(renderer.capabilities.maxSamples,aa):0
   uniforms.fxaa.value=aa===1?1:0
   if(hdr.samples!==samples){hdr.dispose();hdr.samples=samples}
   hdr.setSize(x,y)
@@ -476,25 +742,29 @@ export function sensor(renderer){
   const settings=renderer.xr.isPresenting?headset(graphics):graphics
   if(!still)average.reset()
   const back=still&&!warm&&average.aim(camera,x,y)
+  const restore=shot&&sampleProjection(camera,x,y,shot)
   try{
    indirect(world,camera,settings,x,y,()=>renderer.render(world,camera),lighting,viewport?.eye,back?average.index:0)
    world.userData.airborne?.(renderer,camera,hdr,!!graphics?.tourVR)
   }
-  finally{if(back)back()}
+  finally{if(back)back();if(restore)restore()}
   if(warm){
    renderer.setRenderTarget(null)
    return
   }
-  frame.value=back?average.resolve(hdr,camera,x,y):hdr.texture
+  const developed=uniforms.developed.value=!!(tourAA&&back)
+  frame.value=back&&!developed?average.resolve(hdr,camera,x,y):hdr.texture
   motion.update(camera,world,print&&uniforms.lensHood.value)
-  if(__QA__)globalThis.rtPicture={renderer,target:back?average.out:hdr}
+  if(__QA__)globalThis.rtPicture={renderer,target:back&&!developed?average.out:hdr}
   uniforms.pitch.value.set(1/x,1/y)
   uniforms.planes.value.set(camera.near,camera.far)
+  uniforms.shutterFade.value=camera.userData.shutterFade||0
   uniforms.ao.value=graphics?.ao===false||ao===false||settings?.indirectAO?0:1
   const sun=uniforms.sun.value
   const projection=camera.projectionMatrix.elements
   uniforms.centre.value.set(.5-.5*projection[8],.5-.5*projection[9])
   uniforms.outside.value=-1
+  const weights=uniforms.hoodWeights.value.set(1,0)
   const visor=uniforms.visorSun.value
   visor.z=0
   uniforms.visorDepth.value=null
@@ -504,25 +774,69 @@ export function sensor(renderer){
    const inside=Math.abs(sun.x)<1&&Math.abs(sun.y)<1
    const edge=Math.max(Math.abs(sun.x)-1,Math.abs(sun.y)-1)
    const shadow=world.userData.visorShadow
-   if(uniforms.lensHood.value&&edge<.18){
+   const tour=uniforms.lensHood.value
+   if(tour&&!inside)hoodWeights(sun.x,sun.y,projection,weights)
+   if(tour&&(edge<.18||weights.y>0)){
     if(inside)visor.set(.5+.5*sun.x,.5+.5*sun.y,2/projection[5],-1)
     else if(shadow?.map&&world.userData.solarSight){
      const p=uniforms.visorPoint.value.copy(camera.position).applyMatrix4(shadow.matrix)
      p.z+=shadow.bias
      if(p.x>0&&p.x<1&&p.y>0&&p.y<1&&p.z>0&&p.z<1){
       uniforms.visorDepth.value=shadow.map.texture
-      visor.set(.5+.5*sun.x,.5+.5*sun.y,2/projection[5],1-T.MathUtils.smoothstep(edge,0,.18))
+      if(edge<.18)visor.set(.5+.5*sun.x,.5+.5*sun.y,2/projection[5],1-T.MathUtils.smoothstep(edge,0,.18))
      }
     }
    }
-   if(print&&!uniforms.lensHood.value&&!inside&&edge<.22&&uniforms.glare.value>0)
+   if(!uniforms.visorDepth.value)weights.y=0
+   if(print&&!tour&&!inside&&edge<.22&&uniforms.glare.value>0)
     uniforms.outside.value=offscreenSun(world,camera,light)*(1-T.MathUtils.smoothstep(edge,0,.22))
-   sun.set(.5+.5*sun.x,.5+.5*sun.y,inside||print&&!uniforms.lensHood.value&&edge<.22?2/projection[5]:0)
+   const active=tour?weights.x+weights.y>0:inside||print&&edge<.22
+   sun.set(.5+.5*sun.x,.5+.5*sun.y,active?2/projection[5]:0)
   }else sun.z=0
+  uniforms.projectedDisc.value=uniforms.lensHood.value&&sun.z>0
+  if(uniforms.projectedDisc.value){
+   const sh=world.userData.visorShadow?.camera,now=camera.userData.rideTime
+   const elapsed=now-previousRide
+   const a=sight.material.uniforms
+   a.depthSpan.value=sh?sh.far-sh.near:0
+   a.lastDisc.value=prior.texture
+   // A still, a jump in the tour clock and each individual XR eye
+   // have no common temporal footprint.
+   a.memory.value=previousWorld===world&&!viewport&&elapsed>0&&elapsed<.1?Math.exp(-elapsed/.16):0
+   renderer.setRenderTarget(disc)
+   sight.render(renderer)
+   uniforms.discImage.value=disc.texture
+   const tmp=prior;prior=disc;disc=tmp
+   previousWorld=world
+   previousRide=now
+  }else previousWorld=null
+  if(!hold){
   age+=dt
   // Reading the meter back waits for the GPU's queue, which a headset feels.
   const every=renderer.xr.isPresenting?.5:.1
   const entry=world.userData.meterEntry&&!viewport?.eye
+  // A fixed-step photograph, entry and unsupported devices retain the
+  // CPU reference path. No change to normal play or headset metering.
+  const live=print&&uniforms.lensHood.value&&!manual&&!entry&&!viewport&&printEV!=null&&!failedFence&&
+   (survey||renderer.extensions?.has('EXT_color_buffer_float')&&renderer.extensions.has('EXT_float_blend'))
+  if(!live){
+   cardReady=false
+   if(readings.value&&!entry&&uniforms.lensHood.value){
+    const value=inspect(readings.value,sinceReading.value)
+    ev=value.ev;printEV=value.printEV
+    target=value.target;printTarget=value.aim;highlightEV=undefined
+   }
+   sinceReading.value=-1
+   readings.value=null
+  }else if(cardReady){
+   // As before, apply a completed survey on the next displayed frame.
+   // Consume its card before a new sample can overwrite it.
+   cardReady=false
+   survey??=tourMeter(renderer,meter)
+   readings.value=survey(ev,printEV,Math.log2(camera.userData.maxFilmGain??65536),
+    sinceReading.value,sinceReading.value<0)
+   sinceReading.value=0
+  }
   if(manual||entry||ev==null||!pending&&age>=every){
    renderer.setRenderTarget(meter)
    sample.render(renderer)
@@ -537,6 +851,22 @@ export function sensor(renderer){
     printEV=printTarget
     age=0
    }
+  }else if(live&&!pending&&age>=every){
+   // Use the same fence and polling interval as Three's async read.
+   // An immediate update would advance adaptation by the queue delay.
+   const gl=renderer.getContext(),run=meterRun
+   const sync=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0)
+   if(!sync)failedFence=true
+   else{
+    gl.flush()
+    age=0;pending=true
+    probeAsync(gl,sync,4).then(()=>{
+     if(run===meterRun)cardReady=true
+    },()=>{failedFence=true}).finally(()=>{
+     gl.deleteSync(sync)
+     pending=false
+    })
+   }
   }else if(!pending&&age>=every){
    age=0;pending=true
    const run=meterRun
@@ -549,8 +879,9 @@ export function sensor(renderer){
    const gl=renderer.getContext()
    gl.bindBuffer(gl.PIXEL_PACK_BUFFER,null)
   }
-  ev=adapt(ev,target,dt,optics.speed)
-  if(print&&printTarget!=null){
+  if(sinceReading.value>=0)sinceReading.value+=dt*optics.speed
+  else ev=adapt(ev,target,dt,optics.speed)
+  if(sinceReading.value<0&&print&&printTarget!=null){
    let aim=printTarget
    if(uniforms.lensHood.value&&highlightEV!=null){
     const cap=Math.log2(camera.userData.maxFilmGain??65536)
@@ -562,7 +893,9 @@ export function sensor(renderer){
    printEV=entry?aim:adapt(printEV??aim,aim,dt,optics.speed)
    uniforms.filmGain.value=Math.min(camera.userData.maxFilmGain??Infinity,2**printEV)
   }
+  }
   const result=response(ev,optics,peak)
+  if(sinceReading.value>=0)baseKnee.value=response(0,optics,peak).knee
   for(const k in result)uniforms[k].value=result[k]
   uniforms.bloom.value=optics.bloom*(graphics?.bloom===false?0:.76)
   uniforms.dof.value=optics.photo&&graphics?.dof?1:0
@@ -575,14 +908,36 @@ export function sensor(renderer){
    if(finalTarget)finalTarget.viewport.set(x,y,width,height)
    else renderer.setViewport(x/renderer.getPixelRatio(),0,width/renderer.getPixelRatio(),height/renderer.getPixelRatio())
   }
-  renderer.setRenderTarget(finalTarget)
-  output.render(renderer)
+  if(developed){
+   // Projected coverage is a fraction of the developed image. Resolving
+   // a bright rail and a dark gap as one HDR sample overweights the rail.
+   printImage.setSize(x,y)
+   renderer.setRenderTarget(printImage)
+   output.render(renderer)
+   const result=average.resolve({width:x,height:y,texture:printImage.texture,depthTexture:hdr.depthTexture},camera,x,y)
+   present.material.uniforms.picture.value=result
+   renderer.setRenderTarget(finalTarget)
+   present.render(renderer)
+   if(camera.userData.sunbreak){
+    bars??=sashCoverage(renderer,camera.userData.sunbreak)
+    bars(camera,printImage,hdr.depthTexture,result,average.index)
+   }
+  }else{
+   renderer.setRenderTarget(finalTarget)
+   output.render(renderer)
+  }
   if(viewport){
    renderer.autoClear=clear
    if(finalTarget)finalTarget.viewport.set(0,0,finalTarget.width,finalTarget.height)
    else renderer.setViewport(0,0,innerWidth,innerHeight)
   }
-  if(__QA__)return {ev,target,peak,printEV}
+  if(__QA__){
+   if(!readings.value)return {ev,target,peak,printEV}
+   const texture=readings.value,elapsed=sinceReading.value
+   let sample
+   const result=()=>sample??=inspect(texture,elapsed)
+   return {peak,get ev(){return result().ev},get printEV(){return result().printEV},get target(){return result().target}}
+  }
  }
  // Use the same linear render target as draw(). Compiling on the
  // screen framebuffer would cache the wrong output colour transform.

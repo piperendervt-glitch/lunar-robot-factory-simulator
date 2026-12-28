@@ -1,20 +1,37 @@
 // The dry side is -X, the landing is +X. Heights are measured above the
 // wheel track. Both end plates land on the last pressure-vessel stiffener.
 import * as T from 'three'
-import {box as B,cyl as C,rod as R,tilt,group,lathe,sheet} from './mesh.mjs'
+import {box as B,cyl as C,rod as R,tilt,group,lathe,sheet,detailed} from './mesh.mjs'
 import {steel,rim,alloy,dark,seal,foil,cloth,safety,white,edge,both,tau,beam,cable,ring} from './heavy-geometry.mjs'
 import {weatherVertices} from './weather-vertices.mjs'
 import {brokenBed} from './earth-surface.mjs'
 import {SENSOR} from './exposure.mjs'
 import {carSpec} from './future-car.mjs'
-import {grouserCut} from './track-surface.mjs'
+import {grouserCut,soleHeight} from './track-surface.mjs'
 import {contactField,solarShader} from './shadows.mjs'
 import {localLight} from './photo-light.mjs'
 
-import {axis,halfDoor,travel,diffusers,lockPipes,lockLoads} from './future-airlock-spec.mjs'
-import {lockSpots} from './future-lock-light.mjs'
+import {axis,halfDoor,travel,diffusers,lockPipes,lockLoads,dryJoint} from './future-airlock-spec.mjs'
+import {fitVisibility} from './future-lock-atlas.mjs'
+import {liveOptics,whiteNits,amberNits,stripImage} from './future-lock-fixtures.mjs'
 import {digits} from './panel-layout.mjs'
 const lining=[white,'d4d6d6','d7dad9','dcdddb','e0dfdb']
+const amberGlass=0xff9d37
+
+// A frosted cover over the brighter centre of each linear LED. The mean
+// of (1-xﾂｲ)ﾂｳ(1-zﾂｲ)ﾂｲ across the rectangle is 128/525. Keep the integrated
+// RGB output of the bake, including when the whole lens is subpixel.
+// Let the camera's existing point-spread function handle the halo.
+function amberLens(sh){
+ sh.vertexShader='varying vec2 glassUV;\n'+sh.vertexShader.replace('#include <begin_vertex>',`$&
+  glassUV=vec2(position.x-2.*round(position.x*.5),position.z-.579)/vec2(.034,.1635);`)
+ sh.fragmentShader='varying vec2 glassUV;\n'+sh.fragmentShader.replace('#include <color_fragment>',`$&
+  vec2 rim=max(vec2(0.),1.-glassUV*glassUV);
+  float core=rim.x*rim.x*rim.x*rim.y*rim.y*(525./128.);
+  float unresolved=smoothstep(.5,2.,length(fwidth(glassUV)));
+  diffuseColor.rgb*=mix(vec3(.39,.19,.11),vec3(1.),unresolved)+
+    vec3(.61,.81,.89)*core*(1.-unresolved);`)
+}
 // Put the axis of a turned part along X. The outer face of the vessel
 // stays at diameter/2, including its end flanges.
 const axial=(h,fn)=>group([0,0,h],tau/4,()=>tilt([0,0,0],tau/4,fn))
@@ -130,13 +147,20 @@ function sill(e,kit){
   }
  },false)
  const contact=contactField()
- const n=96,texels=new Uint8Array(n*n),pitch=2*Math.PI*carSpec.radius/32
+ // The green channel is a transfer print of a loaded sole. On steel
+ // only the powder changes, so retain contact fraction, not depth.
+ const n=96,texels=new Uint8Array(n*n*2),pitch=2*Math.PI*carSpec.radius/32
+ const load={roll:.32,lean:-.43,phase:1.5}
+ const depth=-soleHeight(.0315*4-.128,.51*.078,2)
  for(let i=0;i<n;i++)for(let j=0;j<n;j++){
   const u=((i+.5)/n-.5)*pitch*1.1/carSpec.radius,v=Math.abs((j+.5)/n-.5)*.8
   const cut=Math.max(grouserCut(u,v),grouserCut(u+pitch*1.1/carSpec.radius,v),grouserCut(u-pitch*1.1/carSpec.radius,v))
-  texels[i+j*n]=Math.round(255*cut)
+  const x=((i+.5)/n-.5)*.40,y=((j+.5)/n-.5)*.24
+  const stamp=-soleHeight(x,y,2,load)/depth
+  texels[2*(i+j*n)]=Math.round(255*cut)
+  texels[2*(i+j*n)+1]=Math.round(255*Math.max(0,Math.min(1,stamp)))
  }
- const texture=new T.DataTexture(texels,n,n,T.RedFormat)
+ const texture=new T.DataTexture(texels,n,n,T.RGFormat)
  texture.magFilter=T.LinearFilter
  texture.minFilter=T.LinearMipmapLinearFilter
  texture.generateMipmaps=true
@@ -155,7 +179,7 @@ function sill(e,kit){
   // terrain material. Resolve the same regolith map on first draw.
   sh.uniforms.sillSoil={get value(){return kit.terrain?.map??texture}}
   sh.vertexShader='varying vec3 vWorld;\n'+sh.vertexShader.replace('#include <begin_vertex>','$&\nvWorld=position;')
-  sh.fragmentShader='varying vec3 vWorld;uniform sampler2D plateMark,sillSoil;\n'+sh.fragmentShader.replace('#include <color_fragment>',`$&
+  sh.fragmentShader=stripImage+'varying vec3 vWorld;uniform sampler2D plateMark,sillSoil;\n'+sh.fragmentShader.replace('#include <color_fragment>',`$&
    float edge=abs(vWorld.y)-${track};
    vec2 tread=vec2(vWorld.x/${pitch},.5+edge/${carSpec.tread});
    float cut=texture2D(plateMark,tread).r;
@@ -183,10 +207,64 @@ function sill(e,kit){
    float wiper=abs(abs(q.y)-1.57+.19*(grit-.58)+.06*sin(q.x*2.3));
    float banked=1.-smoothstep(.045,.21,wiper+.13*dust);
    deposit=clamp(deposit*(.87+dust)+(.31*banked+.24*valley)*(.6+grit),0.,1.);
+   // Walks from the threshold to each boarding step. The loaded toe
+   // twists outwards, leaving a broken print which fades along the deck.
+   float lane=sign(q.y),pace=lane>0.?.58:.63;
+   float stepNo=round((9.21-q.x)/pace);
+   float side=2.*mod(stepNo,2.)-1.;
+   float turn=.13*side+.12*sin(stepNo*2.78+lane);
+   vec2 heel=vec2(9.21-pace*stepNo+.046*cos(stepNo*4.2),
+    1.656+.123*side+.064*sin(stepNo*1.31+lane));
+   vec2 toe=heel-vec2(q.x,abs(q.y));
+   mat2 foot=mat2(1.,turn,-turn,1.);
+   vec2 printUV=foot*toe/vec2(.40,.24)+.5;
+   // Differentiate the continuous floor, not the jump between steps.
+   vec2 dx=foot*dFdx(vec2(q.x,abs(q.y)))/vec2(.40,.24);
+   vec2 dy=foot*dFdy(vec2(q.x,abs(q.y)))/vec2(.40,.24);
+   float sole=textureGrad(plateMark,clamp(printUV,0.,1.),dx,dy).g;
+   if(stepNo<0.||any(greaterThan(abs(printUV-.5),vec2(.5))))sole=0.;
+   sole*=smoothstep(-4.,6.,q.x)*(1.-smoothstep(.025,.068,length(filterSize)));
+   // Lugs transfer dry fines where the sole is loaded. In the deep
+   // powder at the entrance they lift fines off the plate instead.
    float drag=texture2D(sillSoil,q*vec2(.13,3.9)).g-.58;
+   deposit=mix(deposit,1.-smoothstep(.45,.83,ingress),sole*clamp(.6+.4*dust+.2*drag,0.,1.));
    vec3 steel=diffuseColor.rgb*(1.-.56*swept+.49*drag+.28*dust);
    diffuseColor.rgb=mix(steel,vec3(.116,.11,.099),deposit)*(1.-.52*valley);`)
-   .replace('#include <roughnessmap_fragment>','$&\nroughnessFactor=clamp(.68-.42*swept+.25*deposit,.21,.99);')
+   .replace('#include <roughnessmap_fragment>',`$&
+    roughnessFactor=mix(clamp(.43-.22*swept+.16*drag+.09*dust,.23,.59),.92,deposit);`)
+   .replace('#include <lights_fragment_end>',`$&
+    // Broad reflected strips on dry, abraded metal. Loose powder in
+    // the grooves masks the polished lobe. Only the directional image
+    // is added here, the bake already carries the diffuse irradiance.
+    if(inLock&&deposit<1.){
+     vec3 r=reflect(-geometryViewDir,geometryNormal)*mat3(viewMatrix);
+     float nv=clamp(dot(geometryNormal,geometryViewDir),0.,1.);
+     float alpha=material.roughness*material.roughness;
+     vec2 spread=max(vec2(.025),alpha*vec2(1.,max(.19,nv)));
+     vec3 fresnel=mix(material.specularColor,vec3(1.),pow(1.-nv,5.));
+     vec3 glint=fresnel*stripImage(vWorld,r,spread,stripVisible);
+     // The low amber strips subtend a much larger vertical angle.
+     // Integrate two Gauss samples over each of the nearby lenses.
+     if(abs(q.y)>1.35&&abs(q.y)<3.005){
+      const vec3 emission=vec3(${new T.Color(amberGlass).multiplyScalar(SENSOR*amberNits/136000).toArray().join()});
+      const float area=.068*.327;
+      for(int i=-4;i<=4;i++){
+       vec3 lamp=vec3(2.*float(i),3.005*lane,.579);
+       if(abs(lamp.x-q.x)>5.)continue;
+       float visible=lockPath(vWorld+vec3(0.,0.,.006),lamp,.096);
+       for(int j=0;j<2;j++){
+        vec3 delta=lamp-vWorld;
+        delta.z+=(j==0?-.5:.5)*.327/sqrt(3.);
+        float rr=dot(delta,delta);
+        vec3 dir=delta*inversesqrt(rr);
+        vec3 L=mat3(viewMatrix)*dir;
+        float areaCos=.5*area*lane*dir.y*max(0.,dot(geometryNormal,L));
+        glint+=emission*visible*areaCos/(rr+area/3.14159)*BRDF_GGX(L,geometryViewDir,geometryNormal,material);
+       }
+      }
+     }
+     reflectedLight.directSpecular+=glint*(1.-deposit)*(1.-valley);
+    }`)
   solarShader(sh)
   localLight(sh,plate)
   contact.bind(sh,true)
@@ -220,7 +298,7 @@ function pipeTag(x,y,z,d){
  }
 }
 // The pipes nest inside the stiffeners, held clear of the service walk.
-function runs(e,r){
+function runs(e,r,archive){
  const end=e-.64
  for(const s of both){
   for(const [i,x] of [3.17,7.19].entries()){
@@ -230,21 +308,31 @@ function runs(e,r){
   }
   for(const [i,{angle:a,radius:u,distance:y}] of lockPipes.entries()){
    around(axis,s>0?a:tau/2-a,()=>{
-    R([-end,y,0],[end,y,0],u,[cloth,edge,'68727b',alloy,seal][i],24)
+    // The sunlit bank casts an almost axial shadow. Keep every old
+    // corner and add evenly spaced samples of the same turned radius.
+    function turned(left,right,radius,tint,n){
+     let sides=n
+     if(s>0&&detailed){
+      archive.push(n)
+      sides=n*Math.ceil(96/n)
+     }
+     R([left,y,0],[right,y,0],radius,tint,sides)
+    }
+    turned(-end,end,u,[cloth,edge,'68727b',alloy,seal][i],24)
     if(!i)for(let j=-10;j<=10;j++){
      const x=j*.84+.18
-     R([x-.013,y,0],[x+.013,y,0],u+.004,alloy,20)
+     turned(x-.013,x+.013,u+.004,alloy,20)
     }
     for(let j=-4;j<=4;j++){
      const x=j*e/5
-     R([x-.046,y,0],[x+.046,y,0],u+.021,j%2?steel:rim,10)
+     turned(x-.046,x+.046,u+.021,j%2?steel:rim,10)
      if(!i)B(x,r-.289,.602,.078,.181,1.577,steel)
     }
     // Bolted couplings leave a break between removable sections.
     for(const x of [-6.45,.927,5.53])for(const t of both){
-     R([x+.012*t,y,0],[x+.06*t,y,0],u+.043,i===4?dark:steel,10)
-     R([x+.061*t,y,0],[x+.102*t,y,0],u+.007,'524a41',12)
-     if(i<3)R([x+.108*t,y,0],[x+.183*t,y,0],u+.004,['a67638','455f6e','84432c'][i],16)
+     turned(x+.012*t,x+.06*t,u+.043,i===4?dark:steel,10)
+     turned(x+.061*t,x+.102*t,u+.007,'524a41',12)
+     if(i<3)turned(x+.108*t,x+.183*t,u+.004,['a67638','455f6e','84432c'][i],16)
     }
    })
   }
@@ -300,8 +388,9 @@ function runs(e,r){
 }
 
 function pallets(){
- for(const [x,s,stacks] of lockLoads){
-  const y=s*2.679
+ for(const [x,s,stacks] of lockLoads)cargoPallet(x,s*2.679,s,stacks)
+}
+export function cargoPallet(x,y,s,stacks){
   B(x,y,.126,1.98,.816,.082,edge,.033)
   for(const i of [-1,0,1])B(x+i*.752,y,.048,.119,.802,.096,steel)
   for(let i=0;i<stacks;i++)for(const t of both){
@@ -316,7 +405,6 @@ function pallets(){
    B(u,y-s*.358,z,.247,.029,.112,dark)
    B(u,y-s*.384,z+.034,.184,.043,.025,rim)
   }
- }
 }
 
 // The removable armour faces outwards (+X). The drive picks up the
@@ -569,7 +657,7 @@ function leaf(e,s){
 }
 
 function dryEnd(e,r){
- const x=-e+.269
+ const x=dryJoint(2*e)
  axial(axis,()=>{
   C(0,0,x-.125,r-.03,.261,edge,64)
   ring(x,x+.054,r-.21,.164,alloy,64)
@@ -591,30 +679,77 @@ function dryEnd(e,r){
  }
 }
 
-function lamps(e,r,aisle){
+function lamps(e,r,aisle,lit=true){
  for(const s of both){
   if(aisle){
    for(let i=-4;i<=4;i++)B(i*e/5,3.013*s,.579,.068,.016,.327,'ffffff')
   }else for(const x of diffusers.stations)for(const a of diffusers.angles){
+   if(liveOptics.some(q=>q.s===s&&q.x===x&&q.a===a)!==lit)continue
    around(axis,s>0?a:tau/2-a,()=>{
-    for(const z of [-.051,.051])B(x,r-diffusers.inset,z,diffusers.length,.033,.073,'ffffff')
+    for(const z of [-.051,.051])B(x,r-diffusers.inset,z,diffusers.length,.033,.073,lit?'ffffff':'a2a5a4')
    })
   }
  }
 }
 
+// Read the unchanged escape chart at its original mesh resolution.
+// The two end fans and the two sides of the barrel have independent
+// normals and samples. Interpolate only along a given circular rim.
+export function runVisibility(hull,archive){
+ const g=hull.geometry,{visibility,stowed}=g.attributes
+ if(!archive.length||!visibility)return fitVisibility(hull)
+ const turns=g.userData.turns.filter(q=>q.caps&&q.n>=96)
+ if(turns.length!==archive.length)throw Error('Unexpected service pipe layout')
+ const added=turns.reduce((a,q,i)=>a+12*(q.n-archive[i]),0)
+ const old=new T.BufferAttribute(new Uint8Array(visibility.count-added).fill(255),1,true)
+ fitVisibility({geometry:{attributes:{visibility:old,stowed:old}}})
+ let src=0,dst=0
+ function next(v){
+  visibility.setX(dst,v)
+  if(stowed!==visibility)stowed.setX(dst,v)
+  dst++
+ }
+ for(let i=0;i<turns.length;i++){
+  const {start,n}=turns[i],m=archive[i],ratio=n/m
+  while(dst<start)next(old.getX(src++))
+  const cap=3*(m-2)
+  for(let side=0;side<2;side++){
+   const read=k=>old.getX(src+(k===0?0:k===1?1+side:3*(k-2)+2-side))
+   const at=k=>{
+    const j=Math.floor(k/ratio),f=k/ratio-j
+    return read(j)*(1-f)+read((j+1)%m)*f
+   }
+   for(let j=1;j<n-1;j++){
+    next(read(0));next(at(j+side));next(at(j+1-side))
+   }
+   src+=cap
+  }
+  for(let j=0;j<n;j++){
+   const k=Math.floor(j/ratio),u=src+k*6
+   const lo=old.getX(u),hi=old.getX(u+5)
+   const dl=old.getX(u+1)-lo,dh=old.getX(u+2)-hi
+   const a=j/ratio-k,b=a+1/ratio
+   next(lo+a*dl);next(lo+b*dl);next(hi+b*dh)
+   next(lo+a*dl);next(hi+b*dh);next(hi+a*dh)
+  }
+  src+=6*m
+ }
+ while(src<old.count)next(old.getX(src++))
+}
 export function airlock(spec,kit){
  const root=new T.Group(),e=spec.length/2,r=spec.diameter/2
+ const archive=[]
  const hull=kit.mesh(()=>{
   pressureTube(spec,axis,true,true)
-  runs(e,r)
+  runs(e,r,archive)
+  lamps(e,r,false,false)
   deck(e)
   pallets()
   coaming(e,r)
   dryEnd(e,r)
  })
- // Identify the pressure vessel separately from the rough stock
- // outside. Its folded liners are clean, with shallow expansion joints.
+ // Reserve the upper bit for the pressure vessel's folded liners,
+ // service runs and the moving leaves. Other stock shares this program.
  const wall=hull.geometry.attributes.finish
  if(wall)for(let i=0;i<wall.count;i++)wall.setX(i,wall.getX(i)|128)
  const floor=sill(e,kit),leaves=both.map(s=>kit.mesh(()=>leaf(e,s)))
@@ -622,6 +757,24 @@ export function airlock(spec,kit){
   const f=leaf.geometry.attributes.finish
   for(let i=0;i<f.count;i++)f.setX(i,f.getX(i)|128)
  }
+ // Vacuum duty leaves grey dust in the pores of the enamel. Retain
+ // the factory batch variations and finish IDs. Linear diffuse targets
+ // refer to nominal pigment codes 220 and 149; the deck is 8% metal.
+ const wallScale=.28/(220/255)**2.17,deckScale=.22/(.92*(149/255)**2.17)
+ for(const part of [hull,floor.o,...leaves]){
+  const {position:p,color:c,surf}=part.geometry.attributes
+  if(!c)continue
+  const deck=part===floor.o
+  for(let i=0;i<p.count;i++){
+   if(!deck){
+    if(surf.getX(i)>.01||c.getY(i)<.625)continue
+    if(part===hull&&Math.abs(Math.hypot(p.getY(i),p.getZ(i)-axis)-3.882)>.002)continue
+   }
+   const a=deck?deckScale:wallScale
+   c.setXYZ(i,c.getX(i)*a,c.getY(i)*a,c.getZ(i)*a)
+  }
+ }
+ runVisibility(hull,archive)
  root.add(hull,floor.o)
  if(kit.terrain&&kit.ground)root.add(cover(spec,kit))
  // Regolith carried in by traffic accumulates beside the wheel paths and
@@ -650,19 +803,18 @@ export function airlock(spec,kit){
  root.add(...leaves)
  for(const aisle of [false,true]){
   const lens=kit.mesh(()=>lamps(e,r,aisle))
-  lens.material=new T.MeshBasicMaterial({color:new T.Color(aisle?0xfaad64:0xfffcf8).multiplyScalar(SENSOR*(aisle?.069:1.2))})
+  const color=new T.Color(aisle?amberGlass:0xffffff)
+  const nits=aisle?amberNits:whiteNits
+  lens.material=new T.MeshBasicMaterial({color:color.multiplyScalar(SENSOR*nits/136000)})
+  if(aisle)lens.material.onBeforeCompile=amberLens
   lens.castShadow=false
   root.add(lens)
  }
- // Each light represents a pair of downward-facing diffusers, with the
- // effective aperture at the centre of the lens. The edge of its field
- // falls inside the foot of the wall.
- // Cross-light the rear cargo deck and the driver's shoulders. From
- // the boarding position the dry-end beam used to land behind us.
- for(const {at,aim,intensity} of lockSpots){
-  const light=new T.SpotLight(0xfffcf6,SENSOR*intensity,12,.59,.71,2)
-  light.position.set(...at)
-  light.target.position.set(...aim)
+ // The outdoor work sites borrow three existing light slots from this
+ // root. Keep their shader layout stable, with zero power when parked.
+ for(let i=0;i<3;i++){
+  const light=new T.SpotLight(0xffffff,0)
+  light.position.set(0,0,6)
   root.add(light,light.target)
  }
  const distant=kit.mesh(()=>{
