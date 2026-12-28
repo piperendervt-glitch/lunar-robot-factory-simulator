@@ -5,6 +5,7 @@ import {boarder} from './future-boarder.mjs'
 import {tourDisplay} from './tour-display.mjs'
 import {boarding,boardSeconds} from './future-board.mjs'
 import {terrainState} from './terrain.mjs'
+import {FullScreenQuad} from 'three/examples/jsm/postprocessing/Pass.js'
 import {bounceField} from './future-bounce.mjs'
 import {SENSOR} from './exposure.mjs'
 import {surfaceSky} from './planets.mjs'
@@ -17,6 +18,9 @@ import {photoSoil} from './photo-soil.mjs'
 import {photoFlag} from './photo-light.mjs'
 import {prepareView} from './prepare-view.mjs'
 import {helmetView} from './helmet.mjs'
+import {wearerMap} from './wearer-shadow.mjs'
+import {ownSuit,litGrips} from './trial-suit.mjs'
+import {litDoors} from './trial-doors.mjs'
 import {pack} from './assemblies.mjs'
 import {withDetail} from './mesh.mjs'
 import {weatherVertices} from './weather-vertices.mjs'
@@ -41,12 +45,15 @@ import {fixedLayout} from './future-batches.mjs'
 import {shells} from './future-shell.mjs'
 import {terraceBuildings} from './future-retaining.mjs'
 import {growingHouses} from './future-dome.mjs'
+import {lightVisitor} from './room-dome.mjs'
 import {machines} from './future-machines.mjs'
 import {ports} from './future-ports.mjs'
 import {field} from './future-field.mjs'
 import {lightingLayout} from './future-network.mjs'
 import {plan as sitePlan,futureGround,rideAt,cleared} from './future-plan.mjs'
-import {lunarSky,distantPhase,earthDistance} from './future-sky.mjs'
+import {distantPhase,distantGlobe,earthDistance} from './future-sky.mjs'
+import {seenUtc,daylightAt,earthSpin} from './future-date.mjs'
+import {planet} from './planets.mjs'
 import {distanceFromTrail,gradedApron} from './future-relief.mjs'
 import {screenedAlbedo} from './future-sun-grid.mjs'
 import {firedRoad} from './future-road.mjs'
@@ -167,14 +174,20 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  camera.up.set(0,0,1)
  const entry={x:plan.airlock.x-5,y:plan.airlock.y+1.65}
  if(!prime)yield
- const s=lunarSky(plan.utc),direction=V(s.x,s.y,s.z),sky=surfaceSky(stars.sky)
- const rotation=new T.Matrix3().set(...skyMatrix(Date.parse(plan.utc)/1000))
+ const utc=seenUtc(),own=utc!==plan.utc,day=daylightAt(utc),s=day.sky
+ const direction=V(...day.direction),sky=surfaceSky(stars.sky)
+ const rotation=new T.Matrix3()
+ if(own){
+  direction.lit=day.lit
+  const [a,b,c]=s.equator
+  rotation.set(a[0],b[0],c[0],a[1],b[1],c[1],a[2],b[2],c[2])
+ }else rotation.set(...skyMatrix(Date.parse(utc)/1000))
  const site={terrain:terrainState(),port:{x:0,y:0,tiles:0},sun:{...s,vis:1},cleared,trail:distanceFromTrail,rovers:[],heavy:[]}
  site.footings=[plan.hall,...plan.homes,...plan.greenhouses]
  site.underBoot=pressedByBoot(plan,walkingPath(plan))
  site.clodAlbedo=(x,y)=>Math.abs(x-gradedApron.x)<gradedApron.halfWidth&&
   Math.abs(y-gradedApron.y)<gradedApron.halfLength?screenedAlbedo:.12
- const sun=new T.DirectionalLight(0xfffbf5,SENSOR)
+ const sun=new T.DirectionalLight(0xfffbf5,SENSOR*(own?Math.max(day.lit,1e-6):1))
  scene.userData.visorShadow=sun.shadow
  const shine=new T.DirectionalLight(0x9fc2ff,SENSOR*.000119*s.earth)
  shine.position.set(...s.earthDir)
@@ -271,7 +284,8 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  const skin=cover(plan.airlock,kit)
  lock.root.add(skin)
  const {earth}=ground
- distantPhase(earth,s,SENSOR)
+ if(own)distantGlobe(earth,s,SENSOR,earthSpin(rotation,utc),planet,day.lit<.05)
+ else distantPhase(earth,s,SENSOR)
  // Both the surveyed rock samples and their distant substitutes share
  // the film response of the fines around them on this excursion.
  const bankActive={value:false}
@@ -387,6 +401,43 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   visitor.root.visible=false
   auto.root.add(visitor.root)
  }
+ // The trial's visitor on foot: own body, instruments and breath. Nothing
+ // of it exists until somebody walks, so the film of the ride is unchanged.
+ const withWearer=wearerMap(renderer)
+ let guest,worn=null
+ const warmed=root=>root.traverse(o=>{for(const m of [o.material].flat())lightVisitor(m)})
+ function adopt(){
+  // Fittings made on first use get this scene's light like all others.
+  for(const o of scene.children)if(!guest.known.has(o)){
+   guest.known.add(o);o.userData.worn=true;warmed(o)
+   o.traverse(q=>{if(q.isMesh&&q.material?.lights)finish(q)})
+  }
+ }
+ function hostGuest(){
+  if(guest)return
+  guest={...ownSuit(),grips:litGrips(),doors:litDoors(),known:new Set(scene.children)}
+  scene.add(guest.root,guest.doors.root)
+  auto.root.add(guest.grips.root)
+  adopt()
+  warmed(guest.root)
+ }
+ function walk(u,dt){
+  if(!u.walker){worn=null;guest?.wear(null);if(guest)guest.grips.root.visible=guest.doors.root.visible=false;return}
+  hostGuest()
+  worn=helmet.step(u.walker.w,u,dt)
+  if(worn)u.frame.eye=helmet.position(u.walker.w,u).toArray()
+  guest.wear(worn)
+  site.crew=u.walker.w.crew
+  guest.doors.update(u.frame.elapsed,true)
+  guest.grips.update(u.frame.time,u.grips,Math.abs(auto.root.position.x-start.x)<10,dt)
+ }
+ function instruments(u,dt){
+  const lit=camera.position.distanceToSquared(lock.root.position)<8**2?.12:1
+  helmet.update(u.walker.w,u,camera,dt,u.helmet&&{sun:direction,sunlight:sun.color.toArray(),
+   around:[.0125,.0123,.0119].map(x=>x*lit)})
+  adopt()
+ }
+ const reachIn=new T.Matrix4(),palm=V()
  function layout(u){
   // Per-frame QA traces otherwise outlive every stop and every seek.
   // Keep a bounded window, clearing only the two owned measurements.
@@ -421,12 +472,23 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
    prepareVisitor()
    visitor.root.visible=true
    visitor.cabin?.(start,door)
-   if(!lapFitted)visitor.pose(lap,true)
-   lapFitted=true
+   if(u.hands){
+    // Tracked hands of a seated visitor. The rest stays on the saddle.
+    auto.root.updateMatrixWorld()
+    reachIn.copy(auto.root.matrixWorld).invert()
+    const local=p=>palm.set(...p).applyMatrix4(reachIn).toArray()
+    visitor.pose({...lap,eye:local(frame.eye),hands:['left','right'].map((k,i)=>u.hands[k]?local(u.hands[k]):lap.hands[i])},true)
+    lapFitted=false
+   }else{
+    if(!lapFitted)visitor.pose(lap,true)
+    lapFitted=true
+   }
   }else if(visitor)visitor.root.visible=false
   auto.select(g,eye,lod)
   const wheelTime=__QA__?performance.now():0
   updateTracks(site,frame)
+  // Own footprints need a finer map than the ruts of a passing tender.
+  if(worn)site.treads.printMetres=16
   if(__QA__)performance.measure('tour tracks',{start:wheelTime,end:performance.now()})
   const other=rideAt(Math.min(plan.route.at(-1).s,p.s+3))
   auto.roll(p.s,Math.atan2(Math.sin(other.yaw-p.yaw),Math.cos(other.yaw-p.yaw)),p)
@@ -466,7 +528,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   docks.update(eye,frame,g)
   if(flat)camera.lookAt(...flat.target)
   else camera.rotation.set(Math.PI/2+u.alt,0,u.az,'ZXY')
-  camera.aspect=innerWidth/innerHeight
+  camera.aspect=u.snapshot?.aspect||innerWidth/innerHeight
   camera.updateProjectionMatrix()
   equipment.update(eye,frame,g,lod,g.tourVR?null:camera)
   // Use one eye's native height and vertical projection for both eyes,
@@ -509,8 +571,9 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   const visible=!inside||Math.abs(eye.y-start.y+direction.y*path)<2.35*door&&eye.z-start.z+direction.z*path<4.54
   // One meter for the whole excursion. Sight of the solar disc
   // controls flare alone. The same sensitivity limit applies indoors.
-  camera.userData.maxFilmGain=512
-  scene.userData.solarSight=visible?1:0
+  // On a night of the visitor's choice the eye has had time to adapt.
+  camera.userData.maxFilmGain=day.lit<.05?4096:512
+  scene.userData.solarSight=visible?day.lit:0
   scene.userData.distant=eye.z-goal.z>32
   sky.update(camera,direction,false,scene.userData.solarSight)
  }
@@ -539,7 +602,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
    camera.position.distanceToSquared(lock.root.position)<8**2
  }
  function cabinOnly(fn){
-  const hidden=scene.children.filter(o=>o.visible&&!o.isLight&&!indoor.includes(o))
+  const hidden=scene.children.filter(o=>o.visible&&!o.isLight&&!o.userData.worn&&!indoor.includes(o))
   if(skin?.visible)hidden.push(skin)
   // Only the three signs fixed to the inside of the pressure shell
   // can be seen here. In particular, never wait for the instanced
@@ -557,6 +620,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   return [...people.programs(),ground.prepareFragments()]
  }
  function* prepare(u,desktop,entryReady){
+  if(u.walker){walk(u,0);layout(u);instruments(u,0)}
   layout(u)
   detector.configure(scene,u.graphics)
   if(entryReady&&sealed(u)){
@@ -643,14 +707,16 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  }
  function draw(u,dt){
   if(__QA__){frames++;renderer.info.autoReset=false;renderer.info.reset()}
+  walk(u,dt)
   layout(u)
+  if(u.walker)instruments(u,dt)
   // Enter can interrupt the card at any yield. Finish remaining slices
   // before metering a closed cabin, including immediate headset entry.
   if(camera.position.distanceToSquared(lock.root.position)<18**2){
    for(const _ of fieldLight.prepare()){}
   }
   scene.userData.meterEntry=dt===0
-  const light=detector.configure(scene,renderer.xr.isPresenting?null:u.graphics)
+  const light=detector.configure(scene,renderer.xr.isPresenting||u.snapshot?.headset?null:u.graphics)
   // A distant XR shadow texel spans 23 cm. The truck travels 5.8 cm
   // per refresh. Interleave the two depth passes when stationary, and
   // keep the near map at the headset rate when travelling. A seek,
@@ -685,7 +751,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
    previousTarget.copy(sun.target.position)
   }else{lastPair=-Infinity;farQuality=null}
   function render(eye,viewport){
-   eye.userData.shutterFade=u.frame.boarding?.fade||0
+   eye.userData.shutterFade=u.frame.fade??(u.frame.boarding?.fade||0)
    eye.userData.maxFilmGain=camera.userData.maxFilmGain
    sky.update(eye,direction,false,scene.userData.solarSight)
    if(!viewport?.eye)fieldLight.update(camera.position,u.graphics,u.frame.door,u.frame.time,u.frame.car.s)
@@ -698,7 +764,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
     if(u.graphics.tourVR)scene.matrixWorldAutoUpdate=false
    }
    // Shade a smaller HDR buffer before resolving the two native eye rectangles.
-   if(viewport&&u.graphics.tourVR)viewport.sceneScale=.72
+   if(viewport&&u.graphics.tourVR&&!u.snapshot)viewport.sceneScale=.72
    try{expose(scene,eye,direction,rotation,viewport?dt/2:dt,u,viewport,light)}
    finally{shadow.autoUpdate=auto;scene.matrixWorldAutoUpdate=matrices}
   }
@@ -721,16 +787,57 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
   if(holdFar)distantSun.shadow.autoUpdate=false
   renderer.setOpaqueSort(opaqueOrder)
   try{
-   if(renderer.xr.isPresenting)helmet.draw(u,camera,render)
-   else if(sealed(u))cabinOnly(()=>render(camera))
-   else render(camera)
+   const show=()=>{
+    if(renderer.xr.isPresenting)helmet.draw(u,camera,render)
+    else{
+     if(u.walker)helmet.draw({...u,helmet:{...u.helmet,stereo:false}},camera,()=>{})
+     if(sealed(u))cabinOnly(()=>render(camera))
+     else render(camera,u.snapshot)
+    }
+   }
+   if(worn)withWearer(worn,direction,sun.castShadow,u.graphics,show)
+   else show()
   }finally{
    renderer.setOpaqueSort(null)
    if(reuse)reuse.autoUpdate=auto
    if(holdFar)distantSun.shadow.autoUpdate=farAuto
   }
  }
- return {prepare,draw,screenPrograms,prepareLighting:fieldLight.prepare,
+ function dispose(){
+  channel?.close()
+  helmet.dispose?.()
+  const done=new Set()
+  const free=x=>{if(x?.dispose&&!done.has(x)){done.add(x);x.dispose()}}
+  scene.traverse(o=>{
+   free(o.geometry)
+   for(const m of [o.material].flat())if(m&&!done.has(m)){
+    for(const v of Object.values(m))if(v?.isTexture&&!v.userData?.shared)free(v)
+    free(m)
+   }
+   if(o.isLight)o.shadow?.map&&free(o.shadow.map)
+  })
+  scene.clear()
+ }
+ // One picture of the base for a window or a screen indoors: the linear
+ // light, or the finished picture. The headset's own frame is untouched.
+ let copy
+ function capture(u,{eye,target:to,fov,width,height,linear}){
+  copy??=new FullScreenQuad(new T.ShaderMaterial({uniforms:{map:{value:null}},depthTest:false,depthWrite:false,toneMapped:false,
+   vertexShader:'varying vec2 q;void main(){q=uv;gl_Position=vec4(position.xy,0.,1.);}',
+   fragmentShader:'uniform sampler2D map;varying vec2 q;void main(){gl_FragColor=vec4(min(texture2D(map,q).rgb,vec3(3e4)),1.);}'}))
+  const out=new T.WebGLRenderTarget(width,height,{type:T.HalfFloatType,depthBuffer:false}),xr=renderer.xr,{enabled,isPresenting}=xr
+  const old=renderer.getRenderTarget(),fade=u.frame.fade
+  out.texture.anisotropy=4
+  xr.enabled=xr.isPresenting=false;u.frame.fade=0
+  try{
+   const scene=linear?new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false}):out
+   draw({...u,walker:null,hands:null,camera:{eye,target:to,fov},graphics:{...u.graphics,aa:4},helmet:null,
+    snapshot:{x:0,y:0,width,height,aspect:width/height,target:scene,headset:isPresenting}},0)
+   if(linear){copy.material.uniforms.map.value=detector.hdr.texture;renderer.setRenderTarget(out);copy.render(renderer);scene.dispose()}
+  }finally{xr.enabled=enabled;xr.isPresenting=isPresenting;u.frame.fade=fade;renderer.setRenderTarget(old)}
+  return out
+ }
+ return {prepare,draw,capture,screenPrograms,dispose,utc,scene,host:{renderer,expose,viewport,detector},prepareLighting:fieldLight.prepare,
   display:tourDisplay(renderer.getContext()),
   preload:g=>{if(scanLevel(g))return Promise.all([scans.prepare(true),prepareRocks(renderer)])},
   ...(__QA__?{fieldLight,scene,camera,models,ground,faces,renderer,frameCount:()=>frames}:{})}

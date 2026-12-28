@@ -1,0 +1,563 @@
+// The title's playable visit to the projected base. Input, prompts and the
+// order of things on screen. The rules are in trial.mjs, the walking in
+// trial-walk.mjs. Shares the tour's scene, which is made only once.
+import {plan,futureGround} from './future-plan.mjs'
+import {trialState,reach} from './trial.mjs'
+import {moonWalk,seatPose} from './trial-walk.mjs'
+import {trialGround} from './trial-ground.mjs'
+import {trialMovers} from './trial-movers.mjs'
+import {trialSound} from './trial-sound.mjs'
+import {captions} from './trial-script.mjs'
+import {passage} from './trial-pass.mjs'
+import {headsetPictures} from './vr-demo.mjs'
+import {walkOptions,walkGuide,vrOptions,helmetOption} from './vr-options.mjs'
+import {fold} from './panel.mjs'
+import {preset} from './graphics.mjs'
+import {setSeen,seenUtc} from './future-date.mjs'
+import {dateBoard,dateCard,describe,drawSky,presets,shiftDate,fields,iso} from './trial-date.mjs'
+import {feel} from './trial-touch.mjs'
+import {doors,nearDoor} from './trial-doors.mjs'
+import {roomModel,roomScene} from './room-view.mjs'
+import {domeRoom} from './room-dome.mjs'
+import {waitingRoom} from './trial-wait.mjs'
+
+const smooth=()=>({...headsetPictures.smooth(),tourVR:true,aa:0,shadow:1,reach:8})
+const spoken=walkGuide({
+ ja:['左トリガーで速く　右スティックで 30 度ずつ旋回','光る手すりを握る・A　車に乗る、降りる、扉へ入る','左 Y　眺める日（太陽、地球、星）を選ぶ','手すりから離れて A で日よけ　B を 2 回で終わる','右スティックを押す　案内を出す・消す'],
+ en:['Left trigger: faster · Right stick: turn by 30 degrees','Grip a lit handrail or press A: board, get off, use a door','Left Y: choose the day to see','A away from a handrail: visor · B twice: leave','Press the right stick: show or hide this']
+})
+// With a trigger for each foot, a short tap of the right one is the hand.
+// The arrays keep their identity, or the visor would repaint each frame.
+const afoot={}
+const inWords=k=>vrOptions.mode!=='feet'?spoken[k]:afoot[k]??=[...spoken[k].slice(0,2),
+ ...(k==='ja'?['短押し　右トリガーで乗る、降りる、扉へ入る','左 Y　眺める日（太陽、地球、星）を選ぶ','右 A で日よけ　右 B を 2 回で終わる','右スティックで旋回・押すと案内']:
+  ['Tap the right trigger: board, get off, use a door','Left Y: choose the day to see','A for visor · B twice to leave','Right stick to turn, press for help'])]
+const guide={get ja(){return inWords('ja')},get en(){return inWords('en')}}
+const waitWords=[['VR trial','Preparing the base','The first time takes longer. Please keep the headset on.'],
+ ['VR 体験版','基地を準備しています','初めての時は少し長くかかります。そのままお待ちください']]
+export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,volume=()=>.65,footstep=()=>{}}={}){
+ let active=false,entered=false,pending=false,vr=false,first=false,error=''
+ let trial,walk,ground,movers,view,warm,wait,u,note,noteText='',caption,drag,keys={},leaving=0,time=0
+ const japanese=()=>D('en','ja')==='ja'
+ const sound=trialSound()
+ const next=()=>new Promise(requestAnimationFrame)
+
+ // Day under choice, and the way through the dark to it.
+ let day=0,field=2,choosing=false,move=null,change=null,board,stickHeld=0
+ // The room the visitor is in, {door, scene}, and the way through a lock.
+ let inside=null,pass=null
+ const rooms=new Map(),greeted=new Set()
+ function card(){
+  if(entered)return dateCard({D,button,ja:japanese()},day)
+  return [D('VR trial · a day at the base 13 years on','VR 体験版：約 13 年後の基地を歩く'),'<div class="vrCard"><p>'+
+   D('You begin in the airlock. The air is let out, the doors open, and the Moon is yours to walk. Your driver waits. Take the lit handrail to board. After the ride, board once more for a guided tour of the base.',
+    '減圧室から始まります。空気が抜けて扉が開いたら、自由に歩けます。車は待っています。光る手すりを握ると乗れます。到着後にもう一度乗ると、案内付きで基地を一周します。')+'</p>'+
+   '<div class="row wrap">'+button('trial:vr',D('Enter in VR','VR で入る'),'hot',!stage.excursion)+
+   button('trial:flat',D('Walk on this screen','この画面で歩く'),'',!stage.excursion)+'</div>'+
+   '<small id="trialPreparing" role="status">'+(stage.excursion?error:D('WebGL 2 is required.','WebGL 2 が必要です。'))+'</small>'+
+   walkOptions({D,button})+
+   fold('trialAdvanced',D('Advanced','詳細設定'),helmetOption({D,button}))+
+   '<small>'+D('Headset: left stick walks, right stick turns, left trigger walks faster. Screen: WASD, Shift to walk faster, drag to look, E to board and get off, T to choose the day, Esc to leave. Your saved mission is not touched.',
+    'ヘッドセット：左スティックで歩く、右スティックで向きを変える、左トリガーで速く歩く。画面：WASD で歩く、Shift で速く、ドラッグで見回す、E で乗り降り、T で日付、Esc で終了。いままでの記録には触れません。')+'</small></div>']
+ }
+ function reset(){
+  ground??=trialGround()
+  movers=trialMovers(()=>trial.frame)
+  inside=pass=null;greeted.clear()
+  const floor=()=>inside?.scene.ground||ground
+  walk=moonWalk({support:(...a)=>floor().support(...a),solid:(...a)=>floor().solid(...a),movers:()=>inside?[]:movers()})
+  trial=trialState({free:(x,y,z)=>walk.free(x,y,z)})
+  leaving=time=0;first=choosing=false;change=null
+  u={frame:trial.frame,graphics:smooth(),renderScale:100,alt:-.04,az:-Math.PI/2,walker:walk,grips:false,
+   helmet:{ja:japanese(),stable:true,step:false,stereo:false,lines:guide,action}}
+  walk.put(u,{x:plan.airlock.x-5,y:plan.airlock.y+1.65,z:plan.airlock.z})
+ }
+ function stop(){
+  active=entered=pending=vr=choosing=false
+  change?.job?.return();change=null
+  pass?.job?.return();inside?.scene.leave?.();pass=inside=null
+  // The tour opens the same scene with the eye of the film.
+  if(view)view.scene.userData.room=null
+  if(board)board.mesh.visible=false
+  view?.display?.clear()
+  warm?.return();warm=null
+  wait?.dispose();wait=null
+  drag=null;keys={}
+  for(const o of [note,caption])o?.remove()
+  note=caption=null;noteText=''
+  sound.stop();breath?.close()
+  document.body.classList.remove('visiting')
+  hud.hidden=false
+  const title=document.getElementById('home')
+  if(title)title.inert=false
+ }
+ function exit(){
+  if(stage.xr){stage.endXR();return}
+  stop();home()
+ }
+ function* prepare(){
+  yield;yield
+  while(!(view=stage.excursion(true,u.graphics,true)))yield
+  view.preload(u.graphics)
+  if(view.prepareLighting)yield* view.prepareLighting()
+  yield* view.prepare(u,settings(),()=>{first=true})
+  first=true
+ }
+ async function act(k){
+  if(!active){
+   active=true
+   document.getElementById('home').inert=true
+   reset();dialog('trial')
+   if(stage.excursion)warm=prepare()
+   return
+  }
+  if(entered)return dayAction(k)
+  if(pending)return
+  pending=true
+  try{
+   vr=k==='vr'
+   sound.start(volume())
+   if(vr){await stage.startXR();feel(stage.session)}
+   else{
+    // Its own programs for the settings of this screen.
+    const g=settings()
+    u.graphics=g.density>=2?{...g,filmTone:true}:{...smooth(),scale:g.scale,filmTone:true}
+    u.renderScale=u.graphics.scale
+    u.cabinPreview=true
+    warm?.return();warm=prepare()
+   }
+   const status=document.getElementById('trialPreparing'),begun=performance.now()
+   // The lock has to be ready to draw. Its outside may still be linking:
+   // the doors stay shut and the machines noisy for that long.
+   while(active&&!first&&warm){
+    if(status)status.textContent=D('Preparing the base ('+Math.floor((performance.now()-begun)/1000)+' s)','基地を準備しています（'+Math.floor((performance.now()-begun)/1000)+' 秒）')
+    const until=performance.now()+12
+    do if(warm.next().done){warm=null;break}while(!first&&performance.now()<until)
+    if(!vr)await next();else await new Promise(r=>setTimeout(r,0))
+   }
+   if(!active)return
+   view=stage.excursion()
+   entered=true;wait?.dispose();wait=null
+   document.body.classList.add('visiting')
+   if(!vr)u.helmet.lowered=1
+   dialog('');hud.hidden=true
+   breath?.set('auto')
+   // The controls, on a board beside the visitor until the first steps.
+   if(vr)u.helmet.guide={}
+   sound.say('lock-start',japanese()?'ja':'en')
+  }catch(e){
+   error=D('Could not enter. Check the headset and try again.','開始できません。ヘッドセットの接続を確かめてください。')
+   console.warn(e);entered=vr=false;hud.hidden=false;sound.stop();dialog('trial')
+  }finally{pending=false}
+ }
+ // Another day. The scene is made again for its Sun, in the dark.
+ function* renew(){
+  let next
+  while(!(next=stage.excursion(true,u.graphics,true)))yield
+  let loaded=!next.preload
+  Promise.resolve(next.preload?.(u.graphics)).then(()=>{loaded=true})
+  while(!loaded)yield
+  if(next.prepareLighting)yield* next.prepareLighting()
+  yield* next.prepare(u,vr?undefined:u.graphics,()=>{})
+  view=next
+  stage.retire()
+ }
+ function openDay(){
+  if(change||pass||trial.busy||warm)return
+  if(inside){flash=[D('The day can be changed outdoors.','日付は、外にいる時に変えられます。'),time+3];return}
+  day=Date.parse(seenUtc());field=2;choosing=true;keys={}
+  if(vr){board=null;u.helmet.guide=null;return}
+  drag=null;hud.hidden=false;dialog('trial');sketch()
+ }
+ function closeDay(){
+  choosing=false
+  if(board)board.mesh.visible=false
+  if(!vr){dialog('');hud.hidden=true}
+ }
+ function goDay(){
+  closeDay()
+  if(iso(day)===seenUtc())return
+  change={t:0,job:null}
+ }
+ function sketch(){
+  const c=document.getElementById('trialSky')
+  if(!c)return
+  const q=describe(iso(day),japanese())
+  drawSky(c.getContext('2d'),0,0,c.width,c.height,q)
+  document.getElementById('trialSkyText').innerHTML=q.lines.join('<br>')
+  document.getElementById('trialDate').value=iso(day).slice(0,16)
+  const d=new Date(day)
+  document.getElementById('trialDay').value=Math.floor((day-Date.UTC(d.getUTCFullYear(),0,1))/864e5)
+  document.getElementById('trialHour').value=d.getUTCHours()
+ }
+ function dayAction(k){
+  if(!choosing)return
+  if(k==='date-go')goDay()
+  else if(k==='date-close')closeDay()
+  else if(k.startsWith('day-')){day=Date.parse(presets.find(p=>p[0]===k.slice(4))[1]);sketch()}
+ }
+ document.addEventListener('input',e=>{
+  if(!choosing||vr)return
+  const {id,value}=e.target
+  if(id==='trialDate'){const t=Date.parse(value+':00Z');if(t>=Date.UTC(2020,0,1)&&t<Date.UTC(2100,0,1))day=t;else return}
+  else if(id==='trialDay')day=Date.UTC(new Date(day).getUTCFullYear(),0,1)+864e5*value+day%864e5
+  else if(id==='trialHour')day=day-day%864e5+36e5*value
+  else return
+  sketch()
+ })
+ // The board hangs a little below the eyes, where the wearer looked when
+ // it was opened. The left stick edits it and does not walk meanwhile.
+ function dayBoard(dt){
+  if(!choosing||!vr)return
+  const s=u.helmet.tracking,x=s?.left?.axes.at(-2)||0,y=s?.left?.axes.at(-1)||0
+  if(Math.max(Math.abs(x),Math.abs(y))<.5)stickHeld=0
+  else{
+   const first=!stickHeld
+   stickHeld+=dt
+   if(first||stickHeld>.45){
+    if(!first)stickHeld-=.09
+    if(Math.abs(x)>Math.abs(y)){if(first)field=(field+Math.sign(x)+4)%4}
+    else day=shiftDate(day,fields[field],-Math.sign(y))
+   }
+  }
+  board??=dateBoard()
+  const {mesh}=board
+  if(mesh.parent!==view.scene||!mesh.visible){
+   view.scene.add(mesh)
+   const eye=u.frame.eye||u.frame.rear,a=u.az+(u.helmet.yaw||0)
+   mesh.position.set(eye[0]-1.15*Math.sin(a),eye[1]+1.15*Math.cos(a),eye[2]-.16)
+   mesh.rotation.set(Math.PI/2,0,a,'ZXY')
+   mesh.visible=true
+  }
+  board.paint(day,field,japanese())
+ }
+ function changing(dt){
+  change.t+=dt
+  if(change.t<.4)return Math.min(1,change.t/.36)
+  if(!change.job){setSeen(iso(day));change.job=renew()}
+  if(!change.done){
+   const until=performance.now()+(vr?6:24)
+   do if(change.job.next().done){change.done=true;change.t=.4;break}while(performance.now()<until)
+   return 1
+  }
+  const f=1-(change.t-.4)/.8
+  if(f<=0){change=null;return 0}
+  return f
+ }
+ // One notice for both: on the visor in VR, at the foot of the screen.
+ function say(text,seconds=0){
+  const s=u.helmet.tracking
+  if(vr&&s){
+   if(text){s.notice=text;s.until=s.time+(seconds||.4)}
+   return
+  }
+  if(text===noteText)return
+  noteText=text
+  if(!text){note?.remove();note=null;return}
+  if(!note){note=document.createElement('output');note.className='rideHelp';document.body.append(note)}
+  note.textContent=text
+ }
+ function subtitle(text){
+  if(!text){caption?.remove();caption=null;return}
+  if(vr){
+   // With the sound off, the words pass over the visor a clause at a time.
+   if(volume()>0||choosing)return
+   const n=japanese()?24:46,rows=['']
+   for(const q of text.match(/[^。、.,?:]+[。、.,?:]*\s*/g)){if(rows.at(-1)&&(rows.at(-1)+q).length>n)rows.push('');rows[rows.length-1]+=q}
+   say(rows[Math.min(rows.length-1,Math.floor(sound.part*rows.length))])
+   return
+  }
+  if(!caption){caption=document.createElement('output');caption.className='rideHelp trialCaption';document.body.append(caption)}
+  if(caption.textContent!==text)caption.textContent=text
+ }
+ const boardable=()=>!inside&&!pass&&trial.stage==='foot'&&!trial.busy&&trial.near(walk.e.x,walk.e.y)<reach
+ // Door within reach, from outside or from the room behind it.
+ function doorway(){
+  if(pass||trial.stage!=='foot'||trial.busy)return null
+  const {x,y,z}=walk.e
+  if(!inside)return nearDoor(x,y,z)
+  return rails(inside.door,true).some(p=>Math.hypot(p[0]-x,p[1]-y)<1.7)?inside.door:null
+ }
+ const rails=(d,from)=>!from?d.rails:d.back||[inside.scene.room.grip]
+ // Through a lock. The room is read, drawn once for its mirrors and its
+ // programs linked, all behind the black visor and with the boots still.
+ function* load(name){
+  if(rooms.has(name)){const s=rooms.get(name);yield* s.outlook?s.outlook(u):s.prepare(view);return s}
+  let model,failed
+  roomModel(name,view.renderer).then(m=>{model=m},e=>{failed=e})
+  while(!model){if(failed)throw failed;yield}
+  if(name==='dome'){
+   const s=domeRoom(model)
+   yield* s.prepare(view)
+   rooms.set(name,s)
+   return s
+  }
+  const s=roomScene(model,()=>({...view.host,capture:view.capture}))
+  yield* s.prepare(u)
+  yield* s.outlook(u)
+  rooms.set(name,s)
+  return s
+ }
+ function go(door){
+  if(!door||pass)return false
+  sound.event({type:'grab'})
+  pass={t:0,cue:0,door,out:!!inside,way:passage(!!inside,inside?u.helmet.off:vrOptions.bare),job:inside?null:load(door.room)}
+  return true
+ }
+ function arrive(scene){
+  const {door,out}=pass
+  if(out){inside?.scene.leave?.();inside=null;walk.put(u,door.out)}
+  else{inside={door,scene};scene.enter(view,door.dome);walk.put(u,scene.door?.(door.dome)||scene.room.door)}
+  walk.w.room=!!inside
+  u.alt=-.03
+  if(inside&&!greeted.has(door.room)){greeted.add(door.room);pass.line='in-'+door.room}
+ }
+ function passing(dt){
+  const was=pass.t,{hold,cues}=pass.way
+  if(was<.4){pass.t=Math.min(.4,was+dt);if(pass.t<.4)return Math.min(1,pass.t/.36)
+  }
+  for(;cues[pass.cue]?.[0]<=pass.t-.4;pass.cue++){
+   const [,type,off]=cues[pass.cue]
+   sound.event({type})
+   if(off!==undefined)u.helmet.off=off
+  }
+  if(pass.job&&!pass.scene){
+   const until=performance.now()+(vr?6:20)
+   try{do{const q=pass.job.next();if(q.done){pass.scene=q.value;break}}while(performance.now()<until)}
+   catch(e){console.warn(e);flash=[D('This door will not open today.','この扉は、いま開きません。'),time+4];pass.job=null;pass.failed=true}
+  }
+  pass.t+=dt
+  const loaded=!pass.job||pass.scene
+  if(!pass.moved){
+   pass.t=Math.min(pass.t,.4+hold)
+   if(pass.t>=.4+hold-.4&&loaded){pass.moved=true;if(!pass.failed)arrive(pass.scene);sound.event({type:'hatch',air:!pass.out});if(pass.failed)u.helmet.off=false}
+   return 1
+  }
+  const f=1-(pass.t-.4-hold)/.62
+  if(f<=0){if(pass.line)sound.say(pass.line,japanese()?'ja':'en');pass=null;tellBare();return 0}
+  return Math.min(1,f)
+ }
+ // Nobody sees their own back, so say once where the helmet went.
+ let told=false
+ function tellBare(){
+  if(told||!u.helmet.off)return
+  told=true;flash=[D('Helmet off. It hangs on the back of your pack.','ヘルメットを外し、背中のバックパックに付けました。'),time+5]
+ }
+ // Air round the helmet, 0 to 1.
+ function air(){
+  if(!pass)return inside?1:trial.frame.pressure
+  return pass.way.air(pass.t-.4)
+ }
+ function use(){
+  if(pass)return false
+  if(boardable())return trial.board()
+  const door=doorway()
+  if(door)return go(door)
+  if(trial.canLeave())return trial.leave()
+  return false
+ }
+ // A glove within a hand's breadth of either lit grip.
+ function held(side){
+  const h=u.helmet.tracking?.grips?.[side]&&u.handWorld?.[side]
+  const door=doorway(),list=boardable()?trial.frame.handles:door?rails(door,!!inside):[]
+  return !!h&&list.some(p=>Math.hypot(p[0]-h[0],p[1]-h[1],Math.max(0,Math.abs(p[2]-h[2])-.25))<.30)
+ }
+ function action(k){
+  if(!entered)return
+  if(change)return
+  if(k==='sample'){choosing?closeDay():openDay();return}
+  if(choosing){
+   if(k==='visor')goDay()
+   if(k==='return')closeDay()
+   if(k==='rise'){
+    const i=presets.findIndex(p=>Date.parse(p[1])===day)
+    day=Date.parse(presets[(i+1)%presets.length][1])
+   }
+   return
+  }
+  if(k==='inspect'){use();return}
+  if(k==='visor'){if(!use()&&!u.helmet.off)u.helmet.visor=walk.e.visor=!walk.e.visor;return}
+  if(k==='part'||k==='patch'){
+   if(trial.stage==='foot'?(boardable()||doorway())&&held(k==='part'?'right':'left'):true)use()
+   return
+  }
+  if(k==='return'){
+   if(time<leaving)exit()
+   else{leaving=time+3;flash=[D('Press B once more to leave.','もう一度 B を押すと終わります。'),time+3]}
+  }
+ }
+ let flash=null
+ function prompt(){
+  if(flash&&time<flash[1])return flash[0]
+  flash=null
+  const f=trial.frame
+  if(trial.busy||pass)return ''
+  // The board of controls stands where the notice would hang.
+  if(vr&&u.helmet.guide&&trial.stage==='lock')return ''
+  if(trial.stage==='lock')return f.pressure>=1?D('Cargo airlock · suits sealed, doors closed','貨物用エアロック　宇宙服の気密よし、扉は閉鎖中'):
+   f.pressure>0?D('Letting the air out · ','減圧中　')+(56*f.pressure).toFixed(f.pressure<.1?1:0)+' kPa':D('Vacuum · doors opening','真空　扉が開きます')
+  if(boardable())return vr?D('Grip the lit handrail, or press A, to board','光る手すりを握るか、A を押すと乗れます'):D('E: board','E で車に乗る')
+  const door=doorway()
+  if(door){
+   const name=door.name[japanese()?1:0]
+   return inside?vr?D('Grip the lit handrail, or press A, to go out','光る手すりを握るか、A を押すと外へ出ます'):D('E: go outside','E で外へ出る'):
+    name+D(' · ','　')+(vr?D('grip the lit handrail, or press A, to go in','光る手すりを握るか、A を押すと中へ入れます'):D('E: go in','E で中へ入る'))
+  }
+  if(trial.canLeave())return vr?D('A or grip: get off','A か、握るボタンで降ります'):D('E: get off','E で降りる')
+  return ''
+ }
+ const input=()=>{
+  const on=(a,b)=>Number(!!(keys[a]||keys[b]))
+  return {x:on('KeyD','ArrowRight')-on('KeyA','ArrowLeft'),y:on('KeyW','ArrowUp')-on('KeyS','ArrowDown')}
+ }
+ function hands(){
+  const s=u.helmet.tracking,p=s?.viewer?.transform.position
+  u.handWorld=null
+  if(!p||trial.stage==='seat')return
+  const eye=u.frame.eye
+  if(!eye)return
+  u.handWorld=seatPose({tracking:s,seat:p},eye,u.az)
+ }
+ let turned=0
+ function tick(dt,frame,now=performance.now()){
+  if(!entered){
+   if(!pending&&warm&&warm.next().done)warm=null
+   if(vr&&stage.xr&&frame){
+    wait??=waitingRoom(stage.iconRenderer,...waitWords[japanese()?1:0])
+    wait.draw(frame,stage.xrSpace,now)
+   }
+   return
+  }
+  if(vr&&!stage.xr)return exit()
+  if(__QA__&&u.freeze)return
+  dt=Math.min(dt,.25)
+  if(!u.manual&&warm){if(warm.next().done)warm=null}
+  if(!warm)trial.open()
+  if(change){
+   // The base stands still while its day is changed.
+   if(vr&&frame)walk.sample(u,frame,stage.xrSpace,now)
+   const f=changing(dt)
+   u.frame.fade=f
+   say(f>=1?D('Changing the day…','日付を変えています…'):'')
+   if(!vr||view)draw(0)
+   return
+  }
+  advance(dt,frame,now)
+  draw(dt)
+  heel()
+ }
+ // A boot coming down is heard through the suit, air or none.
+ let paced=0
+ function heel(){
+  if(trial.stage!=='foot'||pass)return
+  const s=u.helmet.tracking
+  if(vr){if(vrOptions.mode==='feet'?s?.feet?.landing:walk.e.move.x||walk.e.move.y?s?.lastPose?.landings.length:0)footstep()}
+  else{
+   const n=Math.floor(walk.e.distance/.62)
+   if(n!==paced){paced=n;footstep()}
+  }
+ }
+ function advance(dt,frame,now){
+  time+=dt
+  const seated=trial.stage==='seat'
+  if(vr&&frame)walk.sample(u,frame,stage.xrSpace,now)
+  const before=trial.frame.car.yaw
+  trial.advance(dt)
+  for(const e of trial.take())event(e)
+  const v=u.helmet,f=trial.frame
+  if(trial.stage==='seat'){
+   if(seated){
+    // The cabin carries the view round with it.
+    turned=Math.atan2(Math.sin(f.car.yaw-before),Math.cos(f.car.yaw-before))
+    u.az+=turned
+   }
+   if(vr){
+    u.hands=seatPose(v,f.rear,u.az)
+    f.eye=u.hands.eye
+   }else{u.hands=null;f.eye=f.rear}
+  }else{
+   u.hands=null
+   // Where the triggers move the feet, they do not hurry the stick.
+   const fast=!!(keys.ShiftLeft||keys.ShiftRight||vrOptions.mode==='stick'&&v.tracking?.left?.buttons[0]?.pressed)
+   if(trial.busy||choosing||pass)keys={}
+   if((choosing||pass)&&v.across!==undefined)v.across=v.forward=0
+   walk.play(u,dt,{xr:vr,keys:input(),fast})
+   if(vr)hands()
+  }
+  u.grips=!inside&&trial.stage==='foot'&&!trial.busy&&!f.moving
+  if(pass)f.fade=passing(dt)
+  if(breath)v.breath=breath.tick(dt,{eva:walk.e,active:!v.off,volume:volume()})
+  dayBoard(dt)
+  say(choosing?'':prompt())
+  sound.update({dt,frame:f,stage:trial.stage,volume:volume(),room:pass?.door.room||inside?.door.room||'lock',pressure:air(),bare:v.off})
+  const line=sound.line
+  subtitle(line?captions[line][japanese()?1:0]:'')
+ }
+ function event(e){
+  sound.event(e)
+  if(e.type==='say')sound.say(e.id,japanese()?'ja':'en')
+  if(e.type==='belt'){
+   // On the saddle, facing the way the tender points.
+   walk.sit()
+   const v=u.helmet
+   v.seat=null
+   if(vr&&v.tracking)v.body=v.yaw
+   u.az=trial.frame.car.yaw-Math.PI/2-(vr?v.yaw||0:0)
+   u.alt=-.05
+   if(e.leg===1)sound.say('tour-start',japanese()?'ja':'en')
+  }
+  if(e.type==='out')sound.say('lock-open',japanese()?'ja':'en')
+  if(e.type==='stand'){walk.put(u,e);u.alt=-.05}
+  if(e.type==='arrive')sound.say(['ride-end','tour-pad-end','tour-stop-end'][e.leg],japanese()?'ja':'en')
+ }
+ function draw(dt){
+  if(inside?.scene.draw)inside.scene.draw(u,dt)
+  else{
+   // Under the grow lamps the eye opens as it does in any lit room.
+   view.scene.userData.room=inside?.scene.light||null
+   inside?.scene.update(u,time)
+   view.draw(u,dt)
+  }
+ }
+ function look(dx,dy){u.az-=dx;u.alt=Math.max(-1.51,Math.min(1.51,u.alt-dy))}
+ function key(e){
+  if(e.code==='Escape'){e.preventDefault();choosing?closeDay():exit();return}
+  if(choosing)return
+  if(!entered||vr)return
+  if(/^(Key[WASD]|Arrow|Shift)/.test(e.code))keys[e.code]=true
+  else if((e.code==='KeyE'||e.code==='Space'||e.code==='Enter')&&!e.repeat)use()
+  else if(e.code==='KeyT'&&!e.repeat)openDay()
+  else if(e.code==='KeyV'&&!e.repeat&&!u.helmet.off)u.helmet.visor=walk.e.visor=!walk.e.visor
+  else return
+  e.preventDefault()
+ }
+ window.addEventListener('keyup',e=>{delete keys[e.code]})
+ window.addEventListener('blur',()=>{keys={}})
+ window.addEventListener('pointerdown',e=>{if(entered&&!vr&&!choosing)drag={x:e.clientX,y:e.clientY,id:e.pointerId}})
+ window.addEventListener('pointermove',e=>{
+  if(!drag||drag.id!==e.pointerId)return
+  look(.004*(e.clientX-drag.x),.004*(e.clientY-drag.y));drag.x=e.clientX;drag.y=e.clientY
+ })
+ for(const name of ['pointerup','pointercancel'])window.addEventListener(name,()=>{drag=null})
+ return {card,action:act,stop,tick,key,get active(){return active},get entered(){return entered},
+  get trial(){return __QA__?trial:null},get walk(){return __QA__?walk:null},get view(){return __QA__?view:null},
+  get u(){return __QA__?u:null},get ready(){return !!view&&!warm},
+  get pass(){return __QA__?pass:null},get inside(){return __QA__?inside:null},
+  ...(__QA__?{sound,plan,movers:()=>movers(),futureGround,use,press:action,
+   step(dt=1/60){advance(dt);draw(dt)},
+   quiet(dt=1/60){advance(dt)},
+   load,doors,go,
+   async enterRoom(name){
+    trial.skip('lock')
+    const job=load(name);let q;while(!(q=job.next()).done)await next()
+    pass={door:doors.find(d=>d.room===name),out:false};arrive(q.value);pass=null
+   },
+   async photo(level,n=6){
+    u.manual=u.freeze=true
+    u.graphics=level==='smooth'?smooth():{...preset(level),filmTone:true};u.renderScale=100
+    await view.preload(u.graphics)
+    for(const _ of view.prepare(u))await next()
+    for(let i=0;i<n||view.ground.busy()&&i<70;i++)view.draw(u,i?0.0001:0)
+    return view.renderer.info.render
+   }}:{})}
+}

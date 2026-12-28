@@ -1,0 +1,31 @@
+// What the guide says, [English, Japanese]. The voice files hold the same
+// words. Figures come from docs/future72.md and docs/future-estimate.md.
+export const captions={
+ 'lock-start':['Suit seals are good. We will let the air out now. As it thins, the noise around you will fade.','宇宙服の気密を確認しました。これから減圧します。空気が抜けるにつれて、周りの音は聞こえなくなります。'],
+ 'lock-open':['The outer doors are open. Walk wherever you like. To board the car, take hold of the lit handrail.','外の扉が開きました。ここからは、好きな所へ歩いてください。車に乗るときは、光っている手すりをつかんでください。'],
+ 'ride-end':['Here we are. You can get off and walk around, or go inside. Board again, and I will show you round the base.','着きました。降りて歩き回れますし、建物の中にも入れます。もう一度乗れば、基地をひと回りしながらご案内します。'],
+ 'tour-start':['Then let me show you the base. It takes about twelve minutes. We stop once, at the landing pad.','では、基地をご案内します。およそ十二分。途中、着陸場でいちど止まります。'],
+ 'tour-works':['That large building is the assembly works. It is one hundred and eighty metres long, and it builds the next heavy machines from lunar iron.','いまの大きな建物が、組立工場です。長さは百八十メートル。月の鉄で、次の重機を組み立てています。'],
+ 'tour-rail':['We are crossing the railway. One battery train can carry a hundred and twenty tonnes.','線路を渡ります。電池で走る列車が、一度に百二十トンを運べます。'],
+ 'tour-diggers':['These are the excavators. To level this base, machines like them moved one point four million tonnes of soil from the high side to the low side.','並んでいるのは、掘削機です。基地の地面をならすために、高い側から低い側へ、およそ百四十二万トンの土を動かしました。'],
+ 'tour-hall':['On the right is the great hall. Its shell is three metres thick, made of lunar soil laid down and baked four layers at a time. The door stands open and there is no air inside: this is where machines are taken apart and repaired. You can walk straight in.','右手が、大ホールです。月の土を四層ずつ積んでは焼いた、厚さ三メートルの殻です。扉は開いたまま、中に空気はありません。機械を分解して直す場所です。歩いて、そのまま入れます。'],
+ 'tour-domes':['On the left are the glasshouses. The air inside is a little over half as dense as on Earth, and the low round shape holds that push. Leaves, vines, wheat, and fruit trees in the middle. Machines do most of the tending.','左手が、ガラスの温室です。中の気圧は、地球の半分あまり。低くて丸い形が、内側から押す空気の力を受け止めます。葉物、つるの野菜、麦、まんなかに果樹。世話は、ほとんど機械がしています。'],
+ 'tour-terraces':['On the slope to the right, garages, water and oxygen works and hangars stand on three terraces. The bank behind them carries the walls, and helps to keep out radiation.','右手の斜面には、車庫、水と酸素の工場、格納庫が、三段に並んでいます。背中の土手が壁を支えて、放射線をさえぎる助けにもなります。'],
+ 'tour-print':['One of the homes is still being built. A baking head on an arm lays the soil twenty-five millimetres at a time, and bakes it ten centimetres at a time. The diamond pattern is the way the outer skin is stacked.','居住棟のひとつは、まだ建設中です。腕の先の焼結機が、土を二十五ミリずつ積んで、十センチごとに焼き固めます。ひし形の模様は、外側の殻を積んだ跡です。'],
+ 'tour-driver':['On the right is the mass driver. The track runs three point two kilometres to the north. It throws cargo off the Moon with electricity alone, and burns no propellant.','右手に延びているのが、マスドライバーです。北へ三・二キロ。推進剤を燃やさず、電気だけで、荷物を月から放り出します。'],
+ 'tour-homes':['The round shells to the right are homes and covered greenhouses. Ninety-six people live here. Passages filled with air join the buildings, so nobody needs a spacesuit to go to work.','右手の丸い殻が、居住棟と、土で覆った温室です。ここで暮らすのは、九十六人。建物どうしは空気の入った通路でつながっていて、仕事に行くのに宇宙服は要りません。'],
+ 'tour-tanks':['On the left is the tank yard. Blue is water, grey is oxygen, orange is methane. The oxygen is left over when iron is taken out of the soil. The tanks stand well away from the homes and from the landing pad.','左手が、貯蔵所です。青が水、灰色が酸素、橙がメタン。酸素は、土から鉄を取り出すときに出たものです。住まいからも着陸場からも、離して置いてあります。'],
+ 'tour-pads':['The landing pad is ahead on the right. The bank around it stops the stones and dust that an engine throws out flat along the ground.','右前方が、着陸場です。周りの土手は、噴射で地面すれすれに飛ぶ石や砂を止めるためのものです。'],
+ 'tour-pad-end':['This is the gate of the pad. Get off and have a look if you like. If you stay in your seat, we will drive back in a little while.','着陸場の入口です。降りて見ていただいてもかまいません。座ったままなら、しばらくして戻ります。'],
+ 'tour-lander':['We are heading back. Each of those landers brings forty tonnes. We still get motors, batteries and electronics from Earth. Most of the heavy parts are made here.','では、戻ります。あの着陸機は、一機で四十トンを運びます。モーターや電池や電子部品は、まだ地球から。重い部品の多くは、ここで作っています。'],
+ 'tour-sun':['There are six hundred and ten power towers. This close to the pole the Sun only circles low along the horizon, so the panels stand upright and turn to follow it.','発電塔は、六百十基あります。南極の近くでは、太陽は地平線すれすれを回るだけです。だから板を縦に立てて、太陽を追って回します。'],
+ 'tour-control':['The control tower watches the pads and the roads. Most of the machines drive themselves. People step in when something looks wrong.','管制塔は、着陸場と道を見張っています。機械のほとんどは、自分で動きます。人が手を出すのは、様子がおかしいときです。'],
+ 'tour-people':['You can go inside a home, the control room and the oxygen works. Look for the lit handrail beside the door.','居住棟、管制室、酸素の工場には、中へ入れます。扉の脇の、光る手すりが目印です。'],
+ 'tour-earth':['From here the Earth never rises or sets the way the Sun does. It stays low in the same part of the sky, turning once a day, waxing and waning once a month.','ここから見る地球は、太陽のように空を回りません。いつも同じあたりの低い空にいて、一日で一回転し、ひと月かけて満ち欠けします。'],
+ 'tour-end':['We are nearly back at the stop. It all began with one small lander. Thank you for riding with me.','まもなく、元の停車場です。始まりは、小さな着陸機がひとつでした。ご乗車、ありがとうございました。'],
+ 'tour-stop-end':['We are back. Walk where you like. Board again for another round.','着きました。あとはご自由に歩いてください。もう一度乗れば、また回ります。'],
+ 'in-home':['This is a home for eight people. Three metres of soil lie between you and the sky.','八人で暮らす居住棟です。あなたと空のあいだには、厚さ三メートルの土があります。'],
+ 'in-control':['This is the control room. They watch over the landers, the roads and the power from here.','管制室です。着陸機と、道と、電力を、ここから見守っています。'],
+ 'in-works':['This is the oxygen works. Soil is melted and electricity is passed through it. Oxygen bubbles off, and metal sinks to the bottom.','酸素の工場です。土を溶かして、電気を流します。酸素が泡になって出て、金属が底に沈みます。'],
+ 'in-dome':['This is the glasshouse. There is air in here, so you can hear the fans and the water.','温室の中です。空気があるので、送風機と水の音が聞こえます。']
+}

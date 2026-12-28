@@ -7,8 +7,9 @@ import {steady} from './steady.mjs'
 import {sashCoverage} from './future-sash.mjs'
 import {SUN_RADIUS} from './physics.mjs'
 import {exposureMotion,motionShader} from './shutter.mjs'
-import {SENSOR,adapt,histogram,exposureTarget,printAim,meterSize,response,defaultOptics} from './exposure.mjs'
+import {SENSOR,adapt,histogram,exposureTarget,printAim,meterSize,response,defaultOptics,indoorTarget} from './exposure.mjs'
 import {tourMeter,meterVertex} from './tour-meter.mjs'
+import {roomGlow} from './room-glow.mjs'
 
 const unit=SENSOR.toFixed(1)
 // Bound the slope at black. The greatest derivative of the additive
@@ -242,7 +243,8 @@ uniform bool bracketed,film,surfaceView,photo,lensHood,developed;
 uniform float glare,outside,filmGain,frameSeed,shutterFade;
 uniform vec4 visorSun;
 uniform vec2 centre;
-uniform float ao;
+uniform float ao,indoor;
+uniform sampler2D glow;
 uniform vec2 planes;
 float rangeAt(vec2 p){
   float z=textureLod(zMap,p,0.).r;
@@ -313,6 +315,19 @@ vec3 develop(vec3 c){
  v=15.5*w*q-40.14*w*v+31.96*w-6.868*q*v+.4298*q+.1191*v-.00232;
  v=pow(max(v,vec3(0.)),vec3(1.1));
  v=mix(vec3(luminance(v)),v,1.15);
+ return pow(clamp(back*v,0.,1.),vec3(2.2));
+}
+// Indoors the eye has settled on the lit room. One curve for the whole
+// picture keeps the difference between a pool of light and the corner
+// beside it, which local adaptation would even out.
+vec3 indoors(vec3 c){
+ const mat3 into=mat3(.842479062,.042328242,.042375655,.0784336,.878468636,.0784336,.079223745,.079166127,.879142974);
+ const mat3 back=mat3(1.196879005,-.052896852,-.052971636,-.098020881,1.15190313,-.09804345,-.099029744,-.098961177,1.151073673);
+ vec3 v=clamp((log2(max(into*c,vec3(1e-10)))+12.47393)/16.5,0.,1.);
+ vec3 q=v*v,w=q*q;
+ v=15.5*w*q-40.14*w*v+31.96*w-6.868*q*v+.4298*q+.1191*v-.00232;
+ v=pow(max(v,vec3(0.)),vec3(1.2));
+ v=mix(vec3(luminance(v)),v,1.3);
  return pow(clamp(back*v,0.,1.),vec3(2.2));
 }
 vec3 printFilm(vec3 light){
@@ -533,6 +548,7 @@ void main(){
   float lift=pow(max(1.,.13/level),.56);
   colour=develop(exposed*mix(1.,lift,ground))+toe*(1.-.84*ground);
  }
+ if(indoor>0.)colour=indoors((c+.2*textureLod(glow,uvFrame,0.).rgb/${unit})*indoor);
  if(bloom>0.&&!(emulsion&&lensHood)){
   vec2 a=pitch*vec2(1.4,0.),b=pitch*vec2(2.3,2.3);
   vec2 d=vec2(b.x,-b.y);
@@ -630,7 +646,7 @@ export function sampleProjection(camera,width,height,{x=0,y=0}){
 
 export function sensor(renderer){
  const indirect=nearLight(renderer),average=steady(renderer)
- let bars
+ let bars,halo
  const hdr=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthTexture:new T.DepthTexture(1,1)})
  const meter=new T.WebGLRenderTarget(...meterSize,{depthBuffer:false})
  const bytes=new Uint8Array(meter.width*meter.height*4)
@@ -651,7 +667,7 @@ export function sensor(renderer){
  const uniforms={frame,developed:{value:false},frameSeed:{value:0},pitch:{value:new T.Vector2()},sun:{value:new T.Vector3()},surfaceView:{value:false},
   visorSun:{value:new T.Vector4()},visorDepth:{value:null},visorPoint:{value:new T.Vector3()},hoodWeights:{value:new T.Vector2()},
   filmTone:{value:0},emulsion:{value:false},photo:{value:false},lensHood:{value:false},glare:{value:0},outside:{value:-1},centre:{value:new T.Vector2()},filmGain:{value:1},
-  zMap:{value:hdr.depthTexture},planes:{value:new T.Vector2()},ao:{value:1},grain:{value:0},dof:{value:0},fxaa:{value:0},
+  zMap:{value:hdr.depthTexture},planes:{value:new T.Vector2()},ao:{value:1},indoor:{value:0},glow:{value:null},grain:{value:0},dof:{value:0},fxaa:{value:0},
   visor:{value:0},comfort:{value:0},gain:{value:6},knee:{value:1},eye:{value:1},bloom:{value:1},bracketed:{value:false},film:{value:false}}
  uniforms.shutterFade={value:0}
  const motion=exposureMotion()
@@ -680,9 +696,10 @@ export function sensor(renderer){
   return {ev:adapt(day,target,elapsed),printEV:adapt(film,aim,elapsed),target,aim}
  }
  const size=new T.Vector2()
- let ev,target=0,pending=false,age=0,printEV,printTarget,meterRun=0,highlightEV
+ let ev,target=0,pending=false,age=0,printEV,printTarget,meterRun=0,highlightEV,room,roomEV,roomTarget=0
  const read=()=>{
   target=exposureTarget(histogram(bytes),bytes[1]/255)
+  if(room)roomTarget=indoorTarget(bytes,room.key,room.share)
   if(!uniforms.emulsion.value)return
   // Spot meter the lit foreground, excluding sky, black shadows and
   // specular glints. In darkness fall back to the whole-frame meter.
@@ -717,16 +734,17 @@ export function sensor(renderer){
  function draw(world,camera,light,peak,dt,{optics=defaultOptics,lite,graphics,ao,helmet,filmSample},manual=false,viewport,lighting,warm){
   const shot=__QA__&&world.userData.lensHood&&!viewport&&!renderer.xr.isPresenting&&!warm&&filmSample
   const hold=shot?.hold&&ev!=null
-  uniforms.visor.value=helmet?(helmet.visor?2:1):0
+  if(room!==world.userData.room){room=world.userData.room;roomEV=null}
+  uniforms.visor.value=helmet&&!helmet.off?(helmet.visor?2:1):0
   uniforms.bracketed.value=!!camera.userData.bracketed
   uniforms.surfaceView.value=world.userData.lunarGround===true
   uniforms.film.value=graphics?.level==='photoreal'&&!renderer.xr.isPresenting
-  const print=uniforms.emulsion.value=uniforms.surfaceView.value&&!renderer.xr.isPresenting&&['high','ultra','photoreal'].includes(graphics?.level)
+  const print=uniforms.emulsion.value=!room&&uniforms.surfaceView.value&&!renderer.xr.isPresenting&&['high','ultra','photoreal'].includes(graphics?.level)
   uniforms.photo.value=!!optics.photo
   uniforms.lensHood.value=!!world.userData.lensHood
-  uniforms.filmTone.value=(graphics?.filmTone??uniforms.lensHood.value)?1:0
+  uniforms.filmTone.value=!room&&(graphics?.filmTone??uniforms.lensHood.value)?1:0
   if(print&&uniforms.lensHood.value)uniforms.frameSeed.value=(uniforms.frameSeed.value+.618034)%1
-  uniforms.glare.value=(optics.glare??1)*(helmet?.visor?.10:optics.photo?1:.39)
+  uniforms.glare.value=(optics.glare??1)*(helmet?.visor&&!helmet.off?.10:optics.photo?1:.39)
   uniforms.comfort.value=helmet?.stable?1:0
   const scale=viewport?.sceneScale??1
   const {x,y}=viewport?size.set(Math.round(viewport.width*scale),Math.round(viewport.height*scale)):renderer.getDrawingBufferSize(size)
@@ -837,11 +855,12 @@ export function sensor(renderer){
     sinceReading.value,sinceReading.value<0)
    sinceReading.value=0
   }
-  if(manual||entry||ev==null||!pending&&age>=every){
+  const settle=manual||entry||ev==null||!!room&&roomEV==null
+  if(settle||!pending&&age>=every){
    renderer.setRenderTarget(meter)
    sample.render(renderer)
   }
-  if(manual||entry||ev==null){
+  if(settle){
    meterRun++
    renderer.readRenderTargetPixels(meter,0,0,...meterSize,bytes)
    read()
@@ -881,6 +900,7 @@ export function sensor(renderer){
   }
   if(sinceReading.value>=0)sinceReading.value+=dt*optics.speed
   else ev=adapt(ev,target,dt,optics.speed)
+  if(room)roomEV=entry||roomEV==null?roomTarget:adapt(roomEV,roomTarget,dt,optics.speed)
   if(sinceReading.value<0&&print&&printTarget!=null){
    let aim=printTarget
    if(uniforms.lensHood.value&&highlightEV!=null){
@@ -894,6 +914,9 @@ export function sensor(renderer){
    uniforms.filmGain.value=Math.min(camera.userData.maxFilmGain??Infinity,2**printEV)
   }
   }
+  uniforms.indoor.value=room?2**roomEV:0
+  // What is well above printed white shines.
+  if(room)uniforms.glow.value=(halo??=roomGlow(renderer)).draw(frame.value,x,y,1.5/uniforms.indoor.value*SENSOR)
   const result=response(ev,optics,peak)
   if(sinceReading.value>=0)baseKnee.value=response(0,optics,peak).knee
   for(const k in result)uniforms[k].value=result[k]

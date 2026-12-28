@@ -1,6 +1,7 @@
 // Local preview. Serve one built file, never a directory tree.
 //   node serve-vr.mjs [port]        the game, by default at port 8080
 //   node serve-vr.mjs 8088 --walk   open the spacewalk trial in Chrome at once
+//   node serve-vr.mjs 8087 --visit  open the visit to the projected base in Chrome
 //   node serve-vr.mjs 8089 --debug  enable local reports and open developer mode
 import {createServer} from 'node:http'
 import {readFileSync} from 'node:fs'
@@ -10,9 +11,9 @@ const debug=process.argv.includes('--debug')
 const reports=debug&&(await import('./tools/debug-http.mjs')).debugRequest
 const qa=debug&&process.argv.includes('--qa')
 const page=readFileSync(new URL(qa?'./play/qa.html':'./play/LunarRobotFactorySimulator.html',import.meta.url))
-const walk=process.argv.includes('--walk')
+const walk=process.argv.includes('--walk'),visit=process.argv.includes('--visit')
 const port=Number(process.argv.slice(2).find(a=>/^\d+$/.test(a))||8080)
-const launch=debug?!process.argv.includes('--no-open'):walk
+const launch=debug?!process.argv.includes('--no-open'):walk||visit
 const server=createServer((req,res)=>{
  const here=server.address().port
  const local=['127.0.0.1:'+here,'localhost:'+here].includes(req.headers.host)
@@ -29,7 +30,7 @@ const server=createServer((req,res)=>{
 })
 // Windows finds Chrome by its registered name, wherever it is installed.
 function open(){
- const address='http://127.0.0.1:'+(server.address()?.port||port)+'/'+(debug?'#debug':walk?'#moonwalk':'')
+ const address='http://127.0.0.1:'+(server.address()?.port||port)+'/'+(debug?'#debug':visit?'#visit':walk?'#moonwalk':'')
  console.log('PCVR · '+address)
  if(!launch||process.platform!=='win32')return
  spawn('cmd',['/c','start','','chrome','--new-window',address],{stdio:'ignore',windowsHide:true})

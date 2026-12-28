@@ -4,7 +4,7 @@ import {stride} from './eva-physics.mjs'
 
 const names={stick:['Stick','スティック'],room:['Walk in the room','実際に歩く'],arms:['Swing your arms','腕を振る'],feet:['Move your feet','足を動かす']}
 const modes=Object.keys(names),sizes=[2,2.5,3,4]
-const defaults={mode:'stick',stickSpeed:1,redirect:false,size:3,gain:1.25,feetGain:1.3,lean:true,look:false,haptics:true}
+const defaults={mode:'stick',stickSpeed:1,redirect:false,size:3,gain:1.25,feetGain:1.3,lean:true,look:false,haptics:true,bare:false}
 const minimum={gain:.8,feetGain:1}
 const normal=stride().speed
 export const vrOptions={...defaults}
@@ -29,7 +29,7 @@ export function chooseWalk(key){
  else if(k==='stickSpeed'&&Math.abs(+value)===1)o.stickSpeed=Math.max(5,Math.min(20,o.stickSpeed*10+Number(value)))/10
  else if(Object.hasOwn(minimum,k)&&Math.abs(+value)===1)o[k]=Math.max(20*minimum[k],Math.min(40,Math.round(o[k]*20)+Number(value)))/20
  else if(k==='body'||k==='look')o.look=k==='look'
- else if(k==='redirect'||k==='haptics'||k==='lean')o[k]=!o[k]
+ else if(k==='redirect'||k==='haptics'||k==='lean'||k==='bare')o[k]=!o[k]
  else return
  save?.('vrWalk',{...o})
 }
@@ -50,6 +50,13 @@ export function stickSpeedOptions({D,button}){
    '休んだ状態で荷物を持たず、左スティックをいっぱいに倒した時の速さです。速く歩くほど酸素と電力を多く使います。')+'</small></div>'
 }
 
+// For the visit to the base 13 years on, on the headset and on this screen.
+export function helmetOption({D,button}){
+ const on=vrOptions.bare
+ return '<div class="flex wrap">'+button('vrWalk:bare',D('Helmet off indoors','室内でヘルメットを外す')+' · '+(on?D('On','入'):D('Off','切')),on?'sel':'')+
+  '<small>'+D('In the VR trial. The helmet comes off by itself on the way in, hangs on the back of the pack, and goes on again on the way out.',
+   'VR 体験版の設定です。建物に入る時に自動で外れて背中のバックパックに付き、外へ出る時にまたかぶります。')+'</small></div>'
+}
 export function walkOptions({D,button,debug=false}){
  const {mode,size,redirect,look,haptics,lean}=vrOptions
  const option=(key,text,on,disabled=false)=>button('vrWalk:'+key,text,on?'sel':'',disabled)

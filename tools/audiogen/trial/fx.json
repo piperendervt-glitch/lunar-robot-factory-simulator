@@ -1,0 +1,133 @@
+{
+ "out": "logs/audio-trial/fx",
+ "items": [
+  {
+   "id": "lock",
+   "kind": "sfx",
+   "seconds": 10,
+   "loop": true,
+   "influence": 0.5,
+   "text": "Inside a large industrial airlock full of running machinery: vacuum pumps, big ventilation fans, humming transformers and coolant pipes all around, loud steady broadband machine noise, constant level, no voices, no music, no alarms"
+  },
+  {
+   "id": "vent",
+   "kind": "sfx",
+   "seconds": 14,
+   "loop": false,
+   "influence": 0.5,
+   "text": "Air rushing out of a large steel chamber through a wide valve: starts as a strong roaring hiss and steadily weakens to a thin whisper and silence, no voices, no music"
+  },
+  {
+   "id": "fill",
+   "kind": "sfx",
+   "seconds": 7,
+   "loop": false,
+   "influence": 0.5,
+   "text": "Compressed air filling a small steel airlock chamber: hiss rises quickly, steady rush, then fades out with a soft valve click at the end, no voices, no music"
+  },
+  {
+   "id": "doors",
+   "kind": "sfx",
+   "seconds": 6,
+   "loop": false,
+   "influence": 0.5,
+   "text": "Contact microphone on a steel floor while heavy motorised doors slide open: deep muffled rumble, gear hum and one dull final thud, low frequencies only, no voices, no music"
+  },
+  {
+   "id": "grab",
+   "kind": "sfx",
+   "seconds": 1.2,
+   "loop": false,
+   "influence": 0.5,
+   "text": "Heard from inside a spacesuit: a thick glove closes on a metal handrail, dull soft thump and faint fabric creak, muffled, close, dry, no voices"
+  },
+  {
+   "id": "sit",
+   "kind": "sfx",
+   "seconds": 2,
+   "loop": false,
+   "influence": 0.5,
+   "text": "Heard from inside a spacesuit: heavy suited body settles into a metal seat, low dull thud, fabric and joint bearings creaking, muffled, dry, no voices"
+  },
+  {
+   "id": "belt",
+   "kind": "sfx",
+   "seconds": 1.2,
+   "loop": false,
+   "influence": 0.5,
+   "text": "Heard through a spacesuit: seat belt metal buckle pushed in and latched with one solid click and a short ratchet, muffled, close, dry, no voices"
+  },
+  {
+   "id": "ride",
+   "kind": "sfx",
+   "seconds": 8,
+   "loop": true,
+   "influence": 0.5,
+   "text": "Contact microphone on the seat of an electric off-road cart rolling slowly over packed soil: low motor hum with soft irregular suspension rumble, muffled, no wind, no voices, no music"
+  },
+  {
+   "id": "hatch",
+   "kind": "sfx",
+   "seconds": 2.5,
+   "loop": false,
+   "influence": 0.5,
+   "text": "Heavy round metal hatch of a pressure vessel closing: hinge groan, solid deep clang, locking wheel ratchet, inside a small steel room, no voices"
+  },
+  {
+   "id": "home",
+   "kind": "sfx",
+   "seconds": 10,
+   "loop": true,
+   "influence": 0.5,
+   "text": "Quiet room tone inside a small space station living quarters: soft steady air ventilation, faint refrigerator hum, very calm, constant level, no voices, no music"
+  },
+  {
+   "id": "control",
+   "kind": "sfx",
+   "seconds": 10,
+   "loop": true,
+   "influence": 0.5,
+   "text": "Room tone of a small control room: computer fans, soft air conditioning, very faint occasional electronic ticks, calm, constant level, no voices, no music"
+  },
+  {
+   "id": "works",
+   "kind": "sfx",
+   "seconds": 10,
+   "loop": true,
+   "influence": 0.5,
+   "text": "Inside a chemical process plant hall: large compressors throbbing, pumps, gas flowing in pipes, low furnace rumble, constant level, no voices, no music, no alarms"
+  },
+  {
+   "id": "dome",
+   "kind": "sfx",
+   "seconds": 10,
+   "loop": true,
+   "influence": 0.5,
+   "text": "Inside a greenhouse at night: gentle circulation fans, trickling irrigation water and slow drips, soft leaf rustle, constant level, no birds, no insects, no voices, no music"
+  },
+  {
+   "id": "helmet-off",
+   "kind": "sfx",
+   "seconds": 2.4,
+   "loop": false,
+   "influence": 0.6,
+   "text": "Metal locking ring of a helmet unlatches with a heavy click and a short ratchet, a small hiss of air escapes, then foam and fabric rustle as the hard helmet is lifted off the head, close, dry, no voices, no music"
+  },
+  {
+   "id": "helmet-dock",
+   "kind": "sfx",
+   "seconds": 2.0,
+   "loop": false,
+   "influence": 0.6,
+   "text": "Hollow plastic helmet knocks against a metal bracket and a firm spring latch clicks shut, immediately at the start, short, close, dry, no voices, no music"
+  },
+  {
+   "id": "helmet-on",
+   "kind": "sfx",
+   "seconds": 2.4,
+   "loop": false,
+   "influence": 0.6,
+   "text": "Hard hollow helmet slides down over the head with a soft muffled whoosh and foam rustle, then a metal locking ring turns with a short ratchet and snaps shut with a heavy click, close, dry, no voices, no music"
+  }
+ ]
+}

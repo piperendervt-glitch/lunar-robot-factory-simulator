@@ -145,12 +145,15 @@ function wrist(scene){
  const print=(x,y,text,n=34,color='#b3cdcf')=>{
   ctx.font='bold '+n+'px Consolas,monospace';ctx.fillStyle=color;ctx.fillText(text,x,y)
  }
- return (w,eye,u,q,xr,body)=>{
+ return (w,eye,u,q,xr,body,dt=0)=>{
+  // Made to be read in the sun, the instrument is turned down indoors.
+  const room=scene.userData.room
+  screen.material.color.setScalar(room?SENSOR*4*room.key/136000:SENSOR/5)
   box.visible=!!q&&!u.helmet.debug?.aiming
   tool.visible=!!q&&usingTool(w.crew.eva)
   warning.visible=false
   if(!q)return
-  const e=w.crew.eva,s=e.suit,v=u.helmet
+  const e=w.crew.eva,s=e.suit,v=u.helmet,endless=e.unlimited&&!w.status
   const assignment=tapes[(e.person-1)%tapes.length]
   if(e.person!==person){
    person=e.person
@@ -178,7 +181,9 @@ function wrist(scene){
     warning.translateZ(-.82);warning.translateY(-.32)
    }
   }else{
-   const offset=new T.Vector3(-.055,.51,-.234).applyAxisAngle(up,a)
+   // On a flat screen the forearm hangs until the wearer looks down.
+   if(v.lowered!==undefined){v.lowered+=((u.alt<-.24?0:1)-v.lowered)*(1-Math.exp(-dt/.12));box.visible&&=v.lowered<.98}
+   const offset=new T.Vector3(-.055,.51,-.234-.5*(v.lowered||0)).applyAxisAngle(up,a)
    box.position.copy(eye).add(offset)
    box.rotation.set(Math.PI/2-.45,0,a+.045,'ZXY')
    box.scale.setScalar(scale)
@@ -186,7 +191,7 @@ function wrist(scene){
   const target=q.target?.replace(/^rover(\d+)$/,(_,id)=>'ROVER '+String(Number(id)+1).padStart(2,'0')).replace('habitat','HAB ')
   const label=e.fallen?'RISE':e.task?.action==='replace'?'FIT '+(1+e.task.stage)+'/3':e.task?.action||e.auto||target||'EVA'
   const delay=propagation(w.teleop,w.radio?.mbps===4)
-  const state=[delay,s.oxygen,s.kwh,s.water,q.remaining,q.back,q.grip,e.x,e.y,e.visor,label,w.radio?.mbps].join()
+  const state=[delay,s.oxygen,s.kwh,s.water,q.remaining,q.back,q.grip,e.x,e.y,e.visor,v.off,label,w.radio?.mbps].join()
   if(state===last)return
   last=state
   ctx.fillStyle='#050e14';ctx.fillRect(0,0,840,340)
@@ -195,14 +200,14 @@ function wrist(scene){
   print(567,38,(w.radio&&!w.radio.mbps?'LOS':delay.toFixed(2)+'s')+' / 0s',31)
   for(const [i,k,title,unit] of [[0,'oxygen','O₂','kg'],[1,'kwh','BAT','kWh'],[2,'water','H₂O','kg']]){
    const x=19+276*i,f=s[k]/SUIT[k],color=f<.2?'#ffac57':'#6ae7cb'
-   print(x,100,title,38);print(x+104,100,e.unlimited?'∞':Math.floor(f*100)+'%',47,color)
+   print(x,100,title,38);print(x+104,100,endless?'∞':Math.floor(f*100)+'%',47,color)
    ctx.fillStyle='#233943';ctx.fillRect(x,117,234,15);ctx.fillStyle=color;ctx.fillRect(x,117,f*234,15)
-   print(x,181,e.unlimited?'∞':s[k].toFixed(2)+' '+unit,36,'#edf3ec')
+   print(x,181,endless?'∞':s[k].toFixed(2)+' '+unit,36,'#edf3ec')
   }
-  print(18,240,'LEFT '+(e.unlimited?'∞':hhmm(q.remaining)),41,q.remaining-q.back<600?'#ffc374':'#6ae7cb')
-  print(435,240,'HOME '+(e.unlimited?'∞':hhmm(q.back)),41,'#edf3ec')
+  print(18,240,'LEFT '+(endless?'∞':hhmm(q.remaining)),41,q.remaining-q.back<600?'#ffc374':'#6ae7cb')
+  print(435,240,'HOME '+(endless?'∞':hhmm(q.back)),41,'#edf3ec')
   print(18,312,Math.round(q.grip)+' N',36)
-  print(234,312,(e.visor?'VISOR':'CLEAR'),34,'#ffc374')
+  print(234,312,(v.off?'HELMET OFF':e.visor?'VISOR':'CLEAR'),34,'#ffc374')
   const home=q.entrance
   if(home)print(471,312,'LOCK '+Math.hypot(e.x-home.x,e.y-home.y).toFixed(1)+' m',38)
   texture.needsUpdate=true
@@ -237,7 +242,7 @@ function guideBoard(scene){
   board.visible=!v.debug
   v.debug?.placeGuide(board)
   const language=v.ja?'ja':'en'
-  const guide=(v.debug?.guide||lines)[language]
+  const guide=(v.lines||v.debug?.guide||lines)[language]
   if(shown===guide)return
   shown=guide
   ctx.fillStyle='#07131a';ctx.fillRect(0,0,1200,640)
@@ -271,11 +276,12 @@ export function helmetView(scene,renderer){
   const v=u.helmet
   if(xr.isPresenting&&v?.gait&&v.tracking?.frame===xr.getFrame())face(u,v.tracking.right)
   body=motion(w,u,dt,xr.isPresenting)
+  if(body)body.bare=!!v.off
   if(typeof __QA__!=='undefined'&&__QA__)globalThis.walkBody=body
   return body
  }
  function position(w,u){
-  const v=u.helmet,e=w.crew.eva,q=evaStatus(w)
+  const v=u.helmet,e=w.crew.eva,q=w.status?.()??evaStatus(w)
   if(v.debug?.replay)return new T.Vector3().fromArray(v.debug.replay)
   if(xr.isPresenting&&v.tracking&&v.gait){
    const eye=walkEye(v,q)
@@ -290,10 +296,12 @@ export function helmetView(scene,renderer){
  }
  function update(w,u,cam,dt=0,light){
   if(u.helmet)hud??=wrist(scene)
-  hud?.(w,cam.position,u,u.helmet?evaStatus(w):null,xr.isPresenting,body)
+  // Seated in a vehicle the arms belong to the seated body.
+  hud?.(w,cam.position,u,u.helmet&&w.crew.eva.phase!=='seat'?w.status?.()??evaStatus(w):null,xr.isPresenting,body,dt)
   if(u.helmet?.guide)board??=guideBoard(scene)
   board?.(cam.position,u,xr.isPresenting)
   if(!u.helmet){stepped=null;air?.hide();return}
+  if(u.helmet.off){air?.hide();return}
   air??=helmetAirView(scene)
   const e=w.crew.eva,{flow=0,active=true}=u.helmet.breath||{}
   const feet=xr.isPresenting&&u.helmet.tracking?.feet

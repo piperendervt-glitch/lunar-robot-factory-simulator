@@ -91,7 +91,7 @@ function craters(){
 
 // Shared by the close views and the Earth in the surface scene. All
 // geography and weather live in the rotating Earth frame (+Z north).
-const planet=`
+export const planet=`
 uniform highp sampler3D uNoise;
 uniform sampler2D uWisps,uMap;
 uniform vec3 uSun;

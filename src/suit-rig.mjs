@@ -13,6 +13,8 @@ const X=vector(1,0,0),Y=vector(0,1,0),Z=vector(0,0,1),down=vector(0,0,-1)
 const rotation=(axis,a)=>quaternion().setFromAxisAngle(axis,a)
 const pitch=a=>rotation(X,a),bank=a=>rotation(Y,a),turn=a=>rotation(Z,a)
 const palm=Math.hypot(.044,.096)
+// The neck ring is 285 mm below the eyes, the pack ends 252 mm behind its frame.
+const dock=vector(0,-.537,.19)
 
 // Assign the same blend to both copies of every cloth edge. Use the
 // bisector bone at the joint to keep volume under the facing. Continue
@@ -81,7 +83,7 @@ function weights(g,links,firstPerson){
 function inside(mesh,links){
  const g=mesh.geometry,batches=[[],[],[],[]]
  for(const {first,end,name} of links){
-  const batch=/^(shoulder|helmet|hatch|plss)/.test(name)?3:
+  const batch=/^(shoulder|helmet|head|hatch|plss)/.test(name)?3:
    /^(arm|elbow|forearm|hand)/.test(name)?(name.endsWith('-1')?0:2):1
   for(let i=first;i<end;i++)batches[batch].push(i)
  }
@@ -245,7 +247,7 @@ export function suitRig(root,{firstPerson=false}={}){
   const near=Math.min(eye.distanceTo(elbow),eye.distanceTo(wrist),eye.distanceTo(local(grip)))
   return near<.196?null:{elbow,wrist}
  }
- function pose(gait,{headYaw=0,headPitch=0,eye,left,right,tool=false}={}){
+ function pose(gait,{headYaw=0,headPitch=0,eye,left,right,tool=false,bare=false}={}){
   const {x,y,z,yaw,hip,roll,lean,feet,weight,swing,standing}=gait
   root.position.set(x,y,z);root.rotation.z=yaw
   root.updateMatrix()
@@ -269,6 +271,12 @@ export function suitRig(root,{firstPerson=false}={}){
   const look=turn(clamp(headYaw,-.54,.54)).multiply(pitch(clamp(headPitch+lean*.68,-.36,.39)))
   const centre=vector().setFromMatrixPosition(relative.helmet).sub(collar).add(collar.clone().applyQuaternion(look))
   set('helmet',centre.applyMatrix4(hut.matrixWorld),hut.quaternion.clone().multiply(look))
+  if(joints.head){
+   set('head',helmet.position,helmet.quaternion)
+   // Taken off, the helmet hangs on the back of the pack by its neck ring,
+   // the crown to the rear and the visor up.
+   if(bare)set('helmet',dock.clone().applyMatrix4(joints.plss.matrixWorld),joints.plss.quaternion.clone().multiply(pitch(Math.PI/2)))
+  }
   if(glass&&!firstPerson){
    const delta=helmet.matrixWorld.clone().multiply(rest.helmet.inverse)
    delta.decompose(glass.position,glass.quaternion,glass.scale)

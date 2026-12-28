@@ -18,6 +18,10 @@ import {futureGround,rideAt} from './future-plan.mjs'
 const {cos,sin,PI,round}=Math
 const south=-PI/2
 export const lockPressure=clock=>0
+// Readings of the plate while a visitor's lock is let down. The atlas has
+// room for three.
+export const ventSteps=[56,30,8]
+const ofLock=k=>k==='open'||k==='vacuum'||k.startsWith('lock')
 export const pigmentKg=area=>.0001*2500*.05*area
 export const displayWatts=(area,cd,duty=1)=>PI*cd*area*duty/100
 export function signLayout(plan){
@@ -107,6 +111,8 @@ export function legends(boards){
    ['CARGO LOCK 2',22,78,59,435],[lockPressure(0)+' kPa',550,35,36],
    [open?'DOOR OPEN':'VACUUM',510,101,40,267]])
  }
+ for(const p of ventSteps)tile('lock'+p,800,150,'blue',[
+  ['CARGO LOCK 2',22,78,59,435],[p+' kPa',550,35,36],[p===ventSteps[0]?'SEALED':'VENTING',510,101,40,267]])
  tile('exit',420,140,'green',[['SURFACE',111,73,58,279]],'exit')
  tile('check',420,140,'blue',[['SUIT CHECK',22,73,60,378]])
  tile('works',990,139,'blue',[['ASSEMBLY WORKS',495,73,103,901]])
@@ -134,10 +140,10 @@ function drawTile(ctx,k,{x,y,w,h,bg,lines,icon}){
   for(const v of [66,135,204])rect('blue',0,v,w,2)
  }
  if(k==='open')rect('green',483,62,317,88)
- if(k==='vacuum'||k==='open')rect('white',474,12,2,126)
+ if(ofLock(k))rect('white',474,12,2,126)
  if(k.startsWith('pad'))rect(k.endsWith('CLEAR')?'green':'ink',0,75,w,63)
  ctx.strokeStyle=ctx.fillStyle=colours.white
- if(!['board','open','vacuum'].includes(k)&&w>=300||w===133||w===80){
+ if(k!=='board'&&!ofLock(k)&&w>=300||w===133||w===80){
   ctx.lineWidth=w<150?2:4
   const d=ctx.lineWidth*2
   ctx.strokeRect(d,d,w-2*d,h-2*d)
@@ -197,7 +203,8 @@ function atlas(art,renderer){
 // a filming mark, stepping backwards and jumping ahead are equivalent.
 export function displayState(plan,frame){
  const {clock,landing,rows}=signState(plan,frame)
- const keys=[frame.door>=1&&lockPressure(frame.time)===0?'open':'vacuum']
+ const kPa=(frame.pressure||0)*ventSteps[0]
+ const keys=[kPa>.5?'lock'+ventSteps.reduce((a,b)=>Math.abs(b-kPa)<Math.abs(a-kPa)?b:a):frame.door>=1&&lockPressure(frame.time)===0?'open':'vacuum']
  for(let pad=1;pad<=plan.pads.length;pad++)keys.push('pad'+pad+(pad===landing?'LANDING':'CLEAR'))
  for(const c of clock)keys.push(c+'blue')
  for(const r of rows){

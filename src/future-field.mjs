@@ -16,6 +16,7 @@ import {driverAxis} from './driver-profile.mjs'
 import {cargoLander,unloading,ENGINES} from './cargo-lander.mjs'
 export {cargoLander}
 import {lunarSky} from './future-sky.mjs'
+import {seenUtc} from './future-date.mjs'
 import {flight,arrivalLead,plumeLight} from './future-flight.mjs'
 import {padMarkers,rimLight,taxiLight,taxi,landingFlood} from './future-lighting.mjs'
 import {rideDuration} from './future-ride.mjs'
@@ -36,7 +37,7 @@ const distance=(p,e)=>hypot(p.x-e.x,p.y-e.y,p.z-e.z)
 // A shared thin-film material integrates grid coverage over a pixel.
 // The surveyed rotor pose, panel edges and panel count survive every LOD.
 function arrays(parent,plan,kit){
- const root=add(parent,'towers'),sun=lunarSky(plan.utc)
+ const root=add(parent,'towers'),sun=lunarSky(seenUtc())
  const near=add(root,'near')
  const looseSoil=new T.MeshStandardMaterial({color:0x615d59,roughness:1})
  const glass=solarSkin()

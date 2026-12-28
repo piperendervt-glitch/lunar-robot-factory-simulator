@@ -36,6 +36,8 @@ export function lunarSky(utc){
  const earthSun=unit(sol),earthSine=EARTH.radius/(1000*Math.hypot(...eye))
  const [x,y,z]=sun
  return {x,y,z,el:Math.asin(z),az:Math.atan2(x,y),earthDir,earthEl:Math.asin(earthDir[2]),
+  // Local directions of the J2000 equatorial axes, for the star field.
+  equator:[local([1,0,0]),local([0,1,0]),local([0,0,1])],
   earthSun,earthSine,earth:(1-dot(earthDir,earthSun))/2}
 }
 
@@ -43,6 +45,49 @@ export function lunarSky(utc){
 // Integrate along the local radius across the pixel, including a thin
 // scattering layer above the tangent. Use the mesh only as a ray bound.
 export const earthDistance=11000
+// The whole globe for dates of the visitor's choice: seas, land, weather
+// and city lights of the close views, on the disc of the function below.
+// Four rays per pixel. The finest clouds are left out: at 32 pixels
+// across they would only sparkle.
+export function distantGlobe(mesh,sky,sensor,spin,planet,night){
+ distantPhase(mesh,sky,sensor)
+ const u=mesh.material.uniforms
+ u.uSpin={value:spin}
+ u.uLite.value=true
+ // The close views show the glow of dusk and of towns. From here, beside
+ // sunlit ground, the night side is black and the terminator grey. An eye
+ // that has got used to the dark still sees seas under a full Earth: keep
+ // the disc within reach of the film rather than pure white.
+ u.uGain.value*=night?.035:.5
+ mesh.material.fragmentShader=planet.replace('vec3(1.,.22,.064)','vec3(1.,.74,.52)')
+  .replace('smoothstep(-.055,.13,mu)*(.14+1.3*max(0.,mu))','smoothstep(-.03,.10,mu)*(.02+1.2*max(0.,mu))')+`
+  uniform vec3 uAxis;
+  uniform float uGain,uRadius;
+  uniform mat3 uSpin;
+  varying vec3 ray;
+  void main(){
+   vec3 d=normalize(ray),dx=dFdx(d),dy=dFdy(d);
+   vec4 sum=vec4(0.);
+   for(int i=0;i<4;i++){
+    vec3 v=normalize(d+dx*(float(i&1)-.5)*.5+dy*(float(i>>1)-.5)*.5);
+    vec3 foot=(v*dot(v,uAxis)-uAxis)/uRadius;
+    float r=length(foot);
+    if(r<1.){
+     vec3 n=normalize(foot-uAxis*sqrt(1.-r*r));
+     vec3 p=uSpin*n;
+     // A thin haze thickens towards the limb.
+     float rim=r*r*r*r;
+     vec3 c=cloud(ground(p,n,v),p,n,1.,0.);
+     c=mix(c,vec3(.12,.27,.52)*light(n),.10+.42*rim);
+     sum+=vec4(c*smoothstep(-.03,.05,dot(n,uSun)),1.);
+    }else if(r<1.012)sum.rgb+=vec3(.05,.12,.26)*light(foot/r)*(1.012-r)/.012;
+   }
+   if(sum.a==0.&&dot(sum.rgb,vec3(1.))<1.e-5)discard;
+   gl_FragColor=vec4(uGain*sum.rgb*.25,1.);
+   #include <tonemapping_fragment>
+   #include <colorspace_fragment>
+  }`
+}
 export function distantPhase(mesh,sky,sensor){
  const {uniforms:u}=mesh.material
  u.uSun.value.set(...sky.earthSun)

@@ -1,4 +1,5 @@
 import {Sphere,Vector3} from 'three'
+import {seenUtc} from './future-date.mjs'
 import {withTerrain} from './worker-source.mjs'
 
 // Embed a single copy, even when the browser runs the rock survey
@@ -12,7 +13,7 @@ export function tourWorker(options){
 // late reply, which must never reset the live survey to its old origin.
 export function tourSurvey(){
  if(typeof __SURVEY_WORKER__==='undefined'||typeof Worker==='undefined')return
- const channel={ready:false,poll,prepareRooms,takeBeds,recycle(grid){spare=grid}}
+ const channel={ready:false,close:failed,poll,prepareRooms,takeBeds,recycle(grid){spare=grid}}
  let worker,busy=false,result,receive,spare,beds
  // Generated only once. If the card is interrupted by immediate
  // entry, the main thread can finish synchronously. Discard late work.
@@ -46,7 +47,7 @@ export function tourSurvey(){
    data.horizon.bounds=restore(data.horizon.bounds)
    result=data
   }
-  worker.postMessage({beds:true})
+  worker.postMessage({beds:true,utc:seenUtc()})
  }catch{failed()}
  function prepareRooms(rooms,done){
   receive=done

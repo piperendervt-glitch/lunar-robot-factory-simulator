@@ -1,5 +1,6 @@
 node_modules/
 play/qa.html
+play/room-*.html
 play/*.exe
 play/*.pdb
 play/*.txt

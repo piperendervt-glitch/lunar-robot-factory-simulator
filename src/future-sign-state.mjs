@@ -1,5 +1,6 @@
 // UTC on the ride clock. Dwell at the title or inspection of the
 // stationary airlock does not advance any of the three traffic clocks.
+import {seenUtc} from './future-date.mjs'
 import {rideDuration,convoyLead} from './future-ride.mjs'
 import {trainSchedule} from './future-rail.mjs'
 import {flight,arrivalLead,touchdown,portCycle} from './future-flight.mjs'
@@ -11,7 +12,7 @@ export const timetable={x:5.55,y:11.35,z:1.3,yaw:-2.37}
 const digits=n=>n<10?'0'+n:String(n)
 export function signState(plan,frame){
  const stop=rideDuration(),t=frame.elapsed-stop
- const epoch=Date.parse(plan.utc)/1000
+ const epoch=Date.parse(seenUtc())/1000
  const utc=seconds=>{
   const minutes=Math.floor((epoch+seconds)/60)
   return digits(Math.floor(minutes/60)%24)+':'+digits(minutes%60)

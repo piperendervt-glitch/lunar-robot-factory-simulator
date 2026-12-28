@@ -5,6 +5,7 @@ import * as T from 'three'
 import {box as B,cyl as C,rod as R,group,tilt,along,lathe} from './mesh.mjs'
 import {SENSOR} from './exposure.mjs'
 import {lunarSky} from './future-sky.mjs'
+import {seenUtc} from './future-date.mjs'
 import {inventory} from './future-flight.mjs'
 import {shield} from './future-machine-finish.mjs'
 
@@ -401,7 +402,7 @@ function inspection(parent,kit){
 
 export function depot(parent,plan,kit,drop){
  const tank=site(parent,'depot',plan.tanks,kit,yard,180)
- const mast=site(parent,'relay',plan.comms,kit,f=>relay(plan.utc,f),230)
+ const mast=site(parent,'relay',plan.comms,kit,f=>relay(seenUtc(),f),230)
  const inspect=inspection(tank.root,kit)
  const red=beacons(mast.root,[[0,0,44.78],[1.14,-1.14,40.17],[-1.14,-1.14,40.17]],0xff3012)
  beacons(tank.root,tanks.map((t,i)=>[tankX(i),3,t.barrel+2.56+platform]),0xff290a).multiplyScalar(2.2)

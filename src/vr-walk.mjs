@@ -238,6 +238,7 @@ export function walkOrder(v,e,az,ticks=1,fraction=0){
 // A thin partition can be closer than the lean limit. Sweep a small
 // binocular envelope from the body, leaving room for both eyes.
 function partition(w,e,x,y,d){
+ if(w.partition)return d<.09?Infinity:w.partition(e,x,y,d)
  if(!w.buildings.length||d<.09)return Infinity
  const floor=w.buildings.find(p=>p.kind==='floor'&&p.level&&Math.abs(p.z-e.z)<.02&&
   Math.abs(e.x-p.x)<=1&&Math.abs(e.y-p.y)<=1)

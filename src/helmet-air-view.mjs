@@ -64,7 +64,12 @@ function filmMesh(shared){
    uniform sampler2D film;uniform vec3 toSun,sunlight,around;
    varying vec2 vAt;varying vec3 vRay,vOut;varying float vOpen;
    void main(){
-    float h=texture2D(film,vAt).r;
+    // The cells of the film are 4.5 degrees wide. A cubic spline through them
+    // keeps the edge of a small patch round, where straight lines show squares.
+    vec2 cells=vec2(${FILM.nu}.,${FILM.nv}.),q=vAt*cells-.5,f=fract(q),i=floor(q)+.5;
+    vec2 a=(1.-f)*(1.-f)*(1.-f)/6.,d=f*f*f/6.,g=a+(4.+3.*f*f*(f-2.))/6.,s=1.-g;
+    vec2 p=(i-a/g)/cells,r=(i+1.+d/s)/cells;
+    float h=mix(mix(texture2D(film,r).r,texture2D(film,vec2(p.x,r.y)).r,g.x),mix(texture2D(film,vec2(r.x,p.y)).r,texture2D(film,p).r,g.x),g.y);
     if(h<.001)discard;
     // Drops of water send nearly all light onwards, a little to the side
     // (Henyey-Greenstein, g = 0.9). Towards the Sun the film glares.

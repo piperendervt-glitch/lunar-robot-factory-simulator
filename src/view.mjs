@@ -2,6 +2,7 @@
 // puts the Sun, Earth and stars. The sky has no atmospheric glow.
 import * as T from 'three'
 import {futureView} from './future-view.mjs'
+import {seenUtc} from './future-date.mjs'
 import {powderLight} from './powder-light.mjs'
 import {groundRange} from './gestures.mjs'
 import {ascentCabin} from './resident-view.mjs'
@@ -2456,10 +2457,16 @@ export function view(canvas){
    do{yield}while(gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED)
   }finally{gl.deleteSync(fence)}
  }
- let future,pendingView
+ let future,pendingView,retired
  // Preparation can yield between model batches. An early entry drains
  // the same iterator, so the first rendered frame has the whole site.
  function excursion(incremental=false,preview,prime=false){
+  // Another date for the visitor. The view before it is drawn, in the dark,
+  // until the new one stands, and is then taken down.
+  if(future&&future.utc!==seenUtc()){
+   retired?.dispose();retired=future
+   future=pendingView=null
+  }
   if(future)return future
   pendingView??=futureView({renderer,hardware,preview,prime,landscape,stars,detector,expose,viewport,
    detail(g){
@@ -2472,7 +2479,10 @@ export function view(canvas){
   }while(!future&&!incremental)
   return future
  }
- return {draw,primeFlight,prepareGraphics,excursion,rays:detector.rays.state,setAnimationLoop:remote.setAnimationLoop,startXR:remote.startXR,endXR:remote.endXR,
+ function retire(){
+  retired?.dispose();retired=null
+ }
+ return {draw,primeFlight,retire,prepareGraphics,excursion,rays:detector.rays.state,setAnimationLoop:remote.setAnimationLoop,startXR:remote.startXR,endXR:remote.endXR,
   get surfacePending(){return scanPending||!!tileLinks?.length},
   buildRay(x,y,yard){
    const frame=yard==null?base:decks.get(yard)
@@ -2481,7 +2491,7 @@ export function view(canvas){
    const line=ray.ray.clone().applyMatrix4(frame.matrixWorld.clone().invert())
    return z=>deckPoint(line.origin,line.direction,z)
   },
-  get xr(){return renderer.xr.isPresenting},
+  get xr(){return renderer.xr.isPresenting},get session(){return renderer.xr.getSession()},
   get xrSpace(){return renderer.xr.getReferenceSpace()},
   info:__QA__?renderer.info:null,...(__QA__?{manufacture(options){
    qaSpin=options.spin||0

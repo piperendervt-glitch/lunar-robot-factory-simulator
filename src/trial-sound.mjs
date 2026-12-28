@@ -1,0 +1,130 @@
+// What reaches the visitor's ears. Two roads lead there. Air carries the
+// machines of a room and is gone when the room is empty. The suit and the
+// seat carry the rest: a glove on a rail, a belt, the motors under the
+// saddle, the doors through the boots. The guide speaks on the radio.
+import {captions} from './trial-script.mjs'
+import {vibrate} from './trial-touch.mjs'
+
+const files=typeof __TRIAL_AUDIO__==='undefined'?{}:__TRIAL_AUDIO__
+const loops=['lock','ride','home','control','works','dome']
+const clamp=v=>Math.max(0,Math.min(1,v))
+// Sound power at the ear falls with the density of the air it crosses. The
+// helmet passes mostly the low part, more so as the air thins.
+export const airGain=p=>p<=0?0:p**.8
+export const airCut=p=>180+7800*p**1.4
+export function trialSound(){
+ let ctx,air,filter,body,radio,on=false,line='',until=0,whole=1,gap=0,talk=null,queue=[],level=.65,inside=null
+ const ready=new Map(),live=new Map(),asked=new Set()
+ function get(id){
+  if(!ready.has(id)){
+   ready.set(id,null)
+   const file=files[id]
+   if(file)ctx.decodeAudioData(Uint8Array.from(atob(file),c=>c.charCodeAt(0)).buffer).then(b=>ready.set(id,b)).catch(()=>{})
+  }
+  return ready.get(id)
+ }
+ function start(volume){
+  const Context=globalThis.AudioContext
+  level=volume
+  if(!Context)return
+  if(!ctx){
+   ctx=new Context()
+   const out=ctx.createGain()
+   out.connect(ctx.destination)
+   filter=ctx.createBiquadFilter();filter.type='lowpass'
+   air=ctx.createGain();air.gain.value=0;filter.connect(air).connect(out)
+   body=ctx.createGain();body.connect(out)
+   radio=ctx.createGain();radio.connect(out)
+   for(const id of [...loops,'vent','fill','doors','grab','sit','belt','hatch','helmet-off','helmet-dock','helmet-on'])get(id)
+  }
+  ctx.resume?.()
+  on=true;line='';queue=[];until=gap=0;inside=null
+ }
+ function hush(){if(talk){talk.onended=null;try{talk.stop()}catch{}talk=null}}
+ function stop(){
+  on=false;queue=[];line='';hush()
+  for(const {source} of live.values())try{source.stop()}catch{}
+  live.clear()
+ }
+ function loop(id,want,to){
+  let v=live.get(id)
+  if(!v){
+   if(want<.002)return
+   const buffer=get(id)
+   if(!buffer)return
+   const source=ctx.createBufferSource(),gain=ctx.createGain()
+   source.buffer=buffer;source.loop=true;gain.gain.value=0
+   source.connect(gain).connect(to);source.start()
+   live.set(id,v={source,gain})
+  }
+  v.gain.gain.setTargetAtTime(want,ctx.currentTime,.08)
+ }
+ function once(id,to,gain=1){
+  const buffer=on&&get(id)
+  if(!buffer)return
+  const source=ctx.createBufferSource(),g=ctx.createGain()
+  source.buffer=buffer;g.gain.value=gain
+  source.connect(g).connect(to);source.start()
+ }
+ function say(id,language,now=false){
+  if(!on||!captions[id])return
+  if(now){queue=[];hush();line='';until=0}
+  if(asked.size>4)asked.clear()
+  queue.push([id,language])
+  get(language+'/'+id)
+ }
+ // Words start one at a time. Without a recording the text stays for as
+ // long as it takes to read.
+ function speak(dt){
+  gap-=dt
+  if(line&&(until-=dt)<=0){line='';gap=.5}
+  if(line||gap>0||!queue.length)return
+  const [id,language]=queue[0],name=language+'/'+id,buffer=get(name)
+  if(!buffer&&files[name]&&(queue.waited=(queue.waited||0)+dt)<2)return
+  queue.shift();queue.waited=0
+  line=id
+  until=buffer?buffer.duration+.3:2+captions[id][language==='ja'?1:0].length/(language==='ja'?7:14)
+  whole=until
+  if(!buffer)return
+  talk=ctx.createBufferSource();talk.buffer=buffer;talk.connect(radio);talk.start()
+ }
+ return {
+  start,stop,say,
+  get line(){return line},
+  // How far the words have come, 0 to 1.
+  get part(){return line?clamp(1-until/whole):0},
+  get context(){return ctx},
+  event(e){
+   if(!on||!ctx)return
+   if(e.type==='vent')once('vent',filter,1.15)
+   if(e.type==='doors')once('doors',body)
+   if(e.type==='grab'){once('grab',body);vibrate(.7,60)}
+   if(e.type==='sit')once('sit',body)
+   if(e.type==='belt'){once('sit',body,.9);setTimeout(()=>{once('belt',body);vibrate(.5,40)},900)}
+   if(e.type==='release'){once('belt',body,.8);setTimeout(()=>once('sit',body,.6),700)}
+   if(e.type==='hatch')once('hatch',e.air?filter:body)
+   if(e.type==='fill')once('fill',filter)
+   if(e.type.startsWith('helmet-')){once(e.type,body);vibrate(.5,40)}
+  },
+  // room: name of the loop that belongs to the place, pressure: 0 to 1.
+  // bare: the helmet is off, so the ears are in the room.
+  update({dt,frame,stage,volume,room,pressure,bare}){
+   if(!on)return
+   speak(dt)
+   if(!ctx)return
+   const t=ctx.currentTime
+   level=volume
+   radio.gain.setTargetAtTime(Math.min(1.2,level/.65),t,.05)
+   body.gain.setTargetAtTime(level/.65,t,.05)
+   const p=clamp(pressure)
+   air.gain.setTargetAtTime(airGain(p)*(bare?1.35:1)*level/.65,t,bare?.25:.06)
+   filter.frequency.setTargetAtTime(bare?20000:airCut(p),t,bare?.25:.06)
+   for(const id of loops)if(id!=='ride')loop(id,room===id&&p>0?1:0,filter)
+   // The pumps still reach the soles through the deck, very faintly.
+   const v=stage==='seat'?Math.min(1,Math.abs(frame.car.v||0)/4.2):0
+   loop('ride',v?.35+.65*v:0,body)
+   const s=live.get('ride')?.source
+   if(s)s.playbackRate.setTargetAtTime(.72+.38*v,t,.2)
+  }
+ }
+}

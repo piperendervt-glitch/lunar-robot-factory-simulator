@@ -579,6 +579,49 @@ function fittings(root,kit,cells){
   }
  })
 }
+// The way up to the oxygen plant: a lock for people, set in the closed
+// front of the third dock. Its square door is the one seen from inside.
+export const plantDoor={x:454,y:-2050,z:-203}
+function plantLock({x,y,z}){
+ const shell='a9a698',leaf='9a8f74',frame='c0bbab'
+ group([x,y,z],0,()=>{
+  // Jambs, head and a threshold round the leaf, 60 cm deep.
+  for(const s of both){
+   B(1.56*s,-.02,1.62,.42,.62,3.24,shell,.04)
+   B(1.20*s,-.24,1.42,.34,.24,2.84,frame,.03)
+   B(1.72*s,-.36,2.30,.05,.06,1.7,iron)
+   for(const l of [.28,1.36,2.44])B(1.60*s,-.36,l,.26,.08,.12,iron,.02)
+  }
+  B(0,-.02,3.10,3.54,.62,.42,shell,.04)
+  B(0,-.24,2.72,2.74,.24,.30,frame,.03)
+  B(0,-.12,1.30,2.12,.22,2.58,leaf,.08)
+  for(const l of [.5,1.28,2.06])B(0,-.27,l,1.86,.09,.10,leaf)
+  for(const s of both)for(const l of [.5,2.06])B(.96*s,-.30,l,.22,.10,.12,steel,.02)
+  // A port with a deep rim, and the wheel that draws the dogs.
+  group([0,-.24,1.67],0,()=>tilt([0,0,0],Math.PI/2,()=>{C(0,0,.02,.21,.06,iron,24);C(0,0,.055,.15,.012,'1b2529',24)}))
+  let last
+  for(let i=0;i<=20;i++){
+   const t=i*Math.PI/10,p=[.24*Math.cos(t),-.38,1.04+.24*Math.sin(t)]
+   if(last)R(last,p,.017,'9b451c',7)
+   last=p
+  }
+  for(let i=0;i<3;i++)R([0,-.38,1.04],[.24*Math.cos(2.094*i+.5),-.38,1.04+.24*Math.sin(2.094*i+.5)],.012,steel,6)
+  R([0,-.22,1.04],[0,-.40,1.04],.035,iron,10)
+  // Rails to hold while the lock is filled.
+  for(const s of both){
+   for(const l of [.82,1.62])R([1.32*s,-.34,l],[1.32*s,-.62,l],.022,iron,8)
+   R([1.32*s,-.62,.78],[1.32*s,-.62,1.66],.02,steel,10)
+  }
+  // Pressure plate, call box and the grating at the sill.
+  B(1.78,-.35,1.52,.20,.07,.30,iron,.02);B(1.78,-.39,1.56,.13,.02,.13,'1b2529')
+  B(-1.78,-.35,1.38,.18,.08,.26,'9b451c',.03)
+  B(0,-.80,.06,2.5,.98,.05,iron)
+  for(let i=0;i<9;i++)B(0,-.36-.11*i,.092,2.44,.045,.016,steel)
+  // The hooded board above. Its face is lit from within.
+  B(0,-.30,3.92,2.86,.16,.62,iron,.03)
+  B(0,-.44,4.26,2.94,.44,.045,iron)
+ })
+}
 function workshops(cells){
  for(const {q,x,y,z,h,kit:k,i,lights,panel,lift,available} of cells){
   if(q.tier!==1)continue
@@ -644,6 +687,7 @@ function serviceLighting(root,kit,cells,plan){
  const lit=cells.filter(a=>a.q.tier===1)
  const sculpt=solarBox(kit.mesh(()=>{
   workshops(lit)
+  plantLock(lit.find(c=>c.x===plantDoor.x)||plantDoor)
   for(const {x,y,z,d,lift,panel} of lit){
    if(!lift)continue
    B(x,y+d/2,z+.025,4.98,d,.04,'736e67')

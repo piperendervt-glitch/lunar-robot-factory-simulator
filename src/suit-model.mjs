@@ -69,7 +69,12 @@ function seatedKnee(fit){
  }
 }
 
-export function suitModel({fallen=false,far=false,visor=true,tape=tapes[0],driving=false,riding=false,person=1,firstPerson=false}={}){
+function cap(){
+ const g=new T.SphereGeometry(1,16,12).scale(.082,.10,.128).translate(0,-.092,-.004).toNonIndexed()
+ g.setAttribute('color',new T.BufferAttribute(new Float32Array(3*g.attributes.position.count).fill(.5),3))
+ return g
+}
+export function suitModel({fallen=false,far=false,visor=true,tape=tapes[0],driving=false,riding=false,person=1,firstPerson=false,head=false}={}){
  const seated=driving||riding
  const p=fallen?poses.kneel:seated?(driving?driver:passenger):poses.stand
  const parts=[],links=[]
@@ -96,6 +101,8 @@ export function suitModel({fallen=false,far=false,visor=true,tape=tapes[0],drivi
  const belt=new T.Vector3(roll?-.006249919:0,0,waist).applyMatrix4(upright())
  const body=link('hut',hip,belt.toArray(),upright().multiply(new T.Matrix4().makeRotationX(-p.lean*rad)),lining(hut(far,fallen)))
  link('helmet',body,[0,eyeY,eyeZ],level,helmetParts(far,visor))
+ // Under the helmet, for the shadow of a wearer who has taken it off.
+ if(head)link('head',body,[0,eyeY,eyeZ],level,[['cloth',cap()]])
  link('console',body,consoleMount.slice(),level,consoleParts(far,fallen))
  const door=link('hatch',body,hatchMount.slice(),[-1.5,0,0],hatch(far))
  link('plss',door,origin,level,backpack(far))

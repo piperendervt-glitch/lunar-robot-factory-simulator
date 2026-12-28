@@ -1,0 +1,221 @@
+{
+ "out": "logs/audio-trial/en",
+ "items": [
+  {
+   "id": "lock-start",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "Suit seals are good. We will let the air out now. As it thins, the noise around you will fade."
+  },
+  {
+   "id": "lock-open",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "The outer doors are open. Walk wherever you like. To board the car, take hold of the lit handrail."
+  },
+  {
+   "id": "ride-end",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "Here we are. You can get off and walk around, or go inside. Board again, and I will show you round the base."
+  },
+  {
+   "id": "tour-start",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "Then let me show you the base. It takes about twelve minutes. We stop once, at the landing pad."
+  },
+  {
+   "id": "tour-works",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "That large building is the assembly works. It is one hundred and eighty metres long, and it builds the next heavy machines from lunar iron."
+  },
+  {
+   "id": "tour-rail",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "We are crossing the railway. One battery train can carry a hundred and twenty tonnes."
+  },
+  {
+   "id": "tour-diggers",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "These are the excavators. To level this base, machines like them moved one point four million tonnes of soil from the high side to the low side."
+  },
+  {
+   "id": "tour-hall",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "On the right is the great hall. Its shell is three metres thick, made of lunar soil laid down and baked four layers at a time. The door stands open and there is no air inside: this is where machines are taken apart and repaired. You can walk straight in."
+  },
+  {
+   "id": "tour-domes",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "On the left are the glasshouses. The air inside is a little over half as dense as on Earth, and the low round shape holds that push. Leaves, vines, wheat, and fruit trees in the middle. Machines do most of the tending."
+  },
+  {
+   "id": "tour-terraces",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "On the slope to the right, garages, water and oxygen works and hangars stand on three terraces. The bank behind them carries the walls, and helps to keep out radiation."
+  },
+  {
+   "id": "tour-print",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "One of the homes is still being built. A baking head on an arm lays the soil twenty-five millimetres at a time, and bakes it ten centimetres at a time. The diamond pattern is the way the outer skin is stacked."
+  },
+  {
+   "id": "tour-driver",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "On the right is the mass driver. The track runs three point two kilometres to the north. It throws cargo off the Moon with electricity alone, and burns no propellant."
+  },
+  {
+   "id": "tour-homes",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "The round shells to the right are homes and covered greenhouses. Ninety-six people live here. Passages filled with air join the buildings, so nobody needs a spacesuit to go to work."
+  },
+  {
+   "id": "tour-tanks",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "On the left is the tank yard. Blue is water, grey is oxygen, orange is methane. The oxygen is left over when iron is taken out of the soil. The tanks stand well away from the homes and from the landing pad."
+  },
+  {
+   "id": "tour-pads",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "The landing pad is ahead on the right. The bank around it stops the stones and dust that an engine throws out flat along the ground."
+  },
+  {
+   "id": "tour-pad-end",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "This is the gate of the pad. Get off and have a look if you like. If you stay in your seat, we will drive back in a little while."
+  },
+  {
+   "id": "tour-lander",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "We are heading back. Each of those landers brings forty tonnes. We still get motors, batteries and electronics from Earth. Most of the heavy parts are made here."
+  },
+  {
+   "id": "tour-sun",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "There are six hundred and ten power towers. This close to the pole the Sun only circles low along the horizon, so the panels stand upright and turn to follow it."
+  },
+  {
+   "id": "tour-control",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "The control tower watches the pads and the roads. Most of the machines drive themselves. People step in when something looks wrong."
+  },
+  {
+   "id": "tour-people",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "You can go inside a home, the control room and the oxygen works. Look for the lit handrail beside the door."
+  },
+  {
+   "id": "tour-earth",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "From here the Earth never rises or sets the way the Sun does. It stays low in the same part of the sky, turning once a day, waxing and waning once a month."
+  },
+  {
+   "id": "tour-end",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "We are nearly back at the stop. It all began with one small lander. Thank you for riding with me."
+  },
+  {
+   "id": "tour-stop-end",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "We are back. Walk where you like. Board again for another round."
+  },
+  {
+   "id": "in-home",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "This is a home for eight people. Three metres of soil lie between you and the sky."
+  },
+  {
+   "id": "in-control",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "This is the control room. They watch over the landers, the roads and the power from here."
+  },
+  {
+   "id": "in-works",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "This is the oxygen works. Soil is melted and electricity is passed through it. Oxygen bubbles off, and metal sinks to the bottom."
+  },
+  {
+   "id": "in-dome",
+   "kind": "voice",
+   "voice": "s6FhDq97H7eRLQKp1m1u",
+   "model": "eleven_v4",
+   "language": "en",
+   "text": "This is the glasshouse. There is air in here, so you can hear the fans and the water."
+  }
+ ]
+}
