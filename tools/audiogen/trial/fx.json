@@ -104,6 +104,30 @@
    "loop": true,
    "influence": 0.5,
    "text": "Inside a greenhouse at night: gentle circulation fans, trickling irrigation water and slow drips, soft leaf rustle, constant level, no birds, no insects, no voices, no music"
+  },
+  {
+   "id": "helmet-off",
+   "kind": "sfx",
+   "seconds": 2.4,
+   "loop": false,
+   "influence": 0.6,
+   "text": "Metal locking ring of a helmet unlatches with a heavy click and a short ratchet, a small hiss of air escapes, then foam and fabric rustle as the hard helmet is lifted off the head, close, dry, no voices, no music"
+  },
+  {
+   "id": "helmet-dock",
+   "kind": "sfx",
+   "seconds": 2.0,
+   "loop": false,
+   "influence": 0.6,
+   "text": "Hollow plastic helmet knocks against a metal bracket and a firm spring latch clicks shut, immediately at the start, short, close, dry, no voices, no music"
+  },
+  {
+   "id": "helmet-on",
+   "kind": "sfx",
+   "seconds": 2.4,
+   "loop": false,
+   "influence": 0.6,
+   "text": "Hard hollow helmet slides down over the head with a soft muffled whoosh and foam rustle, then a metal locking ring turns with a short ratchet and snaps shut with a heavy click, close, dry, no voices, no music"
   }
  ]
 }

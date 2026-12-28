@@ -10,9 +10,11 @@ const {sin,cos,PI,hypot}=Math
 // 2 bamboo strips, 3 ribbed, 4 quilted, 5 woven, 6 fired courses.
 export const finishes=[]
 const byName=new Map()
-function add(name,rgb,rough,{metal=0,scan=0,grain=0,pitch=.6,glow=null,two=0,relief=1}={}){
+// beam: sunlight sent through an opening, {way, lux, spread}. spot: how far a
+// lamp's light is gathered forward, as a power of the cosine.
+function add(name,rgb,rough,{metal=0,scan=0,grain=0,pitch=.6,glow=null,two=0,relief=1,beam,spot}={}){
  const id=finishes.length
- finishes.push({name,rgb,rough,metal,scan,grain,pitch,glow,two,relief})
+ finishes.push({name,rgb,rough,metal,scan,grain,pitch,glow,two,relief,beam,spot})
  byName.set(name,'!'+(0x010000+id).toString(16).padStart(6,'0'))
 }
 export const M=new Proxy({},{get:(_,k)=>{const v=byName.get(k);if(!v)throw Error('finish '+String(k));return v}})
@@ -85,8 +87,8 @@ add('panelMoss',[.115,.155,.075],.6)
 add('panelRust',[.36,.125,.05],.6)
 add('panelOat',[.53,.475,.38],.6)
 add('laminate',[.46,.465,.46],.42,{})
-add('carpet',[.17,.19,.215],.95,{grain:5,pitch:.005})
-add('acoustic',[.42,.42,.42],.95,{grain:3,pitch:.03})
+add('carpet',[.085,.10,.128],.95,{grain:5,pitch:.005})
+add('acoustic',[.24,.235,.23],.95,{grain:3,pitch:.03})
 add('fire',[.42,.25,.15],.9,{scan:24,grain:6,pitch:.115})
 add('grating',[.17,.175,.18],.5,{metal:.8,grain:3,pitch:.034})
 add('floorWorks',[.21,.205,.195],.6,{scan:7,grain:1,pitch:1.2})
@@ -101,11 +103,11 @@ export function glow(rgb,cd,extra={}){
  }
  return lamps.get(key)
 }
-export const white={warm:[1.13,.985,.72],neutral:[1.04,.995,.90],day:[1,1,1],cool:[.94,1.01,1.08],amber:[1.35,.93,.38]}
+export const white={warm:[1.13,.985,.72],neutral:[1.04,.995,.90],day:[1,1,1],cool:[.94,1.01,1.08],amber:[1.35,.93,.38],dusk:[.62,1.0,1.9]}
 // Diffuser of a lit fitting, facing one way: '-z','+x',... Lumens in all.
-export function lamp(x,y,z,w,l,h,lm,tint='neutral',dir='-z'){
+export function lamp(x,y,z,w,l,h,lm,tint='neutral',dir='-z',extra){
  const a=dir[1]==='z'?w*l:dir[1]==='x'?l*h:w*h
- const g=glow(white[tint],lm/(PI*a)),s=dir[0]==='-'?-1:1,k=dir[1],u=w/2,v=l/2,t=h/2
+ const g=glow(white[tint],lm/(PI*a),extra),s=dir[0]==='-'?-1:1,k=dir[1],u=w/2,v=l/2,t=h/2
  const q=k==='z'?[[x-u,y-v*s,z+s*t],[x+u,y-v*s,z+s*t],[x+u,y+v*s,z+s*t],[x-u,y+v*s,z+s*t]]:
   k==='x'?[[x+s*u,y-v*s,z-t],[x+s*u,y+v*s,z-t],[x+s*u,y+v*s,z+t],[x+s*u,y-v*s,z+t]]:
   [[x+u*s,y+s*v,z-t],[x-u*s,y+s*v,z-t],[x-u*s,y+s*v,z+t],[x+u*s,y+s*v,z+t]]

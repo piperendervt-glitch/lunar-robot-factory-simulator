@@ -28,7 +28,7 @@ const adaptEV=`
 const develop=`
  uniform sampler2D card,bins,prior;
  uniform vec2 initial;
- uniform float elapsed,ceiling,bias;
+ uniform float elapsed,ceiling;
  uniform bool first;
  ${adaptEV}
  // Rank within the one-eighth stop interval. Match meterRank at ties.
@@ -73,7 +73,7 @@ const develop=`
   vec2 lux=${Math.PI*136000}*exp2(vec2(lo,hi)/8.-30.);
   film=printAim(film,lux.x,lux.y);
   float guard=log2(6.4)+30.-top/8.;
-  film=min(ceiling,min(film,max(film-.5,guard))+bias);
+  film=min(ceiling,min(film,max(film-.5,guard)));
   vec2 current=first?initial:adaptEV(texelFetch(prior,ivec2(0),0),elapsed);
   gl_FragColor=vec4(current,target,film);
  }`
@@ -111,12 +111,12 @@ export function tourMeter(renderer,card){
  points.frustumCulled=false
  const camera=new T.Camera(),clear=new T.Color()
  const u={card:shared,bins:{value:bins.texture},prior:{value:null},elapsed:{value:0},
-  first:{value:true},initial:{value:new T.Vector2()},ceiling:{value:0},bias:{value:0}}
+  first:{value:true},initial:{value:new T.Vector2()},ceiling:{value:0}}
  const reduce=new FullScreenQuad(new T.ShaderMaterial({
   uniforms:u,vertexShader:'void main(){gl_Position=vec4(position.xy,0.,1.);}',
   fragmentShader:develop,depthTest:false,depthWrite:false,toneMapped:false
  }))
- return function measure(ev,printEV,ceiling,elapsed,first,bias=0){
+ return function measure(ev,printEV,ceiling,elapsed,first){
   const alpha=renderer.getClearAlpha()
   renderer.getClearColor(clear)
   renderer.setRenderTarget(bins)
@@ -128,7 +128,6 @@ export function tourMeter(renderer,card){
   u.prior.value=prior.texture
   u.initial.value.set(ev,printEV)
   u.ceiling.value=ceiling
-  u.bias.value=bias
   u.first.value=first
   u.elapsed.value=elapsed
   renderer.setRenderTarget(out)

@@ -35,7 +35,7 @@ export function trialSound(){
    air=ctx.createGain();air.gain.value=0;filter.connect(air).connect(out)
    body=ctx.createGain();body.connect(out)
    radio=ctx.createGain();radio.connect(out)
-   for(const id of [...loops,'vent','fill','doors','grab','sit','belt','hatch'])get(id)
+   for(const id of [...loops,'vent','fill','doors','grab','sit','belt','hatch','helmet-off','helmet-dock','helmet-on'])get(id)
   }
   ctx.resume?.()
   on=true;line='';queue=[];until=gap=0;inside=null
@@ -104,9 +104,11 @@ export function trialSound(){
    if(e.type==='release'){once('belt',body,.8);setTimeout(()=>once('sit',body,.6),700)}
    if(e.type==='hatch')once('hatch',e.air?filter:body)
    if(e.type==='fill')once('fill',filter)
+   if(e.type.startsWith('helmet-')){once(e.type,body);vibrate(.5,40)}
   },
   // room: name of the loop that belongs to the place, pressure: 0 to 1.
-  update({dt,frame,stage,volume,room,pressure}){
+  // bare: the helmet is off, so the ears are in the room.
+  update({dt,frame,stage,volume,room,pressure,bare}){
    if(!on)return
    speak(dt)
    if(!ctx)return
@@ -115,8 +117,8 @@ export function trialSound(){
    radio.gain.setTargetAtTime(Math.min(1.2,level/.65),t,.05)
    body.gain.setTargetAtTime(level/.65,t,.05)
    const p=clamp(pressure)
-   air.gain.setTargetAtTime(airGain(p)*level/.65,t,.06)
-   filter.frequency.setTargetAtTime(airCut(p),t,.06)
+   air.gain.setTargetAtTime(airGain(p)*(bare?1.35:1)*level/.65,t,bare?.25:.06)
+   filter.frequency.setTargetAtTime(bare?20000:airCut(p),t,bare?.25:.06)
    for(const id of loops)if(id!=='ride')loop(id,room===id&&p>0?1:0,filter)
    // The pumps still reach the soles through the deck, very faintly.
    const v=stage==='seat'?Math.min(1,Math.abs(frame.car.v||0)/4.2):0

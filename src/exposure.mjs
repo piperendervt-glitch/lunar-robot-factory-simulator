@@ -64,6 +64,15 @@ export function printAim(dayEV,midLux,brightLux){
  const limited=-Math.log2(Math.hypot(2**-ev,reserve/512))
  return limited+(dayEV-limited)*t*t*(3-2*t)
 }
+// A lit room has its own key: the luminance in cd/m² that is printed as
+// middle grey. The view moves it only in part, so that a dark corner
+// stays darker than the table under its lamp.
+export function indoorTarget(bytes,key,share=.35){
+ let sum=0,n=0
+ for(let k=0;k<bytes.length;k+=4)if(bytes[k]>40){sum+=bytes[k];n++}
+ const seen=n?sum/n/8-30:Math.log2(key/136000)
+ return Math.log2(.18)-(share*seen+(1-share)*Math.log2(key/136000))
+}
 export function adapt(ev,target,dt,speed=1){
  const tau=target<ev?.16:2.6
  return target+(ev-target)*Math.exp(-dt*speed/tau)

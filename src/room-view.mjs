@@ -203,7 +203,8 @@ const fragment=`
   vec3 E,aim;
   if(vG.a>.5){E=vG.rgb;aim=vA*2.-1.;}
   else{E=texture2D(lightMap,vUV).rgb;aim=texture2D(aimMap,vUV).rgb*2.-1.;}
-  E=pow(E,vec3(2.6))*top;
+  // Between the samples of an edge a value can fall just below zero.
+  E=pow(max(E,vec3(0.)),vec3(2.6))*top;
   float k=min(1.,length(aim));vec3 L=aim/max(k,.001);
   // The wearer stands in the way of some of the light.
   float open=1.;
@@ -282,7 +283,7 @@ function glazing(panes,mirror){
     vec3 r=reflect(d,n),a=(mirrorHi-vP)/r,b=(mirrorLo-vP)/r,t=max(a,b);
     float F=.014+.8*pow(1.-abs(dot(n,d)),5.);
     // The strips sit behind louvres when seen from the side of the glass.
-    c+=F*min(vec3(${(700*LUX).toFixed(5)}),textureLod(mirror,vP+r*max(0.,min(t.x,min(t.y,t.z)))-mirrorAt,0.).rgb);
+    c+=F*min(vec3(${(700*LUX).toFixed(5)}),textureLod(mirror,vP+r*max(0.,min(t.x,min(t.y,t.z)))-mirrorAt,.8).rgb);
     gl_FragColor=vec4(c,1.);
    }`})
  return new T.Mesh(g,m)
@@ -318,7 +319,7 @@ export async function roomModel(name,renderer){
  // The glasshouse stands in the base itself, where the Sun comes in.
  const glassed=name==='dome'
  if(glassed)for(const [k,value] of Object.entries({sunNear:null,sunFar:null,sunNearAt:new T.Matrix4(),sunFarAt:new T.Matrix4(),sunDir:new T.Vector3(0,0,1),sunLux:new T.Color(0),sunFill:new T.Color(0),sunEdge:new T.Vector4()}))uniforms[k]={value}
- const defines={LAMPCAP:(900*gain).toFixed(1),FINER:room.panes?2:glassed?1:0,STOCKS:substrates.length,FLOOR:room.finishes.findIndex(f=>f.name==='floor'),...(glassed?{DAY:1}:{})}
+ const defines={LAMPCAP:Math.min(900*gain,16*room.key).toFixed(1),FINER:room.panes?2:glassed?1:0,STOCKS:substrates.length,FLOOR:room.finishes.findIndex(f=>f.name==='floor'),...(glassed?{DAY:1}:{})}
  const skin=side=>new T.ShaderMaterial({uniforms,vertexShader:vertex,fragmentShader:fragment,defines,side,toneMapped:false})
  const material=[skin(T.FrontSide)]
  if(room.solid<room.indices){
@@ -379,7 +380,7 @@ export function roomScene(model,host){
  const {renderer}=host()
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(60,1,.045,120),{room}=model
  scene.background=new T.Color(0)
- Object.assign(scene.userData,{lunarGround:true,solarSight:0,printBias:room.bias??.7})
+ Object.assign(scene.userData,{lunarGround:true,solarSight:0,room:{key:room.key,share:room.share}})
  camera.up.set(0,0,1)
  scene.add(model.root)
  const probe=new T.LightProbe(),key=new T.DirectionalLight(0xffffff,0);probe.intensity=1
@@ -440,7 +441,7 @@ export function roomScene(model,host){
   if(flat)b.forEach(v=>v.set(0,0,0,0))
   else{b[0].set(e.x,e.y,e.z+1.45,.24);b[1].set(e.x,e.y,e.z+1.0,.27);b[2].set(e.x,e.y,e.z+.55,.19);b[3].set(e.x,e.y,e.z+.16,.17)}
   model.update(frame.elapsed)
-  grip.material.color.copy(sleeve(frame.elapsed,900))
+  grip.material.color.copy(sleeve(frame.elapsed,Math.min(900,12*room.key)))
   if(!flat)helmet.update(w,u,camera,dt,{sun:down,sunlight:[0,0,0],around:[s[0],s[1],s[2]].map(v=>v*.28*LUX/SENSOR)})
   scene.userData.meterEntry=dt===0||first;first=false
   camera.userData.maxFilmGain=2048

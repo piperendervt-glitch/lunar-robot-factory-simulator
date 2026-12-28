@@ -536,3 +536,10 @@
 {"t":"2026-12-28T01:21:46.029Z","id":"in-works","kind":"voice","characters":44,"seconds":null,"status":200,"code":"","bytes":142985}
 {"t":"2026-12-28T01:21:47.401Z","id":"in-dome","kind":"voice","characters":85,"seconds":null,"status":200,"code":"","bytes":86978}
 {"t":"2026-12-28T01:21:48.009Z","id":"in-dome","kind":"voice","characters":29,"seconds":null,"status":200,"code":"","bytes":86978}
+{"t":"2026-12-28T06:50:34.300Z","id":"helmet-off","kind":"sfx","characters":216,"seconds":2.2,"status":200,"code":"","bytes":36405}
+{"t":"2026-12-28T06:50:35.399Z","id":"helmet-dock","kind":"sfx","characters":164,"seconds":1.4,"status":200,"code":"","bytes":23030}
+{"t":"2026-12-28T06:50:36.773Z","id":"helmet-on","kind":"sfx","characters":199,"seconds":2.2,"status":200,"code":"","bytes":36405}
+{"t":"2026-12-28T06:51:01.475Z","id":"dock-a","kind":"sfx","characters":154,"seconds":2,"status":200,"code":"","bytes":33061}
+{"t":"2026-12-28T06:51:02.579Z","id":"dock-b","kind":"sfx","characters":130,"seconds":2,"status":200,"code":"","bytes":33061}
+{"t":"2026-12-28T06:51:04.456Z","id":"on-a","kind":"sfx","characters":208,"seconds":2.4,"status":200,"code":"","bytes":39331}
+{"t":"2026-12-28T06:51:05.951Z","id":"off-a","kind":"sfx","characters":212,"seconds":2.4,"status":200,"code":"","bytes":39331}

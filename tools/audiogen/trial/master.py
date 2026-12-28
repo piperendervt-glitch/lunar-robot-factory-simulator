@@ -36,6 +36,9 @@ def shot(name,target,af=None,end=.15):
  y=fit(x,target,-4);save(y,O/(name+'.ogg'),4);return name,len(y)/SR,db(np.abs(y).max()),db(aw(y))
 body='lowpass=f=900,lowpass=f=1400'
 jobs=[lambda:loop('lock',-25),lambda:loop('ride',-34,'highpass=f=35,lowpass=f=700'),lambda:loop('home',-41),lambda:loop('control',-39),lambda:loop('works',-29),lambda:loop('dome',-37),
- lambda:shot('vent',-24,end=2.5),lambda:shot('fill',-26,end=.8),lambda:shot('doors',-33,'lowpass=f=420',.8),lambda:shot('grab',-31,body),lambda:shot('sit',-31,body),lambda:shot('belt',-31,'lowpass=f=1800'),lambda:shot('hatch',-27)]
+ lambda:shot('vent',-24,end=2.5),lambda:shot('fill',-26,end=.8),lambda:shot('doors',-33,'lowpass=f=420',.8),lambda:shot('grab',-31,body),lambda:shot('sit',-31,body),lambda:shot('belt',-31,'lowpass=f=1800'),lambda:shot('hatch',-27),
+ lambda:shot('helmet-off',-29),lambda:shot('helmet-dock',-31,'lowpass=f=5200'),lambda:shot('helmet-on',-29)]
+# Names on the command line master only those takes.
+if len(sys.argv)>1:jobs=[j for j in jobs if any("'"+n+"'" in repr(j.__code__.co_consts) for n in sys.argv[1:])]
 with ThreadPoolExecutor(6) as ex:
- for r in [*ex.map(voice,sorted((G/'ja').glob('*.mp3'))+sorted((G/'en').glob('*.mp3'))),*ex.map(lambda f:f(),jobs)]:print(*[round(v,1) if isinstance(v,float) else v for v in r])
+ for r in [*ex.map(voice,[] if len(sys.argv)>1 else sorted((G/'ja').glob('*.mp3'))+sorted((G/'en').glob('*.mp3'))),*ex.map(lambda f:f(),jobs)]:print(*[round(v,1) if isinstance(v,float) else v for v in r])

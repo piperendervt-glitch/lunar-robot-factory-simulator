@@ -8,8 +8,10 @@ import {trialGround} from './trial-ground.mjs'
 import {trialMovers} from './trial-movers.mjs'
 import {trialSound} from './trial-sound.mjs'
 import {captions} from './trial-script.mjs'
+import {passage} from './trial-pass.mjs'
 import {headsetPictures} from './vr-demo.mjs'
-import {walkOptions,walkGuide,vrOptions} from './vr-options.mjs'
+import {walkOptions,walkGuide,vrOptions,helmetOption} from './vr-options.mjs'
+import {fold} from './panel.mjs'
 import {preset} from './graphics.mjs'
 import {setSeen,seenUtc} from './future-date.mjs'
 import {dateBoard,dateCard,describe,drawSky,presets,shiftDate,fields,iso} from './trial-date.mjs'
@@ -54,6 +56,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    button('trial:flat',D('Walk on this screen','この画面で歩く'),'',!stage.excursion)+'</div>'+
    '<small id="trialPreparing" role="status">'+(stage.excursion?error:D('WebGL 2 is required.','WebGL 2 が必要です。'))+'</small>'+
    walkOptions({D,button})+
+   fold('trialAdvanced',D('Advanced','詳細設定'),helmetOption({D,button}))+
    '<small>'+D('Headset: left stick walks, right stick turns, left trigger walks faster. Screen: WASD, Shift to walk faster, drag to look, E to board and get off, T to choose the day, Esc to leave. Your saved mission is not touched.',
     'ヘッドセット：左スティックで歩く、右スティックで向きを変える、左トリガーで速く歩く。画面：WASD で歩く、Shift で速く、ドラッグで見回す、E で乗り降り、T で日付、Esc で終了。いままでの記録には触れません。')+'</small></div>']
  }
@@ -74,7 +77,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   change?.job?.return();change=null
   pass?.job?.return();inside?.scene.leave?.();pass=inside=null
   // The tour opens the same scene with the eye of the film.
-  if(view)view.scene.userData.printBias=0
+  if(view)view.scene.userData.room=null
   if(board)board.mesh.visible=false
   view?.display?.clear()
   warm?.return();warm=null
@@ -295,11 +298,10 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   rooms.set(name,s)
   return s
  }
- const hold=3.1
  function go(door){
   if(!door||pass)return false
   sound.event({type:'grab'})
-  pass={t:0,door,out:!!inside,job:inside?null:load(door.room)}
+  pass={t:0,cue:0,door,out:!!inside,way:passage(!!inside,inside?u.helmet.off:vrOptions.bare),job:inside?null:load(door.room)}
   return true
  }
  function arrive(scene){
@@ -311,9 +313,14 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   if(inside&&!greeted.has(door.room)){greeted.add(door.room);pass.line='in-'+door.room}
  }
  function passing(dt){
-  const was=pass.t
+  const was=pass.t,{hold,cues}=pass.way
   if(was<.4){pass.t=Math.min(.4,was+dt);if(pass.t<.4)return Math.min(1,pass.t/.36)
-   sound.event({type:'hatch'});sound.event({type:pass.out?'vent':'fill'})}
+  }
+  for(;cues[pass.cue]?.[0]<=pass.t-.4;pass.cue++){
+   const [,type,off]=cues[pass.cue]
+   sound.event({type})
+   if(off!==undefined)u.helmet.off=off
+  }
   if(pass.job&&!pass.scene){
    const until=performance.now()+(vr?6:20)
    try{do{const q=pass.job.next();if(q.done){pass.scene=q.value;break}}while(performance.now()<until)}
@@ -323,18 +330,23 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   const loaded=!pass.job||pass.scene
   if(!pass.moved){
    pass.t=Math.min(pass.t,.4+hold)
-   if(pass.t>=.4+hold-.4&&loaded){pass.moved=true;if(!pass.failed)arrive(pass.scene);sound.event({type:'hatch',air:!pass.out})}
+   if(pass.t>=.4+hold-.4&&loaded){pass.moved=true;if(!pass.failed)arrive(pass.scene);sound.event({type:'hatch',air:!pass.out});if(pass.failed)u.helmet.off=false}
    return 1
   }
   const f=1-(pass.t-.4-hold)/.62
-  if(f<=0){if(pass.line)sound.say(pass.line,japanese()?'ja':'en');pass=null;return 0}
+  if(f<=0){if(pass.line)sound.say(pass.line,japanese()?'ja':'en');pass=null;tellBare();return 0}
   return Math.min(1,f)
+ }
+ // Nobody sees their own back, so say once where the helmet went.
+ let told=false
+ function tellBare(){
+  if(told||!u.helmet.off)return
+  told=true;flash=[D('Helmet off. It hangs on the back of your pack.','ヘルメットを外し、背中のバックパックに付けました。'),time+5]
  }
  // Air round the helmet, 0 to 1.
  function air(){
   if(!pass)return inside?1:trial.frame.pressure
-  const f=Math.max(0,Math.min(1,(pass.t-.4)/(hold-.5)))
-  return pass.out?Math.max(0,1-f*1.15):f
+  return pass.way.air(pass.t-.4)
  }
  function use(){
   if(pass)return false
@@ -364,7 +376,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
    return
   }
   if(k==='inspect'){use();return}
-  if(k==='visor'){if(!use())u.helmet.visor=walk.e.visor=!walk.e.visor;return}
+  if(k==='visor'){if(!use()&&!u.helmet.off)u.helmet.visor=walk.e.visor=!walk.e.visor;return}
   if(k==='part'||k==='patch'){
    if(trial.stage==='foot'?(boardable()||doorway())&&held(k==='part'?'right':'left'):true)use()
    return
@@ -474,10 +486,10 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   }
   u.grips=!inside&&trial.stage==='foot'&&!trial.busy&&!f.moving
   if(pass)f.fade=passing(dt)
-  if(breath)v.breath=breath.tick(dt,{eva:walk.e,volume:volume()})
+  if(breath)v.breath=breath.tick(dt,{eva:walk.e,active:!v.off,volume:volume()})
   dayBoard(dt)
   say(choosing?'':prompt())
-  sound.update({dt,frame:f,stage:trial.stage,volume:volume(),room:pass?.door.room||inside?.door.room||'lock',pressure:air()})
+  sound.update({dt,frame:f,stage:trial.stage,volume:volume(),room:pass?.door.room||inside?.door.room||'lock',pressure:air(),bare:v.off})
   const line=sound.line
   subtitle(line?captions[line][japanese()?1:0]:'')
  }
@@ -502,7 +514,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   if(inside?.scene.draw)inside.scene.draw(u,dt)
   else{
    // Under the grow lamps the eye opens as it does in any lit room.
-   view.scene.userData.printBias=inside?.scene.room.bias||0
+   view.scene.userData.room=inside?.scene.light||null
    inside?.scene.update(u,time)
    view.draw(u,dt)
   }
@@ -515,7 +527,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   if(/^(Key[WASD]|Arrow|Shift)/.test(e.code))keys[e.code]=true
   else if((e.code==='KeyE'||e.code==='Space'||e.code==='Enter')&&!e.repeat)use()
   else if(e.code==='KeyT'&&!e.repeat)openDay()
-  else if(e.code==='KeyV'&&!e.repeat)u.helmet.visor=walk.e.visor=!walk.e.visor
+  else if(e.code==='KeyV'&&!e.repeat&&!u.helmet.off)u.helmet.visor=walk.e.visor=!walk.e.visor
   else return
   e.preventDefault()
  }

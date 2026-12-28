@@ -102,7 +102,7 @@ function bed(x0,x1,y,kind,label){
  const up=min(roof(hypot(max(abs(x0),abs(x1)),abs(y)))-.35,kind==='tomato'?2.86:2.42),n=L>5?2:1
  for(let i=0;i<n;i++){
   const a=x0+.15+(L-.3)*i/n+.05,b=x0+.15+(L-.3)*(i+1)/n-.05,c=(a+b)/2
-  B(c,y,up+.035,b-a,.12,.05,M.enamelGrey,.012,.01);lamp(c,y,up+.006,b-a-.06,.075,.004,(b-a)*2300,'neutral')
+  B(c,y,up+.035,b-a,.12,.05,M.enamelGrey,.012,.01);lamp(c,y,up+.006,b-a-.06,.075,.004,(b-a)*2300,'neutral','-z',{spot:3})
   for(const x of [a+.25,b-.25]){const t=roof(hypot(x,y))-.05;R([x,y,up+.06],[x,y,t],.004,M.steelDark,6)}
  }
 }
@@ -137,7 +137,7 @@ function beds(){
  }
  // A ring of short bars over these beds, hung from the lowest ribs.
  for(let i=0;i<20;i++){const a=(i+.5)*TAU/20;if(abs(a-1.5*PI)<.3)continue
-  group([12.72*cos(a),12.72*sin(a),0],a,()=>{B(0,0,1.35,.12,2.6,.05,M.enamelGrey,.012,.01);lamp(0,0,1.32,.075,2.5,.004,5200,'neutral');for(const s of both)R([0,s*1.1,1.37],[-.1,s*1.1,roof(12.72)-.02],.004,M.steelDark,6)})}
+  group([12.72*cos(a),12.72*sin(a),0],a,()=>{B(0,0,1.35,.12,2.6,.05,M.enamelGrey,.012,.01);lamp(0,0,1.32,.075,2.5,.004,5200,'neutral','-z',{spot:2});for(const s of both)R([0,s*1.1,1.37],[-.1,s*1.1,roof(12.72)-.02],.004,M.steelDark,6)})}
  const way=.075;for(let i=0;i<4;i++){const a=i*PI/2+way,b=(i+1)*PI/2-way;if(i<2)arc(a,b);else arc(i===2?a:a+.16,i===2?b-.16:b)}
 }
 function heart(){
@@ -158,7 +158,7 @@ function heart(){
  for(let i=0;i<34;i++){const a=i*2.4,r=.35+.6*sqrt(rnd());for(let j=0;j<6;j++)frond([r*cos(a),r*sin(a),.43],a+j*1.05,rnd(.5,1.1),rnd(.12,.2),.03,M[i%3?'blade':'bladeLight'],.5)}
  mug(1.46,.35,.44,'glazeBlue',1)
  // Four round lamps on the ribs light the clearing.
- for(let i=0;i<4;i++){const a=i*PI/2+PI/4,x=1.9*cos(a),y=1.9*sin(a),t=roof(1.9);R([x,y,3.78],[x,y,t-.05],.006,M.steelDark,6);  group([x,y,0],0,()=>{lathe([[3.70,.20],[3.725,.205],[3.80,.09],[3.85,.03]],M.enamelGrey,32);lathe([[3.85,.02],[3.80,.08],[3.725,.195],[3.70,.20]].reverse().map(p=>p),M.whiteSoft,32)});lamp(x,y,3.722,.26,.26,.004,5200,'warm')}
+ for(let i=0;i<4;i++){const a=i*PI/2+PI/4,x=1.9*cos(a),y=1.9*sin(a),t=roof(1.9);R([x,y,3.78],[x,y,t-.05],.006,M.steelDark,6);  group([x,y,0],0,()=>{lathe([[3.70,.20],[3.725,.205],[3.80,.09],[3.85,.03]],M.enamelGrey,32);lathe([[3.85,.02],[3.80,.08],[3.725,.195],[3.70,.20]].reverse().map(p=>p),M.whiteSoft,32)});lamp(x,y,3.722,.26,.26,.004,5200,'warm','-z',{spot:3})}
 }
 function yard(){
  // Water by the door on one side, the potting bench on the other.
@@ -198,6 +198,6 @@ export const room={
  build(){shell();lock();beds();heart();yard()},
  bounds:[[-14.4,-14.4,0],[14.4,14.4,7.1]],probes:[1.7,1.7,1.4],texel:.03,
  levels:[{z:0}],
- data:{door:{x:0,y:Y0+1.15,yaw:PI/2},grip:[.98,Y0+.29,1.2],grit:.25,bias:2.7,air:56,gain:8,
+ data:{key:200,share:.55,door:{x:0,y:Y0+1.15,yaw:PI/2},grip:[.98,Y0+.29,1.2],grit:.25,air:56,gain:8,
   envs:[{at:[0,-4.6,2.0],box:[[-11.5,-11.9,0],[11.5,11.5,5.2]]}]}
 }

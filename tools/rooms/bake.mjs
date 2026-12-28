@@ -9,8 +9,8 @@ import {performance} from 'node:perf_hooks'
 import {buildTree,tracer} from './trace.mjs'
 import {stock,finishes,pictures,finishOf} from './kit.mjs'
 
-const name=process.argv[2],draft=process.argv[3]==='draft',W=2048
-const {room}=await import('./'+name+'.mjs')
+const name=process.argv[2],draft=process.argv[3]==='draft'
+const {room}=await import('./'+name+'.mjs'),W=draft?2048:room.map||2048
 const t0=performance.now(),tick=m=>console.log(((performance.now()-t0)/1000).toFixed(1)+' s',m)
 const shared=(T,n)=>new T(new SharedArrayBuffer(n*T.BYTES_PER_ELEMENT))
 const {hypot,floor,ceil,max,min,abs,PI}=Math
@@ -93,7 +93,7 @@ for(const all of charts.values()){
 // Skyline packing with one size for all, reduced until everything fits.
 let scale=(room.texel||.022)*(draft?1.7:1),placed
 for(;;scale*=1.06){
- for(const c of list){const d=scale*(c.a>12?1.9:c.a>2?1.35:1);c.d=d;c.pw=max(2,ceil(c.w/d)+1)+2;c.ph=max(2,ceil(c.h/d)+1)+2;c.turn=c.ph>c.pw;if(c.turn)[c.pw,c.ph]=[c.ph,c.pw]}
+ for(const c of list){const d=scale*(c.a>12?room.coarse||1.9:c.a>2?1.35:1);c.d=d;c.pw=max(2,ceil(c.w/d)+1)+2;c.ph=max(2,ceil(c.h/d)+1)+2;c.turn=c.ph>c.pw;if(c.turn)[c.pw,c.ph]=[c.ph,c.pw]}
  if(list.some(c=>c.pw>W))continue
  const order=[...list].sort((a,b)=>b.ph-a.ph||b.pw-a.pw)
  let sky=[[0,0,W]];placed=true
@@ -164,7 +164,7 @@ tick(texels+' texels, '+(count-texels)+' corners')
 const albedo=new Float32Array(3*finishes.length),glow=new Float32Array(3*finishes.length)
 finishes.forEach((f,i)=>f.rgb.forEach((v,k)=>{albedo[3*i+k]=f.metal>.5?v*.8:v;glow[3*i+k]=f.glow?f.glow[k]:0}))
 // Lamps: pairs of glowing triangles as rectangles, larger than 1 cm².
-const lampList=[],lampRGB=[];let flux=0
+const lampList=[],lampRGB=[],lampSpot=[];let flux=0
 for(let t=0;t<n;t++)if(glowing[mat[t]]&&!unseen[t]){
  const pair=t+1<n&&mat[t+1]===mat[t]&&find(t)===find(t+1)&&abs(area[t]-area[t+1])<1e-5+area[t]*.01
  const o=9*t,p=[0,1,2].map(k=>[P[o+3*k],P[o+3*k+1],P[o+3*k+2]]),f=finishes[mat[t]].glow
@@ -175,12 +175,14 @@ for(let t=0;t<n;t++)if(glowing[mat[t]]&&!unseen[t]){
  const a=pair?area[t]+area[t+1]:area[t]
  if(pair)t++
  if(a<1e-4)continue
- lampList.push(...c,...u,...v,FN[3*t],FN[3*t+1],FN[3*t+2],a,hypot(...u)+hypot(...v),f[1],max(f[0],f[2]));lampRGB.push(...f);flux+=PI*a*f[1]
+ // Gathered light is brighter ahead for the same lumens.
+ const spot=finishes[mat[t]].spot||0,k=1+spot/2
+ lampList.push(...c,...u,...v,FN[3*t],FN[3*t+1],FN[3*t+2],a,hypot(...u)+hypot(...v),k*f[1],k*max(f[0],f[2]));lampRGB.push(...f.map(v=>v*k));lampSpot.push(spot);flux+=PI*a*f[1]
 }
 // Displays shine as well, with their mean brightness.
 for(const q of pictures)if(q.cd){
  const c=Math.cos(q.yaw),s=Math.sin(q.yaw),a=Math.cos(q.tilt),b=Math.sin(q.tilt),nx=[s*a,-c*a,b],f=q.tint.map(v=>v*q.cd*q.mean)
- lampList.push(q.x+nx[0]*.004,q.y+nx[1]*.004,q.z+nx[2]*.004,c*q.w/2,s*q.w/2,0,-s*b*q.h/2,c*b*q.h/2,a*q.h/2,...nx,q.w*q.h,(q.w+q.h)/2,f[1],max(f[0],f[2]));lampRGB.push(...f)
+ lampList.push(q.x+nx[0]*.004,q.y+nx[1]*.004,q.z+nx[2]*.004,c*q.w/2,s*q.w/2,0,-s*b*q.h/2,c*b*q.h/2,a*q.h/2,...nx,q.w*q.h,(q.w+q.h)/2,f[1],max(f[0],f[2]));lampRGB.push(...f);lampSpot.push(0)
 }
 tick(lampList.length/16+' lamps, '+Math.round(flux)+' lm')
 // Light where somebody may stand, for the suit and other moving things.
@@ -191,7 +193,7 @@ const np=probes.length/3
 const E=shared(Float32Array,3*count),direct=shared(Float32Array,3*count),next=shared(Float32Array,3*count),aim=shared(Float32Array,3*count),hidden=shared(Uint8Array,count)
 const counter=new Int32Array(new SharedArrayBuffer(256)),sh=shared(Float32Array,12*np),shBad=shared(Uint8Array,np)
 const twin=shared(Uint8Array,count);for(const i of twins)twin[i]=1
-const data={room:name,P,S,N,count,mat,twin,leafy,albedo,glow,lamps:new Float32Array(lampList),lampRGB:new Float32Array(lampRGB),E,direct,next,aim,hidden,uv,mode,vid,texel,W,counter,
+const data={room:name,P,S,N,count,mat,twin,leafy,albedo,glow,lamps:new Float32Array(lampList),lampRGB:new Float32Array(lampRGB),lampSpot:new Float32Array(lampSpot),beams:finishes.map(f=>f.beam||null),E,direct,next,aim,hidden,uv,mode,vid,texel,W,counter,
  probes:new Float32Array(probes),sh,shBad,sizes:{probes:np},...tree}
 const crew=Array.from({length:12},()=>new Worker(new URL('./trace.mjs',import.meta.url),{workerData:data}))
 let serial=0

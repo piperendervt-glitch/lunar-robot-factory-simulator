@@ -27,7 +27,7 @@ function shell(){
  for(let i=0;i<12;i++)B(-X+1+2*i,0,H+.03,1.96,14,.1,M.enamelGrey,.02,.01)
  for(const s of both){B(0,s*5.86,6.98,23.6,.24,.22,M.steelDark,.01);B(0,s*5.86,7.12,23.6,.07,.09,M.steel,.01)}
  // Roof lamps between the frames, and wall lamps under the walkway.
- for(let i=0;i<5;i++)for(const y of [-4.1,0,4.1]){const x=-X+2.68+4.66*i;B(x,y,H-.42,1.5,.42,.16,M.charcoal,.03,.02);lamp(x,y,H-.505,1.36,.32,.01,10500,'neutral')}
+ for(let i=0;i<5;i++)for(const y of [-4.1,0,4.1]){const x=-X+2.68+4.66*i;B(x,y,H-.42,1.5,.42,.16,M.charcoal,.03,.02);lamp(x,y,H-.505,1.36,.32,.01,y<0?7600:6200,'neutral','-z',{spot:5})}
 }
 const cells=[[-7.4,2.3],[-2.6,2.3],[2.2,2.3],[7.0,2.3]]
 function cell(i){
@@ -82,7 +82,7 @@ function walkway(){
  for(let i=0;i<n;i++)B(x,y-w/2-run*(n-i-.5),z*(i+1)/n-.03,1.1,run+.03,.05,M.grating,.004)
  const f=y-w/2-run*n
  for(const s of both){const u=x+s*.6
-  loft([-.03,.03].map(d=>[[u+d,f-.02,0],[u+d,f+.3,0],[u+d,y-w/2,z-.3],[u+d,y-w/2,z-.02],[u+d,f-.02,.14]]).map(r=>r.reverse()),M.charcoal)
+  loft([-.03,.03].map(d=>[[u+d,f-.02,0],[u+d,f+.3,0],[u+d,y-w/2,z-.3],[u+d,y-w/2,z-.02],[u+d,f-.02,.14]]),M.charcoal)
   for(const h of [.55,1.05])R([u,f+.05,h],[u,y-w/2,z+h],.021,M.yellow,12)
   for(let i=0;i<=4;i++){const t=i/4,v=f+.05+(y-w/2-f-.05)*t;R([u,v,z*t],[u,v,z*t+1.05],.02,M.yellow,10)}}
 }
@@ -145,8 +145,8 @@ function door(){
 export const room={
  build(){shell();cells.forEach((_,i)=>cell(i));bars();walkway();casting();crane();desk();door()},
  bounds:[[-X,Y0,0],[X,Y1,H]],probes:[1.6,1.4,1.5],texel:.03,
- levels:[{z:0},{z:2.1,high:.12}],
- data:{door:{x:0,y:Y0+1.15,yaw:PI/2},grip:[1.22,Y0+.35,1.2],grit:.9,bias:.8,air:56,
+ levels:[{z:0},{z:2.1,high:.12}],map:4096,coarse:1.4,
+ data:{key:20,door:{x:0,y:Y0+1.15,yaw:PI/2},grip:[1.22,Y0+.35,1.2],grit:.9,air:56,
   ramp:{x0:9.45,x1:10.55,y0:-.95-.65-12*.29,y1:-.95-.65,z0:0,z1:2.1},
   envs:[{at:[0,-3.4,2.4],box:[[-X,Y0,0],[X,Y1,H]]}]}
 }

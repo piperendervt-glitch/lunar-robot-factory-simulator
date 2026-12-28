@@ -88,7 +88,7 @@ if(!isMainThread&&workerData?.room){
   if(i<0){out[0]=out[1]=out[2]=0;return}
   for(let k=0;k<3;k++)out[k]=E[3*i+k]
  }
- const tmp=[0,0,0]
+ const tmp=[0,0,0],beams=d.beams.map((b,i)=>b?i:-1).filter(i=>i>=0)
  function lampLight(i){
   const o=3*i
   let r=0,g=0,b=0,ax=0,ay=0,az=0
@@ -114,11 +114,30 @@ if(!isMainThread&&workerData?.room){
     const cs=dx*nx+dy*ny+dz*nz,cl=-(dx*lx+dy*ly+dz*lz)
     if(cs<=0||cl<=0)continue
     if(shoot(x,y,z,dx,dy,dz,R-.004,true))continue
-    const f=boost*cs*cl*area/(max(r2,1e-4)*k*k),q=d.lampRGB,c3=3*(l/16)
+    const gather=d.lampSpot[l/16],f=boost*cs*(gather?cl**(1+gather):cl)*area/(max(r2,1e-4)*k*k),q=d.lampRGB,c3=3*(l/16)
     r+=f*q[c3];g+=f*q[c3+1];b+=f*q[c3+2]
     const w=f*q[c3+1]
     ax+=w*dx;ay+=w*dy;az+=w*dz
    }
+  }
+  // Sunlight through an opening. Four rays tell shade from light, the rest
+  // are only asked where these differ.
+  for(const m of beams){
+   const B=d.beams[m],[wx,wy,wz]=B.way,cs=-(wx*nx+wy*ny+wz*nz)
+   if(cs<=0)continue
+   const s=wz>=0?1:-1,q=-1/(s+wz),e=wx*wy*q,j0=rand(),j1=rand()
+   let seen=0,n=0
+   for(const [from,to] of [[0,5],[5,37]]){
+    if(from&&(seen===0||seen===n))break
+    for(let k=from;k<to;k++){
+     const r=B.spread*sqrt((k*gold+j0)%1),a=TAU*((k*sil+j1)%1),c=r*cos(a),h=r*sin(a)
+     const X=-wx+c*(1+s*wx*wx*q)+h*e,Y=-wy+c*s*e+h*(s+wy*wy*q),Z=-wz-c*s*wx-h*wy,l=sqrt(X*X+Y*Y+Z*Z)
+     n++;if(shoot(x,y,z,X/l,Y/l,Z/l,1e3,false)&&mat[hit.i]===m&&!hit.back)seen++
+    }
+   }
+   if(!seen)continue
+   const f=B.lux*cs*seen/n
+   r+=f*B.rgb[0];g+=f*B.rgb[1];b+=f*B.rgb[2];ax-=f*B.rgb[1]*wx;ay-=f*B.rgb[1]*wy;az-=f*B.rgb[1]*wz
   }
   }
   direct[o]=r;direct[o+1]=g;direct[o+2]=b;aim[o]=ax;aim[o+1]=ay;aim[o+2]=az

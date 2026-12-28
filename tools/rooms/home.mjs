@@ -106,15 +106,15 @@ function gallery(){
   for(let i=0;i<8;i++){
    const y=-10.19+i*2.42
    B(s*3.35,y,deck-T-.045,.11,1.34,.05,M.charcoal,.01)
-   lamp(s*3.35,y,deck-T-.074,.07,1.25,.012,i<1?1500:2500,i>1&&i<5?'warm':'neutral')
+   lamp(s*3.35,y,deck-T-.074,.07,1.25,.012,i<1?700:800,'warm')
   }
  }
  B(0,10,z,10,4,T-.03,M.enamel);B(0,10,deck-.012,10,4,.024,M.bamboo)
  B(0,8.02,z-.02,3.8,.09,T+.06,M.charcoal,.012,.01)
  B(0,-12.8,z,10,2.4,T-.03,M.enamel);B(0,-12.8,deck-.012,10,2.4,.024,M.bamboo)
  B(0,-11.58,z-.02,3.8,.09,T+.06,M.charcoal,.012,.01)
- for(const x of [-2.6,0,2.6]){B(x,-12.6,deck-T-.045,1.3,.11,.05,M.charcoal,.01);lamp(x,-12.6,deck-T-.074,1.2,.07,.012,2100,'neutral')}
- for(const x of [-3.4,3.4]){B(x,10,deck-T-.045,1.3,.11,.05,M.charcoal,.01);lamp(x,10,deck-T-.074,1.2,.07,.012,2100,'neutral')}
+ for(const x of [-2.6,0,2.6]){B(x,-12.6,deck-T-.045,1.3,.11,.05,M.charcoal,.01);lamp(x,-12.6,deck-T-.074,1.2,.07,.012,900,'neutral')}
+ for(const x of [-3.4,3.4]){B(x,10,deck-T-.045,1.3,.11,.05,M.charcoal,.01);lamp(x,10,deck-T-.074,1.2,.07,.012,900,'neutral')}
  // Balustrade: posts, a bamboo rail, stretched wires.
  function guard(a,b){
   const L=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.ceil(L/1.25),at=t=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]
@@ -134,7 +134,7 @@ function stairs(){
  }
  for(const s of both){
   const u=x+s*(w/2+.03),a=[y0-.05,-.02],b=[y0+run*n,deck-.0]
-  loft([[-.025],[.025]].map(([d])=>[[u+d,a[0]-.02,0],[u+d,a[0]+.32,0],[u+d,b[0],b[1]-.33],[u+d,b[0],b[1]-.02],[u+d,a[0]+.05,.26]]).map(r=>r.reverse()),M.charcoal)
+  loft([[-.025],[.025]].map(([d])=>[[u+d,a[0]-.02,0],[u+d,a[0]+.32,0],[u+d,b[0],b[1]-.33],[u+d,b[0],b[1]-.02],[u+d,a[0]+.05,.26]]),M.charcoal)
   const top=[[u,y0+.1,1.0],[u,y0+run*n-.05,deck+1.0]]
   for(let i=0;i<=5;i++){const t=i/5,y=top[0][1]+(top[1][1]-top[0][1])*t,z=top[0][2]+(top[1][2]-top[0][2])*t;B(u,y,z-.5,.03,.03,1.0,M.charcoal,.005)}
   for(let k=1;k<6;k++)R([u,top[0][1],top[0][2]-k*.16],[u,top[1][1],top[1][2]-k*.16],.006,M.steel,8)
@@ -180,12 +180,30 @@ function cabins(){
  // Lids of the cabins store soft bags.
  for(const s of both)for(let i=0;i<9;i++)cushion(s*(3.55+rnd(.35)),-10.4+i*1.2,deck+2.34+.17,.62,.8,.34,M[['oat','navy','sand','moss'][i%4]],.09,.05,6)
 }
+// Mirrors on the roof follow the Sun and send its light down the well, a
+// little towards the hatch. Each panel throws one patch past the galleries.
+const slant=[.14,-.42,-1],far=Math.hypot(...slant)
+const sunbeam={way:slant.map(v=>v/far),lux:3800,spread:.006,rgb:[1.03,1,.93]}
+// A small fitting that gathers its light on what is below it.
+function spot(x,y,lm,tint='warm',z=deck-.2){
+ C(x,y,z-.02,.062,.05,M.charcoal,20,.006);lamp(x,y,z-.047,.085,.085,.003,lm,tint,'-z',{spot:7})
+}
+function spots(){
+ // Along the shelves above the seat, the worktop and the boards behind.
+ for(const y of [-8.05,-7.1,-6.15,-5.2])spot(4.42,y,1500)
+ for(const y of [-7.6,-5.6])spot(3.2,y,1300)
+ for(const y of [-9.0,-7.7,-6.4,-5.1])spot(-3.95,y,1300)
+ for(const y of [1.4,2.6,3.8])spot(-4.3,y,1200,'neutral')
+ for(const y of [-1.2,.6,6.4])spot(4.45,y,1000)
+ for(const y of [-1.6,6.4])spot(-4.45,y,1000)
+ for(const x of [-3.55,3.55])spot(x,7.35,1300,'neutral')
+}
 function sky(){
  // A panel of daylight over the well, with rounded ends and a white reveal.
  for(let i=0;i<8;i++){
   const y=-10.1+i*2.42
   B(0,y,8.36,2.36,2.32,.1,M.enamel,.03,.01)
-  lamp(0,y,8.3,2.12,2.08,.012,21000,'day')
+  lamp(0,y,8.3,2.12,2.08,.012,6500,'day','-z',{beam:sunbeam})
   for(const s of both){B(s*1.12,y,8.29,.05,2.2,.05,M.enamel,.008);R([s*1.0,y,8.4],[s*1.0,y,9.85],.008,M.steel,8)}
  }
  // Air trunk and cables above the cabins.
@@ -372,9 +390,9 @@ function signs(){
 }
 export {chair}
 export const room={
- build(){shell();hatch();lobby();gallery();stairs();cabins();sky();dining();kitchen();lounge();garden();rear();signs()},
+ build(){shell();hatch();lobby();gallery();stairs();cabins();sky();spots();dining();kitchen();lounge();garden();rear();signs()},
  bounds:[[-5,Y0,0],[5,Y1,6.4]],probes:[1.25,1.3,1.05],texel:.024,
- levels:[{z:0},{z:deck,high:.12}],
- data:{door:{x:0,y:Y0+1.0,yaw:PI/2},grip:[1.62,Y0+.3,1.2],ramp:{x0:.6,x1:1.7,y0:2.35,y1:7.95,z0:0,z1:deck},
+ levels:[{z:0},{z:deck,high:.12}],map:4096,coarse:1.4,
+ data:{key:26,door:{x:0,y:Y0+1.0,yaw:PI/2},grip:[1.62,Y0+.3,1.2],ramp:{x0:.6,x1:1.7,y0:2.35,y1:7.95,z0:0,z1:deck},
   envs:[{at:[0,-7.2,1.75],box:[[-5,-14,0],[5,8,8.3]]}],air:56}
 }

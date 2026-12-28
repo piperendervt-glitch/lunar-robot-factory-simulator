@@ -10,7 +10,7 @@ function shell(){
  for(let i=0;i<14;i++)B(-7.8+1.2*i,K-.03,H/2,1.18,.06,H,M.enamel,.01,.008)
  for(let i=0;i<13;i++)for(const v of both)C(-7.2+1.2*i+v*.52,K-.066,2.2,.01,.008,M.steel,8)
  B(0,K-.08,.05,2*W,.05,.1,M.black)
- for(const s of both)for(let i=0;i<5;i++)B(s*(W-.03),-.35+1.42*i,H/2,.06,1.4,H,M.enamel,.01,.008)
+ for(const s of both)for(let i=0;i<5;i++)B(s*(W-.03),-.35+1.42*i,H/2,.06,1.4,H,s>0&&i?M.bamboo:M.enamel,.01,.008)
  // Below the windows: a deep sill with the air outlets in it.
  B(0,F+.16,sill/2,2*W,.32,sill,M.enamelGrey,.015,.01);B(0,F+.17,sill+.012,2*W,.38,.03,M.enamel,.012,.01)
  for(let i=0;i<10;i++)for(let k=0;k<4;k++)B(-6.9+1.533*i,F+.09+k*.045,sill+.029,1.1,.014,.006,M.black)
@@ -35,10 +35,15 @@ function shell(){
   for(const x of [-5.4,-1.8,1.8,5.4])for(const v of both)R([x,y+v*.5,3.13],[x,y+v*.5,H],.005,M.steel,8)
   // Light goes up to the ceiling's raft and falls softly on the desks.
   for(const v of both){B(0,y+v*.79,3.15,12.5,.05,.05,M.charcoal,.01);}
-  for(const v of both){B(0,y+v*.42,3.064,11.9,.10,.012,M.charcoal);for(let i=0;i<4;i++)lamp(-4.45+2.967*i,y+v*.42,3.055,2.9,.06,.004,2100,'neutral');for(let i=0;i<4;i++)lamp(-4.45+2.967*i,y+v*.30,3.14,2.9,.06,.004,1500,'neutral','+z')}
+  for(const v of both){B(0,y+v*.42,3.064,11.9,.10,.012,M.charcoal);for(let i=0;i<4;i++)lamp(-4.45+2.967*i,y+v*.42,3.055,2.9,.06,.004,190,'neutral');for(let i=0;i<4;i++)lamp(-4.45+2.967*i,y+v*.30,3.14,2.9,.06,.004,130,'warm','+z')}
  }
- for(let i=0;i<9;i++){const x=-7+1.75*i;C(x,3.2,H-.012,.10,.03,M.charcoal,24);lamp(x,3.2,H-.03,.16,.16,.004,1500,'warm')}
- B(0,4.30,3.36,15.6,.16,.10,M.charcoal,.01);for(let i=0;i<5;i++)lamp(-6.2+3.1*i,4.30,3.305,3.0,.09,.004,1900,'warm')
+ // Timber slats over the way in, with gathered lamps between them.
+ for(let i=0;i<27;i++)B(0,2.02+.105*i,H-.055,15.9,.036,.11,M.bamboo,.004)
+ for(let i=0;i<6;i++){const x=-6.25+2.5*i;C(x,3.2,H-.075,.085,.15,M.charcoal,24);lamp(x,3.2,H-.152,.12,.12,.004,1700,'warm','-z',{spot:14})}
+ // A cool line at the foot of the sill, for the feet of who walks there.
+ for(let i=0;i<5;i++)lamp(-6.2+3.1*i,F+.335,.13,3.0,.006,.03,170,'dusk','+y')
+ for(const s of both)lamp(s*(W-.335),-3,.13,.006,3.6,.03,200,'dusk',s>0?'-x':'+x')
+ B(0,4.30,3.36,15.6,.16,.10,M.charcoal,.01);for(let i=0;i<5;i++)lamp(-6.2+3.1*i,4.30,3.305,3.0,.09,.004,1500,'warm','-z',{spot:2})
 }
 function seat(x,y,a,m='navy'){
  group([x,y,0],a,()=>{
@@ -83,6 +88,11 @@ function desk(x,y,names,{tall=true}={}){
 }
 function desks(){
  reseed(9)
+ // One gathered lamp in the raft above each place. The rest of the room
+ // stays dim, for the eyes that have to look out over the pads.
+ for(const [x,y] of [[-4.65,-2.86],[-1.55,-2.86],[1.55,-2.86],[4.65,-2.86],[-1.9,.72],[1.9,.72]])for(const v of both){
+  C(x+v*.55,y,3.062,.055,.03,M.charcoal,20,.005);lamp(x+v*.55,y,3.045,.075,.075,.003,1250,'warm','-z',{spot:14})
+ }
  const f=[['PADA','PADB','CAM1'],['LANDER','CAM2','WEATHER'],['ROADS','TRAINS','CAM3'],['POWER','GRID','CAM4']]
  f.forEach((n,i)=>desk(-4.65+3.1*i,-3.05,n))
  for(let i=0;i<4;i++)seat(-4.65+3.1*i+rnd(-.15,.15),-2.15+rnd(-.05,.35)+(i===2?.35:0),-PI/2+rnd(-.35,.35),i===2?'rust':'navy')
@@ -127,8 +137,8 @@ function bowlOf(){lathe([[0,0],[0,.06],[.01,.07],[.05,.13],[.09,.15],[.092,.145]
 export const room={
  build(){shell();desks();rear()},
  bounds:[[-W-out,F-out,0],[W+out,K,H]],probes:[1.3,1.2,1.1],texel:.022,
- levels:[{z:0}],
- data:{door:{x:0,y:K-1.35,yaw:-PI/2},grip:[1.10,K-.33,1.2],grit:.25,bias:1.2,air:56,
+ levels:[{z:0}],map:4096,coarse:1.4,
+ data:{key:12,door:{x:0,y:K-1.35,yaw:-PI/2},grip:[1.10,K-.33,1.2],grit:.25,air:56,
   envs:[{at:[0,-.6,1.7],box:[[-W,F,0],[W,K,3.4]]}],
   // Glass, seen from inside, by its lower and upper edge.
   panes:[[[-W,F,sill],[W,F,sill],[W+out,F-out,head],[-W-out,F-out,head]],

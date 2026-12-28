@@ -146,6 +146,9 @@ function wrist(scene){
   ctx.font='bold '+n+'px Consolas,monospace';ctx.fillStyle=color;ctx.fillText(text,x,y)
  }
  return (w,eye,u,q,xr,body,dt=0)=>{
+  // Made to be read in the sun, the instrument is turned down indoors.
+  const room=scene.userData.room
+  screen.material.color.setScalar(room?SENSOR*4*room.key/136000:SENSOR/5)
   box.visible=!!q&&!u.helmet.debug?.aiming
   tool.visible=!!q&&usingTool(w.crew.eva)
   warning.visible=false
@@ -188,7 +191,7 @@ function wrist(scene){
   const target=q.target?.replace(/^rover(\d+)$/,(_,id)=>'ROVER '+String(Number(id)+1).padStart(2,'0')).replace('habitat','HAB ')
   const label=e.fallen?'RISE':e.task?.action==='replace'?'FIT '+(1+e.task.stage)+'/3':e.task?.action||e.auto||target||'EVA'
   const delay=propagation(w.teleop,w.radio?.mbps===4)
-  const state=[delay,s.oxygen,s.kwh,s.water,q.remaining,q.back,q.grip,e.x,e.y,e.visor,label,w.radio?.mbps].join()
+  const state=[delay,s.oxygen,s.kwh,s.water,q.remaining,q.back,q.grip,e.x,e.y,e.visor,v.off,label,w.radio?.mbps].join()
   if(state===last)return
   last=state
   ctx.fillStyle='#050e14';ctx.fillRect(0,0,840,340)
@@ -204,7 +207,7 @@ function wrist(scene){
   print(18,240,'LEFT '+(endless?'∞':hhmm(q.remaining)),41,q.remaining-q.back<600?'#ffc374':'#6ae7cb')
   print(435,240,'HOME '+(endless?'∞':hhmm(q.back)),41,'#edf3ec')
   print(18,312,Math.round(q.grip)+' N',36)
-  print(234,312,(e.visor?'VISOR':'CLEAR'),34,'#ffc374')
+  print(234,312,(v.off?'HELMET OFF':e.visor?'VISOR':'CLEAR'),34,'#ffc374')
   const home=q.entrance
   if(home)print(471,312,'LOCK '+Math.hypot(e.x-home.x,e.y-home.y).toFixed(1)+' m',38)
   texture.needsUpdate=true
@@ -273,6 +276,7 @@ export function helmetView(scene,renderer){
   const v=u.helmet
   if(xr.isPresenting&&v?.gait&&v.tracking?.frame===xr.getFrame())face(u,v.tracking.right)
   body=motion(w,u,dt,xr.isPresenting)
+  if(body)body.bare=!!v.off
   if(typeof __QA__!=='undefined'&&__QA__)globalThis.walkBody=body
   return body
  }
@@ -297,6 +301,7 @@ export function helmetView(scene,renderer){
   if(u.helmet?.guide)board??=guideBoard(scene)
   board?.(cam.position,u,xr.isPresenting)
   if(!u.helmet){stepped=null;air?.hide();return}
+  if(u.helmet.off){air?.hide();return}
   air??=helmetAirView(scene)
   const e=w.crew.eva,{flow=0,active=true}=u.helmet.breath||{}
   const feet=xr.isPresenting&&u.helmet.tracking?.feet

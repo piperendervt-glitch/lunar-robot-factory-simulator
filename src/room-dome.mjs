@@ -67,6 +67,9 @@ function panes({mirror,mirrorAt,mirrorLo,mirrorHi,place}){
 }
 // Light of the beds on the visitor's suit: four numbers per colour.
 export const visitorLight={value:Array.from({length:4},()=>new T.Vector3())}
+// The share of what comes off the sunlit ground: all of it in the open, and
+// a fifth under the glass, where beds, frame and floor are in the way.
+const openGround={value:1}
 export function lightVisitor(m){
  if(!m?.isMeshStandardMaterial||m.userData.visited)return
  m.userData.visited=true
@@ -74,9 +77,11 @@ export function lightVisitor(m){
  m.customProgramCacheKey=()=>key.call(m)+'-visit'
  m.onBeforeCompile=(sh,r)=>{
   old.call(m,sh,r)
-  sh.uniforms.visitorLight=visitorLight
-  sh.fragmentShader='uniform vec3 visitorLight[4];\n'+sh.fragmentShader.replace('#include <lights_fragment_end>',`
-   {vec3 q=geometryNormal*mat3(viewMatrix);irradiance+=max(vec3(0.),visitorLight[0]+visitorLight[1]*q.x+visitorLight[2]*q.y+visitorLight[3]*q.z);}
+  sh.uniforms.visitorLight=visitorLight;sh.uniforms.openGround=openGround
+  sh.fragmentShader='uniform vec3 visitorLight[4];uniform float openGround;\n'+sh.fragmentShader
+   .replace('float beam=directionalLights[0].color.g;','float beam=directionalLights[0].color.g*openGround;')
+   .replace('#include <lights_fragment_end>',`
+   {vec3 q=geometryNormal*mat3(viewMatrix);radiance*=openGround;irradiance=irradiance*openGround+max(vec3(0.),visitorLight[0]+visitorLight[1]*q.x+visitorLight[2]*q.y+visitorLight[3]*q.z);}
    $&`)
  }
 }
@@ -107,7 +112,7 @@ export function domeRoom(model){
   const depth=l=>.045/(l.shadow.camera.far-l.shadow.camera.near)
   uniforms.sunEdge.value.set(depth(near),4*depth(far),far.shadow.rowOffset||0,0)
  }
- return {room,model,ground,
+ return {room,model,ground,light:{key:room.key,share:room.share},
   get at(){return at},
   door(i){const d=plan.domes[i],q=room.door;return {x:d.x+q.x,y:d.y+q.y,z:d.z+deck,yaw:q.yaw}},
   // The mirrors are taken from the bare room, then its program is linked
@@ -144,6 +149,7 @@ export function domeRoom(model){
    for(const g of hidden)g.setDrawRange(0,Infinity)
    hidden=[];root.removeFromParent();view=null
    for(const v of visitorLight.value)v.set(0,0,0)
+   openGround.value=1
   },
   // Light on the visitor, and the visitor's shadow on the beds.
   update(u,time){
@@ -151,6 +157,7 @@ export function domeRoom(model){
    q[0].set(e.x-a,e.y-b,e.z-c+1.45,.24);q[1].set(e.x-a,e.y-b,e.z-c+1.0,.27);q[2].set(e.x-a,e.y-b,e.z-c+.55,.19);q[3].set(e.x-a,e.y-b,e.z-c+.16,.17)
    model.update(time)
    model.lightAt([e.x-a,e.y-b,e.z-c+1.2],sh)
+   openGround.value=.2
    for(const [i,k] of [0,9,3,6].entries())visitorLight.value[i].set(sh[k],sh[k+1],sh[k+2]).multiplyScalar(LUX*(i?1.023328:.886227))
    grip.material.color.copy(sleeve(time,900))
   },

@@ -8,7 +8,7 @@ import {SENSOR} from './exposure.mjs'
 import {handles} from './trial.mjs'
 
 export function ownSuit(person=1){
- const root=suitModel({far:true,tape:tapes[(person-1)%tapes.length],firstPerson:true,visor:true,person})
+ const root=suitModel({far:true,tape:tapes[(person-1)%tapes.length],firstPerson:true,visor:true,person,head:true})
  root.name='wearer'
  soilSuit(root,.12)
  const rig=suitRig(root,{firstPerson:true})
