@@ -1,11 +1,15 @@
 // The room at the top of the control tower. Forward is -y, over the pads.
 // Slanted windows on three sides, two rows of desks, a wall of displays.
-import {B,C,R,lathe,sheet,loft,group,tilt,along,M,lamp,glow,white,cushion,cloth,rnd,reseed,bush,potAt,mug,books,bolts,ball,pipe,picture,both,TAU} from './kit.mjs'
+import {B,C,R,lathe,sheet,loft,group,tilt,along,M,lamp,glow,white,cushion,cloth,rnd,reseed,bush,potAt,mug,books,bolts,ball,pipe,picture,tumbler,carafe,helmet,lookout,both,TAU} from './kit.mjs'
 const {sin,cos,PI,abs,hypot}=Math
 const W=8,F=-5,K=5,sill=.92,head=3.05,out=.72,H=3.45
 const wall=[]
 function shell(){
- B(0,0,-.1,2*W,K-F,.2,M.carpet)
+ // Carpet under the desks in a frame of steel, ground stone round it.
+ const cx=6.75,c0=-4.25,c1=2.0
+ B(0,(F+c0)/2,-.1,2*W,c0-F,.2,M.floor);B(0,(c1+K)/2,-.1,2*W,K-c1,.2,M.floor);for(const s of both)B(s*(W+cx)/2,(c0+c1)/2,-.1,W-cx,c1-c0,.2,M.floor)
+ B(0,(c0+c1)/2,-.094,2*cx,c1-c0,.2,M.carpet)
+ for(const y of [c0,c1])B(0,y,.005,2*cx+.03,.03,.010,M.stainless,.002,.002);for(const s of both)B(s*cx,(c0+c1)/2,.005,.03,c1-c0,.010,M.stainless,.002,.002)
  // Raised strip along the glass for walking behind the front desks.
  for(let i=0;i<14;i++)B(-7.8+1.2*i,K-.03,H/2,1.18,.06,H,M.enamel,.01,.008)
  for(let i=0;i<13;i++)for(const v of both)C(-7.2+1.2*i+v*.52,K-.066,2.2,.01,.008,M.steel,8)
@@ -48,8 +52,8 @@ function shell(){
 function seat(x,y,a,m='navy'){
  group([x,y,0],a,()=>{
   // Faces +x. Five feet, gas lift, shaped back with arms.
-  for(let i=0;i<5;i++){const t=i*TAU/5+.3;R([.04*cos(t),.04*sin(t),.09],[.31*cos(t),.31*sin(t),.065],.016,M.charcoal,10);ball(.31*cos(t),.31*sin(t),.03,.029,'black',14)}
-  C(0,0,.25,.027,.32,M.steel,16);C(0,0,.17,.04,.17,M.black,16);B(0,0,.42,.3,.26,.04,M.black,.03,.01)
+  for(let i=0;i<5;i++){const t=i*TAU/5+.3;R([.04*cos(t),.04*sin(t),.09],[.31*cos(t),.31*sin(t),.065],.016,M.chrome,14);ball(.31*cos(t),.31*sin(t),.03,.029,'black',14)}
+  C(0,0,.25,.027,.32,M.chrome,20);C(0,0,.17,.04,.17,M.black,16);B(0,0,.42,.3,.26,.04,M.black,.03,.01)
   cushion(.02,0,.475,.49,.50,.075,M[m],.05,.015,10)
   R([-.16,0,.43],[-.30,0,.52],.02,M.black,12);R([-.30,0,.52],[-.31,0,.80],.02,M.black,12)
   const rows=[],back=[];for(let j=0;j<=10;j++){const v=j/10,z=.60+.56*v,row=[],b=[];for(let i=0;i<=12;i++){const u=i/12*2-1,w=.235*(1-.12*v*v),k=.055*u*u-.035*sin(v*PI)-.09*v*v;row.push([-.235+k,u*w,z]);b.push([-.275+k,u*w*.97,z])}rows.push(row);back.push(b.reverse())}
@@ -98,6 +102,10 @@ function desks(){
  for(let i=0;i<4;i++)seat(-4.65+3.1*i+rnd(-.15,.15),-2.15+rnd(-.05,.35)+(i===2?.35:0),-PI/2+rnd(-.35,.35),i===2?'rust':'navy')
  ;[['ALARMS','CREW','AIRMAP'],['PLAN','CALL','SHIFT']].forEach((n,i)=>desk(-1.9+3.8*i,.55,n))
  for(let i=0;i<2;i++)seat(-1.9+3.8*i+rnd(-.1,.1),1.5,-PI/2+rnd(-.3,.3),'navy')
+ // Low panes between the places, to keep the talk of one from the next.
+ for(const x of [-3.47,-.37,2.73,3.47]){B(x,-3.02,.98,.008,.80,.42,M.glass);for(const v of both)B(x,-3.02+v*.28,.765,.03,.05,.05,M.chrome,.004)}
+ tumbler(-5.55,-2.75,.753);tumbler(2.35,-2.84,.753);tumbler(5.35,-2.82,.753);carafe(.98,.80,.753);tumbler(1.10,.74,.753);tumbler(.90,.70,.753)
+ helmet(-7.60,.72,2.055,.2);helmet(-7.60,1.95,2.055,-.3);helmet(-7.60,2.58,2.055,.1)
  // What people leave on a desk.
  mug(-3.7,-2.80,.753,'glazeRust',1);mug(1.0,-2.78,.753,'glaze',2.4);mug(-1.15,.85,.753,'glazeBlue',.4)
  group([-1.05,-2.86,.753],.5,()=>{for(const s of both){along([0,s*.032,.03],[.15,s*.034,.03],h=>lathe([[0,0],[0,.022],[.04,.026],[h-.03,.031],[h,.033],[h,0]],M.black,18))}B(.06,0,.032,.05,.05,.02,M.black,.01,.006)})
@@ -114,7 +122,7 @@ function rear(){
  for(let i=0;i<2;i++)for(let j=0;j<2;j++){const x=3.05+1.5*i,z=1.32+.86*j;B(x,K-.10,z,1.46,.08,.82,M.black,.012,.008);picture(['OXYGEN','WATER','HOMES','CLOCKS'][i+2*j],x,K-.146,z,1.40,.76,0,{cd:95,mean:.2})}
  // Lift doors.
  const x=0
- B(x,K-.09,1.25,2.34,.14,2.5,M.steelDark,.02,.01);for(const s of both){B(x+s*.46,K-.17,1.12,.90,.05,2.2,M.alloy,.01,.008);B(x+s*1.10,K-.17,1.18,.16,.10,2.36,M.enamel,.02,.01)}
+ B(x,K-.09,1.25,2.34,.14,2.5,M.steelDark,.02,.01);for(const s of both){B(x+s*.46,K-.17,1.12,.90,.05,2.2,M.stainless,.01,.008);B(x+s*1.10,K-.17,1.18,.16,.10,2.36,M.enamel,.02,.01)}
  B(x,K-.17,2.36,2.36,.10,.18,M.enamel,.02,.01);picture('LIFT',x,K-.223,2.36,.7,.13,0,{cd:110,mean:.5,tint:[.3,.8,.5]})
  B(x,K-.42,.012,2.0,.7,.018,M.rubber,.03,.005)
  for(const z of [.95,1.45])B(1.10,K-.26,z,.05,.12,.05,M.steelDark,.01);R([1.10,K-.33,.85],[1.10,K-.33,1.55],.018,M.steel,14)
@@ -125,8 +133,16 @@ function rear(){
  B(7.95,2.3,1.65,.05,2.6,.9,M.whiteSoft);B(7.78,2.3,1.95,.32,2.5,.03,M.bamboo,.01,.008);B(7.72,2.3,1.925,.04,2.4,.02,M.charcoal);lamp(7.72,2.3,1.912,.025,2.3,.006,1500,'warm')
  for(let i=0;i<6;i++)mug(7.76,1.4+i*.13,1.966,['glaze','glazeRust','glazeBlue'][i%3],i*1.7)
  for(let i=0;i<4;i++)group([7.78,2.4+i*.24,1.966],0,()=>{lathe([[0,0],[0,.07],[.15,.075],[.17,.055],[.17,0]],M[['clay','glaze','glazeBlue','clay'][i]],20);C(0,0,.18,.055,.02,M.bambooDark,18)})
- group([7.5,1.55,.913],0,()=>{B(0,0,.18,.34,.30,.36,M.charcoal,.03,.02);B(-.14,0,.06,.16,.26,.02,M.steel,.01);B(-.175,0,.29,.01,.18,.07,M.dim,.01);C(-.11,.05,.20,.018,.06,M.steel,12);C(-.11,-.05,.20,.018,.06,M.steel,12);C(.02,0,.42,.10,.13,M.dim,24,.01)})
- mug(7.38,1.6,.984,'glaze',2);const t=potAt(7.6,3.2,.913,.08,.13,'clay');bush(7.6,3.2,t,.25,.2,40,['leafLight','leaf'],.13,.05)
+ group([7.5,1.55,.913],0,()=>{B(0,0,.18,.34,.30,.36,M.charcoal,.03,.02);B(-.14,0,.06,.16,.26,.02,M.chrome,.01);B(-.175,0,.29,.01,.18,.07,M.dim,.01);C(-.11,.05,.20,.018,.06,M.steel,12);C(-.11,-.05,.20,.018,.06,M.steel,12);C(.02,0,.42,.10,.13,M.dim,24,.01)})
+ mug(7.38,1.6,.984,'glaze',2);carafe(7.42,2.02,.913);for(let i=0;i<4;i++)tumbler(7.34+.085*(i%2),2.72+.085*(i>>1),.913)
+ // The first lander, plated, under glass at the end of the lift wall.
+ B(6.15,3.95,.45,.52,.52,.90,M.glossBlack,.01,.006);C(6.15,3.95,.905,.23,.012,M.stainless,40,.003)
+ group([6.15,3.95,.912],.5,()=>{
+  for(let i=0;i<4;i++)group([0,0,0],i*TAU/4+TAU/8,()=>{R([.07,0,.12],[.17,0,.012],.005,M.chrome,10);R([.075,.03,.07],[.14,0,.045],.003,M.chrome,8);R([.075,-.03,.07],[.14,0,.045],.003,M.chrome,8);C(.17,0,.006,.022,.006,M.visor,20,.002)})
+  lathe([[.055,0],[.055,.085],[.075,.095],[.125,.095],[.135,.085],[.135,0]],M.visor,8);lathe([[.020,.034],[.055,.012]],M.steelDark,24)
+  lathe([[.135,0],[.135,.062],[.150,.072],[.235,.072],[.265,.045],[.275,.02],[.275,0]],M.chrome,40);for(const a of [0,2.1,4.2])ball(.066*cos(a),.066*sin(a),.17,.017,'glossBlack',18);R([0,0,.27],[0,0,.335],.0025,M.chrome,8);lathe([[.325,0],[.330,.014],[.340,.026]],M.visor,24)})
+ for(const [u,v,w,l] of [[0,.235,.47,.004],[0,-.235,.47,.004],[.235,0,.004,.47],[-.235,0,.004,.47]])B(6.15+u,3.95+v,.91+.24,w,l,.48,M.glass);B(6.15,3.95,1.392,.474,.474,.004,M.glass)
+ const t=potAt(7.6,3.2,.913,.08,.13,'clay');bush(7.6,3.2,t,.25,.2,40,['leafLight','leaf'],.13,.05)
  group([7.35,2.35,.913],.1,()=>{bowlOf()})
  for(let i=0;i<5;i++){B(-7.62,.1+i*.62,1.05,.62,.6,2.0,M.enamel,.012,.01);B(-7.3,.1+i*.62,1.05,.016,.57,1.93,M.enamelGrey,.008,.005);B(-7.28,.32+i*.62,1.05,.03,.02,.16,M.steel,.006,.005);picture('M'+(i+1),-7.29,.1+i*.62,1.72,.14,.14,PI/2,{})}
  B(-7.3,4.05,.45,.5,.5,.9,M.red,.02,.015);picture('MASKS',-7.045,4.05,.62,.40,.2,PI/2,{})
@@ -139,7 +155,7 @@ export const room={
  bounds:[[-W-out,F-out,0],[W+out,K,H]],probes:[1.3,1.2,1.1],texel:.022,
  levels:[{z:0}],map:4096,coarse:1.4,
  data:{key:12,door:{x:0,y:K-1.35,yaw:-PI/2},grip:[1.10,K-.33,1.2],grit:.25,air:56,
-  envs:[{at:[0,-.6,1.7],box:[[-W,F,0],[W,K,3.4]]}],
+  envs:[{at:[0,-.6,1.7],box:[[-W,F,0],[W,K,3.4]]},{at:[5.6,1.6,1.6]},{at:[-5.8,.6,1.6]}],floor:'floor',wear:.45,
   // Glass, seen from inside, by its lower and upper edge.
   panes:[[[-W,F,sill],[W,F,sill],[W+out,F-out,head],[-W-out,F-out,head]],
    [[W,F,sill],[W,-1,sill],[W+out,-1,head],[W+out,F-out,head]],[[-W,-1,sill],[-W,F,sill],[-W-out,F-out,head],[-W-out,-1,head]]]}

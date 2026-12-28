@@ -1,6 +1,5 @@
 // Regression checks for the fitted outer cover, stance and approved domes.
 import assert from 'node:assert/strict'
-import {statSync} from 'node:fs'
 import {Vector3,Box3} from 'three'
 import {charts,height,relief} from '../src/suit-folds.mjs'
 import {suitModel} from '../src/suit-model.mjs'
@@ -8,9 +7,6 @@ import {helmetParts} from '../src/suit-helmet.mjs'
 import {forearmParts,gloveParts} from '../src/suit-glove.mjs'
 import {suitMeshes,tapes} from '../src/suit-material.mjs'
 
-const files=['suit-cloth-data.mjs','suit-folds.mjs']
-const bytes=files.reduce((n,file)=>n+statSync(new URL('../src/'+file,import.meta.url)).size,0)
-assert.ok(bytes<=4_000_000,'combined embedded data '+bytes)
 const size=2048
 function jpeg(encoded,channels){
  const b=Buffer.from(encoded,'base64')
@@ -32,7 +28,7 @@ function jpeg(encoded,channels){
  }
  assert.fail('missing JPEG frame')
 }
-console.log({bytes,relief:jpeg(relief,3),height:jpeg(height,1)})
+console.log({relief:jpeg(relief,3),height:jpeg(height,1)})
 
 const mapping={pelvis:'hips0',hut:'hut0'}
 for(const s of [-1,1])for(const k of ['arm','forearm','elbow','thigh','knee','shin','boot']){

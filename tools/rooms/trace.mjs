@@ -168,6 +168,17 @@ if(!isMainThread&&workerData?.room){
   if(last){aim[o]+=ax/n;aim[o+1]+=ay/n;aim[o+2]+=az/n;d.hidden[i]=back>rays*.45?1:0}
   }
  }
+ // How shut in a spot is: the share of what lies ahead that is closer than
+ // 40 cm, the nearest counting most.
+ function shut(i){
+  const o=3*i,nx=N[o],ny=N[o+1],nz=N[o+2],s=nz>=0?1:-1,a=-1/(s+nz),bb=nx*ny*a,R=64,j=rand();let q=0,n=0
+  for(let k=0;k<R;k++){
+   const p=(k+.5)/R,t=TAU*((k*gold+j)%1),r=sqrt(p),h=sqrt(1-p),c=r*cos(t),e=r*sin(t)
+   if(shoot(S[o],S[o+1],S[o+2],c*(1+s*nx*nx*a)+e*bb+h*nx,c*s*bb+e*(s+ny*ny*a)+h*ny,-c*s*nx-e*ny+h*nz,.4,false)&&!hit.back&&!leafy[mat[hit.i]])q+=1-hit.t/.4
+   n++
+  }
+  d.cove[i]=min(255,255*q/n*1.5)
+ }
  const TAU=2*PI
  function probe(i){
   const o=3*i,x=d.probes[o],y=d.probes[o+1],z=d.probes[o+2],q=12*i,R=512;let back=0
@@ -191,7 +202,7 @@ if(!isMainThread&&workerData?.room){
    if(a>=n)break
    const e=min(n,a+CH)
    s0=(a*2654435761^serial*40503)|1
-   for(let i=a;i<e;i++)job==='lamps'?lampLight(i):job==='probe'?probe(i):gather(i,rays,d.next,last)
+   for(let i=a;i<e;i++)job==='lamps'?lampLight(i):job==='probe'?probe(i):job==='cove'?shut(i):gather(i,rays,d.next,last)
   }
   parentPort.postMessage(serial)
  })

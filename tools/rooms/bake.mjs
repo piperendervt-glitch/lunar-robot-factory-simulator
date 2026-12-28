@@ -18,6 +18,9 @@ const {hypot,floor,ceil,max,min,abs,PI}=Math
 const raw=stock(room.build)
 // Drop slivers. Read the finish back from its colour.
 let n=0
+// Clear glass stops no light worth counting. It is set aside here and drawn
+// last, over the rest.
+const clear=[]
 // A leaf tells its place on the blade in the second byte of its colour.
 const code0=new Uint8Array(raw.length/18),turn0=new Uint8Array(raw.length/18);let lastCode=-1,lastRaw=-9
 const P0=new Float32Array(raw.length/2),mat0=new Uint8Array(raw.length/18),FN=new Float32Array(raw.length/6)
@@ -26,10 +29,12 @@ for(let i=0;i<raw.length;i+=18){
  const p=[0,1,2].map(k=>[raw[i+6*k],raw[i+6*k+1],raw[i+6*k+2]]),u=p[1].map((v,k)=>v-p[0][k]),v=p[2].map((q,k)=>q-p[0][k])
  const c=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],a=hypot(...c)
  if(a<1e-9)continue
+ const own=finishOf(Math.round(raw[i+5]*255))
+ if(finishes[own].two===3){clear.push({p,n:c.map(v=>v/a),m:own});continue}
  p.forEach((q,k)=>q.forEach((x,j)=>{P0[9*n+3*k+j]=x}))
  for(let k=0;k<3;k++)FN[3*n+k]=c[k]/a
  code0[n]=cd;turn0[n]=second?1:0
- mat0[n]=finishOf(Math.round(raw[i+5]*255));n++
+ mat0[n]=own;n++
 }
 const P=shared(Float32Array,9*n);P.set(P0.subarray(0,9*n))
 const mat=shared(Uint8Array,n);mat.set(mat0.subarray(0,n))
@@ -75,6 +80,29 @@ for(let t=0;t<n;t++){
  if(!seen){unseen[t]=1;dark++}
 }}
 tick(dark+' faces never seen')
+// Flat faces with straight rims: corner, long side, two sizes. The shader
+// finds the distance to the rim from these, for wear, rounding and joints.
+const plates=[0,0,0,0,0,0,0,0],plateOf=new Uint16Array(n)
+for(const all of charts.values()){
+ const m=mat[all[0]];if(finishes[m].glow||leafy[m]||plates.length>8*65000)continue
+ const tris=all.filter(t=>!unseen[t]);if(!tris.length)continue
+ const t=all[0],N=[FN[3*t],FN[3*t+1],FN[3*t+2]]
+ let best=0,L
+ for(const s of all)for(let k=0;k<3;k++){const a=9*s+3*k,b=9*s+3*((k+1)%3),e=[0,1,2].map(j=>P[b+j]-P[a+j]),l=hypot(...e)*(max(abs(e[0]),abs(e[1]),abs(e[2]))/hypot(...e)>.999?1:.4);if(l>best){best=l;const q=hypot(...e);L=e.map(v=>v/q)}}
+ // First axis along the shader's own first axis on this plane.
+ const z=abs(N[2])>=max(abs(N[0]),abs(N[1])),first=z?[1,0,0]:abs(N[0])>=abs(N[1])?[0,1,0]:[1,0,0],second=z?[0,1,0]:[0,0,1]
+ const M=[N[1]*L[2]-N[2]*L[1],N[2]*L[0]-N[0]*L[2],N[0]*L[1]-N[1]*L[0]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2]
+ let [U,V]=abs(dot(L,first))>=abs(dot(M,first))?[L,M]:[M,L];if(dot(U,first)<0)U=U.map(v=>-v);if(dot(V,second)<0)V=V.map(v=>-v)
+ let u0=1e9,u1=-1e9,v0=1e9,v1=-1e9,a=0
+ for(const s of all){a+=area[s];for(let k=0;k<3;k++){const o=9*s+3*k,p=[P[o],P[o+1],P[o+2]],u=dot(p,U),v=dot(p,V);u0=min(u0,u);u1=max(u1,u);v0=min(v0,v);v1=max(v1,v)}}
+ const w=u1-u0,h=v1-v0
+ // Facets of a round thing share their normals with the next one.
+ const flat=tris.every(s=>{for(let k=0;k<3;k++)if(VN[9*s+3*k]*N[0]+VN[9*s+3*k+1]*N[1]+VN[9*s+3*k+2]*N[2]<.9995)return false;return true})
+ if(!flat||min(w,h)<.012||a<.86*w*h)continue
+ const at=plates.length/8,d=dot([P[9*t],P[9*t+1],P[9*t+2]],N),o=[0,1,2].map(k=>U[k]*u0+V[k]*v0+N[k]*d)
+ plates.push(...o,w,...U,h);for(const s of tris)plateOf[s]=at
+}
+tick(plates.length/8+' plates')
 const mode=shared(Uint8Array,n),uv=shared(Float32Array,6*n),list=[]
 const glowing=finishes.map(f=>!!f.glow)
 for(const all of charts.values()){
@@ -190,10 +218,10 @@ const g=room.probes,probes=[],bx=room.bounds
 const dims=[0,1,2].map(k=>Math.round((bx[1][k]-bx[0][k])/g[k])+1),step=[0,1,2].map(k=>(bx[1][k]-bx[0][k])/(dims[k]-1))
 for(let z=0;z<dims[2];z++)for(let y=0;y<dims[1];y++)for(let x=0;x<dims[0];x++)probes.push(bx[0][0]+step[0]*x,bx[0][1]+step[1]*y,bx[0][2]+step[2]*z)
 const np=probes.length/3
-const E=shared(Float32Array,3*count),direct=shared(Float32Array,3*count),next=shared(Float32Array,3*count),aim=shared(Float32Array,3*count),hidden=shared(Uint8Array,count)
+const E=shared(Float32Array,3*count),direct=shared(Float32Array,3*count),next=shared(Float32Array,3*count),aim=shared(Float32Array,3*count),hidden=shared(Uint8Array,count),cove=shared(Uint8Array,count)
 const counter=new Int32Array(new SharedArrayBuffer(256)),sh=shared(Float32Array,12*np),shBad=shared(Uint8Array,np)
 const twin=shared(Uint8Array,count);for(const i of twins)twin[i]=1
-const data={room:name,P,S,N,count,mat,twin,leafy,albedo,glow,lamps:new Float32Array(lampList),lampRGB:new Float32Array(lampRGB),lampSpot:new Float32Array(lampSpot),beams:finishes.map(f=>f.beam||null),E,direct,next,aim,hidden,uv,mode,vid,texel,W,counter,
+const data={room:name,P,S,N,count,mat,twin,leafy,albedo,glow,lamps:new Float32Array(lampList),lampRGB:new Float32Array(lampRGB),lampSpot:new Float32Array(lampSpot),beams:finishes.map(f=>f.beam||null),E,direct,next,aim,hidden,cove,uv,mode,vid,texel,W,counter,
  probes:new Float32Array(probes),sh,shBad,sizes:{probes:np},...tree}
 const crew=Array.from({length:12},()=>new Worker(new URL('./trace.mjs',import.meta.url),{workerData:data}))
 let serial=0
@@ -225,6 +253,7 @@ for(const [k,rays] of passes.entries()){
  for(let i=0;i<3*count;i++)E[i]=direct[i]+next[i]
  tick('bounce '+(k+1))
 }
+await run('cove');tick('corners')
 await run('probe');tick(np+' probes')
 crew.forEach(w=>w.terminate())
 // Covered texels take the light of the nearest open one in the chart.
@@ -268,7 +297,7 @@ const walk=levels.map(L=>{const f=new Int16Array(nx*ny);for(let i=0;i<nx*ny;i++)
 tick('floors: '+walk.map(f=>f.filter(v=>v>-32767).length*cell*cell).map(v=>v.toFixed(0)+' m²'))
 
 // Pack. Positions in 1/8 mm steps are not needed: 16 bits over the room.
-const lo=bx[0].map((v,k)=>min(v,...[0])-1),size=max(...[0,1,2].map(k=>bx[1][k]-lo[k]+1)),index=new Uint32Array(3*n),unique=new Map(),out=[]
+const lo=bx[0].map((v,k)=>min(v,...[0])-1),size=max(...[0,1,2].map(k=>bx[1][k]-lo[k]+1)),all=new Uint32Array(3*(n+clear.length)),unique=new Map(),out=[]
 const lum=[];for(let i=0;i<texels;i+=7)lum.push(max(E[3*i],E[3*i+1],E[3*i+2]));lum.sort((a,b)=>a-b)
 const top=lum[floor(lum.length*.9995)]*1.05,code=v=>Math.round(255*min(1,max(0,v)/top)**(1/2.6))
 const dirOf=i=>{const e=max(1e-6,direct[3*i+1]+next[3*i+1]),l=hypot(aim[3*i],aim[3*i+1],aim[3*i+2])||1,k=min(1,l/e);return [0,1,2].map(j=>Math.round(127.5+127.5*k*aim[3*i+j]/l))}
@@ -287,30 +316,41 @@ for(let t=0;t<n;t++)if(!unseen[t]&&leafy[mat[t]]===leaves)for(let k=0;k<3;k++){
    const c=code0[t]-1,half=c&1,seg=c>>1&15,of=(c>>5)+1,j=turn0[t]?[0,2,3][k]:k,far=j===1||j===2?1:0,low=j>1?1:0
    v=Math.round(65535*(seg+far)/of);u=Math.round(65535*(half?low?1:.5:low?.5:0))
   }
-  l=[u,v,code(E[3*i]),code(E[3*i+1]),code(E[3*i+2]),255,...dirOf(i)]}
+  l=[u,v,code(E[3*i]),code(E[3*i+1]),code(E[3*i+2]),128+(cove[i]>>1),...dirOf(i)]}
  else l=[Math.round(uv[6*t+2*k]/W*65535),Math.round(uv[6*t+2*k+1]/W*65535),0,0,0,0,127,127,127]
- const row=[...p,...q,mat[t],...l],K=row.join()
+ const row=[...p,...q,mat[t],...l,plateOf[t]],K=row.join()
  let i=unique.get(K);if(i===undefined){unique.set(K,i=out.length);out.push(row)}
- index[drawn++]=i
+ all[drawn++]=i
 }
 }
-const nv=out.length,head={name,vertices:nv,indices:drawn,solid,lo,size,top,texture:W,finishes,pictures,bounds:bx,probes:{dims,step},walk:{x0,y0,nx,ny,cell,levels:levels.map(L=>L.z)},...room.data}
+// Panes. What light there is around them comes from the nearest probe.
+const pane=drawn
+for(const {p,n:q,m} of clear)for(const v of p){
+ const i=[0,1,2].map(k=>max(0,min(dims[k]-1,Math.round((v[k]-bx[0][k])/step[k])))),j=i[0]+dims[0]*(i[1]+dims[1]*i[2])
+ const row=[...[0,1,2].map(j=>Math.round((v[j]-lo[j])/size*65535)),...q.map(v=>Math.round(v*127)),m,0,0,...[0,1,2].map(k=>code(.886227*sh[12*j+k])),128,127,127,127,0],K=row.join()
+ let u=unique.get(K);if(u===undefined){unique.set(K,u=out.length);out.push(row)}
+ all[drawn++]=u
+}
+const nv=out.length,head={name,vertices:nv,indices:drawn,solid,pane,lo,size,top,texture:W,finishes,pictures,bounds:bx,probes:{dims,step},walk:{x0,y0,nx,ny,cell,levels:levels.map(L=>L.z)},...room.data}
 const arrays={},add=(k,a)=>{arrays[k]=a}
-add('index',index.subarray(0,drawn))
+add('index',all.subarray(0,drawn))
 add('position',Uint16Array.from({length:3*nv},(_,i)=>out[floor(i/3)][i%3]))
 add('normal',Int8Array.from({length:3*nv},(_,i)=>out[floor(i/3)][3+i%3]))
 add('finish',Uint8Array.from({length:nv},(_,i)=>out[i][6]))
 add('atlas',Uint16Array.from({length:2*nv},(_,i)=>out[i>>1][7+(i&1)]))
 add('glim',Uint8Array.from({length:4*nv},(_,i)=>out[i>>2][9+(i&3)]))
 add('aim',Uint8Array.from({length:3*nv},(_,i)=>out[floor(i/3)][13+i%3]))
+add('plate',Uint16Array.from({length:nv},(_,i)=>out[i][16]))
+add('plates',Float32Array.from(plates))
 add('sh',Float32Array.from(sh))
 walk.forEach((f,i)=>add('floor'+i,f))
 const z=packed(head,arrays)
 mkdirSync('src/rooms',{recursive:true});writeFileSync('src/rooms/'+name+'.bin',z)
-const img=Buffer.alloc(W*W*3),dir=Buffer.alloc(W*W*3,127)
-for(let i=0;i<W*W;i++){const j=texel[i];if(j<0)continue;const d=dirOf(j);for(let k=0;k<3;k++){img[3*i+k]=code(E[3*j+k]);dir[3*i+k]=d[k]}}
+const img=Buffer.alloc(W*W*3),dir=Buffer.alloc(W*W*3,127),shut=Buffer.alloc(W*W)
+for(let i=0;i<W*W;i++){const j=texel[i];if(j<0)continue;shut[i]=cove[j];const d=dirOf(j);for(let k=0;k<3;k++){img[3*i+k]=code(E[3*j+k]);dir[3*i+k]=d[k]}}
 const out2=process.env.ROOM_TMP||'../out/rooms';mkdirSync(out2,{recursive:true})
 for(const [k,b] of [['light',img],['aim',dir]])writeFileSync(out2+'/'+name+'-'+k+'.ppm',Buffer.concat([Buffer.from(`P6\n${W} ${W}\n255\n`),b]))
+writeFileSync(out2+'/'+name+'-cove.pgm',Buffer.concat([Buffer.from(`P5\n${W} ${W}\n255\n`),shut]))
 const lux=[];const fl=finishes.findIndex(f=>f.name==='floor')
 for(let i=0;i<texels;i+=11)if(N[3*i+2]>.99&&S[3*i+2]<.05)lux.push(E[3*i+1]);lux.sort((a,b)=>a-b)
 tick('file '+(z.length/1e6).toFixed(2)+' MB, '+nv+' vertices, brightest '+top.toFixed(0)+' lx, floor lx 10/50/90%: '+[.1,.5,.9].map(q=>lux[floor(q*lux.length)]?.toFixed(0)).join('/'))

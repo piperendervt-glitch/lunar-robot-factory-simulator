@@ -1,6 +1,6 @@
 // The oxygen works. Four cells hold melted soil at 1600 °C. A current
 // splits it: oxygen leaves by the risers, iron is tapped into moulds.
-import {B,C,R,lathe,sheet,loft,group,tilt,along,M,lamp,glow,white,cushion,cloth,rnd,reseed,mug,bolts,ball,pipe,picture,pressureDoor,both,TAU} from './kit.mjs'
+import {B,C,R,lathe,sheet,loft,group,tilt,along,M,lamp,glow,white,cushion,cloth,rnd,reseed,mug,bolts,ball,pipe,picture,pressureDoor,helmet,lookout,bottle,gaugeAt,both,TAU} from './kit.mjs'
 const {sin,cos,PI,abs,sqrt,hypot,max}=Math
 const X=12,Y0=-7,Y1=7,H=9
 // Light of a hot surface: colour of a black body and its luminance.
@@ -49,7 +49,7 @@ function cell(i){
   loft([[-1.86,.86],[-2.75,.70]].map(([v,z])=>[[-.18,v,z+.14],[-.18,v,z-.06],[.18,v,z-.06],[.18,v,z+.14],[.12,v,z+.14],[.12,v,z],[-.12,v,z],[-.12,v,z+.14]]),M.fire)
   for(const u of both)R([u*.14,-2.4,.0],[u*.14,-2.4,.68],.035,M.steelDark,10)
   // Oxygen up and away, blue bands on it.
-  pipe([[.55,.95,2.8],[.55,.95,5.35],[.55,4.0,5.35]],.17,'alloy',24,1.6);for(const z of [3.3,4.6])group([.55,.95,z],0,()=>lathe([[-.05,.17],[-.05,.215],[.05,.215],[.05,.17]],M.steelDark,24));group([.55,.95,3.95],0,()=>lathe([[-.12,.172],[-.12,.176],[.12,.176],[.12,.172]],M.blue,24))
+  pipe([[.55,.95,2.8],[.55,.95,5.35],[.55,4.0,5.35]],.17,'stainless',32,1.6);for(const z of [3.3,4.6])group([.55,.95,z],0,()=>lathe([[-.05,.17],[-.05,.215],[.05,.215],[.05,.17]],M.steelDark,24));group([.55,.95,3.95],0,()=>lathe([[-.12,.172],[-.12,.176],[.12,.176],[.12,.172]],M.blue,24))
   picture('CELL'+(i+1),-1.02,-1.42-.02,1.92,.62,.36,PI+.0,{cd:85,mean:.2});B(-1.02,-1.40,1.92,.68,.05,.42,M.black,.02,.01);R([-1.02,-1.38,.44],[-1.02,-1.38,1.72],.03,M.steelDark,12)
  })
 }
@@ -59,7 +59,7 @@ function bars(){
  for(let i=0;i<9;i++){const x=-9.4+i*2.35;B(x,4.0,4.1,.10,.12,.9,M.steelDark,.01);C(x,3.92,4.12,.05,.13,M.glazeRust,18)}
  for(const [x] of cells)for(const v of both){B(x+v*.18,3.86,3.8,.13,.05,.8,M.copper)}
  // Oxygen header above, water lines and cable trays on the west.
- pipe([[-10.6,6.05,5.35],[11.2,6.05,5.35]],.26,'alloy',28);for(let i=0;i<8;i++)group([-9.8+i*2.8,6.05,5.35],0,()=>along([-.06,0,0],[.06,0,0],h=>lathe([[0,.26],[0,.33],[h,.33],[h,.26]],M.steelDark,28)))
+ pipe([[-10.6,6.05,5.35],[11.2,6.05,5.35]],.26,'stainless',36);for(let i=0;i<8;i++)group([-9.8+i*2.8,6.05,5.35],0,()=>along([-.06,0,0],[.06,0,0],h=>lathe([[0,.26],[0,.33],[h,.33],[h,.26]],M.steelDark,28)))
  for(let i=0;i<3;i++)group([-7+i*6.2,6.05,5.35],0,()=>along([-.2,0,0],[.2,0,0],h=>lathe([[0,.262],[0,.267],[h,.267],[h,.262]],M.blue,28)))
  for(let k=0;k<3;k++)pipe([[-11.7+.0,6.3-.3*k,.25],[-11.55,6.3-.3*k,3.3],[-11.55,-6.4,3.3+.24*k]],.075,['green','lagging','lagging'][k],18,2)
  for(let i=0;i<7;i++)B(-11.72,-5.9+i*1.9,3.52,.4,.06,.9,M.steelDark,.01)
@@ -126,6 +126,12 @@ function desk(){
  })
  for(let i=0;i<2;i++)picture(['CELLS','GASES'][i],-10.23+i*1.26,-6.366,1.62,1.2,.88,PI,{cd:95,mean:.2})
  mug(-8.55,-6.05,.922,'glazeRust',1)
+ for(let i=0;i<5;i++)gaugeAt(-8.0+i*.17,-6.94,1.62,PI,.066);pipe([[-8.1,-6.95,1.44],[-7.2,-6.95,1.44]],.014,'brightCopper',12);for(let i=0;i<5;i++)R([-8.0+i*.17,-6.95,1.44],[-8.0+i*.17,-6.95,1.58],.007,M.brightCopper,10)
+ for(let i=0;i<6;i++)bottle(2.55+.22*i,-6.62,0,.095,1.45,'blue');B(3.1,-6.50,1.0,1.40,.014,.05,M.chrome,.004)
+ lookout(10.9,-6.45,3.0,PI*1.25,.30,.34);lookout(-11.2,-6.3,3.3,PI*.75,.30,.34)
+ helmet(-10.55,-6.05,.922,1.8)
+ // Paint on the floor: the edge of the hot side and the way to the door.
+ for(let i=0;i<34;i++)flat(-9.3+i*.55,-4.72,.0022,.42,.07,M.yellow);for(const s of both)flat(s*1.62,-5.85,.0022,.07,2.1,M.yellow)
  // Suits for the heat, tongs, extinguishers and a first aid box.
  for(let i=0;i<4;i++){const x=4.0+i*.8;B(x,-6.86,1.2,.74,.12,2.3,M.enamelGrey,.012,.01);R([x-.25,-6.7,1.95],[x+.25,-6.7,1.95],.012,M.steel,10)
   cloth((u,v)=>[x+(.27-.05*v+.06*v*v)*(2*u-1),-6.66+.10*sin(PI*u)+.018*sin(18*u+3*i)*v,1.93-1.25*v],24,10,M.lagging)
@@ -148,5 +154,5 @@ export const room={
  levels:[{z:0},{z:2.1,high:.12}],map:4096,coarse:1.4,
  data:{key:20,door:{x:0,y:Y0+1.15,yaw:PI/2},grip:[1.22,Y0+.35,1.2],grit:.9,air:56,
   ramp:{x0:9.45,x1:10.55,y0:-.95-.65-12*.29,y1:-.95-.65,z0:0,z1:2.1},
-  envs:[{at:[0,-3.4,2.4],box:[[-X,Y0,0],[X,Y1,H]]}]}
+  envs:[{at:[0,-3.4,2.2],box:[[-X,Y0,0],[X,Y1,H]]},{at:[-7.6,-5.2,2.0]},{at:[7.6,-3.8,2.6]}],floor:'floorWorks',wear:1.1}
 }

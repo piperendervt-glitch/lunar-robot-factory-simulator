@@ -10,7 +10,7 @@ import {canStartAim,debugTrigger} from './vr-buttons.mjs'
 export const debugGuide=walkGuide({
  ja:['左の引き金で狙い、離してワープ','左スティックで向き　右の引き金か X で中止','右の引き金でタグ　板は左右の引き金で操作','左 X でタグ一覧・場所へワープ','右 A で日よけ　右 B で速さ 1 倍・3 倍'],
  en:['Hold left trigger to aim, release to warp','Face with left stick · Right trigger or X cancels','Right trigger to tag · Either to use a board','Left X for tags and warp destinations','Right A for visor · Right B for 1× / 3× speed']
-},true)
+})
 const forward=new T.Vector3(0,0,-1)
 const material=options=>new T.MeshBasicMaterial({transparent:true,depthTest:false,depthWrite:false,toneMapped:false,...options})
 function pointer(scene,color){
