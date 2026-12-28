@@ -8,11 +8,13 @@ import {DEPOT,TOWER,LIT,giantPlan,depotProduct,ships,depotUnit,returning} from '
 import {homeWork,shelterWork,towerWork} from './base-ui.mjs'
 import {scour,slabHolds,plumeForecast,GIANT} from './deposition.mjs'
 import {FIRED} from './slabs.mjs'
+import {nuclearWork,nuclearNotes} from './nuclear-ui.mjs'
 
 const number=(n,d=0)=>Number.isFinite(n)?n.toLocaleString('en-US',{maximumFractionDigits:d}):'—'
 const tonne=n=>number(n/1000,2)+' t'
 const near=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 export const portNotes=D=>({
+ ...nuclearNotes(D),
  depot:D('Splits ice from the base with 120 kW, cools it to liquid and fills an empty giant lander for the trip back. Within 100 m of the base and 150 m of a finished pad.',
   '基地の氷を120 kWで水素と酸素に分けて液体にし、空になった超大型の着陸船に帰りの燃料を入れます。基地から100 m以内、完成した着陸場から150 m以内に建てます。'),
  tower:D('35 m tall and airtight from the ground to the control room at 28 m. Radar and radio keep ships apart within 640 m, so close landing times stop adding risk. Build the closed way next, and people go up without a suit.',
@@ -23,6 +25,8 @@ export const portNotes=D=>({
   '完成した円い着陸場の縁に12基立てます。電力があれば、着陸で船を失う確率が半分になります。')
 })
 export const portIssues={
+ cable:['The cable reaches 1 km. Choose a site within 950 m of the base.','送電線は1 kmです。基地から950 m以内を選んでください。'],
+ box:['No free ground near the base for the connection box.','基地の近くに、接続箱を置く空き地がありません。'],
  pad:['Finish a round pad of 20 m or more here with the paving machine first.','先に、近くに直径20 m以上の円い着陸場を舗装機で完成させてください。'],
  ship:['No empty giant lander stands on the pad of this plant.','この工場がつながる着陸場に、空の超大型着陸船がいません。'],
  tower:['Finish a control tower first.','先に、管制塔を完成させてください。'],
@@ -34,6 +38,7 @@ export const portIssues={
 }
 export function portWork(w,t,ui,{btn,line,tile}){
  const {D}=ui
+ if(t.kind==='nuclear')return nuclearWork(w,t,ui,{btn,line,tile})
  if(t.kind==='home')return homeWork(w,t,ui,{btn,line,tile})
  if(t.kind==='shelter')return shelterWork(w,t,ui,{btn,line,tile})
  if(t.kind==='lights')return line(D('Lamps','着陸灯'),(t.lit?D('On','点灯中'):D('Off until a ship is due','船が来るまで消灯')))+line(D('Power','電力'),number(LIT,1)+' kW')

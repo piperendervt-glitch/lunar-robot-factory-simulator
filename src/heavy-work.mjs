@@ -15,6 +15,7 @@ import {homeCommand} from './home.mjs'
 import {towerCommand} from './tower.mjs'
 import {habitatCommand} from './habitat.mjs'
 import {depotCommand} from './depot.mjs'
+import {nuclearCommand} from './nuclear.mjs'
 import {craneCommand,craneOperate} from './crane-work.mjs'
 import {carrierCommand,carrierOperate} from './carrier-work.mjs'
 import {paverCommand,paverOperate,slabTraffic} from './paver-work.mjs'
@@ -61,6 +62,7 @@ export function heavyCommand(w,p){
  if(!p)return 'invalid'
  const t=find(w,p.id)
  if(t?.kind==='depot')return depotCommand(w,t,p)
+ if(t?.kind==='nuclear')return nuclearCommand(w,t,p)
  if(t?.kind==='home')return homeCommand(w,t,p,habitatCommand)
  if(t?.ready&&(t.kind==='tower'||t.kind==='passage'))return towerCommand(w,t,p,habitatCommand)
  if(!t||!machine(t))return 'missing'

@@ -92,6 +92,7 @@ assert.deepEqual(w.equipment,{...equipment,reactor:0,cable:0,methane:0,extractor
  heavyWinch:0,slewRing:0,legDrive:0,legActuator:0,magnetron:0,cableReel:0,
  cryoStack:0,cryoCold:0,cryoTank:0,cryoLine:0,padLamp:0,portRadar:0,
  homeAir:0,homeFit:0,homePort:0,homeCool:0,cabGlass:0,
+ nukeCore:0,nukeShield:0,nukeConvert:0,nukePanel:0,nukeControl:0,nukeCable:0,nukeBox:0,nukeFrame:0,
  earthBorer:0,driverHead:0,feeder:0,coilKit:0,rotorBank:0,capBank:0,pulser:0,flightCan:0,
  earthCooler:0,earthCold:0,earthHydro:0,earthBeacon:0,earthSeam:0,earthCollar:0,
  earthPod:0,earthTunnel:0,earthDock:0,earthLock:0,earthWindow:0,earthN2:0,earthPatch:0,earthWater:0,processor:0,precision:0,

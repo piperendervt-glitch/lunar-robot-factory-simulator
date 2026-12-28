@@ -2,6 +2,7 @@
 // pressures are kPa and individual exposures are expressed in mSv.
 import {HAB_DAY,leakRate,operatingRisk} from './habitat-physics.mjs'
 import {spaceDoseRate,doseRate,thickness} from './reactor.mjs'
+import {nuclearDose} from './nuclear.mjs'
 import {SOIL} from './physics.mjs'
 
 export const diet={oxygen:.84,co2:1,food:.8,water:3,watts:95}
@@ -47,7 +48,7 @@ export const sealWear=(pressure,seconds)=>seconds/(180*HAB_DAY)*(pressure/70)**2
 export function dosePerHour(w,place,sand,storm,kw=w.fission?.running?10:0){
  const f=w.fission
  const direct=f&&kw?doseRate(Math.hypot(place.x-f.x,place.y-f.y),thickness(f.shield),kw):0
- return 1000*(direct+spaceDoseRate(storm,sand*SOIL.rho))
+ return 1000*(direct+nuclearDose(w,place)+spaceDoseRate(storm,sand*SOIL.rho))
 }
 export const exposure=(rate,seconds)=>rate*seconds/3600
 export function forecastDose(w,h,sand){

@@ -21,6 +21,7 @@ import {lead,leadIndex,chooseLead} from './site-lead.mjs'
 // routes and digging, drive() for one rover, build() for the carriage, falling
 // and tipping, interval()/plant()/integrate() for time, then command().
 // docs/code-guide.md explains the time steps and lists the short names.
+import {nuclearInterval,nuclearStep} from './nuclear.mjs'
 import {startReactor,reactorArm,payCable,reactorInterval,reactorTick,survival} from './reactor.mjs'
 import {polarRoute,landerWall,roadSoil,roadPreference,routeCheck,routeY,routeObstacles,
  travelClearance,roverSeparation,debrisBlocked} from './traverse.mjs'
@@ -2639,6 +2640,7 @@ function interval(w,start,fast,forecast=false){
    shopInterval(w,s,until)
    if(!forecast)chassisInterval(w,s,until)
    if(!forecast)portWorksInterval(w,s,until)
+   if(!forecast)nuclearInterval(w,s,until)
    if(!forecast)shelterInterval(w,s,until)
   }
   if(r.factories)factoryInterval(w,s,until)
@@ -2747,6 +2749,7 @@ function integrate(w,s,tick,keys){
  plant(w,s,dt,tick===s.end)
  serviceTick(w,s,dt,tick===s.end,event,pose)
  if(s.depots||s.lamps)portWorksStep(w,s,dt,tick===s.end,event)
+ if(s.nuclear)nuclearStep(w,s,dt,tick===s.end,event)
  if(s.printers)shelterStep(w,s,dt,tick===s.end)
  habitatStep(w,s,dt,tick===s.end)
  reactorTick(w,s,dt)

@@ -295,6 +295,58 @@ const cargoDraw={
    for(let i=0;i<5;i++)for(const z of [.055,.475])C((i-2)*.09,-.027,z,.006,.006,dark,8)
   })
  },
+ nukeCore:()=>{
+  // Fuel block with its heat pipes, inside a third of the reflector.
+  C(0,0,.17,.12,.3,dark,24,.01)
+  for(let j=0;j<6;j++)group(origin,j*pi/3,()=>C(.075,0,.36,.014,.1,copper,10))
+  C(0,0,.35,.014,.1,copper,10)
+  lathe([[.03,.135],[.03,.21],[.31,.21],[.31,.135],[.03,.135]],alu,20,.5,pi*1.25)
+  for(const z of [.05,.29])ring(0,0,z,.218,.205,.02,iron,32)
+  B(0,0,.01,.46,.46,.02,steel,.05)
+ },
+ nukeShield:()=>{
+  // Three rings of the cone: tungsten faces, lithium hydride in steel cans.
+  for(let j=0;j<3;j++){
+   lathe([[.02+j*.12,0],[.02+j*.12,.235-j*.035],[.1+j*.12,.212-j*.035],[.1+j*.12,0]],white,32)
+   C(0,0,.11+j*.12,.215-j*.035,.018,iron,32)
+  }
+  for(const s of both)R([s*.05,0,.36],[s*.05,0,.41],.01,steel);R([-.05,0,.41],[.05,0,.41],.01,steel)
+ },
+ nukeConvert:()=>{
+  // Two opposed pistons share one hot end.
+  for(const s of both)group([s*.13,0,.14],0,()=>tilt(origin,0,()=>{
+   R([-.11,0,0],[.11,0,0],.095,alu,24);R([s*.11,0,0],[s*.15,0,0],.07,iron,24)
+   for(const x of [-.07,0,.07])R([x-.006,0,0],[x+.006,0,0],.105,steel,24)
+  }))
+  R([-.03,0,.14],[.03,0,.14],.115,copper,24);C(0,0,.28,.03,.1,copper,14)
+  for(const s of both)B(s*.15,0,.025,.05,.2,.05,iron,.006)
+ },
+ nukePanel:()=>{
+  // The scissor of three leaves, nearly shut.
+  for(let j=0;j<3;j++)tilt([0,(j-1)*.09,.25],(j%2?-1:1)*.1,()=>{
+   B(0,0,0,.56,.012,.44,white,.004)
+   for(let i=-3;i<=3;i++)B(i*.075,-.008,0,.012,.008,.42,alu)
+   for(const z of both)R([-.29,0,z*.215],[.29,0,z*.215],.012,steel,10)
+  })
+ },
+ nukeControl:()=>{heatSink(iron,11);group([0,.12,0],0,harness);for(const s of both)C(s*.07,-.11,.12,.022,.07,ceramic,14)},
+ nukeCable:()=>{
+  for(const s of both)ring(0,0,.05+s*.045+.04,.27,.06,.014,alu,36)
+  for(let j=0;j<4;j++)ring(0,0,.055+j*.017,.24,.1,.016,orange,36)
+  C(0,0,.09,.06,.14,steel,20)
+ },
+ nukeBox:()=>{
+  B(0,0,.2,.5,.3,.34,white,.02);B(0,-.153,.2,.42,.008,.27,alu,.01)
+  for(let j=-2;j<=2;j++)B(j*.07,0,.385,.02,.27,.05,iron)
+  for(const s of both)C(s*.17,-.19,.1,.028,.05,ceramic,14)
+  for(const s of both)B(s*.19,0,.015,.05,.34,.03,steel)
+ },
+ nukeFrame:()=>{
+  for(const s of both)for(const z of [.05,.3])R([-.28,s*.1,z],[.28,s*.1,z],.014,alu,10)
+  for(const s of both)for(let j=-2;j<2;j++)R([j*.14,s*.1,j%2?.05:.3],[j*.14+.14,s*.1,j%2?.3:.05],.009,steel,8)
+  for(const x of [-.28,0,.28])for(const s of both)R([x,s*.1,.05],[x,s*.1,.3],.012,alu,10)
+  for(const x of [-.28,.28])for(const z of [.05,.3])R([x,-.1,z],[x,.1,z],.012,alu,10)
+ },
  portRadar:()=>{
   C(0,0,.06,.07,.12,alu,18);C(0,0,.13,.09,.03,dark,18)
   B(0,0,.22,.5,.02,.13,'dcdddb');for(const z of [.155,.285])B(0,-.012,z,.52,.03,.014,iron)

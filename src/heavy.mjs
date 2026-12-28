@@ -9,6 +9,7 @@ import {heavyContact} from './heavy-space.mjs'
 import {EXCAVATOR,machine,sweepOf} from './heavy-spec.mjs'
 import {position as railPosition} from './line-physics.mjs'
 import {doseRate,thickness,survival} from './reactor.mjs'
+import {nuclearDose} from './nuclear.mjs'
 import {record} from './incidents.mjs'
 import {paverLoads,paverFeed,paverStep} from './paver-power.mjs'
 import {printing,shelterLoads,headFeed} from './shelter.mjs'
@@ -56,7 +57,7 @@ export function chassisInterval(w,s,until){
   const m=machine(t),l=t.charging&&s.rates.loads.find(l=>l.id==='heavyCharge'+t.id)
   const charge=l?l.kw*l.fraction:0,heat=sleepHeat(m,w.temp,t.inside),loss=heatLeak(m,w.temp,t.inside)
   const rate=s.dose?.rate||0,reactor=s.rates.fission
-  const gy=reactor?rate-reactor.rate+doseRate(distance(w.fission,t),thickness(w.fission.shield),reactor.kw):rate
+  const gy=nuclearDose(w,t)-nuclearDose(w,{x:0,y:0})+(reactor?rate-reactor.rate+doseRate(distance(w.fission,t),thickness(w.fission.shield),reactor.kw):rate)
   const active=movingHeavy(t)
   // Standby heat and the charger are continuous bus loads. Even a
   // command halfway through a weather sample must retain those joules.
@@ -108,7 +109,7 @@ export function heavyCollision(w,t,x,y,a,pad=0){
    // A raised deck clears rovers, crates and the low works on the ground.
    const mast=parkContact(w,X,Y,r,undefined,pad)
    if(mast)return {u,park:mast}
-   const high=w.heavy.find(p=>p!==t&&p.ready&&p.kind!=='excavator'&&p.kind!=='paver'&&p.kind!=='cruiser'&&p.kind!=='lights'&&(['depot','home','shelter','tower','passage'].includes(p.kind)?heavyContact({heavy:[p]},X,Y,r):near(p,p.kind==='shop'?6:3)))
+   const high=w.heavy.find(p=>p!==t&&p.ready&&p.kind!=='excavator'&&p.kind!=='paver'&&p.kind!=='cruiser'&&p.kind!=='lights'&&(['depot','home','shelter','tower','passage','nuclear'].includes(p.kind)?heavyContact({heavy:[p]},X,Y,r):near(p,p.kind==='shop'?6:3)))
    if(high)return {u,other:high}
    if(w.winter?.towers.some(p=>near(p,.85)))return {u,kind:'tower'}
    continue

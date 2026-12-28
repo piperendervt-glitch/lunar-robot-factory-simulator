@@ -11,6 +11,7 @@ import {armTime,dock} from './realism.mjs'
 import {solarStorm} from './radio.mjs'
 import {podBlocked} from './town-space.mjs'
 import {standing,everyCell} from './yards.mjs'
+import {nuclearDose} from './nuclear.mjs'
 
 export const REACTOR={x:-300,y:-400,modules:8,kg:180,kw:10,base:.3,height:.8,loads:4}
 export const CABLE={length:600,diameter:Math.sqrt(4*10/Math.PI),ohmMetres:2.82e-8,volt:2000,slack:4}
@@ -54,7 +55,7 @@ export function reactorOutput(f,sun,temp,w){
 // the direct source only. It cannot cover the sky over the instruments.
 export const spaceDoseRate=(storm,kg=0)=>13e-6*2**(-kg/(.5*SOIL.rho))+(storm?.03*2**(-kg/(.125*SOIL.rho)):0)
 export function reactorInterval(w,s){
- const direct=s.rates.fission?.rate||0,space=w.realism?.radiation
+ const small=s.rates.fission?.rate||0,direct=small+nuclearDose(w,{x:0,y:0}),space=w.realism?.radiation
  if(!direct&&!space)return
  const storm=space&&solarStorm(w.seed,w.t)
  const rate=kg=>direct+(space?spaceDoseRate(storm,kg):0)
@@ -67,9 +68,12 @@ export function reactorInterval(w,s){
   const pv=s.dose.pv??={}
   pv[t.id]=t.pvDose||0
   if(direct){
-   const f=w.fission,core=ground(f.x,f.y,w)+REACTOR.height/2
-   const range=Math.hypot(separation(t,f),(t.cell?t.baseZ+20:towerHub(w,t))-core)
-   const local=doseRate(range,thickness(f.shield),s.rates.fission.kw)
+   let local=nuclearDose(w,t)
+   if(small){
+    const f=w.fission,core=ground(f.x,f.y,w)+REACTOR.height/2
+    const range=Math.hypot(separation(t,f),(t.cell?t.baseZ+20:towerHub(w,t))-core)
+    local+=doseRate(range,thickness(f.shield),s.rates.fission.kw)
+   }
    const tower=s.dose.remoteRate??={}
    tower[t.id]=local+(space?spaceDoseRate(storm):0)
   }

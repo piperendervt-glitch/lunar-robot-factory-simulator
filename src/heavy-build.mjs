@@ -19,6 +19,7 @@ import {distance,initializeChassis} from './heavy.mjs'
 import {heavyContact} from './heavy-space.mjs'
 import {plot,fixed,lampAt,LAMPS} from './heavy-spec.mjs'
 import {DEPOT,initializeDepot} from './depot.mjs'
+import {NUCLEAR,nuclearSpec,nuclearParts,headingTo,initializeNuclear} from './nuclear.mjs'
 import {initializeCrane} from './crane-work.mjs'
 import {initializeCarrier} from './carrier-work.mjs'
 import {initializePaver} from './paver-work.mjs'
@@ -34,6 +35,9 @@ const bills={
  crane:{base:{beam:560,plate:2800,rod:2000},earth:{hubDrive:8,pack:40,heavyWinch:2,slewRing:1,heavyActuator:2,...common}},
  carrier:{base:{beam:140,plate:700,rod:500},earth:{legDrive:6,pack:40,legActuator:18,...common}},
  depot:{base:{beam:120,plate:3200,rod:400},earth:{cryoStack:3,cryoCold:2,cryoTank:4,cryoLine:3,...common}},
+ // A levelled frame on tiles. Everything that holds fuel, heat or voltage
+ // comes from Earth, in the masses of NASA's study.
+ nuclear:{base:{beam:40,plate:560,rod:40},earth:nuclearParts},
  tower:{base:{beam:520,plate:19000,rod:1800},earth:{portRadar:1,cabGlass:8,homeAir:2,homeCool:2,earthDock:3,heavyWinch:1,heavyActuator:4,heavyControl:2,heavySeals:4}},
  // Iron for each metre; hatches, air and pumps once.
  passage:{base:{beam:6,plate:400,rod:20},once:{homeAir:1,homeCool:1,earthDock:2,heavyControl:1,heavySeals:1}},
@@ -91,13 +95,35 @@ const rim=t=>{
  return {x:t.pad.x+(t.x-t.pad.x)*k,y:t.pad.y+(t.y-t.pad.y)*k}
 }
 export function lineOf(t){
+ if(t.kind==='nuclear'){
+  const [u,v]=t.box,c=Math.cos(t.a),s=Math.sin(t.a)
+  return [{x:t.x+6*c,y:t.y+6*s},{x:t.x+u*c-v*s,y:t.y+u*s+v*c}]
+ }
  const end=rim(t),d=Math.max(1,distance(t,end)),k=Math.min(1,14/d)
  return [{x:t.x+(end.x-t.x)*k,y:t.y+(end.y-t.y)*k},end]
 }
-function bay(t,load,i,n,last){
+// The nearest place to p with room for a rover beside it.
+function clearOf(w,p,steps){
+ for(const [dx,dy] of steps){
+  const q={x:p.x+dx,y:p.y+dy}
+  if(townStand(w,q))return {...q,access:null}
+ }
+ return p
+}
+const around=[1,0,2,3].map(i=>i*Math.PI/2)
+function bay(w,t,load,i,n,last){
  if(t.kind==='lights'){
   const [u,v]=lampAt(t,Math.floor(i*LAMPS/n))
   return {x:t.x+u,y:t.y+v+.45}
+ }
+ if(t.kind==='nuclear'&&(load.parts?.nukeBox||load.parts?.nukeCable)&&!last){
+  // The four strings are paid out along the way, the box goes to its end.
+  // By then the box is in the way itself: work from its edge.
+  const [a,b]=lineOf(t),d=distance(a,b)||1,u=(b.x-a.x)/d,v=(b.y-a.y)/d
+  const site={...w,heavy:w.heavy.map(q=>q===t?{...t,installedKg:1}:q)}
+  if(load.parts.nukeBox)return clearOf(site,b,around.map(q=>[1.8*Math.cos(q),1.8*Math.sin(q)]))
+  const f=.2+.6*(i%4)/3
+  return clearOf(site,{x:a.x+u*d*f,y:a.y+v*d*f},[0,4,-4,8,-8,14,-14,20,-20].map(k=>[u*k,v*k]))
  }
  if(t.kind==='depot'&&load.parts?.cryoLine&&!last){
   const [a,b]=lineOf(t),f=(i+.5)/n
@@ -116,8 +142,25 @@ export function rowOf(w,x,y){
  for(;at(a)&&row.length<4;a+=HOME.pitch)row.push(at(a))
  return row
 }
+// Heading in degrees from east, the side the shield covers. Without one it
+// looks at the base. The box takes the first free ground from the base out.
+export function plantAt(w,p){
+ const {kw,cycle}=nuclearSpec(p),a=Number.isFinite(p.angle)?p.angle*Math.PI/180:p.a??headingTo(p)
+ const d=Math.max(1,distance(p,dock)),u=(p.x-dock.x)/d,v=(p.y-dock.y)/d,c=Math.cos(a),s=Math.sin(a)
+ let box=p.box||null
+ for(let r=8;!box&&r<Math.min(60,d-10);r+=2)for(const k of [0,4,-4,8,-8]){
+  const x=dock.x+u*r-v*k,y=dock.y+v*r+u*k
+  if(surveyed(x,y)&&!townOccupied(w,{x,y},2.6)&&!parkFootprint(w,x,y,2.6)&&!heavyContact(w,x,y,2.6)&&!palletContact(w,x,y,2.6)&&
+   !standing(w).some(q=>distance(q,{x,y})<3.4)&&![...w.landers,w.order,...bigPads(w).map(e=>({x:e.x,y:e.y,r:e.width/2}))].some(l=>l&&distance(l,{x,y})<(l.r??footprint(l.tier))+3)&&
+   !(Math.abs(x+4.5)<9&&Math.abs(y)<6)&&!w.rovers.some(q=>distance(q,{x,y})<3)&&townStand(w,{x,y,access:2})){
+   const X=x-p.x,Y=y-p.y;box=[X*c+Y*s,Y*c-X*s];break
+  }
+ }
+ return {...p,kw,cycle,a,box}
+}
 export function serving(w,p){
  if(p.kind==='home'||p.kind==='tower')return {...p,x:Math.round(p.x),y:Math.round(p.y)}
+ if(p.kind==='nuclear')return plantAt(w,p)
  if(p.kind==='passage'){
   // From the nearest finished tower without one to the nearest free door.
   const near=towers(w).filter(t=>t.ready).sort((a,b)=>!!wayOf(w,a)-!!wayOf(w,b)||distance(a,p)-distance(b,p))[0]
@@ -145,6 +188,10 @@ const stand=p=>({x:p.x,y:p.y+2})
 function location(w,t){
  const {x,y}=t,shop=t.kind==='shop',[dx,dy]=plot(t.kind,t.units)
  if('pad' in t&&!t.pad)return 'pad'
+ if(t.kind==='nuclear'){
+  if(distance(t,dock)*NUCLEAR.slack>NUCLEAR.cable)return 'cable'
+  if(!t.box)return 'box'
+ }
  if(t.kind==='passage')return t.why||wayBlocked(w,t,t)
  if(t.kind==='shelter'){
   // Whatever belongs to the homes underneath is meant to be there.
@@ -153,7 +200,7 @@ function location(w,t){
   if(!inside.every(a=>a?.ready))return 'homes'
   w={...w,heavy:w.heavy.filter(a=>!inside.includes(a)),habitats:w.habitats.filter(h=>!t.homes.includes(h.home))}
  }
- if(t.kind==='home'||t.kind==='shelter'||t.kind==='tower'){
+ if(t.kind==='home'||t.kind==='shelter'||t.kind==='tower'||t.kind==='nuclear'){
   // NASA allows 5 degrees under the building.
   const z=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>ground(x+a*dx,y+b*Math.min(dy,8),w))
   if(Math.max(...z)-Math.min(...z)>2*Math.hypot(dx,Math.min(dy,8))*Math.tan(5*Math.PI/180))return 'slope'
@@ -217,8 +264,9 @@ export function heavyQuote(w,p){
  if(!p||!Object.hasOwn(bills,p.kind))return {err:'invalid'}
  if([p.x,p.y].every(Number.isFinite))p=serving(w,p)
  const {kind,source=0}=p,shop=shopAt(w,source),{base,earth={},once={}}=bills[kind],times=p.units||p.metres||1
+ const goods=typeof earth==='function'?earth(p):earth
  const part=source?Object.fromEntries(Object.entries(shopKit(kind)).map(([k,n])=>['unit_'+k,n])):base
- const parts=Object.fromEntries(Object.entries({...part,...earth}).map(([k,n])=>[k,n*times]).concat(Object.entries(once))),rows={},missing=[]
+ const parts=Object.fromEntries(Object.entries({...part,...goods}).map(([k,n])=>[k,n*times]).concat(Object.entries(once))),rows={},missing=[]
  let imported=0,cr=0,kg=0
  for(const [k,n] of Object.entries(parts)){
   rows[k]=row(w,k,n,shop)
@@ -253,8 +301,8 @@ export function heavyBuildCommand(w,p,send){
  if(p.work==='build'){
   const q=heavyQuote(w,p)
   if(q.err)return q.err
-  const {kind,x,y,pad,ring,units,homes,points,tower,to,boxes,width,depth,reach,floor,metres}=q.at,{source=0}=p
-  ;(w.heavy??=[]).push({id:w.uid++,kind,x,y,a:0,...(pad?{pad}:{}),...(ring?{ring}:{}),...(units?{units,homes}:{}),...(points?{points,tower,to,boxes,width,depth,reach,floor,metres}:{}),source,parts:q.parts,kg:q.kg,installed:{},
+  const {kind,x,y,pad,ring,units,homes,points,tower,to,boxes,width,depth,reach,floor,metres,a=0,kw,cycle,box}=q.at,{source=0}=p
+  ;(w.heavy??=[]).push({id:w.uid++,kind,x,y,a,...(kind==='nuclear'?{kw,cycle,box}:{}),...(pad?{pad}:{}),...(ring?{ring}:{}),...(units?{units,homes}:{}),...(points?{points,tower,to,boxes,width,depth,reach,floor,metres}:{}),source,parts:q.parts,kg:q.kg,installed:{},
    installedKg:0,ready:false,phase:'queued',ordered:w.t,progress:0,wait:''})
  }else if(p.work==='head'){
   const t=w.heavy?.find(t=>t.kind==='crane'&&t.ready&&t.id===p.id)
@@ -301,7 +349,7 @@ function assign(w,t,send){
   return {kg,volume:kg/SOIL.rho,earth:0}
  }):crates(bin,room)
  if(loads.some(l=>l.kg>room||l.volume>.25+1e-9))return 'builder'
- const bays=loads.map((l,i)=>({...feed?point:bay(t,l,i,loads.length,i===loads.length-1),heavy:true,access:feed?1:2,kg:l.kg,loads:[l],parts:l.parts,
+ const bays=loads.map((l,i)=>({access:feed?1:2,...feed?point:bay(w,t,l,i,loads.length,i===loads.length-1),heavy:true,kg:l.kg,loads:[l],parts:l.parts,
   ...(l.shop?{source:stand(shopOutlet(source))}:{}),seconds:feed?1:fastening(l.kg)}))
  if(work==='build'&&location(w,t))return 'site'
  if(!townStand(w,bays[0]))return 'route'
@@ -345,6 +393,7 @@ export function acceptHeavy(w,j,b){
    t.ready=true;t.phase='ready';t.commissioned=w.t
    if(t.kind==='shop')initializeShop(t)
    else if(t.kind==='depot')initializeDepot(t)
+   else if(t.kind==='nuclear')initializeNuclear(t)
    else if(t.kind==='home')settleHome(w,t)
    else if(t.kind==='shelter')initializeShelter(t)
    else if(t.kind==='tower')settleTower(w,t)

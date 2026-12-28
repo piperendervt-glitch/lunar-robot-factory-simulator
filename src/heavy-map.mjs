@@ -6,6 +6,7 @@ import {sweepOnMap} from './heavy-clearance.mjs'
 import {CRANE,fixed} from './heavy-spec.mjs'
 import {lineOf} from './heavy-build.mjs'
 import {palletSize} from './pallet-space.mjs'
+import {NUCLEAR} from './nuclear.mjs'
 
 const ice='#83fff1',amber='#ffcd73',red='#ff907a'
 const located=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)
@@ -54,6 +55,14 @@ export function heavyMap(canvas,view,{D,cursor,task,pick}){
     g.strokeStyle=ice;g.lineWidth=1.2;g.setLineDash([6,4])
     for(const r of [CRANE.minReach,CRANE.maxReach]){g.beginPath();g.arc(x,y,r*z,0,Math.PI*2);g.stroke()}
     g.setLineDash([])
+   }
+   // The sector the shield covers, the cable and the box at its end.
+   for(const t of [...units,plan?.work==='build'?plan:null])if(t?.kind==='nuclear'&&located(t)&&t.box){
+    const [x,y]=F.pixel(t),hue=t===plan?ice:t.core==='on'?amber:'#a8bcc8',[a,b]=lineOf(t)
+    g.beginPath();g.moveTo(x,y);g.arc(x,y,1000*z,-t.a-NUCLEAR.fan,-t.a+NUCLEAR.fan);g.closePath()
+    g.fillStyle='#83fff114';g.fill();g.strokeStyle='#83fff166';g.lineWidth=1;g.stroke()
+    line([F.pixel(a),F.pixel(b)],hue,1.4)
+    area({...b,width:3,height:1.8},hue,'',t.a)
    }
    const d=plan?.dump
    if(located(plan)&&located(d))line([F.pixel(plan),F.pixel(d)],amber,1.5,[5,4])

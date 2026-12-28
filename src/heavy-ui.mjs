@@ -12,6 +12,7 @@ import {terrainState,inField} from './terrain.mjs'
 import {machine as specOf,fixed} from './heavy-spec.mjs'
 import {portNotes,portIssues,portWork,bermFor} from './port-works-ui.mjs'
 import {bigPads} from './supply.mjs'
+import {nuclearFields,nuclearForecast} from './nuclear-ui.mjs'
 import {machineNames as kinds,machineName as machine} from './heavy-names.mjs'
 import {baseNotes,baseIssues,basePhases,basePlaces,placeAt,baseCommand} from './base-ui.mjs'
 import {giantUI,giantPhases,giantIssues,giantNotes,giantTask,giantControls,isGiant} from './giant-ui.mjs'
@@ -282,7 +283,7 @@ export function mountHeavy(root,world,draft,ui,{issue,task}){
    const q=heavyQuote(land,{...build,x:build.x??0,y:build.y??0})
    draft.parts=q.parts
    if(placed)layout=q.at?{...build,...q.at}:build
-   panel='<div class="parkFields">'+choice('kind',D('Build one','作る物'),build.kind,kinds(D))+choice('source',D('Metal parts from','部材の出所'),build.source,sources)+xy(build,D)+'</div>'+basePlaces(w,build,ui,{btn})+
+   panel='<div class="parkFields">'+choice('kind',D('Build one','作る物'),build.kind,kinds(D))+choice('source',D('Metal parts from','部材の出所'),build.source,sources)+xy(build,D)+(build.kind==='nuclear'?nuclearFields(build,q.at,D,{choice,field}):'')+'</div>'+(build.kind==='nuclear'&&placed?'<div class="flex wrap parkSubmit">'+btn('aimBase',D('Point the shield at the base','遮蔽を基地に向ける'),'',build.angle==null)+'</div>':'')+basePlaces(w,build,ui,{btn})+
     '<small>'+(baseNotes(D)[build.kind]||giantNotes(D)[build.kind]||portNotes(D)[build.kind]||D(shop?'18 × 12 m floor, 8 m high. 200 kW furnace. Up to 100 m of cable from the base.':
       '10 × 4.5 m. Two drums carry 12 t. A heavy workshop can make the parts faster.',
      shop?'床は東西18 m、南北12 m、高さ8 m。電解炉は200 kW、基地からの電線は100 mまでです。':
@@ -293,6 +294,7 @@ export function mountHeavy(root,world,draft,ui,{issue,task}){
      line(D('Trips / site time','運ぶ回数 / 工期'),placed?number(q.trips)+' / '+days(q.eta,D):'—')+
      line(D('Construction energy','工事の電力量'),placed?energy(q.kwh):'—')+
      '<small>'+D('Excludes launch fees and time waiting for parts and power.','打ち上げ費用、部品と電力の待ち時間を除きます。')+'</small>'
+    if(build.kind==='nuclear')panel+=nuclearForecast(w,q,placed,ui,{line,tile})
     bill=oreEstimate(q.kg-q.imported,build.source,D)+'<h3>'+D('Parts and stock','部品と在庫')+'</h3>'+materials(q.rows,ui)
    }
    if(placed&&q.err)panel+='<div class="red">'+message(q.err,ui)+'</div>'
@@ -384,6 +386,7 @@ export function mountHeavy(root,world,draft,ui,{issue,task}){
   }
   if(k==='unit'){draft.selected=+v;note();refresh(w);return}
   if(k==='select'){select=v;refresh(w);return}
+  if(k==='aimBase'){delete build.angle;find('#heavyPanel').replaceChildren();refresh(w);return}
   if(k in modes||k==='go'||k==='task')return setMode(k)
   const id=active()?.id
   let p
@@ -396,7 +399,7 @@ export function mountHeavy(root,world,draft,ui,{issue,task}){
   else if(k==='smelt')p={work:k,id,kg:control.kg}
   else if(k==='roll')p={work:k,id,kind:control.kit}
   else if(k==='charge')p={work:k,id,off:!!t.charging}
-  else if(['stop','inspect','resume','pause','refit','make','fuel'].includes(k))p={work:k,id}
+  else if(['stop','inspect','resume','pause','refit','make','fuel','react','quench'].includes(k))p={work:k,id}
   else if(k==='fuelOff')p={work:'fuel',id,off:true}
   else if(k==='berm'){
    const e=bigPads(w).find(e=>e.id===+v)
@@ -432,7 +435,7 @@ export function mountHeavy(root,world,draft,ui,{issue,task}){
   w=next
   if(k==='order'){
    draft.parts=null;draft.selected=w.heavy?.at(-1)?.id
-   delete build.x;delete build.y
+   delete build.x;delete build.y;delete build.angle
   }
   if(['start','move','order','giant'].includes(k))setMode('list')
   else refresh(w)

@@ -5,6 +5,7 @@ import {surveyed} from './lola.mjs'
 import {dock} from './realism.mjs'
 import {corners,shelter,memberInterference,blocksEntry} from './building-space.mjs'
 import {doseRate,spaceDoseRate,thickness} from './reactor.mjs'
+import {nuclearDose} from './nuclear.mjs'
 import {solarStorm} from './radio.mjs'
 import {draw,record} from './incidents.mjs'
 import {hitProbability} from './reliability.mjs'
@@ -190,7 +191,7 @@ function environment(w,h,minute,skySample){
 export function habitatDose(w,h,sand,storm=false,kw=w.fission?.running?10:0){
  const f=w.fission
  const reactor=kw&&f?doseRate(distance(h,f),thickness(f.shield),kw):0
- return reactor+spaceDoseRate(storm,sand*SOIL.rho)
+ return reactor+nuclearDose(w,h)+spaceDoseRate(storm,sand*SOIL.rho)
 }
 export const waterStock=w=>w.habSource==='base'?w.water:w.habSource==='rfc'?w.winter.water:
  (w.habWater||0)+10*(w.equipment.earthWater||0)
@@ -203,7 +204,7 @@ export function habitatInterval(w,s,until){
   const q=environment(w,h,minute,skySample)
   const kw=s.rates.fission?.kw||0
   // With both sources off, the background term is subtracted from itself.
-  const dose=!kw&&!w.realism.radiation?0:habitatDose(w,h,q.sand,storm,kw)-
+  const dose=!kw&&!w.realism.radiation&&!w.heavy?.length?0:habitatDose(w,h,q.sand,storm,kw)-
    (w.realism.radiation?0:spaceDoseRate(false,q.sand*SOIL.rho))
   const count=occupants(w,h)
   // A mechanical interval ends in this tick, with no saved origin.
