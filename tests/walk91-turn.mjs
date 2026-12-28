@@ -11,7 +11,7 @@ export async function checkTurns(headset){
   const a=await headset(),{u,v,l,r,left,right,orientation,tick}=a
   const end=mode==='reverse'?3*hz:30*hz
   let prev=a.pose,minimum=Infinity,gap,body=0,manual=0,turn=0,slip=0,steps=0,transfers=0
-  for(let i=0;i<end+3*hz;i++){
+  for(let i=0;i<end+5*hz;i++){
    if(mode==='reverse'){
     // Turn 180 degrees with the right trigger down. Change hands, pull
     // the left hand out, then snap back before letting go. A stale
@@ -21,13 +21,14 @@ export async function checkTurns(headset){
     right.axes[2]=i%10?0:i>=10&&i<=60?1:i>=130&&i<=180?-1:0
     if(i===95)l.x-=.8
    }else{
-    // About three 1 m swings per second with overlapping presses.
+    // Up to three 1 m swings per second, with presses that overlap. Hold
+    // them for long enough to shift the weight off a boot.
     const t=min(i,end)/hz
     for(const [hand,pad,side] of [[l,left,-1],[r,right,1]]){
      hand.x=.25*side+sin(17*t)
      hand.y=1+.8*sin(19*t+1)
      hand.z=-.3+sin(18.8*t*(side>0?1:.93))
-     pad.buttons[0].pressed=i<end&&sin(23*t+side)>-.3
+     pad.buttons[0].pressed=i<end&&sin(5*t+side)>-.6
     }
     if(mode==='stick')right.axes[2]=i>=end||i%37?0:cos(.5*t)>0?1:-1
     else{

@@ -92,12 +92,14 @@ function manualPose(s,p,manual){
   return boot(fit,side,x,y,z,yaw,pitch,roll,planted)
  })
  const swing=feet.find(f=>!f.planted)
- const shift=swing?-.023*swing.side:0
- const sway=mix(s.pose?.sway??0,shift,1-Math.exp(-dt/.105))
+ // The hips lean over the loaded boot. The view itself does not sway.
+ const load=p.replant?0:(manual.share?.[1]??.5)*2-1
+ const sway=mix(s.pose?.sway??0,.045*load,1-Math.exp(-dt/.105))
  // Bank the pelvis towards the lower foothold on a step, reducing
  // ankle flexion in the high leg without rolling the jacket or view.
  const levels=feet.map(f=>f.planted?f.z:ground?.(f.x,f.y)??p.z)
- const bank=max(-.38,min(.38,1.5*(levels[0]-levels[1])))
+ // On level ground the relaxed side sinks by about 3 degrees.
+ const bank=max(-.38,min(.38,1.5*(levels[0]-levels[1])-.05*load))
  const roll=mix(s.pose?.roll??0,bank,1-Math.exp(-dt/.09))
  // Keep a little knee flex even at full extension. Limit the return
  // stroke in world space, including when the body mounts a step.
@@ -109,8 +111,11 @@ function manualPose(s,p,manual){
   const r=f.side*fit.hipHalf*cos(roll)+sway
   const dx=f.ankle.x-x-c*r+sn*fit.hipY,dy=f.ankle.y-y-sn*r-c*fit.hipY
   hip=min(hip,f.ankle.z-z+f.side*fit.hipHalf*sin(roll)+sqrt(max(0,reach**2-dx*dx-dy*dy)))
-  if(manual.landing===(f.side<0?'left':'right'))p.landings.push(f)
+  if(manual.landing===(f.side<0?'left':'right')){p.landings.push(f);s.touch=time}
  }
+ // The knees give by up to 1.5 cm as a boot meets the ground.
+ const since=(time-(s.touch??-9))/.12
+ if(since<9)hip-=.015*since*Math.exp(1-since)
  if(s.pose)hip=min(hip,s.pose.hip+s.pose.z-z+dt*1.1)
  if(!p.replant){
   s.feet=feet;s.air=[null,null];s.weight=1;s.moving=false;s.stopping=null
@@ -313,7 +318,13 @@ function settle(s,p){
    // Close a long stride before turning across it. At the handover
    // the pelvis has rotated halfway and one shoe is still at its start.
    const mid=(bearing+yaw)/2,[l,r]=s.feet
-   if((r.x-l.x)*cos(mid)+(r.y-l.y)*sin(mid)<.17)yaw=bearing
+   if((r.x-l.x)*cos(mid)+(r.y-l.y)*sin(mid)<.17){
+    // Beside a ledge the closed stance can stay narrow, because its
+    // landings are shifted off the lip. Turn on from it in smaller arcs.
+    yaw=s.closed===bearing?bearing+turn/parts/3:bearing
+    if(yaw!==bearing)s.turning=true
+    s.closed=bearing
+   }
   }
   const goal={...p,yaw,c:cos(yaw),s:sin(yaw)}
   const first=s.moving?s.next%2:1-(s.last??(turn<0?1:0))

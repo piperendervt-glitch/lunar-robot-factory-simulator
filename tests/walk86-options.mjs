@@ -5,10 +5,10 @@ import {vrCard} from '../src/vr-demo.mjs'
 
 const saved={}
 const remember=(key,value)=>saved[key]=value
-const defaults={mode:'stick',stickSpeed:1,redirect:false,size:3,gain:1.25,feetGain:1.3,look:false,haptics:true}
+const defaults={mode:'stick',stickSpeed:1,redirect:false,size:3,gain:1.25,feetGain:1.3,lean:true,look:false,haptics:true}
 const legacy={mode:'arms',redirect:true,size:4,gain:.85,look:true,haptics:false}
 loadWalk(()=>legacy)
-assert.deepEqual(vrOptions,{...legacy,feetGain:1.3,stickSpeed:1})
+assert.deepEqual(vrOptions,{...legacy,feetGain:1.3,stickSpeed:1,lean:true})
 loadWalk(()=>({mode:'other',redirect:'yes',size:1,gain:100,feetGain:.95,look:[],haptics:0,center:5}),remember)
 assert.deepEqual(vrOptions,defaults)
 const ui=ja=>({D:(en,jp)=>ja?jp:en,
@@ -48,6 +48,7 @@ for(const mode of ['stick','room','arms','feet']){
   for(const k of ['gain:1','gain:-1','body','look'])assert.equal(html.includes('vrWalk:'+k+'"'),mode==='arms')
   for(const k of ['feetGain:1','feetGain:-1'])assert.equal(html.includes('vrWalk:'+k+'"'),mode==='feet')
   assert.equal(html.includes('vrWalk:haptics"'),mode==='arms'||mode==='feet')
+  assert.equal(html.includes('vrWalk:lean"'),mode==='feet')
   if(mode==='feet'){
    assert.match(html,ja?/校正/:/calibrate/)
    assert.match(walkOptions({...ui(ja),debug:true}),ja?/握り.*ワープ/:/grip.*warp/)
@@ -56,7 +57,7 @@ for(const mode of ['stick','room','arms','feet']){
  assert.equal(cycleWalk(false),modeName(false))
 }
 assert.equal(guide.en,first)
-assert.deepEqual(saved.vrWalk,{mode:'stick',stickSpeed:1,redirect:true,size:2.5,gain:.8,feetGain:1,look:true,haptics:false})
+assert.deepEqual(saved.vrWalk,{mode:'stick',stickSpeed:1,redirect:true,size:2.5,gain:.8,feetGain:1,lean:true,look:true,haptics:false})
 loadWalk(()=>({}))
 assert.deepEqual(vrOptions,defaults)
 loadWalk(k=>saved[k])

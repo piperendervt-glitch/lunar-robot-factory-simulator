@@ -40,20 +40,22 @@ def exercise(page):
       board.pressed=true;frame()
       board.pressed=false;frame()
       window.takeStep=([side,right,forward])=>{
-        const hand=S.session.inputSources[side],trigger=hand.gamepad.buttons[0]
+        const hand=S.session.inputSources[side]
         const pose=hand.gripSpace.pose,{x,z}=pose
         const samples=[frame()]
         function move(down,fraction){
-          trigger.pressed=down
+          for(const source of S.session.inputSources)source.gamepad.buttons[0].pressed=down
           pose.x=x+right*fraction
           pose.z=z-forward*fraction
           samples.push(frame())
         }
         move(true,0)
         for(let i=1;i<=12;i++)move(true,i/12)
-        for(let i=0;i<4;i++)move(true,1)
-        for(let i=0;i<=9;i++)move(false,1-i/9)
-        for(let i=0;i<18;i++)move(false,0)
+        // Both triggers stay down. The boot lands as the hand comes to
+        // rest, and the hand returns without taking the boot along.
+        for(let i=0;i<14;i++)move(true,1)
+        for(let i=0;i<=9;i++)move(true,1-i/9)
+        for(let i=0;i<100;i++)move(true,0)
         return samples
       }
     }""")
@@ -81,9 +83,13 @@ def exercise(page):
             assert last['pulses'] - first['pulses'] == 1, (first, last)
             expected = [a+b for a, b in zip(first['feet'][side], delta)]
             assert math.dist(last['feet'][side][:2], expected) < .005, (label, index, first, last)
-            # Every landing advances the body by half the shoe travel.
+            # The body follows the weight.
             for key in ('body', 'eye'):
-                target = [a+b*(index+1)/2 for a, b in zip(start[key], delta)]
+                # The boot that has landed takes 70 % of the weight. To the
+                # side, the body goes to the middle of the stance.
+                w = .5 if right else .7
+                moved = [[a-b for a, b in zip(last['feet'][i][:2], start['feet'][i][:2])] for i in (side, 1-side)]
+                target = [a+w*b+(1-w)*c for a, b, c in zip(start[key], *moved)]
                 assert math.dist(last[key], target) < .008, (label, index, key, target, last)
         print(label, count, 'steps, body %.4f m, eye %.4f m' %
               tuple(math.dist(start[k], last[k]) for k in ('body', 'eye')), flush=True)
@@ -99,7 +105,7 @@ def exercise(page):
         head.yaw=2.7*Math.sin(t)
         right.gamepad.axes[2]=i<180&&i%23===0?Math.sign(Math.cos(t)):0
         for(const [source,side] of [[left,-1],[right,1]]){
-          source.gamepad.buttons[0].pressed=i<180&&Math.sin(23*t+side)>-.3
+          source.gamepad.buttons[0].pressed=i<180&&Math.sin(5*t+side)>-.6
           Object.assign(source.gripSpace.pose,{x:side*.22+Math.sin(17*t),y:-.23+.8*Math.sin(19*t),
             z:-.26+Math.sin(18.8*t*(side>0?1:.93)),yaw:2*Math.sin(5*t)})
         }
@@ -127,7 +133,7 @@ def exercise(page):
     print('PASS 91 - simultaneous head and stick turns', turn, flush=True)
     page.evaluate('fakeHeadset.session.end()')
     assert not errors, errors
-    print('PASS 89 - 10 trigger steps, planted support, contacts, body and eyes')
+    print('PASS 89 - 10 steps with both triggers held, planted support, contacts, body and eyes')
 
     # Use only the QA file. Open the tag editor without saving a tag.
     page.goto('about:blank')
@@ -147,7 +153,7 @@ def exercise(page):
       step(5)
       const v=lab.u.helmet,d=v.debug
       button(0,0,true)
-      const foot=v.tracking.feet?.active==='left'&&!d.aiming
+      const foot=!!v.tracking.feet?.locks.left&&!d.aiming
       button(0,0,false)
       button(0,1,true);button(0,0,true)
       const aim=d.aiming&&!v.tracking.feet?.active

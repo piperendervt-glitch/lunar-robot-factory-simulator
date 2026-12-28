@@ -1,6 +1,7 @@
 // One persistent state per wearer. Hands are in local XR metres (+Y up,
 // -Z forward), soles and body in metres on the ground (+Z up, +Y north).
 // Only the caller moves the body, and supplies the actual result next time.
+import {leanShare} from './vr-lean.mjs'
 const {sin,cos,atan2,hypot,min,max,abs,sqrt,PI}=Math
 const sides=['left','right'],toe=PI/9
 const wrap=a=>atan2(sin(a),cos(a))
@@ -8,7 +9,6 @@ const clamp=(x,a,b)=>max(a,min(b,x))
 const smooth=t=>t*t*(3-2*t)
 const distance=(a,b)=>hypot(a.x-b.x,a.y-b.y)
 const travel=(a,b)=>hypot(a.x-b.x,a.y-b.y,a.z-b.z)
-const middle=([a,b])=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2})
 const point=({x,y,z,yaw=0})=>({x,y,z,yaw})
 const flat=()=>0
 
@@ -24,16 +24,28 @@ function range(d,lo,hi){
  return d<0?-stop(-d,-lo):stop(d,hi)
 }
 
-// One acceleration budget for the horizontal vector, including reversals.
-// Reserve half a sample in the braking distance for discrete commands.
+// The body is a mass on a critically damped spring. Limit the speed, the
+// acceleration and its rate, so that neither a start nor a stop jerks.
+const spring=2.4,top=.45
 export function feetVelocity(s,body,target,dt){
- const dx=target.x-body.x,dy=target.y-body.y,d=hypot(dx,dy)
- const a=1.5*dt,v=s.velocity??{x:0,y:0}
+ const v=s.velocity??{x:0,y:0},a=s.accel??{x:0,y:0}
  if(!(dt>0))return v
- const speed=min(.45,d/dt,sqrt(3*d+a*a/4)-a/2)
- const k=d>1e-8?speed/d:0
- const x=dx*k-v.x,y=dy*k-v.y,f=min(1,a/(hypot(x,y)||1))
- return s.velocity={x:v.x+f*x,y:v.y+f*y}
+ const dx=target.x-body.x,dy=target.y-body.y,d=hypot(dx,dy)
+ if(d<2e-4&&hypot(v.x,v.y)<1e-3){
+  s.accel=null
+  return s.velocity={x:0,y:0}
+ }
+ // Ease towards a velocity of at most 0.45 m/s. Below that limit this
+ // is the spring itself. Look one interval ahead to stay stable.
+ const lead=1+spring*dt/2,k=min(spring/2,top/(d||1))/lead,n=1/(2*spring)+dt
+ let x=(k*dx-v.x)/n,y=(k*dy-v.y)/n,f=min(1,1.2/(hypot(x,y)||1))
+ x=f*x-a.x;y=f*y-a.y
+ f=min(1,8*dt/(hypot(x,y)||1))
+ x=v.x+(a.x+f*x)*dt;y=v.y+(a.y+f*y)*dt
+ f=min(1,top/(hypot(x,y)||1))
+ x*=f;y*=f
+ s.accel={x:(x-v.x)/dt,y:(y-v.y)/dt}
+ return s.velocity={x,y}
 }
 
 function stance({body,yaw=0,ground=flat,initial}){
@@ -44,30 +56,80 @@ function stance({body,yaw=0,ground=flat,initial}){
  })
 }
 
+// A held trigger ties one hand to one boot until it is let go, through any
+// number of steps. Horizontal travel is a running total in world axes, and
+// `ox, oy` is where the present push began. Contacts are judged on a short
+// low-pass filter. The boot itself follows the hand without that delay.
 function press(s,i,hand,time){
- const name=sides[i],base=point(hand)
- s.queue.push({i,base,last:base,time,x:0,y:0,peak:0})
+ const name=sides[i],base=point(hand),deep=s.deep[i]
+ s.push[i]={base,last:base,time,peak:0,x:0,y:0,fx:0,fy:0,h:hand.y,ox:0,oy:0,
+  ref:hand.y+(deep?.01+.05*deep:0),yaw:base.yaw,far:0,peakX:0,peakY:0,
+  room:0,bx:0,by:0,stroke:null,want:null,past:[]}
  s.locks[name]={hand:base,previous:s.locks[name],weight:1}
 }
-// Track from the trigger edge, even during weight transfer. A snap turn
-// rotates only subsequent travel, never an already accumulated push.
-function track(m,hand,{gain=1.3,az=0}){
- const scale=clamp(gain,1,2),dx=hand.x-m.last.x,df=m.last.z-hand.z
- m.x+=scale*(cos(az)*dx-sin(az)*df)
- m.y+=scale*(sin(az)*dx+cos(az)*df)
- m.last=point(hand)
- m.peak=max(m.peak,travel(hand,m.base))
+function track(p,hand,{az=0},time,dt){
+ const dx=hand.x-p.last.x,df=p.last.z-hand.z
+ p.x+=cos(az)*dx-sin(az)*df
+ p.y+=sin(az)*dx+cos(az)*df
+ p.last=point(hand)
+ p.peak=max(p.peak,travel(hand,p.base))
+ const k=1-Math.exp(-dt/.04)
+ p.fx+=k*(p.x-p.fx);p.fy+=k*(p.y-p.fy);p.h+=k*(hand.y-p.h)
+ // Speed over an eighth of a second, which is one cycle of hand tremor.
+ p.past.push({time,x:p.x,y:p.y})
+ while(p.past.length>2&&time-p.past[1].time>=.12)p.past.shift()
+ const o=p.past[0]
+ p.speed=time-o.time>=.1?distance(p,o)/(time-o.time):Infinity
 }
-function begin(s,body){
- const m=s.queue.shift(),from=s.feet[m.i]
- s.move={...m,from,yaw:s.heading,centre:{x:body.x,y:body.y},safe:from,trail:[from]}
+// The hand goes back over the ground it has just covered to be ready for
+// the next push. That part never moves a boot. Nor does an arm that swings
+// against the step the other boot is taking.
+function comeBack(p,swing){
+ const x=p.x-p.ox,y=p.y-p.oy
+ let c=min(p.room,x*p.bx+y*p.by)
+ if(c>0){
+  p.ox+=c*p.bx;p.oy+=c*p.by;p.room-=c
+ }else if(swing&&(c=x*swing.x+y*swing.y)<0){
+  p.ox+=c*swing.x;p.oy+=c*swing.y
+ }
 }
-function release(s,time){
- const m=s.move
- if(!m||m.drop)return
- s.locks[sides[m.i]].release=time
- if(!m.lifted){s.move=null;return}
- m.drop={time,from:s.feet[m.i]}
+// End the present push at (x, y), and start to listen for the next one.
+function finish(p,x,y){
+ const stroke={x:x-p.ox,y:y-p.oy,turn:wrap(p.last.yaw-p.yaw)},d=hypot(stroke.x,stroke.y)
+ p.ox=x;p.oy=y;p.ref=p.h;p.far=0;p.yaw=p.last.yaw
+ if(d>.005){p.room=d;p.bx=-stroke.x/d;p.by=-stroke.y/d}
+ return stroke
+}
+// The farthest point of a low push, once the hand has clearly turned back.
+function turned(p,gain){
+ const x=p.fx-p.ox,y=p.fy-p.oy,d=hypot(x,y)
+ if((p.h-p.ref)*gain>.04){p.far=d;p.peakX=p.fx;p.peakY=p.fy;return false}
+ if(d>=p.far){p.far=d;p.peakX=p.fx;p.peakY=p.fy}
+ return p.far>=.04&&d<p.far-.012
+}
+
+function begin(s,i,body){
+ const from=s.feet[i],p=s.push[i]
+ s.move={i,from,yaw:s.heading,centre:{x:body.x,y:body.y},safe:from,trail:[from],
+  goal:p.stroke,auto:0,lift:0,top:0}
+ p.stroke=p.want=null
+ s.share=i?0:1
+ s.deep=[0,0];s.hold=false
+}
+function release(s,i,time,quiet){
+ const name=sides[i],m=s.move,p=s.push[i]
+ s.push[i]=null
+ if(s.locks[name])s.locks[name].release??=time
+ if(m?.i!==i)return
+ if(quiet)m.quiet=true
+ // A push that has already ended comes down as it would have done.
+ // Let go in mid-air, it goes limp: on to where the hand led it, and down.
+ if(!m.drop&&quiet)drop(s,time,0)
+ else if(!m.goal){m.goal=finish(p,p.x,p.y);m.slow=1}
+}
+function drop(s,time,slow){
+ const m=s.move,from=s.feet[m.i],h=travel(from,m.safe)
+ m.drop={time,from,duration:slow?clamp(.3+2*h,.4,.6):clamp(h/.3,.05,.25),slow}
 }
 function approach(f,to,length){
  const d=travel(f,to)
@@ -79,7 +141,10 @@ function approach(f,to,length){
 // The same side remains the support until the moving sole actually
 // touches down. Keep a clear spot for withdrawal from a ledge or obstacle.
 function lower(s,out,{time,canPlant},dt){
- const {i,drop,quiet,trail}=s.move,f=s.feet[i]
+ const {i,quiet,trail}=s.move,f=s.feet[i]
+ // No time to drift down when the other foot is waiting to go.
+ if(s.move.drop.slow&&s.push[1-i]?.want!=null)drop(s,time,0)
+ const fall=s.move.drop
  // Equipment can move underneath a hovering shoe. Recheck on descent.
  if(canPlant&&!canPlant(s.move.safe.x,s.move.safe.y)){
   while(trail.length>1&&!canPlant(trail.at(-1).x,trail.at(-1).y))trail.pop()
@@ -90,41 +155,44 @@ function lower(s,out,{time,canPlant},dt){
   // Withdraw over the lip before descending. Never interpolate through
   // the solid face, even when a retreat takes longer than a normal drop.
   const clear={...safe,z:max(f.z,safe.z),planted:false,level:true}
-  drop.from=s.feet[i]=approach(f,clear,1.2*dt)
-  drop.time=time
+  fall.from=s.feet[i]=approach(f,clear,1.2*dt)
+  fall.time=time
   return
  }
- const h=travel(drop.from,safe)
- const t=min(1,(time-drop.time)/clamp(.18+h*.23,.18,.25))
- const target=approach(drop.from,safe,h*(h>.18?t:smooth(t)))
- const next=approach(f,target,1.2*dt)
- if(t>=1&&travel(next,safe)<1e-8){
-  s.feet[i]={...safe,planted:true}
-  s.move=null
-  if(!quiet)out.landing=sides[i]
- }else s.feet[i]={...next,planted:false}
+ const h=travel(fall.from,safe),t=min(1,(time-fall.time)/fall.duration)
+ const next=approach(f,approach(fall.from,safe,h*smooth(t)),1.2*dt)
+ if(t<1||travel(next,safe)>=1e-8){
+  s.feet[i]={...next,planted:false}
+  return
+ }
+ s.feet[i]={...safe,planted:true}
+ if(s.move.way&&distance(safe,s.move.from)>.1)s.way=s.move.way
+ else if(time-s.landed>.8)s.way=null
+ s.landed=time
+ s.move=null
+ s.side=quiet?0:i?1:-1
+ if(!quiet)out.landing=sides[i]
+ // Both hands now start from where they are, except for a push that the
+ // other one has already begun.
+ for(const [j,p] of s.push.entries())if(p&&(j===i||p.want==null)&&p.h-p.ref<.02)p.ref=p.h
 }
 
-function desired(m,other,hand,{gain=1.3}){
- const {from,centre,yaw,base}=m
+function desired(m,other,p,{gain=1.3}){
+ const {from,centre,yaw}=m,push=m.goal??{x:p.x-p.ox,y:p.y-p.oy,turn:wrap(p.last.yaw-p.yaw)}
  const scale=clamp(gain,1,2),c=cos(yaw),sn=sin(yaw),side=from.side
- const turn=wrap((hand.yaw??0)-base.yaw)
- const angle=yaw+clamp(wrap(from.yaw-yaw)+clamp(turn,-toe,toe),-toe,toe)
- const f=-sn*m.x+c*m.y,r=side*(c*m.x+sn*m.y)
- const ahead=p=>-sn*(p.x-centre.x)+c*(p.y-centre.y)
- const across=p=>side*(c*(p.x-centre.x)+sn*(p.y-centre.y))
- const start=ahead(from),support=ahead(other)
- // Both limits are relative to the stance at take-off. Following the
- // moving waist here would let a held hand ratchet beyond 45 cm.
- const forward=range(f,max(-.38,support-.60)-start,min(.45,support+.60)-start)
+ const {turn}=push,angle=yaw+clamp(wrap(from.yaw-yaw)+clamp(turn,-toe,toe),-toe,toe)
+ const f=scale*(-sn*push.x+c*push.y),r=scale*side*(c*push.x+sn*push.y)
+ // Both limits are relative to the boot that carries the weight, and to
+ // the stance at take-off. The moving waist would let a held hand ratchet.
+ const start=-sn*(from.x-other.x)+c*(from.y-other.y)
+ const across=q=>side*(c*(q.x-centre.x)+sn*(q.y-centre.y))
+ const forward=range(f,-.38-start,.45-start)
  const clearance=.19+.208*max(0,side*sin(angle-yaw))+.208*max(0,-side*sin(other.yaw-yaw))
  const lateral=range(r,across(other)+clearance-across(from),.35-across(from))
- const auto=.05*smooth(clamp(hypot(forward,lateral)/.03,0,1))
- const up=auto+(hand.y-base.y)*scale
- const lift=clamp(stop(up,.30),0,.30)
+ const up=m.goal?0:scale*(p.last.y-p.ref),lift=clamp(stop(up,.30),0,.30)
  if(abs(f-forward)+abs(r-lateral)>.001||up>.30||abs(wrap(angle-from.yaw)-turn)>.001)m.limit=true
  return {x:from.x+c*side*lateral-sn*forward,y:from.y+sn*side*lateral+c*forward,
-  yaw:angle,lift}
+  yaw:angle,lift,moved:hypot(forward,lateral)}
 }
 
 function sole(ground,x,y,yaw){
@@ -141,11 +209,27 @@ function sole(ground,x,y,yaw){
 }
 
 function raise(s,out,input,dt){
- const {ground=flat,canPlant}=input,m=s.move,{i,from}=m,name=sides[i]
+ const {ground=flat,canPlant,time,gain=1.3}=input,m=s.move,{i,from}=m,name=sides[i],p=s.push[i]
  const f=s.feet[i],other=s.feet[1-i]
+ if(!m.goal){
+  // Down again: the hand has turned back, come to rest, or been lowered.
+  const rise=p.h-p.ref
+  m.top=max(m.top,rise)
+  if(turned(p,clamp(gain,1,2)))m.goal=finish(p,p.peakX,p.peakY)
+  else if(p.speed<.05&&rise<.02||rise<-.04||m.top>=.03&&rise<.008&&p.speed<.3)m.goal=finish(p,p.x,p.y)
+ }
+ const push=m.goal??{x:p.x-p.ox,y:p.y-p.oy},far=hypot(push.x,push.y)
+ m.way=far>.04?{x:push.x/far,y:push.y/far}:null
  m.limit=false
- const goal=desired(m,other,input[name],input)
+ const goal=desired(m,other,p,input)
  const dx=goal.x-f.x,dy=goal.y-f.y,d=hypot(dx,dy),length=1.2*dt
+ // A level push clears the ground by 5 cm. A raised hand sets the height
+ // itself. After the push the boot stays up until it is over its place.
+ const clear=m.goal?d>.02?.05:0:.05*smooth(clamp(goal.moved/.03,0,1))*(1-smooth(clamp((m.top-.02)/.04,0,1)))
+ m.auto+=clamp(clear-m.auto,-.4*dt,.5*dt)
+ // After the trigger goes, stay at this height until the boot arrives.
+ const lift=m.slow?max(m.auto,m.lift):max(m.auto,goal.lift)
+ m.lift=lift
  let yaw=f.yaw+clamp(wrap(goal.yaw-f.yaw),-2.5*dt,2.5*dt)
  const span=from.side*((f.x-other.x)*cos(m.yaw)+(f.y-other.y)*sin(m.yaw))
  const inward=(span-.18)/.208-max(0,-from.side*sin(other.yaw-m.yaw))
@@ -154,7 +238,7 @@ function raise(s,out,input,dt){
  }
  let x=f.x,y=f.y
  let site=sole(ground,x,y,yaw),height=site.lip,ceiling=min(other.z,site.h)+.30
- let riser=false
+ let riser=false,stuck=false
  // A slow display frame can cross a narrow obstacle. Test the entire
  // swept path, stopping on the near side. Raise the toe before a riser.
  const n=max(1,Math.ceil(min(length,d)/.018))
@@ -163,7 +247,7 @@ function raise(s,out,input,dt){
   const next=sole(ground,u,v,yaw)
   if(!Number.isFinite(next.h)||abs(next.h-other.z)>.260001||next.lip>other.z+.260001||
      canPlant&&!canPlant(u,v)){
-   m.limit=true
+   m.limit=stuck=true
    break
   }
   ceiling=min(other.z,next.h)+.30
@@ -174,7 +258,7 @@ function raise(s,out,input,dt){
   }
   x=u;y=v;site=next
  }
- const dest={side:from.side,x,y,yaw,z:min(height+goal.lift,ceiling),planted:false,level:site.level}
+ const dest={side:from.side,x,y,yaw,z:min(height+lift,ceiling),planted:false,level:site.level}
  const next=approach(f,dest,length)
  const floor=sole(ground,next.x,next.y,yaw)
  next.level=floor.level||riser
@@ -189,38 +273,158 @@ function raise(s,out,input,dt){
  }
  s.feet[i]=next
  if(m.limit&&!m.warned){out.limit=name;m.warned=true}
+ if(!m.goal)return
+ // Don't hover for ever at a lip that the raised toe cannot clear.
+ m.since??=time
+ if(stuck||distance(next,goal)<1e-6||time-m.since>1.2)drop(s,time,m.slow)
 }
 
-// Pass null for a missing hand. Only the active press can become a tap.
+// Share the weight between the boots, 0 on the left and 1 on the right.
+// A boot that has landed takes most of it, which frees the other one. The
+// loaded boot stays where it is, whatever its hand does, until the wearer
+// steps with the other, presses the other hand down or leans over to it.
+const rest=.2,loaded=.55
+function onward(s,i){
+ const p=s.push[i]
+ return p?-sin(s.heading)*(p.fx-p.ox)+cos(s.heading)*(p.fy-p.oy):0
+}
+function balance(s,out,{time,body,wait,lean},dt){
+ const free=[0,0],lock=[1-s.share,s.share].map((w,i)=>w>loaded||s.side===(i?1:-1))
+ for(const [i,p] of s.push.entries()){
+  if(!p||s.move?.i===i)continue
+  // Between steps, a low hand keeps to the way the wearer is walking.
+  // Rest for a moment or raise the hand to step the other way.
+  const lately=(s.move||time-s.landed<.8)&&p.h-p.ref<.03?s.way:null
+  comeBack(p,lately??s.move?.way)
+  if(turned(p,1.3)){
+   const stroke=finish(p,p.peakX,p.peakY)
+   p.stroke??=stroke
+  }
+  // Pressing down is a deliberate move, not the low end of an arm swing.
+  if(p.low!=null){
+   // Nor is lowering a hand that the loaded boot refused a press.
+   p.ref=max(p.low,min(p.ref,p.h))
+   if(p.ref<=p.low)p.low=null
+  }
+  if(s.move||p.speed>.3){
+   p.ref=min(p.ref,p.h);p.rest=null
+   if(s.move)p.low=null
+  }
+  else if(p.ref-p.h>.06){p.rest=max(p.rest??p.ref,p.ref);p.ref=p.h+.06}
+  else if(p.rest!=null){
+   // Coming up again to where it was pressed from does not lift the boot.
+   p.rest+=(1-Math.exp(-dt))*(p.ref-p.rest)
+   p.ref=max(p.ref,min(p.h,p.rest))
+   if(p.h>=p.rest)p.rest=null
+  }
+  const push=hypot(p.fx-p.ox,p.fy-p.oy)
+  const u=p.stroke?1:max(smooth(clamp((p.h-p.ref-.02)/.015,0,1)),smooth(clamp((push-.015)/.025,0,1)))
+  if(!s.move&&lock[i]&&!wait&&time-(s.landed??-9)>.4){
+   if(u>=1&&!p.held){out.limit=sides[i];p.held=true}
+   else if(u<.5)p.held=false
+   // A pull on the loaded boot is not saved up for later.
+   const k=1-Math.exp(-dt/.25)
+   p.ox+=k*(p.x-p.ox);p.oy+=k*(p.y-p.oy);p.far=0;p.stroke=null
+   if(p.h-p.ref>.01){p.low??=p.ref;p.ref+=k*(p.h-p.ref)}
+  }
+  if(u>=1)p.want??=time
+  else if(u<.5)p.want=null
+  // Forget a slow drift of a resting hand.
+  if(!u&&p.speed<.05){
+   const k=1-Math.exp(-dt/.6)
+   p.ox+=k*(p.x-p.ox);p.oy+=k*(p.y-p.oy);p.far=0
+  }
+  if(!s.move){
+   free[i]=wait||lock[i]?0:u
+   s.deep[i]=clamp((p.ref-p.h-.01)/.05,0,1)
+  }
+ }
+ if(s.move)return
+ // Two arms that start to swing together: the one going ahead steps.
+ const [ahead,behind]=[0,1].sort((i,j)=>onward(s,j)-onward(s,i))
+ if(!(time-s.landed<.8)&&onward(s,ahead)>.01&&onward(s,behind)<-.01&&s.push[behind].h-s.push[behind].ref<.03){
+  lock[behind]=true;free[behind]=0
+ }
+ const [a,b]=s.push.map((p,i)=>wait||lock[i]?null:p?.want??null)
+ // The first hand to ask goes first. The other boot takes the weight.
+ const next=a==null?b==null?-1:1:b==null||a<=b?0:1
+ if(next>=0)free[1-next]=0
+ // The wearer's own lean and a hand pressed down do the same.
+ const [a0,b0]=s.feet,gap=-sin(s.heading)*(b0.x-a0.x)+cos(s.heading)*(b0.y-a0.y)
+ const over=lean?leanShare(lean,gap):0
+ const l=max(s.deep[0],-over),r=max(s.deep[1],over)
+ if(abs(r-l)>.5)s.side=r>l?1:-1
+ const base=.5+rest*s.side
+ let goal=base+r*(.85-base)-l*(base-.15)
+ goal+=free[0]*(1-goal)
+ goal-=free[1]*goal
+ s.share+=clamp((goal-s.share)*(1-Math.exp(-dt/.05)),-6*dt,6*dt)
+ if(next>=0&&(next?s.share:1-s.share)<.02)begin(s,next,body)
+ else if(dt&&s.hold&&abs(goal-s.share)<.002)s.hold=false
+}
+
+// Where the body settles. Fore and aft it is over the shared weight. The
+// view must not sway from foot to foot, so sideways each boot stands for
+// the centre of the stance, which moves only with a step to the side.
+function carry(s,{body,blocked,hold},dt){
+ const c=cos(s.heading),sn=sin(s.heading),[l,r]=s.feet
+ const ahead=f=>-sn*f.x+c*f.y,across=f=>c*f.x+sn*f.y
+ const half=(across(r)-across(l))/2
+ s.half??=half
+ if(!s.move)s.half+=(1-Math.exp(-dt/.15))*(half-s.half)
+ // Walking is a controlled fall: as a boot swings out past the other, the
+ // body already goes with it, no farther than the sole still holds it.
+ // That lead passes into the weight when the boot lands.
+ let w=s.share
+ if(s.move){
+  const i=s.move.i,d=ahead(s.feet[i])-ahead(s.feet[1-i]),room=d>0?.20:.10
+  const way=s.move.way,out=way&&(-sn*way.x+c*way.y)*d>0
+  // On a stair, wait for the boot instead of leaning over the riser.
+  const level=1-smooth(clamp(abs(s.move.safe.z-s.feet[1-i].z)/.12,0,1))
+  s.lead={i,w:out?level*min(.5*smooth(clamp((abs(d)-.03)/.12,0,1)),room/max(abs(d),.01)):0}
+ }else if(s.lead)s.lead.w*=Math.exp(-dt/.3)
+ if(s.lead)w=s.lead.i?max(w,s.lead.w):min(w,1-s.lead.w)
+ const y=(1-w)*ahead(l)+w*ahead(r)
+ const x=(1-s.share)*(across(l)+s.half)+s.share*(across(r)-s.half)
+ const target={x:c*x-sn*y,y:sn*x+c*y}
+ if(s.hold||hold||blocked||s.move?.quiet){
+  s.hold=true
+  s.offset={x:body.x-target.x,y:body.y-target.y}
+ }else if(s.move){
+  // Take up the difference left by another way of walking on a step.
+  const k=Math.exp(-dt/.5)
+  s.offset={x:k*s.offset.x,y:k*s.offset.y}
+ }
+ s.target={x:target.x+s.offset.x,y:target.y+s.offset.y}
+}
+
+// Pass null for a missing hand.
 export function feetStep(s,input){
  const {time,body,blocked,reset}=input
  const dt=time-s.time
  const restart=!s.feet||reset||dt<0||dt>.25
  if(restart){
-  s.target={x:body.x,y:body.y}
-  s.move=s.velocity=null;s.locks={};s.down=[false,false];s.queue=[]
+  s.move=s.velocity=s.accel=s.way=null;s.locks={};s.down=[false,false];s.push=[null,null]
  }
  // The stance axes change with the contacts, never with a head turn
  // alone. The suit supplies both new contacts after a turn in place.
  if(restart||input.replant){
   s.feet=stance(input)
   s.heading=input.yaw??0
+  s.share=.5;s.side=0;s.deep=[0,0];s.half=s.lead=null;s.hold=true
  }
  s.time=time
+ const step=restart?0:dt
  const out={tap:null,landing:null,limit:null}
- const m=s.move,hand=m&&input[sides[m.i]]
- const lost=m&&!m.drop&&!hand
- if((blocked||lost)&&m){m.quiet=true;release(s,time)}
- for(const pending of s.queue){
-  const name=sides[pending.i],h=input[name]
-  if(blocked||lost||!h?.pressed){
-   s.locks[name].release=time
-   s.queue=s.queue.filter(q=>q!==pending)
-  }else track(pending,h,input)
- }
  for(const [i,name] of sides.entries()){
-  const h=input[name],down=!!h?.pressed
-  if(down&&!s.down[i]&&!blocked&&!lost)press(s,i,h,time)
+  const h=input[name],down=!!h?.pressed,p=s.push[i]
+  if(p){
+   if(h)track(p,h,input,time,step)
+   if(blocked||!down){
+    if(h&&!blocked&&!s.move&&!s.push[1-i]&&time-p.time<=.25+1e-10&&p.peak<.03-1e-10)out.tap=name
+    release(s,i,time,blocked||!h)
+   }
+  }else if(down&&!s.down[i]&&!blocked)press(s,i,h,time)
   s.down[i]=down
   const lock=s.locks[name]
   if(lock?.release!=null){
@@ -228,30 +432,11 @@ export function feetStep(s,input){
    if(!lock.weight)delete s.locks[name]
   }
  }
- if(s.move&&!m.drop){
-  track(m,hand,input)
-  const elapsed=time-m.time,moved=m.peak>=.03-1e-10
-  if(!hand.pressed){
-   if(elapsed<=.25+1e-10&&!moved)out.tap=sides[m.i]
-   release(s,time)
-  }else if(moved||elapsed>.12){
-   // Arm at 120 ms. While this can still be a tap, don't display
-   // small tracker jitter as a step that would need to be undone.
-   const twist=abs(wrap((hand.yaw??0)-m.base.yaw))
-   if(m.lifted||moved||elapsed>.25&&(m.peak>.001||twist>.01)){
-    m.lifted=true
-    raise(s,out,input,dt)
-   }
-  }
- }
- if(s.move?.drop)lower(s,out,input,dt)
- const a=s.move
- if(blocked||lost||m?.quiet)s.target={x:body.x,y:body.y}
- else if(a?.lifted){
-  const mid=middle(s.feet)
-  s.target={x:(a.centre.x+mid.x)/2,y:(a.centre.y+mid.y)/2}
- }else if(out.landing)s.target=middle(s.feet)
- if(!a&&!input.wait&&s.queue.length&&distance(body,s.target)<=.05)begin(s,body)
+ if(blocked&&s.move&&!s.move.quiet)release(s,s.move.i,time,true)
+ if(s.move&&!s.move.drop)raise(s,out,input,step)
+ else if(s.move)lower(s,out,input,step)
+ balance(s,out,input,step)
+ carry(s,input,step)
  return {...out,feet:s.feet.slice(),target:s.target,locks:{...s.locks},
-  active:s.move?sides[s.move.i]:null,yaw:s.heading}
+  share:[1-s.share,s.share],active:s.move?sides[s.move.i]:null,wanted:s.push.some(p=>p?.want!=null),yaw:s.heading}
 }

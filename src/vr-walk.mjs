@@ -3,6 +3,7 @@
 import {yaw,stick} from './xr-controls.mjs'
 import {padDown,feetTrigger} from './vr-buttons.mjs'
 import {feetStep,feetVelocity} from './vr-feet.mjs'
+import {neck,headLean} from './vr-lean.mjs'
 import {vrOptions,cycleWalk,stickMetresPerSecond} from './vr-options.mjs'
 import {anchor,gaitStep,placeHead,shiftRoom,transport,horizontal,followFoot,paceSample,LEAN} from './vr-gait.mjs'
 import {floorRoom,squareRoom,wrap} from './vr-room.mjs'
@@ -49,6 +50,8 @@ function switchMode(s,v,button,head,time){
   s.held=false;s.down=null
  }
 }
+// A lean that shifts the weight must not set off the automatic walk.
+const leeway=s=>s.manual&&vrOptions.mode==='feet'&&vrOptions.lean?.20:.12
 const height=e=>e.fallen?.65:1.57
 function grip(frame,p,space){
  const pose=p?.gripSpace&&frame.getPose(p.gripSpace,space)
@@ -87,9 +90,10 @@ function sampleFeet(s,v,w,e,g,az){
   return {x,y,z,yaw:grip.orientation?yaw(grip.orientation):0,pressed}
  }
  const left=hand('left'),right=hand('right')
- const walking=s.across||s.forward||s.following||Math.hypot(s.eye.x-e.x,s.eye.y-e.y)>=.12
+ const walking=s.across||s.forward||s.following||Math.hypot(s.eye.x-e.x,s.eye.y-e.y)>=leeway(s)
  const automatic=walking||e.auto||e.ladder||e.fallen||e.drop!=null
  const blocked=!enabled||s.blocked||!!automatic||g.reset&&!!s.manual
+ if(blocked||!vrOptions.lean)s.lean=null
  if(enabled&&blocked)for(const side of ['left','right']){
   if(s.footTriggers[side])s.footTriggers[side]=false
  }
@@ -109,12 +113,17 @@ function sampleFeet(s,v,w,e,g,az){
  // Keep sampling triggers throughout, including a turn back mid-pair.
  const replant=s.feet?.turning&&!s.stepping
  const heading=replant?s.lastPose.yaw:state.heading??(az+v.body)
- const turn=Math.abs(wrap(heading-az-v.body))>Math.PI/8
+ if(replant)state.turned=true
+ if(s.feet?.landing)state.turned=false
+ // While the view keeps turning, a foot that wants to go gets its step
+ // between two changes of stance.
+ const turn=Math.abs(wrap(heading-az-v.body))>Math.PI/8&&!(state.turned&&s.feet?.wanted)
  const underway=s.feet?.turning&&s.stepping
  const turning=underway||turn&&s.feet&&!s.feet.active&&!blocked&&
-  Math.hypot(e.x-s.feet.target.x,e.y-s.feet.target.y)<.005
+  Math.hypot(e.x-s.feet.target.x,e.y-s.feet.target.y)<.03
+ const lean=vrOptions.lean&&!blocked?headLean(s.lean??={},s.neck,{az,yaw:heading,dt:g.dt}):null
  const feet=s.feet=feetStep(state,{time:s.time,body:e,az,yaw:heading,
-  left,right,initial,replant,wait:turn||underway,gain:vrOptions.feetGain,blocked,
+  left,right,lean,initial,replant,wait:turn||underway,hold:underway,gain:vrOptions.feetGain,blocked,
   ground:(x,y)=>supportBelow(w,{x,y,z:e.z}),
   canPlant:(x,y)=>{
    const site=stepSite(w,e,x,y)
@@ -177,6 +186,7 @@ export function sampleWalk(u,w,frame,local,now){
   s.reset=false
  }
  s.last=head;s.time=time
+ s.neck=neck(head,pose.orientation)
  placeHead(s,head,g,u.az)
  u.az=s.az
  if(g.turn){
@@ -215,7 +225,7 @@ export function walkOrder(v,e,az,ticks=1,fraction=0){
  }
  // At 2× with developer 3× a tick can carry the suit 18 cm. The part
  // still awaiting display isn't a physical step back when releasing.
- const target=followFoot(s,e,g,v.stickWalking&&e.move?.kind==='pace'?s.tail:null)
+ const target=followFoot(s,e,g,v.stickWalking&&e.move?.kind==='pace'?s.tail:null,leeway(s))
  if(target)return ['walk',target]
  if(vrOptions.mode==='feet'&&s.feet&&!e.ladder){
   const {x,y}=feetVelocity(s.manual,e,s.feet.target,ticks/30)

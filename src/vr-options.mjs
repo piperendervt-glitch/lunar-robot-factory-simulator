@@ -4,7 +4,7 @@ import {stride} from './eva-physics.mjs'
 
 const names={stick:['Stick','スティック'],room:['Walk in the room','実際に歩く'],arms:['Swing your arms','腕を振る'],feet:['Move your feet','足を動かす']}
 const modes=Object.keys(names),sizes=[2,2.5,3,4]
-const defaults={mode:'stick',stickSpeed:1,redirect:false,size:3,gain:1.25,feetGain:1.3,look:false,haptics:true}
+const defaults={mode:'stick',stickSpeed:1,redirect:false,size:3,gain:1.25,feetGain:1.3,lean:true,look:false,haptics:true}
 const minimum={gain:.8,feetGain:1}
 const normal=stride().speed
 export const vrOptions={...defaults}
@@ -29,7 +29,7 @@ export function chooseWalk(key){
  else if(k==='stickSpeed'&&Math.abs(+value)===1)o.stickSpeed=Math.max(5,Math.min(20,o.stickSpeed*10+Number(value)))/10
  else if(Object.hasOwn(minimum,k)&&Math.abs(+value)===1)o[k]=Math.max(20*minimum[k],Math.min(40,Math.round(o[k]*20)+Number(value)))/20
  else if(k==='body'||k==='look')o.look=k==='look'
- else if(k==='redirect'||k==='haptics')o[k]=!o[k]
+ else if(k==='redirect'||k==='haptics'||k==='lean')o[k]=!o[k]
  else return
  save?.('vrWalk',{...o})
 }
@@ -51,13 +51,13 @@ export function stickSpeedOptions({D,button}){
 }
 
 export function walkOptions({D,button,debug=false}){
- const {mode,size,redirect,look,haptics}=vrOptions
+ const {mode,size,redirect,look,haptics,lean}=vrOptions
  const option=(key,text,on,disabled=false)=>button('vrWalk:'+key,text,on?'sel':'',disabled)
  const toggle=(key,text,on)=>option(key,text+' · '+(on?D('On','入'):D('Off','切')),on)
  const room=mode==='room',arms=mode==='arms',feet=mode==='feet'
  const hint=room?D('Every step you take in the room moves you the same distance on the Moon.','部屋で歩いた分だけ、月面でも進みます。'):
   arms?D('Seated or standing, swing your arms alternately as you would when walking.','座ったままでも、立ったままでも、歩くように両腕を交互に振ります。'):
-  feet?D('Hold a trigger and move your hand forward to bring the foot on that side forward. Release to plant your foot and move ahead.','トリガーを押したまま手を前に出すと、同じ側の足が前に出ます。トリガーを離すと足が着き、体が前に進みます。'):
+  feet?D('Hold a trigger and your hand moves the foot on that side. Put the foot down and your weight settles onto it, carrying you along. The foot that carries your weight stays put, so alternate your hands. Lean to one side, or press that hand down, to shift your weight there.','トリガーを押したまま手を動かすと、同じ側の足が動きます。足を下ろすと体重が乗り、体が進みます。体重の乗った足は動かないので、両方を押したまま交互に出して歩きます。頭を傾けた側や、手を下へ押した側の足に体重が移ります。'):
   D('Push the left stick forward to walk where you look.','左スティックを前に倒すと、見ている方向に進みます。')
  let details=mode==='stick'?stickSpeedOptions({D,button}):''
  if(room){
@@ -71,7 +71,8 @@ export function walkOptions({D,button,debug=false}){
   const label=feet?D('Foot movement scale','足運びの倍率'):D('Arm swing strength','腕振りの効き')
   details='<div class="flex wrap"><small>'+label+'</small>'+
    option(key+':-1','− 0.05',false,gain<=minimum[key])+'<b>'+gain.toFixed(2)+'×</b>'+option(key+':1','+ 0.05',false,gain>=2)+
-   toggle('haptics',D('Footstep vibration','着地の振動'),haptics)+'</div>'
+   toggle('haptics',D('Footstep vibration','着地の振動'),haptics)+
+   (feet?toggle('lean',D('Shift weight with your head','頭で体重を移す'),lean):'')+'</div>'
   if(arms)details+='<div class="flex wrap"><small>'+D('Move towards','進む向き')+'</small>'+
    option('body',D('Where your body faces','体の向き'),!look)+option('look',D('Where you look','見ている向き'),look)+'</div>'
   else details+='<small>'+(debug?
@@ -92,8 +93,8 @@ export function walkGuide(lines,debug=false){
   en:['Left stick to walk','Walk in the room','Swing arms alternately']
  }
  const step={
-  ja:['足を動かす　トリガーを押したまま手を前へ','同じ側の足が出ます　離すと着地して前進'],
-  en:['Move your feet · Hold a trigger and reach ahead','That foot follows. Release to land and move.']
+  ja:['足を動かす　両方のトリガーを押したまま','手を交互に前へ　下ろした足に体重が乗ります'],
+  en:['Move your feet · Hold both triggers','Reach ahead in turn. Weight follows your feet.']
  }
  const controls=debug?{
   ja:['握り＋左トリガーで狙い、離してワープ','握り＋右トリガーでタグ　板はトリガーだけ','左 X で一覧・中止　右 A 日よけ　右 B 速さ','左で着地の向き　右で旋回・押すと案内'],
