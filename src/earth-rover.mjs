@@ -2,7 +2,7 @@
 // holds it upright: weight, wind, tyres and motors decide.
 import {wheel as bekker} from './physics.mjs'
 import {conditions,groundOf,windVector} from './earth-env.mjs'
-import {height as bare,normal,surface} from './earth-yard.mjs'
+import * as yard from './earth-yard.mjs'
 export const STEP=.0005
 // None of this has been chosen yet by the person who will build the rover.
 // A common four-wheel kit with geared 12 V motors stands in for it.
@@ -18,7 +18,20 @@ export const rover={
 }
 export const limits={mass:[.5,20,.1],wheel:[.06,.3,.005],width:[.02,.15,.005],base:[.1,.6,.01],track:[.12,.6,.01],cg:[.03,.35,.005],
  rpm:[30,600,10],stall:[.05,5,.05],amps:[.3,15,.1],wattHours:[3,200,1],electronics:[0,40,.5]}
-const level=(x,y,r)=>{const h=bare(x,y);return bare(x-r,y)===h&&bare(x+r,y)===h&&bare(x,y-r)===h&&bare(x,y+r)===h}
+// The yard, or for a test of a real rover one even ground without an end,
+// rising towards x by `slope` degrees: e.field={ground,slope}.
+const fields=new WeakMap
+function siteOf(e){
+ if(!e.field)return yard
+ let s=fields.get(e.field)
+ if(!s){
+  const a=(e.field.slope||0)*Math.PI/180,k=Math.tan(a),name=e.field.ground
+  s={height:x=>x*k,surface:()=>name,normal(x,y,out=[0,0,1]){out[0]=-Math.sin(a);out[1]=0;out[2]=Math.cos(a);return out}}
+  fields.set(e.field,s)
+ }
+ return s
+}
+const level=(bare,x,y,r)=>{const h=bare(x,y);return bare(x-r,y)===h&&bare(x+r,y)===h&&bare(x,y-r)===h&&bare(x,y+r)===h}
 // Fresh snow raises the surface everywhere alike.
 export const cover=e=>e.place==='earth'&&e.snow>.005?e.snow:0
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]
@@ -41,7 +54,7 @@ export function shape(p){
 // Open circuit volts of a lithium cell by its charge.
 export const cell=charge=>3.3+.9*charge-(charge<.1?3*(.1-charge):0)
 export function start(p,place=[0,0,0],e={},keep={}){
- const s=shape(p),yaw=place[2]*Math.PI/180,m=p.mass,box=m-4*p.wheelMass
+ const {height:bare}=siteOf(e),s=shape(p),yaw=place[2]*Math.PI/180,m=p.mass,box=m-4*p.wheelMass
  // Wheels are point masses at their centres plus the box around the middle.
  const w=p.wheelMass,a=p.base/2,b=p.track/2,h=p.cg-s.r
  const I=[box*(s.wide**2+s.tall**2)/12+4*w*(b*b+h*h),box*(s.long**2+s.tall**2)/12+4*w*(a*a+h*h),box*(s.long**2+s.wide**2)/12+4*w*(a*a+b*b)]
@@ -71,7 +84,7 @@ export function grip(ground,W,D,b,slip,drag,z=0){
 }
 const N=[0,0,1]
 export function step(o,e,dt=STEP){
- const {p,s}=o,raised=cover(e),height=(x,y)=>bare(x,y)+raised,c=o.now||conditions(e),m=matrix(o.q),{r}=s
+ const {p,s}=o,{height:bare,normal,surface}=siteOf(e),raised=cover(e),height=(x,y)=>bare(x,y)+raised,c=o.now||conditions(e),m=matrix(o.q),{r}=s
  const F=[0,0,-p.mass*c.g],M=[0,0,0]
  const push=(f,arm)=>{F[0]+=f[0];F[1]+=f[1];F[2]+=f[2];const k=cross(arm,f);M[0]+=k[0];M[1]+=k[1];M[2]+=k[2]}
  const spin=turn(m,o.spin),speedAt=arm=>{const k=cross(spin,arm);return [o.vel[0]+k[0],o.vel[1]+k[1],o.vel[2]+k[2]]}
@@ -93,7 +106,7 @@ export function step(o,e,dt=STEP){
   d=d.map(v=>v/l)
   const front=cross(axis,d)
   let deep=-1,index=4,pens
-  const flat=N[2]===1&&d[2]>.9999&&level(x,y,r)
+  const flat=N[2]===1&&d[2]>.9999&&level(bare,x,y,r)
   const pen=a=>{
    const sa=Math.sin(a),ca=Math.cos(a),px=x+r*(front[0]*sa-d[0]*ca),py=y+r*(front[1]*sa-d[1]*ca),pz=z+r*(front[2]*sa-d[2]*ca)
    return (height(px,py)-pz)*(flat?1:Math.abs(d[2]*ca-front[2]*sa))
