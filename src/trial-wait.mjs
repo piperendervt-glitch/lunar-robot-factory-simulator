@@ -11,12 +11,13 @@ function sign(lines){
  const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
  return new T.Mesh(new T.PlaneGeometry(1.5,.44),new T.MeshBasicMaterial({map,transparent:true,toneMapped:false}))
 }
-export function waitingRoom(renderer,title,text,hint){
+export function waitingRoom(renderer,title,text,hint,status=()=>''){
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(70,1,.1,20),hung=new T.Group()
  const lamp=new T.Mesh(new T.CircleGeometry(.022,32),new T.MeshBasicMaterial({color:0xffb547,toneMapped:false}))
  const words=sign([[title,46,60,'#8fa3ad'],[text,64,160,'#e8edf0'],[hint,36,248,'#8fa3ad']])
  lamp.position.set(0,.31,0);hung.add(words,lamp);scene.add(hung);scene.background=new T.Color(0)
- let placed=false
+ let placed=false,line='',below=null
+ const free=o=>{o.geometry.dispose();o.material.map?.dispose();o.material.dispose()}
  return {
   draw(frame,space,now){
    const pose=frame?.getViewerPose(space)
@@ -27,6 +28,12 @@ export function waitingRoom(renderer,title,text,hint){
     const f=new T.Vector3(0,0,-1).applyQuaternion(new T.Quaternion(q.x,q.y,q.z,q.w)),yaw=Math.atan2(-f.x,-f.z)
     hung.position.set(p.x-2.4*Math.sin(yaw),p.y-.05,p.z-2.4*Math.cos(yaw));hung.rotation.y=yaw;placed=true
    }
+   const said=status()
+   if(said!==line){
+    if(below){hung.remove(below);free(below);below=null}
+    line=said
+    if(line){below=sign([[line,42,60,'#ffb547']]);below.position.set(0,-.36,0);hung.add(below)}
+   }
    lamp.material.color.set(0xffb547).multiplyScalar(.35+.65*(.5-.5*Math.cos(now*.0026))**2)
    // The headset's own picture is the target when a frame begins.
    const clear=renderer.autoClear
@@ -34,6 +41,6 @@ export function waitingRoom(renderer,title,text,hint){
    renderer.render(scene,camera)
    renderer.autoClear=clear
   },
-  dispose(){for(const m of [words,lamp]){m.geometry.dispose();m.material.map?.dispose();m.material.dispose()}}
+  dispose(){for(const m of [words,lamp,below])if(m)free(m)}
  }
 }
