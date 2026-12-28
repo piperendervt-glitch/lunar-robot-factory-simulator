@@ -15,6 +15,7 @@ import {home} from './home-view.mjs'
 import {shelter} from './shell-view.mjs'
 import {tower,passage} from './tower-view.mjs'
 import {nuclear} from './nuclear-view.mjs'
+import {fusionLab,heliumMill,fusionPlant} from './fusion-view.mjs'
 import {cable,seat,plinth,bolts} from './works-shapes.mjs'
 
 const {PI,cos,sin,hypot,atan2,max,min,ceil,floor}=Math
@@ -335,4 +336,4 @@ function lights(api,w,t,p){
  },metal,1,w.terrain?.rev)
  if(p>=1)api.glow(t,t.lit,pool,()=>new T.CircleGeometry(t.ring-1.5,72),m=>{m.uniforms.ring.value=t.ring})
 }
-export const works={depot,tower,passage,lights,home,shelter,nuclear}
+export const works={depot,tower,passage,lights,home,shelter,nuclear,fusionLab,heliumMill,fusionPlant}

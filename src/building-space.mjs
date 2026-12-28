@@ -188,6 +188,19 @@ export function buildingBoxes(w){
    solid(0,0,6,1.1,0,p>.42?3.1:1.1)
    if(p>.86||t.ready)for(const [u,v] of wingPlaces(q.wings))solid(u,.62*v,1.3,.3,3,wingTop(q))
    if(t.box&&p>.5)solid(...t.box,1.5,.9,0,1.7)
+  }else if(t.kind==='fusionPlant'){
+   const top=z+6.6*Math.min(1,p*1.4)
+   boxes.push([x-20.6,y-6.6,z,x-3.4,y+6.6,top],[x-21.9,y-1,z,x-20.6,y+1,z+3])
+   if(p>.3)boxes.push([x-.6,y-.8,z,x+13.4,y+.8,z+4.4],[x-.6,y-3.1,z,x+9.4,y-1.9,z+2.3],[x+14.2,y-1.2,z,x+20.4,y+1.2,z+2.4])
+   if(p>.86||t.ready)for(const s of [-1,1])boxes.push([x-3,y+4.9*s-.4,z+1.8,x+21.8,y+4.9*s+.4,z+18.2])
+   if(t.box&&p>.5)boxes.push([x+t.box[0]-1.5,y+t.box[1]-.9,z,x+t.box[0]+1.5,y+t.box[1]+.9,z+1.7])
+  }else if(t.kind==='fusionLab'){
+   boxes.push([x-3.4,y-.9,z,x+3.4,y+.9,z+2.4*Math.min(1,p*2)])
+   if(p>.4)boxes.push([x-3.6,y-3,z,x+2.6,y-1.9,z+2.2])
+   if(p>.7)boxes.push([x-2,y+2.7,z,x+2,y+3.1,z+4.6])
+  }else if(t.kind==='heliumMill'){
+   boxes.push([x+4.4,y-1.6,z,x+7.9,y+1.6,z+2],[x-6,y-1.2,z,x+1.6,y+1.2,z+4.2*Math.min(1,p*2)])
+   if(p>.4)boxes.push([x-.6,y-1.2,z,x+2.4,y+1.2,z+7.6],[x-5.6,y-4.2,z,x+1,y-2.2,z+3])
   }else if(t.boxes){
    if(p>.1)for(const [i,[u,v,a,b]] of t.boxes.entries())if(i<p*t.boxes.length)boxes.push([x+u-a,y+v-b,z,x+u+a,y+v+b,z+2.4])
   }

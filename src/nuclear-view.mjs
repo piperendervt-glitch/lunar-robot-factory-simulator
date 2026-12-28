@@ -53,7 +53,7 @@ function frame(l){
 }
 
 // ---- core and shield -----------------------------------------------------
-function trefoil(r){
+export function trefoil(r){
  // Sign in local XY, looking along +Z.
  C(0,0,0,r,.012,yellow,40);C(0,0,.008,r*.16,.006,dark,20)
  for(let i=0;i<3;i++){
@@ -180,7 +180,7 @@ function coolant(l,wings){
 
 // ---- radiators -----------------------------------------------------------
 // One leaf: two honeycomb faces over heat pipes, a manifold at each fold.
-function leaf(l){
+export function leaf(l){
  const {w,h}=LEAF
  B(0,0,h/2,w,.034,h-.1,coat,l?.012:0)
  for(const z of [.05,h-.05])R([-w/2,0,z],[w/2,0,z],.035,alloy,l===2?16:8)
@@ -193,7 +193,7 @@ function leaf(l){
  for(const s of both)for(const z of [.36,h/2,h-.36])B(0,s*.0195,z,w-.08,.006,.022,'bdbcb6')
  for(const s of both)for(const z of [.1,h-.1])for(let i=0;i<9;i++)R([(i-4)*w/9.4,s*.016,z],[(i-4)*w/9.4,s*.026,z],.011,rim,6)
 }
-function knuckle(l,s){
+export function knuckle(l,s){
  // Hinge pins of the scissor, and the hose that crosses the fold.
  for(const q of both){
   R([q*(LEAF.w/2-.02),-.06,0],[q*(LEAF.w/2-.02),.06,0],.055,edge,16)
@@ -202,7 +202,7 @@ function knuckle(l,s){
  if(l===2)for(const q of both)cable([[q*.98,.0,-.16],[q*.98,s*.13,-.1],[q*.98,s*.15,0],[q*.98,s*.13,.1],[q*.98,0,.16]],.018,foil)
 }
 // Pairs of crossed bars push the leaves up from a screw at the foot.
-function scissor(l){
+export function scissor(l){
  const {w,h,fold}=LEAF,x=w/2+.11,z=h*cos(fold)
  for(const q of both){
   for(const s of both)beam([q*(x+(s>0?.025:-.025)),-s*.26,.02],[q*(x+(s>0?.025:-.025)),s*.26,z-.02],.032,.06,s>0?alloy:edge)
@@ -210,7 +210,7 @@ function scissor(l){
   if(l===2)for(const s of both)for(const e of [.02,z-.02])R([q*(x-.05),s*.26,e],[q*(x+.05),s*.26,e],.022,rim,10)
  }
 }
-function wingFoot(l){
+export function wingFoot(l){
  const w=LEAF.w
  for(const s of both)B(0,s*.3,.05,w+.5,.08,.1,steel,l?.015:0)
  for(const q of both)B(q*(w/2+.11),0,.05,.14,.72,.12,steel,l?.02:0)
@@ -300,7 +300,7 @@ function array(l){
 }
 
 // ---- connection box ------------------------------------------------------
-function box(l){
+export function box(l){
  const W=2.8,D=1.6,H=1.2
  for(const u of both)for(const s of both){C(u*1.15,s*.58,.12,.05,.24,rim,l?14:8);C(u*1.15,s*.58,.03,.17,.06,steel,l?24:10,l?.012:0)}
  for(const s of both)B(0,s*.58,.27,W-.1,.12,.12,steel,l?.015:0)
@@ -326,7 +326,7 @@ function box(l){
  C(W/2-.16,.62,1.72,.03,.5,white,12);C(W/2-.16,.62,2.0,.055,.08,'c58a2e',16,.012)
 }
 const STEP=16
-function strings(api,w,t){
+export function strings(api,w,t,thick=1){
  // Four strings lie side by side on the ground, a little loose. Sections
  // near the camera are round, the rest are thin, and very far ones rest.
  const {piece,cam,road,metal}=api,[a,b]=lineOf(t),c=cos(t.a),s=sin(t.a)
@@ -345,7 +345,7 @@ function strings(api,w,t){
   const fine=away<45
   piece('string'+(fine?'N':'F')+j,M(),()=>{
    const count=round((hi-lo)/(fine?.8:4))||1
-   for(let i=0;i<4;i++)straight(Array.from({length:count+1},(_,q)=>at(lo+(hi-lo)*q/count,i)),fine?.02:.028,'4a4039')
+   for(let i=0;i<4;i++)straight(Array.from({length:count+1},(_,q)=>at(lo+(hi-lo)*q/count,i)),(fine?.02:.028)*thick,'4a4039')
   },metal,1,rev)
  }
 }
@@ -392,7 +392,7 @@ export function nuclear(api,w,t,p){
  strings(api,w,t)
 }
 // The box is far from the plant: it has its own distance to the camera.
-const boxLevel=({cam,road},b)=>{
+export const boxLevel=({cam,road},b)=>{
  const d=hypot(cam.x-b.x,cam.y-b.y,cam.z-road(b.x,b.y))
  return d<30?2:d<140?1:0
 }

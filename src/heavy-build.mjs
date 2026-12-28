@@ -43,7 +43,7 @@ const bills={
  heliumMill:{base:{beam:180,plate:2400,rod:300},earth:{millOven:3,feeder:6,cryoCold:2,nukePanel:2,...common}},
  // 25 kg/kW for the engines would alone be 35 t. The study gives no mass:
  // this one is an assumption between 20 and 45 t.
- fusionPlant:{base:{beam:600,plate:6100,rod:400},earth:{fusionCoil:8,fusionVessel:4,fusionRadio:9,fusionBank:4,cryoCold:2,nukeConvert:170,nukePanel:143,nukeControl:8,nukeCable:6,nukeBox:2,heliumBottle:2}},
+ fusionPlant:{base:{beam:600,plate:6100,rod:400},earth:{fusionCoil:8,fusionVessel:4,fusionRadio:9,fusionBank:4,cryoCold:2,nukeConvert:170,nukePanel:143,nukeControl:8,nukeCable:6,nukeBox:2,feeder:2,heliumBottle:2}},
  tower:{base:{beam:520,plate:19000,rod:1800},earth:{portRadar:1,cabGlass:8,homeAir:2,homeCool:2,earthDock:3,heavyWinch:1,heavyActuator:4,heavyControl:2,heavySeals:4}},
  // Iron for each metre; hatches, air and pumps once.
  passage:{base:{beam:6,plate:400,rod:20},once:{homeAir:1,homeCool:1,earthDock:2,heavyControl:1,heavySeals:1}},

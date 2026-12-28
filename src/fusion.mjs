@@ -36,14 +36,13 @@ export const heliumYear=heliumRate(PLANT.fusion)*YEAR
 export const heliumFrom=(kg,ppb=MILL.ppb)=>kg*ppb*1e-9*MILL.yield*1000
 export const millKwh=(MILL.oven+MILL.cold)/MILL.tonnes/1000
 
-// Soil heaped over the vault: half a cylinder with its ends. m from kg.
-const heap=h=>Math.PI/2*((PLANT.vault.r+h)**2-PLANT.vault.r**2)*(PLANT.vault.length+2*h)*SOIL.rho
-export const bermKg=heap(PLANT.berm)
-export function bermDepth(kg){
- let lo=0,hi=PLANT.berm+1
- for(let i=0;i<48;i++){const m=(lo+hi)/2;if(heap(m)<kg)lo=m;else hi=m}
- return kg>0?lo:0
-}
+// The vault stands in a bin of iron panels that a bucket elevator fills
+// level. Its thinnest side counts: soil above the roof, up to 4.5 m.
+const {r:VR,length:VL}=PLANT.vault
+export const BIN={x:-12,length:VL+2*PLANT.berm,width:2*(VR+PLANT.berm),height:VR+PLANT.berm}
+export const bermKg=(BIN.length*BIN.width*BIN.height-Math.PI/2*VR*VR*VL)*SOIL.rho
+export const bermLevel=kg=>BIN.height*clamp(kg/bermKg)
+export const bermDepth=kg=>Math.max(0,bermLevel(kg)-VR)
 // Sv/h of neutrons at a distance, through the heap. The gammas are left out.
 export function neutronRate(distance,depth,kw=PLANT.fusion){
  const each=kw*1000*PLANT.neutrons/(PLANT.neutronMeV*1e6*EV)

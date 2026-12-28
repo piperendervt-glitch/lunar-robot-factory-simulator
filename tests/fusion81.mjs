@@ -23,8 +23,8 @@ const hours=(w,h,stop)=>advanceTicks(w,Math.round(h*108000),undefined,stop)
  // 4.05e7 a cm² and second, 58 Sv/h. Each 57.6 cm of soil takes a tenth.
  close(neutronRate(100,0),58.4,.3);close(neutronRate(100,.25*Math.log(10))*10,neutronRate(100,0),1e-9)
  close(neutronRate(200,1)*4,neutronRate(100,1),1e-9)
- // Half cylinder round the vault, 4.5 m of soil: π/2·(6.5²−2²)·17 m³.
- close(bermKg/1000,Math.PI/2*(42.25-4)*17*1.5,.5);close(bermDepth(bermKg),4.5,1e-6);assert.equal(bermDepth(0),0)
+ // Bin of 17 × 13 × 6.5 m less the vault: 1,386 m³ of 1.5 t.
+ close(bermKg/1000,(1436.5-50.27)*1.5,.5);close(bermDepth(bermKg),4.5,1e-6);assert.equal(bermDepth(0),0)
 }
 {
  // A shot in hydrogen never makes fusion power. By hand for the middle of
