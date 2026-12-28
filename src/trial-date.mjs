@@ -2,7 +2,7 @@
 // the screen, a card on the visor for a headset. View only.
 import {ink,type,lit,put,hair,box,cap,page} from './visor-ink.mjs'
 import {plan} from './future-plan.mjs'
-import {forecast,range,seenUtc} from './future-date.mjs'
+import {forecast,range,rideDay,seenUtc} from './future-date.mjs'
 
 const {PI,cos,sin,min,max}=Math
 const pad=n=>String(n).padStart(2,'0')
@@ -19,7 +19,8 @@ export function shiftDate(t,field,n){
 export const fields=['year','month','day','hour']
 // Dates with a view worth going to, checked with forecast().
 export const presets=[
- ['film',plan.utc,'The day of the film: Sun behind the Earth','映像と同じ日。太陽の近くに細い地球'],
+ ['film',rideDay,'The day of the ride: Sun on the base, Earth 60 % lit','案内の日。基地に日が当たり、地球は6割が明るい'],
+ ['crescent',plan.utc,'Sun beside the Earth, a thin crescent','太陽の近くに細い地球'],
  ['half','2038-04-13T18:00:00Z','A wide Earth, Sun on the front of the base','太い三日月の地球。基地の正面に日が当たる'],
  ['gibbous','2036-01-01T00:00:00Z','Night at the base, nearly full Earth','基地は夜。満月のような地球'],
  ['cross','2037-04-05T00:00:00Z','Sun from the far side, long shadows','反対側からの光と長い影']

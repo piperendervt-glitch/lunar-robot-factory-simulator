@@ -35,6 +35,7 @@ import {stationSigns} from './future-signs.mjs'
 import {changeover} from './future-lock-atlas.mjs'
 import {tourCar} from './future-car.mjs'
 import {fixtureLight} from './future-visor.mjs'
+import {lookoutRail} from './future-lookout.mjs'
 import {concourse} from './future-concourse.mjs'
 import {streetlights} from './future-lighting.mjs'
 import {railway} from './future-rail.mjs'
@@ -376,7 +377,7 @@ export function* futureView({renderer,hardware,landscape,stars,detector,expose,v
  const depthLimit=limitTourDepth(ground.terrain,ground.origin.value,direction)
  const people=village[1]
  for(const part of village)scene.add(part.root)
- scene.add(base.root,equipment.root,docks.root,power.root)
+ scene.add(base.root,equipment.root,docks.root,power.root,lookoutRail(plan,kit,futureGround))
  scene.add(place(lock.root,plan.airlock),auto.root)
  scene.traverse(finish)
  for(const root of [base.root,signs.root,...traffic.fleet.children.slice(1)])fixedLayout(root)

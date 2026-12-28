@@ -13,7 +13,7 @@ export const growthSites=[
  [409,-2099,-206.8,16,20,PI],
  [386.5,-2098,-208.1,23,22,PI,[[-2,0]]],
  [364.75,-2098.5,-209.9,14.5,21,PI],
- [376,-2073,-206.8,22,32,PI/2,[[0,2.6],[0,-9.6]]],
+ [376,-2073,-206.8,22,32,PI/2,[[0,2.8],[0,-9.7]]],
  [380,-2028,-203.2,56,40,PI/2,[[-18,13],[18,13],[-18,-13],[18,-13]]]
 ].map(([x,y,z,front,depth,yaw,shops=[]])=>({x,y,z,yaw,front,depth,shops,
  width:yaw===PI?front:depth,length:yaw===PI?depth:front}))
@@ -22,8 +22,8 @@ export const growthSites=[
 // at `turn`, climbs the north flank, runs south along the far edge of the
 // top and comes back north along the near one, so that the stop looks
 // over the base on the passenger's side.
-export const lookout={turn:-2000,radius:12,west:290,east:314,south:-2048,end:-2037,top:-192.5,
- climb:[[0,-202],[8,-202],[87.2,-192.5],[260,-192.5]]}
+export const lookout={turn:-2000,radius:12,west:292,east:316,south:-2048,end:-2037,top:-192.5,
+ climb:[[0,-202],[18,-202],[88,-192.5],[260,-192.5]]}
 
 const box=(x,y,x0,x1,y0,y1)=>hypot(max(0,x0-x,x-x1),max(0,y0-y,y-y1))
 // Repose slopes with a rounded crown and toe. `d` is the distance outside
@@ -56,7 +56,7 @@ export function growthYard(streetWest,streetNorth){
 // Loose rubble tipped over the edge runs out in shallow tongues.
 export function lookoutHill(x,y,z){
  if(x<180||x>345||y< -2175||y> -1925)return z
- const d=box(x,y,lookout.west-5.5,lookout.east+5.5,lookout.south-lookout.radius-5.5,-2016)
+ const d=box(x,y,lookout.west-5.5,lookout.east+3.5,lookout.south-lookout.radius-5.5,-2016)
  if(d>90)return z
  const angle=Math.atan2(y+2038,x-302)
  const tongue=.8*sin(9*angle+1.3*sin(5*angle))+.45*sin(23*angle+.11*d)+.3*sin(.41*x+.29*y)
@@ -70,7 +70,7 @@ export function platforms(stages){
   for(const p of stages){
    const d=hypot(max(0,abs(x-p.x)-p.width/2),max(0,abs(y-p.y)-p.length/2))
    if(d<=0)return p.z
-   if(d<6)z=clamp(z,p.z-.6*d,p.z+.6*d)
+   if(d<9)z=clamp(z,p.z-.6*d,p.z+.6*d)
   }
   return z
  }

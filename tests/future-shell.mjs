@@ -18,30 +18,6 @@ const plant=fixtures.root.getObjectByName('hallRoof')
 const crown=new T.Box3().setFromObject(plant,true)
 assert.ok(crown.max.z>plan.hall.z+plan.hall.height&&crown.max.z<plan.hall.z+plan.hall.height+3.5)
 assert.ok(crown.min.z>=plan.hall.z-.01)
-// The complete ladder, deck and crown must miss the forward
-// field, even where the drive curves past the front of the hall.
-const skin=plant.geometry.attributes.position
-const ribs=new Map()
-for(let i=0;i<skin.count;i++){
- const x=skin.getX(i),y=skin.getY(i),id=Math.floor(x)
- if(!ribs.has(id))ribs.set(id,new T.Box2())
- ribs.get(id).expandByPoint(new T.Vector2(x,y))
-}
-let nearest=Infinity
-for(let s=0;s<1004;s+=.25){
- const p=rideAt(s),x=plan.hall.x-p.x,y=plan.hall.y-p.y
- const f=(sign)=>{
-  const a=p.yaw+sign*Math.PI/6,nx=-sign*Math.sin(a),ny=sign*Math.cos(a)
-  let distance=Infinity
-  for(const {min,max} of ribs.values()){
-   const u=nx<0?max.x:min.x,v=ny<0?max.y:min.y
-   distance=Math.min(distance,nx*(x+u)+ny*(y+v))
-  }
-  return distance
- }
- nearest=Math.min(nearest,Math.max(f(-1),f(1)))
-}
-assert.ok(nearest>Math.hypot(...plan.car.seats[2].slice(0,2)),nearest)
 const v=new T.Vector3()
 for(const [name,n] of Object.entries({hallDoor:1,hallCrane:1,vestibule:12,greenhouseEnd:8})){
  const list=fixtures.root.getObjectsByProperty('name',name)

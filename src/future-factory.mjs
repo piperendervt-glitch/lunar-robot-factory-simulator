@@ -1094,7 +1094,7 @@ export function factories(plan,kit){
  const stations=plan.stages.map(s=>base(root,s,'stage'+s.stage))
  const suns=plan.stages.map(s=>({...sky,yaw:s.yaw}))
  // The contents of a plot may sit off its centre, clear of the arrays.
- const plots=[[.95,1.4],[-1.4,2.6],[-2,0],[0,0],[0,0],[0,0]].map(([x,y],i)=>{
+ const plots=[[.95,1.4],[-1.3,2],[-2,0],[0,0],[0,0],[0,0]].map(([x,y],i)=>{
   const o=add(stations[i],new T.Group(),x,y)
   o.name='plot'+(i+1)
   return o

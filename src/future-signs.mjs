@@ -9,7 +9,7 @@ import {SENSOR} from './exposure.mjs'
 import {solarShader} from './shadows.mjs'
 import {signFont} from './future-polish.mjs'
 import {panels} from './future-processing.mjs'
-import {roadside} from './future-sign-road.mjs'
+import {roadside,siteNames} from './future-sign-road.mjs'
 import {timetableCase,timetableDust} from './future-sign-back.mjs'
 import {signState,timetable} from './future-sign-state.mjs'
 import {hallSignLight} from './future-room-light.mjs'
@@ -92,9 +92,14 @@ export function legends(boards){
   if(k==='road70')tile(k,650,250,'green',[
    ['ASSEMBLY WORKS',34,76,50,362],[(p.metres/1000).toFixed(1)+' km',407,76,38,110],
    ['RIDGE ROAD',36,196,32]],'arrow')
-  if(k==='road690')tile(k,688,301,'green',[
+  if(k==='road230')tile(k,688,301,'green',[
    ['WORKS ENTRANCE',31,76,50,452],[round(p.metres/100)*100+' m',505,76,43],
    ['HEAVY VEHICLES',35,190,40],['FREIGHT CROSSING',101,250,36]],'train')
+  if(k.startsWith('site')){
+   const n=Number(k.slice(4))
+   tile(k,650,120,'blue',[[String(n),30,63,92,60],[siteNames[n-1],118,64,74,506]])
+  }
+  if(k==='lookout')tile(k,520,160,'green',[['LOOKOUT',150,82,86,340]],'left')
   if(k.startsWith('post'))tile(k,80,120,'blue',[[String(p.metres),6,48,44,68],['m',26,89,26]])
   if(p.inset&&!k.startsWith('garden')){
    const height=k==='KEEP CLEAR'?42:82
@@ -134,11 +139,12 @@ function drawTile(ctx,k,{x,y,w,h,bg,lines,icon}){
  // Unencoded canvas bytes are linear reflectances for fired enamel.
  rect(bg,-3,-3,w+6,h+6)
  if(k==='road70')rect('white',24,152,w-48,3)
- if(k==='road690')rect('blue',0,149,w,h-149)
+ if(k==='road230')rect('blue',0,149,w,h-149)
  if(k==='board'){
   rect('blue',0,0,w,65)
   for(const v of [66,135,204])rect('blue',0,v,w,2)
  }
+ if(k.startsWith('site'))rect('white',98,18,4,84)
  if(k==='open')rect('green',483,62,317,88)
  if(ofLock(k))rect('white',474,12,2,126)
  if(k.startsWith('pad'))rect(k.endsWith('CLEAR')?'green':'ink',0,75,w,63)
@@ -168,6 +174,8 @@ function drawTile(ctx,k,{x,y,w,h,bg,lines,icon}){
  if(icon==='arrow'){
   path(15,567,134,567,36)
   path(15,530,75,567,35,604,75)
+ }else if(icon==='left'){
+  path(15,118,80,34,80);path(15,70,44,34,80,70,116)
  }else if(icon==='exit'){
   path(9,42,64,67,49,89,64,101,64)
   path(11,66,51,57,78,77,86,83,109)
@@ -183,14 +191,15 @@ function drawTile(ctx,k,{x,y,w,h,bg,lines,icon}){
  }
  ctx.restore()
 }
+const sheet=[2048,2560]
 function atlas(art,renderer){
  const canvas=document.createElement('canvas')
- canvas.width=canvas.height=2048
+ ;[canvas.width,canvas.height]=sheet
  const c=canvas.getContext('2d',{alpha:false})
  let x=4,y=4,row=0
  for(const [key,t] of [...art].sort((a,b)=>b[1].h-a[1].h)){
-  if(x+t.w>2044){y+=row+8;row=0;x=4}
-  if(y+t.h>2044)throw Error('Sign atlas overflow')
+  if(x+t.w>sheet[0]-4){y+=row+8;row=0;x=4}
+  if(y+t.h>sheet[1]-4)throw Error('Sign atlas overflow')
   Object.assign(t,{x,y});drawTile(c,key,t)
   x+=t.w+8;row=Math.max(row,t.h)
  }
@@ -223,7 +232,7 @@ export function refreshLegends(tiles,keys,write){
 function cabinet(b,kit){
  const {w,h,feet,pole,cd}=b
  const lip=Math.min(.046,.05*h)
- const road=b.key==='road70'||b.key==='road690'
+ const road=b.key==='road70'||b.key==='road230'
  const display=b.key==='board'
  const frame=kit.mesh(()=>{
   if(display)timetableCase(b,lip)
@@ -448,7 +457,7 @@ export function stationSigns(plan,kit,renderer){
   g.setAttribute('stockXY',new T.Float32BufferAttribute(pos.filter((_,i)=>i%3),2))
   g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
   g.setAttribute('frontLux',new T.Float32BufferAttribute(washLux,1))
-  const road=b.key==='road70'||b.key==='road690'
+  const road=b.key==='road70'||b.key==='road230'
   g.setAttribute('routePanel',new T.BufferAttribute(new Uint8Array(washLux.length).fill(+road),1))
   g.setAttribute('label',new T.Float32BufferAttribute(col,4))
   g.setIndex(indices);g.computeVertexNormals()
@@ -459,7 +468,7 @@ export function stationSigns(plan,kit,renderer){
   return face
  }
  function crop(uv,n,k){
-  const {x,y,w,h}=art.get(k),u=(x+.5)/2048,v=1-(y+.5)/2048,r=u+(w-1)/2048,s=v-(h-1)/2048
+  const {x,y,w,h}=art.get(k),u=(x+.5)/sheet[0],v=1-(y+.5)/sheet[1],r=u+(w-1)/sheet[0],s=v-(h-1)/sheet[1]
   for(const [i,t] of [u,v,u,s,r,s,r,v].entries())uv[2*n+i]=t
  }
  // Both verges have the same local post and concrete shoe. Keep them

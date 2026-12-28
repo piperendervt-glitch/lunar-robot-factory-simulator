@@ -12,6 +12,9 @@ const {PI,cos,sin,sqrt,asin,atan2,max,min,hypot}=Math
 export const range=[Date.UTC(2020,0,1),Date.UTC(2099,11,31,23)]
 const seen={utc:null}
 export const seenUtc=()=>seen.utc||plan.utc
+// The day of the ride: the Earth 60 % lit in the east-south-east, the Sun
+// low in the south-south-west and clear of every ridge along the course.
+export const rideDay='2038-05-11T06:00:00Z'
 export const setSeen=utc=>{seen.utc=utc&&utc!==plan.utc?utc:null}
 // Skyline of the surveyed terrain from the middle of the base, 3 m above
 // the soil and past what the shadow maps cover: the highest elevation angle along one azimuth, out to 40 km.

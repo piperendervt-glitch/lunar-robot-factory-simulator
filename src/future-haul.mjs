@@ -45,7 +45,7 @@ function schedule(plan){
 }
 // At the zero of the yard's timetable the tanker is on its way north. It
 // comes back to the street of the first factories after the visitors.
-const headStart=336
+export const headStart=336
 export function truckAt(plan,since){
  const {legs,period}=schedule(plan),t=since+headStart
  const phase=t-period*Math.floor(t/period),out=phase<=period/2-19

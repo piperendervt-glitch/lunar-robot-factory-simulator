@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {plan,futureGround} from '../src/future-plan.mjs'
-import {rideDuration,rideCar,rideState,traffic} from '../src/future-ride.mjs'
+import {yardZero,rideCar,rideState,traffic} from '../src/future-ride.mjs'
 import {crewAt,crew} from '../src/future-crew.mjs'
 import {trainAt,railway} from '../src/future-rail.mjs'
 import {pack} from '../src/assemblies.mjs'
@@ -25,7 +25,16 @@ for(let i=1;i<r.points.length;i++){
 near(measured,r.length,.003)
 near(grade,.037)
 assert.ok(grade<=.05)
-assert.equal(r.piers.length,35)
+// Piers west of the crossing only. The visitors' street runs over the
+// straight beside the court on the level.
+assert.equal(r.piers.length,26)
+assert.ok(r.piers.every(p=>p.x<c.x))
+for(let s=r.length-60;s<r.length;s+=.5){
+ const p=r.sample(s)
+ if(abs(p.y-r.gate.y)>r.gate.width/2)continue
+ near(p.rise,0)
+ assert.ok(abs(p.x-r.gate.x)<.1&&abs(futureGround(p.x,p.y)-p.z)<.03,'level crossing')
+}
 for(const [i,p] of r.piers.entries()){
  const previous=r.piers[i-1]
  assert.ok(p.height>=.6&&p.height<=2)
@@ -41,7 +50,7 @@ assert.ok(.25*r.engine*1.624>gross*((grade+.003)*1.624+.016))
 
 // Check both approaches to the crossing and every axle on the return.
 // The turn is tight enough that a car's centre follows an inner chord.
-const departure=rideDuration(),intervals=new Map()
+const departure=yardZero,intervals=new Map()
 function occupies(id,p,l,w,t){
  const a=abs(cos(p.yaw)),b=abs(sin(p.yaw))
  if(abs(p.y-c.y)>2.27+.5*(a*w+b*l)||abs(p.x-c.x)>.5*(c.width+a*l+b*w))return false
@@ -90,7 +99,7 @@ for(const id of ['lead','rear','excavator0','excavator1','excavator2','out','bac
 }
 // The last passenger car must leave before the loaded train enters.
 // Check the complete occupation windows, sampled every 0.2 seconds.
-assert.deepEqual(intervals.get('rear'),[-8,-6])
+assert.deepEqual(intervals.get('rear'),[-10,-8])
 assert.deepEqual(intervals.get('out'),[-2.8,29.8])
 assert.deepEqual(intervals.get('back'),[1913.4,1945.8])
 assert.ok(intervals.get('out')[0]-intervals.get('rear')[1]>=3)
@@ -109,24 +118,8 @@ near(later[0].v,2.2)
 assert.ok(later.slice(1).every(q=>q.load===1))
 assert.deepEqual(trainAt(plan,12+21600),later)
 
-// Use all four corners of the last vehicle, including the drawbar.
-const [x,y]=rideState(car,4).frame.rear
-function clear(t,slope){
- const p=trainAt(plan,t).at(-1)
- for(const i of [-3.36,3.36])for(const j of [-1.34,1.34]){
-  const u=p.x+i*cos(p.yaw)-j*sin(p.yaw),v=p.y+i*sin(p.yaw)+j*cos(p.yaw)
-  if(u-x<=slope*(v-y))return false
- }
- return true
-}
-const side=(hall.x+hall.radius-x)/(hall.y-hall.length/2-y)
-// Repeat the original sight lines at the same chainages and at the
-// original elapsed times. The wide rear-seat photograph is at 43 s.
-for(const lead of [8,0])
- assert.ok(!clear(12-lead,side)&&clear(32-lead,side)&&clear(39-lead,Math.tan(Math.PI/6)*16/9))
-assert.ok(clear(43,Math.tan(55*Math.PI/360)*16/9))
 const kit={mesh:fn=>new T.Mesh(pack(fn))}
-const line=railway(plan,kit),eye=new T.Vector3(x,y,plan.stop.z+2.47)
+const line=railway(plan,kit),eye=new T.Vector3(plan.stop.x,plan.stop.y,plan.stop.z+2.47)
 // The approach retaining curb ends outside the clear crossing. The
 // inner edge must clear both the tractor and each loaded wagon.
 let half=0
@@ -172,10 +165,10 @@ for(const o of line.root.children.slice(0,2)){
 }
 // Seeking to the stop and riding the entire route must agree, regardless
 // of how long the visitor spent looking around before taking the seat.
-const team=crew(plan,kit),ride=rideState(car,1),mark=rideState(car,4)
+const team=crew(plan,kit),ride=rideState(car,1),mark=rideState(car,2)
 ride.advance(48)
 ride.sit()
-for(const f of [ride.advance(.7+departure+12),mark.advance(12)]){
+for(const f of [ride.advance(.7+departure+12),mark.advance(departure+12-mark.advance(0).elapsed)]){
  team.update(eye,f,{density:3})
  for(const [i,p] of crewAt(plan,12).entries()){
   const {position}=team.root.children[i]

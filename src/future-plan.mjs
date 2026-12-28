@@ -98,7 +98,7 @@ const cranes=[[build.x-16,build.y-16],[build.x-16,build.y+12],
  [465,-1996],[491,-1996],[520,-1996],[704,-1996],[727,-1996],[750,-1996]]
  .map(([x,y],i)=>({...point(x,y,i<2?build.z:i<5?-189:-183),...craneSpec}))
 const carriers=count(8,i=>({...point((i<4?463:697)+22*(i%4),-1974,i<4?-186:-183),...carrierSpec}))
-const heads=count(40,i=>({...point(412+4*(i%10),-2028+4*Math.floor(i/10),-199),...headSpec}))
+const heads=count(40,i=>({...point(419+4*(i%10),-2028+4*Math.floor(i/10),-199),...headSpec}))
 Object.assign(heads[0],point(build.x-1.5,build.y+10,build.z+13.12),{onArm:1})
 Object.assign(cranes[0],{target:point(build.x-5.2,build.y-10,build.z+14.2),load:643,ballast:4500})
 Object.assign(cranes[1],{target:heads[0],load:headSpec.mass,ballast:11000})
@@ -155,7 +155,8 @@ const {line:track,dress}=trail(trailStations,airlock,court,last=>onward(last).li
 const route=[...track,...onward(track.at(-1)).line.slice(1)]
 const length=route.at(-1).s
 const climb=path(point(factory.x,factory.y+90,factory.z,half)).draw(162).line
-level(climb,[[0,stop.z],[34,stop.z],[74,stop.z-.52],[83,stop.z-.136],[94,stop.z-.136],[108,-200.11],[116,-199.35],[155,-193.08],[162,-193.08]],2)
+// Level for the width of the street that joins from the crossing.
+level(climb,[[0,stop.z],[34,stop.z],[54,stop.z-.34],[68,stop.z-.34],[74,stop.z-.52],[83,stop.z-.136],[94,stop.z-.136],[108,-200.11],[115,-199.35],[150.9,-193.57],[155,-193.08],[162,-193.08]],2)
 const excavators=count(6,i=>({
  ...(i===0?point(factory.x,factory.y+86,factory.z,half):
     i<3?rideAt(i===1?12:90,climb):point(699+20*(i-3),-1986,-183,half)),
@@ -165,7 +166,7 @@ const parking=excavators.slice(3)
 excavators[5]={...excavators[5],...point(hall.x,hall.y-39,hall.z),service:true}
 // From the crossing over the railway straight in front of the works.
 const mouth=level(path(point(696,-2219,court.z,PI)).draw(44,0,1).line,
- [[0,court.z],[18,court.z],[40,rideAt(61,climb).z],[44,rideAt(61,climb).z]],2)
+ [[0,court.z],[16,court.z],[33,rideAt(61,climb).z],[44,rideAt(61,climb).z]],2)
 const roads=[route,climb]
 const road={width:9,swath:4,length:10000,threshold:airlock.length/2}
 export function rideAt(s,line=route){
@@ -217,7 +218,7 @@ const west=path({...climb.at(-1),yaw:PI}).draw(302,0,1).line
 level(west,[[652,-193.08],[633,-193.08],[616,-194.66],[598,-195.11],
  [595,-195.52],[585,-195.52],[569,-196.23],[557,-197.6],[545,-198.35],
  [525,-199.63],[513,-200.03],[494,-200.6],[482,-201.28],[469,-202.13],
- [439,-205.35],[362,-211.1],[350,-211.5]].map(([x,z])=>[652-x,z]))
+ [439,-205.35],[361,-211.5],[350,-211.5]].map(([x,z])=>[652-x,z]),2)
 roads.push(west)
 const ascent=access({...rideAt(62,west),yaw:half},348,-171.5)
 // The last two wheelbases before the give-way line are level.
@@ -227,9 +228,14 @@ const yardRoad=access({...west.at(-1),yaw:half},568,-131)
 // Beside the growing factories the street climbs evenly, with one level
 // stretch where the road to the lookout turns off.
 {
- const rise=[[0,-211.5],[6,-211.3],[68,-205],[104,-202],[121,-202],[134,rideAt(134,yardRoad).z]]
- const ease=level(yardRoad.map(({s})=>({s})),rise,3)
- for(const [i,p] of yardRoad.entries())if(p.s<134)p.z=ease[i].z
+ for(let i=1;i<yardRoad.length&&yardRoad[i-1].s<166;i++){
+  const a=yardRoad[i-1],b=yardRoad[i],n=Math.ceil(b.s-a.s-1e-6)
+  const between=count(n-1,k=>Object.fromEntries(['x','y','z','yaw','s'].map(q=>[q,a[q]+(b[q]-a[q])*(k+1)/n])))
+  yardRoad.splice(i,0,...between);i+=n-1
+ }
+ const rise=[[0,-211.5],[11,-211.5],[68,-205],[104,-202],[121,-202],[170,rideAt(170,yardRoad).z]]
+ const ease=level(yardRoad.map(({s})=>({s})),rise,4)
+ for(const [i,p] of yardRoad.entries())if(p.s<166)p.z=ease[i].z
 }
 const bend=access({...yardRoad.at(-1),yaw:PI},158,-108.5)
 const gate=access({...bend.at(-1),yaw:half},70,-99)
@@ -292,7 +298,7 @@ const benches=[
  ...homes.filter(q=>!q.rover).map(q=>({...q,y:q.y-q.length/2-3,w:3,l:3.3})),
  {...comms,w:5,l:5},{...tanks,w:16,l:12},
  ...cranes.slice(0,2).map(q=>({...q,w:5,l:5})),
- {...point(430,-2022,-199),w:21,l:9}
+ {...point(437,-2022,-199),w:20.5,l:9}
 ]
 export const forecourt={...point(factory.x,(stop.y+factory.y+factory.length/2)/2,stop.z),half:36}
 const growth=growthYard(x=>rideAt(652-x,west).z,y=>rideAt(y-yardRoad[0].y,yardRoad).z),level6=platforms(stages)
@@ -437,7 +443,13 @@ export function futureGround(x,y,z=ground(x,y)){
  z=dress(x,y,z)
  if(x>542&&x<744&&y> -2248&&y< -2109)z=stationGrade(x,y,z)
  z=rail.bed(x,y,z)
+ // The ballast shoulder of the siding is filled where the course comes
+ // off the soil on to the paving.
+ if(x>695&&x<720&&abs(y-court.y)<13)z=max(z,court.z-.012*(1+max(0,x-696))-.006*max(0,x-698)**2-.3*max(0,abs(y-court.y)-4.6))
  z=roadBed(x,y,z)
+ // Soil raked up to the street edge where cars that passed the ramp's
+ // machines return to it with two wheels beside the paving.
+ if(x>643&&x<648&&y> -2127&&y< -2122.9)z=max(z,rideAt(y-factory.y-90,climb).z-.004-.4*max(0,abs(x-645.6)-1.9))
  z=terraceBed(x,y,z)
  if(y> -2130&&y< -1880&&x>349&&x<800&&(y> -2113||x>652&&y>=-2122.5||x>657)){
   const lane=linksBed(x,y,z)
