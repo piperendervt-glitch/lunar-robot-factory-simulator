@@ -9,14 +9,14 @@ import {parkStages,partsMass} from './park-parts.mjs'
 
 const number=(n,d=0)=>Number.isFinite(n)?n.toLocaleString('en-US',{maximumFractionDigits:d}):'—'
 export const doseText=(mSv,D)=>number(mSv,mSv<10?1:0)+D(' mSv a year',' mSv/年')
-const cycles=D=>({stirling:D('Stirling engine · 23% efficient','スターリング機関・効率23%'),brayton:D('Gas turbine (Brayton) · 17 to 19%','ガスタービン（ブレイトン）・効率17〜19%')})
+const cycles=D=>({stirling:D('Stirling · 23%','スターリング・23%'),brayton:D('Gas turbine · 17–19%','ガスタービン・17〜19%')})
 export const nuclearNotes=D=>({
  nuclear:D('Runs day and night. Uranium splits, the heat drives four engines, and upright radiators 8 to 20 m high shed the rest. The shield covers only a 36° sector, so its direction matters. No reactor has run on the Moon yet: the figures are those of a NASA study of 2025.',
   '昼も夜も発電します。ウランの核分裂の熱で4台の機関を回し、残りの熱を高さ8〜20 mの放熱板で捨てます。放射線をさえぎるのは36°の範囲だけなので、向きが大切です。月で動いた原子炉はまだありません。数値はNASAの2025年の検討によります。')
 })
 export function nuclearFields(p,at,D,{choice,field}){
  return choice('kw',D('Output','出力'),at?.kw??40,Object.fromEntries(NUCLEAR.sizes.map(n=>[n,n+' kW'])))+
-  choice('cycle',D('Engine','発電方式'),at?.cycle??'stirling',cycles(D))+
+  choice('cycle',D('Engine · efficiency','発電方式・効率'),at?.cycle??'stirling',cycles(D))+
   field('angle',D('Shield faces (°, east 0, north 90)','遮蔽の向き（°・東0・北90）'),Math.round(10*(at?.a??0)*180/Math.PI)/10,-360,360)
 }
 // One row for each way to make power, from the bills the game itself uses.

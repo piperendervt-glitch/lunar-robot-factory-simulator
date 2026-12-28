@@ -57,6 +57,7 @@ function status(t,D){
  if(t.fault&&t.phase!=='inspect')return D('Fault','故障')
  if(t.paused)return D('Paused','一時停止')
  if(t.charging)return D('Charging','充電中')
+ if(t.kind==='nuclear'&&t.ready)return D(...(t.core==='on'?['Running','運転中']:t.core==='starting'?['Starting','起動中']:['Stopped','停止中']))
  const key=t.kind==='shop'&&t.job?t.job.work:t.phase
  return D(...(phases[key]||phases.ready))+(!t.ready?' '+pct(t.progress):t.kind==='shop'&&t.job?' '+pct(t.job.p):'')
 }
@@ -283,6 +284,9 @@ export function mountHeavy(root,world,draft,ui,{issue,task}){
    const q=heavyQuote(land,{...build,x:build.x??0,y:build.y??0})
    draft.parts=q.parts
    if(placed)layout=q.at?{...build,...q.at}:build
+   // A site hundreds of metres away: show it together with the base.
+   if(placed&&build.kind==='nuclear'&&Math.max(Math.abs(build.x-view.x),2*Math.abs(build.y-view.y))>view.span*.5)
+    Object.assign(view,{x:build.x/2,y:build.y/2,span:Math.max(100,1.35*Math.abs(build.x),2.7*Math.abs(build.y))})
    panel='<div class="parkFields">'+choice('kind',D('Build one','作る物'),build.kind,kinds(D))+choice('source',D('Metal parts from','部材の出所'),build.source,sources)+xy(build,D)+(build.kind==='nuclear'?nuclearFields(build,q.at,D,{choice,field}):'')+'</div>'+(build.kind==='nuclear'&&placed?'<div class="flex wrap parkSubmit">'+btn('aimBase',D('Point the shield at the base','遮蔽を基地に向ける'),'',build.angle==null)+'</div>':'')+basePlaces(w,build,ui,{btn})+
     '<small>'+(baseNotes(D)[build.kind]||giantNotes(D)[build.kind]||portNotes(D)[build.kind]||D(shop?'18 × 12 m floor, 8 m high. 200 kW furnace. Up to 100 m of cable from the base.':
       '10 × 4.5 m. Two drums carry 12 t. A heavy workshop can make the parts faster.',
