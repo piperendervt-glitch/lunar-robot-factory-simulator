@@ -125,6 +125,7 @@ def run(p, screenshot, previous=False):
             old = gzip.decompress(Path('tests/advanced33.json.gz').read_bytes()).decode('utf8')
             p.add_init_script(f"localStorage.setItem('lrfs{json.loads(old)['v']}.world',{json.dumps(old)})")
         p.goto(Path(folder,'LunarRobotFactorySimulator.html').resolve().as_uri(), timeout=90000)
+        if previous: click('homePage:more')
         click('startBase:advanced' if previous else 'resume')
         expect(p.locator('#elapsed')).to_contain_text('861', timeout=60000)
         for k in ('hideMouse', 'hideFirst'):

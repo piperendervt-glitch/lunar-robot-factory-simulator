@@ -1,0 +1,98 @@
+/* The simple and the detailed screens, their switch, and the pages of the title. */
+/* ---- frame of a window ----
+   One line for every window: back, which side it is on, its name, and what
+   leads away from it. */
+.windowHead{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
+#hud #modal .modal>.windowHead{margin:0 0 14px}
+#hud #modal .modal .windowHead h2{flex:1 1 0;min-width:min-content;width:auto;margin:0;font-size:21px;line-height:1.3;text-align:left}
+.windowTools{display:flex;align-items:center;gap:8px;margin-left:auto}
+#modal .modal .windowHead button{min-height:34px;padding:6px 10px}
+/* Neighbours share one place and one width, so that the window does not jump
+   as the player goes from one to the next. */
+#modal[data-side=detail]{place-items:start center}
+#hud:not(.clockLive) #modal[data-side=detail]{padding-top:7vh}
+#hud:not(.clockLive) #modal[data-side=detail] .modal{max-height:86vh}
+#modal[data-side=detail]:not([data-screen=settingsMore],[data-screen=challengeTune]) .modal{min-width:min(930px,95%)}
+.sideMark{flex:none;padding:2px 10px;border-radius:3px;font-size:12px;font-weight:700;line-height:1.6;background:var(--gold);color:#241a05}
+#modal[data-side=detail] .sideMark{background:#8fd3dc;color:#062126}
+#hud #modal[data-side=detail] .modal{border-top-color:#8fd3dc}
+#hud .turnTo{background:none;border-color:#ffffff38;font-weight:600}
+#hud .turnTo:hover{border-color:var(--gold)}
+#hud .turnTo .ico{width:15px;height:15px}
+/* The neighbours of a detailed window: plain words, so that they do not look
+   like the tabs inside it. */
+.neighbours{display:flex;flex-wrap:wrap;gap:2px 4px;margin:0 0 14px;border-bottom:1px solid #8fd3dc4d}
+#hud .neighbours button{min-height:34px;padding:6px 11px;background:none;border:0;border-bottom:3px solid transparent;border-radius:0;box-shadow:none;clip-path:none;font-size:13px;font-weight:600;color:#c3d2d8;white-space:nowrap}
+#hud .neighbours button:hover{color:#fff;background:#ffffff12}
+#hud .neighbours button.sel{color:#fff;border-bottom-color:#8fd3dc}
+/* One link to the screen with every setting. */
+#hud #modal .toDetail{width:100%;justify-content:space-between;min-height:44px;margin-top:12px;background:none;border:1px solid #8fd3dc80;color:#d5f3f7;text-align:left;white-space:normal}
+#hud #modal .toDetail:hover{background:#8fd3dc1f}
+#hud #modal .toDetail .ico{width:18px;height:18px;flex:none}
+/* ---- list of the detailed screens ---- */
+/* Two subjects to a column, so that the long and the short ones even out. */
+.screenList{columns:3 245px;column-gap:10px;margin-top:12px}
+.screenList section{break-inside:avoid;margin:0 0 10px;padding:10px 12px 8px;background:#ffffff0a;border:1px solid #ffffff1f;border-radius:6px;min-width:0}
+#hud #modal .modal .screenList h3{display:flex;align-items:center;gap:8px;margin:0 0 6px;font-size:15px;color:#fff}
+.screenList h3 .ico{width:20px;height:20px;color:#8fd3dc;flex:none}
+#hud #modal .screenList button{display:flex;width:100%;justify-content:space-between;min-height:31px;padding:4px 8px;background:none;border:0;border-top:1px solid #ffffff14;border-radius:0;box-shadow:none;clip-path:none;font-size:13.5px;font-weight:500;text-align:left;white-space:normal}
+#hud #modal .screenList button:hover{background:#8fd3dc24}
+.screenList button .ico{width:14px;height:14px;opacity:.55;flex:none}
+/* ---- settings ---- */
+#modal:is([data-screen=settings],[data-screen=startSettings],[data-screen=settingsMore]) .modal{width:min(660px,95%)}
+.settingRows{display:grid;margin:6px 0 14px}
+.settingRow{display:flex;align-items:center;justify-content:space-between;gap:10px 18px;padding:9px 2px;border-bottom:1px solid #ffffff1c}
+.settingRow>div:first-child{min-width:0;flex:1 1 220px}
+.settingRow small{display:block;margin-top:2px;line-height:1.5}
+.settingPick{display:flex;gap:6px;flex:none}
+#hud .settingPick button{min-width:72px}
+@media(max-width:560px){.settingRow{flex-wrap:wrap}.settingRow>div:first-child{flex-basis:100%}#hud .settingPick button{white-space:normal}}
+/* ---- switch between the two sides ---- */
+.sideSwitch{display:flex;gap:0}
+#hud .sideSwitch button{border-radius:0;box-shadow:none;clip-path:none}
+#hud .settingPick .sideSwitch button.sel{background:#4a3a17;border-color:var(--gold);color:#fff}
+#hud #game #tabs .sideSwitch{flex-direction:column;justify-content:stretch;margin-left:6px;padding-left:8px;border-left:1px solid var(--line)}
+#hud #game #tabs .sideSwitch button{flex:1;min-width:66px;min-height:0;padding:3px 9px;font-size:11.5px;line-height:1.2;color:#b7c4ca;background:#0003}
+#hud #game #tabs .sideSwitch button.sel{background:var(--gold);border-color:var(--gold);color:#241a05}
+#hud #game #tabs .sideSwitch button.sel[data-key$=detail]{background:#8fd3dc;border-color:#8fd3dc;color:#062126}
+#hud #tabs [data-key=easy] .ico{color:var(--gold)}
+/* ---- names under the round of small buttons ---- */
+#hud #game #tools button{flex-direction:column;gap:2px;min-width:46px;padding:5px 4px 4px}
+#hud #game #tools button small{font-size:10.5px;font-weight:600;line-height:1.2;color:#cfd9de;white-space:nowrap}
+.ryTurn{display:flex;justify-content:flex-end;margin:4px 0 8px}
+/* ---- title ---- */
+#hud #home article button span small{display:block;margin:3px 0 0;font-size:.72em;line-height:1.35}
+#hud #home .homeMore{min-height:0;padding:9px 1.4em;font-size:15px;background:none;border-color:#ffffff40;clip-path:none;border-bottom-width:1px;font-weight:600}
+#hud #home .homeMore:hover{background:#ffffff14}
+#homeStatus:empty{display:none}
+#home:not([data-page=""]) article{align-self:safe center;width:clamp(340px,42vw,640px);gap:0}
+#home header{position:static;display:block}
+#hud #home article .homeBack{min-height:36px;padding:6px 14px;font-size:14px;justify-content:flex-start;clip-path:none;border-bottom-width:1px;width:auto;display:inline-flex}
+#home h2{margin:16px 0 4px;font-size:clamp(25px,2.5vw,40px);line-height:1.25;text-shadow:0 3px 6px #0009}
+#home header p{margin:0 0 4px;font-size:15px;line-height:1.7}
+#home section{display:grid;gap:6px;margin-top:14px}
+#home h3{margin:0;font-size:15px;color:var(--gold)}
+#hud #home section button{min-height:clamp(46px,6.6vh,60px);padding-block:7px;font-size:clamp(15px,1.15vw,18px)}
+#home .homeNote{margin:12px 0 0;font-size:13px;font-weight:500;line-height:1.6}
+/* ---- phones ---- */
+@media(max-width:700px){
+ .windowTools .turnTo .ico{display:none}
+ #modal .modal .windowHead button{padding:6px 8px;font-size:12px}
+ #hud #modal .modal .windowHead h2{flex:1 1 100%;order:3;font-size:18px}
+ .neighbours{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+ #hud #modal .modal .neighbours button{white-space:nowrap;flex:none}
+ #hud #game #tools button small{display:none}
+ #hud #game #tools button{min-width:0;padding:6px}
+ #home:not([data-page=""]) article{width:100%}
+}
+@media(max-width:700px) and (orientation:portrait){
+ #hud #game #tabs{display:flex}
+ #hud #game #tabs>button{flex:1 1 0;min-width:0}
+ #hud #game #tabs .sideSwitch{flex:none;margin:0 0 0 2px;padding:0 0 0 3px}
+ #hud #game #tabs .sideSwitch button{min-width:0;padding:2px 4px;font-size:9.5px;white-space:nowrap}
+}
+@media(max-height:540px){
+ #hud #game #tools button small{display:none}
+ #hud #game #tools button{min-width:0;padding:6px}
+}
+#hud #modal .toDetail:not(:has(.ico))::after{content:"→"}

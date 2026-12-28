@@ -4,6 +4,8 @@
 //   node serve-vr.mjs 8087 --visit  open the visit to the projected base in Chrome
 //   node serve-vr.mjs 8087 --visit --record  the same, and keep movements and
 //                                   microphone of a visit in recordings/
+//   node serve-vr.mjs 8090 --rover  open the Earth test yard with a link to a rover;
+//                                   --rover-listen 0.0.0.0 lets one call from elsewhere
 //   node serve-vr.mjs 8089 --debug  enable local reports and open developer mode
 import {createServer} from 'node:http'
 import {readFileSync} from 'node:fs'
@@ -14,31 +16,34 @@ const debug=process.argv.includes('--debug')
 const reports=debug&&(await import('./tools/debug-http.mjs')).debugRequest
 const recording=process.argv.includes('--record')
 const records=recording&&(await import('./tools/play-http.mjs')).recordRequest
-const qa=(debug||recording)&&process.argv.includes('--qa')
+const distant=process.argv.includes('--rover'),option=(name,other)=>{const i=process.argv.indexOf(name);return i<0?other:process.argv[i+1]}
+const qa=(debug||recording||distant)&&process.argv.includes('--qa')
 // The game page is built here when it is missing or older than the source.
 const page=readFileSync(qa?new URL('./play/qa.html',import.meta.url):ensurePage())
 const walk=process.argv.includes('--walk'),visit=process.argv.includes('--visit')
-const port=Number(process.argv.slice(2).find(a=>/^\d+$/.test(a))||8080)
+const port=Number(process.argv.slice(2).find((a,i,all)=>/^\d+$/.test(a)&&!all[i-1]?.startsWith('--rover-'))||8080)
 const quiet=process.argv.includes('--no-open')
-const launch=!quiet&&(debug||walk||visit)
+const launch=!quiet&&(debug||walk||visit||distant)
+let bridge=null
 const server=createServer((req,res)=>{
  const here=server.address().port
  const local=['127.0.0.1:'+here,'localhost:'+here].includes(req.headers.host)
- if((debug||recording)&&local&&req.url==='/favicon.ico'&&req.method==='GET')return res.writeHead(204).end()
+ if((debug||recording||distant)&&local&&req.url==='/favicon.ico'&&req.method==='GET')return res.writeHead(204).end()
  if(reports&&local&&req.url.startsWith('/debug/'))return reports(req,res)
+ if(bridge&&local&&req.url.startsWith('/rover/'))return bridge.request(req,res)
  if(records&&local&&req.url.startsWith('/record/'))return records(req,res)
  if(!local||!['GET','HEAD'].includes(req.method)||req.url!=='/'){
   res.writeHead(404).end()
   return
  }
- if(debug||recording)res.setHeader('X-Frame-Options','DENY')
+ if(debug||recording||distant)res.setHeader('X-Frame-Options','DENY')
  res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store',
   'Content-Length':page.length,'X-Content-Type-Options':'nosniff'})
  res.end(req.method==='GET'?page:undefined)
 })
 // Windows finds Chrome by its registered name, wherever it is installed.
 function open(){
- const address='http://127.0.0.1:'+(server.address()?.port||port)+'/'+(debug?'#debug':visit?'#visit':walk?'#moonwalk':'')
+ const address='http://127.0.0.1:'+(server.address()?.port||port)+'/'+(debug?'#debug':visit?'#visit':walk?'#moonwalk':distant?'#testyard':'')
  console.log('PCVR · '+address)
  if(!launch||process.platform!=='win32')return
  spawn('cmd',['/c','start','','chrome','--new-window',address],{stdio:'ignore',windowsHide:true})
@@ -54,4 +59,11 @@ server.on('error',async error=>{
  }
  open()
 })
-server.listen(port,'127.0.0.1',open)
+server.listen(port,'127.0.0.1',async()=>{
+ if(distant){
+  const {roverDesk}=await import('./tools/rover-http.mjs')
+  bridge=await roverDesk({port:Number(option('--rover-port',47800)),listen:option('--rover-listen','127.0.0.1'),key:option('--rover-key')})
+  console.log('Rover link · waiting on UDP '+option('--rover-listen','127.0.0.1')+':'+bridge.port)
+ }
+ open()
+})

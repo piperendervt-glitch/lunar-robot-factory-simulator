@@ -39,8 +39,8 @@ with sync_playwright() as sw:
             page.screenshot(path=str(shots / f'{name}.png'))
     page.evaluate("""d=>{lab.render(9);lab.cmd('m:base');Object.assign(lab.w,d)
       Object.assign(lab.w.equipment,{magnetron:7,cableReel:1});lab.w.credits=90000;lab.w.free=true;lab.w.terrain.rev++;lab.w.rev++;lab.run(.1)}""", world)
-    cmd('fleet')
-    page.locator('#modal [data-key="heavy"]').first.click()
+    cmd('detail:ops')
+    page.locator('#modal [data-key="detail:heavy"]').first.click()
     click('build')
     entry('kind').select_option('home')
     click(f'beside:{homes[1]}:1')
@@ -89,8 +89,8 @@ with sync_playwright() as sw:
     cmd('rooms:0')
     panel = page.locator('#inspect').inner_text()
     assert '1階・仕事場' in panel or page.locator('#inspect').inner_html().count('仕事場'), panel[:800]
-    cmd('lang'); cmd('fleet')
-    page.locator('#modal [data-key="heavy"]').first.click()
+    cmd('lang'); cmd('detail:ops')
+    page.locator('#modal [data-key="detail:heavy"]').first.click()
     assert 'Crew rover' in desk.inner_text()
     assert not errors, errors[:3]
     browser.close()

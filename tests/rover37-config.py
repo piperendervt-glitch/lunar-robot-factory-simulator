@@ -33,6 +33,7 @@ def check(browser, locale):
             assert editor.evaluate('e=>e.scrollWidth<=e.clientWidth+1')
             assert editor.evaluate('e=>e.closest(".modal").scrollWidth<=e.closest(".modal").clientWidth+1')
 
+    key('homePage:more')
     key('planFlight')
     key('details')
     key('roverDetails')

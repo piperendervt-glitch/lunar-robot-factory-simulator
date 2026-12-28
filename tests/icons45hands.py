@@ -220,6 +220,7 @@ def run(p, screenshot, lang, inspection=False):
         p.add_init_script("localStorage.setItem('lrfs40.menus','\"detail\"')")
         p.goto(Path('play/LunarRobotFactorySimulator.html').resolve().as_uri(), timeout=90000)
         expect(p.locator('html')).to_have_attribute('lang', lang)
+        click('homePage:more', '#home')
         click('startBase:advanced', '#home')
         expect(p.locator('#elapsed')).to_contain_text('866', timeout=90000)
         if not inspection:

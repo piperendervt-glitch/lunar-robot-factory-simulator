@@ -20,6 +20,8 @@
 .eyLine{margin-top:8px;padding-top:7px;border-top:1px solid #c3e0ff24;color:var(--p);font-size:12px;line-height:1.55}
 #testyard .eyNote{position:absolute;left:50%;top:78px;transform:translateX(-50%);max-width:min(560px,92%);padding:9px 16px;background:#101c29ee;border-left:3px solid var(--gold);border-radius:4px;font-weight:bold;font-size:14px;text-align:center;line-height:1.6}
 #testyard .eyNote[hidden]{display:none}
+@media(min-width:901px) and (min-height:561px){#testyard.panel .eyNote{left:calc(50% - 184px);max-width:min(560px,calc(100% - 420px))}}
+#testyard .eyTop button[hidden]{display:none}
 #testyard .eySide{position:absolute;right:var(--edge);top:calc(62px + env(safe-area-inset-top));bottom:var(--edge);width:min(348px,calc(100% - 2*var(--edge)));display:flex;flex-direction:column;background:#0b131de8;border:1px solid #c3e0ff24;border-radius:7px;overflow:hidden}
 #testyard .eySide[hidden]{display:none}
 .eyTabs{display:flex;border-bottom:1px solid #c3e0ff24}
@@ -41,6 +43,12 @@
 .eyPage td:last-child{text-align:right;font-weight:bold}
 .eyPage input[type=number]{width:64px;font:inherit;font-weight:bold;color:var(--w);background:#16222f;border:1px solid var(--l);border-radius:4px;padding:6px}
 .eyRun{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.eyRun.eyTwo{grid-template-columns:1fr 1fr}
+#testyard .eyRun select{width:100%;max-width:none}
+.eyTest{display:grid;grid-template-columns:1fr auto auto;gap:6px;align-items:center;padding:9px 0;border-bottom:1px solid #ffffff17}
+.eyTest b,.eyTest label{grid-column:1/-1;margin:0}
+.eyTest label{display:flex;justify-content:space-between;align-items:center}
+.eyTest input[type=number]{width:92px}
 #testyard .eyStick{display:none;position:absolute;right:calc(var(--edge) + 6px);bottom:calc(var(--edge) + env(safe-area-inset-bottom) + 8px);width:138px;height:138px;border-radius:50%;background:#0b131d99;border:2px solid #c3e0ff55;touch-action:none}
 #testyard .eyStick i{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px;border-radius:50%;background:#dfeaf4cc}
 #testyard .eyKeys{position:absolute;left:50%;bottom:calc(var(--edge) + 2px);transform:translateX(-50%);color:#e7eef5;text-shadow:0 1px 4px #000,0 0 2px #000;font-size:12.5px;white-space:nowrap;pointer-events:none}

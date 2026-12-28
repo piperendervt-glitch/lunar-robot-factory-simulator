@@ -12,7 +12,7 @@ import {firstSteps,flowGuide,surfaceMarks,selectedRovers,rightOrder,actionName,l
 import {explain} from './terms.mjs'
 import {fold,actions,overview,expanded,restoreSections} from './panel.mjs'
 import {switchPower} from './energy-ui.mjs'
-import {departure,displaySettings,pauseMenu,confirmExit,briefing} from './departure.mjs'
+import {departure,displaySettings,detailSettings,modeSwitch,vrSettings,terrainSettings,pauseMenu,confirmExit,briefing} from './departure.mjs'
 import {mixer,reportCue} from './sound.mjs'
 import {lines,radioDesk,batteryMessage} from './control-voice.mjs'
 import {slideLabel} from './slide-warning.mjs'
@@ -32,7 +32,7 @@ import {localDesk} from './residency.mjs'
 import {divisionHTML} from './compute-ui.mjs'
 import {evaTargets} from './eva.mjs'
 import {hazardText} from './safety.mjs'
-import {residentPanel,crewSummary,settingsHTML,bindPlan,readPlan,evaButtons,flightError} from './resident-ui.mjs'
+import {residentPanel,settingsHTML,bindPlan,readPlan,evaButtons,flightError} from './resident-ui.mjs'
 import {catalog,catalogResults,slotToken,defaults,panBy,nextFace,keyPanel,keyText,rebind,toolbar,defaultBar,permitted,guide,searchIndex,searchImage,windowKey} from './console-ui.mjs'
 import {keepsTime,followsBase,refreshPage,still,windowNote} from './windows.mjs'
 import {digRefusal} from './field-orders.mjs'
@@ -56,7 +56,8 @@ import {polarPanel} from './polar-panel.mjs'
 import {reactorPanel,bindReactor,runReactor} from './reactor-panel.mjs'
 import {command as send} from './sim.mjs'
 import {advance as automate,answered,begin as entrust,context as easyContext,runsOf,stop as leaveOff} from './easy.mjs'
-import {easyChip,easyDesk,easyFor,faces,pageOf,taskTitle} from './easy-ui.mjs'
+import {easyChip,easyDesk,easyFor,turnTo,pageOf,taskTitle} from './easy-ui.mjs'
+import {detailed,neighbours,screenList} from './screen-map.mjs'
 import {openPilot,closePilot,pilotFrame,transmit} from './teleop.mjs'
 import {earthDisplay,externalFrame} from './earth.mjs'
 import {propagation} from './remote-clock.mjs'
@@ -193,7 +194,7 @@ import {loadMission,writeMission,storeMission,matchesSave,storageTight} from './
 import {starts,trials,arrivals,startWorld,positionWorld} from './starts/index.mjs'
 import {beginChallenge,challengeOf,live as unsettled} from './challenge.mjs'
 import {challengeSlot} from './challenge-store.mjs'
-import {challengeList,challengeSheet,goalCard,goalSheet,againSheet,resultSheet,pauseChallenge,freshWish,readWish,enter as enterRecord} from './challenge-ui.mjs'
+import {challengeList,challengeSheet,goalCard,goalSheet,againSheet,challengeTune,resultSheet,pauseChallenge,freshWish,readWish,enter as enterRecord} from './challenge-ui.mjs'
 import {vrCard,headsetPictures} from './vr-demo.mjs'
 import {waitingRoom} from './trial-wait.mjs'
 import {loadWalk,chooseWalk,walkOptions,modeName} from './vr-options.mjs'
@@ -325,6 +326,7 @@ function startVRDemo(){
 }
 async function vrDemoAction(k){
  if(!vrDemo||!u.helmet)return
+ if(k==='more'){vrDemo.more=!vrDemo.more;return dialog('vrDemo')}
  if(k==='flat'){vrDemo.begun=true;if(preparingGraphics)waitFor=D('Outside in the spacesuit','宇宙服で外へ');return dialog('')}
  if(k!=='enter'){
   vrPicture(k);dialog('vrDemo')
@@ -366,9 +368,11 @@ let brief=read('brief',false)
 // control. The player's last choice is kept for each window. Test pages start
 // with the controls that the older scripts expect.
 const plainStart=!__QA__||location.search.includes('easy')?'easy':'detail'
-let menus=read('menus',plainStart),faceChoice=read('faces',{}),faceNow,shownPage='',deepLink=false
+// The game shows either the simple screens or the detailed ones. `faceNow` is
+// a visit to the other kind, for one window and what is opened from it.
+let menus=read('menus',plainStart),faceNow,shownPage='',deepLink=false,settingsTab='play',homePage=''
 const windowPage=k=>w&&!inFlight()?pageOf(k,ryTab):''
-const faceOf=page=>faceNow?.page===page?faceNow.face:faceChoice[page]||menus
+const faceOf=page=>faceNow?.page===page?faceNow.face:menus
 const crewTabs=['people','safety','inquiry','suits']
 const manual=__QA__&&location.search.includes('manual')
 const readSlot=()=>loadMission(key=>localStorage.getItem(key))
@@ -679,7 +683,7 @@ $('eta').insertAdjacentHTML('beforebegin','<div id="workSummary" aria-live="poli
 $('game').insertAdjacentHTML('beforeend','<aside id="ryWork" hidden></aside><aside id="ryTarget" hidden></aside>')
 const fieldDesk=workDesk($('ryWork'),$('ryTarget'),{D,button,duration,note,ui,refresh:readout,easy:{
  on:()=>faceOf('ryugu')==='easy',
- tabs:()=>faces(faceOf('ryugu'),ui()),
+ tabs:()=>'<div class="ryTurn">'+turnTo(faceOf('ryugu'),ui())+'</div>',
  html:w=>easyDesk(w,'ryugu',ui(),easyView()),
  stamp:()=>faceOf('ryugu')+runsOf(world).map(r=>r.id+r.say?.[1]+!!r.need)
 },send(orders){
@@ -999,7 +1003,7 @@ function tip(){
    '01が輸入炉と高圧線を輸送中。原子炉で進み具合を確認し、接続後に起動を指示します。'):
    D('Check the fleet for the current trip and destination.','機体一覧で作業と行き先を確認できます。')]
  if(w.radio?.queue.length)return [6,D('Command pending','指示の送信待ち'),D('Check the base radio and allow time for reception.','基地通信で回線を確認。受信まで時間を進めます。')]
- return [6,D('Field guide','月面の案内'),!r?D('No rover on the surface.','採掘ローバーがありません。'):D('Machines, terrain and resources','機械・地形・資源')]
+ return [6,D('Field guide','月面の案内'),!r?D('No rover on the surface.','採掘ローバーがありません。'):D('Machines, terrain and resources','機械・地形・資源'),!!r]
 }
 function stat(icon,key,n,unit=''){return '<div class="stat">'+ico(icon)+'<div><small>'+key+'</small><b>'+n+'</b><sub> '+unit+'</sub></div></div>'}
 const tags=['+X','−X','+Y','−Y','+Z','−Z']
@@ -1266,7 +1270,9 @@ function callPanel(bus){
  $('call').classList.toggle('open',room.open)
  $('call').classList.toggle('over',!!modal)
  room.update(w,ctx,now)
- if(!$('call').hidden&&!$('call').matches(':active'))html('call',(room.open?'':easyChip(w,ui()))+room.html(w,ctx,{...ui(),handOver}))
+ if(!$('call').hidden&&!$('call').matches(':active'))html('call',(room.open?'':easyChip(w,ui()))+room.html(w,ctx,{...ui(),handOver,
+  // The answer may name a tab of the detailed screens.
+  away:step=>!!step.ring?.startsWith('#tabs')&&!document.querySelector(step.ring)}))
 }
 // The job that does what the answer describes.
 // The jobs a selected machine belongs to. Looking them up takes a moment on a
@@ -1285,6 +1291,7 @@ const handOver=step=>{
 }
 // Show a machine on the ground, or put a ring around the control.
 function showAdvice({spot,ring}){
+ if(!spot&&ring?.startsWith('#tabs')&&!document.querySelector(ring))return dispatch('ask:open')
  if(!spot){
   if(modal)dialog('')
   readout()
@@ -1354,7 +1361,7 @@ function readout(){
   q.rail=railPreview(b,q)
   u.preview=q
  }
- let [ix,title,hint]=tip()
+ let [ix,title,hint,idle]=tip()
  const rx=w.radio?.report||surfaceReadouts(w)
  const live=rates(w)
  samplePower(series,w)
@@ -1409,17 +1416,17 @@ function readout(){
   }else html('finder','<span class="mono">'+names[u.observe]+'　'+(u.offline?D('No signal','信号なし'):'AZ '+az.toFixed(1)+'°　EL '+(-u.alt*deg).toFixed(1)+'°')+'</span>'+
    (u.walk?button('xr','VR'):'')+button('clean',D('Hide HUD','表示を消す')+' · '+key('clean'))+button('resetCam',D('Back to base','基地へ')))
  }
- const tool=(cmd,icon,title)=>button(cmd,ico(icon),'',false,title+(bindings[cmd]?' · '+key(cmd):''))
+ const tool=(cmd,icon,title)=>button(cmd,ico(icon)+'<small>'+title+'</small>','',false,title+(bindings[cmd]?' · '+key(cmd):''))
  html('tools',tool('search','search',D('Search','検索'))+
-  button('notices',ico('notice')+(unread?'<i>'+unread+'</i>':''),'',false,D('Notices','知らせ')+' · '+key('notices'))+
-  tool('guide','goal',D('Field guide','案内'))+button('menu','⚙','gear',false,D('Pause menu','一時停止メニュー')+' · Esc'))
+  button('notices',ico('notice')+'<small>'+D('Notices','知らせ')+'</small>'+(unread?'<i>'+unread+'</i>':''),'',false,D('Notices','知らせ')+' · '+key('notices'))+
+  tool('guide','goal',D('Field guide','案内'))+button('menu',ico('menu')+'<small>'+D('Menu','メニュー')+'</small>','gear',false,D('Pause menu','一時停止メニュー')+' · Esc'))
  const eta=estimates(w,build?q:null)
  u.plans=planStatus(w,eta,ui())
  timeline(eta.active)
  activity=eta.active
  callPanel(live)
  arrival=eta.active.find(a=>a.kind==='travel'&&a.who===u.rover)
- $('objective').hidden=!!w.challenge||!$('firstSteps').hidden||!$('lesson').hidden||!!u.selected||build||!!u.observe
+ $('objective').hidden=!!w.challenge||!$('firstSteps').hidden||!$('lesson').hidden||!!u.selected||build||!!u.observe||!!idle
  $('objective').dataset.key='guide'
  $('objective').ariaLabel=D('Field guide','月面の案内')
  html('objective','<div class="cap"><em>'+title+'</em>　'+key('guide')+' ↗</div>'+
@@ -1427,9 +1434,11 @@ function readout(){
  $('rail').hidden=true
  const nav=(id,icon,label,off=false)=>button(id,ico(icon)+'<span>'+label+'</span>',id===(modal||'m:'+u.mode)?'sel':'',off,label+(bindings[id]?' · '+key(id):''))
  html('tabs',nav('m:base','base',D('Base','基地'))+nav('m:drive','drive',D('Drive','運転'),!r)+
-  nav('m:build','build',D('Build','建設'),!c)+nav('production','lab',D('Flow','生産'))+
-  nav('fleet','bot',D('Fleet','機体'))+nav('earth','earth',D('Earth','地球'))+
-  nav('ops','menu',D('More','運営')))
+  nav('m:build','build',D('Build','建設'),!c)+
+  // Simple screens all start from one list of jobs. The detailed side has a
+  // tab for each field and the list of every screen.
+  (menus==='easy'?nav('easy','bot',D('Leave it to us','おまかせ')):
+   nav('production','lab',D('Flow','生産'))+nav('fleet','bot',D('Fleet','機体'))+nav('earth','earth',D('Earth','地球'))+nav('ops','menu',D('More','運営')))+modeSwitch(menus,widget()))
  $('desk').hidden=!build
  const quick=build||u.town&&u.town.kind!=='rooms'
  $('quick').hidden=!quick
@@ -1498,8 +1507,7 @@ function readout(){
  }else{
   const load=D('Load ','積載 ')+r.load.toFixed(1)+' kg'
   action=meter(j?D('Builder','結合ロボット'):w.progress?D('ASSEMBLY','生産'):roverName(u.rover),j?work:w.progress?Math.floor(100*w.progress)+'%':load,prog)
-  action=button('guide',D('Guide','案内')+'　'+key('guide'))+button('atlas',D('Map','地図')+'　'+key('atlas'))+
-   button('helm',D('Drive rover','ローバーを運転')+' '+two(u.rover+1),'main')
+  action=button('helm',D('Drive rover','ローバーを運転')+' '+two(u.rover+1),'main')
  }
  html('action',action)
  html('trail',assignment?D('Choose a numbered slot','登録する番号を選択'):build?
@@ -1623,7 +1631,7 @@ function electricity(tab){
   return s+'</div>'+parkSchedule(w,r,D)
  }
  const f=nightForecast()
- let s=button('solarPark',ico('power')+D('Solar park','太陽光発電所'))+powerPanel(w,r,series,{D,label,elapsed,guided:false},f)
+ let s=powerPanel(w,r,series,{D,label,elapsed,guided:false},f)
  s+='<details class="powerAdvanced"><summary>'+D('Power management and details','電力の管理と詳細')+'</summary>'+
   '<div class="flex wrap polarLinks">'+button('schedule',shiftsTitle,'sel')+button('winter:forecast',D('Winter outlook','越冬の見通し'))+
   button('winter:plant',D('Storage & towers','貯蔵と塔'))+button('winter:map',D('Solar atlas','日照地図'))+
@@ -1849,7 +1857,7 @@ function back(){
  const entry=historyStack.pop()
  if(!entry){dialog('');return}
  if(entry.modal==='earth')ryTab=entry.ryTab
- faceNow=entry.faceNow
+ faceNow=entry.face?{page:windowPage(entry.modal),face:entry.face}:undefined
  dialog(entry.modal,true)
  const root=$('modal').firstElementChild
  if(root){
@@ -1877,7 +1885,7 @@ function earthDesk(){
  if(ryTab)return expeditionDesk(w,ryDraft,ryTab,ui())
  const radio=w.radio
  const nav=actions(button('supply',w.order?D('Track flight','飛行状況'):D('Plan supply flight','補給便を計画'),'hot'),
-  button('contracts',D('Earth contracts','地球の契約一覧')),radio?button('station:radio',D('Links & relay','通信と中継')):button('notices',D('Notices','知らせ')))
+  radio?button('station:radio',D('Links & relay','通信と中継')):'')
  const line=(label,detail,action='')=>'<div class="spread wrap launchLine"><div><b>'+label+'</b><small>'+detail+'</small></div>'+action+'</div>'
  const record=(p,i)=>line(tierName(p.tier)+' · '+(i===-1?D('First flight','初便'):p.left?D('Arrival in ','着陸まで ')+remaining(p.left):D('Landed','着陸済み')),
   i===-1?credits(p.total)+'　'+cargoList(p.items):'X '+p.x+'　Y '+p.y+' m　'+(cargoList(p.items)||D('Empty hold','荷下ろし済み')),
@@ -1951,14 +1959,21 @@ function dialog(k,returning=false){
  const sections=expanded(root)
  const same=k===modal
  const position=same&&root?root.scrollTop:0
+ // A link to one certain control or subject opens the detailed side.
+ const page=windowPage(k),turned=page!==shownPage
+ // So does whatever is opened from a detailed screen.
+ const inDetail=!!modal&&$('modal').dataset.side==='detail'
+ if(faceNow?.page!==page)faceNow=page&&turned&&(deepLink||inDetail)?{page,face:'detail'}:undefined
+ shownPage=page
  const chosen=k==='production'&&root?[...root.querySelectorAll('#seedDesk select[id]')].map(({id,value})=>[id,value]):[]
  if(k!==modal){
   if(modal==='park'){parkDesk?.dispose();parkDesk=null}
   if(modal==='heavy'){heavyDesk?.dispose();heavyDesk=null}
+  if(modal==='vrDemo'&&vrDemo)vrDemo.more=false
   if(k&&modal&&!returning&&root){
-   const prior=historyStack.findIndex(v=>v.modal===k)
+   const prior=historyStack.findIndex(v=>v.modal===k&&(!page||!v.face||v.face===faceOf(page)))
    if(prior>=0)historyStack.splice(prior)
-   else historyStack.push({modal,ryTab,faceNow,sections,scroll:root.scrollTop,values:[...root.querySelectorAll('input,select')].map(({id,name,value,checked})=>({id,name,value,checked}))})
+   else historyStack.push({modal,ryTab,face:$('modal').dataset.face,sections,scroll:root.scrollTop,values:[...root.querySelectorAll('input,select')].map(({id,name,value,checked})=>({id,name,value,checked}))})
   }
   root?.scrollTo(0,0)
   capture=''
@@ -1967,18 +1982,15 @@ function dialog(k,returning=false){
  if(!k){historyStack.length=0;catalogQuery='';catalogFilter='all'}
  if(k!=='earth')ryTab=null
  if(k!=='production')notebook=''
- // A link to one certain control or subject opens the detailed side.
- const page=windowPage(k),turned=page!==shownPage
- if(faceNow?.page!==page)faceNow=page&&deepLink&&turned?{page,face:'detail'}:undefined
- shownPage=page
  $('modal').dataset.face=k==='easy'?'easy':page&&faceOf(page)
+ $('modal').dataset.side=!k?'':page?faceOf(page):k==='easy'?'easy':detailed(k)||/^(settingsMore|challengeTune)$/.test(k)?'detail':''
  $('modal').dataset.screen=k
  if(k&&k!==modal&&!still.has(k))lost.visit(performance.now(),'page:'+k)
  if(k){releaseWalk();clean(false);if(!same)$('toast').hidden=true}
  modal=k;$('modal').hidden=!k;keys={};joy=[0,0]
  // Keep the real surface tabs reachable. Other controls under the scrim
  // stay out of the focus order, including the neighbouring action strip.
- const tabs=!!k&&!$('game').hidden&&!u.observe&&!k.startsWith('confirm-')&&!['tutorial','menu','replace','reset','startSettings','luna','challenges','challenge','challengeInfo','challengeAgain','challengeResult'].includes(k)
+ const tabs=!!k&&!$('game').hidden&&!u.observe&&!k.startsWith('confirm-')&&!['tutorial','menu','replace','reset','startSettings','luna','challenges','challenge','challengeTune','challengeInfo','challengeAgain','challengeResult'].includes(k)
  // While the clock runs behind the window, its pause and speed buttons
  // stay above the scrim too.
  const clock=!!k&&!held()
@@ -2036,6 +2048,34 @@ const windowTitle=k=>({production:D('Production','生産'),catalog:D('Build','�
  spaceport:D('Spaceport','宇宙港'),port:D('Landing pad','着陸場'),people:D('People & safety','人と安全'),safety:D('People & safety','人と安全'),suits:D('People & safety','人と安全'),
  earth:ryTab?D('Ryugu expedition','リュウグウ遠征'):D('Earth desk','地球との窓口'),polar:D('Ice and cargo','採氷と荷物'),driver:D('Mass driver','マスドライバー'),driverMap:D('Mass driver','マスドライバー'),
  fission:D('Fission power','核分裂電源'),industry:D('Oxygen & hydrogen','酸素と水素'),station:D('Mission control','機体管理と通信'),ops:D('Operations','運営')})[k]
+// The pages of the detailed settings. On the title and in flight there is no
+// base yet, so only what does not need one is there.
+function detailParts(){
+ const base=w&&!inFlight()
+ const flag=(key,name,on,note='')=>'<div class="settingRow"><div><b>'+name+'</b>'+(note?'<small>'+note+'</small>':'')+'</div><div class="settingPick">'+button(key,on?D('On','入'):D('Off','切'),on?'sel':'')+'</div></div>'
+ const pick=(key,name,label,note='')=>'<div class="settingRow"><div><b>'+name+'</b>'+(note?'<small>'+note+'</small>':'')+'</div><div class="settingPick">'+button(key,label)+'</div></div>'
+ const rows=(...list)=>'<div class="settingRows">'+list.filter(Boolean).join('')+'</div>'
+ return {
+  play:rows(base&&flag('liveWindows',D('Keep time running while a window is open','画面を開いている間も時間を進める'),liveWindows,windowNote(D)),
+    base&&pick('stopOptions',D('When fast-forward stops','早送りを止める条件'),D('Fast-forward settings','早送りの設定')),
+    base&&pick('guideMode',D('Calls from Earth Control','管制室の声かけ'),D(...guideModes[guideMode])),
+    pick('shortOpening',D('Launch film from the next time','次回の打ち上げの映像'),shortOpening?D('Short','短縮版'):D('Full','完全版'))),
+  input:base?rows(flag('edgePan',D('Pan at screen edges','画面の端で視点を動かす'),edgePan),
+    pick('keys',D('Keys','キー'),D('Key bindings','キー割り当て')),
+    pick('tutorial',D('How to control','操作のしかた'),D('Surface controls','月面での操作')),
+    pick('resetCam',D('View','視点'),D('Reset camera','視点を戻す')),
+    pick('sky',D('Sky, exposure & lights','星空・露出・照明'),D('Open','開く')+' · '+key('sky')),
+    pick('pilot',D('Teleoperation / VR','遠隔操作・VR'),D('Open','開く')))+
+   '<p>'+D('Pan with ','視点移動 ')+[key('up'),key('left'),key('down'),key('right')].join(' ')+' · '+D('Drive the selected rover. Drag to pan. Middle drag or Alt + arrows to rotate. Click to plan a move, right-click to dig or unload.','選択中は運転。左ドラッグで移動、中ドラッグ・Alt＋矢印で回転。左クリックで移動メニュー、右で掘る・降ろす。')+'</p>'+
+   '<small>'+key('slower')+' '+key('faster')+' '+D('Speed','倍率')+' · '+key('pause')+' '+D('Pause','一時停止')+' · Esc '+D('Back. Progress saves in this browser.','一段戻る。この端末に自動保存します。')+'</small>':'',
+  vr:vrSettings(widget()),
+  mission:base?'<h3>'+D('Realism · ','現実度 ・ ')+profileName()+'</h3>'+settingsHTML(w,ui(),brief)+economySummary(w,D)+
+    fold('rules',D('What is simulated','再現していること'),Object.entries(features).map(([k,f])=>'<p>'+(w.realism[k]?'✓ ':'○ ')+D(...f.name)+'<br><small>'+D(...f.detail)+'</small></p>').join('')+
+     '<p class="hint">'+D('Materials, joints, prices and efficiencies include assumptions.','材料・継手・価格・効率には仮定を含みます。')+'</p>')+
+    (w.challenge?'':'<h3>'+D('Save or start over','保存・やり直し')+'</h3>'+actions(button('save',D('Save & pause','保存して停止')),button('reset',D('Restart…','最初から…')))):'',
+  terrain:terrainSettings(D)
+ }
+}
 // The heading and the body of a window, as HTML.
 function contents(k){
  let title='',s='',surveyPanel
@@ -2059,6 +2099,9 @@ function contents(k){
  }else if(k==='challenge'){
   title=D(...challengeOf(chosenChallenge).name)
   s=challengeSheet(chosenChallenge,wish,records,runs.run,widget())
+ }else if(k==='challengeTune'){
+  title=D(...challengeOf(chosenChallenge).name)+D(' · detailed settings','　詳細設定')
+  s=challengeTune(chosenChallenge,wish,widget())
  }else if(k==='challengeInfo'){
   title=D(...challengeOf(w.challenge.id).name)
   s=goalSheet(w,!briefed,widget())
@@ -2097,7 +2140,10 @@ function contents(k){
   s=teachingPanel(w,D,button,u.rover)
  }else if(k==='startSettings'){
   title=D('Settings','設定')
-  s=displaySettings(sound,textSize,widget())
+  s=displaySettings(sound,textSize,widget(),menus)
+ }else if(k==='settingsMore'){
+  title=D('Detailed settings','詳細設定')
+  s=detailSettings(settingsTab,detailParts(),widget())
  }else if(k==='replace'){
   title=D('Replace the current mission?','現在のミッションを置き換えますか？')
   s='<p>'+D('Your saved progress under Continue will be lost.','「続きから」で開ける、いまの進行記録が消えます。')+'</p>'+
@@ -2109,7 +2155,6 @@ function contents(k){
  }else if(face==='easy'){
   title=windowTitle(k)
   s=easyDesk(w,page,ui(),easyView())
-  if(k==='power'||k==='catalog')s+=button('solarPark',ico('power')+D('Solar park','太陽光発電所'))
  }else if(k==='earth'){
   title=ryTab?D('Earth　/　Ryugu expedition','地球　/　リュウグウ遠征'):D('Earth desk','地球との窓口');s=earthDesk()
  }else if(k==='fleet'){
@@ -2188,21 +2233,7 @@ function contents(k){
   s=electricity(k)
  }else if(k==='settings'){
   title=D('Mission settings','ミッション設定')
-
-  s=displaySettings(sound,textSize,widget())+actions(button('guideMode',D('Calls from Earth Control · ','管制室の声かけ ・ ')+D(...guideModes[guideMode])),button('stopOptions',D('Fast-forward settings','早送りの設定')),
-   button('edgePan',(edgePan?'✓ ':'○ ')+D('Pan at screen edges','端で視点を動かす'),edgePan?'sel':''),
-   button('easy:default:'+(menus==='easy'?'detail':'easy'),D('Windows open with · ','画面を開いたとき ・ ')+(menus==='easy'?D('Leave it to us','おまかせ'):D('Detailed controls','詳細操作'))),
-   button('liveWindows',(liveWindows?'✓ ':'○ ')+D('Keep time running while a window is open','画面を開いている間も時間を進める'),liveWindows?'sel':''))+
-   '<p class="hint">'+windowNote(D)+'</p>'+
-   fold('rules',D('Mission conditions · ','現実度と住民 ・ ')+profileName(),settingsHTML(w,ui(),brief)+economySummary(w,D)+Object.entries(features).map(([k,f])=>'<p>'+(w.realism[k]?'✓ ':'○ ')+D(...f.name)+'<br><small>'+D(...f.detail)+'</small></p>').join(''))+
-   fold('input',D('Controls, camera & field guide','操作・視点と月面の案内'),button('sky',ico('sky')+D('Sky, exposure & lights','星空・露出・照明')+' · '+key('sky'))+button('tutorial',D('Surface controls','月面での操作'))+
-   '<div class="grid">'+button('keys',D('Key bindings','キー割り当て'))+button('guide',D('Field guide','手引きと用語集'))+
-   button('notices',D('Notices','知らせ'))+button('pilot',D('Teleoperation / VR','遠隔操作・VR'))+
-   button('resetCam',D('Reset camera','視点を戻す'))+'</div>'+
-   '<p>'+D('Pan with ','視点移動 ')+[key('up'),key('left'),key('down'),key('right')].join(' ')+' · '+D('Drive the selected rover. Drag to pan. Middle drag or Alt + arrows to rotate. Click to plan a move, right-click to dig or unload.','選択中は運転。左ドラッグで移動、中ドラッグ・Alt＋矢印で回転。左クリックで移動メニュー、右で掘る・降ろす。')+'</p>'+
-   '<small>'+key('slower')+' '+key('faster')+' '+D('Speed','倍率')+' · '+key('pause')+' '+D('Pause','一時停止')+' · Esc '+D('Back. Progress saves in this browser.','一段戻る。この端末に自動保存します。')+'</small>'+
-   '<p class="hint">'+D('Materials, joints, prices and efficiencies include assumptions.','材料・継手・価格・効率には仮定を含みます。')+'</p>')+
-   (w.challenge?'':fold('save',D('Save or start over','保存・やり直し'),actions(button('save',D('Save & pause','保存して停止')),button('reset',D('Restart…','最初から…')))))
+  s=displaySettings(sound,textSize,widget(),menus)
  }else if(k==='reset'){
   title=D('Plan a new launch?','最初の便の計画からやり直しますか？')
   s='<p>'+D('This replaces the local mission save.','このブラウザーの現在の進行状況を置き換えます。')+'</p>'+button('restart',D('Start over','やり直す'),'hot')
@@ -2236,37 +2267,25 @@ function contents(k){
   title=D('Supply flight','補給便')
   s=supplyPanel()+fold('pricing',D('Pricing details','料金の詳細'),economySummary(w,D))
  }else if(k==='ops'){
-  const eta=estimates(w),design=roverModel(w.roverSpec)
   title=D('Operations','運営')
-  const arrival=w.order?tierName(w.order.tier)+D(' · Lands in ','・着陸まで ')+remaining(w.order.left):
-   D('Earth to surface in ','地球から着陸まで ')+duration(eta.flight)+D(' · Use 10,000× to fast-forward.','・10,000× で早送りできます。')
-  const group=(id,name,body)=>fold(id,name,body)
-  const links=(...buttons)=>'<div class="opsLinks">'+buttons.join('')+'</div>'
-  const commandLinks=[
-   button('goals',D('Questions','長い目で考える')),button('guide',D('Field guide','案内')),
-   button('winter:task',D('Annual projects','年間の取り組み')),button('spaceport',D('Spaceport','宇宙港')),
-   button('sky',D('Sky & lights','星空と照明')),button('pilot',D('Teleoperation / VR','遠隔操作・VR'))]
-  if(w.health)commandLinks.push(button('station:health',D('Service','摩耗と保守')))
-  if(w.radio)commandLinks.push(button('station:radio',D('Links','通信と中継')))
-  if(stationEnabled(w))commandLinks.push(button('notices',D('Notices','知らせ')))
-  s=overview(D('Balance ','残高 ')+'<em>'+credits(w.credits)+'</em>　'+D('Precision cores ','精密機器 ')+w.cores+D('',' 個')+'　'+D('Spare parts ','交換部品 ')+w.spares+' kg<small>'+arrival+'</small>'+
-   (w.crew?.warnings.length?'<b class="red">'+D('Crew warnings ','住民への警告 ')+w.crew.warnings.length+D('',' 件')+'</b>':''))+
-   actions(button('power',D('Power forecast','電力の見通し')),button('earth',D('Earth desk','地球との窓口'),w.order?'sel':''),button('contracts',D('Earth contracts','地球の契約一覧')))+
-   '<div class="opsGroups">'+
-   group('command',D('Field guide, controls & spaceport','案内・管制と宇宙港'),links(...commandLinks))+
-   ryuguLink(w,ui())+
-   group('logistics',D('Ice, cargo routes & reactor','採氷・運搬経路と原子炉'),links(
-    button('polar',D('Ice & cargo routes','採氷・運搬経路')),button('fission',D('Fission / dose','原子炉・線量'),w.realism.remote&&w.equipment.reactor&&!w.fission?.running?'hot':''),
-    surveyLink()))+
-   group('people',D('Residents & safety','居住と安全'),crewSummary(w,ui()))+
-   group('parts',D('Chips & precision parts','チップ・精密部品の備蓄'),stockHTML(w,ui()))+
-   group('services',D('Landing fees, services & accounts','着陸場・事業と収支'),business('ops'))+
-   group('growth',D('Build, assemble a rover or record a trip','建設・ローバーの増車とお手本'),'<div class="grid">'+
-    button('assemblyDesign',icon('cargo:rover',name('rover'),w.roverSpec)+D('Configure a rover','ローバーの構成')+'<small>'+D('Tray ','荷台 ')+design.cap+' kg · '+D('Battery ','電池 ')+design.pack+' kWh</small>','',!!w.progress)+
-    button('assemble',(w.assembly?'✓ ':'')+D('Build mining rover · '+design.kit+' kg of sinter feed + '+design.parts+' kg of parts','採掘ローバーを増やす・焼結材 '+design.kit+' kg ＋ 部品 '+design.parts+' kg')+'<small>'+D('Rated time ','定格での目安 ')+duration(eta.assembly)+'</small>'+switchPower(w,'assembly',D),'',roverInWorkshop(w)||!!w.progress||!!nextKit(w))+
-    button('catalog',ico('build')+D('Build menu','建設一覧'))+button('teachMenu',D('Record a trip / repeat','お手本の記録とくり返し'),'',!w.rovers.length)+button('m:build',ico('cell')+D('Extend grid','給電網を延長'),'',!w.cells.length)+'</div>')+'</div>'
-  s+=fold('division',D('Processing on Earth and at the base','地球と基地での計算の分担'),divisionHTML(w,ui()))+
-   '<details class="panelFold" data-section="equipment"><summary>'+D('Equipment, supplies & recovery','設備・補給と落下部材の回収')+'</summary>'
+  const arrival=w.order?tierName(w.order.tier)+D(' · Lands in ','・着陸まで ')+remaining(w.order.left):D('No supply flight on its way','飛行中の補給便はありません')
+  s=overview(D('Balance ','残高 ')+'<em>'+credits(w.credits)+'</em>　'+D('Precision cores ','精密機器 ')+w.cores+D('',' 個')+'　'+D('Spare parts ','交換部品 ')+w.spares+' kg　'+arrival+
+   (w.crew?.warnings.length?'<br>'+button('safety',D('Crew warnings ','住民への警告 ')+w.crew.warnings.length+D('',' 件'),'hot'):'')+
+   (!w.tip&&w.rovers.some(r=>r.stalled)||w.debris.some(d=>d.landed)?'<br>'+button('detail:opsGear',D('Stuck rovers or fallen parts','立ち往生した機体・落下した部材'),'hot'):''))+
+   screenList(w,widget())
+ }else if(k==='opsStock'){
+  title=D('Chips & precision parts','チップ・精密部品の備蓄');s=stockHTML(w,ui())
+ }else if(k==='opsCompute'){
+  title=D('Three control layers','計算の分業');s=divisionHTML(w,ui())
+ }else if(k==='opsGrowth'){
+  const eta=estimates(w),design=roverModel(w.roverSpec)
+  title=D('Rover assembly','ローバーの増車')
+  s='<p>'+D('Build another mining rover on the Moon.','月の上で、採掘ローバーをもう1台組み立てます。')+'</p><div class="grid">'+
+   button('assemblyDesign',icon('cargo:rover',name('rover'),w.roverSpec)+D('Configure a rover','ローバーの構成')+'<small>'+D('Tray ','荷台 ')+design.cap+' kg · '+D('Battery ','電池 ')+design.pack+' kWh</small>','',!!w.progress)+
+   button('assemble',(w.assembly?'✓ ':'')+D('Build mining rover · '+design.kit+' kg of sinter feed + '+design.parts+' kg of parts','採掘ローバーを増やす・焼結材 '+design.kit+' kg ＋ 部品 '+design.parts+' kg')+'<small>'+D('Rated time ','定格での目安 ')+duration(eta.assembly)+'</small>'+switchPower(w,'assembly',D),'',roverInWorkshop(w)||!!w.progress||!!nextKit(w))+'</div>'
+ }else if(k==='opsGear'){
+  const design=roverModel(w.roverSpec)
+  title=D('Equipment, supplies & recovery','設備・補給と落下部材の回収')
   if(!w.progress&&w.spares<design.parts)s+='<p class="hint">'+(w.assembly?D('Queued · ','増車予約中・'):'')+D('Need another ','増車には交換部品があと ')+rounded(design.parts-w.spares)+D(' kg of parts to build. Order a replacement set.',' kg 必要です。補給便の「交換部品一式」で補充できます。')+'</p>'
   if(w.realism.structure||w.ties)s+='<p>'+itemName('tie',ja)+'　× '+w.ties+'　'+D('In stock','在庫')+' '+w.ties*freight.tie.mass+' kg</p>'
   s+='<p><b>'+D('Deck equipment','船上設備')+'</b><br>'+ (cargoList(w.equipment)||D('Basic lander only','基本構成のみ'))+'</p>'
@@ -2286,14 +2305,14 @@ function contents(k){
     button('salvage:'+d.id,(d.carriage!=null?D('Builder ','結合ロボット ')+builderLabel(d.carriage):d.shape&&!d.k?masonry().name(d.shape):name(d.k||''))+'<small>X '+d.x.toFixed(2)+'　Y '+d.y.toFixed(2)+'</small>','',!!w.tip||!!w.jobs.length)).join('')+'</div>'
   }
   s+='<p>'+D('Supply / demand','供給 / 需要')+'　'+w.gen.toFixed(1)+' / '+w.draw.toFixed(1)+' kW　　'+D('Battery','蓄電')+' '+w.store.toFixed(1)+' / '+w.cap+' kWh<br>'+D('Hatch radiators','放熱能力')+'　'+(w.rejection?.toFixed(2)??'—')+' kW　'+D('Thermal limit','熱による稼働上限')+' '+Math.round(w.cool*100)+'%　　'+D('Ground','地表')+' '+Math.round(w.temp)+' K</p>'+surfaceFreight()
-
-  s+='</details>'
  }
- if(k==='fleet'||face==='easy'&&k==='catalog')s=button('heavy',ico('drive')+D('Heavy equipment','重機'))+s
- if(page)s=faces(face,ui())+s
- const heading='<h2>'+title+'</h2>',supply=face!=='easy'&&(k==='supply'||k==='survey'||k==='catalog')
- return {surveyPanel,page:'<section class="modal"><div class="'+(supply?'shippingTitle':'spread')+'">'+(historyStack.length?button('back',ico('back')+D('Back','戻る')):'<span class="bolts" aria-hidden="true"></span>')+(supply?heading:'')+
-  button('close',ico('close')+D('Close','閉じる'))+'</div>'+(supply?'':heading)+s+'</section>'}
+ const side=face||(k==='easy'?'easy':detailed(k)||k==='settingsMore'||k==='challengeTune'?'detail':'')
+ if(side==='detail'&&w&&!inFlight()&&k!=='ops')s=neighbours(w,k,k==='winter'?winterTab:k==='station'?station.tab:k==='earth'&&ryTab?'ryugu':'',widget())+s
+ const turn=page&&!(k==='ops'&&face==='easy')?turnTo(face,widget()):''
+ const mark=side?'<span class="sideMark">'+(side==='easy'?D('Simple','かんたん'):D('Detailed','詳細'))+'</span>':''
+ return {surveyPanel,page:'<section class="modal"><div class="windowHead">'+
+  (historyStack.length?button('back',ico('back')+D('Back','戻る')):mark?'':'<span class="bolts" aria-hidden="true"></span>')+mark+'<h2>'+title+'</h2>'+
+  '<div class="windowTools">'+turn+button('close',ico('close')+D('Close','閉じる'))+'</div></div>'+s+'</section>'}
 }
 // The window starts below the clock, whatever the text size and the screen.
 function clearClock(){$('modal').style.setProperty('--clock',Math.ceil($('clock').getBoundingClientRect().bottom)+8+'px')}
@@ -2320,6 +2339,9 @@ function show(k,same,sections,position,chosen){
   const page=$('modal').firstElementChild
   if(position&&page)page.scrollTop=position
  }
+ // On a phone the row of neighbours is longer than the screen.
+ const row=$('modal').querySelector('.neighbours'),open=row?.querySelector('.sel')
+ if(open)row.scrollLeft=open.offsetLeft-row.offsetLeft-(row.clientWidth-open.offsetWidth)/2
  if(onEasy())return
  if(k==='heavy'){
   heavyDesk?.dispose()
@@ -2558,7 +2580,8 @@ function home(cold=false){
  world=w=null
  planLanguage=null
  document.documentElement.lang=ja?'ja':'en'
- H.insertAdjacentHTML('afterbegin',departure(!!loaded.world,widget(),[...starts,...arrivals],trials))
+ homePage=''
+ H.insertAdjacentHTML('afterbegin',titlePage())
  stage.rays?.renew()
  // Let the menu paint and remain usable while the actual title
  // materials link. A visitor opening the tour need not wait for the
@@ -2571,6 +2594,15 @@ function home(cold=false){
  // also serves the landing, which follows without a pause.
  if(!preparing&&u.graphics.rayTracing)queueGraphics()
  setTimeout(()=>{if($('home')&&!openDesk())stage.primeFlight?.()},1250)
+}
+const titlePage=()=>departure(!!loaded.world,widget(),[...starts,...arrivals],trials,homePage)
+// Another page of the title. The picture behind it stays.
+function turnTitle(page=''){
+ const from=homePage
+ homePage=['visit','more'].includes(page)?page:''
+ $('home').outerHTML=titlePage()
+ const next=$('home').querySelector(homePage?'.homeBack':from?'[data-key="homePage:'+from+'"]':'button')
+ next?.focus({preventScroll:true})
 }
 const homeView=()=>({...u,homeScene:true,pan:null,inspectFocus:null,mode:'base',intro:9,launch:PRELUDE,flight:null,snap:true,az:.63,alt:.28,dist:innerWidth/innerHeight>1.4?21:24})
 function drawHome(){
@@ -2609,7 +2641,7 @@ async function launch(plan){
   }catch(error){
    screen.inert=false
    entering='';loading.close()
-   screen.querySelector('small').textContent=D('Unable to read the saved base.','基地の保存を読み込めません。')
+   $('homeStatus').textContent=D('Unable to read the saved base.','基地の保存を読み込めません。')
    console.error(error)
   }
   return
@@ -2675,8 +2707,9 @@ function challengeAction(action,value){
  if(action==='open'){chosenChallenge=value;return dialog('challenge')}
  if(action==='level'||action==='pace'||action==='reset'){
   editWish(action==='level'?freshWish(value,wish):action==='pace'?{...wish,pace:value}:freshWish(wish.preset,{pace:wish.pace}))
-  return dialog('challenge')
+  return dialog(action==='reset'?'challengeTune':'challenge')
  }
+ if(action==='tune')return dialog('challengeTune')
  if(action==='info')return dialog('challengeInfo')
  if(action==='again')return dialog('challengeAgain')
  if(action==='resume')return runs.run&&playChallenge(runs.run.id,runs.run)
@@ -2701,8 +2734,8 @@ function tuneChallenge(e){
  if(multiplier){
   editWish({...wish,multipliers:{...wish.multipliers,[multiplier]:e.target.valueAsNumber}})
   e.target.previousElementSibling.value='×'+e.target.valueAsNumber.toFixed(2)
-  if(e.type==='change')dialog('challenge')
- }else if(feature&&e.type==='change'){editWish({...wish,[feature]:e.target.checked});dialog('challenge')}
+  if(e.type==='change')dialog('challengeTune')
+ }else if(feature&&e.type==='change'){editWish({...wish,[feature]:e.target.checked});dialog('challengeTune')}
 }
 function planFlight(){
  $('home')?.remove()
@@ -3085,10 +3118,23 @@ function dispatch(key){
 }
 // Open a window on one of its two sides.
 function openFace(key,face){
- faceNow={page:pageOf(key),face}
+ const page=pageOf(key)
+ if(page&&modal===key&&faceOf(page)!==face)return easyAction('face',face)
+ if(page)faceNow={page,face}
  dispatch(key)
  const root=$('modal').firstElementChild
  if(root)root.scrollTop=0
+}
+// The simple or the detailed screens, for the whole game.
+function setMenus(value){
+ if(value!=='easy'&&value!=='detail')return
+ menus=value;faceNow=undefined;write('menus',menus)
+ for(const entry of historyStack)entry.face=''
+ if(modal)return dialog(modal)
+ if(!w||inFlight())return
+ readout()
+ note(menus==='easy'?D('Simple screens. Choose a job, and Earth Control gives the orders.','「かんたん」にしました。やりたいことを選ぶと、管制室が進めます。'):
+  D('Detailed screens. Every machine and figure is under your control.','「詳細」にしました。設備や数値を、自分で細かく決められます。'),4000)
 }
 function easyAction(action,value,id){
  if(!action){
@@ -3100,16 +3146,14 @@ function easyAction(action,value,id){
   // Beside the view of Ryugu the same choice belongs to the robot's desk.
   const page=windowPage(modal)||(u.observe==='ryugu'?'ryugu':'')
   if(!page)return
-  faceNow=undefined;faceChoice[page]=value;write('faces',faceChoice)
-  if(!modal)return readout()
+  if(!modal){faceNow={page,face:value};return readout()}
+  // The other screen of the subject. Back leads to this one again.
+  const last=historyStack.at(-1),root=$('modal').firstElementChild
+  if(last?.modal===modal&&last.face===value)return back()
+  historyStack.push({modal,ryTab,face:faceOf(page),sections:expanded(root),scroll:root.scrollTop,values:[]})
+  faceNow={page,face:value}
   dialog(modal)
   $('modal').firstElementChild.scrollTop=0
-  return
- }
- if(action==='default'){
-  menus=value;faceChoice={};faceNow=undefined
-  write('menus',menus);write('faces',faceChoice)
-  dialog(modal)
   return
  }
  if(action==='stop'){
@@ -3199,11 +3243,19 @@ function carryOut(key){
  sound.start()
  sound.set('select')
  if(key==='startSettings'||(key==='settings'&&(!w||inFlight())))return dialog('startSettings')
+ if(key==='settingsMore'||key.startsWith('settingsMore:')){
+  settingsTab=key.slice(13)||settingsTab
+  dialog('settingsMore')
+  $('modal').firstElementChild.scrollTop=0
+  return
+ }
+ if(key.startsWith('easy:default:'))return setMenus(key.slice(13))
  if(key==='shortOpening'){
   shortOpening=!shortOpening;write('shortOpening',shortOpening)
   return dialog(modal)
  }
  if(key==='resume')return loaded.world&&enter(D('Your base','保存した基地'),resume)
+ if(key==='homePage'||key.startsWith('homePage:'))return $('home')&&turnTitle(key.slice(9))
  if(key==='luna')return dialog('luna')
  if(key==='testyard')return openYard()
  if(key==='challenges')return runs.ready.then(()=>dialog('challenges'))
@@ -3219,7 +3271,7 @@ function carryOut(key){
  if((!w||inFlight())&&key==='close')return dialog('')
  if((!w||inFlight())&&key==='back')return back()
  if(key.startsWith('vrWalk:')){chooseWalk(key);return dialog(modal)}
- if(!w&&!/^(lang|graphics|gPreset:|textSize:|full)/.test(key))return
+ if(!w&&!/^(lang|graphics|gPreset:|textSize:|full|back$)/.test(key))return
  if(key.startsWith('vrDemo:'))return vrDemoAction(key.slice(7))
  if(key==='vrWalk')return dialog('vrWalk')
  if(key.startsWith('breath:'))return chooseBreath(key.slice(7))
@@ -3228,7 +3280,7 @@ function carryOut(key){
  invalidateBatch()
  const [cmd,value]=key.split(':')
  if(cmd==='easy'&&w&&!inFlight())return easyAction(value,key.split(':')[2])
- if(cmd==='detail'&&w&&!inFlight())return openFace(value,'detail')
+ if(cmd==='detail'&&w&&!inFlight())return openFace(key.slice(7),'detail')
  if(['advise','rotate','shape','kit','d','cell','next','prev','adjust','anchor'].includes(cmd))delete u.detached
  if(cmd==='menu')return dialog('menu')
  if(cmd==='continue'){paused=false;return dialog('')}
@@ -3264,7 +3316,7 @@ function displayButtons(cmd,value){
  if(cmd==='lang'){
   sound.silence()
   ja=!ja;write('ja',ja)
-  if(!w){if($('planner'))planLanguage?.();else home();document.documentElement.lang=ja?'ja':'en';dialog('startSettings')}
+  if(!w){if($('planner'))planLanguage?.();else{const page=homePage;home();if(page)turnTitle(page)}document.documentElement.lang=ja?'ja':'en';dialog('startSettings')}
   else{
    if(u.pin?.id){
     const area=u.pin.id.startsWith('area')
@@ -3278,7 +3330,7 @@ function displayButtons(cmd,value){
  else if(cmd==='textSize'){textSize=+value;write('textSize',textSize);applySize();dialog(modal)}
  else if(cmd==='full'){
   const change=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
-  change.catch(()=>{$('gCurrent').textContent=D('Full screen unavailable','全画面表示を利用できません')})
+  change.catch(()=>{if($('gCurrent'))$('gCurrent').textContent=D('Full screen unavailable','全画面表示を利用できません')})
  }
  else if(cmd==='graphics')dialog(cmd)
  else if(cmd==='gPreset'){
@@ -3794,7 +3846,7 @@ function supplyButtons(cmd,value,key){
    else if(!w.order){
     const msg=document.createElement('p')
     msg.className='caution';msg.textContent=itemName(value,ja)+' · '+txt('mounts')
-    $('modal').querySelector('h2').after(msg)
+    $('modal').querySelector('.windowHead').after(msg)
    }
  }
  else if(cmd==='landing'){if(chooseLanding(w,value)){dialog('supply');save()}else updateShipping()}
@@ -4258,7 +4310,7 @@ function windowButtons(cmd,value,key){
   dialog('park')
  }
  else if(['fleet','earth','guide','goals','keys','notices','stopOptions','search'].includes(cmd))dialog(cmd)
- else if(['fission','polar','settings','ops','catalog','reset','power','schedule','supply','contracts','port','ledger','industry'].includes(cmd)){dialog(cmd)}
+ else if(['fission','polar','settings','ops','opsGrowth','opsStock','opsCompute','opsGear','catalog','reset','power','schedule','supply','contracts','port','ledger','industry'].includes(cmd)){dialog(cmd)}
  else if(crewTabs.includes(cmd))dialog(cmd)
  else if(cmd==='brief'){brief=!brief;write('brief',brief);dialog(modal)}
  else if(cmd==='production'){dialog('production');$('modal').firstElementChild.scrollTop=0}
@@ -4293,7 +4345,7 @@ H.addEventListener('click',e=>{
  else if(e.target===$('modal'))dialog('')
 })
 H.addEventListener('change',e=>{
- if(modal==='challenge')return tuneChallenge(e)
+ if(modal==='challengeTune')return tuneChallenge(e)
  if(/^(batch|plan-recipe)-/.test(e.target.id))return showOrders()
  if(e.target.closest('.ryDesk')&&e.target.name){
   const {name,type,value,checked}=e.target
@@ -5151,5 +5203,6 @@ readout();if(!w){home(true);photosReady.then(drawHome)}else loading.close(true)
 // The VR launcher opens the page at the trial itself.
 if(!w&&location.hash==='#moonwalk')photosReady.then(()=>{if($('home'))launch({baseStart:'moonwalk'})})
 if(!w&&location.hash==='#visit')photosReady.then(()=>{if($('home'))dispatch('trial')})
+if(!w&&location.hash==='#testyard')photosReady.then(()=>{if($('home'))dispatch('testyard')})
 if(!w&&location.hash==='#debug')photosReady.then(openDeveloper)
 if(!manual)photosReady.then(()=>{then=performance.now();if(stage.setAnimationLoop)stage.setAnimationLoop(loop);else requestAnimationFrame(loop)})

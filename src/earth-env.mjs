@@ -103,6 +103,15 @@ export function soak(e,dt){
  const up=sunDirection(e)[2],dry=.7*irradiance(up,e.cover)/2.45e6 // mm/s
  return Math.min(1,Math.max(0,e.wet+(e.rain/3600-(e.rain?0:dry))*dt/(LAYER*POROUS)))
 }
+// Corrections found with a rover on real ground (rover-fit.mjs) are factors
+// on the values above. Without any, nothing changes.
+export function tuned(ground,by){
+ if(!by)return ground
+ const f=k=>by[k]??1
+ if(ground.kind==='firm')return {...ground,mu:ground.mu*f('mu'),roll:ground.roll*f('roll')}
+ const s=ground.soil
+ return {...ground,mu:ground.mu*f('mu'),soil:{...s,kc:s.kc*f('stiff'),kphi:s.kphi*f('stiff'),c:s.c*f('cohesion'),phi:Math.atan(Math.tan(s.phi)*f('friction'))}}
+}
 // Ground under one wheel. Snow lies on everything until a wheel has
 // pressed through it.
 export function groundOf(name,e){
@@ -110,8 +119,8 @@ export function groundOf(name,e){
  if(e.snow>.005)return {kind:'soil',name:'snow',soil:SNOW,mu:.3,layer:e.snow*.7}
  if(firm[name]){
   const f=firm[name]
-  return {kind:'firm',name,mu:f.mu+(f.wet-f.mu)*Math.min(1,e.wet*2),roll:f.roll}
+  return tuned({kind:'firm',name,mu:f.mu+(f.wet-f.mu)*Math.min(1,e.wet*2),roll:f.roll},e.tuned?.[name])
  }
  const [a,b]=moistureRange[name]
- return {kind:'soil',name,soil:soil(name,a+(b-a)*e.wet),mu:RUBBER.mu+(RUBBER.wet-RUBBER.mu)*e.wet,layer:Infinity}
+ return tuned({kind:'soil',name,soil:soil(name,a+(b-a)*e.wet),mu:RUBBER.mu+(RUBBER.wet-RUBBER.mu)*e.wet,layer:Infinity},e.tuned?.[name])
 }

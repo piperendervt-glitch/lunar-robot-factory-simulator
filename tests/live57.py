@@ -33,6 +33,7 @@ def play(browser, lang, size):
         return stopped() and not runs()
 
     # The choice is on when nobody has touched it. It is with the launch details.
+    click('homePage:more')
     click('planFlight')
     click('details')
     box = page.locator('#liveWindows')
@@ -43,6 +44,7 @@ def play(browser, lang, size):
     page.screenshot(path=str(out / f'{lang}-{size[0]}-details.png'))
     click('home', '.planControls')
 
+    click('homePage:more')
     click('startBase:advanced')
     page.wait_for_function('lab.w?.t>866*86400')
     if stopped(): page.keyboard.press('Space')
@@ -133,6 +135,7 @@ def pages(browser):
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.on('console', lambda m: m.type == 'error' and errors.append(m.text))
     page.goto(url, timeout=60000)
+    page.locator('[data-key="homePage:more"]').first.click()
     page.locator('[data-key="startBase:advanced"]').first.click()
     page.wait_for_function('lab.w?.t>866*86400')
     page.keyboard.press('Space')

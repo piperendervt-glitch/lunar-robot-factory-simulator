@@ -125,7 +125,7 @@ def exercise(browser, branch):
         p.goto(Path("play/LunarRobotFactorySimulator.html").resolve().as_uri())
         for k in ("startSettings", "graphics", "gPreset:low", "close"):
             click(k)
-        for k in ("planFlight", "minus:furnace", "plus:rover", "launch", "skip", "close"):
+        for k in ("homePage:more", "planFlight", "minus:furnace", "plus:rover", "launch", "skip", "close"):
             click(k)
         key("1")
         expect(p.locator("#action")).to_contain_text("採掘ローバー 01")

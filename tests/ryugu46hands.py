@@ -21,6 +21,7 @@ def run(p, screenshot):
 
     try:
         p.goto(Path('play/LunarRobotFactorySimulator.html').resolve().as_uri(), timeout=90000)
+        click('homePage:more')
         click('startBase:direct')
         expect(p.locator('#modal')).to_contain_text('上空で待機中', timeout=90000)
         click('ryView:ryuguBody')
