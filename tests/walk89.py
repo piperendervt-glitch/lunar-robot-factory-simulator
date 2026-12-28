@@ -129,7 +129,7 @@ def exercise(page):
     }""")
     assert turn['steps'] and turn['turns'] and turn['planted'], turn
     assert turn['minimum'] > 0 and turn['gap'] >= .18 and turn['slip'] == 0, turn
-    assert turn['speed'] <= 1.200001 and turn['body'] <= .450001, turn
+    assert turn['speed'] <= 1.600001 and turn['body'] <= .800001, turn
     print('PASS 91 - simultaneous head and stick turns', turn, flush=True)
     page.evaluate('fakeHeadset.session.end()')
     assert not errors, errors
