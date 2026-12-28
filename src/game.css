@@ -275,7 +275,7 @@ input:invalid{border-color:#ff9278}
 .deliveries .spread{margin:6px 0}
 .deliveries button{min-height:32px;padding:6px 9px}
 .deliveries summary{cursor:pointer;color:var(--ice)}
-#tiers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:7px 0 4px}
+#tiers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:7px 0 4px}
 #tiers button{display:grid;gap:2px;padding:7px 3px;white-space:normal}
 #tiers b{font-size:15px}#tiers small{font:12px var(--mono)}
 #manifest{margin:7px 0 9px;border-top:1px solid var(--l)}
@@ -352,7 +352,7 @@ input:invalid{border-color:#ff9278}
  .shippingTitle{display:flex;justify-content:space-between}
  .shippingTitle .cap{display:none}
  .modal:has(#manifest){padding:12px}
- #tiers{gap:4px}
+ #tiers{grid-template-columns:1fr 1fr;gap:4px}
  #tiers b{font-size:13px}
  #tiers small,#manifest small,#shipping small{font-size:11px}
  #manifest input{width:53px}

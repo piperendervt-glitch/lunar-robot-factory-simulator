@@ -85,6 +85,10 @@ def settled(page, on):
     # A resting view averages frames that each look through another point of the
     # pixel, so a picture depends on how many frames came before it. Start the
     # average again, draw a fixed number, and repeat until late images are in.
+    # The folds, soil tiles and rock scans are made by workers and arrive late.
+    level(page, 'rover', on)
+    page.wait_for_function("""()=>{lab.adapt(0);return ['folds ready','soil tiles ready','scan materials ready','rock scans ready']
+     .every(name=>performance.getEntriesByName(name).length)}""", polling=200)
     last = None
     for _ in range(6):
         page.evaluate("()=>{lab.quality('high',{});lab.adapt(0)}")
