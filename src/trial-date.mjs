@@ -1,6 +1,6 @@
 // Photo mode of the visit: choose the date the sky is seen at. A dialog on
 // the screen, a card on the visor for a headset. View only.
-import {pane} from './visor-hud.mjs'
+import {ink,type,lit,put,hair,box,cap,page} from './visor-ink.mjs'
 import {plan} from './future-plan.mjs'
 import {forecast,range,seenUtc} from './future-date.mjs'
 
@@ -60,6 +60,25 @@ export function drawSky(ctx,x,y,w,h,f){
  for(const [a,n] of [[270,'W'],[0,'N'],[90,'E'],[180,'S']])ctx.fillText(n,min(x+w-12,max(x+12,px(a))),y+h*.93)
  ctx.textAlign='left'
 }
+// The same sky in one colour for the visor: outlines, with the lit part of the
+// Earth filled in.
+function skyline(ctx,x,y,w,h,f){
+ const base=y+h*.64,px=a=>x+w*(((a+180)%360)/360),py=e=>base-e*h*.075,r=h*.1
+ hair(ctx,[[x,base],[x+w,base]],ink.mid,3)
+ for(let a=0;a<360;a+=10)hair(ctx,[[x+w*a/360,base],[x+w*a/360,base+(a%90?a%30?7:12:20)]],ink.hair,2)
+ type(ctx,24,1);for(const [a,n] of [[270,'W'],[0,'N'],[90,'E']])put(ctx,n,px(a),base+48,ink.mid,'center')
+ put(ctx,'S',x+4,base+48,ink.mid);put(ctx,'S',x+w-4,base+48,ink.mid,'right')
+ ctx.save();ctx.beginPath();ctx.rect(x,y-10,w,base-y+10);ctx.clip();ctx.strokeStyle=ctx.fillStyle=ink.bright;ctx.lineWidth=3
+ if(f.sun.lit>0){
+  const X=px(f.sun.az),Y=py(f.sun.el)
+  ctx.beginPath();ctx.arc(X,Y,r*.62,0,2*PI);ctx.fill()
+  for(let i=0;i<12;i++){const a=i*PI/6;hair(ctx,[[X+cos(a)*r,Y+sin(a)*r],[X+cos(a)*r*1.45,Y+sin(a)*r*1.45]],ink.bright,3)}
+ }
+ const X=px(f.earth.az),Y=py(f.earth.el),left=((f.sun.az-f.earth.az+540)%360-180)<0?-1:1,k=1-2*f.earth.phase
+ ctx.strokeStyle=ink.mid;ctx.beginPath();ctx.arc(X,Y,r,0,2*PI);ctx.stroke()
+ ctx.fillStyle=ink.bright;ctx.beginPath();ctx.arc(X,Y,r,-PI/2,PI/2,left<0);ctx.ellipse(X,Y,Math.abs(k)*r,r,0,PI/2,-PI/2,(k>0)===(left>0));ctx.fill()
+ ctx.restore()
+}
 export function dateBoard(){
  const canvas=document.createElement('canvas');canvas.width=1200;canvas.height=720
  const ctx=canvas.getContext('2d')
@@ -67,26 +86,32 @@ export function dateBoard(){
  return {canvas,stamp:0,paint(t,field,ja){
   const key=[t,field,ja].join()
   if(key===last)return
-  last=key
+  this.stamp=last=key
   const d=new Date(t),q=describe(iso(t),ja)
-  this.stamp=key
-  pane(ctx,1200,720)
-  ctx.textAlign='left';ctx.fillStyle='#ffc97e'
-  ctx.font='bold 50px sans-serif';ctx.fillText(ja?'眺める日を選ぶ':'Choose the day to see',50,80)
+  page(ctx,1200,720,ja?'眺める日を選ぶ':'SKY VIEW: DATE','UTC')
   const words=[d.getUTCFullYear(),pad(d.getUTCMonth()+1),pad(d.getUTCDate()),pad(d.getUTCHours())+':'+pad(d.getUTCMinutes())]
-  const at=[50,320,500,690],wide=[230,140,140,250]
-  words.forEach((w,i)=>{
-   ctx.fillStyle=i===field?'rgba(255,201,126,.92)':'rgba(38,74,88,.6)';ctx.fillRect(at[i],115,wide[i],110)
-   ctx.shadowBlur=i===field?0:9;ctx.fillStyle=i===field?'#07131a':'#edf3ec';ctx.font='bold 78px Consolas,monospace';ctx.textAlign='center'
-   ctx.fillText(w,at[i]+wide[i]/2,198)
+  const at=[54,322,506,690],wide=[238,154,154,290]
+  lit(ctx,()=>{
+   for(const [i,w] of words.entries()){
+    if(i===field)continue
+    box(ctx,at[i],122,wide[i],104,ink.dim,2.5);type(ctx,72,2);put(ctx,w,at[i]+wide[i]/2,199,ink.bright,'center')
+   }
+   type(ctx,31);for(const [i,l] of q.lines.entries())put(ctx,l,54,282+46*i,ink.bright,'left',1092)
+   skyline(ctx,54,372,1092,176,q)
+   let y=632
+   for(const row of ja?[[['L STICK'],'左右で項目　上下で増減',['X'],'おすすめの日'],[['A'],'この日にする',['B'],'やめる　（景色だけが変わります）']]:
+    [[['L STICK'],'Pick and change',['X'],'Suggested day'],[['A'],'Go to this day',['B'],'Cancel (only the view changes)']]){
+    let x=54
+    for(const part of row){
+     if(Array.isArray(part))x=cap(ctx,part[0],x,y,24)+14
+     else{type(ctx,27);put(ctx,part,x,y,ink.mid);x=Math.max(x+ctx.measureText(part).width+34,500)}
+    }
+    y+=48
+   }
   })
-  ctx.shadowBlur=9;ctx.textAlign='left';ctx.fillStyle='#b3cdcf';ctx.font='34px sans-serif';ctx.fillText('UTC',965,198)
-  ctx.fillStyle='#edf3ec';ctx.font='38px sans-serif'
-  q.lines.forEach((l,i)=>ctx.fillText(l,50,290+54*i,1100))
-  ctx.save();ctx.shadowBlur=0;ctx.globalAlpha=.86;drawSky(ctx,50,375,1100,200,q);ctx.restore();ctx.textAlign='left'
-  ctx.fillStyle='#ffc374';ctx.font='34px sans-serif'
-  for(const [i,l] of (ja?['左スティック　左右で項目、上下で増減　　左 X　おすすめの日へ','A　この日にする　　B　やめる　　（景色の見え方だけが変わります）']:
-   ['Left stick: sideways picks, up and down changes   Left X: a suggested day','A: go to this day   B: cancel   (Only the view changes)']).entries())ctx.fillText(l,50,628+50*i,1100)
+  // The field being changed is lit through, its number cut out.
+  ctx.save();ctx.shadowColor='rgba(170,255,70,.5)';ctx.shadowBlur=14;ctx.fillStyle=ink.bright;ctx.beginPath();ctx.roundRect(at[field],122,wide[field],104,9);ctx.fill();ctx.restore()
+  type(ctx,72,2);put(ctx,words[field],at[field]+wide[field]/2,199,ink.dark,'center')
  }}
 }
 export function dateCard({D,button,ja},t){

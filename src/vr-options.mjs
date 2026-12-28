@@ -94,7 +94,7 @@ export function walkOptions({D,button,debug=false}){
 
 // Keep the same array until the language, mode or board changes. The
 // helmet uses identity to skip repainting its canvas on every frame.
-export function walkGuide(lines,debug=false){
+export function walkGuide(lines){
  const first={
   ja:['左スティックで歩く','部屋の中を歩く','両腕を交互に振る'],
   en:['Left stick to walk','Walk in the room','Swing arms alternately']
@@ -103,16 +103,13 @@ export function walkGuide(lines,debug=false){
   ja:['足を動かす　両方のトリガーを押したまま','手を交互に前へ　下ろした足に体重が乗ります'],
   en:['Move your feet · Hold both triggers','Reach ahead in turn. Weight follows your feet.']
  }
- const controls=debug?{
+ const controls={
   ja:['握り＋左トリガーで狙い、離してワープ','握り＋右トリガーでタグ　板はトリガーだけ','左 X で一覧・中止　右 A 日よけ　右 B 速さ','左で着地の向き　右で旋回・押すと案内'],
   en:['Left grip + trigger to aim, release to warp','Right grip + trigger to tag · Either trigger on boards','X list or cancel · A visor · B speed','Left stick to face · Right turns, press for help']
- }:{
-  ja:['短押し　右トリガーで点検・左で校正','左スティックで歩く　左 X で起き上がる','右スティックで旋回・押すと案内','右 A で日よけ　右 B でエアロックへ帰る'],
-  en:['Tap a trigger · Right to inspect, left to calibrate','Left stick to walk · X to get up','Right stick to turn, press for help','A for visor · B to return to the airlock']
  }
  const make=lang=>Object.fromEntries(modes.map((mode,i)=>{
   if(mode==='feet')return [mode,[...step[lang],...controls[lang]]]
-  const turn=debug?(lang==='ja'?'　右で旋回・押すと案内':' · Right turns, press for help'):''
+  const turn=lang==='ja'?'　右で旋回・押すと案内':' · Right turns, press for help'
   return [mode,[first[lang][i]+turn,...lines[lang]]]
  }))
  const ja=make('ja'),en=make('en')

@@ -11,7 +11,7 @@ import {trialSound} from './trial-sound.mjs'
 import {captions} from './trial-script.mjs'
 import {passage} from './trial-pass.mjs'
 import {headsetPictures} from './vr-demo.mjs'
-import {walkOptions,walkGuide,vrOptions,helmetOption} from './vr-options.mjs'
+import {walkOptions,vrOptions,helmetOption} from './vr-options.mjs'
 import {fold} from './panel.mjs'
 import {preset} from './graphics.mjs'
 import {setSeen,seenUtc} from './future-date.mjs'
@@ -25,17 +25,6 @@ import {playLog} from './play-log.mjs'
 import {readLog} from './play-lines.mjs'
 
 const smooth=()=>({...headsetPictures.smooth(),tourVR:true,aa:0,shadow:1,reach:8})
-const spoken=walkGuide({
- ja:['左トリガーで速く　右スティックで 30 度ずつ旋回','光る手すりを握る・A　車に乗る、降りる、扉へ入る','左 Y　眺める日（太陽、地球、星）を選ぶ','手すりから離れて A で日よけ　B を 2 回で終わる','右スティックを押す　案内を出す・消す'],
- en:['Left trigger: faster · Right stick: turn by 30 degrees','Grip a lit handrail or press A: board, get off, use a door','Left Y: choose the day to see','A away from a handrail: visor · B twice: leave','Press the right stick: show or hide this']
-})
-// With a trigger for each foot, a short tap of the right one is the hand.
-// The arrays keep their identity, or the visor would repaint each frame.
-const afoot={}
-const inWords=k=>vrOptions.mode!=='feet'?spoken[k]:afoot[k]??=[...spoken[k].slice(0,2),
- ...(k==='ja'?['短押し　右トリガーで乗る、降りる、扉へ入る','左 Y　眺める日（太陽、地球、星）を選ぶ','右 A で日よけ　右 B を 2 回で終わる','右スティックで旋回・押すと案内']:
-  ['Tap the right trigger: board, get off, use a door','Left Y: choose the day to see','A for visor · B twice to leave','Right stick to turn, press for help'])]
-const guide={get ja(){return inWords('ja')},get en(){return inWords('en')}}
 const waitWords=[['VR trial','Preparing the base','The first time takes longer. Please keep the headset on.'],
  ['VR 体験版','基地を準備しています','初めての時は少し長くかかります。そのままお待ちください']]
 export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,volume=()=>.65,footstep=()=>{}}={}){
@@ -87,7 +76,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   trial=trialState({free:(x,y,z)=>walk.free(x,y,z)})
   leaving=time=0;first=choosing=opened=false;change=null
   u={frame:trial.frame,graphics:smooth(),renderScale:100,alt:-.04,az:-Math.PI/2,walker:walk,grips:false,
-   helmet:{ja:japanese(),stable:true,step:false,stereo:false,lines:guide,action}}
+   helmet:{ja:japanese(),stable:true,step:false,stereo:false,visit:true,action}}
   walk.put(u,{x:plan.airlock.x-5,y:plan.airlock.y+1.65,z:plan.airlock.z})
  }
  function stop(){
@@ -532,6 +521,7 @@ export function trialDesk({D,button,ja},stage,hud,dialog,home,settings,{breath,v
   if(pass)f.fade=passing(dt)
   if(breath)v.breath=breath.tick(dt,{eva:walk.e,active:!v.off,volume:log.stream?0:volume()})
   if(log.running&&trial.stage!=='lock'){const line=log.news();if(line)flash=[line,time+4]}
+  v.marks=[{name:'LTV',x:f.car.x,y:f.car.y}]
   dayBoard(dt)
   say(choosing?'':prompt())
   sound.update({dt,frame:f,stage:trial.stage,volume:volume(),room:pass?.door.room||inside?.door.room||'lock',pressure:air(),bare:v.off})

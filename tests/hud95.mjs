@@ -1,8 +1,9 @@
 // The menus on the visor: when the list shows, how the picture follows the
 // head, and what the card of the day paints.
 import assert from 'node:assert/strict'
+import {vrOptions} from '../src/vr-options.mjs'
 import {Quaternion,Vector3,Euler} from 'three'
-import {glance,trail,look} from '../src/visor-hud.mjs'
+import {glance,trail,look,bearing,onTape,keys} from '../src/visor-hud.mjs'
 
 const deg=Math.PI/180
 const hold=(s,q,sec)=>{let v;for(let i=0;i<Math.round(sec*72);i++)v=glance(s,{dt:1/72,...q});return v}
@@ -37,4 +38,20 @@ for(let i=0;i<144;i++){
  if(i>72)most=Math.max(most,Math.abs(new Vector3(0,0,-1).applyQuaternion(at).x))
 }
 assert.ok(most<.25*deg,'tremor '+most/deg)
-console.log('PASS 95 · visor menus: a look down, a raised wrist, following the head')
+// Bearings run clockwise from north, x east and y north.
+for(const [x,y,b] of [[0,1,0],[1,0,90],[0,-3,180],[-2,0,270],[1,1,45]])assert.ok(Math.abs(bearing(x,y)/deg-b)<1e-9,x+' '+y)
+// East of north is right of the middle, also across north.
+for(const [b,h,a] of [[90,0,90],[90,90,0],[10,350,20],[350,10,-20],[180,90,90]])assert.ok(Math.abs(onTape(b*deg,h*deg)/deg-a)<1e-9,[b,h])
+// Every way of walking has its list, in both languages, for both players.
+const was=vrOptions.mode
+for(const mode of ['stick','room','arms','feet'])for(const visit of [true,false]){
+ vrOptions.mode=mode
+ const rows=keys(visit)
+ assert.ok(rows.length>=7&&rows.length<=10,mode+rows.length)
+ for(const [caps,ja,en] of rows){
+  assert.ok(caps.length&&caps.every(k=>/^[A-Z ]+$/.test(k)));assert.match(ja,/[ぁ-んァ-ヶ一-龠]/);assert.doesNotMatch(en,/[ぁ-んァ-ヶ一-龠]/)
+ }
+ assert.equal(rows.some(r=>r[0][0]==='Y'),visit)
+}
+vrOptions.mode=was
+console.log('PASS 95 · visor menus: a look down, a raised wrist, following the head, bearings, controls')
